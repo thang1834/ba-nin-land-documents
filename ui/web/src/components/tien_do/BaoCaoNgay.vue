@@ -292,7 +292,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
               <table class="bcn">
                 <thead>
                   <tr>
-                    <th rowspan="3" class="w-10">STT</th>
+                    <th rowspan="3" class="w-10">{{ chu('bang.stt') }}</th>
                     <th rowspan="3" class="trai">{{ tt.chu_thon === 'Thôn / TDP' ? chu('bcn.ten_thon_tdp') : chu('bcn.ten_thon', { thon: tt.chu_thon === 'Thôn' ? 'thôn' : tt.chu_thon }) }}</th>
                     <th rowspan="3">{{ chu('bcn.phan_khai') }}<br>2026</th>
                     <th rowspan="3">{{ chu('bcn.phan_khai') }}<br>2027</th>
@@ -383,7 +383,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
               <table class="bcn">
                 <thead>
                   <tr>
-                    <th rowspan="3" class="w-10">STT</th>
+                    <th rowspan="3" class="w-10">{{ chu('bang.stt') }}</th>
                     <th rowspan="3" class="trai">{{ chu('bcn.loai_dat') }}</th>
                     <th rowspan="3">{{ chu('bcn.tong_phai_lam') }}</th>
                     <th colspan="6">{{ chu('bcn.trien_khai') }}</th>

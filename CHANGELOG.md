@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 63 (#1046, 27/12/2026): nhãn cột viết tắt còn cứng
+  sang khóa vi/en — tiêu đề STT lưới hồ sơ/Báo cáo ngày/Nhập đơn
+  dùng lại khóa `bang.stt` (en "No."), cột Sheet Đối chiếu chủ,
+  cột PL/DT (m²) lưới thửa (en "Cls"/"Area (m²)"), cột File Bộ
+  bản đồ, cột Gmail Thiết bị, chữ <Mã>.pdf Đổi tên (en
+  "<Code>.pdf") và nhãn Tripod/GCN/GT Tiếp nhận. Tiếng Việt
+  nguyên văn, mã loại GCN/GT và ID giữ nguyên; test kiểm kê
+  chặn chữ cứng trong template và nhãn cột `nhan: '…'` mới
+  ngoài danh sách giữ riêng (Bá Nin + ID). #1046 giữ mở.
+
 - I18n đợt 62 (#1046, 27/12/2026): nhãn còn cứng cuối template
   sang 7 khóa vi/en mới — chữ File ở dòng ZIP Đưa hồ sơ quét lên,
   cột/nút File .dgn Bộ bản đồ, nút Word/PDF Phiếu kê thửa, nút
