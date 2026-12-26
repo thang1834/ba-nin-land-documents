@@ -2,6 +2,7 @@
 // của cửa sổ vỏ (vo_app tests/quan-tri.test.ts, 16/11/2026). fetch giả giữ dữ liệu như máy chủ, qua _datMoiTruong của trung-tam.ts.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { _datMoiTruong } from '../src/api/trung-tam'
+import { chu } from '../src/ngon-ngu'
 import {
   choDoi, dongO, gio, hienTomTat, KHONG_TU_KHOA, locTrong, moTaNhatKy, taoHaiLan, taoQuanTri, thamLoc, TRANG_NHAT_KY, tenBan,
   type ChiTietNhatKy, type NguoiDung,
@@ -102,7 +103,7 @@ describe('người dùng và quyền', () => {
     await qt.nap()
     const toi = qt.tt.nguoi[0]!
     expect(await qt.suaNguoi(toi, { khoa: true })).toBe(false)
-    expect(qt.tt.loi).toBe(KHONG_TU_KHOA)
+    expect(qt.tt.loi).toBe(chu(KHONG_TU_KHOA))
     expect(await qt.suaNguoi(toi, { vai: 'nhan_vien' })).toBe(false)
     expect(goi.some(g => g[0] === 'PATCH')).toBe(false)
   })
