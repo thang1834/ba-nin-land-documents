@@ -114,7 +114,7 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
   .gtdd-chia--xep { height: auto !important; }
   .gtdd-chia--xep > :deep([data-slot="root"]) { flex-direction: column !important; gap: var(--gtdd-khoang-12); height: auto !important; }
   .gtdd-chia--xep > :deep([data-slot="root"] > [data-slot="panel"]) { flex: none !important; overflow: visible !important; }
-  .gtdd-chia--xep > :deep([data-slot="root"] > .gtdd-chia__o-trai) { order: -1; height: var(--gtdd-chia-cao-trai); }   /* đã đổi bên vẫn xếp khối trái lên trên */
+  .gtdd-chia--xep > :deep([data-slot="root"] > .gtdd-chia__o-trai) { order: var(--gtdd-thu-tu-truoc); height: var(--gtdd-chia-cao-trai); }   /* đã đổi bên vẫn xếp khối trái lên trên */
   .gtdd-chia--xep > :deep([data-slot="root"] > .gtdd-chia__o-phai) { height: var(--gtdd-chia-cao-phai); }
   .gtdd-chia--xep > :deep([data-slot="root"] > [data-slot="handle"]) { display: none; }
 }

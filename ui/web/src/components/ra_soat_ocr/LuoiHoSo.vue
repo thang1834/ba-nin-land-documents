@@ -616,7 +616,7 @@ const mucDong = (d: DongBang) => {
 
 <style scoped>
 /* Kiểu sheet Excel như lưới thửa trang Nhập đơn (.gtdd-bang-thua): viền phải / dưới ở ô, viền trên / trái ở bảng → bo bốn góc. */
-.rs-luoi-khung { flex: 1 1 0; min-height: 0; overflow: auto; }
+.rs-luoi-khung { flex: var(--gtdd-gian-day); min-height: 0; overflow: auto; }
 .rs-luoi { table-layout: fixed; width: max-content; border-collapse: separate; border-spacing: 0; font-size: var(--gtdd-co-chu-13);
   border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) 0 0 var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
 .rs-luoi th, .rs-luoi td { border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
