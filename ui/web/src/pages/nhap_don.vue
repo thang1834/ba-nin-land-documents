@@ -1158,9 +1158,9 @@ usePhimTrang(() => [
    cột thì xuống dòng thay vì bị cắt "…". Không bọc khung cuộn riêng: overflow sẽ cắt danh sách xổ của ô chọn.
    border-collapse: separate + viền phải / dưới ở ô, viền trên / trái ở bảng → bo được bốn góc. */
 .gtdd-bang-thua { width: var(--gtdd-khoang-100-phan-tram); table-layout: fixed; border-collapse: separate; border-spacing: var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-13);
-  border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) 0 0 var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
+  border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
 .gtdd-bang-thua .nd-col-stt { width: var(--gtdd-khoang-34); }                 /* vừa chữ STT của tiêu đề (người dùng 11/11/2026: "thêm text STT") */
-.gtdd-bang-thua th, .gtdd-bang-thua td { border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
+.gtdd-bang-thua th, .gtdd-bang-thua td { border: solid var(--gtdd-vien-luoi); border-width: var(--gtdd-khoang-0) var(--gtdd-khoang-1) var(--gtdd-khoang-1) var(--gtdd-khoang-0); }
 .gtdd-bang-thua tr > :last-child { border-right-color: var(--gtdd-vien-luoi-dam); }
 .gtdd-bang-thua tbody tr:last-child td { border-bottom-color: var(--gtdd-vien-luoi-dam); }
 .gtdd-bang-thua thead th:first-child { border-top-left-radius: var(--gtdd-bo-goc-7); }
@@ -1174,8 +1174,8 @@ usePhimTrang(() => [
 .gtdd-bang-thua th.nd-stt { color: inherit; font-weight: var(--gtdd-dam-500); line-height: var(--gtdd-dong-1-2); }      /* chữ STT như các tiêu đề khác; số dòng bên dưới vẫn xám */
 /* kéo đổi vị trí cột: cột đang kéo mờ đi, vạch đậm ở mép cột sẽ thả vào (trước / sau) */
 .gtdd-bang-thua th.nd-dang-keo { opacity: var(--gtdd-do-mo-40); }
-.gtdd-bang-thua th.nd-tha-truoc { box-shadow: inset var(--gtdd-khoang-3) 0 0 var(--gtdd-chinh); }
-.gtdd-bang-thua th.nd-tha-sau { box-shadow: inset var(--gtdd-khoang-am-3) 0 0 var(--gtdd-chinh); }
+.gtdd-bang-thua th.nd-tha-truoc { box-shadow: inset var(--gtdd-khoang-3) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-chinh); }
+.gtdd-bang-thua th.nd-tha-sau { box-shadow: inset var(--gtdd-khoang-am-3) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-chinh); }
 .gtdd-bang-thua--keo th { cursor: grabbing; }
 .gtdd-bang-thua td { position: relative; height: var(--gtdd-khoang-32); padding: var(--gtdd-khoang-0); vertical-align: top; background: var(--gtdd-nen); }
 /* ô vuông kéo để chép (fill handle của Excel): ở góc phải dưới ô đang gõ; ở cột số dòng (chép cả dòng) hiện khi rê chuột vào dòng */
@@ -1184,8 +1184,8 @@ usePhimTrang(() => [
 .gtdd-bang-thua .nd-nam--dong { opacity: var(--gtdd-do-mo-0); }
 .gtdd-bang-thua tr:hover .nd-nam--dong { opacity: var(--gtdd-do-mo-100); }
 .gtdd-bang-thua--dien, .gtdd-bang-thua--dien :deep(*) { cursor: crosshair !important; user-select: none; }
-.gtdd-bang-thua td.nd-se-dien { background: var(--gtdd-nen-o-se-dien); box-shadow: inset 0 0 0 var(--gtdd-khoang-1) var(--gtdd-vien-o-se-dien); }
-.gtdd-bang-thua td.nd-o-dang { box-shadow: inset 0 0 0 var(--gtdd-khoang-2) var(--gtdd-chinh); }
+.gtdd-bang-thua td.nd-se-dien { background: var(--gtdd-nen-o-se-dien); box-shadow: inset var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-1) var(--gtdd-vien-o-se-dien); }
+.gtdd-bang-thua td.nd-o-dang { box-shadow: inset var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-2) var(--gtdd-chinh); }
 .gtdd-bang-thua td.nd-vung { background: color-mix(in srgb, var(--gtdd-chinh) var(--gtdd-khoang-12-phan-tram), var(--gtdd-nen)); }      /* khối đang bôi đen */
 .gtdd-bang-thua td.nd-vung :deep(input) { background: transparent; }
 .gtdd-bang-thua .nd-stt { padding: var(--gtdd-khoang-0); background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu); text-align: center; font-size: var(--gtdd-co-chu-12);
@@ -1193,9 +1193,9 @@ usePhimTrang(() => [
 .gtdd-bang-thua .nd-cot-pl { padding: var(--gtdd-khoang-0); text-align: center; line-height: var(--gtdd-khoang-32); }
 .gtdd-bang-thua th.nd-cot-pl { line-height: var(--gtdd-khoang-24); }
 .gtdd-bang-thua :deep(.nd-o) { width: var(--gtdd-khoang-100-phan-tram); }
-.gtdd-bang-thua :deep(.nd-o input) { height: var(--gtdd-khoang-31); padding: 0 var(--gtdd-khoang-5); border-radius: var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-13); }
+.gtdd-bang-thua :deep(.nd-o input) { height: var(--gtdd-khoang-31); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-5); border-radius: var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-13); }
 /* ô chọn trong lưới: không viền riêng; mũi tên ▾ chỉ hiện ở ô đang gõ (như ô danh sách của Excel) để cột hẹp không mất chỗ */
-.gtdd-bang-thua :deep(.o-chon input) { height: var(--gtdd-khoang-31); padding: 0 var(--gtdd-khoang-5); border-radius: var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-13); }
+.gtdd-bang-thua :deep(.o-chon input) { height: var(--gtdd-khoang-31); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-5); border-radius: var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-13); }
 .gtdd-bang-thua td.nd-o-dang :deep(.o-chon input) { padding-right: var(--gtdd-khoang-20); }
 .gtdd-bang-thua :deep(.o-chon [data-slot="trailing"]) { display: none; padding-inline: var(--gtdd-khoang-4); }
 .gtdd-bang-thua td.nd-o-dang :deep(.o-chon [data-slot="trailing"]) { display: flex; }
@@ -1206,12 +1206,12 @@ usePhimTrang(() => [
   .gtdd-bang-thua, .gtdd-bang-thua tbody { display: block; border: var(--gtdd-khoang-0); border-radius: var(--gtdd-khoang-0); }
   .gtdd-bang-thua colgroup, .gtdd-bang-thua thead { display: none; }
   .gtdd-bang-thua tbody tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, var(--gtdd-phan-1))); margin-bottom: var(--gtdd-khoang-8);
-    border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) 0 0 var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
+    border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
   .gtdd-bang-thua tbody tr:last-child { margin-bottom: var(--gtdd-khoang-0); }
   .gtdd-bang-thua tbody td { display: block; height: auto; border-color: var(--gtdd-vien-luoi) !important; border-radius: var(--gtdd-khoang-0) !important; }
-  .gtdd-bang-thua tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6) 0; font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-dong-1-2);
+  .gtdd-bang-thua tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6) var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-dong-1-2);
     color: var(--gtdd-chu-phu); text-align: left; }
-  .gtdd-bang-thua tbody td.nd-stt { grid-column: var(--gtdd-cot-toan-hang); padding: 0 var(--gtdd-khoang-8); text-align: left; line-height: var(--gtdd-khoang-26); border-radius: var(--gtdd-bo-goc-7) var(--gtdd-bo-goc-7) 0 0 !important; }
+  .gtdd-bang-thua tbody td.nd-stt { grid-column: var(--gtdd-cot-toan-hang); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-8); text-align: left; line-height: var(--gtdd-khoang-26); border-radius: var(--gtdd-bo-goc-7) var(--gtdd-bo-goc-7) var(--gtdd-khoang-0) var(--gtdd-khoang-0) !important; }
   .gtdd-bang-thua tbody td.nd-stt::before { content: "Thửa thứ "; }
   .gtdd-bang-thua tbody td.nd-cot-pl { text-align: left; line-height: var(--gtdd-dong-1-2); }
   .gtdd-bang-thua tbody td.nd-cot-pl > :deep(*) { margin: var(--gtdd-khoang-6) var(--gtdd-khoang-6) var(--gtdd-khoang-7); }
@@ -1219,28 +1219,28 @@ usePhimTrang(() => [
 }
 /* Lưới thành viên chung quyền (Mẫu số 15a): như lưới nhiều thửa, gọn hơn; khung hẹp → mỗi người một thẻ hai cột */
 .nd-bang-cq { width: var(--gtdd-khoang-100-phan-tram); table-layout: fixed; border-collapse: separate; border-spacing: var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-13); border: solid var(--gtdd-vien-luoi-dam);
-  border-width: var(--gtdd-khoang-1) 0 0 var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); overflow: hidden;
+  border-width: var(--gtdd-khoang-1) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); overflow: hidden;
   flex-shrink: var(--gtdd-khong-co); }   /* khung các ô là cột flex tự cuộn: không co thì mẫu nhiều thửa ép bảng về cao 0 (28/11/2026) */
 .nd-bang-cq .nd-col-stt { width: var(--gtdd-khoang-34); }
-.nd-bang-cq th, .nd-bang-cq td { border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
+.nd-bang-cq th, .nd-bang-cq td { border: solid var(--gtdd-vien-luoi); border-width: var(--gtdd-khoang-0) var(--gtdd-khoang-1) var(--gtdd-khoang-1) var(--gtdd-khoang-0); }
 .nd-bang-cq th { height: var(--gtdd-khoang-30); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left; font-weight: var(--gtdd-dam-500); font-size: var(--gtdd-co-chu-12);
   line-height: var(--gtdd-dong-1-2); overflow-wrap: anywhere; }
 .nd-bang-cq td { height: var(--gtdd-khoang-32); padding: var(--gtdd-khoang-0); background: var(--gtdd-nen); }
-.nd-bang-cq td:focus-within { box-shadow: inset 0 0 0 var(--gtdd-khoang-2) var(--gtdd-chinh); }
+.nd-bang-cq td:focus-within { box-shadow: inset var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-2) var(--gtdd-chinh); }
 .nd-bang-cq .nd-stt { padding: var(--gtdd-khoang-0); background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu); text-align: center; font-size: var(--gtdd-co-chu-12);
   line-height: var(--gtdd-khoang-32); font-variant-numeric: tabular-nums; }
 .nd-bang-cq th.nd-stt { color: inherit; }
 .nd-bang-cq :deep(.nd-o) { width: var(--gtdd-khoang-100-phan-tram); }
-.nd-bang-cq :deep(.nd-o input) { height: var(--gtdd-khoang-31); padding: 0 var(--gtdd-khoang-5); border-radius: var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-13); }
+.nd-bang-cq :deep(.nd-o input) { height: var(--gtdd-khoang-31); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-5); border-radius: var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-13); }
 @container nd-form (max-width: 640px) {
   .nd-bang-cq, .nd-bang-cq tbody { display: block; border: var(--gtdd-khoang-0); border-radius: var(--gtdd-khoang-0); }
   .nd-bang-cq colgroup, .nd-bang-cq thead { display: none; }
   .nd-bang-cq tbody tr { display: grid; grid-template-columns: repeat(2, minmax(0, var(--gtdd-phan-1))); margin-bottom: var(--gtdd-khoang-8); overflow: hidden;
-    border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) 0 0 var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
+    border: solid var(--gtdd-vien-luoi-dam); border-width: var(--gtdd-khoang-1) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc); }
   .nd-bang-cq tbody td { display: block; height: auto; }
-  .nd-bang-cq tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6) 0; font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-dong-1-2);
+  .nd-bang-cq tbody td[data-nhan]::before { content: attr(data-nhan); display: block; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6) var(--gtdd-khoang-0); font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-dong-1-2);
     color: var(--gtdd-chu-phu); }
-  .nd-bang-cq tbody td.nd-stt { grid-column: var(--gtdd-cot-toan-hang); padding: 0 var(--gtdd-khoang-8); text-align: left; line-height: var(--gtdd-khoang-26); }
+  .nd-bang-cq tbody td.nd-stt { grid-column: var(--gtdd-cot-toan-hang); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-8); text-align: left; line-height: var(--gtdd-khoang-26); }
   .nd-bang-cq tbody td.nd-stt::before { content: "Người thứ "; }
 }
 /* Khung các ô của form: viền + bo như khung xem trước, tự cuộn; mép trên ngang khung xem trước (hàng Mẫu đơn cao bằng hàng nút) */
@@ -1256,10 +1256,10 @@ usePhimTrang(() => [
 /* Ô Mục đích (chọn nhiều): khung trông như một ô nhập, bên trong là các thẻ mã rồi tới chỗ gõ; danh sách xổ và mũi tên ▾ bám theo khung */
 .nd-nhieu { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gtdd-khoang-4); min-height: var(--gtdd-o-nhieu-nhap-don-cao-toi-thieu); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-26) var(--gtdd-khoang-3) var(--gtdd-khoang-6);
   border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: calc(var(--ui-radius) * 1.5); cursor: text; }
-.nd-nhieu:focus-within { border-color: var(--gtdd-chinh); box-shadow: 0 0 0 var(--gtdd-khoang-1) var(--gtdd-chinh); }
+.nd-nhieu:focus-within { border-color: var(--gtdd-chinh); box-shadow: var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-1) var(--gtdd-chinh); }
 .nd-nhieu :deep(.o-chon) { flex: var(--gtdd-gian-56); width: auto; min-width: var(--gtdd-o-nhieu-nhap-don-rong-toi-thieu); }
 .nd-nhieu :deep(.o-chon [data-slot="root"]) { position: static; }   /* mũi tên ▾ bám góc phải của khung, không của chỗ gõ */
-.nd-nhieu :deep(.o-chon input) { height: var(--gtdd-khoang-24); padding: 0 var(--gtdd-khoang-4); border-radius: var(--gtdd-khoang-0); }
+.nd-nhieu :deep(.o-chon input) { height: var(--gtdd-khoang-24); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-4); border-radius: var(--gtdd-khoang-0); }
 .nd-nhieu :deep(.o-chon [data-slot="trailing"]) { padding-inline: var(--gtdd-khoang-9); }
 .nd-nhieu .nd-the { font-weight: var(--gtdd-dam-500); }
 .nd-the { display: inline-flex; align-items: center; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-1) var(--gtdd-khoang-8); border-radius: var(--gtdd-bo-goc-vien); background: var(--gtdd-nen-phu); font-size: var(--gtdd-co-chu-12); }

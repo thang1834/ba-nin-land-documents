@@ -118,7 +118,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 </template>
 
 <style scoped>
-.gtdd-tb { position: fixed; inset: 0 auto 0 0; width: var(--gtdd-dai-thu-gon); background: var(--gtdd-thanh-ben);
+.gtdd-tb { position: fixed; inset: var(--gtdd-khoang-0) auto var(--gtdd-khoang-0) var(--gtdd-khoang-0); width: var(--gtdd-dai-thu-gon); background: var(--gtdd-thanh-ben);
   border-right: var(--gtdd-khoang-1) solid var(--gtdd-thanh-ben-vien); z-index: var(--gtdd-tang-thanh-ben); overflow: hidden auto; }
 .gtdd-tb--mo { width: var(--gtdd-thanh-ben-rong); }
 .gtdd-tb__mo { position: absolute; top: var(--gtdd-khoang-16); left: var(--gtdd-khoang-14); }

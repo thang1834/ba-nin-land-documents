@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 38 (#1049, 26/12/2026):
+  thành phần 0 trong shorthand còn lại
+  (153 lượt/21 file: box-shadow 49,
+  padding 34, margin 29, border-width
+  18, inset 15, transform-origin 6,
+  border-radius 2) sang token
+  `--gtdd-khoang-0` sẵn có đúng giá
+  trị cũ. minmax(0, ...) lưới, flex
+  0 0 var cục bộ, font/animation/
+  background giữ nguyên. Không đổi
+  hình/API.
+
 - Sửa đỏ Kiểm tổng #768 (#1185, 26/12/2026): tuyến `so-nen` 500 do
   router còn gọi `SN.bo_chay` sau đợt tên Anh 127 đổi alias
   `STEP_RUNNER` (8 test so hai bản + ma trận quyền); test sổ nền

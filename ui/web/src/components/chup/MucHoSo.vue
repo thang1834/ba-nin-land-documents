@@ -537,7 +537,7 @@ onBeforeUnmount(() => {
 .tn-dt__o { position: relative; display: block; width: var(--gtdd-khoang-100-phan-tram); aspect-ratio: var(--gtdd-ti-le-anh); padding: var(--gtdd-khoang-0); overflow: hidden; border-radius: var(--gtdd-bo-goc-nho);
   background: var(--ui-bg-muted); touch-action: manipulation; }
 .tn-dt__o img { width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); object-fit: cover; }
-.tn-dt__so { position: absolute; left: var(--gtdd-khoang-4); top: var(--gtdd-khoang-4); min-width: var(--gtdd-so-anh-chup-rong-toi-thieu); padding: 0 var(--gtdd-khoang-5);; border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-nen-nhan-anh);
+.tn-dt__so { position: absolute; left: var(--gtdd-khoang-4); top: var(--gtdd-khoang-4); min-width: var(--gtdd-so-anh-chup-rong-toi-thieu); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-5);; border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-nen-nhan-anh);
   color: var(--gtdd-chu-tren-mau); font-size: var(--gtdd-co-chu-12); line-height: var(--gtdd-khoang-20); }
 .tn-dt__canh { position: absolute; right: var(--gtdd-khoang-4); top: var(--gtdd-khoang-4); width: var(--gtdd-khoang-20); height: var(--gtdd-khoang-20); }
 .tn-dt__cho img { opacity: var(--gtdd-do-mo-60); }

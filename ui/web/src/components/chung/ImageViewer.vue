@@ -410,7 +410,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 <style scoped>
 .gtdd-anh { display: flex; flex-direction: column; height: var(--gtdd-khoang-100-phan-tram); min-height: var(--gtdd-khoang-0); background: var(--gtdd-anh-nen-khung); border-radius: var(--gtdd-bo-goc-lon); overflow: hidden; outline: none;
   font: var(--gtdd-co-chu-13) system-ui, "Segoe UI", sans-serif; }
-.gtdd-anh:focus-within .gtdd-anh__thanh { box-shadow: inset 0 var(--gtdd-khoang-am-2) var(--gtdd-anh-vien-tieu-diem); }
+.gtdd-anh:focus-within .gtdd-anh__thanh { box-shadow: inset var(--gtdd-khoang-0) var(--gtdd-khoang-am-2) var(--gtdd-anh-vien-tieu-diem); }
 .gtdd-anh--mo-rong { position: fixed; inset: var(--gtdd-khoang-0); z-index: var(--gtdd-tang-anh-mo-rong); border-radius: var(--gtdd-khoang-0); }
 .gtdd-anh__thanh { display: flex; flex-wrap: wrap; gap: var(--gtdd-khoang-4); align-items: center; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6); background: var(--gtdd-anh-nen-thanh); color: var(--gtdd-anh-chu-thanh); }
 .gtdd-anh__thanh button { background: var(--gtdd-anh-nen-nut); color: var(--gtdd-anh-chu-nut); border: var(--gtdd-khoang-0); border-radius: var(--gtdd-bo-goc-4); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-9); cursor: pointer; font-size: var(--gtdd-co-chu-13);
@@ -418,7 +418,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 .gtdd-anh__thanh button:hover { background: var(--gtdd-anh-nut-re); }
 .gtdd-anh__thanh button.loai { background: var(--gtdd-anh-nut-loai); opacity: var(--gtdd-do-mo-75); }
 .gtdd-anh__thanh button.loai.on, .gtdd-anh__thanh button.on { background: var(--gtdd-anh-nut-bat); opacity: var(--gtdd-do-mo-100); }
-.nhan { margin: 0 var(--gtdd-khoang-6); font-weight: var(--gtdd-dam-600); min-width: var(--gtdd-nhan-anh-rong-toi-thieu); text-align: center; }
+.nhan { margin: var(--gtdd-khoang-0) var(--gtdd-khoang-6); font-weight: var(--gtdd-dam-600); min-width: var(--gtdd-nhan-anh-rong-toi-thieu); text-align: center; }
 .nhan.gt { color: var(--gtdd-anh-chu-nhan-gt); }
 .gtdd-anh__trong { color: var(--gtdd-anh-chu-trong); padding: var(--gtdd-khoang-24); text-align: center; }
 .gtdd-anh__trong.loi { color: var(--gtdd-anh-chu-loi); }
@@ -426,11 +426,11 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
   color: var(--gtdd-anh-chu-loi-trang); font-size: var(--gtdd-co-chu-13); pointer-events: none; }
 .gtdd-anh__san { flex: var(--gtdd-gian-1); position: relative; overflow: hidden; cursor: grab; touch-action: none; background: var(--gtdd-anh-nen-san); min-height: var(--gtdd-khoang-0); }
 .gtdd-anh__san.keo { cursor: grabbing; }
-.hop { position: absolute; left: var(--gtdd-khoang-0); top: var(--gtdd-khoang-0); transform-origin: 0 0; will-change: transform; }
+.hop { position: absolute; left: var(--gtdd-khoang-0); top: var(--gtdd-khoang-0); transform-origin: var(--gtdd-khoang-0) var(--gtdd-khoang-0); will-change: transform; }
 .anh { position: absolute; transform-origin: center center; background: var(--gtdd-anh-nen-trang) center / var(--gtdd-khoang-100-phan-tram) var(--gtdd-khoang-100-phan-tram) no-repeat; }
 .vet { position: absolute; left: var(--gtdd-khoang-0); right: var(--gtdd-khoang-0); background: var(--gtdd-anh-nen-vet); border-top: var(--gtdd-khoang-2) solid var(--gtdd-mau-canh-vang); border-bottom: var(--gtdd-khoang-2) solid var(--gtdd-mau-canh-vang);
   pointer-events: none; }
-.o { position: absolute; border: var(--gtdd-khoang-3) solid var(--gtdd-anh-vien-o); border-radius: var(--gtdd-bo-goc-3); box-shadow: 0 0 0 var(--gtdd-khoang-2) var(--gtdd-anh-bong-o); pointer-events: none; }
+.o { position: absolute; border: var(--gtdd-khoang-3) solid var(--gtdd-anh-vien-o); border-radius: var(--gtdd-bo-goc-3); box-shadow: var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-2) var(--gtdd-anh-bong-o); pointer-events: none; }
 .van-ban { position: absolute; right: var(--gtdd-khoang-0); top: var(--gtdd-khoang-0); bottom: var(--gtdd-khoang-0); width: var(--gtdd-khoang-38-phan-tram); overflow: auto; background: var(--gtdd-anh-nen-van-ban); color: var(--gtdd-anh-chu-van-ban); margin: var(--gtdd-khoang-0);
   padding: var(--gtdd-khoang-8); white-space: pre-wrap; word-break: break-word; font: var(--gtdd-co-chu-12) Consolas, "Cascadia Mono", monospace; border-left: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-van-ban); cursor: auto; }
 .van-ban b { color: var(--gtdd-anh-chu-van-ban-noi); }

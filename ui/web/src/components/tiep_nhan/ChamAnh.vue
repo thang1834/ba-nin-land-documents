@@ -136,7 +136,7 @@ function xong() {
 
 <style scoped>
 .ca { display: flex; flex-direction: column; flex: var(--gtdd-gian-day); min-height: var(--gtdd-khoang-0); }
-.ca-khung { position: relative; flex: var(--gtdd-gian-day); min-height: var(--gtdd-khoang-0); margin: 0 var(--gtdd-khoang-16); border-radius: var(--gtdd-bo-goc-lon); background: var(--gtdd-nen-phu); overflow: hidden;
+.ca-khung { position: relative; flex: var(--gtdd-gian-day); min-height: var(--gtdd-khoang-0); margin: var(--gtdd-khoang-0) var(--gtdd-khoang-16); border-radius: var(--gtdd-bo-goc-lon); background: var(--gtdd-nen-phu); overflow: hidden;
   cursor: crosshair; touch-action: none; user-select: none; }
 .ca-khung img { position: absolute; max-width: none; pointer-events: none; }
 .ca-hop { position: absolute; border: var(--gtdd-khoang-2) solid var(--gtdd-anh-vien-dung); background: var(--gtdd-anh-nen-dung); pointer-events: none; }
@@ -144,10 +144,10 @@ function xong() {
 .ca-ve polygon, .ca-ve polyline { fill: var(--gtdd-anh-nen-dung-ve); stroke: var(--gtdd-anh-vien-dung); stroke-width: var(--gtdd-net-bieu-tuong); }
 .ca-ve polyline { fill: none; stroke-dasharray: var(--gtdd-net-dut-ve); }
 .ca-ve polygon.sai { fill: var(--gtdd-anh-nen-sai); stroke: var(--gtdd-anh-vien-sai); }
-.ca-diem { position: absolute; width: var(--gtdd-khoang-26); height: var(--gtdd-khoang-26); margin: var(--gtdd-khoang-am-13) 0 0 var(--gtdd-khoang-am-13); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-anh-vien-dung); color: var(--gtdd-chu-tren-mau);
+.ca-diem { position: absolute; width: var(--gtdd-khoang-26); height: var(--gtdd-khoang-26); margin: var(--gtdd-khoang-am-13) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-am-13); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-anh-vien-dung); color: var(--gtdd-chu-tren-mau);
   border: var(--gtdd-khoang-2) solid var(--gtdd-anh-vien-cham); box-shadow: var(--gtdd-anh-bong-cham); display: flex; align-items: center; justify-content: center;
   font-size: var(--gtdd-co-chu-12); font-weight: var(--gtdd-dam-600); cursor: move; pointer-events: none; }
 .ca-diem.sai { background: var(--gtdd-anh-vien-sai); }
-.ca-diem.nho { width: var(--gtdd-khoang-12); height: var(--gtdd-khoang-12); margin: var(--gtdd-khoang-am-6) 0 0 var(--gtdd-khoang-am-6); }
+.ca-diem.nho { width: var(--gtdd-khoang-12); height: var(--gtdd-khoang-12); margin: var(--gtdd-khoang-am-6) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-am-6); }
 .ca-thanh { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gtdd-khoang-6) var(--gtdd-khoang-8); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-16) var(--gtdd-khoang-12); font-size: var(--gtdd-co-chu-13); }
 </style>
