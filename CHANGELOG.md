@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 75 (#1046, 27/12/2026): lý do không xóa dòng
+  + cảnh báo phiên Ép chạy lại Rà soát OCR máy chủ trả
+  sang theo ngôn ngữ ở dải báo đầu trang, hộp xóa dòng
+  và cột Lưu ý màn Gộp bảng (5 khóa vi/en mới). Mã
+  dòng/hồ sơ giữ nguyên, câu lạ hiện nguyên văn.
+  #1046 giữ mở.
+
 - I18n đợt 74 (#1046, 27/12/2026): tên cột Rà soát OCR
   máy chủ trả (30 cột dữ liệu) sang theo ngôn ngữ ở nhãn
   form một dòng + tiêu đề lưới Bảng, gồm gợi ý cột thửa

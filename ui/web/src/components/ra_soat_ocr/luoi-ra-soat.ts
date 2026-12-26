@@ -6,7 +6,7 @@ import { LoiApi } from '../../api/client'
 import type { CotLuoi } from './LuoiHoSo.vue'
 import { COT_THUA, type DongBang } from './bang-ho-so'
 import type { Bang } from './nguon'
-import { nhanTenCotRs, TRANG_THAI, type DongRs, type NhapForm } from './ra-soat'
+import { nhanLyDoKhongXoaRs, nhanTenCotRs, TRANG_THAI, type DongRs, type NhapForm } from './ra-soat'
 import { chu } from '../../ngon-ngu'
 
 export const COT_TT = '_tt', COT_GC = '_gc'               // cột Trạng thái / Ghi chú người kiểm của lưới
@@ -60,7 +60,7 @@ export function oDaSuaLuoi(ds: readonly DongBang[], goc: readonly NhapForm[]): S
  *  dòng máy đọc cuối giữ lại (máy chủ cũng không cho xóa — ui/core/ra_soat.ly_do_khong_xoa). */
 export function chonDongXoa(dongHoSo: readonly DongRs[], ids: readonly string[]): { duoc: DongRs[]; khong: string[] } {
   const ds = dongHoSo.filter(r => ids.includes(r._id))
-  const khong = ds.filter(r => r.ly_do_khong_xoa).map(r => r.ly_do_khong_xoa)
+  const khong = ds.filter(r => r.ly_do_khong_xoa).map(r => nhanLyDoKhongXoaRs(r.ly_do_khong_xoa))
   const duoc = ds.filter(r => !r.ly_do_khong_xoa)
   const may = (r: DongRs) => /#[1-9]\d*$/.test(r._id)
   const mayCon = dongHoSo.filter(r => may(r) && !duoc.includes(r))
