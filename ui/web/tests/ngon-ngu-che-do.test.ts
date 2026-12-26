@@ -14,6 +14,7 @@ import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
+import { nhanBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -286,6 +287,32 @@ describe('i18n vi/en (#1046)', () => {
     expect(nhanDongPhanLoai([{ nhom: 'Nhóm mới' }])[0]!.nhom).toBe('Nhóm mới')
     expect(nhanDongThon([{ don: 'đơn mới', viec: 'việc mới.' }])[0]).toEqual({ don: 'đơn mới', viec: 'việc mới.' })
     expect(nhanDongDiaBan([{ thua_buoc1: 'chuỗi mới', cap_nhat: '27/12/2026 08:00' }])[0]).toEqual({ thua_buoc1: 'chuỗi mới', cap_nhat: '27/12/2026 08:00' })
+  })
+
+it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ngày theo ngôn ngữ (#1046 đợt 71)', () => {
+    const dong = ['Đất ở có chủ', 'Đất ở không chủ', 'Đất NN có chủ', 'Đất NN không chủ', 'Đất khác có chủ',
+      'Đất khác không có chủ', 'Chưa khớp danh sách phân khai']
+    const ghiChu = 'Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo thôn dựa trên tờ bản đồ của thôn (Phân khai 2026 / 2027 nhập tay nếu chia theo năm, không cộng vào tổng). Danh sách có 28.631 thửa; 120 thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra 28.751 — dòng TỔNG CỘNG ghi số thửa không trùng: 28.631; 45 thửa ở tờ chưa gán thôn chưa tính cho thôn nào. 67 thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài phân khai: 10 thửa chưa có tờ / thửa bản đồ địa chính, 57 thửa ở tờ không có trong danh sách. Các thửa này tính riêng ở khối Chưa khớp danh sách phân khai, không tính vào Còn phải làm (chi tiết ở sheet LƯU Ý).'
+    expect(dong.map(nhanDongLoaiDat)).toEqual(dong)
+    expect(['Tờ bản đồ thôn cũ', 'Quy đổi tờ bản đồ', 'Lưu ý'].map(nhanBangPhu))
+      .toEqual(['Tờ bản đồ thôn cũ', 'Quy đổi tờ bản đồ', 'Lưu ý'])
+    expect(nhanGhiChuPhanKhai(ghiChu)).toBe(ghiChu)
+    datNgonNgu('en')
+    expect(dong.map(nhanDongLoaiDat)).toEqual(['Residential land with an owner', 'Residential land without an owner',
+      'Agricultural land with an owner', 'Agricultural land without an owner', 'Other land with an owner',
+      'Other land without an owner', 'Not matched to the allocation list'])
+    expect(['TỜ BẢN ĐỒ THÔN CŨ', 'QUY ĐỔI TỜ BẢN ĐỒ', 'LƯU Ý'].map(nhanBangPhu))
+      .toEqual(['Old village map sheets', 'Map sheet conversion', 'Notes'])
+    const en = nhanGhiChuPhanKhai(ghiChu)
+    expect(en).toContain('The list has 28.631 parcels')
+    expect(en).toContain('120 parcels on sheets shared by several villages')
+    expect(en).toContain('45 parcels on sheets not assigned to any village')
+    expect(en).toContain('67 parcels in collected records do not match')
+    expect(en).toContain('10 parcels with no cadastral map sheet / parcel number yet')
+    expect(en).toContain('57 parcels on a sheet that is not in the list')
+    expect(nhanDongLoaiDat('Đất mới')).toBe('Đất mới')
+    expect(nhanBangPhu('Sheet mới')).toBe('Sheet mới')
+    expect(nhanGhiChuPhanKhai('ghi chú mới')).toBe('ghi chú mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

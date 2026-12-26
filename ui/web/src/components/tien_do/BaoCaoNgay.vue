@@ -25,7 +25,7 @@ import HopThongBao from '../chung/HopThongBao.vue'
 import KhungCho from '../chung/KhungCho.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import BangTinh from './BangTinh.vue'
-import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, saiForm, so, thanNhapTay } from './bao-cao-ngay'
+import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, nhanBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai, saiForm, so, thanNhapTay } from './bao-cao-ngay'
 import { baoCaoNgay } from './nguon'
 
 const COT_TRIEN_KHAI = ['thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don'] as const
@@ -363,7 +363,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
               </table>
             </div>
             <p v-if="bc.chua_cap_nhat" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="chu('bcn.chua_so_lieu')" /></p>
-            <p v-if="bc.ghi_chu" class="text-sm text-[var(--gtdd-chu-phu)]">{{ bc.ghi_chu }}</p>
+            <p v-if="bc.ghi_chu" class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanGhiChuPhanKhai(bc.ghi_chu) }}</p>
           </section>
 
           <!-- một thôn -->
@@ -414,7 +414,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
                 <tbody>
                   <tr v-for="(d, i) in thon.dong" :key="d.ma">
                     <td class="giua">{{ i + 1 }}</td>
-                    <td class="trai">{{ d.nhan }}</td>
+                    <td class="trai">{{ nhanDongLoaiDat(d.nhan) }}</td>
                     <td>{{ d.ma === MA_NGOAI ? '' : so(d.tong) }}</td>
                     <td>{{ so(d.thu_gcn) }}</td>
                     <td>{{ so(d.hoan_gcn) }}</td>
@@ -424,7 +424,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
                       <!-- 14/11/2026: ô tự đếm từ sổ bàn giao để trống, số tự đếm là chữ mờ; gõ số = số tay (thắng), xóa = về tự đếm -->
                       <UInput v-model="form.giao[d.ma][j]" inputmode="numeric" size="xs" class="w-20" :color="saiO(form.giao[d.ma][j]) ? 'error' : undefined"
                               :placeholder="d.giao_tu?.[j] ? so(j ? d.giao_don : d.giao_gcn) : ''" :title="d.giao_tu?.[j] ? chu('bcn.tu_dem') : undefined"
-                              :aria-label="chu('bcn.aria_ban_giao', { nhan: d.nhan, loai: j ? chu('bcn.don_dk_nho') : chu('bcn.da_cap_gcn_nho') })" :ui="{ base: 'text-right' }" />
+                              :aria-label="chu('bcn.aria_ban_giao', { nhan: nhanDongLoaiDat(d.nhan), loai: j ? chu('bcn.don_dk_nho') : chu('bcn.da_cap_gcn_nho') })" :ui="{ base: 'text-right' }" />
                     </td>
                     <td>{{ so(conLai(d, form)) }}</td>
                     <td class="giua">{{ d.ngay }}</td>
@@ -454,7 +454,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
 
           <!-- các sheet cuối file: tờ bản đồ thôn cũ, quy đổi tờ (17/11/2026), lưu ý (18/11/2026) -->
           <section v-for="b in bc.bang_phu" :key="b.ten" class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
-            <h2 class="text-lg font-semibold">{{ b.ten }}</h2>
+            <h2 class="text-lg font-semibold">{{ nhanBangPhu(b.ten) }}</h2>
             <p v-if="b.chu_thich" class="text-sm text-[var(--gtdd-chu-phu)]">{{ b.chu_thich }}</p>
             <BangTinh :cot="b.cot" :dong="b.dong" />
           </section>

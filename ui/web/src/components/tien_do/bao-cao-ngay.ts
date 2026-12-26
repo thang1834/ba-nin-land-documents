@@ -4,7 +4,7 @@
 // dòng mã 'ngoai' của bảng thôn = thửa trên hồ sơ chưa khớp danh sách phân khai (không có Tổng phải làm / Còn lại), ở bảng Tổng hợp tách
 // thành khối riêng `ngoai`.
 import type { Cot } from '../chung/bang'
-import { dinhDangSo } from '../../ngon-ngu'
+import { chu as chuNN, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 
 export interface Dong {
   ma: string; nhan: string; tong: number; thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number
@@ -32,6 +32,57 @@ export interface BaoCao {
   ghi_chu: string
   bang_phu: BangPhu[]
 }
+// Nhãn máy chủ tab Báo cáo ngày hiện theo ngôn ngữ (#1046 đợt 71): nhãn bảy dòng loại đất của bảng thôn
+// (LOAI_DAT phía máy chủ, dòng chưa khớp dùng lại khóa bcn.chua_khop), tên ba bảng phụ cuối file và câu ghi chú
+// cách tính Tổng phân khai (cau_phan_khai). Tiếng Việt nguyên văn, số giữ nguyên cách ghi máy chủ, nhãn/câu lạ
+// hiện nguyên văn; giá trị gốc không đổi, chỉ chữ hiện.
+const KHOA_DONG: Record<string, KhoaChu> = {
+  'Đất ở có chủ': 'bcn.dong_o_co', 'Đất ở không chủ': 'bcn.dong_o_khong',
+  'Đất NN có chủ': 'bcn.dong_nn_co', 'Đất NN không chủ': 'bcn.dong_nn_khong',
+  'Đất khác có chủ': 'bcn.dong_khac_co', 'Đất khác không có chủ': 'bcn.dong_khac_khong',
+  'Chưa khớp danh sách phân khai': 'bcn.chua_khop',
+}
+export const nhanDongLoaiDat = (v: string): string => (KHOA_DONG[v] ? chuNN(KHOA_DONG[v]) : v)
+
+const KHOA_BANG_PHU: Record<string, KhoaChu> = {
+  'Tờ bản đồ thôn cũ': 'bcn.bang_phu_thon_cu', 'TỜ BẢN ĐỒ THÔN CŨ': 'bcn.bang_phu_thon_cu',
+  'Quy đổi tờ bản đồ': 'bcn.bang_phu_quy_doi', 'QUY ĐỔI TỜ BẢN ĐỒ': 'bcn.bang_phu_quy_doi',
+  'Lưu ý': 'bcn.bang_phu_luu_y', 'LƯU Ý': 'bcn.bang_phu_luu_y',
+}
+export const nhanBangPhu = (v: string): string => (KHOA_BANG_PHU[v] ? chuNN(KHOA_BANG_PHU[v]) : v)
+
+const KHOA_LY_DO: Record<string, KhoaChu> = {
+  'chưa có tờ / thửa bản đồ địa chính': 'bcn.ly_do_thieu',
+  'có số thửa không có trên tờ đó của danh sách': 'bcn.ly_do_lech_thua',
+  'ở tờ không có trong danh sách': 'bcn.ly_do_lech_to',
+  'trùng thửa của danh sách nhưng ở tờ của thôn khác (có thể là số tờ xã cũ)': 'bcn.ly_do_thon_khac',
+}
+
+/** Câu ghi chú phân khai máy chủ ghép: câu đầu cố định kèm số, hai vế tùy chọn ngăn '; ', câu chưa khớp tùy chọn
+ *  kèm chi tiết lý do. Khớp hết mẫu mới dịch, lệch một chỗ giữ nguyên cả câu. */
+export function nhanGhiChuPhanKhai(v: string): string {
+  const m = v.match(/^Tổng phân khai 2026-2027 là số thửa của danh sách phân loại \(Bước 1\) chia theo thôn dựa trên tờ bản đồ của thôn \(Phân khai 2026 \/ 2027 nhập tay nếu chia theo năm, không cộng vào tổng\)\. Danh sách có (.+?) thửa(?:; (.+?) thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra (.+?) — dòng TỔNG CỘNG ghi số thửa không trùng: (.+?))?(?:; (.+?) thửa ở tờ chưa gán thôn chưa tính cho thôn nào)?\.(?: (.+?) thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài phân khai(?:: (.+?))?\. Các thửa này tính riêng ở khối Chưa khớp danh sách phân khai, không tính vào Còn phải làm \(chi tiết ở sheet LƯU Ý\)\.)?$/)
+  if (!m) return v
+  let ra = chuNN('bcn.ghi_chu_dau', { n: m[1]! })
+  if (m[2]) ra += `; ${chuNN('bcn.ghi_chu_chung', { a: m[2], b: m[3]!, c: m[4]! })}`
+  if (m[5]) ra += `; ${chuNN('bcn.ghi_chu_chua_gan', { n: m[5] })}`
+  ra += '.'
+  if (m[6]) {
+    let them = ''
+    if (m[7]) {
+      const phan: string[] = []
+      for (const muc of m[7].split(', ')) {
+        const mm = muc.match(/^(.+?) thửa (.+)$/)
+        if (!mm || !KHOA_LY_DO[mm[2]!]) return v
+        phan.push(chuNN('bcn.ghi_chu_ly_do_so', { n: mm[1]!, ly_do: chuNN(KHOA_LY_DO[mm[2]!]!) }))
+      }
+      them = `: ${phan.join(', ')}`
+    }
+    ra += ` ${chuNN('bcn.ghi_chu_ngoai', { n: m[6], them })}`
+  }
+  return ra
+}
+
 /** Form của một thôn: mọi ô là chữ người gõ; giao[mã loại đất] = [đã cấp GCN, đơn đăng ký]. */
 export interface Form { pk26: string; pk27: string; giao: Record<string, [string, string]> }
 
