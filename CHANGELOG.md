@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token hoá UI đợt 28 (#1049, 26/12/2026): literal
+  phần trăm còn lại trong khai báo CSS, chuỗi rộng
+  cột bảng, color-mix, gradient và calc sang thang
+  `--gtdd-khoang-*-phan-tram` đúng giá trị cũ
+  (87 lượt dùng, 27 file nguồn; thêm 20 token),
+  không đổi hình/API. Độ sáng oklch trong định
+  nghĩa màu giữ nguyên.
 - Token hoá UI đợt 27 (#1049, 26/12/2026): literal
   viewport vh/vw/dvh còn lại trong khai báo CSS,
   chuỗi chiều cao bảng/khối chia và calc — bản đồ
