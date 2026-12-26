@@ -1952,8 +1952,8 @@ describe('họ chữ/font shorthand theo token (#1049 đợt 39)', () => {
 // Lưới repeat/minmax còn lại, thời lượng giảm chuyển động và alias
 // --ui-primary/bg/text/border sang token --gtdd-* cùng giá trị sáng/tối;
 // breakpoint @media/@container giữ literal vì điều kiện CSS không
-// nhận var(), màu trạng thái --ui-success/warning/error/info và
-// --ui-text-dimmed giữ hex để test tương phản đọc trực tiếp.
+// nhận var(); màu trạng thái --ui-success/warning/error/info và
+// --ui-text-dimmed alias sang token --gtdd-* ở đợt 42.
 describe('lưới repeat/minmax + alias --ui theo token (#1049 đợt 40)', () => {
   it('token đợt 40 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
     const token: Record<string, string> = {
@@ -2020,5 +2020,40 @@ describe('thang Tailwind mặc định theo token (#1049 đợt 41)', () => {
       '--font-weight-normal: var(--gtdd-dam-400);', '--font-weight-medium: var(--gtdd-dam-500);',
       '--font-weight-semibold: var(--gtdd-dam-600);', '--font-weight-bold: var(--gtdd-dam-700);',
     ]) expect(mainCss, anhXa).toContain(anhXa)
+  })
+})
+
+
+// Biến --ui-* còn lại của Nuxt UI (bo góc, màu trạng thái, chữ mờ)
+// alias sang token --gtdd-* sáng/tối đúng giá trị cũ; test tương phản
+// (chip-trang-thai-1047, kha-nang-truy-cap, ngon-ngu-che-do) đọc hex
+// từ token --gtdd-* thay vì --ui-*.
+describe('alias --ui-* còn lại theo token (#1049 đợt 42)', () => {
+  it('token đợt 42 khai đúng giá trị cũ ở sáng và tối', () => {
+    const sang: Record<string, string> = {
+      '--gtdd-bo-goc-ui': '0.375rem', '--gtdd-mau-thanh-cong': '#166534',
+      '--gtdd-mau-canh-bao': '#92400e', '--gtdd-mau-loi': '#b91c1c',
+      '--gtdd-mau-thong-tin': '#1d4ed8', '--gtdd-chu-mo': '#767676',
+    }
+    const toi: Record<string, string> = {
+      '--gtdd-mau-thanh-cong': '#4ade80', '--gtdd-mau-canh-bao': '#fbbf24',
+      '--gtdd-mau-loi': '#fca5a5', '--gtdd-mau-thong-tin': '#93c5fd',
+      '--gtdd-chu-mo': '#a3a3a3',
+    }
+    for (const [ten, giaTri] of Object.entries(sang))
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    for (const [ten, giaTri] of Object.entries(toi))
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    expect(mainCss.split('--gtdd-bo-goc-ui:').length - 1).toBe(1)
+  })
+
+  it('--ui-radius/trạng thái/chữ mờ chỉ còn alias sang token, không hex/rem literal', () => {
+    for (const [ui, gtdd, so] of [
+      ['radius', 'bo-goc-ui', 1], ['success', 'mau-thanh-cong', 2],
+      ['warning', 'mau-canh-bao', 2], ['error', 'mau-loi', 2],
+      ['info', 'mau-thong-tin', 2], ['text-dimmed', 'chu-mo', 2],
+    ] as const)
+      expect(mainCss.split(`--ui-${ui}: var(--gtdd-${gtdd});`).length - 1, ui).toBe(so)
+    expect(mainCss).not.toMatch(/--ui-(?:radius|success|warning|error|info|text-dimmed):\s*(?:#|[\d.]+rem)/)
   })
 })

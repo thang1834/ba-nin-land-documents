@@ -65,7 +65,7 @@ describe('chip trạng thái thửa / bộ bản đồ (#1047)', () => {
 })
 
 describe('chip UBadge / Đơn / cột ẩn ở sáng và tối (#1047)', () => {
-  it.each(['ui-success', 'ui-warning', 'ui-error', 'ui-info'])(
+  it.each(['gtdd-mau-thanh-cong', 'gtdd-mau-canh-bao', 'gtdd-mau-loi', 'gtdd-mau-thong-tin'])(
     '%s: subtle (chữ trên nền màu/10) đạt AA trên nền trang + nền phụ, cả sáng lẫn tối', mau => {
       for (const [khoi, nenTrang, nenPhu] of [[khoiSang, '#ffffff', '#f4f4f4'], [khoiToi, '#212121', '#2a2a2a']] as const) {
         const c = bien(khoi, mau)

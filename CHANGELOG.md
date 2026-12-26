@@ -36,6 +36,57 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   trực tiếp), khóa dict/JSON, thuộc
   tính/kwarg gọi ra ngoài, câu lỗi và hành
   vi giữ nguyên.
+- i18n đợt 40 (#1046, 26/12/2026): tab
+  Báo cáo ngày Tiến độ
+  (`components/tien_do/BaoCaoNgay.vue`)
+  sang 73 khóa `bcn.*` vi/en mới (hàng
+  file/Google Sheets/chia sẻ, cập nhật hôm
+  nay + ghi chú lần cập nhật, bảng Tổng hợp
+  + kỳ theo dõi, bảng theo thôn + số nhập
+  tay, khung chờ/lỗi), tiếng Việt nguyên
+  văn. Tên thôn/loại đất/sheet phụ, số liệu
+  và câu máy chủ giữ nguyên.
+- i18n đợt 39 (#1046, 26/12/2026): trang
+  Tiến độ (`pages/tien_do.vue`) + câu khai
+  địa bàn dùng chung (`api/trang-thai.ts`)
+  sang 74 khóa `td.*`/`chung.khai_*` vi/en
+  mới (tab, cột bảng mọi địa bàn/phân loại/
+  theo thôn/tờ/bàn giao, thanh Rà soát cả
+  địa bàn, khung trống Bước 1/OCR, kỳ
+  Tuần/Tháng, mốc chụp hàng ngày, câu khai
+  địa bàn), tiếng Việt nguyên văn. Ô số/
+  thanh/nhãn sự kiện/cột kỳ do máy chủ trả
+  và câu máy chủ giữ nguyên.
+- i18n đợt 38 (#1046, 26/12/2026): trang
+  Sổ theo dõi (`pages/so_theo_doi.vue`) sang
+  59 khóa `std.*` vi/en mới (nhãn lọc
+  Đã nộp/Chưa nộp + Xem theo/thôn, tìm kiếm,
+  nút Google Sheets/Chia sẻ/Đọc lại, khối
+  chưa lưu + hộp đọc lại, cột Xem hồ sơ/
+  Lịch sử, thông báo khôi phục đệm, phím
+  tắt lưu/bảng), tiếng Việt nguyên văn.
+  Giá trị lọc gửi máy chủ, tên cột/dòng của
+  sổ, câu máy chủ giữ nguyên.
+- i18n đợt 37 (#1046, 26/12/2026): trang
+  Đổi tên theo mã GCN qua máy thợ
+  (`DoiTenTrungTam.vue` + helper dùng chung
+  `doi_ten/sua.ts`) sang 99 khóa `dtt.*`
+  vi/en mới (giới thiệu, ô thư mục/máy thợ,
+  công tắc/số luồng/Đọc mã/Dừng/Đọc lại,
+  bảng kế hoạch + cột/aria, hộp xác nhận
+  đổi tên, nhật ký đọc/đổi tên, thông báo,
+  phím tắt ô mã), tiếng Việt nguyên văn.
+  Tên máy/thư mục/file, khóa dữ liệu nhật ký,
+  câu máy chủ giữ nguyên.
+- Token đợt 42 (#1049, 26/12/2026): biến `--ui-*` còn lại của Nuxt UI
+  (`--ui-radius`, `--ui-success`/`warning`/`error`/`info`,
+  `--ui-text-dimmed`) alias sang token `--gtdd-bo-goc-ui`,
+  `--gtdd-mau-thanh-cong`/`canh-bao`/`loi`/`thong-tin`,
+  `--gtdd-chu-mo` đúng giá trị cũ ở cả sáng và tối; test tương phản
+  đọc hex từ token `--gtdd-*`. Không đổi hình/API. Còn breakpoint
+  `@media`/`@container` giữ literal vì điều kiện CSS không nhận
+  `var()`.
+
 - i18n đợt 36 (#1046, 26/12/2026): mục
   Bộ bản đồ trang Quản trị
   (`MucBoBanDo.vue` + nhãn nút Đọc ở

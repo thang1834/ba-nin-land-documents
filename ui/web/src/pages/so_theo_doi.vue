@@ -29,6 +29,7 @@ import { thongBao } from '../api/thong-bao'
 import { trangThai } from '../api/trang-thai'
 import { capXaDangChon, web } from '../api/web'
 import { bieuTuong } from '../bieu-tuong'
+import { chu } from '../ngon-ngu'
 import EditableGrid, { type CotSua } from '../components/chung/EditableGrid.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
@@ -48,9 +49,13 @@ import { apSuKienDong, doiMaHoSo, sheetSo, taoNguonTrungTam, type Dong, type Ket
 
 const KHOA = 'Mã tờ-thửa'
 const MO = 'Mở hồ sơ'                          // khóa cột của sổ (máy chủ trả `_mo`)
-const XEM = 'Xem hồ sơ'                         // tên cột hiện (hồ sơ trong kho tệp của máy chủ: xem PDF)
-const LS = 'Lịch sử'                            // cột nút mở lịch sử của thửa (23/11/2026)
-const LOC_NOP = ['(tất cả)', 'Đã nộp', 'Chưa nộp']
+const LS = 'Lịch sử'                            // khóa cột nút mở lịch sử của thửa (23/11/2026); nhãn hiện qua chu('std.lich_su')
+const LOC_NOP = ['(tất cả)', 'Đã nộp', 'Chưa nộp']   // giá trị gửi máy chủ giữ nguyên; nhãn hiện qua luaChonNop
+const luaChonNop = computed(() => [
+  { label: chu('std.tat_ca'), value: LOC_NOP[0]! },
+  { label: chu('std.da_nop'), value: LOC_NOP[1]! },
+  { label: chu('std.chua_nop'), value: LOC_NOP[2]! },
+])
 
 const loi = ref('')
 const so = ref<TrangSo | null>(null)
@@ -132,8 +137,8 @@ function khoiPhucDem(d: TrangSo) {
   const bo = nho[d.sheet] ? boDoiGoc(demTheoSheet[d.sheet]!, d.dong, KHOA) : 0
   ncDem = nc
   const n = soO(demTheoSheet)
-  if (n) thongBao(`Đã khôi phục ${n} ô chưa lưu${bo ? ` — bỏ ${bo} ô vì sổ đã đổi khác lúc bạn sửa` : ''}`, bo ? 'warning' : 'success')
-  else if (bo) thongBao(`Bỏ ${bo} ô chưa lưu vì sổ đã đổi khác lúc bạn sửa`, 'warning')
+  if (n) thongBao(chu('std.khoi_phuc', { n }) + (bo ? chu('std.khoi_phuc_bo', { bo }) : ''), bo ? 'warning' : 'success')
+  else if (bo) thongBao(chu('std.bo_o', { bo }), 'warning')
 }
 
 // 16/11/2026 — máy chủ trung tâm: nghe luồng sự kiện từ con trỏ của lần đọc đầu. Dòng người khác vừa sửa thay tại chỗ (ô mình đang
@@ -191,7 +196,7 @@ async function napLai() {
     if (truong === 'theo' && loc.theo) { loc.theo = ''; loc.thon = ''; return }      // địa bàn chưa khai tờ thôn / thôn cũ
     if (truong === 'thon' && loc.thon) { loc.thon = ''; return }      // thôn không còn trong danh sách (địa bàn khác, thôn đổi tên)
     so.value = null
-    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được sổ — tải lại trang (F5).'
+    loi.value = e instanceof LoiApi ? e.loi : chu('std.loi_doc')
   } finally {
     if (lan === lanGoi) dangTai.value = false
   }
@@ -259,8 +264,8 @@ const cot = computed<CotSua[]>(() => {
   if (!so.value) return []
   return [
     // cột Xem hồ sơ (hồ sơ nằm trong kho tệp của máy chủ — xem PDF)
-    { khoa: MO, nhan: XEM, rieng: true, ghim: true, rong: 78, goiY: 'Bấm để xem hồ sơ của dòng' },
-    { khoa: LS, nhan: LS, rieng: true, rong: 66, goiY: 'Ai sửa ô nào của thửa, lúc nào' },
+    { khoa: MO, nhan: chu('std.xem_ho_so'), rieng: true, ghim: true, rong: 78, goiY: chu('std.goi_y_xem') },
+    { khoa: LS, nhan: chu('std.lich_su'), rieng: true, rong: 66, goiY: chu('std.goi_y_ls') },
     // cột STT của file sổ không hiện: bảng có cột STT riêng (số dòng đang hiện — 13/11/2026), file giữ nguyên
     ...so.value.cot.filter(c => c.ten !== 'STT').map(c => ({ khoa: c.ten, nhan: c.ten, sua: c.sua, luaChon: c.lua_chon, anSan: c.an_san })),
   ]
@@ -292,8 +297,8 @@ const loiGiaTri = computed(() => {
   for (const [k, d] of Object.entries(dem.value)) {
     for (const [c, o] of Object.entries(d.o)) {
       const cm = theoTen[c]
-      if (!cm?.sua) ds.push(`${k}: cột "${c}" không được sửa trên web`)
-      else if (cm.lua_chon && o.moi && !cm.lua_chon.includes(o.moi)) ds.push(`${k}: "${c}" phải là một trong [${cm.lua_chon.map(x => `'${x}'`).join(', ')}]`)
+      if (!cm?.sua) ds.push(chu('std.cot_khong_sua', { k, c }))
+      else if (cm.lua_chon && o.moi && !cm.lua_chon.includes(o.moi)) ds.push(chu('std.cot_lua_chon', { k, c, ds: cm.lua_chon.map(x => `'${x}'`).join(', ') }))
     }
   }
   return ds
@@ -341,7 +346,7 @@ function canhBaoRoi(e: BeforeUnloadEvent) {
 // khi trình duyệt chặn lưu (đệm sẽ mất)
 useHoiRoiTrang(() => {
   const n = conDem()
-  return n && !nhoDuoc.value ? `Còn ${n} thửa chưa lưu ở Sổ theo dõi — trình duyệt không cho nhớ, rời trang thì các ô này mất.` : ''
+  return n && !nhoDuoc.value ? chu('std.roi_trang', { n }) : ''
 })
 // 12/11/2026: Ctrl+Enter (⌘+Enter) = Lưu vào sổ theo dõi như trang Rà soát OCR; 18/11/2026 thêm Ctrl/⌘ S (sổ phím chung). Nhả ô đang
 // gõ trước để giá trị của nó vào đệm (ô lưới chỉ ghi khi rời ô).
@@ -358,19 +363,19 @@ function phim(e: KeyboardEvent) {
 }
 function luuPhim() {
   nhaO()
-  if (loiGiaTri.value.length) thongBao('Còn ô sai giá trị — sửa xong mới lưu được.', 'warning')
+  if (loiGiaTri.value.length) thongBao(chu('std.o_sai'), 'warning')
   else if (soChuaLuu.value) void luu.chay()
-  else thongBao('Không có ô nào chưa lưu ở sheet này.', 'info', 3)
+  else thongBao(chu('std.khong_o'), 'info', 3)
 }
 usePhimTrang(() => [
-  { nhan: 'Lưu vào sổ theo dõi', kbds: KS.luu, luu: true, chay: luuPhim, icon: bieuTuong('save') },
-  { nhan: 'Lưu vào sổ theo dõi (cũng được)', kbds: KS.luu_enter },
-  { nhan: 'Xuống ô cùng cột ở dòng dưới (hoặc ↓)', kbds: KB.xuong, nhom: 'Bảng' },
-  { nhan: 'Lên ô cùng cột ở dòng trên (hoặc ↑)', kbds: KB.len, nhom: 'Bảng' },
-  { nhan: 'Sang ô bên trái (con trỏ ở đầu ô)', kbds: KB.trai, nhom: 'Bảng' },
-  { nhan: 'Sang ô bên phải (con trỏ ở cuối ô)', kbds: KB.phai, nhom: 'Bảng' },
-  { nhan: 'Chép ô phía trên xuống ô đang gõ', kbds: KB.chep_tren, nhom: 'Bảng' },
-  { nhan: 'Dán khối ô chép từ Excel (trải sang phải, xuống dưới)', kbds: KB.dan, nhom: 'Bảng' },
+  { nhan: chu('std.phim_luu'), kbds: KS.luu, luu: true, chay: luuPhim, icon: bieuTuong('save') },
+  { nhan: chu('std.phim_luu_cung'), kbds: KS.luu_enter },
+  { nhan: chu('std.phim_xuong'), kbds: KB.xuong, nhom: chu('std.nhom_bang') },
+  { nhan: chu('std.phim_len'), kbds: KB.len, nhom: chu('std.nhom_bang') },
+  { nhan: chu('std.phim_trai'), kbds: KB.trai, nhom: chu('std.nhom_bang') },
+  { nhan: chu('std.phim_phai'), kbds: KB.phai, nhom: chu('std.nhom_bang') },
+  { nhan: chu('std.phim_chep_tren'), kbds: KB.chep_tren, nhom: chu('std.nhom_bang') },
+  { nhan: chu('std.phim_dan'), kbds: KB.dan, nhom: chu('std.nhom_bang') },
 ])
 useBatPhim(phim)
 onMounted(() => { window.addEventListener('beforeunload', canhBaoRoi) })
@@ -385,12 +390,12 @@ const thon = computed(() => chuThon(capXaDangChon()))           // 'Thôn' / 'TD
 const thonNho = computed(() => chuThonNho(capXaDangChon()))
 const caXa = computed(() => chuCaXa(capXaDangChon()))                   // 'cả xã' / 'cả phường'
 const luaChonTheo = computed(() => [{ label: caXa.value[0]!.toUpperCase() + caXa.value.slice(1), value: CA_XA }, { label: thon.value, value: 'thon' },
-  ...(so.value?.co_thon_cu ? [{ label: 'Thôn cũ', value: 'thon_cu' }] : [])])
+  ...(so.value?.co_thon_cu ? [{ label: chu('std.thon_cu'), value: 'thon_cu' }] : [])])
 const theoChon = computed({
   get: () => loc.theo || CA_XA,
   set: (v: string) => { loc.theo = v === CA_XA ? '' : v; loc.thon = '' },
 })
-const luaChonThon = computed(() => [TAT_CA_THON, ...(so.value?.nhom_thon ?? []).map(n => n.ten)])
+const luaChonThon = computed(() => [{ label: chu('std.tat_ca'), value: TAT_CA_THON }, ...(so.value?.nhom_thon ?? []).map(n => ({ label: n.ten, value: n.ten }))])
 const thonChon = computed({ get: () => loc.thon || TAT_CA_THON, set: (v: string) => { loc.thon = v === TAT_CA_THON ? '' : v } })
 /** Bấm số Còn thiếu của một thôn: chỉ thửa của thôn đó chưa nộp hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ. */
 function xemThieu(ten: string) {
@@ -419,11 +424,11 @@ const moSheet = useHanhDong(async () => {
   <div class="flex flex-col gap-4">
 
     <HangDiaBanTt :co-loi="!!loi" @doi="sauDoiDiaBan" @thu-lai="thuLai">
-      <UBadge v-if="db.tt.diaBanId !== null && matTrucTiep" label="Mất kết nối — đang nối lại" :icon="bieuTuong('doc_lai')"
+      <UBadge v-if="db.tt.diaBanId !== null && matTrucTiep" :label="chu('std.mat_ket_noi')" :icon="bieuTuong('doc_lai')"
               color="warning" variant="subtle" />
     </HangDiaBanTt>
     <HopThongBao v-if="loi" :muc="loi.startsWith('Chưa có sổ') ? 'warning' : 'error'" :cau="loi" />
-    <KhungCho v-else-if="!so && dangTai" loc :dong="12" cau="Đang đọc sổ…" />
+    <KhungCho v-else-if="!so && dangTai" loc :dong="12" :cau="chu('std.dang_doc')" />
 
     <template v-if="so">
       <UAlert v-if="so.canh_bao_cau_truc" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="so.canh_bao_cau_truc" />
@@ -432,9 +437,9 @@ const moSheet = useHanhDong(async () => {
       <div v-if="ketQua" class="flex flex-col gap-2">
         <UAlert v-if="ketQua.cau" color="success" variant="subtle" :icon="bieuTuong('check_circle')" :description="ketQua.cau" />
         <UAlert v-for="(x, i) in ketQua.xung_dot" :key="`xd${i}`" color="warning" variant="subtle"
-                :description="`${x.khoa} — &quot;${x.cot}&quot;: ${x.ly_do}${x.hien_tai !== undefined ? ` (giờ là &quot;${x.hien_tai}&quot;)` : ''} — không ghi đè, xem lại rồi sửa.`" />
+                :description="chu('std.xung_dot', { khoa: x.khoa, cot: x.cot, ly_do: x.ly_do, hien: x.hien_tai !== undefined ? chu('std.hien_tai', { x: x.hien_tai }) : '' })" />
         <UAlert v-if="ketQua.khong_co.length" color="error" variant="subtle"
-                :description="`Không còn trong sổ (ai đó đã xóa dòng?): ${ketQua.khong_co.join(', ')}`" />
+                :description="chu('std.khong_con', { ds: ketQua.khong_co.join(', ') })" />
         <UAlert v-for="(c, i) in ketQua.canh_bao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
       </div>
 
@@ -442,63 +447,63 @@ const moSheet = useHanhDong(async () => {
       <div class="flex flex-wrap items-end gap-3">
         <UFormField v-if="so.sheets.length > 1" class="w-56 max-sm:w-[calc(var(--gtdd-khoang-50-phan-tram)-var(--gtdd-khoang-0-375-rem))]">
           <template #label>
-            <UTooltip text="Hồ sơ OCR: thửa có hồ sơ mà bảng phân loại không có">
-              <span>Sheet</span>
+            <UTooltip :text="chu('std.goi_y_sheet')">
+              <span>{{ chu('std.sheet') }}</span>
             </UTooltip>
           </template>
           <USelect v-model="loc.sheet" :items="luaChonSheet" class="w-full" />
         </UFormField>
         <UFormField v-if="so.co_thon" class="w-40 max-sm:w-[calc(var(--gtdd-khoang-50-phan-tram)-var(--gtdd-khoang-0-375-rem))]">
           <template #label>
-            <UTooltip :text="`Chia thửa theo tờ bản đồ của ${thonNho} như Bước 1 Tách theo thôn`"><span>Xem theo</span></UTooltip>
+            <UTooltip :text="chu('std.goi_y_theo', { thon: thonNho })"><span>{{ chu('std.xem_theo') }}</span></UTooltip>
           </template>
           <USelect v-model="theoChon" :items="luaChonTheo" class="w-full" />
         </UFormField>
-        <UFormField v-if="loc.theo && so.nhom_thon" :label="loc.theo === 'thon_cu' ? 'Thôn cũ' : thon" class="w-56 max-sm:w-[calc(var(--gtdd-khoang-50-phan-tram)-var(--gtdd-khoang-0-375-rem))]">
+        <UFormField v-if="loc.theo && so.nhom_thon" :label="loc.theo === 'thon_cu' ? chu('std.thon_cu') : thon" class="w-56 max-sm:w-[calc(var(--gtdd-khoang-50-phan-tram)-var(--gtdd-khoang-0-375-rem))]">
           <USelect v-model="thonChon" :items="luaChonThon" class="w-full" />
         </UFormField>
         <UFormField class="w-56 max-sm:w-[calc(var(--gtdd-khoang-50-phan-tram)-var(--gtdd-khoang-0-375-rem))]">
           <template #label>
-            <UTooltip text="Đã nộp: có mã hồ sơ hoặc đã thu GCN"><span>Hồ sơ GCN/GT</span></UTooltip>
+            <UTooltip :text="chu('std.goi_y_gcn')"><span>{{ chu('std.ho_so_gcn') }}</span></UTooltip>
           </template>
-          <USelect v-model="loc.gcn" :items="LOC_NOP" class="w-full" />
+          <USelect v-model="loc.gcn" :items="luaChonNop" class="w-full" />
         </UFormField>
         <UFormField class="w-56 max-sm:w-[calc(var(--gtdd-khoang-50-phan-tram)-var(--gtdd-khoang-0-375-rem))]">
           <template #label>
-            <UTooltip text="Đã nộp: có mã đơn hoặc đã thu CCCD"><span>Đơn ĐKĐĐ</span></UTooltip>
+            <UTooltip :text="chu('std.goi_y_don')"><span>{{ chu('std.don_dkdd') }}</span></UTooltip>
           </template>
-          <USelect v-model="loc.don" :items="LOC_NOP" class="w-full" />
+          <USelect v-model="loc.don" :items="luaChonNop" class="w-full" />
         </UFormField>
-        <UTooltip v-if="haiOLoc" text="Khớp ô Hồ sơ GCN/GT hoặc ô Đơn ĐKĐĐ (không cần cả hai)">
-          <UCheckbox v-model="loc.hoac" label="Một trong hai" class="pb-2" />
+        <UTooltip v-if="haiOLoc" :text="chu('std.goi_y_hoac')">
+          <UCheckbox v-model="loc.hoac" :label="chu('std.mot_trong_hai')" class="pb-2" />
         </UTooltip>
         <UFormField class="min-w-[var(--gtdd-o-tim-so-theo-doi-rong-toi-thieu)] flex-1">
           <template #label>
-            <UTooltip text="Không cần gõ dấu">
-              <span>Tìm Mã tờ-thửa / chủ / mã hồ sơ</span>
+            <UTooltip :text="chu('std.khong_dau')">
+              <span>{{ chu('std.tim') }}</span>
             </UTooltip>
           </template>
           <UInput v-model="loc.tim" class="w-full" />
         </UFormField>
-        <UCheckbox v-model="loc.canhBao" label="Chỉ dòng có cảnh báo" class="pb-2" />
+        <UCheckbox v-model="loc.canhBao" :label="chu('std.chi_canh_bao')" class="pb-2" />
         <div class="ml-auto flex items-center gap-1">
           <template v-if="so.google_sheet">
-            <UTooltip :text="`Mở sổ theo ${thonNho} trên Google Sheets`">
+            <UTooltip :text="chu('std.goi_y_mo_sheet', { thon: thonNho })">
               <UButton :icon="bieuTuong('table_chart')" color="neutral" variant="ghost" :loading="moSheet.dang.value"
-                       class="pointer-coarse:size-10 pointer-coarse:justify-center" aria-label="Mở sổ theo thôn trên Google Sheets" @click="moSheet.chay()" />
+                       class="pointer-coarse:size-10 pointer-coarse:justify-center" :aria-label="chu('std.aria_mo_sheet')" @click="moSheet.chay()" />
             </UTooltip>
-            <UTooltip v-if="so.duoc_sua" :text="`Chia sẻ Google Sheet sổ theo ${thonNho}`">
-              <UButton :icon="bieuTuong('share')" color="neutral" variant="ghost" class="pointer-coarse:size-10 pointer-coarse:justify-center" aria-label="Chia sẻ Google Sheet" @click="hopChiaSe = true" />
+            <UTooltip v-if="so.duoc_sua" :text="chu('std.goi_y_chia_se', { thon: thonNho })">
+              <UButton :icon="bieuTuong('share')" color="neutral" variant="ghost" class="pointer-coarse:size-10 pointer-coarse:justify-center" :aria-label="chu('std.aria_chia_se')" @click="hopChiaSe = true" />
             </UTooltip>
           </template>
           <UPopover :open="moDocLai" @update:open="bamDocLai">
-            <UTooltip text="Đọc lại sổ (bỏ ô chưa lưu)">
-              <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" class="pointer-coarse:size-10 pointer-coarse:justify-center" aria-label="Đọc lại sổ" />
+            <UTooltip :text="chu('std.goi_y_doc_lai')">
+              <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" class="pointer-coarse:size-10 pointer-coarse:justify-center" :aria-label="chu('std.aria_doc_lai')" />
             </UTooltip>
             <template #content>
               <div class="flex max-w-sm flex-col gap-3 p-4">
-                <p class="text-sm text-[var(--gtdd-chu-phu)]">Sheet này còn {{ soChuaLuu }} thửa chưa lưu — đọc lại thì các ô đó mất.</p>
-                <UButton :label="`Bỏ ${soChuaLuu} thửa chưa lưu và đọc lại`" color="primary" :loading="docLai.dang.value" @click="docLai.chay()" />
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('std.doc_lai_cau', { n: soChuaLuu }) }}</p>
+                <UButton :label="chu('std.doc_lai_nut', { n: soChuaLuu })" color="primary" :loading="docLai.dang.value" @click="docLai.chay()" />
               </div>
             </template>
           </UPopover>
@@ -513,10 +518,10 @@ const moSheet = useHanhDong(async () => {
            trang, thường ngoài khung nhìn, và cùng một ý "còn N thửa chưa lưu" hiện hai lần), rồi cảnh báo quy tắc, lỗi giá trị -->
       <template v-if="soChuaLuu">
         <UAlert color="warning" variant="subtle" orientation="horizontal"
-                :description="`Còn ${soChuaLuu} thửa chưa lưu: ${dsChuaLuu.slice(0, 10).join(', ')}${dsChuaLuu.length > 10 ? ' …' : ''}`">
+                :description="chu('std.con_chua_luu', { n: soChuaLuu, ds: dsChuaLuu.slice(0, 10).join(', ') + (dsChuaLuu.length > 10 ? ' …' : '') })">
           <template #actions>
-            <UTooltip text="Lưu mọi thửa chưa lưu (Ctrl + Enter cũng được)" :kbds="hienPhim(KS.luu)">
-              <UButton label="Lưu vào sổ theo dõi" color="primary" :loading="luu.dang.value" :disabled="!!loiGiaTri.length" @click="luu.chay()" />
+            <UTooltip :text="chu('std.goi_y_luu')" :kbds="hienPhim(KS.luu)">
+              <UButton :label="chu('std.phim_luu')" color="primary" :loading="luu.dang.value" :disabled="!!loiGiaTri.length" @click="luu.chay()" />
             </UTooltip>
           </template>
         </UAlert>
@@ -526,22 +531,22 @@ const moSheet = useHanhDong(async () => {
 
       <UAlert v-if="loiLuu" :color="loiLuu.status === 423 ? 'warning' : 'error'" variant="subtle" :icon="bieuTuong('error')" :description="loiLuu.loi" />
       <EditableGrid :cot="cot" :dong="so.dong" :khoa-dong="KHOA" :dem="dem" :o-loi="oLoi" nho-cot="gtdd_so_cot" :dang-tai="dangTai"
-                    :stt-dau="(so.trang - 1) * so.moi_trang" :sap-theo="sapTheo" trong="Không có dòng nào khớp bộ lọc." @sua="sua" @sap="sap">
+                    :stt-dau="(so.trang - 1) * so.moi_trang" :sap-theo="sapTheo" :trong="chu('std.trong')" @sua="sua" @sap="sap">
         <template #[`o-${MO}`]="{ dong }">
           <template v-if="(dong as Dong)._mo">
-            <UButton v-if="(dong as Dong)._mo!.co" label="Xem" size="xs" color="neutral" variant="outline" class="mx-auto flex"
+            <UButton v-if="(dong as Dong)._mo!.co" :label="chu('std.xem')" size="xs" color="neutral" variant="outline" class="mx-auto flex"
                      @click="xemHoSo = Number((dong as Dong).id)" />
-            <UButton v-else label="Xem" size="xs" color="neutral" variant="outline" disabled class="mx-auto flex"
-                     :title="`Chưa có hồ sơ ${(dong as Dong)._mo!.ma} (chưa OCR hoặc mã sai)`" />
+            <UButton v-else :label="chu('std.xem')" size="xs" color="neutral" variant="outline" disabled class="mx-auto flex"
+                     :title="chu('std.chua_co_ho_so', { ma: (dong as Dong)._mo!.ma })" />
           </template>
         </template>
         <template #[`o-${LS}`]="{ dong }">
           <UButton v-if="(dong as Dong)[KHOA]" :icon="bieuTuong('lich_su')" color="neutral" variant="ghost" size="xs" class="mx-auto flex"
-                   :aria-label="`Lịch sử ${(dong as Dong)[KHOA]}`" @click="xemLichSu(dong as Dong)" />
+                   :aria-label="chu('std.aria_ls', { ma: String((dong as Dong)[KHOA]) })" @click="xemLichSu(dong as Dong)" />
         </template>
       </EditableGrid>
       <Paginator :trang="so.trang" :so-trang="so.so_trang" :cau="so.cau_dong" @update:trang="sangTrang" />
-      <LichSu v-if="lichSuThua" v-model:open="moLichSu" :tieu-de="`Lịch sử — thửa ${lichSuThua.ten}`" :pham-vi="lichSuThua.phamVi" />
+      <LichSu v-if="lichSuThua" v-model:open="moLichSu" :tieu-de="chu('std.tieu_de_ls', { ma: lichSuThua.ten })" :pham-vi="lichSuThua.phamVi" />
       <XemHoSo :dong-id="xemHoSo" @dong="xemHoSo = null" />
     </template>
   </div>
