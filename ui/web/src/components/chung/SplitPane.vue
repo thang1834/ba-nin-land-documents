@@ -102,9 +102,9 @@ onBeforeUnmount(() => { window.removeEventListener('resize', vua); ro?.disconnec
 
 <style scoped>
 .gtdd-chia { min-height: 0; }
-.gtdd-chia__khoi { width: 100%; height: 100%; min-width: 0; }
+.gtdd-chia__khoi { width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); min-width: 0; }
 .gtdd-chia__nam { position: absolute; inset: 0; }
-.gtdd-chia__nam::after { content: ""; position: absolute; top: 50%; left: var(--gtdd-khoang-5); width: var(--gtdd-khoang-4); height: var(--gtdd-khoang-44); margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2);
+.gtdd-chia__nam::after { content: ""; position: absolute; top: var(--gtdd-khoang-50-phan-tram); left: var(--gtdd-khoang-5); width: var(--gtdd-khoang-4); height: var(--gtdd-khoang-44); margin-top: var(--gtdd-khoang-am-22); border-radius: var(--gtdd-bo-goc-2);
   background: var(--gtdd-khe-keo); }
 .gtdd-chia :deep([data-slot="handle"]:hover) .gtdd-chia__nam::after,
 .gtdd-chia--keo .gtdd-chia__nam::after { background: var(--gtdd-chinh); }

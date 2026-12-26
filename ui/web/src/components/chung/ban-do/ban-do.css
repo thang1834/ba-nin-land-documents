@@ -5,7 +5,7 @@
   border: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh) !important; border-radius: var(--gtdd-bo-goc-lon) !important;
   box-shadow: var(--gtdd-bong-noi) !important; overflow: hidden;
 }
-.gtdd-ban-do .leaflet-bar a { background: transparent !important; border-bottom: var(--gtdd-khoang-1) solid color-mix(in srgb, var(--gtdd-chu-ban-do) 10%, transparent) !important; color: var(--gtdd-chu-ban-do) !important;
+.gtdd-ban-do .leaflet-bar a { background: transparent !important; border-bottom: var(--gtdd-khoang-1) solid color-mix(in srgb, var(--gtdd-chu-ban-do) var(--gtdd-khoang-10-phan-tram), transparent) !important; color: var(--gtdd-chu-ban-do) !important;
   display: flex !important; align-items: center; justify-content: center; width: var(--gtdd-khoang-30); height: var(--gtdd-khoang-30); text-decoration: none !important; }
 .gtdd-ban-do .leaflet-bar a:last-child { border-bottom: none !important; }
 .gtdd-ban-do .leaflet-bar a:hover { background: var(--gtdd-nen-re-kinh) !important; }
@@ -26,7 +26,7 @@
   border: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh); border-radius: var(--gtdd-bo-goc-lon); box-shadow: var(--gtdd-bong-noi); }
 .gtdd-ban-do .bdk .thanh { display: flex; align-items: center; gap: var(--gtdd-khoang-10); }
 .gtdd-ban-do .bdk .tim { position: relative; width: var(--gtdd-khoang-270); height: var(--gtdd-khoang-38); border-radius: var(--gtdd-bo-goc-tim); }   /* đủ chữ đệm (T6-205) */
-.gtdd-ban-do .bdk .tim input[type="text"] { width: 100%; height: 100%; box-sizing: border-box; padding: 0 var(--gtdd-khoang-38) 0 var(--gtdd-khoang-14); border: none;
+.gtdd-ban-do .bdk .tim input[type="text"] { width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); box-sizing: border-box; padding: 0 var(--gtdd-khoang-38) 0 var(--gtdd-khoang-14); border: none;
   border-radius: var(--gtdd-bo-goc-tim); background: transparent; font: var(--gtdd-co-chu-13) "Segoe UI", sans-serif; outline: none; color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .bdk .tim input::placeholder { color: var(--gtdd-chu-phu); }
 .gtdd-ban-do .bdk .tim svg { position: absolute; right: var(--gtdd-khoang-12); top: var(--gtdd-khoang-10); pointer-events: none; }
@@ -59,16 +59,16 @@
 .gtdd-ban-do .lop-dong .ten { flex: 1; font-weight: 600; }
 .gtdd-ban-do .lop-dong .dem { color: var(--gtdd-bieu-tuong); }
 .gtdd-ban-do .lop-hop .hang { display: flex; gap: var(--gtdd-khoang-6); align-items: center; padding: var(--gtdd-khoang-3) 0; }
-.gtdd-ban-do .lop-hop hr { border: none; border-top: var(--gtdd-khoang-1) solid color-mix(in srgb, var(--gtdd-chu-ban-do) 14%, transparent); margin: var(--gtdd-khoang-6) 0; }
+.gtdd-ban-do .lop-hop hr { border: none; border-top: var(--gtdd-khoang-1) solid color-mix(in srgb, var(--gtdd-chu-ban-do) var(--gtdd-khoang-14-phan-tram), transparent); margin: var(--gtdd-khoang-6) 0; }
 .gtdd-ban-do .lbd-muc { width: var(--gtdd-khoang-76); text-align: center; font: var(--gtdd-co-chu-12)/1.2 "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); cursor: pointer; white-space: normal; }
 .gtdd-ban-do .lbd-anh { width: var(--gtdd-khoang-72); height: var(--gtdd-khoang-52); margin: 0 auto var(--gtdd-khoang-4); border-radius: var(--gtdd-bo-goc); border: var(--gtdd-khoang-2) solid transparent;
   background: var(--gtdd-nen-phu) center/cover no-repeat; }
-.gtdd-ban-do .lbd-anh img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: var(--gtdd-bo-goc-nho); }
-.gtdd-ban-do .lbd-muc:hover .lbd-anh { border-color: color-mix(in srgb, var(--gtdd-chu-ban-do) 35%, transparent); }
+.gtdd-ban-do .lbd-anh img { display: block; width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-100-phan-tram); object-fit: cover; border-radius: var(--gtdd-bo-goc-nho); }
+.gtdd-ban-do .lbd-muc:hover .lbd-anh { border-color: color-mix(in srgb, var(--gtdd-chu-ban-do) var(--gtdd-khoang-35-phan-tram), transparent); }
 .gtdd-ban-do .lbd-muc.chon .lbd-anh { border-color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .lbd-muc.chon { color: var(--gtdd-chu-ban-do); font-weight: 600; }
 .gtdd-ban-do .bdk select, .gtdd-ban-do .bdk input[type=text] {
-  width: 100%; box-sizing: border-box; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6); border-radius: var(--gtdd-bo-goc); border: var(--gtdd-khoang-1) solid color-mix(in srgb, var(--gtdd-chu-ban-do) 22%, transparent);
+  width: var(--gtdd-khoang-100-phan-tram); box-sizing: border-box; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6); border-radius: var(--gtdd-bo-goc); border: var(--gtdd-khoang-1) solid color-mix(in srgb, var(--gtdd-chu-ban-do) var(--gtdd-khoang-22-phan-tram), transparent);
   background: var(--gtdd-nen-kinh); color: var(--gtdd-chu-ban-do); font: inherit;
 }
 .gtdd-ban-do .bdk .hang { display: flex; gap: var(--gtdd-khoang-6); align-items: center; }
@@ -81,14 +81,14 @@
 .gtdd-ban-do .bdk .ds-ten { background: var(--gtdd-nen-kinh-dac); width: var(--gtdd-khoang-270); max-height: var(--gtdd-ds-ten-ban-do-cao-toi-da); overflow-y: auto; padding: var(--gtdd-khoang-4); box-sizing: border-box; }
 .gtdd-ban-do .bdk .ds-ten[hidden] { display: none; }
 .gtdd-ban-do .bdk .ds-ten .ds-dau { padding: var(--gtdd-khoang-2) var(--gtdd-khoang-8) var(--gtdd-khoang-4); color: var(--gtdd-bieu-tuong); font-weight: 600; font-size: var(--gtdd-co-chu-12); }
-.gtdd-ban-do .bdk .ds-ten .ds-dong { display: block; width: 100%; padding: var(--gtdd-khoang-5) var(--gtdd-khoang-8); border: none; border-radius: var(--gtdd-bo-goc); background: transparent;
+.gtdd-ban-do .bdk .ds-ten .ds-dong { display: block; width: var(--gtdd-khoang-100-phan-tram); padding: var(--gtdd-khoang-5) var(--gtdd-khoang-8); border: none; border-radius: var(--gtdd-bo-goc); background: transparent;
   text-align: left; cursor: pointer; font: inherit; color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .bdk .ds-ten .ds-dong b { display: block; font-size: var(--gtdd-co-chu-13); font-weight: 600; }
 .gtdd-ban-do .bdk .ds-ten .ds-dong span { display: block; color: var(--gtdd-bieu-tuong); font-size: var(--gtdd-co-chu-12); overflow-wrap: anywhere; }
 .gtdd-ban-do .bdk .ds-ten .ds-dong:hover { background: var(--gtdd-nen-re-kinh); }
 .gtdd-ban-do .bdk .ds-ten .ds-dong.chon { background: var(--gtdd-nen-bat); }
 .gtdd-ban-do .bdk .ds-ten .ds-dong.khong { opacity: var(--gtdd-do-mo-75); }
-.gtdd-ban-do .bdk-dang-nap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: var(--gtdd-tang-dang-nap); padding: var(--gtdd-khoang-8) var(--gtdd-khoang-16);
+.gtdd-ban-do .bdk-dang-nap { position: absolute; left: var(--gtdd-khoang-50-phan-tram); top: var(--gtdd-khoang-50-phan-tram); transform: translate(var(--gtdd-khoang-am-50-phan-tram), var(--gtdd-khoang-am-50-phan-tram)); z-index: var(--gtdd-tang-dang-nap); padding: var(--gtdd-khoang-8) var(--gtdd-khoang-16);
   font: var(--gtdd-co-chu-13) "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); white-space: nowrap; pointer-events: none; }
 .gtdd-ban-do .bdk-dang-nap[hidden] { display: none; }
 .gtdd-ban-do .nhan-thua { font: bold var(--gtdd-co-chu-11) sans-serif; text-align: center; white-space: nowrap; }
@@ -99,7 +99,7 @@
 .gtdd-ban-do .swipe { position: absolute; top: 0; bottom: 0; width: 0; z-index: var(--gtdd-tang-keo); pointer-events: none; }
 .gtdd-ban-do .swipe .thanh-keo { position: absolute; top: 0; bottom: 0; left: var(--gtdd-khoang-am-2); width: var(--gtdd-khoang-4); background: var(--gtdd-vach-keo-ban-do); box-shadow: var(--gtdd-bong-keo);
   pointer-events: auto; cursor: ew-resize; }
-.gtdd-ban-do .swipe .num { position: absolute; top: 50%; left: var(--gtdd-khoang-am-18); width: var(--gtdd-khoang-36); height: var(--gtdd-khoang-36); margin-top: var(--gtdd-khoang-am-18); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-nen-kinh);
+.gtdd-ban-do .swipe .num { position: absolute; top: var(--gtdd-khoang-50-phan-tram); left: var(--gtdd-khoang-am-18); width: var(--gtdd-khoang-36); height: var(--gtdd-khoang-36); margin-top: var(--gtdd-khoang-am-18); border-radius: var(--gtdd-bo-goc-tron); background: var(--gtdd-nen-kinh);
   box-shadow: var(--gtdd-bong-nut-keo); pointer-events: auto; cursor: ew-resize; display: flex; align-items: center;
   justify-content: center; font: bold var(--gtdd-co-chu-14) "Segoe UI", sans-serif; color: var(--gtdd-chu-ban-do); }
 .gtdd-ban-do .swipe .nhan { position: absolute; top: var(--gtdd-khoang-12); padding: var(--gtdd-khoang-2) var(--gtdd-khoang-8);; border-radius: var(--gtdd-bo-goc); color: var(--gtdd-chu-tren-mau); font: 600 var(--gtdd-co-chu-12) "Segoe UI", sans-serif;
@@ -171,7 +171,7 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
 #in-ban-do .in-thuoc { position: absolute; left: 4mm; bottom: 4mm; z-index: var(--gtdd-tang-in-ban-do); padding: 1.5mm 2.5mm; border-radius: 1.5mm;
   background: rgba(255,255,255,.9); font-size: 3.2mm; font-weight: 600; }
 #in-ban-do .in-thuoc .vach { box-sizing: border-box; height: 1.6mm; margin-bottom: 1mm; border: .3mm solid #000;
-  background: repeating-linear-gradient(90deg, #000 0 25%, #fff 25% 50%); }
+  background: repeating-linear-gradient(90deg, #000 0 var(--gtdd-khoang-25-phan-tram), #fff var(--gtdd-khoang-25-phan-tram) var(--gtdd-khoang-50-phan-tram)); }
 #in-ban-do .in-bac { position: absolute; right: 4mm; top: 4mm; z-index: var(--gtdd-tang-in-ban-do); width: 9mm; padding: 1mm; border-radius: 1.5mm;
   background: rgba(255,255,255,.9); }
 @media print {

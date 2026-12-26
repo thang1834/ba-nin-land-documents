@@ -1448,3 +1448,70 @@ describe('literal viewport theo token (#1049 đợt 27)', () => {
     }
   })
 })
+
+// Lát tiếp #1049 đợt 28 (26/12/2026): toàn bộ literal phần trăm còn lại
+// trong khai báo CSS/chuỗi rộng cột/color-mix/gradient/calc sang thang
+// --gtdd-khoang-*-phan-tram đúng giá trị cũ; độ sáng oklch trong định
+// nghĩa màu và chú thích giữ nguyên.
+describe('literal phần trăm theo token (#1049 đợt 28)', () => {
+  it('token đợt 28 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-7-5-phan-tram': '7.5%',
+      '--gtdd-khoang-8-phan-tram': '8%',
+      '--gtdd-khoang-9-phan-tram': '9%',
+      '--gtdd-khoang-10-phan-tram': '10%',
+      '--gtdd-khoang-11-5-phan-tram': '11.5%',
+      '--gtdd-khoang-12-phan-tram': '12%',
+      '--gtdd-khoang-13-phan-tram': '13%',
+      '--gtdd-khoang-14-phan-tram': '14%',
+      '--gtdd-khoang-15-phan-tram': '15%',
+      '--gtdd-khoang-17-phan-tram': '17%',
+      '--gtdd-khoang-20-phan-tram': '20%',
+      '--gtdd-khoang-22-phan-tram': '22%',
+      '--gtdd-khoang-25-phan-tram': '25%',
+      '--gtdd-khoang-28-phan-tram': '28%',
+      '--gtdd-khoang-35-phan-tram': '35%',
+      '--gtdd-khoang-38-phan-tram': '38%',
+      '--gtdd-khoang-46-phan-tram': '46%',
+      '--gtdd-khoang-50-phan-tram': '50%',
+      '--gtdd-khoang-100-phan-tram': '100%',
+      '--gtdd-khoang-am-50-phan-tram': '-50%',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn % literal ngoài định nghĩa token/màu/chú thích, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:\s*-?[\d.]+%;/g, '')
+      .replace(/oklch\([^)]*\)/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/-?\d*\.?\d+%/)
+    // 87 lượt dùng token (27 file nguồn): bề rộng/cao 100% là phần lớn,
+    // còn lại vị trí/translate, color-mix, gradient, rộng cột, calc.
+    const choDung: Record<string, number> = {
+      'khoang-7-5-phan-tram': 1, 'khoang-8-phan-tram': 2,
+      'khoang-9-phan-tram': 2, 'khoang-10-phan-tram': 2,
+      'khoang-11-5-phan-tram': 1, 'khoang-12-phan-tram': 3,
+      'khoang-13-phan-tram': 2, 'khoang-14-phan-tram': 1,
+      'khoang-15-phan-tram': 1, 'khoang-17-phan-tram': 1,
+      'khoang-20-phan-tram': 1, 'khoang-22-phan-tram': 2,
+      'khoang-25-phan-tram': 2, 'khoang-28-phan-tram': 2,
+      'khoang-35-phan-tram': 1, 'khoang-38-phan-tram': 1,
+      'khoang-46-phan-tram': 1, 'khoang-50-phan-tram': 12,
+      'khoang-100-phan-tram': 46, 'khoang-am-50-phan-tram': 3,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})

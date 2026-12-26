@@ -440,7 +440,7 @@ const moSheet = useHanhDong(async () => {
 
       <!-- hàng lọc -->
       <div class="flex flex-wrap items-end gap-3">
-        <UFormField v-if="so.sheets.length > 1" class="w-56 max-sm:w-[calc(50%-var(--gtdd-khoang-0-375-rem))]">
+        <UFormField v-if="so.sheets.length > 1" class="w-56 max-sm:w-[calc(var(--gtdd-khoang-50-phan-tram)-var(--gtdd-khoang-0-375-rem))]">
           <template #label>
             <UTooltip text="Hồ sơ OCR: thửa có hồ sơ mà bảng phân loại không có">
               <span>Sheet</span>
@@ -448,22 +448,22 @@ const moSheet = useHanhDong(async () => {
           </template>
           <USelect v-model="loc.sheet" :items="luaChonSheet" class="w-full" />
         </UFormField>
-        <UFormField v-if="so.co_thon" class="w-40 max-sm:w-[calc(50%-var(--gtdd-khoang-0-375-rem))]">
+        <UFormField v-if="so.co_thon" class="w-40 max-sm:w-[calc(var(--gtdd-khoang-50-phan-tram)-var(--gtdd-khoang-0-375-rem))]">
           <template #label>
             <UTooltip :text="`Chia thửa theo tờ bản đồ của ${thonNho} như Bước 1 Tách theo thôn`"><span>Xem theo</span></UTooltip>
           </template>
           <USelect v-model="theoChon" :items="luaChonTheo" class="w-full" />
         </UFormField>
-        <UFormField v-if="loc.theo && so.nhom_thon" :label="loc.theo === 'thon_cu' ? 'Thôn cũ' : thon" class="w-56 max-sm:w-[calc(50%-var(--gtdd-khoang-0-375-rem))]">
+        <UFormField v-if="loc.theo && so.nhom_thon" :label="loc.theo === 'thon_cu' ? 'Thôn cũ' : thon" class="w-56 max-sm:w-[calc(var(--gtdd-khoang-50-phan-tram)-var(--gtdd-khoang-0-375-rem))]">
           <USelect v-model="thonChon" :items="luaChonThon" class="w-full" />
         </UFormField>
-        <UFormField class="w-56 max-sm:w-[calc(50%-var(--gtdd-khoang-0-375-rem))]">
+        <UFormField class="w-56 max-sm:w-[calc(var(--gtdd-khoang-50-phan-tram)-var(--gtdd-khoang-0-375-rem))]">
           <template #label>
             <UTooltip text="Đã nộp: có mã hồ sơ hoặc đã thu GCN"><span>Hồ sơ GCN/GT</span></UTooltip>
           </template>
           <USelect v-model="loc.gcn" :items="LOC_NOP" class="w-full" />
         </UFormField>
-        <UFormField class="w-56 max-sm:w-[calc(50%-var(--gtdd-khoang-0-375-rem))]">
+        <UFormField class="w-56 max-sm:w-[calc(var(--gtdd-khoang-50-phan-tram)-var(--gtdd-khoang-0-375-rem))]">
           <template #label>
             <UTooltip text="Đã nộp: có mã đơn hoặc đã thu CCCD"><span>Đơn ĐKĐĐ</span></UTooltip>
           </template>

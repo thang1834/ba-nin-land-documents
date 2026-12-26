@@ -461,7 +461,7 @@ const saiO = (chu: string) => docSo(chu) === undefined ? 'Số nguyên ≥ 0' : 
 
 <style scoped>
 .bcn-khung { overflow: auto; border: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-radius: var(--gtdd-bo-goc-lon); }
-.bcn { border-collapse: collapse; width: 100%; font-size: var(--gtdd-co-chu-14); }
+.bcn { border-collapse: collapse; width: var(--gtdd-khoang-100-phan-tram); font-size: var(--gtdd-co-chu-14); }
 .bcn th { background: var(--gtdd-nen-phu); font-weight: 500; padding: var(--gtdd-khoang-6) var(--gtdd-khoang-10); text-align: center; line-height: 1.3;
   border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-vien); border-right: var(--gtdd-khoang-1) solid var(--gtdd-vien); white-space: nowrap; }
 .bcn th:last-child { border-right: 0; }

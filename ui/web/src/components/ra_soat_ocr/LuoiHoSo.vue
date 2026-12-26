@@ -635,7 +635,7 @@ const mucDong = (d: DongBang) => {
 .rs-luoi .rs-id { position: sticky; left: var(--gtdd-khoang-40); z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0 var(--gtdd-khoang-5);; background: var(--gtdd-nen-phu); line-height: var(--gtdd-khoang-32);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-luoi th.rs-stt, .rs-luoi th.rs-id { z-index: var(--gtdd-tang-luoi-tieu-de-ghim); color: inherit; line-height: 1.2; }
-.rs-luoi td > input { display: block; width: 100%; height: var(--gtdd-khoang-31); padding: 0 var(--gtdd-khoang-5); border: 0; outline: 0; background: transparent; font: inherit; }
+.rs-luoi td > input { display: block; width: var(--gtdd-khoang-100-phan-tram); height: var(--gtdd-khoang-31); padding: 0 var(--gtdd-khoang-5); border: 0; outline: 0; background: transparent; font: inherit; }
 .rs-luoi .rs-chu { display: block; padding: 0 var(--gtdd-khoang-5); line-height: var(--gtdd-khoang-31); color: var(--gtdd-chu-phu); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-luoi td.rs-khoa { background: var(--gtdd-nen-o-khoa); }
 .rs-luoi td.rs-da-sua { background: var(--gtdd-nen-o-da-sua); }
@@ -652,7 +652,7 @@ const mucDong = (d: DongBang) => {
 .rs-luoi .rs-ghim { position: sticky; left: var(--gtdd-khoang-116); z-index: var(--gtdd-tang-luoi-cot-ghim); box-shadow: inset var(--gtdd-khoang-am-1) 0 0 var(--gtdd-vien-luoi-dam); }
 .rs-luoi th.rs-ghim { z-index: var(--gtdd-tang-luoi-tieu-de-ghim); }
 .rs-luoi th.rs-cot-dang { background: var(--gtdd-nen-cot-dang); color: var(--gtdd-chu-cot-dang); }
-.rs-luoi .rs-keo-rong { position: absolute; top: 0; right: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); width: var(--gtdd-khoang-6); height: 100%; cursor: col-resize; }
+.rs-luoi .rs-keo-rong { position: absolute; top: 0; right: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); width: var(--gtdd-khoang-6); height: var(--gtdd-khoang-100-phan-tram); cursor: col-resize; }
 .rs-luoi .rs-keo-rong:hover { background: var(--gtdd-chinh); opacity: var(--gtdd-do-mo-50); }
 /* tiêu đề cột kéo đổi chỗ được; cột đang kéo mờ, chỗ thả có vạch xanh (kiểu Ngang: trái, kiểu Dọc: trên); nút "+n" hiện lại cột ẩn */
 .rs-luoi .rs-dau-cot { cursor: grab; user-select: none; }
