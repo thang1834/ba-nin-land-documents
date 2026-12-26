@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 35 (#1049, 26/12/2026): flex
+  none còn lại (13 lượt), flex 1 1 kèm token
+  bề rộng 56, flex-shrink 0 và opacity 0/1
+  (4 lượt) sang token `--gtdd-khong-gian`/
+  `--gtdd-gian-56`/`--gtdd-khong-co`/
+  `--gtdd-do-mo-0`/`--gtdd-do-mo-100` đúng
+  giá trị cũ. flex kèm biến cục bộ --dl-rong
+  và lớp Tailwind giữ nguyên. Không đổi
+  hình/API.
 - Token đợt 34 (#1049, 26/12/2026): flex
   shorthand số còn lại (13 lượt: 1, 1 1 0,
   1 1 auto, 0 0 auto), grid-column toàn
