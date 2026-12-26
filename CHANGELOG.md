@@ -29,6 +29,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   nhiều thành phần và transform-origin
   0 0 giữ nguyên. Không đổi hình/API.
 
+- i18n đợt 32 (#1046, 26/12/2026): khung
+  Đang chạy + Kết quả Bước 1 trang Chạy
+  bước Excel (`ViecDangChay.vue` +
+  `KetQuaBuoc1.vue` + `khungKetQuaBuoc1`/
+  `nhomKetQuaBuoc1`/`thoiGian` ở
+  `may-tho.ts`) sang 28 khóa `b1.*` vi/en
+  mới (câu chờ/đang chạy, nút Dừng + cảnh
+  báo, câu xong/cảnh báo/lỗi, câu Tiếp
+  theo, đơn vị thời gian, nhóm file kết
+  quả), tiếng Việt nguyên văn. Tên việc
+  `moTa`, thông điệp/lỗi máy chủ giữ
+  nguyên.
 - Token đợt 36 (#1049, 26/12/2026):
   min-width/min-height/padding/margin 0
   còn lại (48 lượt: 17/10/15/6) sang token
