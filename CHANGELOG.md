@@ -29,6 +29,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `chay_buoc_1`/`RUNNING_MESSAGE`, khóa
   kế hoạch, thuộc tính/kwarg gọi ra
   ngoài, câu lỗi và hành vi giữ nguyên.
+- Token đợt 40 (#1049, 26/12/2026):
+  lưới repeat/minmax còn lại
+  (mẫu 1/2/3 cột co giãn, 3 cột
+  đều, lịch sử, tự động; 15 lượt
+  CSS/arbitrary), thời lượng
+  giảm chuyển động .01ms +
+  lặp 1, và alias
+  --ui-primary/bg/text/border
+  sáng/tối sang token --gtdd-*
+  cùng giá trị. Breakpoint
+  @media/@container và màu
+  trạng thái --ui-* giữ nguyên.
+  Không đổi hình/API.
 
 - i18n đợt 33 (#1046, 26/12/2026): bảng
   Việc ở máy thợ (`ViecMayTho.vue`, gồm
