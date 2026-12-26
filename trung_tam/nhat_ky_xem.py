@@ -16,8 +16,8 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 from sqlalchemy import String, and_, cast, func, or_, select
 
-from trung_tam import mo_hinh as M
-from trung_tam import ra_soat as RS
+from trung_tam import mo_hinh as MODELS
+from trung_tam import ra_soat as REVIEW
 
 GIO_VN = timezone(timedelta(hours=7))
 TRAN_CHI_TIET = 200             # dòng lich_su mỗi lần xem chi tiết
@@ -83,14 +83,14 @@ TEN_O = {
 
 # ------------------------------------------------------------------------------------------------------------ chữ
 @lru_cache(maxsize=1)
-def _cot_ra_soat():
-    return {c: n if c.startswith('_') else f'{c} · {n}' for c, n in RS.loi()[1].DATA_COLUMNS}
+def _review_columns():
+    return {c: n if c.startswith('_') else f'{c} · {n}' for c, n in REVIEW.loi()[1].DATA_COLUMNS}
 
 
 def ten_o(cot, bang=None):
     """Tên ô cho người đọc: cột rà soát theo bảng của Bước 4, ô của form đơn theo đường dẫn trong form, còn lại theo TEN_O (không có thì
     giữ nguyên — cột sổ theo dõi / quy chủ đã là chữ Việt)."""
-    if bang == 'ra_soat_dong' and cot in (rs := _cot_ra_soat()):
+    if bang == 'ra_soat_dong' and cot in (rs := _review_columns()):
         return rs[cot]
     if cot.startswith('form.'):
         return 'Form đơn: ' + cot[5:].replace('.', ' › ')
@@ -113,15 +113,15 @@ def chu(v):
     return v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
 
 
-def _trai(d, dau=''):
+def _flatten(d, head=''):
     """dict / danh sách dict lồng nhau → {đường dẫn: giá trị} (ngày {"ngay": …} là một giá trị)."""
     ra = {}
     for k, v in d.items():
-        k = f'{dau}{k}'
+        k = f'{head}{k}'
         if isinstance(v, list) and v and all(isinstance(x, dict) for x in v):
             v = {str(i): x for i, x in enumerate(v, 1)}
         if isinstance(v, dict) and v and set(v) != {'ngay'}:
-            ra.update(_trai(v, f'{k}.'))
+            ra.update(_flatten(v, f'{k}.'))
         else:
             ra[k] = v
     return ra
@@ -129,20 +129,20 @@ def _trai(d, dau=''):
 
 def cac_o(truoc, sau, bang=None):
     """Hai ảnh trước / sau → [{cot, ten, cu, moi}] (chữ) của các ô khác nhau; chỉ có một bên thì mọi ô có giá trị của bên đó."""
-    a, b = (_trai(x if isinstance(x, dict) else {} if x is None else {'gia_tri': x}) for x in (truoc, sau))
+    a, b = (_flatten(x if isinstance(x, dict) else {} if x is None else {'gia_tri': x}) for x in (truoc, sau))
     ra = []
     for k in [*a, *(k for k in b if k not in a)]:
-        cu, moi = chu(a.get(k)), chu(b.get(k))
-        if cu != moi:
-            ra.append({'cot': k, 'ten': ten_o(k, bang), 'cu': cu, 'moi': moi})
+        old, new = chu(a.get(k)), chu(b.get(k))
+        if old != new:
+            ra.append({'cot': k, 'ten': ten_o(k, bang), 'cu': old, 'moi': new})
     return ra
 
 
-def _tom_tat(v):
+def _summary(v):
     """Ảnh trước / sau của dòng nhat_ky → một ô chữ."""
     if not isinstance(v, dict):
         return chu(v)
-    return '; '.join(f'{ten_o(k)}: {c}' for k, x in _trai(v).items() if (c := chu(x)))
+    return '; '.join(f'{ten_o(k)}: {c}' for k, x in _flatten(v).items() if (c := chu(x)))
 
 
 # ------------------------------------------------------------------------------------------------------------ lọc, dòng
@@ -157,32 +157,32 @@ def dieu_kien(nguoi_dung_id=None, thiet_bi_id=None, dia_ban_id=None, doi_tuong=N
     """Điều kiện WHERE của bộ lọc. `tim` (không phân biệt hoa thường): mã hồ sơ / đơn / dòng / tờ-thửa có chứa chữ này — cột ma, doi_tuong_id
     của dòng nhật ký, hoặc dòng lịch sử cùng lượt (việc cả lô: OCR, gộp, đẩy dữ liệu); hoặc chữ trong phần trước / sau (tên, Gmail, giá trị
     ô), Gmail / họ tên của người làm, tên máy, tên xã của địa bàn, tên việc / loại / nguồn (TEN_HANH_DONG, TEN_DOI_TUONG, TEN_NGUON)."""
-    N, L = M.NhatKy, M.LichSu
-    dk = [cot == v for cot, v in ((N.thiet_bi_id, thiet_bi_id), (N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong), (N.hanh_dong, hanh_dong),
+    N, L = MODELS.NhatKy, MODELS.LichSu
+    conditions = [cot == v for cot, v in ((N.thiet_bi_id, thiet_bi_id), (N.dia_ban_id, dia_ban_id), (N.doi_tuong, doi_tuong), (N.hanh_dong, hanh_dong),
                                   (N.nguon, nguon), (N.luot, luot)) if v is not None]
     if nguoi_dung_id is not None:                        # việc nền, đẩy dữ liệu: dòng chỉ có email của người đó (cột Người của trang)
-        email = select(M.NguoiDung.email).where(M.NguoiDung.id == nguoi_dung_id).scalar_subquery()
-        dk.append(or_(N.nguoi_dung_id == nguoi_dung_id, and_(N.nguoi_dung_id.is_(None), N.email == email)))
+        email = select(MODELS.NguoiDung.email).where(MODELS.NguoiDung.id == nguoi_dung_id).scalar_subquery()
+        conditions.append(or_(N.nguoi_dung_id == nguoi_dung_id, and_(N.nguoi_dung_id.is_(None), N.email == email)))
     if tu_luc is not None:
-        dk.append(N.luc >= tu_luc)
+        conditions.append(N.luc >= tu_luc)
     if den_luc is not None:
-        dk.append(N.luc < den_luc)
+        conditions.append(N.luc < den_luc)
     if truoc_id is not None:
-        dk.append(N.id < truoc_id)
+        conditions.append(N.id < truoc_id)
     if tim:
         def co(*cot):
             return or_(*(func.strpos(func.lower(c), func.lower(tim)) > 0 for c in cot))
         # không viết "… OR luot IN (…)": lịch sử vài trăm nghìn dòng thì PostgreSQL dò danh sách lượt lại cho từng dòng nhật ký (hàng phút)
-        luot_khop = select(L.luot).where(co(L.ma, L.ma_ho_so)).distinct().subquery()
+        matching_turns = select(L.luot).where(co(L.ma, L.ma_ho_so)).distinct().subquery()
         ten = [cot.in_(ma) for cot, bang in ((N.hanh_dong, TEN_HANH_DONG), (N.doi_tuong, TEN_DOI_TUONG), (N.nguon, TEN_NGUON))
                if (ma := ma_co_ten(bang, tim))]
-        nguoi = select(M.NguoiDung.id).where(co(M.NguoiDung.email, M.NguoiDung.ho_ten))
-        may = select(M.ThietBi.id).where(co(M.ThietBi.ten))
-        xa = select(M.DiaBan.id).where(co(M.DiaBan.ten_xa))
-        rieng = or_(co(N.ma, N.doi_tuong_id, N.email, cast(N.truoc, String), cast(N.sau, String)), N.nguoi_dung_id.in_(nguoi),
-                    N.thiet_bi_id.in_(may), N.dia_ban_id.in_(xa), *ten)
-        dk.append(N.id.in_(select(N.id).where(rieng).union(select(N.id).join(luot_khop, luot_khop.c.luot == N.luot))))
-    return dk
+        users = select(MODELS.NguoiDung.id).where(co(MODELS.NguoiDung.email, MODELS.NguoiDung.ho_ten))
+        devices = select(MODELS.ThietBi.id).where(co(MODELS.ThietBi.ten))
+        localities = select(MODELS.DiaBan.id).where(co(MODELS.DiaBan.ten_xa))
+        own = or_(co(N.ma, N.doi_tuong_id, N.email, cast(N.truoc, String), cast(N.sau, String)), N.nguoi_dung_id.in_(users),
+                    N.thiet_bi_id.in_(devices), N.dia_ban_id.in_(localities), *ten)
+        conditions.append(N.id.in_(select(N.id).where(own).union(select(N.id).join(matching_turns, matching_turns.c.luot == N.luot))))
+    return conditions
 
 
 def dong(d):
@@ -194,18 +194,18 @@ def dong(d):
 def chi_tiet(phien, d):
     """Một dòng nhat_ky (`o`: ô khác nhau của chính dòng đó) + các dòng lich_su cùng lượt (`dong`, dòng của đúng bản ghi đó trước, tối đa
     TRAN_CHI_TIET); `con` = số dòng lich_su chưa trả."""
-    L = M.LichSu
-    tong = phien.execute(select(func.count()).select_from(L).where(L.luot == d.luot)).scalar()
-    thu_tu = [L.id]
+    L = MODELS.LichSu
+    total = phien.execute(select(func.count()).select_from(L).where(L.luot == d.luot)).scalar()
+    order = [L.id]
     if (bang := BANG_CUA.get(d.doi_tuong)) and d.doi_tuong_id:
         khoa = L.ma if bang == 'quy_chu_sua' else cast(L.ban_ghi_id, String)
-        thu_tu.insert(0, func.coalesce(and_(L.bang == bang, khoa == d.doi_tuong_id), False).desc())
+        order.insert(0, func.coalesce(and_(L.bang == bang, khoa == d.doi_tuong_id), False).desc())
     ds = [{'bang': x.bang, 'ten_bang': TEN_BANG.get(x.bang, x.bang), 'viec': x.viec, 'ma': x.ma, 'nhom': x.nhom, 'o': cac_o(x.truoc, x.sau, x.bang)}
-          for x in phien.execute(select(L).where(L.luot == d.luot).order_by(*thu_tu).limit(TRAN_CHI_TIET)).scalars()]
+          for x in phien.execute(select(L).where(L.luot == d.luot).order_by(*order).limit(TRAN_CHI_TIET)).scalars()]
     truoc = d.truoc
     if isinstance(truoc, dict) and isinstance(d.sau, dict):      # khóa của dòng (dòng sửa ô ghi ở `truoc`), không phải ô vừa bị xóa
         truoc = {k: v for k, v in truoc.items() if k in d.sau or k not in ('ma_dong', 'ma_to_thua')}
-    return {**dong(d), 'o': cac_o(truoc, d.sau, d.doi_tuong), 'dong': ds, 'con': tong - len(ds)}
+    return {**dong(d), 'o': cac_o(truoc, d.sau, d.doi_tuong), 'dong': ds, 'con': total - len(ds)}
 
 
 # ------------------------------------------------------------------------------------------------------------ Excel
@@ -217,82 +217,82 @@ class QuaNhieu(Exception):
     """Bộ lọc ra hơn TRAN_EXCEL dòng."""
 
 
-def _lich_su_theo_luot(phien, luot):
+def _history_by_turn(phien, luot):
     """{lượt: [(id, (bảng, khóa bản ghi), việc, mã, các ô)]} của các lượt — quá TRAN_EXCEL ô → QuaNhieu."""
-    L, ra, so_o = M.LichSu, {}, 0
-    cau = select(L.id, L.luot, L.bang, L.ban_ghi_id, L.ma, L.viec, L.truoc, L.sau).where(L.luot.in_(luot)).order_by(L.id)
-    for id_, lt, bang, ban_ghi, ma, viec, truoc, sau in phien.execute(cau.execution_options(yield_per=LO_DOC)):
+    L, ra, cell_count = MODELS.LichSu, {}, 0
+    query = select(L.id, L.luot, L.bang, L.ban_ghi_id, L.ma, L.viec, L.truoc, L.sau).where(L.luot.in_(luot)).order_by(L.id)
+    for id_, lt, bang, record_id, ma, viec, truoc, sau in phien.execute(query.execution_options(yield_per=LO_DOC)):
         o = cac_o(truoc, sau, bang)
-        so_o += len(o)
-        if so_o > TRAN_EXCEL:
+        cell_count += len(o)
+        if cell_count > TRAN_EXCEL:
             raise QuaNhieu
-        ra.setdefault(lt, []).append((id_, (bang, ma if bang == 'quy_chu_sua' else str(ban_ghi)), viec, ma or '', o))
+        ra.setdefault(lt, []).append((id_, (bang, ma if bang == 'quy_chu_sua' else str(record_id)), viec, ma or '', o))
     return ra
 
 
-def _dong_excel(phien, dk):
+def _excel_rows(phien, conditions):
     """Bộ sinh các hàng (11 chữ) theo bộ lọc, mới trước."""
-    N = M.NhatKy
-    ten = [dict(phien.execute(select(b.id, c)).all()) for b, c in ((M.NguoiDung, M.NguoiDung.email), (M.ThietBi, M.ThietBi.ten), (M.DiaBan, M.DiaBan.ten_xa))]
+    N = MODELS.NhatKy
+    ten = [dict(phien.execute(select(b.id, c)).all()) for b, c in ((MODELS.NguoiDung, MODELS.NguoiDung.email), (MODELS.ThietBi, MODELS.ThietBi.ten), (MODELS.DiaBan, MODELS.DiaBan.ten_xa))]
 
-    def goi(i, id_):
+    def label(i, id_):
         return '' if id_ is None else ten[i].get(id_) or f'số {id_}'
 
-    da_ra, truoc_id = set(), None                       # da_ra: id các dòng lich_su đã ra ở hàng trên
+    emitted, truoc_id = set(), None                       # da_ra: id các dòng lich_su đã ra ở hàng trên
     while True:
-        cau = select(N).where(*dk, *([N.id < truoc_id] if truoc_id is not None else [])).order_by(N.id.desc()).limit(LO_DOC)
-        ds = phien.execute(cau).scalars().all()
+        query = select(N).where(*conditions, *([N.id < truoc_id] if truoc_id is not None else [])).order_by(N.id.desc()).limit(LO_DOC)
+        ds = phien.execute(query).scalars().all()
         if not ds:
             return
         truoc_id = ds[-1].id
-        theo_luot = _lich_su_theo_luot(phien, {d.luot for d in ds})
-        rieng = {(lt, BANG_CUA[dt], khoa) for lt, dt, khoa in phien.execute(
-            select(N.luot, N.doi_tuong, N.doi_tuong_id).where(N.luot.in_(list(theo_luot)), N.doi_tuong.in_(list(BANG_CUA))))}
+        by_turn = _history_by_turn(phien, {d.luot for d in ds})
+        own = {(lt, BANG_CUA[dt], khoa) for lt, dt, khoa in phien.execute(
+            select(N.luot, N.doi_tuong, N.doi_tuong_id).where(N.luot.in_(list(by_turn)), N.doi_tuong.in_(list(BANG_CUA))))}
         for d in ds:
-            dau = [d.luc.astimezone(GIO_VN).strftime('%d/%m/%Y %H:%M:%S'), d.email or goi(0, d.nguoi_dung_id) or 'lệnh trên máy chủ',
-                   goi(1, d.thiet_bi_id), goi(2, d.dia_ban_id), TEN_NGUON.get(d.nguon, d.nguon or '')]
-            viec, cua_dong, co_o = TEN_HANH_DONG.get(d.hanh_dong, d.hanh_dong), (BANG_CUA.get(d.doi_tuong), d.doi_tuong_id), False
-            for id_, khoa, viec_o, ma, o in theo_luot.get(d.luot, ()):
-                if id_ in da_ra or khoa != cua_dong and (d.luot, *khoa) in rieng:
+            head = [d.luc.astimezone(GIO_VN).strftime('%d/%m/%Y %H:%M:%S'), d.email or label(0, d.nguoi_dung_id) or 'lệnh trên máy chủ',
+                   label(1, d.thiet_bi_id), label(2, d.dia_ban_id), TEN_NGUON.get(d.nguon, d.nguon or '')]
+            viec, own_key, has_cell = TEN_HANH_DONG.get(d.hanh_dong, d.hanh_dong), (BANG_CUA.get(d.doi_tuong), d.doi_tuong_id), False
+            for id_, khoa, cell_action, ma, o in by_turn.get(d.luot, ()):
+                if id_ in emitted or khoa != own_key and (d.luot, *khoa) in own:
                     continue
-                da_ra.add(id_)
-                ten_viec = viec if viec_o == d.hanh_dong else f'{viec} · {TEN_VIEC[viec_o]}'
+                emitted.add(id_)
+                action_name = viec if cell_action == d.hanh_dong else f'{viec} · {TEN_VIEC[cell_action]}'
                 for x in o:
-                    co_o = True
-                    yield [*dau, ten_viec, TEN_BANG.get(khoa[0], khoa[0]), ma, x['ten'], x['cu'], x['moi']]
-            if not co_o:
-                yield [*dau, viec, TEN_DOI_TUONG.get(d.doi_tuong, d.doi_tuong), d.ma or d.doi_tuong_id or '', '', _tom_tat(d.truoc), _tom_tat(d.sau)]
+                    has_cell = True
+                    yield [*head, action_name, TEN_BANG.get(khoa[0], khoa[0]), ma, x['ten'], x['cu'], x['moi']]
+            if not has_cell:
+                yield [*head, viec, TEN_DOI_TUONG.get(d.doi_tuong, d.doi_tuong), d.ma or d.doi_tuong_id or '', '', _summary(d.truoc), _summary(d.sau)]
 
 
-def _o(ws, v):
+def _cell(sheet, v):
     """Chữ thuần: chữ bắt đầu bằng = + - @ không thành công thức khi mở bằng Excel, kể cả khi bấm sửa ô (quotePrefix)."""
     v = ILLEGAL_CHARACTERS_RE.sub('', v)[:DAI_O]
     if not v.startswith(('=', '+', '-', '@', '#')):
         return v
-    o = WriteOnlyCell(ws, value=v)
+    o = WriteOnlyCell(sheet, value=v)
     o.data_type = 's'
     o.quotePrefix = True
     return o
 
 
-def xuat_excel(phien, dk):
+def xuat_excel(phien, conditions):
     """(nội dung xlsx, số hàng) của nhật ký theo điều kiện `dk`; quá TRAN_EXCEL hàng → QuaNhieu."""
-    wb = openpyxl.Workbook(write_only=True)
-    ws = wb.create_sheet('Nhật ký')
-    for j, (_, rong) in enumerate(COT_EXCEL, 1):
-        ws.column_dimensions[get_column_letter(j)].width = rong
-    ws.freeze_panes = 'A2'
-    dau = [WriteOnlyCell(ws, value=t) for t, _ in COT_EXCEL]
-    for o in dau:
+    workbook = openpyxl.Workbook(write_only=True)
+    sheet = workbook.create_sheet('Nhật ký')
+    for j, (_, width) in enumerate(COT_EXCEL, 1):
+        sheet.column_dimensions[get_column_letter(j)].width = width
+    sheet.freeze_panes = 'A2'
+    head = [WriteOnlyCell(sheet, value=t) for t, _ in COT_EXCEL]
+    for o in head:
         o.font = Font(bold=True)
-    ws.append(dau)
+    sheet.append(head)
     n, ra = 0, io.BytesIO()
     try:
-        for hang in _dong_excel(phien, dk):
+        for row in _excel_rows(phien, conditions):
             n += 1
             if n > TRAN_EXCEL:
                 raise QuaNhieu
-            ws.append([_o(ws, v) for v in hang])
+            sheet.append([_cell(sheet, v) for v in row])
     finally:
-        wb.save(ra)                                     # openpyxl chỉ xóa file tạm của bảng khi lưu
+        workbook.save(ra)                                     # openpyxl chỉ xóa file tạm của bảng khi lưu
     return ra.getvalue(), n

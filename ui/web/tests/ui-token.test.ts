@@ -91,9 +91,9 @@ describe('lưới sửa viết thẳng: touch coarse + token (#1049)', () => {
   it('cả ba lưới có khối pointer: coarse nâng ô nhập lên 40 px', () => {
     for (const ma of [luoiSua, luoiHoSo, nhapDon]) {
       const khoi = ma.split('@media (pointer: coarse)')[1] ?? ''
-      expect(khoi).toContain('40px')
+      expect(khoi).toContain('var(--gtdd-khoang-40)')
     }
-    expect(luoiSua).toContain('.gtdd-o { height: var(--gtdd-khoang-40); line-height: 40px; }')
+    expect(luoiSua).toContain('.gtdd-o { height: var(--gtdd-khoang-40); line-height: var(--gtdd-khoang-40); }')
     expect(luoiHoSo).toContain('.rs-luoi td > input')
     expect(nhapDon).toContain('.gtdd-bang-thua :deep(.nd-o input)')
     expect(nhapDon).toContain('.nd-bang-cq :deep(.nd-o input)')
@@ -153,13 +153,16 @@ describe('màu trạng thái theo token, bỏ token/prop chết (#1049 còn lạ
     expect(anh).toContain('var(--gtdd-anh-nut-bat)')
   })
 
-  it('màu trạng thái bản đồ là hằng số JS, hex chỉ còn ở dòng khai hằng số', () => {
-    for (const khai of ["const MAU_BO_CHINH = '#333'", "const MAU_BO_PHU_MAC_DINH = '#e53935'",
-      "const MAU_VIEN_THUA = '#333333'", "const MAU_VIEN_THUA_TOI = '#ffffff'", "const MAU_TDP_KHAC = '#b0bec5'",
-      "const MAU_TDP_KHAC_TOI = '#e0e0e0'", "const MAU_RE = '#ffeb3b'", "const MAU_NOI_BAT = '#ff1744'",
-      "const MAU_RANH_XU_DONG = '#8d6e63'"]) expect(banDo).toContain(khai)
+  it('màu trạng thái bản đồ là hằng số JS ở mau-du-lieu.ts (#1049 đợt 43)', () => {
+    const mau = doc('src', 'mau-du-lieu.ts')
+    for (const khai of ["export const MAU_BO_CHINH = '#333'", "export const MAU_BO_PHU_MAC_DINH = '#e53935'",
+      "export const MAU_VIEN_THUA = '#333333'", "export const MAU_VIEN_THUA_TOI = '#ffffff'",
+      "export const MAU_TDP_KHAC = '#b0bec5'", "export const MAU_TDP_KHAC_TOI = '#e0e0e0'",
+      "export const MAU_RE = '#ffeb3b'", "export const MAU_NOI_BAT = '#ff1744'",
+      "export const MAU_RANH_XU_DONG = '#8d6e63'"]) expect(mau).toContain(khai)
     for (const hex of ['#ff1744', '#ffeb3b', '#8d6e63', '#e53935', '#b0bec5']) {
-      expect(banDo.split(hex).length - 1, hex).toBe(1)
+      expect(banDo, hex).not.toContain(hex)
+      expect(mau.split(hex).length - 1, hex).toBe(1)
     }
   })
 
@@ -461,7 +464,7 @@ describe('bo góc cỡ còn lại + màu trắng/đen/mờ theo token (#1049 đ�
     const cot = doc('src', 'components', 'chung', 'CotTheoNgay.vue')
     expect(cot.match(/border-radius: var\(--gtdd-bo-goc-vien\);/g)).toHaveLength(2)
     const nhapDon = doc('src', 'pages', 'nhap_don.vue')
-    expect(nhapDon).toContain('border-radius: var(--gtdd-bo-goc-7) var(--gtdd-bo-goc-7) 0 0 !important;')
+    expect(nhapDon).toContain('border-radius: var(--gtdd-bo-goc-7) var(--gtdd-bo-goc-7) var(--gtdd-khoang-0) var(--gtdd-khoang-0) !important;')
   })
 
   it('màu trắng/đen/mờ đã qua token, không còn literal ngoài phần in/canvas', () => {
@@ -589,7 +592,7 @@ describe('khe chủ đề toast/tooltip theo token (#1049 đợt 9)', () => {
 // Lát tiếp #1049 đợt 10 (25/12/2026): kích thước arbitrary còn lại của KhungCho.vue
 // (ô lọc co giãn min-w-[12rem], khung chia hai khối h-[60vh] min-h-[320px]) sang token
 // --gtdd-khung-cho-* đúng giá trị cũ, một giá trị cho cả hai chế độ; tỉ lệ cột
-// md:grid-cols-[2fr_3fr] là tỉ lệ bố cục, không phải kích thước, giữ nguyên.
+// md:grid-cols-[2fr_3fr] là tỉ lệ bố cục, không phải kích thước (đợt 33 sang token --gtdd-phan-*).
 describe('khung chờ theo token kích thước (#1049 đợt 10)', () => {
   const khungCho = doc('src', 'components', 'chung', 'KhungCho.vue')
 
@@ -611,7 +614,7 @@ describe('khung chờ theo token kích thước (#1049 đợt 10)', () => {
       'min-w-[var(--gtdd-khung-cho-loc-rong-toi-thieu)]',
       'h-[var(--gtdd-khung-cho-chia-cao)]',
       'min-h-[var(--gtdd-khung-cho-chia-cao-toi-thieu)]',
-      'md:grid-cols-[2fr_3fr]',
+      'md:grid-cols-[var(--gtdd-phan-2)_var(--gtdd-phan-3)]',
     ]) expect(khungCho).toContain(lop)
   })
 })
@@ -978,7 +981,7 @@ describe('cỡ chữ px theo token (#1049 đợt 17)', () => {
     expect(noiDung).not.toMatch(/font-size:\s*[\d.]+px/)
     expect(noiDung).not.toMatch(/text-\[[\d.]+px\]/)
     const choDung: Record<string, number> = {
-      '12': 37, '12-5': 2, '13': 23, '14': 12, '15': 3, '16': 3, '20': 1, '26': 1,
+      '12': 43, '12-5': 2, '13': 26, '14': 14,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-co-chu-${phan})`
@@ -1023,8 +1026,8 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token;
     // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
-      '1': 82, '2': 33, '4': 51, '6': 49, '8': 64, '10': 36, '12': 32, '16': 19,
-      '0-5-rem': 1, '0-75-rem': 2, '1-rem': 2,
+      '1': 90, '2': 39, '4': 51, '6': 49, '8': 64, '10': 36, '12': 38, '16': 20,
+      '0-5-rem': 1, '0-75-rem': 3, '1-rem': 6, // +1 @theme đợt 41
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`
@@ -1067,7 +1070,7 @@ describe('khoảng margin px theo token (#1049 đợt 19)', () => {
     // token mới đợt 19: 3/5/7/14px mỗi giá trị 1 chỗ, âm 4/18px 1 chỗ,
     // âm 6/13/22px 2 chỗ; phần còn lại tái dùng token đợt 18.
     const choDung: Record<string, number> = {
-      '3': 14, '5': 23, '7': 3, '14': 11,
+      '3': 19, '5': 23,
       'am-4': 6, 'am-6': 2, 'am-13': 2, 'am-18': 2, 'am-22': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -1123,8 +1126,8 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     // token mới đợt 20: 9px 3 chỗ, 20/36/38/60px 1 chỗ, 22/24px 3 chỗ,
     // 26/40px 2 chỗ; phần còn lại tái dùng token đợt 18/19.
     const choDung: Record<string, number> = {
-      '9': 8, '20': 3, '22': 4, '24': 4, '26': 6,
-      '36': 4, '38': 5, '40': 9, '60': 1,
+      '9': 8, '20': 4, '22': 4, '24': 5, '26': 8,
+      '36': 4, '38': 5, '40': 12, '60': 1,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`
@@ -1149,8 +1152,8 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     // 30/40/45/50 mỗi giá trị 1 chỗ; opacity 0/1 giữ nguyên.
     expect(noiDung).not.toMatch(/opacity:\s*0?\.\d/)
     const choDung: Record<string, number> = {
-      'khoang-9': 8, 'khoang-11': 1, 'khoang-40': 9, 'khoang-50': 1,
-      'khoang-116': 1, 'khoang-am-2': 2, 'khoang-am-12': 1,
+      'khoang-9': 8, 'khoang-11': 1, 'khoang-40': 12,
+      'khoang-116': 1, 'khoang-am-2': 3,
       'do-mo-30': 1, 'do-mo-40': 1, 'do-mo-45': 1,
       'do-mo-50': 1, 'do-mo-60': 2, 'do-mo-75': 2,
     }
@@ -1231,13 +1234,923 @@ describe('kích thước width/height theo token (#1049 đợt 23)', () => {
     // 18px 6 chỗ, 30/32/34px 7, 31/44px 5, 33/72/76/150px 2, 41/270px 3,
     // 42/52/56/64/232/300px 1; phần còn lại tái dùng token đợt 18–21.
     const choDung: Record<string, number> = {
-      '18': 6, '30': 7, '31': 5, '32': 7, '33': 2, '34': 7,
-      '41': 3, '42': 1, '44': 5, '52': 1, '56': 1, '64': 1,
+      '18': 7, '30': 7, '31': 6, '32': 12, '33': 3,
+      '41': 3, '42': 1, '44': 6,
       '72': 2, '76': 2, '150': 2, '232': 1, '270': 3, '300': 1,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`
       expect(noiDung.split(lop).length - 1, lop).toBe(so)
     }
+  })
+})
+
+// Lát tiếp #1049 đợt 24 (26/12/2026): toàn bộ thành phần px trong khai báo
+// line-height/box-shadow/flex-basis còn lại sang thang --gtdd-khoang-* và cỡ
+// chữ px trong font: shorthand sang thang --gtdd-co-chu-* đúng giá trị cũ
+// (thêm cỡ chữ 9/11px, âm 1/3px); line-height không đơn vị, box-shadow
+// none/token bóng sẵn có, font: inherit và mm in ấn giữ nguyên. Số lượt
+// dùng token đợt 17–23 ở trên đã cộng phần đợt 24 tái dùng.
+describe('line-height/bóng/flex-basis/font theo token (#1049 đợt 24)', () => {
+  it('token đợt 24 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-co-chu-9': '9px',
+      '--gtdd-co-chu-11': '11px',
+      '--gtdd-khoang-am-1': '-1px',
+      '--gtdd-khoang-am-3': '-3px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn px literal ở 4 thuộc tính, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    expect(noiDung).not.toMatch(/\b(?:line-height|box-shadow|flex-basis|font)\s*:[^;}{"'\n]*-?\d+(?:\.\d+)?px/)
+    // 49 khai báo (9 file nguồn): line-height 15, box-shadow 19,
+    // flex-basis 1, font shorthand 14 = 49 lượt dùng token, trong đó
+    // token mới đợt 24: cỡ chữ 9px 1 chỗ, 11px 2, âm-1px 2, âm-3px 1;
+    // phần còn lại tái dùng token đợt 17–23 (đã cộng vào số khoá ở trên).
+    const choDung: Record<string, number> = {
+      'co-chu-9': 1, 'co-chu-11': 2, 'khoang-am-1': 3, 'khoang-am-3': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 25 (26/12/2026): literal px còn lại trong khai báo
+// CSS/style (blur/text-shadow/gạch chân/vertical-align/bo góc từng góc/
+// flex shorthand/bề rộng cột ngày/arbitrary Tailwind) sang token đúng giá
+// trị cũ (thêm 240/250px); breakpoint @media/@container, canvas/đo chữ JS
+// và mm in ấn giữ nguyên. Số lượt dùng token đợt 18–24 ở trên đã cộng
+// phần đợt 25 tái dùng (khoang-1, khoang-3, khoang-12, khoang-18, khoang-am-1).
+describe('literal px còn lại theo token (#1049 đợt 25)', () => {
+  it('token đợt 25 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-240': '240px',
+      '--gtdd-khoang-250': '250px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn px literal ở nhóm đợt 25, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    expect(noiDung).not.toMatch(/blur\(\d+(?:\.\d+)?px\)/)
+    expect(noiDung).not.toMatch(/\b(?:text-shadow|text-decoration-thickness|vertical-align|border-(?:top|bottom)-(?:left|right)-radius)\s*:[^;}{"'\n]*-?\d+(?:\.\d+)?px/)
+    expect(noiDung).not.toMatch(/\bflex\s*:\s*\d+\s+\d+\s+-?\d+(?:\.\d+)?px/)
+    expect(noiDung).not.toMatch(/\[[^\]]*\d+(?:\.\d+)?px/)
+    // 24 lượt dùng token (9 file nguồn): blur 6, text-shadow 2, gạch chân 1,
+    // vertical-align 2, bo góc từng góc 8, flex shorthand 1, cột ngày 1,
+    // arbitrary Tailwind 3; token mới đợt 25: 240px 2 chỗ, 250px 1;
+    // phần còn lại tái dùng token sẵn có.
+    const choDung: Record<string, number> = {
+      'khoang-240': 2, 'khoang-250': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 26 (26/12/2026): toàn bộ literal rem/em còn lại trong
+// khai báo CSS/style/inline/arbitrary Tailwind sang thang --gtdd-khoang-*
+// và --gtdd-co-chu-* đúng giá trị cũ; định nghĩa token cũ và chú thích giữ
+// nguyên. Số lượt dùng token rem đợt 18 ở trên đã cộng phần đợt 26 tái
+// dùng (0-75-rem +1, 1-rem +3).
+describe('literal rem/em theo token (#1049 đợt 26)', () => {
+  it('token đợt 26 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-0-375-rem': '.375rem',
+      '--gtdd-khoang-1-5-rem': '1.5rem',
+      '--gtdd-khoang-2-rem': '2rem',
+      '--gtdd-khoang-10-rem': '10rem',
+      '--gtdd-khoang-13-rem': '13rem',
+      '--gtdd-khoang-15-rem': '15rem',
+      '--gtdd-co-chu-1-1-rem': '1.1rem',
+      '--gtdd-co-chu-1-25-rem': '1.25rem',
+      '--gtdd-co-chu-1-4-rem': '1.4rem',
+      '--gtdd-khoang-am-0-02-em': '-0.02em',
+      '--gtdd-khoang-0-04-em': '.04em',
+      '--gtdd-khoang-0-06-em': '.06em',
+      '--gtdd-khoang-0-15-em': '0.15em',
+      '--gtdd-khoang-0-3-em': '0.3em',
+      '--gtdd-khoang-0-35-em': '0.35em',
+      '--gtdd-khoang-0-4-em': '0.4em',
+      '--gtdd-khoang-0-5-em': '0.5em',
+      '--gtdd-khoang-0-6-em': '0.6em',
+      '--gtdd-khoang-0-7-em': '0.7em',
+      '--gtdd-khoang-0-8-em': '0.8em',
+      '--gtdd-khoang-1-em': '1em',
+      '--gtdd-khoang-1-2-em': '1.2em',
+      '--gtdd-khoang-1-4-em': '1.4em',
+      '--gtdd-khoang-1-5-em': '1.5em',
+      '--gtdd-khoang-2-em': '2em',
+      '--gtdd-co-chu-0-91-em': '.91em',
+      '--gtdd-co-chu-0-92-em': '0.92em',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn rem/em literal ngoài định nghĩa token/chú thích, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    // Bỏ định nghĩa token (--gtdd-…/--ui-radius: …rem/em;) và chú thích trước khi rà
+    const sach = noiDung
+      .replace(/--(?:gtdd-[a-z0-9-]+|ui-radius):\s*-?[\d.]+(?:rem|em);/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/-?\d*\.?\d+(?:rem|em)\b/)
+    // 43 lượt dùng token (11 file nguồn): đệm vỏ trang 5, markdown 19,
+    // giãn chữ 3, nhãn bản đồ 1, cột lịch sử 1, hướng dẫn 7, flex rà
+    // soát OCR 2, calc sổ theo dõi 5; token mới đợt 26 như dưới, phần
+    // còn lại tái dùng token rem đợt 18 (đã cộng vào số khoá ở trên).
+    const choDung: Record<string, number> = {
+      'khoang-0-375-rem': 5, 'khoang-1-5-rem': 2, 'khoang-2-rem': 2, // +1 @theme đợt 41
+      'khoang-10-rem': 1, 'khoang-13-rem': 1, 'khoang-15-rem': 1,
+      'co-chu-1-1-rem': 1, 'co-chu-1-25-rem': 2, // +1 @theme đợt 41 'co-chu-1-4-rem': 1,
+      'khoang-am-0-02-em': 1, 'khoang-0-04-em': 1, 'khoang-0-06-em': 1,
+      'khoang-0-15-em': 1, 'khoang-0-3-em': 1, 'khoang-0-35-em': 1,
+      'khoang-0-4-em': 3, 'khoang-0-5-em': 2, 'khoang-0-6-em': 2,
+      'khoang-0-7-em': 1, 'khoang-0-8-em': 1, 'khoang-1-em': 2,
+      'khoang-1-2-em': 1, 'khoang-1-4-em': 3, 'khoang-1-5-em': 1,
+      'khoang-2-em': 1, 'co-chu-0-91-em': 1, 'co-chu-0-92-em': 2,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 27 (26/12/2026): toàn bộ literal viewport vh/vw/dvh
+// còn lại trong khai báo CSS/chuỗi chiều cao/calc sang thang
+// --gtdd-khoang-* đúng giá trị cũ, kèm px trong cùng calc; chú thích giữ
+// nguyên.
+describe('literal viewport theo token (#1049 đợt 27)', () => {
+  it('token đợt 27 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-45-vh': '45vh', '--gtdd-khoang-55-vh': '55vh',
+      '--gtdd-khoang-60-vh': '60vh', '--gtdd-khoang-62-vh': '62vh',
+      '--gtdd-khoang-72-vh': '72vh', '--gtdd-khoang-78-vh': '78vh',
+      '--gtdd-khoang-85-vh': '85vh', '--gtdd-khoang-100-vh': '100vh',
+      '--gtdd-khoang-30-vw': '30vw', '--gtdd-khoang-100-vw': '100vw',
+      '--gtdd-khoang-100-dvh': '100dvh', '--gtdd-khoang-220': '220px',
+      '--gtdd-khoang-292': '292px', '--gtdd-khoang-320': '320px',
+      '--gtdd-khoang-430': '430px', '--gtdd-khoang-490': '490px',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn vh/vw/dvh literal ngoài định nghĩa token/chú thích, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:\s*-?[\d.]+(?:vh|vw|dvh);/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/-?\d*\.?\d+(?:vh|vw|dvh)\b/)
+    // 34 lượt dùng token (12 file nguồn): bản đồ toàn màn hình 13, ký
+    // toàn màn 3, chuỗi chiều cao bảng/khối chia 8, khung xem/tiếp
+    // nhận/nhập đơn 5, calc kèm px 5.
+    const choDung: Record<string, number> = {
+      'khoang-45-vh': 2, 'khoang-55-vh': 2, 'khoang-60-vh': 3,
+      'khoang-62-vh': 1, 'khoang-72-vh': 2, 'khoang-78-vh': 1,
+      'khoang-85-vh': 1, 'khoang-100-vh': 5, 'khoang-30-vw': 2,
+      'khoang-100-vw': 7, 'khoang-100-dvh': 2, 'khoang-220': 1,
+      'khoang-292': 1, 'khoang-320': 2, 'khoang-430': 1,
+      'khoang-490': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 28 (26/12/2026): toàn bộ literal phần trăm còn lại
+// trong khai báo CSS/chuỗi rộng cột/color-mix/gradient/calc sang thang
+// --gtdd-khoang-*-phan-tram đúng giá trị cũ; độ sáng oklch trong định
+// nghĩa màu và chú thích giữ nguyên.
+describe('literal phần trăm theo token (#1049 đợt 28)', () => {
+  it('token đợt 28 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-7-5-phan-tram': '7.5%',
+      '--gtdd-khoang-8-phan-tram': '8%',
+      '--gtdd-khoang-9-phan-tram': '9%',
+      '--gtdd-khoang-10-phan-tram': '10%',
+      '--gtdd-khoang-11-5-phan-tram': '11.5%',
+      '--gtdd-khoang-12-phan-tram': '12%',
+      '--gtdd-khoang-13-phan-tram': '13%',
+      '--gtdd-khoang-14-phan-tram': '14%',
+      '--gtdd-khoang-15-phan-tram': '15%',
+      '--gtdd-khoang-17-phan-tram': '17%',
+      '--gtdd-khoang-20-phan-tram': '20%',
+      '--gtdd-khoang-22-phan-tram': '22%',
+      '--gtdd-khoang-25-phan-tram': '25%',
+      '--gtdd-khoang-28-phan-tram': '28%',
+      '--gtdd-khoang-35-phan-tram': '35%',
+      '--gtdd-khoang-38-phan-tram': '38%',
+      '--gtdd-khoang-46-phan-tram': '46%',
+      '--gtdd-khoang-50-phan-tram': '50%',
+      '--gtdd-khoang-100-phan-tram': '100%',
+      '--gtdd-khoang-am-50-phan-tram': '-50%',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn % literal ngoài định nghĩa token/màu/chú thích, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:\s*-?[\d.]+%;/g, '')
+      .replace(/oklch\([^)]*\)/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/-?\d*\.?\d+%/)
+    // 87 lượt dùng token (27 file nguồn): bề rộng/cao 100% là phần lớn,
+    // còn lại vị trí/translate, color-mix, gradient, rộng cột, calc.
+    const choDung: Record<string, number> = {
+      'khoang-7-5-phan-tram': 1, 'khoang-8-phan-tram': 2,
+      'khoang-9-phan-tram': 2, 'khoang-10-phan-tram': 2,
+      'khoang-11-5-phan-tram': 1, 'khoang-12-phan-tram': 3,
+      'khoang-13-phan-tram': 2, 'khoang-14-phan-tram': 1,
+      'khoang-15-phan-tram': 1, 'khoang-17-phan-tram': 1,
+      'khoang-20-phan-tram': 1, 'khoang-22-phan-tram': 2,
+      'khoang-25-phan-tram': 2, 'khoang-28-phan-tram': 2,
+      'khoang-35-phan-tram': 1, 'khoang-38-phan-tram': 1,
+      'khoang-46-phan-tram': 1, 'khoang-50-phan-tram': 12,
+      'khoang-100-phan-tram': 46, 'khoang-am-50-phan-tram': 3,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 29 (26/12/2026): toàn bộ literal mm in ấn còn lại
+// (trang in bản đồ #in-ban-do) sang thang --gtdd-khoang-*-mm và
+// --gtdd-co-chu-*-mm đúng giá trị cũ; chú thích giữ nguyên.
+describe('literal mm in ấn theo token (#1049 đợt 29)', () => {
+  it('token đợt 29 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khoang-am-3000-mm': '-3000mm',
+      '--gtdd-khoang-0-3-mm': '.3mm',
+      '--gtdd-khoang-1-mm': '1mm',
+      '--gtdd-khoang-1-5-mm': '1.5mm',
+      '--gtdd-khoang-1-6-mm': '1.6mm',
+      '--gtdd-khoang-2-5-mm': '2.5mm',
+      '--gtdd-khoang-4-mm': '4mm',
+      '--gtdd-khoang-9-mm': '9mm',
+      '--gtdd-co-chu-3-2-mm': '3.2mm',
+      '--gtdd-co-chu-6-mm': '6mm',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn mm literal ngoài định nghĩa token/chú thích, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:\s*-?[\d.]+mm;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/-?\d*\.?\d+mm\b/)
+    // 19 lượt dùng token, toàn bộ ở ban-do.css phần in #in-ban-do.
+    const choDung: Record<string, number> = {
+      'khoang-am-3000-mm': 1, 'khoang-0-3-mm': 2, 'khoang-1-mm': 3,
+      'khoang-1-5-mm': 3, 'khoang-1-6-mm': 1, 'khoang-2-5-mm': 1,
+      'khoang-4-mm': 4, 'khoang-9-mm': 1,
+      'co-chu-3-2-mm': 2, 'co-chu-6-mm': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Lát tiếp #1049 đợt 30 (26/12/2026): canvas/đo chữ JS không đọc var() CSS —
+// phông/kích thước nhãn bản đồ và đo cột lưới thành hằng số JS đúng giá trị cũ.
+// Breakpoint @media/@container giữ literal: điều kiện CSS không nhận var().
+describe('token canvas/đo chữ JS (#1049 đợt 30)', () => {
+  const banDo = doc('src', 'components', 'chung', 'ban-do', 'ban-do-leaflet.ts')
+  const cotLuoi = doc('src', 'components', 'ra_soat_ocr', 'cot-luoi.ts')
+
+  it('hằng số canvas bản đồ khai đúng giá trị cũ và được dùng', () => {
+    for (const khai of [
+      "const PHONG_SO_THUA = 'bold 11px sans-serif'",
+      "const PHONG_TEN_CHU = '10px sans-serif'",
+      'const PHONG_NHAN_TO = \'600 11px "Segoe UI", sans-serif\'',
+      "const PHONG_XU_DONG = 'italic 600 12px sans-serif'",
+      'const DO_VIEN_NHAN = 3', 'const LE_NHAN_TO = 7',
+      'const CAO_NHAN = 18', 'const BO_GOC_NHAN_TO = 8',
+      'const CO_CHU_XU_DONG = 12',
+    ]) expect(banDo).toContain(khai)
+    expect(banDo).not.toMatch(/ctx\.font = '/)
+    expect(banDo).not.toContain('ctx.lineWidth = 3')
+    expect(banDo).toContain('ctx.font = PHONG_SO_THUA')
+    expect(banDo).toContain('ctx.measureText(chu).width / 2 + LE_NHAN_TO')
+  })
+
+  it('hằng số đo chữ/cột lưới khai đúng giá trị cũ và được dùng', () => {
+    for (const khai of [
+      'const PHONG_DO_CHU = \'13px system-ui, "Segoe UI", sans-serif\'',
+      'const RONG_KY_TU_DU_PHONG = 7.5',
+      'const RONG_COT_TOI_THIEU = 40', 'const RONG_COT_TOI_DA = 800',
+      'const RONG_TEN_DOC_MAC_DINH = 150', 'const RONG_DONG_DOC_MAC_DINH = 180',
+    ]) expect(cotLuoi).toContain(khai)
+    expect(cotLuoi).not.toContain("doChu.font = '")
+    expect(cotLuoi).toContain('doChu.font = PHONG_DO_CHU')
+  })
+})
+
+// Lát tiếp #1049 đợt 31 (26/12/2026): toàn bộ font-weight số còn lại
+// trong CSS/inline sang thang --gtdd-dam-* đúng giá trị cũ;
+// font-weight normal/bold và thuộc tính SVG (in-to.ts) giữ nguyên.
+describe('độ đậm chữ theo token (#1049 đợt 31)', () => {
+  it('token đợt 31 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-dam-400': '400', '--gtdd-dam-500': '500',
+      '--gtdd-dam-600': '600', '--gtdd-dam-700': '700',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn font-weight số literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:\s*\d+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/font-weight:\s*\d/)
+    // 50 lượt dùng token (16 file nguồn): 400×5, 500×20, 600×24, 700×1.
+    const choDung: Record<string, number> = {
+      'dam-400': 6, 'dam-500': 21, 'dam-600': 28, 'dam-700': 6, // +1 @theme đợt 41
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+describe('góc/tỉ lệ/nét + hex in bản đồ theo token (#1049 đợt 32)', () => {
+  it('token đợt 32 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-goc-90': '90deg', '--gtdd-ti-le-anh': '3 / 4',
+      '--gtdd-ti-le-ky': '3 / 1', '--gtdd-net-bieu-tuong': '2',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('CSS ngoài main.css không còn hex trắng/đen, src không còn góc/tỉ lệ/nét literal', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/\b90deg\b/)
+    expect(sach).not.toMatch(/aspect-ratio:\s*\d/)
+    expect(sach).not.toMatch(/stroke-width:\s*\d/)
+    const css = tep.filter(f => f.endsWith('.css') && !f.endsWith('assets/main.css'))
+      .map(f => doc('src', ...f.split('/'))).join('\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(css).not.toMatch(/#fff\b|#000\b/)
+    // Lượt dùng token đợt 32: goc-90×2, ti-le-anh×1, ti-le-ky×1, net-bieu-tuong×4;
+    // in bản đồ qua token sẵn nen-giay/den (tổng toàn src 8/6).
+    const choDung: Record<string, number> = {
+      'goc-90': 2, 'ti-le-anh': 1, 'ti-le-ky': 1, 'net-bieu-tuong': 4,
+      'nen-giay': 8, 'den': 6,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+describe('phần lưới fr + chiều cao dòng theo token (#1049 đợt 33)', () => {
+  it('token đợt 33 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-phan-1': '1fr', '--gtdd-phan-1-4': '1.4fr',
+      '--gtdd-phan-2': '2fr', '--gtdd-phan-2-8': '2.8fr',
+      '--gtdd-phan-3': '3fr', '--gtdd-phan-5': '5fr',
+      '--gtdd-dong-1-15': '1.15', '--gtdd-dong-1-2': '1.2',
+      '--gtdd-dong-1-3': '1.3', '--gtdd-dong-1-35': '1.35',
+      '--gtdd-dong-1-4': '1.4', '--gtdd-dong-1-5': '1.5',
+      '--gtdd-dong-1-6': '1.6', '--gtdd-dong-1-7': '1.7',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn fr/line-height không đơn vị literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    // fr tính từ dữ liệu (${w}fr ở FormDong) không có chữ số đứng trước, giữ nguyên.
+    expect(sach).not.toMatch(/[0-9](?:\.[0-9]+)?fr/)
+    expect(sach).not.toMatch(/line-height:\s*1\.\d/)
+    const choDung: Record<string, number> = {
+      'phan-1': 11, // 20 − 15 lượt lưới đợt 40 + 6 trong định nghĩa token lưới 'phan-1-4': 2, 'phan-2': 1, 'phan-2-8': 1,
+      'phan-3': 1, 'phan-5': 1,
+      'dong-1-15': 1, 'dong-1-2': 11, 'dong-1-3': 3, 'dong-1-35': 5,
+      'dong-1-4': 1, 'dong-1-5': 1, 'dong-1-6': 1, 'dong-1-7': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Flex shorthand số, grid-column span/toàn hàng, filter nền bản đồ tối,
+// stroke-dasharray và order -1 còn lại sang token đúng giá trị cũ;
+// flex kèm var() bề rộng, flex none/auto, flex-shrink 0 và lớp
+// Tailwind flex-*/col-span-* giữ nguyên.
+describe('flex/span lưới/lọc/nét đứt theo token (#1049 đợt 34)', () => {
+  it('token đợt 34 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-gian-1': '1', '--gtdd-gian-day': '1 1 0',
+      '--gtdd-gian-tu-nhien': '1 1 auto', '--gtdd-khong-gian-tu-nhien': '0 0 auto',
+      '--gtdd-cot-toan-hang': '1 / -1', '--gtdd-cot-span-2': 'span 2 / span 2',
+      '--gtdd-cot-span-4': 'span 4 / span 4', '--gtdd-cot-span-6': 'span 6 / span 6',
+      '--gtdd-loc-nen-ban-do-toi': 'brightness(.72) contrast(1.05) saturate(.82)',
+      '--gtdd-net-dut-ve': '6 4', '--gtdd-thu-tu-truoc': '-1',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn flex/span/filter/nét đứt/order literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    // flex kèm var() bề rộng (0 0 var(--dl-rong…), 1 1 var(--gtdd-khoang-56)) giữ nguyên.
+    expect(sach).not.toMatch(/(?<![-\w])flex:\s*[01](?:\s*[01](?:\s+(?:0|auto))?)?;/)
+    expect(sach).not.toMatch(/grid-column:\s*(?:\d|span)/)
+    expect(sach).not.toMatch(/filter:\s*brightness/)
+    expect(sach).not.toMatch(/stroke-dasharray:\s*\d/)
+    expect(sach).not.toMatch(/(?<![-\w])order:\s*-?\d/)
+    const choDung: Record<string, number> = {
+      'gian-1': 4, 'gian-day': 7, 'gian-tu-nhien': 1, 'khong-gian-tu-nhien': 1,
+      'cot-toan-hang': 2, 'cot-span-2': 1, 'cot-span-4': 1, 'cot-span-6': 1,
+      'loc-nen-ban-do-toi': 1, 'net-dut-ve': 1, 'thu-tu-truoc': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Flex none, flex kèm token bề rộng 56, flex-shrink 0 và opacity 0/1
+// còn lại sang token đúng giá trị cũ; flex kèm biến cục bộ --dl-rong
+// (CotTheoNgay) và lớp Tailwind flex-*/opacity-* giữ nguyên.
+describe('flex none/co + độ mờ biên theo token (#1049 đợt 35)', () => {
+  it('token đợt 35 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-khong-gian': 'none',
+      '--gtdd-gian-56': '1 1 var(--gtdd-khoang-56)',
+      '--gtdd-khong-co': '0',
+      '--gtdd-do-mo-0': '0', '--gtdd-do-mo-100': '1',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn flex none/co/opacity biên literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    // flex 0 0 var(--dl-rong…) biến cục bộ giữ nguyên.
+    expect(sach).not.toMatch(/(?<![-\w])flex:\s*(?:none|auto)\b/)
+    expect(sach).not.toMatch(/(?<![-\w])flex:\s*1 1 var\(--gtdd-khoang-56\)/)
+    expect(sach).not.toMatch(/flex-shrink:\s*\d/)
+    expect(sach).not.toMatch(/opacity:\s*[01];/)
+    const choDung: Record<string, number> = {
+      'khong-gian': 13, 'gian-56': 1, 'khong-co': 1,
+      'do-mo-0': 2, 'do-mo-100': 2,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+// Kích thước tối thiểu + đệm/lề 0 còn lại sang token đúng giá trị cũ;
+// shorthand padding/margin kèm var()/auto và literal 0 vị trí/border
+// giữ nguyên.
+describe('kích thước tối thiểu + đệm/lề 0 theo token (#1049 đợt 36)', () => {
+  it('token đợt 36 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    expect(mainCss).toContain('--gtdd-khoang-0: 0;')
+    expect(mainCss.split('--gtdd-khoang-0:').length - 1).toBe(1)
+  })
+
+  it('toàn bộ src không còn min-width/min-height/padding/margin 0 literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/(?<![-\w])(?:min-width|min-height|padding|margin): 0;/)
+    // min-width 17 + min-height 10 + padding 15 + margin 6 = 48 lượt đợt 36,
+    // cộng 71 lượt vị trí/viền đợt 37, 153 lượt shorthand đợt 38
+    // = 275 lượt qua token (thêm 3 lượt đợt 39: gradient thước in 1 + flex CotTheoNgay 2).
+    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(275)
+  })
+})
+
+
+// Literal 0 đơn vị trí/viền còn lại sang token --gtdd-khoang-0 sẵn có
+// đúng giá trị cũ; shorthand nhiều thành phần (inset/padding/margin/
+// border-width/border-radius kèm var()/auto) và transform-origin 0 0
+// giữ nguyên.
+describe('vị trí/viền 0 theo token (#1049 đợt 37)', () => {
+  it('token --gtdd-khoang-0 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    expect(mainCss).toContain('--gtdd-khoang-0: 0;')
+    expect(mainCss.split('--gtdd-khoang-0:').length - 1).toBe(1)
+  })
+
+  it('toàn bộ src không còn vị trí/viền 0 literal đơn, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/(?<![-\w])(?:top|right|bottom|left|inset|border|border-radius|border-spacing|border-right|border-bottom|border-top|border-left|outline|margin-top|margin-bottom|margin-left|margin-right|width|height): 0(?: !important)?;/)
+    // top 12 + border-radius 12 + border 8 + inset 8 + right 7 + left 7
+    // + bottom 5 + border-spacing 3 + margin-top 2 + outline 2
+    // + margin-bottom/margin-left/border-right/border-bottom/width 1 mỗi loại
+    // = 71 lượt đợt 37, cộng 48 lượt đợt 36, 153 lượt shorthand đợt 38
+    // = 275 lượt qua token (thêm 3 lượt đợt 39: gradient thước in 1 + flex CotTheoNgay 2).
+    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(275)
+  })
+})
+
+
+// Thành phần 0 trong shorthand còn lại (padding/margin/box-shadow/
+// border-width/border-radius/inset/transform-origin kèm var()/auto)
+// sang token --gtdd-khoang-0 sẵn có đúng giá trị cũ; @page margin: 0
+// trong chuỗi in (in-to.ts, không chắc var() ăn ở @page), minmax(0, ...)
+// lưới, flex 0 0 var cục bộ, font/animation/background giữ nguyên.
+describe('shorthand 0 theo token (#1049 đợt 38)', () => {
+  it('token --gtdd-khoang-0 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    expect(mainCss).toContain('--gtdd-khoang-0: 0;')
+    expect(mainCss.split('--gtdd-khoang-0:').length - 1).toBe(1)
+  })
+
+  it('toàn bộ src không còn thành phần 0 literal trong shorthand, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/(?<![-\w])(?:padding|margin|box-shadow|border-width|border-radius|inset|transform-origin):(?:var\([^)]*\)|[^;{},()])*(?<![\w.-])0(?![\w.])(?:var\([^)]*\)|[^;{},()])*;/)
+    // box-shadow 49 + padding 34 + margin 29 + border-width 18
+    // + inset 15 + transform-origin 6 + border-radius 2
+    // = 153 lượt đợt 38, cộng 119 lượt đợt 36/37 = 275 lượt qua token (thêm 3 lượt đợt 39: gradient thước in 1 + flex CotTheoNgay 2).
+    expect(noiDung.split('var(--gtdd-khoang-0)').length - 1).toBe(275)
+  })
+})
+
+
+// Họ chữ/đậm/dòng trong font shorthand + font-family còn lại, bo góc
+// ô nhập calc theo --ui-radius, nền kính in rgba .9, gradient/flex 0,
+// lặp animation và leading-[1.3] sang token đúng giá trị cũ; chuỗi
+// font canvas JS (ban-do-leaflet, cot-luoi) và font: inherit giữ nguyên.
+describe('họ chữ/font shorthand theo token (#1049 đợt 39)', () => {
+  it('token đợt 39 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-phong-giao-dien': 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
+      '--gtdd-phong-he-thong': 'system-ui, "Segoe UI", sans-serif',
+      '--gtdd-phong-segoe': '"Segoe UI", sans-serif',
+      '--gtdd-phong-segoe-arial': '"Segoe UI", Arial, sans-serif',
+      '--gtdd-phong-sans': 'sans-serif',
+      '--gtdd-phong-mono': 'Consolas, "Cascadia Mono", monospace',
+      '--gtdd-phong-log': 'ui-monospace, Consolas, monospace',
+      '--gtdd-bo-goc-o-nhap': 'calc(var(--ui-radius) * 1.5)',
+      '--gtdd-nen-kinh-in': 'rgba(255,255,255,.9)',
+      '--gtdd-lap-1': '1',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('CSS/Vue không còn họ chữ/đậm/dòng literal trong font, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/"Segoe UI"|Consolas|font: (?:bold|italic \d|\d)|font-weight: bold|\/1\.(?:2|35) |calc\(var\(--ui-radius\)|background: rgba\(255,255,255,\.9\)|leading-\[1\.3\]|ease-out 1;|flex: 0 0/)
+    const choDung: Record<string, number> = {
+      'phong-giao-dien': 1, 'phong-he-thong': 2, 'phong-segoe': 9,
+      'phong-segoe-arial': 1, 'phong-sans': 4, 'phong-mono': 1,
+      'phong-log': 1, 'bo-goc-o-nhap': 2, 'nen-kinh-in': 2, 'lap-1': 2, // +1 giảm chuyển động đợt 40
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+
+// Lưới repeat/minmax còn lại, thời lượng giảm chuyển động và alias
+// --ui-primary/bg/text/border sang token --gtdd-* cùng giá trị sáng/tối;
+// breakpoint @media/@container giữ literal vì điều kiện CSS không
+// nhận var(); màu trạng thái --ui-success/warning/error/info và
+// --ui-text-dimmed alias sang token --gtdd-* ở đợt 42.
+describe('lưới repeat/minmax + alias --ui theo token (#1049 đợt 40)', () => {
+  it('token đợt 40 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-luoi-1': 'minmax(0, var(--gtdd-phan-1))',
+      '--gtdd-luoi-2': 'repeat(2, minmax(0, var(--gtdd-phan-1)))',
+      '--gtdd-luoi-3': 'repeat(3, minmax(0, var(--gtdd-phan-1)))',
+      '--gtdd-luoi-3-deu': 'repeat(3, var(--gtdd-phan-1))',
+      '--gtdd-luoi-lich-su': 'var(--gtdd-khoang-10-rem) minmax(0, var(--gtdd-phan-1)) auto',
+      '--gtdd-luoi-tu-dong': 'auto auto',
+      '--gtdd-khoang-4-5-rem': '4.5rem',
+      '--gtdd-thoi-luong-giam-chuyen-dong': '.01ms',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+    // Alias --ui-* chính: sáng và tối cùng trỏ token --gtdd-* tương ứng.
+    for (const [ui, gtdd] of [['primary', 'chinh'], ['bg', 'nen'], ['text', 'chu'], ['border', 'vien']])
+      expect(mainCss.split(`--ui-${ui}: var(--gtdd-${gtdd});`).length - 1, ui).toBe(2)
+  })
+
+  it('CSS/Vue không còn repeat/minmax/giảm chuyển động literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/grid-template-columns:[^;]*(?:repeat|minmax)|grid-cols-\[[^\]]*(?:minmax|4\.5rem|auto_auto)|(?:animation|transition)-duration: \.01ms|animation-iteration-count: 1/)
+    const choDung: Record<string, number> = {
+      'luoi-1': 5, 'luoi-2': 5, 'luoi-3': 2, 'luoi-3-deu': 1,
+      'luoi-lich-su': 1, 'luoi-tu-dong': 1, 'khoang-4-5-rem': 1,
+      'thoi-luong-giam-chuyen-dong': 2,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+describe('thang Tailwind mặc định theo token (#1049 đợt 41)', () => {
+  it('token rem đợt 41 khai đúng giá trị cũ, một lần; @theme ánh xạ đủ thang', () => {
+    const token: Record<string, string> = {
+      '--gtdd-co-chu-0-75-rem': '.75rem', '--gtdd-co-chu-0-875-rem': '.875rem',
+      '--gtdd-co-chu-1-rem': '1rem', '--gtdd-co-chu-1-125-rem': '1.125rem',
+      '--gtdd-co-chu-1-5-rem': '1.5rem', '--gtdd-co-chu-1-875-rem': '1.875rem',
+      '--gtdd-khoang-0-25-rem': '.25rem', '--gtdd-khoang-1-25-rem': '1.25rem',
+      '--gtdd-khoang-1-75-rem': '1.75rem', '--gtdd-khoang-2-25-rem': '2.25rem',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+    for (const anhXa of [
+      '--spacing: var(--gtdd-khoang-0-25-rem);',
+      '--text-xs: var(--gtdd-co-chu-0-75-rem);', '--text-sm: var(--gtdd-co-chu-0-875-rem);',
+      '--text-base: var(--gtdd-co-chu-1-rem);', '--text-lg: var(--gtdd-co-chu-1-125-rem);',
+      '--text-xl: var(--gtdd-co-chu-1-25-rem);', '--text-2xl: var(--gtdd-co-chu-1-5-rem);',
+      '--text-3xl: var(--gtdd-co-chu-1-875-rem);',
+      '--font-weight-normal: var(--gtdd-dam-400);', '--font-weight-medium: var(--gtdd-dam-500);',
+      '--font-weight-semibold: var(--gtdd-dam-600);', '--font-weight-bold: var(--gtdd-dam-700);',
+    ]) expect(mainCss, anhXa).toContain(anhXa)
+  })
+})
+
+
+// Biến --ui-* còn lại của Nuxt UI (bo góc, màu trạng thái, chữ mờ)
+// alias sang token --gtdd-* sáng/tối đúng giá trị cũ; test tương phản
+// (chip-trang-thai-1047, kha-nang-truy-cap, ngon-ngu-che-do) đọc hex
+// từ token --gtdd-* thay vì --ui-*.
+describe('alias --ui-* còn lại theo token (#1049 đợt 42)', () => {
+  it('token đợt 42 khai đúng giá trị cũ ở sáng và tối', () => {
+    const sang: Record<string, string> = {
+      '--gtdd-bo-goc-ui': '0.375rem', '--gtdd-mau-thanh-cong': '#166534',
+      '--gtdd-mau-canh-bao': '#92400e', '--gtdd-mau-loi': '#b91c1c',
+      '--gtdd-mau-thong-tin': '#1d4ed8', '--gtdd-chu-mo': '#767676',
+    }
+    const toi: Record<string, string> = {
+      '--gtdd-mau-thanh-cong': '#4ade80', '--gtdd-mau-canh-bao': '#fbbf24',
+      '--gtdd-mau-loi': '#fca5a5', '--gtdd-mau-thong-tin': '#93c5fd',
+      '--gtdd-chu-mo': '#a3a3a3',
+    }
+    for (const [ten, giaTri] of Object.entries(sang))
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    for (const [ten, giaTri] of Object.entries(toi))
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    expect(mainCss.split('--gtdd-bo-goc-ui:').length - 1).toBe(1)
+  })
+
+  it('--ui-radius/trạng thái/chữ mờ chỉ còn alias sang token, không hex/rem literal', () => {
+    for (const [ui, gtdd, so] of [
+      ['radius', 'bo-goc-ui', 1], ['success', 'mau-thanh-cong', 2],
+      ['warning', 'mau-canh-bao', 2], ['error', 'mau-loi', 2],
+      ['info', 'mau-thong-tin', 2], ['text-dimmed', 'chu-mo', 2],
+    ] as const)
+      expect(mainCss.split(`--ui-${ui}: var(--gtdd-${gtdd});`).length - 1, ui).toBe(so)
+    expect(mainCss).not.toMatch(/--ui-(?:radius|success|warning|error|info|text-dimmed):\s*(?:#|[\d.]+rem)/)
+  })
+})
+
+// Màu dữ liệu JS (bản đồ/canvas, biểu đồ, người đang làm, tiến độ, màu bộ
+// mặc định, mực ký) gom một chỗ ở src/mau-du-lieu.ts đúng giá trị cũ;
+// ngoài file đó không còn hex/rgba literal trong src.
+describe('màu dữ liệu JS một chỗ (#1049 đợt 43)', () => {
+  const mau = doc('src', 'mau-du-lieu.ts')
+
+  it('hằng màu đợt 43 khai đúng giá trị cũ, một lần', () => {
+    for (const khai of [
+      "export const MAU_TRANG = '#fff'", "export const MAU_DEN = '#000'",
+      "export const MAU_BO_PHU_THIEU = '#999'", "export const MAU_KHONG_HOP_LE = '#999999'",
+      "export const MAU_VIEN_NHAN_TOI = 'rgba(0,0,0,.8)'",
+      "export const MAU_VIEN_NHAN_SANG = 'rgba(255,255,255,.9)'",
+      "export const MAU_NEN_NHAN_TO = 'rgba(0,0,0,.62)'",
+      "export const MAU_CHUOI_DEN = '#0d0d0d'", "export const MAU_CHUOI_DEN_TOI = '#ececec'",
+      "export const MAU_CA_XA_SANG = '#525252'", "export const MAU_CA_XA_TOI = '#a3a3a3'",
+      "export const MAU_LOAI_BO_TIEN_DO = '#9ca3af'",
+      "export const MAU_CHUA_KIEM_SANG = '#e5e5e5'", "export const MAU_CHUA_KIEM_TOI = '#525252'",
+      "export const BANG_MAU_BIEU_DO = ['#4E79A7', '#F28E2B', '#59A14F', '#E15759', '#76B7B2', '#EDC948', '#B07AA1', '#FF9DA7', '#9C755F', '#BAB0AC']",
+      "export const BANG_MAU_NGUOI_DANG_LAM = ['#2563eb', '#16a34a', '#db2777', '#9333ea', '#ea580c', '#0891b2', '#ca8a04', '#dc2626']",
+    ]) {
+      expect(mau, khai).toContain(khai)
+      expect(mau.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('nơi dùng nhập từ mau-du-lieu, không còn hex/rgba literal', () => {
+    const noiDung: [string, string][] = [
+      ['components/chung/ban-do/ban-do-leaflet.ts', '../../../mau-du-lieu'],
+      ['components/chung/ban-do/in-to.ts', '../../../mau-du-lieu'],
+      ['components/chung/bieu-do.ts', '../../mau-du-lieu'],
+      ['components/ra_soat_ocr/dang-lam.ts', '../../mau-du-lieu'],
+      ['components/chup/KyToanMan.vue', '../../mau-du-lieu'],
+      ['components/nhap_don/ky.ts', '../../mau-du-lieu'],
+      ['components/quan_tri_ban_do/MucBoBanDo.vue', '../../mau-du-lieu'],
+      ['pages/tien_do.vue', '../mau-du-lieu'],
+    ]
+    for (const [duong, nhap] of noiDung) {
+      const ma = doc('src', ...duong.split('/'))
+      expect(ma, duong).toContain(`from '${nhap}'`)
+      expect(ma, duong).not.toMatch(/'#[0-9a-fA-F]{3,8}'|'rgba?\(/)
+    }
+  })
+})
+
+// Điểm ngắt @media/@container: điều kiện CSS không nhận var() nên literal
+// giữ ở từng luật; token --gtdd-diem-ngat-* là mốc tham chiếu một chỗ và
+// kiểm kê literal dưới đây phải khớp đúng các mốc đó.
+describe('điểm ngắt một mốc (#1049 đợt 44)', () => {
+  const goc = join(__dirname, '..', 'src')
+  const tep: string[] = []
+  const quet = (thuMuc: string) => {
+    for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+      const duong = join(thuMuc, muc.name)
+      if (muc.isDirectory()) quet(duong)
+      else if (/\.(vue|css)$/.test(muc.name)) tep.push(readFileSync(duong, 'utf8'))
+    }
+  }
+  quet(goc)
+  const ma = tep.join('\n')
+
+  it('token điểm ngắt đợt 44 khai đúng giá trị cũ, một lần', () => {
+    for (const [ten, giaTri] of Object.entries({
+      '--gtdd-diem-ngat-man-hep': '859px',
+      '--gtdd-diem-ngat-huong-dan': '1023px',
+      '--gtdd-diem-ngat-form-nho': '440px',
+      '--gtdd-diem-ngat-form-vua': '520px',
+      '--gtdd-diem-ngat-form-lon': '640px',
+    })) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('kiểm kê @media/@container khớp đúng mốc token, không mốc lạ', () => {
+    const dem = (mau: RegExp) => (ma.match(mau) ?? []).length
+    expect(dem(/@media \(max-width: 859px\)/g)).toBe(6)
+    expect(dem(/@media \(max-width: 1023px\)/g)).toBe(1)
+    expect(dem(/@container nd-form \(max-width: 440px\)/g)).toBe(1)
+    expect(dem(/@container nd-form \(max-width: 520px\)/g)).toBe(2)
+    expect(dem(/@container nd-form \(max-width: 640px\)/g)).toBe(1)
+    expect(dem(/@media \(pointer: coarse\)/g)).toBe(8)
+    expect(dem(/@media \(prefers-reduced-motion: reduce\)/g)).toBe(1)
+    expect(dem(/@media print \{/g)).toBe(1)
+    // Mọi max-width trong điều kiện @media/@container đều thuộc 5 mốc token
+    const moc = [...ma.matchAll(/@(?:media|container)[^{]*\(max-width: (\d+)px\)/g)]
+      .map(m => m[1]).sort()
+    expect(moc).toEqual(['1023', '440', '520', '520', '640',
+      '859', '859', '859', '859', '859', '859'])
+    // matchMedia phía JS dùng cùng mốc màn hẹp
+    expect(doc('src', 'components', 'chung', 'man-hep.ts'))
+      .toContain("export const MOC_HEP = '(max-width: 859px)'")
   })
 })

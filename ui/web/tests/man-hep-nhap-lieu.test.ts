@@ -24,7 +24,7 @@ describe('SplitPane xếp trên dưới', () => {
     const khung = (w: ReturnType<typeof dung>) => w.find<HTMLElement>('.gtdd-chia').element.style
     const a = dung({ xep: true })
     await nextTick()
-    expect([khung(a).getPropertyValue('--gtdd-chia-cao-trai'), khung(a).getPropertyValue('--gtdd-chia-cao-phai')]).toEqual(['auto', '78vh'])
+    expect([khung(a).getPropertyValue('--gtdd-chia-cao-trai'), khung(a).getPropertyValue('--gtdd-chia-cao-phai')]).toEqual(['auto', 'var(--gtdd-khoang-78-vh)'])
     expect(a.find('.gtdd-chia').classes()).toContain('gtdd-chia--xep')
     a.unmount()
     const b = dung({ xep: true, caoXep: ['62vh', '72vh'] })
@@ -42,7 +42,7 @@ describe('SplitPane xếp trên dưới', () => {
 describe('trang nhập liệu ở màn hẹp', () => {
   it('Rà soát OCR bật xếp với form / lưới 62vh, ảnh 72vh; hàng nút biểu tượng xuống dòng, 40 px trên màn cảm ứng', () => {
     const rs = tep('ra_soat_ocr.vue')
-    expect(rs).toMatch(/<SplitPane[^>]*\sxep :cao-xep="\['62vh', '72vh'\]"/)
+    expect(rs).toMatch(/<SplitPane[^>]*\sxep :cao-xep="\['var\(--gtdd-khoang-62-vh\)', 'var\(--gtdd-khoang-72-vh\)'\]"/)
     expect(rs).toContain('flex flex-wrap items-center gap-1 pointer-coarse:[&_button]:size-10')
   })
   it('Nhập đơn: hàng nút khung xem trước xuống dòng; hàng ô form có lớp cho khung hẹp; tab mẫu đơn cuộn ngang', () => {

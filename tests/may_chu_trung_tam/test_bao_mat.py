@@ -215,9 +215,9 @@ def test_nho_chan_co_tran(monkeypatch):
     lop._nho_chan(('/a', '2'), 60)
     lop._nho_chan(('/a', '3'), 60)
     lop._nho_chan(('/a', '4'), 60)
-    assert list(lop._chan) == [('/a', '2'), ('/a', '3'), ('/a', '4')]
+    assert list(lop._blocked) == [('/a', '2'), ('/a', '3'), ('/a', '4')]
     lop._nho_chan(('/a', '5'), 60)
-    assert list(lop._chan) == [('/a', '3'), ('/a', '4'), ('/a', '5')]
+    assert list(lop._blocked) == [('/a', '3'), ('/a', '4'), ('/a', '5')]
     assert lop._con_chan(('/a', '2')) == 0 and 59 < lop._con_chan(('/a', '5')) <= 60
 
 

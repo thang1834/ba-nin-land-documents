@@ -128,7 +128,7 @@ function sauQuyDoi() {
               <UInput v-model="tim" :icon="bieuTuong('search')" :placeholder="chu('qtto.tim_ph', { thon: tn })" class="w-full" />
             </UFormField>
           </div>
-          <BangDuLieu :cot="COT" :dong="dongHien" khoa-dong="to" :nhan-dong="d => chu('qtto.nhan_dong', { to: d.to })" khong-tim nho-loc="quan_tri_to" cao="max(320px, calc(100vh - 430px))">
+          <BangDuLieu :cot="COT" :dong="dongHien" khoa-dong="to" :nhan-dong="d => chu('qtto.nhan_dong', { to: d.to })" khong-tim nho-loc="quan_tri_to" cao="max(var(--gtdd-khoang-320), calc(var(--gtdd-khoang-100-vh) - var(--gtdd-khoang-430)))">
             <template #o-to="{ dong }"><span class="font-medium tabular-nums">{{ dong.to }}</span></template>
             <template #o-thon="{ dong }">
               <div v-if="dong.thon.length" class="flex flex-wrap gap-1">
@@ -186,5 +186,5 @@ function sauQuyDoi() {
 </template>
 
 <style scoped>
-.gtdd-qt-o-tich :deep(fieldset) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gtdd-khoang-8) var(--gtdd-khoang-16); }
+.gtdd-qt-o-tich :deep(fieldset) { display: grid; grid-template-columns: var(--gtdd-luoi-2); gap: var(--gtdd-khoang-8) var(--gtdd-khoang-16); }
 </style>

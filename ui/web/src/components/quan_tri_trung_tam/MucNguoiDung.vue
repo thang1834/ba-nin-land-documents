@@ -11,23 +11,24 @@ import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { KHONG_TU_KHOA, taoHaiLan, taoQuanTri, TEN_QUYEN, TEN_VAI, type NguoiDung, type VaiDiaBan, type VaiNguoi } from './quan-tri-trung-tam'
 
 const { tt, nap, themNguoi, suaNguoi, datQuyen, tenXa, laToi } = taoQuanTri()
 const haiLan = taoHaiLan()
 onMounted(nap)
 
-const CHON_VAI = [{ label: TEN_VAI.nhan_vien, value: 'nhan_vien' }, { label: TEN_VAI.admin, value: 'admin' }]
-const CHON_QUYEN = [{ label: 'Sửa', value: 'sua' }, { label: 'Chỉ xem', value: 'xem' }]
+const CHON_VAI = computed(() => [{ label: chu(TEN_VAI.nhan_vien), value: 'nhan_vien' }, { label: chu(TEN_VAI.admin), value: 'admin' }])
+const CHON_QUYEN = computed(() => [{ label: chu('qtnd.sua'), value: 'sua' }, { label: chu('qtnd.chi_xem'), value: 'xem' }])
 
-const chuQuyen = (n: NguoiDung) => (n.vai === 'admin' ? 'Mọi địa bàn' : n.quyen.map(q => `${tenXa(q.dia_ban)} (${TEN_QUYEN[q.vai]})`).join(', '))
-const COT: Cot<NguoiDung>[] = [
-  { khoa: 'nguoi', nhan: 'Người dùng', giaTri: n => `${n.ho_ten} ${n.email}` },
-  { khoa: 'vai', nhan: 'Vai', giaTri: n => TEN_VAI[n.vai] },
-  { khoa: 'quyen', nhan: 'Địa bàn', giaTri: chuQuyen, khongSap: true, lop: 'whitespace-normal' },
-  { khoa: 'khoa', nhan: 'Trạng thái', giaTri: n => (n.khoa ? 'Đã khóa' : '') },
+const chuQuyen = (n: NguoiDung) => (n.vai === 'admin' ? chu('qtnd.moi_dia_ban') : n.quyen.map(q => `${tenXa(q.dia_ban)} (${chu(TEN_QUYEN[q.vai])})`).join(', '))
+const COT = computed<Cot<NguoiDung>[]>(() => [
+  { khoa: 'nguoi', nhan: chu('qtnd.nguoi_dung'), giaTri: n => `${n.ho_ten} ${n.email}` },
+  { khoa: 'vai', nhan: chu('qtnd.vai'), giaTri: n => chu(TEN_VAI[n.vai]) },
+  { khoa: 'quyen', nhan: chu('qtnd.dia_ban'), giaTri: chuQuyen, khongSap: true, lop: 'whitespace-normal' },
+  { khoa: 'khoa', nhan: chu('qtnd.trang_thai'), giaTri: n => (n.khoa ? chu('qtnd.da_khoa') : '') },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
-]
+])
 
 /** Báo xong bằng thông báo nổi; lỗi nằm ở tt.loi (UAlert trong hộp đang mở, không thì đầu mục). */
 function bao(ok: boolean) {
@@ -73,7 +74,7 @@ async function doiVai(n: NguoiDung) {
 </script>
 
 <template>
-  <section class="gtdd-qt-the" aria-label="Người dùng">
+  <section class="gtdd-qt-the" :aria-label="chu('qtnd.nguoi_dung')">
     <UAlert v-if="tt.loi && !hopMo" color="error" variant="subtle" :description="tt.loi" />
 
     <BangDuLieu :cot="COT" :dong="tt.nguoi" :khoa-dong="n => String(n.id)" :nhan-dong="n => n.email"
@@ -81,48 +82,48 @@ async function doiVai(n: NguoiDung) {
       <template #o-nguoi="{ dong }">
         <div class="flex items-baseline gap-1.5">
           <span class="font-medium">{{ dong.ho_ten || dong.email }}</span>
-          <UBadge v-if="laToi(dong)" label="Bạn" color="neutral" variant="subtle" size="sm" />
+          <UBadge v-if="laToi(dong)" :label="chu('qtnd.ban')" color="neutral" variant="subtle" size="sm" />
         </div>
         <div v-if="dong.ho_ten" class="text-xs text-[var(--gtdd-chu-phu)]">{{ dong.email }}</div>
       </template>
       <template #o-quyen="{ dong }">
-        <span v-if="dong.vai === 'admin'" class="text-[var(--gtdd-chu-phu)]">Mọi địa bàn</span>
+        <span v-if="dong.vai === 'admin'" class="text-[var(--gtdd-chu-phu)]">{{ chu('qtnd.moi_dia_ban') }}</span>
         <div v-else-if="dong.quyen.length" class="flex min-w-[var(--gtdd-ds-quyen-nguoi-dung-rong-toi-thieu)] flex-wrap gap-1">
-          <UBadge v-for="q in dong.quyen" :key="q.dia_ban" :label="`${tenXa(q.dia_ban)} · ${TEN_QUYEN[q.vai]}`"
+          <UBadge v-for="q in dong.quyen" :key="q.dia_ban" :label="`${tenXa(q.dia_ban)} · ${chu(TEN_QUYEN[q.vai])}`"
                   :color="q.vai === 'sua' ? 'success' : 'neutral'" variant="subtle" size="sm" />
         </div>
-        <span v-else class="text-[var(--gtdd-chu-phu)]">Chưa có xã nào</span>
+        <span v-else class="text-[var(--gtdd-chu-phu)]">{{ chu('qtnd.chua_co_xa') }}</span>
       </template>
       <template #o-khoa="{ dong }">
-        <UBadge v-if="dong.khoa" label="Đã khóa" color="error" variant="subtle" />
+        <UBadge v-if="dong.khoa" :label="chu('qtnd.da_khoa')" color="error" variant="subtle" />
       </template>
       <template #o-thao_tac="{ dong }">
         <div class="flex justify-end gap-1 whitespace-nowrap">
-          <UButton label="Sửa" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs"
-                   :aria-label="`Sửa ${dong.email}`" @click="moHopSua(dong)" />
+          <UButton :label="chu('qtnd.sua')" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs"
+                   :aria-label="chu('qtnd.sua_email', { email: dong.email })" @click="moHopSua(dong)" />
         </div>
       </template>
       <template #cong-cu>
-        <UTooltip text="Thêm người">
-          <UButton :icon="bieuTuong('add')" color="primary" size="sm" aria-label="Thêm người" @click="moHopThem" />
+        <UTooltip :text="chu('qtnd.them_nguoi')">
+          <UButton :icon="bieuTuong('add')" color="primary" size="sm" :aria-label="chu('qtnd.them_nguoi')" @click="moHopThem" />
         </UTooltip>
       </template>
       <template #trong>
-        <UEmpty v-if="!tt.loi" :icon="bieuTuong('admin_panel_settings')" title="Chưa có người dùng nào"
-                description="Bấm ＋ để cho một Gmail đăng nhập app." variant="naked" size="sm" />
+        <UEmpty v-if="!tt.loi" :icon="bieuTuong('admin_panel_settings')" :title="chu('qtnd.trong_tieu_de')"
+                :description="chu('qtnd.trong_mo_ta')" variant="naked" size="sm" />
       </template>
     </BangDuLieu>
 
-    <UModal v-model:open="moThem" title="Thêm người" :ui="{ content: 'max-w-md' }">
+    <UModal v-model:open="moThem" :title="chu('qtnd.them_nguoi')" :ui="{ content: 'max-w-md' }">
       <template #body>
         <div class="flex flex-col gap-3">
           <UFormField label="Gmail">
             <UInput v-model="moi.email" type="email" placeholder="ten@gmail.com" class="w-full" @keydown.enter="them" />
           </UFormField>
-          <UFormField label="Họ tên">
+          <UFormField :label="chu('qtnd.ho_ten')">
             <UInput v-model="moi.hoTen" class="w-full" />
           </UFormField>
-          <UFormField label="Vai">
+          <UFormField :label="chu('qtnd.vai')">
             <USelect v-model="moi.vai" :items="CHON_VAI" class="w-full" />
           </UFormField>
           <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
@@ -130,54 +131,54 @@ async function doiVai(n: NguoiDung) {
       </template>
       <template #footer>
         <div class="flex w-full gap-2">
-          <UButton label="Lưu" color="primary" class="flex-1 justify-center" :disabled="!moi.email.trim()"
+          <UButton :label="chu('qtnd.luu')" color="primary" class="flex-1 justify-center" :disabled="!moi.email.trim()"
                    :loading="tt.dang" @click="them" />
-          <UButton label="Hủy" color="neutral" variant="outline" class="flex-1 justify-center" @click="moThem = false" />
+          <UButton :label="chu('chung.huy')" color="neutral" variant="outline" class="flex-1 justify-center" @click="moThem = false" />
         </div>
       </template>
     </UModal>
 
-    <UModal v-model:open="moSua" :title="`Sửa ${dangSua ? dangSua.ho_ten || dangSua.email : ''}`" :ui="{ content: 'max-w-lg' }">
+    <UModal v-model:open="moSua" :title="chu('qtnd.sua_ten', { ten: dangSua ? dangSua.ho_ten || dangSua.email : '' })" :ui="{ content: 'max-w-lg' }">
       <template #body>
         <div v-if="dangSua" class="flex flex-col gap-4">
           <p class="text-sm text-[var(--gtdd-chu-phu)]">
-            {{ dangSua.email }} · {{ TEN_VAI[dangSua.vai] }}<template v-if="dangSua.khoa"> · đã khóa</template>
+            {{ dangSua.email }} · {{ chu(TEN_VAI[dangSua.vai]) }}<template v-if="dangSua.khoa"> {{ chu('qtnd.da_khoa_dau') }}</template>
           </p>
 
           <div class="flex flex-col gap-2">
-            <h3 class="text-sm font-medium">Địa bàn được làm</h3>
-            <p v-if="dangSua.vai === 'admin'" class="text-sm text-[var(--gtdd-chu-phu)]">Quản trị viên làm được ở mọi địa bàn.</p>
+            <h3 class="text-sm font-medium">{{ chu('qtnd.dia_ban_duoc_lam') }}</h3>
+            <p v-if="dangSua.vai === 'admin'" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('qtnd.quan_tri_moi_dia_ban') }}</p>
             <template v-else>
-              <p v-if="!dangSua.quyen.length" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có xã nào.</p>
+              <p v-if="!dangSua.quyen.length" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('qtnd.chua_co_xa_cham') }}</p>
               <div v-for="q in dangSua.quyen" :key="q.dia_ban" class="flex items-center justify-between gap-2 text-sm">
-                <span>{{ tenXa(q.dia_ban) }} — {{ TEN_QUYEN[q.vai] }}</span>
-                <UButton label="Bỏ quyền" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :disabled="tt.dang"
-                         :aria-label="`Bỏ quyền ở ${tenXa(q.dia_ban)}`" @click="datQuyen(dangSua, q.dia_ban, 'bo').then(bao)" />
+                <span>{{ tenXa(q.dia_ban) }} — {{ chu(TEN_QUYEN[q.vai]) }}</span>
+                <UButton :label="chu('qtnd.bo_quyen')" :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs" :disabled="tt.dang"
+                         :aria-label="chu('qtnd.bo_quyen_o', { xa: tenXa(q.dia_ban) })" @click="datQuyen(dangSua, q.dia_ban, 'bo').then(bao)" />
               </div>
               <div v-if="chuaCo(dangSua).length" class="flex items-center gap-2">
-                <USelect v-model="quyenMoi.diaBan" :items="chuaCo(dangSua)" placeholder="Chọn xã" class="min-w-0 flex-1" aria-label="Xã cấp quyền" />
-                <USelect v-model="quyenMoi.vai" :items="CHON_QUYEN" class="w-28" aria-label="Quyền" />
-                <UButton label="Cấp quyền" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm"
+                <USelect v-model="quyenMoi.diaBan" :items="chuaCo(dangSua)" :placeholder="chu('qtnd.chon_xa')" class="min-w-0 flex-1" :aria-label="chu('qtnd.xa_cap_quyen')" />
+                <USelect v-model="quyenMoi.vai" :items="CHON_QUYEN" class="w-28" :aria-label="chu('qtnd.quyen')" />
+                <UButton :label="chu('qtnd.cap_quyen')" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm"
                          :disabled="!quyenMoi.diaBan || tt.dang" @click="capQuyen(dangSua)" />
               </div>
             </template>
           </div>
 
           <div class="flex flex-wrap gap-2">
-            <UButton :label="dangSua.vai === 'admin' ? 'Đổi thành nhân viên' : 'Đổi thành quản trị viên'" :icon="bieuTuong('swap_horiz')"
+            <UButton :label="dangSua.vai === 'admin' ? chu('qtnd.doi_thanh_nhan_vien') : chu('qtnd.doi_thanh_quan_tri')" :icon="bieuTuong('swap_horiz')"
                      color="neutral" variant="outline" size="sm" :disabled="tt.dang || laToi(dangSua)" @click="doiVai(dangSua)" />
-            <UButton v-if="dangSua.khoa" label="Mở khóa" :icon="bieuTuong('lock_open')" color="neutral" variant="outline" size="sm"
+            <UButton v-if="dangSua.khoa" :label="chu('qtnd.mo_khoa')" :icon="bieuTuong('lock_open')" color="neutral" variant="outline" size="sm"
                      :disabled="tt.dang" @click="suaNguoi(dangSua, { khoa: false }).then(bao)" />
-            <UButton v-else :label="haiLan.cho.value === `khoa:${dangSua.id}` ? 'Bấm lần nữa để khóa' : 'Khóa'" :icon="bieuTuong('block')"
+            <UButton v-else :label="haiLan.cho.value === `khoa:${dangSua.id}` ? chu('qtnd.bam_lan_nua_khoa') : chu('qtnd.khoa')" :icon="bieuTuong('block')"
                      color="error" variant="outline" size="sm" :disabled="tt.dang || laToi(dangSua)"
                      @click="haiLan.bam(`khoa:${dangSua.id}`, () => suaNguoi(dangSua!, { khoa: true }).then(bao))" />
           </div>
-          <p v-if="laToi(dangSua)" class="text-sm text-[var(--gtdd-chu-phu)]">{{ KHONG_TU_KHOA }}</p>
+          <p v-if="laToi(dangSua)" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu(KHONG_TU_KHOA) }}</p>
           <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
         </div>
       </template>
       <template #footer>
-        <UButton label="Đóng" color="neutral" variant="outline" class="w-full justify-center" @click="suaId = null" />
+        <UButton :label="chu('qtnd.dong')" color="neutral" variant="outline" class="w-full justify-center" @click="suaId = null" />
       </template>
     </UModal>
   </section>

@@ -10,14 +10,9 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
+import { chu } from '../../ngon-ngu'
 import { xepDayLen } from '../may_tho/may-tho'
 import { idDiaBan } from './nguon'
-
-const NUT_DAY_DU_LIEU ='Đẩy dữ liệu từ máy quản trị'
-const GOI_Y = 'Máy thợ trên máy quản trị đẩy dữ liệu của địa bàn từ thư mục data/ của máy đó lên máy chủ (sổ bàn giao, sổ đơn, bản đồ, '
-  + 'báo cáo đã xuất, mốc chụp) — như lệnh đẩy chạy tay. Sổ, đơn, khai báo đã sửa trên máy chủ không bị thay; riêng bản đồ, tờ của máy '
-  + 'quản trị thay tờ trên máy chủ — tờ vừa đọc DGN trên web mà máy đó chưa có có thể bị xóa. Bước 1 phân loại xong thì máy chủ tự xếp, '
-  + 'lượt đó không đẩy bản đồ.'
 
 const quanTri = ref(false)
 onMounted(async () => {
@@ -28,14 +23,13 @@ onMounted(async () => {
 
 const day = useHanhDong(async () => {
   const r = await xepDayLen(idDiaBan(), await tenMay())
-  thongBao(r.daCo ? 'Việc đẩy dữ liệu của địa bàn đang chờ hoặc đang chạy rồi — theo dõi ở thanh bên'
-    : 'Đã xếp việc đẩy dữ liệu cho máy thợ trên máy quản trị — trang tự cập nhật khi đẩy xong', r.daCo ? 'info' : 'success')
+  thongBao(r.daCo ? chu('td.day_da_co') : chu('td.day_da_xep'), r.daCo ? 'info' : 'success')
 })
 </script>
 
 <template>
-  <UTooltip v-if="quanTri" :text="GOI_Y" :content="{ side: 'bottom' }" class="max-w-sm">
-    <UButton :label="NUT_DAY_DU_LIEU" :icon="bieuTuong('tai_len')" color="neutral" variant="outline" :loading="day.dang.value"
+  <UTooltip v-if="quanTri" :text="chu('td.day_goi_y')" :content="{ side: 'bottom' }" class="max-w-sm">
+    <UButton :label="chu('td.day_nut')" :icon="bieuTuong('tai_len')" color="neutral" variant="outline" :loading="day.dang.value"
              @click="day.chay()" />
   </UTooltip>
 </template>

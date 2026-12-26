@@ -1,0 +1,1 @@
+var e={tay:`ls.nguon_tay`,ocr:`ls.nguon_ocr`,gop:`ls.nguon_gop`,nhap_don:`ls.nguon_nhap_don`,thu_hoi:`ls.nguon_thu_hoi`,day_len:`ls.nguon_day_len`,khoi_phuc:`ls.nguon_khoi_phuc`,tu_dong:`ls.nguon_tu_dong`,khac:`ls.nguon_khac`};export{e as t};

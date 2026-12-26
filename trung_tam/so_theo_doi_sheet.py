@@ -27,12 +27,12 @@ from datetime import datetime
 
 from sqlalchemy import func, select
 
-from trung_tam import bao_cao_drive as BCD
-from trung_tam import cap_dia_ban as CD
-from trung_tam import mo_hinh as M
-from trung_tam import so_sach as SS
-from trung_tam import theo_doi as TD
-from trung_tam import theo_doi_thon as TT
+from trung_tam import bao_cao_drive as DAILY_REPORT_DRIVE
+from trung_tam import cap_dia_ban as LOCALITY_LEVEL
+from trung_tam import mo_hinh as MODELS
+from trung_tam import so_sach as BOOKS
+from trung_tam import theo_doi as TRACKING
+from trung_tam import theo_doi_thon as VILLAGE_TRACKING
 
 LOG = logging.getLogger(__name__)
 KHOA_DIA_BAN = 'banin_so_theo_doi'
@@ -47,177 +47,177 @@ RONG = {'Mã tờ-thửa': 12, 'Xã 3 cấp': 16, 'Thôn cũ': 18, 'Tờ chung v
         'Địa chỉ thửa đất chi tiết': 40, 'Lý do chưa thu': 24, 'Ghi chú': 30}
 
 
-def ten(ten_xa, cap_xa=''):
+def ten(commune_name, commune_level=''):
     """Tên Sheet lúc tạo mới; phường: "Sổ theo dõi theo TDP — …" (config.chu_thon, 28/11/2026). Sheet đã có giữ tên."""
-    return f'Sổ theo dõi theo {CD._config().chu_thon(cap_xa)} — {ten_xa}'
+    return f'Sổ theo dõi theo {LOCALITY_LEVEL._config().chu_thon(commune_level)} — {commune_name}'
 
 
-def dau(phien, db):
+def dau(session, locality):
     """Dấu của dữ liệu làm ra Sheet của địa bàn `db` (đổi khi sổ / thôn đổi)."""
-    _, T = TD.loi()
-    so = phien.execute(select(func.count(), func.max(M.TheoDoiThua.id), func.max(M.TheoDoiThua.sua_luc),
-                              func.coalesce(func.sum(M.TheoDoiThua.phien_ban), 0))
-                       .where(M.TheoDoiThua.dia_ban_id == db.id, M.TheoDoiThua.tab == T.TRACKER_SHEET)).one()
-    thon = phien.execute(select(M.Thon.ten, M.Thon.thu_tu, M.Thon.to_ban_do, M.Thon.thon_cu).where(M.Thon.dia_ban_id == db.id)
-                         .order_by(M.Thon.thu_tu, M.Thon.id)).all()
+    _, T = TRACKING.loi()
+    stats = session.execute(select(func.count(), func.max(MODELS.TheoDoiThua.id), func.max(MODELS.TheoDoiThua.sua_luc),
+                              func.coalesce(func.sum(MODELS.TheoDoiThua.phien_ban), 0))
+                       .where(MODELS.TheoDoiThua.dia_ban_id == locality.id, MODELS.TheoDoiThua.tab == T.TRACKER_SHEET)).one()
+    villages = session.execute(select(MODELS.Thon.ten, MODELS.Thon.thu_tu, MODELS.Thon.to_ban_do, MODELS.Thon.thon_cu).where(MODELS.Thon.dia_ban_id == locality.id)
+                         .order_by(MODELS.Thon.thu_tu, MODELS.Thon.id)).all()
     # cấp xã ('Xã' / 'Phường' / 'Đặc khu' / '') luôn vào dấu: chữ của Sheet theo cấp (cột "Thôn" / "TDP" / "Thôn / TDP"…) — khai / đổi
     # cấp thì Sheet dựng lại (28/11/2026; cùng lần PHIEN_BAN 2 nên xã đã có cấp không dựng lại thêm lần nào)
-    goc = [PHIEN_BAN, db.ten_xa, [str(x) for x in so], [list(t) for t in thon], CD.cap_xa(db)]
-    return hashlib.sha256(json.dumps(goc, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()
+    payload = [PHIEN_BAN, locality.ten_xa, [str(value) for value in stats], [list(title) for title in villages], LOCALITY_LEVEL.cap_xa(locality)]
+    return hashlib.sha256(json.dumps(payload, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()
 
 
-def co_so(phien, dia_ban_id):
-    _, T = TD.loi()
-    return phien.execute(select(M.TheoDoiThua.id).where(M.TheoDoiThua.dia_ban_id == dia_ban_id, M.TheoDoiThua.tab == T.TRACKER_SHEET)
+def co_so(session, locality_id):
+    _, T = TRACKING.loi()
+    return session.execute(select(MODELS.TheoDoiThua.id).where(MODELS.TheoDoiThua.dia_ban_id == locality_id, MODELS.TheoDoiThua.tab == T.TRACKER_SHEET)
                          .limit(1)).first() is not None
 
 
 # ------------------------------------------------------------------------------------------------------------ dựng xlsx
-def _so(v):
+def _number_cell(value):
     """Ô số (tờ, thửa, diện tích) ghi thành số để Sheets sắp / lọc đúng; '047', chữ → giữ chữ."""
-    _, T = TD.loi()
-    s = str(v or '').strip()
-    if not T.SO_RE.match(s):
-        return s or None
-    return float(s) if '.' in s else int(s)
+    _, T = TRACKING.loi()
+    text = str(value or '').strip()
+    if not T.SO_RE.match(text):
+        return text or None
+    return float(text) if '.' in text else int(text)
 
 
-def _khoa_xep(d):
-    def so(v):
-        s = str(v or '').strip()
-        return (0, int(s), '') if s.isdigit() else (1, 0, s)
-    return so(d.get('Số tờ bản đồ')), so(d.get('Số thứ tự thửa đất')), d.get('Mã tờ-thửa') or ''
+def _sort_key(row):
+    def number_key(value):
+        text = str(value or '').strip()
+        return (0, int(text), '') if text.isdigit() else (1, 0, text)
+    return number_key(row.get('Số tờ bản đồ')), number_key(row.get('Số thứ tự thửa đất')), row.get('Mã tờ-thửa') or ''
 
 
-def _ten_tab(t, da_dung):
+def _tab_name(title, used):
     """Tên tab hợp lệ của Excel / Sheets (≤ 31 ký tự, không []:*?/\\), không trùng tab đã có."""
-    goc = re.sub(r'[\[\]:*?/\\]', '_', t).strip()[:31] or 'Thôn'
-    ten_, i = goc, 2
-    while ten_.casefold() in da_dung:
-        hau = f' ({i})'
-        ten_, i = goc[:31 - len(hau)] + hau, i + 1
-    da_dung.add(ten_.casefold())
-    return ten_
+    base = re.sub(r'[\[\]:*?/\\]', '_', title).strip()[:31] or 'Thôn'
+    name, index = base, 2
+    while name.casefold() in used:
+        suffix = f' ({index})'
+        name, index = base[:31 - len(suffix)] + suffix, index + 1
+    used.add(name.casefold())
+    return name
 
 
-def dung_xlsx(phien, db, bay_gio=None):
+def dung_xlsx(session, locality, now=None):
     """Sheet của địa bàn dưới dạng xlsx (bytes) — Drive đổi thành Google Sheet khi tải lên."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
-    _, T = TD.loi()
-    import excel_io                             # scripts/ (TD.loi đặt đường dẫn): chữ '=…' của sổ / tên thôn ghi là ô chữ, không thành công thức
-    bay_gio = bay_gio or datetime.now(SS.GIO_VN)
-    pt = TT.PhanThon(phien, db.id)
-    cfg = CD._config()
-    t_nho, ca = cfg.chu_thon(pt.cap_xa), cfg.chu_ca_xa(pt.cap_xa)      # phường: TDP, cả phường
+    _, T = TRACKING.loi()
+    import excel_io as EXCEL_IO                             # scripts/ (TD.loi đặt đường dẫn): chữ '=…' của sổ / tên thôn ghi là ô chữ, không thành công thức
+    now = now or datetime.now(BOOKS.GIO_VN)
+    village_split = VILLAGE_TRACKING.PhanThon(session, locality.id)
+    config = LOCALITY_LEVEL._config()
+    village_word, whole_word = config.chu_thon(village_split.cap_xa), config.chu_ca_xa(village_split.cap_xa)      # phường: TDP, cả phường
     # chỉ đọc đúng các ô cần (sổ một xã ~30.000 dòng): tờ + hai cờ của mọi dòng; đủ cột của tab thôn chỉ cho dòng còn thiếu
-    g, dk = M.TheoDoiThua.gia_tri, (M.TheoDoiThua.dia_ban_id == db.id, M.TheoDoiThua.tab == T.TRACKER_SHEET)
-    hang = [(to, to3, bool(gcn), bool(don)) for to, to3, gcn, don in phien.execute(
-        select(g[TT.COT_TO].astext, g[TT.COT_TO3].astext, M.TheoDoiThua.da_nop_gcn, M.TheoDoiThua.da_nop_don).where(*dk))]
-    cot_doc = list(dict.fromkeys([*COT_THUA, TT.COT_TO3]))
-    ds = [dict(zip(cot_doc, h)) for h in phien.execute(
-        select(*[g[c].astext for c in cot_doc]).where(*dk, M.TheoDoiThua.da_nop_gcn.is_(False), M.TheoDoiThua.da_nop_don.is_(False))
-        .order_by(M.TheoDoiThua.thu_tu, M.TheoDoiThua.id))]
-    dam, nen = Font(bold=True), PatternFill('solid', fgColor='EEEEEE')
+    values, conditions = MODELS.TheoDoiThua.gia_tri, (MODELS.TheoDoiThua.dia_ban_id == locality.id, MODELS.TheoDoiThua.tab == T.TRACKER_SHEET)
+    rows = [(map_no, map3_no, bool(has_gcn), bool(has_form)) for map_no, map3_no, has_gcn, has_form in session.execute(
+        select(values[VILLAGE_TRACKING.COT_TO].astext, values[VILLAGE_TRACKING.COT_TO3].astext, MODELS.TheoDoiThua.da_nop_gcn, MODELS.TheoDoiThua.da_nop_don).where(*conditions))]
+    read_columns = list(dict.fromkeys([*COT_THUA, VILLAGE_TRACKING.COT_TO3]))
+    missing_rows = [dict(zip(read_columns, row)) for row in session.execute(
+        select(*[values[cell].astext for cell in read_columns]).where(*conditions, MODELS.TheoDoiThua.da_nop_gcn.is_(False), MODELS.TheoDoiThua.da_nop_don.is_(False))
+        .order_by(MODELS.TheoDoiThua.thu_tu, MODELS.TheoDoiThua.id))]
+    bold, fill = Font(bold=True), PatternFill('solid', fgColor='EEEEEE')
 
-    wb = Workbook()
-    ws = wb.active
-    ws.title = TAB_TONG
-    ws.append([f'SỔ THEO DÕI THEO {t_nho.upper()} — {db.ten_xa.upper()}'])
-    ws['A1'].font = Font(bold=True, size=13)
-    ws.append([f'Cập nhật lúc {bay_gio:%H:%M %d/%m/%Y}. Còn thiếu = chưa thu hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ. Thửa ở tờ chung của '
-               f'nhiều {t_nho} được tính cho mọi {t_nho} có tờ đó.'])
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = TAB_TONG
+    sheet.append([f'SỔ THEO DÕI THEO {village_word.upper()} — {locality.ten_xa.upper()}'])
+    sheet['A1'].font = Font(bold=True, size=13)
+    sheet.append([f'Cập nhật lúc {now:%H:%M %d/%m/%Y}. Còn thiếu = chưa thu hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ. Thửa ở tờ chung của '
+               f'nhiều {village_word} được tính cho mọi {village_word} có tờ đó.'])
 
-    def bang(tieu_de, nhom, ca_xa=None):
-        ws.append([])
-        ws.append([tieu_de, *COT_TONG])
-        for c in ws[ws.max_row]:
-            c.font, c.fill = dam, nen
-        for n in nhom + ([ca_xa] if ca_xa else []):
-            ws.append(excel_io.dong_chu(ws, [n['ten'], n['tong'], n['gcn'], n['don'], n['thieu'],
-                                             (n['tong'] - n['thieu']) / n['tong'] if n['tong'] else None]))
-            ws.cell(ws.max_row, 6).number_format = '0.0%'
-        if ca_xa:
-            for c in ws[ws.max_row]:
-                c.font = dam
+    def table(heading, groups, whole_commune=None):
+        sheet.append([])
+        sheet.append([heading, *COT_TONG])
+        for cell in sheet[sheet.max_row]:
+            cell.font, cell.fill = bold, fill
+        for group in groups + ([whole_commune] if whole_commune else []):
+            sheet.append(EXCEL_IO.dong_chu(sheet, [group['ten'], group['tong'], group['gcn'], group['don'], group['thieu'],
+                                             (group['tong'] - group['thieu']) / group['tong'] if group['tong'] else None]))
+            sheet.cell(sheet.max_row, 6).number_format = '0.0%'
+        if whole_commune:
+            for cell in sheet[sheet.max_row]:
+                cell.font = bold
 
-    tong = len(hang)
-    gcn_, don_ = sum(h[2] for h in hang), sum(h[3] for h in hang)
-    ca_xa = {'ten': f'{ca[:1].upper()}{ca[1:]} (mỗi thửa một lần)', 'tong': tong, 'gcn': gcn_, 'don': don_, 'thieu': sum(not h[2] and not h[3] for h in hang)}
-    theo_thon = pt.dem(hang, 'thon') if pt.co() else []
-    bang({'Xã': 'Thôn', 'Phường': 'TDP'}.get(pt.cap_xa, 'Thôn / TDP'), theo_thon, ca_xa)
-    if pt.co('thon_cu'):
-        bang('Thôn cũ', pt.dem(hang, 'thon_cu'))
-    ws.column_dimensions['A'].width = 30
-    for i in range(2, 2 + len(COT_TONG)):
-        ws.column_dimensions[get_column_letter(i)].width = 18
+    total = len(rows)
+    gcn_count, form_count = sum(row[2] for row in rows), sum(row[3] for row in rows)
+    whole_commune = {'ten': f'{whole_word[:1].upper()}{whole_word[1:]} (mỗi thửa một lần)', 'tong': total, 'gcn': gcn_count, 'don': form_count, 'thieu': sum(not row[2] and not row[3] for row in rows)}
+    by_village = village_split.dem(rows, 'thon') if village_split.co() else []
+    table({'Xã': 'Thôn', 'Phường': 'TDP'}.get(village_split.cap_xa, 'Thôn / TDP'), by_village, whole_commune)
+    if village_split.co('thon_cu'):
+        table('Thôn cũ', village_split.dem(rows, 'thon_cu'))
+    sheet.column_dimensions['A'].width = 30
+    for index in range(2, 2 + len(COT_TONG)):
+        sheet.column_dimensions[get_column_letter(index)].width = 18
 
     # mỗi thôn một tab: thửa còn thiếu của thôn đó
-    phan = {n['ten']: [] for n in theo_thon}
-    for d in ds:                                # chỉ dòng còn thiếu (chưa nộp GCN, chưa nộp đơn)
-        nhom = pt.nhom(d.get(TT.COT_TO), d.get(TT.COT_TO3), 'thon') if pt.co() else {pt.chua_gan('thon'): []}
-        for t, kem in nhom.items():
-            phan.setdefault(t, []).append({**d, 'Thôn cũ': ', '.join(kem), 'Tờ chung với': ', '.join(x for x in nhom if x != t)})
-    da_dung = {TAB_TONG.casefold()}
-    for t, dong in phan.items():
-        if not dong and t == pt.chua_gan('thon'):
+    by_tab = {group['ten']: [] for group in by_village}
+    for row in missing_rows:                                # chỉ dòng còn thiếu (chưa nộp GCN, chưa nộp đơn)
+        groups = village_split.nhom(row.get(VILLAGE_TRACKING.COT_TO), row.get(VILLAGE_TRACKING.COT_TO3), 'thon') if village_split.co() else {village_split.chua_gan('thon'): []}
+        for title, old_villages in groups.items():
+            by_tab.setdefault(title, []).append({**row, 'Thôn cũ': ', '.join(old_villages), 'Tờ chung với': ', '.join(value for value in groups if value != title)})
+    used = {TAB_TONG.casefold()}
+    for title, tab_rows in by_tab.items():
+        if not tab_rows and title == village_split.chua_gan('thon'):
             continue
-        w = wb.create_sheet(_ten_tab(t, da_dung))
-        w.append(['STT', *COT_THUA])
-        for c in w[1]:
-            c.font, c.fill = dam, nen
-            c.alignment = Alignment(wrap_text=True, vertical='center')
-        for i, d in enumerate(sorted(dong, key=_khoa_xep), 1):
-            w.append(excel_io.dong_chu(w, [i, *[_so(d.get(c)) if c in COT_SO else (str(d.get(c) or '') or None) for c in COT_THUA]]))
-        w.freeze_panes = 'C2'
-        w.auto_filter.ref = f'A1:{get_column_letter(1 + len(COT_THUA))}{max(1, w.max_row)}'
-        w.column_dimensions['A'].width = 6
-        for i, c in enumerate(COT_THUA, 2):
-            w.column_dimensions[get_column_letter(i)].width = RONG.get(c, 11)
-    out = io.BytesIO()
-    wb.save(out)
-    return out.getvalue()
+        tab_sheet = workbook.create_sheet(_tab_name(title, used))
+        tab_sheet.append(['STT', *COT_THUA])
+        for cell in tab_sheet[1]:
+            cell.font, cell.fill = bold, fill
+            cell.alignment = Alignment(wrap_text=True, vertical='center')
+        for index, row in enumerate(sorted(tab_rows, key=_sort_key), 1):
+            tab_sheet.append(EXCEL_IO.dong_chu(tab_sheet, [index, *[_number_cell(row.get(cell)) if cell in COT_SO else (str(row.get(cell) or '') or None) for cell in COT_THUA]]))
+        tab_sheet.freeze_panes = 'C2'
+        tab_sheet.auto_filter.ref = f'A1:{get_column_letter(1 + len(COT_THUA))}{max(1, tab_sheet.max_row)}'
+        tab_sheet.column_dimensions['A'].width = 6
+        for index, cell in enumerate(COT_THUA, 2):
+            tab_sheet.column_dimensions[get_column_letter(index)].width = RONG.get(cell, 11)
+    output = io.BytesIO()
+    workbook.save(output)
+    return output.getvalue()
 
 
 # ------------------------------------------------------------------------------------------------------------ đồng bộ
-def dong_bo(dr, phien, db):
+def dong_bo(drive, session, locality):
     """Sheet của địa bàn mang đúng dữ liệu hiện có (dựng + tải lên khi dấu đổi; chưa có thì tạo) → id Sheet."""
-    return BCD.dong_bo_chung(phien.get_bind().engine, dr, KHOA_DIA_BAN, db.id, db.ten_xa, ten(db.ten_xa, CD.cap_xa(db)),
-                             lambda: (dau(phien, db), lambda: dung_xlsx(phien, db)))
+    return DAILY_REPORT_DRIVE.dong_bo_chung(session.get_bind().engine, drive, KHOA_DIA_BAN, locality.id, locality.ten_xa, ten(locality.ten_xa, LOCALITY_LEVEL.cap_xa(locality)),
+                             lambda: (dau(session, locality), lambda: dung_xlsx(session, locality)))
 
 
-def dong_bo_neu_co(app, dr, dia_ban_id):
+def dong_bo_neu_co(app, drive, locality_id):
     """Lượt nền cho một địa bàn: chỉ khi địa bàn ĐÃ có Sheet (đã có người bấm Mở) → id Sheet, không thì None."""
-    if not BCD.co_sheet(app.state.engine, dr, KHOA_DIA_BAN, dia_ban_id):
+    if not DAILY_REPORT_DRIVE.co_sheet(app.state.engine, drive, KHOA_DIA_BAN, locality_id):
         return None
-    with app.state.nha_may_phien() as phien:
-        db = phien.get(M.DiaBan, dia_ban_id)
-        return dong_bo(dr, phien, db) if db is not None and co_so(phien, dia_ban_id) else None
+    with app.state.nha_may_phien() as session:
+        locality = session.get(MODELS.DiaBan, locality_id)
+        return dong_bo(drive, session, locality) if locality is not None and co_so(session, locality_id) else None
 
 
 def chay_mot_luot(app):
     """Đồng bộ mọi địa bàn có sổ và đã có Sheet. Lỗi của một địa bàn không chặn địa bàn sau. → {id địa bàn: id Sheet | None}."""
     if getattr(app.state, 'drive_kho', None) is None:
         return {}
-    dr = app.state.drive_kho()
-    with app.state.nha_may_phien() as phien:
-        ds = phien.execute(select(M.TheoDoiThua.dia_ban_id).distinct().order_by(M.TheoDoiThua.dia_ban_id)).scalars().all()
-    out = {}
-    for id_ in ds:
+    drive = app.state.drive_kho()
+    with app.state.nha_may_phien() as session:
+        locality_ids = session.execute(select(MODELS.TheoDoiThua.dia_ban_id).distinct().order_by(MODELS.TheoDoiThua.dia_ban_id)).scalars().all()
+    output = {}
+    for locality_id in locality_ids:
         try:
-            out[id_] = dong_bo_neu_co(app, dr, id_)
+            output[locality_id] = dong_bo_neu_co(app, drive, locality_id)
         except Exception:                       # Drive chậm / token hết hiệu lực: lượt sau thử lại
-            LOG.warning('Không đưa được Sổ theo dõi theo thôn của địa bàn %s lên Google Sheet', id_, exc_info=True)
-            out[id_] = None
-    return out
+            LOG.warning('Không đưa được Sổ theo dõi theo thôn của địa bàn %s lên Google Sheet', locality_id, exc_info=True)
+            output[locality_id] = None
+    return output
 
 
 def chay_rust():
     """BANIN_LENH_RUST có drive-sheet: lượt này do `banin-may-chu kho-drive sheet so-theo-doi` làm (cùng Sheet, cùng dấu, cùng sheet_nho —
     rust/README.md mục Đồng bộ Sheet) → mã thoát; None (tắt, nhường) → bản Python làm lượt này."""
-    from trung_tam import kho_drive as KD
-    return KD.chay_rust(['sheet', 'so-theo-doi'], lenh='drive-sheet')
+    from trung_tam import kho_drive as DRIVE_STORE
+    return DRIVE_STORE.chay_rust(['sheet', 'so-theo-doi'], lenh='drive-sheet')
 
 
 def luot(app):
@@ -228,11 +228,11 @@ def luot(app):
 
 
 def _vong(app):
-    from trung_tam import lich_nen
+    from trung_tam import lich_nen as BACKGROUND_SCHEDULE
     while True:
         time.sleep(CHU_KY)
         try:
-            if app.state.nen.la_minh() and not lich_nen.da_bat_timer('so-theo-doi-sheet'):     # timer đã bật: lượt do nó chạy
+            if app.state.nen.la_minh() and not BACKGROUND_SCHEDULE.da_bat_timer('so-theo-doi-sheet'):     # timer đã bật: lượt do nó chạy
                 luot(app)
         except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
             LOG.exception('Sổ theo dõi theo thôn: lượt đồng bộ Google Sheet hỏng')

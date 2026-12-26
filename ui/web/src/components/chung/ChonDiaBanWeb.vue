@@ -86,7 +86,7 @@ function chonThon(gt: unknown) {
           <UIcon :name="bieuTuong('location_on')" class="size-4 text-muted" /> {{ TEN_KHOI }}
         </div>
         <!-- 27/11/2026, người dùng "cải thiện ui phần này": nhãn cấp nhỏ, xám, một cột thẳng hàng; ô chọn cùng cỡ, có viền, rộng hết khung -->
-        <div v-if="web.dsDiaBan.length" class="gtdd-db grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+        <div v-if="web.dsDiaBan.length" class="gtdd-db grid grid-cols-[var(--gtdd-khoang-4-5-rem)_var(--gtdd-luoi-1)] items-center gap-x-3 gap-y-2">
           <UTooltip :text="NHAN_TINH"><span class="gtdd-db__cap truncate text-xs text-muted">{{ chuTinhI18n }}</span></UTooltip>
           <USelect :model-value="tinh" :items="dsTinh" size="sm" class="gtdd-db__o w-full" :ui="{ content: 'min-w-44' }"
                    :aria-label="NHAN_TINH" @update:model-value="chonTinh" />

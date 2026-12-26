@@ -285,7 +285,7 @@ const ghiHop = useHanhDong(async () => {
           :ui="{ content: 'max-w-5xl' }">
     <template #body>
       <div class="flex flex-col gap-3">
-        <div class="grid items-end gap-3 md:grid-cols-[1fr_1.4fr_1.4fr_auto]">
+        <div class="grid items-end gap-3 md:grid-cols-[var(--gtdd-phan-1)_var(--gtdd-phan-1-4)_var(--gtdd-phan-1-4)_auto]">
           <OTruong :nhan="chu('rsbc.bao_cao_cua')" :goi-y="chu('rsbc.goi_y_bao_cao_cua', { ca_xa: caXaChu, thon: chuTn })">
             <USelect v-model="cua" :items="CUA" class="w-full" />
           </OTruong>
@@ -298,7 +298,7 @@ const ghiHop = useHanhDong(async () => {
           <UButton :label="chu('rsbc.xuat_bao_cao')" :icon="bieuTuong('description')" color="primary" :loading="dangXuat" :disabled="caXa && !dsGom.length"
                    @click="bamXuat.chay()" />
         </div>
-        <div class="grid items-end gap-3 md:grid-cols-[1fr_2.8fr]">
+        <div class="grid items-end gap-3 md:grid-cols-[var(--gtdd-phan-1)_var(--gtdd-phan-2-8)]">
           <OTruong :nhan="chu('rsbc.xuat_kem')" :goi-y="chu(HELP_XUAT_HO_SO)">
             <USelect v-model="xuatHoSo" :items="dsXuatHoSo" class="w-full" />
           </OTruong>

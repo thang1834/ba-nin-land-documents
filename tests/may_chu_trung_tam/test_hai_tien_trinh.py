@@ -374,7 +374,7 @@ def test_vong_nen_chi_chay_khi_giu_khoa(app_thu, monkeypatch):
                     raise Dung
             monkeypatch.setattr(mod.time, 'sleep', nghi)
             with pytest.raises(Dung):
-                (mod._loop if mod is lich_bao_cao_ngay else mod._vong)(app_thu)
+                (mod._vong if mod is so_theo_doi_sheet else mod._loop)(app_thu)
             monkeypatch.undo()
             assert len(lan) == mong, mod.__name__
         khac.nha()

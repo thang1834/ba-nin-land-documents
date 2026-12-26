@@ -18,6 +18,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { hienPhim, PHIM_KHUNG_ANH } from '../../api/bang-phim'
 import { thongBao } from '../../api/thong-bao'
+import { chu } from '../../ngon-ngu'
 
 /** Mục bảng Văn bản (core/loc_thong_tin.loc): ['o', cột, nhãn, giá trị, sao (1 = đọc lại dòng viết tay, 2 = câu biến động)] ·
  *  ['b', [[nhãn ô, giá trị]…]] một dòng bảng nhiều thửa · ['k', nhãn, giá trị] dòng không nhận ra nhãn. */
@@ -31,7 +32,7 @@ const props = withDefaults(defineProps<{ trang: TrangAnh[]; idDong: string; khoa
   { viTri: () => ({}), loi: '', chiSo: undefined, kieuXoay: 'xem', coVanBan: true, idHoSo: '' })
 const emit = defineEmits<{ trang: [number]; xoay: [] }>()
 
-const TEN: Record<string, string> = { gcn: 'GCN', gt: 'GT (thẻ)' }
+const TEN = computed<Record<string, string>>(() => ({ gcn: 'GCN', gt: chu('anh.gt_the') }))
 const GOI_Y = { portal: false, ui: { content: 'z-10' } } as const        // UTooltip của thanh công cụ (vẽ trong khung — xem template)
 const goc = ref<HTMLDivElement | null>(null)
 const san = ref<HTMLDivElement | null>(null)
@@ -86,7 +87,7 @@ watch(() => trangHien.value?.url, url => {
   im.onload = () => { anhHong.value = { ...anhHong.value, [url]: false } }
   im.src = url
 }, { immediate: true })
-const loiTrang = computed(() => trangHien.value?.loi || (trangHien.value && anhHong.value[trangHien.value.url] ? `Không tải được ảnh trang ${trangHien.value.label} — bấm ↻ Đọc lại.` : ''))
+const loiTrang = computed(() => trangHien.value?.loi || (trangHien.value && anhHong.value[trangHien.value.url] ? chu('anh.khong_tai_duoc', { nhan: trangHien.value.label }) : ''))
 const goc90 = computed(() => (trangHien.value ? (xoay.value[trangHien.value.k] || 0) % 180 !== 0 : false))
 const coLai = computed(() => {
   const p = trangHien.value
@@ -177,7 +178,7 @@ const hanhDong: Record<string, () => void> = {
   },
   fs: () => {
     if (document.fullscreenElement) void document.exitFullscreen()
-    else goc.value?.requestFullscreen().catch(() => thongBao('Trình duyệt chặn toàn màn hình — bấm F11.', 'warning'))
+    else goc.value?.requestFullscreen().catch(() => thongBao(chu('anh.chan_toan_man'), 'warning'))
   },
 }
 function bam(a: string) {
@@ -295,7 +296,7 @@ const dauHien = computed(() => {
 const doanVanBan = computed(() => {
   const p = trangHien.value
   if (!p) return [] as { chu: string; to?: boolean }[]
-  const t = p.text || '(không có text)'
+  const t = p.text || chu('anh.khong_co_text')
   const d = dau.value
   if (d && d.k === p.k && d.dong) {
     const vt = t.indexOf(d.dong)
@@ -310,7 +311,7 @@ function chep(v: string, khoaMuc: string) {
   // 19/11/2026 người dùng ("tắt bớt toast không cần thiết"): chép được thì chỉ nháy xanh mục, không báo nổi; chỉ báo khi không chép được
   const bao = (ok: boolean) => {
     if (ok) { daChep.value = khoaMuc; setTimeout(() => { if (daChep.value === khoaMuc) daChep.value = '' }, 700) }
-    else thongBao(`Trình duyệt không cho chép — chữ là: ${v}`, 'warning', 4)
+    else thongBao(chu('anh.khong_chep_duoc', { chu: v }), 'warning', 4)
   }
   if (!navigator.clipboard?.writeText) { bao(false); return }
   navigator.clipboard.writeText(v).then(() => bao(true), () => bao(false))
@@ -341,35 +342,35 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
       <!-- 28/11/2026: nút UButton + gợi ý UTooltip (kèm phím UKbd) thay <button title>; gợi ý vẽ trong khung (:portal="false") để vẫn
            hiện khi khung đang toàn màn hình (requestFullscreen chỉ hiện phần tử con của khung), z-10 để nằm trên vùng ảnh -->
       <span class="flex gap-0.5">
-        <UTooltip v-for="x in loai" :key="x.k" :text="`Xem ${TEN[x.k] ?? x.k}`" v-bind="GOI_Y">
+        <UTooltip v-for="x in loai" :key="x.k" :text="chu('anh.xem_loai', { loai: TEN[x.k] ?? x.k })" v-bind="GOI_Y">
           <UButton class="loai" :class="{ on: trangHien?.kind === x.k }" size="xs" color="neutral" variant="solid"
-                   @click="sangLoai(x.k)">{{ TEN[x.k] ?? x.k.toUpperCase() }} · {{ x.n }} trang</UButton>
+                   @click="sangLoai(x.k)">{{ TEN[x.k] ?? x.k.toUpperCase() }} · {{ chu('anh.so_trang', { so: x.n }) }}</UButton>
         </UTooltip>
       </span>
-      <UTooltip text="Trang trước" :kbds="PHIM_KHUNG_ANH.lat.slice(0, 1)" v-bind="GOI_Y">
-        <UButton size="xs" color="neutral" variant="solid" aria-label="Trang trước" @click="bam('prev')">◀</UButton>
+      <UTooltip :text="chu('anh.trang_truoc')" :kbds="PHIM_KHUNG_ANH.lat.slice(0, 1)" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" :aria-label="chu('anh.trang_truoc')" @click="bam('prev')">◀</UButton>
       </UTooltip>
       <span class="nhan" :class="{ gt: trangHien?.kind === 'gt' }">{{ trangHien?.label }}</span>
-      <UTooltip text="Trang sau" :kbds="PHIM_KHUNG_ANH.lat.slice(1)" v-bind="GOI_Y">
-        <UButton size="xs" color="neutral" variant="solid" aria-label="Trang sau" @click="bam('next')">▶</UButton>
+      <UTooltip :text="chu('anh.trang_sau')" :kbds="PHIM_KHUNG_ANH.lat.slice(1)" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" :aria-label="chu('anh.trang_sau')" @click="bam('next')">▶</UButton>
       </UTooltip>
-      <UTooltip v-if="kieuXoay !== 'tat'" text="Xoay 90°" :kbds="hienPhim(PHIM_KHUNG_ANH.xoay)" v-bind="GOI_Y">
-        <UButton size="xs" color="neutral" variant="solid" aria-label="Xoay 90°" @click="bam('rot')">⟳</UButton>
+      <UTooltip v-if="kieuXoay !== 'tat'" :text="chu('anh.xoay_90')" :kbds="hienPhim(PHIM_KHUNG_ANH.xoay)" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" :aria-label="chu('anh.xoay_90')" @click="bam('rot')">⟳</UButton>
       </UTooltip>
-      <UTooltip v-if="coVanBan" :text="theoO ? 'Theo ô: đang bật — bấm một ô thì ảnh tới chỗ ghi ô đó. Bấm để tắt.' : 'Theo ô: đang tắt — bấm để bật'"
+      <UTooltip v-if="coVanBan" :text="theoO ? chu('anh.theo_o_bat_mo_ta') : chu('anh.theo_o_tat_mo_ta')"
                 v-bind="GOI_Y">
-        <UButton :class="{ on: theoO }" size="xs" color="neutral" variant="solid" :aria-label="theoO ? 'Theo ô: đang bật' : 'Theo ô: đang tắt'"
+        <UButton :class="{ on: theoO }" size="xs" color="neutral" variant="solid" :aria-label="theoO ? chu('anh.theo_o_bat') : chu('anh.theo_o_tat')"
                  @click="bam('theo')">📍</UButton>
       </UTooltip>
-      <UTooltip v-if="coVanBan" text="Văn bản OCR" :kbds="hienPhim(PHIM_KHUNG_ANH.van_ban)" v-bind="GOI_Y">
-        <UButton size="xs" color="neutral" variant="solid" @click="bam('txt')">Văn bản</UButton>
+      <UTooltip v-if="coVanBan" :text="chu('anh.van_ban_ocr')" :kbds="hienPhim(PHIM_KHUNG_ANH.van_ban)" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" @click="bam('txt')">{{ chu('anh.van_ban') }}</UButton>
       </UTooltip>
-      <UTooltip v-if="toanManDuoc" text="Toàn màn hình" :kbds="hienPhim(PHIM_KHUNG_ANH.toan_man)" v-bind="GOI_Y">
-        <UButton size="xs" color="neutral" variant="solid" aria-label="Toàn màn hình" @click="bam('fs')">⛶</UButton>
+      <UTooltip v-if="toanManDuoc" :text="chu('anh.toan_man')" :kbds="hienPhim(PHIM_KHUNG_ANH.toan_man)" v-bind="GOI_Y">
+        <UButton size="xs" color="neutral" variant="solid" :aria-label="chu('anh.toan_man')" @click="bam('fs')">⛶</UButton>
       </UTooltip>
     </div>
     <div v-if="loi" class="gtdd-anh__trong loi">{{ loi }}</div>
-    <div v-else-if="!trang.length" class="gtdd-anh__trong">Không có ảnh trang.</div>
+    <div v-else-if="!trang.length" class="gtdd-anh__trong">{{ chu('anh.khong_co_anh') }}</div>
     <div v-show="trang.length && !loi" ref="san" class="gtdd-anh__san" :class="{ keo: dangKeo }" @wheel="lan" @pointerdown="xuong" @mousedown="giuO"
          @pointermove="di" @pointerup="len" @pointercancel="len" @dblclick="dup">
       <div v-if="trangHien" class="hop" :style="{ width: `${coLai[0]}px`, height: `${coLai[1]}px`, transform: `translate(${tx}px,${ty}px) scale(${s})` }">
@@ -381,7 +382,7 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
       </div>
       <div v-if="loiTrang" class="loi-trang">{{ loiTrang }}</div>
       <div v-if="moVanBan && trangHien?.loc" ref="vanBan" class="van-ban vb-gon">
-        <div class="vb-dau">Thông tin đưa vào Excel — bấm một dòng để chép</div>
+        <div class="vb-dau">{{ chu('anh.thong_tin_excel') }}</div>
         <template v-for="(x, j) in trangHien.loc" :key="j">
           <div v-if="x[0] === 'o'" class="vb-dong" :class="{ 'vb-bd': x[4] === 2, 'vb-to': !!x[1] && x[1] === cotDau, 'vb-chep': daChep === `${j}` }"
                @click="chep(x[3], `${j}`)">
@@ -396,9 +397,9 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
             <span v-if="x[1]" class="vb-nhan">{{ x[1] }}</span><span class="vb-gt">{{ x[2] }}</span>
           </div>
         </template>
-        <div v-if="!trangHien.loc.length" class="vb-dau">(trang này không có thông tin nào đưa được vào Excel)</div>
+        <div v-if="!trangHien.loc.length" class="vb-dau">{{ chu('anh.khong_thong_tin_excel') }}</div>
       </div>
-      <pre v-else-if="moVanBan" ref="vanBan" class="van-ban"><template v-if="trangHien?.text_focus"><b>★ Đọc lại dòng viết tay:</b>
+      <pre v-else-if="moVanBan" ref="vanBan" class="van-ban"><template v-if="trangHien?.text_focus"><b>{{ chu('anh.doc_lai_viet_tay') }}</b>
 {{ trangHien.text_focus }}
 
 </template><template v-for="(d, j) in doanVanBan" :key="j"><mark v-if="d.to">{{ d.chu }}</mark><template v-else>{{ d.chu }}</template></template></pre>
@@ -407,45 +408,45 @@ onBeforeUnmount(() => { ro?.disconnect(); document.removeEventListener('fullscre
 </template>
 
 <style scoped>
-.gtdd-anh { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--gtdd-anh-nen-khung); border-radius: var(--gtdd-bo-goc-lon); overflow: hidden; outline: none;
-  font: 13px system-ui, "Segoe UI", sans-serif; }
-.gtdd-anh:focus-within .gtdd-anh__thanh { box-shadow: inset 0 -2px var(--gtdd-anh-vien-tieu-diem); }
-.gtdd-anh--mo-rong { position: fixed; inset: 0; z-index: var(--gtdd-tang-anh-mo-rong); border-radius: 0; }
+.gtdd-anh { display: flex; flex-direction: column; height: var(--gtdd-khoang-100-phan-tram); min-height: var(--gtdd-khoang-0); background: var(--gtdd-anh-nen-khung); border-radius: var(--gtdd-bo-goc-lon); overflow: hidden; outline: none;
+  font: var(--gtdd-co-chu-13) var(--gtdd-phong-he-thong); }
+.gtdd-anh:focus-within .gtdd-anh__thanh { box-shadow: inset var(--gtdd-khoang-0) var(--gtdd-khoang-am-2) var(--gtdd-anh-vien-tieu-diem); }
+.gtdd-anh--mo-rong { position: fixed; inset: var(--gtdd-khoang-0); z-index: var(--gtdd-tang-anh-mo-rong); border-radius: var(--gtdd-khoang-0); }
 .gtdd-anh__thanh { display: flex; flex-wrap: wrap; gap: var(--gtdd-khoang-4); align-items: center; padding: var(--gtdd-khoang-4) var(--gtdd-khoang-6); background: var(--gtdd-anh-nen-thanh); color: var(--gtdd-anh-chu-thanh); }
-.gtdd-anh__thanh button { background: var(--gtdd-anh-nen-nut); color: var(--gtdd-anh-chu-nut); border: 0; border-radius: var(--gtdd-bo-goc-4); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-9); cursor: pointer; font-size: var(--gtdd-co-chu-13);
-  font-weight: 400; }
+.gtdd-anh__thanh button { background: var(--gtdd-anh-nen-nut); color: var(--gtdd-anh-chu-nut); border: var(--gtdd-khoang-0); border-radius: var(--gtdd-bo-goc-4); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-9); cursor: pointer; font-size: var(--gtdd-co-chu-13);
+  font-weight: var(--gtdd-dam-400); }
 .gtdd-anh__thanh button:hover { background: var(--gtdd-anh-nut-re); }
 .gtdd-anh__thanh button.loai { background: var(--gtdd-anh-nut-loai); opacity: var(--gtdd-do-mo-75); }
-.gtdd-anh__thanh button.loai.on, .gtdd-anh__thanh button.on { background: var(--gtdd-anh-nut-bat); opacity: 1; }
-.nhan { margin: 0 var(--gtdd-khoang-6); font-weight: 600; min-width: var(--gtdd-nhan-anh-rong-toi-thieu); text-align: center; }
+.gtdd-anh__thanh button.loai.on, .gtdd-anh__thanh button.on { background: var(--gtdd-anh-nut-bat); opacity: var(--gtdd-do-mo-100); }
+.nhan { margin: var(--gtdd-khoang-0) var(--gtdd-khoang-6); font-weight: var(--gtdd-dam-600); min-width: var(--gtdd-nhan-anh-rong-toi-thieu); text-align: center; }
 .nhan.gt { color: var(--gtdd-anh-chu-nhan-gt); }
 .gtdd-anh__trong { color: var(--gtdd-anh-chu-trong); padding: var(--gtdd-khoang-24); text-align: center; }
 .gtdd-anh__trong.loi { color: var(--gtdd-anh-chu-loi); }
 .loi-trang { position: absolute; left: var(--gtdd-khoang-12); right: var(--gtdd-khoang-12); top: var(--gtdd-khoang-12); padding: var(--gtdd-khoang-8) var(--gtdd-khoang-10);border-radius: var(--gtdd-bo-goc); background: var(--gtdd-anh-nen-loi-trang);
   color: var(--gtdd-anh-chu-loi-trang); font-size: var(--gtdd-co-chu-13); pointer-events: none; }
-.gtdd-anh__san { flex: 1; position: relative; overflow: hidden; cursor: grab; touch-action: none; background: var(--gtdd-anh-nen-san); min-height: 0; }
+.gtdd-anh__san { flex: var(--gtdd-gian-1); position: relative; overflow: hidden; cursor: grab; touch-action: none; background: var(--gtdd-anh-nen-san); min-height: var(--gtdd-khoang-0); }
 .gtdd-anh__san.keo { cursor: grabbing; }
-.hop { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.anh { position: absolute; transform-origin: center center; background: var(--gtdd-anh-nen-trang) center / 100% 100% no-repeat; }
-.vet { position: absolute; left: 0; right: 0; background: var(--gtdd-anh-nen-vet); border-top: var(--gtdd-khoang-2) solid var(--gtdd-mau-canh-vang); border-bottom: var(--gtdd-khoang-2) solid var(--gtdd-mau-canh-vang);
+.hop { position: absolute; left: var(--gtdd-khoang-0); top: var(--gtdd-khoang-0); transform-origin: var(--gtdd-khoang-0) var(--gtdd-khoang-0); will-change: transform; }
+.anh { position: absolute; transform-origin: center center; background: var(--gtdd-anh-nen-trang) center / var(--gtdd-khoang-100-phan-tram) var(--gtdd-khoang-100-phan-tram) no-repeat; }
+.vet { position: absolute; left: var(--gtdd-khoang-0); right: var(--gtdd-khoang-0); background: var(--gtdd-anh-nen-vet); border-top: var(--gtdd-khoang-2) solid var(--gtdd-mau-canh-vang); border-bottom: var(--gtdd-khoang-2) solid var(--gtdd-mau-canh-vang);
   pointer-events: none; }
-.o { position: absolute; border: var(--gtdd-khoang-3) solid var(--gtdd-anh-vien-o); border-radius: var(--gtdd-bo-goc-3); box-shadow: 0 0 0 2px var(--gtdd-anh-bong-o); pointer-events: none; }
-.van-ban { position: absolute; right: 0; top: 0; bottom: 0; width: 38%; overflow: auto; background: var(--gtdd-anh-nen-van-ban); color: var(--gtdd-anh-chu-van-ban); margin: 0;
-  padding: var(--gtdd-khoang-8); white-space: pre-wrap; word-break: break-word; font: 12px Consolas, "Cascadia Mono", monospace; border-left: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-van-ban); cursor: auto; }
+.o { position: absolute; border: var(--gtdd-khoang-3) solid var(--gtdd-anh-vien-o); border-radius: var(--gtdd-bo-goc-3); box-shadow: var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-0) var(--gtdd-khoang-2) var(--gtdd-anh-bong-o); pointer-events: none; }
+.van-ban { position: absolute; right: var(--gtdd-khoang-0); top: var(--gtdd-khoang-0); bottom: var(--gtdd-khoang-0); width: var(--gtdd-khoang-38-phan-tram); overflow: auto; background: var(--gtdd-anh-nen-van-ban); color: var(--gtdd-anh-chu-van-ban); margin: var(--gtdd-khoang-0);
+  padding: var(--gtdd-khoang-8); white-space: pre-wrap; word-break: break-word; font: var(--gtdd-co-chu-12) var(--gtdd-phong-mono); border-left: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-van-ban); cursor: auto; }
 .van-ban b { color: var(--gtdd-anh-chu-van-ban-noi); }
 .van-ban mark { background: var(--gtdd-anh-nen-to); color: var(--gtdd-anh-chu-van-ban); }
 /* bảng Văn bản gọn: mỗi thông tin một dòng, bấm là chép */
-.vb-gon { white-space: normal; overscroll-behavior: contain; padding: var(--gtdd-khoang-6) var(--gtdd-khoang-6) var(--gtdd-khoang-16); font: 14px/1.35 system-ui, "Segoe UI", sans-serif; color: var(--gtdd-anh-chu-van-ban); }
+.vb-gon { white-space: normal; overscroll-behavior: contain; padding: var(--gtdd-khoang-6) var(--gtdd-khoang-6) var(--gtdd-khoang-16); font: var(--gtdd-co-chu-14)/var(--gtdd-dong-1-35) var(--gtdd-phong-he-thong); color: var(--gtdd-anh-chu-van-ban); }
 .vb-dau { font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); padding: var(--gtdd-khoang-2) var(--gtdd-khoang-6) var(--gtdd-khoang-6); }
 .vb-dong { display: flex; gap: var(--gtdd-khoang-8); align-items: baseline; padding: var(--gtdd-khoang-5) var(--gtdd-khoang-6); border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-dong-van-ban); border-radius: var(--gtdd-bo-goc-4); cursor: pointer; }
 .vb-dong:hover, .vb-o:hover { background: var(--gtdd-anh-nen-re-dong); }
-.vb-nhan { flex: 0 0 auto; max-width: 46%; font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); }
-.vb-nhan b, .vb-o i { color: var(--gtdd-anh-chu-nhan); font-weight: 600; font-style: normal; }
-.vb-gt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
-.vb-khac .vb-gt { font-weight: 400; font-size: var(--gtdd-co-chu-13); }
+.vb-nhan { flex: var(--gtdd-khong-gian-tu-nhien); max-width: var(--gtdd-khoang-46-phan-tram); font-size: var(--gtdd-co-chu-12); color: var(--gtdd-chu-phu); }
+.vb-nhan b, .vb-o i { color: var(--gtdd-anh-chu-nhan); font-weight: var(--gtdd-dam-600); font-style: normal; }
+.vb-gt { flex: var(--gtdd-gian-tu-nhien); min-width: var(--gtdd-khoang-0); overflow-wrap: anywhere; font-weight: var(--gtdd-dam-600); }
+.vb-khac .vb-gt { font-weight: var(--gtdd-dam-400); font-size: var(--gtdd-co-chu-13); }
 .vb-bd { margin-left: var(--gtdd-khoang-16); }
 .vb-hang { display: flex; flex-wrap: wrap; gap: var(--gtdd-khoang-4); padding: var(--gtdd-khoang-5) var(--gtdd-khoang-6); border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-dong-van-ban); }
-.vb-o { padding: var(--gtdd-khoang-2) var(--gtdd-khoang-8); border: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-o-van-ban); border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-anh-nen-o-van-ban); font-weight: 600; cursor: pointer; }
+.vb-o { padding: var(--gtdd-khoang-2) var(--gtdd-khoang-8); border: var(--gtdd-khoang-1) solid var(--gtdd-anh-vien-o-van-ban); border-radius: var(--gtdd-bo-goc-10); background: var(--gtdd-anh-nen-o-van-ban); font-weight: var(--gtdd-dam-600); cursor: pointer; }
 .vb-o i { font-size: var(--gtdd-co-chu-12); margin-right: var(--gtdd-khoang-4); }
 .vb-to { background: var(--gtdd-anh-nen-to); }
 .vb-dong.vb-chep, .vb-o.vb-chep { background: var(--gtdd-anh-nen-da-chep); }

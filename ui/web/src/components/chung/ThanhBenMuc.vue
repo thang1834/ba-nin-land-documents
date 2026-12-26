@@ -26,7 +26,7 @@ const LOGO = 'favicon.svg'
       <div v-for="n in nhom" :key="n.ten">
         <div class="gtdd-tb__nhom">{{ n.ten }}</div>
         <RouterLink v-for="t in n.trang" :key="t.ma" :to="t.duong_dan" class="gtdd-tb__muc" exact-active-class="dang-mo" @click="emit('chon')">
-          <UIcon :name="bieuTuong(t.bieu_tuong)" class="size-[18px]" />
+          <UIcon :name="bieuTuong(t.bieu_tuong)" class="size-[var(--gtdd-khoang-18)]" />
           <span>{{ t.tieu_de }}</span>
           <HuyHieuMuc roi :nhac="nhac[t.ma]" />
         </RouterLink>
@@ -44,10 +44,10 @@ const LOGO = 'favicon.svg'
 
 <style scoped>
 .gtdd-tb__noi-dung { padding: var(--gtdd-khoang-12) var(--gtdd-khoang-12) var(--gtdd-khoang-16); }
-.gtdd-tb__noi-dung--cham { padding: 0; }
-.gtdd-tb__logo { display: flex; align-items: center; gap: var(--gtdd-khoang-8); padding: 0 var(--gtdd-khoang-10) var(--gtdd-khoang-4); font-size: var(--gtdd-co-chu-16); font-weight: 600;
-  letter-spacing: -0.02em; color: var(--gtdd-chu); }
-.gtdd-tb__nhom { color: var(--gtdd-chu-phu); font-size: var(--gtdd-co-chu-12); font-weight: 500; padding: var(--gtdd-khoang-8) var(--gtdd-khoang-10) var(--gtdd-khoang-2); }
+.gtdd-tb__noi-dung--cham { padding: var(--gtdd-khoang-0); }
+.gtdd-tb__logo { display: flex; align-items: center; gap: var(--gtdd-khoang-8); padding: var(--gtdd-khoang-0) var(--gtdd-khoang-10) var(--gtdd-khoang-4); font-size: var(--gtdd-co-chu-16); font-weight: var(--gtdd-dam-600);
+  letter-spacing: var(--gtdd-khoang-am-0-02-em); color: var(--gtdd-chu); }
+.gtdd-tb__nhom { color: var(--gtdd-chu-phu); font-size: var(--gtdd-co-chu-12); font-weight: var(--gtdd-dam-500); padding: var(--gtdd-khoang-8) var(--gtdd-khoang-10) var(--gtdd-khoang-2); }
 .gtdd-tb__nhom:first-child { padding-right: var(--gtdd-khoang-40); }
 .gtdd-tb__muc { display: flex; align-items: center; gap: var(--gtdd-khoang-10); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-10); min-height: var(--gtdd-muc-thanh-ben-cao-toi-thieu); margin-top: var(--gtdd-khoang-1); border-radius: var(--gtdd-bo-goc);
   transition: background-color var(--gtdd-thoi-luong-nhanh);
@@ -55,7 +55,7 @@ const LOGO = 'favicon.svg'
 .gtdd-tb__noi-dung--cham .gtdd-tb__muc { min-height: var(--gtdd-muc-thanh-ben-cham-cao-toi-thieu); }
 .gtdd-tb__muc :deep(svg) { color: var(--gtdd-bieu-tuong); }
 .gtdd-tb__muc:hover { background: var(--gtdd-muc-re); }
-.gtdd-tb__muc.dang-mo { background: var(--gtdd-muc-mo); font-weight: 500; }
+.gtdd-tb__muc.dang-mo { background: var(--gtdd-muc-mo); font-weight: var(--gtdd-dam-500); }
 .gtdd-tb__muc.dang-mo :deep(svg) { color: var(--gtdd-chu); }
 .gtdd-tb__chay { background: var(--gtdd-nen-dang-chay); border-radius: var(--gtdd-bo-goc); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-10); }
 @media (pointer: coarse) { .gtdd-tb__muc { min-height: var(--gtdd-cham-toi-thieu); } }

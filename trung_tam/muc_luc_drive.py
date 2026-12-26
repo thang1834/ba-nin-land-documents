@@ -39,7 +39,7 @@ MIME_SHEET = 'application/vnd.google-apps.spreadsheet'
 META_GOC = {'name': TEN_GOC, 'mimeType': MIME_THU_MUC, 'properties': {THUOC_TINH: 'goc'}}
 SO_LUONG = 6
 LOI_TOI_DA = 20
-_khoa_bang = threading.Lock()                  # ba loại Sheet của một xã đồng bộ ở ba luồng: chỉ một luồng tạo thư mục
+_table_lock = threading.Lock()                  # ba loại Sheet của một xã đồng bộ ở ba luồng: chỉ một luồng tạo thư mục
 
 BANG, DAU_VAO, PHAN_LOAI, XU_LY, BAO_CAO, LUU_TRU = ('0. Bảng theo dõi', '1. Đầu vào', '2. Phân loại (Bước 1)', '3. Hồ sơ đã xử lý',
                                                     '4. Báo cáo', '9. Lưu trữ')
@@ -71,396 +71,396 @@ _SQL = {
 
 
 # ------------------------------------------------------------------------------------------------------------ cây theo CSDL
-def _ten(s):
+def _segment_name(value):
     """Một khúc đường dẫn trên Drive: bỏ khoảng trắng thừa; '/' '\\' trong tên không tách khúc."""
-    s = ' '.join(unicodedata.normalize('NFC', str(s or '')).replace('/', '-').replace('\\', '-').split())
-    return s or '_'
+    value = ' '.join(unicodedata.normalize('NFC', str(value or '')).replace('/', '-').replace('\\', '-').split())
+    return value or '_'
 
 
-def _them(cay, duong, sha):
+def _them(tree, path, sha):
     """Thêm (đường dẫn → sha256); hai tệp khác nhau cùng một đường dẫn thì tệp sau mang đuôi " (2)", " (3)"…"""
-    duong = tuple(_ten(k) for k in duong)
-    goc, n = duong, 1
-    while cay.get(duong, sha) != sha:
+    path = tuple(_segment_name(key) for key in path)
+    base, n = path, 1
+    while tree.get(path, sha) != sha:
         n += 1
-        ten = goc[-1]
-        cham = ten.rfind('.')
-        ten = f'{ten[:cham]} ({n}){ten[cham:]}' if cham > 0 else f'{ten} ({n})'
-        duong = goc[:-1] + (ten,)
-    cay[duong] = sha
+        name = base[-1]
+        dot = name.rfind('.')
+        name = f'{name[:dot]} ({n}){name[dot:]}' if dot > 0 else f'{name} ({n})'
+        path = base[:-1] + (name,)
+    tree[path] = sha
 
 
-def _phien_phan_loai(ket_noi):
+def _classification_sessions(connection):
     """{id địa bàn: {phiên Bước 1 mới nhất của một TDP: TDP}} (bảng phan_loai_thua)."""
     from sqlalchemy import text
     out = defaultdict(dict)
-    for db_id, phien, tdp in ket_noi.execute(text(_SQL['phan_loai'])):
-        if phien:
-            out[db_id][phien] = tdp
+    for db_id, session, tdp in connection.execute(text(_SQL['phan_loai'])):
+        if session:
+            out[db_id][session] = tdp
     return out
 
 
-def _cho_tep_dia_ban(duong, phien_b1, cfg):
+def _locality_file_place(path, step1_sessions, config):
     """Chỗ (các khúc sau tên xã) của một tệp cây tệp địa bàn; phien_b1: {phiên Bước 1 mới nhất: TDP} của xã."""
-    if not any(k.startswith('_cu_') for k in duong):
-        if duong[:2] == ['dau_vao', 'excel'] and len(duong) > 2:
-            return DAU_VAO, 'Excel tổ dân phố', *duong[2:]
-        if duong[:2] == ['dau_vao', 'ban_do'] and len(duong) > 2:
-            return DAU_VAO, 'Bản đồ địa chính (.dgn)', *duong[2:]
-        if duong[0] == 'dot' and len(duong) > 3 and duong[2] == 'phan_loai' and duong[1] in phien_b1 and (
-                duong[3].lower().endswith('.xlsx') if len(duong) == 4 else duong[3] in (cfg.PHAN_LOAI_THEO_THON, cfg.PHAN_LOAI_THEO_THON_CU)):
-            tang = (phien_b1[duong[1]] or duong[1],) if len(phien_b1) > 1 else ()
-            return PHAN_LOAI, *tang, *duong[3:]
-        if duong[0] == 'bao_cao_ngay' and len(duong) == 2 and duong[1].lower().endswith('.xlsx'):
-            return BAO_CAO, 'Báo cáo ngày', duong[1]
-    return LUU_TRU, *duong
+    if not any(key.startswith('_cu_') for key in path):
+        if path[:2] == ['dau_vao', 'excel'] and len(path) > 2:
+            return DAU_VAO, 'Excel tổ dân phố', *path[2:]
+        if path[:2] == ['dau_vao', 'ban_do'] and len(path) > 2:
+            return DAU_VAO, 'Bản đồ địa chính (.dgn)', *path[2:]
+        if path[0] == 'dot' and len(path) > 3 and path[2] == 'phan_loai' and path[1] in step1_sessions and (
+                path[3].lower().endswith('.xlsx') if len(path) == 4 else path[3] in (config.PHAN_LOAI_THEO_THON, config.PHAN_LOAI_THEO_THON_CU)):
+            level = (step1_sessions[path[1]] or path[1],) if len(step1_sessions) > 1 else ()
+            return PHAN_LOAI, *level, *path[3:]
+        if path[0] == 'bao_cao_ngay' and len(path) == 2 and path[1].lower().endswith('.xlsx'):
+            return BAO_CAO, 'Báo cáo ngày', path[1]
+    return LUU_TRU, *path
 
 
-def cay_mong_muon(ket_noi):
+def cay_mong_muon(connection):
     """{(xã, nhóm, …, tên file): sha256} — mọi tệp kho có tên thật trong CSDL."""
     from sqlalchemy import text
 
-    from trung_tam import so_sach as SS
-    cfg, _, _ = SS.loi()
-    cay = {}
+    from trung_tam import so_sach as LEDGER
+    config, _, _ = LEDGER.loi()
+    tree = {}
 
-    cac_thon = defaultdict(list)
-    for db_id, ten in ket_noi.execute(text(_SQL['thon'])):
-        cac_thon[db_id].append(ten)
-    nho = {}
+    villages = defaultdict(list)
+    for db_id, name in connection.execute(text(_SQL['thon'])):
+        villages[db_id].append(name)
+    cache = {}
 
-    def thon_cua(db_id, phien, *don_vi):
+    def village_of(db_id, session, *units):
         """Thôn của phiên: đơn vị ghi trong manifest / tổng kết; không có thì thôn đã biết cho ra đúng mã phiên; không nữa thì mã phiên."""
-        if (db_id, phien) not in nho:
-            dv = next((cfg.ten_don_vi(d) for d in don_vi if d and d.strip()), '')
-            if not dv:
-                ma_cua = cfg.phien_ddk_cua if phien.startswith(cfg.PHIEN_DDK_TIEN_TO) else cfg.phien_ocr_cua
-                dv = next((t for t in cac_thon[db_id] if not cfg.loi_don_vi(t) and ma_cua(t) == phien), phien)
-            nho[db_id, phien] = dv
-        return nho[db_id, phien]
+        if (db_id, session) not in cache:
+            unit = next((config.ten_don_vi(d) for d in units if d and d.strip()), '')
+            if not unit:
+                code_of = config.phien_ddk_cua if session.startswith(config.PHIEN_DDK_TIEN_TO) else config.phien_ocr_cua
+                unit = next((t for t in villages[db_id] if not config.loi_don_vi(t) and code_of(t) == session), session)
+            cache[db_id, session] = unit
+        return cache[db_id, session]
 
-    da_co, ho_so_cua, ten_ma = defaultdict(set), {}, {}      # đơn ĐKĐĐ: {(xã, khóa mã): {sha}}, {(xã, sha): (xã, khóa mã)}, tên thư mục
-    for xa, db_id, phien, dv, dv2, ma, ten, sha in ket_noi.execute(text(_SQL['ho_so'])):
-        thon = thon_cua(db_id, phien, dv, dv2)
-        if phien.startswith(cfg.PHIEN_DDK_TIEN_TO):
-            k = (xa, cfg.khoa_ma_ho_so(ma))
-            if sha in da_co[k]:
+    seen, record_of, code_names = defaultdict(set), {}, {}      # đơn ĐKĐĐ: {(xã, khóa mã): {sha}}, {(xã, sha): (xã, khóa mã)}, tên thư mục
+    for locality, db_id, session, unit, unit2, code, name, sha in connection.execute(text(_SQL['ho_so'])):
+        village = village_of(db_id, session, unit, unit2)
+        if session.startswith(config.PHIEN_DDK_TIEN_TO):
+            key = (locality, config.khoa_ma_ho_so(code))
+            if sha in seen[key]:
                 continue
-            da_co[k].add(sha)
-            ho_so_cua[xa, sha] = k
-            _them(cay, (xa, XU_LY, DON, thon, ten_ma.setdefault((k, thon), ma), ten), sha)
+            seen[key].add(sha)
+            record_of[locality, sha] = key
+            _them(tree, (locality, XU_LY, DON, village, code_names.setdefault((key, village), code), name), sha)
         else:
-            _them(cay, (xa, XU_LY, GCN, thon, ma, ten), sha)
-    for xa, thon, ma, don, cccd in ket_noi.execute(text(_SQL['don'])):
-        k = (xa, cfg.khoa_ma_ho_so(ma))
-        hien = da_co[k] | da_co.get(ho_so_cua.get((xa, don)), set())      # hồ sơ cùng mã, hay hồ sơ mã khác mang đúng tệp đơn này
-        for sha, duoi in ((don, 'GCN'), (cccd, 'GT')):
-            if sha and sha not in hien:
-                da_co[k].add(sha)
-                _them(cay, (xa, XU_LY, DON, thon, ten_ma.setdefault((k, cfg.ten_don_vi(thon)), ma), f'{ma} - {duoi}.pdf'), sha)
-    for xa, loai, don_vi, duong, sha in ket_noi.execute(text(_SQL['quet'])):
-        _them(cay, (xa, DAU_VAO, 'Scan GCN-GT' if loai == 'gcn' else 'Scan đơn ĐKĐĐ', don_vi, *duong.split('/')), sha)
-    for xa, db_id, phien, dv, dv2, ten, sha in ket_noi.execute(text(_SQL['bao_cao'])):
-        _them(cay, (xa, BAO_CAO, *(('Bước 5', thon_cua(db_id, phien, dv, dv2)) if phien else ('Cả xã',)), ten), sha)
-    phien_b1 = _phien_phan_loai(ket_noi)
-    for xa, db_id, duong, sha in ket_noi.execute(text(_SQL['dia_ban'])):
-        _them(cay, (xa, *_cho_tep_dia_ban(duong.split('/'), phien_b1.get(db_id, {}), cfg)), sha)
-    return cay
+            _them(tree, (locality, XU_LY, GCN, village, code, name), sha)
+    for locality, village, code, form_file, id_card_file in connection.execute(text(_SQL['don'])):
+        key = (locality, config.khoa_ma_ho_so(code))
+        present = seen[key] | seen.get(record_of.get((locality, form_file)), set())      # hồ sơ cùng mã, hay hồ sơ mã khác mang đúng tệp đơn này
+        for sha, suffix in ((form_file, 'GCN'), (id_card_file, 'GT')):
+            if sha and sha not in present:
+                seen[key].add(sha)
+                _them(tree, (locality, XU_LY, DON, village, code_names.setdefault((key, config.ten_don_vi(village)), code), f'{code} - {suffix}.pdf'), sha)
+    for locality, kind, units, path, sha in connection.execute(text(_SQL['quet'])):
+        _them(tree, (locality, DAU_VAO, 'Scan GCN-GT' if kind == 'gcn' else 'Scan đơn ĐKĐĐ', units, *path.split('/')), sha)
+    for locality, db_id, session, unit, unit2, name, sha in connection.execute(text(_SQL['bao_cao'])):
+        _them(tree, (locality, BAO_CAO, *(('Bước 5', village_of(db_id, session, unit, unit2)) if session else ('Cả xã',)), name), sha)
+    step1_sessions = _classification_sessions(connection)
+    for locality, db_id, path, sha in connection.execute(text(_SQL['dia_ban'])):
+        _them(tree, (locality, *_locality_file_place(path.split('/'), step1_sessions.get(db_id, {}), config)), sha)
+    return tree
 
 
-def sheet_mong_muon(ket_noi):
+def sheet_mong_muon(connection):
     """Chỗ và tên của các Google Sheet cố định theo CSDL: {'xa': {id địa bàn: tên xã}, 'ten': {(khóa thuộc tính, id địa bàn): (tên đúng,
     {mọi tên máy chủ từng đặt})}} — 'ten' chỉ có Sheet Danh sách phân loại (tên đổi theo số TDP)."""
     from sqlalchemy import text
 
-    from trung_tam import phan_loai_sheet as PLS
-    xa = dict(tuple(r) for r in ket_noi.execute(text('select id, ten_xa from dia_ban')))
-    phien_b1, ten = _phien_phan_loai(ket_noi), {}
-    phien = {(d, p) for d, tdp in phien_b1.items() for p in tdp}
-    phien |= {(d, p) for d, p in ket_noi.execute(text("select distinct dia_ban_id, split_part(duong, '/', 2) from tep_dia_ban "
+    from trung_tam import phan_loai_sheet as CLASSIFICATION_SHEET
+    locality = dict(tuple(r) for r in connection.execute(text('select id, ten_xa from dia_ban')))
+    step1_sessions, name = _classification_sessions(connection), {}
+    session = {(d, p) for d, tdp in step1_sessions.items() for p in tdp}
+    session |= {(d, p) for d, p in connection.execute(text("select distinct dia_ban_id, split_part(duong, '/', 2) from tep_dia_ban "
                                                       "where duong like 'dot/%/phan_loai/%'"))}
-    for d, p in phien:
-        tdp, goc = phien_b1.get(d, {}), PLS.ten(xa[d])
-        ten[PLS.khoa(p), d] = (PLS.ten(xa[d], p, tdp), {goc, f'{goc} — {p}', *(f'{goc} — {t}' for t in tdp.values())})
-    return {'xa': xa, 'ten': ten}
+    for d, p in session:
+        tdp, base = step1_sessions.get(d, {}), CLASSIFICATION_SHEET.ten(locality[d])
+        name[CLASSIFICATION_SHEET.khoa(p), d] = (CLASSIFICATION_SHEET.ten(locality[d], p, tdp), {base, f'{base} — {p}', *(f'{base} — {t}' for t in tdp.values())})
+    return {'xa': locality, 'ten': name}
 
 
 # ------------------------------------------------------------------------------------------------------------ cây trên Drive
-def khuc(ten):
-    return hashlib.sha1(ten.encode('utf-8'), usedforsecurity=False).hexdigest()  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
+def segment_hash(name):
+    return hashlib.sha1(name.encode('utf-8'), usedforsecurity=False).hexdigest()  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
 
 
-def _cha(f):
-    return (f.get('parents') or (None,))[0]
+def _parent(item):
+    return (item.get('parents') or (None,))[0]
 
 
-def khuc_cua(f, goc):
+def folder_segment_hash(item, base):
     """Dấu của tên máy chủ đặt cho thư mục f (người dùng đổi tên thư mục thì dấu không đổi). Thư mục tạo trước 22/11/2026 không có `khuc`:
     thư mục xã có `khoa` (sha1 đường dẫn = sha1 tên xã), thư mục sâu hơn lấy theo tên đang có."""
-    p = f.get('properties') or {}
-    return p.get('khuc') or (p.get('khoa') if _cha(f) == goc else None) or khuc(f['name'])
+    p = item.get('properties') or {}
+    return p.get('khuc') or (p.get('khoa') if _parent(item) == base else None) or segment_hash(item['name'])
 
 
-def _tim_goc(dr):
+def _find_root(drive):
     """Thư mục gốc {id, name} nhận ra bằng thuộc tính (không theo tên — người dùng đổi tên được), hoặc None."""
-    co = dr.files_list(f"mimeType = '{MIME_THU_MUC}' and trashed = false and properties has {{ key='{THUOC_TINH}' and value='goc' }}",
+    existing = drive.files_list(f"mimeType = '{MIME_THU_MUC}' and trashed = false and properties has {{ key='{THUOC_TINH}' and value='goc' }}",
                        fields='id,name', order_by='createdTime')
-    return co[0] if co else None
+    return existing[0] if existing else None
 
 
-def _meta_thu_muc(ten, cha, them=None):
-    return {'name': ten, 'mimeType': MIME_THU_MUC, 'parents': [cha], 'properties': {THUOC_TINH: '1', 'khuc': khuc(ten), **(them or {})}}
+def _folder_meta(name, parent, extra=None):
+    return {'name': name, 'mimeType': MIME_THU_MUC, 'parents': [parent], 'properties': {THUOC_TINH: '1', 'khuc': segment_hash(name), **(extra or {})}}
 
 
-def thu_muc_bang(dr, dia_ban_id, ten_xa):
+def thu_muc_bang(drive, locality_id, locality_name):
     """id thư mục "0. Bảng theo dõi" của địa bàn (chỗ của các Google Sheet cố định); chưa có thì tạo, cả thư mục gốc / xã còn thiếu."""
-    with _khoa_bang:
-        co = dr.files_list(f"mimeType = '{MIME_THU_MUC}' and trashed = false and properties has "
-                           f"{{ key='{KHOA_BANG}' and value='{int(dia_ban_id)}' }}", fields='id', order_by='createdTime')
-        if co:
-            return co[0]['id']
-        g = _tim_goc(dr)
-        goc = cha = g['id'] if g else dr.tao(META_GOC, fields='id')['id']
-        for ten, them in ((_ten(ten_xa), None), (BANG, {KHOA_BANG: str(int(dia_ban_id))})):
-            con = dr.files_list(f"'{cha}' in parents and mimeType = '{MIME_THU_MUC}' and trashed = false and properties has "
+    with _table_lock:
+        existing = drive.files_list(f"mimeType = '{MIME_THU_MUC}' and trashed = false and properties has "
+                           f"{{ key='{KHOA_BANG}' and value='{int(locality_id)}' }}", fields='id', order_by='createdTime')
+        if existing:
+            return existing[0]['id']
+        g = _find_root(drive)
+        base = parent = g['id'] if g else drive.tao(META_GOC, fields='id')['id']
+        for name, extra in ((_segment_name(locality_name), None), (BANG, {KHOA_BANG: str(int(locality_id))})):
+            children = drive.files_list(f"'{parent}' in parents and mimeType = '{MIME_THU_MUC}' and trashed = false and properties has "
                                 f"{{ key='{THUOC_TINH}' and value='1' }}", fields='id,name,parents,properties', order_by='createdTime')
-            con = [f for f in con if khuc_cua(f, goc) == khuc(ten)]
-            cha = con[0]['id'] if con else dr.tao(_meta_thu_muc(ten, cha, them), fields='id')['id']
-        return cha
+            children = [item for item in children if folder_segment_hash(item, base) == segment_hash(name)]
+            parent = children[0]['id'] if children else drive.tao(_folder_meta(name, parent, extra), fields='id')['id']
+        return parent
 
 
-def _cac_sheet(dr, sheet, duoc_doi):
+def _list_sheets(drive, sheet, movable):
     """[(Sheet, id địa bàn | None, tên mới | None)] mọi Google Sheet token này tạo. Sheet cố định đang nằm ở thư mục cũ / trong cây này
     (duoc_doi: id thư mục) thì dời về Bảng theo dõi của địa bàn; Sheet khác, hay người dùng đã đưa sang thư mục khác thì để yên chỗ đó
     (None) — vẫn kể ra để không bao giờ bỏ thư mục đang chứa một Sheet."""
-    from trung_tam import bao_cao_drive as BCD
-    from trung_tam import so_theo_doi_sheet as STS
+    from trung_tam import bao_cao_drive as REPORT_DRIVE
+    from trung_tam import so_theo_doi_sheet as TRACKING_SHEET
     out = []
-    for f in dr.files_list(f"mimeType = '{MIME_SHEET}' and trashed = false", fields='id,name,parents,properties', order_by='createdTime'):
-        k, v = next(((k, v) for k, v in (f.get('properties') or {}).items() if v.isdigit() and (
-            k in (BCD.KHOA_DIA_BAN, STS.KHOA_DIA_BAN) or k.startswith('banin_pl_'))), ('', '0'))
-        db = int(v) if int(v) in sheet['xa'] else None
-        dung, tu_dat = sheet['ten'].get((k, db), (None, ()))
-        out.append((f, db if _cha(f) is None or _cha(f) in duoc_doi else None, dung if f['name'] in tu_dat and f['name'] != dung else None))
+    for item in drive.files_list(f"mimeType = '{MIME_SHEET}' and trashed = false", fields='id,name,parents,properties', order_by='createdTime'):
+        key, v = next(((key, v) for key, v in (item.get('properties') or {}).items() if v.isdigit() and (
+            key in (REPORT_DRIVE.KHOA_DIA_BAN, TRACKING_SHEET.KHOA_DIA_BAN) or key.startswith('banin_pl_'))), ('', '0'))
+        locality_id = int(v) if int(v) in sheet['xa'] else None
+        correct_name, server_names = sheet['ten'].get((key, locality_id), (None, ()))
+        out.append((item, locality_id if _parent(item) is None or _parent(item) in movable else None, correct_name if item['name'] in server_names and item['name'] != correct_name else None))
     return out
 
 
 # ------------------------------------------------------------------------------------------------------------ đồng bộ
-def _ghep_thu_muc(goc, tm, loi_tat, la_mong_muon, can_tm):
+def _match_folders(base, folders, shortcuts, wanted, needed_folders):
     """Thư mục đang có dùng cho từng thư mục cần có → {đường dẫn: id} (đường dẫn không có trong kết quả = phải tạo).
     la_mong_muon: [(đường dẫn thư mục, tên, id đích)] mọi lối tắt (và Sheet) cần có; loi_tat: [(id thư mục, tên, id đích)] đang có.
     Đi từ gốc theo (thư mục cha, khuc); thư mục còn thiếu thì lấy thư mục chưa dùng đang chứa từ một nửa trở lên là đúng các lối tắt cần có
     (cùng đường dẫn bên trong) — nhờ vậy đổi tên / dời cả nhánh chỉ là một lệnh."""
-    khuc_tm = {i: khuc_cua(f, goc) for i, f in tm.items()}
-    con_co, con_can = defaultdict(list), defaultdict(list)
-    for i, f in tm.items():
-        con_co[_cha(f), khuc_tm[i]].append(i)
-    for d in can_tm:
-        con_can[d[:-1]].append(d)
+    folder_hashes = {i: folder_segment_hash(item, base) for i, item in folders.items()}
+    existing_children, needed_children = defaultdict(list), defaultdict(list)
+    for i, item in folders.items():
+        existing_children[_parent(item), folder_hashes[i]].append(i)
+    for d in needed_folders:
+        needed_children[d[:-1]].append(d)
 
-    theo_dich, co_trong = defaultdict(list), Counter()
-    for cha, ten, dich in loi_tat:
-        theo_dich[dich, ten].append(cha)
-        da_qua = set()
-        while cha in tm and cha not in da_qua:
-            da_qua.add(cha)
-            co_trong[cha] += 1
-            cha = _cha(tm[cha])
-    phieu = Counter()
-    for d, ten, dich in la_mong_muon:
-        for e in theo_dich.get((dich, ten), ()):
+    by_target, contained_counts = defaultdict(list), Counter()
+    for parent, name, target in shortcuts:
+        by_target[target, name].append(parent)
+        visited = set()
+        while parent in folders and parent not in visited:
+            visited.add(parent)
+            contained_counts[parent] += 1
+            parent = _parent(folders[parent])
+    votes = Counter()
+    for d, name, target in wanted:
+        for e in by_target.get((target, name), ()):
             dd = d
-            while dd and e in tm:
-                phieu[dd, e] += 1
-                if khuc(dd[-1]) != khuc_tm[e]:
+            while dd and e in folders:
+                votes[dd, e] += 1
+                if segment_hash(dd[-1]) != folder_hashes[e]:
                     break
-                dd, e = dd[:-1], _cha(tm[e])
+                dd, e = dd[:-1], _parent(folders[e])
 
-    gan, dung = {(): goc}, set()
+    assigned, used = {(): base}, set()
 
-    def di_xuong(d):
-        cho = [d]
-        while cho:
-            p = cho.pop()
-            for c in con_can.get(p, ()):
-                i = None if c in gan else next((i for i in con_co.get((gan[p], khuc(c[-1])), ()) if i not in dung), None)
+    def descend(d):
+        pending = [d]
+        while pending:
+            p = pending.pop()
+            for c in needed_children.get(p, ()):
+                i = None if c in assigned else next((i for i in existing_children.get((assigned[p], segment_hash(c[-1])), ()) if i not in used), None)
                 if i:
-                    gan[c] = i
-                    dung.add(i)
-                    cho.append(c)
+                    assigned[c] = i
+                    used.add(i)
+                    pending.append(c)
 
-    di_xuong(())
-    theo_sau = defaultdict(list)
-    for (d, e), n in phieu.items():
-        if n * 2 >= co_trong[e]:
-            theo_sau[len(d)].append((-n, d, e))
-    for sau in sorted(theo_sau):
-        for _, d, e in sorted(theo_sau[sau]):
-            if d not in gan and e not in dung:
-                gan[d] = e
-                dung.add(e)
-                di_xuong(d)
-    return gan
+    descend(())
+    by_depth = defaultdict(list)
+    for (d, e), n in votes.items():
+        if n * 2 >= contained_counts[e]:
+            by_depth[len(d)].append((-n, d, e))
+    for depth in sorted(by_depth):
+        for _, d, e in sorted(by_depth[depth]):
+            if d not in assigned and e not in used:
+                assigned[d] = e
+                used.add(e)
+                descend(d)
+    return assigned
 
 
-def dong_bo_muc_luc(tao_dr, kho, cay, sheet=None, so_luong=SO_LUONG, thu=False):
+def dong_bo_muc_luc(make_drive, store, tree, sheet=None, so_luong=SO_LUONG, thu=False):
     """Đưa thư mục "Bá Nin — Dữ liệu" về đúng `cay` (cay_mong_muon) và các Sheet cố định về chỗ của `sheet` (sheet_mong_muon) → dict số
     liệu. kho: KhoTep (id file Drive của từng sha256 qua dấu). thu: chỉ đếm, không ghi gì lên Drive."""
-    dr = tao_dr()
-    dich = {duong: fid for duong, fid in ((d, kho.id_drive(sha)) for d, sha in cay.items()) if fid}
-    kq = {'muc': len(cay), 'chua_len_drive': len(cay) - len(dich), 'thu_muc_moi': 0, 'loi_tat_moi': 0, 'thu_muc_doi': 0, 'loi_tat_doi': 0,
+    drive = make_drive()
+    target = {path: fid for path, fid in ((d, store.id_drive(sha)) for d, sha in tree.items()) if fid}
+    result = {'muc': len(tree), 'chua_len_drive': len(tree) - len(target), 'thu_muc_moi': 0, 'loi_tat_moi': 0, 'thu_muc_doi': 0, 'loi_tat_doi': 0,
           'sheet_doi': 0, 'bo_vao_thung_rac': 0, 'lenh_ghi': 0, 'loi': []}
     if thu:
-        kq['thu'] = True
-    if cay and not dich:                         # máy chủ vừa dựng lại chưa danh-dau-lai: đừng bỏ cả cây vào thùng rác
-        kq['loi'].append('chưa tệp nào có dấu đã lên Drive (dựng lại máy chủ thì chạy danh-dau-lai trước) — không đổi gì')
-        return kq
+        result['thu'] = True
+    if tree and not target:                         # máy chủ vừa dựng lại chưa danh-dau-lai: đừng bỏ cả cây vào thùng rác
+        result['loi'].append('chưa tệp nào có dấu đã lên Drive (dựng lại máy chủ thì chạy danh-dau-lai trước) — không đổi gì')
+        return result
 
     # ---- đang có gì
-    g = _tim_goc(dr)
-    goc = goc_cu = g['id'] if g else None
-    co = dr.files_list(f"properties has {{ key='{THUOC_TINH}' and value='1' }} and trashed = false",
+    g = _find_root(drive)
+    base = old_root = g['id'] if g else None
+    existing = drive.files_list(f"properties has {{ key='{THUOC_TINH}' and value='1' }} and trashed = false",
                        fields='id,name,mimeType,parents,properties,shortcutDetails', order_by='createdTime')
-    tm = {f['id']: f for f in co if f.get('mimeType') == MIME_THU_MUC}
-    lt = {f['id']: f for f in co if f.get('mimeType') == MIME_LOI_TAT}
-    from trung_tam import bao_cao_drive as BCD
-    tm_cu = [f['id'] for f in dr.files_list(f"mimeType = '{MIME_THU_MUC}' and trashed = false and properties has "
-                                            f"{{ key='{BCD.KHOA_THU_MUC}' and value='1' }}", fields='id')] if sheet else []
-    cac_sheet = _cac_sheet(dr, sheet, {goc, *tm, *tm_cu}) if sheet else []
+    folders = {item['id']: item for item in existing if item.get('mimeType') == MIME_THU_MUC}
+    shortcuts = {item['id']: item for item in existing if item.get('mimeType') == MIME_LOI_TAT}
+    from trung_tam import bao_cao_drive as REPORT_DRIVE
+    old_folders = [item['id'] for item in drive.files_list(f"mimeType = '{MIME_THU_MUC}' and trashed = false and properties has "
+                                            f"{{ key='{REPORT_DRIVE.KHOA_THU_MUC}' and value='1' }}", fields='id')] if sheet else []
+    sheets = _list_sheets(drive, sheet, {base, *folders, *old_folders}) if sheet else []
 
     # ---- cần có gì, dùng lại thư mục nào
-    def cho_sheet(db):
-        return _ten(sheet['xa'][db]), BANG
-    bang = {cho_sheet(db): db for _, db, _ in cac_sheet if db is not None}
-    can_tm = {d[:i] for d in dich for i in range(1, len(d))} | {d[:i] for d in bang for i in (1, 2)}
-    can_tm = sorted(can_tm, key=lambda d: (len(d), d))
-    cha_that = {f['id']: _cha(f) for f in (*co, *(s[0] for s in cac_sheet))}      # thư mục cha lúc này (đổi theo từng lệnh dời đã xong)
+    def sheet_place(locality_id):
+        return _segment_name(sheet['xa'][locality_id]), BANG
+    tables = {sheet_place(locality_id): locality_id for _, locality_id, _ in sheets if locality_id is not None}
+    needed_folders = {d[:i] for d in target for i in range(1, len(d))} | {d[:i] for d in tables for i in (1, 2)}
+    needed_folders = sorted(needed_folders, key=lambda d: (len(d), d))
+    actual_parent = {item['id']: _parent(item) for item in (*existing, *(value[0] for value in sheets))}      # thư mục cha lúc này (đổi theo từng lệnh dời đã xong)
 
-    def dich_cua(f):
-        return (f.get('shortcutDetails') or {}).get('targetId')
-    gan = _ghep_thu_muc(goc, tm, [(_cha(f), f['name'], dich_cua(f)) for f in lt.values()] + [(_cha(f), '', f['id']) for f, _, _ in cac_sheet],
-                        [(d[:-1], d[-1], fid) for d, fid in dich.items()]
-                        + [(cho_sheet(db), '', f['id']) for f, db, _ in cac_sheet if db is not None], can_tm)
+    def target_of(item):
+        return (item.get('shortcutDetails') or {}).get('targetId')
+    assigned = _match_folders(base, folders, [(_parent(item), item['name'], target_of(item)) for item in shortcuts.values()] + [(_parent(item), '', item['id']) for item, _, _ in sheets],
+                        [(d[:-1], d[-1], fid) for d, fid in target.items()]
+                        + [(sheet_place(locality_id), '', item['id']) for item, locality_id, _ in sheets if locality_id is not None], needed_folders)
 
     # ---- ghi
-    rieng, khoa_dem = threading.local(), threading.Lock()
+    thread_local, count_lock = threading.local(), threading.Lock()
 
-    def ghi(ham, *a, **kw):
+    def write(method, *a, **kw):
         """Một lệnh ghi Drive (thu: không gọi) — mỗi luồng một phiên HTTP."""
-        with khoa_dem:
-            kq['lenh_ghi'] += 1
+        with count_lock:
+            result['lenh_ghi'] += 1
         if thu:
             return {'id': object()}
-        if not hasattr(rieng, 'dr'):
-            rieng.dr = tao_dr()
-        return getattr(rieng.dr, ham)(*a, **kw)
+        if not hasattr(thread_local, 'dr'):
+            thread_local.dr = make_drive()
+        return getattr(thread_local.dr, method)(*a, **kw)
 
-    def doi(f, cha, meta):
+    def move(item, parent, meta):
         """Dời (đổi thư mục cha) và / hoặc đổi tên tại chỗ — giữ ID, quyền, nội dung."""
-        bo_cha = [p for p in f.get('parents') or () if p != cha]
-        ghi('sua', f['id'], meta, add_parents=None if cha in (f.get('parents') or ()) else cha, remove_parents=','.join(bo_cha) or None,
+        old_parents = [p for p in item.get('parents') or () if p != parent]
+        write('sua', item['id'], meta, add_parents=None if parent in (item.get('parents') or ()) else parent, remove_parents=','.join(old_parents) or None,
             fields='id')
-        cha_that[f['id']] = cha
+        actual_parent[item['id']] = parent
 
-    def chay(ham, viec):
+    def run_jobs(method, jobs):
         """ham trên từng việc, so_luong luồng → các kết quả khác None; lỗi ghi vào kq['loi'], việc khác vẫn chạy."""
-        def mot(v):
+        def one(v):
             try:
-                return ham(v)
+                return method(v)
             except Exception as e:
-                with khoa_dem:
-                    if len(kq['loi']) < LOI_TOI_DA:
-                        kq['loi'].append(f'{type(e).__name__}: {e}')
+                with count_lock:
+                    if len(result['loi']) < LOI_TOI_DA:
+                        result['loi'].append(f'{type(e).__name__}: {e}')
                 return None
         with ThreadPoolExecutor(so_luong) as ex:
-            return [x for x in ex.map(mot, viec) if x is not None]
+            return [x for x in ex.map(one, jobs) if x is not None]
 
-    if goc is None:
-        goc = ghi('tao', META_GOC, fields='id')['id']
+    if base is None:
+        base = write('tao', META_GOC, fields='id')['id']
     elif g['name'] == TEN_GOC_CU:
-        ghi('sua', goc, {'name': TEN_GOC}, fields='id')
+        write('sua', base, {'name': TEN_GOC}, fields='id')
 
-    thu_muc = {(): goc}                          # thư mục: từng tầng một (thư mục cha phải có, đúng chỗ trước)
+    folder_ids = {(): base}                          # thư mục: từng tầng một (thư mục cha phải có, đúng chỗ trước)
 
-    def mot_tm(d):
-        cha, i = thu_muc[d[:-1]], gan.get(d)
-        them = {KHOA_BANG: str(bang[d])} if d in bang else {}
+    def one_folder(d):
+        parent, i = folder_ids[d[:-1]], assigned.get(d)
+        extra = {KHOA_BANG: str(tables[d])} if d in tables else {}
         if i is None:
-            return d, ghi('tao', _meta_thu_muc(d[-1], cha, them), fields='id')['id'], 'thu_muc_moi'
-        f = tm[i]
-        khac_ten = khuc_cua(f, goc_cu) != khuc(d[-1])
-        thieu = any((f.get('properties') or {}).get(k) != v for k, v in them.items())
-        if cha_that[i] == cha and not khac_ten and not thieu:
+            return d, write('tao', _folder_meta(d[-1], parent, extra), fields='id')['id'], 'thu_muc_moi'
+        item = folders[i]
+        name_differs = folder_segment_hash(item, old_root) != segment_hash(d[-1])
+        missing_props = any((item.get('properties') or {}).get(key) != v for key, v in extra.items())
+        if actual_parent[i] == parent and not name_differs and not missing_props:
             return d, i, None
-        doi(f, cha, {**({'name': d[-1]} if khac_ten else {}), 'properties': {'khuc': khuc(d[-1]), **them}})
+        move(item, parent, {**({'name': d[-1]} if name_differs else {}), 'properties': {'khuc': segment_hash(d[-1]), **extra}})
         return d, i, 'thu_muc_doi'
 
-    for sau in sorted({len(d) for d in can_tm}):
-        for d, i, loai in chay(mot_tm, [d for d in can_tm if len(d) == sau and d[:-1] in thu_muc]):
-            thu_muc[d] = i
-            if loai:
-                kq[loai] += 1
+    for depth in sorted({len(d) for d in needed_folders}):
+        for d, i, kind in run_jobs(one_folder, [d for d in needed_folders if len(d) == depth and d[:-1] in folder_ids]):
+            folder_ids[d] = i
+            if kind:
+                result[kind] += 1
 
     # lối tắt: đúng chỗ sẵn → cùng thư mục khác tên → nằm chỗ khác mà không còn cần ở đó (cùng tên trước) → tạo mới
-    con_lai, viec, cho = dict(lt), [], list(dich.items())
-    for lan, k in enumerate((lambda c, d, t: (c, d, t), lambda c, d, t: (c, d), lambda c, d, t: (d, t), lambda c, d, t: d)):
-        theo, sau = defaultdict(list), []
-        for i, f in con_lai.items():
-            theo[k(_cha(f), dich_cua(f), f['name'])].append(i)
-        for duong, fid in cho:
-            ds = theo.get(k(gan.get(duong[:-1], duong), fid, duong[-1]))
-            if not ds:
-                sau.append((duong, fid))
+    remaining, jobs, pending = dict(shortcuts), [], list(target.items())
+    for pass_no, key in enumerate((lambda c, d, t: (c, d, t), lambda c, d, t: (c, d), lambda c, d, t: (d, t), lambda c, d, t: d)):
+        index, next_pending = defaultdict(list), []
+        for i, item in remaining.items():
+            index[key(_parent(item), target_of(item), item['name'])].append(i)
+        for path, fid in pending:
+            candidates = index.get(key(assigned.get(path[:-1], path), fid, path[-1]))
+            if not candidates:
+                next_pending.append((path, fid))
                 continue
-            f = con_lai.pop(ds.pop(0))
-            if lan:
-                viec.append((duong, fid, f))
-        cho = sau
-    viec += [(duong, fid, None) for duong, fid in cho]
+            item = remaining.pop(candidates.pop(0))
+            if pass_no:
+                jobs.append((path, fid, item))
+        pending = next_pending
+    jobs += [(path, fid, None) for path, fid in pending]
 
-    def mot_lt(v):
-        duong, fid, f = v
-        cha = thu_muc.get(duong[:-1])
-        if cha is None:                          # thư mục chưa tạo được lượt này
+    def one_shortcut(v):
+        path, fid, item = v
+        parent = folder_ids.get(path[:-1])
+        if parent is None:                          # thư mục chưa tạo được lượt này
             return None
-        if f is not None:
-            doi(f, cha, {'name': duong[-1]} if f['name'] != duong[-1] else {})
+        if item is not None:
+            move(item, parent, {'name': path[-1]} if item['name'] != path[-1] else {})
             return 'loi_tat_doi'
-        ghi('tao', {'name': duong[-1], 'mimeType': MIME_LOI_TAT, 'parents': [cha], 'shortcutDetails': {'targetId': fid},
+        write('tao', {'name': path[-1], 'mimeType': MIME_LOI_TAT, 'parents': [parent], 'shortcutDetails': {'targetId': fid},
                     'properties': {THUOC_TINH: '1'}}, fields='id')
         return 'loi_tat_moi'
 
     # Sheet cố định: chỉ đổi thư mục cha / tên — link, quyền, thuộc tính giữ nguyên
-    def mot_sheet(v):
-        f, db, ten = v
-        cha = cha_that[f['id']] if db is None else thu_muc.get(cho_sheet(db))
-        if cha is None or (cha_that[f['id']] == cha and not ten):
+    def one_sheet(v):
+        item, locality_id, name = v
+        parent = actual_parent[item['id']] if locality_id is None else folder_ids.get(sheet_place(locality_id))
+        if parent is None or (actual_parent[item['id']] == parent and not name):
             return None
-        doi(f, cha, {'name': ten} if ten else {})
+        move(item, parent, {'name': name} if name else {})
         return 'sheet_doi'
 
-    for loai, n in Counter(chay(mot_lt, viec) + chay(mot_sheet, cac_sheet)).items():
-        kq[loai] += n
+    for kind, n in Counter(run_jobs(one_shortcut, jobs) + run_jobs(one_sheet, sheets)).items():
+        result[kind] += n
 
     # bỏ: thư mục / lối tắt không còn cần. Thư mục còn thứ phải giữ bên trong (Sheet, mục chưa dời được) thì để lại.
-    giu = set()
-    for i in (*gan.values(), *(i for i in lt if i not in con_lai), *(f['id'] for f, _, _ in cac_sheet)):
-        while i is not None and i not in giu:
-            giu.add(i)
-            i = cha_that.get(i)
-    bo_tm = {i for i in tm if i not in giu}
-    bo_lt = set(con_lai)
-    bo = [i for i in (*bo_lt, *bo_tm) if cha_that[i] not in bo_tm]       # thư mục vào thùng rác là mọi thứ bên trong theo nó
+    keep = set()
+    for i in (*assigned.values(), *(i for i in shortcuts if i not in remaining), *(item['id'] for item, _, _ in sheets)):
+        while i is not None and i not in keep:
+            keep.add(i)
+            i = actual_parent.get(i)
+    drop_folders = {i for i in folders if i not in keep}
+    drop_shortcuts = set(remaining)
+    drop = [i for i in (*drop_shortcuts, *drop_folders) if actual_parent[i] not in drop_folders]       # thư mục vào thùng rác là mọi thứ bên trong theo nó
 
-    def mot_bo(i):
-        ghi('vao_thung_rac', i)
+    def one_drop(i):
+        write('vao_thung_rac', i)
         return i
 
-    da_bo = set(chay(mot_bo, sorted(bo)))
-    for i in bo_tm | bo_lt:
-        k = i
-        while k is not None and k not in da_bo:
-            k = cha_that[k] if cha_that[k] in bo_tm else None
-        kq['bo_vao_thung_rac'] += k is not None
+    dropped = set(run_jobs(one_drop, sorted(drop)))
+    for i in drop_folders | drop_shortcuts:
+        key = i
+        while key is not None and key not in dropped:
+            key = actual_parent[key] if actual_parent[key] in drop_folders else None
+        result['bo_vao_thung_rac'] += key is not None
     # thư mục "Bá Nin — báo cáo công việc" cũ để lại cho người dùng tự bỏ: file người dùng tự thả vào đó máy chủ không thấy (drive.file)
-    return kq
+    return result

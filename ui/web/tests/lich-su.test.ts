@@ -8,7 +8,7 @@ import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
 import { TooltipProvider } from 'reka-ui'
 import { LoiApi } from '../src/api/client'
 import LichSu from '../src/components/lich_su/LichSu.vue'
-import { cauDau, dauLuoi, dsNguoi, dsNguon, gioLs, locLuot, noiTrang, TAT_CA, tenNguoi, tenNguon, tenO, TEN_NGUON, type DongLs, type KhoiPhuc,
+import { cauDau, dauLuoi, dsNguoi, dsNguon, gioLs, locLuot, noiTrang, TAT_CA, tenNguoi, tenNguon, tenO, KHOA_NGUON, type DongLs, type KhoiPhuc,
   type LuotLs, type PhamVi } from '../src/components/lich_su/lich-su'
 
 const dong = (id: number, them: Partial<DongLs> = {}): DongLs => ({ lich_su_id: id, viec: 'sua', ma_dong: 'HS1#1', ma_ho_so: 'HS1', ban_ghi_id: 5,
@@ -33,7 +33,7 @@ describe('lich-su.ts', () => {
     expect(dsNguon(ds).map(x => x.label)).toEqual(['Mọi nguồn', 'Sửa tay', 'Máy đọc', 'Gộp bảng', 'Sửa thẳng máy chủ'])
   })
   it('mọi nguồn của máy chủ (trung_tam/lich_su.NGUON) có tên; nguồn lạ giữ nguyên', () => {
-    expect(Object.keys(TEN_NGUON).sort()).toEqual(['day_len', 'gop', 'khac', 'khoi_phuc', 'nhap_don', 'ocr', 'tay', 'thu_hoi', 'tu_dong'])
+    expect(Object.keys(KHOA_NGUON).sort()).toEqual(['day_len', 'gop', 'khac', 'khoi_phuc', 'nhap_don', 'ocr', 'tay', 'thu_hoi', 'tu_dong'])
     expect(tenNguon('moi')).toBe('moi')
   })
   it('chữ: giờ, tên ô, dấu ô đã sửa', () => {
