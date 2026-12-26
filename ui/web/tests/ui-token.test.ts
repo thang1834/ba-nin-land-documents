@@ -153,13 +153,16 @@ describe('màu trạng thái theo token, bỏ token/prop chết (#1049 còn lạ
     expect(anh).toContain('var(--gtdd-anh-nut-bat)')
   })
 
-  it('màu trạng thái bản đồ là hằng số JS, hex chỉ còn ở dòng khai hằng số', () => {
-    for (const khai of ["const MAU_BO_CHINH = '#333'", "const MAU_BO_PHU_MAC_DINH = '#e53935'",
-      "const MAU_VIEN_THUA = '#333333'", "const MAU_VIEN_THUA_TOI = '#ffffff'", "const MAU_TDP_KHAC = '#b0bec5'",
-      "const MAU_TDP_KHAC_TOI = '#e0e0e0'", "const MAU_RE = '#ffeb3b'", "const MAU_NOI_BAT = '#ff1744'",
-      "const MAU_RANH_XU_DONG = '#8d6e63'"]) expect(banDo).toContain(khai)
+  it('màu trạng thái bản đồ là hằng số JS ở mau-du-lieu.ts (#1049 đợt 43)', () => {
+    const mau = doc('src', 'mau-du-lieu.ts')
+    for (const khai of ["export const MAU_BO_CHINH = '#333'", "export const MAU_BO_PHU_MAC_DINH = '#e53935'",
+      "export const MAU_VIEN_THUA = '#333333'", "export const MAU_VIEN_THUA_TOI = '#ffffff'",
+      "export const MAU_TDP_KHAC = '#b0bec5'", "export const MAU_TDP_KHAC_TOI = '#e0e0e0'",
+      "export const MAU_RE = '#ffeb3b'", "export const MAU_NOI_BAT = '#ff1744'",
+      "export const MAU_RANH_XU_DONG = '#8d6e63'"]) expect(mau).toContain(khai)
     for (const hex of ['#ff1744', '#ffeb3b', '#8d6e63', '#e53935', '#b0bec5']) {
-      expect(banDo.split(hex).length - 1, hex).toBe(1)
+      expect(banDo, hex).not.toContain(hex)
+      expect(mau.split(hex).length - 1, hex).toBe(1)
     }
   })
 
@@ -2055,5 +2058,49 @@ describe('alias --ui-* còn lại theo token (#1049 đợt 42)', () => {
     ] as const)
       expect(mainCss.split(`--ui-${ui}: var(--gtdd-${gtdd});`).length - 1, ui).toBe(so)
     expect(mainCss).not.toMatch(/--ui-(?:radius|success|warning|error|info|text-dimmed):\s*(?:#|[\d.]+rem)/)
+  })
+})
+
+// Màu dữ liệu JS (bản đồ/canvas, biểu đồ, người đang làm, tiến độ, màu bộ
+// mặc định, mực ký) gom một chỗ ở src/mau-du-lieu.ts đúng giá trị cũ;
+// ngoài file đó không còn hex/rgba literal trong src.
+describe('màu dữ liệu JS một chỗ (#1049 đợt 43)', () => {
+  const mau = doc('src', 'mau-du-lieu.ts')
+
+  it('hằng màu đợt 43 khai đúng giá trị cũ, một lần', () => {
+    for (const khai of [
+      "export const MAU_TRANG = '#fff'", "export const MAU_DEN = '#000'",
+      "export const MAU_BO_PHU_THIEU = '#999'", "export const MAU_KHONG_HOP_LE = '#999999'",
+      "export const MAU_VIEN_NHAN_TOI = 'rgba(0,0,0,.8)'",
+      "export const MAU_VIEN_NHAN_SANG = 'rgba(255,255,255,.9)'",
+      "export const MAU_NEN_NHAN_TO = 'rgba(0,0,0,.62)'",
+      "export const MAU_CHUOI_DEN = '#0d0d0d'", "export const MAU_CHUOI_DEN_TOI = '#ececec'",
+      "export const MAU_CA_XA_SANG = '#525252'", "export const MAU_CA_XA_TOI = '#a3a3a3'",
+      "export const MAU_LOAI_BO_TIEN_DO = '#9ca3af'",
+      "export const MAU_CHUA_KIEM_SANG = '#e5e5e5'", "export const MAU_CHUA_KIEM_TOI = '#525252'",
+      "export const BANG_MAU_BIEU_DO = ['#4E79A7', '#F28E2B', '#59A14F', '#E15759', '#76B7B2', '#EDC948', '#B07AA1', '#FF9DA7', '#9C755F', '#BAB0AC']",
+      "export const BANG_MAU_NGUOI_DANG_LAM = ['#2563eb', '#16a34a', '#db2777', '#9333ea', '#ea580c', '#0891b2', '#ca8a04', '#dc2626']",
+    ]) {
+      expect(mau, khai).toContain(khai)
+      expect(mau.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('nơi dùng nhập từ mau-du-lieu, không còn hex/rgba literal', () => {
+    const noiDung: [string, string][] = [
+      ['components/chung/ban-do/ban-do-leaflet.ts', '../../../mau-du-lieu'],
+      ['components/chung/ban-do/in-to.ts', '../../../mau-du-lieu'],
+      ['components/chung/bieu-do.ts', '../../mau-du-lieu'],
+      ['components/ra_soat_ocr/dang-lam.ts', '../../mau-du-lieu'],
+      ['components/chup/KyToanMan.vue', '../../mau-du-lieu'],
+      ['components/nhap_don/ky.ts', '../../mau-du-lieu'],
+      ['components/quan_tri_ban_do/MucBoBanDo.vue', '../../mau-du-lieu'],
+      ['pages/tien_do.vue', '../mau-du-lieu'],
+    ]
+    for (const [duong, nhap] of noiDung) {
+      const ma = doc('src', ...duong.split('/'))
+      expect(ma, duong).toContain(`from '${nhap}'`)
+      expect(ma, duong).not.toMatch(/'#[0-9a-fA-F]{3,8}'|'rgba?\(/)
+    }
   })
 })

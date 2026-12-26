@@ -6,6 +6,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { MAU_DEN } from '../../mau-du-lieu'
 import { coGianNet, type Diem, diemKy, doDayNet, type Net } from './chup'
 
 const mo = defineModel<boolean>('open', { default: false })
@@ -25,7 +26,7 @@ function veLai() {
   const g = c?.getContext('2d')
   if (!c || !g) return
   g.clearRect(0, 0, c.width, c.height)
-  g.strokeStyle = g.fillStyle = '#000'
+  g.strokeStyle = g.fillStyle = MAU_DEN
   g.lineCap = 'round'
   g.lineJoin = 'round'
   for (const n of cac.value) {
