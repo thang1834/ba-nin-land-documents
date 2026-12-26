@@ -9,37 +9,37 @@ import shutil
 import sys
 from pathlib import Path
 
-from may_chu import cccd as THE
+from may_chu import cccd as CARD
 
-CHAT_LUONG = 90                 # JPEG như ảnh vùng chờ (anh.chuan_hoa_anh)
+JPEG_QUALITY = 90                 # JPEG như ảnh vùng chờ (anh.chuan_hoa_anh)
 
 
 def lam_ro(jpeg):
     """bytes JPEG → bytes JPEG đã làm rõ; thiếu OpenCV / ảnh không giải mã được → None."""
-    cv2, _ = THE._cv()
-    img = THE._giai(jpeg) if cv2 is not None else None
-    if img is None:
+    cv2, _ = CARD._cv()
+    image = CARD._giai(jpeg) if cv2 is not None else None
+    if image is None:
         return None
-    ok, buf = cv2.imencode('.jpg', THE.lam_ro_the(img), [cv2.IMWRITE_JPEG_QUALITY, CHAT_LUONG])
-    return buf.tobytes() if ok else None
+    ok, buffer = cv2.imencode('.jpg', CARD.lam_ro_the(image), [cv2.IMWRITE_JPEG_QUALITY, JPEG_QUALITY])
+    return buffer.tobytes() if ok else None
 
 
-def lam_ro_vao(anh, thu_muc):
+def lam_ro_vao(images, folder):
     """Danh sách đường dẫn ảnh → danh sách đường dẫn bản làm rõ ghi trong thu_muc (cùng tên, thứ tự giữ). Ảnh nào không làm rõ được
     thì chép nguyên — ghép PDF không vì thế mà hỏng; lý do chỉ vào nhật ký máy chủ."""
-    thu_muc = Path(thu_muc)
-    thu_muc.mkdir(parents=True, exist_ok=True)
-    ra = []
-    for i, p in enumerate(anh):
-        dich = thu_muc / f'{i:03d} {Path(p).name}'
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    output = []
+    for index, path in enumerate(images):
+        destination = folder / f'{index:03d} {Path(path).name}'
         try:
-            moi = lam_ro(Path(p).read_bytes())
+            enhanced = lam_ro(Path(path).read_bytes())
         except Exception as e:
-            print(f'[tiếp nhận] không làm rõ được ảnh {Path(p).name}: {e!r}', file=sys.stderr)
-            moi = None
-        if moi is None:
-            shutil.copyfile(p, dich)
+            print(f'[tiếp nhận] không làm rõ được ảnh {Path(path).name}: {e!r}', file=sys.stderr)
+            enhanced = None
+        if enhanced is None:
+            shutil.copyfile(path, destination)
         else:
-            dich.write_bytes(moi)
-        ra.append(dich)
-    return ra
+            destination.write_bytes(enhanced)
+        output.append(destination)
+    return output
