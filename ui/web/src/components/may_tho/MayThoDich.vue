@@ -4,7 +4,8 @@
 // trang trên máy. Lệnh bật máy thợ CHỈ quản trị viên thấy (máy chủ cũng chỉ trả câu đó cho quản trị viên); 28/11/2026 — người khác: khi
 // không máy thợ nào còn hỏi việc (api/viec-ton.ts, thanh bên đang đọc) chỉ một câu "Máy thợ đang tắt — nhờ quản trị viên bật".
 import { computed } from 'vue'
-import { MAY_THO_TAT_NHO, viecTon } from '../../api/viec-ton'
+import { viecTon } from '../../api/viec-ton'
+import { chu } from '../../ngon-ngu'
 import { bieuTuong } from '../../bieu-tuong'
 import { cau9Router, cauMayDich, type TinhTrangMayTho } from './may-tho'
 
@@ -25,6 +26,6 @@ const tatVoiNguoiThuong = computed(() => props.tt?.quan_tri === false && viecTon
     <UAlert v-else color="warning" variant="subtle" :description="tt.cau" />
   </div>
   <span v-else-if="tatVoiNguoiThuong" class="flex items-center gap-1 text-sm text-[var(--ui-warning)]">
-    <UIcon :name="bieuTuong('warning')" class="size-4 shrink-0" />{{ MAY_THO_TAT_NHO }}
+    <UIcon :name="bieuTuong('warning')" class="size-4 shrink-0" />{{ chu('vt.may_tho_tat_nho') }}
   </span>
 </template>

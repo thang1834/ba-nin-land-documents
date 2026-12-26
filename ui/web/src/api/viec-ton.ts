@@ -9,6 +9,7 @@ import { BO_QUA } from './hang-viec'
 import { trangThai } from './trang-thai'
 import { ngheSuKien, trungTam, type SuKien } from './trung-tam'
 import { web } from './web'
+import { chu } from '../ngon-ngu'
 
 export interface ViecCuaToi { id: number; loai: string; trang_thai: string; tien_do: number }
 export interface ViecTon {
@@ -24,9 +25,6 @@ export interface NhacMuc { so: string; cham: '' | 'song' | 'tat'; cau: string }
 export const NHIP_MS = 60_000
 export const CHO_SU_KIEN_MS = 2000
 export const CACH_TOI_THIEU_MS = 10_000
-export const MAY_THO_TAT = 'Máy thợ đang tắt — việc OCR sẽ chờ'
-/** Câu cho người không phải quản trị viên ở trang Chạy bước OCR (lệnh bật máy thợ chỉ quản trị viên thấy — MayThoDich.vue). */
-export const MAY_THO_TAT_NHO = 'Máy thợ đang tắt — nhờ quản trị viên bật'
 /** Sự kiện làm đổi một trong các số (việc: chỉ lúc đổi trạng thái — xem `lienQuan`). */
 const DOI_TUONG = new Set(['viec', 'tn_ho_so', 'ra_soat_dong', 'ra_soat_bang', 'bao_cao', 'ban_giao'])
 
@@ -41,10 +39,11 @@ export const soHuyHieu = (n: number | null | undefined): string => (!n || n < 0 
 /** Câu trạng thái máy thợ: "Máy thợ đang tắt — việc OCR sẽ chờ" / "Máy thợ đang chạy · N việc chờ" ('' khi chưa đọc được). */
 export function cauMayTho(vt: ViecTon | null): string {
   if (!vt) return ''
-  if (!vt.may_tho.song) return MAY_THO_TAT + (vt.viec.anh_cho ? ` · ${vt.viec.anh_cho} việc ảnh chờ` : '')
+  if (!vt.may_tho.song) return chu('vt.may_tho_tat') + (vt.viec.anh_cho ? chu('vt.viec_anh_cho', { n: vt.viec.anh_cho }) : '')
   const toi = vt.viec.so_cua_toi ?? vt.viec.cua_toi.length
-  const anh = vt.viec.anh_cho ? ` · ${vt.viec.anh_cho} việc ảnh chờ` : ''
-  return `Máy thợ đang chạy${vt.viec.cho ? ` · ${vt.viec.cho} việc chờ` : ''}${anh}${toi ? ` · ${toi} việc của bạn` : ''}`
+  const anh = vt.viec.anh_cho ? chu('vt.viec_anh_cho', { n: vt.viec.anh_cho }) : ''
+  return chu('vt.may_tho_dang_chay') + (vt.viec.cho ? chu('vt.viec_cho', { n: vt.viec.cho }) : '') + anh
+    + (toi ? chu('vt.viec_cua_ban', { n: toi }) : '')
 }
 
 /** Nhắc của mục `ma` (mã trang); null = không có gì để nhắc. */
@@ -54,11 +53,12 @@ export function nhacMuc(ma: string, vt: ViecTon | null): NhacMuc | null {
   if (ma === 'luong_ocr') return { so: '', cham: vt.may_tho.song ? 'song' : 'tat', cau: cauMayTho(vt) }
   if (ma === 'tiep_nhan') {
     return t.tiep_nhan > 0 ? { so: soHuyHieu(t.tiep_nhan), cham: '',
-      cau: `${so(t.tiep_nhan)} hồ sơ chưa chuyển quá ${t.so_ngay} ngày (tổng ${so(t.tiep_nhan_tong)} chưa chuyển)` } : null
+      cau: chu('vt.ho_so_chua_chuyen', { n: so(t.tiep_nhan), ngay: t.so_ngay, tong: so(t.tiep_nhan_tong) }) } : null
   }
   if (ma !== 'ra_soat_ocr' || (t.chua_kiem <= 0 && t.bao_cao <= 0)) return null
   // huy hiệu chỉ đếm báo cáo chờ bàn giao (số nhỏ, làm được ngay); dòng chưa kiểm thường hàng nghìn suốt lúc làm → chỉ ở câu
-  const cau = [t.chua_kiem > 0 ? `${so(t.chua_kiem)} dòng chưa kiểm` : '', t.bao_cao > 0 ? `${so(t.bao_cao)} báo cáo chờ bàn giao` : ''].filter(Boolean).join(' · ')
+  const cau = [t.chua_kiem > 0 ? chu('vt.dong_chua_kiem', { n: so(t.chua_kiem) }) : '',
+    t.bao_cao > 0 ? chu('vt.bao_cao_cho', { n: so(t.bao_cao) }) : ''].filter(Boolean).join(' · ')
   return { so: soHuyHieu(t.bao_cao), cham: '', cau }
 }
 

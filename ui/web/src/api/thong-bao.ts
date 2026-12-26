@@ -1,5 +1,6 @@
 // Thông báo nổi (toast) kiểu tối góc trên phải (01 mục 9). Gọi được ngoài component: dùng hàng chờ, UApp gắn useToast lúc khởi động.
 import type { LoiApi } from './client'
+import { chu } from '../ngon-ngu'
 
 type Muc = 'info' | 'warning' | 'error' | 'success'
 export interface NutThongBao { label: string; onClick: () => void }
@@ -24,7 +25,7 @@ const hai = (n: number) => String(n).padStart(2, '0')
  *  chủ bằng mã này —, lúc báo lỗi (giờ máy) và trang đang mở (đường dẫn, không chuỗi truy vấn). Không thân yêu cầu, không dữ liệu nhập. */
 export function chuoiChepLoi(noiDung: string, maYeuCau = '', luc = new Date(), trang = location.pathname): string {
   const gio = `${hai(luc.getDate())}/${hai(luc.getMonth() + 1)}/${luc.getFullYear()} ${hai(luc.getHours())}:${hai(luc.getMinutes())}:${hai(luc.getSeconds())}`
-  return [noiDung, ...(maYeuCau ? [`Mã yêu cầu: ${maYeuCau}`] : []), `Lúc: ${gio}`, `Trang: ${trang}`].join('\n')
+  return [noiDung, ...(maYeuCau ? [chu('chung.chep_ma_yeu_cau', { ma: maYeuCau })] : []), chu('chung.chep_luc', { luc: gio }), chu('chung.chep_trang', { trang })].join('\n')
 }
 
 export function ganToast(t: Toast) {
@@ -38,7 +39,7 @@ export function ganToast(t: Toast) {
 export function thongBao(cau: string, muc: Muc = 'info', giay = 5, nut: NutThongBao[] = [], them: ThemThongBao = {}) {
   const chep = muc === 'error' ? chuoiChepLoi(them.chep ?? cau, them.maYeuCau) : ''
   // trình duyệt chặn chép: thôi — câu vẫn đang hiện để đọc / chụp màn hình
-  const ds = muc === 'error' ? [...nut, { label: 'Chép lỗi', onClick: () => { void navigator.clipboard?.writeText(chep).catch(() => {}) } }] : nut
+  const ds = muc === 'error' ? [...nut, { label: chu('chung.chep_loi'), onClick: () => { void navigator.clipboard?.writeText(chep).catch(() => {}) } }] : nut
   const t = { ...(them.id ? { id: them.id } : {}), title: cau, icon: BIEU_TUONG[muc], duration: ds.length ? 0 : giay * 1000,
     actions: ds.length ? ds.map(n => ({ label: n.label, color: 'neutral', variant: 'outline', size: 'xs', onClick: n.onClick })) : undefined }
   if (toast) toast.add(t)

@@ -17,6 +17,7 @@ import { useDiaBanTt } from '../api/dia-ban-tt'
 import { trangThai } from '../api/trang-thai'
 import { web } from '../api/web'
 import { bieuTuong } from '../bieu-tuong'
+import { chu } from '../ngon-ngu'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import ImageViewer from '../components/chung/ImageViewer.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
@@ -102,7 +103,7 @@ async function napPhien() {
     loi.value = ''
   } catch (e) {
     ds.value = null
-    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách phiên — tải lại trang (F5).'
+    loi.value = e instanceof LoiApi ? e.loi : chu('rs.loi_doc_phien')
     return
   }
   const p = ds.value.phien
@@ -131,7 +132,7 @@ async function napBang() {
   } catch (e) {
     if (lan !== lanBang) return
     bang.value = null
-    loiBang.value = e instanceof LoiApi ? e.loi : 'Không đọc được bảng rà soát.'
+    loiBang.value = e instanceof LoiApi ? e.loi : chu('rs.loi_doc_bang')
   } finally {
     if (lan === lanBang) dangTai.value = false
   }
@@ -164,7 +165,7 @@ function apToiDong() {
   toiDong = null
   if (!t || !b) return
   const r = b.phien === t.phien ? b.dong.find(x => x._id === t.dong) : undefined
-  if (!r) { thongBao('Không còn dòng này trong bảng rà soát — có thể đã bị xóa hoặc đã chuyển phiên.', 'warning'); return }
+  if (!r) { thongBao(chu('rs.dong_khong_con'), 'warning'); return }
   Object.assign(boLoc, { tt: [], ma: r._ma_ho_so, thieu: false })
   curId.value = r._id
 }
@@ -238,12 +239,11 @@ function xuLySuKien(sk: SuKienDong) {
     const conMo = Number(dong.value.id) === sk.id          // bản mới có thể rời bộ lọc (người kia đặt Đã kiểm): form sang dòng kế
     datNhap(dong.value)
     khoaDangNhap = khoaNhap.value
-    thongBao(conMo ? 'Người khác vừa sửa dòng đang mở — ô bạn chưa gõ đã theo bản mới.'
-      : 'Người khác vừa sửa dòng đang mở, dòng không còn khớp bộ lọc — đã sang dòng kế.', 'info')
+    thongBao(chu(conMo ? 'rs.nguoi_khac_sua' : 'rs.nguoi_khac_sua_loc'), 'info')
   }
   if (kq === 'thay') ls.henNapDau()
   if (kq !== 'doc_lai') return
-  if (dangMo && sk.loai === 'xoa') thongBao('Dòng đang mở vừa bị người khác xóa khỏi bảng.', 'warning')
+  if (dangMo && sk.loai === 'xoa') thongBao(chu('rs.nguoi_khac_xoa'), 'warning')
   window.clearTimeout(henDocLai)
   henDocLai = window.setTimeout(() => void napBang(), 300)
 }
@@ -269,7 +269,7 @@ const hoSo = computed(() => theoHoSo(view.value))
 const maDaLam = computed(() => new Set((bang.value?.da_lam?.ma ?? []).map(([m]) => m)))
 // tooltip nhãn "Hồ sơ đã làm" của dòng đang mở (null = không hiện nhãn)
 const daLamDong = computed(() => (dong.value && maDaLam.value.has(dong.value._ma_ho_so)
-  ? `Có trong ${bang.value?.da_lam?.ten} (đã làm) — Bước 5 không xuất` : null))
+  ? chu('rs.da_lam_tooltip', { ten: bang.value?.da_lam?.ten ?? '' }) : null))
 const luaChonHoSo = computed(() => [...hoSo.value].map(([ma, ii]) => ({
   label: nhanHoSo(ma, ii.map(i => view.value[i]!), ma === dong.value?._ma_ho_so, maDaLam.value.has(ma)), value: ma, nguoi: nguoiHoSoMa(ma) })))
 // 12/11/2026: dòng còn nháp chưa lưu (dòng đang mở: form khác bảng; dòng khác: có mục trong kho nháp) mang hậu tố "✎ chưa lưu"
@@ -281,7 +281,8 @@ function chonHoSo(ma: string) {                        // đổi hồ sơ → d�
   const i = hoSo.value.get(ma)?.[0]
   if (i !== undefined) curId.value = view.value[i]!._id
 }
-const maHoSoLoc = computed(() => ['(tất cả)', ...[...new Set((bang.value?.dong ?? []).map(r => r._ma_ho_so))].sort()])
+const maHoSoLoc = computed(() => [{ label: chu('rs.tat_ca'), value: '(tất cả)' },
+  ...[...new Set((bang.value?.dong ?? []).map(r => r._ma_ho_so))].sort().map(ma => ({ label: ma, value: ma }))])
 const tk = computed(() => thongKe(bang.value?.dong ?? []))
 // 12/11/2026: bộ lọc mặc định mà hết dòng chưa kiểm = đã rà soát xong (không phải "không khớp bộ lọc"); số điều kiện lọc khác mặc định
 // hiện trên nút Bộ lọc
@@ -412,7 +413,7 @@ async function luuThat(kieu: 'luu' | 'ke' | 'them') {
   if (kieu === 'them' && sau.curId) {
     if (boLoc.tt.length && !boLoc.tt.includes(CHUA)) {    // dòng mới là Chưa kiểm: bộ lọc đang ẩn nó → mở thêm, báo rõ (B8)
       boLoc.tt = [...boLoc.tt, CHUA]
-      thongBao('Đã thêm "Chưa kiểm" vào bộ lọc trạng thái để mở dòng mới.', 'info')
+      thongBao(chu('rs.them_chua_kiem_loc'), 'info')
     }
     if (boLoc.ma !== '(tất cả)' && boLoc.ma !== d._ma_ho_so) boLoc.ma = d._ma_ho_so
   }
@@ -457,10 +458,10 @@ const moBaoCao = ref(false)                              // hộp Báo cáo Bư�
 const moGop = ref(false)
 // 16/11/2026: chia / gộp trên máy chủ trung tâm (người dùng chốt giữ — chia-gop-nguon.ts)
 const nguonChiaGop = taoNguonChiaGopTrungTam(() => bang.value?.phien_id ?? null)
-const menuChiaGop = [[
-  { label: 'Chia phiên cho nhiều người', icon: bieuTuong('call_split'), onSelect: () => { moChia.value = true } },
-  { label: 'So sánh / Gộp bảng trả về', icon: bieuTuong('call_merge'), onSelect: () => { moGop.value = true } },
-]]
+const menuChiaGop = computed(() => [[
+  { label: chu('rs.chia_phien'), icon: bieuTuong('call_split'), onSelect: () => { moChia.value = true } },
+  { label: chu('rs.gop_bang'), icon: bieuTuong('call_merge'), onSelect: () => { moGop.value = true } },
+]])
 async function sauGop() {
   canhBao.value = []
   boMoiNhap()
@@ -523,7 +524,7 @@ function khoiPhucNhap() {
   // mở lại dòng đang sửa lúc ghi; dòng đó không còn nháp / ngoài bộ lọc thì dòng đầu còn nháp trong bộ lọc
   const toi = [nho.mo, ...con].find(id => con.has(id) && view.value.some(r => r._id === id))
   if (toi) curId.value = toi
-  thongBao(cau, soDoi ? 'warning' : 'info', 5, [{ label: 'Bỏ nháp', onClick: () => {
+  thongBao(cau, soDoi ? 'warning' : 'info', 5, [{ label: chu('rs.bo_nhap'), onClick: () => {
     for (const k of khoa) khoNhap.delete(k)
     if (!khoa.includes(khoaDangNhap)) return
     khoaDangNhap = ''
@@ -605,10 +606,10 @@ function chonO(id: string, cot: string) {
 function dongBo() {
   nhaO()
   const ds = dongBoThua(dsBang.value)
-  if (!ds.length) { thongBao('Các dòng cùng thửa đã khớp nhau — không có gì để chép.', 'info'); return }
+  if (!ds.length) { thongBao(chu('rs.dong_bo_khop'), 'info'); return }
   luoi.value?.ghiHoanTac(ds.map(([id, c]) => [id, c, nhapCua(dongHoSo.value.find(r => r._id === id)!).o[c] ?? '']))
   for (const [id, c, v] of ds) suaLuoi(id, c, v)
-  thongBao(`Đã chép cột thửa từ dòng đầu sang ${new Set(ds.map(([id]) => id)).size} dòng (${ds.length} ô) — bấm Lưu để ghi.`, 'success')
+  thongBao(chu('rs.da_chep_thua', { n: new Set(ds.map(([id]) => id)).size, o: ds.length }), 'success')
 }
 // Thêm / xóa dòng trong lưới (18/11/2026, người dùng: "ấn chuột phải có thể thêm dòng như excel, cũng như xoá dòng" + "có nút thêm n dòng
 // ở trên như bên phần nhập đơn cho đơn nhiều thửa"). Thêm: lệnh Thêm dòng chép có sẵn gửi đúng giá trị bảng của dòng gốc (không lưu gì
@@ -634,7 +635,7 @@ const themLuoi = useHanhDong(async (tuId: string, nVao: unknown) => {
   for (let k = 0; k < n; k++) {
     const d = b.dong.find(r => r._id === tuId)
     try {
-      if (!d) throw new LoiApi(409, 'du_lieu_doi', `dòng ${tuId} không còn trong bảng — bấm ↻ Đọc lại.`)
+      if (!d) throw new LoiApi(409, 'du_lieu_doi', chu('rs.dong_khong_con_doc_lai', { id: tuId }))
       const g = gocCua(d)
       const r = await trongLucGhi(d, () => nguon.luu('them', b!, d, g))
       if (r.id_moi) moi.push(r.id_moi)
@@ -653,8 +654,8 @@ const themLuoi = useHanhDong(async (tuId: string, nVao: unknown) => {
     catNhap(khoNhap, khoaCua(id), { o: { ...g.o, ...Object.fromEntries(Object.entries(mau).filter(([c]) => c in g.o)) }, tt: g.tt, gc: g.gc }, g)
   }
   moLaiNhap()
-  if (loiThem) throw loiGiuaLo(loiThem, `Đã thêm ${moi.length}/${n} dòng; dòng sau chưa thêm được`)
-  thongBao(`Đã thêm ${moi.length} dòng cuối hồ sơ ${goc0._ma_ho_so} (chép cột người của ${tuId}, cột thửa để trống) — gõ rồi Lưu.`, 'success')
+  if (loiThem) throw loiGiuaLo(loiThem, chu('rs.da_them_chua', { xong: moi.length, n }))
+  thongBao(chu('rs.da_them_dong', { n: moi.length, ma: goc0._ma_ho_so, tu: tuId }), 'success')
 })
 function themNDong() {
   const n = soThem(soThemO.value)
@@ -705,8 +706,8 @@ async function xoaLuoiThat() {
   canhBao.value = canh
   if (keId) curId.value = keId
   await napBang()
-  if (loiXoa) throw loiGiuaLo(loiXoa, `Đã xóa ${xong}/${ds.length} dòng; dòng ${ds[xong]!._id} chưa xóa`)
-  thongBao(ds.length === 1 ? `Đã xóa dòng ${ds[0]!._id}` : `Đã xóa ${ds.length} dòng của hồ sơ ${ma}`, 'success')
+  if (loiXoa) throw loiGiuaLo(loiXoa, chu('rs.da_xoa_chua', { xong, n: ds.length, id: ds[xong]!._id }))
+  thongBao(ds.length === 1 ? chu('rs.da_xoa_dong', { id: ds[0]!._id }) : chu('rs.da_xoa_nhieu', { n: ds.length, ma }), 'success')
 }
 // Lưu cả hồ sơ: từng dòng một qua đúng lệnh Lưu của form (máy chủ trung tâm khóa theo dòng; máy này / kho khóa cả bảng → đọc lại bảng
 // sau mỗi dòng đã ghi để có phiên bản mới). Dòng lỗi giữa chừng: dừng, các dòng đã lưu giữ nguyên, phần chưa lưu còn trong nháp.
@@ -728,11 +729,11 @@ async function luuBangThat() {
   for (const g of gui) {
     const d = b.dong.find(r => r._id === g.id)
     try {
-      if (!d) throw new LoiApi(409, 'du_lieu_doi', 'dòng không còn trong bảng — bấm ↻ Đọc lại.')
+      if (!d) throw new LoiApi(409, 'du_lieu_doi', chu('rs.dong_khong_con_doc_lai2'))
       const r = await trongLucGhi(d, () => nguon.luu('luu', b, d, g.f))
       xong++
       if (r.khong_doi) continue
-      canh.push(...r.canh_bao, ...r.xung_dot.map(x => `Dòng ${g.id}: không lưu "${x.cot}" — ${x.ly_do}.`))
+      canh.push(...r.canh_bao, ...r.xung_dot.map(x => chu('rs.xung_dot', { id: g.id, cot: x.cot, ly_do: x.ly_do })))
       if (r.xung_dot.length) { xungDot[g.khoa] = r.xung_dot; coXd = true } else delete xungDot[g.khoa]
     } catch (e) {
       loiLuu = e
@@ -752,9 +753,9 @@ async function luuBangThat() {
   await napBang()
   if (!view.value.some(r => r._ma_ho_so === ma) && keId) curId.value = keId      // hồ sơ đã rời bộ lọc → sang hồ sơ kế
   moLaiNhap()
-  if (loiLuu) throw loiGiuaLo(loiLuu, `Đã lưu ${xong}/${gui.length} dòng của hồ sơ ${ma}; dòng ${gui[xong]?.id ?? ''} chưa lưu`)
+  if (loiLuu) throw loiGiuaLo(loiLuu, chu('rs.da_luu_chua', { xong, n: gui.length, ma, id: gui[xong]?.id ?? '' }))
   const loai = gui.filter(g => g.f.tt === LOAI).length
-  if (coXd) thongBao(`Đã lưu hồ sơ ${ma}: ${gui.length - loai} dòng Đã kiểm${loai ? `, ${loai} dòng Loại bỏ` : ''} — có ô không lưu, xem cảnh báo.`,
+  if (coXd) thongBao(chu('rs.da_luu_ho_so', { ma, da: gui.length - loai, loai: loai ? chu('rs.da_luu_loai', { n: loai }) : '' }),
     'warning', 8)                                          // 19/11/2026: lưu trọn vẹn thì không báo nổi
 }
 
@@ -780,7 +781,7 @@ const { dauDong, dauSuaLuoi, coLichSu, moLichSu, lichSuCua, xemLichSu, phamViLic
 function sangHoSo(huong: 1 | -1) {
   const ds = [...hoSo.value.keys()]
   const k = ds.indexOf(dong.value?._ma_ho_so ?? '') + huong
-  if (k < 0 || k >= ds.length) { thongBao(huong > 0 ? 'Đã ở hồ sơ cuối của danh sách đang lọc.' : 'Đã ở hồ sơ đầu.', 'info', 2); return }
+  if (k < 0 || k >= ds.length) { thongBao(chu(huong > 0 ? 'rs.ho_so_cuoi' : 'rs.ho_so_dau'), 'info', 2); return }
   nhaO()
   chonHoSo(ds[k]!)
 }
@@ -824,7 +825,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', canhBaoRoi); 
 
 const DS_TT: string[] = [...TRANG_THAI]
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({
-  label: (p.ten || p.ma) + (p.xong ? '' : ' (đang chạy / dở dang)'), value: p.ma, nguoi: nguoiPhienMa(p.ma) })))
+  label: (p.ten || p.ma) + (p.xong ? '' : chu('rs.dang_chay')), value: p.ma, nguoi: nguoiPhienMa(p.ma) })))
 const luaChonBang = computed(() => (ds.value?.phien.find(p => p.ma === phien.value)?.bang ?? []).map(t => ({ label: t, value: t })))
 const xdHien = computed(() => xungDot[khoaNhap.value] ?? [])
 /** Nhãn ô chọn của hàng đầu trang: cỡ chữ như trước khi chuyển sang UFormField (text-sm, cách ô 4 px). */
@@ -834,8 +835,8 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
 <template>
   <div class="flex flex-col gap-4">
     <HangDiaBanTt :co-loi="!!loi" @doi="sauDoiDiaBan" @thu-lai="thuLai">
-      <UBadge v-if="matTrucTiep" label="Mất kết nối — đang nối lại" :icon="bieuTuong('doc_lai')" color="warning" variant="subtle"
-              class="mb-1.5" title="Bấm ↻ Đọc lại để xem bản mới" />
+      <UBadge v-if="matTrucTiep" :label="chu('rs.mat_ket_noi')" :icon="bieuTuong('doc_lai')" color="warning" variant="subtle"
+              class="mb-1.5" :title="chu('rs.mat_ket_noi_goi_y')" />
     </HangDiaBanTt>
     <HopThongBao v-if="loi" muc="error" :cau="loi" />
     <HopThongBao v-else-if="ds && !ds.phien.length" muc="warning" :cau="ds.cau" />
@@ -850,22 +851,22 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
       <div class="flex flex-wrap items-end gap-3">
         <!-- 20/11/2026: hình tròn người khác đang làm bên phải nhãn Phiên / Hồ sơ (AvatarDangLam), trong danh sách xổ ở cuối mỗi mục -->
         <UFormField class="w-56 max-w-full" :ui="NHAN_O">
-          <template #label><span class="flex h-5 items-center gap-2">Phiên <AvatarDangLam :nguoi="nguoiPhienXem" :cau="cauPhien" @click.prevent /></span></template>
+          <template #label><span class="flex h-5 items-center gap-2">{{ chu('rs.phien') }} <AvatarDangLam :nguoi="nguoiPhienXem" :cau="cauPhien" @click.prevent /></span></template>
           <USelect :model-value="phien" :items="luaChonPhien" class="w-full" @update:model-value="(v: string) => doiPhien(v)">
             <template #item-trailing="{ item }"><AvatarDangLam :nguoi="item.nguoi" :cau="cauPhien" size="3xs" /></template>
           </USelect>
         </UFormField>
-        <UFormField v-if="luaChonBang.length > 1" label="Bảng rà soát" class="w-48 max-w-full" :ui="NHAN_O">
+        <UFormField v-if="luaChonBang.length > 1" :label="chu('rs.bang_ra_soat')" class="w-48 max-w-full" :ui="NHAN_O">
           <USelect :model-value="bangTen" :items="luaChonBang" class="w-full" @update:model-value="(v: string) => doiBang(v)" />
         </UFormField>
         <UFormField class="min-w-0 max-w-[var(--gtdd-o-ho-so-ra-soat-rong-toi-da)] flex-[1_1_var(--gtdd-khoang-13-rem)]" :ui="NHAN_O">
-          <template #label><span class="flex h-5 items-center gap-2">Hồ sơ <AvatarDangLam :nguoi="nguoiHoSoXem" :cau="cauHoSo" @click.prevent /></span></template>
+          <template #label><span class="flex h-5 items-center gap-2">{{ chu('rs.ho_so') }} <AvatarDangLam :nguoi="nguoiHoSoXem" :cau="cauHoSo" @click.prevent /></span></template>
           <USelectMenu :model-value="dong?._ma_ho_so" :items="luaChonHoSo" value-key="value" :by="khopMaHoSo" :disabled="!dong" virtualize class="w-full"
                        @update:model-value="(v: string) => chonHoSo(v)">
             <template #item-trailing="{ item }"><AvatarDangLam :nguoi="item.nguoi" :cau="cauMucHoSo" size="3xs" /></template>
           </USelectMenu>
         </UFormField>
-        <UFormField label="Dòng" class="min-w-0 max-w-[var(--gtdd-o-dong-ra-soat-rong-toi-da)] flex-[1_1_var(--gtdd-khoang-15-rem)]" :ui="NHAN_O">
+        <UFormField :label="chu('rs.dong')" class="min-w-0 max-w-[var(--gtdd-o-dong-ra-soat-rong-toi-da)] flex-[1_1_var(--gtdd-khoang-15-rem)]" :ui="NHAN_O">
           <USelect :model-value="dong?._id" :items="luaChonDong" :disabled="!dong" class="w-full" @update:model-value="(v: string) => (curId = v)" />
         </UFormField>
         <!-- 20/11/2026 người dùng: thanh trạng thái xuống hàng nút "N vấn đề" (ThanhTrangThai.vue) -->
@@ -875,58 +876,58 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
         <div v-if="bang && !loiBang && !bang.cau_trong" class="flex flex-wrap items-center gap-1 pointer-coarse:[&_button]:size-10 pointer-coarse:[&_button]:justify-center">
           <UPopover>
             <!-- 12/11/2026: số trên nút = số điều kiện lọc đang khác mặc định (đang ẩn / thu hẹp dòng mà không thấy vì khung lọc đóng) -->
-            <UTooltip text="Bộ lọc">
+            <UTooltip :text="chu('rs.bo_loc')">
               <UChip :text="soLoc || undefined" :show="!!soLoc" color="primary" size="lg" inset>
-                <UButton :icon="bieuTuong('filter_alt')" color="neutral" variant="ghost" aria-label="Bộ lọc" />
+                <UButton :icon="bieuTuong('filter_alt')" color="neutral" variant="ghost" :aria-label="chu('rs.bo_loc')" />
               </UChip>
             </UTooltip>
             <template #content>
               <div class="flex w-72 flex-col gap-3 p-3">
-                <UFormField label="Trạng thái" :ui="NHAN_O">
-                  <USelectMenu v-model="boLoc.tt" :items="DS_TT" multiple placeholder="Chọn trạng thái" class="w-full" />
+                <UFormField :label="chu('rs.trang_thai')" :ui="NHAN_O">
+                  <USelectMenu v-model="boLoc.tt" :items="DS_TT" multiple :placeholder="chu('rs.chon_trang_thai')" class="w-full" />
                 </UFormField>
-                <UFormField label="Mã hồ sơ" :ui="NHAN_O">
-                  <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" virtualize class="w-full" />
+                <UFormField :label="chu('rs.ma_ho_so')" :ui="NHAN_O">
+                  <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" value-key="value" virtualize class="w-full" />
                 </UFormField>
-                <UCheckbox v-model="boLoc.thieu" label="Chỉ dòng thiếu C/D/I/J" />
+                <UCheckbox v-model="boLoc.thieu" :label="chu('rs.chi_thieu')" />
               </div>
             </template>
           </UPopover>
           <UPopover v-model:open="moXoa" :disabled="!dong">
-            <UTooltip text="Xóa dòng">
-              <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" :disabled="!dong" aria-label="Xóa dòng" />
+            <UTooltip :text="chu('rs.xoa_dong')">
+              <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" :disabled="!dong" :aria-label="chu('rs.xoa_dong')" />
             </UTooltip>
             <template #content>
               <div v-if="dong" class="flex w-80 flex-col gap-2 p-3 text-sm">
-                <p>Xóa hẳn dòng <strong>{{ dong._id || '(không ID)' }}</strong> — {{ (dong.H as string) || '(chưa có tên)' }} khỏi bảng rà soát?</p>
-                <p class="text-xs text-[var(--gtdd-chu-phu)]">Chỉ dùng cho dòng trùng — dòng xóa không vào báo cáo Bước 5; muốn giữ dấu vết thì đặt Loại bỏ.</p>
+                <p>{{ chu('rs.xoa_han_truoc') }}<strong>{{ dong._id || chu('rs.khong_id') }}</strong> — {{ (dong.H as string) || chu('rs.chua_co_ten') }}{{ chu('rs.xoa_han_sau') }}</p>
+                <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('rs.xoa_giai_thich') }}</p>
                 <UAlert v-if="dong.ly_do_khong_xoa" color="warning" variant="subtle" :description="dong.ly_do_khong_xoa" />
-                <UButton label="Xóa dòng này" color="primary" block :disabled="!!dong.ly_do_khong_xoa" :loading="xoa.dang.value" @click="xoa.chay()" />
+                <UButton :label="chu('rs.xoa_dong_nay')" color="primary" block :disabled="!!dong.ly_do_khong_xoa" :loading="xoa.dang.value" @click="xoa.chay()" />
               </div>
             </template>
           </UPopover>
           <UDropdownMenu :items="menuChiaGop" :content="{ align: 'end' }">
-            <UTooltip text="Chia / Gộp">
-              <UButton :icon="bieuTuong('call_split')" color="neutral" variant="ghost" aria-label="Chia / Gộp" />
+            <UTooltip :text="chu('rs.chia_gop')">
+              <UButton :icon="bieuTuong('call_split')" color="neutral" variant="ghost" :aria-label="chu('rs.chia_gop')" />
             </UTooltip>
           </UDropdownMenu>
-          <UTooltip v-if="bang.phien_id !== undefined" text="Báo cáo Bước 5">
-            <UButton :icon="bieuTuong('description')" color="neutral" variant="ghost" aria-label="Báo cáo Bước 5" @click="moBaoCao = true" />
+          <UTooltip v-if="bang.phien_id !== undefined" :text="chu('rs.bao_cao_buoc5')">
+            <UButton :icon="bieuTuong('description')" color="neutral" variant="ghost" :aria-label="chu('rs.bao_cao_buoc5')" @click="moBaoCao = true" />
           </UTooltip>
-          <UTooltip v-if="coLichSu" text="Lịch sử — ai sửa ô nào, lúc nào; khôi phục giá trị cũ">
-            <UButton :icon="bieuTuong('lich_su')" color="neutral" variant="ghost" :disabled="!dong" aria-label="Lịch sử" @click="xemLichSu()" />
+          <UTooltip v-if="coLichSu" :text="chu('rs.lich_su_goi_y')">
+            <UButton :icon="bieuTuong('lich_su')" color="neutral" variant="ghost" :disabled="!dong" :aria-label="chu('rs.lich_su')" @click="xemLichSu()" />
           </UTooltip>
-          <UTooltip text="Đọc lại bảng (bỏ ô chưa lưu)">
-            <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" aria-label="Đọc lại bảng"
+          <UTooltip :text="chu('rs.doc_lai_goi_y')">
+            <UButton :icon="bieuTuong('doc_lai')" color="neutral" variant="ghost" :loading="docLai.dang.value" :aria-label="chu('rs.doc_lai')"
                      @click="docLai.chay()" />
           </UTooltip>
           <!-- 18/11/2026: Form (từng dòng) ↔ Bảng (cả hồ sơ, Lưu một lần) -->
-          <UTooltip :text="laBang ? 'Chuyển sang Form (từng dòng)' : 'Chuyển sang Bảng (cả hồ sơ)'" :kbds="hienPhim(KRS.doi_che_do)">
+          <UTooltip :text="chu(laBang ? 'rs.sang_form_goi_y' : 'rs.sang_bang_goi_y')" :kbds="hienPhim(KRS.doi_che_do)">
             <UButton :icon="bieuTuong(laBang ? 'edit_document' : 'table_chart')" color="neutral" :variant="laBang ? 'soft' : 'ghost'"
-                     :aria-label="laBang ? 'Chuyển sang Form' : 'Chuyển sang Bảng'" @click="doiCheDo" />
+                     :aria-label="chu(laBang ? 'rsph.sang_form' : 'rsph.sang_bang')" @click="doiCheDo" />
           </UTooltip>
-          <UTooltip text="Đổi bên form ↔ ảnh">
-            <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" aria-label="Đổi bên form ↔ ảnh" @click="chia?.doiBen()" />
+          <UTooltip :text="chu('rs.doi_ben')">
+            <UButton :icon="bieuTuong('swap_horiz')" color="neutral" variant="ghost" :aria-label="chu('rs.doi_ben')" @click="chia?.doiBen()" />
           </UTooltip>
         </div>
       </div>
@@ -939,12 +940,12 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
           <p v-if="bang.da_lam?.canh_bao" class="text-sm text-[var(--gtdd-chu-phu)]">⚠ {{ bang.da_lam.canh_bao }}</p>
 
           <!-- 12/11/2026: bộ lọc mặc định (chỉ Chưa kiểm) mà không còn dòng chưa kiểm = đã rà soát xong, không phải "không khớp bộ lọc" -->
-          <UEmpty v-if="!view.length && xongHet" :icon="bieuTuong('task_alt')" variant="naked" :title="`Đã rà soát xong ${tk.xong}/${tk.n} dòng`"
-                  :description="`${tk.da} đã kiểm · ${tk.loai} loại bỏ.`">
-            <template #actions><UButton label="Xem lại các dòng đã kiểm" color="neutral" variant="outline" @click="boLoc.tt = []" /></template>
+          <UEmpty v-if="!view.length && xongHet" :icon="bieuTuong('task_alt')" variant="naked" :title="chu('rs.xong_tieu_de', { xong: tk.xong, n: tk.n })"
+                  :description="chu('rs.xong_mo', { da: tk.da, loai: tk.loai })">
+            <template #actions><UButton :label="chu('rs.xem_lai_da_kiem')" color="neutral" variant="outline" @click="boLoc.tt = []" /></template>
           </UEmpty>
-          <UEmpty v-else-if="!view.length" :icon="bieuTuong('filter_alt')" variant="naked" title="Không có dòng khớp bộ lọc"
-                  description="Đổi điều kiện ở nút Bộ lọc." />
+          <UEmpty v-else-if="!view.length" :icon="bieuTuong('filter_alt')" variant="naked" :title="chu('rs.khong_khop_loc')"
+                  :description="chu('rs.doi_dieu_kien_loc')" />
           <template v-else-if="dong">
             <!-- chế độ Bảng: khung trái mặc định rộng hơn, nhớ riêng (dựng lại khi đổi chế độ để đọc đúng giá trị nhớ). Cửa sổ hẹp hơn 860 px
                  (01/12/2026, UX-6): form / lưới trên (62vh, tự cuộn), ảnh dưới (72vh) — cạnh nhau thì form chỉ còn khoảng 140 px ở 390 px -->
@@ -957,7 +958,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
                                :dang-them="themLuoi.dang.value" :dang-luu="luuBang.dang.value" :co-nhom-thua="coNhomThua" @doi-kieu="doiKieuBang"
                                @them="themNDong" @dong-bo="dongBo" @luu="luuBang.chay()" />
                   <UAlert v-for="(c, i) in cauLechThua" :key="`lt${i}`" color="warning" variant="subtle" :icon="bieuTuong('warning')"
-                          :description="`${c} Bấm Đồng bộ thửa để chép từ dòng đầu, hoặc sửa tay.`" />
+                          :description="c + chu('rs.lech_thua_sau')" />
                   <LuoiHoSo ref="luoi" nho-rong="gtdd_rs_rong" :doc="kieuBang === 'doc'" :cot="cotLuoi" :dong="dsBang" :khoa-o="khoaOLuoi" :o-canh="oLechLuoi" :o-can-xem="oCanXemLuoi" :da-sua="daSuaLuoi" :dau-sua="dauSuaLuoi" :co-lich-su="coLichSu" @sua="suaLuoi" @chon="chonO" @lich-su="xemLichSu"
                             @them="id => themLuoi.chay(id, 1)" @xoa="xoaODong" />
                   <HopXoaDongLuoi :dong="hoiXoa" :bo-qua="boQuaXoa" :dang="xoaLuoi.dang.value" @huy="hoiXoa = []" @xoa="xoaLuoi.chay()" />
@@ -982,16 +983,16 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
           </template>
         </template>
       </template>
-      <KhungCho v-else-if="dangTai" kieu="chia" cau="Đang đọc bảng rà soát…" />
+      <KhungCho v-else-if="dangTai" kieu="chia" :cau="chu('rs.dang_doc_bang')" />
       <BaoCaoTrungTam v-if="bang && bang.phien_id !== undefined && diaBanTt !== null" v-model:open="moBaoCao" :dia-ban-id="diaBanTt"
                       :phien-id="bang.phien_id" :phien="bang.phien" :bang="bang.bang" :chua-kiem="tk.chua" />
-      <LichSu v-if="coLichSu && lichSuCua" v-model:open="moLichSu" :tieu-de="`Lịch sử — ${lichSuCua.maDong}`" :pham-vi="phamViLichSu"
+      <LichSu v-if="coLichSu && lichSuCua" v-model:open="moLichSu" :tieu-de="chu('rs.lich_su_dong', { ma: lichSuCua.maDong })" :pham-vi="phamViLichSu"
               :khoi-phuc="khoiPhuc" />
       <template v-if="bang">
         <ChiaPhien v-model:open="moChia" :phien="bang.phien" :bang="bang.bang" :nguon="nguonChiaGop" />
         <GopBang v-model:open="moGop" :phien="bang.phien" :bang="bang.bang" :nguon="nguonChiaGop" @xong="sauGop" />
       </template>
     </template>
-    <KhungCho v-else kieu="chia" cau="Đang đọc danh sách phiên…" />
+    <KhungCho v-else kieu="chia" :cau="chu('rs.dang_doc_phien')" />
   </div>
 </template>

@@ -23,9 +23,9 @@ import math
 import re
 
 THE_PX = (1012, 638)            # 85,6 × 54 mm ở 300 dpi
-LEM_PX = 6                      # cắt lẹm vào mỗi cạnh (~0,5 mm) khi chưa bám được mép (khung theo màu) — không in viền nền quanh thẻ
-SO_RE = re.compile(r'(?<!\d)(0\d{11})(?!\d)')
-NHAN_TEN_RE = re.compile(r'ho\s*(va|,?\s*chu\s*dem\s*va)?\s*ten|full\s*name')
+EDGE_TRIM_PX = 6                      # cắt lẹm vào mỗi cạnh (~0,5 mm) khi chưa bám được mép (khung theo màu) — không in viền nền quanh thẻ
+ID_NUMBER_RE = re.compile(r'(?<!\d)(0\d{11})(?!\d)')
+NAME_LABEL_RE = re.compile(r'ho\s*(va|,?\s*chu\s*dem\s*va)?\s*ten|full\s*name')
 
 
 def _cv():
@@ -45,14 +45,14 @@ def _giai(jpeg):
 
 
 TY_LE_THE = 85.6 / 54
-DIEM_CHAC = 0.75                # ứng viên nhanh (cạnh / khác màu nền) đạt mức này thì khỏi chạy GrabCut (~1–1,5 s)
-NGUONG_NEN = (10, 15, 20, 28, 38, 50)    # các ngưỡng khác màu nền (đơn vị Lab) quét thử
-DIEM_TOI_THIEU = 0.3            # dưới mức này coi như không thấy thẻ: giữ nguyên ảnh
-BU_LECH = (0.045, 0.20)         # tỉ lệ thật lệch 85,6 : 54 trong khoảng này thì bù cạnh hụt (_bu_ti_le); dưới 4,5 % là sai số ước
+CONFIDENT_SCORE = 0.75                # ứng viên nhanh (cạnh / khác màu nền) đạt mức này thì khỏi chạy GrabCut (~1–1,5 s)
+BACKGROUND_THRESHOLDS = (10, 15, 20, 28, 38, 50)    # các ngưỡng khác màu nền (đơn vị Lab) quét thử
+MIN_SCORE = 0.3            # dưới mức này coi như không thấy thẻ: giữ nguyên ảnh
+RATIO_FIX_RANGE = (0.045, 0.20)         # tỉ lệ thật lệch 85,6 : 54 trong khoảng này thì bù cạnh hụt (_bu_ti_le); dưới 4,5 % là sai số ước
                                 # lượng tỉ lệ thật (±2–3 %, ảnh thật 11/11/2026: 2,5 % kéo nhầm cạnh ra vải); trên 20 %: không tin
 
 
-def _tu_giac(c):
+def _quad(c):
     """Đường viền → (4 góc float32, minAreaRect): tứ giác lồi của approxPolyDP (thẻ chụp nghiêng phối cảnh) hoặc hình chữ nhật nhỏ nhất
     bao quanh (góc thẻ bo tròn, viền lượn)."""
     cv2, np = _cv()
@@ -65,13 +65,13 @@ def _tu_giac(c):
     return cv2.boxPoints(hcn).astype('float32'), hcn
 
 
-def _diem(c, dien_tich):
+def _contour_score(c, dien_tich):
     """Điểm 0–1 của một đường viền là tấm thẻ: độ vuông (diện tích / hình chữ nhật bao) × độ gần tỉ lệ 85,6 : 54 × đủ lớn → (điểm, 4 góc)."""
     cv2, np = _cv()
     a = cv2.contourArea(c)
     if a < 0.04 * dien_tich or a > 0.97 * dien_tich:
         return 0.0, None
-    goc, hcn = _tu_giac(c)
+    goc, hcn = _quad(c)
     cw, ch = hcn[1]
     if not cw or not ch:
         return 0.0, None
@@ -79,10 +79,10 @@ def _diem(c, dien_tich):
     return float(a / (cw * ch) * np.exp(-abs(np.log(ty / TY_LE_THE)) * 4) * min(1.0, a / (0.15 * dien_tich))), goc
 
 
-def _tot_nhat(mat_na, dien_tich):
+def _best_contour(mat_na, dien_tich):
     cv2, _ = _cv()
     vien, _ = cv2.findContours(mat_na, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    return max((_diem(c, dien_tich) for c in vien), key=lambda x: x[0], default=(0.0, None))
+    return max((_contour_score(c, dien_tich) for c in vien), key=lambda x: x[0], default=(0.0, None))
 
 
 def _mat_na_canh(nho):
@@ -110,7 +110,7 @@ def _mat_na_nguong(kc, nguong):
     return cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
 
 
-def _mat_na_otsu(nho):
+def _otsu_mask(nho):
     """Khác màu nền, ngưỡng Otsu (không thấp hơn 1,2 × phân vị 90 độ lệch của dải mép), làm mờ nhẹ — trên ảnh CCCD thật trên vải sáng
     cho mặt nạ gợi ý GrabCut tốt nhất (giữ được dải sáng đầu mặt sau thẻ mà ngưỡng cố định coi là nền)."""
     cv2, np = _cv()
@@ -132,7 +132,7 @@ GRABCUT_PX = 750                # GrabCut chạy trên ảnh thu về cạnh dà
                                 # lại sau. Bộ đo ảnh tổng hợp 11/11/2026: 600 px nhanh gấp đôi nhưng hụt vài ca, 750 px ngang 900 px
 
 
-def _mat_na_grabcut(nho, goi_y):
+def _grabcut_mask(nho, goi_y):
     """GrabCut (mô hình màu tiền cảnh / nền): mép ảnh chắc là nền, vùng khác màu nền (goi_y) có lẽ là thẻ, lõi của nó chắc là thẻ.
     Chạy trên ảnh thu về GRABCUT_PX rồi phóng mặt nạ về cỡ `nho`."""
     cv2, np = _cv()
@@ -160,36 +160,36 @@ def _mat_na_grabcut(nho, goi_y):
     return cv2.morphologyEx(ra, cv2.MORPH_OPEN, np.ones((7, 7), np.uint8))
 
 
-def _goc_the(img):
+def _card_corners(img):
     """Bốn góc thẻ (float32, toạ độ ảnh gốc) hoặc None. Như máy quét tài liệu, trên ảnh thu về 900 px: cạnh Canny (thẻ trên nền tối,
-    trơn) + vùng khác màu nền theo ngưỡng Otsu (_mat_na_otsu) và ở nhiều ngưỡng NGUONG_NEN (thẻ trên vải / giấy sáng có hoa văn —
+    trơn) + vùng khác màu nền theo ngưỡng Otsu (_otsu_mask) và ở nhiều ngưỡng BACKGROUND_THRESHOLDS (thẻ trên vải / giấy sáng có hoa văn —
     người dùng thử thẻ thật 10/11/2026, cách cũ chỉ dò cạnh không thấy viền; một ngưỡng cố định không hợp mọi ảnh: mép ảnh thật có bóng
-    đổ, vật khác lọt vào); chưa chắc (< DIEM_CHAC) thì GrabCut gợi ý bằng mặt nạ Otsu và mặt nạ tốt nhất của lượt quét ngưỡng; lấy
-    ứng viên điểm cao nhất (_diem)."""
+    đổ, vật khác lọt vào); chưa chắc (< CONFIDENT_SCORE) thì GrabCut gợi ý bằng mặt nạ Otsu và mặt nạ tốt nhất của lượt quét ngưỡng; lấy
+    ứng viên điểm cao nhất (_contour_score)."""
     cv2, np = _cv()
     h, w = img.shape[:2]
     k = min(1.0, 900 / max(h, w))
     nho = cv2.resize(img, (int(w * k), int(h * k)), interpolation=cv2.INTER_AREA) if k < 1 else img
     dien_tich = nho.shape[0] * nho.shape[1]
-    otsu = _mat_na_otsu(nho)
-    ung_vien = [_tot_nhat(_mat_na_canh(nho), dien_tich), _tot_nhat(otsu, dien_tich)]
+    otsu = _otsu_mask(nho)
+    ung_vien = [_best_contour(_mat_na_canh(nho), dien_tich), _best_contour(otsu, dien_tich)]
     kc = _kc_nen(nho)
     goi_y, diem_goi_y = None, -1.0
-    for nguong in NGUONG_NEN:
+    for nguong in BACKGROUND_THRESHOLDS:
         m = _mat_na_nguong(kc, nguong)
-        uv = _tot_nhat(m, dien_tich)
+        uv = _best_contour(m, dien_tich)
         ung_vien.append(uv)
         if uv[0] > diem_goi_y:
             goi_y, diem_goi_y = m, uv[0]
-    if max(d for d, _ in ung_vien) < DIEM_CHAC:
+    if max(d for d, _ in ung_vien) < CONFIDENT_SCORE:
         for m in (otsu, goi_y):
             if m is not None and m.any():
-                ung_vien.append(_tot_nhat(_mat_na_grabcut(nho, m), dien_tich))
+                ung_vien.append(_best_contour(_grabcut_mask(nho, m), dien_tich))
     diem, goc = max(ung_vien, key=lambda x: x[0])
-    return goc / k if goc is not None and diem >= DIEM_TOI_THIEU else None
+    return goc / k if goc is not None and diem >= MIN_SCORE else None
 
 
-def _chi_tiet_trong(img, q, rong, cao, day):
+def _detail_inside(img, q, rong, cao, day):
     """Mức chi tiết mịn (trung bình |Laplacian|) của dải rộng `day` px NẰM TRONG mỗi cạnh của tứ giác q (đã xếp, đã nắn) → {'tren',
     'duoi', 'trai', 'phai'}. Thẻ thật chừa lề trống quanh nội dung in: cạnh thật có dải trong ít chi tiết; cạnh bị hụt (lọt trong thẻ)
     có chữ / hoa văn chạm sát. Đo ở dải ngoài hay độ sắc của chính cạnh không phân biệt được: mép thẻ sáng gần như hòa vào vải sáng."""
@@ -204,20 +204,20 @@ def _chi_tiet_trong(img, q, rong, cao, day):
             'trai': tb(lap[y0:y1, L + 3:L + d]), 'phai': tb(lap[y0:y1, W + L - d:W + L - 3])}
 
 
-def _mrz_trong(img, q, rong, cao):
+def _mrz_inside(img, q, rong, cao):
     """Vị trí trung bình (0 = cạnh trên, 1 = cạnh dưới của tứ giác q đã xếp) các dòng MRZ thấy trong tứ giác, hoặc None."""
     cv2, np = _cv()
     W, H = max(int(rong), 16), max(int(cao), 16)
     M = cv2.getPerspectiveTransform(np.asarray(q, 'float32'), np.float32([[0, 0], [W, 0], [W, H], [0, H]]))
-    dong = _dong_mrz(cv2.cvtColor(cv2.warpPerspective(img, M, (W, H)), cv2.COLOR_BGR2GRAY))
+    dong = _mrz_line(cv2.cvtColor(cv2.warpPerspective(img, M, (W, H)), cv2.COLOR_BGR2GRAY))
     return float(np.mean(dong)) if len(dong) >= 2 else None
 
 
 def _bu_ti_le(img, goc):
-    """Khung tìm được lệch tỉ lệ thẻ 85,6 : 54 quá BU_LECH (4,5 % … 20 %) — một cạnh nằm lọt trong thẻ (dải sáng đầu mặt sau gần màu nền
-    nên mọi cách tách theo màu coi là nền) → kéo cạnh có nội dung in CHẠM SÁT (dải trong nhiều chi tiết hơn cạnh đối diện — _chi_tiet_trong)
+    """Khung tìm được lệch tỉ lệ thẻ 85,6 : 54 quá RATIO_FIX_RANGE (4,5 % … 20 %) — một cạnh nằm lọt trong thẻ (dải sáng đầu mặt sau gần màu nền
+    nên mọi cách tách theo màu coi là nền) → kéo cạnh có nội dung in CHẠM SÁT (dải trong nhiều chi tiết hơn cạnh đối diện — _detail_inside)
     ra cho đủ tỉ lệ; cạnh thật (có lề trống) giữ nguyên. Thấy ba dòng MRZ (mặt sau) thì kéo cạnh xa MRZ — dải sáng ở đầu mặt sau,
-    MRZ ở đáy (_mrz_trong; chữ chạm sát đoán nhầm khi MRZ sát mép dưới). Tỉ lệ đo sau khi khử phối cảnh (_ty_le_that, 11/11/2026: thẻ chụp nghiêng
+    MRZ ở đáy (_mrz_inside; chữ chạm sát đoán nhầm khi MRZ sát mép dưới). Tỉ lệ đo sau khi khử phối cảnh (_ty_le_that, 11/11/2026: thẻ chụp nghiêng
     có tỉ lệ trên ảnh 1,71 mà thật là 1,55 — đo trên ảnh thì kéo nhầm), và tỉ lệ trên ảnh cũng phải lệch quá ngưỡng cùng chiều (ước
     lượng tỉ lệ thật có khi trượt); thẻ nằm dọc trong ảnh cũng bù. → 4 góc xếp vòng."""
     _, np = _cv()
@@ -232,12 +232,12 @@ def _bu_ti_le(img, goc):
     lech = _ty_le_that(q, w, h) / TY_LE_THE if rong and cao else 1.0
     bk = (rong / cao) / TY_LE_THE if rong and cao else 1.0
     # ước lượng tỉ lệ thật có khi trượt (tứ giác lạ, ống kính lệch tâm): chỉ bù khi tỉ lệ trên ảnh cũng lệch quá ngưỡng cùng chiều
-    if abs(lech - 1) < BU_LECH[0] or abs(lech - 1) > BU_LECH[1] or abs(bk - 1) < BU_LECH[0] or (lech > 1) != (bk > 1):
+    if abs(lech - 1) < RATIO_FIX_RANGE[0] or abs(lech - 1) > RATIO_FIX_RANGE[1] or abs(bk - 1) < RATIO_FIX_RANGE[0] or (lech > 1) != (bk > 1):
         return np.roll(q, 1, axis=0) if doc else q
-    ct = _chi_tiet_trong(img, q, rong, cao, max(12.0, min(abs(rong / TY_LE_THE - cao), abs(cao * TY_LE_THE - rong), 0.08 * cao)))
+    ct = _detail_inside(img, q, rong, cao, max(12.0, min(abs(rong / TY_LE_THE - cao), abs(cao * TY_LE_THE - rong), 0.08 * cao)))
     if lech > 1:                                   # thấp quá: thiếu cạnh trên hoặc dưới
         k = lech
-        mrz = _mrz_trong(img, q, rong, cao)
+        mrz = _mrz_inside(img, q, rong, cao)
         # mặt sau: dải sáng bị coi là nền nằm ở đầu thẻ, đối diện ba dòng MRZ — kéo cạnh xa MRZ; không thấy MRZ thì theo chữ chạm sát
         if (mrz > 0.5) if mrz is not None else ct['tren'] >= ct['duoi']:
             tl, tr = bl + (tl - bl) * k, br + (tr - br) * k
@@ -261,20 +261,20 @@ def _bu_ti_le(img, goc):
 # CamScanner (pageScan.node: tách vùng → getEdge → đoạn thẳng EDLines / Hough → formQuadrangles → refineQuad; cardCut; direction_net)
 # và từ Bá Nin Quét (EdgeRefiner, ImageEnhancer color2 — mã của chính dự án, nay ở ba-nin-quet/). Không chép mô hình hay mã
 # của CamScanner: chỉ làm lại ý tưởng bằng thuật toán công khai (LSD của OpenCV, Zhang & He 2007).
-#   - _khung_duong: đoạn thẳng LSD → gom thành đường → ghép hai cặp gần song song thành tứ giác → chấm điểm: phần cạnh có đoạn thẳng
-#     phủ, tỉ lệ thật 85,6 : 54 sau khi khử phối cảnh (_ty_le_that), mép thẻ → nền xác nhận theo màu (_xac_nhan), độ trùng với khung
-#     tìm theo màu (_goc_the) để không bắt nhầm hình chữ nhật bên trong thẻ (ô ảnh, ô vân tay) hay đường may trên vải.
-#   - _bam_doan: mỗi cạnh lấy các đoạn LSD cùng hướng sát cạnh ở độ phân giải cao, gom theo khoảng cách, khớp đường → góc dưới 1 px.
+#   - _line_frame: đoạn thẳng LSD → gom thành đường → ghép hai cặp gần song song thành tứ giác → chấm điểm: phần cạnh có đoạn thẳng
+#     phủ, tỉ lệ thật 85,6 : 54 sau khi khử phối cảnh (_ty_le_that), mép thẻ → nền xác nhận theo màu (_confirm_edges), độ trùng với khung
+#     tìm theo màu (_card_corners) để không bắt nhầm hình chữ nhật bên trong thẻ (ô ảnh, ô vân tay) hay đường may trên vải.
+#   - _snap_to_segments: mỗi cạnh lấy các đoạn LSD cùng hướng sát cạnh ở độ phân giải cao, gom theo khoảng cách, khớp đường → góc dưới 1 px.
 #     Thẻ tối hơn vải sáng thì cách dò theo màu của Bá Nin Quét bắt vào mép bóng đổ; đoạn thẳng nằm đúng mép thẻ (ảnh thật 11/11/2026).
 #   - _xoay_dung: thẻ lộn ngược → xoay 180° (ba dòng MRZ ở đáy mặt sau; mã QR ở góc phải trên mặt trước).
 #   - lam_ro_the: công thức color2 của Bá Nin Quét (nâng sáng, bù bóng theo vùng, đường cong tông, làm nét nhẹ) + cân trắng nhẹ.
 #   - _bo_goc: tô trắng phần ngoài bốn góc bo 3,18 mm như bản quét (cardCut).
-BAN_KINH_GOC = 3.18 / 85.6      # bán kính góc bo thẻ ID-1 (ISO/IEC 7810) theo bề rộng thẻ
-TIM_PX = 1000                   # cạnh dài ảnh khi dò đoạn thẳng tìm khung
-BAM_PX = 1600                   # cạnh dài vùng quanh thẻ khi bám mép theo đoạn thẳng
-MAU_PX = 1600                   # cạnh dài bản đồ màu khi xác nhận mép thẻ → nền
-LECH_TY_LE = 0.2                # tỉ lệ thật lệch 85,6 : 54 quá mức này (log) thì không phải thẻ
-CAN_TRANG = 0.6                 # mức cân trắng (0 = giữ màu chụp, 1 = trung tính hẳn)
+CORNER_RADIUS_RATIO = 3.18 / 85.6      # bán kính góc bo thẻ ID-1 (ISO/IEC 7810) theo bề rộng thẻ
+FIND_PX = 1000                   # cạnh dài ảnh khi dò đoạn thẳng tìm khung
+SNAP_PX = 1600                   # cạnh dài vùng quanh thẻ khi bám mép theo đoạn thẳng
+COLOR_PX = 1600                   # cạnh dài bản đồ màu khi xác nhận mép thẻ → nền
+RATIO_TOLERANCE = 0.2                # tỉ lệ thật lệch 85,6 : 54 quá mức này (log) thì không phải thẻ
+WHITE_BALANCE_STRENGTH = 0.6                 # mức cân trắng (0 = giữ màu chụp, 1 = trung tính hẳn)
 
 
 def _doan_thang(xam, dai_toi_thieu):
@@ -338,15 +338,15 @@ def _xep_vong(g):
     return np.roll(g, -int(np.argmin(g.sum(1))), axis=0)
 
 
-def _huong_doan(d):
-    """Hướng đơn vị của từng đoạn thẳng (x1, y1, x2, y2) — _phu dùng; tính một lần cho cả loạt khung."""
+def _segment_angle(d):
+    """Hướng đơn vị của từng đoạn thẳng (x1, y1, x2, y2) — _covers dùng; tính một lần cho cả loạt khung."""
     _, np = _cv()
     sd = d[:, 2:] - d[:, :2]
     return sd / np.linalg.norm(sd, axis=1)[:, None]
 
 
-def _phu(d, a, b, goc_tol=5.0, huong=None):
-    """Phần cạnh a→b (bỏ 6 % mỗi đầu vì góc bo) có đoạn thẳng cùng hướng nằm sát cạnh phủ lên, 0–1. huong: _huong_doan(d) tính sẵn."""
+def _covers(d, a, b, goc_tol=5.0, huong=None):
+    """Phần cạnh a→b (bỏ 6 % mỗi đầu vì góc bo) có đoạn thẳng cùng hướng nằm sát cạnh phủ lên, 0–1. huong: _segment_angle(d) tính sẵn."""
     _, np = _cv()
     v = b - a
     L = float(np.linalg.norm(v))
@@ -355,7 +355,7 @@ def _phu(d, a, b, goc_tol=5.0, huong=None):
     u = v / L
     n = np.array([-u[1], u[0]])
     p1, p2 = d[:, :2] - a, d[:, 2:] - a
-    cung = np.abs((_huong_doan(d) if huong is None else huong) @ n) <= np.sin(np.radians(goc_tol))
+    cung = np.abs((_segment_angle(d) if huong is None else huong) @ n) <= np.sin(np.radians(goc_tol))
     ok = cung & (np.maximum(np.abs(p1 @ n), np.abs(p2 @ n)) <= max(3.0, 0.012 * L))
     if not ok.any():
         return 0.0
@@ -374,7 +374,7 @@ def _ty_le_that(c, W, H, tra_uoc=False):
     """Tỉ lệ rộng (cạnh trên-trái → trên-phải) / cao THẬT của hình chữ nhật chụp phối cảnh, khử phối cảnh theo Zhang & He (2007,
     "Whiteboard scanning and image enhancement"), tâm quang học ở giữa ảnh W × H. Không ước được tiêu cự hợp lý (chụp gần như thẳng,
     tứ giác lạ) → tỉ lệ cạnh trung bình trên ảnh. Ảnh thật 11/11/2026: thẻ chụp nghiêng có tỉ lệ trên ảnh 1,71 mà tỉ lệ thật 1,55.
-    tra_uoc=True → (tỉ lệ, True nếu ước được tiêu cự hợp lý). Tính bằng số thực của Python (không numpy): _khung_duong gọi hàng chục
+    tra_uoc=True → (tỉ lệ, True nếu ước được tiêu cự hợp lý). Tính bằng số thực của Python (không numpy): _line_frame gọi hàng chục
     nghìn lần trên vectơ 3 phần tử, numpy chậm hơn ~10 lần vì phí gọi hàm (20/11/2026)."""
     (x0, y0), (x1, y1), (x2, y2), (x3, y3) = [(float(p[0]), float(p[1])) for p in c]      # tl, tr, br, bl
     bieu_kien = ((math.hypot(x1 - x0, y1 - y0) + math.hypot(x2 - x3, y2 - y3)) /
@@ -425,16 +425,16 @@ def _iou(a, b):
     return float(giao / hop) if hop > 0 else 0.0
 
 
-def _ban_do_mau(img):
-    """Ảnh RGB 0–1 (float32) cạnh dài ≤ MAU_PX để đo màu dọc pháp tuyến cạnh, cùng hệ số thu nhỏ."""
+def _color_map(img):
+    """Ảnh RGB 0–1 (float32) cạnh dài ≤ COLOR_PX để đo màu dọc pháp tuyến cạnh, cùng hệ số thu nhỏ."""
     cv2, _ = _cv()
     h, w = img.shape[:2]
-    k = min(1.0, MAU_PX / max(h, w))
+    k = min(1.0, COLOR_PX / max(h, w))
     nho = cv2.resize(img, (int(round(w * k)), int(round(h * k))), interpolation=cv2.INTER_AREA) if k < 1 else img
     return cv2.cvtColor(nho, cv2.COLOR_BGR2RGB).astype('float32') / 255, k
 
 
-def _mep_mau(m, P, N, dai, cua_so=3):
+def _color_edge(m, P, N, dai, cua_so=3):
     """Vị trí mép thẻ → nền dọc pháp tuyến N (ra ngoài) tại các điểm P, trong dải ±dai px (NaN khi không thấy) — EdgeRefiner.edgeOffset
     của Bá Nin Quét: chỗ đổi màu (Chebyshev ≥ 0,05) đúng chiều từ thẻ sang nền xa, sau nó chỉ còn nền (≥ 85 % dải giống nền xa trong 0,1
     hoặc là bóng đổ cùng sắc), lấy chỗ trong cùng, nội suy dưới 1 px."""
@@ -479,7 +479,7 @@ def _mep_mau(m, P, N, dai, cua_so=3):
     return ra
 
 
-def _xac_nhan(m, q, ti_le=0.035, so=24):
+def _confirm_edges(m, q, ti_le=0.035, so=24):
     """Phần điểm trên từng cạnh của tứ giác q (toạ độ bản đồ màu m) thấy mép thẻ → nền thật trong dải hẹp — 4 số 0–1. Hình chữ nhật
     bên trong thẻ (ô ảnh, khung QR) hay đường may trên vải không qua được ở ít nhất một cạnh (Bá Nin Quét edgesAreClear). Cạnh nằm ngoài
     ảnh (thẻ chạm mép ảnh) không đo được: NaN (khi chấm điểm một cạnh như vậy tính 0,6 — trung lập; hai cạnh trở lên tính 0)."""
@@ -502,21 +502,21 @@ def _xac_nhan(m, q, ti_le=0.035, so=24):
         if trong.sum() < 0.3 * so:
             ra.append(float('nan'))                # không đo được
             continue
-        ra.append(float((~np.isnan(_mep_mau(m, P[trong], N, dai))).mean()))
+        ra.append(float((~np.isnan(_color_edge(m, P[trong], N, dai))).mean()))
     return ra
 
 
-def _khung_duong(img, goi_y=None, them=(), so_xet=12):
+def _line_frame(img, goi_y=None, them=(), so_xet=12):
     """Tứ giác thẻ dựng từ đoạn thẳng (toạ độ ảnh gốc, đã xếp vòng) → (q, nguon) với nguon 'duong' (khung đoạn thẳng), 'them' (một
     khung trong `them` — khung theo màu đã bám mép) hay 'goi_y', hoặc (None, None). goi_y: khung tìm theo màu
-    (_goc_the) — vừa là một ứng viên, vừa làm mốc: ứng viên trùng ít với nó bị hạ điểm (hình chữ nhật bên trong thẻ khớp tỉ lệ
+    (_card_corners) — vừa là một ứng viên, vừa làm mốc: ứng viên trùng ít với nó bị hạ điểm (hình chữ nhật bên trong thẻ khớp tỉ lệ
     tình cờ: trùng dưới 80 % thì loại, còn lại điểm × độ trùng²) — chỉ khi chính các cạnh của nó là mép thẻ → nền. Điểm sơ bộ = phần cạnh có đoạn thẳng phủ × độ gần tỉ lệ thật 85,6 : 54 × đủ lớn; `so_xet` ứng viên
-    cao nhất được xác nhận mép theo màu (_xac_nhan): điểm × (0,1 + 0,9 × trung bình) × (0,15 + 0,85 × cạnh kém nhất). Khung đoạn thẳng
+    cao nhất được xác nhận mép theo màu (_confirm_edges): điểm × (0,1 + 0,9 × trung bình) × (0,15 + 0,85 × cạnh kém nhất). Khung đoạn thẳng
     thắng mà xác nhận trung bình dưới 55 % thì nhường khung theo màu (như cách cũ: thà giữ khung màu hơn bắt nhầm); khung thắng nằm
     trọn trong khung theo màu đã bám mép lớn hơn ≥ 15 % có điểm ≥ 35 % thì lấy khung bao ngoài."""
     cv2, np = _cv()
     h, w = img.shape[:2]
-    k = min(1.0, TIM_PX / max(h, w))
+    k = min(1.0, FIND_PX / max(h, w))
     nho = cv2.resize(img, (int(round(w * k)), int(round(h * k))), interpolation=cv2.INTER_AREA) if k < 1 else img
     H, W = nho.shape[:2]
     dien_tich = H * W
@@ -558,16 +558,16 @@ def _khung_duong(img, goi_y=None, them=(), so_xet=12):
             if max(h1, h2) > np.radians(12) and not uoc:
                 continue                           # cạnh hội tụ mạnh mà không ra phối cảnh máy ảnh hợp lý: tứ giác ngẫu nhiên (đường may)
             ty = max(ty, 1 / ty)
-            if abs(np.log(ty / TY_LE_THE)) <= LECH_TY_LE:
+            if abs(np.log(ty / TY_LE_THE)) <= RATIO_TOLERANCE:
                 ung.append((c, ty, dt))
 
-    huong_d = _huong_doan(d) if len(d) else None
+    huong_d = _segment_angle(d) if len(d) else None
 
     def tran(ty, dt):                              # phần của điểm sơ bộ không phụ thuộc đoạn thẳng phủ
         return np.exp(-abs(np.log(ty / TY_LE_THE)) * 6) * min(1.0, dt / (0.08 * dien_tich))
 
     def so_bo(c, ty, dt, la_gy=False):
-        ph = [_phu(d, c[e], c[(e + 1) % 4], huong=huong_d) for e in range(4)]
+        ph = [_covers(d, c[e], c[(e + 1) % 4], huong=huong_d) for e in range(4)]
         # khung theo màu rộng hơn thẻ vài px nên đoạn thẳng ít khi nằm đúng cạnh của nó: cộng sẵn 0,15 và không xét độ đều 4 cạnh
         phu = 0.15 + np.mean(ph) if la_gy else np.mean(ph) * (0.6 + 0.4 * min(ph) / max(max(ph), 1e-6))
         return phu * tran(ty, dt)
@@ -583,7 +583,7 @@ def _khung_duong(img, goi_y=None, them=(), so_xet=12):
         tot_nhat.sort()
         del tot_nhat[so_xet:]
     xep = [(-am, ung[i][0], 'duong') for am, i in tot_nhat]
-    m, km = _ban_do_mau(img)
+    m, km = _color_map(img)
     for c in them:                                 # khung theo màu đã bám mép: chấm như khung đoạn thẳng
         c = _xep_vong(np.asarray(c, 'float64') * k)
         ty = _ty_le_that(c, W, H)
@@ -595,7 +595,7 @@ def _khung_duong(img, goi_y=None, them=(), so_xet=12):
         xep.append((so_bo(gy, max(ty, 1 / ty), cv2.contourArea(gy.astype('float32')), la_gy=True), gy, 'goi_y'))
         # khung theo màu chỉ làm mốc khi chính các cạnh của nó là mép thẻ → nền (dải rộng 7 % vì nó rộng hơn thẻ vài px); khung sai
         # (vùng màu lan ra cả nền) mà vẫn làm mốc thì giết luôn khung đúng
-        xn = np.array(_xac_nhan(m, gy / k * km, ti_le=0.07))
+        xn = np.array(_confirm_edges(m, gy / k * km, ti_le=0.07))
         do_duoc = xn[~np.isnan(xn)]                # phải đo được ≥ 3 cạnh: khung tràn ra ngoài ảnh không làm mốc
         tin_gy = len(do_duoc) >= 3 and do_duoc.min() >= 0.25 and do_duoc.mean() >= 0.5
     if not xep:
@@ -605,7 +605,7 @@ def _khung_duong(img, goi_y=None, them=(), so_xet=12):
         trung = 1.0 if nguon == 'goi_y' else _iou(c, gy) if gy is not None else 0.0
         if tin_gy and trung < 0.8:                 # hình chữ nhật bên trong thẻ (ô ảnh, ô vân tay) hay vật khác
             continue
-        xn = np.array(_xac_nhan(m, c / k * km))
+        xn = np.array(_confirm_edges(m, c / k * km))
         # một cạnh ngoài ảnh (thẻ chạm mép ảnh): trung lập; từ hai cạnh trở lên là khung tràn ra ngoài — không có mép nào để tin
         xn = np.nan_to_num(xn, nan=0.6 if np.isnan(xn).sum() == 1 else 0.0)
         diem *= (0.1 + 0.9 * np.mean(xn)) * (0.15 + 0.85 * min(xn))
@@ -632,8 +632,8 @@ def _khung_duong(img, goi_y=None, them=(), so_xet=12):
     return (None, None) if tot[0] is None else ((tot[0] / k).astype('float32'), tot[2])
 
 
-def _bam_doan(img, q, ti_le=0.025):
-    """Bám 4 cạnh tứ giác q (toạ độ ảnh gốc) vào mép thẻ bằng đoạn thẳng LSD trên vùng quanh thẻ ở độ phân giải cao (BAM_PX): mỗi
+def _snap_to_segments(img, q, ti_le=0.025):
+    """Bám 4 cạnh tứ giác q (toạ độ ảnh gốc) vào mép thẻ bằng đoạn thẳng LSD trên vùng quanh thẻ ở độ phân giải cao (SNAP_PX): mỗi
     cạnh lấy các đoạn cùng hướng (±4°) nằm trong dải ±max(ti_le × cạnh ngắn, 6 px), gom theo khoảng cách tới cạnh (cách nhau ≤ 1,5 px
     là một nhóm), lấy nhóm trong cùng trong số các nhóm phủ ≥ 60 % nhóm phủ dài nhất (mép bóng đổ nằm ngoài; dải rộng hơn 3 % thì
     lấy nhóm phủ dài nhất; phủ < 8 % cạnh thì giữ cạnh cũ), khớp đường bình phương tối thiểu theo độ dài đoạn; giao 4
@@ -648,7 +648,7 @@ def _bam_doan(img, q, ti_le=0.025):
     if x1 - x0 < 16 or y1 - y0 < 16:
         return None
     cat = img[y0:y1, x0:x1]
-    k = min(1.0, BAM_PX / max(cat.shape[:2]))
+    k = min(1.0, SNAP_PX / max(cat.shape[:2]))
     nho = cv2.resize(cat, (int(round(cat.shape[1] * k)), int(round(cat.shape[0] * k))), interpolation=cv2.INTER_AREA) if k < 1 else cat
     d = _doan_thang(cv2.cvtColor(nho, cv2.COLOR_BGR2GRAY), 4.0)
     if not len(d):
@@ -706,19 +706,19 @@ def _bam_doan(img, q, ti_le=0.025):
 
 def tim_the(img):
     """Ảnh chụp (BGR) → (4 góc thẻ float32 trên-trái, trên-phải, dưới-phải, dưới-trái; bam) hoặc (None, False). bam=True: các cạnh
-    đã bám vào mép thẻ theo đoạn thẳng (khỏi lẹm vào). Thứ tự: khung theo màu (_goc_the) bám mép hai lượt (dải 6 % rồi 2,5 %) →
-    thi cùng các khung đoạn thẳng (_khung_duong; khung màu thô làm mốc) → khung đoạn thẳng thắng thì bám mép dải 2,5 % → bù cạnh hụt
+    đã bám vào mép thẻ theo đoạn thẳng (khỏi lẹm vào). Thứ tự: khung theo màu (_card_corners) bám mép hai lượt (dải 6 % rồi 2,5 %) →
+    thi cùng các khung đoạn thẳng (_line_frame; khung màu thô làm mốc) → khung đoạn thẳng thắng thì bám mép dải 2,5 % → bù cạnh hụt
     (_bu_ti_le) rồi bám lại dải 4 % (mép mờ của dải sáng đầu mặt sau thường vẫn có đoạn thẳng ngắn)."""
     _, np = _cv()
-    g = _goc_the(img)
+    g = _card_corners(img)
     gy = _xep_vong(g).astype('float32') if g is not None else None
     gy_bam = gy
     for ti in ((0.06, 0.025) if gy is not None else ()):
-        q2 = _bam_doan(img, gy_bam, ti)
+        q2 = _snap_to_segments(img, gy_bam, ti)
         if q2 is not None:
             gy_bam = q2
     da_bam = gy_bam is not gy
-    q, nguon = _khung_duong(img, gy, them=(gy_bam,) if da_bam else ())
+    q, nguon = _line_frame(img, gy, them=(gy_bam,) if da_bam else ())
     if (q is None or nguon == 'goi_y') and da_bam:  # khung màu thô thắng: dùng bản đã bám mép của chính nó
         q, nguon = gy_bam, 'them'
     if q is None:
@@ -727,31 +727,31 @@ def tim_the(img):
         return None, False
     bam = nguon == 'them'
     if nguon == 'duong':
-        q2 = _bam_doan(img, q, 0.025)
+        q2 = _snap_to_segments(img, q, 0.025)
         if q2 is not None:
             q, bam = q2, True
     bu = _bu_ti_le(img, q)
     if np.abs(bu - _xep_vong(q)).max() > 1:        # vừa kéo cạnh hụt theo tỉ lệ (ước lượng): bám lại vào mép mờ nếu có đoạn thẳng
-        q2 = _bam_doan(img, bu, 0.04)
+        q2 = _snap_to_segments(img, bu, 0.04)
         return (q2, True) if q2 is not None else (bu, False)
     return bu, bam
 
 
-_DONG_MRZ = (0.6, 0.015, 0.09)     # dòng MRZ: dài ≥ 60 % bề rộng thẻ, cao 1,5–9 % bề cao
+_MRZ_LINE = (0.6, 0.015, 0.09)     # dòng MRZ: dài ≥ 60 % bề rộng thẻ, cao 1,5–9 % bề cao
 
 
-def _dong_mrz(xam):
+def _mrz_line(xam):
     """Tâm (0–1 theo bề cao) các dòng chữ dài kiểu MRZ trên ảnh thẻ xám."""
     cv2, np = _cv()
     H, W = xam.shape
     bw = cv2.adaptiveThreshold(xam, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 31, 15)
     bw = cv2.morphologyEx(bw, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (max(3, int(W * 0.03)), 3)))
     n, _, st, _ = cv2.connectedComponentsWithStats(bw)
-    dai, thap, cao = _DONG_MRZ
+    dai, thap, cao = _MRZ_LINE
     return [(st[i, 1] + st[i, 3] / 2) / H for i in range(1, n) if st[i, 2] >= dai * W and thap * H <= st[i, 3] <= cao * H]
 
 
-def _vi_tri_qr(xam):
+def _qr_position(xam):
     """Tâm mã QR (x, y theo 0–1) trên ảnh thẻ xám — chỉ cần thấy, không cần giải mã (zxing-cpp return_errors; không có thì bộ dò QR
     của OpenCV) — hoặc None."""
     cv2, np = _cv()
@@ -776,39 +776,39 @@ def _vi_tri_qr(xam):
     return None
 
 
-def _lon_nguoc(the):
+def _upside_down(the):
     """Ảnh thẻ nằm ngang đang lộn ngược? (học direction_net của CamScanner, bằng dấu hiệu của chính CCCD): mặt sau có ba dòng MRZ ở
     phần dưới; mặt trước (thẻ gắn chip, thẻ căn cước) có mã QR ở góc phải trên. Không thấy dấu hiệu nào → False."""
     cv2, _ = _cv()
     xam = cv2.cvtColor(the, cv2.COLOR_BGR2GRAY)
-    dong = _dong_mrz(xam)
+    dong = _mrz_line(xam)
     duoi, tren = sum(y > 0.55 for y in dong), sum(y < 0.45 for y in dong)
     if duoi >= 2 and not tren:
         return False
     if tren >= 2 and not duoi:
         return True
-    qr = _vi_tri_qr(xam)
+    qr = _qr_position(xam)
     return bool(qr and qr[0] < 0.45 and qr[1] > 0.55)
 
 
 def _xoay_dung(the):
-    """Ảnh thẻ nằm ngang → xoay 180° nếu đang lộn ngược (_lon_nguoc)."""
+    """Ảnh thẻ nằm ngang → xoay 180° nếu đang lộn ngược (_upside_down)."""
     cv2, _ = _cv()
-    return cv2.rotate(the, cv2.ROTATE_180) if _lon_nguoc(the) else the
+    return cv2.rotate(the, cv2.ROTATE_180) if _upside_down(the) else the
 
 
 def xoay_the(the):
     """Ảnh thẻ đã cắt (BGR) → số độ xoay theo chiều kim đồng hồ (0 / 90 / 180 / 270) cho thẻ nằm ngang, đúng chiều — như quet_the làm
-    với CCCD của đơn: thẻ dọc thì quay ngang ngược chiều kim đồng hồ, rồi lộn ngược thì thêm 180° (_lon_nguoc). Trang GT của hồ sơ tiếp
+    với CCCD của đơn: thẻ dọc thì quay ngang ngược chiều kim đồng hồ, rồi lộn ngược thì thêm 180° (_upside_down). Trang GT của hồ sơ tiếp
     nhận (trung_tam/tiep_nhan.nhan_trang, 19/11/2026) ghi số này vào tn_trang.xoay — ảnh gốc không đổi."""
     cv2, _ = _cv()
     k = max(THE_PX) / max(the.shape[:2])
     if k < 0.75:                                    # 21/11/2026: trang PDF CamScanner ~2500 px — dòng MRZ ở cỡ đó vỡ thành mảnh khi tách
-        the = cv2.resize(the, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)   # nét (_dong_mrz ô 31 px), thẻ dọc bị lật ngược
+        the = cv2.resize(the, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)   # nét (_mrz_line ô 31 px), thẻ dọc bị lật ngược
     do = 0
     if the.shape[0] > the.shape[1]:
         the, do = cv2.rotate(the, cv2.ROTATE_90_COUNTERCLOCKWISE), 270
-    return (do + 180) % 360 if _lon_nguoc(the) else do
+    return (do + 180) % 360 if _upside_down(the) else do
 
 
 # ---- làm rõ (Bá Nin Quét ImageEnhancer color2, port numpy)
@@ -817,12 +817,12 @@ def _luma(rgb):
     return np.minimum((54 * rgb[..., 0] + 183 * rgb[..., 1] + 19 * rgb[..., 2] + 128) // 256, 255)
 
 
-def _phan_vi(hist, f):
+def _percentile(hist, f):
     _, np = _cv()
     return int(np.searchsorted(np.cumsum(hist), hist.sum() * f, side='right'))
 
 
-def _nen_giay(luma):
+def _paper_background(luma):
     """Mức nền theo ô thô (cạnh dài / 32): điểm sáng thứ 90 % mỗi ô, chỉ được giảm 3 mức mỗi ô theo khoảng cách (khối in đậm, ảnh
     chân dung lấp từ nền quanh; bóng đổ thật giữ), làm mượt hai lượt."""
     cv2, np = _cv()
@@ -851,7 +851,7 @@ def _nen_giay(luma):
     return g
 
 
-def _can_trang(bgr, manh=CAN_TRANG):
+def _can_trang(bgr, manh=WHITE_BALANCE_STRENGTH):
     """Cân trắng nhẹ: màu trung bình của các điểm sáng ít sắc (10 % sáng nhất trong 40 % điểm ít sắc nhất) kéo về trung tính, mỗi kênh
     đổi tối đa −15 % … +20 %, áp `manh` phần — đèn vàng trong nhà làm thẻ ngả vàng."""
     _, np = _cv()
@@ -881,18 +881,18 @@ def lam_ro_the(bgr):
         dinh = rgb.max(axis=2)
         rgb = np.floor(rgb * np.minimum(k, 255 / np.maximum(dinh, 1))[..., None]).astype('int32')
         luma = _luma(rgb)
-    g = _nen_giay(luma)
+    g = _paper_background(luma)
     ref = np.sort(g.ravel())[g.size * 3 // 4]
     loi = cv2.resize(np.clip((ref - g) / np.maximum(g, 1), 0, 77 / 256), (luma.shape[1], luma.shape[0]), interpolation=cv2.INTER_LINEAR)
     muc = np.minimum(np.floor(luma * (1 + loi)), 255).astype('int32')
     hist = np.bincount(muc.ravel(), minlength=256)
-    toi, sang = _phan_vi(hist, 0.005), _phan_vi(hist, 0.995)
+    toi, sang = _percentile(hist, 0.005), _percentile(hist, 0.995)
     v = np.arange(256, dtype='float64')
     if sang - toi < 40:
         bang, tran = v, 255
     else:
         low, high = min(toi, 96), max(sang, 176)
-        giay = min(max(_phan_vi(hist, 0.6), low + 30), high)
+        giay = min(max(_percentile(hist, 0.6), low + 30), high)
         out_high = min(246, high + 6)
         rng = min(giay - min(low, 10), (giay - low) * 1.7)
         tren = giay + (np.minimum((v - giay) / (high - giay), 1) if high > giay else 1) * (max(out_high, giay) - giay)
@@ -919,7 +919,7 @@ def _bo_goc(the):
     nền ở góc (cardCut). Vẽ ở 4 × rồi thu nhỏ cho mép cong mịn."""
     cv2, np = _cv()
     H, W = the.shape[:2]
-    r = int(round(BAN_KINH_GOC * max(W, H) * 4))
+    r = int(round(CORNER_RADIUS_RATIO * max(W, H) * 4))
     m = np.zeros((H * 4, W * 4), 'uint8')
     cv2.rectangle(m, (r, 0), (W * 4 - 1 - r, H * 4 - 1), 255, -1)
     cv2.rectangle(m, (0, r), (W * 4 - 1, H * 4 - 1 - r), 255, -1)
@@ -929,12 +929,12 @@ def _bo_goc(the):
     return (the * a + 255 * (1 - a)).astype('uint8')
 
 
-NGUONG_NET = 25                 # độ nét (phân vị 90 phương sai Laplacian theo ô) dưới mức này: ảnh mờ — đo trên ảnh thật 11/11/2026: rõ 140–1300,
+SHARPNESS_THRESHOLD = 25                 # độ nét (phân vị 90 phương sai Laplacian theo ô) dưới mức này: ảnh mờ — đo trên ảnh thật 11/11/2026: rõ 140–1300,
                                 # mờ σ 3–4 px ảnh gốc 15–40
-NGUONG_CHOI = 0.012             # phần mặt thẻ cháy sáng thành mảng (cả ba kênh ≥ 252 ở ≥ 90 % ô 15 × 15 quanh điểm — lề trắng của thẻ
+GLARE_THRESHOLD = 0.012             # phần mặt thẻ cháy sáng thành mảng (cả ba kênh ≥ 252 ở ≥ 90 % ô 15 × 15 quanh điểm — lề trắng của thẻ
                                 # chỉ ~240, ô trắng mã QR xen ô đen) quá mức này: lóa đèn che chữ
-THE_NHO_PX = 800                # cạnh dài thẻ trên ảnh chụp dưới mức này: ít điểm ảnh, chữ và mã QR khó đọc
-NGUONG_TOI = 70                 # độ sáng trung bình mặt thẻ dưới mức này: ảnh tối
+SMALL_CARD_PX = 800                # cạnh dài thẻ trên ảnh chụp dưới mức này: ít điểm ảnh, chữ và mã QR khó đọc
+DARK_THRESHOLD = 70                 # độ sáng trung bình mặt thẻ dưới mức này: ảnh tối
 
 
 def danh_gia(img, q, the):
@@ -948,25 +948,25 @@ def danh_gia(img, q, the):
     lap = cv2.Laplacian(xam, cv2.CV_32F)
     o = [lap[r * H // 6:(r + 1) * H // 6, c * W // 8:(c + 1) * W // 8].var() for r in range(1, 5) for c in range(1, 7)]
     ra = []
-    if float(np.percentile(o, 90)) < NGUONG_NET:
+    if float(np.percentile(o, 90)) < SHARPNESS_THRESHOLD:
         ra.append('ảnh mờ')
     chay = cv2.blur((the.min(axis=2) >= 252).astype('float32'), (15, 15)) >= 0.9
-    if float(chay.mean()) > NGUONG_CHOI:
+    if float(chay.mean()) > GLARE_THRESHOLD:
         ra.append('lóa đèn trên thẻ')
-    if max(np.linalg.norm(q[(i + 1) % 4] - q[i]) for i in range(4)) < THE_NHO_PX:
+    if max(np.linalg.norm(q[(i + 1) % 4] - q[i]) for i in range(4)) < SMALL_CARD_PX:
         ra.append('thẻ nhỏ quá, đưa máy lại gần')
     # góc nhọn ảo (giao hai cạnh) nằm ngoài góc bo ~0,41 bán kính: ra ngoài ảnh quá 0,45 bán kính thì thân thẻ đã bị cắt
-    le = 0.45 * BAN_KINH_GOC * max(np.linalg.norm(q[(i + 1) % 4] - q[i]) for i in range(4))
+    le = 0.45 * CORNER_RADIUS_RATIO * max(np.linalg.norm(q[(i + 1) % 4] - q[i]) for i in range(4))
     if (q < -le).any() or (q[:, 0] > w - 1 + le).any() or (q[:, 1] > h - 1 + le).any():
         ra.append('thẻ chạm mép ảnh, chụp lùi ra')
-    if float(xam.mean()) < NGUONG_TOI:
+    if float(xam.mean()) < DARK_THRESHOLD:
         ra.append('ảnh tối')
     return ra
 
 
 def quet_the(jpeg, lam_ro=True):
     """bytes JPEG ảnh chụp → {'anh': bytes JPEG thẻ 1012 × 638 như bản quét (hoặc ảnh gốc khi không thấy thẻ), 'cat': bool,
-    'canh_bao': [lời ngắn — danh_gia]}: tìm khung và bám mép (tim_the), nắn phẳng (nội suy bậc ba), lẹm LEM_PX khi chưa bám được mép,
+    'canh_bao': [lời ngắn — danh_gia]}: tìm khung và bám mép (tim_the), nắn phẳng (nội suy bậc ba), lẹm EDGE_TRIM_PX khi chưa bám được mép,
     xoay ngang, xoay 180° nếu lộn ngược (_xoay_dung), đánh giá chất lượng, làm rõ (lam_ro_the; lam_ro=False giữ màu chụp), tô trắng
     ngoài bốn góc bo (_bo_goc)."""
     cv2, np = _cv()
@@ -985,7 +985,7 @@ def quet_the(jpeg, lam_ro=True):
                                     np.array([[0, 0], [W, 0], [W, H], [0, H]], dtype='float32'))
     ra = cv2.warpPerspective(img, M, (W, H), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     if not bam:                                   # khung theo màu (viền làm dày) rộng hơn thẻ vài px: lẹm vào, giữ đúng cỡ
-        k = LEM_PX
+        k = EDGE_TRIM_PX
         ra = cv2.resize(ra[k:H - k, k:W - k], (W, H), interpolation=cv2.INTER_AREA)
     if H > W:                                     # thẻ nằm dọc trong ảnh → xoay ngang (lộn ngược thì _xoay_dung sửa)
         ra = cv2.rotate(ra, cv2.ROTATE_90_COUNTERCLOCKWISE)
@@ -1041,7 +1041,7 @@ def tach_qr(chuoi):
             'dia_chi': p[5] if len(p) > 5 else '', 'nguon': 'qr'}
 
 
-def _giai_ma(bien, may):
+def _decode_qr(bien, may):
     """Một ảnh (mảng numpy) → các chuỗi QR giải được: zxing-cpp nếu có (đọc được mã QR dày của CCCD chụp bằng điện thoại — OpenCV thường
     không), rồi bộ đọc QR của OpenCV."""
     ra = []
@@ -1061,7 +1061,7 @@ def _giai_ma(bien, may):
     return ra
 
 
-def _bien_the_qr(img):
+def _qr_variants(img):
     """Các biến thể thử giải mã, rẻ trước: xám; vùng góc phải trên (chỗ in mã QR của thẻ gắn chip) phóng 2×, 3×; cả ảnh phóng 2× khi
     nhỏ; nhị phân hóa thích nghi. Mã QR của CCCD dày (~57 ô): ảnh chụp mỗi ô chỉ 3–5 px thì phải phóng mới đọc được."""
     cv2, _ = _cv()
@@ -1077,7 +1077,7 @@ def _bien_the_qr(img):
 
 
 def doc_qr(*anh):
-    """Thử giải mã QR trên từng ảnh (bytes JPEG) qua các biến thể (_bien_the_qr) → dict tach_qr hoặc None."""
+    """Thử giải mã QR trên từng ảnh (bytes JPEG) qua các biến thể (_qr_variants) → dict tach_qr hoặc None."""
     cv2, np = _cv()
     if cv2 is None:
         return None
@@ -1087,15 +1087,15 @@ def doc_qr(*anh):
         img = _giai(jpeg) if jpeg else None
         if img is None:
             continue
-        for bien in _bien_the_qr(img):
-            for chuoi in _giai_ma(bien, may):
+        for bien in _qr_variants(img):
+            for chuoi in _decode_qr(bien, may):
                 kq = tach_qr(chuoi)
                 if kq:
                     return kq
     return None
 
 
-def _la_ten(s):
+def _is_name(s):
     """Dòng chữ trông như họ tên in trên thẻ: chỉ chữ cái + khoảng trắng, ≥ 2 từ, phần lớn chữ hoa."""
     s = ' '.join(str(s).split())
     chu = [c for c in s if c.isalpha()]
@@ -1103,25 +1103,25 @@ def _la_ten(s):
             and sum(c.isupper() for c in chu) >= 0.8 * len(chu))
 
 
-_GIUA_SO = re.compile(r'(?<=\d)[\s.,\-]+(?=\d)')        # "001.234 567-890": số CCCD bị OCR tách bằng dấu cách / chấm / gạch
-_NGAY_RE = re.compile(r'\d{1,2}\s*/\s*\d{1,2}\s*/\s*\d{4}')
-MRZ_SO_RE = re.compile(r'IDVNM\d{10}(\d{12})')                # dòng 1 MRZ mặt sau: IDVNM + số thẻ 9 + số kiểm + số CCCD 12 chữ số
-MRZ_NGAY_RE = re.compile(r'(\d{6})\d[MF<X]\d{7}VNM')           # dòng 2 MRZ: ngày sinh YYMMDD + số kiểm + giới tính + hết hạn + số kiểm
-NHAN_NGAY_SINH_RE = re.compile(r'ngay\s*sinh|date\s*of\s*birth')
-_MRZ_SUA_SO = str.maketrans({'O': '0', 'Q': '0', 'D': '0', 'I': '1', 'L': '1', 'B': '8', 'S': '5', 'Z': '2'})
+_BETWEEN_DIGITS_RE = re.compile(r'(?<=\d)[\s.,\-]+(?=\d)')        # "001.234 567-890": số CCCD bị OCR tách bằng dấu cách / chấm / gạch
+_DATE_RE = re.compile(r'\d{1,2}\s*/\s*\d{1,2}\s*/\s*\d{4}')
+MRZ_ID_RE = re.compile(r'IDVNM\d{10}(\d{12})')                # dòng 1 MRZ mặt sau: IDVNM + số thẻ 9 + số kiểm + số CCCD 12 chữ số
+MRZ_DATE_RE = re.compile(r'(\d{6})\d[MF<X]\d{7}VNM')           # dòng 2 MRZ: ngày sinh YYMMDD + số kiểm + giới tính + hết hạn + số kiểm
+BIRTH_DATE_LABEL_RE = re.compile(r'ngay\s*sinh|date\s*of\s*birth')
+_MRZ_DIGIT_FIXES = str.maketrans({'O': '0', 'Q': '0', 'D': '0', 'I': '1', 'L': '1', 'B': '8', 'S': '5', 'Z': '2'})
 
 
-def _so_trong(d):
+def _number_in(d):
     """Số CCCD 12 chữ số (bắt đầu bằng 0) trong một dòng chữ OCR, kể cả khi bị tách bằng dấu cách / chấm / gạch; dòng MRZ (có '<')
     bỏ qua — số trong MRZ đọc riêng (tach_mrz)."""
     d = str(d)
     if '<' in d:
         return ''
-    m = SO_RE.search(_GIUA_SO.sub('', d))
+    m = ID_NUMBER_RE.search(_BETWEEN_DIGITS_RE.sub('', d))
     return m.group(1) if m else ''
 
 
-def _sua_ho(ten):
+def _fix_surname(ten):
     """"NGUYEN / NGUYÊN …" ở vị trí họ → "NGUYỄN" (dấu ngã trên Ê hay bị OCR làm mất — học từ CamScan_v2); tên khác giữ nguyên."""
     from ocr.extract import fold
     tu = ten.split()
@@ -1130,12 +1130,12 @@ def _sua_ho(ten):
     return ' '.join(tu)
 
 
-def _gon_ten(s):
+def _compact_name(s):
     from ocr.extract import fold
     return re.sub(r'[^A-Z]', '', fold(str(s)).upper())
 
 
-def _ngay_mrz(yymmdd):
+def _mrz_birth_date(yymmdd):
     """'900101' (YYMMDD của MRZ) → '01/01/1990'; năm hai chữ số lớn hơn năm nay thì thuộc thế kỷ trước. Ngày / tháng vô lý → ''."""
     from datetime import date, datetime, timedelta, timezone
     yy, mm, dd = int(yymmdd[:2]), int(yymmdd[2:4]), int(yymmdd[4:6])
@@ -1155,26 +1155,26 @@ def tach_mrz(dong):
     for d in dong:
         t = re.sub(r'\s+', '', str(d)).upper().replace('«', '<<').replace('‹', '<')
         if not so and 'IDVNM' in t:
-            m = MRZ_SO_RE.search(t[:5] + t[5:].translate(_MRZ_SUA_SO))
+            m = MRZ_ID_RE.search(t[:5] + t[5:].translate(_MRZ_DIGIT_FIXES))
             if m and m.group(1).startswith('0'):
                 so = m.group(1)
         elif not ten and '<<' in t and not re.search(r'\d', t) and re.fullmatch(r'[A-Z<]{10,}', t):
             ten = t.replace('<', '')
         elif not ngay and 'IDVNM' not in t:
-            m = MRZ_NGAY_RE.match(t[:15].translate(_MRZ_SUA_SO) + t[15:])
+            m = MRZ_DATE_RE.match(t[:15].translate(_MRZ_DIGIT_FIXES) + t[15:])
             if m:
-                ngay = _ngay_mrz(m.group(1))
+                ngay = _mrz_birth_date(m.group(1))
     return {'so': so, 'ten': ten, 'ngay_sinh': ngay} if so or ten or ngay else None
 
 
-def _ngay_sinh_chu(dong):
+def _birth_date_in_text(dong):
     """Ngày sinh dd/mm/yyyy trên các dòng chữ mặt trước: ngày cùng dòng hay ngay dòng sau nhãn "Ngày sinh / Date of birth" (20/11/2026,
     người dùng: đơn có cột năm sinh — quét thẻ không đọc được mã QR thì ô Năm sinh trống) → '' khi không thấy."""
     from ocr.extract import fold
     for i, d in enumerate(dong):
-        if NHAN_NGAY_SINH_RE.search(fold(d)):
+        if BIRTH_DATE_LABEL_RE.search(fold(d)):
             for u in dong[i:i + 2]:
-                m = _NGAY_RE.search(u)
+                m = _DATE_RE.search(u)
                 if m:
                     ng, th, nam = (int(x) for x in re.split(r'\s*/\s*', m.group(0)))
                     return f'{ng:02d}/{th:02d}/{nam}' if 1 <= ng <= 31 and 1 <= th <= 12 and 1900 <= nam <= 2100 else ''
@@ -1190,7 +1190,7 @@ def tach_chu(dong, ten_mrz=''):
     dong = [str(d) for d in dong]
     so, i_so = '', -1
     for i, d in enumerate(dong):
-        so = _so_trong(d)
+        so = _number_in(d)
         if so:
             i_so = i
             break
@@ -1198,30 +1198,30 @@ def tach_chu(dong, ten_mrz=''):
     if ten_mrz:
         for d in dong:
             u = d.split(':', 1)[1] if ':' in d else d
-            if _la_ten(u) and _gon_ten(u) == ten_mrz:
+            if _is_name(u) and _compact_name(u) == ten_mrz:
                 ten = ' '.join(u.split())
                 break
     if not ten:
         for i, d in enumerate(dong):
-            if NHAN_TEN_RE.search(fold(d)):
+            if NAME_LABEL_RE.search(fold(d)):
                 sau = d.split(':', 1)[1] if ':' in d else ''
                 for u in [sau, *dong[i + 1:i + 3]]:
-                    if _la_ten(u):
+                    if _is_name(u):
                         ten = ' '.join(u.split())
                         break
                 break
     if not ten and i_so >= 0:
         for d in dong[i_so + 1:]:
-            if _NGAY_RE.search(d):
+            if _DATE_RE.search(d):
                 break
-            if _la_ten(d) and not re.search(r'CĂN CƯỚC|CÔNG DÂN|VIỆT NAM|CỘNG HÒA|IDENTITY', d.upper()):
+            if _is_name(d) and not re.search(r'CĂN CƯỚC|CÔNG DÂN|VIỆT NAM|CỘNG HÒA|IDENTITY', d.upper()):
                 ten = ' '.join(d.split())
                 break
-    ten = _sua_ho(ten) if ten else ''
-    return {'so': so, 'ho_ten': ten, 'ngay_sinh': _ngay_sinh_chu(dong), 'nguon': 'ocr'} if so or ten else None
+    ten = _fix_surname(ten) if ten else ''
+    return {'so': so, 'ho_ten': ten, 'ngay_sinh': _birth_date_in_text(dong), 'nguon': 'ocr'} if so or ten else None
 
 
-def _dong_ocr(jpeg):
+def _ocr_lines(jpeg):
     """RapidOCR các dòng chữ của một mặt thẻ → [chuỗi] hoặc None (thiếu RapidOCR / ảnh rỗng / OCR hỏng)."""
     from ocr import toa_do
     if not jpeg or not toa_do.co_rapidocr():
@@ -1234,13 +1234,13 @@ def _dong_ocr(jpeg):
 
 def doc_chu(jpeg, ten_mrz=''):
     """RapidOCR chữ in của mặt trước → tach_chu hoặc None (thiếu RapidOCR / không thấy gì)."""
-    dong = _dong_ocr(jpeg)
+    dong = _ocr_lines(jpeg)
     return tach_chu(dong, ten_mrz) if dong else None
 
 
 def doc_mrz(jpeg):
     """RapidOCR vùng MRZ của mặt sau → tach_mrz hoặc None."""
-    dong = _dong_ocr(jpeg)
+    dong = _ocr_lines(jpeg)
     return tach_mrz(dong) if dong else None
 
 

@@ -384,13 +384,13 @@ def xoa_theo_yeu_cau(phien, ai, db_id, ma, ly_do):
         r.may, r.ghi_chu, r.trang_thai = {}, DELETED_NOTE, _removed_status()
         r.phien_ban, r.sua_luc = r.phien_ban + 1, func.now()
     for s in phien.execute(select(MODELS.TheoDoiThua).where(MODELS.TheoDoiThua.id.in_(t['so']))).scalars():
-        for c, v in TRACKING._tu_dong({c: v for c, v in s.gia_tri.items() if c not in TRACKER_PERSONAL_COLUMNS}).items():
+        for c, v in TRACKING._row_values({c: v for c, v in s.gia_tri.items() if c not in TRACKER_PERSONAL_COLUMNS}).items():
             setattr(s, c, v)                                # gia_tri + khóa tìm / hai ô lọc tính lại
         s.phien_ban, s.sua_luc = s.phien_ban + 1, func.now()
     key_fn = _khoa()
     for s in phien.execute(select(MODELS.TheoDoiThua).where(MODELS.TheoDoiThua.id.in_(t['so_chung']))).scalars():
         values = _remove_code_from_tracker(s.gia_tri, t['k'], key_fn)       # dòng có cả mã hồ sơ khác: chỉ bỏ mã này, dữ liệu của hồ sơ kia giữ
-        for c, v in TRACKING._tu_dong(values).items():
+        for c, v in TRACKING._row_values(values).items():
             setattr(s, c, v)
         s.phien_ban, s.sua_luc = s.phien_ban + 1, func.now()
     phien.execute(update(MODELS.DaLamDong).where(MODELS.DaLamDong.id.in_(t['da_lam'])).values(chu=None, dia_chi=None))

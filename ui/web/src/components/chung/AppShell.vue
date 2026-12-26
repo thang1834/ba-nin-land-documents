@@ -37,7 +37,7 @@ import { chonDiaBanDau, chuyenPhienCu, GOC_WEB, khoiDongWeb, napNguoiWeb, nguCan
 import { ganToast } from '../../api/thong-bao'
 import { chayLuu, laPhimHoi, moHopPhim, phimTrang, useBatPhim } from '../../api/phim-trang'
 import { hienPhim, PHIM_CHUNG_K, PHIM_NHAY_TRANG } from '../../api/bang-phim'
-import { datNguCanh, trangCuaDuong, trangThai } from '../../api/trang-thai'
+import { datNguCanh, tenNhomTrang, tenTrang, trangCuaDuong, trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
 import ChonDiaBanWeb from './ChonDiaBanWeb.vue'
 import DangNhapWeb from './DangNhapWeb.vue'
@@ -84,10 +84,10 @@ const nhomTim = computed(() => {
     onSelect: () => { moTim.value = false; p.chay!() } }))
   if (lenh.length) out.push({ id: '_trang_nay', label: chu('vo.trang_nay'), items: lenh })
   for (const t of dsTrang.value) {
-    const muc: MucTim = { label: t.tieu_de, khong_dau: khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan, kbds: hienPhim(PHIM_NHAY_TRANG[t.ma] ?? []) }
+    const muc: MucTim = { label: tenTrang(t), khong_dau: khongDau(tenTrang(t)) + ' ' + khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan, kbds: hienPhim(PHIM_NHAY_TRANG[t.ma] ?? []) }
     const n = out.find(x => x.id === t.nhom)
     if (n) n.items.push(muc)
-    else out.push({ id: t.nhom, label: t.nhom, items: [muc] })
+    else out.push({ id: t.nhom, label: tenNhomTrang(t), items: [muc] })
   }
   return out
 })
@@ -252,7 +252,7 @@ function taiLai() {
       </UEmpty>
       <RouterView v-else-if="sanSang" />
     </main>
-    <HopPhimTat v-if="sanSang" v-model:mo="moHopPhim" :ds-trang="dsTrang" :ten-trang="trang?.tieu_de" />
+    <HopPhimTat v-if="sanSang" v-model:mo="moHopPhim" :ds-trang="dsTrang" :ten-trang="trang ? tenTrang(trang) : undefined" />
     <UModal v-if="coTim" v-model:open="moTim" :title="chu('vo.tim_trang')" :description="chu('vo.tim_trang_mo_ta')"
             :ui="{ content: 'sm:max-w-xl' }">
       <template #content>

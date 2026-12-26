@@ -22,10 +22,10 @@ def danh_sach_trang(bdir, row):
     Dòng đơn ĐKĐĐ (ocr/don_dkdd.la_dong_ddk): file "GCN" là đơn → nhãn 'Đơn ĐKĐĐ 1/2', file GT là CCCD → 'CCCD 1/2'."""
     out = []
     for kind, field in (('gcn', '_file_gcn'), ('gt', '_file_gt')):
-        pgs = [(f, p, n) for f in tach_file(row.get(field, '')) for p, n in images.page_images(bdir, f, row.get('_ma_ho_so', ''))]
-        ten = nhan_loai(row, kind)
-        for i, (f, p, page) in enumerate(pgs, 1):
-            out.append({'kind': kind, 'file': f, 'path': p, 'page': page, 'label': f'{ten} {i}/{len(pgs)}', 'k': f'{f}#{page}'})
+        pages = [(f, p, n) for f in tach_file(row.get(field, '')) for p, n in images.page_images(bdir, f, row.get('_ma_ho_so', ''))]
+        label = nhan_loai(row, kind)
+        for i, (f, p, page) in enumerate(pages, 1):
+            out.append({'kind': kind, 'file': f, 'path': p, 'page': page, 'label': f'{label} {i}/{len(pages)}', 'k': f'{f}#{page}'})
     return out
 
 

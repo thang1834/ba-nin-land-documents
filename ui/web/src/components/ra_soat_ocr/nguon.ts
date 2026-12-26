@@ -11,6 +11,7 @@ import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import type { TrangAnh, ViTriO } from '../chung/ImageViewer.vue'
 import type { DongRs, NhapForm } from './ra-soat'
 import { gocXoay, xoayAnh } from './xoay-anh'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 /** ten: tên có dấu theo thôn ("Rà soát An Đức", "Đơn ĐKĐĐ An Đức" — config.ten_phien), không có thì hiện mã. */
 export interface Phien { ma: string; ten?: string; xong: boolean; bang: string[] }
@@ -99,7 +100,7 @@ export interface NguonRaSoat {
 
 // ------------------------------------------------------------------------------------------------ máy chủ trung tâm
 export const CHE_DO_TRUNG_TAM = 'trung_tam'
-export const CAU_CHUA_CO_PHIEN = 'Địa bàn này chưa có phiên OCR nào — chờ quản trị viên đẩy dữ liệu lên.'
+export const CAU_CHUA_CO_PHIEN: KhoaChu = 'rs.chua_co_phien'
 /** Số ảnh trang nhớ dạng URL blob (ảnh cũ nhất bị bỏ trước): đủ cho hồ sơ đang xem + hồ sơ kế tải trước, không phình bộ nhớ. */
 export const SO_ANH_NHO = 120
 
@@ -134,14 +135,14 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonRaSoat {
       const ds = id === null ? [] : await trungTam.get<PhienTt[]>(`/api/v1/dia-ban/${id}/phien-ocr`)
       idPhien.clear()
       for (const p of ds) idPhien.set(p.ma, p.id)
-      return { che_do: CHE_DO_TRUNG_TAM, phien: ds.map(p => ({ ma: p.ma, ten: p.ten, xong: true, bang: p.bang.map(b => b.ten) })), cau: CAU_CHUA_CO_PHIEN,
+      return { che_do: CHE_DO_TRUNG_TAM, phien: ds.map(p => ({ ma: p.ma, ten: p.ten, xong: true, bang: p.bang.map(b => b.ten) })), cau: chu(CAU_CHUA_CO_PHIEN),
         chi_ra_soat: false, huong_dan: '' }
     },
     async bang(phien, bang) {
       const r = await trungTam.get<BangTt>(`/api/v1/phien-ocr/${idPhien.get(phien) ?? 0}/ra-soat`, { bang: bang || undefined })
       // phien_ban của BẢNG không dùng ở nguồn này (khóa theo dòng — mỗi dòng có phien_ban riêng); trang chỉ dùng nó làm khóa nạp ảnh
       return { ...r, phien: r.phien.ma, phien_id: r.phien.id, phien_ban: CHE_DO_TRUNG_TAM, che_do: CHE_DO_TRUNG_TAM,
-        cau_trong: r.dong.length ? '' : 'Bảng rà soát này chưa có dòng nào.', so_nen: r.so_nen ?? null }
+        cau_trong: r.dong.length ? '' : chu('rs.bang_trong'), so_nen: r.so_nen ?? null }
     },
     async trangAnh(_b, d) {
       const r = await trungTam.get<{ trang: TrangAnh[]; vi_tri: Record<string, ViTriO> }>(`/api/v1/ra-soat-dong/${idCua(d)}/trang-anh`)

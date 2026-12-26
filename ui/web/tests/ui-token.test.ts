@@ -1150,12 +1150,13 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     expect(noiDung).not.toMatch(/(?:^|[^-a-z])(?:top|left|right|bottom):[^;}{"']*-?\d+px/)
     // 8 khai báo opacity lẻ (6 file): 60/75 mỗi giá trị 2 chỗ,
     // 30/40/45/50 mỗi giá trị 1 chỗ; opacity 0/1 giữ nguyên.
+    // Đợt 46 thêm lớp opacity-[var(--gtdd-do-mo-30)] ×3 và -50 ×1.
     expect(noiDung).not.toMatch(/opacity:\s*0?\.\d/)
     const choDung: Record<string, number> = {
       'khoang-9': 8, 'khoang-11': 1, 'khoang-40': 12,
       'khoang-116': 1, 'khoang-am-2': 3,
-      'do-mo-30': 1, 'do-mo-40': 1, 'do-mo-45': 1,
-      'do-mo-50': 1, 'do-mo-60': 2, 'do-mo-75': 2,
+      'do-mo-30': 4, 'do-mo-40': 1, 'do-mo-45': 1,
+      'do-mo-50': 2, 'do-mo-60': 2, 'do-mo-75': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -1587,7 +1588,7 @@ describe('token canvas/đo chữ JS (#1049 đợt 30)', () => {
     expect(banDo).not.toMatch(/ctx\.font = '/)
     expect(banDo).not.toContain('ctx.lineWidth = 3')
     expect(banDo).toContain('ctx.font = PHONG_SO_THUA')
-    expect(banDo).toContain('ctx.measureText(chu).width / 2 + LE_NHAN_TO')
+    expect(banDo).toContain('ctx.measureText(nhanTo).width / 2 + LE_NHAN_TO')
   })
 
   it('hằng số đo chữ/cột lưới khai đúng giá trị cũ và được dùng', () => {
@@ -2152,5 +2153,105 @@ describe('điểm ngắt một mốc (#1049 đợt 44)', () => {
     // matchMedia phía JS dùng cùng mốc màn hẹp
     expect(doc('src', 'components', 'chung', 'man-hep.ts'))
       .toContain("export const MOC_HEP = '(max-width: 859px)'")
+  })
+})
+
+// Rà soát cuối (#1049 đợt 45): quét toàn bộ src khẳng định không còn
+// literal giao diện ngoài hai nơi khai một chỗ — token CSS ở
+// assets/main.css và màu dữ liệu JS ở mau-du-lieu.ts. Điểm ngắt
+// @media/@container là ngoại lệ duy nhất (đợt 44: điều kiện CSS
+// không nhận var(), đã khoá kiểm kê riêng ở trên).
+describe('rà soát toàn src không còn literal giao diện (#1049 đợt 45)', () => {
+  const goc = join(__dirname, '..', 'src')
+  const tep: { duong: string; ma: string }[] = []
+  const quet = (thuMuc: string) => {
+    for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+      const duong = join(thuMuc, muc.name)
+      if (muc.isDirectory()) quet(duong)
+      else if (/\.(vue|css|ts)$/.test(muc.name))
+        tep.push({ duong, ma: readFileSync(duong, 'utf8') })
+    }
+  }
+  quet(goc)
+  const boChuThich = (ma: string) => ma
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\/[^\n]*/g, '')
+
+  it('.vue/.css ngoài main.css không còn literal độ dài/tỉ lệ/thời gian', () => {
+    const loi: string[] = []
+    for (const { duong, ma } of tep) {
+      if (!/\.(vue|css)$/.test(duong) || duong.endsWith(join('assets', 'main.css'))) continue
+      for (const dong of boChuThich(ma).split('\n')) {
+        if (/@(?:media|container)\b/.test(dong)) continue
+        const trung = dong.match(/(?<![\w-])\d+(?:\.\d+)?(?:px|rem|em|dvh|svh|vh|vw|%|ms|deg|fr)\b/g)
+        if (trung) loi.push(`${duong}: ${trung.join(', ')}`)
+        if (/\b(?:z-index|opacity|font-weight):\s*\d/.test(dong))
+          loi.push(`${duong}: ${dong.trim()}`)
+      }
+    }
+    expect(loi).toEqual([])
+  })
+
+  it('.ts/.vue ngoài mau-du-lieu.ts không còn hex/rgba/hsla viết thẳng', () => {
+    const loi: string[] = []
+    for (const { duong, ma } of tep) {
+      if (!/\.(ts|vue)$/.test(duong) || duong.endsWith('mau-du-lieu.ts')) continue
+      const trung = ma.match(/['"`]#[0-9a-fA-F]{3,8}['"`]|['"`](?:rgba?|hsla?)\(/g)
+      if (trung) loi.push(`${duong}: ${trung.join(', ')}`)
+    }
+    expect(loi).toEqual([])
+  })
+
+  it('lớp arbitrary Tailwind đều qua var(--…), trừ data-*/inherit', () => {
+    const loi: string[] = []
+    for (const { duong, ma } of tep) {
+      if (!duong.endsWith('.vue')) continue
+      for (const lop of ma.match(/[a-zA-Z-]+-\[[^\]]+\]/g) ?? [])
+        if (!lop.includes('var(--') && !lop.startsWith('data-') && !lop.endsWith('[inherit]') && !lop.endsWith('[length:inherit]'))
+          loi.push(`${duong}: ${lop}`)
+    }
+    expect(loi).toEqual([])
+  })
+})
+
+// Lớp Tailwind bare-value còn lại (#1049 đợt 46): z-*/opacity-*/rotate-*/
+// ring-<số> không qua thang @theme nên đổi sang lớp arbitrary qua token
+// --gtdd-*; tracking-tight/leading-tight ánh xạ @theme sang token.
+describe('lớp bare-value Tailwind qua token (#1049 đợt 46)', () => {
+  it('token đợt 46 khai đúng giá trị mặc định cũ, @theme ánh xạ tracking/leading', () => {
+    for (const [ten, gia] of Object.entries({
+      '--gtdd-tang-goi-y-anh': '10',
+      '--gtdd-tang-ky-toan-man': '60',
+      '--gtdd-xoay-180': '180deg',
+      '--gtdd-vong-0': '0px',
+      '--gtdd-vong-2': '2px',
+      '--gtdd-gian-chu-chat': '-0.025em',
+      '--gtdd-dong-1-25': '1.25',
+    }))
+      expect(mainCss).toContain(`${ten}: ${gia};`)
+    expect(mainCss).toContain('--tracking-tight: var(--gtdd-gian-chu-chat);')
+    expect(mainCss).toContain('--leading-tight: var(--gtdd-dong-1-25);')
+  })
+
+  it('toàn src không còn lớp z-/opacity-/rotate-/ring-<số> viết thẳng', () => {
+    const goc = join(__dirname, '..', 'src')
+    const loi: string[] = []
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(/(?<![\w-])(?:z|opacity|rotate|ring)-\d+\b/g) ?? [])
+            loi.push(`${duong}: ${trung}`)
+        }
+      }
+    }
+    quet(goc)
+    expect(loi).toEqual([])
   })
 })

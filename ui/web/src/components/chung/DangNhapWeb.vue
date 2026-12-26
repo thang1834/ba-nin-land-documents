@@ -108,7 +108,7 @@ onMounted(async () => {
         <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('dn.chon_gmail_app') }}</p>
       </template>
       <template v-else>
-        <div ref="oNut" class="gtdd-dnw__nut" :class="{ 'opacity-50 pointer-events-none': dangVao }" />
+        <div ref="oNut" class="gtdd-dnw__nut" :class="{ 'opacity-[var(--gtdd-do-mo-50)] pointer-events-none': dangVao }" />
         <p v-if="dang" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dn.dang_tai_nut') }}</p>
         <p v-if="dangVao" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dn.dang_dang_nhap') }}</p>
         <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loi" />

@@ -1,4 +1,5 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thuần TS, có test Vitest): lọc, điều hướng theo ID, nhãn ô chọn, thống kê, chuẩn ngày
+import { chu } from '../../ngon-ngu'
 // khi dán vào ô J, kho nháp theo dòng, phím đặt trạng thái. Quy tắc giá trị ghi bảng do MÁY CHỦ làm (05 rủi ro 2) — ở đây chỉ hiển thị / điều hướng.
 
 export const CHUA = 'Chưa kiểm'
@@ -45,23 +46,23 @@ export function dongKeId(view: DongRs[], idx: number): string | null {
 
 /** "tờ T / thửa U" của dòng cho nhãn ô chọn Dòng: T, U (theo GCN); cả hai trống thì V / W (BĐĐC); trống cả → ''. */
 export function toThua(r: DongRs): string {
-  const chu = (c: string) => String(r[c] ?? '').trim()
-  const [to, thua] = chu('T') || chu('U') ? [chu('T'), chu('U')] : [chu('V'), chu('W')]
-  return [to && `tờ ${to}`, thua && `thửa ${thua}`].filter(Boolean).join(' / ')
+  const o = (c: string) => String(r[c] ?? '').trim()
+  const [to, thua] = o('T') || o('U') ? [o('T'), o('U')] : [o('V'), o('W')]
+  return [to && chu('rs.to_so', { to }), thua && chu('rs.thua_so', { thua })].filter(Boolean).join(' / ')
 }
 
 // 12/11/2026: nhãn Dòng thêm "tờ T / thửa U" (hồ sơ một người nhiều thửa: các mục hết trùng tên) và hậu tố khi dòng còn nháp chưa lưu
 export const HAU_TO_NHAP = ' ✎ chưa lưu'
 export function nhanDong(r: DongRs, chuaLuu = false): string {
   const tt = toThua(r)
-  return `${MAU[r.muc] ?? '⚪'} ${r._id} — ${(r.H as string) || '(chưa có tên)'} — ${tt ? `${tt} — ` : ''}${r._trang_thai}${chuaLuu ? HAU_TO_NHAP : ''}`
+  return `${MAU[r.muc] ?? '⚪'} ${r._id} — ${(r.H as string) || chu('rs.chua_co_ten')} — ${tt ? `${tt} — ` : ''}${r._trang_thai}${chuaLuu ? chu('rs.chua_luu_hau') : ''}`
 }
 
 // 12/11/2026: `daLam` = mã có trong danh sách đã làm (Biểu 1 — Bước 5 không xuất) → hậu tố "· đã làm"; chỉ hiển thị, người kiểm quyết
 export function nhanHoSo(ma: string, rows: DongRs[], dangXem: boolean, daLam = false): string {
   const muc = rows.map(r => r.muc).sort((a, b) => THU_TU_MUC.indexOf(a) - THU_TU_MUC.indexOf(b))[0] ?? ''
   const xong = rows.filter(r => ttHien(r._trang_thai) !== CHUA).length
-  return `${dangXem ? '👉 ' : ''}${MAU[muc]} ${ma} — ${rows.length} dòng · ${xong}/${rows.length} đã kiểm${daLam ? ' · đã làm' : ''}`
+  return `${dangXem ? '👉 ' : ''}${MAU[muc]} ${chu('rs.nhan_ho_so', { ma, n: rows.length, xong })}${daLam ? chu('rs.da_lam_hau') : ''}`
 }
 
 /** {mã hồ sơ: [vị trí trong view]} theo thứ tự xuất hiện. */
@@ -230,9 +231,9 @@ export function dongConNhap(kho: KhoNhap, rows: DongRs[], khoa: (d: DongRs) => s
 export function cauRoiTrang(ds: [string, number][]): string {
   if (!ds.length) return ''
   const n = ds.reduce((s, [, k]) => s + k, 0)
-  const o = ds.length === 1 ? `dòng ${ds[0]![0]}`
-    : `${ds.length} dòng (${ds.slice(0, 5).map(([id]) => id).join(', ')}${ds.length > 5 ? ', …' : ''})`
-  return `Còn ${n} ô chưa lưu ở ${o} — rời trang thì các ô này mất.`
+  const o = ds.length === 1 ? chu('rs.roi_trang_dong', { id: ds[0]![0] })
+    : chu('rs.roi_trang_nhieu', { n: ds.length, ds: ds.slice(0, 5).map(([id]) => id).join(', ') + (ds.length > 5 ? ', …' : '') })
+  return chu('rs.roi_trang', { n, o })
 }
 
 /** Số điều kiện của bộ lọc đang khác mặc định (trạng thái chỉ Chưa kiểm · mọi hồ sơ · không lọc dòng thiếu) → số trên nút Bộ lọc

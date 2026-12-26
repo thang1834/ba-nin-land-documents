@@ -3,6 +3,7 @@
 // cuối đang xem — noiNhatKy), đổi sang nhật ký cuối khi việc xong. Đổi việc (id khác / null) thì bỏ phần cũ, đọc lại từ đầu.
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
+import { chu } from '../../ngon-ngu'
 import { dangMo, nhatKyViec, NHIP_HOI_MS, noiNhatKy, sauNhatKy, type DongNhatKy, type ViecTho } from './may-tho'
 
 export function useNhatKyViec(lay: () => ViecTho | null) {
@@ -22,12 +23,12 @@ export function useNhatKyViec(lay: () => ViecTho | null) {
       const r = await nhatKyViec(v.id, sauNhatKy(nk.value))
       if (l !== luot) return
       nk.value = noiNhatKy(nk.value, r)
-      trangThai.value = r.trang_thai === 'dang_lam' ? `Đang làm${r.tien_do ? ` ${r.tien_do}%` : ''}${r.thong_bao ? ` — ${r.thong_bao}` : ''}` : ''
+      trangThai.value = r.trang_thai === 'dang_lam' ? `${chu('vmt.dang_lam')}${r.tien_do ? ` ${r.tien_do}%` : ''}${r.thong_bao ? ` — ${r.thong_bao}` : ''}` : ''
       loi.value = ''
       mo = r.trang_thai === 'cho' || r.trang_thai === 'dang_lam'
     } catch (e) {
       if (l !== luot) return
-      loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được nhật ký.'
+      loi.value = e instanceof LoiApi ? e.loi : chu('vmt.loi_doc_nhat_ky')
     }
     if (l === luot && mo && lay()) hen = setTimeout(() => { void nap() }, NHIP_HOI_MS)
   }

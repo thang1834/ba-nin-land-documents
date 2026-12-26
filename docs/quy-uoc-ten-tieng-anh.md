@@ -1486,6 +1486,598 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 151 (27/12/2026):
+   `ui/core/tracker_io.py` +
+   `nhap_don_form.py` + `don_phien.py`, định
+   danh nội bộ sang tiếng Anh (hàm `_text`/
+   `matches`/`_write_tracker`, hằng
+   `_NUMBER_RE`/`_DIGITS_RE`/`_WRITE_LOCK`,
+   biến `record`/`certificate_filter`/
+   `form_filter`/`filter_value`/`submitted`/
+   `code`/`session`/`column`/`descending`/
+   `keyed`/`filled`/`headers`/`header`/
+   `records`/`changed`/`header_map`/
+   `row_by_key`/`stamp`; hằng `CONTROL_RE`/
+   `_LAND_CODE_RE`, hàm `_tidy`, biến `body`/
+   `texts`/`exact_date`/`parsed_date`/
+   `warnings`/`summary`/`is_open`/`step1`/
+   `has_step1`/`items`/`parts`/`documents`/
+   `unconverted`/`extra_documents`; hàm
+   `_field`/`_parse_date`/`key`, biến
+   `parcels`/`since`/`form`/`number`/`source`/
+   `tracker_matches`/`record`/`hamlet`/
+   `locality`/`session`/`batch`/
+   `commune_code`/`source_dir`/`folder`/
+   `pdf_names`/`result_dir`/`now`/
+   `old_manifest`/`old_summary`/`run`/
+   `environment`/`manifest`/`all_entries`/
+   `all_groups`/`summary`/`tables`/
+   `new_entry`/`card_entry`/`old_rows`/`note`/
+   `changes`/`certificate`/`destination`/
+   `temp`/`root`). Tên file, hàm/hằng/lớp
+   công khai (`KEY`/`COT_TIM`/`TEN_SHEET`/
+   `AN_MAC_DINH`/`LOC_NOP`/`COT_MO_HO_SO`/
+   `COT_KIEM_TRA`/`khoa_tim`/`da_nop_gcn`/
+   `khop_loc_nop`/`khoa_sap`/`sap_xep`/
+   `check_rules`/`load`/`diff`/`validate`/
+   `apply_changes`/`DoiNgoai`…,
+   `Chu`/`SO_THANH_VIEN_TOI_DA`/
+   `CANH_BAO_*`/`LoiForm`/`Thua`/`DuLieu`/
+   `DonForm`/`sach`/`chuan_bi`/`canh_bao_anh`/
+   `gan_anh`/`trang_thai_phien`/
+   `dien_tich_don`/`ket_qua_thua`/`thong_bao`/
+   `MAU_DIEN_THOAI`/`CHI_NAM`/
+   `la_don_dien_thoai`/`_loai` (test gọi trực
+   tiếp)/`form_dien_thoai`,
+   `GHI_CHU_NHAP_DON`/`NGUON`/`LoiGhiPhien`/
+   `don_tu_form`/`nguoi_tu_cccd`/
+   `dung_ho_so`/`ghi_phien`/`bo_sung_gt`/
+   `thay_don`), tham số kwarg
+   (`hoac`/`thieu`/`goc`/`hen_so`…), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_tracker_io.py`/
+   `test_nhap_don_form_dien_thoai.py`/
+   `test_nhap_don.py`.
+   Đợt 152 (27/12/2026):
+   `ui/core/paths.py` + `tien_do_hien.py`,
+   định danh nội bộ sang tiếng Anh (hàm
+   `_map_set`, hằng `_FOLDER_PICKER_CODE`,
+   biến `folder`/`entry`/`result`/`inferred`/
+   `step1_file`/`code`/`info`/`key`/`names`/
+   `base_dir`/`commune`/`seen`/`units`/
+   `session`/`command`/`chosen`/`resolved`/
+   `proc`/`lines`/`line`; hàm `_bar`/
+   `_latest_report`/`total_of`, biến
+   `present`/`kinds`/`kind_name`/`has_register`/
+   `step1_hint`/`register_hint`/`totals`/
+   `classification`/`table`/`chart`/`by_sheet`/
+   `old_hamlets`/`hamlets`/`with_work`/`names`/
+   `result`/`is_step1`/`events`/`grouped`/
+   `snapshots`/`metrics`/`label`/`unit`/`row`/
+   `progress_cols`/`summary`/`hamlet_rows`/
+   `declared_2026`/`declared_2027`/`inside`/
+   `rows`/`remaining`/`with_declaration`/
+   `grand_total`/`extra_tables`/`recalc`/
+   `formula_errors`). Tên file, hàm/hằng
+   công khai (`ROOT`/`SCRIPTS`/`PYTHON`/
+   `load_script`/`co_dia_ban`/`thu_muc_dot`/
+   `list_raw_excel`/`tdp_cua_dot`/`tdp_tu_log`/
+   `list_dot`/`list_tdp`/`tdp_hien`/`list_thon`/
+   `so_ho_so_thon`/`goi_y_thon`/`tdp_loc`/
+   `list_runs`/`list_batches`/`list_ra_soat`/
+   `don_vi_ocr`/`don_vi_trung_phien`/
+   `tinh_trang_ddk`/`tinh_trang_don_vi`/
+   `bo_ban_do`/`sap_xep_to`/`list_ban_do`/
+   `list_to_dia_ban`/`mo_thu_muc`/`chon_thu_muc`/
+   `tracker_path`/`rel`/`_PHIEN_BAN` (test
+   monkeypatch trực tiếp)/`phien_ban_ma`,
+   `CAU_CHUA_CO_KQ`/`CHUA_GAN`/`MAU_XAM`/
+   `MAU_TRANG_THAI`/`LOAI_PHIEN`/`so`/`ty_le`/
+   `gio`/`thua_b1`/`bieu_do`/`o_so`/`thanh`/
+   `phan_loai`/`theo_to`/`thon`/`phien`/
+   `theo_thoi_gian`/`them_moc`/
+   `COT_SO_BAO_CAO`/`MA_NGOAI`/`bao_cao_ngay`/
+   `tom_tat_bao_cao_ngay`/`dong_dia_ban`/
+   `than_dia_ban`), tham số kwarg, khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_ui_core.py`/`test_tien_do*.py`.
+   Đợt 154 (27/12/2026):
+   `ui/core/chia_gop_ra_soat.py` +
+   `phieu_ke_thua.py`, định danh nội bộ
+   sang tiếng Anh (hàm `_row_key`, hằng
+   `_MANUAL_ROW_RE`/`_LOG_DIR`, biến
+   `numeric`/`result`/`code`/`data`/`name`/
+   `safe_name`/`seen_names`/`owner_of`/
+   `dropped`/`kept`/`runs`/`hidden_ws`/
+   `lines`/`head`/`assignments`/`split_id`/
+   `prefix`/`people`/`temp`/`row_count`/
+   `zip_name`/`missing`/`record_dir`/
+   `person`/`backup_dir`/`kind`/`order`/
+   `main_manual`/`cells`/`added`/`deleted`/
+   `warnings`/`source`/`scope`/`base`/
+   `base_no_id`/`seen`/`outside`/`gone`/
+   `unknown`/`dup_ids`/`already`/`changed`/
+   `item`/`key`/`present`/`absent`/
+   `cell_list`/`distinct`/`main_changed`/
+   `delete_list`/`owner_names`/`new_rows`/
+   `new_row`/`cell_count`/`has_status`/
+   `reason`/`plan`; hàm `_raw`/
+   `_tidy_number`/`_make_row`/`_crop_row`/
+   `_fold_text`/`_read_rapidocr`/`_merge`,
+   hằng `_SHEET_RE`/`_PARCEL_RE`/
+   `_VALID_NUMBER_RE`, biến `first`/
+   `cell_props`/`start`/`end`/`row`/`name`/
+   `section`/`style`/`center`/`width`/
+   `height`/`scale`/`raw`/`suspect`/`items`/
+   `tmp_dir`/`answered`/`layout`/`box`/
+   `images`/`same_row`/`headers`/
+   `centers_mm`/`missing`/`sheet_x`/
+   `parcel_x`/`half`/`top`/`sheet_left`/
+   `mid`/`parcel_right`/`marks`/`steps`/
+   `offset`/`nearest`/`column`/
+   `suspect_cols`/`by_stt`/`remaining`/
+   `rows`/`sources`/`llm_state`/
+   `still_suspect`/`ask`/`result`/
+   `rapid_failed`/`replacements`/
+   `warnings`/`has_rapid`). Tên file,
+   hàm/hằng/lớp công khai (`TAB_CHIA`/
+   `THU_MUC`/`TEP_GOC`/`TEP_CHIA`/`COT_SO`/
+   `NHAN_COT`/`NGUON_GOC`/`NGUON_CHINH`/
+   `XOA`/`GIU`/`gia_tri`/`bang_nhau`/
+   `chu_hien`/`ho_so_cua_bang`/`_kiem_giao`
+   (test gọi trực tiếp)/`loc_bang`/
+   `doc_dau_chia`/`chia_phien`/
+   `cac_lan_chia`/`lan_chia_json`/
+   `danh_dau_da_gop`/`ung_vien_goc`/
+   `gio_hien`/`duong_goc`/`so_sanh`/
+   `nhan_ban`/`ket_qua_json`/`rut_gon`/
+   `chua_chon`/`ke_hoach_ghi`/`ap_dung`/
+   `ghi_nhat_ky`, `TIEU_DE`/`COT`/`RONG_MM`/
+   `CAO_DONG_MM`/`CHO_TEN`/`SO_*`/`TEP_TOI_DA`/
+   `CANH_TOI_DA`/`DIEM_ANH_TOI_DA`/
+   `SO_DONG_CAT_TOI_DA`/`LAN_LLM_TOI_DA`/
+   `PROMPT`/`PROMPT_DONG`/`LoiPhieu`/
+   `so_dong`/`tao_phieu`/`ten_file`/
+   `anh_trang`/`doc_json`/`doc_json_dong`/
+   `co_llm`/`_goi_llm` (test gọi trực
+   tiếp)/`dong_tu_khung`/`doc_khung`/
+   `doc_tep`/`doc_phieu`), tham số kwarg,
+   khóa dict/JSON, thuộc tính/kwarg gọi ra
+   ngoài, câu lỗi và hành vi giữ nguyên;
+   selector khớp `test_chia_gop_ra_soat.py`/
+   `test_phieu_ke_thua.py`.
+   Đợt 153 (27/12/2026):
+   `ui/core/quan_tri_dia_ban.py` +
+   `commands.py`, định danh nội bộ sang
+   tiếng Anh (hằng `ARCHIVE_DIR`/
+   `PROVINCE_FILE`/`NAME_CHARS`, hàm
+   `_sheet_key`, biến `paths_map`/
+   `records_dir`/`sessions_dir`/
+   `record_count`/`declaration`/`address`/
+   `province`/`commune`/`source`/`dest`/
+   `by_sheet`/`hamlet`/`shared`/
+   `unassigned`/`notes`/`sorted_sheets`/
+   `number`/`offset`/`by_set`/`set_name`/
+   `by_key`/`errors`/`by_hamlet`/`sheets`/
+   `hamlet_name`/`result`/`locality`/
+   `old_province`/`old_level`/
+   `new_province`/`data`/`data_dir`/
+   `province_file`/`temp`/`code`/`sheets`/
+   `map_set`/`json_dir`/`found`/
+   `session_paths`/`classification_file`/
+   `tdp_name`/`seen`/`found_name`/
+   `records_base`/`commune_code`/
+   `candidates`/`candidate`/`char`/`old`/
+   `new_value`/`new_hamlet`/`existing`/
+   `pairs`/`row`/`key_set`/`items`/
+   `renamed`/`names`/`sheets_by_name`/
+   `sheet_errors`/`old_by_name`/`has_old`/
+   `old_row`/`old_name`/`remaining_keys`/
+   `duplicates`/`warnings`/
+   `province_level`/`commune_name`; hằng
+   `STEP1_SESSION_CODE`/
+   `OCR_CONNECTION_SECONDS`/
+   `OWNER_FILTERS`, hàm `_add_opt`/
+   `_normalize_params`, biến
+   `_ocr_connection_cache`/`step`/`steps`/
+   `index`/`arg`/`flow`/`config`/`unit`/
+   `is_ddk`/`by_tdp`/`seen`/`session_code`/
+   `tdp_name`/`suggested`/`entry`/
+   `normalize_tdp`/`cache_key`/`provider`/
+   `cached`/`skipped`/`total`/`done_count`/
+   `retry_count`/`pending_count`/
+   `unfinished_count`/`record_id`/
+   `skipped_note`/`retry_note`/
+   `unfinished`/`sessions`/`retryable`/
+   `result`/`to_run`/`done_map`/`wanted`/
+   `raw`/`chosen`/`chosen_id`/
+   `stat_boxes`/`run_count`/`key`/
+   `warning`/`by_old_hamlet`/`kind_label`/
+   `classification_dir`/`sheets_by_hamlet`/
+   `owner_label`/`missing`/`hamlet`/
+   `pattern`/`mismatch`/`session_codes`/
+   `review_path`). Tên file, hàm/hằng công
+   khai (`so_lieu`/`cat`/`ghi_chu_to`/
+   `nguon_to`/`bang_to`/`to_thon_tu_bang`/
+   `doi_tinh`/`tinh_path`/`doc_tinh`/
+   `ds_tinh_rieng`/`luu_tinh`/`tao_tinh`/
+   `so_ho_so_thon`/`to_da_doc`/
+   `tdp_buoc_1`/`goi_y_thon`/`CAU_TEN_SAI`/
+   `ten_go`/`cap_doi`/`thon_doi_moi`/
+   `kiem_thon`/`dia_chi_xa`, `STAGES`/
+   `LUONG`/`LUONG_CUA_BUOC`/`nhan_buoc`/
+   `buoc_cua`/`buoc_ke`/`viec_thuoc`/
+   `don_vi_cua_viec`/`viec_tren_phien`/
+   `CAU_GHI_DE_B1`/`danh_sach_buoc_1`/
+   `tdp_theo_file`/`canh_bao_lech_tdp`/
+   `ket_noi_ocr`/`cau_don_vi`/
+   `ho_so_ocr_lai_duoc`/`tom_tat_don_vi`/
+   `tom_tat_ddk`/`build_argv`/`_build_argv`
+   (test gọi trực tiếp)/`ket_qua_duong_dan`),
+   tham số kwarg, khóa dict/JSON, thuộc
+   tính/kwarg gọi ra ngoài, câu lỗi và
+   hành vi giữ nguyên; selector khớp
+   `test_ui_core.py`/
+   `test_quan_tri_dia_ban.py`.
+   Đợt 150 (27/12/2026):
+   `ui/core/so_don.py` + `logview.py` +
+   `so_nen.py`, định danh nội bộ sang tiếng
+   Anh (hằng `_LOCK`/`_CACHE`, hàm
+   `_timestamp`/`_write_json`/`_fingerprint`/
+   `_save`/`_write_images`, biến `temp`/
+   `stamp`/`name`/`key`/`cached`/`entry`/
+   `record`/`count`/`folder`/`kept`/`kind`/
+   `data`/`path`; biến `noise`/`code`/`kind`/
+   `line`/`group`/`err_note`/`read_count`/
+   `err`; hằng `_REASONS`/`_INSTANCE`, hàm
+   `_new_state`/`_schedule`/`_fire`, thuộc
+   tính `_run`/`_snapshot_fn`/`_jobs`, biến
+   `snapshot`/`key`/`state`/`defer`/`code`/
+   `error`/`waiting`/`path`/`time`/`summary`/
+   `suffix`/`name`/`parts`/`err`). Tên file,
+   hàm/hằng/lớp công khai (`TEP`/`DA_LUU`/
+   `DA_XOA`/`TEP_ANH`/`_ID`/`KhongCo`/
+   `nhan_ngay`/`SoDon` và phương thức,
+   `classify`/`ERR_RE`/`START_RE`/
+   `_ma_cua_dong`/`nhom_ho_so`/
+   `nhom_chi_tiet`/`ten_tai`/`noi_dung_tai`/
+   `render`, `GOM_GIAY`/`GIOI_HAN_GIAY`/
+   `TOM_TAT`/`LOG`/`chot`/`_chay_script`/
+   `GhiSoNen`/`bo`/`doc_tom_tat`/
+   `cau_trang_thai`), tham số kwarg, khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_so_nen.py`/`test_log_buoc4_gon.py`/
+   `test_ui_core.py`.
+   Đợt 149 (27/12/2026):
+   `ui/core/image_viewer.py` +
+   `doi_chieu_chu.py` + `tien_trinh.py`, định
+   danh nội bộ sang tiếng Anh (biến `pages`/
+   `label`; hằng `OWNER_INFO_COLUMN`/
+   `KEEP_FILE`/`_TONE_MARKS`/`_OLD_TONE_RE`/
+   `_HONORIFIC_RE`, biến `new`/`temp`/
+   `by_parcel`/`entries`/`current`/`names`/
+   `many`/`seen`/`kind`/`hidden`/`rows`/
+   `session`; hằng `RE_PHASE`/`RE_END`/
+   `SECONDS_PER_PAGE`/`PARALLEL_PAGES`/
+   `REPORT_STALE_SECONDS`/`RE_OCR_UNIT`/
+   `RE_OCR_UNIT_SKIPPED`/
+   `RE_ALREADY_OCR_IN_SESSION`/
+   `RE_NO_NEW_CHANGED`/`RE_OCR_RETRY`, biến
+   `reports`/`reviews`/`phase`/`done`/
+   `errors`/`result`/`exit_code`/`changed`/
+   `retry`/`session`). Tên file, hàm/hằng
+   công khai (`tach_file`/`danh_sach_trang`/
+   `nhan_loai`/`SIDE`, `gon`/`chuan`/
+   `khong_dau`/`co_ten`/`kieu_lech`/
+   `khoa_giu`/`doc_giu`/`ghi_giu`/`lap_bang`/
+   `dem_lech`/`dong_ghi`/`dung_ten_don`/
+   `luc_nay`/`KIEU`, `trang_thai_dot`/
+   `bieu_tuong`/`dinh_dang_giay`/`gio_may`/
+   `doc_tien_do`/`tom_tat_log`/
+   `tom_tat_ocr_don_vi`/
+   `cau_ket_qua_ocr_don_vi`/
+   `uoc_thoi_gian_ocr`/`RE_DONE`/`RE_LOI_PY`/
+   `TEN_BUOC`/`SCRIPT_BUOC`/
+   `TRANG_THAI_BUOC`), tham số kwarg, khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_image_viewer.py`/
+   `test_tien_trinh.py`.
+   Đợt 148 (26/12/2026):
+   `ui/core/don_chu.py` + `the_pdf.py` +
+   `images.py`, định danh nội bộ sang tiếng
+   Anh (hằng `OWNER_SHEETS`/`OWNER_COLUMN`,
+   hàm lồng `write_row`, biến `old_name`/
+   `kept`/`filled`/`restored`/`rows`/`code`/
+   `row`/`before`/`result`/`session`; biến
+   `page`/`scale`/`buf`/`image`/`background`/
+   `out`/`index`/`page_obj`/`embedded`/
+   `largest`; hàm `_read_json`, biến
+   `pdf_path`/`long_side`/`ratio`/`new_path`/
+   `old_path`/`content`/`path_obj`/`data`/
+   `row`/`column`/`source`/`cells`/`box`).
+   Tên file, hàm/hằng công khai (`tinh`/
+   `cap_nhat`, `TI_LE_THE`/`trang_dau_pdf`/
+   `the_tu_gt_pdf`, `so_trang`/`page_images`/
+   `jpeg_nho`/`thumb_bytes`/`jpeg_size`/
+   `ho_so_json`/`ho_so_nguon_o`/
+   `ho_so_khung_o`/`thieu_khung`/
+   `ho_so_pages`/`page_text`/`page_rotation`/
+   `batch_dir`), tham số kwarg, khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_image_viewer.py`/`test_giai_ma.py`.
+   Đợt 147 (26/12/2026):
+   `ui/core/thong_bao.py` + `go_phien.py` +
+   `ky_bu.py`, định danh nội bộ sang tiếng
+   Anh (hằng `_PY_ERROR_RE`/`_TECHNICAL_RE`/
+   `_COMMAND_RE`/`_PATH_RE`, hàm
+   `_has_vietnamese`/`_strip_file_names`/
+   `_log_detail`/`_strip_technical_parens`;
+   `_code_key`/`_ids_of`/`_old_dir`, biến
+   `largest`/`owned`/`changes`/`source`/
+   `dest`/`old_manifest`/`manifest`/
+   `old_summary`/`summary`/`run`/`kept`/
+   `stamp`/`now`/`old_name`; hằng `EVENT`/
+   `LOCK_FILE`/`STALE_LOCK_SECONDS`, hàm
+   `_form_data`/`_lock`, biến `record_dir`/
+   `folder`/`folder_name`/`cert_pdf`/`temp`/
+   `images`/`form_date`/`root`). Tên file,
+   hàm/hằng/lớp công khai (`cau_chuoi`/
+   `cau_loi`/`dong_log`/`LOI_CHUNG`,
+   `cac_bang`/`so_dong_lon_nhat`/`phien_co`/
+   `go_ho_so`, `LoiKyBu`/`chua_ky`/`ngay_don`/
+   `ky_bu`), tham số kwarg, khóa dict/JSON,
+   thuộc tính/kwarg gọi ra ngoài (`lan=`,
+   `anh=`, `so.anh`), câu lỗi và hành vi giữ
+   nguyên; selector khớp `test_thong_bao.py`.
+   Đợt 146 (26/12/2026):
+   `scripts/may_chu/cccd.py`, hằng/hàm nội bộ
+   sang tiếng Anh (`EDGE_TRIM_PX`/
+   `ID_NUMBER_RE`/`NAME_LABEL_RE`/
+   `CONFIDENT_SCORE`/`BACKGROUND_THRESHOLDS`/
+   `MIN_SCORE`/`RATIO_FIX_RANGE`/
+   `CORNER_RADIUS_RATIO`/`FIND_PX`/`SNAP_PX`/
+   `COLOR_PX`/`RATIO_TOLERANCE`/
+   `WHITE_BALANCE_STRENGTH`/
+   `SHARPNESS_THRESHOLD`/`GLARE_THRESHOLD`/
+   `SMALL_CARD_PX`/`DARK_THRESHOLD`/
+   `MRZ_ID_RE`/`MRZ_DATE_RE`/
+   `BIRTH_DATE_LABEL_RE`, hàm `_quad`/
+   `_contour_score`/`_best_contour`/
+   `_otsu_mask`/`_grabcut_mask`/
+   `_card_corners`/`_detail_inside`/
+   `_mrz_inside`/`_segment_angle`/`_covers`/
+   `_color_map`/`_color_edge`/
+   `_confirm_edges`/`_line_frame`/
+   `_snap_to_segments`/`_mrz_line`/
+   `_qr_position`/`_upside_down`/
+   `_percentile`/`_paper_background`/
+   `_decode_qr`/`_qr_variants`/`_is_name`/
+   `_number_in`/`_fix_surname`/
+   `_compact_name`/`_mrz_birth_date`/
+   `_birth_date_in_text`/`_ocr_lines`…).
+   Tên file, hàm/hằng công khai
+   (`tim_the`/`xoay_the`/`lam_ro_the`/
+   `danh_gia`/`quet_the`/`cat_the`/
+   `the_cat_san`/`la_the_cat_san`/
+   `tach_qr`/`doc_qr`/`tach_mrz`/
+   `tach_chu`/`doc_chu`/`doc_mrz`/
+   `doc_cccd`/`chuan_chu_ky`/`ChuaKy`,
+   `THE_PX`/`TY_LE_THE`) và nội bộ nơi
+   khác/test gọi trực tiếp (`_cv`/`_giai`/
+   `_kc_nen`/`_mat_na_canh`/
+   `_mat_na_nguong`/`_xep_vong`/
+   `_ty_le_that`/`_gom_duong`/`_giao`/
+   `_doan_thang`/`_bu_ti_le`/`_can_trang`/
+   `_bo_goc`/`_xoay_dung`), tham số kwarg,
+   khóa dict/JSON, thuộc tính/kwarg gọi ra
+   ngoài, câu lỗi và hành vi giữ nguyên;
+   selector khớp `test_cccd_don.py` +
+   `test_anh_rust.py`.
+   Đợt 145 (26/12/2026):
+   `scripts/may_chu/kho_tam.py`, định danh nội
+   bộ sang tiếng Anh (hằng `REMOVED_DIR`/
+   `RECALLED_DIR`/`REOPEN_FILE`, khóa
+   `_ROOT_LOCKS`/`_ROOT_LOCKS_GUARD`/
+   `_lock_for`, alias `IMAGE`/`CROP`, hàm nội
+   bộ `_save` thay `_luu`, `_cover`,
+   `_update_cover`, `_read_reopened`/
+   `_write_reopened`, `_check_rev`,
+   `_move_to_removed`, `_renumber`,
+   `_reorder`, `_editable_record`,
+   `_require_certificate_page`,
+   `_mark_same_day_duplicate`, `_unknown_code`,
+   hằng lớp `PAGE_ACTIONS`, tham số/biến cục
+   bộ `path`/`data`/`temp`/`attempt`/`root`/
+   `key`/`text`/`error`/`day_dir`/`records`/
+   `folder`/`candidate`/`entry`/`page`/
+   `old_cover`/`from_ui`/`record_id`/`flag`/
+   `record`/`device_code`/`record_dir`/`char`/
+   `original`/`crop`/`warning`/`old_page`/
+   `position`/`file_name`/`thumb_temp`/
+   `already_done`/`kind`/`pages`/`changed`/
+   `thumb`/`new_positions`/`same_kind`/
+   `other_kind`/`index`/`other_index`/`target`/
+   `has_gt`/`source`/`source_dir`/
+   `source_page`/`destination`/`op_id`/
+   `clean_code`/`code_key`/
+   `found_duplicate`/`other`/`old_code`/`day`/
+   `existing`/`number`/`old_village`/
+   `certificate_count`/`id_page_count`/`part`/
+   `active`/`summary`/`status`/`device_name`/
+   `event`/`status_key`…). Tên file, lớp/hàm/
+   hằng công khai (`KhoTam`/`KhongCo`/`RevCu`/
+   `SaiTrangThai`, `TEP_HO_SO`/
+   `THU_MUC_THU_NHO`/`THU_MUC_CHUYEN`/
+   `DANG_CHUP`/`CHO_CHUYEN`/`DA_CHUYEN`/
+   `TRUNG`/`LOI_CHUYEN`/`HUY`/`TRANG_THAI`/
+   `CHO`/`TEN_TRANG_THAI`/`LOAI`/`CHUA_RO`/
+   `LOI_MA`, `_gio`/`_ghi_json` — nơi khác/test
+   gọi trực tiếp), phương thức công khai,
+   thuộc tính `goc`/`_khoa`, tham số kwarg
+   (`ho_so_id`/`trang_id`/`ngay`/`ho_so`/
+   `trang`/`thon`/`thiet_bi`/`dia_ban`/`luc`/
+   `loai`/`rong`/`cao`/`op`/`thay`/
+   `giao_dien`/`viec`/`rev`/`goc`/`nguon_id`/
+   `ma`/`can_kiem`/`ung_vien`/`diem`/`ly_do`/
+   `bia_rev`/`boi`/`chi_tiet`/`su_kien`/
+   `trang_thai`/`chuyen`/`ds`…), khóa
+   dict/JSON, thuộc tính/kwarg gọi ra ngoài
+   (`config.ten_don_vi`/`khoa_ma_ho_so`,
+   `ingest.ma_tu_thu_muc`, `IMAGE.cham_anh`/
+   `thu_nho`, `CROP.cat_trang`/`ten_goc`,
+   `nan.kiem_goc`, `don_vung_cho.tra_anh`),
+   câu lỗi và hành vi giữ nguyên; comment ở
+   `trung_tam/tiep_nhan.py` cập nhật tên hàm
+   nội bộ mới; selector khớp
+   `test_may_chu_kho_tam.py` +
+   `test_may_chu_kiem_sua_don.py` +
+   `test_may_chu_cat_giay.py` +
+   `test_ra_soat_11_11.py`.
+   Đợt 144 (26/12/2026): gom hai mô-đun
+   `scripts/may_chu/goi_y_ma.py` +
+   `cat_giay.py`, định danh nội bộ sang tiếng
+   Anh (hằng `CONFIDENT_SCORE`/
+   `CONFIDENT_VOTES`/`CONTENT_KEYWORD_MIN`/
+   `CONTENT_KEYWORDS`/`PREPROCESS_RETRY_REASONS`/
+   `MIN_REGION`/`CROP_PX`/`MIN_AREA`/
+   `PEER_RATIO`/`EDGE_MARGIN`/`SOLIDITY`/
+   `EDGE_RATIO`/`EDGE_SIDE_RATIO`/`COLOR_DIFF`/
+   `POINTS_PER_SIDE`/`OUTSIDE_BAND`/
+   `OUTSIDE_EDGE_RATIO`/`BG_THRESHOLD`/
+   `OUTSIDE_OBJECT_RATIO`/`OUTSIDE_DENSITY`/
+   `EXPAND`/`AUTO_MAX_AREA`/`CARD_RATIO_TOL`/
+   `FILL_PX`/`WHITE_MARGIN_RATIO`/`WHITE_V`/
+   `WHITE_S`/`CARD_FILL`/`CARD_FILL_RATIO_TOL`/
+   `FILL_MAX_AREA`/`GCN_RATIO`/`GCN_COLOR_DIFF`/
+   `GCN_MIN_SCORE`/`GCN_NEAR_BEST`/
+   `GCN_MIN_SIDE`/`GCN_MIN_AREA`/`GCN_STEP`/
+   `GCN_END_TRIM`/`GCN_BRIGHT`/`GCN_CHROMA`/
+   `GCN_RED`/`GCN_SHADOW_BRIGHT`/
+   `GCN_SHADOW_CHROMA`/`GCN_SHADOW_DIFF`, alias
+   `FLATTEN`, hàm/lớp nội bộ
+   `_candidates_in_line` thay
+   `_ung_vien_trong_dong`, `_is_content_page`/
+   `_variants`/`_rotated_variants`/
+   `_reread_preprocessed`/`_inside_region`/
+   `_quad`/`_diff_ratios`/`_has_outside`/
+   `_flatten_page`/`_expand_quad`/`_is_paper`/
+   `_shadow_paper`/`_EdgeMeter`/`_side_value`/
+   `_EdgeLine`/`_quad_sides`/`_quad_score`/
+   `_region_quads`/`_line_quads`, phương thức
+   `measure`/`side`, trường `paper`/
+   `inside_paper`/`origin`/`direction`/
+   `normal`/`sides`, tham số/biến cục bộ
+   `lines`/`votes`/`code`/`fixed`/`counts`/
+   `scores`/`clean`/`ranked`/`reason`/`result`/
+   `mode`/`window`/`marked`/`mask`/`objects`/
+   `small`/`gray`/`bright`/`perimeter`/
+   `center`/`inside`/`outside`/`candidates`/
+   `best`…). Tên file, hàm/hằng công khai
+   (`doc_ma`/`doc_ma_vung`/`goi_y_ma`/
+   `cua_so_vung`, `cat_giay`/`cat_trang`/
+   `goc_tu_do`/`ten_goc`/`tim_giay`/`tim_gcn`,
+   `MA_GCN_RE`/`TEN_LY_DO`/`LY_DO`, alias `THE`,
+   `_phieu_cua_bien_the`/`_khung_cua_ma`/
+   `_quyet_dinh`/`_doc_ma_mot_luot`/`_mat_na`/
+   `_xet`/`_the_kin_khung` — router/test gọi
+   trực tiếp), tham số kwarg `dong`, khóa
+   dict/JSON (`ma`/`can_kiem`/`ung_vien`/
+   `ly_do`/`phieu`/`khung`, `anh`/`ok`/`rong`/
+   `cao`…), thuộc tính/kwarg gọi ra ngoài
+   (`toa_do.khung_dong`, `cccd._cv`/`_giai`/
+   `_kc_nen`/`tim_the`, `nan.kiem_goc`/
+   `dien_tich`), câu lỗi và hành vi giữ
+   nguyên; test cập nhật tên hằng monkeypatch
+   `GCN_SHADOW_DIFF`; selector khớp
+   `test_may_chu_goi_y_ma.py` +
+   `test_may_chu_cat_giay.py` +
+   `test_ma_rust.py` + `test_anh_rust.py`.
+   Đợt 143 (26/12/2026): gom ba mô-đun nhỏ
+   `scripts/may_chu/anh.py` + `tripod.py` +
+   `don.py`, định danh nội bộ sang tiếng Anh
+   (hằng `ACCEPTED_FORMATS`/`MEASURE_EDGE`/
+   `POLL_STEP`/`DIR_NAME`/`KIND_NAMES`/
+   `FILE_NAMES`, alias `IMAGE`, hàm nội bộ
+   `_too_large_message` thay `_cau_qua_lon`,
+   `_now_text`/`_write_json`/`_folder`, trường
+   `device`/`original`/`_lock`/`_now`, tham
+   số/biến cục bộ `data`/`width`/`height`/
+   `edge`/`output`/`command`/`device_id`/
+   `session`/`folder`/`images`/`warnings`…).
+   Tên file, hàm/hằng/lớp công khai
+   (`kiem_diem_anh`/`mo_anh`/`la_heic`/
+   `chuan_hoa_anh`/`kich_thuoc`/`do_anh`/
+   `cham_anh`/`nhan_anh`/`thu_nho`, `Tripod`/
+   `cho`, `KhoDon`/`gon`, `DIEM_ANH_IT`/
+   `NGUONG_NET`/`NGUONG_TOI`, `CHO_LENH`/
+   `CHO_ANH`/`SONG`/`CAU_*`, `HIEN_TAI`/
+   `LOAI`/`GIU_GIO`, `_thong_so`/`_hop_le` —
+   router/test gọi trực tiếp), tham số kwarg
+   `anh_qr`/`giu`/`gio`, khóa dict/JSON
+   (`rong`/`cao`/`net`/`sang`, `tb`/`trang_thai`,
+   `anh`/`cccd`/`cat`…), thuộc tính/kwarg gọi
+   ra ngoài, câu lỗi và hành vi giữ nguyên;
+   selector khớp `test_may_chu_tripod.py` +
+   `test_cccd_don.py` + `test_anh_rust.py`.
+   Đợt 142 (26/12/2026): gom ba mô-đun nhỏ
+   `scripts/may_chu/mang.py` + `lam_ro.py` +
+   `nan.py`, định danh nội bộ sang tiếng Anh
+   (alias `CARD`, hằng `JPEG_QUALITY`, hàm
+   nội bộ `_rotate_point` thay `_xoay_diem`,
+   `_coefficients` thay `_he_so`, tham số/
+   biến cục bộ `content`/`scale`/`output`/
+   `images`/`folder`/`destination`/
+   `enhanced`/`corners`/`points`/`rotation`/
+   `turns`/`to_original`/`output_width`/
+   `output_height`/`data`/`page`…). Tên file,
+   hàm/hằng công khai (`qr_png`/`lam_ro`/
+   `lam_ro_vao`/`kiem_goc`/`dien_tich`/
+   `doi_khung`/`nan`/`anh_trang`,
+   `DIEN_TICH_TOI_THIEU`/`CANH_TOI_THIEU`/
+   `CAU_THU_TU` — router/test gọi trực tiếp),
+   tham số kwarg `ve_goc`, khóa dict
+   `goc`/`xoay`, thuộc tính/kwarg gọi ra
+   ngoài (`cccd._cv`/`_giai`/`lam_ro_the`),
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_may_chu_nan_doc_vung.py` +
+   `test_may_chu_lam_ro.py`.
+   Đợt 141 (26/12/2026): rà soát phần còn
+   lại ngoài `trung_tam/*.py` — gom ba
+   mô-đun nhỏ `scripts/may_chu/chuyen.py` +
+   `don_vung_cho.py` + `kiem_lo.py`, định
+   danh nội bộ sang tiếng Anh (alias
+   `TEMP_STORE`/`CODE_SUGGESTION`/`flatten`/
+   `enhance`, hàm nội bộ `_page_image` thay
+   `anh_ghep`, `_has_images` thay `_con_anh`,
+   `_has_real_code` thay `_co_ma_that`, biến
+   cục bộ `record`/`folder_name`/`code_key`/
+   `source_root`/`sessions`/`temp_root`/
+   `pdf_names`/`destination`/`cutoff`/
+   `remaining`/`trash_dir`/`issues`/
+   `pages_by_kind`/`by_code`/`others`…; tham
+   chiếu comment ở `may_chu/nan.py` cập nhật
+   theo). Tên file, hàm/hằng công khai
+   (`kiem_trung`/`chuyen_vao_ho_so_quet`/
+   `thu_muc_rac`/`ngay_don_duoc`/`don_ngay`/
+   `tra_anh`/`tim_anh`/`dung_dang`/
+   `kiem_ho_so`/`kiem_lo`/`muc`/
+   `chuyen_duoc`/`tong`, `LOI`/`KIEM`/
+   `CANH_BAO`/`THU_TU`, `THU_MUC_THUNG_RAC`/
+   `NGAY_GIU`/`XONG` — router/test gọi trực
+   tiếp), tham số kwarg (`bo_qua_id`/`ddk`/
+   `bo_qua_phien`/`hom_nay`/`liet_ke`/`nho`/
+   `trung`/`ca_chua_kiem`), khóa dict/JSON
+   (`ngay`/`so_ho_so`/`so_tep`/`ly_do`/
+   `dich`/`pdf`…), thuộc tính gọi ra ngoài
+   (`kho.goc`/`kho._khoa`…), câu lỗi và hành
+   vi giữ nguyên; selector khớp
+   `test_may_chu_kiem_sua_don.py` +
+   `test_may_chu_kho_tam.py`.
    Đợt 140 (26/12/2026):
    `trung_tam/mo_hinh.py` — hai hàm phụ nội
    bộ duy nhất sang tiếng Anh
