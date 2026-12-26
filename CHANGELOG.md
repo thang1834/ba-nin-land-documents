@@ -40,6 +40,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   + ký bù, sổ đơn, tiến độ, báo cáo ngày) và ngày mặc định bàn giao sổ/báo cáo
   lấy theo giờ Việt Nam thay `date.today()` — runner GitHub-hosted chạy UTC
   nên 00–07h giờ Việt Nam lệch một ngày so với bản Rust, đỏ test so hai bản.
+- i18n đợt 28 (#1046, 26/12/2026): khung xem
+  ảnh dùng chung (`ImageViewer.vue`) sang 21
+  khóa `anh.*` vi/en mới (loại trang/số trang,
+  trang trước/sau, xoay, theo ô, văn bản OCR,
+  toàn màn hình, lỗi tải ảnh/chép, bảng thông
+  tin Excel), tiếng Việt nguyên văn. Nhãn
+  trang và nội dung `loc`/văn bản máy chủ giữ
+  nguyên.
 - Tên tiếng Anh đợt 130 (#1045, 26/12/2026):
   định danh nội bộ `trung_tam/nhat_ky_xem.py`
   sang tiếng Anh (alias `MODELS`/`REVIEW`, hàm
