@@ -77,7 +77,8 @@ export interface NguonSo {
 // ------------------------------------------------------------------------------------------------ máy chủ trung tâm
 export const CHE_DO_TRUNG_TAM = 'trung_tam'
 export const MOI_TRANG = 500
-export const CAU_CHUA_CO_SO = 'Chưa có sổ theo dõi của địa bàn này — chạy Bước 1 (Phân loại) ở trang Chạy bước Excel.'
+/** Khóa i18n (#1046 đợt 56): hiện qua chu(CAU_CHUA_CO_SO) lúc ném lỗi; trang nhận mức cảnh báo theo mã chua_co_so. */
+export const CAU_CHUA_CO_SO: KhoaChu = 'std.chua_co_so_day'
 /** Khóa i18n của lý do xung đột (#1046) — hiện qua chu(LY_DO_TRUNG) lúc báo, đổi ngôn ngữ vẫn đúng. */
 export const LY_DO_TRUNG: KhoaChu = 'std.ly_do_trung'
 
@@ -148,12 +149,12 @@ export function taoNguonTrungTam(diaBanId: () => number | null): NguonSo {
   return {
     async doc(l) {
       const id = diaBanId()
-      if (id === null) throw new LoiApi(404, 'chua_co_so', CAU_CHUA_CO_SO)
+      if (id === null) throw new LoiApi(404, 'chua_co_so', chu(CAU_CHUA_CO_SO))
       const r = await trungTam.get<SoTt>(`/api/v1/dia-ban/${id}/so-theo-doi`, {
         tab: l.sheet || undefined, tim: l.tim || undefined, gcn: l.gcn, don: l.don, hoac: l.hoac || undefined, canh_bao: l.canhBao || undefined, sap: l.sap || undefined,
         giam: l.giam || undefined, theo: l.theo || undefined, thon: l.thon || undefined, bo_qua: (Math.max(1, l.trang) - 1) * MOI_TRANG, gioi_han: MOI_TRANG,
       })
-      if (!r.cac_tab.length) throw new LoiApi(404, 'chua_co_so', CAU_CHUA_CO_SO)
+      if (!r.cac_tab.length) throw new LoiApi(404, 'chua_co_so', chu(CAU_CHUA_CO_SO))
       const soTrang = Math.max(1, Math.ceil(r.tong / MOI_TRANG))
       const trang = Math.min(Math.max(1, l.trang), soTrang)
       if (trang !== l.trang && r.tong) return this.doc({ ...l, trang })        // trang vượt số trang (lọc vừa thu hẹp): về trang cuối
