@@ -627,7 +627,7 @@ const mucDong = (d: DongBang) => {
 .rs-luoi tbody tr:last-child td:first-child { border-bottom-left-radius: var(--gtdd-bo-goc-7); }
 .rs-luoi tbody tr:last-child td:last-child { border-bottom-right-radius: var(--gtdd-bo-goc-7); }
 .rs-luoi th { position: sticky; top: 0; z-index: var(--gtdd-tang-luoi-tieu-de); height: var(--gtdd-khoang-30); padding: var(--gtdd-khoang-3) var(--gtdd-khoang-5); background: var(--gtdd-nen-phu); text-align: left;
-  font-weight: 500; font-size: var(--gtdd-co-chu-12); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  font-weight: var(--gtdd-dam-500); font-size: var(--gtdd-co-chu-12); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-luoi td { position: relative; height: var(--gtdd-khoang-32); padding: 0; vertical-align: top; background: var(--gtdd-nen); }
 /* cột STT + ID ghim trái khi cuộn ngang */
 .rs-luoi .rs-stt { position: sticky; left: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0; background: var(--gtdd-nen-phu); color: var(--gtdd-chu-phu);
@@ -674,7 +674,7 @@ const mucDong = (d: DongBang) => {
   border: var(--gtdd-khoang-1-5) solid var(--gtdd-vien-nam-chep); background: var(--gtdd-chinh); cursor: crosshair; touch-action: none; }
 .rs-luoi--dien, .rs-luoi--dien :deep(*) { cursor: crosshair !important; user-select: none; }
 /* kiểu Dọc: cột tên (cột Excel) ghim trái, đầu cột dòng hồ sơ ghim trên; dòng hồ sơ đang chọn tô xanh cả cột */
-.rs-luoi--doc .rs-ten { position: sticky; left: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0 var(--gtdd-khoang-6); background: var(--gtdd-nen-phu); font-weight: 500; font-size: var(--gtdd-co-chu-12);
+.rs-luoi--doc .rs-ten { position: sticky; left: 0; z-index: var(--gtdd-tang-luoi-cot-ghim); padding: 0 var(--gtdd-khoang-6); background: var(--gtdd-nen-phu); font-weight: var(--gtdd-dam-500); font-size: var(--gtdd-co-chu-12);
   line-height: 1.2; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: inset var(--gtdd-khoang-am-1) 0 0 var(--gtdd-vien-luoi-dam); }
 .rs-luoi--doc thead .rs-ten { z-index: var(--gtdd-tang-luoi-tieu-de-ghim); }
 .rs-luoi--doc tbody th { height: var(--gtdd-khoang-32); border: solid var(--gtdd-vien-luoi); border-width: 0 var(--gtdd-khoang-1) var(--gtdd-khoang-1) 0; }
