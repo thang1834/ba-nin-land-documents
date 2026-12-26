@@ -158,21 +158,21 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: 0 
 .gtdd-ban-do .chu-phu-ban-do { color: var(--gtdd-chu-phu); }
 
 /* In tờ (in-to.ts): trang in dựng ngoài màn hình; lúc in ẩn mọi thứ khác của trang, chỉ còn nó */
-#in-ban-do { position: fixed; left: -3000mm; top: 0; box-sizing: border-box; overflow: hidden; background: #fff; color: #000;
+#in-ban-do { position: fixed; left: var(--gtdd-khoang-am-3000-mm); top: 0; box-sizing: border-box; overflow: hidden; background: #fff; color: #000;
   font-family: "Segoe UI", Arial, sans-serif; }
 #in-ban-do, #in-ban-do * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 #in-ban-do .in-dau { display: flex; flex-direction: column; justify-content: center; text-align: center; }
-#in-ban-do .in-tieu-de { font-size: 6mm; font-weight: 700; text-transform: uppercase; }
-#in-ban-do .in-phu-de { font-size: 3.2mm; margin-top: 1mm; }
-#in-ban-do .in-khung { position: relative; overflow: hidden; box-sizing: border-box; outline: .3mm solid #000; }
+#in-ban-do .in-tieu-de { font-size: var(--gtdd-co-chu-6-mm); font-weight: 700; text-transform: uppercase; }
+#in-ban-do .in-phu-de { font-size: var(--gtdd-co-chu-3-2-mm); margin-top: var(--gtdd-khoang-1-mm); }
+#in-ban-do .in-khung { position: relative; overflow: hidden; box-sizing: border-box; outline: var(--gtdd-khoang-0-3-mm) solid #000; }
 #in-ban-do .in-ve { transform-origin: 0 0; background: #fff; }
 #in-ban-do .nhan-thua-in { font-weight: bold; font-family: sans-serif; text-align: center; white-space: nowrap; line-height: 1.15; }
 #in-ban-do .nhan-xu-dong-in { font-style: italic; font-weight: 600; font-family: sans-serif; text-align: center; white-space: nowrap; }
-#in-ban-do .in-thuoc { position: absolute; left: 4mm; bottom: 4mm; z-index: var(--gtdd-tang-in-ban-do); padding: 1.5mm 2.5mm; border-radius: 1.5mm;
-  background: rgba(255,255,255,.9); font-size: 3.2mm; font-weight: 600; }
-#in-ban-do .in-thuoc .vach { box-sizing: border-box; height: 1.6mm; margin-bottom: 1mm; border: .3mm solid #000;
+#in-ban-do .in-thuoc { position: absolute; left: var(--gtdd-khoang-4-mm); bottom: var(--gtdd-khoang-4-mm); z-index: var(--gtdd-tang-in-ban-do); padding: var(--gtdd-khoang-1-5-mm) var(--gtdd-khoang-2-5-mm); border-radius: var(--gtdd-khoang-1-5-mm);
+  background: rgba(255,255,255,.9); font-size: var(--gtdd-co-chu-3-2-mm); font-weight: 600; }
+#in-ban-do .in-thuoc .vach { box-sizing: border-box; height: var(--gtdd-khoang-1-6-mm); margin-bottom: var(--gtdd-khoang-1-mm); border: var(--gtdd-khoang-0-3-mm) solid #000;
   background: repeating-linear-gradient(90deg, #000 0 var(--gtdd-khoang-25-phan-tram), #fff var(--gtdd-khoang-25-phan-tram) var(--gtdd-khoang-50-phan-tram)); }
-#in-ban-do .in-bac { position: absolute; right: 4mm; top: 4mm; z-index: var(--gtdd-tang-in-ban-do); width: 9mm; padding: 1mm; border-radius: 1.5mm;
+#in-ban-do .in-bac { position: absolute; right: var(--gtdd-khoang-4-mm); top: var(--gtdd-khoang-4-mm); z-index: var(--gtdd-tang-in-ban-do); width: var(--gtdd-khoang-9-mm); padding: var(--gtdd-khoang-1-mm); border-radius: var(--gtdd-khoang-1-5-mm);
   background: rgba(255,255,255,.9); }
 @media print {
   html.dang-in-ban-do body > *:not(#in-ban-do) { display: none !important; }

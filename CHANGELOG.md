@@ -26,6 +26,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `qtto.loc_tat_ca`, tiếng Việt nguyên văn.
   Nội dung hướng dẫn, câu hỏi/trả lời và tên
   nhóm từ máy chủ giữ nguyên tiếng Việt.
+- Token hoá đợt 29 (#1049, 26/12/2026): toàn
+  bộ literal mm in ấn còn lại (19 lượt, trang
+  in bản đồ `#in-ban-do`: đẩy ngoài màn hình,
+  tiêu đề/phụ đề, khung, thước tỉ lệ, la bàn)
+  sang thang `--gtdd-khoang-*-mm` và
+  `--gtdd-co-chu-*-mm` (10 token mới), chép
+  nguyên giá trị cũ, không đổi hiển thị/API.
+  Còn lại breakpoint `@media`/`@container`
+  (CSS không nhận `var()` trong điều kiện),
+  canvas/đo chữ JS.
 - i18n đợt 26 (#1046, 26/12/2026): mục Hồ sơ
   (`MucHoSo.vue`), khung ký toàn màn
   (`KyToanMan.vue`) và vỏ trang Điện thoại
