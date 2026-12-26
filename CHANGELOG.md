@@ -18,6 +18,13 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 75 (#1046, 27/12/2026): lý do không xóa dòng
+  + cảnh báo phiên Ép chạy lại Rà soát OCR máy chủ trả
+  sang theo ngôn ngữ ở dải báo đầu trang, hộp xóa dòng
+  và cột Lưu ý màn Gộp bảng (5 khóa vi/en mới). Mã
+  dòng/hồ sơ giữ nguyên, câu lạ hiện nguyên văn.
+  #1046 giữ mở.
+
 - Tên tiếng Anh đợt 156 (#1045, 27/12/2026): hai mô-đun
   `ui/core/huong_dan.py` + `tien_do.py` — định danh nội bộ sang
   tiếng Anh (hàm `_question_markdown`, biến
