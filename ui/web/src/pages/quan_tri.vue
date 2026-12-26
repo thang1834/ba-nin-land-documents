@@ -180,10 +180,10 @@ function them() {
 </template>
 
 <style scoped>
-.gtdd-qt { display: flex; flex-direction: column; gap: var(--gtdd-khoang-1-rem); min-width: 0; }
+.gtdd-qt { display: flex; flex-direction: column; gap: var(--gtdd-khoang-1-rem); min-width: var(--gtdd-khoang-0); }
 .gtdd-qt__ben { position: fixed; inset: 0 auto 0 0; z-index: var(--gtdd-tang-quan-tri-ben); display: flex; flex-direction: column; gap: var(--gtdd-khoang-12); width: var(--gtdd-quan-tri-rong);
   padding: var(--gtdd-khoang-14) var(--gtdd-khoang-12) var(--gtdd-khoang-12); overflow: hidden auto; background: var(--gtdd-thanh-ben); border-right: var(--gtdd-khoang-1) solid var(--gtdd-thanh-ben-vien); }
-.gtdd-qt__dau { display: flex; align-items: center; justify-content: flex-end; gap: var(--gtdd-khoang-0-75-rem); min-height: var(--gtdd-quan-tri-dau-cao-toi-thieu); min-width: 0; }
+.gtdd-qt__dau { display: flex; align-items: center; justify-content: flex-end; gap: var(--gtdd-khoang-0-75-rem); min-height: var(--gtdd-quan-tri-dau-cao-toi-thieu); min-width: var(--gtdd-khoang-0); }
 </style>
 
 <!-- Dùng chung cho các mục / tab (thành phần con): khối của mục, bảng UTable trong khối, khung trong tab và bảng nhỏ nhập liệu.

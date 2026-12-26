@@ -36,7 +36,7 @@ function bam(e: MouseEvent) {
 .gtdd-markdown :deep(li) { margin: var(--gtdd-khoang-0-15-em) 0; }
 .gtdd-markdown :deep(code) { background: var(--gtdd-nen-phu); border-radius: var(--gtdd-bo-goc-nho); padding: 0 var(--gtdd-khoang-4); font-size: var(--gtdd-co-chu-0-92-em); }
 .gtdd-markdown :deep(pre) { background: var(--gtdd-nen-phu); border-radius: var(--gtdd-bo-goc-10); padding: var(--gtdd-khoang-10) var(--gtdd-khoang-12); overflow-x: auto; margin: var(--gtdd-khoang-0-6-em) 0; }
-.gtdd-markdown :deep(pre code) { background: none; padding: 0; }
+.gtdd-markdown :deep(pre code) { background: none; padding: var(--gtdd-khoang-0); }
 .gtdd-markdown :deep(a) { text-decoration: underline; }
 .gtdd-markdown :deep(hr) { border: 0; border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); margin: var(--gtdd-khoang-1-em) 0; }
 .gtdd-markdown :deep(blockquote) { border-left: var(--gtdd-khoang-3) solid var(--gtdd-vien); padding-left: var(--gtdd-khoang-10); color: var(--gtdd-chu-phu); }

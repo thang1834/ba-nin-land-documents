@@ -135,8 +135,8 @@ function xong() {
 </template>
 
 <style scoped>
-.ca { display: flex; flex-direction: column; flex: var(--gtdd-gian-day); min-height: 0; }
-.ca-khung { position: relative; flex: var(--gtdd-gian-day); min-height: 0; margin: 0 var(--gtdd-khoang-16); border-radius: var(--gtdd-bo-goc-lon); background: var(--gtdd-nen-phu); overflow: hidden;
+.ca { display: flex; flex-direction: column; flex: var(--gtdd-gian-day); min-height: var(--gtdd-khoang-0); }
+.ca-khung { position: relative; flex: var(--gtdd-gian-day); min-height: var(--gtdd-khoang-0); margin: 0 var(--gtdd-khoang-16); border-radius: var(--gtdd-bo-goc-lon); background: var(--gtdd-nen-phu); overflow: hidden;
   cursor: crosshair; touch-action: none; user-select: none; }
 .ca-khung img { position: absolute; max-width: none; pointer-events: none; }
 .ca-hop { position: absolute; border: var(--gtdd-khoang-2) solid var(--gtdd-anh-vien-dung); background: var(--gtdd-anh-nen-dung); pointer-events: none; }

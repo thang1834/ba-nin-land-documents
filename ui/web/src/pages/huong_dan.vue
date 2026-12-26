@@ -313,10 +313,10 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 </template>
 
 <style scoped>
-.gtdd-chu-thich :deep(p) { margin: 0; }
+.gtdd-chu-thich :deep(p) { margin: var(--gtdd-khoang-0); }
 
 /* Cột trái (mục lục / nhóm câu hỏi): từ lg là cột dính; hẹp hơn là một hàng viên thuốc cuộn ngang, dính đầu trang */
-.gtdd-nav { display: flex; flex-direction: column; gap: var(--gtdd-khoang-2); position: sticky; top: var(--gtdd-khoang-1-rem); align-self: start; min-width: 0; }
+.gtdd-nav { display: flex; flex-direction: column; gap: var(--gtdd-khoang-2); position: sticky; top: var(--gtdd-khoang-1-rem); align-self: start; min-width: var(--gtdd-khoang-0); }
 .gtdd-nav__ten { margin-bottom: var(--gtdd-khoang-4); padding: 0 var(--gtdd-khoang-12); font-size: var(--gtdd-co-chu-12); font-weight: var(--gtdd-dam-500); letter-spacing: var(--gtdd-khoang-0-04-em); text-transform: uppercase;
   color: var(--gtdd-chu-phu); }
 .gtdd-muc { justify-content: flex-start; width: var(--gtdd-khoang-100-phan-tram); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-12); border-radius: var(--gtdd-bo-goc-16); text-align: left; font-weight: var(--gtdd-dam-400);
