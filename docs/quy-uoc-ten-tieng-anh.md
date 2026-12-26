@@ -1387,6 +1387,32 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ra ngoài (`dot_dir=`/`full=`), câu lỗi và
    hành vi giữ nguyên; selector glob
    `test_*chia_gop*.py` khớp test chia/gộp.
+   Đợt 125 (26/12/2026):
+   `trung_tam/ra_soat.py` — định danh nội bộ
+   sang tiếng Anh (alias `MODELS`/`SYNC`/
+   `AUDIT_LOG`, hằng `PROJECT_ROOT`/
+   `MACHINE_COLUMNS`, hàm nội bộ `_sort_key`,
+   tham số/biến `session`/`record`/`row`/
+   `table`/`locality`/`ocr_session`/
+   `session_code`/`table_name`/`values`/
+   `counts`/`existing`/`existing_codes`/
+   `duplicates`/`missing`/`machine`/
+   `same_dossier`/`dossier_code`/`row_code`/
+   `summary`/`now`). Tên file, hàm công khai
+   `loi`/`ma_hoa`/`giai_ma`/`dong_ra_json`/
+   `dong_tu_json`/`gia_tri_tu_dong`/
+   `may_tu_dong`/`dong_tu_ban_ghi`/`ra_dong`/
+   `anh`/`doc_bang`/`cung_ho_so`/
+   `ma_dong_tay`/`cac_bang`/`dia_chi_thon`/
+   `nhap_bang`, hằng `KHONG_COT`/
+   `REL_THEM_TAY` (module khác dùng), tham số
+   kwarg `khoa=`/`ghi_de=`, khóa JSON dòng
+   bảng/bản ghi/nhật ký (`_id`/`_ma_ho_so`/
+   `_trang_thai`/`_khong_cot`/`ngay`/`ten`/
+   `tong`/`da`/`loai`/`chua`/`them`/`sua`/
+   `xoa`…), thuộc tính/kwarg gọi ra ngoài,
+   câu lỗi và hành vi giữ nguyên; selector
+   glob `test_*ra_soat*.py` khớp test rà soát.
 2. Mô-đun có parity Python/Rust: đổi cả hai phía cùng PR, cập nhật
    golden trong cùng lần, ghi rõ trong mô tả PR.
 3. Quyết định riêng của Walter cho khóa API/JSON và tên CSDL trước
