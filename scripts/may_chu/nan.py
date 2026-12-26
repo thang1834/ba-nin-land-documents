@@ -14,93 +14,93 @@ CANH_TOI_THIEU = 32             # ảnh nắn ra có cạnh dưới ngần này 
 CAU_THU_TU = 'Chấm 4 góc theo thứ tự trái trên, phải trên, phải dưới, trái dưới của tờ giấy'
 
 
-def kiem_goc(goc):
+def kiem_goc(corners):
     """→ [[x, y] × 4] đã làm tròn 4 chữ số; sai → ValueError (câu tiếng Việt): không đủ 4 điểm số, ngoài ảnh, tứ giác không lồi / sai
     thứ tự, diện tích dưới DIEN_TICH_TOI_THIEU."""
     try:
-        diem = [[float(v) for v in p] for p in goc]
+        points = [[float(value) for value in point] for point in corners]
     except (TypeError, ValueError):
         raise ValueError('Cần đủ 4 góc, mỗi góc hai số') from None
-    if len(diem) != 4 or any(len(p) != 2 or not all(math.isfinite(v) for v in p) for p in diem):
+    if len(points) != 4 or any(len(point) != 2 or not all(math.isfinite(value) for value in point) for point in points):
         raise ValueError('Cần đủ 4 góc, mỗi góc hai số')
-    if any(v < -0.01 or v > 1.01 for p in diem for v in p):
+    if any(value < -0.01 or value > 1.01 for point in points for value in point):
         raise ValueError('Góc nằm ngoài ảnh — chấm lại trong ảnh')
-    diem = [[round(min(max(v, 0.0), 1.0), 4) for v in p] for p in diem]
+    points = [[round(min(max(value, 0.0), 1.0), 4) for value in point] for point in points]
     # y hướng xuống: đi trái trên → phải trên → phải dưới → trái dưới là chiều kim đồng hồ, tích có hướng mọi đỉnh > 0
-    for i in range(4):
-        a, b, c = diem[i], diem[(i + 1) % 4], diem[(i + 2) % 4]
+    for index in range(4):
+        a, b, c = points[index], points[(index + 1) % 4], points[(index + 2) % 4]
         if (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) <= 0:
             raise ValueError(CAU_THU_TU)
-    if dien_tich(diem) < DIEN_TICH_TOI_THIEU:
+    if dien_tich(points) < DIEN_TICH_TOI_THIEU:
         raise ValueError('Vùng chọn quá nhỏ — chấm đúng 4 góc tờ giấy')
-    return diem
+    return points
 
 
-def dien_tich(diem):
+def dien_tich(points):
     """Diện tích tứ giác (công thức dây giày), theo phần của ảnh khi toạ độ 0–1."""
-    return abs(sum(diem[i][0] * diem[(i + 1) % 4][1] - diem[(i + 1) % 4][0] * diem[i][1] for i in range(4))) / 2
+    return abs(sum(points[i][0] * points[(i + 1) % 4][1] - points[(i + 1) % 4][0] * points[i][1] for i in range(4))) / 2
 
 
-def _xoay_diem(p, k, ve_goc):
-    """Một điểm 0–1 qua phép xoay k × 90° theo chiều kim đồng hồ (ảnh gốc → ảnh hiện), hay ngược lại khi ve_goc."""
-    x, y = p
-    if k == 1:
-        return [y, 1 - x] if ve_goc else [1 - y, x]
-    if k == 2:
+def _rotate_point(point, turns, to_original):
+    """Một điểm 0–1 qua phép xoay turns × 90° theo chiều kim đồng hồ (ảnh gốc → ảnh hiện), hay ngược lại khi to_original."""
+    x, y = point
+    if turns == 1:
+        return [y, 1 - x] if to_original else [1 - y, x]
+    if turns == 2:
         return [1 - x, 1 - y]
-    if k == 3:
-        return [1 - y, x] if ve_goc else [y, 1 - x]
+    if turns == 3:
+        return [1 - y, x] if to_original else [y, 1 - x]
     return [x, y]
 
 
-def doi_khung(goc, xoay, ve_goc=True):
+def doi_khung(corners, rotation, ve_goc=True):
     """Góc chấm trên ảnh đã xoay `xoay` độ (ve_goc=True) → góc theo ảnh gốc, hoặc ngược lại (ve_goc=False, để vẽ lại góc đã lưu lên
     ảnh đang hiện). Đổi toạ độ từng điểm và xếp lại thứ tự để góc thứ nhất luôn là trái trên của chính khung đó."""
-    k = int(xoay or 0) % 360 // 90
-    doi = [[round(v, 4) for v in _xoay_diem(p, k, ve_goc)] for p in goc]
-    return [doi[(i + k) % 4] for i in range(4)] if ve_goc else [doi[(i - k) % 4] for i in range(4)]
+    turns = int(rotation or 0) % 360 // 90
+    rotated = [[round(value, 4) for value in _rotate_point(point, turns, ve_goc)] for point in corners]
+    return [rotated[(i + turns) % 4] for i in range(4)] if ve_goc else [rotated[(i - turns) % 4] for i in range(4)]
 
 
-def _he_so(dich, nguon):
-    """8 hệ số PERSPECTIVE của PIL: điểm ảnh ra (dich) → điểm ảnh vào (nguon)."""
+def _coefficients(destination, source):
+    """8 hệ số PERSPECTIVE của PIL: điểm ảnh ra (destination) → điểm ảnh vào (source)."""
     import numpy as np
     a, b = [], []
-    for (x, y), (u, v) in zip(dich, nguon):
+    for (x, y), (u, v) in zip(destination, source):
         a.append([x, y, 1, 0, 0, 0, -u * x, -u * y])
         b.append(u)
         a.append([0, 0, 0, x, y, 1, -v * x, -v * y])
         b.append(v)
-    return [float(h) for h in np.linalg.solve(np.array(a, float), np.array(b, float))]
+    return [float(coefficient) for coefficient in np.linalg.solve(np.array(a, float), np.array(b, float))]
 
 
-def nan(im, goc):
+def nan(image, corners):
     """Ảnh PIL → ảnh PIL đã nắn theo góc (0–1 theo chính ảnh này), cỡ theo cạnh dài nhất mỗi chiều."""
     from PIL import Image
-    w, h = im.size
-    p = [(x * (w - 1), y * (h - 1)) for x, y in goc]
-    kc = lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1])
-    rong = int(round(max(kc(p[0], p[1]), kc(p[3], p[2])))) + 1        # điểm ảnh 0 … rong − 1: góc ở mép ảnh thì ra đủ cỡ ảnh
-    cao = int(round(max(kc(p[0], p[3]), kc(p[1], p[2])))) + 1
-    if min(rong, cao) < CANH_TOI_THIEU:
+    width, height = image.size
+    points = [(x * (width - 1), y * (height - 1)) for x, y in corners]
+    distance = lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1])
+    output_width = int(round(max(distance(points[0], points[1]), distance(points[3], points[2])))) + 1        # điểm ảnh 0 … output_width − 1: góc ở mép ảnh thì ra đủ cỡ ảnh
+    output_height = int(round(max(distance(points[0], points[3]), distance(points[1], points[2])))) + 1
+    if min(output_width, output_height) < CANH_TOI_THIEU:
         raise ValueError('Vùng chọn quá hẹp — chấm đúng 4 góc tờ giấy')
-    he = _he_so([(0, 0), (rong - 1, 0), (rong - 1, cao - 1), (0, cao - 1)], p)
-    return im.transform((rong, cao), Image.Transform.PERSPECTIVE, he, Image.Resampling.BICUBIC)
+    coefficients = _coefficients([(0, 0), (output_width - 1, 0), (output_width - 1, output_height - 1), (0, output_height - 1)], points)
+    return image.transform((output_width, output_height), Image.Transform.PERSPECTIVE, coefficients, Image.Resampling.BICUBIC)
 
 
-def anh_trang(du_lieu, trang):
+def anh_trang(data, page):
     """bytes JPEG ảnh gốc (hoặc ảnh nhỏ) của một trang → JPEG như trang hiện ra: nắn theo trang['goc'] rồi xoay trang['xoay'] (chiều kim
     đồng hồ). Không có cả hai → trả nguyên byte."""
-    goc = trang.get('goc')
-    xoay = int(trang.get('xoay') or 0) % 360
-    if not goc and not xoay:
-        return du_lieu
+    corners = page.get('goc')
+    rotation = int(page.get('xoay') or 0) % 360
+    if not corners and not rotation:
+        return data
     from PIL import Image
-    with Image.open(io.BytesIO(du_lieu)) as im:
-        ra = im.convert('RGB')
-        if goc:
-            ra = nan(ra, goc)
-        if xoay:
-            ra = ra.rotate(-xoay, expand=True)
-        buf = io.BytesIO()
-        ra.save(buf, 'JPEG', quality=92)
-    return buf.getvalue()
+    with Image.open(io.BytesIO(data)) as image:
+        output = image.convert('RGB')
+        if corners:
+            output = nan(output, corners)
+        if rotation:
+            output = output.rotate(-rotation, expand=True)
+        buffer = io.BytesIO()
+        output.save(buffer, 'JPEG', quality=92)
+    return buffer.getvalue()

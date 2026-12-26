@@ -1486,6 +1486,28 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    ngoài, câu lỗi và hành vi giữ nguyên;
    selector khớp
    `test_*tiep_nhan_hoan_tac*.py`.
+   Đợt 142 (26/12/2026): gom ba mô-đun nhỏ
+   `scripts/may_chu/mang.py` + `lam_ro.py` +
+   `nan.py`, định danh nội bộ sang tiếng Anh
+   (alias `CARD`, hằng `JPEG_QUALITY`, hàm
+   nội bộ `_rotate_point` thay `_xoay_diem`,
+   `_coefficients` thay `_he_so`, tham số/
+   biến cục bộ `content`/`scale`/`output`/
+   `images`/`folder`/`destination`/
+   `enhanced`/`corners`/`points`/`rotation`/
+   `turns`/`to_original`/`output_width`/
+   `output_height`/`data`/`page`…). Tên file,
+   hàm/hằng công khai (`qr_png`/`lam_ro`/
+   `lam_ro_vao`/`kiem_goc`/`dien_tich`/
+   `doi_khung`/`nan`/`anh_trang`,
+   `DIEN_TICH_TOI_THIEU`/`CANH_TOI_THIEU`/
+   `CAU_THU_TU` — router/test gọi trực tiếp),
+   tham số kwarg `ve_goc`, khóa dict
+   `goc`/`xoay`, thuộc tính/kwarg gọi ra
+   ngoài (`cccd._cv`/`_giai`/`lam_ro_the`),
+   câu lỗi và hành vi giữ nguyên; selector
+   khớp `test_may_chu_nan_doc_vung.py` +
+   `test_may_chu_lam_ro.py`.
    Đợt 141 (26/12/2026): rà soát phần còn
    lại ngoài `trung_tam/*.py` — gom ba
    mô-đun nhỏ `scripts/may_chu/chuyen.py` +
