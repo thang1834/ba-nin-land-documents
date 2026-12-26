@@ -110,6 +110,40 @@
   --animate-pulse: var(--gtdd-nhip-mo);
   --blur-xs: var(--gtdd-mo-nen-xs);
   --blur-sm: var(--gtdd-mo-nen-sm);
+  /* Thang chữ còn lại (#1049 đợt 52): text-4xl…9xl kèm line-height,
+     đậm thin/extralight/light/extrabold/black, tracking
+     tighter/normal/wide/wider/widest và leading
+     none/snug/normal/relaxed/loose chép nguyên mặc định Tailwind 4
+     sang token, giữ nguyên tên lớp; lớp nội bộ Nuxt UI dùng
+     text-4xl/5xl/7xl. leading-normal dùng chung --gtdd-dong-1-5,
+     leading-none/text-5xl…9xl dùng chung --gtdd-dong-1. */
+  --text-4xl: var(--gtdd-co-chu-2-25-rem);
+  --text-4xl--line-height: var(--gtdd-khoang-2-5-rem);
+  --text-5xl: var(--gtdd-co-chu-3-rem);
+  --text-5xl--line-height: var(--gtdd-dong-1);
+  --text-6xl: var(--gtdd-co-chu-3-75-rem);
+  --text-6xl--line-height: var(--gtdd-dong-1);
+  --text-7xl: var(--gtdd-co-chu-4-5-rem);
+  --text-7xl--line-height: var(--gtdd-dong-1);
+  --text-8xl: var(--gtdd-co-chu-6-rem);
+  --text-8xl--line-height: var(--gtdd-dong-1);
+  --text-9xl: var(--gtdd-co-chu-8-rem);
+  --text-9xl--line-height: var(--gtdd-dong-1);
+  --font-weight-thin: var(--gtdd-dam-100);
+  --font-weight-extralight: var(--gtdd-dam-200);
+  --font-weight-light: var(--gtdd-dam-300);
+  --font-weight-extrabold: var(--gtdd-dam-800);
+  --font-weight-black: var(--gtdd-dam-900);
+  --tracking-tighter: var(--gtdd-gian-chu-chat-nhat);
+  --tracking-normal: var(--gtdd-gian-chu-thuong);
+  --tracking-wide: var(--gtdd-gian-chu-rong);
+  --tracking-wider: var(--gtdd-gian-chu-rong-hon);
+  --tracking-widest: var(--gtdd-gian-chu-rong-nhat);
+  --leading-none: var(--gtdd-dong-1);
+  --leading-snug: var(--gtdd-dong-1-375);
+  --leading-normal: var(--gtdd-dong-1-5);
+  --leading-relaxed: var(--gtdd-dong-1-625);
+  --leading-loose: var(--gtdd-dong-2);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
@@ -726,6 +760,30 @@
   --gtdd-nhip-mo: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   --gtdd-mo-nen-xs: 4px;
   --gtdd-mo-nen-sm: 8px;
+  /* Thang chữ mặc định còn lại (#1049 đợt 52): chép nguyên Tailwind 4
+     (text-xs…3xl, đậm 400–700, tracking-tight, leading-tight đã có
+     token ở trên; leading-normal dùng chung --gtdd-dong-1-5). */
+  --gtdd-co-chu-2-25-rem: 2.25rem;
+  --gtdd-khoang-2-5-rem: 2.5rem;
+  --gtdd-co-chu-3-rem: 3rem;
+  --gtdd-co-chu-3-75-rem: 3.75rem;
+  --gtdd-co-chu-4-5-rem: 4.5rem;
+  --gtdd-co-chu-6-rem: 6rem;
+  --gtdd-co-chu-8-rem: 8rem;
+  --gtdd-dong-1: 1;
+  --gtdd-dam-100: 100;
+  --gtdd-dam-200: 200;
+  --gtdd-dam-300: 300;
+  --gtdd-dam-800: 800;
+  --gtdd-dam-900: 900;
+  --gtdd-gian-chu-chat-nhat: -0.05em;
+  --gtdd-gian-chu-thuong: 0em;
+  --gtdd-gian-chu-rong: 0.025em;
+  --gtdd-gian-chu-rong-hon: 0.05em;
+  --gtdd-gian-chu-rong-nhat: 0.1em;
+  --gtdd-dong-1-375: 1.375;
+  --gtdd-dong-1-625: 1.625;
+  --gtdd-dong-2: 2;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */

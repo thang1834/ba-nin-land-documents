@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 52 (#1049, 27/12/2026): thang chữ Tailwind còn lại
+  `text-4xl…9xl` kèm line-height, đậm
+  `thin/extralight/light/extrabold/black`, `tracking-*` và
+  `leading-*` còn lại ánh xạ `@theme` sang token
+  `--gtdd-co-chu-*`/`--gtdd-dam-*`/`--gtdd-gian-chu-*`/`--gtdd-dong-*`
+  (giá trị chép nguyên mặc định Tailwind 4), giữ nguyên tên lớp,
+  không đổi giao diện/API. Test `ui-token` khoá ánh xạ + kiểm kê
+  thang chữ toàn src. #1049 giữ mở.
 - I18n đợt 57 (#1046, 27/12/2026): helper Quản trị trung tâm (việc
   Thêm/Sửa/Xóa ở chi tiết nhật ký, câu đã thu hồi máy) và lỗi tải
   sẵn bản đồ khi bản lưu bị dọn sang 5 khóa vi/en mới; dọn hằng
