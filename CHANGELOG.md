@@ -28,6 +28,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `@media`/`@container` giữ literal
   vì điều kiện CSS không nhận `var()`.
 
+
+- i18n đợt 34 (#1046, 26/12/2026): khung
+  Bước 4 trang Chạy bước OCR
+  (`Ocr4TrungTam.vue`) sang 59 khóa
+  `ocr4.*` vi/en mới (ba thẻ chế độ + gợi ý,
+  ô thôn/phiên, câu hồ sơ đơn/file rời,
+  nhãn trạng thái, nút Chạy/Tùy chọn + toàn
+  bộ tùy chọn lần chạy, lý do khóa, thông
+  báo xếp việc, khối Nhật ký), tiếng Việt
+  nguyên văn. Tên thôn/đơn vị/file, ô số +
+  câu tình trạng máy chủ giữ nguyên.
 - Tên tiếng Anh đợt 132 (#1045, 26/12/2026):
   định danh nội bộ còn lại
   `trung_tam/buoc_1.py` sang tiếng Anh
