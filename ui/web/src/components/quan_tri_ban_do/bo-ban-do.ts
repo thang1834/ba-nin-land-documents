@@ -22,6 +22,8 @@ export function soToTay(soTo: string, chon: string[], file: Pick<DongFile, 'ten'
   return f && f.so_to <= 1 ? s : ''
 }
 
+import { chu } from '../../ngon-ngu'
+
 export function nhanDocChon(soChon: number, toTay: string): string {
-  return toTay ? `Đọc lại 1 file đã chọn thành tờ ${toTay}` : `Đọc lại ${soChon} file đã chọn`
+  return toTay ? chu('bbd.doc_lai_chon_to', { to: toTay }) : chu('bbd.doc_lai_chon', { n: soChon })
 }
