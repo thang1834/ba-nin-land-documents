@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- i18n đợt 27 (#1046, 26/12/2026): trang Hướng
+  dẫn & Hỏi đáp (`pages/huong_dan.vue`) sang
+  23 khóa `hd.*` vi/en mới (hai tab, mục lục,
+  ô tìm câu hỏi, nhóm, mở/thu hết, chép liên
+  kết, trạng thái trống/đang nạp), tái dùng
+  `qtto.loc_tat_ca`, tiếng Việt nguyên văn.
+  Nội dung hướng dẫn, câu hỏi/trả lời và tên
+  nhóm từ máy chủ giữ nguyên tiếng Việt.
 - i18n đợt 26 (#1046, 26/12/2026): mục Hồ sơ
   (`MucHoSo.vue`), khung ký toàn màn
   (`KyToanMan.vue`) và vỏ trang Điện thoại
