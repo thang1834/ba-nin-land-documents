@@ -32,6 +32,7 @@ import BaoCaoNgay from '../components/tien_do/BaoCaoNgay.vue'
 import DayDuLieu from '../components/tien_do/DayDuLieu.vue'
 import { boDanhDau, canChupMoc } from '../components/tien_do/moc'
 import { dangToi } from '../sang-toi'
+import { chu } from '../ngon-ngu'
 import { idDiaBan, tienDo, tuNapLai } from '../components/tien_do/nguon'
 import { tabTuUrl } from '../components/tien_do/tab'
 
@@ -64,11 +65,11 @@ const tq = ref<TongQuan | null>(null)
 const thon = computed(() => chuThon(capXaDangChon()))          // 'Thôn' / 'TDP' theo cấp địa bàn đang chọn (27/11/2026)
 const thonNho = computed(() => chuThonNho(capXaDangChon()))
 const TABS = computed(() => [
-  { label: 'Quy chủ và phân loại', value: 'quy_chu', slot: 'quy_chu' as const },
-  { label: 'Tờ bản đồ', value: 'to_ban_do', slot: 'to_ban_do' as const },
-  { label: `Hồ sơ OCR theo ${thonNho.value}`, value: 'ocr', slot: 'ocr' as const },
-  { label: 'Theo thời gian', value: 'thoi_gian', slot: 'thoi_gian' as const },
-  { label: 'Báo cáo ngày', value: 'bao_cao_ngay', slot: 'bao_cao_ngay' as const },
+  { label: chu('td.tab_quy_chu'), value: 'quy_chu', slot: 'quy_chu' as const },
+  { label: chu('td.tab_to'), value: 'to_ban_do', slot: 'to_ban_do' as const },
+  { label: chu('td.tab_ocr', { thon: thonNho.value }), value: 'ocr', slot: 'ocr' as const },
+  { label: chu('td.tab_thoi_gian'), value: 'thoi_gian', slot: 'thoi_gian' as const },
+  { label: chu('td.tab_bao_cao_ngay'), value: 'bao_cao_ngay', slot: 'bao_cao_ngay' as const },
 ])
 // 12/11/2026: tab đang xem nằm ở ?tab= của địa chỉ — đọc đủ mọi tab lúc mở trang (giá trị lạ → tab đầu), đổi tab thì ghi lại bằng
 // router.replace (không thêm mục lịch sử); địa chỉ đổi khi vẫn ở trang (bấm mục Tiến độ ở thanh bên, liên kết ?tab=…) thì tab theo
@@ -174,44 +175,52 @@ watch(tab, () => { if (tab.value === 'bao_cao_ngay') daMoBaoCao.value = true })
 const docLai = useHanhDong(() => napLai(true))
 
 const COT_DIA_BAN = computed<Cot[]>(() => [
-  { khoa: 'ten', nhan: 'Địa bàn' }, { khoa: 'thua_buoc1', nhan: 'Thửa Bước 1' }, { khoa: 'ho_so', nhan: 'Hồ sơ quét', so: true },
-  { khoa: 'da_ocr', nhan: 'Đã OCR', so: true }, { khoa: 'dong_da_kiem', nhan: 'Dòng đã kiểm' },
-  { khoa: 'thon_co_bao_cao', nhan: `${chuThon(capXaChung(web.dsDiaBan.map(d => d.cap_xa)))} có báo cáo` }, { khoa: 'da_thu_gcn', nhan: 'Đã thu GCN (sổ)' },
-  { khoa: 'ngoai_phan_loai', nhan: 'Ngoài phân loại (HỒ SƠ OCR)' }, { khoa: 'cap_nhat', nhan: 'Cập nhật gần nhất' },
+  { khoa: 'ten', nhan: chu('td.cot_dia_ban') }, { khoa: 'thua_buoc1', nhan: chu('td.cot_thua_buoc1') },
+  { khoa: 'ho_so', nhan: chu('td.cot_ho_so_quet'), so: true },
+  { khoa: 'da_ocr', nhan: chu('td.cot_da_ocr'), so: true }, { khoa: 'dong_da_kiem', nhan: chu('td.cot_dong_da_kiem') },
+  { khoa: 'thon_co_bao_cao', nhan: chu('td.cot_thon_co_bao_cao', { thon: chuThon(capXaChung(web.dsDiaBan.map(d => d.cap_xa))) }) },
+  { khoa: 'da_thu_gcn', nhan: chu('td.cot_da_thu_gcn_so') },
+  { khoa: 'ngoai_phan_loai', nhan: chu('td.cot_ngoai_phan_loai') }, { khoa: 'cap_nhat', nhan: chu('td.cot_cap_nhat') },
 ])
-const COT_PHAN_LOAI: Cot[] = [
-  { khoa: 'nhom', nhan: 'Nhóm' }, { khoa: 'so_thua', nhan: 'Thửa', so: true }, { khoa: 'co_chu', nhan: 'Có chủ', so: true },
-  { khoa: 'can_quy_chu', nhan: 'Cần quy chủ', so: true }, { khoa: 'da_quy_chu', nhan: 'Đã quy chủ', so: true },
-  { khoa: 'chua_quy_chu', nhan: 'Chưa quy chủ', so: true },
-]
+const COT_PHAN_LOAI = computed<Cot[]>(() => [
+  { khoa: 'nhom', nhan: chu('td.cot_nhom') }, { khoa: 'so_thua', nhan: chu('td.cot_thua'), so: true },
+  { khoa: 'co_chu', nhan: chu('td.cot_co_chu'), so: true },
+  { khoa: 'can_quy_chu', nhan: chu('td.cot_can_quy_chu'), so: true }, { khoa: 'da_quy_chu', nhan: chu('td.cot_da_quy_chu'), so: true },
+  { khoa: 'chua_quy_chu', nhan: chu('td.cot_chua_quy_chu'), so: true },
+])
 const COT_THEO_TO = computed<Cot[]>(() => [
-  { khoa: 'thon', nhan: thon.value }, { khoa: 'so_thua', nhan: 'Thửa', so: true }, { khoa: 'con_quy_chu', nhan: 'Chưa quy chủ', so: true },
-  { khoa: 'da_thu_gcn', nhan: 'Đã thu GCN', so: true }, { khoa: 'da_nop_don', nhan: 'Đã nộp đơn ĐKĐĐ', so: true },
-  { khoa: 'con_ho_so', nhan: 'Còn thu hồ sơ / đơn', so: true },
+  { khoa: 'thon', nhan: thon.value }, { khoa: 'so_thua', nhan: chu('td.cot_thua'), so: true },
+  { khoa: 'con_quy_chu', nhan: chu('td.cot_chua_quy_chu'), so: true },
+  { khoa: 'da_thu_gcn', nhan: chu('td.cot_da_thu_gcn'), so: true }, { khoa: 'da_nop_don', nhan: chu('td.cot_da_nop_don'), so: true },
+  { khoa: 'con_ho_so', nhan: chu('td.cot_con_thu'), so: true },
 ])
 // 18/11/2026 (người dùng: "tờ bản đồ để 1 tab"): cột tờ của từng thôn sang tab Tờ bản đồ, tab Quy chủ chỉ giữ số liệu theo thôn
 const COT_TO = computed<Cot[]>(() => [
-  { khoa: 'thon', nhan: thon.value }, { khoa: 'to_2_cap', nhan: 'Tờ 2 cấp (sau quy đổi)' }, { khoa: 'to_3_cap', nhan: 'Tờ 3 cấp (trước quy đổi)' },
+  { khoa: 'thon', nhan: thon.value }, { khoa: 'to_2_cap', nhan: chu('td.cot_to_2_cap') },
+  { khoa: 'to_3_cap', nhan: chu('td.cot_to_3_cap') },
 ])
 // cột thôn cũ chỉ hiện khi địa bàn có khai thon.json "thon_cu" (11/11/2026)
 const cotTo = computed<Cot[]>(() => db.value?.theo_to?.co_thon_cu
-  ? [...COT_TO.value, { khoa: 'thon_cu', nhan: 'Thôn cũ gộp vào (tờ trước quy đổi)' }] : COT_TO.value)
+  ? [...COT_TO.value, { khoa: 'thon_cu', nhan: chu('td.cot_thon_cu') }] : COT_TO.value)
 const COT_THON = computed<Cot[]>(() => [
-  { khoa: 'thon', nhan: thon.value }, { khoa: 'ho_so', nhan: 'Hồ sơ quét', so: true }, { khoa: 'da_ocr', nhan: 'Đã OCR', so: true },
-  { khoa: 'dong', nhan: 'Dòng', so: true }, { khoa: 'da_kiem', nhan: 'Đã kiểm', so: true }, { khoa: 'loai_bo', nhan: 'Loại bỏ', so: true },
-  { khoa: 'chua_kiem', nhan: 'Chưa kiểm', so: true }, { khoa: 'don', nhan: 'Đơn ĐKĐĐ' },
-  { khoa: 'bao_cao_gan_nhat', nhan: 'Báo cáo gần nhất' }, { khoa: 'ocr_gan_nhat', nhan: 'OCR gần nhất' }, { khoa: 'viec', nhan: 'Việc tiếp theo' },
+  { khoa: 'thon', nhan: thon.value }, { khoa: 'ho_so', nhan: chu('td.cot_ho_so_quet'), so: true },
+  { khoa: 'da_ocr', nhan: chu('td.cot_da_ocr'), so: true },
+  { khoa: 'dong', nhan: chu('td.cot_dong'), so: true }, { khoa: 'da_kiem', nhan: chu('td.cot_da_kiem'), so: true },
+  { khoa: 'loai_bo', nhan: chu('td.cot_loai_bo'), so: true },
+  { khoa: 'chua_kiem', nhan: chu('td.cot_chua_kiem'), so: true }, { khoa: 'don', nhan: chu('td.cot_don_dkdd') },
+  { khoa: 'bao_cao_gan_nhat', nhan: chu('td.cot_bao_cao_gan_nhat') }, { khoa: 'ocr_gan_nhat', nhan: chu('td.cot_ocr_gan_nhat') },
+  { khoa: 'viec', nhan: chu('td.cot_viec_tiep') },
 ])
 // 14/11/2026: địa bàn đã có sổ bàn giao thì thêm hai cột (trước Báo cáo gần nhất)
-const COT_BAN_GIAO: Cot[] = [
-  { khoa: 'da_ban_giao', nhan: 'Đã bàn giao', so: true, goiY: 'Hồ sơ đã vào sổ bàn giao' },
-  { khoa: 'cho_ban_giao', nhan: 'Chờ bàn giao', so: true, goiY: 'Đã kiểm, chưa bàn giao' },
-]
+const COT_BAN_GIAO = computed<Cot[]>(() => [
+  { khoa: 'da_ban_giao', nhan: chu('td.cot_da_ban_giao'), so: true, goiY: chu('td.goi_y_da_ban_giao') },
+  { khoa: 'cho_ban_giao', nhan: chu('td.cot_cho_ban_giao'), so: true, goiY: chu('td.goi_y_cho_ban_giao') },
+])
 const cotThon = computed<Cot[]>(() => {
   const cot = COT_THON.value
   if (!db.value?.thon?.bang.some(r => r.da_ban_giao !== null && r.da_ban_giao !== undefined)) return cot
   const i = cot.findIndex(c => c.khoa === 'bao_cao_gan_nhat')
-  return [...cot.slice(0, i), ...COT_BAN_GIAO, ...cot.slice(i)]
+  return [...cot.slice(0, i), ...COT_BAN_GIAO.value, ...cot.slice(i)]
 })
 function congDon(s: SuKien): DuLieuBieuDo {
   return { truc_so: s.cong_don.truc_so, thu_tu: s.cong_don.thu_tu, loai: [s.cong_don.truc_so], mau: ['#0d0d0d'],
@@ -228,9 +237,9 @@ const raSoat = computed(() => {
   const da = tong('da_kiem'), loai = tong('loai_bo'), chua = tong('chua_kiem')
   const n = da + loai + chua
   return n ? { n, muc: [
-    { label: 'Đã kiểm', value: da, color: 'success' as const },
-    { label: 'Loại bỏ', value: loai, color: '#9ca3af' },
-    { label: 'Chưa kiểm', value: chua, color: dangToi.value ? '#525252' : '#e5e5e5' },   // tối: xám trầm thay xám sáng chói (#1047)
+    { label: chu('td.cot_da_kiem'), value: da, color: 'success' as const },
+    { label: chu('td.cot_loai_bo'), value: loai, color: '#9ca3af' },
+    { label: chu('td.cot_chua_kiem'), value: chua, color: dangToi.value ? '#525252' : '#e5e5e5' },   // tối: xám trầm thay xám sáng chói (#1047)
   ] } : null
 })
 </script>
@@ -240,20 +249,20 @@ const raSoat = computed(() => {
     <div class="flex items-center justify-between gap-3">
       <span class="flex-1" />
       <DayDuLieu />
-      <UTooltip text="Đọc lại">
-        <UButton icon="material-symbols-light:refresh" color="neutral" variant="ghost" aria-label="Đọc lại" :loading="docLai.dang.value"
+      <UTooltip :text="chu('td.doc_lai')">
+        <UButton icon="material-symbols-light:refresh" color="neutral" variant="ghost" :aria-label="chu('td.doc_lai')" :loading="docLai.dang.value"
                  class="pointer-coarse:size-10 pointer-coarse:justify-center"
                  @click="docLai.chay()" />
       </UTooltip>
     </div>
 
-    <KhungCho v-if="!daNap" kieu="tong-quan" cau="Đang tính tiến độ…" />
+    <KhungCho v-if="!daNap" kieu="tong-quan" :cau="chu('td.dang_tinh')" />
     <template v-else>
       <!-- địa bàn đang chọn tính lỗi / chưa có dữ liệu: tiêu đề + bảng mọi địa bàn (07 D.53, D.54) -->
       <template v-if="!db || !db.co_du_lieu">
         <HopThongBao v-if="db && db.cau" muc="info" :cau="db.cau" />
         <UEmpty v-if="tq && !tq.dong.length && !tq.loi.length" icon="material-symbols-light:add-location-alt-outline" variant="naked"
-                title="Chưa có địa bàn nào" :description="`Hãy ${cauKhaiDiaBan('dia_ban')}.`" />
+                :title="chu('td.chua_dia_ban')" :description="chu('td.hay_khai', { cau: cauKhaiDiaBan('dia_ban') })" />
         <BangChiDoc v-else-if="tq" :cot="COT_DIA_BAN" :dong="tq.dong" ten-csv="tien_do_moi_dia_ban" />
         <HopThongBao v-for="l in tq?.loi ?? []" :key="l.dia_ban" muc="warning" :cau="''">{{ l.cau }}</HopThongBao>
         <HopThongBao v-if="loiDb && !tq?.loi.length" muc="warning" :cau="''">{{ loiDb }}</HopThongBao>
@@ -288,25 +297,25 @@ const raSoat = computed(() => {
           <template #quy_chu>
             <div class="flex flex-col gap-4 pt-3">
               <template v-if="db.phan_loai">
-                <h3 class="text-lg font-semibold">Phân loại Bước 1</h3>
+                <h3 class="text-lg font-semibold">{{ chu('td.phan_loai_buoc1') }}</h3>
                 <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
                   <div class="min-w-0 lg:col-span-3"><BangChiDoc :cot="COT_PHAN_LOAI" :dong="db.phan_loai.bang" ten-csv="phan_loai_buoc_1" /></div>
-                  <div class="min-w-0 lg:col-span-2"><BieuDo kieu="cot-ngang" :du-lieu="db.phan_loai.bieu_do" mo-ta="Phân loại Bước 1" /></div>
+                  <div class="min-w-0 lg:col-span-2"><BieuDo kieu="cot-ngang" :du-lieu="db.phan_loai.bieu_do" :mo-ta="chu('td.phan_loai_buoc1')" /></div>
                 </div>
-                <p class="text-sm text-[var(--gtdd-chu-phu)]">Đã quy chủ: thửa cần quy chủ đã có tên chủ (quy chủ ở trang Bản đồ).</p>
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('td.ghi_chu_quy_chu') }}</p>
               </template>
-              <UEmpty v-else icon="material-symbols-light:table-chart-outline" variant="naked" title="Chưa có kết quả Bước 1"
-                      description="Chạy Bước 1 ở trang Chạy bước Excel.">
-                <template #actions><UButton label="Mở Chạy bước Excel" to="/" color="neutral" variant="outline" /></template>
+              <UEmpty v-else icon="material-symbols-light:table-chart-outline" variant="naked" :title="chu('td.chua_buoc1')"
+                      :description="chu('td.chay_buoc1_excel')">
+                <template #actions><UButton :label="chu('td.mo_chay_buoc')" to="/" color="neutral" variant="outline" /></template>
               </UEmpty>
 
               <template v-if="db.theo_to">
-                <h3 class="text-lg font-semibold">Theo {{ thonNho }}</h3>
+                <h3 class="text-lg font-semibold">{{ chu('td.theo_thon', { thon: thonNho }) }}</h3>
                 <HopThongBao v-if="db.theo_to.chua_gan_to" muc="info"
-                             :cau="`Chưa gán tờ bản đồ cho ${thonNho} nào: ${cauKhaiDiaBan('to', thonNho)}.`" />
+                             :cau="chu('td.chua_gan_to', { thon: thonNho, cau: cauKhaiDiaBan('to', thonNho) })" />
                 <BangTinh :cot="COT_THEO_TO" :dong="db.theo_to.bang" />
-                <p class="text-sm text-[var(--gtdd-chu-phu)]">Còn thu hồ sơ / đơn: thửa đã có chủ mà sổ chưa ghi thu GCN hay nộp đơn.</p>
-                <BieuDo kieu="cot-ngang" :du-lieu="db.theo_to.bieu_do" :mo-ta="`Theo ${thonNho}`" />
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('td.ghi_chu_con_thu') }}</p>
+                <BieuDo kieu="cot-ngang" :du-lieu="db.theo_to.bieu_do" :mo-ta="chu('td.theo_thon', { thon: thonNho })" />
               </template>
             </div>
           </template>
@@ -316,11 +325,11 @@ const raSoat = computed(() => {
             <div class="flex flex-col gap-4 pt-3">
               <template v-if="db.theo_to">
                 <HopThongBao v-if="db.theo_to.chua_gan_to" muc="info"
-                             :cau="`Chưa gán tờ bản đồ cho ${thonNho} nào: ${cauKhaiDiaBan('to', thonNho)}.`" />
+                             :cau="chu('td.chua_gan_to', { thon: thonNho, cau: cauKhaiDiaBan('to', thonNho) })" />
                 <BangTinh :cot="cotTo" :dong="db.theo_to.bang" />
               </template>
-              <UEmpty v-else icon="material-symbols-light:table-chart-outline" variant="naked" title="Chưa có kết quả Bước 1"
-                      :description="`Chạy Bước 1 (phân loại) để thấy tờ bản đồ của từng ${thonNho}.`" />
+              <UEmpty v-else icon="material-symbols-light:table-chart-outline" variant="naked" :title="chu('td.chua_buoc1')"
+                      :description="chu('td.chay_buoc1_to', { thon: thonNho })" />
             </div>
           </template>
 
@@ -329,19 +338,19 @@ const raSoat = computed(() => {
             <div class="flex flex-col gap-4 pt-3">
               <template v-if="db.thon">
                 <div v-if="raSoat" class="flex max-w-3xl flex-col gap-1">
-                  <span class="text-sm">Rà soát cả địa bàn — {{ raSoat.n }} dòng</span>
+                  <span class="text-sm">{{ chu('td.ra_soat_ca', { n: raSoat.n }) }}</span>
                   <UProgressGroup :items="raSoat.muc" :max="raSoat.n" size="md" :ui="{ list: 'flex-row flex-wrap gap-x-5', itemTrailing: 'ms-0' }">
                     <template #item-trailing="{ item, percent }">{{ item.value }} ({{ Math.round(percent) }} %)</template>
                   </UProgressGroup>
                 </div>
                 <BangChiDoc :cot="cotThon" :dong="db.thon.bang" ten-csv="ho_so_ocr_theo_thon" />
                 <div v-if="db.thon.bieu_do_ocr && db.thon.bieu_do_ra_soat" class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-                  <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ocr" :mo-ta="`Hồ sơ quét theo ${thonNho}`" />
-                  <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ra_soat" :mo-ta="`Dòng rà soát theo ${thonNho}`" />
+                  <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ocr" :mo-ta="chu('td.ho_so_theo_thon', { thon: thonNho })" />
+                  <BieuDo kieu="cot-ngang" :du-lieu="db.thon.bieu_do_ra_soat" :mo-ta="chu('td.dong_theo_thon', { thon: thonNho })" />
                 </div>
               </template>
-              <UEmpty v-else icon="material-symbols-light:document-scanner-outline" variant="naked" title="Luồng OCR chưa bắt đầu"
-                      :description="`Địa bàn chưa có ${thonNho} và chưa có hồ sơ quét.`" />
+              <UEmpty v-else icon="material-symbols-light:document-scanner-outline" variant="naked" :title="chu('td.ocr_chua_bat_dau')"
+                      :description="chu('td.chua_thon_ho_so', { thon: thonNho })" />
 
             </div>
           </template>
@@ -349,36 +358,36 @@ const raSoat = computed(() => {
           <!-- ===================== Theo thời gian -->
           <template #thoi_gian>
             <div class="flex flex-col gap-4 pt-3">
-              <UTooltip text="Gom theo tuần hoặc tháng">
+              <UTooltip :text="chu('td.gom_ky')">
                 <UFieldGroup class="w-fit">
-                  <UButton label="Tuần" color="neutral" :variant="ky === 'tuan' ? 'solid' : 'outline'" class="pointer-coarse:min-h-10" @click="ky = 'tuan'" />
-                  <UButton label="Tháng" color="neutral" :variant="ky === 'thang' ? 'solid' : 'outline'" class="pointer-coarse:min-h-10" @click="ky = 'thang'" />
+                  <UButton :label="chu('td.tuan')" color="neutral" :variant="ky === 'tuan' ? 'solid' : 'outline'" class="pointer-coarse:min-h-10" @click="ky = 'tuan'" />
+                  <UButton :label="chu('td.thang')" color="neutral" :variant="ky === 'thang' ? 'solid' : 'outline'" class="pointer-coarse:min-h-10" @click="ky = 'thang'" />
                 </UFieldGroup>
               </UTooltip>
               <HopThongBao v-if="loiTg" muc="warning" :cau="loiTg" />
               <template v-if="tg">
                 <div v-for="s in tg.su_kien" :key="s.loai" class="flex flex-col gap-2">
-                  <p><strong>{{ s.nhan }}</strong> — cộng dồn {{ s.cong_don_cuoi }} {{ s.don_vi }}</p>
+                  <p><strong>{{ s.nhan }}</strong> — {{ chu('td.cong_don', { n: s.cong_don_cuoi, don_vi: s.don_vi }) }}</p>
                   <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
                     <div class="min-w-0 lg:col-span-3"><BieuDo kieu="cot-doc" :du-lieu="s.cot" :mo-ta="s.nhan" /></div>
                     <div class="min-w-0 lg:col-span-2"><BieuDo kieu="duong" :du-lieu="congDon(s)" :mo-ta="s.cong_don.truc_so" /></div>
                   </div>
                 </div>
-                <UEmpty v-if="!tg.su_kien.length" icon="material-symbols-light:bar-chart" variant="naked" title="Chưa có gì để vẽ"
-                        description="Chưa chạy Bước 4 hay báo cáo Bước 5 lần nào." />
+                <UEmpty v-if="!tg.su_kien.length" icon="material-symbols-light:bar-chart" variant="naked" :title="chu('td.chua_co_gi_ve')"
+                        :description="chu('td.chua_buoc45')" />
 
-                <p><strong>Rà soát và sổ theo dõi theo mốc chụp hàng ngày</strong></p>
-                <p class="text-sm text-[var(--gtdd-chu-phu)]">Mỗi ngày trang chụp một mốc khi mở.</p>
+                <p><strong>{{ chu('td.moc_tieu_de') }}</strong></p>
+                <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('td.moc_ghi_chu') }}</p>
                 <HopThongBao v-if="tg.loi_moc" muc="warning" :cau="''">{{ tg.loi_moc }}</HopThongBao>
-                <p v-else-if="!tg.so_moc" class="text-sm text-[var(--gtdd-chu-phu)]">Chưa có mốc nào.</p>
+                <p v-else-if="!tg.so_moc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('td.chua_moc') }}</p>
                 <p v-else-if="tg.cau_mot_moc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ tg.cau_mot_moc }}</p>
                 <template v-else-if="duongMoc">
-                  <BieuDo kieu="duong" :du-lieu="duongMoc" thoi-gian mo-ta="Mốc chụp hàng ngày" />
+                  <BieuDo kieu="duong" :du-lieu="duongMoc" thoi-gian :mo-ta="chu('td.moc_hang_ngay')" />
                   <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ tg.chu_thich_ky }}</p>
                   <BangChiDoc :cot="tg.cot_ky" :dong="tg.bang_ky" ten-csv="tang_theo_ky" />
                 </template>
               </template>
-              <KhungCho v-else-if="!loiTg" :dong="5" cau="Đang tính theo thời gian…" />
+              <KhungCho v-else-if="!loiTg" :dong="5" :cau="chu('td.dang_tinh_ky')" />
             </div>
           </template>
 
