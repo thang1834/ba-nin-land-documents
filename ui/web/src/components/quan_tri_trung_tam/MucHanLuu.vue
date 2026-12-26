@@ -54,7 +54,7 @@ async function xoa() {
                :disabled="!tt.ma.trim()" @click="xemHoSo(diaBanId)" />
     </div>
     <div v-if="tt.dem" class="flex flex-col gap-2">
-      <dl class="grid w-fit grid-cols-[auto_auto] gap-x-6 gap-y-1 text-sm" :aria-label="chu('qthl.aria_se_xoa')">
+      <dl class="grid w-fit grid-cols-[var(--gtdd-luoi-tu-dong)] gap-x-6 gap-y-1 text-sm" :aria-label="chu('qthl.aria_se_xoa')">
         <template v-for="[k, nhan] in NHAN_DEM.filter(([k]) => tt.dem && tt.dem[k] !== undefined)" :key="k">
           <dt class="text-[var(--gtdd-chu-phu)]">{{ chu(nhan) }}</dt><dd class="text-right tabular-nums">{{ tt.dem[k] }}</dd>
         </template>

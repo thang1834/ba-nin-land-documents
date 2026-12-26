@@ -1709,7 +1709,7 @@ describe('phần lưới fr + chiều cao dòng theo token (#1049 đợt 33)', (
     expect(sach).not.toMatch(/[0-9](?:\.[0-9]+)?fr/)
     expect(sach).not.toMatch(/line-height:\s*1\.\d/)
     const choDung: Record<string, number> = {
-      'phan-1': 20, 'phan-1-4': 2, 'phan-2': 1, 'phan-2-8': 1,
+      'phan-1': 11, // 20 − 15 lượt lưới đợt 40 + 6 trong định nghĩa token lưới 'phan-1-4': 2, 'phan-2': 1, 'phan-2-8': 1,
       'phan-3': 1, 'phan-5': 1,
       'dong-1-15': 1, 'dong-1-2': 11, 'dong-1-3': 3, 'dong-1-35': 5,
       'dong-1-4': 1, 'dong-1-5': 1, 'dong-1-6': 1, 'dong-1-7': 1,
@@ -1939,7 +1939,57 @@ describe('họ chữ/font shorthand theo token (#1049 đợt 39)', () => {
     const choDung: Record<string, number> = {
       'phong-giao-dien': 1, 'phong-he-thong': 2, 'phong-segoe': 9,
       'phong-segoe-arial': 1, 'phong-sans': 4, 'phong-mono': 1,
-      'phong-log': 1, 'bo-goc-o-nhap': 2, 'nen-kinh-in': 2, 'lap-1': 1,
+      'phong-log': 1, 'bo-goc-o-nhap': 2, 'nen-kinh-in': 2, 'lap-1': 2, // +1 giảm chuyển động đợt 40
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})
+
+
+// Lưới repeat/minmax còn lại, thời lượng giảm chuyển động và alias
+// --ui-primary/bg/text/border sang token --gtdd-* cùng giá trị sáng/tối;
+// breakpoint @media/@container giữ literal vì điều kiện CSS không
+// nhận var(), màu trạng thái --ui-success/warning/error/info và
+// --ui-text-dimmed giữ hex để test tương phản đọc trực tiếp.
+describe('lưới repeat/minmax + alias --ui theo token (#1049 đợt 40)', () => {
+  it('token đợt 40 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-luoi-1': 'minmax(0, var(--gtdd-phan-1))',
+      '--gtdd-luoi-2': 'repeat(2, minmax(0, var(--gtdd-phan-1)))',
+      '--gtdd-luoi-3': 'repeat(3, minmax(0, var(--gtdd-phan-1)))',
+      '--gtdd-luoi-3-deu': 'repeat(3, var(--gtdd-phan-1))',
+      '--gtdd-luoi-lich-su': 'var(--gtdd-khoang-10-rem) minmax(0, var(--gtdd-phan-1)) auto',
+      '--gtdd-luoi-tu-dong': 'auto auto',
+      '--gtdd-khoang-4-5-rem': '4.5rem',
+      '--gtdd-thoi-luong-giam-chuyen-dong': '.01ms',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+    // Alias --ui-* chính: sáng và tối cùng trỏ token --gtdd-* tương ứng.
+    for (const [ui, gtdd] of [['primary', 'chinh'], ['bg', 'nen'], ['text', 'chu'], ['border', 'vien']])
+      expect(mainCss.split(`--ui-${ui}: var(--gtdd-${gtdd});`).length - 1, ui).toBe(2)
+  })
+
+  it('CSS/Vue không còn repeat/minmax/giảm chuyển động literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/grid-template-columns:[^;]*(?:repeat|minmax)|grid-cols-\[[^\]]*(?:minmax|4\.5rem|auto_auto)|(?:animation|transition)-duration: \.01ms|animation-iteration-count: 1/)
+    const choDung: Record<string, number> = {
+      'luoi-1': 5, 'luoi-2': 5, 'luoi-3': 2, 'luoi-3-deu': 1,
+      'luoi-lich-su': 1, 'luoi-tu-dong': 1, 'khoang-4-5-rem': 1,
+      'thoi-luong-giam-chuyen-dong': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
