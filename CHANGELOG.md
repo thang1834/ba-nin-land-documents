@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 61 (#1046, 27/12/2026): định dạng số/ngày giờ hiển thị
+  theo ngôn ngữ đang chọn — helper `dinhDangSo`/`dinhDangNgayGio`
+  (vi → vi-VN, en → en-US/en-GB) thay các chỗ cố định `vi-VN` ở
+  việc tồn, vỏ ứng dụng, in tờ bản đồ, bảng/biểu đồ dùng chung,
+  Bước 1/máy thợ, Báo cáo Rà soát OCR, Sổ theo dõi, Báo cáo ngày
+  Tiến độ và giờ Nhập đơn. Bản vi giữ nguyên từng ký tự; số gửi
+  máy chủ, sắp xếp/chữ thường tiếng Việt và định dạng dd/mm/yyyy
+  tự ghép (Nhật ký Quản trị) giữ nguyên. #1046 giữ mở.
+
 - I18n đợt 60 (#1046, 27/12/2026): thẻ thửa bản đồ còn sót (tiêu đề
   Bước 1, tên cột Tên chủ/Ghi chú trong gợi ý quy chủ) và placeholder
   ví dụ Quản trị địa bàn (thôn cũ, tên tỉnh, tên xã/phường) sang 6

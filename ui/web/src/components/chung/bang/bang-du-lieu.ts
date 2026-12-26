@@ -2,7 +2,7 @@
 // Nuxt UI cho toàn dự án): chữ hiện trong ô, giá trị để sắp xếp (ô trống luôn xuống cuối), so sánh chữ theo tiếng Việt / số theo giá
 // trị, tìm không phân biệt dấu, số thứ tự theo trang, câu số dòng và nội dung CSV. Có test: tests/bang-du-lieu.test.ts.
 import type { Cot } from '../bang'
-import { chu as chuI18n, ngonNgu } from '../../../ngon-ngu'
+import { chu as chuI18n, dinhDangSo } from '../../../ngon-ngu'
 
 export type Dong = Record<string, unknown>
 
@@ -82,7 +82,7 @@ export function soThuTu(viTri: number, trang = 0, coTrang = 0): number {
 
 /** Câu số dòng dưới bảng: "Dòng 51–100 / 230", kèm "(lọc từ N)" khi đang lọc. */
 export function cauSoDong(trang: number, coTrang: number, soLoc: number, tong: number): string {
-  const f = (n: number) => n.toLocaleString(ngonNgu.value === 'en' ? 'en-US' : 'vi-VN')
+  const f = (n: number) => dinhDangSo(n)
   if (!soLoc) return tong ? chuI18n('bang.khong_khop', { tong: f(tong) }) : ''
   const dau = coTrang > 0 ? trang * coTrang + 1 : 1
   const cuoi = coTrang > 0 ? Math.min(soLoc, (trang + 1) * coTrang) : soLoc

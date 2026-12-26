@@ -46,7 +46,7 @@ import { khongDau } from './chu'
 import { gonChu, type KetQuaTim, nhomKetQua, taoBoTim, TIM_TOI_THIEU } from './tim-toan-cuc'
 import { conViecDo } from './hoi-roi-trang'
 import { ganDongNganTruot, useManHep } from './man-hep'
-import { chu } from '../../ngon-ngu'
+import { chu, dinhDangNgayGio } from '../../ngon-ngu'
 import HopPhimTat from './HopPhimTat.vue'
 import NutNgonNguCheDo from './NutNgonNguCheDo.vue'
 import KhungCho from './KhungCho.vue'
@@ -188,7 +188,7 @@ async function chuanBiNgoaiTuyen() {
 watch(() => (sanSang.value ? trangThai.nguCanh?.dia_ban ?? '' : ''), ma => { if (ma) void chuanBiNgoaiTuyen() })
 const lucLuu = computed(() => {
   const d = new Date(ngoaiTuyen.luc)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
+  return Number.isNaN(d.getTime()) ? '' : dinhDangNgayGio(d, { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
 })
 
 // hết phiên giữa chừng: bỏ trang đang mở (dữ liệu của phiên cũ); đăng nhập xong (phiên vừa ghi) thì khởi động lại. 18/11/2026: trước đó
