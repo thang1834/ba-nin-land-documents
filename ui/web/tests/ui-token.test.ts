@@ -1598,3 +1598,40 @@ describe('token canvas/đo chữ JS (#1049 đợt 30)', () => {
     expect(cotLuoi).toContain('doChu.font = PHONG_DO_CHU')
   })
 })
+
+// Lát tiếp #1049 đợt 31 (26/12/2026): toàn bộ font-weight số còn lại
+// trong CSS/inline sang thang --gtdd-dam-* đúng giá trị cũ;
+// font-weight normal/bold và thuộc tính SVG (in-to.ts) giữ nguyên.
+describe('độ đậm chữ theo token (#1049 đợt 31)', () => {
+  it('token đợt 31 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+    const token: Record<string, string> = {
+      '--gtdd-dam-400': '400', '--gtdd-dam-500': '500',
+      '--gtdd-dam-600': '600', '--gtdd-dam-700': '700',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn font-weight số literal, qua token đúng số chỗ', () => {
+    const tep = (readdirSync(join(__dirname, '..', 'src'), { recursive: true }) as string[])
+      .map(f => f.replaceAll('\\', '/')).filter(f => /\.(vue|ts|css)$/.test(f))
+    expect(tep.length).toBeGreaterThan(50)
+    const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
+    const sach = noiDung
+      .replace(/--gtdd-[a-z0-9-]+:\s*\d+;/g, '')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/<!--[\s\S]*?-->/g, '')
+      .replace(/^\s*\/\/.*$/gm, '')
+    expect(sach).not.toMatch(/font-weight:\s*\d/)
+    // 50 lượt dùng token (16 file nguồn): 400×5, 500×20, 600×24, 700×1.
+    const choDung: Record<string, number> = {
+      'dam-400': 5, 'dam-500': 20, 'dam-600': 24, 'dam-700': 1,
+    }
+    for (const [phan, so] of Object.entries(choDung)) {
+      const lop = `var(--gtdd-${phan})`
+      expect(noiDung.split(lop).length - 1, lop).toBe(so)
+    }
+  })
+})

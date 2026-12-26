@@ -27,6 +27,32 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Test sheet-drive chuyển sang Ngân Xuân và khoá
   Mỏ Thổ là chưa ánh xạ.
 
+- Token đợt 31 (#1049, 26/12/2026): toàn bộ
+  `font-weight` số còn lại (50 lượt, 16 file)
+  sang thang `--gtdd-dam-400/500/600/700` đúng
+  giá trị cũ; `normal`/`bold` và thuộc tính
+  SVG giữ nguyên. Không đổi hình/API.
+- i18n đợt 27 (#1046, 26/12/2026): trang Hướng
+  dẫn & Hỏi đáp (`pages/huong_dan.vue`) sang
+  23 khóa `hd.*` vi/en mới (hai tab, mục lục,
+  ô tìm câu hỏi, nhóm, mở/thu hết, chép liên
+  kết, trạng thái trống/đang nạp), tái dùng
+  `qtto.loc_tat_ca`, tiếng Việt nguyên văn.
+  Nội dung hướng dẫn, câu hỏi/trả lời và tên
+  nhóm từ máy chủ giữ nguyên tiếng Việt.
+- Tên tiếng Anh đợt 129 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/goi_zip.py`
+  sang tiếng Anh (alias
+  `content_disposition`, hằng `CHUNK_SIZE`/
+  `READ_WHOLE_LIMIT`/`VERSION`, lớp nội bộ
+  `_Entry`/`_PackageStream`, hàm nội bộ
+  `_dos_datetime`/`_read_whole`/
+  `_local_header`/`_central_directory`/
+  `_body`/`_chunks`); giữ tên file, hợp đồng
+  công khai `GoiZip`/`TepThieu`/
+  `chon_khoang`/`tra_loi`, khóa JSON và
+  hành vi. Chi tiết:
+  `docs/quy-uoc-ten-tieng-anh.md` đợt 129.
 - Token đợt 30 (#1049, 26/12/2026): phông/kích thước
   canvas nhãn bản đồ và đo chữ cột lưới thành hằng số
   JS đúng giá trị cũ (canvas không đọc `var()` CSS);
