@@ -104,8 +104,8 @@ describe('nguồn Sổ theo dõi trên máy chủ trung tâm', () => {
     expect((await taoNguonTrungTam(() => 3).doc({ ...loc, tim: 'không có' })).cau_dong).toBe('Không có dòng nào khớp bộ lọc.')
     datFetch(() => json({ ...SO, cac_tab: [], tab: '', tong: 0, dong: [] }))
     const e = await taoNguonTrungTam(() => 3).doc(loc).catch(x => x) as LoiApi
-    expect(e.loi).toBe(CAU_CHUA_CO_SO)
-    expect(CAU_CHUA_CO_SO.startsWith('Chưa có sổ')).toBe(true)                  // trang hiện câu này ở mức cảnh báo, không phải lỗi
+    expect(e.loi).toBe(chu(CAU_CHUA_CO_SO))
+    expect(e.ma).toBe('chua_co_so')                  // trang hiện câu này ở mức cảnh báo theo mã, không phải lỗi (#1046 đợt 56)
   })
 
   it('lưu theo dòng: mỗi thửa một lệnh sửa mang phien_ban của dòng; dòng không còn thì liệt kê', async () => {

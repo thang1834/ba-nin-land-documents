@@ -247,10 +247,10 @@ describe('Nhập đơn trên bản web', () => {
     expect((await kyBuDonTt(7, 41, { chu_ky: 'QUJD' })).ngay).toBe('2026-11-10')
     expect(goi[1]!.than).toMatchObject({ don_id: '', ngay: '2026-11-10', chu_ky: 'QUJD' })
     goi = datFetch(() => json({ ...MOT, form: {} }))
-    await expect(kyBuDonTt(7, 41, { don_id: '33' })).rejects.toMatchObject({ ma: 'khong_co_form', loi: CAU_KY_BU_KHONG_FORM })
+    await expect(kyBuDonTt(7, 41, { don_id: '33' })).rejects.toMatchObject({ ma: 'khong_co_form', loi: chu(CAU_KY_BU_KHONG_FORM) })
     expect(goi).toHaveLength(1)
     goi = datFetch(d => (d === '/api/v1/don/41' ? json(MOT) : json({ ...DUNG, tep: { don: btoa('%PDF'), cccd: null, chu_ky: null, truoc: null, sau: null } })))
-    await expect(kyBuDonTt(7, 41, { don_id: '33' })).rejects.toMatchObject({ ma: 'chua_ky', loi: CAU_KY_BU_CHUA_KY })
+    await expect(kyBuDonTt(7, 41, { don_id: '33' })).rejects.toMatchObject({ ma: 'chua_ky', loi: chu(CAU_KY_BU_CHUA_KY) })
     expect(goi.some(x => x.duong.endsWith('/ky-bu'))).toBe(false)
   })
 
@@ -267,7 +267,7 @@ describe('Nhập đơn trên bản web', () => {
     expect(Object.keys(than).sort()).toEqual(['cccd', 'phien_ban', 'truoc'])                  // không gửi đơn / chữ ký: đơn đã lưu giữ nguyên
     expect(than.phien_ban).toBe(2)
     goi = datFetch(() => json({ ...DUNG, tep: { don: btoa('%PDF'), cccd: null, chu_ky: null, truoc: null, sau: null } }))
-    await expect(boSungCccdTt(7, dc, {})).rejects.toMatchObject({ ma: 'chua_co_the', loi: CAU_BO_SUNG_CHUA_THE })
+    await expect(boSungCccdTt(7, dc, {})).rejects.toMatchObject({ ma: 'chua_co_the', loi: chu(CAU_BO_SUNG_CHUA_THE) })
     expect(goi).toHaveLength(1)
   })
 
