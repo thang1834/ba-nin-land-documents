@@ -706,7 +706,7 @@
      gợi ý nhập đơn 420px, nhãn bản đồ 232px; hộp bản đồ 230px, ô số 110px, ô lưới 7rem,
      danh sách ô chọn 12rem, nhãn ảnh 64px, số cột ngày 22px, số ảnh chụp 20px, ô nhập
      nhiều 56px, ô bảng hướng dẫn 7.5em — giá trị chép nguyên trạng, một giá trị hai chế độ.
-     min-width: 0/% , breakpoint media/container và thang Tailwind max-w-*/min-w-* giữ nguyên. */
+     min-width: 0/% , breakpoint media/container và thang Tailwind max-w-* / min-w-* giữ nguyên. */
   --gtdd-the-dang-nhap-rong-toi-da: 400px;
   --gtdd-trang-chup-rong-toi-da: 520px;
   --gtdd-goi-y-nhap-don-rong-toi-da: 420px;
@@ -820,7 +820,7 @@
   --gtdd-do-mo-60: 0.6;
   --gtdd-do-mo-75: .75;
   /* Độ dày viền/outline (#1049 đợt 22): bổ sung 1.5px vào thang
-     --gtdd-khoang-* cho border/border-*/border-width/outline/
+     --gtdd-khoang-* cho border / border-* / border-width/outline/
      outline-offset — giá trị chép nguyên trạng, một giá trị hai chế độ.
      Viền 0/none, bo góc và mm in ấn giữ nguyên. */
   --gtdd-khoang-1-5: 1.5px;
@@ -849,12 +849,19 @@
   --gtdd-khoang-270: 270px;
   --gtdd-khoang-300: 300px;
   /* Toast ở vite.config.ts (#1049 đợt 65): bề rộng thẻ 356px, trần
-     92vw và cỡ chữ tiêu đề 13.5px là arbitrary số cuối cùng ngoài
-     src — qua token, giá trị chép nguyên trạng, một giá trị hai chế
-     độ; biểu tượng 18px dùng lại --gtdd-khoang-18 sẵn có. */
+     92vw và cỡ chữ tiêu đề 13.5px qua token, giá trị chép nguyên
+     trạng, một giá trị hai chế độ; biểu tượng 18px dùng lại
+     --gtdd-khoang-18 sẵn có. */
   --gtdd-khoang-356: 356px;
   --gtdd-khoang-92-vw: 92vw;
   --gtdd-co-chu-13-5: 13.5px;
+  /* Khung trang đo bảng scripts/do-bang (#1049 đợt 66): trang đo
+     ngoài src nhưng đã nạp main.css, còn chiều cao khung lưới
+     620px và bề rộng khung đo 1400px viết thẳng trong inline style
+     — qua token, giá trị chép nguyên trạng để số đo so được với
+     các lượt trước, một giá trị hai chế độ. */
+  --gtdd-khoang-620: 620px;
+  --gtdd-khoang-1400: 1400px;
   /* Chiều cao dòng/bóng/flex-basis + cỡ chữ font shorthand (#1049 đợt 24):
      bổ sung cỡ chữ 9/11px vào thang --gtdd-co-chu-* và âm 1/3px vào thang
      --gtdd-khoang-* cho line-height/box-shadow/flex-basis/font — giá trị
@@ -1060,7 +1067,7 @@
      filter nền bản đồ chế độ tối, stroke-dasharray nét vẽ chấm ảnh và
      order -1 khối trái SplitPane sang token — giá trị chép nguyên trạng,
      một giá trị hai chế độ. flex kèm var() bề rộng, flex none/auto,
-     flex-shrink 0 và lớp Tailwind flex-*/col-span-* giữ nguyên. */
+     flex-shrink 0 và lớp Tailwind flex-* / col-span-* giữ nguyên. */
   --gtdd-gian-1: 1;
   --gtdd-gian-day: 1 1 0;
   --gtdd-gian-tu-nhien: 1 1 auto;
@@ -1076,7 +1083,7 @@
      flex 1 1 kèm token bề rộng 56, flex-shrink 0 và opacity 0/1 sang
      token — giá trị chép nguyên trạng, một giá trị hai chế độ.
      flex 0 0 kèm biến cục bộ --dl-rong (CotTheoNgay) và lớp Tailwind
-     flex-*/opacity-* giữ nguyên. */
+     flex-* / opacity-* giữ nguyên. */
   --gtdd-khong-gian: none;
   --gtdd-gian-56: 1 1 var(--gtdd-khoang-56);
   --gtdd-khong-co: 0;

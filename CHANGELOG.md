@@ -18,6 +18,26 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 66 (#1049, 27/12/2026): trang đo bảng + bề mặt tĩnh
+  còn lại — `scripts/do-bang/do-bang.ts` ngoài src nhưng đã nạp
+  `main.css`, còn khung lưới 620px và khung đo 1400px viết thẳng
+  trong inline style, đã qua token `--gtdd-khoang-620`/
+  `--gtdd-khoang-1400` đúng giá trị cũ để số đo so được với các
+  lượt trước, không đổi giao diện/API. Build trang đo lộ lỗi
+  thật: 4 comment trong `main.css` chứa dấu đóng sớm (mẫu lớp
+  `max-w-*/min-w-*`, `border-*/`, `flex-*/` hai chỗ) làm
+  LightningCSS lỗi tại đó và CSS sinh ra rơi 276 khai báo token
+  `:root` (kể cả `--gtdd-chinh` sáng, `--gtdd-khoang-4`,
+  `--gtdd-khoang-356`) dù test đọc thẳng `main.css` vẫn xanh —
+  đã viết cách ra (`max-w-* / min-w-*`…), build lại đủ 843/843
+  token `:root`, test khoá mẫu đóng sớm trong mọi CSS/Vue.
+  Test `ui-token` mở rộng kiểm kê token khai/dùng + arbitrary
+  số sang `scripts`, và rà
+  `index.html` + `public` + `scripts`: không bề mặt chạy nào còn
+  màu/độ dài cứng ngoài `favicon.svg` tĩnh (không đọc được
+  `var()` của trang, hai màu khoá khớp `--gtdd-chinh`/
+  `--gtdd-trang`, hình học là hệ toạ độ riêng của SVG). #1049
+  giữ mở, xét tiêu chí đóng ở đợt sau.
 - Token đợt 65 (#1049, 27/12/2026): rà soát cuối toàn cục —
   arbitrary số cuối cùng ngoài src là toast trong
   `vite.config.ts` (thẻ 356px, trần 92vw, chữ tiêu đề

@@ -3549,13 +3549,14 @@ describe('rà soát cuối điểm ngắt token Tailwind (#1049 đợt 64)', () 
   })
 })
 
-// Rà soát cuối toàn cục (#1049 đợt 65): arbitrary số cuối cùng ngoài
-// src là toast trong vite.config.ts (356px/92vw/13.5px/18px) đã qua
-// token; kiểm kê khoá để xét đóng #1049 — mọi token --gtdd-* khai ở
-// main.css đều có nơi dùng qua var() (trừ 5 mốc điểm ngắt tham chiếu
-// đợt 44, điều kiện @media/@container không nhận var()), mọi var()
-// dùng đều đã khai (trừ 2 biến chiều cao SplitPane khai lúc chạy),
-// và không lớp arbitrary nào còn số cứng trong src + vite.config.ts.
+// Rà soát cuối toàn cục (#1049 đợt 65, mở rộng scripts ở đợt 66):
+// arbitrary số của toast trong vite.config.ts (356px/92vw/13.5px/18px)
+// đã qua token; kiểm kê khoá để xét đóng #1049 — mọi token --gtdd-*
+// khai ở main.css đều có nơi dùng qua var() trong src + vite.config.ts
+// + scripts (trừ 5 mốc điểm ngắt tham chiếu đợt 44, điều kiện
+// @media/@container không nhận var()), mọi var() dùng đều đã khai
+// (trừ 2 biến chiều cao SplitPane khai lúc chạy), và không lớp
+// arbitrary nào còn số cứng trong src + vite.config.ts + scripts.
 describe('rà soát cuối token toàn cục (#1049 đợt 65)', () => {
   const boChuThich = (ma: string) => ma
     .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -3571,6 +3572,7 @@ describe('rà soát cuối token toàn cục (#1049 đợt 65)', () => {
       }
     }
     quet(join(__dirname, '..', 'src'))
+    quet(join(__dirname, '..', 'scripts'))
     xuLy(boChuThich(doc('vite.config.ts')))
   }
 
@@ -3616,7 +3618,7 @@ describe('rà soát cuối token toàn cục (#1049 đợt 65)', () => {
     ])
   })
 
-  it('không lớp arbitrary nào còn số cứng trong src + vite.config', () => {
+  it('không lớp arbitrary nào còn số cứng trong src + vite.config + scripts', () => {
     const ngoaiLe = new Set<string>()
     quetMa((ma) => {
       for (const trung of ma.match(
@@ -3636,5 +3638,79 @@ describe('rà soát cuối token toàn cục (#1049 đợt 65)', () => {
       'text-[var(--ui-success)]', 'text-[var(--ui-text-muted)]',
       'text-[var(--ui-warning)]',
     ])
+  })
+})
+
+// Trang đo bảng + bề mặt tĩnh còn lại (#1049 đợt 66): scripts/do-bang
+// ngoài src nhưng đã nạp main.css, còn khung lưới 620px + khung đo
+// 1400px viết thẳng — qua token đúng giá trị cũ để số đo so được với
+// các lượt trước. Build trang đo lộ 4 comment main.css chứa dấu đóng
+// sớm (mẫu lớp max-w-*/min-w-*…): LightningCSS lỗi tại đó, CSS sinh
+// ra rơi 276 khai báo token :root — sửa viết cách ra, test khoá mẫu
+// đóng sớm trong mọi CSS/Vue. Rà luôn index.html + public + scripts:
+// ngoài favicon.svg tĩnh (không đọc được var() của trang, màu khoá
+// khớp --gtdd-chinh/--gtdd-trang, hình học là hệ toạ độ riêng của
+// SVG) không bề mặt chạy nào còn màu/độ dài cứng.
+describe('token trang đo bảng + bề mặt tĩnh còn lại (#1049 đợt 66)', () => {
+  it('khung đo bảng qua token, không còn 620px/1400px viết thẳng', () => {
+    for (const [token, giaTri] of Object.entries({
+      '--gtdd-khoang-620': '620px',
+      '--gtdd-khoang-1400': '1400px',
+    })) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+    }
+    const doBang = doc('scripts', 'do-bang', 'do-bang.ts')
+    expect(doBang).toContain('height:var(--gtdd-khoang-620)')
+    expect(doBang).toContain('width:var(--gtdd-khoang-1400)')
+    expect(doBang).not.toMatch(/\b(?:620|1400)px\b/)
+    // Prop cao của BangDuLieu là số px theo API thành phần, giữ đúng
+    // 620 như token khung lưới để hai kiểu đo cùng một chiều cao.
+    expect(doBang.match(/\bcao: 620\b/g)).toHaveLength(2)
+  })
+
+  it('comment CSS không chứa dấu đóng sớm làm rơi khai báo token', () => {
+    // Mẫu lớp kiểu max-w-*/min-w-* trong comment chứa đúng chuỗi
+    // đóng comment: LightningCSS lỗi tại đó và bản build rơi 276
+    // khai báo token :root (kể cả --gtdd-chinh sáng, --gtdd-khoang-4)
+    // dù test đọc thẳng main.css vẫn xanh. Viết cách ra max-w-* /
+    // min-w-* để comment không đóng sớm.
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(css|vue)$/.test(muc.name))
+          expect(readFileSync(duong, 'utf8'), duong).not.toContain('-*/')
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+
+  it('index/public/scripts không còn màu/độ dài cứng ngoài favicon tĩnh', () => {
+    const tep: string[] = [join(__dirname, '..', 'index.html')]
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(html|js|ts|css|svg)$/.test(muc.name)) tep.push(duong)
+      }
+    }
+    quet(join(__dirname, '..', 'public'))
+    quet(join(__dirname, '..', 'scripts'))
+    const beMat = tep
+      .filter(duong => !duong.endsWith('favicon.svg'))
+      .map(duong => readFileSync(duong, 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/\/\/[^\n]*/g, ''))
+      .join('\n')
+    expect(beMat).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/i)
+    expect(beMat).not.toMatch(/\b\d+(?:\.\d+)?(?:px|rem|em|vh|vw|dvh|svh|ms|deg)\b/)
+    // Favicon là tệp tĩnh trình duyệt nạp riêng, không đọc var() của
+    // main.css: khoá hai màu khớp token chính/trắng hiện hành.
+    expect(mainCss).toContain('--gtdd-chinh: #0d0d0d;')
+    expect(mainCss).toContain('--gtdd-trang: #fff;')
+    const favicon = doc('public', 'favicon.svg')
+    expect(favicon.match(/#[0-9a-f]+/gi)).toEqual(['#0d0d0d', '#fff'])
   })
 })
