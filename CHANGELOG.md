@@ -27,6 +27,12 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   đổi giao diện/API; bảng màu Tailwind còn lại chưa nơi nào dùng
   nên giữ nguyên. Test `ui-token` khoá ánh xạ + kiểm kê lớp màu
   toàn src. #1049 giữ mở.
+- I18n đợt 60 (#1046, 27/12/2026): thẻ thửa bản đồ còn sót (tiêu đề
+  Bước 1, tên cột Tên chủ/Ghi chú trong gợi ý quy chủ) và placeholder
+  ví dụ Quản trị địa bàn (thôn cũ, tên tỉnh, tên xã/phường) sang 6
+  khóa vi/en mới. Tiếng Việt nguyên văn, tên cột sheet và giá trị
+  gửi máy chủ giữ nguyên.
+
 - Token đợt 54 (#1049, 27/12/2026): mặc định Tailwind còn lại —
   bậc neutral 50/300/500/600 (đủ thang neutral 50–950), bóng chữ
   `text-shadow-2xs/xs/sm/md/lg`, mặc định trần `blur`/`shadow`/

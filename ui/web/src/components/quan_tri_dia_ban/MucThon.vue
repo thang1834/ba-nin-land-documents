@@ -238,7 +238,7 @@ const bo = useHanhDong(async () => {
             <UInputMenu v-model="f.to_ban_do" :items="luaChon" multiple create-item :placeholder="chu('qtth.to_ph')" class="w-full" @create="themTo" />
           </UFormField>
           <UFormField :label="chu('qtth.thon_cu')">
-            <UTextarea v-model="f.thon_cu" :rows="2" autoresize placeholder="Triệu: 26-27, 34; Bưởi: 17" class="w-full" />
+            <UTextarea v-model="f.thon_cu" :rows="2" autoresize :placeholder="chu('qtth.vi_du_thon_cu')" class="w-full" />
           </UFormField>
           <UFormField :label="chu('qtth.ten_cu')">
             <UInputMenu v-model="f.ten_cu" :items="f.ten_cu" multiple create-item :placeholder="chu('qtth.ten_cu_ph')" class="w-full" :aria-label="chu('qtth.ten_cu')" @create="themTenCu" />

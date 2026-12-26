@@ -84,6 +84,9 @@
 // lát câu lỗi helper Rà soát còn sót + aria-label kiểu thời điểm Nhập đơn (khóa rsbc.chua_dang_nhap_ho_so/
 // rscp.chua_dang_nhap_zip/rscp.loi_trinh_duyet/nd.chi_nam/nd.ngay_thang_nam, bao-cao-tt.ts CAU_QUA_HAN sang khóa
 // loi.qua_han đã có + chia-gop-nguon.ts + pages/nhap_don.vue; mã LoiApi và giá trị CHI_NAM/NGAY_THANG_NAM gửi máy chủ giữ nguyên).
+// lát thẻ thửa còn sót + placeholder ví dụ Quản trị địa bàn (khóa tt.buoc_1/tt.cot_*/qtth.vi_du_thon_cu/qtti.vi_du_ten_tinh/
+// tdb.vi_du_xa, TheThua.vue tiêu đề Bước 1 + tên cột trong gợi ý, MucThon.vue/MucTinh.vue/HopThemDiaBan.vue placeholder;
+// tên cột sheet và tên địa danh ví dụ giữ nguyên ở bản vi).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -548,6 +551,7 @@ const CHU_VI = {
   'tdb.xa': 'Xã / phường',
   'tdb.ma_dvhc': 'Mã đơn vị hành chính',
   'tdb.ma_dvhc_ph': '5 chữ số',
+  'tdb.vi_du_xa': 'Việt Yên',
   'tdb.luu': 'Lưu',
   // mục Thiết bị (components/quan_tri_trung_tam/MucThietBi.vue — #1046); lỗi/kết quả máy chủ trả (tt.loi, tt.xong) và cột Gmail giữ nguyên
   'qttb.cot_may': 'Máy',
@@ -991,6 +995,7 @@ const CHU_VI = {
   'qtk.ngan_da_lam': 'Đã làm',
   'qtk.goi_y_da_lam': 'Hồ sơ đã nhập trước đây — chọn ở Bước 1',
   // Quản trị địa bàn — mục Tỉnh / thành phố (MucTinh.vue; giá trị cấp gửi máy chủ giữ nguyên Tỉnh/Thành phố)
+  'qtti.vi_du_ten_tinh': 'Bắc Ninh',
   'qtti.tinh': 'Tỉnh / thành phố',
   'qtti.xa': 'Xã / phường',
   'qtti.to_da_gan': 'Tờ đã gán',
@@ -1050,6 +1055,7 @@ const CHU_VI = {
   'qtxa.cat_mo_ta_sau': ': địa bàn không còn trong danh sách, dữ liệu giữ nguyên. Đưa lại: Thêm xã / phường cùng tên.',
   'qtxa.cat_dang_lam': ' Đây là địa bàn đang làm: sau khi cất sẽ chuyển sang địa bàn khác.',
   // Quản trị địa bàn — mục Thôn / TDP (MucThon.vue; chữ thôn/TDP theo cấp qua cap.* + chuThon/chuThonNho, tên xã/thôn/tỉnh máy chủ trả giữ nguyên)
+  'qtth.vi_du_thon_cu': 'Triệu: 26-27, 34; Bưởi: 17',
   'qtth.loi_nap': 'Không đọc được danh sách thôn / TDP.',
   'qtth.moi_xa': 'Mọi xã / phường',
   'qtth.luu_thon': 'Lưu thôn',
@@ -2499,6 +2505,9 @@ const CHU_VI = {
   'tt.khong_so_khoa': 'Thửa không có số trên bản vẽ nên không có khóa để cập nhật. Đọc lại tờ bản đồ.',
   'tt.tdp_khac': 'Thửa thuộc TDP {tdp} — ngoài phạm vi đang làm. Đổi Thôn / TDP đầu trang để cập nhật.',
   'tt.ngoai_ds': 'Thửa không có trong danh sách phân loại — tên ghi ở đây chỉ để nhận diện trên bản đồ.',
+  'tt.buoc_1': 'Bước 1',
+  'tt.cot_ten_chu': 'Tên chủ',
+  'tt.cot_ghi_chu': 'Ghi chú',
   'tt.buoc1_chua_chu': 'Bước 1 chưa có chủ — cần điền từ thực địa.',
   'tt.buoc1_da_chu': 'Bước 1 đã có chủ',
   'tt.chi_sua_khac': '— chỉ sửa tên nếu thực địa khác.',
@@ -3524,6 +3533,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tdb.xa': 'Commune / ward',
   'tdb.ma_dvhc': 'Administrative unit code',
   'tdb.ma_dvhc_ph': '5 digits',
+  'tdb.vi_du_xa': 'Viet Yen',
   'tdb.luu': 'Save',
   'qttb.cot_may': 'Device',
   'qttb.cot_loai': 'Type',
@@ -3946,6 +3956,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qtk.da_lam': 'Done list',
   'qtk.ngan_da_lam': 'Done',
   'qtk.goi_y_da_lam': 'Previously imported records — select in Step 1',
+  'qtti.vi_du_ten_tinh': 'Bac Ninh',
   'qtti.tinh': 'Province / city',
   'qtti.xa': 'Commune / ward',
   'qtti.to_da_gan': 'Sheets assigned',
@@ -4003,6 +4014,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qtxa.cat_mo_ta_truoc': 'Archive locality ',
   'qtxa.cat_mo_ta_sau': ': the locality leaves the list, its data is kept. To restore it: Add commune / ward with the same name.',
   'qtxa.cat_dang_lam': ' This is the working locality: after archiving, you will switch to another locality.',
+  'qtth.vi_du_thon_cu': 'Trieu: 26-27, 34; Buoi: 17',
   'qtth.loi_nap': 'Could not read the village / residential group list.',
   'qtth.moi_xa': 'All communes / wards',
   'qtth.luu_thon': 'Save village',
@@ -5435,6 +5447,9 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tt.khong_so_khoa': 'The parcel has no number on the drawing, so there is no key to update. Re-read the map sheet.',
   'tt.tdp_khac': 'Parcel belongs to residential group {tdp} — outside the current scope. Change Village / group at the top of the page to update.',
   'tt.ngoai_ds': 'Parcel is not in the classification list — the name here is only for identification on the map.',
+  'tt.buoc_1': 'Step 1',
+  'tt.cot_ten_chu': 'Owner name',
+  'tt.cot_ghi_chu': 'Note',
   'tt.buoc1_chua_chu': 'Step 1 has no owner yet — fill in from fieldwork.',
   'tt.buoc1_da_chu': 'Step 1 already has owner',
   'tt.chi_sua_khac': '— only change the name if fieldwork differs.',
