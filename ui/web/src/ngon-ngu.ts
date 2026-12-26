@@ -78,6 +78,9 @@
 // lát câu lỗi helper còn sót (khóa nd.dang_doc_dia_ban (đã có)/nd.ky_bu_*/nd.bo_sung_chua_the/std.chua_co_so_day/td.khong_co_dia_ban_day,
 // don-tt.ts + doi-chieu-nguon.ts/phieu-ke-thua.ts, so_theo_doi/nguon.ts, tien_do/nguon.ts; mã LoiApi giữ nguyên,
 // mức cảnh báo Sổ theo dõi nhận theo mã chua_co_so thay vì đầu câu tiếng Việt).
+// lát helper Quản trị trung tâm / tải sẵn bản đồ còn sót + dọn hằng chết (khóa qtnk.viec_*/qttb.da_thu_hoi_may/bdo.ban_luu_bi_don,
+// quan-tri-trung-tam.ts dongO/thuHoi, tai-san-ban-do.ts; bỏ NHAN_* cap-don-vi và HAU_TO_NHAP ra-soat đã không còn nơi dùng,
+// tên bảng/máy và giá trị gửi máy chủ giữ nguyên).
 import { ref } from 'vue'
 
 export type NgonNgu = 'vi' | 'en'
@@ -3065,6 +3068,11 @@ const CHU_VI = {
   'nd.bo_sung_chua_the': 'Chưa có ảnh CCCD để bổ sung — chụp bằng điện thoại hoặc chọn file thẻ trước.',
   'std.chua_co_so_day': 'Chưa có sổ theo dõi của địa bàn này — chạy Bước 1 (Phân loại) ở trang Chạy bước Excel.',
   'td.khong_co_dia_ban_day': 'Không có địa bàn này trên máy chủ — tải lại trang rồi chọn lại.',
+  'qtnk.viec_them': 'Thêm',
+  'qtnk.viec_sua': 'Sửa',
+  'qtnk.viec_xoa': 'Xóa',
+  'qttb.da_thu_hoi_may': 'Đã thu hồi máy "{ten}".',
+  'bdo.ban_luu_bi_don': 'Bản lưu vừa bị dọn — thôi tải sẵn.',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -5984,6 +5992,11 @@ const CHU_EN: Record<KhoaChu, string> = {
   'nd.bo_sung_chua_the': 'No ID card (CCCD) image to add yet — photograph it with a phone or pick the card file first.',
   'std.chua_co_so_day': 'This locality has no tracking register yet — run Step 1 (Classification) on the Run Excel steps page.',
   'td.khong_co_dia_ban_day': 'This locality is not on the server — reload the page and choose again.',
+  'qtnk.viec_them': 'Add',
+  'qtnk.viec_sua': 'Edit',
+  'qtnk.viec_xoa': 'Delete',
+  'qttb.da_thu_hoi_may': 'Revoked device "{ten}".',
+  'bdo.ban_luu_bi_don': 'The saved copy was just cleared — stopping the preload.',
 }
 
 export const CHU: Record<NgonNgu, Record<KhoaChu, string>> = { vi: CHU_VI, en: CHU_EN }

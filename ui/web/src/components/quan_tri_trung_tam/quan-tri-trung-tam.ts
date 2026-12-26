@@ -49,7 +49,7 @@ export const TRANG_NHAT_KY = 15
 export const TEN_VAI: Record<VaiNguoi, KhoaChu> = { admin: 'app.vai_quan_tri', nhan_vien: 'app.vai_nhan_vien' }
 export const TEN_QUYEN: Record<VaiDiaBan, KhoaChu> = { sua: 'app.quyen_sua', xem: 'app.quyen_xem' }
 export const KHONG_TU_KHOA: KhoaChu = 'qtnd.khong_tu_khoa'
-const TEN_VIEC_O: Record<string, string> = { them: 'Thêm', sua: 'Sửa', xoa: 'Xóa' }
+const KHOA_VIEC_O: Record<string, KhoaChu> = { them: 'qtnk.viec_them', sua: 'qtnk.viec_sua', xoa: 'qtnk.viec_xoa' }
 
 /** "0.2.0" ← 200, "1.2.3" ← 10203 (mã số bản app gửi máy chủ — docs/app-windows.md). */
 export function tenBan(ma: number | null): string {
@@ -103,7 +103,7 @@ export function thamLoc(l: LocNhatKy): Record<string, string | number> {
 export interface DongO { khoa: string; ma: string; viec: string; ten: string; cu: string; moi: string }
 export function dongO(ct: ChiTietNhatKy): DongO[] {
   return ct.dong.flatMap((d, i) => d.o.map(o => ({
-    khoa: `${i}:${o.cot}`, ma: d.ma ?? '', viec: `${TEN_VIEC_O[d.viec] ?? d.viec} ${d.ten_bang}`, ten: o.ten, cu: o.cu, moi: o.moi })))
+    khoa: `${i}:${o.cot}`, ma: d.ma ?? '', viec: `${KHOA_VIEC_O[d.viec] ? chu(KHOA_VIEC_O[d.viec]) : d.viec} ${d.ten_bang}`, ten: o.ten, cu: o.cu, moi: o.moi })))
 }
 /** Chỗ đổi giữa giá trị cũ và mới để tô: phần đầu và phần cuối chung (theo ký tự người đọc thấy) để nguyên, `cu` / `moi` là phần giữa đã
  *  đổi. Hai bên giống hệt → cu / moi rỗng. */
@@ -249,7 +249,7 @@ export function taoQuanTri() {
     return lam(async () => {
       await trungTam.post(`/api/v1/quan-tri/thiet-bi/${tb.id}/thu-hoi`)
       tt.thietBi = xepThietBi(await trungTam.get<ThietBi[]>('/api/v1/quan-tri/thiet-bi'))
-    }, `Đã thu hồi máy "${tb.ten}".`)
+    }, chu('qttb.da_thu_hoi_may', { ten: tb.ten }))
   }
 
   /** Mã cài máy thợ: chỉ phiên bộ cài banin-cai đổi được mã này lấy khóa thợ (điện thoại quét mã ghép thường không cấp được khóa). */
