@@ -89,7 +89,7 @@ def noi_dung():
     hang('TN_LOI_MA', '&str', _chu(TN.loi()[3].LOI_MA))
     tp = TN.mod('tripod')
     cap('TRIPOD_CAU', [(k, getattr(tp, k)) for k in ('CAU_CHUA_CO', 'CAU_DANG_CHUP', 'CAU_HET_HAN', 'CAU_KHONG_TRA_LOI', 'CAU_BI_THAY')])
-    hang('LENH_BAT_MAY_THO', '&str', _chu(MT.LENH_BAT_MAY_THO))
+    hang('START_WORKER_COMMAND', '&str', _chu(MT.START_WORKER_COMMAND))
     hang('CAU_BAT_MAY_THO', '&str', _chu(MT.CAU_BAT_MAY_THO))
     cap('TEN_TINH_CHUAN', cfg.TEN_TINH_CHUAN)
     cap('QUY_DOI_TO', {k: json.dumps(v, ensure_ascii=False) for k, v in cfg.QUY_DOI_TO.items()})
