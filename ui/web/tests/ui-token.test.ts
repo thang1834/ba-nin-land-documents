@@ -1151,9 +1151,11 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     // 8 khai báo opacity lẻ (6 file): 60/75 mỗi giá trị 2 chỗ,
     // 30/40/45/50 mỗi giá trị 1 chỗ; opacity 0/1 giữ nguyên.
     // Đợt 46 thêm lớp opacity-[var(--gtdd-do-mo-30)] ×3 và -50 ×1.
-    // @keyframes pulse (đợt 51) là mặc định Tailwind chép nguyên
-    // (50% { opacity: 0.5 }), khoá ở test đợt 51 nên loại khỏi quét.
-    expect(noiDung.replace(/@keyframes pulse \{[^}]*\}[^}]*\}/, ''))
+    // @keyframes pulse (đợt 51)/ping/bounce (đợt 53) là mặc định
+    // Tailwind chép nguyên, khoá ở test đợt 51/53 nên loại khỏi quét.
+    expect(noiDung
+      .replace(/@keyframes (?:pulse|ping) \{[^}]*\}[^}]*\}/g, '')
+      .replace(/@keyframes bounce \{[\s\S]*?\n\}/, ''))
       .not.toMatch(/opacity:\s*0?\.\d/)
     const choDung: Record<string, number> = {
       'khoang-9': 8, 'khoang-11': 1, 'khoang-40': 12,
@@ -1496,9 +1498,11 @@ describe('literal phần trăm theo token (#1049 đợt 28)', () => {
     expect(tep.length).toBeGreaterThan(50)
     const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
     const sach = noiDung
-      // Mốc 50% của @keyframes pulse (đợt 51) là bộ chọn keyframe,
-      // không phải literal kích thước; khoá ở test đợt 51.
-      .replace(/@keyframes pulse \{[^}]*\}[^}]*\}/, '')
+      // Mốc % của @keyframes pulse (đợt 51)/ping/bounce (đợt 53) là
+      // bộ chọn keyframe, không phải literal kích thước; khoá ở
+      // test đợt 51/53.
+      .replace(/@keyframes (?:pulse|ping) \{[^}]*\}[^}]*\}/g, '')
+      .replace(/@keyframes bounce \{[\s\S]*?\n\}/, '')
       .replace(/--gtdd-[a-z0-9-]+:\s*-?[\d.]+%;/g, '')
       .replace(/oklch\([^)]*\)/g, '')
       .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -1803,6 +1807,9 @@ describe('flex none/co + độ mờ biên theo token (#1049 đợt 35)', () => {
     const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
     const sach = noiDung
       .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      // @keyframes ping (đợt 53) opacity: 0 là mặc định Tailwind
+      // chép nguyên, khoá ở test đợt 53 nên loại khỏi quét.
+      .replace(/@keyframes ping \{[^}]*\}[^}]*\}/, '')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/^\s*\/\/.*$/gm, '')
@@ -2446,7 +2453,8 @@ describe('phông sans + ease/transition mặc định qua token (#1049 đợt 50
     // Template nhà không dùng lớp ease-*/font-sans/font-serif nào
     // (ease-out viết thẳng đã qua token đợt 47); lớp nội bộ Nuxt UI
     // dùng ease-in-out/transition nên ánh xạ @theme ở trên là đủ.
-    // ease-linear/font-serif chưa ánh xạ nên không được xuất hiện.
+    // ease-linear không có thang @theme nên không được xuất hiện;
+    // font-serif đã ánh xạ đợt 53 nhưng template nhà chưa dùng.
     expect([...dung].sort()).toEqual([])
   })
 })
@@ -2599,5 +2607,107 @@ describe('thang chữ Tailwind còn lại qua token (#1049 đợt 52)', () => {
       'text-2xl', 'text-3xl', 'text-base', 'text-lg', 'text-sm',
       'text-xl', 'text-xs', 'tracking-tight',
     ])
+  })
+})
+
+// Thang hiệu ứng + container còn lại (#1049 đợt 53): container
+// 3xs/2xs/xs/7xl, font-serif, animate-ping/bounce, blur-md…3xl,
+// inset-shadow-2xs/xs/sm, drop-shadow-xs…2xl, aspect-video,
+// perspective-* ánh xạ @theme sang token --gtdd-*, giữ nguyên tên
+// lớp; lớp nội bộ Nuxt UI dùng max-w-xs.
+describe('thang hiệu ứng + container Tailwind còn lại qua token (#1049 đợt 53)', () => {
+  it('token hiệu ứng/container khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const khung: Record<string, string> = {
+      '3xs': '16rem', '2xs': '18rem', xs: '20rem', '7xl': '80rem',
+    }
+    for (const [co, giaTri] of Object.entries(khung)) {
+      const ten = `--gtdd-khung-chua-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--container-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain(
+      '--gtdd-phong-serif-mac-dinh: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;')
+    expect(mainCss.split('--gtdd-phong-serif-mac-dinh:').length - 1).toBe(1)
+    expect(mainCss).toContain('--font-serif: var(--gtdd-phong-serif-mac-dinh);')
+    expect(mainCss).toContain(
+      '--gtdd-nhip-loang: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite;')
+    expect(mainCss).toContain('--animate-ping: var(--gtdd-nhip-loang);')
+    expect(mainCss).toContain('@keyframes ping')
+    expect(mainCss).toContain('--gtdd-nhip-nay: bounce 1s infinite;')
+    expect(mainCss).toContain('--animate-bounce: var(--gtdd-nhip-nay);')
+    expect(mainCss).toContain('@keyframes bounce')
+    const mo: Record<string, string> = {
+      md: '12px', lg: '16px', xl: '24px', '2xl': '40px', '3xl': '64px',
+    }
+    for (const [co, giaTri] of Object.entries(mo)) {
+      const ten = `--gtdd-mo-nen-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--blur-${co}: var(${ten});`)
+    }
+    const bongTrong: Record<string, string> = {
+      '2xs': 'inset 0 1px rgb(0 0 0 / 0.05)',
+      xs: 'inset 0 1px 1px rgb(0 0 0 / 0.05)',
+      sm: 'inset 0 2px 4px 0 rgb(0 0 0 / 0.05)',
+    }
+    for (const [co, giaTri] of Object.entries(bongTrong)) {
+      const ten = `--gtdd-bong-trong-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--inset-shadow-${co}: var(${ten});`)
+    }
+    const bongDo: Record<string, string> = {
+      xs: '0 1px 1px rgb(0 0 0 / 0.05)',
+      sm: '0 1px 2px rgb(0 0 0 / 0.15)',
+      md: '0 3px 3px rgb(0 0 0 / 0.12)',
+      lg: '0 4px 4px rgb(0 0 0 / 0.15)',
+      xl: '0 9px 7px rgb(0 0 0 / 0.1)',
+      '2xl': '0 25px 25px rgb(0 0 0 / 0.15)',
+    }
+    for (const [co, giaTri] of Object.entries(bongDo)) {
+      const ten = `--gtdd-bong-do-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--drop-shadow-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain('--gtdd-ti-le-video: 16 / 9;')
+    expect(mainCss).toContain('--aspect-video: var(--gtdd-ti-le-video);')
+    const phoiCanh: Record<string, [string, string]> = {
+      dramatic: ['--gtdd-phoi-canh-kich-tinh', '100px'],
+      near: ['--gtdd-phoi-canh-gan', '300px'],
+      normal: ['--gtdd-phoi-canh-thuong', '500px'],
+      midrange: ['--gtdd-phoi-canh-trung-binh', '800px'],
+      distant: ['--gtdd-phoi-canh-xa', '1200px'],
+    }
+    for (const [ten, [token, giaTri]] of Object.entries(phoiCanh)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--perspective-${ten}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng hiệu ứng/container ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:animate-(?:ping|bounce)|(?:backdrop-)?blur-(?:md|lg|xl|2xl|3xl)|inset-shadow-[a-z0-9]+|drop-shadow-[a-z0-9]+|aspect-video|perspective-[a-z]+|max-w-(?:3xs|2xs|xs|7xl)|font-serif)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp nào trong nhóm đợt 53; max-w-xs là
+    // lớp nội bộ Nuxt UI nên ánh xạ @theme ở trên là đủ.
+    expect([...dung].sort()).toEqual([])
   })
 })

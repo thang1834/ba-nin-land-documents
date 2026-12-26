@@ -144,6 +144,40 @@
   --leading-normal: var(--gtdd-dong-1-5);
   --leading-relaxed: var(--gtdd-dong-1-625);
   --leading-loose: var(--gtdd-dong-2);
+  /* Thang hiệu ứng + container còn lại (#1049 đợt 53):
+     container 3xs/2xs/xs/7xl (max-w-xs lớp nội bộ Nuxt UI dùng),
+     font-serif, animate-ping/bounce, blur-md…3xl,
+     inset-shadow-2xs/xs/sm, drop-shadow-xs…2xl, aspect-video và
+     perspective-* chép nguyên mặc định Tailwind 4 sang token, giữ
+     nguyên tên lớp. ease-linear không có thang @theme (giá trị
+     linear cứng trong tiện ích) nên giữ nguyên. */
+  --container-3xs: var(--gtdd-khung-chua-3xs);
+  --container-2xs: var(--gtdd-khung-chua-2xs);
+  --container-xs: var(--gtdd-khung-chua-xs);
+  --container-7xl: var(--gtdd-khung-chua-7xl);
+  --font-serif: var(--gtdd-phong-serif-mac-dinh);
+  --animate-ping: var(--gtdd-nhip-loang);
+  --animate-bounce: var(--gtdd-nhip-nay);
+  --blur-md: var(--gtdd-mo-nen-md);
+  --blur-lg: var(--gtdd-mo-nen-lg);
+  --blur-xl: var(--gtdd-mo-nen-xl);
+  --blur-2xl: var(--gtdd-mo-nen-2xl);
+  --blur-3xl: var(--gtdd-mo-nen-3xl);
+  --inset-shadow-2xs: var(--gtdd-bong-trong-2xs);
+  --inset-shadow-xs: var(--gtdd-bong-trong-xs);
+  --inset-shadow-sm: var(--gtdd-bong-trong-sm);
+  --drop-shadow-xs: var(--gtdd-bong-do-xs);
+  --drop-shadow-sm: var(--gtdd-bong-do-sm);
+  --drop-shadow-md: var(--gtdd-bong-do-md);
+  --drop-shadow-lg: var(--gtdd-bong-do-lg);
+  --drop-shadow-xl: var(--gtdd-bong-do-xl);
+  --drop-shadow-2xl: var(--gtdd-bong-do-2xl);
+  --aspect-video: var(--gtdd-ti-le-video);
+  --perspective-dramatic: var(--gtdd-phoi-canh-kich-tinh);
+  --perspective-near: var(--gtdd-phoi-canh-gan);
+  --perspective-normal: var(--gtdd-phoi-canh-thuong);
+  --perspective-midrange: var(--gtdd-phoi-canh-trung-binh);
+  --perspective-distant: var(--gtdd-phoi-canh-xa);
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
 }
 
@@ -157,6 +191,24 @@
    trên, Tailwind không tự sinh @keyframes pulse khi giá trị qua var(). */
 @keyframes pulse {
   50% { opacity: 0.5; }
+}
+
+/* animate-ping/bounce qua token --gtdd-nhip-loang/--gtdd-nhip-nay
+   (#1049 đợt 53): như spin/pulse ở trên, Tailwind không tự sinh
+   @keyframes khi giá trị qua var(), khai đúng mặc định cũ. */
+@keyframes ping {
+  75%, 100% { transform: scale(2); opacity: 0; }
+}
+
+@keyframes bounce {
+  0%, 100% {
+    transform: translateY(-25%);
+    animation-timing-function: cubic-bezier(0.8, 0, 1, 1);
+  }
+  50% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0, 0, 0.2, 1);
+  }
 }
 
 /* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9, đã xoá 17/12/2026 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
@@ -784,6 +836,36 @@
   --gtdd-dong-1-375: 1.375;
   --gtdd-dong-1-625: 1.625;
   --gtdd-dong-2: 2;
+  /* Thang hiệu ứng + container mặc định còn lại (#1049 đợt 53):
+     chép nguyên Tailwind 4 (container sm…6xl, font-sans/mono,
+     animate-spin/pulse, blur-xs/sm, shadow-* đã có token ở trên). */
+  --gtdd-khung-chua-3xs: 16rem;
+  --gtdd-khung-chua-2xs: 18rem;
+  --gtdd-khung-chua-xs: 20rem;
+  --gtdd-khung-chua-7xl: 80rem;
+  --gtdd-phong-serif-mac-dinh: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --gtdd-nhip-loang: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite;
+  --gtdd-nhip-nay: bounce 1s infinite;
+  --gtdd-mo-nen-md: 12px;
+  --gtdd-mo-nen-lg: 16px;
+  --gtdd-mo-nen-xl: 24px;
+  --gtdd-mo-nen-2xl: 40px;
+  --gtdd-mo-nen-3xl: 64px;
+  --gtdd-bong-trong-2xs: inset 0 1px rgb(0 0 0 / 0.05);
+  --gtdd-bong-trong-xs: inset 0 1px 1px rgb(0 0 0 / 0.05);
+  --gtdd-bong-trong-sm: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
+  --gtdd-bong-do-xs: 0 1px 1px rgb(0 0 0 / 0.05);
+  --gtdd-bong-do-sm: 0 1px 2px rgb(0 0 0 / 0.15);
+  --gtdd-bong-do-md: 0 3px 3px rgb(0 0 0 / 0.12);
+  --gtdd-bong-do-lg: 0 4px 4px rgb(0 0 0 / 0.15);
+  --gtdd-bong-do-xl: 0 9px 7px rgb(0 0 0 / 0.1);
+  --gtdd-bong-do-2xl: 0 25px 25px rgb(0 0 0 / 0.15);
+  --gtdd-ti-le-video: 16 / 9;
+  --gtdd-phoi-canh-kich-tinh: 100px;
+  --gtdd-phoi-canh-gan: 300px;
+  --gtdd-phoi-canh-thuong: 500px;
+  --gtdd-phoi-canh-trung-binh: 800px;
+  --gtdd-phoi-canh-xa: 1200px;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
