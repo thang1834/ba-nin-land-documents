@@ -287,7 +287,7 @@ class TestC4aRaSoatSo:
             assert NUT_DOC_LAI in nd, f
         for f in trang:                                   # nút thật trên trang: biểu tượng ↻ + nhãn đọc màn hình bắt đầu bằng 'Đọc lại'
             nd = (ROOT / f).read_text(encoding='utf-8')
-            assert re.search(r"""<UButton :icon="bieuTuong\('doc_lai'\)"[^>]*:?aria-label="(?:Đọc lại |chu[(]'[^']*doc_lai[^']*'[)])"", nd), f
+            assert re.search(r"""<UButton :icon="bieuTuong\('doc_lai'\)"[^>]*:?aria-label="(?:Đọc lại |chu[(]'[^']*doc_lai[^']*'[)])""", nd), f
         for f in ('trung_tam/routers/ra_soat.py', 'trung_tam/routers/so_theo_doi.py'):
             assert 'Làm mới' not in (ROOT / f).read_text(encoding='utf-8'), f
 
