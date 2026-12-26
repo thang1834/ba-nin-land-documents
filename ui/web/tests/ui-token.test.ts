@@ -3891,3 +3891,76 @@ describe('hình học biểu đồ qua hằng số JS (#1049 đợt 69)', () => 
     quet(join(__dirname, '..', 'src'))
   })
 })
+
+describe('hình học JS còn lại + khai báo CSS hỏng (#1049 đợt 70)', () => {
+  it('hằng số hình học/thời gian khai đúng giá trị cũ và được dùng', () => {
+    const banDo = doc('src', 'components', 'chung', 'ban-do', 'ban-do-leaflet.ts')
+    for (const khai of ['const Z_MAC_DINH = 17', 'export const Z_TOI_DA = 22']) expect(banDo).toContain(khai)
+    expect(banDo).toContain('zoom: Z_MAC_DINH, maxZoom: Z_TOI_DA,')
+    expect(banDo.match(/maxZoom: Z_TOI_DA\b/g)).toHaveLength(2)
+    const inTo = doc('src', 'components', 'chung', 'ban-do', 'in-to.ts')
+    expect(inTo.match(/maxZoom: Z_TOI_DA\b/g)).toHaveLength(2)
+    expect(banDo.match(/Math\.max\(map\.getZoom\(\), Z_MAC_DINH\)/g)).toHaveLength(2)
+
+    const luoi = doc('src', 'components', 'chung', 'EditableGrid.vue')
+    for (const khai of ['const RONG_COT_STT = 56', 'const CAO_DONG_AO = 34', 'const DEM_DONG_AO = 8'])
+      expect(luoi).toContain(khai)
+    expect(luoi).toContain("id: ID_STT, header: 'STT', size: RONG_COT_STT,")
+    expect(luoi).toContain(':virtualize="{ estimateSize: CAO_DONG_AO, overscan: DEM_DONG_AO }"')
+
+    const dangNhap = doc('src', 'components', 'chung', 'DangNhapWeb.vue')
+    expect(dangNhap).toContain('const RONG_NUT_GOOGLE = 280')
+    expect(dangNhap).toContain('width: RONG_NUT_GOOGLE }')
+
+    const mapView = doc('src', 'components', 'chung', 'MapView.vue')
+    expect(mapView).toContain('const CAO_BAN_DO_MAC_DINH = 560')
+    expect(mapView).toContain('{ cao: CAO_BAN_DO_MAC_DINH,')
+    const logView = doc('src', 'components', 'chung', 'LogView.vue')
+    expect(logView).toContain('const CAO_LOG_MAC_DINH = 360')
+    expect(logView).toContain('{ cao: CAO_LOG_MAC_DINH,')
+
+    const app = doc('src', 'App.vue')
+    for (const khai of [
+      'const THOI_GIAN_THONG_BAO = 5000',
+      'const SO_THONG_BAO_TOI_DA = 5',
+      'const SO_THONG_BAO_CHUP = 2',
+      'const TRE_TOOLTIP = 150',
+    ]) expect(app).toContain(khai)
+    expect(app).toContain('duration: THOI_GIAN_THONG_BAO, max: chup ? SO_THONG_BAO_CHUP : SO_THONG_BAO_TOI_DA }')
+    expect(app).toContain(':tooltip="{ delayDuration: TRE_TOOLTIP }"')
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở hình học JS đợt 70', () => {
+    const mau = /\b(zoom|maxZoom|estimateSize|overscan|delayDuration): \d|\bcao: [1-9]|\bduration: [1-9]|\bwidth: 280\b/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(ts|vue)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+
+  it('không khai báo CSS nào dính số vào var() làm trình duyệt bỏ qua', () => {
+    // ThanhBen từng có `padding-top:0var(--gtdd-khoang-60)` — khai báo hỏng, trình duyệt
+    // bỏ qua nên dải biểu tượng thanh bên thu gọn mất đệm trên 60px dự định.
+    const thanhBen = doc('src', 'components', 'chung', 'ThanhBen.vue')
+    expect(thanhBen).toContain('padding-top: var(--gtdd-khoang-60);')
+    const mau = /[0-9.]var\(/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(css|vue)$/.test(muc.name))
+          expect(readFileSync(duong, 'utf8'), duong).not.toMatch(mau)
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})

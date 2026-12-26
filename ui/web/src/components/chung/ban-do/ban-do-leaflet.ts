@@ -132,6 +132,10 @@ const TANG_PANE_CHINH = '410'
 const LE_KHUNG_TO = 20
 const LE_KHUNG_THUA = 40
 const Z_TOI_DA_THUA = 20
+// Mức phóng bản đồ đợt 70 (#1049): Leaflet nhận số trực tiếp nên mức phóng mặc định / tối đa
+// (bản đồ + lớp nền) và mức phóng tối thiểu khi nhảy tới xứ đồng là hằng số JS đúng giá trị cũ.
+const Z_MAC_DINH = 17
+export const Z_TOI_DA = 22
 const TI_LE_RONG_XU_DONG = 0.6
 const LE_XU_DONG = 8
 // nguon: dòng ghi nguồn bắt buộc của lớp nền (chính sách ảnh nền OSM) — hiện ở góc dưới phải khi đang dùng nền đó.
@@ -317,7 +321,7 @@ export interface BanDo {
 }
 
 export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
-  const map = L.map(el, { center: [21.27, 106.1], zoom: 17, maxZoom: 22, attributionControl: false, zoomControl: false })
+  const map = L.map(el, { center: [21.27, 106.1], zoom: Z_MAC_DINH, maxZoom: Z_TOI_DA, attributionControl: false, zoomControl: false })
   let D: DuLieuTo | null = null
   let BOI: DuLieuTo['bo'] = { chinh: { ma: '', ten: '', mau: MAU_BO_CHINH }, phu: null }
   let MAU: Record<string, string> = {}
@@ -336,7 +340,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     if (lopNen) { map.removeLayer(lopNen); lopNen = null }
     const n = NEN.find(x => x.ten === CAI.nen) || NEN[0]!
     if (n.nguon) ghiNguon.addTo(map); else ghiNguon.remove()
-    if (n.url) lopNen = L.tileLayer(n.url, { maxZoom: 22, maxNativeZoom: n.native, referrerPolicy: n.gui_goc ? GUI_GOC : false, attribution: n.nguon, className: 'lop-nen-ban-do' })
+    if (n.url) lopNen = L.tileLayer(n.url, { maxZoom: Z_TOI_DA, maxNativeZoom: n.native, referrerPolicy: n.gui_goc ? GUI_GOC : false, attribution: n.nguon, className: 'lop-nen-ban-do' })
       .addTo(map)
     veLai()
   }
@@ -1091,7 +1095,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     tb.textContent = ''
     if (xd) {
       if (!CAI.xuDong) { CAI.xuDong = true; cbXuDong.checked = true; ghi() }
-      if (D && String(D.to) === to) { veLai(); map.setView([xd.tam[1], xd.tam[0]], Math.max(map.getZoom(), 17)) }
+      if (D && String(D.to) === to) { veLai(); map.setView([xd.tam[1], xd.tam[0]], Math.max(map.getZoom(), Z_MAC_DINH)) }
       else { xdCho = { to, tam: xd.tam }; goi.doiTo(to) }
       return
     }
@@ -1150,7 +1154,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       if (CAI.timSau && toMoi) {                                   // vừa đổi tờ từ ô tìm "tờ_thửa" → tìm tiếp thửa đó
         const ts = CAI.timSau; delete CAI.timSau; ghi(); datO(d.to + '_' + ts); timThua(ts)
       } else if (xdCho && String(xdCho.to) === String(d.to)) {
-        const tam = xdCho.tam; xdCho = null; map.setView([tam[1], tam[0]], Math.max(map.getZoom(), 17))
+        const tam = xdCho.tam; xdCho = null; map.setView([tam[1], tam[0]], Math.max(map.getZoom(), Z_MAC_DINH))
       } else if (timCho && String(timCho.to) === String(d.to)) {
         const t = timCho.thua; timCho = null; datO(d.to + '_' + t); timThua(t)
       } else if (toMoi) {
