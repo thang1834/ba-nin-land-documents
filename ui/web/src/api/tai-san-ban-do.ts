@@ -3,6 +3,7 @@
 // từng lời đáp; mất mạng trang Bản đồ đọc lại các bản đó. Chỉ tải tờ có `phien_ban` khác lần trước (danh sách `ban-do/dien-thoai` của app
 // điện thoại — đổi khi bản vẽ, Bước 1 hay quy chủ đổi), nhớ theo địa bàn + cách xem trong localStorage. Xong thì báo app (lệnh
 // `bao_ban_do_ngoai_tuyen`, app cũ chưa có thì thôi) để mất mạng lúc mở app, app mở thẳng trang Bản đồ.
+import { chu } from '../ngon-ngu'
 import { coBanLuu, coNgoaiTuyen, theHeLuu } from './ngoai-tuyen'
 import { trungTam } from './trung-tam'
 
@@ -39,7 +40,7 @@ async function chay(id: number, get: Get, coLuu: typeof coBanLuu): Promise<numbe
   const goc = `/api/v1/dia-ban/${id}/ban-do`
   const he = theHeLuu()
   const conHe = () => theHeLuu() === he
-  const kiemHe = () => { if (!conHe()) throw new Error('Bản lưu vừa bị dọn — thôi tải sẵn.') }
+  const kiemHe = () => { if (!conHe()) throw new Error(chu('bdo.ban_luu_bi_don')) }
   const ds = await get<DsDienThoai>(`${goc}/dien-thoai`)
   kiemHe()
   const cach = ds.xem?.cach ?? ''
