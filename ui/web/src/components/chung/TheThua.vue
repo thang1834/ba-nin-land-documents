@@ -486,7 +486,7 @@ async function chuyenHangLoat() {
 .tt-chep { cursor: pointer; }
 .tt-chep:hover { background: var(--ui-bg-muted, var(--gtdd-nen-phu)); }
 .tt-dong b { font-weight: 500; color: var(--gtdd-chu); text-align: right; word-break: break-word; }
-.tt-khoi { font-size: var(--gtdd-co-chu-12); font-weight: 600; color: var(--gtdd-chu-phu); text-transform: uppercase; letter-spacing: .06em; margin: var(--gtdd-khoang-14) 0 var(--gtdd-khoang-4); }
+.tt-khoi { font-size: var(--gtdd-co-chu-12); font-weight: 600; color: var(--gtdd-chu-phu); text-transform: uppercase; letter-spacing: var(--gtdd-khoang-0-06-em); margin: var(--gtdd-khoang-14) 0 var(--gtdd-khoang-4); }
 .tt-khoi .kc { color: var(--gtdd-do-loi); }
 .tt-khoi .sk { color: var(--gtdd-chu-canh-vang); }
 .tt-2c { width: 100%; border-collapse: collapse; font-size: var(--gtdd-co-chu-13); }

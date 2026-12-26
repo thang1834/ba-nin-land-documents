@@ -315,8 +315,8 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 .gtdd-chu-thich :deep(p) { margin: 0; }
 
 /* Cột trái (mục lục / nhóm câu hỏi): từ lg là cột dính; hẹp hơn là một hàng viên thuốc cuộn ngang, dính đầu trang */
-.gtdd-nav { display: flex; flex-direction: column; gap: var(--gtdd-khoang-2); position: sticky; top: 1rem; align-self: start; min-width: 0; }
-.gtdd-nav__ten { margin-bottom: var(--gtdd-khoang-4); padding: 0 var(--gtdd-khoang-12); font-size: var(--gtdd-co-chu-12); font-weight: 500; letter-spacing: .04em; text-transform: uppercase;
+.gtdd-nav { display: flex; flex-direction: column; gap: var(--gtdd-khoang-2); position: sticky; top: var(--gtdd-khoang-1-rem); align-self: start; min-width: 0; }
+.gtdd-nav__ten { margin-bottom: var(--gtdd-khoang-4); padding: 0 var(--gtdd-khoang-12); font-size: var(--gtdd-co-chu-12); font-weight: 500; letter-spacing: var(--gtdd-khoang-0-04-em); text-transform: uppercase;
   color: var(--gtdd-chu-phu); }
 .gtdd-muc { justify-content: flex-start; width: 100%; padding: var(--gtdd-khoang-6) var(--gtdd-khoang-12); border-radius: var(--gtdd-bo-goc-16); text-align: left; font-weight: 400;
   color: var(--gtdd-bieu-tuong); }
@@ -331,11 +331,11 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
 /* Chữ hướng dẫn / câu trả lời: thoáng dòng hơn mặc định của SafeMarkdown; bảng không bóp cột đầu còn một chữ mỗi dòng */
 .gtdd-doc :deep(.gtdd-markdown) { line-height: 1.7; }
 .gtdd-doc :deep(.gtdd-markdown > :first-child) { margin-top: 0; }
-.gtdd-doc :deep(p) { margin: 0.7em 0; }
-.gtdd-doc :deep(li) { margin: 0.35em 0; }
+.gtdd-doc :deep(p) { margin: var(--gtdd-khoang-0-7-em) 0; }
+.gtdd-doc :deep(li) { margin: var(--gtdd-khoang-0-35-em) 0; }
 .gtdd-doc :deep(ol > li::marker) { font-weight: 600; font-variant-numeric: tabular-nums; }
-.gtdd-doc :deep(h2) { font-size: 1.4rem; line-height: 1.3; }
-.gtdd-doc :deep(h2:not(:first-child)) { margin-top: 2em; padding-top: 1.4em; border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); }
+.gtdd-doc :deep(h2) { font-size: var(--gtdd-co-chu-1-4-rem); line-height: 1.3; }
+.gtdd-doc :deep(h2:not(:first-child)) { margin-top: var(--gtdd-khoang-2-em); padding-top: var(--gtdd-khoang-1-4-em); border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien); }
 .gtdd-doc :deep(th), .gtdd-doc :deep(td) { min-width: var(--gtdd-o-bang-huong-dan-rong-toi-thieu); padding: var(--gtdd-khoang-6) var(--gtdd-khoang-10); }
 .gtdd-tra-loi { font-size: var(--gtdd-co-chu-15); }
 
