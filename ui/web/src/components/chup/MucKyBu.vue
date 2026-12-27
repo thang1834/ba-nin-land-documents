@@ -10,6 +10,7 @@ import { trungTam } from '../../api/trung-tam'
 import { phienWeb } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { DONG_CHO_3 } from '../../gioi-han'
 import KyToanMan from './KyToanMan.vue'
 
 interface DonChuaKy { id: number; ho_ten: string; ma: string; thon: string; so_thua: string; ngay: string }
@@ -67,7 +68,7 @@ async function gui(anh: Blob) {
     </div>
     <p v-if="loi" class="text-sm text-[var(--ui-error)]">{{ loi }}</p>
     <div v-if="ds === null && !loi" class="flex flex-col gap-2">
-      <USkeleton v-for="i in 3" :key="i" class="h-14 w-full" />
+      <USkeleton v-for="i in DONG_CHO_3" :key="i" class="h-14 w-full" />
     </div>
     <UEmpty v-else-if="ds && !ds.length" :icon="bieuTuong('task_alt')" :title="chu('chup.khong_co_don_ky_bu')"
             :description="chu('chup.moi_don_da_ky')" variant="naked" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu-thap)]" />

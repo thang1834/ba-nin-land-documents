@@ -34,6 +34,7 @@ import { boDanhDau, canChupMoc } from '../components/tien_do/moc'
 import { dangToi } from '../sang-toi'
 import { MAU_CHUA_KIEM_SANG, MAU_CHUA_KIEM_TOI, MAU_CHUOI_DEN, MAU_LOAI_BO_TIEN_DO } from '../mau-du-lieu'
 import { chu } from '../ngon-ngu'
+import { DONG_CHO_5 } from '../gioi-han'
 import { idDiaBan, tienDo, tuNapLai } from '../components/tien_do/nguon'
 import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../components/tien_do/nhan-tien-do'
 import { tabTuUrl } from '../components/tien_do/tab'
@@ -390,7 +391,7 @@ const raSoat = computed(() => {
                   <BangChiDoc :cot="nhanCotKy(tg.cot_ky)" :dong="tg.bang_ky" ten-csv="tang_theo_ky" />
                 </template>
               </template>
-              <KhungCho v-else-if="!loiTg" :dong="5" :cau="chu('td.dang_tinh_ky')" />
+              <KhungCho v-else-if="!loiTg" :dong="DONG_CHO_5" :cau="chu('td.dang_tinh_ky')" />
             </div>
           </template>
 

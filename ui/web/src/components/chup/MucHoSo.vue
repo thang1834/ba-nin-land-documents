@@ -20,6 +20,7 @@ import { trungTam, type DiaBanTt } from '../../api/trung-tam'
 import { phienWeb, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { DONG_CHO_3 } from '../../gioi-han'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import { type DsTt, duongAnhTrang, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
 import { anhDeGui } from './cat_anh/gui_anh'
@@ -411,7 +412,7 @@ onBeforeUnmount(() => {
                :disabled="ban" @click="moBoSung" />
       <h2 class="mt-2 text-sm font-semibold">{{ chu('chup.ho_so_hom_nay') }}</h2>
       <div v-if="ds === null && !loiDs" class="flex flex-col gap-2">
-        <USkeleton v-for="i in 3" :key="i" class="h-14 w-full" />
+        <USkeleton v-for="i in DONG_CHO_3" :key="i" class="h-14 w-full" />
       </div>
       <p v-else-if="!dsHien.length" class="text-sm text-[var(--ui-text-muted)]">{{ chu('chup.chua_co_ho_so_hom_nay') }}</p>
       <UButton v-for="h in dsHien" :key="h.id" color="neutral" variant="outline" size="lg" block class="justify-start text-left"
@@ -434,7 +435,7 @@ onBeforeUnmount(() => {
         {{ xem === 'bo_sung' ? chu('chup.bo_sung_mo_ta') : chu('chup.gt_khac_mo_ta') }}
       </p>
       <div v-if="khac === null" class="flex flex-col gap-2">
-        <USkeleton v-for="i in 3" :key="i" class="h-14 w-full" />
+        <USkeleton v-for="i in DONG_CHO_3" :key="i" class="h-14 w-full" />
       </div>
       <p v-else-if="!khac.length" class="text-sm text-[var(--ui-text-muted)]">
         {{ xem === 'bo_sung' ? chu('chup.chua_co_ho_so_chua_chuyen') : chu('chup.chua_co_ho_so_gt') }}
