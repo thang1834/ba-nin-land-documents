@@ -2,6 +2,9 @@
 # #1185: chạy trên máy GitHub (windows-latest/ubuntu-latest, miễn phí cho kho public),
 # giảm tải máy chính — may-chinh chỉ còn việc Excel COM thật ở kiem.yml.
 # #1347: selector rỗng thì job test bị bỏ qua, cổng xanh hosted.
+# #1347 (27/12/2026): job chon xuất luôn nhu cầu setup (python/node/rust)
+# + JSON selector mã hoá base64; job nhanh không chạy lại selector, không
+# fetch toàn bộ lịch sử, và chỉ cài pip/Node/Rust khi khu vực thay đổi cần.
 name: Kiểm nhanh
 on:
   pull_request:
@@ -19,6 +22,10 @@ jobs:
     timeout-minutes: 10
     outputs:
       can_chay: ${{ steps.chon.outputs.can_chay }}
+      can_pip: ${{ steps.chon.outputs.can_pip }}
+      can_node: ${{ steps.chon.outputs.can_node }}
+      can_rust: ${{ steps.chon.outputs.can_rust }}
+      chon_json_b64: ${{ steps.chon.outputs.chon_json_b64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,7 +35,22 @@ jobs:
         run: |
           python3 -X utf8 scripts/ci/chon_test_nhanh.py --tu-git origin/${{ github.base_ref }}...HEAD > "$RUNNER_TEMP/chon.json"
           cat "$RUNNER_TEMP/chon.json"
-          python3 -c "import json, os; r = json.load(open(os.path.join(os.environ['RUNNER_TEMP'], 'chon.json'), encoding='utf-8')); open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8').write('can_chay=' + str(r['can_chay_may_chinh']).lower() + '\n')"
+          python3 - <<'PY'
+          import base64, json, os
+          p = os.path.join(os.environ['RUNNER_TEMP'], 'chon.json')
+          raw = open(p, 'rb').read()
+          r = json.loads(raw)
+          out = {
+              'can_chay': r['can_chay_may_chinh'],
+              'can_pip': bool(r['pytest'] or r['phu_thuoc'] or r['can_kiem_tong']),
+              'can_node': bool(r['vitest'] or r.get('node_test')),
+              'can_rust': bool(r['cargo']) or any('van_hanh' in x for x in r['pytest']),
+          }
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+              for k, v in out.items():
+                  f.write(f"{k}={str(v).lower()}\n")
+              f.write('chon_json_b64=' + base64.b64encode(raw).decode() + '\n')
+          PY
   nhanh:
     name: Chạy test đã chọn (hosted)
     needs: chon
@@ -40,30 +62,32 @@ jobs:
         shell: cmd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: '3.13'
-          cache: pip
+          cache: ${{ needs.chon.outputs.can_pip == 'true' && 'pip' || '' }}
           cache-dependency-path: |
             requirements.txt
             requirements-cpu.txt
             trung_tam/requirements.txt
             constraints.txt
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: needs.chon.outputs.can_node == 'true'
         with:
           node-version: '24'
           cache: npm
           cache-dependency-path: ui/web/package-lock.json
-      - name: Chọn test theo phần thay đổi
-        id: chon
+      - name: Nhận kết quả chọn test từ job chon
+        env:
+          CHON_JSON_B64: ${{ needs.chon.outputs.chon_json_b64 }}
         run: |
-          python -X utf8 scripts/ci/chon_test_nhanh.py --tu-git origin/${{ github.base_ref }}...HEAD > %RUNNER_TEMP%\chon.json
+          python -c "import base64, os; open(os.path.join(os.environ['RUNNER_TEMP'], 'chon.json'), 'wb').write(base64.b64decode(os.environ['CHON_JSON_B64']))"
           type %RUNNER_TEMP%\chon.json
       - name: Thư viện Python theo constraints.txt
+        if: needs.chon.outputs.can_pip == 'true'
         run: python -m pip install -q --disable-pip-version-check -r requirements.txt -r requirements-cpu.txt -r trung_tam/requirements.txt -c constraints.txt
       - name: Rust stable (cho phần cargo nếu được chọn)
+        if: needs.chon.outputs.can_rust == 'true'
         run: rustup toolchain install stable --profile minimal --no-self-update
       - name: Chạy phần đã chọn
         run: python -X utf8 scripts/ci/chay_test_nhanh.py %RUNNER_TEMP%\chon.json
