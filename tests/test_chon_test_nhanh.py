@@ -424,3 +424,30 @@ def test_kiem_nhanh_docs_khong_cho_may_chinh():
     assert "needs.nhanh.result == 'skipped'" in jobs["cong"]["if"]
     for job in jobs.values():
         assert "head.repo.full_name == github.repository" in job["if"]
+
+
+def test_kiem_nhanh_setup_theo_khu_vuc():
+    # #1347 (27/12/2026): job chon xuất nhu cầu setup + JSON selector;
+    # job nhanh không chạy lại selector/fetch toàn bộ lịch sử và chỉ
+    # cài pip/Node/Rust khi khu vực thay đổi cần.
+    import yaml
+    root = pathlib.Path(__file__).parents[1]
+    cfg = yaml.safe_load((root / ".github/workflows/kiem-nhanh.yml")
+                         .read_text(encoding="utf-8"))
+    jobs = cfg["jobs"]
+    for out in ("can_pip", "can_node", "can_rust", "chon_json_b64"):
+        assert jobs["chon"]["outputs"][out] == \
+            "${{ steps.chon.outputs." + out + " }}", out
+    steps = jobs["nhanh"]["steps"]
+    theo_ten = {s.get("name"): s for s in steps}
+    assert theo_ten["Thư viện Python theo constraints.txt"]["if"] == \
+        "needs.chon.outputs.can_pip == 'true'"
+    assert theo_ten["Rust stable (cho phần cargo nếu được chọn)"]["if"] == \
+        "needs.chon.outputs.can_rust == 'true'"
+    node = [s for s in steps if "setup-node" in str(s.get("uses", ""))][0]
+    assert node["if"] == "needs.chon.outputs.can_node == 'true'"
+    checkout = [s for s in steps if "checkout" in str(s.get("uses", ""))][0]
+    assert (checkout.get("with") or {}).get("fetch-depth") != 0
+    wf = (root / ".github/workflows/kiem-nhanh.yml").read_text(
+        encoding="utf-8")
+    assert wf.count("chon_test_nhanh.py") == 1  # chỉ job chon chạy selector
