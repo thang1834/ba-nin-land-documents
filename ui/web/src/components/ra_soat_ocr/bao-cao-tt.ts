@@ -6,6 +6,7 @@ import { layPhien, trungTam } from '../../api/trung-tam'
 import { ngayVn } from '../chay_buoc/bao-cao'
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import { SO_MUC_LIET_KE } from '../../gioi-han'
+import { nhanThongBaoViec } from '../may_tho/nhan-viec'
 
 export interface BanGiaoTt { ngay: string; ghi_chu: string; so_ho_so: number }
 /** Gói hồ sơ GCN / GT xuất kèm báo cáo (17/11/2026): file ZIP máy chủ dựng lúc tải. `thieu_tep`: file manifest ghi mà máy chủ không
@@ -42,7 +43,7 @@ export const CAU_QUA_HAN: KhoaChu = 'loi.qua_han'
 export const dangMo = (v: ViecTt | null) => !!v && (v.trang_thai === 'cho' || v.trang_thai === 'dang_lam')
 /** Câu trạng thái của việc đang mở (chờ máy chủ nhận / đang xuất — kèm câu tiến độ máy chủ báo, vd "lấy hồ sơ GCN/GT từ kho: 120/4.493 tệp"). */
 export const cauViec = (v: ViecTt) =>
-  (v.trang_thai === 'cho' ? chu('rsbc.viec_cho') : v.thong_bao ? chu('rsbc.viec_dang_xuat_tien_do', { tien_do: v.thong_bao }) : chu('rsbc.viec_dang_xuat'))
+  (v.trang_thai === 'cho' ? chu('rsbc.viec_cho') : v.thong_bao ? chu('rsbc.viec_dang_xuat_tien_do', { tien_do: nhanThongBaoViec(v.thong_bao) }) : chu('rsbc.viec_dang_xuat'))
 
 export const dsBaoCao = (phienId: number) => trungTam.get<BaoCaoTt[]>(`/api/v1/phien-ocr/${phienId}/bao-cao`)
 export const soBanGiao = (diaBanId: number) => trungTam.get<SoBanGiao>(`/api/v1/dia-ban/${diaBanId}/ban-giao`)
