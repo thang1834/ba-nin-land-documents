@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa `bang_py.py` theo tên hằng mới (27/12/2026):
+  `START_WORKER_COMMAND`/`START_WORKER_MESSAGE` (máy thợ) và
+  `DIR_NAME`/`FILE_NAMES` (phiên đơn) — các đợt đổi tên tiếng Anh
+  26/12 đổi hằng Python nhưng chưa cập nhật script sinh
+  `bang_py.rs`, làm `test_bang_hang_khop_ban_python` đỏ.
+  Sinh lại `bang_py.rs` không đổi giá trị.
+- Chặn ghi sheet Mỏ Thổ của Walter (26/12/2026):
+  gỡ Mỏ Thổ khỏi ánh xạ `DEFAULT_TDP_FILES`
+  (Python) và `TEP_TDP` (Rust) — đồng bộ tự động,
+  nút đẩy Drive và quy chủ không còn đường ghi
+  vào file Drive TDP Mỏ Thổ của anh nữa; dữ liệu
+  hệ thống ở CSDL + file riêng của hệ thống.
+  Test sheet-drive chuyển sang Ngân Xuân và khoá
+  Mỏ Thổ là chưa ánh xạ.
 - Tên tiếng Anh đợt 157 (#1045, 27/12/2026): đổi identifier cấp
   module của `ui/core/ban_do.py` sang tiếng Anh (`map_sets`,
   `create_set`, `load_step1`, `merge_parcels`, `parcel_status`,

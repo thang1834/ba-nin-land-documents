@@ -285,10 +285,11 @@ def test_du_lieu_nho_lru_khong_duoi_dia_ban_nong():
 
 def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):
     admin, db_id, get = tren_may_chu
-    kq = get('sheet-drive', tdp='Mỏ Thổ')
-    assert kq == {'tdp': 'Mỏ Thổ', 'ten_file': 'TDP Mỏ Thổ',
-                  'url': 'https://docs.google.com/spreadsheets/d/1Acd0b974ybLI6IBg3r0imycEsJQ023EN/edit'}
-    for tdp in ('Đức Liễn', 'TDP Lạ', ''):      # chưa ánh xạ / lạ / trống: rõ chưa có file, không 500
+    kq = get('sheet-drive', tdp='Ngân Xuân')
+    assert kq == {'tdp': 'Ngân Xuân', 'ten_file': 'TDP Ngân Xuân',
+                  'url': 'https://docs.google.com/spreadsheets/d/1iXdlaLrjHU1CK_aQwtLLWZXFm7dPEC5B/edit'}
+    # Mỏ Thổ cố ý không ánh xạ (Walter 26/12/2026): file Drive là của anh, hệ thống không ghi vào
+    for tdp in ('Mỏ Thổ', 'Đức Liễn', 'TDP Lạ', ''):      # chưa ánh xạ / lạ / trống: rõ chưa có file, không 500
         assert get('sheet-drive', tdp=tdp) == {'tdp': tdp, 'ten_file': None, 'url': None}
     xem = vao('xem-sheet@gmail.com', quyen={db_id: 'xem'})
     assert may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/sheet-drive', params={'tdp': 'Mỏ Thổ'},
