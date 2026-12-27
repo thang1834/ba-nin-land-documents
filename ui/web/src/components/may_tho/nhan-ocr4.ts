@@ -24,8 +24,8 @@ export function nhanGoiYOcr4(v: string): string {
 
 /** Câu tình trạng dưới các ô số (cau của tom_tat_don_vi / tom_tat_ddk, gồm cả hai mảnh phụ
  * "bỏ … đã làm" / "hồ sơ chọn OCR lại" ở cuối câu). Câu lạ hiện nguyên văn. */
-export function nhanCauOcr4(v: string): string {
-  if (!v) return v
+export function nhanCauOcr4(v: string | undefined): string {
+  if (!v) return ''
   if (v === 'Đơn vị chưa có hồ sơ — bấm Đưa thư mục hồ sơ lên.') return chu('ocr4.chua_ho_so')
   let m = v.match(/^Thôn có (\d+) hồ sơ đơn, (\d+) đã OCR — lần này OCR (\d+) hồ sơ( \(ép chạy lại\))?\.$/)
   if (m) return chu('ocr4.cau_ddk', { tong: m[1]!, da: m[2]!, cho: m[3]!, ep: m[4] ? chu('ocr4.cau_ddk_ep') : '' })
