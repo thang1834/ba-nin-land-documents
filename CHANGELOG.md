@@ -28,6 +28,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   dùng chung đúng giá trị cũ trong `ui/web/src/gioi-han.ts` +
   `kich-thuoc.ts`; test `ui-token` khoá hằng số + quét toàn `src`
   không còn số viết thẳng ở các chỗ đó. Không đổi giao diện/API.
+- Tối ưu workflow (#1347, 27/12/2026): Tự cập nhật
+  branch chỉ cập nhật PR đã xanh Kiểm nhanh (sắp gộp),
+  bỏ qua PR parked/đỏ/đang chạy để main tiến không
+  kích hoạt lại CI vô ích; Kiểm nhanh setup theo khu
+  vực thay đổi — job chọn test xuất nhu cầu pip/Node/
+  Rust + JSON selector, job chạy test không chạy lại
+  selector/fetch toàn bộ lịch sử và chỉ cài phần cần.
+  Không đổi cổng gộp/tên check bắt buộc.
+
 - I18n đợt 82 (#1046, 27/12/2026): câu + lý do hộp
   hàng loạt / đẩy Drive của thẻ thửa máy chủ trả sang
   theo ngôn ngữ — câu đã đổi/bỏ qua kèm mô tả trạng
