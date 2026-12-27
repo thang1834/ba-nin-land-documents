@@ -3,6 +3,7 @@
 // trang trên máy: câu "Đang chạy {việc} trên máy chủ — {thông điệp} — {đã trôi}", khối Log tự cập nhật (nhật ký máy chủ gửi dần —
 // nhat-ky-viec.ts), ⏹ Dừng → Xác nhận dừng (hủy việc: máy chủ dừng script ở lần gửi nhật ký kế, không ghi file nào).
 import { computed, onBeforeUnmount, ref } from 'vue'
+import { CAO_KHUNG_420 } from '../../kich-thuoc'
 import { thongBao } from '../../api/thong-bao'
 import { chu } from '../../ngon-ngu'
 import ConfirmPopover from '../chung/ConfirmPopover.vue'
@@ -37,7 +38,7 @@ async function dung() {
   <div class="flex flex-col gap-3">
     <HopThongBao muc="info" :cau="cau" />
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
-    <LogView :dong="nk.dong" :cao="420" :cho-tai="nk.dong.length > 0" :trong="chu('b1.chua_co_log')"
+    <LogView :dong="nk.dong" :cao="CAO_KHUNG_420" :cho-tai="nk.dong.length > 0" :trong="chu('b1.chua_co_log')"
              :tai-ve="() => luuNhatKy(nk.dong, `buoc_1_${String(viec.tham_so.dot ?? viec.id)}.txt`)" />
     <div>
       <ConfirmPopover :nhan-nut="chu('b1.dung')" :xac-nhan="chu('b1.xac_nhan_dung')" :canh-bao="CANH_BAO_DUNG" :hanh-dong="dung" />

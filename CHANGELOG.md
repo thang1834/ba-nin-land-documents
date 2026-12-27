@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 72 (#1049, 27/12/2026): kích thước JS còn
+  lại — chiều cao khung bảng/log/bản đồ, bề rộng cột
+  theo ngày và tỉ lệ/cao tối thiểu SplitPane truyền qua
+  prop số trực tiếp còn viết thẳng tại chỗ dùng, đã
+  thành hằng số dùng chung đúng giá trị cũ trong
+  `src/kich-thuoc.ts`; trễ tooltip 150 dùng chung
+  `TRE_TOOLTIP_MS` trong `src/thoi-gian.ts` (App + Nhập
+  đơn). Test `ui-token` khoá hằng số + quét toàn src
+  không còn số viết thẳng ở prop kích thước/trễ
+  tooltip. Không đổi giao diện/API. #1049 giữ mở tới
+  khi xét đóng.
 - Token đợt 71 (#1049, 27/12/2026): độ trễ/nhịp JS còn
   lại — gộp nạp/tìm/lưu nháp, xoá dấu đã chép, đo khung
   in, cập nhật bản đồ, nhịp một giây và thu hồi URL tải

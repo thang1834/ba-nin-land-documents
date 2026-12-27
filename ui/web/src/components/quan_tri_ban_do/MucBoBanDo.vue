@@ -12,6 +12,7 @@
 // Nguồn là máy chủ trung tâm (nguon.ts, prop diaBanId — KhungDiaBanTt; 18/11/2026): bộ / .dgn trên máy chủ (CSDL + cây tệp của địa bàn),
 // Bỏ bộ = cất mềm. Mọi chốt ở máy chủ; nút khóa ở đây chỉ để dễ nhìn.
 import { computed, ref, watch } from 'vue'
+import { CAO_KHUNG_420 } from '../../kich-thuoc'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -317,7 +318,7 @@ async function xoaKhongRo() {
           <HopThongBao v-if="loiBang" muc="error" :cau="loiBang" />
           <template v-else-if="bang">
             <template v-if="bang.file.length">
-              <BangDuLieu v-model:chon="chonFile" :cot="COT_FILE" :dong="bang.file" khoa-dong="ten" :nhan-dong="f => f.ten" :cao="420"
+              <BangDuLieu v-model:chon="chonFile" :cot="COT_FILE" :dong="bang.file" khoa-dong="ten" :nhan-dong="f => f.ten" :cao="CAO_KHUNG_420"
                           :mo-rong-duoc="f => !!f.loi">
                 <template #o-trang_thai="{ dong }">
                   {{ nhanTrangThaiFile(dong.trang_thai) }}<UBadge v-if="dong.loi" :label="chu('bbd.co_loi')" color="error" variant="subtle" size="sm" class="ml-2" />
