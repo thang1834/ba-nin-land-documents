@@ -88,7 +88,7 @@ def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', 
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
     kiem_quyen(phien, ai, id_, 'xem')
     tio, T = TD.loi()
-    sap = tio._s(sap)
+    sap = tio._text(sap)
     if sap and sap not in T.ALL_COLUMNS:
         raise LoiApi(422, DU_LIEU_SAI, f'Không có cột "{sap}" để sắp xếp.', truong='sap')
     pt = TT.PhanThon(phien, id_)
