@@ -6,6 +6,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { MAU_DEN } from '../../mau-du-lieu'
 import { coGianNet, type Diem, diemKy, doDayNet, type Net } from './chup'
 
 const mo = defineModel<boolean>('open', { default: false })
@@ -25,7 +26,7 @@ function veLai() {
   const g = c?.getContext('2d')
   if (!c || !g) return
   g.clearRect(0, 0, c.width, c.height)
-  g.strokeStyle = g.fillStyle = '#000'
+  g.strokeStyle = g.fillStyle = MAU_DEN
   g.lineCap = 'round'
   g.lineJoin = 'round'
   for (const n of cac.value) {
@@ -109,7 +110,7 @@ function gui() {
      màn hình (nội dung hộp không transform nên position: fixed của khối vẫn tính theo màn hình). Đóng không trả tiêu điểm về nút đã mở hộp:
      Safari iPhone không đặt tiêu điểm khi chạm nút, trả về phần tử cũ ở xa làm trang nhảy cuộn (như lớp phủ cũ, không đụng tiêu điểm). -->
 <template>
-  <UModal v-model:open="mo" fullscreen :transition="false" :title="chu('chup.ky_toan_man')" :ui="{ content: 'z-60' }"
+  <UModal v-model:open="mo" fullscreen :transition="false" :title="chu('chup.ky_toan_man')" :ui="{ content: 'z-[var(--gtdd-tang-ky-toan-man)]' }"
           :content="{ onCloseAutoFocus: khongTraTieuDiem }">
     <template #content>
       <div class="ky-tm" :class="{ 'ky-tm--xoay': xoay }">

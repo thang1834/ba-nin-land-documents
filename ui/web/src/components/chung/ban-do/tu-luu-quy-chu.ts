@@ -7,6 +7,7 @@
 import { ref } from 'vue'
 import { LoiApi } from '../../../api/client'
 import { thongBao } from '../../../api/thong-bao'
+import { chu, type KhoaChu } from '../../../ngon-ngu'
 import type { ThuocTinh } from './ban-do-leaflet'
 
 export interface GhiNen { cho: number; dang: string; loi: string; xong_luc: string }
@@ -15,6 +16,15 @@ export interface O { chu: string; ghi_chu: string }
 export interface ODon { trang_thai: string; in_lai: string; ghi_chu_don: string }
 export const TRANG_THAI_DON = ['', 'đã thu đơn', 'đã thu hồi', 'đã scan gcn', 'đã kiểm, chưa ký', 'bán', 'đất đấu thầu'] as const
 export const IN_LAI = ['', 'đã in', 'chưa in'] as const
+/** Nhãn hiện của giá trị trạng thái đơn / In lại (#1046): giá trị gửi máy chủ giữ nguyên tiếng Việt, chỉ nhãn theo ngôn ngữ. */
+export const KHOA_TRANG_THAI_DON: Record<string, KhoaChu> = {
+  'đã thu đơn': 'tt.trang_thai_da_thu_don', 'đã thu hồi': 'tt.trang_thai_da_thu_hoi', 'đã scan gcn': 'tt.trang_thai_da_scan_gcn',
+  'đã kiểm, chưa ký': 'tt.trang_thai_da_kiem_chua_ky', 'bán': 'tt.trang_thai_ban', 'đất đấu thầu': 'tt.trang_thai_dat_dau_thau',
+}
+export const KHOA_IN_LAI: Record<string, KhoaChu> = { 'đã in': 'tt.in_da_in', 'chưa in': 'tt.in_chua_in' }
+/** Câu cảnh báo xung đột lưu ô (cot/ly_do/hien_tai của máy chủ giữ nguyên). */
+const cauXungDot = (x: { cot: string; ly_do: string; hien_tai?: string }): string =>
+  chu('tt.khong_luu', { cot: x.cot, ly_do: x.ly_do, hien: x.hien_tai !== undefined ? chu('tt.khong_luu_hien', { hien_tai: x.hien_tai }) : '' })
 /** File sheet TDP (nút "Mở Google Sheets"); TDP chưa ánh xạ → ten_file/url null. */
 export interface SheetDrive { tdp: string; ten_file: string | null; url: string | null }
 /** Diff/kết quả đẩy trạng thái đơn lên sheet Drive (D2): 'thu' xem diff, 'ghi' theo ma_ke_hoach. */
@@ -104,8 +114,7 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
       if (khoa() !== k) return
       the.value = kq.the
       napO(gui, kq.the.o)
-      canhBao.value = kq.xung_dot.map(x => `Không lưu "${x.cot}": ${x.ly_do}` + (x.hien_tai !== undefined ? ` — giờ là "${x.hien_tai}"` : '')
-        + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
+      canhBao.value = kq.xung_dot.map(cauXungDot)
       if (kq.cau) thongBao(kq.cau, kq.xung_dot.length ? 'error' : 'success')
     } catch (e) {
       if (khoa() !== k) return
@@ -146,8 +155,7 @@ const O_DON_KHOA = ['trang_thai', 'in_lai', 'ghi_chu_don'] as const
       oDon.value = { trang_thai: oDon.value.trang_thai === gui.trang_thai ? moi.trang_thai : oDon.value.trang_thai,
         in_lai: oDon.value.in_lai === gui.in_lai ? moi.in_lai : oDon.value.in_lai,
         ghi_chu_don: oDon.value.ghi_chu_don === gui.ghi_chu_don ? moi.ghi_chu_don : oDon.value.ghi_chu_don }
-      canhBao.value = kq.xung_dot.map(x => `Không lưu "${x.cot}": ${x.ly_do}` + (x.hien_tai !== undefined ? ` — giờ là "${x.hien_tai}"` : '')
-        + '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.')
+      canhBao.value = kq.xung_dot.map(cauXungDot)
       if (kq.cau) thongBao(kq.cau, kq.xung_dot.length ? 'error' : 'success')
     } catch (e) {
       if (khoa() !== k) return

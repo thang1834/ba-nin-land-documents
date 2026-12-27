@@ -20,8 +20,7 @@ const cam = (tu: string) => new RegExp('(["\'`])' + tu + '(?: \\([^"\'`]*\\))?\\
 
 /** "Đóng" chỉ dành cho hộp chỉ xem / thao tác đã làm ngay (không có gì để hủy). Thêm chỗ mới phải kèm lý do. */
 const GIU_DONG: Record<string, string> = {
-  'ngon-ngu.ts': 'khóa qtnd.dong của hộp sửa người dùng (i18n đợt 23): mỗi nút trong hộp đã lưu ngay, Đóng chỉ rời hộp',
-  'components/nhap_don/xem-pdf.ts': 'NUT_DONG_PDF: đóng khung xem PDF của trang Nhập đơn, chỉ xem (tách khỏi pages/nhap_don.vue — UX-5)',
+  'ngon-ngu.ts': 'khóa qtnd.dong của hộp sửa người dùng (i18n đợt 23) + nd.nut_dong_pdf đóng khung xem PDF Nhập đơn (i18n đợt 48): Đóng chỉ rời hộp/khung',
 }
 
 describe('nhãn nút thống nhất (UX-2)', () => {

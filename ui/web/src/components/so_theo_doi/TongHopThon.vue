@@ -3,8 +3,9 @@
 // đã nộp đơn ĐKĐĐ, còn thiếu (chưa nộp cả hai), tỷ lệ xong — số của CẢ sheet đang xem, không theo các ô lọc khác. Bấm dòng = chọn /
 // bỏ chọn thôn đó (bảng thửa bên dưới chỉ còn thửa của thôn); bấm số Còn thiếu = chọn thôn + lọc Chưa nộp ở cả hai ô.
 import { computed } from 'vue'
+import { CAO_BANG_TONG_HOP_THON } from '../../kich-thuoc'
 import { capXaDangChon } from '../../api/web'
-import { chu } from '../../ngon-ngu'
+import { chu, dinhDangSo } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
@@ -14,7 +15,7 @@ const props = defineProps<{ nhom: NhomThon[]; theo: string; chon: string; dangTa
 const emit = defineEmits<{ chon: [string]; thieu: [string] }>()
 
 type Dong = NhomThon & { xong: string }
-const nghin = (n: number) => n.toLocaleString('vi-VN')
+const nghin = (n: number) => dinhDangSo(n)
 const dong = computed<Dong[]>(() => props.nhom.map(n => ({ ...n, xong: n.tong ? `${Math.round(((n.tong - n.thieu) / n.tong) * 1000) / 10}%` : '—' })))
 const cot = computed<Cot<Dong>[]>(() => [
   { khoa: 'ten', nhan: props.theo === 'thon_cu' ? chu('tht.thon_cu') : chuThon(capXaDangChon()),
@@ -30,7 +31,7 @@ const cot = computed<Cot<Dong>[]>(() => [
 
 <template>
   <!-- không chia trang có chủ đích: mỗi thôn / thôn cũ của xã một dòng (vài chục là nhiều nhất), cuộn trong khung 300 px -->
-  <BangDuLieu class="max-w-4xl" :cot="cot" :dong="dong" khoa-dong="ten" :co-trang="0" khong-tim :cao="300" :dang-tai="dangTai"
+  <BangDuLieu class="max-w-4xl" :cot="cot" :dong="dong" khoa-dong="ten" :co-trang="0" khong-tim :cao="CAO_BANG_TONG_HOP_THON" :dang-tai="dangTai"
               :lop-dong="d => (d.ten === chon ? 'gtdd-thon-chon' : 'cursor-pointer')" @bam="d => emit('chon', d.ten === chon ? '' : d.ten)">
     <template #o-xong="{ dong: d }">{{ d.xong }}</template>
     <template #o-tong="{ dong: d }">{{ nghin(d.tong) }}</template>

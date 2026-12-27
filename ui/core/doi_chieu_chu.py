@@ -24,13 +24,13 @@ from pathlib import Path
 import config
 import loi_rust
 
-COT = 'Thông tin chủ'
-TEP_GIU = 'doi_chieu_chu.json'
+OWNER_INFO_COLUMN = 'Thông tin chủ'
+KEEP_FILE = 'doi_chieu_chu.json'
 KIEU = {'khac_cach_viet': 'Khác cách viết', 'chua_nhau': 'Tên này chứa tên kia', 'khac_nguoi': 'Khác người',
         'nhieu_don': 'Nhiều đơn cùng thửa'}
-_DAU = '̣̀́̃̉'                    # huyền, sắc, ngã, hỏi, nặng (NFD)
-_DAU_CU = re.compile(f'([oO])([{_DAU}])([aAeE])|([uU])([{_DAU}])([yY])')     # òa → oà, òe → oè, ùy → uỳ (đặt dấu kiểu mới)
-_TIEN_TO = re.compile(r'^(?:ông|bà)(?:\s+|[.:]\s*)')             # chỉ có dấu: "Ba", "Ong" có thể là tên thật
+_TONE_MARKS = '̣̀́̃̉'                    # huyền, sắc, ngã, hỏi, nặng (NFD)
+_OLD_TONE_RE = re.compile(f'([oO])([{_TONE_MARKS}])([aAeE])|([uU])([{_TONE_MARKS}])([yY])')     # òa → oà, òe → oè, ùy → uỳ (đặt dấu kiểu mới)
+_HONORIFIC_RE = re.compile(r'^(?:ông|bà)(?:\s+|[.:]\s*)')             # chỉ có dấu: "Ba", "Ong" có thể là tên thật
 
 
 def gon(s):
@@ -40,9 +40,9 @@ def gon(s):
 def chuan(s):
     """Khóa so tên: NFC, chữ thường, khoảng trắng gộp, bỏ "Ông" / "Bà" đầu tên, dấu thanh đặt kiểu mới."""
     s = gon(s).casefold()
-    s = _TIEN_TO.sub('', s).strip()
+    s = _HONORIFIC_RE.sub('', s).strip()
     d = unicodedata.normalize('NFD', s)
-    d = _DAU_CU.sub(lambda m: m.group(1) + m.group(3) + m.group(2) if m.group(1) else m.group(4) + m.group(6) + m.group(5), d)
+    d = _OLD_TONE_RE.sub(lambda m: m.group(1) + m.group(3) + m.group(2) if m.group(1) else m.group(4) + m.group(6) + m.group(5), d)
     return unicodedata.normalize('NFC', d)
 
 
@@ -79,7 +79,7 @@ def khoa_giu(ma, ten_don, ten_hien):
 def doc_giu(goc):
     """{khóa: {'luc', ...}} các dòng đã bấm Giữ nguyên; chưa có / hỏng → {}."""
     try:
-        d = json.loads((Path(goc) / TEP_GIU).read_text(encoding='utf-8'))
+        d = json.loads((Path(goc) / KEEP_FILE).read_text(encoding='utf-8'))
         return d.get('giu', {}) if isinstance(d, dict) and isinstance(d.get('giu'), dict) else {}
     except (OSError, ValueError):
         return {}
@@ -90,16 +90,16 @@ def ghi_giu(goc, them):
     goc = Path(goc)
     goc.mkdir(parents=True, exist_ok=True)
     giu = doc_giu(goc)
-    moi = {k: v for k, v in them.items() if k not in giu}
-    giu.update(moi)
-    f = goc / TEP_GIU
-    tam = f.with_name(f'.{f.name}.{os.getpid()}.tmp')
+    new = {k: v for k, v in them.items() if k not in giu}
+    giu.update(new)
+    f = goc / KEEP_FILE
+    temp = f.with_name(f'.{f.name}.{os.getpid()}.tmp')
     try:
-        tam.write_text(json.dumps({'giu': giu}, ensure_ascii=False, indent=1), encoding='utf-8')
-        os.replace(tam, f)
+        temp.write_text(json.dumps({'giu': giu}, ensure_ascii=False, indent=1), encoding='utf-8')
+        os.replace(temp, f)
     finally:
-        tam.unlink(missing_ok=True)
-    return len(moi)
+        temp.unlink(missing_ok=True)
+    return len(new)
 
 
 # ---------------------------------------------------------------- lập bảng
@@ -108,7 +108,7 @@ def lap_bang(don_ds, gd1, ma_cua, giu=None):
     giu: doc_giu. → (dòng lệch, số dòng đã Giữ nguyên bị ẩn). Mỗi dòng {'id', 'ma_thua', 'to', 'thua', 'sheet', 'tdp', 'chu_hien',
     'ten_don', 'kieu', 'nhan_kieu', 'don_id', 'ma_don', 'thon', 'ngay', 'ten_khac'} — 'ten_khac': tên trên các đơn khác của thửa (nhiều đơn)."""
     giu = giu or {}
-    theo_thua = {}
+    by_parcel = {}
     for ngay, r in don_ds:
         ten = gon(r.get('ho_ten'))
         if not ten:
@@ -116,36 +116,36 @@ def lap_bang(don_ds, gd1, ma_cua, giu=None):
         for t in r.get('thua') or []:
             ma = ma_cua(t.get('to') or '', t.get('thua') or '')
             if ma:
-                theo_thua.setdefault(ma, []).append((ngay, r, ten, t))
-    out, an = [], 0
-    for ma, ds in theo_thua.items():
+                by_parcel.setdefault(ma, []).append((ngay, r, ten, t))
+    out, hidden = [], 0
+    for ma, entries in by_parcel.items():
         g = gd1.get(ma)
-        if g is None or not co_ten(g.get(COT)):
+        if g is None or not co_ten(g.get(OWNER_INFO_COLUMN)):
             continue
-        hien = gon(g.get(COT))
-        ten_cac = {chuan(ten): ten for *_, ten, _ in ds}
-        nhieu = len(ten_cac) > 1
-        da = set()
-        for ngay, r, ten, t in ds:
-            k = kieu_lech(ten, hien)
-            if k is None or (r['id'], chuan(ten)) in da:
+        current = gon(g.get(OWNER_INFO_COLUMN))
+        names = {chuan(ten): ten for *_, ten, _ in entries}
+        many = len(names) > 1
+        seen = set()
+        for ngay, r, ten, t in entries:
+            k = kieu_lech(ten, current)
+            if k is None or (r['id'], chuan(ten)) in seen:
                 continue
-            da.add((r['id'], chuan(ten)))
-            if khoa_giu(ma, ten, hien) in giu:
-                an += 1
+            seen.add((r['id'], chuan(ten)))
+            if khoa_giu(ma, ten, current) in giu:
+                hidden += 1
                 continue
-            kieu = 'nhieu_don' if nhieu else k
+            kind = 'nhieu_don' if many else k
             out.append({'id': f'{ma}|{r["id"]}', 'ma_thua': ma, 'to': str(t.get('to') or ''), 'thua': str(t.get('thua') or ''),
-                        'sheet': g.get('Sheet nguồn', ''), 'tdp': g.get('TDP', ''), 'chu_hien': hien, 'ten_don': ten, 'kieu': kieu,
-                        'nhan_kieu': KIEU[kieu], 'don_id': r['id'], 'ma_don': r.get('ma') or '', 'thon': r.get('thon') or '',
-                        'ngay': ngay, 'ten_khac': [v for c, v in ten_cac.items() if c != chuan(ten)]})
+                        'sheet': g.get('Sheet nguồn', ''), 'tdp': g.get('TDP', ''), 'chu_hien': current, 'ten_don': ten, 'kieu': kind,
+                        'nhan_kieu': KIEU[kind], 'don_id': r['id'], 'ma_don': r.get('ma') or '', 'thon': r.get('thon') or '',
+                        'ngay': ngay, 'ten_khac': [v for c, v in names.items() if c != chuan(ten)]})
     out.sort(key=lambda x: (x['ma_thua'], x['ngay'], x['don_id']))
-    return out, an
+    return out, hidden
 
 
 def dem_lech(thua, ten, gd1):
     """Số thửa (Mã tờ-thửa) của một đơn có Thông tin chủ khác tên trên đơn (sau chuẩn hóa; ô trống không tính) — câu báo lúc lưu đơn."""
-    return sum(1 for ma in dict.fromkeys(thua) if (g := gd1.get(ma)) is not None and co_ten(g.get(COT)) and kieu_lech(ten, g.get(COT)))
+    return sum(1 for ma in dict.fromkeys(thua) if (g := gd1.get(ma)) is not None and co_ten(g.get(OWNER_INFO_COLUMN)) and kieu_lech(ten, g.get(OWNER_INFO_COLUMN)))
 
 
 # ---------------------------------------------------------------- ghi
@@ -154,11 +154,11 @@ def dong_ghi(dot, dong):
     dòng → dòng sau cùng thắng (bên gọi nên gửi một dòng mỗi thửa). Phần thuần — máy chủ trung tâm ghi các dòng này vào quy_chu_sua
     (trung_tam/chu_don.py)."""
     import quy_chu as QC
-    theo = {}
+    by_parcel = {}
     for d in dong:
-        theo[d['ma_thua']] = d
-    return [{'TDP': d['tdp'], 'Phiên': dot.get(d['tdp'], ''), 'Sheet': d['sheet'], QC.COT_MA: d['ma_thua'], 'Cột': COT, 'Cũ': d['chu_hien'],
-             'Mới': d['ten_don']} for d in theo.values()]
+        by_parcel[d['ma_thua']] = d
+    return [{'TDP': d['tdp'], 'Phiên': dot.get(d['tdp'], ''), 'Sheet': d['sheet'], QC.COT_MA: d['ma_thua'], 'Cột': OWNER_INFO_COLUMN, 'Cũ': d['chu_hien'],
+             'Mới': d['ten_don']} for d in by_parcel.values()]
 
 
 def dung_ten_don(dd, dot, dong):
@@ -166,12 +166,12 @@ def dung_ten_don(dd, dot, dong):
     core/don_chu). → số thửa đã ghi. PermissionError khi nhật ký đang mở trong Excel; ValueError khi nhật ký hỏng."""
     import quy_chu as QC
     from core import ban_do as BD
-    ghi = dong_ghi(dot, dong)
-    if ghi:
-        QC.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], ghi)
-        for tdp, phien in {(g['TDP'], g['Phiên']) for g in ghi if g['Phiên']}:
-            QC.xep_ghi(BD.duong_dan_gd1(phien), dd['BAN_DO_NHAT_KY'], tdp)
-    return len(ghi)
+    rows = dong_ghi(dot, dong)
+    if rows:
+        QC.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], rows)
+        for tdp, session in {(g['TDP'], g['Phiên']) for g in rows if g['Phiên']}:
+            QC.xep_ghi(BD.duong_dan_gd1(session), dd['BAN_DO_NHAT_KY'], tdp)
+    return len(rows)
 
 
 def luc_nay():

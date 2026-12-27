@@ -18,6 +18,1277 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 82 (#1046, 27/12/2026): câu + lý do hộp
+  hàng loạt / đẩy Drive của thẻ thửa máy chủ trả sang
+  theo ngôn ngữ — câu đã đổi/bỏ qua kèm mô tả trạng
+  thái đơn/In lại, 2 lý do bỏ qua thửa, 10 lý do bỏ
+  qua ô trong diff đẩy Drive (không rõ TDP, chưa có
+  file/bản sao, không thấy/trùng dòng nguồn, thiếu cột,
+  giá trị lạ, ô công thức, chưa đánh dấu, xung đột xóa
+  trắng) + tên cột/dòng nguồn, câu đã khớp/đã đẩy kèm
+  số ô (21 khóa vi/en mới `tt.hl_*`/`tt.db_*`, helper
+  `nhanCauHangLoat`/`nhanLyDoHangLoat`/`nhanLyDoDiff`/
+  `nhanCauDayDrive`); mã thửa/TDP/sheet/file/giá trị
+  giữ nguyên, số định dạng theo ngôn ngữ, câu/lý do lạ
+  hiện nguyên văn, không đổi API.
+- I18n đợt 81 (#1046, 27/12/2026): tên thao tác + chi
+  tiết + lý do không hoàn tác của lịch sử hồ sơ tiếp
+  nhận máy chủ trả sang theo ngôn ngữ — tạo/thêm/xóa/
+  xoay/sửa trang, đổi nhóm/thôn/mã, hoàn tất/mở lại,
+  chép GT, tự dò thẻ GT/đọc mã bìa, dọn ảnh, hủy/
+  chuyển/thu hồi/hoàn tác; mảnh thay trang cũ/từ file/
+  đổi GCN ↔ GT/lên/xuống một chỗ/lấy lại ảnh gốc/trống,
+  số trang GT, tên trạng thái, 8 lý do không hoàn tác
+  + mẫu tên thao tác (41 khóa vi/en mới `tn.ls_*`,
+  helper `nhanTenViecLs`/`nhanTenHoanTac`/
+  `nhanChiTietLs`/`nhanLyDoHoanTac`). Thôn/mã/trang/
+  góc giữ nguyên, câu lạ hiện nguyên văn. #1046 giữ mở.
+- I18n đợt 80 (#1046, 27/12/2026): câu kiểm lô + lý
+  do chuyển hồ sơ tiếp nhận máy chủ trả sang theo
+  ngôn ngữ — chưa có trang GCN/GT, trùng mã trong
+  ngày, trạng thái trùng/lỗi chuyển, 11 lý do cần
+  kiểm mã, mã sai dạng, số trang GCN/GT, lời nhắc
+  chất lượng ảnh từng trang, lý do không chuyển được
+  (29 khóa vi/en mới `tn.kl_*`/`tn.ly_do_*`, helper
+  `nhanCauKiemLo`/`nhanLyDoChuyen`/`nhanLyDoKiemMa`;
+  trang Điện thoại thôi hiện mã lý do thô). Giờ/thôn/
+  mã/phiên giữ nguyên, câu lạ hiện nguyên văn. #1046
+  giữ mở.
+- I18n đợt 79 (#1046, 27/12/2026): câu chưa có máy thợ
+  nhận việc + lý do 9router không sẵn sàng máy chủ/
+  máy thợ trả sang theo ngôn ngữ — máy thợ im hơn 10
+  phút, đăng ký Gmail khác, máy này chưa chạy máy thợ,
+  chưa có máy thợ nào (kèm câu bật máy thợ), chưa có
+  khóa/không kết nối được/HTTP/không kiểm được (10
+  khóa vi/en mới `vmt.chua_may_tho_*`/`vmt.router_*`,
+  helper `nhanCauChuaMayTho`/`nhanLyDoRouter`). Tên
+  máy/URL/tên khóa/lệnh giữ nguyên, câu lạ hiện nguyên
+  văn. #1046 giữ mở.
+
+- Token đợt 77 (#1049, 27/12/2026): thời gian thông báo + thử
+  lại/đồng bộ JS còn lại — thời gian/số thông báo nổi tối đa
+  (5000 ms, 5/2), giây hiện thông báo mặc định/dài/ngắn (5/8/4),
+  nhịp chờ khung + thử lại tripod điện thoại (100/2000 ms, 20
+  lượt, camera lý tưởng 4096×3072) và cách tối thiểu tự đồng bộ
+  Drive thẻ thửa (60.000 ms) còn viết thẳng tại chỗ dùng, đã
+  thành hằng số dùng chung đúng giá trị cũ trong
+  `ui/web/src/thoi-gian.ts` + `gioi-han.ts` + `kich-thuoc.ts`;
+  test `ui-token` khoá hằng số + quét toàn `src` không còn số
+  viết thẳng ở các chỗ đó. Không đổi giao diện/API.
+- I18n đợt 78 (#1046, 27/12/2026): câu tiến độ việc
+  máy chủ / máy thợ báo (`thong_bao`) sang theo ngôn
+  ngữ — Máy chủ đang chạy Bước 1, dựng báo cáo Excel,
+  lấy hồ sơ GCN/GT từ kho, OCR/kéo hồ sơ, tải vùng
+  tạm, chạy Bước 4/script, đẩy kết quả/dữ liệu, đọc
+  mã/đổi tên/gửi kế hoạch và câu việc về hàng đợi
+  (16 khóa vi/en mới `vmt.tb_*`, helper
+  `nhanThongBaoViec`). Tên script giữ nguyên, số định
+  dạng theo ngôn ngữ, câu lạ hiện nguyên văn; hiện ở
+  bảng việc, nhật ký việc, khung Bước 1 và câu xuất
+  báo cáo. #1046 giữ mở.
+
+- I18n đợt 77 (#1046, 27/12/2026): ô số + gợi ý + câu
+  tình trạng Bước 4 OCR máy chủ trả sang theo ngôn ngữ
+  — nhãn Hồ sơ/Đã OCR/Chưa OCR xong/Đã làm (Biểu 1)/
+  Có PDF mới/Chờ OCR, gợi ý ba ô phụ và câu đơn vị/
+  thôn (thường, chưa OCR xong, không cần OCR, ép chạy
+  lại, đơn ĐKĐĐ; 19 khóa vi/en mới). Số/tên phiên/tên
+  danh sách giữ nguyên, câu lạ hiện nguyên văn, giá
+  trị gốc để tra ô số không đổi. #1046 giữ mở.
+- Token đợt 76 (#1049, 27/12/2026): số dòng/mục khung chờ
+  (skeleton) JS còn lại — thang 3/4/5/6, mặc định 8, 10 và 12
+  ở KhungCho (mặc định, ô số/thanh tổng quan, ô lọc), các trang
+  truyền `:dong` và skeleton thẻ chụp/lịch sử/tiếp nhận còn viết
+  thẳng tại chỗ dùng, đã thành hằng số dùng chung đúng giá trị cũ
+  trong `ui/web/src/gioi-han.ts`; test `ui-token` khoá hằng số +
+  quét toàn `src` không còn số viết thẳng ở các chỗ đó. Không đổi
+  giao diện/API.
+- Token đợt 75 (#1049, 27/12/2026): giới hạn nhập liệu + số dòng
+  ô chữ JS còn lại — độ dài mã ĐVHC (5), ghi chú bàn giao (300),
+  kỳ báo cáo ngày (80), số máy OCR tối đa (8), workers OCR mặc
+  định (4) và số dòng textarea ghi chú/thôn cũ/điền nhanh/thông
+  báo/nơi nhận (3/2/6/3/2) còn viết thẳng tại chỗ dùng, đã thành
+  hằng số dùng chung đúng giá trị cũ trong `ui/web/src/gioi-han.ts`;
+  test `ui-token` khoá hằng số + quét toàn `src` không còn số viết
+  thẳng ở các chỗ đó. Không đổi giao diện/API.
+- Token đợt 74 (#1049, 27/12/2026): hình học phóng ảnh/in/bản đồ/ký
+  JS còn lại — tỉ lệ phóng khung xem ảnh (0,05–8, bước 1,25/0,8, nhấp
+  đúp ×2, lăn tối đa ×1,2, tới ô ×4/×3, đệm/lề hộp), cao khung in
+  (400/200), tỉ lệ điểm ảnh canvas nhãn bản đồ (tối đa 2), giới hạn
+  thanh vuốt so sánh (2–98 %) và bề dày nét ký (2,8–4,5, mẫu số 70)
+  còn viết thẳng tại chỗ dùng, đã thành hằng số dùng chung đúng giá
+  trị cũ trong `ui/web/src/kich-thuoc.ts`; test `ui-token` khoá hằng
+  số + quét toàn `src` không còn số viết thẳng ở các chỗ đó. Không
+  đổi giao diện/API.
+- Token đợt 73 (#1049, 27/12/2026): giới hạn hiển thị
+  JS còn lại — số mục liệt kê tối đa trong thông
+  báo/mô tả (5/10/20), số việc máy thợ gần nhất (30),
+  số ký tự chép lỗi (4000) và cỡ logo thanh bên/đăng
+  nhập (24/40) còn viết thẳng tại chỗ dùng, đã thành
+  hằng số dùng chung đúng giá trị cũ trong
+  `src/gioi-han.ts` + `src/kich-thuoc.ts` (cắt chuỗi
+  ngày ISO `slice(0, 10)` là định dạng ngày, giữ
+  nguyên). Test `ui-token` khoá hằng số + quét toàn
+  src không còn số viết thẳng ở giới hạn hiển thị/cỡ
+  logo. Không đổi giao diện/API. #1049 giữ mở tới khi
+  xét đóng.
+- I18n đợt 76 (#1046, 27/12/2026): chuỗi máy chủ màn
+  Đổi tên theo mã GCN sang theo ngôn ngữ — tình trạng
+  + ghi chú dòng kế hoạch, tóm tắt kế hoạch, chú thích,
+  xem trước, tóm tắt + kết quả nhật ký đọc mã, kết quả
+  nhật ký đổi tên, câu thành công/lỗi/cảnh báo sau việc
+  và dòng cấu hình máy thợ (105 khóa vi/en mới). Tên
+  file/mã/số giữ nguyên, câu lạ hiện nguyên văn, giá
+  trị gốc để chọn/sửa/gửi máy chủ không đổi. #1046
+  giữ mở.
+
+- Token đợt 72 (#1049, 27/12/2026): kích thước JS còn
+  lại — chiều cao khung bảng/log/bản đồ, bề rộng cột
+  theo ngày và tỉ lệ/cao tối thiểu SplitPane truyền qua
+  prop số trực tiếp còn viết thẳng tại chỗ dùng, đã
+  thành hằng số dùng chung đúng giá trị cũ trong
+  `src/kich-thuoc.ts`; trễ tooltip 150 dùng chung
+  `TRE_TOOLTIP_MS` trong `src/thoi-gian.ts` (App + Nhập
+  đơn). Test `ui-token` khoá hằng số + quét toàn src
+  không còn số viết thẳng ở prop kích thước/trễ
+  tooltip. Không đổi giao diện/API. #1049 giữ mở tới
+  khi xét đóng.
+- Token đợt 71 (#1049, 27/12/2026): độ trễ/nhịp JS còn
+  lại — gộp nạp/tìm/lưu nháp, xoá dấu đã chép, đo khung
+  in, cập nhật bản đồ, nhịp một giây và thu hồi URL tải
+  xuống còn số viết thẳng ở `setTimeout`/`setInterval`
+  toàn src, đã thành hằng số dùng chung đúng giá trị cũ
+  trong `src/thoi-gian.ts` (JS nhận số mili giây trực
+  tiếp, không đọc `var()` CSS; trễ 0 chờ lượt dựng kế
+  tiếp giữ literal). Test `ui-token` khoá hằng số + quét
+  toàn src không còn số viết thẳng ở độ trễ. Không đổi
+  giao diện/API. #1049 giữ mở tới khi xét đóng.
+- Token đợt 70 (#1049, 27/12/2026): hình học JS còn lại
+  ngoài Leaflet/biểu đồ — mức phóng bản đồ (mặc định 17,
+  tối đa 22, nhảy xứ đồng), rộng cột STT + cao/đệm dòng
+  cuộn ảo bảng sửa được, rộng nút Google, cao mặc định
+  khung bản đồ/log, thời gian/số thông báo nổi và trễ
+  tooltip còn số viết thẳng, đã thành hằng số JS đúng giá
+  trị cũ (Leaflet/TanStack/Google/Nuxt UI nhận số trực
+  tiếp, không đọc `var()` CSS). Kèm sửa khai báo CSS hỏng
+  `padding-top:0var(--gtdd-khoang-60)` ở thanh bên thu
+  gọn (trình duyệt bỏ qua) thành
+  `padding-top: var(--gtdd-khoang-60)` đúng đệm trên
+  60px dự định. Test `ui-token` khoá hằng số + quét toàn
+  src không còn số viết thẳng ở các chỗ trên và không
+  khai báo nào dính số vào `var()`. Không đổi API.
+  #1049 giữ mở tới khi xét đóng.
+- Token đợt 69 (#1049, 27/12/2026): hình học biểu đồ
+  còn lại — cao biểu đồ (cột ngang tối thiểu 220, mỗi
+  hàng 28, mặc định 260), khe cột, đệm trục bảng/điểm,
+  độ dày đường và tỉ lệ nhạt màu bản "(đơn)" còn số
+  viết thẳng trong `bieu-do.ts`, đã thành hằng số JS
+  đúng giá trị cũ (TanStack Charts nhận số trực tiếp,
+  không đọc `var()` CSS). Test `ui-token` khoá hằng số
+  + quét toàn src không còn số viết thẳng ở
+  inset/strokeWidth/đệm trục biểu đồ. Không đổi giao
+  diện/API. #1049 giữ mở tới khi xét đóng.
+
+- I18n đợt 75 (#1046, 27/12/2026): lý do không xóa dòng
+  + cảnh báo phiên Ép chạy lại Rà soát OCR máy chủ trả
+  sang theo ngôn ngữ ở dải báo đầu trang, hộp xóa dòng
+  và cột Lưu ý màn Gộp bảng (5 khóa vi/en mới). Mã
+  dòng/hồ sơ giữ nguyên, câu lạ hiện nguyên văn.
+  #1046 giữ mở.
+
+- Tên tiếng Anh đợt 156 (#1045, 27/12/2026): hai mô-đun
+  `ui/core/huong_dan.py` + `tien_do.py` — định danh nội bộ sang
+  tiếng Anh (hàm `_question_markdown`, biến
+  `area_path`/`parts`/`title`/`first`/`words`/`group`/`items`/`question`/`answer`/`key`;
+  hàm
+  `_time`/`_subdirs`/`_tracker_rows`/`_session_unit`/`_read_sheet`/`_sheet_key`/`_step1_parcels`,
+  biến
+  `header`/`status`/`positions`/`candidates`/`report_dir`/`log_dir`/`check`/`when`/`unit`/`group`/`owned_sheet`/`unowned_sheet`/`owned`/`unowned`/`log_entry`/`results`/`items`/`hamlet_of`/`sheet_of`/`add_sheet3`/`main_rows`/`outside`/`sheet`/`row`/`tracker`/`sort_rows`/`merge_sheet3`/`merged`/`hamlet`/`include_empty`/`old`/`target`/`result`/`total`/`parcel_count`/`classification`/`owned_count`/`sentences`/`report`/`waiting`/`hamlet_name`/`review`/`field`/`checked`/`marks`/`events`/`periods`/`counts`/`cumulative`/`snapshot_dir`/`last`/`previous`/`table`/`cell`/`column`).
+  Tên file, hàm/hằng công khai, hàm
+  `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi trực
+  tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra
+  ngoài, chuỗi tiếng Việt và hành vi giữ nguyên.
+- Token đợt 68 (#1049, 27/12/2026): kiểu nét / hình học
+  nhãn Leaflet còn lại — độ dày viền, độ mờ tô, nét đứt,
+  ô nhãn thửa/xứ đồng/tờ, tầng pane và lề khung nhìn của
+  bản đồ + bản in còn số viết thẳng trong
+  `ban-do-leaflet.ts`/`in-to.ts`, đã thành hằng số JS
+  đúng giá trị cũ (Leaflet nhận số trực tiếp, không đọc
+  `var()` CSS; bản in nhân hệ số nét in trên cùng hằng
+  số thay vì chép số riêng). Test `ui-token` khoá hằng
+  số + quét toàn src không còn số viết thẳng ở kiểu
+  nét/ô nhãn Leaflet. Không đổi giao diện/API. #1049 giữ
+  mở, xét tiêu chí đóng ở đợt sau.
+- I18n đợt 74 (#1046, 27/12/2026): tên cột Rà soát OCR
+  máy chủ trả (30 cột dữ liệu) sang theo ngôn ngữ ở nhãn
+  form một dòng + tiêu đề lưới Bảng, gồm gợi ý cột thửa
+  (30 khóa vi/en mới, dạng ngắn cũ dùng lại khóa). Chữ
+  cột và giá trị ô giữ nguyên, tên cột lạ hiện nguyên
+  văn. #1046 giữ mở.
+- Token đợt 67 (#1049, 27/12/2026): giá trị thân
+  `@keyframes` còn lại — spin/pulse/ping/bounce trong
+  `main.css` còn góc quay 360deg, độ mờ 0.5, tỉ lệ phóng 2,
+  độ nảy dọc -25% và đường cong cubic-bezier(0.8, 0, 1, 1)
+  viết thẳng, đã qua token `--gtdd-xoay-360`/
+  `--gtdd-phong-loang-2`/`--gtdd-nay-doc`/
+  `--gtdd-nay-xuong` đúng mặc định Tailwind 4; độ mờ 50/0
+  và ease-out dùng chung `--gtdd-do-mo-50`/
+  `--gtdd-do-mo-0`/`--gtdd-di-ra`.
+  Mốc phần trăm của selector giữ literal vì selector
+  `@keyframes` không nhận `var()`. Test `ui-token` khoá
+  token + quét mọi `@keyframes` trong src không còn literal
+  số trong khai báo. Không đổi giao diện/API. #1049 giữ
+  mở, xét tiêu chí đóng ở đợt sau.
+- I18n đợt 73 (#1046, 27/12/2026): giá trị dòng ba bảng
+  phụ cuối file Báo cáo ngày sang theo ngôn ngữ — nhãn +
+  giải thích bảng Lưu ý (gồm câu khai tờ lồng trong giải
+  thích tờ chưa gán thôn, cả bản quản trị lẫn bản đóng
+  gói) và "(chưa khai)"/"(cả địa bàn)" hai bảng kia (26
+  khóa vi/en mới). Tên thôn, danh sách tờ và số giữ
+  nguyên, câu lạ hiện nguyên văn. #1046 giữ mở.
+- Token đợt 66 (#1049, 27/12/2026): trang đo bảng + bề mặt tĩnh
+  còn lại — `scripts/do-bang/do-bang.ts` ngoài src nhưng đã nạp
+  `main.css`, còn khung lưới 620px và khung đo 1400px viết thẳng
+  trong inline style, đã qua token `--gtdd-khoang-620`/
+  `--gtdd-khoang-1400` đúng giá trị cũ để số đo so được với các
+  lượt trước, không đổi giao diện/API. Build trang đo lộ lỗi
+  thật: 4 comment trong `main.css` chứa dấu đóng sớm (mẫu lớp
+  `max-w-*/min-w-*`, `border-*/`, `flex-*/` hai chỗ) làm
+  LightningCSS lỗi tại đó và CSS sinh ra rơi 276 khai báo token
+  `:root` (kể cả `--gtdd-chinh` sáng, `--gtdd-khoang-4`,
+  `--gtdd-khoang-356`) dù test đọc thẳng `main.css` vẫn xanh —
+  đã viết cách ra (`max-w-* / min-w-*`…), build lại đủ 843/843
+  token `:root`, test khoá mẫu đóng sớm trong mọi CSS/Vue.
+  Test `ui-token` mở rộng kiểm kê token khai/dùng + arbitrary
+  số sang `scripts`, và rà
+  `index.html` + `public` + `scripts`: không bề mặt chạy nào còn
+  màu/độ dài cứng ngoài `favicon.svg` tĩnh (không đọc được
+  `var()` của trang, hai màu khoá khớp `--gtdd-chinh`/
+  `--gtdd-trang`, hình học là hệ toạ độ riêng của SVG). #1049
+  giữ mở, xét tiêu chí đóng ở đợt sau.
+- I18n đợt 72 (#1046, 27/12/2026): chú thích + nhãn cột
+  ba bảng phụ cuối file Báo cáo ngày (Tờ bản đồ thôn cũ /
+  Quy đổi tờ bản đồ / Lưu ý) sang theo ngôn ngữ, gồm hai
+  vế tùy chọn của chú thích (16 khóa vi/en mới, cột Thôn /
+  TDP + Lưu ý dùng lại khóa cũ). Tên thôn/xã, ngày giữ
+  nguyên, câu/cột lạ hiện nguyên văn. #1046 giữ mở.
+- Token đợt 65 (#1049, 27/12/2026): rà soát cuối toàn cục —
+  arbitrary số cuối cùng ngoài src là toast trong
+  `vite.config.ts` (thẻ 356px, trần 92vw, chữ tiêu đề
+  13.5px, biểu tượng 18px) đã qua token
+  `--gtdd-khoang-356`/`--gtdd-khoang-92-vw`/
+  `--gtdd-co-chu-13-5`/`--gtdd-khoang-18`, không đổi giao
+  diện/API. Sửa kiểm kê khối `@theme` ghi sai 468 thành 446
+  ánh xạ đúng thực tế (468 là tổng toàn file `main.css`,
+  test `ui-token` trên main đang đỏ 1 ca vì số này). Test
+  khoá rà soát cuối: mọi token `--gtdd-*` khai đều có nơi
+  dùng qua `var()` trừ 5 mốc điểm ngắt tham chiếu, mọi
+  `var()` dùng đều đã khai trừ 2 biến chiều cao SplitPane
+  khai lúc chạy, và không lớp arbitrary nào còn số cứng
+  trong src + `vite.config.ts` (còn lại chỉ biến `--ui-*`
+  của Nuxt UI, `data-[...]` và `inherit`). #1049 giữ mở,
+  xét tiêu chí đóng ở đợt sau.
+- I18n đợt 71 (#1046, 27/12/2026): nhãn máy chủ tab Báo
+  cáo ngày sang theo ngôn ngữ — bảy dòng loại đất của
+  bảng thôn (dòng chưa khớp dùng lại khóa cũ), tên ba
+  bảng phụ cuối file và câu ghi chú cách tính Tổng phân
+  khai kèm chi tiết lý do chưa khớp (18 khóa vi/en mới).
+  Số giữ nguyên cách ghi máy chủ, nhãn/câu lạ hiện
+  nguyên văn. #1046 giữ mở.
+- I18n đợt 70 (#1046, 27/12/2026): giá trị dòng bốn bảng
+  trang Tiến độ sang theo ngôn ngữ — nhóm đất + Tổng
+  (Phân loại Bước 1), "(chưa gán thôn)" (Theo thôn/tờ),
+  cột đơn + đạt/chưa đạt + câu việc tiếp theo (Hồ sơ OCR
+  theo thôn), chuỗi kèm số + chưa có sổ/dữ liệu (Mọi địa
+  bàn) (19 khóa vi/en mới, nhóm dùng lại khóa đợt 69).
+  Tên thôn/địa bàn, số, ngày giờ giữ nguyên, câu lạ hiện
+  nguyên văn. #1046 giữ mở.
+- Token đợt 64 (#1049, 27/12/2026): rà soát cuối điểm ngắt —
+  đã thử ánh xạ 5 `--breakpoint-*` còn lại của `theme.css`
+  Tailwind 4 sang token và build thật: Tailwind sinh
+  `@media (width >= var(...))` không hợp lệ, LightningCSS báo
+  lỗi, build đỏ, nên 5 điểm ngắt mặc định (40/48/64/80/96rem)
+  là ngoại lệ duy nhất còn lại (414/419 biến đã qua token ở
+  đợt 63), không đổi giao diện/API. Test `ui-token` khoá kiểm
+  kê biến thể điểm ngắt (`sm`/`md`/`lg`/`xl`/`max-sm`/
+  `max-lg`/`max-2xl`), `@media`/`@container` cứng toàn src
+  (859px, 1023px, container nd-form 440/520/640px,
+  pointer/reduced-motion/print) và `ease-linear` 0 chỗ dùng;
+  giữ kiểm kê cuối khối `@theme` 468 ánh xạ đúng thực tế trên head đã gộp main. #1049 giữ mở, xét tiêu
+  chí đóng ở đợt sau.
+- I18n đợt 69 (#1046, 27/12/2026): nhãn máy chủ của biểu
+  đồ trang Tiến độ + tab Theo thời gian sang theo ngôn
+  ngữ — loại/trục/nhóm bốn biểu đồ (kể cả nhóm đất,
+  "(chưa gán thôn)"), nhãn + đơn vị sự kiện, trục cộng
+  dồn, chỉ số mốc, cột bảng tăng theo kỳ, câu một mốc
+  và chú thích kỳ (24 khóa vi/en mới, còn lại dùng lại
+  khóa td.cot_*). Tên thôn/nhãn kỳ giữ nguyên, nhãn lạ
+  hiện nguyên văn. #1046 giữ mở.
+- I18n đợt 68 (#1046, 27/12/2026): gợi ý dài của sáu ô
+  số trang Tiến độ + câu địa bàn chưa có kết quả bước
+  nào sang theo ngôn ngữ (11 khóa vi/en mới; câu kèm số
+  tách số giữ nguyên cách ghi máy chủ). Tiếng Việt
+  nguyên văn, gợi ý/câu lạ hiện nguyên văn. #1046 giữ mở.
+- Token đợt 63 (#1049, 27/12/2026): mặc định phông còn lại + rà
+  soát cuối — đặc trưng/biến thể phông preflight
+  (`--default-font-feature-settings`/
+  `--default-font-variation-settings` và bản mono) qua token
+  `--gtdd-dac-trung-phong-mac-dinh`/
+  `--gtdd-bien-the-phong-mac-dinh` (giá trị `normal`, đúng mặc
+  định Tailwind 4), giữ nguyên tên lớp, không đổi giao diện/API.
+  Đối chiếu `theme.css` Tailwind 4: 414/419 biến mặc định đã qua
+  token, chỉ còn 5 `--breakpoint-*` giữ nguyên vì điều kiện
+  `@media` không nhận `var()`; lớp cấu trúc
+  `col-span`/`row-span`/`col-start`/`row-start`/`flex-1`/
+  `flex-none`/`shrink`/`grow` và `ease-linear` không có thang
+  `@theme` nên giữ nguyên. Test `ui-token` khoá ánh xạ, kiểm kê
+  cuối khối `@theme` (468 ánh xạ) + kiểm kê lớp cấu trúc toàn
+  src. #1049 giữ mở, xét tiêu chí đóng ở đợt sau.
+- I18n đợt 67 (#1046, 27/12/2026): nhãn máy chủ của sáu ô
+  số + thanh trang Tiến độ sang theo ngôn ngữ — nhãn ô
+  (Thửa Bước 1/Hồ sơ quét/Đã OCR/Dòng đã kiểm/Báo cáo
+  Bước 5/Đã thu GCN (sổ), dùng lại khóa td.cot_* + 1 khóa
+  mới), dòng phụ (còn N cần quy chủ/còn N/N hồ sơ đã bàn
+  giao/+N ngoài phân loại, 4 khóa mới), chữ thanh (Quy
+  chủ/Hồ sơ đã nộp/OCR hồ sơ/Rà soát OCR/Bàn giao) và chú
+  thích thanh (10 khóa mới). Tiếng Việt nguyên văn, nhãn
+  lạ hiện nguyên văn; gợi ý dài của ô số còn nguyên văn,
+  để đợt sau. #1046 giữ mở.
+
+- Token đợt 62 (#1049, 27/12/2026): hoàn thiện màu biểu đồ —
+  `blue/violet/amber/rose/cyan` bổ sung 45 bậc còn lại
+  (50/100/200/300/600/700/800/900/950; 400/500 đã ánh xạ đợt 55)
+  sang token `--gtdd-xanh-duong-*`/`--gtdd-tim-*`/
+  `--gtdd-ho-phach-*`/`--gtdd-hong-*`/`--gtdd-luc-lam-*` (giá trị
+  oklch chép nguyên mặc định Tailwind 4), giữ nguyên tên lớp,
+  không đổi giao diện/API; sau đợt này toàn bộ họ màu mặc định
+  Tailwind 4 đã qua token đủ bậc 50–950. Test `ui-token` khoá
+  ánh xạ đủ 55 bậc + kiểm kê lớp màu biểu đồ toàn src.
+  #1049 giữ mở.
+
+- I18n đợt 66 (#1046, 27/12/2026): nhãn máy chủ còn hiện
+  nguyên văn ở ba màn sang theo ngôn ngữ — trạng thái hồ sơ
+  ở mục Hồ sơ trang Điện thoại (chip Đã chuyển/Đã hủy + câu
+  không chụp thêm, dùng lại khóa chup.tt_*), nút chính hộp
+  Thêm xã / phường Quản trị (Chuyển sang/Đưa lại, thêm 2
+  khóa vi/en; Tạo địa bàn/không nút vẫn Lưu) và tiêu đề cột
+  Tên thôn/Tên TDP bảng Báo cáo ngày (thêm 2 khóa vi/en,
+  trước bản English hiện "thôn name"/"TDP name"). Giá trị
+  gốc máy chủ giữ nguyên, nhãn lạ hiện nguyên văn.
+  #1046 giữ mở.
+
+- Token đợt 61 (#1049, 27/12/2026): bảng màu còn lại cuối cùng —
+  `taupe/mauve/mist/olive` đủ bậc 50–950 ánh xạ `@theme` sang
+  token `--gtdd-nau-xam-*`/`--gtdd-tim-khoi-*`/
+  `--gtdd-suong-mu-*`/`--gtdd-xanh-reu-*` (giá trị oklch chép
+  nguyên mặc định Tailwind 4), giữ nguyên tên lớp, không đổi
+  giao diện/API; đây là 4 họ màu cuối của bảng màu mặc định
+  Tailwind 4. Test `ui-token` khoá ánh xạ + kiểm kê lớp màu
+  còn lại toàn src. #1049 giữ mở.
+- I18n đợt 65 (#1046, 27/12/2026): nhãn trạng thái máy chủ còn
+  hiện nguyên văn sang theo ngôn ngữ — trạng thái file .dgn ở
+  mục Bộ bản đồ Quản trị (Đã đọc/Chưa đọc/Cần đọc lại/Đang
+  đọc…/Lỗi, thêm 5 khóa vi/en; ô bảng + ô lọc trạng thái) và
+  trạng thái dòng Rà soát OCR (Chưa kiểm/Đã kiểm/Loại bỏ dùng
+  lại khóa FormDong; ô lọc trạng thái, nhãn ô chọn Dòng, cột
+  Trạng thái bảng Dòng thêm ở So sánh/Gộp bảng). Giá trị gốc
+  tiếng Việt giữ nguyên để lọc/gửi máy chủ, trạng thái lạ hiện
+  nguyên văn. #1046 giữ mở.
+
+- Token đợt 60 (#1049, 27/12/2026): bảng màu xám còn lại —
+  `slate/gray/zinc/stone` đủ bậc 50–950 ánh xạ `@theme` sang
+  token `--gtdd-da-phien-*`/`--gtdd-xam-tro-*`/`--gtdd-kem-*`/
+  `--gtdd-da-*` (giá trị oklch chép nguyên mặc định
+  Tailwind 4), giữ nguyên tên lớp, không đổi giao diện/API;
+  bảng màu còn lại (taupe/mauve/mist/olive) để đợt sau.
+  Test `ui-token` khoá ánh xạ + kiểm kê lớp màu xám toàn src.
+  #1049 giữ mở.
+- Token đợt 59 (#1049, 27/12/2026): bảng màu tím/hồng còn lại —
+  `indigo/purple/fuchsia/pink` đủ bậc 50–950 ánh xạ `@theme` sang
+  token `--gtdd-xanh-tim-*`/`--gtdd-tia-*`/`--gtdd-van-anh-*`/
+  `--gtdd-phan-hong-*` (giá trị oklch chép nguyên mặc định
+  Tailwind 4), giữ nguyên tên lớp, không đổi giao diện/API;
+  bảng màu còn lại (slate/gray/zinc/stone, taupe/mauve/mist/
+  olive) để đợt sau. Test `ui-token` khoá ánh xạ + kiểm kê lớp
+  màu tím/hồng toàn src. #1049 giữ mở.
+- I18n đợt 64 (#1046, 27/12/2026): nhãn trạng thái máy chủ còn
+  hiện nguyên văn sang theo ngôn ngữ — 8 trạng thái phân loại
+  thửa (Đã xác minh/Có chủ/Chưa có chủ/Đất UBND/Cần rà soát/
+  Khác/Không có trong danh sách phân loại/TDP khác) thêm khóa
+  vi/en; chip thẻ thửa, chip Đơn, danh sách thửa của chủ, cột
+  Sheet bảng Cần quy chủ, tooltip + chú giải + dòng tìm thửa
+  bản đồ hiện nhãn trạng thái đơn/In lại/phân loại qua helper
+  mới. Giá trị gốc tiếng Việt giữ nguyên để so sánh/gửi máy
+  chủ, trạng thái lạ hiện nguyên văn. La bàn bản in tờ dùng
+  khóa chữ Bắc (en "N") như la bàn trên bản đồ. #1046 giữ mở.
+
+- Token đợt 58 (#1049, 27/12/2026): bảng màu xanh còn lại —
+  `green/emerald/teal/sky` đủ bậc 50–950 ánh xạ `@theme` sang
+  token `--gtdd-xanh-la-*`/`--gtdd-ngoc-luc-*`/
+  `--gtdd-mong-ket-*`/`--gtdd-xanh-troi-*` (giá trị oklch chép
+  nguyên mặc định Tailwind 4), giữ nguyên tên lớp, không đổi
+  giao diện/API; bảng màu còn lại (indigo/purple/fuchsia/pink,
+  slate/gray/zinc/stone, taupe/mauve/mist/olive) để đợt sau.
+  Test `ui-token` khoá ánh xạ + kiểm kê lớp màu xanh toàn src.
+  #1049 giữ mở.
+- I18n đợt 63 (#1046, 27/12/2026): nhãn cột viết tắt còn cứng
+  sang khóa vi/en — tiêu đề STT lưới hồ sơ/Báo cáo ngày/Nhập đơn
+  dùng lại khóa `bang.stt` (en "No."), cột Sheet Đối chiếu chủ,
+  cột PL/DT (m²) lưới thửa (en "Cls"/"Area (m²)"), cột File Bộ
+  bản đồ, cột Gmail Thiết bị, chữ <Mã>.pdf Đổi tên (en
+  "<Code>.pdf") và nhãn Tripod/GCN/GT Tiếp nhận. Tiếng Việt
+  nguyên văn, mã loại GCN/GT và ID giữ nguyên; test kiểm kê
+  chặn chữ cứng trong template và nhãn cột `nhan: '…'` mới
+  ngoài danh sách giữ riêng (Bá Nin + ID). #1046 giữ mở.
+
+- Token đợt 57 (#1049, 27/12/2026): bảng màu ấm còn lại —
+  `red/orange/yellow/lime` đủ bậc 50–950 ánh xạ `@theme` sang
+  token `--gtdd-do-*`/`--gtdd-cam-*`/`--gtdd-vang-*`/
+  `--gtdd-chanh-*` (giá trị oklch chép nguyên mặc định
+  Tailwind 4), giữ nguyên tên lớp, không đổi giao diện/API;
+  bảng màu còn lại (green/emerald/teal/sky/indigo/purple/
+  fuchsia/pink, slate/gray/zinc/stone, taupe/mauve/mist/olive)
+  để đợt sau. Test `ui-token` khoá ánh xạ + kiểm kê lớp màu ấm
+  toàn src. #1049 giữ mở.
+- I18n đợt 62 (#1046, 27/12/2026): nhãn còn cứng cuối template
+  sang 7 khóa vi/en mới — chữ File ở dòng ZIP Đưa hồ sơ quét lên,
+  cột/nút File .dgn Bộ bản đồ, nút Word/PDF Phiếu kê thửa, nút
+  Drive Báo cáo Rà soát OCR, nhãn Gmail Quản trị người dùng và
+  placeholder dd/mm/yyyy lưới hồ sơ. Tên thương hiệu và định
+  dạng ngày giữ nguyên hai ngôn ngữ; test kiểm kê chặn thuộc
+  tính nhãn/title/placeholder/aria-label cứng mới ngoài danh
+  sách giữ riêng (Bá Nin + ví dụ số/mã mẫu). #1046 giữ mở.
+
+- Token đợt 56 (#1049, 27/12/2026): thang lưới + phông mặc định
+  còn lại — cột `grid-cols-7/8/9/11/12/none/subgrid` và hàng
+  `grid-rows-1…12/none/subgrid` ánh xạ `@theme` sang token
+  `--gtdd-luoi-*`/`--gtdd-hang-luoi-*` (mẫu `repeat(n, minmax(0,
+  1fr))` chép nguyên mặc định Tailwind 4), phông mặc định
+  preflight trỏ thẳng token phông sans/mono đợt 49/50, giữ nguyên
+  tên lớp, không đổi giao diện/API; `col-span`/`row-span`/
+  `flex-1`/`shrink-0` không có thang `@theme` nên giữ nguyên. Test
+  `ui-token` khoá ánh xạ + kiểm kê lưới toàn src. #1049 giữ mở.
+- I18n đợt 61 (#1046, 27/12/2026): định dạng số/ngày giờ hiển thị
+  theo ngôn ngữ đang chọn — helper `dinhDangSo`/`dinhDangNgayGio`
+  (vi → vi-VN, en → en-US/en-GB) thay các chỗ cố định `vi-VN` ở
+  việc tồn, vỏ ứng dụng, in tờ bản đồ, bảng/biểu đồ dùng chung,
+  Bước 1/máy thợ, Báo cáo Rà soát OCR, Sổ theo dõi, Báo cáo ngày
+  Tiến độ và giờ Nhập đơn. Bản vi giữ nguyên từng ký tự; số gửi
+  máy chủ, sắp xếp/chữ thường tiếng Việt và định dạng dd/mm/yyyy
+  tự ghép (Nhật ký Quản trị) giữ nguyên. #1046 giữ mở.
+
+- Token đợt 55 (#1049, 27/12/2026): màu biểu đồ Nuxt UI —
+  `--ui-chart-2…6` lấy `blue/violet/amber/rose/cyan` bậc 500
+  (sáng) và 400 (tối) kèm fallback oklch cứng, ánh xạ 10 bậc đó
+  `@theme` sang token `--gtdd-xanh-duong-*`/`--gtdd-tim-*`/
+  `--gtdd-ho-phach-*`/`--gtdd-hong-*`/`--gtdd-luc-lam-*` (giá trị
+  chép nguyên mặc định Tailwind 4), giữ nguyên tên lớp, không
+  đổi giao diện/API; bảng màu Tailwind còn lại chưa nơi nào dùng
+  nên giữ nguyên. Test `ui-token` khoá ánh xạ + kiểm kê lớp màu
+  toàn src. #1049 giữ mở.
+- I18n đợt 60 (#1046, 27/12/2026): thẻ thửa bản đồ còn sót (tiêu đề
+  Bước 1, tên cột Tên chủ/Ghi chú trong gợi ý quy chủ) và placeholder
+  ví dụ Quản trị địa bàn (thôn cũ, tên tỉnh, tên xã/phường) sang 6
+  khóa vi/en mới. Tiếng Việt nguyên văn, tên cột sheet và giá trị
+  gửi máy chủ giữ nguyên.
+
+- Token đợt 54 (#1049, 27/12/2026): mặc định Tailwind còn lại —
+  bậc neutral 50/300/500/600 (đủ thang neutral 50–950), bóng chữ
+  `text-shadow-2xs/xs/sm/md/lg`, mặc định trần `blur`/`shadow`/
+  `drop-shadow`/`rounded` và `max-w-prose` ánh xạ `@theme` sang
+  token `--gtdd-xam-*`/`--gtdd-bong-chu-*`/`--gtdd-bong-do`/
+  `--gtdd-khung-chua-van-ban` (giá trị chép nguyên mặc định
+  Tailwind 4; `blur`/`shadow`/`rounded` trần dùng chung token
+  `blur-sm`/`shadow-sm`/bo góc 4px sẵn có), giữ nguyên tên lớp,
+  không đổi giao diện/API. Test `ui-token` khoá ánh xạ + kiểm kê
+  neutral toàn src. #1049 giữ mở.
+- I18n đợt 59 (#1046, 27/12/2026): nhãn nhóm kết quả tìm toàn cục
+  Ctrl K và cảnh báo trùng xuyên trang dùng tên trang theo ngôn ngữ
+  (`tenTrang`) thay tiêu đề tiếng Việt cứng; dòng hồ sơ trang
+  Điện thoại ghi trạng thái theo mã qua 4 khóa `chup.tt_*` vi/en
+  mới (mã lạ giữ tên máy chủ trả). Giá trị/mã gửi máy chủ giữ
+  nguyên.
+
+- Token đợt 53 (#1049, 27/12/2026): thang hiệu ứng + container
+  Tailwind còn lại `max-w-3xs/2xs/xs/7xl`, `font-serif`,
+  `animate-ping/bounce`, `blur-md…3xl`, `inset-shadow-2xs/xs/sm`,
+  `drop-shadow-xs…2xl`, `aspect-video` và `perspective-*` ánh xạ
+  `@theme` sang token `--gtdd-*` (giá trị chép nguyên mặc định
+  Tailwind 4, kèm `@keyframes ping/bounce`), giữ nguyên tên lớp,
+  không đổi giao diện/API. Test `ui-token` khoá ánh xạ + kiểm kê
+  toàn src. #1049 giữ mở.
+- I18n đợt 58 (#1046, 27/12/2026): câu lỗi helper Rà soát OCR còn sót
+  (chưa đăng nhập khi tải hồ sơ/Tải ZIP, lỗi trình duyệt khi nạp
+  bảng trả về, quá hạn xuất báo cáo qua khóa `loi.qua_han` đã có)
+  và aria-label kiểu thời điểm Nhập đơn sang 5 khóa vi/en mới.
+  Tiếng Việt nguyên văn, mã LoiApi và giá trị kiểu thời điểm gửi
+  máy chủ giữ nguyên.
+
+- Token đợt 52 (#1049, 27/12/2026): thang chữ Tailwind còn lại
+  `text-4xl…9xl` kèm line-height, đậm
+  `thin/extralight/light/extrabold/black`, `tracking-*` và
+  `leading-*` còn lại ánh xạ `@theme` sang token
+  `--gtdd-co-chu-*`/`--gtdd-dam-*`/`--gtdd-gian-chu-*`/`--gtdd-dong-*`
+  (giá trị chép nguyên mặc định Tailwind 4), giữ nguyên tên lớp,
+  không đổi giao diện/API. Test `ui-token` khoá ánh xạ + kiểm kê
+  thang chữ toàn src. #1049 giữ mở.
+- I18n đợt 57 (#1046, 27/12/2026): helper Quản trị trung tâm (việc
+  Thêm/Sửa/Xóa ở chi tiết nhật ký, câu đã thu hồi máy) và lỗi tải
+  sẵn bản đồ khi bản lưu bị dọn sang 5 khóa vi/en mới; dọn hằng
+  chết `NHAN_*` (cap-don-vi) và `HAU_TO_NHAP` (ra-soat) không còn
+  nơi dùng. Tiếng Việt nguyên văn, tên bảng/máy và giá trị gửi
+  máy chủ giữ nguyên.
+
+- Token đợt 51 (#1049, 27/12/2026): thang bóng Tailwind còn lại
+  `shadow-2xs/xs/sm/lg/xl/2xl/inner`, `animate-pulse` và
+  `blur-xs/sm` (`backdrop-blur-xs/sm`) ánh xạ `@theme` sang token
+  `--gtdd-bong-*`/`--gtdd-nhip-mo`/`--gtdd-mo-nen-*` (giá trị chép
+  nguyên mặc định Tailwind 4, kèm `@keyframes pulse`), giữ nguyên
+  tên lớp, không đổi giao diện/API. Test `ui-token` khoá ánh xạ +
+  kiểm kê lớp `shadow-*`/`animate-*`/`blur-*` toàn src. #1049 giữ
+  mở.
+- I18n đợt 56 (#1046, 27/12/2026): câu lỗi helper còn sót — Nhập đơn
+  (đang đọc địa bàn, ký bù thiếu form/chưa ký, bổ sung CCCD chưa thẻ),
+  Sổ theo dõi (chưa có sổ) và Tiến độ (không có địa bàn) sang 5 khóa mới (câu đang đọc địa bàn dùng lại khóa đã có)
+  vi/en; tiếng Việt nguyên văn, mã `LoiApi` giữ nguyên, mức cảnh báo
+  Sổ theo dõi nhận theo mã `chua_co_so` thay vì đầu câu tiếng Việt.
+
+- Token đợt 50 (#1049, 27/12/2026): mặc định Tailwind còn lại —
+  chồng phông sans (`font-sans`/preflight), đường cong
+  `ease-in`/`ease-in-out` và thời lượng/đường cong `transition`
+  mặc định ánh xạ `@theme` sang token
+  `--gtdd-phong-sans-mac-dinh`/`--gtdd-di-vao`/`--gtdd-di-vao-ra`/
+  `--gtdd-thoi-luong-nhanh` (giá trị chép nguyên mặc định Tailwind
+  4), giữ nguyên tên lớp, không đổi giao diện/API. Test `ui-token`
+  khoá ánh xạ + kiểm kê lớp `ease-*`/`font-sans` toàn src. #1049
+  giữ mở.
+- I18n đợt 55 (#1046, 27/12/2026): nhãn trạng thái đơn/In lại thẻ thửa + câu xung đột lưu ô, helper Sổ theo dõi (lý do trùng/sửa liên tục, câu dòng, đã lưu thửa) và helper Bộ bản đồ (tải .dgn: chỉ nhận/lớn quá/đã đưa/đã xếp đọc) sang 19 khóa vi/en; tiếng Việt nguyên văn, giá trị trạng thái/In lại gửi máy chủ giữ nguyên.
+- Token đợt 49 (#1049, 27/12/2026): thang container Tailwind còn lại
+  `max-w-sm/md/lg/xl/2xl/3xl/4xl/5xl/6xl` và `font-mono` ánh xạ
+  `@theme` sang token `--gtdd-khung-chua-*`/`--gtdd-phong-mono-mac-dinh`
+  (giá trị chép nguyên mặc định Tailwind 4), giữ nguyên tên lớp,
+  không đổi giao diện/API; điểm ngắt `sm/md/lg/xl/2xl` giữ nguyên
+  vì điều kiện `@media` không nhận `var()`. Test `ui-token` khoá
+  ánh xạ + kiểm kê `max-w-*` toàn src. #1049 giữ mở.
+- Tên tiếng Anh đợt 155 (#1045, 27/12/2026): hai mô-đun
+  `ui/core/loc_thong_tin.py` + `ra_soat.py` — định danh nội bộ sang
+  tiếng Anh (hằng
+  `_UNREADABLE_RE`/`_TRIM_CHARS`/`_SKIP_RE`/`_MAP_LABEL_RE`/`_SECTIONS`/`_HEADING_RE`/`_SIGNER_RE`/`_SERIAL_RE`/`_DATE_CELL_RE`/`_LABEL_BOUNDARY`/`_LABEL_SEP`/`_LABEL_SEP_REQUIRED`/`_LABELS`/`_MULTILINE_LIMITS`/`_ADDRESS_CODES`/`_ADMIN_UNIT_RE`/`_ADDRESS_START_RE`/`_NOT_NAME_WORDS`/`_BIRTH_PAIRS`/`_TABLE_COLUMNS`/`_CHANGE_START_RE`/`_CHANGE_DATE_RE`/`_MORTGAGE_RE`/`_TRANSFER_RE`/`_REASONS`/`_COLUMN_LABELS`,
+  hàm
+  `_number_text`/`_tidy`/`_find_labels`/`_line_labels`/`_name_from`/`_is_name`/`_honorific_name_ok`/`_date_from`/`_address_text`/`_land_parts`/`_emit`/`_parse`/`finish_change`/`add_item`/`handle_label`,
+  biến
+  `folded`/`folded_raw`/`folded_cells`/`folded_value`/`text`/`value`/`match`/`char`/`upper`/`entries`/`code`/`pattern`/`has_id`/`word`/`words`/`next_word`/`section`/`labels_only`/`result`/`pending`/`open_item`/`kept_open`/`open_index`/`new_items`/`after_signer`/`table_header`/`wait_serial`/`after_person`/`is_change`/`change_parts`/`segments`/`is_transfer`/`key`/`reason`/`column`/`label`/`issued`/`has_date`/`content`/`row_cells`/`before`/`new_section`/`name`/`area`/`area_count`/`land_count`/`joiner`/`address_continuation`/`issue_dates`/`item`/`extra`/`seen`/`start`/`end`/`next_start`/`index`;
+  hàm `_date_parts`, biến
+  `year`/`month`/`day`/`parsed`/`year_only`/`old_text`/`number_text`/`decimal_pos`/`amount`/`copy_row`/`issues`/`record_code`/`machine_re`/`other`/`new_row`/`gcn_file`/`gt_file`/`get_value`/`column`/`base_list`/`positions`/`frequent`/`options`/`settings`/`hamlets`/`address_cfg`/`commune`/`province`/`unit_word`/`hamlet`/`hamlet_names`/`hamlet_addresses`/`counts`/`address`/`year_text`/`old_value`/`out_row`/`hint`/`form_columns`/`unknown`/`area_errors`/`original`/`error`/`date_parts`/`whole`/`fraction`/`folded_value`/`land_name`/`compact`/`words`/`page_keys`/`page_lines`/`anchors`/`best`/`ordered_pages`/`page`/`lines`/`line`/`folded_line`/`score`/`box_info`/`bbox`/`entry`/`coord`/`section1_index`/`done_list`/`warning`/`done_rows`/`done_row`).
+  Tên file, hàm/hằng công khai (`PHIEN_BAN`/`kd`/`loc`;
+  `HUONG_DAN_NGAN`/`doc_ngay`/`NGAY_MIN`/`NGAY_MAX`/`COT_NGAY_SINH`/`ngay_sinh_tu_o`/`ngay_cho_lich`/`ngay_tu_lich`/`chuoi_dien_tich`/`dien_tich_tu_o`/`tinh_thay_doi`/`hang_cho_canh_bao`/`muc_canh_bao`/`ly_do_khong_xoa`/`dong_chep`/`file_anh`/`HANG_DAT`/`HANG_NGUOI`/`HANG_NGUOI_DON`/`hang_form`/`la_dong_don`/`c_dong_don`/`COT_LOAI_DAT`/`LOAI_DAT_PHO_BIEN`/`dem_loai_dat`/`lua_chon_loai_dat`/`LUA_CHON_CO_DINH`/`dia_chi_thon`/`dia_chi_cac_thon`/`dia_chi_cua_thon`/`lua_chon_dia_chi`/`dia_chi_cua_phien`/`lua_chon`/`ma_loai_dat_mau`/`COT_GIOI_TINH`/`GIOI_TINH`/`vi_tri_gioi_tinh`/`chuan_loai_dat`/`COT_FORM`/`FormSai`/`o_ngay_D`/`dong_json`/`gia_tri_D`/`gia_tri_form`/`NEO_O`/`TEN_LOAI_DAT`/`UU_TIEN_GT`/`khop_gia_tri`/`vi_tri_o`/`gia_tri_widget`/`da_lam_cua_phien`),
+  hàm `_gon`/`_y_uoc_luong`/`_nfc` (test gọi trực tiếp), tham số
+  kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra ngoài, câu lỗi và
+  hành vi giữ nguyên.
+- Token đợt 48 (#1049, 27/12/2026): lưới cột Tailwind còn lại
+  `grid-cols-1/2/3/4/5/6/10` ánh xạ `@theme` sang token
+  `--gtdd-luoi-*` (1/2/3 có từ đợt 40, khai thêm 4/5/6/10 cùng mẫu
+  `repeat(N, minmax(0, 1fr))`), giữ nguyên tên lớp, không đổi giao
+  diện/API; `col-span`/`row-span`/`flex-1`/`shrink-0` không có thang
+  `@theme` trong Tailwind 4 nên giữ nguyên lớp cấu trúc. Test
+  `ui-token` khoá ánh xạ + kiểm kê `grid-cols-*` toàn src. #1049 giữ mở.
+- I18n đợt 54 (#1046, 27/12/2026): in tờ bản đồ (tiêu đề/phụ đề/thước tỷ lệ, nền theo khóa) + cắt ảnh điện thoại (lý do tìm giấy, lỗi giải mã/cắt, hàng đợi gửi, nhãn mục) + lỗi API/việc web (chưa cấp địa bàn, lỗi trình duyệt/lỗi lạ, nhãn Bước 5, câu nhắc Đọc bản đồ) sang 31 khóa vi/en; tiếng Việt nguyên văn, giá trị lưu/máy chủ giữ nguyên.
+- Token đợt 47 (#1049, 27/12/2026): mặc định Tailwind còn lại
+  `rounded-full`/`rounded-none`, `animate-spin`, `ease-out` ánh xạ
+  `@theme` sang token `--gtdd-bo-goc-day`/`-bo-goc-0`/`-quay`/`-di-ra`
+  (giữ nguyên tên lớp); `line-clamp-2` và `ease-out` trong CSS hướng
+  dẫn qua `--gtdd-cat-dong-2`/`--gtdd-di-ra`. Giá trị chép nguyên mặc
+  định Tailwind 4, không đổi giao diện/API; test `ui-token` khoá
+  ánh xạ + không còn viết thẳng. #1049 giữ mở.
+- Tên tiếng Anh đợt 154 (#1045, 27/12/2026): hai mô-đun
+  `ui/core/chia_gop_ra_soat.py` + `phieu_ke_thua.py` — định
+  danh nội bộ sang tiếng Anh (hàm `_row_key`, hằng
+  `_MANUAL_ROW_RE`/`_LOG_DIR`, biến `result`/`code`/`name`/
+  `safe_name`/`assignments`/`split_id`/`people`/`zip_name`/
+  `missing`/`record_dir`/`backup_dir`/`order`/`main_manual`/
+  `cells`/`added`/`deleted`/`warnings`/`source`/`scope`/
+  `base`/`seen`/`outside`/`gone`/`unknown`/`dup_ids`/
+  `changed`/`item`/`present`/`absent`/`cell_list`/
+  `distinct`/`main_changed`/`delete_list`/`owner_names`/
+  `new_rows`/`cell_count`/`has_status`/`reason`/`plan`;
+  hàm `_raw`/`_tidy_number`/`_make_row`/`_crop_row`/
+  `_fold_text`/`_read_rapidocr`/`_merge`, hằng `_SHEET_RE`/
+  `_PARCEL_RE`/`_VALID_NUMBER_RE`, biến `start`/`end`/`row`/
+  `name`/`section`/`style`/`center`/`width`/`height`/
+  `scale`/`raw`/`suspect`/`items`/`tmp_dir`/`answered`/
+  `layout`/`box`/`images`/`same_row`/`headers`/`centers_mm`/
+  `sheet_x`/`parcel_x`/`half`/`top`/`sheet_left`/`mid`/
+  `parcel_right`/`marks`/`steps`/`offset`/`nearest`/
+  `column`/`suspect_cols`/`by_stt`/`remaining`/`rows`/
+  `sources`/`llm_state`/`still_suspect`/`ask`/`result`/
+  `rapid_failed`/`replacements`/`warnings`/`has_rapid`).
+  Tên file, hàm/hằng/lớp công khai (`TAB_CHIA`/`COT_SO`/
+  `NGUON_GOC`/`NGUON_CHINH`/`XOA`/`GIU`/`gia_tri`/
+  `bang_nhau`/`chu_hien`/`_kiem_giao`/`loc_bang`/
+  `chia_phien`/`so_sanh`/`ket_qua_json`/`ke_hoach_ghi`/
+  `ap_dung`…, `TIEU_DE`/`COT`/`RONG_MM`/`SO_*`/`PROMPT`/
+  `LoiPhieu`/`so_dong`/`tao_phieu`/`anh_trang`/`doc_json`/
+  `_goi_llm`/`doc_khung`/`doc_phieu`…), tham số kwarg,
+  khóa dict/JSON, thuộc tính/kwarg gọi ra ngoài, câu lỗi
+  và hành vi giữ nguyên.
+- Tên tiếng Anh đợt 153 (#1045, 27/12/2026): hai mô-đun
+  `ui/core/quan_tri_dia_ban.py` + `commands.py` — định
+  danh nội bộ sang tiếng Anh (hằng `ARCHIVE_DIR`/
+  `PROVINCE_FILE`/`NAME_CHARS`, hàm `_sheet_key`, biến
+  `paths_map`/`records_dir`/`record_count`/
+  `declaration`/`address`/`province`/`commune`/
+  `source`/`dest`/`by_sheet`/`hamlet`/`shared`/
+  `unassigned`/`notes`/`number`/`offset`/`by_set`/
+  `by_key`/`errors`/`by_hamlet`/`hamlet_name`/
+  `result`/`locality`/`old_province`/`new_province`/
+  `data_dir`/`temp`/`code`/`map_set`/`found`/`seen`/
+  `candidates`/`candidate`/`existing`/`pairs`/`row`/
+  `renamed`/`names`/`sheets_by_name`/`old_by_name`/
+  `duplicates`/`warnings`/`province_level`; hằng
+  `STEP1_SESSION_CODE`/`OCR_CONNECTION_SECONDS`/
+  `OWNER_FILTERS`, hàm `_add_opt`/
+  `_normalize_params`, biến `_ocr_connection_cache`/
+  `step`/`steps`/`index`/`arg`/`flow`/`config`/
+  `unit`/`is_ddk`/`by_tdp`/`session_code`/
+  `suggested`/`normalize_tdp`/`cache_key`/
+  `provider`/`cached`/`skipped`/`total`/
+  `done_count`/`pending_count`/`unfinished_count`/
+  `record_id`/`retryable`/`to_run`/`done_map`/
+  `wanted`/`chosen`/`stat_boxes`/`run_count`/
+  `warning`/`by_old_hamlet`/`kind_label`/
+  `classification_dir`/`owner_label`/`missing`/
+  `pattern`/`mismatch`/`session_codes`/
+  `review_path`). Tên file, hàm/hằng công khai
+  (`so_lieu`/`cat`/`ghi_chu_to`/`bang_to`/
+  `doi_tinh`/`doc_tinh`/`tao_tinh`/`goi_y_thon`/
+  `CAU_TEN_SAI`/`ten_go`/`kiem_thon`/`dia_chi_xa`…,
+  `STAGES`/`LUONG`/`nhan_buoc`/`buoc_ke`/
+  `viec_thuoc`/`CAU_GHI_DE_B1`/`danh_sach_buoc_1`/
+  `ket_noi_ocr`/`cau_don_vi`/`tom_tat_don_vi`/
+  `build_argv`/`_build_argv`/`ket_qua_duong_dan`…),
+  tham số kwarg, khóa dict/JSON, thuộc tính/kwarg
+  gọi ra ngoài, câu lỗi và hành vi giữ nguyên.
+- Tên tiếng Anh đợt 151 (#1045, 27/12/2026): ba mô-đun
+  `ui/core/tracker_io.py` + `nhap_don_form.py` +
+  `don_phien.py` — định danh nội bộ sang tiếng Anh
+  (hàm `_text`/`matches`/`_write_tracker`, hằng
+  `_NUMBER_RE`/`_DIGITS_RE`/`_WRITE_LOCK`, biến
+  `record`/`certificate_filter`/`form_filter`/
+  `code`/`session`/`column`/`descending`/`records`/
+  `changed`/`header_map`/`row_by_key`/`stamp`; hằng
+  `CONTROL_RE`/`_LAND_CODE_RE`, hàm `_tidy`, biến
+  `body`/`texts`/`exact_date`/`warnings`/`summary`/
+  `is_open`/`step1`/`has_step1`/`items`/`documents`/
+  `unconverted`; hàm `_field`/`_parse_date`/`key`,
+  biến `parcels`/`since`/`form`/`number`/`source`/
+  `tracker_matches`/`record`/`hamlet`/`locality`/
+  `session`/`batch`/`commune_code`/`source_dir`/
+  `folder`/`pdf_names`/`result_dir`/`now`/
+  `old_manifest`/`manifest`/`all_entries`/`tables`/
+  `new_entry`/`old_rows`/`changes`/`certificate`/
+  `destination`/`temp`/`root`). Tên file,
+  hàm/hằng/lớp công khai (`COT_TIM`/`TEN_SHEET`/
+  `LOC_NOP`/`khop_loc_nop`/`apply_changes`…,
+  `CANH_BAO_*`/`LoiForm`/`DonForm`/`chuan_bi`/
+  `_loai`/`form_dien_thoai`…, `GHI_CHU_NHAP_DON`/
+  `LoiGhiPhien`/`ghi_phien`/`bo_sung_gt`/
+  `thay_don`…), tham số kwarg, khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
+- Token đợt 46 (#1049, 27/12/2026): lớp Tailwind bare-value còn
+  lại (`z-10`/`z-60`, `opacity-30`/`opacity-50`, `rotate-180`,
+  `ring-0`/`ring-2`) đổi sang lớp arbitrary qua token `--gtdd-*`
+  (`--gtdd-tang-goi-y-anh`/`-tang-ky-toan-man`/`-xoay-180`/
+  `-vong-0`/`-vong-2`, độ mờ dùng token sẵn có);
+  `tracking-tight`/`leading-tight` ánh xạ `@theme` sang
+  `--gtdd-gian-chu-chat`/`--gtdd-dong-1-25`. Giá trị chép nguyên
+  mặc định Tailwind 4, không đổi giao diện/API; test `ui-token`
+  khoá không còn lớp bare-value viết thẳng. #1049 giữ mở.
+- Tên tiếng Anh đợt 152 (#1045, 27/12/2026): hai mô-đun
+  `ui/core/paths.py` + `tien_do_hien.py` — định danh nội
+  bộ sang tiếng Anh (hàm `_map_set`, hằng
+  `_FOLDER_PICKER_CODE`, biến `folder`/`entry`/`result`/
+  `inferred`/`step1_file`/`code`/`info`/`key`/`names`/
+  `base_dir`/`commune`/`seen`/`units`/`session`/
+  `command`/`chosen`/`resolved`/`proc`/`lines`/`line`;
+  hàm `_bar`/`_latest_report`/`total_of`, biến
+  `present`/`kinds`/`has_register`/`step1_hint`/
+  `register_hint`/`totals`/`classification`/`table`/
+  `chart`/`by_sheet`/`old_hamlets`/`hamlets`/
+  `with_work`/`is_step1`/`events`/`grouped`/
+  `snapshots`/`metrics`/`progress_cols`/`summary`/
+  `hamlet_rows`/`inside`/`remaining`/`grand_total`/
+  `extra_tables`/`recalc`/`formula_errors`). Tên file,
+  hàm/hằng công khai (`load_script`/`list_dot`/
+  `list_tdp`/`sap_xep_to`/`chon_thu_muc`/`rel`/
+  `_PHIEN_BAN`/`phien_ban_ma`…, `CAU_CHUA_CO_KQ`/
+  `MAU_TRANG_THAI`/`bieu_do`/`o_so`/`thanh`/`thon`/
+  `theo_thoi_gian`/`them_moc`/`bao_cao_ngay`/
+  `than_dia_ban`…), tham số kwarg, khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành vi
+  giữ nguyên.
+- i18n đợt 53 (#1046, 27/12/2026): gom
+  helper Nhập đơn còn sót (câu chưa ghi
+  phiên ĐKĐĐ, xem/in PDF, toast lệch chủ,
+  phím cột đơn đã lưu, câu ghi quy chủ) +
+  helper Rà soát OCR còn sót (chưa có phiên,
+  bảng trống, câu người đang làm hồ sơ) +
+  thông báo chép lỗi / tìm toàn cục / lỗi
+  app Bá Nin sang 22 khóa vi/en mới
+  (`nd.*` tiếp/`rs.*` tiếp/`chung.chep_*`/
+  `vo.tim_*`/`app.*`, dùng lại
+  `dcc.cau_ghi`); tiếng Việt nguyên văn,
+  câu lỗi máy chủ và tên người/hồ sơ giữ
+  nguyên.
+
+- Tên tiếng Anh đợt 150 (#1045, 27/12/2026): ba mô-đun
+  `ui/core/so_don.py` + `logview.py` + `so_nen.py` — định
+  danh nội bộ sang tiếng Anh (hằng `_LOCK`/`_CACHE`, hàm
+  `_timestamp`/`_write_json`/`_fingerprint`/`_save`/
+  `_write_images`, biến `temp`/`stamp`/`name`/`key`/
+  `cached`/`entry`/`record`/`count`/`folder`/`kept`/
+  `kind`/`data`/`path`; biến `noise`/`code`/`kind`/
+  `line`/`group`/`err_note`/`read_count`/`err`; hằng
+  `_REASONS`/`_INSTANCE`, hàm `_new_state`/`_schedule`/
+  `_fire`, thuộc tính `_run`/`_snapshot_fn`/`_jobs`, biến
+  `snapshot`/`key`/`state`/`defer`/`code`/`error`/
+  `waiting`/`path`/`time`/`summary`/`suffix`/`name`/
+  `parts`/`err`). Tên file, hàm/hằng/lớp công khai
+  (`TEP`/`DA_LUU`/`DA_XOA`/`TEP_ANH`/`_ID`/`SoDon`…,
+  `classify`/`ERR_RE`/`_ma_cua_dong`/`nhom_ho_so`/
+  `render`…, `GOM_GIAY`/`GIOI_HAN_GIAY`/`GhiSoNen`/
+  `cau_trang_thai`…), khóa dict/JSON, thuộc tính/kwarg
+  gọi ra ngoài, câu lỗi và hành vi giữ nguyên.
+
+- i18n đợt 52 (#1046, 26/12/2026): gom
+  helper Chạy bước / máy thợ còn sót (ô Tổ
+  dân phố + tổ mới Bước 1, câu xác nhận lưu
+  danh sách đã làm, nhật ký việc, khung địa
+  bàn, nhãn ô thôn Bước 4) + lưới sửa dùng
+  chung (EditableGrid, câu dán khối, cảnh báo
+  kiểm quy tắc Sổ theo dõi) sang 22 khóa
+  vi/en mới (`b1tt.*` tiếp/
+  `vmt.loi_doc_nhat_ky`/`bang.*` tiếp/
+  `std.kiem_*`); tiếng Việt nguyên văn, giá
+  trị NONE/DIA_BAN và giá trị cột sổ giữ
+  nguyên, chỉ nhãn hiện theo ngôn ngữ.
+
+- Tên tiếng Anh đợt 149 (#1045, 27/12/2026): ba mô-đun
+  `ui/core/image_viewer.py` + `doi_chieu_chu.py` +
+  `tien_trinh.py` — định danh nội bộ sang tiếng Anh
+  (biến `pages`/`label`; hằng `OWNER_INFO_COLUMN`/
+  `KEEP_FILE`/`_TONE_MARKS`/`_OLD_TONE_RE`/
+  `_HONORIFIC_RE`, biến `new`/`temp`/`by_parcel`/
+  `entries`/`current`/`names`/`many`/`seen`/`kind`/
+  `hidden`/`rows`/`session`; hằng `RE_PHASE`/`RE_END`/
+  `SECONDS_PER_PAGE`/`PARALLEL_PAGES`/
+  `REPORT_STALE_SECONDS`/`RE_OCR_UNIT`/
+  `RE_OCR_UNIT_SKIPPED`/`RE_ALREADY_OCR_IN_SESSION`/
+  `RE_NO_NEW_CHANGED`/`RE_OCR_RETRY`, biến `reports`/
+  `reviews`/`phase`/`done`/`errors`/`result`/
+  `exit_code`/`changed`/`retry`/`session`). Tên file,
+  hàm/hằng công khai (`tach_file`/`danh_sach_trang`/
+  `nhan_loai`/`SIDE`, `chuan`/`lap_bang`/`dem_lech`/
+  `dong_ghi`/`khoa_giu`/`KIEU`…, `trang_thai_dot`/
+  `gio_may`/`doc_tien_do`/`tom_tat_log`/
+  `uoc_thoi_gian_ocr`/`TEN_BUOC`/`SCRIPT_BUOC`/
+  `TRANG_THAI_BUOC`…), khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành vi giữ
+  nguyên.
+- Sửa sót đổi tên `_tu_dong` → `_row_values` (#1045,
+  26/12/2026): đợt 133 đổi tên hàm trong
+  `trung_tam/theo_doi.py` nhưng còn sót hai chỗ gọi
+  `TRACKING._tu_dong(...)` trong `trung_tam/xoa_ho_so.py`
+  (xóa hồ sơ sẽ lỗi `AttributeError` khi đụng dòng sổ
+  theo dõi) và năm chỗ trong test gieo dữ liệu
+  (`test_cua_rust_ban_giao_kiem_trung.py`,
+  `test_cua_rust_tim.py`, `test_kiem_trung.py`,
+  `test_so_nen_thang.py`, `test_tim.py`); nay đổi hết
+  sang `_row_values`, hành vi giữ nguyên.
+- Tên tiếng Anh đợt 148 (#1045, 26/12/2026): ba mô-đun
+  `ui/core/don_chu.py` + `the_pdf.py` + `images.py` — định
+  danh nội bộ sang tiếng Anh (hằng `OWNER_SHEETS`/
+  `OWNER_COLUMN`, hàm lồng `write_row`, biến `old_name`/
+  `kept`/`filled`/`restored`/`rows`; biến `page`/`scale`/
+  `buf`/`image`/`background`/`out`/`embedded`/`largest`;
+  hàm `_read_json`, biến `pdf_path`/`long_side`/`ratio`/
+  `new_path`/`old_path`/`content`/`cells`/`box`). Tên file,
+  hàm/hằng công khai (`tinh`/`cap_nhat`, `TI_LE_THE`/
+  `trang_dau_pdf`/`the_tu_gt_pdf`, `so_trang`/`jpeg_nho`/
+  `thumb_bytes`/`ho_so_*`…), khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành vi giữ
+  nguyên.
+- Tên tiếng Anh đợt 147 (#1045, 26/12/2026): ba mô-đun
+  `ui/core/thong_bao.py` + `go_phien.py` + `ky_bu.py` — định
+  danh nội bộ sang tiếng Anh (hằng `_PY_ERROR_RE`/
+  `_TECHNICAL_RE`/`_COMMAND_RE`/`_PATH_RE`, hàm
+  `_has_vietnamese`/`_strip_file_names`/`_log_detail`/
+  `_strip_technical_parens`; `_code_key`/`_ids_of`/`_old_dir`,
+  biến `largest`/`owned`/`changes`/`source`/`dest`/
+  `old_manifest`/`manifest`/`old_summary`/`summary`/`run`/
+  `kept`/`stamp`/`now`/`old_name`; hằng `EVENT`/`LOCK_FILE`/
+  `STALE_LOCK_SECONDS`, hàm `_form_data`/`_lock`, biến
+  `record_dir`/`folder`/`folder_name`/`cert_pdf`/`temp`/
+  `images`/`form_date`/`root`). Tên file, hàm/hằng/lớp công
+  khai (`cau_chuoi`/`cau_loi`/`dong_log`/`LOI_CHUNG`,
+  `cac_bang`/`so_dong_lon_nhat`/`phien_co`/`go_ho_so`,
+  `LoiKyBu`/`chua_ky`/`ngay_don`/`ky_bu`), khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành vi giữ
+  nguyên.
+- i18n đợt 51 (#1046, 26/12/2026): gom vỏ
+  trang (tiêu đề/nhóm trang thanh bên, Tìm
+  trang, hộp Phím tắt) + API helper
+  (`web.ts`/`trung-tam.ts` câu lỗi, tên thiết
+  bị; `viec-ton.ts` câu máy thợ/việc tồn;
+  `bao-viec.ts`/`bao-he-thong.ts` câu việc
+  xong) sang 43 khóa vi/en mới
+  (`vo.trang_*`/`vo.nhom_*`/`loi.*` tiếp/
+  `api.*`/`vt.*`/`bv.*`/`bht.*`); tiếng Việt
+  nguyên văn, nhãn việc máy chủ và tên địa
+  bàn giữ nguyên.
+
+- Tên tiếng Anh đợt 146 (#1045, 26/12/2026): mô-đun
+  `scripts/may_chu/cccd.py` — hằng/hàm nội bộ sang tiếng Anh
+  (`EDGE_TRIM_PX`/`ID_NUMBER_RE`/`NAME_LABEL_RE`/
+  `CONFIDENT_SCORE`/`BACKGROUND_THRESHOLDS`/`MIN_SCORE`/
+  `RATIO_FIX_RANGE`/`CORNER_RADIUS_RATIO`/`FIND_PX`/`SNAP_PX`/
+  `COLOR_PX`/`RATIO_TOLERANCE`/`WHITE_BALANCE_STRENGTH`/
+  `SHARPNESS_THRESHOLD`/`GLARE_THRESHOLD`/`SMALL_CARD_PX`/
+  `DARK_THRESHOLD`, hàm `_quad`/`_contour_score`/
+  `_best_contour`/`_otsu_mask`/`_grabcut_mask`/`_card_corners`/
+  `_detail_inside`/`_mrz_inside`/`_segment_angle`/`_covers`/
+  `_color_map`/`_color_edge`/`_confirm_edges`/`_line_frame`/
+  `_snap_to_segments`/`_mrz_line`/`_qr_position`/
+  `_upside_down`/`_percentile`/`_paper_background`/
+  `_decode_qr`/`_qr_variants`/`_is_name`/`_number_in`/
+  `_fix_surname`/`_compact_name`/`_mrz_birth_date`/
+  `_birth_date_in_text`/`_ocr_lines`…). Tên file, hàm/hằng
+  công khai và nội bộ nơi khác/test gọi trực tiếp
+  (`THE_PX`/`TY_LE_THE`, `_cv`/`_giai`/`_kc_nen`/
+  `_mat_na_canh`/`_mat_na_nguong`/`_xep_vong`/`_ty_le_that`/
+  `_gom_duong`/`_giao`/`_doan_thang`/`_bu_ti_le`/
+  `_can_trang`/`_bo_goc`/`_xoay_dung`), khóa dict/JSON,
+  thuộc tính/kwarg gọi ra ngoài, câu lỗi và hành vi giữ
+  nguyên.
+- Tên tiếng Anh đợt 145 (#1045, 26/12/2026): mô-đun
+  `scripts/may_chu/kho_tam.py` — định danh nội bộ sang tiếng Anh
+  (hằng `REMOVED_DIR`/`RECALLED_DIR`/`REOPEN_FILE`, khóa
+  `_ROOT_LOCKS`/`_ROOT_LOCKS_GUARD`/`_lock_for`, alias
+  `IMAGE`/`CROP`, hàm nội bộ `_save`/`_cover`/`_update_cover`/
+  `_read_reopened`/`_write_reopened`/`_check_rev`/
+  `_move_to_removed`/`_renumber`/`_reorder`/`_editable_record`/
+  `_require_certificate_page`/`_mark_same_day_duplicate`/
+  `_unknown_code`, hằng lớp `PAGE_ACTIONS`, biến cục bộ
+  `path`/`data`/`temp`/`records`/`page`/`old_cover`/`record_id`/
+  `record_dir`/`original`/`crop`/`warning`/`position`/
+  `file_name`/`pages`/`changed`/`new_positions`/`same_kind`/
+  `target`/`source`/`destination`/`clean_code`/`code_key`/
+  `summary`/`status`…); tên file, lớp/hàm/hằng công khai,
+  `_gio`/`_ghi_json`, thuộc tính `goc`/`_khoa`, tham số kwarg,
+  khóa dict/JSON, câu lỗi và hành vi giữ nguyên. Comment ở
+  `trung_tam/tiep_nhan.py` cập nhật tên hàm nội bộ mới.
+- i18n đợt 50 (#1046, 26/12/2026): gom
+  component Bản đồ leaflet
+  (`ban-do-leaflet.ts`: nền, phím, tooltip
+  thửa, cài đặt/lớp, la bàn, nút, tìm thửa/
+  tên chủ) sang khóa `bdo.*` vi/en tiếp
+  (giá trị nền đã lưu, tên bộ/trạng thái và
+  câu máy chủ giữ nguyên) + helper Rà soát
+  OCR (`ra-soat.ts` nhãn dòng/hồ sơ/câu rời
+  trang, `bang-ho-so.ts` câu lệch thửa,
+  `luoi-ra-soat.ts` cột lưới/lý do không xóa,
+  `anh-ra-soat.ts`, `lich-su-ra-soat.ts`,
+  `nhap-nho.ts` câu khôi phục) sang khóa
+  `rs.*` vi/en tiếp; trạng thái dòng và giá
+  trị gửi máy chủ giữ nguyên.
+- Tên tiếng Anh đợt 144 (#1045, 26/12/2026): gom hai mô-đun
+  `scripts/may_chu/goi_y_ma.py` + `cat_giay.py` — định danh nội bộ
+  sang tiếng Anh (hằng `CONFIDENT_SCORE`/`CONFIDENT_VOTES`/
+  `CONTENT_KEYWORDS`/`MIN_REGION`/`CROP_PX`/`MIN_AREA`/
+  `EDGE_RATIO`/`COLOR_DIFF`/`OUTSIDE_BAND`/`EXPAND`/`GCN_RATIO`/
+  `GCN_MIN_SCORE`/`GCN_SHADOW_DIFF`…, alias `FLATTEN`, hàm/lớp nội
+  bộ `_candidates_in_line`/`_is_content_page`/`_variants`/
+  `_rotated_variants`/`_inside_region`/`_quad`/`_diff_ratios`/
+  `_has_outside`/`_is_paper`/`_shadow_paper`/`_EdgeMeter`/
+  `_EdgeLine`/`_quad_score`/`_region_quads`/`_line_quads`, trường
+  `paper`/`inside_paper`/`origin`/`direction`/`normal`/`sides`,
+  biến cục bộ `code`/`votes`/`counts`/`scores`/`ranked`/`result`/
+  `window`/`mask`/`objects`/`small`/`candidates`…); tên file,
+  hàm/hằng công khai, tham số kwarg `dong`, khóa dict/JSON, câu
+  lỗi và hành vi giữ nguyên. Test `test_may_chu_cat_giay.py` cập
+  nhật tên hằng monkeypatch `GCN_SHADOW_DIFF` theo đợt.
+- Tên tiếng Anh đợt 143 (#1045, 26/12/2026): gom ba mô-đun nhỏ
+  `scripts/may_chu/anh.py` + `tripod.py` + `don.py` — định danh
+  nội bộ sang tiếng Anh (hằng `ACCEPTED_FORMATS`/`MEASURE_EDGE`/
+  `POLL_STEP`/`DIR_NAME`/`KIND_NAMES`/`FILE_NAMES`, alias `IMAGE`,
+  hàm nội bộ `_too_large_message`/`_now_text`/`_write_json`/
+  `_folder`, trường `device`/`original`, biến cục bộ `data`/
+  `width`/`height`/`command`/`session`/`folder`/`images`…); tên
+  file, hàm/hằng công khai, tham số kwarg `anh_qr`/`giu`/`gio`,
+  khóa dict/JSON, câu lỗi và hành vi giữ nguyên.
+- i18n đợt 49 (#1046, 26/12/2026): trang
+  Rà soát OCR chính (`pages/ra_soat_ocr.vue`:
+  hàng ô chọn Phiên/Bảng/Hồ sơ/Dòng, bộ lọc,
+  nút Xóa/Chia-Gộp/Báo cáo/Lịch sử/Đọc lại/
+  đổi chế độ, khung rỗng, thông báo sửa/xóa/
+  lưu/thêm dòng) sang 64 khóa `rs.*` vi/en
+  + nhóm phím Bản đồ và câu chưa chọn địa bàn
+  (`bdo.nhom_phim`/`bdo.chua_chon_dia_ban`);
+  trạng thái dòng, giá trị lọc `(tất cả)` và
+  câu máy chủ giữ nguyên.
+
+- Tên tiếng Anh đợt 142 (#1045, 26/12/2026): gom ba mô-đun nhỏ
+  `scripts/may_chu/mang.py` + `lam_ro.py` + `nan.py` — định danh
+  nội bộ sang tiếng Anh (alias `CARD`, hằng `JPEG_QUALITY`,
+  `_rotate_point`/`_coefficients`, biến cục bộ `content`/`output`/
+  `destination`/`corners`/`points`/`rotation`…); tên file, hàm/hằng
+  công khai, tham số kwarg `ve_goc`, khóa dict `goc`/`xoay`, câu
+  lỗi và hành vi giữ nguyên.
+- Token rà soát đợt 45 (#1049, 26/12/2026): test `ui-token` thêm
+  rà soát toàn bộ `ui/web/src` — `.vue`/`.css` ngoài `main.css`
+  không còn literal độ dài/tỉ lệ/thời gian (trừ điểm ngắt
+  `@media`/`@container` đợt 44), `.ts`/`.vue` ngoài
+  `mau-du-lieu.ts` không còn hex/rgba/hsla viết thẳng, lớp
+  arbitrary Tailwind đều qua `var(--…)` (trừ `data-*`/`inherit`).
+  Không đổi giao diện/API; là bằng chứng rà soát tiêu chí đóng
+  #1049 sau đợt 43–44.
+- Tên tiếng Anh đợt 141 (#1045, 26/12/2026): rà soát phần còn lại
+  ngoài `trung_tam/*.py`, gom ba mô-đun nhỏ
+  `scripts/may_chu/chuyen.py` + `don_vung_cho.py` + `kiem_lo.py` —
+  định danh nội bộ sang tiếng Anh (alias `TEMP_STORE`/
+  `CODE_SUGGESTION`, `_page_image`/`_has_images`/`_has_real_code`,
+  biến cục bộ `record`/`destination`/`cutoff`/`issues`/`by_code`…);
+  tên file, hàm/hằng công khai, khóa dict/JSON, thuộc tính/kwarg gọi
+  ra ngoài, câu lỗi và hành vi giữ nguyên.
+- i18n đợt 48 (#1046, 26/12/2026): gom
+  thân hộp Lưu lên máy chủ / Lưu vào hồ sơ /
+  Bỏ đơn Nhập đơn (`pages/nhap_don.vue`) +
+  helper `don.ts` (câu khóa mẫu/đổi địa bàn/
+  chưa đọc CCCD/điền QR/phân loại Bước 1) +
+  lưới nhiều thửa `luoi-thua.ts` (cột/gợi ý/
+  menu dòng) + `don-tt.ts` câu mã đã có +
+  điền nhanh/xem PDF sang 76 khóa `nd.*`
+  + trang Bản đồ (`pages/ban_do.vue`: cách
+  xem/tờ/so với bộ/phạm vi, tiến độ nạp tờ,
+  khung chưa có bộ/tờ, nhãn cột phải) sang
+  41 khóa `bdo.*` vi/en mới, tiếng Việt
+  nguyên văn; hằng câu thành khóa
+  `KhoaChu`, giá trị ô chọn gửi máy chủ
+  (thời hạn/nguồn gốc/kiểu thời điểm), tên
+  bộ/thôn/địa bàn và câu máy chủ giữ nguyên.
+- Token đợt 44 (#1049, 26/12/2026): điểm ngắt `@media`/`@container`
+  (màn hẹp 859, hướng dẫn 1023, khung form Nhập đơn 440/520/640) khai
+  token tham chiếu `--gtdd-diem-ngat-*` một chỗ ở `main.css`; điều kiện
+  CSS không nhận `var()` nên literal ở từng luật giữ nguyên, test
+  `ui-token` khoá kiểm kê literal khớp đúng các mốc token (kể cả
+  `MOC_HEP` matchMedia) — không đổi hình/API.
+- i18n đợt 47 (#1046, 26/12/2026): hàng
+  nút/xem trước/thông báo/phím tắt Nhập đơn
+  (`pages/nhap_don.vue` — nút In/Lưu/Lưu vào
+  hồ sơ/Đơn mới/Chụp/Ghép điện thoại, giấy
+  đang xem, ký bù, thông báo lưu/bỏ đơn/hoàn
+  tác/nạp ảnh, nhãn phím tắt) sang 74 khóa
+  `nd.*` vi/en mới, tiếng Việt nguyên văn;
+  hằng nhãn thành `computed` để đổi ngôn ngữ
+  vẽ lại. Thân hộp Lưu và câu máy chủ giữ
+  nguyên.
+- i18n đợt 46 (#1046, 26/12/2026): thân
+  form Nhập đơn (`pages/nhap_don.vue` — mục
+  Người sử dụng đất/chung quyền Mẫu 15a,
+  Thửa đất đăng ký cả lưới nhiều thửa và mẫu
+  một thửa, Giấy tờ nộp kèm, ô Thông báo kết
+  quả) sang 54 khóa `nd.*` vi/en mới, tiếng
+  Việt nguyên văn; hằng nhãn/cột chung quyền/
+  nút gạt Năm–Ngày thành `computed` để đổi
+  ngôn ngữ vẽ lại. Tên thôn/mã loại đất/giá
+  trị ô chọn và câu máy chủ giữ nguyên.
+- i18n đợt 45 (#1046, 26/12/2026): thẻ thửa
+  bản đồ (`components/chung/TheThua.vue` —
+  tab Thông tin/Quy chủ/Tiến độ đơn, hộp
+  Thửa của chủ này, hộp Đẩy lên Drive) và nút
+  Đẩy dữ liệu trang Tiến độ
+  (`components/tien_do/DayDuLieu.vue`) sang
+  107 khóa `tt.*`/`td.day_*` vi/en mới, tiếng
+  Việt nguyên văn; tab/lựa chọn thành
+  `computed` để đổi ngôn ngữ vẽ lại. Tên
+  chủ/thôn/TDP/sheet/trạng thái đơn và câu
+  máy chủ giữ nguyên.
+- i18n đợt 44 (#1046, 26/12/2026): helper
+  Tiếp nhận (`components/tiep_nhan/trung-tam.ts`
+  nhãn nhóm lọc/dấu hồ sơ/câu Chuyển/kết quả/
+  thu hồi, `tripod.ts` nhãn điện thoại/câu đã
+  chụp/chưa có tripod) sang 34 khóa `tn.*`
+  vi/en mới, tiếng Việt nguyên văn;
+  `TEN_NHOM`/`KHOA_CHUA_CO_TRIPOD` thành khóa
+  để đổi ngôn ngữ vẽ lại. Mã/thôn/tên người
+  làm/điện thoại và câu máy chủ giữ nguyên.
+- i18n đợt 43 (#1046, 26/12/2026): cột
+  chính trang Tiếp nhận
+  (`components/tiep_nhan/TiepNhanTrungTam.vue`)
+  sang 108 khóa `tn.*` vi/en mới (cột hồ sơ
+  theo ngày/lọc/tìm, chi tiết/mã/gợi ý, menu
+  sửa trang, tripod/chụp, chuyển vào OCR,
+  hộp Hủy/Xóa trang/Thu hồi/Dọn ảnh, phím
+  tắt), tiếng Việt nguyên văn. Mã/thôn/tên
+  người làm/điện thoại, nhãn nhóm/ngày và
+  câu máy chủ (helper `trung-tam.ts`/
+  `tripod.ts`) giữ nguyên, để đợt sau.
+- Token đợt 43 (#1049, 26/12/2026): màu dữ liệu JS (bản đồ/canvas,
+  biểu đồ phân loại, hình tròn người đang làm, vòng Tiến độ, màu bộ
+  phụ mặc định, mực ký) gom một chỗ ở `ui/web/src/mau-du-lieu.ts`
+  đúng giá trị cũ; ngoài file đó `ui/web/src` không còn hex/rgba
+  literal. Không đổi hình/API. Còn breakpoint `@media`/`@container`
+  giữ literal vì điều kiện CSS không nhận `var()`.
+
+- i18n đợt 42 (#1046, 26/12/2026): trang
+  Tiếp nhận khung chấm ảnh + Lịch sử hồ sơ
+  (`pages/tiep_nhan.vue`,
+  `components/tiep_nhan/ChamAnh.vue`/
+  `LichSuHoSo.vue` + helper `cham-anh.ts`/
+  `lich-su-ho-so.ts`) sang 33 khóa `tn.*`
+  vi/en mới (khoanh vùng đọc mã, chỉnh 4
+  góc/nắn phẳng, hoàn tác/lịch sử, đọc địa
+  bàn), tiếng Việt nguyên văn. Tên việc/
+  người làm/mã hồ sơ và câu máy chủ giữ
+  nguyên.
+- i18n đợt 41 (#1046, 26/12/2026): cột đơn
+  đã lưu máy chủ trang Nhập đơn
+  (`components/nhap_don/DonTrungTam.vue` +
+  nhãn helper `don-tt.ts`/`da-luu.ts`) sang
+  74 khóa `ndt.*` vi/en mới (ô Người làm,
+  tìm/theo ngày, dòng phụ đơn, menu chuột
+  phải, số liệu đáy cột, hộp Chuyển/Hủy,
+  Ghép điện thoại), tiếng Việt nguyên văn.
+  Họ tên/mã/thôn/người làm và câu máy chủ
+  giữ nguyên.
+- Tên tiếng Anh đợt 140 (#1045, 26/12/2026):
+  hai hàm phụ nội bộ duy nhất của
+  `trung_tam/mo_hinh.py` sang tiếng Anh
+  (`_timestamp_column`, `_in_constraint`,
+  biến cục bộ `listed`/`value`/`name`/
+  `sheets`/`entry`); 48 dòng chạm, còn lại
+  là khai báo ORM công khai. Tên file,
+  lớp/hàm/hằng công khai (kể cả
+  `giong_ca_thu_tu`), tên cột/bảng/ràng
+  buộc CSDL, khóa dict/JSON, thuộc
+  tính/kwarg gọi ra ngoài và hành vi giữ
+  nguyên.
+- Tên tiếng Anh đợt 139 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/may_tho.py`
+  sang tiếng Anh (alias `STEP_RUNNER`/`DB`/
+  `SYNC`/`HISTORY`/`AUDIT_LOG`/
+  `SCAN_RECORDS`/`MODELS`/`REVIEW`/`BOOKS`/
+  `JOBS`/`AUTH`, `logger`, hằng nội bộ
+  `SOURCE_DIRS`/`DELETE_JOB_FILES_SQL`/
+  `HAS_WORKER_SQL`/`START_WORKER_COMMAND`/
+  `START_WORKER_MESSAGE`/`STEP1_KINDS`/
+  `STEP1_OWNER_FILTERS`/`STEP0_TIMEOUT`/
+  `_STEP0_SLOTS`/`STEP0_LABEL`/
+  `LOG_CHAR_LIMIT`/`LOG_LINE_CHAR_LIMIT`/
+  `UPLOAD_LOCK_KEY`, hàm nội bộ
+  `_device_name`/`_is_active`/
+  `_already_ocred`/`_has_result`/
+  `_candidate_code`/`_flatten`/
+  `_flatten_record`/`_unflatten_record`/
+  `_batch_base`/`_dash_error`/`_has_value`/
+  `_capacity`/`_absolute_path`, biến cục bộ
+  tiếng Anh). Tên file, hàm/hằng công khai
+  và tham số của chúng (kể cả `_phang_dong`
+  mà `tho.py` gọi trực tiếp, hằng mã lỗi),
+  khóa dict/JSON, thuộc tính/kwarg gọi ra
+  ngoài, câu lỗi và hành vi giữ nguyên.
+- Tên tiếng Anh đợt 138 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/kho_drive.py`
+  sang tiếng Anh (alias `INDEX`/`HANDOVER`,
+  hằng nội bộ `VAULT_FOLDER_NAME`/
+  `INSTALLED_OPS_SCRIPT`/`DRIVE_SCOPES`/
+  `KEEP_RECENT_SECONDS`/`DEFAULT_CAP_GB`/
+  `KEEP_RATIO`/`_KEEP_SQL`/`_SHA256_RE`, hàm
+  nội bộ `_create_folder`/
+  `_vault_folder_read_only`/
+  `_backup_markers`/`create`/`upload_one`).
+  Tên file, hàm/hằng công khai (kể cả
+  `TEN_GOC`, `CON_HE_THONG`, `SO_LUONG`,
+  `CHAM_GIO`, kwarg `tran_byte`/`giu`/
+  `so_luong`/`thu`/`xoa`/`xac_nhan`/
+  `sao_luu`/`lenh` — test, router, timer gọi
+  trực tiếp), khóa dict/JSON, thuộc
+  tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
+- i18n đợt 40 (#1046, 26/12/2026): tab
+  Báo cáo ngày Tiến độ
+  (`components/tien_do/BaoCaoNgay.vue`)
+  sang 73 khóa `bcn.*` vi/en mới (hàng
+  file/Google Sheets/chia sẻ, cập nhật hôm
+  nay + ghi chú lần cập nhật, bảng Tổng hợp
+  + kỳ theo dõi, bảng theo thôn + số nhập
+  tay, khung chờ/lỗi), tiếng Việt nguyên
+  văn. Tên thôn/loại đất/sheet phụ, số liệu
+  và câu máy chủ giữ nguyên.
+- i18n đợt 39 (#1046, 26/12/2026): trang
+  Tiến độ (`pages/tien_do.vue`) + câu khai
+  địa bàn dùng chung (`api/trang-thai.ts`)
+  sang 74 khóa `td.*`/`chung.khai_*` vi/en
+  mới (tab, cột bảng mọi địa bàn/phân loại/
+  theo thôn/tờ/bàn giao, thanh Rà soát cả
+  địa bàn, khung trống Bước 1/OCR, kỳ
+  Tuần/Tháng, mốc chụp hàng ngày, câu khai
+  địa bàn), tiếng Việt nguyên văn. Ô số/
+  thanh/nhãn sự kiện/cột kỳ do máy chủ trả
+  và câu máy chủ giữ nguyên.
+- i18n đợt 38 (#1046, 26/12/2026): trang
+  Sổ theo dõi (`pages/so_theo_doi.vue`) sang
+  59 khóa `std.*` vi/en mới (nhãn lọc
+  Đã nộp/Chưa nộp + Xem theo/thôn, tìm kiếm,
+  nút Google Sheets/Chia sẻ/Đọc lại, khối
+  chưa lưu + hộp đọc lại, cột Xem hồ sơ/
+  Lịch sử, thông báo khôi phục đệm, phím
+  tắt lưu/bảng), tiếng Việt nguyên văn.
+  Giá trị lọc gửi máy chủ, tên cột/dòng của
+  sổ, câu máy chủ giữ nguyên.
+- i18n đợt 37 (#1046, 26/12/2026): trang
+  Đổi tên theo mã GCN qua máy thợ
+  (`DoiTenTrungTam.vue` + helper dùng chung
+  `doi_ten/sua.ts`) sang 99 khóa `dtt.*`
+  vi/en mới (giới thiệu, ô thư mục/máy thợ,
+  công tắc/số luồng/Đọc mã/Dừng/Đọc lại,
+  bảng kế hoạch + cột/aria, hộp xác nhận
+  đổi tên, nhật ký đọc/đổi tên, thông báo,
+  phím tắt ô mã), tiếng Việt nguyên văn.
+  Tên máy/thư mục/file, khóa dữ liệu nhật ký,
+  câu máy chủ giữ nguyên.
+- Token đợt 42 (#1049, 26/12/2026): biến `--ui-*` còn lại của Nuxt UI
+  (`--ui-radius`, `--ui-success`/`warning`/`error`/`info`,
+  `--ui-text-dimmed`) alias sang token `--gtdd-bo-goc-ui`,
+  `--gtdd-mau-thanh-cong`/`canh-bao`/`loi`/`thong-tin`,
+  `--gtdd-chu-mo` đúng giá trị cũ ở cả sáng và tối; test tương phản
+  đọc hex từ token `--gtdd-*`. Không đổi hình/API. Còn breakpoint
+  `@media`/`@container` giữ literal vì điều kiện CSS không nhận
+  `var()`.
+
+- i18n đợt 36 (#1046, 26/12/2026): mục
+  Bộ bản đồ trang Quản trị
+  (`MucBoBanDo.vue` + nhãn nút Đọc ở
+  `bo-ban-do.ts`) sang 70 khóa `bbd.*`
+  vi/en mới (bảng bộ + thao tác, hộp
+  File .dgn tải lên/bảng file/ba nút Đọc/
+  tờ không rõ nguồn, hộp Thêm/Sửa/Bỏ bộ,
+  thông báo), tiếng Việt nguyên văn.
+  Tên bộ/xã cũ/file/màu, trạng thái file
+  + câu máy chủ giữ nguyên.
+- Tên tiếng Anh đợt 137 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/xoa_ho_so.py`
+  sang tiếng Anh (alias `MODELS`/`INTAKE`/
+  `HISTORY`/`AUDIT_LOG`/`OWNER_FORM`/`SYNC`/
+  `REVIEW`/`TRACKING`/`JOBS`, hằng nội bộ
+  `PERSONAL_COLUMNS`/`TRACKER_CODE_COLUMNS`/
+  `TRACKER_PERSONAL_COLUMNS`/`OWNER_COLUMN`/
+  `HISTORY_TABLES`/`COMMAND_AUDIT_ACTIONS`/
+  `DELETED_NOTE`/`PAIRED_COLUMNS`/
+  `FILE_NAME_COLUMNS`, hàm nội bộ
+  `_coarse_filter`/`_path_matches`/
+  `_remove_code_from_tracker`/
+  `_codes_in_cell`/`_open_form_ids`/
+  `_file_ids`/`_records`/
+  `_trace_conditions`/`_trace_scope`/
+  `_count_trace`/`_detach_files`/
+  `_clear_trace`/`_set_flag`/
+  `_removed_status`/`_emit_form`/
+  `_handover_candidates`). Tên file, hàm/hằng
+  công khai (kể cả `_khoa`, `THANG_BAN_GIAO`,
+  `CAU_DRIVE` — router gọi trực tiếp), khóa
+  dict/JSON, thuộc tính/kwarg gọi ra ngoài,
+  câu lỗi và hành vi giữ nguyên.
+- Tên tiếng Anh đợt 136 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/quan_tri.py`
+  sang tiếng Anh (alias `MODELS`/`SYNC`/
+  `HISTORY`/`AUDIT_LOG`/`REVIEW`/`RECORDS`/
+  `BOOKS`/`TRACKING`, hằng nội bộ
+  `USER_COLUMNS`/`LOCALITY_COLUMNS`/
+  `VILLAGE_COLUMNS`/`DECLARATION_KEYS`, hàm
+  nội bộ `_user_by_email`/`_write_record`/
+  `_locality_in_db`). Tên file, hàm/hằng
+  công khai (kể cả `GOC_DU_AN`, kwarg
+  `vai`/`ca_da_thu_hoi`/`xoa_thua`/`ghi_de`/
+  `thu_muc_kho`), khóa dict/JSON, thuộc
+  tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
+- i18n đợt 35 (#1046, 26/12/2026): khung
+  Bước 1 trang Chạy bước Excel
+  (`Buoc1TrungTam.vue`) sang 72 khóa
+  `b1tt.*` vi/en mới (ô tổ dân phố/tổ mới,
+  ba chế độ + gợi ý, file đầu vào/tải lên/
+  thay file trùng tên, danh sách đã làm,
+  lọc theo chủ, nhãn trạng thái, nút Chạy/
+  mở/chia sẻ danh sách phân loại, bảng kết
+  quả, khối Nhật ký), tiếng Việt nguyên
+  văn. Tên tổ/file, câu máy chủ + gợi ý
+  dùng chung (`HELP_TDP`…) giữ nguyên.
+- Tên tiếng Anh đợt 135 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/muc_luc_drive.py`
+  sang tiếng Anh (alias `LEDGER`/
+  `CLASSIFICATION_SHEET`/`REPORT_DRIVE`/
+  `TRACKING_SHEET`, hàm nội bộ
+  `_segment_name`/`_classification_sessions`/
+  `_locality_file_place`/`segment_hash`/
+  `folder_segment_hash`/`_parent`/
+  `_find_root`/`_folder_meta`/`_list_sheets`/
+  `_match_folders`). Tên file, hàm/hằng công
+  khai (kể cả `_them`, kwarg `so_luong`/`thu`),
+  khóa dict/JSON/thuộc tính Drive, thuộc
+  tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
+- Token giao diện đợt 41 (#1049, 26/12/2026):
+  thang Tailwind mặc định còn lại
+  (spacing `.25rem`, cỡ chữ xs–3xl
+  kèm line-height, đậm normal–bold)
+  ánh xạ qua `@theme inline` sang
+  token `--gtdd-*` đúng giá trị cũ,
+  không đổi hình/API. Breakpoint
+  `@media`/`@container` giữ literal
+  vì điều kiện CSS không nhận `var()`.
+
+
+- Tên tiếng Anh đợt 134 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/xac_thuc.py`
+  sang tiếng Anh (alias `MODELS`/`HISTORY`/
+  `AUDIT_LOG`/`SECURITY`, hàm nội bộ
+  `_route_key`/`_valid_conditions`/
+  `_old_still_valid`/`_rotate`/
+  `_current_user`). Tên file, lớp/hàm/hằng
+  công khai, khóa dict/JSON, thuộc
+  tính/kwarg gọi ra ngoài, câu lỗi và hành
+  vi giữ nguyên.
+- Tên tiếng Anh đợt 133 (#1045, 26/12/2026):
+  định danh nội bộ `trung_tam/theo_doi.py`
+  sang tiếng Anh (alias `MODELS`/`REVIEW`,
+  hằng `KEY_BATCH`/`WRITE_LOCK_KEY`, hàm
+  nội bộ `_row_values`/`_compare_with_db`/
+  `_read_sorted`/`_apply_tab`). Tên file,
+  hàm/hằng công khai (kể cả `COT_GHI`),
+  khóa dict/JSON, thuộc tính/kwarg gọi ra
+  ngoài, câu lỗi và hành vi giữ nguyên.
+- i18n đợt 34 (#1046, 26/12/2026): khung
+  Bước 4 trang Chạy bước OCR
+  (`Ocr4TrungTam.vue`) sang 59 khóa
+  `ocr4.*` vi/en mới (ba thẻ chế độ + gợi ý,
+  ô thôn/phiên, câu hồ sơ đơn/file rời,
+  nhãn trạng thái, nút Chạy/Tùy chọn + toàn
+  bộ tùy chọn lần chạy, lý do khóa, thông
+  báo xếp việc, khối Nhật ký), tiếng Việt
+  nguyên văn. Tên thôn/đơn vị/file, ô số +
+  câu tình trạng máy chủ giữ nguyên.
+- Tên tiếng Anh đợt 132 (#1045, 26/12/2026):
+  định danh nội bộ còn lại
+  `trung_tam/buoc_1.py` sang tiếng Anh
+  (alias `STEP_RUNNER`/`HISTORY`/
+  `CannotRun`/`MissingFile`/`hash_file`/
+  `ApiError`/`RUST_COMMAND`, hàm nội bộ
+  `build_temp_area`/`collect_result_files`).
+  Tên file, `LOAI_VIEC`/`lam`/
+  `chay_buoc_1`/`RUNNING_MESSAGE`, khóa
+  kế hoạch, thuộc tính/kwarg gọi ra
+  ngoài, câu lỗi và hành vi giữ nguyên.
 - Token đợt 40 (#1049, 26/12/2026):
   lưới repeat/minmax còn lại
   (mẫu 1/2/3 cột co giãn, 3 cột
@@ -46,6 +1317,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   câu sau khi xếp OCR), tiếng Việt nguyên
   văn. Tên đơn vị/file/máy, thông điệp/lỗi
   máy chủ giữ nguyên.
+
 - Token đợt 39 (#1049, 26/12/2026):
   họ chữ/đậm/dòng trong font
   shorthand + font-family còn lại
@@ -348,7 +1620,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   trang Điện thoại — CCCD + ký (`MucDon.vue`),
   Ký bù (`MucKyBu.vue`), Tripod
   (`MucTripod.vue`) — cùng nhãn loại ảnh/trạng
-  thái trong `chup.ts` sang 44 khóa `chup.*`
+  thái trong `chup.ts` sang 43 khóa `chup.*`
   vi/en (nút chụp/ký, trạng thái trống/lỗi,
   thông báo gửi, hướng dẫn tripod), tiếng
   Việt nguyên văn. Nhãn/cảnh báo từ máy chủ

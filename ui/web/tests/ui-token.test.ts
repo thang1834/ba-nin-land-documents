@@ -153,13 +153,16 @@ describe('màu trạng thái theo token, bỏ token/prop chết (#1049 còn lạ
     expect(anh).toContain('var(--gtdd-anh-nut-bat)')
   })
 
-  it('màu trạng thái bản đồ là hằng số JS, hex chỉ còn ở dòng khai hằng số', () => {
-    for (const khai of ["const MAU_BO_CHINH = '#333'", "const MAU_BO_PHU_MAC_DINH = '#e53935'",
-      "const MAU_VIEN_THUA = '#333333'", "const MAU_VIEN_THUA_TOI = '#ffffff'", "const MAU_TDP_KHAC = '#b0bec5'",
-      "const MAU_TDP_KHAC_TOI = '#e0e0e0'", "const MAU_RE = '#ffeb3b'", "const MAU_NOI_BAT = '#ff1744'",
-      "const MAU_RANH_XU_DONG = '#8d6e63'"]) expect(banDo).toContain(khai)
+  it('màu trạng thái bản đồ là hằng số JS ở mau-du-lieu.ts (#1049 đợt 43)', () => {
+    const mau = doc('src', 'mau-du-lieu.ts')
+    for (const khai of ["export const MAU_BO_CHINH = '#333'", "export const MAU_BO_PHU_MAC_DINH = '#e53935'",
+      "export const MAU_VIEN_THUA = '#333333'", "export const MAU_VIEN_THUA_TOI = '#ffffff'",
+      "export const MAU_TDP_KHAC = '#b0bec5'", "export const MAU_TDP_KHAC_TOI = '#e0e0e0'",
+      "export const MAU_RE = '#ffeb3b'", "export const MAU_NOI_BAT = '#ff1744'",
+      "export const MAU_RANH_XU_DONG = '#8d6e63'"]) expect(mau).toContain(khai)
     for (const hex of ['#ff1744', '#ffeb3b', '#8d6e63', '#e53935', '#b0bec5']) {
-      expect(banDo.split(hex).length - 1, hex).toBe(1)
+      expect(banDo, hex).not.toContain(hex)
+      expect(mau.split(hex).length - 1, hex).toBe(1)
     }
   })
 
@@ -1024,7 +1027,7 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
       '1': 90, '2': 39, '4': 51, '6': 49, '8': 64, '10': 36, '12': 38, '16': 20,
-      '0-5-rem': 1, '0-75-rem': 3, '1-rem': 5,
+      '0-5-rem': 1, '0-75-rem': 3, '1-rem': 6, // +1 @theme đợt 41
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-khoang-${phan})`
@@ -1147,12 +1150,18 @@ describe('vị trí + độ mờ theo token (#1049 đợt 21)', () => {
     expect(noiDung).not.toMatch(/(?:^|[^-a-z])(?:top|left|right|bottom):[^;}{"']*-?\d+px/)
     // 8 khai báo opacity lẻ (6 file): 60/75 mỗi giá trị 2 chỗ,
     // 30/40/45/50 mỗi giá trị 1 chỗ; opacity 0/1 giữ nguyên.
-    expect(noiDung).not.toMatch(/opacity:\s*0?\.\d/)
+    // Đợt 46 thêm lớp opacity-[var(--gtdd-do-mo-30)] ×3 và -50 ×1.
+    // @keyframes pulse (đợt 51)/ping/bounce (đợt 53) là mặc định
+    // Tailwind chép nguyên, khoá ở test đợt 51/53 nên loại khỏi quét.
+    expect(noiDung
+      .replace(/@keyframes (?:pulse|ping) \{[^}]*\}[^}]*\}/g, '')
+      .replace(/@keyframes bounce \{[\s\S]*?\n\}/, ''))
+      .not.toMatch(/opacity:\s*0?\.\d/)
     const choDung: Record<string, number> = {
       'khoang-9': 8, 'khoang-11': 1, 'khoang-40': 12,
       'khoang-116': 1, 'khoang-am-2': 3,
-      'do-mo-30': 1, 'do-mo-40': 1, 'do-mo-45': 1,
-      'do-mo-50': 1, 'do-mo-60': 2, 'do-mo-75': 2,
+      'do-mo-30': 4, 'do-mo-40': 1, 'do-mo-45': 1,
+      'do-mo-50': 3, 'do-mo-60': 2, 'do-mo-75': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -1381,9 +1390,9 @@ describe('literal rem/em theo token (#1049 đợt 26)', () => {
     // soát OCR 2, calc sổ theo dõi 5; token mới đợt 26 như dưới, phần
     // còn lại tái dùng token rem đợt 18 (đã cộng vào số khoá ở trên).
     const choDung: Record<string, number> = {
-      'khoang-0-375-rem': 5, 'khoang-1-5-rem': 1, 'khoang-2-rem': 1,
+      'khoang-0-375-rem': 5, 'khoang-1-5-rem': 2, 'khoang-2-rem': 2, // +1 @theme đợt 41
       'khoang-10-rem': 1, 'khoang-13-rem': 1, 'khoang-15-rem': 1,
-      'co-chu-1-1-rem': 1, 'co-chu-1-25-rem': 1, 'co-chu-1-4-rem': 1,
+      'co-chu-1-1-rem': 1, 'co-chu-1-25-rem': 2, // +1 @theme đợt 41 'co-chu-1-4-rem': 1,
       'khoang-am-0-02-em': 1, 'khoang-0-04-em': 1, 'khoang-0-06-em': 1,
       'khoang-0-15-em': 1, 'khoang-0-3-em': 1, 'khoang-0-35-em': 1,
       'khoang-0-4-em': 3, 'khoang-0-5-em': 2, 'khoang-0-6-em': 2,
@@ -1489,6 +1498,11 @@ describe('literal phần trăm theo token (#1049 đợt 28)', () => {
     expect(tep.length).toBeGreaterThan(50)
     const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
     const sach = noiDung
+      // Mốc % của @keyframes pulse (đợt 51)/ping/bounce (đợt 53) là
+      // bộ chọn keyframe, không phải literal kích thước; khoá ở
+      // test đợt 51/53.
+      .replace(/@keyframes (?:pulse|ping) \{[^}]*\}[^}]*\}/g, '')
+      .replace(/@keyframes bounce \{[\s\S]*?\n\}/, '')
       .replace(/--gtdd-[a-z0-9-]+:\s*-?[\d.]+%;/g, '')
       .replace(/oklch\([^)]*\)/g, '')
       .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -1584,7 +1598,7 @@ describe('token canvas/đo chữ JS (#1049 đợt 30)', () => {
     expect(banDo).not.toMatch(/ctx\.font = '/)
     expect(banDo).not.toContain('ctx.lineWidth = 3')
     expect(banDo).toContain('ctx.font = PHONG_SO_THUA')
-    expect(banDo).toContain('ctx.measureText(chu).width / 2 + LE_NHAN_TO')
+    expect(banDo).toContain('ctx.measureText(nhanTo).width / 2 + LE_NHAN_TO')
   })
 
   it('hằng số đo chữ/cột lưới khai đúng giá trị cũ và được dùng', () => {
@@ -1627,7 +1641,7 @@ describe('độ đậm chữ theo token (#1049 đợt 31)', () => {
     expect(sach).not.toMatch(/font-weight:\s*\d/)
     // 50 lượt dùng token (16 file nguồn): 400×5, 500×20, 600×24, 700×1.
     const choDung: Record<string, number> = {
-      'dam-400': 5, 'dam-500': 20, 'dam-600': 27, 'dam-700': 5,
+      'dam-400': 6, 'dam-500': 21, 'dam-600': 28, 'dam-700': 6, // +1 @theme đợt 41
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -1709,10 +1723,10 @@ describe('phần lưới fr + chiều cao dòng theo token (#1049 đợt 33)', (
     expect(sach).not.toMatch(/[0-9](?:\.[0-9]+)?fr/)
     expect(sach).not.toMatch(/line-height:\s*1\.\d/)
     const choDung: Record<string, number> = {
-      'phan-1': 11, // 20 − 15 lượt lưới đợt 40 + 6 trong định nghĩa token lưới 'phan-1-4': 2, 'phan-2': 1, 'phan-2-8': 1,
+      'phan-1': 32, // 15 tới đợt 48 + 17 token lưới cột/hàng đợt 56 'phan-1-4': 2, 'phan-2': 1, 'phan-2-8': 1,
       'phan-3': 1, 'phan-5': 1,
       'dong-1-15': 1, 'dong-1-2': 11, 'dong-1-3': 3, 'dong-1-35': 5,
-      'dong-1-4': 1, 'dong-1-5': 1, 'dong-1-6': 1, 'dong-1-7': 1,
+      'dong-1-4': 1, 'dong-1-5': 2, 'dong-1-6': 1, 'dong-1-7': 1, // +1 @theme đợt 52
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -1793,6 +1807,9 @@ describe('flex none/co + độ mờ biên theo token (#1049 đợt 35)', () => {
     const noiDung = tep.map(f => doc('src', ...f.split('/'))).join('\n')
     const sach = noiDung
       .replace(/--gtdd-[a-z0-9-]+:[^;]+;/g, '')
+      // @keyframes ping (đợt 53) opacity: 0 là mặc định Tailwind
+      // chép nguyên, khoá ở test đợt 53 nên loại khỏi quét.
+      .replace(/@keyframes ping \{[^}]*\}[^}]*\}/, '')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/<!--[\s\S]*?-->/g, '')
       .replace(/^\s*\/\/.*$/gm, '')
@@ -1803,7 +1820,7 @@ describe('flex none/co + độ mờ biên theo token (#1049 đợt 35)', () => {
     expect(sach).not.toMatch(/opacity:\s*[01];/)
     const choDung: Record<string, number> = {
       'khong-gian': 13, 'gian-56': 1, 'khong-co': 1,
-      'do-mo-0': 2, 'do-mo-100': 2,
+      'do-mo-0': 3, 'do-mo-100': 2,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -1952,8 +1969,8 @@ describe('họ chữ/font shorthand theo token (#1049 đợt 39)', () => {
 // Lưới repeat/minmax còn lại, thời lượng giảm chuyển động và alias
 // --ui-primary/bg/text/border sang token --gtdd-* cùng giá trị sáng/tối;
 // breakpoint @media/@container giữ literal vì điều kiện CSS không
-// nhận var(), màu trạng thái --ui-success/warning/error/info và
-// --ui-text-dimmed giữ hex để test tương phản đọc trực tiếp.
+// nhận var(); màu trạng thái --ui-success/warning/error/info và
+// --ui-text-dimmed alias sang token --gtdd-* ở đợt 42.
 describe('lưới repeat/minmax + alias --ui theo token (#1049 đợt 40)', () => {
   it('token đợt 40 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
     const token: Record<string, string> = {
@@ -1987,7 +2004,7 @@ describe('lưới repeat/minmax + alias --ui theo token (#1049 đợt 40)', () =
       .replace(/^\s*\/\/.*$/gm, '')
     expect(sach).not.toMatch(/grid-template-columns:[^;]*(?:repeat|minmax)|grid-cols-\[[^\]]*(?:minmax|4\.5rem|auto_auto)|(?:animation|transition)-duration: \.01ms|animation-iteration-count: 1/)
     const choDung: Record<string, number> = {
-      'luoi-1': 5, 'luoi-2': 5, 'luoi-3': 2, 'luoi-3-deu': 1,
+      'luoi-1': 6, 'luoi-2': 6, 'luoi-3': 3, // +1 mỗi loại ánh xạ @theme đợt 48 'luoi-3-deu': 1,
       'luoi-lich-su': 1, 'luoi-tu-dong': 1, 'khoang-4-5-rem': 1,
       'thoi-luong-giam-chuyen-dong': 2,
     }
@@ -1995,5 +2012,2288 @@ describe('lưới repeat/minmax + alias --ui theo token (#1049 đợt 40)', () =
       const lop = `var(--gtdd-${phan})`
       expect(noiDung.split(lop).length - 1, lop).toBe(so)
     }
+  })
+})
+
+describe('thang Tailwind mặc định theo token (#1049 đợt 41)', () => {
+  it('token rem đợt 41 khai đúng giá trị cũ, một lần; @theme ánh xạ đủ thang', () => {
+    const token: Record<string, string> = {
+      '--gtdd-co-chu-0-75-rem': '.75rem', '--gtdd-co-chu-0-875-rem': '.875rem',
+      '--gtdd-co-chu-1-rem': '1rem', '--gtdd-co-chu-1-125-rem': '1.125rem',
+      '--gtdd-co-chu-1-5-rem': '1.5rem', '--gtdd-co-chu-1-875-rem': '1.875rem',
+      '--gtdd-khoang-0-25-rem': '.25rem', '--gtdd-khoang-1-25-rem': '1.25rem',
+      '--gtdd-khoang-1-75-rem': '1.75rem', '--gtdd-khoang-2-25-rem': '2.25rem',
+    }
+    for (const [ten, giaTri] of Object.entries(token)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+    for (const anhXa of [
+      '--spacing: var(--gtdd-khoang-0-25-rem);',
+      '--text-xs: var(--gtdd-co-chu-0-75-rem);', '--text-sm: var(--gtdd-co-chu-0-875-rem);',
+      '--text-base: var(--gtdd-co-chu-1-rem);', '--text-lg: var(--gtdd-co-chu-1-125-rem);',
+      '--text-xl: var(--gtdd-co-chu-1-25-rem);', '--text-2xl: var(--gtdd-co-chu-1-5-rem);',
+      '--text-3xl: var(--gtdd-co-chu-1-875-rem);',
+      '--font-weight-normal: var(--gtdd-dam-400);', '--font-weight-medium: var(--gtdd-dam-500);',
+      '--font-weight-semibold: var(--gtdd-dam-600);', '--font-weight-bold: var(--gtdd-dam-700);',
+    ]) expect(mainCss, anhXa).toContain(anhXa)
+  })
+})
+
+
+// Biến --ui-* còn lại của Nuxt UI (bo góc, màu trạng thái, chữ mờ)
+// alias sang token --gtdd-* sáng/tối đúng giá trị cũ; test tương phản
+// (chip-trang-thai-1047, kha-nang-truy-cap, ngon-ngu-che-do) đọc hex
+// từ token --gtdd-* thay vì --ui-*.
+describe('alias --ui-* còn lại theo token (#1049 đợt 42)', () => {
+  it('token đợt 42 khai đúng giá trị cũ ở sáng và tối', () => {
+    const sang: Record<string, string> = {
+      '--gtdd-bo-goc-ui': '0.375rem', '--gtdd-mau-thanh-cong': '#166534',
+      '--gtdd-mau-canh-bao': '#92400e', '--gtdd-mau-loi': '#b91c1c',
+      '--gtdd-mau-thong-tin': '#1d4ed8', '--gtdd-chu-mo': '#767676',
+    }
+    const toi: Record<string, string> = {
+      '--gtdd-mau-thanh-cong': '#4ade80', '--gtdd-mau-canh-bao': '#fbbf24',
+      '--gtdd-mau-loi': '#fca5a5', '--gtdd-mau-thong-tin': '#93c5fd',
+      '--gtdd-chu-mo': '#a3a3a3',
+    }
+    for (const [ten, giaTri] of Object.entries(sang))
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    for (const [ten, giaTri] of Object.entries(toi))
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+    expect(mainCss.split('--gtdd-bo-goc-ui:').length - 1).toBe(1)
+  })
+
+  it('--ui-radius/trạng thái/chữ mờ chỉ còn alias sang token, không hex/rem literal', () => {
+    for (const [ui, gtdd, so] of [
+      ['radius', 'bo-goc-ui', 1], ['success', 'mau-thanh-cong', 2],
+      ['warning', 'mau-canh-bao', 2], ['error', 'mau-loi', 2],
+      ['info', 'mau-thong-tin', 2], ['text-dimmed', 'chu-mo', 2],
+    ] as const)
+      expect(mainCss.split(`--ui-${ui}: var(--gtdd-${gtdd});`).length - 1, ui).toBe(so)
+    expect(mainCss).not.toMatch(/--ui-(?:radius|success|warning|error|info|text-dimmed):\s*(?:#|[\d.]+rem)/)
+  })
+})
+
+// Màu dữ liệu JS (bản đồ/canvas, biểu đồ, người đang làm, tiến độ, màu bộ
+// mặc định, mực ký) gom một chỗ ở src/mau-du-lieu.ts đúng giá trị cũ;
+// ngoài file đó không còn hex/rgba literal trong src.
+describe('màu dữ liệu JS một chỗ (#1049 đợt 43)', () => {
+  const mau = doc('src', 'mau-du-lieu.ts')
+
+  it('hằng màu đợt 43 khai đúng giá trị cũ, một lần', () => {
+    for (const khai of [
+      "export const MAU_TRANG = '#fff'", "export const MAU_DEN = '#000'",
+      "export const MAU_BO_PHU_THIEU = '#999'", "export const MAU_KHONG_HOP_LE = '#999999'",
+      "export const MAU_VIEN_NHAN_TOI = 'rgba(0,0,0,.8)'",
+      "export const MAU_VIEN_NHAN_SANG = 'rgba(255,255,255,.9)'",
+      "export const MAU_NEN_NHAN_TO = 'rgba(0,0,0,.62)'",
+      "export const MAU_CHUOI_DEN = '#0d0d0d'", "export const MAU_CHUOI_DEN_TOI = '#ececec'",
+      "export const MAU_CA_XA_SANG = '#525252'", "export const MAU_CA_XA_TOI = '#a3a3a3'",
+      "export const MAU_LOAI_BO_TIEN_DO = '#9ca3af'",
+      "export const MAU_CHUA_KIEM_SANG = '#e5e5e5'", "export const MAU_CHUA_KIEM_TOI = '#525252'",
+      "export const BANG_MAU_BIEU_DO = ['#4E79A7', '#F28E2B', '#59A14F', '#E15759', '#76B7B2', '#EDC948', '#B07AA1', '#FF9DA7', '#9C755F', '#BAB0AC']",
+      "export const BANG_MAU_NGUOI_DANG_LAM = ['#2563eb', '#16a34a', '#db2777', '#9333ea', '#ea580c', '#0891b2', '#ca8a04', '#dc2626']",
+    ]) {
+      expect(mau, khai).toContain(khai)
+      expect(mau.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('nơi dùng nhập từ mau-du-lieu, không còn hex/rgba literal', () => {
+    const noiDung: [string, string][] = [
+      ['components/chung/ban-do/ban-do-leaflet.ts', '../../../mau-du-lieu'],
+      ['components/chung/ban-do/in-to.ts', '../../../mau-du-lieu'],
+      ['components/chung/bieu-do.ts', '../../mau-du-lieu'],
+      ['components/ra_soat_ocr/dang-lam.ts', '../../mau-du-lieu'],
+      ['components/chup/KyToanMan.vue', '../../mau-du-lieu'],
+      ['components/nhap_don/ky.ts', '../../mau-du-lieu'],
+      ['components/quan_tri_ban_do/MucBoBanDo.vue', '../../mau-du-lieu'],
+      ['pages/tien_do.vue', '../mau-du-lieu'],
+    ]
+    for (const [duong, nhap] of noiDung) {
+      const ma = doc('src', ...duong.split('/'))
+      expect(ma, duong).toContain(`from '${nhap}'`)
+      expect(ma, duong).not.toMatch(/'#[0-9a-fA-F]{3,8}'|'rgba?\(/)
+    }
+  })
+})
+
+// Điểm ngắt @media/@container: điều kiện CSS không nhận var() nên literal
+// giữ ở từng luật; token --gtdd-diem-ngat-* là mốc tham chiếu một chỗ và
+// kiểm kê literal dưới đây phải khớp đúng các mốc đó.
+describe('điểm ngắt một mốc (#1049 đợt 44)', () => {
+  const goc = join(__dirname, '..', 'src')
+  const tep: string[] = []
+  const quet = (thuMuc: string) => {
+    for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+      const duong = join(thuMuc, muc.name)
+      if (muc.isDirectory()) quet(duong)
+      else if (/\.(vue|css)$/.test(muc.name)) tep.push(readFileSync(duong, 'utf8'))
+    }
+  }
+  quet(goc)
+  const ma = tep.join('\n')
+
+  it('token điểm ngắt đợt 44 khai đúng giá trị cũ, một lần', () => {
+    for (const [ten, giaTri] of Object.entries({
+      '--gtdd-diem-ngat-man-hep': '859px',
+      '--gtdd-diem-ngat-huong-dan': '1023px',
+      '--gtdd-diem-ngat-form-nho': '440px',
+      '--gtdd-diem-ngat-form-vua': '520px',
+      '--gtdd-diem-ngat-form-lon': '640px',
+    })) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+  })
+
+  it('kiểm kê @media/@container khớp đúng mốc token, không mốc lạ', () => {
+    const dem = (mau: RegExp) => (ma.match(mau) ?? []).length
+    expect(dem(/@media \(max-width: 859px\)/g)).toBe(6)
+    expect(dem(/@media \(max-width: 1023px\)/g)).toBe(1)
+    expect(dem(/@container nd-form \(max-width: 440px\)/g)).toBe(1)
+    expect(dem(/@container nd-form \(max-width: 520px\)/g)).toBe(2)
+    expect(dem(/@container nd-form \(max-width: 640px\)/g)).toBe(1)
+    expect(dem(/@media \(pointer: coarse\)/g)).toBe(8)
+    expect(dem(/@media \(prefers-reduced-motion: reduce\)/g)).toBe(1)
+    expect(dem(/@media print \{/g)).toBe(1)
+    // Mọi max-width trong điều kiện @media/@container đều thuộc 5 mốc token
+    const moc = [...ma.matchAll(/@(?:media|container)[^{]*\(max-width: (\d+)px\)/g)]
+      .map(m => m[1]).sort()
+    expect(moc).toEqual(['1023', '440', '520', '520', '640',
+      '859', '859', '859', '859', '859', '859'])
+    // matchMedia phía JS dùng cùng mốc màn hẹp
+    expect(doc('src', 'components', 'chung', 'man-hep.ts'))
+      .toContain("export const MOC_HEP = '(max-width: 859px)'")
+  })
+})
+
+// Rà soát cuối (#1049 đợt 45): quét toàn bộ src khẳng định không còn
+// literal giao diện ngoài hai nơi khai một chỗ — token CSS ở
+// assets/main.css và màu dữ liệu JS ở mau-du-lieu.ts. Điểm ngắt
+// @media/@container là ngoại lệ duy nhất (đợt 44: điều kiện CSS
+// không nhận var(), đã khoá kiểm kê riêng ở trên).
+describe('rà soát toàn src không còn literal giao diện (#1049 đợt 45)', () => {
+  const goc = join(__dirname, '..', 'src')
+  const tep: { duong: string; ma: string }[] = []
+  const quet = (thuMuc: string) => {
+    for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+      const duong = join(thuMuc, muc.name)
+      if (muc.isDirectory()) quet(duong)
+      else if (/\.(vue|css|ts)$/.test(muc.name))
+        tep.push({ duong, ma: readFileSync(duong, 'utf8') })
+    }
+  }
+  quet(goc)
+  const boChuThich = (ma: string) => ma
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\/[^\n]*/g, '')
+
+  it('.vue/.css ngoài main.css không còn literal độ dài/tỉ lệ/thời gian', () => {
+    const loi: string[] = []
+    for (const { duong, ma } of tep) {
+      if (!/\.(vue|css)$/.test(duong) || duong.endsWith(join('assets', 'main.css'))) continue
+      for (const dong of boChuThich(ma).split('\n')) {
+        if (/@(?:media|container)\b/.test(dong)) continue
+        const trung = dong.match(/(?<![\w-])\d+(?:\.\d+)?(?:px|rem|em|dvh|svh|vh|vw|%|ms|deg|fr)\b/g)
+        if (trung) loi.push(`${duong}: ${trung.join(', ')}`)
+        if (/\b(?:z-index|opacity|font-weight):\s*\d/.test(dong))
+          loi.push(`${duong}: ${dong.trim()}`)
+      }
+    }
+    expect(loi).toEqual([])
+  })
+
+  it('.ts/.vue ngoài mau-du-lieu.ts không còn hex/rgba/hsla viết thẳng', () => {
+    const loi: string[] = []
+    for (const { duong, ma } of tep) {
+      if (!/\.(ts|vue)$/.test(duong) || duong.endsWith('mau-du-lieu.ts')) continue
+      const trung = ma.match(/['"`]#[0-9a-fA-F]{3,8}['"`]|['"`](?:rgba?|hsla?)\(/g)
+      if (trung) loi.push(`${duong}: ${trung.join(', ')}`)
+    }
+    expect(loi).toEqual([])
+  })
+
+  it('lớp arbitrary Tailwind đều qua var(--…), trừ data-*/inherit', () => {
+    const loi: string[] = []
+    for (const { duong, ma } of tep) {
+      if (!duong.endsWith('.vue')) continue
+      for (const lop of ma.match(/[a-zA-Z-]+-\[[^\]]+\]/g) ?? [])
+        if (!lop.includes('var(--') && !lop.startsWith('data-') && !lop.endsWith('[inherit]') && !lop.endsWith('[length:inherit]'))
+          loi.push(`${duong}: ${lop}`)
+    }
+    expect(loi).toEqual([])
+  })
+})
+
+// Lớp Tailwind bare-value còn lại (#1049 đợt 46): z-*/opacity-*/rotate-*/
+// ring-<số> không qua thang @theme nên đổi sang lớp arbitrary qua token
+// --gtdd-*; tracking-tight/leading-tight ánh xạ @theme sang token.
+describe('lớp bare-value Tailwind qua token (#1049 đợt 46)', () => {
+  it('token đợt 46 khai đúng giá trị mặc định cũ, @theme ánh xạ tracking/leading', () => {
+    for (const [ten, gia] of Object.entries({
+      '--gtdd-tang-goi-y-anh': '10',
+      '--gtdd-tang-ky-toan-man': '60',
+      '--gtdd-xoay-180': '180deg',
+      '--gtdd-vong-0': '0px',
+      '--gtdd-vong-2': '2px',
+      '--gtdd-gian-chu-chat': '-0.025em',
+      '--gtdd-dong-1-25': '1.25',
+    }))
+      expect(mainCss).toContain(`${ten}: ${gia};`)
+    expect(mainCss).toContain('--tracking-tight: var(--gtdd-gian-chu-chat);')
+    expect(mainCss).toContain('--leading-tight: var(--gtdd-dong-1-25);')
+  })
+
+  it('toàn src không còn lớp z-/opacity-/rotate-/ring-<số> viết thẳng', () => {
+    const goc = join(__dirname, '..', 'src')
+    const loi: string[] = []
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(/(?<![\w-])(?:z|opacity|rotate|ring)-\d+\b/g) ?? [])
+            loi.push(`${duong}: ${trung}`)
+        }
+      }
+    }
+    quet(goc)
+    expect(loi).toEqual([])
+  })
+})
+
+// Mặc định Tailwind còn lại (#1049 đợt 47): rounded-full/none,
+// animate-spin, ease-out ánh xạ @theme sang token (giữ tên lớp để
+// không thua lớp nội bộ Nuxt UI); line-clamp-2 + ease-out trong CSS
+// viết thẳng qua token.
+describe('mặc định Tailwind còn lại qua token (#1049 đợt 47)', () => {
+  it('token đợt 47 khai đúng giá trị mặc định cũ, @theme ánh xạ đủ', () => {
+    for (const [ten, gia] of Object.entries({
+      '--gtdd-bo-goc-day': 'calc(infinity * 1px)',
+      '--gtdd-bo-goc-0': '0px',
+      '--gtdd-quay': 'spin 1s linear infinite',
+      '--gtdd-di-ra': 'cubic-bezier(0, 0, 0.2, 1)',
+      '--gtdd-cat-dong-2': '2',
+    })) {
+      expect(mainCss, ten).toContain(`${ten}: ${gia};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+    expect(mainCss).toContain('--radius-full: var(--gtdd-bo-goc-day);')
+    expect(mainCss).toContain('--radius-none: var(--gtdd-bo-goc-0);')
+    expect(mainCss).toContain('--animate-spin: var(--gtdd-quay);')
+    expect(mainCss).toContain('--ease-out: var(--gtdd-di-ra);')
+    expect(mainCss).toContain('@keyframes spin')
+  })
+
+  it('toàn src không còn line-clamp-<số>/ease-out viết thẳng ngoài token', () => {
+    const goc = join(__dirname, '..', 'src')
+    const loi: string[] = []
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(/(?<![\w-])line-clamp-\d+\b|(?<![\w-])ease-out\b/g) ?? [])
+            loi.push(`${duong}: ${trung}`)
+        }
+      }
+    }
+    quet(goc)
+    expect(loi).toEqual([])
+    expect(doc('src', 'pages', 'huong_dan.vue'))
+      .toContain('line-clamp-[var(--gtdd-cat-dong-2)]')
+  })
+})
+
+// Lưới cột còn lại (#1049 đợt 48): grid-cols-1/2/3/4/5/6/10 ánh xạ
+// @theme sang token --gtdd-luoi-* (1/2/3 từ đợt 40, 4/5/6/10 mới),
+// giữ nguyên tên lớp. col-span/row-span/flex-1/shrink-0 không có thang
+// @theme trong Tailwind 4, giữ nguyên lớp cấu trúc từng màn.
+describe('lưới cột Tailwind qua token (#1049 đợt 48)', () => {
+  it('token lưới 4/5/6/10 khai đúng mẫu cũ, @theme ánh xạ đủ 1/2/3/4/5/6/10', () => {
+    for (const so of [4, 5, 6, 10]) {
+      const ten = `--gtdd-luoi-${so}`
+      expect(mainCss, ten)
+        .toContain(`${ten}: repeat(${so}, minmax(0, var(--gtdd-phan-1)));`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+    }
+    for (const so of [1, 2, 3, 4, 5, 6, 10])
+      expect(mainCss).toContain(`--grid-template-columns-${so}: var(--gtdd-luoi-${so});`)
+  })
+
+  it('toàn src chỉ dùng grid-cols thuộc thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(/(?<![\w-])grid-cols-\d+\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    expect([...dung].sort()).toEqual([
+      'grid-cols-1', 'grid-cols-10', 'grid-cols-2', 'grid-cols-3',
+      'grid-cols-4', 'grid-cols-5', 'grid-cols-6',
+    ])
+  })
+})
+
+// Thang container + phông mono mặc định còn lại (#1049 đợt 49):
+// max-w-sm/md/lg/xl/2xl/3xl/4xl/5xl/6xl và font-mono ánh xạ @theme
+// sang token --gtdd-khung-chua-*/--gtdd-phong-mono-mac-dinh, giữ
+// nguyên tên lớp. Điểm ngắt sm/md/lg/xl/2xl giữ nguyên vì điều kiện
+// @media không nhận var().
+describe('thang container + font-mono Tailwind qua token (#1049 đợt 49)', () => {
+  it('token container/mono khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const thang: Record<string, string> = {
+      sm: '24rem', md: '28rem', lg: '32rem', xl: '36rem', '2xl': '42rem',
+      '3xl': '48rem', '4xl': '56rem', '5xl': '64rem', '6xl': '72rem',
+    }
+    for (const [co, giaTri] of Object.entries(thang)) {
+      const ten = `--gtdd-khung-chua-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--container-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain(
+      '--gtdd-phong-mono-mac-dinh: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;')
+    expect(mainCss.split('--gtdd-phong-mono-mac-dinh:').length - 1).toBe(1)
+    expect(mainCss).toContain('--font-mono: var(--gtdd-phong-mono-mac-dinh);')
+  })
+
+  it('toàn src chỉ dùng max-w thuộc thang đã ánh xạ, font-mono còn dùng', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    let mono = 0
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(/(?<![\w-])max-w-(?:\d*xl|sm|md|lg)\b/g) ?? [])
+            dung.add(trung)
+          mono += (ma.match(/(?<![\w-])font-mono\b/g) ?? []).length
+        }
+      }
+    }
+    quet(goc)
+    expect([...dung].sort()).toEqual([
+      'max-w-2xl', 'max-w-3xl', 'max-w-4xl', 'max-w-5xl', 'max-w-6xl',
+      'max-w-lg', 'max-w-md', 'max-w-sm', 'max-w-xl',
+    ])
+    expect(mono).toBeGreaterThan(0)
+  })
+})
+
+// Mặc định còn lại (#1049 đợt 50): chồng phông sans (preflight +
+// font-sans), ease-in/ease-in-out và transition mặc định ánh xạ
+// @theme sang token --gtdd-phong-sans-mac-dinh/--gtdd-di-vao/
+// --gtdd-di-vao-ra/--gtdd-thoi-luong-nhanh, giữ nguyên tên lớp.
+describe('phông sans + ease/transition mặc định qua token (#1049 đợt 50)', () => {
+  it('token sans/ease khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    expect(mainCss).toContain(
+      '--gtdd-phong-sans-mac-dinh: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";')
+    expect(mainCss.split('--gtdd-phong-sans-mac-dinh:').length - 1).toBe(1)
+    expect(mainCss).toContain('--font-sans: var(--gtdd-phong-sans-mac-dinh);')
+    expect(mainCss).toContain('--gtdd-di-vao: cubic-bezier(0.4, 0, 1, 1);')
+    expect(mainCss.split('--gtdd-di-vao:').length - 1).toBe(1)
+    expect(mainCss).toContain('--ease-in: var(--gtdd-di-vao);')
+    expect(mainCss).toContain('--gtdd-di-vao-ra: cubic-bezier(0.4, 0, 0.2, 1);')
+    expect(mainCss.split('--gtdd-di-vao-ra:').length - 1).toBe(1)
+    expect(mainCss).toContain('--ease-in-out: var(--gtdd-di-vao-ra);')
+    expect(mainCss).toContain('--gtdd-thoi-luong-nhanh: 150ms;')
+    expect(mainCss).toContain(
+      '--default-transition-duration: var(--gtdd-thoi-luong-nhanh);')
+    expect(mainCss).toContain(
+      '--default-transition-timing-function: var(--gtdd-di-vao-ra);')
+  })
+
+  it('toàn src không dùng ease/font-sans ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:ease-(?:linear|in|out|in-out)|font-(?:sans|serif))\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà không dùng lớp ease-*/font-sans/font-serif nào
+    // (ease-out viết thẳng đã qua token đợt 47); lớp nội bộ Nuxt UI
+    // dùng ease-in-out/transition nên ánh xạ @theme ở trên là đủ.
+    // ease-linear không có thang @theme nên không được xuất hiện;
+    // font-serif đã ánh xạ đợt 53 nhưng template nhà chưa dùng.
+    expect([...dung].sort()).toEqual([])
+  })
+})
+
+// Thang bóng + nhịp mờ + mờ nền còn lại (#1049 đợt 51):
+// shadow-2xs/xs/sm/lg/xl/2xl/inner, animate-pulse, blur-xs/sm ánh xạ
+// @theme sang token --gtdd-bong-*/--gtdd-nhip-mo/--gtdd-mo-nen-*,
+// giữ nguyên tên lớp; lớp nội bộ Nuxt UI dùng các lớp này.
+describe('thang bóng + animate-pulse + blur Tailwind qua token (#1049 đợt 51)', () => {
+  it('token bóng/nhịp/mờ khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const thang: Record<string, string> = {
+      '2xs': '0 1px rgb(0 0 0 / 0.05)',
+      xs: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
+      sm: '0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)',
+      lg: '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
+      xl: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
+      '2xl': '0 25px 50px -12px rgb(0 0 0 / 0.25)',
+    }
+    for (const [co, giaTri] of Object.entries(thang)) {
+      const ten = `--gtdd-bong-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--shadow-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain(
+      '--gtdd-bong-trong: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);')
+    expect(mainCss).toContain('--shadow-inner: var(--gtdd-bong-trong);')
+    expect(mainCss).toContain(
+      '--gtdd-nhip-mo: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;')
+    expect(mainCss.split('--gtdd-nhip-mo:').length - 1).toBe(1)
+    expect(mainCss).toContain('--animate-pulse: var(--gtdd-nhip-mo);')
+    expect(mainCss).toContain('@keyframes pulse')
+    expect(mainCss).toContain('--gtdd-mo-nen-xs: 4px;')
+    expect(mainCss).toContain('--blur-xs: var(--gtdd-mo-nen-xs);')
+    expect(mainCss).toContain('--gtdd-mo-nen-sm: 8px;')
+    expect(mainCss).toContain('--blur-sm: var(--gtdd-mo-nen-sm);')
+  })
+
+  it('toàn src chỉ dùng shadow/animate/blur thuộc thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:shadow|animate|blur|backdrop-blur)-[a-z0-9]+/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chỉ dùng shadow-md (đợt 41) + animate-spin (đợt 47);
+    // shadow-lg/xs/sm, animate-pulse, backdrop-blur-xs/sm là lớp nội
+    // bộ Nuxt UI nên ánh xạ @theme ở trên là đủ.
+    expect([...dung].sort()).toEqual(['animate-spin', 'shadow-md'])
+  })
+})
+
+// Thang chữ còn lại (#1049 đợt 52): text-4xl…9xl, đậm
+// thin/extralight/light/extrabold/black, tracking
+// tighter/normal/wide/wider/widest, leading
+// none/snug/normal/relaxed/loose ánh xạ @theme sang token
+// --gtdd-co-chu-*/--gtdd-dam-*/--gtdd-gian-chu-*/--gtdd-dong-*,
+// giữ nguyên tên lớp; lớp nội bộ Nuxt UI dùng text-4xl/5xl/7xl.
+describe('thang chữ Tailwind còn lại qua token (#1049 đợt 52)', () => {
+  it('token chữ/đậm/giãn/dòng khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const coChu: Record<string, [string, string]> = {
+      '4xl': ['--gtdd-co-chu-2-25-rem', '2.25rem'],
+      '5xl': ['--gtdd-co-chu-3-rem', '3rem'],
+      '6xl': ['--gtdd-co-chu-3-75-rem', '3.75rem'],
+      '7xl': ['--gtdd-co-chu-4-5-rem', '4.5rem'],
+      '8xl': ['--gtdd-co-chu-6-rem', '6rem'],
+      '9xl': ['--gtdd-co-chu-8-rem', '8rem'],
+    }
+    for (const [co, [ten, giaTri]] of Object.entries(coChu)) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--text-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain('--gtdd-khoang-2-5-rem: 2.5rem;')
+    expect(mainCss).toContain(
+      '--text-4xl--line-height: var(--gtdd-khoang-2-5-rem);')
+    expect(mainCss).toContain('--gtdd-dong-1: 1;')
+    expect(mainCss.split('--gtdd-dong-1:').length - 1).toBe(1)
+    for (const co of ['5xl', '6xl', '7xl', '8xl', '9xl'])
+      expect(mainCss).toContain(`--text-${co}--line-height: var(--gtdd-dong-1);`)
+    const dam: Record<string, number> = {
+      thin: 100, extralight: 200, light: 300, extrabold: 800, black: 900,
+    }
+    for (const [ten, giaTri] of Object.entries(dam)) {
+      expect(mainCss).toContain(`--gtdd-dam-${giaTri}: ${giaTri};`)
+      expect(mainCss.split(`--gtdd-dam-${giaTri}:`).length - 1).toBe(1)
+      expect(mainCss).toContain(`--font-weight-${ten}: var(--gtdd-dam-${giaTri});`)
+    }
+    const gian: Record<string, [string, string]> = {
+      tighter: ['--gtdd-gian-chu-chat-nhat', '-0.05em'],
+      normal: ['--gtdd-gian-chu-thuong', '0em'],
+      wide: ['--gtdd-gian-chu-rong', '0.025em'],
+      wider: ['--gtdd-gian-chu-rong-hon', '0.05em'],
+      widest: ['--gtdd-gian-chu-rong-nhat', '0.1em'],
+    }
+    for (const [ten, [token, giaTri]] of Object.entries(gian)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--tracking-${ten}: var(${token});`)
+    }
+    const dong: Record<string, [string, string]> = {
+      none: ['--gtdd-dong-1', '1'],
+      snug: ['--gtdd-dong-1-375', '1.375'],
+      normal: ['--gtdd-dong-1-5', '1.5'],
+      relaxed: ['--gtdd-dong-1-625', '1.625'],
+      loose: ['--gtdd-dong-2', '2'],
+    }
+    for (const [ten, [token, giaTri]] of Object.entries(dong)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss).toContain(`--leading-${ten}: var(${token});`)
+    }
+  })
+
+  it('toàn src chỉ dùng thang chữ thuộc phần đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:text-(?:xs|sm|base|lg|xl|[2-9]xl)|font-(?:thin|extralight|light|normal|medium|semibold|bold|extrabold|black)|tracking-(?:tighter|tight|normal|wide|wider|widest)|leading-(?:none|tight|snug|normal|relaxed|loose))\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chỉ dùng thang đã ánh xạ từ đợt 41/46;
+    // text-4xl/5xl/7xl là lớp nội bộ Nuxt UI nên ánh xạ @theme
+    // ở trên là đủ.
+    expect([...dung].sort()).toEqual([
+      'font-medium', 'font-normal', 'font-semibold', 'leading-tight',
+      'text-2xl', 'text-3xl', 'text-base', 'text-lg', 'text-sm',
+      'text-xl', 'text-xs', 'tracking-tight',
+    ])
+  })
+})
+
+// Thang hiệu ứng + container còn lại (#1049 đợt 53): container
+// 3xs/2xs/xs/7xl, font-serif, animate-ping/bounce, blur-md…3xl,
+// inset-shadow-2xs/xs/sm, drop-shadow-xs…2xl, aspect-video,
+// perspective-* ánh xạ @theme sang token --gtdd-*, giữ nguyên tên
+// lớp; lớp nội bộ Nuxt UI dùng max-w-xs.
+describe('thang hiệu ứng + container Tailwind còn lại qua token (#1049 đợt 53)', () => {
+  it('token hiệu ứng/container khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const khung: Record<string, string> = {
+      '3xs': '16rem', '2xs': '18rem', xs: '20rem', '7xl': '80rem',
+    }
+    for (const [co, giaTri] of Object.entries(khung)) {
+      const ten = `--gtdd-khung-chua-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--container-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain(
+      '--gtdd-phong-serif-mac-dinh: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;')
+    expect(mainCss.split('--gtdd-phong-serif-mac-dinh:').length - 1).toBe(1)
+    expect(mainCss).toContain('--font-serif: var(--gtdd-phong-serif-mac-dinh);')
+    expect(mainCss).toContain(
+      '--gtdd-nhip-loang: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite;')
+    expect(mainCss).toContain('--animate-ping: var(--gtdd-nhip-loang);')
+    expect(mainCss).toContain('@keyframes ping')
+    expect(mainCss).toContain('--gtdd-nhip-nay: bounce 1s infinite;')
+    expect(mainCss).toContain('--animate-bounce: var(--gtdd-nhip-nay);')
+    expect(mainCss).toContain('@keyframes bounce')
+    const mo: Record<string, string> = {
+      md: '12px', lg: '16px', xl: '24px', '2xl': '40px', '3xl': '64px',
+    }
+    for (const [co, giaTri] of Object.entries(mo)) {
+      const ten = `--gtdd-mo-nen-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--blur-${co}: var(${ten});`)
+    }
+    const bongTrong: Record<string, string> = {
+      '2xs': 'inset 0 1px rgb(0 0 0 / 0.05)',
+      xs: 'inset 0 1px 1px rgb(0 0 0 / 0.05)',
+      sm: 'inset 0 2px 4px 0 rgb(0 0 0 / 0.05)',
+    }
+    for (const [co, giaTri] of Object.entries(bongTrong)) {
+      const ten = `--gtdd-bong-trong-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--inset-shadow-${co}: var(${ten});`)
+    }
+    const bongDo: Record<string, string> = {
+      xs: '0 1px 1px rgb(0 0 0 / 0.05)',
+      sm: '0 1px 2px rgb(0 0 0 / 0.15)',
+      md: '0 3px 3px rgb(0 0 0 / 0.12)',
+      lg: '0 4px 4px rgb(0 0 0 / 0.15)',
+      xl: '0 9px 7px rgb(0 0 0 / 0.1)',
+      '2xl': '0 25px 25px rgb(0 0 0 / 0.15)',
+    }
+    for (const [co, giaTri] of Object.entries(bongDo)) {
+      const ten = `--gtdd-bong-do-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--drop-shadow-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain('--gtdd-ti-le-video: 16 / 9;')
+    expect(mainCss).toContain('--aspect-video: var(--gtdd-ti-le-video);')
+    const phoiCanh: Record<string, [string, string]> = {
+      dramatic: ['--gtdd-phoi-canh-kich-tinh', '100px'],
+      near: ['--gtdd-phoi-canh-gan', '300px'],
+      normal: ['--gtdd-phoi-canh-thuong', '500px'],
+      midrange: ['--gtdd-phoi-canh-trung-binh', '800px'],
+      distant: ['--gtdd-phoi-canh-xa', '1200px'],
+    }
+    for (const [ten, [token, giaTri]] of Object.entries(phoiCanh)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--perspective-${ten}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng hiệu ứng/container ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:animate-(?:ping|bounce)|(?:backdrop-)?blur-(?:md|lg|xl|2xl|3xl)|inset-shadow-[a-z0-9]+|drop-shadow-[a-z0-9]+|aspect-video|perspective-[a-z]+|max-w-(?:3xs|2xs|xs|7xl)|font-serif)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp nào trong nhóm đợt 53; max-w-xs là
+    // lớp nội bộ Nuxt UI nên ánh xạ @theme ở trên là đủ.
+    expect([...dung].sort()).toEqual([])
+  })
+})
+
+// Mặc định còn lại (#1049 đợt 54): bậc neutral 50/300/500/600,
+// bóng chữ text-shadow-2xs/xs/sm/md/lg, mặc định trần đã lỗi thời
+// blur/shadow/drop-shadow/rounded và max-w-prose ánh xạ @theme
+// sang token --gtdd-*, giữ nguyên tên lớp; lớp nội bộ Nuxt UI
+// dùng bậc neutral giữa.
+describe('neutral còn lại + bóng chữ + mặc định trần qua token (#1049 đợt 54)', () => {
+  it('token neutral/bóng chữ khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const xam: Record<string, string> = {
+      50: 'oklch(98.5% 0 none)', 300: 'oklch(87% 0 none)',
+      500: 'oklch(55.6% 0 none)', 600: 'oklch(43.9% 0 none)',
+    }
+    for (const [bac, giaTri] of Object.entries(xam)) {
+      const ten = `--gtdd-xam-${bac}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--color-neutral-${bac}: var(${ten});`)
+    }
+    const bongChu: Record<string, string> = {
+      '2xs': '0px 1px 0px rgb(0 0 0 / 0.15)',
+      xs: '0px 1px 1px rgb(0 0 0 / 0.2)',
+      sm: '0px 1px 0px rgb(0 0 0 / 0.075), 0px 1px 1px rgb(0 0 0 / 0.075), 0px 2px 2px rgb(0 0 0 / 0.075)',
+      md: '0px 1px 1px rgb(0 0 0 / 0.1), 0px 1px 2px rgb(0 0 0 / 0.1), 0px 2px 4px rgb(0 0 0 / 0.1)',
+      lg: '0px 1px 2px rgb(0 0 0 / 0.1), 0px 3px 2px rgb(0 0 0 / 0.1), 0px 4px 8px rgb(0 0 0 / 0.1)',
+    }
+    for (const [co, giaTri] of Object.entries(bongChu)) {
+      const ten = `--gtdd-bong-chu-${co}`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(`--text-shadow-${co}: var(${ten});`)
+    }
+    expect(mainCss).toContain(
+      '--gtdd-bong-do: 0 1px 2px rgb(0 0 0 / 0.1), 0 1px 1px rgb(0 0 0 / 0.06);')
+    expect(mainCss.split('--gtdd-bong-do:').length - 1).toBe(1)
+    expect(mainCss).toContain('--drop-shadow: var(--gtdd-bong-do);')
+    expect(mainCss).toContain('--gtdd-khung-chua-van-ban: 65ch;')
+    expect(mainCss).toContain(
+      '--max-width-prose: var(--gtdd-khung-chua-van-ban);')
+    // Mặc định trần dùng chung token sẵn có: blur = blur-sm 8px,
+    // shadow = shadow-sm, rounded = rounded-sm 0.25rem.
+    expect(mainCss).toContain('--blur: var(--gtdd-mo-nen-sm);')
+    expect(mainCss).toContain('--shadow: var(--gtdd-bong-sm);')
+    expect(mainCss).toContain('--radius: var(--gtdd-bo-goc-4);')
+  })
+
+  it('toàn src chỉ dùng neutral thuộc thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-neutral-(?:50|100|200|300|400|500|600|700|800|900|950)|text-shadow-(?:2xs|xs|sm|md|lg)|max-w-prose|blur|shadow|rounded|drop-shadow)(?![\w-])/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // 'blur' ở đây là .blur()/@blur của JS, không phải lớp trần;
+    // template nhà chưa dùng text-shadow-*/max-w-prose/lớp trần,
+    // bậc neutral giữa là lớp nội bộ Nuxt UI.
+    expect([...dung].sort()).toEqual([
+      'bg-neutral-400', 'bg-neutral-800', 'blur', 'ring-neutral-200',
+      'ring-neutral-700', 'text-neutral-100', 'text-neutral-200',
+      'text-neutral-800', 'text-neutral-900', 'text-neutral-950',
+    ])
+  })
+})
+
+// Màu biểu đồ Nuxt UI (#1049 đợt 55): --ui-chart-2…6 lấy
+// --color-blue/violet/amber/rose/cyan-500 (sáng) và -400 (tối)
+// kèm fallback oklch cứng — ánh xạ 10 bậc đó @theme sang token
+// --gtdd-*, giữ nguyên tên lớp; bảng màu Tailwind còn lại chưa
+// nơi nào dùng nên giữ nguyên.
+describe('màu biểu đồ Nuxt UI qua token (#1049 đợt 55)', () => {
+  it('token màu biểu đồ khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const mau: Record<string, [string, string]> = {
+      'blue-400': ['--gtdd-xanh-duong-400', 'oklch(70.7% 0.165 254.624)'],
+      'blue-500': ['--gtdd-xanh-duong-500', 'oklch(62.3% 0.214 259.815)'],
+      'violet-400': ['--gtdd-tim-400', 'oklch(70.2% 0.183 293.541)'],
+      'violet-500': ['--gtdd-tim-500', 'oklch(60.6% 0.25 292.717)'],
+      'amber-400': ['--gtdd-ho-phach-400', 'oklch(82.8% 0.189 84.429)'],
+      'amber-500': ['--gtdd-ho-phach-500', 'oklch(76.9% 0.188 70.08)'],
+      'rose-400': ['--gtdd-hong-400', 'oklch(71.2% 0.194 13.428)'],
+      'rose-500': ['--gtdd-hong-500', 'oklch(64.5% 0.246 16.439)'],
+      'cyan-400': ['--gtdd-luc-lam-400', 'oklch(78.9% 0.154 211.53)'],
+      'cyan-500': ['--gtdd-luc-lam-500', 'oklch(71.5% 0.143 215.221)'],
+    }
+    for (const [bac, [token, giaTri]] of Object.entries(mau)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--color-${bac}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng lớp màu biểu đồ ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-(?:blue|violet|amber|rose|cyan)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp màu nào trong nhóm đợt 55; bậc
+    // 400/500 là màu biểu đồ nội bộ Nuxt UI (--ui-chart-2…6) nên
+    // ánh xạ @theme ở trên là đủ.
+    expect([...dung].sort()).toEqual([])
+  })
+})
+
+// Thang lưới + phông mặc định còn lại (#1049 đợt 56): cột
+// grid-cols-7/8/9/11/12/none/subgrid và hàng
+// grid-rows-1…12/none/subgrid qua token --gtdd-luoi-*/--gtdd-hang-luoi-*,
+// phông mặc định preflight trỏ thẳng token phông sans/mono đợt 49/50.
+describe('thang lưới + phông mặc định qua token (#1049 đợt 56)', () => {
+  it('token lưới khai đúng mẫu cũ, @theme ánh xạ đủ', () => {
+    for (const so of [7, 8, 9, 11, 12]) {
+      const ten = `--gtdd-luoi-${so}`
+      expect(mainCss, ten).toContain(
+        `${ten}: repeat(${so}, minmax(0, var(--gtdd-phan-1)));`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(
+        `--grid-template-columns-${so}: var(${ten});`)
+    }
+    expect(mainCss).toContain('--gtdd-luoi-khong: none;')
+    expect(mainCss).toContain('--gtdd-luoi-con: subgrid;')
+    expect(mainCss).toContain(
+      '--grid-template-columns-none: var(--gtdd-luoi-khong);')
+    expect(mainCss).toContain(
+      '--grid-template-columns-subgrid: var(--gtdd-luoi-con);')
+    expect(mainCss).toContain(
+      '--grid-template-rows-none: var(--gtdd-luoi-khong);')
+    expect(mainCss).toContain(
+      '--grid-template-rows-subgrid: var(--gtdd-luoi-con);')
+    for (let so = 1; so <= 12; so++) {
+      const ten = `--gtdd-hang-luoi-${so}`
+      const giaTri = so === 1
+        ? 'minmax(0, var(--gtdd-phan-1))'
+        : `repeat(${so}, minmax(0, var(--gtdd-phan-1)))`
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(mainCss).toContain(
+        `--grid-template-rows-${so}: var(${ten});`)
+    }
+    expect(mainCss).toContain(
+      '--default-font-family: var(--gtdd-phong-sans-mac-dinh);')
+    expect(mainCss).toContain(
+      '--default-mono-font-family: var(--gtdd-phong-mono-mac-dinh);')
+  })
+
+  it('toàn src chỉ dùng lưới cột thuộc thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])grid-(?:cols|rows)-(?:[0-9]+|none|subgrid)(?![\w-])/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chỉ dùng grid-cols-1…6/10 (đợt 48); cột
+    // 7/8/9/11/12/none/subgrid và toàn bộ grid-rows-* là thang
+    // hoàn thiện ở đợt 56, chưa nơi nào dùng.
+    expect([...dung].sort()).toEqual([
+      'grid-cols-1', 'grid-cols-10', 'grid-cols-2', 'grid-cols-3',
+      'grid-cols-4', 'grid-cols-5', 'grid-cols-6',
+    ])
+  })
+})
+
+// Bảng màu ấm còn lại (#1049 đợt 57): red/orange/yellow/lime đủ
+// bậc 50–950 qua token --gtdd-do/cam/vang/chanh-*, giữ nguyên tên
+// lớp; bảng màu còn lại (green/emerald/teal/sky/indigo/purple/
+// fuchsia/pink, slate/gray/zinc/stone, taupe/mauve/mist/olive)
+// để đợt sau.
+describe('bảng màu ấm Tailwind qua token (#1049 đợt 57)', () => {
+  it('token màu ấm khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const mau: Record<string, [string, string]> = {
+      'red-50': ['--gtdd-do-50', 'oklch(97.1% 0.013 17.38)'],
+      'red-100': ['--gtdd-do-100', 'oklch(93.6% 0.032 17.717)'],
+      'red-200': ['--gtdd-do-200', 'oklch(88.5% 0.062 18.334)'],
+      'red-300': ['--gtdd-do-300', 'oklch(80.8% 0.114 19.571)'],
+      'red-400': ['--gtdd-do-400', 'oklch(70.4% 0.191 22.216)'],
+      'red-500': ['--gtdd-do-500', 'oklch(63.7% 0.237 25.331)'],
+      'red-600': ['--gtdd-do-600', 'oklch(57.7% 0.245 27.325)'],
+      'red-700': ['--gtdd-do-700', 'oklch(50.5% 0.213 27.518)'],
+      'red-800': ['--gtdd-do-800', 'oklch(44.4% 0.177 26.899)'],
+      'red-900': ['--gtdd-do-900', 'oklch(39.6% 0.141 25.723)'],
+      'red-950': ['--gtdd-do-950', 'oklch(25.8% 0.092 26.042)'],
+      'orange-50': ['--gtdd-cam-50', 'oklch(98% 0.016 73.684)'],
+      'orange-100': ['--gtdd-cam-100', 'oklch(95.4% 0.038 75.164)'],
+      'orange-200': ['--gtdd-cam-200', 'oklch(90.1% 0.076 70.697)'],
+      'orange-300': ['--gtdd-cam-300', 'oklch(83.7% 0.128 66.29)'],
+      'orange-400': ['--gtdd-cam-400', 'oklch(75% 0.183 55.934)'],
+      'orange-500': ['--gtdd-cam-500', 'oklch(70.5% 0.213 47.604)'],
+      'orange-600': ['--gtdd-cam-600', 'oklch(64.6% 0.222 41.116)'],
+      'orange-700': ['--gtdd-cam-700', 'oklch(55.3% 0.195 38.402)'],
+      'orange-800': ['--gtdd-cam-800', 'oklch(47% 0.157 37.304)'],
+      'orange-900': ['--gtdd-cam-900', 'oklch(40.8% 0.123 38.172)'],
+      'orange-950': ['--gtdd-cam-950', 'oklch(26.6% 0.079 36.259)'],
+      'yellow-50': ['--gtdd-vang-50', 'oklch(98.7% 0.026 102.212)'],
+      'yellow-100': ['--gtdd-vang-100', 'oklch(97.3% 0.071 103.193)'],
+      'yellow-200': ['--gtdd-vang-200', 'oklch(94.5% 0.129 101.54)'],
+      'yellow-300': ['--gtdd-vang-300', 'oklch(90.5% 0.182 98.111)'],
+      'yellow-400': ['--gtdd-vang-400', 'oklch(85.2% 0.199 91.936)'],
+      'yellow-500': ['--gtdd-vang-500', 'oklch(79.5% 0.184 86.047)'],
+      'yellow-600': ['--gtdd-vang-600', 'oklch(68.1% 0.162 75.834)'],
+      'yellow-700': ['--gtdd-vang-700', 'oklch(55.4% 0.135 66.442)'],
+      'yellow-800': ['--gtdd-vang-800', 'oklch(47.6% 0.114 61.907)'],
+      'yellow-900': ['--gtdd-vang-900', 'oklch(42.1% 0.095 57.708)'],
+      'yellow-950': ['--gtdd-vang-950', 'oklch(28.6% 0.066 53.813)'],
+      'lime-50': ['--gtdd-chanh-50', 'oklch(98.6% 0.031 120.757)'],
+      'lime-100': ['--gtdd-chanh-100', 'oklch(96.7% 0.067 122.328)'],
+      'lime-200': ['--gtdd-chanh-200', 'oklch(93.8% 0.127 124.321)'],
+      'lime-300': ['--gtdd-chanh-300', 'oklch(89.7% 0.196 126.665)'],
+      'lime-400': ['--gtdd-chanh-400', 'oklch(84.1% 0.238 128.85)'],
+      'lime-500': ['--gtdd-chanh-500', 'oklch(76.8% 0.233 130.85)'],
+      'lime-600': ['--gtdd-chanh-600', 'oklch(64.8% 0.2 131.684)'],
+      'lime-700': ['--gtdd-chanh-700', 'oklch(53.2% 0.157 131.589)'],
+      'lime-800': ['--gtdd-chanh-800', 'oklch(45.3% 0.124 130.933)'],
+      'lime-900': ['--gtdd-chanh-900', 'oklch(40.5% 0.101 131.063)'],
+      'lime-950': ['--gtdd-chanh-950', 'oklch(27.4% 0.072 132.109)'],
+    }
+    for (const [bac, [token, giaTri]] of Object.entries(mau)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--color-${bac}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng lớp màu ấm ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-(?:red|orange|yellow|lime)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp màu ấm nào; ánh xạ @theme ở trên
+    // hoàn thiện thang màu để lớp nội bộ/thêm sau qua token.
+    expect([...dung].sort()).toEqual([])
+  })
+})
+
+// Bảng màu xanh còn lại (#1049 đợt 58): green/emerald/teal/sky đủ
+// bậc 50–950 qua token --gtdd-xanh-la/ngoc-luc/mong-ket/xanh-troi-*,
+// giữ nguyên tên lớp; bảng màu còn lại (indigo/purple/fuchsia/pink,
+// slate/gray/zinc/stone, taupe/mauve/mist/olive) để đợt sau.
+describe('bảng màu xanh Tailwind qua token (#1049 đợt 58)', () => {
+  it('token màu xanh khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const mau: Record<string, [string, string]> = {
+      'green-50': ['--gtdd-xanh-la-50', 'oklch(98.2% 0.018 155.826)'],
+      'green-100': ['--gtdd-xanh-la-100', 'oklch(96.2% 0.044 156.743)'],
+      'green-200': ['--gtdd-xanh-la-200', 'oklch(92.5% 0.084 155.995)'],
+      'green-300': ['--gtdd-xanh-la-300', 'oklch(87.1% 0.15 154.449)'],
+      'green-400': ['--gtdd-xanh-la-400', 'oklch(79.2% 0.209 151.711)'],
+      'green-500': ['--gtdd-xanh-la-500', 'oklch(72.3% 0.219 149.579)'],
+      'green-600': ['--gtdd-xanh-la-600', 'oklch(62.7% 0.194 149.214)'],
+      'green-700': ['--gtdd-xanh-la-700', 'oklch(52.7% 0.154 150.069)'],
+      'green-800': ['--gtdd-xanh-la-800', 'oklch(44.8% 0.119 151.328)'],
+      'green-900': ['--gtdd-xanh-la-900', 'oklch(39.3% 0.095 152.535)'],
+      'green-950': ['--gtdd-xanh-la-950', 'oklch(26.6% 0.065 152.934)'],
+      'emerald-50': ['--gtdd-ngoc-luc-50', 'oklch(97.9% 0.021 166.113)'],
+      'emerald-100': ['--gtdd-ngoc-luc-100', 'oklch(95% 0.052 163.051)'],
+      'emerald-200': ['--gtdd-ngoc-luc-200', 'oklch(90.5% 0.093 164.15)'],
+      'emerald-300': ['--gtdd-ngoc-luc-300', 'oklch(84.5% 0.143 164.978)'],
+      'emerald-400': ['--gtdd-ngoc-luc-400', 'oklch(76.5% 0.177 163.223)'],
+      'emerald-500': ['--gtdd-ngoc-luc-500', 'oklch(69.6% 0.17 162.48)'],
+      'emerald-600': ['--gtdd-ngoc-luc-600', 'oklch(59.6% 0.145 163.225)'],
+      'emerald-700': ['--gtdd-ngoc-luc-700', 'oklch(50.8% 0.118 165.612)'],
+      'emerald-800': ['--gtdd-ngoc-luc-800', 'oklch(43.2% 0.095 166.913)'],
+      'emerald-900': ['--gtdd-ngoc-luc-900', 'oklch(37.8% 0.077 168.94)'],
+      'emerald-950': ['--gtdd-ngoc-luc-950', 'oklch(26.2% 0.051 172.552)'],
+      'teal-50': ['--gtdd-mong-ket-50', 'oklch(98.4% 0.014 180.72)'],
+      'teal-100': ['--gtdd-mong-ket-100', 'oklch(95.3% 0.051 180.801)'],
+      'teal-200': ['--gtdd-mong-ket-200', 'oklch(91% 0.096 180.426)'],
+      'teal-300': ['--gtdd-mong-ket-300', 'oklch(85.5% 0.138 181.071)'],
+      'teal-400': ['--gtdd-mong-ket-400', 'oklch(77.7% 0.152 181.912)'],
+      'teal-500': ['--gtdd-mong-ket-500', 'oklch(70.4% 0.14 182.503)'],
+      'teal-600': ['--gtdd-mong-ket-600', 'oklch(60% 0.118 184.704)'],
+      'teal-700': ['--gtdd-mong-ket-700', 'oklch(51.1% 0.096 186.391)'],
+      'teal-800': ['--gtdd-mong-ket-800', 'oklch(43.7% 0.078 188.216)'],
+      'teal-900': ['--gtdd-mong-ket-900', 'oklch(38.6% 0.063 188.416)'],
+      'teal-950': ['--gtdd-mong-ket-950', 'oklch(27.7% 0.046 192.524)'],
+      'sky-50': ['--gtdd-xanh-troi-50', 'oklch(97.7% 0.013 236.62)'],
+      'sky-100': ['--gtdd-xanh-troi-100', 'oklch(95.1% 0.026 236.824)'],
+      'sky-200': ['--gtdd-xanh-troi-200', 'oklch(90.1% 0.058 230.902)'],
+      'sky-300': ['--gtdd-xanh-troi-300', 'oklch(82.8% 0.111 230.318)'],
+      'sky-400': ['--gtdd-xanh-troi-400', 'oklch(74.6% 0.16 232.661)'],
+      'sky-500': ['--gtdd-xanh-troi-500', 'oklch(68.5% 0.169 237.323)'],
+      'sky-600': ['--gtdd-xanh-troi-600', 'oklch(58.8% 0.158 241.966)'],
+      'sky-700': ['--gtdd-xanh-troi-700', 'oklch(50% 0.134 242.749)'],
+      'sky-800': ['--gtdd-xanh-troi-800', 'oklch(44.3% 0.11 240.79)'],
+      'sky-900': ['--gtdd-xanh-troi-900', 'oklch(39.1% 0.09 240.876)'],
+      'sky-950': ['--gtdd-xanh-troi-950', 'oklch(29.3% 0.066 243.157)'],
+    }
+    for (const [bac, [token, giaTri]] of Object.entries(mau)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--color-${bac}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng lớp màu xanh ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-(?:green|emerald|teal|sky)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp màu xanh nào; ánh xạ @theme ở trên
+    // hoàn thiện thang màu để lớp nội bộ/thêm sau qua token.
+    expect([...dung].sort()).toEqual([])
+  })
+})
+
+// Bảng màu tím/hồng còn lại (#1049 đợt 59): indigo/purple/fuchsia/pink đủ
+// bậc 50–950 qua token --gtdd-xanh-tim/tia/van-anh/phan-hong-*,
+// giữ nguyên tên lớp; bảng màu còn lại (slate/gray/zinc/stone,
+// taupe/mauve/mist/olive) để đợt sau.
+describe('bảng màu tím/hồng Tailwind qua token (#1049 đợt 59)', () => {
+  it('token màu tím/hồng khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const mau: Record<string, [string, string]> = {
+      'indigo-50': ['--gtdd-xanh-tim-50', 'oklch(96.2% 0.018 272.314)'],
+      'indigo-100': ['--gtdd-xanh-tim-100', 'oklch(93% 0.034 272.788)'],
+      'indigo-200': ['--gtdd-xanh-tim-200', 'oklch(87% 0.065 274.039)'],
+      'indigo-300': ['--gtdd-xanh-tim-300', 'oklch(78.5% 0.115 274.713)'],
+      'indigo-400': ['--gtdd-xanh-tim-400', 'oklch(67.3% 0.182 276.935)'],
+      'indigo-500': ['--gtdd-xanh-tim-500', 'oklch(58.5% 0.233 277.117)'],
+      'indigo-600': ['--gtdd-xanh-tim-600', 'oklch(51.1% 0.262 276.966)'],
+      'indigo-700': ['--gtdd-xanh-tim-700', 'oklch(45.7% 0.24 277.023)'],
+      'indigo-800': ['--gtdd-xanh-tim-800', 'oklch(39.8% 0.195 277.366)'],
+      'indigo-900': ['--gtdd-xanh-tim-900', 'oklch(35.9% 0.144 278.697)'],
+      'indigo-950': ['--gtdd-xanh-tim-950', 'oklch(25.7% 0.09 281.288)'],
+      'purple-50': ['--gtdd-tia-50', 'oklch(97.7% 0.014 308.299)'],
+      'purple-100': ['--gtdd-tia-100', 'oklch(94.6% 0.033 307.174)'],
+      'purple-200': ['--gtdd-tia-200', 'oklch(90.2% 0.063 306.703)'],
+      'purple-300': ['--gtdd-tia-300', 'oklch(82.7% 0.119 306.383)'],
+      'purple-400': ['--gtdd-tia-400', 'oklch(71.4% 0.203 305.504)'],
+      'purple-500': ['--gtdd-tia-500', 'oklch(62.7% 0.265 303.9)'],
+      'purple-600': ['--gtdd-tia-600', 'oklch(55.8% 0.288 302.321)'],
+      'purple-700': ['--gtdd-tia-700', 'oklch(49.6% 0.265 301.924)'],
+      'purple-800': ['--gtdd-tia-800', 'oklch(43.8% 0.218 303.724)'],
+      'purple-900': ['--gtdd-tia-900', 'oklch(38.1% 0.176 304.987)'],
+      'purple-950': ['--gtdd-tia-950', 'oklch(29.1% 0.149 302.717)'],
+      'fuchsia-50': ['--gtdd-van-anh-50', 'oklch(97.7% 0.017 320.058)'],
+      'fuchsia-100': ['--gtdd-van-anh-100', 'oklch(95.2% 0.037 318.852)'],
+      'fuchsia-200': ['--gtdd-van-anh-200', 'oklch(90.3% 0.076 319.62)'],
+      'fuchsia-300': ['--gtdd-van-anh-300', 'oklch(83.3% 0.145 321.434)'],
+      'fuchsia-400': ['--gtdd-van-anh-400', 'oklch(74% 0.238 322.16)'],
+      'fuchsia-500': ['--gtdd-van-anh-500', 'oklch(66.7% 0.295 322.15)'],
+      'fuchsia-600': ['--gtdd-van-anh-600', 'oklch(59.1% 0.293 322.896)'],
+      'fuchsia-700': ['--gtdd-van-anh-700', 'oklch(51.8% 0.253 323.949)'],
+      'fuchsia-800': ['--gtdd-van-anh-800', 'oklch(45.2% 0.211 324.591)'],
+      'fuchsia-900': ['--gtdd-van-anh-900', 'oklch(40.1% 0.17 325.612)'],
+      'fuchsia-950': ['--gtdd-van-anh-950', 'oklch(29.3% 0.136 325.661)'],
+      'pink-50': ['--gtdd-phan-hong-50', 'oklch(97.1% 0.014 343.198)'],
+      'pink-100': ['--gtdd-phan-hong-100', 'oklch(94.8% 0.028 342.258)'],
+      'pink-200': ['--gtdd-phan-hong-200', 'oklch(89.9% 0.061 343.231)'],
+      'pink-300': ['--gtdd-phan-hong-300', 'oklch(82.3% 0.12 346.018)'],
+      'pink-400': ['--gtdd-phan-hong-400', 'oklch(71.8% 0.202 349.761)'],
+      'pink-500': ['--gtdd-phan-hong-500', 'oklch(65.6% 0.241 354.308)'],
+      'pink-600': ['--gtdd-phan-hong-600', 'oklch(59.2% 0.249 0.584)'],
+      'pink-700': ['--gtdd-phan-hong-700', 'oklch(52.5% 0.223 3.958)'],
+      'pink-800': ['--gtdd-phan-hong-800', 'oklch(45.9% 0.187 3.815)'],
+      'pink-900': ['--gtdd-phan-hong-900', 'oklch(40.8% 0.153 2.432)'],
+      'pink-950': ['--gtdd-phan-hong-950', 'oklch(28.4% 0.109 3.907)'],
+    }
+    for (const [bac, [token, giaTri]] of Object.entries(mau)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--color-${bac}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng lớp màu tím/hồng ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-(?:indigo|purple|fuchsia|pink)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp màu tím/hồng nào; ánh xạ @theme ở trên
+    // hoàn thiện thang màu để lớp nội bộ/thêm sau qua token.
+    expect([...dung].sort()).toEqual([])
+  })
+})
+
+// Bảng màu xám còn lại (#1049 đợt 60): slate/gray/zinc/stone đủ
+// bậc 50–950 qua token --gtdd-da-phien/xam-tro/kem/da-*,
+// giữ nguyên tên lớp; bảng màu còn lại (taupe/mauve/mist/olive)
+// để đợt sau.
+describe('bảng màu xám Tailwind qua token (#1049 đợt 60)', () => {
+  it('token màu xám khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const mau: Record<string, [string, string]> = {
+      'slate-50': ['--gtdd-da-phien-50', 'oklch(98.4% 0.003 247.858)'],
+      'slate-100': ['--gtdd-da-phien-100', 'oklch(96.8% 0.007 247.896)'],
+      'slate-200': ['--gtdd-da-phien-200', 'oklch(92.9% 0.013 255.508)'],
+      'slate-300': ['--gtdd-da-phien-300', 'oklch(86.9% 0.022 252.894)'],
+      'slate-400': ['--gtdd-da-phien-400', 'oklch(70.4% 0.04 256.788)'],
+      'slate-500': ['--gtdd-da-phien-500', 'oklch(55.4% 0.046 257.417)'],
+      'slate-600': ['--gtdd-da-phien-600', 'oklch(44.6% 0.043 257.281)'],
+      'slate-700': ['--gtdd-da-phien-700', 'oklch(37.2% 0.044 257.287)'],
+      'slate-800': ['--gtdd-da-phien-800', 'oklch(27.9% 0.041 260.031)'],
+      'slate-900': ['--gtdd-da-phien-900', 'oklch(20.8% 0.042 265.755)'],
+      'slate-950': ['--gtdd-da-phien-950', 'oklch(12.9% 0.042 264.695)'],
+      'gray-50': ['--gtdd-xam-tro-50', 'oklch(98.5% 0.002 247.839)'],
+      'gray-100': ['--gtdd-xam-tro-100', 'oklch(96.7% 0.003 264.542)'],
+      'gray-200': ['--gtdd-xam-tro-200', 'oklch(92.8% 0.006 264.531)'],
+      'gray-300': ['--gtdd-xam-tro-300', 'oklch(87.2% 0.01 258.338)'],
+      'gray-400': ['--gtdd-xam-tro-400', 'oklch(70.7% 0.022 261.325)'],
+      'gray-500': ['--gtdd-xam-tro-500', 'oklch(55.1% 0.027 264.364)'],
+      'gray-600': ['--gtdd-xam-tro-600', 'oklch(44.6% 0.03 256.802)'],
+      'gray-700': ['--gtdd-xam-tro-700', 'oklch(37.3% 0.034 259.733)'],
+      'gray-800': ['--gtdd-xam-tro-800', 'oklch(27.8% 0.033 256.848)'],
+      'gray-900': ['--gtdd-xam-tro-900', 'oklch(21% 0.034 264.665)'],
+      'gray-950': ['--gtdd-xam-tro-950', 'oklch(13% 0.028 261.692)'],
+      'zinc-50': ['--gtdd-kem-50', 'oklch(98.5% 0 none)'],
+      'zinc-100': ['--gtdd-kem-100', 'oklch(96.7% 0.001 286.375)'],
+      'zinc-200': ['--gtdd-kem-200', 'oklch(92% 0.004 286.32)'],
+      'zinc-300': ['--gtdd-kem-300', 'oklch(87.1% 0.006 286.286)'],
+      'zinc-400': ['--gtdd-kem-400', 'oklch(70.5% 0.015 286.067)'],
+      'zinc-500': ['--gtdd-kem-500', 'oklch(55.2% 0.016 285.938)'],
+      'zinc-600': ['--gtdd-kem-600', 'oklch(44.2% 0.017 285.786)'],
+      'zinc-700': ['--gtdd-kem-700', 'oklch(37% 0.013 285.805)'],
+      'zinc-800': ['--gtdd-kem-800', 'oklch(27.4% 0.006 286.033)'],
+      'zinc-900': ['--gtdd-kem-900', 'oklch(21% 0.006 285.885)'],
+      'zinc-950': ['--gtdd-kem-950', 'oklch(14.1% 0.005 285.823)'],
+      'stone-50': ['--gtdd-da-50', 'oklch(98.5% 0.001 106.423)'],
+      'stone-100': ['--gtdd-da-100', 'oklch(97% 0.001 106.424)'],
+      'stone-200': ['--gtdd-da-200', 'oklch(92.3% 0.003 48.717)'],
+      'stone-300': ['--gtdd-da-300', 'oklch(86.9% 0.005 56.366)'],
+      'stone-400': ['--gtdd-da-400', 'oklch(70.9% 0.01 56.259)'],
+      'stone-500': ['--gtdd-da-500', 'oklch(55.3% 0.013 58.071)'],
+      'stone-600': ['--gtdd-da-600', 'oklch(44.4% 0.011 73.639)'],
+      'stone-700': ['--gtdd-da-700', 'oklch(37.4% 0.01 67.558)'],
+      'stone-800': ['--gtdd-da-800', 'oklch(26.8% 0.007 34.298)'],
+      'stone-900': ['--gtdd-da-900', 'oklch(21.6% 0.006 56.043)'],
+      'stone-950': ['--gtdd-da-950', 'oklch(14.7% 0.004 49.25)'],
+    }
+    for (const [bac, [token, giaTri]] of Object.entries(mau)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--color-${bac}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng lớp màu xám ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-(?:slate|gray|zinc|stone)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp màu xám nào; ánh xạ @theme ở trên
+    // hoàn thiện thang màu để lớp nội bộ/thêm sau qua token.
+    expect([...dung].sort()).toEqual([])
+  })
+})
+
+// Bảng màu còn lại cuối cùng (#1049 đợt 61): taupe/mauve/mist/olive
+// đủ bậc 50–950 qua token --gtdd-nau-xam/tim-khoi/suong-mu/xanh-reu-*,
+// giữ nguyên tên lớp; đây là 4 họ màu cuối của bảng màu mặc định
+// Tailwind 4.
+describe('bảng màu còn lại Tailwind qua token (#1049 đợt 61)', () => {
+  it('token màu còn lại khai đúng mặc định cũ, @theme ánh xạ đủ', () => {
+    const mau: Record<string, [string, string]> = {
+      'taupe-50': ['--gtdd-nau-xam-50', 'oklch(98.6% 0.002 67.8)'],
+      'taupe-100': ['--gtdd-nau-xam-100', 'oklch(96% 0.002 17.2)'],
+      'taupe-200': ['--gtdd-nau-xam-200', 'oklch(92.2% 0.005 34.3)'],
+      'taupe-300': ['--gtdd-nau-xam-300', 'oklch(86.8% 0.007 39.5)'],
+      'taupe-400': ['--gtdd-nau-xam-400', 'oklch(71.4% 0.014 41.2)'],
+      'taupe-500': ['--gtdd-nau-xam-500', 'oklch(54.7% 0.021 43.1)'],
+      'taupe-600': ['--gtdd-nau-xam-600', 'oklch(43.8% 0.017 39.3)'],
+      'taupe-700': ['--gtdd-nau-xam-700', 'oklch(36.7% 0.016 35.7)'],
+      'taupe-800': ['--gtdd-nau-xam-800', 'oklch(26.8% 0.011 36.5)'],
+      'taupe-900': ['--gtdd-nau-xam-900', 'oklch(21.4% 0.009 43.1)'],
+      'taupe-950': ['--gtdd-nau-xam-950', 'oklch(14.7% 0.004 49.3)'],
+      'mauve-50': ['--gtdd-tim-khoi-50', 'oklch(98.5% 0 none)'],
+      'mauve-100': ['--gtdd-tim-khoi-100', 'oklch(96% 0.003 325.6)'],
+      'mauve-200': ['--gtdd-tim-khoi-200', 'oklch(92.2% 0.005 325.62)'],
+      'mauve-300': ['--gtdd-tim-khoi-300', 'oklch(86.5% 0.012 325.68)'],
+      'mauve-400': ['--gtdd-tim-khoi-400', 'oklch(71.1% 0.019 323.02)'],
+      'mauve-500': ['--gtdd-tim-khoi-500', 'oklch(54.2% 0.034 322.5)'],
+      'mauve-600': ['--gtdd-tim-khoi-600', 'oklch(43.5% 0.029 321.78)'],
+      'mauve-700': ['--gtdd-tim-khoi-700', 'oklch(36.4% 0.029 323.89)'],
+      'mauve-800': ['--gtdd-tim-khoi-800', 'oklch(26.3% 0.024 320.12)'],
+      'mauve-900': ['--gtdd-tim-khoi-900', 'oklch(21.2% 0.019 322.12)'],
+      'mauve-950': ['--gtdd-tim-khoi-950', 'oklch(14.5% 0.008 326)'],
+      'mist-50': ['--gtdd-suong-mu-50', 'oklch(98.7% 0.002 197.1)'],
+      'mist-100': ['--gtdd-suong-mu-100', 'oklch(96.3% 0.002 197.1)'],
+      'mist-200': ['--gtdd-suong-mu-200', 'oklch(92.5% 0.005 214.3)'],
+      'mist-300': ['--gtdd-suong-mu-300', 'oklch(87.2% 0.007 219.6)'],
+      'mist-400': ['--gtdd-suong-mu-400', 'oklch(72.3% 0.014 214.4)'],
+      'mist-500': ['--gtdd-suong-mu-500', 'oklch(56% 0.021 213.5)'],
+      'mist-600': ['--gtdd-suong-mu-600', 'oklch(45% 0.017 213.2)'],
+      'mist-700': ['--gtdd-suong-mu-700', 'oklch(37.8% 0.015 216)'],
+      'mist-800': ['--gtdd-suong-mu-800', 'oklch(27.5% 0.011 216.9)'],
+      'mist-900': ['--gtdd-suong-mu-900', 'oklch(21.8% 0.008 223.9)'],
+      'mist-950': ['--gtdd-suong-mu-950', 'oklch(14.8% 0.004 228.8)'],
+      'olive-50': ['--gtdd-xanh-reu-50', 'oklch(98.8% 0.003 106.5)'],
+      'olive-100': ['--gtdd-xanh-reu-100', 'oklch(96.6% 0.005 106.5)'],
+      'olive-200': ['--gtdd-xanh-reu-200', 'oklch(93% 0.007 106.5)'],
+      'olive-300': ['--gtdd-xanh-reu-300', 'oklch(88% 0.011 106.6)'],
+      'olive-400': ['--gtdd-xanh-reu-400', 'oklch(73.7% 0.021 106.9)'],
+      'olive-500': ['--gtdd-xanh-reu-500', 'oklch(58% 0.031 107.3)'],
+      'olive-600': ['--gtdd-xanh-reu-600', 'oklch(46.6% 0.025 107.3)'],
+      'olive-700': ['--gtdd-xanh-reu-700', 'oklch(39.4% 0.023 107.4)'],
+      'olive-800': ['--gtdd-xanh-reu-800', 'oklch(28.6% 0.016 107.4)'],
+      'olive-900': ['--gtdd-xanh-reu-900', 'oklch(22.8% 0.013 107.4)'],
+      'olive-950': ['--gtdd-xanh-reu-950', 'oklch(15.3% 0.006 107.1)'],
+    }
+    for (const [bac, [token, giaTri]] of Object.entries(mau)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--color-${bac}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng lớp màu còn lại ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-(?:taupe|mauve|mist|olive)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp màu còn lại nào; ánh xạ @theme ở trên
+    // hoàn thiện thang màu để lớp nội bộ/thêm sau qua token.
+    expect([...dung].sort()).toEqual([])
+  })
+})
+
+// Hoàn thiện màu biểu đồ (#1049 đợt 62): blue/violet/amber/rose/cyan
+// đủ bậc 50–950 qua token --gtdd-xanh-duong/tim/ho-phach/hong/luc-lam-*
+// (400/500 từ đợt 55, 45 bậc còn lại đợt 62), giữ nguyên tên lớp;
+// sau đợt này toàn bộ họ màu mặc định Tailwind 4 đã qua token.
+describe('hoàn thiện màu biểu đồ Tailwind qua token (#1049 đợt 62)', () => {
+  it('token màu biểu đồ khai đúng mặc định cũ, @theme ánh xạ đủ 55 bậc', () => {
+    const mau: Record<string, [string, string]> = {
+      'blue-50': ['--gtdd-xanh-duong-50', 'oklch(97% 0.014 254.604)'],
+      'blue-100': ['--gtdd-xanh-duong-100', 'oklch(93.2% 0.032 255.585)'],
+      'blue-200': ['--gtdd-xanh-duong-200', 'oklch(88.2% 0.059 254.128)'],
+      'blue-300': ['--gtdd-xanh-duong-300', 'oklch(80.9% 0.105 251.813)'],
+      'blue-400': ['--gtdd-xanh-duong-400', 'oklch(70.7% 0.165 254.624)'],
+      'blue-500': ['--gtdd-xanh-duong-500', 'oklch(62.3% 0.214 259.815)'],
+      'blue-600': ['--gtdd-xanh-duong-600', 'oklch(54.6% 0.245 262.881)'],
+      'blue-700': ['--gtdd-xanh-duong-700', 'oklch(48.8% 0.243 264.376)'],
+      'blue-800': ['--gtdd-xanh-duong-800', 'oklch(42.4% 0.199 265.638)'],
+      'blue-900': ['--gtdd-xanh-duong-900', 'oklch(37.9% 0.146 265.522)'],
+      'blue-950': ['--gtdd-xanh-duong-950', 'oklch(28.2% 0.091 267.935)'],
+      'violet-50': ['--gtdd-tim-50', 'oklch(96.9% 0.016 293.756)'],
+      'violet-100': ['--gtdd-tim-100', 'oklch(94.3% 0.029 294.588)'],
+      'violet-200': ['--gtdd-tim-200', 'oklch(89.4% 0.057 293.283)'],
+      'violet-300': ['--gtdd-tim-300', 'oklch(81.1% 0.111 293.571)'],
+      'violet-400': ['--gtdd-tim-400', 'oklch(70.2% 0.183 293.541)'],
+      'violet-500': ['--gtdd-tim-500', 'oklch(60.6% 0.25 292.717)'],
+      'violet-600': ['--gtdd-tim-600', 'oklch(54.1% 0.281 293.009)'],
+      'violet-700': ['--gtdd-tim-700', 'oklch(49.1% 0.27 292.581)'],
+      'violet-800': ['--gtdd-tim-800', 'oklch(43.2% 0.232 292.759)'],
+      'violet-900': ['--gtdd-tim-900', 'oklch(38% 0.189 293.745)'],
+      'violet-950': ['--gtdd-tim-950', 'oklch(28.3% 0.141 291.089)'],
+      'amber-50': ['--gtdd-ho-phach-50', 'oklch(98.7% 0.022 95.277)'],
+      'amber-100': ['--gtdd-ho-phach-100', 'oklch(96.2% 0.059 95.617)'],
+      'amber-200': ['--gtdd-ho-phach-200', 'oklch(92.4% 0.12 95.746)'],
+      'amber-300': ['--gtdd-ho-phach-300', 'oklch(87.9% 0.169 91.605)'],
+      'amber-400': ['--gtdd-ho-phach-400', 'oklch(82.8% 0.189 84.429)'],
+      'amber-500': ['--gtdd-ho-phach-500', 'oklch(76.9% 0.188 70.08)'],
+      'amber-600': ['--gtdd-ho-phach-600', 'oklch(66.6% 0.179 58.318)'],
+      'amber-700': ['--gtdd-ho-phach-700', 'oklch(55.5% 0.163 48.998)'],
+      'amber-800': ['--gtdd-ho-phach-800', 'oklch(47.3% 0.137 46.201)'],
+      'amber-900': ['--gtdd-ho-phach-900', 'oklch(41.4% 0.112 45.904)'],
+      'amber-950': ['--gtdd-ho-phach-950', 'oklch(27.9% 0.077 45.635)'],
+      'rose-50': ['--gtdd-hong-50', 'oklch(96.9% 0.015 12.422)'],
+      'rose-100': ['--gtdd-hong-100', 'oklch(94.1% 0.03 12.58)'],
+      'rose-200': ['--gtdd-hong-200', 'oklch(89.2% 0.058 10.001)'],
+      'rose-300': ['--gtdd-hong-300', 'oklch(81% 0.117 11.638)'],
+      'rose-400': ['--gtdd-hong-400', 'oklch(71.2% 0.194 13.428)'],
+      'rose-500': ['--gtdd-hong-500', 'oklch(64.5% 0.246 16.439)'],
+      'rose-600': ['--gtdd-hong-600', 'oklch(58.6% 0.253 17.585)'],
+      'rose-700': ['--gtdd-hong-700', 'oklch(51.4% 0.222 16.935)'],
+      'rose-800': ['--gtdd-hong-800', 'oklch(45.5% 0.188 13.697)'],
+      'rose-900': ['--gtdd-hong-900', 'oklch(41% 0.159 10.272)'],
+      'rose-950': ['--gtdd-hong-950', 'oklch(27.1% 0.105 12.094)'],
+      'cyan-50': ['--gtdd-luc-lam-50', 'oklch(98.4% 0.019 200.873)'],
+      'cyan-100': ['--gtdd-luc-lam-100', 'oklch(95.6% 0.045 203.388)'],
+      'cyan-200': ['--gtdd-luc-lam-200', 'oklch(91.7% 0.08 205.041)'],
+      'cyan-300': ['--gtdd-luc-lam-300', 'oklch(86.5% 0.127 207.078)'],
+      'cyan-400': ['--gtdd-luc-lam-400', 'oklch(78.9% 0.154 211.53)'],
+      'cyan-500': ['--gtdd-luc-lam-500', 'oklch(71.5% 0.143 215.221)'],
+      'cyan-600': ['--gtdd-luc-lam-600', 'oklch(60.9% 0.126 221.723)'],
+      'cyan-700': ['--gtdd-luc-lam-700', 'oklch(52% 0.105 223.128)'],
+      'cyan-800': ['--gtdd-luc-lam-800', 'oklch(45% 0.085 224.283)'],
+      'cyan-900': ['--gtdd-luc-lam-900', 'oklch(39.8% 0.07 227.392)'],
+      'cyan-950': ['--gtdd-luc-lam-950', 'oklch(30.2% 0.056 229.695)'],
+    }
+    for (const [bac, [token, giaTri]] of Object.entries(mau)) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+      expect(mainCss).toContain(`--color-${bac}: var(${token});`)
+    }
+  })
+
+  it('toàn src không dùng lớp màu biểu đồ ngoài thang đã ánh xạ', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:bg|text|border|ring|fill|stroke|from|to|via|divide|outline|decoration|caret|accent)-(?:blue|violet|amber|rose|cyan)-(?:50|100|200|300|400|500|600|700|800|900|950)\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // Template nhà chưa dùng lớp màu biểu đồ nào; ánh xạ @theme ở trên
+    // hoàn thiện thang màu để lớp nội bộ/thêm sau qua token.
+    expect([...dung].sort()).toEqual([])
+  })
+})
+
+// Mặc định phông còn lại + rà soát cuối (#1049 đợt 63): đặc trưng/biến
+// thể phông preflight qua token normal; đối chiếu theme.css Tailwind 4
+// (419 biến mặc định) chỉ còn 5 --breakpoint-* không qua token vì điều
+// kiện @media không nhận var(). Lớp cấu trúc không thang @theme giữ
+// nguyên tên lớp, kiểm kê khoá để đợt sau xét tiêu chí đóng #1049.
+describe('mặc định phông + rà soát cuối token Tailwind (#1049 đợt 63)', () => {
+  it('token đặc trưng/biến thể phông khai normal, @theme ánh xạ đủ 4 mặc định', () => {
+    for (const token of ['--gtdd-dac-trung-phong-mac-dinh', '--gtdd-bien-the-phong-mac-dinh']) {
+      expect(mainCss, token).toContain(`${token}: normal;`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+    }
+    expect(mainCss).toContain(
+      '--default-font-feature-settings: var(--gtdd-dac-trung-phong-mac-dinh);')
+    expect(mainCss).toContain(
+      '--default-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);')
+    expect(mainCss).toContain(
+      '--default-mono-font-feature-settings: var(--gtdd-dac-trung-phong-mac-dinh);')
+    expect(mainCss).toContain(
+      '--default-mono-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);')
+    // Kiểm kê cuối khối @theme inline: 446 ánh xạ qua token --gtdd-*
+    // (414/419 biến mặc định Tailwind 4 + biến phụ line-height +
+    // --shadow-toast nhà), không ánh xạ điểm ngắt nào. Số 468 ghi ở
+    // đợt 63/64 là tổng toàn file main.css (446 trong @theme + 22
+    // ánh xạ --ui-*/lưới ngoài khối) — đợt 65 sửa lại đúng khối.
+    const khoiTheme = mainCss.split('@theme inline {')[1]!.split('\n}')[0]!
+    const anhXa = khoiTheme.match(/^\s+--[a-z0-9-]+:\s*var\(--gtdd-/gm) ?? []
+    expect(anhXa.length).toBe(446)
+    expect(khoiTheme).not.toMatch(/^\s+--breakpoint-[a-z0-9-]+:/m)
+  })
+
+  it('kiểm kê lớp cấu trúc không thang @theme còn dùng toàn src', () => {
+    const goc = join(__dirname, '..', 'src')
+    const dung = new Set<string>()
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          for (const trung of ma.match(
+            /(?<![\w-])(?:col-span|row-span|col-start|col-end|row-start|row-end)-(?:\d+|full|auto)\b|(?<![\w-])flex-(?:1|auto|initial|none)\b|(?<![\w-])(?:shrink|grow)(?:-\d+)?\b|(?<![\w-])ease-linear\b/g) ?? [])
+            dung.add(trung)
+        }
+      }
+    }
+    quet(goc)
+    // col-span/row-span/col-start/row-start/flex-1/flex-none/shrink/grow
+    // là lớp cấu trúc, ease-linear giá trị cứng trong tiện ích: cả nhóm
+    // không có thang @theme trong Tailwind 4 nên giữ nguyên tên lớp.
+    expect([...dung].sort()).toEqual([
+      'col-span-1', 'col-span-2', 'col-span-3', 'col-span-5',
+      'col-span-7', 'col-span-full', 'col-start-1', 'col-start-2',
+      'flex-1', 'flex-none', 'grow', 'row-span-2', 'row-start-1',
+      'row-start-2', 'shrink', 'shrink-0',
+    ])
+  })
+})
+
+// Rà soát cuối điểm ngắt (#1049 đợt 64): 5 --breakpoint-* là ngoại lệ
+// duy nhất còn lại của theme.css Tailwind 4 (414/419 biến qua token ở
+// đợt 63) vì điều kiện @media không nhận var() — đã thử ánh xạ sang
+// token và build thật, Tailwind sinh @media (width >= var(...)) không
+// hợp lệ, LightningCSS báo lỗi và build đỏ. Kiểm kê khoá biến thể
+// điểm ngắt + @media/@container cứng toàn src để xét đóng #1049.
+describe('rà soát cuối điểm ngắt token Tailwind (#1049 đợt 64)', () => {
+  const quetSrc = (thuMuc: string, xuLy: (ma: string) => void) => {
+    for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+      const duong = join(thuMuc, muc.name)
+      if (muc.isDirectory()) quetSrc(duong, xuLy)
+      else if (/\.(vue|ts|css)$/.test(muc.name)) {
+        xuLy(readFileSync(duong, 'utf8')
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+          .replace(/<!--[\s\S]*?-->/g, '')
+          .replace(/\/\/[^\n]*/g, ''))
+      }
+    }
+  }
+
+  it('không ánh xạ --breakpoint-* qua var() trong @theme', () => {
+    const khoiTheme = mainCss.split('@theme inline {')[1]!.split('\n}\n')[0]!
+    expect(khoiTheme).not.toMatch(/^\s+--breakpoint-[a-z0-9-]+:/m)
+  })
+
+  it('kiểm kê biến thể điểm ngắt còn dùng toàn src', () => {
+    const dung = new Set<string>()
+    quetSrc(join(__dirname, '..', 'src'), (ma) => {
+      for (const trung of ma.match(
+        /(?<![\w-])((?:max-)?(?:sm|md|lg|xl|2xl)):/g) ?? [])
+        dung.add(trung.slice(0, -1))
+    })
+    // Biến thể trần 2xl và max-md/max-xl chưa dùng ở đâu; các biến thể
+    // còn lại dùng mặc định 40/48/64/80/96rem của Tailwind 4.
+    expect([...dung].sort()).toEqual([
+      'lg', 'max-2xl', 'max-lg', 'max-sm', 'md', 'sm', 'xl',
+    ])
+  })
+
+  it('kiểm kê @media/@container cứng và ease-linear toàn src', () => {
+    const dieuKien = new Set<string>()
+    let easeLinear = 0
+    quetSrc(join(__dirname, '..', 'src'), (ma) => {
+      for (const trung of ma.matchAll(/@(media|container)\s+([^{]+)\{/g))
+        dieuKien.add(`@${trung[1]} ${trung[2]!.trim()}`)
+      easeLinear += ma.match(/(?<![\w-])ease-linear\b/g)?.length ?? 0
+    })
+    // Điều kiện CSS không nhận var() nên các mốc cứng này giữ nguyên:
+    // 859px (khung hẹp dùng chung), 1023px (hướng dẫn), container
+    // nd-form 440/520/640px, pointer/reduced-motion/print không số.
+    expect([...dieuKien].sort()).toEqual([
+      '@container nd-form (max-width: 440px)',
+      '@container nd-form (max-width: 520px)',
+      '@container nd-form (max-width: 640px)',
+      '@media (max-width: 1023px)',
+      '@media (max-width: 859px)',
+      '@media (pointer: coarse)',
+      '@media (prefers-reduced-motion: reduce)',
+      '@media print',
+    ])
+    // ease-linear không có thang @theme và hiện không dùng ở đâu.
+    expect(easeLinear).toBe(0)
+  })
+})
+
+// Rà soát cuối toàn cục (#1049 đợt 65, mở rộng scripts ở đợt 66):
+// arbitrary số của toast trong vite.config.ts (356px/92vw/13.5px/18px)
+// đã qua token; kiểm kê khoá để xét đóng #1049 — mọi token --gtdd-*
+// khai ở main.css đều có nơi dùng qua var() trong src + vite.config.ts
+// + scripts (trừ 5 mốc điểm ngắt tham chiếu đợt 44, điều kiện
+// @media/@container không nhận var()), mọi var() dùng đều đã khai
+// (trừ 2 biến chiều cao SplitPane khai lúc chạy), và không lớp
+// arbitrary nào còn số cứng trong src + vite.config.ts + scripts.
+describe('rà soát cuối token toàn cục (#1049 đợt 65)', () => {
+  const boChuThich = (ma: string) => ma
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\/[^\n]*/g, '')
+  const quetMa = (xuLy: (ma: string) => void) => {
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts|css)$/.test(muc.name))
+          xuLy(boChuThich(readFileSync(duong, 'utf8')))
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+    quet(join(__dirname, '..', 'scripts'))
+    xuLy(boChuThich(doc('vite.config.ts')))
+  }
+
+  it('toast vite.config qua token, không arbitrary số', () => {
+    for (const [token, giaTri] of Object.entries({
+      '--gtdd-khoang-356': '356px',
+      '--gtdd-khoang-92-vw': '92vw',
+      '--gtdd-co-chu-13-5': '13.5px',
+      '--gtdd-khoang-18': '18px',
+    })) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+    }
+    const viteConfig = doc('vite.config.ts')
+    for (const lop of [
+      'w-[var(--gtdd-khoang-356)]',
+      'max-w-[var(--gtdd-khoang-92-vw)]',
+      'text-[length:var(--gtdd-co-chu-13-5)]',
+      'size-[var(--gtdd-khoang-18)]',
+    ]) expect(viteConfig, lop).toContain(lop)
+  })
+
+  it('mọi token khai đều có nơi dùng, mọi var() dùng đều đã khai', () => {
+    const khai = new Set(
+      [...boChuThich(mainCss).matchAll(/(--gtdd-[a-z0-9-]+)\s*:/g)]
+        .map(trung => trung[1]!))
+    const dung = new Set<string>()
+    quetMa((ma) => {
+      for (const trung of ma.matchAll(/var\((--gtdd-[a-z0-9-]+)\)/g))
+        dung.add(trung[1]!)
+    })
+    // Ngoại lệ duy nhất phía khai: 5 mốc điểm ngắt tham chiếu một chỗ
+    // (đợt 44) — literal ở từng luật @media/@container giữ nguyên.
+    expect([...khai].filter(ten => !dung.has(ten)).sort()).toEqual([
+      '--gtdd-diem-ngat-form-lon', '--gtdd-diem-ngat-form-nho',
+      '--gtdd-diem-ngat-form-vua', '--gtdd-diem-ngat-huong-dan',
+      '--gtdd-diem-ngat-man-hep',
+    ])
+    // Ngoại lệ duy nhất phía dùng: SplitPane khai 2 biến chiều cao
+    // lúc chạy qua inline style, không khai tĩnh ở main.css.
+    expect([...dung].filter(ten => !khai.has(ten)).sort()).toEqual([
+      '--gtdd-chia-cao-phai', '--gtdd-chia-cao-trai',
+    ])
+  })
+
+  it('không lớp arbitrary nào còn số cứng trong src + vite.config + scripts', () => {
+    const ngoaiLe = new Set<string>()
+    quetMa((ma) => {
+      for (const trung of ma.match(
+        /[A-Za-z][\w-]*-\[[^\]\s]+\]/g) ?? []) {
+        if (trung.includes('var(--gtdd-')) continue
+        ngoaiLe.add(trung)
+        // Arbitrary còn lại không được chứa số cứng: chỉ biến --ui-*
+        // của Nuxt UI, biến thể data-[...] và inherit cấu trúc.
+        expect(trung, trung).not.toMatch(/\d/)
+      }
+    })
+    expect([...ngoaiLe].sort()).toEqual([
+      'bg-[var(--ui-bg-muted)]', 'bg-[var(--ui-warning)]',
+      'border-[var(--ui-border)]', 'data-[active=true]',
+      'data-[state=on]', 'data-[state=open]', 'leading-[inherit]',
+      'text-[length:inherit]', 'text-[var(--ui-error)]',
+      'text-[var(--ui-success)]', 'text-[var(--ui-text-muted)]',
+      'text-[var(--ui-warning)]',
+    ])
+  })
+})
+
+// Trang đo bảng + bề mặt tĩnh còn lại (#1049 đợt 66): scripts/do-bang
+// ngoài src nhưng đã nạp main.css, còn khung lưới 620px + khung đo
+// 1400px viết thẳng — qua token đúng giá trị cũ để số đo so được với
+// các lượt trước. Build trang đo lộ 4 comment main.css chứa dấu đóng
+// sớm (mẫu lớp max-w-*/min-w-*…): LightningCSS lỗi tại đó, CSS sinh
+// ra rơi 276 khai báo token :root — sửa viết cách ra, test khoá mẫu
+// đóng sớm trong mọi CSS/Vue. Rà luôn index.html + public + scripts:
+// ngoài favicon.svg tĩnh (không đọc được var() của trang, màu khoá
+// khớp --gtdd-chinh/--gtdd-trang, hình học là hệ toạ độ riêng của
+// SVG) không bề mặt chạy nào còn màu/độ dài cứng.
+describe('token trang đo bảng + bề mặt tĩnh còn lại (#1049 đợt 66)', () => {
+  it('khung đo bảng qua token, không còn 620px/1400px viết thẳng', () => {
+    for (const [token, giaTri] of Object.entries({
+      '--gtdd-khoang-620': '620px',
+      '--gtdd-khoang-1400': '1400px',
+    })) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+    }
+    const doBang = doc('scripts', 'do-bang', 'do-bang.ts')
+    expect(doBang).toContain('height:var(--gtdd-khoang-620)')
+    expect(doBang).toContain('width:var(--gtdd-khoang-1400)')
+    expect(doBang).not.toMatch(/\b(?:620|1400)px\b/)
+    // Prop cao của BangDuLieu là số px theo API thành phần, giữ đúng
+    // 620 như token khung lưới để hai kiểu đo cùng một chiều cao.
+    expect(doBang.match(/\bcao: 620\b/g)).toHaveLength(2)
+  })
+
+  it('comment CSS không chứa dấu đóng sớm làm rơi khai báo token', () => {
+    // Mẫu lớp kiểu max-w-*/min-w-* trong comment chứa đúng chuỗi
+    // đóng comment: LightningCSS lỗi tại đó và bản build rơi 276
+    // khai báo token :root (kể cả --gtdd-chinh sáng, --gtdd-khoang-4)
+    // dù test đọc thẳng main.css vẫn xanh. Viết cách ra max-w-* /
+    // min-w-* để comment không đóng sớm.
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(css|vue)$/.test(muc.name))
+          expect(readFileSync(duong, 'utf8'), duong).not.toContain('-*/')
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+
+  it('index/public/scripts không còn màu/độ dài cứng ngoài favicon tĩnh', () => {
+    const tep: string[] = [join(__dirname, '..', 'index.html')]
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(html|js|ts|css|svg)$/.test(muc.name)) tep.push(duong)
+      }
+    }
+    quet(join(__dirname, '..', 'public'))
+    quet(join(__dirname, '..', 'scripts'))
+    const beMat = tep
+      .filter(duong => !duong.endsWith('favicon.svg'))
+      .map(duong => readFileSync(duong, 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/\/\/[^\n]*/g, ''))
+      .join('\n')
+    expect(beMat).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/i)
+    expect(beMat).not.toMatch(/\b\d+(?:\.\d+)?(?:px|rem|em|vh|vw|dvh|svh|ms|deg)\b/)
+    // Favicon là tệp tĩnh trình duyệt nạp riêng, không đọc var() của
+    // main.css: khoá hai màu khớp token chính/trắng hiện hành.
+    expect(mainCss).toContain('--gtdd-chinh: #0d0d0d;')
+    expect(mainCss).toContain('--gtdd-trang: #fff;')
+    const favicon = doc('public', 'favicon.svg')
+    expect(favicon.match(/#[0-9a-f]+/gi)).toEqual(['#0d0d0d', '#fff'])
+  })
+})
+
+// Giá trị thân @keyframes còn lại (#1049 đợt 67): spin/pulse/ping/bounce
+// là bề mặt literal cuối trong main.css ngoài khai báo token — góc quay,
+// độ mờ, tỉ lệ phóng, độ nảy dọc và đường cong nảy xuống qua token đúng
+// mặc định Tailwind 4; độ mờ 50/0 + ease-out dùng chung token cũ. Mốc phần
+// trăm của selector giữ literal vì selector @keyframes không nhận var().
+describe('giá trị thân @keyframes qua token (#1049 đợt 67)', () => {
+  it('token keyframes khai đúng mặc định cũ, mỗi token một lần', () => {
+    for (const [token, giaTri] of Object.entries({
+      '--gtdd-xoay-360': '360deg',
+      '--gtdd-phong-loang-2': '2',
+      '--gtdd-nay-doc': '-25%',
+      '--gtdd-nay-xuong': 'cubic-bezier(0.8, 0, 1, 1)',
+    })) {
+      expect(mainCss, token).toContain(`${token}: ${giaTri};`)
+      expect(mainCss.split(`${token}:`).length - 1, token).toBe(1)
+    }
+    expect(mainCss).toContain('to { transform: rotate(var(--gtdd-xoay-360)); }')
+    expect(mainCss).toContain('50% { opacity: var(--gtdd-do-mo-50); }')
+    expect(mainCss).toContain(
+      '75%, 100% { transform: scale(var(--gtdd-phong-loang-2)); opacity: var(--gtdd-do-mo-0); }')
+    expect(mainCss).toContain('transform: translateY(var(--gtdd-nay-doc));')
+    expect(mainCss).toContain('animation-timing-function: var(--gtdd-nay-xuong);')
+    expect(mainCss).toContain('animation-timing-function: var(--gtdd-di-ra);')
+  })
+
+  it('mọi @keyframes trong src không còn literal số trong khai báo', () => {
+    const khoiKeyframes = (ma: string) => {
+      const khoi: string[] = []
+      for (const khop of ma.matchAll(/@keyframes\s+[\w-]+\s*\{/g)) {
+        let sau = 1
+        let i = khop.index + khop[0].length
+        while (i < ma.length && sau > 0) {
+          if (ma[i] === '{') sau++
+          else if (ma[i] === '}') sau--
+          i++
+        }
+        khoi.push(ma.slice(khop.index, i))
+      }
+      return khoi
+    }
+    let soKhoi = 0
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(css|vue)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
+          for (const khoi of khoiKeyframes(ma)) {
+            soKhoi++
+            for (const khai of khoi.matchAll(/([a-z-]+)\s*:\s*([^;{}]+);/g)) {
+              const giaTri = khai[2]!.replace(/var\(--[\w-]+\)/g, '')
+              expect(giaTri, `${duong}: ${khai[0]}`).not.toMatch(/\d/)
+            }
+          }
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+    // spin/pulse/ping/bounce ở main.css + gtdd-cau-den ở huong_dan.vue.
+    expect(soKhoi).toBe(5)
+  })
+})
+
+// Kiểu nét / hình học nhãn Leaflet (#1049 đợt 68): Leaflet nhận số trực
+// tiếp nên độ dày viền, độ mờ tô, nét đứt, ô nhãn, tầng pane và lề khung
+// nhìn của bản đồ + bản in là hằng số JS đúng giá trị cũ (màu ở
+// mau-du-lieu.ts đợt 43, phông canvas đợt 30); bản in nhân hệ số nét in
+// trên cùng hằng số thay vì chép số riêng.
+describe('kiểu nét Leaflet qua hằng số JS (#1049 đợt 68)', () => {
+  const banDo = doc('src', 'components', 'chung', 'ban-do', 'ban-do-leaflet.ts')
+  const inTo = doc('src', 'components', 'chung', 'ban-do', 'in-to.ts')
+
+  it('hằng số nét/nhãn khai đúng giá trị cũ và được dùng chung màn hình + in', () => {
+    for (const khai of [
+      'export const DO_VIEN_THUA = 1.5', 'export const DO_VIEN_CHE_DO_VIEN = 2.5',
+      'export const DO_VIEN_TDP_KHAC = 1', 'export const DO_VIEN_BO_PHU = 2.2',
+      'export const DO_VIEN_NOI_BAT = 4', 'export const DO_VIEN_TAT_CA_MANH = 0.6',
+      'export const DO_VIEN_RANH_XU_DONG = 1',
+      'export const MO_TO_TDP_KHAC = 0.12', 'export const MO_TDP_KHAC = 0.04',
+      'export const MO_TO_MAU = 0.35', 'export const MO_CHE_DO_VIEN = 0.08',
+      'export const MO_MAC_DINH = 0.05', 'export const MO_BO_PHU_GAT = 0.18',
+      'export const MO_NOI_BAT = 0.3', 'export const MO_TANG_TAT_CA = 0.4',
+      "export const NET_DUT_DA_CAP_NHAT = '6 4'", "export const NET_DUT_BO_PHU = '9 5'",
+      'export const DUT_RANH_XU_DONG: [number, number] = [4, 3]',
+      'export const O_NHAN_THUA: [number, number] = [120, 28]',
+      'export const CAO_DONG_NHAN_THUA = 7',
+      'export const O_NHAN_XU_DONG: [number, number] = [160, 20]',
+      'export const O_NHAN_TO: [number, number] = [72, 20]',
+      'export const CO_CHU_NHAN_THUA = 11', 'export const BONG_CHU_NHAN = 3',
+      "const TANG_PANE_TAT_CA = '402'", "const TANG_PANE_PHU = '405'",
+      "const TANG_PANE_CHINH = '410'",
+      'const LE_KHUNG_TO = 20', 'const LE_KHUNG_THUA = 40', 'const Z_TOI_DA_THUA = 20',
+    ]) expect(banDo).toContain(khai)
+    for (const dung of [
+      'weight: DO_VIEN_THUA, fillColor: m, fillOpacity: MO_TO_MAU',
+      'weight: DO_VIEN_NOI_BAT, fillColor: MAU_NOI_BAT, fillOpacity: MO_NOI_BAT',
+      "dashArray: DUT_RANH_XU_DONG.join(' ')",
+      'iconSize: O_NHAN_THUA', 'iconSize: O_NHAN_XU_DONG', 'iconSize: O_NHAN_TO',
+      'padding: [LE_KHUNG_TO, LE_KHUNG_TO]',
+      'padding: [LE_KHUNG_THUA, LE_KHUNG_THUA], maxZoom: Z_TOI_DA_THUA',
+    ]) expect(banDo).toContain(dung)
+    for (const dung of [
+      'weight: (t.kieu.weight ?? DO_VIEN_THUA) * k',
+      'weight: DO_VIEN_RANH_XU_DONG * k',
+      'dashArray: `${DUT_RANH_XU_DONG[0] * k} ${DUT_RANH_XU_DONG[1] * k}`',
+      'iconSize: [O_NHAN_THUA[0] * 2 * k, O_NHAN_THUA[1] * k]',
+      'iconSize: [O_NHAN_XU_DONG[0] * 2 * k, O_NHAN_XU_DONG[1] * k]',
+      'locNhanXuDong(diemXd, CO_CHU_XU_DONG * k)',
+      'const LE_KHUNG_IN = 12', 'const LE_RENDERER_IN = 0.2',
+    ]) expect(inTo).toContain(dung)
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở kiểu nét/ô nhãn Leaflet', () => {
+    const mau = /weight: \d|fillOpacity: \d|fillOpacity: [\w.]+ \? \d|dashArray: '|iconSize: \[\d|iconAnchor: \[\d|zIndex = '\d|padding: \[\d/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(ts|vue)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
+
+// Hình học biểu đồ (#1049 đợt 69): TanStack Charts nhận số trực tiếp
+// nên cao biểu đồ, khe cột, đệm trục, độ dày đường và tỉ lệ nhạt màu
+// bản "(đơn)" là hằng số JS đúng giá trị cũ trong bieu-do.ts.
+describe('hình học biểu đồ qua hằng số JS (#1049 đợt 69)', () => {
+  const bieuDo = doc('src', 'components', 'chung', 'bieu-do.ts')
+
+  it('hằng số hình học khai đúng giá trị cũ và được dùng ở mọi kiểu biểu đồ', () => {
+    for (const khai of [
+      'export const CAO_COT_NGANG_TOI_THIEU = 220',
+      'export const CAO_MOI_HANG_COT_NGANG = 28',
+      'export const CAO_BIEU_DO_MAC_DINH = 260',
+      'export const KHE_COT = 1',
+      'export const DEM_TRUC_BANG = 0.2',
+      'export const DEM_TRUC_DIEM = 0.5',
+      'export const DO_DAY_DUONG = 2',
+      'export const TY_NHAT_BAN_DON = 0.45',
+    ]) expect(bieuDo).toContain(khai)
+    for (const dung of [
+      'Math.max(CAO_COT_NGANG_TOI_THIEU, CAO_MOI_HANG_COT_NGANG * (dl.thu_tu?.length ?? 0)) : CAO_BIEU_DO_MAC_DINH',
+      'function nhat(hex: string, ty = TY_NHAT_BAN_DON)',
+    ]) expect(bieuDo).toContain(dung)
+    // Khe cột + đệm trục bảng dùng ở cả cột ngang lẫn cột dọc, độ dày
+    // đường ở cả đường theo thời gian lẫn đường theo loại.
+    expect(bieuDo.match(/inset: KHE_COT/g)).toHaveLength(2)
+    expect(bieuDo.match(/\.padding\(DEM_TRUC_BANG\)/g)).toHaveLength(2)
+    expect(bieuDo.match(/\.padding\(DEM_TRUC_DIEM\)/g)).toHaveLength(1)
+    expect(bieuDo.match(/strokeWidth: DO_DAY_DUONG/g)).toHaveLength(2)
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở hình học biểu đồ', () => {
+    const mau = /inset: \d|strokeWidth: \d|\.padding\(\d/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(ts|vue)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
+
+describe('hình học JS còn lại + khai báo CSS hỏng (#1049 đợt 70)', () => {
+  it('hằng số hình học/thời gian khai đúng giá trị cũ và được dùng', () => {
+    const banDo = doc('src', 'components', 'chung', 'ban-do', 'ban-do-leaflet.ts')
+    for (const khai of ['const Z_MAC_DINH = 17', 'export const Z_TOI_DA = 22']) expect(banDo).toContain(khai)
+    expect(banDo).toContain('zoom: Z_MAC_DINH, maxZoom: Z_TOI_DA,')
+    expect(banDo.match(/maxZoom: Z_TOI_DA\b/g)).toHaveLength(2)
+    const inTo = doc('src', 'components', 'chung', 'ban-do', 'in-to.ts')
+    expect(inTo.match(/maxZoom: Z_TOI_DA\b/g)).toHaveLength(2)
+    expect(banDo.match(/Math\.max\(map\.getZoom\(\), Z_MAC_DINH\)/g)).toHaveLength(2)
+
+    const luoi = doc('src', 'components', 'chung', 'EditableGrid.vue')
+    for (const khai of ['const RONG_COT_STT = 56', 'const CAO_DONG_AO = 34', 'const DEM_DONG_AO = 8'])
+      expect(luoi).toContain(khai)
+    expect(luoi).toContain("id: ID_STT, header: 'STT', size: RONG_COT_STT,")
+    expect(luoi).toContain(':virtualize="{ estimateSize: CAO_DONG_AO, overscan: DEM_DONG_AO }"')
+
+    const dangNhap = doc('src', 'components', 'chung', 'DangNhapWeb.vue')
+    expect(dangNhap).toContain('const RONG_NUT_GOOGLE = 280')
+    expect(dangNhap).toContain('width: RONG_NUT_GOOGLE }')
+
+    const mapView = doc('src', 'components', 'chung', 'MapView.vue')
+    expect(mapView).toContain('const CAO_BAN_DO_MAC_DINH = 560')
+    expect(mapView).toContain('{ cao: CAO_BAN_DO_MAC_DINH,')
+    const logView = doc('src', 'components', 'chung', 'LogView.vue')
+    expect(logView).toContain('const CAO_LOG_MAC_DINH = 360')
+    expect(logView).toContain('{ cao: CAO_LOG_MAC_DINH,')
+
+    const app = doc('src', 'App.vue')
+    // Hằng số thông báo chuyển sang dùng chung ở đợt 77 (thoi-gian.ts + gioi-han.ts)
+    expect(app).toContain('duration: THOI_GIAN_THONG_BAO_MS, max: chup ? SO_THONG_BAO_CHUP : SO_THONG_BAO_TOI_DA }')
+    expect(app).toContain(':tooltip="{ delayDuration: TRE_TOOLTIP_MS }"')  // hằng số dùng chung từ đợt 72
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở hình học JS đợt 70', () => {
+    const mau = /\b(zoom|maxZoom|estimateSize|overscan|delayDuration): \d|\bcao: [1-9]|\bduration: [1-9]|\bwidth: 280\b/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(ts|vue)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+
+  it('không khai báo CSS nào dính số vào var() làm trình duyệt bỏ qua', () => {
+    // ThanhBen từng có `padding-top:0var(--gtdd-khoang-60)` — khai báo hỏng, trình duyệt
+    // bỏ qua nên dải biểu tượng thanh bên thu gọn mất đệm trên 60px dự định.
+    const thanhBen = doc('src', 'components', 'chung', 'ThanhBen.vue')
+    expect(thanhBen).toContain('padding-top: var(--gtdd-khoang-60);')
+    const mau = /[0-9.]var\(/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(css|vue)$/.test(muc.name))
+          expect(readFileSync(duong, 'utf8'), duong).not.toMatch(mau)
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
+
+// Hằng số thời gian JS dùng chung (#1049 đợt 71): độ trễ/nhịp
+// setTimeout/setInterval còn viết thẳng toàn src (gộp nạp/tìm/lưu nháp,
+// xoá dấu đã chép, đo khung in, cập nhật bản đồ, nhịp giây, thu hồi URL
+// tải xuống) đã thành hằng số đúng giá trị cũ trong src/thoi-gian.ts.
+// Trễ 0 (chờ lượt tô/dựng kế tiếp) giữ literal 0 tại chỗ dùng.
+describe('hằng số thời gian JS dùng chung (#1049 đợt 71)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const tg = doc('src', 'thoi-gian.ts')
+    for (const khai of [
+      'export const NHIP_GIAY_MS = 1000',
+      'export const TRE_NAP_GON_MS = 200',
+      'export const TRE_NAP_MS = 250',
+      'export const TRE_DOC_LAI_MS = 300',
+      'export const TRE_TIM_TEN_MS = 350',
+      'export const TRE_TIM_MS = 300',
+      'export const TRE_GOM_SU_KIEN_MS = 500',
+      'export const TRE_NAP_CHAM_MS = 400',
+      'export const TRE_LUU_NHAP_MS = 600',
+      'export const TRE_XOA_DAU_CHEP_ANH_MS = 700',
+      'export const TRE_XOA_DAU_CHEP_NEO_MS = 1500',
+      'export const TRE_DO_KHUNG_IN_MS = 50',
+      'export const TRE_DO_LAI_KHUNG_IN_MS = 30',
+      'export const TRE_CAP_NHAT_BAN_DO_MS = 50',
+      'export const TRE_QUET_BAN_DO_MS = 300',
+      'export const TRE_HIEN_DANG_NAP_MS = 300',
+      'export const TRE_GIAI_MA_ANH_MS = 300',
+      'export const TRE_THU_HOI_URL_MS = 10_000',
+      'export const TRE_THU_HOI_URL_DON_MS = 120_000',
+    ]) {
+      expect(tg, khai).toContain(khai)
+      expect(tg.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở độ trễ setTimeout/setInterval', () => {
+    // Bắt cả dạng một dòng `, 300)` lẫn đóng nhiều dòng `}, 300)`;
+    // trễ 0 là ngoại lệ đã ghi ở đầu thoi-gian.ts.
+    const mau = /\bset(?:Timeout|Interval)\b[^\n]*,\s*[1-9][0-9_]*\s*\)|^\s*\},\s*[1-9][0-9_]*\s*\)/m
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(ts|vue)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
+
+// Hằng số kích thước JS dùng chung (#1049 đợt 72): chiều cao khung
+// bảng/log/bản đồ, bề rộng cột theo ngày và tỉ lệ SplitPane truyền qua
+// prop số trực tiếp còn viết thẳng tại chỗ dùng đã thành hằng số đúng
+// giá trị cũ trong src/kich-thuoc.ts; trễ tooltip dùng chung
+// TRE_TOOLTIP_MS trong src/thoi-gian.ts (App + Nhập đơn).
+describe('hằng số kích thước JS dùng chung (#1049 đợt 72)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const kt = doc('src', 'kich-thuoc.ts')
+    for (const khai of [
+      'export const CAO_LOG_VIEC = 520',
+      'export const CAO_KHUNG_420 = 420',
+      'export const CAO_BANG_DOI_TEN = 620',
+      'export const CAO_BANG_360 = 360',
+      'export const CAO_BANG_400 = 400',
+      'export const CAO_BANG_GOM = 240',
+      'export const CAO_BANG_CHIA_PHIEN = 340',
+      'export const CAO_BANG_BAN_GOP = 168',
+      'export const CAO_BANG_TONG_HOP_THON = 300',
+      'export const RONG_COT_THEO_NGAY = 300',
+      'export const CAO_BAN_DO = 560',
+      'export const CHIA_MAC_DINH = 40',
+      'export const CHIA_TOI_THIEU = 25',
+      'export const CHIA_TOI_DA = 70',
+      'export const CHIA_CAO_TOI_THIEU = 420',
+      'export const CHIA_DEU = 50',
+      'export const CHIA_CAO_BAN_DAU = 620',
+    ]) {
+      expect(kt, khai).toContain(khai)
+      expect(kt.split(khai).length - 1, khai).toBe(1)
+    }
+    const tg = doc('src', 'thoi-gian.ts')
+    expect(tg).toContain('export const TRE_TOOLTIP_MS = 150')
+    const split = doc('src', 'components', 'chung', 'SplitPane.vue')
+    expect(split).toContain('macDinh: CHIA_MAC_DINH, min: CHIA_TOI_THIEU, max: CHIA_TOI_DA, caoMin: CHIA_CAO_TOI_THIEU')
+    expect(split).toContain('const cao = ref(CHIA_CAO_BAN_DAU)')
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở prop kích thước/trễ tooltip', () => {
+    const mau = /:(cao|rong-mac-dinh|mac-dinh|delay-duration)="[1-9]/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.vue$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/<!--[\s\S]*?-->/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
+
+// Giới hạn hiển thị + cỡ logo qua hằng số JS (#1049 đợt 73): số mục
+// liệt kê tối đa trong thông báo/mô tả (5/10/20), số việc máy thợ gần
+// nhất (30), số ký tự chép lỗi (4000) và cỡ logo (24/40) còn viết
+// thẳng tại chỗ dùng đã thành hằng số dùng chung đúng giá trị cũ
+// trong src/gioi-han.ts + src/kich-thuoc.ts. Cắt chuỗi ngày ISO
+// slice(0, 10) là định dạng ngày nên không tính.
+describe('hằng số giới hạn hiển thị + cỡ logo (#1049 đợt 73)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const gh = doc('src', 'gioi-han.ts')
+    for (const khai of [
+      'export const SO_MUC_TOM_TAT = 5',
+      'export const SO_MUC_LIET_KE = 10',
+      'export const SO_MUC_CHI_TIET = 20',
+      'export const SO_VIEC_GAN_NHAT = 30',
+      'export const KY_TU_CHEP_LOI_TOI_DA = 4000',
+    ]) {
+      expect(gh, khai).toContain(khai)
+      expect(gh.split(khai).length - 1, khai).toBe(1)
+    }
+    const kt = doc('src', 'kich-thuoc.ts')
+    for (const khai of [
+      'export const CO_LOGO = 24',
+      'export const CO_LOGO_DANG_NHAP = 40',
+    ]) {
+      expect(kt, khai).toContain(khai)
+      expect(kt.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở giới hạn hiển thị/cỡ logo', () => {
+    const mau = /\.slice\(0, (?:5|20|30|4000)\)|\.slice\(0, 10\)\.(?:join|map)|\.length > (?:5|10|20)\b|(?:width|height)="(?:24|40)"/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
+
+// Hình học phóng ảnh/in/bản đồ/ký qua hằng số JS (#1049 đợt 74):
+// tỉ lệ phóng khung xem ảnh, cao khung in, tỉ lệ điểm ảnh canvas
+// nhãn, giới hạn thanh vuốt so sánh và bề dày nét ký còn viết thẳng
+// tại chỗ dùng đã thành hằng số dùng chung đúng giá trị cũ trong
+// src/kich-thuoc.ts.
+describe('hằng số hình học phóng ảnh/in/bản đồ/ký (#1049 đợt 74)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const kt = doc('src', 'kich-thuoc.ts')
+    for (const khai of [
+      'export const PHONG_ANH_TOI_THIEU = 0.05',
+      'export const PHONG_ANH_TOI_DA = 8',
+      'export const BUOC_PHONG_ANH = 1.25',
+      'export const BUOC_THU_ANH = 0.8',
+      'export const HE_SO_PHONG_DUP = 2',
+      'export const HE_SO_LAN_ANH_TOI_DA = 1.2',
+      'export const HE_SO_LAN_ANH_CTRL = 0.01',
+      'export const PHONG_TOI_O_TOI_DA = 4',
+      'export const PHONG_TOI_DONG_TOI_DA = 3',
+      'export const DEM_HOP_O = 0.1',
+      'export const RONG_HOP_O_TOI_THIEU = 0.35',
+      'export const TI_LE_CAO_DONG = 0.5',
+      'export const LE_KHUNG_O = 0.004',
+      'export const LE_DAI_DONG = 0.06',
+      'export const CAO_DAI_DONG = 0.12',
+      'export const CAO_KHUNG_IN_BAN_DAU = 400',
+      'export const CAO_KHUNG_IN_TOI_THIEU = 200',
+      'export const TI_LE_DIEM_ANH_TOI_DA = 2',
+      'export const VUOT_SO_SANH_TOI_THIEU = 2',
+      'export const VUOT_SO_SANH_TOI_DA = 98',
+      'export const DAY_NET_KY_TOI_THIEU = 2.8',
+      'export const DAY_NET_KY_TOI_DA = 4.5',
+      'export const MAU_SO_CAO_NET_KY = 70',
+    ]) {
+      expect(kt, khai).toContain(khai)
+      expect(kt.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở hình học phóng ảnh/in/bản đồ/ký', () => {
+    const mau = /Math\.max\(s\.value \* k, 0\.05\)|zoomAt\((?:1\.25|0\.8|2),|Math\.log\(1\.2\)|e\.ctrlKey \? 0\.01|b\[2\]! - b\[0\]! \+ 0\.1|\(0\.5 \* p\.h\)|d\.y - 0\.06|0\.12 \* p\.h|ref\(400\)|Math\.max\(200, Math\.ceil\(d\.documentElement|devicePixelRatio \|\| 1, 2\)|Math\.min\(98, Math\.max\(2,|Math\.min\(4\.5, Math\.max\(2\.8, caoCss \/ 70\)\)/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
+
+// Giới hạn nhập liệu + số dòng ô chữ qua hằng số JS (#1049 đợt 75):
+// độ dài mã ĐVHC/ghi chú bàn giao/kỳ báo cáo, số máy OCR tối đa,
+// workers OCR mặc định và số dòng textarea còn viết thẳng tại chỗ
+// dùng đã thành hằng số dùng chung đúng giá trị cũ trong
+// src/gioi-han.ts. min/step 1 giữ literal.
+describe('hằng số giới hạn nhập liệu + số dòng ô chữ (#1049 đợt 75)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const gh = doc('src', 'gioi-han.ts')
+    for (const khai of [
+      'export const DAI_MA_DVHC = 5',
+      'export const DAI_GHI_CHU_BAN_GIAO_TOI_DA = 300',
+      'export const DAI_KY_BAO_CAO_TOI_DA = 80',
+      'export const SO_MAY_OCR_TOI_DA = 8',
+      'export const WORKERS_OCR_MAC_DINH = 4',
+      'export const DONG_GHI_CHU = 3',
+      'export const DONG_NGAN = 2',
+      'export const DONG_DIEN_NHANH = 6',
+    ]) {
+      expect(gh, khai).toContain(khai)
+      expect(gh.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở giới hạn nhập liệu/số dòng ô chữ', () => {
+    const mau = /:rows="[0-9]"|:?maxlength="?\d|:max="8"|workers \?\? 4\b/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.vue$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/<!--[\s\S]*?-->/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
+
+// Số dòng/mục khung chờ qua hằng số JS (#1049 đợt 76): thang
+// skeleton 3/4/5/6, mặc định 8, 10, 12 còn viết thẳng tại chỗ dùng
+// đã thành hằng số dùng chung đúng giá trị cũ trong src/gioi-han.ts.
+describe('hằng số số dòng/mục khung chờ (#1049 đợt 76)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const gh = doc('src', 'gioi-han.ts')
+    for (const khai of [
+      'export const DONG_CHO_3 = 3',
+      'export const DONG_CHO_4 = 4',
+      'export const DONG_CHO_5 = 5',
+      'export const DONG_CHO_6 = 6',
+      'export const DONG_CHO_MAC_DINH = 8',
+      'export const DONG_CHO_10 = 10',
+      'export const DONG_CHO_12 = 12',
+    ]) {
+      expect(gh, khai).toContain(khai)
+      expect(gh.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở số dòng/mục khung chờ', () => {
+    const mau = /:dong="[0-9]+"|USkeleton v-for="i in [0-9]+"|dong: 8, loc/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.vue$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/<!--[\s\S]*?-->/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
+
+// Thời gian thông báo + thử lại/đồng bộ qua hằng số JS (#1049 đợt 77):
+// thời gian/số thông báo nổi, giây hiện mặc định/dài/ngắn, nhịp chờ
+// khung + thử lại tripod, camera lý tưởng và cách tự đồng bộ Drive
+// còn viết thẳng tại chỗ dùng đã thành hằng số dùng chung đúng giá
+// trị cũ trong src/thoi-gian.ts + src/gioi-han.ts + src/kich-thuoc.ts.
+describe('hằng số thời gian thông báo + thử lại/đồng bộ (#1049 đợt 77)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const tg = doc('src', 'thoi-gian.ts')
+    const gh = doc('src', 'gioi-han.ts')
+    const kt = doc('src', 'kich-thuoc.ts')
+    for (const [ma, khai] of [
+      [tg, 'export const THOI_GIAN_THONG_BAO_MS = 5000'],
+      [tg, 'export const GIAY_THONG_BAO_MAC_DINH = 5'],
+      [tg, 'export const GIAY_THONG_BAO_DAI = 8'],
+      [tg, 'export const GIAY_THONG_BAO_NGAN = 4'],
+      [tg, 'export const NHIP_CHO_KHUNG_TRIPOD_MS = 100'],
+      [tg, 'export const TRE_THU_LAI_TRIPOD_MS = 2000'],
+      [tg, 'export const CACH_TU_DONG_BO_DRIVE_MS = 60_000'],
+      [gh, 'export const SO_THONG_BAO_TOI_DA = 5'],
+      [gh, 'export const SO_THONG_BAO_CHUP = 2'],
+      [gh, 'export const SO_LAN_CHO_KHUNG_TRIPOD = 20'],
+      [kt, 'export const RONG_CAMERA_TRIPOD = 4096'],
+      [kt, 'export const CAO_CAMERA_TRIPOD = 3072'],
+    ] as const) {
+      expect(ma, khai).toContain(khai)
+      expect(ma.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở thông báo/thử lại/đồng bộ', () => {
+    const mau = /(?<!export )const THOI_GIAN_THONG_BAO = 5000|(?<!export )const SO_THONG_BAO_(TOI_DA|CHUP) = [0-9]|giay = 5,|'warning', 4\)|, 8, (\[\]|duong)|nghi\((100|2000)\)|i < 20 && !coKhung|ideal: (4096|3072)|lanTruoc < 60000/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
   })
 })

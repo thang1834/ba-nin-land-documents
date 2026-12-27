@@ -293,7 +293,7 @@ def test_thu_muc_con_he_thong_bi_doi_ten_thi_dung_khong_tao_kho_moi():
     assert len(dr.thu_muc()) == 3
 
 
-def test_lenh_doi_ten_he_thong_chan_khi_van_hanh_da_cai_la_ban_cu(monkeypatch, tmp_path, capsys):
+def test_lenh_doi_ten_he_thong_chan_khi_INSTALLED_OPS_SCRIPT_la_ban_cu(monkeypatch, tmp_path, capsys):
     """Bản van_hanh.py ở /opt/banin chỉ tìm theo tên cũ: đổi tên rồi lượt sao lưu kế tiếp sẽ tạo thư mục thứ hai → lệnh dừng."""
     dr = GiaDrive()
     goc, _ = _he_thong(dr)
@@ -304,7 +304,7 @@ def test_lenh_doi_ten_he_thong_chan_khi_van_hanh_da_cai_la_ban_cu(monkeypatch, t
     monkeypatch.setattr(KD, 'tao_drive', lambda tep: lambda: dr)
     vh = tmp_path / 'van_hanh.py'
     vh.write_text(f"TEN_GOC = '{TEN_CU}'", encoding='utf-8')
-    monkeypatch.setattr(KD, 'VAN_HANH_DA_CAI', vh)
+    monkeypatch.setattr(KD, 'INSTALLED_OPS_SCRIPT', vh)
     with pytest.raises(SystemExit, match='bản cũ'):
         KD.main(['doi-ten-he-thong'])
     assert dr.thu_muc()[goc] == TEN_CU

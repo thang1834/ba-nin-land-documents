@@ -2,8 +2,9 @@
 // của máy chủ. Không chờ thật: cách chờ giữa hai lần thử được thay bằng hàm ghi lại số ms; phần chờ thật thử bằng đồng hồ giả.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LoiApi } from '../src/api/client'
-import { _datMoiTruong, CAU_KHONG_QUYEN, CAU_LOI_KHAC, CAU_MAY_CHU_BAN, CAU_QUA_LON, cauTheoMa, CHO_THU_LAI_MS, choThuLai, giayDoi, MAT_KET_NOI,
+import { _datMoiTruong, cauTheoMa, CHO_THU_LAI_MS, choThuLai, giayDoi,
   nguHuyDuoc, TRAN_DOI_MS, trungTam } from '../src/api/trung-tam'
+import { chu } from '../src/ngon-ngu'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '' }
 const json = (than: unknown, status = 200, h: Record<string, string> = {}) =>
@@ -39,11 +40,11 @@ describe('lệnh đọc tự thử lại khi lỗi tạm thời', () => {
   it('thử lại hết CHO_THU_LAI_MS lần vẫn lỗi → báo lỗi của lần cuối', async () => {
     const kq = dat([() => html(502)])
     const e = await loi(trungTam.get('/api/v1/toi'))
-    expect([e.status, e.loi]).toEqual([502, CAU_MAY_CHU_BAN])
+    expect([e.status, e.loi]).toEqual([502, chu('loi.may_chu_ban')])
     expect(kq.goi.length).toBe(1 + CHO_THU_LAI_MS.length)
     expect(kq.cho).toEqual(CHO_THU_LAI_MS)
     const mat = dat([MAT_MANG])
-    expect((await loi(trungTam.blob('/api/v1/anh/1'))).loi).toBe(MAT_KET_NOI)       // ảnh trang (blob) cũng là lệnh đọc
+    expect((await loi(trungTam.blob('/api/v1/anh/1'))).loi).toBe(chu('loi.mat_ket_noi'))       // ảnh trang (blob) cũng là lệnh đọc
     expect(mat.goi.length).toBe(1 + CHO_THU_LAI_MS.length)
   })
 
@@ -98,9 +99,9 @@ describe('lệnh đọc tự thử lại khi lỗi tạm thời', () => {
     expect((await loi(trungTam.get('/api/v1/toi'))).status).toBe(0)
     expect(kq.goi.length).toBe(1)
     vi.restoreAllMocks()
-    const mat = new LoiApi(0, 'mat_ket_noi_trung_tam', MAT_KET_NOI)
+    const mat = new LoiApi(0, 'mat_ket_noi_trung_tam', chu('loi.mat_ket_noi'))
     expect(choThuLai('GET', { matMangBaoNgay: true }, mat, 0)).toBeNull()
-    expect(choThuLai('GET', { matMangBaoNgay: true }, new LoiApi(503, 'loi_http', CAU_MAY_CHU_BAN), 0)).not.toBeNull()   // máy chủ bận thì vẫn thử
+    expect(choThuLai('GET', { matMangBaoNgay: true }, new LoiApi(503, 'loi_http', chu('loi.may_chu_ban')), 0)).not.toBeNull()   // máy chủ bận thì vẫn thử
     expect(choThuLai('GET', {}, new TypeError('lỗi lạ'), 0)).toBeNull()
   })
 
@@ -149,7 +150,7 @@ describe('lệnh đọc tự thử lại khi lỗi tạm thời', () => {
     const ghi = dat([dutThan, () => json({ ok: 1 })])
     const e = await loi(trungTam.post('/x', {}))
     expect(e).toBeInstanceOf(LoiApi)
-    expect([e.status, e.ma, e.loi]).toEqual([0, 'mat_ket_noi_trung_tam', MAT_KET_NOI])
+    expect([e.status, e.ma, e.loi]).toEqual([0, 'mat_ket_noi_trung_tam', chu('loi.mat_ket_noi')])
     expect(ghi.goi).toEqual(['POST'])
   })
 
@@ -191,14 +192,14 @@ describe('câu theo mã khi trả lời lỗi không mang câu của máy chủ'
 
   it('thân không phải JSON lỗi chuẩn → câu theo mã, không lộ nội dung trang lỗi', async () => {
     const ca: Array<[number, Record<string, string>, string]> = [
-      [403, {}, CAU_KHONG_QUYEN],
-      [413, {}, CAU_QUA_LON],
+      [403, {}, chu('loi.khong_du_quyen')],
+      [413, {}, chu('loi.qua_lon')],
       [429, { 'Retry-After': '30' }, 'Thao tác quá nhanh — đợi 30 giây rồi thử lại.'],
       [429, {}, 'Thao tác quá nhanh — đợi một lát rồi thử lại.'],
-      [502, {}, CAU_MAY_CHU_BAN], [503, {}, CAU_MAY_CHU_BAN], [504, {}, CAU_MAY_CHU_BAN],
+      [502, {}, chu('loi.may_chu_ban')], [503, {}, chu('loi.may_chu_ban')], [504, {}, chu('loi.may_chu_ban')],
       [500, {}, 'Máy chủ gặp lỗi (mã lỗi 500) — thử lại, còn lỗi thì báo quản trị viên.'],
       [507, {}, 'Máy chủ gặp lỗi (mã lỗi 507) — thử lại, còn lỗi thì báo quản trị viên.'],
-      [418, {}, CAU_LOI_KHAC],
+      [418, {}, chu('loi.trung_tam_bao_loi')],
     ]
     for (const [status, h, cau] of ca) {
       dat([() => html(status, h)])
@@ -213,9 +214,9 @@ describe('câu theo mã khi trả lời lỗi không mang câu của máy chủ'
     for (const than of [null, 'chuỗi', 7, ['mảng']]) {
       dat([() => json(than, 503)])
       const e = await loi(trungTam.post('/x', {}))
-      expect([e.ma, e.loi]).toEqual(['loi_http', CAU_MAY_CHU_BAN])
+      expect([e.ma, e.loi]).toEqual(['loi_http', chu('loi.may_chu_ban')])
     }
-    expect(cauTheoMa(400)).toBe(CAU_LOI_KHAC)
+    expect(cauTheoMa(400)).toBe(chu('loi.trung_tam_bao_loi'))
   })
 
   it('đọc header Retry-After: số giây hoặc ngày giờ HTTP', () => {

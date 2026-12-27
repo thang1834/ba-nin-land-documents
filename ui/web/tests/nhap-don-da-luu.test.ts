@@ -10,6 +10,7 @@ import {
   boDongTrongCuoi, CAU_KHONG_FORM, dongCoChu, dongTrong, KHAC_CU, mucMau, NGUON_GOC_DAT_O, NGUON_GOC_NONG_NGHIEP, quenDonNho, taoDon, type MacDinh, type MoDaLuu,
   type PhienDon,
 } from '../src/components/nhap_don/don'
+import { chu } from '../src/ngon-ngu'
 
 const MD: MacDinh = { dia_ban: 't/p', mau: [{ ma: 'dat_o', nhan: 'Đất ở' }], hom_nay: '2026-11-11', dia_chi_thon: ['Thôn A, p, t'], dia_chi_mac_dinh: '',
   loai_dat: { dat_o: [['ONT', 'Đất ở nông thôn']], nn1: [], nnN: [] }, loai_dat_mac_dinh: { dat_o: 'ONT', nn1: '', nnN: '' }, thoi_han: [],
@@ -83,7 +84,7 @@ describe('Nhập đơn — đơn đã lưu (11/11/2026)', () => {
     await t.napMacDinh(false)
     await xa()
     t.f.ho_ten = 'đang gõ'
-    await expect(t.moDaLuu('x')).rejects.toMatchObject({ loi: CAU_KHONG_FORM })
+    await expect(t.moDaLuu('x')).rejects.toMatchObject({ loi: chu(CAU_KHONG_FORM) })
     expect(t.f.ho_ten).toBe('đang gõ')
     expect(t.sua.value).toBeNull()
     const p = t.moDaLuu('y')

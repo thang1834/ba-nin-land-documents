@@ -39,7 +39,7 @@ export function taoNguonChiaGopTrungTam(phienId: () => number | null): NguonChia
     async taiZip(lan, phan) {
       const ve = await trungTam.post<{ duong: string; ten: string; co?: number }>(`${goc()}/${encodeURIComponent(lan.id)}/ve-tai`, { phan: phan.ten })
       const p = await layPhien()
-      if (!p) throw new LoiApi(401, 'chua_dang_nhap', 'Chưa đăng nhập — vào Cài đặt đăng nhập lại rồi bấm Tải ZIP lại.')
+      if (!p) throw new LoiApi(401, 'chua_dang_nhap', chu('rscp.chua_dang_nhap_zip'))
       return { url: p.may_chu + ve.duong, ten: ve.ten, co: ve.co }
     },
     async nap(_phien, bang, ds, tienDo) {
@@ -54,7 +54,7 @@ export function taoNguonChiaGopTrungTam(phienId: () => number | null): NguonChia
           boQua.push(...r.bo_qua)
           cuoi = r
         } catch (e) {
-          const loi = e instanceof LoiApi ? e : new LoiApi(0, 'loi_trinh_duyet', 'Lỗi trên trình duyệt — tải lại trang.')
+          const loi = e instanceof LoiApi ? e : new LoiApi(0, 'loi_trinh_duyet', chu('rscp.loi_trinh_duyet'))
           // file đầu không dùng được mà còn file khác: ghi lại lý do rồi thử file kế (máy chủ chỉ mở lần nạp khi có bảng dùng được)
           if (!cuoi && loi.status === 422 && t !== ds[ds.length - 1]) boQua.push({ ten: t.file.name, ly_do: loi.loi })
           else return { ketQua: cuoi ? [{ ...cuoi, bo_qua: boQua }] : [], quaLon: [], loi, daGui }

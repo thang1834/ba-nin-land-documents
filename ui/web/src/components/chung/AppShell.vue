@@ -37,7 +37,7 @@ import { chonDiaBanDau, chuyenPhienCu, GOC_WEB, khoiDongWeb, napNguoiWeb, nguCan
 import { ganToast } from '../../api/thong-bao'
 import { chayLuu, laPhimHoi, moHopPhim, phimTrang, useBatPhim } from '../../api/phim-trang'
 import { hienPhim, PHIM_CHUNG_K, PHIM_NHAY_TRANG } from '../../api/bang-phim'
-import { datNguCanh, trangCuaDuong, trangThai } from '../../api/trang-thai'
+import { datNguCanh, tenNhomTrang, tenTrang, trangCuaDuong, trangThai } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
 import ChonDiaBanWeb from './ChonDiaBanWeb.vue'
 import DangNhapWeb from './DangNhapWeb.vue'
@@ -46,7 +46,7 @@ import { khongDau } from './chu'
 import { gonChu, type KetQuaTim, nhomKetQua, taoBoTim, TIM_TOI_THIEU } from './tim-toan-cuc'
 import { conViecDo } from './hoi-roi-trang'
 import { ganDongNganTruot, useManHep } from './man-hep'
-import { chu } from '../../ngon-ngu'
+import { chu, dinhDangNgayGio } from '../../ngon-ngu'
 import HopPhimTat from './HopPhimTat.vue'
 import NutNgonNguCheDo from './NutNgonNguCheDo.vue'
 import KhungCho from './KhungCho.vue'
@@ -84,10 +84,10 @@ const nhomTim = computed(() => {
     onSelect: () => { moTim.value = false; p.chay!() } }))
   if (lenh.length) out.push({ id: '_trang_nay', label: chu('vo.trang_nay'), items: lenh })
   for (const t of dsTrang.value) {
-    const muc: MucTim = { label: t.tieu_de, khong_dau: khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan, kbds: hienPhim(PHIM_NHAY_TRANG[t.ma] ?? []) }
+    const muc: MucTim = { label: tenTrang(t), khong_dau: khongDau(tenTrang(t)) + ' ' + khongDau(t.tieu_de), icon: bieuTuong(t.bieu_tuong), to: t.duong_dan, kbds: hienPhim(PHIM_NHAY_TRANG[t.ma] ?? []) }
     const n = out.find(x => x.id === t.nhom)
     if (n) n.items.push(muc)
-    else out.push({ id: t.nhom, label: t.nhom, items: [muc] })
+    else out.push({ id: t.nhom, label: tenNhomTrang(t), items: [muc] })
   }
   return out
 })
@@ -159,7 +159,7 @@ async function khoiDongBanWeb() {
     themTrangCaiDat()                                    // trong app: trang Cài đặt (khối App Bá Nin)
     // chưa có địa bàn nào: người thường dừng ở câu báo; quản trị viên vẫn vào được để thêm xã đầu tiên ở trang Quản trị (17/11/2026)
     if (!web.dsDiaBan.length && !dsTrang.value.some(t => t.ma === 'quan_tri')) {
-      loi.value = CAU_CHUA_CO_DIA_BAN
+      loi.value = chu(CAU_CHUA_CO_DIA_BAN)
       maLoi.value = 403
       return
     }
@@ -188,7 +188,7 @@ async function chuanBiNgoaiTuyen() {
 watch(() => (sanSang.value ? trangThai.nguCanh?.dia_ban ?? '' : ''), ma => { if (ma) void chuanBiNgoaiTuyen() })
 const lucLuu = computed(() => {
   const d = new Date(ngoaiTuyen.luc)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
+  return Number.isNaN(d.getTime()) ? '' : dinhDangNgayGio(d, { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
 })
 
 // hết phiên giữa chừng: bỏ trang đang mở (dữ liệu của phiên cũ); đăng nhập xong (phiên vừa ghi) thì khởi động lại. 18/11/2026: trước đó
@@ -252,7 +252,7 @@ function taiLai() {
       </UEmpty>
       <RouterView v-else-if="sanSang" />
     </main>
-    <HopPhimTat v-if="sanSang" v-model:mo="moHopPhim" :ds-trang="dsTrang" :ten-trang="trang?.tieu_de" />
+    <HopPhimTat v-if="sanSang" v-model:mo="moHopPhim" :ds-trang="dsTrang" :ten-trang="trang ? tenTrang(trang) : undefined" />
     <UModal v-if="coTim" v-model:open="moTim" :title="chu('vo.tim_trang')" :description="chu('vo.tim_trang_mo_ta')"
             :ui="{ content: 'sm:max-w-xl' }">
       <template #content>

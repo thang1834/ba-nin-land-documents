@@ -9,9 +9,8 @@
    nguyên oklch của Tailwind 4) nên không đổi hình. Giữ nguyên tên lớp thay vì đổi sang lớp
    arbitrary rounded-[var(--gtdd-…)]: lớp arbitrary xếp trước lớp đặt tên cùng họ trong CSS
    Tailwind sinh ra, nên chỗ ghi đè bo góc/màu nội bộ của Nuxt UI (UBadge/UButton/UChip…)
-   có thể thua lớp nội bộ và đổi hình. rounded-full (calc(infinity * 1px)) và rounded-none
-   không qua thang theme, giữ nguyên; rounded trần (0.25rem cứng trong tiện ích) đã đổi
-   sang rounded-sm để qua token. */
+   có thể thua lớp nội bộ và đổi hình. rounded trần (0.25rem cứng trong tiện ích) đã đổi
+   sang rounded-sm để qua token; rounded-full/none ánh xạ @theme ở đợt 47. */
 @theme inline {
   --radius-xs: var(--gtdd-bo-goc-2);
   --radius-sm: var(--gtdd-bo-goc-4);
@@ -30,15 +29,593 @@
   --color-neutral-800: var(--gtdd-xam-800);
   --color-neutral-900: var(--gtdd-xam-900);
   --color-neutral-950: var(--gtdd-xam-950);
+  /* Thang mặc định còn lại (#1049 đợt 41): spacing .25rem, cỡ chữ xs–3xl kèm
+     line-height, đậm normal–bold — chép nguyên mặc định Tailwind 4 sang token. */
+  --spacing: var(--gtdd-khoang-0-25-rem);
+  --text-xs: var(--gtdd-co-chu-0-75-rem);
+  --text-xs--line-height: var(--gtdd-khoang-1-rem);
+  --text-sm: var(--gtdd-co-chu-0-875-rem);
+  --text-sm--line-height: var(--gtdd-khoang-1-25-rem);
+  --text-base: var(--gtdd-co-chu-1-rem);
+  --text-base--line-height: var(--gtdd-khoang-1-5-rem);
+  --text-lg: var(--gtdd-co-chu-1-125-rem);
+  --text-lg--line-height: var(--gtdd-khoang-1-75-rem);
+  --text-xl: var(--gtdd-co-chu-1-25-rem);
+  --text-xl--line-height: var(--gtdd-khoang-1-75-rem);
+  --text-2xl: var(--gtdd-co-chu-1-5-rem);
+  --text-2xl--line-height: var(--gtdd-khoang-2-rem);
+  --text-3xl: var(--gtdd-co-chu-1-875-rem);
+  --text-3xl--line-height: var(--gtdd-khoang-2-25-rem);
+  --font-weight-normal: var(--gtdd-dam-400);
+  --font-weight-medium: var(--gtdd-dam-500);
+  --font-weight-semibold: var(--gtdd-dam-600);
+  --font-weight-bold: var(--gtdd-dam-700);
   --shadow-md: var(--gtdd-bong-md);
+  /* Giãn chữ/dòng mặc định còn lại (#1049 đợt 46): tracking-tight/leading-tight chép nguyên Tailwind 4. */
+  --tracking-tight: var(--gtdd-gian-chu-chat);
+  --leading-tight: var(--gtdd-dong-1-25);
+  /* Mặc định còn lại (#1049 đợt 47): rounded-full/none, animate-spin, ease-out
+     chép nguyên Tailwind 4 sang token, giữ nguyên tên lớp. */
+  --radius-full: var(--gtdd-bo-goc-day);
+  --radius-none: var(--gtdd-bo-goc-0);
+  --animate-spin: var(--gtdd-quay);
+  --ease-out: var(--gtdd-di-ra);
+  /* Lưới cột còn lại (#1049 đợt 48): grid-cols-1/2/3/4/5/6/10 ánh xạ sang
+     token --gtdd-luoi-* (1/2/3 có từ đợt 40, 4/5/6/10 khai thêm ở :root),
+     giữ nguyên tên lớp; col-span/row-span/flex-1/shrink-0 không có thang
+     @theme trong Tailwind 4 nên giữ nguyên lớp cấu trúc. */
+  --grid-template-columns-1: var(--gtdd-luoi-1);
+  --grid-template-columns-2: var(--gtdd-luoi-2);
+  --grid-template-columns-3: var(--gtdd-luoi-3);
+  --grid-template-columns-4: var(--gtdd-luoi-4);
+  --grid-template-columns-5: var(--gtdd-luoi-5);
+  --grid-template-columns-6: var(--gtdd-luoi-6);
+  --grid-template-columns-10: var(--gtdd-luoi-10);
+  /* Thang container + phông mono mặc định còn lại (#1049 đợt 49):
+     max-w-sm/md/lg/xl/2xl/3xl/4xl/5xl/6xl và font-mono chép nguyên
+     mặc định Tailwind 4 sang token, giữ nguyên tên lớp. Điểm ngắt
+     sm/md/lg/xl/2xl giữ nguyên: điều kiện @media không nhận var(). */
+  --container-sm: var(--gtdd-khung-chua-sm);
+  --container-md: var(--gtdd-khung-chua-md);
+  --container-lg: var(--gtdd-khung-chua-lg);
+  --container-xl: var(--gtdd-khung-chua-xl);
+  --container-2xl: var(--gtdd-khung-chua-2xl);
+  --container-3xl: var(--gtdd-khung-chua-3xl);
+  --container-4xl: var(--gtdd-khung-chua-4xl);
+  --container-5xl: var(--gtdd-khung-chua-5xl);
+  --container-6xl: var(--gtdd-khung-chua-6xl);
+  --font-mono: var(--gtdd-phong-mono-mac-dinh);
+  /* Mặc định còn lại (#1049 đợt 50): chồng phông sans (preflight +
+     font-sans), đường cong ease-in/ease-in-out và thời lượng/đường
+     cong transition mặc định chép nguyên Tailwind 4 sang token, giữ
+     nguyên tên lớp; lớp nội bộ Nuxt UI dùng transition/ease-in-out
+     nên qua token ở đây thay vì đổi từng template. */
+  --font-sans: var(--gtdd-phong-sans-mac-dinh);
+  --ease-in: var(--gtdd-di-vao);
+  --ease-in-out: var(--gtdd-di-vao-ra);
+  --default-transition-duration: var(--gtdd-thoi-luong-nhanh);
+  --default-transition-timing-function: var(--gtdd-di-vao-ra);
+  /* Thang bóng + nhịp mờ + mờ nền còn lại (#1049 đợt 51):
+     shadow-2xs/xs/sm/lg/xl/2xl/inner (shadow-md đợt 41),
+     animate-pulse và blur-xs/sm (backdrop-blur-xs/sm) chép nguyên
+     mặc định Tailwind 4 sang token, giữ nguyên tên lớp; lớp nội bộ
+     Nuxt UI dùng shadow-lg/xs/sm, animate-pulse, backdrop-blur. */
+  --shadow-2xs: var(--gtdd-bong-2xs);
+  --shadow-xs: var(--gtdd-bong-xs);
+  --shadow-sm: var(--gtdd-bong-sm);
+  --shadow-lg: var(--gtdd-bong-lg);
+  --shadow-xl: var(--gtdd-bong-xl);
+  --shadow-2xl: var(--gtdd-bong-2xl);
+  --shadow-inner: var(--gtdd-bong-trong);
+  --animate-pulse: var(--gtdd-nhip-mo);
+  --blur-xs: var(--gtdd-mo-nen-xs);
+  --blur-sm: var(--gtdd-mo-nen-sm);
+  /* Thang chữ còn lại (#1049 đợt 52): text-4xl…9xl kèm line-height,
+     đậm thin/extralight/light/extrabold/black, tracking
+     tighter/normal/wide/wider/widest và leading
+     none/snug/normal/relaxed/loose chép nguyên mặc định Tailwind 4
+     sang token, giữ nguyên tên lớp; lớp nội bộ Nuxt UI dùng
+     text-4xl/5xl/7xl. leading-normal dùng chung --gtdd-dong-1-5,
+     leading-none/text-5xl…9xl dùng chung --gtdd-dong-1. */
+  --text-4xl: var(--gtdd-co-chu-2-25-rem);
+  --text-4xl--line-height: var(--gtdd-khoang-2-5-rem);
+  --text-5xl: var(--gtdd-co-chu-3-rem);
+  --text-5xl--line-height: var(--gtdd-dong-1);
+  --text-6xl: var(--gtdd-co-chu-3-75-rem);
+  --text-6xl--line-height: var(--gtdd-dong-1);
+  --text-7xl: var(--gtdd-co-chu-4-5-rem);
+  --text-7xl--line-height: var(--gtdd-dong-1);
+  --text-8xl: var(--gtdd-co-chu-6-rem);
+  --text-8xl--line-height: var(--gtdd-dong-1);
+  --text-9xl: var(--gtdd-co-chu-8-rem);
+  --text-9xl--line-height: var(--gtdd-dong-1);
+  --font-weight-thin: var(--gtdd-dam-100);
+  --font-weight-extralight: var(--gtdd-dam-200);
+  --font-weight-light: var(--gtdd-dam-300);
+  --font-weight-extrabold: var(--gtdd-dam-800);
+  --font-weight-black: var(--gtdd-dam-900);
+  --tracking-tighter: var(--gtdd-gian-chu-chat-nhat);
+  --tracking-normal: var(--gtdd-gian-chu-thuong);
+  --tracking-wide: var(--gtdd-gian-chu-rong);
+  --tracking-wider: var(--gtdd-gian-chu-rong-hon);
+  --tracking-widest: var(--gtdd-gian-chu-rong-nhat);
+  --leading-none: var(--gtdd-dong-1);
+  --leading-snug: var(--gtdd-dong-1-375);
+  --leading-normal: var(--gtdd-dong-1-5);
+  --leading-relaxed: var(--gtdd-dong-1-625);
+  --leading-loose: var(--gtdd-dong-2);
+  /* Thang hiệu ứng + container còn lại (#1049 đợt 53):
+     container 3xs/2xs/xs/7xl (max-w-xs lớp nội bộ Nuxt UI dùng),
+     font-serif, animate-ping/bounce, blur-md…3xl,
+     inset-shadow-2xs/xs/sm, drop-shadow-xs…2xl, aspect-video và
+     perspective-* chép nguyên mặc định Tailwind 4 sang token, giữ
+     nguyên tên lớp. ease-linear không có thang @theme (giá trị
+     linear cứng trong tiện ích) nên giữ nguyên. */
+  --container-3xs: var(--gtdd-khung-chua-3xs);
+  --container-2xs: var(--gtdd-khung-chua-2xs);
+  --container-xs: var(--gtdd-khung-chua-xs);
+  --container-7xl: var(--gtdd-khung-chua-7xl);
+  --font-serif: var(--gtdd-phong-serif-mac-dinh);
+  --animate-ping: var(--gtdd-nhip-loang);
+  --animate-bounce: var(--gtdd-nhip-nay);
+  --blur-md: var(--gtdd-mo-nen-md);
+  --blur-lg: var(--gtdd-mo-nen-lg);
+  --blur-xl: var(--gtdd-mo-nen-xl);
+  --blur-2xl: var(--gtdd-mo-nen-2xl);
+  --blur-3xl: var(--gtdd-mo-nen-3xl);
+  --inset-shadow-2xs: var(--gtdd-bong-trong-2xs);
+  --inset-shadow-xs: var(--gtdd-bong-trong-xs);
+  --inset-shadow-sm: var(--gtdd-bong-trong-sm);
+  --drop-shadow-xs: var(--gtdd-bong-do-xs);
+  --drop-shadow-sm: var(--gtdd-bong-do-sm);
+  --drop-shadow-md: var(--gtdd-bong-do-md);
+  --drop-shadow-lg: var(--gtdd-bong-do-lg);
+  --drop-shadow-xl: var(--gtdd-bong-do-xl);
+  --drop-shadow-2xl: var(--gtdd-bong-do-2xl);
+  --aspect-video: var(--gtdd-ti-le-video);
+  --perspective-dramatic: var(--gtdd-phoi-canh-kich-tinh);
+  --perspective-near: var(--gtdd-phoi-canh-gan);
+  --perspective-normal: var(--gtdd-phoi-canh-thuong);
+  --perspective-midrange: var(--gtdd-phoi-canh-trung-binh);
+  --perspective-distant: var(--gtdd-phoi-canh-xa);
+  /* Mặc định còn lại (#1049 đợt 54): bậc neutral 50/300/500/600
+     (đủ thang neutral 50–950, lớp nội bộ Nuxt UI dùng bậc giữa),
+     bóng chữ text-shadow-2xs/xs/sm/md/lg, mặc định trần đã lỗi
+     thời blur/shadow/drop-shadow/rounded và max-w-prose chép
+     nguyên mặc định Tailwind 4 sang token, giữ nguyên tên lớp.
+     blur trần = blur-sm 8px, shadow trần = shadow-sm, rounded
+     trần = rounded-sm 0.25rem nên dùng chung token sẵn có. */
+  --color-neutral-50: var(--gtdd-xam-50);
+  --color-neutral-300: var(--gtdd-xam-300);
+  --color-neutral-500: var(--gtdd-xam-500);
+  --color-neutral-600: var(--gtdd-xam-600);
+  --text-shadow-2xs: var(--gtdd-bong-chu-2xs);
+  --text-shadow-xs: var(--gtdd-bong-chu-xs);
+  --text-shadow-sm: var(--gtdd-bong-chu-sm);
+  --text-shadow-md: var(--gtdd-bong-chu-md);
+  --text-shadow-lg: var(--gtdd-bong-chu-lg);
+  --blur: var(--gtdd-mo-nen-sm);
+  --shadow: var(--gtdd-bong-sm);
+  --drop-shadow: var(--gtdd-bong-do);
+  --radius: var(--gtdd-bo-goc-4);
+  --max-width-prose: var(--gtdd-khung-chua-van-ban);
+  /* Màu biểu đồ Nuxt UI (#1049 đợt 55): --ui-chart-2…6 của Nuxt UI
+     lấy --color-blue/violet/amber/rose/cyan-500 (sáng) và -400
+     (tối) kèm fallback oklch cứng — ánh xạ 10 bậc đó sang token
+     --gtdd-* chép nguyên mặc định Tailwind 4, giữ nguyên tên lớp;
+     bảng màu Tailwind còn lại chưa nơi nào dùng nên giữ nguyên. */
+  --color-blue-400: var(--gtdd-xanh-duong-400);
+  --color-blue-500: var(--gtdd-xanh-duong-500);
+  --color-violet-400: var(--gtdd-tim-400);
+  --color-violet-500: var(--gtdd-tim-500);
+  --color-amber-400: var(--gtdd-ho-phach-400);
+  --color-amber-500: var(--gtdd-ho-phach-500);
+  --color-rose-400: var(--gtdd-hong-400);
+  --color-rose-500: var(--gtdd-hong-500);
+  --color-cyan-400: var(--gtdd-luc-lam-400);
+  --color-cyan-500: var(--gtdd-luc-lam-500);
+  /* Thang lưới + phông mặc định còn lại (#1049 đợt 56): cột
+     grid-cols-7/8/9/11/12/none/subgrid (1–6/10 đợt 48) và hàng
+     grid-rows-1…12/none/subgrid chép nguyên mẫu mặc định Tailwind 4
+     repeat(n, minmax(0, 1fr)) sang token, giữ nguyên tên lớp; phông
+     mặc định preflight (html + code/kbd/samp/pre) trỏ thẳng token
+     phông sans/mono đợt 49/50 thay vì qua --font-* trung gian.
+     col-span/row-span/flex-1/shrink-0 không có thang @theme nên
+     giữ nguyên lớp cấu trúc. */
+  --grid-template-columns-7: var(--gtdd-luoi-7);
+  --grid-template-columns-8: var(--gtdd-luoi-8);
+  --grid-template-columns-9: var(--gtdd-luoi-9);
+  --grid-template-columns-11: var(--gtdd-luoi-11);
+  --grid-template-columns-12: var(--gtdd-luoi-12);
+  --grid-template-columns-none: var(--gtdd-luoi-khong);
+  --grid-template-columns-subgrid: var(--gtdd-luoi-con);
+  --grid-template-rows-1: var(--gtdd-hang-luoi-1);
+  --grid-template-rows-2: var(--gtdd-hang-luoi-2);
+  --grid-template-rows-3: var(--gtdd-hang-luoi-3);
+  --grid-template-rows-4: var(--gtdd-hang-luoi-4);
+  --grid-template-rows-5: var(--gtdd-hang-luoi-5);
+  --grid-template-rows-6: var(--gtdd-hang-luoi-6);
+  --grid-template-rows-7: var(--gtdd-hang-luoi-7);
+  --grid-template-rows-8: var(--gtdd-hang-luoi-8);
+  --grid-template-rows-9: var(--gtdd-hang-luoi-9);
+  --grid-template-rows-10: var(--gtdd-hang-luoi-10);
+  --grid-template-rows-11: var(--gtdd-hang-luoi-11);
+  --grid-template-rows-12: var(--gtdd-hang-luoi-12);
+  --grid-template-rows-none: var(--gtdd-luoi-khong);
+  --grid-template-rows-subgrid: var(--gtdd-luoi-con);
+  --default-font-family: var(--gtdd-phong-sans-mac-dinh);
+  --default-mono-font-family: var(--gtdd-phong-mono-mac-dinh);
+  /* Bảng màu ấm còn lại (#1049 đợt 57): red/orange/yellow/lime đủ
+     bậc 50–950 chép nguyên oklch mặc định Tailwind 4 sang token,
+     giữ nguyên tên lớp; template nhà chưa dùng lớp màu nào trong
+     nhóm này, ánh xạ để thang màu qua token đồng bộ với neutral
+     (đợt 8/54) và màu biểu đồ (đợt 55). Bảng màu còn lại
+     (green/emerald/teal/sky/indigo/purple/fuchsia/pink, xám
+     slate/gray/zinc/stone và taupe/mauve/mist/olive) để đợt sau. */
+  --color-red-50: var(--gtdd-do-50);
+  --color-red-100: var(--gtdd-do-100);
+  --color-red-200: var(--gtdd-do-200);
+  --color-red-300: var(--gtdd-do-300);
+  --color-red-400: var(--gtdd-do-400);
+  --color-red-500: var(--gtdd-do-500);
+  --color-red-600: var(--gtdd-do-600);
+  --color-red-700: var(--gtdd-do-700);
+  --color-red-800: var(--gtdd-do-800);
+  --color-red-900: var(--gtdd-do-900);
+  --color-red-950: var(--gtdd-do-950);
+  --color-orange-50: var(--gtdd-cam-50);
+  --color-orange-100: var(--gtdd-cam-100);
+  --color-orange-200: var(--gtdd-cam-200);
+  --color-orange-300: var(--gtdd-cam-300);
+  --color-orange-400: var(--gtdd-cam-400);
+  --color-orange-500: var(--gtdd-cam-500);
+  --color-orange-600: var(--gtdd-cam-600);
+  --color-orange-700: var(--gtdd-cam-700);
+  --color-orange-800: var(--gtdd-cam-800);
+  --color-orange-900: var(--gtdd-cam-900);
+  --color-orange-950: var(--gtdd-cam-950);
+  --color-yellow-50: var(--gtdd-vang-50);
+  --color-yellow-100: var(--gtdd-vang-100);
+  --color-yellow-200: var(--gtdd-vang-200);
+  --color-yellow-300: var(--gtdd-vang-300);
+  --color-yellow-400: var(--gtdd-vang-400);
+  --color-yellow-500: var(--gtdd-vang-500);
+  --color-yellow-600: var(--gtdd-vang-600);
+  --color-yellow-700: var(--gtdd-vang-700);
+  --color-yellow-800: var(--gtdd-vang-800);
+  --color-yellow-900: var(--gtdd-vang-900);
+  --color-yellow-950: var(--gtdd-vang-950);
+  --color-lime-50: var(--gtdd-chanh-50);
+  --color-lime-100: var(--gtdd-chanh-100);
+  --color-lime-200: var(--gtdd-chanh-200);
+  --color-lime-300: var(--gtdd-chanh-300);
+  --color-lime-400: var(--gtdd-chanh-400);
+  --color-lime-500: var(--gtdd-chanh-500);
+  --color-lime-600: var(--gtdd-chanh-600);
+  --color-lime-700: var(--gtdd-chanh-700);
+  --color-lime-800: var(--gtdd-chanh-800);
+  --color-lime-900: var(--gtdd-chanh-900);
+  --color-lime-950: var(--gtdd-chanh-950);
+  /* Bảng màu xanh còn lại (#1049 đợt 58): green/emerald/teal/sky đủ
+     bậc 50–950 chép nguyên oklch mặc định Tailwind 4 sang token,
+     giữ nguyên tên lớp; template nhà chưa dùng lớp màu nào trong
+     nhóm này, ánh xạ để thang màu qua token đồng bộ với neutral
+     (đợt 8/54), màu biểu đồ (đợt 55) và màu ấm (đợt 57). Bảng màu
+     còn lại (indigo/purple/fuchsia/pink, xám slate/gray/zinc/stone
+     và taupe/mauve/mist/olive) để đợt sau. */
+  --color-green-50: var(--gtdd-xanh-la-50);
+  --color-green-100: var(--gtdd-xanh-la-100);
+  --color-green-200: var(--gtdd-xanh-la-200);
+  --color-green-300: var(--gtdd-xanh-la-300);
+  --color-green-400: var(--gtdd-xanh-la-400);
+  --color-green-500: var(--gtdd-xanh-la-500);
+  --color-green-600: var(--gtdd-xanh-la-600);
+  --color-green-700: var(--gtdd-xanh-la-700);
+  --color-green-800: var(--gtdd-xanh-la-800);
+  --color-green-900: var(--gtdd-xanh-la-900);
+  --color-green-950: var(--gtdd-xanh-la-950);
+  --color-emerald-50: var(--gtdd-ngoc-luc-50);
+  --color-emerald-100: var(--gtdd-ngoc-luc-100);
+  --color-emerald-200: var(--gtdd-ngoc-luc-200);
+  --color-emerald-300: var(--gtdd-ngoc-luc-300);
+  --color-emerald-400: var(--gtdd-ngoc-luc-400);
+  --color-emerald-500: var(--gtdd-ngoc-luc-500);
+  --color-emerald-600: var(--gtdd-ngoc-luc-600);
+  --color-emerald-700: var(--gtdd-ngoc-luc-700);
+  --color-emerald-800: var(--gtdd-ngoc-luc-800);
+  --color-emerald-900: var(--gtdd-ngoc-luc-900);
+  --color-emerald-950: var(--gtdd-ngoc-luc-950);
+  --color-teal-50: var(--gtdd-mong-ket-50);
+  --color-teal-100: var(--gtdd-mong-ket-100);
+  --color-teal-200: var(--gtdd-mong-ket-200);
+  --color-teal-300: var(--gtdd-mong-ket-300);
+  --color-teal-400: var(--gtdd-mong-ket-400);
+  --color-teal-500: var(--gtdd-mong-ket-500);
+  --color-teal-600: var(--gtdd-mong-ket-600);
+  --color-teal-700: var(--gtdd-mong-ket-700);
+  --color-teal-800: var(--gtdd-mong-ket-800);
+  --color-teal-900: var(--gtdd-mong-ket-900);
+  --color-teal-950: var(--gtdd-mong-ket-950);
+  --color-sky-50: var(--gtdd-xanh-troi-50);
+  --color-sky-100: var(--gtdd-xanh-troi-100);
+  --color-sky-200: var(--gtdd-xanh-troi-200);
+  --color-sky-300: var(--gtdd-xanh-troi-300);
+  --color-sky-400: var(--gtdd-xanh-troi-400);
+  --color-sky-500: var(--gtdd-xanh-troi-500);
+  --color-sky-600: var(--gtdd-xanh-troi-600);
+  --color-sky-700: var(--gtdd-xanh-troi-700);
+  --color-sky-800: var(--gtdd-xanh-troi-800);
+  --color-sky-900: var(--gtdd-xanh-troi-900);
+  --color-sky-950: var(--gtdd-xanh-troi-950);
+  /* Bảng màu tím/hồng còn lại (#1049 đợt 59): indigo/purple/fuchsia/pink
+     đủ bậc 50–950 chép nguyên oklch mặc định Tailwind 4 sang token,
+     giữ nguyên tên lớp; template nhà chưa dùng lớp màu nào trong
+     nhóm này, ánh xạ để thang màu qua token đồng bộ với neutral
+     (đợt 8/54), màu biểu đồ (đợt 55), màu ấm (đợt 57) và màu xanh
+     (đợt 58). Bảng màu còn lại (xám slate/gray/zinc/stone và
+     taupe/mauve/mist/olive) để đợt sau. */
+  --color-indigo-50: var(--gtdd-xanh-tim-50);
+  --color-indigo-100: var(--gtdd-xanh-tim-100);
+  --color-indigo-200: var(--gtdd-xanh-tim-200);
+  --color-indigo-300: var(--gtdd-xanh-tim-300);
+  --color-indigo-400: var(--gtdd-xanh-tim-400);
+  --color-indigo-500: var(--gtdd-xanh-tim-500);
+  --color-indigo-600: var(--gtdd-xanh-tim-600);
+  --color-indigo-700: var(--gtdd-xanh-tim-700);
+  --color-indigo-800: var(--gtdd-xanh-tim-800);
+  --color-indigo-900: var(--gtdd-xanh-tim-900);
+  --color-indigo-950: var(--gtdd-xanh-tim-950);
+  --color-purple-50: var(--gtdd-tia-50);
+  --color-purple-100: var(--gtdd-tia-100);
+  --color-purple-200: var(--gtdd-tia-200);
+  --color-purple-300: var(--gtdd-tia-300);
+  --color-purple-400: var(--gtdd-tia-400);
+  --color-purple-500: var(--gtdd-tia-500);
+  --color-purple-600: var(--gtdd-tia-600);
+  --color-purple-700: var(--gtdd-tia-700);
+  --color-purple-800: var(--gtdd-tia-800);
+  --color-purple-900: var(--gtdd-tia-900);
+  --color-purple-950: var(--gtdd-tia-950);
+  --color-fuchsia-50: var(--gtdd-van-anh-50);
+  --color-fuchsia-100: var(--gtdd-van-anh-100);
+  --color-fuchsia-200: var(--gtdd-van-anh-200);
+  --color-fuchsia-300: var(--gtdd-van-anh-300);
+  --color-fuchsia-400: var(--gtdd-van-anh-400);
+  --color-fuchsia-500: var(--gtdd-van-anh-500);
+  --color-fuchsia-600: var(--gtdd-van-anh-600);
+  --color-fuchsia-700: var(--gtdd-van-anh-700);
+  --color-fuchsia-800: var(--gtdd-van-anh-800);
+  --color-fuchsia-900: var(--gtdd-van-anh-900);
+  --color-fuchsia-950: var(--gtdd-van-anh-950);
+  --color-pink-50: var(--gtdd-phan-hong-50);
+  --color-pink-100: var(--gtdd-phan-hong-100);
+  --color-pink-200: var(--gtdd-phan-hong-200);
+  --color-pink-300: var(--gtdd-phan-hong-300);
+  --color-pink-400: var(--gtdd-phan-hong-400);
+  --color-pink-500: var(--gtdd-phan-hong-500);
+  --color-pink-600: var(--gtdd-phan-hong-600);
+  --color-pink-700: var(--gtdd-phan-hong-700);
+  --color-pink-800: var(--gtdd-phan-hong-800);
+  --color-pink-900: var(--gtdd-phan-hong-900);
+  --color-pink-950: var(--gtdd-phan-hong-950);
+  /* Bảng màu xám còn lại (#1049 đợt 60): slate/gray/zinc/stone
+     đủ bậc 50–950 chép nguyên oklch mặc định Tailwind 4 sang token,
+     giữ nguyên tên lớp; template nhà chưa dùng lớp màu nào trong
+     nhóm này, ánh xạ để thang màu qua token đồng bộ với neutral
+     (đợt 8/54), màu biểu đồ (đợt 55), màu ấm (đợt 57), màu xanh
+     (đợt 58) và màu tím/hồng (đợt 59). Bảng màu còn lại
+     (taupe/mauve/mist/olive) để đợt sau. */
+  --color-slate-50: var(--gtdd-da-phien-50);
+  --color-slate-100: var(--gtdd-da-phien-100);
+  --color-slate-200: var(--gtdd-da-phien-200);
+  --color-slate-300: var(--gtdd-da-phien-300);
+  --color-slate-400: var(--gtdd-da-phien-400);
+  --color-slate-500: var(--gtdd-da-phien-500);
+  --color-slate-600: var(--gtdd-da-phien-600);
+  --color-slate-700: var(--gtdd-da-phien-700);
+  --color-slate-800: var(--gtdd-da-phien-800);
+  --color-slate-900: var(--gtdd-da-phien-900);
+  --color-slate-950: var(--gtdd-da-phien-950);
+  --color-gray-50: var(--gtdd-xam-tro-50);
+  --color-gray-100: var(--gtdd-xam-tro-100);
+  --color-gray-200: var(--gtdd-xam-tro-200);
+  --color-gray-300: var(--gtdd-xam-tro-300);
+  --color-gray-400: var(--gtdd-xam-tro-400);
+  --color-gray-500: var(--gtdd-xam-tro-500);
+  --color-gray-600: var(--gtdd-xam-tro-600);
+  --color-gray-700: var(--gtdd-xam-tro-700);
+  --color-gray-800: var(--gtdd-xam-tro-800);
+  --color-gray-900: var(--gtdd-xam-tro-900);
+  --color-gray-950: var(--gtdd-xam-tro-950);
+  --color-zinc-50: var(--gtdd-kem-50);
+  --color-zinc-100: var(--gtdd-kem-100);
+  --color-zinc-200: var(--gtdd-kem-200);
+  --color-zinc-300: var(--gtdd-kem-300);
+  --color-zinc-400: var(--gtdd-kem-400);
+  --color-zinc-500: var(--gtdd-kem-500);
+  --color-zinc-600: var(--gtdd-kem-600);
+  --color-zinc-700: var(--gtdd-kem-700);
+  --color-zinc-800: var(--gtdd-kem-800);
+  --color-zinc-900: var(--gtdd-kem-900);
+  --color-zinc-950: var(--gtdd-kem-950);
+  --color-stone-50: var(--gtdd-da-50);
+  --color-stone-100: var(--gtdd-da-100);
+  --color-stone-200: var(--gtdd-da-200);
+  --color-stone-300: var(--gtdd-da-300);
+  --color-stone-400: var(--gtdd-da-400);
+  --color-stone-500: var(--gtdd-da-500);
+  --color-stone-600: var(--gtdd-da-600);
+  --color-stone-700: var(--gtdd-da-700);
+  --color-stone-800: var(--gtdd-da-800);
+  --color-stone-900: var(--gtdd-da-900);
+  --color-stone-950: var(--gtdd-da-950);
+  /* Bảng màu còn lại cuối cùng (#1049 đợt 61): taupe/mauve/mist/olive
+     đủ bậc 50–950 chép nguyên oklch mặc định Tailwind 4 sang token,
+     giữ nguyên tên lớp; template nhà chưa dùng lớp màu nào trong
+     nhóm này, ánh xạ để thang màu qua token đồng bộ với neutral
+     (đợt 8/54), màu biểu đồ (đợt 55), màu ấm (đợt 57), màu xanh
+     (đợt 58), màu tím/hồng (đợt 59) và màu xám (đợt 60). Đây là
+     4 họ màu cuối của bảng màu mặc định Tailwind 4. */
+  --color-taupe-50: var(--gtdd-nau-xam-50);
+  --color-taupe-100: var(--gtdd-nau-xam-100);
+  --color-taupe-200: var(--gtdd-nau-xam-200);
+  --color-taupe-300: var(--gtdd-nau-xam-300);
+  --color-taupe-400: var(--gtdd-nau-xam-400);
+  --color-taupe-500: var(--gtdd-nau-xam-500);
+  --color-taupe-600: var(--gtdd-nau-xam-600);
+  --color-taupe-700: var(--gtdd-nau-xam-700);
+  --color-taupe-800: var(--gtdd-nau-xam-800);
+  --color-taupe-900: var(--gtdd-nau-xam-900);
+  --color-taupe-950: var(--gtdd-nau-xam-950);
+  --color-mauve-50: var(--gtdd-tim-khoi-50);
+  --color-mauve-100: var(--gtdd-tim-khoi-100);
+  --color-mauve-200: var(--gtdd-tim-khoi-200);
+  --color-mauve-300: var(--gtdd-tim-khoi-300);
+  --color-mauve-400: var(--gtdd-tim-khoi-400);
+  --color-mauve-500: var(--gtdd-tim-khoi-500);
+  --color-mauve-600: var(--gtdd-tim-khoi-600);
+  --color-mauve-700: var(--gtdd-tim-khoi-700);
+  --color-mauve-800: var(--gtdd-tim-khoi-800);
+  --color-mauve-900: var(--gtdd-tim-khoi-900);
+  --color-mauve-950: var(--gtdd-tim-khoi-950);
+  --color-mist-50: var(--gtdd-suong-mu-50);
+  --color-mist-100: var(--gtdd-suong-mu-100);
+  --color-mist-200: var(--gtdd-suong-mu-200);
+  --color-mist-300: var(--gtdd-suong-mu-300);
+  --color-mist-400: var(--gtdd-suong-mu-400);
+  --color-mist-500: var(--gtdd-suong-mu-500);
+  --color-mist-600: var(--gtdd-suong-mu-600);
+  --color-mist-700: var(--gtdd-suong-mu-700);
+  --color-mist-800: var(--gtdd-suong-mu-800);
+  --color-mist-900: var(--gtdd-suong-mu-900);
+  --color-mist-950: var(--gtdd-suong-mu-950);
+  --color-olive-50: var(--gtdd-xanh-reu-50);
+  --color-olive-100: var(--gtdd-xanh-reu-100);
+  --color-olive-200: var(--gtdd-xanh-reu-200);
+  --color-olive-300: var(--gtdd-xanh-reu-300);
+  --color-olive-400: var(--gtdd-xanh-reu-400);
+  --color-olive-500: var(--gtdd-xanh-reu-500);
+  --color-olive-600: var(--gtdd-xanh-reu-600);
+  --color-olive-700: var(--gtdd-xanh-reu-700);
+  --color-olive-800: var(--gtdd-xanh-reu-800);
+  --color-olive-900: var(--gtdd-xanh-reu-900);
+  --color-olive-950: var(--gtdd-xanh-reu-950);
+  /* Hoàn thiện màu biểu đồ (#1049 đợt 62): blue/violet/amber/rose/cyan
+     mới ánh xạ bậc 400/500 ở đợt 55 — bổ sung 45 bậc còn lại
+     (50/100/200/300/600/700/800/900/950) chép nguyên oklch mặc định
+     Tailwind 4 sang token sẵn có của từng họ, giữ nguyên tên lớp;
+     template nhà chưa dùng lớp màu nào trong nhóm này. Sau đợt này
+     toàn bộ họ màu mặc định Tailwind 4 đã qua token đủ bậc 50–950. */
+  --color-blue-50: var(--gtdd-xanh-duong-50);
+  --color-blue-100: var(--gtdd-xanh-duong-100);
+  --color-blue-200: var(--gtdd-xanh-duong-200);
+  --color-blue-300: var(--gtdd-xanh-duong-300);
+  --color-blue-600: var(--gtdd-xanh-duong-600);
+  --color-blue-700: var(--gtdd-xanh-duong-700);
+  --color-blue-800: var(--gtdd-xanh-duong-800);
+  --color-blue-900: var(--gtdd-xanh-duong-900);
+  --color-blue-950: var(--gtdd-xanh-duong-950);
+  --color-violet-50: var(--gtdd-tim-50);
+  --color-violet-100: var(--gtdd-tim-100);
+  --color-violet-200: var(--gtdd-tim-200);
+  --color-violet-300: var(--gtdd-tim-300);
+  --color-violet-600: var(--gtdd-tim-600);
+  --color-violet-700: var(--gtdd-tim-700);
+  --color-violet-800: var(--gtdd-tim-800);
+  --color-violet-900: var(--gtdd-tim-900);
+  --color-violet-950: var(--gtdd-tim-950);
+  --color-amber-50: var(--gtdd-ho-phach-50);
+  --color-amber-100: var(--gtdd-ho-phach-100);
+  --color-amber-200: var(--gtdd-ho-phach-200);
+  --color-amber-300: var(--gtdd-ho-phach-300);
+  --color-amber-600: var(--gtdd-ho-phach-600);
+  --color-amber-700: var(--gtdd-ho-phach-700);
+  --color-amber-800: var(--gtdd-ho-phach-800);
+  --color-amber-900: var(--gtdd-ho-phach-900);
+  --color-amber-950: var(--gtdd-ho-phach-950);
+  --color-rose-50: var(--gtdd-hong-50);
+  --color-rose-100: var(--gtdd-hong-100);
+  --color-rose-200: var(--gtdd-hong-200);
+  --color-rose-300: var(--gtdd-hong-300);
+  --color-rose-600: var(--gtdd-hong-600);
+  --color-rose-700: var(--gtdd-hong-700);
+  --color-rose-800: var(--gtdd-hong-800);
+  --color-rose-900: var(--gtdd-hong-900);
+  --color-rose-950: var(--gtdd-hong-950);
+  --color-cyan-50: var(--gtdd-luc-lam-50);
+  --color-cyan-100: var(--gtdd-luc-lam-100);
+  --color-cyan-200: var(--gtdd-luc-lam-200);
+  --color-cyan-300: var(--gtdd-luc-lam-300);
+  --color-cyan-600: var(--gtdd-luc-lam-600);
+  --color-cyan-700: var(--gtdd-luc-lam-700);
+  --color-cyan-800: var(--gtdd-luc-lam-800);
+  --color-cyan-900: var(--gtdd-luc-lam-900);
+  --color-cyan-950: var(--gtdd-luc-lam-950);
+  /* Mặc định phông còn lại + rà soát cuối (#1049 đợt 63): đặc trưng/
+     biến thể phông mặc định của preflight (html + code/kbd/samp/pre)
+     trỏ thẳng token --gtdd-dac-trung-phong-mac-dinh/
+     --gtdd-bien-the-phong-mac-dinh (giá trị normal, đúng mặc định
+     Tailwind 4 khi chưa khai --font-*--font-feature-settings).
+     Đối chiếu theme.css của Tailwind 4 với khối @theme này: 419 biến
+     mặc định, 414 biến đã qua token; chỉ còn 5 điểm ngắt
+     --breakpoint-sm/md/lg/xl/2xl (40/48/64/80/96rem) giữ nguyên vì
+     điều kiện @media không nhận var(). Lớp cấu trúc
+     col-span/row-span/col-start/row-start/flex-1/flex-none/
+     shrink/grow và ease-linear không có thang @theme nên giữ nguyên
+     tên lớp (kiểm kê khoá ở tests/ui-token.test.ts đợt 63). */
+  --default-font-feature-settings: var(--gtdd-dac-trung-phong-mac-dinh);
+  --default-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);
+  --default-mono-font-feature-settings: var(--gtdd-dac-trung-phong-mac-dinh);
+  --default-mono-font-variation-settings: var(--gtdd-bien-the-phong-mac-dinh);
+  /* Rà soát cuối điểm ngắt (#1049 đợt 64): đã thử ánh xạ 5
+     --breakpoint-* sang token --gtdd-diem-ngat-* và build thật —
+     Tailwind sinh @media (width >= var(--gtdd-diem-ngat-sm)) không
+     hợp lệ, LightningCSS báo Unexpected token Function("var") và
+     build đỏ. Điều kiện @media/@container của CSS không nhận var()
+     nên 5 điểm ngắt mặc định (40/48/64/80/96rem) là ngoại lệ duy
+     nhất còn lại của theme.css; biến thể sm/md/lg/xl/max-* và các
+     @media/@container cứng trong src được kiểm kê khoá ở
+     tests/ui-token.test.ts đợt 64 để xét tiêu chí đóng #1049. */
   --shadow-toast: var(--gtdd-bong-toast);   /* bóng thẻ thông báo nổi (vite.config.ts, đợt 9) */
+}
+
+/* animate-spin qua token --gtdd-quay (#1049 đợt 47): Tailwind không còn tự
+   sinh @keyframes spin khi giá trị đi qua var(), khai đúng mặc định cũ.
+   Giá trị trong thân keyframes qua token ở đợt 67; mốc phần trăm của
+   selector giữ literal vì selector @keyframes không nhận var(). */
+@keyframes spin {
+  to { transform: rotate(var(--gtdd-xoay-360)); }
+}
+
+/* animate-pulse qua token --gtdd-nhip-mo (#1049 đợt 51): như spin ở
+   trên, Tailwind không tự sinh @keyframes pulse khi giá trị qua var(). */
+@keyframes pulse {
+  50% { opacity: var(--gtdd-do-mo-50); }
+}
+
+/* animate-ping/bounce qua token --gtdd-nhip-loang/--gtdd-nhip-nay
+   (#1049 đợt 53): như spin/pulse ở trên, Tailwind không tự sinh
+   @keyframes khi giá trị qua var(), khai đúng mặc định cũ. */
+@keyframes ping {
+  75%, 100% { transform: scale(var(--gtdd-phong-loang-2)); opacity: var(--gtdd-do-mo-0); }
+}
+
+@keyframes bounce {
+  0%, 100% {
+    transform: translateY(var(--gtdd-nay-doc));
+    animation-timing-function: var(--gtdd-nay-xuong);
+  }
+  50% {
+    transform: none;
+    animation-timing-function: var(--gtdd-di-ra);
+  }
 }
 
 /* Kiểu ChatGPT đen / trắng / xám (01-vo-ung-dung.md mục 9, đã xoá 17/12/2026 — người dùng chốt 03–04/11/2026): không màu nhấn, nút viên thuốc,
    ô và khung bo 12 px, sáng/tối theo hệ thống hoặc chọn tay (#1047). Phông hệ thống (không tải phông từ mạng). */
 :root {
   --ui-primary: var(--gtdd-chinh);
-  --ui-radius: 0.375rem;                 /* rounded-lg của Nuxt UI = 2 × = 12 px */
+  --ui-radius: var(--gtdd-bo-goc-ui);    /* rounded-lg của Nuxt UI = 2 × = 12 px */
   --ui-bg: var(--gtdd-nen);
   --ui-text: var(--gtdd-chu);
   --ui-border: var(--gtdd-vien);
@@ -47,15 +624,15 @@
      #3b82f6) chỉ đạt 3,3–4,4 : 1 trên nền trắng/nền phụ; đậm thêm một bậc cùng họ màu (#1047, giữ ý nghĩa) để
      subtle ≥ 5,4 : 1 trên trắng, ≥ 4,9 : 1 trên nền phụ, solid chữ trắng ≥ 6,4 : 1 (tests/chip-trang-thai-1047.test.ts).
      UAlert/UProgressGroup dùng chung biến này nên cũng đậm theo. Không thêm màu nhấn mới. */
-  --ui-success: #166534;
-  --ui-warning: #92400e;
-  --ui-error: #b91c1c;
-  --ui-info: #1d4ed8;
+  --ui-success: var(--gtdd-mau-thanh-cong);
+  --ui-warning: var(--gtdd-mau-canh-bao);
+  --ui-error: var(--gtdd-mau-loi);
+  --ui-info: var(--gtdd-mau-thong-tin);
   /* Chữ phụ của Nuxt UI (text-muted: mô tả, nhãn phụ; text-dimmed: chữ gợi ý và biểu tượng trong ô nhập) — mặc định neutral-500 / 400
      dưới 4,5 : 1 trên nền xám nhạt / nền trắng (28/11/2026): muted dùng chung màu chữ phụ, dimmed là xám nhạt nhất còn đạt 4,5 : 1
      trên nền trắng. */
   --ui-text-muted: var(--gtdd-chu-phu);
-  --ui-text-dimmed: #767676;
+  --ui-text-dimmed: var(--gtdd-chu-mo);
 
   --gtdd-chinh: #0d0d0d;
   --gtdd-nen: #ffffff;
@@ -67,6 +644,14 @@
   --gtdd-muc-re: #ececec;
   --gtdd-muc-mo: #e6e6e6;
   --gtdd-chu-phu: #6b6b6b;                /* ≥ 4,5 : 1 trên nền trắng, nền phụ, thanh bên, mục rê chuột (tests/kha-nang-truy-cap.test.ts) */
+  /* Token cho biến --ui-* còn lại của Nuxt UI (#1049 đợt 42): bo góc + màu trạng thái + chữ mờ,
+     giá trị chép nguyên trạng đang dùng, bản tối khai ở khối .dark; --ui-* chỉ còn alias sang đây. */
+  --gtdd-bo-goc-ui: 0.375rem;
+  --gtdd-mau-thanh-cong: #166534;
+  --gtdd-mau-canh-bao: #92400e;
+  --gtdd-mau-loi: #b91c1c;
+  --gtdd-mau-thong-tin: #1d4ed8;
+  --gtdd-chu-mo: #767676;
   --gtdd-bieu-tuong: #5d5d5d;
   --gtdd-nhan-noi: #1f2937;               /* nền gợi ý nổi (tooltip, vite.config.ts) */
   --gtdd-chu-nhan-noi: #fff;              /* chữ trên nền gợi ý nổi (đợt 9) */
@@ -123,7 +708,7 @@
      gợi ý nhập đơn 420px, nhãn bản đồ 232px; hộp bản đồ 230px, ô số 110px, ô lưới 7rem,
      danh sách ô chọn 12rem, nhãn ảnh 64px, số cột ngày 22px, số ảnh chụp 20px, ô nhập
      nhiều 56px, ô bảng hướng dẫn 7.5em — giá trị chép nguyên trạng, một giá trị hai chế độ.
-     min-width: 0/% , breakpoint media/container và thang Tailwind max-w-*/min-w-* giữ nguyên. */
+     min-width: 0/% , breakpoint media/container và thang Tailwind max-w-* / min-w-* giữ nguyên. */
   --gtdd-the-dang-nhap-rong-toi-da: 400px;
   --gtdd-trang-chup-rong-toi-da: 520px;
   --gtdd-goi-y-nhap-don-rong-toi-da: 420px;
@@ -237,7 +822,7 @@
   --gtdd-do-mo-60: 0.6;
   --gtdd-do-mo-75: .75;
   /* Độ dày viền/outline (#1049 đợt 22): bổ sung 1.5px vào thang
-     --gtdd-khoang-* cho border/border-*/border-width/outline/
+     --gtdd-khoang-* cho border / border-* / border-width/outline/
      outline-offset — giá trị chép nguyên trạng, một giá trị hai chế độ.
      Viền 0/none, bo góc và mm in ấn giữ nguyên. */
   --gtdd-khoang-1-5: 1.5px;
@@ -265,6 +850,20 @@
   --gtdd-khoang-232: 232px;
   --gtdd-khoang-270: 270px;
   --gtdd-khoang-300: 300px;
+  /* Toast ở vite.config.ts (#1049 đợt 65): bề rộng thẻ 356px, trần
+     92vw và cỡ chữ tiêu đề 13.5px qua token, giá trị chép nguyên
+     trạng, một giá trị hai chế độ; biểu tượng 18px dùng lại
+     --gtdd-khoang-18 sẵn có. */
+  --gtdd-khoang-356: 356px;
+  --gtdd-khoang-92-vw: 92vw;
+  --gtdd-co-chu-13-5: 13.5px;
+  /* Khung trang đo bảng scripts/do-bang (#1049 đợt 66): trang đo
+     ngoài src nhưng đã nạp main.css, còn chiều cao khung lưới
+     620px và bề rộng khung đo 1400px viết thẳng trong inline style
+     — qua token, giá trị chép nguyên trạng để số đo so được với
+     các lượt trước, một giá trị hai chế độ. */
+  --gtdd-khoang-620: 620px;
+  --gtdd-khoang-1400: 1400px;
   /* Chiều cao dòng/bóng/flex-basis + cỡ chữ font shorthand (#1049 đợt 24):
      bổ sung cỡ chữ 9/11px vào thang --gtdd-co-chu-* và âm 1/3px vào thang
      --gtdd-khoang-* cho line-height/box-shadow/flex-basis/font — giá trị
@@ -296,6 +895,17 @@
   --gtdd-khoang-10-rem: 10rem;
   --gtdd-khoang-13-rem: 13rem;
   --gtdd-khoang-15-rem: 15rem;
+  /* Cỡ chữ rem thang Tailwind (#1049 đợt 41) + khoảng rem line-height/spacing. */
+  --gtdd-co-chu-0-75-rem: .75rem;
+  --gtdd-co-chu-0-875-rem: .875rem;
+  --gtdd-co-chu-1-rem: 1rem;
+  --gtdd-co-chu-1-125-rem: 1.125rem;
+  --gtdd-co-chu-1-5-rem: 1.5rem;
+  --gtdd-co-chu-1-875-rem: 1.875rem;
+  --gtdd-khoang-0-25-rem: .25rem;
+  --gtdd-khoang-1-25-rem: 1.25rem;
+  --gtdd-khoang-1-75-rem: 1.75rem;
+  --gtdd-khoang-2-25-rem: 2.25rem;
   --gtdd-co-chu-1-1-rem: 1.1rem;
   --gtdd-co-chu-1-25-rem: 1.25rem;
   --gtdd-co-chu-1-4-rem: 1.4rem;
@@ -407,11 +1017,28 @@
   --gtdd-luoi-1: minmax(0, var(--gtdd-phan-1));
   --gtdd-luoi-2: repeat(2, minmax(0, var(--gtdd-phan-1)));
   --gtdd-luoi-3: repeat(3, minmax(0, var(--gtdd-phan-1)));
+  /* Lưới 4/5/6/10 cột (#1049 đợt 48): cùng mẫu repeat/minmax cho
+     grid-cols-4/5/6/10 qua @theme, giá trị chép nguyên mặc định Tailwind 4. */
+  --gtdd-luoi-4: repeat(4, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-5: repeat(5, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-6: repeat(6, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-10: repeat(10, minmax(0, var(--gtdd-phan-1)));
   --gtdd-luoi-3-deu: repeat(3, var(--gtdd-phan-1));
   --gtdd-luoi-lich-su: var(--gtdd-khoang-10-rem) minmax(0, var(--gtdd-phan-1)) auto;
   --gtdd-luoi-tu-dong: auto auto;
   --gtdd-khoang-4-5-rem: 4.5rem;
   --gtdd-thoi-luong-giam-chuyen-dong: .01ms;
+  /* Điểm ngắt @media/@container (#1049 đợt 44): điều kiện CSS không nhận
+     var() nên literal ở từng luật giữ nguyên; token dưới đây là mốc tham
+     chiếu một chỗ (màn hẹp 859, hướng dẫn 1023, khung form Nhập đơn
+     440/520/640) và test ui-token khoá kiểm kê literal khớp đúng các mốc
+     này — đổi điểm ngắt phải đổi cả token, luật và test. MOC_HEP ở
+     chung/man-hep.ts dùng cùng mốc 859 cho matchMedia. */
+  --gtdd-diem-ngat-man-hep: 859px;
+  --gtdd-diem-ngat-huong-dan: 1023px;
+  --gtdd-diem-ngat-form-nho: 440px;
+  --gtdd-diem-ngat-form-vua: 520px;
+  --gtdd-diem-ngat-form-lon: 640px;
   /* Góc/tỉ lệ/nét còn lại (#1049 đợt 32): quay ký toàn màn + gradient thước in 90deg, tỉ lệ ô ảnh 3/4,
      khung ký 3/1, nét SVG biểu tượng bản đồ/chấm ảnh 2 — giá trị chép nguyên trạng, một giá trị hai chế độ. */
   --gtdd-goc-90: 90deg;
@@ -442,7 +1069,7 @@
      filter nền bản đồ chế độ tối, stroke-dasharray nét vẽ chấm ảnh và
      order -1 khối trái SplitPane sang token — giá trị chép nguyên trạng,
      một giá trị hai chế độ. flex kèm var() bề rộng, flex none/auto,
-     flex-shrink 0 và lớp Tailwind flex-*/col-span-* giữ nguyên. */
+     flex-shrink 0 và lớp Tailwind flex-* / col-span-* giữ nguyên. */
   --gtdd-gian-1: 1;
   --gtdd-gian-day: 1 1 0;
   --gtdd-gian-tu-nhien: 1 1 auto;
@@ -458,7 +1085,7 @@
      flex 1 1 kèm token bề rộng 56, flex-shrink 0 và opacity 0/1 sang
      token — giá trị chép nguyên trạng, một giá trị hai chế độ.
      flex 0 0 kèm biến cục bộ --dl-rong (CotTheoNgay) và lớp Tailwind
-     flex-*/opacity-* giữ nguyên. */
+     flex-* / opacity-* giữ nguyên. */
   --gtdd-khong-gian: none;
   --gtdd-gian-56: 1 1 var(--gtdd-khoang-56);
   --gtdd-khong-co: 0;
@@ -551,6 +1178,443 @@
   --gtdd-tang-huong-dan-nav: 5;
   --gtdd-tang-nhap-don-nam: 3;
   --gtdd-tang-nhap-don-nut: 2;
+  /* Lớp Tailwind bare-value còn lại (#1049 đợt 46): z-10 gợi ý thanh công cụ ảnh,
+     z-60 hộp ký toàn màn, rotate-180 biểu tượng mở rộng, ring-0/2 vòng avatar/listbox,
+     tracking-tight/leading-tight — giá trị chép nguyên mặc định Tailwind 4, một giá trị hai chế độ. */
+  --gtdd-tang-goi-y-anh: 10;
+  --gtdd-tang-ky-toan-man: 60;
+  --gtdd-xoay-180: 180deg;
+  --gtdd-vong-0: 0px;
+  --gtdd-vong-2: 2px;
+  --gtdd-gian-chu-chat: -0.025em;
+  --gtdd-dong-1-25: 1.25;
+  /* Mặc định Tailwind còn lại (#1049 đợt 47): bo góc đầy/không, quay chờ,
+     đường cong ease-out, cắt 2 dòng — giá trị chép nguyên mặc định cũ. */
+  --gtdd-bo-goc-day: calc(infinity * 1px);
+  --gtdd-bo-goc-0: 0px;
+  --gtdd-quay: spin 1s linear infinite;
+  --gtdd-di-ra: cubic-bezier(0, 0, 0.2, 1);
+  --gtdd-cat-dong-2: 2;
+  /* Thang container + phông mono mặc định (#1049 đợt 49): bề rộng
+     max-w-sm…6xl và chồng phông font-mono chép nguyên Tailwind 4. */
+  --gtdd-khung-chua-sm: 24rem;
+  --gtdd-khung-chua-md: 28rem;
+  --gtdd-khung-chua-lg: 32rem;
+  --gtdd-khung-chua-xl: 36rem;
+  --gtdd-khung-chua-2xl: 42rem;
+  --gtdd-khung-chua-3xl: 48rem;
+  --gtdd-khung-chua-4xl: 56rem;
+  --gtdd-khung-chua-5xl: 64rem;
+  --gtdd-khung-chua-6xl: 72rem;
+  --gtdd-phong-mono-mac-dinh: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  /* Phông sans + đường cong chuyển động mặc định (#1049 đợt 50):
+     chồng phông sans và ease-in/ease-in-out chép nguyên Tailwind 4;
+     thời lượng transition mặc định 150ms dùng chung
+     --gtdd-thoi-luong-nhanh đã khai ở trên. */
+  --gtdd-phong-sans-mac-dinh: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+  --gtdd-di-vao: cubic-bezier(0.4, 0, 1, 1);
+  --gtdd-di-vao-ra: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Thang bóng + nhịp mờ + mờ nền mặc định (#1049 đợt 51): chép
+     nguyên Tailwind 4 (shadow-md đã có --gtdd-bong-md ở trên). */
+  --gtdd-bong-2xs: 0 1px rgb(0 0 0 / 0.05);
+  --gtdd-bong-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --gtdd-bong-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --gtdd-bong-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --gtdd-bong-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+  --gtdd-bong-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+  --gtdd-bong-trong: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
+  --gtdd-nhip-mo: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --gtdd-mo-nen-xs: 4px;
+  --gtdd-mo-nen-sm: 8px;
+  /* Thang chữ mặc định còn lại (#1049 đợt 52): chép nguyên Tailwind 4
+     (text-xs…3xl, đậm 400–700, tracking-tight, leading-tight đã có
+     token ở trên; leading-normal dùng chung --gtdd-dong-1-5). */
+  --gtdd-co-chu-2-25-rem: 2.25rem;
+  --gtdd-khoang-2-5-rem: 2.5rem;
+  --gtdd-co-chu-3-rem: 3rem;
+  --gtdd-co-chu-3-75-rem: 3.75rem;
+  --gtdd-co-chu-4-5-rem: 4.5rem;
+  --gtdd-co-chu-6-rem: 6rem;
+  --gtdd-co-chu-8-rem: 8rem;
+  --gtdd-dong-1: 1;
+  --gtdd-dam-100: 100;
+  --gtdd-dam-200: 200;
+  --gtdd-dam-300: 300;
+  --gtdd-dam-800: 800;
+  --gtdd-dam-900: 900;
+  --gtdd-gian-chu-chat-nhat: -0.05em;
+  --gtdd-gian-chu-thuong: 0em;
+  --gtdd-gian-chu-rong: 0.025em;
+  --gtdd-gian-chu-rong-hon: 0.05em;
+  --gtdd-gian-chu-rong-nhat: 0.1em;
+  --gtdd-dong-1-375: 1.375;
+  --gtdd-dong-1-625: 1.625;
+  --gtdd-dong-2: 2;
+  /* Thang hiệu ứng + container mặc định còn lại (#1049 đợt 53):
+     chép nguyên Tailwind 4 (container sm…6xl, font-sans/mono,
+     animate-spin/pulse, blur-xs/sm, shadow-* đã có token ở trên). */
+  --gtdd-khung-chua-3xs: 16rem;
+  --gtdd-khung-chua-2xs: 18rem;
+  --gtdd-khung-chua-xs: 20rem;
+  --gtdd-khung-chua-7xl: 80rem;
+  --gtdd-phong-serif-mac-dinh: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  --gtdd-nhip-loang: ping 1s cubic-bezier(0, 0, 0.2, 1) infinite;
+  --gtdd-nhip-nay: bounce 1s infinite;
+  /* Giá trị thân @keyframes còn lại (#1049 đợt 67): spin/pulse/ping/
+     bounce chép nguyên mặc định Tailwind 4 sang token; mốc phần trăm
+     của selector giữ literal vì selector @keyframes không nhận var().
+     Độ mờ 50/0 và đường cong ease-out dùng chung token đã khai ở trên. */
+  --gtdd-xoay-360: 360deg;
+  --gtdd-phong-loang-2: 2;
+  --gtdd-nay-doc: -25%;
+  --gtdd-nay-xuong: cubic-bezier(0.8, 0, 1, 1);
+  --gtdd-mo-nen-md: 12px;
+  --gtdd-mo-nen-lg: 16px;
+  --gtdd-mo-nen-xl: 24px;
+  --gtdd-mo-nen-2xl: 40px;
+  --gtdd-mo-nen-3xl: 64px;
+  --gtdd-bong-trong-2xs: inset 0 1px rgb(0 0 0 / 0.05);
+  --gtdd-bong-trong-xs: inset 0 1px 1px rgb(0 0 0 / 0.05);
+  --gtdd-bong-trong-sm: inset 0 2px 4px 0 rgb(0 0 0 / 0.05);
+  --gtdd-bong-do-xs: 0 1px 1px rgb(0 0 0 / 0.05);
+  --gtdd-bong-do-sm: 0 1px 2px rgb(0 0 0 / 0.15);
+  --gtdd-bong-do-md: 0 3px 3px rgb(0 0 0 / 0.12);
+  --gtdd-bong-do-lg: 0 4px 4px rgb(0 0 0 / 0.15);
+  --gtdd-bong-do-xl: 0 9px 7px rgb(0 0 0 / 0.1);
+  --gtdd-bong-do-2xl: 0 25px 25px rgb(0 0 0 / 0.15);
+  --gtdd-ti-le-video: 16 / 9;
+  --gtdd-phoi-canh-kich-tinh: 100px;
+  --gtdd-phoi-canh-gan: 300px;
+  --gtdd-phoi-canh-thuong: 500px;
+  --gtdd-phoi-canh-trung-binh: 800px;
+  --gtdd-phoi-canh-xa: 1200px;
+  /* Neutral còn lại + bóng chữ + mặc định trần (#1049 đợt 54):
+     chép nguyên Tailwind 4 (neutral 100/200/400/700–950, blur-sm,
+     shadow-sm, bo góc 4px đã có token ở trên). */
+  --gtdd-xam-50: oklch(98.5% 0 none);
+  --gtdd-xam-300: oklch(87% 0 none);
+  --gtdd-xam-500: oklch(55.6% 0 none);
+  --gtdd-xam-600: oklch(43.9% 0 none);
+  --gtdd-bong-chu-2xs: 0px 1px 0px rgb(0 0 0 / 0.15);
+  --gtdd-bong-chu-xs: 0px 1px 1px rgb(0 0 0 / 0.2);
+  --gtdd-bong-chu-sm: 0px 1px 0px rgb(0 0 0 / 0.075), 0px 1px 1px rgb(0 0 0 / 0.075), 0px 2px 2px rgb(0 0 0 / 0.075);
+  --gtdd-bong-chu-md: 0px 1px 1px rgb(0 0 0 / 0.1), 0px 1px 2px rgb(0 0 0 / 0.1), 0px 2px 4px rgb(0 0 0 / 0.1);
+  --gtdd-bong-chu-lg: 0px 1px 2px rgb(0 0 0 / 0.1), 0px 3px 2px rgb(0 0 0 / 0.1), 0px 4px 8px rgb(0 0 0 / 0.1);
+  --gtdd-bong-do: 0 1px 2px rgb(0 0 0 / 0.1), 0 1px 1px rgb(0 0 0 / 0.06);
+  --gtdd-khung-chua-van-ban: 65ch;
+  /* Màu biểu đồ Nuxt UI (#1049 đợt 55): chép nguyên oklch mặc định
+     Tailwind 4 của blue/violet/amber/rose/cyan bậc 400/500. */
+  --gtdd-xanh-duong-400: oklch(70.7% 0.165 254.624);
+  --gtdd-xanh-duong-500: oklch(62.3% 0.214 259.815);
+  --gtdd-tim-400: oklch(70.2% 0.183 293.541);
+  --gtdd-tim-500: oklch(60.6% 0.25 292.717);
+  --gtdd-ho-phach-400: oklch(82.8% 0.189 84.429);
+  --gtdd-ho-phach-500: oklch(76.9% 0.188 70.08);
+  --gtdd-hong-400: oklch(71.2% 0.194 13.428);
+  --gtdd-hong-500: oklch(64.5% 0.246 16.439);
+  --gtdd-luc-lam-400: oklch(78.9% 0.154 211.53);
+  --gtdd-luc-lam-500: oklch(71.5% 0.143 215.221);
+  /* Thang lưới còn lại (#1049 đợt 56): cột 7/8/9/11/12 + none/subgrid
+     và hàng 1…12 cùng mẫu repeat/minmax của cột 1–6/10 đợt 40/48;
+     phông mặc định preflight dùng chung token phông sans/mono đợt
+     49/50 đã khai ở trên. */
+  --gtdd-luoi-7: repeat(7, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-8: repeat(8, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-9: repeat(9, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-11: repeat(11, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-12: repeat(12, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-luoi-khong: none;
+  --gtdd-luoi-con: subgrid;
+  --gtdd-hang-luoi-1: minmax(0, var(--gtdd-phan-1));
+  --gtdd-hang-luoi-2: repeat(2, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-3: repeat(3, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-4: repeat(4, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-5: repeat(5, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-6: repeat(6, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-7: repeat(7, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-8: repeat(8, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-9: repeat(9, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-10: repeat(10, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-11: repeat(11, minmax(0, var(--gtdd-phan-1)));
+  --gtdd-hang-luoi-12: repeat(12, minmax(0, var(--gtdd-phan-1)));
+  /* Bảng màu ấm còn lại (#1049 đợt 57): chép nguyên oklch mặc định
+     Tailwind 4 của red/orange/yellow/lime bậc 50–950. */
+  --gtdd-do-50: oklch(97.1% 0.013 17.38);
+  --gtdd-do-100: oklch(93.6% 0.032 17.717);
+  --gtdd-do-200: oklch(88.5% 0.062 18.334);
+  --gtdd-do-300: oklch(80.8% 0.114 19.571);
+  --gtdd-do-400: oklch(70.4% 0.191 22.216);
+  --gtdd-do-500: oklch(63.7% 0.237 25.331);
+  --gtdd-do-600: oklch(57.7% 0.245 27.325);
+  --gtdd-do-700: oklch(50.5% 0.213 27.518);
+  --gtdd-do-800: oklch(44.4% 0.177 26.899);
+  --gtdd-do-900: oklch(39.6% 0.141 25.723);
+  --gtdd-do-950: oklch(25.8% 0.092 26.042);
+  --gtdd-cam-50: oklch(98% 0.016 73.684);
+  --gtdd-cam-100: oklch(95.4% 0.038 75.164);
+  --gtdd-cam-200: oklch(90.1% 0.076 70.697);
+  --gtdd-cam-300: oklch(83.7% 0.128 66.29);
+  --gtdd-cam-400: oklch(75% 0.183 55.934);
+  --gtdd-cam-500: oklch(70.5% 0.213 47.604);
+  --gtdd-cam-600: oklch(64.6% 0.222 41.116);
+  --gtdd-cam-700: oklch(55.3% 0.195 38.402);
+  --gtdd-cam-800: oklch(47% 0.157 37.304);
+  --gtdd-cam-900: oklch(40.8% 0.123 38.172);
+  --gtdd-cam-950: oklch(26.6% 0.079 36.259);
+  --gtdd-vang-50: oklch(98.7% 0.026 102.212);
+  --gtdd-vang-100: oklch(97.3% 0.071 103.193);
+  --gtdd-vang-200: oklch(94.5% 0.129 101.54);
+  --gtdd-vang-300: oklch(90.5% 0.182 98.111);
+  --gtdd-vang-400: oklch(85.2% 0.199 91.936);
+  --gtdd-vang-500: oklch(79.5% 0.184 86.047);
+  --gtdd-vang-600: oklch(68.1% 0.162 75.834);
+  --gtdd-vang-700: oklch(55.4% 0.135 66.442);
+  --gtdd-vang-800: oklch(47.6% 0.114 61.907);
+  --gtdd-vang-900: oklch(42.1% 0.095 57.708);
+  --gtdd-vang-950: oklch(28.6% 0.066 53.813);
+  --gtdd-chanh-50: oklch(98.6% 0.031 120.757);
+  --gtdd-chanh-100: oklch(96.7% 0.067 122.328);
+  --gtdd-chanh-200: oklch(93.8% 0.127 124.321);
+  --gtdd-chanh-300: oklch(89.7% 0.196 126.665);
+  --gtdd-chanh-400: oklch(84.1% 0.238 128.85);
+  --gtdd-chanh-500: oklch(76.8% 0.233 130.85);
+  --gtdd-chanh-600: oklch(64.8% 0.2 131.684);
+  --gtdd-chanh-700: oklch(53.2% 0.157 131.589);
+  --gtdd-chanh-800: oklch(45.3% 0.124 130.933);
+  --gtdd-chanh-900: oklch(40.5% 0.101 131.063);
+  --gtdd-chanh-950: oklch(27.4% 0.072 132.109);
+  /* Bảng màu xanh còn lại (#1049 đợt 58): chép nguyên oklch mặc định
+     Tailwind 4 của green/emerald/teal/sky bậc 50–950. */
+  --gtdd-xanh-la-50: oklch(98.2% 0.018 155.826);
+  --gtdd-xanh-la-100: oklch(96.2% 0.044 156.743);
+  --gtdd-xanh-la-200: oklch(92.5% 0.084 155.995);
+  --gtdd-xanh-la-300: oklch(87.1% 0.15 154.449);
+  --gtdd-xanh-la-400: oklch(79.2% 0.209 151.711);
+  --gtdd-xanh-la-500: oklch(72.3% 0.219 149.579);
+  --gtdd-xanh-la-600: oklch(62.7% 0.194 149.214);
+  --gtdd-xanh-la-700: oklch(52.7% 0.154 150.069);
+  --gtdd-xanh-la-800: oklch(44.8% 0.119 151.328);
+  --gtdd-xanh-la-900: oklch(39.3% 0.095 152.535);
+  --gtdd-xanh-la-950: oklch(26.6% 0.065 152.934);
+  --gtdd-ngoc-luc-50: oklch(97.9% 0.021 166.113);
+  --gtdd-ngoc-luc-100: oklch(95% 0.052 163.051);
+  --gtdd-ngoc-luc-200: oklch(90.5% 0.093 164.15);
+  --gtdd-ngoc-luc-300: oklch(84.5% 0.143 164.978);
+  --gtdd-ngoc-luc-400: oklch(76.5% 0.177 163.223);
+  --gtdd-ngoc-luc-500: oklch(69.6% 0.17 162.48);
+  --gtdd-ngoc-luc-600: oklch(59.6% 0.145 163.225);
+  --gtdd-ngoc-luc-700: oklch(50.8% 0.118 165.612);
+  --gtdd-ngoc-luc-800: oklch(43.2% 0.095 166.913);
+  --gtdd-ngoc-luc-900: oklch(37.8% 0.077 168.94);
+  --gtdd-ngoc-luc-950: oklch(26.2% 0.051 172.552);
+  --gtdd-mong-ket-50: oklch(98.4% 0.014 180.72);
+  --gtdd-mong-ket-100: oklch(95.3% 0.051 180.801);
+  --gtdd-mong-ket-200: oklch(91% 0.096 180.426);
+  --gtdd-mong-ket-300: oklch(85.5% 0.138 181.071);
+  --gtdd-mong-ket-400: oklch(77.7% 0.152 181.912);
+  --gtdd-mong-ket-500: oklch(70.4% 0.14 182.503);
+  --gtdd-mong-ket-600: oklch(60% 0.118 184.704);
+  --gtdd-mong-ket-700: oklch(51.1% 0.096 186.391);
+  --gtdd-mong-ket-800: oklch(43.7% 0.078 188.216);
+  --gtdd-mong-ket-900: oklch(38.6% 0.063 188.416);
+  --gtdd-mong-ket-950: oklch(27.7% 0.046 192.524);
+  --gtdd-xanh-troi-50: oklch(97.7% 0.013 236.62);
+  --gtdd-xanh-troi-100: oklch(95.1% 0.026 236.824);
+  --gtdd-xanh-troi-200: oklch(90.1% 0.058 230.902);
+  --gtdd-xanh-troi-300: oklch(82.8% 0.111 230.318);
+  --gtdd-xanh-troi-400: oklch(74.6% 0.16 232.661);
+  --gtdd-xanh-troi-500: oklch(68.5% 0.169 237.323);
+  --gtdd-xanh-troi-600: oklch(58.8% 0.158 241.966);
+  --gtdd-xanh-troi-700: oklch(50% 0.134 242.749);
+  --gtdd-xanh-troi-800: oklch(44.3% 0.11 240.79);
+  --gtdd-xanh-troi-900: oklch(39.1% 0.09 240.876);
+  --gtdd-xanh-troi-950: oklch(29.3% 0.066 243.157);
+  /* Bảng màu tím/hồng còn lại (#1049 đợt 59): chép nguyên oklch mặc định
+     Tailwind 4 của indigo/purple/fuchsia/pink bậc 50–950. */
+  --gtdd-xanh-tim-50: oklch(96.2% 0.018 272.314);
+  --gtdd-xanh-tim-100: oklch(93% 0.034 272.788);
+  --gtdd-xanh-tim-200: oklch(87% 0.065 274.039);
+  --gtdd-xanh-tim-300: oklch(78.5% 0.115 274.713);
+  --gtdd-xanh-tim-400: oklch(67.3% 0.182 276.935);
+  --gtdd-xanh-tim-500: oklch(58.5% 0.233 277.117);
+  --gtdd-xanh-tim-600: oklch(51.1% 0.262 276.966);
+  --gtdd-xanh-tim-700: oklch(45.7% 0.24 277.023);
+  --gtdd-xanh-tim-800: oklch(39.8% 0.195 277.366);
+  --gtdd-xanh-tim-900: oklch(35.9% 0.144 278.697);
+  --gtdd-xanh-tim-950: oklch(25.7% 0.09 281.288);
+  --gtdd-tia-50: oklch(97.7% 0.014 308.299);
+  --gtdd-tia-100: oklch(94.6% 0.033 307.174);
+  --gtdd-tia-200: oklch(90.2% 0.063 306.703);
+  --gtdd-tia-300: oklch(82.7% 0.119 306.383);
+  --gtdd-tia-400: oklch(71.4% 0.203 305.504);
+  --gtdd-tia-500: oklch(62.7% 0.265 303.9);
+  --gtdd-tia-600: oklch(55.8% 0.288 302.321);
+  --gtdd-tia-700: oklch(49.6% 0.265 301.924);
+  --gtdd-tia-800: oklch(43.8% 0.218 303.724);
+  --gtdd-tia-900: oklch(38.1% 0.176 304.987);
+  --gtdd-tia-950: oklch(29.1% 0.149 302.717);
+  --gtdd-van-anh-50: oklch(97.7% 0.017 320.058);
+  --gtdd-van-anh-100: oklch(95.2% 0.037 318.852);
+  --gtdd-van-anh-200: oklch(90.3% 0.076 319.62);
+  --gtdd-van-anh-300: oklch(83.3% 0.145 321.434);
+  --gtdd-van-anh-400: oklch(74% 0.238 322.16);
+  --gtdd-van-anh-500: oklch(66.7% 0.295 322.15);
+  --gtdd-van-anh-600: oklch(59.1% 0.293 322.896);
+  --gtdd-van-anh-700: oklch(51.8% 0.253 323.949);
+  --gtdd-van-anh-800: oklch(45.2% 0.211 324.591);
+  --gtdd-van-anh-900: oklch(40.1% 0.17 325.612);
+  --gtdd-van-anh-950: oklch(29.3% 0.136 325.661);
+  --gtdd-phan-hong-50: oklch(97.1% 0.014 343.198);
+  --gtdd-phan-hong-100: oklch(94.8% 0.028 342.258);
+  --gtdd-phan-hong-200: oklch(89.9% 0.061 343.231);
+  --gtdd-phan-hong-300: oklch(82.3% 0.12 346.018);
+  --gtdd-phan-hong-400: oklch(71.8% 0.202 349.761);
+  --gtdd-phan-hong-500: oklch(65.6% 0.241 354.308);
+  --gtdd-phan-hong-600: oklch(59.2% 0.249 0.584);
+  --gtdd-phan-hong-700: oklch(52.5% 0.223 3.958);
+  --gtdd-phan-hong-800: oklch(45.9% 0.187 3.815);
+  --gtdd-phan-hong-900: oklch(40.8% 0.153 2.432);
+  --gtdd-phan-hong-950: oklch(28.4% 0.109 3.907);
+  --gtdd-da-phien-50: oklch(98.4% 0.003 247.858);
+  --gtdd-da-phien-100: oklch(96.8% 0.007 247.896);
+  --gtdd-da-phien-200: oklch(92.9% 0.013 255.508);
+  --gtdd-da-phien-300: oklch(86.9% 0.022 252.894);
+  --gtdd-da-phien-400: oklch(70.4% 0.04 256.788);
+  --gtdd-da-phien-500: oklch(55.4% 0.046 257.417);
+  --gtdd-da-phien-600: oklch(44.6% 0.043 257.281);
+  --gtdd-da-phien-700: oklch(37.2% 0.044 257.287);
+  --gtdd-da-phien-800: oklch(27.9% 0.041 260.031);
+  --gtdd-da-phien-900: oklch(20.8% 0.042 265.755);
+  --gtdd-da-phien-950: oklch(12.9% 0.042 264.695);
+  --gtdd-xam-tro-50: oklch(98.5% 0.002 247.839);
+  --gtdd-xam-tro-100: oklch(96.7% 0.003 264.542);
+  --gtdd-xam-tro-200: oklch(92.8% 0.006 264.531);
+  --gtdd-xam-tro-300: oklch(87.2% 0.01 258.338);
+  --gtdd-xam-tro-400: oklch(70.7% 0.022 261.325);
+  --gtdd-xam-tro-500: oklch(55.1% 0.027 264.364);
+  --gtdd-xam-tro-600: oklch(44.6% 0.03 256.802);
+  --gtdd-xam-tro-700: oklch(37.3% 0.034 259.733);
+  --gtdd-xam-tro-800: oklch(27.8% 0.033 256.848);
+  --gtdd-xam-tro-900: oklch(21% 0.034 264.665);
+  --gtdd-xam-tro-950: oklch(13% 0.028 261.692);
+  --gtdd-kem-50: oklch(98.5% 0 none);
+  --gtdd-kem-100: oklch(96.7% 0.001 286.375);
+  --gtdd-kem-200: oklch(92% 0.004 286.32);
+  --gtdd-kem-300: oklch(87.1% 0.006 286.286);
+  --gtdd-kem-400: oklch(70.5% 0.015 286.067);
+  --gtdd-kem-500: oklch(55.2% 0.016 285.938);
+  --gtdd-kem-600: oklch(44.2% 0.017 285.786);
+  --gtdd-kem-700: oklch(37% 0.013 285.805);
+  --gtdd-kem-800: oklch(27.4% 0.006 286.033);
+  --gtdd-kem-900: oklch(21% 0.006 285.885);
+  --gtdd-kem-950: oklch(14.1% 0.005 285.823);
+  --gtdd-da-50: oklch(98.5% 0.001 106.423);
+  --gtdd-da-100: oklch(97% 0.001 106.424);
+  --gtdd-da-200: oklch(92.3% 0.003 48.717);
+  --gtdd-da-300: oklch(86.9% 0.005 56.366);
+  --gtdd-da-400: oklch(70.9% 0.01 56.259);
+  --gtdd-da-500: oklch(55.3% 0.013 58.071);
+  --gtdd-da-600: oklch(44.4% 0.011 73.639);
+  --gtdd-da-700: oklch(37.4% 0.01 67.558);
+  --gtdd-da-800: oklch(26.8% 0.007 34.298);
+  --gtdd-da-900: oklch(21.6% 0.006 56.043);
+  --gtdd-da-950: oklch(14.7% 0.004 49.25);
+  --gtdd-nau-xam-50: oklch(98.6% 0.002 67.8);
+  --gtdd-nau-xam-100: oklch(96% 0.002 17.2);
+  --gtdd-nau-xam-200: oklch(92.2% 0.005 34.3);
+  --gtdd-nau-xam-300: oklch(86.8% 0.007 39.5);
+  --gtdd-nau-xam-400: oklch(71.4% 0.014 41.2);
+  --gtdd-nau-xam-500: oklch(54.7% 0.021 43.1);
+  --gtdd-nau-xam-600: oklch(43.8% 0.017 39.3);
+  --gtdd-nau-xam-700: oklch(36.7% 0.016 35.7);
+  --gtdd-nau-xam-800: oklch(26.8% 0.011 36.5);
+  --gtdd-nau-xam-900: oklch(21.4% 0.009 43.1);
+  --gtdd-nau-xam-950: oklch(14.7% 0.004 49.3);
+  --gtdd-tim-khoi-50: oklch(98.5% 0 none);
+  --gtdd-tim-khoi-100: oklch(96% 0.003 325.6);
+  --gtdd-tim-khoi-200: oklch(92.2% 0.005 325.62);
+  --gtdd-tim-khoi-300: oklch(86.5% 0.012 325.68);
+  --gtdd-tim-khoi-400: oklch(71.1% 0.019 323.02);
+  --gtdd-tim-khoi-500: oklch(54.2% 0.034 322.5);
+  --gtdd-tim-khoi-600: oklch(43.5% 0.029 321.78);
+  --gtdd-tim-khoi-700: oklch(36.4% 0.029 323.89);
+  --gtdd-tim-khoi-800: oklch(26.3% 0.024 320.12);
+  --gtdd-tim-khoi-900: oklch(21.2% 0.019 322.12);
+  --gtdd-tim-khoi-950: oklch(14.5% 0.008 326);
+  --gtdd-suong-mu-50: oklch(98.7% 0.002 197.1);
+  --gtdd-suong-mu-100: oklch(96.3% 0.002 197.1);
+  --gtdd-suong-mu-200: oklch(92.5% 0.005 214.3);
+  --gtdd-suong-mu-300: oklch(87.2% 0.007 219.6);
+  --gtdd-suong-mu-400: oklch(72.3% 0.014 214.4);
+  --gtdd-suong-mu-500: oklch(56% 0.021 213.5);
+  --gtdd-suong-mu-600: oklch(45% 0.017 213.2);
+  --gtdd-suong-mu-700: oklch(37.8% 0.015 216);
+  --gtdd-suong-mu-800: oklch(27.5% 0.011 216.9);
+  --gtdd-suong-mu-900: oklch(21.8% 0.008 223.9);
+  --gtdd-suong-mu-950: oklch(14.8% 0.004 228.8);
+  --gtdd-xanh-reu-50: oklch(98.8% 0.003 106.5);
+  --gtdd-xanh-reu-100: oklch(96.6% 0.005 106.5);
+  --gtdd-xanh-reu-200: oklch(93% 0.007 106.5);
+  --gtdd-xanh-reu-300: oklch(88% 0.011 106.6);
+  --gtdd-xanh-reu-400: oklch(73.7% 0.021 106.9);
+  --gtdd-xanh-reu-500: oklch(58% 0.031 107.3);
+  --gtdd-xanh-reu-600: oklch(46.6% 0.025 107.3);
+  --gtdd-xanh-reu-700: oklch(39.4% 0.023 107.4);
+  --gtdd-xanh-reu-800: oklch(28.6% 0.016 107.4);
+  --gtdd-xanh-reu-900: oklch(22.8% 0.013 107.4);
+  --gtdd-xanh-reu-950: oklch(15.3% 0.006 107.1);
+  /* Hoàn thiện màu biểu đồ (#1049 đợt 62): 45 bậc còn lại của
+     blue/violet/amber/rose/cyan (400/500 đã khai đợt 55 ở trên),
+     chép nguyên oklch mặc định Tailwind 4. */
+  --gtdd-xanh-duong-50: oklch(97% 0.014 254.604);
+  --gtdd-xanh-duong-100: oklch(93.2% 0.032 255.585);
+  --gtdd-xanh-duong-200: oklch(88.2% 0.059 254.128);
+  --gtdd-xanh-duong-300: oklch(80.9% 0.105 251.813);
+  --gtdd-xanh-duong-600: oklch(54.6% 0.245 262.881);
+  --gtdd-xanh-duong-700: oklch(48.8% 0.243 264.376);
+  --gtdd-xanh-duong-800: oklch(42.4% 0.199 265.638);
+  --gtdd-xanh-duong-900: oklch(37.9% 0.146 265.522);
+  --gtdd-xanh-duong-950: oklch(28.2% 0.091 267.935);
+  --gtdd-tim-50: oklch(96.9% 0.016 293.756);
+  --gtdd-tim-100: oklch(94.3% 0.029 294.588);
+  --gtdd-tim-200: oklch(89.4% 0.057 293.283);
+  --gtdd-tim-300: oklch(81.1% 0.111 293.571);
+  --gtdd-tim-600: oklch(54.1% 0.281 293.009);
+  --gtdd-tim-700: oklch(49.1% 0.27 292.581);
+  --gtdd-tim-800: oklch(43.2% 0.232 292.759);
+  --gtdd-tim-900: oklch(38% 0.189 293.745);
+  --gtdd-tim-950: oklch(28.3% 0.141 291.089);
+  --gtdd-ho-phach-50: oklch(98.7% 0.022 95.277);
+  --gtdd-ho-phach-100: oklch(96.2% 0.059 95.617);
+  --gtdd-ho-phach-200: oklch(92.4% 0.12 95.746);
+  --gtdd-ho-phach-300: oklch(87.9% 0.169 91.605);
+  --gtdd-ho-phach-600: oklch(66.6% 0.179 58.318);
+  --gtdd-ho-phach-700: oklch(55.5% 0.163 48.998);
+  --gtdd-ho-phach-800: oklch(47.3% 0.137 46.201);
+  --gtdd-ho-phach-900: oklch(41.4% 0.112 45.904);
+  --gtdd-ho-phach-950: oklch(27.9% 0.077 45.635);
+  --gtdd-hong-50: oklch(96.9% 0.015 12.422);
+  --gtdd-hong-100: oklch(94.1% 0.03 12.58);
+  --gtdd-hong-200: oklch(89.2% 0.058 10.001);
+  --gtdd-hong-300: oklch(81% 0.117 11.638);
+  --gtdd-hong-600: oklch(58.6% 0.253 17.585);
+  --gtdd-hong-700: oklch(51.4% 0.222 16.935);
+  --gtdd-hong-800: oklch(45.5% 0.188 13.697);
+  --gtdd-hong-900: oklch(41% 0.159 10.272);
+  --gtdd-hong-950: oklch(27.1% 0.105 12.094);
+  --gtdd-luc-lam-50: oklch(98.4% 0.019 200.873);
+  --gtdd-luc-lam-100: oklch(95.6% 0.045 203.388);
+  --gtdd-luc-lam-200: oklch(91.7% 0.08 205.041);
+  --gtdd-luc-lam-300: oklch(86.5% 0.127 207.078);
+  --gtdd-luc-lam-600: oklch(60.9% 0.126 221.723);
+  --gtdd-luc-lam-700: oklch(52% 0.105 223.128);
+  --gtdd-luc-lam-800: oklch(45% 0.085 224.283);
+  --gtdd-luc-lam-900: oklch(39.8% 0.07 227.392);
+  --gtdd-luc-lam-950: oklch(30.2% 0.056 229.695);
+  /* Mặc định phông còn lại (#1049 đợt 63): đặc trưng/biến thể phông
+     preflight chép nguyên mặc định Tailwind 4 (normal). */
+  --gtdd-dac-trung-phong-mac-dinh: normal;
+  --gtdd-bien-the-phong-mac-dinh: normal;
   --gtdd-chu-ban-do: #222;
   --gtdd-nen-kinh: rgba(255,255,255,.88);
   --gtdd-nen-kinh-dac: rgba(255,255,255,.98);   /* dropdown tìm tên trên ảnh vệ tinh phải đặc (Walter 14/12/2026) */
@@ -640,12 +1704,12 @@
   --ui-bg: var(--gtdd-nen);
   --ui-text: var(--gtdd-chu);
   --ui-border: var(--gtdd-vien);
-  --ui-success: #4ade80;
-  --ui-warning: #fbbf24;
-  --ui-error: #fca5a5;                    /* đỏ sáng hơn một bậc: #f87171 subtle trên nền phụ tối chỉ 4,48 : 1 (#1047) */
-  --ui-info: #93c5fd;                    /* chip subtle tối: chữ trên nền màu/10 ≥ 4,5 : 1 trên nền trang + nền phụ (#1047) */
+  --ui-success: var(--gtdd-mau-thanh-cong);
+  --ui-warning: var(--gtdd-mau-canh-bao);
+  --ui-error: var(--gtdd-mau-loi);        /* đỏ sáng hơn một bậc: #f87171 subtle trên nền phụ tối chỉ 4,48 : 1 (#1047) */
+  --ui-info: var(--gtdd-mau-thong-tin);   /* chip subtle tối: chữ trên nền màu/10 ≥ 4,5 : 1 trên nền trang + nền phụ (#1047) */
   --ui-text-muted: var(--gtdd-chu-phu);
-  --ui-text-dimmed: #a3a3a3;
+  --ui-text-dimmed: var(--gtdd-chu-mo);
 
   --gtdd-chinh: #ececec;
   --gtdd-nen: #212121;
@@ -657,6 +1721,12 @@
   --gtdd-muc-re: #2f2f2f;
   --gtdd-muc-mo: #353535;
   --gtdd-chu-phu: #b4b4b4;
+  /* Bản tối token --ui-* (#1049 đợt 42): màu trạng thái bậc sáng + chữ mờ, chép nguyên trạng. */
+  --gtdd-mau-thanh-cong: #4ade80;
+  --gtdd-mau-canh-bao: #fbbf24;
+  --gtdd-mau-loi: #fca5a5;
+  --gtdd-mau-thong-tin: #93c5fd;
+  --gtdd-chu-mo: #a3a3a3;
   --gtdd-bieu-tuong: #b4b4b4;
   --gtdd-nhan-noi: #ececec;
   --gtdd-chu-nhan-noi: #0d0d0d;

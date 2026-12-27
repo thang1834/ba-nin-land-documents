@@ -14,7 +14,7 @@ import { chu } from '../../ngon-ngu'
 import OChon from '../chung/OChon.vue'
 import { cauDau, type DauDong } from '../lich_su/lich-su'
 import { canXemDong } from './can-xem'
-import { chuanNgay, CHUA, DA, LOAI, type DongRs, type NhapForm } from './ra-soat'
+import { chuanNgay, CHUA, DA, LOAI, nhanTenCotRs, type DongRs, type NhapForm } from './ra-soat'
 
 type BoCuc = [string[], (number | string)[]][]
 
@@ -38,7 +38,7 @@ const hang = computed(() => props.boCuc.map(([cot, rong]) => ({
 const canXem = computed(() => canXemDong(props.dong))          // CN-8: ô cần xem theo RapidOCR (cờ TO_O_CAN_XEM, tắt sẵn)
 
 function nhan(c: string) {
-  return `${c} · ${props.tenCot[c] ?? c}` + (props.dong._yellow.includes(c) ? ' 🟨' : '')
+  return `${c} · ${nhanTenCotRs(props.tenCot[c] ?? c)}` + (props.dong._yellow.includes(c) ? ' 🟨' : '')
 }
 function danhSach(c: string) {
   const ds = COT_LOAI_DAT.includes(c) ? props.goiY.loai_dat : c === 'X' ? props.goiY.dia_chi : props.goiY.co_dinh[c] ?? []

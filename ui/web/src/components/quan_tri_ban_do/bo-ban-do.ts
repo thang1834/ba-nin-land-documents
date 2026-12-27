@@ -22,6 +22,16 @@ export function soToTay(soTo: string, chon: string[], file: Pick<DongFile, 'ten'
   return f && f.so_to <= 1 ? s : ''
 }
 
+import { chu, type KhoaChu } from '../../ngon-ngu'
+
+// Nhãn trạng thái file .dgn máy chủ trả tiếng Việt (kho.to_ban_do.xep_dgn) hiện theo ngôn ngữ (#1046 đợt 65);
+// giá trị gốc giữ nguyên để lọc/so sánh ở máy chủ, trạng thái lạ hiện nguyên văn.
+const KHOA_TT_FILE: Record<string, KhoaChu> = {
+  'Đã đọc': 'bbd.tt_da_doc', 'Chưa đọc': 'bbd.tt_chua_doc', 'Cần đọc lại': 'bbd.tt_can_doc_lai',
+  'Đang đọc…': 'bbd.tt_dang_doc', 'Lỗi': 'bbd.tt_loi',
+}
+export const nhanTrangThaiFile = (v: string): string => (KHOA_TT_FILE[v] ? chu(KHOA_TT_FILE[v]) : v)
+
 export function nhanDocChon(soChon: number, toTay: string): string {
-  return toTay ? `Đọc lại 1 file đã chọn thành tờ ${toTay}` : `Đọc lại ${soChon} file đã chọn`
+  return toTay ? chu('bbd.doc_lai_chon_to', { to: toTay }) : chu('bbd.doc_lai_chon', { n: soChon })
 }

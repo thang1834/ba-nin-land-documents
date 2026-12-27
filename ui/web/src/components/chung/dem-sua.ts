@@ -4,6 +4,7 @@
 // - Ô sửa về đúng giá trị gốc → rời đệm; dòng hết ô → rời đệm (D.161).
 // - Đệm sống qua lọc / tìm / trang / nạp lại (D.156–159); ô đang sửa phủ lên dòng hiển thị (D.193).
 // Chuỗi so dạng NFC, cắt khoảng trắng hai đầu (như tracker_io._s).
+import { chu } from '../../ngon-ngu'
 
 export interface OSua { goc: string; moi: string }
 export interface DongSua { dong: Record<string, unknown>; o: Record<string, OSua> }
@@ -62,9 +63,9 @@ export function thanGui(dem: DemSua): Record<string, Record<string, OSua>> {
 /** Ba quy tắc của cột Kiểm tra (tracker_io.check_rules) — chỉ cảnh báo, không chặn lưu (D.169). */
 export function kiemQuyTac(r: Record<string, unknown>): string {
   const s = (c: string) => chuoi(r[c])
-  if (s('Tình trạng cấp GCN') === 'Chưa cấp' && s('Đã thu GCN') !== 'Không áp dụng') return 'Chưa cấp GCN → Đã thu GCN phải là Không áp dụng'
-  if (s('Tình trạng giấy') === 'Báo mất' && s('Lý do chưa thu') === '') return 'Báo mất: ghi lý do chưa thu, không đánh Không áp dụng'
-  if (s('Xác minh chủ') === 'Đã xác minh' && s('Chủ sử dụng xác minh') === '') return 'Đã xác minh nhưng trống chủ sử dụng'
+  if (s('Tình trạng cấp GCN') === 'Chưa cấp' && s('Đã thu GCN') !== 'Không áp dụng') return chu('std.kiem_chua_cap')
+  if (s('Tình trạng giấy') === 'Báo mất' && s('Lý do chưa thu') === '') return chu('std.kiem_bao_mat')
+  if (s('Xác minh chủ') === 'Đã xác minh' && s('Chủ sử dụng xác minh') === '') return chu('std.kiem_da_xac_minh')
   return ''
 }
 

@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { LoiApi } from './client'
 import { baoLoi } from './thong-bao'
+import { chu } from '../ngon-ngu'
 
 export function useHanhDong<A extends unknown[], T>(ham: (...a: A) => Promise<T>, tuyChon: { imLang?: boolean } = {}) {
   const dang = ref(false)
@@ -13,7 +14,7 @@ export function useHanhDong<A extends unknown[], T>(ham: (...a: A) => Promise<T>
     try {
       return await ham(...a)
     } catch (e) {
-      const l = e instanceof LoiApi ? e : new LoiApi(0, 'loi_trinh_duyet', 'Lỗi trên trình duyệt — tải lại trang (F5) rồi làm lại.')
+      const l = e instanceof LoiApi ? e : new LoiApi(0, 'loi_trinh_duyet', chu('chung.loi_trinh_duyet_tai_lai'))
       loi.value = l
       // 409 ngu_canh_doi đã có dải vàng; 'dang_gui' là bấm đúp — không báo thêm
       if (!tuyChon.imLang && l.ma !== 'ngu_canh_doi' && l.ma !== 'dang_gui') baoLoi(l)

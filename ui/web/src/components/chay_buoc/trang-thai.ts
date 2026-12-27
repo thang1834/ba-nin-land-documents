@@ -1,6 +1,7 @@
 // Trạng thái phía trình duyệt của hai trang Chạy bước (03 mục 4.1): lựa chọn giữ trong suốt phiên làm việc của tab — rời trang rồi quay
 // lại vẫn còn (03 câu hỏi 2, đề xuất "giữ"), riêng Ép chạy lại luôn về tắt khi rời trang / đổi bước / đổi ngữ cảnh. Mỗi luồng một bản.
 import { reactive, watch } from 'vue'
+import { chu } from '../../ngon-ngu'
 import { docPhien, ghiPhien } from '../chung/nho-phien'
 
 export type Luong = 'excel' | 'ocr'
@@ -115,10 +116,7 @@ export function trangThaiLuong(luong: Luong): TrangThaiLuong {
 export function chonDanhSach<T extends { tdp: string }>(ds: T[] | undefined, tdp: string): T | null {
   return (ds?.length === 1 ? ds[0] : ds?.find(d => d.tdp === tdp)) ?? null
 }
-/** Câu của ô Tổ dân phố (chỉ hiện khi có từ hai danh sách) — dùng chung trang trên máy và bản web. */
-export const HELP_TDP = 'Địa bàn có danh sách phân loại riêng của nhiều tổ dân phố: chọn danh sách để làm việc — chạy Bước 1 thay kết quả của '
-  + 'đúng tổ đó. Đổi File TDP mới thì ô theo tên file ("TDP Bích Động_1.xlsx" → Bích Động).'
-export const CHUA_CHON_TDP = 'Chọn tổ dân phố ở ô Tổ dân phố đầu trang — địa bàn có danh sách phân loại của nhiều tổ.'
+/** Câu của ô Tổ dân phố (chỉ hiện khi có từ hai danh sách) — khóa b1tt.giup_tdp/b1tt.chua_chon_tdp, trang gọi chu() lúc hiện. */
 
 /** Khóa so tên TDP / đơn vị như config.chuan_tdp: NFC, gộp khoảng trắng, không phân biệt hoa / thường. */
 export function chuanTdp(s: string | null | undefined): string {
@@ -126,10 +124,7 @@ export function chuanTdp(s: string | null | undefined): string {
 }
 
 // ---- danh sách phân loại của một tổ dân phố mới (28/11/2026 — docs/ke-hoach-cai-thien.md CN-4; trước: dòng lệnh --dot / --tdp)
-export const NUT_THEM_TDP = 'Thêm tổ dân phố'
-export const HELP_TDP_MOI = 'Tên tổ dân phố của danh sách phân loại mới — ghi vào cột TDP và phan_loai.json (tham số --tdp của Bước 1).'
-export const HELP_DOT_MOI = 'Mã phiên của danh sách mới: thư mục kết quả dot/<mã phiên>/phan_loai/ trên máy chủ (tham số --dot của Bước 1) — '
-  + 'mỗi tổ một mã, tự gợi ý theo tên tổ.'
+// nhãn nút / câu gợi ý tổ mới: khóa b1tt.nut_them_tdp/b1tt.giup_tdp_moi/b1tt.giup_dot_moi, trang gọi chu() lúc hiện
 
 /** Mã phiên gợi ý cho tổ mới: 'buoc_1_' + tên bỏ dấu, chữ thường, ký tự khác chữ / số → '_' ('Bích Động' → 'buoc_1_bich_dong'). */
 export function dotGoiY(ten: string): string {
@@ -140,11 +135,11 @@ export function dotGoiY(ten: string): string {
 /** Lý do chưa chạy được Bước 1 cho tổ mới ('' khi được): thiếu tên / mã, tên trùng tổ đã có danh sách, mã trùng phiên của tổ khác. */
 export function loiTdpMoi(moi: { ten: string; dot: string }, ds: { phien: string; tdp: string; co?: boolean }[]): string {
   const ten = moi.ten.trim(), dot = moi.dot.trim()
-  if (!ten) return 'Gõ tên tổ dân phố mới.'
-  if (!dot) return 'Gõ mã phiên của danh sách mới.'
+  if (!ten) return chu('b1tt.loi_go_ten_tdp')
+  if (!dot) return chu('b1tt.loi_go_ma_phien')
   const trungTen = ds.find(d => d.co !== false && chuanTdp(d.tdp) === chuanTdp(ten))
-  if (trungTen) return `Tổ "${trungTen.tdp}" đã có danh sách phân loại — chọn ở ô Tổ dân phố, không cần thêm.`
+  if (trungTen) return chu('b1tt.loi_tdp_trung', { tdp: trungTen.tdp })
   const trungMa = ds.find(d => d.co !== false && d.phien === dot)
-  if (trungMa) return `Mã phiên "${dot}" là danh sách của ${trungMa.tdp} — đặt mã khác.`
+  if (trungMa) return chu('b1tt.loi_ma_trung', { dot, tdp: trungMa.tdp })
   return ''
 }

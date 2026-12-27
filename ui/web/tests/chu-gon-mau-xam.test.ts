@@ -132,9 +132,6 @@ describe('câu ghép từ biểu thức không dài quá 100 ký tự', () => {
     'components/chung/bang/bang-du-lieu.ts': [
       ['`"${trungHoaOCsv(v).replace(', 'bộ dò hiểu nhầm regex /"/g trong ${…} là mở chuỗi: dòng mã xuất CSV, không phải câu hiển thị'],
     ],
-    'components/nhap_don/don-tt.ts': [
-      ['`${dau}, đã vào OCR', 'hơn giới hạn 5 ký tự (cả hai nhánh cộng lại); người kiểm chéo #907 yêu cầu giữ "rồi Lưu thay đổi" — nút bấm tiếp'],
-    ],
   }
 
   /** Độ dài chữ cố định của chuỗi bắt đầu ở q[i] (nháy đơn / kép / mẫu, kể cả chuỗi lồng trong ${…}) → [độ dài, vị trí sau, có nội suy]. */

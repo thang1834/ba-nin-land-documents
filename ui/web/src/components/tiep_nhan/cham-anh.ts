@@ -1,12 +1,13 @@
 // Chấm điểm lên ảnh trang ở khung chi tiết của trang Tiếp nhận (14/11/2026, học CamScan): khoanh vùng đọc mã trên ảnh bìa và chỉnh 4
 // góc trang. Toạ độ gửi máy chủ luôn 0–1 theo ảnh ĐANG HIỆN; phần tính (thuần) nằm ở đây, ChamAnh.vue chỉ đo khung và vẽ.
 // Kiểm tứ giác giống hệt máy chủ (scripts/may_chu/nan.py kiem_goc) để nút Nắn phẳng chỉ bật khi máy chủ sẽ nhận.
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 export type Diem = [number, number]
 /** Chỗ của ảnh (đã co vừa khung, giữa khung) trong khung chứa, px. */
 export interface Khung { trai: number; tren: number; rong: number; cao: number }
 
-export const NHAN_GOC = ['trái trên', 'phải trên', 'phải dưới', 'trái dưới'] as const
+export const KHOA_GOC: KhoaChu[] = ['tn.goc_trai_tren', 'tn.goc_phai_tren', 'tn.goc_phai_duoi', 'tn.goc_trai_duoi']
 export const DIEN_TICH_TOI_THIEU = 0.05            // như nan.DIEN_TICH_TOI_THIEU
 
 /** Ảnh `anhRong` × `anhCao` co vừa (không phóng quá cỡ thật) và nằm giữa khung `khungRong` × `khungCao` chừa `le` px mỗi bên. */
@@ -54,15 +55,15 @@ export function dienTich(d: Diem[]): number {
 
 /** '' khi 4 góc dùng được; không thì câu nói vì sao (như máy chủ): chưa đủ 4 góc, sai thứ tự / không lồi, quá nhỏ. */
 export function loiGoc(d: Diem[]): string {
-  if (d.length < 4) return `Bấm góc ${NHAN_GOC[d.length]} của tờ giấy.`
+  if (d.length < 4) return chu('tn.loi_bam_goc', { goc: chu(KHOA_GOC[d.length]!) })
   for (let i = 0; i < 4; i++) {
     const a = d[i]!
     const b = d[(i + 1) % 4]!
     const c = d[(i + 2) % 4]!
     if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) <= 0)
-      return 'Các góc chưa đúng thứ tự trái trên, phải trên, phải dưới, trái dưới — kéo lại hoặc bấm Chấm lại.'
+      return chu('tn.loi_thu_tu')
   }
-  if (dienTich(d) < DIEN_TICH_TOI_THIEU) return 'Vùng chọn quá nhỏ — chấm đúng 4 góc tờ giấy.'
+  if (dienTich(d) < DIEN_TICH_TOI_THIEU) return chu('tn.loi_qua_nho')
   return ''
 }
 
