@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 83 (#1046, 27/12/2026): cảnh báo chất
+  lượng ảnh từng trang ở Tiếp nhận/Điện thoại, lỗi +
+  cảnh báo phiên gom báo cáo Bước 5, lý do bỏ qua bảng
+  + cảnh báo so sánh/ghi gộp bảng máy chủ trả sang theo
+  ngôn ngữ (15 khóa vi/en mới `rsgb.ly_do_*`/`rsgb.cb_*`/
+  `rsbc.gom_loi_chua_bang`, helper mới `nhan-gop.ts` +
+  `nhanLoiGom`, dùng lại khóa cảnh báo ảnh/ép chạy lại/
+  tên cột/lý do không xóa; nhãn bản, mã dòng, danh sách
+  rút gọn, giá trị giữ nguyên, câu lạ hiện nguyên văn).
 - I18n đợt 82 (#1046, 27/12/2026): câu + lý do hộp
   hàng loạt / đẩy Drive của thẻ thửa máy chủ trả sang
   theo ngôn ngữ — câu đã đổi/bỏ qua kèm mô tả trạng
