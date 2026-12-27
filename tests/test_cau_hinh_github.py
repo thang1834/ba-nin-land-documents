@@ -359,3 +359,15 @@ def test_codeql_chi_chay_tuan_va_tay():
     assert job["permissions"]["security-events"] == "write"
     assert job["strategy"]["matrix"]["language"] == [
         "actions", "csharp", "javascript-typescript", "python", "rust"]
+
+
+def test_cap_nhat_branch_chi_pr_da_xanh():
+    # #1347 (27/12/2026): chỉ cập nhật PR đã xanh Kiểm nhanh (sắp gộp);
+    # PR parked/đỏ/đang chạy không bị cập nhật mỗi lần main tiến gây cascade.
+    cfg = _doc(".github/workflows/cap-nhat-branch.yml")
+    assert cfg["permissions"]["checks"] == "read"
+    wf = (ROOT / ".github/workflows/cap-nhat-branch.yml").read_text(
+        encoding="utf-8")
+    for chot in ("NHAN_PARKED", "'parked'", "checks.listForRef",
+                 "Kiểm nhanh phần thay đổi", "cong.conclusion !== 'success'"):
+        assert chot in wf, chot

@@ -10,7 +10,7 @@
 // trong (mọi `[data-slot="root"]`) — ô tích Có chung quyền của Nhập đơn bị dựng thành cột.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { chu } from '../../ngon-ngu'
-import { CHIA_CAO_BAN_DAU, CHIA_CAO_TOI_THIEU, CHIA_MAC_DINH, CHIA_TOI_DA, CHIA_TOI_THIEU } from '../../kich-thuoc'
+import { CHIA_CAO_BAN_DAU, CHIA_CAO_TOI_THIEU, CHIA_MAC_DINH, CHIA_TOI_DA, CHIA_TOI_THIEU, DEM_DUOI_TRANG } from '../../kich-thuoc'
 
 const props = withDefaults(defineProps<{ nhoTrai?: string; nhoDoi?: string; macDinh?: number; min?: number; max?: number; caoMin?: number;
   xep?: boolean; caoXep?: [string, string] }>(), { nhoTrai: '', nhoDoi: '', macDinh: CHIA_MAC_DINH, min: CHIA_TOI_THIEU, max: CHIA_TOI_DA, caoMin: CHIA_CAO_TOI_THIEU, xep: false,
@@ -73,7 +73,7 @@ function vua() {
   const el = khung.value
   if (!el || document.fullscreenElement) return
   const dinh = el.getBoundingClientRect().top
-  cao.value = Math.max(props.caoMin, Math.floor(window.innerHeight - dinh - 36))   // 36: đệm dưới của vùng trang
+  cao.value = Math.max(props.caoMin, Math.floor(window.innerHeight - dinh - DEM_DUOI_TRANG))   // đệm dưới của vùng trang
 }
 let ro: ResizeObserver | null = null
 onMounted(() => {

@@ -52,8 +52,9 @@ export function nhanLyDoChuyen(v: string | null | undefined): string {
   return v
 }
 
-/** Lời nhắc chất lượng ảnh của một trang (anh.nhan_anh) nối ', ' — thay từng cụm quen, cụm lạ giữ nguyên. */
-function nhanCanhBaoTrang(v: string): string {
+/** Lời nhắc chất lượng ảnh của một trang (anh.nhan_anh) nối ', ' — thay từng cụm quen, cụm lạ giữ nguyên.
+ *  Trang Tiếp nhận hiện từng lời nhắc của trang đang xem qua đây (#1046 đợt 83). */
+export function nhanCanhBaoTrang(v: string): string {
   return v
     .replace('ít điểm ảnh, đưa máy lại gần', chu('tn.kl_it_diem_anh'))
     .replace('ảnh mờ', chu('tn.kl_anh_mo'))

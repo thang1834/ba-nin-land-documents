@@ -23,6 +23,7 @@
 import { reactive } from 'vue'
 import { donNhoNguoi } from '../components/chung/nho-nguoi'
 import { trongApp } from './app-ba-nin'
+import { DEM_THOI_GIAN_TAI_NGUYEN } from '../gioi-han'
 
 export const KHO_API = 'banin-ngoai-tuyen-api'
 export const KHO_VO = 'banin-ngoai-tuyen-vo'
@@ -253,7 +254,7 @@ export async function xoaNgoaiTuyen() {
 // ------------------------------------------------------------------------------------------------ khung trang
 // Bộ đệm mặc định 250 mục: trang gọi API nhiều thì tài nguyên assets/* tải lúc đầu bị đẩy ra trước khi luuVo đọc.
 try {
-  performance.setResourceTimingBufferSize?.(3000)
+  performance.setResourceTimingBufferSize?.(DEM_THOI_GIAN_TAI_NGUYEN)
 } catch { /* bỏ qua */ }
 
 /** Đăng ký service worker (sw.js cạnh index.html, phạm vi /lam-viec/). Chỉ trong cửa sổ app. */

@@ -18,6 +18,70 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 85 (#1046, 27/12/2026): câu lỗi + chú thích
+  kiểm tên hộp Thêm xã / phường và lỗi/cảnh báo/ghi chú
+  kiểm bảng thôn ở mục Thôn / TDP Quản trị địa bàn máy
+  chủ trả sang theo ngôn ngữ (26 khóa vi/en mới `tdb.loi_*`/
+  `tdb.ct_*`, `qtth.loi_*`/`qtth.cb_*`/`qtth.gc_*` +
+  `qtth.chu_*`; helper `nhanLoiThemDiaBan`/
+  `nhanChuThichThemDiaBan`/`nhanLoiThon`/`nhanCanhBaoThon`/
+  `nhanGhiChuThon` trong `quan-tri.ts`, nối vào
+  `HopThemDiaBan.vue`/`MucThon.vue`; tên thôn/xã, mã địa
+  bàn, tờ/danh sách giữ nguyên, số định dạng theo ngôn
+  ngữ, câu lạ hiện nguyên văn; không đổi API/hành vi).
+- I18n đợt 84 (#1046, 27/12/2026): câu kết quả +
+  cảnh báo thiếu hồ sơ khi chia phiên Rà soát OCR,
+  thông báo kết quả ghi gộp bảng trả về, và cảnh báo
+  sổ bàn giao hỏng ở trang Tiến độ máy chủ trả sang
+  theo ngôn ngữ (11 khóa vi/en mới `rscp.da_chia`/
+  `rscp.cb_thieu_ho_so`, `rsgb.tb_*`, `td.cb_so_*` +
+  `td.goi_y_sao_luu_so`; helper `nhanCauChia`/
+  `nhanCanhBaoChia`/`nhanThongBaoGop` trong
+  `nhan-gop.ts`, `nhanCanhBaoBanGiao` trong
+  `nhan-tien-do.ts`; tên phiên/bảng/file/sheet, danh
+  sách rút gọn, loại lỗi giữ nguyên, câu lạ hiện
+  nguyên văn, số định dạng theo ngôn ngữ). Không đổi
+  API/dữ liệu/hành vi chia/gộp/bàn giao.
+- Token đợt 79 (#1049, 27/12/2026): rà soát cuối hằng số JS còn
+  sót — số điểm bao lồi tối đa khi vét tứ giác thẻ chụp (90, hằng
+  số tại chỗ `MAX_HULL_POINTS` theo mẫu hằng số thuật toán
+  `tim_giay.ts`), số mục bộ đệm thời gian tải tài nguyên trình
+  duyệt (3000) và bề rộng dòng khung chờ chữ (nền 100 %, bước
+  giảm 12 % theo vòng 3 dòng) còn viết thẳng tại chỗ dùng, đã
+  thành hằng số dùng chung đúng giá trị cũ trong
+  `ui/web/src/gioi-han.ts`; test `ui-token` khoá hằng số + quét
+  toàn `src`. Phần còn lại của #1049 (lớp cấu trúc Tailwind,
+  điểm ngắt `@media`/`@container`, `ease-linear`) giữ nguyên
+  theo rà soát trước, đủ điều kiện xét đóng #1049 sau đợt này.
+  Không đổi giao diện/API.
+- I18n đợt 83 (#1046, 27/12/2026): cảnh báo chất
+  lượng ảnh từng trang ở Tiếp nhận/Điện thoại, lỗi +
+  cảnh báo phiên gom báo cáo Bước 5, lý do bỏ qua bảng
+  + cảnh báo so sánh/ghi gộp bảng máy chủ trả sang theo
+  ngôn ngữ (15 khóa vi/en mới `rsgb.ly_do_*`/`rsgb.cb_*`/
+  `rsbc.gom_loi_chua_bang`, helper mới `nhan-gop.ts` +
+  `nhanLoiGom`, dùng lại khóa cảnh báo ảnh/ép chạy lại/
+  tên cột/lý do không xóa; nhãn bản, mã dòng, danh sách
+  rút gọn, giá trị giữ nguyên, câu lạ hiện nguyên văn).
+- Token đợt 78 (#1049, 27/12/2026): giới hạn lô/danh sách + đệm
+  khung JS còn lại — lô sha256 hỏi tệp thiếu (500), số việc máy
+  thợ tải mỗi lần (100), ký tự ngữ cảnh trích đoạn hỏi đáp (40),
+  số tờ tối đa một dãy gõ tay (500), đệm dưới vùng trang khi tính
+  cao khung vừa cửa sổ (36 px, cao tối thiểu tiếp nhận dùng hằng
+  số 420 sẵn có) và ngưỡng chỗ trống mở danh sách chọn lưới lên
+  trên (200 px) còn viết thẳng tại chỗ dùng, đã thành hằng số
+  dùng chung đúng giá trị cũ trong `ui/web/src/gioi-han.ts` +
+  `kich-thuoc.ts`; test `ui-token` khoá hằng số + quét toàn `src`
+  không còn số viết thẳng ở các chỗ đó. Không đổi giao diện/API.
+- Tối ưu workflow (#1347, 27/12/2026): Tự cập nhật
+  branch chỉ cập nhật PR đã xanh Kiểm nhanh (sắp gộp),
+  bỏ qua PR parked/đỏ/đang chạy để main tiến không
+  kích hoạt lại CI vô ích; Kiểm nhanh setup theo khu
+  vực thay đổi — job chọn test xuất nhu cầu pip/Node/
+  Rust + JSON selector, job chạy test không chạy lại
+  selector/fetch toàn bộ lịch sử và chỉ cài phần cần.
+  Không đổi cổng gộp/tên check bắt buộc.
+
 - I18n đợt 82 (#1046, 27/12/2026): câu + lý do hộp
   hàng loạt / đẩy Drive của thẻ thửa máy chủ trả sang
   theo ngôn ngữ — câu đã đổi/bỏ qua kèm mô tả trạng

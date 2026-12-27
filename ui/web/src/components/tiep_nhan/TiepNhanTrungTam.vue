@@ -5,7 +5,7 @@
 // Ghép điện thoại: chung/HopGhepDienThoai.vue. Mã, thôn, tên điện thoại là dữ liệu: chỉ hiện bằng {{ }}. Hành vi từng phần và lịch sử các
 // đợt yêu cầu: docs/giao-dien.md mục 3b — chú thích lịch sử đầu tệp chuyển sang đó 29/11/2026 (UX-5).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RONG_COT_THEO_NGAY } from '../../kich-thuoc'
+import { CAO_KHUNG_420, DEM_DUOI_TRANG, RONG_COT_THEO_NGAY } from '../../kich-thuoc'
 import { useRoute, useRouter } from 'vue-router'
 import { LoiApi } from '../../api/client'
 import type { DiaBanTtDung } from '../../api/dia-ban-tt'
@@ -31,7 +31,7 @@ import { apiTiepNhan as api, type ViecTrang } from './api-tiep-nhan'
 import ChamAnh from './ChamAnh.vue'
 import { useTripodTt } from './dung-tripod'
 import LichSuHoSo from './LichSuHoSo.vue'
-import { nhanCauKiemLo, nhanLyDoChuyen } from './nhan-kiem-lo'
+import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen } from './nhan-kiem-lo'
 import { cauDaChup, KHOA_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
   cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, type KiemTt, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
@@ -92,7 +92,7 @@ const caoCot = ref(620)
 function vuaCot() {
   const el = khungCot.value
   if (!el || document.fullscreenElement) return
-  caoCot.value = Math.max(420, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 36))   // 36: đệm dưới của vùng trang
+  caoCot.value = Math.max(CAO_KHUNG_420, Math.floor(window.innerHeight - el.getBoundingClientRect().top - DEM_DUOI_TRANG))   // đệm dưới của vùng trang
 }
 let roCot: ResizeObserver | null = null
 onMounted(() => {
@@ -485,7 +485,7 @@ async function chupTripod(loai: 'GCN' | 'GT', lai = false) {
     const d = await api.chupTripod(diaBan.value, h, lai ? trangXem.value?.loai ?? loai : loai, thay)
     await nap()
     xemTrang(d.trang.id)
-    if (d.trang.canh_bao.length) thongBao(chu('tn.anh_canh_bao', { loai: d.trang.loai, stt: d.trang.stt, canh_bao: d.trang.canh_bao.join(', ') }), 'warning', 10)
+    if (d.trang.canh_bao.length) thongBao(chu('tn.anh_canh_bao', { loai: d.trang.loai, stt: d.trang.stt, canh_bao: d.trang.canh_bao.map(nhanCanhBaoTrang).join(', ') }), 'warning', 10)
     else thongBao(cauDaChup(chu(lai ? 'tn.chup_lai_trang' : 'tn.chup_trang', { loai: d.trang.loai, stt: d.trang.stt }), { ...d.anh_goc, canh_bao: '' }), 'success', 3)
   } catch (e) {
     baoLoi(e)
@@ -723,13 +723,13 @@ const nhanTrang = computed(() => {
           <!-- Dải ảnh nhỏ các trang (20/11/2026, P2): thấy cả hồ sơ một lượt, bấm để sang trang; trang có cảnh báo viền cam -->
           <div v-if="trangCt.length > 1 && !cheDo" class="tn-dai" role="group" :aria-label="chu('tn.cac_trang')">
             <button v-for="(t, i) in trangCt" :key="t.id" type="button" class="tn-dai__o" :class="{ chon: i === viTri, 'canh-bao': t.canh_bao.length }"
-                    :title="[`${t.loai} ${t.stt}`, ...t.canh_bao].join(' — ')" :aria-current="i === viTri ? 'true' : undefined" @click="viTri = i">
+                    :title="[`${t.loai} ${t.stt}`, ...t.canh_bao.map(nhanCanhBaoTrang)].join(' — ')" :aria-current="i === viTri ? 'true' : undefined" @click="viTri = i">
               <img v-if="anh[khoaAnh(t)]" :src="anh[khoaAnh(t)]" alt="" draggable="false">
               <span>{{ t.loai }} {{ t.stt }}</span>
             </button>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-sm">
-            <span v-if="trangXem?.canh_bao.length" class="text-xs text-warning">{{ trangXem.canh_bao.join(', ') }}</span>
+            <span v-if="trangXem?.canh_bao.length" class="text-xs text-warning">{{ trangXem.canh_bao.map(nhanCanhBaoTrang).join(', ') }}</span>
             <span class="ml-auto" />
             <template v-if="chupDuoc">
               <UTooltip :text="chu('tn.chup_gcn')" :kbds="KT.chup_gcn">

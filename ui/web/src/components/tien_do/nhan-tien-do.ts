@@ -213,3 +213,17 @@ export const nhanDongDiaBan = (dong: Dong[]): Dong[] => dong.map(d => {
     cap_nhat: d.cap_nhat === 'chưa có dữ liệu' ? chu('td.dong_chua_co_du_lieu') : d.cap_nhat,
   }
 })
+
+/** Cảnh báo sổ bàn giao hỏng máy chủ trả (#1046 đợt 84, scripts/ban_giao.doc_noi_dung qua
+ *  tien_do.so_ban_giao); tên file/sheet/loại lỗi giữ nguyên, câu lạ hiện nguyên văn. */
+export function nhanCanhBaoBanGiao(v: string | null | undefined): string {
+  if (!v) return ''
+  const goiY = chu('td.goi_y_sao_luu_so')
+  let m = v.match(/^Sổ bàn giao (.+) không đọc được \((.+)\) — lấy bản trong ban_giao\/sao_luu\/ của địa bàn, hoặc đổi tên file hỏng rồi đánh dấu bàn giao lại$/)
+  if (m) return chu('td.cb_so_khong_doc', { tep: m[1]!, loi: m[2]!, goi_y: goiY })
+  m = v.match(/^Sổ bàn giao (.+) không có sheet "(.+)" — lấy bản trong ban_giao\/sao_luu\/ của địa bàn$/)
+  if (m) return chu('td.cb_so_thieu_sheet', { tep: m[1]!, sheet: m[2]!, goi_y: goiY })
+  m = v.match(/^Sổ bàn giao (.+) thiếu cột Mã hồ sơ \/ Báo cáo — lấy bản trong ban_giao\/sao_luu\/ của địa bàn$/)
+  if (m) return chu('td.cb_so_thieu_cot', { tep: m[1]!, goi_y: goiY })
+  return v
+}
