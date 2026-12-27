@@ -1,6 +1,7 @@
 // Phần tính của tab Hỏi đáp (pages/huong_dan.vue), tách ra để test: lọc câu theo ô tìm (cùng luật với huong_dan.tim_hoi_dap của máy
 // chủ), đoạn trích có chữ khớp hiện dưới câu hỏi, mã neo của từng câu cho liên kết `huong_dan#<mã>`.
 import { khongDau, viTriKhop } from '../chung/chu'
+import { KY_TU_NGU_CANH_HOI_DAP } from '../../gioi-han'
 
 export interface Cau { cau_hoi: string; tra_loi: string }
 export interface Nhom { ten: string; cau: Cau[] }
@@ -53,7 +54,7 @@ export function trichDoan(traLoi: string, tu: string[], dai = 160): string {
     else dem.delete(cho[i].tu)
     if (j <= i) j = i + 1
   }
-  let dau = Math.max(0, tot.dau - 40)
+  let dau = Math.max(0, tot.dau - KY_TU_NGU_CANH_HOI_DAP)
   let cuoi = Math.min(chu.length, Math.max(dau + dai, tot.cuoi))
   if (dau > 0) {                                         // không cắt giữa từ
     const c = chu.indexOf(' ', dau)

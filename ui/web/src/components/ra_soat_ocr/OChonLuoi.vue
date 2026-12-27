@@ -10,6 +10,7 @@
 // Danh sách tabindex −1: Chrome cho khung cuộn được nhận Tab — Tab rơi vào danh sách rồi danh sách ẩn thì tiêu điểm về <body>.
 import { computed, nextTick, ref, watch } from 'vue'
 import { khongDau } from '../chung/chu'
+import { NGUONG_MO_LEN_DANH_SACH } from '../../kich-thuoc'
 
 const props = withDefaults(defineProps<{ items: string[]; ariaLabel?: string; giuConTro?: boolean }>(), { ariaLabel: '', giuConTro: false })
 const giaTri = defineModel<string>({ default: '' })
@@ -44,7 +45,7 @@ function huongMo() {
     }
   }
   const r = el.getBoundingClientRect()
-  len.value = day - r.bottom < 200 && r.top - dinh > day - r.bottom
+  len.value = day - r.bottom < NGUONG_MO_LEN_DANH_SACH && r.top - dinh > day - r.bottom
 }
 function moDs() {
   huongMo()

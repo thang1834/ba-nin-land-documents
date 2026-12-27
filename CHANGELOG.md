@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 78 (#1049, 27/12/2026): giới hạn lô/danh sách + đệm
+  khung JS còn lại — lô sha256 hỏi tệp thiếu (500), số việc máy
+  thợ tải mỗi lần (100), ký tự ngữ cảnh trích đoạn hỏi đáp (40),
+  số tờ tối đa một dãy gõ tay (500), đệm dưới vùng trang khi tính
+  cao khung vừa cửa sổ (36 px, cao tối thiểu tiếp nhận dùng hằng
+  số 420 sẵn có) và ngưỡng chỗ trống mở danh sách chọn lưới lên
+  trên (200 px) còn viết thẳng tại chỗ dùng, đã thành hằng số
+  dùng chung đúng giá trị cũ trong `ui/web/src/gioi-han.ts` +
+  `kich-thuoc.ts`; test `ui-token` khoá hằng số + quét toàn `src`
+  không còn số viết thẳng ở các chỗ đó. Không đổi giao diện/API.
 - Tối ưu workflow (#1347, 27/12/2026): Tự cập nhật
   branch chỉ cập nhật PR đã xanh Kiểm nhanh (sắp gộp),
   bỏ qua PR parked/đỏ/đang chạy để main tiến không

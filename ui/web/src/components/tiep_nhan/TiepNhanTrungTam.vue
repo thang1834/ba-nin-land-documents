@@ -5,7 +5,7 @@
 // Ghép điện thoại: chung/HopGhepDienThoai.vue. Mã, thôn, tên điện thoại là dữ liệu: chỉ hiện bằng {{ }}. Hành vi từng phần và lịch sử các
 // đợt yêu cầu: docs/giao-dien.md mục 3b — chú thích lịch sử đầu tệp chuyển sang đó 29/11/2026 (UX-5).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { RONG_COT_THEO_NGAY } from '../../kich-thuoc'
+import { CAO_KHUNG_420, DEM_DUOI_TRANG, RONG_COT_THEO_NGAY } from '../../kich-thuoc'
 import { useRoute, useRouter } from 'vue-router'
 import { LoiApi } from '../../api/client'
 import type { DiaBanTtDung } from '../../api/dia-ban-tt'
@@ -92,7 +92,7 @@ const caoCot = ref(620)
 function vuaCot() {
   const el = khungCot.value
   if (!el || document.fullscreenElement) return
-  caoCot.value = Math.max(420, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 36))   // 36: đệm dưới của vùng trang
+  caoCot.value = Math.max(CAO_KHUNG_420, Math.floor(window.innerHeight - el.getBoundingClientRect().top - DEM_DUOI_TRANG))   // đệm dưới của vùng trang
 }
 let roCot: ResizeObserver | null = null
 onMounted(() => {

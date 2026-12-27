@@ -2,6 +2,7 @@
 // thao tác mở hộp Gán thôn (ngược với bảng thôn: mỗi thôn một dòng, hộp sửa chọn các tờ). Máy chủ kiểm tên thôn, số tờ và ghi lại
 // "to_ban_do" của mọi thôn trong thon.json (PUT /to nhận cả bảng); ở đây chỉ đếm, lọc, áp một lần gán vào bảng và dựng thân gửi.
 import type { KhoaChu } from '../../ngon-ngu'
+import { SO_TO_MOI_DAI_TOI_DA } from '../../gioi-han'
 
 export interface DongTo {
   to: string
@@ -55,7 +56,7 @@ export function docDayTo(chuoi: string): { to: string[]; loi: string[] } {
     const m = /^(\d+)[-–](\d+)$/.exec(phan)
     if (m) {
       const a = Number(m[1]), b = Number(m[2])
-      if (a > b || b - a > 500) loi.push(phan)
+      if (a > b || b - a > SO_TO_MOI_DAI_TOI_DA) loi.push(phan)
       else for (let i = a; i <= b; i++) to.push(String(i))
     } else if (/^[0-9A-Za-z]+$/.test(phan)) to.push(/^\d+$/.test(phan) ? String(Number(phan)) : phan)
     else loi.push(phan)
