@@ -20,6 +20,11 @@ import { hienPhim, PHIM_KHUNG_ANH } from '../../api/bang-phim'
 import { thongBao } from '../../api/thong-bao'
 import { chu } from '../../ngon-ngu'
 import { TRE_XOA_DAU_CHEP_ANH_MS } from '../../thoi-gian'
+import {
+  BUOC_PHONG_ANH, BUOC_THU_ANH, CAO_DAI_DONG, DEM_HOP_O, HE_SO_LAN_ANH_CTRL, HE_SO_LAN_ANH_TOI_DA,
+  HE_SO_PHONG_DUP, LE_DAI_DONG, LE_KHUNG_O, PHONG_ANH_TOI_DA, PHONG_ANH_TOI_THIEU, PHONG_TOI_DONG_TOI_DA,
+  PHONG_TOI_O_TOI_DA, RONG_HOP_O_TOI_THIEU, TI_LE_CAO_DONG,
+} from '../../kich-thuoc'
 
 /** Mục bảng Văn bản (core/loc_thong_tin.loc): ['o', cột, nhãn, giá trị, sao (1 = đọc lại dòng viết tay, 2 = câu biến động)] ·
  *  ['b', [[nhãn ô, giá trị]…]] một dòng bảng nhiều thửa · ['k', nhãn, giá trị] dòng không nhận ra nhãn. */
@@ -152,7 +157,7 @@ watch([() => props.idDong, () => props.trang], ([id, trang], [idCu, trangCu]) =>
 watch(() => props.chiSo, j => { if (j != null && j !== i.value && j < props.trang.length) show(j) })
 
 function zoomAt(k: number, mx: number, my: number) {
-  const ns = Math.min(Math.max(s.value * k, 0.05), 8)
+  const ns = Math.min(Math.max(s.value * k, PHONG_ANH_TOI_THIEU), PHONG_ANH_TOI_DA)
   const r = ns / s.value
   s.value = ns
   tx.value = mx - (mx - tx.value) * r
@@ -163,7 +168,7 @@ const giua = () => [(san.value?.clientWidth ?? 0) / 2, (san.value?.clientHeight 
 
 const hanhDong: Record<string, () => void> = {
   prev: () => show(i.value - 1), next: () => show(i.value + 1),
-  in: () => zoomAt(1.25, ...giua()), out: () => zoomAt(0.8, ...giua()),
+  in: () => zoomAt(BUOC_PHONG_ANH, ...giua()), out: () => zoomAt(BUOC_THU_ANH, ...giua()),
   fit: () => { fit(); luu() },
   one: () => { const [W, H] = coLai.value; s.value = 1; tx.value = ((san.value?.clientWidth ?? 0) - W) / 2; ty.value = ((san.value?.clientHeight ?? 0) - H) / 2; luu() },
   rot: () => {
@@ -201,7 +206,7 @@ function phim(e: KeyboardEvent) {
   if (a) { e.preventDefault(); hanhDong[a]!() }
 }
 
-const LN = Math.log(1.2)
+const LN = Math.log(HE_SO_LAN_ANH_TOI_DA)
 function trongVanBan(e: Event): boolean {
   return !!vanBan.value && vanBan.value.contains(e.target as Node)
 }
@@ -211,7 +216,7 @@ function lan(e: WheelEvent) {
   const el = san.value!
   const r = el.getBoundingClientRect()
   const d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1)
-  const m = d * (e.ctrlKey ? 0.01 : LN / 100)
+  const m = d * (e.ctrlKey ? HE_SO_LAN_ANH_CTRL : LN / 100)
   zoomAt(Math.exp(-Math.max(-LN, Math.min(LN, m))), e.clientX - r.left, e.clientY - r.top)
 }
 function xuong(e: PointerEvent) {
@@ -239,7 +244,7 @@ function len() {
 function dup(e: MouseEvent) {
   if (trongVanBan(e)) return
   const r = san.value!.getBoundingClientRect()
-  zoomAt(2, e.clientX - r.left, e.clientY - r.top)
+  zoomAt(HE_SO_PHONG_DUP, e.clientX - r.left, e.clientY - r.top)
 }
 
 /** Bấm / đưa tiêu điểm vào ô của form → ảnh tới ô (05 mục 3.8 "Bấm ô form → ảnh tới ô"). */
@@ -259,11 +264,11 @@ function toiO(cot: string) {
   if (Array.isArray(v.bbox)) {
     const b = v.bbox
     const cx = (b[0]! + b[2]!) / 2, cy = (b[1]! + b[3]!) / 2
-    s.value = Math.min(4, el.clientWidth / (Math.max(b[2]! - b[0]! + 0.1, 0.35) * p.w))
+    s.value = Math.min(PHONG_TOI_O_TOI_DA, el.clientWidth / (Math.max(b[2]! - b[0]! + DEM_HOP_O, RONG_HOP_O_TOI_THIEU) * p.w))
     tx.value = el.clientWidth / 2 - cx * p.w * s.value
     ty.value = el.clientHeight / 2 - cy * p.h * s.value
   } else if (typeof v.y === 'number') {
-    s.value = Math.min(3, Math.max(el.clientWidth / p.w, el.clientHeight / (0.5 * p.h)))
+    s.value = Math.min(PHONG_TOI_DONG_TOI_DA, Math.max(el.clientWidth / p.w, el.clientHeight / (TI_LE_CAO_DONG * p.h)))
     tx.value = (el.clientWidth - p.w * s.value) / 2
     ty.value = el.clientHeight / 2 - v.y * p.h * s.value
   } else return
@@ -286,11 +291,11 @@ const dauHien = computed(() => {
   const d = dau.value
   if (!p || !d || d.k !== p.k || (xoay.value[p.k] || 0) !== 0) return null
   if (Array.isArray(d.b)) {
-    const b = d.b, e = 0.004
+    const b = d.b, e = LE_KHUNG_O
     return { loai: 'o', style: { left: `${(b[0]! - e) * p.w}px`, top: `${(b[1]! - e) * p.h}px`, width: `${(b[2]! - b[0]! + 2 * e) * p.w}px`,
       height: `${(b[3]! - b[1]! + 2 * e) * p.h}px` } }
   }
-  if (typeof d.y === 'number') return { loai: 'vet', style: { top: `${(d.y - 0.06) * p.h}px`, height: `${0.12 * p.h}px` } }
+  if (typeof d.y === 'number') return { loai: 'vet', style: { top: `${(d.y - LE_DAI_DONG) * p.h}px`, height: `${CAO_DAI_DONG * p.h}px` } }
   return null
 })
 // bảng văn bản: phần đầu ★ dòng viết tay, dòng khớp ô đang chọn tô vàng — dựng bằng đoạn văn bản (không v-html)

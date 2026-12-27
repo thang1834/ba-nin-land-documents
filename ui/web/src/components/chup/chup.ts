@@ -8,6 +8,7 @@
 import { GOC_WEB } from '../../api/web'
 import { chu, type KhoaChu } from '../../ngon-ngu'
 import type { HoSoTt, TrangTt } from '../tiep_nhan/trung-tam'
+import { DAY_NET_KY_TOI_DA, DAY_NET_KY_TOI_THIEU, MAU_SO_CAO_NET_KY } from '../../kich-thuoc'
 
 export type MucChup = 'ho_so' | 'don' | 'ky_bu' | 'tripod'
 export const KHOA_MUC_CHUP = 'banin_chup_muc'
@@ -144,5 +145,5 @@ export function coGianNet(cac: Net[], cu: [number, number], moi: [number, number
 
 /** Bề dày nét theo cao khung (điểm ảnh CSS) × tỉ lệ điểm ảnh — khung lớn nét dày hơn đôi chút. */
 export function doDayNet(caoCss: number, tiLe: number): number {
-  return Math.min(4.5, Math.max(2.8, caoCss / 70)) * tiLe
+  return Math.min(DAY_NET_KY_TOI_DA, Math.max(DAY_NET_KY_TOI_THIEU, caoCss / MAU_SO_CAO_NET_KY)) * tiLe
 }
