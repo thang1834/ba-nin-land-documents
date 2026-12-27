@@ -12,6 +12,7 @@ import { chuTrenMau } from './mau-chip'
 import { LoiApi } from '../../api/client'
 import { chu as chuNN } from '../../ngon-ngu'
 import { DONG_GHI_CHU } from '../../gioi-han'
+import { CACH_TU_DONG_BO_DRIVE_MS } from '../../thoi-gian'
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
@@ -193,7 +194,7 @@ watch(tab, (t) => {
   if (!tdp || !sheetDrive.value?.url) return
   const khoa = `banin-tu-dong-bo-${tdp}`
   const lanTruoc = Number(sessionStorage.getItem(khoa) || 0)
-  if (Date.now() - lanTruoc < 60000) return
+  if (Date.now() - lanTruoc < CACH_TU_DONG_BO_DRIVE_MS) return
   sessionStorage.setItem(khoa, String(Date.now()))
   void tuDongBoDrive()
 })

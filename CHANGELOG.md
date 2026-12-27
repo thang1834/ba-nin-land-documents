@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 77 (#1049, 27/12/2026): thời gian thông báo + thử
+  lại/đồng bộ JS còn lại — thời gian/số thông báo nổi tối đa
+  (5000 ms, 5/2), giây hiện thông báo mặc định/dài/ngắn (5/8/4),
+  nhịp chờ khung + thử lại tripod điện thoại (100/2000 ms, 20
+  lượt, camera lý tưởng 4096×3072) và cách tối thiểu tự đồng bộ
+  Drive thẻ thửa (60.000 ms) còn viết thẳng tại chỗ dùng, đã
+  thành hằng số dùng chung đúng giá trị cũ trong
+  `ui/web/src/thoi-gian.ts` + `gioi-han.ts` + `kich-thuoc.ts`;
+  test `ui-token` khoá hằng số + quét toàn `src` không còn số
+  viết thẳng ở các chỗ đó. Không đổi giao diện/API.
+
 - Token đợt 76 (#1049, 27/12/2026): số dòng/mục khung chờ
   (skeleton) JS còn lại — thang 3/4/5/6, mặc định 8, 10 và 12
   ở KhungCho (mặc định, ô số/thanh tổng quan, ô lọc), các trang

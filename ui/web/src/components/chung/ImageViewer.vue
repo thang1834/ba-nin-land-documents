@@ -19,7 +19,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { hienPhim, PHIM_KHUNG_ANH } from '../../api/bang-phim'
 import { thongBao } from '../../api/thong-bao'
 import { chu } from '../../ngon-ngu'
-import { TRE_XOA_DAU_CHEP_ANH_MS } from '../../thoi-gian'
+import { GIAY_THONG_BAO_NGAN, TRE_XOA_DAU_CHEP_ANH_MS } from '../../thoi-gian'
 import {
   BUOC_PHONG_ANH, BUOC_THU_ANH, CAO_DAI_DONG, DEM_HOP_O, HE_SO_LAN_ANH_CTRL, HE_SO_LAN_ANH_TOI_DA,
   HE_SO_PHONG_DUP, LE_DAI_DONG, LE_KHUNG_O, PHONG_ANH_TOI_DA, PHONG_ANH_TOI_THIEU, PHONG_TOI_DONG_TOI_DA,
@@ -317,7 +317,7 @@ function chep(v: string, khoaMuc: string) {
   // 19/11/2026 người dùng ("tắt bớt toast không cần thiết"): chép được thì chỉ nháy xanh mục, không báo nổi; chỉ báo khi không chép được
   const bao = (ok: boolean) => {
     if (ok) { daChep.value = khoaMuc; setTimeout(() => { if (daChep.value === khoaMuc) daChep.value = '' }, TRE_XOA_DAU_CHEP_ANH_MS) }
-    else thongBao(chu('anh.khong_chep_duoc', { chu: v }), 'warning', 4)
+    else thongBao(chu('anh.khong_chep_duoc', { chu: v }), 'warning', GIAY_THONG_BAO_NGAN)
   }
   if (!navigator.clipboard?.writeText) { bao(false); return }
   navigator.clipboard.writeText(v).then(() => bao(true), () => bao(false))
