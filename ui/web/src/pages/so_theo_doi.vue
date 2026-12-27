@@ -30,6 +30,7 @@ import { trangThai } from '../api/trang-thai'
 import { capXaDangChon, web } from '../api/web'
 import { bieuTuong } from '../bieu-tuong'
 import { chu } from '../ngon-ngu'
+import { DONG_CHO_12, SO_MUC_LIET_KE } from '../gioi-han'
 import EditableGrid, { type CotSua } from '../components/chung/EditableGrid.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
@@ -46,6 +47,7 @@ import ChiaSeSheet from '../components/so_theo_doi/ChiaSeSheet.vue'
 import TongHopThon from '../components/so_theo_doi/TongHopThon.vue'
 import XemHoSo from '../components/so_theo_doi/XemHoSo.vue'
 import { apSuKienDong, doiMaHoSo, sheetSo, taoNguonTrungTam, type Dong, type KetQua, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
+import { TRE_DOC_LAI_MS } from '../thoi-gian'
 
 const KHOA = 'Mã tờ-thửa'
 const MO = 'Mở hồ sơ'                          // khóa cột của sổ (máy chủ trả `_mo`)
@@ -58,6 +60,7 @@ const luaChonNop = computed(() => [
 ])
 
 const loi = ref('')
+const loiMa = ref('')          // mã LoiApi của `loi` — mức cảnh báo nhận theo mã, không theo đầu câu (#1046 đợt 56)
 const so = ref<TrangSo | null>(null)
 const dangTai = ref(false)
 const loc = reactive({ sheet: '', gcn: LOC_NOP[0]!, don: LOC_NOP[0]!, hoac: false, tim: '', canhBao: false, theo: '', thon: '' })
@@ -157,7 +160,7 @@ function nhanSuKien(sk: SuKienSo) {
     if (!cu || !doiMaHoSo(cu, sk.dong, s.cot_mo)) return        // mã hồ sơ của dòng đổi: đọc lại trang để biết máy chủ có hồ sơ mới không
   }
   clearTimeout(henDocLai)
-  henDocLai = setTimeout(() => void napLai(), 300)
+  henDocLai = setTimeout(() => void napLai(), TRE_DOC_LAI_MS)
 }
 function batNghe(d: TrangSo) {
   if (dungNghe || !nguon.nghe || d.su_kien_id === undefined) return
@@ -187,6 +190,7 @@ async function napLai() {
     trang.value = d.trang
     loc.sheet = d.sheet
     loi.value = ''
+    loiMa.value = ''
   } catch (e) {
     if (lan !== lanGoi) return
     // sheet / cột sắp lấy từ địa chỉ hay lần xem trước mà sổ không có (sổ khác, địa chỉ gõ tay): bỏ lựa chọn đó rồi đọc lại
@@ -197,6 +201,7 @@ async function napLai() {
     if (truong === 'thon' && loc.thon) { loc.thon = ''; return }      // thôn không còn trong danh sách (địa bàn khác, thôn đổi tên)
     so.value = null
     loi.value = e instanceof LoiApi ? e.loi : chu('std.loi_doc')
+    loiMa.value = e instanceof LoiApi ? e.ma : ''
   } finally {
     if (lan === lanGoi) dangTai.value = false
   }
@@ -245,7 +250,7 @@ watch(() => [loc.sheet, loc.gcn, loc.don, loc.hoac, loc.canhBao, loc.theo, loc.t
 })
 watch(() => loc.tim, () => {
   clearTimeout(hen)
-  hen = setTimeout(() => { trang.value = 1; void napLai() }, 300)
+  hen = setTimeout(() => { trang.value = 1; void napLai() }, TRE_DOC_LAI_MS)
 })
 // 13/11/2026 (bảng dùng chung): bấm tiêu đề cột → sắp ở máy chủ trên cả sổ đã lọc (tăng → giảm → thứ tự trong sổ), về trang 1
 function sap(cot: string) {
@@ -427,8 +432,8 @@ const moSheet = useHanhDong(async () => {
       <UBadge v-if="db.tt.diaBanId !== null && matTrucTiep" :label="chu('std.mat_ket_noi')" :icon="bieuTuong('doc_lai')"
               color="warning" variant="subtle" />
     </HangDiaBanTt>
-    <HopThongBao v-if="loi" :muc="loi.startsWith('Chưa có sổ') ? 'warning' : 'error'" :cau="loi" />
-    <KhungCho v-else-if="!so && dangTai" loc :dong="12" :cau="chu('std.dang_doc')" />
+    <HopThongBao v-if="loi" :muc="loiMa === 'chua_co_so' ? 'warning' : 'error'" :cau="loi" />
+    <KhungCho v-else-if="!so && dangTai" loc :dong="DONG_CHO_12" :cau="chu('std.dang_doc')" />
 
     <template v-if="so">
       <UAlert v-if="so.canh_bao_cau_truc" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="so.canh_bao_cau_truc" />
@@ -518,7 +523,7 @@ const moSheet = useHanhDong(async () => {
            trang, thường ngoài khung nhìn, và cùng một ý "còn N thửa chưa lưu" hiện hai lần), rồi cảnh báo quy tắc, lỗi giá trị -->
       <template v-if="soChuaLuu">
         <UAlert color="warning" variant="subtle" orientation="horizontal"
-                :description="chu('std.con_chua_luu', { n: soChuaLuu, ds: dsChuaLuu.slice(0, 10).join(', ') + (dsChuaLuu.length > 10 ? ' …' : '') })">
+                :description="chu('std.con_chua_luu', { n: soChuaLuu, ds: dsChuaLuu.slice(0, SO_MUC_LIET_KE).join(', ') + (dsChuaLuu.length > SO_MUC_LIET_KE ? ' …' : '') })">
           <template #actions>
             <UTooltip :text="chu('std.goi_y_luu')" :kbds="hienPhim(KS.luu)">
               <UButton :label="chu('std.phim_luu')" color="primary" :loading="luu.dang.value" :disabled="!!loiGiaTri.length" @click="luu.chay()" />

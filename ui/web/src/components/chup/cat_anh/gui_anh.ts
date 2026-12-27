@@ -5,6 +5,7 @@
 // (CSS image-orientation mặc định from-image) và naturalWidth / naturalHeight đã là cỡ sau xoay; không đọc EXIF bằng tay.
 // Worker không chạy được (trình duyệt cũ) → cắt ở luồng chính. Lỗi khi cắt → gửi toàn ảnh thu về 2500 px (máy chủ tự dò); lỗi trước đó
 // (không có canvas, ảnh không giải mã được) → trả ảnh gốc như trước. Không bao giờ chặn việc gửi.
+import { chu } from '../../../ngon-ngu'
 import { type AnhRgba } from './nan_anh'
 import { CANH_GUI, CHAT_LUONG_GIAY, CHAT_LUONG_QR, catTrang, coVua, type KetQuaCat, type LoaiTrang, MAX_SIDE } from './cat_trang'
 
@@ -28,7 +29,7 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
   c.width = w
   c.height = h
   const g = c.getContext('2d')
-  if (!g) throw new Error('không có canvas 2D')
+  if (!g) throw new Error(chu('chup.loi_canvas'))
   return [c, g]
 }
 
@@ -36,7 +37,7 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
 function bo(c: HTMLCanvasElement) { c.width = 0; c.height = 0 }
 
 function jpeg(c: HTMLCanvasElement, q: number): Promise<Blob> {
-  return new Promise((ok, loi) => c.toBlob(b => (b ? ok(b) : loi(new Error('không mã hóa được JPEG'))), 'image/jpeg', q))
+  return new Promise((ok, loi) => c.toBlob(b => (b ? ok(b) : loi(new Error(chu('chup.loi_ma_hoa_jpeg')))), 'image/jpeg', q))
 }
 
 async function moAnh(tep: Blob): Promise<HTMLImageElement> {
@@ -45,12 +46,12 @@ async function moAnh(tep: Blob): Promise<HTMLImageElement> {
     const img = new Image()
     const xong = new Promise<void>((ok, loi) => {
       img.onload = () => ok()
-      img.onerror = () => loi(new Error('không giải mã được ảnh'))
-      setTimeout(() => loi(new Error('giải mã ảnh quá lâu')), CHO_GIAI_MA_MS)
+      img.onerror = () => loi(new Error(chu('chup.loi_giai_ma_anh')))
+      setTimeout(() => loi(new Error(chu('chup.loi_giai_ma_lau'))), CHO_GIAI_MA_MS)
     })
     img.src = url
     await xong
-    if (!img.naturalWidth || !img.naturalHeight) throw new Error('ảnh rỗng')
+    if (!img.naturalWidth || !img.naturalHeight) throw new Error(chu('chup.loi_anh_rong'))
     return img
   } finally {
     URL.revokeObjectURL(url)
@@ -85,7 +86,7 @@ function catTrongTho(full: AnhRgba, loai: LoaiTrang, kemQr: boolean): Promise<Ke
     }
     let xong = false
     const het = (f: () => void) => { if (!xong) { xong = true; clearTimeout(gio); tho.terminate(); f() } }
-    const gio = setTimeout(() => het(() => loi(new Error('cắt quá lâu'))), CHO_CAT_MS)
+    const gio = setTimeout(() => het(() => loi(new Error(chu('chup.loi_cat_lau')))), CHO_CAT_MS)
     tho.onmessage = (e: MessageEvent<{ anh: AnhRgba | null; chatLuong?: number; qr?: AnhRgba[]; loi?: string }>) => het(() => {
       const d = e.data
       if (d.loi) loi(new Error(d.loi))

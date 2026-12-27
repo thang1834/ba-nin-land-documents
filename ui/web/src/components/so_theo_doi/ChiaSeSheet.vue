@@ -9,6 +9,7 @@ import { thongBao } from '../../api/thong-bao'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { DONG_CHO_3 } from '../../gioi-han'
 import { chuThonNho } from '../chung/cap-don-vi'
 import KhungCho from '../chung/KhungCho.vue'
 import { sheetSo, type ChiaSeSheet, type NguonChiaSe } from './nguon'
@@ -55,7 +56,7 @@ async function chepLink() {
         <p class="text-sm text-[var(--gtdd-chu-phu)]">
           {{ moTa ?? chu('cs.mo_ta', { thon: thonNho }) }}
         </p>
-        <KhungCho v-if="!chiaSe" :dong="3" :cau="chu('cs.dang_doc')" />
+        <KhungCho v-if="!chiaSe" :dong="DONG_CHO_3" :cau="chu('cs.dang_doc')" />
         <template v-else>
           <div class="flex gap-2">
             <UInput :model-value="chiaSe.url" readonly class="flex-1" :aria-label="chu('cs.aria_link')" @focus="($event.target as HTMLInputElement).select()" />

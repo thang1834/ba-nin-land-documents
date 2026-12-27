@@ -20,6 +20,7 @@ export const OUTER_OBJECT = 0.15       // VAT_NGOAI
 export const OUTER_DENSITY = 0.005     // MAT_DO_NGOAI
 export const GROW = 0.015              // NOI
 
+export const MAX_HULL_POINTS = 90      // số điểm bao lồi tối đa khi vét tứ giác thẻ (O(n³))
 export const CARD_RATIO = 85.6 / 54
 export const CARD_RATIO_LOG = 0.2
 export const CARD_MIN_AREA = 0.02
@@ -53,14 +54,15 @@ export const CARD_SEARCH_PX = 500
 export const SNAP_SAMPLES = 32
 export const SUPPORT_SAMPLES = 40
 
+/** Lý do không cắt được: giá trị là khóa i18n (#1046 đợt 54), hiện qua chu(LY_DO[reason]). */
 export const LY_DO = {
-  NOT_FOUND: 'không thấy tờ giấy',
-  TWO_OBJECTS: 'có hai vật cỡ tương đương',
-  NOT_QUAD: 'tờ giấy không ra tứ giác',
-  TOUCHES_EDGE: 'tờ giấy chạm mép khung ảnh',
-  WEAK_EDGE: 'mép tờ giấy không rõ',
-  OUTSIDE: 'ngoài khung còn chữ hoặc trang khác',
-  NO_CARD: 'không thấy viền thẻ',
+  NOT_FOUND: 'chup.ly_do_khong_thay_giay',
+  TWO_OBJECTS: 'chup.ly_do_hai_vat',
+  NOT_QUAD: 'chup.ly_do_khong_tu_giac',
+  TOUCHES_EDGE: 'chup.ly_do_cham_mep',
+  WEAK_EDGE: 'chup.ly_do_mep_khong_ro',
+  OUTSIDE: 'chup.ly_do_ngoai_khung',
+  NO_CARD: 'chup.ly_do_khong_vien_the',
 } as const
 export type Reason = keyof typeof LY_DO
 
@@ -270,14 +272,14 @@ function contains(outer: Pt[], inner: Pt[]): boolean {
 function cardQuadOf(c: Component, cut = false, loose = false): Pt[] | null {
   let hull = Geometry.hull(c.boundary)
   if (hull.length < 4) return null
-  if (hull.length > 90) { const h0 = hull; hull = Array.from({ length: 90 }, (_, i) => h0[Math.floor((i * h0.length) / 90)]!) }
+  if (hull.length > MAX_HULL_POINTS) { const h0 = hull; hull = Array.from({ length: MAX_HULL_POINTS }, (_, i) => h0[Math.floor((i * h0.length) / MAX_HULL_POINTS)]!) }
   const g = maxAreaQuad(hull)
   const area = Geometry.area(g)
   if (area < (cut || loose ? CARD_HULL_FILL_CUT : CARD_HULL_FILL) * Geometry.area(hull) || c.area < CARD_SOLID * area) return null
   return refine(Geometry.ordered(g), c.boundary, cut ? 0.3 : 0.12)
 }
 
-/** Tứ giác diện tích lớn nhất có đỉnh là đỉnh của đa giác lồi `h` (vét O(n³), n ≤ 90). */
+/** Tứ giác diện tích lớn nhất có đỉnh là đỉnh của đa giác lồi `h` (vét O(n³), n ≤ MAX_HULL_POINTS). */
 export function maxAreaQuad(h: Pt[]): Pt[] {
   const n = h.length
   if (n <= 4) return h

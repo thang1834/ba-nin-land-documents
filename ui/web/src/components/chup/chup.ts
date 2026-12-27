@@ -6,20 +6,19 @@
 // Phần thuần để Vitest thử: nhận trang, đọc mã / mục trên địa chỉ, nhãn trạng thái từng ảnh, dòng tóm tắt hồ sơ, toạ độ ký khi khung
 // quay 90°, co giãn nét.
 import { GOC_WEB } from '../../api/web'
-import { chu } from '../../ngon-ngu'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 import type { HoSoTt, TrangTt } from '../tiep_nhan/trung-tam'
+import { DAY_NET_KY_TOI_DA, DAY_NET_KY_TOI_THIEU, MAU_SO_CAO_NET_KY } from '../../kich-thuoc'
 
 export type MucChup = 'ho_so' | 'don' | 'ky_bu' | 'tripod'
 export const KHOA_MUC_CHUP = 'banin_chup_muc'
 export const KHOA_THON_CHUP = 'banin_chup_thon'
-export const CAC_MUC: { value: MucChup; label: string }[] = [
-  { value: 'ho_so', label: 'Hồ sơ' }, { value: 'don', label: 'CCCD, ký' }, { value: 'ky_bu', label: 'Ký bù' }, { value: 'tripod', label: 'Tripod' },
+export const CAC_MUC: { value: MucChup; label: KhoaChu }[] = [
+  { value: 'ho_so', label: 'chup.muc_ho_so' }, { value: 'don', label: 'chup.muc_cccd_ky' },
+  { value: 'ky_bu', label: 'chup.muc_ky_bu' }, { value: 'tripod', label: 'chup.muc_tripod' },
 ]
 /** Nhãn bốn mục theo ngôn ngữ giao diện (#1046) — gọi trong computed để đổi ngôn ngữ vẽ lại ngay. */
-export const cacMucChup = (): { value: MucChup; label: string }[] => [
-  { value: 'ho_so', label: chu('chup.muc_ho_so') }, { value: 'don', label: chu('chup.muc_cccd_ky') },
-  { value: 'ky_bu', label: chu('chup.muc_ky_bu') }, { value: 'tripod', label: chu('chup.muc_tripod') },
-]
+export const cacMucChup = (): { value: MucChup; label: string }[] => CAC_MUC.map(m => ({ value: m.value, label: chu(m.label) }))
 
 /** Mục mở sẵn ghi trên địa chỉ (?muc=…) — mục lạ / không có → null. */
 export function mucTuUrl(tim: string): MucChup | null {
@@ -34,9 +33,18 @@ export function trangNhom(h: HoSoTt | null, loai: 'GCN' | 'GT'): TrangTt[] {
 }
 
 /** Dòng phụ của một hồ sơ trong danh sách: thôn · số trang · trạng thái (· thiếu gì). */
-export function dongHoSo(h: Pick<HoSoTt, 'thon' | 'so_trang' | 'ten_trang_thai' | 'thieu'>): string {
-  // bỏ chữ Đang chụp (20/11/2026 — bỏ bước Hoàn tất): chỉ ghi trạng thái khi hồ sơ đã chuyển / hủy / trùng / lỗi chuyển
-  const phan = [h.thon, `GCN ${h.so_trang.GCN} · GT ${h.so_trang.GT}`, h.ten_trang_thai === 'Đang chụp' || h.ten_trang_thai === 'Chờ chuyển' ? '' : h.ten_trang_thai]
+const KHOA_TT_HO_SO: Record<string, KhoaChu> = { da_chuyen: 'chup.tt_da_chuyen', huy: 'chup.tt_huy', trung: 'chup.tt_trung', loi_chuyen: 'chup.tt_loi_chuyen' }
+
+/** Nhãn trạng thái hồ sơ theo ngôn ngữ (#1046 đợt 66): mã đã biết qua khóa chup.tt_*, mã lạ giữ tên máy chủ trả. */
+export function nhanTrangThaiHoSo(h: Pick<HoSoTt, 'trang_thai' | 'ten_trang_thai'>): string {
+  return KHOA_TT_HO_SO[h.trang_thai] ? chu(KHOA_TT_HO_SO[h.trang_thai]!) : h.ten_trang_thai
+}
+export function dongHoSo(h: Pick<HoSoTt, 'thon' | 'so_trang' | 'trang_thai' | 'ten_trang_thai' | 'thieu'>): string {
+  // bỏ chữ Đang chụp (20/11/2026 — bỏ bước Hoàn tất): chỉ ghi trạng thái khi hồ sơ đã chuyển / hủy / trùng / lỗi chuyển;
+  // nhãn theo mã trạng thái qua khóa chup.tt_* (#1046), mã lạ giữ tên máy chủ trả
+  const tt = h.trang_thai === 'dang_chup' || h.trang_thai === 'cho_chuyen' ? ''
+    : nhanTrangThaiHoSo(h)
+  const phan = [h.thon, `GCN ${h.so_trang.GCN} · GT ${h.so_trang.GT}`, tt]
   if (h.thieu) phan.push(h.thieu)
   return phan.filter(Boolean).join(' · ')
 }
@@ -137,5 +145,5 @@ export function coGianNet(cac: Net[], cu: [number, number], moi: [number, number
 
 /** Bề dày nét theo cao khung (điểm ảnh CSS) × tỉ lệ điểm ảnh — khung lớn nét dày hơn đôi chút. */
 export function doDayNet(caoCss: number, tiLe: number): number {
-  return Math.min(4.5, Math.max(2.8, caoCss / 70)) * tiLe
+  return Math.min(DAY_NET_KY_TOI_DA, Math.max(DAY_NET_KY_TOI_THIEU, caoCss / MAU_SO_CAO_NET_KY)) * tiLe
 }

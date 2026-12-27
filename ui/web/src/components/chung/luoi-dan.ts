@@ -3,6 +3,7 @@
 // lưới Nhập đơn) và xuống dưới trên các dòng ĐANG CÓ của trang (không thêm dòng: sổ chỉ thêm dòng ở Bước 2). Tách khối bằng tachDan của
 // Nhập đơn (components/nhap_don/bo-cuc.ts). Ô chọn chỉ nhận giá trị có trong danh mục (không phân biệt hoa / thường); dòng không có Mã
 // tờ-thửa chỉ đọc, bỏ qua.
+import { chu } from '../../ngon-ngu'
 import { chuoi } from './dem-sua'
 
 export interface CotDan { khoa: string; luaChon?: string[] | null }
@@ -46,7 +47,7 @@ export function traiKhoi(khoi: readonly (readonly string[])[], dongDau: number, 
 
 /** Câu báo sau khi dán. */
 export function cauDan(kq: KetQuaDan): string {
-  const them = [kq.boDanhMuc ? `bỏ ${kq.boDanhMuc} ô không có trong danh mục` : '',
-    kq.ngoaiBang ? `bỏ ${kq.ngoaiBang} ô ngoài bảng (chỉ dán vào các cột sửa được, các dòng đang hiện)` : ''].filter(Boolean)
-  return `Đã dán ${kq.o.length} ô${them.length ? ` — ${them.join(', ')}` : ''}`
+  const them = [kq.boDanhMuc ? chu('bang.dan_bo_danh_muc', { so: kq.boDanhMuc }) : '',
+    kq.ngoaiBang ? chu('bang.dan_bo_ngoai', { so: kq.ngoaiBang }) : ''].filter(Boolean)
+  return chu('bang.dan_xong', { so: kq.o.length, them: them.length ? ` — ${them.join(', ')}` : '' })
 }

@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { Cot } from '../chung/bang'
 import { chu } from '../../ngon-ngu'
+import { nhanTrangThaiDon } from '../chung/ban-do/nhan-trang-thai'
 
 export interface DongQc { ma: string; to: string; thua: string; loai_dat: string; dien_tich: string; sheet: string; da_quy_chu: boolean; chu: string }
 export interface DongKhongSoThua { ma: string; to: string; thua: string; chu: string; loai_dat: string; dien_tich: string; sheet: string; trang_thai_don: string }
@@ -33,7 +34,7 @@ const cotKst = computed<Cot<DongKhongSoThua>[]>(() => [
   { khoa: 'chu', nhan: chu('qc.cot_chu') },
   { khoa: 'loai_dat', nhan: chu('qc.cot_loai_dat') },
   { khoa: 'dien_tich', nhan: chu('qc.cot_dien_tich'), so: true, giaTri: r => m2(r.dien_tich) },
-  { khoa: 'sheet', nhan: chu('qc.cot_sheet'), giaTri: r => r.sheet + (r.trang_thai_don ? ` · ${r.trang_thai_don}` : '') },
+  { khoa: 'sheet', nhan: chu('qc.cot_sheet'), giaTri: r => r.sheet + (r.trang_thai_don ? ` · ${nhanTrangThaiDon(r.trang_thai_don)}` : '') },
 ])
 watch(kst, () => { if (toKst.value !== TAT_CA_TO && !dsToKst.value.includes(toKst.value)) toKst.value = TAT_CA_TO })
 const anXong = ref(true)

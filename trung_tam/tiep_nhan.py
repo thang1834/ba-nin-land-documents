@@ -296,7 +296,7 @@ def _hinh_bia(phien, ho_so_id):
 
 def _sau_doi_bia(phien, h, truoc):
     """Gọi sau một thay đổi trang: bìa đổi hình (trang khác, ảnh khác, góc nắn khác) → bia_rev + 1 (kết quả đọc bìa cũ đang chạy bị bỏ);
-    mã đang là mã máy chủ đọc thì cần kiểm lại, lý do 'bia_doi' (như KhoTam._cap_nhat_bia của 8510). → True khi đổi."""
+    mã đang là mã máy chủ đọc thì cần kiểm lại, lý do 'bia_doi' (như KhoTam._update_cover của 8510). → True khi đổi."""
     phien.flush()
     if _hinh_bia(phien, h.id) == truoc:
         return False
@@ -312,7 +312,7 @@ def can_doc_bia(phien, h):
 
 
 def _phai_sua_duoc(h, viec='sửa trang'):
-    """Đang chụp hoặc đã Hoàn tất mà chưa chuyển (trang Tiếp nhận sửa được) — như KhoTam._ho_so_sua_duoc của 8510."""
+    """Đang chụp hoặc đã Hoàn tất mà chưa chuyển (trang Tiếp nhận sửa được) — như KhoTam._editable_record của 8510."""
     if h.trang_thai in XONG:
         raise LoiApi(409, 'khong_sua_duoc', f'Hồ sơ đã {TEN_TRANG_THAI[h.trang_thai].lower()} — không {viec} được'
                                             + (' (Thu hồi trước).' if h.trang_thai == 'da_chuyen' else '.'))
@@ -434,7 +434,7 @@ def _trang_cua(phien, h, trang_id):
 
 
 def _xep_lai(phien, h, moi):
-    """moi: {id trang: (loại, stt)} cho MỌI trang → ghi, giữ stt liên tục; hồ sơ đã Hoàn tất phải còn trang GCN (như KhoTam._con_gcn)."""
+    """moi: {id trang: (loại, stt)} cho MỌI trang → ghi, giữ stt liên tục; hồ sơ đã Hoàn tất phải còn trang GCN (như KhoTam._require_certificate_page)."""
     if h.trang_thai in CHO and not any(l == 'GCN' for l, _ in moi.values()):
         raise LoiApi(422, 'can_gcn', 'Hồ sơ đã Hoàn tất phải còn ít nhất một trang GCN.')
     # một bước, chỉ trang đổi, lần lượt theo thứ tự cac_trang — như xep_lai của cửa Rust (UPDATE … WHERE loai <> $2 OR stt <> $3): không

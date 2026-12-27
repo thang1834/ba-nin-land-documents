@@ -9,11 +9,12 @@ import { LoiApi } from '../../api/client'
 import { trangThai } from '../../api/trang-thai'
 import { ngheSuKien, type SuKien, trungTam } from '../../api/trung-tam'
 import { web } from '../../api/web'
+import { chu } from '../../ngon-ngu'
 
 /** Id trên máy chủ trung tâm của địa bàn đang chọn; không còn trong danh sách được cấp → lỗi kèm câu. */
 export function idDiaBan(): number {
   const id = web.dsDiaBan.find(d => d.ma === trangThai.nguCanh?.dia_ban)?.id
-  if (id === undefined) throw new LoiApi(404, 'khong_co', 'Không có địa bàn này trên máy chủ — tải lại trang rồi chọn lại.')
+  if (id === undefined) throw new LoiApi(404, 'khong_co', chu('td.khong_co_dia_ban_day'))
   return id
 }
 

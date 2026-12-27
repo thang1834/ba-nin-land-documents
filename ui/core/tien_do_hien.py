@@ -48,45 +48,45 @@ def bieu_do(dong, nhom, loai_cot, thu_tu, theo_trang_thai=True):
     """Dữ liệu một biểu đồ cột chồng: dong = [(nhóm, loại, số)] → {thu_tu (trục phân loại, đúng thứ tự danh sách — không xếp chữ cái),
     loai (thứ tự chồng / chú giải), mau, dong [{nhom, loai, so}]}. Loại theo MAU_TRANG_THAI (trạng thái) hoặc xếp không phân biệt hoa
     thường (thôn — biểu đồ theo kỳ), chỉ giữ loại có trong dữ liệu; màu theo MAU_TRANG_THAI, không có thì xoay vòng MAU_XAM."""
-    co = {l for _, l, _ in dong}
-    loai = [t for t in (list(MAU_TRANG_THAI) if theo_trang_thai else sorted(co, key=str.casefold)) if t in co]
-    return {'truc_nhom': nhom, 'truc_so': loai_cot, 'thu_tu': list(thu_tu), 'loai': loai,
-            'mau': [MAU_TRANG_THAI.get(t, MAU_XAM[i % len(MAU_XAM)]) for i, t in enumerate(loai)],
-            'dong': [{'nhom': n, 'loai': l, 'so': s} for n, l, s in dong]}
+    present = {kind_name for _, kind_name, _ in dong}
+    kinds = [totals for totals in (list(MAU_TRANG_THAI) if theo_trang_thai else sorted(present, key=str.casefold)) if totals in present]
+    return {'truc_nhom': nhom, 'truc_so': loai_cot, 'thu_tu': list(thu_tu), 'loai': kinds,
+            'mau': [MAU_TRANG_THAI.get(totals, MAU_XAM[index % len(MAU_XAM)]) for index, totals in enumerate(kinds)],
+            'dong': [{'nhom': n, 'loai': kind_name, 'so': s} for n, kind_name, s in dong]}
 
 
 def o_so(kq):
     """Sáu ô số (9_tien_do.py:121-141, 07 D.59): dòng phụ màu đỏ ('do') hoặc xám ('xam'), gợi ý (tooltip) nguyên văn."""
-    t, co_so = kq['tong'], bool(kq['so'])
-    goi_y_b1 = 'Thửa trong kết quả Bước 1, kể cả thửa UBND'
-    if t['b1_co_chu'] is not None:
-        goi_y_b1 += (f': {so(t["b1_co_chu"])} có chủ (đã xử lý — đi tiếp luồng scan GCN / đơn ĐKĐĐ), {so(t["b1_can_quy_chu"])} cần quy '
+    totals, has_register = kq['tong'], bool(kq['so'])
+    step1_hint = 'Thửa trong kết quả Bước 1, kể cả thửa UBND'
+    if totals['b1_co_chu'] is not None:
+        step1_hint += (f': {so(totals["b1_co_chu"])} có chủ (đã xử lý — đi tiếp luồng scan GCN / đơn ĐKĐĐ), {so(totals["b1_can_quy_chu"])} cần quy '
                      'chủ (đất ở / nông nghiệp chưa có chủ + UBND + đất khác)')
-    goi_y_so = 'Dòng Đã thu GCN trong sheet THEO DÕI của sổ (danh sách phân loại ban đầu; Bước 5 tự đánh dấu)' + (
-        f'; sổ {so(t["so_thua"])} thửa, {so(t["don_da_nop"])} đã nộp đơn ĐKĐĐ. Sheet HỒ SƠ OCR — thửa có hồ sơ mà không có trong danh '
-        f'sách phân loại, tính riêng: {so(t["ngoai_so_thua"])} thửa, {so(t["ngoai_da_thu_gcn"])} đã thu GCN' if co_so
+    register_hint = 'Dòng Đã thu GCN trong sheet THEO DÕI của sổ (danh sách phân loại ban đầu; Bước 5 tự đánh dấu)' + (
+        f'; sổ {so(totals["so_thua"])} thửa, {so(totals["don_da_nop"])} đã nộp đơn ĐKĐĐ. Sheet HỒ SƠ OCR — thửa có hồ sơ mà không có trong danh '
+        f'sách phân loại, tính riêng: {so(totals["ngoai_so_thua"])} thửa, {so(totals["ngoai_da_thu_gcn"])} đã thu GCN' if has_register
         else ' — chưa có sổ theo dõi')
     return [
-        {'nhan': 'Thửa Bước 1', 'gia_tri': so(t['thua_buoc1']) if t['thua_buoc1'] else '—',
-         'phu': f'còn {so(t["b1_can_quy_chu"])} cần quy chủ' if t['b1_can_quy_chu'] else '', 'mau_phu': 'do', 'goi_y': goi_y_b1},
-        {'nhan': 'Hồ sơ quét', 'gia_tri': so(t['ho_so']), 'phu': '', 'mau_phu': '', 'goi_y': 'Thư mục hồ sơ trong dau_vao/ho_so_quet/<thôn>/'},
-        {'nhan': 'Đã OCR', 'gia_tri': so(t['da_ocr']), 'phu': f'còn {so(t["ho_so"] - t["da_ocr"])}' if t['ho_so'] > t['da_ocr'] else '',
+        {'nhan': 'Thửa Bước 1', 'gia_tri': so(totals['thua_buoc1']) if totals['thua_buoc1'] else '—',
+         'phu': f'còn {so(totals["b1_can_quy_chu"])} cần quy chủ' if totals['b1_can_quy_chu'] else '', 'mau_phu': 'do', 'goi_y': step1_hint},
+        {'nhan': 'Hồ sơ quét', 'gia_tri': so(totals['ho_so']), 'phu': '', 'mau_phu': '', 'goi_y': 'Thư mục hồ sơ trong dau_vao/ho_so_quet/<thôn>/'},
+        {'nhan': 'Đã OCR', 'gia_tri': so(totals['da_ocr']), 'phu': f'còn {so(totals["ho_so"] - totals["da_ocr"])}' if totals['ho_so'] > totals['da_ocr'] else '',
          'mau_phu': 'do', 'goi_y': 'Hồ sơ đã có kết quả Bước 4 (tong_ket.json của phiên thôn)'},
-        {'nhan': 'Dòng đã kiểm', 'gia_tri': f'{so(t["da_kiem"] + t["loai_bo"])}/{so(t["dong"])}',
-         'phu': f'còn {so(t["chua_kiem"])}' if t['chua_kiem'] else '', 'mau_phu': 'do',
+        {'nhan': 'Dòng đã kiểm', 'gia_tri': f'{so(totals["da_kiem"] + totals["loai_bo"])}/{so(totals["dong"])}',
+         'phu': f'còn {so(totals["chua_kiem"])}' if totals['chua_kiem'] else '', 'mau_phu': 'do',
          'goi_y': 'Trạng thái Đã kiểm + Loại bỏ trên tổng dòng của các bảng rà soát'},
-        {'nhan': 'Báo cáo Bước 5', 'gia_tri': so(t['so_bao_cao']),
-         'phu': f'{so(t["da_ban_giao"])} hồ sơ đã bàn giao' if t.get('da_ban_giao') is not None else '', 'mau_phu': 'xam',
-         'goi_y': f'Số file báo cáo đã xuất; {t["thon_co_bao_cao"]}/{t["so_thon"]} thôn đã có báo cáo'
-                  + (f'. Sổ bàn giao: {so(t["da_ban_giao"])} hồ sơ đã bàn giao, {so(t["cho_ban_giao"])} hồ sơ đã kiểm chờ bàn giao'
-                     if t.get('da_ban_giao') is not None else '')},
-        {'nhan': 'Đã thu GCN (sổ)', 'gia_tri': so(t['da_thu_gcn'] or 0) if co_so else '—',
-         'phu': f'+{so(t["ngoai_da_thu_gcn"])} ngoài phân loại' if co_so and t['ngoai_da_thu_gcn'] else '', 'mau_phu': 'xam',
-         'goi_y': goi_y_so},
+        {'nhan': 'Báo cáo Bước 5', 'gia_tri': so(totals['so_bao_cao']),
+         'phu': f'{so(totals["da_ban_giao"])} hồ sơ đã bàn giao' if totals.get('da_ban_giao') is not None else '', 'mau_phu': 'xam',
+         'goi_y': f'Số file báo cáo đã xuất; {totals["thon_co_bao_cao"]}/{totals["so_thon"]} thôn đã có báo cáo'
+                  + (f'. Sổ bàn giao: {so(totals["da_ban_giao"])} hồ sơ đã bàn giao, {so(totals["cho_ban_giao"])} hồ sơ đã kiểm chờ bàn giao'
+                     if totals.get('da_ban_giao') is not None else '')},
+        {'nhan': 'Đã thu GCN (sổ)', 'gia_tri': so(totals['da_thu_gcn'] or 0) if has_register else '—',
+         'phu': f'+{so(totals["ngoai_da_thu_gcn"])} ngoài phân loại' if has_register and totals['ngoai_da_thu_gcn'] else '', 'mau_phu': 'xam',
+         'goi_y': register_hint},
     ]
 
 
-def _thanh(nhan, a, b, chu_thich):
+def _bar(nhan, a, b, chu_thich):
     """Một thanh (07 D.60): chữ 'Nhãn: a/b (p %)', thanh kẹp ở 100 % nhưng chữ ghi số thật; mẫu số 0 → None (ô đó để trống, các thanh
     khác không dồn sang — 07 B.10)."""
     if not b:
@@ -95,49 +95,49 @@ def _thanh(nhan, a, b, chu_thich):
 
 
 def thanh(kq):
-    t = kq['tong']
-    return [_thanh('Quy chủ', t['b1_da_quy_chu'] or 0, t['b1_can_quy_chu'] or 0, 'thửa cần quy chủ đã có tên chủ'),
-            _thanh('Hồ sơ đã nộp', (t['da_thu_gcn'] or 0) + (t['don_da_nop'] or 0), t['b1_co_chu'] or 0,
+    totals = kq['tong']
+    return [_bar('Quy chủ', totals['b1_da_quy_chu'] or 0, totals['b1_can_quy_chu'] or 0, 'thửa cần quy chủ đã có tên chủ'),
+            _bar('Hồ sơ đã nộp', (totals['da_thu_gcn'] or 0) + (totals['don_da_nop'] or 0), totals['b1_co_chu'] or 0,
                    'thửa có chủ đã thu GCN hoặc nộp đơn ĐKĐĐ (theo sổ)'),
-            _thanh('OCR hồ sơ', t['da_ocr'], t['ho_so'], 'hồ sơ quét đã có kết quả Bước 4'),
-            _thanh('Rà soát OCR', t['da_kiem'] + t['loai_bo'], t['dong'], 'dòng rà soát đã kiểm hoặc loại bỏ')] + (
+            _bar('OCR hồ sơ', totals['da_ocr'], totals['ho_so'], 'hồ sơ quét đã có kết quả Bước 4'),
+            _bar('Rà soát OCR', totals['da_kiem'] + totals['loai_bo'], totals['dong'], 'dòng rà soát đã kiểm hoặc loại bỏ')] + (
             # thanh thứ năm khi địa bàn đã có sổ bàn giao (14/11/2026): hồ sơ đã bàn giao / (đã bàn giao + đã kiểm chờ bàn giao)
-            [_thanh('Bàn giao', t['da_ban_giao'], t['da_ban_giao'] + (t.get('cho_ban_giao') or 0),
-                    'hồ sơ đã kiểm đã đánh dấu bàn giao (sổ bàn giao)')] if t.get('da_ban_giao') is not None else [])
+            [_bar('Bàn giao', totals['da_ban_giao'], totals['da_ban_giao'] + (totals.get('cho_ban_giao') or 0),
+                    'hồ sơ đã kiểm đã đánh dấu bàn giao (sổ bàn giao)')] if totals.get('da_ban_giao') is not None else [])
 
 
 def phan_loai(kq):
     """Khối Phân loại Bước 1 (07 D.62): bốn nhóm + Tổng, Chưa quy chủ = cần − đã; biểu đồ A (cột chồng ngang)."""
-    pl = kq['phan_loai']
-    if not pl:
+    classification = kq['phan_loai']
+    if not classification:
         return None
-    bang = [{'nhom': r['nhom'], 'so_thua': r['so_thua'], 'co_chu': r['co_chu'], 'can_quy_chu': r['can_quy_chu'],
-             'da_quy_chu': r['da_quy_chu'], 'chua_quy_chu': r['can_quy_chu'] - r['da_quy_chu']} for r in pl['nhom'] + [{'nhom': 'Tổng', **pl['tong']}]]
-    bd = bieu_do([(r['nhom'], tt, n) for r in pl['nhom']
-                  for tt, n in (('Có chủ', r['co_chu']), ('Đã quy chủ', r['da_quy_chu']), ('Chưa quy chủ', r['can_quy_chu'] - r['da_quy_chu']))],
-                 'Nhóm', 'Thửa', [r['nhom'] for r in pl['nhom']])
-    return {'bang': bang, 'bieu_do': bd}
+    table = [{'nhom': row['nhom'], 'so_thua': row['so_thua'], 'co_chu': row['co_chu'], 'can_quy_chu': row['can_quy_chu'],
+             'da_quy_chu': row['da_quy_chu'], 'chua_quy_chu': row['can_quy_chu'] - row['da_quy_chu']} for row in classification['nhom'] + [{'nhom': 'Tổng', **classification['tong']}]]
+    chart = bieu_do([(row['nhom'], by_sheet, count) for row in classification['nhom']
+                  for by_sheet, count in (('Có chủ', row['co_chu']), ('Đã quy chủ', row['da_quy_chu']), ('Chưa quy chủ', row['can_quy_chu'] - row['da_quy_chu']))],
+                 'Nhóm', 'Thửa', [row['nhom'] for row in classification['nhom']])
+    return {'bang': table, 'bieu_do': chart}
 
 
 def theo_to(kq):
     """Khối Theo thôn và tờ bản đồ (07 D.63–D.64): một dòng mỗi thôn, dòng (chưa gán thôn) cuối; tờ 2 cấp '1, 3' / '4-6', tờ 3 cấp
     '<xã cũ>: 11, 13'; biểu đồ B. 'thon_cu' (11/11/2026): thôn cũ gộp vào thôn kèm tờ trước quy đổi, mỗi thôn cũ một dòng — theo
     thon.json "thon_cu"; 'co_thon_cu' = địa bàn có khai (SPA chỉ hiện cột khi có)."""
-    tt = kq['theo_to']
-    if not tt:
+    by_sheet = kq['theo_to']
+    if not by_sheet:
         return None
-    cu = tt.get('thon_cu') or {}
-    bang = [{'thon': r['thon'] or CHUA_GAN, 'so_thua': r['so_thua'], 'con_quy_chu': r['con_quy_chu'], 'da_thu_gcn': r['da_thu_gcn'],
-             'da_nop_don': r['da_nop_don'], 'con_ho_so': r['con_ho_so'], 'to_2_cap': config.chuoi_day_to(r['to']),
-             'to_3_cap': TD.chuoi_to3(r['to3']), 'thon_cu': TD.chuoi_thon_cu(cu.get(r['thon'], {}))} for r in tt['thon']]
-    bd = bieu_do([(r['thon'] or CHUA_GAN, s, n) for r in tt['thon']
-                  for s, n in (('Đã thu GCN', r['da_thu_gcn']), ('Đã nộp đơn ĐKĐĐ', r['da_nop_don']),
-                               ('Còn thu hồ sơ / đơn', r['con_ho_so']), ('Chưa quy chủ', r['con_quy_chu']))],
-                 'Thôn', 'Thửa', [r['thon'] or CHUA_GAN for r in tt['thon']])
-    return {'chua_gan_to': not any(r['to'] for r in tt['thon'] if r['thon']), 'co_thon_cu': bool(cu), 'bang': bang, 'bieu_do': bd}
+    old_hamlets = by_sheet.get('thon_cu') or {}
+    table = [{'thon': row['thon'] or CHUA_GAN, 'so_thua': row['so_thua'], 'con_quy_chu': row['con_quy_chu'], 'da_thu_gcn': row['da_thu_gcn'],
+             'da_nop_don': row['da_nop_don'], 'con_ho_so': row['con_ho_so'], 'to_2_cap': config.chuoi_day_to(row['to']),
+             'to_3_cap': TD.chuoi_to3(row['to3']), 'thon_cu': TD.chuoi_thon_cu(old_hamlets.get(row['thon'], {}))} for row in by_sheet['thon']]
+    chart = bieu_do([(row['thon'] or CHUA_GAN, status, count) for row in by_sheet['thon']
+                  for status, count in (('Đã thu GCN', row['da_thu_gcn']), ('Đã nộp đơn ĐKĐĐ', row['da_nop_don']),
+                               ('Còn thu hồ sơ / đơn', row['con_ho_so']), ('Chưa quy chủ', row['con_quy_chu']))],
+                 'Thôn', 'Thửa', [row['thon'] or CHUA_GAN for row in by_sheet['thon']])
+    return {'chua_gan_to': not any(row['to'] for row in by_sheet['thon'] if row['thon']), 'co_thon_cu': bool(old_hamlets), 'bang': table, 'bieu_do': chart}
 
 
-def _bao_cao_gan(bc):
+def _latest_report(bc):
     if not bc:
         return ''
     return gio(bc['luc']) + (' · đạt' if bc['dat'] else ' · chưa đạt' if bc['dat'] is False else '')
@@ -146,60 +146,60 @@ def _bao_cao_gan(bc):
 def thon(kq):
     """Tab Hồ sơ OCR theo thôn (07 D.66–D.67): bảng 11 cột, hai biểu đồ C, D (chỉ thôn có hồ sơ quét hoặc đã OCR), việc tiếp theo
     (tên thôn là dữ liệu: trả tách riêng, SPA in đậm bằng văn bản — không ghép Markdown, 07 B.4), thôn chưa có hồ sơ quét."""
-    ds = kq['thon']
-    if not ds:
+    hamlets = kq['thon']
+    if not hamlets:
         return None
-    bang = [{'thon': r['thon'], 'ho_so': r['ho_so'], 'da_ocr': r['da_ocr'], 'dong': r['dong'], 'da_kiem': r['da_kiem'], 'loai_bo': r['loai_bo'],
-             'chua_kiem': r['chua_kiem'], 'don': f'{r["don"]["ho_so"]} hồ sơ, {r["don"]["chua_kiem"]} dòng chưa kiểm' if r['don'] else '',
-             'bao_cao_gan_nhat': _bao_cao_gan(r['bao_cao']), 'ocr_gan_nhat': gio(r['ocr_luc']), 'viec': r['viec'],
+    table = [{'thon': row['thon'], 'ho_so': row['ho_so'], 'da_ocr': row['da_ocr'], 'dong': row['dong'], 'da_kiem': row['da_kiem'], 'loai_bo': row['loai_bo'],
+             'chua_kiem': row['chua_kiem'], 'don': f'{row["don"]["ho_so"]} hồ sơ, {row["don"]["chua_kiem"]} dòng chưa kiểm' if row['don'] else '',
+             'bao_cao_gan_nhat': _latest_report(row['bao_cao']), 'ocr_gan_nhat': gio(row['ocr_luc']), 'viec': row['viec'],
              # hai cột sổ bàn giao (14/11/2026) chỉ khi địa bàn đã có sổ — SPA thêm cột khi có khóa
-             **({'da_ban_giao': r['da_ban_giao'], 'cho_ban_giao': r['cho_ban_giao']} if r.get('da_ban_giao') is not None else {})}
-            for r in ds]
-    co_viec = [r for r in ds if r['ho_so'] or r['da_ocr']]
-    ten = [r['thon'] for r in co_viec]
+             **({'da_ban_giao': row['da_ban_giao'], 'cho_ban_giao': row['cho_ban_giao']} if row.get('da_ban_giao') is not None else {})}
+            for row in hamlets]
+    with_work = [row for row in hamlets if row['ho_so'] or row['da_ocr']]
+    names = [row['thon'] for row in with_work]
     return {
-        'bang': bang,
-        'bieu_do_ocr': bieu_do([(r['thon'], s, n) for r in co_viec for s, n in (('Đã OCR', r['da_ocr']), ('Chưa OCR', max(0, r['ho_so'] - r['da_ocr'])))],
-                               'Thôn', 'Hồ sơ quét', ten) if co_viec else None,
-        'bieu_do_ra_soat': bieu_do([(r['thon'], s, n) for r in co_viec
-                                    for s, n in (('Đã kiểm', r['da_kiem']), ('Loại bỏ', r['loai_bo']), ('Chưa kiểm', r['chua_kiem']))],
-                                   'Thôn', 'Dòng rà soát', ten) if co_viec else None,
-        'viec': [{'thon': r['thon'], 'cau': r['viec'] + (f' Đơn ĐKĐĐ: {r["don"]["chua_kiem"]} dòng chưa kiểm.' if r['don'] and r['don']['chua_kiem'] else '')}
-                 for r in ds if r['ho_so'] or r['da_ocr'] or r['don']],
-        'chua_ho_so': [r['thon'] for r in ds if not (r['ho_so'] or r['da_ocr'] or r['don'])],
+        'bang': table,
+        'bieu_do_ocr': bieu_do([(row['thon'], status, count) for row in with_work for status, count in (('Đã OCR', row['da_ocr']), ('Chưa OCR', max(0, row['ho_so'] - row['da_ocr'])))],
+                               'Thôn', 'Hồ sơ quét', names) if with_work else None,
+        'bieu_do_ra_soat': bieu_do([(row['thon'], status, count) for row in with_work
+                                    for status, count in (('Đã kiểm', row['da_kiem']), ('Loại bỏ', row['loai_bo']), ('Chưa kiểm', row['chua_kiem']))],
+                                   'Thôn', 'Dòng rà soát', names) if with_work else None,
+        'viec': [{'thon': row['thon'], 'cau': row['viec'] + (f' Đơn ĐKĐĐ: {row["don"]["chua_kiem"]} dòng chưa kiểm.' if row['don'] and row['don']['chua_kiem'] else '')}
+                 for row in hamlets if row['ho_so'] or row['da_ocr'] or row['don']],
+        'chua_ho_so': [row['thon'] for row in hamlets if not (row['ho_so'] or row['da_ocr'] or row['don'])],
     }
 
 
 def phien(kq):
     """Bảng Các phiên của địa bàn (9_tien_do.py:235-240): loại tiếng Việt, '(đang chạy)' khi thiếu tong_ket.json (07 D.73)."""
-    out = []
+    result = []
     for p in kq['phien']:
-        b1 = p['loai'] == 'phan_loai'
-        out.append({'ma': p['ma'], 'don_vi': p['don_vi'], 'loai': LOAI_PHIEN[p['loai']],
-                    'ho_so': (p['phan_loai']['so_thua'] or 0) if b1 else p['ho_so'], 'lan_chay': 1 if b1 else len(p['lan_chay']),
-                    'xong_luc': gio(p['phan_loai']['luc'] if b1 else p['ocr_luc']) + (' (đang chạy)' if p['dang_chay'] else ''),
+        is_step1 = p['loai'] == 'phan_loai'
+        result.append({'ma': p['ma'], 'don_vi': p['don_vi'], 'loai': LOAI_PHIEN[p['loai']],
+                    'ho_so': (p['phan_loai']['so_thua'] or 0) if is_step1 else p['ho_so'], 'lan_chay': 1 if is_step1 else len(p['lan_chay']),
+                    'xong_luc': gio(p['phan_loai']['luc'] if is_step1 else p['ocr_luc']) + (' (đang chạy)' if p['dang_chay'] else ''),
                     'ra_soat': f'{p["ra_soat"][TD.DA_KIEM] + p["ra_soat"][TD.LOAI_BO]}/{p["ra_soat"]["dong"]} đã kiểm' if p['ra_soat'] else '',
                     'bao_cao': f'{len(p["bao_cao"])} lần, gần nhất {gio(p["bao_cao"][-1]["luc"])}' if p['bao_cao'] else ''})
-    return out
+    return result
 
 
 def theo_thoi_gian(kq, ky, so_moc=0, den=None):
     """Thân trả lời của tab Theo thời gian, phần SỰ KIỆN (07 D.69–D.70): với `ocr` rồi `bao_cao` (bỏ `phan_loai` — người dùng chốt
     09/11/2026): biểu đồ E (cột chồng dọc theo kỳ, mọi kỳ tới `den` — mặc định hôm nay — kể cả kỳ trống, chồng theo thôn) + F (cộng dồn).
     Phần mốc chụp để trống — người gọi điền bằng them_moc (mốc lạ dạng thì bắt lỗi ở đó, biểu đồ sự kiện vẫn hiện)."""
-    su_kien = []
-    for loai, (nhan, don_vi) in TD.LOAI_SU_KIEN.items():
-        if loai == 'phan_loai':
+    events = []
+    for kind, (label, unit) in TD.LOAI_SU_KIEN.items():
+        if kind == 'phan_loai':
             continue
-        g = TD.gom(kq['su_kien'], loai, ky, den)
-        if not g:
+        grouped = TD.gom(kq['su_kien'], kind, ky, den)
+        if not grouped:
             continue
-        su_kien.append({'loai': loai, 'nhan': nhan, 'don_vi': don_vi, 'cong_don_cuoi': g['cong_don'][-1][1],
-                        'cot': bieu_do([(r['Kỳ'], r['Thôn'], r['Số']) for r in g['bang']], 'Kỳ', f'{nhan} ({don_vi})', g['ky'],
+        events.append({'loai': kind, 'nhan': label, 'don_vi': unit, 'cong_don_cuoi': grouped['cong_don'][-1][1],
+                        'cot': bieu_do([(row['Kỳ'], row['Thôn'], row['Số']) for row in grouped['bang']], 'Kỳ', f'{label} ({unit})', grouped['ky'],
                                        theo_trang_thai=False),
-                        'cong_don': {'truc_so': f'Cộng dồn ({don_vi})', 'thu_tu': g['ky'],
-                                     'dong': [{'ky': k, 'so': n} for k, n in g['cong_don']]}})
-    return {'ky': ky, 'su_kien': su_kien, 'so_moc': so_moc, 'cau_mot_moc': '', 'duong': None, 'chu_thich_ky': '', 'cot_ky': [],
+                        'cong_don': {'truc_so': f'Cộng dồn ({unit})', 'thu_tu': grouped['ky'],
+                                     'dong': [{'ky': key, 'so': snapshot_date} for key, snapshot_date in grouped['cong_don']]}})
+    return {'ky': ky, 'su_kien': events, 'so_moc': so_moc, 'cau_mot_moc': '', 'duong': None, 'chu_thich_ky': '', 'cot_ky': [],
             'bang_ky': [], 'loi_moc': ''}
 
 
@@ -207,18 +207,18 @@ def them_moc(out, moc, ky):
     """Điền phần mốc chụp vào thân của theo_thoi_gian (07 D.71): moc = [(date, {'tong': {…}})] theo ngày (TD.doc_moc); một mốc → câu
     tóm tắt, từ hai mốc → biểu đồ G (đường theo ngày) + bảng tăng theo kỳ."""
     if len(moc) == 1:
-        n, d = moc[0]
-        out['cau_mot_moc'] = (f'Mới có một mốc ({n:%d/%m/%Y}): dòng đã kiểm {d["tong"].get("da_kiem", 0)}, đã thu GCN '
-                              f'{d["tong"].get("da_thu_gcn") or 0}, hồ sơ đã OCR {d["tong"].get("da_ocr", 0)}. Từ ngày mai mở trang mới có '
+        snapshot_date, snapshot_data = moc[0]
+        out['cau_mot_moc'] = (f'Mới có một mốc ({snapshot_date:%d/%m/%Y}): dòng đã kiểm {snapshot_data["tong"].get("da_kiem", 0)}, đã thu GCN '
+                              f'{snapshot_data["tong"].get("da_thu_gcn") or 0}, hồ sơ đã OCR {snapshot_data["tong"].get("da_ocr", 0)}. Từ ngày mai mở trang mới có '
                               'đường theo ngày và bảng tăng theo kỳ.')
     elif moc:
-        ch = TD.chuoi_moc(moc, ky)
-        chi_so = [nh for _, nh in TD.CHI_SO_MOC]
-        out['duong'] = {'chi_so': chi_so, 'mau': MAU_XAM[:len(chi_so)],
-                        'dong': [{'ngay': r['Ngày'].isoformat(), 'chi_so': nh, 'so': r[nh]} for r in ch['ngay'] for nh in chi_so]}
+        snapshots = TD.chuoi_moc(moc, ky)
+        metrics = [label for _, label in TD.CHI_SO_MOC]
+        out['duong'] = {'chi_so': metrics, 'mau': MAU_XAM[:len(metrics)],
+                        'dong': [{'ngay': row['Ngày'].isoformat(), 'chi_so': label, 'so': row[label]} for row in snapshots['ngay'] for label in metrics]}
         out['chu_thich_ky'] = f'Tăng trong {TD.KY[ky].lower()} (mốc cuối kỳ trừ mốc cuối kỳ trước; kỳ đầu bằng 0)'
-        out['cot_ky'] = [{'khoa': 'ky', 'nhan': 'Kỳ'}, *({'khoa': k, 'nhan': nh, 'so': True} for k, nh in TD.CHI_SO_MOC)]
-        out['bang_ky'] = [{'ky': r['Kỳ'], **{k: r[nh] for k, nh in TD.CHI_SO_MOC}} for r in ch['ky']]
+        out['cot_ky'] = [{'khoa': 'ky', 'nhan': 'Kỳ'}, *({'khoa': key, 'nhan': label, 'so': True} for key, label in TD.CHI_SO_MOC)]
+        out['bang_ky'] = [{'ky': row['Kỳ'], **{key: row[label] for key, label in TD.CHI_SO_MOC}} for row in snapshots['ky']]
 
 
 # ---------------------------------------------------------------------------------------------- tab Báo cáo ngày
@@ -238,60 +238,60 @@ def bao_cao_ngay(nd):
     giao trong danh sách; dòng 'ngoai' của bảng thôn có 'con' None, dòng tổng của bảng thôn cộng cả dòng đó trừ 'con'.
     18/11/2026 — 'tong_cong': 'tong_phan_khai' = số thửa KHÔNG TRÙNG ghi ở dòng TỔNG CỘNG của file (nd['tong_phan_khai']; file chưa có
     số đó thì cộng các thôn), 'con' = số ấy − đã bàn giao trong danh sách — nên có thể nhỏ hơn tổng cột của các thôn."""
-    def cong(dong):
-        return {k: sum(d[k] or 0 for d in dong) for k in COT_SO_BAO_CAO}
-    trien_khai = COT_SO_BAO_CAO[1:]
-    tong_hop, thon = [], []
-    for i, t in enumerate(nd['thon'], 1):
-        pk26, pk27 = t['phan_khai']
-        c, trong = cong(t['dong']), cong([d for d in t['dong'] if d['ma'] != MA_NGOAI])
-        dong = [{**d, 'con': None if d['ma'] == MA_NGOAI else d['tong'] - (d['giao_gcn'] or 0) - (d['giao_don'] or 0),
-                 'ngay': d['ngay'].strftime('%d/%m/%Y') if d['ngay'] else ''} for d in t['dong']]
-        con = trong['tong'] - trong['giao_gcn'] - trong['giao_don']
-        thon.append({'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'dong': dong, 'tong': {**c, 'con': con}})
-        tong_hop.append({'stt': i, 'thon': t['thon'], 'phan_khai_2026': pk26, 'phan_khai_2027': pk27, 'tong_phan_khai': trong['tong'],
-                         **{k: trong[k] for k in trien_khai}, 'ngoai': {k: c[k] - trong[k] for k in trien_khai}, 'con': con})
-    co = [r for r in tong_hop if r['phan_khai_2026'] is not None or r['phan_khai_2027'] is not None]
-    tong_cong = {'phan_khai_2026': sum(r['phan_khai_2026'] or 0 for r in co) if co else None,
-                 'phan_khai_2027': sum(r['phan_khai_2027'] or 0 for r in co) if co else None,
-                 **{k: sum(r[k] for r in tong_hop) for k in ('tong_phan_khai', *trien_khai)},
-                 'ngoai': {k: sum(r['ngoai'][k] for r in tong_hop) for k in trien_khai}}
+    def total_of(dong):
+        return {key: sum(row_data[key] or 0 for row_data in dong) for key in COT_SO_BAO_CAO}
+    progress_cols = COT_SO_BAO_CAO[1:]
+    summary, hamlet_rows = [], []
+    for index, hamlet in enumerate(nd['thon'], 1):
+        declared_2026, declared_2027 = hamlet['phan_khai']
+        totals, inside = total_of(hamlet['dong']), total_of([row_data for row_data in hamlet['dong'] if row_data['ma'] != MA_NGOAI])
+        rows = [{**row_data, 'con': None if row_data['ma'] == MA_NGOAI else row_data['tong'] - (row_data['giao_gcn'] or 0) - (row_data['giao_don'] or 0),
+                 'ngay': row_data['ngay'].strftime('%d/%m/%Y') if row_data['ngay'] else ''} for row_data in hamlet['dong']]
+        remaining = inside['tong'] - inside['giao_gcn'] - inside['giao_don']
+        hamlet_rows.append({'thon': hamlet['thon'], 'phan_khai_2026': declared_2026, 'phan_khai_2027': declared_2027, 'dong': rows, 'tong': {**totals, 'con': remaining}})
+        summary.append({'stt': index, 'thon': hamlet['thon'], 'phan_khai_2026': declared_2026, 'phan_khai_2027': declared_2027, 'tong_phan_khai': inside['tong'],
+                         **{key: inside[key] for key in progress_cols}, 'ngoai': {key: totals[key] - inside[key] for key in progress_cols}, 'con': remaining})
+    with_declaration = [row for row in summary if row['phan_khai_2026'] is not None or row['phan_khai_2027'] is not None]
+    grand_total = {'phan_khai_2026': sum(row['phan_khai_2026'] or 0 for row in with_declaration) if with_declaration else None,
+                 'phan_khai_2027': sum(row['phan_khai_2027'] or 0 for row in with_declaration) if with_declaration else None,
+                 **{key: sum(row[key] for row in summary) for key in ('tong_phan_khai', *progress_cols)},
+                 'ngoai': {key: sum(row['ngoai'][key] for row in summary) for key in progress_cols}}
     if nd.get('tong_phan_khai') is not None:     # dòng TỔNG CỘNG của file ghi số thửa không trùng (thửa ở tờ chung tính cho nhiều thôn)
-        tong_cong['tong_phan_khai'] = nd['tong_phan_khai']
-    tong_cong['con'] = tong_cong['tong_phan_khai'] - tong_cong['giao_gcn'] - tong_cong['giao_don']
-    bang_phu = [{'ten': b['ten'].capitalize(), 'chu_thich': b['chu_thich'], 'cot': [{'khoa': f'c{j}', 'nhan': n} for j, n in enumerate(b['cot'])],
-                 'dong': [{f'c{j}': v for j, v in enumerate(d)} for d in b['dong']]} for b in nd.get('bang_phu') or []]
-    return {'ky': nd['ky'], 'tong_hop': tong_hop, 'tong_cong': tong_cong, 'thon': thon, 'ghi_chu': nd.get('ghi_chu') or '',
-            'bang_phu': bang_phu, 'chua_cap_nhat': not any(d['tong'] for t in nd['thon'] for d in t['dong'])}
+        grand_total['tong_phan_khai'] = nd['tong_phan_khai']
+    grand_total['con'] = grand_total['tong_phan_khai'] - grand_total['giao_gcn'] - grand_total['giao_don']
+    extra_tables = [{'ten': extra['ten'].capitalize(), 'chu_thich': extra['chu_thich'], 'cot': [{'khoa': f'c{index}', 'nhan': name} for index, name in enumerate(extra['cot'])],
+                 'dong': [{f'c{index}': value for index, value in enumerate(row_data)} for row_data in extra['dong']]} for extra in nd.get('bang_phu') or []]
+    return {'ky': nd['ky'], 'tong_hop': summary, 'tong_cong': grand_total, 'thon': hamlet_rows, 'ghi_chu': nd.get('ghi_chu') or '',
+            'bang_phu': extra_tables, 'chua_cap_nhat': not any(row_data['tong'] for hamlet in nd['thon'] for row_data in hamlet['dong'])}
 
 
 def tom_tat_bao_cao_ngay(tt):
     """bao_cao_ngay.json của lần cập nhật gần nhất → phần 'tom_tat' của trạng thái tab Báo cáo ngày. LibreOffice không chạy được (engine
     None) không phải "công thức lỗi" (07 B.19): tách thành cảnh báo riêng."""
-    tinh_lai = tt.get('tinh_lai') or {}
-    loi_ct = list(tinh_lai.get('loi') or [])[:5]
+    recalc = tt.get('tinh_lai') or {}
+    formula_errors = list(recalc.get('loi') or [])[:5]
     return {'luc': tien_trinh.gio_may(tt.get('luc')), 'ngay': tien_trinh.gio_may(tt.get('ngay'), '%d/%m/%Y'),
             'may': tt.get('may', ''), 'email': tt.get('email', ''),
             'bo_qua': list(tt.get('bo_qua') or []), 'canh_bao': list(tt.get('canh_bao') or []),
-            'cong_thuc_loi': loi_ct if tinh_lai.get('engine') else [], 'khong_tinh_thu': loi_ct if not tinh_lai.get('engine') else []}
+            'cong_thuc_loi': formula_errors if recalc.get('engine') else [], 'khong_tinh_thu': formula_errors if not recalc.get('engine') else []}
 
 
 def dong_dia_ban(kq):
     """Một dòng bảng Mọi địa bàn (9_tien_do._bang_dia_ban, 07 D.68)."""
-    t, co_so = kq['tong'], bool(kq['so'])
-    return {'ma': kq['dia_ban'], 'ten': kq['ten'], 'thua_buoc1': thua_b1(t), 'ho_so': t['ho_so'], 'da_ocr': t['da_ocr'],
-            'dong_da_kiem': ty_le(t['da_kiem'] + t['loai_bo'], t['dong']), 'thon_co_bao_cao': f'{t["thon_co_bao_cao"]}/{t["so_thon"]}',
-            'da_thu_gcn': ty_le(t['da_thu_gcn'] or 0, t['so_thua'] or 0) if co_so else 'chưa có sổ',
-            'ngoai_phan_loai': f'{so(t["ngoai_so_thua"])} thửa, {so(t["ngoai_da_thu_gcn"])} đã thu GCN' if co_so and t['ngoai_so_thua'] else '',
+    totals, has_register = kq['tong'], bool(kq['so'])
+    return {'ma': kq['dia_ban'], 'ten': kq['ten'], 'thua_buoc1': thua_b1(totals), 'ho_so': totals['ho_so'], 'da_ocr': totals['da_ocr'],
+            'dong_da_kiem': ty_le(totals['da_kiem'] + totals['loai_bo'], totals['dong']), 'thon_co_bao_cao': f'{totals["thon_co_bao_cao"]}/{totals["so_thon"]}',
+            'da_thu_gcn': ty_le(totals['da_thu_gcn'] or 0, totals['so_thua'] or 0) if has_register else 'chưa có sổ',
+            'ngoai_phan_loai': f'{so(totals["ngoai_so_thua"])} thửa, {so(totals["ngoai_da_thu_gcn"])} đã thu GCN' if has_register and totals['ngoai_so_thua'] else '',
             'cap_nhat': gio(kq['cap_nhat']) or 'chưa có dữ liệu'}
 
 
 def than_dia_ban(kq, dia_ban):
     """Thân trả lời của tuyến "địa bàn đang chọn" (GET /api/tien-do/dia-ban của máy, GET /api/v1/dia-ban/{id}/tien-do của máy chủ trung
     tâm): tiêu đề, ô số, thanh, tab Quy chủ và tab Hồ sơ OCR; chưa có kết quả bước nào → co_du_lieu=false kèm câu (07 D.53)."""
-    out = {'dia_ban': dia_ban, 'ten': kq['ten'], 'co_du_lieu': kq['co_du_lieu']}
+    result = {'dia_ban': dia_ban, 'ten': kq['ten'], 'co_du_lieu': kq['co_du_lieu']}
     if not kq['co_du_lieu']:
-        return {**out, 'cau': CAU_CHUA_CO_KQ}
-    return {**out, 'o_so': o_so(kq), 'thanh': thanh(kq), 'phan_loai': phan_loai(kq), 'theo_to': theo_to(kq), 'thon': thon(kq),
-            'phien': phien(kq), 'bao_cao_gom': [{'file': b['file'].name, 'luc': gio(b['luc'])} for b in kq['bao_cao_gom']],
+        return {**result, 'cau': CAU_CHUA_CO_KQ}
+    return {**result, 'o_so': o_so(kq), 'thanh': thanh(kq), 'phan_loai': phan_loai(kq), 'theo_to': theo_to(kq), 'thon': thon(kq),
+            'phien': phien(kq), 'bao_cao_gom': [{'file': report['file'].name, 'luc': gio(report['luc'])} for report in kq['bao_cao_gom']],
             'canh_bao_ban_giao': kq.get('loi_ban_giao') or ''}

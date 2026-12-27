@@ -34,8 +34,8 @@ def so_trang(src):
 def page_images(dot_dir, file_name, ma_ho_so):
     """[(đường dẫn PDF, số trang)] của một file trong hồ sơ dot/<mã đợt>/ho_so/<Mã>/<file>, theo thứ tự trang; không có file → []."""
     from ocr import ingest
-    pdf = ingest.thu_muc_ho_so_ket_qua(dot_dir, ma_ho_so) / file_name
-    return [(pdf, n) for n in range(1, so_trang(pdf) + 1)] if pdf.is_file() else []
+    pdf_path = ingest.thu_muc_ho_so_ket_qua(dot_dir, ma_ho_so) / file_name
+    return [(pdf_path, n) for n in range(1, so_trang(pdf_path) + 1)] if pdf_path.is_file() else []
 
 
 def _open(path, rotate):
@@ -61,15 +61,15 @@ def thumb_bytes(src, max_side=1400, rotate=0, page=None):
     page=None: src là file ảnh (ảnh chụp), thu nhỏ nếu lớn hơn."""
     if page is not None:
         with config.KHOA_PDFIUM:                  # pypdfium2 không an toàn đa luồng: nhiều yêu cầu ảnh + luồng tọa độ ô cùng lúc (11/11/2026)
-            pg = _pdf(src)[page - 1]
-            w, h = pg.get_size()
-            img = pg.render(scale=max_side / max(w, h, 1.0)).to_pil().convert('RGB')
+            page_obj = _pdf(src)[page - 1]
+            w, h = page_obj.get_size()
+            img = page_obj.render(scale=max_side / max(w, h, 1.0)).to_pil().convert('RGB')
         return _jpeg(img.rotate(rotate, expand=True) if rotate else img)
     img = _open(src, rotate)
-    side = max(img.size)
-    if side > max_side:
-        r = max_side / side
-        img = img.resize((int(img.width * r), int(img.height * r)), Image.LANCZOS)
+    long_side = max(img.size)
+    if long_side > max_side:
+        ratio = max_side / long_side
+        img = img.resize((int(img.width * ratio), int(img.height * ratio)), Image.LANCZOS)
     return _jpeg(img)
 
 
@@ -82,38 +82,38 @@ def jpeg_size(data):
 def ho_so_json(dot_dir, ma_ho_so):
     """Đường dẫn JSON của hồ sơ trong đợt: ho_so/<Mã>/<safe_stem>.json (cấu trúc mới); đợt cũ: ho_so/<safe_stem>.json."""
     from ocr import ingest
-    moi = ingest.thu_muc_ho_so_ket_qua(dot_dir, ma_ho_so) / f'{ingest.safe_stem(ma_ho_so)}.json'
-    cu = Path(dot_dir) / 'ho_so' / f'{ingest.safe_stem(ma_ho_so)}.json'
-    return moi if moi.exists() or not cu.exists() else cu
+    new_path = ingest.thu_muc_ho_so_ket_qua(dot_dir, ma_ho_so) / f'{ingest.safe_stem(ma_ho_so)}.json'
+    old_path = Path(dot_dir) / 'ho_so' / f'{ingest.safe_stem(ma_ho_so)}.json'
+    return new_path if new_path.exists() or not old_path.exists() else old_path
 
 
-def _doc_json(json_path):
+def _read_json(json_path):
     """Nội dung ho_so/<mã>.json (đường dẫn, bytes, hoặc dict đã giải mã sẵn — máy chủ trung tâm giữ JSON hồ sơ trong CSDL); {} nếu file
     thiếu hoặc hỏng."""
     if isinstance(json_path, dict):
         return json_path
     if isinstance(json_path, (bytes, bytearray)):
-        noi_dung = bytes(json_path).decode('utf-8', errors='replace')
+        content = bytes(json_path).decode('utf-8', errors='replace')
     else:
-        f = Path(json_path)
-        if not f.exists():
+        path_obj = Path(json_path)
+        if not path_obj.exists():
             return {}
-        noi_dung = f.read_text(encoding='utf-8')
+        content = path_obj.read_text(encoding='utf-8')
     try:
-        d = json.loads(noi_dung)
+        data = json.loads(content)
     except ValueError:
         return {}
-    return d if isinstance(d, dict) else {}
+    return data if isinstance(data, dict) else {}
 
 
 def ho_so_nguon_o(json_path):
     """{ID dòng: {cột: 'tên file PDF#số trang'}} — trang đã đọc ra mỗi ô (rows[]._fields_src của ho_so/<mã>.json; OCR bằng LLM không có
     tọa độ, chỉ có file + trang). Trang Rà soát dùng để khung ảnh sang đúng trang khi bấm vào ô của form (08/11/2026). {} nếu thiếu."""
     out = {}
-    for r in _doc_json(json_path).get('rows', []):
-        if r.get('_id'):
-            out[r['_id']] = {c: f'{s["file"]}#{s["page"]}' for c, s in (r.get('_fields_src') or {}).items()
-                             if isinstance(s, dict) and s.get('file') and s.get('page')}
+    for row in _read_json(json_path).get('rows', []):
+        if row.get('_id'):
+            out[row['_id']] = {column: f'{source["file"]}#{source["page"]}' for column, source in (row.get('_fields_src') or {}).items()
+                             if isinstance(source, dict) and source.get('file') and source.get('page')}
     return out
 
 
@@ -122,32 +122,32 @@ def ho_so_khung_o(json_path):
     vào rows[]._fields_src[cột].bbox (Bước 4 / --toa-do / tính lười ở trang Rà soát, 08/11/2026). Chỉ ô có hộp 0–1 hợp lệ (bbox điểm ảnh
     của Tesseract cũ bỏ). {} nếu thiếu."""
     out = {}
-    for r in _doc_json(json_path).get('rows', []):
-        if r.get('_id'):
-            o = {}
-            for c, s in (r.get('_fields_src') or {}).items():
-                b = isinstance(s, dict) and s.get('bbox')
-                if b and s.get('file') and s.get('page') and len(b) == 4 and all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in b):
-                    o[c] = {'k': f'{s["file"]}#{s["page"]}', 'bbox': [float(x) for x in b]}
-            out[r['_id']] = o
+    for row in _read_json(json_path).get('rows', []):
+        if row.get('_id'):
+            cells = {}
+            for column, source in (row.get('_fields_src') or {}).items():
+                box = isinstance(source, dict) and source.get('bbox')
+                if box and source.get('file') and source.get('page') and len(box) == 4 and all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in box):
+                    cells[column] = {'k': f'{source["file"]}#{source["page"]}', 'bbox': [float(x) for x in box]}
+            out[row['_id']] = cells
     return out
 
 
 def thieu_khung(json_path):
     """JSON hồ sơ còn trang chưa có khung dòng (chưa tính tọa độ ô)? JSON thiếu / hỏng → False (không có gì để tính)."""
-    d = _doc_json(json_path)
-    return bool(d) and any(not isinstance(pg.get('khung'), list) for doc in d.get('documents', []) for pg in doc.get('pages', []))
+    data = _read_json(json_path)
+    return bool(data) and any(not isinstance(page_obj.get('khung'), list) for doc in data.get('documents', []) for page_obj in doc.get('pages', []))
 
 
 def ho_so_pages(json_path):
     """{(tên file PDF, số trang): {'rotation': int, 'text': str, 'text_focus': str}} đọc ho_so/<mã>.json MỘT lần
     (màn rà soát gọi cho mọi trang của dòng). {} nếu file thiếu hoặc hỏng. Nhận cả nội dung JSON dạng bytes."""
-    d = _doc_json(json_path)
+    data = _read_json(json_path)
     out = {}
-    for doc in d.get('documents', []):
-        for pg in doc.get('pages', []):
-            out[(doc.get('file'), pg.get('page'))] = {'rotation': int(pg.get('rotation') or 0) % 360,
-                                                      'text': pg.get('text') or '', 'text_focus': pg.get('text_focus') or ''}
+    for doc in data.get('documents', []):
+        for page_obj in doc.get('pages', []):
+            out[(doc.get('file'), page_obj.get('page'))] = {'rotation': int(page_obj.get('rotation') or 0) % 360,
+                                                      'text': page_obj.get('text') or '', 'text_focus': page_obj.get('text_focus') or ''}
     return out
 
 

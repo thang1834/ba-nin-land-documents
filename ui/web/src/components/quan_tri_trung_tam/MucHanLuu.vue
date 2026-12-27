@@ -11,6 +11,7 @@ import { computed, ref } from 'vue'
 import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { SO_MUC_CHI_TIET } from '../../gioi-han'
 import { coGi, goDungMa, NHAN_DEM, taoHanLuu } from './han-luu'
 
 const props = defineProps<{ diaBanId: number }>()
@@ -86,7 +87,7 @@ async function xoa() {
             </template>
             <template v-else>
               <p>{{ chu('qthl.xoa_ban_giao_cau', { so: tt.banGiao?.length ?? 0 }) }}</p>
-              <p class="text-[var(--gtdd-chu-phu)]">{{ tt.banGiao?.slice(0, 20).map(h => h.ma).join(', ') }}{{ (tt.banGiao?.length ?? 0) > 20 ? '…' : '' }}</p>
+              <p class="text-[var(--gtdd-chu-phu)]">{{ tt.banGiao?.slice(0, SO_MUC_CHI_TIET).map(h => h.ma).join(', ') }}{{ (tt.banGiao?.length ?? 0) > SO_MUC_CHI_TIET ? '…' : '' }}</p>
             </template>
             <p class="text-[var(--gtdd-chu-phu)]">{{ chu('qthl.drive_khong_xoa') }}</p>
           </template>

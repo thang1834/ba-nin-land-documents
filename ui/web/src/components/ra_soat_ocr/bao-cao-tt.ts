@@ -4,7 +4,9 @@
 import { LoiApi } from '../../api/client'
 import { layPhien, trungTam } from '../../api/trung-tam'
 import { ngayVn } from '../chay_buoc/bao-cao'
-import { chu, type KhoaChu } from '../../ngon-ngu'
+import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
+import { SO_MUC_LIET_KE } from '../../gioi-han'
+import { nhanThongBaoViec } from '../may_tho/nhan-viec'
 
 export interface BanGiaoTt { ngay: string; ghi_chu: string; so_ho_so: number }
 /** Gói hồ sơ GCN / GT xuất kèm báo cáo (17/11/2026): file ZIP máy chủ dựng lúc tải. `thieu_tep`: file manifest ghi mà máy chủ không
@@ -35,12 +37,13 @@ export const LOAI_VIEC_BAO_CAO = 'bao_cao'
 export const NHIP_HOI_MS = 1500
 /** Việc xuất báo cáo thường xong trong một phút; quá ngần này mà chưa xong thì thôi hỏi (việc vẫn chạy trên máy chủ). */
 export const HAN_CHO_MS = 10 * 60_000
-export const CAU_QUA_HAN = 'Chưa xuất xong sau 10 phút — mở lại hộp này sau để xem; vẫn chưa có thì báo quản trị viên.'  // en qua loi.qua_han theo mã LoiApi
+/** Khóa i18n (#1046 đợt 58): hiện qua chu(CAU_QUA_HAN) lúc ném lỗi. */
+export const CAU_QUA_HAN: KhoaChu = 'loi.qua_han'
 
 export const dangMo = (v: ViecTt | null) => !!v && (v.trang_thai === 'cho' || v.trang_thai === 'dang_lam')
 /** Câu trạng thái của việc đang mở (chờ máy chủ nhận / đang xuất — kèm câu tiến độ máy chủ báo, vd "lấy hồ sơ GCN/GT từ kho: 120/4.493 tệp"). */
 export const cauViec = (v: ViecTt) =>
-  (v.trang_thai === 'cho' ? chu('rsbc.viec_cho') : v.thong_bao ? chu('rsbc.viec_dang_xuat_tien_do', { tien_do: v.thong_bao }) : chu('rsbc.viec_dang_xuat'))
+  (v.trang_thai === 'cho' ? chu('rsbc.viec_cho') : v.thong_bao ? chu('rsbc.viec_dang_xuat_tien_do', { tien_do: nhanThongBaoViec(v.thong_bao) }) : chu('rsbc.viec_dang_xuat'))
 
 export const dsBaoCao = (phienId: number) => trungTam.get<BaoCaoTt[]>(`/api/v1/phien-ocr/${phienId}/bao-cao`)
 export const soBanGiao = (diaBanId: number) => trungTam.get<SoBanGiao>(`/api/v1/dia-ban/${diaBanId}/ban-giao`)
@@ -57,8 +60,8 @@ export type UocKem = Record<string, { so_tep: number; co: number }>
 /** Số byte → '512 KB' / '350 MB' / '1,2 GB'. */
 export function coHien(byte: number): string {
   const mb = byte / (1024 * 1024)
-  if (mb < 1) return `${Math.max(1, Math.round(byte / 1024)).toLocaleString('vi-VN')} KB`
-  return mb < 1000 ? `${Math.round(mb).toLocaleString('vi-VN')} MB` : `${(mb / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} GB`
+  if (mb < 1) return `${dinhDangSo(Math.max(1, Math.round(byte / 1024)))} KB`
+  return mb < 1000 ? `${dinhDangSo(Math.round(mb))} MB` : `${dinhDangSo(mb / 1024, { maximumFractionDigits: 1 })} GB`
 }
 /** Cộng cỡ ước lượng của các bảng sẽ xuất theo Phạm vi đang chọn; máy chủ chưa trả số nào → null. */
 export function uocKem(ds: (UocKem | undefined)[], phamVi: string): { so_tep: number; co: number } | null {
@@ -113,7 +116,7 @@ export const cauDriveCho = (d: DriveBc) => chu('rsbc.drive_dang_len', { so: d.to
 export async function veTaiHoSo(id: number): Promise<{ url: string; ten: string; co: number }> {
   const ve = await trungTam.post<{ duong: string; ten: string; co: number }>(`/api/v1/bao-cao/${id}/ho-so/ve-tai`)
   const p = await layPhien()
-  if (!p) throw new LoiApi(401, 'chua_dang_nhap', 'Chưa đăng nhập — đăng nhập lại rồi bấm Hồ sơ lại.')  // en qua loi.chua_dang_nhap theo mã LoiApi
+  if (!p) throw new LoiApi(401, 'chua_dang_nhap', chu('rsbc.chua_dang_nhap_ho_so'))
   return { url: p.may_chu + ve.duong, ten: ve.ten, co: ve.co }
 }
 
@@ -135,7 +138,7 @@ export const NHAN_TINH_TRANG: Record<TinhTrangBg, KhoaChu> = {
 export const MAU_TINH_TRANG: Record<TinhTrangBg, 'success' | 'warning' | 'info' | 'neutral'> = {
   da_ban_giao: 'success', sua_sau_ban_giao: 'warning', cho_ban_giao: 'info', chua_kiem: 'neutral', loai_bo: 'neutral',
 }
-const so = (n: number) => n.toLocaleString('vi-VN')
+const so = (n: number) => dinhDangSo(n)
 /** "2 đã kiểm · 1 chưa kiểm · 1 loại bỏ" — chỉ phần có dòng. */
 export const cauDongHoSo = (h: HoSoBg) =>
   ([[h.da_kiem, 'rsbc.dong_da_kiem'], [h.chua_kiem, 'rsbc.dong_chua_kiem'], [h.loai_bo, 'rsbc.dong_loai_bo']] as [number, KhoaChu][])
@@ -143,7 +146,7 @@ export const cauDongHoSo = (h: HoSoBg) =>
 /** Câu cảnh báo hồ sơ đã bàn giao bị sửa sau đó (cùng chữ với form Bước 5 trên máy). */
 export const cauSuaSauBanGiao = (t: Pick<TongBg, 'sua_sau_ban_giao' | 'ma_sua'>) =>
   chu('rsbc.sua_sau_ban_giao', { so: so(t.sua_sau_ban_giao),
-    ma: `${t.ma_sua.slice(0, 10).join(', ')}${t.ma_sua.length > 10 || t.sua_sau_ban_giao > t.ma_sua.length ? '…' : ''}` })
+    ma: `${t.ma_sua.slice(0, SO_MUC_LIET_KE).join(', ')}${t.ma_sua.length > SO_MUC_LIET_KE || t.sua_sau_ban_giao > t.ma_sua.length ? '…' : ''}` })
 /** Ngày bàn giao của hồ sơ theo kiểu Việt Nam ('' khi chưa bàn giao). */
 export const ngayBanGiao = (h: HoSoBg) => ngayVn(h.ngay)
 
@@ -174,6 +177,13 @@ export interface PhienGom {
   tong?: number; da_kiem?: number; chua_kiem?: number; loai_bo?: number
   ho_so?: number; ho_so_chua_kiem_het?: number; da_ban_giao?: number; cho_ban_giao?: number; sua_sau_ban_giao?: number; ma_sua?: string[]
   ho_so_kem?: UocKem
+}
+/** Lỗi phiên không gom được máy chủ trả (routers/bao_cao.py) theo ngôn ngữ (#1046 đợt 83); câu lạ hiện nguyên văn.
+ *  Cảnh báo Ép chạy lại của phiên gom dùng nhanCanhBaoPhienRs (ra-soat.ts, đợt 75). */
+export function nhanLoiGom(v: string | null | undefined): string {
+  if (!v) return ''
+  const m = v.match(/^chưa có bảng (.+) trên máy chủ$/)
+  return m ? chu('rsbc.gom_loi_chua_bang', { bang: m[1]! }) : v
 }
 export interface ThonGom { ten: string; ocr: PhienGom | null; ddk: PhienGom | null }
 export interface BaoCaoGom { thon: ThonGom[]; bao_cao: BaoCaoTt[] }
@@ -229,7 +239,7 @@ export async function xuatGom(diaBanId: number, ts: ThamSoGom): Promise<ViecTt> 
 export async function choViec(v: ViecTt, tc: { capNhat?: (v: ViecTt) => void; conTheoDoi?: () => boolean; ngu?: (ms: number) => Promise<void>; han?: number } = {}): Promise<ViecTt | null> {
   const ngu = tc.ngu ?? ((ms: number) => new Promise<void>(r => setTimeout(r, ms)))
   for (let da = 0; dangMo(v); da += NHIP_HOI_MS) {
-    if (da >= (tc.han ?? HAN_CHO_MS)) throw new LoiApi(0, 'qua_han', CAU_QUA_HAN)
+    if (da >= (tc.han ?? HAN_CHO_MS)) throw new LoiApi(0, 'qua_han', chu(CAU_QUA_HAN))
     await ngu(NHIP_HOI_MS)
     if (tc.conTheoDoi && !tc.conTheoDoi()) return null
     v = await trungTam.get<ViecTt>(`/api/v1/viec/${v.id}`)

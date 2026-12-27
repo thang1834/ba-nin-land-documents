@@ -44,7 +44,7 @@ watch(mo, v => { if (v) void nap() }, { immediate: true })
 const dong = computed(() => bang.value?.dong ?? [])
 const COT = computed<Cot<DongLech>[]>(() => [
   { khoa: 'ma_thua', nhan: chu('dcc.cot_to_thua'), giaTri: d => `${d.to}/${d.thua}` },
-  { khoa: 'sheet', nhan: 'Sheet', loc: 'chon' },
+  { khoa: 'sheet', nhan: chu('dcc.cot_sheet'), loc: 'chon' },
   { khoa: 'chu_hien', nhan: chu('dcc.cot_chu_hien'), lop: 'whitespace-normal' },
   { khoa: 'ten_don', nhan: chu('dcc.cot_ten_don'), lop: 'whitespace-normal' },
   { khoa: 'nhan_kieu', nhan: chu('dcc.cot_kieu'), loc: 'chon', goiY: chu('dcc.goi_y_kieu') },

@@ -10,8 +10,9 @@ import { baoHeThong, baoKhiXong, cauBaoHeThong, datBaoKhiXong, docBaoKhiXong, KH
 import { trangThai } from '../src/api/trang-thai'
 import { ngheSuKien, trungTam, type SuKien } from '../src/api/trung-tam'
 import type { TrangThaiViec } from '../src/api/viec'
-import { _datLaiViecTon, CACH_TOI_THIEU_MS, cauMayTho, CHO_SU_KIEN_MS, MAY_THO_TAT, MAY_THO_TAT_NHO, nhacMuc, NHIP_MS, soHuyHieu, useViecTon,
+import { _datLaiViecTon, CACH_TOI_THIEU_MS, cauMayTho, CHO_SU_KIEN_MS, nhacMuc, NHIP_MS, soHuyHieu, useViecTon,
   viecTon, type ViecTon } from '../src/api/viec-ton'
+import { chu } from '../src/ngon-ngu'
 import { nguCanhWeb, web } from '../src/api/web'
 import HuyHieuMuc from '../src/components/chung/HuyHieuMuc.vue'
 import { dsViec } from '../src/components/may_tho/may-tho'
@@ -60,7 +61,7 @@ describe('huy hiệu và câu của từng mục', () => {
     expect(cauMayTho(vt({ song: false, cho: 3 }))).toBe('Máy thợ đang tắt — việc OCR sẽ chờ')
     expect(cauMayTho(vt())).toBe('Máy thợ đang chạy')
     expect(cauMayTho(vt({ cho: 2, toi: 1 }))).toBe('Máy thợ đang chạy · 2 việc chờ · 1 việc của bạn')
-    expect(nhacMuc('luong_ocr', vt({ song: false }))).toEqual({ so: '', cham: 'tat', cau: MAY_THO_TAT })
+    expect(nhacMuc('luong_ocr', vt({ song: false }))).toEqual({ so: '', cham: 'tat', cau: chu('vt.may_tho_tat') })
     expect(nhacMuc('luong_ocr', vt({ cho: 2 }))).toEqual({ so: '', cham: 'song', cau: 'Máy thợ đang chạy · 2 việc chờ' })
   })
 
@@ -75,7 +76,7 @@ describe('huy hiệu và câu của từng mục', () => {
     const v = vt({ cho: 2 })
     expect(cauMayTho({ ...v, viec: { ...v.viec, anh_cho: 4 } })).toBe('Máy thợ đang chạy · 2 việc chờ · 4 việc ảnh chờ')
     const tat = vt({ song: false })
-    expect(cauMayTho({ ...tat, viec: { ...tat.viec, anh_cho: 3 } })).toBe(`${MAY_THO_TAT} · 3 việc ảnh chờ`)
+    expect(cauMayTho({ ...tat, viec: { ...tat.viec, anh_cho: 3 } })).toBe(`${chu('vt.may_tho_tat')} · 3 việc ảnh chờ`)
     expect(cauMayTho({ ...v, viec: { ...v.viec, anh_cho: 0 } })).toBe('Máy thợ đang chạy · 2 việc chờ')
   })
 
@@ -117,7 +118,7 @@ describe('huy hiệu và câu của từng mục', () => {
     w = trong(HuyHieuMuc, { roi: true, nhac: nhacMuc('ra_soat_ocr', vt({ chua_kiem: 7 })) })
     expect(w.find('[role="img"]').exists()).toBe(false)
     w = trong(HuyHieuMuc, { roi: true, nhac: nhacMuc('luong_ocr', vt({ song: false })) })
-    expect(w.find('[role="img"]').attributes('aria-label')).toBe(MAY_THO_TAT)
+    expect(w.find('[role="img"]').attributes('aria-label')).toBe(chu('vt.may_tho_tat'))
     w = trong(HuyHieuMuc, { roi: true, nhac: null })
     expect(w.find('[role="img"]').exists()).toBe(false)
   })
@@ -207,7 +208,7 @@ describe('lệnh bật máy thợ chỉ quản trị viên thấy', () => {
     viecTon.dl = vt({ song: false })
     const w = trong(MayThoDich, { tt: { quan_tri: true, may: [], dich: null, cau: LENH }, tenMay: '' })
     expect(w.text()).toContain('trung_tam.tho')
-    expect(w.text()).not.toContain(MAY_THO_TAT_NHO)
+    expect(w.text()).not.toContain(chu('vt.may_tho_tat_nho'))
   })
 
   it('người thường: máy thợ tắt thì một câu ngắn, không bao giờ có lệnh; máy thợ đang chạy / chưa biết thì không ghi gì', () => {

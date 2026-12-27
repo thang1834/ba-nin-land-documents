@@ -3,6 +3,7 @@ import { LoiApi } from '../src/api/client'
 import { _datInvoke } from '../src/api/app-ba-nin'
 import { CAU_CHUA_CO_DIA_BAN, cauChuaCapDiaBan, useDiaBanTt } from '../src/api/dia-ban-tt'
 import { layPhien } from '../src/api/trung-tam'
+import { chu } from '../src/ngon-ngu'
 import { TRANG_CAI_DAT, themTrangCaiDat } from '../src/api/web'
 import { trangThai, type KhoiDong, type NguCanh, type Trang } from '../src/api/trang-thai'
 import { _datMoiTruong } from '../src/api/trung-tam'
@@ -103,8 +104,8 @@ describe('nguồn Sổ theo dõi trên máy chủ trung tâm', () => {
     expect((await taoNguonTrungTam(() => 3).doc({ ...loc, tim: 'không có' })).cau_dong).toBe('Không có dòng nào khớp bộ lọc.')
     datFetch(() => json({ ...SO, cac_tab: [], tab: '', tong: 0, dong: [] }))
     const e = await taoNguonTrungTam(() => 3).doc(loc).catch(x => x) as LoiApi
-    expect(e.loi).toBe(CAU_CHUA_CO_SO)
-    expect(CAU_CHUA_CO_SO.startsWith('Chưa có sổ')).toBe(true)                  // trang hiện câu này ở mức cảnh báo, không phải lỗi
+    expect(e.loi).toBe(chu(CAU_CHUA_CO_SO))
+    expect(e.ma).toBe('chua_co_so')                  // trang hiện câu này ở mức cảnh báo theo mã, không phải lỗi (#1046 đợt 56)
   })
 
   it('lưu theo dòng: mỗi thửa một lệnh sửa mang phien_ban của dòng; dòng không còn thì liệt kê', async () => {
@@ -131,7 +132,7 @@ describe('nguồn Sổ theo dõi trên máy chủ trung tâm', () => {
     const kq = await taoNguonTrungTam(() => 3).luu('THEO DÕI', dem)
     expect(goi[1]!.than).toEqual({ phien_ban: 2, thay_doi: { 'Đã thu GCN': 'Đã thu GCN' } })
     expect(kq.ghi).toEqual([['12_34', 'Đã thu GCN']])
-    expect(kq.xung_dot).toEqual([{ khoa: '12_34', cot: 'Lý do chưa thu', ly_do: LY_DO_TRUNG, hien_tai: 'đã chuyển đi' }])
+    expect(kq.xung_dot).toEqual([{ khoa: '12_34', cot: 'Lý do chưa thu', ly_do: chu(LY_DO_TRUNG), hien_tai: 'đã chuyển đi' }])
 
     // người kia ghi đúng giá trị mình định ghi → coi như đã ghi, không gửi lại; lỗi khác (không có quyền) thì dừng và báo nguyên câu
     const trung = dong('12_34', 7, 2, { 'Đã thu GCN': 'Đã thu GCN', 'Lý do chưa thu': 'đi vắng' })
@@ -173,7 +174,7 @@ describe('địa bàn trên máy chủ trung tâm dùng chung giữa các trang 
     expect(e.loi).toContain('Việt Yên')
     datFetch(() => json([]))
     const e2 = await useDiaBanTt().napDiaBan().catch(x => x) as LoiApi
-    expect(e2.loi).toBe(CAU_CHUA_CO_DIA_BAN)
+    expect(e2.loi).toBe(chu(CAU_CHUA_CO_DIA_BAN))
   })
 
   it('trang Cài đặt chỉ thêm vào danh sách trang khi chạy trong app, một lần', () => {

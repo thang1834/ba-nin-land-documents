@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import { CAU_CHUA_CHON_DIA_BAN, taoNguonTrungTam } from '../src/components/ban_do/nguon'
+import { chu } from '../src/ngon-ngu'
 
 const PHIEN = { may_chu: 'https://may-chu.example', phien: 'chuoi-phien', ban: '100' }
 const json = (than: unknown, status = 200) => new Response(JSON.stringify(than), { status, headers: { 'Content-Type': 'application/json' } })
@@ -83,7 +84,7 @@ describe('nguồn Bản đồ trên máy chủ trung tâm', () => {
   it('chưa chọn địa bàn → câu rõ, không gọi máy chủ; lỗi máy chủ thành LoiApi mang câu của máy chủ', async () => {
     const goi = datFetch(() => json({ loi: 'Bạn không có quyền ở địa bàn này.', ma: 'khong_du_quyen' }, 403))
     const e1 = await taoNguonTrungTam(() => null).tongQuan().catch(x => x) as LoiApi
-    expect([e1 instanceof LoiApi, e1.loi, goi.length]).toEqual([true, CAU_CHUA_CHON_DIA_BAN, 0])
+    expect([e1 instanceof LoiApi, e1.loi, goi.length]).toEqual([true, chu(CAU_CHUA_CHON_DIA_BAN), 0])
     const e2 = await taoNguonTrungTam(() => 3).to({ so_to: '1' }).catch(x => x) as LoiApi
     expect([e2.status, e2.ma, e2.loi]).toEqual([403, 'khong_du_quyen', 'Bạn không có quyền ở địa bàn này.'])
   })

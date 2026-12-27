@@ -23,12 +23,13 @@
 // Cùng ngày (người dùng: "khi quy chủ trên bản đồ thì cũng ghi vào danh sách phân loại"): Sheet là file Bước 1 PHỦ quy chủ, tự cập nhật
 // 5 phút một lần (trung_tam/phan_loai_sheet.py); nút Chia sẻ (hộp so_theo_doi/ChiaSeSheet.vue); Tải về file đó cũng là bản phủ.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { CAO_LOG_VIEC } from '../../kich-thuoc'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
-import { chu } from '../../ngon-ngu'
+import { chu, dinhDangSo } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chuThonNho } from '../chung/cap-don-vi'
@@ -37,7 +38,7 @@ import LogView from '../chung/LogView.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
 import OTruong from '../chung/OTruong.vue'
 import { useNhatKyViec } from './nhat-ky-viec'
-import { chonDanhSach, CHUA_CHON_TDP, dotGoiY, HELP_DOT_MOI, HELP_TDP, HELP_TDP_MOI, loiTdpMoi, NONE, NUT_THEM_TDP } from '../chay_buoc/trang-thai'
+import { chonDanhSach, dotGoiY, loiTdpMoi, NONE } from '../chay_buoc/trang-thai'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
 import KetQuaBuoc1 from './KetQuaBuoc1.vue'
 import { cauLuuDaLam, dsTep, duongPhanLoai, excelTrungTen, kiemBuoc1, chiaSePhanLoai, luuDaLam, luuVe, moTa, nguCanhBuoc1, NHAN_KIEU_BUOC_1, nhomKetQuaBuoc1, sheetPhanLoai, taiLenExcel, taiTep,
@@ -45,6 +46,7 @@ import { cauLuuDaLam, dsTep, duongPhanLoai, excelTrungTen, kiemBuoc1, chiaSePhan
 import ViecDangChay from './ViecDangChay.vue'
 import ViecMayTho from './ViecMayTho.vue'
 import ChiaSeSheet from '../so_theo_doi/ChiaSeSheet.vue'
+import { TRE_NAP_MS } from '../../thoi-gian'
 
 const props = defineProps<{ diaBanId: number }>()
 
@@ -91,9 +93,9 @@ const dot = computed(() => (tdpMoi.value ? tdpMoi.value.dot.trim() : danhSach.va
 const phanLoai = computed(() => ts.value.kieu === 'phan_loai')
 const tenFile = (d: string) => d.slice(THU_MUC_EXCEL.length)
 const luaChonExcel = computed(() => excel.value.map(t => ({ label: tenFile(t.duong), value: t.duong })))
-const luaChonCu = computed(() => [{ label: NONE, value: NONE }, ...luaChonExcel.value])
+const luaChonCu = computed(() => [{ label: chu('b1tt.khong_chon'), value: NONE }, ...luaChonExcel.value])
 const daLam = computed(() => nc.value?.da_lam)
-const luaChonDaXuLy = computed(() => [{ label: NONE, value: NONE },
+const luaChonDaXuLy = computed(() => [{ label: chu('b1tt.khong_chon'), value: NONE },
   ...(daLam.value?.co ? [{ label: chu('b1tt.ds_da_lam_ten', { ten: daLam.value.ten }), value: DIA_BAN }] : []), ...luaChonExcel.value])
 const ketQuaPhien = computed(() => ketQua.value.filter(t => t.duong.startsWith(`dot/${dot.value}/`)))
 
@@ -148,7 +150,7 @@ void nap()
 let henNc: ReturnType<typeof setTimeout> | null = null
 watch(() => ts.value.moi, () => {
   if (henNc) clearTimeout(henNc)
-  henNc = setTimeout(() => { void napNguCanh() }, 250)
+  henNc = setTimeout(() => { void napNguCanh() }, TRE_NAP_MS)
 })
 
 // ---------------------------------------------------------------- kiểm lựa chọn (máy chủ dựng câu lỗi / cảnh báo)
@@ -171,7 +173,7 @@ async function kiemLai() {
 watch(() => [JSON.stringify(thamSo()), lanNap.value, ketQua.value.length], () => {
   canhBaoChay.value = ''
   if (henKiem) clearTimeout(henKiem)
-  henKiem = setTimeout(() => { void kiemLai() }, 250)
+  henKiem = setTimeout(() => { void kiemLai() }, TRE_NAP_MS)
 }, { immediate: true })
 onBeforeUnmount(() => {
   soNc++
@@ -211,7 +213,7 @@ async function luuDanhSachDaLam() {
   loiDaLam.value = ''
   try {
     const r = await luuDaLam(props.diaBanId, tep, ts.value.da_xu_ly_sheet)
-    thongBao(chu('b1tt.da_luu_da_lam', { ten: r.ten, so_ma: r.so_ma.toLocaleString('vi-VN'), so_thua: r.so_thua.toLocaleString('vi-VN') }), 'success')
+    thongBao(chu('b1tt.da_luu_da_lam', { ten: r.ten, so_ma: dinhDangSo(r.so_ma), so_thua: dinhDangSo(r.so_thua) }), 'success')
     await napNguCanh()
     if (ts.value.da_xu_ly === tep && nc.value?.da_lam.co) ts.value.da_xu_ly = DIA_BAN
   } catch (e) {
@@ -221,7 +223,7 @@ async function luuDanhSachDaLam() {
 
 // ---------------------------------------------------------------- xếp việc
 const lyDoChuaCo = computed(() => (tdpMoi.value ? loiTdpMoi(tdpMoi.value, nc.value?.danh_sach ?? [])
-  : danhSach.value ? '' : nhieuTdp.value ? CHUA_CHON_TDP : chu('b1tt.dang_doc_ds')))
+  : danhSach.value ? '' : nhieuTdp.value ? chu('b1tt.chua_chon_tdp') : chu('b1tt.dang_doc_ds')))
 const lyDoKhoa = computed(() => {
   if (lyDoChuaCo.value) return lyDoChuaCo.value
   if (phanLoai.value && !ts.value.moi) return excel.value.length ? chu('b1tt.chon_file_moi') : chu('b1tt.tai_len_truoc')
@@ -301,7 +303,7 @@ const ttBuoc1 = computed(() => (dangChay.value ? { mau: 'orange', bieu_tuong: 't
   : danhSach.value?.co ? { mau: 'green', bieu_tuong: 'check_circle', chu: chu('b1tt.tt_da_co') }
     : { mau: 'gray', bieu_tuong: 'radio_button_unchecked', chu: chu('b1tt.tt_chua') }))
 // cảnh báo máy chủ dựng + câu 409 ghi đè + nhắc chọn tổ: MỘT hộp vàng, mỗi câu một dòng (trước: mỗi câu một hộp chồng nhau)
-const canhBao = computed(() => [...(nhieuTdp.value && !danhSach.value && !tdpMoi.value ? [CHUA_CHON_TDP] : []), ...(kiem.value?.canh_bao ?? []),
+const canhBao = computed(() => [...(nhieuTdp.value && !danhSach.value && !tdpMoi.value ? [chu('b1tt.chua_chon_tdp')] : []), ...(kiem.value?.canh_bao ?? []),
   ...(canhBaoChay.value ? [canhBaoChay.value] : [])])
 // lỗi đã hiện ở hộp đỏ / câu đã có trong hộp vàng thì không nhắc lại cạnh nút ▶ Chạy
 const lyDoCanhNut = computed(() => (lyDoKhoa.value && lyDoKhoa.value !== kiem.value?.loi && !canhBao.value.includes(lyDoKhoa.value)
@@ -329,19 +331,19 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
     <!-- ô Tổ dân phố: chỉ khi địa bàn có danh sách phân loại của nhiều tổ (như trang trên máy); Thêm tổ dân phố (chế độ Phân loại) mở
          hai ô của danh sách mới -->
     <div v-if="nhieuTdp || (phanLoai && nc)" class="flex flex-wrap items-end gap-3">
-      <OTruong v-if="nhieuTdp && !tdpMoi" :nhan="chu('b1tt.to_dan_pho')" :goi-y="HELP_TDP" class="w-72">
+      <OTruong v-if="nhieuTdp && !tdpMoi" :nhan="chu('b1tt.to_dan_pho')" :goi-y="chu('b1tt.giup_tdp')" class="w-72">
         <USelect v-model="tdpChon" :items="(nc?.danh_sach ?? []).map(d => d.tdp)" :placeholder="chu('b1tt.chua_chon')" class="w-full" />
       </OTruong>
       <template v-if="tdpMoi">
-        <OTruong :nhan="chu('b1tt.to_moi')" :goi-y="HELP_TDP_MOI" class="w-72">
+        <OTruong :nhan="chu('b1tt.to_moi')" :goi-y="chu('b1tt.giup_tdp_moi')" class="w-72">
           <UInput v-model="tdpMoi.ten" :placeholder="chu('b1tt.vd_to')" class="w-full" />
         </OTruong>
-        <OTruong :nhan="chu('b1tt.ma_phien')" :goi-y="HELP_DOT_MOI" class="w-72">
+        <OTruong :nhan="chu('b1tt.ma_phien')" :goi-y="chu('b1tt.giup_dot_moi')" class="w-72">
           <UInput v-model="dotMoi" class="w-full" />
         </OTruong>
         <UButton :label="chu('b1tt.huy')" color="neutral" variant="ghost" @click="tdpMoi = null" />
       </template>
-      <UButton v-else-if="phanLoai" :label="NUT_THEM_TDP" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" @click="moTdpMoi" />
+      <UButton v-else-if="phanLoai" :label="chu('b1tt.nut_them_tdp')" :icon="bieuTuong('add')" color="neutral" variant="outline" size="sm" @click="moTdpMoi" />
     </div>
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
 
@@ -368,7 +370,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
         <div class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-sm font-medium">{{ chu('b1tt.file_dau_vao') }}</p>
           <UButton :label="NUT_TAI_LEN" :icon="bieuTuong('tai_len')" color="neutral" variant="outline" size="sm"
-                   :trailing-icon="bieuTuong('mo_rong')" :ui="{ trailingIcon: moTaiLen ? 'rotate-180' : '' }"
+                   :trailing-icon="bieuTuong('mo_rong')" :ui="{ trailingIcon: moTaiLen ? 'rotate-[var(--gtdd-xoay-180)]' : '' }"
                    @click="moTaiLen = !moTaiLen" />
         </div>
         <UFileUpload v-if="moTaiLen" v-model="tepChon" multiple accept=".xlsx,.xlsm,.xls" :preview="false" :label="chu('b1tt.keo_tha')"
@@ -397,7 +399,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
         </div>
         <UAlert v-if="loiDaLam" color="error" variant="subtle" :description="loiDaLam" />
         <p v-if="ts.da_xu_ly === DIA_BAN && daLam" class="text-sm text-[var(--gtdd-chu-phu)]">
-          {{ chu('b1tt.ds_da_lam_so', { so_ma: daLam.so_ma.toLocaleString('vi-VN'), so_thua: daLam.so_thua.toLocaleString('vi-VN') }) }}
+          {{ chu('b1tt.ds_da_lam_so', { so_ma: dinhDangSo(daLam.so_ma), so_thua: dinhDangSo(daLam.so_thua) }) }}
         </p>
       </div>
 
@@ -464,7 +466,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
       <template #content>
         <div class="flex flex-col gap-2 pt-2">
           <UAlert v-if="loiNk" color="error" variant="subtle" :description="loiNk" />
-          <LogView :dong="nk.dong" :cao="520" :cho-tai="nk.dong.length > 0" :trong="viecLog ? chu('b1tt.nk_trong_chay') : chu('b1tt.nk_chua_co')"
+          <LogView :dong="nk.dong" :cao="CAO_LOG_VIEC" :cho-tai="nk.dong.length > 0" :trong="viecLog ? chu('b1tt.nk_trong_chay') : chu('b1tt.nk_chua_co')"
                    :tai-ve="() => luuNhatKy(nk.dong, `buoc_1_${viecLog?.id ?? ''}.txt`)" />
         </div>
       </template>

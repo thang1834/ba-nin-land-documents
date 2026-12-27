@@ -50,19 +50,19 @@ def chot(phien):
     return {'dia_ban': cfg.DIA_BAN, 'root': str(cfg.DATA_ROOT), 'log': str(cfg.thu_muc_dot(phien)['LOG'])}
 
 
-def _chay_script(phien, ra_soat, ch=None):
+def _chay_script(phien, ra_soat, snapshot=None):
     """Chạy Bước 5 --chi-cap-nhat-so cho phiên theo chốt ch (None → chốt ngay lúc này); stdout + stderr vào <ch['log']>/LOG (ghi đè mỗi
     lần). Quá GIOI_HAN_GIAY giây → dừng tiến trình con, ghi một dòng vào log rồi ném subprocess.TimeoutExpired. → mã thoát."""
     cfg = _config()
-    ch = ch or chot(phien)
-    if ch is None:
+    snapshot = snapshot or chot(phien)
+    if snapshot is None:
         raise RuntimeError('Chưa chọn địa bàn — không ghi sổ nền')
-    log = Path(ch['log'])
+    log = Path(snapshot['log'])
     log.mkdir(parents=True, exist_ok=True)
     args = ['--dot', phien, '--chi-cap-nhat-so'] + (['--ra-soat', str(ra_soat)] if ra_soat else [])
-    env = {**os.environ, 'PYTHONUNBUFFERED': '1', 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1', 'GTDD_DIA_BAN': ch['dia_ban']}
-    if Path(ch['root']) != Path(os.environ.get(cfg.DATA_ROOT_ENV) or cfg.PROJECT_ROOT):    # gốc data/ khác gốc tiến trình con tự lấy
-        env[cfg.DATA_ROOT_ENV] = ch['root']
+    env = {**os.environ, 'PYTHONUNBUFFERED': '1', 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1', 'GTDD_DIA_BAN': snapshot['dia_ban']}
+    if Path(snapshot['root']) != Path(os.environ.get(cfg.DATA_ROOT_ENV) or cfg.PROJECT_ROOT):    # gốc data/ khác gốc tiến trình con tự lấy
+        env[cfg.DATA_ROOT_ENV] = snapshot['root']
     cmd = [paths.PYTHON, '-X', 'utf8', str(paths.SCRIPTS / SCRIPT), *args]
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
     with open(log / LOG, 'w', encoding='utf-8') as f:
@@ -82,13 +82,13 @@ class GhiSoNen:
 
     def __init__(self, chay=None, gom_giay=GOM_GIAY, chot_luc_hen=None):
         self.gom_giay = gom_giay
-        self._chay = chay or _chay_script
-        self._chot = chot_luc_hen or chot
+        self._run = chay or _chay_script
+        self._snapshot_fn = chot_luc_hen or chot
         self._lock = threading.Lock()
-        self._viec = {}                     # (địa bàn, phiên) → trạng thái (xem _moi)
+        self._jobs = {}                     # (địa bàn, phiên) → trạng thái (xem _new_state)
 
     @staticmethod
-    def _moi():
+    def _new_state():
         return {'timer': None, 'ra_soat': None, 'ban': None, 'chot': None, 'dang_chay': False, 'lai': False, 'hen_luc': None,
                 'xong_luc': None, 'ma_thoat': None, 'loi': ''}
 
@@ -96,105 +96,105 @@ class GhiSoNen:
         """Hẹn ghi sổ cho phiên của địa bàn đang chọn sau gom_giay kể từ lần gọi này (lần hẹn trước chưa chạy thì dời). Địa bàn, gốc
         dữ liệu và bảng chốt ngay lúc gọi. ban(): True khi phải hoãn (Bước 4/5 đang chạy trên phiên). Đang chạy → ghi nhớ chạy lại sau
         khi xong. Chưa chọn địa bàn → không hẹn."""
-        ch = self._chot(phien)
-        if ch is None:
+        snapshot = self._snapshot_fn(phien)
+        if snapshot is None:
             return
-        khoa = (ch['dia_ban'], phien)
+        key = (snapshot['dia_ban'], phien)
         with self._lock:
-            v = self._viec.setdefault(khoa, self._moi())
-            v['ra_soat'], v['ban'], v['chot'] = ra_soat, ban, ch
-            if v['dang_chay']:
-                v['lai'] = True
+            state = self._jobs.setdefault(key, self._new_state())
+            state['ra_soat'], state['ban'], state['chot'] = ra_soat, ban, snapshot
+            if state['dang_chay']:
+                state['lai'] = True
                 return
-            self._dat_gio(khoa, v)
+            self._schedule(key, state)
 
-    def _dat_gio(self, khoa, v):
-        if v['timer'] is not None:
-            v['timer'].cancel()
-        v['hen_luc'] = datetime.now()
-        t = threading.Timer(self.gom_giay, self._den_gio, args=(khoa,))
+    def _schedule(self, key, state):
+        if state['timer'] is not None:
+            state['timer'].cancel()
+        state['hen_luc'] = datetime.now()
+        t = threading.Timer(self.gom_giay, self._fire, args=(key,))
         t.daemon = True
-        v['timer'] = t
+        state['timer'] = t
         t.start()
 
-    def _den_gio(self, khoa):
+    def _fire(self, key):
         with self._lock:
-            v = self._viec[khoa]
-            v['timer'] = None
+            state = self._jobs[key]
+            state['timer'] = None
             try:
-                hoan = bool(v['ban'] and v['ban']())
+                defer = bool(state['ban'] and state['ban']())
             except Exception:               # runner hỏng không được làm mất lần ghi
-                hoan = False
-            if hoan:
-                self._dat_gio(khoa, v)
+                defer = False
+            if defer:
+                self._schedule(key, state)
                 return
-            v['dang_chay'], v['lai'] = True, False
-            ra_soat, ch = v['ra_soat'], v['chot']
-        ma, loi = None, ''
+            state['dang_chay'], state['lai'] = True, False
+            ra_soat, snapshot = state['ra_soat'], state['chot']
+        code, error = None, ''
         try:
-            ma = self._chay(khoa[1], ra_soat, ch)
+            code = self._run(key[1], ra_soat, snapshot)
         except subprocess.TimeoutExpired:
-            loi = f'quá {GIOI_HAN_GIAY} giây, đã dừng'
-        except (Exception, SystemExit) as e:      # không tạo được tiến trình con (thiếu python, đĩa…); SystemExit của config
-            loi = f'{type(e).__name__}: {e}'
+            error = f'quá {GIOI_HAN_GIAY} giây, đã dừng'
+        except (Exception, SystemExit) as err:      # không tạo được tiến trình con (thiếu python, đĩa…); SystemExit của config
+            error = f'{type(err).__name__}: {err}'
         finally:
             with self._lock:
-                v.update(dang_chay=False, xong_luc=datetime.now(), ma_thoat=ma, loi=loi)
-                if v['lai']:                # có lần lưu trong lúc chạy: hẹn lại với bảng / ban / chốt của lần lưu đó (v đã cập nhật)
-                    v['lai'] = False
-                    self._dat_gio(khoa, v)
+                state.update(dang_chay=False, xong_luc=datetime.now(), ma_thoat=code, loi=error)
+                if state['lai']:                # có lần lưu trong lúc chạy: hẹn lại với bảng / ban / chốt của lần lưu đó (v đã cập nhật)
+                    state['lai'] = False
+                    self._schedule(key, state)
 
     def trang_thai(self, phien, dia_ban=None):
         """{'cho': đang chờ tới giờ, 'dang_chay', 'hen_luc', 'xong_luc', 'ma_thoat', 'loi'} của phiên thuộc dia_ban (mặc định địa bàn
         đang chọn; chưa hẹn gì → mọi thứ trống)."""
-        khoa = (dia_ban or _config().DIA_BAN, phien)
+        key = (dia_ban or _config().DIA_BAN, phien)
         with self._lock:
-            v = self._viec.get(khoa) or self._moi()
-            return {'cho': v['timer'] is not None, 'dang_chay': v['dang_chay'], 'hen_luc': v['hen_luc'], 'xong_luc': v['xong_luc'],
-                    'ma_thoat': v['ma_thoat'], 'loi': v['loi']}
+            state = self._jobs.get(key) or self._new_state()
+            return {'cho': state['timer'] is not None, 'dang_chay': state['dang_chay'], 'hen_luc': state['hen_luc'], 'xong_luc': state['xong_luc'],
+                    'ma_thoat': state['ma_thoat'], 'loi': state['loi']}
 
     def chay_ngay_het(self):
         """Tắt máy chủ giao diện: các hẹn đang chờ chạy ngay (không chờ hết gom_giay) — người kiểm vừa Lưu rồi tắt giao diện thì sổ vẫn
         được ghi, không mất lần hẹn (rà soát 11/11/2026). → số lần đã chạy."""
         with self._lock:
-            cho = [k for k, v in self._viec.items() if v['timer'] is not None]
-            for k in cho:
-                self._viec[k]['timer'].cancel()
-        for k in cho:
-            self._den_gio(k)
-        return len(cho)
+            waiting = [key for key, state in self._jobs.items() if state['timer'] is not None]
+            for key in waiting:
+                self._jobs[key]['timer'].cancel()
+        for key in waiting:
+            self._fire(key)
+        return len(waiting)
 
     def dung(self):
         """Hủy mọi hẹn giờ (atexit)."""
         with self._lock:
-            for v in self._viec.values():
-                if v['timer'] is not None:
-                    v['timer'].cancel()
-                    v['timer'] = None
+            for state in self._jobs.values():
+                if state['timer'] is not None:
+                    state['timer'].cancel()
+                    state['timer'] = None
 
 
-_BO = None
+_INSTANCE = None
 
 
 def bo():
     """Bộ ghi sổ nền của tiến trình (một bản)."""
-    global _BO
-    if _BO is None:
-        _BO = GhiSoNen()
-        atexit.register(_BO.dung)
-    return _BO
+    global _INSTANCE
+    if _INSTANCE is None:
+        _INSTANCE = GhiSoNen()
+        atexit.register(_INSTANCE.dung)
+    return _INSTANCE
 
 
 def doc_tom_tat(phien):
     """Tóm tắt lần ghi sổ gần nhất của phiên (dot/<phiên>/log/TOM_TAT, script ghi) hoặc None."""
-    p = Path(_config().thu_muc_dot(phien)['LOG']) / TOM_TAT
+    path = Path(_config().thu_muc_dot(phien)['LOG']) / TOM_TAT
     try:
-        return json.loads(p.read_text(encoding='utf-8'))
+        return json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return None
 
 
-_LY_DO = {'PermissionError': 'sổ đang mở trong Excel — đóng Excel, lần lưu sau sẽ ghi',
+_REASONS = {'PermissionError': 'sổ đang mở trong Excel — đóng Excel, lần lưu sau sẽ ghi',
           'SoDaDoi': 'sổ đang được ghi ở nơi khác — lần lưu sau sẽ ghi',
           'SoCauTrucCu': 'sổ còn cấu trúc cũ — chạy Bước 1 (Phân loại) một lần',
           'chua_co_so': 'chưa có sổ theo dõi (Bước 1 phân loại tạo sổ)'}
@@ -210,26 +210,26 @@ def cau_trang_thai(tt, tom_tat, gom_giay=GOM_GIAY):
         return f'Sổ theo dõi: lần ghi nền không chạy được — xem log/{LOG} của phiên'
     if not tom_tat:
         return None
-    gio = str(tom_tat.get('thoi_gian') or '')[11:16]
-    so = tom_tat.get('cap_nhat_so') or {}
-    cho = len(tom_tat.get('ho_so_cho') or [])
-    duoi = f' · {cho} hồ sơ chờ kiểm hết dòng' if cho else ''
-    if so.get('loi'):
-        ten = str(so['loi']).split(':')[0]
-        return f'Sổ theo dõi {gio}: không ghi được, {_LY_DO.get(ten, "xem log/" + LOG)}{duoi}'
-    if so.get('bo_qua'):
-        if so['bo_qua'] == 'khong_co_dong':
-            return f'Sổ theo dõi {gio}: chưa có hồ sơ nào kiểm hết dòng{duoi}'
-        return f'Sổ theo dõi {gio}: {_LY_DO.get(so["bo_qua"], so["bo_qua"])}'
-    phan = [f'{so.get("danh_dau", 0)} thửa đánh dấu']
-    if so.get('da_co'):
-        phan.append(f'{so["da_co"]} đã có từ trước')
-    if so.get('them'):
-        phan.append(f'{so["them"]} thêm vào HỒ SƠ OCR')
-    if so.get('khong_co'):
-        phan.append(f'{so["khong_co"]} không có trong sổ')
-    if so.get('thieu_vw'):
-        phan.append(f'{so["thieu_vw"]} dòng thiếu V/W')
-    if so.get('xung_dot'):
-        phan.append(f'{so["xung_dot"]} thửa đã có mã khác')
-    return f'Sổ theo dõi {gio}: ' + ', '.join(phan) + duoi
+    time = str(tom_tat.get('thoi_gian') or '')[11:16]
+    summary = tom_tat.get('cap_nhat_so') or {}
+    waiting = len(tom_tat.get('ho_so_cho') or [])
+    suffix = f' · {waiting} hồ sơ chờ kiểm hết dòng' if waiting else ''
+    if summary.get('loi'):
+        name = str(summary['loi']).split(':')[0]
+        return f'Sổ theo dõi {time}: không ghi được, {_REASONS.get(name, "xem log/" + LOG)}{suffix}'
+    if summary.get('bo_qua'):
+        if summary['bo_qua'] == 'khong_co_dong':
+            return f'Sổ theo dõi {time}: chưa có hồ sơ nào kiểm hết dòng{suffix}'
+        return f'Sổ theo dõi {time}: {_REASONS.get(summary["bo_qua"], summary["bo_qua"])}'
+    parts = [f'{summary.get("danh_dau", 0)} thửa đánh dấu']
+    if summary.get('da_co'):
+        parts.append(f'{summary["da_co"]} đã có từ trước')
+    if summary.get('them'):
+        parts.append(f'{summary["them"]} thêm vào HỒ SƠ OCR')
+    if summary.get('khong_co'):
+        parts.append(f'{summary["khong_co"]} không có trong sổ')
+    if summary.get('thieu_vw'):
+        parts.append(f'{summary["thieu_vw"]} dòng thiếu V/W')
+    if summary.get('xung_dot'):
+        parts.append(f'{summary["xung_dot"]} thửa đã có mã khác')
+    return f'Sổ theo dõi {time}: ' + ', '.join(parts) + suffix

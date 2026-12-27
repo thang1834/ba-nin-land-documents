@@ -9,8 +9,10 @@ import { useHanhDong } from '../../api/hanh-dong'
 import { nhomLog } from './nhom-log'
 import { chu } from '../../ngon-ngu'
 
+// Cao khung log mặc định đợt 70 (#1049): prop số trực tiếp nên là hằng số JS đúng giá trị cũ.
+const CAO_LOG_MAC_DINH = 360
 const props = withDefaults(defineProps<{ dong: DongLog[]; cao?: number; choTai?: boolean; trong?: string; gom?: boolean; taiVe?: () => unknown }>(),
-  { cao: 360, choTai: true, trong: undefined, gom: true })
+  { cao: CAO_LOG_MAC_DINH, choTai: true, trong: undefined, gom: true })
 
 const khung = ref<HTMLElement | null>(null)
 const chiLoi = ref(false)

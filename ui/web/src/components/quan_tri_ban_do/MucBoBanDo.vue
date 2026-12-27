@@ -12,6 +12,8 @@
 // Nguồn là máy chủ trung tâm (nguon.ts, prop diaBanId — KhungDiaBanTt; 18/11/2026): bộ / .dgn trên máy chủ (CSDL + cây tệp của địa bàn),
 // Bỏ bộ = cất mềm. Mọi chốt ở máy chủ; nút khóa ở đây chỉ để dễ nhìn.
 import { computed, ref, watch } from 'vue'
+import { CAO_KHUNG_420 } from '../../kich-thuoc'
+import { SO_MUC_CHI_TIET } from '../../gioi-han'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -25,7 +27,7 @@ import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
 import { cauTienDo, dangMo, moTa, type TienDoDua, type ViecTho } from '../may_tho/may-tho'
 import ViecMayTho from '../may_tho/ViecMayTho.vue'
-import { KHONG_XA, nhanDocChon, soToTay, type BangFile, type DongFile } from './bo-ban-do'
+import { KHONG_XA, nhanDocChon, nhanTrangThaiFile, soToTay, type BangFile, type DongFile } from './bo-ban-do'
 import { nguonBoBanDo, type KieuDoc } from './nguon'
 
 const props = defineProps<{ diaBanId: number }>()
@@ -69,7 +71,7 @@ watch(dsBo, d => { if (!d.some(b => b.ma === maBo.value)) maBo.value = '' })
 const COT_BO = computed<Cot<BoTq>[]>(() => [
   { khoa: 'bo', nhan: chu('bbd.cot_bo'), giaTri: b => b.ten },
   { khoa: 'xa_cu', nhan: chu('bbd.cot_xa_cu') },
-  { khoa: 'so_dgn', nhan: 'File .dgn', so: true, giaTri: b => soDgn.value[b.ma] },
+  { khoa: 'so_dgn', nhan: chu('bbd.file_dgn'), so: true, giaTri: b => soDgn.value[b.ma] },
   { khoa: 'so_to', nhan: chu('bbd.cot_to_da_doc'), so: true },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ])
@@ -95,8 +97,8 @@ watch(tq, () => { void napBang() })
 // bảng dùng chung (13/11/2026): STT, cột chọn dòng (chonFile), sắp xếp, tìm, lọc Trạng thái, phân trang; lỗi của file hiện ở dòng mở
 // rộng (mũi tên đầu dòng — chỉ dòng có lỗi)
 const COT_FILE = computed<Cot<DongFile>[]>(() => [
-  { khoa: 'ten', nhan: 'File' },
-  { khoa: 'trang_thai', nhan: chu('bbd.cot_trang_thai'), loc: 'chon' },
+  { khoa: 'ten', nhan: chu('bbd.cot_file') },
+  { khoa: 'trang_thai', nhan: chu('bbd.cot_trang_thai'), loc: 'chon', giaTri: f => nhanTrangThaiFile(f.trang_thai) },
   { khoa: 'to', nhan: chu('bbd.cot_to') },
   { khoa: 'thua', nhan: chu('bbd.cot_thua'), so: true },
   { khoa: 'doc_luc', nhan: chu('bbd.cot_doc_luc') },
@@ -262,7 +264,7 @@ async function xoaKhongRo() {
           <template #o-so_dgn="{ dong }">{{ soDgn[dong.ma] ?? '' }}</template>
           <template #o-thao_tac="{ dong }">
             <div class="flex items-center justify-end gap-1 whitespace-nowrap">
-              <UButton label="File .dgn" :icon="bieuTuong('folder_open')" color="neutral" variant="outline" size="xs"
+              <UButton :label="chu('bbd.file_dgn')" :icon="bieuTuong('folder_open')" color="neutral" variant="outline" size="xs"
                        :aria-label="chu('bbd.aria_mo_file', { ten: dong.ten })" @click="maBo = dong.ma" />
               <UButton :label="chu('bbd.sua')" :icon="bieuTuong('edit')" color="neutral" variant="outline" size="xs" :disabled="dangDoc"
                        :aria-label="chu('bbd.aria_sua', { ten: dong.ten })" @click="moSua(dong)" />
@@ -317,10 +319,10 @@ async function xoaKhongRo() {
           <HopThongBao v-if="loiBang" muc="error" :cau="loiBang" />
           <template v-else-if="bang">
             <template v-if="bang.file.length">
-              <BangDuLieu v-model:chon="chonFile" :cot="COT_FILE" :dong="bang.file" khoa-dong="ten" :nhan-dong="f => f.ten" :cao="420"
+              <BangDuLieu v-model:chon="chonFile" :cot="COT_FILE" :dong="bang.file" khoa-dong="ten" :nhan-dong="f => f.ten" :cao="CAO_KHUNG_420"
                           :mo-rong-duoc="f => !!f.loi">
                 <template #o-trang_thai="{ dong }">
-                  {{ dong.trang_thai }}<UBadge v-if="dong.loi" :label="chu('bbd.co_loi')" color="error" variant="subtle" size="sm" class="ml-2" />
+                  {{ nhanTrangThaiFile(dong.trang_thai) }}<UBadge v-if="dong.loi" :label="chu('bbd.co_loi')" color="error" variant="subtle" size="sm" class="ml-2" />
                 </template>
                 <template #mo-rong="{ dong }"><p class="px-3 py-1 text-sm whitespace-normal text-[var(--ui-error)]">{{ dong.loi }}</p></template>
               </BangDuLieu>
@@ -343,7 +345,7 @@ async function xoaKhongRo() {
             <!-- tờ không rõ nguồn -->
             <template v-if="bang.khong_ro.length">
               <p class="text-sm"><b>{{ chu('bbd.khong_ro', { n: bang.khong_ro.length }) }}</b> ({{ LY_DO_KHONG_RO }}):
-                {{ bang.khong_ro.slice(0, 20).map(t => `${t.to} (${t.nguon})`).join(', ') }}{{ bang.khong_ro.length > 20 ? ' …' : '' }}</p>
+                {{ bang.khong_ro.slice(0, SO_MUC_CHI_TIET).map(t => `${t.to} (${t.nguon})`).join(', ') }}{{ bang.khong_ro.length > SO_MUC_CHI_TIET ? ' …' : '' }}</p>
               <div>
                 <ConfirmPopover :nhan-nut="chu('bbd.xoa_khong_ro', { n: bang.khong_ro.length })" :xac-nhan="chu('bbd.xoa_han')" :khoa="dangDoc"
                                 :mo-ta="chu('bbd.xoa_khong_ro_mo_ta')" :hanh-dong="xoaKhongRo" />

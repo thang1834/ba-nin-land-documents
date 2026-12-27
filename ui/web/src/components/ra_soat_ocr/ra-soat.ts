@@ -1,4 +1,6 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thuần TS, có test Vitest): lọc, điều hướng theo ID, nhãn ô chọn, thống kê, chuẩn ngày
+import { chu, type KhoaChu } from '../../ngon-ngu'
+import { SO_MUC_TOM_TAT } from '../../gioi-han'
 // khi dán vào ô J, kho nháp theo dòng, phím đặt trạng thái. Quy tắc giá trị ghi bảng do MÁY CHỦ làm (05 rủi ro 2) — ở đây chỉ hiển thị / điều hướng.
 
 export const CHUA = 'Chưa kiểm'
@@ -18,6 +20,37 @@ export interface Loc { tt: string[]; ma: string; thieu: boolean }
 
 /** Bản nháp form một dòng: ô theo chữ cột (chữ thô), trạng thái, ghi chú người kiểm. */
 export interface NhapForm { o: Record<string, string>; tt: string; gc: string }
+
+// Nhãn trạng thái dòng máy chủ/bảng trả tiếng Việt hiện theo ngôn ngữ (#1046 đợt 65, dùng lại khóa rsfd.tt_* của
+// FormDong); giá trị gốc giữ nguyên để lọc/gửi máy chủ, trạng thái lạ hiện nguyên văn.
+const KHOA_TT_RS: Record<string, KhoaChu> = { [CHUA]: 'rsfd.tt_chua', [DA]: 'rsfd.tt_da', [LOAI]: 'rsfd.tt_loai' }
+export const nhanTrangThaiRs = (v: string): string => (KHOA_TT_RS[v] ? chu(KHOA_TT_RS[v]) : v)
+
+
+// Tên cột máy chủ trả (scripts/ocr/review.py DATA_COLUMNS) hiện theo ngôn ngữ (#1046 đợt 74): nhãn form một dòng +
+// tiêu đề lưới Bảng; chữ cột giữ nguyên, tên lạ (máy chủ thêm cột) hiện nguyên văn. Vài dạng ngắn cũ dùng lại khóa.
+const KHOA_TEN_COT: Record<string, KhoaChu> = {
+  'Số phát hành GCN': 'rsfd.cot_c', 'Ngày cấp GCN': 'rsfd.cot_d', 'Số vào sổ GCN': 'rsfd.cot_e', 'Họ và tên': 'rsfd.cot_h', 'Số định danh / CCCD': 'rsfd.cot_i', 'Ngày sinh': 'rsfd.cot_j', 'Giới tính': 'rsfd.cot_k', 'Địa chỉ thường trú': 'rsfd.cot_l', 'Pháp nhân trên GCN': 'rsfd.cot_m', 'Vai trò pháp nhân': 'rsfd.cot_n', 'Tên người SD hiện tại': 'rsfd.cot_o', 'CCCD người SD hiện tại': 'rsfd.cot_p', 'Địa chỉ người SD hiện tại (2 cấp)': 'rsfd.cot_q', 'Lý do thay đổi': 'rsfd.cot_r', 'Số tờ ghi trên GCN': 'rsfd.cot_t', 'Số thửa ghi trên GCN': 'rsfd.cot_u', 'Số tờ BĐĐC': 'rsfd.cot_v', 'Số thửa BĐĐC': 'rsfd.cot_w', 'Địa chỉ thửa đất': 'rsfd.cot_x', 'Loại đất 1': 'rsfd.cot_z', 'Diện tích 1': 'rsfd.cot_aa', 'Nguồn gốc 1': 'rsfd.cot_ab', 'Loại đất 2': 'rsfd.cot_ae', 'Diện tích 2': 'rsfd.cot_af', 'Nguồn gốc 2': 'rsfd.cot_ag', 'Loại đất 3': 'rsfd.cot_aj', 'Diện tích 3': 'rsfd.cot_ak', 'Nguồn gốc 3': 'rsfd.cot_al', 'Phân loại thửa đất': 'rsfd.cot_ay', 'Số CMND trên GCN': 'rsfd.cot_az',
+  'Họ tên': 'rsfd.cot_h', 'Địa chỉ thửa': 'rsfd.cot_x', 'Mã': 'rsfd.cot_c', 'Tờ': 'rsfd.cot_t', 'Thửa': 'rsfd.cot_u',
+}
+export const nhanTenCotRs = (v: string): string => (KHOA_TEN_COT[v] ? chu(KHOA_TEN_COT[v]) : v)
+
+// Lý do không xóa dòng + cảnh báo phiên Ép chạy lại máy chủ trả tiếng Việt hiện theo ngôn ngữ (#1046 đợt 75,
+// ui/core/ra_soat.ly_do_khong_xoa + may_tho.cau_ep_chay_lai); mã dòng/hồ sơ giữ nguyên, câu lạ hiện nguyên văn.
+export function nhanLyDoKhongXoaRs(v: string): string {
+  if (v === 'Dòng không có ID dòng — xóa bằng Excel.') return chu('rs.khong_xoa_khong_id')
+  let m = /^(.+) là dòng chờ của hồ sơ lỗi khi OCR — Bước 4 tự đặt Loại bỏ khi OCR lại; không cần thì đặt Loại bỏ\.$/.exec(v)
+  if (m) return chu('rs.khong_xoa_dong_cho', { id: m[1]! })
+  m = /^(.+) là dòng máy đọc cuối cùng của hồ sơ (.+): xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay vì xóa\.$/.exec(v)
+  if (m) return chu('rs.khong_xoa_may_cuoi', { id: m[1]!, ma: m[2]! })
+  return v
+}
+export function nhanCanhBaoPhienRs(v: string): string {
+  const duoi = ' — xong thì bảng hiện tại được cất thành bảng cũ và có bảng mới. Chờ OCR xong rồi làm trên bảng mới, hoặc hủy việc OCR đó.'
+  if (v === `Máy thợ đang OCR lại toàn bộ phiên này (Ép chạy lại)${duoi}`) return chu('rs.ep_chay_lai_dang')
+  if (v === `Phiên này đang chờ máy thợ OCR lại toàn bộ (Ép chạy lại)${duoi}`) return chu('rs.ep_chay_lai_cho')
+  return v
+}
 
 /** Trạng thái hiển thị: ngoài danh mục (gõ tay trong Excel) coi là Chưa kiểm (05 mục 9 "Khác"). */
 export function ttHien(s: string): string {
@@ -45,23 +78,22 @@ export function dongKeId(view: DongRs[], idx: number): string | null {
 
 /** "tờ T / thửa U" của dòng cho nhãn ô chọn Dòng: T, U (theo GCN); cả hai trống thì V / W (BĐĐC); trống cả → ''. */
 export function toThua(r: DongRs): string {
-  const chu = (c: string) => String(r[c] ?? '').trim()
-  const [to, thua] = chu('T') || chu('U') ? [chu('T'), chu('U')] : [chu('V'), chu('W')]
-  return [to && `tờ ${to}`, thua && `thửa ${thua}`].filter(Boolean).join(' / ')
+  const o = (c: string) => String(r[c] ?? '').trim()
+  const [to, thua] = o('T') || o('U') ? [o('T'), o('U')] : [o('V'), o('W')]
+  return [to && chu('rs.to_so', { to }), thua && chu('rs.thua_so', { thua })].filter(Boolean).join(' / ')
 }
 
 // 12/11/2026: nhãn Dòng thêm "tờ T / thửa U" (hồ sơ một người nhiều thửa: các mục hết trùng tên) và hậu tố khi dòng còn nháp chưa lưu
-export const HAU_TO_NHAP = ' ✎ chưa lưu'
 export function nhanDong(r: DongRs, chuaLuu = false): string {
   const tt = toThua(r)
-  return `${MAU[r.muc] ?? '⚪'} ${r._id} — ${(r.H as string) || '(chưa có tên)'} — ${tt ? `${tt} — ` : ''}${r._trang_thai}${chuaLuu ? HAU_TO_NHAP : ''}`
+  return `${MAU[r.muc] ?? '⚪'} ${r._id} — ${(r.H as string) || chu('rs.chua_co_ten')} — ${tt ? `${tt} — ` : ''}${nhanTrangThaiRs(r._trang_thai)}${chuaLuu ? chu('rs.chua_luu_hau') : ''}`
 }
 
 // 12/11/2026: `daLam` = mã có trong danh sách đã làm (Biểu 1 — Bước 5 không xuất) → hậu tố "· đã làm"; chỉ hiển thị, người kiểm quyết
 export function nhanHoSo(ma: string, rows: DongRs[], dangXem: boolean, daLam = false): string {
   const muc = rows.map(r => r.muc).sort((a, b) => THU_TU_MUC.indexOf(a) - THU_TU_MUC.indexOf(b))[0] ?? ''
   const xong = rows.filter(r => ttHien(r._trang_thai) !== CHUA).length
-  return `${dangXem ? '👉 ' : ''}${MAU[muc]} ${ma} — ${rows.length} dòng · ${xong}/${rows.length} đã kiểm${daLam ? ' · đã làm' : ''}`
+  return `${dangXem ? '👉 ' : ''}${MAU[muc]} ${chu('rs.nhan_ho_so', { ma, n: rows.length, xong })}${daLam ? chu('rs.da_lam_hau') : ''}`
 }
 
 /** {mã hồ sơ: [vị trí trong view]} theo thứ tự xuất hiện. */
@@ -230,9 +262,9 @@ export function dongConNhap(kho: KhoNhap, rows: DongRs[], khoa: (d: DongRs) => s
 export function cauRoiTrang(ds: [string, number][]): string {
   if (!ds.length) return ''
   const n = ds.reduce((s, [, k]) => s + k, 0)
-  const o = ds.length === 1 ? `dòng ${ds[0]![0]}`
-    : `${ds.length} dòng (${ds.slice(0, 5).map(([id]) => id).join(', ')}${ds.length > 5 ? ', …' : ''})`
-  return `Còn ${n} ô chưa lưu ở ${o} — rời trang thì các ô này mất.`
+  const o = ds.length === 1 ? chu('rs.roi_trang_dong', { id: ds[0]![0] })
+    : chu('rs.roi_trang_nhieu', { n: ds.length, ds: ds.slice(0, SO_MUC_TOM_TAT).map(([id]) => id).join(', ') + (ds.length > SO_MUC_TOM_TAT ? ', …' : '') })
+  return chu('rs.roi_trang', { n, o })
 }
 
 /** Số điều kiện của bộ lọc đang khác mặc định (trạng thái chỉ Chưa kiểm · mọi hồ sơ · không lọc dòng thiếu) → số trên nút Bộ lọc

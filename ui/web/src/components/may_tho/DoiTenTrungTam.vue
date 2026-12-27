@@ -23,6 +23,7 @@
 // mục dùng lần trước). Thứ tự khối như trang trên máy: thông báo → công tắc → dòng máy thợ → số luồng → Đọc mã (đang đọc: khung tiến độ
 // thay nút) → bảng → khối Đổi tên → nhật ký; bảng "Việc ở máy thợ" (không có ở trang trên máy) xuống cuối trang.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { CAO_BANG_360, CAO_BANG_400, CAO_BANG_DOI_TEN } from '../../kich-thuoc'
 import { defineShortcuts } from '@nuxt/ui/composables'
 import { LoiApi } from '../../api/client'
 import { baoLoiChuaBat } from '../../api/loi-chua-bat'
@@ -40,6 +41,7 @@ import HopThongBao from '../chung/HopThongBao.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import OTruong from '../chung/OTruong.vue'
 import { cauConSua, cauConSuaDoiDiaBan, cauXacNhanDoi, chiGiuMa, daSua, dongGap, ganSua, nhanViecDoi, type SuaDong } from '../doi_ten/sua'
+import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../doi_ten/nhan-doi-ten'
 import { docNhoSua, ghiNhoSua, phimOMa } from '../doi_ten/nho-sua'
 import { chonThuMuc } from '../../api/app-ba-nin'
 import MayThoDich from './MayThoDich.vue'
@@ -47,6 +49,7 @@ import { useMayThoCuaToi } from './may-tho-cua-toi'
 import { anhViec, cauMayDoc, cauTrangThai, dangMo, dsMayDoiTen, dsViec, huyViec, keHoachDoiTen, moTa, motViec, soLuongDoc, viecCoKeHoach, xepDocMa, xepDoiTen, type ChonDoiTen, type DongDoiTen,
   type KeHoachDoiTen, type MayThoDoiTen, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
+import { TRE_NAP_MS } from '../../thoi-gian'
 
 const props = defineProps<{ diaBanId: number }>()
 
@@ -215,7 +218,7 @@ watch(gcn, () => { chiGiuMa(sua); void napKeHoach() })
 
 // số luồng đọc: theo gợi ý máy thợ báo ở lần đọc trước, tới khi người dùng kéo thanh
 const soLuong = computed(() => soLuongDoc(dsDoiTen.value, mayDangChon.value))
-const cauMay = computed(() => cauMayDoc(dsDoiTen.value, mayDangChon.value))
+const cauMay = computed(() => nhanCauMayDoiTen(cauMayDoc(dsDoiTen.value, mayDangChon.value)))
 // việc đọc mã đang chờ / đang chạy của đúng thư mục đang chọn (bảng Việc phát danh sách mỗi lượt hỏi — @ds)
 const viecDoc = computed(() => {
   const c = chon.value
@@ -230,7 +233,7 @@ function suaDong(khoa: string, thay: SuaDong) {
   ganSua(sua, khoa, thay)
   dangTinh.value = true
   clearTimeout(henKh)
-  henKh = setTimeout(() => { void napKeHoach() }, 250)
+  henKh = setTimeout(() => { void napKeHoach() }, TRE_NAP_MS)
 }
 onBeforeUnmount(() => { lanKh++; clearTimeout(henKh) })
 // thứ tự dòng: theo `thu_tu` máy thợ trả kèm kế hoạch (doi_ten_gcn.thu_tu_bang — dòng cần xem lên trên, theo kế hoạch NỀN nên không nhảy
@@ -251,7 +254,12 @@ const moGap = computed(() => {
   const nen = (viecKh.value?.ket_qua?.ke_hoach as { tinh_trang?: string }[] | undefined) ?? []
   return moGapTay.value ?? (nen.length > 0 && nen.every(d => d.tinh_trang === 'da_dung'))
 })
-const bangHien = computed(() => (moGap.value ? bang.value : bang.value.filter(d => !dsGap.value.has(d.khoa))))
+// chữ hiện tình trạng/ghi chú theo ngôn ngữ (#1046 đợt 76); bản gốc `bang` giữ nguyên để chọn/sửa/gửi máy chủ
+const bangHien = computed(() => (moGap.value ? bang.value : bang.value.filter(d => !dsGap.value.has(d.khoa)))
+  .map(d => ({ ...d, tinh_trang: nhanTinhTrangDoiTen(d.khoa_tt, d.tinh_trang), ghi_chu: nhanGhiChuDoiTen(d.ghi_chu) })))
+const tomTatKh = computed(() => nhanTomTatKeHoachDoiTen(kh.value?.tom_tat ?? ''))
+const chuThichHien = computed(() => (kh.value?.chu_thich ?? []).map(c => ({ ten: nhanTenDongDoiTen(c.ten), ghi_chu: nhanGhiChuDoiTen(c.ghi_chu) })))
+const xemTruocHien = computed(() => (kh.value?.xem_truoc ?? []).map(x => ({ ...x, ten: nhanTenDongDoiTen(x.ten) })))
 const maHien = (d: DongDoiTen) => sua[d.khoa]?.ma ?? d.ma_may
 const tenDong = (d: DongDoiTen) => (d.tach ? `${d.ten} ${chu('dtt.trang', { n: d.trang })}` : d.ten)
 const dongDoi = computed(() => bang.value.filter(d => d.doi).map(d => d.khoa))
@@ -330,16 +338,16 @@ async function sauViec(gon: ViecTho) {
   const k = v.ket_qua ?? {}
   if (v.loai === 'doi_ten_doi') {
     const kq = ((k.ket_qua as unknown[][] | undefined) ?? [])
-    const cacLoi = Array.isArray(k.loi) ? k.loi.map(String) : kq.filter(x => x[2]).map(x => chu('dtt.khong_doi_duoc', { ten: String(x[0]), ten_moi: String(x[1]), loi: String(x[2]) }))
-    const xong = typeof k.thanh_cong === 'string' ? k.thanh_cong : kq.some(x => !x[2]) ? chu('dtt.da_doi_ten', { n: kq.filter(x => !x[2]).length }) : ''
+    const cacLoi = Array.isArray(k.loi) ? k.loi.map(x => nhanLoiSauViecDoiTen(String(x))) : kq.filter(x => x[2]).map(x => chu('dtt.khong_doi_duoc', { ten: String(x[0]), ten_moi: String(x[1]), loi: nhanLoiDoiTen(String(x[2])) }))
+    const xong = typeof k.thanh_cong === 'string' ? nhanThanhCongDoiTen(k.thanh_cong) : kq.some(x => !x[2]) ? chu('dtt.da_doi_ten', { n: kq.filter(x => !x[2]).length }) : ''
     bao.value = [...(xong ? [{ muc: 'success' as const, cau: xong }] : []),
-      ...(k.canh_bao ? [{ muc: 'warning' as const, cau: `${String(k.canh_bao)}.` }] : []), ...cacLoi.map(c => ({ muc: 'error' as const, cau: c })),
+      ...(k.canh_bao ? [{ muc: 'warning' as const, cau: `${nhanCanhBaoDoiTen(String(k.canh_bao))}.` }] : []), ...cacLoi.map(c => ({ muc: 'error' as const, cau: c })),
       // máy thợ bản cũ không trả kế hoạch sau khi đổi: bảng còn là lần đọc mã trước
       ...(Array.isArray(k.ke_hoach) ? [] : [{ muc: 'warning' as const, cau: chu('dtt.bang_chua_tinh') }])]
     boSua()                                                     // bảng mới: bỏ các ô đã sửa của lần trước
   } else {
     // canh_bao_doc: câu của lõi (doi_ten_gcn.canh_bao_doc — như trang trên máy); máy thợ bản cũ chỉ trả llm_hong
-    const canhBao = Array.isArray(k.canh_bao_doc) ? k.canh_bao_doc.map(String) : Number(k.llm_hong)
+    const canhBao = Array.isArray(k.canh_bao_doc) ? k.canh_bao_doc.map(x => nhanCanhBaoDoiTen(String(x))) : Number(k.llm_hong)
       ? [chu('dtt.ocr_khong_tra_loi', { n: Number(k.llm_hong) })] : []
     bao.value = [...(k.nhat_ky ? [{ muc: 'success' as const, cau: chu('dtt.da_ghi_nhat_ky_doc') }] : []),
       ...canhBao.map(c => ({ muc: 'warning' as const, cau: c }))]
@@ -374,18 +382,23 @@ const COT_DOC = computed<Cot[]>(() => [{ khoa: 'Tên file', nhan: chu('dtt.cot_t
 const COT_NHAT_KY = computed<Cot[]>(() => [{ khoa: 'Thời điểm', nhan: chu('dtt.cot_thoi_diem') }, { khoa: 'Máy', nhan: chu('dtt.cot_may') }, { khoa: 'Tên cũ', nhan: chu('dtt.cot_ten_cu') },
   { khoa: 'Trang', nhan: chu('dtt.cot_trang') }, { khoa: 'Tên mới', nhan: chu('dtt.cot_ten_moi') }, { khoa: 'Mã GCN', nhan: chu('dtt.cot_ma') }, { khoa: 'Kết quả', nhan: chu('dtt.cot_ket_qua') },
   { khoa: 'File nhật ký', nhan: chu('dtt.cot_file_nhat_ky') }])
-const nhatKyDoc = computed(() => (viecKh.value?.ket_qua?.nhat_ky_doc as Record<string, unknown>[] | undefined) ?? [])
-const tomTatDoc = computed(() => String(viecKh.value?.ket_qua?.tom_tat_doc ?? ''))   // doi_ten_gcn.tom_tat_nhat_ky_doc ở máy thợ
+const nhatKyDoc = computed(() => ((viecKh.value?.ket_qua?.nhat_ky_doc as Record<string, unknown>[] | undefined) ?? [])
+  .map(d => ({ ...d, 'Mã máy đọc': nhanODocDoiTen(d['Mã máy đọc']), 'Trang': nhanODocDoiTen(d['Trang']),
+    'Kết quả': typeof d['Kết quả'] === 'string' ? nhanKetQuaDocDoiTen(d['Kết quả']) : d['Kết quả'] })))
+const tomTatDoc = computed(() => nhanTomTatDocDoiTen(String(viecKh.value?.ket_qua?.tom_tat_doc ?? '')))   // doi_ten_gcn.tom_tat_nhat_ky_doc ở máy thợ
 const moNhatKyDoc = ref(false)
 const nhatKyDoi = computed(() => {
   const n = (viecKh.value?.ket_qua?.nhat_ky_doi_ten ?? {}) as { dong?: Record<string, unknown>[]; so_dong?: number; so_lan?: number }
-  return { dong: n.dong ?? [], soDong: n.so_dong ?? n.dong?.length ?? 0, soLan: n.so_lan ?? 0 }
+  const dong = (n.dong ?? []).map(d => ({ ...d,
+    'Kết quả': typeof d['Kết quả'] === 'string' ? nhanKetQuaDoiTen(d['Kết quả']) : d['Kết quả'],
+    ...(typeof d['Nguồn mã'] === 'string' ? { 'Nguồn mã': nhanNguonMaDoiTen(d['Nguồn mã']) } : {}) }))
+  return { dong, soDong: n.so_dong ?? n.dong?.length ?? 0, soLan: n.so_lan ?? 0 }
 })
 </script>
 
 <template>
   <div class="flex flex-col gap-4">
-    <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dtt.gioi_thieu_truoc') }}<b>&lt;Mã&gt;.pdf</b>{{ chu('dtt.gioi_thieu_sau') }}</p>
+    <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dtt.gioi_thieu_truoc') }}<b>{{ chu('dtt.ma_pdf') }}</b>{{ chu('dtt.gioi_thieu_sau') }}</p>
 
     <!-- thư mục — quản trị viên: Thư mục chứa PDF trên máy đang mở app (việc chạy ở máy thợ của họ trên máy này), như trang trên máy -->
     <template v-if="mayNay">
@@ -487,7 +500,7 @@ const nhatKyDoi = computed(() => {
                        :trailing-icon="bieuTuong(moGap ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" @click="moGapTay = !moGap" />
             </UTooltip>
           </div>
-          <BangDuLieu :cot="COT" :dong="bangHien" khoa-dong="khoa" :chon="dongDoi" :chon-duoc="d => d.doi_duoc" :cao="620" :nhan-dong="tenDong"
+          <BangDuLieu :cot="COT" :dong="bangHien" khoa-dong="khoa" :chon="dongDoi" :chon-duoc="d => d.doi_duoc" :cao="CAO_BANG_DOI_TEN" :nhan-dong="tenDong"
                       :nhan-chon="chu('dtt.nhan_doi')" :goi-y-chon="GOI_Y_DOI" :trong="chu('dtt.trong_bang')"
                       @update:chon="doiChon">
             <template #o-ten="{ dong }">{{ dong.ten }}<span v-if="dong.tach" class="text-[var(--gtdd-chu-phu)]"> · {{ chu('dtt.trang', { n: dong.trang }) }}</span></template>
@@ -506,11 +519,11 @@ const nhatKyDoi = computed(() => {
 
         <!-- 3. đổi tên: tóm tắt + chú thích dòng không đổi được (trùng tên mới, mã gõ sai dạng) do máy chủ tính theo lõi -->
         <div v-if="bang.length" class="flex flex-col gap-2 rounded-xl border border-[var(--gtdd-vien)] bg-[var(--gtdd-thanh-ben)] p-4">
-          <p><MarkdownNhe :cau="kh.tom_tat" /></p>
-          <p v-for="c in kh.chu_thich" :key="c.ten" class="text-sm text-[var(--gtdd-chu-phu)]">{{ c.ten }}: {{ c.ghi_chu }}</p>
+          <p><MarkdownNhe :cau="tomTatKh" /></p>
+          <p v-for="c in chuThichHien" :key="c.ten" class="text-sm text-[var(--gtdd-chu-phu)]">{{ c.ten }}: {{ c.ghi_chu }}</p>
           <UCollapsible v-if="kh.se_doi">
             <UButton :label="chu('dtt.xem_truoc', { n: kh.se_doi })" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
-            <template #content><BangChiDoc :cot="COT_XEM_TRUOC" :dong="kh.xem_truoc" :cao="360" /></template>
+            <template #content><BangChiDoc :cot="COT_XEM_TRUOC" :dong="xemTruocHien" :cao="CAO_BANG_360" /></template>
           </UCollapsible>
           <div class="flex items-center gap-3">
             <UTooltip :text="viecDoi" :kbds="PHIM_DOI_TEN.doi">
@@ -524,14 +537,14 @@ const nhatKyDoi = computed(() => {
         <p v-if="tomTatDoc"><MarkdownNhe :cau="tomTatDoc" /></p>
         <UCollapsible v-if="nhatKyDoc.length" v-model:open="moNhatKyDoc">
           <UButton :label="chu('dtt.ket_qua_doc', { n: nhatKyDoc.length })" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
-          <template #content><BangChiDoc :cot="COT_DOC" :dong="nhatKyDoc" :cao="400" ten-csv="nhat_ky_doc_ma" /></template>
+          <template #content><BangChiDoc :cot="COT_DOC" :dong="nhatKyDoc" :cao="CAO_BANG_400" ten-csv="nhat_ky_doc_ma" /></template>
         </UCollapsible>
         <!-- 5. nhật ký đổi tên -->
         <UCollapsible v-if="nhatKyDoi.dong.length">
           <UButton :label="chu('dtt.nhat_ky_doi', { so_dong: nhatKyDoi.soDong, so_lan: nhatKyDoi.soLan })"
                    color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
           <template #content>
-            <BangChiDoc :cot="COT_NHAT_KY" :dong="nhatKyDoi.dong" :cao="400" ten-csv="nhat_ky_doi_ten" />
+            <BangChiDoc :cot="COT_NHAT_KY" :dong="nhatKyDoi.dong" :cao="CAO_BANG_400" ten-csv="nhat_ky_doi_ten" />
             <p class="text-xs text-[var(--gtdd-chu-phu)]"><template v-if="nhatKyDoi.soDong > nhatKyDoi.dong.length">{{ chu('dtt.hien_moi_nhat', { n: nhatKyDoi.dong.length }) }}</template>{{ chu('dtt.cau_nhat_ky_file') }}</p>
           </template>
         </UCollapsible>

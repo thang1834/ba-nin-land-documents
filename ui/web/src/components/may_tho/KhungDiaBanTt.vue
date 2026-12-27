@@ -5,6 +5,7 @@
 import { ref } from 'vue'
 import { LoiApi } from '../../api/client'
 import { useDiaBanTt } from '../../api/dia-ban-tt'
+import { chu } from '../../ngon-ngu'
 import HopThongBao from '../chung/HopThongBao.vue'
 import HangDiaBanTt from '../chung/HangDiaBanTt.vue'
 
@@ -17,7 +18,7 @@ async function nap() {
   try {
     await db.napDiaBan()
   } catch (e) {
-    loi.value = e instanceof LoiApi ? e.loi : 'Không đọc được danh sách địa bàn — bấm Thử lại.'
+    loi.value = e instanceof LoiApi ? e.loi : chu('b1tt.loi_doc_dia_ban')
   }
 }
 void nap().finally(() => { sanSang.value = true })
