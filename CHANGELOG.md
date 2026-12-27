@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 80 (#1046, 27/12/2026): câu kiểm lô + lý
+  do chuyển hồ sơ tiếp nhận máy chủ trả sang theo
+  ngôn ngữ — chưa có trang GCN/GT, trùng mã trong
+  ngày, trạng thái trùng/lỗi chuyển, 11 lý do cần
+  kiểm mã, mã sai dạng, số trang GCN/GT, lời nhắc
+  chất lượng ảnh từng trang, lý do không chuyển được
+  (29 khóa vi/en mới `tn.kl_*`/`tn.ly_do_*`, helper
+  `nhanCauKiemLo`/`nhanLyDoChuyen`/`nhanLyDoKiemMa`;
+  trang Điện thoại thôi hiện mã lý do thô). Giờ/thôn/
+  mã/phiên giữ nguyên, câu lạ hiện nguyên văn. #1046
+  giữ mở.
 - I18n đợt 79 (#1046, 27/12/2026): câu chưa có máy thợ
   nhận việc + lý do 9router không sẵn sàng máy chủ/
   máy thợ trả sang theo ngôn ngữ — máy thợ im hơn 10
