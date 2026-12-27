@@ -41,9 +41,9 @@ def xem(vao, dia_ban):
 @pytest.fixture
 def pdf_gia(gia_lap):
     """Trình duyệt giả: nhận HTML, trả PDF giả (test không chạy Chromium / Edge) → các HTML đã nhận."""
-    gia_lap.dat('tim_trinh_duyet', co=True)
-    gia_lap.dat('pdf_tu_html', pdf=b64(PDF_GIA))
-    return gia_lap.cac_lan('pdf_tu_html', lambda b: b.decode('utf-8'))
+    gia_lap.dat('find_browser', co=True)
+    gia_lap.dat('pdf_from_html', pdf=b64(PDF_GIA))
+    return gia_lap.cac_lan('pdf_from_html', lambda b: b.decode('utf-8'))
 
 
 def _url(db, duoi):
@@ -138,10 +138,10 @@ def test_chung_quyen_kem_trang_15a(may_khach, xem, dia_ban):
     assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
 
 
-@pytest.mark.chi_python('monkeypatch tao_don cho hỏng')
+@pytest.mark.chi_python('monkeypatch create_form cho hỏng')
 def test_mau_hong_422_khong_lo_loi(may_khach, xem, dia_ban, monkeypatch):
     DD = ND.loi()[0]
-    monkeypatch.setattr(DD, 'tao_don', lambda *a, **k: (_ for _ in ()).throw(KeyError('word/document.xml')))
+    monkeypatch.setattr(DD, 'create_form', lambda *a, **k: (_ for _ in ()).throw(KeyError('word/document.xml')))
     r = may_khach.post(_url(dia_ban, 'xem-truoc'), headers=xem, json=_don())
     assert r.status_code == 422 and r.json()['ma'] == 'mau_loi' and 'KeyError' not in r.text
 
@@ -155,21 +155,21 @@ def test_pdf_trinh_duyet_gia(may_khach, xem, dia_ban, pdf_gia):
 
 
 def test_pdf_thieu_trinh_duyet_503(may_khach, xem, dia_ban, gia_lap):
-    gia_lap.dat('tim_trinh_duyet', co=False)
+    gia_lap.dat('find_browser', co=False)
     r = may_khach.post(_url(dia_ban, 'pdf'), headers=xem, json=_don())
     assert r.status_code == 503 and r.json()['ma'] == 'thieu_trinh_duyet'
 
 
 def test_pdf_loi_trinh_duyet_422(may_khach, xem, dia_ban, gia_lap):
-    gia_lap.dat('tim_trinh_duyet', co=True)
-    gia_lap.dat('pdf_tu_html', loi='Trình duyệt tạo PDF quá 90 giây — thử lại')
+    gia_lap.dat('find_browser', co=True)
+    gia_lap.dat('pdf_from_html', loi='Trình duyệt tạo PDF quá 90 giây — thử lại')
     r = may_khach.post(_url(dia_ban, 'pdf'), headers=xem, json=_don())
     assert r.status_code == 422 and r.json() == {'loi': 'Trình duyệt tạo PDF quá 90 giây — thử lại', 'ma': 'loi_pdf'}
 
 
 def test_pdf_that_mot_trang(may_khach, xem, dia_ban):
     """Trình duyệt thật của máy (Edge trên Windows, Chromium trên máy chủ Linux): đơn đất ở một thửa ra đúng một trang A4."""
-    if not ND.loi()[0].tim_trinh_duyet():
+    if not ND.loi()[0].find_browser():
         pytest.skip('máy không có Edge / Chrome / Chromium')
     from pypdf import PdfReader
     r = may_khach.post(_url(dia_ban, 'pdf'), headers=xem, json=_don())
@@ -226,16 +226,16 @@ def test_dung_don_chu_ky_hong(may_khach, nv, dia_ban):
 # ------------------------------------------------------------------------------------------------------------ CSP bản web
 def test_csp_web_cho_dung_script_ban_xem_truoc():
     """Bản xem trước nằm trong khung srcdoc của trang /lam-viec/ nên chịu CSP_WEB: băm SCRIPT_XEM_TRUOC phải khớp đúng script nội tuyến
-    html_don dựng (cả hai biến thể tu_in) — sửa script mà quên băm thì trên web bản xem trước mất tự co / lật trang / In."""
+    form_html dựng (cả hai biến thể tu_in) — sửa script mà quên băm thì trên web bản xem trước mất tự co / lật trang / In."""
     import hashlib
 
     from trung_tam import bao_mat
     DD = ND.loi()[0]
-    doc = DD.tao_don('dat_o', {'kinh_gui': 'Ủy ban nhân dân xã Thử', 'dia_danh': 'Thử'})
+    doc = DD.create_form('dat_o', {'kinh_gui': 'Ủy ban nhân dân xã Thử', 'dia_danh': 'Thử'})
     bam = set()
     for tu_in in (False, True):
         for phong in (None, 'Times New Roman'):
-            for s in re.findall(r'<script>(.*?)</script>', DD.html_don(doc, 't', tu_in=tu_in, phong=phong), re.S):
+            for s in re.findall(r'<script>(.*?)</script>', DD.form_html(doc, 't', tu_in=tu_in, phong=phong), re.S):
                 bam.add("'sha256-" + base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() + "'")
     assert bam == set(bao_mat.SCRIPT_XEM_TRUOC)
     assert all(b in bao_mat.CSP_WEB for b in bam) and "'unsafe-inline'" not in bao_mat.CSP_WEB.split('script-src', 1)[1].split(';')[0]
@@ -376,7 +376,7 @@ def test_anh_hong_ghi_loi_khong_xu_ly_lai(may_khach, nv, dia_ban, kho, gia_lap):
 
 
 def test_ban_dung_kem_anh_va_dung_don_tach_cccd(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, gia_lap):
-    gia_lap.dat('tach_pdf', don=b64(b'%PDF don'), gt=b64(b'%PDF gt'))
+    gia_lap.dat('split_pdf', don=b64(b'%PDF don'), gt=b64(b'%PDF gt'))
     p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
     khong_anh = may_khach.post(_url(dia_ban, 'xem-truoc'), headers=nv, json=_don()).json()['html']
     for loai, du_lieu in (('truoc', _anh()), ('sau', _anh()), ('chu_ky', _chu_ky())):
@@ -437,7 +437,7 @@ def _luu_don(kh, h, db, don_id='', ma_khach='web-don-1', o_nhap=O_NHAP, **them):
 @pytest.fixture
 def da_luu(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, gia_lap):
     """Một đơn đã lưu từ bản web, đủ chữ ký + hai mặt thẻ → (đơn, id đơn đang mở lúc lưu — đã đóng)."""
-    gia_lap.dat('tach_pdf', don=b64(b'%PDF don'), gt=b64(b'%PDF gt'))
+    gia_lap.dat('split_pdf', don=b64(b'%PDF don'), gt=b64(b'%PDF gt'))
     p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
     for loai, du_lieu in (('truoc', _anh()), ('sau', _anh()), ('chu_ky', _chu_ky())):
         assert _nap(may_khach, nv, dia_ban, p['id'], loai, du_lieu).status_code == 200
@@ -651,7 +651,7 @@ def test_sua_don_dien_thoai_tach_gt_thanh_hai_mat_the(may_khach, nv, dia_ban, kh
     truoc = may_khach.get(f'/api/v1/don-mo/{mo["phien"]["id"]}/anh/truoc', headers=nv)
     assert truoc.status_code == 200 and truoc.content[:3] == b'\xff\xd8\xff'
     # bản xem trước / dựng đơn có ảnh thẻ của phiên (không nhắc thiếu CCCD); Lưu thay đổi gửi GT.pdf mới dựng từ hai mặt thẻ
-    gia_lap.dat('tach_pdf', don=b64(b'%PDF don moi'), gt=b64(b'%PDF gt moi'))
+    gia_lap.dat('split_pdf', don=b64(b'%PDF don moi'), gt=b64(b'%PDF gt moi'))
     than = {**_don(), 'don_id': mo['phien']['id'], 'thon': 'Một', 'sua_id': mo['id']}
     k = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json=than).json()
     assert ND.loi()[1].CANH_BAO_THE not in k['canh_bao'] and k['tep']['truoc'] and k['tep']['sau'] and k['tep']['cccd']
@@ -729,7 +729,7 @@ def _tai_len(kh, h, db, tep):
 @pytest.fixture
 def chua_the(may_khach, nv, dia_ban, kho, the_gia, pdf_gia, gia_lap):
     """Một đơn đã lưu từ bản web CHƯA có chữ ký, CHƯA có CCCD."""
-    gia_lap.dat('tach_pdf', don=b64(b'%PDF don'), gt=b64(b'%PDF gt'))
+    gia_lap.dat('split_pdf', don=b64(b'%PDF don'), gt=b64(b'%PDF gt'))
     r = _luu_don(may_khach, nv, dia_ban)
     assert r.status_code == 201 and not r.json()['co_gt'] and not r.json()['co_chu_ky'], r.text
     return r.json()
@@ -949,9 +949,9 @@ def _pdf_mau(mau):
 @pytest.fixture
 def pdf_that(gia_lap):
     """PDF đơn / trang CCCD thật (một trang mỗi file) — ingest của Bước 4 đọc được số trang."""
-    gia_lap.dat('tim_trinh_duyet', co=True)
-    gia_lap.dat('pdf_tu_html', pdf=b64(_pdf_mau((250, 250, 250))))
-    gia_lap.dat('tach_pdf', don=b64(_pdf_mau((255, 255, 255))), gt=b64(_pdf_mau((200, 210, 220))))
+    gia_lap.dat('find_browser', co=True)
+    gia_lap.dat('pdf_from_html', pdf=b64(_pdf_mau((250, 250, 250))))
+    gia_lap.dat('split_pdf', don=b64(_pdf_mau((255, 255, 255))), gt=b64(_pdf_mau((200, 210, 220))))
 
 
 def _luu_ho_so(kh, h, db, don, don_id=''):

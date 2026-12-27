@@ -5,7 +5,7 @@ các thửa của mình, rồi đọc phiếu đã ghi để đỡ gõ Tờ / Th
 
 - tao_phieu: Word (python-docx) A4 — tiêu đề, họ tên chủ (có thì in, không thì dòng chấm), bảng kẻ ô to (dòng ~12 mm, chữ 14 pt) để
   viết tay dễ đọc; số STT in sẵn (mốc dòng cho lượt đọc RapidOCR). Trang 1 có SO_DONG_TRANG_DAU dòng, mỗi trang sau (đầu trang "tiếp
-  theo" + tiêu đề cột lặp lại) SO_DONG_TRANG_SAU dòng, STT nối tiếp. In / PDF qua don_dang_ky.html_don như đơn (phông Times New Roman).
+  theo" + tiêu đề cột lặp lại) SO_DONG_TRANG_SAU dòng, STT nối tiếp. In / PDF qua don_dang_ky.form_html như đơn (phông Times New Roman).
 - doc_phieu: ảnh JPEG / PNG hoặc PDF (mỗi trang một ảnh) → các dòng {trang, stt, to, thua, nghi}. Từ 27/11/2026 (người dùng chốt:
   RapidOCR trước, chỉ gửi LLM khi không chắc) RapidOCR đọc cả trang trước (ocr/toa_do.khung_dong — tìm cột theo tiêu đề "Tờ", "Thửa",
   dòng theo số STT in sẵn); chỉ dòng có ô không chắc (điểm thấp, không phải số, chữ lệch giữa hai dòng) mới gửi model OCR (LLM, cấu hình
@@ -104,7 +104,7 @@ def _doan(cho, chu='', dam=False, nghieng=False, co=CO_CHU, canh=None, truoc=0, 
 
 
 def _o(o, chu, dam=False, canh=WD_ALIGN_PARAGRAPH.CENTER, co=CO_CHU, dem=8):
-    """Ghi một ô: bỏ đoạn trống sẵn, một đoạn có khoảng trên / dưới `dem` pt (html_don dựng bề cao dòng từ đây — không đọc trHeight)."""
+    """Ghi một ô: bỏ đoạn trống sẵn, một đoạn có khoảng trên / dưới `dem` pt (form_html dựng bề cao dòng từ đây — không đọc trHeight)."""
     first = o.paragraphs[0]
     first._p.getparent().remove(first._p)
     _doan(o, chu, dam=dam, co=co, canh=canh, truoc=dem, sau=dem)

@@ -2,7 +2,7 @@
 Thông báo kết quả đăng ký đất đai hàng loạt — Bước 5 --thong-bao (16/11/2026, người dùng: "Có, thêm vào Bước 5").
 
 Mỗi hồ sơ đơn ĐKĐĐ chưa có GCN (dòng đơn — ocr/don_dkdd.la_dong_ddk) có dòng trong BIEU 01 của báo cáo vừa xuất được một THÔNG BÁO KẾT
-QUẢ ĐĂNG KÝ ĐẤT ĐAI, dựng bằng đúng hàm của trang Nhập đơn (ui/core/don_dang_ky.tao_thong_bao — nội dung xác nhận, nơi nhận mặc định như
+QUẢ ĐĂNG KÝ ĐẤT ĐAI, dựng bằng đúng hàm của trang Nhập đơn (ui/core/don_dang_ky.create_notice — nội dung xác nhận, nơi nhận mặc định như
 trang đó). Mọi thông báo gộp MỘT file Word để in (mỗi thông báo một trang mới): ThongBao_KetQua_<phần sau BaoCao_ThuThap_OCR_ của tên báo
 cáo>.docx cạnh file báo cáo. Hồ sơ GCN (đã có giấy chứng nhận) không có thông báo.
 
@@ -15,7 +15,7 @@ Dữ liệu của từng hồ sơ:
     Z trống → mã loại đất của thửa (V/W, không có thì T/U) trong danh sách phân loại Bước 1 của địa bàn (như trang Nhập đơn điền sẵn);
     thời hạn máy không đọc được → theo đúng công thức cột AD của mẫu báo cáo: ONT / ODT "Lâu dài", loại khác đến ngày HAN_NONG_NGHIEP.
 
-Trình bày: mỗi thông báo vừa một trang A4 khi được (don_dang_ky.tao_thong_bao co chữ dần), bảng nhiều thửa thì hai trang; file Word gộp
+Trình bày: mỗi thông báo vừa một trang A4 khi được (don_dang_ky.create_notice co chữ dần), bảng nhiều thửa thì hai trang; file Word gộp
 mỗi thông báo một section bắt đầu ở trang lẻ (gop) — in hai mặt không thông báo nào nằm ở mặt sau tờ của người khác.
 
 Số thông báo (<số>/TB-ĐKĐĐ) đánh tự động theo thứ tự hồ sơ trong BIEU 01, mỗi năm (năm của ngày thông báo) đếm riêng, tiếp sau số lớn
@@ -122,7 +122,7 @@ def don_da_luu(root):
 
 
 def du_lieu_don(r, valid_forms):
-    """Bản ghi sổ đơn → (mẫu, dict ô đơn như tao_thong_bao nhận, chữ ngày đăng ký dd/mm/yyyy) hoặc None (mẫu lạ / thiếu dữ liệu)."""
+    """Bản ghi sổ đơn → (mẫu, dict ô đơn như create_notice nhận, chữ ngày đăng ký dd/mm/yyyy) hoặc None (mẫu lạ / thiếu dữ liệu)."""
     d = r.get('du_lieu')
     if r.get('mau') not in valid_forms or not isinstance(d, dict):
         return None
@@ -211,7 +211,7 @@ def du_lieu_dong(rows_of_record, lookup_type=None):
 
 @loi_rust_tep.chon_gop()
 def gop(docs):
-    """Nhiều Document (cùng khổ / lề — tao_thong_bao) → một Document, mỗi thông báo một section bắt đầu ở TRANG LẺ (18/11/2026, người dùng
+    """Nhiều Document (cùng khổ / lề — create_notice) → một Document, mỗi thông báo một section bắt đầu ở TRANG LẺ (18/11/2026, người dùng
     in hai mặt): thông báo hai trang nằm trọn một tờ, thông báo sau luôn ở mặt trước tờ mới — Word / LibreOffice tự chèn trang trắng khi
     in, không thông báo nào in vào mặt sau tờ của người khác."""
     from docx.oxml import OxmlElement
@@ -321,7 +321,7 @@ def xuat(rows, bao_cao, ngay=None, so_dau=None, dd=None):
     for record_id, rows_of_record in by_record.items():
         s = so[record_id]
         r = saved.get(config.khoa_ma_ho_so(record_id))
-        parsed = du_lieu_don(r, DD.MAU) if r else None
+        parsed = du_lieu_don(r, DD.FORM_TYPES) if r else None
         if parsed:
             form, d, registration_date = parsed
             d = {**d, 'cac_thua': [dict(t) for t in d['cac_thua']]} if d.get('cac_thua') else d
@@ -336,7 +336,7 @@ def xuat(rows, bao_cao, ngay=None, so_dau=None, dd=None):
         except (TypeError, ValueError):
             notice_date = ngay
         try:
-            docs.append(DD.tao_thong_bao(form, d, {'so': str(s['so']), 'ngay': notice_date, 'ngay_dk': registration_date}))
+            docs.append(DD.create_notice(form, d, {'so': str(s['so']), 'ngay': notice_date, 'ngay_dk': registration_date}))
             ok.add(record_id)
             from_saved += bool(parsed)
         except Exception as e:  # noqa: BLE001 — một hồ sơ hỏng không làm mất thông báo của hồ sơ khác
@@ -362,7 +362,7 @@ def xuat(rows, bao_cao, ngay=None, so_dau=None, dd=None):
     reused = [so[m] for m in by_record if m in ok and so[m] not in new_entries]
     issued_numbers = sorted(c['so'] for c in issued)
     print(f'   ✓ {len(docs)} thông báo → {out.name}'
-          + (f'; cấp mới số {_ranges(issued_numbers)}/{DD.SO_TB} ngày {ngay.strftime("%d/%m/%Y")}' if issued else '')
+          + (f'; cấp mới số {_ranges(issued_numbers)}/{DD.NOTICE_NUMBER_SUFFIX} ngày {ngay.strftime("%d/%m/%Y")}' if issued else '')
           + (f'; {len(reused)} hồ sơ đã có số từ lần xuất trước — giữ số và ngày cũ' if reused else ''))
     print(f'   - {from_saved} hồ sơ lấy thông tin từ đơn đã lưu ở trang Nhập đơn, {len(docs) - from_saved} hồ sơ theo bảng rà soát (đơn giấy)')
     if filled_types:

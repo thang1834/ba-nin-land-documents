@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Trình duyệt in PDF đơn của trang Nhập đơn trên bản web (docs/may-chu-trung-tam.md mục 5q, 9): core/don_dang_ky.pdf_tu_html tìm lệnh
+# Trình duyệt in PDF đơn của trang Nhập đơn trên bản web (docs/may-chu-trung-tam.md mục 5q, 9): core/don_dang_ky.pdf_from_html tìm lệnh
 # `chromium` trên PATH. Ubuntu 24.04 chỉ có Chromium dạng snap (snap không thấy /tmp của dịch vụ) → dùng Chrome for Testing bản
 # Playwright (có cả arm64 cho máy Oracle), cài vào /opt/banin/trinh_duyet, /usr/local/bin/chromium trỏ vào đó.
 # Phông thay phông Windows cùng cỡ chữ: Caladea = Cambria (đơn), Liberation Serif = Times New Roman (Thông báo kết quả) — đo 16/11/2026

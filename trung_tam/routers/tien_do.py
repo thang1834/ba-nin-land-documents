@@ -140,7 +140,7 @@ def _luc_buoc_1(gd, db_id, TD):
                 tho[p] = _vn(luc)
         elif isinstance(sau.get('luc'), dict):             # dòng day_len của bộ / tờ không có khóa này
             day = sau['luc']
-    out = {p: g for p, s in day.items() if (g := TD._gio(s))}
+    out = {p: g for p, s in day.items() if (g := TD._time(s))}
     for p, luc in tho.items():
         out[p] = max(out.get(p) or luc, luc)
     return out

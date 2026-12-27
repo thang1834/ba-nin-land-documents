@@ -186,7 +186,7 @@ def main():
     import thong_bao_kq as TK
     anh()
     ky, the = (THU / 'ky.png').read_bytes(), [(THU / f'{t}.jpg').read_bytes() for t in ('truoc', 'sau')]
-    mau = {m: Path(getattr(config, k)) for m, (_, k) in DD.MAU.items()}
+    mau = {m: Path(getattr(config, k)) for m, (_, k) in DD.FORM_TYPES.items()}
     mau_kho(mau['dat_o'], THU / 'kho_dat_o.docx')
     nguon = {('', m): p for m, p in mau.items()} | {('kho', 'dat_o'): THU / 'kho_dat_o.docx'}
     try:
@@ -202,9 +202,9 @@ def main():
                 cac.append((f'don_{loai}{m}_{n}_{ten}', m, tep, d, k, c))
     dung, tg = 0, [0.0, 0.0, 0.0]
     for ten, m, tep, d, k, c in cac:
-        setattr(config, DD.MAU[m][1], tep)
+        setattr(config, DD.FORM_TYPES[m][1], tep)
         t = time.perf_counter()
-        x = DD.docx_bytes(DD.tao_don(m, {**d, **({'chu_ky': ky} if k else {}), **({'anh_cccd': the} if c else {})}))
+        x = DD.docx_bytes(DD.create_form(m, {**d, **({'chu_ky': ky} if k else {}), **({'anh_cccd': the} if c else {})}))
         tp = time.perf_counter() - t
         (THU / f'py_{ten}.docx').write_bytes(x)
         ca = {'mau': m, 'd': d, 'chu_ky': str(THU / 'ky.png') if k else None, 'anh_cccd': [str(THU / f'{t}.jpg') for t in ('truoc', 'sau')] if c else None}
@@ -226,7 +226,7 @@ def main():
     dung, tg = 0, [0.0, 0.0]
     for ten, m, d, tb in cac:
         t = time.perf_counter()
-        x = DD.docx_bytes(DD.tao_thong_bao(m, d, tb))
+        x = DD.docx_bytes(DD.create_notice(m, d, tb))
         tg[0] += time.perf_counter() - t
         (THU / f'py_{ten}.docx').write_bytes(x)
         (THU / f'{ten}.json').write_text(json.dumps({'mau': m, 'd': d, 'tb': tb}, ensure_ascii=False, default=ma_hoa), encoding='utf-8')
@@ -245,7 +245,7 @@ def main():
         ds = (ds * (so_tb // len(ds) + 1))[:so_tb]
         t = time.perf_counter()
         b = io.BytesIO()
-        TK.gop([DD.tao_thong_bao(*x) for x in ds]).save(b)
+        TK.gop([DD.create_notice(*x) for x in ds]).save(b)
         tp = time.perf_counter() - t
         (THU / f'py_gop_{so_tb}.docx').write_bytes(b.getvalue())
         (THU / f'gop_{so_tb}.json').write_text(json.dumps([{'mau': m, 'd': d, 'tb': tb} for m, d, tb in ds], ensure_ascii=False, default=ma_hoa), encoding='utf-8')

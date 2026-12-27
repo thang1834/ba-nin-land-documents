@@ -535,7 +535,7 @@ def cat_trang(jpeg, loai, rong, cao):
         return jpeg, rong, cao, None
     try:
         result = cat_giay(jpeg)
-    except Exception as e:
+    except Exception as error:
         print(f'[tiếp nhận] không cắt được theo giấy: {error!r}', file=sys.stderr)
         return jpeg, rong, cao, {'ok': False, 'ly_do': 'lỗi khi cắt'}
     if not result['ok']:

@@ -86,9 +86,9 @@ def test_du_lieu_dong_bu_loai_dat_buoc_1_va_thoi_han():
 def test_gop_moi_thong_bao_bat_dau_trang_le(dia_ban_tam):
     """18/11/2026 (in hai mặt): mỗi thông báo một section bắt đầu ở trang lẻ — không in vào mặt sau tờ của người khác."""
     DD, _ = TB._core()
-    a = DD.tao_thong_bao('nn1', {'ho_ten': 'Người Giả Một', 'thua': '1', 'to': '2'}, {'so': '1'})
-    b = DD.tao_thong_bao('nn1', {'ho_ten': 'Người Giả Hai', 'thua': '3', 'to': '4'}, {'so': '2'})
-    c = DD.tao_thong_bao('nn1', {'ho_ten': 'Người Giả Ba', 'thua': '5', 'to': '6'}, {'so': '3'})
+    a = DD.create_notice('nn1', {'ho_ten': 'Người Giả Một', 'thua': '1', 'to': '2'}, {'so': '1'})
+    b = DD.create_notice('nn1', {'ho_ten': 'Người Giả Hai', 'thua': '3', 'to': '4'}, {'so': '2'})
+    c = DD.create_notice('nn1', {'ho_ten': 'Người Giả Ba', 'thua': '5', 'to': '6'}, {'so': '3'})
     g = TB.gop([a, b, c])
     xml = g.element.body.xml
     assert xml.count('<w:sectPr') == 3 and xml.count('w:val="oddPage"') == 3 and 'w:type="page"' not in xml

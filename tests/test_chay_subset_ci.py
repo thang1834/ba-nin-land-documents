@@ -18,6 +18,14 @@ def test_tach_nodeid_hop_le():
         'tests/may_chu_trung_tam/test_cua_rust_tep.py::test_x']
 
 
+def test_kiem_tra_duong_dan_subset():
+    # Kiểm #783: dispatch nhầm thư mục phải bắt được + gợi ý file thật
+    loi = chay_subset.kiem_tra(['tests/may_chu_trung_tam/test_day_drive_tdp.py',
+                                'tests/test_tai_lieu_khop_ma.py'], _goc)
+    assert len(loi) == 1 and 'tests/test_day_drive_tdp.py' in loi[0]
+    assert chay_subset.kiem_tra(['tests/test_day_drive_tdp.py::test_x'], _goc) == []
+
+
 def test_tu_choi_ky_tu_shell_va_rong():
     for xau in ('', '  ', 'tests/a.py; rm -rf .', 'tests/a.py && calc', '$(calc)',
                 'tests/../bi_mat.py', '-k x', 'tests/a.py|more'):

@@ -21,6 +21,37 @@ def test_file_luot_nhanh_con_ton_tai():
     for ca in conftest.NGOAI_LUOT_NHANH:
         f, ten = ca.split('::')
         assert f in conftest.LUOT_NHANH and f'def {ten}(' in (TESTS / f).read_text(encoding='utf-8'), ca
+    # #1671: 3 shard Kiểm tổng phủ đúng mọi file test trừ 9 file khoá docs/workflow,
+    # không trùng/không sót, cân bằng ước lượng không lệch quá 1,5 lần
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        'chon_shard_pytest', TESTS.parent / 'scripts' / 'ci' / 'chon_shard_pytest.py')
+    shard_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(shard_mod)
+    shards = shard_mod.chia_shard()
+    assert len(shards) == 3 and all(shards)
+    flat = [f for s_ in shards for f in s_]
+    assert len(flat) == len(set(flat)), 'file test nằm ở hai shard'
+    assert set(flat) == set(shard_mod.cac_file_test())
+    assert not (set(flat) & shard_mod.KHOA_DOCS_WORKFLOW)
+    loads = [sum(shard_mod._trong_so(TESTS.parent / f) for f in s_) for s_ in shards]
+    assert max(loads) <= min(loads) * 1.5, loads
+    # Kiểm #782 startup failure: job.if không đọc được matrix — subset chỉ shard 1
+    # phải bằng matrix động theo inputs, không điều kiện matrix ở job.if
+    kiem = (TESTS.parent / '.github' / 'workflows' / 'kiem.yml').read_text(encoding='utf-8')
+    assert "shard: ${{ fromJSON(inputs.duong_dan_test == '' && '[1,2,3]' || '[1]') }}" in kiem
+    for dong in kiem.splitlines():
+        if dong.strip().startswith('if:') and 'matrix.' in dong:
+            # chỉ step.if (thụt sâu hơn job.if 4 khoảng trắng) mới được đọc matrix
+            assert len(dong) - len(dong.lstrip()) > 4, dong
+    # Kiểm #784: shard 1 đỏ nhưng job tổng hợp xanh vì !cancelled() bỏ điều kiện
+    # needs thành công mặc định rồi echo vô điều kiện — tổng hợp phải kiểm
+    # needs.pytest.result và exit 1 khi shard đỏ (kể cả subset chỉ shard 1)
+    tong = kiem.split('  pytest-tong:', 1)[1].split('\n  phu-thuoc:', 1)[0]
+    assert 'needs: pytest' in tong
+    assert 'KET_QUA_PYTEST: ${{ needs.pytest.result }}' in tong
+    assert 'if [ "$KET_QUA_PYTEST" != "success" ]' in tong and 'exit 1' in tong
+    assert 'echo "Ca 3 shard pytest xanh"' not in kiem
 
 
 @pytest.mark.skipif(not os.environ.get(BIEN_NHOM), reason=f'chỉ chạy trong tiến trình con của test_loadgroup_moi_file_mot_nhom ({BIEN_NHOM})')

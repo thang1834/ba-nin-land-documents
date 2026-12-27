@@ -124,21 +124,21 @@ def test_cors_sao_canh_bao_va_gitignore_bi_mat():
 def test_html_in_csp_va_co_chromium_tat_mang():
     sys.path.insert(0, str(GOC / 'ui'))
     from core import don_dang_ky as DD
-    h = DD._html_in('<!doctype html><html><head><meta charset="utf-8"><style>x</style></head>'
+    h = DD._print_html('<!doctype html><html><head><meta charset="utf-8"><style>x</style></head>'
                     '<body><img src="data:image/png;base64,AA"><script>y</script></body></html>')
     # CSP ngay sau <head>, trước style/script; script/style nội tuyến + ảnh data: vẫn chạy (JS co trang), mạng bị chặn
     assert h.index('<head>') < h.index('Content-Security-Policy') < h.index('<style>')
     for phan in ("default-src 'none'", "script-src 'unsafe-inline'", "style-src 'unsafe-inline'", 'img-src data:'):
-        assert phan in DD.CSP_IN
-    assert DD._html_in(h) == h                      # không chèn hai lần
-    assert DD._html_in('<p>x</p>').startswith('<meta http-equiv="Content-Security-Policy"')
+        assert phan in DD.PRINT_CSP
+    assert DD._print_html(h) == h                      # không chèn hai lần
+    assert DD._print_html('<p>x</p>').startswith('<meta http-equiv="Content-Security-Policy"')
     # cờ tắt mạng nền / đồng bộ / cập nhật / ping có ở cả hai bản gọi Chromium; --no-sandbox Linux giữ nguyên
     # (AppArmor + RestrictNamespaces của đơn vị systemd — test_don_vi_systemd.py)
     py = (GOC / 'ui/core/don_dang_ky.py').read_text(encoding='utf-8')
     rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/pdf_in.rs').read_text(encoding='utf-8')
     for co in ('--disable-background-networking', '--disable-sync', '--disable-component-update', '--no-pings'):
         assert f"'{co}'" in py and f'"{co}"' in rs, co
-    assert "default-src 'none'" in rs and 'html_in(html)' in rs and '_html_in(h)' in py
+    assert "default-src 'none'" in rs and 'html_in(html)' in rs and '_print_html(h)' in py
 
 
 def test_pdf_ho_so_inline_co_csp_sandbox():

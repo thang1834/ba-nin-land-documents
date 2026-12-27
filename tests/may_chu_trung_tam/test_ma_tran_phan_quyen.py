@@ -39,7 +39,7 @@ của FastAPI là chi_python."""
 import collections
 import hashlib
 import re
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import func, text, update
@@ -53,7 +53,7 @@ DAU_B = 'BIMATB'                            # mọi chữ của địa bàn B ma
 SHA = 'a' * 64
 JPEG = b'\xff\xd8\xff\xe0' + b'\0' * 32
 ANH = ('anh.jpg', JPEG, 'image/jpeg')
-HOM_NAY = date.today().isoformat()
+HOM_NAY = datetime.now(timezone(timedelta(hours=7))).date().isoformat()
 DS_HO_SO = b'[]'                            # danh sách hồ sơ xuất kèm báo cáo mẫu (gói ZIP rỗng) — cũng là tệp B đã tải lên, có trong kho
 SHA_DS = hashlib.sha256(DS_HO_SO).hexdigest()
 
@@ -540,11 +540,11 @@ def tg(phien, app_thu, goc_may_chu):
     po = M.PhienOcr(dia_ban_id=b.id, ma='phien_b')
     thua = M.TheoDoiThua(dia_ban_id=b.id, tab='ONT', ma_to_thua='1/1', thu_tu=1, gia_tri={'chu': DAU_B}, khoa_tim=DAU_B.lower())
     viec = M.Viec(dia_ban_id=b.id, loai='thu', tham_so={'ghi': DAU_B}, nguoi_tao_id=chu.id)
-    hs = M.TnHoSo(dia_ban_id=b.id, ngay=date.today(), thon='Thôn ' + DAU_B, ma='AB 111', khoa_ma='AB111', nguoi_dung_id=chu.id,
+    hs = M.TnHoSo(dia_ban_id=b.id, ngay=datetime.now(timezone(timedelta(hours=7))).date(), thon='Thôn ' + DAU_B, ma='AB 111', khoa_ma='AB111', nguoi_dung_id=chu.id,
                   ten_thiet_bi=DAU_B)
-    hs_a = M.TnHoSo(dia_ban_id=a.id, ngay=date.today(), thon='Thôn A', ma='AC 999', khoa_ma='AC999')
+    hs_a = M.TnHoSo(dia_ban_id=a.id, ngay=datetime.now(timezone(timedelta(hours=7))).date(), thon='Thôn A', ma='AC 999', khoa_ma='AC999')
     don = M.DonDkdd(dia_ban_id=b.id, ma_khach='khach-b-0001', ma='AB 222', khoa_ma='AB222', thon='Thôn ' + DAU_B, ho_ten=DAU_B + ' Văn Chủ',
-                    ngay_luu=date.today(), nguon='may_tinh', nguoi_dung_id=chu.id, form={'than': {'mau': 'x', 'du_lieu': {'ho_ten': DAU_B}}})
+                    ngay_luu=datetime.now(timezone(timedelta(hours=7))).date(), nguon='may_tinh', nguoi_dung_id=chu.id, form={'than': {'mau': 'x', 'du_lieu': {'ho_ten': DAU_B}}})
     don_mo = M.DonMo(dia_ban_id=b.id, nguoi_dung_id=chu.id, ket_qua={'cccd': {'ho_ten': DAU_B}})
     phien.add_all([M.QuyenDiaBan(nguoi_dung_id=chu.id, dia_ban_id=b.id, vai='sua'), tb, thon, po, thua, viec, hs, hs_a, don, don_mo])
     phien.flush()
@@ -554,7 +554,7 @@ def tg(phien, app_thu, goc_may_chu):
     trang = M.TnTrang(ho_so_id=hs.id, loai='GCN', stt=1, tep_id=tep.id, rong=100, cao=100)
     phien.add_all([
         dong, bc, trang, M.TepTaiLen(dia_ban_id=b.id, tep_id=tep_ds.id, nguoi_dung_id=chu.id),
-        M.BanGiao(dia_ban_id=b.id, bao_cao=bc.duong_dan, ma_ho_so='AB 111', khoa_ma='AB111', thon='Thôn ' + DAU_B, ngay=date.today()),
+        M.BanGiao(dia_ban_id=b.id, bao_cao=bc.duong_dan, ma_ho_so='AB 111', khoa_ma='AB111', thon='Thôn ' + DAU_B, ngay=datetime.now(timezone(timedelta(hours=7))).date()),
         M.Tripod(dia_ban_id=b.id, nguoi_dung_id=chu.id, thiet_bi_id=tb.id, ten=tb.ten, thong_so={}, lan_cuoi=func.now(), lenh_id='lenh-cua-b',
                  lenh_thiet_bi_id=tb.id, lenh={'kieu': 'ho_so', 'dich': {'ho_so_id': hs.id, 'loai': 'GCN', 'thay': None}, 'nhan': DAU_B},
                  lenh_luc=func.now()),
@@ -747,8 +747,8 @@ def _kiem_chi_xem(may_khach, phien, tg, xem, khoa, truoc):
 def test_nguoi_chi_quyen_xem(may_khach, vao, phien, tg, gia_lap, subtests):
     """Người chỉ có quyền XEM ở B: tuyến cần quyền sửa → 403, CSDL không đổi; tuyến cần quyền xem → qua được lớp quyền (đối chứng: mẫu
     và thân yêu cầu của bảng tới được chỗ kiểm quyền — 403 của người ngoài không phải vì lý do khác)."""
-    gia_lap.dat('tim_trinh_duyet', co=True)
-    gia_lap.dat('pdf_tu_html', pdf=b64(b'%PDF-1.4 gia'))       # tuyến in PDF không bật trình duyệt thật
+    gia_lap.dat('find_browser', co=True)
+    gia_lap.dat('pdf_from_html', pdf=b64(b'%PDF-1.4 gia'))       # tuyến in PDF không bật trình duyệt thật
     xem = vao('xem@thu.vn', quyen={tg['b']: 'xem'})
     for khoa in _chua_lo(THEO_DIA_BAN, 'chi_xem'):
         with subtests.test(khoa):

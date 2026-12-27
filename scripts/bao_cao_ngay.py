@@ -1181,7 +1181,7 @@ def chay(ng, ngay=None, tinh_lai=True, email='', in_ra=print):
         except RuntimeError as e:
             kiem = {'engine': None, 'loi': [str(e)], 'tong': {}}
     kq['tinh_lai'] = kiem
-    ng.ghi_tom_tat({'phien_ban': PHIEN_BAN, 'luc': datetime.now().isoformat(timespec='seconds'), 'may': ten_may(), 'email': email, **kq})
+    ng.ghi_tom_tat({'phien_ban': PHIEN_BAN, 'luc': datetime.now(timezone(timedelta(hours=7))).replace(tzinfo=None).isoformat(timespec='seconds'), 'may': ten_may(), 'email': email, **kq})
     for ten, r in kq['tdp'].items():
         t = {k: sum(o[k] for o in r['loai'].values()) for k in COT_MAY}
         bg = ''

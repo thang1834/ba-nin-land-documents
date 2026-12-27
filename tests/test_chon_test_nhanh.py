@@ -7,15 +7,18 @@ _t = importlib.util.spec_from_file_location("chay", _q)
 chay = importlib.util.module_from_spec(_t); _t.loader.exec_module(chay)
 
 def test_docs_khong_chay_test():
+    # #1671: khoá docs rời Kiểm tổng nên docs/*.md chạy test khớp mã ở Kiểm nhanh
     r = chon.chon(["docs/bang-viec.md"])
-    assert not r["pytest"] and not r["vitest"] and not r["can_kiem_tong"]
+    assert r["pytest"] == ["tests/test_tai_lieu_khop_ma.py"] and not r["vitest"] and not r["can_kiem_tong"]
+    r = chon.chon(["CHANGELOG.md", "docs/ci/tu-dong-hoa.md"])
+    assert not r["pytest"] and not r["can_kiem_tong"]
     # app Quét riêng bị paths-ignore ở workflow: trộn vào PR khác không tự chặn
     r = chon.chon(["ba-nin-quet/App/Windows/SmartDoc.Core/ImportLibrary.cs"])
     assert not r["pytest"] and not r["can_kiem_tong"]
 
 def test_ui_chay_vitest():
     r = chon.chon(["ui/web/src/pages/ban_do.vue"])
-    assert r["vitest"] and not r["pytest"]
+    assert r["vitest"] and r["pytest"] == ["tests/test_tai_lieu_khop_ma.py"]
 
 def test_router_chon_test_may_chu():
     r = chon.chon(["trung_tam/routers/ban_do.py"])
@@ -203,7 +206,9 @@ def test_rust_crate_va_file_la():
 
 def test_workflow_kiem_nhanh_khong_tu_chan():
     r = chon.chon([".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"])
-    assert r["pytest"] == ["tests/test_chon_test_nhanh.py"] and not r["can_kiem_tong"]
+    assert r["pytest"] == ["tests/test_cau_hinh_github.py", "tests/test_chay_subset_ci.py",
+                           "tests/test_chon_test_nhanh.py", "tests/test_luot_nhanh.py"] \
+        and not r["can_kiem_tong"]
     r = chon.chon([".github/workflows/kiem.yml"])
     assert r["can_kiem_tong"]
 
@@ -229,7 +234,7 @@ def test_chay_nhanh_dung_npm_cmd_tren_windows(monkeypatch):
     monkeypatch.setattr(chay.shutil, "which", thay.get)
     assert chay._npm() == r"C:\nodejs\npm.cmd"
     r = chon.chon(["scripts/ci/chay_test_nhanh.py"])
-    assert r["pytest"] == ["tests/test_chon_test_nhanh.py"] and not r["can_kiem_tong"]
+    assert "tests/test_chon_test_nhanh.py" in r["pytest"] and not r["can_kiem_tong"]
 
 def test_helper_test_va_readme_khong_tu_chan():
     # so_cua/ca_kiem_cheo_b5 là helper dùng chung (PR #1016): ánh xạ tới nhóm test dùng
@@ -391,8 +396,8 @@ def test_selector_bat_so_theo_doi_va_lich_nen_sau_kiem_tong_745():
 def test_kiem_nhanh_docs_khong_cho_may_chinh():
     # #1347 lát 3: PR docs/changelog selector rỗng -> cổng xanh hosted,
     # không xếp hàng chờ may-chinh; mọi phần còn lại vẫn qua máy chính.
-    for files in (["CHANGELOG.md"], ["docs/ci/tu-dong-hoa.md", "docs/bang-viec.md"],
-                  [".gitignore"], ["ba-nin-quet/App/Windows/X.cs", "docs/a.md"]):
+    for files in (["CHANGELOG.md"], ["docs/ci/tu-dong-hoa.md"],
+                  [".gitignore"], ["ba-nin-quet/App/Windows/X.cs"]):
         r = chon.chon(files)
         assert not r["can_chay_may_chinh"], (files, r)
     for files in (["README.md"], ["trung_tam/routers/ban_do.py"],

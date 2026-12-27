@@ -1,7 +1,7 @@
 """Trang Nhập đơn đăng ký trên bản web (GĐ9-3, docs/ban-web.md): máy chủ trung tâm dựng giấy thay máy chủ giao diện 8501 — bản web không
 có 8501. Cùng khuôn với /api/nhap-don/* của 8501 (ui/api/routers/nhap_don.py) để trang dùng một cách gọi; quy tắc là mã chung:
-ô form → core/nhap_don_form (chuan_bi, thong_bao), điền mẫu / thông báo / HTML / PDF → core/don_dang_ky (tao_don, tao_thong_bao,
-html_don, pdf_tu_html, tach_pdf, ma_ho_so). Mẫu Word là data/templates/word/ của gói mã máy chủ (dua_len.py gói kèm data/templates —
+ô form → core/nhap_don_form (chuan_bi, thong_bao), điền mẫu / thông báo / HTML / PDF → core/don_dang_ky (create_form, create_notice,
+form_html, pdf_from_html, split_pdf, dossier_code). Mẫu Word là data/templates/word/ của gói mã máy chủ (dua_len.py gói kèm data/templates —
 cùng mẫu với app). Kính gửi, địa danh dòng ký, mã xã, thôn theo địa bàn trong CSDL (don_dkdd.cau_hinh_cua), ngày làm đơn là hôm nay.
 
 GET  /api/v1/dia-ban/{id}/nhap-don/mac-dinh?thon=   quyền xem — danh sách chọn của form (mẫu, loại đất, thời hạn, nguồn gốc, địa chỉ
@@ -149,11 +149,11 @@ def _thon(phien, db):
 
 
 def _noi(phien, db):
-    """(Kính gửi, địa danh dòng ký, cấu hình app) theo địa bàn trong CSDL — thay địa bàn đang chọn của máy (kinh_gui_mac_dinh,
-    dia_danh_mac_dinh); xã chưa có địa chỉ 2 cấp → Kính gửi giữ chữ sẵn trong mẫu (như app)."""
+    """(Kính gửi, địa danh dòng ký, cấu hình app) theo địa bàn trong CSDL — thay địa bàn đang chọn của máy (default_addressee,
+    default_place); xã chưa có địa chỉ 2 cấp → Kính gửi giữ chữ sẵn trong mẫu (như app)."""
     DD = loi()[0]
     ch = cau_hinh_cua(phien, db)
-    return DD.kinh_gui_mac_dinh(xa_moi=ch.get('xa_moi') or ''), ch.get('xa') or db.ten_xa, ch
+    return DD.default_addressee(xa_moi=ch.get('xa_moi') or ''), ch.get('xa') or db.ten_xa, ch
 
 
 def _chuan_bi(than, kinh_gui, dia_danh):
@@ -167,10 +167,10 @@ def _chuan_bi(than, kinh_gui, dia_danh):
 
 
 def _dien(mau, d):
-    """tao_don; mọi lỗi của mẫu → 422 mau_loi (như dien() của 8501), không 500."""
+    """create_form; mọi lỗi của mẫu → 422 mau_loi (như dien() của 8501), không 500."""
     DD, _, TB = loi()
     try:
-        return DD.tao_don(mau, d)
+        return DD.create_form(mau, d)
     except Exception as e:  # noqa: BLE001 — mẫu hỏng / thiếu ô: câu tiếng Việt, không lộ lỗi thư viện
         raise LoiApi(422, 'mau_loi', f'Không điền được mẫu đơn: {TB.cau_loi(e)} — nhờ quản trị viên kiểm ba mẫu Word của máy chủ.') from None
 
@@ -181,17 +181,17 @@ def _giay(phien, db, than, anh=None):
     DD, F, TB = loi()
     kinh_gui, dia_danh, _ = _noi(phien, db)
     mau, d = _chuan_bi(than, kinh_gui, dia_danh)
-    if than.giay == 'tb':
+    if than.documents == 'tb':
         try:
             tb = F.thong_bao(than)
         except F.LoiForm as e:
             raise _sai(e.truong, str(e)) from None
         try:
-            doc = DD.tao_thong_bao(mau, d, tb)
+            doc = DD.create_notice(mau, d, tb)
         except Exception as e:  # noqa: BLE001 — như _dien
             raise LoiApi(422, 'mau_loi', f'Không dựng được thông báo: {TB.cau_loi(e)}') from None
-        return doc, DD.ten_file_tb(mau, d), True
-    return _dien(mau, F.gan_anh(d, anh)), DD.ten_file(mau, d), False
+        return doc, DD.notice_filename(mau, d), True
+    return _dien(mau, F.gan_anh(d, anh)), DD.form_filename(mau, d), False
 
 
 # ------------------------------------------------------------------------------------------------------------ phiên đơn (ảnh)
@@ -316,19 +316,19 @@ def kiem_quyen_sua(phien, ai, db_id):
 
 
 def _html(doc, tieu_de, la_tb):
-    return loi()[0].html_don(doc, tieu_de, phong='Times New Roman' if la_tb else None)
+    return loi()[0].form_html(doc, tieu_de, phong='Times New Roman' if la_tb else None)
 
 
 def _pdf(h):
-    """HTML → PDF bằng Chromium không giao diện (DD.pdf_tu_html), tối đa PDF_CUNG_LUC lần cùng lúc."""
+    """HTML → PDF bằng Chromium không giao diện (DD.pdf_from_html), tối đa PDF_CUNG_LUC lần cùng lúc."""
     DD, _, TB = loi()
-    if not DD.tim_trinh_duyet():
+    if not DD.find_browser():
         raise LoiApi(503, 'thieu_trinh_duyet', CAU_THIEU_TRINH_DUYET)
     if not _PDF.acquire(timeout=PDF_CHO_GIAY):
         raise LoiApi(503, 'ban', 'Máy chủ đang tạo nhiều PDF cùng lúc — thử lại sau ít phút.')
     try:
-        return DD.pdf_tu_html(h)
-    except DD.LoiPdf as e:
+        return DD.pdf_from_html(h)
+    except DD.PdfError as e:
         raise LoiApi(422, 'loi_pdf', TB.cau_loi(e)) from None
     except OSError as e:
         raise LoiApi(422, 'loi_pdf', f'Không tạo được PDF: {TB.cau_loi(e)}') from None
@@ -359,17 +359,17 @@ def mac_dinh(id_: int, thon: str = Query('', max_length=120), ai: NguoiHienTai =
     mac = next((dc for t, dc in zip(ds_thon, dia_chi) if khoa and cfg.chuan_tdp(t) == khoa), '') if len(ds_thon) == len(dia_chi) else ''
     xa_moi = ch.get('xa_moi') or ''
     return JSONResponse({
-        'dia_ban': db.ma, 'mau': [{'ma': m, 'nhan': DD.nhan_mau(m)} for m in DD.MAU], 'hom_nay': TN.hom_nay().isoformat(),  # ngày Việt Nam, không theo múi giờ máy chủ (hosted UTC lệch 00–07h — Kiểm tổng #761)
+        'dia_ban': db.ma, 'mau': [{'ma': m, 'nhan': DD.form_label(m)} for m in DD.FORM_TYPES], 'hom_nay': TN.hom_nay().isoformat(),  # ngày Việt Nam, không theo múi giờ máy chủ (hosted UTC lệch 00–07h — Kiểm tổng #761)
         'dia_chi_thon': dia_chi, 'dia_chi_mac_dinh': mac,
-        'loai_dat': {m: [[ma, ten] for ma, ten in DD.loai_dat(m)] for m in DD.MAU},
-        'loai_dat_mac_dinh': {m: DD.loai_dat_mac_dinh(m, xa_moi=xa_moi) or '' for m in DD.MAU},
-        'thoi_han': list(DD.THOI_HAN), 'nguon_goc': list(DD.NGUON_GOC), 'giay_to_mac_dinh': ['CCCD', '', ''], 'dien_thoai': False,
-        'goi_y_to': DD.goi_y_quy_doi_to(ch.get('quy_doi_to'), db.ma)}, headers=KHONG_LUU)
+        'loai_dat': {m: [[ma, ten] for ma, ten in DD.land_types(m)] for m in DD.FORM_TYPES},
+        'loai_dat_mac_dinh': {m: DD.default_land_type(m, xa_moi=xa_moi) or '' for m in DD.FORM_TYPES},
+        'thoi_han': list(DD.TERM_OPTIONS), 'nguon_goc': list(DD.ORIGIN_OPTIONS), 'giay_to_mac_dinh': ['CCCD', '', ''], 'dien_thoai': False,
+        'goi_y_to': DD.sheet_conversion_hint(ch.get('quy_doi_to'), db.ma)}, headers=KHONG_LUU)
 
 
 @router.post('/dia-ban/{id_}/nhap-don/xem-truoc')
 def xem_truoc(id_: int, than: DonWeb, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    """Bản xem trước = bản in: HTML của html_don dựng từ chính file Word đã điền (kèm chữ ký + trang CCCD của phiên); tiêu đề = tên file
+    """Bản xem trước = bản in: HTML của form_html dựng từ chính file Word đã điền (kèm chữ ký + trang CCCD của phiên); tiêu đề = tên file
     bỏ .docx."""
     db = _dia_ban(phien, ai, id_, 'xem')
     doc, ten, la_tb = _giay(phien, db, than, _anh_cua(phien, request, ai, db, than.don_id))
@@ -420,7 +420,7 @@ def word_da_luu(id_: int, don_id: int, request: Request, ai: NguoiHienTai = DANG
     doc = _dien(mau, F.gan_anh(d, anh))
     if don.nguoi_dung_id != ai.nguoi.id:                      # đơn của người khác: ai tải, lúc nào (27/11/2026)
         nhat_ky.ghi(phien, ai, 'tai_ve', DK.DOI_TUONG, don.id, sau={'ma': don.ma, 'tep': 'Word'}, dia_ban_id=id_)
-    return _tai(DD.docx_bytes(doc), DD.MIME_DOCX, DD.ten_file(mau, d), 'Don_dang_ky.docx')
+    return _tai(DD.docx_bytes(doc), DD.MIME_DOCX, DD.form_filename(mau, d), 'Don_dang_ky.docx')
 
 
 @router.post('/dia-ban/{id_}/nhap-don/pdf')
@@ -444,11 +444,11 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
     mau, d = _chuan_bi(than, kinh_gui, dia_danh)
     cfg = TN.loi()[0]
     thon_ds, dia_chi_ds = _thon(phien, db), RS.dia_chi_thon(phien, db)
-    ds = DD.cac_thua(d) if mau == 'nnN' else []
+    ds = DD.entered_parcels(d) if mau == 'nnN' else []
     dc0 = ds[0].get('dia_chi') if ds else d.get('dia_chi_thua')
     thon0 = dict(zip(dia_chi_ds, thon_ds)).get(dc0 or '', '')
     ma_xa = db.ma_xa or ch.get('ma_xa') or ''
-    ma = DD.ma_ho_so(mau, d, ma_xa)
+    ma = DD.dossier_code(mau, d, ma_xa)
     thieu = [] if ma_xa else ['Địa bàn chưa khai mã xã — nhờ quản trị viên khai mã xã của địa bàn trên máy chủ']
     thieu += [] if ma or not ma_xa else ['Chưa có tờ bản đồ / số thửa' + (' ở dòng đầu bảng thửa' if mau == 'nnN' else '')]
     if ma and not don_dkdd.la_ma_ddk(ma):
@@ -486,7 +486,7 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
             d['ngay'] = date.fromisoformat(than.ngay)
         except ValueError:
             raise _sai('ngay', 'Ngày trên đơn không hợp lệ.') from None
-    pdf_ = _pdf(DD.html_don(_dien(mau, loi()[1].gan_anh(d, anh)), ma))
+    pdf_ = _pdf(DD.form_html(_dien(mau, loi()[1].gan_anh(d, anh)), ma))
     if co['truoc'] or co['sau']:
         don_pdf, gt_pdf = _tach(pdf_)
         if not gt_pdf:
@@ -529,11 +529,11 @@ def _da_co(phien, ai, db_id, ma, sua_id):
 
 
 def _tach(pdf_):
-    """DD.tach_pdf: trang đơn / trang CCCD; PDF trình duyệt tạo ra mà không đọc được → 422 loi_pdf (như tach của 8501)."""
+    """DD.split_pdf: trang đơn / trang CCCD; PDF trình duyệt tạo ra mà không đọc được → 422 loi_pdf (như tach của 8501)."""
     from pypdf.errors import PyPdfError
     DD, _, TB = loi()
     try:
-        return DD.tach_pdf(pdf_)
+        return DD.split_pdf(pdf_)
     except (PyPdfError, ValueError, KeyError, TypeError, AttributeError) as e:
         raise LoiApi(422, 'loi_pdf', f'PDF tạo ra không tách được trang CCCD — thử lại ({TB.cau_loi(e)}).') from None
 
@@ -781,7 +781,7 @@ def _du_the(phien, kho, don, cccd, so):
 
 
 @router.post('/dia-ban/{id_}/nhap-don/luu-ho-so')
-def luu_ho_so(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
+def save_dossier(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
     """Lưu vào hồ sơ đơn ĐKĐĐ (18/11/2026 — hộp cùng tên của trang trên máy, POST /api/nhap-don/luu-ho-so của 8501): đơn đã lưu `id` (vừa
     Lưu lên máy chủ — có PDF đơn + ô nhập đã giữ ở form.than) ghi THẲNG vào phiên ddk_<thôn>: hồ sơ (JSON + PDF), dòng Biểu 01 "Đã
     kiểm" (không OCR, không rà soát), hồ sơ quét đơn ĐKĐĐ của thôn, hẹn ghi sổ theo dõi nền (trung_tam/don_phien.ghi_phien) — rồi đơn

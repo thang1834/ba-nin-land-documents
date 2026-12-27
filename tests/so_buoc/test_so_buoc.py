@@ -193,6 +193,8 @@ def test_che_gio_va_loi_python(tmp_path):
     # chi tiết lỗi của thư viện Python trong câu: mặc định so, noi_loi thì bỏ
     x, y = (_kq((1,), loi=f'✗ Không đọc được a.json (JSONDecodeError: {t}) — sửa', goc=tmp_path) for t in ('Expecting value: line 1 (char 0)', 'EOF'))
     assert S.so_ket_qua(x, y).lech and not S.so_ket_qua(x, y, noi_loi=True).lech
+    # giờ Việt Nam (+07) trên máy UTC vẫn che; lệch thêm 1 giờ nữa thì so như dữ liệu (Kiểm #789)
+    assert ST.che_gio('2026-11-23T17:20:32', K) == '<GIO>' and ST.che_gio('2026-11-23T18:20:32', K) == '2026-11-23T18:20:32'
 
 
 def test_kin_khong_lo_gia_tri(tmp_path):

@@ -36,28 +36,28 @@ def _du(**kw):
 
 
 def test_mau_dat_o_dien_theo_o_nhap():
-    chu = _chu(DD.tao_don('dat_o', _du()))
+    chu = _chu(DD.create_form('dat_o', _du()))
     assert 'Kính gửi: Ủy ban nhân dân xã Cẩm Lý' in chu                         # mẫu ghi cứng "phường Việt Yên"
-    assert f'a) Họ và tên (2): NGUYỄN VĂN THỬ, năm sinh: {DD.CHO_NAM_SINH}.' in chu   # in hoa như Bước 3; năm sinh trống → chấm (PL01)
+    assert f'a) Họ và tên (2): NGUYỄN VĂN THỬ, năm sinh: {DD.BLANK_BIRTH_YEAR}.' in chu   # in hoa như Bước 3; năm sinh trống → chấm (PL01)
     assert 'b) Giấy tờ nhân thân/pháp nhân (3): CCCD 001234567890.' in chu
     assert f'c) Địa chỉ (4): {DC}.' in chu and f'b) Địa chỉ (5): {DC}.' in chu
     assert 'a) Thửa đất số: 67; Tờ bản đồ số: 23' in chu
-    assert f'c) Diện tích (6): 150,5 m²: sử dụng chung: {DD.CHO_CHUNG} m²; sử dụng riêng: 150,5 m².' in chu   # PL01 (16/11/2026)
-    assert f'    Diện tích quản lý: {DD.CHO_HEP} m²' in chu                    # chỉ người quản lý đất ghi — người kê khai là người sử dụng
+    assert f'c) Diện tích (6): 150,5 m²: sử dụng chung: {DD.BLANK_SHARED} m²; sử dụng riêng: 150,5 m².' in chu   # PL01 (16/11/2026)
+    assert f'    Diện tích quản lý: {DD.BLANK_NARROW} m²' in chu                    # chỉ người quản lý đất ghi — người kê khai là người sử dụng
     assert 'd) Đang sử dụng/quản lý vào mục đích (7): Đất ở (ONT), từ thời điểm: 1993' in chu     # mã gõ thường → chữ hoa
     assert 'đ) Thời hạn đề nghị được sử dụng đất (8): Lâu dài' in chu              # mẫu ghi "d) … để nghị"
-    assert '(1) CCCD' in chu and '(2) Giấy xác nhận của thôn' in chu and f'(3){DD.DONG_CHAM}' in chu
+    assert '(1) CCCD' in chu and '(2) Giấy xác nhận của thôn' in chu and f'(3){DD.DOTTED_LINE}' in chu
     assert any(x.startswith('Cẩm Lý, ngày 10 tháng 11 năm 2026') for x in chu)
     assert not any('{{' in x or 'Việt Yên' in x for x in chu)
 
 
 def test_o_trong_in_dong_cham_de_viet_tay():
-    chu = _chu(DD.tao_don('nn1', {'ngay': NGAY, 'giay_to': ['', '', '']}))
-    assert f'a) Họ và tên (2): {DD.CHO_TEN}, năm sinh: {DD.CHO_NAM_SINH}.' in chu
-    assert f'b) Giấy tờ nhân thân/pháp nhân (3): CCCD {DD.CHO_CCCD}.' in chu
-    assert f'a) Thửa đất số: {DD.CHO_NGAN}; Tờ bản đồ số: {DD.CHO_NGAN}' in chu
-    assert f'd) Điện thoại liên hệ (nếu có): {DD.CHO_DIEN_THOAI} Hộp thư điện tử (nếu có): {DD.CHO_EMAIL}' in chu
-    assert f'(1){DD.DONG_CHAM}' in chu                                         # xóa chữ CCCD ở ô (1) → dòng chấm
+    chu = _chu(DD.create_form('nn1', {'ngay': NGAY, 'giay_to': ['', '', '']}))
+    assert f'a) Họ và tên (2): {DD.BLANK_NAME}, năm sinh: {DD.BLANK_BIRTH_YEAR}.' in chu
+    assert f'b) Giấy tờ nhân thân/pháp nhân (3): CCCD {DD.BLANK_ID_CARD}.' in chu
+    assert f'a) Thửa đất số: {DD.BLANK_SHORT}; Tờ bản đồ số: {DD.BLANK_SHORT}' in chu
+    assert f'd) Điện thoại liên hệ (nếu có): {DD.BLANK_PHONE} Hộp thư điện tử (nếu có): {DD.BLANK_EMAIL}' in chu
+    assert f'(1){DD.DOTTED_LINE}' in chu                                         # xóa chữ CCCD ở ô (1) → dòng chấm
     assert not any('{{' in x for x in chu)
 
 
@@ -66,16 +66,16 @@ def test_mau_nhieu_thua_dem_thua_bang_va_dia_danh():
             {'thua': '5', 'to': '202', 'dia_chi': None, 'dien_tich': float('nan'), 'loai_dat': None, 'thoi_han': None,
              'nguon_goc': None},
             dict.fromkeys(('thua', 'to', 'dia_chi', 'dien_tich', 'loai_dat', 'thoi_han', 'nguon_goc'))]     # dòng trống của bảng: bỏ
-    doc = DD.tao_don('nnN', _du(cac_thua=thua))
+    doc = DD.create_form('nnN', _du(cac_thua=thua))
     assert '    Tổng số thửa đất: 2.' in _chu(doc)
     bang = doc.tables[-1]
     assert [c.text for c in bang.rows[2].cells] == ['1', '1', '201', DC, '300,0', 'LUC', '50 năm', '']   # diện tích một chữ số thập phân (PL01 (6))
     assert [c.text for c in bang.rows[3].cells][:6] == ['2', '5', '202', '', '', '']
     assert bang.rows[-1].cells[0].text.startswith('Cẩm Lý, ngày 10 tháng 11 năm 2026')       # theo ô Địa danh
     assert bang.rows[2].cells[3].paragraphs[0].runs[0].font.color.rgb is None                 # in cho dân ký: địa chỉ không tô đỏ
-    assert DD.ten_file('nnN', _du(cac_thua=thua)) == 'Don_nguyễn_văn_thử_2_thua.docx'
-    assert DD.ten_file('dat_o', _du()) == 'Don_nguyễn_văn_thử_To23_Thua67.docx'
-    assert DD.ten_file('dat_o', {}) == 'Don_dang_ky.docx'
+    assert DD.form_filename('nnN', _du(cac_thua=thua)) == 'Don_nguyễn_văn_thử_2_thua.docx'
+    assert DD.form_filename('dat_o', _du()) == 'Don_nguyễn_văn_thử_To23_Thua67.docx'
+    assert DD.form_filename('dat_o', {}) == 'Don_dang_ky.docx'
 
 
 def test_dong_chi_co_dia_chi_la_dong_chua_nhap():
@@ -84,15 +84,15 @@ def test_dong_chi_co_dia_chi_la_dong_chua_nhap():
     nào khác (kể cả chỉ diện tích) vẫn là một thửa."""
     thua = [{'thua': '1', 'to': '201', 'dia_chi': DC}, {'thua': '', 'to': ' ', 'dia_chi': DC, 'dien_tich': None},
             {'dia_chi': DC}, {'dia_chi': DC, 'dien_tich': '120'}] + [{'thua': '', 'to': '', 'dia_chi': DC}] * 6
-    assert [t.get('thua', '') + '|' + str(t.get('dien_tich') or '') for t in DD.cac_thua({'cac_thua': thua})] == ['1|', '|120']
-    doc = DD.tao_don('nnN', _du(cac_thua=thua))
+    assert [t.get('thua', '') + '|' + str(t.get('dien_tich') or '') for t in DD.entered_parcels({'cac_thua': thua})] == ['1|', '|120']
+    doc = DD.create_form('nnN', _du(cac_thua=thua))
     assert '    Tổng số thửa đất: 2.' in _chu(doc)
     assert len(doc.tables[-1].rows) == 2 + 2 + 1                         # tiêu đề + dòng số cột, hai thửa, khối ký
-    assert DD.ten_file('nnN', _du(cac_thua=thua)) == 'Don_nguyễn_văn_thử_2_thua.docx'
-    assert DD.cac_thua({'cac_thua': [{'dia_chi': DC}] * 10}) == []
+    assert DD.form_filename('nnN', _du(cac_thua=thua)) == 'Don_nguyễn_văn_thử_2_thua.docx'
+    assert DD.entered_parcels({'cac_thua': [{'dia_chi': DC}] * 10}) == []
     # thời hạn + nguồn gốc mặc định trang điền sẵn cho mọi dòng (20/11/2026): dòng chỉ có các ô đó vẫn là dòng chưa nhập
     dien_san = {'dia_chi': DC, 'thoi_han': 'Lâu dài', 'nguon_goc': 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền'}
-    assert DD.cac_thua({'cac_thua': [{**dien_san, 'thua': '5', 'to': '7'}] + [dien_san] * 9}) == [{**dien_san, 'thua': '5', 'to': '7'}]
+    assert DD.entered_parcels({'cac_thua': [{**dien_san, 'thua': '5', 'to': '7'}] + [dien_san] * 9}) == [{**dien_san, 'thua': '5', 'to': '7'}]
 
 
 def test_buoc3_bang_thua_mac_dinh_to_do_va_dia_danh_theo_dia_ban():
@@ -109,65 +109,65 @@ def test_buoc3_bang_thua_mac_dinh_to_do_va_dia_danh_theo_dia_ban():
 
 
 def test_html_in_kho_a4_tach_trang_va_thoat_chu():
-    doc = DD.tao_don('nnN', _du(ho_ten='<b>Lê</b> & co', cac_thua=[{'thua': '1', 'to': '2'}]))
-    h = DD.html_don(doc, 'Don_<x>')
+    doc = DD.create_form('nnN', _du(ho_ten='<b>Lê</b> & co', cac_thua=[{'thua': '1', 'to': '2'}]))
+    h = DD.form_html(doc, 'Don_<x>')
     assert '@page { size: A4; margin: 0; }' in h                          # lề 0: trình duyệt không in đầu / chân trang
     assert 'padding: 20.1mm 20.1mm 20.1mm 30mm' in h                      # lề của mẫu: trái 3 cm, còn lại 2 cm
     assert h.count('<div class="to">') == 1                               # trang đơn
     # trang Danh sách các thửa đất: phần khổ ngang riêng (27/11/2026), lề LE_NGANG_MM
-    le = DD.LE_NGANG_MM
+    le = DD.LANDSCAPE_MARGIN_MM
     assert h.count(f'<div class="to ngang" style="padding:{le}mm {le}mm {le}mm {le}mm">') == 1
     assert '&lt;B&gt;LÊ&lt;/B&gt; &amp; CO' in h and '<B>' not in h      # chữ người gõ không thành thẻ HTML
     assert '<title>Don_&lt;x&gt;</title>' in h
-    assert 'window.print()' not in h and 'window.print()' in DD.html_don(doc, tu_in=True)
-    assert DD.html_don(DD.tao_don('dat_o', _du())).count('<div class="to">') == 1
+    assert 'window.print()' not in h and 'window.print()' in DD.form_html(doc, tu_in=True)
+    assert DD.form_html(DD.create_form('dat_o', _du())).count('<div class="to">') == 1
 
 
 def test_loai_dat_theo_mau():
-    nn = [m for m, _ in DD.loai_dat('nn1')]
+    nn = [m for m, _ in DD.land_types('nn1')]
     assert {'LUC', 'LUK', 'HNK', 'CLN', 'NTS'} <= set(nn) and not {'ONT', 'ODT', 'NNP'} & set(nn)
-    assert [m for m, _ in DD.loai_dat('dat_o')] == ['ONT', 'ODT', *nn]       # đất ở trước, rồi mã NNP để ghép đất ở + vườn
-    assert DD.loai_dat('nnN') == DD.loai_dat('nn1')
+    assert [m for m, _ in DD.land_types('dat_o')] == ['ONT', 'ODT', *nn]       # đất ở trước, rồi mã NNP để ghép đất ở + vườn
+    assert DD.land_types('nnN') == DD.land_types('nn1')
 
 
 def test_loai_dat_ghep_va_thoi_diem_ngay():
     """Ô Mục đích sử dụng chọn nhiều mã → 'ODT+CLN' như GCN (mã gõ thường, khoảng trắng quanh + đều chuẩn lại); chữ gõ tay không
     phải mã giữ nguyên. Thời điểm chọn trên lịch (date) in dd/mm/yyyy, năm gõ tay giữ nguyên (10/11/2026, người dùng yêu cầu)."""
-    chu = _chu(DD.tao_don('dat_o', _du(loai_dat='odt + cln', thoi_diem=date(1993, 10, 5))))
+    chu = _chu(DD.create_form('dat_o', _du(loai_dat='odt + cln', thoi_diem=date(1993, 10, 5))))
     assert 'd) Đang sử dụng/quản lý vào mục đích (7): Đất ở (ODT+CLN), từ thời điểm: 05/10/1993' in chu
-    chu = _chu(DD.tao_don('nn1', _du(loai_dat='Đất trồng cây + ao', thoi_diem='trước 1980')))
+    chu = _chu(DD.create_form('nn1', _du(loai_dat='Đất trồng cây + ao', thoi_diem='trước 1980')))
     assert 'd) Đang sử dụng/quản lý vào mục đích (7): Đất trồng cây + ao, từ thời điểm: trước 1980' in chu
-    chu = _chu(DD.tao_don('nn1', _du(loai_dat='', thoi_diem=None)))
-    assert f'd) Đang sử dụng/quản lý vào mục đích (7): {DD.CHO_HEP}, từ thời điểm: {DD.CHO_HEP}' in chu
+    chu = _chu(DD.create_form('nn1', _du(loai_dat='', thoi_diem=None)))
+    assert f'd) Đang sử dụng/quản lý vào mục đích (7): {DD.BLANK_NARROW}, từ thời điểm: {DD.BLANK_NARROW}' in chu
 
 
 def test_mac_dinh_theo_dia_ban(dia_ban_tam, monkeypatch):
-    assert DD.kinh_gui_mac_dinh() == 'Ủy ban nhân dân phường Việt Yên'      # địa bàn không cấu hình: chữ sẵn trong mẫu
-    assert DD.loai_dat_mac_dinh('dat_o') is None and DD.dia_danh_mac_dinh() == 'p'
+    assert DD.default_addressee() == 'Ủy ban nhân dân phường Việt Yên'      # địa bàn không cấu hình: chữ sẵn trong mẫu
+    assert DD.default_land_type('dat_o') is None and DD.default_place() == 'p'
     monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
-    assert DD.kinh_gui_mac_dinh() == 'Ủy ban nhân dân xã Thử Nghiệm'
-    assert DD.loai_dat_mac_dinh('dat_o') == 'ONT' and DD.loai_dat_mac_dinh('nn1') is None
+    assert DD.default_addressee() == 'Ủy ban nhân dân xã Thử Nghiệm'
+    assert DD.default_land_type('dat_o') == 'ONT' and DD.default_land_type('nn1') is None
 
 
 def test_ngay_thang_theo_nghi_dinh_30():
     """Dòng ký theo Nghị định 30/2020/NĐ-CP: ngày < 10 và tháng 1, 2 ghi thêm số 0; tháng 3–12 giữ nguyên."""
-    b3 = DD._dw()
+    b3 = DD._word_form_module()
     assert [b3.so_ngay(n) for n in (1, 9, 10, 31)] == ['01', '09', '10', '31']
     assert [b3.so_thang(n) for n in (1, 2, 3, 10, 12)] == ['01', '02', '3', '10', '12']
-    for mau in DD.MAU:
-        doc = DD.tao_don(mau, _du(ngay=date(2026, 2, 5), cac_thua=[{'thua': '1', 'to': '2'}]))
+    for mau in DD.FORM_TYPES:
+        doc = DD.create_form(mau, _du(ngay=date(2026, 2, 5), cac_thua=[{'thua': '1', 'to': '2'}]))
         assert any('ngày 05 tháng 02 năm 2026' in x for x in _chu(doc)), mau
-        doc = DD.tao_don(mau, _du(ngay=date(2026, 11, 5), cac_thua=[{'thua': '1', 'to': '2'}]))
+        doc = DD.create_form(mau, _du(ngay=date(2026, 11, 5), cac_thua=[{'thua': '1', 'to': '2'}]))
         assert any('ngày 05 tháng 11 năm 2026' in x for x in _chu(doc)), mau
 
 
 def test_khong_truyen_kinh_gui_dia_danh_ngay_thi_theo_dia_ban_va_hom_nay(dia_ban_tam, monkeypatch):
-    """Trang không có ô Kính gửi / Địa danh / Ngày (bỏ 10/11/2026): tao_don lấy theo địa bàn đang chọn và hôm nay."""
+    """Trang không có ô Kính gửi / Địa danh / Ngày (bỏ 10/11/2026): create_form lấy theo địa bàn đang chọn và hôm nay."""
     monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
-    h = DD.hom_nay()
-    for mau in DD.MAU:
+    h = DD.today()
+    for mau in DD.FORM_TYPES:
         d = {k: v for k, v in _du(cac_thua=[{'thua': '1', 'to': '2'}]).items() if k not in ('kinh_gui', 'dia_danh', 'ngay')}
-        doc = DD.tao_don(mau, d)
+        doc = DD.create_form(mau, d)
         chu = _chu(doc)
         assert 'Kính gửi: Ủy ban nhân dân xã Thử Nghiệm' in chu
         thang = f'{h.month:02d}' if h.month < 3 else str(h.month)
@@ -208,46 +208,46 @@ def _chu_ky_gia():
 
 def test_don_co_chu_ky_va_trang_cccd():
     the, ky = _the_gia(qr=None), _chu_ky_gia()
-    doc = DD.tao_don('dat_o', _du(chu_ky=ky, anh_cccd=(the, the)))
-    h = DD.html_don(doc)
+    doc = DD.create_form('dat_o', _du(chu_ky=ky, anh_cccd=(the, the)))
+    h = DD.form_html(doc)
     assert h.count('<img') == 3 and h.count('<div class="to">') == 2             # chữ ký + hai mặt thẻ; trang CCCD riêng
     assert 'width:85.60mm' in h                                                   # thẻ đúng cỡ thật
     chu = _chu(doc)
     assert any(x.endswith('\nNGUYỄN VĂN THỬ') for x in chu)                       # họ tên in hoa dưới chữ ký (cuối ô ký)
-    trong = sum(1 for p in DD.tao_don('dat_o', _du()).paragraphs if not p.text.strip())
+    trong = sum(1 for p in DD.create_form('dat_o', _du()).paragraphs if not p.text.strip())
     assert sum(1 for p in doc.paragraphs if not p.text.strip()) < trong + 3        # bớt dòng trống đầu đơn để khối ký vừa trang
-    nhieu = DD.html_don(DD.tao_don('nnN', _du(chu_ky=ky, cac_thua=[{'thua': '1', 'to': '2'}])))
+    nhieu = DD.form_html(DD.create_form('nnN', _du(chu_ky=ky, cac_thua=[{'thua': '1', 'to': '2'}])))
     assert nhieu.count('<img') == 2                                               # khối ký trang đơn + cuối Danh sách các thửa
-    assert DD.html_don(DD.tao_don('nn1', _du())).count('<img') == 0              # không có ảnh: đơn như cũ
+    assert DD.form_html(DD.create_form('nn1', _du())).count('<img') == 0              # không có ảnh: đơn như cũ
 
 
 def test_ma_ho_so_va_tach_pdf(tmp_path):
     import io
     from pypdf import PdfReader
-    assert DD.ma_ho_so('dat_o', _du(), '07519') == 'CHUACOGIAY_07519_23_67'
-    assert DD.ma_ho_so('nnN', _du(cac_thua=[{'thua': '5', 'to': '9'}]), '07519') == 'CHUACOGIAY_07519_9_5'
-    assert DD.ma_ho_so('dat_o', _du(), '') == '' and DD.ma_ho_so('nn1', _du(thua=''), '07519') == ''
+    assert DD.dossier_code('dat_o', _du(), '07519') == 'CHUACOGIAY_07519_23_67'
+    assert DD.dossier_code('nnN', _du(cac_thua=[{'thua': '5', 'to': '9'}]), '07519') == 'CHUACOGIAY_07519_9_5'
+    assert DD.dossier_code('dat_o', _du(), '') == '' and DD.dossier_code('nn1', _du(thua=''), '07519') == ''
     from conftest import pdf_gia
     pdf = pdf_gia(tmp_path / 'a.pdf', pages=3).read_bytes()
-    don, gt = DD.tach_pdf(pdf)
+    don, gt = DD.split_pdf(pdf)
     assert len(PdfReader(io.BytesIO(don)).pages) == 2 and len(PdfReader(io.BytesIO(gt)).pages) == 1
-    assert DD.tach_pdf(pdf_gia(tmp_path / 'b.pdf').read_bytes())[1] is None
+    assert DD.split_pdf(pdf_gia(tmp_path / 'b.pdf').read_bytes())[1] is None
 
 
 def test_goi_y_quy_doi_to():
     """11/11/2026: câu ở dấu ? cạnh ô Tờ bản đồ số — theo config.QUY_DOI_TO của địa bàn (Cẩm Lý: xã cũ + thôn mặc định; Việt Yên: khoảng
     cộng 100), không có bảng → câu tờ cũ giữ số."""
     import config
-    cl = DD.goi_y_quy_doi_to(config.QUY_DOI_TO['bac_ninh/cam_ly']).split('\n')
+    cl = DD.sheet_conversion_hint(config.QUY_DOI_TO['bac_ninh/cam_ly']).split('\n')
     assert cl[0].startswith('Ghi số tờ bản đồ địa chính hiện hành') and cl[1] == 'Quy đổi từ tờ cũ:'
     assert cl[2] == '• Cẩm Lý cũ: tờ 1–250 giữ số'
     assert cl[3] == '• Vũ Xá cũ: tờ 1–47 cộng 129 (thành 130–176)' and cl[4] == '   (tờ 130–138, 147 đã đánh lại số thửa — kiểm số thửa trên bản đồ)'
     assert cl[5] == '• Đan Hội cũ: tờ 1–74 cộng 176 (thành 177–250)' and cl[6].startswith('   (tờ 226–228, 230–232, 234 đã')
     assert cl[7] == '• Thôn An Đức thuộc Đan Hội cũ.' and len(cl) == 8
-    vy = DD.goi_y_quy_doi_to(config.QUY_DOI_TO['bac_ninh/viet_yen']).split('\n')
+    vy = DD.sheet_conversion_hint(config.QUY_DOI_TO['bac_ninh/viet_yen']).split('\n')
     assert vy[2:] == ['• tờ 1–54 cộng 100 (thành 101–154)', '• tờ 55 trở lên giữ số']
-    assert DD.goi_y_quy_doi_to(None).split('\n')[1] == 'Địa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.'
-    assert DD._day_so([5, 3, 4, 9, 11, 12]) == '3–5, 9, 11, 12'
+    assert DD.sheet_conversion_hint(None).split('\n')[1] == 'Địa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.'
+    assert DD._number_ranges([5, 3, 4, 9, 11, 12]) == '3–5, 9, 11, 12'
 
 
 def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys, tmp_path):
@@ -270,7 +270,7 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     cccd = {'so': '001234567890', 'ho_ten': 'Nguyễn Văn Thử', 'ngay_sinh': '15/10/1980', 'gioi_tinh': 'Nam',
             'dia_chi': 'Thôn An Đức, Cẩm Lý, Bắc Ninh', 'nguon': 'qr'}
     ma = 'CHUACOGIAY_07519_23_67'
-    DD.luu_ho_so(pdf, gt, ma, 'An Đức', dd)
+    DD.save_dossier(pdf, gt, ma, 'An Đức', dd)
     kq = don_phien.ghi_phien(ma, 'An Đức', dd, 'dat_o', d, cccd)
     td = cfg.thu_muc_dot('ddk_an_duc')
     assert kq == {'phien': 'ddk_an_duc', 'so_dong': 1, 'ra_soat': 'ra_soat.xlsx', 'json': f'dot/ddk_an_duc/ho_so/{ma}/{ma}.json'}
@@ -291,7 +291,7 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     assert tt['da_ocr'] == {ma: ['ddk_an_duc']} and tt['chua_ocr'] == []
     # hồ sơ thứ hai (mẫu nhiều thửa, không có thẻ): nối thêm 2 dòng vào bảng đang có, dòng cũ giữ
     ma2 = 'CHUACOGIAY_07519_9_5'
-    DD.luu_ho_so(pdf, None, ma2, 'An Đức', dd)
+    DD.save_dossier(pdf, None, ma2, 'An Đức', dd)
     d2 = _du(cac_thua=[{'thua': '5', 'to': '9', 'dien_tich': '300', 'loai_dat': 'LUC'}, {'thua': '6', 'to': '9', 'dien_tich': '200', 'loai_dat': 'BHK'}])
     kq2 = don_phien.ghi_phien(ma2, 'An Đức', dd, 'nnN', d2, {})
     assert kq2['so_dong'] == 2
@@ -315,7 +315,7 @@ def test_luu_ho_so_vao_bieu_mau_da_ky_va_tu_choi_trung(dia_ban_tam):
     """11/11/2026: ghi vào dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (thư mục Bước 4 --loai ddk đọc), KHÔNG vào ho_so_quet/ (Bước 4 thường
     sẽ nhận nhầm là GCN); kiểm trùng ở bieu_mau_da_ky và ở phiên ddk_<thôn> đã OCR."""
     dd = dia_ban_tam.can_dia_ban()
-    rel = DD.luu_ho_so(b'%PDF-don', b'%PDF-gt', 'CHUACOGIAY_07519_23_67', 'An Đức', dd)
+    rel = DD.save_dossier(b'%PDF-don', b'%PDF-gt', 'CHUACOGIAY_07519_23_67', 'An Đức', dd)
     goc = dia_ban_tam.thu_muc_nguon_ddk('An Đức', dd['INPUT_BIEU_MAU_DA_KY']) / 'CHUACOGIAY_07519_23_67'
     assert goc.parent.parent == dd['INPUT_BIEU_MAU_DA_KY']
     assert (goc / 'CHUACOGIAY_07519_23_67 - GCN.pdf').read_bytes() == b'%PDF-don'
@@ -324,19 +324,19 @@ def test_luu_ho_so_vao_bieu_mau_da_ky_va_tu_choi_trung(dia_ban_tam):
     assert not any(p.name.startswith('.') for p in goc.parent.iterdir())
     assert not (dd['INPUT_HO_SO'] / 'An Đức').exists()                             # không đụng thư mục quét GCN
     with pytest.raises(ValueError, match='Đã có thư mục .* trong thư mục đơn đã ký'):
-        DD.luu_ho_so(b'x', b'y', 'chuacogiay_07519_23_67', 'An Đức', dd)          # trùng không phân biệt hoa/thường
+        DD.save_dossier(b'x', b'y', 'chuacogiay_07519_23_67', 'An Đức', dd)          # trùng không phân biệt hoa/thường
     assert dia_ban_tam.tinh_trang_ddk('An Đức')['chua_ocr'] == ['CHUACOGIAY_07519_23_67']   # Bước 4 ddk thấy hồ sơ chờ OCR
     # mã đã OCR ở phiên ddk_<thôn> → từ chối; trùng mã trong ho_so_quet/ (hồ sơ GCN) không tính
     hs = dd['DOT_DIR'] / 'ddk_an_duc' / 'ho_so' / 'CHUACOGIAY_07519_23_68'
     hs.mkdir(parents=True)
     (hs / 'CHUACOGIAY_07519_23_68 - GCN.json').write_text('{}', encoding='utf-8')
     with pytest.raises(ValueError, match='đã OCR ở phiên ddk_an_duc'):
-        DD.luu_ho_so(b'x', b'y', 'CHUACOGIAY_07519_23_68', 'An Đức', dd)
+        DD.save_dossier(b'x', b'y', 'CHUACOGIAY_07519_23_68', 'An Đức', dd)
     (dia_ban_tam.thu_muc_nguon_ocr('An Đức', dd['INPUT_HO_SO']) / 'CHUACOGIAY_07519_23_69').mkdir(parents=True)
-    assert DD.luu_ho_so(b'x', b'y', 'CHUACOGIAY_07519_23_69', 'An Đức', dd).endswith('/CHUACOGIAY_07519_23_69')
+    assert DD.save_dossier(b'x', b'y', 'CHUACOGIAY_07519_23_69', 'An Đức', dd).endswith('/CHUACOGIAY_07519_23_69')
 
 
-@pytest.mark.skipif(not DD.tim_trinh_duyet(), reason='máy không có Edge / Chrome')
+@pytest.mark.skipif(not DD.find_browser(), reason='máy không có Edge / Chrome')
 def test_cho_file_pdf_ghi_sau_khi_trinh_duyet_thoat(tmp_path):
     """msedge.exe thoát ngay (mã 0) rồi tiến trình con mới ghi PDF (~1 s sau, đo 11/11/2026): phải chờ file có và cỡ đứng yên;
     không có file thì trả False sau hạn, không treo."""
@@ -351,28 +351,28 @@ def test_cho_file_pdf_ghi_sau_khi_trinh_duyet_thoat(tmp_path):
         f.write_bytes(b'%PDF-1.4 ' + b'x' * 500)              # ghi thêm: cỡ đổi — chưa coi là xong
     t = threading.Thread(target=ghi)
     t.start()
-    assert DD._cho_file_xong(f, time.monotonic() + 5, nhip=0.05)
+    assert DD._wait_for_file(f, time.monotonic() + 5, nhip=0.05)
     t.join()
     assert f.stat().st_size == 509
     t0 = time.monotonic()
-    assert not DD._cho_file_xong(tmp_path / 'khong_co.pdf', time.monotonic() + 0.3, nhip=0.05)
+    assert not DD._wait_for_file(tmp_path / 'khong_co.pdf', time.monotonic() + 0.3, nhip=0.05)
     assert time.monotonic() - t0 < 2
 
 
 def test_pdf_tu_html_don_va_trang_cccd():
     import io
     from pypdf import PdfReader
-    doc = DD.tao_don('dat_o', _du(chu_ky=_chu_ky_gia(), anh_cccd=(_the_gia(qr=None), _the_gia(qr=None))))
-    don, gt = DD.tach_pdf(DD.pdf_tu_html(DD.html_don(doc)))
+    doc = DD.create_form('dat_o', _du(chu_ky=_chu_ky_gia(), anh_cccd=(_the_gia(qr=None), _the_gia(qr=None))))
+    don, gt = DD.split_pdf(DD.pdf_from_html(DD.form_html(doc)))
     assert len(PdfReader(io.BytesIO(don)).pages) == 1                            # vừa một trang A4 (thu vừa trang khi dư ít)
     assert len(PdfReader(io.BytesIO(gt)).pages) == 1
 
 
 def test_hop_thu_trong_in_dong_cham():
     """Ô hộp thư điện tử bỏ trống in dòng chấm như các ô khác (người dùng 10/11/2026: "phần hộp thư thiếu ...."); có thì in đúng chữ."""
-    chu = _chu(DD.tao_don('dat_o', _du(email='')))
-    assert any(x.startswith('d) Điện thoại liên hệ (nếu có):') and x.endswith(f'Hộp thư điện tử (nếu có): {DD.CHO_EMAIL}') for x in chu)
-    assert any('Hộp thư điện tử (nếu có): a@b.vn' in x for x in _chu(DD.tao_don('dat_o', _du(email='a@b.vn'))))
+    chu = _chu(DD.create_form('dat_o', _du(email='')))
+    assert any(x.startswith('d) Điện thoại liên hệ (nếu có):') and x.endswith(f'Hộp thư điện tử (nếu có): {DD.BLANK_EMAIL}') for x in chu)
+    assert any('Hộp thư điện tử (nếu có): a@b.vn' in x for x in _chu(DD.create_form('dat_o', _du(email='a@b.vn'))))
 
 
 def _phong_times():
@@ -388,9 +388,9 @@ def _phong_times():
 def test_dong_dien_thoai_hop_thu_vua_mot_dong():
     """Người dùng 11/11/2026: "thu gọn 1 line thôi" — dòng Điện thoại / Hộp thư để trống in đúng một đoạn với hai ô chấm ngắn (trước là
     2 × 24 dấu, tràn sang dòng hai)."""
-    assert len(DD.CHO_DIEN_THOAI) + len(DD.CHO_EMAIL) <= 17
-    dong = [x for x in _chu(DD.tao_don('nn1', {'ngay': NGAY})) if x.startswith('d) Điện thoại liên hệ')]
-    assert dong == [f'd) Điện thoại liên hệ (nếu có): {DD.CHO_DIEN_THOAI} Hộp thư điện tử (nếu có): {DD.CHO_EMAIL}']
+    assert len(DD.BLANK_PHONE) + len(DD.BLANK_EMAIL) <= 17
+    dong = [x for x in _chu(DD.create_form('nn1', {'ngay': NGAY})) if x.startswith('d) Điện thoại liên hệ')]
+    assert dong == [f'd) Điện thoại liên hệ (nếu có): {DD.BLANK_PHONE} Hộp thư điện tử (nếu có): {DD.BLANK_EMAIL}']
 
 
 @pytest.mark.parametrize('mau', ['dat_o', 'nn1', 'nnN'])
@@ -402,8 +402,8 @@ def test_dong_co_o_trong_vua_mot_dong(mau):
     if phong is None:
         pytest.skip('máy không có phông Times New Roman')
     thuong, dam = phong
-    doc = DD.tao_don(mau, {'ngay': NGAY, 'giay_to': ['', '', ''], 'loai_dat': ''})
-    le = DD._le_mm(doc.sections[0])
+    doc = DD.create_form(mau, {'ngay': NGAY, 'giay_to': ['', '', ''], 'loai_dat': ''})
+    le = DD._margins_mm(doc.sections[0])
     rong = (210 - le['left'] - le['right']) / 25.4 * 72
     dai = {p.text: sum((dam if r.bold else thuong).getlength(r.text) for r in p.runs) / 100
            for p in doc.paragraphs if p.text[:2] in ('a)', 'b)', 'c)', 'd)', 'e)') and '…' in p.text}
@@ -417,13 +417,13 @@ def test_khoi_ky_cuoi_bang_thua_khong_ke_khung():
     trái / dưới / phải trong Word (giữ cạnh trên là đường kẻ dưới dòng thửa cuối); bản xem trước bỏ viền đúng các cạnh đó, các ô
     thửa vẫn kẻ."""
     from docx.oxml.ns import qn
-    doc = DD.tao_don('nnN', {'ngay': NGAY, 'cac_thua': [{'thua': '1', 'to': '2'}]})
+    doc = DD.create_form('nnN', {'ngay': NGAY, 'cac_thua': [{'thua': '1', 'to': '2'}]})
     o = doc.tables[-1].rows[-1].cells[0]
     assert 'Người kê khai' in o.text
     vien = o._tc.tcPr.find(qn('w:tcBorders'))
     assert {c.tag.split('}')[1]: c.get(qn('w:val')) for c in vien} == {'left': 'nil', 'bottom': 'nil', 'right': 'nil'}
     assert doc.tables[-1].rows[2].cells[0]._tc.tcPr.find(qn('w:tcBorders')) is None
-    h = DD.html_don(doc)
+    h = DD.form_html(doc)
     assert h.count('border-bottom:none;border-left:none;border-right:none;') == 1
     assert '<td colspan="8" style="border-bottom:none;border-left:none;border-right:none;">' in h
 
@@ -436,7 +436,7 @@ def test_bang_thua_tieu_de_giua_o_va_khoi_ky_thang_tam():
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.shared import Mm
     b3 = load_script('don_word.py')
-    doc = DD.tao_don('nnN', _du(cac_thua=[{'thua': '1', 'to': '2'}], chu_ky=_chu_ky_gia()))
+    doc = DD.create_form('nnN', _du(cac_thua=[{'thua': '1', 'to': '2'}], chu_ky=_chu_ky_gia()))
     bang = doc.tables[-1]
     assert all(o.vertical_alignment == WD_CELL_VERTICAL_ALIGNMENT.CENTER for r in bang.rows[:-1] for o in r.cells)
     ky = bang.rows[-1].cells[0]
@@ -447,7 +447,7 @@ def test_bang_thua_tieu_de_giua_o_va_khoi_ky_thang_tam():
     nua = (s.page_width - s.left_margin - s.right_margin) / 2
     assert all(p.alignment == WD_ALIGN_PARAGRAPH.CENTER and abs(p.paragraph_format.left_indent - nua) < Mm(0.1)
                for p in doan)                                           # Word lưu thụt lề theo twip nên lệch vài phần nghìn mm
-    h = DD.html_don(doc)
+    h = DD.form_html(doc)
     assert h.count('<td style="vertical-align:middle;">') == 8 * 3      # tiêu đề + dòng số cột + một dòng thửa
     assert f'text-align:center;margin:{b3.KHOI_KY_CACH_PT:g}pt 0 0pt {doan[0].paragraph_format.left_indent.pt:g}pt' in h
 
@@ -468,7 +468,7 @@ def test_khoi_ky_theo_the_thuc_van_ban_hanh_chinh():
         return p, dau, con
 
     for mau in ('dat_o', 'nn1', 'nnN'):
-        doc = DD.tao_don(mau, _du(cac_thua=[{'thua': '1', 'to': '2'}]))
+        doc = DD.create_form(mau, _du(cac_thua=[{'thua': '1', 'to': '2'}]))
         cac_o = [o for t in doc.tables for r in t.rows for o in r.cells if 'Người kê khai' in o.text]
         assert len({id(o._tc) for o in cac_o}) == (2 if mau == 'nnN' else 1)
         for o in cac_o:
@@ -480,7 +480,7 @@ def test_khoi_ky_theo_the_thuc_van_ban_hanh_chinh():
             assert all(r.italic for r in con if r.text.startswith('('))
     ky = doc.tables[-1].rows[-1].cells[0].paragraphs[0]                   # khối ký cuối bảng thửa (mẫu nhiều thửa)
     assert ky.paragraph_format.space_before == Pt(b3.KHOI_KY_CACH_PT)
-    h = DD.html_don(doc)
+    h = DD.form_html(doc)
     assert h.count('<span style="font-style:italic;">Cẩm Lý, ngày 10 tháng 11 năm 2026</span>') == 1      # khối cuối bảng: một run
     assert 'font-weight:700;">10</span>' not in h and 'font-weight:700;">2026</span>' not in h
 
@@ -494,9 +494,9 @@ def test_ban_in_kinh_gui_dam_tieu_ngu_khong_gach_chan():
     """11/11/2026 (người dùng xem bản in): nơi nhận sau "Kính gửi:" in đậm (run riêng, text đoạn vẫn liền); tiêu ngữ ba mẫu không gạch
     chân (hai mẫu nông nghiệp từng có w:u trong file Word); bản xem trước phóng bằng lăn chuột không cần Ctrl."""
     for mau in ('dat_o', 'nn1', 'nnN'):
-        doc = DD.tao_don(mau, _du(cac_thua=[{'thua': '1', 'to': '2'}]))
+        doc = DD.create_form(mau, _du(cac_thua=[{'thua': '1', 'to': '2'}]))
         assert 'Kính gửi: Ủy ban nhân dân xã Cẩm Lý' in _chu(doc), mau
-        h = DD.html_don(doc)
+        h = DD.form_html(doc)
         assert '<span style="font-weight:700;">Ủy ban nhân dân xã Cẩm Lý' in h, mau
         assert 'text-decoration:underline' not in h, mau
     assert 'e.ctrlKey || e.metaKey)) return' not in DD._JS                       # lăn thường cũng phóng (như khung ảnh Rà soát OCR)
@@ -504,7 +504,7 @@ def test_ban_in_kinh_gui_dam_tieu_ngu_khong_gach_chan():
 
 # ---- Phụ lục 01 (16/11/2026): mẫu đơn đăng ký + Thông báo kết quả đăng ký đất đai
 def test_pl01_nam_sinh_dien_tich_chung_thoi_han():
-    chu = _chu(DD.tao_don('nn1', _du(nam_sinh='12/03/1970', dien_tich='1436.35', dt_chung='36', thoi_han='15/10/2043', loai_dat='luc')))
+    chu = _chu(DD.create_form('nn1', _du(nam_sinh='12/03/1970', dien_tich='1436.35', dt_chung='36', thoi_han='15/10/2043', loai_dat='luc')))
     assert 'a) Họ và tên (2): NGUYỄN VĂN THỬ, năm sinh: 1970.' in chu            # ngày sinh đủ (mã QR thẻ) → năm
     assert 'c) Diện tích (6): 1436,4 m²: sử dụng chung: 36,0 m²; sử dụng riêng: 1400,4 m².' in chu    # làm tròn một chữ số thập phân
     assert 'đ) Thời hạn đề nghị được sử dụng đất (8): đến ngày 15/10/2043' in chu
@@ -512,20 +512,20 @@ def test_pl01_nam_sinh_dien_tich_chung_thoi_han():
 
 
 @pytest.mark.parametrize('tong, chung, ra', [
-    ('150', '', (DD.CHO_CHUNG, '150,0')), ('150', '200', ('200,0', DD.CHO_HEP)), ('', '10', ('10,0', DD.CHO_HEP)),
-    ('1.436,3', '0', ('0,0', '1436,3')), ('khoảng 100', '', (DD.CHO_CHUNG, 'khoảng 100'))])
+    ('150', '', (DD.BLANK_SHARED, '150,0')), ('150', '200', ('200,0', DD.BLANK_NARROW)), ('', '10', ('10,0', DD.BLANK_NARROW)),
+    ('1.436,3', '0', ('0,0', '1436,3')), ('khoảng 100', '', (DD.BLANK_SHARED, 'khoảng 100'))])
 def test_chung_rieng(tong, chung, ra):
-    assert DD._chung_rieng(tong, chung) == ra
+    assert DD._shared_private_areas(tong, chung) == ra
 
 
 @pytest.mark.parametrize('vao, ra', [('Lâu dài', 'Lâu dài'), ('-/-', '-/-'), ('5/1/2050', 'đến ngày 05/01/2050'),
                                      ('đến ngày 31/12/2043', 'đến ngày 31/12/2043'), ('50 năm', '50 năm'), ('', '')])
 def test_thoi_han_theo_pl01(vao, ra):
-    assert DD._thoi_han(vao) == ra
+    assert DD._term_text(vao) == ra
 
 
 def test_thong_bao_mot_thua():
-    doc = DD.tao_thong_bao('dat_o', _du(nam_sinh='1970', dt_chung='10,5'), {'so': '12', 'ngay': date(2026, 11, 16)})
+    doc = DD.create_notice('dat_o', _du(nam_sinh='1970', dt_chung='10,5'), {'so': '12', 'ngay': date(2026, 11, 16)})
     chu = _chu(doc)
     dau = doc.tables[0].rows[0].cells
     assert dau[0].text.split('\n')[:2] == ['ỦY BAN NHÂN DÂN', 'XÃ CẨM LÝ'] and 'Số: 12/TB-ĐKĐĐ' in dau[0].text
@@ -542,12 +542,12 @@ def test_thong_bao_mot_thua():
     assert any(x.startswith('5. Thông báo này chỉ ghi nhận') for x in chu)
     ky = doc.tables[-1].rows[0].cells
     assert ky[0].text.startswith('Nơi nhận:') and ky[1].text.split('\n')[0] == 'ỦY BAN NHÂN DÂN XÃ CẨM LÝ'
-    h = DD.html_don(doc, 'tb', phong='Times New Roman')
+    h = DD.form_html(doc, 'tb', phong='Times New Roman')
     assert "font-family: 'Times New Roman', serif" in h and 'THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI' in h
 
 
 def test_thong_bao_xac_nhan_go_tay_va_so_trong():
-    doc = DD.tao_thong_bao('nn1', _du(), {'xac_nhan': '- Dòng một\n\n  - Dòng hai ', 'noi_nhan': '- Ông A;\n- Lưu: VT, ĐC.'})
+    doc = DD.create_notice('nn1', _du(), {'xac_nhan': '- Dòng một\n\n  - Dòng hai ', 'noi_nhan': '- Ông A;\n- Lưu: VT, ĐC.'})
     chu = _chu(doc)
     assert '- Dòng một' in chu and '- Dòng hai' in chu and not any(x.startswith('- Thời điểm đăng ký') for x in chu)
     assert 'Số:       /TB-ĐKĐĐ' in doc.tables[0].rows[0].cells[0].text      # số trống → chừa chỗ viết tay
@@ -557,10 +557,10 @@ def test_thong_bao_xac_nhan_go_tay_va_so_trong():
 def test_thong_bao_nhieu_thua_co_bang():
     d = _du(cac_thua=[{'thua': '1', 'to': '201', 'dia_chi': DC, 'dien_tich': '300', 'loai_dat': 'luc', 'thoi_han': '-/-', 'nguon_goc': ''},
                       {'thua': '', 'to': '', 'dia_chi': DC, 'dien_tich': '', 'loai_dat': '', 'thoi_han': '', 'nguon_goc': ''}])
-    doc = DD.tao_thong_bao('nnN', d)
+    doc = DD.create_notice('nnN', d)
     assert 'Tổng số thửa đất: 1; thông tin từng thửa như sau:' in _chu(doc)   # dòng chỉ có địa chỉ không tính
     assert [c.text for c in doc.tables[1].rows[1].cells] == ['1', '1', '201', DC, '300,0', 'LUC', '-/-', '']
-    assert DD.ten_file_tb('nnN', d).startswith('ThongBao_') and DD.ten_file_tb('nnN', d).endswith('_1_thua.docx')
+    assert DD.notice_filename('nnN', d).startswith('ThongBao_') and DD.notice_filename('nnN', d).endswith('_1_thua.docx')
 
 
 def test_thong_bao_co_vua_mot_trang_va_khoi_ky_di_cung():
@@ -571,18 +571,18 @@ def test_thong_bao_co_vua_mot_trang_va_khoi_ky_di_cung():
     def don(n):
         return _du(cac_thua=[{'thua': str(i + 1), 'to': '125', 'dia_chi': DC, 'dien_tich': '1016,5', 'loai_dat': 'LUC',
                               'thoi_han': '15/10/2063', 'nguon_goc': ng} for i in range(n)])
-    cao = DD.CAO_TRANG_MM * DD.NGUONG_TRANG
-    it = DD.tao_thong_bao('nnN', don(2))
-    assert DD._cao_uoc_mm(it) <= cao and it.paragraphs[2].runs[0].font.size.pt == DD.MUC_TB[0][0]     # ít thửa: giữ cỡ 13
-    nhieu = DD.tao_thong_bao('nnN', don(8))
-    assert DD._cao_uoc_mm(nhieu) <= cao                                                                # co lại vẫn một trang
-    assert DD._cao_uoc_mm(DD._tao_thong_bao('nnN', don(8), {}, DD.MUC_TB[0])) > cao                    # mức đầu thì tràn
-    rat_nhieu = DD.tao_thong_bao('nnN', don(19))
-    assert cao < DD._cao_uoc_mm(rat_nhieu) <= 2 * cao
+    cao = DD.PAGE_TEXT_HEIGHT_MM * DD.PAGE_FIT_THRESHOLD
+    it = DD.create_notice('nnN', don(2))
+    assert DD._estimated_height_mm(it) <= cao and it.paragraphs[2].runs[0].font.size.pt == DD.NOTICE_LAYOUTS[0][0]     # ít thửa: giữ cỡ 13
+    nhieu = DD.create_notice('nnN', don(8))
+    assert DD._estimated_height_mm(nhieu) <= cao                                                                # co lại vẫn một trang
+    assert DD._estimated_height_mm(DD._build_notice('nnN', don(8), {}, DD.NOTICE_LAYOUTS[0])) > cao                    # mức đầu thì tràn
+    rat_nhieu = DD.create_notice('nnN', don(19))
+    assert cao < DD._estimated_height_mm(rat_nhieu) <= 2 * cao
     xml = rat_nhieu.element.body.xml
     assert '<w:keepNext/>' in xml and '<w:cantSplit/>' in xml and '<w:tblHeader/>' in xml
 
 
 def test_co_quan_xa():
-    assert DD.co_quan_xa('Ủy ban nhân dân phường Việt Yên') == ('ỦY BAN NHÂN DÂN', 'PHƯỜNG VIỆT YÊN')
-    assert DD.co_quan_xa('UBND xã A') == ('UBND XÃ A', '')
+    assert DD.authority_lines('Ủy ban nhân dân phường Việt Yên') == ('ỦY BAN NHÂN DÂN', 'PHƯỜNG VIỆT YÊN')
+    assert DD.authority_lines('UBND xã A') == ('UBND XÃ A', '')
