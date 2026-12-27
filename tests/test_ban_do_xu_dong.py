@@ -103,7 +103,7 @@ def test_xu_dong_tu_thua_gom_theo_ten():
         _thua_xd(4, (106.08, 21.28), 400, chu='Nguyễn Văn A', dia_chi='Thôn Trại Đồi'),
         _thua_xd(5, (106.09, 21.29), 500, ghi_chu='BHK'),
     ]
-    kq = BD.xu_dong_tu_thua(thua)
+    kq = BD.field_name_of_parcel(thua)
     assert [e['ten'] for e in kq] == ['Đồng Cửa', 'xứ đồng Năm Sống']
     assert all(e['ranh'] is None for e in kq)
     # tâm có trọng số diện tích của nhóm Năm Sống (100 + 200 m²)
@@ -121,23 +121,23 @@ def test_xu_dong_tu_thua_chuan_hoa_hoa_thuong_va_tien_to():
         _thua_xd(6, (106.10, 21.30), 100, ghi_chu='Xứ đồng Bãi Cháy'),
         _thua_xd(7, (106.11, 21.31), 100, ghi_chu='Đồng Bãi Cháy'),
     ]
-    kq = BD.xu_dong_tu_thua(thua)
+    kq = BD.field_name_of_parcel(thua)
     assert len(kq) == 2
     assert kq[0]['ten'] == 'Xứ đồng Bãi Cháy' and kq[1]['ten'] == 'ĐỒNG THÓC'  # dạng viết thường gặp nhất; hòa thì xếp theo mã điểm
-    assert [e['ten'] for e in kq] == sorted([e['ten'] for e in kq], key=BD._khoa_xu_dong)
+    assert [e['ten'] for e in kq] == sorted([e['ten'] for e in kq], key=BD._field_key)
 
 
 def test_xu_dong_tu_thua_bo_thua_khong_tam_va_rong():
-    assert BD.xu_dong_tu_thua([]) == []
-    assert BD.xu_dong_tu_thua([{'so_thua': 1, 'ghi_chu': 'Đồng Cửa'}]) == []
-    assert BD.xu_dong_tu_thua(None) == []
+    assert BD.field_name_of_parcel([]) == []
+    assert BD.field_name_of_parcel([{'so_thua': 1, 'ghi_chu': 'Đồng Cửa'}]) == []
+    assert BD.field_name_of_parcel(None) == []
 
 
 def test_tim_xu_dong_khong_dau_va_trung():
     cac_to = [('25', [{'ten': 'Đồng Cửa', 'tam': (106.1, 21.23)}, {'ten': 'Đồng Thóc', 'tam': (106.2, 21.24)}]),
               ('25', [{'ten': 'ĐỒNG CỬA', 'tam': (106.3, 21.25)}]),
               ('11', [{'ten': 'Xứ đồng Cửa Làng', 'tam': (106.4, 21.26)}])]
-    kq = BD.tim_xu_dong(cac_to, 'dong cua')
+    kq = BD.search_field_names(cac_to, 'dong cua')
     assert [(e['ten'], e['to']) for e in kq] == [('Xứ đồng Cửa Làng', '11'), ('Đồng Cửa', '25')]
     assert kq[1]['tam'] == [106.1, 21.23]
-    assert BD.tim_xu_dong(cac_to, '') == []
+    assert BD.search_field_names(cac_to, '') == []
