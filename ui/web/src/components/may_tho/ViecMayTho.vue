@@ -10,7 +10,7 @@
 // chính người này xong / lỗi lúc đang ở tab khác → thông báo của trình duyệt. Trình duyệt không hỗ trợ / đã từ chối: không có công tắc.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { CAO_LOG_VIEC } from '../../kich-thuoc'
-import { SO_VIEC_GAN_NHAT } from '../../gioi-han'
+import { SO_VIEC_GAN_NHAT, SO_VIEC_MAY_THO_TAI } from '../../gioi-han'
 import { baoKhiXong, datBaoKhiXong } from '../../api/bao-he-thong'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -38,7 +38,6 @@ const nhatKy = ref<ViecTho | null>(null)
 const moNhatKy = computed({ get: () => !!nhatKy.value, set: (x: boolean) => { if (!x) nhatKy.value = null } })
 
 /** Đọc 100 việc mới nhất của địa bàn, giữ tối đa 30 việc thuộc `loai`. */
-const GIOI_HAN = 100
 let theo: ReturnType<typeof theoDoiHangViec> | null = null
 const dangMoTruoc = new Set<number>()
 function nhan(tatCa: ViecTho[]) {
@@ -64,7 +63,7 @@ watch(() => props.diaBanId, (id, cu) => {
   }
   const bo = theo
   theo = theoDoiHangViec(id, {
-    gioiHan: GIOI_HAN, nhan,
+    gioiHan: SO_VIEC_MAY_THO_TAI, nhan,
     loi: e => {
       loi.value = e instanceof LoiApi ? e.loi : chu('vmt.loi_doc_ds')
       dangTai.value = false
