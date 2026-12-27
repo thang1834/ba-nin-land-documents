@@ -848,7 +848,7 @@ class NguonMay:
                 wb = openpyxl.load_workbook(td['RA_SOAT'], read_only=True, data_only=True)
             except TD.LOI_XLSX:
                 continue
-            thon = TD._don_vi_cua_phien(p.name, TD._json(td['TONG_KET']), TD._json(td['MANIFEST']))
+            thon = TD._session_unit(p.name, TD._json(td['TONG_KET']), TD._json(td['MANIFEST']))
             try:
                 if TD.SHEET_RA_SOAT not in wb.sheetnames:
                     continue
