@@ -49,3 +49,37 @@ export function nhanCanhBaoGop(v: string | null | undefined): string {
     return chu('rsgb.cb_khong_xoa_ly_do', { id: m[1]!, ly_do: nhanLyDoKhongXoaRs(m[2]!) })
   return v
 }
+
+/** Câu kết quả + cảnh báo chia phiên máy chủ trả (#1046 đợt 84, routers/ra_soat_chia_gop.chia);
+ *  tên phiên/danh sách rút gọn giữ nguyên, câu lạ hiện nguyên văn. */
+export function nhanCauChia(v: string | null | undefined): string {
+  if (!v) return ''
+  const m = v.match(/^Đã chia phiên (.+) thành (\d+) phần — bấm Tải ZIP ở từng phần để lấy file gửi đi\.$/)
+  return m ? chu('rscp.da_chia', { phien: m[1]!, so: dinhDangSo(Number(m[2])) }) : v
+}
+export function nhanCanhBaoChia(v: string | null | undefined): string {
+  if (!v) return ''
+  const m = v.match(/^Máy chủ chưa có hồ sơ của (.+) — file ZIP vẫn có bảng nhưng thiếu ảnh các hồ sơ đó\.$/)
+  return m ? chu('rscp.cb_thieu_ho_so', { ds: m[1]! }) : v
+}
+
+/** Thông báo kết quả ghi gộp máy chủ trả (#1046 đợt 84, routers/ra_soat_chia_gop.ghi);
+ *  tên bảng giữ nguyên, số định dạng theo ngôn ngữ, phần lạ/câu lạ hiện nguyên văn. */
+export function nhanThongBaoGop(v: string | null | undefined): string {
+  if (!v) return ''
+  if (v === 'Không có gì phải ghi — bảng chính đã đủ.') return chu('rsgb.tb_khong_ghi')
+  const m = v.match(/^Đã gộp vào (.+): (.+)\.$/)
+  if (!m) return v
+  const phan: string[] = []
+  for (const p of m[2]!.split(', ')) {
+    let x: RegExpMatchArray | null
+    if ((x = p.match(/^sửa (\d+) ô của (\d+) dòng$/)))
+      phan.push(chu('rsgb.tb_sua', { o: dinhDangSo(Number(x[1])), dong: dinhDangSo(Number(x[2])) }))
+    else if ((x = p.match(/^thêm (\d+) dòng$/)))
+      phan.push(chu('rsgb.tb_them', { n: dinhDangSo(Number(x[1])) }))
+    else if ((x = p.match(/^xóa (\d+) dòng$/)))
+      phan.push(chu('rsgb.tb_xoa', { n: dinhDangSo(Number(x[1])) }))
+    else return v
+  }
+  return chu('rsgb.tb_da_gop', { bang: m[1]!, phan: phan.join(', ') })
+}

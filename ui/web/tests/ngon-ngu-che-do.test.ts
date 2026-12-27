@@ -19,12 +19,12 @@ import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_th
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCauChuaMayTho, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
-import { nhanCanhBaoGop, nhanLyDoBoQua } from '../src/components/ra_soat_ocr/nhan-gop'
+import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
 import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
-import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
+import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
 const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
@@ -774,6 +774,38 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Not deleting row AB 1#0: AB 1#0 is the waiting row of a record that failed OCR — Step 4 sets it to Removed when re-OCR runs; if not needed, set it to Removed.'])
     expect(nhanLoiGom('chưa có bảng ra_soat.xlsx trên máy chủ')).toBe('no ra_soat.xlsx table on the server yet')
     expect(nhanCanhBaoGop('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('câu chia phiên + thông báo gộp + cảnh báo sổ bàn giao theo ngôn ngữ (#1046 đợt 84)', () => {
+    const chia = 'Đã chia phiên ocr_Mo_Tho thành 3 phần — bấm Tải ZIP ở từng phần để lấy file gửi đi.'
+    const cbChia = 'Máy chủ chưa có hồ sơ của AB 1, AB 2 … (+5) — file ZIP vẫn có bảng nhưng thiếu ảnh các hồ sơ đó.'
+    const gop = ['Đã gộp vào ra_soat.xlsx: sửa 4493 ô của 12 dòng, thêm 2 dòng, xóa 1 dòng.',
+      'Đã gộp vào ra_soat.xlsx: thêm 2 dòng.', 'Không có gì phải ghi — bảng chính đã đủ.',
+      'Đã gộp vào ra_soat.xlsx: việc lạ.']
+    const so = ['Sổ bàn giao so_ban_giao.xlsx không đọc được (BadZipFile) — lấy bản trong ban_giao/sao_luu/ của địa bàn, hoặc đổi tên file hỏng rồi đánh dấu bàn giao lại',
+      'Sổ bàn giao so_ban_giao.xlsx không có sheet "Bàn giao" — lấy bản trong ban_giao/sao_luu/ của địa bàn',
+      'Sổ bàn giao so_ban_giao.xlsx thiếu cột Mã hồ sơ / Báo cáo — lấy bản trong ban_giao/sao_luu/ của địa bàn']
+    expect(nhanCauChia(chia)).toBe(chia)
+    expect(nhanCanhBaoChia(cbChia)).toBe(cbChia)
+    expect(gop.map(nhanThongBaoGop)).toEqual(['Đã gộp vào ra_soat.xlsx: sửa 4.493 ô của 12 dòng, thêm 2 dòng, xóa 1 dòng.', ...gop.slice(1)])
+    expect(so.map(nhanCanhBaoBanGiao)).toEqual(so)
+    expect(nhanCauChia('câu mới')).toBe('câu mới')
+    expect(nhanThongBaoGop('thông báo mới')).toBe('thông báo mới')
+    expect(nhanCanhBaoBanGiao('cảnh báo mới')).toBe('cảnh báo mới')
+    expect(nhanCauChia('')).toBe('')
+    expect(nhanCanhBaoChia(null)).toBe('')
+    expect(nhanThongBaoGop(undefined)).toBe('')
+    expect(nhanCanhBaoBanGiao(null)).toBe('')
+    datNgonNgu('en')
+    expect(nhanCauChia(chia)).toBe('Split session ocr_Mo_Tho into 3 parts — press Download ZIP on each part to get the file to send.')
+    expect(nhanCanhBaoChia(cbChia)).toBe('The server does not have the records for AB 1, AB 2 … (+5) yet — the ZIP still contains the table but is missing those records’ images.')
+    expect(gop.map(nhanThongBaoGop)).toEqual(['Merged into ra_soat.xlsx: edited 4,493 cells in 12 rows, added 2 rows, deleted 1 rows.',
+      'Merged into ra_soat.xlsx: added 2 rows.', 'Nothing to write — the main table is already complete.', gop[3]])
+    expect(so.map(nhanCanhBaoBanGiao)).toEqual([
+      'Handover log so_ban_giao.xlsx could not be read (BadZipFile) — take the copy in the area’s ban_giao/sao_luu/, or rename the broken file and mark the handover again',
+      'Handover log so_ban_giao.xlsx has no "Bàn giao" sheet — take the copy in the area’s ban_giao/sao_luu/',
+      'Handover log so_ban_giao.xlsx is missing the Record code / Report columns — take the copy in the area’s ban_giao/sao_luu/'])
+    expect(nhanCauChia('câu mới')).toBe('câu mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

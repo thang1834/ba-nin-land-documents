@@ -21,7 +21,7 @@ import type { TepChon } from '../../api/tai-len'
 import Uploader from '../chung/Uploader.vue'
 import { CHUA_SO_SANH, type NguonChiaGop } from './chia-gop-nguon'
 import { nhanLyDoKhongXoaRs, nhanTrangThaiRs } from './ra-soat'
-import { nhanCanhBaoGop, nhanLyDoBoQua } from './nhan-gop'
+import { nhanCanhBaoGop, nhanLyDoBoQua, nhanThongBaoGop } from './nhan-gop'
 import { CHINH, chonCua, conThieu, datHetThem, datHetXoa, GOC, layHetTheo, locO, tabDau, themKhong, thieuTheoTab, tomTatGhi, type BanNap, type Chon,
   type DongThem, type DongXoa, type KetQuaNap, type KetQuaSo, type LocO, type OGop, type TabGop } from './chia-gop'
 
@@ -120,7 +120,7 @@ const ghi = useHanhDong(async () => {
     return
   }
   hoiGhi.value = false
-  thongBao(r.thong_bao, 'success', 8)
+  thongBao(nhanThongBaoGop(r.thong_bao), 'success', 8)
   emit('xong')
   if (r.canh_bao.length) {                                // có dòng không xóa được: ở lại cho người dùng đọc
     canhBaoGhi.value = r.canh_bao
