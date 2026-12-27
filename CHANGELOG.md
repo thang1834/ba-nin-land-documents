@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 85 (#1046, 27/12/2026): câu lỗi + chú thích
+  kiểm tên hộp Thêm xã / phường và lỗi/cảnh báo/ghi chú
+  kiểm bảng thôn ở mục Thôn / TDP Quản trị địa bàn máy
+  chủ trả sang theo ngôn ngữ (26 khóa vi/en mới `tdb.loi_*`/
+  `tdb.ct_*`, `qtth.loi_*`/`qtth.cb_*`/`qtth.gc_*` +
+  `qtth.chu_*`; helper `nhanLoiThemDiaBan`/
+  `nhanChuThichThemDiaBan`/`nhanLoiThon`/`nhanCanhBaoThon`/
+  `nhanGhiChuThon` trong `quan-tri.ts`, nối vào
+  `HopThemDiaBan.vue`/`MucThon.vue`; tên thôn/xã, mã địa
+  bàn, tờ/danh sách giữ nguyên, số định dạng theo ngôn
+  ngữ, câu lạ hiện nguyên văn; không đổi API/hành vi).
 - I18n đợt 84 (#1046, 27/12/2026): câu kết quả +
   cảnh báo thiếu hồ sơ khi chia phiên Rà soát OCR,
   thông báo kết quả ghi gộp bảng trả về, và cảnh báo
