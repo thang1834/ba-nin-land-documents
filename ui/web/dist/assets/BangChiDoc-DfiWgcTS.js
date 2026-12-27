@@ -1,0 +1,1 @@
+import{Bo as e,Po as t,es as n}from"./index-Dhp5slg7.js";import{t as r}from"./BangDuLieu-B5ZPh6Bh.js";var i=e({__name:`BangChiDoc`,props:{cot:{},dong:{},cao:{default:0},tenCsv:{default:``},trong:{default:``}},setup(e){return(i,a)=>(n(),t(r,{cot:e.cot,dong:e.dong,cao:e.cao,"ten-csv":e.tenCsv,trong:e.trong},null,8,[`cot`,`dong`,`cao`,`ten-csv`,`trong`]))}});export{i as t};
