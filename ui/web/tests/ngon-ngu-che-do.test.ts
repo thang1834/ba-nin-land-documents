@@ -20,6 +20,7 @@ import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCauChuaMayTho, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
+import { nhanCauDayDrive, nhanCauHangLoat, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
 import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
@@ -669,6 +670,60 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Only the sender of this record or an administrator can undo a cancellation.',
       'Clean up photos cannot be undone.'])
     expect(nhanTenHoanTac('Xoay trang, Sửa mã')).toBe('Rotate page, Edit code')
+  })
+
+  it('câu + lý do hộp hàng loạt / đẩy Drive thẻ thửa theo ngôn ngữ (#1046 đợt 82)', () => {
+    const cau = ['Đã đổi 3 thửa (Trạng thái đơn = "đã kiểm, chưa ký")',
+      'Đã đổi 4493 thửa (Trạng thái đơn = "đã thu đơn", In lại = "chưa in"), bỏ qua 2 thửa',
+      'Đã đổi 1 thửa (In lại = "chưa đánh dấu")']
+    const lyDoHl = ['Không có thửa này trong địa bàn.', 'Đã đúng giá trị đã chọn — không cần đổi.']
+    const lyDoDiff = ['Phía CSDL không ghi TDP (thửa ngoài danh sách phân loại?) — không biết ghi file nào.',
+      'TDP Mỏ Thổ chưa có file sheet trạng thái trong ánh xạ — chưa đồng bộ.',
+      'Chưa cung cấp bản sao .xlsx của TDP Mỏ Thổ (--tep) để đối chiếu.',
+      'Không thấy thửa 262_289 ở sheet nguồn của TDP Mỏ Thổ.',
+      'Thửa 262_289 có 2 dòng nguồn (Đất ở dòng 5, Đất NN dòng 4493) — không đoán dòng nào.',
+      'Sheet Chi tiết không có cột Trạng thái — không biết ghi ô nào.',
+      "Giá trị phía CSDL 'lạ' ngoài danh mục cột Thông tin chủ.",
+      'Ô Chi tiết!O5 là công thức — không ghi đè.',
+      'Phía CSDL trống/chưa quy chủ — giữ giá trị sẵn có trên sheet, không xóa.',
+      "Phía CSDL xóa trắng nhưng ô sheet đã sửa tay từ lần đồng bộ trước (mốc 'đã thu đơn', nay 'bán') — DB thắng không áp cho lệnh xóa, giữ nguyên xử lý tay."]
+    const cauDay = ['Sheet TDP-Mo-Tho.xlsx đã khớp CSDL — không có ô nào cần ghi.',
+      'Đã đẩy 4493 ô lên sheet TDP-Mo-Tho.xlsx và kiểm chứng đạt.']
+    expect(cau.map(nhanCauHangLoat)).toEqual([cau[0],
+      'Đã đổi 4.493 thửa (Trạng thái đơn = "đã thu đơn", In lại = "chưa in"), bỏ qua 2 thửa', cau[2]])
+    expect(lyDoHl.map(nhanLyDoHangLoat)).toEqual(lyDoHl)
+    expect(lyDoDiff.map(nhanLyDoDiff)).toEqual([...lyDoDiff.slice(0, 4),
+      'Thửa 262_289 có 2 dòng nguồn (Đất ở dòng 5, Đất NN dòng 4.493) — không đoán dòng nào.',
+      ...lyDoDiff.slice(5)])
+    expect(cauDay.map(nhanCauDayDrive)).toEqual([cauDay[0],
+      'Đã đẩy 4.493 ô lên sheet TDP-Mo-Tho.xlsx và kiểm chứng đạt.'])
+    expect(nhanCauHangLoat('câu mới')).toBe('câu mới')
+    expect(nhanLyDoHangLoat('lý do mới')).toBe('lý do mới')
+    expect(nhanLyDoDiff('lý do mới')).toBe('lý do mới')
+    expect(nhanCauDayDrive('câu mới')).toBe('câu mới')
+    expect(nhanCauHangLoat('')).toBe('')
+    expect(nhanLyDoDiff(null)).toBe('')
+    expect(nhanCauDayDrive(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(cau.map(nhanCauHangLoat)).toEqual(['Changed 3 parcels (Application status = "checked, not signed")',
+      'Changed 4,493 parcels (Application status = "form collected", Reprint = "not printed"), skipped 2 parcels',
+      'Changed 1 parcels (Reprint = "not marked")'])
+    expect(lyDoHl.map(nhanLyDoHangLoat)).toEqual(['This parcel is not in the area.',
+      'Already the selected value — no change needed.'])
+    expect(lyDoDiff.map(nhanLyDoDiff)).toEqual([
+      'The database side has no hamlet recorded (parcel outside the classification list?) — unknown which file to write.',
+      'Hamlet Mỏ Thổ has no status sheet file in the mapping yet — not synced.',
+      'No .xlsx copy of hamlet Mỏ Thổ provided (--tep) to compare.',
+      'Parcel 262_289 not found in the source sheet of hamlet Mỏ Thổ.',
+      'Parcel 262_289 has 2 source rows (Đất ở row 5, Đất NN row 4,493) — not guessing which row.',
+      'Sheet Chi tiết has no Status column — unknown which cell to write.',
+      "Database value 'lạ' is outside the Owner info column list.",
+      'Cell Chi tiết!O5 is a formula — not overwriting.',
+      'Database side is empty/owner not assigned — keeping the existing sheet value, not deleting.',
+      "Database side cleared the value but the sheet cell was hand-edited since the last sync (mark 'đã thu đơn', now 'bán') — DB-wins does not apply to deletions, keeping the manual handling."])
+    expect(cauDay.map(nhanCauDayDrive)).toEqual([
+      'Sheet TDP-Mo-Tho.xlsx already matches the database — no cells to write.',
+      'Pushed 4,493 cells to sheet TDP-Mo-Tho.xlsx and verification passed.'])
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
