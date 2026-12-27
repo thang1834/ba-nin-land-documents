@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 79 (#1046, 27/12/2026): câu chưa có máy thợ
+  nhận việc + lý do 9router không sẵn sàng máy chủ/
+  máy thợ trả sang theo ngôn ngữ — máy thợ im hơn 10
+  phút, đăng ký Gmail khác, máy này chưa chạy máy thợ,
+  chưa có máy thợ nào (kèm câu bật máy thợ), chưa có
+  khóa/không kết nối được/HTTP/không kiểm được (10
+  khóa vi/en mới `vmt.chua_may_tho_*`/`vmt.router_*`,
+  helper `nhanCauChuaMayTho`/`nhanLyDoRouter`). Tên
+  máy/URL/tên khóa/lệnh giữ nguyên, câu lạ hiện nguyên
+  văn. #1046 giữ mở.
+
 - I18n đợt 78 (#1046, 27/12/2026): câu tiến độ việc
   máy chủ / máy thợ báo (`thong_bao`) sang theo ngôn
   ngữ — Máy chủ đang chạy Bước 1, dựng báo cáo Excel,
