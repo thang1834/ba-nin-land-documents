@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 76 (#1049, 27/12/2026): số dòng/mục khung chờ
+  (skeleton) JS còn lại — thang 3/4/5/6, mặc định 8, 10 và 12
+  ở KhungCho (mặc định, ô số/thanh tổng quan, ô lọc), các trang
+  truyền `:dong` và skeleton thẻ chụp/lịch sử/tiếp nhận còn viết
+  thẳng tại chỗ dùng, đã thành hằng số dùng chung đúng giá trị cũ
+  trong `ui/web/src/gioi-han.ts`; test `ui-token` khoá hằng số +
+  quét toàn `src` không còn số viết thẳng ở các chỗ đó. Không đổi
+  giao diện/API.
 - Token đợt 75 (#1049, 27/12/2026): giới hạn nhập liệu + số dòng
   ô chữ JS còn lại — độ dài mã ĐVHC (5), ghi chú bàn giao (300),
   kỳ báo cáo ngày (80), số máy OCR tối đa (8), workers OCR mặc

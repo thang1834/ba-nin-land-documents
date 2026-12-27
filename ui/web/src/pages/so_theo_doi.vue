@@ -30,7 +30,7 @@ import { trangThai } from '../api/trang-thai'
 import { capXaDangChon, web } from '../api/web'
 import { bieuTuong } from '../bieu-tuong'
 import { chu } from '../ngon-ngu'
-import { SO_MUC_LIET_KE } from '../gioi-han'
+import { DONG_CHO_12, SO_MUC_LIET_KE } from '../gioi-han'
 import EditableGrid, { type CotSua } from '../components/chung/EditableGrid.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
@@ -433,7 +433,7 @@ const moSheet = useHanhDong(async () => {
               color="warning" variant="subtle" />
     </HangDiaBanTt>
     <HopThongBao v-if="loi" :muc="loiMa === 'chua_co_so' ? 'warning' : 'error'" :cau="loi" />
-    <KhungCho v-else-if="!so && dangTai" loc :dong="12" :cau="chu('std.dang_doc')" />
+    <KhungCho v-else-if="!so && dangTai" loc :dong="DONG_CHO_12" :cau="chu('std.dang_doc')" />
 
     <template v-if="so">
       <UAlert v-if="so.canh_bao_cau_truc" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="so.canh_bao_cau_truc" />

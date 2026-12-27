@@ -1,4 +1,4 @@
-// Hằng số giới hạn hiển thị/nhập liệu JS dùng chung (#1049 đợt 73, 75): số mục
+// Hằng số giới hạn hiển thị/nhập liệu JS dùng chung (#1049 đợt 73, 75, 76): số mục
 // liệt kê tối đa trong thông báo/mô tả và số ký tự chép lỗi nhận số
 // trực tiếp, không đọc var() CSS, nên các số còn viết thẳng tại chỗ
 // dùng đã thành hằng số đúng giá trị cũ ở đây. Cắt chuỗi ngày ISO
@@ -31,3 +31,12 @@ export const DONG_GHI_CHU = 3
 export const DONG_NGAN = 2
 /** Số dòng ô điền nhanh nhập đơn. */
 export const DONG_DIEN_NHANH = 6
+
+/** Số dòng/mục khung chờ (skeleton) theo thang dùng chung: ít (chia sẻ/báo cáo ngắn, thẻ chụp, ô lọc) / hồ sơ / kỳ tiến độ / báo cáo ngày + ô số tổng quan / mặc định KhungCho + tiếp nhận / hướng dẫn / sổ theo dõi. */
+export const DONG_CHO_3 = 3
+export const DONG_CHO_4 = 4
+export const DONG_CHO_5 = 5
+export const DONG_CHO_6 = 6
+export const DONG_CHO_MAC_DINH = 8
+export const DONG_CHO_10 = 10
+export const DONG_CHO_12 = 12

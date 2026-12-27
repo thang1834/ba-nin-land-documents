@@ -21,6 +21,7 @@ import { moHopPhim, usePhimTrang } from '../api/phim-trang'
 import { PHIM_CHUNG_K, PHIM_HUONG_DAN } from '../api/bang-phim'
 import { thongBao } from '../api/thong-bao'
 import { chu } from '../ngon-ngu'
+import { DONG_CHO_10 } from '../gioi-han'
 import { bieuTuong } from '../bieu-tuong'
 import { trangThai } from '../api/trang-thai'
 import HopThongBao from '../components/chung/HopThongBao.vue'
@@ -217,7 +218,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
           </nav>
           <div ref="noiDungRef" class="gtdd-doc flex min-w-0 scroll-mt-16 flex-col gap-3 lg:scroll-mt-4">
             <HopThongBao v-if="loiHd" muc="error" :cau="loiHd" />
-            <KhungCho v-else-if="!muc.length" kieu="chu" :dong="10" :cau="chu('hd.dang_nap_huong_dan')" />
+            <KhungCho v-else-if="!muc.length" kieu="chu" :dong="DONG_CHO_10" :cau="chu('hd.dang_nap_huong_dan')" />
             <SafeMarkdown :nguon="noiDung" />
             <div v-if="chon !== TOAN_BO && muc.length" class="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--gtdd-vien)] pt-3">
               <UButton v-if="mucTruoc" :label="'← ' + tenNgan(mucTruoc)" color="neutral" variant="ghost" @click="chon = mucTruoc.khoa" />
@@ -305,7 +306,7 @@ watch(() => trangThai.lanDoiNguCanh, () => { void napCauHoi(); void napHuongDan(
                 </section>
               </template>
             </template>
-            <KhungCho v-else-if="!loi" kieu="chu" :dong="10" :cau="chu('hd.dang_nap_cau_hoi')" />
+            <KhungCho v-else-if="!loi" kieu="chu" :dong="DONG_CHO_10" :cau="chu('hd.dang_nap_cau_hoi')" />
           </div>
         </div>
       </template>

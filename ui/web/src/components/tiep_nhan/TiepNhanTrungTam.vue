@@ -16,6 +16,7 @@ import { ngheSuKien } from '../../api/trung-tam'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { DONG_CHO_MAC_DINH } from '../../gioi-han'
 import { NUT_CHAM } from '../chung/man-hep'
 import { chuThon } from '../chung/cap-don-vi'
 import CanhBaoTrung from '../chung/CanhBaoTrung.vue'
@@ -596,7 +597,7 @@ const nhanTrang = computed(() => {
           </div>
         </template>
         <div v-if="dangTai && !ds" class="flex flex-col gap-2 p-1" role="status" :aria-label="chu('tn.dang_doc_ho_so')">
-          <USkeleton v-for="i in 8" :key="i" class="h-11 w-full" />
+          <USkeleton v-for="i in DONG_CHO_MAC_DINH" :key="i" class="h-11 w-full" />
         </div>
         <p v-else-if="!dsHien.length && !cot.trung.length" class="dl-trong-chu">{{ ketQuaTim ? chu('tn.khong_ma_chua', { tu: tim.trim() }) : loc ? chu('tn.khong_con_nhom', { nhom: chu(TEN_NHOM[loc]).toLowerCase() }) : chu('tn.ngay_chua_ho_so') }}</p>
         <!-- 22/11/2026 (người dùng: "để vào 1 folder trùng đi"): hồ sơ Trùng mã nằm trong thư mục, bấm mở / đóng -->

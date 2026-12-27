@@ -7,6 +7,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu, dinhDangSo } from '../../ngon-ngu'
+import { DONG_CHO_4, DONG_CHO_6 } from '../../gioi-han'
 import KhungCho from '../chung/KhungCho.vue'
 import { hoSoCuaDong, tepHoSo, type HoSoDong } from './nguon'
 
@@ -82,7 +83,7 @@ function taiVe() {
     <template #body>
       <div class="flex flex-col gap-3">
         <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loi" />
-        <KhungCho v-else-if="!hs" kieu="chu" :dong="4" :cau="chu('xhs.dang_doc')" />
+        <KhungCho v-else-if="!hs" kieu="chu" :dong="DONG_CHO_4" :cau="chu('xhs.dang_doc')" />
         <UAlert v-else-if="!hs.tep.length" color="warning" variant="subtle" :icon="bieuTuong('warning')"
                 :description="chu('xhs.chua_co_pdf')" />
         <template v-else>
@@ -98,7 +99,7 @@ function taiVe() {
           </div>
           <UAlert v-if="loiTep[chon]" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loiTep[chon]" />
           <iframe v-else-if="urlHien" :key="chon" :src="urlHien" :title="tepHien?.ten" class="xhs-khung" />
-          <KhungCho v-else kieu="chu" :dong="6" :cau="chu('xhs.dang_tai_tep')" />
+          <KhungCho v-else kieu="chu" :dong="DONG_CHO_6" :cau="chu('xhs.dang_tai_tep')" />
         </template>
       </div>
     </template>
