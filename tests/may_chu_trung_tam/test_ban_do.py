@@ -48,8 +48,8 @@ def ban_do_gia(dia_ban_tam):
     cfg = dia_ban_tam
     cfg.luu_quy_doi_to(QUY_DOI_GIA)
     for ten in ('Nam Giả-Ở', 'Nam giả-NN', 'Xã Mới', 'Bắc Giả', 'Sau quy hoạch'):
-        BD.tao_bo(ten)
-    BD.dat_bo_chinh('xa_moi')
+        BD.create_set(ten)
+    BD.set_main_set('xa_moi')
     _ghi_to(cfg, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)])
     _ghi_to(cfg, 'xa_moi', 25, [_thua(3, 40, chu='')], xu_dong=[{'ten': 'Đồng Cửa Giả', 'tam': [106.1, 21.23], 'ranh': None}])
     _ghi_to(cfg, 'bac_gia', 1, [_thua(1, 0, chu=''), _thua(2, 20)])
@@ -162,7 +162,7 @@ def test_can_quy_chu_dien_thoai_nho_than_dong_goi(tren_may_chu, monkeypatch):
 
 def test_tim_chu_chi_muc_khop_ban_goc():
     """Chỉ mục tên chủ/xứ đồng đã bỏ dấu của tim-chu (dựng một lần theo mốc dữ liệu/bản vẽ) cho kết quả đúng như
-    BD.tim_theo_chu / BD.tim_xu_dong quét trực tiếp: thứ tự, tổng, chủ xác minh, thửa ngoài danh sách, khử trùng xứ
+    BD.search_by_owner / BD.search_field_names quét trực tiếp: thứ tự, tổng, chủ xác minh, thửa ngoài danh sách, khử trùng xứ
     đồng lấy mục đầu trong số mục khớp (không phải mục đầu tuyệt đối)."""
     gd1 = {f'{200 + i // 50}_{i % 50 + 1}': {'Tên chủ': f'Nguyễn Văn {i}', 'Thông tin chủ': '', 'Mã loại đất': 'LUC',
                                               'Diện tích': 500, 'TDP': 'Mỏ Thổ'} for i in range(300)}
@@ -172,17 +172,17 @@ def test_tim_chu_chi_muc_khop_ban_goc():
     muc = BDT._chi_muc_tim(9, dl)
     assert BDT._chi_muc_tim(9, dl) is muc                       # nhớ theo mốc: lượt hai không dựng lại
     for q in ('nguyen van 12', 'nguyen', '', 'chu xac minh', 'ngoai danh sach', 'khong co ai nay'):
-        assert BDT._tim_trong_chi_muc(muc, q) == BD.tim_theo_chu(gd1, cn, q, BDT.TIM_CHU_TOI_DA), q
+        assert BDT._tim_trong_chi_muc(muc, q) == BD.search_by_owner(gd1, cn, q, BDT.TIM_CHU_TOI_DA), q
     cac_to = [('25', [{'ten': 'Đồng Cửa', 'tam': [1, 2]}, {'ten': 'Xứ Cửa', 'tam': [3, 4]}]),
               ('1', [{'ten': 'Xứ đồng Bãi Cháy', 'tam': [5, 6]}])]
     muc_xd = BDT._chi_muc_xu_dong(cac_to)
     for q in ('dong cua', 'xu cua', 'cua', 'bai chay', ''):
-        assert BDT._tim_xu_dong_chi_muc(muc_xd, q) == BD.tim_xu_dong(cac_to, q), q
+        assert BDT._tim_xu_dong_chi_muc(muc_xd, q) == BD.search_field_names(cac_to, q), q
 
 
 def test_tim_chu_chi_muc_tu_khop_ban_goc_va_fallback():
     """Chỉ mục từ của tim-chu (#1221/#1235): từ truy vấn là chuỗi con của một từ riêng trong tên bỏ dấu — kết quả phải
-    đúng BD.tim_theo_chu / BD.tim_xu_dong cả khi tên lặp từ, truy vấn lặp từ, khớp một phần từ, tên rỗng; từ riêng quá
+    đúng BD.search_by_owner / BD.search_field_names cả khi tên lặp từ, truy vấn lặp từ, khớp một phần từ, tên rỗng; từ riêng quá
     nhiều (tên tự do không lặp) thì chỉ mục từ là None và quét thẳng, kết quả vẫn khớp đường gốc."""
     gd1 = {'1_1': {'Tên chủ': 'Nguyễn Nguyễn Văn', 'Thông tin chủ': 'Văn Văn', 'Mã loại đất': 'ONT', 'Diện tích': 1},
            '1_2': {'Tên chủ': '', 'Thông tin chủ': '', 'Mã loại đất': '', 'Diện tích': ''},
@@ -193,13 +193,13 @@ def test_tim_chu_chi_muc_tu_khop_ban_goc_va_fallback():
     ds, chi_tu = BDT._chi_muc_tim(9, dl)
     assert chi_tu is not None and chi_tu['nguyen'] == [0, 3]        # tên lặp từ: mục chỉ vào danh sách vị trí một lần
     for q in ('nguyen', 'nguyen nguyen', 'guy', 'van an', '(nam)', '2', 'khong co', ''):
-        assert BDT._tim_trong_chi_muc((ds, chi_tu), q) == BD.tim_theo_chu(gd1, {}, q, BDT.TIM_CHU_TOI_DA), q
+        assert BDT._tim_trong_chi_muc((ds, chi_tu), q) == BD.search_by_owner(gd1, {}, q, BDT.TIM_CHU_TOI_DA), q
     cac_to = [('1', [{'ten': 'Đồng Đồng Cửa', 'tam': [1, 2]}, {'ten': 'Đồng Cửa', 'tam': [3, 4]}]),
               ('2', [{'ten': 'Bãi Cửa Cửa', 'tam': [5, 6]}])]
     muc_xd = BDT._chi_muc_xu_dong(cac_to)
     assert muc_xd[1] is not None
     for q in ('dong cua', 'cua cua', 'ua', 'bai', 'khong co', ''):
-        assert BDT._tim_xu_dong_chi_muc(muc_xd, q) == BD.tim_xu_dong(cac_to, q), q
+        assert BDT._tim_xu_dong_chi_muc(muc_xd, q) == BD.search_field_names(cac_to, q), q
     # fallback: 400 thửa × 3 từ riêng không lặp = 1.200 từ riêng > trần max(1024, 400//2) → quét thẳng
     gd1_la = {f'{i // 50 + 1}_{i % 50 + 1}': {'Tên chủ': f'Ten{i} Dem{i} Ho{i}', 'Thông tin chủ': '',
                                                'Mã loại đất': '', 'Diện tích': ''} for i in range(400)}
@@ -208,11 +208,11 @@ def test_tim_chu_chi_muc_tu_khop_ban_goc_va_fallback():
     ds_la, chi_tu_la = BDT._chi_muc_tim(9, dl_la)
     assert chi_tu_la is None
     for q in ('ten12', 'dem7 ho7', 'khong co', ''):
-        assert BDT._tim_trong_chi_muc((ds_la, chi_tu_la), q) == BD.tim_theo_chu(gd1_la, {}, q, BDT.TIM_CHU_TOI_DA), q
+        assert BDT._tim_trong_chi_muc((ds_la, chi_tu_la), q) == BD.search_by_owner(gd1_la, {}, q, BDT.TIM_CHU_TOI_DA), q
 
 
 def test_do_tim_chu_duong_do_khop_ban_goc(monkeypatch):
-    """Đường đo baseline tim-chu (#1340, do_tim_chu.py) khóa với BD.tim_theo_chu / BD.tim_xu_dong trên chỉ mục tổng hợp
+    """Đường đo baseline tim-chu (#1340, do_tim_chu.py) khóa với BD.search_by_owner / BD.search_field_names trên chỉ mục tổng hợp
     cỡ S: _do_co tự khẳng định khớp mọi truy vấn cố định; lượt ấm thứ hai không dựng lại chỉ mục (đếm bằng counter
     qua _chi_muc_tim trả cùng đối tượng) và không đọc tờ nào."""
     from .do_tim_chu import TRUY_VAN, _do_co, _du_lieu
@@ -373,7 +373,7 @@ def test_day_lai_chi_tai_to_doi_bo_va_to_bo_di_bi_xoa(tren_may_chu, ban_do_gia, 
     assert any('tải 0 tờ' in s and '6 tờ không đổi' in s for s in da_in), da_in
     _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0, chu='Chủ Bản Vẽ Mới')])
     (ban_do_gia.thu_muc_bo_ban_do('bac_gia')['JSON'] / '1.json').unlink()
-    BD.xoa_bo('nam_gia_nn')
+    BD.delete_set('nam_gia_nn')
     da_in = _day(may_khach, admin, tmp_path)
     assert any('tải 1 tờ' in s for s in da_in), da_in
     tq = get('tong-quan')
@@ -886,7 +886,7 @@ def test_day_len_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(tren_may_chu, ban_do_g
         ('25_2', 'Tên chủ', '', 'Chủ Từ Máy Chủ', 'Máy chủ trung tâm · sua', 'p1')]
     assert all(d['Thời điểm'] for d in moi)
     # file phân loại Bước 1 (Bước 1/2/3 trên máy đọc file này) có tên vừa quy trên máy chủ
-    gd1 = BD.nap_gd1(ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'] / ban_do_gia.PHAN_LOAI_FILE)
+    gd1 = BD.load_step1(ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'] / ban_do_gia.PHAN_LOAI_FILE)
     assert gd1['25_2']['Tên chủ'] == 'Chủ Từ Máy Chủ' and gd1['1_1']['Ghi chú'] == 'ghi chú máy chủ'
     # kéo lại: không thêm dòng; máy chủ vẫn hiện đúng sau lần đẩy kèm các dòng vừa kéo
     da_in = _day(may_khach, admin, tmp_path)
@@ -911,7 +911,7 @@ def test_day_len_keo_quy_chu_file_dang_mo(tren_may_chu, ban_do_gia, tmp_path, ma
     assert any(d['Mới'] == 'Tên Chờ Ghi' for d in QC.doc_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY))
     monkeypatch.setattr(QC, 'ap_dung', ap)
     f = ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'] / ban_do_gia.PHAN_LOAI_FILE
-    assert QC.ap_dung(f, ban_do_gia.BAN_DO_NHAT_KY)['o'] and BD.nap_gd1(f)['25_2']['Tên chủ'] == 'Tên Chờ Ghi'
+    assert QC.ap_dung(f, ban_do_gia.BAN_DO_NHAT_KY)['o'] and BD.load_step1(f)['25_2']['Tên chủ'] == 'Tên Chờ Ghi'
 
 
 def test_dong_nhat_ky_tu_may_chu():

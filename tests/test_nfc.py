@@ -214,7 +214,7 @@ def test_tracker_io_so_nfd(tmp_path):
 
 def test_ban_do_cap_nhat_tdp_bo_nfd(tmp_path, dia_ban_tam):
     from core import ban_do as BD
-    assert BD.trang_thai(None, {'Xác minh chủ': nfd('Đã xác minh')}) == 'Đã xác minh'
+    assert BD.parcel_status(None, {'Xác minh chủ': nfd('Đã xác minh')}) == 'Đã xác minh'
     # Bước 1 nhiều TDP: TDP đang chọn gõ dấu rời / khác hoa thường vẫn là TDP đó
     a = {'81_1': {'Mã tờ-thửa': '81_1', 'Số tờ bản đồ': '81', 'Số thứ tự thửa đất': '1', 'Tên chủ': 'A', 'Mã loại đất': 'ODT', 'Diện tích': '100'}}
     b = {'81_1': {**a['81_1'], 'Tên chủ': 'Bà B'}}
@@ -223,25 +223,25 @@ def test_ban_do_cap_nhat_tdp_bo_nfd(tmp_path, dia_ban_tam):
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = 'Đất ở - Có chủ'
-        ws.append([''] * len(BD.GD1_COT))
-        ws.append(BD.GD1_COT)
+        ws.append([''] * len(BD.STEP1_COLUMNS))
+        ws.append(BD.STEP1_COLUMNS)
         for r in recs.values():
-            ws.append([r.get(c, '') for c in BD.GD1_COT])
+            ws.append([r.get(c, '') for c in BD.STEP1_COLUMNS])
         wb.save(tmp_path / ten)
         return tmp_path / ten
     cac = [('Bích Động', ghi('a.xlsx', a)), ('Dục Quang', ghi('b.xlsx', b))]
-    g = BD.nap_gd1_theo_tdp(cac, nfd('dục quang'))
+    g = BD.load_step1_by_tdp(cac, nfd('dục quang'))
     assert g['81_1']['TDP'] == 'Dục Quang' and g['81_1']['Tên chủ'] == 'Bà B' and g['81_1']['Trùng TDP'] == 'Bích Động'
-    assert not BD.ngoai_pham_vi(g['81_1'], nfd('DỤC QUANG')) and BD.ngoai_pham_vi(g['81_1'], 'Bích Động')
+    assert not BD.out_of_scope(g['81_1'], nfd('DỤC QUANG')) and BD.out_of_scope(g['81_1'], 'Bích Động')
     # bộ bản đồ: tên lưu NFC gọn khoảng trắng, trùng tên xét không phân biệt cách gõ dấu / hoa thường
-    ma, cfg = BD.tao_bo(nfd('Sau  quy hoạch'))
+    ma, cfg = BD.create_set(nfd('Sau  quy hoạch'))
     assert cfg['bo'][ma]['ten'] == 'Sau quy hoạch'
     with pytest.raises(ValueError):
-        BD.tao_bo(nfd('SAU QUY HOẠCH'))
-    assert BD.doi_bo(ma, ten=nfd(' Sau quy  hoạch 2026 '))['bo'][ma]['ten'] == 'Sau quy hoạch 2026'
-    assert BD._khac_nhau({'chu': nfd('Phạm Văn Sắc'), 'ma_loai_dat': 'ODT', 'dien_tich_tinh': 10.0},
+        BD.create_set(nfd('SAU QUY HOẠCH'))
+    assert BD.update_set(ma, ten=nfd(' Sau quy  hoạch 2026 '))['bo'][ma]['ten'] == 'Sau quy hoạch 2026'
+    assert BD._differs({'chu': nfd('Phạm Văn Sắc'), 'ma_loai_dat': 'ODT', 'dien_tich_tinh': 10.0},
                          {'chu': 'PHẠM VĂN  SẮC', 'ma_loai_dat': 'ODT', 'dien_tich_tinh': 10.0}) == []
-    assert BD._khac_nhau({'chu': 'A', 'ma_loai_dat': 'ODT'}, {'chu': 'B', 'ma_loai_dat': 'ODT'}) == ['chủ "B" → "A"']
+    assert BD._differs({'chu': 'A', 'ma_loai_dat': 'ODT'}, {'chu': 'B', 'ma_loai_dat': 'ODT'}) == ['chủ "B" → "A"']
 
 
 def test_ra_soat_core_va_commands_nfd(dia_ban_tam):

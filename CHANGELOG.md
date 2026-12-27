@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 157 (#1045, 27/12/2026): đổi identifier cấp
+  module của `ui/core/ban_do.py` sang tiếng Anh (`map_sets`,
+  `create_set`, `load_step1`, `merge_parcels`, `parcel_status`,
+  `search_by_owner`, `read_result`…) và cập nhật mọi caller
+  (`trung_tam/`, `ui/core/`, `scripts/`, test, bảng ca Rust).
+  Giữ nguyên khóa JSON/API/DB (`ma_to_thua`, `trang_thai`,
+  `to_doi_thua`), tên route Rust `tim_theo_chu`, chuỗi hiển thị.
+
 - Token đợt 78 (#1049, 27/12/2026): giới hạn lô/danh sách + đệm
   khung JS còn lại — lô sha256 hỏi tệp thiếu (500), số việc máy
   thợ tải mỗi lần (100), ký tự ngữ cảnh trích đoạn hỏi đáp (40),

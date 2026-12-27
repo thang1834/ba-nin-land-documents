@@ -128,8 +128,8 @@ def test_day_len_giu_bo_lam_tren_web(tren_may_chu, ban_do_gia, tmp_path, may_kha
     assert may_khach.put(f'{url}/bo', headers=admin, json={'ma': 'bac_gia', 'ten': 'Bắc Giả sửa'}).status_code == 200
     assert may_khach.delete(f'{url}/bo', headers=admin, params={'ma': 'nam_gia_nn'}).status_code == 200
     assert may_khach.put(f'{url}/bo-chinh', headers=admin, json={'ma': 'nam_gia_o'}).status_code == 200
-    BD.doi_bo('xa_moi', ten='Xã Mới máy')                          # máy quản trị sửa bộ web không đụng
-    BD.tao_bo('Bộ Máy Mới')                                          # và thêm bộ mới
+    BD.update_set('xa_moi', ten='Xã Mới máy')                          # máy quản trị sửa bộ web không đụng
+    BD.create_set('Bộ Máy Mới')                                          # và thêm bộ mới
 
     da_in = _day(may_khach, admin, tmp_path)
     giu = [s for s in da_in if s.startswith('• bản đồ — bộ')]

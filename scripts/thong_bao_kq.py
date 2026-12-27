@@ -154,13 +154,13 @@ def loai_dat_buoc_1():
     try:
         _core()
         from core import ban_do as BD, paths
-        step1 = BD.nap_gd1_theo_tdp([(tdp, BD.duong_dan_gd1(ds[0])) for tdp, ds in paths.list_tdp(ca_chua_gan=True).items()])
+        step1 = BD.load_step1_by_tdp([(tdp, BD.step1_path(ds[0])) for tdp, ds in paths.list_tdp(ca_chua_gan=True).items()])
     except Exception:  # noqa: BLE001 — thiếu / hỏng file Bước 1 chỉ làm mất phần điền thêm, không làm hỏng thông báo
         return lambda sheet, parcel: ''
 
     def lookup(sheet, parcel):
         sheet, parcel = _text(sheet).strip(), _text(parcel).strip()
-        return str((step1.get(BD.ma_to_thua(sheet, parcel)) or {}).get('Mã loại đất') or '') if sheet and parcel else ''
+        return str((step1.get(BD.parcel_key(sheet, parcel)) or {}).get('Mã loại đất') or '') if sheet and parcel else ''
     return lookup
 
 
