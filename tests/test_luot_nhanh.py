@@ -36,6 +36,14 @@ def test_file_luot_nhanh_con_ton_tai():
     assert not (set(flat) & shard_mod.KHOA_DOCS_WORKFLOW)
     loads = [sum(shard_mod._trong_so(TESTS.parent / f) for f in s_) for s_ in shards]
     assert max(loads) <= min(loads) * 1.5, loads
+    # Kiểm #782 startup failure: job.if không đọc được matrix — subset chỉ shard 1
+    # phải bằng matrix động theo inputs, không điều kiện matrix ở job.if
+    kiem = (TESTS.parent / '.github' / 'workflows' / 'kiem.yml').read_text(encoding='utf-8')
+    assert "shard: ${{ fromJSON(inputs.duong_dan_test == '' && '[1,2,3]' || '[1]') }}" in kiem
+    for dong in kiem.splitlines():
+        if dong.strip().startswith('if:') and 'matrix.' in dong:
+            # chỉ step.if (thụt sâu hơn job.if 4 khoảng trắng) mới được đọc matrix
+            assert len(dong) - len(dong.lstrip()) > 4, dong
 
 
 @pytest.mark.skipif(not os.environ.get(BIEN_NHOM), reason=f'chỉ chạy trong tiến trình con của test_loadgroup_moi_file_mot_nhom ({BIEN_NHOM})')

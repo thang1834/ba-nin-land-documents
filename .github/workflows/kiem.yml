@@ -59,11 +59,13 @@ jobs:
     # Chia file cân bằng ước lượng ở scripts/ci/chon_shard_pytest.py; 107 hàm
     # khoá docs/workflow không chạy ở đây nữa (Kiểm nhanh lo). Subset chỉ shard 1.
     name: pytest shard ${{ matrix.shard }}/3
-    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (inputs.duong_dan_test == '' || matrix.shard == 1)
+    # job.if KHÔNG đọc được matrix (startup failure Kiểm #782): subset chỉ shard 1
+    # bằng matrix động theo inputs — trống = [1,2,3], subset = [1]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: ${{ fromJSON(inputs.duong_dan_test == '' && '[1,2,3]' || '[1]') }}
     runs-on: windows-latest
     # 150 phút (28/11/2026): từ khi có nhị phân Rust (PC-4) các ca so hai bản chạy thật — bước pytest một mình 60–90 phút trên máy chạy riêng
     # (lượt 28/11 bị cắt ở trần 75 phút cũ sau 14 phút dựng Rust + 60 phút pytest) + dựng cả workspace Rust khi thư mục dựng trống 15–25 phút
