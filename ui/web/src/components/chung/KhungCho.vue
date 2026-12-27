@@ -5,7 +5,7 @@
 // kho…") hiện nhỏ bên dưới và là tên đọc cho trình đọc màn hình.
 import { computed } from 'vue'
 import { chu } from '../../ngon-ngu'
-import { DONG_CHO_3, DONG_CHO_4, DONG_CHO_6, DONG_CHO_MAC_DINH } from '../../gioi-han'
+import { DONG_CHO_3, DONG_CHO_4, DONG_CHO_6, DONG_CHO_MAC_DINH, RONG_CHO_CHU_BUOC, RONG_CHO_CHU_NEN, RONG_CHO_CHU_VONG } from '../../gioi-han'
 
 const props = withDefaults(defineProps<{ kieu?: 'bang' | 'tong-quan' | 'chia' | 'chu' | 'form'; dong?: number; cau?: string; loc?: boolean }>(),
   { kieu: 'bang', dong: DONG_CHO_MAC_DINH, loc: false })
@@ -43,7 +43,7 @@ const cauHien = computed(() => props.cau ?? chu('chung.dang_tai'))
 
     <div v-else-if="kieu === 'chu'" class="flex max-w-3xl flex-col gap-3">
       <USkeleton class="h-7 w-72" />
-      <USkeleton v-for="i in dong" :key="i" class="h-4" :style="{ width: `${100 - (i % 3) * 12}%` }" />
+      <USkeleton v-for="i in dong" :key="i" class="h-4" :style="{ width: `${RONG_CHO_CHU_NEN - (i % RONG_CHO_CHU_VONG) * RONG_CHO_CHU_BUOC}%` }" />
     </div>
 
     <div v-else-if="kieu === 'form'" class="flex flex-col gap-4">
