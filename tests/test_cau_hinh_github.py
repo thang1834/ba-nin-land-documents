@@ -351,6 +351,16 @@ def test_giay_phep_apachenc_khoa_metadata():
     assert "ApacheNC-1.0" in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
+def test_codeql_chi_chay_tuan_va_tay():
+    # #1347 (Walter 25/12/2026): CodeQL không chạy mỗi PR/merge.
+    cfg = _doc(".github/workflows/codeql.yml")
+    assert set(_kich_hoat(cfg)) == {"schedule", "workflow_dispatch"}
+    job = cfg["jobs"]["phan-tich"]
+    assert job["permissions"]["security-events"] == "write"
+    assert job["strategy"]["matrix"]["language"] == [
+        "actions", "csharp", "javascript-typescript", "python", "rust"]
+
+
 def test_cap_nhat_branch_chi_pr_da_xanh():
     # #1347 (27/12/2026): chỉ cập nhật PR đã xanh Kiểm nhanh (sắp gộp);
     # PR parked/đỏ/đang chạy không bị cập nhật mỗi lần main tiến gây cascade.
