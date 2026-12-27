@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 84 (#1046, 27/12/2026): câu kết quả +
+  cảnh báo thiếu hồ sơ khi chia phiên Rà soát OCR,
+  thông báo kết quả ghi gộp bảng trả về, và cảnh báo
+  sổ bàn giao hỏng ở trang Tiến độ máy chủ trả sang
+  theo ngôn ngữ (11 khóa vi/en mới `rscp.da_chia`/
+  `rscp.cb_thieu_ho_so`, `rsgb.tb_*`, `td.cb_so_*` +
+  `td.goi_y_sao_luu_so`; helper `nhanCauChia`/
+  `nhanCanhBaoChia`/`nhanThongBaoGop` trong
+  `nhan-gop.ts`, `nhanCanhBaoBanGiao` trong
+  `nhan-tien-do.ts`; tên phiên/bảng/file/sheet, danh
+  sách rút gọn, loại lỗi giữ nguyên, câu lạ hiện
+  nguyên văn, số định dạng theo ngôn ngữ). Không đổi
+  API/dữ liệu/hành vi chia/gộp/bàn giao.
 - Token đợt 79 (#1049, 27/12/2026): rà soát cuối hằng số JS còn
   sót — số điểm bao lồi tối đa khi vét tứ giác thẻ chụp (90, hằng
   số tại chỗ `MAX_HULL_POINTS` theo mẫu hằng số thuật toán
