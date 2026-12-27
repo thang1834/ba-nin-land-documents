@@ -17,6 +17,7 @@ import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoi
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
+import { nhanCauChuaMayTho, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
@@ -537,6 +538,42 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'The machine running this job lost contact for too long — the job is back in the queue and will restart from the beginning.',
       'The worker stopped midway (service restart) — the job is back in the queue and will restart from the beginning.'])
     expect(nhanThongBaoViec('câu lỗi thử lại mới')).toBe('câu lỗi thử lại mới')
+  })
+
+  it('câu chưa có máy thợ + lý do 9router theo ngôn ngữ (#1046 đợt 79)', () => {
+    const bat = 'mở PowerShell ở thư mục dự án trên máy này, chạy python -X utf8 -m trung_tam.tho cai-tu-chay '
+      + '--may-chu <địa chỉ máy chủ> (lần đầu chạy dang-ky trước — docs/may-chu-trung-tam.md mục Máy thợ)'
+    const cau = [`Máy thợ trên máy này (MAY1) không hỏi việc hơn 10 phút — bật lại: ${bat}.`,
+      'Máy thợ trên máy này (MAY1) đăng ký bằng Gmail khác — việc này chỉ chạy bằng máy thợ của chính bạn: trên máy này '
+      + 'chạy python -X utf8 -m trung_tam.tho dang-ky --may-chu <địa chỉ máy chủ> (lấy Gmail đang đăng nhập app) rồi '
+      + 'python -X utf8 -m trung_tam.tho cai-tu-chay --may-chu <địa chỉ máy chủ> để máy thợ chạy bằng khóa mới.',
+      `Máy này (MAY1) chưa chạy máy thợ — ${bat}.`, `Bạn chưa có máy thợ nào đang chạy — ${bat}.`]
+    const lyDo = ['chưa có khóa NINE_ROUTER_KEY / GEMINI_KEY', 'không kết nối được http://localhost:20128/v1',
+      'http://localhost:20128/v1 trả HTTP 401 — khóa sai hoặc không có quyền',
+      'http://localhost:20128/v1 trả HTTP 500; không kiểm được (TimeoutError)']
+    expect(cau.map(nhanCauChuaMayTho)).toEqual(cau)
+    expect(lyDo.map(nhanLyDoRouter)).toEqual(lyDo)
+    expect(nhanCauChuaMayTho('câu mới')).toBe('câu mới')
+    expect(nhanLyDoRouter('lý do mới')).toBe('lý do mới')
+    expect(nhanCauChuaMayTho('')).toBe('')
+    expect(nhanLyDoRouter(null)).toBe('')
+    datNgonNgu('en')
+    const batEn = 'open PowerShell in the project folder on this machine and run python -X utf8 -m trung_tam.tho '
+      + 'cai-tu-chay --may-chu <server address> (run dang-ky first the first time — docs/may-chu-trung-tam.md, '
+      + 'Worker machine section)'
+    expect(cau.map(nhanCauChuaMayTho)).toEqual([
+      `The worker machine on this computer (MAY1) has not asked for jobs for over 10 minutes — start it again: ${batEn}.`,
+      'The worker machine on this computer (MAY1) is registered with a different Gmail account — this job only runs '
+      + 'on your own worker machine: on this computer run python -X utf8 -m trung_tam.tho dang-ky --may-chu '
+      + '<server address> (using the Gmail account signed in to the app), then python -X utf8 -m trung_tam.tho '
+      + 'cai-tu-chay --may-chu <server address> so the worker runs with the new key.',
+      `This computer (MAY1) is not running a worker machine yet — ${batEn}.`,
+      `You have no worker machine running yet — ${batEn}.`])
+    expect(lyDo.map(nhanLyDoRouter)).toEqual(['no key yet: NINE_ROUTER_KEY / GEMINI_KEY',
+      'cannot connect to http://localhost:20128/v1',
+      'http://localhost:20128/v1 returned HTTP 401 — wrong key or no permission',
+      'http://localhost:20128/v1 returned HTTP 500; could not check (TimeoutError)'])
+    expect(nhanCauChuaMayTho('câu mới')).toBe('câu mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

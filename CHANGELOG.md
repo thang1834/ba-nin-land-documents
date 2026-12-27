@@ -18,6 +18,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 79 (#1046, 27/12/2026): câu chưa có máy thợ
+  nhận việc + lý do 9router không sẵn sàng máy chủ/
+  máy thợ trả sang theo ngôn ngữ — máy thợ im hơn 10
+  phút, đăng ký Gmail khác, máy này chưa chạy máy thợ,
+  chưa có máy thợ nào (kèm câu bật máy thợ), chưa có
+  khóa/không kết nối được/HTTP/không kiểm được (10
+  khóa vi/en mới `vmt.chua_may_tho_*`/`vmt.router_*`,
+  helper `nhanCauChuaMayTho`/`nhanLyDoRouter`). Tên
+  máy/URL/tên khóa/lệnh giữ nguyên, câu lạ hiện nguyên
+  văn. #1046 giữ mở.
+
 - Token đợt 77 (#1049, 27/12/2026): thời gian thông báo + thử
   lại/đồng bộ JS còn lại — thời gian/số thông báo nổi tối đa
   (5000 ms, 5/2), giây hiện thông báo mặc định/dài/ngắn (5/8/4),

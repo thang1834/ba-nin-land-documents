@@ -9,6 +9,7 @@ import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
 import { nhanThongBaoViec } from './nhan-viec'
+import { nhanLyDoRouter } from './nhan-may-tho'
 
 export { nhanThongBaoViec } from './nhan-viec'
 import { SO_VIEC_GAN_NHAT } from '../../gioi-han'
@@ -159,7 +160,7 @@ export function cau9Router(m: MayThoCuaToi | null): string {
   const tren = m.may_nay ? chu('vmt.tren_may_nay') : chu('vmt.tren_may_tho', { ten: m.ten })
   if (!m.llm) return chu('vmt.router_chua_bao', { tren })
   return m.llm.ok ? chu('vmt.router_san_sang', { tren })
-    : chu('vmt.router_khong_ket_noi', { tren, ly_do: m.llm.ly_do ? ` (${m.llm.ly_do})` : '' })
+    : chu('vmt.router_khong_ket_noi', { tren, ly_do: m.llm.ly_do ? ` (${nhanLyDoRouter(m.llm.ly_do)})` : '' })
 }
 /** Câu "Máy thợ nhận việc: …" cho trang Chạy bước OCR / Đổi tên của quản trị viên. */
 export function cauMayDich(t: TinhTrangMayTho | null, tenMay: string): string {
