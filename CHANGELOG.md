@@ -28,6 +28,17 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   `ui/web/src/thoi-gian.ts` + `gioi-han.ts` + `kich-thuoc.ts`;
   test `ui-token` khoá hằng số + quét toàn `src` không còn số
   viết thẳng ở các chỗ đó. Không đổi giao diện/API.
+- I18n đợt 78 (#1046, 27/12/2026): câu tiến độ việc
+  máy chủ / máy thợ báo (`thong_bao`) sang theo ngôn
+  ngữ — Máy chủ đang chạy Bước 1, dựng báo cáo Excel,
+  lấy hồ sơ GCN/GT từ kho, OCR/kéo hồ sơ, tải vùng
+  tạm, chạy Bước 4/script, đẩy kết quả/dữ liệu, đọc
+  mã/đổi tên/gửi kế hoạch và câu việc về hàng đợi
+  (16 khóa vi/en mới `vmt.tb_*`, helper
+  `nhanThongBaoViec`). Tên script giữ nguyên, số định
+  dạng theo ngôn ngữ, câu lạ hiện nguyên văn; hiện ở
+  bảng việc, nhật ký việc, khung Bước 1 và câu xuất
+  báo cáo. #1046 giữ mở.
 
 - I18n đợt 77 (#1046, 27/12/2026): ô số + gợi ý + câu
   tình trạng Bước 4 OCR máy chủ trả sang theo ngôn ngữ

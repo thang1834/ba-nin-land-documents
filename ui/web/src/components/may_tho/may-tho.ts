@@ -8,6 +8,9 @@ import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
+import { nhanThongBaoViec } from './nhan-viec'
+
+export { nhanThongBaoViec } from './nhan-viec'
 import { SO_VIEC_GAN_NHAT } from '../../gioi-han'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
@@ -63,7 +66,7 @@ export function cauTrangThai(v: ViecTho): string {
   if (v.trang_thai === 'cho') return chu(VIEC_MAY_CHU.has(v.loai) ? 'vmt.cho_may_chu' : 'vmt.cho_may_tho')
   if (v.trang_thai === 'dang_lam') {
     const tien = v.tien_do ? ` ${Math.round(v.tien_do)}%` : ''
-    return `${chu(v.qua_han ? (VIEC_MAY_CHU.has(v.loai) ? 'vmt.may_chu_ngung' : 'vmt.may_tho_mat') : 'vmt.dang_lam')}${tien}${v.thong_bao ? ` — ${v.thong_bao}` : ''}`
+    return `${chu(v.qua_han ? (VIEC_MAY_CHU.has(v.loai) ? 'vmt.may_chu_ngung' : 'vmt.may_tho_mat') : 'vmt.dang_lam')}${tien}${v.thong_bao ? ` — ${nhanThongBaoViec(v.thong_bao)}` : ''}`
   }
   if (v.trang_thai === 'huy') return chu('vmt.da_huy')
   if (v.trang_thai === 'loi') return chu('vmt.loi', { loi: v.loi ?? '' }).trim()

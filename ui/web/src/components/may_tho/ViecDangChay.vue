@@ -9,7 +9,7 @@ import { chu } from '../../ngon-ngu'
 import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
 import LogView from '../chung/LogView.vue'
-import { huyViec, luuNhatKy, moTa, thoiGian, type ViecTho } from './may-tho'
+import { huyViec, luuNhatKy, moTa, nhanThongBaoViec, thoiGian, type ViecTho } from './may-tho'
 import { useNhatKyViec } from './nhat-ky-viec'
 import { NHIP_GIAY_MS } from '../../thoi-gian'
 
@@ -25,7 +25,7 @@ const cau = computed(() => {
   const v = props.viec
   if (v.trang_thai === 'cho') return chu('b1.cho', { ten: moTa(v) })
   const troi = v.bat_dau_luc ? ` — ${thoiGian(Math.max(0, Math.round((bayGio.value - Date.parse(v.bat_dau_luc)) / 1000)))}` : ''
-  return chu('b1.dang_chay', { ten: moTa(v), thong_bao: v.thong_bao && !v.thong_bao.startsWith('Máy chủ đang chạy') ? ` — ${v.thong_bao}` : '', troi })
+  return chu('b1.dang_chay', { ten: moTa(v), thong_bao: v.thong_bao && !v.thong_bao.startsWith('Máy chủ đang chạy') ? ` — ${nhanThongBaoViec(v.thong_bao)}` : '', troi })
 })
 async function dung() {
   await huyViec(props.viec.id)
