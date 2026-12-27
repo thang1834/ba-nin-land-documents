@@ -30,6 +30,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   src không còn số viết thẳng ở giới hạn hiển thị/cỡ
   logo. Không đổi giao diện/API. #1049 giữ mở tới khi
   xét đóng.
+- I18n đợt 76 (#1046, 27/12/2026): chuỗi máy chủ màn
+  Đổi tên theo mã GCN sang theo ngôn ngữ — tình trạng
+  + ghi chú dòng kế hoạch, tóm tắt kế hoạch, chú thích,
+  xem trước, tóm tắt + kết quả nhật ký đọc mã, kết quả
+  nhật ký đổi tên, câu thành công/lỗi/cảnh báo sau việc
+  và dòng cấu hình máy thợ (105 khóa vi/en mới). Tên
+  file/mã/số giữ nguyên, câu lạ hiện nguyên văn, giá
+  trị gốc để chọn/sửa/gửi máy chủ không đổi. #1046
+  giữ mở.
+
 - Token đợt 72 (#1049, 27/12/2026): kích thước JS còn
   lại — chiều cao khung bảng/log/bản đồ, bề rộng cột
   theo ngày và tỉ lệ/cao tối thiểu SplitPane truyền qua
@@ -76,6 +86,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   + quét toàn src không còn số viết thẳng ở
   inset/strokeWidth/đệm trục biểu đồ. Không đổi giao
   diện/API. #1049 giữ mở tới khi xét đóng.
+
 - I18n đợt 75 (#1046, 27/12/2026): lý do không xóa dòng
   + cảnh báo phiên Ép chạy lại Rà soát OCR máy chủ trả
   sang theo ngôn ngữ ở dải báo đầu trang, hộp xóa dòng
