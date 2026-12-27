@@ -41,7 +41,8 @@ def _make_tdp_file(tmp_path, sheets, header=HEADER_16, name='tdp.xlsx'):
 
 def _plan(tmp_path, db_side, sheets, baseline=None, header=HEADER_16, tdp='Mỏ Thổ'):
     path = _make_tdp_file(tmp_path, sheets, header)
-    return DB.lap_ke_hoach(db_side, {tdp: DB.doc_sheet_tdp(path)}, baseline)
+    return DB.lap_ke_hoach(db_side, {tdp: DB.doc_sheet_tdp(path)}, baseline,
+                           file_tdp={tdp: {'drive_id': 'local', 'ten_file': 'test'}})
 
 
 def test_writes_into_empty_sheet_cell_without_baseline(tmp_path):
@@ -132,7 +133,8 @@ def test_unknown_value_and_formula_cell_are_skipped(tmp_path):
     wb.save(path)
     report = DB.lap_ke_hoach({('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'đã ký rồi'},
                           ('Mỏ Thổ', '251_11'): {'Trạng thái đơn': 'đã thu đơn'}},
-                         {'Mỏ Thổ': DB.doc_sheet_tdp(path)})
+                         {'Mỏ Thổ': DB.doc_sheet_tdp(path)},
+                         file_tdp={'Mỏ Thổ': {'drive_id': 'local', 'ten_file': 'test'}})
     assert report['se_ghi'] == [] and [x['loai'] for x in report['bo_qua']] == ['gia_tri_la', 'o_cong_thuc']
 
 
@@ -140,7 +142,7 @@ def test_tdp_without_file_and_unknown_tdp():
     report = DB.lap_ke_hoach({('Đức Liễn', '342_1'): {'Trạng thái đơn': 'đã thu đơn'},
                           ('', '251_10'): {'Trạng thái đơn': 'đã thu đơn'},
                           ('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'đã thu đơn'}}, {})
-    assert [x['loai'] for x in report['bo_qua']] == ['khong_ro_tdp', 'chua_cung_cap_tep', 'tdp_chua_co_file']
+    assert [x['loai'] for x in report['bo_qua']] == ['khong_ro_tdp', 'tdp_chua_co_file', 'tdp_chua_co_file']
 
 
 def test_read_journal_takes_latest_and_drops_form_note(tmp_path):
@@ -159,19 +161,19 @@ def test_read_journal_takes_latest_and_drops_form_note(tmp_path):
 
 def test_read_server_json(tmp_path):
     path = tmp_path / 'quy_chu_sua.json'
-    path.write_text(json.dumps([{'ma': '251_10', 'gia_tri': {'TDP': 'Mỏ Thổ', 'Trạng thái đơn': 'bán',
+    path.write_text(json.dumps([{'ma': '251_10', 'gia_tri': {'TDP': 'Ngân Xuân', 'Trạng thái đơn': 'bán',
                                                            'Ghi chú đơn': 'x', 'Tên chủ': 'y'}}]), encoding='utf-8')
-    assert DB.doc_json_may_chu(path) == {('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'bán', 'Tên chủ': 'y'}}  # owner name synced since 19/12
+    assert DB.doc_json_may_chu(path) == {('Ngân Xuân', '251_10'): {'Trạng thái đơn': 'bán', 'Tên chủ': 'y'}}  # owner name synced since 19/12
 
 
 def test_cli_dry_run_leaves_file_and_writes_report(tmp_path, capsys):
     tdp_file = _make_tdp_file(tmp_path, {'Đất NN': [_row(251, 10)]})
     before = hashlib.sha256(tdp_file.read_bytes()).hexdigest()
     json_path = tmp_path / 'csdl.json'
-    json_path.write_text(json.dumps([{'ma': '251_10', 'gia_tri': {'TDP': 'Mỏ Thổ', 'Trạng thái đơn': 'đã thu đơn'}}]),
+    json_path.write_text(json.dumps([{'ma': '251_10', 'gia_tri': {'TDP': 'Ngân Xuân', 'Trạng thái đơn': 'đã thu đơn'}}]),
                   encoding='utf-8')
     report_path = tmp_path / 'bao_cao.json'
-    exit_code = DB.main(['--json-may-chu', str(json_path), '--tep', f'Mỏ Thổ={tdp_file}', '--bao-cao', str(report_path)])
+    exit_code = DB.main(['--json-may-chu', str(json_path), '--tep', f'Ngân Xuân={tdp_file}', '--bao-cao', str(report_path)])
     assert exit_code == 0 and 'DRY-RUN' in capsys.readouterr().out
     assert hashlib.sha256(tdp_file.read_bytes()).hexdigest() == before
     assert json.loads(report_path.read_text(encoding='utf-8'))['se_ghi'][0]['dia_chi'] == 'C3'
@@ -180,23 +182,29 @@ def test_cli_dry_run_leaves_file_and_writes_report(tmp_path, capsys):
 def test_cli_skips_exit_3_and_lists_files(tmp_path, capsys):
     assert DB.main(['--liet-ke-file']) == 0
     out = capsys.readouterr().out
-    assert 'Mỏ Thổ' in out and 'Như Thiết' in out and 'Đức Liễn' not in out
+    assert 'Ngân Xuân' in out and 'Như Thiết' in out and 'Mỏ Thổ' not in out and 'Đức Liễn' not in out
     tdp_file = _make_tdp_file(tmp_path, {'Đất NN': [_row(251, 10, status='bán')]})
     json_path = tmp_path / 'csdl.json'
-    json_path.write_text(json.dumps([{'ma': '251_99', 'gia_tri': {'TDP': 'Mỏ Thổ', 'Trạng thái đơn': 'đã thu đơn'}}]),
+    json_path.write_text(json.dumps([{'ma': '251_99', 'gia_tri': {'TDP': 'Ngân Xuân', 'Trạng thái đơn': 'đã thu đơn'}}]),
                   encoding='utf-8')
-    assert DB.main(['--json-may-chu', str(json_path), '--tep', f'Mỏ Thổ={tdp_file}']) == 3
+    assert DB.main(['--json-may-chu', str(json_path), '--tep', f'Ngân Xuân={tdp_file}']) == 3
 
 
-@pytest.mark.parametrize('tdp', ['Mỏ Thổ', 'Ngân Xuân', 'Minh Đức', 'Dục Quang', 'Như Thiết'])
-def test_default_mapping_covers_five_tdps(tdp):
+@pytest.mark.parametrize('tdp', ['Ngân Xuân', 'Minh Đức', 'Dục Quang', 'Như Thiết'])
+def test_default_mapping_covers_four_tdps(tdp):
     assert DB.DEFAULT_TDP_FILES[tdp]['drive_id']
+
+
+def test_mo_tho_khong_anh_xa_file_cua_walter():
+    # Walter 26/12/2026: file Drive TDP Mỏ Thổ là của anh, hệ thống không ghi vào nữa
+    assert 'Mỏ Thổ' not in DB.DEFAULT_TDP_FILES
 
 
 def test_write_backs_up_writes_and_verifies(tmp_path):
     tdp_file = _make_tdp_file(tmp_path, {'Đất NN': [_row(251, 10, status='bán'), _row(251, 11)]})
     report = DB.lap_ke_hoach({('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'đã thu đơn'}},
-                         {'Mỏ Thổ': DB.doc_sheet_tdp(tdp_file)})
+                         {'Mỏ Thổ': DB.doc_sheet_tdp(tdp_file)},
+                         file_tdp={'Mỏ Thổ': {'drive_id': 'local', 'ten_file': 'test'}})
     result = DB.ghi_that(tdp_file, report['se_ghi'], tmp_path / 'sao-luu')
     assert result['da_ghi'] == 1 and hashlib.sha256(open(result['sao_luu'], 'rb').read()).hexdigest() == result['sha256_truoc']
     after = DB.doc_sheet_tdp(tdp_file)
@@ -207,7 +215,8 @@ def test_write_backs_up_writes_and_verifies(tmp_path):
 def test_write_stops_when_cell_changed_since_dry_run(tmp_path):
     tdp_file = _make_tdp_file(tmp_path, {'Đất NN': [_row(251, 10, status='bán')]})
     report = DB.lap_ke_hoach({('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'đã thu đơn'}},
-                         {'Mỏ Thổ': DB.doc_sheet_tdp(tdp_file)})
+                         {'Mỏ Thổ': DB.doc_sheet_tdp(tdp_file)},
+                         file_tdp={'Mỏ Thổ': {'drive_id': 'local', 'ten_file': 'test'}})
     wb = openpyxl.load_workbook(tdp_file)
     wb['Đất NN']['C3'] = 'đã thu hồi'  # someone hand-edited after the dry-run
     wb.save(tdp_file)
@@ -224,7 +233,8 @@ def test_write_preserves_auto_filter_verbatim(tmp_path):
     ws.auto_filter.add_filter_column(2, ['bán'])
     wb.save(tdp_file)
     report = DB.lap_ke_hoach({('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'đã thu đơn'}},
-                         {'Mỏ Thổ': DB.doc_sheet_tdp(tdp_file)})
+                         {'Mỏ Thổ': DB.doc_sheet_tdp(tdp_file)},
+                         file_tdp={'Mỏ Thổ': {'drive_id': 'local', 'ten_file': 'test'}})
     DB.ghi_that(tdp_file, report['se_ghi'], tmp_path / 'sao-luu')
     wb2 = openpyxl.load_workbook(tdp_file)
     assert wb2['Đất NN'].auto_filter.ref == 'A2:P4'
@@ -235,13 +245,13 @@ def test_write_preserves_auto_filter_verbatim(tmp_path):
 def test_cli_write_requires_confirmation_and_saves_baseline(tmp_path, capsys):
     tdp_file = _make_tdp_file(tmp_path, {'Đất NN': [_row(251, 10, status='bán')]})
     json_path = tmp_path / 'csdl.json'
-    json_path.write_text(json.dumps([{'ma': '251_10', 'gia_tri': {'TDP': 'Mỏ Thổ', 'Trạng thái đơn': 'đã thu đơn'}}]),
+    json_path.write_text(json.dumps([{'ma': '251_10', 'gia_tri': {'TDP': 'Ngân Xuân', 'Trạng thái đơn': 'đã thu đơn'}}]),
                   encoding='utf-8')
     with pytest.raises(SystemExit):  # missing --xac-nhan-ghi-that/--thu-muc-sao-luu: argparse refuses
-        DB.main(['--json-may-chu', str(json_path), '--tep', f'Mỏ Thổ={tdp_file}', '--ghi-that'])
+        DB.main(['--json-may-chu', str(json_path), '--tep', f'Ngân Xuân={tdp_file}', '--ghi-that'])
     moc_ra = tmp_path / 'moc.json'
-    exit_code = DB.main(['--json-may-chu', str(json_path), '--tep', f'Mỏ Thổ={tdp_file}', '--ghi-that',
+    exit_code = DB.main(['--json-may-chu', str(json_path), '--tep', f'Ngân Xuân={tdp_file}', '--ghi-that',
                         '--xac-nhan-ghi-that', '--thu-muc-sao-luu', str(tmp_path / 'sao-luu'),
                         '--moc-ra', str(moc_ra)])
     assert exit_code == 0 and 'ĐÃ GHI' in capsys.readouterr().out
-    assert json.loads(moc_ra.read_text(encoding='utf-8'))['o']['Mỏ Thổ|251_10|Trạng thái'] == 'đã thu đơn'
+    assert json.loads(moc_ra.read_text(encoding='utf-8'))['o']['Ngân Xuân|251_10|Trạng thái'] == 'đã thu đơn'

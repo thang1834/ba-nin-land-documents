@@ -16,7 +16,7 @@ THUA = {'67': ('Đất khác', ''), '68': ('NN - Chưa có chủ', 'Vắng chủ
 
 
 def ma(thua, to='23'):
-    return BD.ma_to_thua(to, thua)
+    return BD.parcel_key(to, thua)
 
 
 @pytest.fixture

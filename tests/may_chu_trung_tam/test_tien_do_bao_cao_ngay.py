@@ -60,7 +60,7 @@ def db(tren_may, phien, app_thu, goc_may_chu):
     phien.flush()
     for i, (ten, to) in enumerate(THON.items()):
         phien.add(M.Thon(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to, thon_cu=THON_CU.get(ten, {})))
-    BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.nap_gd1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()],
+    BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()],
                      tren_may.doc_nhat_ky())
     for ma, don_vi, dong in RA_SOAT:
         po = M.PhienOcr(dia_ban_id=d.id, ma=ma, tong_ket={'don_vi': don_vi} if don_vi else None)
@@ -320,7 +320,7 @@ def test_thon_cu_tach_va_to_chung_cho_dung_so_cua_may(dia_ban_tam, phien):
     phien.flush()
     for i, ten in enumerate(to):
         phien.add(M.Thon(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to[ten], thon_cu=cu.get(ten, {})))
-    BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.nap_gd1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()], {})
+    BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()], {})
     po = M.PhienOcr(dia_ban_id=d.id, ma='ocr_b', tong_ket={'don_vi': 'B'})
     phien.add(po)
     phien.flush()

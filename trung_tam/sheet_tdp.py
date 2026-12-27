@@ -2,12 +2,13 @@
 
 Một nguồn duy nhất cho cả máy chủ (nút "Mở Google Sheets" ở tab Tiến độ đơn, routers/ban_do.py) lẫn
 script đồng bộ trên máy quản trị (scripts/dong_bo_trang_thai_don.py D2) — không chép hai bản.
-Chỉ 5 TDP đã có file sheet trạng thái riêng; TDP khác (kể cả Đức Liễn đã nhập CSDL nhưng chưa có
+Chỉ 4 TDP đã có file sheet trạng thái riêng; TDP khác (kể cả Đức Liễn đã nhập CSDL nhưng chưa có
 file) chưa ánh xạ: nơi gọi phải báo rõ "chưa có file", không đoán sang file TDP khác.
+Mỏ Thổ cố ý KHÔNG ánh xạ (Walter chốt 26/12/2026): file Drive TDP Mỏ Thổ là file của anh,
+hệ thống không ghi vào đó nữa; dữ liệu hệ thống nằm ở CSDL + file riêng của hệ thống.
 """
 
 DEFAULT_TDP_FILES = {
-    'Mỏ Thổ': {'drive_id': '1Acd0b974ybLI6IBg3r0imycEsJQ023EN', 'ten_file': 'TDP Mỏ Thổ'},
     'Ngân Xuân': {'drive_id': '1iXdlaLrjHU1CK_aQwtLLWZXFm7dPEC5B', 'ten_file': 'TDP Ngân Xuân'},
     'Minh Đức': {'drive_id': '14fy2EkkWdFXs0xmfQYq733UiSOk3tOww', 'ten_file': 'TDP Minh Đức'},
     'Dục Quang': {'drive_id': '185YdS3swuVwnVXUNt5kG3WaH0Zu53R-f', 'ten_file': 'TDP Dục Quang'},

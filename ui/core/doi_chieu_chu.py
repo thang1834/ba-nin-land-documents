@@ -170,7 +170,7 @@ def dung_ten_don(dd, dot, dong):
     if rows:
         QC.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], rows)
         for tdp, session in {(g['TDP'], g['Phiên']) for g in rows if g['Phiên']}:
-            QC.xep_ghi(BD.duong_dan_gd1(session), dd['BAN_DO_NHAT_KY'], tdp)
+            QC.xep_ghi(BD.step1_path(session), dd['BAN_DO_NHAT_KY'], tdp)
     return len(rows)
 
 

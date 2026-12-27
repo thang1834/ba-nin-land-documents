@@ -61,7 +61,7 @@ HAM = {
     'get_land_category': ('1_process_land_data', 'get_land_category'), 'khoa_to_thua': ('5_export_ocr_report', 'khoa_to_thua'),
     'khoa_sap': ('core.tracker_io', 'khoa_sap'), 'chu_chuan': ('core.doi_chieu_chu', 'chuan'),
     'chu_khong_dau': ('core.doi_chieu_chu', 'khong_dau'), 'kieu_lech': ('core.doi_chieu_chu', 'kieu_lech'),
-    'khong_dau_gon': ('core.ban_do', 'khong_dau'), 'khoa_sap_to_thua': ('core.ban_do', '_khoa_sap'),
+    'khong_dau_gon': ('core.ban_do', 'strip_accents'), 'khoa_sap_to_thua': ('core.ban_do', '_sort_key'),
     'doc_ngay': ('core.ra_soat', 'doc_ngay'), 'chuan_loai_dat': ('core.ra_soat', 'chuan_loai_dat'),
     'xa_cu_cua_thon_cu': ('core.tien_do', 'xa_cu_cua_thon_cu'),
     'bang_ma': ('ban_do.nhan', 'bang_ma'), 'go_ma_kep': ('ban_do.nhan', 'go_ma_kep'), 'sua_ky_tu_thay': ('ban_do.nhan', 'sua_ky_tu_thay'),

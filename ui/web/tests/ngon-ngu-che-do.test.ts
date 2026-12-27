@@ -23,7 +23,9 @@ import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongB
 import { nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
-import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
+import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
+import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
+import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -868,6 +870,45 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       '2 sheets assigned to several village (parcels on a sheet count for every village with that sheet): 232 (Mo Tho, Nhu Thiet); 240 (Mo Tho, Thiet Son)',
       '3 sheets with the map already read are not assigned to any residential group (parcels on a sheet belong to no residential group): 232, 234-236'])
     expect(nhanLoiThon('lỗi mới')).toBe('lỗi mới')
+  })
+
+  it('câu kết quả Báo cáo ngày + chia sẻ Google Sheet + xóa Hạn lưu theo ngôn ngữ (#1046 đợt 86)', () => {
+    const drive = 'Bản trên Drive (kho tệp, sao lưu) và trong data/ của máy quản trị không bị xóa — xóa tay nếu cần.'
+    const bcn = ['Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: 4493 thôn (Mo Tho, Nhu Thiet). Bấm **▶ Cập nhật hôm nay** để ghi số liệu.',
+      'Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: 2 TDP (To 1, To 2). Bấm **▶ Cập nhật hôm nay** để ghi số liệu.',
+      'Đã cập nhật báo cáo: 4493 thôn / TDP có số liệu.',
+      'Đã lưu số nhập tay của Mo Tho.']
+    const cs = ['a@example.com đã xem được Google Sheet này.',
+      'Đã chia sẻ Google Sheet cho a@example.com (quyền xem) — Google gửi thư kèm link tới địa chỉ này.',
+      'Đã bỏ quyền xem của a@example.com.']
+    const hl = [`Đã xóa dữ liệu cá nhân của hồ sơ "AB 1" trên máy chủ (4493 tệp). ${drive}`,
+      `Đã xóa dữ liệu cá nhân của hồ sơ "AB 1" trên máy chủ (3 tệp). 2 tệp còn hồ sơ / địa bàn khác dùng nên giữ. ${drive}`,
+      `Đã xóa 4493 tệp của 12 hồ sơ trên máy chủ. ${drive}`]
+    expect(bcn.map(nhanCauBaoCaoNgay)).toEqual([bcn[0]!.replace('4493', '4.493'), bcn[1], bcn[2]!.replace('4493', '4.493'), bcn[3]])
+    expect(cs.map(nhanCauChiaSe)).toEqual(cs)
+    expect(hl.map(nhanCauXoaHanLuu)).toEqual([hl[0]!.replace('4493', '4.493'), hl[1], hl[2]!.replace('4493', '4.493')])
+    expect(nhanCauBaoCaoNgay('câu mới')).toBe('câu mới')
+    expect(nhanCauChiaSe('câu mới')).toBe('câu mới')
+    expect(nhanCauXoaHanLuu('Đã xóa 1 tệp của 1 hồ sơ trên máy chủ. Câu Drive mới.'))
+      .toBe('Đã xóa 1 tệp của 1 hồ sơ trên máy chủ. Câu Drive mới.')
+    expect(nhanCauBaoCaoNgay('')).toBe('')
+    expect(nhanCauChiaSe(null)).toBe('')
+    expect(nhanCauXoaHanLuu(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(bcn.map(nhanCauBaoCaoNgay)).toEqual([
+      'Created the report file from the BÁO CÁO CÔNG VIỆC template: 4,493 villages (Mo Tho, Nhu Thiet). Press **▶ Update today** to fill in the figures.',
+      'Created the report file from the BÁO CÁO CÔNG VIỆC template: 2 residential groups (To 1, To 2). Press **▶ Update today** to fill in the figures.',
+      'Report updated: 4,493 villages / residential groups have figures.',
+      'Saved the hand-entered figures for Mo Tho.'])
+    expect(cs.map(nhanCauChiaSe)).toEqual(['a@example.com can already view this Google Sheet.',
+      'Shared the Google Sheet with a@example.com (view access) — Google will email the link to this address.',
+      'Removed view access for a@example.com.'])
+    const driveEn = 'The copies on Drive (file store, backups) and in data/ on the admin machine were not deleted — delete them by hand if needed.'
+    expect(hl.map(nhanCauXoaHanLuu)).toEqual([
+      `Deleted the personal data of record "AB 1" on the server (4,493 files). ${driveEn}`,
+      `Deleted the personal data of record "AB 1" on the server (3 files). 2 files are still used by other records / areas, so they were kept. ${driveEn}`,
+      `Deleted 4,493 files of 12 records on the server. ${driveEn}`])
+    expect(nhanCauBaoCaoNgay('câu mới')).toBe('câu mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

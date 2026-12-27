@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Hộp Chia sẻ Google Sheet "Sổ theo dõi theo thôn" (20/11/2026 — người có quyền sửa địa bàn, máy chủ trung tâm): link, danh sách Gmail xem
 // được, thêm / bỏ một Gmail (chỉ quyền xem; Google gửi thư kèm link). Cùng cách với hộp Chia sẻ của Báo cáo ngày (tien_do/BaoCaoNgay.vue).
-// 23/12/2026 (#1046): chữ mặc định qua khóa cs.* của ngon-ngu.ts (vi nguyên văn); tieuDe/moTa trang truyền riêng và câu máy chủ giữ nguyên.
+// 23/12/2026 (#1046): chữ mặc định qua khóa cs.* của ngon-ngu.ts (vi nguyên văn); tieuDe/moTa trang truyền riêng.
+// Đợt 86: câu kết quả chia sẻ máy chủ trả hiện theo ngôn ngữ (nhanCauChiaSe, email giữ nguyên, câu lạ nguyên văn).
 // 21/11/2026: dùng chung cho Sheet "Danh sách phân loại" của trang Chạy bước Excel (may_tho/Buoc1TrungTam.vue) — props nguon / tieuDe / moTa.
 import { computed, ref, watch } from 'vue'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -11,6 +12,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { DONG_CHO_3 } from '../../gioi-han'
 import { chuThonNho } from '../chung/cap-don-vi'
+import { nhanCauChiaSe } from '../chung/nhan-chia-se'
 import KhungCho from '../chung/KhungCho.vue'
 import { sheetSo, type ChiaSeSheet, type NguonChiaSe } from './nguon'
 
@@ -29,13 +31,13 @@ watch(mo, m => {
 }, { immediate: true })
 const them = useHanhDong(async () => {
   const { cau } = await goi.value.them(emailGo.value.trim())
-  thongBao(cau, 'success')
+  thongBao(nhanCauChiaSe(cau), 'success')
   emailGo.value = ''
   await nap.chay()
 })
 const bo = useHanhDong(async (email: string) => {
   const { cau } = await goi.value.bo(email)
-  thongBao(cau, 'success')
+  thongBao(nhanCauChiaSe(cau), 'success')
   await nap.chay()
 })
 async function chepLink() {

@@ -4,7 +4,7 @@
 import { reactive } from 'vue'
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
-import { chu, type KhoaChu } from '../../ngon-ngu'
+import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 
 export interface DemHoSo {
   ho_so_tiep_nhan: number; trang_tiep_nhan: number; ho_so_ocr: number; ban_quet: number; tep_cay: number; don: number
@@ -36,6 +36,21 @@ export function cauBoQua(bo: BoQua): string {
     bo.dang_ocr ? chu('qthl.bo_qua_dang_ocr', { so: bo.dang_ocr }) : '',
   ].filter(Boolean)
   return phan.length ? chu('qthl.bo_qua', { ds: phan.join(', ') }) : ''
+}
+
+/** Câu kết quả xóa máy chủ trả (routers/quan_tri_xoa — #1046 đợt 86): mã hồ sơ giữ nguyên, số định dạng theo
+ *  ngôn ngữ, câu lạ/mới hiện nguyên văn. tt.xong giữ câu gốc, trang hiện qua hàm này nên đổi ngôn ngữ vẽ lại. */
+export function nhanCauXoaHanLuu(v: string | null | undefined): string {
+  if (!v) return ''
+  const drive = 'Bản trên Drive (kho tệp, sao lưu) và trong data/ của máy quản trị không bị xóa — xóa tay nếu cần.'
+  let m = v.match(/^Đã xóa dữ liệu cá nhân của hồ sơ "(.+)" trên máy chủ \((\d+) tệp\)\.(?: (\d+) tệp còn hồ sơ \/ địa bàn khác dùng nên giữ\.)? (.+)$/)
+  if (m && m[4] === drive)
+    return chu('qthl.cau_da_xoa_ho_so', { ma: m[1]!, so: dinhDangSo(Number(m[2])),
+      giu: m[3] ? chu('qthl.cau_tep_giu', { so: dinhDangSo(Number(m[3])) }) : '', drive: chu('qthl.cau_drive') })
+  m = v.match(/^Đã xóa (\d+) tệp của (\d+) hồ sơ trên máy chủ\. (.+)$/)
+  if (m && m[3] === drive)
+    return chu('qthl.cau_da_xoa_anh', { so: dinhDangSo(Number(m[1])), ho_so: dinhDangSo(Number(m[2])), drive: chu('qthl.cau_drive') })
+  return v
 }
 
 /** Bước hai của hộp hỏi Xóa theo hồ sơ: phải gõ lại đúng mã (bỏ khoảng trắng hai đầu). */

@@ -7,7 +7,7 @@ Hai phần:
 - Trong bộ nhớ (luôn chạy, không CSDL/HTTP/Rust): 3 cỡ S 300 / M 30.000 / L ~15.650 thửa, bộ truy vấn cố định, đo lạnh +
   trung vị/p95 ấm của đường chỉ mục thật (BDT._chi_muc_tim/_tim_trong_chi_muc + xứ đồng), tách giai đoạn dựng chỉ mục /
   quét / đóng gói JSON / dấu vân tay, lạnh sau sửa một tên quy chủ, kịch bản gõ phím 20 người × 5 lần. Đối chiếu kết quả
-  với BD.tim_theo_chu / BD.tim_xu_dong quét trực tiếp (đường gốc) — lệch là lỗi.
+  với BD.search_by_owner / BD.search_field_names quét trực tiếp (đường gốc) — lệch là lỗi.
 - HTTP đầu-cuối (chỉ khi có CSDL thử + nhị phân banin-may-chu, dùng lại fixture `hai`/`_gieo` của do_ban_do.py, cỡ M):
   Python ↔ Rust cùng bộ truy vấn, so byte + đầu x-banin-cua, lạnh sau sửa, gõ phím 20 người × 5, bộ nhớ cửa Rust.
   Thiếu CSDL thử/bản dựng Rust thì bỏ qua nhẹ nhàng (fixture tự skip), phần trong bộ nhớ vẫn cho baseline quét.
@@ -73,7 +73,7 @@ def _ms(a):
 
 
 def _do_co(co, lan):
-    """Đo một cỡ trong bộ nhớ → dict số đo (ms). Khẳng định kết quả chỉ mục khớp đường gốc BD.tim_theo_chu/tim_xu_dong."""
+    """Đo một cỡ trong bộ nhớ → dict số đo (ms). Khẳng định kết quả chỉ mục khớp đường gốc BD.search_by_owner/tim_xu_dong."""
     BD, _, _ = BDT.loi()
     dl, cac_to = _du_lieu(co)
     BDT._NHO_TIM.clear()
@@ -98,8 +98,8 @@ def _do_co(co, lan):
         a = time.perf_counter()
         ds, tong, xd, so_byte = mot_luot()
         lanh = _ms(a)
-        assert (ds, tong) == BD.tim_theo_chu(dl['gd1'], dl['cap_nhat'], q, BDT.TIM_CHU_TOI_DA), (co, q)
-        assert xd == BD.tim_xu_dong(cac_to, q), (co, q)
+        assert (ds, tong) == BD.search_by_owner(dl['gd1'], dl['cap_nhat'], q, BDT.TIM_CHU_TOI_DA), (co, q)
+        assert xd == BD.search_field_names(cac_to, q), (co, q)
         am = []
         for _ in range(lan):
             a = time.perf_counter()

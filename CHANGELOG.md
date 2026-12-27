@@ -18,6 +18,42 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 86 (#1046, 27/12/2026): câu kết quả máy
+  chủ trả ở ba màn sang theo ngôn ngữ — tạo file /
+  cập nhật / lưu số nhập tay ở tab Báo cáo ngày
+  (Tiến độ), chia sẻ Google Sheet ở hộp Chia sẻ dùng
+  chung (Sổ theo dõi, Danh sách phân loại, Báo cáo
+  ngày) và xóa theo hồ sơ / xóa ảnh đã bàn giao ở
+  mục Hạn lưu (Quản trị trung tâm) (13 khóa vi/en mới
+  `bcn.cau_*`/`bcn.chu_*`, `cs.cau_*`, `qthl.cau_*`;
+  helper `nhanCauBaoCaoNgay` trong `bao-cao-ngay.ts`,
+  `nhanCauChiaSe` mới trong `nhan-chia-se.ts`,
+  `nhanCauXoaHanLuu` trong `han-luu.ts`; tên thôn/
+  danh sách, email, mã hồ sơ giữ nguyên, số định dạng
+  theo ngôn ngữ, câu lạ hiện nguyên văn; không đổi
+  API/hành vi).
+- Sửa `bang_py.py` theo tên hằng mới (27/12/2026):
+  `START_WORKER_COMMAND`/`START_WORKER_MESSAGE` (máy thợ) và
+  `DIR_NAME`/`FILE_NAMES` (phiên đơn) — các đợt đổi tên tiếng Anh
+  26/12 đổi hằng Python nhưng chưa cập nhật script sinh
+  `bang_py.rs`, làm `test_bang_hang_khop_ban_python` đỏ.
+  Sinh lại `bang_py.rs` không đổi giá trị.
+- Chặn ghi sheet Mỏ Thổ của Walter (26/12/2026):
+  gỡ Mỏ Thổ khỏi ánh xạ `DEFAULT_TDP_FILES`
+  (Python) và `TEP_TDP` (Rust) — đồng bộ tự động,
+  nút đẩy Drive và quy chủ không còn đường ghi
+  vào file Drive TDP Mỏ Thổ của anh nữa; dữ liệu
+  hệ thống ở CSDL + file riêng của hệ thống.
+  Test sheet-drive chuyển sang Ngân Xuân và khoá
+  Mỏ Thổ là chưa ánh xạ.
+- Tên tiếng Anh đợt 157 (#1045, 27/12/2026): đổi identifier cấp
+  module của `ui/core/ban_do.py` sang tiếng Anh (`map_sets`,
+  `create_set`, `load_step1`, `merge_parcels`, `parcel_status`,
+  `search_by_owner`, `read_result`…) và cập nhật mọi caller
+  (`trung_tam/`, `ui/core/`, `scripts/`, test, bảng ca Rust).
+  Giữ nguyên khóa JSON/API/DB (`ma_to_thua`, `trang_thai`,
+  `to_doi_thua`), tên route Rust `tim_theo_chu`, chuỗi hiển thị.
+
 - I18n đợt 85 (#1046, 27/12/2026): câu lỗi + chú thích
   kiểm tên hộp Thêm xã / phường và lỗi/cảnh báo/ghi chú
   kiểm bảng thôn ở mục Thôn / TDP Quản trị địa bàn máy
