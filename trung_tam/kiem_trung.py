@@ -151,7 +151,7 @@ def _tracking(session, locality_id, keys, skip):
             return literal(keys['ma']) == any_(func.regexp_split_to_array(compact, ',', type_=ARRAY(Text)))
         conditions['ma'] = (TIM._strip_spaces(T.khoa_tim).contains(keys['ma'], autoescape=True)) & or_(code_in('Hồ sơ GCN/GT'), code_in('Đơn ĐKĐĐ'))
     if 'to_thua' in keys:
-        key = BDT.loi()[0].ma_to_thua(*keys['to_thua'])
+        key = BDT.loi()[0].parcel_key(*keys['to_thua'])
         if key:
             conditions['to_thua'] = T.ma_to_thua == key
     results_by_kind = {}
