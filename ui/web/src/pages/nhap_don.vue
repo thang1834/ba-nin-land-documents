@@ -6,6 +6,7 @@
 // (Trang Nhập đơn đăng ký) — chú thích lịch sử đầu tệp chuyển sang đó 29/11/2026 (UX-5).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { CHIA_DEU } from '../kich-thuoc'
+import { DONG_DIEN_NHANH, DONG_GHI_CHU, DONG_NGAN } from '../gioi-han'
 import { TRE_TOOLTIP_MS } from '../thoi-gian'
 import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts } from '@nuxt/ui/composables'
@@ -844,7 +845,7 @@ usePhimTrang(() => [
                        @click="moDienNhanh = !moDienNhanh" />
             </div>
             <div v-if="moDienNhanh" class="mt-1">
-              <UTextarea v-model="chuDienNhanh" :rows="6" autoresize class="w-full" :placeholder="chu(GOI_Y_DIEN_NHANH)"
+              <UTextarea v-model="chuDienNhanh" :rows="DONG_DIEN_NHANH" autoresize class="w-full" :placeholder="chu(GOI_Y_DIEN_NHANH)"
                          :aria-label="chu(NUT_DIEN_NHANH)" />
               <div class="mt-1 flex items-center gap-2">
                 <UButton :label="chu('nd.dua_thua_bang', { so: dongDienNhanh.length })" size="sm" :disabled="!dongDienNhanh.length"
@@ -939,8 +940,8 @@ usePhimTrang(() => [
               <UFormField :label="chu('nd.tb_so')"><UInput v-model="f.tb.so" class="w-full" :placeholder="chu('nd.tb_so_goi_y')" /></UFormField>
               <UFormField :label="chu('nd.tb_ngay')"><UInput v-model="f.tb.ngay" type="date" class="w-full" /></UFormField>
             </div>
-            <UFormField :label="chu('nd.tb_xac_nhan')"><UTextarea v-model="f.tb.xac_nhan" :rows="3" autoresize class="w-full" :placeholder="GOI_Y_XAC_NHAN" /></UFormField>
-            <UFormField :label="chu('nd.noi_nhan')"><UTextarea v-model="f.tb.noi_nhan" :rows="2" autoresize class="w-full" :placeholder="GOI_Y_NOI_NHAN" /></UFormField>
+            <UFormField :label="chu('nd.tb_xac_nhan')"><UTextarea v-model="f.tb.xac_nhan" :rows="DONG_GHI_CHU" autoresize class="w-full" :placeholder="GOI_Y_XAC_NHAN" /></UFormField>
+            <UFormField :label="chu('nd.noi_nhan')"><UTextarea v-model="f.tb.noi_nhan" :rows="DONG_NGAN" autoresize class="w-full" :placeholder="GOI_Y_NOI_NHAN" /></UFormField>
           </template>
           </div>
         </form>

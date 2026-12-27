@@ -15,6 +15,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { DAI_KY_BAO_CAO_TOI_DA } from '../../gioi-han'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -289,7 +290,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
               <h2 class="text-lg font-semibold">{{ chu('bcn.tong_hop_tieu_de') }}</h2>
               <div class="flex items-center gap-2">
                 <UFormField :label="chu('bcn.ky_theo_doi')" orientation="horizontal" class="items-center gap-2">
-                  <UInput v-model="kyGo" placeholder="05/11–30/11/2026" maxlength="80" size="sm" class="w-56" @keyup.enter="kyDoi && !chiXem && luuKy.chay()" />
+                  <UInput v-model="kyGo" placeholder="05/11–30/11/2026" :maxlength="DAI_KY_BAO_CAO_TOI_DA" size="sm" class="w-56" @keyup.enter="kyDoi && !chiXem && luuKy.chay()" />
                 </UFormField>
                 <UButton v-if="kyDoi" :label="chu('bcn.luu_ky')" color="neutral" variant="outline" size="sm" :loading="luuKy.dang.value" :disabled="chiXem"
                          @click="luuKy.chay()" />

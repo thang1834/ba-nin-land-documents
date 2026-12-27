@@ -4176,3 +4176,43 @@ describe('hằng số hình học phóng ảnh/in/bản đồ/ký (#1049 đợt 
     quet(join(__dirname, '..', 'src'))
   })
 })
+
+// Giới hạn nhập liệu + số dòng ô chữ qua hằng số JS (#1049 đợt 75):
+// độ dài mã ĐVHC/ghi chú bàn giao/kỳ báo cáo, số máy OCR tối đa,
+// workers OCR mặc định và số dòng textarea còn viết thẳng tại chỗ
+// dùng đã thành hằng số dùng chung đúng giá trị cũ trong
+// src/gioi-han.ts. min/step 1 giữ literal.
+describe('hằng số giới hạn nhập liệu + số dòng ô chữ (#1049 đợt 75)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const gh = doc('src', 'gioi-han.ts')
+    for (const khai of [
+      'export const DAI_MA_DVHC = 5',
+      'export const DAI_GHI_CHU_BAN_GIAO_TOI_DA = 300',
+      'export const DAI_KY_BAO_CAO_TOI_DA = 80',
+      'export const SO_MAY_OCR_TOI_DA = 8',
+      'export const WORKERS_OCR_MAC_DINH = 4',
+      'export const DONG_GHI_CHU = 3',
+      'export const DONG_NGAN = 2',
+      'export const DONG_DIEN_NHANH = 6',
+    ]) {
+      expect(gh, khai).toContain(khai)
+      expect(gh.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở giới hạn nhập liệu/số dòng ô chữ', () => {
+    const mau = /:rows="[0-9]"|:?maxlength="?\d|:max="8"|workers \?\? 4\b/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.vue$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/<!--[\s\S]*?-->/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})

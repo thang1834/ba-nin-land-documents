@@ -15,6 +15,7 @@
 // "Chạy OCR: nhờ quản trị viên" — vẫn đưa hồ sơ lên (cả file .zip) và Chỉ tạo lại bảng rà soát (không gọi 9router) được.
 import { computed, ref, watch } from 'vue'
 import { CAO_LOG_VIEC } from '../../kich-thuoc'
+import { SO_MAY_OCR_TOI_DA, WORKERS_OCR_MAC_DINH } from '../../gioi-han'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -286,7 +287,7 @@ function chay() {
                 <div class="flex w-96 max-w-[var(--gtdd-tuy-chon-ocr-rong-toi-da)] flex-col gap-3 p-4">
                   <OTruong :nhan="chu('ocr4.song_song')" :goi-y="HELP_WORKERS">
                     <div class="flex items-center gap-3">
-                      <USlider :model-value="workers ?? 4" :min="1" :max="WORKERS_TOI_DA" class="flex-1"  :aria-label="chu('ocr4.song_song')"
+                      <USlider :model-value="workers ?? WORKERS_OCR_MAC_DINH" :min="1" :max="WORKERS_TOI_DA" class="flex-1"  :aria-label="chu('ocr4.song_song')"
                                @update:model-value="(x?: number) => { workers = x ?? null }" />
                       <span class="w-20 text-right text-sm">{{ workers ?? chu('ocr4.theo_may_tho') }}</span>
                     </div>
@@ -314,7 +315,7 @@ function chay() {
                     <UTooltip :text="chu('ocr4.chia_goi_y')">
                       <div class="flex items-center gap-2 text-sm">
                         <span>{{ chu('ocr4.chia_cho') }}</span>
-                        <UInputNumber v-model="soMay" :min="1" :max="8" class="w-24" :disabled="epLai || ocrLai.length > 0" :aria-label="chu('ocr4.so_may_aria')" />
+                        <UInputNumber v-model="soMay" :min="1" :max="SO_MAY_OCR_TOI_DA" class="w-24" :disabled="epLai || ocrLai.length > 0" :aria-label="chu('ocr4.so_may_aria')" />
                         <span>{{ chu('ocr4.may_tho') }}</span>
                       </div>
                     </UTooltip>

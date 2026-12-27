@@ -17,6 +17,7 @@
 // cáo có nút Drive mở thư mục của báo cáo; còn đang chép thì nhãn "Đang lên Drive n/N", hộp hỏi lại mỗi 15 giây.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { CAO_BANG_360, CAO_BANG_GOM } from '../../kich-thuoc'
+import { DAI_GHI_CHU_BAN_GIAO_TOI_DA } from '../../gioi-han'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -426,7 +427,7 @@ const ghiHop = useHanhDong(async () => {
               <template v-if="hop.kieu === 'danh'">
                 <UFormField :label="chu('rsbc.cot_ngay_ban_giao')"><UInput v-model="ngayBg" type="date" class="w-full" /></UFormField>
                 <UFormField :label="chu('rsbc.cot_ghi_chu')" :help="chu('rsbc.ghi_chu_goi_y')">
-                  <UInput v-model="ghiChuBg" maxlength="300" placeholder="VPĐK" class="w-full" />
+                  <UInput v-model="ghiChuBg" :maxlength="DAI_GHI_CHU_BAN_GIAO_TOI_DA" placeholder="VPĐK" class="w-full" />
                 </UFormField>
               </template>
               <UAlert v-if="loiHop" color="error" variant="subtle" :description="loiHop" />

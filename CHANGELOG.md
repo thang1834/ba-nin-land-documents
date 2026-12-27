@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 75 (#1049, 27/12/2026): giới hạn nhập liệu + số dòng
+  ô chữ JS còn lại — độ dài mã ĐVHC (5), ghi chú bàn giao (300),
+  kỳ báo cáo ngày (80), số máy OCR tối đa (8), workers OCR mặc
+  định (4) và số dòng textarea ghi chú/thôn cũ/điền nhanh/thông
+  báo/nơi nhận (3/2/6/3/2) còn viết thẳng tại chỗ dùng, đã thành
+  hằng số dùng chung đúng giá trị cũ trong `ui/web/src/gioi-han.ts`;
+  test `ui-token` khoá hằng số + quét toàn `src` không còn số viết
+  thẳng ở các chỗ đó. Không đổi giao diện/API.
 - Token đợt 74 (#1049, 27/12/2026): hình học phóng ảnh/in/bản đồ/ký
   JS còn lại — tỉ lệ phóng khung xem ảnh (0,05–8, bước 1,25/0,8, nhấp
   đúp ×2, lăn tối đa ×1,2, tới ô ×4/×3, đệm/lề hộp), cao khung in

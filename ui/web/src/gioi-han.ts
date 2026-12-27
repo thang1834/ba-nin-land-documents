@@ -1,4 +1,4 @@
-// Hằng số giới hạn hiển thị JS dùng chung (#1049 đợt 73): số mục
+// Hằng số giới hạn hiển thị/nhập liệu JS dùng chung (#1049 đợt 73, 75): số mục
 // liệt kê tối đa trong thông báo/mô tả và số ký tự chép lỗi nhận số
 // trực tiếp, không đọc var() CSS, nên các số còn viết thẳng tại chỗ
 // dùng đã thành hằng số đúng giá trị cũ ở đây. Cắt chuỗi ngày ISO
@@ -14,3 +14,20 @@ export const SO_MUC_CHI_TIET = 20
 export const SO_VIEC_GAN_NHAT = 30
 /** Số ký tự tối đa của chi tiết lỗi lạ để chép gửi hỗ trợ. */
 export const KY_TU_CHEP_LOI_TOI_DA = 4000
+
+/** Độ dài mã ĐVHC (xã) nhập ở quản trị địa bàn. */
+export const DAI_MA_DVHC = 5
+/** Số ký tự tối đa ghi chú bàn giao báo cáo rà soát OCR. */
+export const DAI_GHI_CHU_BAN_GIAO_TOI_DA = 300
+/** Số ký tự tối đa ô kỳ báo cáo ngày gõ tay. */
+export const DAI_KY_BAO_CAO_TOI_DA = 80
+/** Số máy thợ tối đa chia việc OCR bước 4. */
+export const SO_MAY_OCR_TOI_DA = 8
+/** Số luồng OCR song song mặc định khi máy thợ chưa báo. */
+export const WORKERS_OCR_MAC_DINH = 4
+/** Số dòng ô ghi chú thẻ thửa / thông báo xác nhận nhập đơn. */
+export const DONG_GHI_CHU = 3
+/** Số dòng ô thôn cũ / nơi nhận nhập đơn. */
+export const DONG_NGAN = 2
+/** Số dòng ô điền nhanh nhập đơn. */
+export const DONG_DIEN_NHANH = 6
