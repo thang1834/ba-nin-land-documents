@@ -18,6 +18,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Annotation pytest đỏ trong Kiểm tổng lấy đầu + đuôi mục lỗi thay vì chỉ 3500 ký tự đầu (Kiểm tổng #774/#775: traceback máy chủ bị cắt trước khung ứng dụng nên không thấy nguyên nhân 500 qua annotation).
 - Sửa sót đổi tên (#1045, Kiểm tổng #773): `tracker._s`/`tio._s` → `_text` ở `trung_tam/theo_doi.py` + `routers/so_theo_doi.py` (đợt 151 đổi tên trong `tracker_io` sót caller, pytest đỏ 10 ca); `except Exception as e` → `as error` ở `scripts/may_chu/cat_giay.py` (ruff F821/F841).
 - Tên tiếng Anh đợt 158 (#1045, 27/12/2026): đổi identifier cấp
   module của `ui/core/don_dang_ky.py` sang tiếng Anh

@@ -189,7 +189,7 @@ jobs:
               if not re.match(r'_{5,} \S', m):
                   continue
               ten = m.splitlines()[0].strip('_ ').strip()[:120]
-              than = m[:3500].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
+              than = (m[:1200] + '\n...[cắt giữa]...\n' + m[-2200:] if len(m) > 3500 else m).replace('%', '%25').replace('\r', '').replace('\n', '%0A')
               print(f'::error title={ten}::{than}')
               dem += 1
               if dem >= 10:
