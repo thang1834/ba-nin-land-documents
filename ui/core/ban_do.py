@@ -2,7 +2,7 @@
 Trang Bản đồ: đọc tờ đã đọc từ DGN (data/<địa bàn>/ban_do/<bộ>/<tờ>.json; nhiều BỘ bản đồ — mỗi xã cũ một bộ, bộ chính là bộ
 gắn Bước 1 + cập nhật), ghép với KẾT QUẢ BƯỚC 1 (PHAN_LOAI_DAT.xlsx của một đợt)
 theo "Mã tờ-thửa", phủ thêm quy chủ nhập từ bản đồ — chế độ máy: ghi thẳng cột Tên chủ / Ghi chú của file phân loại Bước 1, nhật ký
-ban_do/nhat_ky_quy_chu.xlsx (scripts/quy_chu.py, từ 05/11/2026; phu_nhat_ky phủ giá trị chưa kịp ghi vào file), gán trạng thái + màu, dựng GeoJSON cho bản đồ (máy chủ giao diện: ui/api/routers/ban_do.py), ghép thửa hai bộ. Python thuần, có test.
+ban_do/nhat_ky_quy_chu.xlsx (scripts/quy_chu.py, từ 05/11/2026; overlay_journal phủ giá trị chưa kịp ghi vào file), gán trạng thái + màu, dựng GeoJSON cho bản đồ (máy chủ giao diện: ui/api/routers/ban_do.py), ghép thửa hai bộ. Python thuần, có test.
 Bước 2 (sổ theo dõi) và Bước 3 không bắt buộc với trang này.
 """
 
@@ -24,7 +24,7 @@ S1 = paths.load_script('1_process_land_data.py')
 T = paths.load_script('2_gcn_tracker.py')          # chỉ mượn chuan_so() để giá trị khớp sổ theo dõi
 
 # Trạng thái → màu (thứ tự ưu tiên khi xét: đã xác minh trên bản đồ trước, rồi theo sheet Bước 1)
-TRANG_THAI = {
+STATUS_COLORS = {
     'Đã xác minh': '#2962ff',
     'Có chủ': '#00c853',
     'Chưa có chủ': '#ff9100',
@@ -34,85 +34,85 @@ TRANG_THAI = {
     'Không có trong danh sách phân loại': '#9e9e9e',          # trước 04/11/2026 'Không có trong Bước 1' (người dùng đổi chữ)
     'TDP khác': '#cfd8dc',          # thửa có trong Bước 1 của TỔ DÂN PHỐ khác với TDP đang chọn ở thanh bên (ngoài phạm vi làm việc)
 }
-LECH_DIEN_TICH_M2 = 1.0
-LECH_DIEN_TICH_TY_LE = 0.01
+AREA_DIFF_M2 = 1.0
+AREA_DIFF_RATIO = 0.01
 
 # Sheet Bước 1 đọc vào bản đồ (header hai dòng → header=1); "Cần rà soát" chỉ lấy cột Lý do gắn thêm
-GD1_SHEETS = ['Đất ở - Có chủ', 'Đất ở - Chưa có chủ', 'NN - Có chủ', 'NN - Chưa có chủ', 'Đất UBND', 'Đất khác']
-GD1_RA_SOAT_SHEET = 'Cần rà soát'
-GD1_COT = ['Mã tờ-thửa', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Tên chủ', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết',
+STEP1_SHEETS = ['Đất ở - Có chủ', 'Đất ở - Chưa có chủ', 'NN - Có chủ', 'NN - Chưa có chủ', 'Đất UBND', 'Đất khác']
+STEP1_REVIEW_SHEET = 'Cần rà soát'
+STEP1_COLUMNS = ['Mã tờ-thửa', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Tên chủ', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết',
            'Diện tích', 'Mã loại đất', 'Tên loại đất', 'Ghi chú']
 
 
 # ---------------------------------------------------------------- bộ bản đồ (mỗi xã cũ một bộ)
-def cac_bo():
+def map_sets():
     """{'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} của địa bàn (config.doc_bo_ban_do)."""
     return paths.bo_ban_do()
 
 
-def bo_chinh():
-    return cac_bo()['chinh']
+def main_set():
+    return map_sets()['chinh']
 
 
-def _tm(ma_bo=None):
-    return paths.config.thu_muc_bo_ban_do(ma_bo or bo_chinh() or paths.config.bo_ban_do_mac_dinh()[0])
+def _set_dir(ma_bo=None):
+    return paths.config.thu_muc_bo_ban_do(ma_bo or main_set() or paths.config.bo_ban_do_mac_dinh()[0])
 
 
-MA_HE_THONG = ('raw', 'sao_luu')        # thư mục hệ thống dưới ban_do/ (raw/ cũ, sao_luu/ = BAN_DO_BACKUP): không bao giờ là mã bộ
+SYSTEM_DIRS = ('raw', 'sao_luu')        # thư mục hệ thống dưới ban_do/ (raw/ cũ, sao_luu/ = BAN_DO_BACKUP): không bao giờ là mã bộ
 
 
-def ma_bo_tu_ten(ten, da_co=()):
+def set_code_from_name(ten, da_co=()):
     """Mã bộ (tên thư mục) tự sinh từ tên hiển thị: bỏ dấu, chữ thường, '_' ("Đan Hội-Ở" → "dan_hoi_o", "Đất ở" → "dat_o");
-    trùng mã đã có hoặc thư mục hệ thống (MA_HE_THONG: "Sao lưu" → "sao_luu_2") thì thêm _2, _3… Tên rỗng/không có chữ số → ValueError."""
+    trùng mã đã có hoặc thư mục hệ thống (SYSTEM_DIRS: "Sao lưu" → "sao_luu_2") thì thêm _2, _3… Tên rỗng/không có chữ số → ValueError."""
     ma = paths.config.chuan_hoa_ten(ten or '')[:40].strip('_')
     if not ma:
         raise ValueError('Tên bộ phải có ít nhất một chữ hoặc số')
     goc, i = ma, 2
-    while ma in da_co or ma in MA_HE_THONG:
+    while ma in da_co or ma in SYSTEM_DIRS:
         ma, i = f'{goc}_{i}', i + 1
     return ma
 
 
-def _sua_bo(ham):
+def _edit_set(ham):
     """Đọc cấu hình bộ, ham(cấu hình) sửa tại chỗ, ghi lại. → (cấu hình mới, giá trị ham trả): config.sua_bo_ban_do
     (khóa + ghi tạm + os.replace; bo_ban_do.json hỏng → config.JsonHong, không ghi đè)."""
     return paths.config.sua_bo_ban_do(ham)
 
 
-def _kiem_mau(mau):
-    """Màu bộ phải dạng #rrggbb (như trung_tam/quan_tri_ban_do._kiem_mau) — màu ghép vào style của bản đồ,
+def _check_color(mau):
+    """Màu bộ phải dạng #rrggbb (như trung_tam/quan_tri_ban_do._check_color) — màu ghép vào style của bản đồ,
     không nhận chữ tự do kiểu `red;position:fixed` (CSS injection, #1032). Rỗng/None = màu mặc định."""
     if mau and not re.fullmatch(r'#[0-9a-fA-F]{6}\n?', mau):
         raise ValueError('Màu phải dạng #rrggbb.')
     return mau
 
 
-def tao_bo(ten, mau=None):
-    """Tạo bộ mới từ TÊN HIỂN THỊ (mã thư mục tự sinh bằng ma_bo_tu_ten), thư mục .dgn + JSON, ghi cấu hình;
+def create_set(ten, mau=None):
+    """Tạo bộ mới từ TÊN HIỂN THỊ (mã thư mục tự sinh bằng set_code_from_name), thư mục .dgn + JSON, ghi cấu hình;
     bộ đầu tiên thành bộ chính (đổi được trên trang). → (mã bộ, cấu hình mới).
     Tên lưu dạng NFC gọn khoảng trắng; trùng tên xét bằng config.chuan_tdp (không phân biệt hoa/thường, cách gõ dấu)."""
-    _kiem_mau(mau)
+    _check_color(mau)
     ten = ' '.join(paths.config.nfc(ten).split())
     khoa_ten = paths.config.chuan_tdp(ten)
 
     def sua(cfg):
         if any(paths.config.chuan_tdp(b['ten']) == khoa_ten for b in cfg['bo'].values()):
             raise ValueError(f'Đã có bộ tên "{ten}"')
-        ma = ma_bo_tu_ten(ten, cfg['bo'])
+        ma = set_code_from_name(ten, cfg['bo'])
         cfg['bo'][ma] = {'ten': ten, 'mau': mau or paths.config.BAN_DO_BO_MAU[len(cfg['bo']) % len(paths.config.BAN_DO_BO_MAU)]}
         if not cfg['chinh']:
             cfg['chinh'] = ma
         return ma
-    cfg, ma = _sua_bo(sua)
-    tm = _tm(ma)
+    cfg, ma = _edit_set(sua)
+    tm = _set_dir(ma)
     tm['DGN'].mkdir(parents=True, exist_ok=True)
     tm['JSON'].mkdir(parents=True, exist_ok=True)
     return ma, cfg
 
 
-def doi_bo(ma, ten=None, mau=None, xa_cu=None):
+def update_set(ma, ten=None, mau=None, xa_cu=None):
     """Sửa tên / màu / xã cũ của bộ (None = giữ nguyên; xa_cu '' = bộ không thuộc xã cũ nào)."""
-    _kiem_mau(mau)
+    _check_color(mau)
     def sua(cfg):
         if ma not in cfg['bo']:
             raise KeyError(ma)
@@ -122,15 +122,15 @@ def doi_bo(ma, ten=None, mau=None, xa_cu=None):
             cfg['bo'][ma]['mau'] = mau
         if xa_cu is not None:
             cfg['bo'][ma]['xa_cu'] = paths.config.nfc(xa_cu)
-    return _sua_bo(sua)[0]
+    return _edit_set(sua)[0]
 
 
 # ---------------------------------------------------------------- cách xem "tờ 2 cấp": bộ của xã cũ → số tờ sau sáp nhập
-def xa_cu_cua_bo(bo, quy_doi):
+def old_commune_of_set(bo, quy_doi):
     """{mã bộ: mục xã cũ của config.QUY_DOI_TO[địa bàn]['xa_cu'] ({'ten', 'to_tu', 'to_den', 'cong'…}) hoặc None}. Bộ đã ghi "xa_cu" trong
     bo_ban_do.json thì theo đó ('' = không thuộc xã cũ nào); chưa ghi thì nhận theo tên: tên bộ bỏ dấu là tên xã cũ hoặc bắt đầu bằng tên
     xã cũ ("Đan hội-NN" → Đan Hội; tên dài xét trước). Một xã cũ có thể có nhiều mục (nhiều khoảng tờ, vd Minh Đức 1–95 +230,
-    101–106 +225, 97 +0): hàm này trả mục ĐẦU TIÊN của xã cũ đó (đủ để lấy tên), to_hai_cap xét mọi mục cùng tên (14/12/2026)."""
+    101–106 +225, 97 +0): hàm này trả mục ĐẦU TIÊN của xã cũ đó (đủ để lấy tên), two_level_sheets xét mọi mục cùng tên (14/12/2026)."""
     muc = {}
     for m in (quy_doi or {}).get('xa_cu', ()):
         muc.setdefault(m['ten'], m)
@@ -145,7 +145,7 @@ def xa_cu_cua_bo(bo, quy_doi):
     return out
 
 
-def to_hai_cap(bo, theo_bo, quy_doi):
+def two_level_sheets(bo, theo_bo, quy_doi):
     """{tờ 2 cấp: [{'bo': mã bộ, 'to_cu': số tờ trong bộ, 'xa_cu': tên xã cũ}, …]} — tờ sau sáp nhập ← bản vẽ của các bộ xã cũ. Tờ 2 cấp
     = tờ cũ + 'cong' khi tờ cũ trong [to_tu, to_den] của một mục xã cũ cùng tên (một xã cũ nhiều khoảng tờ thì xét từng khoảng,
     khoảng đầu khớp thắng), ngoài mọi khoảng / không phải số thì giữ nguyên (như validate.to_thua_bddc).
@@ -155,7 +155,7 @@ def to_hai_cap(bo, theo_bo, quy_doi):
     for m in (quy_doi or {}).get('xa_cu', ()):
         cac_muc.setdefault(m['ten'], []).append(m)
     out = {}
-    for ma, m0 in xa_cu_cua_bo(bo, quy_doi).items():
+    for ma, m0 in old_commune_of_set(bo, quy_doi).items():
         if not m0:
             continue
         ds = cac_muc.get(m0['ten'], [m0])
@@ -167,40 +167,40 @@ def to_hai_cap(bo, theo_bo, quy_doi):
     return out
 
 
-def to_doi_thua(quy_doi):
-    """Tập tờ 2 cấp đã đánh lại số thửa sau sáp nhập (QUY_DOI_TO 'to_doi_thua') — số thửa trên bản vẽ xã cũ có thể lệch Bước 1."""
+def sheet_parcel_pairs(quy_doi):
+    """Tập tờ 2 cấp đã đánh lại số thửa sau sáp nhập (QUY_DOI_TO 'sheet_parcel_pairs') — số thửa trên bản vẽ xã cũ có thể lệch Bước 1."""
     return {str(t) for m in (quy_doi or {}).get('xa_cu', ()) for t in m.get('to_doi_thua', ())}
 
 
-def dat_bo_chinh(ma):
+def set_main_set(ma):
     def sua(cfg):
         if ma not in cfg['bo']:
             raise KeyError(ma)
         cfg['chinh'] = ma
-    return _sua_bo(sua)[0]
+    return _edit_set(sua)[0]
 
 
-def _cu(thu_muc_dgn):
+def _old_dir(thu_muc_dgn):
     """dau_vao/ban_do/_cu_<giờ>/ — nơi dời file .dgn bỏ khỏi bộ (thu_muc_dgn = dau_vao/ban_do/<bộ>/; không xóa file người dùng đưa
     vào dau_vao/). Thư mục bắt đầu bằng '_' không bị coi là bộ."""
     return Path(thu_muc_dgn).parent / f'_cu_{datetime.now():%Y%m%d_%H%M%S}'
 
 
-def xoa_bo(ma):
+def delete_set(ma):
     """Bỏ bộ: dời cả thư mục .dgn của bộ sang dau_vao/ban_do/_cu_<giờ>/<bộ>/ (không xóa), xóa thư mục tờ đã đọc (JSON — đọc lại được
-    từ .dgn). Không bỏ bộ chính khi còn bộ khác (đổi bộ chính trước); bộ mang mã thư mục hệ thống (MA_HE_THONG, ghi từ trước khi
+    từ .dgn). Không bỏ bộ chính khi còn bộ khác (đổi bộ chính trước); bộ mang mã thư mục hệ thống (SYSTEM_DIRS, ghi từ trước khi
     chặn tên) thì từ chối — thư mục tờ của nó là ban_do/sao_luu/ hay raw/. → cấu hình mới."""
     def sua(cfg):
         if ma not in cfg['bo']:
             raise KeyError(ma)
         if ma == cfg['chinh'] and len(cfg['bo']) > 1:
             raise ValueError('Đang là bộ chính: chọn bộ khác làm bộ chính rồi mới xóa')
-        if ma in MA_HE_THONG:
+        if ma in SYSTEM_DIRS:
             raise ValueError(f'Bộ "{ma}" trùng thư mục hệ thống ban_do/{ma}/ (sao lưu / dữ liệu thô) — không bỏ từ trang; '
                              'sửa tay ban_do/bo_ban_do.json')
-        tm = _tm(ma)
+        tm = _set_dir(ma)
         if tm['DGN'].exists():
-            cu = _cu(tm['DGN'])
+            cu = _old_dir(tm['DGN'])
             cu.mkdir(parents=True, exist_ok=True)
             shutil.move(str(tm['DGN']), str(cu / tm['DGN'].name))
         if tm['JSON'].exists():
@@ -208,24 +208,24 @@ def xoa_bo(ma):
         cfg['bo'].pop(ma)
         if cfg['chinh'] == ma:
             cfg['chinh'] = next(iter(cfg['bo']), None)
-    return _sua_bo(sua)[0]
+    return _edit_set(sua)[0]
 
 
-def nap_to(so_to, ma_bo=None, thu_muc=None):
-    p = (Path(thu_muc) if thu_muc else _tm(ma_bo)['JSON']) / f'{so_to}.json'
+def load_sheet(so_to, ma_bo=None, thu_muc=None):
+    p = (Path(thu_muc) if thu_muc else _set_dir(ma_bo)['JSON']) / f'{so_to}.json'
     return json.loads(p.read_text(encoding='utf-8'))
 
 
-def ma_to_thua(so_to, so_thua):
+def parcel_key(so_to, so_thua):
     return S1.make_key(so_to, so_thua) if so_thua is not None else ''
 
 
 # ---------------------------------------------------------------- Bước 1
-def nap_gd1(path):
-    """PHAN_LOAI_DAT.xlsx → {Mã tờ-thửa: dict chuỗi theo GD1_COT + 'Sheet nguồn' + 'Lý do rà soát'}. Khóa lặp giữa sheet giữ dòng đầu."""
+def load_step1(path):
+    """PHAN_LOAI_DAT.xlsx → {Mã tờ-thửa: dict chuỗi theo STEP1_COLUMNS + 'Sheet nguồn' + 'Lý do rà soát'}. Khóa lặp giữa sheet giữ dòng đầu."""
     out = {}
     xl = pd.ExcelFile(path)
-    for sheet in GD1_SHEETS:
+    for sheet in STEP1_SHEETS:
         if sheet not in xl.sheet_names:
             continue
         df = xl.parse(sheet, header=1).dropna(how='all')
@@ -233,12 +233,12 @@ def nap_gd1(path):
             khoa = T.chuan_so(r.get('Mã tờ-thửa'))                 # biên đọc Excel: chuỗi NFC (file Bước 1 cũ có thể còn dấu rời)
             if not khoa or khoa in out:
                 continue
-            rec = {c: T.chuan_so(r.get(c)) for c in GD1_COT}
+            rec = {c: T.chuan_so(r.get(c)) for c in STEP1_COLUMNS}
             rec['Sheet nguồn'] = sheet
             rec['Lý do rà soát'] = ''
             out[khoa] = rec
-    if GD1_RA_SOAT_SHEET in xl.sheet_names:
-        df = xl.parse(GD1_RA_SOAT_SHEET, header=1).dropna(how='all')
+    if STEP1_REVIEW_SHEET in xl.sheet_names:
+        df = xl.parse(STEP1_REVIEW_SHEET, header=1).dropna(how='all')
         for _, r in df.iterrows():
             khoa = T.chuan_so(r.get('Mã tờ-thửa'))
             if khoa in out:
@@ -247,19 +247,19 @@ def nap_gd1(path):
     return out
 
 
-def duong_dan_gd1(ma_dot):
+def step1_path(ma_dot):
     return paths.thu_muc_dot(ma_dot)['PHAN_LOAI'] / paths.config.PHAN_LOAI_FILE
 
 
-def nap_gd1_theo_tdp(cac, tdp_chon=''):
+def load_step1_by_tdp(cac, tdp_chon=''):
     """Gộp Bước 1 của nhiều đợt — mỗi TDP một đợt: cac = [(tdp, đường dẫn PHAN_LOAI_DAT), …] (tdp '' = đợt chưa gắn TDP).
     Mỗi bản ghi thêm 'TDP'. Thửa có ở ≥2 TDP: giữ bản của tdp_chon (so bằng config.chuan_tdp — khác hoa/thường, cách gõ dấu vẫn là
     một TDP; không thì bản gặp trước), ghi 'Trùng TDP' = các TDP còn lại."""
-    return gop_gd1_theo_tdp([(tdp, nap_gd1(path)) for tdp, path in cac], tdp_chon)
+    return merge_step1_by_tdp([(tdp, load_step1(path)) for tdp, path in cac], tdp_chon)
 
 
-def gop_gd1_theo_tdp(cac, tdp_chon=''):
-    """Như nap_gd1_theo_tdp với từng file đã đọc sẵn: cac = [(tdp, {Mã tờ-thửa: dòng} của nap_gd1), …] — trang Bản đồ nhớ phần đọc
+def merge_step1_by_tdp(cac, tdp_chon=''):
+    """Như load_step1_by_tdp với từng file đã đọc sẵn: cac = [(tdp, {Mã tờ-thửa: dòng} của load_step1), …] — trang Bản đồ nhớ phần đọc
     file theo file + phiên bản, đổi TDP chỉ gộp lại (không đọc file). Không sửa các dict đầu vào."""
     cfg = paths.config
     out, trung = {}, {}
@@ -277,14 +277,14 @@ def gop_gd1_theo_tdp(cac, tdp_chon=''):
     return out
 
 
-def ngoai_pham_vi(rec, tdp_chon=''):
+def out_of_scope(rec, tdp_chon=''):
     """Thửa Bước 1 thuộc TDP khác TDP đang chọn (đợt chưa gắn TDP coi như trong phạm vi)."""
     cfg = paths.config
     return bool(tdp_chon and rec and rec.get('TDP') and cfg.chuan_tdp(rec['TDP']) != cfg.chuan_tdp(tdp_chon))
 
 
 # ---------------------------------------------------------------- quy chủ chế độ máy: nhật ký → file phân loại (scripts/quy_chu.py)
-def phu_nhat_ky(gd1, moi):
+def overlay_journal(gd1, moi):
     """gd1 phủ giá trị mới nhất trong nhật ký quy chủ (moi = quy_chu.moi_nhat): cột Tên chủ / Ghi chú (sửa trên bản đồ), Trạng thái đơn /
     In lại / Ghi chú đơn (tab Tiến độ đơn, 13/12/2026) và Thông tin chủ (lưu đơn ở trang Nhập đơn đăng ký — core/don_chu) của thửa cùng
     TDP (dòng nhật ký hay thửa chưa gắn TDP coi là khớp) — trang thấy ngay ô vừa sửa, không chờ luồng nền ghi xong file phân loại. Không
@@ -299,25 +299,25 @@ def phu_nhat_ky(gd1, moi):
     return out
 
 
-def cap_nhat_tu_nhat_ky(moi):
-    """Nhật ký quy chủ (quy_chu.moi_nhat) → dạng bảng cập nhật của ghep / danh_sach_quy_chu ({Mã tờ-thửa: {'Chủ sử dụng xác minh',
+def updates_from_journal(moi):
+    """Nhật ký quy chủ (quy_chu.moi_nhat) → dạng bảng cập nhật của merge_parcels / owner_assignment_list ({Mã tờ-thửa: {'Chủ sử dụng xác minh',
     'Ghi chú', 'Cập nhật lúc'}}): thửa đã sửa trên bản đồ có viền nét đứt, lọc "chưa cập nhật" như trước. Thửa chỉ có dòng nhật ký
     Thông tin chủ (lưu đơn ở trang Nhập đơn đăng ký tự điền) không phải sửa trên bản đồ — không tính."""
     return {khoa: {'Chủ sử dụng xác minh': d.get('Tên chủ', ''), 'Ghi chú': d.get('Ghi chú', ''), 'Cập nhật lúc': d.get('Thời điểm', '')}
             for khoa, d in moi.items() if 'Tên chủ' in d or 'Ghi chú' in d}
 
 
-def cap_nhat_may(moi, ngoai, gd1):
-    """Bảng cập nhật của trang Bản đồ chế độ máy / máy chủ trung tâm: cap_nhat_tu_nhat_ky(moi) thêm tên quy chủ của thửa KHÔNG có trong
+def machine_updates(moi, ngoai, gd1):
+    """Bảng cập nhật của trang Bản đồ chế độ máy / máy chủ trung tâm: updates_from_journal(moi) thêm tên quy chủ của thửa KHÔNG có trong
     danh sách phân loại gd1 (ngoai = quy_chu.ngoai_danh_sach, 18/11/2026 — chỉ để nhận diện: nhãn, tooltip, tìm theo tên; trạng thái vẫn
     "Không có trong danh sách phân loại", không vào Cần quy chủ). Thửa nay đã có trong gd1 (Bước 1 chạy lại có thửa) thì bỏ tên đó."""
-    return {**cap_nhat_tu_nhat_ky(moi), **{k: v for k, v in cap_nhat_tu_nhat_ky(ngoai or {}).items() if k not in gd1}}
+    return {**updates_from_journal(moi), **{k: v for k, v in updates_from_journal(ngoai or {}).items() if k not in gd1}}
 
 
 # ---------------------------------------------------------------- ghép
-def trang_thai(rec, cn=None, tdp_chon=''):
+def parcel_status(rec, cn=None, tdp_chon=''):
     """rec: dòng Bước 1 (dict) hoặc None; cn: dòng cập nhật từ bản đồ (dict) hoặc None; tdp_chon: TDP đang làm ('' = cả xã)."""
-    if ngoai_pham_vi(rec, tdp_chon):
+    if out_of_scope(rec, tdp_chon):
         return 'TDP khác'
     if cn and T.chuan_so(cn.get('Xác minh chủ')) == 'Đã xác minh':
         return 'Đã xác minh'
@@ -335,19 +335,19 @@ def trang_thai(rec, cn=None, tdp_chon=''):
     return 'Khác'
 
 
-def ghep(to_json, gd1, cap_nhat=None, tdp_chon=''):
+def merge_parcels(to_json, gd1, cap_nhat=None, tdp_chon=''):
     """to_json: dict tờ đã xuất; gd1: {khóa: dòng Bước 1}; cap_nhat: {khóa: dòng cập nhật}; tdp_chon: TDP đang làm → danh sách thửa đã ghép."""
     so_to = to_json['to']
     cap_nhat = cap_nhat or {}
     out = []
     for t in to_json['thua']:
-        khoa = ma_to_thua(so_to, t['so_thua'])
+        khoa = parcel_key(so_to, t['so_thua'])
         rec = gd1.get(khoa) if khoa else None
         cn = cap_nhat.get(khoa) if khoa else None
-        tt = trang_thai(rec, cn, tdp_chon)
+        tt = parcel_status(rec, cn, tdp_chon)
         r, c = rec or {}, cn or {}
         out.append({
-            **t, 'to': so_to, 'ma_to_thua': khoa, 'trang_thai': tt, 'mau': TRANG_THAI[tt],
+            **t, 'to': so_to, 'ma_to_thua': khoa, 'trang_thai': tt, 'mau': STATUS_COLORS[tt],
             'tdp': r.get('TDP', ''), 'trung_tdp': r.get('Trùng TDP', ''),
             'sheet_nguon': r.get('Sheet nguồn', ''), 'ly_do_ra_soat': r.get('Lý do rà soát', ''),
             'chu_gd1': r.get('Tên chủ', '') or r.get('Thông tin chủ', ''),
@@ -362,25 +362,25 @@ def ghep(to_json, gd1, cap_nhat=None, tdp_chon=''):
     return out
 
 
-QUY_CHU_SHEETS = ('Đất ở - Chưa có chủ', 'NN - Chưa có chủ', 'Đất khác')
+OWNER_SHEETS = ('Đất ở - Chưa có chủ', 'NN - Chưa có chủ', 'Đất khác')
 
 
-def _khoa_sap(k):
+def _sort_key(k):
     a, _, b = str(k).partition('_')
     return (int(a) if a.isdigit() else 10**9, a, int(b) if b.isdigit() else 10**9, b)
 
 
-def danh_sach_quy_chu(gd1, cap_nhat=None, tdp_chon='', tu_ban_do=()):
+def owner_assignment_list(gd1, cap_nhat=None, tdp_chon='', tu_ban_do=()):
     """Thửa Bước 1 cần quy chủ ở thực địa: sheet "Đất ở / NN - Chưa có chủ", và "Đất khác" không có Tên chủ lẫn Thông tin chủ;
     chỉ thửa trong phạm vi tdp_chon. → danh sách dict phẳng theo tờ, thửa. tu_ban_do = tập mã đã sửa Tên chủ trên bản đồ; gd1 đã phủ
-    nhật ký (phu_nhat_ky): 'Đã quy chủ' = cột Tên chủ có tên; thửa "Đất khác" quy chủ trên bản đồ vẫn trong danh sách dù file phân loại
+    nhật ký (overlay_journal): 'Đã quy chủ' = cột Tên chủ có tên; thửa "Đất khác" quy chủ trên bản đồ vẫn trong danh sách dù file phân loại
     giờ đã có Tên chủ."""
     cap_nhat = cap_nhat or {}
     out = []
     for khoa, r in gd1.items():
         sheet = r.get('Sheet nguồn') or ''
         sua_ban_do = khoa in tu_ban_do
-        if (sheet not in QUY_CHU_SHEETS or ngoai_pham_vi(r, tdp_chon)
+        if (sheet not in OWNER_SHEETS or out_of_scope(r, tdp_chon)
                 or (sheet == 'Đất khác' and (r.get('Tên chủ') or r.get('Thông tin chủ')) and not sua_ban_do)):
             continue
         cn = cap_nhat.get(khoa) or {}
@@ -389,23 +389,23 @@ def danh_sach_quy_chu(gd1, cap_nhat=None, tdp_chon='', tu_ban_do=()):
                     'Loại đất': r.get('Mã loại đất', ''), 'Diện tích': r.get('Diện tích', ''), 'Sheet': sheet,
                     'Chủ xác minh': chu, 'Xác minh': cn.get('Xác minh chủ') or '', 'Cập nhật lúc': cn.get('Cập nhật lúc') or '',
                     'Đã quy chủ': bool(chu)})
-    return sorted(out, key=lambda r: _khoa_sap(r['Mã tờ-thửa']))
+    return sorted(out, key=lambda r: _sort_key(r['Mã tờ-thửa']))
 
 
 @loi_rust.chon('khong_dau_gon')
-def khong_dau(s):
+def strip_accents(s):
     """Chữ thường bỏ dấu (đ → d), khoảng trắng gộp một — so tên chủ khi tìm."""
     s = unicodedata.normalize('NFD', str(s or '').casefold())
     return ' '.join(''.join(c for c in s if unicodedata.category(c) != 'Mn').replace('đ', 'd').split())
 
 
 @loi_rust.chon('tim_theo_chu')
-def tim_theo_chu(gd1, cap_nhat=None, chuoi='', toi_da=200):
+def search_by_owner(gd1, cap_nhat=None, chuoi='', toi_da=200):
     """Thửa Bước 1 (mọi TDP) có tên chủ chứa mọi từ của chuoi — không phân biệt dấu / hoa thường, một phần tên ("van tuan") được. Tên so
     gồm chủ xác minh (bảng cập nhật), Tên chủ, Thông tin chủ (gd1 chế độ máy đã phủ nhật ký quy chủ). → (tối đa toi_da dòng theo tờ, thửa,
     tổng số khớp); mỗi dòng {'ma', 'to', 'thua', 'chu', 'loai_dat', 'dien_tich', 'tdp', 'trang_thai_don', 'in_lai', 'ghi_chu_don'} — 'chu' là tên như thẻ thửa hiện. Thửa không có
-    trong gd1 mà có tên quy chủ trong cap_nhat (thửa ngoài danh sách phân loại — cap_nhat_may) cũng tìm được."""
-    tu = khong_dau(chuoi).split()
+    trong gd1 mà có tên quy chủ trong cap_nhat (thửa ngoài danh sách phân loại — machine_updates) cũng tìm được."""
+    tu = strip_accents(chuoi).split()
     if not tu:
         return [], 0
     cap_nhat = cap_nhat or {}
@@ -414,7 +414,7 @@ def tim_theo_chu(gd1, cap_nhat=None, chuoi='', toi_da=200):
     for khoa, r in [*gd1.items(), *ngoai.items()]:
         cn = cap_nhat.get(khoa) or {}
         ten = [cn.get('Chủ sử dụng xác minh') or '', r.get('Tên chủ') or '', r.get('Thông tin chủ') or '']
-        goc = khong_dau(' '.join(ten))
+        goc = strip_accents(' '.join(ten))
         if not all(t in goc for t in tu):
             continue
         to, _, thua = khoa.partition('_')                               # khóa đã chuẩn hóa (make_key) — số tờ khớp danh sách tờ bản đồ
@@ -422,36 +422,36 @@ def tim_theo_chu(gd1, cap_nhat=None, chuoi='', toi_da=200):
                     'loai_dat': r.get('Mã loại đất') or '', 'dien_tich': r.get('Diện tích') or '', 'tdp': r.get('TDP') or '',
                     'trang_thai_don': r.get('Trạng thái đơn') or '', 'in_lai': r.get('In lại') or '',
                     'ghi_chu_don': r.get('Ghi chú đơn') or ''})
-    out.sort(key=lambda d: _khoa_sap(d['ma']))
+    out.sort(key=lambda d: _sort_key(d['ma']))
     return out[:toi_da], len(out)
 
 
-def tim_xu_dong(cac_to, chuoi='', toi_da=50):
+def search_field_names(cac_to, chuoi='', toi_da=50):
     """Xứ đồng khớp mọi từ của chuoi (không dấu cũng được) trong [(tờ hiện, [{'ten', 'tam'}])] → tối đa toi_da
     [{'ten', 'to', 'tam': [kinh độ, vĩ độ]}] theo tờ rồi tên; trùng (tờ, tên chuẩn hóa) chỉ lấy mục đầu."""
-    tu = khong_dau(chuoi).split()
+    tu = strip_accents(chuoi).split()
     if not tu:
         return []
     thay, out = set(), []
     for to, ds in cac_to:
         for e in ds or []:
             ten = e.get('ten') or ''
-            if not all(t in khong_dau(ten) for t in tu):
+            if not all(t in strip_accents(ten) for t in tu):
                 continue
-            khoa = (str(to), _khoa_xu_dong(ten))
+            khoa = (str(to), _field_key(ten))
             if khoa in thay:
                 continue
             thay.add(khoa)
             out.append({'ten': ten, 'to': str(to), 'tam': list(e.get('tam') or [])})
-    out.sort(key=lambda d: (_khoa_sap(d['to'] + '_0'), khong_dau(d['ten'])))
+    out.sort(key=lambda d: (_sort_key(d['to'] + '_0'), strip_accents(d['ten'])))
     return out[:toi_da]
 
 
 # ---------------------------------------------------------------- hai bộ bản đồ: ghép thửa, so sánh
-DICH_TAM_M = 0.5          # m: tâm thửa dịch quá mức này coi là ranh khác
+CENTER_SHIFT_M = 0.5          # m: tâm thửa dịch quá mức này coi là ranh khác
 
 
-def _khac_nhau(a, b):
+def _differs(a, b):
     """Lý do thửa a (bộ chính) khác thửa b (bộ phụ): loại đất, chủ, diện tích, ranh."""
     ly_do = []
     if (a.get('ma_loai_dat') or '') != (b.get('ma_loai_dat') or ''):
@@ -459,17 +459,17 @@ def _khac_nhau(a, b):
     if paths.config.chuan_tdp(a.get('chu')) != paths.config.chuan_tdp(b.get('chu')):      # NFC, không phân biệt hoa/thường, khoảng trắng
         ly_do.append(f'chủ "{b.get("chu") or "—"}" → "{a.get("chu") or "—"}"')
     da, db_ = a.get('dien_tich_tinh'), b.get('dien_tich_tinh')
-    lech_dt = da is not None and db_ is not None and abs(da - db_) > LECH_DIEN_TICH_M2 and abs(da - db_) > LECH_DIEN_TICH_TY_LE * max(da, db_)
+    lech_dt = da is not None and db_ is not None and abs(da - db_) > AREA_DIFF_M2 and abs(da - db_) > AREA_DIFF_RATIO * max(da, db_)
     if lech_dt:
         ly_do.append(f'diện tích {db_:g} → {da:g} m²')
     if a.get('vn2000') and b.get('vn2000'):
         (x1, y1), (x2, y2) = hinh_hoc.tam(a['vn2000']), hinh_hoc.tam(b['vn2000'])
-        if ((x1 - x2) ** 2 + (y1 - y2) ** 2) ** 0.5 > DICH_TAM_M and not lech_dt:
+        if ((x1 - x2) ** 2 + (y1 - y2) ** 2) ** 0.5 > CENTER_SHIFT_M and not lech_dt:
             ly_do.append('ranh khác (tâm dịch)')
     return ly_do
 
 
-def ghep_hai_bo(thua_chinh, thua_phu):
+def merge_two_sets(thua_chinh, thua_phu):
     """
     Ghép thửa bộ chính với bộ phụ trên cùng một tờ: cùng số thửa trước; còn lại theo vị trí (tâm thửa này nằm trong đa giác thửa kia).
     Gắn vào mỗi thửa chính 'doi_ung' = {'so_thua', 'cach': 'so'|'vi_tri', 'khac': [...], 'chu', 'ma_loai_dat', 'dien_tich',
@@ -494,7 +494,7 @@ def ghep_hai_bo(thua_chinh, thua_phu):
             t['doi_ung'] = None
             continue
         con.pop(id(m), None)
-        khac = _khac_nhau(t, m)
+        khac = _differs(t, m)
         t['doi_ung'] = {'so_thua': m.get('so_thua'), 'cach': cach, 'khac': khac, 'chu': m.get('chu') or '',
                         'ma_loai_dat': m.get('ma_loai_dat') or '', 'dien_tich': m.get('dien_tich'), 'dien_tich_tinh': m.get('dien_tich_tinh'),
                         'so_khac': ', '.join(str(x) for x in m.get('so_khac', [])), 'canh_bao': m.get('canh_bao') or ''}
@@ -506,7 +506,7 @@ def ghep_hai_bo(thua_chinh, thua_phu):
 
 def geojson(thua, bo=''):
     """Thửa đã ghép → FeatureCollection (tọa độ WGS84 [lon, lat]) với thuộc tính để tô màu / tooltip / thẻ thửa.
-    bo: mã bộ bản đồ ghi vào thuộc tính; 'doi_ung' là thửa tương ứng ở bộ kia (ghep_hai_bo) hoặc None."""
+    bo: mã bộ bản đồ ghi vào thuộc tính; 'doi_ung' là thửa tương ứng ở bộ kia (merge_two_sets) hoặc None."""
     feats = []
     for t in thua:
         if not t.get('wgs84'):
@@ -535,8 +535,8 @@ def geojson(thua, bo=''):
     return {'type': 'FeatureCollection', 'features': feats}
 
 
-def geojson_gon(thua):
-    """Thửa đã ghép (ghep) → FeatureCollection chỉ gồm thuộc tính lớp tất cả tờ cần: tô màu, lọc, chú thích nổi, nhãn, mở thửa. Giá trị
+def geojson_compact(thua):
+    """Thửa đã ghép (merge_parcels) → FeatureCollection chỉ gồm thuộc tính lớp tất cả tờ cần: tô màu, lọc, chú thích nổi, nhãn, mở thửa. Giá trị
     từng khóa như geojson (test giữ hai bên khớp) — thẻ thửa lấy đủ thuộc tính khi trang mở tờ đó. Dùng chung cho máy chủ giao diện
     (ui/api/routers/ban_do.py) và máy chủ trung tâm (trung_tam/ban_do.py)."""
     feats = []
@@ -554,43 +554,43 @@ def geojson_gon(thua):
 
 
 # ---------------------------------------------------------------- nhãn tờ / bộ của trang (dùng chung hai máy chủ)
-def ten_bo(bo, ma):
+def set_name(bo, ma):
     return bo['bo'].get(ma, {}).get('ten', ma or '')
 
 
-def so_to_json(so_to):
+def sheet_number_from_json(so_to):
     return int(so_to) if str(so_to).isdigit() else so_to
 
 
-def to_2_cap(tj, so_to):
+def two_level_sheet(tj, so_to):
     """JSON tờ của bộ xã cũ mang số tờ 2 cấp (bản sao nông — JSON nhớ đệm giữ nguyên)."""
-    return {**tj, 'to': so_to_json(so_to)}
+    return {**tj, 'to': sheet_number_from_json(so_to)}
 
 
-_HO_XD = ('nguyễn', 'trần', 'lê', 'phạm', 'vũ', 'đỗ', 'đặng', 'bùi', 'hoàng', 'ngô', 'dương', 'đinh', 'lý')
-_XD = re.compile(r'^(xứ đồng|đồng|xứ)\b', re.I)
-_TIEN_TO_XD = re.compile(r'^(xứ đồng|đồng|xứ)\b\s*', re.I)
+_FIELD_SURNAMES = ('nguyễn', 'trần', 'lê', 'phạm', 'vũ', 'đỗ', 'đặng', 'bùi', 'hoàng', 'ngô', 'dương', 'đinh', 'lý')
+_FIELD_RE = re.compile(r'^(xứ đồng|đồng|xứ)\b', re.I)
+_FIELD_PREFIX_RE = re.compile(r'^(xứ đồng|đồng|xứ)\b\s*', re.I)
 
 
-def _la_xu_dong(v):
+def _is_field_name(v):
     """Giá trị thửa có phải tên xứ đồng không (quy tắc khảo sát 12/12/2026 trên 313 tờ Việt Yên):
     bắt đầu bằng 'xứ đồng' / 'đồng' / 'xứ' hoặc đúng 'giữa đồng'; loại tên người mở đầu bằng họ thường."""
     s = (v or '').strip()
     if not s:
         return False
     low = s.lower()
-    if low.startswith(_HO_XD):
+    if low.startswith(_FIELD_SURNAMES):
         return False
-    return bool(_XD.match(low)) or low == 'giữa đồng'
+    return bool(_FIELD_RE.match(low)) or low == 'giữa đồng'
 
 
-def _khoa_xu_dong(ten):
+def _field_key(ten):
     """Khóa gom tên xứ đồng: NFC, chữ thường, bỏ tiền tố 'xứ đồng' / 'đồng' / 'xứ', gộp khoảng trắng."""
-    s = _TIEN_TO_XD.sub('', unicodedata.normalize('NFC', ten.strip().casefold()))
+    s = _FIELD_PREFIX_RE.sub('', unicodedata.normalize('NFC', ten.strip().casefold()))
     return ' '.join(s.split())
 
 
-def xu_dong_tu_thua(thua):
+def field_name_of_parcel(thua):
     """Tên xứ đồng từ thửa của tờ đã xuất → [{'ten', 'tam', 'ranh'}] (ranh None: chưa có ranh đa giác).
     Tên lấy từ ghi_chu (tách ';'), chu, dia_chi của thửa — cùng quy tắc khảo sát 12/12/2026; gom theo khóa chuẩn hóa
     (hoa/thường + tiền tố, vd 'Đồng Thóc' / 'ĐỒNG THÓC' / 'Xứ đồng Bãi Cháy' / 'Đồng Bãi Cháy' là một); tên hiện là
@@ -608,9 +608,9 @@ def xu_dong_tu_thua(thua):
         dt = t.get('dien_tich_tinh') or 0
         w = dt if isinstance(dt, (int, float)) and dt > 0 else 1.0
         for v in vals:
-            if not _la_xu_dong(v):
+            if not _is_field_name(v):
                 continue
-            k = _khoa_xu_dong(v)
+            k = _field_key(v)
             if not k:
                 continue
             g = gom.setdefault(k, {'ten': Counter(), 'x': 0.0, 'y': 0.0, 'w': 0.0})
@@ -622,23 +622,23 @@ def xu_dong_tu_thua(thua):
     for k, g in gom.items():
         ten = sorted(g['ten'].items(), key=lambda kv: (-kv[1], kv[0]))[0][0]
         ra.append({'ten': ten, 'tam': (round(g['x'] / g['w'], 7), round(g['y'] / g['w'], 7)), 'ranh': None})
-    return sorted(ra, key=lambda e: _khoa_xu_dong(e['ten']))
+    return sorted(ra, key=lambda e: _field_key(e['ten']))
 
 
-def nhan_to(t, bo, theo_bo, tdp, so_thua_to):
+def sheet_label(t, bo, theo_bo, tdp, so_thua_to):
     """'81 (cả 2 bộ)' / '82 (chỉ Vũ Xá)' / '81' + ' · N thửa <TDP>' (V:1341–1347)."""
     co = [m for m in bo['bo'] if t in theo_bo[m]]
-    phan = '' if len(bo['bo']) < 2 else f' (cả {len(co)} bộ)' if len(co) == len(bo['bo']) else f' (chỉ {", ".join(ten_bo(bo, m) for m in co)})'
+    phan = '' if len(bo['bo']) < 2 else f' (cả {len(co)} bộ)' if len(co) == len(bo['bo']) else f' (chỉ {", ".join(set_name(bo, m) for m in co)})'
     return f'{t}{phan}' + (f' · {so_thua_to.get(str(t), 0)} thửa {tdp}' if tdp else '')
 
 
-def nhan_to_hai_cap(t, nguon, tdp, so_thua_to):
+def two_level_sheet_label(t, nguon, tdp, so_thua_to):
     """'236 · Đan Hội 60' / '12 · Cẩm Lý' (tờ cũ cùng số) + ' · N thửa <TDP>'."""
     n = nguon[0]
     return f'{t} · {n["xa_cu"]}' + ('' if n['to_cu'] == t else f' {n["to_cu"]}') + (f' · {so_thua_to.get(str(t), 0)} thửa {tdp}' if tdp else '')
 
 
-def khung_bao_wgs84(thua):
+def bounds_wgs84(thua):
     """→ [[lat_min, lon_min], [lat_max, lon_max]] cho folium fit_bounds; None nếu không có thửa."""
     pts = [p for t in thua for p in t.get('wgs84', [])]
     if not pts:
@@ -651,16 +651,16 @@ def khung_bao_wgs84(thua):
 # ---------------------------------------------------------------- file DGN của địa bàn: liệt kê, trạng thái, xóa, tiến độ đọc
 
 
-def danh_sach_dgn(input_dir=None, ban_do_dir=None, ma_bo=None):
+def list_dgn(input_dir=None, ban_do_dir=None, ma_bo=None):
     """
     Một bộ bản đồ (ma_bo, mặc định bộ chính; hoặc hai thư mục truyền thẳng cho test).
     → (danh sách file .dgn, danh sách tờ không rõ nguồn). Mỗi file: ten, kich_thuoc (byte), sua_luc (datetime), to (tờ đọc từ file,
-    theo trường 'nguon' trong JSON tờ), trang_thai: 'Đã đọc' | 'Chưa đọc' | 'Cần đọc lại' (nội dung .dgn khác lúc đọc — so sha256 'sha_nguon'
+    theo trường 'nguon' trong JSON tờ), parcel_status: 'Đã đọc' | 'Chưa đọc' | 'Cần đọc lại' (nội dung .dgn khác lúc đọc — so sha256 'sha_nguon'
     của tờ; tờ không ghi sha thì file .dgn mới hơn lần đọc) | 'Lỗi',
     doc_luc (chuỗi ISO lần đọc mới nhất), loi (danh sách thông báo lỗi của các tờ). Tờ không rõ nguồn: JSON tờ mà file nguồn không còn.
     """
     if input_dir is None or ban_do_dir is None:
-        tm = _tm(ma_bo)
+        tm = _set_dir(ma_bo)
         input_dir, ban_do_dir = input_dir or tm['DGN'], ban_do_dir or tm['JSON']
     input_dir, ban_do_dir = Path(input_dir), Path(ban_do_dir)
     theo_nguon = {}
@@ -698,9 +698,9 @@ def danh_sach_dgn(input_dir=None, ban_do_dir=None, ma_bo=None):
     return tb.xep_dgn(ds_file, theo_nguon)
 
 
-def xoa_to(so_to, ban_do_dir=None, ma_bo=None):
+def delete_sheet(so_to, ban_do_dir=None, ma_bo=None):
     """Xóa JSON và raw của một tờ trong một bộ. → số file đã xóa."""
-    ban_do_dir = Path(ban_do_dir) if ban_do_dir else _tm(ma_bo)['JSON']
+    ban_do_dir = Path(ban_do_dir) if ban_do_dir else _set_dir(ma_bo)['JSON']
     n = 0
     for p in (ban_do_dir / f'{so_to}.json', ban_do_dir / 'raw' / f'{so_to}.raw.json'):
         if p.exists():
@@ -709,7 +709,7 @@ def xoa_to(so_to, ban_do_dir=None, ma_bo=None):
     return n
 
 
-def tien_do_doc(log):
+def read_progress(log):
     """
     Đọc log của xuat_ban_do.py → {'giai_doan': 1|2|0, 'xong': i, 'tong': n, 'dong': dòng mô tả hiện tại, 'to_xong': [tờ đã dựng xong]}.
     Giai đoạn 1 đọc từng file qua MicroStation ("[i/n] [file] tờ X"), giai đoạn 2 dựng thửa ("  [i/n] tờ X (file): …").
@@ -738,13 +738,13 @@ def tien_do_doc(log):
 
 # ---------------------------------------------------------------- thông báo khi đọc .dgn: pha, câu cho người dùng, kết quả, log gọn
 # Đọc từ log của xuat_ban_do.py. Log giữ nguyên dòng gốc; chỉ phần hiện lên giao diện được viết lại thành câu thường.
-PHA_DOC = (('doc', 'Đọc (MicroStation)'), ('dung', 'Dựng thửa'))
-RE_DOC_FILE = re.compile(r'^\[(\d+)/(\d+)\] \[(.+?)\] tờ (\S+)')                      # giai đoạn 1: "[i/n] [dc79.dgn] tờ 79 (ứng viên …)"
-RE_DUNG_TO = re.compile(r'^(?:\[\d+/\d+\] )?tờ (\S+) \((.+?)\): level "[^"]*", (\d+) thửa, (\d+) có số thửa(?:.*?, (\d+) cảnh báo)?'
+READ_PHASES = (('doc', 'Đọc (MicroStation)'), ('dung', 'Dựng thửa'))
+READ_FILE_RE = re.compile(r'^\[(\d+)/(\d+)\] \[(.+?)\] tờ (\S+)')                      # giai đoạn 1: "[i/n] [dc79.dgn] tờ 79 (ứng viên …)"
+BUILD_SHEET_RE = re.compile(r'^(?:\[\d+/\d+\] )?tờ (\S+) \((.+?)\): level "[^"]*", (\d+) thửa, (\d+) có số thửa(?:.*?, (\d+) cảnh báo)?'
                         r'(?:.*?, tờ ghi (\d+) thửa(?: \(thiếu (\d+) số, (\d+) số mới, (\d+) không số, (\d+) trùng\))?)?')
-RE_DUNG_LOI = re.compile(r'^(?:\[\d+/\d+\] )?✗ tờ (\S+) \((.+?)\): (.+)$')
-RE_XONG = re.compile(r'^XONG: (\d+)/(\d+) tờ')
-GOI_Y_LOI = (('không đoán được số tờ', 'đổi tên file cho có số tờ (dc79.dgn), hoặc tải lại riêng file đó và gõ ô Số tờ'),
+BUILD_ERROR_RE = re.compile(r'^(?:\[\d+/\d+\] )?✗ tờ (\S+) \((.+?)\): (.+)$')
+DONE_RE = re.compile(r'^XONG: (\d+)/(\d+) tờ')
+ERROR_HINTS = (('không đoán được số tờ', 'đổi tên file cho có số tờ (dc79.dgn), hoặc tải lại riêng file đó và gõ ô Số tờ'),
              ('không có đoạn nào làm ranh', 'mở file trong MicroStation kiểm tra: file trống, chỉ có khung tờ, hoặc nhầm file'),
              ('MicroStation đang mở', ''),               # câu của doc_dgn.MicroStationDangMo đã nói cách đóng / Hủy / Task Manager
              ('không phải Windows', 'đọc ở máy Windows có MicroStation V8i (tờ đọc xong chép thư mục ban_do/<bộ>/ sang)'),
@@ -753,11 +753,11 @@ GOI_Y_LOI = (('không đoán được số tờ', 'đổi tên file cho có số
              ('Không có file .dgn', 'tải file .dgn lên bộ này trước'))
 
 
-def _so_ngan(n):
+def _short_number(n):
     return f'{n:,}'.replace(',', '.')
 
 
-def viec_doc(argv):
+def read_job(argv):
     """argv của việc Đọc bản đồ (runner.status()['argv']) → (mã bộ, [tên file .dgn] | None = mọi file của bộ)."""
     argv, ma_bo, ten, i = list(argv), None, None, 0
     while i < len(argv):
@@ -773,7 +773,7 @@ def viec_doc(argv):
     return ma_bo, ten
 
 
-def trang_thai_doc(log):
+def read_status(log):
     """Log lần đọc đang chạy → {'pha': 'doc'|'dung', 'dai_pha': '● Đọc (MicroStation) → ○ Dựng thửa', 'cau': câu nói đang làm gì,
     'ti_le': 0..1 khi đếm được (đọc file i/N, dựng tờ i/N) | None — pha không đếm được thì không vẽ thanh đứng 0 % hay đầy 100 %}."""
     from core.tien_trinh import bieu_tuong
@@ -790,10 +790,10 @@ def trang_thai_doc(log):
             con = 'ms_mo'
         elif s.startswith('MicroStation đã mở file') or 'sẵn sàng (ustation' in s:
             con = 'quet'
-    td = tien_do_doc(log)
+    td = read_progress(log)
     ti_le = td['xong'] / td['tong'] if td['tong'] and td['giai_doan'] == {'doc': 1, 'dung': 2}.get(pha) else None
     if pha == 'doc':
-        m = RE_DOC_FILE.match(td['dong']) if td['giai_doan'] == 1 else None
+        m = READ_FILE_RE.match(td['dong']) if td['giai_doan'] == 1 else None
         if m and ' — phiên ' in td['dong']:         # song song: dòng "[i/n]" in lúc file xong
             cau = f'MicroStation đang đọc {m[2]} file song song — xong {td["xong"]}/{m[2]}'
         elif m and con != 'ms_mo':
@@ -803,19 +803,19 @@ def trang_thai_doc(log):
     elif con == 'xong':
         cau, ti_le = 'Dựng thửa xong, đang kết thúc…', None
     else:
-        to = ket_qua_doc(log)['to']
+        to = read_result(log)['to']
         cau = ((f'Đang dựng thửa — xong {td["xong"]}/{td["tong"]} tờ' if td['tong'] else 'Đang dựng thửa…')
-               + (f' · tờ {to[-1]["to"]}: {_so_ngan(to[-1]["so_thua"])} thửa' if to else ''))
-    hien = len(PHA_DOC) if con == 'xong' else [k for k, _ in PHA_DOC].index(pha)
-    dai = ' → '.join(f'{bieu_tuong("xong" if j < hien else "dang" if j == hien else "chua")} {ten}' for j, (_, ten) in enumerate(PHA_DOC))
+               + (f' · tờ {to[-1]["to"]}: {_short_number(to[-1]["so_thua"])} thửa' if to else ''))
+    hien = len(READ_PHASES) if con == 'xong' else [k for k, _ in READ_PHASES].index(pha)
+    dai = ' → '.join(f'{bieu_tuong("xong" if j < hien else "dang" if j == hien else "chua")} {ten}' for j, (_, ten) in enumerate(READ_PHASES))
     return {'pha': pha, 'dai_pha': dai, 'cau': cau, 'ti_le': ti_le}
 
 
-def _loi_doc(ten, ly_do):
-    return {'ten': ten, 'ly_do': ly_do, 'goi_y': next((g for k, g in GOI_Y_LOI if k in ly_do), '')}
+def _read_error(ten, ly_do):
+    return {'ten': ten, 'ly_do': ly_do, 'goi_y': next((g for k, g in ERROR_HINTS if k in ly_do), '')}
 
 
-def ket_qua_doc(log):
+def read_result(log):
     """Log lần đọc → {'to': [{'to', 'file', 'so_thua', 'co_so', 'canh_bao', 'tong_ghi', 'thieu', 'so_moi', 'khong_so', 'trung', 'loi'}]
     (tờ dựng xong, theo thứ tự xong; tong_ghi: "Tổng số thửa" ghi dưới khung tờ, None nếu tờ không ghi; thieu / so_moi / khong_so /
     trung: tách độ lệch so với tong_ghi — xuat_ban_do.lech_so_ghi, None khi log không có), 'loi': [{'ten',
@@ -829,30 +829,30 @@ def ket_qua_doc(log):
             gd = 1
         elif s.startswith('GIAI ĐOẠN 2'):
             gd = 2
-        elif m := RE_XONG.match(s):
+        elif m := DONE_RE.match(s):
             ok, tong = int(m[1]), int(m[2])
         elif s == '--- đã dừng theo yêu cầu ---':
             huy = True
         elif s.startswith('Không có file .dgn'):
-            loi.append(_loi_doc('Đọc bản đồ', s))
+            loi.append(_read_error('Đọc bản đồ', s))
         elif s.startswith('✗ Máy này'):                 # doc_dgn.co_the_doc: lỗi chung của lượt đọc, không gắn vào file nào
-            loi.append(_loi_doc('Đọc bản đồ', s[2:]))
+            loi.append(_read_error('Đọc bản đồ', s[2:]))
         elif s.startswith('Traceback'):
             traceback = True
         elif traceback and RE_LOI_PY.match(s):
             from core import thong_bao
-            loi.append(_loi_doc('Lỗi chương trình', thong_bao.cau_chuoi(s)))   # bỏ tên lớp lỗi Python (03/11/2026)
-        elif gd == 1 and (m := RE_DOC_FILE.match(s)):
+            loi.append(_read_error('Lỗi chương trình', thong_bao.cau_chuoi(s)))   # bỏ tên lớp lỗi Python (03/11/2026)
+        elif gd == 1 and (m := READ_FILE_RE.match(s)):
             file_dang, to_dang = m[3], m[4]
-        elif gd == 2 and (m := RE_DUNG_TO.match(s)):
+        elif gd == 2 and (m := BUILD_SHEET_RE.match(s)):
             to.append({'to': m[1], 'file': m[2], 'so_thua': int(m[3]), 'co_so': int(m[4]), 'canh_bao': int(m[5] or 0),
                        'tong_ghi': int(m[6]) if m[6] else None,
                        **{k: int(m[i]) if m[i] else None for i, k in enumerate(('thieu', 'so_moi', 'khong_so', 'trung'), 7)}, 'loi': ''})
             if '✗' in s:                                # dựng lại tuần tự: lỗi in cùng dòng
                 to[-1]['loi'] = s.split('✗', 1)[1].strip()
-                loi.append(_loi_doc(f'Tờ {m[1]} ({m[2]})', to[-1]['loi']))
-        elif gd == 2 and (m := RE_DUNG_LOI.match(s)):
-            loi.append(_loi_doc(f'Tờ {m[1]} ({m[2]})', m[3]))
+                loi.append(_read_error(f'Tờ {m[1]} ({m[2]})', to[-1]['loi']))
+        elif gd == 2 and (m := BUILD_ERROR_RE.match(s)):
+            loi.append(_read_error(f'Tờ {m[1]} ({m[2]})', m[3]))
         elif s.startswith('✗ '):
             if gd == 2 and to:
                 to[-1]['loi'] = s[2:]
@@ -861,15 +861,15 @@ def ket_qua_doc(log):
                 ten = file_dang + (f' (tờ {to_dang})' if to_dang not in ('', 'None') else '')
             else:
                 ten = 'Đọc bản đồ'
-            loi.append(_loi_doc(ten, s[2:]))
+            loi.append(_read_error(ten, s[2:]))
     return {'to': to, 'loi': loi, 'ok': ok, 'tong': tong, 'huy': huy}
 
 
-def tom_tat_ket_qua(kq, ma_thoat):
-    """Kết quả ket_qua_doc + mã thoát → (câu một dòng, mức 'success'|'warning'|'error') cho khung kết quả và thông báo nổi."""
+def result_summary(kq, ma_thoat):
+    """Kết quả read_result + mã thoát → (câu một dòng, mức 'success'|'warning'|'error') cho khung kết quả và thông báo nổi."""
     to, so_loi = kq['to'], len(kq['loi'])
-    thua = (f'{_so_ngan(sum(t["so_thua"] for t in to))} thửa ({_so_ngan(sum(t["co_so"] for t in to))} có số)'
-            + (f', {_so_ngan(sum(t["canh_bao"] for t in to))} cảnh báo' if any(t['canh_bao'] for t in to) else ''))
+    thua = (f'{_short_number(sum(t["so_thua"] for t in to))} thửa ({_short_number(sum(t["co_so"] for t in to))} có số)'
+            + (f', {_short_number(sum(t["canh_bao"] for t in to))} cảnh báo' if any(t['canh_bao'] for t in to) else ''))
     tong = kq['tong'] if kq['tong'] is not None else len(to)
     if kq['huy']:
         cau = 'Đã hủy' + (f' — {len(to)} tờ dựng xong trước đó vẫn giữ' if to else '')
@@ -885,7 +885,7 @@ def tom_tat_ket_qua(kq, ma_thoat):
     return cau, muc
 
 
-def log_gon(log):
+def compact_log(log):
     """Log lần đọc chỉ còn dòng mốc và dòng lỗi / cảnh báo: GIAI ĐOẠN, [i/n], ✗ / ⚠, XONG, khởi động MicroStation,
     traceback, dòng kết thúc — bỏ dòng chi tiết (đã quét N phần tử, phiên MicroStation, bỏ qua phần tử lỗi…)."""
     from core.tien_trinh import RE_LOI_PY

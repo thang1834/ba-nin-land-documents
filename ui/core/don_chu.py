@@ -23,7 +23,7 @@ OWNER_COLUMN = 'Thông tin chủ'
 
 def tinh(gd1, dot, cu, thua, ten):
     """Phần thuần của cap_nhat (không ghi gì) — dùng chung với máy chủ trung tâm (trung_tam/chu_don.py: đơn đã lưu trên máy chủ, ghi vào
-    bảng quy_chu_sua thay nhật ký Excel). gd1: danh sách phân loại Bước 1 đã phủ nhật ký (BD.phu_nhat_ky); dot: {TDP: phiên Bước 1 mới
+    bảng quy_chu_sua thay nhật ký Excel). gd1: danh sách phân loại Bước 1 đã phủ nhật ký (BD.overlay_journal); dot: {TDP: phiên Bước 1 mới
     nhất}; cu: 'dien_chu' của bản ghi đơn (None: đơn mới); thua: [Mã tờ-thửa] của đơn đang lưu ([] khi xóa đơn); ten: họ tên trên đơn.
     → ({'dien_chu': bản mới (None khi không còn ô nào do đơn điền), 'dien': [mã vừa điền / đổi tên], 'tra': [mã trả về giá trị trước]},
     các dòng nhật ký quy chủ cần ghi — cột "Thông tin chủ", Cũ → Mới)."""
@@ -63,5 +63,5 @@ def cap_nhat(dd, gd1, dot, cu, thua, ten):
     if rows:
         QC.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], rows)
         for tdp, session in {(entry['TDP'], entry['Phiên']) for entry in rows if entry['Phiên']}:
-            QC.xep_ghi(BD.duong_dan_gd1(session), dd['BAN_DO_NHAT_KY'], tdp)
+            QC.xep_ghi(BD.step1_path(session), dd['BAN_DO_NHAT_KY'], tdp)
     return result

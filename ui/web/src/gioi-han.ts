@@ -1,4 +1,4 @@
-// Hằng số giới hạn hiển thị/nhập liệu JS dùng chung (#1049 đợt 73, 75, 76, 77, 78): số mục
+// Hằng số giới hạn hiển thị/nhập liệu JS dùng chung (#1049 đợt 73, 75, 76, 77, 78, 79): số mục
 // liệt kê tối đa trong thông báo/mô tả và số ký tự chép lỗi nhận số
 // trực tiếp, không đọc var() CSS, nên các số còn viết thẳng tại chỗ
 // dùng đã thành hằng số đúng giá trị cũ ở đây. Cắt chuỗi ngày ISO
@@ -55,3 +55,10 @@ export const SO_VIEC_MAY_THO_TAI = 100
 export const KY_TU_NGU_CANH_HOI_DAP = 40
 /** Số tờ tối đa của một dãy tờ gõ tay ở quản trị bản đồ (như máy chủ). */
 export const SO_TO_MOI_DAI_TOI_DA = 500
+
+/** Số mục bộ đệm thời gian tải tài nguyên của trình duyệt. */
+export const DEM_THOI_GIAN_TAI_NGUYEN = 3000
+/** Bề rộng dòng khung chờ chữ: nền % và bước giảm theo vòng 3 dòng. */
+export const RONG_CHO_CHU_NEN = 100
+export const RONG_CHO_CHU_BUOC = 12
+export const RONG_CHO_CHU_VONG = 3

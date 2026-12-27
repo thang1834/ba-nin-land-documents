@@ -18,6 +18,87 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 86 (#1046, 27/12/2026): câu kết quả máy
+  chủ trả ở ba màn sang theo ngôn ngữ — tạo file /
+  cập nhật / lưu số nhập tay ở tab Báo cáo ngày
+  (Tiến độ), chia sẻ Google Sheet ở hộp Chia sẻ dùng
+  chung (Sổ theo dõi, Danh sách phân loại, Báo cáo
+  ngày) và xóa theo hồ sơ / xóa ảnh đã bàn giao ở
+  mục Hạn lưu (Quản trị trung tâm) (13 khóa vi/en mới
+  `bcn.cau_*`/`bcn.chu_*`, `cs.cau_*`, `qthl.cau_*`;
+  helper `nhanCauBaoCaoNgay` trong `bao-cao-ngay.ts`,
+  `nhanCauChiaSe` mới trong `nhan-chia-se.ts`,
+  `nhanCauXoaHanLuu` trong `han-luu.ts`; tên thôn/
+  danh sách, email, mã hồ sơ giữ nguyên, số định dạng
+  theo ngôn ngữ, câu lạ hiện nguyên văn; không đổi
+  API/hành vi).
+- Sửa `bang_py.py` theo tên hằng mới (27/12/2026):
+  `START_WORKER_COMMAND`/`START_WORKER_MESSAGE` (máy thợ) và
+  `DIR_NAME`/`FILE_NAMES` (phiên đơn) — các đợt đổi tên tiếng Anh
+  26/12 đổi hằng Python nhưng chưa cập nhật script sinh
+  `bang_py.rs`, làm `test_bang_hang_khop_ban_python` đỏ.
+  Sinh lại `bang_py.rs` không đổi giá trị.
+- Chặn ghi sheet Mỏ Thổ của Walter (26/12/2026):
+  gỡ Mỏ Thổ khỏi ánh xạ `DEFAULT_TDP_FILES`
+  (Python) và `TEP_TDP` (Rust) — đồng bộ tự động,
+  nút đẩy Drive và quy chủ không còn đường ghi
+  vào file Drive TDP Mỏ Thổ của anh nữa; dữ liệu
+  hệ thống ở CSDL + file riêng của hệ thống.
+  Test sheet-drive chuyển sang Ngân Xuân và khoá
+  Mỏ Thổ là chưa ánh xạ.
+- Tên tiếng Anh đợt 157 (#1045, 27/12/2026): đổi identifier cấp
+  module của `ui/core/ban_do.py` sang tiếng Anh (`map_sets`,
+  `create_set`, `load_step1`, `merge_parcels`, `parcel_status`,
+  `search_by_owner`, `read_result`…) và cập nhật mọi caller
+  (`trung_tam/`, `ui/core/`, `scripts/`, test, bảng ca Rust).
+  Giữ nguyên khóa JSON/API/DB (`ma_to_thua`, `trang_thai`,
+  `to_doi_thua`), tên route Rust `tim_theo_chu`, chuỗi hiển thị.
+
+- I18n đợt 85 (#1046, 27/12/2026): câu lỗi + chú thích
+  kiểm tên hộp Thêm xã / phường và lỗi/cảnh báo/ghi chú
+  kiểm bảng thôn ở mục Thôn / TDP Quản trị địa bàn máy
+  chủ trả sang theo ngôn ngữ (26 khóa vi/en mới `tdb.loi_*`/
+  `tdb.ct_*`, `qtth.loi_*`/`qtth.cb_*`/`qtth.gc_*` +
+  `qtth.chu_*`; helper `nhanLoiThemDiaBan`/
+  `nhanChuThichThemDiaBan`/`nhanLoiThon`/`nhanCanhBaoThon`/
+  `nhanGhiChuThon` trong `quan-tri.ts`, nối vào
+  `HopThemDiaBan.vue`/`MucThon.vue`; tên thôn/xã, mã địa
+  bàn, tờ/danh sách giữ nguyên, số định dạng theo ngôn
+  ngữ, câu lạ hiện nguyên văn; không đổi API/hành vi).
+- I18n đợt 84 (#1046, 27/12/2026): câu kết quả +
+  cảnh báo thiếu hồ sơ khi chia phiên Rà soát OCR,
+  thông báo kết quả ghi gộp bảng trả về, và cảnh báo
+  sổ bàn giao hỏng ở trang Tiến độ máy chủ trả sang
+  theo ngôn ngữ (11 khóa vi/en mới `rscp.da_chia`/
+  `rscp.cb_thieu_ho_so`, `rsgb.tb_*`, `td.cb_so_*` +
+  `td.goi_y_sao_luu_so`; helper `nhanCauChia`/
+  `nhanCanhBaoChia`/`nhanThongBaoGop` trong
+  `nhan-gop.ts`, `nhanCanhBaoBanGiao` trong
+  `nhan-tien-do.ts`; tên phiên/bảng/file/sheet, danh
+  sách rút gọn, loại lỗi giữ nguyên, câu lạ hiện
+  nguyên văn, số định dạng theo ngôn ngữ). Không đổi
+  API/dữ liệu/hành vi chia/gộp/bàn giao.
+- Token đợt 79 (#1049, 27/12/2026): rà soát cuối hằng số JS còn
+  sót — số điểm bao lồi tối đa khi vét tứ giác thẻ chụp (90, hằng
+  số tại chỗ `MAX_HULL_POINTS` theo mẫu hằng số thuật toán
+  `tim_giay.ts`), số mục bộ đệm thời gian tải tài nguyên trình
+  duyệt (3000) và bề rộng dòng khung chờ chữ (nền 100 %, bước
+  giảm 12 % theo vòng 3 dòng) còn viết thẳng tại chỗ dùng, đã
+  thành hằng số dùng chung đúng giá trị cũ trong
+  `ui/web/src/gioi-han.ts`; test `ui-token` khoá hằng số + quét
+  toàn `src`. Phần còn lại của #1049 (lớp cấu trúc Tailwind,
+  điểm ngắt `@media`/`@container`, `ease-linear`) giữ nguyên
+  theo rà soát trước, đủ điều kiện xét đóng #1049 sau đợt này.
+  Không đổi giao diện/API.
+- I18n đợt 83 (#1046, 27/12/2026): cảnh báo chất
+  lượng ảnh từng trang ở Tiếp nhận/Điện thoại, lỗi +
+  cảnh báo phiên gom báo cáo Bước 5, lý do bỏ qua bảng
+  + cảnh báo so sánh/ghi gộp bảng máy chủ trả sang theo
+  ngôn ngữ (15 khóa vi/en mới `rsgb.ly_do_*`/`rsgb.cb_*`/
+  `rsbc.gom_loi_chua_bang`, helper mới `nhan-gop.ts` +
+  `nhanLoiGom`, dùng lại khóa cảnh báo ảnh/ép chạy lại/
+  tên cột/lý do không xóa; nhãn bản, mã dòng, danh sách
+  rút gọn, giá trị giữ nguyên, câu lạ hiện nguyên văn).
 - Token đợt 78 (#1049, 27/12/2026): giới hạn lô/danh sách + đệm
   khung JS còn lại — lô sha256 hỏi tệp thiếu (500), số việc máy
   thợ tải mỗi lần (100), ký tự ngữ cảnh trích đoạn hỏi đáp (40),

@@ -161,7 +161,7 @@ def tao_bo(phien, ai, db, ten, mau=''):
     ds = _cac_bo(phien, db.id, khoa_dong=True)
     ten = _ten(cfg, ten, ds)
     try:
-        ma = BD.ma_bo_tu_ten(ten, {b.ma for b in ds})
+        ma = BD.set_code_from_name(ten, {b.ma for b in ds})
     except ValueError as e:
         raise sai('ten', str(e)) from None
     b = M.BoBanDo(dia_ban_id=db.id, ma=ma, ten=ten, mau=mau or cfg.BAN_DO_BO_MAU[len(ds) % len(cfg.BAN_DO_BO_MAU)],

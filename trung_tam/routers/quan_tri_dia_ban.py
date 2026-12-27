@@ -123,7 +123,7 @@ def _goi_y(cfg, db, theo_don_vi, ds_thon):
 def _to_theo_bo(phien, db_id):
     """({tên bộ: [tờ]}, mọi tờ đã đọc xếp theo số) của địa bàn."""
     _, _, paths = _loi()
-    bo, theo_bo, _ = BD.cac_bo(phien, db_id)
+    bo, theo_bo, _ = BD.map_sets(phien, db_id)
     return {b['ten']: theo_bo[m] for m, b in bo['bo'].items()}, paths.sap_xep_to({t for ds in theo_bo.values() for t in ds})
 
 

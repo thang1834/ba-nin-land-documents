@@ -36,7 +36,7 @@ import { MAU_CHUA_KIEM_SANG, MAU_CHUA_KIEM_TOI, MAU_CHUOI_DEN, MAU_LOAI_BO_TIEN_
 import { chu } from '../ngon-ngu'
 import { DONG_CHO_5 } from '../gioi-han'
 import { idDiaBan, tienDo, tuNapLai } from '../components/tien_do/nguon'
-import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../components/tien_do/nhan-tien-do'
+import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../components/tien_do/nhan-tien-do'
 import { tabTuUrl } from '../components/tien_do/tab'
 
 interface OSo { nhan: string; gia_tri: string; phu: string; mau_phu: '' | 'do' | 'xam'; goi_y: string }
@@ -286,7 +286,7 @@ const raSoat = computed(() => {
 
         <!-- bốn thanh (+ thanh Bàn giao khi địa bàn đã có sổ bàn giao — 14/11/2026): ô thiếu mẫu số để trống (07 B.10) -->
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2" :class="(db.thanh?.length ?? 0) > 4 ? 'xl:grid-cols-5' : 'xl:grid-cols-4'">
-        <HopThongBao v-if="db.canh_bao_ban_giao" muc="warning" :cau="''" class="col-span-full">{{ db.canh_bao_ban_giao }}</HopThongBao>
+        <HopThongBao v-if="db.canh_bao_ban_giao" muc="warning" :cau="''" class="col-span-full">{{ nhanCanhBaoBanGiao(db.canh_bao_ban_giao) }}</HopThongBao>
           <div v-for="(t, i) in db.thanh" :key="i" class="flex flex-col gap-1">
             <template v-if="t">
               <span class="text-sm">{{ nhanChuThanh(t.chu) }}</span>

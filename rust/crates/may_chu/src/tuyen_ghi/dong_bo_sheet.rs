@@ -53,8 +53,7 @@ use crate::xac_thuc::Ai;
 
 /// Ánh xạ TDP → file Drive (trung_tam/sheet_tdp.DEFAULT_TDP_FILES — một nguồn ở bản Python; bản Rust chép lại,
 /// `tests/test_tai_lieu_khop_ma.py` / kiểm kê tuyến giữ khớp danh sách tuyến, đổi ánh xạ thì sửa cả hai nơi).
-const TEP_TDP: [(&str, &str, &str); 5] = [
-    ("Mỏ Thổ", "1Acd0b974ybLI6IBg3r0imycEsJQ023EN", "TDP Mỏ Thổ"),
+const TEP_TDP: [(&str, &str, &str); 4] = [
     ("Ngân Xuân", "1iXdlaLrjHU1CK_aQwtLLWZXFm7dPEC5B", "TDP Ngân Xuân"),
     ("Minh Đức", "14fy2EkkWdFXs0xmfQYq733UiSOk3tOww", "TDP Minh Đức"),
     ("Dục Quang", "185YdS3swuVwnVXUNt5kG3WaH0Zu53R-f", "TDP Dục Quang"),
@@ -1426,7 +1425,7 @@ mod test {
 
     fn phia_gia(cac: &[(&'static str, &str)]) -> PhiaCsdl {
         BTreeMap::from([(
-            ("Mỏ Thổ".to_string(), "251_10".to_string()),
+            ("Ngân Xuân".to_string(), "251_10".to_string()),
             cac.iter().map(|(c, v)| (*c, v.to_string())).collect(),
         )])
     }
@@ -1612,7 +1611,7 @@ mod test {
         let _khoa_test = KHOA_TEST.lock().await;
         let gia = drive_gia("thu", xlsx_gia("", "", ""));
         let phia = phia_gia(&[("Trạng thái đơn", "đã thu đơn"), ("In lại", "đã in")]);
-        let kq = thu_day_drive("Mỏ Thổ", &phia, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
+        let kq = thu_day_drive("Ngân Xuân", &phia, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
         assert_eq!(so_v(&kq, "se_ghi"), 2);
         assert!(matches!(lay_v(&kq, "ma_ke_hoach"), V::Chu(s) if s.len() == 64));
         assert_eq!(*gia.da_upload.lock().unwrap(), 0);
@@ -1634,17 +1633,17 @@ mod test {
         let _khoa_test = KHOA_TEST.lock().await;
         let gia = drive_gia("ghi", xlsx_gia("", "", ""));
         let phia = phia_gia(&[("Trạng thái đơn", "đã thu đơn"), ("In lại", "đã in")]);
-        let thu = thu_day_drive("Mỏ Thổ", &phia, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
+        let thu = thu_day_drive("Ngân Xuân", &phia, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
         let V::Chu(ma_kh) = lay_v(&thu, "ma_ke_hoach") else {
             panic!("ma_ke_hoach")
         };
-        let kq = ghi_day_drive("Mỏ Thổ", &phia, ma_kh, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
+        let kq = ghi_day_drive("Ngân Xuân", &phia, ma_kh, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
         assert_eq!(kq.da_ghi, 2);
         assert_eq!(*gia.da_upload.lock().unwrap(), 1);
         assert_ne!(kq.md5_truoc, kq.md5_sau);
         assert_eq!(so_v(&kq.than, "o_lookup_chi_tiet"), 2);
-        let moc = doc_moc("Mỏ Thổ", &gia.thu_muc).unwrap().unwrap();
-        assert_eq!(moc.lay("Mỏ Thổ|251_10|Trạng thái"), Some("đã thu đơn"));
+        let moc = doc_moc("Ngân Xuân", &gia.thu_muc).unwrap().unwrap();
+        assert_eq!(moc.lay("Ngân Xuân|251_10|Trạng thái"), Some("đã thu đơn"));
         assert!(gia.thu_muc.join("sao-luu").read_dir().unwrap().next().is_some());
         let sheet = doc_sheet_tdp(&gia.noi_dung.lock().unwrap()).unwrap();
         assert_eq!(sheet["251_10"][0].o_cua("Trạng thái").gia_tri, "đã thu đơn");
@@ -1677,18 +1676,18 @@ mod test {
         let _khoa_test = KHOA_TEST.lock().await;
         let gia = drive_gia("doi", xlsx_gia("", "", ""));
         let phia = phia_gia(&[("Trạng thái đơn", "đã thu đơn"), ("In lại", "đã in")]);
-        let thu = thu_day_drive("Mỏ Thổ", &phia, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
+        let thu = thu_day_drive("Ngân Xuân", &phia, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
         let V::Chu(ma_kh) = lay_v(&thu, "ma_ke_hoach").clone() else {
             panic!("ma_ke_hoach")
         };
         *gia.noi_dung.lock().unwrap() = xlsx_gia("bán", "", "");
-        let loi = ghi_day_drive("Mỏ Thổ", &phia, &ma_kh, &gia.thu_muc, &gia.cau_hinh)
+        let loi = ghi_day_drive("Ngân Xuân", &phia, &ma_kh, &gia.thu_muc, &gia.cau_hinh)
             .await
             .err()
             .unwrap();
         assert!(matches!(loi, Loi::Api { status, .. } if status == StatusCode::CONFLICT));
         assert_eq!(*gia.da_upload.lock().unwrap(), 0);
-        assert!(!gia.thu_muc.join("moc-mo-tho.json").exists());
+        assert!(!gia.thu_muc.join("moc-ngan-xuan.json").exists());
     }
 
     #[tokio::test]
@@ -1697,16 +1696,16 @@ mod test {
         let gia = drive_gia("quyen", xlsx_gia("", "", ""));
         *gia.can_edit.lock().unwrap() = false;
         let phia = phia_gia(&[("Trạng thái đơn", "đã thu đơn")]);
-        let loi = thu_day_drive("Mỏ Thổ", &phia, &gia.thu_muc, &gia.cau_hinh).await.err().unwrap();
+        let loi = thu_day_drive("Ngân Xuân", &phia, &gia.thu_muc, &gia.cau_hinh).await.err().unwrap();
         assert!(matches!(loi, Loi::Api { status, .. } if status == StatusCode::FORBIDDEN));
         let loi = thu_day_drive("Đức Liễn", &PhiaCsdl::new(), &gia.thu_muc, &gia.cau_hinh)
             .await
             .err()
             .unwrap();
         assert!(matches!(loi, Loi::Api { status, .. } if status == StatusCode::UNPROCESSABLE_ENTITY));
-        let khoa = khoa_tdp("Mỏ Thổ");
+        let khoa = khoa_tdp("Ngân Xuân");
         let _giu = khoa.lock().await;
-        let loi = thu_day_drive("Mỏ Thổ", &phia, &gia.thu_muc, &gia.cau_hinh).await.err().unwrap();
+        let loi = thu_day_drive("Ngân Xuân", &phia, &gia.thu_muc, &gia.cau_hinh).await.err().unwrap();
         assert!(matches!(loi, Loi::Api { status, .. } if status == StatusCode::CONFLICT));
     }
 
@@ -1715,13 +1714,13 @@ mod test {
         let _khoa_test = KHOA_TEST.lock().await;
         let gia = drive_gia("khop", xlsx_gia("đã thu đơn", "đã in", ""));
         let phia = phia_gia(&[("Trạng thái đơn", "đã thu đơn"), ("In lại", "đã in")]);
-        let thu = thu_day_drive("Mỏ Thổ", &phia, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
+        let thu = thu_day_drive("Ngân Xuân", &phia, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
         assert_eq!(so_v(&thu, "se_ghi"), 0);
         assert_eq!(so_v(&thu, "giong_nhau"), 2);
         let V::Chu(ma_kh) = lay_v(&thu, "ma_ke_hoach").clone() else {
             panic!("ma_ke_hoach")
         };
-        let kq = ghi_day_drive("Mỏ Thổ", &phia, &ma_kh, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
+        let kq = ghi_day_drive("Ngân Xuân", &phia, &ma_kh, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
         assert_eq!(kq.da_ghi, 0);
         assert_eq!(*gia.da_upload.lock().unwrap(), 0);
     }
@@ -1731,9 +1730,9 @@ mod test {
         let sheet = doc_sheet_tdp(&xlsx_gia("đã thu đơn", "chưa in", "")).unwrap();
         let day_du = BTreeMap::from([("251_10".to_string(), [String::new(), String::new()])]);
         let mut moc = Moc::default();
-        moc.dat("Mỏ Thổ|251_10|Trạng thái".into(), String::new());
-        moc.dat("Mỏ Thổ|251_10|In lại".into(), String::new());
-        let kh = ke_hoach_keo("Mỏ Thổ", &day_du, &sheet, Some(&moc));
+        moc.dat("Ngân Xuân|251_10|Trạng thái".into(), String::new());
+        moc.dat("Ngân Xuân|251_10|In lại".into(), String::new());
+        let kh = ke_hoach_keo("Ngân Xuân", &day_du, &sheet, Some(&moc));
         let keo: Vec<(&str, &str)> = kh.se_keo.iter().map(|x| (x.cot_csdl, x.tren_sheet.as_str())).collect();
         assert_eq!(keo, [("Trạng thái đơn", "đã thu đơn"), ("In lại", "chưa in")]);
         assert!(kh.xung_dot.is_empty());
@@ -1743,20 +1742,20 @@ mod test {
     fn keo_chua_moc_va_xung_dot_db_thang() {
         let sheet = doc_sheet_tdp(&xlsx_gia("đã thu đơn", "", "")).unwrap();
         let day_du = BTreeMap::from([("251_10".to_string(), [String::new(), String::new()])]);
-        let kh = ke_hoach_keo("Mỏ Thổ", &day_du, &sheet, None);
+        let kh = ke_hoach_keo("Ngân Xuân", &day_du, &sheet, None);
         assert_eq!(kh.se_keo.len(), 1);
         let day_du2 = BTreeMap::from([("251_10".to_string(), ["bán".to_string(), String::new()])]);
-        let kh2 = ke_hoach_keo("Mỏ Thổ", &day_du2, &sheet, None);
+        let kh2 = ke_hoach_keo("Ngân Xuân", &day_du2, &sheet, None);
         assert!(kh2.se_keo.is_empty() && kh2.xung_dot.len() == 1);
         // cả hai cùng sửa khác nhau → xung đột; CSDL đổi, sheet nguyên mốc → không kéo
         let sheet3 = doc_sheet_tdp(&xlsx_gia("đã thu hồi", "", "")).unwrap();
         let mut moc = Moc::default();
-        moc.dat("Mỏ Thổ|251_10|Trạng thái".into(), "đã kiểm, chưa ký".into());
+        moc.dat("Ngân Xuân|251_10|Trạng thái".into(), "đã kiểm, chưa ký".into());
         let day_du3 = BTreeMap::from([("251_10".to_string(), ["đã thu đơn".to_string(), String::new()])]);
-        let kh3 = ke_hoach_keo("Mỏ Thổ", &day_du3, &sheet3, Some(&moc));
+        let kh3 = ke_hoach_keo("Ngân Xuân", &day_du3, &sheet3, Some(&moc));
         assert!(kh3.se_keo.is_empty() && kh3.xung_dot.len() == 1);
         let sheet4 = doc_sheet_tdp(&xlsx_gia("đã kiểm, chưa ký", "", "")).unwrap();
-        let kh4 = ke_hoach_keo("Mỏ Thổ", &day_du3, &sheet4, Some(&moc));
+        let kh4 = ke_hoach_keo("Ngân Xuân", &day_du3, &sheet4, Some(&moc));
         assert!(kh4.se_keo.is_empty() && kh4.xung_dot.is_empty());
     }
 
@@ -1765,7 +1764,7 @@ mod test {
         let _khoa_test = KHOA_TEST.lock().await;
         let gia = drive_gia("ten-chu", xlsx_gia("", "", "Chủ Ghi Cũ"));
         let phia = phia_gia(&[("Tên chủ", "Nguyễn Văn Quy Chủ")]);
-        let thu = thu_day_drive("Mỏ Thổ", &phia, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
+        let thu = thu_day_drive("Ngân Xuân", &phia, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
         let V::Ds(chi_tiet) = lay_v(&thu, "chi_tiet_ghi") else {
             panic!("chi_tiet_ghi")
         };
@@ -1777,31 +1776,31 @@ mod test {
         let V::Chu(ma_kh) = lay_v(&thu, "ma_ke_hoach").clone() else {
             panic!("ma_ke_hoach")
         };
-        let kq = ghi_day_drive("Mỏ Thổ", &phia, &ma_kh, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
+        let kq = ghi_day_drive("Ngân Xuân", &phia, &ma_kh, &gia.thu_muc, &gia.cau_hinh).await.unwrap();
         assert_eq!(kq.da_ghi, 1);
         let sheet = doc_sheet_tdp(&gia.noi_dung.lock().unwrap()).unwrap();
         assert_eq!(sheet["251_10"][0].o_cua("Thông tin chủ").gia_tri, "Nguyễn Văn Quy Chủ");
-        let moc = doc_moc("Mỏ Thổ", &gia.thu_muc).unwrap().unwrap();
-        assert_eq!(moc.lay("Mỏ Thổ|251_10|Thông tin chủ"), Some("Nguyễn Văn Quy Chủ"));
+        let moc = doc_moc("Ngân Xuân", &gia.thu_muc).unwrap().unwrap();
+        assert_eq!(moc.lay("Ngân Xuân|251_10|Thông tin chủ"), Some("Nguyễn Văn Quy Chủ"));
     }
 
     #[test]
     fn ten_chu_trong_khong_xoa_va_khong_keo_ten_chu() {
         let sheet = doc_sheet_tdp(&xlsx_gia("đã thu đơn", "", "Chủ Ghi Cũ")).unwrap();
         let phia = phia_gia(&[("Tên chủ", "")]);
-        let kh = lap_ke_hoach(&phia, "Mỏ Thổ", &sheet, None);
+        let kh = lap_ke_hoach(&phia, "Ngân Xuân", &sheet, None);
         assert!(kh.se_ghi.is_empty());
         assert_eq!(kh.bo_qua.iter().map(|x| x.loai).collect::<Vec<_>>(), ["chua_danh_dau"]);
         let day_du = BTreeMap::from([("251_10".to_string(), [String::new(), String::new()])]);
-        let keo = ke_hoach_keo("Mỏ Thổ", &day_du, &sheet, None);
+        let keo = ke_hoach_keo("Ngân Xuân", &day_du, &sheet, None);
         assert_eq!(keo.se_keo.iter().map(|x| x.cot_csdl).collect::<Vec<_>>(), ["Trạng thái đơn"]);
         // thửa thiếu / trùng dòng nguồn: bỏ qua, không đoán
         let phia2 = phia_gia(&[("Tên chủ", "Nguyễn Văn Quy Chủ")]);
-        let kh2 = lap_ke_hoach(&phia2, "Mỏ Thổ", &BTreeMap::new(), None);
+        let kh2 = lap_ke_hoach(&phia2, "Ngân Xuân", &BTreeMap::new(), None);
         assert_eq!(kh2.bo_qua[0].loai, "khong_thay_tren_sheet");
         let dong = sheet["251_10"][0].clone();
         let trung = BTreeMap::from([("251_10".to_string(), vec![dong.clone(), DongSheet { dong: 4, ..dong }])]);
-        let kh3 = lap_ke_hoach(&phia2, "Mỏ Thổ", &trung, None);
+        let kh3 = lap_ke_hoach(&phia2, "Ngân Xuân", &trung, None);
         assert_eq!(kh3.bo_qua[0].loai, "trung_dong_nguon");
     }
 
@@ -1810,7 +1809,7 @@ mod test {
         // chuỗi gốc viết tay đúng json.dumps(..., ensure_ascii=False, sort_keys=True) của bản Python
         let mut kh = KeHoachDay::default();
         kh.se_ghi.push(OGhi {
-            tdp: "Mỏ Thổ".into(),
+            tdp: "Ngân Xuân".into(),
             ma: "251_10".into(),
             cot: "Trạng thái",
             sheet: "Đất NN",
@@ -1823,19 +1822,20 @@ mod test {
             xung_dot: None,
         });
         let goc = "{\"md5\": \"abc\", \"se_ghi\": [{\"cot\": \"Trạng thái\", \"dia_chi\": \"C3\", \"ma\": \"251_10\", \
-                   \"moc\": null, \"phia_csdl\": \"đã thu đơn\", \"sheet\": \"Đất NN\", \"tdp\": \"Mỏ Thổ\", \
-                   \"tren_sheet\": \"\"}], \"tdp\": \"Mỏ Thổ\"}";
+                   \"moc\": null, \"phia_csdl\": \"đã thu đơn\", \"sheet\": \"Đất NN\", \"tdp\": \"Ngân Xuân\", \
+                   \"tren_sheet\": \"\"}], \"tdp\": \"Ngân Xuân\"}";
         let mong_doi: String = Sha256::digest(goc.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
-        assert_eq!(ma_ke_hoach("Mỏ Thổ", "abc", &kh).unwrap(), mong_doi);
+        assert_eq!(ma_ke_hoach("Ngân Xuân", "abc", &kh).unwrap(), mong_doi);
     }
 
     #[test]
     fn anh_xa_sheet_drive_va_slug_moc() {
-        assert_eq!(tep_cua("Mỏ Thổ").map(|x| x.1), Some("TDP Mỏ Thổ"));
+        assert_eq!(tep_cua("Ngân Xuân").map(|x| x.1), Some("TDP Ngân Xuân"));
+        assert_eq!(tep_cua("Mỏ Thổ"), None); // file của Walter, hệ thống không ghi (26/12/2026)
         assert_eq!(tep_cua("Đức Liễn"), None);
         assert_eq!(tep_cua(""), None);
         assert_eq!(slug("Mỏ Thổ"), "mo-tho");
         assert_eq!(slug("Ngân Xuân"), "ngan-xuan");
-        assert_eq!(duong_moc("Mỏ Thổ", Path::new("/x")).file_name().unwrap(), "moc-mo-tho.json");
+        assert_eq!(duong_moc("Ngân Xuân", Path::new("/x")).file_name().unwrap(), "moc-ngan-xuan.json");
     }
 }

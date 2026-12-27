@@ -33,9 +33,10 @@ import OTruong from '../chung/OTruong.vue'
 import { banGiaoDrive, banGiaoPhien, baoCaoGom, boDanhDau, cauConChuaKiem, cauDongHoSo, cauDriveCho, cauGoiThieu, cauSuaSauBanGiao,
   cauUocKem, cauViec, choViec, coHien, dangMo, danhDau, dsBaoCao, gioMay, HELP_XUAT_HO_SO, MAU_TINH_TRANG, ngayBanGiao, NHAN_TINH_TRANG, NHIP_DRIVE_MS,
   phienGom, soBanGiao, taiThongBao, taiVe, thonChuaXong, thonConChuaKiem, thonXong, tongCuaBang, tongGom, uocKem, veTaiHoSo, viecDangMo, xuat, xuatGom,
-  GOI_Y_BAN_GIAO_KHI_XONG, ketThucXuat, NHAN_BAN_GIAO_KHI_XONG,
+  GOI_Y_BAN_GIAO_KHI_XONG, ketThucXuat, NHAN_BAN_GIAO_KHI_XONG, nhanLoiGom,
   type BanGiaoDrive, type BanGiaoPhien, type BaoCaoGom, type BaoCaoTt, type DongGom, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
 import { cauDangTai, moLienKetTai } from './chia-gop-nguon'
+import { nhanCanhBaoPhienRs } from './ra-soat'
 import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
 
 const props = defineProps<{ diaBanId: number; phienId: number; phien: string; bang: string; chuaKiem: number }>()
@@ -324,9 +325,9 @@ const ghiHop = useHanhDong(async () => {
             <!-- không chia trang có chủ đích: mỗi thôn chọn một, hai dòng (kèm đơn) — vài chục dòng là nhiều nhất, cuộn trong khung -->
             <BangDuLieu :cot="COT_GOM" :dong="dsGom" khoa-dong="ma" :nhan-dong="p => p.ma" :co-trang="0" :cao="CAO_BANG_GOM" khong-tim />
             <UAlert v-for="p in dsGom.filter(x => x.loi)" :key="`loi-${p.ma}`" color="error" variant="subtle"
-                    :description="chu('rsbc.loi_bang_gom', { thon: p.thon, don: p.don ? chu('rsbc.don_suffix') : '', loi: p.loi, thon_nho: chuTn })" />
+                    :description="chu('rsbc.loi_bang_gom', { thon: p.thon, don: p.don ? chu('rsbc.don_suffix') : '', loi: nhanLoiGom(p.loi), thon_nho: chuTn })" />
             <UAlert v-for="p in dsGom.filter(x => x.canh_bao)" :key="`cb-${p.ma}`" color="warning" variant="subtle"
-                    :description="chu('rsbc.canh_bao_gom', { thon: p.thon, don: p.don ? chu('rsbc.don_suffix') : '', canh_bao: p.canh_bao })" />
+                    :description="chu('rsbc.canh_bao_gom', { thon: p.thon, don: p.don ? chu('rsbc.don_suffix') : '', canh_bao: nhanCanhBaoPhienRs(p.canh_bao) })" />
           </template>
         </template>
         <template v-if="coDdk">

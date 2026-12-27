@@ -1139,7 +1139,7 @@ def test_tra_thua_buoc_1(may_khach, xem, dia_ban, phien):
     tra = {'thua': [{'to': '23', 'thua': '67'}, {'to': '23', 'thua': '68'}, {'to': '', 'thua': '1'}]}
     r = may_khach.post(_url(dia_ban, 'thua'), headers=xem, json=tra).json()
     assert r['co_buoc1'] is False and [t['co'] for t in r['thua']] == [None, None, None]
-    phien.add(M.PhanLoaiThua(dia_ban_id=dia_ban.id, tdp='Một', thu_tu_tdp=1, phien='b1', ma_to_thua=BD.ma_to_thua('23', '67'),
+    phien.add(M.PhanLoaiThua(dia_ban_id=dia_ban.id, tdp='Một', thu_tu_tdp=1, phien='b1', ma_to_thua=BD.parcel_key('23', '67'),
                              gia_tri={'Diện tích': '1436.3', 'Mã loại đất': 'ONT+CLN', 'Tên chủ': 'Lê Thử', 'Sheet nguồn': 'Đất ở'}))
     phien.commit()
     r = may_khach.post(_url(dia_ban, 'thua'), headers=xem, json={'thua': [{'to': '023', 'thua': ' 67 '}, {'to': '23', 'thua': '68'}]})

@@ -14,6 +14,7 @@ import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chiaDeu, demGiao, KHONG_GIAO, loiGiao, soPhanToiDa, thanGiao, type HoSoChia, type LanChia, type NguoiChia, type TongQuan } from './chia-gop'
 import { cauDangTai, moLienKetTai, type NguonChiaGop } from './chia-gop-nguon'
+import { nhanCanhBaoChia, nhanCauChia } from './nhan-gop'
 
 const props = defineProps<{ phien: string; bang: string; nguon: NguonChiaGop }>()
 const mo = defineModel<boolean>('open', { required: true })
@@ -76,7 +77,7 @@ const chia = useHanhDong(async () => {
   if (!tq.value || loi.value) return
   const r = await props.nguon.chia(tq.value, thanGiao(phan.value, hoSo.value, gan.value))
   canhBao.value = r.canh_bao
-  thongBao(r.cau, 'success', 8)
+  thongBao(nhanCauChia(r.cau), 'success', 8)
   tq.value.lan_chia = [r.lan_chia, ...tq.value.lan_chia]
 })
 // máy chủ trung tâm: xin vé tải rồi cho trình duyệt tải thẳng file ZIP của một phần xuống đĩa (dạng luồng — phần nhiều GB cũng được)
@@ -101,7 +102,7 @@ const menuZip = (lan: LanChia) => [lan.nguoi.map(n => ({ label: chu('rscp.menu_z
       <div class="flex flex-col gap-4">
         <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
         <template v-else-if="tq">
-          <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="c" />
+          <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="nhanCanhBaoChia(c)" />
           <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
             <div class="flex items-center gap-2">
               <span class="text-sm font-medium">{{ chu('rscp.chia_thanh') }}</span>
