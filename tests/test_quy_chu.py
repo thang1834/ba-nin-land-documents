@@ -150,14 +150,14 @@ def test_ban_do_phu_nhat_ky_va_danh_sach_quy_chu():
            '1_4': {'Mã tờ-thửa': '1_4', 'Sheet nguồn': 'NN - Chưa có chủ', 'TDP': 'Tổ 3', 'Tên chủ': ''}}
     moi = {'1_2': {'Tên chủ': 'A', 'Thời điểm': 't1', 'TDP': 'Bích Động'}, '1_3': {'Tên chủ': 'B', 'Thời điểm': 't2', 'TDP': 'Bích Động'},
            '1_4': {'Tên chủ': 'C', 'Thời điểm': 't3', 'TDP': 'Bích Động'}}
-    phu = BD.phu_nhat_ky(gd1, moi)
+    phu = BD.overlay_journal(gd1, moi)
     assert [phu[m]['Tên chủ'] for m in ('1_2', '1_3', '1_4')] == ['A', 'B', ''] and gd1['1_2']['Tên chủ'] == ''   # 1_4 khác TDP
-    ds = BD.danh_sach_quy_chu(phu, BD.cap_nhat_tu_nhat_ky(moi), tu_ban_do={'1_2', '1_3'})
+    ds = BD.owner_assignment_list(phu, BD.updates_from_journal(moi), tu_ban_do={'1_2', '1_3'})
     assert [(r['Mã tờ-thửa'], r['Đã quy chủ'], r['Cập nhật lúc']) for r in ds] == [('1_2', True, 't1'), ('1_3', True, 't2'), ('1_4', False, 't3')]
-    assert [r['Mã tờ-thửa'] for r in BD.danh_sach_quy_chu(phu, {})] == ['1_2', '1_4']   # Đất khác có tên, không sửa trên bản đồ → bỏ
+    assert [r['Mã tờ-thửa'] for r in BD.owner_assignment_list(phu, {})] == ['1_2', '1_4']   # Đất khác có tên, không sửa trên bản đồ → bỏ
     # 12/11/2026: lưu đơn ở trang Nhập đơn tự điền Thông tin chủ qua cùng nhật ký — phủ lên Bước 1, không tính là sửa trên bản đồ
     don = {'1_2': {'Thông tin chủ': 'Đ', 'Thời điểm': 't4', 'TDP': 'Bích Động'}}
-    assert BD.phu_nhat_ky(gd1, don)['1_2']['Thông tin chủ'] == 'Đ' and BD.cap_nhat_tu_nhat_ky(don) == {}
+    assert BD.overlay_journal(gd1, don)['1_2']['Thông tin chủ'] == 'Đ' and BD.updates_from_journal(don) == {}
     assert 'Thông tin chủ' in QC.COT_SUA and QC.moi_nhat([{'Mã tờ-thửa': '1_2', 'Cột': 'Thông tin chủ', 'Mới': 'Đ'}])['1_2']['Thông tin chủ'] == 'Đ'
 
 

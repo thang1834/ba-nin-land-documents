@@ -144,13 +144,13 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
     print(f'dòng sổ: {len(so_rows)}')
 
     # ---- bản đồ: Bước 1, nhật ký quy chủ, tờ JSON của các bộ
-    gd1 = BD.nap_gd1_theo_tdp([('', dd['DOT_DIR'] / 'phien_2026-10-28' / 'phan_loai' / config.PHAN_LOAI_FILE)])
+    gd1 = BD.load_step1_by_tdp([('', dd['DOT_DIR'] / 'phien_2026-10-28' / 'phan_loai' / config.PHAN_LOAI_FILE)])
     nk = quy_chu.doc_nhat_ky(dd['BAN_DO_NHAT_KY'])
     moi, ngoai = quy_chu.moi_nhat(nk), quy_chu.ngoai_danh_sach(nk)
     if 'ban_do' in phan:
         so(m, 'phu_nhat_ky', gd1, moi)
-    gd1 = BD.phu_nhat_ky(gd1, moi)
-    cn = BD.cap_nhat_may(moi, ngoai, gd1)
+    gd1 = BD.overlay_journal(gd1, moi)
+    cn = BD.machine_updates(moi, ngoai, gd1)
     for chuoi in ('nguyen', 'van', 'thi h', 'zzz') if 'ban_do' in phan else ():
         so(m, 'tim_theo_chu', gd1, cn, chuoi, 200)
     if 'ban_do' in phan:
@@ -166,15 +166,15 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
         tj = json.loads((dd['BAN_DO_DIR'] / bo['chinh'] / f'{t}.json').read_text(encoding='utf-8'))
         so_to += 1
         so(m, 'ghep_thua', tj, gd1, cn, '')
-        ghep = BD.ghep(tj, gd1, cn, '')
+        ghep = BD.merge_parcels(tj, gd1, cn, '')
         so(m, 'geojson_gon', ghep)
         so(m, 'khung_bao_wgs84', ghep)
         so(m, 'nhan_to', t, bo, theo_bo, '', {})
         for b in bo['bo']:
             if b != bo['chinh'] and t in theo_bo[b]:
-                phu = BD.ghep(json.loads((dd['BAN_DO_DIR'] / b / f'{t}.json').read_text(encoding='utf-8')), gd1, cn, '')
+                phu = BD.merge_parcels(json.loads((dd['BAN_DO_DIR'] / b / f'{t}.json').read_text(encoding='utf-8')), gd1, cn, '')
                 so(m, 'ghep_hai_bo', ghep, phu)
-                BD.ghep_hai_bo(ghep, phu)
+                BD.merge_two_sets(ghep, phu)
         so(m, 'geojson', ghep, bo['chinh'])
     print(f'tờ bản đồ: {so_to}, thửa Bước 1: {len(gd1)}')
 
@@ -213,11 +213,11 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
     from core import so_don
     sd = so_don.SoDon(dd['DIA_BAN_DIR'] / 'nhap_don')
     don_ds = [(n, r) for n in sd.cac_ngay() for r in sd.liet_ke_ngay(n)] if 'don' in phan else []
-    bang_ma = {f'{x.get("to") or ""}|{x.get("thua") or ""}': BD.ma_to_thua(x.get('to') or '', x.get('thua') or '')
+    bang_ma = {f'{x.get("to") or ""}|{x.get("thua") or ""}': BD.parcel_key(x.get('to') or '', x.get('thua') or '')
                for _, r in don_ds for x in r.get('thua') or []}
     so(m, 'lap_bang', don_ds, gd1, bang_ma, {})
     for _, r in don_ds:
-        thua = [BD.ma_to_thua(x.get('to') or '', x.get('thua') or '') for x in r.get('thua') or []]
+        thua = [BD.parcel_key(x.get('to') or '', x.get('thua') or '') for x in r.get('thua') or []]
         so(m, 'dem_lech', thua, r.get('ho_ten'), gd1)
         so(m, 'tinh_dien_chu', gd1, {}, r.get('dien_chu'), thua, r.get('ho_ten'))
         form = r.get('form')

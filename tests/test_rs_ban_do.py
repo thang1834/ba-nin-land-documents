@@ -53,14 +53,14 @@ class TestC1bBanDoXoa:
     tests/api/test_api_ban_do.py::test_bo_bo_doi_dgn_sang_cu). Dữ liệu giả."""
 
     def test_t10_104_xoa_bo_doi_dgn_sang_cu(self, dia_ban_tam):
-        """T10-104: 'Xóa hẳn bộ' gọi BD.xoa_bo → rmtree cả thư mục .dgn của bộ. ĐÚNG (chốt): thư mục .dgn của bộ dời nguyên sang
+        """T10-104: 'Xóa hẳn bộ' gọi BD.delete_set → rmtree cả thư mục .dgn của bộ. ĐÚNG (chốt): thư mục .dgn của bộ dời nguyên sang
         dau_vao/ban_do/_cu_<giờ>/<bộ>/, tờ đã đọc bỏ, bộ biến mất khỏi danh sách."""
         cfg = dia_ban_tam
-        BD.tao_bo('Sau quy hoạch')
-        ma, _ = BD.tao_bo('Thử nghiệm')
+        BD.create_set('Sau quy hoạch')
+        ma, _ = BD.create_set('Thử nghiệm')
         tm = cfg.thu_muc_bo_ban_do(ma)
         (tm['DGN'] / 'DC81.dgn').write_bytes(b'gia')
-        cfg_moi = BD.xoa_bo(ma)
+        cfg_moi = BD.delete_set(ma)
         assert ma not in cfg_moi['bo'] and not tm['DGN'].exists() and not tm['JSON'].exists()
         cu = sorted(cfg.INPUT_BAN_DO.glob(f'_cu_*/{ma}/DC81.dgn'))
         assert len(cu) == 1 and cu[0].read_bytes() == b'gia', 'thư mục .dgn của bộ bị xóa vĩnh viễn'
@@ -89,12 +89,12 @@ class TestC1bCapNhatThua:
         cfg = dia_ban_tam
         for ten in ('Sao Lưu', 'Raw'):
             try:
-                ma, _ = BD.tao_bo(ten)
+                ma, _ = BD.create_set(ten)
             except ValueError:
                 continue
-            assert BD._tm(ma)['JSON'] != cfg.BAN_DO_BACKUP and BD._tm(ma)['JSON'] != cfg.BAN_DO_DIR / 'raw', \
-                f'bộ "{ten}" → mã {ma!r}, thư mục tờ {BD._tm(ma)["JSON"]} là thư mục hệ thống'
-        assert BD.ma_bo_tu_ten('Sao lưu') == 'sao_luu_2' and BD.ma_bo_tu_ten('RAW') == 'raw_2'
+            assert BD._set_dir(ma)['JSON'] != cfg.BAN_DO_BACKUP and BD._set_dir(ma)['JSON'] != cfg.BAN_DO_DIR / 'raw', \
+                f'bộ "{ten}" → mã {ma!r}, thư mục tờ {BD._set_dir(ma)["JSON"]} là thư mục hệ thống'
+        assert BD.set_code_from_name('Sao lưu') == 'sao_luu_2' and BD.set_code_from_name('RAW') == 'raw_2'
 
     def test_xoa_bo_ten_sao_luu_xoa_het_sao_luu_cap_nhat_thua(self, dia_ban_tam):
         """T1-310 (hệ quả): xoa_bo rmtree thư mục tờ của bộ = ban_do/sao_luu/ → mọi bản sao lưu CAP_NHAT_THUA bị xóa bằng nút xóa bộ.
@@ -104,8 +104,8 @@ class TestC1bCapNhatThua:
         _sao_luu_gia(cfg)
         sao_luu = sorted(cfg.BAN_DO_BACKUP.glob('*.xlsx'))
         assert sao_luu
-        ma, _ = BD.tao_bo('Sao Lưu')
-        BD.xoa_bo(ma)
+        ma, _ = BD.create_set('Sao Lưu')
+        BD.delete_set(ma)
         assert sorted(cfg.BAN_DO_BACKUP.glob('*.xlsx')) == sao_luu, 'xóa bộ "Sao Lưu" xóa luôn thư mục sao lưu CAP_NHAT_THUA'
 
     def test_t1_310_bo_cu_trung_thu_muc_he_thong_khong_xoa(self, dia_ban_tam):
@@ -116,7 +116,7 @@ class TestC1bCapNhatThua:
         cfg.ghi_bo_ban_do({'chinh': 'sau_quy_hoach', 'bo': {'sau_quy_hoach': {'ten': 'Sau quy hoạch', 'mau': '#000000'},
                                                              'sao_luu': {'ten': 'Sao lưu', 'mau': '#111111'}}})
         with pytest.raises(ValueError, match='thư mục hệ thống'):
-            BD.xoa_bo('sao_luu')
+            BD.delete_set('sao_luu')
         assert sorted(cfg.BAN_DO_BACKUP.glob('*.xlsx')) == sao_luu and sao_luu
 
 

@@ -187,7 +187,7 @@ def ket_qua_thua(step1, has_step1, items):
     from core import ban_do as BD
     out = []
     for t in items:
-        code = BD.ma_to_thua(sach(t.to), sach(t.thua)) if has_step1 else ''
+        code = BD.parcel_key(sach(t.to), sach(t.thua)) if has_step1 else ''
         record = step1.get(code) if code else None
         r = record or {}
         out.append({'to': t.to, 'thua': t.thua, 'co': (record is not None) if code else None, 'tdp': r.get('TDP', ''),
