@@ -45,6 +45,7 @@ import { cauLuuDaLam, dsTep, duongPhanLoai, excelTrungTen, kiemBuoc1, chiaSePhan
 import ViecDangChay from './ViecDangChay.vue'
 import ViecMayTho from './ViecMayTho.vue'
 import ChiaSeSheet from '../so_theo_doi/ChiaSeSheet.vue'
+import { TRE_NAP_MS } from '../../thoi-gian'
 
 const props = defineProps<{ diaBanId: number }>()
 
@@ -148,7 +149,7 @@ void nap()
 let henNc: ReturnType<typeof setTimeout> | null = null
 watch(() => ts.value.moi, () => {
   if (henNc) clearTimeout(henNc)
-  henNc = setTimeout(() => { void napNguCanh() }, 250)
+  henNc = setTimeout(() => { void napNguCanh() }, TRE_NAP_MS)
 })
 
 // ---------------------------------------------------------------- kiểm lựa chọn (máy chủ dựng câu lỗi / cảnh báo)
@@ -171,7 +172,7 @@ async function kiemLai() {
 watch(() => [JSON.stringify(thamSo()), lanNap.value, ketQua.value.length], () => {
   canhBaoChay.value = ''
   if (henKiem) clearTimeout(henKiem)
-  henKiem = setTimeout(() => { void kiemLai() }, 250)
+  henKiem = setTimeout(() => { void kiemLai() }, TRE_NAP_MS)
 }, { immediate: true })
 onBeforeUnmount(() => {
   soNc++

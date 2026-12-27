@@ -28,6 +28,7 @@ import KhungCho from '../components/chung/KhungCho.vue'
 import SafeMarkdown from '../components/chung/SafeMarkdown.vue'
 import ChuTo from '../components/huong_dan/ChuTo.vue'
 import { locNhom, neoCau, timTheoNeo, trichDoan, tuTim, type Nhom } from '../components/huong_dan/hoi-dap'
+import { TRE_XOA_DAU_CHEP_NEO_MS } from '../thoi-gian'
 
 interface CauHoi { mo_dau: string; nhom: Nhom[] }
 interface Muc { khoa: string; tieu_de: string; markdown: string }
@@ -181,7 +182,7 @@ function chepLienKet(neo: string) {
   const url = new URL(router.resolve({ path: '/huong_dan', hash: `#${neo}` }).href, location.origin).href
   // chép được thì chỉ đổi chữ nút trong chốc lát, không báo nổi (19/11/2026: "tắt bớt toast không cần thiết"); không chép được mới báo
   const bao = (ok: boolean) => {
-    if (ok) { neoVuaChep.value = neo; setTimeout(() => { if (neoVuaChep.value === neo) neoVuaChep.value = '' }, 1500) }
+    if (ok) { neoVuaChep.value = neo; setTimeout(() => { if (neoVuaChep.value === neo) neoVuaChep.value = '' }, TRE_XOA_DAU_CHEP_NEO_MS) }
     else thongBao(chu('hd.khong_chep_duoc', { url }), 'warning', 8)
   }
   if (!navigator.clipboard?.writeText) { bao(false); return }

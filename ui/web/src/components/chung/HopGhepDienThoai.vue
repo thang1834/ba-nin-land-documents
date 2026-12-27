@@ -9,6 +9,7 @@ import { thongBao } from '../../api/thong-bao'
 import { layPhien, trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { NHIP_GIAY_MS } from '../../thoi-gian'
 
 /** Mã ghép một lần máy chủ trả (POST /api/v1/ma-ghep): `giay` = số giây còn hạn, `qr` = ảnh mã QR (data URL), `lien_ket` = liên kết mở trang Điện thoại. */
 interface MaGhep { ma: string; het_han_luc: string; giay: number; lien_ket?: string; qr?: string }
@@ -26,7 +27,7 @@ async function mo() {
     if (!props.demNguoc) return
     conGiay.value = ghep.value.giay
     clearInterval(hen)
-    hen = setInterval(() => { if (--conGiay.value <= 0) clearInterval(hen) }, 1000)
+    hen = setInterval(() => { if (--conGiay.value <= 0) clearInterval(hen) }, NHIP_GIAY_MS)
   } catch (e) { emit('loi', e) }
 }
 function chepLienKet() {

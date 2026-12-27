@@ -10,6 +10,7 @@ import HopThongBao from '../chung/HopThongBao.vue'
 import LogView from '../chung/LogView.vue'
 import { huyViec, luuNhatKy, moTa, thoiGian, type ViecTho } from './may-tho'
 import { useNhatKyViec } from './nhat-ky-viec'
+import { NHIP_GIAY_MS } from '../../thoi-gian'
 
 const props = defineProps<{ viec: ViecTho }>()
 const emit = defineEmits<{ dung: [] }>()
@@ -17,7 +18,7 @@ const CANH_BAO_DUNG = computed(() => chu('b1.canh_bao_dung'))
 
 const { nk, loi } = useNhatKyViec(() => props.viec)
 const bayGio = ref(Date.now())
-const dongHo = setInterval(() => { bayGio.value = Date.now() }, 1000)
+const dongHo = setInterval(() => { bayGio.value = Date.now() }, NHIP_GIAY_MS)
 onBeforeUnmount(() => clearInterval(dongHo))
 const cau = computed(() => {
   const v = props.viec

@@ -33,6 +33,7 @@ import MayThoDich from './MayThoDich.vue'
 import { useMayThoCuaToi } from './may-tho-cua-toi'
 import { useNhatKyViec } from './nhat-ky-viec'
 import ViecMayTho from './ViecMayTho.vue'
+import { TRE_NAP_GON_MS } from '../../thoi-gian'
 
 const props = defineProps<{ diaBanId: number }>()
 
@@ -116,7 +117,7 @@ async function napTt() {
 }
 watch(() => [props.diaBanId, cheDo.value, donVi.value, epLai.value, keCa.value, ocrLai.value.join(','), lanNap.value], () => {
   if (henTt) clearTimeout(henTt)
-  henTt = setTimeout(() => { void napTt() }, 200)
+  henTt = setTimeout(() => { void napTt() }, TRE_NAP_GON_MS)
 }, { immediate: true })
 
 const maOcrLai = computed(() => tt.value?.ma_ocr_lai ?? [])

@@ -14,6 +14,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import { duongMuc, nhanNutThemDiaBan, tenTinh, type TinhTq } from './quan-tri'
+import { TRE_NAP_MS } from '../../thoi-gian'
 
 interface KiemTen {
   tinh: string; phuong: string; loi: string[]; ma: string; du: boolean; da_co: boolean
@@ -47,7 +48,7 @@ async function kiem() {
 }
 watch([tinhMa, phuong, maXa], () => {
   if (hen) clearTimeout(hen)
-  hen = setTimeout(() => { void kiem() }, 250)
+  hen = setTimeout(() => { void kiem() }, TRE_NAP_MS)
 })
 watch(mo, m => {
   if (!m) return

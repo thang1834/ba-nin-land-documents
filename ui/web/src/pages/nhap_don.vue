@@ -55,6 +55,7 @@ import { enterSangO } from '../components/nhap_don/phim-nhap'
 import { chu, dinhDangNgayGio } from '../ngon-ngu'
 import { cauDaChup, KHOA_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
 import { useTripodTt } from '../components/tiep_nhan/dung-tripod'
+import { TRE_LUU_NHAP_MS } from '../thoi-gian'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 // 18/11/2026 (người dùng: "hover vào chỉ hiện là lưu thôi", "hover vào thì hiện đơn mới thôi"): tooltip hàng nút chỉ còn tên nút, phím
@@ -86,7 +87,7 @@ const { md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu, napM
 function gioPhut(luc: number) { return dinhDangNgayGio(new Date(luc), { hour: '2-digit', minute: '2-digit' }) }
 // Bản nháp: form / phiên đổi → ghi lại sau một nhịp (don.ts: luuNhap — đơn mới đang gõ; đơn đã lưu đang sửa ghi nháp riêng theo id)
 let henNhap: ReturnType<typeof setTimeout> | undefined
-watch(() => JSON.stringify(f) + '|' + don.id, () => { clearTimeout(henNhap); henNhap = setTimeout(luuNhap, 600) })
+watch(() => JSON.stringify(f) + '|' + don.id, () => { clearTimeout(henNhap); henNhap = setTimeout(luuNhap, TRE_LUU_NHAP_MS) })
 onBeforeUnmount(() => { clearTimeout(henNhap); luuNhap() })
 // 12/11/2026: form về Đơn mới (lưu xong, ký bù xong, bấm Đơn mới, Thôi sửa) → tiêu điểm vào ô Họ và tên để gõ người kế tiếp ngay,
 // không phải bấm chuột vào ô. Chờ nextTick (hộp thoại vừa đóng đã thôi giữ tiêu điểm). Hộp thoại của trang (Lưu vào hồ sơ, Bỏ đơn đang

@@ -18,6 +18,16 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 71 (#1049, 27/12/2026): độ trễ/nhịp JS còn
+  lại — gộp nạp/tìm/lưu nháp, xoá dấu đã chép, đo khung
+  in, cập nhật bản đồ, nhịp một giây và thu hồi URL tải
+  xuống còn số viết thẳng ở `setTimeout`/`setInterval`
+  toàn src, đã thành hằng số dùng chung đúng giá trị cũ
+  trong `src/thoi-gian.ts` (JS nhận số mili giây trực
+  tiếp, không đọc `var()` CSS; trễ 0 chờ lượt dựng kế
+  tiếp giữ literal). Test `ui-token` khoá hằng số + quét
+  toàn src không còn số viết thẳng ở độ trễ. Không đổi
+  giao diện/API. #1049 giữ mở tới khi xét đóng.
 - Token đợt 70 (#1049, 27/12/2026): hình học JS còn lại
   ngoài Leaflet/biểu đồ — mức phóng bản đồ (mặc định 17,
   tối đa 22, nhảy xứ đồng), rộng cột STT + cao/đệm dòng

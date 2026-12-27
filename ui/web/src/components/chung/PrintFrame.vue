@@ -10,6 +10,7 @@
 // script của html_don thu tờ vừa trọn khung (cả bề cao) và cuộn bên trong khi phóng to. cuaSo(): cửa sổ của khung (gọi ndZoom).
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { chu } from '../../ngon-ngu'
+import { TRE_DO_KHUNG_IN_MS, TRE_DO_LAI_KHUNG_IN_MS } from '../../thoi-gian'
 
 const props = defineProps<{ html: string; tieuDe?: string; vuaKhung?: boolean }>()
 const khung = ref<HTMLIFrameElement | null>(null)
@@ -33,14 +34,14 @@ watch(() => props.html, batDauNap, { immediate: true })
 
 function daNap() {
   do_()
-  setTimeout(do_, 50)
+  setTimeout(do_, TRE_DO_KHUNG_IN_MS)
   xongNap?.()
   xongNap = null
 }
 
 onMounted(() => {
   if (typeof ResizeObserver !== 'undefined' && khung.value) {
-    quanSat = new ResizeObserver(() => setTimeout(do_, 30))
+    quanSat = new ResizeObserver(() => setTimeout(do_, TRE_DO_LAI_KHUNG_IN_MS))
     quanSat.observe(khung.value)
   }
 })

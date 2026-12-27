@@ -47,6 +47,7 @@ import { useMayThoCuaToi } from './may-tho-cua-toi'
 import { anhViec, cauMayDoc, cauTrangThai, dangMo, dsMayDoiTen, dsViec, huyViec, keHoachDoiTen, moTa, motViec, soLuongDoc, viecCoKeHoach, xepDocMa, xepDoiTen, type ChonDoiTen, type DongDoiTen,
   type KeHoachDoiTen, type MayThoDoiTen, type ViecTho } from './may-tho'
 import ViecMayTho from './ViecMayTho.vue'
+import { TRE_NAP_MS } from '../../thoi-gian'
 
 const props = defineProps<{ diaBanId: number }>()
 
@@ -230,7 +231,7 @@ function suaDong(khoa: string, thay: SuaDong) {
   ganSua(sua, khoa, thay)
   dangTinh.value = true
   clearTimeout(henKh)
-  henKh = setTimeout(() => { void napKeHoach() }, 250)
+  henKh = setTimeout(() => { void napKeHoach() }, TRE_NAP_MS)
 }
 onBeforeUnmount(() => { lanKh++; clearTimeout(henKh) })
 // thứ tự dòng: theo `thu_tu` máy thợ trả kèm kế hoạch (doi_ten_gcn.thu_tu_bang — dòng cần xem lên trên, theo kế hoạch NỀN nên không nhảy
