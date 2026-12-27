@@ -32,6 +32,7 @@ import DuaHoSoQuet from './DuaHoSoQuet.vue'
 import { cauDaXepOcr, dangMo, dsPhienTaoLai, locOcrLai, luuNhatKy, moTa, pdfMoiOcrLai, tinhTrangOcr, WORKERS_TOI_DA, xepOcr, xepTaoLai, type TinhTrangOcr,
   type ViecTho } from './may-tho'
 import MayThoDich from './MayThoDich.vue'
+import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from './nhan-ocr4'
 import { useMayThoCuaToi } from './may-tho-cua-toi'
 import { useNhatKyViec } from './nhat-ky-viec'
 import ViecMayTho from './ViecMayTho.vue'
@@ -251,18 +252,18 @@ function chay() {
                   :description="chu('ocr4.file_roi', { n: tt.so_roi, ds: (tt.roi ?? []).join(', '), them: (tt.so_roi ?? 0) > 5 ? '…' : '' })" />
           <template v-if="tt.co_ho_so">
             <div class="flex flex-wrap gap-2">
-              <Metric v-for="o in tt.o_so" :key="o.nhan" :nhan="o.nhan" :gia-tri="o.gia_tri" />
+              <Metric v-for="o in tt.o_so" :key="o.nhan" :nhan="nhanOSoOcr4(o.nhan)" :gia-tri="o.gia_tri" />
             </div>
-            <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ tt.cau }}</p>
+            <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanCauOcr4(tt.cau) }}</p>
           </template>
           <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('ocr4.chua_ho_so_don', { cap: chuThon(capXaDangChon()) }) }}</p>
         </template>
 
         <template v-else-if="donVi && tt?.co_ho_so">
           <div class="flex flex-wrap gap-2">
-            <Metric v-for="o in tt.o_so" :key="o.nhan" :nhan="o.nhan" :gia-tri="o.gia_tri" :goi-y="o.goi_y" />
+            <Metric v-for="o in tt.o_so" :key="o.nhan" :nhan="nhanOSoOcr4(o.nhan)" :gia-tri="o.gia_tri" :goi-y="o.goi_y ? nhanGoiYOcr4(o.goi_y) : o.goi_y" />
           </div>
-          <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ tt.cau }}</p>
+          <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanCauOcr4(tt.cau) }}</p>
         </template>
         <p v-else-if="donVi && tt" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CHUA_HO_SO }}</p>
       </div>
