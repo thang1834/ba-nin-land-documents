@@ -18,6 +18,19 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 82 (#1046, 27/12/2026): câu + lý do hộp
+  hàng loạt / đẩy Drive của thẻ thửa máy chủ trả sang
+  theo ngôn ngữ — câu đã đổi/bỏ qua kèm mô tả trạng
+  thái đơn/In lại, 2 lý do bỏ qua thửa, 10 lý do bỏ
+  qua ô trong diff đẩy Drive (không rõ TDP, chưa có
+  file/bản sao, không thấy/trùng dòng nguồn, thiếu cột,
+  giá trị lạ, ô công thức, chưa đánh dấu, xung đột xóa
+  trắng) + tên cột/dòng nguồn, câu đã khớp/đã đẩy kèm
+  số ô (21 khóa vi/en mới `tt.hl_*`/`tt.db_*`, helper
+  `nhanCauHangLoat`/`nhanLyDoHangLoat`/`nhanLyDoDiff`/
+  `nhanCauDayDrive`); mã thửa/TDP/sheet/file/giá trị
+  giữ nguyên, số định dạng theo ngôn ngữ, câu/lý do lạ
+  hiện nguyên văn, không đổi API.
 - I18n đợt 81 (#1046, 27/12/2026): tên thao tác + chi
   tiết + lý do không hoàn tác của lịch sử hồ sơ tiếp
   nhận máy chủ trả sang theo ngôn ngữ — tạo/thêm/xóa/

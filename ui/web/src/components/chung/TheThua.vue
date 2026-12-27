@@ -14,6 +14,7 @@ import { chu as chuNN } from '../../ngon-ngu'
 import { DONG_GHI_CHU } from '../../gioi-han'
 import { CACH_TU_DONG_BO_DRIVE_MS } from '../../thoi-gian'
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
+import { nhanCauDayDrive, nhanCauHangLoat, nhanLyDoDiff, nhanLyDoHangLoat } from './nhan-the-thua'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
 // chiXem: không có tab Quy chủ (máy chủ trung tâm, người chỉ có quyền xem địa bàn)
@@ -428,8 +429,8 @@ async function chuyenHangLoat() {
             </template>
             <p v-else-if="!dangTimChu && !loiHangLoat" class="tt-phu">{{ chuNN('tt.khong_thay_thua', { ten: tenChu }) }}</p>
             <UAlert v-if="kqHangLoat" :color="kqHangLoat.bo_qua.length ? 'warning' : 'success'" variant="subtle"
-                    :description="kqHangLoat.cau + (kqHangLoat.bo_qua.length
-                      ? ' — ' + kqHangLoat.bo_qua.map(b => `${b.ma}: ${b.ly_do}`).join('; ') : '')" />
+                    :description="nhanCauHangLoat(kqHangLoat.cau) + (kqHangLoat.bo_qua.length
+                      ? ' — ' + kqHangLoat.bo_qua.map(b => `${b.ma}: ${nhanLyDoHangLoat(b.ly_do)}`).join('; ') : '')" />
           </div>
         </template>
         <template #footer>
@@ -459,9 +460,9 @@ async function chuyenHangLoat() {
               <p v-if="diffDongBo.se_ghi > diffDongBo.chi_tiet_ghi.length" class="tt-phu">
                 {{ chuNN('tt.con_o', { so: diffDongBo.se_ghi - diffDongBo.chi_tiet_ghi.length }) }}</p>
               <UAlert v-for="(x, i) in diffDongBo.chi_tiet_bo_qua" :key="'b' + i" color="warning" variant="subtle"
-                      :description="`${x.ma}: ${x.ly_do}`" />
+                      :description="`${x.ma}: ${nhanLyDoDiff(x.ly_do)}`" />
             </template>
-            <UAlert v-if="kqDongBo" color="success" variant="subtle" :description="kqDongBo.cau || chuNN('tt.da_day_drive')" />
+            <UAlert v-if="kqDongBo" color="success" variant="subtle" :description="nhanCauDayDrive(kqDongBo.cau) || chuNN('tt.da_day_drive')" />
           </div>
         </template>
         <template #footer>
