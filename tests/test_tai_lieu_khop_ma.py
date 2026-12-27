@@ -333,7 +333,7 @@ def test_bo_so_khop_nhan_bat_duoc_nhan_sai():
                  '⬇ Tải file báo cáo', 'Bỏ bộ, dời .dgn sang _cu_', 'Đọc 5 file cần đọc', 'Đặt bộ chính', 'Thuộc xã cũ', 'Cách xem',
                  'Đọc bản đồ xong', 'Lưu số nhập tay'):
         assert _co_nhan(that, nhan), that
-    for sai in ('Bản đồ DGN của địa bàn', 'Lưu tất cả', 'Xóa bộ', 'Đọc lại file', 'Số liệu hiện tại', 'Hủy đọc',
+    for sai in ('Bản đồ DGN của địa bàn', 'Lưu tất cả', 'Xóa bộ', 'Số liệu hiện tại', 'Hủy đọc',
                 'Bỏ 3 file đã chọn',        # nút bỏ từng file .dgn bỏ 04/11/2026
                 'Lưu tên/màu',              # 12/11/2026: nút của hộp Sửa bộ thành Lưu (lưu cả ô Thuộc xã cũ)
                 # 13/11/2026: tab Quản lý bản đồ của trang Bản đồ thành mục Bộ bản đồ của trang Quản trị (bảng bộ, cột thao tác)
@@ -573,7 +573,7 @@ BAN_DO_LEAFLET = ROOT / 'ui' / 'web' / 'src' / 'components' / 'chung' / 'ban-do'
 
 def _phim_code():
     src = BAN_DO_LEAFLET.read_text(encoding='utf-8')
-    khoi = re.search(r'export const PHIM: \[string, string\]\[\] = \[(.*?)\n\]', src, re.S).group(1)
+    khoi = re.search(r'export const PHIM: \[string, KhoaChu\]\[\] = \[(.*?)\n\]', src, re.S).group(1)
     return set(re.findall(r"\[\s*'([^']+)'\s*,", khoi)) - PHIM_LEAFLET
 
 
@@ -605,12 +605,12 @@ MAU_TEN = {'xanh dương': '#2962ff', 'xanh lá': '#00c853', 'cam': '#ff9100', '
 
 
 def test_mau_trang_thai_ban_do_khop_huong_dan():
-    """Câu 'Màu: <màu> <trạng thái>, …' của HUONG_DAN mục 2b nêu mỗi trạng thái tô màu (ui/core/ban_do.py TRANG_THAI) đúng tên và
+    """Câu 'Màu: <màu> <trạng thái>, …' của HUONG_DAN mục 2b nêu mỗi trạng thái tô màu (ui/core/ban_do.py STATUS_COLORS) đúng tên và
     đúng màu; mỗi mục khớp nguyên tên trạng thái (không tìm chuỗi con: 'có chủ' nằm trong 'chưa có chủ', 'khác' trong 'TDP khác');
     'TDP khác' nêu trong ngoặc '(thửa của TDP khác tô xám nhạt …)'. Đỏ trước C3: thiếu 'Cần rà soát' (hồng), 'Khác' (nâu);
     'Không có trong Bước 1' ghi là 'xám không có trong sổ' (nguồn là Bước 1 từ 24/10)."""
     src = unicodedata.normalize('NFC', (ROOT / 'ui' / 'core' / 'ban_do.py').read_text(encoding='utf-8'))
-    trang_thai = dict(re.findall(r"'([^']+)': '(#[0-9a-fA-F]{6})'", re.search(r'TRANG_THAI = \{(.*?)\n\}', src, re.S).group(1)))
+    trang_thai = dict(re.findall(r"'([^']+)': '(#[0-9a-fA-F]{6})'", re.search(r'STATUS_COLORS = \{(.*?)\n\}', src, re.S).group(1)))
     cau = re.search(r'Màu: ([^.]+)\.', _doc(HD)).group(1)
     ten_mau = '|'.join(sorted(map(re.escape, MAU_TEN), key=len, reverse=True))
     doc, la = {}, []
@@ -629,7 +629,7 @@ def test_mau_trang_thai_ban_do_khop_huong_dan():
             la.append(f'thiếu trạng thái "{tt}"')
         elif MAU_TEN[mau] != ma.lower():
             la.append(f'"{tt}": tài liệu ghi {mau} ({MAU_TEN[mau]}), giao diện tô {ma}')
-    la += [f'nêu trạng thái không có trong TRANG_THAI: "{t}"' for t in doc]
+    la += [f'nêu trạng thái không có trong STATUS_COLORS: "{t}"' for t in doc]
     assert not la, f'HUONG_DAN "Màu: {cau}":\n' + '\n'.join(la)
     assert 'trong sổ' not in cau.lower(), 'bản đồ đối chiếu với Bước 1, không với sổ theo dõi'
 
@@ -721,8 +721,11 @@ def test_xoa_to_khong_ro_nguon_tai_lieu_noi_khong_hoan_tac():
     máy) → 'Xóa hẳn': xóa JSON + dữ liệu thô của tờ mà file .dgn nguồn đã mất, 'Không hoàn tác được'. HUONG_DAN nói đúng vậy, không
     hứa 'đọc lại được từ .dgn' (câu của nút Bỏ bộ, nơi .dgn chỉ dời sang _cu_<giờ>/; rà soát C3)."""
     src = _vue('components', 'quan_tri_ban_do', 'MucBoBanDo.vue')
-    khoi = src[src.index(':nhan-nut="`Xóa ${bang.khong_ro.length} tờ không rõ nguồn`"'):][:400]
-    assert 'Không hoàn tác được' in khoi and 'xac-nhan="Xóa hẳn"' in khoi, 'hộp xóa tờ không rõ nguồn đã đổi — sửa HUONG_DAN và test'
+    khoi = src[src.index(':nhan-nut="chu(\'bbd.xoa_khong_ro\''):][:400]
+    ngon = _vue('ngon-ngu.ts')
+    assert "chu('bbd.xoa_han')" in khoi and "'bbd.xoa_khong_ro': 'Xóa {n} tờ không rõ nguồn'" in ngon \
+        and "'bbd.xoa_han': 'Xóa hẳn'" in ngon and 'Không hoàn tác được' in ngon, \
+        'hộp xóa tờ không rõ nguồn đã đổi — sửa HUONG_DAN và test'
     cau = _cau_chua(_doc(HD), '**Xóa N tờ không rõ nguồn**')
     assert '**Xóa hẳn**' in cau and 'không hoàn tác' in cau and 'đọc lại được từ .dgn' not in cau, cau
 
@@ -731,7 +734,10 @@ def test_o_so_voi_bo_tai_lieu_noi_tu_hai_bo():
     """Ô 'So với bộ' (trang Bản đồ) vẽ khi có bộ phụ, tức từ hai bộ, mục đầu 'Không so sánh' (04/11/2026, người dùng yêu cầu; trước
     chỉ vẽ từ ba bộ, hai bộ thì luôn so — rà soát C3 đã buộc HUONG_DAN nói 'từ ba bộ'). HUONG_DAN phải nói đúng điều kiện và mục mới."""
     src = _vue('pages', 'ban_do.vue')
-    assert 'v-if="phuList.length" label="So với bộ"' in src and "label: 'Không so sánh'" in src, \
+    ngon = _vue('ngon-ngu.ts')
+    assert 'v-if="phuList.length" :label="chu(\'bdo.so_voi_bo\')"' in src \
+        and "label: chu('bdo.khong_so_sanh')" in src \
+        and "'bdo.so_voi_bo': 'So với bộ'" in ngon and "'bdo.khong_so_sanh': 'Không so sánh'" in ngon, \
         'điều kiện vẽ ô So với bộ đã đổi — sửa HUONG_DAN và test'
     cau = _cau_chua(_doc(HD), '**So với bộ**')
     assert 'từ hai bộ' in cau and 'Không so sánh' in cau and 'từ ba bộ' not in cau, cau

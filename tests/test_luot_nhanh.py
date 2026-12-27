@@ -21,6 +21,21 @@ def test_file_luot_nhanh_con_ton_tai():
     for ca in conftest.NGOAI_LUOT_NHANH:
         f, ten = ca.split('::')
         assert f in conftest.LUOT_NHANH and f'def {ten}(' in (TESTS / f).read_text(encoding='utf-8'), ca
+    # #1671: 3 shard Kiểm tổng phủ đúng mọi file test trừ 9 file khoá docs/workflow,
+    # không trùng/không sót, cân bằng ước lượng không lệch quá 1,5 lần
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        'chon_shard_pytest', TESTS.parent / 'scripts' / 'ci' / 'chon_shard_pytest.py')
+    shard_mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(shard_mod)
+    shards = shard_mod.chia_shard()
+    assert len(shards) == 3 and all(shards)
+    flat = [f for s_ in shards for f in s_]
+    assert len(flat) == len(set(flat)), 'file test nằm ở hai shard'
+    assert set(flat) == set(shard_mod.cac_file_test())
+    assert not (set(flat) & shard_mod.KHOA_DOCS_WORKFLOW)
+    loads = [sum(shard_mod._trong_so(TESTS.parent / f) for f in s_) for s_ in shards]
+    assert max(loads) <= min(loads) * 1.5, loads
 
 
 @pytest.mark.skipif(not os.environ.get(BIEN_NHOM), reason=f'chỉ chạy trong tiến trình con của test_loadgroup_moi_file_mot_nhom ({BIEN_NHOM})')

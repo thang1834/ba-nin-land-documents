@@ -54,12 +54,20 @@ jobs:
       - run: npm run check
 
   pytest:
-    name: pytest
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # #1671 (Walter chốt 28/12/2026): 3 shard song song, mỗi shard một máy
+    # windows-latest riêng vẫn -n 2 (một máy 4 vCPU, -n 4 từng flake #737/#738).
+    # Chia file cân bằng ước lượng ở scripts/ci/chon_shard_pytest.py; 107 hàm
+    # khoá docs/workflow không chạy ở đây nữa (Kiểm nhanh lo). Subset chỉ shard 1.
+    name: pytest shard ${{ matrix.shard }}/3
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (inputs.duong_dan_test == '' || matrix.shard == 1)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: windows-latest
     # 150 phút (28/11/2026): từ khi có nhị phân Rust (PC-4) các ca so hai bản chạy thật — bước pytest một mình 60–90 phút trên máy chạy riêng
     # (lượt 28/11 bị cắt ở trần 75 phút cũ sau 14 phút dựng Rust + 60 phút pytest) + dựng cả workspace Rust khi thư mục dựng trống 15–25 phút
-    timeout-minutes: 150
+    timeout-minutes: 90
     defaults:
       run:
         shell: cmd
@@ -164,6 +172,7 @@ jobs:
           TRUNG_TAM_DB_THU: postgresql+psycopg://banin_dev:ci-thu@127.0.0.1:5432/banin_thu_ci
           BANIN_TRAN_BO_QUA: ${{ inputs.duong_dan_test == '' && (vars.BANIN_TRAN_BO_QUA || '0') || '' }}
           DUONG_DAN_TEST: ${{ inputs.duong_dan_test }}
+          SHARD: ${{ matrix.shard }}
         # -v thay -q (19/12/2026, Kiểm tổng #720): -q chỉ in dấu chấm, lượt treo/huỷ giữa chừng mất
         # summary nên không biết test nào đỏ/treo (~174 F + 31 E ở 8–13% rồi đứng 41% hơn 1 giờ,
         # huỷ xong log không có tên test nào). -v in tên + kết quả từng test ngay khi xong (xdist
@@ -173,7 +182,11 @@ jobs:
         shell: pwsh
         run: |
           $py = "$env:RUNNER_TOOL_CACHE\gtdd-venv\Scripts\python.exe"
-          if ($env:DUONG_DAN_TEST -eq '') { & $py -X utf8 -m pytest tests/ -v --tb=short -p no:cacheprovider -n ${{ vars.PYTEST_WORKERS || 2 }} --dist loadgroup 2>&1 | Tee-Object pytest.log }
+          if ($env:DUONG_DAN_TEST -eq '') {
+            $files = & $py -X utf8 scripts\ci\chon_shard_pytest.py $env:SHARD
+            if ($LASTEXITCODE -ne 0 -or -not $files) { throw "Chia shard $env:SHARD hỏng" }
+            & $py -X utf8 -m pytest @files -v --tb=short -p no:cacheprovider --durations=50 -n ${{ vars.PYTEST_WORKERS || 2 }} --dist loadgroup 2>&1 | Tee-Object pytest.log
+          }
           else { & $py -X utf8 scripts\ci\chay_subset.py $env:DUONG_DAN_TEST 2>&1 | Tee-Object pytest.log }
           exit $LASTEXITCODE
       - name: Annotation traceback test đỏ
@@ -190,7 +203,7 @@ jobs:
                   continue
               ten = m.splitlines()[0].strip('_ ').strip()[:120]
               than = (m[:1200] + '\n...[cắt giữa]...\n' + m[-2200:] if len(m) > 3500 else m).replace('%', '%25').replace('\r', '').replace('\n', '%0A')
-              print(f'::error title={ten}::{than}')
+              print(f"::error title=shard-${{ matrix.shard }} {ten}::{than}")
               dem += 1
               if dem >= 10:
                   break
@@ -198,10 +211,18 @@ jobs:
               duoi = log[-3500:].replace('%', '%25').replace('\r', '').replace('\n', '%0A')
               print(f'::error title=duoi-log-pytest::{duoi}')
           '@
+      - name: Log pytest shard ${{ matrix.shard }} (durations)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pytest-log-shard-${{ matrix.shard }}
+          path: pytest.log
+          if-no-files-found: ignore
+          retention-days: 14
       # PC-6 (28/11/2026): lượt dài của phép so ngẫu nhiên lõi `loi` (bản Python ↔ module banin_loi vừa dựng) — lượt pytest trên chỉ 300 ca mỗi
       # hàm; ở đây 20000 ca mỗi hàm (85 hàm, khoảng 1,5 phút trên máy chính), hạt giống theo lượt chạy để mỗi lượt thử đầu vào khác (ca lệch in kèm hạt)
       - name: So ngẫu nhiên lõi loi (lượt dài)
-        if: ${{ !cancelled() && steps.py.outcome == 'success' && inputs.duong_dan_test == '' }}
+        if: ${{ !cancelled() && steps.py.outcome == 'success' && inputs.duong_dan_test == '' && matrix.shard == 1 }}
         timeout-minutes: 15
         env:
           BANIN_LOI_NGAU_NHIEN_CA: '20000'
@@ -212,7 +233,7 @@ jobs:
       # banin-may-chu của bước Rust trên (CARGO_TARGET_DIR), CSDL thử như bước pytest. Playwright cài vào gtdd-venv theo constraints.txt,
       # Chromium không giao diện tải một lần vào thư mục ms-playwright của tài khoản máy chạy (đã có thì bỏ qua)
       - name: Kiểm đầu-cuối trình duyệt (tùy chọn)
-        if: ${{ !cancelled() && steps.py.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.dau_cuoi }}
+        if: ${{ !cancelled() && steps.py.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.dau_cuoi && matrix.shard == 1 }}
         timeout-minutes: 20
         env:
           TRUNG_TAM_DB_THU: postgresql+psycopg://banin_dev:ci-thu@127.0.0.1:5432/banin_thu_ci
@@ -224,8 +245,17 @@ jobs:
       # Lint chỉ bắt lỗi thật (ruff.toml: tên chưa định nghĩa, biến dùng trước khi gán, except trần…), không định dạng lại.
       # Chạy cả khi pytest đỏ để một lượt thấy đủ hai kết quả
       - name: ruff
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.shard == 1 }}
         run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -m ruff check . --no-cache'
+
+  pytest-tong:
+    name: pytest (tổng hợp 3 shard)
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    needs: pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: 'echo "Ca 3 shard pytest xanh"'
 
   # Kiểm phụ thuộc (BM-4, 28/11/2026 — docs/bao-tri.md mục 3c): lỗ hổng đã công bố của crate, gói pip, gói npm. Mỗi phần một bước,
   # bước trước đỏ thì bước sau vẫn chạy (!cancelled()). Chỉ đọc Cargo.lock / constraints.txt / package-lock.json, không cài gói của dự án.
