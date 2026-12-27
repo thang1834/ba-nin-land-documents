@@ -12,7 +12,7 @@ import { thongBao } from '../../api/thong-bao'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { SO_MUC_CHI_TIET } from '../../gioi-han'
-import { coGi, goDungMa, NHAN_DEM, taoHanLuu } from './han-luu'
+import { coGi, goDungMa, NHAN_DEM, nhanCauXoaHanLuu, taoHanLuu } from './han-luu'
 
 const props = defineProps<{ diaBanId: number }>()
 const { tt, xemHoSo, xoaHoSo, xemBanGiao, xoaBanGiao } = taoHanLuu()
@@ -34,7 +34,7 @@ function hoi(v: 'ho_so' | 'ban_giao') {
 async function xoa() {
   const ok = viec.value === 'ho_so' ? await xoaHoSo(props.diaBanId) : await xoaBanGiao(props.diaBanId)
   mo.value = false
-  if (ok) thongBao(tt.xong, 'success')
+  if (ok) thongBao(nhanCauXoaHanLuu(tt.xong), 'success')
 }
 </script>
 
@@ -43,7 +43,7 @@ async function xoa() {
     <UAlert color="neutral" variant="subtle" :icon="bieuTuong('info')"
             :description="chu('qthl.chi_may_chu')" />
     <UAlert v-if="tt.loi" color="error" variant="subtle" :description="tt.loi" />
-    <UAlert v-if="tt.xong" color="success" variant="subtle" :description="tt.xong" />
+    <UAlert v-if="tt.xong" color="success" variant="subtle" :description="nhanCauXoaHanLuu(tt.xong)" />
 
     <h3 class="text-sm font-semibold">{{ chu('qthl.xoa_ho_so') }}</h3>
     <div class="flex flex-wrap items-end gap-2">

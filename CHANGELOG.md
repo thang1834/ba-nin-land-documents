@@ -18,6 +18,20 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 86 (#1046, 27/12/2026): câu kết quả máy
+  chủ trả ở ba màn sang theo ngôn ngữ — tạo file /
+  cập nhật / lưu số nhập tay ở tab Báo cáo ngày
+  (Tiến độ), chia sẻ Google Sheet ở hộp Chia sẻ dùng
+  chung (Sổ theo dõi, Danh sách phân loại, Báo cáo
+  ngày) và xóa theo hồ sơ / xóa ảnh đã bàn giao ở
+  mục Hạn lưu (Quản trị trung tâm) (13 khóa vi/en mới
+  `bcn.cau_*`/`bcn.chu_*`, `cs.cau_*`, `qthl.cau_*`;
+  helper `nhanCauBaoCaoNgay` trong `bao-cao-ngay.ts`,
+  `nhanCauChiaSe` mới trong `nhan-chia-se.ts`,
+  `nhanCauXoaHanLuu` trong `han-luu.ts`; tên thôn/
+  danh sách, email, mã hồ sơ giữ nguyên, số định dạng
+  theo ngôn ngữ, câu lạ hiện nguyên văn; không đổi
+  API/hành vi).
 - Sửa `bang_py.py` theo tên hằng mới (27/12/2026):
   `START_WORKER_COMMAND`/`START_WORKER_MESSAGE` (máy thợ) và
   `DIR_NAME`/`FILE_NAMES` (phiên đơn) — các đợt đổi tên tiếng Anh
