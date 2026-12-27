@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 TK = ROOT / 'trung_tam' / 'trien_khai'
 DON_VI = ('banin-api.service', 'banin-tho.service', 'banin-cua.service')
-# in PDF đơn: trung_tam/routers/nhap_don.py → ui/core/don_dang_ky.pdf_tu_html; cửa Rust → rust/crates/may_chu/src/tuyen_ghi/pdf_in.rs
+# in PDF đơn: trung_tam/routers/nhap_don.py → ui/core/don_dang_ky.pdf_from_html; cửa Rust → rust/crates/may_chu/src/tuyen_ghi/pdf_in.rs
 CHAY_CHROMIUM = ('banin-api.service', 'banin-cua.service')
 CHAY_TIEN_TRINH_CON = ('banin-api.service', 'banin-tho.service', 'banin-cua.service')   # Chromium, script các bước, LibreOffice
 SIET_THEM = ('ProtectKernelTunables=true', 'ProtectKernelModules=true', 'ProtectControlGroups=true', 'RestrictSUIDSGID=true',
@@ -81,14 +81,14 @@ def test_dich_vu_co_tien_trinh_con_khong_bi_dung_ca_khi_mot_tien_trinh_het_bo_nh
 
 def test_restrict_namespaces_o_dich_vu_chay_chromium_di_cung_co_tat_sandbox():
     """RestrictNamespaces=true chặn không gian tên mà sandbox của Chromium cần: chỉ giữ được khi mã gọi Chromium với cờ tắt sandbox trên
-    Linux. Bỏ cờ đó (ui/core/don_dang_ky.py LINUX_THEM; cửa Rust: tuyen_ghi/pdf_in.rs LINUX_THEM) thì phải bỏ RestrictNamespaces ở dịch vụ
+    Linux. Bỏ cờ đó (ui/core/don_dang_ky.py LINUX_EXTRA_ARGS; cửa Rust: tuyen_ghi/pdf_in.rs LINUX_THEM) thì phải bỏ RestrictNamespaces ở dịch vụ
     chạy Chromium."""
     nguon = (ROOT / 'ui' / 'core' / 'don_dang_ky.py').read_text(encoding='utf-8')
-    linux = re.search(r"^LINUX_THEM = \[(.*)\] if sys\.platform\.startswith\('linux'\) else \[\]$", nguon, re.M)
+    linux = re.search(r"^LINUX_EXTRA_ARGS = \[(.*)\] if sys\.platform\.startswith\('linux'\) else \[\]$", nguon, re.M)
     assert linux and "'--no-sandbox'" in linux.group(1)
-    pdf = nguon[nguon.index('def pdf_tu_html('):]
+    pdf = nguon[nguon.index('def pdf_from_html('):]
     pdf = pdf[:pdf.index('\ndef ')]
-    assert '*LINUX_THEM' in pdf
+    assert '*LINUX_EXTRA_ARGS' in pdf
     rs = (ROOT / 'rust' / 'crates' / 'may_chu' / 'src' / 'tuyen_ghi' / 'pdf_in.rs').read_text(encoding='utf-8')
     co = re.search(r'^pub\(crate\) const LINUX_THEM: \[&str; \d+\] = \[(.*)\];$', rs, re.M)
     assert co and '"--no-sandbox"' in co.group(1)
@@ -98,10 +98,10 @@ def test_restrict_namespaces_o_dich_vu_chay_chromium_di_cung_co_tat_sandbox():
 
 
 def test_dich_vu_khac_khong_chay_chromium():
-    """banin-tho cũng RestrictNamespaces=true vì không chạy Chromium: script các bước và vòng nhận việc không gọi pdf_tu_html (cửa Rust
+    """banin-tho cũng RestrictNamespaces=true vì không chạy Chromium: script các bước và vòng nhận việc không gọi pdf_from_html (cửa Rust
     banin-cua thì có — CHAY_CHROMIUM)."""
     cac_tep = [*(ROOT / 'scripts').rglob('*.py'), *(ROOT / 'trung_tam' / x for x in ('lam_viec.py', 'bo_chay.py', 'buoc_1.py', 'buoc_2.py', 'so_nen.py'))]
-    goi = [f.relative_to(ROOT).as_posix() for f in cac_tep if 'pdf_tu_html' in f.read_text(encoding='utf-8', errors='replace')]
+    goi = [f.relative_to(ROOT).as_posix() for f in cac_tep if 'pdf_from_html' in f.read_text(encoding='utf-8', errors='replace')]
     assert goi == []
 
 

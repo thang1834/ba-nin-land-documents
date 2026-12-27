@@ -11,9 +11,9 @@ HỢP ĐỒNG (chế độ HTTP thật)
   hàm chạy thật; riêng doc_ma không có tệp = không đọc mã bìa. Mỗi lần gọi ghi thêm một tệp `goi/<hàm>/<số thứ tự 6 chữ số>.bin`, ghi
   xong mới đổi sang tên đó (test đọc ngay không thấy tệp dở).
       hàm              kết quả                                                         nội dung ghi
-      tim_trinh_duyet  {"co": true | false}                                            (không ghi)
-      pdf_tu_html      {"pdf": base64} | {"loi": câu}                                  HTML (utf-8)
-      tach_pdf         {"don": base64, "gt": base64}                                   PDF nhận được
+      find_browser     {"co": true | false}                                            (không ghi)
+      pdf_from_html    {"pdf": base64} | {"loi": câu}                                  HTML (utf-8)
+      split_pdf        {"don": base64, "gt": base64}                                   PDF nhận được
       quet_the         {"anh": base64, "cat", "canh_bao"} | {"loi": câu ảnh hỏng}      ảnh nhận được
       doc_cccd         {các trường CCCD}                                               rỗng
       doc_ma           {"ma", "can_kiem", "ung_vien", "ly_do"}                         ảnh bìa
@@ -31,7 +31,7 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-HAM = ('tim_trinh_duyet', 'pdf_tu_html', 'tach_pdf', 'quet_the', 'doc_cccd', 'doc_ma', 'doc_ma_vung')
+HAM = ('find_browser', 'pdf_from_html', 'split_pdf', 'quet_the', 'doc_cccd', 'doc_ma', 'doc_ma_vung')
 
 
 def kiem_google(token, _ids):
@@ -139,7 +139,7 @@ def cai(gl, dat):
 
     def pdf(kq):
         if 'loi' in kq:
-            raise DD.LoiPdf(kq['loi'])
+            raise DD.PdfError(kq['loi'])
         return b(kq['pdf'])
 
     def the(kq):
@@ -149,9 +149,9 @@ def cai(gl, dat):
 
     if not os.environ.get('BANIN_THU_ID_TOKEN_THAT'):
         dat(xac_thuc, 'kiem_google', kiem_google)
-    gia(DD, 'tim_trinh_duyet', lambda kq: '/trinh/duyet' if kq['co'] else None, None)
-    gia(DD, 'pdf_tu_html', pdf, lambda h, *a, **k: h.encode('utf-8'))
-    gia(DD, 'tach_pdf', lambda kq: (b(kq['don']), b(kq['gt'])), lambda p, *a, **k: p)
+    gia(DD, 'find_browser', lambda kq: '/trinh/duyet' if kq['co'] else None, None)
+    gia(DD, 'pdf_from_html', pdf, lambda h, *a, **k: h.encode('utf-8'))
+    gia(DD, 'split_pdf', lambda kq: (b(kq['don']), b(kq['gt'])), lambda p, *a, **k: p)
     gia(cccd, 'quet_the', the, lambda jpeg, *a, **k: jpeg)
     gia(cccd, 'doc_cccd', dict, lambda *a, **k: b'')
     gia(goi_y_ma, 'doc_ma', dict, lambda anh, *a, **k: anh)

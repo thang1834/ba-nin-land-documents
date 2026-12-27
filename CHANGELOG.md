@@ -18,6 +18,29 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa Kiểm đầy đủ #789 (#1671): shard 1 đỏ 8 ca `test_rust_trung_python[0–7]` (shard 2/3 xanh), lệch duy nhất `bao_cao_ngay.json.luc` — Rust đã ghi giờ Việt Nam +07 từ #787 nhưng Python còn `datetime.now()` giờ máy và khung che giờ của bộ so bước theo giờ máy runner UTC nên chỉ một phía được che. Python `luc` nay cũng +07; `che_gio` che cả mốc +07 nằm trong khung chạy; khoá trong `test_che_gio_va_loi_python`.
+- Sửa Kiểm đầy đủ #787 (#1671): 3 shard đỏ 52 ca — lệch ngày Việt Nam/UTC 00–07h (Rust `bao-cao-ngay`/`thong-bao` dùng `Local::now` trên runner UTC trong khi Python dùng +07; test `date.today()` gieo/so ngày UTC), test thân lớn còn đặt `lop._than_lon` sau đổi tên `_large_bodies` nên 200 thay 503, ca PDF quá hạn 0,3 s kịp giải mã xong trên runner nhanh (hạ 0,01 s cho xác định). Ngày mặc định nay cố định +07 ở cả hai bản và test.
+- Sửa job tổng hợp shard xanh giả (Kiểm #784, #1671): shard 1 đỏ nhưng `pytest (tổng hợp 3 shard)` vẫn xanh vì `if: !cancelled()` bỏ điều kiện `needs` thành công mặc định rồi echo vô điều kiện. Bước tổng hợp nay kiểm `needs.pytest.result`, khác `success` là `exit 1` (subset chỉ shard 1 cũng đỏ theo); khoá trong `tests/test_luot_nhanh.py`.
+- Sửa subset Kiểm #784 (#1671): 1 ca khoá docs đỏ — `docs/bao-tri.md:71` nêu `--dist` (tham số pytest-xdist của shard) chưa có trong allowlist cờ không phải argparse; thêm `--dist` kèm lý do vào `tests/test_tai_lieu_khop_ma.py`. 36 ca còn lại của subset xanh.
+
+- Sửa subset Kiểm #783 (#1671): dispatch nhầm `tests/may_chu_trung_tam/test_day_drive_tdp.py` (file thật `tests/test_day_drive_tdp.py`) nên pytest collected 0 sau 21 phút dựng Rust, không ca test nào đỏ. `chay_subset.py --kiem-tra` + bước đầu workflow kiểm đường dẫn subset tồn tại (gợi ý file cùng tên) trước PostgreSQL/pip/dựng Rust; dispatch lại đúng `tests/test_day_drive_tdp.py tests/test_tai_lieu_khop_ma.py`.
+
+- Sửa startup failure Kiểm #782 (#1671): `job.if` của việc pytest trong `kiem.yml` dùng `matrix.shard` — GitHub không cho `job.if` đọc `matrix` nên workflow không khởi động được. Subset chỉ shard 1 nay bằng matrix động theo `inputs` (`duong_dan_test` trống = `[1,2,3]`, subset = `[1]`); khoá trong `tests/test_luot_nhanh.py` chống tái phát.
+- Kiểm tổng 3 shard pytest (#1671, Walter chốt 28/12/2026, gộp vào #1665): mỗi shard một máy `windows-latest` riêng vẫn `-n 2 --dist loadgroup`, chia file cân bằng ước lượng ở `scripts/ci/chon_shard_pytest.py`, `--durations=50` + artifact log từng shard, annotation gắn số shard, job tổng hợp `needs` cả 3, subset chỉ shard 1, so ngẫu nhiên/ruff/e2e chỉ shard 1. Chuyển 107 hàm khoá docs/workflow (9 file) khỏi Kiểm tổng, giữ ở Kiểm nhanh (selector ánh xạ docs/workflow/CI/Vue i18n sang các file đó). Sửa 10 ca Kiểm tổng #780: test đẩy Drive mẫu chuyển Mỏ Thổ → Ngân Xuân + khoá Mỏ Thổ 422 (#1515), khoá docs cập nhật chuỗi Vue i18n/token (`PHIM`/`STATUS_COLORS`/`chu('bbd.*')`/`chu('bdo.*')`, nhãn Đọc lại file thành thật), README 5362 → 5364 test. Rà parity Rust/Python: không bỏ ca nào — 81/85 tuyến đọc đã mở Rust nhưng Python còn là đường lùi, tuyến ghi phần lớn vẫn Python production, parity là cổng mở tuyến; bỏ bây giờ mất bằng chứng lùi an toàn.
+
+- Sửa sót đổi tên (#1045, Kiểm tổng #779): `than.giay` → `than.documents` ở `trung_tam/routers/nhap_don.py` (đợt 151 đổi trường `DonForm.giay` → `documents` sót caller, xem trước/Word/PDF trả 500); trường `documents` nhận khóa JSON cũ `giay` qua `validation_alias` để giữ nguyên hợp đồng API giao diện/Rust.
+- Sửa sót đổi tên (#1045, Kiểm tổng #774/#775/#778): `core.ban_do.ma_to_thua` → `parcel_key` ở `trung_tam/chu_don.py`/`kiem_trung.py`/`tim.py` (đợt 157 sót caller, lưu đơn/tìm/kiểm trùng/đối chiếu chủ trả 500); `BD.map_sets` → `BD.cac_bo` ở `routers/quan_tri_dia_ban.py`; `TD._gio` → `TD._time` ở `routers/tien_do.py`; `TD._don_vi_cua_phien` → `TD._session_unit` ở `routers/tien_do_bao_cao_ngay.py` (tiến độ/tổng quan/báo cáo ngày trả 500).
+- Annotation pytest đỏ trong Kiểm tổng lấy đầu + đuôi mục lỗi thay vì chỉ 3500 ký tự đầu (Kiểm tổng #774/#775: traceback máy chủ bị cắt trước khung ứng dụng nên không thấy nguyên nhân 500 qua annotation).
+- Sửa sót đổi tên (#1045, Kiểm tổng #773): `tracker._s`/`tio._s` → `_text` ở `trung_tam/theo_doi.py` + `routers/so_theo_doi.py` (đợt 151 đổi tên trong `tracker_io` sót caller, pytest đỏ 10 ca); `except Exception as e` → `as error` ở `scripts/may_chu/cat_giay.py` (ruff F821/F841).
+- Tên tiếng Anh đợt 158 (#1045, 27/12/2026): đổi identifier cấp
+  module của `ui/core/don_dang_ky.py` sang tiếng Anh
+  (`create_form`, `create_notice`, `form_html`, `pdf_from_html`,
+  `split_pdf`, `find_browser`, `FORM_TYPES`, `TERM_OPTIONS`,
+  `ORIGIN_OPTIONS`, `PdfError`…) và cập nhật mọi caller
+  (`trung_tam/`, `ui/core/`, `scripts/`, test, `bang_py.py`,
+  hợp đồng giả lập `gia_lap`). Giữ nguyên khóa JSON/API/DB
+  (`cac_thua`, `loai_dat`, `hom_nay`, hành động nhật ký
+  `luu_ho_so`), tên hàm Rust, chuỗi hiển thị, tham số hàm.
 - I18n đợt 86 (#1046, 27/12/2026): câu kết quả máy
   chủ trả ở ba màn sang theo ngôn ngữ — tạo file /
   cập nhật / lưu số nhập tay ở tab Báo cáo ngày

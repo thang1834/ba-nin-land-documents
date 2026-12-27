@@ -144,10 +144,10 @@ def noi_dung():
     hang('DON_CAU_DA_CHUYEN_HS', '&str', _chu(ND.CAU_DA_CHUYEN_HS))
     hang('DON_GHI_CHU_NHAP_DON', '&str', _chu(DP.GHI_CHU_NHAP_DON))
     hang('DON_NGUON_NHAP_DON', '&str', _chu(DP.NGUON))
-    # in PDF của trang Nhập đơn bằng Chromium (core/don_dang_ky.pdf_tu_html, routers/nhap_don._pdf)
+    # in PDF của trang Nhập đơn bằng Chromium (core/don_dang_ky.pdf_from_html, routers/nhap_don._pdf)
     from core import don_dang_ky as DD
-    chu('PDF_TRINH_DUYET', DD.TRINH_DUYET)
-    hang('PDF_CHO_GHI_GIAY', 'u64', str(DD.CHO_GHI_PDF_GIAY))
+    chu('PDF_TRINH_DUYET', DD.BROWSER_PATHS)
+    hang('PDF_CHO_GHI_GIAY', 'u64', str(DD.PDF_WRITE_WAIT_SECONDS))
     hang('PDF_CUNG_LUC', 'usize', str(ND.PDF_CUNG_LUC))
     hang('PDF_CHO_GIAY', 'u64', str(ND.PDF_CHO_GIAY))
     return '\n'.join(ra) + '\n'

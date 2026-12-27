@@ -10,7 +10,7 @@ import os
 import random
 import sys
 import unicodedata
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -38,7 +38,7 @@ def goc(f):
     return getattr(f, '__wrapped__', f)
 
 
-tao_don, tao_thong_bao, html_don, gop = goc(DD.tao_don), goc(DD.tao_thong_bao), goc(DD.html_don), goc(TK.gop)
+create_form, create_notice, form_html, gop = goc(DD.create_form), goc(DD.create_notice), goc(DD.form_html), goc(TK.gop)
 
 
 def _tep():
@@ -168,9 +168,9 @@ def mau_kho(tu, ra):
 @pytest.fixture(scope='module')
 def mau(tmp_path_factory):
     """{(loại, mẫu): đường dẫn}"""
-    ra = {('git', k): Path(getattr(config, v[1])) for k, v in DD.MAU.items()}
+    ra = {('git', k): Path(getattr(config, v[1])) for k, v in DD.FORM_TYPES.items()}
     tm = tmp_path_factory.mktemp('mau')
-    for k, v in DD.MAU.items():
+    for k, v in DD.FORM_TYPES.items():
         mau_kho(getattr(config, v[1]), tm / f'{k}.docx')
         ra['kho', k] = tm / f'{k}.docx'
     return ra
@@ -179,13 +179,13 @@ def mau(tmp_path_factory):
 def rust_don(m, tep, ma, d):
     ky, the = d.get('chu_ky'), [a for a in (d.get('anh_cccd') or ()) if a]
     o = {k: v for k, v in d.items() if k not in ('chu_ky', 'anh_cccd')}
-    return m.don_tao(Path(tep).read_bytes(), Path(tep).name, ma, o, KG, DDANH, date.today(), ky, the)
+    return m.don_tao(Path(tep).read_bytes(), Path(tep).name, ma, o, KG, DDANH, datetime.now(timezone(timedelta(hours=7))).date(), ky, the)
 
 
 def _mac_dinh(mp):
     """Giá trị mặc định khi ô Kính gửi / địa danh trống, cố định cho cả hai bản."""
-    mp.setattr(DD, 'kinh_gui_mac_dinh', lambda *a: KG)
-    mp.setattr(DD, 'dia_danh_mac_dinh', lambda: DDANH)
+    mp.setattr(DD, 'default_addressee', lambda *a: KG)
+    mp.setattr(DD, 'default_place', lambda: DDANH)
 
 
 @pytest.fixture
@@ -194,7 +194,7 @@ def dia_ban(monkeypatch):
 
 
 def cac_don():
-    for ma in DD.MAU:
+    for ma in DD.FORM_TYPES:
         for n in ((0, 3, 25) if ma == 'nnN' else (0,)):
             yield ma, {**don(ma, n), 'chu_ky': KY, 'anh_cccd': THE}
             yield ma, don(ma, n, dt_chung='', thoi_diem='1993', anh_cccd=(None, THE[1]))
@@ -207,8 +207,8 @@ def cac_don():
 def test_don_trung_ban_python(m, mau, dia_ban, monkeypatch, loai):
     n, lech = 0, []
     for ma, d in cac_don():
-        monkeypatch.setattr(config, DD.MAU[ma][1], mau[loai, ma])
-        p = tao_don(ma, d)
+        monkeypatch.setattr(config, DD.FORM_TYPES[ma][1], mau[loai, ma])
+        p = create_form(ma, d)
         n += 1
         if ma == 'nnN':             # trang Danh sách các thửa đất khổ ngang (27/11/2026): bản Rust chưa dựng → nhường
             with pytest.raises(m.KhongChac):
@@ -217,7 +217,7 @@ def test_don_trung_ban_python(m, mau, dia_ban, monkeypatch, loai):
         r = rust_don(m, mau[loai, ma], ma, d)
         khac = LT.so_docx(DD.docx_bytes(p), r.ghi())
         # HTML dựng từ cây đang có và từ file đã ghi
-        khac += ['html'] * (html_don(p) != r.html()) + ['html2'] * (html_don(p, 'a<b', tu_in=True) != m.docx_mo(r.ghi()).html('a<b', tu_in=True))
+        khac += ['html'] * (form_html(p) != r.html()) + ['html2'] * (form_html(p, 'a<b', tu_in=True) != m.docx_mo(r.ghi()).html('a<b', tu_in=True))
         if khac:
             lech.append((ma, n, khac))
     assert n == 34 and not lech, lech
@@ -231,11 +231,11 @@ def test_chung_quyen_nhuong_python(m, mau, dia_ban):
         rust_don(m, mau['git', 'nn1'], 'nn1', {**d, 'chung_quyen': []})
     assert rust_don(m, mau['git', 'nn1'], 'nn1', {**d, 'chung_quyen': None}).ghi() == rust_don(m, mau['git', 'nn1'], 'nn1', d).ghi()
     with pytest.raises(m.KhongChac):
-        m.docx_mo(DD.docx_bytes(tao_don('nn1', {**d, 'chung_quyen': [{'ho_ten': 'B'}]}))).html()
+        m.docx_mo(DD.docx_bytes(create_form('nn1', {**d, 'chung_quyen': [{'ho_ten': 'B'}]}))).html()
 
 
 def cac_thong_bao():
-    for ma in DD.MAU:
+    for ma in DD.FORM_TYPES:
         for n in (range(0, 46) if ma == 'nnN' else (0,)):
             yield ma, don(ma, n), TB
             yield ma, don(ma, n, giay_to=[], nam_sinh=''), {'so': '', 'ngay': NGAY, 'xac_nhan': '  - Ý một;\n\n- Ý hai.  ' + 'dài ' * 60, 'noi_nhan': 'a\nb\nc'}
@@ -253,15 +253,15 @@ def thong_bao_py():
     with pytest.MonkeyPatch.context() as mp:
         _mac_dinh(mp)
         for ma, d, tb in cac_thong_bao():
-            p = tao_thong_bao(ma, d, tb)
-            ra.append((ma, d, tb, DD.docx_bytes(p), html_don(p, 'Thông báo', phong='Times New Roman')))
+            p = create_notice(ma, d, tb)
+            ra.append((ma, d, tb, DD.docx_bytes(p), form_html(p, 'Thông báo', phong='Times New Roman')))
     return ra
 
 
 def test_thong_bao_trung_ban_python(m, thong_bao_py):
     lech = []
     for i, (ma, d, tb, p, h) in enumerate(thong_bao_py):
-        r = m.tb_tao(ma, d, tb or {}, KG, DDANH, date.today())
+        r = m.tb_tao(ma, d, tb or {}, KG, DDANH, datetime.now(timezone(timedelta(hours=7))).date())
         khac = LT.so_docx(p, r.ghi()) + ['html'] * (h != r.html('Thông báo', phong='Times New Roman'))
         if khac:
             lech.append((ma, i, khac))
@@ -272,7 +272,7 @@ def test_thong_bao_trung_ban_python(m, thong_bao_py):
 def test_gop_trung_ban_python(m, thong_bao_py, so):
     ds = (thong_bao_py * (so // len(thong_bao_py) + 1))[:so]
     p = DD.docx_bytes(gop([Document(io.BytesIO(x[3])) for x in ds]))
-    r = m.tb_gop([m.tb_tao(ma, d, tb or {}, KG, DDANH, date.today()) for ma, d, tb, *_ in ds]).ghi()
+    r = m.tb_gop([m.tb_tao(ma, d, tb or {}, KG, DDANH, datetime.now(timezone(timedelta(hours=7))).date()) for ma, d, tb, *_ in ds]).ghi()
     assert LT.so_docx(p, r) == []
     assert LT.so_docx(p, m.tb_gop([m.docx_mo(x[3]) for x in ds]).ghi()) == []
 
@@ -286,16 +286,16 @@ def loi_cua(f, *a):
 
 
 def test_ky_tu_dieu_khien_nem_loi_nhu_python(m, mau, dia_ban):
-    for ma in DD.MAU:
+    for ma in DD.FORM_TYPES:
         for kt in '\x00\x01\x08\x0b\x0e\x1b\x1f\x7f\x85\ufffe\uffff':
             for k in ('ho_ten', 'giay_to', 'kinh_gui', 'ho_ten_khong_dung'):
                 d = don(ma, 1, **{k: [f'a{kt}b'] if k == 'giay_to' else f'a{kt}b'})
-                p = loi_cua(tao_don, ma, d)
+                p = loi_cua(create_form, ma, d)
                 assert p is None or p[0] == 'ValueError'
                 r = loi_cua(rust_don, m, mau['git', ma], ma, d)
                 # nnN: bản Rust nhường trước khi đọc ô (trang danh sách khổ ngang — 27/11/2026), bản Python làm và báo lỗi của nó
                 assert r == p or (ma == 'nnN' and r[0] == 'KhongChac'), (ma, kt, k)
-                q = loi_cua(tao_thong_bao, ma, d, {'xac_nhan': f'x{kt}y'})
+                q = loi_cua(create_notice, ma, d, {'xac_nhan': f'x{kt}y'})
                 assert q == loi_cua(m.tb_tao, ma, d, {'xac_nhan': f'x{kt}y'}, KG, DDANH, NGAY), (ma, kt, k)
 
 
@@ -306,8 +306,8 @@ def test_loi_mau(m, mau, dia_ban, monkeypatch, tmp_path):
     doc.add_table(1, 1).cell(0, 0).text = '{{TRONG_BANG}}'
     f = tmp_path / 'Mẫu lạ.docx'
     doc.save(f)
-    monkeypatch.setattr(config, DD.MAU['dat_o'][1], f)
-    p = loi_cua(tao_don, 'dat_o', don('dat_o'))
+    monkeypatch.setattr(config, DD.FORM_TYPES['dat_o'][1], f)
+    p = loi_cua(create_form, 'dat_o', don('dat_o'))
     assert p[0] == 'ValueError' and p == loi_cua(rust_don, m, f, 'dat_o', don('dat_o'))
     (tmp_path / 'hong.docx').write_bytes(b'PK\x03\x04hong')
     for tep, ma in ((tmp_path / 'hong.docx', 'dat_o'), (GOC / 'README.md', 'nn1')):
@@ -383,8 +383,8 @@ def test_mau_le_0_chu_thich(m, mau, dia_ban, monkeypatch, tmp_path):
     f = tmp_path / 'x.docx'
     for ma, sua in (('nnN', lambda d: re.sub(rb'w:left="[0-9]+"', b'w:left="0"', d)), ('dat_o', _than('<w:p><w:r><w:t> <!--c-->b</w:t></w:r></w:p>'))):
         f.write_bytes(_sua_mau(mau['git', ma], sua))
-        monkeypatch.setattr(config, DD.MAU[ma][1], f)
-        tao_don(ma, don(ma, 2))                                   # bản Python chạy được
+        monkeypatch.setattr(config, DD.FORM_TYPES[ma][1], f)
+        create_form(ma, don(ma, 2))                                   # bản Python chạy được
         with pytest.raises(m.KhongChac):
             rust_don(m, f, ma, don(ma, 2))
 
@@ -410,13 +410,13 @@ def test_anh_nhieu_dang(m, mau, dia_ban):
         except m.KhongChac:
             nhuong += 1
             continue
-        assert LT.so_docx(DD.docx_bytes(tao_don('nn1', d)), r) == []
+        assert LT.so_docx(DD.docx_bytes(create_form('nn1', d)), r) == []
     assert nhuong == 3                                            # GIF, BMP, TIFF
 
 
 def test_css_js_chep_dung(m):
     d = GOC / 'rust' / 'crates' / 'don' / 'src' / 'html'
-    assert [(d / f).read_text(encoding='utf-8') for f in ('don.css', 'don.js', 'tu_in.js')] == [DD._CSS, DD._JS, DD._JS_IN]
+    assert [(d / f).read_text(encoding='utf-8') for f in ('don.css', 'don.js', 'tu_in.js')] == [DD._CSS, DD._JS, DD._PRINT_JS]
 
 
 def test_mau_trang_la_mau_cua_python_docx():
@@ -427,10 +427,10 @@ def test_mau_trang_la_mau_cua_python_docx():
 # ---------------------------------------------------------------- chữ, sổ số
 def test_chu_ten_file(m, mau):
     import don_word as DW
-    for ma in DD.MAU:
+    for ma in DD.FORM_TYPES:
         for d in (don(ma, 3), TRONG, *KHO, {'ho_ten': 'a/b:c* "d"', 'to': '1/2', 'thua': ' 3 4'}):
-            assert m.don_ten_file(ma, d) == DD.ten_file(ma, d)
-            assert m.don_ten_file_tb(ma, d) == DD.ten_file_tb(ma, d)
+            assert m.don_ten_file(ma, d) == DD.form_filename(ma, d)
+            assert m.don_ten_file_tb(ma, d) == DD.notice_filename(ma, d)
         assert m.don_kinh_gui_trong_mau(mau['git', ma].read_bytes()) == 'Ủy ban nhân dân phường Việt Yên'
     for x in ('Xã Cẩm Lý', 'Phường', '', 'PHƯỜNG  A B', ' x'):
         assert m.don_kinh_gui_tu(x) == DW.kinh_gui_tu(x)
@@ -440,7 +440,7 @@ def test_chu_ten_file(m, mau):
             x = m.don_dien_tich_in(v)
         except m.KhongChac:
             continue
-        assert x == DD._dien_tich(v), v
+        assert x == DD._area_text(v), v
 
 
 SO_DS = [{'nam': 2026, 'so': 1, 'ma': 'A', 'ngay': '2026-11-01', 'phien': 'p'}, {'nam': 2026, 'so': 2, 'ma': 'B', 'ngay': '2026-11-01'},
@@ -491,7 +491,7 @@ def test_du_lieu_dong_va_don(m):
                {'mau': 'nn1', 'du_lieu': {'thoi_diem_ngay': 'sai'}, 'tao_luc': 'sai'}, {'mau': 'x', 'du_lieu': {}}, {'mau': 'nn1', 'du_lieu': None},
                {'mau': None, 'du_lieu': {}}, {'mau': 'nnN', 'du_lieu': {'thoi_diem_ngay': ''}, 'tao_luc': None},
                {'mau': 'dat_o', 'du_lieu': {'thoi_diem_ngay': '19931015', 'b': 2}, 'tao_luc': '20261105'}):
-        assert m.tb_du_lieu_don(rr) == TK.du_lieu_don(rr, DD.MAU)
+        assert m.tb_du_lieu_don(rr) == TK.du_lieu_don(rr, DD.FORM_TYPES)
 
 
 def _ghi_don(goc_, i, r):
@@ -547,22 +547,22 @@ def test_don_da_luu_va_xuat(m, tmp_path, monkeypatch, capsys, dia_ban):
 # ---------------------------------------------------------------- công tắc
 def test_mac_dinh_khong_boc():
     if not LT.MODE:
-        assert not any(hasattr(f, '__wrapped__') for f in (DD.tao_don, DD.tao_thong_bao, DD.html_don, TK.gop))
+        assert not any(hasattr(f, '__wrapped__') for f in (DD.create_form, DD.create_notice, DD.form_html, TK.gop))
 
 
 def test_che_do_1_chay_ban_rust(m, dia_ban, tmp_path):
-    t_don = LT.chon(DD._rust_don, m, '1')(tao_don)
-    t_tb = LT.chon(DD._rust_thong_bao, m, '1')(tao_thong_bao)
-    t_html, t_gop = LT.chon_html(m, '1')(html_don), LT.chon_gop(m, '1')(gop)
+    t_don = LT.chon(DD._rust_form, m, '1')(create_form)
+    t_tb = LT.chon(DD._rust_notice, m, '1')(create_notice)
+    t_html, t_gop = LT.chon_html(m, '1')(form_html), LT.chon_gop(m, '1')(gop)
     d = don('nn1', 3, chu_ky=KY, anh_cccd=THE)
     a = t_don('nn1', d)
-    p = tao_don('nn1', d)
-    assert isinstance(a, LT.RustDocument) and t_html(a, 'x') == html_don(p, 'x') and a.is_pristine()
+    p = create_form('nn1', d)
+    assert isinstance(a, LT.RustDocument) and t_html(a, 'x') == form_html(p, 'x') and a.is_pristine()
     assert LT.so_docx(DD.docx_bytes(p), DD.docx_bytes(a)) == []
     a.save(tmp_path / 'a.docx')
     assert LT.so_docx(DD.docx_bytes(p), (tmp_path / 'a.docx').read_bytes()) == []
     g = t_gop([t_tb('nn1', don('nn1'), {'ngay': NGAY}) for _ in range(3)])
-    gp = gop([tao_thong_bao('nn1', don('nn1'), {'ngay': NGAY}) for _ in range(3)])
+    gp = gop([create_notice('nn1', don('nn1'), {'ngay': NGAY}) for _ in range(3)])
     assert isinstance(g, LT.RustDocument) and LT.so_docx(DD.docx_bytes(gp), DD.docx_bytes(g)) == []
     # hỏi thứ khác → python-docx; đã sửa qua python-docx thì ghi bản đã sửa, gộp bằng Python
     assert [x.text for x in a.paragraphs] == [x.text for x in p.paragraphs] and not a.is_pristine()
@@ -574,7 +574,7 @@ def test_che_do_1_chay_ban_rust(m, dia_ban, tmp_path):
     assert LT.so_docx(DD.docx_bytes(gp), DD.docx_bytes(g)) == []
     # nhường
     q = t_don('dat_o', don('dat_o', chu_ky=_anh('RGB', (50, 50), format='GIF')))
-    assert not isinstance(q, LT.RustDocument) and t_html(q) == html_don(q)
+    assert not isinstance(q, LT.RustDocument) and t_html(q) == form_html(q)
     with pytest.raises(ValueError, match='XML compatible'):
         t_don('dat_o', don('dat_o', ho_ten='a\x01'))
 
@@ -584,8 +584,8 @@ def test_tai_lieu_nhu_document(m, dia_ban, tmp_path):
     import copy
     import pickle
     from concurrent.futures import ThreadPoolExecutor
-    t = LT.chon(DD._rust_don, m, '1')(tao_don)('dat_o', don('dat_o', chu_ky=KY))
-    t_html = LT.chon_html(m, '1')(html_don)
+    t = LT.chon(DD._rust_form, m, '1')(create_form)('dat_o', don('dat_o', chu_ky=KY))
+    t_html = LT.chon_html(m, '1')(form_html)
     b = DD.docx_bytes(t)
     with ThreadPoolExecutor(8) as ex:
         assert set(ex.map(lambda _: DD.docx_bytes(t), range(40))) == {b}
@@ -604,48 +604,48 @@ def test_loi_la_o_ban_rust_khong_lot_ra(m, dia_ban, caplog):
     """Lỗi bất kỳ ở phần gọi Rust hay phần so: chế độ 1 chạy bản Python, chế độ so trả bản Python và chỉ ghi tên hàm."""
     LT.DIFFS.clear()
     d = don('dat_o')
-    a = DD.docx_bytes(tao_don('dat_o', d))
+    a = DD.docx_bytes(create_form('dat_o', d))
 
     def hong(m_, mau, d):
         raise RuntimeError('Nguyễn Văn Giả')
     for che in ('1', 'so'):
-        assert LT.so_docx(a, DD.docx_bytes(LT.chon(hong, m, che)(tao_don)('dat_o', d))) == []
+        assert LT.so_docx(a, DD.docx_bytes(LT.chon(hong, m, che)(create_form)('dat_o', d))) == []
     assert not LT.DIFFS
 
     class Hong:
         def ghi(self):
             raise m.KhongChac('Nguyễn Văn Giả')
     with caplog.at_level('WARNING', logger='loi_rust'):
-        assert LT.so_docx(a, DD.docx_bytes(LT.chon(lambda *x: Hong(), m, 'so')(tao_don)('dat_o', d))) == []
-    assert LT.DIFFS['tao_don'] == 1 and 'Nguyễn' not in caplog.text
+        assert LT.so_docx(a, DD.docx_bytes(LT.chon(lambda *x: Hong(), m, 'so')(create_form)('dat_o', d))) == []
+    assert LT.DIFFS['create_form'] == 1 and 'Nguyễn' not in caplog.text
 
     def loi_py(mau, d):                                           # bản Python lỗi khác ValueError trong khi bản Rust chạy được
         raise IndexError('x')
     with pytest.raises(IndexError):
-        LT.chon(DD._rust_don, m, 'so')(loi_py)('dat_o', d)
+        LT.chon(DD._rust_form, m, 'so')(loi_py)('dat_o', d)
     assert LT.DIFFS['loi_py'] == 1
     with pytest.raises(AttributeError, match='element'):          # không phải file Word: lỗi của bản Python, không phải của phần so
-        LT.chon_html(m, 'so')(html_don)('không phải Document')
+        LT.chon_html(m, 'so')(form_html)('không phải Document')
     LT.DIFFS.clear()
 
 
 def test_che_do_so(m, dia_ban, caplog):
     LT.DIFFS.clear()
     d = don('dat_o')
-    s = LT.chon(DD._rust_don, m, 'so')(tao_don)
+    s = LT.chon(DD._rust_form, m, 'so')(create_form)
     assert not isinstance(s('dat_o', d), LT.RustDocument)
-    assert LT.chon_html(m, 'so')(html_don)(tao_don('dat_o', d)) and not LT.DIFFS
-    LT.chon_gop(m, 'so')(gop)([tao_thong_bao('nn1', don('nn1'), {'ngay': NGAY}) for _ in range(2)])
+    assert LT.chon_html(m, 'so')(form_html)(create_form('dat_o', d)) and not LT.DIFFS
+    LT.chon_gop(m, 'so')(gop)([create_notice('nn1', don('nn1'), {'ngay': NGAY}) for _ in range(2)])
     with pytest.raises(ValueError):
         s('dat_o', don('dat_o', ho_ten='a\x01'))
     assert not LT.DIFFS
 
     def sai(m_, mau, d):
-        return DD._rust_don(m_, mau, {**d, 'ho_ten': 'Nguyễn Văn Sai'})
+        return DD._rust_form(m_, mau, {**d, 'ho_ten': 'Nguyễn Văn Sai'})
     with caplog.at_level('WARNING', logger='loi_rust'):
-        LT.chon(sai, m, 'so')(tao_don)('dat_o', d)
-    assert LT.DIFFS['tao_don'] == 1 and 'tao_don, 1 phần' in caplog.text and 'Nguyễn' not in caplog.text
+        LT.chon(sai, m, 'so')(create_form)('dat_o', d)
+    assert LT.DIFFS['create_form'] == 1 and 'create_form, 1 phần' in caplog.text and 'Nguyễn' not in caplog.text
     with contextlib.suppress(ValueError):
-        LT.chon(sai, m, 'so')(tao_don)('dat_o', don('dat_o', ho_ten='a\x01'))
-    assert LT.DIFFS['tao_don'] == 2
+        LT.chon(sai, m, 'so')(create_form)('dat_o', don('dat_o', ho_ten='a\x01'))
+    assert LT.DIFFS['create_form'] == 2
     LT.DIFFS.clear()

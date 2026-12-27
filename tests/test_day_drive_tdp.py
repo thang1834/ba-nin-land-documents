@@ -50,24 +50,24 @@ class DriveGia:
         return {'modifiedTime': '2026-12-15T14:05:00Z', 'md5Checksum': hashlib.md5(noi_dung).hexdigest()}
 
 
-PHIA = {('Mỏ Thổ', '251_10'): {'Trạng thái đơn': 'đã thu đơn', 'In lại': 'đã in'}}
+PHIA = {('Ngân Xuân', '251_10'): {'Trạng thái đơn': 'đã thu đơn', 'In lại': 'đã in'}}
 
 
 def test_thu_chi_doc_va_tra_diff_kem_ma_ke_hoach(tmp_path):
     drive = DriveGia(_xlsx())
-    kq = DB.thu_day_drive('Mỏ Thổ', PHIA, drive=drive, thu_muc=tmp_path)
+    kq = DB.thu_day_drive('Ngân Xuân', PHIA, drive=drive, thu_muc=tmp_path)
     assert kq['se_ghi'] == 2 and kq['ma_ke_hoach'] and drive.da_upload == 0
     assert [(x['cot'], x['phia_csdl']) for x in kq['chi_tiet_ghi']] == [('Trạng thái', 'đã thu đơn'), ('In lại', 'đã in')]
 
 
 def test_ghi_upload_kiem_chung_luu_moc_va_sao_luu(tmp_path):
     drive = DriveGia(_xlsx())
-    thu = DB.thu_day_drive('Mỏ Thổ', PHIA, drive=drive, thu_muc=tmp_path)
-    kq = DB.ghi_day_drive('Mỏ Thổ', PHIA, thu['ma_ke_hoach'], drive=drive, thu_muc=tmp_path)
+    thu = DB.thu_day_drive('Ngân Xuân', PHIA, drive=drive, thu_muc=tmp_path)
+    kq = DB.ghi_day_drive('Ngân Xuân', PHIA, thu['ma_ke_hoach'], drive=drive, thu_muc=tmp_path)
     assert kq['da_ghi'] == 2 and drive.da_upload == 1 and kq['md5_truoc'] != kq['md5_sau']
     assert kq['o_lookup_chi_tiet'] == 2                       # Chi tiết còn công thức lookup
-    moc = json.loads((tmp_path / 'moc-mo-tho.json').read_text(encoding='utf-8'))
-    assert moc['o']['Mỏ Thổ|251_10|Trạng thái'] == 'đã thu đơn'
+    moc = json.loads((tmp_path / 'moc-ngan-xuan.json').read_text(encoding='utf-8'))
+    assert moc['o']['Ngân Xuân|251_10|Trạng thái'] == 'đã thu đơn'
     assert list((tmp_path / 'sao-luu').glob('*.xlsx'))        # sao lưu trước ghi
     sheet = DB.doc_sheet_tdp(drive.noi_dung)
     assert sheet['251_10'][0]['o']['Trạng thái']['gia_tri'] == 'đã thu đơn'
@@ -75,17 +75,17 @@ def test_ghi_upload_kiem_chung_luu_moc_va_sao_luu(tmp_path):
 
 def test_sheet_doi_sau_luot_thu_thi_dung_khong_ghi(tmp_path):
     drive = DriveGia(_xlsx())
-    thu = DB.thu_day_drive('Mỏ Thổ', PHIA, drive=drive, thu_muc=tmp_path)
+    thu = DB.thu_day_drive('Ngân Xuân', PHIA, drive=drive, thu_muc=tmp_path)
     drive.noi_dung = _xlsx(trang_thai='bán')                  # Hiệp sửa sheet sau lượt thử
     with pytest.raises(DB.DongBoLoi) as e:
-        DB.ghi_day_drive('Mỏ Thổ', PHIA, thu['ma_ke_hoach'], drive=drive, thu_muc=tmp_path)
+        DB.ghi_day_drive('Ngân Xuân', PHIA, thu['ma_ke_hoach'], drive=drive, thu_muc=tmp_path)
     assert e.value.status == 409 and drive.da_upload == 0
-    assert not (tmp_path / 'moc-mo-tho.json').exists()
+    assert not (tmp_path / 'moc-ngan-xuan.json').exists()
 
 
 def test_khong_quyen_sua_thi_bao_ro(tmp_path):
     with pytest.raises(DB.DongBoLoi) as e:
-        DB.thu_day_drive('Mỏ Thổ', PHIA, drive=DriveGia(_xlsx(), can_edit=False), thu_muc=tmp_path)
+        DB.thu_day_drive('Ngân Xuân', PHIA, drive=DriveGia(_xlsx(), can_edit=False), thu_muc=tmp_path)
     assert e.value.status == 403 and 'Editor' in e.value.cau
 
 
@@ -93,11 +93,15 @@ def test_tdp_chua_anh_xa_va_khoa_tdp(tmp_path):
     with pytest.raises(DB.DongBoLoi) as e:
         DB.thu_day_drive('Đức Liễn', {}, drive=DriveGia(_xlsx()), thu_muc=tmp_path)
     assert e.value.status == 422
-    khoa = DB._khoa_tdp('Mỏ Thổ')
+    # Mỏ Thổ cố ý không ánh xạ (#1515, Walter 26/12/2026): đẩy Drive phải 422, không ghi file của anh
+    with pytest.raises(DB.DongBoLoi) as e:
+        DB.thu_day_drive('Mỏ Thổ', {}, drive=DriveGia(_xlsx()), thu_muc=tmp_path)
+    assert e.value.status == 422
+    khoa = DB._khoa_tdp('Ngân Xuân')
     khoa.acquire()
     try:
         with pytest.raises(DB.DongBoLoi) as e:
-            DB.thu_day_drive('Mỏ Thổ', PHIA, drive=DriveGia(_xlsx()), thu_muc=tmp_path)
+            DB.thu_day_drive('Ngân Xuân', PHIA, drive=DriveGia(_xlsx()), thu_muc=tmp_path)
         assert e.value.status == 409
     finally:
         khoa.release()
@@ -105,9 +109,9 @@ def test_tdp_chua_anh_xa_va_khoa_tdp(tmp_path):
 
 def test_khong_co_o_nao_can_ghi_thi_khong_upload(tmp_path):
     drive = DriveGia(_xlsx(trang_thai='đã thu đơn', in_lai='đã in'))
-    thu = DB.thu_day_drive('Mỏ Thổ', PHIA, drive=drive, thu_muc=tmp_path)
+    thu = DB.thu_day_drive('Ngân Xuân', PHIA, drive=drive, thu_muc=tmp_path)
     assert thu['se_ghi'] == 0 and thu['giong_nhau'] == 2
-    kq = DB.ghi_day_drive('Mỏ Thổ', PHIA, thu['ma_ke_hoach'], drive=drive, thu_muc=tmp_path)
+    kq = DB.ghi_day_drive('Ngân Xuân', PHIA, thu['ma_ke_hoach'], drive=drive, thu_muc=tmp_path)
     assert kq['da_ghi'] == 0 and drive.da_upload == 0
 
 
@@ -145,33 +149,33 @@ def test_keo_ca_hai_cung_sua_thi_xung_dot_csdl_doi_sheet_nguyen_thi_khong_keo():
 # ------------------------------------------------------------------ quy chủ DB → sheet (19/12/2026)
 def test_day_ten_chu_db_len_cot_thong_tin_chu_sheet_nguon(tmp_path):
     drive = DriveGia(_xlsx(chu='Chủ Ghi Cũ'))
-    phia = {('Mỏ Thổ', '251_10'): {'Tên chủ': 'Nguyễn Văn Quy Chủ'}}
-    thu = DB.thu_day_drive('Mỏ Thổ', phia, drive=drive, thu_muc=tmp_path)
+    phia = {('Ngân Xuân', '251_10'): {'Tên chủ': 'Nguyễn Văn Quy Chủ'}}
+    thu = DB.thu_day_drive('Ngân Xuân', phia, drive=drive, thu_muc=tmp_path)
     assert [(x['cot'], x['tren_sheet'], x['phia_csdl'], x.get('xung_dot')) for x in thu['chi_tiet_ghi']] == [
         ('Thông tin chủ', 'Chủ Ghi Cũ', 'Nguyễn Văn Quy Chủ', 'chua_co_moc')]   # DB thắng, liệt kê xung đột
-    kq = DB.ghi_day_drive('Mỏ Thổ', phia, thu['ma_ke_hoach'], drive=drive, thu_muc=tmp_path)
+    kq = DB.ghi_day_drive('Ngân Xuân', phia, thu['ma_ke_hoach'], drive=drive, thu_muc=tmp_path)
     assert kq['da_ghi'] == 1
     sheet = DB.doc_sheet_tdp(drive.noi_dung)
     assert sheet['251_10'][0]['o']['Thông tin chủ']['gia_tri'] == 'Nguyễn Văn Quy Chủ'
-    moc = json.loads((tmp_path / 'moc-mo-tho.json').read_text(encoding='utf-8'))
-    assert moc['o']['Mỏ Thổ|251_10|Thông tin chủ'] == 'Nguyễn Văn Quy Chủ'
+    moc = json.loads((tmp_path / 'moc-ngan-xuan.json').read_text(encoding='utf-8'))
+    assert moc['o']['Ngân Xuân|251_10|Thông tin chủ'] == 'Nguyễn Văn Quy Chủ'
 
 
 def test_ten_chu_db_trong_khong_xoa_chu_tren_sheet(tmp_path):
     drive = DriveGia(_xlsx(chu='Chủ Ghi Cũ'))
-    phia = {('Mỏ Thổ', '251_10'): {'Tên chủ': ''}}
-    thu = DB.thu_day_drive('Mỏ Thổ', phia, drive=drive, thu_muc=tmp_path)
+    phia = {('Ngân Xuân', '251_10'): {'Tên chủ': ''}}
+    thu = DB.thu_day_drive('Ngân Xuân', phia, drive=drive, thu_muc=tmp_path)
     assert thu['se_ghi'] == 0 and drive.da_upload == 0
     assert [x['loai'] for x in thu['chi_tiet_bo_qua']] == ['chua_danh_dau']
 
 
 def test_ten_chu_thua_thieu_hoac_trung_dong_nguon_thi_bo_qua():
-    phia = {('Mỏ Thổ', '251_10'): {'Tên chủ': 'Nguyễn Văn Quy Chủ'}}
-    bc = DB.lap_ke_hoach(phia, {'Mỏ Thổ': {}}, None)
+    phia = {('Ngân Xuân', '251_10'): {'Tên chủ': 'Nguyễn Văn Quy Chủ'}}
+    bc = DB.lap_ke_hoach(phia, {'Ngân Xuân': {}}, None)
     assert not bc['se_ghi'] and [x['loai'] for x in bc['bo_qua']] == ['khong_thay_tren_sheet']
     dong = {'sheet': 'Đất NN', 'dong': 3,
             'o': {'Thông tin chủ': {'dia_chi': 'J3', 'gia_tri': 'Chủ Cũ', 'cong_thuc': False}}}
-    bc2 = DB.lap_ke_hoach(phia, {'Mỏ Thổ': {'251_10': [dong, {**dong, 'dong': 4}]}}, None)
+    bc2 = DB.lap_ke_hoach(phia, {'Ngân Xuân': {'251_10': [dong, {**dong, 'dong': 4}]}}, None)
     assert not bc2['se_ghi'] and [x['loai'] for x in bc2['bo_qua']] == ['trung_dong_nguon']
 
 

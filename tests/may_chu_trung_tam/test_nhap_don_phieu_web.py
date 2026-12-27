@@ -54,11 +54,11 @@ def test_in_phieu(may_khach, xem, dia_ban, gia_lap, vao):
     assert r.status_code == 200 and r.json()['html'].count('class="to"') == 2
     r = may_khach.post(_url(dia_ban, '/word'), headers=xem, json={})
     assert r.status_code == 200 and r.content[:2] == b'PK' and 'Phieu_ke_thua.docx' in r.headers['content-disposition']
-    gia_lap.dat('tim_trinh_duyet', co=True)
-    gia_lap.dat('pdf_tu_html', pdf=b64(b'%PDF-1.4 gia'))
+    gia_lap.dat('find_browser', co=True)
+    gia_lap.dat('pdf_from_html', pdf=b64(b'%PDF-1.4 gia'))
     r = may_khach.post(_url(dia_ban, '/pdf'), headers=xem, json={'so_trang': 1})
     assert r.status_code == 200 and r.content == b'%PDF-1.4 gia'
-    assert 'PHIẾU KÊ THỬA ĐẤT' in gia_lap.cac_lan('pdf_tu_html', lambda b: b.decode('utf-8'))[0]
+    assert 'PHIẾU KÊ THỬA ĐẤT' in gia_lap.cac_lan('pdf_from_html', lambda b: b.decode('utf-8'))[0]
     la = vao('la@gmail.com', thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
     assert may_khach.post(_url(dia_ban), headers=la, json={}).status_code == 403
     assert may_khach.post(_url(dia_ban), json={}).status_code == 401

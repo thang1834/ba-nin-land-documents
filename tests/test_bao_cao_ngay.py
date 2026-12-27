@@ -8,7 +8,7 @@ Bước 1 Tách theo thôn (tờ chung, thôn cũ tách, tờ chưa gán), hai s
 import json
 import os
 import sys
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import openpyxl
@@ -371,7 +371,7 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     assert ws.column_dimensions['H'].hidden and 'O3:T3' in {str(v) for v in ws.merged_cells.ranges}
     assert [c.value for c in wb['A'][13]][:7] == [7, 'Chưa khớp danh sách phân khai', None, 0, 0, 0, 0] and wb['A']['J14'].value == '=SUM(J7:J12)'
     assert wb['A']['D7'].value == 0 and wb['B']['D7'].value == 1                                  # HS1 (2_1, tờ chung) tính cho B — thôn của phiên
-    assert ws['A2'].value == f'Kỳ theo dõi: đến {date.today():%d/%m/%Y}'                           # kỳ chưa nhập tay: lượt chạy tự ghi
+    assert ws['A2'].value == f'Kỳ theo dõi: đến {datetime.now(timezone(timedelta(hours=7))).date():%d/%m/%Y}'                           # kỳ chưa nhập tay: lượt chạy tự ghi
     assert ws['A11'].value.startswith('Ghi chú: Tổng phân khai 2026-2027 là số thửa của danh sách phân loại') and 'A11:N11' in {
         str(v) for v in ws.merged_cells.ranges}
     assert ('Danh sách có 7 thửa; 3 thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra 8 — dòng TỔNG CỘNG ghi '
@@ -382,12 +382,12 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     from core import tien_do_hien
     bc = tien_do_hien.bao_cao_ngay(nd)                                                           # trang: tổng không trùng, còn = 5 − 9 bàn giao tay
     assert [r['tong_phan_khai'] for r in bc['tong_hop']] == [3, 4, 1] and (bc['tong_cong']['tong_phan_khai'], bc['tong_cong']['con']) == (5, -4)
-    assert nd['ky'] == f'đến {date.today():%d/%m/%Y}' and [d['ma'] for d in nd['thon'][0]['dong']][-1] == 'ngoai'
+    assert nd['ky'] == f'đến {datetime.now(timezone(timedelta(hours=7))).date():%d/%m/%Y}' and [d['ma'] for d in nd['thon'][0]['dong']][-1] == 'ngoai'
     assert json.loads((cfg.BAO_CAO_NGAY_DIR / BCN.TEN_TOM_TAT).read_text(encoding='utf-8'))['phan_khai'] == tk
     # sheet LƯU Ý (18/11/2026): thửa ở tờ chưa gán thôn kèm từng tờ, thửa ở tờ chung — dựng lại mỗi lượt chạy, là sheet cuối file
     wl = wb[BCN.SHEET_LUU_Y]
     assert wb.sheetnames[-3:] == [BCN.SHEET_THON_CU, BCN.SHEET_QUY_DOI, BCN.SHEET_LUU_Y] and wl['A1'].value == 'LƯU Ý KHI ĐỌC BÁO CÁO'
-    assert wl['A2'].value.startswith(f'Ghi lại mỗi lượt cập nhật — lượt gần nhất: {date.today():%d/%m/%Y}.')
+    assert wl['A2'].value.startswith(f'Ghi lại mỗi lượt cập nhật — lượt gần nhất: {datetime.now(timezone(timedelta(hours=7))).date():%d/%m/%Y}.')
     assert [c.value for c in wl[4]] == ['STT', 'Lưu ý', 'Số thửa', 'Giải thích']
     assert [c.value for c in wl[5]][:3] == [1, 'Thửa ở tờ chưa gán thôn', 2] and wl['D5'].value.startswith(
         'Tờ 9 chưa gán cho thôn nào nên thửa ở các tờ này không tính vào Tổng phân khai của thôn nào và không nằm trong dòng TỔNG CỘNG.')
@@ -599,7 +599,7 @@ def test_chay_tren_may_tu_tao_file_chay_lai_va_json(dia_ban_tam, capsys, monkeyp
     assert 'Chưa có thửa Bước 1 lẫn hồ sơ, giữ nguyên: Minh Đức, Mỏ Thổ' in out and 'tính thử' not in out
     wb = openpyxl.load_workbook(cfg.BAO_CAO_NGAY_PATH)
     ws = wb['Bích Động']
-    hom_nay = datetime.combine(date.today(), datetime.min.time())
+    hom_nay = datetime.combine(datetime.now(timezone(timedelta(hours=7))).date(), datetime.min.time())
     assert _dong(ws, 7) == [1, 1, 0, 0, 0] and _dong(ws, 8) == [1, 0, 0, 1, 1] and _dong(ws, 9) == [0, 0, 0, 0, 0]
     assert _dong(ws, 10) == [1, 0, 0, 0, 0] and _dong(ws, 11) == [1, 0, 0, 0, 0] and _dong(ws, 12) == [0, 0, 0, 0, 0]     # 1_4 Đất khác có tên
     assert [ws[f'K{r}'].value for r in range(7, 13)] == [hom_nay, hom_nay, None, None, None, None]
@@ -607,7 +607,7 @@ def test_chay_tren_may_tu_tao_file_chay_lai_va_json(dia_ban_tam, capsys, monkeyp
     tt = json.loads((cfg.BAO_CAO_NGAY_DIR / BCN.TEN_TOM_TAT).read_text(encoding='utf-8'))
     assert tt['phien_ban'] == 3 and tt['tdp']['Bích Động']['loai']['o_co'] == {**KHONG, 'tong': 1, 'thu_gcn': 1}
     assert (tt['tdp']['Bích Động']['doi'], tt['tdp']['Bích Động']['ho_so']) == (2, 2) and tt['bo_qua'] == ['Minh Đức', 'Mỏ Thổ']
-    assert tt['ngay'] == date.today().isoformat() and tt['tinh_lai'] is None
+    assert tt['ngay'] == datetime.now(timezone(timedelta(hours=7))).date().isoformat() and tt['tinh_lai'] is None
     ws['H7'], wb[BCN.SHEET_TONG]['C6'] = 1, 10                                                   # nhập tay (sửa trong Excel)
     ws['K7'] = datetime(2026, 1, 2)
     wb.save(cfg.BAO_CAO_NGAY_PATH)

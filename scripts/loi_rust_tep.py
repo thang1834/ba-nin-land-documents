@@ -118,7 +118,7 @@ def chon(call, m=None, mode=None):
 
 
 def chon_html(m=None, mode=None):
-    """Decorator cho html_don(doc, …): file do bản Rust dựng (chế độ so: mọi file) thì bản Rust dựng HTML."""
+    """Decorator cho form_html(doc, …): file do bản Rust dựng (chế độ so: mọi file) thì bản Rust dựng HTML."""
     mode_value = mode or MODE
 
     def call(m, doc, *a, **k):

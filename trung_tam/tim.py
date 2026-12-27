@@ -172,7 +172,7 @@ def _tracking_group(session, locality_id, kind, params):
     tracker, _ = TRACKING.loi()
     conditions = [model.dia_ban_id == locality_id]
     if kind == 'to_thua':
-        key = MAP.loi()[0].ma_to_thua(*params)
+        key = MAP.loi()[0].parcel_key(*params)
         if not key:
             return [], False
         conditions.append(model.ma_to_thua == key)
