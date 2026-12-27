@@ -12,6 +12,7 @@ import { trangThai } from '../../api/trang-thai'
 import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { DAI_MA_DVHC } from '../../gioi-han'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import { duongMuc, nhanNutThemDiaBan, tenTinh, type TinhTq } from './quan-tri'
 import { TRE_NAP_MS } from '../../thoi-gian'
@@ -85,7 +86,7 @@ const tao = useHanhDong(async () => {
         </UFormField>
         <UFormField :label="chu('tdb.xa')"><UInput v-model="phuong" :placeholder="chu('tdb.vi_du_xa')" class="w-full" /></UFormField>
         <UFormField :label="chu('tdb.ma_dvhc')">
-          <UInput v-model="maXa" :maxlength="5" :placeholder="chu('tdb.ma_dvhc_ph')" class="w-full" />
+          <UInput v-model="maXa" :maxlength="DAI_MA_DVHC" :placeholder="chu('tdb.ma_dvhc_ph')" class="w-full" />
         </UFormField>
         <template v-if="coChu">
           <UAlert v-for="l in kq?.loi ?? []" :key="l" color="error" variant="subtle" :description="l" />

@@ -11,6 +11,7 @@ import { thongBao } from '../../api/thong-bao'
 import { chuTrenMau } from './mau-chip'
 import { LoiApi } from '../../api/client'
 import { chu as chuNN } from '../../ngon-ngu'
+import { DONG_GHI_CHU } from '../../gioi-han'
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
@@ -350,7 +351,7 @@ async function chuyenHangLoat() {
             <template v-if="the.che_do === 'may'" #hint>
               <UTooltip :text="goiY(chuNN('tt.cot_ghi_chu'))"><span class="tt-hoi">?</span></UTooltip>
             </template>
-            <UTextarea v-model="o.ghi_chu" :rows="3" class="w-full" @change="luu" />
+            <UTextarea v-model="o.ghi_chu" :rows="DONG_GHI_CHU" class="w-full" @change="luu" />
           </UFormField>
           <UAlert v-if="loiLuu" color="error" variant="subtle" :description="loiLuu" />
           <div class="flex items-center gap-1">
@@ -377,7 +378,7 @@ async function chuyenHangLoat() {
             <USelect :model-value="oDon.in_lai || CHUA" :items="LC_IN_LAI" class="w-full" :loading="dangLuu" @update:model-value="(v: unknown) => doiDon('in_lai', String(v))" />
           </UFormField>
           <UFormField :label="chuNN('tt.ghi_chu_don')">
-            <UTextarea v-model="oDon.ghi_chu_don" :rows="3" class="w-full" :placeholder="chuNN('tt.ghi_chu_don_goi_y')"
+            <UTextarea v-model="oDon.ghi_chu_don" :rows="DONG_GHI_CHU" class="w-full" :placeholder="chuNN('tt.ghi_chu_don_goi_y')"
                        @change="luuDon" />
           </UFormField>
           <UAlert v-if="loiLuu" color="error" variant="subtle" :description="loiLuu" />
