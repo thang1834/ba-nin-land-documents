@@ -18,7 +18,9 @@ import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCauChuaMayTho, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
-import { nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
+import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
+import { nhanCanhBaoGop, nhanLyDoBoQua } from '../src/components/ra_soat_ocr/nhan-gop'
+import { nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
 import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
@@ -724,6 +726,54 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(cauDay.map(nhanCauDayDrive)).toEqual([
       'Sheet TDP-Mo-Tho.xlsx already matches the database — no cells to write.',
       'Pushed 4,493 cells to sheet TDP-Mo-Tho.xlsx and verification passed.'])
+  })
+
+  it('cảnh báo ảnh + lỗi gom + lý do/cảnh báo gộp bảng theo ngôn ngữ (#1046 đợt 83)', () => {
+    const anh = ['ít điểm ảnh, đưa máy lại gần', 'ảnh mờ', 'ảnh tối']
+    const lyDo = ['không phải file .xlsx', 'bảng này chia từ phiên ocr_Mo_Tho, không phải phiên ocr_Ngan_Xuan',
+      'Không đọc được bảng: file hỏng']
+    const cb = ['Phần 1: có dòng thêm tay không có Mã hồ sơ — bỏ qua.',
+      'Phần 1: bỏ qua dòng của hồ sơ không giao cho người này (AB 1, AB 2).',
+      'Phần 1: không có 4493 hồ sơ của bảng chính — coi là chưa làm, giữ nguyên (AB 1 … (+4492)).',
+      'Phần 1: bỏ qua phần sửa của dòng không còn trong bảng chính (AB 1#1).',
+      'Phần 1: bỏ qua dòng có ID không có ở bản gốc (AB 1#9).',
+      'Phần 1: ID dòng bị lặp (AB 1#1) — chỉ lấy dòng đầu.',
+      'Phần 1: 2 dòng thêm tay đã có trong bảng chính (bảng này gộp rồi?) — không thêm lần nữa.',
+      'Không sửa AB 1#1 · Họ và tên: dòng vừa bị xóa khỏi bảng.',
+      'Không sửa AB 1#1 · Trạng thái rà soát: vừa được người khác sửa trên máy chủ — giữ giá trị của họ ("Đã kiểm").',
+      'Không sửa AB 1#1 · Ghi chú người kiểm: "lạ" không phải trạng thái rà soát.',
+      'Không xóa dòng AB 1#1: vừa được người khác sửa trên máy chủ — giữ giá trị của họ.',
+      'Không xóa dòng AB 1#0: AB 1#0 là dòng chờ của hồ sơ lỗi khi OCR — Bước 4 tự đặt Loại bỏ khi OCR lại; không cần thì đặt Loại bỏ.']
+    expect(anh.map(nhanCanhBaoTrang)).toEqual(anh)
+    expect(lyDo.map(nhanLyDoBoQua)).toEqual(lyDo)
+    expect(cb.map(nhanCanhBaoGop)).toEqual([...cb.slice(0, 2),
+      'Phần 1: không có 4.493 hồ sơ của bảng chính — coi là chưa làm, giữ nguyên (AB 1 … (+4492)).', ...cb.slice(3)])
+    expect(nhanLoiGom('chưa có bảng ra_soat.xlsx trên máy chủ')).toBe('chưa có bảng ra_soat.xlsx trên máy chủ')
+    expect(nhanCanhBaoTrang('cảnh báo mới')).toBe('cảnh báo mới')
+    expect(nhanLyDoBoQua('lý do mới')).toBe('lý do mới')
+    expect(nhanCanhBaoGop('cảnh báo mới')).toBe('cảnh báo mới')
+    expect(nhanLoiGom('lỗi mới')).toBe('lỗi mới')
+    expect(nhanLyDoBoQua('')).toBe('')
+    expect(nhanCanhBaoGop(null)).toBe('')
+    expect(nhanLoiGom(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(anh.map(nhanCanhBaoTrang)).toEqual(['few pixels, move the phone closer', 'blurry photo', 'dark photo'])
+    expect(lyDo.map(nhanLyDoBoQua)).toEqual(['not an .xlsx file',
+      'this table was split from session ocr_Mo_Tho, not session ocr_Ngan_Xuan', 'Không đọc được bảng: file hỏng'])
+    expect(cb.map(nhanCanhBaoGop)).toEqual(['Phần 1: has hand-added rows with no record code — skipped.',
+      'Phần 1: skipped rows of records not assigned to this person (AB 1, AB 2).',
+      'Phần 1: missing 4,493 records from the main table — treated as not done, kept as is (AB 1 … (+4492)).',
+      'Phần 1: skipped edits to rows no longer in the main table (AB 1#1).',
+      'Phần 1: skipped rows whose ID is not in the original (AB 1#9).',
+      'Phần 1: duplicate row IDs (AB 1#1) — only the first row taken.',
+      'Phần 1: 2 hand-added rows are already in the main table (already merged?) — not added again.',
+      'Not editing AB 1#1 · Full name: the row was just deleted from the table.',
+      'Not editing AB 1#1 · Review status: just edited by someone else on the server — keeping their value ("Đã kiểm").',
+      'Not editing AB 1#1 · Checker note: "lạ" is not a review status.',
+      'Not deleting row AB 1#1: just edited by someone else on the server — keeping their value.',
+      'Not deleting row AB 1#0: AB 1#0 is the waiting row of a record that failed OCR — Step 4 sets it to Removed when re-OCR runs; if not needed, set it to Removed.'])
+    expect(nhanLoiGom('chưa có bảng ra_soat.xlsx trên máy chủ')).toBe('no ra_soat.xlsx table on the server yet')
+    expect(nhanCanhBaoGop('cảnh báo mới')).toBe('cảnh báo mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

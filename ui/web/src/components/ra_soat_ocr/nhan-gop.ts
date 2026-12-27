@@ -1,0 +1,51 @@
+// Lý do bỏ qua + cảnh báo so sánh/ghi gộp bảng máy chủ trả theo ngôn ngữ (#1046 đợt 83).
+import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
+import { nhanLyDoKhongXoaRs, nhanTenCotRs } from './ra-soat'
+
+/** Lý do không nạp một bảng trả về (routers/ra_soat_chia_gop.nap); lỗi đọc file/lý do lạ hiện nguyên văn. */
+export function nhanLyDoBoQua(v: string | null | undefined): string {
+  if (!v) return ''
+  if (v === 'không phải file .xlsx') return chu('rsgb.ly_do_khong_xlsx')
+  const m = v.match(/^bảng này chia từ phiên (.+), không phải phiên (.+)$/)
+  return m ? chu('rsgb.ly_do_phien_khac', { phien: m[1]!, phien_nay: m[2]! }) : v
+}
+
+/** Tên cột trong cảnh báo ghi (NHAN_COT của chia_gop_ra_soat): hai cột phụ qua khóa sẵn, cột dữ liệu qua nhanTenCotRs. */
+const COT_PHU: Record<string, KhoaChu> = {
+  'Trạng thái rà soát': 'rsfd.aria_trang_thai', 'Ghi chú người kiểm': 'rsfd.ghi_chu',
+}
+const nhanCot = (cot: string) => (COT_PHU[cot] ? chu(COT_PHU[cot]) : nhanTenCotRs(cot))
+
+/** Một cảnh báo so sánh (chia_gop_ra_soat.so_sanh) hoặc ghi gộp (routers/ra_soat_chia_gop._ap_dung);
+ *  nhãn bản/mã dòng/danh sách rút gọn/giá trị giữ nguyên, số định dạng theo ngôn ngữ, câu lạ hiện nguyên văn. */
+export function nhanCanhBaoGop(v: string | null | undefined): string {
+  if (!v) return ''
+  let m: RegExpMatchArray | null
+  if ((m = v.match(/^(.+): có dòng thêm tay không có Mã hồ sơ — bỏ qua\.$/)))
+    return chu('rsgb.cb_them_tay_khong_ma', { nhan: m[1]! })
+  if ((m = v.match(/^(.+): bỏ qua dòng của hồ sơ không giao cho người này \((.+)\)\.$/)))
+    return chu('rsgb.cb_ngoai_giao', { nhan: m[1]!, ds: m[2]! })
+  if ((m = v.match(/^(.+): không có (\d+) hồ sơ của bảng chính — coi là chưa làm, giữ nguyên \((.+)\)\.$/)))
+    return chu('rsgb.cb_thieu_ho_so', { nhan: m[1]!, n: dinhDangSo(Number(m[2])), ds: m[3]! })
+  if ((m = v.match(/^(.+): bỏ qua phần sửa của dòng không còn trong bảng chính \((.+)\)\.$/)))
+    return chu('rsgb.cb_dong_khong_con', { nhan: m[1]!, ds: m[2]! })
+  if ((m = v.match(/^(.+): bỏ qua dòng có ID không có ở bản gốc \((.+)\)\.$/)))
+    return chu('rsgb.cb_id_khong_goc', { nhan: m[1]!, ds: m[2]! })
+  if ((m = v.match(/^(.+): ID dòng bị lặp \((.+)\) — chỉ lấy dòng đầu\.$/)))
+    return chu('rsgb.cb_id_lap', { nhan: m[1]!, ds: m[2]! })
+  if ((m = v.match(/^(.+): (\d+) dòng thêm tay đã có trong bảng chính \(bảng này gộp rồi\?\) — không thêm lần nữa\.$/)))
+    return chu('rsgb.cb_them_tay_da_co', { nhan: m[1]!, n: dinhDangSo(Number(m[2])) })
+  if ((m = v.match(/^Không sửa (.+) · (.+): dòng vừa bị xóa khỏi bảng\.$/)))
+    return chu('rsgb.cb_khong_sua_xoa', { id: m[1]!, cot: nhanCot(m[2]!) })
+  if ((m = v.match(/^Không sửa (.+) · (.+): vừa được người khác sửa trên máy chủ — giữ giá trị của họ \(".*"\)\.$/))) {
+    const giaTri = v.slice(v.indexOf('("') + 2, -3)
+    return chu('rsgb.cb_khong_sua_nguoi_khac', { id: m[1]!, cot: nhanCot(m[2]!), gia_tri: giaTri })
+  }
+  if ((m = v.match(/^Không sửa (.+) · (.+): "(.*)" không phải trạng thái rà soát\.$/)))
+    return chu('rsgb.cb_khong_sua_trang_thai', { id: m[1]!, cot: nhanCot(m[2]!), gia_tri: m[3]! })
+  if ((m = v.match(/^Không xóa dòng (.+): vừa được người khác sửa trên máy chủ — giữ giá trị của họ\.$/)))
+    return chu('rsgb.cb_khong_xoa_nguoi_khac', { id: m[1]! })
+  if ((m = v.match(/^Không xóa dòng (.+): (.+)$/)))
+    return chu('rsgb.cb_khong_xoa_ly_do', { id: m[1]!, ly_do: nhanLyDoKhongXoaRs(m[2]!) })
+  return v
+}
