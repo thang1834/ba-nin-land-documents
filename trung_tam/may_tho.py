@@ -1257,7 +1257,7 @@ def tom_tat_nhat_ky(log):
 def ghi_phan_loai_sau_buoc_1(phien, ai, v, kho):
     """Bước 1 phân loại `v` vừa xong → kết quả của phiên vào bảng phan_loai_thua (trang Tiến độ, trang Bản đồ và app điện thoại đọc bảng
     này), trong cùng giao dịch với báo xong. Làm như lệnh đẩy của máy quản trị (ban_do.doc_may → ap_phan_loai): đọc PHAN_LOAI_DAT.xlsx
-    của phiên trong cây tệp bằng BD.nap_gd1, TDP lấy ở phan_loai.json của phiên (paths.tdp_tu_log; không có thì tham_so.tdp), rồi THAY
+    của phiên trong cây tệp bằng BD.load_step1, TDP lấy ở phan_loai.json của phiên (paths.tdp_tu_log; không có thì tham_so.tdp), rồi THAY
     phần của TDP đó — phiên vừa chạy là phiên Bước 1 mới nhất của TDP nên đứng đầu (thu_tu_tdp 0, như paths.list_tdp), các TDP khác và
     quy chủ đã đẩy (quy_chu_thua) giữ nguyên, ghi lại bằng chính ap_phan_loai. Tách theo thôn / thôn cũ / lọc chủ không qua đây (không
     đổi danh sách phân loại). → {'so_thua', 'tdp', 'phien', 'canh_bao_nham_so_thua'} (hậu kiểm #1115 luôn có trong kết quả;
@@ -1271,7 +1271,7 @@ def ghi_phan_loai_sau_buoc_1(phien, ai, v, kho):
     if file_entry is None or kho is None:
         return {'loi': 'Máy chủ không có danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.'}
     try:
-        dong = BD.nap_gd1(kho.mo(file_entry[1]))
+        dong = BD.load_step1(kho.mo(file_entry[1]))
     except Exception:                                  # noqa: BLE001 — file hỏng kiểu nào cũng không được làm hỏng lượt báo xong của máy thợ
         logger.exception('việc %s: không đọc được danh sách phân loại phiên %s', v.id, dot)
         return {'loi': 'Không đọc được danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.'}

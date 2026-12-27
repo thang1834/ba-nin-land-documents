@@ -22,11 +22,12 @@ import { thongBao } from '../../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../../api/trang-thai'
 import { capXaDangChon } from '../../api/web'
 import { chuThonNho } from '../chung/cap-don-vi'
+import { nhanCauChiaSe } from '../chung/nhan-chia-se'
 import HopThongBao from '../chung/HopThongBao.vue'
 import KhungCho from '../chung/KhungCho.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import BangTinh from './BangTinh.vue'
-import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai, saiForm, so, thanNhapTay } from './bao-cao-ngay'
+import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai, saiForm, so, thanNhapTay } from './bao-cao-ngay'
 import { baoCaoNgay } from './nguon'
 
 const COT_TRIEN_KHAI = ['thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don'] as const
@@ -130,7 +131,7 @@ watch(() => trangThai.lanDoiNguCanh, () => {
 
 const capNhat = useHanhDong(async () => {
   const r = await baoCaoNgay.post<{ cau?: string }>('cap-nhat')
-  thongBao(r.cau ?? chu('bcn.da_cap_nhat'), 'success')    // máy chủ cập nhật xong ngay trong lời gọi
+  thongBao(r.cau ? nhanCauBaoCaoNgay(r.cau) : chu('bcn.da_cap_nhat'), 'success')    // máy chủ cập nhật xong ngay trong lời gọi
   await napLai()
 })
 const taiFile = useHanhDong(() => baoCaoNgay.taiFile())
@@ -147,7 +148,7 @@ const luu = useHanhDong(async () => {
       const tu: [boolean, boolean] = [!!d.giao_tu?.[0] && b.giao_gcn === null, !!d.giao_tu?.[1] && b.giao_don === null]
       return { ...d, giao_gcn: tu[0] ? d.giao_gcn : b.giao_gcn, giao_don: tu[1] ? d.giao_don : b.giao_don, giao_tu: tu }
     }) })
-  thongBao(cau, 'success')
+  thongBao(nhanCauBaoCaoNgay(cau), 'success')
   await Promise.all([napBaoCao(), napTrangThai()])
 })
 const luuKy = useHanhDong(async () => {
@@ -183,13 +184,13 @@ function moChiaSe() {
 }
 const themChiaSe = useHanhDong(async () => {
   const { cau } = await baoCaoNgay.post<{ cau: string }>('chia-se', { email: emailGo.value.trim() })
-  thongBao(cau, 'success')
+  thongBao(nhanCauChiaSe(cau), 'success')
   emailGo.value = ''
   await napChiaSe.chay()
 })
 const boChiaSe = useHanhDong(async (email: string) => {
   const { cau } = await baoCaoNgay.boChiaSe<{ cau: string }>(email)
-  thongBao(cau, 'success')
+  thongBao(nhanCauChiaSe(cau), 'success')
   await napChiaSe.chay()
 })
 async function chepLink() {
@@ -217,7 +218,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
       <HopThongBao v-else-if="loiTao" :muc="loiTaoQuyen ? 'warning' : 'error'" :cau="loiTao" />
 
       <template v-if="tt.co_file">
-        <HopThongBao v-if="vuaTao" muc="success" :cau="vuaTao" />
+        <HopThongBao v-if="vuaTao" muc="success" :cau="nhanCauBaoCaoNgay(vuaTao)" />
 
         <!-- hàng file -->
         <div class="flex flex-wrap items-center justify-end gap-3">

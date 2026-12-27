@@ -40,7 +40,7 @@ def gia(dia_ban_tam):
 @pytest.fixture
 def tren_may_chu(gia, phien):
     """Cùng địa bàn giả trong CSDL: thôn, hồ sơ quét, phiên OCR (tong_ket / manifest của chính các file giả), hồ sơ, dòng rà soát, báo
-    cáo, sổ theo dõi; Bước 1 + nhật ký quy chủ đưa lên bằng chính hàm của lệnh đẩy (BD.nap_gd1 → BDT.ap_phan_loai). → DiaBan."""
+    cáo, sổ theo dõi; Bước 1 + nhật ký quy chủ đưa lên bằng chính hàm của lệnh đẩy (BD.load_step1 → BDT.ap_phan_loai). → DiaBan."""
     cfg = TD.config
     db = M.DiaBan(ma='t/p', ten_tinh='t', ten_xa='p')
     tep = M.Tep(sha256='0' * 64, co=1)
@@ -76,7 +76,7 @@ def tren_may_chu(gia, phien):
         gt = {'Mã tờ-thửa': ma, 'Đã thu GCN': thu, 'Đơn ĐKĐĐ': don, 'Hồ sơ GCN/GT': hs, 'Xã 3 cấp': 'Xã Cũ B', 'Số tờ bản đồ (3 cấp)': '99'}
         phien.add(M.TheoDoiThua(dia_ban_id=db.id, tab=tab, ma_to_thua=ma, thu_tu=i, gia_tri={k: v for k, v in gt.items() if v}))
     f1 = cfg.thu_muc_dot('phien_1', gia['DOT_DIR'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
-    assert BDT.ap_phan_loai(phien, db, [{'tdp': 'Cả xã', 'phien': 'phien_1', 'dong': BD.nap_gd1(f1)}],
+    assert BDT.ap_phan_loai(phien, db, [{'tdp': 'Cả xã', 'phien': 'phien_1', 'dong': BD.load_step1(f1)}],
                             QC.moi_nhat(QC.doc_nhat_ky(gia['BAN_DO_NHAT_KY'])))['so_thua'] == 110
     phien.commit()
     return db

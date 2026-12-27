@@ -40,10 +40,10 @@ def _phan_loai_gia(thu_muc, tdp, thua, luc='2026-10-27T10:00:00'):
     thu_muc.mkdir(parents=True, exist_ok=True)
     wb = openpyxl.Workbook()
     wb.remove(wb.active)
-    for ten in ['TỔNG HỢP'] + BD.GD1_SHEETS:
+    for ten in ['TỔNG HỢP'] + BD.STEP1_SHEETS:
         ws = wb.create_sheet(ten)
         ws.append([ten.upper()])
-        ws.append(BD.GD1_COT + ['Số tờ bản đồ (3 cấp)'])
+        ws.append(BD.STEP1_COLUMNS + ['Số tờ bản đồ (3 cấp)'])
         for khoa_, sheet, chu, *to3 in thua:
             if ten == 'TỔNG HỢP' or ten == sheet:
                 to, so = khoa_.split('_')
