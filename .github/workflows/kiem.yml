@@ -84,6 +84,13 @@ jobs:
             requirements-cpu.txt
             trung_tam/requirements.txt
             constraints.txt
+      # Kiểm #783: subset sai đường dẫn phải đỏ ngay, không chờ dựng Rust 21 phút rồi collected 0
+      - name: Kiểm đường dẫn subset
+        if: inputs.duong_dan_test != ''
+        shell: pwsh
+        env:
+          DUONG_DAN_TEST: ${{ inputs.duong_dan_test }}
+        run: python -X utf8 scripts\ci\chay_subset.py --kiem-tra $env:DUONG_DAN_TEST
       # PostgreSQL có sẵn trên ảnh windows-latest (dịch vụ postgresql-x64-<bản>, tắt sẵn, postgres/root):
       # bật lên, tạo tài khoản banin_dev (CREATEDB cho CSDL _gwN của xdist) + CSDL thử banin_thu_ci.
       # Mật khẩu chỉ dùng trong máy CI dùng-một-lần này, không phải bí mật.

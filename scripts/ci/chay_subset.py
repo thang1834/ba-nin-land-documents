@@ -9,6 +9,7 @@ shell bị từ chối. Chạy pytest bằng danh sách tham số (không qua sh
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 MAU = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_./:\[\]-]*$')
 
@@ -21,12 +22,40 @@ def tach(chuoi):
     return ds
 
 
+def kiem_tra(ds, goc='.'):
+    """Nodeid subset → danh sách lỗi đường dẫn không tồn tại (rỗng = hợp lệ).
+
+    Kiểm #783 (28/12/2026): dispatch nhầm tests/may_chu_trung_tam/test_day_drive_tdp.py
+    (file thật tests/test_day_drive_tdp.py) — pytest collected 0 sau 21 phút dựng Rust.
+    Kiểm sớm trước dựng Rust, gợi ý file cùng tên nếu có.
+    """
+    goc = Path(goc)
+    loi = []
+    for d in ds:
+        duong = d.split('::')[0]
+        if not (goc / duong).exists():
+            goi = sorted(str(x.relative_to(goc)) for x in goc.glob(f'tests/**/{Path(duong).name}'))
+            loi.append(f'{duong} không tồn tại' + (f' — có phải {", ".join(goi)}?' if goi else ''))
+    return loi
+
+
 def main():
+    args = sys.argv[1:]
+    chi_kiem = bool(args and args[0] == '--kiem-tra')
+    if chi_kiem:
+        args = args[1:]
     try:
-        ds = tach(sys.argv[1] if len(sys.argv) > 1 else '')
+        ds = tach(args[0] if args else '')
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
+    loi = kiem_tra(ds)
+    if loi:
+        print('duong_dan_test sai đường dẫn:', *loi, sep='\n  ', file=sys.stderr)
+        return 2
+    if chi_kiem:
+        print('subset hợp lệ:', ' '.join(ds))
+        return 0
     lenh = [sys.executable, '-X', 'utf8', '-m', 'pytest', *ds,
             '-v', '--tb=short', '-p', 'no:cacheprovider']
     print('subset:', ' '.join(ds), flush=True)
