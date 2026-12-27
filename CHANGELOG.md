@@ -28,6 +28,53 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   dùng chung đúng giá trị cũ trong `ui/web/src/gioi-han.ts` +
   `kich-thuoc.ts`; test `ui-token` khoá hằng số + quét toàn `src`
   không còn số viết thẳng ở các chỗ đó. Không đổi giao diện/API.
+- I18n đợt 82 (#1046, 27/12/2026): câu + lý do hộp
+  hàng loạt / đẩy Drive của thẻ thửa máy chủ trả sang
+  theo ngôn ngữ — câu đã đổi/bỏ qua kèm mô tả trạng
+  thái đơn/In lại, 2 lý do bỏ qua thửa, 10 lý do bỏ
+  qua ô trong diff đẩy Drive (không rõ TDP, chưa có
+  file/bản sao, không thấy/trùng dòng nguồn, thiếu cột,
+  giá trị lạ, ô công thức, chưa đánh dấu, xung đột xóa
+  trắng) + tên cột/dòng nguồn, câu đã khớp/đã đẩy kèm
+  số ô (21 khóa vi/en mới `tt.hl_*`/`tt.db_*`, helper
+  `nhanCauHangLoat`/`nhanLyDoHangLoat`/`nhanLyDoDiff`/
+  `nhanCauDayDrive`); mã thửa/TDP/sheet/file/giá trị
+  giữ nguyên, số định dạng theo ngôn ngữ, câu/lý do lạ
+  hiện nguyên văn, không đổi API.
+- I18n đợt 81 (#1046, 27/12/2026): tên thao tác + chi
+  tiết + lý do không hoàn tác của lịch sử hồ sơ tiếp
+  nhận máy chủ trả sang theo ngôn ngữ — tạo/thêm/xóa/
+  xoay/sửa trang, đổi nhóm/thôn/mã, hoàn tất/mở lại,
+  chép GT, tự dò thẻ GT/đọc mã bìa, dọn ảnh, hủy/
+  chuyển/thu hồi/hoàn tác; mảnh thay trang cũ/từ file/
+  đổi GCN ↔ GT/lên/xuống một chỗ/lấy lại ảnh gốc/trống,
+  số trang GT, tên trạng thái, 8 lý do không hoàn tác
+  + mẫu tên thao tác (41 khóa vi/en mới `tn.ls_*`,
+  helper `nhanTenViecLs`/`nhanTenHoanTac`/
+  `nhanChiTietLs`/`nhanLyDoHoanTac`). Thôn/mã/trang/
+  góc giữ nguyên, câu lạ hiện nguyên văn. #1046 giữ mở.
+- I18n đợt 80 (#1046, 27/12/2026): câu kiểm lô + lý
+  do chuyển hồ sơ tiếp nhận máy chủ trả sang theo
+  ngôn ngữ — chưa có trang GCN/GT, trùng mã trong
+  ngày, trạng thái trùng/lỗi chuyển, 11 lý do cần
+  kiểm mã, mã sai dạng, số trang GCN/GT, lời nhắc
+  chất lượng ảnh từng trang, lý do không chuyển được
+  (29 khóa vi/en mới `tn.kl_*`/`tn.ly_do_*`, helper
+  `nhanCauKiemLo`/`nhanLyDoChuyen`/`nhanLyDoKiemMa`;
+  trang Điện thoại thôi hiện mã lý do thô). Giờ/thôn/
+  mã/phiên giữ nguyên, câu lạ hiện nguyên văn. #1046
+  giữ mở.
+- I18n đợt 79 (#1046, 27/12/2026): câu chưa có máy thợ
+  nhận việc + lý do 9router không sẵn sàng máy chủ/
+  máy thợ trả sang theo ngôn ngữ — máy thợ im hơn 10
+  phút, đăng ký Gmail khác, máy này chưa chạy máy thợ,
+  chưa có máy thợ nào (kèm câu bật máy thợ), chưa có
+  khóa/không kết nối được/HTTP/không kiểm được (10
+  khóa vi/en mới `vmt.chua_may_tho_*`/`vmt.router_*`,
+  helper `nhanCauChuaMayTho`/`nhanLyDoRouter`). Tên
+  máy/URL/tên khóa/lệnh giữ nguyên, câu lạ hiện nguyên
+  văn. #1046 giữ mở.
+
 - Token đợt 77 (#1049, 27/12/2026): thời gian thông báo + thử
   lại/đồng bộ JS còn lại — thời gian/số thông báo nổi tối đa
   (5000 ms, 5/2), giây hiện thông báo mặc định/dài/ngắn (5/8/4),
@@ -159,6 +206,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   dòng/hồ sơ giữ nguyên, câu lạ hiện nguyên văn.
   #1046 giữ mở.
 
+- Tên tiếng Anh đợt 156 (#1045, 27/12/2026): hai mô-đun
+  `ui/core/huong_dan.py` + `tien_do.py` — định danh nội bộ sang
+  tiếng Anh (hàm `_question_markdown`, biến
+  `area_path`/`parts`/`title`/`first`/`words`/`group`/`items`/`question`/`answer`/`key`;
+  hàm
+  `_time`/`_subdirs`/`_tracker_rows`/`_session_unit`/`_read_sheet`/`_sheet_key`/`_step1_parcels`,
+  biến
+  `header`/`status`/`positions`/`candidates`/`report_dir`/`log_dir`/`check`/`when`/`unit`/`group`/`owned_sheet`/`unowned_sheet`/`owned`/`unowned`/`log_entry`/`results`/`items`/`hamlet_of`/`sheet_of`/`add_sheet3`/`main_rows`/`outside`/`sheet`/`row`/`tracker`/`sort_rows`/`merge_sheet3`/`merged`/`hamlet`/`include_empty`/`old`/`target`/`result`/`total`/`parcel_count`/`classification`/`owned_count`/`sentences`/`report`/`waiting`/`hamlet_name`/`review`/`field`/`checked`/`marks`/`events`/`periods`/`counts`/`cumulative`/`snapshot_dir`/`last`/`previous`/`table`/`cell`/`column`).
+  Tên file, hàm/hằng công khai, hàm
+  `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi trực
+  tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra
+  ngoài, chuỗi tiếng Việt và hành vi giữ nguyên.
 - Token đợt 68 (#1049, 27/12/2026): kiểu nét / hình học
   nhãn Leaflet còn lại — độ dày viền, độ mờ tô, nét đứt,
   ô nhãn thửa/xứ đồng/tờ, tầng pane và lề khung nhìn của

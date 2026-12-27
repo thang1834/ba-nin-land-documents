@@ -1736,6 +1736,19 @@ không có nghĩa là đã đúng tiếng Anh chuyên nghiệp.
    kwarg, khóa dict/JSON, thuộc tính/kwarg gọi ra ngoài, câu lỗi và
    hành vi giữ nguyên; selector khớp
    `test_loc_thong_tin.py`/`test_ra_soat_core.py`.
+   Đợt 156 (27/12/2026): `ui/core/huong_dan.py` + `tien_do.py`,
+   định danh nội bộ sang tiếng Anh (hàm `_question_markdown`, biến
+   `area_path`/`parts`/`title`/`first`/`words`/`group`/`items`/`question`/`answer`/`key`;
+   hàm
+   `_time`/`_subdirs`/`_tracker_rows`/`_session_unit`/`_read_sheet`/`_sheet_key`/`_step1_parcels`,
+   biến
+   `header`/`status`/`positions`/`candidates`/`report_dir`/`log_dir`/`check`/`when`/`unit`/`group`/`owned_sheet`/`unowned_sheet`/`owned`/`unowned`/`log_entry`/`results`/`items`/`hamlet_of`/`sheet_of`/`add_sheet3`/`main_rows`/`outside`/`sheet`/`row`/`tracker`/`sort_rows`/`merge_sheet3`/`merged`/`hamlet`/`include_empty`/`old`/`target`/`result`/`total`/`parcel_count`/`classification`/`owned_count`/`sentences`/`report`/`waiting`/`hamlet_name`/`review`/`field`/`checked`/`marks`/`events`/`periods`/`counts`/`cumulative`/`snapshot_dir`/`last`/`previous`/`table`/`cell`/`column`).
+   Tên file, hàm/hằng công khai (`MUC`/`noi_dung`/`BAN_WEB`/`HOI_DAP`/`tim_hoi_dap`…;
+   `dem_trang_thai_ra_soat`/`dem_so_theo_doi`/`tinh`/`theo_thon`/`chuoi_moc`…),
+   hàm `_khong_dau`/`_co_ten`/`_bao_cao`/`_json` (nơi khác/test gọi
+   trực tiếp), tham số kwarg, khóa dict/JSON, thuộc tính/kwarg gọi
+   ra ngoài, chuỗi tiếng Việt và hành vi giữ nguyên; selector khớp
+   `test_huong_dan.py`/`test_tien_do.py`.
    Đợt 150 (27/12/2026):
    `ui/core/so_don.py` + `logview.py` +
    `so_nen.py`, định danh nội bộ sang tiếng

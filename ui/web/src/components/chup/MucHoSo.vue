@@ -23,6 +23,7 @@ import { chu } from '../../ngon-ngu'
 import { DONG_CHO_3 } from '../../gioi-han'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import { type DsTt, duongAnhTrang, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
+import { nhanLyDoKiemMa } from '../tiep_nhan/nhan-kiem-lo'
 import { anhDeGui } from './cat_anh/gui_anh'
 import { cauDangGui, dongHoSo, khoaAnh, KHOA_THON_CHUP, nhanTrangThaiHoSo, trangNhom } from './chup'
 import { choGuiLai, docQuaHan, donCho, guiHangDoi, HAN_CHO_MS, type KhoCho, khoCho, type MucCho, themCho } from './hang-doi-gui'
@@ -472,7 +473,7 @@ onBeforeUnmount(() => {
                    :icon="bieuTuong('edit')" color="neutral" variant="outline" :disabled="ban" @click="batSuaMa" />
         </div>
         <p v-if="!hs.ma && hs.ma_goi_y && !suaMa" class="mt-1 text-xs text-[var(--ui-text-muted)]">{{ chu('chup.may_doc_duoc', { ma: hs.ma_goi_y }) }}</p>
-        <p v-if="hs.can_kiem && hs.ly_do_kiem" class="mt-1 text-xs text-[var(--ui-warning)]">{{ hs.ly_do_kiem }}</p>
+        <p v-if="hs.can_kiem && hs.ly_do_kiem" class="mt-1 text-xs text-[var(--ui-warning)]">{{ nhanLyDoKiemMa(hs.ly_do_kiem) }}</p>
         <p v-if="hs.thieu" class="mt-1 text-xs text-[var(--ui-warning)]">{{ hs.thieu }}</p>
       </UCard>
 

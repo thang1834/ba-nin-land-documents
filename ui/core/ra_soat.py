@@ -474,7 +474,7 @@ def gia_tri_form(form, goc, la_don, ma_xa=None):
             try:
                 vals[column] = dien_tich_tu_o(s, original)
             except ValueError as e:
-                area_errors.append(f'{column}: {error}')
+                area_errors.append(f'{column}: {e}')
         elif column == COT_GIOI_TINH:
             value = _nfc(s)
             if value == _nfc(original):                                 # giá trị đang có gửi lại nguyên (kể cả giá trị lạ) → không đổi
