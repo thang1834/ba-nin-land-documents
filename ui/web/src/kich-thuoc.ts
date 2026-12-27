@@ -1,4 +1,4 @@
-// Hằng số kích thước JS dùng chung (#1049 đợt 72): chiều cao khung
+// Hằng số kích thước JS dùng chung (#1049 đợt 72, 77): chiều cao khung
 // bảng/log/bản đồ và bề rộng cột truyền qua prop số trực tiếp (px/%),
 // không đọc var() CSS, nên các số còn viết thẳng tại chỗ dùng đã thành
 // hằng số đúng giá trị cũ ở đây. Cao 0 (cao theo nội dung) giữ literal.
@@ -71,3 +71,6 @@ export const VUOT_SO_SANH_TOI_DA = 98
 export const DAY_NET_KY_TOI_THIEU = 2.8
 export const DAY_NET_KY_TOI_DA = 4.5
 export const MAU_SO_CAO_NET_KY = 70
+/** Camera tripod điện thoại: bề rộng/cao khung lý tưởng xin trình duyệt (px). */
+export const RONG_CAMERA_TRIPOD = 4096
+export const CAO_CAMERA_TRIPOD = 3072

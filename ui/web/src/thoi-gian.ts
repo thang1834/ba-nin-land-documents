@@ -1,4 +1,4 @@
-// Hằng số thời gian JS dùng chung (#1049 đợt 71): setTimeout/setInterval
+// Hằng số thời gian JS dùng chung (#1049 đợt 71, 77): setTimeout/setInterval
 // nhận số mili giây trực tiếp, không đọc var() CSS, nên các độ trễ/nhịp
 // còn viết thẳng trong src đã thành hằng số đúng giá trị cũ ở đây.
 // Trễ 0 (chờ lượt tô/dựng kế tiếp) giữ nguyên literal 0 tại chỗ dùng.
@@ -49,3 +49,16 @@ export const TRE_THU_HOI_URL_DON_MS = 120_000
 
 /** Trễ hiện tooltip (Nuxt UI nhận số mili giây trực tiếp). */
 export const TRE_TOOLTIP_MS = 150
+
+/** Thời gian hiện thông báo nổi mặc định của Nuxt UI toaster (ms). */
+export const THOI_GIAN_THONG_BAO_MS = 5000
+/** Giây hiện thông báo nổi: mặc định / dài (lỗi, việc xong, lỗi lạ) / ngắn (chép không được). */
+export const GIAY_THONG_BAO_MAC_DINH = 5
+export const GIAY_THONG_BAO_DAI = 8
+export const GIAY_THONG_BAO_NGAN = 4
+
+/** Tripod điện thoại: nhịp chờ khung camera đầu tiên + chờ thử lại khi mất mạng. */
+export const NHIP_CHO_KHUNG_TRIPOD_MS = 100
+export const TRE_THU_LAI_TRIPOD_MS = 2000
+/** Cách tối thiểu giữa hai lượt tự đồng bộ Drive khi mở tab Tiến độ thẻ thửa. */
+export const CACH_TU_DONG_BO_DRIVE_MS = 60_000
