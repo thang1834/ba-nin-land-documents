@@ -20,6 +20,7 @@ export const OUTER_OBJECT = 0.15       // VAT_NGOAI
 export const OUTER_DENSITY = 0.005     // MAT_DO_NGOAI
 export const GROW = 0.015              // NOI
 
+export const MAX_HULL_POINTS = 90      // số điểm bao lồi tối đa khi vét tứ giác thẻ (O(n³))
 export const CARD_RATIO = 85.6 / 54
 export const CARD_RATIO_LOG = 0.2
 export const CARD_MIN_AREA = 0.02
@@ -271,14 +272,14 @@ function contains(outer: Pt[], inner: Pt[]): boolean {
 function cardQuadOf(c: Component, cut = false, loose = false): Pt[] | null {
   let hull = Geometry.hull(c.boundary)
   if (hull.length < 4) return null
-  if (hull.length > 90) { const h0 = hull; hull = Array.from({ length: 90 }, (_, i) => h0[Math.floor((i * h0.length) / 90)]!) }
+  if (hull.length > MAX_HULL_POINTS) { const h0 = hull; hull = Array.from({ length: MAX_HULL_POINTS }, (_, i) => h0[Math.floor((i * h0.length) / MAX_HULL_POINTS)]!) }
   const g = maxAreaQuad(hull)
   const area = Geometry.area(g)
   if (area < (cut || loose ? CARD_HULL_FILL_CUT : CARD_HULL_FILL) * Geometry.area(hull) || c.area < CARD_SOLID * area) return null
   return refine(Geometry.ordered(g), c.boundary, cut ? 0.3 : 0.12)
 }
 
-/** Tứ giác diện tích lớn nhất có đỉnh là đỉnh của đa giác lồi `h` (vét O(n³), n ≤ 90). */
+/** Tứ giác diện tích lớn nhất có đỉnh là đỉnh của đa giác lồi `h` (vét O(n³), n ≤ MAX_HULL_POINTS). */
 export function maxAreaQuad(h: Pt[]): Pt[] {
   const n = h.length
   if (n <= 4) return h
