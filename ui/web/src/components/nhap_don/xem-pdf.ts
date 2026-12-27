@@ -6,7 +6,7 @@ import { LoiApi } from '../../api/client'
 import { thongBao } from '../../api/thong-bao'
 import type { XemPdf } from './da-luu'
 
-import type { KhoaChu } from '../../ngon-ngu'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 export const NUT_DONG_PDF: KhoaChu = 'nd.nut_dong_pdf'
 
@@ -27,7 +27,7 @@ export function useXemPdf(khungPdf: Ref<HTMLIFrameElement | null>) {
       if (l !== lanXem) { URL.revokeObjectURL(url); return }
       xemPdf.value = { tieu_de: x.tieu_de, url }
     } catch (e) {
-      if (l === lanXem) thongBao(e instanceof LoiApi ? e.loi : 'Không mở được file.', 'error')
+      if (l === lanXem) thongBao(e instanceof LoiApi ? e.loi : chu('nd.pdf_khong_mo'), 'error')
     }
   }
   function inPdf() {
@@ -35,7 +35,7 @@ export function useXemPdf(khungPdf: Ref<HTMLIFrameElement | null>) {
       khungPdf.value?.contentWindow?.focus()
       khungPdf.value?.contentWindow?.print()
     } catch {
-      thongBao('Trình duyệt không in được khung PDF — chuột phải vào đơn → Xuất PDF rồi in file.', 'warning')
+      thongBao(chu('nd.pdf_khong_in'), 'warning')
     }
   }
   onBeforeUnmount(dongPdf)

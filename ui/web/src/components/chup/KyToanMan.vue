@@ -110,7 +110,7 @@ function gui() {
      màn hình (nội dung hộp không transform nên position: fixed của khối vẫn tính theo màn hình). Đóng không trả tiêu điểm về nút đã mở hộp:
      Safari iPhone không đặt tiêu điểm khi chạm nút, trả về phần tử cũ ở xa làm trang nhảy cuộn (như lớp phủ cũ, không đụng tiêu điểm). -->
 <template>
-  <UModal v-model:open="mo" fullscreen :transition="false" :title="chu('chup.ky_toan_man')" :ui="{ content: 'z-60' }"
+  <UModal v-model:open="mo" fullscreen :transition="false" :title="chu('chup.ky_toan_man')" :ui="{ content: 'z-[var(--gtdd-tang-ky-toan-man)]' }"
           :content="{ onCloseAutoFocus: khongTraTieuDiem }">
     <template #content>
       <div class="ky-tm" :class="{ 'ky-tm--xoay': xoay }">

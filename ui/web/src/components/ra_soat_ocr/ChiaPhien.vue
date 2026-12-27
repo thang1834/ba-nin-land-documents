@@ -4,6 +4,7 @@
 // tải (16/11/2026, chia-gop-nguon.ts). Phía dưới: các lần chia đã có và phần nào đã gộp. Không gõ tên người (người dùng 13/11: "chia mấy
 // phần là được, cần gì quan tâm chia cho ai"): phần mang tên "Phần 1", "Phần 2"…
 import { computed, ref, watch } from 'vue'
+import { CAO_BANG_CHIA_PHIEN } from '../../kich-thuoc'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -116,7 +117,7 @@ const menuZip = (lan: LanChia) => [lan.nguoi.map(n => ({ label: chu('rscp.menu_z
             <UBadge v-for="(d, i) in dem" :key="i" color="neutral" variant="subtle" class="rounded-full"
                     :label="chu('rscp.dem_phan', { ten: chu('rscp.phan', { so: i + 1 }), ho_so: d.hoSo, dong: d.dong, chua: d.chua ? chu('rscp.dem_chua', { chua: d.chua }) : '' })" />
           </div>
-          <BangDuLieu :cot="COT" :dong="hoSo" khoa-dong="ma" :cao="340" :trong="chu('rscp.bang_trong')">
+          <BangDuLieu :cot="COT" :dong="hoSo" khoa-dong="ma" :cao="CAO_BANG_CHIA_PHIEN" :trong="chu('rscp.bang_trong')">
             <template #o-ma="{ dong }"><span class="font-medium">{{ dong.ma }}</span></template>
             <template #o-nguoi="{ dong }">
               <USelect :model-value="gan[dong.ma] ?? KHONG_GIAO" :items="luaChonPhan" size="xs" class="w-32"

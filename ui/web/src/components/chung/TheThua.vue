@@ -6,11 +6,15 @@
 import { computed, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import type { BoBd, ThuocTinh } from './ban-do/ban-do-leaflet'
-import { IN_LAI, TRANG_THAI_DON, useTuLuuQuyChu, type DichQuyChu, type KetQuaDongBo, type KetQuaHangLoat, type SheetDrive } from './ban-do/tu-luu-quy-chu'
+import { IN_LAI, KHOA_IN_LAI, KHOA_TRANG_THAI_DON, TRANG_THAI_DON, useTuLuuQuyChu, type DichQuyChu, type KetQuaDongBo, type KetQuaHangLoat, type SheetDrive } from './ban-do/tu-luu-quy-chu'
 import { thongBao } from '../../api/thong-bao'
 import { chuTrenMau } from './mau-chip'
 import { LoiApi } from '../../api/client'
 import { chu as chuNN } from '../../ngon-ngu'
+import { DONG_GHI_CHU } from '../../gioi-han'
+import { CACH_TU_DONG_BO_DRIVE_MS } from '../../thoi-gian'
+import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
+import { nhanCauDayDrive, nhanCauHangLoat, nhanLyDoDiff, nhanLyDoHangLoat } from './nhan-the-thua'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
 // chiXem: không có tab Quy chủ (máy chủ trung tâm, người chỉ có quyền xem địa bàn)
@@ -107,8 +111,8 @@ const phuRieng = computed(() => {
 const TAB = computed(() => [{ label: chuNN('tt.tab_thong_tin'), value: 'thong_tin', icon: bieuTuong('info') }, { label: chuNN('tt.tab_quy_chu'), value: 'quy_chu', icon: bieuTuong('edit') },
   { label: chuNN('tt.tab_tien_do'), value: 'tien_do', icon: bieuTuong('checklist') }])
 const CHUA = '__chua__'   // USelect không nhận value rỗng
-const LC_TRANG_THAI_DON = computed(() => TRANG_THAI_DON.map(v => ({ value: v || CHUA, label: v || chuNN('tt.chua_danh_dau') })))
-const LC_IN_LAI = computed(() => IN_LAI.map(v => ({ value: v || CHUA, label: v || chuNN('tt.chua_danh_dau') })))
+const LC_TRANG_THAI_DON = computed(() => TRANG_THAI_DON.map(v => ({ value: v || CHUA, label: v ? chuNN(KHOA_TRANG_THAI_DON[v]!) : chuNN('tt.chua_danh_dau') })))
+const LC_IN_LAI = computed(() => IN_LAI.map(v => ({ value: v || CHUA, label: v ? chuNN(KHOA_IN_LAI[v]!) : chuNN('tt.chua_danh_dau') })))
 async function doiDon(o: 'trang_thai' | 'in_lai', v: string) {
   const moi = v === CHUA ? '' : v
   if (oDon.value[o] === moi) return
@@ -116,7 +120,7 @@ async function doiDon(o: 'trang_thai' | 'in_lai', v: string) {
   await luuDon()
   if (!loiLuu.value) void tuDongBoDrive()
 }
-const chipDon = computed(() => the.value?.don?.trang_thai || chu(props.p?.trang_thai_don))
+const chipDon = computed(() => nhanTrangThaiDon(the.value?.don?.trang_thai || chu(props.p?.trang_thai_don)))
 // Quy chủ lưu xong cũng đồng bộ sheet như Tiến độ đơn: Tên chủ DB đẩy sang cột Thông tin chủ sheet nguồn.
 async function luu() {
   await luuQuyChuGoc()
@@ -191,7 +195,7 @@ watch(tab, (t) => {
   if (!tdp || !sheetDrive.value?.url) return
   const khoa = `banin-tu-dong-bo-${tdp}`
   const lanTruoc = Number(sessionStorage.getItem(khoa) || 0)
-  if (Date.now() - lanTruoc < 60000) return
+  if (Date.now() - lanTruoc < CACH_TU_DONG_BO_DRIVE_MS) return
   sessionStorage.setItem(khoa, String(Date.now()))
   void tuDongBoDrive()
 })
@@ -292,7 +296,7 @@ async function chuyenHangLoat() {
     <template v-else>
       <div class="flex items-center justify-between gap-2">
         <h4 class="text-lg font-semibold">{{ chuNN('tt.to_thua', { to: p.to, so: p.so_thua !== '' ? p.so_thua : chuNN('tt.khong_so_ngoac') }) }}
-          <span class="tt-chip" :style="{ background: p.mau, color: chuTrenMau(p.mau) }">{{ p.trang_thai }}</span>
+          <span class="tt-chip" :style="{ background: p.mau, color: chuTrenMau(p.mau) }">{{ nhanTrangThaiThua(p.trang_thai) }}</span>
           <span v-if="chipDon" class="tt-chip tt-chip-don">{{ chuNN('tt.don_chip', { trang_thai: chipDon }) }}</span></h4>
         <UTooltip :text="chuNN('tt.mo_google_maps')">
           <UButton :to="googleMaps(p)" target="_blank" :icon="bieuTuong('location_on')" color="neutral" variant="ghost" :aria-label="chuNN('tt.mo_google_maps')" />
@@ -302,7 +306,7 @@ async function chuyenHangLoat() {
 
       <div v-if="tab === 'thong_tin'" class="pt-1">
         <UAlert v-if="p.ly_do_ra_soat" color="warning" variant="subtle" :description="String(p.ly_do_ra_soat)" class="mb-2" />
-        <div class="tt-khoi">Bước 1</div>
+        <div class="tt-khoi">{{ chuNN('tt.buoc_1') }}</div>
         <template v-if="buoc1">
           <div v-for="[n, v] in buoc1" :key="n" class="tt-dong" :class="{ 'tt-chep': chu(v) }" :title="chu(v) ? chuNN('tt.bam_chep') : undefined" @click="chep(v)"><span>{{ n }}</span><b>{{ chu(v) || '—' }}</b></div>
         </template>
@@ -341,15 +345,15 @@ async function chuyenHangLoat() {
           <UAlert v-if="the.ghi_nen?.loi" color="warning" variant="subtle" :description="the.ghi_nen.loi" />
           <UFormField :label="chuNN('tt.chu_xac_minh')">
             <template v-if="the.che_do === 'may'" #hint>
-              <UTooltip :text="goiY('Tên chủ')"><span class="tt-hoi">?</span></UTooltip>
+              <UTooltip :text="goiY(chuNN('tt.cot_ten_chu'))"><span class="tt-hoi">?</span></UTooltip>
             </template>
             <UInput v-model="o.chu" :placeholder="chuNN('tt.go_ten_chu')" class="w-full" :loading="dangLuu" @change="luu" />
           </UFormField>
           <UFormField :label="chuNN('tt.ghi_chu')">
             <template v-if="the.che_do === 'may'" #hint>
-              <UTooltip :text="goiY('Ghi chú')"><span class="tt-hoi">?</span></UTooltip>
+              <UTooltip :text="goiY(chuNN('tt.cot_ghi_chu'))"><span class="tt-hoi">?</span></UTooltip>
             </template>
-            <UTextarea v-model="o.ghi_chu" :rows="3" class="w-full" @change="luu" />
+            <UTextarea v-model="o.ghi_chu" :rows="DONG_GHI_CHU" class="w-full" @change="luu" />
           </UFormField>
           <UAlert v-if="loiLuu" color="error" variant="subtle" :description="loiLuu" />
           <div class="flex items-center gap-1">
@@ -376,7 +380,7 @@ async function chuyenHangLoat() {
             <USelect :model-value="oDon.in_lai || CHUA" :items="LC_IN_LAI" class="w-full" :loading="dangLuu" @update:model-value="(v: unknown) => doiDon('in_lai', String(v))" />
           </UFormField>
           <UFormField :label="chuNN('tt.ghi_chu_don')">
-            <UTextarea v-model="oDon.ghi_chu_don" :rows="3" class="w-full" :placeholder="chuNN('tt.ghi_chu_don_goi_y')"
+            <UTextarea v-model="oDon.ghi_chu_don" :rows="DONG_GHI_CHU" class="w-full" :placeholder="chuNN('tt.ghi_chu_don_goi_y')"
                        @change="luuDon" />
           </UFormField>
           <UAlert v-if="loiLuu" color="error" variant="subtle" :description="loiLuu" />
@@ -419,14 +423,14 @@ async function chuyenHangLoat() {
                 <div v-for="d in dsChu" :key="d.ma" class="tt-dong tt-dong-chon">
                   <UCheckbox :model-value="chonChu.has(d.ma)" :aria-label="chuNN('tt.chon_thua', { ma: d.ma })"
                              @update:model-value="(v: unknown) => tichChu(d.ma, v === true)" />
-                  <span class="flex-1">{{ d.ma }}</span><b>{{ d.trang_thai_don || chuNN('tt.chua_danh_dau_ngan') }}{{ d.in_lai ? ' · ' + d.in_lai : '' }}</b>
+                  <span class="flex-1">{{ d.ma }}</span><b>{{ d.trang_thai_don ? nhanTrangThaiDon(d.trang_thai_don) : chuNN('tt.chua_danh_dau_ngan') }}{{ d.in_lai ? ' · ' + nhanInLai(d.in_lai) : '' }}</b>
                 </div>
               </div>
             </template>
             <p v-else-if="!dangTimChu && !loiHangLoat" class="tt-phu">{{ chuNN('tt.khong_thay_thua', { ten: tenChu }) }}</p>
             <UAlert v-if="kqHangLoat" :color="kqHangLoat.bo_qua.length ? 'warning' : 'success'" variant="subtle"
-                    :description="kqHangLoat.cau + (kqHangLoat.bo_qua.length
-                      ? ' — ' + kqHangLoat.bo_qua.map(b => `${b.ma}: ${b.ly_do}`).join('; ') : '')" />
+                    :description="nhanCauHangLoat(kqHangLoat.cau) + (kqHangLoat.bo_qua.length
+                      ? ' — ' + kqHangLoat.bo_qua.map(b => `${b.ma}: ${nhanLyDoHangLoat(b.ly_do)}`).join('; ') : '')" />
           </div>
         </template>
         <template #footer>
@@ -456,9 +460,9 @@ async function chuyenHangLoat() {
               <p v-if="diffDongBo.se_ghi > diffDongBo.chi_tiet_ghi.length" class="tt-phu">
                 {{ chuNN('tt.con_o', { so: diffDongBo.se_ghi - diffDongBo.chi_tiet_ghi.length }) }}</p>
               <UAlert v-for="(x, i) in diffDongBo.chi_tiet_bo_qua" :key="'b' + i" color="warning" variant="subtle"
-                      :description="`${x.ma}: ${x.ly_do}`" />
+                      :description="`${x.ma}: ${nhanLyDoDiff(x.ly_do)}`" />
             </template>
-            <UAlert v-if="kqDongBo" color="success" variant="subtle" :description="kqDongBo.cau || chuNN('tt.da_day_drive')" />
+            <UAlert v-if="kqDongBo" color="success" variant="subtle" :description="nhanCauDayDrive(kqDongBo.cau) || chuNN('tt.da_day_drive')" />
           </div>
         </template>
         <template #footer>

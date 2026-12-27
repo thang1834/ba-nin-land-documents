@@ -9,6 +9,8 @@
 // 28/11/2026 — công tắc Báo khi xong cạnh nút Đọc lại (api/bao-he-thong.ts): bật thì trình duyệt xin quyền thông báo một lần; việc của
 // chính người này xong / lỗi lúc đang ở tab khác → thông báo của trình duyệt. Trình duyệt không hỗ trợ / đã từ chối: không có công tắc.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { CAO_LOG_VIEC } from '../../kich-thuoc'
+import { SO_VIEC_GAN_NHAT } from '../../gioi-han'
 import { baoKhiXong, datBaoKhiXong } from '../../api/bao-he-thong'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -40,7 +42,7 @@ const GIOI_HAN = 100
 let theo: ReturnType<typeof theoDoiHangViec> | null = null
 const dangMoTruoc = new Set<number>()
 function nhan(tatCa: ViecTho[]) {
-  const moi = tatCa.filter(v => props.loai.includes(v.loai)).slice(0, 30)
+  const moi = tatCa.filter(v => props.loai.includes(v.loai)).slice(0, SO_VIEC_GAN_NHAT)
   for (const v of moi) {
     if (dangMoTruoc.has(v.id) && !dangMo(v)) {
       dangMoTruoc.delete(v.id)
@@ -126,7 +128,7 @@ const trongNhatKy = computed(() => chu(nhatKy.value && dangMo(nhatKy.value) ? 'v
         <div class="flex flex-col gap-2">
           <p v-if="nkTrangThai" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('vmt.nk_tu_cap_nhat', { trang_thai: nkTrangThai }) }}</p>
           <UAlert v-if="nkLoi" color="error" variant="subtle" :description="nkLoi" />
-          <LogView :dong="nk.dong" :cao="520" :cho-tai="nk.dong.length > 0" :trong="trongNhatKy"
+          <LogView :dong="nk.dong" :cao="CAO_LOG_VIEC" :cho-tai="nk.dong.length > 0" :trong="trongNhatKy"
                    :tai-ve="() => luuNhatKy(nk.dong, `viec_${nhatKy?.id ?? ''}.txt`)" />
         </div>
       </template>

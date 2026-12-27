@@ -16,6 +16,7 @@ import { trangThai } from './trang-thai'
 import { trungTam } from './trung-tam'
 import type { TrangThaiViec } from './viec'
 import { web } from './web'
+import { chu, type KhoaChu } from '../ngon-ngu'
 
 export type { ViecWeb } from './hang-viec'
 export interface NhacBanDo { id: number; cau: string; muc: 'success' | 'warning' }
@@ -26,14 +27,14 @@ export const TRANG_CUA_LOAI: Record<string, string> = {
   doc_ban_do: 'quan_tri', day_len: 'tien_do',
 }
 const DUONG_RIENG: Record<string, string> = { doc_ban_do: '/quan_tri/bo_ban_do' }
-const NHAN_RIENG: Record<string, string> = { bao_cao: 'Bước 5 — Báo cáo Excel' }
+const NHAN_RIENG: Record<string, KhoaChu> = { bao_cao: 'vt.bao_cao_excel' }
 export const LOAI_BAN_DO = 'doc_ban_do'
 const KET_QUA = { xong: 'xong', loi: 'loi', huy: 'dung' } as const
 export const GIOI_HAN = 30
 
 export const viecWeb = reactive({ tt: null as TrangThaiViec | null, banDo: null as NhacBanDo | null })
 
-export const nhanViec = (v: ViecWeb) => NHAN_RIENG[v.loai] ?? moTa(v)
+export const nhanViec = (v: ViecWeb) => (NHAN_RIENG[v.loai] ? chu(NHAN_RIENG[v.loai]!) : moTa(v))
 
 /** Một việc của máy chủ trung tâm → khuôn trạng thái của bản trên máy (TrangThaiViec) để thanh bên / bao-viec.ts dùng chung. `da_chay`
  *  mang câu trạng thái của bảng việc ("Đang làm 45% — …", "Chờ máy thợ nhận", "Xong trong 3 phút…"). */
@@ -65,9 +66,9 @@ export function nhacBanDo(v: ViecWeb): NhacBanDo | null {
   if (v.trang_thai === 'huy') return null
   const ts = v.tham_so ?? {}
   const dgn = Array.isArray(ts.dgn) ? ts.dgn.length : 0
-  const bo = `bộ ${String(ts.bo ?? '')}${dgn ? ` · ${dgn} file .dgn` : ''}`
-  if (v.trang_thai === 'loi') return { id: v.id, cau: `${bo} — lỗi: ${v.loi ?? ''}`.trim(), muc: 'warning' }
-  const may = v.ket_qua?.may ? ` · máy ${String(v.ket_qua.may)}` : ''
+  const bo = chu('vt.bo_ban_do', { bo: String(ts.bo ?? '') }) + (dgn ? chu('vt.bo_ban_do_dgn', { n: dgn }) : '')
+  if (v.trang_thai === 'loi') return { id: v.id, cau: chu('vt.bo_ban_do_loi', { bo, loi: v.loi ?? '' }).trim(), muc: 'warning' }
+  const may = v.ket_qua?.may ? chu('vt.bo_ban_do_may', { may: String(v.ket_qua.may) }) : ''
   return { id: v.id, cau: `${bo}${may}`, muc: v.ket_qua?.canh_bao ? 'warning' : 'success' }
 }
 

@@ -21,6 +21,7 @@ import { trangThai } from '../../api/trang-thai'
 import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { DAI_MA_DVHC } from '../../gioi-han'
 import { capXaChung, chuThon, chuTinh, chuXa } from '../chung/cap-don-vi'
 import { tenXa, viecKhai, type DiaBan } from './quan-tri'
 
@@ -146,7 +147,7 @@ const cat = useHanhDong(async () => {
             <UFormField :label="chu('qtxa.cap_xa')" class="w-32"><USelect v-model="sua.cap" :items="CAP_XA" :placeholder="chu('qtxa.chon')" class="w-full" :aria-label="chu('qtxa.cap_xa')" /></UFormField>
             <UFormField :label="chu('qtxa.ten_xa')" class="min-w-0 flex-1"><UInput v-model="sua.ten" class="w-full" /></UFormField>
           </div>
-          <UFormField :label="chu('qtxa.ma_dvhc')"><UInput v-model="sua.ma" :maxlength="5" :placeholder="chu('qtxa.ma_dvhc_ph')" class="w-full" /></UFormField>
+          <UFormField :label="chu('qtxa.ma_dvhc')"><UInput v-model="sua.ma" :maxlength="DAI_MA_DVHC" :placeholder="chu('qtxa.ma_dvhc_ph')" class="w-full" /></UFormField>
           <UFormField :label="chu('qtxa.xa_cu')">
             <UInputMenu v-model="sua.xa_cu" :items="sua.xa_cu" multiple create-item :placeholder="chu('qtxa.xa_cu_ph')" class="w-full" :aria-label="chu('qtxa.xa_cu')" @create="themXaCu" />
           </UFormField>

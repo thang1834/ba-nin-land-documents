@@ -536,7 +536,7 @@ pub const TRIPOD_CAU: &[(&str, &str)] = &[
     ("CAU_KHONG_TRA_LOI", "Điện thoại tripod không gửi ảnh về trong 30 giây — kiểm điện thoại còn mở trang ở chế độ tripod (màn hình không tắt, còn Wi-Fi) rồi bấm Chụp lại."),
     ("CAU_BI_THAY", "Điện thoại khác vừa bật chế độ tripod — máy này đã thoát chế độ tripod."),
 ];
-pub const LENH_BAT_MAY_THO: &str = "python -X utf8 -m trung_tam.tho cai-tu-chay --may-chu <địa chỉ máy chủ>";
+pub const START_WORKER_COMMAND: &str = "python -X utf8 -m trung_tam.tho cai-tu-chay --may-chu <địa chỉ máy chủ>";
 pub const CAU_BAT_MAY_THO: &str = "mở PowerShell ở thư mục dự án trên máy này, chạy python -X utf8 -m trung_tam.tho cai-tu-chay --may-chu <địa chỉ máy chủ> (lần đầu chạy dang-ky trước — docs/may-chu-trung-tam.md mục Máy thợ)";
 pub const TEN_TINH_CHUAN: &[(&str, &str)] = &[
     ("ha_noi", "Hà Nội"),

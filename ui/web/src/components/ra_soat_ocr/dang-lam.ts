@@ -8,6 +8,7 @@ import { dauPhien, layPhien, trungTam, type PhienTrungTam } from '../../api/trun
 import type { Bang } from './nguon'
 import type { DongRs } from './ra-soat'
 import { BANG_MAU_NGUOI_DANG_LAM } from '../../mau-du-lieu'
+import { chu } from '../../ngon-ngu'
 
 export interface NguoiDangLam {
   nguoi_dung_id: number; ten: string; phien_ocr_id: number; phien: string; bang: string; ma_ho_so: string; ma_dong: string
@@ -137,6 +138,6 @@ export function useDangLamRaSoat(o: { diaBanId: () => number | null; phien: () =
   const cungHoSo = computed(() => nguoiHoSoXem.value.map(n => n.ten))
   return { dangLam, nguoiPhienMa, nguoiHoSoMa, nguoiPhienXem, nguoiHoSoXem, cungHoSo }
 }
-export const cauPhien = (n: NguoiNhom) => `${n.ten} — hồ sơ ${n.ho_so.join(', ')}`
-export const cauHoSo = (n: NguoiNhom) => `${n.ten} cũng đang mở hồ sơ này`
-export const cauMucHoSo = (n: NguoiNhom) => `${n.ten} đang mở hồ sơ này`
+export const cauPhien = (n: NguoiNhom) => chu('rs.dang_lam_phien', { ten: n.ten, ho_so: n.ho_so.join(', ') })
+export const cauHoSo = (n: NguoiNhom) => chu('rs.cung_mo_ho_so', { ten: n.ten })
+export const cauMucHoSo = (n: NguoiNhom) => chu('rs.dang_mo_ho_so', { ten: n.ten })

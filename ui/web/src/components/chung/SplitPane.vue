@@ -10,9 +10,10 @@
 // trong (mọi `[data-slot="root"]`) — ô tích Có chung quyền của Nhập đơn bị dựng thành cột.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { chu } from '../../ngon-ngu'
+import { CHIA_CAO_BAN_DAU, CHIA_CAO_TOI_THIEU, CHIA_MAC_DINH, CHIA_TOI_DA, CHIA_TOI_THIEU } from '../../kich-thuoc'
 
 const props = withDefaults(defineProps<{ nhoTrai?: string; nhoDoi?: string; macDinh?: number; min?: number; max?: number; caoMin?: number;
-  xep?: boolean; caoXep?: [string, string] }>(), { nhoTrai: '', nhoDoi: '', macDinh: 40, min: 25, max: 70, caoMin: 420, xep: false,
+  xep?: boolean; caoXep?: [string, string] }>(), { nhoTrai: '', nhoDoi: '', macDinh: CHIA_MAC_DINH, min: CHIA_TOI_THIEU, max: CHIA_TOI_DA, caoMin: CHIA_CAO_TOI_THIEU, xep: false,
   caoXep: () => ['auto', 'var(--gtdd-khoang-78-vh)'] })
 
 function docSo(k: string): number | null {
@@ -32,7 +33,7 @@ function docDoi() {
 
 const trai = ref(Math.min(props.max, Math.max(props.min, docSo(props.nhoTrai) ?? props.macDinh)))
 const doi = ref(docDoi())
-const cao = ref(620)
+const cao = ref(CHIA_CAO_BAN_DAU)
 const khung = ref<HTMLDivElement | null>(null)
 const chia = ref<{ panelsRef: { resize: (size: number) => void }[] } | null>(null)
 const dangKeo = ref(false)

@@ -58,7 +58,7 @@ def _gieo_kiem_trung(p, a, b):
     def so(db, ma_to_thua, thu_tu, **cot):
         to, _, th = ma_to_thua.partition('_')
         dong = {'Mã tờ-thửa': ma_to_thua, 'Số tờ bản đồ': to, 'Số thứ tự thửa đất': th, **cot}
-        return M.TheoDoiThua(dia_ban_id=db, tab='THEO DÕI', ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._tu_dong(dong))
+        return M.TheoDoiThua(dia_ban_id=db, tab='THEO DÕI', ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._row_values(dong))
 
     def thua(to, th):
         return {'than': {'mau': 'nn1', 'du_lieu': {'to': to, 'thua': th}}}

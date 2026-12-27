@@ -53,14 +53,15 @@ export const CARD_SEARCH_PX = 500
 export const SNAP_SAMPLES = 32
 export const SUPPORT_SAMPLES = 40
 
+/** Lý do không cắt được: giá trị là khóa i18n (#1046 đợt 54), hiện qua chu(LY_DO[reason]). */
 export const LY_DO = {
-  NOT_FOUND: 'không thấy tờ giấy',
-  TWO_OBJECTS: 'có hai vật cỡ tương đương',
-  NOT_QUAD: 'tờ giấy không ra tứ giác',
-  TOUCHES_EDGE: 'tờ giấy chạm mép khung ảnh',
-  WEAK_EDGE: 'mép tờ giấy không rõ',
-  OUTSIDE: 'ngoài khung còn chữ hoặc trang khác',
-  NO_CARD: 'không thấy viền thẻ',
+  NOT_FOUND: 'chup.ly_do_khong_thay_giay',
+  TWO_OBJECTS: 'chup.ly_do_hai_vat',
+  NOT_QUAD: 'chup.ly_do_khong_tu_giac',
+  TOUCHES_EDGE: 'chup.ly_do_cham_mep',
+  WEAK_EDGE: 'chup.ly_do_mep_khong_ro',
+  OUTSIDE: 'chup.ly_do_ngoai_khung',
+  NO_CARD: 'chup.ly_do_khong_vien_the',
 } as const
 export type Reason = keyof typeof LY_DO
 

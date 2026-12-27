@@ -88,7 +88,7 @@ function gan(kieu: Kieu, n: number) {
           'o-Lịch sử': () => h(UButton, { icon: 'i-lucide-history', color: 'neutral', variant: 'ghost', size: 'xs', 'aria-label': 'Lịch sử' }),
         })
       } else if (kieu === 'luoi') {
-        nd = h('div', { style: 'display:flex;flex-direction:column;height:620px' }, [h(LuoiHoSo as never, { cot: COT_LUOI, dong: dongLuoiRef.value, khoaO: new Set<string>(), oCanh: new Set<string>(), daSua: new Set<string>(), nhoRong: '' })])
+        nd = h('div', { style: 'display:flex;flex-direction:column;height:var(--gtdd-khoang-620)' }, [h(LuoiHoSo as never, { cot: COT_LUOI, dong: dongLuoiRef.value, khoaO: new Set<string>(), oCanh: new Set<string>(), daSua: new Set<string>(), nhoRong: '' })])
       } else if (kieu === 'chon' || kieu === 'chonv') {
         nd = h(USelectMenu as never, { modelValue: undefined, items: mucChon.value, valueKey: 'value', class: 'w-96', virtualize: kieu === 'chonv', placeholder: 'Chọn hồ sơ' })
       } else if (kieu === 'dt') {
@@ -98,7 +98,7 @@ function gan(kieu: Kieu, n: number) {
           'o-thao_tac': () => h('div', { class: 'flex gap-1' }, [h(UButton, { label: 'Mở', size: 'xs', color: 'neutral', variant: 'outline' }), h(UButton, { icon: 'i-lucide-trash', size: 'xs', color: 'neutral', variant: 'ghost', 'aria-label': 'Xóa' })]),
         })
       }
-      return h('div', { class: 'p-4', style: 'width:1400px' }, [nd])
+      return h('div', { class: 'p-4', style: 'width:var(--gtdd-khoang-1400)' }, [nd])
     },
   })
   const app = createApp({ render: () => h(UApp as never, null, { default: () => h(Goc) }) })

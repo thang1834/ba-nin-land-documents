@@ -15,6 +15,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { DAI_KY_BAO_CAO_TOI_DA, DONG_CHO_3, DONG_CHO_6 } from '../../gioi-han'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -25,7 +26,7 @@ import HopThongBao from '../chung/HopThongBao.vue'
 import KhungCho from '../chung/KhungCho.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import BangTinh from './BangTinh.vue'
-import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, saiForm, so, thanNhapTay } from './bao-cao-ngay'
+import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai, saiForm, so, thanNhapTay } from './bao-cao-ngay'
 import { baoCaoNgay } from './nguon'
 
 const COT_TRIEN_KHAI = ['thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don'] as const
@@ -52,6 +53,13 @@ const cauKhaiThon = () => !trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tr
 
 const loiTt = ref('')
 const tt = ref<TrangThaiTrang | null>(null)
+/** Tiêu đề cột tên thôn / TDP theo chữ máy chủ trả (#1046 đợt 66): 'Thôn' / 'TDP' / 'Thôn / TDP' qua khóa bcn.ten_*,
+ *  chữ lạ ghép như cũ. */
+const tenCotThon = computed(() => {
+  const c = tt.value?.chu_thon ?? ''
+  return c === 'Thôn / TDP' ? chu('bcn.ten_thon_tdp') : c === 'Thôn' ? chu('bcn.ten_thon_only')
+    : c === 'TDP' ? chu('bcn.ten_tdp_only') : chu('bcn.ten_thon', { thon: c })
+})
 const vuaTao = ref('')
 const loiTao = ref('')
 const loiTaoQuyen = ref(false)                           // người chỉ xem mở tab khi chưa có file — câu vàng, không đỏ
@@ -227,7 +235,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
               <p class="text-sm text-[var(--gtdd-chu-phu)]">
                 {{ chu('bcn.chia_se_mo_ta') }}
               </p>
-              <KhungCho v-if="!chiaSe" :dong="3" :cau="chu('bcn.dang_doc_chia_se')" />
+              <KhungCho v-if="!chiaSe" :dong="DONG_CHO_3" :cau="chu('bcn.dang_doc_chia_se')" />
               <template v-else>
                 <div class="flex gap-2">
                   <UInput :model-value="chiaSe.url" readonly class="flex-1" :aria-label="chu('bcn.link_sheet')" @focus="($event.target as HTMLInputElement).select()" />
@@ -282,7 +290,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
               <h2 class="text-lg font-semibold">{{ chu('bcn.tong_hop_tieu_de') }}</h2>
               <div class="flex items-center gap-2">
                 <UFormField :label="chu('bcn.ky_theo_doi')" orientation="horizontal" class="items-center gap-2">
-                  <UInput v-model="kyGo" placeholder="05/11–30/11/2026" maxlength="80" size="sm" class="w-56" @keyup.enter="kyDoi && !chiXem && luuKy.chay()" />
+                  <UInput v-model="kyGo" placeholder="05/11–30/11/2026" :maxlength="DAI_KY_BAO_CAO_TOI_DA" size="sm" class="w-56" @keyup.enter="kyDoi && !chiXem && luuKy.chay()" />
                 </UFormField>
                 <UButton v-if="kyDoi" :label="chu('bcn.luu_ky')" color="neutral" variant="outline" size="sm" :loading="luuKy.dang.value" :disabled="chiXem"
                          @click="luuKy.chay()" />
@@ -292,8 +300,8 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
               <table class="bcn">
                 <thead>
                   <tr>
-                    <th rowspan="3" class="w-10">STT</th>
-                    <th rowspan="3" class="trai">{{ tt.chu_thon === 'Thôn / TDP' ? chu('bcn.ten_thon_tdp') : chu('bcn.ten_thon', { thon: tt.chu_thon === 'Thôn' ? 'thôn' : tt.chu_thon }) }}</th>
+                    <th rowspan="3" class="w-10">{{ chu('bang.stt') }}</th>
+                    <th rowspan="3" class="trai">{{ tenCotThon }}</th>
                     <th rowspan="3">{{ chu('bcn.phan_khai') }}<br>2026</th>
                     <th rowspan="3">{{ chu('bcn.phan_khai') }}<br>2027</th>
                     <th rowspan="3">{{ chu('bcn.tong_phan_khai') }}<br>2026–2027</th>
@@ -356,7 +364,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
               </table>
             </div>
             <p v-if="bc.chua_cap_nhat" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="chu('bcn.chua_so_lieu')" /></p>
-            <p v-if="bc.ghi_chu" class="text-sm text-[var(--gtdd-chu-phu)]">{{ bc.ghi_chu }}</p>
+            <p v-if="bc.ghi_chu" class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanGhiChuPhanKhai(bc.ghi_chu) }}</p>
           </section>
 
           <!-- một thôn -->
@@ -383,7 +391,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
               <table class="bcn">
                 <thead>
                   <tr>
-                    <th rowspan="3" class="w-10">STT</th>
+                    <th rowspan="3" class="w-10">{{ chu('bang.stt') }}</th>
                     <th rowspan="3" class="trai">{{ chu('bcn.loai_dat') }}</th>
                     <th rowspan="3">{{ chu('bcn.tong_phai_lam') }}</th>
                     <th colspan="6">{{ chu('bcn.trien_khai') }}</th>
@@ -407,7 +415,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
                 <tbody>
                   <tr v-for="(d, i) in thon.dong" :key="d.ma">
                     <td class="giua">{{ i + 1 }}</td>
-                    <td class="trai">{{ d.nhan }}</td>
+                    <td class="trai">{{ nhanDongLoaiDat(d.nhan) }}</td>
                     <td>{{ d.ma === MA_NGOAI ? '' : so(d.tong) }}</td>
                     <td>{{ so(d.thu_gcn) }}</td>
                     <td>{{ so(d.hoan_gcn) }}</td>
@@ -417,7 +425,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
                       <!-- 14/11/2026: ô tự đếm từ sổ bàn giao để trống, số tự đếm là chữ mờ; gõ số = số tay (thắng), xóa = về tự đếm -->
                       <UInput v-model="form.giao[d.ma][j]" inputmode="numeric" size="xs" class="w-20" :color="saiO(form.giao[d.ma][j]) ? 'error' : undefined"
                               :placeholder="d.giao_tu?.[j] ? so(j ? d.giao_don : d.giao_gcn) : ''" :title="d.giao_tu?.[j] ? chu('bcn.tu_dem') : undefined"
-                              :aria-label="chu('bcn.aria_ban_giao', { nhan: d.nhan, loai: j ? chu('bcn.don_dk_nho') : chu('bcn.da_cap_gcn_nho') })" :ui="{ base: 'text-right' }" />
+                              :aria-label="chu('bcn.aria_ban_giao', { nhan: nhanDongLoaiDat(d.nhan), loai: j ? chu('bcn.don_dk_nho') : chu('bcn.da_cap_gcn_nho') })" :ui="{ base: 'text-right' }" />
                     </td>
                     <td>{{ so(conLai(d, form)) }}</td>
                     <td class="giua">{{ d.ngay }}</td>
@@ -447,15 +455,15 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
 
           <!-- các sheet cuối file: tờ bản đồ thôn cũ, quy đổi tờ (17/11/2026), lưu ý (18/11/2026) -->
           <section v-for="b in bc.bang_phu" :key="b.ten" class="flex flex-col gap-3 rounded-xl border border-[var(--gtdd-vien)] p-4">
-            <h2 class="text-lg font-semibold">{{ b.ten }}</h2>
-            <p v-if="b.chu_thich" class="text-sm text-[var(--gtdd-chu-phu)]">{{ b.chu_thich }}</p>
-            <BangTinh :cot="b.cot" :dong="b.dong" />
+            <h2 class="text-lg font-semibold">{{ nhanBangPhu(b.ten) }}</h2>
+            <p v-if="b.chu_thich" class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanChuThichBangPhu(b.chu_thich) }}</p>
+            <BangTinh :cot="nhanCotBangPhu(b.cot)" :dong="nhanDongBangPhu(b)" />
           </section>
         </template>
-        <KhungCho v-else :dong="6" :cau="chu('bcn.dang_doc_bao_cao')" />
+        <KhungCho v-else :dong="DONG_CHO_6" :cau="chu('bcn.dang_doc_bao_cao')" />
       </template>
     </template>
-    <KhungCho v-else :dong="6" :cau="chu('bcn.dang_doc_bao_cao_ngay')" />
+    <KhungCho v-else :dong="DONG_CHO_6" :cau="chu('bcn.dang_doc_bao_cao_ngay')" />
   </div>
 </template>
 

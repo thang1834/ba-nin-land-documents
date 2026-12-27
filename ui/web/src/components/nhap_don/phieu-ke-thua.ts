@@ -23,7 +23,7 @@ export const SO_DONG_TRANG_SAU = 18
 export const soDong = (soTrang: number) => SO_DONG_TRANG_DAU + SO_DONG_TRANG_SAU * (Math.max(1, soTrang) - 1)
 
 function duong(diaBan: number | null, duoi: string): string {
-  if (diaBan == null) throw new LoiApi(0, 'chua_dia_ban', CAU_DOC_DIA_BAN)
+  if (diaBan == null) throw new LoiApi(0, 'chua_dia_ban', chu(CAU_DOC_DIA_BAN))
   return `/api/v1/dia-ban/${diaBan}/nhap-don/phieu-ke-thua${duoi}`
 }
 

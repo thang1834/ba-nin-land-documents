@@ -4,7 +4,8 @@
 import { trangThai, type Trang } from './trang-thai'
 import { layPhien, trungTam } from './trung-tam'
 
-export const TRANG_QUAN_TRI: Trang = { ma: 'quan_tri', tieu_de: 'Quản trị', nhom: 'Quản trị', bieu_tuong: 'admin_panel_settings',
+export const TRANG_QUAN_TRI: Trang = { ma: 'quan_tri', tieu_de: 'Quản trị', nhom: 'Quản trị', khoa_tieu_de: 'vo.trang_quan_tri',
+  khoa_nhom: 'vo.trang_quan_tri', bieu_tuong: 'admin_panel_settings',
   duong_dan: '/quan_tri', mac_dinh: false, can_dia_ban: false }
 
 /** Gọi một lần lúc vỏ khởi động (sau khi có danh sách trang). Không có phiên, không phải quản trị viên hay máy chủ không trả lời → thôi. */

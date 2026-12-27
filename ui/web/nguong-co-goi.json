@@ -1,6 +1,6 @@
 {
-  "ghi_chu": "Ngưỡng cỡ gzip (kB = 1000 byte) cho kiem-co-goi.mjs: tai_dau = tổng .js/.css dist/index.html kéo ngay, tep = một tệp nạp lười, tong = mọi tệp. Đo 16/12/2026 (Vite 8.4.2, rolldown gộp chunk dùng chung vào entry): tải đầu 2 tệp 264,56 kB (trước nâng Vite: 22 tệp 278,37 kB), tệp nạp lười lớn nhất ban_do-*.js 73,08 kB, tổng 75 tệp 877,33 kB; ngưỡng = số đo cộng khoảng 15 % (tệp nạp lười giữ 105 kB từ 28/11/2026). Nâng ngưỡng phải ghi lý do trong PR (docs/bao-tri.md). 26/12/2026: các đợt i18n (#1046) thêm khóa vi/en vào entry, đo ở PR #1517 head 41cc2b2 tải đầu 305,37 kB > 305; nâng tai_dau 305 -> 315 kB. 26/12/2026 i18n đợt 43 (#1046): đo local tải đầu 334,92 kB, sát ngưỡng 335; nâng tai_dau 335 -> 345 kB.",
-  "tai_dau_toi_da_kb": 355,
+  "ghi_chu": "Ngưỡng cỡ gzip (kB = 1000 byte) cho kiem-co-goi.mjs: tai_dau = tổng .js/.css dist/index.html kéo ngay, tep = một tệp nạp lười, tong = mọi tệp. Đo 16/12/2026 (Vite 8.4.2, rolldown gộp mã + minify thật): tải đầu 323,03 kB, tệp nạp lười lớn nhất 85,28 kB, tổng 882,03 kB; ngưỡng đặt trên số đo để bắt hồi quy lớn, nâng kèm lý do trong PR. 20/12/2026 i18n đợt 15: tải đầu 337,11 > 335; bảng khóa vi/en nằm trong gói chính nên mỗi đợt thêm khóa đều phình tải đầu, đợt 15 nâng 335 → 345. 20/12/2026 i18n đợt 18: tải đầu 346,02 > 345 (CI), máy cục bộ 345,91; nâng 345 → 355. 26/12/2026 i18n đợt 64: tải đầu 358,04 > 355 (CI); nâng 355 → 365. 27/12/2026 i18n đợt 68: tải đầu 365,23 > 365 (CI); nâng 365 → 375. 27/12/2026 i18n đợt 76: tải đầu 377,55 > 375 (CI); nâng 375 → 385.",
+  "tai_dau_toi_da_kb": 385,
   "tep_toi_da_kb": 105,
   "tong_toi_da_kb": 1000
 }

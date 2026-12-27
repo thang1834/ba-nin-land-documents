@@ -2,6 +2,7 @@
 // trên máy) đã gỡ 24/11/2026. Lỗi luôn thành LoiApi {status, ma, loi} — câu `loi` do máy chủ dựng (tiếng Việt, không lộ code); trang hiện
 // nguyên văn ở tiếng Việt; English dịch theo mã `ma` ổn định (#1046, cauLoiMayChu), mã chưa dịch giữ câu gốc.
 import { cauLoiMayChu } from '../ngon-ngu'
+import { TRE_THU_HOI_URL_MS } from '../thoi-gian'
 export class LoiApi extends Error {
   status: number
   ma: string
@@ -56,5 +57,5 @@ export async function luuFile(r: Response, macDinh: string) {
   document.body.appendChild(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  setTimeout(() => URL.revokeObjectURL(a.href), TRE_THU_HOI_URL_MS)
 }

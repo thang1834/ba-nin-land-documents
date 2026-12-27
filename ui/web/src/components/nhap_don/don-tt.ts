@@ -5,9 +5,8 @@
 // - taiTepLen: tải tệp (base64 của dung-don) lên kho của địa bàn theo sha256 — chỉ tệp máy chủ báo thiếu.
 // Ảnh CCCD là dữ liệu cá nhân: không ghi log, không nhớ ở trình duyệt.
 import { LoiApi } from '../../api/client'
-import { CHI_TRONG_APP } from '../../api/web'
-import { MAT_KET_NOI, trungTam } from '../../api/trung-tam'
-import { chu } from '../../ngon-ngu'
+import { trungTam } from '../../api/trung-tam'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 import type { Goi, PhienDon } from './don'
 
 export type LoaiAnh = 'truoc' | 'sau' | 'chu_ky'
@@ -135,15 +134,16 @@ export async function taiTepLen(diaBan: number, tep: Partial<Record<string, stri
   return sha
 }
 
-export const CAU_DOC_DIA_BAN = 'Đang đọc địa bàn trên máy chủ trung tâm…'
+/** Khóa i18n (#1046 đợt 56): hiện qua chu(CAU_DOC_DIA_BAN) lúc ném lỗi. */
+export const CAU_DOC_DIA_BAN: KhoaChu = 'nd.dang_doc_dia_ban'
 const nhapDonTt = (diaBan: number, duoi: string) => `/api/v1/dia-ban/${diaBan}/nhap-don/${duoi}`
 function canDiaBan(diaBan: () => number | null): number {
   const id = diaBan()
-  if (id == null) throw new LoiApi(0, 'chua_dia_ban', CAU_DOC_DIA_BAN)
+  if (id == null) throw new LoiApi(0, 'chua_dia_ban', chu(CAU_DOC_DIA_BAN))
   return id
 }
 
-/** Đường của don.ts → tuyến cùng tên trên máy chủ trung tâm. Không có ở đây → CHI_TRONG_APP.
+/** Đường của don.ts → tuyến cùng tên trên máy chủ trung tâm. Không có ở đây → loi.chi_trong_app.
  *  17/11/2026: /da-luu/mo → mo-da-luu — nạp một đơn đã lưu TRÊN MÁY CHỦ vào form để sửa (don.moDaLuu dùng nguyên). */
 const TUYEN_WEB: Record<string, string> = {
   'GET /api/nhap-don/mac-dinh': 'mac-dinh', 'POST /api/nhap-don/xem-truoc': 'xem-truoc', 'POST /api/nhap-don/thua': 'thua',
@@ -152,7 +152,7 @@ const TUYEN_WEB: Record<string, string> = {
 }
 function duongWeb(method: string, url: string, diaBan: () => number | null): string {
   const duoi = TUYEN_WEB[`${method} ${url}`]
-  if (!duoi) throw new LoiApi(404, 'chi_trong_app', CHI_TRONG_APP)
+  if (!duoi) throw new LoiApi(404, 'chi_trong_app', chu('loi.chi_trong_app'))
   return nhapDonTt(canDiaBan(diaBan), duoi)
 }
 
@@ -177,10 +177,10 @@ export function dungDon(diaBan: number, than: unknown): Promise<DungDon> {
 }
 
 // ---- Ký bù + Bổ sung CCCD cho đơn đã lưu trên máy chủ (17/11/2026 — bản web làm được ngay tại máy tính như chế độ trên máy)
-export const CAU_KY_BU_KHONG_FORM = 'Đơn điện thoại gửi chưa sửa trên máy tính nên chưa dựng lại được để ký bù — bấm đơn ở cột Theo ngày, '
-  + 'ký trên màn hình (hoặc chọn ảnh chữ ký) rồi bấm Lưu lên máy chủ; hoặc ký trong đơn trên điện thoại rồi gửi lại lô đơn.'
-export const CAU_KY_BU_CHUA_KY = 'Chưa có chữ ký — ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại rồi bấm Ký bù.'
-export const CAU_BO_SUNG_CHUA_THE = 'Chưa có ảnh CCCD để bổ sung — chụp bằng điện thoại hoặc chọn file thẻ trước.'
+/** Khóa i18n (#1046 đợt 56): hiện qua chu(...) lúc ném lỗi, mã LoiApi giữ nguyên. */
+export const CAU_KY_BU_KHONG_FORM: KhoaChu = 'nd.ky_bu_khong_form'
+export const CAU_KY_BU_CHUA_KY: KhoaChu = 'nd.ky_bu_chua_ky'
+export const CAU_BO_SUNG_CHUA_THE: KhoaChu = 'nd.bo_sung_chua_the'
 
 /** Ký bù một đơn đã lưu trên máy chủ: dựng lại đơn bằng dữ liệu ĐÃ LƯU (form.than — ô đang sửa dở trên form không tính) kèm chữ ký, giữ
  *  ngày in trên đơn (form.ngay_don, đơn cũ hơn → ngày lưu), tải PDF đơn + chữ ký lên rồi POST /don/{id}/ky-bu (phien_ban vừa đọc — đơn
@@ -190,10 +190,10 @@ export async function kyBuDonTt(diaBan: number, id: number | string, nguon: { ch
 Promise<{ ma: string; ho_ten: string; ngay: string }> {
   const mot = await trungTam.get<{ form: { than?: { mau: string; du_lieu: unknown }; ngay_don?: string }; phien_ban: number; ngay_luu: string
     thon: string; ma: string; ho_ten: string }>(`/api/v1/don/${id}`)
-  if (!mot.form?.than) throw new LoiApi(422, 'khong_co_form', CAU_KY_BU_KHONG_FORM)
+  if (!mot.form?.than) throw new LoiApi(422, 'khong_co_form', chu(CAU_KY_BU_KHONG_FORM))
   const ngay = mot.form.ngay_don || mot.ngay_luu
   const r = await dungDon(diaBan, { ...mot.form.than, don_id: nguon.don_id ?? '', thon: mot.thon, ngay, ...(nguon.chu_ky ? { chu_ky: nguon.chu_ky } : {}) })
-  if (!r.tep.chu_ky) throw new LoiApi(422, 'chua_ky', CAU_KY_BU_CHUA_KY)
+  if (!r.tep.chu_ky) throw new LoiApi(422, 'chua_ky', chu(CAU_KY_BU_CHUA_KY))
   const sha = await taiTepLen(diaBan, { don: r.tep.don, chu_ky: r.tep.chu_ky })
   await trungTam.post(`/api/v1/don/${id}/ky-bu`, { phien_ban: mot.phien_ban, chu_ky: sha.chu_ky, don: sha.don })
   return { ma: mot.ma, ho_ten: mot.ho_ten, ngay }
@@ -204,7 +204,7 @@ Promise<{ ma: string; ho_ten: string; ngay: string }> {
  *  và ngày lưu giữ nguyên. Đơn vừa có CCCD / vừa chuyển vào OCR / vừa đổi → câu 409 của máy chủ. */
 export async function boSungCccdTt(diaBan: number, dc: DaCoTt, than: object): Promise<DonLuuTt> {
   const d = await dungDon(diaBan, { ...than, thon: dc.thon })
-  if (!d.tep.cccd) throw new LoiApi(422, 'chua_co_the', CAU_BO_SUNG_CHUA_THE)
+  if (!d.tep.cccd) throw new LoiApi(422, 'chua_co_the', chu(CAU_BO_SUNG_CHUA_THE))
   const sha = await taiTepLen(diaBan, { cccd: d.tep.cccd, truoc: d.tep.truoc, sau: d.tep.sau })
   return await trungTam.post<DonLuuTt>(`/api/v1/don/${dc.id}/bo-sung-cccd`, { phien_ban: dc.phien_ban, ...sha })
 }
@@ -243,7 +243,7 @@ export function thieuTuLoi(e: unknown): string[] | null {
   return e.loi.slice(CAU_CHUA_LUU.length).replace(/\.$/, '').split('; ').filter(Boolean)
 }
 export function cauChuaGhiPhien(loi: string): string {
-  return `Đã lưu đơn nhưng chưa vào phiên đơn ĐKĐĐ: ${loi} — bấm Chuyển vào OCR ở cột Theo ngày.`
+  return chu('nd.chua_ghi_phien', { loi })
 }
 /** Ghi đơn đã lưu trên máy chủ vào phiên ddk_<thôn> → '' (đã ghi, hoặc đơn đã ở trong phiên / việc OCR) hay câu báo chưa ghi được. */
 export async function ghiVaoHoSoTt(diaBan: number, don: Pick<DonLuuTt, 'id' | 'phien_ban' | 'trang_thai'>, donId: string): Promise<string> {
@@ -253,7 +253,7 @@ export async function ghiVaoHoSoTt(diaBan: number, don: Pick<DonLuuTt, 'id' | 'p
     return ''
   } catch (e) {
     if (e instanceof LoiApi && e.ma === 'da_chuyen') return ''
-    return cauChuaGhiPhien(e instanceof LoiApi ? e.loi : MAT_KET_NOI)
+    return cauChuaGhiPhien(e instanceof LoiApi ? e.loi : chu('loi.mat_ket_noi'))
   }
 }
 /** Lưu (hay Lưu thay đổi) vào hồ sơ: dựng đơn ở thôn chọn, tải tệp, lưu bản ghi đơn (như nút Lưu lên máy chủ), rồi ghi vào phiên. */

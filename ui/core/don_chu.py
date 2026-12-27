@@ -17,8 +17,8 @@ import quy_chu as QC                    # scripts/ trong sys.path qua core.paths
 from core import ban_do as BD
 from core.tien_do import _co_ten
 
-SHEET = ('Đất khác', 'Đất UBND', 'NN - Chưa có chủ', 'Đất ở - Chưa có chủ')
-COT = 'Thông tin chủ'
+OWNER_SHEETS = ('Đất khác', 'Đất UBND', 'NN - Chưa có chủ', 'Đất ở - Chưa có chủ')
+OWNER_COLUMN = 'Thông tin chủ'
 
 
 def tinh(gd1, dot, cu, thua, ten):
@@ -29,39 +29,39 @@ def tinh(gd1, dot, cu, thua, ten):
     các dòng nhật ký quy chủ cần ghi — cột "Thông tin chủ", Cũ → Mới)."""
     ten = ' '.join(config.nfc(str(ten or '')).split())
     cu = cu or {}
-    ten_cu, giu, dien, tra, dong = cu.get('ten') or '', {}, [], [], []
+    old_name, kept, filled, restored, rows = cu.get('ten') or '', {}, [], [], []
 
-    def ghi(ma, r, tu, den):
-        dong.append({'TDP': r.get('TDP', ''), 'Phiên': dot.get(r.get('TDP', ''), ''), 'Sheet': r.get('Sheet nguồn', ''),
-                     QC.COT_MA: ma, 'Cột': COT, 'Cũ': tu, 'Mới': den})
+    def write_row(code, row, old, new):
+        rows.append({'TDP': row.get('TDP', ''), 'Phiên': dot.get(row.get('TDP', ''), ''), 'Sheet': row.get('Sheet nguồn', ''),
+                     QC.COT_MA: code, 'Cột': OWNER_COLUMN, 'Cũ': old, 'Mới': new})
 
-    for ma, truoc in (cu.get('thua') or {}).items():       # ô đơn này đã điền
-        r = gd1.get(ma)
-        if r is None or r.get(COT, '') != ten_cu:          # thửa không còn / ô đã sửa ở nơi khác: không đụng
+    for code, before in (cu.get('thua') or {}).items():       # ô đơn này đã điền
+        row = gd1.get(code)
+        if row is None or row.get(OWNER_COLUMN, '') != old_name:          # thửa không còn / ô đã sửa ở nơi khác: không đụng
             continue
-        if ten and ma in thua:
-            giu[ma] = truoc
-            if ten != ten_cu:
-                ghi(ma, r, ten_cu, ten)
-                dien.append(ma)
+        if ten and code in thua:
+            kept[code] = before
+            if ten != old_name:
+                write_row(code, row, old_name, ten)
+                filled.append(code)
         else:
-            ghi(ma, r, ten_cu, truoc)
-            tra.append(ma)
-    for ma in dict.fromkeys(thua):
-        r = gd1.get(ma)
-        if ten and ma not in giu and r is not None and r.get('Sheet nguồn') in SHEET and not _co_ten(r.get(COT)):
-            giu[ma] = r.get(COT, '')
-            ghi(ma, r, giu[ma], ten)
-            dien.append(ma)
-    return {'dien_chu': {'ten': ten, 'thua': giu} if giu else None, 'dien': dien, 'tra': tra}, dong
+            write_row(code, row, old_name, before)
+            restored.append(code)
+    for code in dict.fromkeys(thua):
+        row = gd1.get(code)
+        if ten and code not in kept and row is not None and row.get('Sheet nguồn') in OWNER_SHEETS and not _co_ten(row.get(OWNER_COLUMN)):
+            kept[code] = row.get(OWNER_COLUMN, '')
+            write_row(code, row, kept[code], ten)
+            filled.append(code)
+    return {'dien_chu': {'ten': ten, 'thua': kept} if kept else None, 'dien': filled, 'tra': restored}, rows
 
 
 def cap_nhat(dd, gd1, dot, cu, thua, ten):
     """tinh rồi ghi: nhật ký quy chủ của địa bàn + xếp ghi nền file phân loại. → kết quả của tinh. Không có gì đổi thì không ghi.
     PermissionError khi nhật ký đang mở trong Excel; ValueError khi nhật ký hỏng."""
-    kq, dong = tinh(gd1, dot, cu, thua, ten)
-    if dong:
-        QC.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], dong)
-        for tdp, phien in {(d['TDP'], d['Phiên']) for d in dong if d['Phiên']}:
-            QC.xep_ghi(BD.duong_dan_gd1(phien), dd['BAN_DO_NHAT_KY'], tdp)
-    return kq
+    result, rows = tinh(gd1, dot, cu, thua, ten)
+    if rows:
+        QC.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], rows)
+        for tdp, session in {(entry['TDP'], entry['Phiên']) for entry in rows if entry['Phiên']}:
+            QC.xep_ghi(BD.duong_dan_gd1(session), dd['BAN_DO_NHAT_KY'], tdp)
+    return result

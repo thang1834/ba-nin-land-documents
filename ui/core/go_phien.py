@@ -23,14 +23,14 @@ from core import paths, so_nen
 from ocr import ingest, review
 
 
-def _khoa(ma):
+def _code_key(ma):
     return paths.config.khoa_ma_ho_so(ma)
 
 
-def _id_cua(ids, ma):
+def _ids_of(ids, ma):
     """ID dòng của mã `ma` ('<Mã>#…', so theo khoa_ma_ho_so — không phân biệt hoa thường / NFC)."""
-    k = _khoa(ma)
-    return [i for i in ids if '#' in str(i) and _khoa(str(i).rsplit('#', 1)[0]) == k]
+    k = _code_key(ma)
+    return [i for i in ids if '#' in str(i) and _code_key(str(i).rsplit('#', 1)[0]) == k]
 
 
 def cac_bang(td):
@@ -40,13 +40,13 @@ def cac_bang(td):
 def so_dong_lon_nhat(ma, td):
     """Số n lớn nhất của ID dòng máy đọc '<Mã>#n' đã dùng trong các bảng rà soát của phiên (0 khi chưa có) — hồ sơ ghi lại vào cùng phiên
     đánh số tiếp, không trùng dòng cũ đã Loại bỏ (như id_dau của Bước 4)."""
-    lon = 0
+    largest = 0
     for x in cac_bang(td):
-        for i in _id_cua(review.cac_id_review(x), ma):
+        for i in _ids_of(review.cac_id_review(x), ma):
             n = str(i).rsplit('#', 1)[-1]
             if n.isdigit():
-                lon = max(lon, int(n))
-    return lon
+                largest = max(largest, int(n))
+    return largest
 
 
 def phien_co(ma, dd, phien_them=(), xem_bang=True):
@@ -63,19 +63,19 @@ def phien_co(ma, dd, phien_them=(), xem_bang=True):
         except ValueError:
             continue
         tm = ingest.thu_muc_ho_so_ket_qua(td['DOT'], ma)
-        if tm.is_dir() or (xem_bang and any(_id_cua(review.cac_id_review(x), ma) for x in cac_bang(td))):
+        if tm.is_dir() or (xem_bang and any(_ids_of(review.cac_id_review(x), ma) for x in cac_bang(td))):
             out[p] = tm.name if tm.is_dir() else ''
     return out
 
 
-def _thu_muc_cu(dot):
-    gio = datetime.now().strftime('%Y%m%d_%H%M%S')
-    ten = f'_cu_{gio}'
+def _old_dir(dot):
+    stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+    name = f'_cu_{stamp}'
     for n in range(2, 100):                               # hai lần trong cùng một giây: không dời đè
-        if not (Path(dot) / ten).exists():
+        if not (Path(dot) / name).exists():
             break
-        ten = f'_cu_{gio}-{n}'
-    return Path(dot) / ten
+        name = f'_cu_{stamp}-{n}'
+    return Path(dot) / name
 
 
 def go_ho_so(ma, dd, ghi_chu, phien_them=(), hen_so=True):
@@ -89,41 +89,41 @@ def go_ho_so(ma, dd, ghi_chu, phien_them=(), hen_so=True):
         td = cfg.thu_muc_dot(phien, dot_dir=dd['DOT_DIR'])
         so_dong = 0
         for x in cac_bang(td):
-            cua = set(_id_cua(review.cac_id_review(x), ma))
-            if not cua:
+            owned = set(_ids_of(review.cac_id_review(x), ma))
+            if not owned:
                 continue
-            doi = {r['_id']: {'_trang_thai': review.STATUS_LOAI, **({} if r.get('_ghi_chu_kiem') else {'_ghi_chu': ghi_chu})}
-                   for r in review.read_review(x) if r['_id'] in cua and r.get('_trang_thai') != review.STATUS_LOAI}
-            if doi:
-                review.update_review(x, doi, backup_dir=td['RA_SOAT_BACKUP'])
-                so_dong += len(doi)
-        cu = ''
-        nguon = td['HO_SO'] / thu_muc if thu_muc else None
+            changes = {r['_id']: {'_trang_thai': review.STATUS_LOAI, **({} if r.get('_ghi_chu_kiem') else {'_ghi_chu': ghi_chu})}
+                   for r in review.read_review(x) if r['_id'] in owned and r.get('_trang_thai') != review.STATUS_LOAI}
+            if changes:
+                review.update_review(x, changes, backup_dir=td['RA_SOAT_BACKUP'])
+                so_dong += len(changes)
+        old_name = ''
+        source = td['HO_SO'] / thu_muc if thu_muc else None
         hs = None
-        if nguon is not None and nguon.is_dir():
-            hs = next((d for d in (b4._doc_json(p) for p in sorted(nguon.glob('*.json')) if not p.name.startswith('_')) if isinstance(d, dict)), None)
-            dich = _thu_muc_cu(td['DOT']) / 'ho_so'
-            dich.mkdir(parents=True, exist_ok=True)
-            os.replace(nguon, dich / thu_muc)
-            cu = dich.parent.name
-        mf_cu = b4._doc_json(td['MANIFEST']) if td['MANIFEST'].exists() else None
-        if isinstance(mf_cu, dict):
-            lan = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'go_ho_so': ma, 'ly_do': ghi_chu}
-            mf = b4.gop_manifest(mf_cu, [], [], phien, mf_cu.get('don_vi') or '', mf_cu.get('nguon') or '', mf_cu.get('moi_truong') or {},
-                                 lan=lan, bo_ma={_khoa(ma)})
-            mf['thu_muc'] = mf_cu.get('thu_muc') or str(td['HO_SO'])
-            if mf_cu.get('loai'):
-                mf['loai'] = mf_cu['loai']
-            tk_cu = b4._doc_json(td['TONG_KET']) if td['TONG_KET'].exists() else None
-            if isinstance(tk_cu, dict):
-                entries = b4._tu_dict(mf['files'])
-                luc = datetime.now()
-                giu = {k: tk_cu[k] for k in ('don_vi', 'loai', 'ma_xa') if k in tk_cu}
-                tk = b4.gop_tong_ket(tk_cu, phien, entries, ingest.group_by_ho_so(entries), [], {'ho_so': 0, **{k: 0 for k in b4.TRANG_KEYS}},
-                                     tk_cu.get('moi_truong') or {}, luc, luc, {}, set(), lan, giu, hs_lam_lai=[hs] if hs else ())
-                b4.ghi_json(td['TONG_KET'], tk)
-            b4.ghi_json(td['MANIFEST'], mf)
+        if source is not None and source.is_dir():
+            hs = next((d for d in (b4._doc_json(p) for p in sorted(source.glob('*.json')) if not p.name.startswith('_')) if isinstance(d, dict)), None)
+            dest = _old_dir(td['DOT']) / 'ho_so'
+            dest.mkdir(parents=True, exist_ok=True)
+            os.replace(source, dest / thu_muc)
+            old_name = dest.parent.name
+        old_manifest = b4._doc_json(td['MANIFEST']) if td['MANIFEST'].exists() else None
+        if isinstance(old_manifest, dict):
+            run = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'go_ho_so': ma, 'ly_do': ghi_chu}
+            manifest = b4.gop_manifest(old_manifest, [], [], phien, old_manifest.get('don_vi') or '', old_manifest.get('nguon') or '', old_manifest.get('moi_truong') or {},
+                                 lan=run, bo_ma={_code_key(ma)})
+            manifest['thu_muc'] = old_manifest.get('thu_muc') or str(td['HO_SO'])
+            if old_manifest.get('loai'):
+                manifest['loai'] = old_manifest['loai']
+            old_summary = b4._doc_json(td['TONG_KET']) if td['TONG_KET'].exists() else None
+            if isinstance(old_summary, dict):
+                entries = b4._tu_dict(manifest['files'])
+                now = datetime.now()
+                kept = {k: old_summary[k] for k in ('don_vi', 'loai', 'ma_xa') if k in old_summary}
+                summary = b4.gop_tong_ket(old_summary, phien, entries, ingest.group_by_ho_so(entries), [], {'ho_so': 0, **{k: 0 for k in b4.TRANG_KEYS}},
+                                     old_summary.get('moi_truong') or {}, now, now, {}, set(), run, kept, hs_lam_lai=[hs] if hs else ())
+                b4.ghi_json(td['TONG_KET'], summary)
+            b4.ghi_json(td['MANIFEST'], manifest)
         if hen_so and td['RA_SOAT'].exists():
             so_nen.bo().hen(phien, td['RA_SOAT'])
-        out.append({'phien': phien, 'so_dong': so_dong, 'cu': cu})
+        out.append({'phien': phien, 'so_dong': so_dong, 'cu': old_name})
     return out

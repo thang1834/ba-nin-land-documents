@@ -128,7 +128,7 @@ const luu = useHanhDong(async () => {
       <template #body>
         <div class="flex flex-col gap-3">
           <UFormField :label="chu('qtti.ten')">
-            <UInput v-model="tenMoi" placeholder="Bắc Ninh" class="w-full" />
+            <UInput v-model="tenMoi" :placeholder="chu('qtti.vi_du_ten_tinh')" class="w-full" />
           </UFormField>
           <UFormField :label="chu('qtti.cap')">
             <USelect v-model="capMoi" :items="CAP" class="w-full" />

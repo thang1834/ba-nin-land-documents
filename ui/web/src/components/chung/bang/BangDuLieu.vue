@@ -33,6 +33,7 @@ import {
   CO_TRANG, CO_TRANG_MAC_DINH, ID_CHON, ID_KEO, ID_MO, ID_STT, NGUONG_AN_COT, NGUONG_TIM, cauSoDong, chu, coTrangChuan, doiCho, docNhoLoc, giaTriCot, giaTriKhac,
   giaTriSap, khop, noiDungCsv, soSanh, soThuTu,
 } from './bang-du-lieu'
+import { TRE_THU_HOI_URL_MS } from '../../../thoi-gian'
 
 const props = withDefaults(defineProps<{
   cot: Cot<T>[]; dong: T[]
@@ -219,7 +220,7 @@ function taiCsv() {
   const n = new Date(); const p2 = (x: number) => String(x).padStart(2, '0')
   a.download = `${props.tenCsv || 'bang'}_${n.getFullYear()}-${p2(n.getMonth() + 1)}-${p2(n.getDate())}_${p2(n.getHours())}${p2(n.getMinutes())}.csv`  // ngày ISO cuối tên
   a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  setTimeout(() => URL.revokeObjectURL(a.href), TRE_THU_HOI_URL_MS)
 }
 
 const sapTheo = (id: string) => bang.value?.tableApi?.getColumn(id)?.getIsSorted() || false
@@ -296,7 +297,7 @@ const UI = computed(() => ({
           <span v-if="c.khongSap || khongSapXep" :class="{ 'cursor-help': c.goiY }">{{ c.nhan }}</span>
           <UButton v-else :label="c.nhan" :icon="c.so ? iconSap(c.khoa) : undefined" :trailing-icon="c.so ? undefined : iconSap(c.khoa)"
                    color="neutral" variant="ghost" size="xs" class="-mx-2 gap-0.5 text-xs font-medium"
-                   :ui="{ leadingIcon: !sapTheo(c.khoa) ? 'opacity-30' : '', trailingIcon: !sapTheo(c.khoa) ? 'opacity-30' : '' }"
+                   :ui="{ leadingIcon: !sapTheo(c.khoa) ? 'opacity-[var(--gtdd-do-mo-30)]' : '', trailingIcon: !sapTheo(c.khoa) ? 'opacity-[var(--gtdd-do-mo-30)]' : '' }"
                    :aria-label="chuI18n('bang.sap_xep_theo', { cot: c.nhan })" @click="bamTieuDe(c.khoa)" />
         </UTooltip>
       </template>

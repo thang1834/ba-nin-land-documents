@@ -5,8 +5,14 @@
 // TS, có test Vitest (tests/may-tho.test.ts); phần hiển thị ở ViecMayTho.vue và các khung *TrungTam.vue cùng thư mục.
 import { LoiApi } from '../../api/client'
 import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
-import { chu, type KhoaChu } from '../../ngon-ngu'
+import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
+import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
+import { nhanThongBaoViec } from './nhan-viec'
+import { nhanLyDoRouter } from './nhan-may-tho'
+
+export { nhanThongBaoViec } from './nhan-viec'
+import { SO_VIEC_GAN_NHAT } from '../../gioi-han'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
 export interface ViecTho {
@@ -61,7 +67,7 @@ export function cauTrangThai(v: ViecTho): string {
   if (v.trang_thai === 'cho') return chu(VIEC_MAY_CHU.has(v.loai) ? 'vmt.cho_may_chu' : 'vmt.cho_may_tho')
   if (v.trang_thai === 'dang_lam') {
     const tien = v.tien_do ? ` ${Math.round(v.tien_do)}%` : ''
-    return `${chu(v.qua_han ? (VIEC_MAY_CHU.has(v.loai) ? 'vmt.may_chu_ngung' : 'vmt.may_tho_mat') : 'vmt.dang_lam')}${tien}${v.thong_bao ? ` — ${v.thong_bao}` : ''}`
+    return `${chu(v.qua_han ? (VIEC_MAY_CHU.has(v.loai) ? 'vmt.may_chu_ngung' : 'vmt.may_tho_mat') : 'vmt.dang_lam')}${tien}${v.thong_bao ? ` — ${nhanThongBaoViec(v.thong_bao)}` : ''}`
   }
   if (v.trang_thai === 'huy') return chu('vmt.da_huy')
   if (v.trang_thai === 'loi') return chu('vmt.loi', { loi: v.loi ?? '' }).trim()
@@ -74,7 +80,7 @@ export function cauTrangThai(v: ViecTho): string {
 function cauSo(kq: Record<string, unknown>): string {
   const so = kq.so_theo_doi as { them?: number; sua?: number; so_moi?: boolean } | undefined
   if (so && typeof so === 'object') {
-    const n = (x: number) => x.toLocaleString('vi-VN')
+    const n = (x: number) => dinhDangSo(x)
     const y = []
     if (so.them) y.push(chu(so.so_moi ? 'vmt.tao_so' : 'vmt.them_so', { n: n(so.them) }))
     if (so.sua) y.push(chu('vmt.dien_o', { n: n(so.sua) }))
@@ -99,7 +105,7 @@ export function thoiGian(giay: number): string {
  */
 export async function dsViec(diaBanId: number, loai: string[] | null, gioiHan = 100): Promise<ViecTho[]> {
   const ds = await trungTam.get<ViecTho[]>(`/api/v1/dia-ban/${diaBanId}/viec`, { gioi_han: gioiHan, gon: true })
-  return loai ? ds.filter(v => loai.includes(v.loai)).slice(0, 30) : ds
+  return loai ? ds.filter(v => loai.includes(v.loai)).slice(0, SO_VIEC_GAN_NHAT) : ds
 }
 export const huyViec = (id: number) => trungTam.post<ViecTho>(`/api/v1/viec/${id}/huy`)
 /** Một việc, `ket_qua` đầy đủ. */
@@ -154,7 +160,7 @@ export function cau9Router(m: MayThoCuaToi | null): string {
   const tren = m.may_nay ? chu('vmt.tren_may_nay') : chu('vmt.tren_may_tho', { ten: m.ten })
   if (!m.llm) return chu('vmt.router_chua_bao', { tren })
   return m.llm.ok ? chu('vmt.router_san_sang', { tren })
-    : chu('vmt.router_khong_ket_noi', { tren, ly_do: m.llm.ly_do ? ` (${m.llm.ly_do})` : '' })
+    : chu('vmt.router_khong_ket_noi', { tren, ly_do: m.llm.ly_do ? ` (${nhanLyDoRouter(m.llm.ly_do)})` : '' })
 }
 /** Câu "Máy thợ nhận việc: …" cho trang Chạy bước OCR / Đổi tên của quản trị viên. */
 export function cauMayDich(t: TinhTrangMayTho | null, tenMay: string): string {
@@ -293,7 +299,7 @@ export function cauTienDo(t: TienDoDua | null): string {
   if (t.buoc === 'tai') return t.tong ? chu('dhq.tien_tai', { xong: t.xong, tong: t.tong }) : chu('dhq.tien_du')
   return chu('dhq.tien_ghi')
 }
-export const coMB = (byte: number) => `${(byte / 1024 / 1024).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} MB`
+export const coMB = (byte: number) => `${dinhDangSo(byte / 1024 / 1024, { maximumFractionDigits: 1 })} MB`
 
 // ---------------------------------------------------------------------------------------------- Bước 1
 export const THU_MUC_EXCEL = 'dau_vao/excel/'
@@ -355,10 +361,7 @@ export const luuDaLam = (diaBanId: number, tep: string, sheet: string) =>
   trungTam.put<DaLamDaLuu>(`/api/v1/dia-ban/${diaBanId}/da-lam`, { tep, sheet: sheet.trim() })
 /** Câu của hộp xác nhận trước khi lưu danh sách đã làm của địa bàn (`dangCo` = tên danh sách đang có trên máy chủ, '' khi chưa có). */
 export function cauLuuDaLam(tenFile: string, dangCo: string): string {
-  return `Lưu ${tenFile} làm danh sách đã làm của địa bàn trên máy chủ`
-    + (dangCo ? ` — thay danh sách đang có (${dangCo}).` : '.')
-    + ' Danh sách dùng chung cho mọi người: Bước 1 bỏ thửa có trong danh sách, Bước 4 không OCR và Bước 5 không xuất hồ sơ có mã trong'
-    + ' danh sách, trang Rà soát OCR báo hồ sơ đã làm.'
+  return chu('b1tt.luu_da_lam_xac_nhan', { ten: tenFile, thay: dangCo ? chu('b1tt.luu_da_lam_thay', { dang_co: dangCo }) : '' })
 }
 /** File sắp tải lên trùng tên (so NFC) với file đã có trong dau_vao/excel/ của máy chủ → tên các file sẽ bị thay. */
 export function excelTrungTen(chon: { name: string }[], daCo: TepCay[]): string[] {
@@ -403,7 +406,7 @@ export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
   const pl = kq.phan_loai as { so_thua?: number; tdp?: string; loi?: string } | undefined
   if (pl?.loi) Object.assign(out, { phanLoai: pl.loi, phanLoaiLoi: true })
   else if (typeof pl?.so_thua === 'number') {
-    out.phanLoai = chu('b1.phan_loai_cap_nhat', { so: pl.so_thua.toLocaleString('vi-VN'),
+    out.phanLoai = chu('b1.phan_loai_cap_nhat', { so: dinhDangSo(pl.so_thua),
       tdp: pl.tdp ? chu('b1.cua_tdp', { tdp: pl.tdp }) : '' })
   }
   if (kq.ma_thoat) {
@@ -522,5 +525,5 @@ export function luuVe(b: Blob, ten: string) {
   document.body.appendChild(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  setTimeout(() => URL.revokeObjectURL(a.href), TRE_THU_HOI_URL_MS)
 }

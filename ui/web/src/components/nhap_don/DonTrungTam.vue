@@ -53,6 +53,7 @@ import DoiChieuChu from './DoiChieuChu.vue'
 import { usePhimCotDon } from './phim-cot-don'
 import { blobSangB64, cauBamDon, cauInNgay, type DonTt, duongInNgay, kyBuDonTt, luaChonNguoiLam, MOI_NGUOI, type NguoiLam, suaDuocDon,
   thamNguoiLam } from './don-tt'
+import { TRE_NAP_CHAM_MS, TRE_THU_HOI_URL_DON_MS, TRE_TIM_MS } from '../../thoi-gian'
 
 interface DsDon {
   hom_nay: string; ngay: string; cac_ngay: { ngay: string; so: number }[]; ds: DonTt[]
@@ -127,7 +128,7 @@ function batNghe(tu: number) {
   dung = ngheSuKien(tu, sk => {
     if (sk.doi_tuong !== 'don_dkdd' || sk.dia_ban_id !== diaBan.value) return
     clearTimeout(hen)
-    hen = setTimeout(() => { void nap() }, 400)
+    hen = setTimeout(() => { void nap() }, TRE_NAP_CHAM_MS)
   })
 }
 watch(diaBan, () => { dung?.(); dung = null; ds.value = null; ngay.value = ''; nguoi.value = MOI_NGUOI; void nap() }, { immediate: true })
@@ -143,7 +144,7 @@ async function moPdf(duong: string) {
     const url = URL.createObjectURL(await trungTam.blob(duong))
     if (tab) tab.location.href = url
     else window.location.assign(url)
-    setTimeout(() => URL.revokeObjectURL(url), 120_000)
+    setTimeout(() => URL.revokeObjectURL(url), TRE_THU_HOI_URL_DON_MS)
   } catch (e) {
     tab?.close()
     baoLoi(e)
@@ -219,7 +220,7 @@ watch([tim, diaBan, nguoi], ([v]) => {
       const r = await trungTam.get<{ ds: DonTt[] }>(`/api/v1/dia-ban/${diaBan.value}/don/tim`, { tu: v.trim(), nguoi: thamNguoi.value })
       if (l === lanTim) ketQuaTim.value = r.ds
     } catch (e) { if (l === lanTim) baoLoi(e) }
-  }, 300)
+  }, TRE_TIM_MS)
 })
 onBeforeUnmount(() => clearTimeout(henTim))
 

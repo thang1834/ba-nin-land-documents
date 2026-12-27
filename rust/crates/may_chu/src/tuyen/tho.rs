@@ -8,7 +8,7 @@ use sqlx::postgres::PgRow;
 use sqlx::{PgConnection, Row};
 
 use super::YeuCau;
-use crate::bang_py::{CAU_BAT_MAY_THO, LENH_BAT_MAY_THO};
+use crate::bang_py::{CAU_BAT_MAY_THO, START_WORKER_COMMAND};
 use crate::csdl::{gio, json};
 use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, khong_co};
@@ -223,7 +223,7 @@ pub(crate) fn chon_may_tho<'a>(cac: &'a [MayTho], nguoi_id: i64, ten_may: &str, 
     } else if !cung_may && khac_dang_chay {
         format!(
             "Máy thợ trên máy này ({ten_may}) đăng ký bằng Gmail khác — việc này chỉ chạy bằng máy thợ của chính bạn: trên máy này chạy \
-             python -X utf8 -m trung_tam.tho dang-ky --may-chu <địa chỉ máy chủ> (lấy Gmail đang đăng nhập app) rồi {LENH_BAT_MAY_THO} \
+             python -X utf8 -m trung_tam.tho dang-ky --may-chu <địa chỉ máy chủ> (lấy Gmail đang đăng nhập app) rồi {START_WORKER_COMMAND} \
              để máy thợ chạy bằng khóa mới."
         )
     } else {

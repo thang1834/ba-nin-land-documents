@@ -552,7 +552,7 @@ const mucDong = (d: DongBang) => {
               @focusin="vao(i, c.khoa)" @keydown="phim($event, i, c.khoa)" @paste="dan($event, i, c.khoa)"
               @pointerdown="bamO($event, i, c.khoa)" @pointerenter="keoQuaO($event, i, c.khoa)">
             <span v-if="khoaCot(d, c.khoa)" class="rs-chu">{{ c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa) }}</span>
-            <input v-else-if="c.ngay" :value="chuNgay(d, c.khoa)" :aria-label="c.nhan" placeholder="dd/mm/yyyy" inputmode="numeric"
+            <input v-else-if="c.ngay" :value="chuNgay(d, c.khoa)" :aria-label="c.nhan" :placeholder="chu('rslh.ngay_placeholder')" inputmode="numeric"
                    @input="goNgay = { id: d.id, cot: c.khoa, v: ($event.target as HTMLInputElement).value }" @blur="chotNgay">
             <OChonLuoi v-else-if="c.luaChon" :model-value="gt(d, c.khoa)" :items="c.luaChon" :aria-label="c.nhan" :giu-con-tro="c.khoa === 'I'"
                    @update:model-value="(v: string) => emit('sua', d.id, c.khoa, v)" />
@@ -570,7 +570,7 @@ const mucDong = (d: DongBang) => {
       </colgroup>
       <thead>
         <tr>
-          <th class="rs-stt">STT</th>
+          <th class="rs-stt">{{ chu('bang.stt') }}</th>
           <th class="rs-id">ID<button v-if="cotAn.length" type="button" class="rs-cot-an" :title="chu('rslh.cot_an', { so: cotAn.length })"
                   @click="hienCot(null)">+{{ cotAn.length }}</button></th>
           <UContextMenu v-for="c in cotHien" :key="c.khoa" :items="mucCot(c, () => vuaNoiDung(c))">
@@ -599,7 +599,7 @@ const mucDong = (d: DongBang) => {
               @focusin="vao(i, c.khoa)" @keydown="phim($event, i, c.khoa)" @paste="dan($event, i, c.khoa)"
               @pointerdown="bamO($event, i, c.khoa)" @pointerenter="keoQuaO($event, i, c.khoa)">
             <span v-if="khoaCot(d, c.khoa)" class="rs-chu">{{ c.ngay ? ngayHien(gt(d, c.khoa)) : gt(d, c.khoa) }}</span>
-            <input v-else-if="c.ngay" :value="chuNgay(d, c.khoa)" :aria-label="c.nhan" placeholder="dd/mm/yyyy" inputmode="numeric"
+            <input v-else-if="c.ngay" :value="chuNgay(d, c.khoa)" :aria-label="c.nhan" :placeholder="chu('rslh.ngay_placeholder')" inputmode="numeric"
                    @input="goNgay = { id: d.id, cot: c.khoa, v: ($event.target as HTMLInputElement).value }" @blur="chotNgay">
             <OChonLuoi v-else-if="c.luaChon" :model-value="gt(d, c.khoa)" :items="c.luaChon" :aria-label="c.nhan" :giu-con-tro="c.khoa === 'I'"
                    @update:model-value="(v: string) => emit('sua', d.id, c.khoa, v)" />
