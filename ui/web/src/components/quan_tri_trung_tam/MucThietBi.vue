@@ -22,7 +22,7 @@ onMounted(napThietBi)
 // giá trị sắp của cột giờ là chuỗi ISO (đúng thứ tự thời gian); ô hiện giờ Việt Nam qua slot
 const COT = computed<Cot<ThietBi>[]>(() => [
   { khoa: 'ten', nhan: chu('qttb.cot_may'), giaTri: t => `${t.ten} ${t.id}` },
-  { khoa: 'nguoi', nhan: 'Gmail', giaTri: t => emailCua(t.nguoi_dung_id) },
+  { khoa: 'nguoi', nhan: chu('qttb.cot_gmail'), giaTri: t => emailCua(t.nguoi_dung_id) },
   { khoa: 'loai', nhan: chu('qttb.cot_loai') },
   { khoa: 'ban_app', nhan: chu('qttb.cot_ban_app'), so: true, giaTri: t => t.ban_app },
   { khoa: 'dung_cuoi_luc', nhan: chu('qttb.cot_dung_cuoi') },

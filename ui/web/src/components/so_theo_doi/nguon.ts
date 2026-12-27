@@ -13,7 +13,7 @@
 import { LoiApi } from '../../api/client'
 import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import { chuoi, type DemSua } from '../chung/dem-sua'
-import { chu, type KhoaChu } from '../../ngon-ngu'
+import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 
 export interface CotMay { ten: string; sua: boolean; lua_chon: string[] | null; an_san: boolean; thieu: boolean }
 /** Ô Mở hồ sơ của một dòng. `co`: máy chủ trung tâm có hồ sơ đó không (cột Xem hồ sơ). */
@@ -94,7 +94,7 @@ export interface HoSoDong { ma: string; phien: string; tep: TepHoSo[] }
 export const hoSoCuaDong = (dongId: number) => trungTam.get<HoSoDong>(`/api/v1/so-theo-doi/${dongId}/ho-so`)
 /** Nội dung một file PDF của hồ sơ — tuyến cần header phiên nên tải bằng fetch rồi mở bằng URL blob. */
 export const tepHoSo = (dongId: number, tepId: number) => trungTam.blob(`/api/v1/so-theo-doi/${dongId}/ho-so/tep/${tepId}`)
-const nghin = (n: number) => n.toLocaleString('vi-VN')
+const nghin = (n: number) => dinhDangSo(n)
 
 /** Google Sheet "Sổ theo dõi theo thôn" của địa bàn trên máy chủ trung tâm: mở (máy chủ đưa bản mới nhất lên, cho Gmail người bấm quyền
  *  xem → link), danh sách / thêm / bỏ Gmail xem được (quyền sửa địa bàn). */

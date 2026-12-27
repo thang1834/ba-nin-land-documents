@@ -9,6 +9,7 @@
 // bảng chính. Máy chủ trung tâm (chia-gop-nguon.ts — …/chia-gop/nap · so-sanh · ghi, 16/11/2026): lúc ghi máy chủ kiểm từng ô, ô người
 // khác vừa sửa trong lúc gộp thì giữ của họ và hiện ở khối cảnh báo sau khi ghi.
 import { computed, ref, watch } from 'vue'
+import { CAO_BANG_BAN_GOP } from '../../kich-thuoc'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { baoLoi, thongBao } from '../../api/thong-bao'
@@ -19,6 +20,8 @@ import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { TepChon } from '../../api/tai-len'
 import Uploader from '../chung/Uploader.vue'
 import { CHUA_SO_SANH, type NguonChiaGop } from './chia-gop-nguon'
+import { nhanLyDoKhongXoaRs, nhanTrangThaiRs } from './ra-soat'
+import { nhanCanhBaoGop, nhanLyDoBoQua, nhanThongBaoGop } from './nhan-gop'
 import { CHINH, chonCua, conThieu, datHetThem, datHetXoa, GOC, layHetTheo, locO, tabDau, themKhong, thieuTheoTab, tomTatGhi, type BanNap, type Chon,
   type DongThem, type DongXoa, type KetQuaNap, type KetQuaSo, type LocO, type OGop, type TabGop } from './chia-gop'
 
@@ -117,7 +120,7 @@ const ghi = useHanhDong(async () => {
     return
   }
   hoiGhi.value = false
-  thongBao(r.thong_bao, 'success', 8)
+  thongBao(nhanThongBaoGop(r.thong_bao), 'success', 8)
   emit('xong')
   if (r.canh_bao.length) {                                // có dòng không xóa được: ở lại cho người dùng đọc
     canhBaoGhi.value = r.canh_bao
@@ -161,7 +164,7 @@ const cotO = computed<Cot<OGop>[]>(() => [
 const COT_THEM = computed<Cot<DongThem>[]>(() => [
   { khoa: 'nguoi', nhan: chu('rsgb.cot_them_o_bang') },
   { khoa: 'ma', nhan: chu('rsgb.cot_ma_ho_so') },
-  { khoa: 'trang_thai', nhan: chu('rsgb.cot_trang_thai') },
+  { khoa: 'trang_thai', nhan: chu('rsgb.cot_trang_thai'), giaTri: t => nhanTrangThaiRs(t.trang_thai) },
   { khoa: 'o', nhan: chu('rsgb.cot_noi_dung_dong'), lop: 'whitespace-normal', giaTri: t => t.o.map(([c, v]) => `${c}: ${v}`).join(' · ') },
   { khoa: 'them', nhan: chu('rsgb.cot_them'), khongSap: true },
 ])
@@ -170,7 +173,7 @@ const COT_XOA = computed<Cot<DongXoa>[]>(() => [
   { khoa: 'id', nhan: chu('rsgb.cot_id_dong') },
   { khoa: 'ten', nhan: chu('rsgb.cot_ho_ten') },
   { khoa: 'nguoi', nhan: chu('rsgb.cot_xoa_o_bang'), giaTri: x => x.nguoi.join(', ') },
-  { khoa: 'ghi_chu', nhan: chu('rsgb.cot_luu_y'), lop: 'whitespace-normal', giaTri: x => x.ly_do || (x.chinh_da_sua ? chu('rsgb.chinh_da_sua') : '') },
+  { khoa: 'ghi_chu', nhan: chu('rsgb.cot_luu_y'), lop: 'whitespace-normal', giaTri: x => (x.ly_do ? nhanLyDoKhongXoaRs(x.ly_do) : '') || (x.chinh_da_sua ? chu('rsgb.chinh_da_sua') : '') },
   { khoa: 'chon', nhan: chu('rsgb.cot_xu_ly'), khongSap: true },
 ])
 const chuTrong = (v: string) => (v === '' ? chu('rsgb.trong') : v)
@@ -182,7 +185,7 @@ const CAO = 'max(var(--gtdd-khoang-220), calc(var(--gtdd-khoang-100-dvh) - var(-
   <UModal v-model:open="mo" fullscreen :title="chu('rsgb.tieu_de', { bang, phien })">
     <template #body>
       <div class="flex flex-col gap-4">
-        <UAlert v-for="(c, i) in canhBaoGhi" :key="`g${i}`" color="warning" variant="subtle" :description="c" />
+        <UAlert v-for="(c, i) in canhBaoGhi" :key="`g${i}`" color="warning" variant="subtle" :description="nhanCanhBaoGop(c)" />
 
         <!-- chưa nạp bảng nào: một nút chọn file, chọn xong là nạp và so luôn -->
         <UEmpty v-if="!nap" :icon="bieuTuong('compare_arrows')" :title="chu('rsgb.chon_bang_tieu_de')"
@@ -209,7 +212,7 @@ const CAO = 'max(var(--gtdd-khoang-220), calc(var(--gtdd-khoang-100-dvh) - var(-
                         @loi="(e: LoiApi) => baoLoi(e)" />
             </div>
             <!-- không chia trang có chủ đích: các bảng trả về của một lần chia (mỗi phần một bảng), cuộn trong khung -->
-            <BangDuLieu :cot="COT_BAN" :dong="nap.ban" :cao="168" :co-trang="0" khong-tim>
+            <BangDuLieu :cot="COT_BAN" :dong="nap.ban" :cao="CAO_BANG_BAN_GOP" :co-trang="0" khong-tim>
               <template #o-ten_tep="{ dong }"><span class="font-medium">{{ dong.ten_tep }}</span></template>
               <template #o-nguoi="{ dong }">
                 <span>{{ dong.nguoi || '—' }}</span>
@@ -222,7 +225,7 @@ const CAO = 'max(var(--gtdd-khoang-220), calc(var(--gtdd-khoang-100-dvh) - var(-
                 <span v-else class="text-[var(--gtdd-chu-phu)]">{{ chu('rsgb.bang_luc_chia') }}</span>
               </template>
             </BangDuLieu>
-            <UAlert v-for="b in nap.bo_qua" :key="b.ten" color="warning" variant="subtle" :description="chu('rsgb.khong_nap', { ten: b.ten, ly_do: b.ly_do })" />
+            <UAlert v-for="b in nap.bo_qua" :key="b.ten" color="warning" variant="subtle" :description="chu('rsgb.khong_nap', { ten: b.ten, ly_do: nhanLyDoBoQua(b.ly_do) })" />
           </div>
 
           <div v-if="!kq && soSanh.dang.value" class="flex flex-col gap-2 py-6">
@@ -232,7 +235,7 @@ const CAO = 'max(var(--gtdd-khoang-220), calc(var(--gtdd-khoang-100-dvh) - var(-
 
           <!-- kết quả so sánh: ba tab -->
           <template v-if="kq">
-            <UAlert v-for="(c, i) in kq.canh_bao" :key="`c${i}`" color="warning" variant="subtle" :description="c" />
+            <UAlert v-for="(c, i) in kq.canh_bao" :key="`c${i}`" color="warning" variant="subtle" :description="nhanCanhBaoGop(c)" />
             <UTabs v-model="tab" :items="TABS" :content="false" variant="link" class="w-full" />
 
             <div v-show="tab === 'o'" class="flex flex-col gap-2">
@@ -306,7 +309,7 @@ const CAO = 'max(var(--gtdd-khoang-220), calc(var(--gtdd-khoang-100-dvh) - var(-
               </div>
               <BangDuLieu :cot="COT_XOA" :dong="kq.xoa" khoa-dong="khoa" :cao="CAO" :trong="chu('rsgb.trong_xoa')">
                 <template #o-ghi_chu="{ dong }">
-                  <span v-if="dong.ly_do" class="text-[var(--gtdd-chu-phu)]">{{ dong.ly_do }}</span>
+                  <span v-if="dong.ly_do" class="text-[var(--gtdd-chu-phu)]">{{ nhanLyDoKhongXoaRs(dong.ly_do) }}</span>
                   <UBadge v-else-if="dong.chinh_da_sua" :label="chu('rsgb.chinh_da_sua')" color="warning" variant="subtle" size="sm" />
                 </template>
                 <template #o-chon="{ dong }">

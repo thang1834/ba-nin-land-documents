@@ -6,7 +6,7 @@ import { LoiApi } from '../../api/client'
 import type { CotLuoi } from './LuoiHoSo.vue'
 import { COT_THUA, type DongBang } from './bang-ho-so'
 import type { Bang } from './nguon'
-import { TRANG_THAI, type DongRs, type NhapForm } from './ra-soat'
+import { nhanLyDoKhongXoaRs, nhanTenCotRs, TRANG_THAI, type DongRs, type NhapForm } from './ra-soat'
 import { chu } from '../../ngon-ngu'
 
 export const COT_TT = '_tt', COT_GC = '_gc'               // cột Trạng thái / Ghi chú người kiểm của lưới
@@ -25,9 +25,9 @@ export function cotLuoiRs(b: Bang, coDongThuong: boolean): CotLuoi[] {
   }
   return [
     ...cot.map((c): CotLuoi => ({
-      khoa: c, nhan: `${c} · ${b.ten_cot[c] ?? c}`, rong: RONG[c] ?? 110, ngay: c === 'D', danNgay: c === 'J', so: COT_SO.includes(c),
+      khoa: c, nhan: `${c} · ${nhanTenCotRs(b.ten_cot[c] ?? c)}`, rong: RONG[c] ?? 110, ngay: c === 'D', danNgay: c === 'J', so: COT_SO.includes(c),
       ghim: c === 'H', luaChon: ds(c),
-      goiY: (COT_THUA as readonly string[]).includes(c) ? chu('rs.cot_thua_goi_y', { cot: c, ten: b.ten_cot[c] ?? c }) : undefined,
+      goiY: (COT_THUA as readonly string[]).includes(c) ? chu('rs.cot_thua_goi_y', { cot: c, ten: nhanTenCotRs(b.ten_cot[c] ?? c) }) : undefined,
     })),
     { khoa: COT_TT, nhan: chu('rs.trang_thai'), rong: 110, luaChon: [...TRANG_THAI], goiY: chu('rs.luu_dat_da_kiem') },
     { khoa: COT_GC, nhan: chu('rs.ghi_chu_nguoi_kiem'), rong: 220 },
@@ -60,7 +60,7 @@ export function oDaSuaLuoi(ds: readonly DongBang[], goc: readonly NhapForm[]): S
  *  dòng máy đọc cuối giữ lại (máy chủ cũng không cho xóa — ui/core/ra_soat.ly_do_khong_xoa). */
 export function chonDongXoa(dongHoSo: readonly DongRs[], ids: readonly string[]): { duoc: DongRs[]; khong: string[] } {
   const ds = dongHoSo.filter(r => ids.includes(r._id))
-  const khong = ds.filter(r => r.ly_do_khong_xoa).map(r => r.ly_do_khong_xoa)
+  const khong = ds.filter(r => r.ly_do_khong_xoa).map(r => nhanLyDoKhongXoaRs(r.ly_do_khong_xoa))
   const duoc = ds.filter(r => !r.ly_do_khong_xoa)
   const may = (r: DongRs) => /#[1-9]\d*$/.test(r._id)
   const mayCon = dongHoSo.filter(r => may(r) && !duoc.includes(r))

@@ -25,11 +25,13 @@ import { trangThai } from '../../api/trang-thai'
 import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { DONG_NGAN } from '../../gioi-han'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import { apForm, chuoiThonCu, dongMoiXa, formThon, luaChonTo, MOI_XA, tenXaThon, thanGui, type DongBang, type FormThon,
   type XaThon } from './bang-thon'
-import type { DiaBan } from './quan-tri'
+import { nhanCanhBaoThon, nhanGhiChuThon, nhanLoiThon, type DiaBan } from './quan-tri'
 import { chuoiDayTo } from './to-ban-do'
+import { TRE_NAP_MS } from '../../thoi-gian'
 
 interface Kiem { loi: string[]; trung: string[]; canh_bao: string[]; ghi_chu: string[] }
 const KIEM_TRONG: Kiem = { loi: [], trung: [], canh_bao: [], ghi_chu: [] }
@@ -123,7 +125,7 @@ watch(f, form => {
     } finally {
       if (so === lan) dangKiem.value = false
     }
-  }, 250)
+  }, TRE_NAP_MS)
 }, { deep: true })
 const luaChon = computed(() => luaChonTo(xaForm.value?.to_chon ?? [], dsForm.value, f.value?.to_ban_do))
 function themTenCu(s: string) {
@@ -238,16 +240,16 @@ const bo = useHanhDong(async () => {
             <UInputMenu v-model="f.to_ban_do" :items="luaChon" multiple create-item :placeholder="chu('qtth.to_ph')" class="w-full" @create="themTo" />
           </UFormField>
           <UFormField :label="chu('qtth.thon_cu')">
-            <UTextarea v-model="f.thon_cu" :rows="2" autoresize placeholder="Triệu: 26-27, 34; Bưởi: 17" class="w-full" />
+            <UTextarea v-model="f.thon_cu" :rows="DONG_NGAN" autoresize :placeholder="chu('qtth.vi_du_thon_cu')" class="w-full" />
           </UFormField>
           <UFormField :label="chu('qtth.ten_cu')">
             <UInputMenu v-model="f.ten_cu" :items="f.ten_cu" multiple create-item :placeholder="chu('qtth.ten_cu_ph')" class="w-full" :aria-label="chu('qtth.ten_cu')" @create="themTenCu" />
           </UFormField>
-          <UAlert v-for="l in kq.loi" :key="l" color="error" variant="subtle" :description="l" />
+          <UAlert v-for="l in kq.loi" :key="l" color="error" variant="subtle" :description="nhanLoiThon(l)" />
           <UAlert v-for="c in kq.canh_bao" :key="c" color="warning" variant="subtle">
-            <template #description><MarkdownNhe :cau="c" /></template>
+            <template #description><MarkdownNhe :cau="nhanCanhBaoThon(c)" /></template>
           </UAlert>
-          <p v-for="g in kq.ghi_chu" :key="g" class="text-xs text-[var(--gtdd-chu-phu)]">{{ g }}</p>
+          <p v-for="g in kq.ghi_chu" :key="g" class="text-xs text-[var(--gtdd-chu-phu)]">{{ nhanGhiChuThon(g) }}</p>
         </div>
       </template>
       <template #footer>
@@ -265,7 +267,7 @@ const bo = useHanhDong(async () => {
         <div v-if="canBo" class="flex flex-col gap-3 text-sm">
           <p>{{ chu('qtth.bo_mo_ta_truoc') }}<strong>{{ canBo.ten }}</strong>{{ chu('qtth.bo_mo_ta_sau', { thon: nhoCua(canBo.dia_ban), xa: canBo.xa }) }}</p>
           <UAlert v-for="c in canhBaoBo" :key="c" color="warning" variant="subtle">
-            <template #description><MarkdownNhe :cau="c" /></template>
+            <template #description><MarkdownNhe :cau="nhanCanhBaoThon(c)" /></template>
           </UAlert>
         </div>
       </template>

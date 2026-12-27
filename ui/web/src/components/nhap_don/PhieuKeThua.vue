@@ -124,8 +124,8 @@ defineExpose({ datLai })
           </div>
           <div class="flex flex-wrap gap-2">
             <UButton :icon="bieuTuong('print')" :label="chu('pkt.in_phieu')" :loading="inPhieu.dang.value" @click="inPhieu.chay()" />
-            <UButton :icon="bieuTuong('description')" label="Word" color="neutral" variant="outline" :loading="tai.dang.value" @click="tai.chay('word')" />
-            <UButton :icon="bieuTuong('picture_as_pdf')" label="PDF" color="neutral" variant="outline" :loading="tai.dang.value" @click="tai.chay('pdf')" />
+            <UButton :icon="bieuTuong('description')" :label="chu('pkt.word')" color="neutral" variant="outline" :loading="tai.dang.value" @click="tai.chay('word')" />
+            <UButton :icon="bieuTuong('picture_as_pdf')" :label="chu('pkt.pdf')" color="neutral" variant="outline" :loading="tai.dang.value" @click="tai.chay('pdf')" />
           </div>
           <!-- khung in ẩn: chỉ để gọi hộp in của trình duyệt với HTML phiếu máy chủ dựng -->
           <div v-if="htmlIn" class="h-0 overflow-hidden" aria-hidden="true">

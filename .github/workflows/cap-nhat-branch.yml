@@ -1,4 +1,8 @@
 # Tự cập nhật branch PR claude/* khi main tiến — Walter chốt 16/12/2026.
+# #1347 (27/12/2026): chỉ cập nhật PR đã xanh Kiểm nhanh (sắp gộp); PR đỏ/
+# đang chạy/chưa có check hoặc gắn nhãn parked thì bỏ qua — cập nhật chúng
+# mỗi lần main tiến chỉ kích hoạt lại Kiểm nhanh + tự động hoá vô ích
+# (cascade quanh PR parked chờ Kiểm tổng/dist cũ).
 # LƯU Ý TOKEN: cập nhật bằng GITHUB_TOKEN mặc định KHÔNG kích hoạt Kiểm nhanh
 # (GitHub chặn vòng lặp workflow). Muốn CI tự chạy lại rồi tu-gop-pr tự gộp,
 # cần secret TU_DONG_HOA_PAT (fine-grained PAT của thang1834, quyền
@@ -12,6 +16,7 @@ permissions:
   contents: write
   pull-requests: write
   issues: write
+  checks: read
 concurrency:
   group: cap-nhat-branch
   cancel-in-progress: false
@@ -32,9 +37,27 @@ jobs:
             const { data: prs } = await github.rest.pulls.list({
               owner, repo, state: 'open', base: 'main', per_page: 50,
             });
+            const NHAN_PARKED = ['parked', 'needs-decision', 'waiting'];
             for (const pr of prs) {
               if (!pr.head.ref.startsWith('claude/') || pr.draft) continue;
               if (pr.user.login !== 'thang1834') continue;
+              if (pr.labels.some(l => NHAN_PARKED.includes(l.name))) {
+                core.info(`PR #${pr.number}: nhãn parked, không tự cập nhật.`);
+                continue;
+              }
+              // Chỉ PR đã xanh Kiểm nhanh trên đúng head mới sắp gộp được;
+              // đỏ/đang chạy/chưa có check thì cập nhật chỉ tốn thêm một
+              // vòng Kiểm nhanh + tự động hoá (#1347, 27/12/2026).
+              const { data: checks } = await github.rest.checks.listForRef({
+                owner, repo, ref: pr.head.sha, per_page: 100,
+              });
+              const cong = checks.check_runs
+                .filter(c => c.name === 'Kiểm nhanh phần thay đổi')
+                .sort((a, b) => b.id - a.id)[0];
+              if (!cong || cong.conclusion !== 'success') {
+                core.info(`PR #${pr.number}: Kiểm nhanh ${cong ? (cong.conclusion || cong.status) : 'chưa có'}, không tự cập nhật.`);
+                continue;
+              }
               const { data: cmp } = await github.rest.repos.compareCommits({
                 owner, repo, base: 'main', head: pr.head.ref,
               });

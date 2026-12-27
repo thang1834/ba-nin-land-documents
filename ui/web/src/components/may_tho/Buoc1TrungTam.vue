@@ -23,12 +23,13 @@
 // Cùng ngày (người dùng: "khi quy chủ trên bản đồ thì cũng ghi vào danh sách phân loại"): Sheet là file Bước 1 PHỦ quy chủ, tự cập nhật
 // 5 phút một lần (trung_tam/phan_loai_sheet.py); nút Chia sẻ (hộp so_theo_doi/ChiaSeSheet.vue); Tải về file đó cũng là bản phủ.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { CAO_LOG_VIEC } from '../../kich-thuoc'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
-import { chu } from '../../ngon-ngu'
+import { chu, dinhDangSo } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chuThonNho } from '../chung/cap-don-vi'
@@ -45,6 +46,7 @@ import { cauLuuDaLam, dsTep, duongPhanLoai, excelTrungTen, kiemBuoc1, chiaSePhan
 import ViecDangChay from './ViecDangChay.vue'
 import ViecMayTho from './ViecMayTho.vue'
 import ChiaSeSheet from '../so_theo_doi/ChiaSeSheet.vue'
+import { TRE_NAP_MS } from '../../thoi-gian'
 
 const props = defineProps<{ diaBanId: number }>()
 
@@ -148,7 +150,7 @@ void nap()
 let henNc: ReturnType<typeof setTimeout> | null = null
 watch(() => ts.value.moi, () => {
   if (henNc) clearTimeout(henNc)
-  henNc = setTimeout(() => { void napNguCanh() }, 250)
+  henNc = setTimeout(() => { void napNguCanh() }, TRE_NAP_MS)
 })
 
 // ---------------------------------------------------------------- kiểm lựa chọn (máy chủ dựng câu lỗi / cảnh báo)
@@ -171,7 +173,7 @@ async function kiemLai() {
 watch(() => [JSON.stringify(thamSo()), lanNap.value, ketQua.value.length], () => {
   canhBaoChay.value = ''
   if (henKiem) clearTimeout(henKiem)
-  henKiem = setTimeout(() => { void kiemLai() }, 250)
+  henKiem = setTimeout(() => { void kiemLai() }, TRE_NAP_MS)
 }, { immediate: true })
 onBeforeUnmount(() => {
   soNc++
@@ -211,7 +213,7 @@ async function luuDanhSachDaLam() {
   loiDaLam.value = ''
   try {
     const r = await luuDaLam(props.diaBanId, tep, ts.value.da_xu_ly_sheet)
-    thongBao(chu('b1tt.da_luu_da_lam', { ten: r.ten, so_ma: r.so_ma.toLocaleString('vi-VN'), so_thua: r.so_thua.toLocaleString('vi-VN') }), 'success')
+    thongBao(chu('b1tt.da_luu_da_lam', { ten: r.ten, so_ma: dinhDangSo(r.so_ma), so_thua: dinhDangSo(r.so_thua) }), 'success')
     await napNguCanh()
     if (ts.value.da_xu_ly === tep && nc.value?.da_lam.co) ts.value.da_xu_ly = DIA_BAN
   } catch (e) {
@@ -397,7 +399,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
         </div>
         <UAlert v-if="loiDaLam" color="error" variant="subtle" :description="loiDaLam" />
         <p v-if="ts.da_xu_ly === DIA_BAN && daLam" class="text-sm text-[var(--gtdd-chu-phu)]">
-          {{ chu('b1tt.ds_da_lam_so', { so_ma: daLam.so_ma.toLocaleString('vi-VN'), so_thua: daLam.so_thua.toLocaleString('vi-VN') }) }}
+          {{ chu('b1tt.ds_da_lam_so', { so_ma: dinhDangSo(daLam.so_ma), so_thua: dinhDangSo(daLam.so_thua) }) }}
         </p>
       </div>
 
@@ -464,7 +466,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
       <template #content>
         <div class="flex flex-col gap-2 pt-2">
           <UAlert v-if="loiNk" color="error" variant="subtle" :description="loiNk" />
-          <LogView :dong="nk.dong" :cao="520" :cho-tai="nk.dong.length > 0" :trong="viecLog ? chu('b1tt.nk_trong_chay') : chu('b1tt.nk_chua_co')"
+          <LogView :dong="nk.dong" :cao="CAO_LOG_VIEC" :cho-tai="nk.dong.length > 0" :trong="viecLog ? chu('b1tt.nk_trong_chay') : chu('b1tt.nk_chua_co')"
                    :tai-ve="() => luuNhatKy(nk.dong, `buoc_1_${viecLog?.id ?? ''}.txt`)" />
         </div>
       </template>

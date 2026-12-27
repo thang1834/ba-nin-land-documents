@@ -34,6 +34,7 @@
 // 18/11/2026: tờ / thửa đang chọn nằm trên địa chỉ (?to=<số tờ>&thua=<mã tờ-thửa>) — F5 hay mở địa chỉ chép được là mở lại tờ đó, chọn
 // + phóng tới thửa đó (như bấm ở Cần quy chủ). Số tờ theo cách xem đang chọn; tờ không có trong danh sách thì bỏ qua (về tờ đã nhớ).
 import { computed, inject, markRaw, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { CAO_BAN_DO } from '../kich-thuoc'
 import { routerKey } from 'vue-router'
 import { LoiApi } from '../api/client'
 import { useDiaBanTt } from '../api/dia-ban-tt'
@@ -52,6 +53,7 @@ import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import { xuDongCuaThua, type DuLieuTo, type ThuocTinh, type ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 import { cungQuery } from '../components/chung/nho-phien'
 import { chu } from '../ngon-ngu'
+import { TRE_GOM_SU_KIEN_MS } from '../thoi-gian'
 
 const KHONG = '__khong__'
 const NHO = 'gtdd_ban_do_trang'          // cách xem / tờ / bộ so sánh / tất cả tờ đang xem, nhớ trong phiên trình duyệt theo địa bàn
@@ -381,7 +383,7 @@ function nhanQuyChu(ma: string) {
     const ds = [...choQc]
     choQc = new Set()
     void vaQuyChu(ds)
-  }, 500)
+  }, TRE_GOM_SU_KIEN_MS)
 }
 async function vaQuyChu(ds: string[]) {
   const d = duLieu.value
@@ -520,7 +522,7 @@ const chuaCo = computed(() => {
               <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="l" />
               <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="l" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
-              <MapView v-else ref="ban" :du-lieu="duLieu" :cao="560" :dang-nap="dangTo ? chu('bdo.dang_doc_to', { to }) : ''" :tat-ca-to="toTatCa"
+              <MapView v-else ref="ban" :du-lieu="duLieu" :cao="CAO_BAN_DO" :dang-nap="dangTo ? chu('bdo.dang_doc_to', { to }) : ''" :tat-ca-to="toTatCa"
                        :tim-chu="timChu" :ten-dia-ban="tenDiaBan" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" @mo-thua="moThua" />
             </div>
             <div class="bdk-cot-phai flex min-w-0 flex-col gap-3 lg:col-span-3 lg:max-h-[var(--gtdd-cot-phai-ban-do-cao-toi-da)] lg:overflow-y-auto lg:pr-1">

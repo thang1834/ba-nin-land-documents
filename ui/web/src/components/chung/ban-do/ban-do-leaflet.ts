@@ -18,7 +18,10 @@ import {
 } from '../../../mau-du-lieu'
 import { chuTrenMau } from '../mau-chip'
 import { chu, type KhoaChu } from '../../../ngon-ngu'
+import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './nhan-trang-thai'
 import { watch } from 'vue'
+import { TRE_CAP_NHAT_BAN_DO_MS, TRE_HIEN_DANG_NAP_MS, TRE_QUET_BAN_DO_MS, TRE_TIM_TEN_MS } from '../../../thoi-gian'
+import { TI_LE_DIEM_ANH_TOI_DA, VUOT_SO_SANH_TOI_DA, VUOT_SO_SANH_TOI_THIEU } from '../../../kich-thuoc'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- thuộc tính thửa GeoJSON và đối tượng Leaflet không có kiểu đủ trường */
 export type ThuocTinh = Record<string, any>
@@ -96,7 +99,45 @@ const LECH_TEN_CHU = 7
 const LE_NHAN_TO = 7
 const CAO_NHAN = 18
 const BO_GOC_NHAN_TO = 8
-const CO_CHU_XU_DONG = 12
+export const CO_CHU_XU_DONG = 12
+// Kiểu nét / hình học nhãn Leaflet đợt 68 (#1049): Leaflet nhận số trực tiếp (không đọc var() CSS)
+// nên độ dày viền, độ mờ tô, nét đứt, ô nhãn, tầng pane và lề khung nhìn là hằng số JS đúng giá
+// trị cũ, dùng chung với bản in (in-to.ts nhân hệ số nét in). Màu đã ở mau-du-lieu.ts (đợt 43).
+export const DO_VIEN_THUA = 1.5
+export const DO_VIEN_CHE_DO_VIEN = 2.5
+export const DO_VIEN_TDP_KHAC = 1
+export const DO_VIEN_BO_PHU = 2.2
+export const DO_VIEN_NOI_BAT = 4
+export const DO_VIEN_TAT_CA_MANH = 0.6
+export const DO_VIEN_RANH_XU_DONG = 1
+export const MO_TO_TDP_KHAC = 0.12
+export const MO_TDP_KHAC = 0.04
+export const MO_TO_MAU = 0.35
+export const MO_CHE_DO_VIEN = 0.08
+export const MO_MAC_DINH = 0.05
+export const MO_BO_PHU_GAT = 0.18
+export const MO_NOI_BAT = 0.3
+export const MO_TANG_TAT_CA = 0.4
+export const NET_DUT_DA_CAP_NHAT = '6 4'
+export const NET_DUT_BO_PHU = '9 5'
+export const DUT_RANH_XU_DONG: [number, number] = [4, 3]
+export const O_NHAN_THUA: [number, number] = [120, 28]
+export const CAO_DONG_NHAN_THUA = 7
+export const O_NHAN_XU_DONG: [number, number] = [160, 20]
+export const O_NHAN_TO: [number, number] = [72, 20]
+export const CO_CHU_NHAN_THUA = 11
+export const BONG_CHU_NHAN = 3
+const LECH_NHAN_PHU = -12
+const TANG_PANE_TAT_CA = '402'
+const TANG_PANE_PHU = '405'
+const TANG_PANE_CHINH = '410'
+const LE_KHUNG_TO = 20
+const LE_KHUNG_THUA = 40
+const Z_TOI_DA_THUA = 20
+// Mức phóng bản đồ đợt 70 (#1049): Leaflet nhận số trực tiếp nên mức phóng mặc định / tối đa
+// (bản đồ + lớp nền) và mức phóng tối thiểu khi nhảy tới xứ đồng là hằng số JS đúng giá trị cũ.
+const Z_MAC_DINH = 17
+export const Z_TOI_DA = 22
 const TI_LE_RONG_XU_DONG = 0.6
 const LE_XU_DONG = 8
 // nguon: dòng ghi nguồn bắt buộc của lớp nền (chính sách ảnh nền OSM) — hiện ở góc dưới phải khi đang dùng nền đó.
@@ -254,9 +295,9 @@ export function moTa(p: ThuocTinh, tenBo: string, bo: DuLieuTo['bo'], xuDong = '
   return '<b>' + chu('bdo.thua_to', { thua: esc(p.so_thua || '?'), to: esc(p.to) }) + '</b>' + (tenBo ? ' · <span style="color:' + esc(bo.phu ? bo.phu.mau : MAU_BO_PHU_THIEU) + '">' + esc(tenBo) + '</span>' : '')
     + '<br>' + esc(p.chu || chu('bdo.chua_co_chu')) + '<br>' + esc(p.loai_dat || '') + ' ' + esc(p.dien_tich || p.dien_tich_tinh || '') + ' m²'
     + (xuDong ? '<br>' + chu('bdo.xu_dong_ten', { ten: esc(xuDong) }) : '')
-    + (p.trang_thai_don ? '<br>' + chu('bdo.don_trang_thai', { trang_thai: esc(p.trang_thai_don) }) + (p.in_lai ? ' · ' + esc(p.in_lai) : '') : '')
+    + (p.trang_thai_don ? '<br>' + chu('bdo.don_trang_thai', { trang_thai: esc(nhanTrangThaiDon(p.trang_thai_don)) }) + (p.in_lai ? ' · ' + esc(nhanInLai(p.in_lai)) : '') : '')
     + (tenBo ? (p.doi_ung ? (p.khac ? '<br>' + chu('bdo.khac_bo', { bo: esc(bo.chinh.ten), khac: esc(p.khac) }) : '<br>' + chu('bdo.giong_bo', { bo: esc(bo.chinh.ten) })) : '<br>' + chu('bdo.khong_co_o_bo', { bo: esc(bo.chinh.ten) }))
-      : ' · ' + esc(p.trang_thai) + (p.tdp ? ' · TDP ' + esc(p.tdp) : '') + (p.da_cap_nhat ? ' · ' + chu('bdo.da_cap_nhat', { luc: esc(p.cap_nhat_luc) }) : '')
+      : ' · ' + esc(nhanTrangThaiThua(p.trang_thai)) + (p.tdp ? ' · TDP ' + esc(p.tdp) : '') + (p.da_cap_nhat ? ' · ' + chu('bdo.da_cap_nhat', { luc: esc(p.cap_nhat_luc) }) : '')
         + (bo.phu ? (p.doi_ung ? (p.khac ? '<br>' + chu('bdo.khac_bo', { bo: esc(bo.phu.ten), khac: esc(p.khac) }) : '') : '<br>' + chu('bdo.khong_co_o_bo', { bo: esc(bo.phu.ten) })) : ''))
 }
 
@@ -282,7 +323,7 @@ export interface BanDo {
 }
 
 export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
-  const map = L.map(el, { center: [21.27, 106.1], zoom: 17, maxZoom: 22, attributionControl: false, zoomControl: false })
+  const map = L.map(el, { center: [21.27, 106.1], zoom: Z_MAC_DINH, maxZoom: Z_TOI_DA, attributionControl: false, zoomControl: false })
   let D: DuLieuTo | null = null
   let BOI: DuLieuTo['bo'] = { chinh: { ma: '', ten: '', mau: MAU_BO_CHINH }, phu: null }
   let MAU: Record<string, string> = {}
@@ -301,29 +342,29 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     if (lopNen) { map.removeLayer(lopNen); lopNen = null }
     const n = NEN.find(x => x.ten === CAI.nen) || NEN[0]!
     if (n.nguon) ghiNguon.addTo(map); else ghiNguon.remove()
-    if (n.url) lopNen = L.tileLayer(n.url, { maxZoom: 22, maxNativeZoom: n.native, referrerPolicy: n.gui_goc ? GUI_GOC : false, attribution: n.nguon, className: 'lop-nen-ban-do' })
+    if (n.url) lopNen = L.tileLayer(n.url, { maxZoom: Z_TOI_DA, maxNativeZoom: n.native, referrerPolicy: n.gui_goc ? GUI_GOC : false, attribution: n.nguon, className: 'lop-nen-ban-do' })
       .addTo(map)
     veLai()
   }
 
   // ---- pane + renderer riêng cho từng bộ (để bật/tắt và gạt so sánh cắt được); lớp tất cả tờ nằm dưới cùng
-  map.createPane('pTatCa').style.zIndex = '402'
-  map.createPane('pPhu').style.zIndex = '405'
-  map.createPane('pChinh').style.zIndex = '410'
+  map.createPane('pTatCa').style.zIndex = TANG_PANE_TAT_CA
+  map.createPane('pPhu').style.zIndex = TANG_PANE_PHU
+  map.createPane('pChinh').style.zIndex = TANG_PANE_CHINH
   const rPhu = L.svg({ pane: 'pPhu' }), rChinh = L.svg({ pane: 'pChinh' })
   let chon: any = null, diemBam: L.LatLng | null = null, noiBat: any = null
   const nhanLop = L.layerGroup().addTo(map), nhanLopPhu = L.layerGroup().addTo(map)
   const xuDongLop = L.layerGroup().addTo(map)   // nhãn + ranh xứ đồng: lớp riêng không tương tác, vẽ lại cùng veLai
   function kieu(f: any): L.PathOptions {
-    const vt = nenToi(), p = f.properties, m = p.mau, d = p.da_cap_nhat ? '6 4' : undefined   // nét đứt = đã cập nhật từ bản đồ
-    if (p.trang_thai === 'TDP khác') return { color: vt ? MAU_TDP_KHAC_TOI : MAU_TDP_KHAC, weight: 1, fillColor: m, fillOpacity: CAI.mau === 'to' ? 0.12 : 0.04, dashArray: undefined }
-    if (CAI.mau === 'to') return { color: vt ? MAU_VIEN_THUA_TOI : MAU_VIEN_THUA, weight: 1.5, fillColor: m, fillOpacity: 0.35, dashArray: d }
-    if (CAI.mau === 'vien') return { color: m, weight: 2.5, fillColor: m, fillOpacity: 0.08, dashArray: d }
-    return { color: vt ? MAU_VIEN_THUA_TOI : MAU_VIEN_THUA, weight: 1.5, fillColor: MAU_VIEN_THUA_TOI, fillOpacity: 0.05, dashArray: d }
+    const vt = nenToi(), p = f.properties, m = p.mau, d = p.da_cap_nhat ? NET_DUT_DA_CAP_NHAT : undefined   // nét đứt = đã cập nhật từ bản đồ
+    if (p.trang_thai === 'TDP khác') return { color: vt ? MAU_TDP_KHAC_TOI : MAU_TDP_KHAC, weight: DO_VIEN_TDP_KHAC, fillColor: m, fillOpacity: CAI.mau === 'to' ? MO_TO_TDP_KHAC : MO_TDP_KHAC, dashArray: undefined }
+    if (CAI.mau === 'to') return { color: vt ? MAU_VIEN_THUA_TOI : MAU_VIEN_THUA, weight: DO_VIEN_THUA, fillColor: m, fillOpacity: MO_TO_MAU, dashArray: d }
+    if (CAI.mau === 'vien') return { color: m, weight: DO_VIEN_CHE_DO_VIEN, fillColor: m, fillOpacity: MO_CHE_DO_VIEN, dashArray: d }
+    return { color: vt ? MAU_VIEN_THUA_TOI : MAU_VIEN_THUA, weight: DO_VIEN_THUA, fillColor: MAU_VIEN_THUA_TOI, fillOpacity: MO_MAC_DINH, dashArray: d }
   }
   function kieuPhu(): L.PathOptions {
     const c = BOI.phu ? BOI.phu.mau : MAU_BO_PHU_MAC_DINH
-    return { color: c, weight: 2.2, dashArray: '9 5', fillColor: c, fillOpacity: CAI.swipe ? 0.18 : 0, fill: true }
+    return { color: c, weight: DO_VIEN_BO_PHU, dashArray: NET_DUT_BO_PHU, fillColor: c, fillOpacity: CAI.swipe ? MO_BO_PHU_GAT : 0, fill: true }
   }
   let lopPhu: L.GeoJSON = L.geoJSON(undefined, { pane: 'pPhu', renderer: rPhu } as any).addTo(map)
   let lop: L.GeoJSON = L.geoJSON(undefined, { pane: 'pChinh', renderer: rChinh } as any).addTo(map)
@@ -336,7 +377,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       pane: 'pPhu', renderer: rPhu, style: kieuPhu,
       onEachFeature: (f: any, l: any) => {
         l.bindTooltip(moTa(f.properties, BOI.phu ? BOI.phu.ten : '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
-        l.on('mouseover', () => l.setStyle({ weight: 4 }))
+        l.on('mouseover', () => l.setStyle({ weight: DO_VIEN_NOI_BAT }))
         l.on('mouseout', () => l.setStyle(kieuPhu()))
         l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'phu') })
       },
@@ -345,7 +386,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       pane: 'pChinh', renderer: rChinh, style: kieuChinh,
       onEachFeature: (f: any, l: any) => {
         l.bindTooltip(moTa(f.properties, '', BOI, xuDongCuaThua(f.properties, D?.xu_dong || [])), { sticky: true })
-        l.on('mouseover', () => { if (l !== noiBat) l.setStyle({ stroke: true, weight: 4, color: MAU_RE }) })
+        l.on('mouseover', () => { if (l !== noiBat) l.setStyle({ stroke: true, weight: DO_VIEN_NOI_BAT, color: MAU_RE }) })
         l.on('mouseout', () => { if (l !== noiBat) l.setStyle(kieuChinh(l.feature)) })
         l.on('click', () => { chon = l; hienCotKhiBam(); goi.chonThua(f.properties, 'chinh') })
       },
@@ -359,7 +400,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   function hienThiPhu(l: any) { return !!BOI.phu && CAI.lop.phu && !(CAI.chiKhac && !khac(l.feature.properties)) }
   function nhan(p: ThuocTinh, mau: string, bong: string, lech: number, dong: string[]) {
     return L.marker([p.tam_lat, p.tam_lon], { interactive: false, keyboard: false, icon: L.divIcon({
-      className: 'nhan-thua', iconSize: [120, 28], iconAnchor: [60, 7 * dong.length - lech],
+      className: 'nhan-thua', iconSize: O_NHAN_THUA, iconAnchor: [O_NHAN_THUA[0] / 2, CAO_DONG_NHAN_THUA * dong.length - lech],
       html: '<div style="color:' + esc(mau) + ';text-shadow:0 0 var(--gtdd-khoang-3) ' + esc(bong) + '">' + dong.join('<br>') + '</div>',   // dong đã esc
     }) })
   }
@@ -378,13 +419,13 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     const ds = D.xu_dong || []
     for (const e of ds) {
       if (e.ranh && e.ranh.length >= 3) {
-        L.polygon(e.ranh.map(p => [p[1], p[0]] as [number, number]), { interactive: false, color: MAU_RANH_XU_DONG, weight: 1, dashArray: '4 3', fill: false }).addTo(xuDongLop)
+        L.polygon(e.ranh.map(p => [p[1], p[0]] as [number, number]), { interactive: false, color: MAU_RANH_XU_DONG, weight: DO_VIEN_RANH_XU_DONG, dashArray: DUT_RANH_XU_DONG.join(' '), fill: false }).addTo(xuDongLop)
       }
     }
     const diem = ds.map(e => { const p = map.latLngToContainerPoint([e.tam[1], e.tam[0]]); return { e, ten: e.ten, x: p.x, y: p.y } })
-    for (const { e } of locNhanXuDong(diem, 12)) {
+    for (const { e } of locNhanXuDong(diem, CO_CHU_XU_DONG)) {
       L.marker([e.tam[1], e.tam[0]], { interactive: false, keyboard: false, icon: L.divIcon({
-        className: 'nhan-xu-dong', iconSize: [160, 20], iconAnchor: [80, 10],
+        className: 'nhan-xu-dong', iconSize: O_NHAN_XU_DONG, iconAnchor: [O_NHAN_XU_DONG[0] / 2, O_NHAN_XU_DONG[1] / 2],
         html: '<div style="color:' + esc(mau) + ';text-shadow:0 0 var(--gtdd-khoang-3) ' + esc(bong) + '">' + esc(e.ten) + '</div>',
       }) }).addTo(xuDongLop)
     }
@@ -404,7 +445,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       if (BOI.phu && khac(p)) demKhac++
       if (hienThi(l)) {
         if (!map.hasLayer(l)) l.addTo(map)
-        l.setStyle(l === noiBat ? { stroke: true, color: MAU_NOI_BAT, weight: 4, fillColor: MAU_NOI_BAT, fillOpacity: 0.3 } : kieuChinh(l.feature))
+        l.setStyle(l === noiBat ? { stroke: true, color: MAU_NOI_BAT, weight: DO_VIEN_NOI_BAT, fillColor: MAU_NOI_BAT, fillOpacity: MO_NOI_BAT } : kieuChinh(l.feature))
         const dong = coNhan ? dongNhan(p) : []
         if (dong.length) nhan(p, vt ? MAU_TRANG : MAU_DEN, vt ? MAU_DEN : MAU_TRANG, 0, dong).addTo(nhanLop)
       } else if (map.hasLayer(l)) map.removeLayer(l)
@@ -415,7 +456,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       if (hienThiPhu(l)) {
         if (!map.hasLayer(l)) l.addTo(map)
         l.setStyle(kieuPhu())
-        if (coNhan && CAI.nhanPhu && p.so_thua !== '' && p.so_thua !== null) nhan(p, BOI.phu!.mau, vt ? MAU_DEN : MAU_TRANG, -12, [esc(p.so_thua)]).addTo(nhanLopPhu)
+        if (coNhan && CAI.nhanPhu && p.so_thua !== '' && p.so_thua !== null) nhan(p, BOI.phu!.mau, vt ? MAU_DEN : MAU_TRANG, LECH_NHAN_PHU, [esc(p.so_thua)]).addTo(nhanLopPhu)
       } else if (map.hasLayer(l)) map.removeLayer(l)
     })
     const cg = el.querySelector<HTMLElement>('.bdk-chugiai')
@@ -425,7 +466,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         if (tt === 'Đã xác minh' || tt === 'TDP khác') return        // chú giải không hiện 2 trạng thái này (12/12/2026, theo yêu cầu)
         const s = document.createElement('span')
         s.className = 'chip' + (CAI.an.indexOf(tt) >= 0 ? ' an' : ''); s.style.background = MAU[tt]!; s.style.color = chuTrenMau(MAU[tt]!)
-        s.textContent = tt + ': ' + (dem[tt] || 0); s.title = chu('bdo.bam_an_hien')
+        s.textContent = nhanTrangThaiThua(tt) + ': ' + (dem[tt] || 0); s.title = chu('bdo.bam_an_hien')
         s.onclick = () => { const i = CAI.an.indexOf(tt); if (i >= 0) CAI.an.splice(i, 1); else CAI.an.push(tt); ghi(); veLai() }
         cg.appendChild(s)
       })
@@ -436,13 +477,13 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       const k = L.latLngBounds(D.khung), [w, h] = pxKhung(k)
       if (w >= O_SO_TO[0] && h >= O_SO_TO[1]) {
         L.marker(cacTo.get(toMo)?.tam ?? k.getCenter(), { interactive: false, keyboard: false, icon: L.divIcon({
-          className: 'nhan-to', iconSize: [72, 20], iconAnchor: [36, 10], html: '<span>' + esc(chu('bdo.to_so', { to: D.to })) + '</span>' }) }).addTo(nhanLop)
+          className: 'nhan-to', iconSize: O_NHAN_TO, iconAnchor: [O_NHAN_TO[0] / 2, O_NHAN_TO[1] / 2], html: '<span>' + esc(chu('bdo.to_so', { to: D.to })) + '</span>' }) }).addTo(nhanLop)
       }
     }
     const dk = el.querySelector('.lop-demkhac'); if (dk) dk.textContent = String(demKhac)
     capNhatSwipe()
   }
-  function veTo() { if (D?.khung) map.fitBounds(D.khung, { padding: [20, 20] }) }
+  function veTo() { if (D?.khung) map.fitBounds(D.khung, { padding: [LE_KHUNG_TO, LE_KHUNG_TO] }) }
   function timThua(soVao: string) {
     const tb = el.querySelector<HTMLElement>('.bdk-tb')!
     let so = (soVao || '').trim()
@@ -459,12 +500,12 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     if (!tim) {
       let timP: any = null
       lopPhu.eachLayer((l: any) => { if (!timP && hienThiPhu(l) && String(l.feature.properties.so_thua) === so) timP = l })
-      if (timP) { map.fitBounds(timP.getBounds(), { padding: [40, 40], maxZoom: 20 }); tb.textContent = chu('bdo.thua_chi_co_o', { thua: so, bo: BOI.phu!.ten }); return }
+      if (timP) { map.fitBounds(timP.getBounds(), { padding: [LE_KHUNG_THUA, LE_KHUNG_THUA], maxZoom: Z_TOI_DA_THUA }); tb.textContent = chu('bdo.thua_chi_co_o', { thua: so, bo: BOI.phu!.ten }); return }
       tb.textContent = chu('bdo.khong_thay_thua', { thua: so }); return
     }
-    noiBat = tim; tim.setStyle({ stroke: true, color: MAU_NOI_BAT, weight: 4, fillColor: MAU_NOI_BAT, fillOpacity: 0.3 }); tim.bringToFront()
-    map.fitBounds(tim.getBounds(), { padding: [40, 40], maxZoom: 20 })
-    const p = tim.feature.properties; tb.textContent = chu('bdo.thua_chu_tt', { thua: so, chu: p.chu || chu('bdo.chua_co_chu'), trang_thai: p.trang_thai })
+    noiBat = tim; tim.setStyle({ stroke: true, color: MAU_NOI_BAT, weight: DO_VIEN_NOI_BAT, fillColor: MAU_NOI_BAT, fillOpacity: MO_NOI_BAT }); tim.bringToFront()
+    map.fitBounds(tim.getBounds(), { padding: [LE_KHUNG_THUA, LE_KHUNG_THUA], maxZoom: Z_TOI_DA_THUA })
+    const p = tim.feature.properties; tb.textContent = chu('bdo.thua_chu_tt', { thua: so, chu: p.chu || chu('bdo.chua_co_chu'), trang_thai: nhanTrangThaiThua(p.trang_thai) })
   }
 
   // ---- lớp TẤT CẢ TỜ (ô Phạm vi Cả xã / thôn ở cột phải): mọi tờ của cách xem đang chọn, nằm dưới tờ đang mở (bản của tờ đang mở ở
@@ -500,8 +541,8 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
    *  hơn, không viền — viền trắng phủ kín màu, và viền hàng trăm nghìn cạnh là phần vẽ đắt nhất. */
   function kieuTc(f: any): L.PathOptions {
     const k = kieu(f), b = bacVien()
-    return b === 2 ? { ...k, stroke: true } : b === 1 ? { ...k, stroke: true, weight: 0.6 }
-      : { ...k, stroke: false, fillOpacity: Math.min(1, (k.fillOpacity ?? 0) + 0.4) }
+    return b === 2 ? { ...k, stroke: true } : b === 1 ? { ...k, stroke: true, weight: DO_VIEN_TAT_CA_MANH }
+      : { ...k, stroke: false, fillOpacity: Math.min(1, (k.fillOpacity ?? 0) + MO_TANG_TAT_CA) }
   }
   /** Kiểu thửa của tờ đang mở: tất cả tờ đang bật thì viền theo mức phóng như lớp kia (nhìn cả xã tờ đang mở không thành ô trắng). */
   function kieuChinh(f: any): L.PathOptions { return cacTo.size ? kieuTc(f) : { ...kieu(f), stroke: true } }
@@ -585,7 +626,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       veTc()
     },
   }))({ pane: 'pTatCa' })
-  const tiLeTc = () => Math.min(window.devicePixelRatio || 1, 2)
+  const tiLeTc = () => Math.min(window.devicePixelRatio || 1, TI_LE_DIEM_ANH_TOI_DA)
   function xinVeTc() { if (!henVeTc) henVeTc = requestAnimationFrame(() => { henVeTc = 0; veTc() }) }
   function chuTc(ctx: CanvasRenderingContext2D, chu: string, x: number, y: number) { ctx.strokeText(chu, x, y); ctx.fillText(chu, x, y) }
   function veTc() {
@@ -699,7 +740,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     return !!dich?.closest?.('.leaflet-interactive, .leaflet-control')
   }
   // viền vàng của thửa đang rê: một đa giác SVG riêng (pane bộ phụ — trên canvas) nên rê chuột không phải vẽ lại cả canvas
-  const vienRo = L.polygon([], { renderer: L.svg({ pane: 'pPhu' }), pane: 'pPhu', interactive: false, fill: false, color: MAU_RE, weight: 4 } as any)
+  const vienRo = L.polygon([], { renderer: L.svg({ pane: 'pPhu' }), pane: 'pPhu', interactive: false, fill: false, color: MAU_RE, weight: DO_VIEN_NOI_BAT } as any)
   function boRo() {
     if (roTc) { roTc = null; el.style.cursor = ''; map.removeLayer(vienRo) }
     map.closeTooltip(chuThichTc)
@@ -752,7 +793,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   let keo = false
   function datSwipe(ev: any) {
     const c = map.getContainer(), mc = c.getBoundingClientRect(), x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - mc.left
-    CAI.swipeX = Math.min(98, Math.max(2, x / mc.width * 100)); capNhatSwipe()
+    CAI.swipeX = Math.min(VUOT_SO_SANH_TOI_DA, Math.max(VUOT_SO_SANH_TOI_THIEU, x / mc.width * 100)); capNhatSwipe()
   }
   const diChuot = (ev: any) => { if (keo) datSwipe(ev) }
   const thaChuot = () => { if (keo) { keo = false; map.dragging.enable(); ghi() } }
@@ -926,7 +967,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       })
       if (tot) muc = tot.getBounds()
     }
-    if (muc) map.fitBounds(muc, { padding: [40, 40], maxZoom: 20 })
+    if (muc) map.fitBounds(muc, { padding: [LE_KHUNG_THUA, LE_KHUNG_THUA], maxZoom: Z_TOI_DA_THUA })
   }
   const Nut = L.Control.extend({
     options: { position: 'topleft' },
@@ -962,7 +1003,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     nutBar.full?.classList.toggle('bat', !!bat)
     nutBar.cot?.classList.toggle('bat', !!(bat && CAI.cot))
     goi.full(!!bat, !!(bat && CAI.cot))
-    setTimeout(() => { map.invalidateSize(); capNhatSwipe() }, 50)
+    setTimeout(() => { map.invalidateSize(); capNhatSwipe() }, TRE_CAP_NHAT_BAN_DO_MS)
   }
 
   // ---- phím tắt (chỉ khi bản đồ đang hiện và không gõ trong ô nhập)
@@ -1056,7 +1097,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     tb.textContent = ''
     if (xd) {
       if (!CAI.xuDong) { CAI.xuDong = true; cbXuDong.checked = true; ghi() }
-      if (D && String(D.to) === to) { veLai(); map.setView([xd.tam[1], xd.tam[0]], Math.max(map.getZoom(), 17)) }
+      if (D && String(D.to) === to) { veLai(); map.setView([xd.tam[1], xd.tam[0]], Math.max(map.getZoom(), Z_MAC_DINH)) }
       else { xdCho = { to, tam: xd.tam }; goi.doiTo(to) }
       return
     }
@@ -1087,7 +1128,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     if (laTimTen(oTim.value)) { if (!dsDiv.hidden && dongChon >= 0) chonDong(dongChon); else void timTen(oTim.value) } else { anDs(); timThua(oTim.value) }
   }
   oTim.oninput = () => {
-    if (laTimTen(oTim.value)) { window.clearTimeout(henTen); const q = oTim.value; henTen = window.setTimeout(() => { if (q.trim().length >= 2) void timTen(q) }, 350); return }
+    if (laTimTen(oTim.value)) { window.clearTimeout(henTen); const q = oTim.value; henTen = window.setTimeout(() => { if (q.trim().length >= 2) void timTen(q) }, TRE_TIM_TEN_MS); return }
     anDs()
     if (!oTim.value) timThua('')
   }
@@ -1115,7 +1156,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       if (CAI.timSau && toMoi) {                                   // vừa đổi tờ từ ô tìm "tờ_thửa" → tìm tiếp thửa đó
         const ts = CAI.timSau; delete CAI.timSau; ghi(); datO(d.to + '_' + ts); timThua(ts)
       } else if (xdCho && String(xdCho.to) === String(d.to)) {
-        const tam = xdCho.tam; xdCho = null; map.setView([tam[1], tam[0]], Math.max(map.getZoom(), 17))
+        const tam = xdCho.tam; xdCho = null; map.setView([tam[1], tam[0]], Math.max(map.getZoom(), Z_MAC_DINH))
       } else if (timCho && String(timCho.to) === String(d.to)) {
         const t = timCho.thua; timCho = null; datO(d.to + '_' + t); timThua(t)
       } else if (toMoi) {
@@ -1125,7 +1166,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         else veTo()
       }
     })
-    setTimeout(capNhatSwipe, 300)
+    setTimeout(capNhatSwipe, TRE_QUET_BAN_DO_MS)
   }
 
   // ---- dòng "Đang đọc tờ…" giữa khung: lần mở đầu sau khi khởi động máy chủ phải đọc file phân loại Bước 1 (vài giây), nền chỉ gắn khi
@@ -1160,13 +1201,13 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       if (daTuongTac) return
       const b = L.latLngBounds([])
       cacTo.forEach(v => { if (v.khung.isValid()) b.extend(v.khung) })
-      if (b.isValid()) veKhiCoCo(() => map.fitBounds(b, { padding: [20, 20] }))
+      if (b.isValid()) veKhiCoCo(() => map.fitBounds(b, { padding: [LE_KHUNG_TO, LE_KHUNG_TO] }))
     },
     datDangNap(cau) {
       window.clearTimeout(henNap)
       dangNap.textContent = cau
       if (!cau) dangNap.hidden = true
-      else henNap = window.setTimeout(() => { dangNap.hidden = false }, 300)
+      else henNap = window.setTimeout(() => { dangNap.hidden = false }, TRE_HIEN_DANG_NAP_MS)
     },
     timKhiMo(to, thua) {
       if (D && String(D.to) === String(to)) veKhiCoCo(() => { datO(to + '_' + thua); timThua(thua) }); else timCho = { to, thua }

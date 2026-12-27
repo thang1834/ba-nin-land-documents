@@ -12,8 +12,10 @@ import { trangThai } from '../../api/trang-thai'
 import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { DAI_MA_DVHC } from '../../gioi-han'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
-import { duongMuc, tenTinh, type TinhTq } from './quan-tri'
+import { duongMuc, nhanChuThichThemDiaBan, nhanLoiThemDiaBan, nhanNutThemDiaBan, tenTinh, type TinhTq } from './quan-tri'
+import { TRE_NAP_MS } from '../../thoi-gian'
 
 interface KiemTen {
   tinh: string; phuong: string; loi: string[]; ma: string; du: boolean; da_co: boolean
@@ -47,7 +49,7 @@ async function kiem() {
 }
 watch([tinhMa, phuong, maXa], () => {
   if (hen) clearTimeout(hen)
-  hen = setTimeout(() => { void kiem() }, 250)
+  hen = setTimeout(() => { void kiem() }, TRE_NAP_MS)
 })
 watch(mo, m => {
   if (!m) return
@@ -82,24 +84,24 @@ const tao = useHanhDong(async () => {
         <UFormField :label="chu('tdb.tinh')">
           <USelect v-model="tinhMa" :items="lcTinh" :placeholder="chu('tdb.chon_tinh')" :disabled="!dsTinh.length" class="w-full" />
         </UFormField>
-        <UFormField :label="chu('tdb.xa')"><UInput v-model="phuong" placeholder="Việt Yên" class="w-full" /></UFormField>
+        <UFormField :label="chu('tdb.xa')"><UInput v-model="phuong" :placeholder="chu('tdb.vi_du_xa')" class="w-full" /></UFormField>
         <UFormField :label="chu('tdb.ma_dvhc')">
-          <UInput v-model="maXa" :maxlength="5" :placeholder="chu('tdb.ma_dvhc_ph')" class="w-full" />
+          <UInput v-model="maXa" :maxlength="DAI_MA_DVHC" :placeholder="chu('tdb.ma_dvhc_ph')" class="w-full" />
         </UFormField>
         <template v-if="coChu">
-          <UAlert v-for="l in kq?.loi ?? []" :key="l" color="error" variant="subtle" :description="l" />
+          <UAlert v-for="l in kq?.loi ?? []" :key="l" color="error" variant="subtle" :description="nhanLoiThemDiaBan(l)" />
         </template>
         <UAlert v-if="loiKiem" color="error" variant="subtle" :description="loiKiem" />
 
         <template v-if="kq">
-          <p v-if="kq.du" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="kq.chu_thich" /></p>
+          <p v-if="kq.du" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="nhanChuThichThemDiaBan(kq.chu_thich)" /></p>
           <UAlert v-for="c in kq.ghi_de ?? []" :key="c" color="warning" variant="subtle" :description="c" />
         </template>
       </div>
     </template>
     <template #footer>
       <div class="flex w-full gap-2">
-        <UButton :label="!kq?.nut || kq.nut === 'Tạo địa bàn' ? chu('tdb.luu') : kq.nut" color="primary" class="flex-1 justify-center" :disabled="!kq?.du"
+        <UButton :label="nhanNutThemDiaBan(kq?.nut)" color="primary" class="flex-1 justify-center" :disabled="!kq?.du"
                  :loading="tao.dang.value" @click="tao.chay()" />
         <UButton :label="chu('chung.huy')" color="neutral" variant="outline" class="flex-1 justify-center" @click="mo = false" />
       </div>

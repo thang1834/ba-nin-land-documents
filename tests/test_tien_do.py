@@ -157,8 +157,8 @@ def test_cac_phien_va_theo_thon(dia_ban_gia):
     assert phien['ddk_an_duc']['loai'] == 'ddk' and phien['ocr_dang_chay']['dang_chay'] and phien['ocr_dang_chay']['ho_so'] == 1
     assert phien['phien_1']['loai'] == 'phan_loai' and phien['phien_1']['phan_loai'] == {'luc': datetime(2026, 10, 20, 15), 'so_thua': 110, 'co_chu': 70, 'can_quy_chu': 40}
     # người dùng chốt 09/11/2026: thửa Bước 1 tính cả UBND (tong_hop 100 + ubnd 10); có chủ = Ở + NN có chủ; cần quy chủ = còn lại
-    assert TD._thua_buoc1({'ket_qua': {'tong_hop': 5}}) == {'so_thua': 5, 'co_chu': None, 'can_quy_chu': None}     # log cũ
-    assert TD._thua_buoc1({}) == {'so_thua': None, 'co_chu': None, 'can_quy_chu': None}
+    assert TD._step1_parcels({'ket_qua': {'tong_hop': 5}}) == {'so_thua': 5, 'co_chu': None, 'can_quy_chu': None}     # log cũ
+    assert TD._step1_parcels({}) == {'so_thua': None, 'co_chu': None, 'can_quy_chu': None}
 
     thon = {r['thon']: r for r in TD.theo_thon(dd)}
     assert list(thon) == ['An Đức', 'Chợ Sa', 'Tứ Sơn']                   # thứ tự thon.json; _cu_bo không phải thôn

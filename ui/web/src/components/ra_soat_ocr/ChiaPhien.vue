@@ -4,6 +4,7 @@
 // tải (16/11/2026, chia-gop-nguon.ts). Phía dưới: các lần chia đã có và phần nào đã gộp. Không gõ tên người (người dùng 13/11: "chia mấy
 // phần là được, cần gì quan tâm chia cho ai"): phần mang tên "Phần 1", "Phần 2"…
 import { computed, ref, watch } from 'vue'
+import { CAO_BANG_CHIA_PHIEN } from '../../kich-thuoc'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -13,6 +14,7 @@ import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chiaDeu, demGiao, KHONG_GIAO, loiGiao, soPhanToiDa, thanGiao, type HoSoChia, type LanChia, type NguoiChia, type TongQuan } from './chia-gop'
 import { cauDangTai, moLienKetTai, type NguonChiaGop } from './chia-gop-nguon'
+import { nhanCanhBaoChia, nhanCauChia } from './nhan-gop'
 
 const props = defineProps<{ phien: string; bang: string; nguon: NguonChiaGop }>()
 const mo = defineModel<boolean>('open', { required: true })
@@ -75,7 +77,7 @@ const chia = useHanhDong(async () => {
   if (!tq.value || loi.value) return
   const r = await props.nguon.chia(tq.value, thanGiao(phan.value, hoSo.value, gan.value))
   canhBao.value = r.canh_bao
-  thongBao(r.cau, 'success', 8)
+  thongBao(nhanCauChia(r.cau), 'success', 8)
   tq.value.lan_chia = [r.lan_chia, ...tq.value.lan_chia]
 })
 // máy chủ trung tâm: xin vé tải rồi cho trình duyệt tải thẳng file ZIP của một phần xuống đĩa (dạng luồng — phần nhiều GB cũng được)
@@ -100,7 +102,7 @@ const menuZip = (lan: LanChia) => [lan.nguoi.map(n => ({ label: chu('rscp.menu_z
       <div class="flex flex-col gap-4">
         <UAlert v-if="loiNap" color="error" variant="subtle" :description="loiNap" />
         <template v-else-if="tq">
-          <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="c" />
+          <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="nhanCanhBaoChia(c)" />
           <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
             <div class="flex items-center gap-2">
               <span class="text-sm font-medium">{{ chu('rscp.chia_thanh') }}</span>
@@ -116,7 +118,7 @@ const menuZip = (lan: LanChia) => [lan.nguoi.map(n => ({ label: chu('rscp.menu_z
             <UBadge v-for="(d, i) in dem" :key="i" color="neutral" variant="subtle" class="rounded-full"
                     :label="chu('rscp.dem_phan', { ten: chu('rscp.phan', { so: i + 1 }), ho_so: d.hoSo, dong: d.dong, chua: d.chua ? chu('rscp.dem_chua', { chua: d.chua }) : '' })" />
           </div>
-          <BangDuLieu :cot="COT" :dong="hoSo" khoa-dong="ma" :cao="340" :trong="chu('rscp.bang_trong')">
+          <BangDuLieu :cot="COT" :dong="hoSo" khoa-dong="ma" :cao="CAO_BANG_CHIA_PHIEN" :trong="chu('rscp.bang_trong')">
             <template #o-ma="{ dong }"><span class="font-medium">{{ dong.ma }}</span></template>
             <template #o-nguoi="{ dong }">
               <USelect :model-value="gan[dong.ma] ?? KHONG_GIAO" :items="luaChonPhan" size="xs" class="w-32"

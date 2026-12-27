@@ -33,7 +33,7 @@ import GopBang from '../components/ra_soat_ocr/GopBang.vue'
 import HangNutBang from '../components/ra_soat_ocr/HangNutBang.vue'
 import HopXoaDongLuoi from '../components/ra_soat_ocr/HopXoaDongLuoi.vue'
 import LuoiHoSo from '../components/ra_soat_ocr/LuoiHoSo.vue'
-import { CAP_NGUON_GOC, capNguonGoc, VW_THEO_TU, vwTheoTu, catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanDong, nhanHoSo, nhapTuDong, raSoatXong,
+import { CAP_NGUON_GOC, capNguonGoc, VW_THEO_TU, vwTheoTu, catNhap, cauRoiTrang, cDongDon, CHUA, chiSoDong, COT_TINH_C, dongConNhap, dongKeId, layNhap, loc as locDong, LOAI, nhanCanhBaoPhienRs, nhanDong, nhanLyDoKhongXoaRs, nhanTrangThaiRs, nhanHoSo, nhapTuDong, raSoatXong,
   phanSua, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, TRANG_THAI, phimRaSoat, type DongRs, type Loc, type NhapForm, type NhapSua,
 } from '../components/ra_soat_ocr/ra-soat'
 import { boPhanDaGui, cauLech, dongBoThua, dongSauHoSo, nhomThua, oDongMoi, oLech, soThem, ttKhiLuu, type DongBang } from '../components/ra_soat_ocr/bang-ho-so'
@@ -47,6 +47,7 @@ import { cauHoSo, cauMucHoSo, cauPhien, useDangLamRaSoat } from '../components/r
 import { apNhapNho, boNhapNho, cauKhoiPhuc, docNhapNho, ghiNhapNho, moGhiNhapNho, type DongNho } from '../components/ra_soat_ocr/nhap-nho'
 import AvatarDangLam from '../components/ra_soat_ocr/AvatarDangLam.vue'
 import LichSu from '../components/lich_su/LichSu.vue'
+import { TRE_DOC_LAI_MS, TRE_NAP_CHAM_MS } from '../thoi-gian'
 
 const loi = ref('')
 const ds = ref<DsPhien | null>(null)
@@ -245,7 +246,7 @@ function xuLySuKien(sk: SuKienDong) {
   if (kq !== 'doc_lai') return
   if (dangMo && sk.loai === 'xoa') thongBao(chu('rs.nguoi_khac_xoa'), 'warning')
   window.clearTimeout(henDocLai)
-  henDocLai = window.setTimeout(() => void napBang(), 300)
+  henDocLai = window.setTimeout(() => void napBang(), TRE_DOC_LAI_MS)
 }
 /** Chạy việc ghi của chính mình lên dòng / các dòng `ds`; sự kiện của chúng tới trong lúc chờ được xét sau khi việc xong (gồm đọc lại
  *  bảng). Gọi lồng nhau (lô ngoài, từng dòng trong) thì giữ tới khi lớp ngoài xong. */
@@ -497,7 +498,7 @@ function ghiNhap() {
 // `bang` trong nguồn theo dõi: Lưu xong form mang đúng chữ vừa gõ (chuỗi nháp không đổi) nhưng bảng đã đọc lại → vẫn ghi lại bản nhớ
 watch([() => JSON.stringify([...khoNhap]) + JSON.stringify(nhap.value), bang], () => {
   window.clearTimeout(henGhiNhap)
-  henGhiNhap = window.setTimeout(ghiNhapNgay, 400)
+  henGhiNhap = window.setTimeout(ghiNhapNgay, TRE_NAP_CHAM_MS)
 })
 function ghiNhapNgay() {
   if (!henGhiNhap) return
@@ -823,7 +824,7 @@ onMounted(() => { window.addEventListener('beforeunload', canhBaoRoi); window.ad
 // trang bị gỡ: ghi ngay lần ghi nháp đang chờ (đăng xuất / hết phiên thì nhap-nho.ts đã khóa ghi — bản nhớ vừa bị dọn không viết lại)
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', canhBaoRoi); window.removeEventListener('pagehide', ghiNhapNgay); ghiNhapNgay(); tatNghe(); nguon.dong() })
 
-const DS_TT: string[] = [...TRANG_THAI]
+const DS_TT = computed(() => TRANG_THAI.map(v => ({ label: nhanTrangThaiRs(v), value: v as string })))   // nhãn theo ngôn ngữ, giá trị lọc giữ nguyên (#1046 đợt 65)
 const luaChonPhien = computed(() => (ds.value?.phien ?? []).map(p => ({
   label: (p.ten || p.ma) + (p.xong ? '' : chu('rs.dang_chay')), value: p.ma, nguoi: nguoiPhienMa(p.ma) })))
 const luaChonBang = computed(() => (ds.value?.phien.find(p => p.ma === phien.value)?.bang ?? []).map(t => ({ label: t, value: t })))
@@ -841,7 +842,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
     <HopThongBao v-if="loi" muc="error" :cau="loi" />
     <HopThongBao v-else-if="ds && !ds.phien.length" muc="warning" :cau="ds.cau" />
     <template v-else-if="ds">
-      <UAlert v-if="bang?.canh_bao_phien" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="bang.canh_bao_phien" />
+      <UAlert v-if="bang?.canh_bao_phien" color="warning" variant="subtle" :icon="bieuTuong('warning')" :description="nhanCanhBaoPhienRs(bang.canh_bao_phien)" />
       <UAlert v-for="(c, i) in canhBao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
 
       <!-- hàng ô chọn: Phiên · Bảng rà soát · Hồ sơ · Dòng. 18/11/2026 (người dùng chọn ô Bảng rà soát: "bỏ đi, không cần thiết"): phiên chỉ
@@ -884,7 +885,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
             <template #content>
               <div class="flex w-72 flex-col gap-3 p-3">
                 <UFormField :label="chu('rs.trang_thai')" :ui="NHAN_O">
-                  <USelectMenu v-model="boLoc.tt" :items="DS_TT" multiple :placeholder="chu('rs.chon_trang_thai')" class="w-full" />
+                  <USelectMenu v-model="boLoc.tt" :items="DS_TT" value-key="value" multiple :placeholder="chu('rs.chon_trang_thai')" class="w-full" />
                 </UFormField>
                 <UFormField :label="chu('rs.ma_ho_so')" :ui="NHAN_O">
                   <USelectMenu v-model="boLoc.ma" :items="maHoSoLoc" value-key="value" virtualize class="w-full" />
@@ -901,7 +902,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
               <div v-if="dong" class="flex w-80 flex-col gap-2 p-3 text-sm">
                 <p>{{ chu('rs.xoa_han_truoc') }}<strong>{{ dong._id || chu('rs.khong_id') }}</strong> — {{ (dong.H as string) || chu('rs.chua_co_ten') }}{{ chu('rs.xoa_han_sau') }}</p>
                 <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('rs.xoa_giai_thich') }}</p>
-                <UAlert v-if="dong.ly_do_khong_xoa" color="warning" variant="subtle" :description="dong.ly_do_khong_xoa" />
+                <UAlert v-if="dong.ly_do_khong_xoa" color="warning" variant="subtle" :description="nhanLyDoKhongXoaRs(dong.ly_do_khong_xoa)" />
                 <UButton :label="chu('rs.xoa_dong_nay')" color="primary" block :disabled="!!dong.ly_do_khong_xoa" :loading="xoa.dang.value" @click="xoa.chay()" />
               </div>
             </template>

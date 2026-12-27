@@ -4,9 +4,14 @@
 // Nét ảnh: khung bản đồ dựng to gấp HE_SO lần rồi thu nhỏ bằng CSS (ảnh nền ~190 dpi thay vì 96 dpi) — trần TRAN_PX điểm ảnh để khổ A0
 // không xin quá ~600 ô ảnh.
 import L from 'leaflet'
+import { TRE_GIAI_MA_ANH_MS } from '../../../thoi-gian'
 /* eslint-disable @typescript-eslint/no-explicit-any -- kiểu GeoJSON / tùy chọn lớp ảnh của Leaflet thiếu trường (như ban-do-leaflet.ts) */
-import { esc, locNhanXuDong, type DuLieuTo, type XuDong } from './ban-do-leaflet'
-import { chu, type KhoaChu } from '../../../ngon-ngu'
+import {
+  BONG_CHU_NHAN, CAO_DONG_NHAN_THUA, CO_CHU_NHAN_THUA, CO_CHU_XU_DONG, DO_VIEN_RANH_XU_DONG,
+  DO_VIEN_THUA, DUT_RANH_XU_DONG, esc, locNhanXuDong, O_NHAN_THUA, O_NHAN_XU_DONG, Z_TOI_DA,
+  type DuLieuTo, type XuDong,
+} from './ban-do-leaflet'
+import { chu, dinhDangSo, type KhoaChu } from '../../../ngon-ngu'
 import { MAU_DEN, MAU_RANH_XU_DONG, MAU_TRANG } from '../../../mau-du-lieu'
 
 export const KHO_GIAY = { A0: [841, 1189], A1: [594, 841], A2: [420, 594], A3: [297, 420], A4: [210, 297] } as const
@@ -31,6 +36,8 @@ const HE_SO = 2
 const TRAN_PX = 40e6
 const CHO_ANH_MS = 180_000      // ảnh nền chưa về hết sau ngần này thì in luôn (ô thiếu để trống)
 const ID = 'in-ban-do'
+const LE_KHUNG_IN = 12          // lề khung bản đồ in (px ở hệ số 1, nhân k khi dựng)
+const LE_RENDERER_IN = 0.2      // lề renderer SVG của Leaflet khi in
 
 /** 1, 2, 5 × 10ⁿ gần nhất không vượt x. */
 function soDep(x: number): number {
@@ -69,13 +76,13 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
 
   const ve = goc.querySelector<HTMLElement>('.in-ve')!
   const map = L.map(ve, { zoomControl: false, attributionControl: false, zoomSnap: 0, fadeAnimation: false, zoomAnimation: false,
-    markerZoomAnimation: false, inertia: false, maxZoom: 22, renderer: L.svg({ padding: 0.2 }) })
-  map.fitBounds(khung, { padding: [12 * k, 12 * k] })
+    markerZoomAnimation: false, inertia: false, maxZoom: Z_TOI_DA, renderer: L.svg({ padding: LE_RENDERER_IN }) })
+  map.fitBounds(khung, { padding: [LE_KHUNG_IN * k, LE_KHUNG_IN * k] })
 
   let xong = 0, tong = 0
   const choNen = new Promise<void>(res => {
     if (!du.nen.url) { res(); return }
-    const nen = L.tileLayer(du.nen.url, { maxZoom: 22, maxNativeZoom: du.nen.native,
+    const nen = L.tileLayer(du.nen.url, { maxZoom: Z_TOI_DA, maxNativeZoom: du.nen.native,
       referrerPolicy: du.nen.gui_goc ? 'strict-origin-when-cross-origin' : false } as any)
     const bao = () => tienDo(chu('chung.dang_tai_anh_nen', { xong, tong }))
     nen.on('tileloadstart', () => { tong++; bao() })
@@ -88,30 +95,30 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
   const nhan = L.layerGroup().addTo(map)
   const mauChu = du.veTinh ? MAU_TRANG : MAU_DEN, bong = du.veTinh ? MAU_DEN : MAU_TRANG
   for (const t of du.thua) {
-    const s = { ...t.kieu, weight: (t.kieu.weight ?? 1.5) * k, interactive: false }
+    const s = { ...t.kieu, weight: (t.kieu.weight ?? DO_VIEN_THUA) * k, interactive: false }
     L.geoJSON(t.f, { style: () => s, interactive: false } as any).addTo(map)
     if (!t.dong.length) continue
     const p = t.f.properties
     L.marker([p.tam_lat, p.tam_lon], { interactive: false, keyboard: false, icon: L.divIcon({
-      className: 'nhan-thua-in', iconSize: [240 * k, 28 * k], iconAnchor: [120 * k, 7 * k * t.dong.length],
-      html: `<div style="font-size:${11 * k}px;color:${mauChu};text-shadow:0 0 ${3 * k}px ${bong}">${t.dong.join('<br>')}</div>`,
+      className: 'nhan-thua-in', iconSize: [O_NHAN_THUA[0] * 2 * k, O_NHAN_THUA[1] * k], iconAnchor: [O_NHAN_THUA[0] * k, CAO_DONG_NHAN_THUA * k * t.dong.length],
+      html: `<div style="font-size:${CO_CHU_NHAN_THUA * k}px;color:${mauChu};text-shadow:0 0 ${BONG_CHU_NHAN * k}px ${bong}">${t.dong.join('<br>')}</div>`,
     }) }).addTo(nhan)
   }
   // nhãn + ranh xứ đồng như trên màn hình khi đang bật (#1079); tờ rộng in khổ nhỏ thì lọc nhãn chồng theo px bản in
   for (const e of du.xuDong || []) {
     if (e.ranh && e.ranh.length >= 3) {
       L.polygon(e.ranh.map(p => [p[1], p[0]] as [number, number]),
-        { interactive: false, color: MAU_RANH_XU_DONG, weight: k, dashArray: `${4 * k} ${3 * k}`, fill: false }).addTo(nhan)
+        { interactive: false, color: MAU_RANH_XU_DONG, weight: DO_VIEN_RANH_XU_DONG * k, dashArray: `${DUT_RANH_XU_DONG[0] * k} ${DUT_RANH_XU_DONG[1] * k}`, fill: false }).addTo(nhan)
     }
   }
   const diemXd = (du.xuDong || []).map(e => {
     const p = map.latLngToContainerPoint([e.tam[1], e.tam[0]])
     return { e, ten: e.ten, x: p.x, y: p.y }
   })
-  for (const { e } of locNhanXuDong(diemXd, 12 * k)) {
+  for (const { e } of locNhanXuDong(diemXd, CO_CHU_XU_DONG * k)) {
     L.marker([e.tam[1], e.tam[0]], { interactive: false, keyboard: false, icon: L.divIcon({
-      className: 'nhan-xu-dong-in', iconSize: [320 * k, 20 * k], iconAnchor: [160 * k, 10 * k],
-      html: `<div style="font-size:${12 * k}px;color:${mauChu};text-shadow:0 0 ${3 * k}px ${bong}">${esc(e.ten)}</div>`,
+      className: 'nhan-xu-dong-in', iconSize: [O_NHAN_XU_DONG[0] * 2 * k, O_NHAN_XU_DONG[1] * k], iconAnchor: [O_NHAN_XU_DONG[0] * k, O_NHAN_XU_DONG[1] / 2 * k],
+      html: `<div style="font-size:${CO_CHU_XU_DONG * k}px;color:${mauChu};text-shadow:0 0 ${BONG_CHU_NHAN * k}px ${bong}">${esc(e.ten)}</div>`,
     }) }).addTo(nhan)
   }
 
@@ -128,7 +135,7 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
   vach.className = 'vach'
   vach.style.width = `${dai / mMm}mm`
   const nhanThuoc = document.createElement('span')
-  nhanThuoc.textContent = `${dai >= 1000 ? dai / 1000 + ' km' : dai + ' m'} · ${chu('bdo.in_ty_le', { n: Math.round(mMm * 1000).toLocaleString('vi-VN') })}`
+  nhanThuoc.textContent = `${dai >= 1000 ? dai / 1000 + ' km' : dai + ' m'} · ${chu('bdo.in_ty_le', { n: dinhDangSo(Math.round(mMm * 1000)) })}`
   thuoc.append(vach, nhanThuoc)
   const bac = document.createElement('div')
   bac.className = 'in-bac'
@@ -146,14 +153,14 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
   chuB.setAttribute('font-size', '9')
   chuB.setAttribute('font-weight', '700')
   chuB.setAttribute('fill', MAU_DEN)
-  chuB.textContent = 'B'
+  chuB.textContent = chu('bdo.chu_bac')
   svg.append(mui, chuB)
   bac.append(svg)
   kh.append(thuoc, bac)
 
   try {
     await choNen
-    await new Promise(r => window.setTimeout(r, 300))          // ảnh vừa về kịp giải mã
+    await new Promise(r => window.setTimeout(r, TRE_GIAI_MA_ANH_MS))          // ảnh vừa về kịp giải mã
     tienDo(chu('chung.dang_mo_hop_in'))
     await new Promise<void>(res => {
       const don = () => { window.removeEventListener('afterprint', don); res() }

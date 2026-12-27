@@ -5,6 +5,9 @@
 // xem-pdf.ts; điện thoại tripod = tiep_nhan/dung-tripod.ts. Hành vi từng phần và lịch sử các đợt yêu cầu: docs/giao-dien.md mục 3c
 // (Trang Nhập đơn đăng ký) — chú thích lịch sử đầu tệp chuyển sang đó 29/11/2026 (UX-5).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { CHIA_DEU } from '../kich-thuoc'
+import { DONG_DIEN_NHANH, DONG_GHI_CHU, DONG_NGAN } from '../gioi-han'
+import { TRE_TOOLTIP_MS } from '../thoi-gian'
 import { useRoute, useRouter } from 'vue-router'
 import { defineShortcuts } from '@nuxt/ui/composables'
 import { useHoiRoiTrang } from '../components/chung/hoi-roi-trang'
@@ -52,9 +55,10 @@ import {
 } from '../components/nhap_don/luoi-thua'
 import { NUT_DONG_PDF, useXemPdf } from '../components/nhap_don/xem-pdf'
 import { enterSangO } from '../components/nhap_don/phim-nhap'
-import { chu } from '../ngon-ngu'
+import { chu, dinhDangNgayGio } from '../ngon-ngu'
 import { cauDaChup, KHOA_CHUA_CO_TRIPOD, phimTripod } from '../components/tiep_nhan/tripod'
 import { useTripodTt } from '../components/tiep_nhan/dung-tripod'
+import { TRE_LUU_NHAP_MS } from '../thoi-gian'
 
 // Tên các nút chỉ có biểu tượng (đầu tooltip; tài liệu gọi nút theo tên này) — như TEN_NUT của trang Streamlit
 // 18/11/2026 (người dùng: "hover vào chỉ hiện là lưu thôi", "hover vào thì hiện đơn mới thôi"): tooltip hàng nút chỉ còn tên nút, phím
@@ -83,10 +87,10 @@ const { md, baoDoi, loiNap, f, giay, html, tenFile, loiMau, loiXem, duLieu, napM
   luonPhien: () => true,
   nguoi: () => web.email,
 })
-function gioPhut(luc: number) { return new Date(luc).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) }
+function gioPhut(luc: number) { return dinhDangNgayGio(new Date(luc), { hour: '2-digit', minute: '2-digit' }) }
 // Bản nháp: form / phiên đổi → ghi lại sau một nhịp (don.ts: luuNhap — đơn mới đang gõ; đơn đã lưu đang sửa ghi nháp riêng theo id)
 let henNhap: ReturnType<typeof setTimeout> | undefined
-watch(() => JSON.stringify(f) + '|' + don.id, () => { clearTimeout(henNhap); henNhap = setTimeout(luuNhap, 600) })
+watch(() => JSON.stringify(f) + '|' + don.id, () => { clearTimeout(henNhap); henNhap = setTimeout(luuNhap, TRE_LUU_NHAP_MS) })
 onBeforeUnmount(() => { clearTimeout(henNhap); luuNhap() })
 // 12/11/2026: form về Đơn mới (lưu xong, ký bù xong, bấm Đơn mới, Thôi sửa) → tiêu điểm vào ô Họ và tên để gõ người kế tiếp ngay,
 // không phải bấm chuột vào ô. Chờ nextTick (hộp thoại vừa đóng đã thôi giữ tiêu điểm). Hộp thoại của trang (Lưu vào hồ sơ, Bỏ đơn đang
@@ -350,7 +354,7 @@ const UI_TAB_MAU = { list: 'w-fit max-w-full self-center max-2xl:overflow-x-auto
 const NHAN_HOI_TO = computed(() => chu('nd.hoi_to'))
 const GOI_Y_DT_CHUNG = computed(() => chu('nd.goi_y_dt_chung'))
 // hai nấc của nút gạt kiểu thời điểm (UToggleGroup): chữ ngắn trên nút, tên đầy đủ (giá trị gửi máy chủ) ở aria-label
-const KIEU_THOI_DIEM = computed(() => [{ value: CHI_NAM, label: chu('nd.nam'), 'aria-label': CHI_NAM }, { value: NGAY_THANG_NAM, label: chu('nd.ngay'), 'aria-label': NGAY_THANG_NAM }])
+const KIEU_THOI_DIEM = computed(() => [{ value: CHI_NAM, label: chu('nd.nam'), 'aria-label': chu('nd.chi_nam') }, { value: NGAY_THANG_NAM, label: chu('nd.ngay'), 'aria-label': chu('nd.ngay_thang_nam') }])
 /** UToggleGroup chọn một cho bấm lại mục đang chọn để bỏ chọn (giá trị null): ở đây luôn phải có một kiểu → bỏ qua null. */
 function doiKieuThoiDiem(v: unknown) { if (typeof v === 'string' && v) f.thoi_diem_kieu = v }
 const cacNam = computed(() => md.value ? dsNam(md.value.hom_nay) : [])
@@ -706,7 +710,7 @@ usePhimTrang(() => [
       <DonTrungTam ref="cotTt" :db="db" sua-duoc :dang-sua="suaTt?.id ?? ''"
                    xem-trong-trang @loi="(c: string) => loiTt = c" @mo="id => truocKhiBo(() => moDon.chay(id))" @da-xoa="khiXoaDon"
                    @xem="hienPdf" />
-      <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="50" xep>
+      <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="CHIA_DEU" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
         <form class="nd-form flex flex-col gap-3" autocomplete="off" @submit.prevent>
@@ -751,7 +755,7 @@ usePhimTrang(() => [
           <template v-if="f.chung_quyen">
             <table class="nd-bang-cq" :aria-label="chu('nd.bang_chung_quyen')">
               <colgroup><col class="nd-col-stt"><col v-for="c in COT_CQ" :key="c.khoa" :style="c.rong ? { width: c.rong } : undefined"></colgroup>
-              <thead><tr><th class="nd-stt">STT</th><th v-for="c in COT_CQ" :key="c.khoa">{{ c.nhan }}</th></tr></thead>
+              <thead><tr><th class="nd-stt">{{ chu('bang.stt') }}</th><th v-for="c in COT_CQ" :key="c.khoa">{{ c.nhan }}</th></tr></thead>
               <tbody>
                 <tr v-for="(t, i) in f.cq" :key="i">
                   <UContextMenu :items="mucDongCq(i)"><td class="nd-stt">{{ i + 1 }}</td></UContextMenu>
@@ -779,7 +783,7 @@ usePhimTrang(() => [
               </colgroup>
               <thead>
                 <tr>
-                  <th class="nd-stt" :title="chu('nd.stt_title')">STT</th>
+                  <th class="nd-stt" :title="chu('nd.stt_title')">{{ chu('bang.stt') }}</th>
                   <th v-for="c in cotThua" :key="c.khoa" :title="laCotSap(c.khoa) ? `${c.goi_y ? c.goi_y + ' — ' : ''}${chu(GOI_Y_SAP)}` : c.goi_y" draggable="true"
                       :class="{ 'nd-cot-pl': c.khoa === 'pl', 'nd-dang-keo': keoCot === c.khoa,
                                 'nd-tha-truoc': thaCot?.khoa === c.khoa && !thaCot.sau, 'nd-tha-sau': thaCot?.khoa === c.khoa && thaCot.sau }"
@@ -841,7 +845,7 @@ usePhimTrang(() => [
                        @click="moDienNhanh = !moDienNhanh" />
             </div>
             <div v-if="moDienNhanh" class="mt-1">
-              <UTextarea v-model="chuDienNhanh" :rows="6" autoresize class="w-full" :placeholder="chu(GOI_Y_DIEN_NHANH)"
+              <UTextarea v-model="chuDienNhanh" :rows="DONG_DIEN_NHANH" autoresize class="w-full" :placeholder="chu(GOI_Y_DIEN_NHANH)"
                          :aria-label="chu(NUT_DIEN_NHANH)" />
               <div class="mt-1 flex items-center gap-2">
                 <UButton :label="chu('nd.dua_thua_bang', { so: dongDienNhanh.length })" size="sm" :disabled="!dongDienNhanh.length"
@@ -861,7 +865,7 @@ usePhimTrang(() => [
                 <!-- dấu ? (11/11/2026): ô ghi tờ cấp 2 — rê chuột xem cách quy đổi số tờ của địa bàn (md.goi_y_to, nhiều dòng) -->
                 <template #label><span class="inline-flex items-center gap-1">{{ chu('nd.to_so') }}
                   <!-- :ui content h-auto: hộp tooltip của Nuxt UI cao cố định một dòng (h-6), câu nhiều dòng sẽ tràn ra ngoài -->
-                  <UTooltip :content="{ side: 'top' }" :delay-duration="150" :ui="{ content: 'h-auto items-start' }">
+                  <UTooltip :content="{ side: 'top' }" :delay-duration="TRE_TOOLTIP_MS" :ui="{ content: 'h-auto items-start' }">
                     <template #content><p class="nd-goi-y">{{ md.goi_y_to }}</p></template>
                     <!-- tabindex -1: Chrome coi <svg> có trình nghe focus (của UTooltip) là điểm dừng Tab — Tab từ Thửa đất số phải vào thẳng ô Tờ -->
                     <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" tabindex="-1" :aria-label="NHAN_HOI_TO" />
@@ -936,8 +940,8 @@ usePhimTrang(() => [
               <UFormField :label="chu('nd.tb_so')"><UInput v-model="f.tb.so" class="w-full" :placeholder="chu('nd.tb_so_goi_y')" /></UFormField>
               <UFormField :label="chu('nd.tb_ngay')"><UInput v-model="f.tb.ngay" type="date" class="w-full" /></UFormField>
             </div>
-            <UFormField :label="chu('nd.tb_xac_nhan')"><UTextarea v-model="f.tb.xac_nhan" :rows="3" autoresize class="w-full" :placeholder="GOI_Y_XAC_NHAN" /></UFormField>
-            <UFormField :label="chu('nd.noi_nhan')"><UTextarea v-model="f.tb.noi_nhan" :rows="2" autoresize class="w-full" :placeholder="GOI_Y_NOI_NHAN" /></UFormField>
+            <UFormField :label="chu('nd.tb_xac_nhan')"><UTextarea v-model="f.tb.xac_nhan" :rows="DONG_GHI_CHU" autoresize class="w-full" :placeholder="GOI_Y_XAC_NHAN" /></UFormField>
+            <UFormField :label="chu('nd.noi_nhan')"><UTextarea v-model="f.tb.noi_nhan" :rows="DONG_NGAN" autoresize class="w-full" :placeholder="GOI_Y_NOI_NHAN" /></UFormField>
           </template>
           </div>
         </form>

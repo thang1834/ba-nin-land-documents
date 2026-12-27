@@ -11,6 +11,7 @@ import { LoiApi } from '../../api/client'
 import { clientGoogle, dangNhapGoogle } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu, ngonNgu } from '../../ngon-ngu'
+import { CO_LOGO_DANG_NHAP } from '../../kich-thuoc'
 
 interface Gsi {
   accounts: { id: {
@@ -20,6 +21,8 @@ interface Gsi {
 }
 
 // logo tương đối theo <base href> (public/favicon.svg): đúng cả ở '/' lẫn '/lam-viec/'; viết qua biến để trình dịch không coi là import
+// Rộng nút Google đợt 70 (#1049): Google Identity Services nhận số trực tiếp (không đọc var() CSS).
+const RONG_NUT_GOOGLE = 280
 const LOGO = 'favicon.svg'
 const THU_VIEN = 'https://accounts.google.com/gsi/client'
 const oNut = ref<HTMLElement | null>(null)
@@ -82,7 +85,7 @@ onMounted(async () => {
     }
     const g = await napThuVien()
     g.accounts.id.initialize({ client_id: client, callback: r => void nhanToken(r), ux_mode: 'popup', auto_select: false })
-    if (oNut.value) g.accounts.id.renderButton(oNut.value, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: ngonNgu.value, width: 280 })
+    if (oNut.value) g.accounts.id.renderButton(oNut.value, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: ngonNgu.value, width: RONG_NUT_GOOGLE })
   } catch (e) {
     loi.value = e instanceof LoiApi ? e.loi : chu('dn.khong_tai_nut')
   } finally {
@@ -95,7 +98,7 @@ onMounted(async () => {
   <section class="gtdd-dnw">
     <div class="gtdd-dnw__the">
       <div class="flex items-center gap-3">
-        <img :src="LOGO" alt="" width="40" height="40">
+        <img :src="LOGO" alt="" :width="CO_LOGO_DANG_NHAP" :height="CO_LOGO_DANG_NHAP">
         <div>
           <h1 class="text-xl font-semibold tracking-tight">Bá Nin</h1>
           <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dn.mo_ta') }}</p>

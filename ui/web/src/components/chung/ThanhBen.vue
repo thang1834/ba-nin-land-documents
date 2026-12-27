@@ -28,6 +28,7 @@ import { nhacMuc, useViecTon, type NhacMuc } from '../../api/viec-ton'
 import { useViecWeb } from '../../api/viec-web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { CO_LOGO } from '../../kich-thuoc'
 import HuyHieuMuc from './HuyHieuMuc.vue'
 import ThanhBenMuc from './ThanhBenMuc.vue'
 
@@ -80,7 +81,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
          div để v-show của AppShell (ẩn ở trang Quản trị) có phần tử để gắn -->
     <USlideover v-model:open="mo" side="left" title="Bá Nin" :ui="{ content: 'max-w-[var(--gtdd-thanh-ben-rong)] bg-[var(--gtdd-thanh-ben)]', body: 'p-3 sm:p-3' }">
       <template #title>
-        <span class="flex items-center gap-2"><img :src="LOGO" alt="" width="24" height="24"><span>Bá Nin</span></span>
+        <span class="flex items-center gap-2"><img :src="LOGO" alt="" :width="CO_LOGO" :height="CO_LOGO"><span>Bá Nin</span></span>
       </template>
       <template #body>
         <ThanhBenMuc :nhom="nhom" :nhac="nhac" :mot-trang="motTrang" :dong-viec="dongViec" cham @chon="mo = false" />
@@ -123,7 +124,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
 .gtdd-tb--mo { width: var(--gtdd-thanh-ben-rong); }
 .gtdd-tb__mo { position: absolute; top: var(--gtdd-khoang-16); left: var(--gtdd-khoang-14); }
 .gtdd-tb__thu { position: absolute; top: var(--gtdd-khoang-8); right: var(--gtdd-khoang-8); z-index: var(--gtdd-tang-thanh-ben-thu); }
-.gtdd-tb__dai { display: flex; flex-direction: column; align-items: center; gap: var(--gtdd-khoang-2); padding-top:0var(--gtdd-khoang-60); }
+.gtdd-tb__dai { display: flex; flex-direction: column; align-items: center; gap: var(--gtdd-khoang-2); padding-top: var(--gtdd-khoang-60); }
 .gtdd-tb__bieu-tuong { display: flex; align-items: center; justify-content: center; width: var(--gtdd-khoang-40); height: var(--gtdd-khoang-36); border-radius: var(--gtdd-bo-goc);
   transition: background-color var(--gtdd-thoi-luong-nhanh), color var(--gtdd-thoi-luong-nhanh);
   color: var(--gtdd-bieu-tuong); }

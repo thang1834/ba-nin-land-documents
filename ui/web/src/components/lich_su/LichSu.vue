@@ -10,6 +10,7 @@ import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
 import { chu } from '../../ngon-ngu'
+import { DONG_CHO_4 } from '../../gioi-han'
 import { bieuTuong } from '../../bieu-tuong'
 import HopHoiRoiTrang from '../chung/HopHoiRoiTrang.vue'
 import { dsNguoi, dsNguon, gioLs, locLuot, mauNguon, noiTrang, TAT_CA, tenNguoi, tenNguon, tenO, type DongDaXoa, type DongLs, type KhoiPhuc,
@@ -203,7 +204,7 @@ async function themLai(id: number, maDong: string) {
         </article>
         <UEmpty v-if="!dangNap && !loi && !daXoa.length" :icon="bieuTuong('delete')" :title="chu('ls.trong_da_xoa')" variant="naked" size="sm" />
       </template>
-      <div v-if="dangNap && !luot.length && !daXoa.length" class="flex flex-col gap-2"><USkeleton v-for="i in 4" :key="i" class="h-16 w-full" /></div>
+      <div v-if="dangNap && !luot.length && !daXoa.length" class="flex flex-col gap-2"><USkeleton v-for="i in DONG_CHO_4" :key="i" class="h-16 w-full" /></div>
     </template>
   </USlideover>
 </template>
