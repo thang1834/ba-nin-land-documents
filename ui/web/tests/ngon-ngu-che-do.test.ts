@@ -15,6 +15,7 @@ import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs }
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
+import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
@@ -478,6 +479,41 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanCauMayDoiTen(cauMay)).toContain('Worker machine: AMD Ryzen 9 · 8 cores / 16 CPU threads')
     expect(nhanCauMayDoiTen(cauMay)).toContain('2 threads 3,1 seconds/page (124 pages)')
     expect(nhanGhiChuDoiTen('ghi chú mới')).toBe('ghi chú mới')
+  })
+
+  it('ô số + gợi ý + câu tình trạng Bước 4 OCR theo ngôn ngữ (#1046 đợt 77)', () => {
+    const oSo = ['Hồ sơ', 'Đã OCR', 'Chưa OCR xong', 'Đã làm (Biểu 1)', 'Có PDF mới', 'Chờ OCR']
+    const goiY = ['Còn trang chưa OCR được — OCR mới OCR lại cả hồ sơ',
+      'Hồ sơ có mã trong Biểu 1 Vũ Xá.xlsx — không OCR (Tùy chọn → Kể cả hồ sơ đã làm để OCR)',
+      'Hồ sơ đã OCR mà thư mục nguồn có PDF bản đã OCR không có (ví dụ GT bổ sung sau) — OCR mới bỏ qua; muốn đọc lại: Tùy chọn → OCR lại hồ sơ chọn']
+    const cau = ['Đơn vị có 12 hồ sơ, 0 đã OCR — lần này OCR 12 hồ sơ chưa OCR',
+      'Đơn vị có 12 hồ sơ, 0 đã OCR — lần này OCR 12 hồ sơ.',
+      'Đơn vị có 20 hồ sơ, 15 đã OCR (2 chưa OCR xong) — lần này OCR 3 hồ sơ chưa OCR + 2 hồ sơ OCR lại + 1 hồ sơ chọn OCR lại (bỏ 4 hồ sơ đã làm — Biểu 1)',
+      'Đơn vị có 20 hồ sơ, 20 đã OCR — không có hồ sơ nào cần OCR (bỏ 4 hồ sơ đã làm — Biểu 1); ▶ Chạy chỉ bù bảng rà soát / tổng kết còn thiếu, không OCR, không tốn hạn mức',
+      'Đơn vị có 20 hồ sơ — Ép chạy lại: OCR lại tất cả 20 hồ sơ (cả 15 đã OCR); kết quả cũ của phiên ocr_vu_xa dời vào dot/ocr_vu_xa/_cu_<giờ>/ (không xóa)',
+      'Đơn vị có 20 hồ sơ — Ép chạy lại: OCR lại 16 hồ sơ (cả 15 đã OCR) (bỏ 4 hồ sơ đã làm — Biểu 1); kết quả cũ của phiên ocr_vu_xa dời vào dot/ocr_vu_xa/_cu_<giờ>/ (không xóa)',
+      'Thôn có 9 hồ sơ đơn, 4 đã OCR — lần này OCR 5 hồ sơ.',
+      'Thôn có 9 hồ sơ đơn, 4 đã OCR — lần này OCR 9 hồ sơ (ép chạy lại).',
+      'Đơn vị chưa có hồ sơ — bấm Đưa thư mục hồ sơ lên.']
+    expect(oSo.map(nhanOSoOcr4)).toEqual(oSo)
+    expect(goiY.map(nhanGoiYOcr4)).toEqual(goiY)
+    expect(cau.map(nhanCauOcr4)).toEqual(cau)
+    expect(nhanOSoOcr4('Ô mới')).toBe('Ô mới')
+    expect(nhanCauOcr4('câu mới')).toBe('câu mới')
+    datNgonNgu('en')
+    expect(oSo.map(nhanOSoOcr4)).toEqual(['Records', 'OCR done', 'OCR unfinished', 'Already done (Form 1)', 'New PDF', 'Waiting for OCR'])
+    expect(goiY.map(nhanGoiYOcr4)[1]).toContain('Records with a code in Biểu 1 Vũ Xá.xlsx')
+    expect(cau.map(nhanCauOcr4)).toEqual([
+      'The unit has 12 records, 0 OCR done — this run OCRs 12 records not yet OCR\'d',
+      'The unit has 12 records, 0 OCR done — this run OCRs 12 records.',
+      'The unit has 20 records, 15 OCR done (2 unfinished) — this run OCRs 3 records not yet OCR\'d + 2 records to re-OCR + 1 selected records to re-OCR (skipping 4 already-done records — Form 1)',
+      'The unit has 20 records, 20 OCR done — no record needs OCR (skipping 4 already-done records — Form 1); ▶ Run only fills in any missing review table / summary, no OCR, no quota used',
+      'The unit has 20 records — Force re-run: re-OCR all 20 records (including 15 already OCR\'d); previous results of session ocr_vu_xa move into dot/ocr_vu_xa/_cu_<time>/ (not deleted)',
+      'The unit has 20 records — Force re-run: re-OCR 16 records (including 15 already OCR\'d) (skipping 4 already-done records — Form 1); previous results of session ocr_vu_xa move into dot/ocr_vu_xa/_cu_<time>/ (not deleted)',
+      'The hamlet has 9 form records, 4 OCR done — this run OCRs 5 records.',
+      'The hamlet has 9 form records, 4 OCR done — this run OCRs 9 records (force re-run).',
+      'The unit has no records yet — click Upload record folder.'])
+    expect(nhanCauOcr4('câu mới')).toBe('câu mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
