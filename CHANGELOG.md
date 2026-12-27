@@ -18,6 +18,14 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 77 (#1046, 27/12/2026): ô số + gợi ý + câu
+  tình trạng Bước 4 OCR máy chủ trả sang theo ngôn ngữ
+  — nhãn Hồ sơ/Đã OCR/Chưa OCR xong/Đã làm (Biểu 1)/
+  Có PDF mới/Chờ OCR, gợi ý ba ô phụ và câu đơn vị/
+  thôn (thường, chưa OCR xong, không cần OCR, ép chạy
+  lại, đơn ĐKĐĐ; 19 khóa vi/en mới). Số/tên phiên/tên
+  danh sách giữ nguyên, câu lạ hiện nguyên văn, giá
+  trị gốc để tra ô số không đổi. #1046 giữ mở.
 - Token đợt 76 (#1049, 27/12/2026): số dòng/mục khung chờ
   (skeleton) JS còn lại — thang 3/4/5/6, mặc định 8, 10 và 12
   ở KhungCho (mặc định, ô số/thanh tổng quan, ô lọc), các trang
