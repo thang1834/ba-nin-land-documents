@@ -18,6 +18,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa job tổng hợp shard xanh giả (Kiểm #784, #1671): shard 1 đỏ nhưng `pytest (tổng hợp 3 shard)` vẫn xanh vì `if: !cancelled()` bỏ điều kiện `needs` thành công mặc định rồi echo vô điều kiện. Bước tổng hợp nay kiểm `needs.pytest.result`, khác `success` là `exit 1` (subset chỉ shard 1 cũng đỏ theo); khoá trong `tests/test_luot_nhanh.py`.
 - Sửa subset Kiểm #784 (#1671): 1 ca khoá docs đỏ — `docs/bao-tri.md:71` nêu `--dist` (tham số pytest-xdist của shard) chưa có trong allowlist cờ không phải argparse; thêm `--dist` kèm lý do vào `tests/test_tai_lieu_khop_ma.py`. 36 ca còn lại của subset xanh.
 
 - Sửa subset Kiểm #783 (#1671): dispatch nhầm `tests/may_chu_trung_tam/test_day_drive_tdp.py` (file thật `tests/test_day_drive_tdp.py`) nên pytest collected 0 sau 21 phút dựng Rust, không ca test nào đỏ. `chay_subset.py --kiem-tra` + bước đầu workflow kiểm đường dẫn subset tồn tại (gợi ý file cùng tên) trước PostgreSQL/pip/dựng Rust; dispatch lại đúng `tests/test_day_drive_tdp.py tests/test_tai_lieu_khop_ma.py`.

@@ -44,6 +44,14 @@ def test_file_luot_nhanh_con_ton_tai():
         if dong.strip().startswith('if:') and 'matrix.' in dong:
             # chỉ step.if (thụt sâu hơn job.if 4 khoảng trắng) mới được đọc matrix
             assert len(dong) - len(dong.lstrip()) > 4, dong
+    # Kiểm #784: shard 1 đỏ nhưng job tổng hợp xanh vì !cancelled() bỏ điều kiện
+    # needs thành công mặc định rồi echo vô điều kiện — tổng hợp phải kiểm
+    # needs.pytest.result và exit 1 khi shard đỏ (kể cả subset chỉ shard 1)
+    tong = kiem.split('  pytest-tong:', 1)[1].split('\n  phu-thuoc:', 1)[0]
+    assert 'needs: pytest' in tong
+    assert 'KET_QUA_PYTEST: ${{ needs.pytest.result }}' in tong
+    assert 'if [ "$KET_QUA_PYTEST" != "success" ]' in tong and 'exit 1' in tong
+    assert 'echo "Ca 3 shard pytest xanh"' not in kiem
 
 
 @pytest.mark.skipif(not os.environ.get(BIEN_NHOM), reason=f'chỉ chạy trong tiến trình con của test_loadgroup_moi_file_mot_nhom ({BIEN_NHOM})')

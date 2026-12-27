@@ -259,12 +259,24 @@ jobs:
 
   pytest-tong:
     name: pytest (tổng hợp 3 shard)
+    # Kiểm #784: !cancelled() bỏ điều kiện needs thành công mặc định, nên job này
+    # vẫn chạy khi shard đỏ — bước dưới phải tự kiểm needs.pytest.result và đỏ theo,
+    # không echo xanh vô điều kiện (subset chỉ shard 1 cũng vậy).
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     needs: pytest
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - run: 'echo "Ca 3 shard pytest xanh"'
+      - name: Tổng hợp kết quả shard
+        env:
+          KET_QUA_PYTEST: ${{ needs.pytest.result }}
+          DUONG_DAN_TEST: ${{ inputs.duong_dan_test }}
+        run: |
+          if [ "$KET_QUA_PYTEST" != "success" ]; then
+            echo "::error::pytest shard kết quả '$KET_QUA_PYTEST' — tổng hợp đỏ theo shard"
+            exit 1
+          fi
+          if [ -n "$DUONG_DAN_TEST" ]; then echo "Subset shard 1 xanh"; else echo "Cả 3 shard pytest xanh"; fi
 
   # Kiểm phụ thuộc (BM-4, 28/11/2026 — docs/bao-tri.md mục 3c): lỗ hổng đã công bố của crate, gói pip, gói npm. Mỗi phần một bước,
   # bước trước đỏ thì bước sau vẫn chạy (!cancelled()). Chỉ đọc Cargo.lock / constraints.txt / package-lock.json, không cài gói của dự án.
