@@ -178,6 +178,13 @@ export interface PhienGom {
   ho_so?: number; ho_so_chua_kiem_het?: number; da_ban_giao?: number; cho_ban_giao?: number; sua_sau_ban_giao?: number; ma_sua?: string[]
   ho_so_kem?: UocKem
 }
+/** Lỗi phiên không gom được máy chủ trả (routers/bao_cao.py) theo ngôn ngữ (#1046 đợt 83); câu lạ hiện nguyên văn.
+ *  Cảnh báo Ép chạy lại của phiên gom dùng nhanCanhBaoPhienRs (ra-soat.ts, đợt 75). */
+export function nhanLoiGom(v: string | null | undefined): string {
+  if (!v) return ''
+  const m = v.match(/^chưa có bảng (.+) trên máy chủ$/)
+  return m ? chu('rsbc.gom_loi_chua_bang', { bang: m[1]! }) : v
+}
 export interface ThonGom { ten: string; ocr: PhienGom | null; ddk: PhienGom | null }
 export interface BaoCaoGom { thon: ThonGom[]; bao_cao: BaoCaoTt[] }
 /** Một phiên sẽ đưa vào báo cáo gom: phiên của thôn nào, là phiên đơn ĐKĐĐ hay phiên GCN. */
