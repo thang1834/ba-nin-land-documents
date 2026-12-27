@@ -57,7 +57,7 @@ def thua_cua(form):
 
 
 def _code_of(map_core, clean):
-    return lambda to, thua: map_core.ma_to_thua(clean(to), clean(thua)) if to and thua else ''
+    return lambda to, thua: map_core.parcel_key(clean(to), clean(thua)) if to and thua else ''
 
 
 def dem_ngoai_ds(session, locality_id, forms):

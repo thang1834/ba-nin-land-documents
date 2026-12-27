@@ -40,7 +40,7 @@ def test_than_lon_het_cho_503_va_header_loi_du():
     lop = _lop()
     lon = str(bao_mat.TRAN_KHONG_DANG_NHAP + 1)
     # Authorization giả nâng trần nhưng không qua được trần chỗ đồng thời
-    lop._than_lon = bao_mat.SO_THAN_LON
+    lop._large_bodies = bao_mat.SO_THAN_LON
     status, dau, than = _chay(lop, dau=[('Authorization', 'Bearer gia'), ('Content-Length', lon)])
     assert status == 503 and than['ma'] == 'qua_tai' and 'retry-after' in dau
     for ten, gt in [('x-content-type-options', 'nosniff'), ('referrer-policy', 'same-origin'),
@@ -49,9 +49,9 @@ def test_than_lon_het_cho_503_va_header_loi_du():
         assert dau[ten] == gt
     # thân nhỏ không cần chỗ; còn chỗ thì thân lớn qua và chỗ được nhả sau trả lời
     assert _chay(lop, dau=[('Content-Length', '2')])[0] == 200
-    lop._than_lon = 0
+    lop._large_bodies = 0
     assert _chay(lop, dau=[('Authorization', 'Bearer gia'), ('Content-Length', lon)])[0] == 200
-    assert lop._than_lon == 0
+    assert lop._large_bodies == 0
     # 413 sớm (không đăng nhập, vượt 1 MB) cũng đủ header như lỗi tuyến
     status, dau, than = _chay(lop, dau=[('Content-Length', lon)])
     assert status == 413 and than['ma'] == 'qua_lon' and dau['cache-control'] == 'no-store'

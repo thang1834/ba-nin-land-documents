@@ -209,7 +209,7 @@ class NguonCsdl:
                     .where(M.RaSoatDong.phien_ocr_id.in_([po.id for po in ds]), M.RaSoatDong.bang == TDR.BANG_RA_SOAT)
                     .order_by(M.RaSoatDong.id)):
                 dong.setdefault(pid, []).append({'ma': ma, 'tt': tt, **dict(zip(cot, gt))})
-        return self.BCN.gop_ho_so((po.ma, self.TD._don_vi_cua_phien(po.ma, po.tong_ket or {}, po.manifest or {}), d)
+        return self.BCN.gop_ho_so((po.ma, self.TD._session_unit(po.ma, po.tong_ket or {}, po.manifest or {}), d)
                                   for po in ds for d in dong.get(po.id, ()))
 
     def so_ban_giao(self):

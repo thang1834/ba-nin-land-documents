@@ -30,7 +30,7 @@ from .test_cua_rust_ghi import _chuan, _so_tra_loi, sessionmaker_  # noqa: F401 
 from .test_cua_rust_ghi_nhap import _gieo_nhap, may_nhap  # noqa: F401 — may_nhap: fixture
 from .test_cua_rust_chia_gop_a3a4 import _la_rust
 
-NGAY = date.today()
+NGAY = datetime.now(timezone(timedelta(hours=7))).date()
 GOC_NAN = [[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]
 TUYEN = {('POST', '/api/v1/dia-ban/{id}/tiep-nhan/chuyen')}      # test_cua_rust_ghi.py: tuyến này phủ ở file này — các ca dưới đây
                                                                  # gọi qua cửa và khẳng định x-banin-cua == 'rust' (_la_rust)

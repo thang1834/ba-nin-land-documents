@@ -2,7 +2,7 @@
 Lưu vào hồ sơ → ghi THẲNG kết quả vào phiên đơn ĐKĐĐ ddk_<thôn> (11/11/2026, người dùng: đơn gõ ở trang Nhập đơn đăng ký đã chuẩn,
 "không cần rà soát" — trước đó Lưu chỉ ghi hai PDF rồi Bước 4 --loai ddk OCR lại chính tờ đơn vừa in bằng LLM, vừa tốn vừa có thể sai).
 
-Sau khi don_dang_ky.luu_ho_so ghi "<Mã> - GCN.pdf" (đơn đã ký) + "<Mã> - GT.pdf" (CCCD) vào dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/,
+Sau khi don_dang_ky.save_dossier ghi "<Mã> - GCN.pdf" (đơn đã ký) + "<Mã> - GT.pdf" (CCCD) vào dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/,
 ghi_phien làm đúng những gì Bước 4 chế độ đơn ĐKĐĐ làm cho một hồ sơ (4_ocr_processor._hoan_tat_ho_so_ddk / _ket_qua_ddk /
 ocr_don_dkdd [3] [4]) nhưng từ dữ liệu gõ thay vì văn bản OCR:
   - tiếp nhận bản sao PDF vào dot/ddk_<thôn>/ho_so/<Mã>/ (ingest.ingest_bo_sung — trang Rà soát / Bước 5 --xuat-ho-so đọc từ đây);
@@ -43,19 +43,19 @@ def don_tu_form(mau, d):
     thoi_diem, so_luong_thua, ngay_ky (hôm nay), thua [{so_thua, so_to, dia_chi, dien_tich, loai_dat, thoi_han, nguon_goc}], trang 1,
     issues []. Mẫu nhiều thửa: mỗi dòng bảng có chữ một thửa; mẫu một thửa: ô thua / to …"""
     from core import don_dang_ky as DD
-    g = DD._gon
+    g = DD._compact
     if mau == 'nnN':
         parcels = [{'thua': g(t.get('thua')), 'to': g(t.get('to')), 'dia_chi': g(t.get('dia_chi')), 'dien_tich': g(t.get('dien_tich')),
-               'loai_dat': g(t.get('loai_dat')), 'thoi_han': g(t.get('thoi_han')), 'nguon_goc': g(t.get('nguon_goc'))} for t in DD.cac_thua(d)]
+               'loai_dat': g(t.get('loai_dat')), 'thoi_han': g(t.get('thoi_han')), 'nguon_goc': g(t.get('nguon_goc'))} for t in DD.entered_parcels(d)]
         since = ''
     else:
         parcels = [{k: g(d.get(k2)) for k, k2 in (('thua', 'thua'), ('to', 'to'), ('dia_chi', 'dia_chi_thua'), ('dien_tich', 'dien_tich'),
                                               ('loai_dat', 'loai_dat'), ('thoi_han', 'thoi_han'), ('nguon_goc', 'nguon_goc'))}]
-        since = g(DD._thoi_diem(d.get('thoi_diem')))
+        since = g(DD._start_date_text(d.get('thoi_diem')))
     form = {'trang': 1, 'issues': [], 'thua': [],
            'ho_ten': _field(g(d.get('ho_ten')), g(d.get('ho_ten')).upper()), 'so_cccd': _field(g(d.get('cccd'))),
            'dia_chi_chu': _field(g(d.get('dia_chi'))), 'dien_thoai': _field(g(d.get('dien_thoai'))),
-           'so_luong_thua': _field(str(len(parcels)), len(parcels)), 'ngay_ky': _field(DD.hom_nay().strftime('%d/%m/%Y')), 'thoi_diem': _field(since)}
+           'so_luong_thua': _field(str(len(parcels)), len(parcels)), 'ngay_ky': _field(DD.today().strftime('%d/%m/%Y')), 'thoi_diem': _field(since)}
     for t in parcels:
         form['thua'].append({'so_thua': _field(t['thua'], validate.so_to_thua(t['thua'])), 'so_to': _field(t['to'], validate.so_to_thua(t['to'])),
                             'dia_chi': _field(t['dia_chi']), 'dien_tich': _field(t['dien_tich'], parse_area(t['dien_tich'])),
@@ -182,7 +182,7 @@ def ghi_phien(ma, hamlet, locality, mau, d, cccd, hen_so=True):
 
 
 def bo_sung_gt(ma, hamlet, locality, cccd, hen_so=True):
-    """Hồ sơ đã lưu thiếu CCCD, nay có "<Mã> - GT.pdf" (don_dang_ky.luu_gt — 11/11/2026 "bổ sung sau"): bản sao GT vào ho_so/<Mã>/, JSON
+    """Hồ sơ đã lưu thiếu CCCD, nay có "<Mã> - GT.pdf" (don_dang_ky.save_id_card — 11/11/2026 "bổ sung sau"): bản sao GT vào ho_so/<Mã>/, JSON
     thêm thẻ (people, documents) và dựng lại dòng từ `don` đã lưu (H/I/J/K/L theo thẻ, giữ ID dòng), manifest thêm file, bảng rà soát sửa
     H/I/J/K/L + ghi chú (vẫn Đã kiểm), hẹn ghi sổ. Hồ sơ không có JSON (Bước 4 OCR, hoặc lưu trước 11/11/2026) → chỉ bản sao PDF +
     manifest, trả 'json': False (người dùng Ép chạy lại Bước 4 nếu cần). → {'phien', 'so_dong', 'json': bool}. Lỗi → LoiGhiPhien."""
@@ -223,7 +223,7 @@ def bo_sung_gt(ma, hamlet, locality, cccd, hen_so=True):
             {'file': card_entry.ten_file, 'loai': 'GT', 'sha256': card_entry.sha256, 'ghi_chu_ten': card_entry.ghi_chu_ten, 'pages': []}]
         record.update({'people': persons, 'rows': rows, 'issues': issues, 'bo_sung_gt': datetime.now().isoformat(timespec='seconds')})
         b4.ghi_json(json_path, review.sach_sau(extract.to_jsonable(record)))
-        note = f'{GHI_CHU_NHAP_DON} — CCCD bổ sung {DD.hom_nay().strftime("%d/%m/%Y")}'
+        note = f'{GHI_CHU_NHAP_DON} — CCCD bổ sung {DD.today().strftime("%d/%m/%Y")}'
         changes = {r['_id']: {c: r[c] for c in ('H', 'I', 'J', 'K', 'L')} | {'_trang_thai': review.STATUS_DA, '_ghi_chu': note} for r in rows}
         for x in config.cac_bang_ra_soat(batch['DOT']):
             co = set(review.cac_id_review(x))

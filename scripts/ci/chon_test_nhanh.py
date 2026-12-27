@@ -136,12 +136,21 @@ def chon(files):
         if f == "scripts/ci/chay_subset.py":
             pytest.add("tests/test_chay_subset_ci.py"); continue
         if f.startswith("scripts/ci/") or f in (".github/workflows/kiem-nhanh.yml", "docs/ci/kiem-nhanh.yml"):
-            pytest.add("tests/test_chon_test_nhanh.py"); continue
+            # khoá docs/workflow không chạy ở Kiểm tổng nữa (#1671): Kiểm nhanh phải bắt đủ họ CI
+            pytest.update({"tests/test_chon_test_nhanh.py", "tests/test_luot_nhanh.py",
+                           "tests/test_chay_subset_ci.py", "tests/test_cau_hinh_github.py"})
+            continue
+        if f == "scripts/check_new_identifiers.py":
+            pytest.add("tests/test_check_new_identifiers.py"); continue
+        if f == "scripts/dem_tuyen.py":
+            pytest.update({"tests/test_dem_tuyen.py", "tests/test_tai_lieu_khop_ma.py"}); continue
         if f in CAU_HINH_GITHUB or f == "LICENSE":
             # LICENSE: test cấu hình GitHub khóa giấy phép ApacheNC-1.0 +
             # metadata package.json khớp, không tự chặn Kiểm tổng
             pytest.add("tests/test_cau_hinh_github.py"); continue
         if f.startswith(".github/workflows/"):
+            pytest.update({"tests/test_cau_hinh_github.py", "tests/test_luot_nhanh.py",
+                           "tests/test_chay_subset_ci.py"})
             can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue
         if f in (".gitignore", ".editorconfig") or f.endswith(("/.gitignore", "/.editorconfig")):
             # chỉ quy tắc bỏ qua file của git / định dạng editor, không mã chạy: như docs, không chạy test
@@ -157,12 +166,19 @@ def chon(files):
             # PR trộn file app + file khác vẫn kiểm phần khác, không tự chặn Kiểm tổng
             continue
         if f.startswith("docs/") or f.endswith(".md"):
-            if f == "README.md":
-                # số test trong README do test_tai_lieu_khop_ma kiểm (không có test_so_test_readme)
+            # khoá docs không chạy ở Kiểm tổng (#1671): README + docs/*.md (đúng phạm vi
+            # test_tai_lieu_khop_ma đọc) phải qua test khớp mã ở Kiểm nhanh; CHANGELOG/docs con thì nhẹ
+            if f == "README.md" or (f.startswith("docs/") and "/" not in f[5:] and f.endswith(".md")):
                 pytest.add("tests/test_tai_lieu_khop_ma.py")
             continue
         if f.startswith("ui/web/"):
             vitest = True
+            # nhãn Vue/i18n/token khoá ở test tài liệu khớp mã (không còn ở Kiểm tổng, #1671)
+            if f in ("ui/web/src/ngon-ngu.ts", "ui/web/src/assets/main.css",
+                     "ui/web/src/components/chung/ban-do/ban-do-leaflet.ts",
+                     "ui/web/src/components/quan_tri_ban_do/MucBoBanDo.vue",
+                     "ui/web/src/pages/ban_do.vue"):
+                pytest.add("tests/test_tai_lieu_khop_ma.py")
             continue
         if f.startswith("tools/vbdlis-dien-nhanh/"):
             # extension MV3 (JS thuần, không build): test bằng node --test ở

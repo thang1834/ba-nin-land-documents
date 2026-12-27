@@ -1,4 +1,4 @@
-"""Trang Nhập đơn — trang chung quyền Mẫu số 15a (27/11/2026, ui/core/don_dang_ky.py _them_trang_chung_quyen): ô "Có chung quyền" của
+"""Trang Nhập đơn — trang chung quyền Mẫu số 15a (27/11/2026, ui/core/don_dang_ky.py _add_co_ownership_page): ô "Có chung quyền" của
 form → đơn (mọi mẫu) in kèm trang 15a đã điền, khổ ngang, sau đơn và trước trang CCCD; không tick → đơn như cũ từng byte. Chỉ dữ liệu giả."""
 
 import io
@@ -46,7 +46,7 @@ def _xml(doc):
 def test_mau_15a_la_mau_trang():
     """Mẫu chép vào kho mã là mẫu trắng: tám dòng thành viên trống, dòng ký chưa điền."""
     from docx import Document
-    m = Document(DD.tep_chung_quyen())
+    m = Document(DD.co_ownership_template_path())
     bang = m.tables[0]
     assert [c.text for c in bang.rows[2].cells] == [f'({i})' for i in range(1, 9)]
     assert [r.cells[0].text for r in bang.rows[3:]] == [str(i) for i in range(1, 9)]
@@ -57,13 +57,13 @@ def test_mau_15a_la_mau_trang():
 @pytest.mark.parametrize('mau', ['dat_o', 'nn1', 'nnN'])
 def test_khong_tick_don_nhu_cu(mau):
     """chung_quyen None (form không tick — nhap_don_form mặc định) → đơn y hệt khi không có khóa đó."""
-    assert _xml(DD.tao_don(mau, _du(chung_quyen=None))) == _xml(DD.tao_don(mau, _du()))
-    assert len(DD.tao_don(mau, _du(chung_quyen=None)).sections) == (2 if mau == 'nnN' else 1)     # nnN: trang danh sách thửa khổ ngang
+    assert _xml(DD.create_form(mau, _du(chung_quyen=None))) == _xml(DD.create_form(mau, _du()))
+    assert len(DD.create_form(mau, _du(chung_quyen=None)).sections) == (2 if mau == 'nnN' else 1)     # nnN: trang danh sách thửa khổ ngang
 
 
 @pytest.mark.parametrize('mau', ['dat_o', 'nn1', 'nnN'])
 def test_tick_them_trang_15a_kho_ngang(mau):
-    doc = DD.tao_don(mau, _du(chung_quyen=[NGUOI, {}, {**NGUOI, 'ho_ten': 'Trần Thị B', 'nam_sinh': '1975'}]))
+    doc = DD.create_form(mau, _du(chung_quyen=[NGUOI, {}, {**NGUOI, 'ho_ten': 'Trần Thị B', 'nam_sinh': '1975'}]))
     s = doc.sections
     assert len(s) == (3 if mau == 'nnN' else 2) and s[0].orientation != WD_ORIENT.LANDSCAPE and s[-1].page_width > s[-1].page_height
     bang = doc.tables[-2]                                   # bảng thành viên, rồi khối ký của trang 15a
@@ -73,24 +73,24 @@ def test_tick_them_trang_15a_kho_ngang(mau):
     assert len(bang.rows) == 3 + 8 and not any(c.text for c in bang.rows[5].cells[1:])  # còn dòng trống của mẫu để viết tay
     assert bang._tbl.tblPr.find(qn('w:tblBorders')) is not None and not bang._tbl.findall('.//' + qn('w:tcBorders'))
     chu = '\n'.join(p.text for p in doc.paragraphs)
-    assert f'Sử dụng chung thửa đất: {DD.DANH_DAU}; Sở hữu chung tài sản gắn liền với đất: □' in chu
+    assert f'Sử dụng chung thửa đất: {DD.CHECK_MARK}; Sở hữu chung tài sản gắn liền với đất: □' in chu
     ky = doc.tables[-1].rows[0].cells[1].text
     assert ky.startswith('Cẩm Lý, ngày 27 tháng 11 năm 2026\nNgười sử dụng đất/Người kê khai')
     # đơn vẫn y nguyên trước trang 15a: phần đầu của thân trùng đơn không chung quyền
-    goc = DD.tao_don(mau, _du()).element.body
+    goc = DD.create_form(mau, _du()).element.body
     than = doc.element.body
     for a, b in zip(list(goc)[:-1], list(than)[:len(goc) - 1]):
         assert a.tag == b.tag and ''.join(a.itertext()) == ''.join(b.itertext())
 
 
 def test_tick_khong_nguoi_nao_in_mau_trong():
-    doc = DD.tao_don('nn1', _du(chung_quyen=[]))
+    doc = DD.create_form('nn1', _du(chung_quyen=[]))
     assert len(doc.sections) == 2
     assert all(not c.text for r in doc.tables[-2].rows[3:] for c in r.cells[1:])
 
 
 def test_qua_tam_nguoi_them_dong():
-    doc = DD.tao_don('dat_o', _du(chung_quyen=[{**NGUOI, 'ho_ten': f'Người {i}'} for i in range(11)]))
+    doc = DD.create_form('dat_o', _du(chung_quyen=[{**NGUOI, 'ho_ten': f'Người {i}'} for i in range(11)]))
     bang = doc.tables[-2]
     assert len(bang.rows) == 3 + 11
     assert [r.cells[0].text for r in bang.rows[3:]] == [str(i) for i in range(1, 12)]
@@ -99,7 +99,7 @@ def test_qua_tam_nguoi_them_dong():
 
 def test_chu_ky_va_cccd_sau_trang_15a():
     """Chữ ký in ở khối ký của đơn và của trang 15a; trang CCCD sau trang 15a, lại khổ của đơn (không thêm ngắt trang thừa)."""
-    doc = DD.tao_don('dat_o', _du(chung_quyen=[NGUOI], chu_ky=_png(), anh_cccd=(_jpeg(), _jpeg())))
+    doc = DD.create_form('dat_o', _du(chung_quyen=[NGUOI], chu_ky=_png(), anh_cccd=(_jpeg(), _jpeg())))
     s = doc.sections
     assert len(s) == 3 and s[1].page_width > s[1].page_height and s[2].page_width == s[0].page_width
     assert doc.tables[-1]._tbl.find('.//' + qn('w:drawing')) is not None                  # chữ ký trên trang 15a
@@ -109,8 +109,8 @@ def test_chu_ky_va_cccd_sau_trang_15a():
 
 
 def test_html_to_ngang_va_gop_o_doc():
-    doc = DD.tao_don('nn1', _du(chung_quyen=[NGUOI], anh_cccd=(_jpeg(), _jpeg())))
-    h = DD.html_don(doc)
+    doc = DD.create_form('nn1', _du(chung_quyen=[NGUOI], anh_cccd=(_jpeg(), _jpeg())))
+    h = DD.form_html(doc)
     assert h.count('<div class="to') == 3 and h.count('<div class="to ngang" style="padding:10mm 10mm 10mm 20mm">') == 1
     assert h.index('ngang') < h.index('data:image/jpeg')                                 # trang CCCD sau trang 15a
     assert 'rowspan="2"' in h and 'Giấy tờ pháp nhân, nhân thân' in h
@@ -118,7 +118,7 @@ def test_html_to_ngang_va_gop_o_doc():
 
 
 def test_html_don_mot_phan_khong_doi():
-    h = DD.html_don(DD.tao_don('dat_o', _du()))
+    h = DD.form_html(DD.create_form('dat_o', _du()))
     assert '<div class="to ' not in h and 'rowspan' not in h
     assert h.count('<div class="to">') == 1
 
@@ -135,9 +135,9 @@ def test_form_chung_quyen():
 
 
 def test_thieu_mau_15a(monkeypatch, tmp_path):
-    monkeypatch.setattr(DD, 'tep_chung_quyen', lambda: tmp_path / DD.MAU_CHUNG_QUYEN)
+    monkeypatch.setattr(DD, 'co_ownership_template_path', lambda: tmp_path / DD.CO_OWNERSHIP_TEMPLATE)
     with pytest.raises(ValueError, match='Thiếu mẫu Word "Mẫu số 15a'):
-        DD.tao_don('dat_o', _du(chung_quyen=[]))
+        DD.create_form('dat_o', _du(chung_quyen=[]))
 
 
 def test_tran_so_nguoi_khop_trang():

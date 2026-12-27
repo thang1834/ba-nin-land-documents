@@ -1,4 +1,4 @@
-"""Trang Nhập đơn — 27/11/2026, người dùng: trang DANH SÁCH CÁC THỬA ĐẤT của đơn nhiều thửa khổ ngang (ui/core/don_dang_ky._bang_thua_ngang:
+"""Trang Nhập đơn — 27/11/2026, người dùng: trang DANH SÁCH CÁC THỬA ĐẤT của đơn nhiều thửa khổ ngang (ui/core/don_dang_ky._landscape_parcel_table:
 phần riêng, bảng giãn hết bề ngang, cột theo nội dung), Thời hạn thêm "50 năm", Nguồn gốc thêm "-/-". Chỉ dữ liệu giả."""
 
 import io
@@ -36,20 +36,20 @@ def _ngang(s):
 
 
 def test_goi_y_thoi_han_nguon_goc():
-    assert DD.THOI_HAN == ('Lâu dài', '50 năm', '-/-')
-    assert DD.NGUON_GOC == (*validate.NGUON_GOC_DANH_SACH, '-/-')
+    assert DD.TERM_OPTIONS == ('Lâu dài', '50 năm', '-/-')
+    assert DD.ORIGIN_OPTIONS == (*validate.NGUON_GOC_DANH_SACH, '-/-')
     assert '-/-' not in validate.NGUON_GOC_DANH_SACH                      # danh sách kiểm của BIEU 01 không đổi
-    chu = [p.text for p in DD.tao_don('nn1', _du(thoi_han='50 năm', nguon_goc='-/-')).paragraphs]
+    chu = [p.text for p in DD.create_form('nn1', _du(thoi_han='50 năm', nguon_goc='-/-')).paragraphs]
     assert any(x.endswith('(8): 50 năm') for x in chu) and 'e) Nguồn gốc sử dụng đất (9): -/-.' in chu
 
 
 def test_trang_danh_sach_kho_ngang():
-    doc = DD.tao_don('nnN', _du())
+    doc = DD.create_form('nnN', _du())
     don, ds = doc.sections
-    goc = DD.tao_don('nn1', _du()).sections[0]
+    goc = DD.create_form('nn1', _du()).sections[0]
     assert (don.page_width, don.page_height, don.left_margin) == (goc.page_width, goc.page_height, goc.left_margin)   # trang đơn như cũ
     assert _ngang(ds) and (ds.page_width, ds.page_height) == (don.page_height, don.page_width)                     # cùng giấy, xoay ngang
-    assert all(abs(x - Mm(DD.LE_NGANG_MM)) < Mm(0.1) for x in (ds.left_margin, ds.right_margin, ds.top_margin, ds.bottom_margin))   # twip
+    assert all(abs(x - Mm(DD.LANDSCAPE_MARGIN_MM)) < Mm(0.1) for x in (ds.left_margin, ds.right_margin, ds.top_margin, ds.bottom_margin))   # twip
     body = list(doc.element.body)
     tieu_de = next(i for i, e in enumerate(body) if ''.join(e.itertext()).startswith('DANH SÁCH CÁC THỬA'))
     ngat = body[tieu_de - 1]
@@ -65,20 +65,20 @@ def test_trang_danh_sach_kho_ngang():
 
 
 def test_cccd_va_15a_sau_trang_ngang():
-    doc = DD.tao_don('nnN', _du(anh_cccd=(_jpeg(), _jpeg())))
+    doc = DD.create_form('nnN', _du(anh_cccd=(_jpeg(), _jpeg())))
     s = doc.sections
     assert [_ngang(x) for x in s] == [False, True, False] and s[2].page_width == s[0].page_width
-    doc = DD.tao_don('nnN', _du(anh_cccd=(_jpeg(), _jpeg()), chung_quyen=[{'ho_ten': 'B'}]))
+    doc = DD.create_form('nnN', _du(anh_cccd=(_jpeg(), _jpeg()), chung_quyen=[{'ho_ten': 'B'}]))
     assert [_ngang(x) for x in doc.sections] == [False, True, True, False]
     assert not any(b.get(qn('w:type')) == 'page' for b in doc.element.body[-4:][0].iter(qn('w:br')))
 
 
 def test_mot_thua_khong_doi():
-    assert len(DD.tao_don('dat_o', _du()).sections) == 1 and len(DD.tao_don('nn1', _du()).sections) == 1
+    assert len(DD.create_form('dat_o', _du()).sections) == 1 and len(DD.create_form('nn1', _du()).sections) == 1
 
 
 def test_html_to_ngang():
-    h = DD.html_don(DD.tao_don('nnN', _du()))
+    h = DD.form_html(DD.create_form('nnN', _du()))
     assert h.count('<div class="to">') == 1 and h.count('<div class="to ngang"') == 1
     assert h.index('<div class="to ngang"') < h.index('DANH SÁCH CÁC THỬA')
     assert '<td>Số thứ tự</td>' not in h and 'Số thứ tự' in h

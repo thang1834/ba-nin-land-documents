@@ -135,11 +135,11 @@ def _pdf_trang(n, co=(595, 842)):
 
 def test_pdf_qua_han_qua_nang_qua_tuyen(may_khach, vao, dia_ban, kho, monkeypatch):
     nv = vao('nv@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
-    monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.3)                # quá hạn trước khi tiến trình con nạp xong thư viện
+    monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.01)               # quá hạn chắc chắn: tiến trình con không nạp xong Python trong 10 ms (0,3 s từng kịp xong trên runner nhanh — Kiểm #787)
     r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/nhap-don/anh', headers=nv, data={'don_id': '1', 'loai': 'truoc'},
                        files={'tep': ('the.pdf', _pdf_trang(3000), 'application/pdf')})
     assert r.status_code == 422 and r.json()['ma'] == GM.TIMEOUT_CODE and r.json()['truong'] == 'tep'
-    assert r.json()['loi'] == GM.TIMEOUT_MESSAGE.format(seconds=0.3)
+    assert r.json()['loi'] == GM.TIMEOUT_MESSAGE.format(seconds=0.01)
     monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 30)                 # PDF 3000 trang: chỉ dựng trang đầu nên qua (trước 28/11/2026: hàng phút)
     r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/nhap-don/anh', headers=nv, data={'don_id': '1', 'loai': 'truoc'},
                        files={'tep': ('the.pdf', _pdf_trang(3000), 'application/pdf')})

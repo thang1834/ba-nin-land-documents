@@ -63,7 +63,8 @@ def _trong(chu, dang, k):
     except ValueError:
         return False
     tu = k.tu.replace(second=0, microsecond=0) if dang in ('%Y-%m-%d_%H%M', '%d-%m-%Y_%Hh%M', '%d/%m/%Y %H:%M') else k.tu.replace(microsecond=0)
-    return tu <= t <= k.den
+    # mốc giờ Việt Nam (+07) khi máy chạy UTC (runner CI): t - 7h nằm trong khung giờ máy vẫn là giờ lúc chạy (Kiểm #789)
+    return tu <= t <= k.den or tu <= t - timedelta(hours=7) <= k.den
 
 
 def che_gio(s, k):

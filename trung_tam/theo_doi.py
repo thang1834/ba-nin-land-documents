@@ -37,7 +37,7 @@ def cot_gia_tri():
 def _row_values(dong):
     """Dòng dạng tracker_io.load → các cột của bản ghi (gia_tri + cột tính sẵn)."""
     tracker, _ = loi()
-    gia_tri = {c: v for c in cot_gia_tri() if (v := tracker._s(dong.get(c))) != ''}
+    gia_tri = {c: v for c in cot_gia_tri() if (v := tracker._text(dong.get(c))) != ''}
     return {'gia_tri': gia_tri, 'khoa_tim': tracker.khoa_tim(gia_tri), 'da_nop_gcn': tracker.da_nop_gcn(gia_tri), 'da_nop_don': tracker.da_nop_don(gia_tri)}
 
 
@@ -69,7 +69,7 @@ def nhap_so(phien, dia_ban, theo_tab, ghi_de=False):
     for tab, ds in theo_tab.items():
         da_gap = set()
         for i, dong in enumerate(ds):
-            khoa = tracker._s(dong.get(tracker.KEY))
+            khoa = tracker._text(dong.get(tracker.KEY))
             if not khoa or khoa in da_gap:
                 raise SystemExit(f'Sổ theo dõi, sheet "{tab}", dòng {i + 2}: ' + ('Mã tờ-thửa trùng với dòng phía trên' if khoa else 'trống Mã tờ-thửa')
                                  + ' — sửa trong Excel rồi nhập lại.')
@@ -184,7 +184,7 @@ def kiem_thay_doi(bg, thay_doi):
     """Thay đổi người dùng gửi ({cột: chữ}) → {cột: chữ đã chuẩn} chỉ gồm ô thật sự khác. Cột không phải cột vàng / giá trị ngoài danh
     sách chọn → ValueError (câu của tracker_io.validate)."""
     tracker, _ = loi()
-    sach = {c: tracker._s(v) for c, v in thay_doi.items()}
+    sach = {c: tracker._text(v) for c, v in thay_doi.items()}
     loi_ = tracker.validate({bg.ma_to_thua: sach})
     if loi_:
         raise ValueError('; '.join(loi_))
@@ -221,8 +221,8 @@ def ho_so_theo_c(phien, dia_ban_id, theo_ma, cac_dong):
     thieu = set()
     for d in cac_dong:
         m = tracker.ma_mo_ho_so(d)
-        if m and khoa(tracker._s(m[0])) not in theo_ma:
-            thieu.add(tracker._s(m[0]))
+        if m and khoa(tracker._text(m[0])) not in theo_ma:
+            thieu.add(tracker._text(m[0]))
     if not thieu:
         return {}
     c = MODELS.RaSoatDong.gia_tri['C'].astext
@@ -230,7 +230,7 @@ def ho_so_theo_c(phien, dia_ban_id, theo_ma, cac_dong):
     for ma_c, ma_hs, ma_phien in phien.execute(
             select(c, MODELS.RaSoatDong.ma_ho_so, MODELS.PhienOcr.ma).join(MODELS.PhienOcr, MODELS.PhienOcr.id == MODELS.RaSoatDong.phien_ocr_id)
             .where(MODELS.PhienOcr.dia_ban_id == dia_ban_id, func.upper(func.trim(c)).in_(sorted({x.upper() for x in thieu})))):
-        ds = ra.setdefault(khoa(tracker._s(ma_c)), [])
+        ds = ra.setdefault(khoa(tracker._text(ma_c)), [])
         if (ma_phien, ma_hs) not in ds:
             ds.append((ma_phien, ma_hs))
     for ds in ra.values():
@@ -250,7 +250,7 @@ def tim_ho_so(theo_ma, dong, theo_c=None):
     m = tracker.ma_mo_ho_so(dong)
     if m is None:
         return None
-    ma, ma_phien = tracker._s(m[0]), tracker._s(m[1])
+    ma, ma_phien = tracker._text(m[0]), tracker._text(m[1])
     if any(x in ma for x in ('/', '\\', ':')):
         return {'ma': ma, 'phien': ma_phien, 'ho_so_id': None}
     ds = theo_ma.get(khoa(ma), [])
@@ -331,13 +331,13 @@ def ap_tu_file(phien, dia_ban_id, duong, truoc, chi_cot=None):
         dong_file, _ = tracker.load(duong, sheet=tab)
         doi, moi = {}, []
         for d in dong_file:
-            khoa = tracker._s(d.get(tracker.KEY))
+            khoa = tracker._text(d.get(tracker.KEY))
             cu = truoc.get((tab, khoa))
             if cu is None:
                 if khoa:
                     moi.append(d)
                 continue
-            khac = {c: tracker._s(d.get(c)) for c in cot_so if tracker._s(d.get(c)) != cu.get(c, '')}
+            khac = {c: tracker._text(d.get(c)) for c in cot_so if tracker._text(d.get(c)) != cu.get(c, '')}
             if khac:
                 doi[khoa] = (cu, khac)
         _apply_tab(phien, dia_ban_id, tab, doi, moi, kq)
@@ -389,17 +389,17 @@ def _apply_tab(phien, dia_ban_id, tab, doi, moi, kq):
                 bg.phien_ban, bg.sua_luc = bg.phien_ban + 1, func.now()
                 kq['sua'] += 1
     if moi:                                 # thửa lượt chạy khác (phiên khác) vừa thêm vào sổ: đã có thì thôi, không thêm lần hai
-        khoa_moi, da_co = [tracker._s(d[tracker.KEY]) for d in moi], set()
+        khoa_moi, da_co = [tracker._text(d[tracker.KEY]) for d in moi], set()
         for dau in range(0, len(khoa_moi), KEY_BATCH):
             da_co.update(phien.execute(select(MODELS.TheoDoiThua.ma_to_thua).where(
                 MODELS.TheoDoiThua.dia_ban_id == dia_ban_id, MODELS.TheoDoiThua.tab == tab,
                 MODELS.TheoDoiThua.ma_to_thua.in_(khoa_moi[dau:dau + KEY_BATCH]))).scalars())
-        moi = [d for d in moi if tracker._s(d[tracker.KEY]) not in da_co]
+        moi = [d for d in moi if tracker._text(d[tracker.KEY]) not in da_co]
     if moi:
         phien.flush()
         cuoi = phien.execute(select(func.coalesce(func.max(MODELS.TheoDoiThua.thu_tu), -1)).where(MODELS.TheoDoiThua.dia_ban_id == dia_ban_id,
                                                                                            MODELS.TheoDoiThua.tab == tab)).scalar_one()
-        ban_ghi = [{'dia_ban_id': dia_ban_id, 'tab': tab, 'ma_to_thua': tracker._s(d[tracker.KEY]), 'thu_tu': cuoi + i, **_row_values(d)}
+        ban_ghi = [{'dia_ban_id': dia_ban_id, 'tab': tab, 'ma_to_thua': tracker._text(d[tracker.KEY]), 'thu_tu': cuoi + i, **_row_values(d)}
                    for i, d in enumerate(moi, 1)]
         for dau in range(0, len(ban_ghi), 2000):
             phien.execute(insert(MODELS.TheoDoiThua), ban_ghi[dau:dau + 2000])

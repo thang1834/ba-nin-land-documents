@@ -510,9 +510,9 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
                                            'lấy bản mới rồi sửa lại.', hien_tai=ra_don(d))
         RS.loi()
         from core import don_dang_ky as DD
-        if vao.nguon == 'may_tinh' and d.mau in DD.MAU and vao.mau != d.mau:
+        if vao.nguon == 'may_tinh' and d.mau in DD.FORM_TYPES and vao.mau != d.mau:
             # như _luu_thay trên máy (12/11/2026): đơn đã lưu sửa được nội dung, không chuyển loại đơn — trang khóa ô Mẫu đơn khi sửa
-            raise LoiApi(422, DU_LIEU_SAI, f'Đơn đã lưu là mẫu {DD.nhan_mau(d.mau)} — sửa được nội dung, không đổi được loại đơn. Muốn '
+            raise LoiApi(422, DU_LIEU_SAI, f'Đơn đã lưu là mẫu {DD.form_label(d.mau)} — sửa được nội dung, không đổi được loại đơn. Muốn '
                                            'đổi loại: hủy đơn này ở cột Theo ngày rồi nhập đơn mới.', truong='mau')
         sua_may_tinh = d.nguon == 'dien_thoai' and isinstance((d.form or {}).get('o_nhap'), dict)
         if vao.nguon == 'dien_thoai' and vao.phien_ban is None and sua_may_tinh:
@@ -635,7 +635,7 @@ def tim(id_: int, tu: str = Query(min_length=1, max_length=60), nguoi: int | Non
 
 @router.get('/dia-ban/{id_}/don/in')
 def in_ca_ngay(id_: int, request: Request, ngay: date, nguoi: int | None = None, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    """Mọi đơn đã lưu trong ngày của địa bàn (mới trước, như cột Theo ngày — của mọi người, hoặc của người `nguoi`): "<Mã> - GCN.pdf" rồi "<Mã> - GT.pdf" khi có, ghép in hai mặt (core/don_dang_ky.ghep_in_hai_mat — mỗi file bắt đầu ở tờ
+    """Mọi đơn đã lưu trong ngày của địa bàn (mới trước, như cột Theo ngày — của mọi người, hoặc của người `nguoi`): "<Mã> - GCN.pdf" rồi "<Mã> - GT.pdf" khi có, ghép in hai mặt (core/don_dang_ky.merge_duplex_pdf — mỗi file bắt đầu ở tờ
     mới). Header X-BaNin-Thieu = số đơn chưa có PDF đơn. Bản Rust: rust/crates/may_chu/src/tuyen_ghi/don_in.rs (ghép bằng lopdf) — đổi ở
     đây thì đổi ở đó."""
     _dia_ban(phien, ai, id_, 'xem')
@@ -659,7 +659,7 @@ def in_ca_ngay(id_: int, request: Request, ngay: date, nguoi: int | None = None,
     RS.loi()
     from core import don_dang_ky as DD
     nhat_ky.ghi(phien, ai, 'tai_ve', DOI_TUONG, sau={'in_ca_ngay': ngay.isoformat(), 'so_tep': len(tep), 'nguoi': nguoi}, dia_ban_id=id_)
-    return Response(DD.ghep_in_hai_mat(tep), media_type='application/pdf',
+    return Response(DD.merge_duplex_pdf(tep), media_type='application/pdf',
                     headers={'X-BaNin-Thieu': str(thieu), 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store',
                              'Content-Security-Policy': 'sandbox',
                              'Content-Disposition': dau_ten_file(f'don_{ngay.isoformat()}.pdf', 'inline')})

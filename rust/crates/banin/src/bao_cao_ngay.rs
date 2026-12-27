@@ -23,7 +23,7 @@ use bao_cao_ngay::{
 use cau_hinh::duong_dan::{BAO_CAO_NGAY_FILE, CuaDiaBan, PHAN_LOAI_FILE, cua_dia_ban, thu_muc_dot};
 use cau_hinh::json::{self as cj, J, Tu as JTu};
 use cau_hinh::{CauHinh, bang_tinh, find_libreoffice, khai_bao, tep};
-use chrono::Local;
+use chrono::{FixedOffset, Local, Utc};
 use loi::gia::{Tu, V};
 use loi::ngay::Ngay;
 use loi::thon::{Nhom, ThonCu};
@@ -557,7 +557,7 @@ fn ten_may() -> String {
 fn chay_mot(c: &CauHinh, ng: &NguonMay, tinh: bool, in_ra: &mut dyn FnMut(&str), ghi: &mut SoGhi) -> Result<u8, LoiGhi> {
     let cau = CauMay(c);
     let ngay = {
-        let h = Local::now().date_naive();
+        let h = Utc::now().with_timezone(&FixedOffset::east_opt(7 * 3600).expect("+07")).date_naive(); // ngày Việt Nam như bản Python, không theo múi giờ máy (Kiểm #787: runner UTC lệch 00–07h)
         Ngay::moi(
             i64::from(chrono::Datelike::year(&h)),
             i64::from(chrono::Datelike::month(&h)),
@@ -628,7 +628,7 @@ fn chay_mot(c: &CauHinh, ng: &NguonMay, tinh: bool, in_ra: &mut dyn FnMut(&str),
     };
     let mut tt = JTu::default();
     tt.dat("phien_ban", J::Nguyen(PHIEN_BAN));
-    tt.dat("luc", J::Chu(Local::now().format("%Y-%m-%dT%H:%M:%S").to_string()));
+    tt.dat("luc", J::Chu(Utc::now().with_timezone(&FixedOffset::east_opt(7 * 3600).expect("+07")).format("%Y-%m-%dT%H:%M:%S").to_string()));
     tt.dat("may", J::Chu(ten_may()));
     tt.dat("email", J::Chu(std::env::var("GTDD_NGUOI").unwrap_or_default()));
     tom.dat("canh_bao", J::Ds(canh_bao.iter().map(|s| J::Chu(s.clone())).collect()));

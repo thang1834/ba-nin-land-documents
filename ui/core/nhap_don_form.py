@@ -1,4 +1,4 @@
-"""Ô form của trang Nhập đơn đăng ký → dữ liệu cho don_dang_ky.tao_don / tao_thong_bao — một chỗ cho cả hai máy chủ (16/11/2026):
+"""Ô form của trang Nhập đơn đăng ký → dữ liệu cho don_dang_ky.create_form / create_notice — một chỗ cho cả hai máy chủ (16/11/2026):
 máy chủ giao diện 8501 (ui/api/routers/nhap_don.py) và máy chủ trung tâm cho bản web (trung_tam/routers/nhap_don.py). Lỗi ô nhập →
 LoiForm(truong, câu) — mỗi máy chủ đổi thành lỗi 422 `du_lieu_sai` của mình."""
 
@@ -7,7 +7,7 @@ import unicodedata
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AliasChoices, BaseModel, Field, StringConstraints
 
 from core import don_dang_ky as DD
 
@@ -41,7 +41,7 @@ class Thua(BaseModel):
 
 
 class ThanhVien(BaseModel):
-    """Một dòng bảng Mẫu số 15a — người sử dụng chung thửa đất (27/11/2026): cột (2)–(8) của mẫu (DD.O_CHUNG_QUYEN)."""
+    """Một dòng bảng Mẫu số 15a — người sử dụng chung thửa đất (27/11/2026): cột (2)–(8) của mẫu (DD.CO_OWNER_FIELDS)."""
     ho_ten: Chu = ''
     nam_sinh: Chu = ''
     loai_giay_to: Chu = ''
@@ -74,7 +74,7 @@ class DuLieu(BaseModel):
 
 
 class ThongBao(BaseModel):
-    """Ô riêng của Thông báo kết quả đăng ký đất đai (16/11/2026) — DD.tao_thong_bao."""
+    """Ô riêng của Thông báo kết quả đăng ký đất đai (16/11/2026) — DD.create_notice."""
     so: Chu = ''
     ngay: str = Field('', max_length=10)        # ISO yyyy-mm-dd; '' = hôm nay
     ngay_dk: str = Field('', max_length=10)     # ngày đăng ký (dd/mm/yyyy — ngày đơn đã lưu) trong nội dung xác nhận mặc định
@@ -94,7 +94,7 @@ class TraThua(BaseModel):
 class DonForm(BaseModel):
     mau: str
     du_lieu: DuLieu
-    documents: Literal['don', 'tb'] = 'don'          # xem trước / Word / PDF: đơn hay Thông báo kết quả đăng ký (16/11/2026); Lưu luôn là đơn
+    documents: Literal['don', 'tb'] = Field('don', validation_alias=AliasChoices('giay', 'documents'))  # khóa JSON giữ 'giay' (giao diện/Rust); xem trước / Word / PDF: đơn hay Thông báo; Lưu luôn là đơn
     tb: ThongBao = Field(default_factory=ThongBao)
 
 
@@ -105,8 +105,8 @@ def sach(v):
 
 
 def chuan_bi(body: DonForm):
-    """Thân yêu cầu → (mã mẫu, dict du_lieu đúng khóa tao_don nhận). Mẫu ngoài danh sách / ngày sai / chữ có {{ }} → LoiForm."""
-    if body.mau not in DD.MAU:
+    """Thân yêu cầu → (mã mẫu, dict du_lieu đúng khóa create_form nhận). Mẫu ngoài danh sách / ngày sai / chữ có {{ }} → LoiForm."""
+    if body.mau not in DD.FORM_TYPES:
         raise LoiForm('mau', 'Mẫu đơn không có trong danh sách — tải lại trang (F5) rồi chọn lại.')
     d = body.du_lieu.model_dump()
     for k, v in list(d.items()):
@@ -126,9 +126,9 @@ def chuan_bi(body: DonForm):
             parsed_date = date.fromisoformat(exact_date)
         except ValueError:
             raise LoiForm('thoi_diem_ngay', 'Ngày sử dụng từ thời điểm không hợp lệ — chọn lại ngày.') from None
-        if not date(1900, 1, 1) <= parsed_date <= DD.hom_nay():
+        if not date(1900, 1, 1) <= parsed_date <= DD.today():
             raise LoiForm('thoi_diem_ngay', 'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.')
-        d['thoi_diem'] = parsed_date                     # don_dang_ky._thoi_diem: date → dd/mm/yyyy
+        d['thoi_diem'] = parsed_date                     # don_dang_ky._start_date_text: date → dd/mm/yyyy
     if body.mau == 'nnN':
         for k in ('thua', 'to', 'dia_chi_thua', 'dien_tich', 'dt_chung', 'loai_dat', 'thoi_diem', 'thoi_han', 'nguon_goc'):
             d.pop(k)
@@ -150,7 +150,7 @@ def canh_bao_anh(anh):
 
 
 def gan_anh(d, anh):
-    """Chữ ký + hai mặt thẻ (nếu có) vào du_lieu của tao_don: chèn chữ ký, thêm trang CCCD. anh: {loại: bytes} của phiên đơn."""
+    """Chữ ký + hai mặt thẻ (nếu có) vào du_lieu của create_form: chèn chữ ký, thêm trang CCCD. anh: {loại: bytes} của phiên đơn."""
     if anh:
         d.update(chu_ky=anh.get('chu_ky'), anh_cccd=(anh.get('truoc'), anh.get('sau')))
     return d
@@ -197,7 +197,7 @@ def ket_qua_thua(step1, has_step1, items):
 
 
 def thong_bao(body: DonForm):
-    """Ô Thông báo trong thân → dict của DD.tao_thong_bao (ngày ISO → date; chữ qua sach). Ngày sai → LoiForm."""
+    """Ô Thông báo trong thân → dict của DD.create_notice (ngày ISO → date; chữ qua sach). Ngày sai → LoiForm."""
     t = {k: sach(v) for k, v in body.tb.model_dump().items()}
     try:
         t['ngay'] = date.fromisoformat(t['ngay']) if t['ngay'] else None
