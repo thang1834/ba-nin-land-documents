@@ -36,7 +36,7 @@ _CUNG_TEN = {                         # tên ca = tên hàm
 }
 HAM_UI = {ten: (mod, ten) for mod, ds in _CUNG_TEN.items() for ten in ds}
 HAM_UI.update({
-    'gon_ocr': (RS, '_tidy'), 'ngay_o': (RS, '_date_parts'), 'so_diff': (TT, 'diff'), 'so_validate': (TT, 'validate'),
+    'gon_ocr': (RS, '_gon'), 'ngay_o': (RS, '_date_parts'), 'so_diff': (TT, 'diff'), 'so_validate': (TT, 'validate'),
     'cg_gia_tri': (CG, 'gia_tri'), 'cg_bang_nhau': (CG, 'bang_nhau'), 'cg_chu_hien': (CG, 'chu_hien'), 'kiem_giao': (CG, '_kiem_giao'),
     'chu_gon': (DC, 'gon'), 'tinh_dien_chu': ('core.don_chu', 'tinh'), 'loc_thong_tin': (LO, 'loc'), 'trang_thai_thua': (BD, 'trang_thai'),
     'ghep_thua': (BD, 'ghep'), 'khac_nhau': (BD, '_khac_nhau'), 'so_ngan': (BD, '_so_ngan'), 'gio_tu_chu': (TD, '_time'),
