@@ -10,7 +10,7 @@ import os
 import random
 import sys
 import unicodedata
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -179,7 +179,7 @@ def mau(tmp_path_factory):
 def rust_don(m, tep, ma, d):
     ky, the = d.get('chu_ky'), [a for a in (d.get('anh_cccd') or ()) if a]
     o = {k: v for k, v in d.items() if k not in ('chu_ky', 'anh_cccd')}
-    return m.don_tao(Path(tep).read_bytes(), Path(tep).name, ma, o, KG, DDANH, date.today(), ky, the)
+    return m.don_tao(Path(tep).read_bytes(), Path(tep).name, ma, o, KG, DDANH, datetime.now(timezone(timedelta(hours=7))).date(), ky, the)
 
 
 def _mac_dinh(mp):
@@ -261,7 +261,7 @@ def thong_bao_py():
 def test_thong_bao_trung_ban_python(m, thong_bao_py):
     lech = []
     for i, (ma, d, tb, p, h) in enumerate(thong_bao_py):
-        r = m.tb_tao(ma, d, tb or {}, KG, DDANH, date.today())
+        r = m.tb_tao(ma, d, tb or {}, KG, DDANH, datetime.now(timezone(timedelta(hours=7))).date())
         khac = LT.so_docx(p, r.ghi()) + ['html'] * (h != r.html('Thông báo', phong='Times New Roman'))
         if khac:
             lech.append((ma, i, khac))
@@ -272,7 +272,7 @@ def test_thong_bao_trung_ban_python(m, thong_bao_py):
 def test_gop_trung_ban_python(m, thong_bao_py, so):
     ds = (thong_bao_py * (so // len(thong_bao_py) + 1))[:so]
     p = DD.docx_bytes(gop([Document(io.BytesIO(x[3])) for x in ds]))
-    r = m.tb_gop([m.tb_tao(ma, d, tb or {}, KG, DDANH, date.today()) for ma, d, tb, *_ in ds]).ghi()
+    r = m.tb_gop([m.tb_tao(ma, d, tb or {}, KG, DDANH, datetime.now(timezone(timedelta(hours=7))).date()) for ma, d, tb, *_ in ds]).ghi()
     assert LT.so_docx(p, r) == []
     assert LT.so_docx(p, m.tb_gop([m.docx_mo(x[3]) for x in ds]).ghi()) == []
 

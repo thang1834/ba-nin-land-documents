@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use cau_hinh::duong_dan::CuaDiaBan;
 use cau_hinh::json::{self as cj, J};
 use cau_hinh::{CauHinh, Kq, Loi, tep};
-use chrono::{Datelike, Local};
+use chrono::{Datelike, FixedOffset, Local, Utc};
 use don::don_word::kinh_gui_trong_mau;
 use don::so_tb::{self, Tra};
 use don::{DauVao, MacDinh, TaiLieu};
@@ -110,7 +110,7 @@ pub struct KetQua {
 }
 
 fn hom_nay() -> KqN<Ngay> {
-    let d = Local::now().date_naive();
+    let d = Utc::now().with_timezone(&FixedOffset::east_opt(7 * 3600).expect("+07")).date_naive(); // ngày Việt Nam như bản Python (Kiểm #787)
     Ngay::moi(i64::from(d.year()), i64::from(d.month()), i64::from(d.day())).ok_or_else(|| nh("ngày hôm nay lạ"))
 }
 

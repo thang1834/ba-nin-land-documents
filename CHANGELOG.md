@@ -18,6 +18,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa Kiểm đầy đủ #787 (#1671): 3 shard đỏ 52 ca — lệch ngày Việt Nam/UTC 00–07h (Rust `bao-cao-ngay`/`thong-bao` dùng `Local::now` trên runner UTC trong khi Python dùng +07; test `date.today()` gieo/so ngày UTC), test thân lớn còn đặt `lop._than_lon` sau đổi tên `_large_bodies` nên 200 thay 503, ca PDF quá hạn 0,3 s kịp giải mã xong trên runner nhanh (hạ 0,01 s cho xác định). Ngày mặc định nay cố định +07 ở cả hai bản và test.
 - Sửa job tổng hợp shard xanh giả (Kiểm #784, #1671): shard 1 đỏ nhưng `pytest (tổng hợp 3 shard)` vẫn xanh vì `if: !cancelled()` bỏ điều kiện `needs` thành công mặc định rồi echo vô điều kiện. Bước tổng hợp nay kiểm `needs.pytest.result`, khác `success` là `exit 1` (subset chỉ shard 1 cũng đỏ theo); khoá trong `tests/test_luot_nhanh.py`.
 - Sửa subset Kiểm #784 (#1671): 1 ca khoá docs đỏ — `docs/bao-tri.md:71` nêu `--dist` (tham số pytest-xdist của shard) chưa có trong allowlist cờ không phải argparse; thêm `--dist` kèm lý do vào `tests/test_tai_lieu_khop_ma.py`. 36 ca còn lại của subset xanh.
 

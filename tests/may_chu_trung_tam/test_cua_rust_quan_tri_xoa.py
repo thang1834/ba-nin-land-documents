@@ -139,7 +139,7 @@ def _gieo_xoa(m, sua=None):
                                 gia_tri={'Hồ sơ GCN/GT': ma, 'Chủ sử dụng xác minh': ten}, khoa_tim=f'12_{30 + i} {ma} {ten}'.lower(),
                                 da_nop_gcn=True, da_nop_don=False))
             p.add(M.DaLamDong(dia_ban_id=db0, dong=i, ma=ma, khoa_ma=k, to_thua=f'12_{30 + i}', chu=ten, dia_chi='Alpha'))
-            p.add(M.BanGiao(dia_ban_id=db0, bao_cao='dot/x/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=k, ngay=date.today(),
+            p.add(M.BanGiao(dia_ban_id=db0, bao_cao='dot/x/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=k, ngay=datetime.now(timezone(timedelta(hours=7))).date(),
                             tao_luc=datetime.now(timezone.utc) - timedelta(days=ngay_bg)))
             c[f'cccd{i}'] = cccd
             if i == 1:

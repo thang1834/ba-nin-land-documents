@@ -79,7 +79,7 @@ def _ho_so(phien, kho, goc, db, po, ma, ten, cccd):
     phien.add(M.TepDiaBan(dia_ban_id=db.id, duong=f'dau_vao/ho_so_quet/Thôn Một/{ma}/{ma} - GT.pdf', tep_id=tep('cay')))
     tep_cccd = tep('cccd')
     phien.add(M.TepTaiLen(dia_ban_id=db.id, tep_id=tep_cccd))          # đơn chỉ nhận tệp đã tải lên (khóa ngoại RESTRICT tới tep)
-    phien.add(M.DonDkdd(dia_ban_id=db.id, ma_khach=f'k-{ma}', ma=ma, khoa_ma=khoa, thon='Thôn Một', ho_ten=ten, ngay_luu=date.today(),
+    phien.add(M.DonDkdd(dia_ban_id=db.id, ma_khach=f'k-{ma}', ma=ma, khoa_ma=khoa, thon='Thôn Một', ho_ten=ten, ngay_luu=datetime.now(timezone(timedelta(hours=7))).date(),
                         nguon='may_tinh', form={'than': {'mau': '', 'du_lieu': {'ho_ten': ten, 'so_cccd': cccd, 'to': '12', 'thua': '34'}}},
                         tep_cccd_id=tep_cccd))
     so = M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua=f'12_3{ma[-1]}', thu_tu=int(ma[-1]),
@@ -208,7 +208,7 @@ def test_trigger_chi_cho_bo_noi_dung_khi_co_co(phien, the_gioi, cau):
 
 def _ban_giao(phien, db, ma, ngay):
     phien.add(M.BanGiao(dia_ban_id=db.id, bao_cao='dot/x/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=TN.loi()[0].khoa_ma_ho_so(ma),
-                        ngay=date.today(), tao_luc=datetime.now(timezone.utc) - timedelta(days=ngay)))
+                        ngay=datetime.now(timezone(timedelta(hours=7))).date(), tao_luc=datetime.now(timezone.utc) - timedelta(days=ngay)))
 
 
 def _cu_va_len_drive(phien, kho, sha, dau=True):
