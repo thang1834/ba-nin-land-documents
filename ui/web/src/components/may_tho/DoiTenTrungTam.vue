@@ -23,6 +23,7 @@
 // mục dùng lần trước). Thứ tự khối như trang trên máy: thông báo → công tắc → dòng máy thợ → số luồng → Đọc mã (đang đọc: khung tiến độ
 // thay nút) → bảng → khối Đổi tên → nhật ký; bảng "Việc ở máy thợ" (không có ở trang trên máy) xuống cuối trang.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { CAO_BANG_360, CAO_BANG_400, CAO_BANG_DOI_TEN } from '../../kich-thuoc'
 import { defineShortcuts } from '@nuxt/ui/composables'
 import { LoiApi } from '../../api/client'
 import { baoLoiChuaBat } from '../../api/loi-chua-bat'
@@ -488,7 +489,7 @@ const nhatKyDoi = computed(() => {
                        :trailing-icon="bieuTuong(moGap ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" @click="moGapTay = !moGap" />
             </UTooltip>
           </div>
-          <BangDuLieu :cot="COT" :dong="bangHien" khoa-dong="khoa" :chon="dongDoi" :chon-duoc="d => d.doi_duoc" :cao="620" :nhan-dong="tenDong"
+          <BangDuLieu :cot="COT" :dong="bangHien" khoa-dong="khoa" :chon="dongDoi" :chon-duoc="d => d.doi_duoc" :cao="CAO_BANG_DOI_TEN" :nhan-dong="tenDong"
                       :nhan-chon="chu('dtt.nhan_doi')" :goi-y-chon="GOI_Y_DOI" :trong="chu('dtt.trong_bang')"
                       @update:chon="doiChon">
             <template #o-ten="{ dong }">{{ dong.ten }}<span v-if="dong.tach" class="text-[var(--gtdd-chu-phu)]"> · {{ chu('dtt.trang', { n: dong.trang }) }}</span></template>
@@ -511,7 +512,7 @@ const nhatKyDoi = computed(() => {
           <p v-for="c in kh.chu_thich" :key="c.ten" class="text-sm text-[var(--gtdd-chu-phu)]">{{ c.ten }}: {{ c.ghi_chu }}</p>
           <UCollapsible v-if="kh.se_doi">
             <UButton :label="chu('dtt.xem_truoc', { n: kh.se_doi })" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
-            <template #content><BangChiDoc :cot="COT_XEM_TRUOC" :dong="kh.xem_truoc" :cao="360" /></template>
+            <template #content><BangChiDoc :cot="COT_XEM_TRUOC" :dong="kh.xem_truoc" :cao="CAO_BANG_360" /></template>
           </UCollapsible>
           <div class="flex items-center gap-3">
             <UTooltip :text="viecDoi" :kbds="PHIM_DOI_TEN.doi">
@@ -525,14 +526,14 @@ const nhatKyDoi = computed(() => {
         <p v-if="tomTatDoc"><MarkdownNhe :cau="tomTatDoc" /></p>
         <UCollapsible v-if="nhatKyDoc.length" v-model:open="moNhatKyDoc">
           <UButton :label="chu('dtt.ket_qua_doc', { n: nhatKyDoc.length })" color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
-          <template #content><BangChiDoc :cot="COT_DOC" :dong="nhatKyDoc" :cao="400" ten-csv="nhat_ky_doc_ma" /></template>
+          <template #content><BangChiDoc :cot="COT_DOC" :dong="nhatKyDoc" :cao="CAO_BANG_400" ten-csv="nhat_ky_doc_ma" /></template>
         </UCollapsible>
         <!-- 5. nhật ký đổi tên -->
         <UCollapsible v-if="nhatKyDoi.dong.length">
           <UButton :label="chu('dtt.nhat_ky_doi', { so_dong: nhatKyDoi.soDong, so_lan: nhatKyDoi.soLan })"
                    color="neutral" variant="ghost" trailing-icon="material-symbols-light:expand-more" />
           <template #content>
-            <BangChiDoc :cot="COT_NHAT_KY" :dong="nhatKyDoi.dong" :cao="400" ten-csv="nhat_ky_doi_ten" />
+            <BangChiDoc :cot="COT_NHAT_KY" :dong="nhatKyDoi.dong" :cao="CAO_BANG_400" ten-csv="nhat_ky_doi_ten" />
             <p class="text-xs text-[var(--gtdd-chu-phu)]"><template v-if="nhatKyDoi.soDong > nhatKyDoi.dong.length">{{ chu('dtt.hien_moi_nhat', { n: nhatKyDoi.dong.length }) }}</template>{{ chu('dtt.cau_nhat_ky_file') }}</p>
           </template>
         </UCollapsible>

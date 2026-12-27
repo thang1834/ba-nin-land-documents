@@ -46,3 +46,6 @@ export const TRE_GIAI_MA_ANH_MS = 300
 export const TRE_THU_HOI_URL_MS = 10_000
 /** Thu hồi URL đơn in (giữ lâu hơn cho tab in). */
 export const TRE_THU_HOI_URL_DON_MS = 120_000
+
+/** Trễ hiện tooltip (Nuxt UI nhận số mili giây trực tiếp). */
+export const TRE_TOOLTIP_MS = 150

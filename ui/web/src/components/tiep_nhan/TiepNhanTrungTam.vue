@@ -5,6 +5,7 @@
 // Ghép điện thoại: chung/HopGhepDienThoai.vue. Mã, thôn, tên điện thoại là dữ liệu: chỉ hiện bằng {{ }}. Hành vi từng phần và lịch sử các
 // đợt yêu cầu: docs/giao-dien.md mục 3b — chú thích lịch sử đầu tệp chuyển sang đó 29/11/2026 (UX-5).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RONG_COT_THEO_NGAY } from '../../kich-thuoc'
 import { useRoute, useRouter } from 'vue-router'
 import { LoiApi } from '../../api/client'
 import type { DiaBanTtDung } from '../../api/dia-ban-tt'
@@ -572,7 +573,7 @@ const nhanTrang = computed(() => {
     <div ref="khungCot" class="tn-khung" :style="{ height: `${caoCot}px` }">
       <!-- Cột hồ sơ theo ngày (components/chung/CotTheoNgay.vue — như trang Nhập đơn): ô tìm mã, Người làm (quản trị viên), các ngày, nút lọc
            theo nhóm, hồ sơ của ngày (hai dòng: dấu + mã + số trang GCN / GT, rồi thôn · giờ · người gửi), dòng đáy: tổng + Chuyển vào OCR + ⋯ -->
-      <CotTheoNgay v-model:tim="tim" :khoa-thu="KHOA_THU" :khoa-rong="KHOA_RONG" :rong-mac-dinh="300" :nut-thu="NUT_THU" :nut-mo="NUT_MO"
+      <CotTheoNgay v-model:tim="tim" :khoa-thu="KHOA_THU" :khoa-rong="KHOA_RONG" :rong-mac-dinh="RONG_COT_THEO_NGAY" :nut-thu="NUT_THU" :nut-mo="NUT_MO"
                    :nhan-tim="chu('tn.tim_theo_ma')" :nhan-tim-day-du="chu('tn.tim_theo_ma_day_du')" :cac-ngay="cacNgay" :ngay-chon="ds?.ngay" :don-vi="chu('tn.ho_so')"
                    :so-ray="ds ? ds.ho_so.length : null" :cau-ray="ds ? chu('tn.ho_so_ngay', { so: ds.ho_so.length, ngay: nhanNgay(ds.ngay) }) : undefined"
                    @chon-ngay="chonNgay">

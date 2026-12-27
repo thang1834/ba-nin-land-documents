@@ -4,6 +4,7 @@ import { en, vi } from '@nuxt/ui/locale'
 import { ngonNgu } from './ngon-ngu'
 import AppShell from './components/chung/AppShell.vue'
 import { laTrangChup } from './components/chup/chup'
+import { TRE_TOOLTIP_MS } from './thoi-gian'
 
 // Trang Điện thoại của bản web (/lam-viec/chup — điện thoại quét mã Ghép điện thoại của trang Tiếp nhận / Nhập đơn: hồ sơ, CCCD + ký,
 // ký bù, tripod): không vỏ, không thanh bên
@@ -18,13 +19,12 @@ const chup = laTrangChup()
 const THOI_GIAN_THONG_BAO = 5000
 const SO_THONG_BAO_TOI_DA = 5
 const SO_THONG_BAO_CHUP = 2
-const TRE_TOOLTIP = 150
 const locale = computed(() => (ngonNgu.value === 'en' ? en : vi))
 const toaster = { position: chup ? 'bottom-center' as const : 'top-right' as const, duration: THOI_GIAN_THONG_BAO, max: chup ? SO_THONG_BAO_CHUP : SO_THONG_BAO_TOI_DA }
 </script>
 
 <template>
-  <UApp :locale="locale" :toaster="toaster" :tooltip="{ delayDuration: TRE_TOOLTIP }">
+  <UApp :locale="locale" :toaster="toaster" :tooltip="{ delayDuration: TRE_TOOLTIP_MS }">
     <TrangChup v-if="chup" />
     <AppShell v-else />
   </UApp>

@@ -3,6 +3,7 @@
 // đã nộp đơn ĐKĐĐ, còn thiếu (chưa nộp cả hai), tỷ lệ xong — số của CẢ sheet đang xem, không theo các ô lọc khác. Bấm dòng = chọn /
 // bỏ chọn thôn đó (bảng thửa bên dưới chỉ còn thửa của thôn); bấm số Còn thiếu = chọn thôn + lọc Chưa nộp ở cả hai ô.
 import { computed } from 'vue'
+import { CAO_BANG_TONG_HOP_THON } from '../../kich-thuoc'
 import { capXaDangChon } from '../../api/web'
 import { chu, dinhDangSo } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
@@ -30,7 +31,7 @@ const cot = computed<Cot<Dong>[]>(() => [
 
 <template>
   <!-- không chia trang có chủ đích: mỗi thôn / thôn cũ của xã một dòng (vài chục là nhiều nhất), cuộn trong khung 300 px -->
-  <BangDuLieu class="max-w-4xl" :cot="cot" :dong="dong" khoa-dong="ten" :co-trang="0" khong-tim :cao="300" :dang-tai="dangTai"
+  <BangDuLieu class="max-w-4xl" :cot="cot" :dong="dong" khoa-dong="ten" :co-trang="0" khong-tim :cao="CAO_BANG_TONG_HOP_THON" :dang-tai="dangTai"
               :lop-dong="d => (d.ten === chon ? 'gtdd-thon-chon' : 'cursor-pointer')" @bam="d => emit('chon', d.ten === chon ? '' : d.ten)">
     <template #o-xong="{ dong: d }">{{ d.xong }}</template>
     <template #o-tong="{ dong: d }">{{ nghin(d.tong) }}</template>

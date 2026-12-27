@@ -9,6 +9,7 @@
 // bảng chính. Máy chủ trung tâm (chia-gop-nguon.ts — …/chia-gop/nap · so-sanh · ghi, 16/11/2026): lúc ghi máy chủ kiểm từng ô, ô người
 // khác vừa sửa trong lúc gộp thì giữ của họ và hiện ở khối cảnh báo sau khi ghi.
 import { computed, ref, watch } from 'vue'
+import { CAO_BANG_BAN_GOP } from '../../kich-thuoc'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { baoLoi, thongBao } from '../../api/thong-bao'
@@ -210,7 +211,7 @@ const CAO = 'max(var(--gtdd-khoang-220), calc(var(--gtdd-khoang-100-dvh) - var(-
                         @loi="(e: LoiApi) => baoLoi(e)" />
             </div>
             <!-- không chia trang có chủ đích: các bảng trả về của một lần chia (mỗi phần một bảng), cuộn trong khung -->
-            <BangDuLieu :cot="COT_BAN" :dong="nap.ban" :cao="168" :co-trang="0" khong-tim>
+            <BangDuLieu :cot="COT_BAN" :dong="nap.ban" :cao="CAO_BANG_BAN_GOP" :co-trang="0" khong-tim>
               <template #o-ten_tep="{ dong }"><span class="font-medium">{{ dong.ten_tep }}</span></template>
               <template #o-nguoi="{ dong }">
                 <span>{{ dong.nguoi || '—' }}</span>
