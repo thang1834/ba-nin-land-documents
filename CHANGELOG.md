@@ -26,6 +26,27 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   Giữ nguyên khóa JSON/API/DB (`ma_to_thua`, `trang_thai`,
   `to_doi_thua`), tên route Rust `tim_theo_chu`, chuỗi hiển thị.
 
+- Token đợt 79 (#1049, 27/12/2026): rà soát cuối hằng số JS còn
+  sót — số điểm bao lồi tối đa khi vét tứ giác thẻ chụp (90, hằng
+  số tại chỗ `MAX_HULL_POINTS` theo mẫu hằng số thuật toán
+  `tim_giay.ts`), số mục bộ đệm thời gian tải tài nguyên trình
+  duyệt (3000) và bề rộng dòng khung chờ chữ (nền 100 %, bước
+  giảm 12 % theo vòng 3 dòng) còn viết thẳng tại chỗ dùng, đã
+  thành hằng số dùng chung đúng giá trị cũ trong
+  `ui/web/src/gioi-han.ts`; test `ui-token` khoá hằng số + quét
+  toàn `src`. Phần còn lại của #1049 (lớp cấu trúc Tailwind,
+  điểm ngắt `@media`/`@container`, `ease-linear`) giữ nguyên
+  theo rà soát trước, đủ điều kiện xét đóng #1049 sau đợt này.
+  Không đổi giao diện/API.
+- I18n đợt 83 (#1046, 27/12/2026): cảnh báo chất
+  lượng ảnh từng trang ở Tiếp nhận/Điện thoại, lỗi +
+  cảnh báo phiên gom báo cáo Bước 5, lý do bỏ qua bảng
+  + cảnh báo so sánh/ghi gộp bảng máy chủ trả sang theo
+  ngôn ngữ (15 khóa vi/en mới `rsgb.ly_do_*`/`rsgb.cb_*`/
+  `rsbc.gom_loi_chua_bang`, helper mới `nhan-gop.ts` +
+  `nhanLoiGom`, dùng lại khóa cảnh báo ảnh/ép chạy lại/
+  tên cột/lý do không xóa; nhãn bản, mã dòng, danh sách
+  rút gọn, giá trị giữ nguyên, câu lạ hiện nguyên văn).
 - Token đợt 78 (#1049, 27/12/2026): giới hạn lô/danh sách + đệm
   khung JS còn lại — lô sha256 hỏi tệp thiếu (500), số việc máy
   thợ tải mỗi lần (100), ký tự ngữ cảnh trích đoạn hỏi đáp (40),

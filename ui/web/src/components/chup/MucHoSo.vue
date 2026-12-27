@@ -23,7 +23,7 @@ import { chu } from '../../ngon-ngu'
 import { DONG_CHO_3 } from '../../gioi-han'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import { type DsTt, duongAnhTrang, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
-import { nhanLyDoKiemMa } from '../tiep_nhan/nhan-kiem-lo'
+import { nhanCanhBaoTrang, nhanLyDoKiemMa } from '../tiep_nhan/nhan-kiem-lo'
 import { anhDeGui } from './cat_anh/gui_anh'
 import { cauDangGui, dongHoSo, khoaAnh, KHOA_THON_CHUP, nhanTrangThaiHoSo, trangNhom } from './chup'
 import { choGuiLai, docQuaHan, donCho, guiHangDoi, HAN_CHO_MS, type KhoCho, khoCho, type MucCho, themCho } from './hang-doi-gui'
@@ -501,7 +501,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <template v-for="t in trangNhom(hs, n.loai)" :key="`c${t.id}`">
-          <p v-for="(c, i) in t.canh_bao" :key="i" class="mt-1 text-xs text-[var(--ui-warning)]">{{ chu('chup.trang_canh_bao', { so: t.stt, canh: c }) }}</p>
+          <p v-for="(c, i) in t.canh_bao" :key="i" class="mt-1 text-xs text-[var(--ui-warning)]">{{ chu('chup.trang_canh_bao', { so: t.stt, canh: nhanCanhBaoTrang(c) }) }}</p>
         </template>
         <UButton v-if="n.loai === 'GT' && dangChup && !hs.so_trang.GT" :label="chu('chup.dung_gt_ho_so_khac')" color="neutral" variant="link"
                  class="mt-1 px-0" :disabled="ban" @click="moGtKhac" />

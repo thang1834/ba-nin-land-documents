@@ -4338,3 +4338,46 @@ describe('hằng số giới hạn lô/danh sách + đệm khung (#1049 đợt 7
     quet(join(__dirname, '..', 'src'))
   })
 })
+
+// Rà soát cuối hằng số JS (#1049 đợt 79): điểm bao lồi vét tứ giác
+// thẻ chụp, đệm thời gian tải tài nguyên và bề rộng dòng khung chờ
+// chữ còn viết thẳng tại chỗ dùng đã thành hằng số đúng giá trị cũ.
+// Phần còn lại của #1049 là lớp cấu trúc Tailwind
+// (col-span/row-span/flex-1/shrink-0), điểm ngắt @media/@container
+// (điều kiện không nhận var()) và ease-linear không thang @theme —
+// giữ nguyên theo rà soát đợt 45/63, đủ điều kiện xét đóng #1049
+// sau khi đợt này gộp.
+describe('hằng số rà soát cuối JS (#1049 đợt 79)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const gh = doc('src', 'gioi-han.ts')
+    const tg = doc('src', 'components', 'chup', 'cat_anh', 'tim_giay.ts')
+    for (const [ma, khai] of [
+      [tg, 'export const MAX_HULL_POINTS = 90'],
+      [gh, 'export const DEM_THOI_GIAN_TAI_NGUYEN = 3000'],
+      [gh, 'export const RONG_CHO_CHU_NEN = 100'],
+      [gh, 'export const RONG_CHO_CHU_BUOC = 12'],
+      [gh, 'export const RONG_CHO_CHU_VONG = 3'],
+    ] as const) {
+      expect(ma, khai).toContain(khai)
+      expect(ma.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở bao lồi/đệm timing/khung chờ chữ', () => {
+    const mau = /hull\.length > 90|length: 90|setResourceTimingBufferSize\?\.\(3000\)|100 - \(i % 3\) \* 12/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
