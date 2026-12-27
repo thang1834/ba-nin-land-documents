@@ -30,6 +30,7 @@ import { trangThai } from '../api/trang-thai'
 import { capXaDangChon, web } from '../api/web'
 import { bieuTuong } from '../bieu-tuong'
 import { chu } from '../ngon-ngu'
+import { SO_MUC_LIET_KE } from '../gioi-han'
 import EditableGrid, { type CotSua } from '../components/chung/EditableGrid.vue'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
@@ -522,7 +523,7 @@ const moSheet = useHanhDong(async () => {
            trang, thường ngoài khung nhìn, và cùng một ý "còn N thửa chưa lưu" hiện hai lần), rồi cảnh báo quy tắc, lỗi giá trị -->
       <template v-if="soChuaLuu">
         <UAlert color="warning" variant="subtle" orientation="horizontal"
-                :description="chu('std.con_chua_luu', { n: soChuaLuu, ds: dsChuaLuu.slice(0, 10).join(', ') + (dsChuaLuu.length > 10 ? ' …' : '') })">
+                :description="chu('std.con_chua_luu', { n: soChuaLuu, ds: dsChuaLuu.slice(0, SO_MUC_LIET_KE).join(', ') + (dsChuaLuu.length > SO_MUC_LIET_KE ? ' …' : '') })">
           <template #actions>
             <UTooltip :text="chu('std.goi_y_luu')" :kbds="hienPhim(KS.luu)">
               <UButton :label="chu('std.phim_luu')" color="primary" :loading="luu.dang.value" :disabled="!!loiGiaTri.length" @click="luu.chay()" />

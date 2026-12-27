@@ -28,6 +28,7 @@ import { nhacMuc, useViecTon, type NhacMuc } from '../../api/viec-ton'
 import { useViecWeb } from '../../api/viec-web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { CO_LOGO } from '../../kich-thuoc'
 import HuyHieuMuc from './HuyHieuMuc.vue'
 import ThanhBenMuc from './ThanhBenMuc.vue'
 
@@ -80,7 +81,7 @@ const trangViec = computed(() => duongDanCuaViec(v.tt, trangThai.khoiDong?.trang
          div để v-show của AppShell (ẩn ở trang Quản trị) có phần tử để gắn -->
     <USlideover v-model:open="mo" side="left" title="Bá Nin" :ui="{ content: 'max-w-[var(--gtdd-thanh-ben-rong)] bg-[var(--gtdd-thanh-ben)]', body: 'p-3 sm:p-3' }">
       <template #title>
-        <span class="flex items-center gap-2"><img :src="LOGO" alt="" width="24" height="24"><span>Bá Nin</span></span>
+        <span class="flex items-center gap-2"><img :src="LOGO" alt="" :width="CO_LOGO" :height="CO_LOGO"><span>Bá Nin</span></span>
       </template>
       <template #body>
         <ThanhBenMuc :nhom="nhom" :nhac="nhac" :mot-trang="motTrang" :dong-viec="dongViec" cham @chon="mo = false" />

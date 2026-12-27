@@ -10,6 +10,7 @@
 // chính người này xong / lỗi lúc đang ở tab khác → thông báo của trình duyệt. Trình duyệt không hỗ trợ / đã từ chối: không có công tắc.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { CAO_LOG_VIEC } from '../../kich-thuoc'
+import { SO_VIEC_GAN_NHAT } from '../../gioi-han'
 import { baoKhiXong, datBaoKhiXong } from '../../api/bao-he-thong'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -41,7 +42,7 @@ const GIOI_HAN = 100
 let theo: ReturnType<typeof theoDoiHangViec> | null = null
 const dangMoTruoc = new Set<number>()
 function nhan(tatCa: ViecTho[]) {
-  const moi = tatCa.filter(v => props.loai.includes(v.loai)).slice(0, 30)
+  const moi = tatCa.filter(v => props.loai.includes(v.loai)).slice(0, SO_VIEC_GAN_NHAT)
   for (const v of moi) {
     if (dangMoTruoc.has(v.id) && !dangMo(v)) {
       dangMoTruoc.delete(v.id)

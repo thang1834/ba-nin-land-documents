@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 73 (#1049, 27/12/2026): giới hạn hiển thị
+  JS còn lại — số mục liệt kê tối đa trong thông
+  báo/mô tả (5/10/20), số việc máy thợ gần nhất (30),
+  số ký tự chép lỗi (4000) và cỡ logo thanh bên/đăng
+  nhập (24/40) còn viết thẳng tại chỗ dùng, đã thành
+  hằng số dùng chung đúng giá trị cũ trong
+  `src/gioi-han.ts` + `src/kich-thuoc.ts` (cắt chuỗi
+  ngày ISO `slice(0, 10)` là định dạng ngày, giữ
+  nguyên). Test `ui-token` khoá hằng số + quét toàn
+  src không còn số viết thẳng ở giới hạn hiển thị/cỡ
+  logo. Không đổi giao diện/API. #1049 giữ mở tới khi
+  xét đóng.
 - I18n đợt 76 (#1046, 27/12/2026): chuỗi máy chủ màn
   Đổi tên theo mã GCN sang theo ngôn ngữ — tình trạng
   + ghi chú dòng kế hoạch, tóm tắt kế hoạch, chú thích,

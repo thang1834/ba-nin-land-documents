@@ -4071,3 +4071,51 @@ describe('hằng số kích thước JS dùng chung (#1049 đợt 72)', () => {
     quet(join(__dirname, '..', 'src'))
   })
 })
+
+// Giới hạn hiển thị + cỡ logo qua hằng số JS (#1049 đợt 73): số mục
+// liệt kê tối đa trong thông báo/mô tả (5/10/20), số việc máy thợ gần
+// nhất (30), số ký tự chép lỗi (4000) và cỡ logo (24/40) còn viết
+// thẳng tại chỗ dùng đã thành hằng số dùng chung đúng giá trị cũ
+// trong src/gioi-han.ts + src/kich-thuoc.ts. Cắt chuỗi ngày ISO
+// slice(0, 10) là định dạng ngày nên không tính.
+describe('hằng số giới hạn hiển thị + cỡ logo (#1049 đợt 73)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const gh = doc('src', 'gioi-han.ts')
+    for (const khai of [
+      'export const SO_MUC_TOM_TAT = 5',
+      'export const SO_MUC_LIET_KE = 10',
+      'export const SO_MUC_CHI_TIET = 20',
+      'export const SO_VIEC_GAN_NHAT = 30',
+      'export const KY_TU_CHEP_LOI_TOI_DA = 4000',
+    ]) {
+      expect(gh, khai).toContain(khai)
+      expect(gh.split(khai).length - 1, khai).toBe(1)
+    }
+    const kt = doc('src', 'kich-thuoc.ts')
+    for (const khai of [
+      'export const CO_LOGO = 24',
+      'export const CO_LOGO_DANG_NHAP = 40',
+    ]) {
+      expect(kt, khai).toContain(khai)
+      expect(kt.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở giới hạn hiển thị/cỡ logo', () => {
+    const mau = /\.slice\(0, (?:5|20|30|4000)\)|\.slice\(0, 10\)\.(?:join|map)|\.length > (?:5|10|20)\b|(?:width|height)="(?:24|40)"/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})

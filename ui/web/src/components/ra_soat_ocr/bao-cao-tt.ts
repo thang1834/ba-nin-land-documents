@@ -5,6 +5,7 @@ import { LoiApi } from '../../api/client'
 import { layPhien, trungTam } from '../../api/trung-tam'
 import { ngayVn } from '../chay_buoc/bao-cao'
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
+import { SO_MUC_LIET_KE } from '../../gioi-han'
 
 export interface BanGiaoTt { ngay: string; ghi_chu: string; so_ho_so: number }
 /** Gói hồ sơ GCN / GT xuất kèm báo cáo (17/11/2026): file ZIP máy chủ dựng lúc tải. `thieu_tep`: file manifest ghi mà máy chủ không
@@ -144,7 +145,7 @@ export const cauDongHoSo = (h: HoSoBg) =>
 /** Câu cảnh báo hồ sơ đã bàn giao bị sửa sau đó (cùng chữ với form Bước 5 trên máy). */
 export const cauSuaSauBanGiao = (t: Pick<TongBg, 'sua_sau_ban_giao' | 'ma_sua'>) =>
   chu('rsbc.sua_sau_ban_giao', { so: so(t.sua_sau_ban_giao),
-    ma: `${t.ma_sua.slice(0, 10).join(', ')}${t.ma_sua.length > 10 || t.sua_sau_ban_giao > t.ma_sua.length ? '…' : ''}` })
+    ma: `${t.ma_sua.slice(0, SO_MUC_LIET_KE).join(', ')}${t.ma_sua.length > SO_MUC_LIET_KE || t.sua_sau_ban_giao > t.ma_sua.length ? '…' : ''}` })
 /** Ngày bàn giao của hồ sơ theo kiểu Việt Nam ('' khi chưa bàn giao). */
 export const ngayBanGiao = (h: HoSoBg) => ngayVn(h.ngay)
 
