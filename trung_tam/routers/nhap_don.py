@@ -181,7 +181,7 @@ def _giay(phien, db, than, anh=None):
     DD, F, TB = loi()
     kinh_gui, dia_danh, _ = _noi(phien, db)
     mau, d = _chuan_bi(than, kinh_gui, dia_danh)
-    if than.giay == 'tb':
+    if than.documents == 'tb':
         try:
             tb = F.thong_bao(than)
         except F.LoiForm as e:

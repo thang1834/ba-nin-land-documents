@@ -18,6 +18,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa sót đổi tên (#1045, Kiểm tổng #779): `than.giay` → `than.documents` ở `trung_tam/routers/nhap_don.py` (đợt 151 đổi trường `DonForm.giay` → `documents` sót caller, xem trước/Word/PDF trả 500); trường `documents` nhận khóa JSON cũ `giay` qua `validation_alias` để giữ nguyên hợp đồng API giao diện/Rust.
 - Sửa sót đổi tên (#1045, Kiểm tổng #774/#775/#778): `core.ban_do.ma_to_thua` → `parcel_key` ở `trung_tam/chu_don.py`/`kiem_trung.py`/`tim.py` (đợt 157 sót caller, lưu đơn/tìm/kiểm trùng/đối chiếu chủ trả 500); `BD.map_sets` → `BD.cac_bo` ở `routers/quan_tri_dia_ban.py`; `TD._gio` → `TD._time` ở `routers/tien_do.py`; `TD._don_vi_cua_phien` → `TD._session_unit` ở `routers/tien_do_bao_cao_ngay.py` (tiến độ/tổng quan/báo cáo ngày trả 500).
 - Annotation pytest đỏ trong Kiểm tổng lấy đầu + đuôi mục lỗi thay vì chỉ 3500 ký tự đầu (Kiểm tổng #774/#775: traceback máy chủ bị cắt trước khung ứng dụng nên không thấy nguyên nhân 500 qua annotation).
 - Sửa sót đổi tên (#1045, Kiểm tổng #773): `tracker._s`/`tio._s` → `_text` ở `trung_tam/theo_doi.py` + `routers/so_theo_doi.py` (đợt 151 đổi tên trong `tracker_io` sót caller, pytest đỏ 10 ca); `except Exception as e` → `as error` ở `scripts/may_chu/cat_giay.py` (ruff F821/F841).

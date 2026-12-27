@@ -7,7 +7,7 @@ import unicodedata
 from datetime import date
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AliasChoices, BaseModel, Field, StringConstraints
 
 from core import don_dang_ky as DD
 
@@ -94,7 +94,7 @@ class TraThua(BaseModel):
 class DonForm(BaseModel):
     mau: str
     du_lieu: DuLieu
-    documents: Literal['don', 'tb'] = 'don'          # xem trước / Word / PDF: đơn hay Thông báo kết quả đăng ký (16/11/2026); Lưu luôn là đơn
+    documents: Literal['don', 'tb'] = Field('don', validation_alias=AliasChoices('giay', 'documents'))  # khóa JSON giữ 'giay' (giao diện/Rust); xem trước / Word / PDF: đơn hay Thông báo; Lưu luôn là đơn
     tb: ThongBao = Field(default_factory=ThongBao)
 
 
