@@ -34,6 +34,7 @@ import { banGiaoDrive, banGiaoPhien, baoCaoGom, boDanhDau, cauConChuaKiem, cauDo
   GOI_Y_BAN_GIAO_KHI_XONG, ketThucXuat, NHAN_BAN_GIAO_KHI_XONG,
   type BanGiaoDrive, type BanGiaoPhien, type BaoCaoGom, type BaoCaoTt, type DongGom, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
 import { cauDangTai, moLienKetTai } from './chia-gop-nguon'
+import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
 
 const props = defineProps<{ diaBanId: number; phienId: number; phien: string; bang: string; chuaKiem: number }>()
 const mo = defineModel<boolean>('open', { required: true })
@@ -193,7 +194,7 @@ const tai = useHanhDong(async (bc: BaoCaoTt, tb = false) => {
     document.body.appendChild(a)
     a.click()
     a.remove()
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+    setTimeout(() => URL.revokeObjectURL(a.href), TRE_THU_HOI_URL_MS)
   } finally {
     dangTaiVe.value = null
   }

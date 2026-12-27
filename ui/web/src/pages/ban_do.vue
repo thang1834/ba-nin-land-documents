@@ -52,6 +52,7 @@ import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import { xuDongCuaThua, type DuLieuTo, type ThuocTinh, type ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 import { cungQuery } from '../components/chung/nho-phien'
 import { chu } from '../ngon-ngu'
+import { TRE_GOM_SU_KIEN_MS } from '../thoi-gian'
 
 const KHONG = '__khong__'
 const NHO = 'gtdd_ban_do_trang'          // cách xem / tờ / bộ so sánh / tất cả tờ đang xem, nhớ trong phiên trình duyệt theo địa bàn
@@ -381,7 +382,7 @@ function nhanQuyChu(ma: string) {
     const ds = [...choQc]
     choQc = new Set()
     void vaQuyChu(ds)
-  }, 500)
+  }, TRE_GOM_SU_KIEN_MS)
 }
 async function vaQuyChu(ds: string[]) {
   const d = duLieu.value

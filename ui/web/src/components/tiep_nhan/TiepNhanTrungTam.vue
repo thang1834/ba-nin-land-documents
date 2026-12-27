@@ -34,6 +34,7 @@ import {
   cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, type KiemTt, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
   maHien, nhanKetQua, nhanNgay, nhanPhuHoSo, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, trangChoKhung, trangLa,
 } from './trung-tam'
+import { TRE_NAP_CHAM_MS, TRE_TIM_MS } from '../../thoi-gian'
 
 const props = defineProps<{ db: DiaBanTtDung }>()
 const emit = defineEmits<{ loi: [string] }>()
@@ -146,7 +147,7 @@ function batNghe(tu: number) {
   dung = ngheSuKien(tu, sk => {
     if (sk.doi_tuong !== 'tn_ho_so' || sk.dia_ban_id !== diaBan.value) return
     clearTimeout(henNap)
-    henNap = setTimeout(() => { void nap() }, 400)
+    henNap = setTimeout(() => { void nap() }, TRE_NAP_CHAM_MS)
   }, { ketNoi: co => { ketNoi.value = co } })
 }
 function boNghe() {
@@ -218,7 +219,7 @@ watch(tim, v => {
     try {
       ketQuaTim.value = (await api.tim(diaBan.value, v.trim(), thamNguoi.value)).ho_so
     } catch (e) { baoLoi(e) }
-  }, 300)
+  }, TRE_TIM_MS)
 })
 
 // Ô mã theo hồ sơ: chưa sửa thì theo máy chủ; đã sửa thì giữ chữ đang gõ (như components/tiep_nhan/o-ma.ts)

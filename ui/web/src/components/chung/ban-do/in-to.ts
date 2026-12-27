@@ -4,6 +4,7 @@
 // Nét ảnh: khung bản đồ dựng to gấp HE_SO lần rồi thu nhỏ bằng CSS (ảnh nền ~190 dpi thay vì 96 dpi) — trần TRAN_PX điểm ảnh để khổ A0
 // không xin quá ~600 ô ảnh.
 import L from 'leaflet'
+import { TRE_GIAI_MA_ANH_MS } from '../../../thoi-gian'
 /* eslint-disable @typescript-eslint/no-explicit-any -- kiểu GeoJSON / tùy chọn lớp ảnh của Leaflet thiếu trường (như ban-do-leaflet.ts) */
 import {
   BONG_CHU_NHAN, CAO_DONG_NHAN_THUA, CO_CHU_NHAN_THUA, CO_CHU_XU_DONG, DO_VIEN_RANH_XU_DONG,
@@ -159,7 +160,7 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
 
   try {
     await choNen
-    await new Promise(r => window.setTimeout(r, 300))          // ảnh vừa về kịp giải mã
+    await new Promise(r => window.setTimeout(r, TRE_GIAI_MA_ANH_MS))          // ảnh vừa về kịp giải mã
     tienDo(chu('chung.dang_mo_hop_in'))
     await new Promise<void>(res => {
       const don = () => { window.removeEventListener('afterprint', don); res() }

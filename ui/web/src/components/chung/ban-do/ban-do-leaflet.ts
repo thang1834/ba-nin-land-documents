@@ -20,6 +20,7 @@ import { chuTrenMau } from '../mau-chip'
 import { chu, type KhoaChu } from '../../../ngon-ngu'
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './nhan-trang-thai'
 import { watch } from 'vue'
+import { TRE_CAP_NHAT_BAN_DO_MS, TRE_HIEN_DANG_NAP_MS, TRE_QUET_BAN_DO_MS, TRE_TIM_TEN_MS } from '../../../thoi-gian'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- thuộc tính thửa GeoJSON và đối tượng Leaflet không có kiểu đủ trường */
 export type ThuocTinh = Record<string, any>
@@ -1001,7 +1002,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     nutBar.full?.classList.toggle('bat', !!bat)
     nutBar.cot?.classList.toggle('bat', !!(bat && CAI.cot))
     goi.full(!!bat, !!(bat && CAI.cot))
-    setTimeout(() => { map.invalidateSize(); capNhatSwipe() }, 50)
+    setTimeout(() => { map.invalidateSize(); capNhatSwipe() }, TRE_CAP_NHAT_BAN_DO_MS)
   }
 
   // ---- phím tắt (chỉ khi bản đồ đang hiện và không gõ trong ô nhập)
@@ -1126,7 +1127,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
     if (laTimTen(oTim.value)) { if (!dsDiv.hidden && dongChon >= 0) chonDong(dongChon); else void timTen(oTim.value) } else { anDs(); timThua(oTim.value) }
   }
   oTim.oninput = () => {
-    if (laTimTen(oTim.value)) { window.clearTimeout(henTen); const q = oTim.value; henTen = window.setTimeout(() => { if (q.trim().length >= 2) void timTen(q) }, 350); return }
+    if (laTimTen(oTim.value)) { window.clearTimeout(henTen); const q = oTim.value; henTen = window.setTimeout(() => { if (q.trim().length >= 2) void timTen(q) }, TRE_TIM_TEN_MS); return }
     anDs()
     if (!oTim.value) timThua('')
   }
@@ -1164,7 +1165,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
         else veTo()
       }
     })
-    setTimeout(capNhatSwipe, 300)
+    setTimeout(capNhatSwipe, TRE_QUET_BAN_DO_MS)
   }
 
   // ---- dòng "Đang đọc tờ…" giữa khung: lần mở đầu sau khi khởi động máy chủ phải đọc file phân loại Bước 1 (vài giây), nền chỉ gắn khi
@@ -1205,7 +1206,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       window.clearTimeout(henNap)
       dangNap.textContent = cau
       if (!cau) dangNap.hidden = true
-      else henNap = window.setTimeout(() => { dangNap.hidden = false }, 300)
+      else henNap = window.setTimeout(() => { dangNap.hidden = false }, TRE_HIEN_DANG_NAP_MS)
     },
     timKhiMo(to, thua) {
       if (D && String(D.to) === String(to)) veKhiCoCo(() => { datO(to + '_' + thua); timThua(thua) }); else timCho = { to, thua }

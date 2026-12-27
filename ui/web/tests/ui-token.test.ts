@@ -3964,3 +3964,57 @@ describe('hình học JS còn lại + khai báo CSS hỏng (#1049 đợt 70)', (
     quet(join(__dirname, '..', 'src'))
   })
 })
+
+// Hằng số thời gian JS dùng chung (#1049 đợt 71): độ trễ/nhịp
+// setTimeout/setInterval còn viết thẳng toàn src (gộp nạp/tìm/lưu nháp,
+// xoá dấu đã chép, đo khung in, cập nhật bản đồ, nhịp giây, thu hồi URL
+// tải xuống) đã thành hằng số đúng giá trị cũ trong src/thoi-gian.ts.
+// Trễ 0 (chờ lượt tô/dựng kế tiếp) giữ literal 0 tại chỗ dùng.
+describe('hằng số thời gian JS dùng chung (#1049 đợt 71)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const tg = doc('src', 'thoi-gian.ts')
+    for (const khai of [
+      'export const NHIP_GIAY_MS = 1000',
+      'export const TRE_NAP_GON_MS = 200',
+      'export const TRE_NAP_MS = 250',
+      'export const TRE_DOC_LAI_MS = 300',
+      'export const TRE_TIM_TEN_MS = 350',
+      'export const TRE_TIM_MS = 300',
+      'export const TRE_GOM_SU_KIEN_MS = 500',
+      'export const TRE_NAP_CHAM_MS = 400',
+      'export const TRE_LUU_NHAP_MS = 600',
+      'export const TRE_XOA_DAU_CHEP_ANH_MS = 700',
+      'export const TRE_XOA_DAU_CHEP_NEO_MS = 1500',
+      'export const TRE_DO_KHUNG_IN_MS = 50',
+      'export const TRE_DO_LAI_KHUNG_IN_MS = 30',
+      'export const TRE_CAP_NHAT_BAN_DO_MS = 50',
+      'export const TRE_QUET_BAN_DO_MS = 300',
+      'export const TRE_HIEN_DANG_NAP_MS = 300',
+      'export const TRE_GIAI_MA_ANH_MS = 300',
+      'export const TRE_THU_HOI_URL_MS = 10_000',
+      'export const TRE_THU_HOI_URL_DON_MS = 120_000',
+    ]) {
+      expect(tg, khai).toContain(khai)
+      expect(tg.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở độ trễ setTimeout/setInterval', () => {
+    // Bắt cả dạng một dòng `, 300)` lẫn đóng nhiều dòng `}, 300)`;
+    // trễ 0 là ngoại lệ đã ghi ở đầu thoi-gian.ts.
+    const mau = /\bset(?:Timeout|Interval)\b[^\n]*,\s*[1-9][0-9_]*\s*\)|^\s*\},\s*[1-9][0-9_]*\s*\)/m
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(ts|vue)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})

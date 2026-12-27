@@ -46,6 +46,7 @@ import ChiaSeSheet from '../components/so_theo_doi/ChiaSeSheet.vue'
 import TongHopThon from '../components/so_theo_doi/TongHopThon.vue'
 import XemHoSo from '../components/so_theo_doi/XemHoSo.vue'
 import { apSuKienDong, doiMaHoSo, sheetSo, taoNguonTrungTam, type Dong, type KetQua, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
+import { TRE_DOC_LAI_MS } from '../thoi-gian'
 
 const KHOA = 'Mã tờ-thửa'
 const MO = 'Mở hồ sơ'                          // khóa cột của sổ (máy chủ trả `_mo`)
@@ -158,7 +159,7 @@ function nhanSuKien(sk: SuKienSo) {
     if (!cu || !doiMaHoSo(cu, sk.dong, s.cot_mo)) return        // mã hồ sơ của dòng đổi: đọc lại trang để biết máy chủ có hồ sơ mới không
   }
   clearTimeout(henDocLai)
-  henDocLai = setTimeout(() => void napLai(), 300)
+  henDocLai = setTimeout(() => void napLai(), TRE_DOC_LAI_MS)
 }
 function batNghe(d: TrangSo) {
   if (dungNghe || !nguon.nghe || d.su_kien_id === undefined) return
@@ -248,7 +249,7 @@ watch(() => [loc.sheet, loc.gcn, loc.don, loc.hoac, loc.canhBao, loc.theo, loc.t
 })
 watch(() => loc.tim, () => {
   clearTimeout(hen)
-  hen = setTimeout(() => { trang.value = 1; void napLai() }, 300)
+  hen = setTimeout(() => { trang.value = 1; void napLai() }, TRE_DOC_LAI_MS)
 })
 // 13/11/2026 (bảng dùng chung): bấm tiêu đề cột → sắp ở máy chủ trên cả sổ đã lọc (tăng → giảm → thứ tự trong sổ), về trang 1
 function sap(cot: string) {

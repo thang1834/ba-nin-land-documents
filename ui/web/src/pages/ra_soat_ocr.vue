@@ -47,6 +47,7 @@ import { cauHoSo, cauMucHoSo, cauPhien, useDangLamRaSoat } from '../components/r
 import { apNhapNho, boNhapNho, cauKhoiPhuc, docNhapNho, ghiNhapNho, moGhiNhapNho, type DongNho } from '../components/ra_soat_ocr/nhap-nho'
 import AvatarDangLam from '../components/ra_soat_ocr/AvatarDangLam.vue'
 import LichSu from '../components/lich_su/LichSu.vue'
+import { TRE_DOC_LAI_MS, TRE_NAP_CHAM_MS } from '../thoi-gian'
 
 const loi = ref('')
 const ds = ref<DsPhien | null>(null)
@@ -245,7 +246,7 @@ function xuLySuKien(sk: SuKienDong) {
   if (kq !== 'doc_lai') return
   if (dangMo && sk.loai === 'xoa') thongBao(chu('rs.nguoi_khac_xoa'), 'warning')
   window.clearTimeout(henDocLai)
-  henDocLai = window.setTimeout(() => void napBang(), 300)
+  henDocLai = window.setTimeout(() => void napBang(), TRE_DOC_LAI_MS)
 }
 /** Chạy việc ghi của chính mình lên dòng / các dòng `ds`; sự kiện của chúng tới trong lúc chờ được xét sau khi việc xong (gồm đọc lại
  *  bảng). Gọi lồng nhau (lô ngoài, từng dòng trong) thì giữ tới khi lớp ngoài xong. */
@@ -497,7 +498,7 @@ function ghiNhap() {
 // `bang` trong nguồn theo dõi: Lưu xong form mang đúng chữ vừa gõ (chuỗi nháp không đổi) nhưng bảng đã đọc lại → vẫn ghi lại bản nhớ
 watch([() => JSON.stringify([...khoNhap]) + JSON.stringify(nhap.value), bang], () => {
   window.clearTimeout(henGhiNhap)
-  henGhiNhap = window.setTimeout(ghiNhapNgay, 400)
+  henGhiNhap = window.setTimeout(ghiNhapNgay, TRE_NAP_CHAM_MS)
 })
 function ghiNhapNgay() {
   if (!henGhiNhap) return
