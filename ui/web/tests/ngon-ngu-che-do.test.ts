@@ -16,6 +16,7 @@ import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
+import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
@@ -514,6 +515,28 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'The hamlet has 9 form records, 4 OCR done — this run OCRs 9 records (force re-run).',
       'The unit has no records yet — click Upload record folder.'])
     expect(nhanCauOcr4('câu mới')).toBe('câu mới')
+  })
+
+  it('câu tiến độ việc máy chủ / máy thợ theo ngôn ngữ (#1046 đợt 78)', () => {
+    const cau = ['Máy chủ đang chạy Bước 1', 'dựng báo cáo Excel', 'lấy hồ sơ GCN/GT từ kho: 120/4.493 tệp',
+      'OCR hồ sơ 3/7', 'Đang tải vùng tạm từ máy chủ', 'Đang kéo hồ sơ quét 2/9', 'Đang chạy Bước 4',
+      'Đang đẩy kết quả lên máy chủ', 'Đang chạy 4_ocr.py', 'Đang đọc mã', 'Đang đổi tên', 'Đọc mã 5/12 file',
+      'Đang gửi kế hoạch lên máy chủ', 'Đang đẩy dữ liệu lên máy chủ',
+      'Máy đang làm việc này mất liên lạc quá lâu — việc đã về hàng đợi, sẽ làm lại từ đầu.',
+      'Máy làm việc dừng giữa chừng (khởi động lại dịch vụ) — việc đã về hàng đợi, sẽ làm lại từ đầu.']
+    expect(cau.map(nhanThongBaoViec)).toEqual(cau)
+    expect(nhanThongBaoViec('câu lỗi thử lại mới')).toBe('câu lỗi thử lại mới')
+    expect(nhanThongBaoViec('')).toBe('')
+    expect(nhanThongBaoViec(null)).toBe('')
+    datNgonNgu('en')
+    expect(cau.map(nhanThongBaoViec)).toEqual(['Server is running Step 1', 'building the Excel report',
+      'fetching GCN/GT records from storage: 120/4,493 files', 'OCR record 3/7',
+      'Downloading the temporary workspace from the server', 'Pulling scanned records 2/9', 'Running Step 4',
+      'Uploading results to the server', 'Running 4_ocr.py', 'Reading codes', 'Renaming',
+      'Reading codes 5/12 files', 'Sending the plan to the server', 'Uploading data to the server',
+      'The machine running this job lost contact for too long — the job is back in the queue and will restart from the beginning.',
+      'The worker stopped midway (service restart) — the job is back in the queue and will restart from the beginning.'])
+    expect(nhanThongBaoViec('câu lỗi thử lại mới')).toBe('câu lỗi thử lại mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

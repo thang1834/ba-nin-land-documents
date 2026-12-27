@@ -4,7 +4,7 @@
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { LoiApi } from '../../api/client'
 import { chu } from '../../ngon-ngu'
-import { dangMo, nhatKyViec, NHIP_HOI_MS, noiNhatKy, sauNhatKy, type DongNhatKy, type ViecTho } from './may-tho'
+import { dangMo, nhanThongBaoViec, nhatKyViec, NHIP_HOI_MS, noiNhatKy, sauNhatKy, type DongNhatKy, type ViecTho } from './may-tho'
 
 export function useNhatKyViec(lay: () => ViecTho | null) {
   const nk = ref<{ nguon: string; dong: DongNhatKy[] }>({ nguon: '', dong: [] })
@@ -23,7 +23,7 @@ export function useNhatKyViec(lay: () => ViecTho | null) {
       const r = await nhatKyViec(v.id, sauNhatKy(nk.value))
       if (l !== luot) return
       nk.value = noiNhatKy(nk.value, r)
-      trangThai.value = r.trang_thai === 'dang_lam' ? `${chu('vmt.dang_lam')}${r.tien_do ? ` ${r.tien_do}%` : ''}${r.thong_bao ? ` — ${r.thong_bao}` : ''}` : ''
+      trangThai.value = r.trang_thai === 'dang_lam' ? `${chu('vmt.dang_lam')}${r.tien_do ? ` ${r.tien_do}%` : ''}${r.thong_bao ? ` — ${nhanThongBaoViec(r.thong_bao)}` : ''}` : ''
       loi.value = ''
       mo = r.trang_thai === 'cho' || r.trang_thai === 'dang_lam'
     } catch (e) {
