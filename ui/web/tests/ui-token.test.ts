@@ -4297,3 +4297,44 @@ describe('hằng số thời gian thông báo + thử lại/đồng bộ (#1049 
     quet(join(__dirname, '..', 'src'))
   })
 })
+
+// Giới hạn lô/danh sách + đệm khung qua hằng số JS (#1049 đợt 78):
+// lô sha256, số việc máy thợ tải, ngữ cảnh hỏi đáp, dãy tờ tối đa,
+// đệm dưới trang và ngưỡng mở danh sách chọn còn viết thẳng tại chỗ
+// dùng đã thành hằng số dùng chung đúng giá trị cũ trong
+// src/gioi-han.ts + src/kich-thuoc.ts.
+describe('hằng số giới hạn lô/danh sách + đệm khung (#1049 đợt 78)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const gh = doc('src', 'gioi-han.ts')
+    const kt = doc('src', 'kich-thuoc.ts')
+    for (const [ma, khai] of [
+      [gh, 'export const SO_SHA_MOI_LO = 500'],
+      [gh, 'export const SO_VIEC_MAY_THO_TAI = 100'],
+      [gh, 'export const KY_TU_NGU_CANH_HOI_DAP = 40'],
+      [gh, 'export const SO_TO_MOI_DAI_TOI_DA = 500'],
+      [kt, 'export const DEM_DUOI_TRANG = 36'],
+      [kt, 'export const NGUONG_MO_LEN_DANH_SACH = 200'],
+    ] as const) {
+      expect(ma, khai).toContain(khai)
+      expect(ma.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở lô/danh sách/đệm khung', () => {
+    const mau = /i \+= 500|slice\(i, i \+ 500\)|gioiHan = 100|const GIOI_HAN = 100|tot\.dau - 40|b - a > 500|innerHeight - [^)]* - 36\)|Math\.max\(420, Math\.floor\(window\.innerHeight|r\.bottom < 200/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})

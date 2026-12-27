@@ -11,7 +11,7 @@ import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
 import { nhanThongBaoViec } from './nhan-viec'
 
 export { nhanThongBaoViec } from './nhan-viec'
-import { SO_VIEC_GAN_NHAT } from '../../gioi-han'
+import { SO_SHA_MOI_LO, SO_VIEC_GAN_NHAT, SO_VIEC_MAY_THO_TAI } from '../../gioi-han'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
 export interface ViecTho {
@@ -102,7 +102,7 @@ export function thoiGian(giay: number): string {
  * nhật ký, kết quả từng file — tên khóa đã bỏ ở `ket_qua.rut_gon`); cần đủ thì đọc một việc bằng motViec. `loai` null: mọi loại. Cần theo
  * dõi lâu thì dùng api/hang-viec.ts (đọc một lần rồi áp sự kiện), đừng hẹn giờ gọi hàm này.
  */
-export async function dsViec(diaBanId: number, loai: string[] | null, gioiHan = 100): Promise<ViecTho[]> {
+export async function dsViec(diaBanId: number, loai: string[] | null, gioiHan = SO_VIEC_MAY_THO_TAI): Promise<ViecTho[]> {
   const ds = await trungTam.get<ViecTho[]>(`/api/v1/dia-ban/${diaBanId}/viec`, { gioi_han: gioiHan, gon: true })
   return loai ? ds.filter(v => loai.includes(v.loai)).slice(0, SO_VIEC_GAN_NHAT) : ds
 }
@@ -254,8 +254,8 @@ export async function taiLenTheoSha(diaBanId: number, ds: TepDua[], bao: (t: Tie
   }
   const cacSha = [...tepCua.keys()]
   const thieu: string[] = []
-  for (let i = 0; i < cacSha.length; i += 500) {
-    thieu.push(...(await trungTam.post<{ thieu: string[] }>(`/api/v1/dia-ban/${diaBanId}/tep/thieu`, { sha256: cacSha.slice(i, i + 500) })).thieu)
+  for (let i = 0; i < cacSha.length; i += SO_SHA_MOI_LO) {
+    thieu.push(...(await trungTam.post<{ thieu: string[] }>(`/api/v1/dia-ban/${diaBanId}/tep/thieu`, { sha256: cacSha.slice(i, i + SO_SHA_MOI_LO) })).thieu)
   }
   let daTai = 0, byteTai = 0, ke = 0
   bao({ buoc: 'tai', xong: 0, tong: thieu.length })
