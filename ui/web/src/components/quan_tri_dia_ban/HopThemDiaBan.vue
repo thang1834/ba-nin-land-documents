@@ -14,7 +14,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { DAI_MA_DVHC } from '../../gioi-han'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
-import { duongMuc, nhanNutThemDiaBan, tenTinh, type TinhTq } from './quan-tri'
+import { duongMuc, nhanChuThichThemDiaBan, nhanLoiThemDiaBan, nhanNutThemDiaBan, tenTinh, type TinhTq } from './quan-tri'
 import { TRE_NAP_MS } from '../../thoi-gian'
 
 interface KiemTen {
@@ -89,12 +89,12 @@ const tao = useHanhDong(async () => {
           <UInput v-model="maXa" :maxlength="DAI_MA_DVHC" :placeholder="chu('tdb.ma_dvhc_ph')" class="w-full" />
         </UFormField>
         <template v-if="coChu">
-          <UAlert v-for="l in kq?.loi ?? []" :key="l" color="error" variant="subtle" :description="l" />
+          <UAlert v-for="l in kq?.loi ?? []" :key="l" color="error" variant="subtle" :description="nhanLoiThemDiaBan(l)" />
         </template>
         <UAlert v-if="loiKiem" color="error" variant="subtle" :description="loiKiem" />
 
         <template v-if="kq">
-          <p v-if="kq.du" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="kq.chu_thich" /></p>
+          <p v-if="kq.du" class="text-sm text-[var(--gtdd-chu-phu)]"><MarkdownNhe :cau="nhanChuThichThemDiaBan(kq.chu_thich)" /></p>
           <UAlert v-for="c in kq.ghi_de ?? []" :key="c" color="warning" variant="subtle" :description="c" />
         </template>
       </div>

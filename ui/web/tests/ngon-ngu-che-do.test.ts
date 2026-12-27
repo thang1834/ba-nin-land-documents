@@ -14,7 +14,7 @@ import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
-import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
+import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThon, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCauChuaMayTho, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
@@ -806,6 +806,68 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Handover log so_ban_giao.xlsx has no "Bàn giao" sheet — take the copy in the area’s ban_giao/sao_luu/',
       'Handover log so_ban_giao.xlsx is missing the Record code / Report columns — take the copy in the area’s ban_giao/sao_luu/'])
     expect(nhanCauChia('câu mới')).toBe('câu mới')
+  })
+
+  it('lỗi/chú thích thêm xã + lỗi/cảnh báo/ghi chú kiểm thôn theo ngôn ngữ (#1046 đợt 85)', () => {
+    const loiTdb = ['Chọn tỉnh / thành phố trong danh sách — tỉnh mới thêm ở mục Tỉnh / thành phố.',
+      'Tên tỉnh / phường chỉ gồm chữ, số, dấu cách và . , - ( )',
+      'Mã xã "123" không đúng: cần đúng 5 chữ số theo danh mục đơn vị hành chính cấp xã (ví dụ 07519)',
+      'Tên "CON" trùng tên thiết bị của Windows — đặt tên khác.']
+    const ct = ['Địa bàn `bac-ninh/viet-yen` đã cất trên máy chủ — bấm Đưa lại để dùng tiếp (dữ liệu cũ còn nguyên).',
+      'Đã có địa bàn `bac-ninh/viet-yen` trên máy chủ — chuyển sang địa bàn này.',
+      'Mã địa bàn sẽ tạo: `bac-ninh/viet-yen`. Tạo xong thì cấp quyền cho từng người ở mục Người dùng.']
+    const loiThon = ['"Mo Tho" — Tờ bản đồ: dãy "240-232" không hợp lệ',
+      '"Mo Tho" — Tờ bản đồ: "abc!" không phải số tờ (ghi 232, 234-236)',
+      '"Mo Tho" — Thôn cũ: có tờ mà chưa có tên thôn cũ',
+      '"Mo Tho" — Thôn cũ "Triệu": dãy "27-26" không hợp lệ',
+      '"-Mo": Tên đơn vị "-Mo" không được bắt đầu bằng dấu "-" (dòng lệnh hiểu nhầm thành tham số) — bỏ dấu "-" ở đầu',
+      '"CON": Tên đơn vị "CON" không dùng được: tên là một thư mục trong dau_vao/ho_so_quet/ — không được là "." / "..", không có ký tự / \\ : * ? " < > |, không kết thúc bằng dấu chấm, không trùng tên thiết bị Windows (CON, NUL, COM1…)',
+      'Tên thôn cũ trong địa chỉ: xã chưa khai Địa chỉ 2 cấp — chọn Cấp xã trong hộp Sửa ở mục Xã / phường trước.']
+    const cb = ['Trùng tên (chỉ giữ một): Mo Tho, Mo Tho',
+      'Bỏ / đổi tên "Mo Tho": 4493 hồ sơ trong `dau_vao/ho_so_quet/Mo Tho/` và phiên OCR của thôn vẫn giữ nguyên, chỉ không còn trong ô Thôn / TDP.',
+      'Bỏ / đổi tên "To 1": 12 hồ sơ trong `dau_vao/ho_so_quet/To 1/` và phiên OCR của TDP vẫn giữ nguyên, chỉ không còn trong ô Thôn / TDP.']
+    const gc = ['2 tờ gán cho nhiều thôn (thửa của tờ tính cho mọi thôn có tờ đó): 232 (Mo Tho, Nhu Thiet); 240 (Mo Tho, Thiet Son)',
+      '3 tờ đã đọc bản đồ chưa gán TDP nào (thửa của tờ không về TDP nào): 232, 234-236']
+    expect(loiTdb.map(nhanLoiThemDiaBan)).toEqual(loiTdb)
+    expect(ct.map(nhanChuThichThemDiaBan)).toEqual(ct)
+    expect(loiThon.map(nhanLoiThon)).toEqual(loiThon)
+    expect(cb.map(nhanCanhBaoThon)).toEqual([cb[0], cb[1]!.replace('4493', '4.493'), cb[2]])
+    expect(gc.map(nhanGhiChuThon)).toEqual(gc)
+    expect(nhanLoiThemDiaBan('lỗi mới')).toBe('lỗi mới')
+    expect(nhanChuThichThemDiaBan('chú thích mới')).toBe('chú thích mới')
+    expect(nhanLoiThon('"Mo Tho" — Tờ bản đồ: lỗi mới')).toBe('"Mo Tho" — Tờ bản đồ: lỗi mới')
+    expect(nhanCanhBaoThon('cảnh báo mới')).toBe('cảnh báo mới')
+    expect(nhanGhiChuThon('ghi chú mới')).toBe('ghi chú mới')
+    expect(nhanLoiThemDiaBan('')).toBe('')
+    expect(nhanChuThichThemDiaBan(null)).toBe('')
+    expect(nhanLoiThon(undefined)).toBe('')
+    expect(nhanCanhBaoThon(null)).toBe('')
+    expect(nhanGhiChuThon('')).toBe('')
+    datNgonNgu('en')
+    expect(loiTdb.map(nhanLoiThemDiaBan)).toEqual([
+      'Choose a province / city from the list — add a new province in the Provinces / cities section.',
+      'Province / ward names may only contain letters, digits, spaces and . , - ( )',
+      'Commune code "123" is not valid: exactly 5 digits from the commune-level administrative unit list (e.g. 07519)',
+      'Name "CON" matches a Windows device name — choose another name.'])
+    expect(ct.map(nhanChuThichThemDiaBan)).toEqual([
+      'Area `bac-ninh/viet-yen` is archived on the server — press Restore it to keep using it (old data is intact).',
+      'Area `bac-ninh/viet-yen` already exists on the server — switch to this area.',
+      'Area code to be created: `bac-ninh/viet-yen`. After creating it, grant each person access in the Users section.'])
+    expect(loiThon.map(nhanLoiThon)).toEqual([
+      '"Mo Tho" — Map sheets: range "240-232" is not valid',
+      '"Mo Tho" — Map sheets: "abc!" is not a sheet number (write 232, 234-236)',
+      '"Mo Tho" — Old village: sheets given but no old village name',
+      '"Mo Tho" — Old village "Triệu": range "27-26" is not valid',
+      '"-Mo": Unit name "-Mo" must not start with "-" (the command line would read it as an option) — remove the leading "-"',
+      '"CON": Unit name "CON" cannot be used: the name is a folder in dau_vao/ho_so_quet/ — it must not be "." / "..", contain the characters / \\ : * ? " < > |, end with a dot, or match a Windows device name (CON, NUL, COM1…)',
+      'Old village name in the address: this commune has no 2-level address declared yet — choose the commune level in the Edit box in the Communes / wards section first.'])
+    expect(cb.map(nhanCanhBaoThon)).toEqual(['Duplicate names (only one kept): Mo Tho, Mo Tho',
+      'Removing / renaming "Mo Tho": 4,493 records in `dau_vao/ho_so_quet/Mo Tho/` and the OCR session of this village are kept, they just leave the Village / residential group field.',
+      'Removing / renaming "To 1": 12 records in `dau_vao/ho_so_quet/To 1/` and the OCR session of this residential group are kept, they just leave the Village / residential group field.'])
+    expect(gc.map(nhanGhiChuThon)).toEqual([
+      '2 sheets assigned to several village (parcels on a sheet count for every village with that sheet): 232 (Mo Tho, Nhu Thiet); 240 (Mo Tho, Thiet Son)',
+      '3 sheets with the map already read are not assigned to any residential group (parcels on a sheet belong to no residential group): 232, 234-236'])
+    expect(nhanLoiThon('lỗi mới')).toBe('lỗi mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
