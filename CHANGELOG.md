@@ -18,6 +18,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Sửa subset Kiểm #784 (#1671): 1 ca khoá docs đỏ — `docs/bao-tri.md:71` nêu `--dist` (tham số pytest-xdist của shard) chưa có trong allowlist cờ không phải argparse; thêm `--dist` kèm lý do vào `tests/test_tai_lieu_khop_ma.py`. 36 ca còn lại của subset xanh.
+
 - Sửa subset Kiểm #783 (#1671): dispatch nhầm `tests/may_chu_trung_tam/test_day_drive_tdp.py` (file thật `tests/test_day_drive_tdp.py`) nên pytest collected 0 sau 21 phút dựng Rust, không ca test nào đỏ. `chay_subset.py --kiem-tra` + bước đầu workflow kiểm đường dẫn subset tồn tại (gợi ý file cùng tên) trước PostgreSQL/pip/dựng Rust; dispatch lại đúng `tests/test_day_drive_tdp.py tests/test_tai_lieu_khop_ma.py`.
 
 - Sửa startup failure Kiểm #782 (#1671): `job.if` của việc pytest trong `kiem.yml` dùng `matrix.shard` — GitHub không cho `job.if` đọc `matrix` nên workflow không khởi động được. Subset chỉ shard 1 nay bằng matrix động theo `inputs` (`duong_dan_test` trống = `[1,2,3]`, subset = `[1]`); khoá trong `tests/test_luot_nhanh.py` chống tái phát.

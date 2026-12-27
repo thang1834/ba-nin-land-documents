@@ -138,6 +138,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--basetemp': 'tham số của pytest trong docs/bao-tri.md',
     '--collect-only': 'tham số của pytest (docs/bao-tri.md: cách test này đếm số test)',
     '--durations': 'tham số của pytest (docs/bao-tri.md mục 3: lượt nhanh in các ca lâu nhất)',
+    '--dist': 'tham số của pytest-xdist (docs/bao-tri.md mục 3b: mỗi shard -n 2 --dist loadgroup, #1671)',
     '--ref': 'tham số của gh workflow run (docs/bao-tri.md mục 3b: chạy arm64.yml trên main, cả ở kho phụ)',
     '--autogenerate': 'tham số của alembic revision (docs/may-chu-trung-tam.md mục 6: sinh migration từ trung_tam/mo_hinh.py)',
     '--rs-cao': 'biến CSS chiều cao khung ảnh / form trang Rà soát OCR (docs/giao-dien.md), không phải cờ dòng lệnh',
