@@ -1,5 +1,6 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thuần TS, có test Vitest): lọc, điều hướng theo ID, nhãn ô chọn, thống kê, chuẩn ngày
 import { chu, type KhoaChu } from '../../ngon-ngu'
+import { SO_MUC_TOM_TAT } from '../../gioi-han'
 // khi dán vào ô J, kho nháp theo dòng, phím đặt trạng thái. Quy tắc giá trị ghi bảng do MÁY CHỦ làm (05 rủi ro 2) — ở đây chỉ hiển thị / điều hướng.
 
 export const CHUA = 'Chưa kiểm'
@@ -262,7 +263,7 @@ export function cauRoiTrang(ds: [string, number][]): string {
   if (!ds.length) return ''
   const n = ds.reduce((s, [, k]) => s + k, 0)
   const o = ds.length === 1 ? chu('rs.roi_trang_dong', { id: ds[0]![0] })
-    : chu('rs.roi_trang_nhieu', { n: ds.length, ds: ds.slice(0, 5).map(([id]) => id).join(', ') + (ds.length > 5 ? ', …' : '') })
+    : chu('rs.roi_trang_nhieu', { n: ds.length, ds: ds.slice(0, SO_MUC_TOM_TAT).map(([id]) => id).join(', ') + (ds.length > SO_MUC_TOM_TAT ? ', …' : '') })
   return chu('rs.roi_trang', { n, o })
 }
 

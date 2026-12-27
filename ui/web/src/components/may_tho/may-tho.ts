@@ -8,6 +8,7 @@ import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
+import { SO_VIEC_GAN_NHAT } from '../../gioi-han'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
 export interface ViecTho {
@@ -100,7 +101,7 @@ export function thoiGian(giay: number): string {
  */
 export async function dsViec(diaBanId: number, loai: string[] | null, gioiHan = 100): Promise<ViecTho[]> {
   const ds = await trungTam.get<ViecTho[]>(`/api/v1/dia-ban/${diaBanId}/viec`, { gioi_han: gioiHan, gon: true })
-  return loai ? ds.filter(v => loai.includes(v.loai)).slice(0, 30) : ds
+  return loai ? ds.filter(v => loai.includes(v.loai)).slice(0, SO_VIEC_GAN_NHAT) : ds
 }
 export const huyViec = (id: number) => trungTam.post<ViecTho>(`/api/v1/viec/${id}/huy`)
 /** Một việc, `ket_qua` đầy đủ. */

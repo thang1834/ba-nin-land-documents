@@ -33,3 +33,8 @@ export const CHIA_CAO_TOI_THIEU = 420
 /** SplitPane trang Nhập đơn: hai khối bằng nhau. */
 export const CHIA_DEU = 50
 export const CHIA_CAO_BAN_DAU = 620
+
+/** Cỡ logo thanh bên / mục thanh bên (px, vuông). */
+export const CO_LOGO = 24
+/** Cỡ logo màn đăng nhập web (px, vuông). */
+export const CO_LOGO_DANG_NHAP = 40

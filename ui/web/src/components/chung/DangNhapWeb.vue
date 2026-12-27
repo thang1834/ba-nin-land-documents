@@ -11,6 +11,7 @@ import { LoiApi } from '../../api/client'
 import { clientGoogle, dangNhapGoogle } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu, ngonNgu } from '../../ngon-ngu'
+import { CO_LOGO_DANG_NHAP } from '../../kich-thuoc'
 
 interface Gsi {
   accounts: { id: {
@@ -97,7 +98,7 @@ onMounted(async () => {
   <section class="gtdd-dnw">
     <div class="gtdd-dnw__the">
       <div class="flex items-center gap-3">
-        <img :src="LOGO" alt="" width="40" height="40">
+        <img :src="LOGO" alt="" :width="CO_LOGO_DANG_NHAP" :height="CO_LOGO_DANG_NHAP">
         <div>
           <h1 class="text-xl font-semibold tracking-tight">Bá Nin</h1>
           <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dn.mo_ta') }}</p>

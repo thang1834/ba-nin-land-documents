@@ -10,6 +10,7 @@ import { thongBao } from '../../api/thong-bao'
 import { capXaDangChon } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { SO_MUC_LIET_KE, SO_MUC_TOM_TAT } from '../../gioi-han'
 import { chuThonNho } from '../chung/cap-don-vi'
 import OTruong from '../chung/OTruong.vue'
 import { CO_TEP_TOI_DA, CO_ZIP_TOI_DA, cauTienDo, coMB, duaHoSoQuet, duaZipHoSoQuet, DUOI_HO_SO, taiLenTheoSha, tepTrongThuMuc, type TepDua,
@@ -108,14 +109,14 @@ const dua = useHanhDong(async () => {
         <p v-if="zip" class="text-sm">{{ chu('dhq.zip_file') }} <span class="font-medium">{{ zip.name }}</span> ({{ coMB(zip.size) }}){{ chu('dhq.zip_giai_nen') }}</p>
         <UAlert v-if="zipQuaLon" color="error" variant="subtle" :description="chu('dhq.zip_qua_lon', { co: coMB(CO_ZIP_TOI_DA) })" />
         <UAlert v-if="boQuaZip.length" color="warning" variant="subtle" :title="chu('dhq.bo_qua_zip', { so: boQuaZip.length })"
-                :description="boQuaZip.slice(0, 10).join(' · ')" />
+                :description="boQuaZip.slice(0, SO_MUC_LIET_KE).join(' · ')" />
         <p v-if="tep.length" class="text-sm">
           <span v-if="thuMuc">{{ chu('dhq.thu_muc') }} <span class="font-medium">{{ thuMuc }}</span>: </span>{{ chu('dhq.so_file', { so: tep.length, co: coMB(tongByte) }) }}
           <span v-if="boQua" class="text-[var(--gtdd-chu-phu)]">{{ chu('dhq.bo_qua_khong_pdf', { so: boQua }) }}</span>
         </p>
         <p v-else-if="boQua" class="text-sm">{{ chu('dhq.thu_muc_trong') }}</p>
         <UAlert v-if="quaLon.length" color="error" variant="subtle"
-                :description="chu('dhq.file_qua_lon', { so: quaLon.length, co: coMB(CO_TEP_TOI_DA), ds: quaLon.slice(0, 5).map(t => t.duong).join(', ') })" />
+                :description="chu('dhq.file_qua_lon', { so: quaLon.length, co: coMB(CO_TEP_TOI_DA), ds: quaLon.slice(0, SO_MUC_TOM_TAT).map(t => t.duong).join(', ') })" />
         <div class="flex flex-wrap items-end gap-3">
           <OTruong :nhan="chu('dhq.loai')" class="w-48"><USelect v-model="loai" :items="LOAI" class="w-full" :disabled="dua.dang.value" /></OTruong>
           <OTruong :nhan="chu('dhq.don_vi', { cap: chuThonNho(capXaDangChon()) })" class="w-64"><UInput v-model="donVi" class="w-full" :disabled="dua.dang.value" /></OTruong>

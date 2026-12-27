@@ -13,6 +13,7 @@
 // Bỏ bộ = cất mềm. Mọi chốt ở máy chủ; nút khóa ở đây chỉ để dễ nhìn.
 import { computed, ref, watch } from 'vue'
 import { CAO_KHUNG_420 } from '../../kich-thuoc'
+import { SO_MUC_CHI_TIET } from '../../gioi-han'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
@@ -344,7 +345,7 @@ async function xoaKhongRo() {
             <!-- tờ không rõ nguồn -->
             <template v-if="bang.khong_ro.length">
               <p class="text-sm"><b>{{ chu('bbd.khong_ro', { n: bang.khong_ro.length }) }}</b> ({{ LY_DO_KHONG_RO }}):
-                {{ bang.khong_ro.slice(0, 20).map(t => `${t.to} (${t.nguon})`).join(', ') }}{{ bang.khong_ro.length > 20 ? ' …' : '' }}</p>
+                {{ bang.khong_ro.slice(0, SO_MUC_CHI_TIET).map(t => `${t.to} (${t.nguon})`).join(', ') }}{{ bang.khong_ro.length > SO_MUC_CHI_TIET ? ' …' : '' }}</p>
               <div>
                 <ConfirmPopover :nhan-nut="chu('bbd.xoa_khong_ro', { n: bang.khong_ro.length })" :xac-nhan="chu('bbd.xoa_han')" :khoa="dangDoc"
                                 :mo-ta="chu('bbd.xoa_khong_ro_mo_ta')" :hanh-dong="xoaKhongRo" />

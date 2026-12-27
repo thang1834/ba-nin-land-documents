@@ -5,6 +5,7 @@
 import { tenNhomTrang, tenTrang, type Trang } from '../../api/trang-thai'
 import type { NhacMuc } from '../../api/viec-ton'
 import { bieuTuong } from '../../bieu-tuong'
+import { CO_LOGO } from '../../kich-thuoc'
 import HuyHieuMuc from './HuyHieuMuc.vue'
 import NhacDocBanDo from './NhacDocBanDo.vue'
 import TaiKhoanWeb from './TaiKhoanWeb.vue'
@@ -19,7 +20,7 @@ const LOGO = 'favicon.svg'
 <template>
   <div class="gtdd-tb__noi-dung" :class="{ 'gtdd-tb__noi-dung--cham': cham }">
     <div v-if="coLogo" class="gtdd-tb__logo">
-      <img :src="LOGO" alt="" width="24" height="24">
+      <img :src="LOGO" alt="" :width="CO_LOGO" :height="CO_LOGO">
       <span>Bá Nin</span>
     </div>
     <nav v-if="!motTrang">
