@@ -3920,12 +3920,8 @@ describe('hình học JS còn lại + khai báo CSS hỏng (#1049 đợt 70)', (
     expect(logView).toContain('{ cao: CAO_LOG_MAC_DINH,')
 
     const app = doc('src', 'App.vue')
-    for (const khai of [
-      'const THOI_GIAN_THONG_BAO = 5000',
-      'const SO_THONG_BAO_TOI_DA = 5',
-      'const SO_THONG_BAO_CHUP = 2',
-    ]) expect(app).toContain(khai)
-    expect(app).toContain('duration: THOI_GIAN_THONG_BAO, max: chup ? SO_THONG_BAO_CHUP : SO_THONG_BAO_TOI_DA }')
+    // Hằng số thông báo chuyển sang dùng chung ở đợt 77 (thoi-gian.ts + gioi-han.ts)
+    expect(app).toContain('duration: THOI_GIAN_THONG_BAO_MS, max: chup ? SO_THONG_BAO_CHUP : SO_THONG_BAO_TOI_DA }')
     expect(app).toContain(':tooltip="{ delayDuration: TRE_TOOLTIP_MS }"')  // hằng số dùng chung từ đợt 72
   })
 
@@ -4246,6 +4242,54 @@ describe('hằng số số dòng/mục khung chờ (#1049 đợt 76)', () => {
         else if (/\.vue$/.test(muc.name)) {
           const ma = readFileSync(duong, 'utf8')
             .replace(/<!--[\s\S]*?-->/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})
+
+// Thời gian thông báo + thử lại/đồng bộ qua hằng số JS (#1049 đợt 77):
+// thời gian/số thông báo nổi, giây hiện mặc định/dài/ngắn, nhịp chờ
+// khung + thử lại tripod, camera lý tưởng và cách tự đồng bộ Drive
+// còn viết thẳng tại chỗ dùng đã thành hằng số dùng chung đúng giá
+// trị cũ trong src/thoi-gian.ts + src/gioi-han.ts + src/kich-thuoc.ts.
+describe('hằng số thời gian thông báo + thử lại/đồng bộ (#1049 đợt 77)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const tg = doc('src', 'thoi-gian.ts')
+    const gh = doc('src', 'gioi-han.ts')
+    const kt = doc('src', 'kich-thuoc.ts')
+    for (const [ma, khai] of [
+      [tg, 'export const THOI_GIAN_THONG_BAO_MS = 5000'],
+      [tg, 'export const GIAY_THONG_BAO_MAC_DINH = 5'],
+      [tg, 'export const GIAY_THONG_BAO_DAI = 8'],
+      [tg, 'export const GIAY_THONG_BAO_NGAN = 4'],
+      [tg, 'export const NHIP_CHO_KHUNG_TRIPOD_MS = 100'],
+      [tg, 'export const TRE_THU_LAI_TRIPOD_MS = 2000'],
+      [tg, 'export const CACH_TU_DONG_BO_DRIVE_MS = 60_000'],
+      [gh, 'export const SO_THONG_BAO_TOI_DA = 5'],
+      [gh, 'export const SO_THONG_BAO_CHUP = 2'],
+      [gh, 'export const SO_LAN_CHO_KHUNG_TRIPOD = 20'],
+      [kt, 'export const RONG_CAMERA_TRIPOD = 4096'],
+      [kt, 'export const CAO_CAMERA_TRIPOD = 3072'],
+    ] as const) {
+      expect(ma, khai).toContain(khai)
+      expect(ma.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở thông báo/thử lại/đồng bộ', () => {
+    const mau = /(?<!export )const THOI_GIAN_THONG_BAO = 5000|(?<!export )const SO_THONG_BAO_(TOI_DA|CHUP) = [0-9]|giay = 5,|'warning', 4\)|, 8, (\[\]|duong)|nghi\((100|2000)\)|i < 20 && !coKhung|ideal: (4096|3072)|lanTruoc < 60000/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
           expect(ma, duong).not.toMatch(mau)
         }
       }

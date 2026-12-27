@@ -1,6 +1,7 @@
 // Thông báo nổi (toast) kiểu tối góc trên phải (01 mục 9). Gọi được ngoài component: dùng hàng chờ, UApp gắn useToast lúc khởi động.
 import type { LoiApi } from './client'
 import { chu } from '../ngon-ngu'
+import { GIAY_THONG_BAO_DAI, GIAY_THONG_BAO_MAC_DINH } from '../thoi-gian'
 
 type Muc = 'info' | 'warning' | 'error' | 'success'
 export interface NutThongBao { label: string; onClick: () => void }
@@ -36,7 +37,7 @@ export function ganToast(t: Toast) {
 /** Thông báo nổi. 18/11/2026: lỗi ('error') không tự tắt và có nút Chép lỗi (người dùng rời bàn / đọc chưa kịp vẫn thấy, gửi được
  *  nguyên câu); `nut`: nút thêm (vd Mở trang) — có nút thì cũng không tự tắt. Chép lỗi chép kèm mã yêu cầu, giờ, trang (chuoiChepLoi —
  *  dựng lúc báo, không phải lúc bấm). */
-export function thongBao(cau: string, muc: Muc = 'info', giay = 5, nut: NutThongBao[] = [], them: ThemThongBao = {}) {
+export function thongBao(cau: string, muc: Muc = 'info', giay = GIAY_THONG_BAO_MAC_DINH, nut: NutThongBao[] = [], them: ThemThongBao = {}) {
   const chep = muc === 'error' ? chuoiChepLoi(them.chep ?? cau, them.maYeuCau) : ''
   // trình duyệt chặn chép: thôi — câu vẫn đang hiện để đọc / chụp màn hình
   const ds = muc === 'error' ? [...nut, { label: chu('chung.chep_loi'), onClick: () => { void navigator.clipboard?.writeText(chep).catch(() => {}) } }] : nut
@@ -47,5 +48,5 @@ export function thongBao(cau: string, muc: Muc = 'info', giay = 5, nut: NutThong
 }
 
 export function baoLoi(e: LoiApi, them: ThemThongBao = {}) {
-  thongBao(e.loi, e.status === 423 || e.status === 409 ? 'warning' : 'error', 8, [], { maYeuCau: e.maYeuCau, ...them })
+  thongBao(e.loi, e.status === 423 || e.status === 409 ? 'warning' : 'error', GIAY_THONG_BAO_DAI, [], { maYeuCau: e.maYeuCau, ...them })
 }

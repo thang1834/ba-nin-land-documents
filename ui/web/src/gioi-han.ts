@@ -1,4 +1,4 @@
-// Hằng số giới hạn hiển thị/nhập liệu JS dùng chung (#1049 đợt 73, 75, 76): số mục
+// Hằng số giới hạn hiển thị/nhập liệu JS dùng chung (#1049 đợt 73, 75, 76, 77): số mục
 // liệt kê tối đa trong thông báo/mô tả và số ký tự chép lỗi nhận số
 // trực tiếp, không đọc var() CSS, nên các số còn viết thẳng tại chỗ
 // dùng đã thành hằng số đúng giá trị cũ ở đây. Cắt chuỗi ngày ISO
@@ -40,3 +40,9 @@ export const DONG_CHO_6 = 6
 export const DONG_CHO_MAC_DINH = 8
 export const DONG_CHO_10 = 10
 export const DONG_CHO_12 = 12
+
+/** Số thông báo nổi tối đa cùng lúc: web / trang Chụp điện thoại. */
+export const SO_THONG_BAO_TOI_DA = 5
+export const SO_THONG_BAO_CHUP = 2
+/** Số lượt chờ khung camera đầu tiên của tripod điện thoại. */
+export const SO_LAN_CHO_KHUNG_TRIPOD = 20

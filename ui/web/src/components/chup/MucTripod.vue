@@ -14,6 +14,9 @@ import { phienWeb } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { coKhung } from './chup'
+import { NHIP_CHO_KHUNG_TRIPOD_MS, TRE_THU_LAI_TRIPOD_MS } from '../../thoi-gian'
+import { SO_LAN_CHO_KHUNG_TRIPOD } from '../../gioi-han'
+import { CAO_CAMERA_TRIPOD, RONG_CAMERA_TRIPOD } from '../../kich-thuoc'
 
 interface Lenh { id: string; kieu: 'ho_so' | 'don'; nhan: string }
 const props = defineProps<{ diaBan: number }>()
@@ -38,11 +41,11 @@ async function giuSang() {
 async function moCamera() {
   if (!navigator.mediaDevices?.getUserMedia) throw new Error(chu('chup.trinh_duyet_khong_camera'))
   luong = await navigator.mediaDevices.getUserMedia({ audio: false,
-    video: { facingMode: { ideal: 'environment' }, width: { ideal: 4096 }, height: { ideal: 3072 } } })
+    video: { facingMode: { ideal: 'environment' }, width: { ideal: RONG_CAMERA_TRIPOD }, height: { ideal: CAO_CAMERA_TRIPOD } } })
   const v = video.value!
   v.srcObject = luong
   await v.play()
-  for (let i = 0; i < 20 && !coKhung(v); i++) await nghi(100)
+  for (let i = 0; i < SO_LAN_CHO_KHUNG_TRIPOD && !coKhung(v); i++) await nghi(NHIP_CHO_KHUNG_TRIPOD_MS)
 }
 
 async function bat() {
@@ -99,7 +102,7 @@ async function vong(cua: number) {
         await tat(false)
         return
       }
-      await nghi(2000)                                   // mất mạng: thử lại
+      await nghi(TRE_THU_LAI_TRIPOD_MS)                                   // mất mạng: thử lại
     }
   }
 }
