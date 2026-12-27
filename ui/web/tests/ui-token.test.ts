@@ -4119,3 +4119,60 @@ describe('hằng số giới hạn hiển thị + cỡ logo (#1049 đợt 73)', 
     quet(join(__dirname, '..', 'src'))
   })
 })
+
+// Hình học phóng ảnh/in/bản đồ/ký qua hằng số JS (#1049 đợt 74):
+// tỉ lệ phóng khung xem ảnh, cao khung in, tỉ lệ điểm ảnh canvas
+// nhãn, giới hạn thanh vuốt so sánh và bề dày nét ký còn viết thẳng
+// tại chỗ dùng đã thành hằng số dùng chung đúng giá trị cũ trong
+// src/kich-thuoc.ts.
+describe('hằng số hình học phóng ảnh/in/bản đồ/ký (#1049 đợt 74)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const kt = doc('src', 'kich-thuoc.ts')
+    for (const khai of [
+      'export const PHONG_ANH_TOI_THIEU = 0.05',
+      'export const PHONG_ANH_TOI_DA = 8',
+      'export const BUOC_PHONG_ANH = 1.25',
+      'export const BUOC_THU_ANH = 0.8',
+      'export const HE_SO_PHONG_DUP = 2',
+      'export const HE_SO_LAN_ANH_TOI_DA = 1.2',
+      'export const HE_SO_LAN_ANH_CTRL = 0.01',
+      'export const PHONG_TOI_O_TOI_DA = 4',
+      'export const PHONG_TOI_DONG_TOI_DA = 3',
+      'export const DEM_HOP_O = 0.1',
+      'export const RONG_HOP_O_TOI_THIEU = 0.35',
+      'export const TI_LE_CAO_DONG = 0.5',
+      'export const LE_KHUNG_O = 0.004',
+      'export const LE_DAI_DONG = 0.06',
+      'export const CAO_DAI_DONG = 0.12',
+      'export const CAO_KHUNG_IN_BAN_DAU = 400',
+      'export const CAO_KHUNG_IN_TOI_THIEU = 200',
+      'export const TI_LE_DIEM_ANH_TOI_DA = 2',
+      'export const VUOT_SO_SANH_TOI_THIEU = 2',
+      'export const VUOT_SO_SANH_TOI_DA = 98',
+      'export const DAY_NET_KY_TOI_THIEU = 2.8',
+      'export const DAY_NET_KY_TOI_DA = 4.5',
+      'export const MAU_SO_CAO_NET_KY = 70',
+    ]) {
+      expect(kt, khai).toContain(khai)
+      expect(kt.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở hình học phóng ảnh/in/bản đồ/ký', () => {
+    const mau = /Math\.max\(s\.value \* k, 0\.05\)|zoomAt\((?:1\.25|0\.8|2),|Math\.log\(1\.2\)|e\.ctrlKey \? 0\.01|b\[2\]! - b\[0\]! \+ 0\.1|\(0\.5 \* p\.h\)|d\.y - 0\.06|0\.12 \* p\.h|ref\(400\)|Math\.max\(200, Math\.ceil\(d\.documentElement|devicePixelRatio \|\| 1, 2\)|Math\.min\(98, Math\.max\(2,|Math\.min\(4\.5, Math\.max\(2\.8, caoCss \/ 70\)\)/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.(vue|ts)$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/<!--[\s\S]*?-->/g, '')
+            .replace(/\/\/[^\n]*/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})

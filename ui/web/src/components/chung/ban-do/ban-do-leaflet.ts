@@ -21,6 +21,7 @@ import { chu, type KhoaChu } from '../../../ngon-ngu'
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './nhan-trang-thai'
 import { watch } from 'vue'
 import { TRE_CAP_NHAT_BAN_DO_MS, TRE_HIEN_DANG_NAP_MS, TRE_QUET_BAN_DO_MS, TRE_TIM_TEN_MS } from '../../../thoi-gian'
+import { TI_LE_DIEM_ANH_TOI_DA, VUOT_SO_SANH_TOI_DA, VUOT_SO_SANH_TOI_THIEU } from '../../../kich-thuoc'
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- thuộc tính thửa GeoJSON và đối tượng Leaflet không có kiểu đủ trường */
 export type ThuocTinh = Record<string, any>
@@ -625,7 +626,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
       veTc()
     },
   }))({ pane: 'pTatCa' })
-  const tiLeTc = () => Math.min(window.devicePixelRatio || 1, 2)
+  const tiLeTc = () => Math.min(window.devicePixelRatio || 1, TI_LE_DIEM_ANH_TOI_DA)
   function xinVeTc() { if (!henVeTc) henVeTc = requestAnimationFrame(() => { henVeTc = 0; veTc() }) }
   function chuTc(ctx: CanvasRenderingContext2D, chu: string, x: number, y: number) { ctx.strokeText(chu, x, y); ctx.fillText(chu, x, y) }
   function veTc() {
@@ -792,7 +793,7 @@ export function taoBanDo(el: HTMLElement, goi: GoiLai): BanDo {
   let keo = false
   function datSwipe(ev: any) {
     const c = map.getContainer(), mc = c.getBoundingClientRect(), x = (ev.touches ? ev.touches[0].clientX : ev.clientX) - mc.left
-    CAI.swipeX = Math.min(98, Math.max(2, x / mc.width * 100)); capNhatSwipe()
+    CAI.swipeX = Math.min(VUOT_SO_SANH_TOI_DA, Math.max(VUOT_SO_SANH_TOI_THIEU, x / mc.width * 100)); capNhatSwipe()
   }
   const diChuot = (ev: any) => { if (keo) datSwipe(ev) }
   const thaChuot = () => { if (keo) { keo = false; map.dragging.enable(); ghi() } }

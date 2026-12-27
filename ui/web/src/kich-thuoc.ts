@@ -38,3 +38,36 @@ export const CHIA_CAO_BAN_DAU = 620
 export const CO_LOGO = 24
 /** Cỡ logo màn đăng nhập web (px, vuông). */
 export const CO_LOGO_DANG_NHAP = 40
+
+/** Khung xem ảnh: tỉ lệ phóng tối thiểu/tối đa (lần so với cỡ gốc). */
+export const PHONG_ANH_TOI_THIEU = 0.05
+export const PHONG_ANH_TOI_DA = 8
+/** Khung xem ảnh: hệ số phóng/thu một bước phím + nhấp đúp. */
+export const BUOC_PHONG_ANH = 1.25
+export const BUOC_THU_ANH = 0.8
+export const HE_SO_PHONG_DUP = 2
+/** Khung xem ảnh: phóng lăn chuột tối đa mỗi sự kiện + hệ số khi giữ Ctrl. */
+export const HE_SO_LAN_ANH_TOI_DA = 1.2
+export const HE_SO_LAN_ANH_CTRL = 0.01
+/** Khung xem ảnh tới ô: tỉ lệ phóng tối đa khi có hộp / chỉ có dòng. */
+export const PHONG_TOI_O_TOI_DA = 4
+export const PHONG_TOI_DONG_TOI_DA = 3
+/** Khung xem ảnh tới ô: đệm bề rộng hộp, bề rộng hộp tối thiểu và phần cao trang hiện (tỉ lệ trang). */
+export const DEM_HOP_O = 0.1
+export const RONG_HOP_O_TOI_THIEU = 0.35
+export const TI_LE_CAO_DONG = 0.5
+/** Khung xem ảnh: lề khung đỏ quanh hộp, lề trên + cao dải vàng dòng (tỉ lệ trang). */
+export const LE_KHUNG_O = 0.004
+export const LE_DAI_DONG = 0.06
+export const CAO_DAI_DONG = 0.12
+/** Khung in: cao ban đầu trước khi đo + cao tối thiểu theo nội dung (px). */
+export const CAO_KHUNG_IN_BAN_DAU = 400
+export const CAO_KHUNG_IN_TOI_THIEU = 200
+/** Bản đồ: tỉ lệ điểm ảnh canvas nhãn tối đa; thanh vuốt so sánh giới hạn (% bề rộng). */
+export const TI_LE_DIEM_ANH_TOI_DA = 2
+export const VUOT_SO_SANH_TOI_THIEU = 2
+export const VUOT_SO_SANH_TOI_DA = 98
+/** Ký toàn màn: bề dày nét tối thiểu/tối đa và mẫu số cao khung (px CSS). */
+export const DAY_NET_KY_TOI_THIEU = 2.8
+export const DAY_NET_KY_TOI_DA = 4.5
+export const MAU_SO_CAO_NET_KY = 70

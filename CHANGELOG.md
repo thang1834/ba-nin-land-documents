@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Token đợt 74 (#1049, 27/12/2026): hình học phóng ảnh/in/bản đồ/ký
+  JS còn lại — tỉ lệ phóng khung xem ảnh (0,05–8, bước 1,25/0,8, nhấp
+  đúp ×2, lăn tối đa ×1,2, tới ô ×4/×3, đệm/lề hộp), cao khung in
+  (400/200), tỉ lệ điểm ảnh canvas nhãn bản đồ (tối đa 2), giới hạn
+  thanh vuốt so sánh (2–98 %) và bề dày nét ký (2,8–4,5, mẫu số 70)
+  còn viết thẳng tại chỗ dùng, đã thành hằng số dùng chung đúng giá
+  trị cũ trong `ui/web/src/kich-thuoc.ts`; test `ui-token` khoá hằng
+  số + quét toàn `src` không còn số viết thẳng ở các chỗ đó. Không
+  đổi giao diện/API.
 - Token đợt 73 (#1049, 27/12/2026): giới hạn hiển thị
   JS còn lại — số mục liệt kê tối đa trong thông
   báo/mô tả (5/10/20), số việc máy thợ gần nhất (30),

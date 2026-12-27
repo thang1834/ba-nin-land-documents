@@ -11,10 +11,11 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { chu } from '../../ngon-ngu'
 import { TRE_DO_KHUNG_IN_MS, TRE_DO_LAI_KHUNG_IN_MS } from '../../thoi-gian'
+import { CAO_KHUNG_IN_BAN_DAU, CAO_KHUNG_IN_TOI_THIEU } from '../../kich-thuoc'
 
 const props = defineProps<{ html: string; tieuDe?: string; vuaKhung?: boolean }>()
 const khung = ref<HTMLIFrameElement | null>(null)
-const cao = ref(400)
+const cao = ref(CAO_KHUNG_IN_BAN_DAU)
 let choNap: Promise<void> = Promise.resolve()
 let xongNap: (() => void) | null = null
 let quanSat: ResizeObserver | null = null
@@ -23,7 +24,7 @@ function do_() {
   if (props.vuaKhung) return
   const d = khung.value?.contentDocument
   if (!d?.documentElement) return
-  cao.value = Math.max(200, Math.ceil(d.documentElement.scrollHeight))
+  cao.value = Math.max(CAO_KHUNG_IN_TOI_THIEU, Math.ceil(d.documentElement.scrollHeight))
 }
 
 function batDauNap() {
