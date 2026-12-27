@@ -21,6 +21,7 @@ import { layPhien } from '../../api/trung-tam'
 import { chuyenPhienCu, dangNhapMaGhep, napNguoiWeb, phienWeb, web } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu, ngonNgu } from '../../ngon-ngu'
+import { DONG_CHO_3 } from '../../gioi-han'
 import { batPhuVungAnToan, CAC_MUC, cacMucChup, KHOA_DIA_BAN_CHUP, KHOA_MUC_CHUP, maGhepTuUrl, type MucChup, mucTuUrl } from './chup'
 import MucDon from './MucDon.vue'
 import MucHoSo from './MucHoSo.vue'
@@ -91,7 +92,7 @@ watch(ngonNgu, () => { document.title = chu('chup.tieu_de') })
     </header>
 
     <div v-if="tinhTrang === 'dang'" class="flex flex-col gap-3">
-      <USkeleton v-for="i in 3" :key="i" class="h-24 w-full" />
+      <USkeleton v-for="i in DONG_CHO_3" :key="i" class="h-24 w-full" />
     </div>
     <UEmpty v-else-if="tinhTrang === 'can_ma'" :icon="bieuTuong('smartphone')" :title="chu('chup.quet_ma')"
             :description="chu('chup.quet_ma_mo_ta')" variant="naked" class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu)]" />

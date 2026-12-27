@@ -4216,3 +4216,40 @@ describe('hằng số giới hạn nhập liệu + số dòng ô chữ (#1049 đ
     quet(join(__dirname, '..', 'src'))
   })
 })
+
+// Số dòng/mục khung chờ qua hằng số JS (#1049 đợt 76): thang
+// skeleton 3/4/5/6, mặc định 8, 10, 12 còn viết thẳng tại chỗ dùng
+// đã thành hằng số dùng chung đúng giá trị cũ trong src/gioi-han.ts.
+describe('hằng số số dòng/mục khung chờ (#1049 đợt 76)', () => {
+  it('hằng số khai đúng giá trị cũ, mỗi hằng số một lần', () => {
+    const gh = doc('src', 'gioi-han.ts')
+    for (const khai of [
+      'export const DONG_CHO_3 = 3',
+      'export const DONG_CHO_4 = 4',
+      'export const DONG_CHO_5 = 5',
+      'export const DONG_CHO_6 = 6',
+      'export const DONG_CHO_MAC_DINH = 8',
+      'export const DONG_CHO_10 = 10',
+      'export const DONG_CHO_12 = 12',
+    ]) {
+      expect(gh, khai).toContain(khai)
+      expect(gh.split(khai).length - 1, khai).toBe(1)
+    }
+  })
+
+  it('toàn bộ src không còn số viết thẳng ở số dòng/mục khung chờ', () => {
+    const mau = /:dong="[0-9]+"|USkeleton v-for="i in [0-9]+"|dong: 8, loc/
+    const quet = (thuMuc: string) => {
+      for (const muc of readdirSync(thuMuc, { withFileTypes: true })) {
+        const duong = join(thuMuc, muc.name)
+        if (muc.isDirectory()) quet(duong)
+        else if (/\.vue$/.test(muc.name)) {
+          const ma = readFileSync(duong, 'utf8')
+            .replace(/<!--[\s\S]*?-->/g, '')
+          expect(ma, duong).not.toMatch(mau)
+        }
+      }
+    }
+    quet(join(__dirname, '..', 'src'))
+  })
+})

@@ -15,7 +15,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
-import { DAI_KY_BAO_CAO_TOI_DA } from '../../gioi-han'
+import { DAI_KY_BAO_CAO_TOI_DA, DONG_CHO_3, DONG_CHO_6 } from '../../gioi-han'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -235,7 +235,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
               <p class="text-sm text-[var(--gtdd-chu-phu)]">
                 {{ chu('bcn.chia_se_mo_ta') }}
               </p>
-              <KhungCho v-if="!chiaSe" :dong="3" :cau="chu('bcn.dang_doc_chia_se')" />
+              <KhungCho v-if="!chiaSe" :dong="DONG_CHO_3" :cau="chu('bcn.dang_doc_chia_se')" />
               <template v-else>
                 <div class="flex gap-2">
                   <UInput :model-value="chiaSe.url" readonly class="flex-1" :aria-label="chu('bcn.link_sheet')" @focus="($event.target as HTMLInputElement).select()" />
@@ -460,10 +460,10 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
             <BangTinh :cot="nhanCotBangPhu(b.cot)" :dong="nhanDongBangPhu(b)" />
           </section>
         </template>
-        <KhungCho v-else :dong="6" :cau="chu('bcn.dang_doc_bao_cao')" />
+        <KhungCho v-else :dong="DONG_CHO_6" :cau="chu('bcn.dang_doc_bao_cao')" />
       </template>
     </template>
-    <KhungCho v-else :dong="6" :cau="chu('bcn.dang_doc_bao_cao_ngay')" />
+    <KhungCho v-else :dong="DONG_CHO_6" :cau="chu('bcn.dang_doc_bao_cao_ngay')" />
   </div>
 </template>
 

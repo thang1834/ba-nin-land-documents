@@ -10,6 +10,7 @@ import { thongBao } from '../../api/thong-bao'
 import { trungTam } from '../../api/trung-tam'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
+import { DONG_CHO_4 } from '../../gioi-han'
 import HopHoiRoiTrang from '../chung/HopHoiRoiTrang.vue'
 import { gioLs } from '../lich_su/lich-su'
 import { cauHoiHoanTac, cauViec, type LichSuHoSoTt, nguoiLam } from './lich-su-ho-so'
@@ -80,7 +81,7 @@ const lam = useHanhDong(async () => {
         <span v-for="(v, i) in t.viec" :key="i">{{ cauViec(v) }}</span>
       </div>
       <UEmpty v-if="ls && !ls.thao_tac.length" :icon="bieuTuong('lich_su')" :title="chu('tn.chua_lich_su')" variant="naked" size="sm" />
-      <div v-if="dangNap && !ls" class="flex flex-col gap-2"><USkeleton v-for="i in 4" :key="i" class="h-12 w-full" /></div>
+      <div v-if="dangNap && !ls" class="flex flex-col gap-2"><USkeleton v-for="i in DONG_CHO_4" :key="i" class="h-12 w-full" /></div>
     </template>
   </USlideover>
 </template>

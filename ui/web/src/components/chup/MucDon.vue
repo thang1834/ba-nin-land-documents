@@ -17,6 +17,7 @@ import KyToanMan from './KyToanMan.vue'
 import { anhDonRust } from '../../api/anh-don'
 import { anhDeGui } from './cat_anh/gui_anh'
 import { chu } from '../../ngon-ngu'
+import { DONG_CHO_3 } from '../../gioi-han'
 import { cauDaGui, chuanDon, type DonMoDt, type LoaiAnh, tenLoai, trangThaiMuc } from './chup'
 
 const props = defineProps<{ diaBan: number }>()
@@ -133,7 +134,7 @@ const nhanNut = (loai: LoaiAnh) => (loai === 'chu_ky' ? chu(trangThaiMuc(don.val
 <template>
   <div class="flex flex-col gap-3">
     <div v-if="tinhTrang === 'dang'" class="flex flex-col gap-3">
-      <USkeleton v-for="i in 3" :key="i" class="h-24 w-full" />
+      <USkeleton v-for="i in DONG_CHO_3" :key="i" class="h-24 w-full" />
     </div>
     <UEmpty v-else-if="tinhTrang === 'loi'" :icon="bieuTuong('error')" :title="chu('chup.khong_mo_duoc')" :description="loi" variant="naked"
             class="min-h-[var(--gtdd-khung-trong-cao-toi-thieu-vua)]" />
