@@ -33,6 +33,7 @@ import {
   CO_TRANG, CO_TRANG_MAC_DINH, ID_CHON, ID_KEO, ID_MO, ID_STT, NGUONG_AN_COT, NGUONG_TIM, cauSoDong, chu, coTrangChuan, doiCho, docNhoLoc, giaTriCot, giaTriKhac,
   giaTriSap, khop, noiDungCsv, soSanh, soThuTu,
 } from './bang-du-lieu'
+import { TRE_THU_HOI_URL_MS } from '../../../thoi-gian'
 
 const props = withDefaults(defineProps<{
   cot: Cot<T>[]; dong: T[]
@@ -219,7 +220,7 @@ function taiCsv() {
   const n = new Date(); const p2 = (x: number) => String(x).padStart(2, '0')
   a.download = `${props.tenCsv || 'bang'}_${n.getFullYear()}-${p2(n.getMonth() + 1)}-${p2(n.getDate())}_${p2(n.getHours())}${p2(n.getMinutes())}.csv`  // ngày ISO cuối tên
   a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  setTimeout(() => URL.revokeObjectURL(a.href), TRE_THU_HOI_URL_MS)
 }
 
 const sapTheo = (id: string) => bang.value?.tableApi?.getColumn(id)?.getIsSorted() || false

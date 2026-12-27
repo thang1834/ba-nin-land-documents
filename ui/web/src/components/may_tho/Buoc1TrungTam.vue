@@ -23,6 +23,7 @@
 // Cùng ngày (người dùng: "khi quy chủ trên bản đồ thì cũng ghi vào danh sách phân loại"): Sheet là file Bước 1 PHỦ quy chủ, tự cập nhật
 // 5 phút một lần (trung_tam/phan_loai_sheet.py); nút Chia sẻ (hộp so_theo_doi/ChiaSeSheet.vue); Tải về file đó cũng là bản phủ.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { CAO_LOG_VIEC } from '../../kich-thuoc'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -45,6 +46,7 @@ import { cauLuuDaLam, dsTep, duongPhanLoai, excelTrungTen, kiemBuoc1, chiaSePhan
 import ViecDangChay from './ViecDangChay.vue'
 import ViecMayTho from './ViecMayTho.vue'
 import ChiaSeSheet from '../so_theo_doi/ChiaSeSheet.vue'
+import { TRE_NAP_MS } from '../../thoi-gian'
 
 const props = defineProps<{ diaBanId: number }>()
 
@@ -148,7 +150,7 @@ void nap()
 let henNc: ReturnType<typeof setTimeout> | null = null
 watch(() => ts.value.moi, () => {
   if (henNc) clearTimeout(henNc)
-  henNc = setTimeout(() => { void napNguCanh() }, 250)
+  henNc = setTimeout(() => { void napNguCanh() }, TRE_NAP_MS)
 })
 
 // ---------------------------------------------------------------- kiểm lựa chọn (máy chủ dựng câu lỗi / cảnh báo)
@@ -171,7 +173,7 @@ async function kiemLai() {
 watch(() => [JSON.stringify(thamSo()), lanNap.value, ketQua.value.length], () => {
   canhBaoChay.value = ''
   if (henKiem) clearTimeout(henKiem)
-  henKiem = setTimeout(() => { void kiemLai() }, 250)
+  henKiem = setTimeout(() => { void kiemLai() }, TRE_NAP_MS)
 }, { immediate: true })
 onBeforeUnmount(() => {
   soNc++
@@ -464,7 +466,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
       <template #content>
         <div class="flex flex-col gap-2 pt-2">
           <UAlert v-if="loiNk" color="error" variant="subtle" :description="loiNk" />
-          <LogView :dong="nk.dong" :cao="520" :cho-tai="nk.dong.length > 0" :trong="viecLog ? chu('b1tt.nk_trong_chay') : chu('b1tt.nk_chua_co')"
+          <LogView :dong="nk.dong" :cao="CAO_LOG_VIEC" :cho-tai="nk.dong.length > 0" :trong="viecLog ? chu('b1tt.nk_trong_chay') : chu('b1tt.nk_chua_co')"
                    :tai-ve="() => luuNhatKy(nk.dong, `buoc_1_${viecLog?.id ?? ''}.txt`)" />
         </div>
       </template>

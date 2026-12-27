@@ -7,6 +7,7 @@ import { LoiApi } from '../../api/client'
 import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
+import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
 export interface ViecTho {
@@ -519,5 +520,5 @@ export function luuVe(b: Blob, ten: string) {
   document.body.appendChild(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+  setTimeout(() => URL.revokeObjectURL(a.href), TRE_THU_HOI_URL_MS)
 }

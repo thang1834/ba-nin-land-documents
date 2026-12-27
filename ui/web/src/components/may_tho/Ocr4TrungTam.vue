@@ -14,6 +14,7 @@
 // khác: cung_may); dòng MayThoDich hiện máy thợ nhận việc + "9router trên máy này: …". Người khác: không có nút ▶ Chạy ở chế độ OCR, dòng
 // "Chạy OCR: nhờ quản trị viên" — vẫn đưa hồ sơ lên (cả file .zip) và Chỉ tạo lại bảng rà soát (không gọi 9router) được.
 import { computed, ref, watch } from 'vue'
+import { CAO_LOG_VIEC } from '../../kich-thuoc'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -33,6 +34,7 @@ import MayThoDich from './MayThoDich.vue'
 import { useMayThoCuaToi } from './may-tho-cua-toi'
 import { useNhatKyViec } from './nhat-ky-viec'
 import ViecMayTho from './ViecMayTho.vue'
+import { TRE_NAP_GON_MS } from '../../thoi-gian'
 
 const props = defineProps<{ diaBanId: number }>()
 
@@ -116,7 +118,7 @@ async function napTt() {
 }
 watch(() => [props.diaBanId, cheDo.value, donVi.value, epLai.value, keCa.value, ocrLai.value.join(','), lanNap.value], () => {
   if (henTt) clearTimeout(henTt)
-  henTt = setTimeout(() => { void napTt() }, 200)
+  henTt = setTimeout(() => { void napTt() }, TRE_NAP_GON_MS)
 }, { immediate: true })
 
 const maOcrLai = computed(() => tt.value?.ma_ocr_lai ?? [])
@@ -335,7 +337,7 @@ function chay() {
       <template #content>
         <div class="flex flex-col gap-2 pt-2">
           <UAlert v-if="loiNk" color="error" variant="subtle" :description="loiNk" />
-          <LogView :dong="nk.dong" :cao="520" :cho-tai="nk.dong.length > 0"
+          <LogView :dong="nk.dong" :cao="CAO_LOG_VIEC" :cho-tai="nk.dong.length > 0"
                    :trong="viecPhien ? chu('ocr4.nk_trong_chay') : chu('ocr4.nk_chua_co')"
                    :tai-ve="() => luuNhatKy(nk.dong, `ocr_${phienXem}.txt`)" />
         </div>

@@ -5,6 +5,7 @@
 // Ghép điện thoại: chung/HopGhepDienThoai.vue. Mã, thôn, tên điện thoại là dữ liệu: chỉ hiện bằng {{ }}. Hành vi từng phần và lịch sử các
 // đợt yêu cầu: docs/giao-dien.md mục 3b — chú thích lịch sử đầu tệp chuyển sang đó 29/11/2026 (UX-5).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RONG_COT_THEO_NGAY } from '../../kich-thuoc'
 import { useRoute, useRouter } from 'vue-router'
 import { LoiApi } from '../../api/client'
 import type { DiaBanTtDung } from '../../api/dia-ban-tt'
@@ -34,6 +35,7 @@ import {
   cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, type KiemTt, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
   maHien, nhanKetQua, nhanNgay, nhanPhuHoSo, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, trangChoKhung, trangLa,
 } from './trung-tam'
+import { TRE_NAP_CHAM_MS, TRE_TIM_MS } from '../../thoi-gian'
 
 const props = defineProps<{ db: DiaBanTtDung }>()
 const emit = defineEmits<{ loi: [string] }>()
@@ -146,7 +148,7 @@ function batNghe(tu: number) {
   dung = ngheSuKien(tu, sk => {
     if (sk.doi_tuong !== 'tn_ho_so' || sk.dia_ban_id !== diaBan.value) return
     clearTimeout(henNap)
-    henNap = setTimeout(() => { void nap() }, 400)
+    henNap = setTimeout(() => { void nap() }, TRE_NAP_CHAM_MS)
   }, { ketNoi: co => { ketNoi.value = co } })
 }
 function boNghe() {
@@ -218,7 +220,7 @@ watch(tim, v => {
     try {
       ketQuaTim.value = (await api.tim(diaBan.value, v.trim(), thamNguoi.value)).ho_so
     } catch (e) { baoLoi(e) }
-  }, 300)
+  }, TRE_TIM_MS)
 })
 
 // Ô mã theo hồ sơ: chưa sửa thì theo máy chủ; đã sửa thì giữ chữ đang gõ (như components/tiep_nhan/o-ma.ts)
@@ -571,7 +573,7 @@ const nhanTrang = computed(() => {
     <div ref="khungCot" class="tn-khung" :style="{ height: `${caoCot}px` }">
       <!-- Cột hồ sơ theo ngày (components/chung/CotTheoNgay.vue — như trang Nhập đơn): ô tìm mã, Người làm (quản trị viên), các ngày, nút lọc
            theo nhóm, hồ sơ của ngày (hai dòng: dấu + mã + số trang GCN / GT, rồi thôn · giờ · người gửi), dòng đáy: tổng + Chuyển vào OCR + ⋯ -->
-      <CotTheoNgay v-model:tim="tim" :khoa-thu="KHOA_THU" :khoa-rong="KHOA_RONG" :rong-mac-dinh="300" :nut-thu="NUT_THU" :nut-mo="NUT_MO"
+      <CotTheoNgay v-model:tim="tim" :khoa-thu="KHOA_THU" :khoa-rong="KHOA_RONG" :rong-mac-dinh="RONG_COT_THEO_NGAY" :nut-thu="NUT_THU" :nut-mo="NUT_MO"
                    :nhan-tim="chu('tn.tim_theo_ma')" :nhan-tim-day-du="chu('tn.tim_theo_ma_day_du')" :cac-ngay="cacNgay" :ngay-chon="ds?.ngay" :don-vi="chu('tn.ho_so')"
                    :so-ray="ds ? ds.ho_so.length : null" :cau-ray="ds ? chu('tn.ho_so_ngay', { so: ds.ho_so.length, ngay: nhanNgay(ds.ngay) }) : undefined"
                    @chon-ngay="chonNgay">

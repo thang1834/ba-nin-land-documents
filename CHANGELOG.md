@@ -28,6 +28,27 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   trị gốc để chọn/sửa/gửi máy chủ không đổi. #1046
   giữ mở.
 
+- Token đợt 72 (#1049, 27/12/2026): kích thước JS còn
+  lại — chiều cao khung bảng/log/bản đồ, bề rộng cột
+  theo ngày và tỉ lệ/cao tối thiểu SplitPane truyền qua
+  prop số trực tiếp còn viết thẳng tại chỗ dùng, đã
+  thành hằng số dùng chung đúng giá trị cũ trong
+  `src/kich-thuoc.ts`; trễ tooltip 150 dùng chung
+  `TRE_TOOLTIP_MS` trong `src/thoi-gian.ts` (App + Nhập
+  đơn). Test `ui-token` khoá hằng số + quét toàn src
+  không còn số viết thẳng ở prop kích thước/trễ
+  tooltip. Không đổi giao diện/API. #1049 giữ mở tới
+  khi xét đóng.
+- Token đợt 71 (#1049, 27/12/2026): độ trễ/nhịp JS còn
+  lại — gộp nạp/tìm/lưu nháp, xoá dấu đã chép, đo khung
+  in, cập nhật bản đồ, nhịp một giây và thu hồi URL tải
+  xuống còn số viết thẳng ở `setTimeout`/`setInterval`
+  toàn src, đã thành hằng số dùng chung đúng giá trị cũ
+  trong `src/thoi-gian.ts` (JS nhận số mili giây trực
+  tiếp, không đọc `var()` CSS; trễ 0 chờ lượt dựng kế
+  tiếp giữ literal). Test `ui-token` khoá hằng số + quét
+  toàn src không còn số viết thẳng ở độ trễ. Không đổi
+  giao diện/API. #1049 giữ mở tới khi xét đóng.
 - Token đợt 70 (#1049, 27/12/2026): hình học JS còn lại
   ngoài Leaflet/biểu đồ — mức phóng bản đồ (mặc định 17,
   tối đa 22, nhảy xứ đồng), rộng cột STT + cao/đệm dòng

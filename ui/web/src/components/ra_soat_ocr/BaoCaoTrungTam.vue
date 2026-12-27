@@ -16,6 +16,7 @@
 // 24/11/2026: máy chủ chép mỗi báo cáo vừa xuất (kèm Thông báo, gói hồ sơ) lên Drive, thư mục "Bàn giao tự động — <xã>" — hàng báo
 // cáo có nút Drive mở thư mục của báo cáo; còn đang chép thì nhãn "Đang lên Drive n/N", hộp hỏi lại mỗi 15 giây.
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { CAO_BANG_360, CAO_BANG_GOM } from '../../kich-thuoc'
 import { LoiApi } from '../../api/client'
 import { useHanhDong } from '../../api/hanh-dong'
 import { thongBao } from '../../api/thong-bao'
@@ -34,6 +35,7 @@ import { banGiaoDrive, banGiaoPhien, baoCaoGom, boDanhDau, cauConChuaKiem, cauDo
   GOI_Y_BAN_GIAO_KHI_XONG, ketThucXuat, NHAN_BAN_GIAO_KHI_XONG,
   type BanGiaoDrive, type BanGiaoPhien, type BaoCaoGom, type BaoCaoTt, type DongGom, type HoSoBg, type SoBanGiao, type ViecTt } from './bao-cao-tt'
 import { cauDangTai, moLienKetTai } from './chia-gop-nguon'
+import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
 
 const props = defineProps<{ diaBanId: number; phienId: number; phien: string; bang: string; chuaKiem: number }>()
 const mo = defineModel<boolean>('open', { required: true })
@@ -193,7 +195,7 @@ const tai = useHanhDong(async (bc: BaoCaoTt, tb = false) => {
     document.body.appendChild(a)
     a.click()
     a.remove()
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000)
+    setTimeout(() => URL.revokeObjectURL(a.href), TRE_THU_HOI_URL_MS)
   } finally {
     dangTaiVe.value = null
   }
@@ -319,7 +321,7 @@ const ghiHop = useHanhDong(async () => {
           <template v-if="dsGom.length">
             <p class="text-sm font-medium">{{ chu('rsbc.phien_dua_vao') }}</p>
             <!-- không chia trang có chủ đích: mỗi thôn chọn một, hai dòng (kèm đơn) — vài chục dòng là nhiều nhất, cuộn trong khung -->
-            <BangDuLieu :cot="COT_GOM" :dong="dsGom" khoa-dong="ma" :nhan-dong="p => p.ma" :co-trang="0" :cao="240" khong-tim />
+            <BangDuLieu :cot="COT_GOM" :dong="dsGom" khoa-dong="ma" :nhan-dong="p => p.ma" :co-trang="0" :cao="CAO_BANG_GOM" khong-tim />
             <UAlert v-for="p in dsGom.filter(x => x.loi)" :key="`loi-${p.ma}`" color="error" variant="subtle"
                     :description="chu('rsbc.loi_bang_gom', { thon: p.thon, don: p.don ? chu('rsbc.don_suffix') : '', loi: p.loi, thon_nho: chuTn })" />
             <UAlert v-for="p in dsGom.filter(x => x.canh_bao)" :key="`cb-${p.ma}`" color="warning" variant="subtle"
@@ -405,7 +407,7 @@ const ghiHop = useHanhDong(async () => {
             <UButton :label="moHoSo ? chu('rsbc.an_danh_sach') : chu('rsbc.xem_ho_so', { so: nghin(bg.ho_so.length) })" :icon="bieuTuong('mo_rong')" :ui="{ leadingIcon: moHoSo ? 'rotate-[var(--gtdd-xoay-180)]' : '' }"
                      color="neutral" variant="ghost" size="xs" @click="moHoSo = !moHoSo" />
           </div>
-          <BangDuLieu v-if="moHoSo" :cot="COT_HS" :dong="bg.ho_so" khoa-dong="ma" :nhan-dong="h => h.ma" :cao="360"
+          <BangDuLieu v-if="moHoSo" :cot="COT_HS" :dong="bg.ho_so" khoa-dong="ma" :nhan-dong="h => h.ma" :cao="CAO_BANG_360"
                       ten-csv="ho_so_ban_giao" :trong="chu('rsbc.trong_ho_so')">
             <template #o-tinh_trang="{ dong }">
               <UBadge :label="chu(NHAN_TINH_TRANG[dong.tinh_trang])" :color="MAU_TINH_TRANG[dong.tinh_trang]" variant="subtle" size="sm" />

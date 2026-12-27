@@ -30,6 +30,7 @@ import { apForm, chuoiThonCu, dongMoiXa, formThon, luaChonTo, MOI_XA, tenXaThon,
   type XaThon } from './bang-thon'
 import type { DiaBan } from './quan-tri'
 import { chuoiDayTo } from './to-ban-do'
+import { TRE_NAP_MS } from '../../thoi-gian'
 
 interface Kiem { loi: string[]; trung: string[]; canh_bao: string[]; ghi_chu: string[] }
 const KIEM_TRONG: Kiem = { loi: [], trung: [], canh_bao: [], ghi_chu: [] }
@@ -123,7 +124,7 @@ watch(f, form => {
     } finally {
       if (so === lan) dangKiem.value = false
     }
-  }, 250)
+  }, TRE_NAP_MS)
 }, { deep: true })
 const luaChon = computed(() => luaChonTo(xaForm.value?.to_chon ?? [], dsForm.value, f.value?.to_ban_do))
 function themTenCu(s: string) {

@@ -19,6 +19,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { hienPhim, PHIM_KHUNG_ANH } from '../../api/bang-phim'
 import { thongBao } from '../../api/thong-bao'
 import { chu } from '../../ngon-ngu'
+import { TRE_XOA_DAU_CHEP_ANH_MS } from '../../thoi-gian'
 
 /** Mục bảng Văn bản (core/loc_thong_tin.loc): ['o', cột, nhãn, giá trị, sao (1 = đọc lại dòng viết tay, 2 = câu biến động)] ·
  *  ['b', [[nhãn ô, giá trị]…]] một dòng bảng nhiều thửa · ['k', nhãn, giá trị] dòng không nhận ra nhãn. */
@@ -310,7 +311,7 @@ function chep(v: string, khoaMuc: string) {
   if ((window.getSelection?.()?.toString().length ?? 0) > 1) return
   // 19/11/2026 người dùng ("tắt bớt toast không cần thiết"): chép được thì chỉ nháy xanh mục, không báo nổi; chỉ báo khi không chép được
   const bao = (ok: boolean) => {
-    if (ok) { daChep.value = khoaMuc; setTimeout(() => { if (daChep.value === khoaMuc) daChep.value = '' }, 700) }
+    if (ok) { daChep.value = khoaMuc; setTimeout(() => { if (daChep.value === khoaMuc) daChep.value = '' }, TRE_XOA_DAU_CHEP_ANH_MS) }
     else thongBao(chu('anh.khong_chep_duoc', { chu: v }), 'warning', 4)
   }
   if (!navigator.clipboard?.writeText) { bao(false); return }
