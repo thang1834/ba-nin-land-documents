@@ -14,6 +14,7 @@ import { DONG_CHO_4 } from '../../gioi-han'
 import HopHoiRoiTrang from '../chung/HopHoiRoiTrang.vue'
 import { gioLs } from '../lich_su/lich-su'
 import { cauHoiHoanTac, cauViec, type LichSuHoSoTt, nguoiLam } from './lich-su-ho-so'
+import { nhanLyDoHoanTac, nhanTenHoanTac } from './nhan-lich-su-ho-so'
 import type { HoSoTt } from './trung-tam'
 
 const props = defineProps<{ hoSo: HoSoTt | null }>()
@@ -52,7 +53,7 @@ const lam = useHanhDong(async () => {
   if ((await hop.open({ cau: cauHoiHoanTac(ht.ten), tieuDe: chu('tn.hoan_tac_hoi_tieu'), nhanRoi: chu('tn.hoan_tac'), nhanO: chu('tn.huy'), mau: 'primary' })) !== true) return
   try {
     await trungTam.post(`/api/v1/tiep-nhan/${h.id}/hoan-tac`, { luot: ht.luot, rev: h.rev })
-    thongBao(chu('tn.da_hoan_tac_cau', { ten: ht.ten }), 'success')
+    thongBao(chu('tn.da_hoan_tac_cau', { ten: nhanTenHoanTac(ht.ten) }), 'success')
   } finally {
     emit('daHoanTac')
     await nap()
@@ -64,12 +65,12 @@ const lam = useHanhDong(async () => {
   <USlideover v-model:open="mo" :title="chu('tn.lich_su_ho_so')" :description="hoSo?.ma || undefined" :ui="{ content: 'sm:max-w-md', body: 'flex flex-col gap-3' }">
     <template #body>
       <div class="flex items-center gap-2">
-        <UTooltip :text="ls?.hoan_tac ? chu('tn.hoan_tac_tooltip', { ten: ls.hoan_tac.ten }) : ls?.ly_do || chu('tn.dang_doc_lich_su')">
+        <UTooltip :text="ls?.hoan_tac ? chu('tn.hoan_tac_tooltip', { ten: nhanTenHoanTac(ls.hoan_tac.ten) }) : nhanLyDoHoanTac(ls?.ly_do) || chu('tn.dang_doc_lich_su')">
           <UButton :label="chu('tn.hoan_tac')" :icon="bieuTuong('undo')" size="sm" :disabled="!ls?.hoan_tac || lam.dang.value" :loading="lam.dang.value"
                    @click="lam.chay()" />
         </UTooltip>
-        <span v-if="ls?.hoan_tac" class="truncate text-sm text-muted">{{ ls.hoan_tac.ten }}</span>
-        <span v-else-if="ls?.ly_do" class="text-sm text-muted">{{ ls.ly_do }}</span>
+        <span v-if="ls?.hoan_tac" class="truncate text-sm text-muted">{{ nhanTenHoanTac(ls.hoan_tac.ten) }}</span>
+        <span v-else-if="ls?.ly_do" class="text-sm text-muted">{{ nhanLyDoHoanTac(ls.ly_do) }}</span>
       </div>
       <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
       <div v-for="t in ls?.thao_tac ?? []" :key="t.luot" class="tn-ls" :class="{ 'tn-ls-bo': t.da_hoan_tac, 'tn-ls-ke': t.hoan_tac_duoc }" data-thao-tac>

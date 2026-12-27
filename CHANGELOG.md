@@ -18,6 +18,18 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- I18n đợt 81 (#1046, 27/12/2026): tên thao tác + chi
+  tiết + lý do không hoàn tác của lịch sử hồ sơ tiếp
+  nhận máy chủ trả sang theo ngôn ngữ — tạo/thêm/xóa/
+  xoay/sửa trang, đổi nhóm/thôn/mã, hoàn tất/mở lại,
+  chép GT, tự dò thẻ GT/đọc mã bìa, dọn ảnh, hủy/
+  chuyển/thu hồi/hoàn tác; mảnh thay trang cũ/từ file/
+  đổi GCN ↔ GT/lên/xuống một chỗ/lấy lại ảnh gốc/trống,
+  số trang GT, tên trạng thái, 8 lý do không hoàn tác
+  + mẫu tên thao tác (41 khóa vi/en mới `tn.ls_*`,
+  helper `nhanTenViecLs`/`nhanTenHoanTac`/
+  `nhanChiTietLs`/`nhanLyDoHoanTac`). Thôn/mã/trang/
+  góc giữ nguyên, câu lạ hiện nguyên văn. #1046 giữ mở.
 - I18n đợt 80 (#1046, 27/12/2026): câu kiểm lô + lý
   do chuyển hồ sơ tiếp nhận máy chủ trả sang theo
   ngôn ngữ — chưa có trang GCN/GT, trùng mã trong

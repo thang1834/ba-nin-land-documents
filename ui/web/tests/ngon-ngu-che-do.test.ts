@@ -19,6 +19,7 @@ import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_th
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCauChuaMayTho, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
+import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
 import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
@@ -624,6 +625,50 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Could not build the record: Permission denied'])
     expect(nhanLyDoKiemMa('khong_doc_duoc')).toBe('Could not read the code on the cover photo')
     expect(nhanCauKiemLo('câu mới')).toBe('câu mới')
+  })
+
+  it('tên thao tác + chi tiết + lý do hoàn tác lịch sử hồ sơ tiếp nhận theo ngôn ngữ (#1046 đợt 81)', () => {
+    const ten = ['Tạo hồ sơ', 'Thêm trang', 'Xóa trang', 'Xoay trang', 'Sửa trang', 'Đổi nhóm GCN / GT',
+      'Chỉnh 4 góc trang', 'Sửa mã', 'Đổi thôn', 'Hoàn tất', 'Mở lại', 'Chép GT', 'Tự dò thẻ GT',
+      'Tự đọc mã bìa', 'Dọn ảnh', 'Hủy', 'Chuyển vào OCR', 'Thu hồi', 'Hoàn tác']
+    const chiTiet = ['Mỏ Thổ', 'GCN 1 (thay trang cũ) — từ file', 'GCN 1 · 90°', 'GCN 1 · đổi GCN ↔ GT',
+      'GT 2 · lên một chỗ', 'GT 2 · xuống một chỗ', 'GCN 2 · lấy lại ảnh gốc', '(trống) → AB 12345678',
+      'Mỏ Thổ → Ngân Xuân', '4 trang GT', 'Đang chụp', 'Chờ chuyển', 'Trùng mã', 'Lỗi chuyển', 'Đã chuyển', 'Đã hủy',
+      'Chưa có mã hồ sơ hợp lệ — sửa mã rồi chuyển lại']
+    const lyDo = ['Tạo hồ sơ không hoàn tác được — bấm Hủy hồ sơ nếu không cần.',
+      'Lần Chuyển vào OCR không hoàn tác được.', 'Thu hồi không hoàn tác được — bấm Chuyển vào OCR để chuyển lại.',
+      'Hồ sơ đã chuyển vào OCR — không hoàn tác được (Thu hồi nếu cần sửa).',
+      'Ảnh của hồ sơ đã được dọn — không hoàn tác được.', 'Thao tác này làm trước khi có Hoàn tác — không hoàn tác được.',
+      'Chưa có thao tác nào để hoàn tác.', 'Chỉ người gửi hồ sơ này hoặc quản trị viên mới hoàn tác lần hủy được.',
+      'Dọn ảnh không hoàn tác được.']
+    expect(ten.map(nhanTenViecLs)).toEqual(ten)
+    expect(chiTiet.map(nhanChiTietLs)).toEqual(chiTiet)
+    expect(lyDo.map(nhanLyDoHoanTac)).toEqual(lyDo)
+    expect(nhanTenHoanTac('Xoay trang, Sửa mã')).toBe('Xoay trang, Sửa mã')
+    expect(nhanTenViecLs('Việc mới')).toBe('Việc mới')
+    expect(nhanChiTietLs('chi tiết mới')).toBe('chi tiết mới')
+    expect(nhanLyDoHoanTac('lý do mới')).toBe('lý do mới')
+    expect(nhanTenViecLs('')).toBe('')
+    expect(nhanChiTietLs(null)).toBe('')
+    expect(nhanLyDoHoanTac(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(ten.map(nhanTenViecLs)).toEqual(['Create record', 'Add page', 'Delete page', 'Rotate page', 'Edit page',
+      'Swap GCN / GT group', 'Adjust page corners', 'Edit code', 'Change hamlet', 'Complete', 'Reopen', 'Copy GT',
+      'Auto-detect GT card', 'Auto-read cover code', 'Clean up photos', 'Cancel', 'Move to OCR', 'Withdraw', 'Undo'])
+    expect(chiTiet.map(nhanChiTietLs)).toEqual(['Mỏ Thổ', 'GCN 1 (replaced old page) — from file', 'GCN 1 · 90°',
+      'GCN 1 · swap GCN ↔ GT', 'GT 2 · move up one place', 'GT 2 · move down one place',
+      'GCN 2 · restore original photo', '(empty) → AB 12345678', 'Mỏ Thổ → Ngân Xuân', '4 GT pages',
+      'Photographing', 'Waiting to move', 'Duplicate code', 'Move failed', 'Moved', 'Cancelled',
+      'No valid record code yet — fix the code, then move again'])
+    expect(lyDo.map(nhanLyDoHoanTac)).toEqual([
+      'Creating a record cannot be undone — press Cancel record if not needed.',
+      'Moving to OCR cannot be undone.', 'Withdrawing cannot be undone — press Move to OCR to move again.',
+      'The record has moved to OCR — cannot undo (Withdraw if it needs fixing).',
+      'The record photos have been cleaned up — cannot undo.',
+      'This action was made before Undo existed — cannot undo.', 'No action to undo yet.',
+      'Only the sender of this record or an administrator can undo a cancellation.',
+      'Clean up photos cannot be undone.'])
+    expect(nhanTenHoanTac('Xoay trang, Sửa mã')).toBe('Rotate page, Edit code')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
