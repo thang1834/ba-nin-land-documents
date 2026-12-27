@@ -7,7 +7,7 @@ import L from 'leaflet'
 /* eslint-disable @typescript-eslint/no-explicit-any -- kiểu GeoJSON / tùy chọn lớp ảnh của Leaflet thiếu trường (như ban-do-leaflet.ts) */
 import {
   BONG_CHU_NHAN, CAO_DONG_NHAN_THUA, CO_CHU_NHAN_THUA, CO_CHU_XU_DONG, DO_VIEN_RANH_XU_DONG,
-  DO_VIEN_THUA, DUT_RANH_XU_DONG, esc, locNhanXuDong, O_NHAN_THUA, O_NHAN_XU_DONG,
+  DO_VIEN_THUA, DUT_RANH_XU_DONG, esc, locNhanXuDong, O_NHAN_THUA, O_NHAN_XU_DONG, Z_TOI_DA,
   type DuLieuTo, type XuDong,
 } from './ban-do-leaflet'
 import { chu, dinhDangSo, type KhoaChu } from '../../../ngon-ngu'
@@ -75,13 +75,13 @@ export async function inTo(du: DuLieuIn, tc: TuyChonIn, tienDo: (cau: string) =>
 
   const ve = goc.querySelector<HTMLElement>('.in-ve')!
   const map = L.map(ve, { zoomControl: false, attributionControl: false, zoomSnap: 0, fadeAnimation: false, zoomAnimation: false,
-    markerZoomAnimation: false, inertia: false, maxZoom: 22, renderer: L.svg({ padding: LE_RENDERER_IN }) })
+    markerZoomAnimation: false, inertia: false, maxZoom: Z_TOI_DA, renderer: L.svg({ padding: LE_RENDERER_IN }) })
   map.fitBounds(khung, { padding: [LE_KHUNG_IN * k, LE_KHUNG_IN * k] })
 
   let xong = 0, tong = 0
   const choNen = new Promise<void>(res => {
     if (!du.nen.url) { res(); return }
-    const nen = L.tileLayer(du.nen.url, { maxZoom: 22, maxNativeZoom: du.nen.native,
+    const nen = L.tileLayer(du.nen.url, { maxZoom: Z_TOI_DA, maxNativeZoom: du.nen.native,
       referrerPolicy: du.nen.gui_goc ? 'strict-origin-when-cross-origin' : false } as any)
     const bao = () => tienDo(chu('chung.dang_tai_anh_nen', { xong, tong }))
     nen.on('tileloadstart', () => { tong++; bao() })

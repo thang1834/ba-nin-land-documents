@@ -28,6 +28,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   trị gốc để chọn/sửa/gửi máy chủ không đổi. #1046
   giữ mở.
 
+- Token đợt 70 (#1049, 27/12/2026): hình học JS còn lại
+  ngoài Leaflet/biểu đồ — mức phóng bản đồ (mặc định 17,
+  tối đa 22, nhảy xứ đồng), rộng cột STT + cao/đệm dòng
+  cuộn ảo bảng sửa được, rộng nút Google, cao mặc định
+  khung bản đồ/log, thời gian/số thông báo nổi và trễ
+  tooltip còn số viết thẳng, đã thành hằng số JS đúng giá
+  trị cũ (Leaflet/TanStack/Google/Nuxt UI nhận số trực
+  tiếp, không đọc `var()` CSS). Kèm sửa khai báo CSS hỏng
+  `padding-top:0var(--gtdd-khoang-60)` ở thanh bên thu
+  gọn (trình duyệt bỏ qua) thành
+  `padding-top: var(--gtdd-khoang-60)` đúng đệm trên
+  60px dự định. Test `ui-token` khoá hằng số + quét toàn
+  src không còn số viết thẳng ở các chỗ trên và không
+  khai báo nào dính số vào `var()`. Không đổi API.
+  #1049 giữ mở tới khi xét đóng.
 - Token đợt 69 (#1049, 27/12/2026): hình học biểu đồ
   còn lại — cao biểu đồ (cột ngang tối thiểu 220, mỗi
   hàng 28, mặc định 260), khe cột, đệm trục bảng/điểm,
