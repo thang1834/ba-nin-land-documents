@@ -349,3 +349,15 @@ def test_giay_phep_apachenc_khoa_metadata():
     for rel in ("ui/web/package.json", "vo_app/package.json"):
         assert json.loads((ROOT / rel).read_text(encoding="utf-8"))["license"] == "SEE LICENSE IN LICENSE"
     assert "ApacheNC-1.0" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_cap_nhat_branch_chi_pr_da_xanh():
+    # #1347 (27/12/2026): chỉ cập nhật PR đã xanh Kiểm nhanh (sắp gộp);
+    # PR parked/đỏ/đang chạy không bị cập nhật mỗi lần main tiến gây cascade.
+    cfg = _doc(".github/workflows/cap-nhat-branch.yml")
+    assert cfg["permissions"]["checks"] == "read"
+    wf = (ROOT / ".github/workflows/cap-nhat-branch.yml").read_text(
+        encoding="utf-8")
+    for chot in ("NHAN_PARKED", "'parked'", "checks.listForRef",
+                 "Kiểm nhanh phần thay đổi", "cong.conclusion !== 'success'"):
+        assert chot in wf, chot

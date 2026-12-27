@@ -1,4 +1,4 @@
-// Hằng số giới hạn hiển thị/nhập liệu JS dùng chung (#1049 đợt 73, 75, 76, 77): số mục
+// Hằng số giới hạn hiển thị/nhập liệu JS dùng chung (#1049 đợt 73, 75, 76, 77, 78): số mục
 // liệt kê tối đa trong thông báo/mô tả và số ký tự chép lỗi nhận số
 // trực tiếp, không đọc var() CSS, nên các số còn viết thẳng tại chỗ
 // dùng đã thành hằng số đúng giá trị cũ ở đây. Cắt chuỗi ngày ISO
@@ -46,3 +46,12 @@ export const SO_THONG_BAO_TOI_DA = 5
 export const SO_THONG_BAO_CHUP = 2
 /** Số lượt chờ khung camera đầu tiên của tripod điện thoại. */
 export const SO_LAN_CHO_KHUNG_TRIPOD = 20
+
+/** Số sha256 mỗi lô hỏi máy chủ tệp còn thiếu khi đưa hồ sơ quét. */
+export const SO_SHA_MOI_LO = 500
+/** Số việc máy thợ tải về mỗi lần đọc danh sách việc của địa bàn. */
+export const SO_VIEC_MAY_THO_TAI = 100
+/** Số ký tự ngữ cảnh trước chỗ khớp khi trích đoạn hỏi đáp hướng dẫn. */
+export const KY_TU_NGU_CANH_HOI_DAP = 40
+/** Số tờ tối đa của một dãy tờ gõ tay ở quản trị bản đồ (như máy chủ). */
+export const SO_TO_MOI_DAI_TOI_DA = 500
