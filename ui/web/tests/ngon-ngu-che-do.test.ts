@@ -18,6 +18,7 @@ import { nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCauChuaMayTho, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
+import { nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanBangPhu, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanBieuDoTienDo, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
@@ -574,6 +575,55 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'http://localhost:20128/v1 returned HTTP 401 — wrong key or no permission',
       'http://localhost:20128/v1 returned HTTP 500; could not check (TimeoutError)'])
     expect(nhanCauChuaMayTho('câu mới')).toBe('câu mới')
+  })
+
+  it('câu kiểm lô + lý do chuyển tiếp nhận theo ngôn ngữ (#1046 đợt 80)', () => {
+    const cau = ['Chưa có trang GCN',
+      'Trùng mã với hồ sơ chụp lúc 09:15 (Mỏ Thổ, Chờ chuyển) — kiểm lại mã hoặc xóa hồ sơ chụp trùng',
+      'Trùng mã: Mã AB 12345678 đã OCR ở phiên 2026-12-27 — hồ sơ chụp trùng hoặc đọc sai mã — sửa mã hoặc thôn rồi chuyển lại',
+      'Lỗi chuyển — sửa mã hoặc thôn rồi chuyển lại',
+      'Trang GCN đầu là trang nội dung — chụp lại bìa trước', 'Không đọc được mã trên ảnh bìa',
+      'Đọc ra nhiều mã khác nhau', 'Chỉ một lần đọc ra mã', 'Chữ mờ, máy đọc không chắc',
+      'Mã có chữ bị đoán thành số (O→0…)', 'Mã chỉ có một chữ cái đầu — kiểm lại',
+      'Một phần ảnh không đọc được', 'Trùng mã với hồ sơ khác trong ngày', 'Máy chủ không có RapidOCR',
+      'Trang bìa GCN vừa được thay — mã đọc từ bìa cũ', 'Mã máy đọc chưa chắc', 'Chưa có mã — gõ mã từ ảnh bìa',
+      'Mã không đúng dạng số phát hành GCN (2 chữ cái + 6 hoặc 8 chữ số)',
+      'GCN có 3 trang (thường 2: mặt ngoài và mặt trong)', 'Chưa có GT',
+      'GT có 3 trang (thường chẵn: hai mặt mỗi thẻ)', 'GCN 1: ít điểm ảnh, đưa máy lại gần, ảnh mờ, ảnh tối']
+    const lyDo = ['Chưa có mã hồ sơ hợp lệ — sửa mã rồi chuyển lại',
+      'Mã AB 12345678 đã OCR ở phiên 2026-12-27 — hồ sơ chụp trùng hoặc đọc sai mã',
+      'Trùng mã với hồ sơ đã chuyển ngày 26/12/2026', 'Không dựng được hồ sơ: thiếu ảnh trang trong kho tệp',
+      'Không dựng được hồ sơ: Permission denied']
+    expect(cau.map(nhanCauKiemLo)).toEqual(cau)
+    expect(lyDo.map(nhanLyDoChuyen)).toEqual(lyDo)
+    expect(nhanLyDoKiemMa('bia_doi')).toBe('Trang bìa GCN vừa được thay — mã đọc từ bìa cũ')
+    expect(nhanCauKiemLo('câu mới')).toBe('câu mới')
+    expect(nhanLyDoChuyen('lý do mới')).toBe('lý do mới')
+    expect(nhanLyDoKiemMa('ma_moi')).toBe('ma_moi')
+    expect(nhanCauKiemLo('')).toBe('')
+    expect(nhanLyDoChuyen(null)).toBe('')
+    expect(nhanLyDoKiemMa(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(cau.map(nhanCauKiemLo)).toEqual(['No GCN page yet',
+      'Same code as the record photographed at 09:15 (Mỏ Thổ, Waiting to move) — recheck the code or delete the duplicate record',
+      'Duplicate code: Code AB 12345678 was already OCR’d in session 2026-12-27 — duplicate record or misread code — fix the code or hamlet, then move again',
+      'Move failed — fix the code or hamlet, then move again',
+      'The first GCN page is an inner page — photograph the cover first', 'Could not read the code on the cover photo',
+      'Read several different codes', 'Only one read produced a code', 'Blurry text, the reader is unsure',
+      'The code has letters guessed as digits (O→0…)', 'The code has only one leading letter — recheck it',
+      'Part of the photo could not be read', 'Same code as another record today', 'The server has no RapidOCR',
+      'The GCN cover page was just replaced — the code was read from the old cover',
+      'The machine-read code is unsure', 'No code yet — type the code from the cover photo',
+      'The code is not in GCN issue-number form (2 letters + 6 or 8 digits)',
+      'GCN has 3 pages (usually 2: outer and inner side)', 'No GT yet',
+      'GT has 3 pages (usually even: two sides per card)',
+      'GCN 1: few pixels, move the phone closer, blurry photo, dark photo'])
+    expect(lyDo.map(nhanLyDoChuyen)).toEqual(['No valid record code yet — fix the code, then move again',
+      'Code AB 12345678 was already OCR’d in session 2026-12-27 — duplicate record or misread code',
+      'Same code as a record moved on 26/12/2026', 'Could not build the record: missing page photo in the file store',
+      'Could not build the record: Permission denied'])
+    expect(nhanLyDoKiemMa('khong_doc_duoc')).toBe('Could not read the code on the cover photo')
+    expect(nhanCauKiemLo('câu mới')).toBe('câu mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

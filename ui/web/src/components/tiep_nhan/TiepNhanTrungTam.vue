@@ -31,6 +31,7 @@ import { apiTiepNhan as api, type ViecTrang } from './api-tiep-nhan'
 import ChamAnh from './ChamAnh.vue'
 import { useTripodTt } from './dung-tripod'
 import LichSuHoSo from './LichSuHoSo.vue'
+import { nhanCauKiemLo, nhanLyDoChuyen } from './nhan-kiem-lo'
 import { cauDaChup, KHOA_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
   cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, type KiemTt, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
@@ -609,7 +610,7 @@ const nhanTrang = computed(() => {
         <UListbox v-if="mucHs.length" :key="khoaHs" :items="mucHs" by="id" selection-behavior="replace" :highlight-on-hover="false" :aria-label="chu('tn.ho_so_tieu')"
                   :ui="UI_DS_COT" @keydown="phimDs">
           <template #item="{ item: { hs: h } }">
-            <div class="dl-mo" :data-hang="h.id" :title="[dauHoSo(h).chu, ...(h.kiem ?? []).map((k: KiemTt) => k.cau), h.thiet_bi.ten].filter(Boolean).join('\n')">
+            <div class="dl-mo" :data-hang="h.id" :title="[dauHoSo(h).chu, ...(h.kiem ?? []).map((k: KiemTt) => nhanCauKiemLo(k.cau)), h.thiet_bi.ten].filter(Boolean).join('\n')">
               <span class="dl-ten">
                 <UIcon :name="bieuTuong(dauHoSo(h).bieu_tuong)" :class="dauHoSo(h).mau" class="size-4 shrink-0 self-center" />
                 <strong class="font-mono" :class="h.ma ? '' : 'text-muted'">{{ maHien(h) }}</strong>
@@ -696,9 +697,9 @@ const nhanTrang = computed(() => {
         <p v-if="!ct" class="m-auto text-sm text-muted">{{ chu('tn.chon_ho_so_xem') }}</p>
         <template v-else>
           <ul v-if="ct.kiem?.length" class="text-xs">
-            <li v-for="k in ct.kiem" :key="k.cau" :class="k.muc === 'loi' ? 'text-error' : k.muc === 'kiem' ? 'text-warning' : 'text-muted'">{{ k.cau }}</li>
+            <li v-for="k in ct.kiem" :key="k.cau" :class="k.muc === 'loi' ? 'text-error' : k.muc === 'kiem' ? 'text-warning' : 'text-muted'">{{ nhanCauKiemLo(k.cau) }}</li>
           </ul>
-          <p v-if="ct.chuyen?.ly_do" class="text-xs text-error">{{ ct.chuyen.ly_do }}</p>
+          <p v-if="ct.chuyen?.ly_do" class="text-xs text-error">{{ nhanLyDoChuyen(ct.chuyen.ly_do) }}</p>
           <div v-if="chuaChuyen && goiY.length" class="flex flex-wrap items-center gap-1.5 text-xs">
             <span class="text-muted">{{ chu('tn.ma_doc_bia') }}</span>
             <UButton v-for="m in goiY" :key="m" :label="m" color="neutral" variant="soft" size="xs" class="font-mono" @click="chonGoiY(m)" />
@@ -772,7 +773,7 @@ const nhanTrang = computed(() => {
           <div class="flex max-h-[var(--gtdd-danh-sach-cuon-cao-toi-da)] flex-col gap-1 overflow-auto">
             <div v-for="k in ketQua.ket_qua" :key="k.id" class="flex gap-3 text-xs">
               <span class="w-36 shrink-0 font-mono">{{ k.ma || chu('tn.chua_co_ma') }}</span><span class="w-28 shrink-0">{{ k.thon }}</span>
-              <span class="w-40 shrink-0">{{ nhanKetQua(k.ket_qua) }}</span><span class="text-muted">{{ k.ghi_chu }}</span>
+              <span class="w-40 shrink-0">{{ nhanKetQua(k.ket_qua) }}</span><span class="text-muted">{{ nhanLyDoChuyen(k.ghi_chu) }}</span>
             </div>
           </div>
         </div>
