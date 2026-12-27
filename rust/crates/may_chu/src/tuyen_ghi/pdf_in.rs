@@ -1,4 +1,4 @@
-//! In PDF của trang Nhập đơn bằng Chromium không giao diện — như `core/don_dang_ky.pdf_tu_html` (bản Python chỉ là lớp gọi tiến trình): cùng
+//! In PDF của trang Nhập đơn bằng Chromium không giao diện — như `core/don_dang_ky.pdf_from_html` (bản Python chỉ là lớp gọi tiến trình): cùng
 //! trình duyệt tìm theo cùng thứ tự, cùng cờ dòng lệnh, HTML ghi vào thư mục tạm rồi `--print-to-pdf`, chờ tệp PDF ghi xong (Edge trên Windows
 //! thoát trước khi tiến trình con ghi xong). Tối đa `PDF_CUNG_LUC` lượt in cùng lúc trong tiến trình này (`routers/nhap_don._PDF`).
 //!
@@ -12,7 +12,7 @@
 //! — cả khi khách ngắt giữa lượt in (tương lai bị bỏ ở điểm chờ). Máy chủ ARM ít RAM: tối đa `PDF_CUNG_LUC` (2) Chromium cùng lúc trong
 //! cửa, cộng tối đa 2 của bản Python (hai hàng riêng) — trần bộ nhớ của đơn vị `banin-cua` tính theo đó.
 //!
-//! `tach`: PDF đơn + trang CCCD → (các trang đơn, trang cuối) như `don_dang_ky.tach_pdf` (bản Python dùng pypdf) — bằng lopdf.
+//! `tach`: PDF đơn + trang CCCD → (các trang đơn, trang cuối) như `don_dang_ky.split_pdf` (bản Python dùng pypdf) — bằng lopdf.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -26,7 +26,7 @@ use crate::loi_api::{Kq, Loi};
 
 /// `pdf_tu_html(h, cho_giay=90)`
 const CHO_GIAY: u64 = 90;
-/// Tên tìm trong PATH khi không có ở các đường dẫn quen (`shutil.which` của `tim_trinh_duyet`).
+/// Tên tìm trong PATH khi không có ở các đường dẫn quen (`shutil.which` của `find_browser`).
 const TEN_TRONG_PATH: [&str; 6] = [
     "msedge",
     "google-chrome",

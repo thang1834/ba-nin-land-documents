@@ -747,8 +747,8 @@ def _kiem_chi_xem(may_khach, phien, tg, xem, khoa, truoc):
 def test_nguoi_chi_quyen_xem(may_khach, vao, phien, tg, gia_lap, subtests):
     """Người chỉ có quyền XEM ở B: tuyến cần quyền sửa → 403, CSDL không đổi; tuyến cần quyền xem → qua được lớp quyền (đối chứng: mẫu
     và thân yêu cầu của bảng tới được chỗ kiểm quyền — 403 của người ngoài không phải vì lý do khác)."""
-    gia_lap.dat('tim_trinh_duyet', co=True)
-    gia_lap.dat('pdf_tu_html', pdf=b64(b'%PDF-1.4 gia'))       # tuyến in PDF không bật trình duyệt thật
+    gia_lap.dat('find_browser', co=True)
+    gia_lap.dat('pdf_from_html', pdf=b64(b'%PDF-1.4 gia'))       # tuyến in PDF không bật trình duyệt thật
     xem = vao('xem@thu.vn', quyen={tg['b']: 'xem'})
     for khoa in _chua_lo(THEO_DIA_BAN, 'chi_xem'):
         with subtests.test(khoa):

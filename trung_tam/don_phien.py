@@ -54,7 +54,7 @@ def khoa_thua(form_kind, data):
     """Khóa (tờ, thửa) của các thửa trên đơn — như don_dkdd._khoa_so so sổ theo dõi."""
     _, _, _, _, don_dkdd = _core()
     from core import don_dang_ky as REGISTRATION
-    items = REGISTRATION.cac_thua(data) if form_kind == 'nnN' else [{'to': data.get('to'), 'thua': data.get('thua')}]
+    items = REGISTRATION.entered_parcels(data) if form_kind == 'nnN' else [{'to': data.get('to'), 'thua': data.get('thua')}]
     return {don_dkdd._khoa_so(parcel.get('to'), parcel.get('thua')) for parcel in items}
 
 

@@ -172,7 +172,7 @@ def goc_may_chu(request, tmp_path):
 
 @pytest.fixture
 def gia_lap(request, tmp_path, monkeypatch):
-    """Phần giả của máy chủ (gia_lap.py): gia_lap.dat('pdf_tu_html', pdf=…), gia_lap.cac_lan('pdf_tu_html')."""
+    """Phần giả của máy chủ (gia_lap.py): gia_lap.dat('pdf_from_html', pdf=…), gia_lap.cac_lan('pdf_from_html')."""
     if HTTP:
         gl = GL.GiaLap(request.getfixturevalue('cum_may_chu').thu_muc / 'gia_lap')
         gl.xoa()

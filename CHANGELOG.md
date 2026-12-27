@@ -18,6 +18,15 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Tên tiếng Anh đợt 158 (#1045, 27/12/2026): đổi identifier cấp
+  module của `ui/core/don_dang_ky.py` sang tiếng Anh
+  (`create_form`, `create_notice`, `form_html`, `pdf_from_html`,
+  `split_pdf`, `find_browser`, `FORM_TYPES`, `TERM_OPTIONS`,
+  `ORIGIN_OPTIONS`, `PdfError`…) và cập nhật mọi caller
+  (`trung_tam/`, `ui/core/`, `scripts/`, test, `bang_py.py`,
+  hợp đồng giả lập `gia_lap`). Giữ nguyên khóa JSON/API/DB
+  (`cac_thua`, `loai_dat`, `hom_nay`, hành động nhật ký
+  `luu_ho_so`), tên hàm Rust, chuỗi hiển thị, tham số hàm.
 - Sửa `bang_py.py` theo tên hằng mới (27/12/2026):
   `START_WORKER_COMMAND`/`START_WORKER_MESSAGE` (máy thợ) và
   `DIR_NAME`/`FILE_NAMES` (phiên đơn) — các đợt đổi tên tiếng Anh

@@ -70,9 +70,9 @@ CLEANUP_INTERVAL_SECONDS = 60                            # mỗi tiến trình d
 # Bản web (docs/ban-web.md mục 2): script ngoài chỉ có Google Identity Services; ảnh nền trang Bản đồ (ui/web/src/components/chung/
 # ban-do/ban-do-leaflet.ts: Google vệ tinh / bản đồ, Esri, OSM); blob: = ảnh trang / PDF tải bằng fetch rồi mở bằng URL blob.
 # style-src 'unsafe-inline': Nuxt UI / Reka đặt style trong thẻ.
-# SCRIPT_XEM_TRUOC: băm của script nội tuyến trong bản xem trước đơn / Thông báo (core/don_dang_ky.html_don — tự co vừa trang, lật trang,
+# SCRIPT_XEM_TRUOC: băm của script nội tuyến trong bản xem trước đơn / Thông báo (core/don_dang_ky.form_html — tự co vừa trang, lật trang,
 # In; hai biến thể tu_in). Trang Nhập đơn đặt bản xem trước vào khung srcdoc (PrintFrame.vue), khung kế thừa CSP này nên chỉ cho đúng
-# hai script đó chạy, không mở 'unsafe-inline'. Sửa _JS / _JS_IN của html_don thì băm đổi — test_nhap_don_web.py báo.
+# hai script đó chạy, không mở 'unsafe-inline'. Sửa _JS / _PRINT_JS của form_html thì băm đổi — test_nhap_don_web.py báo.
 SCRIPT_XEM_TRUOC = ("'sha256-iDhjr2i8+q3aiCh/tYeY3PmR4x5AZATXrR9OJhrvsdY='", "'sha256-rU03pKndxXdqrNF9E8R9jEmTIJwOWlj7OIw5QGlzrV8='")
 CSP_WEB = '; '.join((
     "default-src 'self'",

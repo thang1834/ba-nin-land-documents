@@ -1,5 +1,5 @@
 """In PDF của trang Nhập đơn qua cửa Rust (rust/crates/may_chu/src/tuyen_ghi/pdf_in.rs — gọi cùng Chromium, cùng cờ như
-core/don_dang_ky.pdf_tu_html): POST /dia-ban/{id}/nhap-don/pdf, …/nhap-don/phieu-ke-thua/pdf, …/nhap-don/dung-don (lượt dựng, không
+core/don_dang_ky.pdf_from_html): POST /dia-ban/{id}/nhap-don/pdf, …/nhap-don/phieu-ke-thua/pdf, …/nhap-don/dung-don (lượt dựng, không
 chi_kiem — tách trang CCCD bằng lopdf); và xem trước / Word / PDF có chữ ký + hai mặt thẻ đã xử lý của phiên đơn (đọc từ thư mục phiên
 KhoDon khi không còn ảnh phải xử lý).
 
@@ -23,7 +23,7 @@ from .test_cua_rust_nhap_don_word_phien import ANH
 
 TUYEN = {('POST', '/api/v1/dia-ban/{id}/nhap-don/pdf'), ('POST', '/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/pdf')}
 
-pytestmark = pytest.mark.skipif(not ND.loi()[0].tim_trinh_duyet(), reason='máy không có Edge / Chrome để in PDF')
+pytestmark = pytest.mark.skipif(not ND.loi()[0].find_browser(), reason='máy không có Edge / Chrome để in PDF')
 
 
 def _gieo_pdf(m):

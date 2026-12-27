@@ -245,12 +245,12 @@ def test_hang_chep_tay_khop_ban_python():
     for ten, gt in (('TRAN_EXCEL', X.TRAN_EXCEL), ('LO_DOC', X.LO_DOC), ('DAI_O', X.DAI_O)):
         assert re.search(rf'const {ten}: \w+ = ([\d_]+);', xuat)[1].replace('_', '') == str(gt), ten
     md = (src / 'tuyen/nhap_don_mac_dinh.rs').read_text('utf-8')
-    assert re.findall(r'\("(\w+)", "([^"]+)"\)', re.search(r'const MAU:[^=]+=([^;]+);', md)[1]) == [(m, DD.nhan_mau(m)) for m in DD.MAU]
-    assert re.findall(r'"([^"]+)"', re.search(r'const THOI_HAN:[^=]+=([^;]+);', md)[1]) == list(DD.THOI_HAN)
+    assert re.findall(r'\("(\w+)", "([^"]+)"\)', re.search(r'const MAU:[^=]+=([^;]+);', md)[1]) == [(m, DD.form_label(m)) for m in DD.FORM_TYPES]
+    assert re.findall(r'"([^"]+)"', re.search(r'const THOI_HAN:[^=]+=([^;]+);', md)[1]) == list(DD.TERM_OPTIONS)
     from ocr import validate
     them = re.findall(r'"([^"]+)"', re.search(r'const NGUON_GOC_THEM:[^=]+=([^;]+);', md)[1])
-    assert list(DD.NGUON_GOC) == [*validate.NGUON_GOC_DANH_SACH, *them]
+    assert list(DD.ORIGIN_OPTIONS) == [*validate.NGUON_GOC_DANH_SACH, *them]
     giay = (src / 'tuyen_ghi/nhap_don_giay.rs').read_text('utf-8')
-    assert dict(re.findall(r'\("(\w+)", "([^"]+\.docx)"\)', giay)) == {m: Path(getattr(config, k)).name for m, (_, k) in DD.MAU.items()}
+    assert dict(re.findall(r'\("(\w+)", "([^"]+\.docx)"\)', giay)) == {m: Path(getattr(config, k)).name for m, (_, k) in DD.FORM_TYPES.items()}
     assert re.findall(r'"(\w+)"', re.search(r'const O_DU_LIEU:[^=]+=([^;]+);', giay)[1]) == [k for k in F.DuLieu.model_fields if k not in ('cac_thua', 'chung_quyen')]   # chung_quyen: cửa nhường Python
     assert re.findall(r'"(\w+)"', re.search(r'const O_THUA:[^=]+=([^;]+);', giay)[1]) == list(F.Thua.model_fields)

@@ -11,7 +11,7 @@ chủ KHÔNG đổi (nội dung đơn không đổi) — khác Lưu thay đổi 
 Hai nơi gọi: máy chủ giao diện (POST /api/nhap-don/da-luu/ky-bu — chữ ký của phiên đơn: ký trên điện thoại hoặc chọn file ảnh) và máy
 chủ tiếp nhận (POST /api/ky-bu/<id> — mục "Ký bù đơn đã lưu" trên điện thoại: chọn đơn trong danh sách chưa ký rồi ký, không cần bấm gì
 trên máy tính). Hai tiến trình khác nhau nên khóa bằng FILE trong thư mục bản ghi (một đơn không bị ký bù hai lần cùng lúc).
-Bên gọi phải để config đúng địa bàn của `dd` (tao_don lấy Kính gửi / địa danh theo config.DIA_BAN): máy chủ giao diện luôn vậy, máy chủ
+Bên gọi phải để config đúng địa bàn của `dd` (create_form lấy Kính gửi / địa danh theo config.DIA_BAN): máy chủ giao diện luôn vậy, máy chủ
 tiếp nhận gọi config.dat_dia_ban trước. Chỉ chế độ máy. Lỗi: LoiKyBu (mã, câu tiếng Việt, mã HTTP gợi ý); OSError ném nguyên.
 """
 
@@ -42,18 +42,18 @@ def chua_ky(so):
 
 
 def ngay_don(r):
-    """Ngày in trên đơn đã lưu: ngày của lần Lưu / Lưu thay đổi gần nhất (tao_don lấy hôm đó làm ngày đơn); không đọc được → hôm nay."""
+    """Ngày in trên đơn đã lưu: ngày của lần Lưu / Lưu thay đổi gần nhất (create_form lấy hôm đó làm ngày đơn); không đọc được → hôm nay."""
     luc = [s.get('luc') for s in r.get('su_kien') or [] if s.get('loai') in ('luu', 'sua')]
     for s in (*reversed(luc), r.get('tao_luc')):
         try:
             return date.fromisoformat(str(s)[:10])
         except ValueError:
             continue
-    return DD.hom_nay()
+    return DD.today()
 
 
 def _form_data(mau, dl):
-    """'du_lieu' của bản ghi (thân trang gửi lúc lưu) → dict tao_don nhận — như routers/nhap_don.chuan_bi."""
+    """'du_lieu' của bản ghi (thân trang gửi lúc lưu) → dict create_form nhận — như routers/nhap_don.chuan_bi."""
     d = dict(dl or {})
     form_date = d.pop('thoi_diem_ngay', '')
     if form_date:
@@ -114,12 +114,12 @@ def ky_bu(so, id_, chu_ky, dd, nguon=''):
         form_date = ngay_don(r)
         try:
             d = {**_form_data(mau, r.get('du_lieu')), 'ngay': form_date, 'chu_ky': chu_ky}
-            doc = DD.tao_don(mau, d)
+            doc = DD.create_form(mau, d)
         except Exception as e:  # noqa: BLE001 — mẫu Word do người dùng thay: mọi lỗi đọc / điền là "mẫu hỏng" (như routers/nhap_don.dien)
             raise LoiKyBu('mau_loi', f'Không điền được mẫu đơn: {e}') from None
         try:
-            pdf = DD.pdf_tu_html(DD.html_don(doc, ma))
-        except DD.LoiPdf as e:
+            pdf = DD.pdf_from_html(DD.form_html(doc, ma))
+        except DD.PdfError as e:
             raise LoiKyBu('loi_pdf', str(e)) from None
         temp = cert_pdf.with_name(f'.{cert_pdf.name}.part')
         temp.write_bytes(pdf)
