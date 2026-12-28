@@ -21,47 +21,47 @@ OWNER_SHEETS = ('Đất khác', 'Đất UBND', 'NN - Chưa có chủ', 'Đất �
 OWNER_COLUMN = 'Thông tin chủ'
 
 
-def tinh(gd1, dot, cu, thua, ten):
-    """Phần thuần của cap_nhat (không ghi gì) — dùng chung với máy chủ trung tâm (trung_tam/chu_don.py: đơn đã lưu trên máy chủ, ghi vào
-    bảng quy_chu_sua thay nhật ký Excel). gd1: danh sách phân loại Bước 1 đã phủ nhật ký (BD.overlay_journal); dot: {TDP: phiên Bước 1 mới
-    nhất}; cu: 'dien_chu' của bản ghi đơn (None: đơn mới); thua: [Mã tờ-thửa] của đơn đang lưu ([] khi xóa đơn); ten: họ tên trên đơn.
+def plan_owner_fill(step1_rows, sessions, previous, parcels, name):
+    """Phần thuần của apply_owner_fill (không ghi gì) — dùng chung với máy chủ trung tâm (trung_tam/chu_don.py: đơn đã lưu trên máy chủ, ghi vào
+    bảng quy_chu_sua thay nhật ký Excel). step1_rows: danh sách phân loại Bước 1 đã phủ nhật ký (BD.overlay_journal); sessions: {TDP: phiên Bước 1 mới
+    nhất}; previous: 'dien_chu' của bản ghi đơn (None: đơn mới); parcels: [Mã tờ-thửa] của đơn đang lưu ([] khi xóa đơn); name: họ tên trên đơn.
     → ({'dien_chu': bản mới (None khi không còn ô nào do đơn điền), 'dien': [mã vừa điền / đổi tên], 'tra': [mã trả về giá trị trước]},
     các dòng nhật ký quy chủ cần ghi — cột "Thông tin chủ", Cũ → Mới)."""
-    ten = ' '.join(config.nfc(str(ten or '')).split())
-    cu = cu or {}
-    old_name, kept, filled, restored, rows = cu.get('ten') or '', {}, [], [], []
+    name = ' '.join(config.nfc(str(name or '')).split())
+    previous = previous or {}
+    old_name, kept, filled, restored, rows = previous.get('ten') or '', {}, [], [], []
 
     def write_row(code, row, old, new):
-        rows.append({'TDP': row.get('TDP', ''), 'Phiên': dot.get(row.get('TDP', ''), ''), 'Sheet': row.get('Sheet nguồn', ''),
+        rows.append({'TDP': row.get('TDP', ''), 'Phiên': sessions.get(row.get('TDP', ''), ''), 'Sheet': row.get('Sheet nguồn', ''),
                      QC.COT_MA: code, 'Cột': OWNER_COLUMN, 'Cũ': old, 'Mới': new})
 
-    for code, before in (cu.get('thua') or {}).items():       # ô đơn này đã điền
-        row = gd1.get(code)
+    for code, before in (previous.get('thua') or {}).items():       # ô đơn này đã điền
+        row = step1_rows.get(code)
         if row is None or row.get(OWNER_COLUMN, '') != old_name:          # thửa không còn / ô đã sửa ở nơi khác: không đụng
             continue
-        if ten and code in thua:
+        if name and code in parcels:
             kept[code] = before
-            if ten != old_name:
-                write_row(code, row, old_name, ten)
+            if name != old_name:
+                write_row(code, row, old_name, name)
                 filled.append(code)
         else:
             write_row(code, row, old_name, before)
             restored.append(code)
-    for code in dict.fromkeys(thua):
-        row = gd1.get(code)
-        if ten and code not in kept and row is not None and row.get('Sheet nguồn') in OWNER_SHEETS and not _co_ten(row.get(OWNER_COLUMN)):
+    for code in dict.fromkeys(parcels):
+        row = step1_rows.get(code)
+        if name and code not in kept and row is not None and row.get('Sheet nguồn') in OWNER_SHEETS and not _co_ten(row.get(OWNER_COLUMN)):
             kept[code] = row.get(OWNER_COLUMN, '')
-            write_row(code, row, kept[code], ten)
+            write_row(code, row, kept[code], name)
             filled.append(code)
-    return {'dien_chu': {'ten': ten, 'thua': kept} if kept else None, 'dien': filled, 'tra': restored}, rows
+    return {'dien_chu': {'ten': name, 'thua': kept} if kept else None, 'dien': filled, 'tra': restored}, rows
 
 
-def cap_nhat(dd, gd1, dot, cu, thua, ten):
-    """tinh rồi ghi: nhật ký quy chủ của địa bàn + xếp ghi nền file phân loại. → kết quả của tinh. Không có gì đổi thì không ghi.
+def apply_owner_fill(locality, step1_rows, sessions, previous, parcels, name):
+    """plan_owner_fill rồi ghi: nhật ký quy chủ của địa bàn + xếp ghi nền file phân loại. → kết quả của plan_owner_fill. Không có gì đổi thì không ghi.
     PermissionError khi nhật ký đang mở trong Excel; ValueError khi nhật ký hỏng."""
-    result, rows = tinh(gd1, dot, cu, thua, ten)
+    result, rows = plan_owner_fill(step1_rows, sessions, previous, parcels, name)
     if rows:
-        QC.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], rows)
+        QC.ghi_nhat_ky(locality['BAN_DO_NHAT_KY'], rows)
         for tdp, session in {(entry['TDP'], entry['Phiên']) for entry in rows if entry['Phiên']}:
-            QC.xep_ghi(BD.step1_path(session), dd['BAN_DO_NHAT_KY'], tdp)
+            QC.xep_ghi(BD.step1_path(session), locality['BAN_DO_NHAT_KY'], tdp)
     return result

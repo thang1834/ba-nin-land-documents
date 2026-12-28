@@ -2,7 +2,7 @@
 trên máy; người dùng chốt 14/11/2026: Thông tin chủ = NGƯỜI ĐANG SỬ DỤNG, tức người khai đơn).
 
 - Lưu đơn tự điền (dien_chu): thửa của đơn ở bốn sheet cần quy chủ mà ô "Thông tin chủ" còn trống nhận họ tên trên đơn; Lưu thay đổi đổi
-  theo tên mới, thửa bỏ khỏi đơn và Hủy đơn trả ô về giá trị trước (chỉ khi ô vẫn đúng tên đơn này đã điền). Quy tắc là core/don_chu.tinh
+  theo tên mới, thửa bỏ khỏi đơn và Hủy đơn trả ô về giá trị trước (chỉ khi ô vẫn đúng tên đơn này đã điền). Quy tắc là core/don_chu.plan_owner_fill
   — đúng hàm của bản trên máy; `don_dkdd.dien_chu` giữ {'ten', 'thua': {mã: giá trị trước}} như 'dien_chu' của sổ đơn trên máy.
 - Báo lệch chủ: số thửa của đơn có Thông tin chủ (đã có tên) khác họ tên trên đơn (core/doi_chieu_chu.dem_lech).
 - Bảng Đối chiếu chủ (bang, dung_ten_don, giu_nguyen): core/doi_chieu_chu.lap_bang trên mọi đơn chưa hủy của địa bàn; "Giữ nguyên" nhớ
@@ -81,7 +81,7 @@ def _write(session, actor, locality_id, rows):
 
 # ------------------------------------------------------------------------------------------------------------ lưu / hủy đơn
 def dien_chu(session, actor, form, xoa=False):
-    """Sau khi lưu đơn `form` (mới / cập nhật; đã flush) hoặc hủy (xoa): tự điền / đổi tên / trả ô Thông tin chủ theo core/don_chu.tinh rồi
+    """Sau khi lưu đơn `form` (mới / cập nhật; đã flush) hoặc hủy (xoa): tự điền / đổi tên / trả ô Thông tin chủ theo core/don_chu.plan_owner_fill rồi
     ghi `form.dien_chu`. → {'dien': số thửa vừa điền / đổi tên, 'tra': số thửa trả về giá trị trước, 'lech': số thửa có Thông tin chủ
     khác họ tên trên đơn}. Địa bàn chưa có Bước 1 trên máy chủ, đơn không đọc được tờ / thửa → không ghi gì. Khóa các thửa liên quan
     (theo thứ tự mã) trước khi đọc giá trị — cùng khóa với thẻ thửa trang Bản đồ."""
@@ -98,7 +98,7 @@ def dien_chu(session, actor, form, xoa=False):
     if not data['dot']:
         return result
     name = '' if xoa else form.ho_ten
-    computed, rows = fill_core.tinh(data['gd1'], data['dot'], previous, parcels, name)
+    computed, rows = fill_core.plan_owner_fill(data['gd1'], data['dot'], previous, parcels, name)
     _write(session, actor, form.dia_ban_id, rows)
     form.dien_chu = computed['dien_chu']
     updated = {d[PARCEL_CODE_KEY]: {**data['gd1'][d[PARCEL_CODE_KEY]], OWNER_COLUMN: d['Mới']} for d in rows}        # ô vừa ghi: so lệch trên giá trị mới, không đọc lại cả xã

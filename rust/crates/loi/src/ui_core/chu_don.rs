@@ -173,7 +173,7 @@ pub fn dong_ghi(dot: &Tu, dong: &[V]) -> Kq<Vec<V>> {
     theo.ds.into_iter().map(mot).collect()
 }
 
-/// `don_chu.tinh` → ({'dien_chu', 'dien', 'tra'}, dòng nhật ký quy chủ cần ghi)
+/// `don_chu.plan_owner_fill` → ({'dien_chu', 'dien', 'tra'}, dòng nhật ký quy chủ cần ghi)
 pub fn tinh_dien_chu(gd1: &Tu, dot: &Tu, cu: &Tu, thua: &[&str], ten: &V) -> Kq<(Tu, Vec<V>)> {
     let ten = noi_tu(&nfc_none(&o::hoac_chu(ten))?);
     let ten_cu = o::hoac_chu(get(cu, "ten"));
