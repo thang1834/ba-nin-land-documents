@@ -223,7 +223,7 @@ const bo = useHanhDong(async () => {
         <UButton v-for="t in x.goi_y" :key="t" :label="t" :icon="bieuTuong('add')" size="xs" color="neutral" variant="outline"
                  @click="moHop(x.ma, -1, t)" />
       </div>
-      <p v-for="g in x.ghi_chu" :key="g" class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanXa(x) }}{{ g }}</p>
+      <p v-for="g in x.ghi_chu" :key="g" class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanXa(x) }}{{ nhanGhiChuThon(g) }}</p>
     </template>
 
     <UModal v-model:open="mo" :title="f && f.vi_tri >= 0 ? chu('qtth.sua_tieu_de', { ten: dsForm[f.vi_tri]?.ten ?? '' }) : chu('qtth.them', { thon: nhoCua(f?.dia_ban) })" :ui="{ content: 'max-w-xl' }">
