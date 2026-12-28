@@ -12,7 +12,9 @@ DON_VI = ('banin-api.service', 'banin-tho.service', 'banin-cua.service')
 CHAY_CHROMIUM = ('banin-api.service', 'banin-cua.service')
 CHAY_TIEN_TRINH_CON = ('banin-api.service', 'banin-tho.service', 'banin-cua.service')   # Chromium, script các bước, LibreOffice
 SIET_THEM = ('ProtectKernelTunables=true', 'ProtectKernelModules=true', 'ProtectControlGroups=true', 'RestrictSUIDSGID=true',
-             'LockPersonality=true', 'RestrictRealtime=true', 'RestrictNamespaces=true', 'SystemCallArchitectures=native')
+             'LockPersonality=true', 'RestrictRealtime=true', 'SystemCallArchitectures=native')
+# #1033: dịch vụ chạy Chromium mở đúng không gian tên sandbox cần; banin-tho không chạy Chromium nên cấm hết
+NAMESPACES_CHROMIUM = 'user mount net pid uts'
 
 
 def doc_don_vi(f):
@@ -62,6 +64,8 @@ def test_chi_thi_cu_van_con_va_siet_them_du():
         for chi_thi in ('NoNewPrivileges=true', 'PrivateTmp=true', 'ProtectSystem=full', 'ProtectHome=true', *SIET_THEM):
             khoa, gt = chi_thi.split('=')
             assert s.get(khoa) == [gt], f'{f}: thiếu {chi_thi}'
+        assert s.get('RestrictNamespaces') == [NAMESPACES_CHROMIUM if f in CHAY_CHROMIUM else 'true'], f
+        assert s.get('User') == ['banin'], f'{f}: dịch vụ phải chạy người dùng riêng banin (#1033)'
         assert s.get('Restart'), f'{f}: thiếu Restart='
         # Chromium cần bộ nhớ vừa ghi vừa chạy (JIT của V8): chỉ thị này làm hỏng in PDF đơn
         assert 'MemoryDenyWriteExecute' not in s, f
@@ -79,22 +83,29 @@ def test_dich_vu_co_tien_trinh_con_khong_bi_dung_ca_khi_mot_tien_trinh_het_bo_nh
     assert diem['banin-tho.service'] > diem['banin-cua.service'] > 0
 
 
-def test_restrict_namespaces_o_dich_vu_chay_chromium_di_cung_co_tat_sandbox():
-    """RestrictNamespaces=true chặn không gian tên mà sandbox của Chromium cần: chỉ giữ được khi mã gọi Chromium với cờ tắt sandbox trên
-    Linux. Bỏ cờ đó (ui/core/don_dang_ky.py LINUX_EXTRA_ARGS; cửa Rust: tuyen_ghi/pdf_in.rs LINUX_THEM) thì phải bỏ RestrictNamespaces ở dịch vụ
-    chạy Chromium."""
+def test_sandbox_chromium_bat_o_dich_vu_chay_chromium():
+    """#1033 bảo mật chặt: Chromium in PDF chạy sandbox thật (không --no-sandbox ở cả Python lẫn Rust), dịch vụ chạy
+    người dùng riêng banin, RestrictNamespaces mở đúng loại không gian tên sandbox cần (cgroup/ipc vẫn cấm), và
+    cai_trinh_duyet.sh cài profile AppArmor cấp userns cho Chrome for Testing (Ubuntu 24.04 chặn userns chưa profile)."""
     nguon = (ROOT / 'ui' / 'core' / 'don_dang_ky.py').read_text(encoding='utf-8')
     linux = re.search(r"^LINUX_EXTRA_ARGS = \[(.*)\] if sys\.platform\.startswith\('linux'\) else \[\]$", nguon, re.M)
-    assert linux and "'--no-sandbox'" in linux.group(1)
+    assert linux and "'--no-sandbox'" not in linux.group(1) and "'--disable-dev-shm-usage'" in linux.group(1)
     pdf = nguon[nguon.index('def pdf_from_html('):]
     pdf = pdf[:pdf.index('\ndef ')]
-    assert '*LINUX_EXTRA_ARGS' in pdf
+    assert '*LINUX_EXTRA_ARGS' in pdf and '--no-sandbox' not in pdf
     rs = (ROOT / 'rust' / 'crates' / 'may_chu' / 'src' / 'tuyen_ghi' / 'pdf_in.rs').read_text(encoding='utf-8')
     co = re.search(r'^pub\(crate\) const LINUX_THEM: \[&str; \d+\] = \[(.*)\];$', rs, re.M)
-    assert co and '"--no-sandbox"' in co.group(1)
+    assert co and '"--no-sandbox"' not in co.group(1) and '"--disable-dev-shm-usage"' in co.group(1)
     assert 'if cfg!(target_os = "linux") {' in rs and 'lenh.args(LINUX_THEM);' in rs
     for f in CHAY_CHROMIUM:
-        assert doc_don_vi(TK / f)['Service'].get('RestrictNamespaces') == ['true']
+        dv = doc_don_vi(TK / f)['Service']
+        assert dv.get('RestrictNamespaces') == [NAMESPACES_CHROMIUM], f
+        assert dv.get('User') == ['banin'], f
+    sh = (TK / 'cai_trinh_duyet.sh').read_text(encoding='utf-8')
+    assert 'profile banin-chromium /opt/banin/trinh_duyet/**/chrome flags=(unconfined)' in sh
+    assert 'userns,' in sh and 'apparmor_parser -r' in sh
+    # profile cài cả khi trình duyệt đã đúng bản (trước lối thoát sớm), không thì máy đã cài không bao giờ có profile
+    assert sh.index('cai_profile_apparmor\n') < sh.index('.phien_ban')
 
 
 def test_dich_vu_khac_khong_chay_chromium():

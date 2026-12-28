@@ -10,6 +10,34 @@ PLAYWRIGHT=1.65.2
 GOC=/opt/banin
 export DEBIAN_FRONTEND=noninteractive
 
+# Sandbox Chromium (#1033, bảo mật chặt 28/12/2026): mã gọi Chromium KHÔNG còn --no-sandbox, dịch vụ chạy người dùng
+# riêng banin. Ubuntu 24.04 chặn không gian tên người dùng của tiến trình chưa có profile AppArmor
+# (kernel.apparmor_restrict_unprivileged_userns=1) nên cấp quyền userns cho đúng nhị phân Chrome for Testing bằng
+# profile unconfined (chỉ mở userns, không siết thêm). Chạy mỗi lần cap_nhat.sh gọi, kể cả khi trình duyệt đã đúng bản.
+cai_profile_apparmor() {
+    command -v apparmor_parser >/dev/null 2>&1 || return 0
+    [ -d /etc/apparmor.d ] || return 0
+    local tep=/etc/apparmor.d/banin-chromium tam
+    tam=$(mktemp)
+    cat > "$tam" <<'EOF'
+# Bá Nin — sandbox Chromium in PDF (#1033): chỉ cấp quyền tạo không gian tên người dùng cho Chrome for Testing
+# (cai_trinh_duyet.sh cài vào /opt/banin/trinh_duyet), còn lại unconfined như tiến trình thường.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile banin-chromium /opt/banin/trinh_duyet/**/chrome flags=(unconfined) {
+  userns,
+  include if exists <local/banin-chromium>
+}
+EOF
+    if ! cmp -s "$tam" "$tep" 2>/dev/null; then
+        install -m 644 "$tam" "$tep"
+        apparmor_parser -r "$tep" || echo 'cai_trinh_duyet: CẢNH BÁO — nạp profile AppArmor banin-chromium hỏng, sandbox Chromium có thể không chạy'
+    fi
+    rm -f "$tam"
+}
+cai_profile_apparmor
+
 thieu=()
 for goi in libatomic1 fonts-liberation fonts-crosextra-caladea fonts-crosextra-carlito; do
     dpkg -s "$goi" >/dev/null 2>&1 || thieu+=("$goi")

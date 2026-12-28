@@ -111,8 +111,12 @@ def test_header_inline_va_loi_500():
 
 
 def test_cors_sao_canh_bao_va_gitignore_bi_mat():
+    # #1034 bảo mật chặt: nguồn gốc CORS ngoài tên miền Bá Nin / localhost dev / Tauri (kể cả "*") bị lọc bỏ cả hai bản
     cau_hinh = (GOC / 'trung_tam/cau_hinh.py').read_text(encoding='utf-8')
-    assert 'TRUNG_TAM_NGUON_GOC chứa "*"' in cau_hinh
+    assert 'nguon_goc_duoc_phep' in cau_hinh and 'https://banin.id.vn' in cau_hinh
+    rs = (GOC / 'rust/crates/may_chu/src/cau_hinh.rs').read_text(encoding='utf-8')
+    assert 'fn nguon_goc_duoc_phep' in rs and '"https://banin.id.vn"' in rs
+    assert 'filter(|x| nguon_goc_duoc_phep(x))' in rs
     mau = (GOC / '.gitignore').read_text(encoding='utf-8').splitlines()
     for dong in ('*.env', '*.env.*', '.env.*', '!*.env.example', '!/.env.example', '*.pem', '*.key',
                  '*.p12', '*.pfx', '*.keystore', '*.jks', '*.ppk',
@@ -132,13 +136,14 @@ def test_html_in_csp_va_co_chromium_tat_mang():
         assert phan in DD.PRINT_CSP
     assert DD._print_html(h) == h                      # không chèn hai lần
     assert DD._print_html('<p>x</p>').startswith('<meta http-equiv="Content-Security-Policy"')
-    # cờ tắt mạng nền / đồng bộ / cập nhật / ping có ở cả hai bản gọi Chromium; --no-sandbox Linux giữ nguyên
-    # (AppArmor + RestrictNamespaces của đơn vị systemd — test_don_vi_systemd.py)
+    # cờ tắt mạng nền / đồng bộ / cập nhật / ping có ở cả hai bản gọi Chromium; sandbox Chromium BẬT (#1033 —
+    # không --no-sandbox, đơn vị systemd + profile AppArmor mở userns — test_don_vi_systemd.py)
     py = (GOC / 'ui/core/don_dang_ky.py').read_text(encoding='utf-8')
     rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/pdf_in.rs').read_text(encoding='utf-8')
     for co in ('--disable-background-networking', '--disable-sync', '--disable-component-update', '--no-pings'):
         assert f"'{co}'" in py and f'"{co}"' in rs, co
     assert "default-src 'none'" in rs and 'html_in(html)' in rs and '_print_html(h)' in py
+    assert "'--no-sandbox'" not in py and '"--no-sandbox"' not in rs
 
 
 def test_pdf_ho_so_inline_co_csp_sandbox():
