@@ -60,7 +60,7 @@ def test_phieu_nhieu_trang_stt_noi_tiep_va_html():
     assert sum(h[0] == 'STT' for h in _bang(doc)) == 3                     # tiêu đề cột lặp lại mỗi trang
     chu = '\n'.join(p.text for p in doc.paragraphs)
     assert PK.CHO_TEN in chu and 'tiếp theo — trang 3/3' in chu
-    h = DD.form_html(doc, 'Phiếu', phong='Times New Roman')
+    h = DD.form_html(doc, 'Phiếu', font='Times New Roman')
     assert h.count('class="to"') == 3 and "font-family: 'Times New Roman'" in h
     assert PK.tao_phieu('', 99).tables.__len__() == PK.SO_TRANG_TOI_DA
 

@@ -33,107 +33,107 @@ DO_NHON = 1.15                     # góc tìm được phải làm hàng chữ 
 GOC_DO_TOI_DA = 8.0                # dò nghiêng trong ±8° (ảnh xoay 90° / 180° do RapidOCR cls và biến thể xoay của goi_y_ma lo)
 
 
-def _xam(img, canh=CANH_DO):
-    """Ảnh PIL → mảng xám float32, cạnh dài ≤ canh."""
-    g = img.convert('L')
-    if max(g.size) > canh:
-        g = g.copy()
-        g.thumbnail((canh, canh))
-    return np.asarray(g, dtype=np.float32)
+def _gray_array(image, long_edge=CANH_DO):
+    """Ảnh PIL → mảng xám float32, cạnh dài ≤ long_edge."""
+    gray_image = image.convert('L')
+    if max(gray_image.size) > long_edge:
+        gray_image = gray_image.copy()
+        gray_image.thumbnail((long_edge, long_edge))
+    return np.asarray(gray_image, dtype=np.float32)
 
 
-def _goc_nghieng(img):
+def _skew_angle(image):
     """Góc nghiêng (độ, dương = ngược chiều kim đồng hồ như PIL.rotate) của dòng chữ: xoay ảnh nhị phân nhỏ trong ±GOC_DO_TOI_DA, lấy góc
     làm tổng điểm đen theo hàng "nhọn" nhất (phương sai lớn nhất) — dòng chữ nằm ngang thì hàng chữ và hàng trống xen kẽ rõ nhất. Không
     rõ (góc tốt nhất chạm biên dò, hay không nhọn hơn góc 0 quá DO_NHON — ảnh ít chữ, nhiều hình) → 0: không xoay."""
     from PIL import Image
-    g = img.convert('L')
-    g = g.copy()
-    g.thumbnail((600, 600))
-    a = np.asarray(g, dtype=np.float32)
-    nguong = a.mean() - 0.5 * a.std()
-    den = Image.fromarray(((a < nguong) * 255).astype(np.uint8))
-    nho = {}
+    gray_image = image.convert('L')
+    gray_image = gray_image.copy()
+    gray_image.thumbnail((600, 600))
+    gray = np.asarray(gray_image, dtype=np.float32)
+    threshold = gray.mean() - 0.5 * gray.std()
+    binary = Image.fromarray(((gray < threshold) * 255).astype(np.uint8))
+    cache = {}
 
-    def diem(goc):
-        goc = round(float(goc), 2)
-        if goc not in nho:
-            r = np.asarray(den.rotate(goc, resample=Image.NEAREST, fillcolor=0), dtype=np.float32)
-            nho[goc] = float(np.var(r.sum(axis=1)))
-        return nho[goc]
-    tho = max(np.arange(-GOC_DO_TOI_DA, GOC_DO_TOI_DA + 0.01, 1.0), key=diem)
-    min_ = max(np.arange(tho - 0.75, tho + 0.76, 0.25), key=diem)
-    if abs(tho) >= GOC_DO_TOI_DA or diem(min_) < DO_NHON * diem(0):
+    def score(angle):
+        angle = round(float(angle), 2)
+        if angle not in cache:
+            rotated = np.asarray(binary.rotate(angle, resample=Image.NEAREST, fillcolor=0), dtype=np.float32)
+            cache[angle] = float(np.var(rotated.sum(axis=1)))
+        return cache[angle]
+    coarse = max(np.arange(-GOC_DO_TOI_DA, GOC_DO_TOI_DA + 0.01, 1.0), key=score)
+    fine = max(np.arange(coarse - 0.75, coarse + 0.76, 0.25), key=score)
+    if abs(coarse) >= GOC_DO_TOI_DA or score(fine) < DO_NHON * score(0):
         return 0.0
-    return round(-float(min_), 2) + 0.0          # góc xoay làm thẳng là −(góc nghiêng); + 0.0 bỏ −0.0
+    return round(-float(fine), 2) + 0.0          # góc xoay làm thẳng là −(góc nghiêng); + 0.0 bỏ −0.0
 
 
-def chi_so(img, canh=None):
+def chi_so(image, long_edge=None):
     """Chỉ số rẻ của ảnh PIL: sang (trung bình xám), tuong_phan (p99 − p1: chữ đậm nhất so với nền sáng nhất — trang ít chữ vẫn đo
     đúng), loa (tỉ lệ điểm cháy sáng hẳn, cả ba kênh ≥ 254, trên ảnh nền không trắng), mo (phương sai Laplace — nhỏ là mờ), nghieng
-    (độ), canh (cạnh dài ảnh GỐC, px — canh: cỡ ảnh nhúng trong PDF khi ảnh đưa vào đã được dựng lại; None = cỡ img)."""
-    x = _xam(img)
-    p1, p99 = np.percentile(x, (1, 99))
-    lap = x[1:-1, 1:-1] * 4 - x[:-2, 1:-1] - x[2:, 1:-1] - x[1:-1, :-2] - x[1:-1, 2:]
-    rgb = img.convert('RGB')
+    (độ), canh (cạnh dài ảnh GỐC, px — long_edge: cỡ ảnh nhúng trong PDF khi ảnh đưa vào đã được dựng lại; None = cỡ image)."""
+    gray = _gray_array(image)
+    p1, p99 = np.percentile(gray, (1, 99))
+    laplacian = gray[1:-1, 1:-1] * 4 - gray[:-2, 1:-1] - gray[2:, 1:-1] - gray[1:-1, :-2] - gray[1:-1, 2:]
+    rgb = image.convert('RGB')
     if max(rgb.size) > CANH_DO:
         rgb = rgb.copy()
         rgb.thumbnail((CANH_DO, CANH_DO))
-    chay = float((np.asarray(rgb, dtype=np.uint8).min(axis=2) >= 254).mean())
+    burned_ratio = float((np.asarray(rgb, dtype=np.uint8).min(axis=2) >= 254).mean())
     # Trang nền trắng (giấy quét, CamScanner tẩy nền) cháy sáng khắp nơi mà không phải lóa: chỉ tính khi nền ảnh không trắng (trung vị
     # xám < NEN_TRANG — bìa đỏ / hồng, thẻ, ảnh chụp chưa tẩy nền), khi đó vệt cháy sáng là đèn / nắng phản chiếu.
-    loa = chay if float(np.median(x)) < NEN_TRANG else 0.0
-    return {'sang': round(float(x.mean()), 1), 'tuong_phan': round(float(p99 - p1), 1), 'loa': round(loa, 4),
-            'mo': round(float(lap.var()), 1), 'nghieng': _goc_nghieng(img), 'canh': int(canh or max(img.size))}
+    glare_ratio = burned_ratio if float(np.median(gray)) < NEN_TRANG else 0.0
+    return {'sang': round(float(gray.mean()), 1), 'tuong_phan': round(float(p99 - p1), 1), 'loa': round(glare_ratio, 4),
+            'mo': round(float(laplacian.var()), 1), 'nghieng': _skew_angle(image), 'canh': int(long_edge or max(image.size))}
 
 
-def ly_do_xau(cs, nguong=None):
+def ly_do_xau(metrics, thresholds=None):
     """Chỉ số (chi_so) → danh sách lý do ảnh xấu theo thứ tự LY_DO; [] = ảnh tốt."""
-    n = {**NGUONG, **(nguong or {})}
-    co = {'toi': cs['sang'] < n['toi'], 'tuong_phan': cs['tuong_phan'] < n['tuong_phan'], 'loa': cs['loa'] > n['loa'],
-          'mo': cs['mo'] < n['mo'], 'nghieng': abs(cs['nghieng']) > n['nghieng'], 'nho': cs['canh'] < n['nho']}
-    return [k for k in LY_DO if co[k]]
+    limits = {**NGUONG, **(thresholds or {})}
+    flags = {'toi': metrics['sang'] < limits['toi'], 'tuong_phan': metrics['tuong_phan'] < limits['tuong_phan'], 'loa': metrics['loa'] > limits['loa'],
+          'mo': metrics['mo'] < limits['mo'], 'nghieng': abs(metrics['nghieng']) > limits['nghieng'], 'nho': metrics['canh'] < limits['nho']}
+    return [reason for reason in LY_DO if flags[reason]]
 
 
-def _clahe(img):
+def _clahe(image):
     try:
         import cv2
     except ImportError:                            # không có OpenCV: kéo giãn tương phản thay
-        return ap_dung(img, 'keo_gian')
-    lab = cv2.cvtColor(np.asarray(img.convert('RGB')), cv2.COLOR_RGB2LAB)
+        return ap_dung(image, 'keo_gian')
+    lab = cv2.cvtColor(np.asarray(image.convert('RGB')), cv2.COLOR_RGB2LAB)
     lab[:, :, 0] = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(lab[:, :, 0])
     from PIL import Image
     return Image.fromarray(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB))
 
 
-def ap_dung(img, phep, *, goc=None):
-    """Một phép tiền xử lý lên ảnh PIL RGB → ảnh mới. goc (xoay_thang): góc đã đo (chi_so['nghieng']), None = đo lại."""
+def ap_dung(image, operation, *, angle=None):
+    """Một phép tiền xử lý lên ảnh PIL RGB → ảnh mới. angle (xoay_thang): góc đã đo (chi_so['nghieng']), None = đo lại."""
     from PIL import Image, ImageFilter, ImageOps
-    img = img.convert('RGB')
-    if phep == 'sang':                             # gamma 0,6: kéo vùng tối lên, giữ chữ đen
-        bang = [round(255 * (i / 255) ** 0.6) for i in range(256)]
-        return img.point(bang * 3)
-    if phep == 'keo_gian':
-        return ImageOps.autocontrast(img, cutoff=1)
-    if phep == 'clahe':
-        return _clahe(img)
-    if phep == 'khu_nhieu':
-        return img.filter(ImageFilter.MedianFilter(3))
-    if phep == 'lam_net':
-        return img.filter(ImageFilter.UnsharpMask(radius=2, percent=150, threshold=3))
-    if phep == 'xoay_thang':
-        g = _goc_nghieng(img) if goc is None else goc
-        return img.rotate(-g, resample=Image.BICUBIC, expand=True, fillcolor=(255, 255, 255)) if abs(g) >= 0.5 else img
-    if phep == 'phong_to':                         # phóng tối đa gấp đôi, cạnh dài tới 3.000 px: các vùng cắt của goi_y_ma (góc dưới phải…) to hơn
-        k = min(2.0, 3000 / max(img.size))
-        return img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS) if k > 1.05 else img
-    raise ValueError(f'phép tiền xử lý lạ: {phep}')
+    image = image.convert('RGB')
+    if operation == 'sang':                             # gamma 0,6: kéo vùng tối lên, giữ chữ đen
+        lut = [round(255 * (level / 255) ** 0.6) for level in range(256)]
+        return image.point(lut * 3)
+    if operation == 'keo_gian':
+        return ImageOps.autocontrast(image, cutoff=1)
+    if operation == 'clahe':
+        return _clahe(image)
+    if operation == 'khu_nhieu':
+        return image.filter(ImageFilter.MedianFilter(3))
+    if operation == 'lam_net':
+        return image.filter(ImageFilter.UnsharpMask(radius=2, percent=150, threshold=3))
+    if operation == 'xoay_thang':
+        skew = _skew_angle(image) if angle is None else angle
+        return image.rotate(-skew, resample=Image.BICUBIC, expand=True, fillcolor=(255, 255, 255)) if abs(skew) >= 0.5 else image
+    if operation == 'phong_to':                         # phóng tối đa gấp đôi, cạnh dài tới 3.000 px: các vùng cắt của goi_y_ma (góc dưới phải…) to hơn
+        scale = min(2.0, 3000 / max(image.size))
+        return image.resize((round(image.width * scale), round(image.height * scale)), Image.LANCZOS) if scale > 1.05 else image
+    raise ValueError(f'phép tiền xử lý lạ: {operation}')
 
 
-def tien_xu_ly(img, ly_do, cs=None):
-    """Áp các phép ứng với `ly_do` (PHEP_THEO_LY_DO) theo THU_TU_PHEP; không lý do → trả chính ảnh. cs: chỉ số đã đo (dùng lại góc)."""
-    phep = {p for k in ly_do for p in PHEP_THEO_LY_DO.get(k, ())}
-    for p in THU_TU_PHEP:
-        if p in phep:
-            img = ap_dung(img, p, goc=(cs or {}).get('nghieng') if p == 'xoay_thang' else None)
-    return img
+def tien_xu_ly(image, reasons, metrics=None):
+    """Áp các phép ứng với `reasons` (PHEP_THEO_LY_DO) theo THU_TU_PHEP; không lý do → trả chính ảnh. metrics: chỉ số đã đo (dùng lại góc)."""
+    operations = {operation for reason in reasons for operation in PHEP_THEO_LY_DO.get(reason, ())}
+    for operation in THU_TU_PHEP:
+        if operation in operations:
+            image = ap_dung(image, operation, angle=(metrics or {}).get('nghieng') if operation == 'xoay_thang' else None)
+    return image
