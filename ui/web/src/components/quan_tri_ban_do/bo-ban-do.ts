@@ -23,6 +23,7 @@ export function soToTay(soTo: string, chon: string[], file: Pick<DongFile, 'ten'
 }
 
 import { chu, type KhoaChu } from '../../ngon-ngu'
+import { nhanLoiDocTo } from '../ban_do/nhan-loi-to'
 
 // Nhãn trạng thái file .dgn máy chủ trả tiếng Việt (kho.to_ban_do.xep_dgn) hiện theo ngôn ngữ (#1046 đợt 65);
 // giá trị gốc giữ nguyên để lọc/so sánh ở máy chủ, trạng thái lạ hiện nguyên văn.
@@ -34,4 +35,16 @@ export const nhanTrangThaiFile = (v: string): string => (KHOA_TT_FILE[v] ? chu(K
 
 export function nhanDocChon(soChon: number, toTay: string): string {
   return toTay ? chu('bbd.doc_lai_chon_to', { to: toTay }) : chu('bbd.doc_lai_chon', { n: soChon })
+}
+
+/** Câu lỗi đọc tờ bên trong dòng lỗi file .dgn ("tờ {tờ}: {lỗi đọc}" nối "; " — kho.to_ban_do.xep_dgn +
+ *  quan_tri_ban_do.bang_file) theo ngôn ngữ (#1046 đợt 122): bốn mẫu qua nhanLoiDocTo, khung "tờ {tờ}:"
+ *  giữ nguyên (đợt 121 dịch khung + cột Tờ tóm tắt — gộp cả hai thì nhanLoiFile(nhanLoiFileDgn(v)));
+ *  phần lạ hiện nguyên văn. */
+export function nhanLoiFileDgn(v: string): string {
+  if (!v) return v
+  return v.split(/; (?=tờ \S+: )/).map(phan => {
+    const m = phan.match(/^(tờ \S+: )([\s\S]+)$/)
+    return m ? m[1]! + nhanLoiDocTo(m[2]!) : phan
+  }).join('; ')
 }

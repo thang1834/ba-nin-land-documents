@@ -10,6 +10,7 @@ import type { DuLieuTo, KetQuaTimChu, ToTatCa } from '../chung/ban-do/ban-do-lea
 import type { DichQuyChu, KetQuaLuu, The } from '../chung/ban-do/tu-luu-quy-chu'
 import type { TongQuan } from './tong-quan'
 import { chu, type KhoaChu } from '../../ngon-ngu'
+import { nhanLoiDocTo } from './nhan-loi-to'
 
 export type MotTo = Omit<DuLieuTo, 'ds_to'> & { loi?: string[]; canh_bao?: string[] }
 export type ToTatCaVe = ToTatCa & { loi?: string[] }
@@ -40,11 +41,11 @@ export function nhanCanhBaoTo(cau: string): string {
   return m ? chu('bdo.cb_danh_lai', { to: m[1]!, xa: m[2]!, to_cu: m[3]! }) : cau
 }
 
-/** Lỗi tờ máy chủ dựng (`loi` của tờ: khung "Tờ {tờ} ({bộ}): {lỗi đọc}") → khung theo ngôn ngữ đang chọn,
- *  tên bộ + câu lỗi đọc giữ nguyên; câu lạ hiện nguyên văn. */
+/** Lỗi tờ máy chủ dựng (`loi` của tờ: khung "Tờ {tờ} ({bộ}): {lỗi đọc}") → khung + bốn mẫu câu lỗi đọc tờ
+ *  (nhanLoiDocTo, #1046 đợt 122) theo ngôn ngữ đang chọn, tên bộ giữ nguyên; câu lạ hiện nguyên văn. */
 export function nhanLoiTo(cau: string): string {
   const m = cau.match(/^Tờ (\S+) \((.+)\): ([\s\S]+)$/)
-  return m ? chu('bdo.loi_to', { to: m[1]!, bo: m[2]!, loi: m[3]! }) : cau
+  return m ? chu('bdo.loi_to', { to: m[1]!, bo: m[2]!, loi: nhanLoiDocTo(m[3]!) }) : cau
 }
 
 /** Nhãn tờ máy chủ dựng (`nhan` của tờ: `sheet_label`/`two_level_sheet_label` — "{tờ}", "{tờ} (cả N bộ)",
