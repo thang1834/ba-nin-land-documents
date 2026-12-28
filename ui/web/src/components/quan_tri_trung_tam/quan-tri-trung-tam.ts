@@ -72,6 +72,38 @@ export function nhanDoiTuongNhatKy(ma: string, tenMayChu?: string): string {
   return KHOA_DOI_TUONG_NK[ma] ? chu(KHOA_DOI_TUONG_NK[ma]!) : (tenMayChu ?? ma)
 }
 
+/** Khóa tên trường khung chi tiết nhật ký theo mã cột `cot` (TEN_O của trung_tam/nhat_ky_xem.py — #1046 đợt 105);
+ *  nhãn trùng khóa sẵn có thì dùng lại khóa đó. */
+export const KHOA_TEN_O_NK: Record<string, KhoaChu> = {
+  ma: 'qtnk.o_ma', ma_dong: 'rsgb.cot_id_dong', ma_ho_so: 'qthl.ma_ho_so', ma_to_thua: 'tt.ma_to_thua',
+  trang_thai: 'rsgb.cot_trang_thai', ghi_chu: 'rsbc.cot_ghi_chu', bang: 'std.nhom_bang', tab: 'qc.cot_sheet',
+  phien_ocr_id: 'qtnk.o_phien_ocr_id', phien: 'rsbc.cot_phien', thon: 'cap.thon', ho_ten: 'qtnd.ho_ten',
+  mau: 'nd.mau_don', so_thua: 'tht.so_thua', ngay_luu: 'qtnk.o_ngay_luu', ky_bu_luc: 'qtnk.o_ky_bu_luc',
+  nguon: 'qtnk.nguon', tep_don_id: 'qtnk.o_tep_don_id', tep_cccd_id: 'qtnk.o_tep_cccd_id', tep_chu_ky_id: 'qtnk.o_tep_chu_ky_id',
+  tep_truoc_id: 'qtnk.o_tep_truoc_id', tep_sau_id: 'qtnk.o_tep_sau_id', ten: 'qtti.ten', email: 'qttb.cot_gmail',
+  vai: 'qtnd.vai', khoa: 'qtnd.khoa', loai: 'qttb.cot_loai', so_dong: 'rscp.cot_so_dong',
+  so_ho_so: 'qtnk.o_so_ho_so', ly_do: 'qthl.ly_do', tham_so: 'qtnk.o_tham_so', loi: 'bbd.tt_loi',
+  bao_cao: 'rsbc.cot_bao_cao', thu_tu: 'qtnk.o_thu_tu', to_ban_do: 'qtnk.o_to_ban_do', thon_cu: 'tht.thon_cu',
+  ten_tinh: 'cap.tinh', ten_xa: 'cap.xa', ma_xa: 'qtk.ma_xa', trang: 'dtt.cot_trang',
+  xoay: 'qtnk.o_xoay', goc: 'qtnk.o_goc', cap: 'qtti.cap', ghi_de: 'qtnk.o_ghi_de',
+  them: 'rsgb.cot_them', sua: 'cs.vai_sua', xoa: 'qthl.xoa', don_vi: 'qtnk.o_don_vi',
+  bang_csdl: 'std.nhom_bang', role: 'qtnk.o_role', gia_tri: 'qtnk.o_gia_tri', may: 'qtnk.o_may',
+  so_tep: 'qtnk.o_so_tep', loc: 'rs.bo_loc', _phan_loai: 'qtnk.o__phan_loai', _rel: 'qtnk.o__rel',
+  _issues: 'qtnk.o__issues', _file_gcn: 'qtnk.o__file_gcn', _file_gt: 'qtnk.o__file_gt', _so_trang: 'qtnk.o__so_trang',
+  _yellow: 'qtnk.o__yellow', _khong_cot: 'qtnk.o__khong_cot', anh: 'chup.anh', doc_the: 'qtnk.o_doc_the',
+  dien_thoai: 'tn.tripod_dien_thoai', thay: 'qtnk.o_thay', chup: 'chup.chup', tu_don: 'qtnk.o_tu_don',
+  tep: 'qtnk.o_tep', so_trang: 'pkt.so_trang', giay: 'qtnk.o_giay', md5: 'qtnk.o_md5',
+  so_o: 'qtnk.o_so_o', sao_luu: 'qtnk.o_sao_luu', dot: 'qtnk.o_dot', ghi: 'qtnk.o_ghi',
+  bo_qua: 'qtnk.o_bo_qua',
+}
+/** Tên trường khung chi tiết nhật ký theo ngôn ngữ: mã cột đã biết qua khóa, ô form đơn (`form.…`) qua khóa mẫu,
+ *  cột lạ (cột rà soát / sổ theo dõi máy chủ đã dựng tên) giữ tên máy chủ (không có thì nguyên mã cột). */
+export function nhanTenONhatKy(cot: string, tenMayChu?: string): string {
+  if (KHOA_TEN_O_NK[cot]) return chu(KHOA_TEN_O_NK[cot]!)
+  if (cot.startsWith('form.')) return chu('qtnk.o_form_don', { duong: cot.slice(5).replaceAll('.', ' › ') })
+  return tenMayChu ?? cot
+}
+
 /** "0.2.0" ← 200, "1.2.3" ← 10203 (mã số bản app gửi máy chủ — docs/app-windows.md). */
 export function tenBan(ma: number | null): string {
   if (!ma) return '—'
@@ -124,7 +156,7 @@ export function thamLoc(l: LocNhatKy): Record<string, string | number> {
 export interface DongO { khoa: string; ma: string; viec: string; ten: string; cu: string; moi: string }
 export function dongO(ct: ChiTietNhatKy): DongO[] {
   return ct.dong.flatMap((d, i) => d.o.map(o => ({
-    khoa: `${i}:${o.cot}`, ma: d.ma ?? '', viec: `${KHOA_VIEC_O[d.viec] ? chu(KHOA_VIEC_O[d.viec]) : d.viec} ${d.ten_bang}`, ten: o.ten, cu: o.cu, moi: o.moi })))
+    khoa: `${i}:${o.cot}`, ma: d.ma ?? '', viec: `${KHOA_VIEC_O[d.viec] ? chu(KHOA_VIEC_O[d.viec]) : d.viec} ${nhanDoiTuongNhatKy(d.bang === 'quy_chu_sua' ? 'quy_chu' : d.bang, d.ten_bang)}`, ten: nhanTenONhatKy(o.cot, o.ten), cu: o.cu, moi: o.moi })))
 }
 /** Chỗ đổi giữa giá trị cũ và mới để tô: phần đầu và phần cuối chung (theo ký tự người đọc thấy) để nguyên, `cu` / `moi` là phần giữa đã
  *  đổi. Hai bên giống hệt → cu / moi rỗng. */
