@@ -165,7 +165,7 @@ const KHOA_GT_THEO_COT_NK: Record<string, Record<string, KhoaChu>> = {
   'Đã thu CCCD': { 'Chưa': 'qtnk.gt_chua', 'Đã thu CCCD': 'qtnk.gt_da_thu_cccd' },
   'Đã thu GCN': { 'Chưa': 'qtnk.gt_chua', 'Đã thu GCN': 'td.cot_da_thu_gcn', 'Không áp dụng': 'qtnk.gt_khong_ap_dung' },
 }
-/** Cột đúng/sai máy chủ dựng thành 'có' / 'không' (nhat_ky_xem.chu) — chỉ khớp ở các cột này và ô form đơn,
+/** Cột đúng/sai máy chủ dựng thành 'có' / 'không' (nhat_ky_xem.chu) — chỉ khớp ở các cột này,
  *  chữ người dùng nhập ở cột khác giữ nguyên văn. */
 const COT_BOOL_NK = new Set(['khoa', 'ghi_de', 'them', 'sua', 'xoa', 'doc_the', 'thay', 'chup', 'tu_don', 'anh',
   'rieng', 'tren_may', 'quy_doi_to', 'dia_chi_2_cap'])
@@ -186,7 +186,7 @@ export function nhanGiaTriONhatKy(cot: string, v: string): string {
   const khoa = KHOA_GT_THEO_COT_NK[cot]?.[v] ?? KHOA_GT_THEO_COT_NK[cuoi]?.[v]
     ?? (cuoi === 'cap_tinh' || cuoi === 'cap_xa' ? KHOA_GT_THEO_COT_NK.cap?.[v] : undefined)
   if (khoa) return chu(khoa)
-  if (COT_BOOL_NK.has(cuoi) || cot.startsWith('form.')) {
+  if (COT_BOOL_NK.has(cuoi)) {
     if (v === 'có') return chu('qtnk.gt_co')
     if (v === 'không') return chu('qtnk.gt_khong')
     if (v === 'Có') return chu('qtnk.gt_co_hoa')
