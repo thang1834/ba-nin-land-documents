@@ -14,7 +14,7 @@ import { chu as chuNN } from '../../ngon-ngu'
 import { DONG_GHI_CHU } from '../../gioi-han'
 import { CACH_TU_DONG_BO_DRIVE_MS } from '../../thoi-gian'
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
-import { nhanCauDayDrive, nhanCauHangLoat, nhanLyDoDiff, nhanLyDoHangLoat } from './nhan-the-thua'
+import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from './nhan-the-thua'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
 // chiXem: không có tab Quy chủ (máy chủ trung tâm, người chỉ có quyền xem địa bàn)
@@ -166,7 +166,7 @@ async function xacNhanDayDrive() {
   try {
     kqDongBo.value = await props.dich.dongBoSheet(tdp, 'ghi', diffDongBo.value.ma_ke_hoach)
     diffDongBo.value = null
-    thongBao(kqDongBo.value.cau || chuNN('tt.da_day_drive'))
+    thongBao(nhanCauDayDrive(kqDongBo.value.cau) || chuNN('tt.da_day_drive'))
   } catch (e) {
     loiDongBo.value = e instanceof LoiApi ? e.loi : chuNN('tt.loi_day_drive')
   } finally { dangDongBo.value = false }
@@ -181,7 +181,7 @@ async function tuDongBoDrive(bao = true) {
   dangTuDongBo.value = true
   try {
     const kq = await props.dich.dongBoSheet(tdp, 'tu_dong')
-    if (bao && (kq.da_keo?.length || kq.da_ghi || kq.xung_dot_keo?.length)) thongBao(kq.cau || chuNN('tt.da_dong_bo'))
+    if (bao && (kq.da_keo?.length || kq.da_ghi || kq.xung_dot_keo?.length)) thongBao(nhanCauTheThua(kq.cau) || chuNN('tt.da_dong_bo'))
     if (kq.da_keo?.length && the.value && kq.da_keo.includes(the.value.ma) && props.p)
       void nap(String(props.p.to), props.p.ma_to_thua, props.cach ?? '')
     return kq
@@ -254,7 +254,7 @@ async function chuyenHangLoat() {
   if (moiInLai.value !== GIU) doi.in_lai = moiInLai.value === CHUA ? '' : moiInLai.value
   try {
     kqHangLoat.value = await props.dich.chuyenHangLoat([...chonChu.value], doi)
-    thongBao(kqHangLoat.value.cau, kqHangLoat.value.bo_qua.length ? 'error' : 'success')
+    thongBao(nhanCauHangLoat(kqHangLoat.value.cau), kqHangLoat.value.bo_qua.length ? 'error' : 'success')
     const xong = new Set(kqHangLoat.value.da_chuyen)
     dsChu.value = dsChu.value.map(d => (xong.has(d.ma)
       ? { ...d, ...(doi.trang_thai !== undefined ? { trang_thai_don: doi.trang_thai } : {}),

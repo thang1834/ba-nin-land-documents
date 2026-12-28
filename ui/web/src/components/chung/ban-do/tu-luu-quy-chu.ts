@@ -9,6 +9,7 @@ import { LoiApi } from '../../../api/client'
 import { thongBao } from '../../../api/thong-bao'
 import { chu, type KhoaChu } from '../../../ngon-ngu'
 import type { ThuocTinh } from './ban-do-leaflet'
+import { nhanCauTheThua } from '../nhan-the-thua'
 
 export interface GhiNen { cho: number; dang: string; loi: string; xong_luc: string }
 export interface O { chu: string; ghi_chu: string }
@@ -115,7 +116,7 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
       the.value = kq.the
       napO(gui, kq.the.o)
       canhBao.value = kq.xung_dot.map(cauXungDot)
-      if (kq.cau) thongBao(kq.cau, kq.xung_dot.length ? 'error' : 'success')
+      if (kq.cau) thongBao(nhanCauTheThua(kq.cau), kq.xung_dot.length ? 'error' : 'success')
     } catch (e) {
       if (khoa() !== k) return
       if (e instanceof LoiApi && e.ma === 'du_lieu_doi' && e.than.the) {       // tab / máy khác vừa sửa cùng ô: nạp giá trị mới
@@ -156,7 +157,7 @@ const O_DON_KHOA = ['trang_thai', 'in_lai', 'ghi_chu_don'] as const
         in_lai: oDon.value.in_lai === gui.in_lai ? moi.in_lai : oDon.value.in_lai,
         ghi_chu_don: oDon.value.ghi_chu_don === gui.ghi_chu_don ? moi.ghi_chu_don : oDon.value.ghi_chu_don }
       canhBao.value = kq.xung_dot.map(cauXungDot)
-      if (kq.cau) thongBao(kq.cau, kq.xung_dot.length ? 'error' : 'success')
+      if (kq.cau) thongBao(nhanCauTheThua(kq.cau), kq.xung_dot.length ? 'error' : 'success')
     } catch (e) {
       if (khoa() !== k) return
       if (e instanceof LoiApi && e.ma === 'du_lieu_doi' && e.than.the) {
