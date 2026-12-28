@@ -282,3 +282,15 @@ def test_lookup_formula_not_pointing_to_source_is_warning_only(tmp_path):
     assert len(canh_bao) == 1
     assert (canh_bao[0]['cot'], canh_bao[0]['so'], canh_bao[0]['ma']) == ('Trạng thái', 1, ['328_1'])
     assert canh_bao[0]['giai_thich'] and canh_bao[0]['goi_y']
+
+
+def test_half_broken_parcel_code_row_blocks(tmp_path):
+    """Dòng chỉ có một nửa mã tờ-thửa chặn import (thửa bị bỏ lặng lẽ); dòng ngăn mục vẫn bỏ qua."""
+    broken = _row(328, 9)
+    broken[6] = ''                                   # Số thứ tự thửa đất trống, Số tờ vẫn có
+    p = _make_file(tmp_path, [_row(328, 1), broken])
+    report = validate_sheet(p)
+    assert not report['ok']
+    hong = [x for x in report['loi'] if x['loai'] == 'dong_ma_hong']
+    assert [(x['sheet'], x['so']) for x in hong] == [('Đất NN', 1), ('Chi tiết', 1)]
+    assert all(x['giai_thich'] and x['goi_y'] and x['dong'] for x in hong)
