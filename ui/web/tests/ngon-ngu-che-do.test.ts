@@ -18,6 +18,7 @@ import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDia
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
+import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1058,6 +1059,33 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Split files by village already exist (parcels needing owner assignment only) — rerunning overwrites each village file',
       'Split files by former village already exist — rerunning overwrites each former village file'])
     expect(nhanCanhBaoBuoc1('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('cảnh báo đơn Nhập đơn máy chủ dựng theo ngôn ngữ (#1046 đợt 97)', () => {
+    datNgonNgu('vi')
+    const cau = ['Chưa có chữ ký từ điện thoại — "<Mã> - GCN.pdf" là đơn chưa ký (in ra ký tay, hoặc ký trên điện thoại rồi lưu).',
+      'Chưa có ảnh CCCD — hồ sơ lưu không có "HS1 - GT.pdf", dòng báo cáo thiếu ngày sinh / giới tính (Bước 5 xếp Chưa đạt chuẩn): chụp bằng điện thoại hoặc chọn file ảnh / PDF thẻ ở trên, hoặc lưu rồi bổ sung sau.',
+      'Mới có một mặt thẻ CCCD — nên nạp đủ hai mặt.',
+      'Đơn điện thoại gửi: Lưu thay đổi dựng lại "HS1 - GCN.pdf" từ mẫu (thay bản điện thoại gửi); sau đó điện thoại sửa rồi gửi lại đơn này sẽ bị từ chối, không đè bản sửa ở đây.',
+      'Đơn đã chuyển vào OCR: Lưu thay đổi gỡ kết quả OCR cũ của đơn khỏi phiên (dòng rà soát Loại bỏ) và đưa đơn về Đã lưu — bấm Chuyển vào OCR để OCR lại.',
+      'CCCD: giữ "HS1 - GT.pdf" điện thoại gửi (không có ảnh hai mặt thẻ để nạp vào form); chọn ảnh thẻ mới thì thay.',
+      'CCCD: hai mặt thẻ lấy từ "HS1 - GT.pdf" điện thoại gửi; Lưu thay đổi dựng lại trang CCCD theo mẫu đơn (chọn ảnh thẻ mới thì thay).',
+      'Giấy tờ nộp kèm: trang chỉ có ba dòng — chưa đưa vào form: "Sổ hộ khẩu".',
+      'Mã có hậu tố "(2)" (đơn thứ 2 cùng thửa đầu) — trang chưa giữ được hậu tố này nên Lưu thay đổi sẽ bị từ chối vì trùng mã đơn đầu; sửa đơn này trên điện thoại.']
+    expect(cau.map(nhanCanhBaoDon)).toEqual(cau)
+    expect(nhanCanhBaoDon('cảnh báo mới')).toBe('cảnh báo mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanCanhBaoDon)).toEqual([
+      'No signature from the phone yet — "<Mã> - GCN.pdf" is an unsigned application (print it to sign by hand, or sign on the phone and save).',
+      'No ID card photo yet — the saved record has no "HS1 - GT.pdf", and the report row lacks date of birth / gender (Step 5 marks it Not up to standard): take a photo with the phone or choose an ID card image / PDF file above, or save and add it later.',
+      'Only one side of the ID card so far — add both sides.',
+      'Phone-submitted application: Save changes rebuilds "HS1 - GCN.pdf" from the template (replacing the phone submission); after that, editing and resubmitting this application from the phone will be refused and will not overwrite the edit here.',
+      'Application already moved into OCR: Save changes removes its old OCR result from the session (the review row is Removed) and returns it to Saved — click Move into OCR to OCR it again.',
+      'ID card: keeping the phone-submitted "HS1 - GT.pdf" (no two-sided card photos to load into the form); choosing new card photos replaces it.',
+      'ID card: both card sides come from the phone-submitted "HS1 - GT.pdf"; Save changes rebuilds the ID card page from the application template (choosing new card photos replaces it).',
+      'Attached documents: the page has only three rows — not loaded into the form: "Sổ hộ khẩu".',
+      'Code with suffix "(2)" (application number 2 for the same first parcel) — the page cannot keep this suffix yet, so Save changes will be refused for clashing with the first application code; edit this application on the phone.'])
+    expect(nhanCanhBaoDon('cảnh báo mới')).toBe('cảnh báo mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
