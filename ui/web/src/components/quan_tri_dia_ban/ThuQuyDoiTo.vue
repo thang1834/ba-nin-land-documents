@@ -8,6 +8,7 @@ import { LoiApi } from '../../api/client'
 import { qt } from './nguon'
 import { useHanhDong } from '../../api/hanh-dong'
 import { chu } from '../../ngon-ngu'
+import { nhanLoiThuQuyDoi, nhanLyDoQuyDoiTo } from './quan-tri'
 
 const KHONG_CHON = '__khong__'
 
@@ -31,7 +32,7 @@ const thu = useHanhDong(async () => {
     ketQua.value = await qt.post<{ to: string; ly_do: string }>('/quy-doi-to/thu',
       { to: to.value, xa_cu: xa.value === KHONG_CHON ? '' : xa.value })
   } catch (e) {
-    if (e instanceof LoiApi && e.status === 422) loi.value = e.loi
+    if (e instanceof LoiApi && e.status === 422) loi.value = nhanLoiThuQuyDoi(e.loi)
     else throw e
   }
 })
@@ -49,6 +50,6 @@ const thu = useHanhDong(async () => {
     </div>
     <UAlert v-if="loi" color="error" variant="subtle" :description="loi" />
     <p v-else-if="ketQua?.to" class="text-sm">{{ chu('qtqd.ket_qua') }} <strong>{{ ketQua.to }}</strong></p>
-    <p v-else-if="ketQua" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('qtqd.de_trong', { ly_do: ketQua.ly_do || chu('qtqd.to_khong_phai_so') }) }}</p>
+    <p v-else-if="ketQua" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('qtqd.de_trong', { ly_do: nhanLyDoQuyDoiTo(ketQua.ly_do) || chu('qtqd.to_khong_phai_so') }) }}</p>
   </section>
 </template>

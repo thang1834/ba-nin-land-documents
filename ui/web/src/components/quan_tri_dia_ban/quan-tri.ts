@@ -136,6 +136,27 @@ export function nhanGhiChuThon(v: string | null | undefined): string {
   return v
 }
 
+/** Lý do không quy đổi được tờ máy chủ trả (validate.to_thua_bddc — #1046 đợt 91): mẫu đã biết hiện theo ngôn ngữ,
+ *  tên xã ngoài địa bàn/số tờ/danh sách khả năng giữ nguyên; câu lạ/mới hiện nguyên văn. */
+export function nhanLyDoQuyDoiTo(v: string | null | undefined): string {
+  if (!v) return ''
+  if (v === 'Địa bàn chưa có bảng quy đổi tờ: điền tay V theo bản đồ địa chính') return chu('qtqd.ly_chua_bang')
+  let m = v.match(/^(.+): không quy đổi tờ (\d+) — điền tay V nếu thửa thuộc địa bàn$/)
+  if (m) return chu('qtqd.ly_ngoai', { ngoai: m[1]!, to: m[2]! })
+  m = v.match(/^Không rõ xã cũ trong địa chỉ thửa trên GCN để quy đổi tờ (\d+) \(có thể là (.+)\): điền tay V theo bản đồ địa chính$/)
+  if (m) return chu('qtqd.ly_khong_ro_xa', { to: m[1]!, cac: m[2]! })
+  m = v.match(/^Tờ (\d+) trên GCN ngoài bảng quy đổi tờ: điền tay V theo bản đồ địa chính$/)
+  if (m) return chu('qtqd.ly_ngoai_bang', { to: m[1]! })
+  return v
+}
+
+/** Lỗi 422 khung Thử quy đổi tờ máy chủ trả (routers/quan_tri_dia_ban.thu_quy_doi_to — #1046 đợt 91). */
+export function nhanLoiThuQuyDoi(v: string | null | undefined): string {
+  if (!v) return ''
+  if (v === 'Gõ số tờ ghi trên GCN (chỉ chữ số).') return chu('qtqd.loi_go_so')
+  return v
+}
+
 /** Đường dẫn của một mục (13/11/2026, người dùng: "lẽ ra phải kiểu /quan_tri/tinh chứ"): Tổng quan là /quan_tri, mục khác /quan_tri/<mục>. */
 export function duongMuc(m: MaMuc): string {
   return m === 'tong_quan' ? '/quan_tri' : `/quan_tri/${m}`

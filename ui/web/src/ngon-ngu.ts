@@ -1064,7 +1064,7 @@ const CHU_VI = {
   'qttq.con_thieu': 'Còn {so} mục chưa khai',
   'qttq.du_khai_bao': 'Đủ khai báo',
   'qttq.chua_co_dia_ban': 'Chưa có địa bàn nào',
-  // Quản trị địa bàn — Thử quy đổi tờ (ThuQuyDoiTo.vue; lý do máy chủ trả giữ nguyên)
+  // Quản trị địa bàn — Thử quy đổi tờ (ThuQuyDoiTo.vue; lý do/lỗi máy chủ qua nhanLyDoQuyDoiTo/nhanLoiThuQuyDoi #1046 đợt 91)
   'qtqd.tieu_de': 'Thử quy đổi tờ',
   'qtqd.theo_dia_chi': '— theo địa chỉ trên GCN —',
   'qtqd.to_tren_gcn': 'Tờ ghi trên GCN',
@@ -1073,6 +1073,11 @@ const CHU_VI = {
   'qtqd.ket_qua': 'Tờ bản đồ địa chính:',
   'qtqd.de_trong': 'Để trống — {ly_do}',
   'qtqd.to_khong_phai_so': 'tờ không phải số',
+  'qtqd.ly_chua_bang': 'Địa bàn chưa có bảng quy đổi tờ: điền tay V theo bản đồ địa chính',
+  'qtqd.ly_ngoai': '{ngoai}: không quy đổi tờ {to} — điền tay V nếu thửa thuộc địa bàn',
+  'qtqd.ly_khong_ro_xa': 'Không rõ xã cũ trong địa chỉ thửa trên GCN để quy đổi tờ {to} (có thể là {cac}): điền tay V theo bản đồ địa chính',
+  'qtqd.ly_ngoai_bang': 'Tờ {to} trên GCN ngoài bảng quy đổi tờ: điền tay V theo bản đồ địa chính',
+  'qtqd.loi_go_so': 'Gõ số tờ ghi trên GCN (chỉ chữ số).',
   // thanh bên Quản trị (ThanhBenQuanTri.vue + tên mục/nhóm menu quan-tri.ts MUC + trang quan_tri.vue)
   'qtb.quan_tri': 'Quản trị',
   'qtb.quan_tri_vien': 'Bá Nin · quản trị viên',
@@ -4572,6 +4577,11 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qtqd.ket_qua': 'Cadastral map sheet:',
   'qtqd.de_trong': 'Left blank — {ly_do}',
   'qtqd.to_khong_phai_so': 'the sheet is not a number',
+  'qtqd.ly_chua_bang': 'This locality has no sheet conversion table yet: fill in V by hand from the cadastral map',
+  'qtqd.ly_ngoai': '{ngoai}: sheet {to} is not converted — fill in V by hand if the parcel belongs to this locality',
+  'qtqd.ly_khong_ro_xa': 'The former commune in the parcel address on the certificate is unclear, so sheet {to} cannot be converted (it could be {cac}): fill in V by hand from the cadastral map',
+  'qtqd.ly_ngoai_bang': 'Sheet {to} on the certificate is outside the sheet conversion table: fill in V by hand from the cadastral map',
+  'qtqd.loi_go_so': 'Type the sheet number on the certificate (digits only).',
   'qtb.quan_tri': 'Admin',
   'qtb.quan_tri_vien': 'Bá Nin · administrator',
   'qtb.dang_chay': 'Running: {viec}',
