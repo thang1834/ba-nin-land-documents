@@ -77,7 +77,7 @@ PROMPT_DONG = (
 
 
 class LoiPhieu(ValueError):
-    """Lỗi có câu tiếng Việt cho người dùng; ma / trang_thai: mã lỗi và mã HTTP của trả lời (tệp không phải ảnh / PDF → 415, quá lớn →
+    """Lỗi có câu tiếng Việt cho người dùng; thuộc tính ma / trang_thai: mã lỗi và mã HTTP của trả lời (tệp không phải ảnh / PDF → 415, quá lớn →
     413, quá nhiều trang / không đọc được bằng cách nào → 422)."""
 
     def __init__(self, message, code='khong_doc_duoc', status=422):
@@ -93,10 +93,12 @@ def so_dong(page_count):
     return SO_DONG_TRANG_DAU + SO_DONG_TRANG_SAU * (max(1, page_count) - 1)
 
 
-def _doan(parent, text='', bold=False, italic=False, size=CO_CHU, alignment=None, before=0, after=4, page_break=False):
+def _doan(parent, text='', bold=False, italic=False, size=CO_CHU, alignment=None, space_before=0, space_after=4, page_break=False):
     paragraph = parent.add_paragraph()
     paragraph_format = paragraph.paragraph_format
-    paragraph_format.alignment, paragraph_format.space_before, paragraph_format.space_after, paragraph_format.line_spacing = alignment, Pt(before), Pt(after), 1.0
+    paragraph_format.alignment = alignment
+    paragraph_format.space_before, paragraph_format.space_after = Pt(space_before), Pt(space_after)
+    paragraph_format.line_spacing = 1.0
     paragraph_format.page_break_before = page_break or None
     run = paragraph.add_run(text or ' ')
     run.bold, run.italic, run.font.size = bold or None, italic or None, Pt(size)
@@ -107,17 +109,17 @@ def _o(cell, text, bold=False, alignment=WD_ALIGN_PARAGRAPH.CENTER, size=CO_CHU,
     """Ghi một ô: bỏ đoạn trống sẵn, một đoạn có khoảng trên / dưới `padding` pt (form_html dựng bề cao dòng từ đây — không đọc trHeight)."""
     first = cell.paragraphs[0]
     first._p.getparent().remove(first._p)
-    _doan(cell, text, bold=bold, size=size, alignment=alignment, before=padding, after=padding)
+    _doan(cell, text, bold=bold, size=size, alignment=alignment, space_before=padding, space_after=padding)
     cell_props = cell._tc.get_or_add_tcPr()
-    valign = OxmlElement('w:vAlign')
-    valign.set(qn('w:val'), 'center')
-    cell_props.append(valign)
+    vertical_align = OxmlElement('w:vAlign')
+    vertical_align.set(qn('w:val'), 'center')
+    cell_props.append(vertical_align)
 
 
-def _bang(doc, start, end):
+def _bang(document, start, end):
     """Bảng một trang: tiêu đề cột + các dòng STT start..end (in sẵn số)."""
-    table = doc.add_table(rows=1 + end - start + 1, cols=len(COT))
-    table.style = doc.styles['Table Grid']
+    table = document.add_table(rows=1 + end - start + 1, cols=len(COT))
+    table.style = document.styles['Table Grid']
     table.autofit = False
     for column, width in zip(table.columns, RONG_MM):
         column.width = Mm(width)
@@ -145,14 +147,14 @@ def tao_phieu(owner_name='', page_count=SO_TRANG_MAC_DINH):
     style.font.name, style.font.size = 'Times New Roman', Pt(CO_CHU)
     style.element.get_or_add_rPr().get_or_add_rFonts().set(qn('w:eastAsia'), 'Times New Roman')
     center = WD_ALIGN_PARAGRAPH.CENTER
-    _doan(doc, TIEU_DE, bold=True, size=18, alignment=center, after=10)
-    _doan(doc, f'Họ và tên: {name or CHO_TEN}', bold=bool(name), after=6)
-    _doan(doc, LOI_DAN, italic=True, size=11, after=8)
+    _doan(doc, TIEU_DE, bold=True, size=18, alignment=center, space_after=10)
+    _doan(doc, f'Họ và tên: {name or CHO_TEN}', bold=bool(name), space_after=6)
+    _doan(doc, LOI_DAN, italic=True, size=11, space_after=8)
     _bang(doc, 1, SO_DONG_TRANG_DAU)
     start = SO_DONG_TRANG_DAU + 1
     for page in range(2, page_count + 1):
-        _doan(doc, f'{TIEU_DE} (tiếp theo — trang {page}/{page_count})' + (f' — {name}' if name else ''), bold=True, size=12, alignment=center,
-              after=8, page_break=True)
+        _doan(doc, f'{TIEU_DE} (tiếp theo — trang {page}/{page_count})' + (f' — {name}' if name else ''), bold=True, size=12,
+              alignment=center, space_after=8, page_break=True)
         _bang(doc, start, start + SO_DONG_TRANG_SAU - 1)
         start += SO_DONG_TRANG_SAU
     return doc
@@ -225,26 +227,26 @@ def _tidy_number(value):
 def _make_row(page, stt, sheet, parcel, suspect=()):
     raw = {'to': _raw(sheet), 'thua': _raw(parcel)}
     sheet, parcel = _tidy_number(sheet), _tidy_number(parcel)
-    suspect = {field for field in suspect if field in ('to', 'thua')}
-    suspect |= {field for field, value in (('to', sheet), ('thua', parcel)) if not _VALID_NUMBER_RE.match(value)}
+    suspect = {column for column in suspect if column in ('to', 'thua')}
+    suspect |= {column for column, value in (('to', sheet), ('thua', parcel)) if not _VALID_NUMBER_RE.match(value)}
     # dấu bị bỏ ngoài dấu chấm / phẩy cuối ("-5", "|12", "12;"): chữ còn lại có thể không đúng ý người viết → tô cho người nhập soát
-    suspect |= {field for field, value in (('to', sheet), ('thua', parcel)) if raw[field].rstrip('.,') != value}
+    suspect |= {column for column, value in (('to', sheet), ('thua', parcel)) if raw[column].rstrip('.,') != value}
     return {'trang': page, 'stt': stt, 'to': sheet, 'thua': parcel, 'nghi': sorted(suspect)}
 
 
 def doc_json(text, page=1):
     """Trả lời của model → các dòng. Không phải mảng JSON đúng dạng → None (nơi gọi đọc lại bằng RapidOCR)."""
-    cleaned = re.sub(r'^```(?:json)?|```$', '', str(text or '').strip(), flags=re.M).strip()
-    start, end = cleaned.find('['), cleaned.rfind(']')
+    body = re.sub(r'^```(?:json)?|```$', '', str(text or '').strip(), flags=re.M).strip()
+    start, end = body.find('['), body.rfind(']')
     if start < 0 or end < start:
         return None
     try:
-        items = json.loads(cleaned[start:end + 1])
+        items = json.loads(body[start:end + 1])
     except ValueError:
         return None
     if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
         return None
-    rows = []
+    out = []
     for item in items:
         sheet, parcel = item.get('to'), item.get('thua')
         if not all(value is None or isinstance(value, (str, int, float)) for value in (sheet, parcel)):
@@ -254,24 +256,25 @@ def doc_json(text, page=1):
         stt = item.get('stt')
         stt = int(stt) if isinstance(stt, int) or (isinstance(stt, str) and stt.strip().isdigit()) else None
         suspect = item.get('khong_chac') or []
-        rows.append(_make_row(page, stt, sheet, parcel, suspect if isinstance(suspect, list) else []))
-    return rows
+        out.append(_make_row(page, stt, sheet, parcel, suspect if isinstance(suspect, list) else []))
+    return out
 
 
 def doc_json_dong(text, page, stt):
     """Trả lời của model cho một dòng cắt (PROMPT_DONG) → dòng, hoặc None (sai dạng / model thấy cả hai ô trống)."""
-    cleaned = re.sub(r'^```(?:json)?|```$', '', str(text or '').strip(), flags=re.M).strip()
-    start, end = cleaned.find('{'), cleaned.rfind('}')
+    body = re.sub(r'^```(?:json)?|```$', '', str(text or '').strip(), flags=re.M).strip()
+    start, end = body.find('{'), body.rfind('}')
     if start < 0 or end < start:
         return None
     try:
-        item = json.loads(cleaned[start:end + 1])
+        item = json.loads(body[start:end + 1])
     except ValueError:
         return None
     if not isinstance(item, dict):
         return None
     sheet, parcel = item.get('to'), item.get('thua')
-    if not all(value is None or isinstance(value, (str, int, float)) for value in (sheet, parcel)) or (not _tidy_number(sheet) and not _tidy_number(parcel)):
+    if not all(value is None or isinstance(value, (str, int, float)) for value in (sheet, parcel)) \
+            or (not _tidy_number(sheet) and not _tidy_number(parcel)):
         return None
     suspect = item.get('khong_chac') or []
     return _make_row(page, stt, sheet, parcel, suspect if isinstance(suspect, list) else [])
@@ -301,10 +304,10 @@ def _goi_llm(image, prompt):
 
 def _crop_row(image, layout, stt):
     """Ảnh cắt một dòng (hai ô Tờ + Thửa, chừa mép) theo hình bảng RapidOCR tìm được; dòng thấp thì phóng 2 × cho model dễ đọc."""
-    image_width, image_height = image.size
-    center_y, height = layout['y'][stt], layout['cao']
-    box = (max(0, int((layout['trai'] - 0.01) * image_width)), max(0, int((center_y - height * 0.7) * image_height)),
-           min(image_width, int((layout['phai'] + 0.01) * image_width) + 1), min(image_height, int((center_y + height * 0.7) * image_height) + 1))
+    width, height = image.size
+    row_y, row_height = layout['y'][stt], layout['cao']
+    box = (max(0, int((layout['trai'] - 0.01) * width)), max(0, int((row_y - row_height * 0.7) * height)),
+           min(width, int((layout['phai'] + 0.01) * width) + 1), min(height, int((row_y + row_height * 0.7) * height) + 1))
     cropped = image.crop(box)
     if cropped.height < 80:
         cropped = cropped.resize((cropped.width * 2, cropped.height * 2))
@@ -321,71 +324,78 @@ _SHEET_RE = re.compile(r'(so )?t[o0]')                   # "Tờ" sau khi bỏ d
 _PARCEL_RE = re.compile(r'(so )?th\w{0,3}')              # "Thửa": RapidOCR hay rơi chữ có dấu — "Thra", "Tha", "Thua"
 
 
-def dong_tu_khung(frames, page=1):
+def dong_tu_khung(boxes, page=1):
     """Các khung chữ RapidOCR của một trang ([chữ, x0, y0, x1, y1, điểm], tọa độ 0–1) → các dòng. Cột theo khung tiêu đề "Tờ" và
     "Thửa" cùng hàng với "STT" (hai cột rộng bằng nhau, liền nhau; thấy STT mà thiếu một trong hai thì suy theo bề rộng cột đã in —
     RONG_MM); dòng theo số STT in sẵn ở bên trái cột Tờ. Không thấy tiêu đề → []."""
-    return doc_khung(frames, page)[0]
+    return doc_khung(boxes, page)[0]
 
 
-def doc_khung(frames, page=1):
+def doc_khung(boxes, page=1):
     """Như dong_tu_khung, kèm hình bảng để cắt dòng gửi model: (các dòng, {trai, phai — mép cột Tờ / Thửa, y: {stt: tâm dòng}, cao}
     — tọa độ 0–1); không thấy bảng → ([], None). Chữ nằm giữa hai dòng (lệch tâm dòng 0,6–1 chiều cao dòng — viết tràn dòng) vào dòng
     gần nhất và đánh dấu ô đó không chắc; xa hơn thì bỏ như trước."""
-    center = lambda frame: ((frame[1] + frame[3]) / 2, (frame[2] + frame[4]) / 2)  # noqa: E731
-    stt_frame = next((frame for frame in frames if _fold_text(frame[0]) == 'stt'), None)
-    same_row = (lambda frame: abs(center(frame)[1] - center(stt_frame)[1]) < max(stt_frame[4] - stt_frame[2], 0.005)) if stt_frame else (lambda frame: True)
+    center = lambda box: ((box[1] + box[3]) / 2, (box[2] + box[4]) / 2)  # noqa: E731
+    stt_box = next((box for box in boxes if _fold_text(box[0]) == 'stt'), None)
+    same_row = (lambda box: abs(center(box)[1] - center(stt_box)[1]) < max(stt_box[4] - stt_box[2], 0.005)) \
+        if stt_box else (lambda box: True)
     headers = {}
-    for frame in frames:
-        folded = _fold_text(frame[0])
-        if not same_row(frame):
+    for box in boxes:
+        folded = _fold_text(box[0])
+        if not same_row(box):
             continue
         if _SHEET_RE.fullmatch(folded) and 'to' not in headers:
-            headers['to'] = frame
+            headers['to'] = box
         elif _PARCEL_RE.fullmatch(folded) and 'thua' not in headers:
-            headers['thua'] = frame
-    center_x = {field: center(frame)[0] for field, frame in headers.items()}
-    if stt_frame and len(center_x) == 1:
+            headers['thua'] = box
+    centers_x = {column: center(box)[0] for column, box in headers.items()}
+    if stt_box and len(centers_x) == 1:
         # tâm cột theo mm từ mép trái bảng: STT 7, Tờ 14 + 15, Thửa 14 + 30 + 15
         centers_mm = {'stt': RONG_MM[0] / 2, 'to': RONG_MM[0] + RONG_MM[1] / 2, 'thua': RONG_MM[0] + RONG_MM[1] + RONG_MM[2] / 2}
-        (known_column, known_x), stt_x = next(iter(center_x.items())), center(stt_frame)[0]
-        scale = (known_x - stt_x) / (centers_mm[known_column] - centers_mm['stt'])
-        missing = 'thua' if known_column == 'to' else 'to'
-        center_x[missing] = stt_x + scale * (centers_mm[missing] - centers_mm['stt'])
-    if len(center_x) < 2:
+        (column, column_x), stt_x = next(iter(centers_x.items())), center(stt_box)[0]
+        scale = (column_x - stt_x) / (centers_mm[column] - centers_mm['stt'])
+        missing = 'thua' if column == 'to' else 'to'
+        centers_x[missing] = stt_x + scale * (centers_mm[missing] - centers_mm['stt'])
+    if len(centers_x) < 2:
         return [], None
-    sheet_x, parcel_x = center_x['to'], center_x['thua']
+    sheet_x, parcel_x = centers_x['to'], centers_x['thua']
     half = abs(parcel_x - sheet_x) / 2
     if half < 0.01:
         return [], None
-    top = max([frame[4] for frame in headers.values()] + ([stt_frame[4]] if stt_frame else []))
+    top = max([box[4] for box in headers.values()] + ([stt_box[4]] if stt_box else []))
     sheet_left, mid, parcel_right = sheet_x - half, (sheet_x + parcel_x) / 2, parcel_x + half
-    marks = sorted((center(frame)[1], int(frame[0])) for frame in frames
-                 if frame[0].strip().isdigit() and center(frame)[1] > top and center(frame)[0] < sheet_left and len(frame[0].strip()) <= 3)
+    marks = sorted((center(box)[1], int(box[0])) for box in boxes
+                   if box[0].strip().isdigit() and center(box)[1] > top and center(box)[0] < sheet_left
+                   and len(box[0].strip()) <= 3)
     if not marks:
         return [], None
-    steps = sorted(second[0] - first[0] for first, second in zip(marks, marks[1:]))
-    height = steps[len(steps) // 2] if steps else 0.04
+    steps = sorted(next_mark[0] - mark[0] for mark, next_mark in zip(marks, marks[1:]))
+    row_height = steps[len(steps) // 2] if steps else 0.04
     cells, offset = {}, set()
-    for frame in frames:
-        frame_x, frame_y = center(frame)
-        if frame_y <= top or not sheet_left <= frame_x <= parcel_right:
+    for box in boxes:
+        center_x, center_y = center(box)
+        if center_y <= top or not sheet_left <= center_x <= parcel_right:
             continue
-        nearest = min(marks, key=lambda mark: abs(mark[0] - frame_y))
-        if abs(nearest[0] - frame_y) > height:
+        nearest = min(marks, key=lambda mark: abs(mark[0] - center_y))
+        if abs(nearest[0] - center_y) > row_height:
             continue
-        column = 'to' if frame_x < mid else 'thua'
-        if abs(nearest[0] - frame_y) > height * 0.6:
+        column = 'to' if center_x < mid else 'thua'
+        if abs(nearest[0] - center_y) > row_height * 0.6:
             offset.add((nearest[1], column))
-        cells.setdefault((nearest[1], column), []).append((frame_x, frame[0], float(frame[5])))
-    rows = []
+        cells.setdefault((nearest[1], column), []).append((center_x, box[0], float(box[5])))
+    out = []
     for _, stt in marks:
-        sheet_parts, parcel_parts = sorted(cells.get((stt, 'to'), [])), sorted(cells.get((stt, 'thua'), []))
-        if not sheet_parts and not parcel_parts:
+        sheet_items = sorted(cells.get((stt, 'to'), []))
+        parcel_items = sorted(cells.get((stt, 'thua'), []))
+        if not sheet_items and not parcel_items:
             continue
-        suspect_cols = {field for field, parts in (('to', sheet_parts), ('thua', parcel_parts)) if not parts or min(score for _, _, score in parts) < DIEM_CHAC or (stt, field) in offset}
-        rows.append(_make_row(page, stt, ''.join(text for _, text, _ in sheet_parts), ''.join(text for _, text, _ in parcel_parts), suspect_cols))
-    return rows, {'trai': sheet_left, 'phai': parcel_right, 'y': {row_stt: center_y for center_y, row_stt in marks}, 'cao': height}
+        suspect_cols = {column for column, items in (('to', sheet_items), ('thua', parcel_items))
+                        if not items or min(score for _, _, score in items) < DIEM_CHAC or (stt, column) in offset}
+        out.append(_make_row(page, stt, ''.join(text for _, text, _ in sheet_items),
+                             ''.join(text for _, text, _ in parcel_items), suspect_cols))
+    layout = {'trai': sheet_left, 'phai': parcel_right,
+              'y': {row_stt: mark_y for mark_y, row_stt in marks}, 'cao': row_height}
+    return out, layout
 
 
 def _read_rapidocr(image, page):
@@ -397,37 +407,37 @@ def _merge(rapid_rows, llm_rows):
     """Kết quả RapidOCR + kết quả model cả trang: dòng RapidOCR đọc chắc giữ nguyên; dòng không chắc lấy của model (cùng STT, model có
     đọc); dòng chỉ model thấy (RapidOCR không thấy chữ) thêm vào. Xếp theo STT."""
     by_stt = {row['stt']: row for row in llm_rows if row['stt'] is not None}
-    rows = [by_stt.get(row['stt'], row) if row['nghi'] else row for row in rapid_rows]
+    out = [by_stt.get(row['stt'], row) if row['nghi'] else row for row in rapid_rows]
     rapid_stts = {row['stt'] for row in rapid_rows}
-    rows += [row for row in llm_rows if row['stt'] is None or row['stt'] not in rapid_stts]
-    return sorted(rows, key=lambda row: (row['stt'] is None, row['stt'] or 0))
+    out += [row for row in llm_rows if row['stt'] is None or row['stt'] not in rapid_stts]
+    return sorted(out, key=lambda row: (row['stt'] is None, row['stt'] or 0))
 
 
-def doc_tep(uploads):
+def doc_tep(files):
     """Các tệp tải lên (đối tượng có .read) → list bytes, đọc tới TEP_TOI_DA + 1 byte cho CẢ lần (không phải mỗi tệp — máy chủ trung tâm
     nhận thân tới 300 MB) và tối đa SO_ANH_TOI_DA + 1 tệp; quá thì doc_phieu báo 413 / quá nhiều trang."""
-    files, remaining = [], TEP_TOI_DA + 1
-    for upload in uploads[:SO_ANH_TOI_DA + 1]:
+    out, remaining = [], TEP_TOI_DA + 1
+    for upload in files[:SO_ANH_TOI_DA + 1]:
         chunk = upload.read(remaining)
-        files.append(chunk)
+        out.append(chunk)
         remaining -= len(chunk)
         if remaining <= 0:
             break
-    return files
+    return out
 
 
-def doc_phieu(uploads, decoder=None):
+def doc_phieu(file_bytes, decoder=None):
     """Các tệp ảnh / PDF phiếu đã ghi (list bytes — một lần tải lên) → {dong: [{trang, stt, to, thua, nghi}], nguon: 'llm' | 'rapidocr' |
     'ca_hai', canh_bao: [câu], so_trang}; trang đánh số nối tiếp qua các tệp. Từng trang: RapidOCR trước, dòng không chắc (hay cả trang
     khi không chắc nhiều / RapidOCR không thấy gì) mới nhờ model OCR — xem đầu file. Chưa chọn tệp / quá lớn / quá SO_ANH_TOI_DA trang /
     không cách nào đọc được (máy không có RapidOCR và model không trả lời) → LoiPhieu. decoder: hàm thay anh_trang (máy chủ trung tâm giải mã
     PDF trong tiến trình con — trung_tam/giai_ma.anh_trang_phieu)."""
-    if not uploads:
+    if not file_bytes:
         raise LoiPhieu('Chưa chọn ảnh phiếu.', 'du_lieu_sai')
-    if sum(len(data) for data in uploads) > TEP_TOI_DA:
+    if sum(len(data) for data in file_bytes) > TEP_TOI_DA:
         raise LoiPhieu(f'Ảnh quá lớn (tối đa {TEP_TOI_DA // 1024 ** 2} MB mỗi lần đọc).', 'anh_qua_lon', 413)
     images = []
-    for data in uploads:
+    for data in file_bytes:
         images += (decoder or anh_trang)(data)
         if len(images) > SO_ANH_TOI_DA:
             raise LoiPhieu(CAU_NHIEU_TRANG, 'qua_nhieu_trang')
@@ -446,11 +456,11 @@ def doc_phieu(uploads, decoder=None):
         text, answered = _goi_llm(image, prompt)
         llm_state['available'] = llm_state['available'] and answered
         return text
-    for page, image in enumerate(images, 1):
+    for page_number, image in enumerate(images, 1):
         result, layout, rapid_failed = [], None, False
         if has_rapid:
             try:
-                result, layout = _read_rapidocr(image, page)
+                result, layout = _read_rapidocr(image, page_number)
             except Exception:  # noqa: BLE001 — model RapidOCR lỗi: nhờ model OCR cả trang, không có thì báo câu
                 if not llm_state['available']:
                     raise LoiPhieu('Không đọc được phiếu bằng RapidOCR — thử lại, hoặc gõ tay Tờ / Thửa.') from None
@@ -465,7 +475,7 @@ def doc_phieu(uploads, decoder=None):
             replacements = {}
             for row in suspect:
                 text = ask(_crop_row(image, layout, row['stt']), PROMPT_DONG)
-                replacement = doc_json_dong(text, page, row['stt']) if text else None
+                replacement = doc_json_dong(text, page_number, row['stt']) if text else None
                 if replacement is None:
                     still_suspect = True
                 else:
@@ -474,8 +484,8 @@ def doc_phieu(uploads, decoder=None):
                 sources.add('llm')
             rows += [replacements.get(row['stt'], row) for row in result]
             continue
-        text = ask(image, PROMPT)                  # cả trang một lần: nhiều dòng không chắc, hay RapidOCR không thấy bảng / dòng nào
-        llm_rows = doc_json(text, page) if text else None
+        text = ask(image, PROMPT)               # cả trang một lần: nhiều dòng không chắc, hay RapidOCR không thấy bảng / dòng nào
+        llm_rows = doc_json(text, page_number) if text else None
         if llm_rows is None:
             # trang không có kết quả RapidOCR (chưa cài / lỗi) mà model không đọc được (không trả lời, chưa cấu hình, trả lời sai dạng):
             # báo lỗi — trả 0 dòng thì người dùng tưởng phiếu trắng (27/11/2026, góp ý rà soát #772)
