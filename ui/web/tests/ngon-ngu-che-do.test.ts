@@ -17,7 +17,7 @@ import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoi
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
-import { nhanCauChuaMayTho, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
+import { nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1018,6 +1018,19 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       '12 parcels on collected records could not be assigned a village (map sheet not assigned to a village, OCR session has no village name) — not counted in the report',
       'Handover log so_ban_giao.xlsx is missing the Record code / Report columns — take the copy in the area’s ban_giao/sao_luu/ — the Handed over to VPĐK column is not auto-counted this run'])
     expect(nhanCauBaoCaoNgay('câu mới')).toBe('câu mới')
+  })
+
+  it('lý do bỏ qua file trong ZIP hồ sơ quét theo ngôn ngữ (#1046 đợt 93)', () => {
+    datNgonNgu('vi')
+    const lyDo = ['ZIP nằm trong ZIP không được mở — giải nén ra rồi tải lại', 'không phải PDF / ảnh', 'lớn hơn 60 MB',
+      'đường dẫn không hợp lệ', 'tổng dung lượng giải nén của ZIP vượt trần']
+    expect(lyDo.map(nhanLyDoBoQuaZip)).toEqual(lyDo)
+    expect(nhanLyDoBoQuaZip('lý do mới')).toBe('lý do mới')
+    datNgonNgu('en')
+    expect(lyDo.map(nhanLyDoBoQuaZip)).toEqual([
+      'a ZIP inside a ZIP is not opened — extract it and upload again', 'not a PDF / image', 'larger than 60 MB',
+      'invalid path', 'the ZIP total extracted size exceeds the limit'])
+    expect(nhanLyDoBoQuaZip('lý do mới')).toBe('lý do mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
