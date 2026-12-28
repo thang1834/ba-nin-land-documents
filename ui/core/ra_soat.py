@@ -34,31 +34,31 @@ HUONG_DAN_NGAN = '''| Phím (ngoài ảnh) | |
 
 
 @loi_rust.chon('doc_ngay')
-def doc_ngay(s, nam=False):
+def doc_ngay(text, year_only=False):
     """Ô ngày (D, J) gõ / dán dạng chữ → date; trống → None. Nhận dd/mm/yyyy (dấu / - . hoặc khoảng trắng, ngày tháng một chữ số),
     ddmmyyyy, yyyy-mm-dd (kèm giờ "00:00:00" khi chép từ Excel), "ngày d tháng m năm yyyy"; mọi năm 1800–2100 (st.date_input cũ chỉ
-    cho ±10 năm quanh giá trị). nam=True (ô J): nhận cả năm sinh trơn "1965" → chuỗi năm (GCN chỉ ghi năm sinh, chốt 03/11/2026).
+    cho ±10 năm quanh giá trị). year_only=True (ô J): nhận cả năm sinh trơn "1965" → chuỗi năm (GCN chỉ ghi năm sinh, chốt 03/11/2026).
     Sai → ValueError có câu báo. Các cách viết này phải khớp hàm dán ngày ô J của SPA (ui/web/src/components/ra_soat_ocr/ra-soat.ts)."""
-    s = unicodedata.normalize('NFC', str(s or '')).strip()
-    if not s:
+    text = unicodedata.normalize('NFC', str(text or '')).strip()
+    if not text:
         return None
-    if nam and review.nam_sinh(s):
-        return s
-    if m := re.fullmatch(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?', s):
-        year, month, day = map(int, m.groups())
-    elif m := (re.fullmatch(r'(\d{1,2})\s*[-/.\s]\s*(\d{1,2})\s*[-/.\s]\s*(\d{4})', s) or re.fullmatch(r'(\d{2})(\d{2})(\d{4})', s)
-               or re.fullmatch(r'ng[àa]y\s*(\d{1,2})\s*th[áa]ng\s*(\d{1,2})\s*n[ăa]m\s*(\d{4})', s, re.IGNORECASE)):
-        day, month, year = map(int, m.groups())
-    elif nam:
-        raise ValueError(f'"{s}" không phải ngày đầy đủ dd/mm/yyyy hay năm sinh yyyy')
+    if year_only and review.nam_sinh(text):
+        return text
+    if match := re.fullmatch(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?', text):
+        year, month, day = map(int, match.groups())
+    elif match := (re.fullmatch(r'(\d{1,2})\s*[-/.\s]\s*(\d{1,2})\s*[-/.\s]\s*(\d{4})', text) or re.fullmatch(r'(\d{2})(\d{2})(\d{4})', text)
+               or re.fullmatch(r'ng[àa]y\s*(\d{1,2})\s*th[áa]ng\s*(\d{1,2})\s*n[ăa]m\s*(\d{4})', text, re.IGNORECASE)):
+        day, month, year = map(int, match.groups())
+    elif year_only:
+        raise ValueError(f'"{text}" không phải ngày đầy đủ dd/mm/yyyy hay năm sinh yyyy')
     else:
-        raise ValueError(f'"{s}" không phải ngày đầy đủ dd/mm/yyyy')
+        raise ValueError(f'"{text}" không phải ngày đầy đủ dd/mm/yyyy')
     try:
         if not 1800 <= year <= 2100:
             raise ValueError
         return date(year, month, day)
     except ValueError:
-        raise ValueError(f'"{s}" không phải ngày có thật (dd/mm/yyyy)') from None
+        raise ValueError(f'"{text}" không phải ngày có thật (dd/mm/yyyy)') from None
 
 
 NGAY_MIN, NGAY_MAX = date(1800, 1, 1), date(2100, 12, 31)      # ô lịch D: mọi năm như doc_ngay (mặc định date_input chỉ ±10 năm)
@@ -68,67 +68,67 @@ NGAY_MIN, NGAY_MAX = date(1800, 1, 1), date(2100, 12, 31)      # ô lịch D: m�
 COT_NGAY_SINH = 'J'
 
 
-def ngay_sinh_tu_o(s, goc):
-    """Ô J gõ / dán tự do → giá trị ghi bảng, không bao giờ báo lỗi: chữ như lúc hiện (gia_tri_widget) → goc (không đổi); trống → None;
+def ngay_sinh_tu_o(text, original):
+    """Ô J gõ / dán tự do → giá trị ghi bảng, không bao giờ báo lỗi: chữ như lúc hiện (gia_tri_widget) → original (không đổi); trống → None;
     ngày đủ ở mọi cách viết doc_ngay nhận → date (form hiện lại dd/mm/yyyy); năm trơn → 'yyyy'; chữ khác → giữ nguyên như gõ (NFC) —
     Bước 5 tính J chưa đủ ngày như năm trơn."""
-    s = unicodedata.normalize('NFC', str(s or '')).strip()
-    if s == gia_tri_widget(COT_NGAY_SINH, goc):
-        return goc
+    text = unicodedata.normalize('NFC', str(text or '')).strip()
+    if text == gia_tri_widget(COT_NGAY_SINH, original):
+        return original
     try:
-        return doc_ngay(s, nam=True)
+        return doc_ngay(text, True)
     except ValueError:
-        return s
+        return text
 
 
-def ngay_cho_lich(v):
+def ngay_cho_lich(value):
     """Giá trị ô D trong bảng → (date cho ô lịch | None, năm sinh trơn 'yyyy' | '', chữ cũ không đọc được thành ngày | ''). Ô lịch
     thay ô chữ dd/mm/yyyy từ 03/11/2026 (người dùng yêu cầu; ô J về ô chữ gõ tự do 10/11/2026 — ngay_sinh_tu_o); năm trơn và chữ OCR
     sai không hiện được trên lịch — giữ ở phần tử thứ hai / ba để Lưu không xóa âm thầm."""
-    if isinstance(v, datetime):
-        v = v.date()
-    if isinstance(v, date):
-        return (v, '', '') if NGAY_MIN <= v <= NGAY_MAX else (None, '', v.isoformat())
-    if review.nam_sinh(v):
-        return None, review.nam_sinh(v), ''
-    s = unicodedata.normalize('NFC', str(v or '')).strip()
-    if not s:
+    if isinstance(value, datetime):
+        value = value.date()
+    if isinstance(value, date):
+        return (value, '', '') if NGAY_MIN <= value <= NGAY_MAX else (None, '', value.isoformat())
+    if review.nam_sinh(value):
+        return None, review.nam_sinh(value), ''
+    text = unicodedata.normalize('NFC', str(value or '')).strip()
+    if not text:
         return None, '', ''
     try:
-        parsed = doc_ngay(s)
+        parsed = doc_ngay(text)
     except ValueError:
-        return None, '', s
+        return None, '', text
     return parsed, '', ''
 
 
-def ngay_tu_lich(ngay, dau):
-    """Giá trị ghi bảng của ô D từ ô lịch (`ngay`: date | None); `dau` = ngay_cho_lich(giá trị cũ). Chọn ngày → ngày. Lịch trống: giá
+def ngay_tu_lich(picked_date, previous):
+    """Giá trị ghi bảng của ô D từ ô lịch (`picked_date`: date | None); `previous` = ngay_cho_lich(giá trị cũ). Chọn ngày → ngày. Lịch trống: giá
     trị cũ là năm trơn / chữ không đọc được (lịch không hiện được) → giữ nguyên; giá trị cũ là ngày (người kiểm xóa) → None."""
-    _, year_only, old_text = dau
-    return ngay if ngay is not None else (year_only or old_text or None)
+    _, year_only, old_text = previous
+    return picked_date if picked_date is not None else (year_only or old_text or None)
 
 
-def chuoi_dien_tich(v):
+def chuoi_dien_tich(value):
     """Giá trị ô diện tích (AA, AF) trong bảng → chữ trên ô: dấu chấm thập phân, không nhóm nghìn, bỏ số 0 thừa (95.0 → '95', 3.7606 →
     '3.7606'); chữ lạ (OCR) giữ nguyên. Ô chữ thay st.number_input từ 03/11/2026 — number_input hiện '3,8' theo ngôn ngữ trình duyệt."""
-    if v in ('', None):
+    if value in ('', None):
         return ''
-    if isinstance(v, (int, float)) and not isinstance(v, bool):
-        return f'{float(v):.10g}'
-    return unicodedata.normalize('NFC', str(v)).strip()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return f'{float(value):.10g}'
+    return unicodedata.normalize('NFC', str(value)).strip()
 
 
-def dien_tich_tu_o(s, goc):
-    """Ô diện tích (AA / AF) → giá trị ghi bảng. Chữ như lúc hiện (chuoi_dien_tich(goc)) → goc (không đổi, kể cả chữ OCR lạ); trống →
+def dien_tich_tu_o(text, original):
+    """Ô diện tích (AA / AF) → giá trị ghi bảng. Chữ như lúc hiện (chuoi_dien_tich(original)) → original (không đổi, kể cả chữ OCR lạ); trống →
     None. Dấu phẩy tự đổi (21/11/2026, người dùng: "tự động convert dấu , . thành dấu hợp lệ" — thay quy tắc 03/11 báo lỗi): một dấu
     phẩy, không có dấu chấm → dấu phẩy là phần thập phân ("609,7" → 609.7); có cả hai → dấu đứng sau cùng là phần thập phân, dấu kia nhóm
     nghìn ("1.234,5", "1,234.5" → 1234.5). Còn lại không phải số hay số âm → ValueError có câu báo."""
-    s = unicodedata.normalize('NFC', str(s or '')).strip()
-    if s == chuoi_dien_tich(goc):
-        return goc
-    if not s:
+    text = unicodedata.normalize('NFC', str(text or '')).strip()
+    if text == chuoi_dien_tich(original):
+        return original
+    if not text:
         return None
-    number_text = s.replace(' ', '')
+    number_text = text.replace(' ', '')
     if ',' in number_text and '.' in number_text:
         decimal_pos = max(number_text.rfind(','), number_text.rfind('.'))
         number_text = number_text[:decimal_pos].replace(',', '').replace('.', '') + '.' + number_text[decimal_pos + 1:]
@@ -137,18 +137,18 @@ def dien_tich_tu_o(s, goc):
     try:
         amount = float(number_text)
     except ValueError:
-        raise ValueError(f'"{s}" không phải số (ví dụ 12.5)') from None
+        raise ValueError(f'"{text}" không phải số (ví dụ 12.5)') from None
     if not math.isfinite(amount) or amount < 0:
-        raise ValueError(f'"{s}" không phải diện tích (số từ 0 trở lên)')
+        raise ValueError(f'"{text}" không phải diện tích (số từ 0 trở lên)')
     return amount
 
 
-def tinh_thay_doi(row, vals, status, note):
+def tinh_thay_doi(row, values, status, note):
     """Dict thay đổi gửi review.update_review: chỉ cột khác giá trị đang có (None và '' coi như nhau; chuỗi so và ghi dạng NFC — dán
     chữ gõ dấu tổ hợp vào ô không thành "sửa"), kèm '_trang_thai' / '_ghi_chu' khi đổi."""
-    def norm(v):
-        return '' if v is None else unicodedata.normalize('NFC', v) if isinstance(v, str) else v
-    changes = {column: norm(v) for column, v in vals.items() if norm(v) != norm(row.get(column))}
+    def norm(value):
+        return '' if value is None else unicodedata.normalize('NFC', value) if isinstance(value, str) else value
+    changes = {column: norm(value) for column, value in values.items() if norm(value) != norm(row.get(column))}
     if status != row['_trang_thai']:
         changes['_trang_thai'] = status
     if norm(note) != norm(row['_ghi_chu_kiem']):
@@ -162,7 +162,7 @@ def hang_cho_canh_bao(row):
     copy_row = dict(row)
     issues = copy_row.get('_issues') or []
     if isinstance(issues, str):
-        issues = [s for s in issues.split(' | ') if s]
+        issues = [issue for issue in issues.split(' | ') if issue]
     copy_row['_issues'] = issues
     copy_row.setdefault('_fields_src', {})
     return copy_row
@@ -178,14 +178,14 @@ def ly_do_khong_xoa(rows, row):
     chờ '<Mã>#0' của hồ sơ lỗi khi OCR (Bước 4 tự đặt Loại bỏ khi OCR lại); dòng máy đọc '<Mã>#<n>' cuối cùng của hồ sơ — bảng không
     còn dòng máy đọc nào của hồ sơ thì lần OCR mới sau Bước 4 thêm lại mọi dòng từ JSON (4_ocr_processor can_them). Dòng thêm tay
     '<Mã>#tay<n>' xóa được."""
-    _id, record_code = row['_id'], row['_ma_ho_so']
-    if not _id:
+    row_id, record_code = row['_id'], row['_ma_ho_so']
+    if not row_id:
         return 'Dòng không có ID dòng — xóa bằng Excel.'
-    if re.fullmatch(r'.+#0', _id):
-        return f'{_id} là dòng chờ của hồ sơ lỗi khi OCR — Bước 4 tự đặt Loại bỏ khi OCR lại; không cần thì đặt Loại bỏ.'
+    if re.fullmatch(r'.+#0', row_id):
+        return f'{row_id} là dòng chờ của hồ sơ lỗi khi OCR — Bước 4 tự đặt Loại bỏ khi OCR lại; không cần thì đặt Loại bỏ.'
     machine_re = re.compile(r'.+#[1-9]\d*')
-    if machine_re.fullmatch(_id) and not any(machine_re.fullmatch(other['_id'] or '') for other in rows if other['_ma_ho_so'] == record_code and other['_id'] != _id):
-        return (f'{_id} là dòng máy đọc cuối cùng của hồ sơ {record_code}: xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay '
+    if machine_re.fullmatch(row_id) and not any(machine_re.fullmatch(other['_id'] or '') for other in rows if other['_ma_ho_so'] == record_code and other['_id'] != row_id):
+        return (f'{row_id} là dòng máy đọc cuối cùng của hồ sơ {record_code}: xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay '
                 'vì xóa.')
     return None
 
@@ -231,12 +231,12 @@ HANG_NGUOI = ((('C', 'D', 'E'), (1, 1, 1)), (('H', 'K'), (2, 1)), (('I', 'J', 'A
 HANG_NGUOI_DON = ((('C', 'H'), (1, 2)), (('I', 'J', 'K'), (1, 1, 1)), (('L',), (1,)), (('T', 'U'), (1, 1)), (('V', 'W'), (1, 1)))
 
 
-def hang_form(ddk=False):
+def hang_form(is_application_row=False):
     """Bố cục ô dữ liệu của form Rà soát: [(các cột, độ rộng)] — HANG_NGUOI rồi phần đất HANG_DAT; đủ mọi cột của
     review.DATA_COLUMNS trừ cột '_…' (không có trên form), mỗi cột một lần. Độ rộng: tỉ lệ st.columns, hoặc px / 'stretch' khi hàng
-    có 'stretch' (ô vừa nội dung + ô giãn). ddk (dòng đơn ĐKĐĐ chưa có GCN, 05/11/2026): không có D / E (ngày cấp, số vào sổ), M / N
+    có 'stretch' (ô vừa nội dung + ô giãn). is_application_row (dòng đơn ĐKĐĐ chưa có GCN, 05/11/2026): không có D / E (ngày cấp, số vào sổ), M / N
     (luôn Cá nhân), O–R (người SD hiện tại), AZ — HANG_NGUOI_DON; C tự tính từ mã xã + V + W, thiếu thì T + U (ô khóa)."""
-    return list((HANG_NGUOI_DON if ddk else HANG_NGUOI) + HANG_DAT)
+    return list((HANG_NGUOI_DON if is_application_row else HANG_NGUOI) + HANG_DAT)
 
 
 def la_dong_don(row):
@@ -245,15 +245,15 @@ def la_dong_don(row):
     return don_dkdd.la_dong_ddk(row)
 
 
-def c_dong_don(vals, goc, ma_xa=None):
+def c_dong_don(values, original, commune_code=None):
     """C của dòng đơn khi Lưu: mã xã của địa bàn + V + W đang có trên form, V / W thiếu thì T + U (don_dkdd.c_dong, 19/11/2026) —
     thiếu mã xã hoặc cả hai cặp → ''. Người kiểm sửa tờ / thửa thì C (và tên file xuất ở Bước 5) đổi theo; trang tính sẵn cùng cách
-    (ra-soat.ts cDongDon) để C đổi ngay khi gõ. ma_xa=None: mã xã của địa bàn đang làm trên máy (config.doc_ma_xa);
+    (ra-soat.ts cDongDon) để C đổi ngay khi gõ. commune_code=None: mã xã của địa bàn đang làm trên máy (config.doc_ma_xa);
     máy chủ trung tâm truyền mã xã của địa bàn trong CSDL (chuỗi, có thể '')."""
     from ocr import don_dkdd
     import config
-    get_value = lambda column: vals.get(column, goc.get(column))                 # noqa: E731
-    return don_dkdd.c_dong(config.doc_ma_xa() if ma_xa is None else ma_xa, get_value('V'), get_value('W'), get_value('T'), get_value('U'))
+    get_value = lambda column: values.get(column, original.get(column))                 # noqa: E731
+    return don_dkdd.c_dong(config.doc_ma_xa() if commune_code is None else commune_code, get_value('V'), get_value('W'), get_value('T'), get_value('U'))
 
 
 # Ô Loại đất 1 / 2 / 3: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác
@@ -267,16 +267,16 @@ def dem_loai_dat(rows):
     return Counter(value for item in rows for column in COT_LOAI_DAT if (value := chuan_loai_dat(item.get(column))))
 
 
-def lua_chon_loai_dat(hien='', ma_khac=(), dem=None):
-    """Danh sách chọn của ô Z / AE / AJ (Loại đất) trên form: '' (để trống); rồi giá trị hay dùng trong bảng (dem = dem_loai_dat(dòng): nhiều
+def lua_chon_loai_dat(current='', other_codes=(), counts=None):
+    """Danh sách chọn của ô Z / AE / AJ (Loại đất) trên form: '' (để trống); rồi giá trị hay dùng trong bảng (counts = dem_loai_dat(dòng): nhiều
     trước, bằng nhau theo thứ tự mã phổ biến rồi A–Z — 03/11/2026, người dùng yêu cầu mã hay chọn hiện lên trên); rồi mã phổ biến còn lại,
-    mã khác của land-classification-codes.json (ma_khac, A–Z). Giá trị đang có ngoài danh sách (mã gõ tay, ghép 'ONT+CLN'…) đứng ngay sau
+    mã khác của land-classification-codes.json (other_codes, A–Z). Giá trị đang có ngoài danh sách (mã gõ tay, ghép 'ONT+CLN'…) đứng ngay sau
     ô trống để form hiện đúng."""
-    base_list = [*LOAI_DAT_PHO_BIEN, *sorted(set(ma_khac) - set(LOAI_DAT_PHO_BIEN))]
-    positions = {code: i for i, code in enumerate(base_list)}
-    frequent = sorted((code for code, count in (dem or {}).items() if code and count > 0), key=lambda code: (-dem[code], positions.get(code, len(base_list)), code))
+    base_list = [*LOAI_DAT_PHO_BIEN, *sorted(set(other_codes) - set(LOAI_DAT_PHO_BIEN))]
+    positions = {code: index for index, code in enumerate(base_list)}
+    frequent = sorted((code for code, count in (counts or {}).items() if code and count > 0), key=lambda code: (-counts[code], positions.get(code, len(base_list)), code))
     options = ['', *dict.fromkeys([*frequent, *base_list])]
-    return options if hien in options else ['', hien, *options[1:]]
+    return options if current in options else ['', current, *options[1:]]
 
 
 # Ô chọn gõ được (07/11/2026, người dùng yêu cầu): R / M / N danh mục cố định; X (địa chỉ thửa) theo thôn của địa bàn + địa chỉ đang có
@@ -303,64 +303,64 @@ def dia_chi_thon():
     return dia_chi_cac_thon(hamlets, commune, province)
 
 
-def dia_chi_cac_thon(thon, xa, tinh):
+def dia_chi_cac_thon(hamlets, commune, province):
     """Danh sách thôn + xã mới + tỉnh mới → "Thôn <thôn>, <xã mới>, <tỉnh mới>" từng thôn (máy chủ trung tâm gọi với thôn trong CSDL).
     Xã mới là phường ("Phường …") thì đơn vị dưới là tổ dân phố: "TDP <tên>, Phường …" (28/11/2026, người dùng: phường Việt Yên có TDP
     Minh Đức chứ không phải thôn Minh Đức). Rust: loi::ui_core::ra_soat::dia_chi_cac_thon."""
-    unit_word = 'TDP' if str(xa or '').startswith('Phường') else 'Thôn'
-    return [f'{unit_word} {hamlet}, {xa}, {tinh}' for hamlet in thon if hamlet]
+    unit_word = 'TDP' if str(commune or '').startswith('Phường') else 'Thôn'
+    return [f'{unit_word} {hamlet}, {commune}, {province}' for hamlet in hamlets if hamlet]
 
 
-def dia_chi_cua_thon(thon, ds=None):
-    """Địa chỉ 2 cấp của MỘT thôn — đúng phần tử tương ứng của dia_chi_thon() (ds: danh sách đã tính sẵn, khỏi đọc lại). Trang Nhập đơn
+def dia_chi_cua_thon(hamlet, addresses=None):
+    """Địa chỉ 2 cấp của MỘT thôn — đúng phần tử tương ứng của dia_chi_thon() (addresses: danh sách đã tính sẵn, khỏi đọc lại). Trang Nhập đơn
     tự điền ô địa chỉ theo thôn đang chọn ở thanh bên (người dùng 11/11/2026: "địa bàn có chọn thôn rồi thì tự fill"). So tên bằng
-    config.chuan_tdp; '' khi thon trống (cả xã), thôn không có trong thon.json (TDP của phiên Bước 1) hay địa bàn chưa có danh sách thôn."""
+    config.chuan_tdp; '' khi hamlet trống (cả xã), thôn không có trong thon.json (TDP của phiên Bước 1) hay địa bàn chưa có danh sách thôn."""
     settings = paths.config
-    key = settings.chuan_tdp(thon or '')
+    key = settings.chuan_tdp(hamlet or '')
     if not key:
         return ''
     try:
         hamlet_names = [hamlet for hamlet in settings.doc_thon() if hamlet]
     except Exception:  # noqa: BLE001 — chưa chọn địa bàn, thiếu thon.json
         return ''
-    ds = dia_chi_thon() if ds is None else ds
-    return next((address for hamlet, address in zip(hamlet_names, ds) if settings.chuan_tdp(hamlet) == key), '') if len(hamlet_names) == len(ds) else ''
+    addresses = dia_chi_thon() if addresses is None else addresses
+    return next((address for hamlet, address in zip(hamlet_names, addresses) if settings.chuan_tdp(hamlet) == key), '') if len(hamlet_names) == len(addresses) else ''
 
 
-def lua_chon_dia_chi(rows, theo_thon=None):
-    """Danh sách gợi ý ô X: chỉ địa chỉ 2 cấp của các thôn mới của xã (theo_thon=None: dia_chi_thon() của địa bàn đang làm trên máy;
+def lua_chon_dia_chi(rows, hamlet_addresses=None):
+    """Danh sách gợi ý ô X: chỉ địa chỉ 2 cấp của các thôn mới của xã (hamlet_addresses=None: dia_chi_thon() của địa bàn đang làm trên máy;
     máy chủ trung tâm truyền danh sách của địa bàn trong CSDL). 21/11/2026, người dùng: "chỉ có những thôn mới đang có của xã mới select
     được thôi" — trước đó danh sách còn kèm mọi chữ máy đọc đã có trong bảng ("An Đức, Cẩm Lý, Bắc Ninh", "11"…). Địa bàn chưa có danh
     sách thôn → địa chỉ đã có trong bảng (nhiều trước, bằng nhau A–Z), như cũ. Ô vẫn gõ tay được giá trị ngoài danh sách."""
-    hamlet_addresses = dia_chi_thon() if theo_thon is None else theo_thon
-    if hamlet_addresses:
-        return list(dict.fromkeys(hamlet_addresses))
+    addresses = dia_chi_thon() if hamlet_addresses is None else hamlet_addresses
+    if addresses:
+        return list(dict.fromkeys(addresses))
     counts = Counter(str(item.get('X') or '').strip() for item in rows)
     return sorted((address for address, count in counts.items() if address), key=lambda address: (-counts[address], address))
 
 
-def dia_chi_cua_phien(ma_phien, thon, ds):
+def dia_chi_cua_phien(session_code, hamlets, addresses):
     """Địa chỉ 2 cấp của thôn mà phiên OCR thuộc về — mặc định ô X của form (21/11/2026, người dùng: "mặc định làm ở phiên nào thì sẽ
-    chọn thôn đấy"): phiên ocr_<thôn> / ddk_<thôn> (config.phien_ocr_cua / phien_ddk_cua) khớp thôn nào trong `thon` (tên thôn, cùng
-    thứ tự `ds` = dia_chi_cac_thon) thì lấy địa chỉ của thôn đó; phiên khác (phien_<ngày>, phiên chia…) hay danh sách lệch → ''."""
+    chọn thôn đấy"): phiên ocr_<thôn> / ddk_<thôn> (config.phien_ocr_cua / phien_ddk_cua) khớp thôn nào trong `hamlets` (tên thôn, cùng
+    thứ tự `addresses` = dia_chi_cac_thon) thì lấy địa chỉ của thôn đó; phiên khác (phien_<ngày>, phiên chia…) hay danh sách lệch → ''."""
     settings = paths.config
-    hamlet_names = [hamlet for hamlet in thon if hamlet]
-    if len(hamlet_names) != len(ds):
+    hamlet_names = [hamlet for hamlet in hamlets if hamlet]
+    if len(hamlet_names) != len(addresses):
         return ''
-    for hamlet, address in zip(hamlet_names, ds):
+    for hamlet, address in zip(hamlet_names, addresses):
         try:
-            if ma_phien in (settings.phien_ocr_cua(hamlet), settings.phien_ddk_cua(hamlet)):
+            if session_code in (settings.phien_ocr_cua(hamlet), settings.phien_ddk_cua(hamlet)):
                 return address
         except ValueError:                                        # tên thôn không đặt được mã phiên
             continue
     return ''
 
 
-def lua_chon(cot, hien='', goi_y_x=()):
+def lua_chon(column, current='', address_suggestions=()):
     """Lựa chọn của ô chọn gõ được theo cột (X và các cột của LUA_CHON_CO_DINH): '' (để trống), giá trị đang có nếu ngoài danh sách, rồi danh sách của cột
-    (X: goi_y_x = lua_chon_dia_chi(rows); I / R / M / N: LUA_CHON_CO_DINH)."""
-    options = ['', *dict.fromkeys(goi_y_x if cot == 'X' else LUA_CHON_CO_DINH[cot])]
-    return options if hien in options else ['', hien, *options[1:]]
+    (X: address_suggestions = lua_chon_dia_chi(rows); I / R / M / N: LUA_CHON_CO_DINH)."""
+    options = ['', *dict.fromkeys(address_suggestions if column == 'X' else LUA_CHON_CO_DINH[column])]
+    return options if current in options else ['', current, *options[1:]]
 
 
 def ma_loai_dat_mau():
@@ -381,17 +381,17 @@ COT_GIOI_TINH = 'K'
 GIOI_TINH = ('Nam', 'Nữ')          # danh sách ô K của mẫu báo cáo (sheet TrangThaiXacThucSoGiayTo)
 
 
-def vi_tri_gioi_tinh(v):
+def vi_tri_gioi_tinh(value):
     """Vị trí trong GIOI_TINH của giá trị đang có (nhận cả 'nam', ' NỮ ', 'Nu' gõ tay / máy đọc); trống hay giá trị khác → None: radio
     chưa chọn — trang giữ nguyên giá trị cũ khi người kiểm không chọn (không xóa giá trị lạ lúc Lưu)."""
-    return {'nam': 0, 'nữ': 1, 'nu': 1}.get(unicodedata.normalize('NFC', str(v or '')).strip().lower())
+    return {'nam': 0, 'nữ': 1, 'nu': 1}.get(unicodedata.normalize('NFC', str(value or '')).strip().lower())
 
 
 @loi_rust.chon('chuan_loai_dat')
-def chuan_loai_dat(v):
+def chuan_loai_dat(value):
     """Giá trị ô chọn Loại đất → chuỗi ghi bảng: chưa chọn (None) → ''; mã gõ tay viết thường ('odt') → chữ hoa; chữ khác giữ nguyên."""
-    s = str(v or '').strip()
-    return s.upper() if re.fullmatch(r'[A-Za-z]{2,4}', s) else s
+    text = str(value or '').strip()
+    return text.upper() if re.fullmatch(r'[A-Za-z]{2,4}', text) else text
 
 
 # ---------- dòng bảng ↔ form (dùng chung: máy chủ giao diện ui/api/routers/ra_soat_ocr.py và máy chủ trung tâm trung_tam/ra_soat.py) ----------
@@ -399,20 +399,20 @@ COT_FORM = [column for column, _ in review.DATA_COLUMNS if not column.startswith
 
 
 class FormSai(ValueError):
-    """Giá trị form không ghi được: `truong` ('form', 'form.D', 'form.K') + câu cho người dùng — máy chủ đổi thành 422."""
+    """Giá trị form không ghi được: thuộc tính `truong` ('form', 'form.D', 'form.K') + câu cho người dùng — máy chủ đổi thành 422."""
 
-    def __init__(self, truong, cau):
-        super().__init__(cau)
-        self.truong, self.cau = truong, cau
-
-
-def _nfc(s):
-    return unicodedata.normalize('NFC', str(s if s is not None else '')).strip()
+    def __init__(self, field, message):
+        super().__init__(message)
+        self.truong, self.cau = field, message
 
 
-def o_ngay_D(v):
+def _nfc(value):
+    return unicodedata.normalize('NFC', str(value if value is not None else '')).strip()
+
+
+def o_ngay_D(value):
     """(giá trị ô lịch 'yyyy-mm-dd' | '', tooltip) cho ô D. Ngày ngoài 1800–2100, năm trơn, chữ không đọc được → lịch trống + tooltip."""
-    parsed, year_text, old_text = ngay_cho_lich(v)
+    parsed, year_text, old_text = ngay_cho_lich(value)
     if parsed is not None:
         return parsed.isoformat(), None
     old_value = year_text or old_text
@@ -420,14 +420,14 @@ def o_ngay_D(v):
 
 
 @loi_rust.chon('dong_json')
-def dong_json(r, cung_ho_so):
+def dong_json(row, same_record_rows):
     """Một dòng bảng → JSON cho form (giá trị đã ở dạng ô hiển thị) + mức cảnh báo, loại dòng, lý do không xóa."""
-    out_row = {'_id': r['_id'], '_ma_ho_so': r['_ma_ho_so'], '_trang_thai': r['_trang_thai'], '_ghi_chu_kiem': r.get('_ghi_chu_kiem') or '',
-         '_phan_loai': r.get('_phan_loai') or '', '_issues': [x for x in str(r.get('_issues') or '').split(' | ') if x],
-         '_yellow': sorted(r.get('_yellow') or ()), 'muc': muc_canh_bao(r), 'la_dong_don': bool(la_dong_don(r)),
-         'ly_do_khong_xoa': ly_do_khong_xoa(cung_ho_so, r) or ''}
+    out_row = {'_id': row['_id'], '_ma_ho_so': row['_ma_ho_so'], '_trang_thai': row['_trang_thai'], '_ghi_chu_kiem': row.get('_ghi_chu_kiem') or '',
+         '_phan_loai': row.get('_phan_loai') or '', '_issues': [issue for issue in str(row.get('_issues') or '').split(' | ') if issue],
+         '_yellow': sorted(row.get('_yellow') or ()), 'muc': muc_canh_bao(row), 'la_dong_don': bool(la_dong_don(row)),
+         'ly_do_khong_xoa': ly_do_khong_xoa(same_record_rows, row) or ''}
     for column in COT_FORM:
-        value = r.get(column, '')
+        value = row.get(column, '')
         if column == 'D':
             out_row[column], hint = o_ngay_D(value)
             if hint:
@@ -437,58 +437,58 @@ def dong_json(r, cung_ho_so):
     return out_row
 
 
-def gia_tri_D(s, goc):
+def gia_tri_D(text, original):
     """Ô lịch D: '' hoặc 'yyyy-mm-dd' (ô date của trình duyệt). Trống: giá trị cũ là năm trơn / chữ → giữ; là ngày trong 1800–2100 →
     xóa (người kiểm xóa); là ngày ngoài khoảng (lịch không hiện được) → giữ (A1 — bản Streamlit xóa ở mọi lần Lưu)."""
-    s = _nfc(s)
-    if not s:
-        if isinstance(goc, date) and not (NGAY_MIN <= goc <= NGAY_MAX):
-            return goc
-        return ngay_tu_lich(None, ngay_cho_lich(goc))
+    text = _nfc(text)
+    if not text:
+        if isinstance(original, date) and not (NGAY_MIN <= original <= NGAY_MAX):
+            return original
+        return ngay_tu_lich(None, ngay_cho_lich(original))
     try:
-        parsed = date.fromisoformat(s)
+        parsed = date.fromisoformat(text)
     except ValueError:
-        raise FormSai('form.D', f'"{s}" không phải ngày (yyyy-mm-dd)') from None
+        raise FormSai('form.D', f'"{text}" không phải ngày (yyyy-mm-dd)') from None
     if not (NGAY_MIN <= parsed <= NGAY_MAX):
         raise FormSai('form.D', 'Ngày phải trong khoảng năm 1800–2100.')
     return parsed
 
 
-def gia_tri_form(form, goc, la_don, ma_xa=None):
-    """Giá trị thô của form → giá trị ghi bảng (05 mục 9 "Đổi giá trị form"). → (vals, lỗi diện tích). Cột không thuộc form của loại
-    dòng → FormSai (B1); dòng đơn: C do máy chủ tính (c_dong_don, ma_xa như ở đó), bỏ C trình duyệt gửi."""
-    form_columns = [column for row_cols, _ in hang_form(la_don) for column in row_cols]
+def gia_tri_form(form, original_row, is_application_row, commune_code=None):
+    """Giá trị thô của form → giá trị ghi bảng (05 mục 9 "Đổi giá trị form"). → (values, lỗi diện tích). Cột không thuộc form của loại
+    dòng → FormSai (B1); dòng đơn: C do máy chủ tính (c_dong_don, commune_code như ở đó), bỏ C trình duyệt gửi."""
+    form_columns = [column for row_cols, _ in hang_form(is_application_row) for column in row_cols]
     unknown = [column for column in form if column not in form_columns]
     if unknown:
         raise FormSai('form', f'Cột không có trên form của dòng này: {", ".join(sorted(unknown))[:80]}')
-    vals, area_errors = {}, []
-    for column, s in form.items():
-        original = goc.get(column)
-        if column == 'C' and la_don:
+    values, area_errors = {}, []
+    for column, raw_value in form.items():
+        original = original_row.get(column)
+        if column == 'C' and is_application_row:
             continue
         if column == 'D':
-            vals[column] = gia_tri_D(s, original)
+            values[column] = gia_tri_D(raw_value, original)
         elif column == COT_NGAY_SINH:
-            vals[column] = ngay_sinh_tu_o(s, original)
+            values[column] = ngay_sinh_tu_o(raw_value, original)
         elif column in review.NUM_COLS:
             try:
-                vals[column] = dien_tich_tu_o(s, original)
-            except ValueError as e:
-                area_errors.append(f'{column}: {e}')
+                values[column] = dien_tich_tu_o(raw_value, original)
+            except ValueError as error:
+                area_errors.append(f'{column}: {error}')
         elif column == COT_GIOI_TINH:
-            value = _nfc(s)
+            value = _nfc(raw_value)
             if value == _nfc(original):                                 # giá trị đang có gửi lại nguyên (kể cả giá trị lạ) → không đổi
                 value = ''
             if value and value not in GIOI_TINH:
                 raise FormSai('form.K', 'Giới tính phải là Nam hoặc Nữ (để trống = giữ nguyên).')
-            vals[column] = value if value else original                         # chưa chọn → giữ nguyên giá trị cũ, kể cả giá trị lạ (D.14)
+            values[column] = value if value else original                         # chưa chọn → giữ nguyên giá trị cũ, kể cả giá trị lạ (D.14)
         elif column in COT_LOAI_DAT:
-            vals[column] = chuan_loai_dat(s)
+            values[column] = chuan_loai_dat(raw_value)
         else:
-            vals[column] = _nfc(s)
-    if la_don and not area_errors:
-        vals['C'] = c_dong_don(vals, goc, ma_xa)
-    return vals, sorted(area_errors)
+            values[column] = _nfc(raw_value)
+    if is_application_row and not area_errors:
+        values['C'] = c_dong_don(values, original_row, commune_code)
+    return values, sorted(area_errors)
 
 
 # ---------- vị trí ô trên ảnh trang (08/11/2026) ----------
@@ -509,90 +509,90 @@ TEN_LOAI_DAT = {'ONT': 'o tai nong thon', 'ODT': 'o tai do thi', 'CLN': 'cay lau
 UU_TIEN_GT = {'K'}
 
 
-def _gon(s):
+def _gon(value):
     """Bỏ dấu (đ → d), chữ thường, gọn khoảng trắng — để so giá trị ô với dòng văn bản OCR."""
-    s = unicodedata.normalize('NFD', str(s or '')).replace('đ', 'd').replace('Đ', 'D')
-    return re.sub(r'\s+', ' ', ''.join(ch for ch in s if not unicodedata.combining(ch)).lower()).strip()
+    value = unicodedata.normalize('NFD', str(value or '')).replace('đ', 'd').replace('Đ', 'D')
+    return re.sub(r'\s+', ' ', ''.join(char for char in value if not unicodedata.combining(char)).lower()).strip()
 
 
-def _date_parts(v):
+def _date_parts(value):
     """(ngày, tháng, năm) của ô ngày: date, 'yyyy-mm-dd', 'dd/mm/yyyy'; chỉ năm → (None, None, năm); khác → None."""
-    if isinstance(v, date):
-        return v.day, v.month, v.year
-    text = str(v or '').strip()
-    if m := re.fullmatch(r'(\d{4})-(\d{1,2})-(\d{1,2})', text):
-        return int(m[3]), int(m[2]), int(m[1])
-    if m := re.fullmatch(r'(\d{1,2})/(\d{1,2})/(\d{4})', text):
-        return int(m[1]), int(m[2]), int(m[3])
+    if isinstance(value, date):
+        return value.day, value.month, value.year
+    text = str(value or '').strip()
+    if match := re.fullmatch(r'(\d{4})-(\d{1,2})-(\d{1,2})', text):
+        return int(match[3]), int(match[2]), int(match[1])
+    if match := re.fullmatch(r'(\d{1,2})/(\d{1,2})/(\d{4})', text):
+        return int(match[1]), int(match[2]), int(match[3])
     return (None, None, int(text)) if re.fullmatch(r'(18|19|20)\d\d', text) else None
 
 
-def khop_gia_tri(c, v, g):
-    """Dòng văn bản OCR đã _gon (`g`) có chứa giá trị `v` của cột `c`? Ngày: đủ ngày + tháng + năm (chỉ năm: năm); diện tích: số với
+def khop_gia_tri(column, value, folded_line):
+    """Dòng văn bản OCR đã _gon (`folded_line`) có chứa giá trị `value` của cột `column`? Ngày: đủ ngày + tháng + năm (chỉ năm: năm); diện tích: số với
     dấu , hoặc . ("400,0m²" khớp 400.0, không khớp 3573,2 với 3573); mã loại đất: mã hoặc tên ("Đất ở tại nông thôn"); mã / số giấy tờ:
     so chữ số bỏ khoảng cách ("0240 7000 0050" khớp 024070000050), số ngắn (tờ, thửa) phải là từ riêng; chữ: cả chuỗi hoặc ≥ 60 % từ."""
-    if c in review.DATE_COLS:
-        date_parts = _date_parts(v)
-        if not date_parts or not re.search(rf'(?<!\d){date_parts[2]}(?!\d)', g):
+    if column in review.DATE_COLS:
+        date_parts = _date_parts(value)
+        if not date_parts or not re.search(rf'(?<!\d){date_parts[2]}(?!\d)', folded_line):
             return False
-        return date_parts[0] is None or bool(re.search(rf'(?<!\d)0?{date_parts[0]}(?!\d)', g) and re.search(rf'(?<!\d)0?{date_parts[1]}(?!\d)', g))
-    if c in review.NUM_COLS:
+        return date_parts[0] is None or bool(re.search(rf'(?<!\d)0?{date_parts[0]}(?!\d)', folded_line) and re.search(rf'(?<!\d)0?{date_parts[1]}(?!\d)', folded_line))
+    if column in review.NUM_COLS:
         try:
-            amount = float(str(v).replace(',', '.'))
+            amount = float(str(value).replace(',', '.'))
         except ValueError:
             return False
         if amount.is_integer():
-            return bool(re.search(rf'(?<![\d.,]){int(amount)}(?:[.,]0+)?(?!\d|[.,]\d)', g))
+            return bool(re.search(rf'(?<![\d.,]){int(amount)}(?:[.,]0+)?(?!\d|[.,]\d)', folded_line))
         whole, fraction = repr(amount).split('.')
-        return bool(re.search(rf'(?<![\d.,]){whole}[.,]{fraction}0*(?!\d)', g))
-    folded_value = _gon(v)
+        return bool(re.search(rf'(?<![\d.,]){whole}[.,]{fraction}0*(?!\d)', folded_line))
+    folded_value = _gon(value)
     if not folded_value:
         return False
-    if c in COT_LOAI_DAT:
-        land_name = TEN_LOAI_DAT.get(str(v).strip().upper())
-        return bool(land_name and land_name in g) or bool(re.search(rf'(?<![a-z]){re.escape(folded_value)}(?![a-z])', g))
-    if c in review.TEXT_COLS:
+    if column in COT_LOAI_DAT:
+        land_name = TEN_LOAI_DAT.get(str(value).strip().upper())
+        return bool(land_name and land_name in folded_line) or bool(re.search(rf'(?<![a-z]){re.escape(folded_value)}(?![a-z])', folded_line))
+    if column in review.TEXT_COLS:
         compact = re.sub(r'\W+', '', folded_value)
         if not compact:
             return False
         if len(compact) < 4:
-            return bool(re.search(rf'(?<!\w){re.escape(compact)}(?!\w)', g))
-        return compact in re.sub(r'\W+', '', g)
-    if folded_value in g if len(folded_value) >= 3 else re.search(rf'(?<!\w){re.escape(folded_value)}(?!\w)', g):     # chữ ngắn (1–2 ký tự) phải là từ riêng
+            return bool(re.search(rf'(?<!\w){re.escape(compact)}(?!\w)', folded_line))
+        return compact in re.sub(r'\W+', '', folded_line)
+    if folded_value in folded_line if len(folded_value) >= 3 else re.search(rf'(?<!\w){re.escape(folded_value)}(?!\w)', folded_line):     # chữ ngắn (1–2 ký tự) phải là từ riêng
         return True
     words = [word for word in folded_value.split() if len(word) >= 2]
-    return len(words) >= 2 and sum(word in g for word in words) >= max(2, math.ceil(0.6 * len(words)))
+    return len(words) >= 2 and sum(word in folded_line for word in words) >= max(2, math.ceil(0.6 * len(words)))
 
 
 @loi_rust.chon('vi_tri_o')
-def vi_tri_o(row, trang, nguon=None, khung=None):
-    """Vị trí của mỗi ô dữ liệu trên ảnh trang. trang: [(k 'file#trang', kind 'gcn'|'gt', text OCR)] theo thứ tự khung ảnh;
-    nguon: {cột: k} trang đã đọc ô (images.ho_so_nguon_o của dòng); khung: {cột: {'k', 'bbox'}} hộp thật 0–1 (images.ho_so_khung_o —
+def vi_tri_o(row, pages, source_pages=None, boxes=None):
+    """Vị trí của mỗi ô dữ liệu trên ảnh trang. pages: [(k 'file#trang', kind 'gcn'|'gt', text OCR)] theo thứ tự khung ảnh;
+    source_pages: {cột: k} trang đã đọc ô (images.ho_so_nguon_o của dòng); boxes: {cột: {'k', 'bbox'}} hộp thật 0–1 (images.ho_so_khung_o —
     RapidOCR, 08/11/2026). → {cột: {'k': k, 'y': 0–1 (tâm dải), 'dong': dòng văn bản}} ước lượng theo văn bản; ô có hộp thật thêm
     'bbox' (k, y theo hộp; 'dong' chỉ giữ khi cùng trang — khung ảnh vẽ khung đỏ thay dải vàng); không tìm được dòng mà biết trang →
     chỉ {'k'}; ô trống và không biết trang → bỏ."""
-    nguon, khung = nguon or {}, khung or {}
-    page_keys = {k for k, _, _ in trang}
-    page_lines = [(k, kind, [(line, _gon(line)) for line in (text or '').split('\n') if line.strip()]) for k, kind, text in trang]
+    source_pages, boxes = source_pages or {}, boxes or {}
+    page_keys = {page_key for page_key, _, _ in pages}
+    page_lines = [(page_key, kind, [(line, _gon(line)) for line in (text or '').split('\n') if line.strip()]) for page_key, kind, text in pages]
     out = {}
     for column, _ in review.DATA_COLUMNS:
         if column.startswith('_'):
             continue
         value, anchors, best = row.get(column), NEO_O.get(column, ()), None
         if value not in ('', None):
-            ordered_pages = sorted(page_lines, key=lambda page: (page[0] != nguon.get(column), (page[1] == 'gt') != (column in UU_TIEN_GT)))
-            for k, _, lines in ordered_pages:
-                for i, (line, folded_line) in enumerate(lines):
-                    score = (2 if khop_gia_tri(column, value, folded_line) else 0) + (1 if any(n in folded_line for n in anchors) else 0)
+            ordered_pages = sorted(page_lines, key=lambda page: (page[0] != source_pages.get(column), (page[1] == 'gt') != (column in UU_TIEN_GT)))
+            for page_key, _, lines in ordered_pages:
+                for line_index, (line, folded_line) in enumerate(lines):
+                    score = (2 if khop_gia_tri(column, value, folded_line) else 0) + (1 if any(anchor in folded_line for anchor in anchors) else 0)
                     if score and (best is None or score > best[0]):
-                        best = (score, k, _y_uoc_luong(lines, i), line)
+                        best = (score, page_key, _y_uoc_luong(lines, line_index), line)
                 if best and best[0] == 3:
                     break
         if best:
             out[column] = {'k': best[1], 'y': best[2], 'dong': best[3]}
-        elif nguon.get(column) in page_keys:
-            out[column] = {'k': nguon[column]}
-        box_info = khung.get(column)
+        elif source_pages.get(column) in page_keys:
+            out[column] = {'k': source_pages[column]}
+        box_info = boxes.get(column)
         if box_info and box_info.get('k') in page_keys and value not in ('', None):
             bbox = [round(float(coord), 4) for coord in box_info['bbox']]
             entry = out.setdefault(column, {})
@@ -602,39 +602,39 @@ def vi_tri_o(row, trang, nguon=None, khung=None):
     return out
 
 
-def _y_uoc_luong(lines, i):
-    """Tâm dải ước lượng (0–1) của dòng i trong các dòng `ds` (đã _gon) của trang: tỉ lệ dòng (i + 0,5) / n. Trang GCN (quốc hiệu đầu
+def _y_uoc_luong(lines, line_index):
+    """Tâm dải ước lượng (0–1) của dòng line_index trong các dòng `lines` (đã _gon) của trang: tỉ lệ dòng (line_index + 0,5) / n. Trang GCN (quốc hiệu đầu
     trang và có mục "1. …"): quốc hiệu + tiêu đề + quốc huy chiếm ~0,3 trang mà chỉ vài dòng, các mục 1–3 là chữ dày ngay sau đó
-    (~0,025 trang mỗi dòng), phần dưới (sơ đồ, chữ ký, số seri) thưa → max(0,3 + 0,025·(i − dòng mục 1), tỉ lệ dòng): đo trên GCN thật
+    (~0,025 trang mỗi dòng), phần dưới (sơ đồ, chữ ký, số seri) thưa → max(0,3 + 0,025·(line_index − dòng mục 1), tỉ lệ dòng): đo trên GCN thật
     08/11/2026 dòng tên chủ ~0,33 (tỉ lệ dòng cho 0,24), dòng thửa đất ~0,45, dòng ngày ký ~0,72 (tỉ lệ dòng đúng). Thẻ CCCD: tỉ lệ dòng."""
-    y = (i + 0.5) / len(lines)
+    y_ratio = (line_index + 0.5) / len(lines)
     if any('cong hoa xa hoi' in folded_line for _, folded_line in lines[:2]):
         section1_index = next((index for index, (_, folded_line) in enumerate(lines) if re.match(r'1\.\s', folded_line)), None)
-        if section1_index is not None and i >= section1_index:
-            y = max(y, 0.3 + 0.025 * (i - section1_index))
-    return round(min(y, 0.97), 3)
+        if section1_index is not None and line_index >= section1_index:
+            y_ratio = max(y_ratio, 0.3 + 0.025 * (line_index - section1_index))
+    return round(min(y_ratio, 0.97), 3)
 
 
-def gia_tri_widget(col, v):
+def gia_tri_widget(column, value):
     """Giá trị khởi tạo cho widget theo loại cột (ngày → chuỗi 'dd/mm/yyyy', năm trơn → năm; J còn nhận chữ gõ tự do → nguyên chữ; diện
     tích → chữ dấu chấm thập phân, còn lại → str)."""
-    if col in review.DATE_COLS:
-        if isinstance(v, date):
-            return v.strftime('%d/%m/%Y')
-        return review.nam_sinh(v) or (str(v or '').strip() if col == COT_NGAY_SINH else '')
-    if col in review.NUM_COLS:
-        return chuoi_dien_tich(v)
-    return str(v or '')
+    if column in review.DATE_COLS:
+        if isinstance(value, date):
+            return value.strftime('%d/%m/%Y')
+        return review.nam_sinh(value) or (str(value or '').strip() if column == COT_NGAY_SINH else '')
+    if column in review.NUM_COLS:
+        return chuoi_dien_tich(value)
+    return str(value or '')
 
 
-def da_lam_cua_phien(rows, nguon=None):
+def da_lam_cua_phien(rows, source=None):
     """Hồ sơ của bảng rà soát có trong danh sách đã làm của địa bàn (da_lam.py — Biểu 1, 07/11/2026) → {'ten': tên file, 'canh_bao': câu
     khi khai mà không đọc được, 'ma': {mã hồ sơ: [dòng Biểu 1]} (khớp theo C sau rà soát rồi mã hồ sơ — Bước 5 không xuất, Bước 4 không
     OCR lại), 'to_thua': [(ID, V_W, mã Biểu 1, dòng)] (dòng còn lại có tờ/thửa V/W trùng một dòng GCN của danh sách dưới mã khác — chỉ
-    báo)}. Dòng Loại bỏ không xét; chưa khai danh sách → mọi mục trống. nguon=None: danh sách của địa bàn đang làm trên máy
+    báo)}. Dòng Loại bỏ không xét; chưa khai danh sách → mọi mục trống. source=None: danh sách của địa bàn đang làm trên máy
     (da_lam.hay_none); máy chủ trung tâm truyền (DaLam dựng từ CSDL | None, câu cảnh báo)."""
     import da_lam
-    done_list, warning = da_lam.hay_none() if nguon is None else nguon
+    done_list, warning = da_lam.hay_none() if source is None else source
     out = {'ten': done_list.ten if done_list is not None else '', 'canh_bao': warning, 'ma': {}, 'to_thua': []}
     if done_list is None:
         return out
