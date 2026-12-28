@@ -47,6 +47,21 @@ export function nhanLoiTo(cau: string): string {
   return m ? chu('bdo.loi_to', { to: m[1]!, bo: m[2]!, loi: m[3]! }) : cau
 }
 
+/** Nhãn tờ máy chủ dựng (`nhan` của tờ: `sheet_label`/`two_level_sheet_label` — "{tờ}", "{tờ} (cả N bộ)",
+ *  "{tờ} (chỉ {bộ})", "{tờ} · {xã cũ}[ {tờ cũ}]", kèm " · N thửa {TDP}" khi xem theo TDP) → phần khung
+ *  theo ngôn ngữ đang chọn, số tờ/tên bộ/tên xã cũ/tên TDP giữ nguyên; nhãn lạ hiện nguyên văn. */
+export function nhanNhanTo(nhan: string): string {
+  if (!nhan) return nhan
+  let goc = nhan, hau = ''
+  const mt = goc.match(/ · (\d+) thửa (.+)$/)
+  if (mt) { hau = chu('bdo.nhan_thua_tdp', { n: mt[1]!, tdp: mt[2]! }); goc = goc.slice(0, mt.index) }
+  const mc = goc.match(/^(.+) \(cả (\d+) bộ\)$/)
+  if (mc) return mc[1]! + ' ' + chu('bdo.nhan_ca_bo', { n: mc[2]! }) + hau
+  const mh = goc.match(/^(.+) \(chỉ (.+)\)$/)
+  if (mh) return mh[1]! + ' ' + chu('bdo.nhan_chi_bo', { bo: mh[2]! }) + hau
+  return goc + hau
+}
+
 /** diaBanId(): địa bàn trên máy chủ; tdp(): Thôn / TDP đang chọn ở ô của trang ('' = cả xã) — gửi kèm mọi lượt đọc / lưu theo TDP. */
 export function taoNguonTrungTam(diaBanId: () => number | null, tdp: () => string = () => ''): NguonBanDo {
   const goc = () => {

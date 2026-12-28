@@ -485,9 +485,9 @@ def merge_two_sets(main_parcels, secondary_parcels):
         if parcel.get('so_thua') is not None and parcel['so_thua'] in by_number:
             match, method = by_number[parcel['so_thua']], 'so'
         elif parcel.get('vn2000'):
-            center = hinh_hoc.center(parcel['vn2000'])
+            center = hinh_hoc.tam(parcel['vn2000'])
             for secondary in remaining.values():
-                if secondary.get('vn2000') and (hinh_hoc.diem_trong_da_giac(center, secondary['vn2000']) or hinh_hoc.diem_trong_da_giac(hinh_hoc.center(secondary['vn2000']), parcel['vn2000'])):
+                if secondary.get('vn2000') and (hinh_hoc.diem_trong_da_giac(center, secondary['vn2000']) or hinh_hoc.diem_trong_da_giac(hinh_hoc.tam(secondary['vn2000']), parcel['vn2000'])):
                     match, method = secondary, 'vi_tri'
                     break
         if match is None:
