@@ -247,7 +247,7 @@ Người dùng chốt 16/11/2026 (sáng): quản trị người dùng của máy
 - Thư mục Bá Nin (mục 5e, app 0.6.x): test Rust / Vitest đã bỏ cùng `goi_ma.rs` ở 0.7.0; máy chủ còn `tests/may_chu_trung_tam/test_goi_ma.py` ([may-chu-trung-tam.md](may-chu-trung-tam.md) mục 5l).
 - Quản trị máy chủ trung tâm (mục 5f): `ui/web/tests/quan-tri-trung-tam.test.ts` — thêm người (Gmail chữ thường, sai dạng không gọi máy chủ, trùng hiện câu máy chủ), khóa gửi đúng phiên bản và 409 nạp lại, cấp / bỏ quyền, chặn tự khóa / tự hạ vai, thiết bị + thu hồi (bấm hai lần), nhật ký lật trang + lọc, chưa đăng nhập không gọi mạng, chữ hiển thị.
 - Bản đồ không cần mạng (mục 5g): Rust `chi_nhan_moc_iso`, `mo_thang_chi_trang_ban_do`; Vitest vỏ: mất mạng có / chưa có bản lưu, nút Thử lại không nhầm trang, đăng xuất xóa mốc; `ui/web/tests/ngoai-tuyen.test.ts` — đường được lưu, khóa, bỏ bộ so sánh / TDP, ghép nhiều tờ, đăng xuất xóa, `trung-tam.ts` trả bản lưu khi mất mạng (không với `getMoi`), tải sẵn chỉ tờ đổi / tiếp phần dở; bản lưu theo người (đúng người thì mất mạng vẫn trả bản lưu; người khác, 401, quá 30 ngày không mở thì bỏ dữ liệu, giữ khung trang).
-- CI (`kiem.yml`) **chưa** chạy hai bộ này (máy chạy CI chưa cài Rust); chạy tay trước khi mở PR sửa `vo_app/`.
+- CI: Kiểm nhanh chạy dựng + Vitest trang vỏ khi PR đổi `vo_app/` ngoài `src-tauri` (`vitest_vo`, #1710; chưa chạy `vue-tsc` vì đỏ sẵn với TypeScript 7); Kiểm tổng (`kiem.yml`) và phần Rust Tauri (`cargo test` ở `src-tauri`) vẫn chạy tay trước khi mở PR sửa phần đó.
 
 ## 7. Các bước và trạng thái
 
