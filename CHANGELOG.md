@@ -18,6 +18,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- deslop-please weekly (#1672, 28/12/2026): workflow `.github/workflows/deslop.yml` chạy hằng tuần + chạy tay, 3 job gốc `rust/`/Python/`ui/web`, binary v0.3.0 ghim sha256, `--ignore wide-directory,time-in-test`, baseline `--allow` ở `ci/deslop/` (42 + 8 + 9 = 59 mục nợ kiến trúc), SARIF artifact, lỗi mới ngoài baseline làm lượt tuần đỏ; không chặn PR/Kiểm tổng, không kiểm bắt buộc. Thêm `AGENTS.md` mục deslop-please (sửa từ nguyên lý, không dịch chuyển cơ học), test khoá `test_deslop_chi_chay_tuan_va_tay_khong_chan_pr`, selector Kiểm nhanh ánh xạ workflow + baseline sang test cấu hình GitHub, README 5366 → 5367 test.
+
 - Docs trạng thái hiện tại (#1674 phần 1, 28/12/2026, sau deploy `be39821`): README sơ đồ/bảng trạng thái/CI, CLAUDE.md đoạn CI hosted + Kiểm nhanh + shard + CodeQL tuần, bang-viec bỏ điều kiện 30 ngày và cập nhật trạng thái, dong-bo sheet Mỏ Thổ gỡ ánh xạ, VBDLIS để sau, ke-hoach-rust số 293/294 + 81/85, trang-thai mục cập nhật 28/12, mục lục docs đủ 5 file thiếu, mở đầu quy-uoc-ten-tieng-anh tới đợt 158. Không đổi mã/test/API.
 
 - Cập nhật PR #1218 lên main `cc626c4` (28/12/2026, sau #1407 gộp): gỡ conflict CHANGELOG giữ cả hai phía; số test README theo main 5366 (5365 của #1665 + 1 test khoá CodeQL của #1407), PR này không đổi mã/test nên không cộng thêm. Kiểm đầy đủ #793 đã xanh trên head cũ `620281f` trước khi main tiến.
