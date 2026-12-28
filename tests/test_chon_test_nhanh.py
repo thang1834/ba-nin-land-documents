@@ -220,6 +220,9 @@ def test_workflow_phu_va_cau_hinh_github_khong_tu_chan():
                    ".github/workflows/gan-nhan-pr.yml",
                    ".github/workflows/quet-bao-mat.yml",
                    ".github/workflows/dung-dist.yml",
+                   # CodeQL tuần + config paths-ignore (#1347, PR #1708)
+                   ".github/workflows/codeql.yml",
+                   ".github/codeql/codeql-config.yml",
                    "docs/ci/github-flow.md"])
     assert r["pytest"] == ["tests/test_cau_hinh_github.py"], r
     assert not r["can_kiem_tong"], r["ly_do"]
