@@ -38,7 +38,7 @@ flowchart LR
   BNQ["Bá Nin Quét<br/>(Android)"] --> API
   subgraph MC["Máy chủ trung tâm (Oracle)"]
     API["FastAPI trung_tam/<br/>+ SPA Vue ui/web/dist"]
-    CUA["Cửa Rust axum banin-may-chu<br/>(chưa bật)"] -.->|tuyến chưa chuyển| API
+    CUA["Cửa Rust axum banin-may-chu<br/>(81/85 tuyến đọc + bước 1/2 đã bật)"] -.->|tuyến còn lại| API
   end
   API --> PG[("PostgreSQL")]
   API --> GG["Google Drive / Sheets"]
@@ -48,7 +48,7 @@ flowchart LR
 - Giao diện là SPA Vue 3 / Nuxt UI dựng sẵn, máy chủ trung tâm phục vụ ở `/lam-viec/`.
 - Máy chủ giữ dữ liệu trong PostgreSQL, tệp hồ sơ trong kho tệp (sao lưu và Sheet trên Drive).
 - Việc nặng chạy ở máy chủ (Bước 1) hoặc máy thợ Windows (Bước 4, đọc mã GCN, đọc .dgn).
-- Cửa Rust trả lời các tuyến đã chuyển, còn lại chuyển sang Python (chưa bật — [kế hoạch Rust](docs/ke-hoach-rust.md)).
+- Cửa Rust đã bật production từ 24/12/2026: 81/85 tuyến đọc và lệnh bước 1/2 do Rust trả lời thật, 4 tuyến đọc giữ so (`quan-tri/so-do`, `quan-tri/truy-van-cham`, `suc-khoe`, `su-kien`), tuyến ghi phần lớn vẫn Python. 293/294 tuyến đã có bản Rust, chỉ `buoc-0` giữ Python ([kế hoạch Rust](docs/ke-hoach-rust.md)).
 - Chi tiết: [docs/kien-truc.md](docs/kien-truc.md), [docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md).
 
 ## Bắt đầu nhanh
@@ -106,7 +106,12 @@ Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.
 | Trang Bá Nin · Điện thoại (`/lam-viec/chup`) | Mới · 18/11/2026 |
 | Bản đồ không cần mạng trong app | Mới · 19/11/2026 |
 | Đổi tên PDF hồ sơ quét theo mã GCN | Thí điểm · 10/11/2026 |
-| Đồng bộ trạng thái đơn CSDL → sheet TDP (D2, mới dry-run) | Thí điểm · 15/12/2026 |
+| Đồng bộ hai chiều CSDL ↔ sheet TDP (D2, DB thắng; Mỏ Thổ gỡ ánh xạ 26/12, chờ file riêng hệ thống) | Thí điểm · 28/12/2026 |
+| Cửa Rust KT-1: 81/85 tuyến đọc + lệnh bước 1/2 chạy Rust thật, 4 tuyến giữ so | Ổn định · 24/12/2026 |
+| VBDLIS: tiến độ máy chủ + xuất CSV + bản Rust tien-do đã gộp, chưa bật đích danh, để sau theo chốt 28/12 | Thí điểm · 28/12/2026 |
+| i18n tới đợt 86, tên tiếng Anh tới đợt 158, token đóng sau đợt 79 | Mới · 27/12/2026 |
+| Kiểm tổng 3 shard pytest song song trên máy GitHub | Mới · 28/12/2026 |
+| Bản đồ TV | Đã gỡ · 22/12/2026 |
 | Máy chủ tiếp nhận LAN cổng 8510 | Đã gỡ · 16/11/2026 |
 | Giao diện cục bộ 8501, gói đóng gói Nuitka | Đã gỡ · 24/11/2026 |
 
@@ -125,7 +130,7 @@ cd ui/web && npm ci && npm run check
 - Lớp `ui/core/` test thuần Python; thêm / bỏ test thì sửa số ở trên cùng lần.
 - `tests/test_tai_lieu_khop_ma.py` kiểm tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ).
 - `npm run check` = dựng + `vue-tsc` + ESLint + Vitest (không đếm vào số trên).
-- CI chạy trên máy chạy riêng, tạm **theo đợt**: chạy tay trên `main` sau mỗi đợt gộp (`kiem.yml`, `rust.yml`).
+- CI chạy trên máy GitHub (hosted từ #1185, 26/12/2026): Kiểm nhanh mỗi PR là kiểm bắt buộc, Kiểm tổng (`kiem.yml`) chạy tay trên đúng head/`main` với 3 shard pytest song song; máy chính của Walter chỉ còn chạy Excel COM thật. CodeQL chạy theo tuần và chạy tay (#1407), không chạy mỗi PR.
 - `ui/web/dist` không còn trong kho (#1676): workflow `dung-dist.yml` dựng từ `main` và giữ artifact 90 ngày, `dua_len.py` tải đúng bản theo mã cây `ui/web/` khi đưa lên máy chủ ([docs/bao-tri.md](docs/bao-tri.md) mục 3b).
 
 ## Tài liệu
