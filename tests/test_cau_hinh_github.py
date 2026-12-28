@@ -417,3 +417,16 @@ def test_deslop_chi_chay_tuan_va_tay_khong_chan_pr():
         assert chot in wf, chot
     agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
     assert "deslop-please" in agents and "ci/deslop/" in agents
+
+
+def test_bang_workflow_bao_tri_khop_file_that():
+    # #1674 (29/12/2026): bảng workflow ở docs/bao-tri.md mục 3b từng ghi
+    # 12 workflow và thiếu deslop.yml sau khi #1672 gộp. Mọi file workflow
+    # thật phải có đúng một dòng trong bảng, số ghi ở đầu mục phải khớp.
+    files = sorted(p.name for p in (ROOT / ".github/workflows").glob("*.yml"))
+    bao_tri = (ROOT / "docs/bao-tri.md").read_text(encoding="utf-8")
+    muc_3b = bao_tri.split("### 3b.", 1)[1].split("**Kiểm nhanh mỗi PR.**", 1)[0]
+    so_ghi = re.search(r"(\d+) workflow trong", muc_3b)
+    assert so_ghi and int(so_ghi.group(1)) == len(files), files
+    trong_bang = re.findall(r"^\| `([a-z0-9-]+\.yml)`", muc_3b, re.M)
+    assert sorted(trong_bang) == files, (trong_bang, files)
