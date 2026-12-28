@@ -237,13 +237,15 @@ describe('i18n vi/en (#1046)', () => {
   it('nhãn biểu đồ + tab Theo thời gian Tiến độ theo ngôn ngữ (#1046 đợt 69)', () => {
     const bd = { truc_nhom: 'Thôn', truc_so: 'Hồ sơ quét', thu_tu: ['Mỏ Thổ', '(chưa gán thôn)'], loai: ['Đã OCR', 'Chưa OCR'],
       mau: ['#0d0d0d', '#e0e0e0'], dong: [{ nhom: 'Mỏ Thổ', loai: 'Đã OCR', so: 3 }, { nhom: '(chưa gán thôn)', loai: 'Chưa OCR', so: 1 }] }
-    expect(nhanBieuDoTienDo(bd)).toEqual(bd)
+    expect(nhanBieuDoTienDo(bd, 'Xã')).toEqual(bd)
+    expect(nhanBieuDoTienDo(bd).truc_nhom).toBe('Thôn / TDP')
+    expect(nhanBieuDoTienDo(bd, 'Phường').truc_nhom).toBe('TDP')
     expect(nhanSuKien('Hồ sơ OCR mới')).toBe('Hồ sơ OCR mới')
     expect(nhanDonVi('lần')).toBe('lần')
     expect(nhanTrucSo('Cộng dồn (hồ sơ)')).toBe('Cộng dồn (hồ sơ)')
     expect(nhanCauMotMoc('Mới có một mốc (27/12/2026): dòng đã kiểm 10, đã thu GCN 2, hồ sơ đã OCR 5. Từ ngày mai mở trang mới có đường theo ngày và bảng tăng theo kỳ.')).toContain('Mới có một mốc (27/12/2026)')
     datNgonNgu('en')
-    const en = nhanBieuDoTienDo(bd)
+    const en = nhanBieuDoTienDo(bd, 'Xã')
     expect(en.truc_nhom).toBe('Village')
     expect(en.truc_so).toBe('Scanned records')
     expect(en.thu_tu).toEqual(['Mỏ Thổ', '(no village assigned)'])
