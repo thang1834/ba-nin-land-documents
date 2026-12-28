@@ -1,5 +1,5 @@
 // Nhãn ô số + gợi ý + câu tình trạng Bước 4 OCR hiện theo ngôn ngữ (#1046 đợt 77): chuỗi lõi
-// commands.tom_tat_don_vi / tom_tat_ddk / cau_don_vi máy chủ trả lên. Tiếng Việt nguyên văn,
+// commands.unit_summary / tom_tat_ddk / cau_don_vi máy chủ trả lên. Tiếng Việt nguyên văn,
 // số/tên phiên/tên danh sách giữ nguyên cách ghi máy chủ, câu lạ hiện nguyên văn; giá trị gốc
 // không đổi (trang vẫn tra ô số theo nhãn gốc 'Đã OCR'/'Chờ OCR'), chỉ chữ hiện.
 import { chu, type KhoaChu } from '../../ngon-ngu'

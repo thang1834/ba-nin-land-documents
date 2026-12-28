@@ -3,7 +3,7 @@ Dựng tham số dòng lệnh cho từng bước từ lựa chọn trên giao di
 
 build_argv(stage, params) -> (script, args, warnings). Không chạy gì; không chứa khóa API.
 Địa bàn không đi qua tham số: runner truyền biến môi trường GTDD_DIA_BAN (xem runner.start / JobService của ui/api).
-Hai luồng (LUONG): 'excel' = Bước 0 → 1 (trang Chạy bước Excel; Bước 1 phân loại xong tự chạy Bước 2 — sổ theo dõi — qua
+Hai luồng (FLOWS): 'excel' = Bước 0 → 1 (trang Chạy bước Excel; Bước 1 phân loại xong tự chạy Bước 2 — sổ theo dõi — qua
 --roi-buoc-2, Bước 3 đơn Word hàng loạt gỡ hẳn 16/11/2026), 'ocr' = Bước 4 → 5 (trang Chạy bước OCR — từ 02/11/2026
 không còn Bước 0: Bước 4 tự kiểm hồ sơ, model OCR; dòng lệnh 0_kiem_tra.py --luong ocr vẫn dùng tay được).
 Số bước giữ theo tên script; Bước 0 tách theo p['luong'] → tham số --luong của 0_kiem_tra.py.
@@ -26,35 +26,35 @@ STAGES = {
 }
 
 # Hai luồng công việc: mỗi luồng một trang Chạy bước với thanh bước riêng (luồng Excel mở đầu bằng Bước 0 kiểm tra).
-LUONG = {
+FLOWS = {
     'excel': {'ten': 'Luồng Excel đất đai', 'trang': 'Chạy bước Excel', 'url': 'luong_excel', 'buoc': (0, 1)},
     'ocr': {'ten': 'Luồng hồ sơ quét (OCR)', 'trang': 'Chạy bước OCR', 'url': 'luong_ocr', 'buoc': (4, 5)},
 }
-LUONG_CUA_BUOC = {1: 'excel', 2: 'excel', 4: 'ocr', 5: 'ocr'}      # Bước 0: theo --luong (dòng lệnh kiểm được cả hai)
+FLOW_OF_STAGE = {1: 'excel', 2: 'excel', 4: 'ocr', 5: 'ocr'}      # Bước 0: theo --luong (dòng lệnh kiểm được cả hai)
 
 
-def nhan_buoc(stage, luong=None):
+def stage_label(stage, luong=None):
     """Nhãn một bước để đưa vào runner / lịch sử: Bước 0 ghi kèm luồng (mỗi luồng kiểm khác nhau), bước khác lấy STAGES."""
-    if stage == 0 and luong in LUONG:
-        return f'Bước 0 — Kiểm tra · {LUONG[luong]["ten"]}'
+    if stage == 0 and luong in FLOWS:
+        return f'Bước 0 — Kiểm tra · {FLOWS[luong]["ten"]}'
     return STAGES[stage][1]
 
 
-def buoc_cua(luong):
+def flow_stages(luong):
     """Các bước trên thanh bước của luồng trong bản đang chạy: bản không chạy OCR (config.KHONG_OCR) không có Bước 4."""
-    return tuple(step for step in LUONG[luong]['buoc'] if not (step == 4 and paths.config.KHONG_OCR))
+    return tuple(step for step in FLOWS[luong]['buoc'] if not (step == 4 and paths.config.KHONG_OCR))
 
 
-def buoc_ke(stage, luong):
+def next_stage(stage, luong):
     """Bước kế tiếp trong thanh bước của luồng; None khi là bước cuối hoặc bước không thuộc luồng."""
-    steps = buoc_cua(luong)
+    steps = flow_stages(luong)
     if stage not in steps:
         return None
     index = steps.index(stage)
     return steps[index + 1] if index + 1 < len(steps) else None
 
 
-def viec_thuoc(status):
+def job_flow_stage(status):
     """(luồng, bước) của việc trong runner.status() (đang chạy hoặc gần nhất), đọc từ argv nên đúng cả khi việc được bấm ở tab khác.
     Bước 0: luồng = giá trị sau --luong (None nếu kiểm cả hai). Không phải một bước (ví dụ Bản đồ) hoặc chưa có việc → None."""
     argv = [str(arg) for arg in ((status or {}).get('argv') or [])]
@@ -65,21 +65,21 @@ def viec_thuoc(status):
         return None
     if stage == 0:
         flow = next((argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == '--luong'), None)
-        return (flow if flow in LUONG else None, 0)
-    return (LUONG_CUA_BUOC[stage], stage)
+        return (flow if flow in FLOWS else None, 0)
+    return (FLOW_OF_STAGE[stage], stage)
 
 
-def don_vi_cua_viec(status):
+def job_unit(status):
     """Đơn vị OCR (--don-vi) của việc Bước 0 / Bước 4 ĐANG CHẠY trong runner.status(); việc khác, không
     chạy hay không có --don-vi → None. Trang Chạy bước khóa khung tải hồ sơ của đơn vị đó: script đã liệt kê nguồn, file tải vào giữa
     chừng không được tính (và có thể đụng bước sắp xếp)."""
-    if not (status or {}).get('running') or (viec_thuoc(status) or (None, None))[1] not in (0, 4):
+    if not (status or {}).get('running') or (job_flow_stage(status) or (None, None))[1] not in (0, 4):
         return None
     argv = [str(arg) for arg in status.get('argv') or []]
     return next((argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == '--don-vi'), None)
 
 
-def viec_tren_phien(status, phien):
+def job_on_session(status, phien):
     """True khi runner.status() đang chạy một việc ghi vào phiên `phien`: mã phiên có trong argv (--dot của Bước 4/5), hoặc Bước 4 OCR theo đơn vị (--don-vi <thôn>, không có --dot) mà phiên suy ra (ocr_<thôn>, ddk_<thôn> khi --loai ddk)
     đúng là `phien`. Trang Rà soát dùng để chặn Lưu / Xóa dòng và hoãn ghi sổ nền trong lúc việc đó chạy."""
     if not (status or {}).get('running') or not phien:
@@ -104,10 +104,10 @@ def viec_tren_phien(status, phien):
 # 22/11/2026 (người dùng: "trên giao diện có cái phiên này với tạo phiên chắc không cần"): trang Chạy bước Excel không còn ô phiên / ô Tổ
 # dân phố của phiên — máy tự chọn phiên Bước 1 của địa bàn. Phía sau vẫn là dot/<phiên>/phan_loai/, script vẫn nhận --dot / --tdp.
 STEP1_SESSION_CODE = 'buoc_1'                        # mã phiên của lần Bước 1 đầu tiên ở một địa bàn
-CAU_GHI_DE_B1 = 'Danh sách phân loại đã có kết quả Bước 1'
+STEP1_OVERWRITE_NOTE = 'Danh sách phân loại đã có kết quả Bước 1'
 
 
-def danh_sach_buoc_1(cac_phien, ten_xa):
+def step1_sessions(cac_phien, ten_xa):
     """Phiên Bước 1 mà trang Chạy bước Excel làm việc — chung cho máy cục bộ (routers/luong_excel) và máy chủ trung tâm (may_tho).
     cac_phien: [(mã phiên, TDP)] đã có kết quả Bước 1, mới nhất trước → [{'phien', 'tdp', 'co'}], mỗi tổ dân phố một mục với phiên mới
     nhất của tổ và TDP đã gắn (phiên chưa gắn TDP: tên xã / phường); chưa có kết quả nào → một mục phiên mới STEP1_SESSION_CODE (co False), TDP =
@@ -120,14 +120,14 @@ def danh_sach_buoc_1(cac_phien, ten_xa):
     return list(by_tdp.values()) or [{'phien': STEP1_SESSION_CODE, 'tdp': ten_xa, 'co': False}]
 
 
-def tdp_theo_file(ds, tep):
-    """TDP của mục trong danh_sach_buoc_1 trùng tên suy từ tên File TDP mới ("TDP Bích Động_1.xlsx" → Bích Động); không có → ''."""
+def tdp_from_file(ds, tep):
+    """TDP của mục trong step1_sessions trùng tên suy từ tên File TDP mới ("TDP Bích Động_1.xlsx" → Bích Động); không có → ''."""
     config = paths.config
     suggested = config.chuan_tdp(config.tdp_tu_ten_file(tep)) if tep else ''
     return next((entry['tdp'] for entry in ds if suggested and config.chuan_tdp(entry['tdp']) == suggested), '')
 
 
-def canh_bao_lech_tdp(tep, tdp, ten_xa):
+def tdp_mismatch_warning(tep, tdp, ten_xa):
     """Câu cảnh báo khi sắp ghi đè danh sách của một tổ dân phố (không phải danh sách cả xã) bằng file mang tên khác; không lệch → ''."""
     normalize_tdp, suggested = paths.config.chuan_tdp, paths.config.tdp_tu_ten_file(tep)
     if not suggested or not tdp or normalize_tdp(tdp) in (normalize_tdp(ten_xa), normalize_tdp(suggested)):
@@ -139,7 +139,7 @@ OCR_CONNECTION_SECONDS = 30                       # kết quả kiểm model OCR
 _ocr_connection_cache = {}
 
 
-def ket_noi_ocr():
+def ocr_connection():
     """(máy này gọi được model OCR?, lý do) — ocr.llm_ocr.kiem_ket_noi, nhớ OCR_CONNECTION_SECONDS giây. OCR chỉ chạy ở máy có 9router
     (28/10/2026): máy khác khóa nút Chạy của chế độ OCR mới thay vì để Bước 4 dừng giữa chừng."""
     import time
@@ -151,7 +151,7 @@ def ket_noi_ocr():
     return cached[1]
 
 
-def cau_don_vi(tt, ep=False, da_lam=(), ocr_lai=()):
+def unit_sentence(tt, ep=False, da_lam=(), ocr_lai=()):
     """Câu về hồ sơ của đơn vị OCR từ tinh_trang_don_vi (chú thích dưới các ô Bước 4): "Đơn vị có N hồ sơ, M đã OCR —
     lần này OCR K hồ sơ chưa OCR"; có hồ sơ chưa OCR xong (tt['chua_xong'], còn trang lỗi — RV-4) thì "M đã OCR (C chưa OCR xong) — lần
     này OCR K hồ sơ chưa OCR + C hồ sơ OCR lại"; ep (Ép chạy lại) → OCR lại tất cả N, kết quả cũ của phiên vào _cu_<giờ>/.
@@ -175,14 +175,14 @@ def cau_don_vi(tt, ep=False, da_lam=(), ocr_lai=()):
     return f'Đơn vị có {total} hồ sơ, {done_count} đã OCR — lần này OCR {pending_count} hồ sơ chưa OCR{retry_note}{skipped_note}'
 
 
-def ho_so_ocr_lai_duoc(tt, ma_dot):
+def retryable_records(tt, ma_dot):
     """Hồ sơ của nguồn chọn OCR lại được (Bước 4 --ocr-lai, 14/11/2026): đã có kết quả ở CHÍNH phiên ma_dot, không thuộc "chưa OCR xong"
     (những hồ sơ đó OCR mới đã tự OCR lại)."""
     unfinished = tt.get('chua_xong') or {}
     return [record_id for record_id, sessions in (tt.get('da_ocr') or {}).items() if ma_dot in sessions and record_id not in unfinished]
 
 
-def tom_tat_don_vi(tt, ma_dot, ep=False, dl=None, ocr_lai=()):
+def unit_summary(tt, ma_dot, ep=False, dl=None, ocr_lai=()):
     """Ô số + câu của Bước 4 OCR mới một đơn vị (tt = config.tinh_trang_don_vi có hồ sơ) — chung cho giao diện trên máy
     (/api/luong-ocr/ho-so-don-vi) và máy chủ trung tâm (trung_tam/may_tho.tinh_trang_ocr): ô Hồ sơ / Đã OCR / Chưa OCR xong / Đã làm
     (Biểu 1) / Có PDF mới / Chờ OCR. dl: danh sách đã làm (da_lam.DaLam) khi không tích Kể cả hồ sơ đã làm, None = không lọc; ocr_lai:
@@ -190,7 +190,7 @@ def tom_tat_don_vi(tt, ma_dot, ep=False, dl=None, ocr_lai=()):
     'o_so', 'cau' (chưa có phần ước thời gian, không chấm cuối), 'lam' [mã hồ sơ lần này OCR]}."""
     import config
     import da_lam
-    retryable = ho_so_ocr_lai_duoc(tt, ma_dot)
+    retryable = retryable_records(tt, ma_dot)
     result = {'ma_ocr_lai': sorted(retryable, key=str.casefold), 'ma_pdf_moi': sorted(tt.get('thay') or {}, key=str.casefold)}
     unfinished_count = len(tt.get('chua_xong') or {})
     to_run = list(tt['ho_so']) if ep else tt['chua_ocr'] + list(tt.get('chua_xong') or {})
@@ -210,10 +210,10 @@ def tom_tat_don_vi(tt, ma_dot, ep=False, dl=None, ocr_lai=()):
                      'goi_y': 'Hồ sơ đã OCR mà thư mục nguồn có PDF bản đã OCR không có (ví dụ GT bổ sung sau) — OCR mới bỏ qua; '
                               'muốn đọc lại: Tùy chọn → OCR lại hồ sơ chọn'})
     stat_boxes.append({'nhan': 'Chờ OCR', 'gia_tri': len(to_run)})
-    return {**result, 'o_so': stat_boxes, 'cau': cau_don_vi(tt, ep, done_map, chosen), 'lam': to_run}
+    return {**result, 'o_so': stat_boxes, 'cau': unit_sentence(tt, ep, done_map, chosen), 'lam': to_run}
 
 
-def tom_tat_ddk(tt, ep=False):
+def ddk_summary(tt, ep=False):
     """Ô số + câu của Bước 4 OCR đơn ĐKĐĐ một thôn (tt = config.tinh_trang_ddk có hồ sơ) — chung cho giao diện trên máy
     (/api/luong-ocr/don-dkdd) và máy chủ trung tâm. → {'o_so', 'cau'}."""
     run_count = len(tt['ho_so']) if ep else len(tt['chua_ocr'])
@@ -246,7 +246,7 @@ def build_argv(stage, p):
     p = _normalize_params(p)
     script, args, warn = _build_argv(stage, p)
     if stage == 1 and p.get('lenh_vua_xong') == [script, *args]:
-        warn = [warning for warning in warn if not warning.startswith(CAU_GHI_DE_B1)]
+        warn = [warning for warning in warn if not warning.startswith(STEP1_OVERWRITE_NOTE)]
     return script, args, warn
 
 
@@ -270,7 +270,7 @@ def _build_argv(stage, p):
     if stage == 0:
         flow = p.get('luong')
         if flow:
-            if flow not in LUONG:
+            if flow not in FLOWS:
                 raise ValueError(f'Luồng không hợp lệ: {flow}')
             args += ['--luong', flow]
         if flow != 'ocr':
@@ -332,8 +332,8 @@ def _build_argv(stage, p):
         args.append('--roi-buoc-2')
         warn.append('Phân loại xong tự chạy Bước 2: thêm thửa mới vào sổ theo dõi — dữ liệu nhập tay trong sổ giữ nguyên, bản cũ tự sao lưu')
         if (config.thu_muc_dot(p['run_id'])['PHAN_LOAI'] / config.PHAN_LOAI_FILE).exists():
-            warn.append(f'{CAU_GHI_DE_B1} — sẽ bị ghi đè')
-            if mismatch := canh_bao_lech_tdp(p['moi'], p['tdp'], config.ten_co_dau(config.DIA_BAN)[1]):
+            warn.append(f'{STEP1_OVERWRITE_NOTE} — sẽ bị ghi đè')
+            if mismatch := tdp_mismatch_warning(p['moi'], p['tdp'], config.ten_co_dau(config.DIA_BAN)[1]):
                 warn.append(mismatch)
         if not p.get('cu'):                          # câu cho trang: tên ô trên trang, không phải tham số dòng lệnh (T6-107)
             warn.append('Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp')
@@ -415,7 +415,7 @@ def _build_argv(stage, p):
     return script, args, warn
 
 
-def ket_qua_duong_dan(stage, p):
+def result_path(stage, p):
     """Nơi kết quả của một lần chạy sẽ nằm — ĐƯỜNG DẪN THẬT trên máy (máy chủ giữ để mở thư mục; ra giao diện thì
     qua paths.rel — gốc dữ liệu ngoài thư mục dự án không dựng lại được từ đường dẫn hiển thị, 12/11/2026); '' nếu bước không tạo file."""
     config = paths.config
