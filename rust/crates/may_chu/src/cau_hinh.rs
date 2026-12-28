@@ -8,7 +8,42 @@ use std::time::Duration;
 use hyper::http::uri::Authority;
 use sqlx::postgres::PgConnectOptions;
 
-const NGUON_GOC_APP: [&str; 3] = ["http://127.0.0.1:8501", "http://tauri.localhost", "tauri://localhost"];
+/// Bảo mật chặt #1034 (khớp `trung_tam/cau_hinh.py`): chỉ tên miền Bá Nin, localhost dev và nguồn gốc Tauri của app.
+const NGUON_GOC_APP: [&str; 6] = [
+    "https://banin.id.vn",
+    "http://127.0.0.1:8501",
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+    "http://tauri.localhost",
+    "tauri://localhost",
+];
+
+/// Nguồn gốc CORS được phép (#1034): như `cau_hinh.nguon_goc_duoc_phep` của bản Python.
+fn nguon_goc_duoc_phep(x: &str) -> bool {
+    if x == "http://tauri.localhost" || x == "tauri://localhost" {
+        return true;
+    }
+    let Some((scheme, may)) = x.split_once("://") else {
+        return false;
+    };
+    if scheme != "http" && scheme != "https" {
+        return false;
+    }
+    // máy[:cổng] thuần: không đường dẫn/truy vấn/thông tin người dùng
+    let ten = may.split(':').next().unwrap_or_default();
+    if ten.is_empty()
+        || may.contains(['/', '?', '#', '@'])
+        || may
+            .split_once(':')
+            .is_some_and(|(_, cong)| cong.is_empty() || !cong.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return false;
+    }
+    if ten == "localhost" || ten == "127.0.0.1" {
+        return true;
+    }
+    scheme == "https" && (ten == "banin.id.vn" || ten.ends_with(".banin.id.vn"))
+}
 
 pub const CACH_DUNG: &str =
     "banin-may-chu [--dia-chi 127.0.0.1] [--cong 8600] [--python http://127.0.0.1:8601] [--bat-python \"<lệnh có {cong_sau}>\"]";
@@ -109,11 +144,12 @@ pub fn doc(tham_so: impl Iterator<Item = String>) -> Result<ThamSo, String> {
     };
     let cua = |khoa: &str| std::env::var(khoa).ok().filter(|v| !v.trim().is_empty());
 
+    // Lọc cứng nguồn ngoài tên miền Bá Nin / localhost dev / Tauri (kể cả "*") như bản Python — #1034.
     let nguon_goc: Vec<String> = lay("TRUNG_TAM_NGUON_GOC")
         .unwrap_or_default()
         .split(',')
         .map(str::trim)
-        .filter(|x| !x.is_empty())
+        .filter(|x| nguon_goc_duoc_phep(x))
         .map(String::from)
         .collect();
     let cau_hinh = CauHinh {
@@ -252,5 +288,29 @@ mod test {
             ("127.0.0.1", 5433, "nguoi", Some("banin_thu"))
         );
         assert!(ket_noi_csdl("không phải").is_err());
+    }
+
+    #[test]
+    fn nguon_goc_cors_chi_banin_localhost_tauri() {
+        for x in [
+            "https://banin.id.vn",
+            "https://app.banin.id.vn",
+            "http://127.0.0.1:5173",
+            "http://localhost:5173",
+            "http://tauri.localhost",
+            "tauri://localhost",
+        ] {
+            assert!(nguon_goc_duoc_phep(x), "{x}");
+        }
+        for x in [
+            "*",
+            "https://trang-la.example",
+            "http://banin.id.vn",
+            "https://banin.id.vn.evil.example",
+            "https://banin.id.vn/",
+            "tauri.localhost",
+        ] {
+            assert!(!nguon_goc_duoc_phep(x), "{x}");
+        }
     }
 }
