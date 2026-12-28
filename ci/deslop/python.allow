@@ -1,0 +1,10 @@
+# Existing architectural debt suppressed by `deslop-please --allow`.
+# Fixing an entry here never fails CI; new issues not listed here fail.
+module-cycle trung_tam.bao_cao_drive,trung_tam.don_phien,trung_tam.han_luu,trung_tam.kho_drive,trung_tam.lich_bao_cao_ngay,trung_tam.lich_nen,trung_tam.muc_luc_drive,trung_tam.phan_loai_sheet,trung_tam.routers,trung_tam.so_theo_doi_sheet,trung_tam.ung_dung,trung_tam.viec_ton,trung_tam.xoa_ho_so
+module-cycle trung_tam.bo_chay,trung_tam.buoc_2,trung_tam.may_tho,trung_tam.viec
+module-cycle trung_tam.ho_so_quet,trung_tam.so_sach,trung_tam.tep_dia_ban
+module-cycle trung_tam.routers.dia_ban,trung_tam.routers.quan_tri_dia_ban
+module-cycle trung_tam.tiep_nhan,trung_tam.tiep_nhan_hoan_tac
+field-leak trung_tam.kho_tep.KhoTep::goc
+long-file scripts/4_ocr_processor.py
+long-file trung_tam/trien_khai/van_hanh.py
