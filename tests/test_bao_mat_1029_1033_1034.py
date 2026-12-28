@@ -495,3 +495,7 @@ def test_tran_than_theo_tuyen_ha_300_xuong_64_hai_ban():
     assert 'pub fn body_limit(method: &Method, path: &str, has_session: bool) -> u64' in than_lon_rs
     chuyen_tiep_rs = (GOC / 'rust/crates/may_chu/src/chuyen_tiep.rs').read_text(encoding='utf-8')
     assert 'crate::than_lon::body_limit(&dau.method, dau.uri.path(), co_dang_nhap)' in chuyen_tiep_rs
+    # thân 413 lớp ngoài Python gọn như serde_json Rust (Kiểm #800 đỏ
+    # moc_qua_lon thân khác byte: json.dumps mặc định thêm dấu cách)
+    bao_mat_py = (GOC / 'trung_tam/bao_mat.py').read_text(encoding='utf-8')
+    assert "separators=(',', ':')" in bao_mat_py
