@@ -164,7 +164,7 @@ describe('tự lưu quy chủ', () => {
       luuDon: async () => { throw new Error('không gọi luuDon trong ca này') },
       chuyenHangLoat: async () => ({ da_chuyen: [], bo_qua: [], cau: '' }),
       timChu: async () => ({ tong: 0, ds: [] }),
-      sheetDrive: async (tdp: string) => ({ tdp, ten_file: null, url: null }),
+      sheetDrive: async (tdp: string) => ({ tdp, ten_file: null, url: null, quyen: 'xem' as const, sua_duoc: false }),
       dongBoSheet: async () => { throw new Error('không gọi dongBoSheet trong ca này') },
     }
     const t = useTuLuuQuyChu(() => '25|25_2', () => undefined, () => dich)

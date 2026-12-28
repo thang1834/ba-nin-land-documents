@@ -1134,7 +1134,7 @@ async fn ap_dung_keo(kn: &mut PgConnection, ai: &Ai, db: i64, tdp: &str, se_keo:
 }
 
 // ------------------------------------------------------------------------------------------------------------ tuyến
-/// GET /api/v1/dia-ban/{id}/ban-do/sheet-drive?tdp= — quyền xem địa bàn; TDP chưa ánh xạ → ten_file/url null.
+/// GET /api/v1/dia-ban/{id}/ban-do/sheet-drive?tdp= — #1675: xem → /view, sửa/admin → /edit; chưa ánh xạ → ten_file/url null.
 pub async fn sheet_drive(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let db = g.id()?;
     let mut t = Than::rong();
@@ -1147,19 +1147,22 @@ pub async fn sheet_drive(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     }
     t.xong()?;
     g.dia_ban(db, false).await?;
+    let sua_duoc = g.kiem_quyen(db, true).await.is_ok();
     let tdp = py::cat(&tdp).to_string();
     let mut ra = Tu::default();
     ra.dat("tdp", tdp.as_str());
     match tep_cua(&tdp) {
         Some((drive_id, ten_file)) => {
             ra.dat("ten_file", ten_file);
-            ra.dat("url", format!("https://docs.google.com/spreadsheets/d/{drive_id}/edit"));
+            ra.dat("url", format!("https://docs.google.com/spreadsheets/d/{drive_id}/{}", if sua_duoc { "edit" } else { "view" }));
         }
         None => {
             ra.dat("ten_file", V::Rong);
             ra.dat("url", V::Rong);
         }
     }
+    ra.dat("quyen", if sua_duoc { "sua" } else { "xem" });
+    ra.dat("sua_duoc", V::Dung(sua_duoc));
     Ok(TraLoi {
         status: StatusCode::OK,
         than: crate::tuyen::ban_do::json::in_ra(&V::Tu(ra))?,
