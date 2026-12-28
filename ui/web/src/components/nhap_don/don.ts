@@ -15,6 +15,7 @@ import { LoiApi } from '../../api/client'
 import { dauPhien, type PhienTrungTam } from '../../api/trung-tam'
 import { khoaGhiNho, moGhiNho } from '../chung/nho-nguoi'
 import { chu, type KhoaChu } from '../../ngon-ngu'
+import { nhanMauDon } from './nhan-mac-dinh'
 
 export type MaMau = 'dat_o' | 'nn1' | 'nnN'
 export interface MacDinh {
@@ -128,7 +129,7 @@ export function dsNam(homNay: string): string[] {
 /** Ba tab mẫu đơn. Đang sửa đơn đã lưu (12/11/2026, người dùng: "đơn đã hoàn thành … được phép chỉnh sửa nhưng không chuyển loại
  * đơn"): tab của loại khác khóa — máy chủ cũng từ chối Lưu thay đổi khác mẫu. */
 export function mucMau(ds: { ma: MaMau; nhan: string }[], hien: MaMau, dangSua: boolean): { label: string; value: MaMau; disabled: boolean }[] {
-  return ds.map(m => ({ label: m.nhan, value: m.ma, disabled: dangSua && m.ma !== hien }))
+  return ds.map(m => ({ label: nhanMauDon(m.ma, m.nhan), value: m.ma, disabled: dangSua && m.ma !== hien }))
 }
 export const CAU_KHOA_MAU: KhoaChu = 'nd.cau_khoa_mau'
 export const CAU_DOI_DIA_BAN: KhoaChu = 'nd.cau_doi_dia_ban'
