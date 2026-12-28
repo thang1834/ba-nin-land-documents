@@ -34,7 +34,7 @@ def kiem_tra(ds, goc='.'):
     for d in ds:
         duong = d.split('::')[0]
         if not (goc / duong).exists():
-            goi = sorted(str(x.relative_to(goc)) for x in goc.glob(f'tests/**/{Path(duong).name}'))
+            goi = sorted(x.relative_to(goc).as_posix() for x in goc.glob(f'tests/**/{Path(duong).name}'))
             loi.append(f'{duong} không tồn tại' + (f' — có phải {", ".join(goi)}?' if goi else ''))
     return loi
 
