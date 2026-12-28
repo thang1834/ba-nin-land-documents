@@ -148,7 +148,7 @@ def test_rv1_hai_don_vi_cung_ma_phien_bi_chan(b4, dia_ban_tam, monkeypatch, caps
     if str(config.PROJECT_ROOT / 'ui') not in sys.path:
         sys.path.insert(0, str(config.PROJECT_ROOT / 'ui'))
     from core import paths
-    monkeypatch.setattr(paths, 'list_tdp', lambda ca_chua_gan=False: {a: ['p1'], b: ['p2'], 'Tổ 3': ['p3']})
+    monkeypatch.setattr(paths, 'list_tdp', lambda include_unassigned=False: {a: ['p1'], b: ['p2'], 'Tổ 3': ['p3']})
     assert paths.don_vi_trung_phien(a) == [b] and paths.don_vi_trung_phien('Tổ 3') == []
 
 
