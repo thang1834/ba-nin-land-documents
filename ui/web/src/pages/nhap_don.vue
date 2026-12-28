@@ -44,6 +44,7 @@ import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
 import { anhDonRust } from '../api/anh-don'
 import { anhDeGui } from '../components/chup/cat_anh/gui_anh'
+import { nhanCanhBaoAnhThe } from '../components/chup/chup'
 import {
   type BanBo, CAU_KHOA_MAU, CAU_SO_LAI, cauChuaDoc, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, type MaMau,
   mucMau, NGAY_THANG_NAM,
@@ -475,7 +476,7 @@ const chupMat = useHanhDong(async (mat: 'truoc' | 'sau') => {
       { kieu: 'don', don_mo_id: Number(don.id), loai: mat })
     await hoiPhien()                               // phiên = đơn đang mở, máy chủ xử lý ảnh vừa chụp khi hỏi
     const a = don.tt?.anh[mat]
-    const chua_dat = [...(a && !a.cat ? [chu('nd.khong_thay_vien')] : []), ...(a?.canh_bao ?? [])]
+    const chua_dat = [...(a && !a.cat ? [chu('nd.khong_thay_vien')] : []), ...(a?.canh_bao ?? []).map(nhanCanhBaoAnhThe)]
     if (chua_dat.length) thongBao(chu('nd.da_chup_chua_dat', { mat: TEN_MAT.value[mat], ly_do: chua_dat.join(', ') }), 'warning', 8)
     else thongBao(cauDaChup(TEN_MAT.value[mat], { ...r.anh_goc, canh_bao: '' }), 'success', 3)
   } finally { matDangChup.value = '' }

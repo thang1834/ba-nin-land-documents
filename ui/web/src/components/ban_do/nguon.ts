@@ -33,6 +33,20 @@ export interface NguonBanDo {
 // ------------------------------------------------------------------------------------------------ máy chủ trung tâm
 export const CAU_CHUA_CHON_DIA_BAN: KhoaChu = 'bdo.chua_chon_dia_ban'
 
+/** Cảnh báo tờ máy chủ dựng (`canh_bao` của tờ — trung_tam/ban_do.py + Rust parity, đúng 1 mẫu tờ đánh lại số thửa)
+ *  → câu theo ngôn ngữ đang chọn; tên xã cũ giữ nguyên, câu lạ hiện nguyên văn. */
+export function nhanCanhBaoTo(cau: string): string {
+  const m = cau.match(/^Tờ (\S+) đã đánh lại số thửa sau sáp nhập — số thửa trên bản vẽ (.+) cũ \(tờ (\S+)\) có thể khác Bước 1: kiểm số thửa trước khi quy chủ\.$/)
+  return m ? chu('bdo.cb_danh_lai', { to: m[1]!, xa: m[2]!, to_cu: m[3]! }) : cau
+}
+
+/** Lỗi tờ máy chủ dựng (`loi` của tờ: khung "Tờ {tờ} ({bộ}): {lỗi đọc}") → khung theo ngôn ngữ đang chọn,
+ *  tên bộ + câu lỗi đọc giữ nguyên; câu lạ hiện nguyên văn. */
+export function nhanLoiTo(cau: string): string {
+  const m = cau.match(/^Tờ (\S+) \((.+)\): ([\s\S]+)$/)
+  return m ? chu('bdo.loi_to', { to: m[1]!, bo: m[2]!, loi: m[3]! }) : cau
+}
+
 /** diaBanId(): địa bàn trên máy chủ; tdp(): Thôn / TDP đang chọn ở ô của trang ('' = cả xã) — gửi kèm mọi lượt đọc / lưu theo TDP. */
 export function taoNguonTrungTam(diaBanId: () => number | null, tdp: () => string = () => ''): NguonBanDo {
   const goc = () => {

@@ -1,11 +1,11 @@
 """
 Tiến độ và trạng thái cho hai trang Chạy bước (Excel / OCR; máy chủ giao diện ui/api/chay_buoc.py) — thuần Python, test bằng pytest:
-- trang_thai_dot(ma_dot): bước nào đã có kết quả cho một đợt (stepper ✓ / ● / ○); trả đủ Bước 0–5, trang lấy các bước của luồng.
+- trang_thai_dot(batch_code): bước nào đã có kết quả cho một đợt (stepper ✓ / ● / ○); trả đủ Bước 0–5, trang lấy các bước của luồng.
 - doc_tien_do(lines, ...): đọc "i/N hồ sơ", pha đang chạy, ước thời gian còn lại từ log Bước 4 (dòng "• [i/N] …" của _done);
 - tom_tat_log(lines): dòng ✗ cuối và dòng kết quả để hiện sau khi chạy; tom_tat_ocr_don_vi / cau_ket_qua_ocr_don_vi: Bước 4 theo đơn
   vị OCR thêm bao nhiêu hồ sơ, bỏ qua bao nhiêu hồ sơ đã có.
-- uoc_thoi_gian_ocr(so_trang, workers): ước giây OCR trước khi chạy.
-- gio_may(luc): mốc giờ ISO (giờ UTC hay giờ máy) → giờ máy dd/mm/yyyy HH:MM, dùng chung cho mọi trang.
+- uoc_thoi_gian_ocr(page_count, workers): ước giây OCR trước khi chạy.
+- gio_may(moment): mốc giờ ISO (giờ UTC hay giờ máy) → giờ máy dd/mm/yyyy HH:MM, dùng chung cho mọi trang.
 """
 
 import re
@@ -26,25 +26,25 @@ SCRIPT_BUOC = {'0_kiem_tra': 0, '1_process_land_data': 1, '2_gcn_tracker': 2,
                '4_ocr_processor': 4, '5_export_ocr_report': 5, 'danh_gia_ocr': 4, 'xuat_ban_do': None, 'bao_cao_ngay': None}
 
 
-def trang_thai_dot(ma_dot):
-    """{bước: 'xong' | 'dang' | 'chua' | 'cu' | None} cho đợt `ma_dot` ở địa bàn đang chọn. Bước 0 không để lại kết quả → None;
+def trang_thai_dot(batch_code):
+    """{bước: 'xong' | 'dang' | 'chua' | 'cu' | None} cho đợt `batch_code` ở địa bàn đang chọn. Bước 0 không để lại kết quả → None;
     Bước 2 là sổ theo dõi dùng chung của địa bàn; Bước 5 'cu' = có báo cáo nhưng bảng rà soát đổi sau báo cáo mới nhất (REPORT_STALE_SECONDS)."""
-    cfg = paths.config
+    config = paths.config
     out = {0: None, 1: 'chua', 2: 'chua', 4: 'chua', 5: 'chua'}
-    if not cfg.DIA_BAN or not ma_dot:
+    if not config.DIA_BAN or not batch_code:
         return out
-    td = cfg.thu_muc_dot(ma_dot)
-    if (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).exists():
+    batch = config.thu_muc_dot(batch_code)
+    if (batch['PHAN_LOAI'] / config.PHAN_LOAI_FILE).exists():
         out[1] = 'xong'
-    if cfg.THEO_DOI_PATH and cfg.THEO_DOI_PATH.exists():
+    if config.THEO_DOI_PATH and config.THEO_DOI_PATH.exists():
         out[2] = 'xong'
-    if td['TONG_KET'].exists():
+    if batch['TONG_KET'].exists():
         out[4] = 'xong'
-    elif td['MANIFEST'].exists() or td['HO_SO'].exists():
+    elif batch['MANIFEST'].exists() or batch['HO_SO'].exists():
         out[4] = 'dang'
-    reports = [p.stat().st_mtime for p in td['BAO_CAO'].glob('*.xlsx') if not p.name.startswith(('~$', '_'))] if td['BAO_CAO'].is_dir() else []
+    reports = [path.stat().st_mtime for path in batch['BAO_CAO'].glob('*.xlsx') if not path.name.startswith(('~$', '_'))] if batch['BAO_CAO'].is_dir() else []
     if reports:
-        reviews = [p.stat().st_mtime for p in cfg.cac_bang_ra_soat(td['DOT'])]
+        reviews = [path.stat().st_mtime for path in config.cac_bang_ra_soat(batch['DOT'])]
         out[5] = 'cu' if reviews and max(reviews) > max(reports) + REPORT_STALE_SECONDS else 'xong'
     return out
 
@@ -56,8 +56,8 @@ def trang_thai_dot(ma_dot):
 REPORT_STALE_SECONDS = 60
 
 
-def bieu_tuong(trang_thai):
-    return {'xong': '✓', 'dang': '●', 'chua': '○'}.get(trang_thai, '·')
+def bieu_tuong(status):
+    return {'xong': '✓', 'dang': '●', 'chua': '○'}.get(status, '·')
 
 
 # Thanh bước của trang Chạy bước (03/11/2026, người dùng yêu cầu làm rõ quy trình — thay ✓ ● ○ · bằng biểu tượng Material có màu):
@@ -68,72 +68,72 @@ TRANG_THAI_BUOC = {'xong': ('green', 'check_circle', 'Đã có kết quả'), 'd
 # Bước 0 (chỉ kiểm tra) xám thay xanh dương từ 04/11/2026 — giao diện kiểu ChatGPT chỉ giữ màu cho trạng thái có kết quả / dở dang.
 
 
-def dinh_dang_giay(s):
-    s = int(max(0, round(s)))
-    if s < 60:
-        return f'{s} giây'
-    if s < 3600:
-        return f'{s // 60} phút' + (f' {s % 60} giây' if s % 60 and s < 600 else '')
-    return f'{s // 3600} giờ {(s % 3600) // 60} phút'
+def dinh_dang_giay(seconds):
+    seconds = int(max(0, round(seconds)))
+    if seconds < 60:
+        return f'{seconds} giây'
+    if seconds < 3600:
+        return f'{seconds // 60} phút' + (f' {seconds % 60} giây' if seconds % 60 and seconds < 600 else '')
+    return f'{seconds // 3600} giờ {(seconds % 3600) // 60} phút'
 
 
-def gio_may(luc, dang='%d/%m/%Y %H:%M'):
+def gio_may(moment, fmt='%d/%m/%Y %H:%M'):
     """Mốc giờ ISO → chuỗi theo giờ máy này (mặc định dd/mm/yyyy HH:MM — một định dạng cho mọi trang). Giờ UTC
     (đuôi Z) → đổi múi; giờ không múi (ghi bằng datetime.now() trên máy, ngày yyyy-mm-dd) giữ nguyên. Trống / sai
     dạng → ''. Trước 29/10/2026 vài trang cắt thẳng chuỗi UTC (lệch 7 giờ, có khi khác ngày — rà soát T6-105)."""
     try:
-        t = datetime.fromisoformat(str(luc or '').replace('Z', '+00:00'))
+        parsed = datetime.fromisoformat(str(moment or '').replace('Z', '+00:00'))
     except ValueError:
         return ''
-    return (t.astimezone() if t.tzinfo else t).strftime(dang)
+    return (parsed.astimezone() if parsed.tzinfo else parsed).strftime(fmt)
 
 
-def doc_tien_do(lines, giay_troi=None):
+def doc_tien_do(lines, elapsed_seconds=None):
     """Đọc log (danh sách dòng hoặc chuỗi) → {'i', 'n', 'pha', 'xong', 'eta_giay', 'thong_diep'}.
     i/n từ dòng "• [i/N]" cuối cùng (Bước 4); pha từ dòng "[k] …" cuối; xong khi gặp "--- kết thúc" hoặc "✅".
-    eta_giay = giay_troi / i × (n − i) khi biết giay_troi và i > 0."""
+    eta_giay = elapsed_seconds / i × (n − i) khi biết elapsed_seconds và i > 0."""
     if isinstance(lines, str):
         lines = lines.split('\n')
-    i = n = None
+    current = total = None
     phase = ''
     done = False
-    for ln in lines:
-        m = RE_DONE.search(ln)
-        if m:
-            i, n = int(m.group(1)), int(m.group(2))
-        m = RE_PHASE.match(ln)
-        if m:
-            phase = m.group(2).strip().rstrip('.')
-        if RE_END.search(ln) or ln.strip().startswith('✅'):
+    for line in lines:
+        match = RE_DONE.search(line)
+        if match:
+            current, total = int(match.group(1)), int(match.group(2))
+        match = RE_PHASE.match(line)
+        if match:
+            phase = match.group(2).strip().rstrip('.')
+        if RE_END.search(line) or line.strip().startswith('✅'):
             done = True
     eta = None
-    if giay_troi is not None and i and n and i < n:
-        eta = giay_troi / i * (n - i)
-    if i is not None and n:
-        msg = f'{i}/{n} hồ sơ'
+    if elapsed_seconds is not None and current and total and current < total:
+        eta = elapsed_seconds / current * (total - current)
+    if current is not None and total:
+        message = f'{current}/{total} hồ sơ'
         if eta is not None:
-            msg += f' — còn khoảng {dinh_dang_giay(eta)}'
+            message += f' — còn khoảng {dinh_dang_giay(eta)}'
     else:
-        msg = phase or 'đang chạy'
-    return {'i': i, 'n': n, 'pha': phase, 'xong': done, 'eta_giay': eta, 'thong_diep': msg}
+        message = phase or 'đang chạy'
+    return {'i': current, 'n': total, 'pha': phase, 'xong': done, 'eta_giay': eta, 'thong_diep': message}
 
 
-def tom_tat_log(lines, so_loi=3):
+def tom_tat_log(lines, max_errors=3):
     """{'loi': [tối đa 3 dòng ✗ cuối], 'ket_qua': [dòng ✅ và dòng thống kê ngay sau nó], 'ma_thoat': int|None}.
     Dòng lỗi = bắt đầu bằng ✗, có "Traceback", hoặc dòng cuối traceback "TênLỗi: thông điệp" (để khung lỗi hiện đúng câu giải thích)."""
     if isinstance(lines, str):
         lines = lines.split('\n')
-    errors = [ln.strip() for ln in lines
-           if ln.strip().startswith('✗') or 'Traceback' in ln or ln.strip().startswith('Error') or RE_LOI_PY.match(ln.strip())]
+    errors = [line.strip() for line in lines
+           if line.strip().startswith('✗') or 'Traceback' in line or line.strip().startswith('Error') or RE_LOI_PY.match(line.strip())]
     result, exit_code = [], None
-    for k, ln in enumerate(lines):
-        s = ln.strip()
-        if s.startswith('✅'):
-            result = [s] + [x.strip() for x in lines[k + 1:k + 4] if x.strip() and not x.strip().startswith(('=', '-'))]
-        m = RE_END.search(ln)
-        if m:
-            exit_code = int(m.group(1))
-    return {'loi': errors[-so_loi:], 'ket_qua': result[:4], 'ma_thoat': exit_code}
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith('✅'):
+            result = [stripped] + [extra.strip() for extra in lines[index + 1:index + 4] if extra.strip() and not extra.strip().startswith(('=', '-'))]
+        match = RE_END.search(line)
+        if match:
+            exit_code = int(match.group(1))
+    return {'loi': errors[-max_errors:], 'ket_qua': result[:4], 'ma_thoat': exit_code}
 
 
 RE_OCR_UNIT = re.compile(r'✅ HOÀN THÀNH OCR (?:ĐƠN ĐKĐĐ )?ĐƠN VỊ .+?: (\d+) hồ sơ mới')   # cả --loai ddk (05/11/2026)
@@ -152,42 +152,42 @@ def tom_tat_ocr_don_vi(lines):
     if isinstance(lines, str):
         lines = lines.split('\n')
     out = None
-    for ln in lines:
-        if m := RE_OCR_UNIT.search(ln):
-            out = {'moi': int(m.group(1)), 'bo_qua': 0, 'thay': 0, 'phien': '', 'tong': None}
-        elif out is not None and (m := RE_OCR_UNIT_SKIPPED.search(ln)):
-            out.update(bo_qua=int(m.group(1)), thay=int(m.group(2) or 0), phien=m.group(3), tong=int(m.group(4)))
-        elif out is not None and (m := RE_OCR_RETRY.search(ln)):
-            out.update(lai=int(m.group(1)), lai_xong=int(m.group(2)), lai_con=int(m.group(3) or 0), lai_ds=m.group(4) or '',
-                       lai_loi=int(m.group(5) or 0))
-        elif '✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' in ln:
-            mt = RE_NO_NEW_CHANGED.search(ln)
-            out = {'moi': 0, 'bo_qua': sum(int(m.group(1)) for x in lines if (m := RE_ALREADY_OCR_IN_SESSION.search(x))),
-                   'thay': int(mt.group(1)) if mt else 0, 'phien': '', 'tong': None}
+    for line in lines:
+        if match := RE_OCR_UNIT.search(line):
+            out = {'moi': int(match.group(1)), 'bo_qua': 0, 'thay': 0, 'phien': '', 'tong': None}
+        elif out is not None and (match := RE_OCR_UNIT_SKIPPED.search(line)):
+            out.update(bo_qua=int(match.group(1)), thay=int(match.group(2) or 0), phien=match.group(3), tong=int(match.group(4)))
+        elif out is not None and (match := RE_OCR_RETRY.search(line)):
+            out.update(lai=int(match.group(1)), lai_xong=int(match.group(2)), lai_con=int(match.group(3) or 0), lai_ds=match.group(4) or '',
+                       lai_loi=int(match.group(5) or 0))
+        elif '✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' in line:
+            changed_match = RE_NO_NEW_CHANGED.search(line)
+            out = {'moi': 0, 'bo_qua': sum(int(match.group(1)) for other_line in lines if (match := RE_ALREADY_OCR_IN_SESSION.search(other_line))),
+                   'thay': int(changed_match.group(1)) if changed_match else 0, 'phien': '', 'tong': None}
     return out
 
 
-def cau_ket_qua_ocr_don_vi(kq):
+def cau_ket_qua_ocr_don_vi(summary):
     """Câu kết quả Bước 4 theo đơn vị cho khung "xong" của trang Chạy bước OCR (từ tom_tat_ocr_don_vi). Hồ sơ đã OCR có PDF khác bản
     đã OCR (bổ sung GT sau…) được nói rõ ở cả nhánh không có hồ sơ mới — chỉ Ép chạy lại mới OCR chúng (rà soát RV-6). Hồ sơ OCR lại
     (chưa OCR xong): bao nhiêu xong hẳn, bao nhiêu vẫn còn trang lỗi — hồ sơ nào, đã OCR lại mấy lần, lần sau bấm sẽ thử lại (RV-4)."""
-    changed = (f' {kq["thay"]} hồ sơ đã OCR có PDF khác bản đã OCR (dòng ⚠ trong Log) bị bỏ qua — file mới của chúng CHƯA được OCR; muốn OCR '
-            'lại: tích Ép chạy lại (cả đơn vị).' if kq['thay'] else '')
-    retry = (f' OCR lại {kq["lai"]} hồ sơ chưa OCR xong: {kq["lai_xong"]} xong hẳn'
-           + (f', {kq["lai_con"]} vẫn còn trang chưa OCR được ({kq["lai_ds"]}) — lần sau bấm ▶ Chạy (OCR mới) sẽ thử lại' if kq['lai_con']
+    changed = (f' {summary["thay"]} hồ sơ đã OCR có PDF khác bản đã OCR (dòng ⚠ trong Log) bị bỏ qua — file mới của chúng CHƯA được OCR; muốn OCR '
+            'lại: tích Ép chạy lại (cả đơn vị).' if summary['thay'] else '')
+    retry = (f' OCR lại {summary["lai"]} hồ sơ chưa OCR xong: {summary["lai_xong"]} xong hẳn'
+           + (f', {summary["lai_con"]} vẫn còn trang chưa OCR được ({summary["lai_ds"]}) — lần sau bấm ▶ Chạy (OCR mới) sẽ thử lại' if summary['lai_con']
               else '')
-           + (f', {kq["lai_loi"]} lỗi khi OCR (dòng ✗ trong Log)' if kq['lai_loi'] else '') + '.' if kq.get('lai') else '')
-    session = f' — phiên {kq["phien"]} có {kq["tong"]} hồ sơ' if kq['phien'] else ''
-    if not kq['moi'] and retry:
-        return f'Không có hồ sơ mới; bỏ qua {kq["bo_qua"]} hồ sơ đã có{session}.' + retry + changed
-    if not kq['moi']:
-        return (f'Không có hồ sơ mới cần OCR — bỏ qua {kq["bo_qua"]} hồ sơ đã có.' + changed + ' Tải thêm hồ sơ của đơn vị rồi bấm ▶ Chạy '
+           + (f', {summary["lai_loi"]} lỗi khi OCR (dòng ✗ trong Log)' if summary['lai_loi'] else '') + '.' if summary.get('lai') else '')
+    session = f' — phiên {summary["phien"]} có {summary["tong"]} hồ sơ' if summary['phien'] else ''
+    if not summary['moi'] and retry:
+        return f'Không có hồ sơ mới; bỏ qua {summary["bo_qua"]} hồ sơ đã có{session}.' + retry + changed
+    if not summary['moi']:
+        return (f'Không có hồ sơ mới cần OCR — bỏ qua {summary["bo_qua"]} hồ sơ đã có.' + changed + ' Tải thêm hồ sơ của đơn vị rồi bấm ▶ Chạy '
                 'lần nữa (chỉ hồ sơ chưa OCR được làm).')
-    return f'Đã OCR thêm {kq["moi"]} hồ sơ, bỏ qua {kq["bo_qua"]} đã có{session}.' + retry + changed
+    return f'Đã OCR thêm {summary["moi"]} hồ sơ, bỏ qua {summary["bo_qua"]} đã có{session}.' + retry + changed
 
 
-def uoc_thoi_gian_ocr(so_trang, workers, giay_moi_trang=SECONDS_PER_PAGE, trang_song_song=PARALLEL_PAGES):
-    """Giây OCR ước tính cho so_trang trang với `workers` hồ sơ song song (mỗi hồ sơ gửi trang_song_song trang cùng lúc)."""
-    if not so_trang:
+def uoc_thoi_gian_ocr(page_count, workers, seconds_per_page=SECONDS_PER_PAGE, parallel_pages=PARALLEL_PAGES):
+    """Giây OCR ước tính cho page_count trang với `workers` hồ sơ song song (mỗi hồ sơ gửi parallel_pages trang cùng lúc)."""
+    if not page_count:
         return 0
-    return so_trang * giay_moi_trang / max(1, workers * trang_song_song)
+    return page_count * seconds_per_page / max(1, workers * parallel_pages)
