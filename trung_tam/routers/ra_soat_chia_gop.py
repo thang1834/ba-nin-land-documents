@@ -178,8 +178,8 @@ def tong_quan(id_: int, request: Request, bang: str = '', ai: NguoiHienTai = DAN
     ten = _bang(phien, po, bang)
     cg, _, _ = CG.loi()
     dong = [RS.dong_tu_ban_ghi(b) for b in RS.doc_bang(phien, po.id, ten)]
-    return {'phien': po.ma, 'bang': ten, 'ho_so': cg.ho_so_cua_bang(dong),
-            'lan_chia': [cg.lan_chia_json(c) for c in CG.cac_lan_chia(phien, _kho(request), po)]}
+    return {'phien': po.ma, 'bang': ten, 'ho_so': cg.table_records(dong),
+            'lan_chia': [cg.split_json(c) for c in CG.cac_lan_chia(phien, _kho(request), po)]}
 
 
 @router.post('/phien-ocr/{id_}/chia-gop/chia')
@@ -199,9 +199,9 @@ def chia(id_: int, vao: ChiaVao, request: Request, ai: NguoiHienTai = DANG_NHAP,
                 sau={'phien': po.ma, 'bang': ten, 'lan_chia': kq['id'], 'phan': [{'ten': n['ten'], 'so_ho_so': len(n['ma'])} for n in kq['nguoi']]})
     thieu = sorted({m for n in kq['nguoi'] for m in n['thieu_ho_so']})
     return dong_bo.tra_loi(phien, lap, 201, {
-        'lan_chia': cg.lan_chia_json(kq),
+        'lan_chia': cg.split_json(kq),
         'cau': f'Đã chia phiên {po.ma} thành {len(kq["nguoi"])} phần — bấm Tải ZIP ở từng phần để lấy file gửi đi.',
-        'canh_bao': [f'Máy chủ chưa có hồ sơ của {cg.rut_gon(thieu)} — file ZIP vẫn có bảng nhưng thiếu ảnh các hồ sơ đó.'] if thieu else []})
+        'canh_bao': [f'Máy chủ chưa có hồ sơ của {cg.summarize_list(thieu)} — file ZIP vẫn có bảng nhưng thiếu ảnh các hồ sơ đó.'] if thieu else []})
 
 
 def _phan_cua_lan_chia(phien, kho, po, ma_chia, phan):
@@ -328,7 +328,7 @@ def _nap(phien, ai, kho, id_, bang, ten_tep, token, than):
             ng = next((x for x in lc['nguoi'] if x['ten'] == dau.get('nguoi')), None) if lc else None
             b = {'ten_tep': ten_tep, 'rows': rows, 'nguoi': (dau or {}).get('nguoi') or '',
                  'chia': dau['id'] if lc and lc.get('_goc') else None, 'ma': set(dau['ma']) if dau else None,
-                 'da_gop': cg.gio_hien(ng['gop']) if ng and ng.get('gop') else ''}
+                 'da_gop': cg.display_time(ng['gop']) if ng and ng.get('gop') else ''}
             phien.execute(delete(M.GopNapBang).where(M.GopNapBang.tao_luc < func.now() - HAN_NAP))        # lần nạp bỏ dở đã quá hạn
             # kết quả so bỏ dở quá hạn, và kết quả so trước khi thêm bảng này (không còn đúng)
             phien.execute(delete(M.GopKetQuaSo).where((M.GopKetQuaSo.tao_luc < func.now() - HAN_NAP) | (M.GopKetQuaSo.token == n['token']))
@@ -356,7 +356,7 @@ def so_sanh(id_: int, vao: SoSanhVao, request: Request, ai: NguoiHienTai = DANG_
 
     def goc_cua(i, b):
         khoa = vao.goc.get(str(i), '')
-        if not b['chia'] and khoa == cg.NGUON_CHINH:              # bảng sửa trực tiếp: so thẳng với bảng chính (hai chiều)
+        if not b['chia'] and khoa == cg.MAIN_SOURCE:              # bảng sửa trực tiếp: so thẳng với bảng chính (hai chiều)
             return chinh
         ma_chia = b['chia'] or (khoa[5:] if khoa.startswith('chia:') else '')
         sha256 = goc_cua_lan.get(ma_chia)
@@ -370,53 +370,53 @@ def so_sanh(id_: int, vao: SoSanhVao, request: Request, ai: NguoiHienTai = DANG_
                 raise LoiApi(422, 'loi_nghiep_vu', 'Không đọc được bảng lúc chia trên máy chủ — so thẳng với bảng chính, hoặc chia lại.') from None
         return da_doc[sha256]
 
-    ban = [{'nhan': cg.nhan_ban(b), 'rows': b['rows'], 'goc': goc_cua(i, b), 'ma': b['ma']} for i, b in enumerate(n['ban'])]
+    ban = [{'nhan': cg.table_label(b), 'rows': b['rows'], 'goc': goc_cua(i, b), 'ma': b['ma']} for i, b in enumerate(n['ban'])]
     for b in ban:
         b['hai_chieu'] = b['goc'] is chinh
-    ss = cg.so_sanh(chinh, ban)
+    ss = cg.compare_tables(chinh, ban)
     can = {x['id'] for x in ss['xoa']}                      # dòng bảng chính lúc so: lệnh ghi chỉ cần của các dòng đề xuất xóa
     gia_tri = {'kq': _goi({'kq': ss, 'chinh': {r['_id']: r for r in chinh if r['_id'] in can}}), 'tao_luc': func.now()}
     phien.execute(pg_insert(M.GopKetQuaSo).values(token=n['token'], **gia_tri)
                   .on_conflict_do_update(index_elements=['token'], set_=gia_tri))
-    return {'token': n['token'], 'phien': po.ma, 'bang': n['bang'], **cg.ket_qua_json(ss, ban, chinh)}
+    return {'token': n['token'], 'phien': po.ma, 'bang': n['bang'], **cg.result_json(ss, ban, chinh)}
 
 
 # ------------------------------------------------------------------------------------------------------------ gộp: ghi
 def _ap_dung(phien, ai, po, bang, ss, chon):
     """Ghi kết quả gộp vào bảng chung, kiểm từng ô với giá trị đang có → {'o', 'dong', 'them', 'xoa', 'giu_cua_nguoi_khac',
-    'co_trang_thai', 'canh_bao'}. Quy tắc chọn như cg.ap_dung của bản trên máy (ô: 'goc' | 'chinh' | 'b<i>'; xóa: 'xoa' | 'giu'; thêm:
+    'co_trang_thai', 'canh_bao'}. Quy tắc chọn như cg.apply_merge của bản trên máy (ô: 'goc' | 'chinh' | 'b<i>'; xóa: 'xoa' | 'giu'; thêm:
     True | False)."""
     cg, review, _ = CG.loi()
     ra_soat, _ = RS.loi()
     kq, luc_so = ss['kq'], ss['chinh']
     ban_ghi, dong, theo_id = CG.dong_hien_tai(phien, po, bang, khoa=True)
-    ds_xoa = [x for x in kq['xoa'] if (chon.get(x['khoa']) or x['chon']) == cg.XOA]
+    ds_xoa = [x for x in kq['xoa'] if (chon.get(x['khoa']) or x['chon']) == cg.DELETE]
     bo = {x['id'] for x in ds_xoa}
     canh_bao, giu, co_tt = [], 0, False
     # --- ô sửa: gom theo dòng, chỉ ô mà CSDL còn đúng giá trị lúc so
     thay = {}
     for it in kq['o']:
         c = chon.get(it['khoa']) or it['chon']
-        if c == cg.NGUON_CHINH or it['id'] in bo:
+        if c == cg.MAIN_SOURCE or it['id'] in bo:
             continue
-        if c != cg.NGUON_GOC and c not in it['ban']:
-            raise LoiApi(422, DU_LIEU_SAI, f'Lựa chọn không hợp lệ cho {it["id"]} · {cg.NHAN_COT[it["cot"]]}.', truong='chon')
-        v = it['goc'] if c == cg.NGUON_GOC else it['ban'][c]
-        if cg.bang_nhau(v, it['chinh']):
+        if c != cg.BASE_SOURCE and c not in it['ban']:
+            raise LoiApi(422, DU_LIEU_SAI, f'Lựa chọn không hợp lệ cho {it["id"]} · {cg.COLUMN_LABELS[it["cot"]]}.', truong='chon')
+        v = it['goc'] if c == cg.BASE_SOURCE else it['ban'][c]
+        if cg.cells_equal(v, it['chinh']):
             continue
         hien = theo_id.get(it['id'])
         if hien is None:
-            canh_bao.append(f'Không sửa {it["id"]} · {cg.NHAN_COT[it["cot"]]}: dòng vừa bị xóa khỏi bảng.')
+            canh_bao.append(f'Không sửa {it["id"]} · {cg.COLUMN_LABELS[it["cot"]]}: dòng vừa bị xóa khỏi bảng.')
             continue
-        dang_co = cg.gia_tri(hien[1], it['cot'])
-        if cg.bang_nhau(dang_co, v):
+        dang_co = cg.cell_value(hien[1], it['cot'])
+        if cg.cells_equal(dang_co, v):
             continue                                            # người khác vừa ghi đúng giá trị định ghi
-        if not cg.bang_nhau(dang_co, it['chinh']):
+        if not cg.cells_equal(dang_co, it['chinh']):
             giu += 1
-            canh_bao.append(f'Không sửa {it["id"]} · {cg.NHAN_COT[it["cot"]]}: {CAU_NGUOI_KHAC} ("{cg.chu_hien(dang_co)}").')
+            canh_bao.append(f'Không sửa {it["id"]} · {cg.COLUMN_LABELS[it["cot"]]}: {CAU_NGUOI_KHAC} ("{cg.display_text(dang_co)}").')
             continue
         if it['cot'] == '_trang_thai' and v not in review.STATUSES:
-            canh_bao.append(f'Không sửa {it["id"]} · {cg.NHAN_COT[it["cot"]]}: "{cg.chu_hien(v)}" không phải trạng thái rà soát.')
+            canh_bao.append(f'Không sửa {it["id"]} · {cg.COLUMN_LABELS[it["cot"]]}: "{cg.display_text(v)}" không phải trạng thái rà soát.')
             continue
         thay.setdefault(it['id'], {})[it['cot']] = v
         co_tt = co_tt or (it['cot'] == '_trang_thai' and v != review.STATUS_CHUA)
@@ -438,7 +438,7 @@ def _ap_dung(phien, ai, po, bang, ss, chon):
         tt = r['_trang_thai'] if r['_trang_thai'] in review.STATUSES else review.STATUS_CHUA
         ds_ma = ma_dong_co.setdefault(r['_ma_ho_so'], [])
         moi = M.RaSoatDong(phien_ocr_id=po.id, bang=bang, ma_ho_so=r['_ma_ho_so'], ma_dong=RS.ma_dong_tay(r['_ma_ho_so'], ds_ma),
-                           trang_thai=tt, ghi_chu=_nfc(cg.gia_tri(r, '_ghi_chu')), gia_tri=RS.gia_tri_tu_dong(r),
+                           trang_thai=tt, ghi_chu=_nfc(cg.cell_value(r, '_ghi_chu')), gia_tri=RS.gia_tri_tu_dong(r),
                            may={'_rel': RS.REL_THEM_TAY, **{k: r[k] for k in ('_file_gcn', '_file_gt') if r.get(k)}})
         phien.add(moi)
         phien.flush()
@@ -455,7 +455,7 @@ def _ap_dung(phien, ai, po, bang, ss, chon):
         hien, cu = theo_id.get(x['id']), luc_so.get(x['id'])
         if hien is None:
             continue                                            # đã có người xóa
-        if cu is None or any(not cg.bang_nhau(cg.gia_tri(hien[1], c), cg.gia_tri(cu, c)) for c in cg.COT_SO):
+        if cu is None or any(not cg.cells_equal(cg.cell_value(hien[1], c), cg.cell_value(cu, c)) for c in cg.COMPARE_COLUMNS):
             giu += 1
             canh_bao.append(f'Không xóa dòng {x["id"]}: {CAU_NGUOI_KHAC}.')
             continue
@@ -484,7 +484,7 @@ def ghi(id_: int, vao: GhiVao, request: Request, ai: NguoiHienTai = DANG_NHAP, l
         raise LoiApi(409, CHUA_SO_SANH, CAU_CHUA_SO)
     may_tho.chan_khi_ep_chay_lai(phien, po, n['bang'])
     cg, _, _ = CG.loi()
-    thieu = cg.chua_chon(ss['kq'], vao.chon)
+    thieu = cg.unresolved_choices(ss['kq'], vao.chon)
     if thieu:
         raise LoiApi(422, DU_LIEU_SAI, f'Còn {len(thieu)} chỗ xung đột chưa chọn — chọn hết rồi ghi.', truong='chon', thieu=thieu[:50])
     ten = n['bang']

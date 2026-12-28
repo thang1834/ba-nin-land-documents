@@ -43,12 +43,12 @@ fn khong_none(v: &V) -> &V {
     if v.rong() { o::CHU_TRONG } else { v }
 }
 
-/// `chia_gop_ra_soat.gia_tri`
+/// `chia_gop_ra_soat.cell_value`
 pub fn gia_tri<'a>(r: &'a Tu, cot: &str) -> &'a V {
     khong_none(get(r, if cot == "_ghi_chu" { "_ghi_chu_kiem" } else { cot }))
 }
 
-/// `chia_gop_ra_soat.bang_nhau`: None = '', số lệch < 1e-9
+/// `chia_gop_ra_soat.cells_equal`: None = '', số lệch < 1e-9
 pub fn bang_nhau(a: &V, b: &V) -> Kq<bool> {
     let (a, b) = (khong_none(a), khong_none(b));
     match (a.that(), b.that(), o::so(a), o::so(b)) {
@@ -58,7 +58,7 @@ pub fn bang_nhau(a: &V, b: &V) -> Kq<bool> {
     }
 }
 
-/// `chia_gop_ra_soat.chu_hien`
+/// `chia_gop_ra_soat.display_text`
 pub fn chu_hien(v: &V) -> Kq<String> {
     if v.trong() {
         return Ok(String::new());
@@ -90,7 +90,7 @@ fn dong_tay(id: &str) -> bool {
 }
 
 // ---------------------------------------------------------------- chia
-/// `chia_gop_ra_soat.ho_so_cua_bang`
+/// `chia_gop_ra_soat.table_records`
 pub fn ho_so_cua_bang(rows: &[V]) -> Kq<V> {
     let mut kq: Dict<(i64, i64)> = Dict::default();
     for r in rows {
@@ -116,7 +116,7 @@ pub fn ho_so_cua_bang(rows: &[V]) -> Kq<V> {
 /// Phần của một người: (tên, tên file, mã hồ sơ)
 pub type Phan = (String, String, Vec<String>);
 
-/// `chia_gop_ra_soat._kiem_giao`; Loi::GiaTri = câu cho người dùng
+/// `chia_gop_ra_soat._validate_assignments`; Loi::GiaTri = câu cho người dùng
 pub fn kiem_giao(giao: &[(String, Vec<&str>)], ma_bang: &HashSet<&str>) -> Kq<Vec<Phan>> {
     let sai = |cau: String| Err(Loi::GiaTri(cau));
     let (mut kq, mut da_ten, mut da_ma) = (Vec::new(), HashSet::new(), HashMap::new());
@@ -151,7 +151,7 @@ pub fn kiem_giao(giao: &[(String, Vec<&str>)], ma_bang: &HashSet<&str>) -> Kq<Ve
     Ok(kq)
 }
 
-/// `chia_gop_ra_soat.gio_hien`
+/// `chia_gop_ra_soat.display_time`
 pub fn gio_hien(iso: &V) -> Kq<String> {
     let Some(s) = iso.chu() else { return iso.str_hoac() };
     match Gio::doc(s)? {
@@ -160,7 +160,7 @@ pub fn gio_hien(iso: &V) -> Kq<String> {
     }
 }
 
-/// `chia_gop_ra_soat.lan_chia_json`
+/// `chia_gop_ra_soat.split_json`
 pub fn lan_chia_json(c: &Tu) -> Kq<Tu> {
     let mut nguoi = Vec::new();
     for n in o::ds_hoac(get(c, "nguoi"))? {
@@ -184,7 +184,7 @@ pub fn lan_chia_json(c: &Tu) -> Kq<Tu> {
     Ok(ra)
 }
 
-/// `chia_gop_ra_soat.rut_gon` với n = 8
+/// `chia_gop_ra_soat.summarize_list` với n = 8
 pub fn rut_gon(ds: &[&str], n: usize) -> String {
     let ds = o::bo_trung(ds.iter().copied());
     let dau: Vec<&str> = ds.iter().take(n).copied().collect();
@@ -287,7 +287,7 @@ fn sap<'a>(ds: &HashSet<&'a str>) -> Vec<&'a str> {
     v
 }
 
-/// `chia_gop_ra_soat.so_sanh` → {'o', 'them', 'xoa', 'canh_bao'}
+/// `chia_gop_ra_soat.compare_tables` → {'o', 'them', 'xoa', 'canh_bao'}
 #[allow(clippy::too_many_lines)]
 pub fn so_sanh(chinh: &[V], ban: &[Ban]) -> Kq<Tu> {
     let ds_chinh = co_id(chinh)?;
@@ -504,7 +504,7 @@ pub fn so_sanh(chinh: &[V], ban: &[Ban]) -> Kq<Tu> {
     Ok(ra)
 }
 
-/// `chia_gop_ra_soat.ket_qua_json`; `ban` = [(nhãn, so thẳng)]
+/// `chia_gop_ra_soat.result_json`; `ban` = [(nhãn, so thẳng)]
 pub fn ket_qua_json(ss: &Tu, ban: &[(&str, bool)], chinh: &[V]) -> Kq<Tu> {
     let nhan = |k: &V| {
         let i = k.chu().and_then(|k| k.strip_prefix('b')).and_then(|i| i.parse::<usize>().ok());
@@ -602,7 +602,7 @@ fn lua_chon<'a>(it: &'a Tu, chon: &'a Tu) -> Kq<&'a V> {
     Ok(o::hoac(get(chon, o_chu(it, "khoa")?), lay_o(it, "chon")?))
 }
 
-/// `chia_gop_ra_soat.chua_chon` → khóa các mục chưa có lựa chọn
+/// `chia_gop_ra_soat.unresolved_choices` → khóa các mục chưa có lựa chọn
 pub fn chua_chon(kq: &Tu, chon: &Tu) -> Kq<Vec<String>> {
     let mut ra = Vec::new();
     for nhom in ["o", "xoa"] {
@@ -616,7 +616,7 @@ pub fn chua_chon(kq: &Tu, chon: &Tu) -> Kq<Vec<String>> {
     Ok(ra)
 }
 
-/// `chia_gop_ra_soat.ke_hoach_ghi`: việc phải ghi của `ap_dung`. Loi::GiaTri: còn chỗ chưa chọn, lựa chọn không hợp lệ.
+/// `chia_gop_ra_soat.write_plan`: việc phải ghi của `apply_merge`. Loi::GiaTri: còn chỗ chưa chọn, lựa chọn không hợp lệ.
 pub fn ke_hoach_ghi(kq: &Tu, chon: &Tu, chinh: &[V]) -> Kq<Tu> {
     let thieu = chua_chon(kq, chon)?.len();
     if thieu > 0 {

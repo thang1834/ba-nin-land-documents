@@ -115,7 +115,7 @@ def _bang_xlsx(b):
         ds = review.read_review(Path(ten))
         dong = [(r['_id'], r['_ma_ho_so'], r.get('H')) for r in ds]
         aa = {r['_id']: ('' if r.get('AA') is None else r.get('AA')) for r in ds}
-        dau = cg.doc_dau_chia(Path(ten))
+        dau = cg.read_split_header(Path(ten))
         dau = (dau['id'], dau['phien'], dau['nguoi'], dau['ma'], dau['bang']) if dau else None
         return dong, aa, dau
     finally:

@@ -626,7 +626,7 @@ const CHUA_SO_SANH: &str = "chua_so_sanh";
 const CAU_CHUA_SO: &str = "Kết quả so sánh không còn — bấm So sánh lại rồi ghi.";
 /// `ra_soat_chia_gop.CAU_NGUOI_KHAC`.
 const CAU_NGUOI_KHAC: &str = "vừa được người khác sửa trên máy chủ — giữ giá trị của họ";
-/// `ui/core/chia_gop_ra_soat.THU_MUC / TEP_GOC / TEP_CHIA`.
+/// `ui/core/chia_gop_ra_soat.SPLIT_DIR / BASE_FILE / SPLIT_FILE`.
 const THU_MUC: &str = "chia";
 const TEP_GOC: &str = "goc.xlsx";
 const TEP_CHIA: &str = "chia.json";

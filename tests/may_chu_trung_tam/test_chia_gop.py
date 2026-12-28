@@ -139,7 +139,7 @@ def test_chia_luu_bang_goc_vao_cay_tep_va_zip_dung_luc_tai(phien, may_khach, vao
     assert z.read(f'{GOC_ZIP}/ho_so/HS1/HS1-GCN.pdf') == b'%PDF-gia HS1' and json.loads(z.read(f'{GOC_ZIP}/manifest.json'))['don_vi'] == 'Thôn A'
     f = _bang_tra_ve(z, tmp_path)
     assert [(r['_id'], r['H']) for r in review.read_review(f)] == [('HS1#1', 'NGUYỄN VĂN GIẢ'), ('HS1#2', 'TRẦN THỊ GIẢ')]
-    dau = cg.doc_dau_chia(f)
+    dau = cg.read_split_header(f)
     assert (dau['id'], dau['phien'], dau['nguoi'], dau['ma'], dau['bang']) == (lan['id'], PHIEN_MAY, 'Phần 1', ['HS1'], BANG)
     # phần 2: HS3 chưa có hồ sơ trên máy chủ → ZIP vẫn có bảng + hồ sơ HS2
     z2 = _zip(may_khach, sua, po, lan, 'Phần 2')

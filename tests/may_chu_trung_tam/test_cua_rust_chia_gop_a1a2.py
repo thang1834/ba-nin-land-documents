@@ -54,7 +54,7 @@ EP_CGC = PO + '/{po_ep}/chia-gop/chia'
 TUYEN = {('POST', '/api/v1/phien-ocr/{id}/chia-gop/chia')}      # test_cua_rust_ghi.py: tuyến này phủ ở file này — chuỗi BUOC
         # dưới đây khẳng định từng trả lời lỗi do bản Rust trả (mong = 'rust'), test_chia_201 khẳng định 201 cũng vậy
 MA_CHIA = re.compile(r'^\d{8}_\d{6}(_\d+)?$')
-# `lan_chia.luc` hiển thị `DD/MM/YYYY HH:MM` (chia_gop_ra_soat.gio_hien, độ phân giải phút):
+# `lan_chia.luc` hiển thị `DD/MM/YYYY HH:MM` (chia_gop_ra_soat.display_time, độ phân giải phút):
 # hai lượt Python/Rust chạy tuần tự vắt qua ranh giới phút là lệch đúng một phút
 # (Kiểm tổng #757, run 51702289163: 08:50 vs 08:51) — GIO chỉ khớp giờ ISO có giây nên không phủ.
 LUC_PHUT = re.compile(r'\d{2}/\d{2}/\d{4} \d{2}:\d{2}')
