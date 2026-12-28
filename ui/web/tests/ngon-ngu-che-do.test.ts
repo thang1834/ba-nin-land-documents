@@ -34,7 +34,7 @@ import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
 import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanGiaTriONhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
-import { nhanGiaTriO } from '../src/components/lich_su/lich-su'
+import { nhanGiaTriO, tenO } from '../src/components/lich_su/lich-su'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -1369,8 +1369,67 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       o: [{ cot: 'trang_thai', ten: 'Trạng thái', cu: 'da_luu', moi: 'da_chuyen' }] }] } as Parameters<typeof dongO>[0]
     expect(dongO(ct)).toEqual([{ khoa: '0:trang_thai', ma: 'HS1', viec: 'Edit land registration form',
       ten: 'Status', cu: 'Saved', moi: 'Moved to OCR' }])
-  }
-    );  it('giá trị ô khung Lịch sử máy chủ dựng theo ngôn ngữ (#1046 đợt 109)', () => {
+  })
+
+  it('tên ô khung Lịch sử máy chủ dựng theo ngôn ngữ (#1046 đợt 106)', () => {
+    const cotDon = ['ma', 'thon', 'ho_ten', 'mau', 'so_thua', 'ngay_luu', 'ky_bu_luc', 'trang_thai', 'nguon',
+      'tep_don_id', 'tep_cccd_id', 'tep_chu_ky_id', 'tep_truoc_id', 'tep_sau_id', 'ghi_chu']
+    const cotSo = ['Mã tờ-thửa', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Số tờ bản đồ (3 cấp)',
+      'Số thứ tự thửa đất (3 cấp)', 'Loại đất', 'Mã loại đất', 'Diện tích', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết',
+      'Sheet nguồn', 'Chủ sử dụng xác minh', 'Xác minh chủ', 'Tình trạng cấp GCN', 'Tình trạng giấy', 'Đã thu CCCD',
+      'Đã thu GCN', 'Lý do chưa thu', 'Tên file CCCD', 'Tên file GCN', 'Hồ sơ GCN/GT', 'Phiên GCN/GT', 'Đơn ĐKĐĐ',
+      'Phiên ĐKĐĐ', 'Ghi chú', 'Tên chủ', 'Trạng thái đơn', 'In lại', 'Ghi chú đơn']
+    const truong = ['ho_ten', 'nam_sinh', 'cccd', 'dia_chi', 'dien_thoai', 'email', 'giay_to', 'thua', 'to',
+      'dia_chi_thua', 'dien_tich', 'dt_chung', 'loai_dat', 'thoi_diem', 'thoi_diem_ngay', 'thoi_han', 'nguon_goc',
+      'cac_thua', 'so', 'ngay_sinh', 'gioi_tinh', 'nguon', 'mau', 'ngay_don', 'fullName', 'idNumber', 'address',
+      'phone', 'attachments', 'parcels', 'number', 'sheet', 'area', 'landUse', 'term', 'origin', 'since', 'template',
+      'year', 'month', 'day']
+    datNgonNgu('vi')
+    expect(cotDon.map(c => tenO({ cot: c, ten: '' }))).toEqual(['Mã hồ sơ', 'Thôn', 'Họ và tên', 'Mẫu đơn', 'Số thửa',
+      'Ngày lưu', 'Ký bù lúc', 'Trạng thái', 'Nơi làm', 'File đơn', 'File CCCD', 'Chữ ký', 'Ảnh mặt trước thẻ',
+      'Ảnh mặt sau thẻ', 'Ghi chú người kiểm'])
+    expect(cotSo.map(t => tenO({ cot: t, ten: t }))).toEqual(cotSo)
+    expect(truong.map(t => tenO({ cot: `form.than.du_lieu.${t}`, ten: '' }))).toEqual(['Họ và tên', 'Năm sinh', 'CCCD',
+      'Địa chỉ', 'Điện thoại', 'Email', 'Giấy tờ nộp kèm', 'Thửa', 'Tờ', 'Địa chỉ thửa', 'Diện tích', 'Diện tích chung',
+      'Loại đất', 'Thời điểm sử dụng', 'Thời điểm sử dụng (ngày)', 'Thời hạn', 'Nguồn gốc', 'Dòng thửa', 'Số định danh',
+      'Ngày sinh', 'Giới tính', 'Đọc từ', 'Mẫu đơn', 'Ngày trên đơn', 'Họ và tên', 'CCCD', 'Địa chỉ', 'Điện thoại',
+      'Giấy tờ nộp kèm', 'Dòng thửa', 'Thửa', 'Tờ', 'Diện tích', 'Loại đất', 'Thời hạn', 'Nguồn gốc',
+      'Thời điểm sử dụng', 'Mẫu đơn', 'Năm', 'Tháng', 'Ngày'])
+    expect(tenO({ cot: 'AA', ten: 'Diện tích 1' })).toBe('AA · Diện tích 1')
+    expect(tenO({ cot: 'form.than.du_lieu.cac_thua.2.to', ten: 'Dòng thửa 2 · Tờ' })).toBe('Dòng thửa 2 · Tờ')
+    expect(tenO({ cot: 'form.cccd.so', ten: 'Thẻ CCCD · Số định danh' })).toBe('Thẻ CCCD · Số định danh')
+    expect(tenO({ cot: 'form.ngay_don', ten: 'Ngày trên đơn' })).toBe('Ngày trên đơn')
+    expect(tenO({ cot: 'form.form.parcel.1.number', ten: 'Mục 1 · Thửa' })).toBe('Mục 1 · Thửa')
+    expect(tenO({ cot: 'ZZ', ten: 'Cột lạ' })).toBe('ZZ · Cột lạ')
+    expect(tenO({ cot: 'cot_moi', ten: 'Tên mới' })).toBe('Tên mới')
+    datNgonNgu('en')
+    expect(cotDon.map(c => tenO({ cot: c, ten: '' }))).toEqual(['Record code', 'Village', 'Full name', 'Form template',
+      'Parcels', 'Saved date', 'Supplementary signing time', 'Status', 'Done on', 'Form file', 'CCCD file', 'Signature',
+      'Card front photo', 'Card back photo', 'Reviewer note'])
+    expect(cotSo.map(t => tenO({ cot: t, ten: t }))).toEqual(['Sheet-parcel code', 'Commune (2-tier)', 'Commune (3-tier)',
+      'Map sheet no.', 'Parcel sequence no.', 'Map sheet no. (3-tier)', 'Parcel sequence no. (3-tier)', 'Land type',
+      'Land type code', 'Area', 'Owner info', 'Detailed parcel address', 'Source sheet', 'Verified land user',
+      'Owner verification', 'GCN issuance status', 'Document status', 'CCCD collected', 'Certificates collected',
+      'Reason not collected', 'CCCD file name', 'GCN file name', 'Certificate record', 'GCN/GT session',
+      'Registration application', 'Registration session', 'Note', 'Owner name', 'Application status', 'Reprint',
+      'Application note'])
+    expect(truong.map(t => tenO({ cot: `form.than.du_lieu.${t}`, ten: '' }))).toEqual(['Full name', 'Year of birth',
+      'CCCD', 'Address', 'Phone', 'Email', 'Attached documents', 'Parcel', 'Sheet', 'Parcel address', 'Area',
+      'Shared area', 'Land type', 'Use start', 'Use start (date)', 'Term', 'Origin', 'Parcel row', 'ID number',
+      'Date of birth', 'Gender', 'Read from', 'Form template', 'Date on form', 'Full name', 'CCCD', 'Address', 'Phone',
+      'Attached documents', 'Parcel row', 'Parcel', 'Sheet', 'Area', 'Land type', 'Term', 'Origin', 'Use start',
+      'Form template', 'Year', 'Month', 'Date'])
+    expect(tenO({ cot: 'AA', ten: 'Diện tích 1' })).toBe('AA · Area 1')
+    expect(tenO({ cot: 'form.than.du_lieu.cac_thua.2.to', ten: 'Dòng thửa 2 · Tờ' })).toBe('Parcel row 2 · Sheet')
+    expect(tenO({ cot: 'form.cccd.so', ten: 'Thẻ CCCD · Số định danh' })).toBe('CCCD card · ID number')
+    expect(tenO({ cot: 'form.ngay_don', ten: 'Ngày trên đơn' })).toBe('Date on form')
+    expect(tenO({ cot: 'form.form.parcel.1.number', ten: 'Mục 1 · Thửa' })).toBe('Item 1 · Parcel')
+    expect(tenO({ cot: 'form.form.khoa_la', ten: 'khoa_la' })).toBe('khoa_la')
+    expect(tenO({ cot: 'ZZ', ten: 'Cột lạ' })).toBe('ZZ · Cột lạ')
+    expect(tenO({ cot: 'cot_moi', ten: 'Tên mới' })).toBe('Tên mới')
+  })
+
+  it('giá trị ô khung Lịch sử máy chủ dựng theo ngôn ngữ (#1046 đợt 109)', () => {
     const cap: [string, string][] = [
       ['trang_thai', 'Đã lưu'], ['trang_thai', 'Đã chuyển vào OCR'], ['trang_thai', 'Đã hủy'],
       ['trang_thai', 'Chưa kiểm'], ['trang_thai', 'Đã kiểm'], ['trang_thai', 'Loại bỏ'],
@@ -1896,6 +1955,4 @@ describe('bản đồ + biểu đồ tối (#1047)', () => {
     expect(bieuDoVue).toContain('dark:text-neutral-100')
     expect(bieuDoVue).toContain('border: var(--gtdd-khoang-1) solid var(--gtdd-vien)')
   })
-})
-
 })
