@@ -18,7 +18,9 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Cập nhật PR #1218 lên main `cc626c4` (28/12/2026, sau #1407 gộp): gỡ conflict CHANGELOG giữ cả hai phía; số test README theo main 5366 (5365 của #1665 + 1 test khoá CodeQL của #1407), PR này không đổi mã/test nên không cộng thêm. Kiểm đầy đủ #793 đã xanh trên head cũ `620281f` trước khi main tiến.
 - Cập nhật PR #1407 lên main đóng băng `1171cd7` (28/12/2026, sau #1665 gộp): gỡ conflict README, số test 5365 (main, Kiểm đầy đủ #791) + 1 test khoá CodeQL `test_codeql_chi_chay_tuan_va_tay` của PR này = 5366. CHANGELOG tự gộp giữ cả hai phía.
+- Cập nhật PR #1218 lên main đóng băng `1171cd7` (28/12/2026, sau #1665 gộp): gỡ conflict CHANGELOG/README giữ cả hai phía; số test README theo main 5365 (Kiểm đầy đủ #791), PR này không đổi mã/test nên không cộng thêm.
 - Sửa Kiểm đầy đủ #789 (#1671): shard 1 đỏ 8 ca `test_rust_trung_python[0–7]` (shard 2/3 xanh), lệch duy nhất `bao_cao_ngay.json.luc` — Rust đã ghi giờ Việt Nam +07 từ #787 nhưng Python còn `datetime.now()` giờ máy và khung che giờ của bộ so bước theo giờ máy runner UTC nên chỉ một phía được che. Python `luc` nay cũng +07; `che_gio` che cả mốc +07 nằm trong khung chạy; khoá trong `test_che_gio_va_loi_python`.
 - Sửa Kiểm đầy đủ #787 (#1671): 3 shard đỏ 52 ca — lệch ngày Việt Nam/UTC 00–07h (Rust `bao-cao-ngay`/`thong-bao` dùng `Local::now` trên runner UTC trong khi Python dùng +07; test `date.today()` gieo/so ngày UTC), test thân lớn còn đặt `lop._than_lon` sau đổi tên `_large_bodies` nên 200 thay 503, ca PDF quá hạn 0,3 s kịp giải mã xong trên runner nhanh (hạ 0,01 s cho xác định). Ngày mặc định nay cố định +07 ở cả hai bản và test.
 - Sửa job tổng hợp shard xanh giả (Kiểm #784, #1671): shard 1 đỏ nhưng `pytest (tổng hợp 3 shard)` vẫn xanh vì `if: !cancelled()` bỏ điều kiện `needs` thành công mặc định rồi echo vô điều kiện. Bước tổng hợp nay kiểm `needs.pytest.result`, khác `success` là `exit 1` (subset chỉ shard 1 cũng đỏ theo); khoá trong `tests/test_luot_nhanh.py`.
@@ -4799,6 +4801,21 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
   chủ ~207–242 ms → ~15–18 ms/lượt, xứ đồng ~178 ms → ~15 ms/lượt;
   kết quả/thứ tự/tổng giữ nguyên (test khóa so với bản quét trực
   tiếp). Thêm 1 test (README 5297 → 5298).
+- Đánh giá chrono hết người bảo trì (21/12/2026, issue #1209,
+  RUSTSEC-2026-0543): không phải lỗ hổng. Mã nhà dùng chrono ở
+  57 file/10 crate, nhưng `rxing` 0.9.4 (đọc QR CCCD) phụ thuộc
+  chrono bắt buộc không qua feature, nên chuyển mã nhà sang
+  jiff/time lúc này cũng không gỡ được chrono khỏi `Cargo.lock`
+  hay hết advisory. Giữ bỏ qua có lý do đồng bộ ở `rust/deny.toml`
+  và bước cargo audit của workflow *Quét bảo mật* (trước đây chỉ
+  deny.toml có, quét tuần vẫn mở issue); chuyển đổi để đợt riêng
+  khi rxing bỏ chrono hoặc thay thư viện QR, kèm test parity định
+  dạng ngày giờ (docs/bao-tri.md mục 3c). Rà lại 24/12/2026
+  khi cập nhật PR #1218 lên main: blocker còn nguyên
+  (chrono 0.4.45, rxing 0.9.4 vẫn phụ thuộc chrono trực
+  tiếp trong Cargo.lock). Không đổi mã/test, không đổi
+  số test README.
+
 - Khôi phục CSDL, lỗi `COMMENT ON EXTENSION` (21/12/2026, issue #1076):
   sau deploy ac20db61, `khoi-phuc --thu` qua được `CREATE EXTENSION`
   (tạo trước bằng `postgres` ở #1206) nhưng dừng ở

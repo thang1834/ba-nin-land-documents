@@ -42,6 +42,11 @@ jobs:
         with:
           token: ${{ github.token }}
           working-directory: rust
+          # RUSTSEC-2026-0543: chrono hết người bảo trì, không phải lỗ hổng;
+          # chưa gỡ được vì rxing (đọc QR CCCD) phụ thuộc chrono bắt buộc và
+          # mã nhà dùng chrono ở 57 file/10 crate — đánh giá 21/12/2026 ở
+          # docs/bao-tri.md mục 3c, đồng bộ với ignore trong rust/deny.toml.
+          ignore: RUSTSEC-2026-0543
       - name: crate vỏ desktop — lỗ hổng (cargo audit vo_app/src-tauri)
         if: ${{ !cancelled() }}
         uses: rustsec/audit-check@69366f33c96575abad1ee0dba8212993eecbe998 # v2.0.0
