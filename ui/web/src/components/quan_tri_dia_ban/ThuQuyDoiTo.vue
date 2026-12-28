@@ -32,7 +32,8 @@ const thu = useHanhDong(async () => {
     ketQua.value = await qt.post<{ to: string; ly_do: string }>('/quy-doi-to/thu',
       { to: to.value, xa_cu: xa.value === KHONG_CHON ? '' : xa.value })
   } catch (e) {
-    if (e instanceof LoiApi && e.status === 422) loi.value = nhanLoiThuQuyDoi(e.loi)
+    // Khớp câu gốc tiếng Việt (loiGoc): e.loi đã dịch chung theo mã du_lieu_sai ở English nên không còn câu nguồn để khớp (#1046 đợt 91)
+    if (e instanceof LoiApi && e.status === 422) loi.value = nhanLoiThuQuyDoi(e.loiGoc) === e.loiGoc ? e.loi : nhanLoiThuQuyDoi(e.loiGoc)
     else throw e
   }
 })

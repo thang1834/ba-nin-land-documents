@@ -22,9 +22,7 @@ use crate::{TuIp, UngDung, ghi, tra_loi};
 
 pub type Khach = Client<HttpConnector, Body>;
 
-/// bao_mat.TRAN_THAN, TRAN_KHONG_DANG_NHAP
-const TRAN_THAN: u64 = 300 * 1024 * 1024;
-const TRAN_KHONG_DANG_NHAP: u64 = 1024 * 1024;
+/// bao_mat.body_limit qua than_lon (#1029): trần thân theo tuyến, hai bản khớp nhau.
 const DOC_BO: u64 = 16 * 1024 * 1024;
 /// bao_mat.TUYEN_GIOI_HAN: Python đếm số lần trước khi xét cỡ thân.
 const TUYEN_GIOI_HAN: [&str; 2] = ["/api/v1/dang-nhap/google", "/api/v1/dang-nhap/ma-ghep"];
@@ -58,7 +56,7 @@ pub fn khach() -> Khach {
 pub async fn chuyen(app: &UngDung, yeu_cau: Request<Body>) -> Response<Body> {
     let (dau, than) = yeu_cau.into_parts();
     let co_dang_nhap = crate::xac_thuc::co_phien(&dau.headers);
-    let tran = if co_dang_nhap { TRAN_THAN } else { TRAN_KHONG_DANG_NHAP };
+    let tran = crate::than_lon::body_limit(&dau.method, dau.uri.path(), co_dang_nhap);
     let dai = dau
         .headers
         .get(header::CONTENT_LENGTH)

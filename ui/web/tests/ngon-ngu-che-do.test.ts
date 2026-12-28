@@ -1001,6 +1001,25 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanLyDoQuyDoiTo('câu mới')).toBe('câu mới')
   })
 
+  it('cảnh báo tóm tắt Báo cáo ngày theo ngôn ngữ (#1046 đợt 92)', () => {
+    datNgonNgu('vi')
+    const tt = ['sheet "Mỏ Thổ 2" trùng thôn / TDP với sheet "Mỏ Thổ" — bỏ qua',
+      'thôn "Bích Động" chưa có sheet trong file báo cáo — đổi tên file để chương trình tạo lại theo mẫu (số nhập tay phải nhập lại)',
+      '4493 thửa ở tờ chưa gán thôn (232, 234-236) không tính cho thôn nào — gán tờ bản đồ cho từng thôn ở trang Quản trị',
+      '12 thửa trên hồ sơ đã thu không xác định được thôn (tờ chưa gán thôn, phiên OCR không mang tên thôn) — không tính vào báo cáo',
+      'Sổ bàn giao so_ban_giao.xlsx thiếu cột Mã hồ sơ / Báo cáo — lấy bản trong ban_giao/sao_luu/ của địa bàn — cột Đã bàn giao VPĐK lượt này không tự đếm']
+    expect(tt.map(nhanCauBaoCaoNgay)).toEqual([tt[0], tt[1], tt[2]!.replace('4493', '4.493'), tt[3], tt[4]])
+    expect(nhanCauBaoCaoNgay('câu mới')).toBe('câu mới')
+    datNgonNgu('en')
+    expect(tt.map(nhanCauBaoCaoNgay)).toEqual([
+      'sheet "Mỏ Thổ 2" duplicates the village / residential group of sheet "Mỏ Thổ" — skipped',
+      'village "Bích Động" has no sheet in the report file — rename the file so the program recreates it from the template (hand-entered figures must be entered again)',
+      '4,493 parcels on map sheets not assigned to any village (232, 234-236) are not counted for any village — assign map sheets to each village on the Admin page',
+      '12 parcels on collected records could not be assigned a village (map sheet not assigned to a village, OCR session has no village name) — not counted in the report',
+      'Handover log so_ban_giao.xlsx is missing the Record code / Report columns — take the copy in the area’s ban_giao/sao_luu/ — the Handed over to VPĐK column is not auto-counted this run'])
+    expect(nhanCauBaoCaoNgay('câu mới')).toBe('câu mới')
+  })
+
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
     expect(chu('chung.log_chi_loi')).toBe('Chỉ cảnh báo & lỗi')
     expect(chu('chung.log_dang_doc', { ma: 'HS1', da: 3, tong: 10 })).toBe('• HS1: đang đọc… 3/10 trang')

@@ -1,7 +1,9 @@
 //! Lệnh giả cho test so hai bản (tests/may_chu_trung_tam/test_van_hanh_rust.py): chép thành `runuser`, `pg_dump`, `psql`,
 //! `systemctl`, `caddy`… trên PATH. Ghi mỗi lần gọi một dòng JSON vào `$LENH_GIA_NHAT_KY` ({"lenh", "doi", "vao"}), trả lời theo
 //! luật đầu tiên khớp trong `$LENH_GIA_KICH_BAN` ({tên lệnh: [{"khop": chuỗi con của tham số, "ra", "loi", "ma", "ra_byte",
-//! "doc_vao"}]}). `runuser -u <người> -- [env K=V …] <lệnh …>` chạy tiếp lệnh sau `--` (cũng là lệnh giả trên PATH).
+//! "doc_vao"}]}); `khop` bắt đầu bằng `=` thì khớp đúng toàn bộ tham số đã nối (cho cờ ngắn như `-l`: khớp chuỗi con từng
+//! dính ngẫu nhiên vào tên tệp tạm `banin-khoi-phuc-l….list` của lệnh pg_restore thứ hai — flake #1678).
+//! `runuser -u <người> -- [env K=V …] <lệnh …>` chạy tiếp lệnh sau `--` (cũng là lệnh giả trên PATH).
 //! Không thuộc nhị phân phát hành.
 
 use std::io::{Read, Write};
@@ -24,8 +26,12 @@ fn main() -> ExitCode {
         .get(&ten)
         .and_then(|v| v.as_array())
         .and_then(|ds| {
-            ds.iter()
-                .find(|l| l.get("khop").and_then(|k| k.as_str()).is_none_or(|k| noi.contains(k)))
+            ds.iter().find(|l| {
+                l.get("khop").and_then(|k| k.as_str()).is_none_or(|k| match k.strip_prefix('=') {
+                    Some(dung) => noi == dung,
+                    None => noi.contains(k),
+                })
+            })
         })
         .cloned()
         .unwrap_or(serde_json::Value::Null);

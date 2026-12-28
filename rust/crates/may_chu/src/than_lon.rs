@@ -27,9 +27,22 @@ use crate::{UngDung, tra_loi};
 
 /// bao_mat.SO_THAN_LON
 pub const SO_THAN_LON: usize = 6;
-/// bao_mat.TRAN_THAN, TRAN_KHONG_DANG_NHAP
+/// bao_mat.TRAN_THAN, BODY_LIMIT, TRAN_KHONG_DANG_NHAP
 const TRAN_THAN: u64 = 300 * 1024 * 1024;
+const BODY_LIMIT: u64 = 64 * 1024 * 1024;
 const TRAN_KHONG_DANG_NHAP: u64 = 1024 * 1024;
+
+/// bao_mat.body_limit (#1029): không phiên 1 MB; có phiên 64 MB, trừ hai tuyến thân thô stream ra đĩa giữ 300 MB
+/// (PUT tệp kho nhap/tep, PUT ZIP hồ sơ quét) — header giả không còn nâng mọi tuyến JSON lên 300 MB.
+pub fn body_limit(method: &Method, path: &str, has_session: bool) -> u64 {
+    if !has_session {
+        return TRAN_KHONG_DANG_NHAP;
+    }
+    let large = *method == Method::PUT
+        && ((path.strip_prefix("/api/v1/nhap/tep/").is_some_and(|rest| !rest.contains('/')))
+            || (path.starts_with("/api/v1/dia-ban/") && path.ends_with("/ho-so-quet/zip")));
+    if large { TRAN_THAN } else { BODY_LIMIT }
+}
 /// Đọc bỏ phần đầu thân khi hết chỗ trước khi trả 503 (như chuyen_tiep::DOC_BO trước 413: đóng kết nối khi còn byte chưa đọc
 /// thì phía gọi nhận RST, mất luôn câu báo).
 const DOC_BO: u64 = 16 * 1024 * 1024;
@@ -81,11 +94,7 @@ async fn vao_voi(cho: &Arc<Semaphore>, app: &UngDung, yeu_cau: Request<Body>) ->
     if *yeu_cau.method() == Method::POST && TUYEN_GIOI_HAN.contains(&yeu_cau.uri().path()) {
         return Ok((yeu_cau, Cho::trong()));
     }
-    let tran = if crate::xac_thuc::co_phien(yeu_cau.headers()) {
-        TRAN_THAN
-    } else {
-        TRAN_KHONG_DANG_NHAP
-    };
+    let tran = body_limit(yeu_cau.method(), yeu_cau.uri().path(), crate::xac_thuc::co_phien(yeu_cau.headers()));
     let dai = yeu_cau
         .headers()
         .get(header::CONTENT_LENGTH)
@@ -250,6 +259,17 @@ mod test {
             b = b.header(header::CONTENT_LENGTH, d);
         }
         b.body(than).unwrap()
+    }
+
+    #[test]
+    fn tran_than_theo_tuyen_1029() {
+        // #1029: tuyến thường có phiên 64 MB; chỉ hai tuyến thân thô giữ 300 MB; không phiên 1 MB.
+        assert_eq!(body_limit(&Method::POST, "/api/v1/don", true), BODY_LIMIT);
+        assert_eq!(body_limit(&Method::PUT, "/api/v1/nhap/tep/abc", true), TRAN_THAN);
+        assert_eq!(body_limit(&Method::PUT, "/api/v1/dia-ban/9/ho-so-quet/zip", true), TRAN_THAN);
+        assert_eq!(body_limit(&Method::POST, "/api/v1/nhap/tep/abc", true), BODY_LIMIT);
+        assert_eq!(body_limit(&Method::PUT, "/api/v1/nhap/tep/a/b", true), BODY_LIMIT);
+        assert_eq!(body_limit(&Method::PUT, "/api/v1/nhap/tep/abc", false), TRAN_KHONG_DANG_NHAP);
     }
 
     #[tokio::test]

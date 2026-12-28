@@ -1,0 +1,1 @@
+- Bảo mật #1029 (28/12/2026): hạ trần thân theo tuyến ở lớp ngoài hai bản Python/Rust — tuyến thường có phiên 300 MB → 64 MB (bằng thân JSON/form hợp lệ lớn nhất), chỉ hai tuyến thân thô stream ra đĩa (PUT tệp kho `nhap/tep`, PUT ZIP hồ sơ quét) giữ 300 MB, không phiên giữ 1 MB; header Authorization/cookie giả không còn nâng mọi tuyến JSON lên 300 MB. README +1 test.
