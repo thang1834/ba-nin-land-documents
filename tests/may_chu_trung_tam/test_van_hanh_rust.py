@@ -643,9 +643,12 @@ def test_khoi_phuc_loc_comment_extension(nhi_phan, tmp_path):
            '3246; 0 0 COMMENT - EXTENSION pg_stat_statements postgres\n'
            '215; 1259 16385 TABLE public ho_so banin\n'
            '3247; 0 0 COMMENT - TABLE public ho_so banin\n')
+    # `=-l` khớp đúng toàn bộ tham số: khớp chuỗi con '-l' từng dính vào tên tệp tạm Python `banin-khoi-phuc-l….list`
+    # (ký tự ngẫu nhiên đầu là 'l', ~1/36 lượt) khiến lệnh pg_restore thứ hai in lại TOC 7 dòng còn bản Rust (tên tạm
+    # toàn số) thì không — flake Kiểm #795 (#1678), subset #796 xanh.
     py, rs = hai_ban(nhi_phan, tmp_path, dung, ['khoi-phuc', '--csdl', 'moi'],
                      {'psql': PSQL_KHOI_PHUC,
-                      'pg_restore': [{'khop': '-l', 'ra': toc, 'doc_vao': True}, {'doc_vao': True}]})
+                      'pg_restore': [{'khop': '=-l', 'ra': toc, 'doc_vao': True}, {'doc_vao': True}]})
     so(py, rs)
     assert py['ma'] == 0, py['stderr']
     liet_ke = [x for x in py['goi'] if '"-l"' in x and '"lenh": "pg_restore"' in x]
