@@ -25,7 +25,7 @@ import CanhBaoTrung from '../components/chung/CanhBaoTrung.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
 import {
   boSungCccdTt, cauDaCo, type DaCoTt, type DungDon, dungDon, ghiVaoHoSoTt, goiWeb, type KiemLuu, kiemTuDungDon, kyBuDonTt, luuVaoHoSoTt,
-  napAnhDon, taiTepLen, thanLuuDon, thieuTuLoi, thonChonSan,
+  napAnhDon, nhanCanhBaoDon, taiTepLen, thanLuuDon, thieuTuLoi, thonChonSan,
 } from '../components/nhap_don/don-tt'
 import { layPhien, type PhienTrungTam, trungTam } from '../api/trung-tam'
 import { web } from '../api/web'
@@ -236,7 +236,7 @@ const luuTt = useHanhDong(async () => {
   moLuuTt.value = false
   veDonMoi()                                                      // đóng luôn đơn đang mở vừa lưu (dongDonMo)
   thongBao(chu(dangSua ? 'nd.da_luu_sua_tt' : 'nd.da_luu_tt'), 'success')
-  for (const c of d.canh_bao) thongBao(c, 'warning', 8)
+  for (const c of d.canh_bao) thongBao(nhanCanhBaoDon(c), 'warning', 8)
   // 17/11/2026: máy chủ tự điền Thông tin chủ còn trống (như Lưu vào hồ sơ trên máy) và báo số thửa khác tên — bảng Đối chiếu chủ ở cột trái
   if (kq.lech_chu) thongBao(cauLechChu(kq.lech_chu), 'info', 8)
 })
@@ -729,7 +729,7 @@ usePhimTrang(() => [
                chỉ sử dụng icon thôi"): bỏ câu giải thích + Thôi sửa (= nút Đơn mới); nút ký của đơn chưa ký lên thanh nút khung xem trước.
                Còn lại: cảnh báo của đơn điện thoại gửi (17/11/2026, lượt ba: phần khác đơn máy tính / không đưa được vào form). -->
           <ul v-if="sua && suaTt?.canh_bao?.length" class="list-disc pl-5 text-[length:var(--gtdd-co-chu-13)] text-[var(--gtdd-chu-phu)]">
-            <li v-for="c in suaTt.canh_bao" :key="c">{{ c }}</li>
+            <li v-for="c in suaTt.canh_bao" :key="c">{{ nhanCanhBaoDon(c) }}</li>
           </ul>
           <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu(cauChuaDoc(don.tt)) }}</p>
 
@@ -1068,7 +1068,7 @@ usePhimTrang(() => [
                 </template>
               </li>
             </ul>
-            <p v-for="c in kiemTt.canh_bao" :key="c" class="text-[var(--gtdd-chu-phu)]">{{ c.replaceAll('<Mã>', kiemTt.ma) }}</p>
+            <p v-for="c in kiemTt.canh_bao" :key="c" class="text-[var(--gtdd-chu-phu)]">{{ nhanCanhBaoDon(c.replaceAll('<Mã>', kiemTt.ma)) }}</p>
             <!-- mã đã có đơn lưu trên máy chủ: Lưu bị từ chối; đơn đó thiếu CCCD + phiên có ảnh thẻ → Bổ sung CCCD (17/11/2026) -->
             <p v-if="daCoTt" class="text-xs" :class="boSungTt ? '' : 'text-error'">{{ cauDaCo(kiemTt.ma, daCoTt, boSungTt) }}</p>
           </div>
@@ -1131,7 +1131,7 @@ usePhimTrang(() => [
                   </template>
                 </li>
               </ul>
-              <ul v-if="kiem.canh_bao.length" class="list-disc pl-5 text-xs text-[var(--gtdd-chu-phu)]"><li v-for="x in kiem.canh_bao" :key="x">{{ x.replaceAll('<Mã>', kiem.ma) }}</li></ul>
+              <ul v-if="kiem.canh_bao.length" class="list-disc pl-5 text-xs text-[var(--gtdd-chu-phu)]"><li v-for="x in kiem.canh_bao" :key="x">{{ nhanCanhBaoDon(x.replaceAll('<Mã>', kiem.ma)) }}</li></ul>
               <p v-if="kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">
                 {{ chu('nd.thay_ho_so_luu', { ma: kiem.sua.ma, cap: chuThonNho, thon: kiem.sua.thon }) }}<template v-if="kiem.sua.ma !== kiem.ma || kiem.sua.thon !== thonLuu">{{ chu('nd.thay_ho_so_bang', { ma: kiem.ma, cap: chuThonNho, thon: thonLuu }) }}</template>{{ chu('nd.thay_ho_so_duoi') }}
               </p>
