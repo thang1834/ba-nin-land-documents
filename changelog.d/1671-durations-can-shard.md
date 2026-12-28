@@ -1,0 +1,1 @@
+- CI: cân lại shard pytest Kiểm tổng theo durations đo thật (#1671, 28/12/2026) — hệ số nặng cho file vận hành/triển khai Rust (Kiểm #791 bước pytest shard 1 22m46s so với 12m37s/11m48s khi cân bằng số ca thuần), `--durations=0` in mọi ca để lượt sau thay hệ số bằng thời gian file thật.
