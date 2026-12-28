@@ -131,7 +131,7 @@ async function luu() {
 const sheetDrive = ref<SheetDrive | null>(null)
 watch(() => chu(props.p?.tdp), async (tdp) => {
   sheetDrive.value = null
-  if (!tdp || props.chiXem) return
+  if (!tdp) return   // quyền xem vẫn nhận link /view (#1675); nút đồng bộ ẩn theo sua_duoc
   try {
     const kq = await props.dich.sheetDrive(tdp)
     if (chu(props.p?.tdp) === tdp) sheetDrive.value = kq
@@ -177,7 +177,7 @@ async function xacNhanDayDrive() {
 const dangTuDongBo = ref(false)
 async function tuDongBoDrive(bao = true) {
   const tdp = chu(props.p?.tdp)
-  if (!tdp || !sheetDrive.value?.url || dangTuDongBo.value) return
+  if (!tdp || !sheetDrive.value?.url || !sheetDrive.value.sua_duoc || dangTuDongBo.value) return
   dangTuDongBo.value = true
   try {
     const kq = await props.dich.dongBoSheet(tdp, 'tu_dong')
@@ -192,7 +192,7 @@ async function tuDongBoDrive(bao = true) {
 watch(tab, (t) => {
   if (t !== 'tien_do') return
   const tdp = chu(props.p?.tdp)
-  if (!tdp || !sheetDrive.value?.url) return
+  if (!tdp || !sheetDrive.value?.url || !sheetDrive.value.sua_duoc) return
   const khoa = `banin-tu-dong-bo-${tdp}`
   const lanTruoc = Number(sessionStorage.getItem(khoa) || 0)
   if (Date.now() - lanTruoc < CACH_TU_DONG_BO_DRIVE_MS) return
@@ -328,6 +328,10 @@ async function chuyenHangLoat() {
             <div class="tt-phu">{{ chuNN('tt.chu_ban_ve') }}</div>
           </template>
         </template>
+        <!-- quyền xem không có tab Tiến độ: link sheet /view hiện ngay tab Thông tin (#1675) -->
+        <UButton v-if="chiXem && sheetDrive?.url" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" block
+                 class="mt-2" :to="sheetDrive.url" target="_blank">{{ chuNN('tt.mo_sheets') }}{{ sheetDrive.ten_file ? ` · ${sheetDrive.ten_file}` : '' }}</UButton>
+        <p v-else-if="chiXem && sheetDrive" class="tt-phu">{{ chuNN('tt.chua_co_sheet', { tdp: sheetDrive.tdp }) }}</p>
       </div>
 
       <div v-else-if="tab === 'quy_chu'" class="flex flex-col gap-2 pt-2">
@@ -394,9 +398,9 @@ async function chuyenHangLoat() {
           <UButton v-if="sheetDrive?.url" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" block
                    :to="sheetDrive.url" target="_blank">{{ chuNN('tt.mo_sheets') }}{{ sheetDrive.ten_file ? ` · ${sheetDrive.ten_file}` : '' }}</UButton>
           <p v-else-if="sheetDrive" class="tt-phu">{{ chuNN('tt.chua_co_sheet', { tdp: sheetDrive.tdp }) }}</p>
-          <UButton v-if="sheetDrive?.url" :icon="bieuTuong('upload')" color="neutral" variant="outline" block
+          <UButton v-if="sheetDrive?.url && sheetDrive.sua_duoc" :icon="bieuTuong('upload')" color="neutral" variant="outline" block
                    :loading="dangTuDongBo" @click="moDayDrive">{{ chuNN('tt.day_len_drive') }}</UButton>
-          <p v-if="sheetDrive?.url" class="tt-phu">{{ chuNN('tt.dong_bo_hai_chieu') }}</p>
+          <p v-if="sheetDrive?.url && sheetDrive.sua_duoc" class="tt-phu">{{ chuNN('tt.dong_bo_hai_chieu') }}</p>
           <UButton :icon="bieuTuong('group')" color="neutral" variant="outline" block @click="moThuaCuaChu">{{ chuNN('tt.thua_cua_chu') }}</UButton>
         </template>
       </div>

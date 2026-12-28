@@ -286,14 +286,20 @@ def test_du_lieu_nho_lru_khong_duoi_dia_ban_nong():
 def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):
     admin, db_id, get = tren_may_chu
     kq = get('sheet-drive', tdp='Ngân Xuân')
-    assert kq == {'tdp': 'Ngân Xuân', 'ten_file': 'TDP Ngân Xuân',
+    assert kq == {'tdp': 'Ngân Xuân', 'ten_file': 'TDP Ngân Xuân', 'quyen': 'sua', 'sua_duoc': True,
                   'url': 'https://docs.google.com/spreadsheets/d/1iXdlaLrjHU1CK_aQwtLLWZXFm7dPEC5B/edit'}
     # Mỏ Thổ cố ý không ánh xạ (Walter 26/12/2026): file Drive là của anh, hệ thống không ghi vào
     for tdp in ('Mỏ Thổ', 'Đức Liễn', 'TDP Lạ', ''):      # chưa ánh xạ / lạ / trống: rõ chưa có file, không 500
-        assert get('sheet-drive', tdp=tdp) == {'tdp': tdp, 'ten_file': None, 'url': None}
+        assert get('sheet-drive', tdp=tdp) == {'tdp': tdp, 'ten_file': None, 'url': None, 'quyen': 'sua', 'sua_duoc': True}
+    # #1675: quyền xem chỉ /view + không đồng bộ; quyền sửa /edit
     xem = vao('xem-sheet@gmail.com', quyen={db_id: 'xem'})
-    assert may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/sheet-drive', params={'tdp': 'Mỏ Thổ'},
-                         headers=xem).status_code == 200
+    r = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/sheet-drive', params={'tdp': 'Ngân Xuân'}, headers=xem)
+    assert r.status_code == 200 and r.json()['url'].endswith('/view') and r.json()['quyen'] == 'xem' and not r.json()['sua_duoc']
+    assert may_khach.post(f'/api/v1/dia-ban/{db_id}/ban-do/dong-bo-sheet',
+                          json={'tdp': 'Ngân Xuân', 'che_do': 'thu'}, headers=xem).status_code == 403
+    sua = vao('sua-sheet@gmail.com', quyen={db_id: 'sua'})
+    r = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/sheet-drive', params={'tdp': 'Ngân Xuân'}, headers=sua)
+    assert r.json()['url'].endswith('/edit') and r.json()['sua_duoc']
     la = vao('la-sheet@gmail.com')
     assert may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/sheet-drive', params={'tdp': 'Mỏ Thổ'},
                          headers=la).status_code == 403

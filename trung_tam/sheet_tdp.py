@@ -16,11 +16,18 @@ DEFAULT_TDP_FILES = {
 }
 
 
-def sheet_drive(tdp):
-    """TDP → {tdp, ten_file, url} mở thẳng Google Sheets để sửa (không qua trang xem trước Drive);
-    chưa ánh xạ → ten_file/url None (không lỗi)."""
+def sheet_drive(tdp, sua_duoc=False):
+    """TDP + quyền địa bàn → file sheet hệ thống và action được phép (#1675, Walter chốt 28/12/2026).
+
+    Ma trận quyền: không quyền địa bàn bị chặn ở router (403); quyền `xem` chỉ nhận link `/view`,
+    `sua_duoc=False`, không đồng bộ; quyền `sua`/admin nhận link `/edit`, `sua_duoc=True`, được đồng bộ
+    hai chiều. Quyền đọc lại từ CSDL ở mỗi yêu cầu nên thu hồi/hạ quyền có hiệu lực ngay ở lượt kế.
+    TDP chưa ánh xạ → ten_file/url None (không lỗi), action vẫn theo quyền để UI ẩn/hiện đúng."""
     tdp = (tdp or '').strip()
     entry = DEFAULT_TDP_FILES.get(tdp)
+    quyen = 'sua' if sua_duoc else 'xem'
     if not entry:
-        return {'tdp': tdp, 'ten_file': None, 'url': None}
-    return {'tdp': tdp, 'ten_file': entry['ten_file'], 'url': f"https://docs.google.com/spreadsheets/d/{entry['drive_id']}/edit"}
+        return {'tdp': tdp, 'ten_file': None, 'url': None, 'quyen': quyen, 'sua_duoc': bool(sua_duoc)}
+    che_do = 'edit' if sua_duoc else 'view'
+    return {'tdp': tdp, 'ten_file': entry['ten_file'], 'quyen': quyen, 'sua_duoc': bool(sua_duoc),
+            'url': f"https://docs.google.com/spreadsheets/d/{entry['drive_id']}/{che_do}"}
