@@ -237,13 +237,15 @@ describe('i18n vi/en (#1046)', () => {
   it('nhãn biểu đồ + tab Theo thời gian Tiến độ theo ngôn ngữ (#1046 đợt 69)', () => {
     const bd = { truc_nhom: 'Thôn', truc_so: 'Hồ sơ quét', thu_tu: ['Mỏ Thổ', '(chưa gán thôn)'], loai: ['Đã OCR', 'Chưa OCR'],
       mau: ['#0d0d0d', '#e0e0e0'], dong: [{ nhom: 'Mỏ Thổ', loai: 'Đã OCR', so: 3 }, { nhom: '(chưa gán thôn)', loai: 'Chưa OCR', so: 1 }] }
-    expect(nhanBieuDoTienDo(bd)).toEqual(bd)
+    expect(nhanBieuDoTienDo(bd, 'Xã')).toEqual(bd)
+    expect(nhanBieuDoTienDo(bd).truc_nhom).toBe('Thôn / TDP')
+    expect(nhanBieuDoTienDo(bd, 'Phường').truc_nhom).toBe('TDP')
     expect(nhanSuKien('Hồ sơ OCR mới')).toBe('Hồ sơ OCR mới')
     expect(nhanDonVi('lần')).toBe('lần')
     expect(nhanTrucSo('Cộng dồn (hồ sơ)')).toBe('Cộng dồn (hồ sơ)')
     expect(nhanCauMotMoc('Mới có một mốc (27/12/2026): dòng đã kiểm 10, đã thu GCN 2, hồ sơ đã OCR 5. Từ ngày mai mở trang mới có đường theo ngày và bảng tăng theo kỳ.')).toContain('Mới có một mốc (27/12/2026)')
     datNgonNgu('en')
-    const en = nhanBieuDoTienDo(bd)
+    const en = nhanBieuDoTienDo(bd, 'Xã')
     expect(en.truc_nhom).toBe('Village')
     expect(en.truc_so).toBe('Scanned records')
     expect(en.thu_tu).toEqual(['Mỏ Thổ', '(no village assigned)'])
@@ -507,21 +509,23 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Đơn vị chưa có hồ sơ — bấm Đưa thư mục hồ sơ lên.']
     expect(oSo.map(nhanOSoOcr4)).toEqual(oSo)
     expect(goiY.map(nhanGoiYOcr4)).toEqual(goiY)
-    expect(cau.map(nhanCauOcr4)).toEqual(cau)
+    expect(cau.map(v => nhanCauOcr4(v, 'Xã'))).toEqual(cau)
+    expect(nhanCauOcr4(cau[6], 'Phường')).toBe('TDP có 9 hồ sơ đơn, 4 đã OCR — lần này OCR 5 hồ sơ.')
+    expect(nhanCauOcr4(cau[6])).toBe('Thôn / TDP có 9 hồ sơ đơn, 4 đã OCR — lần này OCR 5 hồ sơ.')
     expect(nhanOSoOcr4('Ô mới')).toBe('Ô mới')
     expect(nhanCauOcr4('câu mới')).toBe('câu mới')
     datNgonNgu('en')
     expect(oSo.map(nhanOSoOcr4)).toEqual(['Records', 'OCR done', 'OCR unfinished', 'Already done (Form 1)', 'New PDF', 'Waiting for OCR'])
     expect(goiY.map(nhanGoiYOcr4)[1]).toContain('Records with a code in Biểu 1 Vũ Xá.xlsx')
-    expect(cau.map(nhanCauOcr4)).toEqual([
+    expect(cau.map(v => nhanCauOcr4(v, 'Xã'))).toEqual([
       'The unit has 12 records, 0 OCR done — this run OCRs 12 records not yet OCR\'d',
       'The unit has 12 records, 0 OCR done — this run OCRs 12 records.',
       'The unit has 20 records, 15 OCR done (2 unfinished) — this run OCRs 3 records not yet OCR\'d + 2 records to re-OCR + 1 selected records to re-OCR (skipping 4 already-done records — Form 1)',
       'The unit has 20 records, 20 OCR done — no record needs OCR (skipping 4 already-done records — Form 1); ▶ Run only fills in any missing review table / summary, no OCR, no quota used',
       'The unit has 20 records — Force re-run: re-OCR all 20 records (including 15 already OCR\'d); previous results of session ocr_vu_xa move into dot/ocr_vu_xa/_cu_<time>/ (not deleted)',
       'The unit has 20 records — Force re-run: re-OCR 16 records (including 15 already OCR\'d) (skipping 4 already-done records — Form 1); previous results of session ocr_vu_xa move into dot/ocr_vu_xa/_cu_<time>/ (not deleted)',
-      'The hamlet has 9 form records, 4 OCR done — this run OCRs 5 records.',
-      'The hamlet has 9 form records, 4 OCR done — this run OCRs 9 records (force re-run).',
+      'The Village has 9 form records, 4 OCR done — this run OCRs 5 records.',
+      'The Village has 9 form records, 4 OCR done — this run OCRs 9 records (force re-run).',
       'The unit has no records yet — click Upload record folder.'])
     expect(nhanCauOcr4('câu mới')).toBe('câu mới')
   })
