@@ -83,3 +83,50 @@ export function nhanCanhBaoBuoc1(v: string | null | undefined): string {
   }
   return v
 }
+
+/** Tên trường trong câu lỗi gạch đầu Bước 1 máy chủ trả → khóa chữ theo ngôn ngữ; tên lạ giữ nguyên. */
+const KHOA_TEN_GACH: Record<string, KhoaChu> = {
+  'Mã phiên': 'b1tt.loi_ten_ma_phien', 'Tên sheet đã xử lý': 'b1tt.loi_ten_sheet', 'Tên tổ dân phố': 'b1tt.loi_ten_tdp',
+}
+
+/** Câu lỗi kiểm lựa chọn Bước 1 (kiem.loi — tham_so_buoc_1 của trung_tam/may_tho.py, Rust parity) + lỗi ghi
+ *  phân loại sau khi chạy (ket_qua.phan_loai.loi — ghi_phan_loai_sau_buoc_1) máy chủ dựng (#1046 đợt 118):
+ *  mẫu quen qua khóa b1tt.loi_* (lỗi tên đơn vị dùng lại khóa qtth.loi_*), mã chế độ/lọc, đường dẫn file,
+ *  tên tổ/mã phiên giữ nguyên; câu lạ hiện nguyên văn. */
+export function nhanLoiBuoc1(v: string | null | undefined): string {
+  if (!v) return ''
+  if (v === 'Thiếu mã phiên.') return chu('b1tt.loi_thieu_ma_phien')
+  if (v === 'Mã phiên trống — gõ mã, ví dụ phien_2026-10-29') return chu('b1tt.loi_ma_phien_trong')
+  if (v === 'Lọc theo chủ phải là tat_ca, co_chu hoặc can_quy_chu.') return chu('b1tt.loi_loc_chu')
+  if (v === 'Chọn một trong hai: danh sách đã làm của địa bàn hoặc một file Tổng hợp thửa đã xử lý.')
+    return chu('b1tt.loi_chon_mot_da_lam')
+  if (v === 'Chọn File TDP mới.') return chu('b1tt.chon_file_moi')
+  if (v === 'Chưa có tổ dân phố — chọn thôn / TDP ở ô Địa bàn làm việc đầu trang') return chu('b1tt.loi_chua_tdp')
+  if (v === 'Địa bàn chưa có danh sách đã làm trên máy chủ — chọn một file, hoặc nhờ quản trị viên đưa danh sách đã làm của địa bàn lên.')
+    return chu('b1tt.loi_chua_da_lam')
+  if (v === 'Địa bàn chưa có danh sách phân loại trên máy chủ — chạy Bước 1 chế độ Phân loại trước.')
+    return chu('b1tt.loi_chua_phan_loai')
+  if (v === 'Máy chủ không có danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.')
+    return chu('b1tt.loi_pl_chua_co')
+  if (v === 'Không đọc được danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.')
+    return chu('b1tt.loi_pl_khong_doc')
+  let m = v.match(/^Chế độ phải là một trong (.+)\.$/)
+  if (m) return chu('b1tt.loi_che_do', { ds: m[1]! })
+  m = v.match(/^Mã phiên "(.+)" không dùng được: mã là tên một thư mục trong dot\/ của địa bàn — không được là "\." \/ "\.\.", không có ký tự (.+), không kết thúc bằng dấu chấm\. Dùng chữ, số, gạch dưới, gạch ngang \(ngày gõ 29-10 thay cho 29\/10\), ví dụ phien_2026-10-29$/)
+  if (m) return chu('b1tt.loi_ma_phien', { ma: m[1]!, ky_tu: m[2]! })
+  m = v.match(/^(Mã phiên|Tên sheet đã xử lý|Tên tổ dân phố) không được bắt đầu bằng dấu "-" \(dòng lệnh hiểu nhầm thành tham số\) — bỏ dấu "-" ở đầu\.$/)
+  if (m) return chu('b1tt.loi_gach_dau', { ten: chu(KHOA_TEN_GACH[m[1]!]!) })
+  m = v.match(/^Lọc theo chủ chỉ dùng khi tách theo (thôn \/ TDP|thôn|TDP)\.$/)
+  if (m) return chu('b1tt.loi_loc_chu_tach', { cap: chu(KHOA_CAP_TACH[m[1]!]!) })
+  m = v.match(/^Đường dẫn file không hợp lệ: (.+)$/)
+  if (m) return chu('b1tt.loi_duong_dan', { duong: m[1]! })
+  m = v.match(/^Máy chủ chưa có file (.+) của địa bàn — đưa file lên trước\.$/)
+  if (m) return chu('b1tt.loi_chua_co_file', { duong: m[1]! })
+  m = v.match(/^Tên đơn vị "(.+)" không dùng được: tên là một thư mục trong dau_vao\/ho_so_quet\/ — không được là "\." \/ "\.\.", không có ký tự (.+), không kết thúc bằng dấu chấm, không trùng tên thiết bị Windows \(CON, NUL, COM1…\)$/)
+  if (m) return chu('qtth.loi_ten_don_vi', { ten: m[1]!, ky_tu: m[2]! })
+  m = v.match(/^Tên đơn vị "(.+)" không được bắt đầu bằng dấu "-" \(dòng lệnh hiểu nhầm thành tham số\) — bỏ dấu "-" ở đầu$/)
+  if (m) return chu('qtth.loi_ten_gach', { ten: m[1]! })
+  m = v.match(/^Tên đơn vị "(.+)" không có chữ \/ số nào để đặt mã phiên ocr_<…>$/)
+  if (m) return chu('qtth.loi_ten_khong_chu_so', { ten: m[1]! })
+  return v
+}
