@@ -37,6 +37,7 @@ import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import LogView from '../chung/LogView.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
 import OTruong from '../chung/OTruong.vue'
+import { nhanCanhBaoBuoc1 } from './nhan-may-tho'
 import { useNhatKyViec } from './nhat-ky-viec'
 import { chonDanhSach, dotGoiY, loiTdpMoi, NONE } from '../chay_buoc/trang-thai'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
@@ -303,8 +304,9 @@ const ttBuoc1 = computed(() => (dangChay.value ? { mau: 'orange', bieu_tuong: 't
   : danhSach.value?.co ? { mau: 'green', bieu_tuong: 'check_circle', chu: chu('b1tt.tt_da_co') }
     : { mau: 'gray', bieu_tuong: 'radio_button_unchecked', chu: chu('b1tt.tt_chua') }))
 // cảnh báo máy chủ dựng + câu 409 ghi đè + nhắc chọn tổ: MỘT hộp vàng, mỗi câu một dòng (trước: mỗi câu một hộp chồng nhau)
-const canhBao = computed(() => [...(nhieuTdp.value && !danhSach.value && !tdpMoi.value ? [chu('b1tt.chua_chon_tdp')] : []), ...(kiem.value?.canh_bao ?? []),
-  ...(canhBaoChay.value ? [canhBaoChay.value] : [])])
+const canhBao = computed(() => [...(nhieuTdp.value && !danhSach.value && !tdpMoi.value ? [chu('b1tt.chua_chon_tdp')] : []),
+  ...(kiem.value?.canh_bao ?? []).map(nhanCanhBaoBuoc1),
+  ...(canhBaoChay.value ? [nhanCanhBaoBuoc1(canhBaoChay.value)] : [])])
 // lỗi đã hiện ở hộp đỏ / câu đã có trong hộp vàng thì không nhắc lại cạnh nút ▶ Chạy
 const lyDoCanhNut = computed(() => (lyDoKhoa.value && lyDoKhoa.value !== kiem.value?.loi && !canhBao.value.includes(lyDoKhoa.value)
   ? lyDoKhoa.value : ''))
