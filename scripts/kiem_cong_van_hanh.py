@@ -18,7 +18,9 @@ JSON --trang-thai (chỉ boolean / ngày / danh sách tên timer, không bí m�
    "model_nho_9router": false, "dai_cat_lap_lai": false,
    "commit_deploy": "cb05596", "kiem_tong_xanh_commit": "cb05596",
    "walter_chot_deploy": false, "d2_chu_thu_duyet": false, "d2_diff_duyet": false,
-   "gd5_hoan_tat": false, "may_that": {"cn6": false, "microstation": false,
+   "gd5": {"c2_anh_trang_that": false, "c3_nhan_that": false,
+   "c4_anh_chuan": false, "d_ghep_pdf_50": false, "e_dung_bu": false,
+   "f_qr_dien_thoai": false, "g_arm_that": false}, "may_that": {"cn6": false, "microstation": false,
    "cai_tu_chay": false, "vh8_khoa_ky": false, "tho_cap_nhat": false},
    "kho_timer": "disabled", "kho_dau_chet": null, "kho_xoa_da_duyet": false,
    "backlog_kich_hoat": []}
@@ -48,6 +50,16 @@ REAL_MACHINE_TASKS = (("cn6", "CN-6 nghiệm thu Chia/Gộp, chụp iPhone, phi�
             ("cai_tu_chay", "máy quản trị git pull + cai-tu-chay, KT-7 BitLocker/kéo sao lưu/lịch 01:30"),
             ("vh8_khoa_ky", "VH-8 sinh khóa ký máy thợ, cất khóa bí mật ngoại tuyến, phát bộ đầu có chữ ký"),
             ("tho_cap_nhat", "cập nhật các máy thợ + thử tự cập nhật nhị phân trên máy thợ thật"))
+# GĐ5 #1074: khai chi tiết từng phần còn chờ máy/số đo thật; thiếu khóa = chưa đạt.
+# "gd5_hoan_tat": true (khai cũ) chỉ còn được nhận khi không khai "gd5" chi tiết,
+# khai cả hai mà chi tiết còn thiếu là mâu thuẫn -> loi, không báo đạt.
+GD5_TASKS = (("c2_anh_trang_that", "C2 máy thợ làm anh_trang thật trên hồ sơ thật"),
+            ("c3_nhan_that", "C3 so nhãn mờ/tối lượt thật >=20 trang trên >=3 ngày, không lệch ngoài nhóm sát ngưỡng"),
+            ("c4_anh_chuan", "C4 bộ ảnh chuẩn có nhãn trùng nhãn mờ/tối"),
+            ("d_ghep_pdf_50", "D máy thợ ghép PDF so cấu trúc trên >=50 hồ sơ thật, Bước 4 cùng bảng rà soát"),
+            ("e_dung_bu", "E dựng bù anh_ra_soat chạy thật"),
+            ("f_qr_dien_thoai", "F đo QR nhap-don/anh trên điện thoại thật không kém bản Python"),
+            ("g_arm_that", "G banin-ocr ARM64 cài máy chủ, so bìa thật + đo thời gian trên ARM"))
 # Backlog #1081: chỉ làm khi điều kiện kích hoạt thật xuất hiện (khai trong
 # "backlog_kich_hoat"); chưa kích hoạt thì "hoan", không coi là chưa đạt.
 BACKLOG = ("KT-11", "PC-3", "PC-9", "PC-10", "GD6-GO-PYTHON")
@@ -352,14 +364,23 @@ def check_gates(root, env=None, state=None, today=None):
     # 1074 GĐ5 máy thợ: khung anh_trang đã có trong mã; phần còn là C2–F, cài/đo
     # GĐ G và đo thật (QR điện thoại, nhãn mờ/tối) — không bật tuyến khi chưa đo.
     has_page_image = "anh_trang" in _read(root, "trung_tam/anh_so.py") or "anh_trang" in work_board
+    gd5 = declared.get("gd5") if isinstance(declared.get("gd5"), dict) else None
+    gd5_missing = [label for key, label in GD5_TASKS if not gd5 or gd5.get(key) is not True]
     if not has_page_image:
         out.append(_gate("1074", "chua_dat", "không thấy khung việc anh_trang (GĐ5) trong mã/bảng việc"))
-    elif declared.get("gd5_hoan_tat") is True:
-        out.append(_gate("1074", "dat", "đã khai GĐ5 hoàn tất (C2–F + cài/đo GĐ G + đo thật đạt ngưỡng chốt)"))
+    elif gd5 is not None and not gd5_missing:
+        out.append(_gate("1074", "dat", "đã khai đủ 7/7 phần GĐ5 (C2/C3/C4/D/E/F/G) đạt số đo chốt"))
+    elif gd5 is not None and declared.get("gd5_hoan_tat") is True:
+        out.append(_gate("1074", "loi",
+                        f"khai gd5_hoan_tat=true nhưng chi tiết gd5 còn thiếu {len(gd5_missing)}/{len(GD5_TASKS)} phần — khai mâu thuẫn, không báo đạt",
+                        "; ".join(gd5_missing)))
+    elif gd5 is None and declared.get("gd5_hoan_tat") is True:
+        out.append(_gate("1074", "dat", "đã khai GĐ5 hoàn tất (khai cũ gd5_hoan_tat; nên chuyển sang khai chi tiết gd.*)"))
     else:
+        done = len(GD5_TASKS) - len(gd5_missing) if gd5 is not None else 0
         out.append(_gate("1074", "cho_nguoi",
-                        "khung anh_trang/GĐ A–B đã có; còn GĐ C2–F, cài + đo GĐ G (banin-ocr trên ARM/bìa thật), đo QR điện thoại trước khi bật nhap-don/anh",
-                        "làm theo docs/ke-hoach-rust.md GĐ5; không thêm dòng rust cho tuyến gửi trang/nhap-don/anh khi chưa đủ số đo chốt"))
+                        f"khung anh_trang/GĐ A–B đã có; GĐ5 khai đạt {done}/{len(GD5_TASKS)} phần, còn {len(gd5_missing)} phần chờ máy/số đo thật",
+                        "; ".join(gd5_missing) + "; không thêm dòng rust cho tuyến gửi trang/nhap-don/anh khi chưa đủ số đo chốt"))
 
     # 1075 việc máy thật: chỉ đạt khi khai đủ từng việc; thiếu khóa = chưa làm.
     real_machine = declared.get("may_that") if isinstance(declared.get("may_that"), dict) else {}
