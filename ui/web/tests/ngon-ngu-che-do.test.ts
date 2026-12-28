@@ -26,6 +26,7 @@ import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '.
 import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCauXungDotTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
 import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
+import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
@@ -1085,6 +1086,21 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Not saved "Owner name": someone else just edited it — now "Nguyễn Văn A". The field was reloaded with the new value; edit again if needed.',
       'Not saved "Application status": someone else just edited it — now "đã thu đơn"; Not saved "Application note": someone else just edited it — now "hẹn; mai". The field was reloaded with the new value; edit again if needed.'])
     expect(nhanCauXungDotTheThua('lỗi mới')).toBe('lỗi mới')
+  })
+
+  it('nhãn phụ/nhãn chính tìm toàn cục + kiểm trùng máy chủ dựng theo ngôn ngữ (#1046 đợt 99)', () => {
+    datNgonNgu('vi')
+    const phu = ['28/12/2026 · Mỏ Thổ · Đang chụp', 'CI 540241 · Mỏ Thổ · 28/12/2026 · Đã chuyển OCR',
+      'CS 300012 · Phiên Mỏ Thổ · Đã kiểm', 'Nguyễn Văn A · Thửa phân loại', 'Nguyễn Văn A · dòng 12']
+    expect(phu.map(nhanPhuTim)).toEqual(phu)
+    expect(nhanNhanTim('so_theo_doi', 'Tờ 12 thửa 45')).toBe('Tờ 12 thửa 45')
+    expect(nhanPhuTim('Nguyễn Văn A · nhãn mới')).toBe('Nguyễn Văn A · nhãn mới')
+    datNgonNgu('en')
+    expect(phu.map(nhanPhuTim)).toEqual(['28/12/2026 · Mỏ Thổ · Photographing', 'CI 540241 · Mỏ Thổ · 28/12/2026 · Moved to OCR',
+      'CS 300012 · Phiên Mỏ Thổ · Checked', 'Nguyễn Văn A · Classified parcels', 'Nguyễn Văn A · row 12'])
+    expect(nhanNhanTim('so_theo_doi', 'Tờ 12 thửa 45')).toBe('Sheet 12 parcel 45')
+    expect(nhanNhanTim('nhap_don', 'Tờ 12 thửa 45')).toBe('Tờ 12 thửa 45')
+    expect(nhanPhuTim('Nguyễn Văn A · nhãn mới')).toBe('Nguyễn Văn A · nhãn mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
