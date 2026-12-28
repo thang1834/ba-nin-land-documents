@@ -119,7 +119,7 @@ def test_html_in_kho_a4_tach_trang_va_thoat_chu():
     assert h.count(f'<div class="to ngang" style="padding:{le}mm {le}mm {le}mm {le}mm">') == 1
     assert '&lt;B&gt;LÊ&lt;/B&gt; &amp; CO' in h and '<B>' not in h      # chữ người gõ không thành thẻ HTML
     assert '<title>Don_&lt;x&gt;</title>' in h
-    assert 'window.print()' not in h and 'window.print()' in DD.form_html(doc, tu_in=True)
+    assert 'window.print()' not in h and 'window.print()' in DD.form_html(doc, auto_print=True)
     assert DD.form_html(DD.create_form('dat_o', _du())).count('<div class="to">') == 1
 
 
@@ -542,7 +542,7 @@ def test_thong_bao_mot_thua():
     assert any(x.startswith('5. Thông báo này chỉ ghi nhận') for x in chu)
     ky = doc.tables[-1].rows[0].cells
     assert ky[0].text.startswith('Nơi nhận:') and ky[1].text.split('\n')[0] == 'ỦY BAN NHÂN DÂN XÃ CẨM LÝ'
-    h = DD.form_html(doc, 'tb', phong='Times New Roman')
+    h = DD.form_html(doc, 'tb', font='Times New Roman')
     assert "font-family: 'Times New Roman', serif" in h and 'THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI' in h
 
 

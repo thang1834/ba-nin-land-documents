@@ -235,7 +235,7 @@ def test_csp_web_cho_dung_script_ban_xem_truoc():
     bam = set()
     for tu_in in (False, True):
         for phong in (None, 'Times New Roman'):
-            for s in re.findall(r'<script>(.*?)</script>', DD.form_html(doc, 't', tu_in=tu_in, phong=phong), re.S):
+            for s in re.findall(r'<script>(.*?)</script>', DD.form_html(doc, 't', auto_print=tu_in, font=phong), re.S):
                 bam.add("'sha256-" + base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() + "'")
     assert bam == set(bao_mat.SCRIPT_XEM_TRUOC)
     assert all(b in bao_mat.CSP_WEB for b in bam) and "'unsafe-inline'" not in bao_mat.CSP_WEB.split('script-src', 1)[1].split(';')[0]
