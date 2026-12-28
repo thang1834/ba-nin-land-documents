@@ -1868,3 +1868,5 @@ describe('bản đồ + biểu đồ tối (#1047)', () => {
     expect(bieuDoVue).toContain('border: var(--gtdd-khoang-1) solid var(--gtdd-vien)')
   })
 })
+
+})
