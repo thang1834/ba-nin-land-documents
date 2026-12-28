@@ -9,7 +9,7 @@ import { LoiApi } from '../../../api/client'
 import { thongBao } from '../../../api/thong-bao'
 import { chu, type KhoaChu } from '../../../ngon-ngu'
 import type { ThuocTinh } from './ban-do-leaflet'
-import { nhanCauTheThua } from '../nhan-the-thua'
+import { nhanCauTheThua, nhanCauXungDotTheThua } from '../nhan-the-thua'
 
 export interface GhiNen { cho: number; dang: string; loi: string; xong_luc: string }
 export interface O { chu: string; ghi_chu: string }
@@ -122,7 +122,7 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
       if (e instanceof LoiApi && e.ma === 'du_lieu_doi' && e.than.the) {       // tab / máy khác vừa sửa cùng ô: nạp giá trị mới
         the.value = e.than.the as The
         napO(gui, the.value.o)
-        canhBao.value = [e.loi]
+        canhBao.value = [nhanCauXungDotTheThua(e.loi)]
       } else if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') {
         loiLuu.value = e.loi
       }
@@ -163,7 +163,7 @@ const O_DON_KHOA = ['trang_thai', 'in_lai', 'ghi_chu_don'] as const
       if (e instanceof LoiApi && e.ma === 'du_lieu_doi' && e.than.the) {
         the.value = e.than.the as The
         oDon.value = { trang_thai: '', in_lai: '', ghi_chu_don: '', ...the.value.don }
-        canhBao.value = [e.loi]
+        canhBao.value = [nhanCauXungDotTheThua(e.loi)]
       } else if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') {
         loiLuu.value = e.loi
       }
