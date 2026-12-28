@@ -101,6 +101,8 @@
 // tên lạ giữ nguyên).
 // lát lý do không xóa dòng + cảnh báo Ép chạy lại Rà soát OCR (khóa rs.khong_xoa_*/rs.ep_chay_lai_*, ra-soat.ts;
 // mã dòng/hồ sơ giữ nguyên, câu lạ giữ nguyên).
+// lát lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dựng (khóa b1tt.loi_*, nhan-may-tho.ts nhanLoiBuoc1;
+// mã chế độ/lọc, đường dẫn file, tên tổ/mã phiên giữ nguyên, câu lạ giữ nguyên).
 // lát nhãn cột viết tắt còn cứng (khóa dcc.cot_sheet/nd.cot_pl/nd.cot_dien_tich/bbd.cot_file/qttb.cot_gmail/dtt.ma_pdf/tn.tripod_nhan/tn.loai_gcn/tn.loai_gt
 // + dùng lại bang.stt cho tiêu đề STT lưới/báo cáo; ID/GCN/GT là mã loại giữ nguyên, test kiểm kê chặn chữ template/nhãn cột cứng mới).
 import { ref } from 'vue'
@@ -3859,6 +3861,25 @@ const CHU_VI = {
   'b1tt.cb_cap_thon_cu': 'thôn cũ',
   'b1tt.cb_cap_tdp': 'TDP',
   'b1tt.cb_cap_thon_tdp': 'thôn / TDP',
+  // lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dựng (nhan-may-tho.ts nhanLoiBuoc1; #1046 đợt 118)
+  'b1tt.loi_che_do': 'Chế độ phải là một trong {ds}.',
+  'b1tt.loi_thieu_ma_phien': 'Thiếu mã phiên.',
+  'b1tt.loi_ma_phien_trong': 'Mã phiên trống — gõ mã, ví dụ phien_2026-10-29',
+  'b1tt.loi_ma_phien': 'Mã phiên "{ma}" không dùng được: mã là tên một thư mục trong dot/ của địa bàn — không được là "." / "..", không có ký tự {ky_tu}, không kết thúc bằng dấu chấm. Dùng chữ, số, gạch dưới, gạch ngang (ngày gõ 29-10 thay cho 29/10), ví dụ phien_2026-10-29',
+  'b1tt.loi_gach_dau': '{ten} không được bắt đầu bằng dấu "-" (dòng lệnh hiểu nhầm thành tham số) — bỏ dấu "-" ở đầu.',
+  'b1tt.loi_ten_ma_phien': 'Mã phiên',
+  'b1tt.loi_ten_sheet': 'Tên sheet đã xử lý',
+  'b1tt.loi_ten_tdp': 'Tên tổ dân phố',
+  'b1tt.loi_loc_chu': 'Lọc theo chủ phải là tat_ca, co_chu hoặc can_quy_chu.',
+  'b1tt.loi_loc_chu_tach': 'Lọc theo chủ chỉ dùng khi tách theo {cap}.',
+  'b1tt.loi_chon_mot_da_lam': 'Chọn một trong hai: danh sách đã làm của địa bàn hoặc một file Tổng hợp thửa đã xử lý.',
+  'b1tt.loi_duong_dan': 'Đường dẫn file không hợp lệ: {duong}',
+  'b1tt.loi_chua_co_file': 'Máy chủ chưa có file {duong} của địa bàn — đưa file lên trước.',
+  'b1tt.loi_chua_tdp': 'Chưa có tổ dân phố — chọn thôn / TDP ở ô Địa bàn làm việc đầu trang',
+  'b1tt.loi_chua_da_lam': 'Địa bàn chưa có danh sách đã làm trên máy chủ — chọn một file, hoặc nhờ quản trị viên đưa danh sách đã làm của địa bàn lên.',
+  'b1tt.loi_chua_phan_loai': 'Địa bàn chưa có danh sách phân loại trên máy chủ — chạy Bước 1 chế độ Phân loại trước.',
+  'b1tt.loi_pl_chua_co': 'Máy chủ không có danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.',
+  'b1tt.loi_pl_khong_doc': 'Không đọc được danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.',
   'b1tt.nut_them_tdp': 'Thêm tổ dân phố',
   'b1tt.giup_tdp_moi': 'Tên tổ dân phố của danh sách phân loại mới — ghi vào cột TDP và phan_loai.json (tham số --tdp của Bước 1).',
   'b1tt.giup_dot_moi': 'Mã phiên của danh sách mới: thư mục kết quả dot/<mã phiên>/phan_loai/ trên máy chủ (tham số --dot của Bước 1) — mỗi tổ một mã, tự gợi ý theo tên tổ.',
@@ -7618,6 +7639,25 @@ const CHU_EN: Record<KhoaChu, string> = {
   'b1tt.cb_cap_thon_cu': 'former village',
   'b1tt.cb_cap_tdp': 'residential group',
   'b1tt.cb_cap_thon_tdp': 'village / residential group',
+  // Step 1 choice-check + classification-write errors built by the server (nhan-may-tho.ts nhanLoiBuoc1; #1046 đợt 118)
+  'b1tt.loi_che_do': 'The mode must be one of {ds}.',
+  'b1tt.loi_thieu_ma_phien': 'Session code is missing.',
+  'b1tt.loi_ma_phien_trong': 'Session code is empty — type a code, e.g. phien_2026-10-29',
+  'b1tt.loi_ma_phien': 'Session code "{ma}" cannot be used: the code is a folder name in the locality dot/ — it must not be "." / "..", contain the characters {ky_tu}, or end with a dot. Use letters, digits, underscores and hyphens (write a date as 29-10, not 29/10), e.g. phien_2026-10-29',
+  'b1tt.loi_gach_dau': '{ten} must not start with "-" (the command line would read it as an option) — remove the leading "-".',
+  'b1tt.loi_ten_ma_phien': 'Session code',
+  'b1tt.loi_ten_sheet': 'Processed sheet name',
+  'b1tt.loi_ten_tdp': 'Residential group name',
+  'b1tt.loi_loc_chu': 'Owner filter must be tat_ca, co_chu or can_quy_chu.',
+  'b1tt.loi_loc_chu_tach': 'Owner filter is only used when splitting by {cap}.',
+  'b1tt.loi_chon_mot_da_lam': 'Choose one of the two: the locality done list or a processed-parcel summary file.',
+  'b1tt.loi_duong_dan': 'Invalid file path: {duong}',
+  'b1tt.loi_chua_co_file': 'The server does not have file {duong} for this locality yet — upload the file first.',
+  'b1tt.loi_chua_tdp': 'No residential group yet — choose a village / residential group in the working area box at the top of the page',
+  'b1tt.loi_chua_da_lam': 'This locality has no done list on the server yet — choose a file, or ask an administrator to upload the locality done list.',
+  'b1tt.loi_chua_phan_loai': 'This locality has no classification list on the server yet — run Step 1 in Classify mode first.',
+  'b1tt.loi_pl_chua_co': 'The server does not have the classification list that just ran — Step 1 figures on Progress and Map are unchanged.',
+  'b1tt.loi_pl_khong_doc': 'Could not read the classification list that just ran — Step 1 figures on Progress and Map are unchanged.',
   'b1tt.nut_them_tdp': 'Add residential group',
   'b1tt.giup_tdp_moi': 'Residential group name for the new classification list — written to the TDP column and phan_loai.json (Step 1 --tdp parameter).',
   'b1tt.giup_dot_moi': 'Session code for the new list: result folder dot/<session code>/phan_loai/ on the server (Step 1 --dot parameter) — one code per group, suggested from the group name.',
