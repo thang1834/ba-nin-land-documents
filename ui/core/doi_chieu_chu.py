@@ -33,144 +33,150 @@ _OLD_TONE_RE = re.compile(f'([oO])([{_TONE_MARKS}])([aAeE])|([uU])([{_TONE_MARKS
 _HONORIFIC_RE = re.compile(r'^(?:ông|bà)(?:\s+|[.:]\s*)')             # chỉ có dấu: "Ba", "Ong" có thể là tên thật
 
 
-def gon(s):
-    return ' '.join(config.nfc(str(s if s is not None else '')).split())
+def gon(value):
+    return ' '.join(config.nfc(str(value if value is not None else '')).split())
 
 
-def chuan(s):
+def chuan(value):
     """Khóa so tên: NFC, chữ thường, khoảng trắng gộp, bỏ "Ông" / "Bà" đầu tên, dấu thanh đặt kiểu mới."""
-    s = gon(s).casefold()
-    s = _HONORIFIC_RE.sub('', s).strip()
-    d = unicodedata.normalize('NFD', s)
-    d = _OLD_TONE_RE.sub(lambda m: m.group(1) + m.group(3) + m.group(2) if m.group(1) else m.group(4) + m.group(6) + m.group(5), d)
-    return unicodedata.normalize('NFC', d)
+    text = gon(value).casefold()
+    text = _HONORIFIC_RE.sub('', text).strip()
+    decomposed = unicodedata.normalize('NFD', text)
+    decomposed = _OLD_TONE_RE.sub(
+        lambda match: match.group(1) + match.group(3) + match.group(2) if match.group(1)
+        else match.group(4) + match.group(6) + match.group(5), decomposed)
+    return unicodedata.normalize('NFC', decomposed)
 
 
 @loi_rust.chon('chu_khong_dau')
-def khong_dau(s):
-    d = unicodedata.normalize('NFD', chuan(s))
-    return ' '.join(''.join(c for c in d if unicodedata.category(c) != 'Mn').replace('đ', 'd').split())
+def khong_dau(value):
+    decomposed = unicodedata.normalize('NFD', chuan(value))
+    return ' '.join(''.join(char for char in decomposed if unicodedata.category(char) != 'Mn').replace('đ', 'd').split())
 
 
-def co_ten(v):
+def co_ten(value):
     from core.tien_do import _co_ten
-    return _co_ten(v)
+    return _co_ten(value)
 
 
 @loi_rust.chon('kieu_lech')
-def kieu_lech(ten_don, ten_hien):
+def kieu_lech(form_name, current_name):
     """Tên trên đơn so với Thông tin chủ hiện tại → None (cùng người sau chuẩn hóa) | 'khac_cach_viet' | 'chua_nhau' | 'khac_nguoi'."""
-    a, b = chuan(ten_don), chuan(ten_hien)
-    if not a or a == b:
+    form_key, current_key = chuan(form_name), chuan(current_name)
+    if not form_key or form_key == current_key:
         return None
-    ka, kb = khong_dau(ten_don), khong_dau(ten_hien)
-    if ka == kb:
+    form_plain, current_plain = khong_dau(form_name), khong_dau(current_name)
+    if form_plain == current_plain:
         return 'khac_cach_viet'
-    if ka and kb and (re.search(rf'(?<!\w){re.escape(ka)}(?!\w)', kb) or re.search(rf'(?<!\w){re.escape(kb)}(?!\w)', ka)):
+    if form_plain and current_plain and (re.search(rf'(?<!\w){re.escape(form_plain)}(?!\w)', current_plain)
+                                         or re.search(rf'(?<!\w){re.escape(current_plain)}(?!\w)', form_plain)):
         return 'chua_nhau'
     return 'khac_nguoi'
 
 
-def khoa_giu(ma, ten_don, ten_hien):
-    return f'{ma}|{chuan(ten_don)}|{chuan(ten_hien)}'
+def khoa_giu(parcel_code, form_name, current_name):
+    return f'{parcel_code}|{chuan(form_name)}|{chuan(current_name)}'
 
 
 # ---------------------------------------------------------------- giữ nguyên
-def doc_giu(goc):
+def doc_giu(root):
     """{khóa: {'luc', ...}} các dòng đã bấm Giữ nguyên; chưa có / hỏng → {}."""
     try:
-        d = json.loads((Path(goc) / KEEP_FILE).read_text(encoding='utf-8'))
-        return d.get('giu', {}) if isinstance(d, dict) and isinstance(d.get('giu'), dict) else {}
+        data = json.loads((Path(root) / KEEP_FILE).read_text(encoding='utf-8'))
+        return data.get('giu', {}) if isinstance(data, dict) and isinstance(data.get('giu'), dict) else {}
     except (OSError, ValueError):
         return {}
 
 
-def ghi_giu(goc, them):
+def ghi_giu(root, additions):
     """Thêm các khóa Giữ nguyên ({khóa: chi tiết}); ghi file tạm rồi os.replace. → số khóa mới."""
-    goc = Path(goc)
-    goc.mkdir(parents=True, exist_ok=True)
-    giu = doc_giu(goc)
-    new = {k: v for k, v in them.items() if k not in giu}
-    giu.update(new)
-    f = goc / KEEP_FILE
-    temp = f.with_name(f'.{f.name}.{os.getpid()}.tmp')
+    root = Path(root)
+    root.mkdir(parents=True, exist_ok=True)
+    kept = doc_giu(root)
+    added = {key: detail for key, detail in additions.items() if key not in kept}
+    kept.update(added)
+    path = root / KEEP_FILE
+    temp = path.with_name(f'.{path.name}.{os.getpid()}.tmp')
     try:
-        temp.write_text(json.dumps({'giu': giu}, ensure_ascii=False, indent=1), encoding='utf-8')
-        os.replace(temp, f)
+        temp.write_text(json.dumps({'giu': kept}, ensure_ascii=False, indent=1), encoding='utf-8')
+        os.replace(temp, path)
     finally:
         temp.unlink(missing_ok=True)
-    return len(new)
+    return len(added)
 
 
 # ---------------------------------------------------------------- lập bảng
-def lap_bang(don_ds, gd1, ma_cua, giu=None):
-    """don_ds: [(ngày ISO, bản ghi sổ đơn)]; gd1: {Mã tờ-thửa: dòng phân loại đã phủ nhật ký}; ma_cua(tờ, thửa) → Mã tờ-thửa | '';
-    giu: doc_giu. → (dòng lệch, số dòng đã Giữ nguyên bị ẩn). Mỗi dòng {'id', 'ma_thua', 'to', 'thua', 'sheet', 'tdp', 'chu_hien',
+def lap_bang(form_entries, step1_rows, code_of, kept=None):
+    """form_entries: [(ngày ISO, bản ghi sổ đơn)]; step1_rows: {Mã tờ-thửa: dòng phân loại đã phủ nhật ký};
+    code_of(tờ, thửa) → Mã tờ-thửa | ''; kept: doc_giu. → (dòng lệch, số dòng đã Giữ nguyên bị ẩn). Mỗi dòng {'id', 'ma_thua', 'to', 'thua', 'sheet', 'tdp', 'chu_hien',
     'ten_don', 'kieu', 'nhan_kieu', 'don_id', 'ma_don', 'thon', 'ngay', 'ten_khac'} — 'ten_khac': tên trên các đơn khác của thửa (nhiều đơn)."""
-    giu = giu or {}
+    kept = kept or {}
     by_parcel = {}
-    for ngay, r in don_ds:
-        ten = gon(r.get('ho_ten'))
-        if not ten:
+    for date, record in form_entries:
+        name = gon(record.get('ho_ten'))
+        if not name:
             continue
-        for t in r.get('thua') or []:
-            ma = ma_cua(t.get('to') or '', t.get('thua') or '')
-            if ma:
-                by_parcel.setdefault(ma, []).append((ngay, r, ten, t))
+        for parcel in record.get('thua') or []:
+            code = code_of(parcel.get('to') or '', parcel.get('thua') or '')
+            if code:
+                by_parcel.setdefault(code, []).append((date, record, name, parcel))
     out, hidden = [], 0
-    for ma, entries in by_parcel.items():
-        g = gd1.get(ma)
-        if g is None or not co_ten(g.get(OWNER_INFO_COLUMN)):
+    for code, entries in by_parcel.items():
+        row = step1_rows.get(code)
+        if row is None or not co_ten(row.get(OWNER_INFO_COLUMN)):
             continue
-        current = gon(g.get(OWNER_INFO_COLUMN))
-        names = {chuan(ten): ten for *_, ten, _ in entries}
+        current = gon(row.get(OWNER_INFO_COLUMN))
+        names = {chuan(name): name for *_, name, _ in entries}
         many = len(names) > 1
         seen = set()
-        for ngay, r, ten, t in entries:
-            k = kieu_lech(ten, current)
-            if k is None or (r['id'], chuan(ten)) in seen:
+        for date, record, name, parcel in entries:
+            mismatch = kieu_lech(name, current)
+            if mismatch is None or (record['id'], chuan(name)) in seen:
                 continue
-            seen.add((r['id'], chuan(ten)))
-            if khoa_giu(ma, ten, current) in giu:
+            seen.add((record['id'], chuan(name)))
+            if khoa_giu(code, name, current) in kept:
                 hidden += 1
                 continue
-            kind = 'nhieu_don' if many else k
-            out.append({'id': f'{ma}|{r["id"]}', 'ma_thua': ma, 'to': str(t.get('to') or ''), 'thua': str(t.get('thua') or ''),
-                        'sheet': g.get('Sheet nguồn', ''), 'tdp': g.get('TDP', ''), 'chu_hien': current, 'ten_don': ten, 'kieu': kind,
-                        'nhan_kieu': KIEU[kind], 'don_id': r['id'], 'ma_don': r.get('ma') or '', 'thon': r.get('thon') or '',
-                        'ngay': ngay, 'ten_khac': [v for c, v in names.items() if c != chuan(ten)]})
-    out.sort(key=lambda x: (x['ma_thua'], x['ngay'], x['don_id']))
+            kind = 'nhieu_don' if many else mismatch
+            out.append({'id': f'{code}|{record["id"]}', 'ma_thua': code, 'to': str(parcel.get('to') or ''),
+                        'thua': str(parcel.get('thua') or ''), 'sheet': row.get('Sheet nguồn', ''), 'tdp': row.get('TDP', ''),
+                        'chu_hien': current, 'ten_don': name, 'kieu': kind, 'nhan_kieu': KIEU[kind], 'don_id': record['id'],
+                        'ma_don': record.get('ma') or '', 'thon': record.get('thon') or '', 'ngay': date,
+                        'ten_khac': [other for key, other in names.items() if key != chuan(name)]})
+    out.sort(key=lambda item: (item['ma_thua'], item['ngay'], item['don_id']))
     return out, hidden
 
 
-def dem_lech(thua, ten, gd1):
+def dem_lech(parcel_codes, form_name, step1_rows):
     """Số thửa (Mã tờ-thửa) của một đơn có Thông tin chủ khác tên trên đơn (sau chuẩn hóa; ô trống không tính) — câu báo lúc lưu đơn."""
-    return sum(1 for ma in dict.fromkeys(thua) if (g := gd1.get(ma)) is not None and co_ten(g.get(OWNER_INFO_COLUMN)) and kieu_lech(ten, g.get(OWNER_INFO_COLUMN)))
+    return sum(1 for code in dict.fromkeys(parcel_codes)
+               if (row := step1_rows.get(code)) is not None and co_ten(row.get(OWNER_INFO_COLUMN))
+               and kieu_lech(form_name, row.get(OWNER_INFO_COLUMN)))
 
 
 # ---------------------------------------------------------------- ghi
-def dong_ghi(dot, dong):
-    """Các dòng lệch `dong` (dòng của lap_bang) → dòng nhật ký quy chủ ghi tên trên đơn vào ô Thông tin chủ (Cũ → Mới). Một thửa nhiều
+def dong_ghi(session_by_tdp, mismatch_rows):
+    """Các dòng lệch `mismatch_rows` (dòng của lap_bang) → dòng nhật ký quy chủ ghi tên trên đơn vào ô Thông tin chủ (Cũ → Mới). Một thửa nhiều
     dòng → dòng sau cùng thắng (bên gọi nên gửi một dòng mỗi thửa). Phần thuần — máy chủ trung tâm ghi các dòng này vào quy_chu_sua
     (trung_tam/chu_don.py)."""
     import quy_chu as QC
     by_parcel = {}
-    for d in dong:
-        by_parcel[d['ma_thua']] = d
-    return [{'TDP': d['tdp'], 'Phiên': dot.get(d['tdp'], ''), 'Sheet': d['sheet'], QC.COT_MA: d['ma_thua'], 'Cột': OWNER_INFO_COLUMN, 'Cũ': d['chu_hien'],
-             'Mới': d['ten_don']} for d in by_parcel.values()]
+    for row in mismatch_rows:
+        by_parcel[row['ma_thua']] = row
+    return [{'TDP': row['tdp'], 'Phiên': session_by_tdp.get(row['tdp'], ''), 'Sheet': row['sheet'], QC.COT_MA: row['ma_thua'],
+             'Cột': OWNER_INFO_COLUMN, 'Cũ': row['chu_hien'], 'Mới': row['ten_don']} for row in by_parcel.values()]
 
 
-def dung_ten_don(dd, dot, dong):
-    """Ghi tên trên đơn vào ô Thông tin chủ của các dòng lệch `dong` (dong_ghi) qua nhật ký quy chủ rồi xếp ghi nền file phân loại (như
+def dung_ten_don(paths, session_by_tdp, mismatch_rows):
+    """Ghi tên trên đơn vào ô Thông tin chủ của các dòng lệch `mismatch_rows` (dong_ghi) qua nhật ký quy chủ rồi xếp ghi nền file phân loại (như
     core/don_chu). → số thửa đã ghi. PermissionError khi nhật ký đang mở trong Excel; ValueError khi nhật ký hỏng."""
     import quy_chu as QC
     from core import ban_do as BD
-    rows = dong_ghi(dot, dong)
+    rows = dong_ghi(session_by_tdp, mismatch_rows)
     if rows:
-        QC.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], rows)
-        for tdp, session in {(g['TDP'], g['Phiên']) for g in rows if g['Phiên']}:
-            QC.xep_ghi(BD.step1_path(session), dd['BAN_DO_NHAT_KY'], tdp)
+        QC.ghi_nhat_ky(paths['BAN_DO_NHAT_KY'], rows)
+        for tdp, session in {(row['TDP'], row['Phiên']) for row in rows if row['Phiên']}:
+            QC.xep_ghi(BD.step1_path(session), paths['BAN_DO_NHAT_KY'], tdp)
     return len(rows)
 
 
