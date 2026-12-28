@@ -44,6 +44,7 @@ import { apDungPhieu, cauDeThua, type DongPhieu, tieuDePhieu } from '../componen
 import { docDienNhanh, GOI_Y_DIEN_NHANH, NUT_DIEN_NHANH } from '../components/nhap_don/dien-nhanh'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
+import { mucNguonGoc, mucThoiHan } from '../components/nhap_don/nhan-thoi-han-nguon-goc'
 import { nhanGoiYTo, nhanLoaiDat } from '../components/nhap_don/nhan-mac-dinh'
 import { anhDonRust } from '../api/anh-don'
 import { anhDeGui } from '../components/chup/cat_anh/gui_anh'
@@ -396,6 +397,9 @@ const dsThon = computed(() => md.value?.dia_chi_thon ?? [])
 // mã loại đất: ô và thẻ chỉ ghi mã, tên loại đất là chữ phụ trong danh sách (người dùng 11/11/2026: "ko để dấu -")
 const dsLoai = computed<MucChon[]>(() => (md.value?.loai_dat[f.mau] ?? []).map(([m, t]) => ({ value: m, label: m, phu: nhanLoaiDat(m, t) })))
 const thonNgan = computed<MucChon[]>(() => dsThon.value.map(a => ({ value: a, label: a.split(',')[0]! })))
+// nhãn gợi ý Thời hạn / Nguồn gốc theo ngôn ngữ, giá trị gửi máy chủ/in trên đơn giữ nguyên (#1046 đợt 116)
+const dsThoiHan = computed<MucChon[]>(() => mucThoiHan(md.value?.thoi_han ?? []))
+const dsNguonGoc = computed<MucChon[]>(() => mucNguonGoc(md.value?.nguon_goc ?? []))
 const MAU_CHON = computed(() => mucMau(md.value?.mau ?? [], f.mau, !!sua.value))      // đang sửa đơn đã lưu: tab loại khác khóa
 
 // ---- lưới nhiều thửa (mẫu nnN): cột kéo đổi chỗ / sắp, gõ như Excel, bôi đen khối, menu chuột phải ô STT — nhap_don/luoi-thua.ts
@@ -861,10 +865,10 @@ usePhimTrang(() => [
                     <OChon v-else-if="c.khoa === 'loai_dat'" v-model="r.loai_dat" :items="dsLoai" khong-tab nhe variant="none" :aria-label="chu('nd.muc_dich')" />
                     <!-- Thời hạn / Nguồn gốc: ô chọn gõ được như mẫu một thửa — chữ ngoài danh sách gõ thẳng vào ô -->
                     <template v-else-if="c.khoa === 'thoi_han'">
-                      <OChon v-model="r.thoi_han" :items="md.thoi_han" khong-tab nhe variant="none" :aria-label="chu('nd.thoi_han')" />
+                      <OChon v-model="r.thoi_han" :items="dsThoiHan" khong-tab nhe variant="none" :aria-label="chu('nd.thoi_han')" />
                     </template>
                     <template v-else>
-                      <OChon v-model="r.nguon_goc" :items="md.nguon_goc" khong-tab nhe variant="none" :aria-label="chu('nd.nguon_goc')" />
+                      <OChon v-model="r.nguon_goc" :items="dsNguonGoc" khong-tab nhe variant="none" :aria-label="chu('nd.nguon_goc')" />
                     </template>
                     <span v-if="oDang?.dong === i && oDang.cot === c.khoa && c.khoa !== 'pl'" class="nd-nam" :title="chu(NAM_O)"
                           @pointerdown.prevent="batDauDien(i, c.khoa, $event)" />
@@ -951,11 +955,11 @@ usePhimTrang(() => [
               <div class="col-span-2 flex flex-col gap-3">
                 <UFormField>
                   <template #label><UTooltip :text="chu(GOI_Y_THOI_HAN)"><span>{{ chu('nd.thoi_han') }}</span></UTooltip></template>
-                  <OChon v-model="f.thoi_han" :items="md.thoi_han" :aria-label="chu('nd.thoi_han')" />
+                  <OChon v-model="f.thoi_han" :items="dsThoiHan" :aria-label="chu('nd.thoi_han')" />
                 </UFormField>
               </div>
               <div class="col-span-3 flex flex-col gap-3">
-                <UFormField :label="chu('nd.nguon_goc')"><OChon v-model="f.nguon_goc" :items="md.nguon_goc" :aria-label="chu('nd.nguon_goc')" /></UFormField>
+                <UFormField :label="chu('nd.nguon_goc')"><OChon v-model="f.nguon_goc" :items="dsNguonGoc" :aria-label="chu('nd.nguon_goc')" /></UFormField>
               </div>
             </div>
           </template>
