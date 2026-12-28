@@ -18,35 +18,35 @@ from core import paths
 import config  # noqa: E402 — paths đã đưa scripts/ vào sys.path
 
 
-def _pdf(src):
-    return pdfium.PdfDocument(bytes(src) if isinstance(src, (bytes, bytearray)) else str(src))
+def _pdf(source):
+    return pdfium.PdfDocument(bytes(source) if isinstance(source, (bytes, bytearray)) else str(source))
 
 
-def so_trang(src):
+def so_trang(source):
     """Số trang của PDF (đường dẫn hoặc bytes); không mở được → 0."""
     try:
         with config.KHOA_PDFIUM:
-            return len(_pdf(src))
+            return len(_pdf(source))
     except Exception:  # noqa: BLE001
         return 0
 
 
-def page_images(dot_dir, file_name, ma_ho_so):
+def page_images(batch_path, file_name, record_code):
     """[(đường dẫn PDF, số trang)] của một file trong hồ sơ dot/<mã đợt>/ho_so/<Mã>/<file>, theo thứ tự trang; không có file → []."""
     from ocr import ingest
-    pdf_path = ingest.thu_muc_ho_so_ket_qua(dot_dir, ma_ho_so) / file_name
-    return [(pdf_path, n) for n in range(1, so_trang(pdf_path) + 1)] if pdf_path.is_file() else []
+    pdf_path = ingest.thu_muc_ho_so_ket_qua(batch_path, record_code) / file_name
+    return [(pdf_path, page_number) for page_number in range(1, so_trang(pdf_path) + 1)] if pdf_path.is_file() else []
 
 
 def _open(path, rotate):
-    img = ImageOps.exif_transpose(Image.open(io.BytesIO(path) if isinstance(path, (bytes, bytearray)) else path)).convert('RGB')
-    return img.rotate(rotate, expand=True) if rotate else img
+    image = ImageOps.exif_transpose(Image.open(io.BytesIO(path) if isinstance(path, (bytes, bytearray)) else path)).convert('RGB')
+    return image.rotate(rotate, expand=True) if rotate else image
 
 
-def _jpeg(img, quality=80):                    # 07/11/2026: 85 → 80, bản quét đã là JPEG, mắt không phân biệt; nhẹ ~20 %
-    buf = io.BytesIO()
-    img.save(buf, format='JPEG', quality=quality)
-    return buf.getvalue()
+def _jpeg(image, quality=80):                    # 07/11/2026: 85 → 80, bản quét đã là JPEG, mắt không phân biệt; nhẹ ~20 %
+    buffer = io.BytesIO()
+    image.save(buffer, format='JPEG', quality=quality)
+    return buffer.getvalue()
 
 
 @functools.lru_cache(maxsize=160)
@@ -56,34 +56,34 @@ def jpeg_nho(path_str, mtime, page, rotate, side):
     return thumb_bytes(path_str, max_side=side, rotate=rotate, page=page)
 
 
-def thumb_bytes(src, max_side=1400, rotate=0, page=None):
-    """JPEG cả trang, cạnh dài ≤ max_side. page=n: trang n của PDF src (đường dẫn hoặc bytes) dựng bằng pdfium ở đúng cỡ đó;
-    page=None: src là file ảnh (ảnh chụp), thu nhỏ nếu lớn hơn."""
+def thumb_bytes(source, max_side=1400, rotate=0, page=None):
+    """JPEG cả trang, cạnh dài ≤ max_side. page=n: trang n của PDF source (đường dẫn hoặc bytes) dựng bằng pdfium ở đúng cỡ đó;
+    page=None: source là file ảnh (ảnh chụp), thu nhỏ nếu lớn hơn."""
     if page is not None:
         with config.KHOA_PDFIUM:                  # pypdfium2 không an toàn đa luồng: nhiều yêu cầu ảnh + luồng tọa độ ô cùng lúc (11/11/2026)
-            page_obj = _pdf(src)[page - 1]
-            w, h = page_obj.get_size()
-            img = page_obj.render(scale=max_side / max(w, h, 1.0)).to_pil().convert('RGB')
-        return _jpeg(img.rotate(rotate, expand=True) if rotate else img)
-    img = _open(src, rotate)
-    long_side = max(img.size)
+            page_obj = _pdf(source)[page - 1]
+            width, height = page_obj.get_size()
+            image = page_obj.render(scale=max_side / max(width, height, 1.0)).to_pil().convert('RGB')
+        return _jpeg(image.rotate(rotate, expand=True) if rotate else image)
+    image = _open(source, rotate)
+    long_side = max(image.size)
     if long_side > max_side:
         ratio = max_side / long_side
-        img = img.resize((int(img.width * ratio), int(img.height * ratio)), Image.LANCZOS)
-    return _jpeg(img)
+        image = image.resize((int(image.width * ratio), int(image.height * ratio)), Image.LANCZOS)
+    return _jpeg(image)
 
 
 def jpeg_size(data):
     """(rộng, cao) của ảnh JPEG/PNG dạng bytes — chỉ đọc header, không giải mã."""
-    with Image.open(io.BytesIO(data)) as im:
-        return im.size
+    with Image.open(io.BytesIO(data)) as image:
+        return image.size
 
 
-def ho_so_json(dot_dir, ma_ho_so):
+def ho_so_json(batch_path, record_code):
     """Đường dẫn JSON của hồ sơ trong đợt: ho_so/<Mã>/<safe_stem>.json (cấu trúc mới); đợt cũ: ho_so/<safe_stem>.json."""
     from ocr import ingest
-    new_path = ingest.thu_muc_ho_so_ket_qua(dot_dir, ma_ho_so) / f'{ingest.safe_stem(ma_ho_so)}.json'
-    old_path = Path(dot_dir) / 'ho_so' / f'{ingest.safe_stem(ma_ho_so)}.json'
+    new_path = ingest.thu_muc_ho_so_ket_qua(batch_path, record_code) / f'{ingest.safe_stem(record_code)}.json'
+    old_path = Path(batch_path) / 'ho_so' / f'{ingest.safe_stem(record_code)}.json'
     return new_path if new_path.exists() or not old_path.exists() else old_path
 
 
@@ -109,58 +109,58 @@ def _read_json(json_path):
 def ho_so_nguon_o(json_path):
     """{ID dòng: {cột: 'tên file PDF#số trang'}} — trang đã đọc ra mỗi ô (rows[]._fields_src của ho_so/<mã>.json; OCR bằng LLM không có
     tọa độ, chỉ có file + trang). Trang Rà soát dùng để khung ảnh sang đúng trang khi bấm vào ô của form (08/11/2026). {} nếu thiếu."""
-    out = {}
+    results = {}
     for row in _read_json(json_path).get('rows', []):
         if row.get('_id'):
-            out[row['_id']] = {column: f'{source["file"]}#{source["page"]}' for column, source in (row.get('_fields_src') or {}).items()
+            results[row['_id']] = {column: f'{source["file"]}#{source["page"]}' for column, source in (row.get('_fields_src') or {}).items()
                              if isinstance(source, dict) and source.get('file') and source.get('page')}
-    return out
+    return results
 
 
 def ho_so_khung_o(json_path):
     """{ID dòng: {cột: {'k': 'tên file PDF#số trang', 'bbox': [x0, y0, x1, y1]}}} — hộp thật (0–1) của ô trên ảnh trang, do ocr/toa_do ghi
     vào rows[]._fields_src[cột].bbox (Bước 4 / --toa-do / tính lười ở trang Rà soát, 08/11/2026). Chỉ ô có hộp 0–1 hợp lệ (bbox điểm ảnh
     của Tesseract cũ bỏ). {} nếu thiếu."""
-    out = {}
+    results = {}
     for row in _read_json(json_path).get('rows', []):
         if row.get('_id'):
             cells = {}
             for column, source in (row.get('_fields_src') or {}).items():
                 box = isinstance(source, dict) and source.get('bbox')
-                if box and source.get('file') and source.get('page') and len(box) == 4 and all(isinstance(x, (int, float)) and 0 <= x <= 1 for x in box):
-                    cells[column] = {'k': f'{source["file"]}#{source["page"]}', 'bbox': [float(x) for x in box]}
-            out[row['_id']] = cells
-    return out
+                if box and source.get('file') and source.get('page') and len(box) == 4 and all(isinstance(coordinate, (int, float)) and 0 <= coordinate <= 1 for coordinate in box):
+                    cells[column] = {'k': f'{source["file"]}#{source["page"]}', 'bbox': [float(coordinate) for coordinate in box]}
+            results[row['_id']] = cells
+    return results
 
 
 def thieu_khung(json_path):
     """JSON hồ sơ còn trang chưa có khung dòng (chưa tính tọa độ ô)? JSON thiếu / hỏng → False (không có gì để tính)."""
     data = _read_json(json_path)
-    return bool(data) and any(not isinstance(page_obj.get('khung'), list) for doc in data.get('documents', []) for page_obj in doc.get('pages', []))
+    return bool(data) and any(not isinstance(page_obj.get('khung'), list) for document in data.get('documents', []) for page_obj in document.get('pages', []))
 
 
 def ho_so_pages(json_path):
     """{(tên file PDF, số trang): {'rotation': int, 'text': str, 'text_focus': str}} đọc ho_so/<mã>.json MỘT lần
     (màn rà soát gọi cho mọi trang của dòng). {} nếu file thiếu hoặc hỏng. Nhận cả nội dung JSON dạng bytes."""
     data = _read_json(json_path)
-    out = {}
-    for doc in data.get('documents', []):
-        for page_obj in doc.get('pages', []):
-            out[(doc.get('file'), page_obj.get('page'))] = {'rotation': int(page_obj.get('rotation') or 0) % 360,
+    results = {}
+    for document in data.get('documents', []):
+        for page_obj in document.get('pages', []):
+            results[(document.get('file'), page_obj.get('page'))] = {'rotation': int(page_obj.get('rotation') or 0) % 360,
                                                       'text': page_obj.get('text') or '', 'text_focus': page_obj.get('text_focus') or ''}
-    return out
+    return results
 
 
-def page_text(batch_dir, ma_ho_so, file_name, page_no):
+def page_text(batch_path, record_code, file_name, page_no):
     """Văn bản OCR của một trang từ ho_so/<mã>.json ('' nếu không có)."""
-    return ho_so_pages(ho_so_json(batch_dir, ma_ho_so)).get((file_name, page_no), {}).get('text', '')
+    return ho_so_pages(ho_so_json(batch_path, record_code)).get((file_name, page_no), {}).get('text', '')
 
 
-def page_rotation(batch_dir, ma_ho_so, file_name, page_no):
+def page_rotation(batch_path, record_code, file_name, page_no):
     """Góc đã xoay khi OCR trang (extract.detect_rotation) từ ho_so/<mã>.json; 0 nếu không có → màn rà soát mở ảnh đúng chiều."""
-    return ho_so_pages(ho_so_json(batch_dir, ma_ho_so)).get((file_name, page_no), {}).get('rotation', 0)
+    return ho_so_pages(ho_so_json(batch_path, record_code)).get((file_name, page_no), {}).get('rotation', 0)
 
 
-def batch_dir(ma_dot):
+def batch_dir(batch_code):
     """Thư mục của một đợt (dot/<mã đợt>/) ở địa bàn đang chọn."""
-    return paths.config.thu_muc_dot(ma_dot)['DOT']
+    return paths.config.thu_muc_dot(batch_code)['DOT']
