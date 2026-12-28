@@ -12,13 +12,14 @@ import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
-import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
+import { nhanCanhBaoAnhThe, nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
+import { nhanCanhBaoTo, nhanLoiTo } from '../src/components/ban_do/nguon'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1088,6 +1089,20 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanCauXungDotTheThua('lỗi mới')).toBe('lỗi mới')
   })
 
+  it('cảnh báo/lỗi tờ bản đồ máy chủ dựng theo ngôn ngữ (#1046 đợt 98)', () => {
+    datNgonNgu('vi')
+    const cb = 'Tờ 236 đã đánh lại số thửa sau sáp nhập — số thửa trên bản vẽ Đan Hội cũ (tờ 60) có thể khác Bước 1: kiểm số thửa trước khi quy chủ.'
+    const loi = 'Tờ 60 (Đan Hội-Ở): không đọc được file tờ'
+    expect(nhanCanhBaoTo(cb)).toBe(cb)
+    expect(nhanLoiTo(loi)).toBe(loi)
+    expect(nhanCanhBaoTo('cảnh báo mới')).toBe('cảnh báo mới')
+    expect(nhanLoiTo('lỗi mới')).toBe('lỗi mới')
+    datNgonNgu('en')
+    expect(nhanCanhBaoTo(cb)).toBe('Sheet 236 had its parcel numbers reassigned after the merger — parcel numbers on the old Đan Hội drawing (sheet 60) may differ from Step 1: check parcel numbers before assigning owners.')
+    expect(nhanLoiTo(loi)).toBe('Sheet 60 (Đan Hội-Ở): không đọc được file tờ')
+    expect(nhanCanhBaoTo('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
   it('nhãn phụ/nhãn chính tìm toàn cục + kiểm trùng máy chủ dựng theo ngôn ngữ (#1046 đợt 99)', () => {
     datNgonNgu('vi')
     const phu = ['28/12/2026 · Mỏ Thổ · Đang chụp', 'CI 540241 · Mỏ Thổ · 28/12/2026 · Đã chuyển OCR',
@@ -1101,6 +1116,19 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanNhanTim('so_theo_doi', 'Tờ 12 thửa 45')).toBe('Sheet 12 parcel 45')
     expect(nhanNhanTim('nhap_don', 'Tờ 12 thửa 45')).toBe('Tờ 12 thửa 45')
     expect(nhanPhuTim('Nguyễn Văn A · nhãn mới')).toBe('Nguyễn Văn A · nhãn mới')
+  })
+
+  it('cảnh báo ảnh thẻ CCCD máy chủ dựng theo ngôn ngữ (#1046 đợt 101)', () => {
+    datNgonNgu('vi')
+    const cb = ['ảnh mờ', 'lóa đèn trên thẻ', 'thẻ nhỏ quá, đưa máy lại gần', 'thẻ chạm mép ảnh, chụp lùi ra', 'ảnh tối',
+      'Ảnh đã lưu của đơn không mở được — chọn lại ảnh.']
+    expect(cb.map(nhanCanhBaoAnhThe)).toEqual(cb)
+    expect(nhanCanhBaoAnhThe('cảnh báo mới')).toBe('cảnh báo mới')
+    datNgonNgu('en')
+    expect(cb.map(nhanCanhBaoAnhThe)).toEqual(['blurry photo', 'glare on the card',
+      'card too small — move the phone closer', 'card touches the photo edge — step back', 'dark photo',
+      'The saved photo for this form could not be opened — choose the photo again.'])
+    expect(nhanCanhBaoAnhThe('cảnh báo mới')).toBe('cảnh báo mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
