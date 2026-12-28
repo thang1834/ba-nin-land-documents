@@ -21,7 +21,7 @@ export function nhanThongBaoRaSoat(v: string | null | undefined): string {
   m = v.match(/^Đã thêm lại dòng (\S+)$/)
   if (m) return chu('rs.tb_da_them_lai', { ma: m[1]! })
   // khôi phục cả lượt: các phần nối bằng ', ' / '; ', câu kết thúc '.'
-  m = v.match(/^(Đã .+|Không có ô nào để khôi phục)\.$/)
+  m = v.match(/^(Đã .+|Không có ô nào để khôi phục(?:; .+)?)\.$/)
   if (m) {
     const phan = m[1]!.split('; ').map(p => {
       let x = p.match(/^Đã khôi phục (\d+) ô của (\d+) dòng(?:, thêm lại (\d+) dòng)?$/)
