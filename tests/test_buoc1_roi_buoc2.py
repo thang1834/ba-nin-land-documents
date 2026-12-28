@@ -15,7 +15,7 @@ def test_build_argv_buoc1_luon_kem_buoc2_va_thanh_buoc_con_0_1(dia_ban_tam):
     p = {'moi': str(moi), 'run_id': 'p1', 'tdp': 'Bích Động'}
     script, args, warn = commands.build_argv(1, p)
     assert script == '1_process_land_data.py' and args[-1] == '--roi-buoc-2' and any('tự chạy Bước 2' in w for w in warn)
-    assert commands.buoc_cua('excel') == (0, 1) and commands.buoc_ke(1, 'excel') is None and 3 not in commands.STAGES
+    assert commands.flow_stages('excel') == (0, 1) and commands.next_stage(1, 'excel') is None and 3 not in commands.STAGES
 
 
 def _buoc1(dia_ban_tam, tmp_path, monkeypatch, *them):

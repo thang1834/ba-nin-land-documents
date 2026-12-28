@@ -1,6 +1,6 @@
 //! Bước 4 của một đơn vị trên máy chủ (`GET /dia-ban/{id}/ocr/tinh-trang` — may_tho.tinh_trang_ocr): hồ sơ quét chờ OCR (bảng
 //! ho_so_quet) + hồ sơ đã OCR (bảng ho_so) → ô số và câu như trang Chạy bước OCR trên máy, bằng cùng quy tắc của
-//! config.tinh_trang_don_vi_tu_tep / tinh_trang_ddk_tu_tep và core.commands.tom_tat_don_vi / tom_tat_ddk (tách nguồn, ghép ảnh, khóa mã
+//! config.tinh_trang_don_vi_tu_tep / tinh_trang_ddk_tu_tep và core.commands.unit_summary / tom_tat_ddk (tách nguồn, ghép ảnh, khóa mã
 //! hồ sơ: crates/cau_hinh + loi).
 //!
 //! Nhường Python: tham số truy vấn thiếu / lặp / bool viết lạ, tên đơn vị lõi không chắc (`phien_ocr_cua`), `tong_ket.ho_so_chua_xong`
@@ -288,7 +288,7 @@ pub(crate) async fn tinh(
     };
     let mut lam_ra = Vec::new();
     if !ho_so.rong() {
-        // commands.tom_tat_don_vi(tt, ma_phien, ghi_de and co_ep, None if ke_ca_da_lam else dl, ocr_lai)
+        // commands.unit_summary(tt, ma_phien, ghi_de and co_ep, None if ke_ca_da_lam else dl, ocr_lai)
         let ep = ghi_de && co_ep;
         let lai_duoc: Vec<String> = da_ocr
             .iter()
@@ -359,7 +359,7 @@ pub(crate) async fn tinh(
             o_so.push(o("Có PDF mới", thay.len(), Some(goi_y.into())));
         }
         o_so.push(o("Chờ OCR", lam.len(), None));
-        // commands.cau_don_vi(tt, ep, da_lam4, chon)
+        // commands.unit_sentence(tt, ep, da_lam4, chon)
         let (nn, m, lai) = (ho_so.cac().len(), da_ocr.len(), chon.len());
         let k = chua_ocr.iter().filter(|x| !bo.contains(**x)).count();
         let c = chua_xong.iter().filter(|x| !bo.contains(**x)).count();
@@ -404,7 +404,7 @@ pub(crate) async fn tinh(
     })
 }
 
-/// Nhánh đơn ĐKĐĐ: config.tinh_trang_ddk_tu_tep + commands.tom_tat_ddk.
+/// Nhánh đơn ĐKĐĐ: config.tinh_trang_ddk_tu_tep + commands.ddk_summary.
 #[allow(clippy::too_many_arguments)]
 async fn ddk(
     kn: &mut PgConnection,

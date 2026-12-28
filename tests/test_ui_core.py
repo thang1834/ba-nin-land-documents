@@ -77,7 +77,7 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
     _, a, w = commands.build_argv(4, {'don_vi': 'Bích Động', 'ghi_de': True})
     assert '--ghi-de' in a and any('Ép chạy lại' in x and 'dot/ocr_bich_dong/_cu_<thời gian>/ (không xóa)' in x
                                    and 'tất cả hồ sơ của đơn vị Bích Động' in x for x in w), w
-    assert commands.ket_qua_duong_dan(4, {'batch_id': 'b1'}).replace('\\', '/').endswith('t/p/dot/b1/ra_soat.xlsx')
+    assert commands.result_path(4, {'batch_id': 'b1'}).replace('\\', '/').endswith('t/p/dot/b1/ra_soat.xlsx')
     s, a, w = commands.build_argv(5, {'batch_id': 'b1', 'ra_soat': str(tmp_path / 'ra_soat_moi_1.xlsx'), 'tach_chua_dat': True})
     assert '--ra-soat' in a and '--tach-chua-dat' in a and any('Chưa đạt chuẩn' in x for x in w)
     s, a, _ = commands.build_argv(5, {'batch_id': 'b1', 'ra_soat': str(tmp_path / 'ra_soat.xlsx')})
@@ -90,17 +90,17 @@ def test_viec_tren_phien_nhan_ra_buoc4_theo_don_vi():
     def st(*argv, running=True):
         return {'running': running, 'argv': list(argv)}
     b4 = st('4_ocr_processor.py', '--don-vi', 'An Đức', '--engine', 'llm')
-    assert commands.viec_tren_phien(b4, 'ocr_an_duc')
-    assert not commands.viec_tren_phien(b4, 'ocr_tam_kieu') and not commands.viec_tren_phien(b4, 'ddk_an_duc')
-    assert commands.viec_tren_phien(st('4_ocr_processor.py', '--don-vi', 'An Đức', '--loai', 'ddk'), 'ddk_an_duc')
-    assert commands.viec_tren_phien(st('5_export_ocr_report.py', '--dot', 'ocr_an_duc', 'ocr_tam_kieu'), 'ocr_tam_kieu')   # như trước
-    assert not commands.viec_tren_phien({**b4, 'running': False}, 'ocr_an_duc')
-    assert not commands.viec_tren_phien(st('0_kiem_tra.py', '--luong', 'ocr', '--don-vi', 'An Đức'), 'ocr_an_duc')
-    assert not commands.viec_tren_phien(st('4_ocr_processor.py', '--don-vi', 'a/b'), 'ocr_a_b')     # tên sai: không ném
+    assert commands.job_on_session(b4, 'ocr_an_duc')
+    assert not commands.job_on_session(b4, 'ocr_tam_kieu') and not commands.job_on_session(b4, 'ddk_an_duc')
+    assert commands.job_on_session(st('4_ocr_processor.py', '--don-vi', 'An Đức', '--loai', 'ddk'), 'ddk_an_duc')
+    assert commands.job_on_session(st('5_export_ocr_report.py', '--dot', 'ocr_an_duc', 'ocr_tam_kieu'), 'ocr_tam_kieu')   # như trước
+    assert not commands.job_on_session({**b4, 'running': False}, 'ocr_an_duc')
+    assert not commands.job_on_session(st('0_kiem_tra.py', '--luong', 'ocr', '--don-vi', 'An Đức'), 'ocr_an_duc')
+    assert not commands.job_on_session(st('4_ocr_processor.py', '--don-vi', 'a/b'), 'ocr_a_b')     # tên sai: không ném
 
 
 def test_cau_don_vi(dia_ban_tam):
-    """Câu chú thích Bước 4 (commands.cau_don_vi trên paths.tinh_trang_don_vi): số hồ sơ, đã OCR (cả ở phiên cũ theo ngày), lần này OCR;
+    """Câu chú thích Bước 4 (commands.unit_sentence trên paths.tinh_trang_don_vi): số hồ sơ, đã OCR (cả ở phiên cũ theo ngày), lần này OCR;
     Ép chạy lại → OCR lại tất cả, kết quả cũ dời vào _cu_<giờ>/. Khung Sẵn sàng? bỏ 03/11/2026 — câu này chỉ còn dưới các ô Bước 4."""
     from core import paths
     cfg = dia_ban_tam
@@ -110,12 +110,12 @@ def test_cau_don_vi(dia_ban_tam):
     da = cfg.thu_muc_dot('phien_2026-10-28')['HO_SO'] / 'Y 1'                        # đã OCR ở phiên cũ theo ngày
     da.mkdir(parents=True); (da / 'Y 1.json').write_text('{}', encoding='utf-8')
     tt = paths.tinh_trang_don_vi('Bích Động')
-    assert commands.cau_don_vi(tt) == 'Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR'
-    ep = commands.cau_don_vi(tt, ep=True)
+    assert commands.unit_sentence(tt) == 'Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR'
+    ep = commands.unit_sentence(tt, ep=True)
     assert 'Ép chạy lại: OCR lại tất cả 2 hồ sơ' in ep and 'dot/ocr_bich_dong/_cu_<giờ>/' in ep, ep
     da2 = cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'CV 300012'
     da2.mkdir(parents=True); (da2 / 'CV 300012.json').write_text('{}', encoding='utf-8')
-    assert commands.cau_don_vi(paths.tinh_trang_don_vi('Bích Động')) == (
+    assert commands.unit_sentence(paths.tinh_trang_don_vi('Bích Động')) == (
         'Đơn vị có 2 hồ sơ, 2 đã OCR — không có hồ sơ nào cần OCR; ▶ Chạy chỉ bù bảng rà soát / tổng kết còn thiếu, không OCR, '
         'không tốn hạn mức')
 
@@ -124,42 +124,42 @@ def test_cau_don_vi_tru_ho_so_da_lam():
     """Hồ sơ chưa OCR mà đã có trong Biểu 1 (bỏ qua, ô Chờ OCR không tính) không còn được nói là "lần này OCR" (14/11/2026: ảnh màn hình
     373 hồ sơ = 329 đã OCR + 44 đã làm, Chờ OCR 0 mà câu vẫn "lần này OCR 44 hồ sơ chưa OCR")."""
     tt = {'ho_so': {'A': [], 'B': [], 'C': []}, 'da_ocr': {'A': ['ocr_x']}, 'chua_ocr': ['B', 'C'], 'chua_xong': {}, 'phien': 'ocr_x'}
-    assert commands.cau_don_vi(tt, da_lam={'B': 1, 'C': 2}) == (
+    assert commands.unit_sentence(tt, da_lam={'B': 1, 'C': 2}) == (
         'Đơn vị có 3 hồ sơ, 1 đã OCR — không có hồ sơ nào cần OCR (bỏ 2 hồ sơ đã làm — Biểu 1); ▶ Chạy chỉ bù bảng rà soát / tổng kết '
         'còn thiếu, không OCR, không tốn hạn mức')
-    assert commands.cau_don_vi(tt, da_lam={'C'}) == 'Đơn vị có 3 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR (bỏ 1 hồ sơ đã làm — Biểu 1)'
-    ep = commands.cau_don_vi(tt, ep=True, da_lam={'C'})
+    assert commands.unit_sentence(tt, da_lam={'C'}) == 'Đơn vị có 3 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR (bỏ 1 hồ sơ đã làm — Biểu 1)'
+    ep = commands.unit_sentence(tt, ep=True, da_lam={'C'})
     assert 'OCR lại 2 hồ sơ (cả 1 đã OCR) (bỏ 1 hồ sơ đã làm — Biểu 1)' in ep, ep
 
 
 def test_luong_buoc_ke_nhan_viec_thuoc():
     """Hai luồng: thanh bước, bước kế, nhãn Bước 0 theo luồng, nhận diện việc từ argv, lọc phiên theo luồng (thuần Python)."""
     # OCR bỏ Bước 0 (02/11/2026); Excel chỉ còn 0 → 1 (16/11/2026: Bước 1 tự chạy Bước 2, Bước 3 gỡ hẳn)
-    assert commands.LUONG['excel']['buoc'] == (0, 1) and commands.LUONG['ocr']['buoc'] == (4, 5)
-    assert set(commands.LUONG_CUA_BUOC) == {1, 2, 4, 5} and 3 not in commands.STAGES
-    assert commands.buoc_ke(0, 'excel') == 1 and commands.buoc_ke(1, 'excel') is None and commands.buoc_ke(2, 'excel') is None
-    assert commands.buoc_ke(4, 'ocr') == 5 and commands.buoc_ke(5, 'ocr') is None and commands.buoc_ke(1, 'ocr') is None
-    assert commands.nhan_buoc(0, 'excel') != commands.nhan_buoc(0, 'ocr') and commands.nhan_buoc(0, 'excel').startswith('Bước 0 — Kiểm tra')
-    assert commands.nhan_buoc(0) == commands.STAGES[0][1] and commands.nhan_buoc(4, 'ocr') == commands.STAGES[4][1]
-    assert commands.viec_thuoc({'argv': ['0_kiem_tra.py', '--luong', 'ocr', '--dot', 'd']}) == ('ocr', 0)
-    assert commands.viec_thuoc({'argv': ['0_kiem_tra.py', '--moi', 'a']}) == (None, 0)          # kiểm cả hai: không thuộc riêng luồng nào
-    assert commands.viec_thuoc({'argv': ['danh_gia_ocr.py', '--dot', 'd']}) == ('ocr', 4)
-    assert commands.viec_thuoc({'argv': ['2_gcn_tracker.py', '--input', 'x']}) == ('excel', 2)
-    assert commands.viec_thuoc({'argv': ['xuat_ban_do.py']}) is None and commands.viec_thuoc({'argv': []}) is None
-    assert commands.viec_thuoc({}) is None and commands.viec_thuoc(None) is None
+    assert commands.FLOWS['excel']['buoc'] == (0, 1) and commands.FLOWS['ocr']['buoc'] == (4, 5)
+    assert set(commands.FLOW_OF_STAGE) == {1, 2, 4, 5} and 3 not in commands.STAGES
+    assert commands.next_stage(0, 'excel') == 1 and commands.next_stage(1, 'excel') is None and commands.next_stage(2, 'excel') is None
+    assert commands.next_stage(4, 'ocr') == 5 and commands.next_stage(5, 'ocr') is None and commands.next_stage(1, 'ocr') is None
+    assert commands.stage_label(0, 'excel') != commands.stage_label(0, 'ocr') and commands.stage_label(0, 'excel').startswith('Bước 0 — Kiểm tra')
+    assert commands.stage_label(0) == commands.STAGES[0][1] and commands.stage_label(4, 'ocr') == commands.STAGES[4][1]
+    assert commands.job_flow_stage({'argv': ['0_kiem_tra.py', '--luong', 'ocr', '--dot', 'd']}) == ('ocr', 0)
+    assert commands.job_flow_stage({'argv': ['0_kiem_tra.py', '--moi', 'a']}) == (None, 0)          # kiểm cả hai: không thuộc riêng luồng nào
+    assert commands.job_flow_stage({'argv': ['danh_gia_ocr.py', '--dot', 'd']}) == ('ocr', 4)
+    assert commands.job_flow_stage({'argv': ['2_gcn_tracker.py', '--input', 'x']}) == ('excel', 2)
+    assert commands.job_flow_stage({'argv': ['xuat_ban_do.py']}) is None and commands.job_flow_stage({'argv': []}) is None
+    assert commands.job_flow_stage({}) is None and commands.job_flow_stage(None) is None
 
 
 def test_danh_sach_buoc_1():
     """Phiên Bước 1 trang Chạy bước Excel làm việc (22/11/2026, chung máy cục bộ và máy chủ trung tâm)."""
-    ds = commands.danh_sach_buoc_1
+    ds = commands.step1_sessions
     assert ds([], 'Cẩm Lý') == [{'phien': 'buoc_1', 'tdp': 'Cẩm Lý', 'co': False}]
     assert ds([('p2', 'Cẩm Lý'), ('p1', 'CẨM LÝ')], 'Cẩm Lý') == [{'phien': 'p2', 'tdp': 'Cẩm Lý', 'co': True}]       # mới nhất trước
     assert ds([('p1', '')], 'Cẩm Lý') == [{'phien': 'p1', 'tdp': 'Cẩm Lý', 'co': True}]                              # chưa gắn TDP
     hai = ds([('p3', 'Dục Quang'), ('p2', 'Bích Động'), ('p1', 'dục quang')], 'Việt Yên')
     assert [(d['phien'], d['tdp']) for d in hai] == [('p3', 'Dục Quang'), ('p2', 'Bích Động')]
     assert [d['tdp'] for d in ds([('p1', 'Dục Quang'), ('p1', 'Bích Động')], 'Việt Yên')] == ['Dục Quang']            # một phiên một mục
-    assert commands.tdp_theo_file(hai, 'dau_vao/excel/TDP bích động_2.xlsx') == 'Bích Động'
-    assert commands.tdp_theo_file(hai, 'Tong hop.xlsx') == commands.tdp_theo_file(hai, '') == commands.tdp_theo_file(hai, None) == ''
+    assert commands.tdp_from_file(hai, 'dau_vao/excel/TDP bích động_2.xlsx') == 'Bích Động'
+    assert commands.tdp_from_file(hai, 'Tong hop.xlsx') == commands.tdp_from_file(hai, '') == commands.tdp_from_file(hai, None) == ''
 
 
 def test_build_argv_stage4_tesseract_off(monkeypatch):
@@ -226,7 +226,7 @@ def test_phien_ban_ma(monkeypatch, tmp_path):
 def test_rel_chi_de_hien_thi(dia_ban_tam):
     """paths.rel: trong thư mục dự án → tương đối dự án; gốc dữ liệu NGOÀI dự án (--data-root / GTDD_DATA_ROOT = thư mục chứa data/) →
     tương đối gốc đó, vẫn `data/<tỉnh>/<xã>/…` (12/11/2026: từng ra `data/data/…`); ngoài cả hai → chỉ tên file. Không lần nào lộ đường
-    dẫn tuyệt đối. commands.ket_qua_duong_dan thì giữ đường dẫn thật (máy chủ mở thư mục / đổi sang đường dẫn kho từ đó)."""
+    dẫn tuyệt đối. commands.result_path thì giữ đường dẫn thật (máy chủ mở thư mục / đổi sang đường dẫn kho từ đó)."""
     import tempfile
     from core import paths
     cfg = dia_ban_tam
@@ -239,10 +239,10 @@ def test_rel_chi_de_hien_thi(dia_ban_tam):
         assert paths.rel(Path(ngoai) / 'x' / 'a.xlsx') == 'a.xlsx'
     for buoc, p in [(1, {'run_id': 'p1'}), (2, {}), (4, {'batch_id': 'b1'}), (5, {'batch_id': 'b1'}),
                     (5, {'batch_ids': ['b1', 'b2']})]:
-        kq = commands.ket_qua_duong_dan(buoc, p)
+        kq = commands.result_path(buoc, p)
         assert Path(kq).is_absolute() and Path(kq).is_relative_to(cfg.DATA_ROOT / 'data'), (buoc, kq)
         assert not Path(paths.rel(kq)).is_absolute() and Path(paths.rel(kq)).parts[0] == 'data'
-    assert Path(commands.ket_qua_duong_dan(1, {'run_id': 'p1'})) == f and commands.ket_qua_duong_dan(1, {}) == ''
+    assert Path(commands.result_path(1, {'run_id': 'p1'})) == f and commands.result_path(1, {}) == ''
 
 
 def test_duong_dan_la_nguon_duy_nhat(tmp_path):

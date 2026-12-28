@@ -354,7 +354,7 @@ def test_viec_ocr_cua_tiep_nhan_tep_kem_viec_vao_ho_so_quet_cua_thon(phien, may_
 
 def test_tinh_trang_ocr_o_so_ocr_lai_va_xep_ocr_lai(phien, may_khach, vao, goc, kho):
     """Trang Chạy bước OCR của bản web như trên máy: ô số + câu "lần này OCR …", hồ sơ OCR lại được / có PDF mới tính trên hồ sơ quét và
-    hồ sơ đã OCR của máy chủ (cùng lõi config.tinh_trang_don_vi_tu_tep, commands.tom_tat_don_vi); xếp OCR lại chỉ nhận hồ sơ đó."""
+    hồ sơ đã OCR của máy chủ (cùng lõi config.tinh_trang_don_vi_tu_tep, commands.unit_summary); xếp OCR lại chỉ nhận hồ sơ đó."""
     admin = vao('admin@gmail.com', 'admin')
     db_id = _day_nguon(may_khach, admin, goc, kho, {'HS1/HS1-GCN.pdf': (2, 'white'), 'HS1/HS1 - GT.pdf': (1, 'blue'), 'HS2-GCN.pdf': (1, 'red')})
     url = f'/api/v1/dia-ban/{db_id}/ocr/tinh-trang'

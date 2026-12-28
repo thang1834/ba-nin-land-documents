@@ -317,7 +317,7 @@ def _has_result(phien, po):
 def tinh_trang_ocr(phien, dia_ban, don_vi, loai='gcn', ghi_de=False, ke_ca_da_lam=False, ocr_lai=(), kem_lam=False):
     """Bước 4 của một đơn vị trên máy chủ, như /api/luong-ocr/ho-so-don-vi (gcn) và /don-dkdd (ddk) của giao diện trên máy, tính trên
     hồ sơ quét của máy chủ (bảng ho_so_quet) + hồ sơ đã OCR (bảng ho_so) bằng cùng lõi config.tinh_trang_don_vi_tu_tep /
-    tinh_trang_ddk_tu_tep và core.commands.tom_tat_don_vi / tom_tat_ddk. → gcn: {loai, don_vi, phien, co_ho_so, co_the_ep, da_lam {co,
+    tinh_trang_ddk_tu_tep và core.commands.unit_summary / tom_tat_ddk. → gcn: {loai, don_vi, phien, co_ho_so, co_the_ep, da_lam {co,
     ten, canh_bao}, ma_ocr_lai, ma_pdf_moi, o_so, cau}; ddk: {loai, don_vi, phien, co_ho_so, co_the_ep, ma_xa, so_roi, roi (≤ 5),
     thu_muc, o_so, cau}. Không có ước thời gian (số hồ sơ song song do máy thợ chọn). kem_lam (gcn, dùng nội bộ — xep_ocr): thêm 'lam'
     [mã hồ sơ lần này OCR] (ô Chờ OCR)."""
@@ -337,14 +337,14 @@ def tinh_trang_ocr(phien, dia_ban, don_vi, loai='gcn', ghi_de=False, ke_ca_da_la
         has_force = bool(status['da_ocr']) or _has_result(phien, po)
         out.update(co_ho_so=bool(status['ho_so']), co_the_ep=has_force, ma_xa=status['ma_xa'], so_roi=len(status['roi']), roi=status['roi'][:5], thu_muc=thu_muc)
         if status['ho_so']:
-            out.update(commands.tom_tat_ddk(status, ghi_de and has_force))
+            out.update(commands.ddk_summary(status, ghi_de and has_force))
         return out
     status = cfg.tinh_trang_don_vi_tu_tep(don_vi, ma_phien, None, files, done_rows, lambda: (po.tong_ket if po is not None else None) or {})
     data, ng = BOOKS.doc_da_lam(phien, dia_ban.id)
     has_force = bool(status['da_ocr']) or _has_result(phien, po)
     out.update(co_ho_so=bool(status['ho_so']), co_the_ep=has_force, da_lam={'co': data is not None, 'ten': ng.ten if ng else '', 'canh_bao': ''})
     if status['ho_so']:
-        summary = commands.tom_tat_don_vi(status, ma_phien, ghi_de and has_force, None if ke_ca_da_lam else data, ocr_lai)
+        summary = commands.unit_summary(status, ma_phien, ghi_de and has_force, None if ke_ca_da_lam else data, ocr_lai)
         out.update(ma_ocr_lai=summary['ma_ocr_lai'], ma_pdf_moi=summary['ma_pdf_moi'], o_so=summary['o_so'], cau=summary['cau'] + '.')
         if kem_lam:
             out['lam'] = summary['lam']
@@ -787,7 +787,7 @@ def cac_phien_buoc_1(phien, kho, dia_ban_id):
 
 
 def danh_sach_buoc_1(phien, kho, dia_ban):
-    """Phiên Bước 1 mà trang Chạy bước Excel của bản web làm việc (22/11/2026 — trang không còn ô phiên): commands.danh_sach_buoc_1 như
+    """Phiên Bước 1 mà trang Chạy bước Excel của bản web làm việc (22/11/2026 — trang không còn ô phiên): commands.step1_sessions như
     giao diện trên máy, từ phiên Bước 1 mới nhất của từng TDP (bảng phan_loai_thua — phiên mà trang Bản đồ, Tiến độ, Google Sheet danh
     sách phân loại đang theo), rồi phiên trong cây tệp của TDP chưa có ở bảng. `co`: phiên đã có PHAN_LOAI_DAT.xlsx trên máy chủ."""
     REVIEW.loi()
@@ -797,7 +797,7 @@ def danh_sach_buoc_1(phien, kho, dia_ban):
                          .group_by(MODELS.PhanLoaiThua.phien, MODELS.PhanLoaiThua.tdp).order_by(func.min(MODELS.PhanLoaiThua.thu_tu_tdp))).all()
     tree = cac_phien_buoc_1(phien, kho, dia_ban.id)
     present = {ma for ma, _ in tree}
-    return [{**d, 'co': d['phien'] in present} for d in commands.danh_sach_buoc_1([*bang, *tree], dia_ban.ten_xa)]
+    return [{**d, 'co': d['phien'] in present} for d in commands.step1_sessions([*bang, *tree], dia_ban.ten_xa)]
 
 
 def cac_tdp_buoc_1(phien, kho, dia_ban_id):
@@ -820,7 +820,7 @@ def ngu_canh_buoc_1(phien, kho, dia_ban, moi=''):
     from core import commands
     items = danh_sach_buoc_1(phien, kho, dia_ban)
     data, ng = BOOKS.doc_da_lam(phien, dia_ban.id)
-    return {'danh_sach': items, 'tdp_theo_file': commands.tdp_theo_file(items, moi),
+    return {'danh_sach': items, 'tdp_theo_file': commands.tdp_from_file(items, moi),
             'da_lam': {'co': data is not None, 'ten': ng.ten if ng else '', 'sheet': ng.sheet if ng else '',
                        'so_ma': len(data.ma) if data else 0, 'so_thua': len(data.to_thua) if data else 0}}
 
@@ -906,8 +906,8 @@ def canh_bao_buoc_1(phien, dia_ban, ts):
     warn = ['Phân loại xong tự chạy Bước 2: thêm thửa mới vào sổ theo dõi — dữ liệu nhập tay trong sổ giữ nguyên']
     ghi_de = TDB.mot(phien, dia_ban.id, pl + cfg.PHAN_LOAI_FILE) is not None
     if ghi_de:
-        warn.append(f'{commands.CAU_GHI_DE_B1} — sẽ bị ghi đè')
-        if mismatch := commands.canh_bao_lech_tdp(ts['moi'], ts['tdp'], dia_ban.ten_xa):
+        warn.append(f'{commands.STEP1_OVERWRITE_NOTE} — sẽ bị ghi đè')
+        if mismatch := commands.tdp_mismatch_warning(ts['moi'], ts['tdp'], dia_ban.ten_xa):
             warn.append(mismatch)
     if not ts.get('cu'):
         warn.append('Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp')
@@ -948,7 +948,7 @@ def xep_buoc_1(phien, ai, dia_ban, kho=None, da_thay_ghi_de=None, **vao):
 # với Bước 5 trên máy chủ (bo_chay): dựng vùng tạm có cây data/ mà scripts/0_kiem_tra.py đọc rồi chạy script KHÔNG ĐỔI (--luong excel).
 STEP0_TIMEOUT = 300                        # giây — đọc .xls / file có công thức chưa tính qua LibreOffice mất 10–20 giây mỗi file
 _STEP0_SLOTS = threading.BoundedSemaphore(2)          # tối đa hai lượt cùng lúc trên máy chủ (LibreOffice nặng)
-STEP0_LABEL = 'Bước 0 — Kiểm tra · Luồng Excel đất đai'      # = core.commands.nhan_buoc(0, 'excel') của giao diện trên máy
+STEP0_LABEL = 'Bước 0 — Kiểm tra · Luồng Excel đất đai'      # = core.commands.stage_label(0, 'excel') của giao diện trên máy
 
 
 def dong_nhat_ky(chu, dau=1):

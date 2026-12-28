@@ -1895,7 +1895,7 @@ const CHU_VI = {
   'ocr4.nhat_ky': 'Nhật ký',
   'ocr4.nk_trong_chay': 'Chưa có log — máy thợ gửi dần vài giây một lần khi chạy.',
   'ocr4.nk_chua_co': '(chưa có)',
-  // ô số + gợi ý + câu tình trạng Bước 4 máy chủ trả (commands.tom_tat_don_vi/tom_tat_ddk/cau_don_vi; đợt 77)
+  // ô số + gợi ý + câu tình trạng Bước 4 máy chủ trả (commands.unit_summary/tom_tat_ddk/cau_don_vi; đợt 77)
   'ocr4.o_ho_so': 'Hồ sơ',
   'ocr4.o_da_ocr': 'Đã OCR',
   'ocr4.o_chua_xong': 'Chưa OCR xong',
