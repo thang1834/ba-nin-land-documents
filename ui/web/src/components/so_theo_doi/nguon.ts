@@ -15,6 +15,14 @@ import { ngheSuKien, trungTam } from '../../api/trung-tam'
 import { chuoi, type DemSua } from '../chung/dem-sua'
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 
+const KHOA_TAB_SO: Record<string, KhoaChu> = { 'Thửa phân loại': 'vo.tim_sheet_phan_loai', 'Hồ sơ OCR': 'vo.tim_sheet_ho_so_ocr' }
+/** Nhãn tab sổ máy chủ dựng (`sheets[].nhan` — bảng `TEN_SHEET` của tracker_io) → theo ngôn ngữ đang chọn,
+ *  dùng lại khóa nhãn sheet tìm toàn cục; nhãn lạ hiện nguyên văn. */
+export function nhanTabSo(nhan: string): string {
+  const k = KHOA_TAB_SO[nhan]
+  return k ? chu(k) : nhan
+}
+
 export interface CotMay { ten: string; sua: boolean; lua_chon: string[] | null; an_san: boolean; thieu: boolean }
 /** Ô Mở hồ sơ của một dòng. `co`: máy chủ trung tâm có hồ sơ đó không (cột Xem hồ sơ). */
 export interface MoHoSo { ma: string; phien: string; co?: boolean }

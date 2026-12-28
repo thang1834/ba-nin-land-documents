@@ -423,7 +423,7 @@ def doc_tep(files):
         remaining -= len(chunk)
         if remaining <= 0:
             break
-    return out
+    return files
 
 
 def doc_phieu(file_bytes, decoder=None):
