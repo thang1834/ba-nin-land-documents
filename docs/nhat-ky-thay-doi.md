@@ -4,9 +4,19 @@ Tóm tắt cho người đọc nhanh: mỗi đợt làm việc một mục, vài
 
 Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc ghi các dòng mốc của đợt vào `bao-tri.md`). Không ghi gì không có dòng mốc nguồn.
 
+## Đợt 21 — 23–28/12/2026: KT-1 mở Rust đọc, Kiểm tổng 3 shard, deploy be39821
+
+- Rust: 293/294 tuyến có bản Rust (chỉ `buoc-0` giữ Python); KT-1 mở 81/85 tuyến đọc Rust trên production 24/12, giữ so 4 tuyến (`quan-tri/so-do`, `quan-tri/truy-van-cham`, `suc-khoe`, `su-kien`), lệnh bước 1/bước 2 chạy Rust; việc nền Rust đủ 8/8 trên main chưa bật. Quy trình chốt 28/12: tuyến active Rust được thì active, parity đàng hoàng, đủ gate + cover kỹ scenario là rút Python fallback ngay, không chờ 30 ngày.
+- Deploy: VPS lên `72b06d7` 24/12 rồi `be39821` 28/12 (Kiểm đầy đủ #794 xanh, tree main giống hệt; #795 đỏ 1 ca flake, subset #796 xanh); kho Drive timer giữ tắt; Bản đồ TV đã gỡ từ 22/12, production trả 404.
+- CI: Kiểm nhanh/Kiểm tổng chạy GitHub-hosted, máy chính chỉ Excel COM thật; Kiểm tổng chia 3 shard pytest song song (#1671, gộp trong #1665) kèm `--durations=50`, 107 hàm khoá docs/workflow chuyển sang Kiểm nhanh; CodeQL chạy tuần + tay (#1407), lượt tuần đầu xanh; tối ưu workflow #1657 (tự cập nhật branch chỉ PR đã xanh, Kiểm nhanh cài theo khu vực đổi).
+- Giao diện/mã: i18n tới đợt 86, tên tiếng Anh tới đợt 158 (`ui/core/don_dang_ky.py`), token đóng sau đợt 79 (#1049); sửa các sót đổi tên gây 500 và lệch ngày Việt Nam/UTC, `luc` báo cáo ngày +07.
+- TDP/sheet: chặn ghi file TDP Mỏ Thổ của Walter (#1515), hệ thống dùng file riêng; chốt cấu trúc file tổng theo địa bàn + file TDP riêng từng tổ trên tài khoản kho, người khác view-only, quyền edit theo địa bàn (#1675, làm sau deploy); VBDLIS để sau, hỏi sau.
+- Docs/quy ước: license ApacheNC-1.0; docs luôn cập nhật theo trạng thái thật, audit lỗi thời #1674 (phần 1 trạng thái #1679, phần 2 tách CHANGELOG + nhật ký này); deslop-please weekly (#1672), bỏ `ui/web/dist` khỏi repo (#1676), nhãn xã/phường/TDP (#1677), bảo mật chặt `--no-sandbox`/CORS (#1033/#1034) chốt làm sau deploy.
+- README 5.366 test (28/12/2026).
+
 ## Đợt 20 — 22/12/2026: Báo cáo dry-run validator TDP dễ đọc hơn (#1337)
 
-PR gộp: #1338 (chưa gộp).
+PR gộp: #1337.
 
 - Báo cáo kiểm tra khô sheet TDP (`trung_tam/kiem_tra_sheet_tdp.py`, CLI `scripts/kiem_tra_sheet_tdp.py`) thêm tóm tắt đầu (tổng thửa nguồn / Chi tiết, nhóm lỗi chặn, cảnh báo, kết luận đạt / chưa đạt); mỗi mục lỗi/cảnh báo kèm giải thích tiếng Việt và gợi ý sửa; liệt kê tối đa 100 mã kèm số mã còn lại chưa liệt kê; lỗi chặn tách rõ với cảnh báo không chặn trong kết luận.
 - JSON báo cáo chỉ thêm field (`tom_tat`, `giai_thich`, `goi_y`, `con_lai`), mã thoát 0/1 không đổi; không đổi quy tắc kiểm tra/import, không dữ liệu thật.
