@@ -4,6 +4,7 @@
 import { chu, type KhoaChu } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import type { DuLieuBieuDo } from '../chung/bieu-do'
+import { chuThon } from '../chung/cap-don-vi'
 
 const KHOA_O_SO: Record<string, KhoaChu> = {
   'Thửa Bước 1': 'td.cot_thua_buoc1', 'Hồ sơ quét': 'td.cot_ho_so_quet', 'Đã OCR': 'td.cot_da_ocr',
@@ -75,7 +76,7 @@ export const nhanCauTienDo = (v: string): string => (v.startsWith('Địa bàn c
 // nhãn + đơn vị sự kiện, chỉ số mốc, cột bảng tăng theo kỳ, câu một mốc và chú thích kỳ. Tên thôn/nhãn kỳ
 // là dữ liệu nên giữ nguyên; nhãn lạ hiện nguyên văn. Giá trị gốc không đổi, chỉ chữ hiện theo ngôn ngữ.
 const KHOA_BIEU_DO: Record<string, KhoaChu> = {
-  'Nhóm': 'td.cot_nhom', 'Thôn': 'td.bd_thon', 'Thửa': 'td.cot_thua', 'Hồ sơ quét': 'td.cot_ho_so_quet',
+  'Nhóm': 'td.cot_nhom', 'Thửa': 'td.cot_thua', 'Hồ sơ quét': 'td.cot_ho_so_quet',
   'Dòng rà soát': 'td.bd_dong_ra_soat', 'Đã kiểm': 'td.cot_da_kiem', 'Loại bỏ': 'td.cot_loai_bo',
   'Chưa kiểm': 'td.cot_chua_kiem', 'Đã OCR': 'td.cot_da_ocr', 'Chưa OCR': 'td.bd_chua_ocr',
   'Có chủ': 'td.cot_co_chu', 'Đã quy chủ': 'td.cot_da_quy_chu', 'Chưa quy chủ': 'td.cot_chua_quy_chu',
@@ -92,34 +93,35 @@ const KHOA_DON_VI: Record<string, KhoaChu> = {
   'hồ sơ': 'td.don_vi_ho_so', 'lần': 'td.don_vi_lan', 'thửa': 'td.don_vi_thua',
 }
 
-export const nhanSuKien = (v: string): string => (KHOA_BIEU_DO[v] ? chu(KHOA_BIEU_DO[v]) : v)
+export const nhanSuKien = (v: string, capXa?: string | null): string =>
+  (v === 'Thôn' ? chuThon(capXa) : KHOA_BIEU_DO[v] ? chu(KHOA_BIEU_DO[v]) : v)
 export const nhanDonVi = (v: string): string => (KHOA_DON_VI[v] ? chu(KHOA_DON_VI[v]) : v)
 
 /** Nhãn trục số: 'Hồ sơ OCR mới (hồ sơ)' / 'Cộng dồn (hồ sơ)' — dịch cả nhãn lẫn đơn vị trong ngoặc. */
-export function nhanTrucSo(v: string | undefined): string | undefined {
+export function nhanTrucSo(v: string | undefined, capXa?: string | null): string | undefined {
   if (!v) return v
   const m = v.match(/^(.+) \(([^()]+)\)$/)
   if (m && KHOA_DON_VI[m[2]!]) {
     if (m[1] === 'Cộng dồn') return chu('td.bd_cong_don_truc', { don_vi: nhanDonVi(m[2]!) })
-    if (KHOA_BIEU_DO[m[1]!]) return `${chu(KHOA_BIEU_DO[m[1]!]!)} (${nhanDonVi(m[2]!)})`
+    if (m[1] === 'Thôn' || KHOA_BIEU_DO[m[1]!]) return `${nhanSuKien(m[1]!, capXa)} (${nhanDonVi(m[2]!)})`
   }
-  return nhanSuKien(v)
+  return nhanSuKien(v, capXa)
 }
 
 /** Một biểu đồ máy chủ trả → bản hiện theo ngôn ngữ (trục, thứ tự nhóm, loại, từng dòng); màu/số giữ nguyên. */
-export function nhanBieuDoTienDo(dl: DuLieuBieuDo): DuLieuBieuDo {
+export function nhanBieuDoTienDo(dl: DuLieuBieuDo, capXa?: string | null): DuLieuBieuDo {
   return {
     ...dl,
-    truc_nhom: dl.truc_nhom ? nhanSuKien(dl.truc_nhom) : dl.truc_nhom,
-    truc_so: nhanTrucSo(dl.truc_so),
-    thu_tu: dl.thu_tu?.map(nhanSuKien),
-    loai: dl.loai.map(nhanSuKien),
-    dong: dl.dong.map(d => ({ ...d, nhom: nhanSuKien(d.nhom), loai: nhanSuKien(d.loai) })),
+    truc_nhom: dl.truc_nhom ? nhanSuKien(dl.truc_nhom, capXa) : dl.truc_nhom,
+    truc_so: nhanTrucSo(dl.truc_so, capXa),
+    thu_tu: dl.thu_tu?.map(v => nhanSuKien(v, capXa)),
+    loai: dl.loai.map(v => nhanSuKien(v, capXa)),
+    dong: dl.dong.map(d => ({ ...d, nhom: nhanSuKien(d.nhom, capXa), loai: nhanSuKien(d.loai, capXa) })),
   }
 }
 
 /** Cột bảng tăng theo kỳ: tiêu đề 'Kỳ' + năm chỉ số mốc theo ngôn ngữ; khóa trường giữ nguyên. */
-export const nhanCotKy = (cot: Cot[]): Cot[] => cot.map(c => ({ ...c, nhan: nhanSuKien(c.nhan) }))
+export const nhanCotKy = (cot: Cot[], capXa?: string | null): Cot[] => cot.map(c => ({ ...c, nhan: nhanSuKien(c.nhan, capXa) }))
 
 /** Câu khi mới có một mốc chụp; số/ngày giữ nguyên cách ghi máy chủ, câu lạ giữ nguyên. */
 export function nhanCauMotMoc(v: string): string {

@@ -549,7 +549,12 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .fetch_optional(&mut *g.kn)
         .await?;
     if co_thon.is_none() {
-        let cau = format!("Thôn \"{thon}\" không có trong danh sách thôn của địa bàn.");
+        let cap = crate::tuyen::bao_cao_ngay::cap_xa(&mut *g.kn, db).await?.2;
+        let cau = format!(
+            "{} \"{thon}\" không có trong danh sách {} của địa bàn.",
+            loi::thon::chu_thon_dau(cap),
+            loi::thon::chu_thon(cap)
+        );
         return tra_v::loi(
             StatusCode::UNPROCESSABLE_ENTITY,
             "du_lieu_sai",

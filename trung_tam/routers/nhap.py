@@ -66,7 +66,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
-from trung_tam import bo_chay, dong_bo
+from trung_tam import bo_chay, cap_dia_ban, dong_bo
 from trung_tam import ban_do as BDT
 from trung_tam import ho_so as HS
 from trung_tam import mo_hinh as M
@@ -610,7 +610,7 @@ def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = DAY_LEN
             kq['loi'].append({'ma': v.ma, 'cau': KT.LOI_MA})
             continue
         if thon not in thon_co:
-            kq['loi'].append({'ma': ma, 'cau': f'thôn "{thon}" không có trong danh sách thôn của địa bàn trên máy chủ'})
+            kq['loi'].append({'ma': ma, 'cau': f'{cap_dia_ban.thon(phien.get(M.DiaBan, id_))} "{thon}" không có trong danh sách {cap_dia_ban.thon(phien.get(M.DiaBan, id_))} của địa bàn trên máy chủ'})
             continue
         ma_khach = DK.MA_KHACH_MAY + v.id
         d = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ma_khach == ma_khach).with_for_update()).scalar()

@@ -72,6 +72,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from starlette.requests import Request
 
+from trung_tam import cap_dia_ban
 from trung_tam import don_phien as DPT
 from trung_tam import dong_bo, lich_su, nhat_ky
 from trung_tam import giai_ma as GM
@@ -453,13 +454,13 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
     thieu += [] if ma or not ma_xa else ['Chưa có tờ bản đồ / số thửa' + (' ở dòng đầu bảng thửa' if mau == 'nnN' else '')]
     if ma and not don_dkdd.la_ma_ddk(ma):
         thieu.append(f'Mã {ma} không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số (tối đa 5, có thể thêm một chữ cái), ví dụ tờ 23 thửa 67')
-    thieu += [] if thon_ds else ['Địa bàn chưa có danh sách thôn — nhờ quản trị viên khai danh sách thôn trên máy chủ']
+    thieu += [] if thon_ds else [f'Địa bàn chưa có danh sách {cap_dia_ban.thon(db)} — nhờ quản trị viên khai danh sách {cap_dia_ban.thon(db)} trên máy chủ']
     if thieu:
         raise _sai('ma', 'Chưa lưu được: ' + '; '.join(thieu) + '.')
     chon = cfg.nfc(than.thon or thon0)
     thon = next((t for t in thon_ds if cfg.chuan_tdp(t) == cfg.chuan_tdp(chon)), None) if chon else ''
     if thon is None:
-        raise _sai('thon', f'Thôn "{chon}" không có trong danh sách thôn của địa bàn.')
+        raise _sai('thon', f'{cap_dia_ban.thon_dau(db)} "{chon}" không có trong danh sách {cap_dia_ban.thon(db)} của địa bàn.')
     anh = _anh_cua(phien, request, ai, db, than.don_id)
     if than.chu_ky:
         ANH, cccd = TN.mod('anh'), TN.mod('cccd')
@@ -480,7 +481,7 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
         return JSONResponse({'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'canh_bao': canh_bao,
                              'da_co': _da_co(phien, ai, db.id, ma, than.sua_id)}, headers=KHONG_LUU)
     if not thon:
-        raise _sai('thon', 'Chọn thôn của hồ sơ.')
+        raise _sai('thon', f'Chọn {cap_dia_ban.thon(db)} của hồ sơ.')
     if than.ngay:
         try:
             d['ngay'] = date.fromisoformat(than.ngay)
