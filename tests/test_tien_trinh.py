@@ -25,7 +25,7 @@ BƯỚC 4: TIẾP NHẬN VÀ OCR HỒ SƠ QUÉT
 
 
 def test_doc_tien_do_va_tom_tat():
-    t = tien_trinh.doc_tien_do(LOG_B4, giay_troi=120)
+    t = tien_trinh.doc_tien_do(LOG_B4, elapsed_seconds=120)
     assert (t['i'], t['n']) == (2, 66) and t['pha'].startswith('Đọc và OCR 66 hồ sơ') and not t['xong']
     assert abs(t['eta_giay'] - 120 / 2 * 64) < 1e-6 and '2/66 hồ sơ' in t['thong_diep'] and 'còn khoảng' in t['thong_diep']
     t0 = tien_trinh.doc_tien_do(LOG_B4.split('[2]')[0])
