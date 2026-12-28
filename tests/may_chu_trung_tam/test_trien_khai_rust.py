@@ -680,8 +680,18 @@ def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
     assert (a64.get('on') or a64[True]) == {'workflow_dispatch': None, 'push': {'branches': ['main'], 'paths': ['rust/**']}} and a64['permissions'] == {'contents': 'read'}
     assert list(a64['jobs']) == ['python-arm64'] and a64['jobs']['python-arm64']['runs-on'] == 'ubuntu-24.04-arm'
     assert dl.WORKFLOW_ARM64 == '.github/workflows/arm64.yml'
-    # kho phụ không có máy chạy riêng: dung-dist.yml (tự chạy khi đẩy main) chỉ chạy ở kho chính
-    assert _wf('dung-dist.yml')['jobs']['dist']['if'] == "github.repository == 'thang1834/ba-nin-land-documents'"
+    # kho phụ không dựng dist: dung-dist.yml (tự chạy khi đẩy main đổi ui/web/) chỉ chạy ở kho chính,
+    # artifact banin-dist-<mã cây ui/web/> giữ 90 ngày cho dua_len.py tải (#1676)
+    dd = _wf('dung-dist.yml')
+    assert dd['jobs']['dist']['if'] == "github.repository == 'thang1834/ba-nin-land-documents'"
+    assert dd['permissions'] == {'contents': 'read'}
+    buoc_dd = dd['jobs']['dist']['steps']
+    goi_dd = next(b for b in buoc_dd if b.get('id') == 'goi')['run']
+    assert 'cay_web=' in goi_dd and 'SHA256SUMS' in goi_dd and 'banin-dist-${CAY:0:12}' in goi_dd
+    tai_dd = next(b for b in buoc_dd if b.get('with', {}).get('name') == '${{ steps.goi.outputs.ten }}')
+    assert tai_dd['with']['retention-days'] == 90
+    assert dl.WORKFLOW_DIST == '.github/workflows/dung-dist.yml'
+    assert dl.TEN_DIST.format('x') == 'banin-dist-x'
     buoc = a64['jobs']['python-arm64']['steps']
     goi = next(b for b in buoc if b.get('id') == 'goi')['run']
     for t in dl.BO_RUST:
@@ -757,3 +767,28 @@ def test_goi_bo_tar_duong_dan_tuong_doi_chu_root(tmp_path):
     with tarfile.open(tmp_path / 'b.tar.gz') as t:
         ti = {x.name: x for x in t.getmembers()}
     assert 'ca/ca.py' in ti and all(x.uid == 0 and not x.name.startswith('/') for x in ti.values())
+
+
+def test_kiem_dist_va_goi_dist_tien_to(tmp_path):
+    # #1676: artifact dung-dist.yml (dist/ + NGUON + SHA256SUMS) kiểm theo mã cây ui/web/;
+    # gói gửi lên máy chủ mang tiền tố ui/web/dist/ để giải nén thẳng vào /opt/banin/moi.
+    dl = _nap('dua_len')
+    bo = tmp_path / 'bo-dist'
+    (bo / 'dist' / 'assets').mkdir(parents=True)
+    (bo / 'dist' / 'index.html').write_text('<html>', encoding='utf-8')
+    (bo / 'dist' / 'assets' / 'a.js').write_text('x', encoding='utf-8')
+    cay = 'a' * 40
+    (bo / 'NGUON').write_text(f'commit={"b" * 40}\ncay_web={cay}\nchay=7\n', encoding='utf-8')
+    dong = [f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(bo).as_posix()}'
+            for p in sorted(bo.rglob('*')) if p.is_file() and p.name != 'SHA256SUMS']
+    (bo / 'SHA256SUMS').write_text('\n'.join(dong) + '\n', encoding='utf-8')
+    assert dl.kiem_dist(bo, cay)['chay'] == '7'
+    with pytest.raises(dl.BoHong, match='bản web dựng từ cây ui/web/'):
+        dl.kiem_dist(bo, 'c' * 40)
+    (bo / 'dist' / 'index.html').write_text('<html>khac', encoding='utf-8')
+    with pytest.raises(dl.BoHong, match='lệch sha256'):
+        dl.kiem_dist(bo, cay)
+    dl.goi_bo(bo / 'dist', tmp_path / 'd.tar.gz', tien_to='ui/web/dist/')
+    with tarfile.open(tmp_path / 'd.tar.gz') as t:
+        ten = {x.name for x in t.getmembers()}
+    assert ten == {'ui/web/dist/index.html', 'ui/web/dist/assets/a.js'}

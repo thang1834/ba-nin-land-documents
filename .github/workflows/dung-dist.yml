@@ -1,10 +1,9 @@
-# Dựng lại ui/web/dist sau mỗi lần gộp vào main có đổi nguồn giao diện, rồi mở PR dist (12/11/2026; đổi sang PR 21/12/2026).
-# PR không kèm dist nữa: nhánh nào cũng chỉ sửa ui/web/src, bản dựng do workflow này ghi — hết xung đột file băm giữa các PR.
-# 20/12/2026 kho public: chạy ubuntu-latest của GitHub (miễn phí kho public), setup-node ghim đúng Node/npm
-# như bản dựng tay trên máy chính — giảm tải máy chính, không chờ runner may-chinh.
-# 21/12/2026: ruleset Protect main bắt PR + Kiểm nhanh nên không đẩy thẳng main được nữa. Workflow đẩy branch
-# claude/dung-dist-<sha nguồn> bằng TU_DONG_HOA_PAT (đẩy bằng GITHUB_TOKEN không kích workflow khác) để
-# Tự mở PR mở PR, Kiểm nhanh kiểm, Tự động hoá sau CI gộp khi xanh — cùng đường mọi PR claude/*.
+# Dựng bản web ui/web/dist từ main và giữ làm artifact cho dua_len.py tải khi đưa lên máy chủ (#1676, 28/12/2026).
+# Trước đây workflow này commit dist vào main qua PR riêng; dist nay không còn trong kho: mỗi lần gộp có đổi ui/web/
+# thì dựng lại và tải artifact banin-dist-<12 ký tự mã cây ui/web/> (dist/ + NGUON + SHA256SUMS, giữ 90 ngày).
+# dua_len.py tải đúng artifact theo mã cây ui/web/ của bản đưa lên, kiểm nguồn gốc lần chạy + sha256 rồi gửi kèm;
+# chưa có artifact thì dua_len.py dừng, không đưa bản thiếu giao diện lên. Lùi về bản cũ: artifact của cây ui/web/ cũ
+# còn hạn thì tải đúng bản đó; hết hạn thì dựng tay rồi dua_len.py --dist ui/web/dist.
 name: Dựng dist
 
 on:
@@ -12,7 +11,6 @@ on:
     branches: [main]
     paths:
       - 'ui/web/**'
-      - '!ui/web/dist/**'
   workflow_dispatch:
 
 concurrency:
@@ -20,21 +18,18 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 jobs:
   dist:
-    # 28/11/2026: kho phụ (bản sao main chỉ để chạy arm64.yml, docs/bao-tri.md mục 3b) không có máy chạy riêng — bỏ qua, không treo việc
+    # Kho phụ (bản sao main chỉ để chạy arm64.yml, docs/bao-tri.md mục 3b) không dựng dist — artifact chỉ ở kho chính,
+    # dua_len.py tải từ kho của thư mục đưa lên.
     if: github.repository == 'thang1834/ba-nin-land-documents'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # PAT để lần đẩy branch dist kích Tự mở PR / Kiểm nhanh (GITHUB_TOKEN thì không)
-          token: ${{ secrets.TU_DONG_HOA_PAT || github.token }}
-      # 20/12/2026 kho public: máy GitHub ubuntu-latest, ghim đúng Node/npm như bản dựng tay trên máy chính
+      # Ghim đúng Node/npm như bản dựng tay trên máy chính — bản dựng artifact phải trùng bản dựng tay.
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: '24.16.0'
@@ -51,18 +46,24 @@ jobs:
         working-directory: ui/web
       - run: npm run build
         working-directory: ui/web
-      - name: Đẩy branch dist để mở PR nếu có đổi
+      # Gói artifact như bộ Rust của arm64.yml: dist/ + NGUON (commit, mã cây ui/web/, lần chạy) + SHA256SUMS —
+      # dua_len.py kiem_dist kiểm cả ba trước khi gửi lên máy chủ.
+      - name: Gói bản dựng + NGUON + SHA256SUMS
+        id: goi
         run: |
-          git add -f ui/web/dist
-          if git diff --cached --quiet; then
-            echo "dist không đổi"
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "Dựng lại ui/web/dist (CI, nguồn ${GITHUB_SHA::7})"
-          # Protect main bắt PR: đẩy branch riêng theo sha nguồn, Tự mở PR + Kiểm nhanh + Tự động hoá sau CI xử lý tiếp.
-          # Chạy lại cùng sha thì ghi đè branch dist của chính lượt đó; main tiến thêm có đổi giao diện sẽ có lượt dựng riêng.
-          branch="claude/dung-dist-${GITHUB_SHA::7}"
-          git push --force origin "HEAD:refs/heads/$branch"
-          echo "Đã đẩy $branch — PR dist sẽ tự mở, Kiểm nhanh xanh thì tự gộp."
+          D="$RUNNER_TEMP/bo-dist"
+          rm -rf "$D" && mkdir -p "$D"
+          cp -r ui/web/dist "$D/dist"
+          test -f "$D/dist/index.html"
+          CAY=$(git rev-parse HEAD:ui/web)
+          printf 'commit=%s\ncay_web=%s\nchay=%s\n' "$GITHUB_SHA" "$CAY" "$GITHUB_RUN_ID" > "$D/NGUON"
+          (cd "$D" && find . -type f ! -name SHA256SUMS -printf '%P\n' | sort | xargs sha256sum > SHA256SUMS && sha256sum -c --quiet SHA256SUMS)
+          echo "ten=banin-dist-${CAY:0:12}" >> "$GITHUB_OUTPUT"
+          cat "$D/NGUON"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: ${{ steps.goi.outputs.ten }}
+          path: ${{ runner.temp }}/bo-dist/
+          retention-days: 90
+          if-no-files-found: error

@@ -175,16 +175,27 @@ def test_dong_bo_project_pat_thieu_quyen_projects_canh_bao_khong_do():
     assert "core.setFailed" not in wf
 
 
-def test_dung_dist_mo_pr_khong_day_thang_main():
-    # Walter 21/12/2026: Protect main bắt PR + Kiểm nhanh; dung-dist đẩy
-    # thẳng main bằng GITHUB_TOKEN sẽ bị ruleset chặn. Workflow phải đẩy
-    # branch claude/dung-dist-<sha> bằng PAT để Tự mở PR/Kiểm nhanh/Tự gộp.
+def test_dung_dist_artifact_khong_commit_vao_kho():
+    # #1676 (28/12/2026): ui/web/dist không còn trong kho. dung-dist dựng từ
+    # main rồi giữ artifact banin-dist-<mã cây ui/web/> 90 ngày cho dua_len.py
+    # tải khi đưa lên — không commit/PR dist, không PAT, quyền chỉ đọc.
     wf = (ROOT / ".github/workflows/dung-dist.yml").read_text(encoding="utf-8")
-    assert "HEAD:main" not in wf
-    assert "claude/dung-dist-" in wf
-    assert "secrets.TU_DONG_HOA_PAT" in wf
+    assert "git push" not in wf and "git commit" not in wf
+    assert "secrets.TU_DONG_HOA_PAT" not in wf
+    assert "banin-dist-${CAY:0:12}" in wf
+    assert "cay_web=" in wf and "SHA256SUMS" in wf
+    assert "git rev-parse HEAD:ui/web" in wf
     cfg = _doc(".github/workflows/dung-dist.yml")
-    assert cfg["permissions"]["pull-requests"] == "write"
+    assert cfg["permissions"] == {"contents": "read"}
+    buoc = cfg["jobs"]["dist"]["steps"]
+    tai = next(b for b in buoc if "upload-artifact" in str(b.get("uses", "")))
+    assert tai["with"]["retention-days"] == 90
+    assert tai["with"]["if-no-files-found"] == "error"
+    # dist không được theo dõi trong kho nữa (bản dựng chỉ ở artifact/máy dựng)
+    import subprocess
+    theo_doi = subprocess.run(["git", "ls-files", "ui/web/dist"], cwd=ROOT,
+                              capture_output=True, text=True).stdout.strip()
+    assert theo_doi == ""
 
 
 def test_pip_audit_bo_qua_pillow_cve_chua_co_ban_va_khop_hai_workflow():
