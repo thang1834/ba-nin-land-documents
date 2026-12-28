@@ -971,6 +971,18 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanCauBoBanGiao('câu mới')).toBe('câu mới')
   })
 
+  it('lỗi file/tóm tắt Báo cáo ngày theo ngôn ngữ (#1046 đợt 90)', () => {
+    const tt = ['Không đọc được file báo cáo trên máy chủ (file hỏng) — báo quản trị viên.',
+      'Không đọc được thông tin lần cập nhật gần nhất — bấm **▶ Cập nhật hôm nay** để ghi lại.']
+    expect(tt.map(nhanCauBaoCaoNgay)).toEqual(tt)
+    expect(nhanCauBaoCaoNgay('câu mới')).toBe('câu mới')
+    datNgonNgu('en')
+    expect(tt.map(nhanCauBaoCaoNgay)).toEqual([
+      'Could not read the report file on the server (file hỏng) — tell an administrator.',
+      'Could not read the last-update information — press **▶ Update today** to record it again.'])
+    expect(nhanCauBaoCaoNgay('câu mới')).toBe('câu mới')
+  })
+
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
     expect(chu('chung.log_chi_loi')).toBe('Chỉ cảnh báo & lỗi')
     expect(chu('chung.log_dang_doc', { ma: 'HS1', da: 3, tong: 10 })).toBe('• HS1: đang đọc… 3/10 trang')
