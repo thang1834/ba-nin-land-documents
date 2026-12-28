@@ -309,6 +309,7 @@ mod test {
             "https://banin.id.vn.evil.example",
             "https://banin.id.vn/",
             "tauri.localhost",
+            "https://[",
         ] {
             assert!(!nguon_goc_duoc_phep(x), "{x}");
         }

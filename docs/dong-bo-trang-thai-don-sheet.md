@@ -1,6 +1,6 @@
 # Đồng bộ trạng thái đơn CSDL → sheet TDP Việt Yên (D2)
 
-Trạng thái: **nút "Đẩy lên Drive" trên bản đồ (15/12/2026) — thử thật một chủ sau deploy theo gate D2; chưa ghi sheet thật trong PR**. Walter chốt 15/12/2026: **DB thắng khi xung đột**.
+Trạng thái cập nhật 28/12/2026: **đồng bộ hai chiều tự động CSDL ↔ sheet TDP đã deploy từ 18/12/2026 (#1127), DB thắng khi xung đột** (Walter chốt 15/12/2026). Từ 26/12/2026 **Mỏ Thổ đã gỡ khỏi ánh xạ Drive** (#1515 gộp 27/12, deploy 28/12): hệ thống **không ghi vào file sheet cá nhân của Walter** nữa, đồng bộ sheet Mỏ Thổ tạm dừng, CSDL là nguồn; file riêng của hệ thống chưa ánh xạ/chưa chia sẻ cho tài khoản dịch vụ, chờ cấu trúc file tổng theo địa bàn + file TDP riêng từng tổ trên tài khoản kho (#1675). Đẩy sheet thật vào file riêng hệ thống (#1290) chưa làm. Phần lõi dry-run/ghi bản sao tại máy ở mục 2–4 giữ nguyên cho kiểm chứng.
 Kế hoạch gốc: đánh dấu trạng thái đơn trên bản đồ (D1–D6 đã chốt 13/12/2026); tài liệu này là giai đoạn 4
 (đồng bộ CSDL → sheet, Hướng 2: job trên máy quản trị kèm lượt kéo `day_len`).
 
@@ -10,7 +10,7 @@ Kế hoạch gốc: đánh dấu trạng thái đơn trên bản đồ (D1–D6 
   `Trạng thái đơn` (6 giá trị: đã thu đơn, đã thu hồi, đã scan gcn, đã kiểm chưa ký, bán, đất đấu thầu),
   `In lại` (đã in / chưa in) và `Ghi chú đơn` (`trung_tam/ban_do.py` `O_TRANG_THAI_DON`, migration
   0008/0009). Tuyến ghi: `PUT /api/v1/dia-ban/{id}/ban-do/trang-thai-don` và `.../trang-thai-don/hang-loat`.
-- Sheet TDP trên Drive (Mỏ Thổ, Ngân Xuân, Minh Đức, Dục Quang, Như Thiết) vẫn là nơi luồng làm đơn ĐKĐĐ
+- Sheet TDP trên Drive (Ngân Xuân, Minh Đức, Dục Quang, Như Thiết đang ánh xạ; Mỏ Thổ đã gỡ ánh xạ 26/12/2026, xem trạng thái ở đầu file) vẫn là nơi luồng làm đơn ĐKĐĐ
   và báo cáo tiến độ đọc cột `Trạng thái` / `In lại`. Máy chủ không ghi vào các sheet này; không đồng bộ
   thì hai bên lệch ngay sau lần đánh dấu đầu tiên trên bản đồ.
 - `day_len` đã kéo sẵn các ô trạng thái đơn về nhật ký quy chủ của máy quản trị
@@ -49,10 +49,9 @@ Mã thoát: `0` không có mục bỏ qua; `3` có bỏ qua/xung đột cần xe
 
 ### Ánh xạ TDP → file
 
-Một nguồn duy nhất ở `trung_tam/sheet_tdp.py` (`DEFAULT_TDP_FILES`, script D2 nhập chung, xem bằng `--liet-ke-file`): Mỏ Thổ, Ngân Xuân, Minh Đức,
-Dục Quang, Như Thiết — 5 TDP đã có file sheet trạng thái riêng trên Drive. TDP khác (kể cả Đức Liễn đã
-nhập CSDL nhưng chưa có file sheet trạng thái) **chưa ánh xạ**: thửa của chúng bị bỏ qua và liệt kê
-(`tdp_chua_co_file`), không ghi nhầm sang file TDP khác. Thêm TDP mới bằng `--cau-hinh` sau khi có file.
+Một nguồn duy nhất ở `trung_tam/sheet_tdp.py` (`DEFAULT_TDP_FILES`, script D2 nhập chung, xem bằng `--liet-ke-file`): Ngân Xuân, Minh Đức,
+Dục Quang, Như Thiết — 4 TDP đang ánh xạ file sheet trên Drive. **Mỏ Thổ đã gỡ khỏi ánh xạ cả Python lẫn Rust (#1515)** để không ghi vào file cá nhân của Walter; file riêng của hệ thống chưa ánh xạ. TDP khác (Bích Động, Đức Liễn, Thiết Sơn) **chưa ánh xạ** chính thức: thửa của chúng bị bỏ qua và liệt kê
+(`tdp_chua_co_file`), không ghi nhầm sang file TDP khác. Thêm TDP mới bằng `--cau-hinh` sau khi có file chính thức trên tài khoản kho (#1675).
 
 ### Luật an toàn của kế hoạch
 
@@ -60,7 +59,7 @@ nhập CSDL nhưng chưa có file sheet trạng thái) **chưa ánh xạ**: th�
   (`Đất ở`, `Đất NN`, `Đất khác` nếu có — Như Thiết). Không bao giờ ghi `Chi tiết` (công thức lookup,
   ghi đúng sheet nguồn là Chi tiết tự hiện), `Tổng hợp`, `Danh mục`, `Đã loại bỏ`, hay sheet trùng như
   `Đất NN trừ tờ 126` của Dục Quang. `Ghi chú đơn` không đồng bộ (D5: cột Ghi chú của sheet giữ nguyên).
-- Cột dò theo dòng tiêu đề từng sheet, không ghim chữ cái: `In lại` là cột P ở file Mỏ Thổ, cột Q ở 4 file
+- Cột dò theo dòng tiêu đề từng sheet, không ghim chữ cái: `In lại` là cột P ở file Mỏ Thổ cũ, cột Q ở 4 file
   còn lại. Tờ/thửa lấy cặp `Số tờ bản đồ`/`Số thứ tự thửa đất` đầu tiên (2 cấp), khớp mã tờ-thửa của CSDL.
 - **Ô phía CSDL trống** (chưa đánh dấu trên bản đồ) mà chưa có mốc thì bỏ qua (`chua_danh_dau`), **không
   xóa** trạng thái sẵn có trên sheet — sheet đang giữ trạng thái của hàng trăm thửa chưa từng đánh dấu.

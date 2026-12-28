@@ -43,7 +43,11 @@ def nguon_goc_duoc_phep(x):
     http://tauri.localhost, tauri://localhost. Còn lại (kể cả "*") không được phép."""
     if x in ('http://tauri.localhost', 'tauri://localhost'):
         return True
-    p = urlsplit(x)
+    try:
+        p = urlsplit(x)
+        _ = p.port
+    except ValueError:      # vd https://[ — nguồn sai dạng thì lọc bỏ + cảnh báo, không sập khởi động
+        return False
     if p.scheme not in ('http', 'https') or not p.hostname or p.path or p.query or p.fragment or p.username or p.password:
         return False
     if p.hostname in ('localhost', '127.0.0.1'):

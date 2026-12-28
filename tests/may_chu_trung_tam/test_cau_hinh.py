@@ -278,14 +278,14 @@ def test_gia_tri_la_chi_nhac(mt, monkeypatch):
     from trung_tam import csdl
     be = csdl.tao_engine('postgresql+psycopg://x/y').pool
     assert CH.SO_KET_NOI_BE == be.size() + be._max_overflow
-    mt(YEU_CAU_CUNG_LUC=CH.SO_KET_NOI_BE, BAN_TOI_THIEU='-1', CHO_CONG_GIAY='-2', NGUON_GOC='https://a.example/, tauri.localhost, *')
+    mt(YEU_CAU_CUNG_LUC=CH.SO_KET_NOI_BE, BAN_TOI_THIEU='-1', CHO_CONG_GIAY='-2', NGUON_GOC='https://a.example/, tauri.localhost, *, https://[')
     monkeypatch.setattr(CH, 'client_id_mac_dinh', lambda: ())
     gia_tri, _, loi, dang_ngo, canh_bao = CH.doc_bang()
     assert not loi and not dang_ngo and (gia_tri['yeu_cau_cung_luc'], gia_tri['ban_toi_thieu'], gia_tri['cho_cong_giay']) == (10, -1, -2)
-    assert gia_tri['nguon_goc'] == CH.NGUON_GOC_APP      # #1034: cả ba nguồn lạ bị lọc, về mặc định
+    assert gia_tri['nguon_goc'] == CH.NGUON_GOC_APP      # #1034: các nguồn lạ bị lọc, về mặc định
     assert [c.split(':')[0] for c in canh_bao] == [
         'TRUNG_TAM_YEU_CAU_CUNG_LUC=10', 'TRUNG_TAM_BAN_TOI_THIEU=-1', 'TRUNG_TAM_CHO_CONG_GIAY=-2',
-        'TRUNG_TAM_NGUON_GOC có "https', 'TRUNG_TAM_NGUON_GOC có "tauri.localhost"', 'TRUNG_TAM_NGUON_GOC có "*"', 'Không có client ID Google nào (TRUNG_TAM_GOOGLE_CLIENT_IDS, '
+        'TRUNG_TAM_NGUON_GOC có "https', 'TRUNG_TAM_NGUON_GOC có "tauri.localhost"', 'TRUNG_TAM_NGUON_GOC có "*"', 'TRUNG_TAM_NGUON_GOC có "https://["', 'Không có client ID Google nào (TRUNG_TAM_GOOGLE_CLIENT_IDS, '
         'TRUNG_TAM_GOOGLE_WEB_CLIENT_ID trống và không có .secrets/google_client.json) — không ai đăng nhập mới được']
     mt(YEU_CAU_CUNG_LUC='0')
     gia_tri, _, loi, dang_ngo, canh_bao = CH.doc_bang()
