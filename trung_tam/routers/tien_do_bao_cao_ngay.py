@@ -173,7 +173,7 @@ class NguonCsdl:
         return BDT.ghep_quy_chu(bang(M.QuyChuThua), bang(M.QuyChuSua))
 
     def thua_buoc1(self, nhat_ky):
-        """[(TDP của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai thua=)] từ bảng phan_loai_thua, theo thứ tự TDP. Bảng
+        """[(TDP của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai parcels=)] từ bảng phan_loai_thua, theo thứ tự TDP. Bảng
         không giữ cột Xã 3 cấp / Số tờ bản đồ (3 cấp) của danh sách phân loại: lấy theo dòng cùng Mã tờ-thửa của sổ theo dõi (sổ dựng từ
         chính file Bước 1) như trang Tiến độ của bản web (routers/tien_do._phan_loai) — Tổng phân khai theo thôn cần tờ 3 cấp cho phần
         "thôn cũ tách" (18/11/2026: thiếu tờ 3 cấp nên Vũ Xá của Cẩm Lý trên web ra 2.451, máy 2.965)."""
