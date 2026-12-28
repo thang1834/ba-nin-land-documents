@@ -50,6 +50,36 @@ export const TEN_VAI: Record<VaiNguoi, KhoaChu> = { admin: 'app.vai_quan_tri', n
 export const TEN_QUYEN: Record<VaiDiaBan, KhoaChu> = { sua: 'app.quyen_sua', xem: 'app.quyen_xem' }
 export const KHONG_TU_KHOA: KhoaChu = 'qtnd.khong_tu_khoa'
 const KHOA_VIEC_O: Record<string, KhoaChu> = { them: 'qtnk.viec_them', sua: 'qtnk.viec_sua', xoa: 'qtnk.viec_xoa' }
+/** Khóa nhãn hành động nhật ký theo mã `hanh_dong` (TEN_HANH_DONG của trung_tam/nhat_ky_xem.py — #1046 đợt 104);
+ *  mã đã có khóa trùng nhãn thì dùng lại khóa đó, còn lại khóa qtnk.hd_*. Nhãn loại đối tượng `doi_tuong` còn nguyên văn máy chủ. */
+export const KHOA_HANH_DONG_NK: Record<string, KhoaChu> = {
+  dang_nhap: 'qtnk.hd_dang_nhap', dang_xuat: 'chung.dang_xuat', dang_nhap_hong: 'qtnk.hd_dang_nhap_hong',
+  tai_ve: 'xhs.tai_ve', nhan: 'qtnk.hd_nhan', them: 'qtnk.viec_them', sua: 'qtnk.viec_sua', xoa: 'qtnk.viec_xoa',
+  nhap: 'qtnk.hd_nhap', cap_nhat: 'app.cap_nhat', khoi_phuc: 'ls.khoi_phuc', day_len: 'qtnk.hd_day_len',
+  tai_len: 'chung.tai_len', tai_zip: 'qtnk.hd_tai_zip', xuat_excel: 'qtnk.xuat_excel', cap_quyen: 'qtnd.cap_quyen',
+  bo_quyen: 'qtnd.bo_quyen', thu_hoi: 'qtnk.hd_thu_hoi', tao_ma_ghep: 'qtnk.hd_tao_ma_ghep',
+  cap_khoa_tho: 'qtnk.hd_cap_khoa_tho', tho_ocr: 'qtnk.hd_tho_ocr', tho_tep: 'qtnk.hd_tho_tep',
+  tho_buoc_1: 'qtnk.hd_tho_buoc_1', tho_ban_do: 'qtnk.hd_tho_ban_do', giu_nguyen: 'dcc.giu_nguyen',
+  luu_ho_so: 'qtnk.hd_luu_ho_so', go_ocr: 'qtnk.hd_go_ocr', ky_bu: 'nd.ky_bu', bo_sung_cccd: 'nd.nut_bo_sung',
+  chu_ky_cho: 'qtnk.hd_chu_ky_cho', huy: 'chung.huy', chuyen: 'tn.ls_chuyen', cat: 'qtxa.cat',
+  dua_lai: 'qtnk.hd_dua_lai', chia: 'qtnk.hd_chia', gop: 'qtnk.hd_gop', xong: 'qtnk.hd_xong', loi: 'qtnk.hd_loi',
+  danh_dau: 'qtnk.hd_danh_dau', bo_danh_dau: 'qtnk.hd_bo_danh_dau', them_trang: 'tn.ls_them_trang',
+  xoa_trang: 'tn.ls_xoa_trang', xoay_trang: 'tn.ls_xoay_trang', sua_trang: 'tn.ls_sua_trang',
+  doi_nhom: 'tn.ls_doi_nhom', nan_trang: 'tn.ls_nan_trang', sua_ma: 'tn.ls_sua_ma', doi_thon: 'tn.ls_doi_thon',
+  hoan_tat: 'tn.ls_hoan_tat', mo_lai: 'tn.ls_mo_lai', chep_gt: 'tn.ls_chep_gt', tu_do_gt: 'tn.ls_tu_do_gt',
+  goi_y_ma: 'tn.ls_goi_y_ma', don_anh: 'tn.ls_don_anh', hoan_tac: 'tn.hoan_tac', them_bo: 'bbd.them_bo_tieu_de',
+  sua_bo: 'qtnk.hd_sua_bo', bo_chinh: 'qtnk.hd_bo_chinh', sua_thang: 'qtnk.hd_sua_thang', bo_bo: 'bbd.bo_bo_tieu_de',
+  xoa_to_khong_ro: 'qtnk.hd_xoa_to_khong_ro', gui_anh: 'qtnk.hd_gui_anh', xoa_anh: 'qtnk.hd_xoa_anh',
+  ghi_ket_qua: 'qtnk.hd_ghi_ket_qua', dong: 'qtnd.dong', bat: 'qtnk.hd_bat', tat: 'qtnk.hd_tat',
+  ra_lenh_chup: 'qtnk.hd_ra_lenh_chup', doc: 'qtnk.hd_doc', xem_giay_to: 'qtnk.hd_xem_giay_to',
+  tim_cccd: 'qtnk.hd_tim_cccd', han_luu: 'qtnk.hd_han_luu', xoa_theo_yeu_cau: 'qtnk.hd_xoa_theo_yeu_cau',
+  xoa_anh_ban_giao: 'qtnk.hd_xoa_anh_ban_giao',
+}
+/** Nhãn hành động nhật ký theo ngôn ngữ: mã đã biết qua khóa, mã lạ giữ tên máy chủ (không có thì nguyên mã). */
+export function nhanHanhDongNhatKy(ma: string, tenMayChu?: string): string {
+  return KHOA_HANH_DONG_NK[ma] ? chu(KHOA_HANH_DONG_NK[ma]!) : (tenMayChu ?? ma)
+}
+
 /** Khóa nhãn loại đối tượng nhật ký theo mã `doi_tuong` (TEN_DOI_TUONG của trung_tam/nhat_ky_xem.py — #1046 đợt 103);
  *  nhãn hành động `hanh_dong` còn nguyên văn máy chủ, để đợt sau. */
 export const KHOA_DOI_TUONG_NK: Record<string, KhoaChu> = {
@@ -127,7 +157,7 @@ function chuCua(v: unknown, k: string): string {
 }
 /** "Sửa · dòng rà soát AB 123456#1": việc, loại rồi mã hồ sơ / đơn / dòng (không có thì tên, Gmail, số của bản ghi). */
 export function moTaNhatKy(d: DongNhatKy, nhan: NhanNhatKy): string {
-  const hd = nhan.hanh_dong[d.hanh_dong] ?? d.hanh_dong
+  const hd = nhanHanhDongNhatKy(d.hanh_dong, nhan.hanh_dong[d.hanh_dong])
   if (d.hanh_dong === 'dang_nhap' || d.hanh_dong === 'dang_xuat') return hd
   const ma = d.ma || chuCua(d.sau, 'ten') || chuCua(d.sau, 'email') || chuCua(d.truoc, 'ten') || chuCua(d.truoc, 'email') || d.doi_tuong_id
   return `${hd} · ${nhanDoiTuongNhatKy(d.doi_tuong, nhan.doi_tuong[d.doi_tuong])}${ma ? ` ${ma}` : ''}`
