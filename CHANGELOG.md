@@ -18,6 +18,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Quyền TDP theo địa bàn (#1675, 28/12/2026): `sheet-drive` trả `quyen`/`sua_duoc`, quyền `xem` chỉ nhận link `/view` và UI ẩn nút đẩy/tự đồng bộ, quyền `sua`/admin nhận `/edit` + đồng bộ; API đồng bộ vẫn chặn 403 khi chỉ xem, quyền đọc lại mỗi yêu cầu nên thu hồi mất edit ngay. Python + Rust parity, test ma trận trong `test_sheet_drive_theo_tdp`, docs ma trận quyền + cấu trúc file tổng/file riêng tài khoản kho. Chưa tạo/chia sẻ file Drive thật trên tài khoản kho.
+
 - Docs bảo trì mục 3b viết lại (#1674 phần 3, 28/12/2026): thay mô tả CI cũ trên máy chạy riêng ("Bốn workflow", kho riêng tư, hạn mức Actions, cài/cách ly runner dài) bằng trạng thái hiện tại — 12 workflow, Kiểm nhanh bắt buộc mỗi PR + selector, Kiểm tổng chạy tay 3 shard pytest hosted + subset, máy chính chỉ Excel COM thật, CodeQL tuần, bộ Oracle ARM64, dựng dist mở PR riêng, cổng deploy exact main/tree giống hệt. Không đổi mã/test/API.
 
 - Docs trạng thái hiện tại (#1674 phần 1, 28/12/2026, sau deploy `be39821`): README sơ đồ/bảng trạng thái/CI, CLAUDE.md đoạn CI hosted + Kiểm nhanh + shard + CodeQL tuần, bang-viec bỏ điều kiện 30 ngày và cập nhật trạng thái, dong-bo sheet Mỏ Thổ gỡ ánh xạ, VBDLIS để sau, ke-hoach-rust số 293/294 + 81/85, trang-thai mục cập nhật 28/12, mục lục docs đủ 5 file thiếu, mở đầu quy-uoc-ten-tieng-anh tới đợt 158. Không đổi mã/test/API.

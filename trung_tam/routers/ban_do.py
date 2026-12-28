@@ -9,7 +9,7 @@ GET /api/v1/dia-ban/{id}/ban-do/to?so_to=&bo_phu=&cach=          một tờ: l�
 GET /api/v1/dia-ban/{id}/ban-do/nhieu-to?so_to=a,b,…&cach=&bo=   lớp tất cả tờ (thuộc tính gọn, tối đa 40 tờ mỗi lần; bo: bản của bộ đó)
 GET /api/v1/dia-ban/{id}/ban-do/can-quy-chu?cach=                thửa Bước 1 cần quy chủ (cả xã)
 GET /api/v1/dia-ban/{id}/ban-do/tim-chu?q=                       thửa Bước 1 có tên chủ khớp (không dấu cũng được)
-GET /api/v1/dia-ban/{id}/ban-do/sheet-drive?tdp=                 file sheet TDP trên Drive {tdp, ten_file, url} (chưa ánh xạ → url None)
+GET /api/v1/dia-ban/{id}/ban-do/sheet-drive?tdp=                 file sheet TDP {tdp, ten_file, url, quyen, sua_duoc}: xem → /view, sửa/admin → /edit (#1675)
 POST /api/v1/dia-ban/{id}/ban-do/dong-bo-sheet                   quyền sửa — {tdp, che_do: thu|ghi|tu_dong, ma_ke_hoach?}: tu_dong = kéo sửa trên sheet về CSDL rồi đẩy CSDL lên sheet (hai chiều, Python qua gateway)
 GET /api/v1/dia-ban/{id}/ban-do/thua?so_to=&ma=&cach=&tdp=       tab Quy chủ của thẻ thửa (giá trị lúc mở thẻ)
 PUT /api/v1/dia-ban/{id}/ban-do/quy-chu                          quyền sửa — {so_to, ma, gia_tri, goc, cach?, tdp?}: tự lưu ô đổi (mẫu tuyến
@@ -87,8 +87,13 @@ def tim_chu(id_: int, q: str = Query(..., max_length=100), ai: NguoiHienTai = DA
 
 @router.get('/sheet-drive')
 def sheet_drive_tdp(id_: int, tdp: str = TDP, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    _db(phien, ai, id_)          # quyền xem địa bàn như các tuyến đọc bản đồ khác
-    return sheet_drive(tdp)
+    _db(phien, ai, id_)          # không quyền địa bàn → 403; quyền xem chỉ nhận link /view (#1675)
+    try:
+        kiem_quyen(phien, ai, id_, 'sua')
+        sua_duoc = True
+    except LoiApi:
+        sua_duoc = False
+    return sheet_drive(tdp, sua_duoc)
 
 
 class DongBoSheetVao(BaseModel):

@@ -26,7 +26,7 @@ export const KHOA_IN_LAI: Record<string, KhoaChu> = { 'đã in': 'tt.in_da_in', 
 const cauXungDot = (x: { cot: string; ly_do: string; hien_tai?: string }): string =>
   chu('tt.khong_luu', { cot: x.cot, ly_do: x.ly_do, hien: x.hien_tai !== undefined ? chu('tt.khong_luu_hien', { hien_tai: x.hien_tai }) : '' })
 /** File sheet TDP (nút "Mở Google Sheets"); TDP chưa ánh xạ → ten_file/url null. */
-export interface SheetDrive { tdp: string; ten_file: string | null; url: string | null }
+export interface SheetDrive { tdp: string; ten_file: string | null; url: string | null; quyen: 'xem' | 'sua'; sua_duoc: boolean }
 /** Diff/kết quả đẩy trạng thái đơn lên sheet Drive (D2): 'thu' xem diff, 'ghi' theo ma_ke_hoach. */
 export interface KetQuaDongBo {
   tdp: string; ten_file?: string; se_ghi: number; giong_nhau: number; bo_qua: number; xung_dot: number
