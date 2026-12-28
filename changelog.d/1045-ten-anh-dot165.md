@@ -1,0 +1,1 @@
+- Tên tiếng Anh đợt 165 (#1045, 28/12/2026): đổi tham số/biến nội bộ của `ui/core/thong_bao.py` sang tiếng Anh (`text`/`char`/`error`/`path`/`detail`/`index`/`end`/`pos`/`message`/`line`); giữ nguyên tên công khai (`LOI_CHUNG`/`cau_chuoi`/`cau_loi`/`dong_log`), chuỗi hiển thị và hành vi.

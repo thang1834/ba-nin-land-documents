@@ -20,8 +20,8 @@ _COMMAND_RE = re.compile(r'(?:chạy:?\s*)?`?python(?:\.exe)? -X utf8 scripts[\\
 _ERRNO = re.compile(r'\[(?:Errno|WinError) -?\d+\]\s*')
 
 
-def _has_vietnamese(s):
-    return any(c.isalpha() and ord(c) > 127 for c in s)
+def _has_vietnamese(text):
+    return any(char.isalpha() and ord(char) > 127 for char in text)
 
 
 # đường dẫn tuyệt đối trong nháy (lỗi Windows / Python: "…: 'C:\\…\\so.xlsx'") — không tính khi xét câu có tiếng Việt không, vì thư
@@ -29,86 +29,86 @@ def _has_vietnamese(s):
 _PATH_RE = re.compile(r"""(['"])(?:[A-Za-z]:[\\/]|\\\\|/)[^'"]*\1""")
 
 
-def _strip_file_names(e):
+def _strip_file_names(error):
     """Chữ của OSError trừ tên file / đường dẫn (e.filename, e.filename2): đường dẫn có dấu (thư mục "Bá Nin Land Documents") không
     được làm lỗi hệ thống tiếng Anh trông như câu tiếng Việt script tự ném."""
-    s = str(e)
-    for f in (getattr(e, 'filename', None), getattr(e, 'filename2', None)):
-        if f is not None:
-            s = s.replace(repr(f), '').replace(str(f), '')
-    return s
+    text = str(error)
+    for path in (getattr(error, 'filename', None), getattr(error, 'filename2', None)):
+        if path is not None:
+            text = text.replace(repr(path), '').replace(str(path), '')
+    return text
 
 
-def _log_detail(x):
-    """Chi tiết kỹ thuật ra stderr (cửa sổ đen của chay_giao_dien.bat / khay.log), không lên trang: giờ + repr; x là lỗi đã ném
+def _log_detail(detail):
+    """Chi tiết kỹ thuật ra stderr (cửa sổ đen của chay_giao_dien.bat / khay.log), không lên trang: giờ + repr; detail là lỗi đã ném
     (có dấu vết) thì kèm traceback đầy đủ."""
-    print(f'[giao diện] {datetime.now():%Y-%m-%d %H:%M:%S} chi tiết lỗi: {x!r}', file=sys.stderr)
-    if isinstance(x, BaseException) and x.__traceback__ is not None:
-        traceback.print_exception(x, file=sys.stderr)
+    print(f'[giao diện] {datetime.now():%Y-%m-%d %H:%M:%S} chi tiết lỗi: {detail!r}', file=sys.stderr)
+    if isinstance(detail, BaseException) and detail.__traceback__ is not None:
+        traceback.print_exception(detail, file=sys.stderr)
 
 
-def _strip_technical_parens(s):
+def _strip_technical_parens(text):
     """Bỏ cụm trong ngoặc toàn chữ Anh kỹ thuật ("(HTTPSConnectionPool(host=…): Max retries …)") — ngoặc lồng nhau tính đủ."""
-    i = 0
-    while (i := s.find('(', i)) >= 0:
-        depth, j = 0, len(s) - 1
-        for k in range(i, len(s)):
-            depth += {'(': 1, ')': -1}.get(s[k], 0)
+    index = 0
+    while (index := text.find('(', index)) >= 0:
+        depth, end = 0, len(text) - 1
+        for pos in range(index, len(text)):
+            depth += {'(': 1, ')': -1}.get(text[pos], 0)
             if depth == 0:
-                j = k
+                end = pos
                 break
-        inside = s[i + 1:j]
+        inside = text[index + 1:end]
         if not _has_vietnamese(inside) and _TECHNICAL_RE.search(inside):
-            head = s[:i].rstrip()
-            s, i = head + s[j + 1:], len(head)
+            head = text[:index].rstrip()
+            text, index = head + text[end + 1:], len(head)
         else:
-            i += 1
-    return s
+            index += 1
+    return text
 
 
-def cau_chuoi(s):
+def cau_chuoi(message):
     """Câu lỗi (chuỗi) → câu hiện trên trang: bỏ ✗ đầu, lệnh dòng lệnh, [Errno …], ngoặc chữ Anh, tên lớp lỗi đầu câu;
     còn lại không có chữ tiếng Việt (chữ Anh của thư viện, tên cột / biến của KeyError…) → LOI_CHUNG."""
-    original = str(s or '').strip()
+    original = str(message or '').strip()
     if not original:
         return ''
-    s = original.removeprefix('✗').strip()
-    s = _COMMAND_RE.sub('nhờ quản trị xử lý', s)
-    s = _ERRNO.sub('', s)
-    s = _strip_technical_parens(s)
-    s = _PY_ERROR_RE.sub('', s, count=1).strip()
-    if not _has_vietnamese(_PATH_RE.sub('', s)):                       # câu cho người dùng luôn có chữ có dấu; còn lại là chữ Anh / tên biến của code
+    text = original.removeprefix('✗').strip()
+    text = _COMMAND_RE.sub('nhờ quản trị xử lý', text)
+    text = _ERRNO.sub('', text)
+    text = _strip_technical_parens(text)
+    text = _PY_ERROR_RE.sub('', text, count=1).strip()
+    if not _has_vietnamese(_PATH_RE.sub('', text)):                       # câu cho người dùng luôn có chữ có dấu; còn lại là chữ Anh / tên biến của code
         _log_detail(original)
         return LOI_CHUNG
-    if s != original.removeprefix('✗').strip():
+    if text != original.removeprefix('✗').strip():
         _log_detail(original)
-    return s
+    return text
 
 
-def cau_loi(e):
+def cau_loi(error):
     """Lỗi (exception, hoặc chuỗi) → câu tiếng Việt cho st.error / st.warning: lỗi file Windows (đang mở, không thấy),
     KeyError (lấy câu bên trong, không có nháy), SystemExit '✗ …' của script; còn lại qua cau_chuoi."""
-    if isinstance(e, str):
-        return cau_chuoi(e)
-    if isinstance(e, OSError):
-        if _has_vietnamese(_strip_file_names(e)):           # OSError script tự ném kèm câu tiếng Việt (không tính tên file: thư mục cài có dấu)
-            return cau_chuoi(str(e))
-        _log_detail(e)
-        name = Path(str(e.filename)).name if getattr(e, 'filename', None) else ''
-        if isinstance(e, PermissionError) or getattr(e, 'winerror', None) in (32, 33):
+    if isinstance(error, str):
+        return cau_chuoi(error)
+    if isinstance(error, OSError):
+        if _has_vietnamese(_strip_file_names(error)):           # OSError script tự ném kèm câu tiếng Việt (không tính tên file: thư mục cài có dấu)
+            return cau_chuoi(str(error))
+        _log_detail(error)
+        name = Path(str(error.filename)).name if getattr(error, 'filename', None) else ''
+        if isinstance(error, PermissionError) or getattr(error, 'winerror', None) in (32, 33):
             return f'{name + ": " if name else ""}file đang mở ở chương trình khác, đóng file rồi làm lại'
-        if isinstance(e, FileNotFoundError):
+        if isinstance(error, FileNotFoundError):
             return f'không thấy {name or "file"}'
         return f'lỗi đọc / ghi {name}' if name else 'lỗi đọc / ghi file hoặc mất kết nối mạng — thử lại'
-    if isinstance(e, KeyError) and e.args:
-        return cau_chuoi(str(e.args[0]))
-    return cau_chuoi(str(e))
+    if isinstance(error, KeyError) and error.args:
+        return cau_chuoi(str(error.args[0]))
+    return cau_chuoi(str(error))
 
 
-def dong_log(ln):
+def dong_log(line):
     """Dòng lỗi của log (tien_trinh.tom_tat_log) → câu hiện dưới khung lỗi của trang; dòng 'Traceback …' → None (bỏ)."""
-    s = (ln or '').strip()
-    if not s or s.startswith('Traceback'):
+    text = (line or '').strip()
+    if not text or text.startswith('Traceback'):
         return None
-    c = cau_chuoi(s)
-    return '✗ ' + c if s.startswith('✗') else c
+    message = cau_chuoi(text)
+    return '✗ ' + message if text.startswith('✗') else message
