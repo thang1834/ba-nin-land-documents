@@ -43,7 +43,7 @@ export function nhanCanhBaoTo(cau: string): string {
 /** Lỗi tờ máy chủ dựng (`loi` của tờ: khung "Tờ {tờ} ({bộ}): {lỗi đọc}") → khung theo ngôn ngữ đang chọn,
  *  tên bộ + câu lỗi đọc giữ nguyên; câu lạ hiện nguyên văn. */
 export function nhanLoiTo(cau: string): string {
-  const m = cau.match(/^Tờ (\S+) \((.+)\)\: ([\s\S]+)$/)
+  const m = cau.match(/^Tờ (\S+) \((.+)\): ([\s\S]+)$/)
   return m ? chu('bdo.loi_to', { to: m[1]!, bo: m[2]!, loi: m[3]! }) : cau
 }
 

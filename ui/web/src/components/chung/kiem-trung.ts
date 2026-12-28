@@ -8,7 +8,7 @@ import { reactive } from 'vue'
 import { chu, type KhoaChu } from '../../ngon-ngu'
 import type { LocationQueryRaw } from 'vue-router'
 import { tenTrang, type Trang } from '../../api/trang-thai'
-import { type MucTimTt, queryMo } from './tim-toan-cuc'
+import { type MucTimTt, nhanNhanTim, nhanPhuTim, queryMo } from './tim-toan-cuc'
 
 export const GIAN_KIEM_MS = 600
 export const GIAN_DAI_MS = 1500
@@ -57,7 +57,7 @@ export function nhomCanhBao(kq: KetQuaKiem | null, dsTrang: Trang[]): NhomCanhBa
     return { ma: n.ma, tieuDe: KHOA_NHOM[n.ma] ? tenNhom(n.ma) : (t ? tenTrang(t) : n.ma), conNua: n.con_nua, ds: n.ds.map(m => {
       const q = t && typeof m.dong !== 'number' ? queryMo(n.ma, m as MucTimTt) : null
       const khop = chu('trung.trung', { khop: m.khop.map(tenKhop).join(', ') })
-      return { nhan: m.nhan, phu: [m.phu, khop].filter(Boolean).join(' · '), ...(q ? { to: { path: t!.duong_dan, query: q } } : {}) }
+      return { nhan: nhanNhanTim(n.ma, m.nhan), phu: [nhanPhuTim(m.phu), khop].filter(Boolean).join(' · '), ...(q ? { to: { path: t!.duong_dan, query: q } } : {}) }
     }) }
   })
 }
