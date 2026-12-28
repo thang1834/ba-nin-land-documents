@@ -42,6 +42,7 @@ import { apDungPhieu, cauDeThua, type DongPhieu, tieuDePhieu } from '../componen
 import { docDienNhanh, GOI_Y_DIEN_NHANH, NUT_DIEN_NHANH } from '../components/nhap_don/dien-nhanh'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
+import { nhanGoiYTo, nhanLoaiDat } from '../components/nhap_don/nhan-mac-dinh'
 import { anhDonRust } from '../api/anh-don'
 import { anhDeGui } from '../components/chup/cat_anh/gui_anh'
 import { nhanCanhBaoAnhThe } from '../components/chup/chup'
@@ -386,10 +387,10 @@ function vaoOLoai(e: MouseEvent) {
   const khung = e.currentTarget as HTMLElement
   if (e.target === khung) khung.querySelector('input')?.focus()
 }
-const tenLoai = computed(() => Object.fromEntries(md.value?.loai_dat[f.mau] ?? []))
+const tenLoai = computed(() => Object.fromEntries((md.value?.loai_dat[f.mau] ?? []).map(([m, t]) => [m, nhanLoaiDat(m, t)])))
 const dsThon = computed(() => md.value?.dia_chi_thon ?? [])
 // mã loại đất: ô và thẻ chỉ ghi mã, tên loại đất là chữ phụ trong danh sách (người dùng 11/11/2026: "ko để dấu -")
-const dsLoai = computed<MucChon[]>(() => (md.value?.loai_dat[f.mau] ?? []).map(([m, t]) => ({ value: m, label: m, phu: t })))
+const dsLoai = computed<MucChon[]>(() => (md.value?.loai_dat[f.mau] ?? []).map(([m, t]) => ({ value: m, label: m, phu: nhanLoaiDat(m, t) })))
 const thonNgan = computed<MucChon[]>(() => dsThon.value.map(a => ({ value: a, label: a.split(',')[0]! })))
 const MAU_CHON = computed(() => mucMau(md.value?.mau ?? [], f.mau, !!sua.value))      // đang sửa đơn đã lưu: tab loại khác khóa
 
@@ -867,7 +868,7 @@ usePhimTrang(() => [
                 <template #label><span class="inline-flex items-center gap-1">{{ chu('nd.to_so') }}
                   <!-- :ui content h-auto: hộp tooltip của Nuxt UI cao cố định một dòng (h-6), câu nhiều dòng sẽ tràn ra ngoài -->
                   <UTooltip :content="{ side: 'top' }" :delay-duration="TRE_TOOLTIP_MS" :ui="{ content: 'h-auto items-start' }">
-                    <template #content><p class="nd-goi-y">{{ md.goi_y_to }}</p></template>
+                    <template #content><p class="nd-goi-y">{{ nhanGoiYTo(md.goi_y_to) }}</p></template>
                     <!-- tabindex -1: Chrome coi <svg> có trình nghe focus (của UTooltip) là điểm dừng Tab — Tab từ Thửa đất số phải vào thẳng ô Tờ -->
                     <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" tabindex="-1" :aria-label="NHAN_HOI_TO" />
                   </UTooltip>

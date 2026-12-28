@@ -11,6 +11,7 @@ import {
 } from './bo-cuc'
 import { COT_SAP, type CotSap, SO_DONG_THEM_MAX, soDongThem, type taoDon } from './don'
 import { chu, type KhoaChu } from '../../ngon-ngu'
+import { nhanGoiYTo, nhanLoaiDat } from './nhan-mac-dinh'
 
 type Don = ReturnType<typeof taoDon>
 
@@ -39,11 +40,11 @@ export function useLuoiThua(d: Pick<Don, 'f' | 'md' | 'phanLoai' | 'themDong' | 
   const { f, md, phanLoai, themDong, chenDong, xoaDong, dienDiaChiDong, sapBang } = d
 
   // ---- cột theo thứ tự đã nhớ, kéo tiêu đề để đổi chỗ (bo-cuc.ts); độ rộng theo % để lưới co theo khung
-  const goiYLoai = computed(() => chu('nd.ma_loai_dat') + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} (${t})`).join(', '))
+  const goiYLoai = computed(() => chu('nd.ma_loai_dat') + (md.value?.loai_dat.nnN ?? []).map(([m, t]) => `${m} (${nhanLoaiDat(m, t)})`).join(', '))
   const cotThua = computed(() => {
     const dn: Record<KhoaCotThua, { nhan: string; goi_y: string; rong: string }> = {
       thua: { nhan: chu('nd.cot_thua'), goi_y: chu('nd.cot_thua_goi_y'), rong: 'var(--gtdd-khoang-9-phan-tram)' },
-      to: { nhan: chu('nd.cot_to'), goi_y: `${chu('nd.cot_to_goi_y')}\n${md.value?.goi_y_to ?? ''}`, rong: 'var(--gtdd-khoang-7-5-phan-tram)' },
+      to: { nhan: chu('nd.cot_to'), goi_y: `${chu('nd.cot_to_goi_y')}\n${nhanGoiYTo(md.value?.goi_y_to ?? '')}`, rong: 'var(--gtdd-khoang-7-5-phan-tram)' },
       // 27/11/2026 (người dùng: bỏ chữ xám dưới lưới): ý nghĩa cột PL và câu địa bàn chưa có Bước 1 chỉ còn ở tooltip tiêu đề cột này
       pl: { nhan: chu('nd.cot_pl'), goi_y: phanLoai.co_buoc1 ? chu(CAU_PHAN_LOAI) : `${chu(CAU_PHAN_LOAI)}\n${phanLoai.loi || chu(CAU_CHUA_BUOC1)}`, rong: '26px' },
       dia_chi: { nhan: chu('nd.cot_dia_chi'), goi_y: chu('nd.cot_dia_chi_goi_y'), rong: 'var(--gtdd-khoang-17-phan-tram)' },
