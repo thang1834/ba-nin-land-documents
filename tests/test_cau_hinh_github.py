@@ -371,3 +371,30 @@ def test_cap_nhat_branch_chi_pr_da_xanh():
     for chot in ("NHAN_PARKED", "'parked'", "checks.listForRef",
                  "Kiểm nhanh phần thay đổi", "cong.conclusion !== 'success'"):
         assert chot in wf, chot
+
+
+def test_deslop_chi_chay_tuan_va_tay_khong_chan_pr():
+    # #1672 (Walter 28/12/2026): deslop-please weekly không chặn PR,
+    # ghim version + sha256, ignore 2 rule false positive đã đo,
+    # baseline 3 gốc, SARIF artifact.
+    cfg = _doc(".github/workflows/deslop.yml")
+    assert set(_kich_hoat(cfg)) == {"schedule", "workflow_dispatch"}
+    assert cfg["permissions"]["contents"] == "read"
+    assert cfg["env"]["DESLOP_VERSION"] == "0.3.0"
+    assert re.fullmatch(r"[0-9a-f]{64}", cfg["env"]["DESLOP_SHA256"])
+    job = cfg["jobs"]["quet"]
+    goc = {(m["ten"], m["goc"], m["ngon_ngu"], m["baseline"])
+           for m in job["strategy"]["matrix"]["include"]}
+    assert goc == {
+        ("rust", "rust", "rust", "ci/deslop/rust.allow"),
+        ("python", ".", "python", "ci/deslop/python.allow"),
+        ("ui-web", "ui/web", "typescript", "ci/deslop/ui-web.allow"),
+    }
+    for *_, baseline in goc:
+        assert (ROOT / baseline).is_file(), baseline
+    wf = (ROOT / ".github/workflows/deslop.yml").read_text(encoding="utf-8")
+    for chot in ("--ignore wide-directory,time-in-test", "--allow",
+                 "--sarif", "sha256sum -c", "upload-artifact"):
+        assert chot in wf, chot
+    agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+    assert "deslop-please" in agents and "ci/deslop/" in agents
