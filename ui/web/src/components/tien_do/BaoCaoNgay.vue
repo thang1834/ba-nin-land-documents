@@ -276,7 +276,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
         <div v-else-if="tt.tom_tat && (tt.tom_tat.bo_qua.length || tt.tom_tat.canh_bao.length || tt.tom_tat.khong_tinh_thu.length
           || tt.tom_tat.cong_thuc_loi.length)" class="flex flex-col gap-2">
           <p v-if="tt.tom_tat.bo_qua.length" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('bcn.giu_nguyen', { ds: tt.tom_tat.bo_qua.join(', ') }) }}</p>
-          <UAlert v-for="(c, i) in tt.tom_tat.canh_bao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />
+          <UAlert v-for="(c, i) in tt.tom_tat.canh_bao" :key="`cb${i}`" color="warning" variant="subtle" :description="nhanCauBaoCaoNgay(c)" />
           <UAlert v-if="tt.tom_tat.khong_tinh_thu.length" color="warning" variant="subtle"
                   :description="chu('bcn.khong_tinh_thu', { ds: tt.tom_tat.khong_tinh_thu.join('; ') })" />
           <UAlert v-if="tt.tom_tat.cong_thuc_loi.length" color="error" variant="subtle"

@@ -13,11 +13,11 @@ ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
    chắc chắn còn chặn tới T. Giao dịch đếm có lock_timeout (COUNT_LOCK_TIMEOUT); quá hạn / bể hết chỗ / không tới được CSDL → 503 (có CORS như
    429) — không cho qua mà không đếm. Dòng đã ra khỏi cửa sổ dọn thỉnh thoảng (mỗi CLEANUP_INTERVAL_SECONDS giây một lần mỗi tiến trình — don).
 3. Cỡ thân: Content-Length vượt trần → 413 `qua_lon` trước khi đọc thân; thân không có Content-Length (chunked) thì đếm khi đọc, vượt
-   trần cũng trả 413. Trần TRAN_THAN (= tuyến lớn nhất, nhap.py) khi có header Authorization; không có thì TRAN_KHONG_DANG_NHAP — tuyến
+   trần cũng trả 413. Trần theo tuyến (body_limit): có header Authorization/cookie thì BODY_LIMIT 64 MB, riêng hai tuyến thân thô 300 MB giữ TRAN_THAN; không có thì TRAN_KHONG_DANG_NHAP — tuyến
    không đăng nhập chỉ nhận JSON nhỏ (đăng nhập), mà FastAPI đọc hết thân TRƯỚC khi kiểm phiên. Mỗi tuyến tải lên vẫn giữ trần riêng.
    Caddy chặn thêm một lớp (request_body trong cai_dat.sh). Header Authorization/cookie giả vẫn nâng được trần (chưa xác thực ở lớp này —
    #1029) nên thân lớn hơn TRAN_KHONG_DANG_NHAP phải giữ một trong SO_THAN_LON chỗ đồng thời, hết chỗ → 503 `qua_tai` + Retry-After:
-   kẻ tấn công không mở được vô hạn thân 300 MB vào RAM cùng lúc, tuyến thường không bị ảnh hưởng.
+   kẻ tấn công không mở được vô hạn thân lớn vào RAM cùng lúc, tuyến thường không bị ảnh hưởng.
 4. Header: mọi trả lời có X-Content-Type-Options: nosniff + Referrer-Policy + COOP + CORP (kể cả lỗi lớp này tự trả 413/429/503);
    trả lời JSON của API chưa tự đặt Cache-Control thì gắn no-store (#1034 — dữ liệu phiên không nằm lại bộ nhớ đệm trung gian/trình duyệt);
    trả lời HTML chưa tự đặt CSP thì gắn CSP_WEB +
@@ -57,7 +57,22 @@ logger = logging.getLogger('trung_tam')
 
 TIN_PROXY = frozenset({'127.0.0.1', '::1'})
 TRAN_THAN = 300 * 1024 * 1024                 # = trung_tam/routers/nhap.py CO_TEP_TOI_DA (tuyến tải lên lớn nhất)
+BODY_LIMIT = 64 * 1024 * 1024                 # #1029: trần thân tuyến thường có phiên — JSON/form lớn nhất hợp lệ là 64 MB
+                                              # (TRAN_DAY_LEN cửa Rust; tệp thô 60 MB, ảnh 25 MB); chỉ hai tuyến thô dưới đây giữ 300 MB
 TRAN_KHONG_DANG_NHAP = 1024 * 1024
+
+
+def body_limit(method, path, has_session):
+    """Trần thân theo tuyến (#1029): không phiên 1 MB; có phiên 64 MB, trừ hai tuyến thân thô stream ra đĩa giữ 300 MB
+    (PUT tệp kho nhap/tep, PUT ZIP hồ sơ quét) — header Authorization/cookie giả không còn nâng mọi tuyến JSON lên 300 MB."""
+    if not has_session:
+        return TRAN_KHONG_DANG_NHAP
+    if method == 'PUT' and (path.startswith('/api/v1/nhap/tep/') and '/' not in path[len('/api/v1/nhap/tep/'):]
+                            or path.startswith('/api/v1/dia-ban/') and path.endswith('/ho-so-quet/zip')):
+        return TRAN_THAN
+    return BODY_LIMIT
+
+
 SO_THAN_LON = 6                              # thân > TRAN_KHONG_DANG_NHAP đồng thời tối đa (#1029); quá → 503 qua_tai
 SO_LAN, CUA_SO_GIAY = 10, 60
 RATE_LIMITED_ROUTES = frozenset({('POST', '/api/v1/dang-nhap/google'), ('POST', '/api/v1/dang-nhap/ma-ghep')})
@@ -266,7 +281,7 @@ class LopBaoMat:
                                        [(b'retry-after', str(seconds).encode())])
 
         has_cookie = cookie_cua(headers) is not None
-        limit = TRAN_THAN if 'authorization' in headers or has_cookie else TRAN_KHONG_DANG_NHAP
+        limit = body_limit(scope['method'], path, 'authorization' in headers or has_cookie)
         clear_cookie = (scope['method'], path) == LOGOUT_ROUTE and has_cookie and cung_nguon(headers)
         length = headers.get('content-length')
         if length is not None and length.strip().isdigit() and int(length) > limit:

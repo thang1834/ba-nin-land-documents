@@ -473,3 +473,25 @@ def test_filename_quote_va_nosniff_csp_tep_inline_1033():
     assert 'crate::tep::dau_ten_file(&ten, "attachment")' in rs
     rs2 = (GOC / 'rust' / 'crates' / 'may_chu' / 'src' / 'tuyen_ghi' / 'bao_cao_ngay.rs').read_text('utf-8')
     assert "filename*=UTF-8''BAO_CAO_CONG_VIEC.xlsx" in rs2
+
+
+def test_tran_than_theo_tuyen_ha_300_xuong_64_hai_ban():
+    # #1029: header Authorization/cookie giả trước đây nâng MỌI tuyến lên 300 MB.
+    # Nay tuyến thường có phiên trần 64 MB (= thân JSON/form hợp lệ lớn nhất:
+    # TRAN_DAY_LEN cửa Rust, tệp thô 60 MB, ảnh 25 MB); chỉ hai tuyến thân thô
+    # stream ra đĩa giữ 300 MB; không phiên vẫn 1 MB. Hai bản Python/Rust khớp.
+    from trung_tam import bao_mat as BM
+    assert BM.BODY_LIMIT == 64 * 1024 * 1024
+    assert BM.body_limit('POST', '/api/v1/don', True) == BM.BODY_LIMIT
+    assert BM.body_limit('PUT', '/api/v1/nhap/dia-ban/9/ban-do/to', True) == BM.BODY_LIMIT
+    assert BM.body_limit('PUT', '/api/v1/nhap/tep/' + 'a' * 64, True) == BM.TRAN_THAN
+    assert BM.body_limit('PUT', '/api/v1/dia-ban/9/ho-so-quet/zip', True) == BM.TRAN_THAN
+    # sai phương thức / thêm đoạn đường dẫn thì không được trần 300 MB
+    assert BM.body_limit('POST', '/api/v1/nhap/tep/' + 'a' * 64, True) == BM.BODY_LIMIT
+    assert BM.body_limit('PUT', '/api/v1/nhap/tep/a/b', True) == BM.BODY_LIMIT
+    assert BM.body_limit('PUT', '/api/v1/nhap/tep/' + 'a' * 64, False) == BM.TRAN_KHONG_DANG_NHAP
+    than_lon_rs = (GOC / 'rust/crates/may_chu/src/than_lon.rs').read_text(encoding='utf-8')
+    assert 'const BODY_LIMIT: u64 = 64 * 1024 * 1024;' in than_lon_rs
+    assert 'pub fn body_limit(method: &Method, path: &str, has_session: bool) -> u64' in than_lon_rs
+    chuyen_tiep_rs = (GOC / 'rust/crates/may_chu/src/chuyen_tiep.rs').read_text(encoding='utf-8')
+    assert 'crate::than_lon::body_limit(&dau.method, dau.uri.path(), co_dang_nhap)' in chuyen_tiep_rs
