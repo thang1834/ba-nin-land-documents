@@ -1,4 +1,4 @@
-// Câu + lý do hộp hàng loạt / đẩy Drive của thẻ thửa máy chủ trả theo ngôn ngữ (#1046 đợt 82).
+// Câu + lý do hộp hàng loạt / đẩy Drive của thẻ thửa máy chủ trả theo ngôn ngữ (#1046 đợt 82, 88).
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import { nhanInLai, nhanTrangThaiDon } from './ban-do/nhan-trang-thai'
 
@@ -75,5 +75,18 @@ export function nhanCauDayDrive(v: string | null | undefined): string {
   if (m) return chu('tt.db_da_khop', { file: m[1] })
   m = v.match(/^Đã đẩy (\d+) ô lên sheet (.+) và kiểm chứng đạt\.$/)
   if (m) return chu('tt.db_da_day', { n: dinhDangSo(Number(m[1])), file: m[2] })
+  return v
+}
+
+/** Câu kết quả lưu thẻ thửa / đồng bộ tự động máy chủ trả (#1046 đợt 88); mã thửa giữ nguyên, số theo ngôn ngữ. */
+export function nhanCauTheThua(v: string | null | undefined): string {
+  if (!v) return ''
+  let m = v.match(/^Đã lưu trạng thái đơn thửa (.+)$/)
+  if (m) return chu('tt.tb_da_luu_trang_thai', { ma: m[1] })
+  m = v.match(/^Đã lưu thửa (.+)$/)
+  if (m) return chu('tt.tb_da_luu_thua', { ma: m[1] })
+  m = v.match(/^Kéo (\d+) thửa từ sheet về, đẩy (\d+) ô lên sheet(?:, (\d+) ô xung đột giữ giá trị trên web)?\.$/)
+  if (m) return chu('tt.tb_keo_day', { keo: dinhDangSo(Number(m[1])), day: dinhDangSo(Number(m[2])) })
+    + (m[3] ? chu('tt.tb_keo_xung_dot', { n: dinhDangSo(Number(m[3])) }) : '') + '.'
   return v
 }
