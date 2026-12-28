@@ -375,7 +375,7 @@ def check_gates(root, env=None, state=None, today=None):
                         f"khai gd5_hoan_tat=true nhưng chi tiết gd5 còn thiếu {len(gd5_missing)}/{len(GD5_TASKS)} phần — khai mâu thuẫn, không báo đạt",
                         "; ".join(gd5_missing)))
     elif gd5 is None and declared.get("gd5_hoan_tat") is True:
-        out.append(_gate("1074", "dat", "đã khai GĐ5 hoàn tất (khai cũ gd5_hoan_tat; nên chuyển sang khai chi tiết gd.*)"))
+        out.append(_gate("1074", "dat", "đã khai GĐ5 hoàn tất (khai cũ gd5_hoan_tat; nên chuyển sang khai chi tiết gd5.*)"))
     else:
         done = len(GD5_TASKS) - len(gd5_missing) if gd5 is not None else 0
         out.append(_gate("1074", "cho_nguoi",
