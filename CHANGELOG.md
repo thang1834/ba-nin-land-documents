@@ -18,6 +18,9 @@ theo năm/khoảng ngày nếu chưa có version) và để lại mục lục li
 22/12/2026 và Đợt 19 chuyển nguyên văn sang đầu
 [docs/changelog/2026.md](docs/changelog/2026.md). Không xóa lịch sử, chỉ chuyển chỗ.
 
+Từ 28/12/2026, PR mới ghi mảnh ở `changelog.d/` (xem `changelog.d/README.md`);
+mục `Unreleased` dưới đây chỉ cập nhật khi gom mảnh lúc chốt đợt/deploy.
+
 ## [Unreleased]
 
 - I18n đợt 87 (#1046, 28/12/2026): câu kết quả lưu/thêm/xóa dòng và khôi phục lịch sử (ô/dòng/cả lượt) ở Rà soát OCR máy chủ trả nay hiện theo ngôn ngữ qua 17 khóa `rs.tb_*` vi/en + helper `nhanThongBaoRaSoat` — mã dòng giữ nguyên, số định dạng theo ngôn ngữ, câu lạ nguyên văn, vi nguyên văn cũ. Không đổi API/DB.
