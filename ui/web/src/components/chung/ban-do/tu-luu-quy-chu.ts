@@ -9,6 +9,7 @@ import { LoiApi } from '../../../api/client'
 import { thongBao } from '../../../api/thong-bao'
 import { chu, type KhoaChu } from '../../../ngon-ngu'
 import type { ThuocTinh } from './ban-do-leaflet'
+import { nhanCauTheThua } from '../nhan-the-thua'
 
 export interface GhiNen { cho: number; dang: string; loi: string; xong_luc: string }
 export interface O { chu: string; ghi_chu: string }
@@ -26,7 +27,7 @@ export const KHOA_IN_LAI: Record<string, KhoaChu> = { 'đã in': 'tt.in_da_in', 
 const cauXungDot = (x: { cot: string; ly_do: string; hien_tai?: string }): string =>
   chu('tt.khong_luu', { cot: x.cot, ly_do: x.ly_do, hien: x.hien_tai !== undefined ? chu('tt.khong_luu_hien', { hien_tai: x.hien_tai }) : '' })
 /** File sheet TDP (nút "Mở Google Sheets"); TDP chưa ánh xạ → ten_file/url null. */
-export interface SheetDrive { tdp: string; ten_file: string | null; url: string | null }
+export interface SheetDrive { tdp: string; ten_file: string | null; url: string | null; quyen: 'xem' | 'sua'; sua_duoc: boolean }
 /** Diff/kết quả đẩy trạng thái đơn lên sheet Drive (D2): 'thu' xem diff, 'ghi' theo ma_ke_hoach. */
 export interface KetQuaDongBo {
   tdp: string; ten_file?: string; se_ghi: number; giong_nhau: number; bo_qua: number; xung_dot: number
@@ -115,7 +116,7 @@ export function useTuLuuQuyChu(khoa: () => string, daLuu: (ma: string, p: ThuocT
       the.value = kq.the
       napO(gui, kq.the.o)
       canhBao.value = kq.xung_dot.map(cauXungDot)
-      if (kq.cau) thongBao(kq.cau, kq.xung_dot.length ? 'error' : 'success')
+      if (kq.cau) thongBao(nhanCauTheThua(kq.cau), kq.xung_dot.length ? 'error' : 'success')
     } catch (e) {
       if (khoa() !== k) return
       if (e instanceof LoiApi && e.ma === 'du_lieu_doi' && e.than.the) {       // tab / máy khác vừa sửa cùng ô: nạp giá trị mới
@@ -156,7 +157,7 @@ const O_DON_KHOA = ['trang_thai', 'in_lai', 'ghi_chu_don'] as const
         in_lai: oDon.value.in_lai === gui.in_lai ? moi.in_lai : oDon.value.in_lai,
         ghi_chu_don: oDon.value.ghi_chu_don === gui.ghi_chu_don ? moi.ghi_chu_don : oDon.value.ghi_chu_don }
       canhBao.value = kq.xung_dot.map(cauXungDot)
-      if (kq.cau) thongBao(kq.cau, kq.xung_dot.length ? 'error' : 'success')
+      if (kq.cau) thongBao(nhanCauTheThua(kq.cau), kq.xung_dot.length ? 'error' : 'success')
     } catch (e) {
       if (khoa() !== k) return
       if (e instanceof LoiApi && e.ma === 'du_lieu_doi' && e.than.the) {
