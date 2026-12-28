@@ -9,7 +9,7 @@ import { chu, dinhDangSo } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
-import type { NhomThon } from './nguon'
+import { nhanNhomThon, type NhomThon } from './nguon'
 
 const props = defineProps<{ nhom: NhomThon[]; theo: string; chon: string; dangTai?: boolean }>()
 const emit = defineEmits<{ chon: [string]; thieu: [string] }>()
@@ -18,7 +18,7 @@ type Dong = NhomThon & { xong: string }
 const nghin = (n: number) => dinhDangSo(n)
 const dong = computed<Dong[]>(() => props.nhom.map(n => ({ ...n, xong: n.tong ? `${Math.round(((n.tong - n.thieu) / n.tong) * 1000) / 10}%` : '—' })))
 const cot = computed<Cot<Dong>[]>(() => [
-  { khoa: 'ten', nhan: props.theo === 'thon_cu' ? chu('tht.thon_cu') : chuThon(capXaDangChon()),
+  { khoa: 'ten', giaTri: d => nhanNhomThon(d.ten), nhan: props.theo === 'thon_cu' ? chu('tht.thon_cu') : chuThon(capXaDangChon()),
     goiY: props.theo === 'thon_cu' ? chu('tht.goi_y_thon_cu')
       : chu('tht.goi_y_thon', { thon: chuThonNho(capXaDangChon()) }) },
   { khoa: 'tong', nhan: chu('tht.so_thua'), so: true, giaTri: d => d.tong },
@@ -39,7 +39,7 @@ const cot = computed<Cot<Dong>[]>(() => [
     <template #o-don="{ dong: d }">{{ nghin(d.don) }}</template>
     <template #o-thieu="{ dong: d }">
       <UButton v-if="d.thieu" :label="nghin(d.thieu)" color="primary" variant="link" size="xs" class="p-0 font-semibold underline"
-               :aria-label="chu('tht.aria_xem_thieu', { so: d.thieu, ten: d.ten })" @click.stop="emit('thieu', d.ten)" />
+               :aria-label="chu('tht.aria_xem_thieu', { so: d.thieu, ten: nhanNhomThon(d.ten) })" @click.stop="emit('thieu', d.ten)" />
       <span v-else>0</span>
     </template>
   </BangDuLieu>

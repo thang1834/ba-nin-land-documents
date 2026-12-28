@@ -480,6 +480,9 @@ const CHU_VI = {
   'tht.goi_y_thieu': 'Chưa nộp hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ — bấm số để xem các thửa',
   'tht.xong': 'Xong',
   'tht.aria_xem_thieu': 'Xem {so} thửa còn thiếu của {ten}',
+  // tên nhóm thửa không về thôn nào máy chủ dựng (theo_doi_thon.chua_gan — #1046 đợt 115); tên thôn thật giữ nguyên
+  'tht.chua_gan_thon': 'Chưa gán thôn', 'tht.chua_gan_tdp': 'Chưa gán TDP',
+  'tht.chua_gan_thon_tdp': 'Chưa gán thôn / TDP', 'tht.chua_gan_thon_cu': 'Chưa gán thôn cũ',
   // hộp Xem hồ sơ (components/so_theo_doi/XemHoSo.vue — #1046); mã hồ sơ/phiên/tên file/số liệu giữ nguyên, chỉ nhãn/câu chờ/lỗi qua khóa
   'xhs.loi_doc': 'Không đọc được hồ sơ — thử lại.',
   'xhs.tieu_de': 'Hồ sơ {ma}',
@@ -4274,6 +4277,8 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tht.goi_y_thieu': 'No GCN/GT record and no land registration form yet — click the number to view the parcels',
   'tht.xong': 'Done',
   'tht.aria_xem_thieu': 'View {so} missing parcels of {ten}',
+  'tht.chua_gan_thon': 'No village assigned', 'tht.chua_gan_tdp': 'No residential group assigned',
+  'tht.chua_gan_thon_tdp': 'No village / residential group assigned', 'tht.chua_gan_thon_cu': 'No old village assigned',
   'xhs.loi_doc': 'Could not read the record — try again.',
   'xhs.tieu_de': 'Record {ma}',
   'xhs.tieu_de_mac_dinh': 'View record',
