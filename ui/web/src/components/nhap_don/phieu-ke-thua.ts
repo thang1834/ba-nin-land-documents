@@ -120,6 +120,14 @@ export const nghiNgo = (d: DongPhieu, goc: DongPhieu | undefined, o: 'to' | 'thu
 
 export const cauKhoaMauPhieu = () => chu('pkt.khoa_mau')
 
+/** Cảnh báo đọc phiếu máy chủ/máy thợ dựng (`canh_bao` của doc_phieu — core/phieu_ke_thua.py + tho/phieu.rs, đúng 2 mẫu)
+ *  → câu theo ngôn ngữ đang chọn; câu lạ hiện nguyên văn. */
+export function nhanCanhBaoPhieu(cau: string): string {
+  if (cau.startsWith('Đọc bằng RapidOCR; các ô không chắc chưa nhờ được model OCR')) return chu('pkt.cb_rapidocr')
+  if (cau.startsWith('Không thấy dòng nào có Tờ / Thửa')) return chu('pkt.cb_khong_dong')
+  return cau
+}
+
 /** Phần form mà áp dụng phiếu đụng tới (taoDon của don.ts). */
 export interface FormPhieu {
   f: { mau: MaMau; to: string; thua: string; bang: DongThua[] }

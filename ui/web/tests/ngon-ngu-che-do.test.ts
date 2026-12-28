@@ -19,6 +19,7 @@ import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_th
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
+import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1086,6 +1087,17 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Attached documents: the page has only three rows — not loaded into the form: "Sổ hộ khẩu".',
       'Code with suffix "(2)" (application number 2 for the same first parcel) — the page cannot keep this suffix yet, so Save changes will be refused for clashing with the first application code; edit this application on the phone.'])
     expect(nhanCanhBaoDon('cảnh báo mới')).toBe('cảnh báo mới')
+  it('cảnh báo đọc phiếu kê thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 95)', () => {
+    datNgonNgu('vi')
+    const cau = ['Đọc bằng RapidOCR; các ô không chắc chưa nhờ được model OCR (chưa cấu hình hoặc không trả lời) — soát kỹ các ô tô vàng với phiếu.',
+      'Không thấy dòng nào có Tờ / Thửa — chụp lại thẳng, rõ, đủ cả bảng (cả dòng tiêu đề cột).']
+    expect(cau.map(nhanCanhBaoPhieu)).toEqual(cau)
+    expect(nhanCanhBaoPhieu('cảnh báo mới')).toBe('cảnh báo mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanCanhBaoPhieu)).toEqual([
+      'Read with RapidOCR; uncertain cells could not be sent to the OCR model (not configured or not responding) — check the yellow cells carefully against the sheet.',
+      'No row with sheet / parcel found — retake the photo straight, clear, showing the whole table (including the column header row).'])
+    expect(nhanCanhBaoPhieu('cảnh báo mới')).toBe('cảnh báo mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

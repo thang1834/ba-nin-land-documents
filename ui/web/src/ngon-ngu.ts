@@ -1691,6 +1691,8 @@ const CHU_VI = {
   'pkt.da_them': 'Đã thêm {so} thửa vào bảng các thửa',
   'pkt.bo_trung': 'bỏ {so} thửa đã có trong bảng',
   'pkt.doi_mau': 'đơn chuyển sang Nông nghiệp nhiều thửa',
+  'pkt.cb_rapidocr': 'Đọc bằng RapidOCR; các ô không chắc chưa nhờ được model OCR (chưa cấu hình hoặc không trả lời) — soát kỹ các ô tô vàng với phiếu.',
+  'pkt.cb_khong_dong': 'Không thấy dòng nào có Tờ / Thửa — chụp lại thẳng, rõ, đủ cả bảng (cả dòng tiêu đề cột).',
   // hộp Đưa hồ sơ quét lên Chạy bước OCR (components/may_tho/DuaHoSoQuet.vue + cauTienDo ở may-tho.ts; tên file/đơn vị, lý do bỏ qua của máy chủ giữ nguyên)
   'dhq.nut_mo': 'Đưa thư mục hồ sơ lên',
   'dhq.tieu_de': 'Đưa hồ sơ quét lên',
@@ -5212,6 +5214,8 @@ const CHU_EN: Record<KhoaChu, string> = {
   'pkt.da_them': 'Added {so} parcels to the parcel table',
   'pkt.bo_trung': 'skipped {so} parcels already in the table',
   'pkt.doi_mau': 'form switched to multi-parcel agriculture',
+  'pkt.cb_rapidocr': 'Read with RapidOCR; uncertain cells could not be sent to the OCR model (not configured or not responding) — check the yellow cells carefully against the sheet.',
+  'pkt.cb_khong_dong': 'No row with sheet / parcel found — retake the photo straight, clear, showing the whole table (including the column header row).',
   'dhq.nut_mo': 'Upload a record folder',
   'dhq.tieu_de': 'Upload scanned records',
   'dhq.mo_ta': 'Choose a unit folder, individual PDF / image files, or a ZIP file.',
