@@ -124,7 +124,7 @@ python -X utf8 -m pytest tests/ -q
 cd ui/web && npm ci && npm run check
 ```
 
-5371 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
+5372 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
 
 - Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU`; không có thì tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7).
 - Lớp `ui/core/` test thuần Python; thêm / bỏ test thì ghi số thay đổi trong mảnh `changelog.d/` của PR, số ở trên cập nhật một lần lúc gom mảnh (`scripts/ci/gom_changelog.py`).

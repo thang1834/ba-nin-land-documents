@@ -32,24 +32,33 @@ def kiem_manh(p: Path) -> str:
 def gom(root: Path, so_test: int | None = None) -> list[str]:
     manh = cac_manh(root / 'changelog.d')
     muc = [kiem_manh(p) for p in manh]
+    # Validate + tính nội dung mới của cả CHANGELOG lẫn README trước khi
+    # ghi/xoá bất cứ file nào: README thiếu dòng số test thì mảnh phải còn
+    # nguyên và CHANGELOG chưa đổi, không mất mảnh giữa chừng (Codex P2 #1689).
+    changelog_moi: tuple[Path, str] | None = None
     if muc:
         changelog = root / 'CHANGELOG.md'
         text = changelog.read_text(encoding='utf-8')
         dau = '## [Unreleased]\n'
         if dau not in text:
             raise ValueError('CHANGELOG.md không có mục ## [Unreleased]')
-        text = text.replace(dau, dau + '\n' + '\n'.join(muc) + '\n', 1)
-        changelog.write_text(text, encoding='utf-8')
-        for p in manh:
-            p.unlink()
+        changelog_moi = (changelog,
+                         text.replace(dau, dau + '\n' + '\n'.join(muc) + '\n', 1))
+    readme_moi: tuple[Path, str] | None = None
     if so_test is not None:
         readme = root / 'README.md'
-        text = readme.read_text(encoding='utf-8')
         text, n = re.subn(r'^\d[\d .]* test, chỉ dữ liệu giả',
-                          f'{so_test} test, chỉ dữ liệu giả', text, count=1, flags=re.M)
+                          f'{so_test} test, chỉ dữ liệu giả',
+                          readme.read_text(encoding='utf-8'), count=1, flags=re.M)
         if n != 1:
             raise ValueError('README.md không còn dòng "<N> test, chỉ dữ liệu giả"')
-        readme.write_text(text, encoding='utf-8')
+        readme_moi = (readme, text)
+    if changelog_moi is not None:
+        changelog_moi[0].write_text(changelog_moi[1], encoding='utf-8')
+    if readme_moi is not None:
+        readme_moi[0].write_text(readme_moi[1], encoding='utf-8')
+    for p in manh:
+        p.unlink()
     return [p.name for p in manh]
 
 

@@ -40,6 +40,24 @@ def test_gom_khong_manh_thi_khong_doi_changelog(tmp_path):
     assert (root / 'CHANGELOG.md').read_text(encoding='utf-8') == truoc
 
 
+def test_readme_thieu_dong_so_test_thi_khong_mat_manh(tmp_path):
+    """Codex P2 #1689: validate README trước khi ghi CHANGELOG/xoá mảnh."""
+    root = _kho_gia(tmp_path, {'1674-changelog-d.md': '- Mảnh mới (#1674).\n'})
+    (root / 'README.md').write_text('không còn dòng số test\n', encoding='utf-8')
+    changelog_truoc = (root / 'CHANGELOG.md').read_text(encoding='utf-8')
+    with pytest.raises(ValueError, match='README'):
+        gom_changelog.gom(root, so_test=5400)
+    assert (root / 'changelog.d' / '1674-changelog-d.md').exists()
+    assert (root / 'CHANGELOG.md').read_text(encoding='utf-8') == changelog_truoc
+    # Ngược lại: CHANGELOG thiếu Unreleased thì README cũng chưa bị ghi.
+    (root / 'README.md').write_text('5367 test, chỉ dữ liệu giả\n', encoding='utf-8')
+    (root / 'CHANGELOG.md').write_text('# Changelog\n', encoding='utf-8')
+    with pytest.raises(ValueError, match='Unreleased'):
+        gom_changelog.gom(root, so_test=5400)
+    assert (root / 'README.md').read_text(encoding='utf-8').startswith('5367 test')
+    assert (root / 'changelog.d' / '1674-changelog-d.md').exists()
+
+
 def test_gom_cap_nhat_so_test_readme_va_manh_sai_bi_chan(tmp_path):
     root = _kho_gia(tmp_path, {})
     gom_changelog.gom(root, so_test=5400)
