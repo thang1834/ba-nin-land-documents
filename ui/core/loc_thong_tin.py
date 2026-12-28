@@ -22,40 +22,40 @@ import loi_rust
 PHIEN_BAN = 1
 
 
-def kd(s):
+def kd(text):
     """Bỏ dấu + IN HOA, GIỮ NGUYÊN ĐỘ DÀI (mỗi ký tự ra đúng một ký tự): vị trí khớp trên chuỗi này dùng được cho chuỗi gốc."""
-    out = []
-    for char in s:
+    chars = []
+    for char in text:
         if char in 'Đđ':
-            out.append('D')
+            chars.append('D')
             continue
         base = unicodedata.normalize('NFD', char)[0]
         if unicodedata.category(base) == 'Mn':
-            out.append('*')
+            chars.append('*')
             continue
         upper = base.upper()
-        out.append(upper if len(upper) == 1 else base)
-    return ''.join(out)
+        chars.append(upper if len(upper) == 1 else base)
+    return ''.join(chars)
 
 
 def _number_text(text):
-    """Số diện tích trong s -> dạng nhập được vào ô (chấm thập phân, không dấu nghìn): '3573,2' -> '3573.2',
+    """Số diện tích trong text -> dạng nhập được vào ô (chấm thập phân, không dấu nghìn): '3573,2' -> '3573.2',
     '1.410' -> '1410', '5,974.3' -> '5974.3'. Không có số -> None."""
     match = re.search(r'\d[\d.,]*', text or '')
     if not match:
         return None
     number = match.group(0).rstrip('.,')
-    sep_count = number.count('.') + number.count(',')
+    separator_count = number.count('.') + number.count(',')
     if '.' in number and ',' in number:
-        sep_index = max(number.rfind('.'), number.rfind(','))
-        number = re.sub(r'[.,]', '', number[:sep_index]) + '.' + number[sep_index + 1:]
-    elif sep_count == 1:
-        sep_index = max(number.find('.'), number.find(','))
-        if len(number) - sep_index - 1 == 3 and sep_index <= 3 and number[0] != '0':      # 1.410 = một nghìn bốn trăm mười
-            number = number[:sep_index] + number[sep_index + 1:]
+        separator_index = max(number.rfind('.'), number.rfind(','))
+        number = re.sub(r'[.,]', '', number[:separator_index]) + '.' + number[separator_index + 1:]
+    elif separator_count == 1:
+        separator_index = max(number.find('.'), number.find(','))
+        if len(number) - separator_index - 1 == 3 and separator_index <= 3 and number[0] != '0':      # 1.410 = một nghìn bốn trăm mười
+            number = number[:separator_index] + number[separator_index + 1:]
         else:
-            number = number[:sep_index] + '.' + number[sep_index + 1:]
-    elif sep_count > 1:
+            number = number[:separator_index] + '.' + number[separator_index + 1:]
+    elif separator_count > 1:
         number = re.sub(r'[.,]', '', number)
     return number
 
@@ -175,52 +175,52 @@ def _find_labels(folded):
             if match.end() > match.start():
                 entries.append((match.start(), -(match.end() - match.start()), match.end(), code))
     entries.sort()
-    out, covered = [], 0
-    for start, _neg_len, end, code in entries:
+    labels, covered = [], 0
+    for start, _negative_length, end, code in entries:
         if start >= covered:
-            out.append((start, end, code))
+            labels.append((start, end, code))
             covered = end
-    return out
+    return labels
 
 
 def _line_labels(text, folded):
     # nhãn trên một dòng, đã bỏ các chỗ khớp nhầm
-    out, has_id = [], False
+    labels, has_id = [], False
     for item in _find_labels(folded):
         start, end, code = item
         if code == 'ten2' and not _honorific_name_ok(text, start, end):
             continue
         if code == 'sinh':                                      # "… Văn Năm sinh năm 1960": chữ "Năm" đầu là tên, nhãn là "sinh năm"
-            match2 = re.match(r'(?:NAM|NGAY)\s+SINH\s+(?:NAM|NGAY)\b\s*:?\s*', folded[start:])
-            if match2:
-                start, end = start + folded[start:].index('SINH'), start + match2.end()
+            birth_match = re.match(r'(?:NAM|NGAY)\s+SINH\s+(?:NAM|NGAY)\b\s*:?\s*', folded[start:])
+            if birth_match:
+                start, end = start + folded[start:].index('SINH'), start + birth_match.end()
                 item = (start, end, code)
         if code == 'bo' and re.match(r'\s*(CAP NGAY|TAI)\b', folded[start:end]) and not (has_id or (start == 0 and folded[start:end].lstrip().startswith('TAI'))):
             continue
         has_id = has_id or code == 'id'
-        out.append(item)
+        labels.append(item)
         if code == 'gc':
             break
-    return out
+    return labels
 
 
 def _name_from(text):
-    """Họ tên ở đầu s (các chữ viết hoa liền nhau, 2–6 chữ) hoặc ''."""
+    """Họ tên ở đầu text (các chữ viết hoa liền nhau, 2–6 chữ) hoặc ''."""
     text = re.sub(r'^[\s:|]*(?:(?:ông|bà|Ông|Bà|ÔNG|BÀ)\s+)?', '', text)
     words = [(match.start(), match.end(), match.group(2)) for match in re.finditer(r'(\s*)([^\W\d_]+)', text)]
-    out, expected = [], 0
+    name_words, expected = [], 0
     for index, (start, end, word) in enumerate(words):
         if start != expected or not word[0].isupper() or word.lower() in _NOT_NAME_WORDS:
             break
         next_word = words[index + 1][2].lower() if index + 1 < len(words) and words[index + 1][0] == end else ''
-        next2_word = words[index + 2][2].lower() if index + 2 < len(words) and words[index + 2][0] == words[index + 1][1] else ''
-        if (word.lower(), next_word) in _BIRTH_PAIRS and not (word.lower() in ('năm', 'ngày') and next2_word in ('năm', 'ngày')):
+        second_next_word = words[index + 2][2].lower() if index + 2 < len(words) and words[index + 2][0] == words[index + 1][1] else ''
+        if (word.lower(), next_word) in _BIRTH_PAIRS and not (word.lower() in ('năm', 'ngày') and second_next_word in ('năm', 'ngày')):
             break                                             # "… Bảng Sinh năm: 1963": tên dừng trước chữ "Sinh"; "Văn Năm sinh năm" thì Năm là tên
-        out.append(word)
+        name_words.append(word)
         expected = end
-        if len(out) == 6:
+        if len(name_words) == 6:
             break
-    return ' '.join(out) if len(out) >= 2 else ''
+    return ' '.join(name_words) if len(name_words) >= 2 else ''
 
 
 def _is_name(value):
@@ -229,8 +229,8 @@ def _is_name(value):
 
 
 def _honorific_name_ok(text, start, end):
-    word = text[start:end].split()
-    return bool(word) and word[-1].lower() in ('ông', 'bà') and text[end:end + 1].isupper()
+    words = text[start:end].split()
+    return bool(words) and words[-1].lower() in ('ông', 'bà') and text[end:end + 1].isupper()
 
 
 def _date_from(text):
@@ -266,7 +266,7 @@ def _land_parts(text):
 
 
 def _emit(code, text, section, kind):
-    """Giá trị thô s sau nhãn `ma` -> danh sách mục."""
+    """Giá trị thô text sau nhãn `code` -> danh sách mục."""
     is_change = section == 'bd'
     if code in ('dc_tt', 'dc', 'dc_thua', 'tai'):
         value = _address_text(text, is_change)
@@ -280,23 +280,23 @@ def _emit(code, text, section, kind):
             column = 'X'
         return [['o', column, _COLUMN_LABELS[column], value, 0]]
     if code == 'md':
-        out, area_count, land_count = [], 0, 0
+        items, area_count, land_count = [], 0, 0
         for name, area in _land_parts(text):
             match = re.search(r'["“(]\s*([A-Z]{3})\s*["”)]', name)
             if area:
-                out.append(['o', ('AA', 'AF', 'AK', '')[min(area_count, 3)], re.sub(r'\s*["“(]\s*[A-Z]{3}\s*["”)]', '', name).strip(' :') or 'Diện tích', area, 0])
+                items.append(['o', ('AA', 'AF', 'AK', '')[min(area_count, 3)], re.sub(r'\s*["“(]\s*[A-Z]{3}\s*["”)]', '', name).strip(' :') or 'Diện tích', area, 0])
                 area_count += 1
             elif len(name) >= 2:
-                out.append(['o', ('Z', 'AE', 'AJ', '')[min(land_count, 3)], 'Loại đất', match.group(1) if match else name, 0])
+                items.append(['o', ('Z', 'AE', 'AJ', '')[min(land_count, 3)], 'Loại đất', match.group(1) if match else name, 0])
                 land_count += 1
-        return out
+        return items
     if code == 'ng':
-        out = []
+        items = []
         for segment in re.split(r';', _UNREADABLE_RE.sub(' ', text)):
             segment = _tidy(re.sub(r'\s*\d[\d.,]*\s*m\s*[2²]?\s*[.,]?\s*$', '', _tidy(segment), flags=re.I))
-            if len(segment) >= 6 and len(out) < 3:
-                out.append(['o', ('AB', 'AG', 'AL')[len(out)], 'Nguồn gốc', segment, 0])
-        return out
+            if len(segment) >= 6 and len(items) < 3:
+                items.append(['o', ('AB', 'AG', 'AL')[len(items)], 'Nguồn gốc', segment, 0])
+        return items
     if code == 'th':
         value = _tidy(text)
         return [['o', '', 'Thời hạn', value, 0]] if len(value) >= 3 else []
@@ -550,18 +550,18 @@ def _parse(lines, kind, labels_only):
         if section == 'nguoi' and any(item[2] in ('thua', 'to', 'md', 'ng', 'th', 'dt', 'dc_thua') for item in entries):
             section = 'thua'
         for index, (start, end, code) in enumerate(entries):
-            cell = entries[index + 1][0] if index + 1 < len(entries) else len(text)
+            next_start = entries[index + 1][0] if index + 1 < len(entries) else len(text)
             if code == 'ngay':
                 if section != 'bd' and kind == 'gcn':
-                    cleaned = re.findall(r'\d+', folded[start:end])
-                    add_item('D', None, '%02d/%02d/%s' % (int(cleaned[0]), int(cleaned[1]), cleaned[2]))
+                    digits = re.findall(r'\d+', folded[start:end])
+                    add_item('D', None, '%02d/%02d/%s' % (int(digits[0]), int(digits[1]), digits[2]))
                 continue
             if code == 'dc' and re.match(r'^\W*(?:[A-ZD]\s*[).]|\d+\s*[.)]|[-+])\s*$', folded[:start] or 'x'):
                 code = 'dc_thua'                                # "b) Địa chỉ:", "e. Địa chỉ:", "- Địa chỉ:" = địa chỉ thửa đất
             if code == 'bo' and folded[start:end].lstrip().startswith('TAI') and start == 0 and section != 'the':
                 code = 'tai'                                    # "Tại: Thôn Triệu - Xã Đan Hội" (giấy mẫu cũ) = nơi có đất
             before = open_item
-            if handle_label(code, text[end:cell], folded[end:cell]):
+            if handle_label(code, text[end:next_start], folded[end:next_start]):
                 pending.append(code)
             if open_item is not before:
                 open_index = index
@@ -591,11 +591,11 @@ def loc(text, focus=None, kind='gcn'):
         pass
     issue_dates = {item[3] for item in result if item[0] == 'o' and item[1] == 'D'}
     result = [item for item in result if not (item[0] == 'o' and item[1] == '' and item[2] == 'Ngày' and item[3] in issue_dates)]
-    out, seen = [], set()
+    deduped, seen = [], set()
     for item in result:                                              # bỏ mục lặp y hệt trong cùng trang (mục của câu biến động tính riêng)
         key = (item[0], item[1], item[3], item[4] == 2) if item[0] == 'o' else (item[0], str(item[1:]))
         if key in seen:
             continue
         seen.add(key)
-        out.append(item)
-    return out
+        deduped.append(item)
+    return deduped
