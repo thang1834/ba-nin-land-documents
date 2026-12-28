@@ -24,6 +24,8 @@ def _mo_ta_muc(item):
         return f"sheet {item['sheet']} thiếu cột {', '.join(item['cot'])}"
     if loai == 'ma_trung':
         return f"sheet {item['sheet']} có {item['so']} mã trùng"
+    if loai == 'dong_ma_hong':
+        return f"sheet {item['sheet']} có {item['so']} dòng mã tờ-thửa hỏng (dòng {', '.join(map(str, item['dong']))})"
     if loai == 'ma_trung_giua_sheet_nguon':
         return f"mã {', '.join(item['ma'])} trùng giữa các sheet nguồn (thấy ở sheet {item['sheet']})"
     if loai == 'thieu_o_chi_tiet':
