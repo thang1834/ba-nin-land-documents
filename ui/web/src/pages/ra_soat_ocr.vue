@@ -30,6 +30,7 @@ import ThanhTrangThai from '../components/ra_soat_ocr/ThanhTrangThai.vue'
 import { taoNguonChiaGopTrungTam } from '../components/ra_soat_ocr/chia-gop-nguon'
 import FormDong from '../components/ra_soat_ocr/FormDong.vue'
 import GopBang from '../components/ra_soat_ocr/GopBang.vue'
+import { nhanThongBaoRaSoat } from '../components/ra_soat_ocr/nhan-thong-bao'
 import HangNutBang from '../components/ra_soat_ocr/HangNutBang.vue'
 import HopXoaDongLuoi from '../components/ra_soat_ocr/HopXoaDongLuoi.vue'
 import LuoiHoSo from '../components/ra_soat_ocr/LuoiHoSo.vue'
@@ -399,7 +400,7 @@ async function luuThat(kieu: 'luu' | 'ke' | 'them') {
     // hoặc đã tự sang dòng khác trong lúc chờ → chỉ báo
     const ke = kieu === 'ke' ? sauThaoTac({ kieu, idGui: d._id, idHien: curId.value, keId }).curId : undefined
     if (ke) curId.value = ke
-    else thongBao(r.thong_bao, 'info')
+    else thongBao(nhanThongBaoRaSoat(r.thong_bao), 'info')
     return
   }
   const sau = sauThaoTac({ kieu, idGui: d._id, idHien: curId.value, keId, idMoi: r.id_moi, coXungDot: !!r.xung_dot.length })
@@ -408,7 +409,7 @@ async function luuThat(kieu: 'luu' | 'ke' | 'them') {
   else delete xungDot[khoaXd]
   // 19/11/2026 người dùng ("lưu nhiều cái 1 lúc nó sổ ra rất khó chịu"): lưu được thì không báo nổi (dòng đổi dấu trạng thái / sang dòng kế);
   // chỉ báo khi có ô trùng người khác vừa sửa
-  if (r.xung_dot.length) thongBao(r.thong_bao, 'warning', 8)
+  if (r.xung_dot.length) thongBao(nhanThongBaoRaSoat(r.thong_bao), 'warning', 8)
   await napBang()
   khoNhap.delete(khoaGui)                                 // 12/11/2026: dòng đã lưu → bỏ nháp đã cất của nó (đã tự sang dòng khác trong lúc chờ)
   if (kieu === 'them' && sau.curId) {
@@ -438,7 +439,7 @@ async function xoaThat() {
   const r = await nguon.xoa(b, d).catch(dongDaDoi)
   const sau = sauThaoTac({ kieu: 'xoa', idGui: d._id, idHien: curId.value, keId })
   canhBao.value = r.canh_bao
-  thongBao(r.thong_bao, 'success')
+  thongBao(nhanThongBaoRaSoat(r.thong_bao), 'success')
   moXoa.value = false
   if (sau.curId !== undefined) curId.value = sau.curId
   await napBang()
@@ -765,7 +766,7 @@ async function luuBangThat() {
 function ghiKhoiPhuc(ds: DongRs[], ghi: () => Promise<{ thong_bao: string }>): Promise<string> {
   return trongLucGhi(ds, async () => {
     try {
-      return (await ghi()).thong_bao
+      return nhanThongBaoRaSoat((await ghi()).thong_bao)
     } finally {
       catNhapDangMo()
       khoaDangNhap = ''

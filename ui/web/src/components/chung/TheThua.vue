@@ -328,6 +328,10 @@ async function chuyenHangLoat() {
             <div class="tt-phu">{{ chuNN('tt.chu_ban_ve') }}</div>
           </template>
         </template>
+        <!-- quyền xem không có tab Tiến độ: link sheet /view hiện ngay tab Thông tin (#1675) -->
+        <UButton v-if="chiXem && sheetDrive?.url" :icon="bieuTuong('open_in_new')" color="neutral" variant="outline" block
+                 class="mt-2" :to="sheetDrive.url" target="_blank">{{ chuNN('tt.mo_sheets') }}{{ sheetDrive.ten_file ? ` · ${sheetDrive.ten_file}` : '' }}</UButton>
+        <p v-else-if="chiXem && sheetDrive" class="tt-phu">{{ chuNN('tt.chua_co_sheet', { tdp: sheetDrive.tdp }) }}</p>
       </div>
 
       <div v-else-if="tab === 'quy_chu'" class="flex flex-col gap-2 pt-2">
