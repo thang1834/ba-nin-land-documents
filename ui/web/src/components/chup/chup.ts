@@ -7,7 +7,7 @@
 // quay 90°, co giãn nét.
 import { GOC_WEB } from '../../api/web'
 import { chu, type KhoaChu } from '../../ngon-ngu'
-import type { HoSoTt, TrangTt } from '../tiep_nhan/trung-tam'
+import { nhanThieuTrang, type HoSoTt, type TrangTt } from '../tiep_nhan/trung-tam'
 import { DAY_NET_KY_TOI_DA, DAY_NET_KY_TOI_THIEU, MAU_SO_CAO_NET_KY } from '../../kich-thuoc'
 
 export type MucChup = 'ho_so' | 'don' | 'ky_bu' | 'tripod'
@@ -45,7 +45,7 @@ export function dongHoSo(h: Pick<HoSoTt, 'thon' | 'so_trang' | 'trang_thai' | 't
   const tt = h.trang_thai === 'dang_chup' || h.trang_thai === 'cho_chuyen' ? ''
     : nhanTrangThaiHoSo(h)
   const phan = [h.thon, `GCN ${h.so_trang.GCN} · GT ${h.so_trang.GT}`, tt]
-  if (h.thieu) phan.push(h.thieu)
+  if (h.thieu) phan.push(nhanThieuTrang(h.thieu))
   return phan.filter(Boolean).join(' · ')
 }
 
