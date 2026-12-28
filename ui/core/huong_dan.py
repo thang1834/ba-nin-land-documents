@@ -24,11 +24,11 @@ MUC = [
 ]
 
 
-def noi_dung(dia_ban='bac_ninh/viet_yen', hoi_dap=True, quan_tri=True):
-    """Toàn bộ hướng dẫn dạng Markdown; `dia_ban` chỉ để điền ví dụ đường dẫn; hoi_dap=False bỏ mục 9 (trang Hỏi đáp đã vẽ riêng);
-    quan_tri=False (trang Hỏi đáp của máy chủ trung tâm) bỏ các câu Hỏi đáp chỉ cho quản trị."""
-    area_path = f'data/{dia_ban}'
-    md = f'''
+def noi_dung(locality='bac_ninh/viet_yen', include_faq=True, include_admin=True):
+    """Toàn bộ hướng dẫn dạng Markdown; `locality` chỉ để điền ví dụ đường dẫn; include_faq=False bỏ mục 9 (trang Hỏi đáp đã vẽ riêng);
+    include_admin=False (trang Hỏi đáp của máy chủ trung tâm) bỏ các câu Hỏi đáp chỉ cho quản trị."""
+    area_path = f'data/{locality}'
+    markdown = f'''
 ## 1. Quy trình một phiên
 
 **Một ngày làm việc với hồ sơ quét — năm việc, theo thứ tự:**
@@ -80,7 +80,7 @@ Mỗi địa bàn (tỉnh / phường) là một thư mục, chọn ở khung **
 - **Tờ bản đồ** (trang Quản trị, mục *Tờ bản đồ*): tab *Bảng tờ* liệt kê mọi tờ của địa bàn — tờ đã đọc ở mục Bộ bản đồ và tờ đã gán cho thôn — mỗi tờ một dòng (chỉ để đọc): thôn có tờ đó (tờ chung ghi nhiều thôn), tờ đã đọc bản đồ chưa và là tờ nào ghi trên GCN cũ; lọc tờ chưa gán thôn / tờ chung / tờ chưa đọc; nút **Gán thôn** ở cuối dòng mở hộp tích các thôn có tờ đó → **Lưu**; thêm tờ chưa có bằng nút **Thêm tờ** (cùng dữ liệu với cột *Tờ bản đồ* của bảng thôn, nhìn từ phía tờ). Tab *Quy đổi tờ*: bảng đổi số tờ trên GCN sang tờ bản đồ địa chính (cột V của báo cáo; từng khoảng tờ thêm / sửa qua hộp nhỏ; có nút **Tính thử** theo bảng đang gõ).
 - **Địa chỉ 2 cấp**: nút **Sửa** của dòng xã ở mục *Xã / phường* — *Cấp xã* và *Các xã cũ đã sáp nhập vào* (tỉnh / thành phố mới theo cấp và tên ở mục *Tỉnh / thành phố*); tên thôn cũ → thôn mới ở ô *Tên cũ trong địa chỉ* của hộp Sửa thôn, mục *Thôn / TDP* (chữ cấp ở ô Địa bàn, dòng Kính gửi, cột Q). Bảng *Các địa bàn* của mục đó ghi số thôn, tờ đã gán, hồ sơ, phiên và các khai báo đã có của từng địa bàn; nút **Cất** đổi tên thư mục của địa bàn không làm nữa sang `data/_cu_/…` (không xóa gì). Mục *Tổng quan* gom số liệu của mọi địa bàn và chỉ ra khai báo nào của địa bàn đang làm còn thiếu.
 
-Ví dụ địa bàn đang chọn `{dia_ban}`:
+Ví dụ địa bàn đang chọn `{locality}`:
 
 ```
 {area_path}/
@@ -295,9 +295,9 @@ Hồ sơ trong danh sách hồ sơ đã làm (Biểu 1, khai ở trang **Quản 
 | Thông báo nổi "Có bản mới" (nút Tải lại) | Quản trị vừa đưa bản mới lên máy chủ trong lúc trang đang mở (trang tự tải lại lúc rảnh, còn việc dở thì hiện thông báo này): lưu những gì đang gõ rồi bấm Tải lại |
 
 '''
-    if hoi_dap:
-        md += f'\n## {dict(MUC)["hoi_dap"]}\n\n' + hoi_dap_markdown(quan_tri) + '\n'
-    return md
+    if include_faq:
+        markdown += f'\n## {dict(MUC)["hoi_dap"]}\n\n' + hoi_dap_markdown(include_admin) + '\n'
+    return markdown
 
 
 # ---------------------------------------------------------------- Bản web (trang Hỏi đáp của bản web; mục 2d của HUONG_DAN_SU_DUNG.md)
@@ -364,24 +364,24 @@ BAN_WEB = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ tr
 Đường dẫn thư mục `data/…` nhắc ở các phần khác của hướng dẫn là chỗ dữ liệu nằm trên máy chủ trung tâm (và máy thợ) — người dùng không phải đặt file vào, chỉ tải lên qua các trang.'''
 
 
-def chia_muc(md):
-    """Markdown của noi_dung(hoi_dap=False) → [{khoa, tieu_de, markdown}] theo MUC (mỗi mục bắt đầu bằng đúng một '## <tiêu đề>')."""
+def chia_muc(markdown):
+    """Markdown của noi_dung(include_faq=False) → [{khoa, tieu_de, markdown}] theo MUC (mỗi mục bắt đầu bằng đúng một '## <tiêu đề>')."""
     parts = {}
-    for p in ('\n' + md.strip()).split('\n## ')[1:]:
-        title = p.split('\n', 1)[0].strip()
-        parts[title] = '## ' + p.rstrip()
-    return [{'khoa': key, 'tieu_de': answer, 'markdown': parts[answer]} for key, answer in MUC if key != 'hoi_dap' and answer in parts]
+    for section in ('\n' + markdown.strip()).split('\n## ')[1:]:
+        title = section.split('\n', 1)[0].strip()
+        parts[title] = '## ' + section.rstrip()
+    return [{'khoa': key, 'tieu_de': section_title, 'markdown': parts[section_title]} for key, section_title in MUC if key != 'hoi_dap' and section_title in parts]
 
 
 def muc_ban_web():
     """Hướng dẫn chi tiết của bản web: mục Bản web đứng đầu, rồi các mục của noi_dung trừ MUC_KHONG_CO_TREN_WEB (không đoạn quản trị)."""
     first = {'khoa': 'ban_web', 'tieu_de': TIEU_DE_BAN_WEB, 'markdown': f'## {TIEU_DE_BAN_WEB}\n\n{BAN_WEB}'}
-    return [first] + [m for m in chia_muc(noi_dung(hoi_dap=False, quan_tri=False)) if m['khoa'] not in MUC_KHONG_CO_TREN_WEB]
+    return [first] + [section for section in chia_muc(noi_dung(include_faq=False, include_admin=False)) if section['khoa'] not in MUC_KHONG_CO_TREN_WEB]
 
 
-def tim_hoi_dap_web(chuoi=''):
+def tim_hoi_dap_web(query=''):
     """tim_hoi_dap cho bản web: không câu quản trị."""
-    return tim_hoi_dap(chuoi, quan_tri=False)
+    return tim_hoi_dap(query, include_admin=False)
 
 
 # ---------------------------------------------------------------- Hỏi đáp (trang Hỏi đáp của giao diện; mục 8 của HUONG_DAN_SU_DUNG.md)
@@ -690,35 +690,35 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
 ]
 
 NHOM_HOI_DAP = list(dict.fromkeys([group for group, _, _ in HOI_DAP]))
-# Câu chỉ dành cho quản trị: trang Hỏi đáp của máy chủ trung tâm (quan_tri=False) ẩn các câu này
+# Câu chỉ dành cho quản trị: trang Hỏi đáp của máy chủ trung tâm (include_admin=False) ẩn các câu này
 CAU_QUAN_TRI = {# 13/11/2026: tải / đọc .dgn là mục Bộ bản đồ của trang Quản trị (chỉ quản trị viên)
                 'Đọc file .dgn bản đồ thế nào?', 'Đọc bản đồ báo `Bản vẽ không có đoạn nào làm ranh thửa được…`?'}
 
 
-def _khong_dau(s):
+def _khong_dau(text):
     """Chữ thường, bỏ dấu (đ → d) để tìm không cần gõ dấu."""
-    s = unicodedata.normalize('NFD', s.casefold())
-    return ''.join(question for question in s if unicodedata.category(question) != 'Mn').replace('đ', 'd')
+    text = unicodedata.normalize('NFD', text.casefold())
+    return ''.join(char for char in text if unicodedata.category(char) != 'Mn').replace('đ', 'd')
 
 
-def tim_hoi_dap(chuoi='', quan_tri=True):
-    """Các mục (nhóm, câu hỏi, trả lời) có đủ mọi từ của `chuoi` trong câu hỏi hoặc trả lời — không phân biệt hoa thường, có dấu hay
-    không; chuỗi trống → mọi mục. quan_tri=False bỏ các câu CAU_QUAN_TRI."""
-    words = _khong_dau(chuoi or '').split()
-    return [m for m in HOI_DAP if (quan_tri or m[1] not in CAU_QUAN_TRI) and all(answer in _khong_dau(m[1] + ' ' + m[2]) for answer in words)]
+def tim_hoi_dap(query='', include_admin=True):
+    """Các mục (nhóm, câu hỏi, trả lời) có đủ mọi từ của `query` trong câu hỏi hoặc trả lời — không phân biệt hoa thường, có dấu hay
+    không; chuỗi trống → mọi mục. include_admin=False bỏ các câu CAU_QUAN_TRI."""
+    words = _khong_dau(query or '').split()
+    return [entry for entry in HOI_DAP if (include_admin or entry[1] not in CAU_QUAN_TRI) and all(word in _khong_dau(entry[1] + ' ' + entry[2]) for word in words)]
 
 
-def hoi_dap_theo_nhom(muc=None):
+def hoi_dap_theo_nhom(entries=None):
     """[(nhóm, [mục…])] theo thứ tự NHOM_HOI_DAP, bỏ nhóm không còn mục (sau khi lọc)."""
-    muc = HOI_DAP if muc is None else muc
-    return [(group, [m for m in muc if m[0] == group]) for group in NHOM_HOI_DAP if any(m[0] == group for m in muc)]
+    entries = HOI_DAP if entries is None else entries
+    return [(group, [entry for entry in entries if entry[0] == group]) for group in NHOM_HOI_DAP if any(entry[0] == group for entry in entries)]
 
 
-def hoi_dap_markdown(quan_tri=True):
+def hoi_dap_markdown(include_admin=True):
     """Thân mục Hỏi đáp (không có dòng tiêu đề ##): mở đầu, rồi mỗi nhóm một '### nhóm', mỗi câu '**câu hỏi** trả lời'
-    (trả lời bắt đầu bằng bảng hay danh sách thì xuống dòng sau câu hỏi). quan_tri=False bỏ các câu CAU_QUAN_TRI."""
+    (trả lời bắt đầu bằng bảng hay danh sách thì xuống dòng sau câu hỏi). include_admin=False bỏ các câu CAU_QUAN_TRI."""
     parts = [HOI_DAP_MO_DAU]
-    for group, items in hoi_dap_theo_nhom(tim_hoi_dap('', quan_tri)):
+    for group, items in hoi_dap_theo_nhom(tim_hoi_dap('', include_admin)):
         parts += [f'### {group}', _question_markdown(items)]
     return '\n\n'.join(parts)
 
@@ -731,4 +731,4 @@ def _question_markdown(items):
 def hoi_dap_nhom_markdown(group):
     """Các câu của một nhóm Hỏi đáp dạng Markdown (không tiêu đề) — bản chỉ Rà soát không có trang Hỏi đáp nên nút ? của trang Rà soát
     OCR hiện nhóm NHOM_RA_SOAT bằng hàm này."""
-    return _question_markdown([m for m in HOI_DAP if m[0] == group])
+    return _question_markdown([entry for entry in HOI_DAP if entry[0] == group])
