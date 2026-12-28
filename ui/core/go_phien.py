@@ -23,107 +23,107 @@ from core import paths, so_nen
 from ocr import ingest, review
 
 
-def _code_key(ma):
-    return paths.config.khoa_ma_ho_so(ma)
+def _code_key(code):
+    return paths.config.khoa_ma_ho_so(code)
 
 
-def _ids_of(ids, ma):
-    """ID dòng của mã `ma` ('<Mã>#…', so theo khoa_ma_ho_so — không phân biệt hoa thường / NFC)."""
-    k = _code_key(ma)
-    return [i for i in ids if '#' in str(i) and _code_key(str(i).rsplit('#', 1)[0]) == k]
+def _ids_of(ids, code):
+    """ID dòng của mã `code` ('<Mã>#…', so theo khoa_ma_ho_so — không phân biệt hoa thường / NFC)."""
+    key = _code_key(code)
+    return [row_id for row_id in ids if '#' in str(row_id) and _code_key(str(row_id).rsplit('#', 1)[0]) == key]
 
 
-def cac_bang(td):
-    return paths.config.cac_bang_ra_soat(td['DOT'])
+def cac_bang(batch):
+    return paths.config.cac_bang_ra_soat(batch['DOT'])
 
 
-def so_dong_lon_nhat(ma, td):
+def so_dong_lon_nhat(code, batch):
     """Số n lớn nhất của ID dòng máy đọc '<Mã>#n' đã dùng trong các bảng rà soát của phiên (0 khi chưa có) — hồ sơ ghi lại vào cùng phiên
     đánh số tiếp, không trùng dòng cũ đã Loại bỏ (như id_dau của Bước 4)."""
     largest = 0
-    for x in cac_bang(td):
-        for i in _ids_of(review.cac_id_review(x), ma):
-            n = str(i).rsplit('#', 1)[-1]
-            if n.isdigit():
-                largest = max(largest, int(n))
+    for table in cac_bang(batch):
+        for row_id in _ids_of(review.cac_id_review(table), code):
+            suffix = str(row_id).rsplit('#', 1)[-1]
+            if suffix.isdigit():
+                largest = max(largest, int(suffix))
     return largest
 
 
-def phien_co(ma, dd, phien_them=(), xem_bang=True):
-    """Phiên của địa bàn đang có kết quả của hồ sơ: có JSON (config.ho_so_da_ocr) → {'phien': tên thư mục ho_so/<Mã>/}; phien_them (phiên
-    của thôn — hồ sơ lỗi khi OCR chưa có JSON nhưng đã có thư mục / dòng chờ) thêm vào khi có thư mục hoặc dòng của mã. xem_bang=False
+def phien_co(code, locality, extra_sessions=(), check_tables=True):
+    """Phiên của địa bàn đang có kết quả của hồ sơ: có JSON (config.ho_so_da_ocr) → {'phien': tên thư mục ho_so/<Mã>/}; extra_sessions (phiên
+    của thôn — hồ sơ lỗi khi OCR chưa có JSON nhưng đã có thư mục / dòng chờ) thêm vào khi có thư mục hoặc dòng của mã. check_tables=False
     (khung chi tiết trang Tiếp nhận — chỉ để hiện "Đã OCR ở phiên …"): không mở bảng rà soát, chỉ xét JSON / thư mục."""
-    cfg = paths.config
-    out = {x['phien']: x['thu_muc'] for ds in cfg.ho_so_da_ocr(chi_ma=[ma], dot_dir=dd['DOT_DIR']).values() for x in ds}
-    for p in phien_them:
-        if p in out:
+    config = paths.config
+    found = {entry['phien']: entry['thu_muc'] for entries in config.ho_so_da_ocr(chi_ma=[code], dot_dir=locality['DOT_DIR']).values() for entry in entries}
+    for session in extra_sessions:
+        if session in found:
             continue
         try:
-            td = cfg.thu_muc_dot(p, dot_dir=dd['DOT_DIR'])
+            batch = config.thu_muc_dot(session, dot_dir=locality['DOT_DIR'])
         except ValueError:
             continue
-        tm = ingest.thu_muc_ho_so_ket_qua(td['DOT'], ma)
-        if tm.is_dir() or (xem_bang and any(_ids_of(review.cac_id_review(x), ma) for x in cac_bang(td))):
-            out[p] = tm.name if tm.is_dir() else ''
-    return out
+        result_dir = ingest.thu_muc_ho_so_ket_qua(batch['DOT'], code)
+        if result_dir.is_dir() or (check_tables and any(_ids_of(review.cac_id_review(table), code) for table in cac_bang(batch))):
+            found[session] = result_dir.name if result_dir.is_dir() else ''
+    return found
 
 
-def _old_dir(dot):
+def _old_dir(batch_path):
     stamp = datetime.now().strftime('%Y%m%d_%H%M%S')
     name = f'_cu_{stamp}'
-    for n in range(2, 100):                               # hai lần trong cùng một giây: không dời đè
-        if not (Path(dot) / name).exists():
+    for attempt in range(2, 100):                               # hai lần trong cùng một giây: không dời đè
+        if not (Path(batch_path) / name).exists():
             break
-        name = f'_cu_{stamp}-{n}'
-    return Path(dot) / name
+        name = f'_cu_{stamp}-{attempt}'
+    return Path(batch_path) / name
 
 
-def go_ho_so(ma, dd, ghi_chu, phien_them=(), hen_so=True):
-    """Gỡ hồ sơ `ma` khỏi mọi phiên đang có kết quả của nó (+ phien_them nếu có thư mục / dòng) → [{'phien', 'so_dong' (dòng vừa đặt
+def go_ho_so(code, locality, note, extra_sessions=(), schedule_tracker=True):
+    """Gỡ hồ sơ `code` khỏi mọi phiên đang có kết quả của nó (+ extra_sessions nếu có thư mục / dòng) → [{'phien', 'so_dong' (dòng vừa đặt
     Loại bỏ), 'cu' (thư mục _cu_… đã dời vào, '' khi không có thư mục kết quả)}]. PermissionError khi bảng rà soát đang mở trong Excel
     (chưa đổi gì ở phiên đó), OSError khi không dời được thư mục kết quả."""
-    cfg = paths.config
-    b4 = paths.load_script('4_ocr_processor')
-    out = []
-    for phien, thu_muc in phien_co(ma, dd, phien_them).items():
-        td = cfg.thu_muc_dot(phien, dot_dir=dd['DOT_DIR'])
-        so_dong = 0
-        for x in cac_bang(td):
-            owned = set(_ids_of(review.cac_id_review(x), ma))
+    config = paths.config
+    step4 = paths.load_script('4_ocr_processor')
+    removed = []
+    for session, folder in phien_co(code, locality, extra_sessions).items():
+        batch = config.thu_muc_dot(session, dot_dir=locality['DOT_DIR'])
+        removed_rows = 0
+        for table in cac_bang(batch):
+            owned = set(_ids_of(review.cac_id_review(table), code))
             if not owned:
                 continue
-            changes = {r['_id']: {'_trang_thai': review.STATUS_LOAI, **({} if r.get('_ghi_chu_kiem') else {'_ghi_chu': ghi_chu})}
-                   for r in review.read_review(x) if r['_id'] in owned and r.get('_trang_thai') != review.STATUS_LOAI}
+            changes = {row['_id']: {'_trang_thai': review.STATUS_LOAI, **({} if row.get('_ghi_chu_kiem') else {'_ghi_chu': note})}
+                   for row in review.read_review(table) if row['_id'] in owned and row.get('_trang_thai') != review.STATUS_LOAI}
             if changes:
-                review.update_review(x, changes, backup_dir=td['RA_SOAT_BACKUP'])
-                so_dong += len(changes)
+                review.update_review(table, changes, backup_dir=batch['RA_SOAT_BACKUP'])
+                removed_rows += len(changes)
         old_name = ''
-        source = td['HO_SO'] / thu_muc if thu_muc else None
-        hs = None
+        source = batch['HO_SO'] / folder if folder else None
+        profile = None
         if source is not None and source.is_dir():
-            hs = next((d for d in (b4._doc_json(p) for p in sorted(source.glob('*.json')) if not p.name.startswith('_')) if isinstance(d, dict)), None)
-            dest = _old_dir(td['DOT']) / 'ho_so'
+            profile = next((data for data in (step4._doc_json(path) for path in sorted(source.glob('*.json')) if not path.name.startswith('_')) if isinstance(data, dict)), None)
+            dest = _old_dir(batch['DOT']) / 'ho_so'
             dest.mkdir(parents=True, exist_ok=True)
-            os.replace(source, dest / thu_muc)
+            os.replace(source, dest / folder)
             old_name = dest.parent.name
-        old_manifest = b4._doc_json(td['MANIFEST']) if td['MANIFEST'].exists() else None
+        old_manifest = step4._doc_json(batch['MANIFEST']) if batch['MANIFEST'].exists() else None
         if isinstance(old_manifest, dict):
-            run = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'go_ho_so': ma, 'ly_do': ghi_chu}
-            manifest = b4.gop_manifest(old_manifest, [], [], phien, old_manifest.get('don_vi') or '', old_manifest.get('nguon') or '', old_manifest.get('moi_truong') or {},
-                                 lan=run, bo_ma={_code_key(ma)})
-            manifest['thu_muc'] = old_manifest.get('thu_muc') or str(td['HO_SO'])
+            run = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'go_ho_so': code, 'ly_do': note}
+            manifest = step4.gop_manifest(old_manifest, [], [], session, old_manifest.get('don_vi') or '', old_manifest.get('nguon') or '', old_manifest.get('moi_truong') or {},
+                                 lan=run, bo_ma={_code_key(code)})
+            manifest['thu_muc'] = old_manifest.get('thu_muc') or str(batch['HO_SO'])
             if old_manifest.get('loai'):
                 manifest['loai'] = old_manifest['loai']
-            old_summary = b4._doc_json(td['TONG_KET']) if td['TONG_KET'].exists() else None
+            old_summary = step4._doc_json(batch['TONG_KET']) if batch['TONG_KET'].exists() else None
             if isinstance(old_summary, dict):
-                entries = b4._tu_dict(manifest['files'])
+                entries = step4._tu_dict(manifest['files'])
                 now = datetime.now()
-                kept = {k: old_summary[k] for k in ('don_vi', 'loai', 'ma_xa') if k in old_summary}
-                summary = b4.gop_tong_ket(old_summary, phien, entries, ingest.group_by_ho_so(entries), [], {'ho_so': 0, **{k: 0 for k in b4.TRANG_KEYS}},
-                                     old_summary.get('moi_truong') or {}, now, now, {}, set(), run, kept, hs_lam_lai=[hs] if hs else ())
-                b4.ghi_json(td['TONG_KET'], summary)
-            b4.ghi_json(td['MANIFEST'], manifest)
-        if hen_so and td['RA_SOAT'].exists():
-            so_nen.bo().hen(phien, td['RA_SOAT'])
-        out.append({'phien': phien, 'so_dong': so_dong, 'cu': old_name})
-    return out
+                kept = {key: old_summary[key] for key in ('don_vi', 'loai', 'ma_xa') if k in old_summary}
+                summary = step4.gop_tong_ket(old_summary, session, entries, ingest.group_by_ho_so(entries), [], {'ho_so': 0, **{key: 0 for key in step4.TRANG_KEYS}},
+                                     old_summary.get('moi_truong') or {}, now, now, {}, set(), run, kept, hs_lam_lai=[profile] if profile else ())
+                step4.ghi_json(batch['TONG_KET'], summary)
+            step4.ghi_json(batch['MANIFEST'], manifest)
+        if schedule_tracker and batch['RA_SOAT'].exists():
+            so_nen.bo().hen(session, batch['RA_SOAT'])
+        removed.append({'phien': session, 'so_dong': removed_rows, 'cu': old_name})
+    return removed
