@@ -18,7 +18,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { KHOA_NGUON } from '../lich_su/nhan-nguon'
 import {
-  choDoi, dongO, gio, hienTomTat, locTrong, moTaNhatKy, nhanDoiTuongNhatKy, nhanHanhDongNhatKy, taoQuanTri, thamLoc, type ChiTietNhatKy, type ChoDoi, type DongNhatKy, type DongO,
+  choDoi, dongO, gio, hienTomTat, locTrong, moTaNhatKy, nhanDoiTuongNhatKy, nhanHanhDongNhatKy, nhanTenONhatKy, taoQuanTri, thamLoc, type ChiTietNhatKy, type ChoDoi, type DongNhatKy, type DongO,
   type OSua,
 } from './quan-tri-trung-tam'
 
@@ -113,7 +113,7 @@ async function xem(d: DongNhatKy) {
 // mỗi ô kèm chỗ đổi (choDoi) để tô: phần cũ bị bỏ gạch ngang nền đỏ nhạt, phần mới nền xanh nhạt
 const kemDoi = <T extends OSua | DongO>(o: T): T & { doi: ChoDoi } => ({ ...o, doi: choDoi(o.cu, o.moi) })
 const dongChiTiet = computed(() => (ct.value ? dongO(ct.value).map(kemDoi) : []))
-const dongTomTat = computed(() => (ct.value ? ct.value.o.map(kemDoi) : []))
+const dongTomTat = computed(() => (ct.value ? ct.value.o.map(o => kemDoi({ ...o, ten: nhanTenONhatKy(o.cot, o.ten) })) : []))
 const COT_O = computed<Cot<DongO & { doi: ChoDoi }>[]>(() => [
   { khoa: 'ma', nhan: chu('qtnk.dong') },
   { khoa: 'viec', nhan: chu('qtnk.viec') },

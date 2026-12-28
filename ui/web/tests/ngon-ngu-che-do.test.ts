@@ -31,7 +31,7 @@ import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
 import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
-import { moTaNhatKy, nhanDoiTuongNhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
+import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanTenONhatKy }, nanHanhDongNhatKy from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -1225,6 +1225,47 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       doi_tuong: 'ra_soat_dong', doi_tuong_id: null, ma: 'AB 123456#1' }
     expect(moTaNhatKy(dong, { hanh_dong: { sua: 'Sửa' }, doi_tuong: { ra_soat_dong: 'dòng rà soát' } }))
       .toBe('Sửa · review row AB 123456#1')
+  })
+
+  it('tên trường khung chi tiết Nhật ký quản trị máy chủ dựng theo ngôn ngữ (#1046 đợt 105)', () => {
+    const ma = ['ma', 'ma_dong', 'ma_ho_so', 'ma_to_thua', 'trang_thai', 'ghi_chu', 'bang', 'tab', 'phien_ocr_id',
+      'phien', 'thon', 'ho_ten', 'mau', 'so_thua', 'ngay_luu', 'ky_bu_luc', 'nguon', 'tep_don_id', 'tep_cccd_id',
+      'tep_chu_ky_id', 'tep_truoc_id', 'tep_sau_id', 'ten', 'email', 'vai', 'khoa', 'loai', 'so_dong', 'so_ho_so',
+      'ly_do', 'tham_so', 'loi', 'bao_cao', 'thu_tu', 'to_ban_do', 'thon_cu', 'ten_tinh', 'ten_xa', 'ma_xa', 'trang',
+      'xoay', 'goc', 'cap', 'ghi_de', 'them', 'sua', 'xoa', 'don_vi', 'bang_csdl', 'role', 'gia_tri', 'may', 'so_tep',
+      'loc', '_phan_loai', '_rel', '_issues', '_file_gcn', '_file_gt', '_so_trang', '_yellow', '_khong_cot', 'anh',
+      'doc_the', 'dien_thoai', 'thay', 'chup', 'tu_don', 'tep', 'so_trang', 'giay', 'md5', 'so_o', 'sao_luu', 'dot',
+      'ghi', 'bo_qua']
+    datNgonNgu('vi')
+    expect(ma.map(m => nhanTenONhatKy(m))).toEqual(['Mã', 'ID dòng', 'Mã hồ sơ', 'Mã tờ-thửa', 'Trạng thái', 'Ghi chú',
+      'Bảng', 'Sheet', 'Phiên OCR số', 'Phiên', 'Thôn', 'Họ tên', 'Mẫu đơn', 'Số thửa', 'Ngày lưu', 'Ký bù lúc',
+      'Nguồn', 'Tệp đơn', 'Tệp CCCD', 'Tệp chữ ký', 'Ảnh mặt trước', 'Ảnh mặt sau', 'Tên', 'Gmail', 'Vai', 'Khóa',
+      'Loại', 'Số dòng', 'Số hồ sơ', 'Lý do', 'Tham số', 'Lỗi', 'Báo cáo', 'Thứ tự', 'Tờ bản đồ', 'Thôn cũ', 'Tỉnh',
+      'Xã', 'Mã xã', 'Trang', 'Xoay', '4 góc', 'Cấp', 'Ghi đè', 'Thêm', 'Sửa', 'Xóa', 'Đơn vị', 'Bảng',
+      'Tài khoản CSDL', 'Giá trị', 'Máy đọc', 'Số tệp', 'Bộ lọc', 'Phân loại C, D, I, J (OCR)', 'Quan hệ theo tài liệu',
+      'Vấn đề tự phát hiện', 'File GCN', 'File GT', 'Trang GCN / GT', 'Ô tô vàng', 'Cột bảng không có', 'Ảnh',
+      'Đọc được thẻ', 'Điện thoại', 'Thay điện thoại', 'Chụp', 'Từ đơn đã lưu', 'Tệp', 'Số trang', 'Giấy tờ',
+      'MD5 file sheet', 'Số ô đã ghi', 'Bản sao lưu trước ghi', 'Đợt', 'Số TB đã ghi', 'Số TB bỏ qua'])
+    expect(nhanTenONhatKy('form.chu.ho_ten', 'Form đơn: chu › ho_ten')).toBe('Form đơn: chu › ho_ten')
+    expect(nhanTenONhatKy('C', 'C · Chủ sử dụng')).toBe('C · Chủ sử dụng')
+    expect(nhanTenONhatKy('cot_moi')).toBe('cot_moi')
+    datNgonNgu('en')
+    expect(ma.map(m => nhanTenONhatKy(m))).toEqual(['Code', 'Row ID', 'Record code', 'Sheet-parcel code', 'Status',
+      'Note', 'Table', 'Sheet', 'OCR session no.', 'Session', 'Village', 'Full name', 'Form template', 'Parcels',
+      'Saved date', 'Supplementary signing time', 'Source', 'Form file', 'CCCD file', 'Signature file', 'Front photo',
+      'Back photo', 'Name', 'Gmail', 'Role', 'Lock', 'Type', 'Rows', 'Records', 'Reason', 'Parameters', 'Error',
+      'Report', 'Order', 'Map sheet', 'Old village', 'Province', 'Commune', 'Commune code', 'Page', 'Rotation',
+      '4 corners', 'Level', 'Overwrite', 'Add', 'Edit', 'Delete', 'Unit', 'Table', 'Database account', 'Value',
+      'Reader machine', 'Files', 'Filter', 'Classification C, D, I, J (OCR)', 'Document relation',
+      'Self-detected issues', 'GCN file', 'GT file', 'GCN / GT pages', 'Yellow car cell', 'Missing table columns',
+      'Photos', 'Card read', 'Phone', 'Replace phone', 'Take photo', 'From saved form', 'File', 'Pages', 'Documents',
+      'Sheet file MD5', 'Cells written', 'Backup before writing', 'Batch', 'TB written', 'TB skipped'])
+    expect(nhanTenONhatKy('form.chu.ho_ten', 'Form đơn: chu › ho_ten')).toBe('Form: chu › ho_ten')
+    expect(nhanTenONhatKy('C', 'C · Chủ sử dụng')).toBe('C · Chủ sử dụng')
+    // khung chi tiết: tên bảng + tên trường theo ngôn ngữ, giá trị cũ/mới giữ nguyên
+    const ct = { dong: [{ bang: 'quy_chu_sua', ten_bang: 'quy chủ thửa', viec: 'sua' as const, ma: '1_2', nhom: null,
+      o: [{ cot: 'ghi_chu', ten: 'Ghi chú', cu: 'a', moi: 'b' }] }] } as Parameters<typeof dongO>[0]
+    expect(dongO(ct)).toEqual([{ khoa: '0:ghi_chu', ma: '1_2', viec: 'Edit parcel owner assignment', ten: 'Note', cu: 'a', moi: 'b' }])
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
