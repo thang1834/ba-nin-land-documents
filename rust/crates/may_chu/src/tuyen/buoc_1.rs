@@ -134,7 +134,7 @@ pub(crate) struct Muc {
     pub co: bool,
 }
 
-/// may_tho.danh_sach_buoc_1 (= commands.danh_sach_buoc_1 trên phiên của bảng phan_loai_thua rồi của cây tệp).
+/// may_tho.danh_sach_buoc_1 (= commands.step1_sessions trên phiên của bảng phan_loai_thua rồi của cây tệp).
 pub(crate) async fn danh_sach(kn: &mut PgConnection, kho: Option<&Path>, db: i64, ten_xa: &str) -> Kq<Vec<Muc>> {
     let bang: Vec<(String, Option<String>)> = sqlx::query_as(
         "SELECT phien, tdp FROM phan_loai_thua WHERE dia_ban_id = $1 AND phien <> '' GROUP BY phien, tdp ORDER BY min(thu_tu_tdp)",
@@ -231,7 +231,7 @@ pub async fn ngu_canh(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     };
     kiem_quyen(&mut kn, &ai, id, false).await?;
     let ds = danh_sach(&mut kn, kho, id, &ten_xa).await?;
-    // commands.tdp_theo_file
+    // commands.tdp_from_file
     let goi_y = if moi.is_empty() {
         String::new()
     } else {

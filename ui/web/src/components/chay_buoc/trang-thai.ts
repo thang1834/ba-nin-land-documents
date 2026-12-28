@@ -111,7 +111,7 @@ export function trangThaiLuong(luong: Luong): TrangThaiLuong {
   return ban[luong]
 }
 
-/** Danh sách phân loại trang Excel làm việc, từ `danh_sach` máy chủ đã chọn (ui/core/commands.danh_sach_buoc_1): một mục → dùng luôn; nhiều
+/** Danh sách phân loại trang Excel làm việc, từ `danh_sach` máy chủ đã chọn (ui/core/commands.step1_sessions): một mục → dùng luôn; nhiều
  *  mục (phường nhập theo từng tổ) → mục ở ô Tổ dân phố, chưa chọn → null (nút Chạy khóa, không tự chọn thay người dùng). */
 export function chonDanhSach<T extends { tdp: string }>(ds: T[] | undefined, tdp: string): T | null {
   return (ds?.length === 1 ? ds[0] : ds?.find(d => d.tdp === tdp)) ?? null
