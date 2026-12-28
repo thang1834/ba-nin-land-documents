@@ -33,7 +33,7 @@ import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
 import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
-import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
+import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanGiaTriONhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
 import { nhanGiaTriO, tenO } from '../src/components/lich_su/lich-su'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
@@ -1328,6 +1328,47 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     const ct = { dong: [{ bang: 'quy_chu_sua', ten_bang: 'quy chủ thửa', viec: 'sua' as const, ma: '1_2', nhom: null,
       o: [{ cot: 'ghi_chu', ten: 'Ghi chú', cu: 'a', moi: 'b' }] }] } as Parameters<typeof dongO>[0]
     expect(dongO(ct)).toEqual([{ khoa: '0:ghi_chu', ma: '1_2', viec: 'Edit parcel owner assignment', ten: 'Note', cu: 'a', moi: 'b' }])
+  })
+
+  it('giá trị cũ/mới khung chi tiết Nhật ký quản trị máy chủ dựng theo ngôn ngữ (#1046 đợt 108)', () => {
+    const o: [string, string][] = [['trang_thai', 'da_luu'], ['trang_thai', 'da_chuyen'], ['trang_thai', 'huy'],
+      ['trang_thai', 'Chưa kiểm'], ['trang_thai', 'Đã kiểm'], ['trang_thai', 'Loại bỏ'], ['trang_thai', 'cho'],
+      ['trang_thai', 'dang_lam'], ['trang_thai', 'xong'], ['trang_thai', 'loi'], ['trang_thai', 'dang_chup'],
+      ['trang_thai', 'cho_chuyen'], ['trang_thai', 'trung'], ['trang_thai', 'loi_chuyen'],
+      ['nguon', 'may_tinh'], ['nguon', 'dien_thoai'], ['mau', 'dat_o'], ['mau', 'nn1'], ['mau', 'nnN'],
+      ['vai', 'admin'], ['vai', 'nhan_vien'], ['vai', 'sua'], ['vai', 'xem'],
+      ['loai', 'windows'], ['loai', 'mac'], ['loai', 'tho'], ['loai', 'web'], ['loai', 'khac'],
+      ['cap', 'Thành phố'], ['cap', 'Tỉnh'], ['cap_xa', 'Phường'], ['cap_xa', 'Đặc khu'],
+      ['form.cccd.gioi_tinh', 'Nữ'], ['khoa', 'có'], ['ghi_de', 'không'], ['form.than.du_lieu.ky', 'Có'],
+      ['tep_don_id', 'Đã thay'], ['Xác minh chủ', 'Chưa xác minh'], ['Tình trạng cấp GCN', 'Đã cấp'],
+      ['Tình trạng giấy', 'Báo mất'], ['Đã thu CCCD', 'Đã thu CCCD'], ['Đã thu GCN', 'Không áp dụng'],
+      ['Trạng thái đơn', 'đã thu đơn'], ['In lại', 'chưa in']]
+    datNgonNgu('vi')
+    expect(o.map(([cot, v]) => nhanGiaTriONhatKy(cot, v))).toEqual(['Đã lưu', 'Đã chuyển vào OCR', 'Đã hủy',
+      'Chưa kiểm', 'Đã kiểm', 'Loại bỏ', 'Chờ', 'Đang làm', 'Xong', 'Lỗi', 'Đang chụp', 'Chờ chuyển', 'Trùng',
+      'Lỗi chuyển', 'Máy tính', 'Điện thoại', 'Đất ở', 'Nông nghiệp 1 thửa', 'Nông nghiệp nhiều thửa',
+      'Quản trị viên', 'Nhân viên', 'sửa', 'chỉ xem', 'Windows', 'macOS', 'Máy thợ', 'Trình duyệt web', 'Khác',
+      'Thành phố', 'Tỉnh', 'Phường', 'Đặc khu', 'Nữ', 'có', 'không', 'Có', 'Đã thay', 'Chưa xác minh', 'Đã cấp',
+      'Báo mất', 'Đã thu CCCD', 'Không áp dụng', 'đã thu đơn', 'chưa in'])
+    // giá trị người dùng nhập / lạ giữ nguyên văn, kể cả 'có' ở cột ghi chú
+    expect(nhanGiaTriONhatKy('ghi_chu', 'có')).toBe('có')
+    expect(nhanGiaTriONhatKy('trang_thai', 'trang_thai_moi')).toBe('trang_thai_moi')
+    expect(nhanGiaTriONhatKy('ho_ten', 'Nguyễn Văn A')).toBe('Nguyễn Văn A')
+    datNgonNgu('en')
+    expect(o.map(([cot, v]) => nhanGiaTriONhatKy(cot, v))).toEqual(['Saved', 'Moved to OCR', 'Cancelled',
+      'Not checked', 'Checked', 'Removed', 'Waiting', 'Running', 'Done', 'Error', 'Photographing',
+      'Waiting to move', 'Duplicate', 'Move failed', 'Computer', 'Phone', 'Residential land',
+      'Agriculture, 1 parcel', 'Agriculture, multiple parcels', 'Administrator', 'Staff', 'edit', 'view only',
+      'Windows', 'macOS', 'Worker machine', 'Web browser', 'Other', 'City', 'Province', 'Ward', 'Special zone',
+      'Female', 'yes', 'no', 'Có', 'Replaced', 'Not verified', 'Issued', 'Reported lost', 'ID cards collected',
+      'Not applicable', 'form collected', 'not printed'])
+    expect(nhanGiaTriONhatKy('ghi_chu', 'có')).toBe('có')
+    expect(nhanGiaTriONhatKy('trang_thai', 'trang_thai_moi')).toBe('trang_thai_moi')
+    // khung chi tiết: giá trị cũ/mới theo ngôn ngữ, tên trường như đợt 105
+    const ct = { dong: [{ bang: 'don_dkdd', ten_bang: 'đơn ĐKĐĐ', viec: 'sua' as const, ma: 'HS1', nhom: null,
+      o: [{ cot: 'trang_thai', ten: 'Trạng thái', cu: 'da_luu', moi: 'da_chuyen' }] }] } as Parameters<typeof dongO>[0]
+    expect(dongO(ct)).toEqual([{ khoa: '0:trang_thai', ma: 'HS1', viec: 'Edit land registration form',
+      ten: 'Status', cu: 'Saved', moi: 'Moved to OCR' }])
   })
 
   it('tên ô khung Lịch sử máy chủ dựng theo ngôn ngữ (#1046 đợt 106)', () => {
