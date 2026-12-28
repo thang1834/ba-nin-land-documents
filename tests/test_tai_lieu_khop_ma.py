@@ -145,6 +145,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--rs-trai': 'biến CSS độ rộng cột form trang Rà soát OCR (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--tn-ngay': 'biến CSS độ rộng cột Theo ngày trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--tn-giua': 'biến CSS độ rộng cột hồ sơ trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
+    '--no-sandbox': 'tham số Chromium in PDF đã bỏ 28/12/2026 (#1033 bảo mật chặt) — CHANGELOG/docs còn nhắc để nói đã bỏ, không phải cờ argparse',
     '--print-to-pdf': 'tham số Edge / Chrome không giao diện tạo PDF của trang Nhập đơn (don_dang_ky.pdf_from_html, 10/11/2026)',
     '--python': 'tham số của banin-may-chu (Rust, docs/may-chu-trung-tam.md mục 10) và tests/may_chu_trung_tam/so_cua.py',
     '--bat-python': 'tham số của banin-may-chu (Rust, chỉ để thử — docs/may-chu-trung-tam.md mục 7)',
