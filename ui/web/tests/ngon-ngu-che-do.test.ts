@@ -1172,11 +1172,11 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Search by ID card number', 'Retention cleanup', 'Delete on request',
       'Delete handed-over photos after 12 months'])
     expect(nhanHanhDongNhatKy('viec_moi', 'Việc mới')).toBe('Việc mới')
-    // cột Việc: hành động theo ngôn ngữ, nhãn loại đối tượng còn nguyên văn máy chủ, mã hồ sơ giữ nguyên
+    // cột Việc: hành động theo ngôn ngữ, nhãn loại đối tượng cũng theo ngôn ngữ (đợt 103), mã hồ sơ giữ nguyên
     const dong = { id: 1, luc: '', nguoi_dung_id: null, thiet_bi_id: null, dia_ban_id: null, hanh_dong: 'sua',
       doi_tuong: 'ra_soat_dong', doi_tuong_id: null, ma: 'AB 123456#1' }
     expect(moTaNhatKy(dong, { hanh_dong: { sua: 'Sửa' }, doi_tuong: { ra_soat_dong: 'dòng rà soát' } }))
-      .toBe('Edit · dòng rà soát AB 123456#1')
+      .toBe('Edit · review row AB 123456#1')
     expect(moTaNhatKy({ ...dong, hanh_dong: 'dang_nhap' }, { hanh_dong: { dang_nhap: 'Đăng nhập' }, doi_tuong: {} }))
       .toBe('Sign in')
   })
@@ -1220,11 +1220,11 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'database', 'sign-in', 'open form', 'tripod phone', 'parcel declaration slip', 'duplicate check', 'record',
       'TDP sheet on Drive', 'VBDLIS progress'])
     expect(nhanDoiTuongNhatKy('loai_moi', 'loại mới')).toBe('loại mới')
-    // cột Việc: nhãn hành động còn nguyên văn máy chủ, loại đối tượng theo ngôn ngữ, mã hồ sơ giữ nguyên
+    // cột Việc: nhãn hành động cũng theo ngôn ngữ (đợt 104), loại đối tượng theo ngôn ngữ, mã hồ sơ giữ nguyên
     const dong = { id: 1, luc: '', nguoi_dung_id: null, thiet_bi_id: null, dia_ban_id: null, hanh_dong: 'sua',
       doi_tuong: 'ra_soat_dong', doi_tuong_id: null, ma: 'AB 123456#1' }
     expect(moTaNhatKy(dong, { hanh_dong: { sua: 'Sửa' }, doi_tuong: { ra_soat_dong: 'dòng rà soát' } }))
-      .toBe('Sửa · review row AB 123456#1')
+      .toBe('Edit · review row AB 123456#1')
   })
 
   it('tên trường khung chi tiết Nhật ký quản trị máy chủ dựng theo ngôn ngữ (#1046 đợt 105)', () => {
