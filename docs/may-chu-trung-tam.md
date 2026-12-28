@@ -1215,7 +1215,7 @@ Trang **Hỏi đáp** (Hướng dẫn chi tiết + câu hỏi thường gặp) l
 | `GET /api/v1/hoi-dap/huong-dan` | đã đăng nhập | `{muc: [{khoa, tieu_de, markdown}]}` — mục `ban_web` đứng đầu |
 
 - Nội dung và cách tìm là mã chung `ui/core/huong_dan.py` (`muc_ban_web`, `tim_hoi_dap_web`); không đọc CSDL, không có dữ liệu của ai. Vẫn cần đăng nhập: danh sách tuyến không cần đăng nhập ([bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 8) không đổi.
-- So với nội dung đầy đủ của `ui/core/huong_dan.py` (giao diện cục bộ cũ hiện cả): thêm mục **Bản web và app Bá Nin** (`BAN_WEB`, giống từng chữ mục 2d của HUONG_DAN_SU_DUNG.md); bỏ mục *Thư mục địa bàn và phiên*, *Kho dữ liệu chung* (`MUC_KHONG_CO_TREN_WEB`), nhóm câu hỏi *Kho dữ liệu chung (Google Drive)* (`NHOM_KHONG_CO_TREN_WEB`), các câu và đoạn chỉ cho máy quản trị (`quan_tri=False`); câu mở đầu `HOI_DAP_MO_DAU_WEB`. Ví dụ đường dẫn trong các mục còn lại dùng địa bàn mẫu, không theo địa bàn đang chọn.
+- So với nội dung đầy đủ của `ui/core/huong_dan.py` (giao diện cục bộ cũ hiện cả): thêm mục **Bản web và app Bá Nin** (`BAN_WEB`, giống từng chữ mục 2d của HUONG_DAN_SU_DUNG.md); bỏ mục *Thư mục địa bàn và phiên*, *Kho dữ liệu chung* (`MUC_KHONG_CO_TREN_WEB`), nhóm câu hỏi *Kho dữ liệu chung (Google Drive)* (`NHOM_KHONG_CO_TREN_WEB`), các câu và đoạn chỉ cho máy quản trị (`include_admin=False`); câu mở đầu `HOI_DAP_MO_DAU_WEB`. Ví dụ đường dẫn trong các mục còn lại dùng địa bàn mẫu, không theo địa bàn đang chọn.
 - Sửa nội dung Hỏi đáp = sửa `ui/core/huong_dan.py` rồi đưa bản lên máy chủ (`dua_len.py`); không phải dựng lại giao diện.
 - Test: `tests/may_chu_trung_tam/test_hoi_dap.py`.
 
