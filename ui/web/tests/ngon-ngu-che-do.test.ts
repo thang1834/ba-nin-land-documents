@@ -20,7 +20,8 @@ import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_th
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
-import { nhanCanhBaoTo, nhanLoiTo } from '../src/components/ban_do/nguon'
+import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
+import { nhanTabSo } from '../src/components/so_theo_doi/nguon'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1103,6 +1104,26 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanCanhBaoTo(cb)).toBe('Sheet 236 had its parcel numbers reassigned after the merger — parcel numbers on the old Đan Hội drawing (sheet 60) may differ from Step 1: check parcel numbers before assigning owners.')
     expect(nhanLoiTo(loi)).toBe('Sheet 60 (Đan Hội-Ở): không đọc được file tờ')
     expect(nhanCanhBaoTo('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('nhãn tờ bản đồ + nhãn tab sổ theo dõi máy chủ dựng theo ngôn ngữ (#1046 đợt 111)', () => {
+    datNgonNgu('vi')
+    for (const n of ['81', '81 (cả 2 bộ)', '82 (chỉ Vũ Xá)', '236 · Đan Hội 60', '81 (cả 2 bộ) · 12 thửa Mỏ Thổ', '236 · Đan Hội 60 · 3 thửa Mỏ Thổ'])
+      expect(nhanNhanTo(n)).toBe(n)
+    expect(nhanTabSo('Thửa phân loại')).toBe('Thửa phân loại')
+    expect(nhanTabSo('Hồ sơ OCR')).toBe('Hồ sơ OCR')
+    expect(nhanTabSo('Tab lạ')).toBe('Tab lạ')
+    datNgonNgu('en')
+    expect(nhanNhanTo('81')).toBe('81')
+    expect(nhanNhanTo('81 (cả 2 bộ)')).toBe('81 (all 2 sets)')
+    expect(nhanNhanTo('82 (chỉ Vũ Xá)')).toBe('82 (only Vũ Xá)')
+    expect(nhanNhanTo('236 · Đan Hội 60')).toBe('236 · Đan Hội 60')
+    expect(nhanNhanTo('81 (cả 2 bộ) · 12 thửa Mỏ Thổ')).toBe('81 (all 2 sets) · 12 parcels Mỏ Thổ')
+    expect(nhanNhanTo('236 · Đan Hội 60 · 3 thửa Mỏ Thổ')).toBe('236 · Đan Hội 60 · 3 parcels Mỏ Thổ')
+    expect(nhanNhanTo('')).toBe('')
+    expect(nhanTabSo('Thửa phân loại')).not.toBe('Thửa phân loại')
+    expect(nhanTabSo('Hồ sơ OCR')).not.toBe('Hồ sơ OCR')
+    expect(nhanTabSo('Tab lạ')).toBe('Tab lạ')
   })
 
   it('nhãn phụ/nhãn chính tìm toàn cục + kiểm trùng máy chủ dựng theo ngôn ngữ (#1046 đợt 99)', () => {

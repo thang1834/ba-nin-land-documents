@@ -46,7 +46,7 @@ import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import ChiaSeSheet from '../components/so_theo_doi/ChiaSeSheet.vue'
 import TongHopThon from '../components/so_theo_doi/TongHopThon.vue'
 import XemHoSo from '../components/so_theo_doi/XemHoSo.vue'
-import { apSuKienDong, doiMaHoSo, sheetSo, taoNguonTrungTam, type Dong, type KetQua, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
+import { apSuKienDong, doiMaHoSo, nhanTabSo, sheetSo, taoNguonTrungTam, type Dong, type KetQua, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
 import { TRE_DOC_LAI_MS } from '../thoi-gian'
 
 const KHOA = 'Mã tờ-thửa'
@@ -386,7 +386,7 @@ useBatPhim(phim)
 onMounted(() => { window.addEventListener('beforeunload', canhBaoRoi) })
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen); tatNghe() })
 
-const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: s.nhan, value: s.ma })))
+const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: nhanTabSo(s.nhan), value: s.ma })))
 
 // ---------------------------------------------------------------- xem theo thôn, Google Sheet (20/11/2026, máy chủ trung tâm)
 const CA_XA = 'ca_xa'                              // ô chọn không nhận giá trị rỗng: "Cả xã" = không xem theo thôn
