@@ -19,6 +19,7 @@ import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_th
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
+import { nhanCanhBaoTo, nhanLoiTo } from '../src/components/ban_do/nguon'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1086,6 +1087,20 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Not saved "Owner name": someone else just edited it — now "Nguyễn Văn A". The field was reloaded with the new value; edit again if needed.',
       'Not saved "Application status": someone else just edited it — now "đã thu đơn"; Not saved "Application note": someone else just edited it — now "hẹn; mai". The field was reloaded with the new value; edit again if needed.'])
     expect(nhanCauXungDotTheThua('lỗi mới')).toBe('lỗi mới')
+  })
+
+  it('cảnh báo/lỗi tờ bản đồ máy chủ dựng theo ngôn ngữ (#1046 đợt 98)', () => {
+    datNgonNgu('vi')
+    const cb = 'Tờ 236 đã đánh lại số thửa sau sáp nhập — số thửa trên bản vẽ Đan Hội cũ (tờ 60) có thể khác Bước 1: kiểm số thửa trước khi quy chủ.'
+    const loi = 'Tờ 60 (Đan Hội-Ở): không đọc được file tờ'
+    expect(nhanCanhBaoTo(cb)).toBe(cb)
+    expect(nhanLoiTo(loi)).toBe(loi)
+    expect(nhanCanhBaoTo('cảnh báo mới')).toBe('cảnh báo mới')
+    expect(nhanLoiTo('lỗi mới')).toBe('lỗi mới')
+    datNgonNgu('en')
+    expect(nhanCanhBaoTo(cb)).toBe('Sheet 236 had its parcel numbers reassigned after the merger — parcel numbers on the old Đan Hội drawing (sheet 60) may differ from Step 1: check parcel numbers before assigning owners.')
+    expect(nhanLoiTo(loi)).toBe('Sheet 60 (Đan Hội-Ở): không đọc được file tờ')
+    expect(nhanCanhBaoTo('cảnh báo mới')).toBe('cảnh báo mới')
   })
 
   it('nhãn phụ/nhãn chính tìm toàn cục + kiểm trùng máy chủ dựng theo ngôn ngữ (#1046 đợt 99)', () => {
