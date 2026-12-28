@@ -841,6 +841,8 @@ const CHU_VI = {
   'rsgb.uv_chinh': 'Bảng chính hiện tại (so thẳng hai bảng)',
   'rsgb.uv_luc_chia': 'Bảng lúc chia {luc}',
   'rsgb.uv_sao_luu': 'Bản sao lưu {luc}',
+  // nhãn cột ô đổi/dòng thêm hộp Gộp bảng máy chủ dựng (#1046 đợt 120; chữ cột + tên cột dữ liệu dùng lại khóa rsfd.cot_*)
+  'rsgb.cot_thoi_han_gcn': 'Thời hạn trên GCN (ghi chú, không vào báo cáo)',
   'rsgb.ly_do_khong_xlsx': 'không phải file .xlsx',
   'rsgb.ly_do_phien_khac': 'bảng này chia từ phiên {phien}, không phải phiên {phien_nay}',
   // thông báo kết quả ghi gộp máy chủ trả (#1046 đợt 84; tên bảng giữ nguyên, câu lạ nguyên văn)
@@ -4695,6 +4697,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'rsgb.uv_chinh': 'Current main table (compare the two tables directly)',
   'rsgb.uv_luc_chia': 'Table at split time {luc}',
   'rsgb.uv_sao_luu': 'Backup copy {luc}',
+  'rsgb.cot_thoi_han_gcn': 'Term on certificate (note, not in report)',
   'rsgb.ly_do_khong_xlsx': 'not an .xlsx file',
   'rsgb.ly_do_phien_khac': 'this table was split from session {phien}, not session {phien_nay}',
   'rsgb.tb_da_gop': 'Merged into {bang}: {phan}.',
