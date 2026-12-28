@@ -146,6 +146,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--tn-ngay': 'biến CSS độ rộng cột Theo ngày trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--tn-giua': 'biến CSS độ rộng cột hồ sơ trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--print-to-pdf': 'tham số Edge / Chrome không giao diện tạo PDF của trang Nhập đơn (don_dang_ky.pdf_from_html, 10/11/2026)',
+    '--no-sandbox': 'cờ Chromium khi in PDF (bỏ bằng user riêng, bảo mật chặt #1033 — docs/nhat-ky-thay-doi.md Đợt 21 nhắc)',
     '--python': 'tham số của banin-may-chu (Rust, docs/may-chu-trung-tam.md mục 10) và tests/may_chu_trung_tam/so_cua.py',
     '--bat-python': 'tham số của banin-may-chu (Rust, chỉ để thử — docs/may-chu-trung-tam.md mục 7)',
     '--db': 'cờ của nhị phân Rust banin-csdl (len/xem/danh-dau — rust/crates/csdl/src/main.rs), không phải argparse Python; docs/bang-viec.md mục 4 nhắc khi kể lượt đưa lên tự lùi (mã 41)',
@@ -358,13 +359,19 @@ def _env_con(tmp_path):
 
 
 def test_so_test_readme_khop_collect_only(tmp_path):
-    """README ghi '<N> test, chỉ dữ liệu giả' (CLAUDE.md: README có số test) phải bằng số `pytest --collect-only` của tests/ — thêm
-    hay bỏ test thì sửa README cùng lần.
+    """README ghi '<N> test, chỉ dữ liệu giả' (CLAUDE.md: README có số test) cộng tổng khai báo `README ±N test` trong các mảnh
+    changelog.d chưa gom phải bằng số `pytest --collect-only` của tests/ — thêm/bỏ test thì khai trong mảnh của PR, không sửa
+    README (điểm chạm chung); lúc gom mảnh mới cập nhật README một lần.
     Số chỉ tin được khi không file test nào bị bỏ lúc thu (importorskip thiếu thư viện, vd cv2 → thiếu 46 ca test_anh_rust /
     test_may_chu_cat_giay / test_may_chu_lam_ro) hay lỗi nạp: `-rs` in dòng SKIPPED cho file bị bỏ, mã thoát ≠ 0 khi lỗi nạp."""
     m = re.search(r'^(\d[\d .]*) test, chỉ dữ liệu giả', _doc(ROOT / 'README.md'), re.M)
     assert m, 'README không còn dòng "<N> test, chỉ dữ liệu giả"'
     ghi = int(re.sub(r'\D', '', m.group(1)))
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('gom_changelog', ROOT / 'scripts' / 'ci' / 'gom_changelog.py')
+    gom_changelog = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gom_changelog)
+    khai = gom_changelog.tong_thay_doi_so_test(ROOT)
     r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pytest', 'tests', '--collect-only', '-q', '-rs', '-p', 'no:cacheprovider'],
                        cwd=ROOT, env=_env_con(tmp_path), capture_output=True, text=True, encoding='utf-8', errors='replace',
                        timeout=600)
@@ -373,7 +380,8 @@ def test_so_test_readme_khop_collect_only(tmp_path):
                                           + '\n'.join(bo) + '\n' + r.stdout[-2000:] + r.stderr[-2000:])
     m2 = re.search(r'(\d+) tests? collected', r.stdout)
     assert m2, r.stdout[-2000:] + r.stderr[-2000:]
-    assert ghi == int(m2.group(1)), f'README ghi {ghi} test, pytest thu được {m2.group(1)}'
+    assert ghi + khai == int(m2.group(1)), (f'README ghi {ghi} test + mảnh changelog.d khai {khai:+d} = {ghi + khai}, '
+                                            f'pytest thu được {m2.group(1)} — khai đúng `README ±N test` trong mảnh của PR')
 
 
 def test_so_test_tung_file_neu_trong_docs_khop():
