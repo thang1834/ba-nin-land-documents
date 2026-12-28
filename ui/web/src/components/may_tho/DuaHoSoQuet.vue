@@ -13,6 +13,7 @@ import { chu } from '../../ngon-ngu'
 import { SO_MUC_LIET_KE, SO_MUC_TOM_TAT } from '../../gioi-han'
 import { chuThonNho } from '../chung/cap-don-vi'
 import OTruong from '../chung/OTruong.vue'
+import { nhanLyDoBoQuaZip } from './nhan-may-tho'
 import { CO_TEP_TOI_DA, CO_ZIP_TOI_DA, cauTienDo, coMB, duaHoSoQuet, duaZipHoSoQuet, DUOI_HO_SO, taiLenTheoSha, tepTrongThuMuc, type TepDua,
   type TienDoDua } from './may-tho'
 
@@ -24,7 +25,7 @@ const oThuMuc = ref<HTMLInputElement | null>(null)
 const oFile = ref<HTMLInputElement | null>(null)
 const oZip = ref<HTMLInputElement | null>(null)
 const zip = ref<File | null>(null)
-const boQuaZip = ref<string[]>([])
+const boQuaZip = ref<{ ten: string; ly_do: string }[]>([])
 const loai = ref<'gcn' | 'ddk'>('gcn')
 const donVi = ref('')
 const tep = ref<TepDua[]>([])
@@ -73,7 +74,7 @@ function moHop() {
 const dua = useHanhDong(async () => {
   if (zip.value) {
     const kq = await duaZipHoSoQuet(props.diaBanId, loai.value, donVi.value, zip.value)
-    boQuaZip.value = kq.bo_qua.map(b => `${b.ten}: ${b.ly_do}`)
+    boQuaZip.value = kq.bo_qua
     thongBao(chu('dhq.da_dua_zip', { so: kq.so_tep, ten: zip.value.name, don_vi: kq.don_vi, them: kq.them, thay: kq.thay, giu: kq.giu })
       + (kq.so_bo_qua ? chu('dhq.bo_qua_them', { so: kq.so_bo_qua }) : '.'), kq.so_bo_qua ? 'warning' : 'success')
     if (!kq.so_bo_qua) mo.value = false
@@ -109,7 +110,7 @@ const dua = useHanhDong(async () => {
         <p v-if="zip" class="text-sm">{{ chu('dhq.zip_file') }} <span class="font-medium">{{ zip.name }}</span> ({{ coMB(zip.size) }}){{ chu('dhq.zip_giai_nen') }}</p>
         <UAlert v-if="zipQuaLon" color="error" variant="subtle" :description="chu('dhq.zip_qua_lon', { co: coMB(CO_ZIP_TOI_DA) })" />
         <UAlert v-if="boQuaZip.length" color="warning" variant="subtle" :title="chu('dhq.bo_qua_zip', { so: boQuaZip.length })"
-                :description="boQuaZip.slice(0, SO_MUC_LIET_KE).join(' · ')" />
+                :description="boQuaZip.slice(0, SO_MUC_LIET_KE).map(b => `${b.ten}: ${nhanLyDoBoQuaZip(b.ly_do)}`).join(' · ')" />
         <p v-if="tep.length" class="text-sm">
           <span v-if="thuMuc">{{ chu('dhq.thu_muc') }} <span class="font-medium">{{ thuMuc }}</span>: </span>{{ chu('dhq.so_file', { so: tep.length, co: coMB(tongByte) }) }}
           <span v-if="boQua" class="text-[var(--gtdd-chu-phu)]">{{ chu('dhq.bo_qua_khong_pdf', { so: boQua }) }}</span>

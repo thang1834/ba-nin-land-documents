@@ -204,3 +204,21 @@ def test_duong_may_khach_thu_lai_get_khi_vo_ket_noi_pool_khong_che_loi_that():
     with pytest.raises(httpx.ReadError):
         duong.handle_request(yeu_cau('GET'))
     assert duong._that.so_lan == 2
+
+
+def test_khong_urlopen_khong_dong_va_khong_requests_mot_lan_trong_tests():
+    """Flake #1164 phần còn lại: chó canh trên chỉ khóa httpx — `urllib.request.urlopen(...).read()`
+    không đóng rò socket tới khi GC thu (fd + TIME_WAIT phía khách, cùng họ cạn cổng 10048), và
+    `requests.get/post` một lần tạo Session + kết nối mới mỗi lời gọi như httpx.get đã cấm. Quét
+    toàn tests/: urlopen phải nằm trong `with` (đóng ngay), requests một lần bị cấm — gọi HTTP thật
+    đi qua http_that.goi/httpx.Client có limits, giả lập thì vá Session.request như sẵn có."""
+    sai = []
+    for tep in TESTS.rglob('*.py'):
+        if tep == Path(__file__):
+            continue
+        for so, dong in enumerate(tep.read_text('utf-8').splitlines(), 1):
+            if 'urllib.request.urlopen(' in dong and 'with ' not in dong.split('urllib.request.urlopen(')[0]:
+                sai.append(f'{tep.relative_to(TESTS)}:{so}: urlopen không trong with — rò socket')
+            if re.search(r'(?<![\w.])requests\.(get|post|put|delete|patch|head|options|request)\(', dong):
+                sai.append(f'{tep.relative_to(TESTS)}:{so}: requests một lần — dùng pool http_that.goi')
+    assert not sai, 'socket thật trong tests phải đóng/pool dùng chung (flake #1164):\n' + '\n'.join(sai)
