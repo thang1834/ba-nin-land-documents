@@ -1,6 +1,6 @@
 """Ô form của trang Nhập đơn đăng ký → dữ liệu cho don_dang_ky.create_form / create_notice — một chỗ cho cả hai máy chủ (16/11/2026):
 máy chủ giao diện 8501 (ui/api/routers/nhap_don.py) và máy chủ trung tâm cho bản web (trung_tam/routers/nhap_don.py). Lỗi ô nhập →
-LoiForm(truong, câu) — mỗi máy chủ đổi thành lỗi 422 `du_lieu_sai` của mình."""
+LoiForm(field, message) — mỗi máy chủ đổi thành lỗi 422 `du_lieu_sai` của mình."""
 
 import re
 import unicodedata
@@ -23,7 +23,7 @@ CANH_BAO_MOT_MAT = 'Mới có một mặt thẻ CCCD — nên nạp đủ hai m�
 
 
 class LoiForm(ValueError):
-    """Ô nhập sai: truong (tên ô, như đường dẫn trong thân JSON) + câu cho người dùng."""
+    """Ô nhập sai: field (tên ô, như đường dẫn trong thân JSON) + câu cho người dùng."""
 
     def __init__(self, field, message):
         super().__init__(message)
