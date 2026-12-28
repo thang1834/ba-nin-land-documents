@@ -11,6 +11,7 @@ import { thongBao } from '../../api/thong-bao'
 import { trungTam } from '../../api/trung-tam'
 import { anhDonRust } from '../../api/anh-don'
 import { bieuTuong } from '../../bieu-tuong'
+import { NHIP_HOI_PHIEN_CCCD_MS } from '../../thoi-gian'
 import { chu } from '../../ngon-ngu'
 import { NUT_CHAM } from '../chung/man-hep'
 import PrintFrame from '../chung/PrintFrame.vue'
@@ -19,7 +20,8 @@ import { nhanCanhBaoAnhThe } from '../chup/chup'
 import { cauDaChup } from '../tiep_nhan/tripod'
 import type { PhienDon } from './don'
 import {
-  CAC_MAT, CHINH_MAC_DINH, chuanChinh, inDuoc, matChupTiep, nguoiMoi, thanPdf,
+  CAC_MAT, CHINH_MAC_DINH, chuanChinh, DAY_KHUNG_PHAN_TRAM, inDuoc, KHOANG_HAI_MAT_MM, LE_TRANG_IN,
+  matChupTiep, nguoiMoi, PHONG_TOI_DA, thanPdf, THE_CAO_MM, THE_RONG_MM, TO_A4_CAO_MM, TO_A4_RONG_MM,
   type ChinhMat, type MatThe, type NguoiIn,
 } from './chi-in-cccd'
 
@@ -88,7 +90,7 @@ onMounted(() => {
     const n = nguoi.value
     if (props.active && n && document.visibilityState === 'visible'
       && (CAC_MAT.some(m => !n.anh[m]) || CAC_MAT.some(m => n.anh[m]?.cho))) void hoiNguoi(n)
-  }, 2000)
+  }, NHIP_HOI_PHIEN_CCCD_MS)
 })
 // chỉ mở phiên người đầu tiên khi vào chế độ lần đầu (trang giữ component sống bằng v-show để danh sách người
 // không mất khi chuyển tab đi/về; chưa vào chế độ thì không đụng đơn đang mở của form)
@@ -219,10 +221,10 @@ function htmlTrangIn(): string {
     return `<section class="trang">${mat}</section>`
   }).join('')
   return '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>CCCD</title><style>'
-    + '@page{size:A4;margin:0}*{margin:0;padding:0;box-sizing:border-box}'
-    + '.trang{width:210mm;height:297mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12mm;page-break-after:always}'
-    + '.trang:last-child{page-break-after:auto}.hop{width:85.6mm;height:54mm;overflow:hidden}'
-    + '.hop img{width:100%;height:100%;object-fit:contain}'
+    + `@page{size:A4;margin:${LE_TRANG_IN}}*{margin:${LE_TRANG_IN};padding:${LE_TRANG_IN};box-sizing:border-box}`
+    + `.trang{width:${TO_A4_RONG_MM}mm;height:${TO_A4_CAO_MM}mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${KHOANG_HAI_MAT_MM}mm;page-break-after:always}`
+    + `.trang:last-child{page-break-after:auto}.hop{width:${THE_RONG_MM}mm;height:${THE_CAO_MM}mm;overflow:hidden}`
+    + `.hop img{width:${DAY_KHUNG_PHAN_TRAM}%;height:${DAY_KHUNG_PHAN_TRAM}%;object-fit:contain}`
     + `</style></head><body>${trang}</body></html>`
 }
 const inCccd = useHanhDong(async () => {
@@ -260,7 +262,7 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
 
 <template>
   <div class="flex min-w-0 flex-1 flex-col gap-3">
-    <div class="cccd-nut">
+    <div class="flex min-h-9 flex-wrap items-center gap-1">
       <UTabs :model-value="'cccd'" :items="mucGiay" :content="false" variant="pill" size="xs" :aria-label="chu('nd.giay_dang_xem')"
              @update:model-value="(v: string | number) => { if (v === 'don' || v === 'tb') emit('doiGiay', v) }" />
       <UTooltip :text="chu('nd.chup_tiep_mat', { mat: TEN_MAT[matTiep] })">
@@ -299,7 +301,7 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
           <UButton class="min-w-0 flex-1 justify-start" :color="i === chon ? 'primary' : 'neutral'"
                    :variant="i === chon ? 'soft' : 'ghost'" size="sm" @click="chonNguoi.chay(i)">
             <span class="min-w-0 truncate text-left">{{ tenNguoi(n, i) }}</span>
-            <span class="shrink-0 text-xs opacity-70">{{ trangThai(n) }}</span>
+            <span class="shrink-0 text-xs opacity-[var(--gtdd-do-mo-70)]">{{ trangThai(n) }}</span>
           </UButton>
           <UTooltip :text="chu('nd.cccd_xoa_nguoi')">
             <UButton :icon="bieuTuong('delete')" color="neutral" variant="ghost" size="xs"
@@ -310,12 +312,13 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
 
       <!-- tờ A4 xem trước của người đang chọn: hai mặt đúng cỡ thẻ thật -->
       <div class="flex min-w-0 flex-1 items-start justify-center overflow-auto">
-        <div v-if="nguoi" class="cccd-to">
+        <div v-if="nguoi" class="flex aspect-[var(--gtdd-ti-le-a4)] w-[var(--gtdd-to-cccd-rong)] flex-col items-center justify-center gap-8 border border-[var(--gtdd-vien-luoi-dam)] bg-[var(--gtdd-nen-giay)] p-4">
           <div v-for="m in CAC_MAT" :key="m" class="flex flex-col items-center gap-1">
-            <div class="cccd-hop" :class="{ 'cccd-hop--keo': nguoi.chinh[m].phong > 1 }"
+            <div class="flex aspect-[var(--gtdd-ti-le-the-cccd)] w-[var(--gtdd-the-cccd-rong)] items-center justify-center overflow-hidden border border-dashed border-[var(--gtdd-vien-luoi-dam)]"
+                 :class="{ 'cursor-grab touch-none': nguoi.chinh[m].phong > 1 }"
                  @pointerdown="batDauKeo(m, $event)" @pointermove="dangKeo" @pointerup="thoiKeo" @pointercancel="thoiKeo">
               <img v-if="anhUrl[`${nguoi.donId}:${m}`]" :src="anhUrl[`${nguoi.donId}:${m}`]" :alt="NHAN_MAT[m]"
-                   draggable="false" :style="kieuAnh(nguoi.chinh[m])">
+                   class="h-full w-full object-contain select-none" draggable="false" :style="kieuAnh(nguoi.chinh[m])">
               <span v-else class="text-xs text-[var(--gtdd-chu-phu)]">
                 {{ nguoi.anh[m] ? chu('nd.cccd_dang_xu_ly') : NHAN_MAT[m] }}
               </span>
@@ -330,9 +333,9 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
                          :aria-label="chu('nd.cccd_xoay_phai', { mat: TEN_MAT[m] })" @click="xoay(m, 90)" />
               </UTooltip>
               <UTooltip :text="chu('nd.cccd_phong', { mat: TEN_MAT[m] })">
-                <input type="range" min="1" max="3" step="0.05" class="w-24" :value="nguoi.chinh[m].phong"
-                       :aria-label="chu('nd.cccd_phong', { mat: TEN_MAT[m] })"
-                       @input="chinhMat(m, { phong: Number(($event.target as HTMLInputElement).value) })">
+                <USlider :model-value="nguoi.chinh[m].phong" :min="1" :max="PHONG_TOI_DA" :step="0.05" class="w-24"
+                         :aria-label="chu('nd.cccd_phong', { mat: TEN_MAT[m] })"
+                         @update:model-value="(v: number | undefined) => chinhMat(m, { phong: v ?? 1 })" />
               </UTooltip>
               <UTooltip :text="chu('nd.cccd_dat_lai_mat', { mat: TEN_MAT[m] })">
                 <UButton :icon="bieuTuong('reset_image')" color="neutral" variant="ghost" size="xs"
@@ -351,7 +354,9 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
       </div>
     </div>
 
-    <PrintFrame v-if="htmlIn" ref="khungIn" :html="htmlIn" tieu-de="CCCD" class="cccd-khung-in-an" />
+    <div v-if="htmlIn" class="h-0 overflow-hidden" aria-hidden="true">
+      <PrintFrame ref="khungIn" :html="htmlIn" tieu-de="CCCD" />
+    </div>
     <UModal v-model:open="moGan" :title="chu('nd.cccd_luu_kem')" :ui="{ content: 'max-w-md' }">
       <template #body>
         <p class="text-sm">{{ chu('nd.cccd_luu_kem_hoi', { ten: nguoi ? tenNguoi(nguoi, chon) : '' }) }}</p>
@@ -366,14 +371,3 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
   </div>
 </template>
 
-<style scoped>
-.cccd-nut { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; min-height: 2.25rem; }
-.cccd-khung-in-an { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.cccd-to { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2rem;
-  width: min(100%, calc((100vh - 16rem) * 210 / 297)); aspect-ratio: 210 / 297; padding: 1rem;
-  background: var(--gtdd-nen-giay, #fff); border: 1px solid var(--gtdd-vien-luoi-dam, #ddd); }
-.cccd-hop { display: flex; align-items: center; justify-content: center; overflow: hidden;
-  width: min(85.6mm, 80%); aspect-ratio: 85.6 / 54; border: 1px dashed var(--gtdd-vien-luoi-dam, #ccc); }
-.cccd-hop img { width: 100%; height: 100%; object-fit: contain; user-select: none; }
-.cccd-hop--keo { cursor: grab; touch-action: none; }
-</style>

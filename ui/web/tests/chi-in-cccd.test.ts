@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { chuanChinh, hopCat, inDuoc, matChupTiep, nguoiMoi, thanPdf } from '../src/components/nhap_don/chi-in-cccd'
+import {
+  chuanChinh, DAY_KHUNG_PHAN_TRAM, hopCat, inDuoc, KHOANG_HAI_MAT_MM, LE_TRANG_IN, matChupTiep, nguoiMoi,
+  thanPdf, THE_CAO_MM, THE_RONG_MM, TO_A4_CAO_MM, TO_A4_RONG_MM,
+} from '../src/components/nhap_don/chi-in-cccd'
 
 describe('Chỉ in CCCD — một nút Chụp CCCD chụp liên tiếp', () => {
+  it('hình học trang in: thẻ đúng cỡ thật, tờ A4, khoảng hai mặt, lề 0, ảnh đầy hộp', () => {
+    expect([THE_RONG_MM, THE_CAO_MM]).toEqual([85.6, 54])              // cùng số máy chủ THE_RONG_MM/THE_CAO_MM
+    expect([TO_A4_RONG_MM, TO_A4_CAO_MM, KHOANG_HAI_MAT_MM]).toEqual([210, 297, 12])
+    expect([LE_TRANG_IN, DAY_KHUNG_PHAN_TRAM]).toEqual([0, 100])
+  })
+
   it('mặt chụp tiếp theo: thiếu mặt nào chụp mặt đó, đủ hai mặt chụp lại từ mặt trước', () => {
     expect(matChupTiep(null)).toBe('truoc')
     expect(matChupTiep({})).toBe('truoc')

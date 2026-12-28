@@ -7,6 +7,16 @@
 export type MatThe = 'truoc' | 'sau'
 export const CAC_MAT: MatThe[] = ['truoc', 'sau']
 
+/** Hình học trang in Chỉ in CCCD (mm): thẻ đúng cỡ thật (cùng số máy chủ THE_RONG_MM/THE_CAO_MM ở
+ *  trung_tam/routers/nhap_don.py), tờ A4, khoảng hai mặt; lề trang in 0, ảnh đầy hộp mặt thẻ. */
+export const THE_RONG_MM = 85.6
+export const THE_CAO_MM = 54
+export const TO_A4_RONG_MM = 210
+export const TO_A4_CAO_MM = 297
+export const KHOANG_HAI_MAT_MM = 12
+export const LE_TRANG_IN = 0
+export const DAY_KHUNG_PHAN_TRAM = 100
+
 /** Mặt nút Chụp CCCD sẽ chụp ở lần bấm kế tiếp, theo ảnh phiên đang có ({truoc?, sau?}). */
 export function matChupTiep(anh: Partial<Record<MatThe, unknown>> | null | undefined): MatThe {
   if (!anh?.truoc) return 'truoc'
