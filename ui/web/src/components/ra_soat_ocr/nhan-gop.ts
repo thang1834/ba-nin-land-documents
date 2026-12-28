@@ -50,6 +50,19 @@ export function nhanCanhBaoGop(v: string | null | undefined): string {
   return v
 }
 
+/** Nhãn ứng viên bản gốc ở cột So với hộp Gộp bảng máy chủ dựng (chia_gop.ung_vien_goc + bản sao lưu của
+ *  chia_gop_ra_soat.base_candidates, Rust parity tuyen_ghi/chia_gop — #1046 đợt 110): đúng ba mẫu, giờ giữ
+ *  nguyên cách ghi máy chủ, nhãn lạ hiện nguyên văn. */
+export function nhanUngVienGoc(v: string | null | undefined): string {
+  if (!v) return ''
+  if (v === 'Bảng chính hiện tại (so thẳng hai bảng)') return chu('rsgb.uv_chinh')
+  let m = v.match(/^Bảng lúc chia (.+)$/)
+  if (m) return chu('rsgb.uv_luc_chia', { luc: m[1]! })
+  m = v.match(/^Bản sao lưu (.+)$/)
+  if (m) return chu('rsgb.uv_sao_luu', { luc: m[1]! })
+  return v
+}
+
 /** Câu kết quả + cảnh báo chia phiên máy chủ trả (#1046 đợt 84, routers/ra_soat_chia_gop.chia);
  *  tên phiên/danh sách rút gọn giữ nguyên, câu lạ hiện nguyên văn. */
 export function nhanCauChia(v: string | null | undefined): string {
