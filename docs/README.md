@@ -30,18 +30,22 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [giao-dien.md](giao-dien.md) | Giao diện (SPA trên máy chủ trung tâm): khởi động, thanh bên, từng trang | Kỹ thuật |
 | [may-chu-trung-tam.md](may-chu-trung-tam.md) | Máy chủ trung tâm `trung_tam/` (API + PostgreSQL cho app Windows / Mac / Android / iPhone, từ 14/11/2026): chạy trên máy dev, cấu hình, bảng nền, dạng lỗi, đăng nhập, đồng bộ, bảng rà soát OCR trong CSDL (GĐ3), tiếp nhận hồ sơ quét + đơn ĐKĐĐ (GĐ6–7), máy thợ nhận việc OCR (GĐ5), Alembic, test, các giai đoạn, dựng và cập nhật máy chủ thật | Kỹ thuật, Quản trị |
 | [quy-uoc-ten-file.md](quy-uoc-ten-file.md) | Quy ước đặt tên file trong repo và file xuất (ngày ISO, header UTF-8 RFC 5987, làm sạch tên đợt VBDLIS) — issue #1041 | Kỹ thuật |
-| [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md) | Quy ước tên biến/hàm/comment tiếng Anh cho mã mới + công cụ kiểm tra tên mới, lộ trình đổi tên theo đợt — issue #1045 giai đoạn 1 | Kỹ thuật |
+| [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md) | Quy ước tên biến/hàm/comment tiếng Anh cho mã mới + công cụ kiểm tra tên mới, lộ trình đổi tên theo đợt — issue #1045, đã tới đợt 158 (27/12/2026) | Kỹ thuật |
 | [vbdlis-xuat-du-lieu.md](vbdlis-xuat-du-lieu.md) | Exporter VBDLIS Giai đoạn 2 (07/12/2026): xuất CSV 19 cột nạp extension Điền Nhanh từ danh sách TB + cấu hình địa bàn; bảng ánh xạ từng cột, quy tắc thiếu dữ liệu, số biên nhận, chia phần | Kỹ thuật |
 | [bao-mat-luu-tru.md](bao-mat-luu-tru.md) | Dữ liệu cá nhân, kho mã, OCR bằng LLM, khóa API | Kỹ thuật, Quản trị |
 | [bao-tri.md](bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, CI, mốc quyết định nghiệp vụ (từ 21/11/2026; mốc cũ hơn ở [luu-tru/](luu-tru/moc-quyet-dinh-2026-10-11.md)) | Kỹ thuật |
 | [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md) | Nhật ký thay đổi theo đợt làm việc (22/10/2026 tới nay): mỗi đợt vài gạch nhìn từ phía người dùng / vận hành, số PR, rút từ bảng mốc | Quản trị, Kỹ thuật, Nghiệp vụ |
-| [dong-bo-trang-thai-don-sheet.md](dong-bo-trang-thai-don-sheet.md) | Đồng bộ trạng thái đơn CSDL → sheet TDP Việt Yên (D2, 15/12/2026): lõi dry-run `scripts/dong_bo_trang_thai_don.py`, ánh xạ TDP → file, luật xung đột/mốc, bước ghi thật còn chờ duyệt | Kỹ thuật, Quản trị |
+| [dong-bo-trang-thai-don-sheet.md](dong-bo-trang-thai-don-sheet.md) | Đồng bộ hai chiều CSDL ↔ sheet TDP Việt Yên (D2, deploy 18/12/2026, DB thắng; Mỏ Thổ gỡ ánh xạ 26/12/2026, chờ file riêng hệ thống #1675): lõi dry-run `scripts/dong_bo_trang_thai_don.py`, ánh xạ TDP → file, luật xung đột/mốc | Kỹ thuật, Quản trị |
 | [nhap-tdp-thiet-son.md](nhap-tdp-thiet-son.md) | TDP Thiết Sơn (#1079, 20/12/2026): kiểm tra khô sheet trước import/ánh xạ Drive (`scripts/kiem_tra_sheet_tdp.py`), kết quả trên file 227 thửa tờ 328–331, checklist import thật còn chờ duyệt | Kỹ thuật, Quản trị |
 | [kiem-nham-so-thua-1115.md](kiem-nham-so-thua-1115.md) | Checklist đọc lại .dgn nhầm số thửa Việt Yên (#1115, 20/12/2026): quy trình dry-run `day_len --kiem-nham-so-thua [--xuat-csv <file>]` chỉ đọc máy quản trị + xuất checklist CSV đọc lại theo tờ, 48 mẫu trên 21 tờ + Bích Động tờ 100, không sửa tay CSDL | Quản trị, Kỹ thuật |
 | [doi-chieu-lech-tdp.md](doi-chieu-lech-tdp.md) | Đối chiếu lệch Chi tiết ↔ sheet phụ Đất ở/Đất NN (#1079, 20/12/2026): dry-run `scripts/doi_chieu_lech_tdp.py` chỉ báo, không tự sửa, cho TDP cột cố định kiểu Mỏ Thổ; phân loại theo cột/sheet nguồn, CSV/JSON, mã thoát, cảnh báo chủ tĩnh + công thức chưa có giá trị lưu | Kỹ thuật, Quản trị |
 | [kho-drive.md](kho-drive.md) | Chế độ kho Drive đã gỡ 22/11/2026: dữ liệu ở đâu, lấy lại thế nào, phần `scripts/kho/` còn dùng | Kỹ thuật |
 | [phan-tich-level-ban-do.md](phan-tich-level-ban-do.md) | Bản đồ DGN các bộ Cẩm Lý: từng level dùng làm gì (ranh, thủy hệ, nhà, đồng mức, ký hiệu, nhãn, khung / bảng) và app dùng hay bỏ level đó | Kỹ thuật |
 | [de-xuat-don-repo.md](de-xuat-don-repo.md) | Rà soát cấu trúc kho 17/12/2026: hiện trạng, nhóm file/nhánh đã duyệt xoá 17/12/2026, phần không nên xoá | Kỹ thuật |
+| [benchmark-tim-chu.md](benchmark-tim-chu.md) | Benchmark baseline tìm chủ trên bản đồ (#1340): số đo sau chỉ mục tên bỏ dấu + nhớ thân đóng gói, dữ liệu tổng hợp | Kỹ thuật |
+| [ci-nhanh-vh6.md](ci-nhanh-vh6.md) | CI nhanh VH-6 (14/12/2026): Kiểm nhanh mỗi PR chỉ test phần thay đổi, Kiểm tổng chạy tay trước deploy | Kỹ thuật |
+| [kt1-so-rust.md](kt1-so-rust.md) | KT-1 so Rust có kiểm soát (#1073): bộ đếm bền `kt1_so_ngay`, gate ≥20 lượt so/≥3 ngày/0 lệch/0 lỗi 5xx, 4 tuyến đọc còn giữ so | Kỹ thuật, Quản trị |
+| [phan-tich-level-ban-do-viet-yen.md](phan-tich-level-ban-do-viet-yen.md) | Phân tích level bản đồ 4 bộ Việt Yên (xứ đồng), nối phương pháp của phan-tich-level-ban-do.md | Kỹ thuật |
 
 ## Nghiệp vụ
 
@@ -56,7 +60,8 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [bang-viec.md](bang-viec.md) | Bảng việc chung (29/11/2026): một danh sách đánh dấu gộp trạng thái 65 mục của kế hoạch cải thiện và phần còn lại của lộ trình Rust, việc cần người dùng chốt / làm tay, nhịp đưa lên máy chủ thật — PR xong mục nào thì đánh dấu mục đó | Kỹ thuật, Quản trị |
 | [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md) | Kế hoạch cải thiện toàn dự án (duyệt 28/11/2026; trạng thái từng mục ở [bang-viec.md](bang-viec.md)): kiến trúc, chức năng, phi chức năng, UI/UX, bảo mật và kiểm thử bảo mật, vận hành; lộ trình theo đợt hai tuần, việc cần người dùng chốt, nguồn tra cứu 30 ngày | Kỹ thuật, Quản trị |
 | [rust-idiomatic.md](rust-idiomatic.md) | Quy tắc Rust idiomatic + lint clippy (tham khảo BeautifulRust) | Kỹ thuật |
-| [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch chuyển toàn bộ sang Rust (duyệt 22/11/2026): các giai đoạn, thử nghiệm, số đo, đợt đang làm | Kỹ thuật |
+| [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch chuyển toàn bộ sang Rust (duyệt 22/11/2026; trạng thái 28/12/2026: 293/294 tuyến có bản Rust, 81/85 tuyến đọc đã mở production, bỏ chờ 30 ngày khi rút Python) | Kỹ thuật |
+| [ke-hoach-tich-hop-vbdlis.md](ke-hoach-tich-hop-vbdlis.md) | Kế hoạch tích hợp VBDLIS Cẩm Lý cho nhiều xã/phường: exporter, tiến độ máy chủ, cấu hình địa bàn; trạng thái 28/12/2026 để sau theo chốt của Walter | Kỹ thuật, Quản trị |
 
 ## Lưu trữ (`luu-tru/`)
 

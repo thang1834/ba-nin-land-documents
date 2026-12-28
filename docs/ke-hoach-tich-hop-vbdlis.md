@@ -1,7 +1,7 @@
 # Kế hoạch: Tích hợp bộ công cụ VBDLIS (Cẩm Lý) vào ba-nin-land-documents — làm cả A + B + C, dùng cho nhiều xã/phường, địa bàn tỉnh/thành phố
 
 Ngày: 2026-12-07 · Repo: `thang1834/ba-nin-land-documents` @ main `789ed490` (sau PR #988) · Bộ gốc: `Bo-cong-cu-Cam-Ly.zip`, extension v1.0.0 / panel `CL-1.0.0`
-Trạng thái: **Đang triển khai — Giai đoạn 0 xong (PR #988, 07/12/2026), Giai đoạn 1 xong (PR #991, 07/12/2026).** Mọi PR dừng trước merge để Walter review, theo đúng quy tắc đã chốt cho repo này — riêng Giai đoạn 0/1 Walter đã cho gộp luôn.
+Trạng thái cập nhật 28/12/2026: **Giai đoạn 0/1 xong (#988/#991), exporter Giai đoạn 2 đã có, máy chủ tiến độ Giai đoạn 4 (#1182) + xuất CSV (#1198) + bản Rust tien-do (#1365) đã gộp và deploy cùng `be39821`, nhưng tuyến Rust VBDLIS/TDP đích danh chưa bật**. Walter chốt 28/12/2026: **VBDLIS để sau, hỏi sau** — chưa hỏi tiếp xác thực extension, xã/phường tiếp theo, nơi lưu file đã ký cho tới khi Walter mở lại. Phần dưới giữ kế hoạch và lịch sử từng giai đoạn.
 
 ## 0. Kiểm tra VPS trước khi viết plan (đã làm 07/12/2026)
 
