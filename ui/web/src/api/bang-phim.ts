@@ -98,8 +98,7 @@ export const PHIM_NHAP_DON = {
   luu: ['meta', 'enter'],
   in: ['meta', 'P'],
   moi: ['alt', 'n'],
-  chup_truoc: ['F8'],
-  chup_sau: ['F9'],
+  chup_cccd: ['F8'],   // một nút Chụp CCCD chụp liên tiếp mặt trước → mặt sau (29/12/2026); F9 cũng chụp mặt tiếp theo
 } satisfies Record<string, string[]>
 
 export const PHIM_NHAP_DON_FORM = {
