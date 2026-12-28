@@ -146,6 +146,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--tn-ngay': 'biến CSS độ rộng cột Theo ngày trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--tn-giua': 'biến CSS độ rộng cột hồ sơ trang Tiếp nhận hồ sơ (khe kéo, docs/giao-dien.md), không phải cờ dòng lệnh',
     '--print-to-pdf': 'tham số Edge / Chrome không giao diện tạo PDF của trang Nhập đơn (don_dang_ky.pdf_from_html, 10/11/2026)',
+    '--no-sandbox': 'cờ Chromium khi in PDF (bỏ bằng user riêng, bảo mật chặt #1033 — docs/nhat-ky-thay-doi.md Đợt 21 nhắc)',
     '--python': 'tham số của banin-may-chu (Rust, docs/may-chu-trung-tam.md mục 10) và tests/may_chu_trung_tam/so_cua.py',
     '--bat-python': 'tham số của banin-may-chu (Rust, chỉ để thử — docs/may-chu-trung-tam.md mục 7)',
     '--db': 'cờ của nhị phân Rust banin-csdl (len/xem/danh-dau — rust/crates/csdl/src/main.rs), không phải argparse Python; docs/bang-viec.md mục 4 nhắc khi kể lượt đưa lên tự lùi (mã 41)',
