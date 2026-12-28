@@ -415,7 +415,7 @@ def check_gates(root, env=None, state=None, today=None):
                         "xếp lịch riêng cho mục đã kích hoạt; mục chưa kích hoạt giữ nguyên, không làm sớm"))
     else:
         out.append(_gate("1081", "hoan",
-                        "backlog chưa kích hoạt (KT-11 khi đụng file lớn/tuyến mới, PC-3 khi cần WAL+S3, PC-9 khi có xã thứ hai, PC-10 khi nâng Nuxt UI/bảng lớn chậm thật, gỡ Python sau 30 ngày Rust ổn + Walter chốt)"))
+                        "backlog chưa kích hoạt (KT-11 khi đụng file lớn/tuyến mới, PC-3 khi cần WAL+S3, PC-9 khi có xã thứ hai, PC-10 khi nâng Nuxt UI/bảng lớn chậm thật; gỡ Python không chờ 30 ngày — đủ gate parity ≥20 lượt so khớp/≥3 ngày/0 lệch/0 lỗi 5xx + cover kỹ scenario là rút fallback ngay theo chốt 28/12/2026)"))
 
 
     # PaddleOCR-VL-1.8: hoãn theo chốt — chỉ nhắc, không coi là chưa đạt.
