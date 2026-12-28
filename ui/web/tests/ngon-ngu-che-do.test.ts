@@ -13,6 +13,7 @@ import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/component
 import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanCanhBaoAnhThe, nhanTrangThaiHoSo } from '../src/components/chup/chup'
+import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
@@ -30,6 +31,7 @@ import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
 import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
+import { moTaNhatKy, nhanDoiTuongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -1129,6 +1131,52 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'card too small — move the phone closer', 'card touches the photo edge — step back', 'dark photo',
       'The saved photo for this form could not be opened — choose the photo again.'])
     expect(nhanCanhBaoAnhThe('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('nhãn thiếu trang hồ sơ tiếp nhận máy chủ dựng theo ngôn ngữ (#1046 đợt 102)', () => {
+    datNgonNgu('vi')
+    const thieu = ['thiếu GCN', 'GCN mới 1 trang', 'thiếu GT', 'GT lẻ mặt', 'thiếu GCN · thiếu GT', 'GCN mới 1 trang · GT lẻ mặt']
+    expect(thieu.map(nhanThieuTrang)).toEqual(thieu)
+    expect(nhanThieuTrang('thiếu giấy mới')).toBe('thiếu giấy mới')
+    expect(nhanThieuTrang('thiếu GCN · thiếu giấy mới')).toBe('thiếu GCN · thiếu giấy mới')
+    datNgonNgu('en')
+    expect(thieu.map(nhanThieuTrang)).toEqual(['missing GCN', 'GCN only 1 page', 'missing GT', 'GT odd sides',
+      'missing GCN · missing GT', 'GCN only 1 page · GT odd sides'])
+    expect(nhanThieuTrang('thiếu giấy mới')).toBe('thiếu giấy mới')
+    expect(nhanThieuTrang('thiếu GCN · thiếu giấy mới')).toBe('missing GCN · thiếu giấy mới')
+  })
+  
+    it('nhãn loại đối tượng Nhật ký quản trị máy chủ dựng theo ngôn ngữ (#1046 đợt 103)', () => {
+    const ma = ['ra_soat_dong', 'ra_soat_bang', 'ho_so_phien', 'phien_ocr', 'don_dkdd', 'tn_ho_so', 'ho_so_quet',
+      'theo_doi_thua', 'theo_doi', 'quy_chu', 'doi_chieu_chu', 'ban_do', 'bao_cao', 'bao_cao_ngay', 'ban_giao',
+      'da_lam', 'tien_do_moc', 'tep_dia_ban', 'viec', 'nguoi_dung', 'thiet_bi', 'quyen_dia_ban', 'ma_ghep',
+      'dia_ban', 'thon', 'tinh', 'so_theo_doi_chia_se', 'phan_loai_chia_se', 'bao_cao_ngay_chia_se', 'nhat_ky',
+      'csdl', 'dang_nhap', 'don_mo', 'tripod', 'phieu_ke_thua', 'kiem_trung', 'ho_so', 'sheet_tdp_drive', 'vbdlis_tien_do']
+    datNgonNgu('vi')
+    expect(ma.map(m => nhanDoiTuongNhatKy(m))).toEqual(['dòng rà soát', 'bảng rà soát', 'hồ sơ đã OCR', 'phiên OCR',
+      'đơn ĐKĐĐ', 'hồ sơ tiếp nhận', 'hồ sơ quét chờ OCR', 'thửa của sổ theo dõi', 'sổ theo dõi', 'quy chủ thửa',
+      'dòng đối chiếu chủ', 'bản đồ', 'báo cáo', 'báo cáo ngày', 'sổ bàn giao', 'danh sách đã làm', 'mốc tiến độ',
+      'tệp của địa bàn', 'việc', 'người dùng', 'thiết bị', 'quyền địa bàn', 'mã ghép điện thoại', 'địa bàn', 'thôn',
+      'tỉnh', 'chia sẻ Sheet sổ theo dõi', 'chia sẻ Sheet phân loại', 'chia sẻ Sheet báo cáo ngày', 'nhật ký',
+      'cơ sở dữ liệu', 'đăng nhập', 'đơn đang mở', 'điện thoại tripod', 'phiếu kê thửa', 'kiểm trùng', 'hồ sơ',
+      'sheet TDP trên Drive', 'tiến độ VBDLIS'])
+    expect(nhanDoiTuongNhatKy('loai_moi', 'loại mới')).toBe('loại mới')
+    expect(nhanDoiTuongNhatKy('loai_moi')).toBe('loai_moi')
+    datNgonNgu('en')
+    expect(ma.map(m => nhanDoiTuongNhatKy(m))).toEqual(['review row', 'review table', 'OCR record', 'OCR session',
+      'land registration form', 'intake record', 'scanned record awaiting OCR', 'tracking-book parcel',
+      'tracking book', 'parcel owner assignment', 'owner-matching row', 'map', 'report', 'daily report',
+      'handover book', 'done list', 'progress milestone', 'locality file', 'job', 'user', 'device',
+      'locality permission', 'phone pairing code', 'locality', 'village', 'province',
+      'tracking-book Sheet sharing', 'classification Sheet sharing', 'daily-report Sheet sharing', 'audit log',
+      'database', 'sign-in', 'open form', 'tripod phone', 'parcel declaration slip', 'duplicate check', 'record',
+      'TDP sheet on Drive', 'VBDLIS progress'])
+    expect(nhanDoiTuongNhatKy('loai_moi', 'loại mới')).toBe('loại mới')
+    // cột Việc: nhãn hành động còn nguyên văn máy chủ, loại đối tượng theo ngôn ngữ, mã hồ sơ giữ nguyên
+    const dong = { id: 1, luc: '', nguoi_dung_id: null, thiet_bi_id: null, dia_ban_id: null, hanh_dong: 'sua',
+      doi_tuong: 'ra_soat_dong', doi_tuong_id: null, ma: 'AB 123456#1' }
+    expect(moTaNhatKy(dong, { hanh_dong: { sua: 'Sửa' }, doi_tuong: { ra_soat_dong: 'dòng rà soát' } }))
+      .toBe('Sửa · review row AB 123456#1')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

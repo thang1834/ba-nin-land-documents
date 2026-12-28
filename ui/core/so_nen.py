@@ -6,7 +6,7 @@ GOM_GIAY giây sau LẦN LƯU CUỐI mới chạy
 như một tiến trình con riêng — không qua core/runner (JobRunner một việc một lúc: nút Lưu không bị khóa, Bước 4/5 bấm tay vẫn chạy được).
 Script dùng đúng quy tắc bước [5] của Bước 5 trên bảng rà soát hiện tại (chỉ hồ sơ đã rà soát hết dòng) và ghi tóm tắt vào
 dot/<phiên>/log/cap_nhat_so.json; log tiến trình ở dot/<phiên>/log/cap_nhat_so.log. Đang chạy mà có lần lưu mới → chạy lại ngay sau
-khi xong. Runner đang chạy Bước 4/5 trên cùng phiên (ban()) → hoãn thêm một nhịp. Sổ đang mở trong Excel → script báo trong tóm tắt, lần
+khi xong. Runner đang chạy Bước 4/5 trên cùng phiên (busy()) → hoãn thêm một nhịp. Sổ đang mở trong Excel → script báo trong tóm tắt, lần
 lưu sau thử lại.
 
 Địa bàn, gốc dữ liệu và thư mục log của phiên CHỐT LÚC HẸN (10/11/2026): đổi địa bàn trong lúc chờ không làm lệnh nền ghi sổ của địa bàn
@@ -42,48 +42,48 @@ def _config():
     return importlib.import_module('config')
 
 
-def chot(phien):
+def chot(session_code):
     """Chốt lúc hẹn: {'dia_ban', 'root' (gốc data/), 'log' (dot/<phiên>/log/ của địa bàn đó)}; chưa chọn địa bàn → None."""
-    cfg = _config()
-    if not cfg.DIA_BAN:
+    config = _config()
+    if not config.DIA_BAN:
         return None
-    return {'dia_ban': cfg.DIA_BAN, 'root': str(cfg.DATA_ROOT), 'log': str(cfg.thu_muc_dot(phien)['LOG'])}
+    return {'dia_ban': config.DIA_BAN, 'root': str(config.DATA_ROOT), 'log': str(config.thu_muc_dot(session_code)['LOG'])}
 
 
-def _chay_script(phien, ra_soat, snapshot=None):
+def _chay_script(session_code, review_table, snapshot=None):
     """Chạy Bước 5 --chi-cap-nhat-so cho phiên theo chốt ch (None → chốt ngay lúc này); stdout + stderr vào <ch['log']>/LOG (ghi đè mỗi
     lần). Quá GIOI_HAN_GIAY giây → dừng tiến trình con, ghi một dòng vào log rồi ném subprocess.TimeoutExpired. → mã thoát."""
-    cfg = _config()
-    snapshot = snapshot or chot(phien)
+    config = _config()
+    snapshot = snapshot or chot(session_code)
     if snapshot is None:
         raise RuntimeError('Chưa chọn địa bàn — không ghi sổ nền')
-    log = Path(snapshot['log'])
-    log.mkdir(parents=True, exist_ok=True)
-    args = ['--dot', phien, '--chi-cap-nhat-so'] + (['--ra-soat', str(ra_soat)] if ra_soat else [])
+    log_dir = Path(snapshot['log'])
+    log_dir.mkdir(parents=True, exist_ok=True)
+    args = ['--dot', session_code, '--chi-cap-nhat-so'] + (['--ra-soat', str(review_table)] if review_table else [])
     env = {**os.environ, 'PYTHONUNBUFFERED': '1', 'PYTHONIOENCODING': 'utf-8', 'PYTHONUTF8': '1', 'GTDD_DIA_BAN': snapshot['dia_ban']}
-    if Path(snapshot['root']) != Path(os.environ.get(cfg.DATA_ROOT_ENV) or cfg.PROJECT_ROOT):    # gốc data/ khác gốc tiến trình con tự lấy
-        env[cfg.DATA_ROOT_ENV] = snapshot['root']
+    if Path(snapshot['root']) != Path(os.environ.get(config.DATA_ROOT_ENV) or config.PROJECT_ROOT):    # gốc data/ khác gốc tiến trình con tự lấy
+        env[config.DATA_ROOT_ENV] = snapshot['root']
     cmd = [paths.PYTHON, '-X', 'utf8', str(paths.SCRIPTS / SCRIPT), *args]
     flags = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
-    with open(log / LOG, 'w', encoding='utf-8') as f:
-        f.write(f'# {datetime.now():%d/%m/%Y %H:%M:%S} {SCRIPT} {" ".join(args)}\n')
-        f.flush()
+    with open(log_dir / LOG, 'w', encoding='utf-8') as log_file:
+        log_file.write(f'# {datetime.now():%d/%m/%Y %H:%M:%S} {SCRIPT} {" ".join(args)}\n')
+        log_file.flush()
         try:
-            return subprocess.run(cmd, cwd=str(paths.ROOT), stdout=f, stderr=subprocess.STDOUT, env=env, creationflags=flags,
+            return subprocess.run(cmd, cwd=str(paths.ROOT), stdout=log_file, stderr=subprocess.STDOUT, env=env, creationflags=flags,
                                   timeout=GIOI_HAN_GIAY).returncode
         except subprocess.TimeoutExpired:
-            f.write(f'\n--- đã dừng: chạy quá {GIOI_HAN_GIAY} giây ---\n')
+            log_file.write(f'\n--- đã dừng: chạy quá {GIOI_HAN_GIAY} giây ---\n')
             raise
 
 
 class GhiSoNen:
-    """Hẹn ghi sổ theo (địa bàn, phiên), gom nhịp. chay(phiên, bảng, chốt) → mã thoát (mặc định _chay_script); chốt = chot_luc_hen(phiên)
+    """Hẹn ghi sổ theo (địa bàn, phiên), gom nhịp. runner(phiên, bảng, chốt) → mã thoát (mặc định _chay_script); chốt = snapshot_fn(phiên)
     tính lúc hẹn (mặc định chot)."""
 
-    def __init__(self, chay=None, gom_giay=GOM_GIAY, chot_luc_hen=None):
-        self.gom_giay = gom_giay
-        self._run = chay or _chay_script
-        self._snapshot_fn = chot_luc_hen or chot
+    def __init__(self, runner=None, debounce_seconds=GOM_GIAY, snapshot_fn=None):
+        self.debounce_seconds = debounce_seconds
+        self._run = runner or _chay_script
+        self._snapshot_fn = snapshot_fn or chot
         self._lock = threading.Lock()
         self._jobs = {}                     # (địa bàn, phiên) → trạng thái (xem _new_state)
 
@@ -92,17 +92,17 @@ class GhiSoNen:
         return {'timer': None, 'ra_soat': None, 'ban': None, 'chot': None, 'dang_chay': False, 'lai': False, 'hen_luc': None,
                 'xong_luc': None, 'ma_thoat': None, 'loi': ''}
 
-    def hen(self, phien, ra_soat=None, ban=None):
-        """Hẹn ghi sổ cho phiên của địa bàn đang chọn sau gom_giay kể từ lần gọi này (lần hẹn trước chưa chạy thì dời). Địa bàn, gốc
-        dữ liệu và bảng chốt ngay lúc gọi. ban(): True khi phải hoãn (Bước 4/5 đang chạy trên phiên). Đang chạy → ghi nhớ chạy lại sau
+    def hen(self, session_code, review_table=None, busy=None):
+        """Hẹn ghi sổ cho phiên của địa bàn đang chọn sau debounce_seconds kể từ lần gọi này (lần hẹn trước chưa chạy thì dời). Địa bàn, gốc
+        dữ liệu và bảng chốt ngay lúc gọi. busy(): True khi phải hoãn (Bước 4/5 đang chạy trên phiên). Đang chạy → ghi nhớ chạy lại sau
         khi xong. Chưa chọn địa bàn → không hẹn."""
-        snapshot = self._snapshot_fn(phien)
+        snapshot = self._snapshot_fn(session_code)
         if snapshot is None:
             return
-        key = (snapshot['dia_ban'], phien)
+        key = (snapshot['dia_ban'], session_code)
         with self._lock:
             state = self._jobs.setdefault(key, self._new_state())
-            state['ra_soat'], state['ban'], state['chot'] = ra_soat, ban, snapshot
+            state['ra_soat'], state['ban'], state['chot'] = review_table, busy, snapshot
             if state['dang_chay']:
                 state['lai'] = True
                 return
@@ -112,10 +112,10 @@ class GhiSoNen:
         if state['timer'] is not None:
             state['timer'].cancel()
         state['hen_luc'] = datetime.now()
-        t = threading.Timer(self.gom_giay, self._fire, args=(key,))
-        t.daemon = True
-        state['timer'] = t
-        t.start()
+        timer = threading.Timer(self.debounce_seconds, self._fire, args=(key,))
+        timer.daemon = True
+        state['timer'] = timer
+        timer.start()
 
     def _fire(self, key):
         with self._lock:
@@ -129,10 +129,10 @@ class GhiSoNen:
                 self._schedule(key, state)
                 return
             state['dang_chay'], state['lai'] = True, False
-            ra_soat, snapshot = state['ra_soat'], state['chot']
+            review_table, snapshot = state['ra_soat'], state['chot']
         code, error = None, ''
         try:
-            code = self._run(key[1], ra_soat, snapshot)
+            code = self._run(key[1], review_table, snapshot)
         except subprocess.TimeoutExpired:
             error = f'quá {GIOI_HAN_GIAY} giây, đã dừng'
         except (Exception, SystemExit) as err:      # không tạo được tiến trình con (thiếu python, đĩa…); SystemExit của config
@@ -140,21 +140,21 @@ class GhiSoNen:
         finally:
             with self._lock:
                 state.update(dang_chay=False, xong_luc=datetime.now(), ma_thoat=code, loi=error)
-                if state['lai']:                # có lần lưu trong lúc chạy: hẹn lại với bảng / ban / chốt của lần lưu đó (v đã cập nhật)
+                if state['lai']:                # có lần lưu trong lúc chạy: hẹn lại với bảng / busy / chốt của lần lưu đó (v đã cập nhật)
                     state['lai'] = False
                     self._schedule(key, state)
 
-    def trang_thai(self, phien, dia_ban=None):
-        """{'cho': đang chờ tới giờ, 'dang_chay', 'hen_luc', 'xong_luc', 'ma_thoat', 'loi'} của phiên thuộc dia_ban (mặc định địa bàn
+    def trang_thai(self, session_code, locality=None):
+        """{'cho': đang chờ tới giờ, 'dang_chay', 'hen_luc', 'xong_luc', 'ma_thoat', 'loi'} của phiên thuộc locality (mặc định địa bàn
         đang chọn; chưa hẹn gì → mọi thứ trống)."""
-        key = (dia_ban or _config().DIA_BAN, phien)
+        key = (locality or _config().DIA_BAN, session_code)
         with self._lock:
             state = self._jobs.get(key) or self._new_state()
             return {'cho': state['timer'] is not None, 'dang_chay': state['dang_chay'], 'hen_luc': state['hen_luc'], 'xong_luc': state['xong_luc'],
                     'ma_thoat': state['ma_thoat'], 'loi': state['loi']}
 
     def chay_ngay_het(self):
-        """Tắt máy chủ giao diện: các hẹn đang chờ chạy ngay (không chờ hết gom_giay) — người kiểm vừa Lưu rồi tắt giao diện thì sổ vẫn
+        """Tắt máy chủ giao diện: các hẹn đang chờ chạy ngay (không chờ hết debounce_seconds) — người kiểm vừa Lưu rồi tắt giao diện thì sổ vẫn
         được ghi, không mất lần hẹn (rà soát 11/11/2026). → số lần đã chạy."""
         with self._lock:
             waiting = [key for key, state in self._jobs.items() if state['timer'] is not None]
@@ -185,9 +185,9 @@ def bo():
     return _INSTANCE
 
 
-def doc_tom_tat(phien):
+def doc_tom_tat(session_code):
     """Tóm tắt lần ghi sổ gần nhất của phiên (dot/<phiên>/log/TOM_TAT, script ghi) hoặc None."""
-    path = Path(_config().thu_muc_dot(phien)['LOG']) / TOM_TAT
+    path = Path(_config().thu_muc_dot(session_code)['LOG']) / TOM_TAT
     try:
         return json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -200,19 +200,19 @@ _REASONS = {'PermissionError': 'sổ đang mở trong Excel — đóng Excel, l�
           'chua_co_so': 'chưa có sổ theo dõi (Bước 1 phân loại tạo sổ)'}
 
 
-def cau_trang_thai(tt, tom_tat, gom_giay=GOM_GIAY):
+def cau_trang_thai(status, report, debounce_seconds=GOM_GIAY):
     """Một câu ngắn cho thanh trạng thái trang Rà soát: đang chờ / đang ghi / kết quả lần ghi gần nhất / lỗi. None khi chưa có gì."""
-    if tt['dang_chay']:
+    if status['dang_chay']:
         return 'Sổ theo dõi: đang ghi…'
-    if tt['cho']:
-        return f'Sổ theo dõi: ghi sau {gom_giay} giây kể từ lần lưu cuối'
-    if tt['loi'] or (tt['ma_thoat'] not in (None, 0)):
+    if status['cho']:
+        return f'Sổ theo dõi: ghi sau {debounce_seconds} giây kể từ lần lưu cuối'
+    if status['loi'] or (status['ma_thoat'] not in (None, 0)):
         return f'Sổ theo dõi: lần ghi nền không chạy được — xem log/{LOG} của phiên'
-    if not tom_tat:
+    if not report:
         return None
-    time = str(tom_tat.get('thoi_gian') or '')[11:16]
-    summary = tom_tat.get('cap_nhat_so') or {}
-    waiting = len(tom_tat.get('ho_so_cho') or [])
+    time = str(report.get('thoi_gian') or '')[11:16]
+    summary = report.get('cap_nhat_so') or {}
+    waiting = len(report.get('ho_so_cho') or [])
     suffix = f' · {waiting} hồ sơ chờ kiểm hết dòng' if waiting else ''
     if summary.get('loi'):
         name = str(summary['loi']).split(':')[0]

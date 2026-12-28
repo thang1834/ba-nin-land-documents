@@ -50,6 +50,16 @@ export function maHien(h: HoSoTt): string {
   return chu('tn.chua_co_ma_hang')
 }
 
+const KHOA_THIEU_TRANG: Record<string, KhoaChu> = {
+  'thiếu GCN': 'tn.thieu_gcn', 'GCN mới 1 trang': 'tn.gcn_mot_trang',
+  'thiếu GT': 'tn.thieu_gt', 'GT lẻ mặt': 'tn.gt_le_mat',
+}
+/** Nhãn thiếu trang máy chủ dựng (`thieu` của hồ sơ tiếp nhận — kho_tam.thieu + Rust parity, 4 mẫu nối ' · ')
+ *  theo ngôn ngữ (#1046 đợt 102): mẫu đã biết qua khóa tn.*, phần lạ giữ nguyên văn. */
+export function nhanThieuTrang(v: string): string {
+  return v.split(' · ').map(p => (KHOA_THIEU_TRANG[p] ? chu(KHOA_THIEU_TRANG[p]!) : p)).join(' · ')
+}
+
 /** Dấu đầu hàng: biểu tượng + màu + lời nhắc (như StatusBadge của Bá Nin Quét / tiep_nhan.dau_hieu). */
 export function dauHoSo(h: HoSoTt): { bieu_tuong: string; mau: string; chu: string } {
   if (h.trang_thai === 'huy') return { bieu_tuong: 'block', mau: 'text-muted', chu: chu('tn.dau_huy') }
