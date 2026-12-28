@@ -42,7 +42,7 @@ import { trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
 import type { TongQuan } from '../components/ban_do/tong-quan'
 import TheCanQuyChu, { type CanQuyChu } from '../components/ban_do/TheCanQuyChu.vue'
-import { taoNguonTrungTam, type MotTo, type ToTatCaVe } from '../components/ban_do/nguon'
+import { nhanCanhBaoTo, nhanLoiTo, taoNguonTrungTam, type MotTo, type ToTatCaVe } from '../components/ban_do/nguon'
 import HopThongBao from '../components/chung/HopThongBao.vue'
 import KhungCho from '../components/chung/KhungCho.vue'
 import MapView from '../components/chung/MapView.vue'
@@ -522,8 +522,8 @@ const chuaCo = computed(() => {
           <HopThongBao v-if="tq.dang_doc" muc="info" :cau="chu(coQuanTri ? 'bdo.dang_doc_qt' : 'bdo.dang_doc')" />
           <div class="grid grid-cols-1 gap-3 lg:grid-cols-10">
             <div class="relative flex min-w-0 flex-col gap-3 lg:col-span-7">
-              <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="l" />
-              <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="l" />
+              <HopThongBao v-for="(l, i) in loiTo" :key="i" muc="error" :cau="nhanLoiTo(l)" />
+              <HopThongBao v-for="(l, i) in canhBaoTo" :key="`cb${i}`" muc="warning" :cau="nhanCanhBaoTo(l)" />
               <HopThongBao v-if="loiDung" muc="error" :cau="loiDung" />
               <MapView v-else ref="ban" :du-lieu="duLieu" :cao="CAO_BAN_DO" :dang-nap="dangTo ? chu('bdo.dang_doc_to', { to }) : ''" :tat-ca-to="toTatCa"
                        :tim-chu="timChu" :ten-dia-ban="tenDiaBan" @chon-thua="onChonThua" @doi-to="onDoiTo" @full="onFull" @mo-thua="moThua" />
