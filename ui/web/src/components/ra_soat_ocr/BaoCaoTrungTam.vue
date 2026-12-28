@@ -241,7 +241,7 @@ const COT_GOM = computed<Cot<DongGom>[]>(() => [
   { khoa: 'da_kiem', nhan: chu('rsbc.cot_da_kiem'), so: true },
   { khoa: 'chua_kiem', nhan: chu('rsbc.cot_chua_kiem'), so: true },
   { khoa: 'loai_bo', nhan: chu('rsbc.cot_loai_bo'), so: true },
-  { khoa: 'ghi_chu', nhan: chu('rsbc.cot_ghi_chu'), lop: 'whitespace-normal', giaTri: p => p.loi || p.canh_bao },
+  { khoa: 'ghi_chu', nhan: chu('rsbc.cot_ghi_chu'), lop: 'whitespace-normal', giaTri: p => (p.loi ? nhanLoiGom(p.loi) : nhanCanhBaoPhienRs(p.canh_bao)) },
 ])
 const nghin = (n: number) => dinhDangSo(n)
 
