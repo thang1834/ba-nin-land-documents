@@ -69,7 +69,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
-from trung_tam import chu_don, dong_bo, nhat_ky
+from trung_tam import cap_dia_ban, chu_don, dong_bo, nhat_ky
 from trung_tam import ho_so_quet as HQ
 from trung_tam import mo_hinh as M
 from trung_tam import viec as V
@@ -314,7 +314,7 @@ def _viec_cho_cua(phien, d):
     khoa_v = TN.khoa_ocr(d.thon, 'ddk')
     dang = khoa_v and TN._viec_mo(phien, d.dia_ban_id, khoa_v, khoa_hang=True)
     if dang and dang.trang_thai == 'dang_lam':
-        raise LoiApi(409, 'dang_ocr', f'Thôn {d.thon} đang chạy OCR đơn ĐKĐĐ — chờ xong rồi làm lại.', thon=[d.thon])
+        raise LoiApi(409, 'dang_ocr', f'{cap_dia_ban.thon_dau(phien.get(M.DiaBan, d.dia_ban_id))} {d.thon} đang chạy OCR đơn ĐKĐĐ — chờ xong rồi làm lại.', thon=[d.thon])
     vid = (d.chuyen or {}).get('viec_id')
     v = phien.execute(select(M.Viec).where(M.Viec.id == vid).with_for_update()).scalar() if vid else None
     return v if v is not None and v.trang_thai == 'cho' and not (v.tham_so or {}).get('don_vi') else None
@@ -471,7 +471,7 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
         raise LoiApi(422, DU_LIEU_SAI, KT.LOI_MA, truong='ma')
     thon = ' '.join(vao.thon.split())
     if phien.execute(select(M.Thon.id).where(M.Thon.dia_ban_id == id_, M.Thon.ten == thon)).scalar() is None:
-        raise LoiApi(422, DU_LIEU_SAI, f'Thôn "{thon}" không có trong danh sách thôn của địa bàn.', truong='thon')
+        raise LoiApi(422, DU_LIEU_SAI, f'{cap_dia_ban.thon_dau(phien.get(M.DiaBan, id_))} "{thon}" không có trong danh sách {cap_dia_ban.thon(phien.get(M.DiaBan, id_))} của địa bàn.', truong='thon')
     khoa = config.khoa_ma_ho_so(ma)
     tep = _tep_ids(phien, kho, id_, vao.tep)
     phien.execute(text('SELECT pg_advisory_xact_lock(:a, :b)'), {'a': KHOA_DON, 'b': id_ % 2_000_000_000})   # lưu đơn một địa bàn đi lần lượt: so trùng mã đúng

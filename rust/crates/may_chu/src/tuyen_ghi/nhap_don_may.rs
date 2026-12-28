@@ -294,6 +294,8 @@ pub async fn so_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .bind(db)
         .fetch_all(&mut *g.kn)
         .await?;
+    let cap = crate::tuyen::bao_cao_ngay::cap_xa(&mut *g.kn, db).await?.2;
+    let chu_thon = loi::thon::chu_thon(cap);
     sqlx::query("SELECT pg_advisory_xact_lock($1, $2)")
         .bind(KHOA_DON)
         .bind(i32::try_from(db % 2_000_000_000).map_err(|_| Loi::Nhuong("id địa bàn"))?)
@@ -314,7 +316,10 @@ pub async fn so_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         }
         if !thon_co.contains(&thon) {
             kq.loi.push(LoiDon {
-                cau: format!("thôn \"{thon}\" không có trong danh sách thôn của địa bàn trên máy chủ"),
+                cau: format!(
+                    "{} \"{thon}\" không có trong danh sách {} của địa bàn trên máy chủ",
+                    chu_thon, chu_thon
+                ),
                 ma,
             });
             continue;

@@ -226,13 +226,13 @@ const cotThon = computed<Cot[]>(() => {
   return [...cot.slice(0, i), ...COT_BAN_GIAO.value, ...cot.slice(i)]
 })
 function congDon(s: SuKien): DuLieuBieuDo {
-  const truc = nhanTrucSo(s.cong_don.truc_so)!
+  const truc = nhanTrucSo(s.cong_don.truc_so, capXaDangChon())!
   return { truc_so: truc, thu_tu: s.cong_don.thu_tu, loai: [truc], mau: [MAU_CHUOI_DEN],
     dong: s.cong_don.dong.map(d => ({ nhom: d.ky, loai: truc, so: d.so })) }
 }
 const duongMoc = computed<DuLieuBieuDo | null>(() => {
   const d = tg.value?.duong
-  return d ? nhanBieuDoTienDo({ loai: d.chi_so, mau: d.mau, dong: d.dong.map(x => ({ nhom: x.ngay, loai: x.chi_so, so: x.so })) }) : null
+  return d ? nhanBieuDoTienDo({ loai: d.chi_so, mau: d.mau, dong: d.dong.map(x => ({ nhom: x.ngay, loai: x.chi_so, so: x.so })) }, capXaDangChon()) : null
 })
 
 /** Rà soát cả địa bàn: cộng ba cột Đã kiểm / Loại bỏ / Chưa kiểm của bảng theo thôn (chưa có dòng rà soát nào → không vẽ). */
@@ -304,7 +304,7 @@ const raSoat = computed(() => {
                 <h3 class="text-lg font-semibold">{{ chu('td.phan_loai_buoc1') }}</h3>
                 <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
                   <div class="min-w-0 lg:col-span-3"><BangChiDoc :cot="COT_PHAN_LOAI" :dong="nhanDongPhanLoai(db.phan_loai.bang)" ten-csv="phan_loai_buoc_1" /></div>
-                  <div class="min-w-0 lg:col-span-2"><BieuDo kieu="cot-ngang" :du-lieu="nhanBieuDoTienDo(db.phan_loai.bieu_do)" :mo-ta="chu('td.phan_loai_buoc1')" /></div>
+                  <div class="min-w-0 lg:col-span-2"><BieuDo kieu="cot-ngang" :du-lieu="nhanBieuDoTienDo(db.phan_loai.bieu_do, capXaDangChon())" :mo-ta="chu('td.phan_loai_buoc1')" /></div>
                 </div>
                 <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('td.ghi_chu_quy_chu') }}</p>
               </template>
@@ -319,7 +319,7 @@ const raSoat = computed(() => {
                              :cau="chu('td.chua_gan_to', { thon: thonNho, cau: cauKhaiDiaBan('to', thonNho) })" />
                 <BangTinh :cot="COT_THEO_TO" :dong="nhanDongTheoTo(db.theo_to.bang)" />
                 <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('td.ghi_chu_con_thu') }}</p>
-                <BieuDo kieu="cot-ngang" :du-lieu="nhanBieuDoTienDo(db.theo_to.bieu_do)" :mo-ta="chu('td.theo_thon', { thon: thonNho })" />
+                <BieuDo kieu="cot-ngang" :du-lieu="nhanBieuDoTienDo(db.theo_to.bieu_do, capXaDangChon())" :mo-ta="chu('td.theo_thon', { thon: thonNho })" />
               </template>
             </div>
           </template>
@@ -349,8 +349,8 @@ const raSoat = computed(() => {
                 </div>
                 <BangChiDoc :cot="cotThon" :dong="nhanDongThon(db.thon.bang)" ten-csv="ho_so_ocr_theo_thon" />
                 <div v-if="db.thon.bieu_do_ocr && db.thon.bieu_do_ra_soat" class="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-                  <BieuDo kieu="cot-ngang" :du-lieu="nhanBieuDoTienDo(db.thon.bieu_do_ocr)" :mo-ta="chu('td.ho_so_theo_thon', { thon: thonNho })" />
-                  <BieuDo kieu="cot-ngang" :du-lieu="nhanBieuDoTienDo(db.thon.bieu_do_ra_soat)" :mo-ta="chu('td.dong_theo_thon', { thon: thonNho })" />
+                  <BieuDo kieu="cot-ngang" :du-lieu="nhanBieuDoTienDo(db.thon.bieu_do_ocr, capXaDangChon())" :mo-ta="chu('td.ho_so_theo_thon', { thon: thonNho })" />
+                  <BieuDo kieu="cot-ngang" :du-lieu="nhanBieuDoTienDo(db.thon.bieu_do_ra_soat, capXaDangChon())" :mo-ta="chu('td.dong_theo_thon', { thon: thonNho })" />
                 </div>
               </template>
               <UEmpty v-else icon="material-symbols-light:document-scanner-outline" variant="naked" :title="chu('td.ocr_chua_bat_dau')"
@@ -371,10 +371,10 @@ const raSoat = computed(() => {
               <HopThongBao v-if="loiTg" muc="warning" :cau="loiTg" />
               <template v-if="tg">
                 <div v-for="s in tg.su_kien" :key="s.loai" class="flex flex-col gap-2">
-                  <p><strong>{{ nhanSuKien(s.nhan) }}</strong> — {{ chu('td.cong_don', { n: s.cong_don_cuoi, don_vi: nhanDonVi(s.don_vi) }) }}</p>
+                  <p><strong>{{ nhanSuKien(s.nhan, capXaDangChon()) }}</strong> — {{ chu('td.cong_don', { n: s.cong_don_cuoi, don_vi: nhanDonVi(s.don_vi) }) }}</p>
                   <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-5">
-                    <div class="min-w-0 lg:col-span-3"><BieuDo kieu="cot-doc" :du-lieu="nhanBieuDoTienDo(s.cot)" :mo-ta="nhanSuKien(s.nhan)" /></div>
-                    <div class="min-w-0 lg:col-span-2"><BieuDo kieu="duong" :du-lieu="congDon(s)" :mo-ta="nhanTrucSo(s.cong_don.truc_so)" /></div>
+                    <div class="min-w-0 lg:col-span-3"><BieuDo kieu="cot-doc" :du-lieu="nhanBieuDoTienDo(s.cot, capXaDangChon())" :mo-ta="nhanSuKien(s.nhan, capXaDangChon())" /></div>
+                    <div class="min-w-0 lg:col-span-2"><BieuDo kieu="duong" :du-lieu="congDon(s)" :mo-ta="nhanTrucSo(s.cong_don.truc_so, capXaDangChon())" /></div>
                   </div>
                 </div>
                 <UEmpty v-if="!tg.su_kien.length" icon="material-symbols-light:bar-chart" variant="naked" :title="chu('td.chua_co_gi_ve')"
@@ -388,7 +388,7 @@ const raSoat = computed(() => {
                 <template v-else-if="duongMoc">
                   <BieuDo kieu="duong" :du-lieu="duongMoc" thoi-gian :mo-ta="chu('td.moc_hang_ngay')" />
                   <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanChuThichKy(tg.chu_thich_ky) }}</p>
-                  <BangChiDoc :cot="nhanCotKy(tg.cot_ky)" :dong="tg.bang_ky" ten-csv="tang_theo_ky" />
+                  <BangChiDoc :cot="nhanCotKy(tg.cot_ky, capXaDangChon())" :dong="tg.bang_ky" ten-csv="tang_theo_ky" />
                 </template>
               </template>
               <KhungCho v-else-if="!loiTg" :dong="DONG_CHO_5" :cau="chu('td.dang_tinh_ky')" />

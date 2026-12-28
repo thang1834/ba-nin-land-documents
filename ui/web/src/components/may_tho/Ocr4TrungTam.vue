@@ -254,7 +254,7 @@ function chay() {
             <div class="flex flex-wrap gap-2">
               <Metric v-for="o in tt.o_so" :key="o.nhan" :nhan="nhanOSoOcr4(o.nhan)" :gia-tri="o.gia_tri" />
             </div>
-            <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanCauOcr4(tt.cau) }}</p>
+            <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanCauOcr4(tt.cau, capXaDangChon()) }}</p>
           </template>
           <p v-else class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('ocr4.chua_ho_so_don', { cap: chuThon(capXaDangChon()) }) }}</p>
         </template>
@@ -263,7 +263,7 @@ function chay() {
           <div class="flex flex-wrap gap-2">
             <Metric v-for="o in tt.o_so" :key="o.nhan" :nhan="nhanOSoOcr4(o.nhan)" :gia-tri="o.gia_tri" :goi-y="o.goi_y ? nhanGoiYOcr4(o.goi_y) : o.goi_y" />
           </div>
-          <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanCauOcr4(tt.cau) }}</p>
+          <p class="text-sm text-[var(--gtdd-chu-phu)]">{{ nhanCauOcr4(tt.cau, capXaDangChon()) }}</p>
         </template>
         <p v-else-if="donVi && tt" class="text-sm text-[var(--gtdd-chu-phu)]">{{ CHUA_HO_SO }}</p>
       </div>

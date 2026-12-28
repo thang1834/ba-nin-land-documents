@@ -53,6 +53,7 @@ import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import { xuDongCuaThua, type DuLieuTo, type ThuocTinh, type ToTatCa } from '../components/chung/ban-do/ban-do-leaflet'
 import { cungQuery } from '../components/chung/nho-phien'
 import { chu } from '../ngon-ngu'
+import { chuCaXa, chuThon } from '../components/chung/cap-don-vi'
 import { TRE_GOM_SU_KIEN_MS } from '../thoi-gian'
 
 const KHONG = '__khong__'
@@ -152,7 +153,9 @@ const lcBoPv = computed(() => {
   return ds.filter(x => x.n).length < 2 && !boPv.value ? [] : ds.filter(x => x.n || boPv.value === x.b.ma)
     .map(({ b, n }) => ({ value: BO_PV + b.ma, label: chu('bdo.bo_ten_to', { bo: /^bộ /i.test(b.ten) ? '' : chu('bdo.bo'), ten: b.ten, n, hai_cap: laHaiCap.value ? chu('bdo.hai_cap_nguon') : '' }) }))
 })
-const lcPhamVi = computed(() => [{ value: KHONG_PV, label: chu('bdo.khong_le') }, { value: CA_XA, label: chu('bdo.ca_xa') },
+const capXa = computed(() => db.tt.dsDiaBan.find(x => x.id === db.tt.diaBanId)?.cap_xa ?? '')
+const lcPhamVi = computed(() => [{ value: KHONG_PV, label: chu('bdo.khong_le') },
+  { value: CA_XA, label: chuCaXa(capXa.value).replace(/^./, c => c.toUpperCase()) },
   ...toThon.value.map(t => ({ value: t.ten, label: chu('bdo.thon_to', { ten: t.ten, n: t.to.length }) })), ...lcBoPv.value])
 /** Bộ lớp chính của tờ `t` (theo bộ: bộ chính; 2 cấp: nguồn đầu) — bộ khác ở lớp tất cả tờ chỉ là bản vẽ. */
 const boChinhCuaTo = (t: string) => (laHaiCap.value ? haiCap.value!.to.find(h => h.to === t)?.nguon[0]?.bo ?? null : chinh.value)
@@ -172,7 +175,7 @@ const moTaTatCa = computed(() => {
   const t = tienDoTatCa.value
   if (!tatCa.value || !t) return undefined
   if (t.xong < t.tong) return chu('bdo.dang_nap_to', { xong: t.xong, tong: t.tong })
-  if (!t.tong) return chu(boPv.value ? 'bdo.bo_khong_to' : 'bdo.thon_khong_to')
+  if (!t.tong) return boPv.value ? chu('bdo.bo_khong_to') : chu('bdo.thon_khong_to', { thon: chuThon(capXa.value) })
   return chu('bdo.to_tren_ban_do', { n: t.tong - t.loi }) + (t.loi ? chu('bdo.to_khong_doc', { n: t.loi }) : '')
 })
 

@@ -922,7 +922,7 @@ usePhimTrang(() => [
               </div>
             </div>
           </template>
-          <p v-if="!dsThon.length" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('nd.chua_ds_thon', { cau: cauKhaiDiaBan('thon') }) }}</p>
+          <p v-if="!dsThon.length" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('nd.chua_ds_thon', { cau: cauKhaiDiaBan('thon', chuThonNho) }) }}</p>
 
           <p class="mt-2 font-semibold">{{ chu('nd.muc_giay_to') }}</p>
           <!-- Một dòng: nhãn (1) (2) (3) đứng trước ô (PR #158); khung hẹp thì mỗi ô một dòng -->

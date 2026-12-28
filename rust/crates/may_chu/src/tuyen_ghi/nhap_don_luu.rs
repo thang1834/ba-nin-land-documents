@@ -293,6 +293,7 @@ fn ma_thon(
     thon_ds: &[String],
     dia_chi_ds: &[String],
     chon: &str,
+    cap: &str,
 ) -> Kq<MaThon> {
     let (mau, d) = chuan_bi(dw_mau, &tu_json(du_lieu)?, hom_nay)
         .map_err(|_| Loi::Nhuong("chuan_bi nhường"))?
@@ -350,7 +351,10 @@ fn ma_thon(
         ));
     }
     if thon_ds.is_empty() {
-        thieu.push("Địa bàn chưa có danh sách thôn — nhờ quản trị viên khai danh sách thôn trên máy chủ".into());
+        thieu.push(format!(
+            "Địa bàn chưa có danh sách {0} — nhờ quản trị viên khai danh sách {0} trên máy chủ",
+            loi::thon::chu_thon(cap)
+        ));
     }
     if !thieu.is_empty() {
         return Err(sai("ma", &format!("Chưa lưu được: {}.", thieu.join("; "))));
@@ -362,7 +366,16 @@ fn ma_thon(
         let k = loi::chu::chuan_tdp(&chon);
         match thon_ds.iter().find(|t| loi::chu::chuan_tdp(t) == k) {
             Some(t) => t.clone(),
-            None => return Err(sai("thon", &format!("Thôn \"{chon}\" không có trong danh sách thôn của địa bàn."))),
+            None => {
+                return Err(sai(
+                    "thon",
+                    &format!(
+                        "{} \"{chon}\" không có trong danh sách {} của địa bàn.",
+                        loi::thon::chu_thon_dau(cap),
+                        loi::thon::chu_thon(cap)
+                    ),
+                ))
+            }
         }
     };
     // ' '.join(str(d.get('ho_ten') or '').split()); số thửa: các dòng đã nhập (nhiều thửa) hay 1
@@ -549,7 +562,8 @@ pub async fn dung_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let thon_ds: Vec<String> = ten.iter().filter(|t| !t.is_empty()).cloned().collect();
     let tt: Vec<&str> = ten.iter().map(String::as_str).collect();
     let dia_chi_ds = loi::ui_core::ra_soat::dia_chi_cac_thon(&tt, &xa, &tinh);
-    let mt = ma_thon(&dw.mau, &dw.du_lieu, hom_nay, &ma_xa, &thon_ds, &dia_chi_ds, &chon)?;
+    let cap = crate::tuyen::bao_cao_ngay::cap_xa(&mut *g.kn, db).await?.2;
+    let mt = ma_thon(&dw.mau, &dw.du_lieu, hom_nay, &ma_xa, &thon_ds, &dia_chi_ds, &chon, cap)?;
     let anh = super::nhap_don_giay::anh_cua(g, db, &dw.don_id).await?;
     let co_anh = |k: &str| anh.iter().any(|x| x.0 == k);
     let (chu_ky, truoc, sau) = (co_anh("chu_ky"), co_anh("truoc"), co_anh("sau"));
@@ -591,7 +605,7 @@ pub async fn dung_don(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         return Ok(json_khong_luu(tra_v::in_ra(&V::Tu(ra))?));
     }
     if mt.thon.is_empty() {
-        return Err(sai("thon", "Chọn thôn của hồ sơ."));
+        return Err(sai("thon", &format!("Chọn {} của hồ sơ.", loi::thon::chu_thon(cap))));
     }
     // than.ngay: date.fromisoformat — viết khác YYYY-MM-DD (Python có thể vẫn nhận) → nhường
     let ngay_don = match ngay.as_str() {
