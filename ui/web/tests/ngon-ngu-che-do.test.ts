@@ -12,7 +12,7 @@ import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
-import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
+import { nhanCanhBaoAnhThe, nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
@@ -1116,6 +1116,19 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanNhanTim('so_theo_doi', 'Tờ 12 thửa 45')).toBe('Sheet 12 parcel 45')
     expect(nhanNhanTim('nhap_don', 'Tờ 12 thửa 45')).toBe('Tờ 12 thửa 45')
     expect(nhanPhuTim('Nguyễn Văn A · nhãn mới')).toBe('Nguyễn Văn A · nhãn mới')
+  })
+
+  it('cảnh báo ảnh thẻ CCCD máy chủ dựng theo ngôn ngữ (#1046 đợt 101)', () => {
+    datNgonNgu('vi')
+    const cb = ['ảnh mờ', 'lóa đèn trên thẻ', 'thẻ nhỏ quá, đưa máy lại gần', 'thẻ chạm mép ảnh, chụp lùi ra', 'ảnh tối',
+      'Ảnh đã lưu của đơn không mở được — chọn lại ảnh.']
+    expect(cb.map(nhanCanhBaoAnhThe)).toEqual(cb)
+    expect(nhanCanhBaoAnhThe('cảnh báo mới')).toBe('cảnh báo mới')
+    datNgonNgu('en')
+    expect(cb.map(nhanCanhBaoAnhThe)).toEqual(['blurry photo', 'glare on the card',
+      'card too small — move the phone closer', 'card touches the photo edge — step back', 'dark photo',
+      'The saved photo for this form could not be opened — choose the photo again.'])
+    expect(nhanCanhBaoAnhThe('cảnh báo mới')).toBe('cảnh báo mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
