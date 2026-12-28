@@ -20,7 +20,7 @@ import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCauChuaMayTho, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
-import { nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
+import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
 import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
@@ -953,6 +953,22 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Pulled 4,493 parcels from the sheet, pushed 12 cells to the sheet.',
       'Pulled 3 parcels from the sheet, pushed 4,493 cells to the sheet, 2 conflicting cells kept the web value.'])
     expect(nhanCauTheThua('câu mới')).toBe('câu mới')
+  })
+
+  it('lý do không đánh dấu bàn giao theo ngôn ngữ (#1046 đợt 89)', () => {
+    const tt = ['Báo cáo không có hồ sơ nào trong BIEU 01 — không có gì để đánh dấu bàn giao.',
+      'Báo cáo chưa đạt kiểm công thức — chưa đánh dấu bàn giao; xem lại rồi bấm Đánh dấu đã bàn giao.',
+      'Người xuất không còn quyền sửa ở địa bàn này — chưa đánh dấu bàn giao.',
+      'Không đánh dấu bàn giao được — báo cáo vẫn đã xuất; bấm Đánh dấu đã bàn giao ở bảng.']
+    expect(tt.map(nhanCauBoBanGiao)).toEqual(tt)
+    expect(nhanCauBoBanGiao('câu mới')).toBe('câu mới')
+    datNgonNgu('en')
+    expect(tt.map(nhanCauBoBanGiao)).toEqual([
+      'The report has no records in BIEU 01 — there is nothing to mark as handed over.',
+      'The report did not pass the formula check — not marked as handed over; review it, then click Mark as handed over.',
+      'The exporter no longer has edit access to this area — not marked as handed over.',
+      'Could not mark as handed over — the report was still exported; click Mark as handed over in the table.'])
+    expect(nhanCauBoBanGiao('câu mới')).toBe('câu mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

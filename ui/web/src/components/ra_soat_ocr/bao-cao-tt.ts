@@ -94,8 +94,20 @@ export function ketThucXuat(v: Pick<ViecTt, 'trang_thai' | 'loi' | 'ket_qua'>): 
 export function cauBanGiaoKhiXong(kq: Record<string, unknown> | null): { cau: string; muc: 'success' | 'warning' } | null {
   const bg = kq?.ban_giao as { so_ho_so?: number; bo_qua?: string } | undefined
   if (!bg) return null
-  if (bg.bo_qua) return { cau: bg.bo_qua, muc: 'warning' }
+  if (bg.bo_qua) return { cau: nhanCauBoBanGiao(bg.bo_qua), muc: 'warning' }
   return { cau: chu('rsbc.da_danh_dau', { so: so(bg.so_ho_so ?? 0) }), muc: 'success' }
+}
+
+/** Lý do không đánh dấu bàn giao máy chủ trả (bo_chay CAU_BO_BG_* — #1046 đợt 89); câu lạ hiện nguyên văn. */
+const CAU_BO_BG: Record<string, KhoaChu> = {
+  'Báo cáo không có hồ sơ nào trong BIEU 01 — không có gì để đánh dấu bàn giao.': 'rsbc.bo_bg_khong_ho_so',
+  'Báo cáo chưa đạt kiểm công thức — chưa đánh dấu bàn giao; xem lại rồi bấm Đánh dấu đã bàn giao.': 'rsbc.bo_bg_chua_dat',
+  'Người xuất không còn quyền sửa ở địa bàn này — chưa đánh dấu bàn giao.': 'rsbc.bo_bg_het_quyen',
+  'Không đánh dấu bàn giao được — báo cáo vẫn đã xuất; bấm Đánh dấu đã bàn giao ở bảng.': 'rsbc.bo_bg_loi',
+}
+export function nhanCauBoBanGiao(v: string): string {
+  const khoa = CAU_BO_BG[v]
+  return khoa ? chu(khoa) : v
 }
 /** Câu của nhãn cảnh báo cạnh tên báo cáo khi gói hồ sơ không đủ ('' khi đủ). */
 export const cauGoiThieu = (g: HoSoKem) => [g.thieu_tep ? chu('rsbc.goi_thieu_tep', { so: so(g.thieu_tep) }) : '',
