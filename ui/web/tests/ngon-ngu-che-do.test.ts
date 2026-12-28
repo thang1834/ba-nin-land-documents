@@ -20,6 +20,7 @@ import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_th
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
+import { mucNguonGoc, mucThoiHan } from '../src/components/nhap_don/nhan-thoi-han-nguon-goc'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
 import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
@@ -1229,6 +1230,24 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'No village / residential group assigned', 'No old village assigned'])
     expect(nhanNhomThon('Mỏ Thổ')).toBe('Mỏ Thổ')
     expect(nhanNhomThon('Nhóm lạ')).toBe('Nhóm lạ')
+  })
+
+  it('nhãn gợi ý Thời hạn / Nguồn gốc mặc định Nhập đơn theo ngôn ngữ, giá trị giữ nguyên (#1046 đợt 116)', () => {
+    const th = ['Lâu dài', '50 năm', '-/-']
+    const ng = ['Công nhận QSDĐ như giao đất không thu tiền sử dụng đất', 'Nhà nước giao đất để quản lý',
+      'Nhận thừa kế đất được Công nhận QSDĐ như giao đất có thu tiền sử dụng đất', '-/-']
+    datNgonNgu('vi')
+    expect(mucThoiHan(th)).toEqual(th.map(v => ({ value: v, label: v })))
+    expect(mucNguonGoc(ng)).toEqual(ng.map(v => ({ value: v, label: v })))
+    datNgonNgu('en')
+    expect(mucThoiHan(th)).toEqual([{ value: 'Lâu dài', label: 'Long-term' }, { value: '50 năm', label: '50 years' },
+      { value: '-/-', label: '-/-' }])
+    expect(mucNguonGoc(ng).map(m => m.value)).toEqual(ng)
+    expect(mucNguonGoc(ng).map(m => m.label)).toEqual([
+      'Land use rights recognised as allocated without land use fees', 'State allocation for management',
+      'Inherited land with land use rights recognised as allocated with land use fees', '-/-'])
+    expect(mucThoiHan(['Gợi ý lạ'])).toEqual([{ value: 'Gợi ý lạ', label: 'Gợi ý lạ' }])
+    expect(mucNguonGoc([])).toEqual([])
   })
 
   it('nhãn phụ/nhãn chính tìm toàn cục + kiểm trùng máy chủ dựng theo ngôn ngữ (#1046 đợt 99)', () => {
