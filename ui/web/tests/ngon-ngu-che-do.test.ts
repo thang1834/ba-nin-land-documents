@@ -522,8 +522,8 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'The unit has 20 records, 20 OCR done — no record needs OCR (skipping 4 already-done records — Form 1); ▶ Run only fills in any missing review table / summary, no OCR, no quota used',
       'The unit has 20 records — Force re-run: re-OCR all 20 records (including 15 already OCR\'d); previous results of session ocr_vu_xa move into dot/ocr_vu_xa/_cu_<time>/ (not deleted)',
       'The unit has 20 records — Force re-run: re-OCR 16 records (including 15 already OCR\'d) (skipping 4 already-done records — Form 1); previous results of session ocr_vu_xa move into dot/ocr_vu_xa/_cu_<time>/ (not deleted)',
-      'The hamlet has 9 form records, 4 OCR done — this run OCRs 5 records.',
-      'The hamlet has 9 form records, 4 OCR done — this run OCRs 9 records (force re-run).',
+      'The Village has 9 form records, 4 OCR done — this run OCRs 5 records.',
+      'The Village has 9 form records, 4 OCR done — this run OCRs 9 records (force re-run).',
       'The unit has no records yet — click Upload record folder.'])
     expect(nhanCauOcr4('câu mới')).toBe('câu mới')
   })

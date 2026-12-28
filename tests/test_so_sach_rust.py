@@ -328,10 +328,10 @@ def test_chu_dau_cong_thuc_la_o_chu(m, tmp_path):
     mas = sorted({d['_ma_ho_so'] for d in rows})[:4]
     c1, c2 = tmp_path / 'c1.xlsx', tmp_path / 'c2.xlsx'
     dau = {'id': '20261128_101010', 'phien': 'p', 'nguoi': '=Phần 1', 'luc': '2026-11-28T10:10:10', 'bang': 'ra_soat.xlsx'}
-    assert cg.loc_bang(a, c1, mas, dau) == m.loc_bang_ra_soat(a, c2, mas, dau) == 5        # 4 dòng máy đọc + dòng thêm tay
+    assert cg.filter_table(a, c1, mas, dau) == m.loc_bang_ra_soat(a, c2, mas, dau) == 5        # 4 dòng máy đọc + dòng thêm tay
     _so_tep(c1, c2)
     _khong_cong_thuc(c1, c2)
-    assert cg.doc_dau_chia(c1) == m.doc_dau_chia(c2) and cg.doc_dau_chia(c1)['ma'] == mas
+    assert cg.read_split_header(c1) == m.doc_dau_chia(c2) and cg.read_split_header(c1)['ma'] == mas
 
     # sổ bàn giao
     dong = [{'ma': s, 'phien': s, 'thon': s, 'bao_cao': s, 'ngay': '2026-11-20', 'ghi_chu': s, 'dong': 3, 'dau': s, 'luc': '2026-11-20T10:00:00',
@@ -361,11 +361,11 @@ def test_chia_trung(m, tmp_path):
     mas = sorted({r['_ma_ho_so'] for r in rows})[::2]
     a, b = tmp_path / 'a.xlsx', tmp_path / 'b.xlsx'
     dau = {'id': '20261123_101010', 'phien': 'p', 'nguoi': 'Phần 1', 'luc': '2026-11-23T10:10:10', 'bang': 'ra_soat.xlsx'}
-    assert cg.loc_bang(goc, a, mas, dau) == m.loc_bang_ra_soat(goc, b, mas, dau)
+    assert cg.filter_table(goc, a, mas, dau) == m.loc_bang_ra_soat(goc, b, mas, dau)
     _so_tep(a, b)
-    assert cg.doc_dau_chia(a) == m.doc_dau_chia(b) == m.doc_dau_chia(a)
+    assert cg.read_split_header(a) == m.doc_dau_chia(b) == m.doc_dau_chia(a)
     for f in (goc, tmp_path / 'khong.xlsx', tmp_path / 'k.txt'):
-        assert cg.doc_dau_chia(f) == m.doc_dau_chia(f)
+        assert cg.read_split_header(f) == m.doc_dau_chia(f)
 
 
 def test_chia_o_xa_o_dong_bi_bo(m, tmp_path):
@@ -378,7 +378,7 @@ def test_chia_o_xa_o_dong_bi_bo(m, tmp_path):
     wb.save(goc)
     for i, mas in enumerate([[rows[0]['_ma_ho_so']], []]):
         a, b = tmp_path / f'a{i}.xlsx', tmp_path / f'b{i}.xlsx'
-        assert cg.loc_bang(goc, a, mas, {'id': 'x'}) == m.loc_bang_ra_soat(goc, b, mas, {'id': 'x'})
+        assert cg.filter_table(goc, a, mas, {'id': 'x'}) == m.loc_bang_ra_soat(goc, b, mas, {'id': 'x'})
         _so_tep(a, b)
 
 
@@ -406,7 +406,7 @@ def test_chia_phien_trung(m, tmp_path):
         shutil.copy2(goc, bang)
         td = _td(d)
         if ban == 'py':
-            j = cg.chia_phien(td, bang, 'p', giao, 'data/x/y/dot/p', luc)
+            j = cg.split_session(td, bang, 'p', giao, 'data/x/y/dot/p', luc)
             j['thu_muc'] = Path(j['thu_muc']).name
         else:
             j, t = m.chia_phien_ra_soat((td['DOT'], td['HO_SO'], td['MANIFEST'], td['TONG_KET']), bang, 'p', giao, 'data/x/y/dot/p',
@@ -430,7 +430,7 @@ def test_chia_phien_trung(m, tmp_path):
                 else:
                     assert za.read(i.filename) == zb.read(i.filename)
     with pytest.raises(ValueError) as a:
-        cg._kiem_giao([('x', ['khong co'])], set(mas))
+        cg._validate_assignments([('x', ['khong co'])], set(mas))
     with pytest.raises(ValueError) as b:
         m.chia_phien_ra_soat((pa, pa / 'ho_so', pa / 'm', pa / 't'), goc, 'p', [('x', ['khong co'])], '', luc.isoformat())
     assert str(a.value) == str(b.value)
@@ -530,7 +530,7 @@ def test_chon_sua(m, tmp_path, monkeypatch, caplog):
         so_tao = loi_rust.chon_sua('tao_ra_soat', m=m, mode='so')(review.write_review)
         (tmp_path / 'moi').mkdir()
         so_tao(tmp_path / 'moi' / 'ra_soat.xlsx', *_bo(10))
-        so_loc = loi_rust.chon_sua('loc_bang_ra_soat', lambda g, ra, n, d, mas, dau: g(n, ra or d, mas, dau), file_index=1, m=m, mode='so')(cg.loc_bang)
+        so_loc = loi_rust.chon_sua('loc_bang_ra_soat', lambda g, ra, n, d, mas, dau: g(n, ra or d, mas, dau), file_index=1, m=m, mode='so')(cg.filter_table)
         so_loc(goc, tmp_path / 'loc.xlsx', {rows[0]['_ma_ho_so']}, {'id': 'x'})
     assert not loi_rust.DIFFS and not [x for x in caplog.records if 'lệch' in x.getMessage() or 'không so' in x.getMessage()]
     review._noi(b, rows[:3], [], {}, (), '', None, 5, None)

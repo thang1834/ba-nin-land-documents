@@ -34,7 +34,7 @@ pub const TEP_CHIA: &str = "chia.json";
 /// Câu `ValueError` của `chia_gop.doc_bang_tra_ve` khi không đọc được bảng trả về.
 pub const CAU_KHONG_DOC_DUOC: &str = "không đọc được — không phải bảng rà soát (thiếu tab Rà soát / cột ID dòng) hoặc file hỏng";
 
-/// Khóa bản gốc "bảng chính hiện tại" của `ung_vien_goc` (`chia_gop_ra_soat.NGUON_CHINH`, bản `loi` giữ hằng này riêng).
+/// Khóa bản gốc "bảng chính hiện tại" của `base_candidates` (`chia_gop_ra_soat.MAIN_SOURCE`, bản `loi` giữ hằng này riêng).
 pub const NGUON_CHINH: &str = "chinh";
 
 /// `loc_bang`: chép bảng `nguon` sang `dich`, tab Rà soát chỉ còn dòng của các mã `mas` (giữ định dạng, ô vàng, tab phụ), thêm tab ẩn
@@ -328,7 +328,7 @@ pub fn cac_lan_chia(td: &Phien) -> Kq<Vec<J>> {
     Ok(kq)
 }
 
-/// `chia_gop_ra_soat.gio_hien`: giờ ISO (`2026-11-16T12:00:00`, cả dạng chỉ ngày) → `16/11/2026 12:00`; lạ → giữ nguyên chữ.
+/// `chia_gop_ra_soat.display_time`: giờ ISO (`2026-11-16T12:00:00`, cả dạng chỉ ngày) → `16/11/2026 12:00`; lạ → giữ nguyên chữ.
 fn gio_hien(iso: Option<&J>) -> String {
     let Some(s) = iso.and_then(J::chu) else { return String::new() };
     for fmt in ["%Y-%m-%dT%H:%M:%S%.f", "%Y-%m-%dT%H:%M:%S"] {
@@ -566,7 +566,7 @@ pub struct Gop<'a> {
     pub gio: Option<f64>,
 }
 
-/// Phần ghi của `ap_dung`: một lần sửa ô + thêm dòng (một bản sao lưu, kiểm giờ sửa), rồi xóa từng dòng còn xóa được. → (số dòng đã
+/// Phần ghi của `apply_merge`: một lần sửa ô + thêm dòng (một bản sao lưu, kiểm giờ sửa), rồi xóa từng dòng còn xóa được. → (số dòng đã
 /// xóa, cảnh báo).
 pub fn ghi_gop(path: &Path, g: &Gop<'_>, ly_do: LyDo<'_>) -> Kq<(usize, Vec<String>)> {
     let Gop {
