@@ -113,7 +113,7 @@ fn giai_nen_tran(zip_rust: &Path, moi: &Path, tran: Tran) -> Result<BTreeMap<Str
     };
     // đọc một mục có trần: chỉ lấy tối đa phần trần còn lại + 1 byte để phát hiện vượt,
     // không read_to_end không giới hạn vào RAM
-    let mut doc_tran = |z: &mut zip::ZipArchive<fs::File>, i: usize, da_ghi: u64| -> Result<Vec<u8>, String> {
+    let doc_tran = |z: &mut zip::ZipArchive<fs::File>, i: usize, da_ghi: u64| -> Result<Vec<u8>, String> {
         let con_lai = tran.giai_nen.saturating_sub(da_ghi);
         let mut f = z.by_index(i).map_err(|e| hong(&e))?;
         let mut b = Vec::new();
