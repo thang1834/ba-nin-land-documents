@@ -14,10 +14,10 @@ import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
-import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThon, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
+import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
-import { nhanCauChuaMayTho, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
+import { nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -983,6 +983,24 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanCauBaoCaoNgay('câu mới')).toBe('câu mới')
   })
 
+  it('lý do/lỗi Thử quy đổi tờ theo ngôn ngữ (#1046 đợt 91)', () => {
+    const tt = ['Địa bàn chưa có bảng quy đổi tờ: điền tay V theo bản đồ địa chính',
+      'Xã Ngoài: không quy đổi tờ 12 — điền tay V nếu thửa thuộc địa bàn',
+      'Không rõ xã cũ trong địa chỉ thửa trên GCN để quy đổi tờ 100 (có thể là 100, 230): điền tay V theo bản đồ địa chính',
+      'Tờ 999 trên GCN ngoài bảng quy đổi tờ: điền tay V theo bản đồ địa chính']
+    expect(tt.map(nhanLyDoQuyDoiTo)).toEqual(tt)
+    expect(nhanLoiThuQuyDoi('Gõ số tờ ghi trên GCN (chỉ chữ số).')).toBe('Gõ số tờ ghi trên GCN (chỉ chữ số).')
+    expect(nhanLyDoQuyDoiTo('câu mới')).toBe('câu mới')
+    datNgonNgu('en')
+    expect(tt.map(nhanLyDoQuyDoiTo)).toEqual([
+      'This locality has no sheet conversion table yet: fill in V by hand from the cadastral map',
+      'Xã Ngoài: sheet 12 is not converted — fill in V by hand if the parcel belongs to this locality',
+      'The former commune in the parcel address on the certificate is unclear, so sheet 100 cannot be converted (it could be 100, 230): fill in V by hand from the cadastral map',
+      'Sheet 999 on the certificate is outside the sheet conversion table: fill in V by hand from the cadastral map'])
+    expect(nhanLoiThuQuyDoi('Gõ số tờ ghi trên GCN (chỉ chữ số).')).toBe('Type the sheet number on the certificate (digits only).')
+    expect(nhanLyDoQuyDoiTo('câu mới')).toBe('câu mới')
+  })
+
   it('cảnh báo tóm tắt Báo cáo ngày theo ngôn ngữ (#1046 đợt 92)', () => {
     datNgonNgu('vi')
     const tt = ['sheet "Mỏ Thổ 2" trùng thôn / TDP với sheet "Mỏ Thổ" — bỏ qua',
@@ -1000,6 +1018,19 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       '12 parcels on collected records could not be assigned a village (map sheet not assigned to a village, OCR session has no village name) — not counted in the report',
       'Handover log so_ban_giao.xlsx is missing the Record code / Report columns — take the copy in the area’s ban_giao/sao_luu/ — the Handed over to VPĐK column is not auto-counted this run'])
     expect(nhanCauBaoCaoNgay('câu mới')).toBe('câu mới')
+  })
+
+  it('lý do bỏ qua file trong ZIP hồ sơ quét theo ngôn ngữ (#1046 đợt 93)', () => {
+    datNgonNgu('vi')
+    const lyDo = ['ZIP nằm trong ZIP không được mở — giải nén ra rồi tải lại', 'không phải PDF / ảnh', 'lớn hơn 60 MB',
+      'đường dẫn không hợp lệ', 'tổng dung lượng giải nén của ZIP vượt trần']
+    expect(lyDo.map(nhanLyDoBoQuaZip)).toEqual(lyDo)
+    expect(nhanLyDoBoQuaZip('lý do mới')).toBe('lý do mới')
+    datNgonNgu('en')
+    expect(lyDo.map(nhanLyDoBoQuaZip)).toEqual([
+      'a ZIP inside a ZIP is not opened — extract it and upload again', 'not a PDF / image', 'larger than 60 MB',
+      'invalid path', 'the ZIP total extracted size exceeds the limit'])
+    expect(nhanLyDoBoQuaZip('lý do mới')).toBe('lý do mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

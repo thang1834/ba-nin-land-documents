@@ -119,6 +119,10 @@ CAU_HINH_GITHUB = {
     # quet-bao-mat/codeql, Kiểm tổng không chạy nó — test cấu hình .github
     # khoá lịch tuần + ghim version/sha256 + baseline là đủ.
     ".github/workflows/deslop.yml",
+    # CodeQL tuần (#1347): workflow lịch tuần + tay, Kiểm tổng không chạy nó —
+    # test cấu hình .github khoá lịch tuần/config paths-ignore là đủ (PR #1708
+    # đỏ Kiểm nhanh chỉ vì can_kiem_tong khi thêm config-file).
+    ".github/workflows/codeql.yml", ".github/codeql/codeql-config.yml",
 }
 
 # Thư mục crate khác tên package cargo: crates/py là package banin_loi_py
