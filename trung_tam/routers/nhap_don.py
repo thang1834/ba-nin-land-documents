@@ -34,6 +34,12 @@ POST /api/v1/dia-ban/{id}/nhap-don/mo-da-luu        quyền sửa — {id}: nạ
                                                     phần không đưa được vào form). Đơn đã chuyển vào OCR: mở được, kèm câu nhắc (Lưu
                                                     thay đổi gỡ kết quả OCR cũ, đơn về Đã lưu); đã hủy → 409
                                                     da_huy, không có ô nhập lẫn bản ghi app → 422 khong_co_form
+GET  /api/v1/dia-ban/{id}/nhap-don/anh-the/{loai}?don_id=  quyền sửa — ảnh mặt thẻ (truoc | sau) ĐÃ cắt/nắn của một đơn đang mở
+                                                    (tab Chỉ in CCCD 29/12/2026: xem trước/in trên trình duyệt; nhật ký xem giấy tờ)
+POST /api/v1/dia-ban/{id}/nhap-don/chi-in-cccd/pdf  quyền sửa — {trang: [{don_id, truoc, sau}]}: PDF A4 Chỉ in CCCD, mỗi người
+                                                    một trang hai mặt đúng cỡ thật, xoay/cắt theo chỉnh của trang
+POST /api/v1/dia-ban/{id}/nhap-don/chi-in-cccd/gan  quyền sửa — {tu_don_id, den_don_id}: Lưu kèm người — chép hai mặt thẻ của
+                                                    phiên Chỉ in CCCD sang đơn đang nhập ở form
 POST /api/v1/dia-ban/{id}/nhap-don/luu-ho-so        quyền sửa — {id, phien_ban, don_id}: hộp Lưu vào hồ sơ đơn ĐKĐĐ (18/11/2026, như
                                                     POST /api/nhap-don/luu-ho-so của 8501): đơn VỪA lưu lên máy chủ (POST /dia-ban/{id}/don)
                                                     ghi thẳng vào phiên ddk_<thôn> — hồ sơ, dòng Biểu 01 "Đã kiểm", hồ sơ quét đơn ĐKĐĐ,
@@ -154,7 +160,7 @@ def _noi(phien, db):
     default_place); xã chưa có địa chỉ 2 cấp → Kính gửi giữ chữ sẵn trong mẫu (như app)."""
     DD = loi()[0]
     ch = cau_hinh_cua(phien, db)
-    return DD.default_addressee(xa_moi=ch.get('xa_moi') or ''), ch.get('xa') or db.ten_xa, ch
+    return DD.default_addressee(new_locality=ch.get('xa_moi') or ''), ch.get('xa') or db.ten_xa, ch
 
 
 def _chuan_bi(than, kinh_gui, dia_danh):
@@ -317,7 +323,7 @@ def kiem_quyen_sua(phien, ai, db_id):
 
 
 def _html(doc, tieu_de, la_tb):
-    return loi()[0].form_html(doc, tieu_de, phong='Times New Roman' if la_tb else None)
+    return loi()[0].form_html(doc, tieu_de, font='Times New Roman' if la_tb else None)
 
 
 def _pdf(h):
@@ -363,7 +369,7 @@ def mac_dinh(id_: int, thon: str = Query('', max_length=120), ai: NguoiHienTai =
         'dia_ban': db.ma, 'mau': [{'ma': m, 'nhan': DD.form_label(m)} for m in DD.FORM_TYPES], 'hom_nay': TN.hom_nay().isoformat(),  # ngày Việt Nam, không theo múi giờ máy chủ (hosted UTC lệch 00–07h — Kiểm tổng #761)
         'dia_chi_thon': dia_chi, 'dia_chi_mac_dinh': mac,
         'loai_dat': {m: [[ma, ten] for ma, ten in DD.land_types(m)] for m in DD.FORM_TYPES},
-        'loai_dat_mac_dinh': {m: DD.default_land_type(m, xa_moi=xa_moi) or '' for m in DD.FORM_TYPES},
+        'loai_dat_mac_dinh': {m: DD.default_land_type(m, new_locality=xa_moi) or '' for m in DD.FORM_TYPES},
         'thoi_han': list(DD.TERM_OPTIONS), 'nguon_goc': list(DD.ORIGIN_OPTIONS), 'giay_to_mac_dinh': ['CCCD', '', ''], 'dien_thoai': False,
         'goi_y_to': DD.sheet_conversion_hint(ch.get('quy_doi_to'), db.ma)}, headers=KHONG_LUU)
 
@@ -835,3 +841,147 @@ def save_dossier(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai =
     phien.refresh(don)
     return dong_bo.tra_loi(phien, lap, 200, {**DK.ra_don(don, DK._sha_cua(phien, [don])),
                                              'phien': {'phien': ket['phien'], 'so_dong': ket['so_dong']}})
+
+
+# ------------------------------------------------------------------------------------------------------------ Chỉ in CCCD
+# 29/12/2026 (Walter chốt): tab Chỉ in CCCD cạnh Đơn đăng ký / Thông báo kết quả — chụp hai mặt thẻ rồi in một tờ A4, không điền
+# thửa, không tạo đơn, mặc định không lưu hồ sơ. Mỗi người một phiên đơn đang mở riêng (phien ở trên); ảnh mặt thẻ đã cắt/nắn của
+# pipeline sẵn có (_xu_ly) lấy qua anh-the để xem trước/in trên trình duyệt, PDF dựng ở máy chủ như tuyến pdf, nút Lưu kèm người
+# chép hai mặt thẻ sang đơn đang nhập ở form (gan). Tuyến Python mới: cửa Rust chuyển tuyến chưa có trong bảng sang Python.
+THE_RONG_MM = 85.6                      # CCCD in đúng cỡ thật như trang CCCD của đơn (don_dang_ky.ID_CARD_WIDTH_MM)
+THE_CAO_MM = 54.0
+TRANG_IN_TOI_DA = 50                    # một lượt in Chỉ in CCCD tối đa chừng này người
+
+
+class ChinhMatVao(BaseModel):
+    xoay: int = 0                       # độ, bước 90 (trang gửi; máy chủ chuẩn hóa về 0/90/180/270)
+    phong: float = 1.0                  # phóng/cắt vào giữa, 1..3
+    dx: float = 0.0                     # kéo lệch tâm hộp cắt, -0,5..0,5 theo bề rộng hộp
+    dy: float = 0.0
+
+
+class TrangInVao(BaseModel):
+    don_id: str = Field('', max_length=40)
+    truoc: ChinhMatVao = ChinhMatVao()
+    sau: ChinhMatVao = ChinhMatVao()
+
+
+class ChiInPdfVao(BaseModel):
+    trang: list[TrangInVao] = Field(default=[], max_length=TRANG_IN_TOI_DA)
+
+
+class GanVao(BaseModel):
+    tu_don_id: str = Field('', max_length=40)       # phiên Chỉ in CCCD của người đang chọn
+    den_don_id: str = Field('', max_length=40)      # đơn đang nhập ở form
+
+
+def _chuan_chinh(c: ChinhMatVao):
+    """(xoay, phong, dx, dy) đã kẹp — cùng quy tắc chi-in-cccd.ts chuanChinh của trang."""
+    xoay = (round(c.xoay / 90) * 90) % 360
+    kep = lambda v, thap, cao: min(cao, max(thap, v if v == v and abs(v) != float('inf') else thap))  # noqa: E731
+    return xoay, kep(c.phong, 1.0, 3.0), kep(c.dx, -0.5, 0.5), kep(c.dy, -0.5, 0.5)
+
+
+def _hop_cat(rong, cao, phong, dx, dy):
+    """Hộp cắt (x0, y0, x1, y1) khi phóng/kéo — cùng công thức chi-in-cccd.ts hopCat của trang."""
+    w, h = rong / phong, cao / phong
+    x0 = min(rong - w, max(0.0, rong / 2 + dx * w - w / 2))
+    y0 = min(cao - h, max(0.0, cao / 2 + dy * h - h / 2))
+    return x0, y0, x0 + w, y0 + h
+
+
+def _anh_da_chinh(du_lieu: bytes, c: ChinhMatVao) -> bytes:
+    """Ảnh mặt thẻ đã xử lý → bytes JPEG sau khi cắt theo phóng/kéo rồi xoay bước 90 (Pillow; ảnh hỏng → giữ nguyên bytes)."""
+    import io
+
+    from PIL import Image, UnidentifiedImageError
+    xoay, phong, dx, dy = _chuan_chinh(c)
+    if not xoay and phong == 1 and not dx and not dy:
+        return du_lieu
+    try:
+        im = Image.open(io.BytesIO(du_lieu))
+        im.load()
+    except (UnidentifiedImageError, OSError, ValueError):
+        return du_lieu
+    im = im.convert('RGB')
+    if phong != 1 or dx or dy:
+        im = im.crop(tuple(round(v) for v in _hop_cat(im.width, im.height, phong, dx, dy)))
+    if xoay:
+        im = im.rotate(-xoay, expand=True)          # xoay theo chiều kim đồng hồ như CSS rotate của trang
+    ra = io.BytesIO()
+    im.save(ra, 'JPEG', quality=92)
+    return ra.getvalue()
+
+
+def _mat_the(phien, request, db, don_id, loai):
+    """bytes ảnh mặt thẻ ĐÃ cắt/nắn của đơn đang mở `don_id` (xử lý nếu chưa — _xu_ly), chưa có mặt đó → None."""
+    d = _don_dang_mo(phien, db.id, _id_don(don_id))
+    if d is None:
+        raise LoiApi(404, KHONG_CO, 'Phiên chụp này đã đóng — tải lại trang (F5).')
+    kho, kd = _kho_don(request)
+    _xu_ly(phien, kho, kd, d)
+    return kd.anh(_kid(d), loai)
+
+
+@router.get('/dia-ban/{id_}/nhap-don/anh-the/{loai}')
+def anh_the(id_: int, loai: Literal['truoc', 'sau'], request: Request, don_id: str = Query(..., max_length=40),
+            ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Ảnh một mặt thẻ đã cắt/nắn của phiên Chỉ in CCCD (xem trước/in trên trình duyệt); mỗi lượt xem ghi nhật ký xem giấy tờ
+    (BM-7, gộp theo giờ như xem ảnh gốc). Chưa có mặt đó → 404 chua_co_anh."""
+    db = _dia_ban(phien, ai, id_, 'sua')
+    du_lieu = _mat_the(phien, request, db, don_id, loai)
+    if not du_lieu:
+        raise LoiApi(404, 'chua_co_anh', 'Chưa có ảnh mặt thẻ này — chụp trước rồi xem.')
+    nhat_ky.ghi_xem(phien, ai, DM.DOI_TUONG, _id_don(don_id), DM.TEN_ANH[loai], id_)
+    return Response(du_lieu, media_type='image/jpeg', headers=KHONG_LUU)
+
+
+@router.post('/dia-ban/{id_}/nhap-don/chi-in-cccd/pdf')
+def chi_in_cccd_pdf(id_: int, vao: ChiInPdfVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """PDF Chỉ in CCCD: mỗi mục `trang` một tờ A4, hai mặt thẻ đúng cỡ thật xếp dọc giữa tờ (mặt thiếu để trống chỗ của nó),
+    xoay/cắt theo chỉnh của trang; in bằng Chromium như tuyến pdf. Không trang nào có ảnh → 422."""
+    db = _dia_ban(phien, ai, id_, 'sua')
+    trang_html = []
+    for t in vao.trang:
+        mat = []
+        for loai in ('truoc', 'sau'):
+            du_lieu = _mat_the(phien, request, db, t.don_id, loai)
+            if du_lieu:
+                b64 = base64.b64encode(_anh_da_chinh(du_lieu, getattr(t, loai))).decode()
+                mat.append(f'<img src="data:image/jpeg;base64,{b64}" alt="">')
+            else:
+                mat.append('<div class="trong"></div>')
+        if any('img' in m for m in mat):
+            trang_html.append(f'<section class="trang">{mat[0]}{mat[1]}</section>')
+    if not trang_html:
+        raise _sai('trang', 'Chưa có ảnh CCCD nào để in — chụp mặt trước, mặt sau trước.')
+    html = ('<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>CCCD</title><style>'
+            '@page { size: A4; margin: 0 } * { margin: 0; padding: 0; box-sizing: border-box }'
+            '.trang { width: 210mm; height: 297mm; display: flex; flex-direction: column; align-items: center;'
+            ' justify-content: center; gap: 12mm; page-break-after: always } .trang:last-child { page-break-after: auto }'
+            f'.trang img, .trang .trong {{ width: {THE_RONG_MM}mm; height: {THE_CAO_MM}mm; object-fit: contain }}'
+            '</style></head><body>' + ''.join(trang_html) + '</body></html>')
+    return _tai(_pdf(html), 'application/pdf', 'CCCD.pdf', 'CCCD.pdf')
+
+
+@router.post('/dia-ban/{id_}/nhap-don/chi-in-cccd/gan')
+def chi_in_cccd_gan(id_: int, vao: GanVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+    """Lưu kèm người: chép ảnh gốc hai mặt thẻ của phiên Chỉ in CCCD sang đơn đang nhập ở form (thay mặt cùng loại đang có),
+    kết quả đọc thẻ của đơn đích bỏ đi để lần hỏi phiên kế xử lý/đọc lại; chữ ký của đơn đích giữ nguyên. → trạng thái phiên đích."""
+    db = _dia_ban(phien, ai, id_, 'sua')
+    tu = _don_dang_mo(phien, db.id, _id_don(vao.tu_don_id, 'tu_don_id'))
+    den = _don_dang_mo(phien, db.id, _id_don(vao.den_don_id, 'den_don_id'), khoa=True)
+    if tu is None or den is None:
+        raise LoiApi(404, KHONG_CO, 'Phiên chụp hoặc đơn đang nhập đã đóng — tải lại trang (F5).')
+    mat = {loai: (tu.anh or {})[loai] for loai in ('truoc', 'sau') if (tu.anh or {}).get(loai)}
+    if not mat:
+        raise _sai('tu_don_id', 'Người này chưa có ảnh CCCD để lưu kèm — chụp trước.')
+    den.anh = {**(den.anh or {}), **mat}
+    kq = dict(den.ket_qua or {})
+    kq['anh'] = {k: v for k, v in (kq.get('anh') or {}).items() if k not in mat}
+    kq.pop('cccd', None)
+    den.ket_qua = kq
+    DM._sua(phien, den)
+    nhat_ky.ghi(phien, ai, 'gan_cccd', DM.DOI_TUONG, den.id, sau={'anh': [DM.TEN_ANH[loai] for loai in mat]}, dia_ban_id=id_)
+    kho, kd = _kho_don(request)
+    return _trang_thai(phien, ai, den, _xu_ly(phien, kho, kd, den))

@@ -62,7 +62,7 @@ def test_do_nghieng_va_xoay_thang(goc):
 def test_anh_thang_khong_xoay():
     img = _trang()
     assert abs(tien_xu_ly.chi_so(img)['nghieng']) <= 0.25
-    assert tien_xu_ly.ap_dung(img, 'xoay_thang', goc=0.25).size == img.size
+    assert tien_xu_ly.ap_dung(img, 'xoay_thang', angle=0.25).size == img.size
 
 
 def test_anh_nho_phong_to_anh_lon_giu_nguyen():

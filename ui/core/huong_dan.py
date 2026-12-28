@@ -24,11 +24,11 @@ MUC = [
 ]
 
 
-def noi_dung(dia_ban='bac_ninh/viet_yen', hoi_dap=True, quan_tri=True):
-    """Toàn bộ hướng dẫn dạng Markdown; `dia_ban` chỉ để điền ví dụ đường dẫn; hoi_dap=False bỏ mục 9 (trang Hỏi đáp đã vẽ riêng);
-    quan_tri=False (trang Hỏi đáp của máy chủ trung tâm) bỏ các câu Hỏi đáp chỉ cho quản trị."""
-    area_path = f'data/{dia_ban}'
-    md = f'''
+def noi_dung(locality='bac_ninh/viet_yen', include_faq=True, include_admin=True):
+    """Toàn bộ hướng dẫn dạng Markdown; `locality` chỉ để điền ví dụ đường dẫn; include_faq=False bỏ mục 9 (trang Hỏi đáp đã vẽ riêng);
+    include_admin=False (trang Hỏi đáp của máy chủ trung tâm) bỏ các câu Hỏi đáp chỉ cho quản trị."""
+    area_path = f'data/{locality}'
+    markdown = f'''
 ## 1. Quy trình một phiên
 
 **Một ngày làm việc với hồ sơ quét — năm việc, theo thứ tự:**
@@ -80,7 +80,7 @@ Mỗi địa bàn (tỉnh / phường) là một thư mục, chọn ở khung **
 - **Tờ bản đồ** (trang Quản trị, mục *Tờ bản đồ*): tab *Bảng tờ* liệt kê mọi tờ của địa bàn — tờ đã đọc ở mục Bộ bản đồ và tờ đã gán cho thôn — mỗi tờ một dòng (chỉ để đọc): thôn có tờ đó (tờ chung ghi nhiều thôn), tờ đã đọc bản đồ chưa và là tờ nào ghi trên GCN cũ; lọc tờ chưa gán thôn / tờ chung / tờ chưa đọc; nút **Gán thôn** ở cuối dòng mở hộp tích các thôn có tờ đó → **Lưu**; thêm tờ chưa có bằng nút **Thêm tờ** (cùng dữ liệu với cột *Tờ bản đồ* của bảng thôn, nhìn từ phía tờ). Tab *Quy đổi tờ*: bảng đổi số tờ trên GCN sang tờ bản đồ địa chính (cột V của báo cáo; từng khoảng tờ thêm / sửa qua hộp nhỏ; có nút **Tính thử** theo bảng đang gõ).
 - **Địa chỉ 2 cấp**: nút **Sửa** của dòng xã ở mục *Xã / phường* — *Cấp xã* và *Các xã cũ đã sáp nhập vào* (tỉnh / thành phố mới theo cấp và tên ở mục *Tỉnh / thành phố*); tên thôn cũ → thôn mới ở ô *Tên cũ trong địa chỉ* của hộp Sửa thôn, mục *Thôn / TDP* (chữ cấp ở ô Địa bàn, dòng Kính gửi, cột Q). Bảng *Các địa bàn* của mục đó ghi số thôn, tờ đã gán, hồ sơ, phiên và các khai báo đã có của từng địa bàn; nút **Cất** đổi tên thư mục của địa bàn không làm nữa sang `data/_cu_/…` (không xóa gì). Mục *Tổng quan* gom số liệu của mọi địa bàn và chỉ ra khai báo nào của địa bàn đang làm còn thiếu.
 
-Ví dụ địa bàn đang chọn `{dia_ban}`:
+Ví dụ địa bàn đang chọn `{locality}`:
 
 ```
 {area_path}/
@@ -295,9 +295,9 @@ Hồ sơ trong danh sách hồ sơ đã làm (Biểu 1, khai ở trang **Quản 
 | Thông báo nổi "Có bản mới" (nút Tải lại) | Quản trị vừa đưa bản mới lên máy chủ trong lúc trang đang mở (trang tự tải lại lúc rảnh, còn việc dở thì hiện thông báo này): lưu những gì đang gõ rồi bấm Tải lại |
 
 '''
-    if hoi_dap:
-        md += f'\n## {dict(MUC)["hoi_dap"]}\n\n' + hoi_dap_markdown(quan_tri) + '\n'
-    return md
+    if include_faq:
+        markdown += f'\n## {dict(MUC)["hoi_dap"]}\n\n' + hoi_dap_markdown(include_admin) + '\n'
+    return markdown
 
 
 # ---------------------------------------------------------------- Bản web (trang Hỏi đáp của bản web; mục 2d của HUONG_DAN_SU_DUNG.md)
@@ -364,24 +364,24 @@ BAN_WEB = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ tr
 Đường dẫn thư mục `data/…` nhắc ở các phần khác của hướng dẫn là chỗ dữ liệu nằm trên máy chủ trung tâm (và máy thợ) — người dùng không phải đặt file vào, chỉ tải lên qua các trang.'''
 
 
-def chia_muc(md):
-    """Markdown của noi_dung(hoi_dap=False) → [{khoa, tieu_de, markdown}] theo MUC (mỗi mục bắt đầu bằng đúng một '## <tiêu đề>')."""
+def chia_muc(markdown):
+    """Markdown của noi_dung(include_faq=False) → [{khoa, tieu_de, markdown}] theo MUC (mỗi mục bắt đầu bằng đúng một '## <tiêu đề>')."""
     parts = {}
-    for p in ('\n' + md.strip()).split('\n## ')[1:]:
-        title = p.split('\n', 1)[0].strip()
-        parts[title] = '## ' + p.rstrip()
-    return [{'khoa': key, 'tieu_de': answer, 'markdown': parts[answer]} for key, answer in MUC if key != 'hoi_dap' and answer in parts]
+    for section in ('\n' + markdown.strip()).split('\n## ')[1:]:
+        title = section.split('\n', 1)[0].strip()
+        parts[title] = '## ' + section.rstrip()
+    return [{'khoa': key, 'tieu_de': section_title, 'markdown': parts[section_title]} for key, section_title in MUC if key != 'hoi_dap' and section_title in parts]
 
 
 def muc_ban_web():
     """Hướng dẫn chi tiết của bản web: mục Bản web đứng đầu, rồi các mục của noi_dung trừ MUC_KHONG_CO_TREN_WEB (không đoạn quản trị)."""
     first = {'khoa': 'ban_web', 'tieu_de': TIEU_DE_BAN_WEB, 'markdown': f'## {TIEU_DE_BAN_WEB}\n\n{BAN_WEB}'}
-    return [first] + [m for m in chia_muc(noi_dung(hoi_dap=False, quan_tri=False)) if m['khoa'] not in MUC_KHONG_CO_TREN_WEB]
+    return [first] + [section for section in chia_muc(noi_dung(include_faq=False, include_admin=False)) if section['khoa'] not in MUC_KHONG_CO_TREN_WEB]
 
 
-def tim_hoi_dap_web(chuoi=''):
+def tim_hoi_dap_web(query=''):
     """tim_hoi_dap cho bản web: không câu quản trị."""
-    return tim_hoi_dap(chuoi, quan_tri=False)
+    return tim_hoi_dap(query, include_admin=False)
 
 
 # ---------------------------------------------------------------- Hỏi đáp (trang Hỏi đáp của giao diện; mục 8 của HUONG_DAN_SU_DUNG.md)
@@ -597,7 +597,7 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''Điện thoại dùng app **Bá Nin Quét** (Android) và gửi qua **máy chủ trung tâm** — qua 4G / Wi-Fi bất kỳ, không cần máy tính bật, không cần cùng Wi-Fi (từ 16/11/2026 máy tính không còn làm máy chủ tiếp nhận cổng 8510 cho điện thoại cùng Wi-Fi: không còn PIN, trang web chụp hồ sơ hay nút mở / đóng nhận hồ sơ). **Không có app** (iPhone — chưa có bản Bá Nin Quét cho iPhone; 19/11/2026): quét mã QR của nút **Ghép điện thoại** bằng camera thường → trang **Bá Nin · Điện thoại** mở trên trình duyệt, không cần cài gì. Mục *Hồ sơ*: chọn thôn, **Hồ sơ mới**, mỗi nhóm GCN / GT có **Chụp** (máy ảnh) và **Ảnh** (chọn nhiều ảnh có sẵn, gửi lần lượt) — ảnh được cắt ngay trên điện thoại như app (GT thành tấm thẻ, GCN nắn theo tờ giấy; không thấy thì gửi cả ảnh), chạm một ảnh để *Chụp lại* / *Xóa trang*, **Nhập mã** / **Sửa mã** khi máy chưa đọc được, **Hồ sơ kế tiếp** (không cần bấm Hoàn tất — bỏ 20/11/2026); **Chụp bổ sung hồ sơ khác** và **Dùng GT của hồ sơ khác** như app. Mất mạng khi chụp: ảnh chờ trên điện thoại (dòng *N ảnh đang chờ gửi*, ảnh mờ có dấu đồng hồ, nút **Thử lại ngay**), có mạng lại thì tự gửi tiếp, không thành trang trùng; tải lại trang hay quét mã mới (cùng tài khoản) vẫn còn. Ảnh chờ quá 24 giờ, **Đăng xuất** hoặc người khác đăng nhập trên điện thoại đó thì ảnh chờ bị bỏ; ảnh máy chủ từ chối (hồ sơ đã hủy…) hiện ở đầu mục với **Thử lại** / **Bỏ**. Trang đó còn mục *CCCD, ký* (đơn đang mở ở trang Nhập đơn), *Ký bù* (đơn đã lưu chưa ký) và *Tripod*. Phiên trên trình duyệt hết khi đóng thẻ hoặc bỏ không dùng quá 3 ngày — quét mã mới. Từ 28/11/2026 điện thoại ghép bằng mã (trình duyệt lẫn Bá Nin Quét) chỉ dùng để chụp, gửi hồ sơ, ký và tải bản đồ — trang khác làm trên máy tính; bỏ không dùng quá 3 ngày (dùng đều thì dài nhất 30 ngày) thì quét mã mới. Trên máy tính (trình duyệt hoặc app Bá Nin, đã đăng nhập): vào trang **Tiếp nhận hồ sơ** (hoặc **Nhập đơn đăng ký**), chọn địa bàn trên máy chủ, bấm **Ghép điện thoại** → mã QR (dùng một lần, hạn 10 phút; hết hạn thì **Tạo mã mới**). Trên điện thoại: Bá Nin Quét → Cài đặt → Máy chủ tiếp nhận Bá Nin → Ghép nối, quét mã — điện thoại gửi bằng tài khoản của bạn; mất mạng giữa chừng thì tự gửi tiếp, không tạo hồ sơ hay trang trùng. Hồ sơ chụp tự hiện trên trang Tiếp nhận (không phải tải lại) — mọi người có quyền ở địa bàn thấy chung hồ sơ của địa bàn, ai gửi cũng vậy, người có quyền sửa thì sửa / chuyển được (từ 24/11/2026; **Hủy hồ sơ**, **Thu hồi**, **Dọn ảnh cũ…** vẫn chỉ người gửi và quản trị viên), lọc hồ sơ của một người bằng nút biểu tượng **Người làm** cạnh ô tìm; máy chủ đọc **mã hồ sơ** từ ảnh bìa (đọc chắc thì tự đặt, chưa chắc thì hồ sơ *cần kiểm* xếp lên đầu). Bấm hồ sơ ở danh sách: đối chiếu ảnh bìa, gõ mã vào ô mã rồi Enter / **Xác nhận** / **Lưu mã** (trang sang hồ sơ kế tiếp còn thiếu mã; ↑ ↓ đổi hồ sơ, ← → lật trang, nút GCN / GT ở góc trên ảnh sang loại giấy, lăn chuột phóng ảnh — kéo để di, Space vừa khung —, R / Shift+R xoay); **Hủy hồ sơ**; sửa trang bằng chuột phải vào ảnh hoặc nút **Sửa trang** (xoay, chỉnh 4 góc — ảnh chụp nguyên khung máy chủ đã tự chỉnh sẵn, thẻ GT tự xoay đúng chiều và làm rõ, khoanh vùng mã, đổi GCN ↔ GT, dời trang, thay / thêm trang bằng file, xóa trang). Xong thì bấm **Chuyển vào OCR** — máy chủ ghép `<Mã> - GCN.pdf` / `- GT.pdf` và xếp việc OCR mỗi thôn cho máy thợ (Bước 4 chạy ở máy thợ, không ở máy bạn); hồ sơ lỗi kiểm lô (chưa có GCN, trùng mã trong ngày…) không chuyển, cảnh báo (thiếu GT, GCN không đủ 2 trang…) vẫn chuyển. Hồ sơ đã chuyển cần sửa: **Thu hồi** (về *Chờ chuyển*; đã OCR thì các dòng của mã trong bảng rà soát đặt *Loại bỏ*) rồi chuyển lại. Cột trái cho biết hôm nào thu bao nhiêu hồ sơ; ô **Tìm theo mã** tìm trên mọi ngày; hàng nút lọc (*Đang nhận ảnh*, *Cần kiểm mã*, *Lỗi*…) chỉ để lại một nhóm; hồ sơ trùng mã nằm trong thư mục **Trùng** ở đầu danh sách (bấm để mở / đóng); **Dọn ảnh cũ…** (nút ⋯ ở đáy cột) bỏ ảnh trang của hồ sơ đã chuyển / đã hủy nhận trước 30 ngày (PDF đã chuyển và kết quả OCR giữ nguyên). Lô đơn ĐKĐĐ trên điện thoại gửi bằng nút máy chủ ở thanh trên của lô; trang Nhập đơn liệt kê đơn theo ngày, mở PDF đơn / CCCD, **In cả ngày**, **Chuyển vào OCR**.'''),
     ('Luồng hồ sơ quét (Bước 4, 5, Rà soát OCR)',
      'Gắn điện thoại lên tripod rồi bấm chụp từ máy tính được không?',
-     '''Được — qua máy chủ trung tâm (từ 16/11/2026; tripod qua máy chủ tiếp nhận 8510 cùng Wi-Fi đã bỏ). Điện thoại **Bá Nin Quét** đã ghép (cùng tài khoản với giao diện trên máy tính) gắn trên giá, bật chế độ tripod trong Bá Nin Quét. Trang **Tiếp nhận hồ sơ**: đầu trang hiện dải *Tripod: tên máy · cỡ ảnh* với ô thôn và nút **Hồ sơ mới**; hồ sơ đang chụp có **Chụp GCN** (phím F8), **Chụp GT** (F9) và **Chụp lại** (chụp lại trang đang xem) — máy chủ ra lệnh, điện thoại chụp và gửi vào đúng hồ sơ, trang hiện ngay; xong thì **Hồ sơ mới** cho hồ sơ kế tiếp (không cần Hoàn tất). Trang **Nhập đơn đăng ký**: **Chụp mặt trước** (F8), **Chụp mặt sau** (F9) cho CCCD của đơn đang nhập; chữ ký vẫn ký trên điện thoại. Mỗi tài khoản một điện thoại tripod: máy bật sau thay máy bật trước. Điện thoại không có app (iPhone): trang **Bá Nin · Điện thoại** (quét mã Ghép điện thoại bằng camera) → mục *Tripod* → **Bật tripod**, cho phép dùng camera; giữ trang mở, màn hình sáng, không chuyển sang ứng dụng khác. Máy tính báo chưa có điện thoại nào ở chế độ tripod, hay điện thoại không trả lời: xem điện thoại còn ở chế độ tripod, màn hình sáng, có mạng, rồi bấm lại.'''),
+     '''Được — qua máy chủ trung tâm (từ 16/11/2026; tripod qua máy chủ tiếp nhận 8510 cùng Wi-Fi đã bỏ). Điện thoại **Bá Nin Quét** đã ghép (cùng tài khoản với giao diện trên máy tính) gắn trên giá, bật chế độ tripod trong Bá Nin Quét. Trang **Tiếp nhận hồ sơ**: đầu trang hiện dải *Tripod: tên máy · cỡ ảnh* với ô thôn và nút **Hồ sơ mới**; hồ sơ đang chụp có **Chụp GCN** (phím F8), **Chụp GT** (F9) và **Chụp lại** (chụp lại trang đang xem) — máy chủ ra lệnh, điện thoại chụp và gửi vào đúng hồ sơ, trang hiện ngay; xong thì **Hồ sơ mới** cho hồ sơ kế tiếp (không cần Hoàn tất). Trang **Nhập đơn đăng ký**: một nút **Chụp CCCD** (F8 chụp mặt kế tiếp, F9 mặt sau) cho CCCD của đơn đang nhập, chụp liên tiếp hai mặt không chờ xử lý mặt trước (tab **Chỉ in CCCD** cũng chụp như vậy để in thẻ một tờ A4); chữ ký vẫn ký trên điện thoại. Mỗi tài khoản một điện thoại tripod: máy bật sau thay máy bật trước. Điện thoại không có app (iPhone): trang **Bá Nin · Điện thoại** (quét mã Ghép điện thoại bằng camera) → mục *Tripod* → **Bật tripod**, cho phép dùng camera; giữ trang mở, màn hình sáng, không chuyển sang ứng dụng khác. Máy tính báo chưa có điện thoại nào ở chế độ tripod, hay điện thoại không trả lời: xem điện thoại còn ở chế độ tripod, màn hình sáng, có mạng, rồi bấm lại.'''),
     ('Luồng hồ sơ quét (Bước 4, 5, Rà soát OCR)',
      'Điện thoại không ghép được, hoặc danh sách hồ sơ ngừng tự cập nhật?',
      '''Mã QR ghép điện thoại dùng **một lần** và hết hạn sau 10 phút: điện thoại báo mã sai / đã dùng / hết hạn thì bấm **Tạo mã mới** trong hộp mã rồi quét lại (không quét được thì **Chép liên kết** rồi gửi liên kết sang điện thoại). Danh sách hồ sơ ngừng tự cập nhật (nhãn *Mất kết nối — đang nối lại…*): trang tự nối lại khi có mạng.'''),
@@ -690,35 +690,35 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
 ]
 
 NHOM_HOI_DAP = list(dict.fromkeys([group for group, _, _ in HOI_DAP]))
-# Câu chỉ dành cho quản trị: trang Hỏi đáp của máy chủ trung tâm (quan_tri=False) ẩn các câu này
+# Câu chỉ dành cho quản trị: trang Hỏi đáp của máy chủ trung tâm (include_admin=False) ẩn các câu này
 CAU_QUAN_TRI = {# 13/11/2026: tải / đọc .dgn là mục Bộ bản đồ của trang Quản trị (chỉ quản trị viên)
                 'Đọc file .dgn bản đồ thế nào?', 'Đọc bản đồ báo `Bản vẽ không có đoạn nào làm ranh thửa được…`?'}
 
 
-def _khong_dau(s):
+def _khong_dau(text):
     """Chữ thường, bỏ dấu (đ → d) để tìm không cần gõ dấu."""
-    s = unicodedata.normalize('NFD', s.casefold())
-    return ''.join(question for question in s if unicodedata.category(question) != 'Mn').replace('đ', 'd')
+    text = unicodedata.normalize('NFD', text.casefold())
+    return ''.join(char for char in text if unicodedata.category(char) != 'Mn').replace('đ', 'd')
 
 
-def tim_hoi_dap(chuoi='', quan_tri=True):
-    """Các mục (nhóm, câu hỏi, trả lời) có đủ mọi từ của `chuoi` trong câu hỏi hoặc trả lời — không phân biệt hoa thường, có dấu hay
-    không; chuỗi trống → mọi mục. quan_tri=False bỏ các câu CAU_QUAN_TRI."""
-    words = _khong_dau(chuoi or '').split()
-    return [m for m in HOI_DAP if (quan_tri or m[1] not in CAU_QUAN_TRI) and all(answer in _khong_dau(m[1] + ' ' + m[2]) for answer in words)]
+def tim_hoi_dap(query='', include_admin=True):
+    """Các mục (nhóm, câu hỏi, trả lời) có đủ mọi từ của `query` trong câu hỏi hoặc trả lời — không phân biệt hoa thường, có dấu hay
+    không; chuỗi trống → mọi mục. include_admin=False bỏ các câu CAU_QUAN_TRI."""
+    words = _khong_dau(query or '').split()
+    return [entry for entry in HOI_DAP if (include_admin or entry[1] not in CAU_QUAN_TRI) and all(word in _khong_dau(entry[1] + ' ' + entry[2]) for word in words)]
 
 
-def hoi_dap_theo_nhom(muc=None):
+def hoi_dap_theo_nhom(entries=None):
     """[(nhóm, [mục…])] theo thứ tự NHOM_HOI_DAP, bỏ nhóm không còn mục (sau khi lọc)."""
-    muc = HOI_DAP if muc is None else muc
-    return [(group, [m for m in muc if m[0] == group]) for group in NHOM_HOI_DAP if any(m[0] == group for m in muc)]
+    entries = HOI_DAP if entries is None else entries
+    return [(group, [entry for entry in entries if entry[0] == group]) for group in NHOM_HOI_DAP if any(entry[0] == group for entry in entries)]
 
 
-def hoi_dap_markdown(quan_tri=True):
+def hoi_dap_markdown(include_admin=True):
     """Thân mục Hỏi đáp (không có dòng tiêu đề ##): mở đầu, rồi mỗi nhóm một '### nhóm', mỗi câu '**câu hỏi** trả lời'
-    (trả lời bắt đầu bằng bảng hay danh sách thì xuống dòng sau câu hỏi). quan_tri=False bỏ các câu CAU_QUAN_TRI."""
+    (trả lời bắt đầu bằng bảng hay danh sách thì xuống dòng sau câu hỏi). include_admin=False bỏ các câu CAU_QUAN_TRI."""
     parts = [HOI_DAP_MO_DAU]
-    for group, items in hoi_dap_theo_nhom(tim_hoi_dap('', quan_tri)):
+    for group, items in hoi_dap_theo_nhom(tim_hoi_dap('', include_admin)):
         parts += [f'### {group}', _question_markdown(items)]
     return '\n\n'.join(parts)
 
@@ -731,4 +731,4 @@ def _question_markdown(items):
 def hoi_dap_nhom_markdown(group):
     """Các câu của một nhóm Hỏi đáp dạng Markdown (không tiêu đề) — bản chỉ Rà soát không có trang Hỏi đáp nên nút ? của trang Rà soát
     OCR hiện nhóm NHOM_RA_SOAT bằng hàm này."""
-    return _question_markdown([m for m in HOI_DAP if m[0] == group])
+    return _question_markdown([entry for entry in HOI_DAP if entry[0] == group])

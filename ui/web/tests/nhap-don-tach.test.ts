@@ -22,7 +22,7 @@ const dong = (thua: string, to: string) => ({ thua, to, dia_chi: '', dien_tich: 
 function luoi(coBuoc1 = true) {
   const d = {
     f: reactive({ bang: [dong('5', '3'), dong('', '')] }),
-    md: ref({ loai_dat: { nnN: [['ONT', 'Đất ở nông thôn']] }, goi_y_to: '' }),
+    md: ref({ loai_dat: { nnN: [['ONT', 'Đất ở tại nông thôn']] }, goi_y_to: '' }),
     phanLoai: reactive({ co_buoc1: coBuoc1, loi: '' }),
     themDong: vi.fn(), chenDong: vi.fn(), xoaDong: vi.fn(), dienDiaChiDong: vi.fn(), sapBang: vi.fn(),
   }
@@ -36,7 +36,7 @@ describe('useLuoiThua', () => {
     expect(l.cotThua.value.map(c => c.khoa)).toEqual([...COT_THUA])
     expect(l.cotThua.value.every(c => c.goi_y.endsWith(' — kéo tiêu đề để đổi vị trí cột'))).toBe(true)
     expect(l.cotThua.value.find(c => c.khoa === 'pl')!.goi_y).toContain('Địa bàn chưa có kết quả Bước 1')
-    expect(l.cotThua.value.find(c => c.khoa === 'loai_dat')!.goi_y).toContain('ONT (Đất ở nông thôn)')
+    expect(l.cotThua.value.find(c => c.khoa === 'loai_dat')!.goi_y).toContain('ONT (Đất ở tại nông thôn)')
   })
   it('bấm tiêu đề sắp: lần hai giảm dần; cột PL không sắp', () => {
     const { d, l } = luoi()

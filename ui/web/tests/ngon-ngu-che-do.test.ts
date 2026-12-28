@@ -20,11 +20,13 @@ import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_th
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
+import { mucNguonGoc, mucThoiHan } from '../src/components/nhap_don/nhan-thoi-han-nguon-goc'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
+import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
 import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
 import { nhanNhomThon, nhanTabSo } from '../src/components/so_theo_doi/nguon'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
-import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
+import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanCotGop, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCauXungDotTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
@@ -835,6 +837,21 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Table at split time 16/11/2026 12:00', 'Backup copy 16/11/2026 12:00:30', 'nhãn mới'])
   })
 
+  it('nhãn cột ô đổi/dòng thêm hộp Gộp bảng theo ngôn ngữ (#1046 đợt 120)', () => {
+    const cot = ['Trạng thái rà soát', 'Ghi chú người kiểm', 'C · Số phát hành GCN', 'H · Họ và tên',
+      'AA · Diện tích 1', 'Thời hạn trên GCN (ghi chú, không vào báo cáo)', 'ZZ · Cột mới', 'nhãn mới']
+    expect(cot.map(nhanCotGop)).toEqual(cot)
+    expect(nhanCotGop('')).toBe('')
+    expect(nhanCotGop(null)).toBe('')
+    expect(nhanCotGop(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(cot.map(nhanCotGop)).toEqual(['Review status', 'Checker note', 'C · Certificate serial number',
+      'H · Full name', 'AA · Area 1', 'Term on certificate (note, not in report)', 'ZZ · Cột mới', 'nhãn mới'])
+    // tên cột trong cảnh báo ghi dạng đầy đủ 'C · …' cũng dịch, giữ chữ cột
+    expect(nhanCanhBaoGop('Không sửa AB 1#1 · C · Số phát hành GCN: dòng vừa bị xóa khỏi bảng.'))
+      .toBe('Not editing AB 1#1 · C · Certificate serial number: the row was just deleted from the table.')
+  })
+
   it('lỗi/chú thích thêm xã + lỗi/cảnh báo/ghi chú kiểm thôn theo ngôn ngữ (#1046 đợt 85)', () => {
     const loiTdb = ['Chọn tỉnh / thành phố trong danh sách — tỉnh mới thêm ở mục Tỉnh / thành phố.',
       'Tên tỉnh / phường chỉ gồm chữ, số, dấu cách và . , - ( )',
@@ -1213,6 +1230,24 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'No village / residential group assigned', 'No old village assigned'])
     expect(nhanNhomThon('Mỏ Thổ')).toBe('Mỏ Thổ')
     expect(nhanNhomThon('Nhóm lạ')).toBe('Nhóm lạ')
+  })
+
+  it('nhãn gợi ý Thời hạn / Nguồn gốc mặc định Nhập đơn theo ngôn ngữ, giá trị giữ nguyên (#1046 đợt 116)', () => {
+    const th = ['Lâu dài', '50 năm', '-/-']
+    const ng = ['Công nhận QSDĐ như giao đất không thu tiền sử dụng đất', 'Nhà nước giao đất để quản lý',
+      'Nhận thừa kế đất được Công nhận QSDĐ như giao đất có thu tiền sử dụng đất', '-/-']
+    datNgonNgu('vi')
+    expect(mucThoiHan(th)).toEqual(th.map(v => ({ value: v, label: v })))
+    expect(mucNguonGoc(ng)).toEqual(ng.map(v => ({ value: v, label: v })))
+    datNgonNgu('en')
+    expect(mucThoiHan(th)).toEqual([{ value: 'Lâu dài', label: 'Long-term' }, { value: '50 năm', label: '50 years' },
+      { value: '-/-', label: '-/-' }])
+    expect(mucNguonGoc(ng).map(m => m.value)).toEqual(ng)
+    expect(mucNguonGoc(ng).map(m => m.label)).toEqual([
+      'Land use rights recognised as allocated without land use fees', 'State allocation for management',
+      'Inherited land with land use rights recognised as allocated with land use fees', '-/-'])
+    expect(mucThoiHan(['Gợi ý lạ'])).toEqual([{ value: 'Gợi ý lạ', label: 'Gợi ý lạ' }])
+    expect(mucNguonGoc([])).toEqual([])
   })
 
   it('nhãn phụ/nhãn chính tìm toàn cục + kiểm trùng máy chủ dựng theo ngôn ngữ (#1046 đợt 99)', () => {
@@ -1907,6 +1942,39 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(cauLoiMayChu('chua_ky', 422, 'Chưa có chữ ký')).toContain('signature')
     datNgonNgu('vi')                         // tiếng Việt luôn giữ câu gốc chi tiết của máy chủ
     expect(cauLoiMayChu('da_huy', 409, 'Đơn này đã hủy.')).toBe('Đơn này đã hủy.')
+  })
+
+  it('nhãn mẫu đơn + tên loại đất + gợi ý quy đổi tờ mac-dinh Nhập đơn theo ngôn ngữ (#1046 đợt 117)', () => {
+    const goiY = ['Ghi số tờ bản đồ địa chính hiện hành (sau sáp nhập, xã 2 cấp) — đúng tờ trong danh sách phân loại Bước 1.',
+      'Quy đổi từ tờ cũ:', '• tờ 1–9 giữ số', '• tờ 10 trở lên giữ số', '• Việt Yên cũ: tờ 1–20 cộng 30 (thành 31–50)',
+      '   (tờ 5–7, 9 đã đánh lại số thửa — kiểm số thửa trên bản đồ)', '• Thôn Mỏ Thổ thuộc Việt Yên cũ.'].join('\n')
+    datNgonNgu('vi')
+    expect(nhanMauDon('dat_o', 'Đất ở')).toBe('Đất ở')
+    expect(nhanMauDon('nn1', 'Nông nghiệp 1 thửa')).toBe('Nông nghiệp 1 thửa')
+    expect(nhanMauDon('nnN', 'Nông nghiệp nhiều thửa')).toBe('Nông nghiệp nhiều thửa')
+    expect(nhanLoaiDat('ONT', 'Đất ở tại nông thôn')).toBe('Đất ở tại nông thôn')
+    expect(nhanLoaiDat('CLN', 'Đất trồng cây lâu năm')).toBe('Đất trồng cây lâu năm')
+    expect(nhanGoiYTo(goiY)).toBe(goiY)                       // tiếng Việt nguyên văn câu máy chủ từng dòng
+    expect(nhanGoiYTo('Ghi số tờ bản đồ địa chính hiện hành (sau sáp nhập, xã 2 cấp) — đúng tờ trong danh sách phân loại Bước 1.\nĐịa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.'))
+      .toContain('Địa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.')
+    datNgonNgu('en')
+    expect(nhanMauDon('dat_o', 'Đất ở')).toBe('Residential land')
+    expect(nhanMauDon('nn1', 'Nông nghiệp 1 thửa')).toBe('Agriculture, 1 parcel')
+    expect(nhanMauDon('nnN', 'Nông nghiệp nhiều thửa')).toBe('Agriculture, multiple parcels')
+    expect(nhanLoaiDat('ONT', 'Đất ở tại nông thôn')).toBe('Rural residential land')
+    expect(nhanLoaiDat('ODT', 'Đất ở tại đô thị')).toBe('Urban residential land')
+    expect(nhanLoaiDat('LUC', 'Đất chuyên trồng lúa')).toBe('Specialised rice land')
+    expect(nhanLoaiDat('NKH', 'Đất nông nghiệp khác')).toBe('Other agricultural land')
+    expect(nhanGoiYTo(goiY)).toBe(['Enter the current cadastral map sheet number (after the merger, 2-level commune) — the sheet in the Step 1 classification list.',
+      'Converted from old sheets:', '• sheets 1–9 keep their numbers', '• sheets 10 and up keep their numbers',
+      '• former Việt Yên: sheets 1–20 plus 30 (becoming 31–50)',
+      '   (sheets 5–7, 9 had parcel numbers reassigned — check the parcel number on the map)',
+      '• Hamlet Mỏ Thổ belongs to former Việt Yên.'].join('\n'))
+    // mã / nhãn / dòng lạ giữ nguyên văn ở cả hai ngôn ngữ; rỗng giữ rỗng
+    expect(nhanMauDon('la', 'Mẫu lạ')).toBe('Mẫu lạ')
+    expect(nhanLoaiDat('XYZ', 'Đất lạ')).toBe('Đất lạ')
+    expect(nhanGoiYTo('Câu lạ của máy chủ.')).toBe('Câu lạ của máy chủ.')
+    expect(nhanGoiYTo('')).toBe('')
   })
 
   it('giá trị lưu lạ → về tiếng Việt', () => {
