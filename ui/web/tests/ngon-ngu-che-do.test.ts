@@ -14,7 +14,7 @@ import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
-import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThon, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
+import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCauChuaMayTho, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
@@ -981,6 +981,24 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Could not read the report file on the server (file hỏng) — tell an administrator.',
       'Could not read the last-update information — press **▶ Update today** to record it again.'])
     expect(nhanCauBaoCaoNgay('câu mới')).toBe('câu mới')
+  })
+
+  it('lý do/lỗi Thử quy đổi tờ theo ngôn ngữ (#1046 đợt 91)', () => {
+    const tt = ['Địa bàn chưa có bảng quy đổi tờ: điền tay V theo bản đồ địa chính',
+      'Xã Ngoài: không quy đổi tờ 12 — điền tay V nếu thửa thuộc địa bàn',
+      'Không rõ xã cũ trong địa chỉ thửa trên GCN để quy đổi tờ 100 (có thể là 100, 230): điền tay V theo bản đồ địa chính',
+      'Tờ 999 trên GCN ngoài bảng quy đổi tờ: điền tay V theo bản đồ địa chính']
+    expect(tt.map(nhanLyDoQuyDoiTo)).toEqual(tt)
+    expect(nhanLoiThuQuyDoi('Gõ số tờ ghi trên GCN (chỉ chữ số).')).toBe('Gõ số tờ ghi trên GCN (chỉ chữ số).')
+    expect(nhanLyDoQuyDoiTo('câu mới')).toBe('câu mới')
+    datNgonNgu('en')
+    expect(tt.map(nhanLyDoQuyDoiTo)).toEqual([
+      'This locality has no sheet conversion table yet: fill in V by hand from the cadastral map',
+      'Xã Ngoài: sheet 12 is not converted — fill in V by hand if the parcel belongs to this locality',
+      'The former commune in the parcel address on the certificate is unclear, so sheet 100 cannot be converted (it could be 100, 230): fill in V by hand from the cadastral map',
+      'Sheet 999 on the certificate is outside the sheet conversion table: fill in V by hand from the cadastral map'])
+    expect(nhanLoiThuQuyDoi('Gõ số tờ ghi trên GCN (chỉ chữ số).')).toBe('Type the sheet number on the certificate (digits only).')
+    expect(nhanLyDoQuyDoiTo('câu mới')).toBe('câu mới')
   })
 
   it('cảnh báo tóm tắt Báo cáo ngày theo ngôn ngữ (#1046 đợt 92)', () => {
