@@ -10,7 +10,7 @@ import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
-import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
+import { nhanLoiFile, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanCanhBaoAnhThe, nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
@@ -1131,6 +1131,23 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'The server does not have the classification list that just ran — Step 1 figures on Progress and Map are unchanged.',
       'Could not read the classification list that just ran — Step 1 figures on Progress and Map are unchanged.'])
     expect(nhanLoiBuoc1('lỗi mới')).toBe('lỗi mới')
+  })
+
+  it('cột Tờ tóm tắt + dòng lỗi file .dgn Bộ bản đồ máy chủ dựng theo ngôn ngữ (#1046 đợt 121)', () => {
+    datNgonNgu('vi')
+    expect(nhanToFile('12 tờ: 1, 2, 3, 4, 5, 6 …')).toBe('12 tờ: 1, 2, 3, 4, 5, 6 …')
+    expect(nhanToFile('1, 2, 3')).toBe('1, 2, 3')
+    expect(nhanToFile('')).toBe('')
+    expect(nhanLoiFile('tờ 85: không đọc được khung tờ; tờ 86: thiếu lớp thửa'))
+      .toBe('tờ 85: không đọc được khung tờ; tờ 86: thiếu lớp thửa')
+    expect(nhanLoiFile('lỗi lạ')).toBe('lỗi lạ')
+    expect(nhanLoiFile('')).toBe('')
+    datNgonNgu('en')
+    expect(nhanToFile('12 tờ: 1, 2, 3, 4, 5, 6 …')).toBe('12 sheets: 1, 2, 3, 4, 5, 6 …')
+    expect(nhanToFile('1, 2, 3')).toBe('1, 2, 3')
+    expect(nhanLoiFile('tờ 85: không đọc được khung tờ; tờ 86: thiếu lớp thửa'))
+      .toBe('sheet 85: không đọc được khung tờ; sheet 86: thiếu lớp thửa')
+    expect(nhanLoiFile('lỗi lạ')).toBe('lỗi lạ')
   })
 
   it('cảnh báo đơn Nhập đơn máy chủ dựng theo ngôn ngữ (#1046 đợt 97)', () => {
