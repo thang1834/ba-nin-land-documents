@@ -18,7 +18,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { KHOA_NGUON } from '../lich_su/nhan-nguon'
 import {
-  choDoi, dongO, gio, hienTomTat, locTrong, moTaNhatKy, nhanDoiTuongNhatKy, nhanTenONhatKy, taoQuanTri, thamLoc, type ChiTietNhatKy, type ChoDoi, type DongNhatKy, type DongO,
+  choDoi, dongO, gio, hienTomTat, locTrong, moTaNhatKy, nhanDoiTuongNhatKy, nhanHanhDongNhatKy, nhanTenONhatKy, taoQuanTri, thamLoc, type ChiTietNhatKy, type ChoDoi, type DongNhatKy, type DongO,
   type OSua,
 } from './quan-tri-trung-tam'
 
@@ -67,7 +67,7 @@ const CHON_MAY = computed(() => muc(chu('qtnk.moi_may'), tt.thietBi.filter(t => 
   .map(t => ({ label: `${t.ten} · ${chu('qtnk.so', { id: t.id })}`, value: t.id }))))
 const CHON_DIA_BAN = computed(() => muc(chu('qtnd.moi_dia_ban'), tt.diaBan.map(d => ({ label: d.ten_xa, value: d.id }))))
 const CHON_LOAI = computed(() => muc(chu('qtnk.moi_loai'), mucTen(nhan.value.doi_tuong, nhanDoiTuongNhatKy)))
-const CHON_VIEC = computed(() => muc(chu('qtnk.moi_viec'), mucTen(nhan.value.hanh_dong)))
+const CHON_VIEC = computed(() => muc(chu('qtnk.moi_viec'), mucTen(nhan.value.hanh_dong, nhanHanhDongNhatKy)))
 const CHON_NGUON = computed(() => muc(chu('ls.moi_nguon'), Object.entries(KHOA_NGUON).map(([value, khoa]) => ({ label: chu(khoa), value }))))
 const dangLoc = computed(() => Object.keys(thamLoc(tt.loc)).length > 0)
 
