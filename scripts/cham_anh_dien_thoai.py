@@ -169,7 +169,7 @@ def _method_image(image, method, page):
         return image
     if method == 'tu_dong':
         return tien_xu_ly.tien_xu_ly(image, page['ly_do'], page['chi_so'])
-    return tien_xu_ly.ap_dung(image, method, goc=page['chi_so']['nghieng'] if method == 'xoay_thang' else None)
+    return tien_xu_ly.ap_dung(image, method, angle=page['chi_so']['nghieng'] if method == 'xoay_thang' else None)
 
 
 def _score_page(page, methods, previous, include_good_pages):
