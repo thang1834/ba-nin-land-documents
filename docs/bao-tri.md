@@ -65,7 +65,7 @@ Kho public từ 20/12/2026; Walter chốt giảm tải tối đa máy chính: g�
 | `kiem.yml` — Kiểm (Kiểm tổng) | bấm tay *Run workflow* theo đợt | cả bộ: Vue, pytest 3 shard, phụ thuộc, Excel COM thật |
 | `rust.yml` — Rust | bấm tay | fmt, clippy, test workspace, dựng Windows + ARM64 trên `windows-latest` |
 | `arm64.yml` — Bộ Oracle ARM64 | push `rust/**` vào `main` + bấm tay | dựng bộ Oracle trên `ubuntu-24.04-arm`, artifact cho deploy |
-| `codeql.yml` — CodeQL tuần | lịch tuần + bấm tay | 5 ngôn ngữ, không chạy mỗi PR; chạy thêm trước deploy |
+| `codeql.yml` — CodeQL tuần | lịch tuần + bấm tay | 5 ngôn ngữ, không chạy mỗi PR; chạy thêm trước deploy; cấu hình `.github/codeql/codeql-config.yml` loại test/fixture (#1347 triage 71 alert 28/12/2026), mã production quét đủ; alert còn lại triage từng cái: sửa thật hoặc dismiss false positive kèm lý do tại chỗ, không suppress hàng loạt |
 | `quet-bao-mat.yml` — Quét bảo mật | lịch tuần + bấm tay | quét phụ thuộc/bảo mật định kỳ (mục 3c) |
 | `dung-dist.yml` — Dựng dist | push `main` đổi `ui/web/` + bấm tay | dựng `ui/web/dist` trên `ubuntu-latest` (Node 24.16.0 / npm 11.17.0), giữ artifact `banin-dist-<mã cây ui/web/>` 90 ngày (#1676) |
 | `tu-mo-pr.yml` — Tự mở PR | push branch `claude/*` | mở PR tự động (body mỏng, phải dán body đầy đủ trong vài phút) |

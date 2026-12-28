@@ -1,0 +1,13 @@
+# #1347 triage CodeQL (28/12/2026): 71 alert lượt tuần đầu.
+# Loại khỏi quét: test/fixture — dữ liệu dựng trong test, không chạy
+# production; các đợt triage 20/12/2026 đã xác nhận phần lớn alert
+# ở test/script là false positive. Mã production (trung_tam, ui,
+# rust, scripts vận hành) vẫn quét đủ 5 ngôn ngữ.
+name: "Bá Nin CodeQL"
+paths-ignore:
+  - "tests"
+  - "**/tests/**"
+  - "**/__tests__/**"
+  - "**/*.test.ts"
+  - "**/*.test.js"
+  - "**/fixtures/**"
