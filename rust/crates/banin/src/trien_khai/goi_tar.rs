@@ -154,18 +154,19 @@ fn mot_tep(ten: &str, noi_dung: &[u8], mtime: f64) -> Vec<u8> {
     b
 }
 
-/// tar (chưa nén) các file của thư mục `d`.
-pub fn tar(d: &Path) -> Result<Vec<u8>, LoiGoi> {
+/// tar (chưa nén) các file của thư mục `d`, tên trong gói có tiền tố `tien_to` (bản web: "ui/web/dist/").
+pub fn tar_tien_to(d: &Path, tien_to: &str) -> Result<Vec<u8>, LoiGoi> {
     let mut b = Vec::new();
     for p in cac_tep(d)? {
         let ten = p.strip_prefix(d).map_err(|_| LoiGoi::La("đường dẫn lạ"))?;
         let ten: Vec<String> = ten.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+        let ten = format!("{tien_to}{}", ten.join("/"));
         let m = fs::symlink_metadata(&p)?.modified()?;
         let t = m.duration_since(UNIX_EPOCH).map_err(|_| LoiGoi::La("giờ sửa trước 1970"))?;
         // os.lstat().st_mtime của CPython: giây + nano * 1e-9
         #[allow(clippy::cast_precision_loss)]
         let mtime = t.as_secs() as f64 + f64::from(t.subsec_nanos()) * 1e-9;
-        b.extend(mot_tep(&ten.join("/"), &fs::read(&p)?, mtime));
+        b.extend(mot_tep(&ten, &fs::read(&p)?, mtime));
     }
     b.resize(b.len() + 2 * KHOI, 0);
     let du = b.len() % BAN_GHI;
@@ -175,9 +176,9 @@ pub fn tar(d: &Path) -> Result<Vec<u8>, LoiGoi> {
     Ok(b)
 }
 
-/// `goi_bo(thu_muc, dich)`
-pub fn goi_bo(thu_muc: &Path, dich: &Path) -> Result<(), LoiGoi> {
-    let b = tar(thu_muc)?;
+/// `goi_bo(thu_muc, dich, tien_to)` của dua_len.py.
+pub fn goi_bo_tien_to(thu_muc: &Path, dich: &Path, tien_to: &str) -> Result<(), LoiGoi> {
+    let b = tar_tien_to(thu_muc, tien_to)?;
     let ten = tep::ten(dich);
     let ten = ten.strip_suffix(".gz").unwrap_or(&ten).to_string();
     let gio = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
@@ -189,6 +190,11 @@ pub fn goi_bo(thu_muc: &Path, dich: &Path) -> Result<(), LoiGoi> {
     gz.write_all(&b)?;
     gz.finish()?.flush()?;
     Ok(())
+}
+
+/// `goi_bo(thu_muc, dich)`.
+pub fn goi_bo(thu_muc: &Path, dich: &Path) -> Result<(), LoiGoi> {
+    goi_bo_tien_to(thu_muc, dich, "")
 }
 
 #[cfg(test)]

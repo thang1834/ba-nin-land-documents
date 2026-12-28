@@ -97,6 +97,7 @@ def _chuan(s, tam):
     s = s.replace('\r\n', '\n')
     s = re.sub(re.escape(str(tam)) + r'[\\/]tmp[a-z0-9_]{8}', '<TAM>', s)
     s = re.sub(re.escape(str(tam).replace('\\', '\\\\')) + r'(\\\\|/)tmp[a-z0-9_]{8}', '<TAM>', s)      # trong repr(list) của Python
+    s = re.sub(r'Bản web: [0-9.]+ MB', 'Bản web: <cỡ> MB', s)
     return re.sub(r'Bộ Rust: [0-9.]+ MB', 'Bộ Rust: <cỡ> MB', s)       # gzip zlib-rs khác byte zlib của Python
 
 
@@ -106,7 +107,7 @@ def _cay(d):
     for p in sorted(d.rglob('*')) if d.is_dir() else []:
         if p.is_file():
             b = p.read_bytes()
-            if p.name == 'banin-rust.tar.gz':
+            if p.name in ('banin-rust.tar.gz', 'banin-dist.tar.gz'):
                 b = gzip.decompress(b)
             if p.name == 'ban.json':
                 b = re.sub(rb'"luc": "[^"]+"', b'"luc": "<gio>"', b)
@@ -162,6 +163,9 @@ def test_dua_len_mac_dinh_va_chi_in(kho):
     assert list(kq['may_chu']) == ['tmp/banin-ma.tar.gz']
     kq = so(kho, 'dua-len', 'ubuntu@may', '--khoa', 'k', '--chi-in', '--ban', 'HEAD')
     assert kq['goi'] == [] and "  $ ssh -i k -o BatchMode=yes ubuntu@may 'if command" in kq['ra']
+    kq = so(kho, 'dua-len', 'ubuntu@may', '--khoa', 'k', '--dist', 'ui/web/dist')   # #1676: gói web riêng, tiền tố ui/web/dist/
+    assert kq['ma'] == 0 and [t for t, _ in _lenh(kq)] == ['ssh', 'scp', 'scp', 'ssh']
+    assert list(kq['may_chu']) == ['tmp/banin-dist.tar.gz', 'tmp/banin-ma.tar.gz'] and 'banin-dist.tar.gz' in _lenh(kq)[-1][1]
 
 
 @pytest.mark.parametrize('them', [['--cai-dat', 'app.x,y.sslip.io'], ['--chi-van-hanh'], ['--cai-dat', ''], ['--bat-chap-viec']])
