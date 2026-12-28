@@ -210,16 +210,16 @@ def test_phien_ban_ma(monkeypatch, tmp_path):
     from core import paths
     mong = subprocess.run(['git', '-C', str(ROOT), 'log', '-1', '--format=%h %cd', '--date=short'], capture_output=True, text=True).stdout.strip()
     if mong:                                                 # bộ test chạy trên cây đã biên dịch của dong_goi thì không có git
-        monkeypatch.setattr(paths, '_PHIEN_BAN', None)
+        monkeypatch.setattr(paths, '_CODE_VERSION', None)
         pb = paths.phien_ban_ma()
         assert pb == mong and len(pb.split()) == 2
         assert paths.phien_ban_ma() is pb                   # tính một lần mỗi tiến trình
     monkeypatch.setattr(paths, 'ROOT', tmp_path)
     monkeypatch.setattr(paths.subprocess, 'run', lambda *a, **k: (_ for _ in ()).throw(OSError('no git')))
-    monkeypatch.setattr(paths, '_PHIEN_BAN', None)
+    monkeypatch.setattr(paths, '_CODE_VERSION', None)
     assert paths.phien_ban_ma() == ''
     (tmp_path / 'PHIEN_BAN.txt').write_text('Mã nguồn: abc1234 2026-10-28\nDựng: 28/10/2026 21:05\n', encoding='utf-8')
-    monkeypatch.setattr(paths, '_PHIEN_BAN', None)
+    monkeypatch.setattr(paths, '_CODE_VERSION', None)
     assert paths.phien_ban_ma() == 'abc1234 2026-10-28'
 
 

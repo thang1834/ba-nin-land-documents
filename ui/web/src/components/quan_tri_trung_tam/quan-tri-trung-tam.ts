@@ -50,6 +50,89 @@ export const TEN_VAI: Record<VaiNguoi, KhoaChu> = { admin: 'app.vai_quan_tri', n
 export const TEN_QUYEN: Record<VaiDiaBan, KhoaChu> = { sua: 'app.quyen_sua', xem: 'app.quyen_xem' }
 export const KHONG_TU_KHOA: KhoaChu = 'qtnd.khong_tu_khoa'
 const KHOA_VIEC_O: Record<string, KhoaChu> = { them: 'qtnk.viec_them', sua: 'qtnk.viec_sua', xoa: 'qtnk.viec_xoa' }
+/** Khóa nhãn hành động nhật ký theo mã `hanh_dong` (TEN_HANH_DONG của trung_tam/nhat_ky_xem.py — #1046 đợt 104);
+ *  mã đã có khóa trùng nhãn thì dùng lại khóa đó, còn lại khóa qtnk.hd_*. Nhãn loại đối tượng `doi_tuong` còn nguyên văn máy chủ. */
+export const KHOA_HANH_DONG_NK: Record<string, KhoaChu> = {
+  dang_nhap: 'qtnk.hd_dang_nhap', dang_xuat: 'chung.dang_xuat', dang_nhap_hong: 'qtnk.hd_dang_nhap_hong',
+  tai_ve: 'xhs.tai_ve', nhan: 'qtnk.hd_nhan', them: 'qtnk.viec_them', sua: 'qtnk.viec_sua', xoa: 'qtnk.viec_xoa',
+  nhap: 'qtnk.hd_nhap', cap_nhat: 'app.cap_nhat', khoi_phuc: 'ls.khoi_phuc', day_len: 'qtnk.hd_day_len',
+  tai_len: 'chung.tai_len', tai_zip: 'qtnk.hd_tai_zip', xuat_excel: 'qtnk.xuat_excel', cap_quyen: 'qtnd.cap_quyen',
+  bo_quyen: 'qtnd.bo_quyen', thu_hoi: 'qtnk.hd_thu_hoi', tao_ma_ghep: 'qtnk.hd_tao_ma_ghep',
+  cap_khoa_tho: 'qtnk.hd_cap_khoa_tho', tho_ocr: 'qtnk.hd_tho_ocr', tho_tep: 'qtnk.hd_tho_tep',
+  tho_buoc_1: 'qtnk.hd_tho_buoc_1', tho_ban_do: 'qtnk.hd_tho_ban_do', giu_nguyen: 'dcc.giu_nguyen',
+  luu_ho_so: 'qtnk.hd_luu_ho_so', go_ocr: 'qtnk.hd_go_ocr', ky_bu: 'nd.ky_bu', bo_sung_cccd: 'nd.nut_bo_sung',
+  chu_ky_cho: 'qtnk.hd_chu_ky_cho', huy: 'chung.huy', chuyen: 'tn.ls_chuyen', cat: 'qtxa.cat',
+  dua_lai: 'qtnk.hd_dua_lai', chia: 'qtnk.hd_chia', gop: 'qtnk.hd_gop', xong: 'qtnk.hd_xong', loi: 'qtnk.hd_loi',
+  danh_dau: 'qtnk.hd_danh_dau', bo_danh_dau: 'qtnk.hd_bo_danh_dau', them_trang: 'tn.ls_them_trang',
+  xoa_trang: 'tn.ls_xoa_trang', xoay_trang: 'tn.ls_xoay_trang', sua_trang: 'tn.ls_sua_trang',
+  doi_nhom: 'tn.ls_doi_nhom', nan_trang: 'tn.ls_nan_trang', sua_ma: 'tn.ls_sua_ma', doi_thon: 'tn.ls_doi_thon',
+  hoan_tat: 'tn.ls_hoan_tat', mo_lai: 'tn.ls_mo_lai', chep_gt: 'tn.ls_chep_gt', tu_do_gt: 'tn.ls_tu_do_gt',
+  goi_y_ma: 'tn.ls_goi_y_ma', don_anh: 'tn.ls_don_anh', hoan_tac: 'tn.hoan_tac', them_bo: 'bbd.them_bo_tieu_de',
+  sua_bo: 'qtnk.hd_sua_bo', bo_chinh: 'qtnk.hd_bo_chinh', sua_thang: 'qtnk.hd_sua_thang', bo_bo: 'bbd.bo_bo_tieu_de',
+  xoa_to_khong_ro: 'qtnk.hd_xoa_to_khong_ro', gui_anh: 'qtnk.hd_gui_anh', xoa_anh: 'qtnk.hd_xoa_anh',
+  ghi_ket_qua: 'qtnk.hd_ghi_ket_qua', dong: 'qtnd.dong', bat: 'qtnk.hd_bat', tat: 'qtnk.hd_tat',
+  ra_lenh_chup: 'qtnk.hd_ra_lenh_chup', doc: 'qtnk.hd_doc', xem_giay_to: 'qtnk.hd_xem_giay_to',
+  tim_cccd: 'qtnk.hd_tim_cccd', han_luu: 'qtnk.hd_han_luu', xoa_theo_yeu_cau: 'qtnk.hd_xoa_theo_yeu_cau',
+  xoa_anh_ban_giao: 'qtnk.hd_xoa_anh_ban_giao',
+}
+/** Nhãn hành động nhật ký theo ngôn ngữ: mã đã biết qua khóa, mã lạ giữ tên máy chủ (không có thì nguyên mã). */
+export function nhanHanhDongNhatKy(ma: string, tenMayChu?: string): string {
+  return KHOA_HANH_DONG_NK[ma] ? chu(KHOA_HANH_DONG_NK[ma]!) : (tenMayChu ?? ma)
+}
+
+/** Khóa nhãn loại đối tượng nhật ký theo mã `doi_tuong` (TEN_DOI_TUONG của trung_tam/nhat_ky_xem.py — #1046 đợt 103);
+ *  nhãn hành động `hanh_dong` còn nguyên văn máy chủ, để đợt sau. */
+export const KHOA_DOI_TUONG_NK: Record<string, KhoaChu> = {
+  ra_soat_dong: 'qtnk.dt_ra_soat_dong', ra_soat_bang: 'qtnk.dt_ra_soat_bang', ho_so_phien: 'qtnk.dt_ho_so_phien',
+  phien_ocr: 'qtnk.dt_phien_ocr', don_dkdd: 'qtnk.dt_don_dkdd', tn_ho_so: 'qtnk.dt_tn_ho_so',
+  ho_so_quet: 'qtnk.dt_ho_so_quet', theo_doi_thua: 'qtnk.dt_theo_doi_thua', theo_doi: 'qtnk.dt_theo_doi',
+  quy_chu: 'qtnk.dt_quy_chu', doi_chieu_chu: 'qtnk.dt_doi_chieu_chu', ban_do: 'qtnk.dt_ban_do',
+  bao_cao: 'qtnk.dt_bao_cao', bao_cao_ngay: 'qtnk.dt_bao_cao_ngay', ban_giao: 'qtnk.dt_ban_giao',
+  da_lam: 'qtnk.dt_da_lam', tien_do_moc: 'qtnk.dt_tien_do_moc', tep_dia_ban: 'qtnk.dt_tep_dia_ban',
+  viec: 'qtnk.dt_viec', nguoi_dung: 'qtnk.dt_nguoi_dung', thiet_bi: 'qtnk.dt_thiet_bi',
+  quyen_dia_ban: 'qtnk.dt_quyen_dia_ban', ma_ghep: 'qtnk.dt_ma_ghep', dia_ban: 'qtnk.dt_dia_ban',
+  thon: 'qtnk.dt_thon', tinh: 'qtnk.dt_tinh', so_theo_doi_chia_se: 'qtnk.dt_so_theo_doi_chia_se',
+  phan_loai_chia_se: 'qtnk.dt_phan_loai_chia_se', bao_cao_ngay_chia_se: 'qtnk.dt_bao_cao_ngay_chia_se',
+  nhat_ky: 'qtnk.dt_nhat_ky', csdl: 'qtnk.dt_csdl', dang_nhap: 'qtnk.dt_dang_nhap', don_mo: 'qtnk.dt_don_mo',
+  tripod: 'qtnk.dt_tripod', phieu_ke_thua: 'qtnk.dt_phieu_ke_thua', kiem_trung: 'qtnk.dt_kiem_trung',
+  ho_so: 'qtnk.dt_ho_so', sheet_tdp_drive: 'qtnk.dt_sheet_tdp_drive', vbdlis_tien_do: 'qtnk.dt_vbdlis_tien_do',
+}
+/** Nhãn loại đối tượng nhật ký theo ngôn ngữ: mã đã biết qua khóa qtnk.dt_*, mã lạ giữ tên máy chủ (không có thì nguyên mã). */
+export function nhanDoiTuongNhatKy(ma: string, tenMayChu?: string): string {
+  return KHOA_DOI_TUONG_NK[ma] ? chu(KHOA_DOI_TUONG_NK[ma]!) : (tenMayChu ?? ma)
+}
+
+/** Khóa tên trường khung chi tiết nhật ký theo mã cột `cot` (TEN_O của trung_tam/nhat_ky_xem.py — #1046 đợt 105);
+ *  nhãn trùng khóa sẵn có thì dùng lại khóa đó. */
+export const KHOA_TEN_O_NK: Record<string, KhoaChu> = {
+  ma: 'qtnk.o_ma', ma_dong: 'rsgb.cot_id_dong', ma_ho_so: 'qthl.ma_ho_so', ma_to_thua: 'tt.ma_to_thua',
+  trang_thai: 'rsgb.cot_trang_thai', ghi_chu: 'rsbc.cot_ghi_chu', bang: 'std.nhom_bang', tab: 'qc.cot_sheet',
+  phien_ocr_id: 'qtnk.o_phien_ocr_id', phien: 'rsbc.cot_phien', thon: 'cap.thon', ho_ten: 'qtnd.ho_ten',
+  mau: 'nd.mau_don', so_thua: 'tht.so_thua', ngay_luu: 'qtnk.o_ngay_luu', ky_bu_luc: 'qtnk.o_ky_bu_luc',
+  nguon: 'qtnk.nguon', tep_don_id: 'qtnk.o_tep_don_id', tep_cccd_id: 'qtnk.o_tep_cccd_id', tep_chu_ky_id: 'qtnk.o_tep_chu_ky_id',
+  tep_truoc_id: 'qtnk.o_tep_truoc_id', tep_sau_id: 'qtnk.o_tep_sau_id', ten: 'qtti.ten', email: 'qttb.cot_gmail',
+  vai: 'qtnd.vai', khoa: 'qtnd.khoa', loai: 'qttb.cot_loai', so_dong: 'rscp.cot_so_dong',
+  so_ho_so: 'qtnk.o_so_ho_so', ly_do: 'qthl.ly_do', tham_so: 'qtnk.o_tham_so', loi: 'bbd.tt_loi',
+  bao_cao: 'rsbc.cot_bao_cao', thu_tu: 'qtnk.o_thu_tu', to_ban_do: 'qtnk.o_to_ban_do', thon_cu: 'tht.thon_cu',
+  ten_tinh: 'cap.tinh', ten_xa: 'cap.xa', ma_xa: 'qtk.ma_xa', trang: 'dtt.cot_trang',
+  xoay: 'qtnk.o_xoay', goc: 'qtnk.o_goc', cap: 'qtti.cap', ghi_de: 'qtnk.o_ghi_de',
+  them: 'rsgb.cot_them', sua: 'cs.vai_sua', xoa: 'qthl.xoa', don_vi: 'qtnk.o_don_vi',
+  bang_csdl: 'std.nhom_bang', role: 'qtnk.o_role', gia_tri: 'qtnk.o_gia_tri', may: 'qtnk.o_may',
+  so_tep: 'qtnk.o_so_tep', loc: 'rs.bo_loc', _phan_loai: 'qtnk.o__phan_loai', _rel: 'qtnk.o__rel',
+  _issues: 'qtnk.o__issues', _file_gcn: 'qtnk.o__file_gcn', _file_gt: 'qtnk.o__file_gt', _so_trang: 'qtnk.o__so_trang',
+  _yellow: 'qtnk.o__yellow', _khong_cot: 'qtnk.o__khong_cot', anh: 'chup.anh', doc_the: 'qtnk.o_doc_the',
+  dien_thoai: 'tn.tripod_dien_thoai', thay: 'qtnk.o_thay', chup: 'chup.chup', tu_don: 'qtnk.o_tu_don',
+  tep: 'qtnk.o_tep', so_trang: 'pkt.so_trang', giay: 'qtnk.o_giay', md5: 'qtnk.o_md5',
+  so_o: 'qtnk.o_so_o', sao_luu: 'qtnk.o_sao_luu', dot: 'qtnk.o_dot', ghi: 'qtnk.o_ghi',
+  bo_qua: 'qtnk.o_bo_qua',
+}
+/** Tên trường khung chi tiết nhật ký theo ngôn ngữ: mã cột đã biết qua khóa, ô form đơn (`form.…`) qua khóa mẫu,
+ *  cột lạ (cột rà soát / sổ theo dõi máy chủ đã dựng tên) giữ tên máy chủ (không có thì nguyên mã cột). */
+export function nhanTenONhatKy(cot: string, tenMayChu?: string): string {
+  if (KHOA_TEN_O_NK[cot]) return chu(KHOA_TEN_O_NK[cot]!)
+  if (cot.startsWith('form.')) return chu('qtnk.o_form_don', { duong: cot.slice(5).replaceAll('.', ' › ') })
+  return tenMayChu ?? cot
+}
 
 /** "0.2.0" ← 200, "1.2.3" ← 10203 (mã số bản app gửi máy chủ — docs/app-windows.md). */
 export function tenBan(ma: number | null): string {
@@ -74,10 +157,10 @@ function chuCua(v: unknown, k: string): string {
 }
 /** "Sửa · dòng rà soát AB 123456#1": việc, loại rồi mã hồ sơ / đơn / dòng (không có thì tên, Gmail, số của bản ghi). */
 export function moTaNhatKy(d: DongNhatKy, nhan: NhanNhatKy): string {
-  const hd = nhan.hanh_dong[d.hanh_dong] ?? d.hanh_dong
+  const hd = nhanHanhDongNhatKy(d.hanh_dong, nhan.hanh_dong[d.hanh_dong])
   if (d.hanh_dong === 'dang_nhap' || d.hanh_dong === 'dang_xuat') return hd
   const ma = d.ma || chuCua(d.sau, 'ten') || chuCua(d.sau, 'email') || chuCua(d.truoc, 'ten') || chuCua(d.truoc, 'email') || d.doi_tuong_id
-  return `${hd} · ${nhan.doi_tuong[d.doi_tuong] ?? d.doi_tuong}${ma ? ` ${ma}` : ''}`
+  return `${hd} · ${nhanDoiTuongNhatKy(d.doi_tuong, nhan.doi_tuong[d.doi_tuong])}${ma ? ` ${ma}` : ''}`
 }
 
 /** Ngày kế tiếp của yyyy-mm-dd. */
@@ -103,7 +186,7 @@ export function thamLoc(l: LocNhatKy): Record<string, string | number> {
 export interface DongO { khoa: string; ma: string; viec: string; ten: string; cu: string; moi: string }
 export function dongO(ct: ChiTietNhatKy): DongO[] {
   return ct.dong.flatMap((d, i) => d.o.map(o => ({
-    khoa: `${i}:${o.cot}`, ma: d.ma ?? '', viec: `${KHOA_VIEC_O[d.viec] ? chu(KHOA_VIEC_O[d.viec]) : d.viec} ${d.ten_bang}`, ten: o.ten, cu: o.cu, moi: o.moi })))
+    khoa: `${i}:${o.cot}`, ma: d.ma ?? '', viec: `${KHOA_VIEC_O[d.viec] ? chu(KHOA_VIEC_O[d.viec]) : d.viec} ${nhanDoiTuongNhatKy(d.bang === 'quy_chu_sua' ? 'quy_chu' : d.bang, d.ten_bang)}`, ten: nhanTenONhatKy(o.cot, o.ten), cu: o.cu, moi: o.moi })))
 }
 /** Chỗ đổi giữa giá trị cũ và mới để tô: phần đầu và phần cuối chung (theo ký tự người đọc thấy) để nguyên, `cu` / `moi` là phần giữa đã
  *  đổi. Hai bên giống hệt → cu / moi rỗng. */

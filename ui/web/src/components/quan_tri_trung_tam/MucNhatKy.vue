@@ -18,7 +18,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { KHOA_NGUON } from '../lich_su/nhan-nguon'
 import {
-  choDoi, dongO, gio, hienTomTat, locTrong, moTaNhatKy, taoQuanTri, thamLoc, type ChiTietNhatKy, type ChoDoi, type DongNhatKy, type DongO,
+  choDoi, dongO, gio, hienTomTat, locTrong, moTaNhatKy, nhanDoiTuongNhatKy, nhanHanhDongNhatKy, nhanTenONhatKy, taoQuanTri, thamLoc, type ChiTietNhatKy, type ChoDoi, type DongNhatKy, type DongO,
   type OSua,
 } from './quan-tri-trung-tam'
 
@@ -59,14 +59,15 @@ const chonLoai = oChon('loai')
 const chonViec = oChon('viec')
 const chonNguon = oChon('nguon')
 const muc = (tatCa: string, ds: { label: string; value: string | number }[]) => [{ label: tatCa, value: TAT_CA }, ...ds]
-const mucTen = (m: Record<string, string>) => Object.entries(m).map(([value, label]) => ({ label: label[0]!.toUpperCase() + label.slice(1), value }))
-  .sort((a, b) => a.label.localeCompare(b.label, 'vi'))
+const mucTen = (m: Record<string, string>, doiNhan: (ma: string, ten: string) => string = (_ma, ten) => ten) =>
+  Object.entries(m).map(([value, ten]) => { const label = doiNhan(value, ten); return { label: label[0]!.toUpperCase() + label.slice(1), value } })
+    .sort((a, b) => a.label.localeCompare(b.label, 'vi'))
 const CHON_NGUOI = computed(() => muc(chu('ls.moi_nguoi'), tt.nguoi.map(n => ({ label: n.email, value: n.id }))))
 const CHON_MAY = computed(() => muc(chu('qtnk.moi_may'), tt.thietBi.filter(t => tt.loc.nguoi == null || t.nguoi_dung_id === tt.loc.nguoi)
   .map(t => ({ label: `${t.ten} · ${chu('qtnk.so', { id: t.id })}`, value: t.id }))))
 const CHON_DIA_BAN = computed(() => muc(chu('qtnd.moi_dia_ban'), tt.diaBan.map(d => ({ label: d.ten_xa, value: d.id }))))
-const CHON_LOAI = computed(() => muc(chu('qtnk.moi_loai'), mucTen(nhan.value.doi_tuong)))
-const CHON_VIEC = computed(() => muc(chu('qtnk.moi_viec'), mucTen(nhan.value.hanh_dong)))
+const CHON_LOAI = computed(() => muc(chu('qtnk.moi_loai'), mucTen(nhan.value.doi_tuong, nhanDoiTuongNhatKy)))
+const CHON_VIEC = computed(() => muc(chu('qtnk.moi_viec'), mucTen(nhan.value.hanh_dong, nhanHanhDongNhatKy)))
 const CHON_NGUON = computed(() => muc(chu('ls.moi_nguon'), Object.entries(KHOA_NGUON).map(([value, khoa]) => ({ label: chu(khoa), value }))))
 const dangLoc = computed(() => Object.keys(thamLoc(tt.loc)).length > 0)
 
@@ -112,7 +113,7 @@ async function xem(d: DongNhatKy) {
 // mỗi ô kèm chỗ đổi (choDoi) để tô: phần cũ bị bỏ gạch ngang nền đỏ nhạt, phần mới nền xanh nhạt
 const kemDoi = <T extends OSua | DongO>(o: T): T & { doi: ChoDoi } => ({ ...o, doi: choDoi(o.cu, o.moi) })
 const dongChiTiet = computed(() => (ct.value ? dongO(ct.value).map(kemDoi) : []))
-const dongTomTat = computed(() => (ct.value ? ct.value.o.map(kemDoi) : []))
+const dongTomTat = computed(() => (ct.value ? ct.value.o.map(o => kemDoi({ ...o, ten: nhanTenONhatKy(o.cot, o.ten) })) : []))
 const COT_O = computed<Cot<DongO & { doi: ChoDoi }>[]>(() => [
   { khoa: 'ma', nhan: chu('qtnk.dong') },
   { khoa: 'viec', nhan: chu('qtnk.viec') },

@@ -1071,7 +1071,7 @@ def doc_may(goc, ma):
         thu_muc = config.thu_muc_bo_ban_do(m, dd['INPUT_BAN_DO'], dd['BAN_DO_DIR'])['JSON']
         to = {f.stem: f for f in sorted(thu_muc.glob('*.json'))} if thu_muc.is_dir() else {}
         out['bo'].append({'ma': m, 'ten': b['ten'], 'mau': b['mau'], **({'xa_cu': b['xa_cu']} if 'xa_cu' in b else {}), 'to': to})
-    for tdp, cac_phien in paths.list_tdp(ca_chua_gan=True, dot_dir=dd['DOT_DIR']).items():
+    for tdp, cac_phien in paths.list_tdp(include_unassigned=True, dot_dir=dd['DOT_DIR']).items():
         f = config.thu_muc_dot(cac_phien[0], dd['DOT_DIR'])['PHAN_LOAI'] / config.PHAN_LOAI_FILE
         try:
             luc = str(json.loads(f.with_name('phan_loai.json').read_text(encoding='utf-8')).get('thoi_gian') or '')

@@ -34,8 +34,8 @@ class KhongCo(LookupError):
     """Không có đơn đã lưu với id này."""
 
 
-def _timestamp(luc=None):
-    return (luc or datetime.now()).replace(microsecond=0).isoformat()
+def _timestamp(moment=None):
+    return (moment or datetime.now()).replace(microsecond=0).isoformat()
 
 
 def _write_json(path, folder):
@@ -47,35 +47,35 @@ def _write_json(path, folder):
         temp.unlink(missing_ok=True)
 
 
-def nhan_ngay(ngay):
+def nhan_ngay(day):
     """'2026-11-09' / date → '09.11.26' (như cột Theo ngày của trang Tiếp nhận)."""
-    s = ngay.isoformat() if isinstance(ngay, date) else str(ngay)
-    return f'{s[8:10]}.{s[5:7]}.{s[2:4]}'
+    text = day.isoformat() if isinstance(day, date) else str(day)
+    return f'{text[8:10]}.{text[5:7]}.{text[2:4]}'
 
 
 class SoDon:
     """Sổ đơn đã lưu của MỘT địa bàn (goc = dd['NHAP_DON_DIR'])."""
 
-    def __init__(self, goc):
-        self.goc = Path(goc)
+    def __init__(self, root):
+        self.goc = Path(root)
 
     # ---------------------------------------------------------------- đường dẫn
     def thu_muc(self, id_):
-        s = str(id_)
-        if not _ID.fullmatch(s):
+        text = str(id_)
+        if not _ID.fullmatch(text):
             raise KhongCo('Mã đơn đã lưu không hợp lệ')
-        return self.goc / f'{s[:4]}-{s[4:6]}-{s[6:8]}' / s
+        return self.goc / f'{text[:4]}-{text[4:6]}-{text[6:8]}' / text
 
-    def thu_muc_cu(self, id_, luc=None):
+    def thu_muc_cu(self, id_, moment=None):
         """Thư mục _cu_<giờ>/ (chưa có) trong thư mục của đơn — nơi dời thư mục hồ sơ cũ khi sửa / xóa."""
-        goc = self.thu_muc(id_)
-        stamp = (luc or datetime.now()).strftime('%Y%m%d_%H%M%S')
+        base = self.thu_muc(id_)
+        stamp = (moment or datetime.now()).strftime('%Y%m%d_%H%M%S')
         name = f'_cu_{stamp}'
-        for n in range(2, 100):
-            if not (goc / name).exists():
+        for suffix in range(2, 100):
+            if not (base / name).exists():
                 break
-            name = f'_cu_{stamp}-{n}'
-        return goc / name
+            name = f'_cu_{stamp}-{suffix}'
+        return base / name
 
     # ---------------------------------------------------------------- đọc
     def doc(self, id_):
@@ -99,21 +99,21 @@ class SoDon:
             return []
         return sorted((p.name for p in self.goc.iterdir() if p.is_dir() and len(p.name) == 10 and p.name[4] == '-'), reverse=True)
 
-    def _fingerprint(self, ngay):
+    def _fingerprint(self, day):
         try:
-            return max((p.stat().st_mtime for p in (self.goc / str(ngay)).glob(f'*/{TEP}')), default=0)
+            return max((p.stat().st_mtime for p in (self.goc / str(day)).glob(f'*/{TEP}')), default=0)
         except OSError:
             return 0
 
-    def liet_ke_ngay(self, ngay):
+    def liet_ke_ngay(self, day):
         """Đơn còn hiệu lực (không tính đã xóa) lưu trong ngày, mới nhất trước; file hỏng bỏ qua. Nhớ theo mtime của don.json."""
-        ngay = ngay.isoformat() if isinstance(ngay, date) else str(ngay)
-        key, fingerprint = (str(self.goc), ngay), self._fingerprint(ngay)
+        day = day.isoformat() if isinstance(day, date) else str(day)
+        key, fingerprint = (str(self.goc), day), self._fingerprint(day)
         cached = _CACHE.get(key)
         if cached and cached[0] == fingerprint:
             return cached[1]
-        out = []
-        folder = self.goc / ngay
+        results = []
+        folder = self.goc / day
         if folder.is_dir():
             for entry in sorted((p for p in folder.iterdir() if p.is_dir() and _ID.fullmatch(p.name)), reverse=True):
                 try:
@@ -121,47 +121,47 @@ class SoDon:
                 except (OSError, ValueError):
                     continue
                 if isinstance(record, dict) and record.get('trang_thai') == DA_LUU:
-                    out.append(record)
-        _CACHE[key] = (fingerprint, out)
-        return out
+                    results.append(record)
+        _CACHE[key] = (fingerprint, results)
+        return results
 
-    def dem_theo_ngay(self, hom_nay=None):
+    def dem_theo_ngay(self, today=None):
         """[(ngày ISO, số đơn)] mới nhất trước; hôm nay luôn có mặt (kể cả 0 đơn), ngày chỉ còn đơn đã xóa thì bỏ."""
-        hom_nay = (hom_nay or datetime.now(timezone(timedelta(hours=7))).date()).isoformat()
-        out = [(n, len(self.liet_ke_ngay(n))) for n in sorted(set(self.cac_ngay()) | {hom_nay}, reverse=True)]
-        return [(n, count) for n, count in out if count or n == hom_nay]
+        today = (today or datetime.now(timezone(timedelta(hours=7))).date()).isoformat()
+        results = [(day, len(self.liet_ke_ngay(day))) for day in sorted(set(self.cac_ngay()) | {today}, reverse=True)]
+        return [(day, count) for day, count in results if count or day == today]
 
-    def tim(self, tu):
+    def tim(self, query):
         """Đơn của mọi ngày có mã hoặc họ tên chứa `tu` (bỏ khoảng trắng, không phân biệt hoa thường) → [(ngày ISO, bản ghi)]."""
-        key = ''.join(str(tu or '').split()).casefold()
+        key = ''.join(str(query or '').split()).casefold()
         if not key:
             return []
-        return [(n, record) for n in self.cac_ngay() for record in self.liet_ke_ngay(n)
+        return [(day, record) for day in self.cac_ngay() for record in self.liet_ke_ngay(day)
                 if key in ''.join(str(record.get('ma') or '').split()).casefold() or key in ''.join(str(record.get('ho_ten') or '').split()).casefold()]
 
-    def tim_dau(self, khop):
+    def tim_dau(self, predicate):
         """Đơn còn hiệu lực mới nhất mà khop(bản ghi) đúng (ví dụ cùng mã + thôn) → bản ghi | None."""
-        for n in self.cac_ngay():
-            for record in self.liet_ke_ngay(n):
-                if khop(record):
+        for day in self.cac_ngay():
+            for record in self.liet_ke_ngay(day):
+                if predicate(record):
                     return record
         return None
 
     # ---------------------------------------------------------------- ghi
-    def _save(self, record, su_kien=None, chi_tiet=None, luc=None):
+    def _save(self, record, event=None, detail=None, moment=None):
         record['rev'] = int(record.get('rev', 0)) + 1
-        record['cap_nhat_luc'] = _timestamp(luc)
-        if su_kien:
-            record.setdefault('su_kien', []).append({'luc': record['cap_nhat_luc'], 'loai': su_kien, 'chi_tiet': chi_tiet or {}})
+        record['cap_nhat_luc'] = _timestamp(moment)
+        if event:
+            record.setdefault('su_kien', []).append({'luc': record['cap_nhat_luc'], 'loai': event, 'chi_tiet': detail or {}})
         _write_json(self.thu_muc(record['id']) / TEP, record)
         return record
 
-    def _write_images(self, id_, anh):
+    def _write_images(self, id_, images):
         """Thư mục của đơn chỉ còn đúng các ảnh trong `anh` {loại: bytes} (loại vắng / None → bỏ file cũ) → [loại đang giữ]."""
         folder = self.thu_muc(id_)
         kept = []
         for kind, name in TEP_ANH.items():
-            data = (anh or {}).get(kind)
+            data = (images or {}).get(kind)
             path = folder / name
             if data:
                 temp = folder / f'.{name}.part'
@@ -172,26 +172,26 @@ class SoDon:
                 path.unlink(missing_ok=True)
         return kept
 
-    def tao(self, ban_ghi, anh=None, luc=None):
+    def tao(self, fields, images=None, moment=None):
         """Đơn mới (trang_thai da_luu) từ ban_ghi {'ma', 'thon', 'mau', 'ho_ten', 'thua', 'du_lieu', 'form', 'cccd', 'duong_dan', 'phien'}
         + ảnh {loại: bytes} → bản ghi đã lưu."""
-        luc = luc or datetime.now()
+        moment = moment or datetime.now()
         with _LOCK:
             while True:
-                id_ = f'{luc:%Y%m%d_%H%M%S}_{secrets.token_hex(2)}'
+                id_ = f'{moment:%Y%m%d_%H%M%S}_{secrets.token_hex(2)}'
                 folder = self.thu_muc(id_)
                 if not folder.exists():
                     break
             folder.mkdir(parents=True)
-            record = {'id': id_, 'tao_luc': _timestamp(luc), 'cap_nhat_luc': _timestamp(luc), 'rev': 0, 'trang_thai': DA_LUU, **ban_ghi,
-                 'anh': self._write_images(id_, anh), 'su_kien': []}
-            return self._save(record, 'luu', {'ma': record.get('ma'), 'thon': record.get('thon')}, luc)
+            record = {'id': id_, 'tao_luc': _timestamp(moment), 'cap_nhat_luc': _timestamp(moment), 'rev': 0, 'trang_thai': DA_LUU, **fields,
+                 'anh': self._write_images(id_, images), 'su_kien': []}
+            return self._save(record, 'luu', {'ma': record.get('ma'), 'thon': record.get('thon')}, moment)
 
-    def cap_nhat(self, id_, thay, su_kien, chi_tiet=None, anh=None, luc=None):
+    def cap_nhat(self, id_, changes, event, detail=None, images=None, moment=None):
         """Sửa bản ghi (thay: các khóa cần đổi); anh khác None → thay cả bộ ảnh đang giữ. → bản ghi mới."""
         with _LOCK:
             record = self.doc(id_)
-            record.update(thay)
-            if anh is not None:
-                record['anh'] = self._write_images(id_, anh)
-            return self._save(record, su_kien, chi_tiet, luc)
+            record.update(changes)
+            if images is not None:
+                record['anh'] = self._write_images(id_, images)
+            return self._save(record, event, detail, moment)
