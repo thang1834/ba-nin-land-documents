@@ -281,7 +281,7 @@ def test_logview_gom_dong_theo_ho_so():
     assert '(1/2 trang chưa OCR — 9router lỗi máy chủ HTTP 503)</span></summary>' in html
     assert '</details>\n' not in html and '</details><span' in html
     assert 'sessionStorage' in html and 'id="gtdd-log"' in html
-    assert '<details' not in logview.render(log, gom_ho_so=False)
+    assert '<details' not in logview.render(log, group_records=False)
     chi_loi = [ln for ln in log.splitlines() if logview.classify(ln) in ('err', 'warn', 'step', 'ok', 'done')]
     assert [ln.strip()[:12] for ln in chi_loi] == ['[2] Đọc và O', '✗ P 684191: ', '✗ [2/3] P 9:', '⏱ 2 hồ sơ tr']
     loc = logview.render('\n'.join(chi_loi))                        # "Chỉ cảnh báo & lỗi": dòng ✗ của hồ sơ là dòng thường, không khối

@@ -64,26 +64,26 @@ DONE_RE = re.compile(r'^\s*• \[\d+/\d+\] (?P<ma>.+?): GCN \d+ file')         #
 
 
 def classify(line):
-    s = line.strip()
-    if not s:
+    stripped = line.strip()
+    if not stripped:
         return 'dim'
     if any(noise in line for noise in NOISE):
         return 'dim'
-    if s.startswith('↳'):
+    if stripped.startswith('↳'):
         return 'sub'
-    if s.startswith('✗') or 'Traceback' in s or s.startswith('Error') or 'CHƯA ĐẠT' in s:
+    if stripped.startswith('✗') or 'Traceback' in s or stripped.startswith('Error') or 'CHƯA ĐẠT' in s:
         return 'err'
-    if s.startswith('⚠'):
+    if stripped.startswith('⚠'):
         return 'warn'
-    if s.startswith('✓') or s.startswith('✅'):
+    if stripped.startswith('✓') or stripped.startswith('✅'):
         return 'ok'
-    if s.startswith('⏱'):
+    if stripped.startswith('⏱'):
         return 'done'
-    if s.startswith('[') and ']' in s:
+    if stripped.startswith('[') and ']' in stripped:
         return 'step'
-    if s.startswith('===') or s.startswith('---'):
+    if stripped.startswith('===') or stripped.startswith('---'):
         return 'rule'
-    if s.startswith('•') or s.startswith('-') or s.startswith('📁') or s.startswith('📄') or s.startswith('📊'):
+    if stripped.startswith('•') or stripped.startswith('-') or stripped.startswith('📁') or stripped.startswith('📄') or stripped.startswith('📊'):
         return 'bullet'
     return ''
 
@@ -91,20 +91,20 @@ def classify(line):
 def _ma_cua_dong(line):
     """Mã hồ sơ của một dòng log thuộc về một hồ sơ → (mã, loại): 'done' tổng kết, 'err' dòng ✗ của hồ sơ, 'start' số trang cần đọc,
     'page' trang đọc được, 'page_loi' trang không đọc được; (None, None) nếu dòng chung."""
-    m = DONE_RE.match(line)
-    if m:
-        return m.group('ma').strip(), 'done'
-    m = ERR_RE.match(line)
-    if m:
-        return m.group('ma').strip(), 'err'
-    m = PAGE_RE.match(line)
-    if m:
-        code, _, _, _ = ingest.parse_name(m.group('file').strip())
+    match = DONE_RE.match(line)
+    if match:
+        return match.group('ma').strip(), 'done'
+    match = ERR_RE.match(line)
+    if match:
+        return match.group('ma').strip(), 'err'
+    match = PAGE_RE.match(line)
+    if match:
+        code, _, _, _ = ingest.parse_name(match.group('file').strip())
         if code:
-            return code, 'page_loi' if '✗' in line[m.end():] else 'page'
-    m = START_RE.match(line)
-    if m:
-        return m.group('ma').strip(), 'start'
+            return code, 'page_loi' if '✗' in line[match.end():] else 'page'
+    match = START_RE.match(line)
+    if match:
+        return match.group('ma').strip(), 'start'
     return None, None
 
 
@@ -128,8 +128,8 @@ def nhom_ho_so(lines):
             continue
         group['lines'].append((kind, line))
         if kind == 'err':
-            m = ERR_RE.match(line)
-            group['err'], group['err_tail'] = int(m.group('k')), f'{m.group("k")}/{m.group("n")} trang chưa OCR{m.group("tail").rstrip()}'
+            match = ERR_RE.match(line)
+            group['err'], group['err_tail'] = int(match.group('k')), f'{match.group("k")}/{match.group("n")} trang chưa OCR{match.group("tail").rstrip()}'
         elif kind == 'start':
             group['tong'] = int(START_RE.match(line).group('n'))
         else:
@@ -138,8 +138,8 @@ def nhom_ho_so(lines):
 
 
 def _span(line):
-    cls = classify(line)
-    return f'<span class="{cls}">{html.escape(line)}</span>' if cls else html.escape(line)
+    css_class = classify(line)
+    return f'<span class="{css_class}">{html.escape(line)}</span>' if css_class else html.escape(line)
 
 
 def _group_html(group):
@@ -161,13 +161,13 @@ def nhom_chi_tiet(items):
     """Dòng '↳ …' (danh sách đủ dưới một dòng ⚠ của Bước 5: mã tờ-thửa không có trong sổ, ID dòng trùng…) gom vào khối thu gọn của
     dòng chung ngay trên: ('list', {'dau': dòng trên, 'con': [dòng ↳…]}). Dòng ↳ không có dòng chung ngay trên giữ là dòng thường."""
     out = []
-    for kind, val in items:
-        if kind == 'line' and val.lstrip().startswith('↳') and out and out[-1][0] in ('line', 'list'):
+    for kind, value in items:
+        if kind == 'line' and value.lstrip().startswith('↳') and out and out[-1][0] in ('line', 'list'):
             if out[-1][0] == 'line':
                 out[-1] = ('list', {'dau': out[-1][1], 'con': []})
-            out[-1][1]['con'].append(val)
+            out[-1][1]['con'].append(value)
         else:
-            out.append((kind, val))
+            out.append((kind, value))
     return out
 
 
@@ -177,31 +177,31 @@ def _list_html(group):
     return f'<details data-k="{html.escape("ds:" + group["dau"].strip()[:120], quote=True)}"><summary>{title}</summary>{body}</details>'
 
 
-def ten_tai(path, mac_dinh='log.txt'):
+def ten_tai(path, default_name='log.txt'):
     """Tên file log khi tải về máy: đuôi .txt (người dùng yêu cầu 31/10/2026 — mở thẳng bằng Notepad); file trên đĩa giữ tên .log."""
-    return Path(path).with_suffix('.txt').name if path else mac_dinh
+    return Path(path).with_suffix('.txt').name if path else default_name
 
 
-def noi_dung_tai(path, dang_ghi=''):
+def noi_dung_tai(path, live_text=''):
     """Nội dung nút tải log — gọi LÚC BẤM (download_button nhận hàm), không phải lúc vẽ trang: trước 31/10/2026 nút đọc file khi vẽ cả
-    trang, nằm ngoài fragment log tự làm mới nên bấm ▶ Chạy xong tải ngay ra file trắng. dang_ghi: log trong bộ nhớ của bộ chạy khi
+    trang, nằm ngoài fragment log tự làm mới nên bấm ▶ Chạy xong tải ngay ra file trắng. live_text: log trong bộ nhớ của bộ chạy khi
     path là log của việc hiện tại (runner chỉ ghi đĩa qua bộ đệm, file có thể chậm vài KB) — lấy bản có nhiều dòng hơn. File mất giữa
     chừng → một dòng báo, không vỡ trang. → bytes UTF-8 có BOM để Notepad đọc đúng dấu tiếng Việt."""
     try:
         text = Path(path).read_text(encoding='utf-8', errors='replace') if path else ''
     except OSError as err:
         text = f'(không đọc được file log {Path(path).name}: {err.strerror or "lỗi đọc file"})\n'
-    if dang_ghi and dang_ghi.count('\n') + 1 >= text.count('\n'):
-        text = dang_ghi + '\n'
+    if live_text and live_text.count('\n') + 1 >= text.count('\n'):
+        text = live_text + '\n'
     return ('\ufeff' + text.lstrip('\ufeff')).encode('utf-8')
 
 
-def render(text, hide_noise=True, gom_ho_so=True):
+def render(text, hide_noise=True, group_records=True):
     """HTML đầy đủ (CSS + khung + JS) để nhúng vào iframe."""
     lines = text.split('\n') if text else ['(chưa có)']
     if hide_noise:
         lines = [line for line in lines if not (classify(line) == 'dim' and line.strip())]
     out = []
-    for kind, val in nhom_chi_tiet(nhom_ho_so(lines) if gom_ho_so else [('line', line) for line in lines]):
-        out.append(_group_html(val) if kind == 'group' else _list_html(val) if kind == 'list' else _span(val))
+    for kind, value in nhom_chi_tiet(nhom_ho_so(lines) if group_records else [('line', line) for line in lines]):
+        out.append(_group_html(value) if kind == 'group' else _list_html(value) if kind == 'list' else _span(value))
     return CSS + '<div id="gtdd-log" class="gtdd-log">' + '\n'.join(out).replace('</details>\n', '</details>') + '</div>' + JS
