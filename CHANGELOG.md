@@ -18,6 +18,8 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 
 ## [Unreleased]
 
+- Docs bảo trì mục 3b viết lại (#1674 phần 3, 28/12/2026): thay mô tả CI cũ trên máy chạy riêng ("Bốn workflow", kho riêng tư, hạn mức Actions, cài/cách ly runner dài) bằng trạng thái hiện tại — 12 workflow, Kiểm nhanh bắt buộc mỗi PR + selector, Kiểm tổng chạy tay 3 shard pytest hosted + subset, máy chính chỉ Excel COM thật, CodeQL tuần, bộ Oracle ARM64, dựng dist mở PR riêng, cổng deploy exact main/tree giống hệt. Không đổi mã/test/API.
+
 - Docs trạng thái hiện tại (#1674 phần 1, 28/12/2026, sau deploy `be39821`): README sơ đồ/bảng trạng thái/CI, CLAUDE.md đoạn CI hosted + Kiểm nhanh + shard + CodeQL tuần, bang-viec bỏ điều kiện 30 ngày và cập nhật trạng thái, dong-bo sheet Mỏ Thổ gỡ ánh xạ, VBDLIS để sau, ke-hoach-rust số 293/294 + 81/85, trang-thai mục cập nhật 28/12, mục lục docs đủ 5 file thiếu, mở đầu quy-uoc-ten-tieng-anh tới đợt 158. Không đổi mã/test/API.
 
 - Cập nhật PR #1218 lên main `cc626c4` (28/12/2026, sau #1407 gộp): gỡ conflict CHANGELOG giữ cả hai phía; số test README theo main 5366 (5365 của #1665 + 1 test khoá CodeQL của #1407), PR này không đổi mã/test nên không cộng thêm. Kiểm đầy đủ #793 đã xanh trên head cũ `620281f` trước khi main tiến.
