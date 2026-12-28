@@ -370,6 +370,14 @@ def test_codeql_chi_chay_tuan_va_tay():
     assert job["permissions"]["security-events"] == "write"
     assert job["strategy"]["matrix"]["language"] == [
         "actions", "csharp", "javascript-typescript", "python", "rust"]
+    wf = (ROOT / ".github/workflows/codeql.yml").read_text(encoding="utf-8")
+    assert "config-file: ./.github/codeql/codeql-config.yml" in wf
+    cfg_ql = _doc(".github/codeql/codeql-config.yml")
+    bo_qua = cfg_ql["paths-ignore"]
+    # chỉ loại test/fixture, không loại mã production
+    assert "tests" in bo_qua and "**/tests/**" in bo_qua
+    assert not any(x in bo_qua for x in
+                   ("trung_tam", "ui", "rust", "scripts", ".github"))
 
 
 def test_cap_nhat_branch_chi_pr_da_xanh():
