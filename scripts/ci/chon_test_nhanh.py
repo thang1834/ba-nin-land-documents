@@ -115,6 +115,10 @@ CAU_HINH_GITHUB = {
     ".github/workflows/dong-bo-project.yml", ".github/workflows/dong-issue.yml",
     ".github/workflows/tao-issue-flake.yml", ".github/workflows/vbdlis.yml",
     ".github/workflows/dung-dist.yml", ".github/workflows/arm64.yml",
+    # deslop-please tuần (#1672): workflow lịch tuần không chặn PR như
+    # quet-bao-mat/codeql, Kiểm tổng không chạy nó — test cấu hình .github
+    # khoá lịch tuần + ghim version/sha256 + baseline là đủ.
+    ".github/workflows/deslop.yml",
 }
 
 # Thư mục crate khác tên package cargo: crates/py là package banin_loi_py
@@ -144,6 +148,10 @@ def chon(files):
             pytest.add("tests/test_check_new_identifiers.py"); continue
         if f == "scripts/dem_tuyen.py":
             pytest.update({"tests/test_dem_tuyen.py", "tests/test_tai_lieu_khop_ma.py"}); continue
+        if f.startswith("ci/deslop/"):
+            # baseline deslop-please (#1672): test cấu hình .github khoá
+            # đủ 3 file baseline khớp matrix workflow
+            pytest.add("tests/test_cau_hinh_github.py"); continue
         if f in CAU_HINH_GITHUB or f == "LICENSE":
             # LICENSE: test cấu hình GitHub khóa giấy phép ApacheNC-1.0 +
             # metadata package.json khớp, không tự chặn Kiểm tổng
