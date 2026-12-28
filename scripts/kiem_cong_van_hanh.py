@@ -364,9 +364,22 @@ def check_gates(root, env=None, state=None, today=None):
     # 1074 GĐ5 máy thợ: khung anh_trang đã có trong mã; phần còn là C2–F, cài/đo
     # GĐ G và đo thật (QR điện thoại, nhãn mờ/tối) — không bật tuyến khi chưa đo.
     has_page_image = "anh_trang" in _read(root, "trung_tam/anh_so.py") or "anh_trang" in work_board
-    gd5 = declared.get("gd5") if isinstance(declared.get("gd5"), dict) else None
+    gd5_raw = declared.get("gd5")
+    gd5 = gd5_raw if isinstance(gd5_raw, dict) else None
+    gd5_keys = {key for key, _ in GD5_TASKS}
+    gd5_bad = []
+    if gd5_raw is not None and gd5 is None:
+        gd5_bad.append("gd5 phải là object khai từng phần, không phải giá trị đơn")
+    elif gd5 is not None:
+        gd5_bad += [f"khóa lạ gd5.{key}" for key in sorted(gd5) if key not in gd5_keys]
+        gd5_bad += [f"gd5.{key} phải là true/false" for key in sorted(gd5)
+                    if key in gd5_keys and not isinstance(gd5[key], bool)]
     gd5_missing = [label for key, label in GD5_TASKS if not gd5 or gd5.get(key) is not True]
-    if not has_page_image:
+    if gd5_bad:
+        out.append(_gate("1074", "loi",
+                        "khai gd5 sai dạng: " + "; ".join(gd5_bad) + " — sửa khai rồi kiểm lại, không báo đạt",
+                        "khai đúng 7 khóa " + ", ".join(sorted(gd5_keys))))
+    elif not has_page_image:
         out.append(_gate("1074", "chua_dat", "không thấy khung việc anh_trang (GĐ5) trong mã/bảng việc"))
     elif gd5 is not None and not gd5_missing:
         out.append(_gate("1074", "dat", "đã khai đủ 7/7 phần GĐ5 (C2/C3/C4/D/E/F/G) đạt số đo chốt"))
@@ -436,7 +449,7 @@ def check_gates(root, env=None, state=None, today=None):
                         "xếp lịch riêng cho mục đã kích hoạt; mục chưa kích hoạt giữ nguyên, không làm sớm"))
     else:
         out.append(_gate("1081", "hoan",
-                        "backlog chưa kích hoạt (KT-11 khi đụng file lớn/tuyến mới, PC-3 khi cần WAL+S3, PC-9 khi có xã thứ hai, PC-10 khi nâng Nuxt UI/bảng lớn chậm thật, gỡ Python sau 30 ngày Rust ổn + Walter chốt)"))
+                        "backlog chưa kích hoạt (KT-11 khi đụng file lớn/tuyến mới, PC-3 khi cần WAL+S3, PC-9 khi có xã thứ hai, PC-10 khi nâng Nuxt UI/bảng lớn chậm thật; gỡ Python không chờ 30 ngày — đủ gate parity ≥20 lượt so khớp/≥3 ngày/0 lệch/0 lỗi 5xx + cover kỹ scenario là rút fallback ngay theo chốt 28/12/2026)"))
 
 
     # PaddleOCR-VL-1.8: hoãn theo chốt — chỉ nhắc, không coi là chưa đạt.
