@@ -23,6 +23,7 @@ import { useDiaBanTt } from '../api/dia-ban-tt'
 import HangDiaBanTt from '../components/chung/HangDiaBanTt.vue'
 import CanhBaoTrung from '../components/chung/CanhBaoTrung.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
+import ChiInCccd from '../components/nhap_don/ChiInCccd.vue'
 import {
   boSungCccdTt, cauDaCo, type DaCoTt, type DungDon, dungDon, ghiVaoHoSoTt, goiWeb, type KiemLuu, kiemTuDungDon, kyBuDonTt, luuVaoHoSoTt,
   napAnhDon, nhanCanhBaoDon, taiTepLen, thanLuuDon, thieuTuLoi, thonChonSan,
@@ -74,10 +75,14 @@ const NUT_LUU = computed(() => chu('nd.nut_luu'))
 const NUT_LUU_HO_SO = computed(() => chu('nd.nut_luu_ho_so'))               // hộp Lưu vào hồ sơ đơn ĐKĐĐ (ghi thẳng phiên ddk_<thôn> trên máy chủ)
 const NUT_MOI = computed(() => chu('nd.nut_moi'))
 const NUT_CHUP_SAU = computed(() => chu('nd.nut_chup_sau'))
+const NUT_CHUP_CCCD = computed(() => chu('nd.nut_chup_cccd'))
 const NUT_DOI = computed(() => chu('nd.nut_doi'))
 const NUT_GHEP_TEN = computed(() => chu('nd.nut_ghep'))
 // 16/11/2026 (Phụ lục 01): khung xem trước chuyển giữa đơn và Thông báo kết quả đăng ký đất đai — In / Xuất file theo giấy đang xem
-const GIAY_CHON = computed<{ label: string; value: Giay }[]>(() => [{ label: chu('nd.giay_don'), value: 'don' }, { label: chu('nd.giay_tb'), value: 'tb' }])
+// 29/12/2026: tab thứ ba Chỉ in CCCD cạnh Đơn đăng ký / Thông báo kết quả — chế độ riêng (ChiInCccd.vue), không phải giấy
+// của form nên giay (don/tb gửi máy chủ dựng xem trước) giữ nguyên khi đang ở chế độ này.
+const GIAY_CHON = computed<{ label: string; value: Giay | 'cccd' }[]>(() => [
+  { label: chu('nd.giay_don'), value: 'don' }, { label: chu('nd.giay_tb'), value: 'tb' }, { label: chu('nd.giay_cccd'), value: 'cccd' }])
 const NUT_GIAY = computed(() => chu('nd.giay_dang_xem'))
 const GOI_Y_XAC_NHAN = computed(() => chu('nd.goi_y_xac_nhan'))
 const GOI_Y_NOI_NHAN = computed(() => chu('nd.goi_y_noi_nhan'))
@@ -456,6 +461,11 @@ const inDon = useHanhDong(async () => {
 // 12/11/2026: Ctrl + P (⌘ + P) = nút In đơn — hộp in của trình duyệt mở từ trang chính in cả trang ứng dụng, không phải tờ đơn. Có hộp
 // thoại đang mở hoặc chưa có bản xem trước (nút In đơn đang khóa) thì không nhận, phím về trình duyệt (bo-cuc.ts: laPhimIn).
 function phimIn(e: KeyboardEvent) {
+  if (cheDoCccd.value && laPhimIn(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))) {
+    e.preventDefault()
+    void chiIn.value?.inCccd()
+    return
+  }
   if (xemPdf.value && laPhimIn(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))) {
     e.preventDefault()
     inPdf()
@@ -473,6 +483,8 @@ useBatPhim(phimIn)
 // sàng (hỏi mỗi 4 giây — tiep_nhan/dung-tripod.ts). F8 = nút chính (mặt kế tiếp; đủ hai mặt thì chụp lại mặt trước), F9 = chụp
 // (lại) mặt sau. Điện thoại tripod chỉ chụp một lệnh một lúc và phải lật thẻ giữa hai mặt: "liên tiếp" là ấn cùng một nút lần hai
 // ngay khi lật xong, không tự chụp mặt sau.
+// Chụp xong mặt trước là chụp tiếp mặt sau ngay — không chờ cắt thẻ/đọc QR/chữ in: hỏi phiên (máy chủ xử lý ảnh + OCR) chạy
+// nền qua hàng đợi tuần tự, xong thì xem trước tự cập nhật, cảnh báo chụp lại hiện khi có kết quả nền (#1767/#1768).
 const { tripod } = useTripodTt(() => db.tt.diaBanId)
 const matDangChup = ref<'' | MatCccd>('')
 /** Mặt đã chụp, ảnh gốc đã ghi trên máy chủ, đang chờ cắt/đọc thẻ nền (hoiPhien) — tính là đã có để nút sang mặt kế tiếp ngay. */
@@ -509,11 +521,24 @@ const chupMat = useHanhDong(async (mat: MatCccd) => {
     }).catch(() => undefined)
   } finally { matDangChup.value = '' }
 })
+// chế độ Chỉ in CCCD: tab thứ ba cạnh hai tab giấy; quay lại Đơn/Thông báo thì đặt lại phiên form là đơn đang mở mới nhất
+// (phiên người Chỉ in CCCD vừa là mới nhất — điện thoại ghép phải gửi ảnh vào đúng đơn đang nhập)
+const cheDoCccd = ref(false)
+const chiIn = ref<InstanceType<typeof ChiInCccd> | null>(null)
+const giayTab = computed<Giay | 'cccd'>({
+  get: () => (cheDoCccd.value ? 'cccd' : giay.value),
+  set: v => {
+    if (v === 'cccd') { cheDoCccd.value = true; return }
+    if (cheDoCccd.value) { cheDoCccd.value = false; void hoiPhien(true) }
+    giay.value = v
+  },
+})
 function phimChup(e: KeyboardEvent) {
   const p = phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
   if (!p) return
   e.preventDefault()
-  if (!tripod.value) thongBao(chu(KHOA_CHUA_CO_TRIPOD), 'warning')
+  if (cheDoCccd.value) void chiIn.value?.chup()          // Chỉ in CCCD: F8/F9 đều chụp mặt tiếp theo (không tripod: mở chọn file)
+  else if (!tripod.value) thongBao(chu(KHOA_CHUA_CO_TRIPOD), 'warning')
   else void chupMat.chay(p === 'F8' ? matChup.value : 'sau')
 }
 useBatPhim(phimChup)
@@ -721,8 +746,9 @@ usePhimTrang(() => [
     { nhan: NUT_MOI.value, kbds: PHIM_MOI, chay: () => donMoiNhanh(false), icon: bieuTuong('note_add') },
   ] : []),
   ...(tripod.value ? [
-    { nhan: NUT_CHUP_MAT_KE.value, kbds: KN.chup_cccd, chay: () => { void chupMat.chay(matChup.value) }, icon: bieuTuong('photo_camera') },
-    { nhan: NUT_CHUP_SAU.value, kbds: KN.chup_sau, chay: () => { void chupMat.chay('sau') }, icon: bieuTuong('photo_camera') },
+    { nhan: cheDoCccd.value ? NUT_CHUP_CCCD.value : NUT_CHUP_MAT_KE.value, kbds: KN.chup_cccd,
+      chay: () => { if (cheDoCccd.value) void chiIn.value?.chup(); else void chupMat.chay(matChup.value) }, icon: bieuTuong('photo_camera') },
+    ...(cheDoCccd.value ? [] : [{ nhan: NUT_CHUP_SAU.value, kbds: KN.chup_sau, chay: () => { void chupMat.chay('sau') }, icon: bieuTuong('photo_camera') }]),
   ] : []),
   { nhan: chu('nd.phim_o_ke'), kbds: KF.o_ke, nhom: chu('nd.nhom_form') },
   { nhan: chu('nd.phim_o_truoc'), kbds: KF.o_truoc, nhom: chu('nd.nhom_form') },
@@ -758,7 +784,9 @@ usePhimTrang(() => [
       <DonTrungTam ref="cotTt" :db="db" sua-duoc :dang-sua="suaTt?.id ?? ''"
                    xem-trong-trang @loi="(c: string) => loiTt = c" @mo="id => truocKhiBo(() => moDon.chay(id))" @da-xoa="khiXoaDon"
                    @xem="hienPdf" />
-      <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="CHIA_DEU" xep>
+      <ChiInCccd v-if="db.tt.diaBanId != null" v-show="cheDoCccd" ref="chiIn" :active="cheDoCccd" :dia-ban-id="db.tt.diaBanId" :tripod="!!tripod"
+                 :don-form-id="don.id" :muc-giay="GIAY_CHON" @doi-giay="v => { giayTab = v }" @da-gan="() => void hoiPhien()" />
+      <SplitPane v-if="!cheDoCccd" ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="CHIA_DEU" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
         <form class="nd-form flex flex-col gap-3" autocomplete="off" @submit.prevent>
@@ -1017,7 +1045,7 @@ usePhimTrang(() => [
           <template v-else>
             <div class="nd-nut">
               <UTooltip :text="NUT_GIAY">
-                <UTabs v-model="giay" :items="GIAY_CHON" :content="false" variant="pill" size="xs" :aria-label="NUT_GIAY" />
+                <UTabs v-model="giayTab" :items="GIAY_CHON" :content="false" variant="pill" size="xs" :aria-label="NUT_GIAY" />
               </UTooltip>
               <!-- một nút Chụp CCCD duy nhất: nhãn ghi mặt sắp chụp; mặt trước đang xử lý nền không khóa nút chụp mặt sau
                    (chỉ khóa trong lúc điện thoại đang chụp lệnh hiện tại) -->

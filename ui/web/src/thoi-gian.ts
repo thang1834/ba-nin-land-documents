@@ -62,3 +62,6 @@ export const NHIP_CHO_KHUNG_TRIPOD_MS = 100
 export const TRE_THU_LAI_TRIPOD_MS = 2000
 /** Cách tối thiểu giữa hai lượt tự đồng bộ Drive khi mở tab Tiến độ thẻ thửa. */
 export const CACH_TU_DONG_BO_DRIVE_MS = 60_000
+
+/** Nhịp hỏi phiên Chỉ in CCCD khi còn thiếu mặt / ảnh đang xử lý nền. */
+export const NHIP_HOI_PHIEN_CCCD_MS = 2000

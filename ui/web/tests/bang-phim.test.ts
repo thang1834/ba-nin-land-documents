@@ -549,7 +549,7 @@ describe('mã nguồn giao diện', () => {
     // đúng: khóa tính từ bảng — tại chỗ nhiều dòng, trong computed (khóa đối tượng + gán out[…]), qua hằng trung gian
     expect(soatPhimTep('a.vue', `<script setup lang="ts">\n${NHAP}defineShortcuts({\n  [KN.luu.join('_')]: { usingInput: true, handler: f },\n`
       + "  [KN.moi.join('_')]: f,\n})\nconst p = computed(() => {\n  const out: Record<string, unknown> = { [KN.in.join('_')]: { usingInput: true, handler: f } }\n"
-      + "  for (const t of ds) {\n    const k = KN.chup_truoc\n    if (k) out[k.join('-')] = () => {}\n  }\n  return out\n})\ndefineShortcuts(p as never)\n</script>"))
+      + "  for (const t of ds) {\n    const k = KN.chup_cccd\n    if (k) out[k.join('-')] = () => {}\n  }\n  return out\n})\ndefineShortcuts(p as never)\n</script>"))
       .toEqual([])
   })
   it('soát được: kbds là hằng mảng khai riêng rồi gán, mảng có phần tử viết thẳng, biểu thức điều kiện', () => {
