@@ -23,7 +23,7 @@ import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from 
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
-import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
+import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCauXungDotTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
 import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
@@ -1072,6 +1072,19 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Read with RapidOCR; uncertain cells could not be sent to the OCR model (not configured or not responding) — check the yellow cells carefully against the sheet.',
       'No row with sheet / parcel found — retake the photo straight, clear, showing the whole table (including the column header row).'])
     expect(nhanCanhBaoPhieu('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('câu 409 xung đột lưu thẻ thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 96)', () => {
+    datNgonNgu('vi')
+    const cau = ['Không lưu "Tên chủ": người khác vừa sửa — giờ là "Nguyễn Văn A". Ô đã nạp lại giá trị mới, sửa lại nếu cần.',
+      'Không lưu "Trạng thái đơn": người khác vừa sửa — giờ là "đã thu đơn"; Không lưu "Ghi chú đơn": người khác vừa sửa — giờ là "hẹn; mai". Ô đã nạp lại giá trị mới, sửa lại nếu cần.']
+    expect(cau.map(nhanCauXungDotTheThua)).toEqual(cau)
+    expect(nhanCauXungDotTheThua('lỗi mới')).toBe('lỗi mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanCauXungDotTheThua)).toEqual([
+      'Not saved "Owner name": someone else just edited it — now "Nguyễn Văn A". The field was reloaded with the new value; edit again if needed.',
+      'Not saved "Application status": someone else just edited it — now "đã thu đơn"; Not saved "Application note": someone else just edited it — now "hẹn; mai". The field was reloaded with the new value; edit again if needed.'])
+    expect(nhanCauXungDotTheThua('lỗi mới')).toBe('lỗi mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {

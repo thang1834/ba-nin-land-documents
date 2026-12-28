@@ -1,4 +1,4 @@
-// Câu + lý do hộp hàng loạt / đẩy Drive của thẻ thửa máy chủ trả theo ngôn ngữ (#1046 đợt 82, 88).
+// Câu + lý do hộp hàng loạt / đẩy Drive / xung đột lưu của thẻ thửa máy chủ trả theo ngôn ngữ (#1046 đợt 82, 88, 96).
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import { nhanInLai, nhanTrangThaiDon } from './ban-do/nhan-trang-thai'
 
@@ -89,4 +89,27 @@ export function nhanCauTheThua(v: string | null | undefined): string {
   if (m) return chu('tt.tb_keo_day', { keo: dinhDangSo(Number(m[1])), day: dinhDangSo(Number(m[2])) })
     + (m[3] ? chu('tt.tb_keo_xung_dot', { n: dinhDangSo(Number(m[3])) }) : '') + '.'
   return v
+}
+
+/** Tên cột ô thẻ thửa trong câu 409 xung đột (trung_tam/ban_do O_QUY_CHU + O_TRANG_THAI_DON) → khóa. */
+const COT_XD: Record<string, KhoaChu> = {
+  'Tên chủ': 'tt.cot_ten_chu', 'Ghi chú': 'tt.ghi_chu', 'Trạng thái đơn': 'tt.trang_thai_don',
+  'In lại': 'tt.in_lai', 'Ghi chú đơn': 'tt.ghi_chu_don',
+}
+
+/** Câu 409 xung đột lưu thẻ thửa máy chủ dựng (luu_quy_chu/luu_trang_thai_don + Rust parity, một hay nhiều ô
+ *  nối '; ') → câu theo ngôn ngữ đang chọn; giá trị hiện tại giữ nguyên, câu lạ hiện nguyên văn. */
+export function nhanCauXungDotTheThua(v: string | null | undefined): string {
+  if (!v) return ''
+  const duoi = '. Ô đã nạp lại giá trị mới, sửa lại nếu cần.'
+  if (!v.endsWith(duoi)) return v
+  const than = v.slice(0, -duoi.length)
+  const mau = /Không lưu "(Tên chủ|Ghi chú đơn|Ghi chú|Trạng thái đơn|In lại)": người khác vừa sửa — giờ là "([\s\S]*?)"(?=; Không lưu "|$)/g
+  const phan: string[] = []
+  let khop = ''
+  for (const m of than.matchAll(mau)) {
+    phan.push(chu('tt.xd_khong_luu', { cot: chu(COT_XD[m[1]!]!), hien: m[2]! }))
+    khop += (khop ? '; ' : '') + m[0]
+  }
+  return phan.length && khop === than ? phan.join('; ') + chu('tt.xd_nap_lai') : v
 }
