@@ -31,8 +31,8 @@ def co_dia_ban():
     return bool(config.DIA_BAN)
 
 
-def thu_muc_dot(ma_dot):
-    return config.thu_muc_dot(ma_dot)
+def thu_muc_dot(batch_code):
+    return config.thu_muc_dot(batch_code)
 
 
 def list_raw_excel():
@@ -40,11 +40,11 @@ def list_raw_excel():
     return sorted(entry for entry in folder.glob('*.xls*')) if folder and folder.exists() else []
 
 
-def tdp_cua_dot(td):
+def tdp_cua_dot(batch_dirs):
     """(TDP, suy_tu_ten_file) của một đợt: khóa 'tdp' trong phan_loai.json (Bước 1 ghi); đợt cũ chưa có khóa thì suy từ tên
     file --moi đã đọc. Không có Bước 1 → ('', False)."""
     try:
-        log = json.loads((td['PHAN_LOAI'] / 'phan_loai.json').read_text(encoding='utf-8'))
+        log = json.loads((batch_dirs['PHAN_LOAI'] / 'phan_loai.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return '', False
     return tdp_tu_log(log)
@@ -71,22 +71,22 @@ def list_dot(dot_dir=None):
     for entry in folder.iterdir():
         if not entry.is_dir():
             continue
-        td = config.thu_muc_dot(entry.name, folder)
-        tdp, inferred = tdp_cua_dot(td)
-        step1_file = td['PHAN_LOAI'] / config.PHAN_LOAI_FILE
+        batch_dirs = config.thu_muc_dot(entry.name, folder)
+        tdp, inferred = tdp_cua_dot(batch_dirs)
+        step1_file = batch_dirs['PHAN_LOAI'] / config.PHAN_LOAI_FILE
         result.append((entry.name, {'phan_loai': step1_file.exists(), 'moc_gd1': step1_file.stat().st_mtime if step1_file.exists() else 0.0,
-                             'ocr': td['MANIFEST'].exists() or td['HO_SO'].exists(),
-                             'ocr_xong': td['TONG_KET'].exists(), 'tdp': tdp, 'tdp_suy': inferred}))
+                             'ocr': batch_dirs['MANIFEST'].exists() or batch_dirs['HO_SO'].exists(),
+                             'ocr_xong': batch_dirs['TONG_KET'].exists(), 'tdp': tdp, 'tdp_suy': inferred}))
     return sorted(result, key=lambda t: (folder / t[0]).stat().st_mtime, reverse=True)
 
 
-def list_tdp(ca_chua_gan=False, dot_dir=None):
+def list_tdp(include_unassigned=False, dot_dir=None):
     """{TDP: [mã đợt có Bước 1, Bước 1 chạy gần nhất trước]} của địa bàn — TDP là phạm vi làm việc (profile).
     Gom theo config.chuan_tdp (không phân biệt hoa/thường, NFC), tên hiển thị lấy của đợt mới nhất.
-    ca_chua_gan=True: thêm khóa '' cho đợt có Bước 1 nhưng chưa gắn TDP. dot_dir: như list_dot."""
+    include_unassigned=True: thêm khóa '' cho đợt có Bước 1 nhưng chưa gắn TDP. dot_dir: như list_dot."""
     result, names = {}, {}
     for code, info in sorted(list_dot(dot_dir), key=lambda t: t[1]['moc_gd1'], reverse=True):
-        if not info['phan_loai'] or not (info['tdp'] or ca_chua_gan):
+        if not info['phan_loai'] or not (info['tdp'] or include_unassigned):
             continue
         key = config.chuan_tdp(info['tdp'])
         names.setdefault(key, info['tdp'])
@@ -105,11 +105,11 @@ def list_thon():
     return config.doc_thon() if config.DIA_BAN else []
 
 
-def so_ho_so_thon(ten):
+def so_ho_so_thon(name):
     """Số hồ sơ (thư mục <Mã>/) đã có trong dau_vao/ho_so_quet/<thôn>/ — cột Hồ sơ của hộp sửa danh sách thôn; tên sai / chưa có → 0."""
-    if not config.DIA_BAN or config.loi_don_vi(ten):
+    if not config.DIA_BAN or config.loi_don_vi(name):
         return 0
-    folder = config.thu_muc_nguon_ocr(ten)
+    folder = config.thu_muc_nguon_ocr(name)
     return sum(1 for entry in folder.iterdir() if entry.is_dir()) if folder.is_dir() else 0
 
 
@@ -134,8 +134,8 @@ def goi_y_thon():
 def tdp_loc():
     """TDP dùng để LỌC THỬA ở các trang Excel (Bản đồ…): TDP đang chọn nếu nó có phiên Bước 1 riêng (list_tdp), không thì '' = cả xã —
     thôn của thon.json chỉ là đơn vị OCR, Bước 1 có thể chạy một lần cho cả xã (Cẩm Lý)."""
-    tdp = tdp_hien()
-    return tdp if tdp and config.chuan_tdp(tdp) in {config.chuan_tdp(item) for item in list_tdp()} else ''
+    selected = tdp_hien()
+    return selected if selected and config.chuan_tdp(selected) in {config.chuan_tdp(item) for item in list_tdp()} else ''
 
 
 def list_runs():
@@ -148,42 +148,42 @@ def list_batches():
     return [(code, info['ocr_xong']) for code, info in list_dot() if info['ocr']]
 
 
-def list_ra_soat(ma_dot):
+def list_ra_soat(batch_code):
     """Các bảng rà soát của một đợt, mới nhất trước (bảng chính "Rà soát <thôn>.xlsx" / ra_soat.xlsx và ra_soat_moi_*.xlsx)."""
     if not co_dia_ban():
         return []
-    folder = config.thu_muc_dot(ma_dot)['DOT']
-    return sorted(config.cac_bang_ra_soat(folder), key=lambda p: p.stat().st_mtime, reverse=True)
+    folder = config.thu_muc_dot(batch_code)['DOT']
+    return sorted(config.cac_bang_ra_soat(folder), key=lambda table: table.stat().st_mtime, reverse=True)
 
 
 def don_vi_ocr():
     """Đơn vị OCR của luồng hồ sơ quét (người dùng chốt 29/10/2026, theo thôn 02/11/2026): thôn / TDP đang chọn ở ô Địa bàn làm việc đầu trang; "(cả
     xã)" → TDP trùng tên thư mục phường nếu có, không thì tên thư mục phường (config.don_vi_ocr — cùng một tên trên mọi máy). Chưa
     kiểm tên dùng được không — bên gọi xét config.loi_don_vi."""
-    tdp = tdp_hien()
-    return config.don_vi_ocr(tdp, tdp_ds=() if tdp else list(list_tdp()))
+    selected = tdp_hien()
+    return config.don_vi_ocr(selected, tdp_ds=() if selected else list(list_tdp()))
 
 
-def don_vi_trung_phien(don_vi):
-    """Đơn vị khác (tổ trong list_tdp và đơn vị của "(cả xã)") ra CÙNG mã phiên ocr_<…> với don_vi — tên chỉ khác dấu / ký tự ('Xuân
+def don_vi_trung_phien(unit):
+    """Đơn vị khác (tổ trong list_tdp và đơn vị của "(cả xã)") ra CÙNG mã phiên ocr_<…> với unit — tên chỉ khác dấu / ký tự ('Xuân
     Đông' và 'Xuân Động'): hai thư mục nguồn, một phiên; Bước 4 dừng khi phiên đã là của đơn vị kia (config.don_vi_khac_cua_phien).
     → [tên] (rỗng khi không trùng)."""
     units = list(dict.fromkeys([*list_thon(), *list_tdp()]))
-    session = config.phien_ocr_cua(don_vi)
+    session = config.phien_ocr_cua(unit)
     names = [*units, config.don_vi_ocr('', tdp_ds=units)]
     return [name for name in dict.fromkeys([config.ten_don_vi(item) for item in names])
-            if not config.loi_don_vi(name) and config.chuan_tdp(name) != config.chuan_tdp(don_vi) and config.phien_ocr_cua(name) == session]
+            if not config.loi_don_vi(name) and config.chuan_tdp(name) != config.chuan_tdp(unit) and config.phien_ocr_cua(name) == session]
 
 
-def tinh_trang_ddk(don_vi):
+def tinh_trang_ddk(unit):
     """Hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<đơn vị>/ (config.tinh_trang_ddk)."""
-    return config.tinh_trang_ddk(don_vi)
+    return config.tinh_trang_ddk(unit)
 
 
-def tinh_trang_don_vi(don_vi):
+def tinh_trang_don_vi(unit):
     """Hồ sơ trong dau_vao/ho_so_quet/<đơn vị>/ và phần chưa OCR (config.tinh_trang_don_vi: 'ho_so', 'sai', 'zip', 'da_ocr',
     'chua_ocr', 'chua_xong', 'thay', 'phien'…)."""
-    return config.tinh_trang_don_vi(don_vi)
+    return config.tinh_trang_don_vi(unit)
 
 
 def bo_ban_do():
@@ -193,21 +193,21 @@ def bo_ban_do():
     return config.doc_bo_ban_do()
 
 
-def _map_set(ma_bo):
-    return ma_bo or bo_ban_do()['chinh']
+def _map_set(map_set_code):
+    return map_set_code or bo_ban_do()['chinh']
 
 
-def sap_xep_to(cac_to):
-    return sorted(cac_to, key=lambda s: (not str(s).isdigit(), int(s) if str(s).isdigit() else str(s)))
+def sap_xep_to(sheet_numbers):
+    return sorted(sheet_numbers, key=lambda sheet: (not str(sheet).isdigit(), int(sheet) if str(sheet).isdigit() else str(sheet)))
 
 
-def list_ban_do(ma_bo=None):
+def list_ban_do(map_set_code=None):
     """Số tờ đã đọc của một bộ bản đồ (mặc định bộ chính), tăng dần theo số."""
-    ma_bo = _map_set(ma_bo)
-    if not co_dia_ban() or not ma_bo:
+    map_set_code = _map_set(map_set_code)
+    if not co_dia_ban() or not map_set_code:
         return []
-    folder = config.thu_muc_bo_ban_do(ma_bo)['JSON']
-    return sap_xep_to(chosen.stem for chosen in folder.glob('*.json')) if folder.exists() else []
+    folder = config.thu_muc_bo_ban_do(map_set_code)['JSON']
+    return sap_xep_to(sheet_file.stem for sheet_file in folder.glob('*.json')) if folder.exists() else []
 
 
 def list_to_dia_ban():
@@ -216,27 +216,27 @@ def list_to_dia_ban():
     return sap_xep_to({item for code in bo_ban_do()['bo'] for item in list_ban_do(code)})
 
 
-def mo_thu_muc(p):
+def mo_thu_muc(path):
     """Mở thư mục trong trình quản lý file của máy (Explorer / Finder)."""
     command = {'win32': 'explorer', 'darwin': 'open'}.get(sys.platform, 'xdg-open')
-    subprocess.Popen([command, str(p)])
+    subprocess.Popen([command, str(path)])
 
 
 _FOLDER_PICKER_CODE = ('import sys, tkinter, tkinter.filedialog as fd\n'
-                    'goc = tkinter.Tk()\n'
-                    'goc.withdraw()\n'
-                    'goc.attributes("-topmost", True)\n'
-                    'p = fd.askdirectory(parent=goc, title=sys.argv[1], initialdir=sys.argv[2] or None, mustexist=True)\n'
-                    'sys.stdout.buffer.write(str(p or "").encode("utf-8"))\n')
+                    'root = tkinter.Tk()\n'
+                    'root.withdraw()\n'
+                    'root.attributes("-topmost", True)\n'
+                    'chosen = fd.askdirectory(parent=root, title=sys.argv[1], initialdir=sys.argv[2] or None, mustexist=True)\n'
+                    'sys.stdout.buffer.write(str(chosen or "").encode("utf-8"))\n')
 
 
-def chon_thu_muc(tieu_de, bat_dau=''):
+def chon_thu_muc(title, start_dir=''):
     """Hộp chọn thư mục của hệ điều hành, mở trên chính máy này (giao diện chỉ nghe 127.0.0.1 nên người dùng ngồi tại máy) → đường dẫn đã
     chọn, '' khi bấm Hủy, None khi máy không mở được hộp thoại (Python thiếu tkinter, tiến trình con lỗi). tkinter chạy ở TIẾN TRÌNH CON:
     Tk phải ở luồng chính, luồng xử lý yêu cầu của máy chủ gọi thẳng thì treo; tham số và kết quả đi bằng UTF-8 nên thư mục tên tiếng Việt giữ
     nguyên. Chờ tới khi người dùng đóng hộp thoại (tối đa 15 phút)."""
     try:
-        result = subprocess.run([PYTHON, '-X', 'utf8', '-c', _FOLDER_PICKER_CODE, tieu_de, str(bat_dau or '')], capture_output=True, timeout=900,
+        result = subprocess.run([PYTHON, '-X', 'utf8', '-c', _FOLDER_PICKER_CODE, title, str(start_dir or '')], capture_output=True, timeout=900,
                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
     except (OSError, subprocess.SubprocessError):
         return None
@@ -250,11 +250,11 @@ def tracker_path():
     return config.THEO_DOI_PATH
 
 
-def rel(p):
+def rel(path):
     """Đường dẫn tương đối thư mục dự án để HIỂN THỊ; gốc dữ liệu nằm ngoài thư mục dự án (GTDD_DATA_ROOT, --data-root — thư mục CHỨA
     data/) → tương đối gốc đó, tức vẫn `data/<tỉnh>/<xã>/…` như khi dữ liệu nằm trong dự án; ngoài cả hai → chỉ tên file (không lộ đường
     dẫn tuyệt đối ra giao diện — 11/11/2026). Chỉ để hiển thị: đừng ghép kết quả với ROOT để mở file — giữ đường dẫn thật ở máy chủ."""
-    resolved = Path(p).resolve()
+    resolved = Path(path).resolve()
     try:
         return str(resolved.relative_to(ROOT))
     except ValueError:
@@ -265,7 +265,7 @@ def rel(p):
         return resolved.name
 
 
-_PHIEN_BAN = None
+_CODE_VERSION = None
 
 
 def phien_ban_ma():
@@ -273,18 +273,18 @@ def phien_ban_ma():
     (bản đóng gói của dong_goi/) thì lấy dòng "Mã nguồn: …" của PHIEN_BAN.txt; không có cả hai → ''.
     Hiện ở cuối thanh bên để biết giao diện đang chạy bản nào (26/10/2026: sửa xong mà máy vận hành vẫn chạy bản cũ, nhìn log không
     phân biệt được). Tính một lần mỗi tiến trình; sửa code rồi F5 thì core/nap_lai nạp lại module này nên giá trị cũng mới."""
-    global _PHIEN_BAN
-    if _PHIEN_BAN is None:
+    global _CODE_VERSION
+    if _CODE_VERSION is None:
         try:
-            proc = subprocess.run(['git', '-C', str(ROOT), 'log', '-1', '--format=%h %cd', '--date=short'],
+            process = subprocess.run(['git', '-C', str(ROOT), 'log', '-1', '--format=%h %cd', '--date=short'],
                                capture_output=True, text=True, timeout=5)
-            _PHIEN_BAN = proc.stdout.strip() if proc.returncode == 0 else ''
+            _CODE_VERSION = process.stdout.strip() if process.returncode == 0 else ''
         except (OSError, subprocess.SubprocessError):
-            _PHIEN_BAN = ''
-        if not _PHIEN_BAN:
+            _CODE_VERSION = ''
+        if not _CODE_VERSION:
             try:
                 lines = (ROOT / 'PHIEN_BAN.txt').read_text(encoding='utf-8').splitlines()
             except OSError:
                 lines = []
-            _PHIEN_BAN = next((line.split(':', 1)[1].strip() for line in lines if line.startswith('Mã nguồn:')), '')
-    return _PHIEN_BAN
+            _CODE_VERSION = next((line.split(':', 1)[1].strip() for line in lines if line.startswith('Mã nguồn:')), '')
+    return _CODE_VERSION
