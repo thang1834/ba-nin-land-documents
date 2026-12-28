@@ -351,11 +351,11 @@ def test_cho_file_pdf_ghi_sau_khi_trinh_duyet_thoat(tmp_path):
         f.write_bytes(b'%PDF-1.4 ' + b'x' * 500)              # ghi thêm: cỡ đổi — chưa coi là xong
     t = threading.Thread(target=ghi)
     t.start()
-    assert DD._wait_for_file(f, time.monotonic() + 5, nhip=0.05)
+    assert DD._wait_for_file(f, time.monotonic() + 5, interval=0.05)
     t.join()
     assert f.stat().st_size == 509
     t0 = time.monotonic()
-    assert not DD._wait_for_file(tmp_path / 'khong_co.pdf', time.monotonic() + 0.3, nhip=0.05)
+    assert not DD._wait_for_file(tmp_path / 'khong_co.pdf', time.monotonic() + 0.3, interval=0.05)
     assert time.monotonic() - t0 < 2
 
 
