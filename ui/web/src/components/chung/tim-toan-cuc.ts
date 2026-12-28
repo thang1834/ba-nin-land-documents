@@ -8,7 +8,7 @@ import type { LocationQueryRaw } from 'vue-router'
 import { LoiApi } from '../../api/client'
 import { tenTrang, type Trang } from '../../api/trang-thai'
 import { bieuTuong } from '../../bieu-tuong'
-import { chu } from '../../ngon-ngu'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 export const TIM_TOI_THIEU = 2
 export const GIAN_GO_MS = 250
@@ -35,6 +35,33 @@ export function queryMo(ma: string, m: MucTimTt): LocationQueryRaw | null {
   return null
 }
 
+/** Nhãn phụ máy chủ dựng (phu, các phần nối ' · ' — trung_tam/tim.py, kiem_trung.py) theo ngôn ngữ (#1046 đợt 99):
+ *  chỉ phần cuối là nhãn cố định (trạng thái Tiếp nhận/Nhập đơn/Rà soát, tên sheet Sổ theo dõi, 'dòng N' của Đã làm)
+ *  mới dịch; mã/ngày/tên thôn/tên phiên/tên chủ giữ nguyên, phần cuối lạ giữ nguyên văn. */
+const KHOA_PHU_TIM: Record<string, KhoaChu> = {
+  'Đang chụp': 'tn.ls_tt_dang_chup', 'Chờ chuyển': 'tn.ls_tt_cho_chuyen', 'Trùng mã': 'tn.ls_tt_trung',
+  'Lỗi chuyển': 'tn.ls_tt_loi_chuyen', 'Đã chuyển': 'tn.ls_tt_da_chuyen',
+  'Đã lưu': 'vo.tim_tt_da_luu', 'Đã chuyển OCR': 'vo.tim_tt_da_chuyen_ocr',
+  'Chưa kiểm': 'rsfd.tt_chua', 'Đã kiểm': 'rsfd.tt_da', 'Loại bỏ': 'rsfd.tt_loai',
+  'Thửa phân loại': 'vo.tim_sheet_phan_loai', 'Hồ sơ OCR': 'vo.tim_sheet_ho_so_ocr',
+}
+export function nhanPhuTim(phu: string): string {
+  if (!phu) return phu
+  const phan = phu.split(' · ')
+  const cuoi = phan[phan.length - 1]!
+  const m = cuoi.match(/^dòng (\d+)$/)
+  if (m) phan[phan.length - 1] = chu('vo.tim_dong', { dong: m[1]! })
+  else if (KHOA_PHU_TIM[cuoi]) phan[phan.length - 1] = chu(KHOA_PHU_TIM[cuoi])
+  return phan.join(' · ')
+}
+
+/** Nhãn chính máy chủ dựng: Sổ theo dõi 'Tờ {tờ} thửa {thửa}' theo ngôn ngữ; nhóm/nhãn khác giữ nguyên. */
+export function nhanNhanTim(maNhom: string, nhan: string): string {
+  if (maNhom !== 'so_theo_doi') return nhan
+  const m = nhan.match(/^Tờ (.+) thửa (.+)$/)
+  return m ? chu('vo.tim_to_thua', { to: m[1]!, thua: m[2]! }) : nhan
+}
+
 export interface MucBangLenh { label: string; suffix?: string; icon?: string; to?: { path: string; query: LocationQueryRaw }; disabled?: boolean }
 export interface NhomBangLenh { id: string; label: string; items: MucBangLenh[]; ignoreFilter: true }
 
@@ -48,7 +75,7 @@ export function nhomKetQua(kq: KetQuaTim | null, dsTrang: Trang[], loi = ''): Nh
     if (!t || !n.ds.length) continue
     const items = n.ds.flatMap((m): MucBangLenh[] => {
       const q = queryMo(n.ma, m)
-      return q ? [{ label: m.nhan, suffix: m.phu, icon: bieuTuong(t.bieu_tuong), to: { path: t.duong_dan, query: q } }] : []
+      return q ? [{ label: nhanNhanTim(n.ma, m.nhan), suffix: nhanPhuTim(m.phu), icon: bieuTuong(t.bieu_tuong), to: { path: t.duong_dan, query: q } }] : []
     })
     if (items.length) out.push({ id: `_tim_${n.ma}`, label: n.con_nua ? chu('vo.tim_con_nua', { trang: tenTrang(t) }) : tenTrang(t), items, ignoreFilter: true })
   }
