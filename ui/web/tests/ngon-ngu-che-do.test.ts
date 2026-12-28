@@ -18,6 +18,7 @@ import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDia
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
+import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1058,6 +1059,19 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Split files by village already exist (parcels needing owner assignment only) — rerunning overwrites each village file',
       'Split files by former village already exist — rerunning overwrites each former village file'])
     expect(nhanCanhBaoBuoc1('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('cảnh báo đọc phiếu kê thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 95)', () => {
+    datNgonNgu('vi')
+    const cau = ['Đọc bằng RapidOCR; các ô không chắc chưa nhờ được model OCR (chưa cấu hình hoặc không trả lời) — soát kỹ các ô tô vàng với phiếu.',
+      'Không thấy dòng nào có Tờ / Thửa — chụp lại thẳng, rõ, đủ cả bảng (cả dòng tiêu đề cột).']
+    expect(cau.map(nhanCanhBaoPhieu)).toEqual(cau)
+    expect(nhanCanhBaoPhieu('cảnh báo mới')).toBe('cảnh báo mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanCanhBaoPhieu)).toEqual([
+      'Read with RapidOCR; uncertain cells could not be sent to the OCR model (not configured or not responding) — check the yellow cells carefully against the sheet.',
+      'No row with sheet / parcel found — retake the photo straight, clear, showing the whole table (including the column header row).'])
+    expect(nhanCanhBaoPhieu('cảnh báo mới')).toBe('cảnh báo mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
