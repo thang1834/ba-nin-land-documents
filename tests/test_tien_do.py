@@ -253,11 +253,11 @@ def test_su_kien_gom_tuan_thang(dia_ban_gia, tmp_path):
         [('ocr', 'An Đức', 2), ('ocr', 'An Đức', 1), ('ocr', 'Chợ Sa', 2), ('ocr', 'An Đức (đơn)', 1), ('ocr', 'Tứ Sơn', 1)]
     assert [(e['thon'], e['so']) for e in sk if e['loai'] == 'bao_cao'] == [('An Đức', 1), ('Chợ Sa', 1)]      # mỗi lần xuất = 1
     assert [(e['thon'], e['so']) for e in sk if e['loai'] == 'phan_loai'] == [('Cả xã', 110)]
-    g = TD.gom(sk, 'ocr', 'tuan', den=date(2026, 11, 8))
+    g = TD.gom(sk, 'ocr', 'tuan', until=date(2026, 11, 8))
     assert g['ky'] == ['T44 · 26/10', 'T45 · 02/11'] and g['thon'] == ['An Đức', 'An Đức (đơn)', 'Chợ Sa', 'Tứ Sơn']
     assert len(g['bang']) == 8 and {(b['Kỳ'], b['Thôn']): b['Số'] for b in g['bang']}[('T45 · 02/11', 'An Đức')] == 1
     assert g['cong_don'] == [('T44 · 26/10', 2), ('T45 · 02/11', 7)]
-    g = TD.gom(sk, 'ocr', 'thang', den=date(2026, 12, 3))                     # tháng không có sự kiện vẫn có trên trục
+    g = TD.gom(sk, 'ocr', 'thang', until=date(2026, 12, 3))                     # tháng không có sự kiện vẫn có trên trục
     assert g['ky'] == ['10/2026', '11/2026', '12/2026'] and g['cong_don'] == [('10/2026', 2), ('11/2026', 7), ('12/2026', 7)]
     assert TD.gom(sk, 'khong_co', 'tuan') is None
     assert TD.cac_ky(date(2026, 12, 20), date(2027, 1, 5), 'thang') == [date(2026, 12, 1), date(2027, 1, 1)]
@@ -268,7 +268,7 @@ def test_su_kien_gom_tuan_thang(dia_ban_gia, tmp_path):
 def test_chup_moc_va_chuoi(dia_ban_gia, tmp_path):
     cfg, dd = dia_ban_gia
     kq = TD.tinh('t/p', tmp_path)
-    f = TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 2))
+    f = TD.chup_moc(kq, tmp_path, today=date(2026, 11, 2))
     assert f == TD.thu_muc_moc(dd) / 'moc_2026-11-02.json'
     d = json.loads(f.read_text(encoding='utf-8'))
     assert d['tong']['da_kiem'] == 4 and d['tong']['da_thu_gcn'] == 1 and d['tong']['ngoai_da_thu_gcn'] == 1
@@ -276,9 +276,9 @@ def test_chup_moc_va_chuoi(dia_ban_gia, tmp_path):
     assert d['thon']['An Đức']['chua_kiem'] == 2 and d['luc']
     # ngày sau: đã kiểm tăng; cùng ngày ghi đè; file hỏng bỏ qua; địa bàn không dữ liệu không ghi
     kq['tong']['da_kiem'], kq['tong']['da_thu_gcn'] = 6, 5
-    TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 10))
+    TD.chup_moc(kq, tmp_path, today=date(2026, 11, 10))
     kq['tong']['da_kiem'] = 7
-    TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 10))
+    TD.chup_moc(kq, tmp_path, today=date(2026, 11, 10))
     (TD.thu_muc_moc(dd) / 'moc_hong.json').write_text('x', encoding='utf-8')
     (TD.thu_muc_moc(dd) / 'moc_2026-11-11.json').write_text('{', encoding='utf-8')
     assert TD.chup_moc({**kq, 'co_du_lieu': False}, tmp_path) is None
@@ -298,7 +298,7 @@ def test_chup_moc_ghi_nguyen_tu(dia_ban_gia, tmp_path, monkeypatch):
     ngày đó (mất mốc đã chụp trước trong ngày). Nay ghi tạm + os.replace: bản cũ còn nguyên."""
     cfg, dd = dia_ban_gia
     kq = TD.tinh('t/p', tmp_path)
-    f = TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 10))
+    f = TD.chup_moc(kq, tmp_path, today=date(2026, 11, 10))
     cu = f.read_text(encoding='utf-8')
     that = Path.write_text
 
@@ -307,7 +307,7 @@ def test_chup_moc_ghi_nguyen_tu(dia_ban_gia, tmp_path, monkeypatch):
         raise OSError(28, 'đĩa đầy')
     monkeypatch.setattr(Path, 'write_text', cut)
     kq['tong']['da_kiem'] = 99
-    assert TD.chup_moc(kq, tmp_path, hom_nay=date(2026, 11, 10)) is None
+    assert TD.chup_moc(kq, tmp_path, today=date(2026, 11, 10)) is None
     monkeypatch.undo()
     assert f.read_text(encoding='utf-8') == cu and not list(f.parent.glob('*.tmp'))
     assert [n for n, _ in TD.doc_moc(dd)] == [date(2026, 11, 10)]
