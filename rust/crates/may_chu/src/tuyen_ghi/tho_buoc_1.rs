@@ -17,7 +17,7 @@ use crate::loi_api::{Kq, Loi, api};
 use crate::tuyen::buoc_1::{PHAN_LOAI_FILE, cac_tdp, kho, tdp_tu_ten_file};
 
 const KIEU: [&str; 3] = ["phan_loai", "tach_thon", "tach_thon_cu"];
-/// commands.CAU_GHI_DE_B1
+/// commands.STEP1_OVERWRITE_NOTE
 const CAU_GHI_DE_B1: &str = "Danh sách phân loại đã có kết quả Bước 1";
 /// config.PHAN_LOAI_THEO_THON / PHAN_LOAI_THEO_THON_CU
 const THEO_THON: &str = "theo_thon";
@@ -270,7 +270,7 @@ async fn canh_bao(g: &mut Ghi<'_>, db: i64, ts: &Map<String, Value>) -> Kq<(Vec<
     let ghi_de = co_tep(g, db, &format!("{pl}{PHAN_LOAI_FILE}")).await?;
     if ghi_de {
         warn.push(format!("{CAU_GHI_DE_B1} — sẽ bị ghi đè"));
-        // commands.canh_bao_lech_tdp(ts['moi'], ts['tdp'], ten_xa)
+        // commands.tdp_mismatch_warning(ts['moi'], ts['tdp'], ten_xa)
         let ten_xa: String = sqlx::query_scalar("SELECT ten_xa FROM dia_ban WHERE id = $1")
             .bind(db)
             .fetch_one(&mut *g.kn)

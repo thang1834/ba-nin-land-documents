@@ -152,7 +152,7 @@ def test_rv4_van_loi_thi_lan_sau_thu_lai_va_dem_so_lan(b4, dia_ban_tam, monkeypa
     commands, paths, tien_trinh = _ui()
     tt = config.tinh_trang_don_vi(DV)
     assert tt['chua_xong'] == {'HS1': 1} and tt['chua_ocr'] == [] and tt['thay'] == {}, tt
-    assert commands.cau_don_vi(tt) == 'Đơn vị có 2 hồ sơ, 2 đã OCR (1 chưa OCR xong) — lần này OCR 0 hồ sơ chưa OCR + 1 hồ sơ OCR lại'
+    assert commands.unit_sentence(tt) == 'Đơn vị có 2 hồ sơ, 2 đã OCR (1 chưa OCR xong) — lần này OCR 0 hồ sơ chưa OCR + 1 hồ sơ OCR lại'
     monkeypatch.setattr(dia_ban_tam, 'find_libreoffice', lambda: None)                 # Bước 0 cũng báo trước
     capsys.readouterr()
     load_script('0_kiem_tra.py').main(['--don-vi', DV, '--dia-ban', 't/p'])
