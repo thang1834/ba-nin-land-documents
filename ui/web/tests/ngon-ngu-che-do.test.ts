@@ -22,7 +22,7 @@ import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter }
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanCanhBaoTo, nhanLoiTo } from '../src/components/ban_do/nguon'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
-import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
+import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCauXungDotTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
@@ -818,6 +818,18 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Handover log so_ban_giao.xlsx has no "Bàn giao" sheet — take the copy in the area’s ban_giao/sao_luu/',
       'Handover log so_ban_giao.xlsx is missing the Record code / Report columns — take the copy in the area’s ban_giao/sao_luu/'])
     expect(nhanCauChia('câu mới')).toBe('câu mới')
+  })
+
+  it('nhãn ứng viên bản gốc hộp Gộp bảng theo ngôn ngữ (#1046 đợt 110)', () => {
+    const uv = ['Bảng chính hiện tại (so thẳng hai bảng)', 'Bảng lúc chia 16/11/2026 12:00',
+      'Bản sao lưu 16/11/2026 12:00:30', 'nhãn mới']
+    expect(uv.map(nhanUngVienGoc)).toEqual(uv)
+    expect(nhanUngVienGoc('')).toBe('')
+    expect(nhanUngVienGoc(null)).toBe('')
+    expect(nhanUngVienGoc(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(uv.map(nhanUngVienGoc)).toEqual(['Current main table (compare the two tables directly)',
+      'Table at split time 16/11/2026 12:00', 'Backup copy 16/11/2026 12:00:30', 'nhãn mới'])
   })
 
   it('lỗi/chú thích thêm xã + lỗi/cảnh báo/ghi chú kiểm thôn theo ngôn ngữ (#1046 đợt 85)', () => {

@@ -832,6 +832,10 @@ const CHU_VI = {
   'rsgb.bang_luc_chia': 'Bảng lúc chia',
   'rsgb.khong_nap': 'Không nạp {ten}: {ly_do}',
   // lý do bỏ qua + cảnh báo so sánh/ghi gộp bảng máy chủ trả (#1046 đợt 83; nhãn bản/mã/giá trị giữ nguyên, câu lạ hiện nguyên văn)
+  // nhãn ứng viên bản gốc hộp Gộp bảng máy chủ dựng (#1046 đợt 110; giờ giữ nguyên, nhãn lạ hiện nguyên văn)
+  'rsgb.uv_chinh': 'Bảng chính hiện tại (so thẳng hai bảng)',
+  'rsgb.uv_luc_chia': 'Bảng lúc chia {luc}',
+  'rsgb.uv_sao_luu': 'Bản sao lưu {luc}',
   'rsgb.ly_do_khong_xlsx': 'không phải file .xlsx',
   'rsgb.ly_do_phien_khac': 'bảng này chia từ phiên {phien}, không phải phiên {phien_nay}',
   // thông báo kết quả ghi gộp máy chủ trả (#1046 đợt 84; tên bảng giữ nguyên, câu lạ nguyên văn)
@@ -4468,6 +4472,9 @@ const CHU_EN: Record<KhoaChu, string> = {
   'rsgb.aria_so_voi': 'Compare {ten_tep} with',
   'rsgb.bang_luc_chia': 'Table at split time',
   'rsgb.khong_nap': 'Not loaded {ten}: {ly_do}',
+  'rsgb.uv_chinh': 'Current main table (compare the two tables directly)',
+  'rsgb.uv_luc_chia': 'Table at split time {luc}',
+  'rsgb.uv_sao_luu': 'Backup copy {luc}',
   'rsgb.ly_do_khong_xlsx': 'not an .xlsx file',
   'rsgb.ly_do_phien_khac': 'this table was split from session {phien}, not session {phien_nay}',
   'rsgb.tb_da_gop': 'Merged into {bang}: {phan}.',
