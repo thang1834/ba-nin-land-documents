@@ -1,0 +1,76 @@
+name: deslop-please tuần
+
+# #1672: linter kiến trúc deslop-please chỉ chạy hằng tuần + chạy tay,
+# không push/pull_request và không phải kiểm bắt buộc (Walter chốt
+# 28/12/2026: weekly không chặn PR). Baseline --allow trong ci/deslop/
+# giữ nợ kiến trúc hiện tại; lỗi mới ngoài baseline làm lượt tuần đỏ.
+# wide-directory/time-in-test bị ignore: thư mục tuyến/test lớn theo
+# thiết kế, test tích hợp chờ máy chủ thật/đo hiệu năng đúng kỹ thuật.
+on:
+  schedule:
+    - cron: "47 3 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DESLOP_VERSION: "0.3.0"
+  DESLOP_SHA256: "e14473cc75c707dbfb277cecebc336ba88de27412dfc534da69b24513ac98676"
+
+jobs:
+  quet:
+    name: deslop-please (${{ matrix.ten }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ten: rust
+            goc: rust
+            ngon_ngu: rust
+            baseline: ci/deslop/rust.allow
+          - ten: python
+            goc: .
+            ngon_ngu: python
+            baseline: ci/deslop/python.allow
+          - ten: ui-web
+            goc: ui/web
+            ngon_ngu: typescript
+            baseline: ci/deslop/ui-web.allow
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tải deslop-please đã ghim version + sha256
+        run: |
+          set -euo pipefail
+          archive="deslop-please-x86_64-unknown-linux-musl-v${DESLOP_VERSION}.tar.gz"
+          curl -fsSL --proto '=https' -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/deterministic-machines/deslop-please/releases/download/v${DESLOP_VERSION}/$archive"
+          echo "${DESLOP_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" deslop-please
+          "$RUNNER_TEMP/deslop-please" --version
+      - name: Quét ${{ matrix.ten }} với baseline, xuất SARIF
+        id: quet
+        working-directory: ${{ matrix.goc }}
+        run: |
+          set +e
+          "$RUNNER_TEMP/deslop-please" --lang "${{ matrix.ngon_ngu }}" \
+            --ignore wide-directory,time-in-test \
+            --allow "$GITHUB_WORKSPACE/${{ matrix.baseline }}" \
+            --sarif > "$RUNNER_TEMP/deslop-${{ matrix.ten }}.sarif"
+          ma=$?
+          echo "ma=$ma" >> "$GITHUB_OUTPUT"
+          echo "deslop-please ${{ matrix.ten }}: mã thoát $ma (SARIF ở artifact)"
+      - name: Tải SARIF lên artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deslop-${{ matrix.ten }}-sarif
+          path: ${{ runner.temp }}/deslop-${{ matrix.ten }}.sarif
+          if-no-files-found: error
+      - name: Đỏ khi có lỗi mới ngoài baseline
+        if: steps.quet.outputs.ma != '0'
+        run: |
+          echo "Có lỗi kiến trúc mới ngoài baseline ${{ matrix.baseline }}; xem artifact SARIF."
+          exit 1
