@@ -283,6 +283,19 @@ def test_1074_1075_only_pass_when_declared_full(tmp_path):
     assert missing["trang_thai"] == "cho_nguoi" and "MicroStation" in missing["viec_tay"]
 
 
+def test_1074_gd5_detail_partial_and_contradiction(tmp_path):
+    root = _fake_root(tmp_path)
+    full = {key: True for key, _ in K.GD5_TASKS}
+    assert _by_code(K.check_gates(root, {}, {"gd5": full}, TODAY))["1074"]["trang_thai"] == "dat"
+    partial = _by_code(K.check_gates(root, {}, {"gd5": {"c2_anh_trang_that": True}}, TODAY))["1074"]
+    assert partial["trang_thai"] == "cho_nguoi" and "1/7" in partial["chi_tiet"]
+    assert "QR" in partial["viec_tay"] and "ARM" in partial["viec_tay"]
+    clash = {"gd5_hoan_tat": True, "gd5": {"c2_anh_trang_that": True}}
+    assert _by_code(K.check_gates(root, {}, clash, TODAY))["1074"]["trang_thai"] == "loi"
+    for bad in ({"gd5": True}, {"gd5": {"c2_sai_ten": True}}, {"gd5": {"c2_anh_trang_that": "yes"}}):
+        assert _by_code(K.check_gates(root, {}, bad, TODAY))["1074"]["trang_thai"] == "loi"
+
+
 def test_1078_timer_on_early_is_error_off_right_approval_waiting_approve(tmp_path):
     root = _fake_root(tmp_path)
     early_on = _by_code(K.check_gates(root, {}, {"kho_timer": "enabled"}, TODAY))["1078"]
