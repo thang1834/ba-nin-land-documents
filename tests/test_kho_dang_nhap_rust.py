@@ -180,7 +180,8 @@ def chay(ban, tmp_path, goc, gg, *doi_so, goi_lai=True, state=None, them=None, e
             if goi_lai:
                 q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
                 tham = urllib.parse.urlencode({'state': state or q['state'], 'code': 'ma-thu', 'scope': PHAM_VI, **(them or {})})
-                urllib.request.urlopen(f"{q['redirect_uri']}?{tham}", timeout=30).read()
+                with urllib.request.urlopen(f"{q['redirect_uri']}?{tham}", timeout=30) as r:   # đóng socket ngay, không rò fd/TIME_WAIT (#1164)
+                    r.read()
             break
     try:
         ra, loi = p.communicate(timeout=120)
