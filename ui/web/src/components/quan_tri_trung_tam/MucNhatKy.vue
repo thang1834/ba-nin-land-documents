@@ -18,7 +18,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { KHOA_NGUON } from '../lich_su/nhan-nguon'
 import {
-  choDoi, dongO, gio, hienTomTat, locTrong, moTaNhatKy, nhanDoiTuongNhatKy, nhanHanhDongNhatKy, taoQuanTri, thamSoLoc, type ChiTietNhatKy, type ChoDoi, type DongNhatKy, type DongO,
+  choDoi, dongO, gio, hienTomTat, locTrong, moTaNhatKy, nhanDoiTuongNhatKy, nhanHanhDongNhatKy, taoQuanTri, thamLoc, type ChiTietNhatKy, type ChoDoi, type DongNhatKy, type DongO,
   type OSua,
 } from './quan-tri-trung-tam'
 
