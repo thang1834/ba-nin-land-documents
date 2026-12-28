@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / 'ui'))
 def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
     """Hướng dẫn chi tiết (trong trang Hỏi đáp) cắt nội dung theo '## <tiêu đề>' của mục chọn ở ô Mục: mỗi mục trong MUC (cả mục
     Hỏi đáp) có đúng một tiêu đề như vậy; mục Hỏi đáp dựng từ HOI_DAP có các
-    câu chính của từng nhóm và giống từng chữ mục Hỏi đáp của HUONG_DAN_SU_DUNG.md; hoi_dap=False bỏ mục đó (trang đã vẽ riêng)."""
+    câu chính của từng nhóm và giống từng chữ mục Hỏi đáp của HUONG_DAN_SU_DUNG.md; include_faq=False bỏ mục đó (trang đã vẽ riêng)."""
     from core import huong_dan
     md = huong_dan.noi_dung('t/p')
     for _, tieu_de in huong_dan.MUC:
@@ -29,7 +29,7 @@ def test_huong_dan_moi_muc_co_dung_mot_tieu_de():
     assert all(f'**{q}**' in hoi_dap for _, q, _ in huong_dan.HOI_DAP) and hoi_dap.strip() == huong_dan.hoi_dap_markdown()
     tai_lieu = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
     assert hoi_dap.strip() == tai_lieu.split('\n## 8. Hỏi đáp\n')[1].split('\n## ')[0].strip()
-    khong = huong_dan.noi_dung('t/p', hoi_dap=False)
+    khong = huong_dan.noi_dung('t/p', include_faq=False)
     assert '## 9. Hỏi đáp' not in khong and khong == md.split('\n## 9. Hỏi đáp\n')[0]
 
 
@@ -42,7 +42,7 @@ def test_muc_ban_web_khop_huong_dan_su_dung_va_khong_co_phan_tren_may():
     muc = huong_dan.muc_ban_web()
     assert [m['khoa'] for m in muc] == ['ban_web', 'tong_quan', 'chuan_bi', 'buoc_0_4', 'ra_soat', 'quy_tac', 'buoc_5', 'loi']
     assert muc[0]['markdown'].startswith(f'## {huong_dan.TIEU_DE_BAN_WEB}\n\nTừ 16/11/2026')
-    assert [m['khoa'] for m in huong_dan.chia_muc(huong_dan.noi_dung(hoi_dap=False))] == [k for k, _ in huong_dan.MUC if k != 'hoi_dap']
+    assert [m['khoa'] for m in huong_dan.chia_muc(huong_dan.noi_dung(include_faq=False))] == [k for k, _ in huong_dan.MUC if k != 'hoi_dap']
     web = huong_dan.tim_hoi_dap_web()
     assert {n for n, _, _ in web} == set(huong_dan.NHOM_HOI_DAP)
     assert not {q for _, q, _ in web} & huong_dan.CAU_QUAN_TRI and huong_dan.NHOM_RA_SOAT in {n for n, _, _ in web}
