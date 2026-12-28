@@ -18,6 +18,9 @@ theo năm/khoảng ngày nếu chưa có version) và để lại mục lục li
 22/12/2026 và Đợt 19 chuyển nguyên văn sang đầu
 [docs/changelog/2026.md](docs/changelog/2026.md). Không xóa lịch sử, chỉ chuyển chỗ.
 
+Từ 28/12/2026, PR mới ghi mảnh ở `changelog.d/` (xem `changelog.d/README.md`);
+mục `Unreleased` dưới đây chỉ cập nhật khi gom mảnh lúc chốt đợt/deploy.
+
 ## [Unreleased]
 
 - Tên tiếng Anh đợt 159 (#1045, 28/12/2026): đổi identifier cấp module `ui/core/chia_gop_ra_soat.py` sang tiếng Anh (`SPLIT_TAB`/`SPLIT_DIR`/`BASE_FILE`/`SPLIT_FILE`/`COMPARE_COLUMNS`/`COLUMN_LABELS`/`BASE_SOURCE`/`MAIN_SOURCE`/`DELETE`/`KEEP`, `cell_value`/`cells_equal`/`display_text`/`table_records`/`_validate_assignments`/`filter_table`/`read_split_header`/`split_session`/`list_splits`/`split_json`/`mark_merged`/`base_candidates`/`display_time`/`base_path`/`compare_tables`/`table_label`/`result_json`/`summarize_list`/`unresolved_choices`/`write_plan`/`apply_merge`/`write_merge_log`), cập nhật caller `trung_tam/chia_gop.py`, `routers/ra_soat_chia_gop.py`, test chia/gộp + sổ sách Rust, ánh xạ ca parity `ca_ui.py` (tên ca/golden giữ nguyên) và comment Rust nhắc tên cũ. Giữ nguyên giá trị `_CHIA`/`chia`/`goc.xlsx`/`chia.json`/`goc`/`chinh`/`xoa`/`giu`, khóa JSON/API/DB, route, chuỗi hiển thị, tham số hàm.
