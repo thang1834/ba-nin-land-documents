@@ -18,7 +18,7 @@ import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoi
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
-import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
+import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
@@ -1078,6 +1078,42 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Split files by village already exist (parcels needing owner assignment only) — rerunning overwrites each village file',
       'Split files by former village already exist — rerunning overwrites each former village file'])
     expect(nhanCanhBaoBuoc1('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dựng theo ngôn ngữ (#1046 đợt 118)', () => {
+    datNgonNgu('vi')
+    const cau = ['Chế độ phải là một trong phan_loai, tach_thon, tach_thon_cu.', 'Thiếu mã phiên.',
+      'Mã phiên trống — gõ mã, ví dụ phien_2026-10-29',
+      'Mã phiên "29/10" không dùng được: mã là tên một thư mục trong dot/ của địa bàn — không được là "." / "..", không có ký tự / \\ : * ? " < > |, không kết thúc bằng dấu chấm. Dùng chữ, số, gạch dưới, gạch ngang (ngày gõ 29-10 thay cho 29/10), ví dụ phien_2026-10-29',
+      'Tên sheet đã xử lý không được bắt đầu bằng dấu "-" (dòng lệnh hiểu nhầm thành tham số) — bỏ dấu "-" ở đầu.',
+      'Lọc theo chủ phải là tat_ca, co_chu hoặc can_quy_chu.', 'Lọc theo chủ chỉ dùng khi tách theo thôn.',
+      'Chọn một trong hai: danh sách đã làm của địa bàn hoặc một file Tổng hợp thửa đã xử lý.', 'Chọn File TDP mới.',
+      'Đường dẫn file không hợp lệ: ../TDP.xlsx',
+      'Máy chủ chưa có file dau_vao/excel/TDP Mỏ Thổ.xlsx của địa bàn — đưa file lên trước.',
+      'Tên đơn vị "-Mỏ Thổ" không được bắt đầu bằng dấu "-" (dòng lệnh hiểu nhầm thành tham số) — bỏ dấu "-" ở đầu',
+      'Địa bàn chưa có danh sách đã làm trên máy chủ — chọn một file, hoặc nhờ quản trị viên đưa danh sách đã làm của địa bàn lên.',
+      'Địa bàn chưa có danh sách phân loại trên máy chủ — chạy Bước 1 chế độ Phân loại trước.',
+      'Máy chủ không có danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.',
+      'Không đọc được danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.']
+    expect(cau.map(nhanLoiBuoc1)).toEqual(cau)
+    expect(nhanLoiBuoc1('lỗi mới')).toBe('lỗi mới')
+    expect(nhanLoiBuoc1('')).toBe('')
+    datNgonNgu('en')
+    expect(cau.map(nhanLoiBuoc1)).toEqual([
+      'The mode must be one of phan_loai, tach_thon, tach_thon_cu.', 'Session code is missing.',
+      'Session code is empty — type a code, e.g. phien_2026-10-29',
+      'Session code "29/10" cannot be used: the code is a folder name in the locality dot/ — it must not be "." / "..", contain the characters / \\ : * ? " < > |, or end with a dot. Use letters, digits, underscores and hyphens (write a date as 29-10, not 29/10), e.g. phien_2026-10-29',
+      'Processed sheet name must not start with "-" (the command line would read it as an option) — remove the leading "-".',
+      'Owner filter must be tat_ca, co_chu or can_quy_chu.', 'Owner filter is only used when splitting by village.',
+      'Choose one of the two: the locality done list or a processed-parcel summary file.', 'Choose the new TDP file.',
+      'Invalid file path: ../TDP.xlsx',
+      'The server does not have file dau_vao/excel/TDP Mỏ Thổ.xlsx for this locality yet — upload the file first.',
+      'Unit name "-Mỏ Thổ" must not start with "-" (the command line would read it as an option) — remove the leading "-"',
+      'This locality has no done list on the server yet — choose a file, or ask an administrator to upload the locality done list.',
+      'This locality has no classification list on the server yet — run Step 1 in Classify mode first.',
+      'The server does not have the classification list that just ran — Step 1 figures on Progress and Map are unchanged.',
+      'Could not read the classification list that just ran — Step 1 figures on Progress and Map are unchanged.'])
+    expect(nhanLoiBuoc1('lỗi mới')).toBe('lỗi mới')
   })
 
   it('cảnh báo đơn Nhập đơn máy chủ dựng theo ngôn ngữ (#1046 đợt 97)', () => {
