@@ -341,6 +341,11 @@ def chon(files):
             for kw in TU_KHOA.get(stem, [stem]):
                 pytest.add(f"tests/may_chu_trung_tam/test_*{kw}*.py")
             continue
+        if f == "ui/core/tien_do_hien.py":
+            # tien_do_hien: glob test_*tien_do_hien*.py không khớp file nào —
+            # khuôn Tiến độ kiểm ở test_tien_do + test_bao_cao_ngay (đợt 177 #1045)
+            pytest.add("tests/test_tien_do.py")
+            pytest.add("tests/test_bao_cao_ngay.py"); continue
         if f.endswith(".py"):
             stem = f.split("/")[-1].removesuffix(".py")
             # chỉ test ở gốc tests/: glob đệ quy kéo cả test máy chủ trùng tên (ui/core/ban_do.py
