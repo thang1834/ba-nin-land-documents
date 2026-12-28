@@ -19,6 +19,7 @@ mục lục ở cuối file. Lần tách sau cũng vậy: không xóa lịch s�
 ## [Unreleased]
 
 - Nhãn xã/phường + thôn/TDP đồng bộ (#1677, 28/12/2026): ô Phạm vi bản đồ "Cả xã"/"Cả phường" và câu thôn không có tờ qua `chuCaXa`/`chuThon`, câu Bước 4 OCR `ocr4.cau_ddk` và nhãn biểu đồ Tiến độ `Thôn` theo cấp địa bàn (bỏ khóa cố định `bdo.ca_xa`/`td.bd_thon`), bỏ mặc định `thon='thôn'` ở `cauKhaiDiaBan`; câu lỗi 3 router `don_dkdd`/`nhap_don`/`nhap` qua `cap_dia_ban.thon/thon_dau` và bản Rust tương ứng qua `loi::thon::chu_thon*` (phường → TDP, đặc khu → thôn / TDP). Test khoá `tests/test_nhan_cap_xa_phuong.py` (5367 test).
+- Docs bảo trì mục 3b viết lại (#1674 phần 3, 28/12/2026): thay mô tả CI cũ trên máy chạy riêng ("Bốn workflow", kho riêng tư, hạn mức Actions, cài/cách ly runner dài) bằng trạng thái hiện tại — 12 workflow, Kiểm nhanh bắt buộc mỗi PR + selector, Kiểm tổng chạy tay 3 shard pytest hosted + subset, máy chính chỉ Excel COM thật, CodeQL tuần, bộ Oracle ARM64, dựng dist mở PR riêng, cổng deploy exact main/tree giống hệt. Không đổi mã/test/API.
 
 - Docs trạng thái hiện tại (#1674 phần 1, 28/12/2026, sau deploy `be39821`): README sơ đồ/bảng trạng thái/CI, CLAUDE.md đoạn CI hosted + Kiểm nhanh + shard + CodeQL tuần, bang-viec bỏ điều kiện 30 ngày và cập nhật trạng thái, dong-bo sheet Mỏ Thổ gỡ ánh xạ, VBDLIS để sau, ke-hoach-rust số 293/294 + 81/85, trang-thai mục cập nhật 28/12, mục lục docs đủ 5 file thiếu, mở đầu quy-uoc-ten-tieng-anh tới đợt 158. Không đổi mã/test/API.
 

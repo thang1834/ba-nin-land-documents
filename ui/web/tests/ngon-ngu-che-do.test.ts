@@ -506,13 +506,13 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Đơn vị chưa có hồ sơ — bấm Đưa thư mục hồ sơ lên.']
     expect(oSo.map(nhanOSoOcr4)).toEqual(oSo)
     expect(goiY.map(nhanGoiYOcr4)).toEqual(goiY)
-    expect(cau.map(nhanCauOcr4)).toEqual(cau)
+    expect(cau.map(v => nhanCauOcr4(v))).toEqual(cau)
     expect(nhanOSoOcr4('Ô mới')).toBe('Ô mới')
     expect(nhanCauOcr4('câu mới')).toBe('câu mới')
     datNgonNgu('en')
     expect(oSo.map(nhanOSoOcr4)).toEqual(['Records', 'OCR done', 'OCR unfinished', 'Already done (Form 1)', 'New PDF', 'Waiting for OCR'])
     expect(goiY.map(nhanGoiYOcr4)[1]).toContain('Records with a code in Biểu 1 Vũ Xá.xlsx')
-    expect(cau.map(nhanCauOcr4)).toEqual([
+    expect(cau.map(v => nhanCauOcr4(v))).toEqual([
       'The unit has 12 records, 0 OCR done — this run OCRs 12 records not yet OCR\'d',
       'The unit has 12 records, 0 OCR done — this run OCRs 12 records.',
       'The unit has 20 records, 15 OCR done (2 unfinished) — this run OCRs 3 records not yet OCR\'d + 2 records to re-OCR + 1 selected records to re-OCR (skipping 4 already-done records — Form 1)',
