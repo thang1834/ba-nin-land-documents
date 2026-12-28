@@ -35,7 +35,7 @@ import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen } from './nhan-kiem-lo'
 import { cauDaChup, KHOA_CHUA_CO_TRIPOD, nhanTripod, phimTripod } from './tripod'
 import {
   cauChuyen, cauThuHoi, CHO, danhSachHien, dauHoSo, demNhom, type DsTt, goiYMa, type HoSoTt, hoSoBen, type KiemTt, hoSoThieuMaKe, type KetQuaChuyen, khoaAnh,
-  maHien, nhanKetQua, nhanNgay, nhanPhuHoSo, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, trangChoKhung, trangLa,
+  maHien, nhanKetQua, nhanNgay, nhanPhuHoSo, nhanThieuTrang, nhomHoSo, type NhomHs, phimTiepNhan, TEN_NHOM, trangChoKhung, trangLa,
 } from './trung-tam'
 import { TRE_NAP_CHAM_MS, TRE_TIM_MS } from '../../thoi-gian'
 
@@ -672,7 +672,7 @@ const nhanTrang = computed(() => {
           <p v-else-if="ct" class="font-mono text-2xl">{{ ct.ma }}</p>
           <span class="ml-auto" />
           <template v-if="ct">
-            <UBadge v-if="ct.thieu" :label="ct.thieu" color="warning" variant="subtle" size="sm" />
+            <UBadge v-if="ct.thieu" :label="nhanThieuTrang(ct.thieu)" color="warning" variant="subtle" size="sm" />
             <template v-if="chuaChuyen">
               <USeparator orientation="vertical" class="mx-1 h-5" />
               <UTooltip :text="ct.xoa_duoc === false ? CAU_KHONG_XOA : chu('tn.huy_ho_so')">

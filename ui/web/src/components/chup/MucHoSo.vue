@@ -22,7 +22,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { DONG_CHO_3 } from '../../gioi-han'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
-import { type DsTt, duongAnhTrang, type HoSoTt, maHien, type TrangTt } from '../tiep_nhan/trung-tam'
+import { type DsTt, duongAnhTrang, type HoSoTt, maHien, nhanThieuTrang, type TrangTt } from '../tiep_nhan/trung-tam'
 import { nhanCanhBaoTrang, nhanLyDoKiemMa } from '../tiep_nhan/nhan-kiem-lo'
 import { anhDeGui } from './cat_anh/gui_anh'
 import { cauDangGui, dongHoSo, khoaAnh, KHOA_THON_CHUP, nhanTrangThaiHoSo, trangNhom } from './chup'
@@ -446,7 +446,7 @@ onBeforeUnmount(() => {
         <span class="min-w-0 flex-1">
           <b class="block truncate">{{ k.ma || chu('chup.chua_co_ma') }}</b>
           <span class="block truncate text-xs text-[var(--ui-text-muted)]">{{ dongKhac(k) }}</span>
-          <span v-if="xem === 'bo_sung' && k.thieu" class="block text-xs text-[var(--ui-warning)]">{{ k.thieu }}</span>
+          <span v-if="xem === 'bo_sung' && k.thieu" class="block text-xs text-[var(--ui-warning)]">{{ nhanThieuTrang(k.thieu) }}</span>
         </span>
       </UButton>
     </template>
@@ -474,7 +474,7 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="!hs.ma && hs.ma_goi_y && !suaMa" class="mt-1 text-xs text-[var(--ui-text-muted)]">{{ chu('chup.may_doc_duoc', { ma: hs.ma_goi_y }) }}</p>
         <p v-if="hs.can_kiem && hs.ly_do_kiem" class="mt-1 text-xs text-[var(--ui-warning)]">{{ nhanLyDoKiemMa(hs.ly_do_kiem) }}</p>
-        <p v-if="hs.thieu" class="mt-1 text-xs text-[var(--ui-warning)]">{{ hs.thieu }}</p>
+        <p v-if="hs.thieu" class="mt-1 text-xs text-[var(--ui-warning)]">{{ nhanThieuTrang(hs.thieu) }}</p>
       </UCard>
 
       <UCard v-for="n in NHOM" :key="n.loai" :ui="{ body: 'p-3 sm:p-3' }">

@@ -13,6 +13,7 @@ import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/component
 import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanCanhBaoAnhThe, nhanTrangThaiHoSo } from '../src/components/chup/chup'
+import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
@@ -1179,7 +1180,21 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(moTaNhatKy({ ...dong, hanh_dong: 'dang_nhap' }, { hanh_dong: { dang_nhap: 'Đăng nhập' }, doi_tuong: {} }))
       .toBe('Sign in')
   })
-  it('nhãn loại đối tượng Nhật ký quản trị máy chủ dựng theo ngôn ngữ (#1046 đợt 103)', () => {
+  
+  it('nhãn thiếu trang hồ sơ tiếp nhận máy chủ dựng theo ngôn ngữ (#1046 đợt 102)', () => {
+    datNgonNgu('vi')
+    const thieu = ['thiếu GCN', 'GCN mới 1 trang', 'thiếu GT', 'GT lẻ mặt', 'thiếu GCN · thiếu GT', 'GCN mới 1 trang · GT lẻ mặt']
+    expect(thieu.map(nhanThieuTrang)).toEqual(thieu)
+    expect(nhanThieuTrang('thiếu giấy mới')).toBe('thiếu giấy mới')
+    expect(nhanThieuTrang('thiếu GCN · thiếu giấy mới')).toBe('thiếu GCN · thiếu giấy mới')
+    datNgonNgu('en')
+    expect(thieu.map(nhanThieuTrang)).toEqual(['missing GCN', 'GCN only 1 page', 'missing GT', 'GT odd sides',
+      'missing GCN · missing GT', 'GCN only 1 page · GT odd sides'])
+    expect(nhanThieuTrang('thiếu giấy mới')).toBe('thiếu giấy mới')
+    expect(nhanThieuTrang('thiếu GCN · thiếu giấy mới')).toBe('missing GCN · thiếu giấy mới')
+  })
+    it('nhãn loại đối tượng Nhật ký quản trị máy chủ dựng theo ngôn ngữ (#1046 đợt 103)', () => {
+   
     const ma = ['ra_soat_dong', 'ra_soat_bang', 'ho_so_phien', 'phien_ocr', 'don_dkdd', 'tn_ho_so', 'ho_so_quet',
       'theo_doi_thua', 'theo_doi', 'quy_chu', 'doi_chieu_chu', 'ban_do', 'bao_cao', 'bao_cao_ngay', 'ban_giao',
       'da_lam', 'tien_do_moc', 'tep_dia_ban', 'viec', 'nguoi_dung', 'thiet_bi', 'quyen_dia_ban', 'ma_ghep',
