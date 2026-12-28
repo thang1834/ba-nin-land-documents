@@ -1,0 +1,1 @@
+- Tên tiếng Anh đợt 163 (#1045, 28/12/2026): đổi tham số/biến nội bộ `ui/core/go_phien.py` (`ma/td/dd/phien_them/xem_bang/ghi_chu/hen_so` → `code/batch/locality/extra_sessions/check_tables/note/schedule_tracker`, biến `cfg/b4/out/hs` → `config/step4/removed/profile`); giữ tên công khai, khóa dict/JSON và hành vi.

@@ -5,6 +5,7 @@
 // thành khối riêng `ngoai`.
 import type { Cot } from '../chung/bang'
 import { chu as chuNN, dinhDangSo, ngonNgu, type KhoaChu } from '../../ngon-ngu'
+import { nhanCanhBaoBanGiao } from './nhan-tien-do'
 
 export interface Dong {
   ma: string; nhan: string; tong: number; thu_gcn: number; hoan_gcn: number; thu_don: number; hoan_don: number
@@ -228,7 +229,8 @@ export function conLai(d: Dong, f: Form): number | null {
   return d.ma === MA_NGOAI ? null : d.tong - soGiao(d, f, 0) - soGiao(d, f, 1)
 }
 
-// Câu kết quả/lỗi Báo cáo ngày máy chủ trả (routers/tien_do_bao_cao_ngay tao-file / cap-nhat / nhap-tay / trang-thai — #1046 đợt 86, 90):
+// Câu kết quả/lỗi/cảnh báo Báo cáo ngày máy chủ trả (routers/tien_do_bao_cao_ngay tao-file / cap-nhat / nhap-tay / trang-thai,
+// tom_tat.canh_bao của scripts/bao_cao_ngay — #1046 đợt 86, 90, 92):
 // tên thôn/danh sách giữ nguyên, số định dạng theo ngôn ngữ; câu lạ/mới hiện nguyên văn.
 const chuThonBaoCao = (v: string): string =>
   v === 'TDP' ? chuNN('bcn.chu_tdp') : v === 'thôn / TDP' ? chuNN('bcn.chu_thon_tdp') : chuNN('bcn.chu_thon')
@@ -245,5 +247,19 @@ export function nhanCauBaoCaoNgay(v: string | null | undefined): string {
   if (m) return chuNN('bcn.loi_file_hong', { loi: m[1]! })
   if (v === 'Không đọc được thông tin lần cập nhật gần nhất — bấm **▶ Cập nhật hôm nay** để ghi lại.')
     return chuNN('bcn.loi_tom_tat')
+  m = v.match(/^sheet "(.+)" trùng thôn \/ TDP với sheet "(.+)" — bỏ qua$/)
+  if (m) return chuNN('bcn.cb_sheet_trung', { ten: m[1]!, truoc: m[2]! })
+  m = v.match(/^thôn "(.+)" chưa có sheet trong file báo cáo — đổi tên file để chương trình tạo lại theo mẫu \(số nhập tay phải nhập lại\)$/)
+  if (m) return chuNN('bcn.cb_thon_chua_sheet', { thon: m[1]! })
+  m = v.match(/^(\d+) thửa ở tờ chưa gán thôn \((.+)\) không tính cho thôn nào — (.+)$/)
+  if (m) {
+    const cau = nhanCauKhaiTo(m[3]!)
+    if (cau) return chuNN('bcn.cb_to_chua_gan', { so: dinhDangSo(Number(m[1])), ds: m[2]!, cau })
+    return v
+  }
+  m = v.match(/^(\d+) thửa trên hồ sơ đã thu không xác định được thôn \(tờ chưa gán thôn, phiên OCR không mang tên thôn\) — không tính vào báo cáo$/)
+  if (m) return chuNN('bcn.cb_khong_thon', { so: dinhDangSo(Number(m[1])) })
+  m = v.match(/^(.+) — cột Đã bàn giao VPĐK lượt này không tự đếm$/)
+  if (m) return chuNN('bcn.cb_khong_tu_dem', { loi: nhanCanhBaoBanGiao(m[1]!) })
   return v
 }
