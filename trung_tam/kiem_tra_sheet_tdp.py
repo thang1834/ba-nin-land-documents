@@ -47,6 +47,9 @@ GIAI_THICH = {
                   'Bổ sung cột theo tiêu đề dòng 2 đúng khuôn TDP.'),
     'ma_trung': ('Mã tờ-thửa trùng nhau trong cùng một sheet.',
                  'Xóa hoặc sửa mã trùng, mỗi thửa chỉ xuất hiện một lần trong sheet.'),
+    'dong_ma_hong': ('Dòng có một nửa mã tờ-thửa nhưng nửa còn lại trống/không phải số nguyên — '
+                      'thửa sẽ bị bỏ lặng lẽ khi import.',
+                      'Điền đủ Số tờ bản đồ + Số thứ tự thửa đất dạng số nguyên, hoặc xóa dòng nếu không phải thửa.'),
     'ma_trung_giua_sheet_nguon': ('Mã tờ-thửa xuất hiện ở nhiều sheet nguồn khác nhau.',
                                   'Giữ mã thửa ở đúng một sheet nguồn, xóa khỏi các sheet còn lại.'),
     'thieu_o_chi_tiet': ('Có thửa ở sheet nguồn nhưng thiếu ở Chi tiết.',
@@ -130,20 +133,27 @@ def _column_index(ws):
 
 
 def _read_sheet(ws):
-    """(cot, {mã: {khóa: ô}}, [mã trùng]) — dòng dữ liệu là dòng có đủ tờ + thửa 2 cấp dạng số nguyên."""
+    """(cot, {mã: {khóa: ô}}, [mã trùng], [dòng mã hỏng]) — dòng dữ liệu đủ tờ + thửa 2 cấp số nguyên.
+
+    Dòng ngăn mục (cả tờ lẫn thửa trống) bỏ qua; dòng chỉ có một nửa mã hoặc mã không phải số nguyên
+    là lỗi chặn: import sẽ bỏ lặng lẽ thửa đó mà tổng vẫn có thể khớp do bù trừ.
+    """
     columns = _column_index(ws)
-    rows, duplicates = {}, []
+    rows, duplicates, bad_rows = {}, [], []
     if 'to_2' not in columns or 'thua_2' not in columns:
-        return columns, rows, duplicates
+        return columns, rows, duplicates, bad_rows
     for row in ws.iter_rows(min_row=3):
-        code = _parcel_code(row[columns['to_2']].value, row[columns['thua_2']].value)
+        sheet_value, parcel_value = row[columns['to_2']].value, row[columns['thua_2']].value
+        code = _parcel_code(sheet_value, parcel_value)
         if not code:
+            if chuan(sheet_value) or chuan(parcel_value):
+                bad_rows.append(row[columns['to_2']].row)
             continue
         if code in rows:
             duplicates.append(code)
             continue
         rows[code] = {key: row[i] for key, i in columns.items()}
-    return columns, rows, duplicates
+    return columns, rows, duplicates, bad_rows
 
 
 def _listed(codes):
@@ -159,7 +169,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     + `goi_y` (tiếng Việt) và `con_lai` (số mã chưa liệt kê khi vượt giới hạn 100 mã mỗi mục).
 
     `expected_total`: tổng thửa kỳ vọng ở sheet nguồn; `expected_per_sheet`: {tờ 2 cấp: số thửa kỳ vọng}.
-    Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, mã trùng, Chi tiết ↔ nguồn lệch tập thửa hay
+    Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, mã trùng, dòng mã tờ-thửa hỏng một nửa, Chi tiết ↔ nguồn lệch tập thửa hay
     lệch giá trị cột tĩnh, ô lookup Chi tiết gõ trực tiếp, trạng thái/in lại ngoài danh mục, Danh mục
     thiếu giá trị, diện tích không phải số dương, tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
     Cảnh báo (không chặn): TDP chưa ánh xạ Drive, chủ trống, Mã GCN trống, autoFilter kéo quá dòng dữ liệu,
@@ -178,13 +188,16 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     for name in (*SOURCE_SHEETS, 'Chi tiết'):
         if name not in wb.sheetnames:
             continue
-        columns, rows, duplicates = _read_sheet(wb[name])
+        columns, rows, duplicates, bad_rows = _read_sheet(wb[name])
         missing_columns = [COLUMN_NAMES.get(key, key) for key in (*HEADER_KEYS.values(), 'to_2', 'thua_2', 'to_3', 'thua_3')
                      if key not in columns and not (key == 'tdp_cu' and name in SOURCE_SHEETS)]
         if missing_columns:
             errors.append({'loai': 'thieu_cot', 'sheet': name, 'cot': missing_columns})
         if duplicates:
             errors.append({'loai': 'ma_trung', 'sheet': name, 'so': len(duplicates), 'ma': _listed(duplicates)})
+        if bad_rows:
+            errors.append({'loai': 'dong_ma_hong', 'sheet': name, 'so': len(bad_rows),
+                           'dong': bad_rows[:LIST_LIMIT]})
         if name == 'Chi tiết':
             detail = rows
         else:
