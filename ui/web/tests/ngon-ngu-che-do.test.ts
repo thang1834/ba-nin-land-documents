@@ -22,7 +22,7 @@ import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from 
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
-import { nhanCauDayDrive, nhanCauHangLoat, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
+import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
 import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
@@ -935,6 +935,20 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Restored 4,493 cells of 12 rows, re-added 2 rows; 3 cells were edited since, kept as is; 1 rows skipped (row gone, or row code already exists); 4 rows added by that turn were left in place.',
       'Re-added 2 rows.', 'No cells to restore; 3 cells were edited since, kept as is.'])
     expect(nhanThongBaoRaSoat('câu mới')).toBe('câu mới')
+  })
+
+  it('câu kết quả lưu thẻ thửa/đồng bộ tự động theo ngôn ngữ (#1046 đợt 88)', () => {
+    const tt = ['Đã lưu thửa 262_215', 'Đã lưu trạng thái đơn thửa 262_215',
+      'Kéo 4493 thửa từ sheet về, đẩy 12 ô lên sheet.',
+      'Kéo 3 thửa từ sheet về, đẩy 4493 ô lên sheet, 2 ô xung đột giữ giá trị trên web.']
+    expect(tt.map(nhanCauTheThua)).toEqual(tt.map(x => x.replace('4493', '4.493')))
+    expect(nhanCauTheThua('câu mới')).toBe('câu mới')
+    expect(nhanCauTheThua(null)).toBe('')
+    datNgonNgu('en')
+    expect(tt.map(nhanCauTheThua)).toEqual(['Saved parcel 262_215', 'Saved application status of parcel 262_215',
+      'Pulled 4,493 parcels from the sheet, pushed 12 cells to the sheet.',
+      'Pulled 3 parcels from the sheet, pushed 4,493 cells to the sheet, 2 conflicting cells kept the web value.'])
+    expect(nhanCauTheThua('câu mới')).toBe('câu mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
