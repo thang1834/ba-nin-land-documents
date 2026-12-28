@@ -9,7 +9,7 @@ import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
 import { nhanThongBaoViec } from './nhan-viec'
-import { nhanLyDoRouter } from './nhan-may-tho'
+import { nhanLoiBuoc1, nhanLyDoRouter } from './nhan-may-tho'
 
 export { nhanThongBaoViec } from './nhan-viec'
 import { SO_SHA_MOI_LO, SO_VIEC_GAN_NHAT, SO_VIEC_MAY_THO_TAI } from '../../gioi-han'
@@ -404,7 +404,7 @@ export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
   const giay = typeof kq.giay === 'number' ? chu('b1.sau', { tg: thoiGian(kq.giay) }) : ''
   const may = kq.may ? chu('b1.tren_may', { may: String(kq.may) }) : ''
   const pl = kq.phan_loai as { so_thua?: number; tdp?: string; loi?: string } | undefined
-  if (pl?.loi) Object.assign(out, { phanLoai: pl.loi, phanLoaiLoi: true })
+  if (pl?.loi) Object.assign(out, { phanLoai: nhanLoiBuoc1(pl.loi), phanLoaiLoi: true })
   else if (typeof pl?.so_thua === 'number') {
     out.phanLoai = chu('b1.phan_loai_cap_nhat', { so: dinhDangSo(pl.so_thua),
       tdp: pl.tdp ? chu('b1.cua_tdp', { tdp: pl.tdp }) : '' })
