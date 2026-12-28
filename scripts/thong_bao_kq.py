@@ -154,7 +154,7 @@ def loai_dat_buoc_1():
     try:
         _core()
         from core import ban_do as BD, paths
-        step1 = BD.load_step1_by_tdp([(tdp, BD.step1_path(ds[0])) for tdp, ds in paths.list_tdp(ca_chua_gan=True).items()])
+        step1 = BD.load_step1_by_tdp([(tdp, BD.step1_path(ds[0])) for tdp, ds in paths.list_tdp(include_unassigned=True).items()])
     except Exception:  # noqa: BLE001 — thiếu / hỏng file Bước 1 chỉ làm mất phần điền thêm, không làm hỏng thông báo
         return lambda sheet, parcel: ''
 

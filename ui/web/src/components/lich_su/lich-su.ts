@@ -2,6 +2,7 @@
 // (gộp trang, lọc, chữ hiển thị) cùng dấu "ô đã sửa" của trang Rà soát OCR.
 import { trungTam } from '../../api/trung-tam'
 import { chu, type KhoaChu } from '../../ngon-ngu'
+import { nhanInLai, nhanTrangThaiDon } from '../chung/ban-do/nhan-trang-thai'
 import { nhanTenCotRs } from '../ra_soat_ocr/ra-soat'
 import { KHOA_NGUON } from './nhan-nguon'
 
@@ -91,7 +92,10 @@ function tenTruongDonLs(cot: string): string {
   const ra: string[] = []
   for (const p of duong) {
     if (p === 'du_lieu' || p === 'parcel') continue
-    if (/^\d+$/.test(p)) ra[ra.length - 1] = ra.length ? `${ra[ra.length - 1]} ${p}` : chu('ls.muc_n', { n: p })
+    if (/^\d+$/.test(p)) {
+      if (ra.length) ra[ra.length - 1] = `${ra[ra.length - 1]} ${p}`
+      else ra.push(chu('ls.muc_n', { n: p }))
+    }
     else ra.push(KHOA_TRUONG_DON_LS[p] ? chu(KHOA_TRUONG_DON_LS[p]!) : p)
   }
   const ten = ra.join(' · ')
@@ -104,6 +108,43 @@ export function tenO(o: Pick<OLs, 'cot' | 'ten'>): string {
   if (KHOA_TEN_O_LS[o.cot]) return chu(KHOA_TEN_O_LS[o.cot]!)
   if (o.cot.startsWith('form.')) return tenTruongDonLs(o.cot) || o.ten
   return KHOA_COT_SO_LS[o.ten] ? chu(KHOA_COT_SO_LS[o.ten]!) : o.ten
+}
+
+/** Khóa giá trị ô Lịch sử máy chủ dựng theo cột + giá trị tiếng Việt (lich_su_doc.py APPLICATION_VALUE_LABELS/_text +
+ *  DROPDOWNS của 2_gcn_tracker + trạng thái rà soát/quy chủ — #1046 đợt 109); nhãn trùng khóa sẵn có thì dùng lại. */
+const KHOA_GT_THEO_COT: Record<string, Record<string, KhoaChu>> = {
+  trang_thai: { 'Đã lưu': 'nd.da_luu', 'Đã chuyển vào OCR': 'ls.gt_da_chuyen', 'Đã hủy': 'chup.tt_huy',
+    'Chưa kiểm': 'rsfd.tt_chua', 'Đã kiểm': 'rsfd.tt_da', 'Loại bỏ': 'rsfd.tt_loai' },
+  nguon: { 'Máy tính': 'ls.gt_may_tinh', 'Điện thoại': 'nd.dien_thoai' },
+  mau: { 'Đất ở': 'ndt.dat_o', 'Nông nghiệp 1 thửa': 'ls.gt_mau_nn1', 'Nông nghiệp nhiều thửa': 'ls.gt_mau_nnn' },
+  template: { 'Đất ở': 'ndt.dat_o', 'Nông nghiệp 1 thửa': 'ls.gt_mau_nn1', 'Nông nghiệp nhiều thửa': 'ls.gt_mau_nnn' },
+  gioi_tinh: { Nam: 'rsfd.nam', 'Nữ': 'rsfd.nu' },
+  'Xác minh chủ': { 'Chưa xác minh': 'ls.gt_chua_xac_minh', 'Đã xác minh': 'tt.phan_loai_da_xac_minh' },
+  'Chủ sử dụng xác minh': { 'Chưa xác minh': 'ls.gt_chua_xac_minh', 'Đã xác minh': 'tt.phan_loai_da_xac_minh' },
+  'Tình trạng cấp GCN': { 'Chưa xác minh': 'ls.gt_chua_xac_minh', 'Đã cấp': 'ls.gt_da_cap', 'Chưa cấp': 'ls.gt_chua_cap' },
+  'Tình trạng giấy': { 'Chưa rõ': 'ls.gt_chua_ro', 'Còn giữ': 'ls.gt_con_giu', 'Báo mất': 'ls.gt_bao_mat', 'Hư hỏng': 'ls.gt_hu_hong' },
+  'Đã thu CCCD': { 'Chưa': 'ls.gt_chua', 'Đã thu CCCD': 'ls.gt_da_thu_cccd' },
+  'Đã thu GCN': { 'Chưa': 'ls.gt_chua', 'Đã thu GCN': 'td.cot_da_thu_gcn', 'Không áp dụng': 'ls.gt_khong_ap_dung' },
+}
+/** Giá trị cũ/mới của một ô Lịch sử theo ngôn ngữ đang chọn: chỉ khớp mẫu đã biết theo đúng cột (trạng thái đơn/rà soát,
+ *  nơi làm, mẫu đơn, giới tính, ô chọn sổ theo dõi, trạng thái đơn/In lại của quy chủ, tệp đơn Có/Đã thay, ô form
+ *  đúng/sai Có/Không); giá trị người dùng nhập và giá trị lạ giữ nguyên văn. */
+export function nhanGiaTriO(o: Pick<OLs, 'cot'>, v: string): string {
+  if (!v) return v
+  if (o.cot === 'Trạng thái đơn') return nhanTrangThaiDon(v)
+  if (o.cot === 'In lại') return nhanInLai(v)
+  if (/^tep_\w+_id$/.test(o.cot)) {
+    if (v === 'Có') return chu('ls.gt_co')
+    if (v === 'Đã thay') return chu('ls.gt_da_thay')
+    return v
+  }
+  const khoa = KHOA_GT_THEO_COT[o.cot]?.[v] ?? KHOA_GT_THEO_COT[o.cot.split('.').at(-1)!]?.[v]
+  if (khoa) return chu(khoa)
+  if (o.cot.startsWith('form.')) {
+    if (v === 'Có') return chu('ls.gt_co')
+    if (v === 'Không') return chu('ls.gt_khong')
+  }
+  return v
 }
 
 /** Nối trang sau vào các lượt đang có: lượt bị cắt giữa hai trang (cùng mã) gộp lại. */

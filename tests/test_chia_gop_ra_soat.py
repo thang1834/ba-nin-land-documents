@@ -41,7 +41,7 @@ def phien(dia_ban_tam):
 
 
 def _chia(td, giao=(('A', ['HS1', 'HS2']), ('B', ['HS3']))):
-    return cg.split_session(td, td['RA_SOAT'], 'dot1', list(giao), 'data/t/p/dot/dot1', luc=datetime(2026, 11, 13, 9, 0, 0))
+    return cg.split_session(td, td['RA_SOAT'], 'dot1', list(giao), 'data/t/p/dot/dot1', moment=datetime(2026, 11, 13, 9, 0, 0))
 
 
 def _bang_cua(td, kq, ten, tmp_path):
@@ -330,10 +330,10 @@ def test_ung_vien_goc_va_duong_goc(phien, tmp_path):
 
 def test_danh_dau_da_gop_va_nhat_ky(phien):
     kq = _chia(phien)
-    cg.mark_merged(phien, {(kq['id'], 'B'), ('khong_co', 'A')}, luc=datetime(2026, 11, 14, 8, 30))
+    cg.mark_merged(phien, {(kq['id'], 'B'), ('khong_co', 'A')}, moment=datetime(2026, 11, 14, 8, 30))
     ng = {n['ten']: n['gop'] for n in cg.list_splits(phien)[0]['nguoi']}
     assert ng == {'A': None, 'B': '2026-11-14T08:30:00'}
-    f = cg.write_merge_log(phien, {'o': [{'id': 'HS1#1', 'moi': date(2020, 1, 2)}]}, luc=datetime(2026, 11, 14, 8, 30))
+    f = cg.write_merge_log(phien, {'o': [{'id': 'HS1#1', 'moi': date(2020, 1, 2)}]}, moment=datetime(2026, 11, 14, 8, 30))
     assert f.parent == phien['LOG'] / 'gop_ra_soat'
     d = json.loads(f.read_text(encoding='utf-8'))
     assert d['luc'] == '2026-11-14T08:30:00' and d['o'][0]['moi'] == '02/01/2020'
