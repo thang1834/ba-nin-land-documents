@@ -701,7 +701,7 @@ def test_danh_sach_quy_chu():
     gd1['81_3'] = {**gd1['81_2'], 'Mã tờ-thửa': '81_3', 'Số thứ tự thửa đất': '3', 'Sheet nguồn': 'Đất khác'}
     gd1['81_4'] = {**gd1['81_3'], 'Mã tờ-thửa': '81_4', 'Số thứ tự thửa đất': '4', 'Thông tin chủ': 'Có tên'}
     gd1['81_3']['Tên chủ'] = 'Bà B'
-    ds = BD.owner_assignment_list(gd1, _cap_nhat(), tu_ban_do={'81_3'})
+    ds = BD.owner_assignment_list(gd1, _cap_nhat(), map_edited={'81_3'})
     assert [(r['Mã tờ-thửa'], r['Đã quy chủ'], r['Chủ xác minh']) for r in ds] == [('81_2', False, ''), ('81_3', True, 'Bà B')]
     assert ds[0]['Sheet'] == 'NN - Chưa có chủ' and ds[0]['Tờ'] == '81' and ds[0]['Thửa'] == '2'
 
@@ -850,14 +850,14 @@ def test_bo_ban_do_tao_doi_xoa(dia_ban_tam):
     assert ma3 == 'sau_quy_hoach_2' and cfg['chinh'] == 'truoc_quy_hoach'
     BD.delete_set('sau_quy_hoach_2')
     assert BD.set_main_set('sau_quy_hoach')['chinh'] == 'sau_quy_hoach' and BD.main_set() == 'sau_quy_hoach'
-    assert BD.update_set('sau_quy_hoach', ten='Sau quy hoạch')['bo']['sau_quy_hoach']['ten'] == 'Sau quy hoạch'
+    assert BD.update_set('sau_quy_hoach', name='Sau quy hoạch')['bo']['sau_quy_hoach']['ten'] == 'Sau quy hoạch'
     with pytest.raises(ValueError):
-        BD.update_set('sau_quy_hoach', mau='#fff;position:fixed')
+        BD.update_set('sau_quy_hoach', color='#fff;position:fixed')
     with pytest.raises(ValueError):
         BD.delete_set('sau_quy_hoach')                       # đang là bộ chính, còn bộ khác
     (tm['JSON'] / '81.json').write_text('{"to": 81}')
     assert BD.load_sheet(81, 'truoc_quy_hoach') == {'to': 81}
-    assert BD.delete_sheet(81, ma_bo='truoc_quy_hoach') == 1
+    assert BD.delete_sheet(81, set_code='truoc_quy_hoach') == 1
     cfg = BD.delete_set('truoc_quy_hoach')
     assert list(cfg['bo']) == ['sau_quy_hoach'] and not tm['JSON'].exists()
     cfg = BD.delete_set('sau_quy_hoach')                      # bộ cuối cùng xóa được
@@ -890,7 +890,7 @@ def test_ghep_hai_bo():
     assert du[3]['cach'] == 'vi_tri' and du[3]['so_thua'] == 9 and du[3]['khac'] == ['chủ "B" → "A"']
     assert du[4] is None
     assert [t['so_thua'] for t in con] == [4, 8]
-    fc = BD.geojson(BD.merge_parcels({'to': 5, 'thua': chinh}, {}), bo='sau_quy_hoach')
+    fc = BD.geojson(BD.merge_parcels({'to': 5, 'thua': chinh}, {}), set_code='sau_quy_hoach')
     assert fc['features'][1]['properties']['bo'] == 'sau_quy_hoach' and fc['features'][1]['properties']['khac'] == 'loại đất ODT → CLN'
     assert fc['features'][4]['properties']['doi_ung'] is None
 
@@ -977,8 +977,8 @@ def test_doi_bo_ghi_xa_cu(dia_ban_tam):
     from core import ban_do as BD
     BD.create_set('Bắc Giả')
     assert 'xa_cu' not in BD.map_sets()['bo']['bac_gia']
-    assert BD.update_set('bac_gia', xa_cu='')['bo']['bac_gia']['xa_cu'] == ''
-    assert BD.update_set('bac_gia', xa_cu='Nam Giả')['bo']['bac_gia']['xa_cu'] == 'Nam Giả'
-    assert BD.update_set('bac_gia', ten='Bộ khác')['bo']['bac_gia'] == {**BD.map_sets()['bo']['bac_gia'], 'ten': 'Bộ khác', 'xa_cu': 'Nam Giả'}
+    assert BD.update_set('bac_gia', old_commune='')['bo']['bac_gia']['xa_cu'] == ''
+    assert BD.update_set('bac_gia', old_commune='Nam Giả')['bo']['bac_gia']['xa_cu'] == 'Nam Giả'
+    assert BD.update_set('bac_gia', name='Bộ khác')['bo']['bac_gia'] == {**BD.map_sets()['bo']['bac_gia'], 'ten': 'Bộ khác', 'xa_cu': 'Nam Giả'}
     BD.create_set('Thêm')                                    # lần ghi sau không làm rơi xa_cu
     assert BD.map_sets()['bo']['bac_gia']['xa_cu'] == 'Nam Giả'

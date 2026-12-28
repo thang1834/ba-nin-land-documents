@@ -238,7 +238,7 @@ def test_ban_do_cap_nhat_tdp_bo_nfd(tmp_path, dia_ban_tam):
     assert cfg['bo'][ma]['ten'] == 'Sau quy hoạch'
     with pytest.raises(ValueError):
         BD.create_set(nfd('SAU QUY HOẠCH'))
-    assert BD.update_set(ma, ten=nfd(' Sau quy  hoạch 2026 '))['bo'][ma]['ten'] == 'Sau quy hoạch 2026'
+    assert BD.update_set(ma, name=nfd(' Sau quy  hoạch 2026 '))['bo'][ma]['ten'] == 'Sau quy hoạch 2026'
     assert BD._differs({'chu': nfd('Phạm Văn Sắc'), 'ma_loai_dat': 'ODT', 'dien_tich_tinh': 10.0},
                          {'chu': 'PHẠM VĂN  SẮC', 'ma_loai_dat': 'ODT', 'dien_tich_tinh': 10.0}) == []
     assert BD._differs({'chu': 'A', 'ma_loai_dat': 'ODT'}, {'chu': 'B', 'ma_loai_dat': 'ODT'}) == ['chủ "B" → "A"']
