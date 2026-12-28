@@ -3,7 +3,7 @@
 Walter chốt 14/12/2026: chuyển dần tên biến, hàm và comment sang tiếng
 Anh chuyên nghiệp. Quy ước này bắt đầu ở giai đoạn 1 (mã mới + công cụ
 kiểm tra tên mới), sau đó đổi tên mã hiện có theo từng đợt nhỏ: **đã tới
-đợt 166 ngày 28/12/2026** (#1045). Phạm vi còn lại gồm biến cục bộ/tham
+đợt 167 ngày 28/12/2026** (#1045). Phạm vi còn lại gồm biến cục bộ/tham
 số ở một số module (ví dụ `cccd.py`), `scripts/` còn lại,
 `trung_tam/routers/` và `ui/core/` còn lại. Đổi tên chạm parity
 Python/Rust, golden `sinh.json`, khóa API/JSON và tên cột CSDL nên vẫn
