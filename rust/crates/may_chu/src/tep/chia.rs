@@ -41,7 +41,7 @@ use crate::xac_thuc::kiem_quyen;
 pub(crate) const LOAI_VE: &str = "zip_chia";
 const CAU_VE_HET_HAN: &str = "Liên kết tải này đã hết hạn (dùng được 12 giờ) — mở lại trang, bấm Tải ZIP để lấy liên kết mới.";
 const CAU_VE_TU_CHOI: &str = "Liên kết tải này không còn dùng được (tài khoản bị khóa hoặc không còn quyền sửa) — bấm Tải ZIP lại.";
-/// ui/core/chia_gop_ra_soat.THU_MUC / TEP_GOC / TEP_CHIA
+/// ui/core/chia_gop_ra_soat.SPLIT_DIR / BASE_FILE / SPLIT_FILE
 const THU_MUC: &str = "chia";
 const TEP_GOC: &str = "goc.xlsx";
 const TEP_CHIA: &str = "chia.json";

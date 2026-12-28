@@ -50,7 +50,7 @@ def loi():
 def thu_muc(ocr_session, split_id=''):
     """Đường dẫn trong cây tệp của địa bàn: dot/<phiên>/chia/[<mã lần chia>/]."""
     cg, _, _ = loi()
-    return f'dot/{ocr_session.ma}/{cg.THU_MUC}/' + (f'{split_id}/' if split_id else '')
+    return f'dot/{ocr_session.ma}/{cg.SPLIT_DIR}/' + (f'{split_id}/' if split_id else '')
 
 
 def _bay_gio():
@@ -69,7 +69,7 @@ def _store_content(store, name, content):
 def _as_xlsx(store, sha256, temp_dir):
     """Tệp trong kho (tên là sha256, không đuôi) → bản chép `goc.xlsx` trong thư mục tạm: openpyxl chỉ mở file có đuôi .xlsx."""
     cg, _, _ = loi()
-    destination = Path(temp_dir) / cg.TEP_GOC
+    destination = Path(temp_dir) / cg.BASE_FILE
     shutil.copyfile(store.mo(sha256), destination)
     return destination
 
@@ -81,23 +81,23 @@ def cac_lan_chia(session, store, ocr_session):
     files = LOCALITY_FILES.doc(session, ocr_session.dia_ban_id, thu_muc(ocr_session))
     splits = []
     for path in sorted(files, reverse=True):
-        if not path.endswith('/' + cg.TEP_CHIA):
+        if not path.endswith('/' + cg.SPLIT_FILE):
             continue
         try:
             split = json.loads(store.mo(files[path]['sha256']).read_text(encoding='utf-8'))
         except Exception:                                  # noqa: BLE001 — tệp không còn trong kho / JSON hỏng: bỏ lần chia đó
             continue
-        original = files.get(path[:-len(cg.TEP_CHIA)] + cg.TEP_GOC)
+        original = files.get(path[:-len(cg.SPLIT_FILE)] + cg.BASE_FILE)
         splits.append({**split, '_goc': original['sha256'] if original else None})
     return splits
 
 
 def chia(session, store, actor, ocr_session, table, assignments):
     """Chia bảng `bang` của phiên thành các phần. giao: [(tên phần, [mã hồ sơ])] → nội dung chia.json. Giao sai → ValueError (câu cho
-    người dùng, của cg._kiem_giao)."""
+    người dùng, của cg._validate_assignments)."""
     cg, _, _ = loi()
     records = REVIEW.doc_bang(session, ocr_session.id, table)
-    parts = cg._kiem_giao(assignments, {record.ma_ho_so for record in records})
+    parts = cg._validate_assignments(assignments, {record.ma_ho_so for record in records})
     now = _bay_gio()
     existing_ids = {split['id'] for split in cac_lan_chia(session, store, ocr_session)}
     split_id, suffix = now.strftime('%Y%m%d_%H%M%S'), 1
@@ -105,7 +105,7 @@ def chia(session, store, actor, ocr_session, table, assignments):
         suffix += 1
         split_id = f'{now:%Y%m%d_%H%M%S}_{suffix}'
     with tempfile.TemporaryDirectory(prefix='banin_chia_') as temp_dir:
-        original_path = Path(temp_dir) / cg.TEP_GOC
+        original_path = Path(temp_dir) / cg.BASE_FILE
         bo_chay.ghi_bang(session, ocr_session, table, original_path,
                          bo_chay.may_doc_cua_bang(session, ocr_session, records), records)
         original_sha, original_size, _ = store.nhap(original_path)
@@ -118,12 +118,12 @@ def chia(session, store, actor, ocr_session, table, assignments):
               for name, file_name, codes in parts]
     result = {'id': split_id, 'phien': ocr_session.ma, 'luc': now.isoformat(timespec='seconds'),
               'bang': table, 'nguoi': people}
-    split_sha, split_size = _store_content(store, cg.TEP_CHIA,
+    split_sha, split_size = _store_content(store, cg.SPLIT_FILE,
                                            json.dumps(result, ensure_ascii=False, indent=1).encode('utf-8'))
     directory = thu_muc(ocr_session, split_id)
     LOCALITY_FILES.ghi(session, ocr_session.dia_ban_id,
-                       [(directory + cg.TEP_GOC, original_sha, original_size),
-                        (directory + cg.TEP_CHIA, split_sha, split_size)],
+                       [(directory + cg.BASE_FILE, original_sha, original_size),
+                        (directory + cg.SPLIT_FILE, split_sha, split_size)],
                        actor.nguoi.id if actor else None)
     return result
 
@@ -139,15 +139,15 @@ def danh_dau_da_gop(session, store, actor, ocr_session, merged):
         for person in split['nguoi']:
             if (split['id'], person.get('ten')) in merged:
                 person['gop'] = merged_at
-        sha256, size = _store_content(store, cg.TEP_CHIA,
+        sha256, size = _store_content(store, cg.SPLIT_FILE,
                                       json.dumps(split, ensure_ascii=False, indent=1).encode('utf-8'))
         LOCALITY_FILES.ghi(session, ocr_session.dia_ban_id,
-                           [(thu_muc(ocr_session, split['id']) + cg.TEP_CHIA, sha256, size)],
+                           [(thu_muc(ocr_session, split['id']) + cg.SPLIT_FILE, sha256, size)],
                            actor.nguoi.id if actor else None)
 
 
 def ke_hoach_zip(session, store, ocr_session, locality, split, part_name):
-    """Nội dung file ZIP của một phần — cùng tệp và đường dẫn bên trong như bản trên máy (cg.chia_phien): giải nén vào thư mục cài bản
+    """Nội dung file ZIP của một phần — cùng tệp và đường dẫn bên trong như bản trên máy (cg.split_session): giải nén vào thư mục cài bản
     chỉ Rà soát là mở được. → ([(đường dẫn, bytes | (sha256, số byte))] cho goi_zip.GoiZip, [tên file không còn trong kho]). Phần /
     bảng gốc không có → KeyError. Mọi thứ cần CSDL đọc ở đây; lúc phát gói chỉ đọc kho tệp."""
     cg, _, ingest = loi()
@@ -161,7 +161,7 @@ def ke_hoach_zip(session, store, ocr_session, locality, split, part_name):
               'luc': split.get('luc'), 'bang': split['bang']}
     with tempfile.TemporaryDirectory(prefix='banin_chia_') as temp_dir:
         table_path = Path(temp_dir) / 'bang.xlsx'
-        cg.loc_bang(_as_xlsx(store, split['_goc'], temp_dir), table_path, person['ma'], header)
+        cg.filter_table(_as_xlsx(store, split['_goc'], temp_dir), table_path, person['ma'], header)
         entries = [(f'{prefix}/{split["bang"]}', table_path.read_bytes())]
     for name, content in ((paths['MANIFEST'].name, ocr_session.manifest),
                           (paths['TONG_KET'].name, ocr_session.tong_ket)):
@@ -195,7 +195,7 @@ def doc_bang_tra_ve(data):
     cg, review, _ = loi()
     if isinstance(data, (str, Path)):
         try:
-            return review.read_review(Path(data), full=True), cg.doc_dau_chia(Path(data))
+            return review.read_review(Path(data), full=True), cg.read_split_header(Path(data))
         except SystemExit:
             raise ValueError(UNREADABLE_MESSAGE) from None
         except Exception:                                  # noqa: BLE001 — không phải file xlsx
@@ -204,7 +204,7 @@ def doc_bang_tra_ve(data):
         path = Path(temp_dir) / 'bang.xlsx'
         path.write_bytes(data)
         try:
-            return review.read_review(path, full=True), cg.doc_dau_chia(path)
+            return review.read_review(path, full=True), cg.read_split_header(path)
         except SystemExit:
             raise ValueError(UNREADABLE_MESSAGE) from None
         except Exception:                                  # noqa: BLE001 — không phải file xlsx
@@ -234,6 +234,6 @@ def dong_hien_tai(session, ocr_session, table, khoa=False):
 def ung_vien_goc(splits):
     """Bản gốc chọn được cho bảng trả về không có tab `_CHIA`: bảng chính hiện tại (so thẳng hai bảng) + bảng lúc chia của từng lần."""
     cg, _, _ = loi()
-    return [{'khoa': cg.NGUON_CHINH, 'nhan': 'Bảng chính hiện tại (so thẳng hai bảng)'}] + [
-        {'khoa': f'chia:{split["id"]}', 'nhan': f'Bảng lúc chia {cg.gio_hien(split.get("luc"))}'}
+    return [{'khoa': cg.MAIN_SOURCE, 'nhan': 'Bảng chính hiện tại (so thẳng hai bảng)'}] + [
+        {'khoa': f'chia:{split["id"]}', 'nhan': f'Bảng lúc chia {cg.display_time(split.get("luc"))}'}
         for split in splits if split.get('_goc')]
