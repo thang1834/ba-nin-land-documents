@@ -1,4 +1,4 @@
-// Câu chưa có máy thợ + lý do 9router máy chủ/máy thợ trả theo ngôn ngữ (#1046 đợt 79).
+// Câu chưa có máy thợ + lý do 9router máy chủ/máy thợ trả theo ngôn ngữ (#1046 đợt 79); lý do bỏ qua file trong ZIP hồ sơ quét (đợt 93).
 import { chu } from '../../ngon-ngu'
 
 /** Câu bật máy thợ máy chủ kèm (START_WORKER_MESSAGE của trung_tam/may_tho.py) — khớp nguyên văn mới dịch phần còn lại. */
@@ -36,4 +36,17 @@ export function nhanLyDoRouter(v: string | null | undefined): string {
     if (m) return chu('vmt.router_khong_kiem', { loi: m[1]! })
     return phan
   }).join('; ')
+}
+
+/** Lý do bỏ qua một mục trong ZIP hồ sơ quét (bo_qua[].ly_do — giai_nen_zip của trung_tam/ho_so_quet.py, Rust parity):
+ *  năm mẫu quen qua khóa dhq.bq_*; câu lạ hiện nguyên văn. */
+export function nhanLyDoBoQuaZip(v: string | null | undefined): string {
+  if (!v) return ''
+  if (v === 'ZIP nằm trong ZIP không được mở — giải nén ra rồi tải lại') return chu('dhq.bq_zip_long')
+  if (v === 'không phải PDF / ảnh') return chu('dhq.bq_khong_pdf')
+  const m = v.match(/^lớn hơn (\d+) MB$/)
+  if (m) return chu('dhq.bq_qua_lon', { co: m[1]! })
+  if (v === 'đường dẫn không hợp lệ') return chu('dhq.bq_duong_dan')
+  if (v === 'tổng dung lượng giải nén của ZIP vượt trần') return chu('dhq.bq_tong_tran')
+  return v
 }
