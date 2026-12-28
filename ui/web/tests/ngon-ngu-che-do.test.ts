@@ -30,6 +30,7 @@ import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
 import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
+import { moTaNhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -1129,6 +1130,54 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'card too small — move the phone closer', 'card touches the photo edge — step back', 'dark photo',
       'The saved photo for this form could not be opened — choose the photo again.'])
     expect(nhanCanhBaoAnhThe('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('nhãn hành động Nhật ký quản trị máy chủ dựng theo ngôn ngữ (#1046 đợt 104)', () => {
+    const ma = ['dang_nhap', 'dang_xuat', 'dang_nhap_hong', 'tai_ve', 'nhan', 'them', 'sua', 'xoa', 'nhap', 'cap_nhat',
+      'khoi_phuc', 'day_len', 'tai_len', 'tai_zip', 'xuat_excel', 'cap_quyen', 'bo_quyen', 'thu_hoi', 'tao_ma_ghep',
+      'cap_khoa_tho', 'tho_ocr', 'tho_tep', 'tho_buoc_1', 'tho_ban_do', 'giu_nguyen', 'luu_ho_so', 'go_ocr', 'ky_bu',
+      'bo_sung_cccd', 'chu_ky_cho', 'huy', 'chuyen', 'cat', 'dua_lai', 'chia', 'gop', 'xong', 'loi', 'danh_dau',
+      'bo_danh_dau', 'them_trang', 'xoa_trang', 'xoay_trang', 'sua_trang', 'doi_nhom', 'nan_trang', 'sua_ma',
+      'doi_thon', 'hoan_tat', 'mo_lai', 'chep_gt', 'tu_do_gt', 'goi_y_ma', 'don_anh', 'hoan_tac', 'them_bo',
+      'sua_bo', 'bo_chinh', 'sua_thang', 'bo_bo', 'xoa_to_khong_ro', 'gui_anh', 'xoa_anh', 'ghi_ket_qua', 'dong',
+      'bat', 'tat', 'ra_lenh_chup', 'doc', 'xem_giay_to', 'tim_cccd', 'han_luu', 'xoa_theo_yeu_cau',
+      'xoa_anh_ban_giao']
+    datNgonNgu('vi')
+    expect(ma.map(m => nhanHanhDongNhatKy(m))).toEqual(['Đăng nhập', 'Đăng xuất', 'Đăng nhập không được', 'Tải về', 'Máy thợ nhận', 'Thêm', 'Sửa', 'Xóa', 'Nhập dữ liệu',
+      'Cập nhật', 'Khôi phục', 'Đẩy dữ liệu', 'Tải lên', 'Tải gói ZIP', 'Xuất Excel', 'Cấp quyền', 'Bỏ quyền',
+      'Thu hồi', 'Tạo mã ghép', 'Cấp khóa máy thợ', 'Máy thợ trả kết quả OCR', 'Máy thợ trả tệp',
+      'Áp kết quả Bước 1', 'Áp kết quả đọc bản đồ', 'Giữ nguyên', 'Lưu vào hồ sơ', 'Gỡ khỏi OCR', 'Ký bù',
+      'Bổ sung CCCD', 'Gửi chữ ký chờ ghép', 'Hủy', 'Chuyển vào OCR', 'Cất', 'Đưa lại', 'Chia bảng', 'Gộp bảng',
+      'Làm xong', 'Báo lỗi', 'Đánh dấu bàn giao', 'Bỏ đánh dấu bàn giao', 'Thêm trang', 'Xóa trang', 'Xoay trang',
+      'Sửa trang', 'Đổi nhóm GCN / GT', 'Chỉnh 4 góc trang', 'Sửa mã', 'Đổi thôn', 'Hoàn tất', 'Mở lại', 'Chép GT',
+      'Tự dò thẻ GT', 'Tự đọc mã bìa', 'Dọn ảnh', 'Hoàn tác', 'Thêm bộ bản đồ', 'Sửa bộ bản đồ', 'Đổi bộ chính',
+      'Sửa thẳng CSDL', 'Bỏ bộ bản đồ', 'Xóa tờ không rõ nguồn', 'Gửi ảnh', 'Xóa ảnh', 'Ghi kết quả đọc ảnh', 'Đóng',
+      'Bật', 'Tắt', 'Ra lệnh chụp', 'Đọc', 'Xem giấy tờ', 'Tìm theo số CCCD', 'Dọn theo hạn lưu', 'Xóa theo yêu cầu',
+      'Xóa ảnh đã bàn giao 12 tháng'])
+    expect(nhanHanhDongNhatKy('viec_moi', 'Việc mới')).toBe('Việc mới')
+    expect(nhanHanhDongNhatKy('viec_moi')).toBe('viec_moi')
+    datNgonNgu('en')
+    expect(ma.map(m => nhanHanhDongNhatKy(m))).toEqual(['Sign in', 'Sign out', 'Failed sign-in', 'Download', 'Worker accepted', 'Add', 'Edit', 'Delete', 'Import data',
+      'Update', 'Restore', 'Push data', 'Upload', 'Download ZIP package', 'Export Excel', 'Grant access',
+      'Remove access', 'Revoke', 'Create pairing code', 'Issue worker key', 'Worker returned OCR result',
+      'Worker returned files', 'Apply Step 1 result', 'Apply map-reading result', 'Keep unchanged', 'Save to record',
+      'Remove from OCR', 'Add signature', 'Add ID card', 'Send signature awaiting match', 'Cancel', 'Move to OCR',
+      'Archive', 'Put back', 'Split table', 'Merge tables', 'Mark done', 'Report error', 'Mark handed over',
+      'Unmark handed over', 'Add page', 'Delete page', 'Rotate page', 'Edit page', 'Swap GCN / GT group',
+      'Adjust page corners', 'Edit code', 'Change hamlet', 'Complete', 'Reopen', 'Copy GT', 'Auto-detect GT card',
+      'Auto-read cover code', 'Clean up photos', 'Undo', 'Add map set', 'Edit map set', 'Change main set',
+      'Direct database edit', 'Remove map set', 'Delete sheet of unknown source', 'Send photo', 'Delete photo',
+      'Save photo-reading result', 'Close', 'Turn on', 'Turn off', 'Request photo capture', 'Read', 'View documents',
+      'Search by ID card number', 'Retention cleanup', 'Delete on request',
+      'Delete handed-over photos after 12 months'])
+    expect(nhanHanhDongNhatKy('viec_moi', 'Việc mới')).toBe('Việc mới')
+    // cột Việc: hành động theo ngôn ngữ, nhãn loại đối tượng còn nguyên văn máy chủ, mã hồ sơ giữ nguyên
+    const dong = { id: 1, luc: '', nguoi_dung_id: null, thiet_bi_id: null, dia_ban_id: null, hanh_dong: 'sua',
+      doi_tuong: 'ra_soat_dong', doi_tuong_id: null, ma: 'AB 123456#1' }
+    expect(moTaNhatKy(dong, { hanh_dong: { sua: 'Sửa' }, doi_tuong: { ra_soat_dong: 'dòng rà soát' } }))
+      .toBe('Edit · dòng rà soát AB 123456#1')
+    expect(moTaNhatKy({ ...dong, hanh_dong: 'dang_nhap' }, { hanh_dong: { dang_nhap: 'Đăng nhập' }, doi_tuong: {} }))
+      .toBe('Sign in')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
