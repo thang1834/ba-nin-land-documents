@@ -923,7 +923,7 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
     if so_td.is_file():
         thieu, theo_tab = [], {}
         for tab in tio.cac_sheet(so_td):
-            theo_tab[tab], _ = tio.load(so_td, thieu=thieu, sheet=tab)
+            theo_tab[tab], _ = tio.load(so_td, missing_columns=thieu, sheet=tab)
         if thieu:
             hong.append(('sổ theo dõi', 'sổ còn cấu trúc cũ — chạy Bước 2 một lần để chuyển rồi đẩy lại'))
             in_ra('✗ sổ theo dõi: sổ còn cấu trúc cũ — chạy Bước 2 một lần để chuyển rồi đẩy lại')
