@@ -18,6 +18,15 @@ Mục lục
 
 ## 1. Trạng thái từng phần
 
+### Cập nhật 28/12/2026 (`main` `be39821` đã deploy production)
+
+- **Cửa Rust KT-1:** 293/294 tuyến có bản Rust, chỉ `buoc-0` giữ Python. Đã mở production 81/85 tuyến đọc + lệnh bước 1/2 từ 24/12/2026; 4 tuyến đọc giữ so (`quan-tri/so-do`, `quan-tri/truy-van-cham`, `suc-khoe`, `su-kien`); tuyến ghi phần lớn vẫn Python; việc nền Rust 8/8 trong mã, chưa bật. Bỏ điều kiện chờ 30 ngày khi rút Python fallback (Walter chốt 28/12/2026): đủ gate từng tuyến + cover kỹ scenario là rút ngay.
+- **Đồng bộ sheet TDP (D2):** hai chiều tự động đã deploy 18/12/2026 (#1127), DB thắng khi xung đột. Mỏ Thổ gỡ ánh xạ Drive 26/12/2026 (#1515), hệ thống không ghi file cá nhân của Walter; file riêng hệ thống chưa ánh xạ, chờ cấu trúc file tổng + file riêng tài khoản kho (#1675); đẩy thật vào file hệ thống (#1290) chưa làm.
+- **VBDLIS:** máy chủ tiến độ (#1182), xuất CSV (#1198), bản Rust tien-do (#1365) đã gộp/deploy; tuyến đích danh chưa bật. Walter chốt 28/12/2026 để sau, hỏi sau.
+- **i18n / tên tiếng Anh / token:** i18n tới đợt 86 (#1046), tên tiếng Anh tới đợt 158 (#1045), token đóng sau đợt 79 (#1049 đóng 27/12/2026).
+- **Bản đồ TV:** đã gỡ 22/12/2026, không thêm lại.
+- **CI:** hosted trên máy GitHub từ #1185 (26/12/2026); Kiểm nhanh mỗi PR là kiểm bắt buộc; Kiểm tổng 3 shard pytest song song (#1671, xanh #791/#792/#793/#794); máy chính chỉ còn Excel COM thật; CodeQL tuần + chạy tay (#1407, lượt tuần đầu xanh trên `main` 28/12/2026).
+
 ### Bước 0, 1 (kèm 2), 4, 5, tình trạng toàn trình
 
 Hoạt động — đã kiểm trên dữ liệu thật (nhánh đơn ĐKĐĐ chưa có GCN `--loai ddk` mới kiểm trên dữ liệu giả; Bước 2 tự chạy sau Bước 1 từ 16/11/2026 mới kiểm bằng test)

@@ -2,6 +2,8 @@
 
 Trạng thái: **đã duyệt 22/11/2026; GĐ1 đạt, bốn thử nghiệm GĐ0 xong, đang làm đợt 2** (mục 8, 9). Người dùng: "Lên plan chuyển toàn bộ sang luôn đi", tham khảo [rust-anything](https://github.com/erkamyaman/rust-anything). Số đo trong file này lấy ngày 22/11/2026 trên `main` và máy Oracle; chỗ nào là ước lượng thì ghi rõ.
 
+**Trạng thái hiện tại (28/12/2026, `main` `be39821` đã deploy production):** 293/294 tuyến có bản Rust (đọc 85, ghi 183, tệp 25), chỉ `buoc-0` chưa có và giữ Python theo chốt của Walter. Đã mở production 81/85 tuyến đọc Rust + lệnh bước 1/2 từ 24/12/2026; 4 tuyến đọc giữ so (`quan-tri/so-do`, `quan-tri/truy-van-cham`, `suc-khoe`, `su-kien`); tuyến ghi phần lớn vẫn Python trả lời thật. Việc nền Rust đủ 8/8 trong mã nhưng chưa bật. Quy trình Walter chốt 28/12/2026: tuyến nào active Rust được thì active, so sánh/parity đàng hoàng, đủ gate (≥20 lượt so khớp, ≥3 ngày, 0 lệch, 0 lỗi 5xx) và cover kỹ scenario là rút Python fallback ngay — **không chờ 30 ngày ổn định**, không viết tiếp Python/pytest cho phần đã active, test mới Rust-only.
+
 ## 1. Đích đến
 
 Không còn Python trên máy chủ, máy thợ và gói gửi người dùng. Cơ sở dữ liệu PostgreSQL, giao diện Vue, đường dẫn API và tên thư mục dữ liệu **giữ nguyên**: người dùng không phải học lại, app điện thoại không phải cập nhật theo.
@@ -52,7 +54,7 @@ Mỗi phần đi qua năm bước (cách của rust-anything):
 2. **Viết** bản Rust.
 3. **So:** mọi ca phải trùng. Excel so từng ô, màu, công thức; API so mã trả về, thân, dòng CSDL thay đổi.
 4. **Chạy song song:** Python trả lời, Rust chạy kèm để so, ghi chỗ lệch. Chỉ áp dụng cho phần đọc; phần ghi thì so trên CSDL bản sao.
-5. **Bật:** Rust trả lời, Python còn đó để quay về. Sau 7 ngày không lệch mới xóa bản Python của phần ấy.
+5. **Bật:** Rust trả lời, Python còn đó để quay về. Đủ gate từng tuyến (≥20 lượt so khớp, ≥3 ngày, 0 lệch, 0 lỗi 5xx) và cover kỹ scenario thì rút bản Python của phần ấy ngay (Walter chốt 28/12/2026, bỏ chờ 30 ngày).
 
 Quy tắc giữ an toàn:
 
@@ -124,7 +126,7 @@ Thứ tự: cửa Rust + đăng nhập / quyền → tuyến chỉ đọc (100 G
 
 Phải tách trước: trạng thái đang giữ trong một tiến trình (ai đang làm hồ sơ nào, tripod, nhớ đệm bản đồ, khóa tạo Sheet). Hai bản chạy cùng lúc thì phải đưa xuống PostgreSQL, nếu không sẽ sai hoặc tạo hai Sheet.
 
-**Qua cổng khi:** 433 hàm test xanh với bản Rust, 7 ngày chạy thật không lệch, tải giờ cao điểm không chậm hơn.
+**Qua cổng khi:** test xanh với bản Rust, đủ gate so sánh từng tuyến (≥20 lượt so khớp, ≥3 ngày, 0 lệch, 0 lỗi 5xx), tải giờ cao điểm không chậm hơn.
 
 ### GĐ5 — OCR và ảnh: Bước 4, Tiếp nhận, Đổi tên theo mã GCN (6,5–8,5 tuần)
 
@@ -190,7 +192,7 @@ Tổng khoảng 5–7 tuần; B, E, F làm song song được; C cần A; D cầ
 
 ### GĐ6 — Máy thợ, gói cài, gỡ Python (2–3 tuần)
 
-Máy thợ, `day_len`, MicroStation, triển khai (`dua_len`, vận hành), đóng gói, tự cập nhật. Gỡ Python khỏi Oracle sau 30 ngày chạy ổn. Trước PR gỡ mã Python đầu tiên tạo nhánh `python-cuoi` từ commit `main` cuối còn đủ Python và **giữ vĩnh viễn** (người dùng chốt 28/11/2026: "khi convert xong vẫn luôn giữ 1 nhánh python … để khi nào cần lại chạy bằng python") — không xóa, không gộp ngược; PR gỡ Python ghi cách đưa bản Python từ nhánh đó lên lại (`git fetch origin python-cuoi` rồi `dua_len.py --ban origin/python-cuoi` — bản clone mới không có nhánh local tên đó; venv / Alembic theo `requirements.txt`, `constraints.txt` của nhánh). Quy tắc: `.claude/rules/GIT_WORKFLOW_RULES.md` mục 1.
+Máy thợ, `day_len`, MicroStation, triển khai (`dua_len`, vận hành), đóng gói, tự cập nhật. Gỡ Python khỏi Oracle theo từng nhóm tuyến đủ gate (Walter chốt 28/12/2026: bỏ điều kiện 30 ngày, đủ gate + cover kỹ scenario là rút ngay). Trước PR gỡ mã Python đầu tiên tạo nhánh `python-cuoi` từ commit `main` cuối còn đủ Python và **giữ vĩnh viễn** (người dùng chốt 28/11/2026: "khi convert xong vẫn luôn giữ 1 nhánh python … để khi nào cần lại chạy bằng python") — không xóa, không gộp ngược; PR gỡ Python ghi cách đưa bản Python từ nhánh đó lên lại (`git fetch origin python-cuoi` rồi `dua_len.py --ban origin/python-cuoi` — bản clone mới không có nhánh local tên đó; venv / Alembic theo `requirements.txt`, `constraints.txt` của nhánh). Quy tắc: `.claude/rules/GIT_WORKFLOW_RULES.md` mục 1.
 
 Tiến độ: máy thợ `banin-tho` (`rust/crates/tho`, 24/11/2026) — cùng lệnh, tham số, giao thức với `trung_tam/tho.py`, so hai bản trên cùng kịch bản qua máy chủ thử (`tests/may_chu_trung_tam/test_tho_rust.py`); chưa thay tác vụ Task Scheduler thật (bản Python vẫn chạy). Còn Python trong lượt máy thợ: script của việc (Bước 4, `xuat_ban_do.py` khi chưa bật `banin xuat-ban-do`, đổi tên); phần đọc bảng rà soát / JSON hồ sơ của việc OCR, tóm tắt nhật ký việc lỗi và kiểm 9router dự phòng đã là Rust (`crates/tho/src/phu.rs`, `vong.rs`; `trung_tam/tho_phu.py` gỡ 29/11/2026).
 
