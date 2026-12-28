@@ -17,7 +17,7 @@ import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoi
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
-import { nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
+import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1031,6 +1031,33 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'a ZIP inside a ZIP is not opened — extract it and upload again', 'not a PDF / image', 'larger than 60 MB',
       'invalid path', 'the ZIP total extracted size exceeds the limit'])
     expect(nhanLyDoBoQuaZip('lý do mới')).toBe('lý do mới')
+  })
+
+  it('cảnh báo Bước 1 máy chủ dựng theo ngôn ngữ (#1046 đợt 94)', () => {
+    datNgonNgu('vi')
+    const cau = ['Phân loại xong tự chạy Bước 2: thêm thửa mới vào sổ theo dõi — dữ liệu nhập tay trong sổ giữ nguyên',
+      'Danh sách phân loại đã có kết quả Bước 1 — sẽ bị ghi đè',
+      'Danh sách phân loại đã có kết quả Bước 1 — sẽ bị ghi đè (người khác vừa chạy Bước 1) — chưa chạy; kiểm lại rồi bấm lần nữa nếu vẫn muốn ghi đè.',
+      'Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp',
+      'Chưa chọn Tổng hợp thửa đã xử lý: KHÔNG lọc thửa đã xử lý',
+      'Tên File TDP mới ("Bích Động") khác tổ dân phố của danh sách phân loại đang có ("Mỏ Thổ") — kiểm lại đúng file trước khi chạy',
+      'Thôn chưa khai tờ bản đồ (không có file): Mỏ Thổ, Bích Động',
+      'Đã có file tách theo thôn (chỉ thửa cần quy chủ) — chạy lại ghi đè file của từng thôn',
+      'Đã có file tách theo thôn cũ — chạy lại ghi đè file của từng thôn cũ']
+    expect(cau.map(nhanCanhBaoBuoc1)).toEqual(cau)
+    expect(nhanCanhBaoBuoc1('cảnh báo mới')).toBe('cảnh báo mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanCanhBaoBuoc1)).toEqual([
+      'After classification, Step 2 runs automatically: new parcels are added to the tracking log — hand-entered data in the log is kept',
+      'The classification list already has Step 1 results — they will be overwritten',
+      'The classification list already has Step 1 results — they will be overwritten (someone else just ran Step 1) — not run yet; check again and click once more if you still want to overwrite.',
+      'No old TDP file chosen to merge: only one file is used, the merge step is skipped',
+      'No processed-parcel summary chosen: processed parcels are NOT filtered out',
+      'The new TDP file name ("Bích Động") differs from the residential group of the existing classification list ("Mỏ Thổ") — check it is the right file before running',
+      'Village with no map sheets declared (no file): Mỏ Thổ, Bích Động',
+      'Split files by village already exist (parcels needing owner assignment only) — rerunning overwrites each village file',
+      'Split files by former village already exist — rerunning overwrites each former village file'])
+    expect(nhanCanhBaoBuoc1('cảnh báo mới')).toBe('cảnh báo mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
