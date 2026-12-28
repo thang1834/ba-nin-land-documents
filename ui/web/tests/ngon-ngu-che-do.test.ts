@@ -33,6 +33,7 @@ import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
 import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
+import { nhanGiaTriO } from '../src/components/lich_su/lich-su'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -1287,6 +1288,45 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     const ct = { dong: [{ bang: 'quy_chu_sua', ten_bang: 'quy chủ thửa', viec: 'sua' as const, ma: '1_2', nhom: null,
       o: [{ cot: 'ghi_chu', ten: 'Ghi chú', cu: 'a', moi: 'b' }] }] } as Parameters<typeof dongO>[0]
     expect(dongO(ct)).toEqual([{ khoa: '0:ghi_chu', ma: '1_2', viec: 'Edit parcel owner assignment', ten: 'Note', cu: 'a', moi: 'b' }])
+  })
+
+  it('giá trị ô khung Lịch sử máy chủ dựng theo ngôn ngữ (#1046 đợt 109)', () => {
+    const cap: [string, string][] = [
+      ['trang_thai', 'Đã lưu'], ['trang_thai', 'Đã chuyển vào OCR'], ['trang_thai', 'Đã hủy'],
+      ['trang_thai', 'Chưa kiểm'], ['trang_thai', 'Đã kiểm'], ['trang_thai', 'Loại bỏ'],
+      ['nguon', 'Máy tính'], ['nguon', 'Điện thoại'],
+      ['mau', 'Đất ở'], ['mau', 'Nông nghiệp 1 thửa'], ['mau', 'Nông nghiệp nhiều thửa'],
+      ['form.than.du_lieu.mau', 'Đất ở'], ['form.cccd.gioi_tinh', 'Nam'], ['form.cccd.gioi_tinh', 'Nữ'],
+      ['tep_don_id', 'Có'], ['tep_cccd_id', 'Đã thay'], ['form.than.du_lieu.giay_to', 'Có'],
+      ['form.than.du_lieu.giay_to', 'Không'],
+      ['Xác minh chủ', 'Chưa xác minh'], ['Chủ sử dụng xác minh', 'Đã xác minh'],
+      ['Tình trạng cấp GCN', 'Đã cấp'], ['Tình trạng cấp GCN', 'Chưa cấp'],
+      ['Tình trạng giấy', 'Chưa rõ'], ['Tình trạng giấy', 'Còn giữ'], ['Tình trạng giấy', 'Báo mất'],
+      ['Tình trạng giấy', 'Hư hỏng'],
+      ['Đã thu CCCD', 'Chưa'], ['Đã thu CCCD', 'Đã thu CCCD'],
+      ['Đã thu GCN', 'Chưa'], ['Đã thu GCN', 'Đã thu GCN'], ['Đã thu GCN', 'Không áp dụng'],
+      ['Trạng thái đơn', 'đã thu đơn'], ['Trạng thái đơn', 'đã kiểm, chưa ký'],
+      ['In lại', 'đã in'], ['In lại', 'chưa in'],
+    ]
+    datNgonNgu('vi')
+    expect(cap.map(([cot, v]) => nhanGiaTriO({ cot }, v))).toEqual(cap.map(([, v]) => v))
+    // giá trị người dùng nhập / lạ giữ nguyên văn, kể cả trùng chữ mẫu ở cột khác
+    expect(nhanGiaTriO({ cot: 'ghi_chu' }, 'Có')).toBe('Có')
+    expect(nhanGiaTriO({ cot: 'H' }, 'Đã kiểm')).toBe('Đã kiểm')
+    expect(nhanGiaTriO({ cot: 'trang_thai' }, 'Trạng thái mới')).toBe('Trạng thái mới')
+    expect(nhanGiaTriO({ cot: 'mau' }, '')).toBe('')
+    datNgonNgu('en')
+    expect(cap.map(([cot, v]) => nhanGiaTriO({ cot }, v))).toEqual([
+      'Saved', 'Moved into OCR', 'Cancelled', 'Not checked', 'Checked', 'Removed',
+      'Computer', 'Phone', 'Residential land', 'Agriculture, 1 parcel', 'Agriculture, multiple parcels',
+      'Residential land', 'Male', 'Female', 'Yes', 'Replaced', 'Yes', 'No',
+      'Not verified', 'Verified', 'Issued', 'Not issued',
+      'Unknown', 'Still held', 'Reported lost', 'Damaged',
+      'Not yet', 'CCCD collected', 'Not yet', 'Certificates collected', 'Not applicable',
+      'form collected', 'checked, not signed', 'printed', 'not printed',
+    ])
+    expect(nhanGiaTriO({ cot: 'ghi_chu' }, 'Có')).toBe('Có')
+    expect(nhanGiaTriO({ cot: 'trang_thai' }, 'Trạng thái mới')).toBe('Trạng thái mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
