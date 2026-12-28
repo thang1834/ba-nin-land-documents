@@ -518,7 +518,7 @@ def test_huong_dan_chi_tiet_khop_huong_dan_su_dung_va_form():
     '(N–M phút/phiên)' — rà soát C3)."""
     sys.path.insert(0, str(ROOT / 'scripts'))
     from ocr import review
-    md = _huong_dan().noi_dung(hoi_dap=False)
+    md = _huong_dan().noi_dung(include_faq=False)
     la = []
     so_o = sum(1 for c, _ in review.DATA_COLUMNS if not c.startswith('_'))
     if not re.search(r'(\d+) ô dữ liệu', md):
@@ -548,7 +548,7 @@ def test_vw_moi_tai_lieu_noi_cung_mot_cach():
     cộng 100, Cẩm Lý theo bảng của xã), Bước 5 tính lại khi trống, người kiểm sửa tay
     khi khác bản đồ địa chính — đúng như mã (validate.to_thua_bddc). Trước đó Hướng dẫn chi tiết mục 6 xếp V/W vào cột công thức
     'không nhập tay', docs/bao-tri.md bảo 'tra bản đồ địa chính hiện hành để điền'."""
-    md = _huong_dan().noi_dung(hoi_dap=False)
+    md = _huong_dan().noi_dung(include_faq=False)
     quy_tac = md.split('\n## 6. ')[1].split('\n## ')[0]
     nguon = {'Hướng dẫn chi tiết mục 6': quy_tac, 'HUONG_DAN_SU_DUNG.md': _doc(HD),
              'docs/bao-tri.md': _doc(ROOT / 'docs' / 'bao-tri.md'), 'docs/cac-buoc.md': _doc(ROOT / 'docs' / 'cac-buoc.md')}

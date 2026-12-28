@@ -810,7 +810,7 @@ class NguonMay:
         return list(out.values())
 
     def thua_buoc1(self, nhat_ky):
-        """[(tên TDP / thôn của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai thua=)] — mỗi TDP phiên mới nhất (phien_buoc1),
+        """[(tên TDP / thôn của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai parcels=)] — mỗi TDP phiên mới nhất (phien_buoc1),
         nhat_ky = doc_nhat_ky() phủ lên hai ô chủ; file không đọc được thì bỏ phiên đó."""
         TD, out = _tien_do(), []
         for tdp, _, _, f in self.phien_buoc1():
@@ -966,7 +966,7 @@ def _to_cua(ma):
 
 
 def loai_cua(b):
-    """Mã loại đất (LOAI_DAT) của một thửa Bước 1 (tien_do.dem_phan_loai thua=): Đất ở / Đất nông nghiệp theo sheet có chủ / chưa có chủ;
+    """Mã loại đất (LOAI_DAT) của một thửa Bước 1 (tien_do.dem_phan_loai parcels=): Đất ở / Đất nông nghiệp theo sheet có chủ / chưa có chủ;
     Đất UBND + Đất khác gộp, đã có tên chủ → 'khac_co', chưa → 'khac_khong' (người dùng chốt 12/11/2026)."""
     if b.get('nhom') == 'Đất ở':
         return 'o_khong' if b['can'] else 'o_co'
