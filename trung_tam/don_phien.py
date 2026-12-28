@@ -144,7 +144,7 @@ def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_
         parcel_keys = khoa_thua(form_kind, data)
         has_tracking = TRACKING.dung_file(session, locality.id, tracking_path, loc=lambda g: don_dkdd._khoa_so(g.get('Số tờ bản đồ'), g.get('Số thứ tự thửa đất')) in parcel_keys)
         record, rows = FORM_SESSION.dung_ho_so(code, form_kind, data, id_card, commune_code, files, tracker_path=tracking_path if has_tracking is not None else None,
-                                    id_dau=so_dong_lon_nhat(session, ocr_session, code_key) + 1)
+                                    first_id=so_dong_lon_nhat(session, ocr_session, code_key) + 1)
         record['documents'] = [{'file': entry.ten_file, 'loai': entry.loai, 'sha256': entry.sha256, 'ghi_chu_ten': entry.ghi_chu_ten, 'pages': []}
                               for loai in ('GCN', 'GT') for entry in docs[loai]]
         result = review.sach_sau(extract.to_jsonable(record))
