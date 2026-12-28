@@ -25,6 +25,7 @@ import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '.
 import { nhanCauDayDrive, nhanCauHangLoat, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
 import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
+import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
@@ -506,13 +507,15 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'Đơn vị chưa có hồ sơ — bấm Đưa thư mục hồ sơ lên.']
     expect(oSo.map(nhanOSoOcr4)).toEqual(oSo)
     expect(goiY.map(nhanGoiYOcr4)).toEqual(goiY)
-    expect(cau.map(v => nhanCauOcr4(v))).toEqual(cau)
+    expect(cau.map(v => nhanCauOcr4(v, 'Xã'))).toEqual(cau)
+    expect(nhanCauOcr4(cau[6], 'Phường')).toBe('TDP có 9 hồ sơ đơn, 4 đã OCR — lần này OCR 5 hồ sơ.')
+    expect(nhanCauOcr4(cau[6])).toBe('Thôn / TDP có 9 hồ sơ đơn, 4 đã OCR — lần này OCR 5 hồ sơ.')
     expect(nhanOSoOcr4('Ô mới')).toBe('Ô mới')
     expect(nhanCauOcr4('câu mới')).toBe('câu mới')
     datNgonNgu('en')
     expect(oSo.map(nhanOSoOcr4)).toEqual(['Records', 'OCR done', 'OCR unfinished', 'Already done (Form 1)', 'New PDF', 'Waiting for OCR'])
     expect(goiY.map(nhanGoiYOcr4)[1]).toContain('Records with a code in Biểu 1 Vũ Xá.xlsx')
-    expect(cau.map(v => nhanCauOcr4(v))).toEqual([
+    expect(cau.map(v => nhanCauOcr4(v, 'Xã'))).toEqual([
       'The unit has 12 records, 0 OCR done — this run OCRs 12 records not yet OCR\'d',
       'The unit has 12 records, 0 OCR done — this run OCRs 12 records.',
       'The unit has 20 records, 15 OCR done (2 unfinished) — this run OCRs 3 records not yet OCR\'d + 2 records to re-OCR + 1 selected records to re-OCR (skipping 4 already-done records — Form 1)',
@@ -909,6 +912,31 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       `Deleted the personal data of record "AB 1" on the server (3 files). 2 files are still used by other records / areas, so they were kept. ${driveEn}`,
       `Deleted 4,493 files of 12 records on the server. ${driveEn}`])
     expect(nhanCauBaoCaoNgay('câu mới')).toBe('câu mới')
+  })
+
+  it('câu kết quả lưu/thêm/xóa/khôi phục Rà soát OCR theo ngôn ngữ (#1046 đợt 87)', () => {
+    const rs = ['Không có gì thay đổi.', 'Đã lưu HS1#2', 'Đã lưu HS1#2 — C thành 262_215',
+      'Đã lưu HS1#2 — C thành (trống: thiếu tờ / thửa)',
+      'Đã thêm dòng HS1#tay1 (chép đủ các ô của HS1#2) — sửa rồi Lưu',
+      'Đã thêm dòng HS1#tay1 (chép đủ các ô của HS1#2, ô đã sửa của dòng này cũng đã lưu) — sửa rồi Lưu',
+      'Đã xóa dòng HS1#2', 'Các ô đó đang đúng giá trị cũ — không có gì để khôi phục.',
+      'Đã khôi phục 4493 ô của HS1#2', 'Đã thêm lại dòng HS1#2',
+      'Đã khôi phục 4493 ô của 12 dòng, thêm lại 2 dòng; 3 ô đã được sửa tiếp, giữ nguyên; 1 dòng bỏ qua (dòng không còn, hoặc mã dòng đã có); 4 dòng lượt đó thêm vẫn để lại.',
+      'Đã thêm lại 2 dòng.', 'Không có ô nào để khôi phục; 3 ô đã được sửa tiếp, giữ nguyên.']
+    expect(rs.map(nhanThongBaoRaSoat)).toEqual(rs.map(s => s.replace('4493', '4.493')))
+    expect(nhanThongBaoRaSoat('câu mới')).toBe('câu mới')
+    expect(nhanThongBaoRaSoat('Đã khôi phục 1 ô của 1 dòng; phần mới.')).toBe('Đã khôi phục 1 ô của 1 dòng; phần mới.')
+    expect(nhanThongBaoRaSoat(null)).toBe('')
+    datNgonNgu('en')
+    expect(rs.map(nhanThongBaoRaSoat)).toEqual(['Nothing changed.', 'Saved HS1#2', 'Saved HS1#2 — C became 262_215',
+      'Saved HS1#2 — C became (blank: sheet / parcel missing)',
+      'Added row HS1#tay1 (copied every cell of HS1#2) — edit then Save',
+      'Added row HS1#tay1 (copied every cell of HS1#2, the edited cells of this row were saved too) — edit then Save',
+      'Deleted row HS1#2', 'Those cells already hold the old values — nothing to restore.',
+      'Restored 4,493 cells of HS1#2', 'Re-added row HS1#2',
+      'Restored 4,493 cells of 12 rows, re-added 2 rows; 3 cells were edited since, kept as is; 1 rows skipped (row gone, or row code already exists); 4 rows added by that turn were left in place.',
+      'Re-added 2 rows.', 'No cells to restore; 3 cells were edited since, kept as is.'])
+    expect(nhanThongBaoRaSoat('câu mới')).toBe('câu mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
