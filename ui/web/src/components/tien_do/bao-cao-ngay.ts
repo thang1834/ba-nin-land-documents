@@ -228,7 +228,7 @@ export function conLai(d: Dong, f: Form): number | null {
   return d.ma === MA_NGOAI ? null : d.tong - soGiao(d, f, 0) - soGiao(d, f, 1)
 }
 
-// Câu kết quả Báo cáo ngày máy chủ trả (routers/tien_do_bao_cao_ngay tao-file / cap-nhat / nhap-tay — #1046 đợt 86):
+// Câu kết quả/lỗi Báo cáo ngày máy chủ trả (routers/tien_do_bao_cao_ngay tao-file / cap-nhat / nhap-tay / trang-thai — #1046 đợt 86, 90):
 // tên thôn/danh sách giữ nguyên, số định dạng theo ngôn ngữ; câu lạ/mới hiện nguyên văn.
 const chuThonBaoCao = (v: string): string =>
   v === 'TDP' ? chuNN('bcn.chu_tdp') : v === 'thôn / TDP' ? chuNN('bcn.chu_thon_tdp') : chuNN('bcn.chu_thon')
@@ -241,5 +241,9 @@ export function nhanCauBaoCaoNgay(v: string | null | undefined): string {
   if (m) return chuNN('bcn.cau_cap_nhat', { so: dinhDangSo(Number(m[1])), thon: chuThonBaoCao(m[2]!) })
   m = v.match(/^Đã lưu số nhập tay của (.+)\.$/)
   if (m) return chuNN('bcn.cau_luu_nhap_tay', { thon: m[1]! })
+  m = v.match(/^Không đọc được file báo cáo trên máy chủ \((.+)\) — báo quản trị viên\.$/)
+  if (m) return chuNN('bcn.loi_file_hong', { loi: m[1]! })
+  if (v === 'Không đọc được thông tin lần cập nhật gần nhất — bấm **▶ Cập nhật hôm nay** để ghi lại.')
+    return chuNN('bcn.loi_tom_tat')
   return v
 }

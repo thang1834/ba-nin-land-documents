@@ -212,7 +212,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
 
     <HopThongBao v-if="loiTt" muc="error" :cau="loiTt" />
     <template v-else-if="tt">
-      <HopThongBao v-if="tt.loi_thon" muc="error" :cau="tt.loi_thon" />
+      <HopThongBao v-if="tt.loi_thon" muc="error" :cau="nhanCauBaoCaoNgay(tt.loi_thon)" />
       <HopThongBao v-else-if="!tt.thon.length && !tt.co_file" muc="warning"
                    :cau="chu('bcn.chua_thon', { thon: thonNho, cau: cauKhaiThon() })" />
       <HopThongBao v-else-if="loiTao" :muc="loiTaoQuyen ? 'warning' : 'error'" :cau="loiTao" />
@@ -272,7 +272,7 @@ const saiO = (giaTri: string) => docSo(giaTri) === undefined ? chu('bcn.so_nguye
         </div>
 
         <!-- ghi chú của lần cập nhật gần nhất -->
-        <HopThongBao v-if="tt.loi_tom_tat" muc="warning" :cau="tt.loi_tom_tat" />
+        <HopThongBao v-if="tt.loi_tom_tat" muc="warning" :cau="nhanCauBaoCaoNgay(tt.loi_tom_tat)" />
         <div v-else-if="tt.tom_tat && (tt.tom_tat.bo_qua.length || tt.tom_tat.canh_bao.length || tt.tom_tat.khong_tinh_thu.length
           || tt.tom_tat.cong_thuc_loi.length)" class="flex flex-col gap-2">
           <p v-if="tt.tom_tat.bo_qua.length" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('bcn.giu_nguyen', { ds: tt.tom_tat.bo_qua.join(', ') }) }}</p>
