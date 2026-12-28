@@ -108,7 +108,7 @@ def bang_ra_soat(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: 
         theo_ma.setdefault(d['_ma_ho_so'], []).append(d)
     da_lam = None
     if dong:                                                        # như giao diện trên máy: hồ sơ của bảng đã có trong danh sách đã làm
-        dl = ra_soat.da_lam_cua_phien(dong, nguon=(SS.doc_da_lam(phien, po.dia_ban_id)[0], ''))
+        dl = ra_soat.da_lam_cua_phien(dong, source=(SS.doc_da_lam(phien, po.dia_ban_id)[0], ''))
         da_lam = {'ten': dl['ten'], 'canh_bao': dl['canh_bao'], 'ma': [[m, d] for m, d in sorted(dl['ma'].items())],
                   'to_thua': [list(x) for x in dl['to_thua']]}
     da = sum(d['_trang_thai'] == review.STATUS_DA for d in dong)
@@ -120,7 +120,7 @@ def bang_ra_soat(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: 
             'dong': [{**ra_soat.dong_json(d, theo_ma[d['_ma_ho_so']]), 'id': bg.id, 'phien_ban': bg.phien_ban} for bg, d in zip(ds, dong)],
             'thong_ke': {'tong': len(dong), 'da': da, 'loai': loai, 'chua': len(dong) - da - loai},
             'goi_y': {'loai_dat': ra_soat.lua_chon_loai_dat('', ra_soat.ma_loai_dat_mau(), ra_soat.dem_loai_dat(dong)),
-                      'dia_chi': ra_soat.lua_chon_dia_chi(dong, theo_thon=dc_thon),
+                      'dia_chi': ra_soat.lua_chon_dia_chi(dong, hamlet_addresses=dc_thon),
                       'co_dinh': ra_soat.LUA_CHON_CO_DINH, 'dia_chi_phien': ra_soat.dia_chi_cua_phien(po.ma, ten_thon, dc_thon)},
             'ma_xa': db.ma_xa or '',  # trang tính C của dòng đơn ngay khi gõ V / W (19/11/2026)
             'so_nen': SN.cau(phien, po, ten), 'canh_bao_phien': _canh_bao_phien(phien, po, ten), 'da_lam': da_lam, 'ten_cot': {c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')},
@@ -155,7 +155,7 @@ def _thay_doi(phien, bg, po, vao):
         raise LoiApi(422, DU_LIEU_SAI, f'Trạng thái phải là một trong {", ".join(review.STATUSES)}.', truong='trang_thai')
     goc = RS.dong_tu_ban_ghi(bg)
     try:
-        vals, loi_so = ra_soat.gia_tri_form(vao.form, goc, bool(ra_soat.la_dong_don(goc)), ma_xa=phien.get(M.DiaBan, po.dia_ban_id).ma_xa or '')
+        vals, loi_so = ra_soat.gia_tri_form(vao.form, goc, bool(ra_soat.la_dong_don(goc)), commune_code=phien.get(M.DiaBan, po.dia_ban_id).ma_xa or '')
     except ra_soat.FormSai as e:
         raise LoiApi(422, DU_LIEU_SAI, e.cau, truong=e.truong) from None
     if loi_so:
