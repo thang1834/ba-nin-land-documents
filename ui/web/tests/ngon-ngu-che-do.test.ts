@@ -13,6 +13,7 @@ import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/component
 import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanCanhBaoAnhThe, nhanTrangThaiHoSo } from '../src/components/chup/chup'
+import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
@@ -1129,6 +1130,19 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'card too small — move the phone closer', 'card touches the photo edge — step back', 'dark photo',
       'The saved photo for this form could not be opened — choose the photo again.'])
     expect(nhanCanhBaoAnhThe('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('nhãn thiếu trang hồ sơ tiếp nhận máy chủ dựng theo ngôn ngữ (#1046 đợt 102)', () => {
+    datNgonNgu('vi')
+    const thieu = ['thiếu GCN', 'GCN mới 1 trang', 'thiếu GT', 'GT lẻ mặt', 'thiếu GCN · thiếu GT', 'GCN mới 1 trang · GT lẻ mặt']
+    expect(thieu.map(nhanThieuTrang)).toEqual(thieu)
+    expect(nhanThieuTrang('thiếu giấy mới')).toBe('thiếu giấy mới')
+    expect(nhanThieuTrang('thiếu GCN · thiếu giấy mới')).toBe('thiếu GCN · thiếu giấy mới')
+    datNgonNgu('en')
+    expect(thieu.map(nhanThieuTrang)).toEqual(['missing GCN', 'GCN only 1 page', 'missing GT', 'GT odd sides',
+      'missing GCN · missing GT', 'GCN only 1 page · GT odd sides'])
+    expect(nhanThieuTrang('thiếu giấy mới')).toBe('thiếu giấy mới')
+    expect(nhanThieuTrang('thiếu GCN · thiếu giấy mới')).toBe('missing GCN · thiếu giấy mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
