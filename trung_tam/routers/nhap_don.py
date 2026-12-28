@@ -160,7 +160,7 @@ def _noi(phien, db):
     default_place); xã chưa có địa chỉ 2 cấp → Kính gửi giữ chữ sẵn trong mẫu (như app)."""
     DD = loi()[0]
     ch = cau_hinh_cua(phien, db)
-    return DD.default_addressee(xa_moi=ch.get('xa_moi') or ''), ch.get('xa') or db.ten_xa, ch
+    return DD.default_addressee(new_locality=ch.get('xa_moi') or ''), ch.get('xa') or db.ten_xa, ch
 
 
 def _chuan_bi(than, kinh_gui, dia_danh):
@@ -323,7 +323,7 @@ def kiem_quyen_sua(phien, ai, db_id):
 
 
 def _html(doc, tieu_de, la_tb):
-    return loi()[0].form_html(doc, tieu_de, phong='Times New Roman' if la_tb else None)
+    return loi()[0].form_html(doc, tieu_de, font='Times New Roman' if la_tb else None)
 
 
 def _pdf(h):
@@ -369,7 +369,7 @@ def mac_dinh(id_: int, thon: str = Query('', max_length=120), ai: NguoiHienTai =
         'dia_ban': db.ma, 'mau': [{'ma': m, 'nhan': DD.form_label(m)} for m in DD.FORM_TYPES], 'hom_nay': TN.hom_nay().isoformat(),  # ngày Việt Nam, không theo múi giờ máy chủ (hosted UTC lệch 00–07h — Kiểm tổng #761)
         'dia_chi_thon': dia_chi, 'dia_chi_mac_dinh': mac,
         'loai_dat': {m: [[ma, ten] for ma, ten in DD.land_types(m)] for m in DD.FORM_TYPES},
-        'loai_dat_mac_dinh': {m: DD.default_land_type(m, xa_moi=xa_moi) or '' for m in DD.FORM_TYPES},
+        'loai_dat_mac_dinh': {m: DD.default_land_type(m, new_locality=xa_moi) or '' for m in DD.FORM_TYPES},
         'thoi_han': list(DD.TERM_OPTIONS), 'nguon_goc': list(DD.ORIGIN_OPTIONS), 'giay_to_mac_dinh': ['CCCD', '', ''], 'dien_thoai': False,
         'goi_y_to': DD.sheet_conversion_hint(ch.get('quy_doi_to'), db.ma)}, headers=KHONG_LUU)
 
