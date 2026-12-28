@@ -3,6 +3,7 @@
 import { trungTam } from '../../api/trung-tam'
 import { chu, type KhoaChu } from '../../ngon-ngu'
 import { nhanInLai, nhanTrangThaiDon } from '../chung/ban-do/nhan-trang-thai'
+import { nhanTenCotRs } from '../ra_soat_ocr/ra-soat'
 import { KHOA_NGUON } from './nhan-nguon'
 
 export interface OLs { cot: string; ten: string; cu: string; moi: string }
@@ -47,8 +48,67 @@ export function gioLs(luc: string): string {
   const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d:\d\d)/.exec(luc)
   return m ? `${m[4]} ${m[3]}/${m[2]}/${m[1]}` : luc
 }
-/** Tên ô: cột Excel của bảng rà soát kèm chữ cột ('H · Họ và tên'), còn lại chỉ tên. */
-export const tenO = (o: Pick<OLs, 'cot' | 'ten'>) => (/^[A-Z]{1,2}$/.test(o.cot) ? `${o.cot} · ${o.ten}` : o.ten)
+/** Khóa tên ô đơn ĐKĐĐ + ô phụ rà soát theo mã cột `cot` (TEN_DON/TEN_RA_SOAT của trung_tam/lich_su_doc.py — #1046 đợt 106);
+ *  nhãn trùng khóa sẵn có thì dùng lại khóa đó. */
+export const KHOA_TEN_O_LS: Record<string, KhoaChu> = {
+  ma: 'qthl.ma_ho_so', thon: 'cap.thon', ho_ten: 'rsfd.cot_h', mau: 'nd.mau_don', so_thua: 'tht.so_thua',
+  ngay_luu: 'qtnk.o_ngay_luu', ky_bu_luc: 'qtnk.o_ky_bu_luc', trang_thai: 'rsgb.cot_trang_thai', nguon: 'ls.noi_lam',
+  tep_don_id: 'ls.tep_don', tep_cccd_id: 'ls.tep_cccd', tep_chu_ky_id: 'chup.chu_ky',
+  tep_truoc_id: 'ls.anh_truoc_the', tep_sau_id: 'ls.anh_sau_the', ghi_chu: 'rs.ghi_chu_nguoi_kiem',
+}
+/** Khóa tên trường form đơn theo khóa con (APPLICATION_FIELD_LABELS của lich_su_doc.py); `parcel` máy chủ bỏ tên nên không có khóa. */
+export const KHOA_TRUONG_DON_LS: Record<string, KhoaChu> = {
+  ho_ten: 'rsfd.cot_h', nam_sinh: 'nd.nam_sinh', cccd: 'ls.cccd', dia_chi: 'nd.dia_chi', dien_thoai: 'nd.dien_thoai',
+  email: 'ls.email', giay_to: 'ls.giay_to_kem', thua: 'nd.cot_thua', to: 'nd.cot_to', dia_chi_thua: 'ls.dia_chi_thua',
+  dien_tich: 'qc.cot_dien_tich', dt_chung: 'ls.dt_chung', loai_dat: 'qc.cot_loai_dat', thoi_diem: 'ls.thoi_diem_sd',
+  thoi_diem_ngay: 'ls.thoi_diem_sd_ngay', thoi_han: 'nd.cot_thoi_han', nguon_goc: 'nd.cot_nguon_goc',
+  cac_thua: 'ls.dong_thua', so: 'ls.so_dinh_danh', ngay_sinh: 'rsfd.cot_j', gioi_tinh: 'rsfd.cot_k',
+  nguon: 'ls.doc_tu', mau: 'nd.mau_don', ngay_don: 'ls.ngay_tren_don',
+  fullName: 'rsfd.cot_h', idNumber: 'ls.cccd', address: 'nd.dia_chi', phone: 'nd.dien_thoai',
+  attachments: 'ls.giay_to_kem', parcels: 'ls.dong_thua', number: 'nd.cot_thua', sheet: 'nd.cot_to',
+  area: 'qc.cot_dien_tich', landUse: 'qc.cot_loai_dat', term: 'nd.cot_thoi_han', origin: 'nd.cot_nguon_goc',
+  since: 'ls.thoi_diem_sd', template: 'nd.mau_don', year: 'nd.nam', month: 'td.thang', day: 'nd.ngay',
+}
+/** Khóa tên cột sổ theo dõi / quy chủ theo tên cột máy chủ trả (cot = ten; cột của 2_gcn_tracker + COT_QUY_CHU). */
+export const KHOA_COT_SO_LS: Record<string, KhoaChu> = {
+  'Mã tờ-thửa': 'tt.ma_to_thua', 'Xã 2 cấp': 'ls.cot_xa_2', 'Xã 3 cấp': 'ls.cot_xa_3',
+  'Số tờ bản đồ': 'ls.cot_so_to', 'Số thứ tự thửa đất': 'ls.cot_so_thua_tt',
+  'Số tờ bản đồ (3 cấp)': 'ls.cot_so_to_3', 'Số thứ tự thửa đất (3 cấp)': 'ls.cot_so_thua_3',
+  'Loại đất': 'qc.cot_loai_dat', 'Mã loại đất': 'ls.cot_ma_loai_dat', 'Diện tích': 'qc.cot_dien_tich',
+  'Thông tin chủ': 'tt.db_cot_chu', 'Địa chỉ thửa đất chi tiết': 'ls.cot_dia_chi_ct', 'Sheet nguồn': 'ls.cot_sheet_nguon',
+  'Chủ sử dụng xác minh': 'tt.chu_xac_minh', 'Xác minh chủ': 'ls.cot_xac_minh_chu',
+  'Tình trạng cấp GCN': 'ls.cot_tt_cap_gcn', 'Tình trạng giấy': 'ls.cot_tt_giay',
+  'Đã thu CCCD': 'ls.cot_da_thu_cccd', 'Đã thu GCN': 'td.cot_da_thu_gcn', 'Lý do chưa thu': 'ls.cot_ly_do_chua_thu',
+  'Tên file CCCD': 'ls.cot_ten_file_cccd', 'Tên file GCN': 'ls.cot_ten_file_gcn',
+  'Hồ sơ GCN/GT': 'std.ho_so_gcn', 'Phiên GCN/GT': 'ls.cot_phien_gcn',
+  'Đơn ĐKĐĐ': 'std.don_dkdd', 'Phiên ĐKĐĐ': 'ls.cot_phien_dkdd', 'Ghi chú': 'rsbc.cot_ghi_chu',
+  'Tên chủ': 'tt.cot_ten_chu', 'Trạng thái đơn': 'tt.trang_thai_don', 'In lại': 'tt.in_lai', 'Ghi chú đơn': 'tt.ghi_chu_don',
+}
+/** Tên trường form đơn dựng lại từ đường dẫn `cot` (`form.than.du_lieu.cac_thua.2.to` → 'Dòng thửa 2 · Tờ' như máy chủ;
+ *  nhánh thẻ CCCD thêm tiền tố, khóa lạ giữ nguyên, `parcel` bỏ tên, số thứ tự gắn vào phần trước). */
+function tenTruongDonLs(cot: string): string {
+  const phan = cot.split('.')
+  const duong = phan.length > 2 ? phan.slice(2) : phan.slice(1)
+  const ra: string[] = []
+  for (const p of duong) {
+    if (p === 'du_lieu' || p === 'parcel') continue
+    if (/^\d+$/.test(p)) {
+      if (ra.length) ra[ra.length - 1] = `${ra[ra.length - 1]} ${p}`
+      else ra.push(chu('ls.muc_n', { n: p }))
+    }
+    else ra.push(KHOA_TRUONG_DON_LS[p] ? chu(KHOA_TRUONG_DON_LS[p]!) : p)
+  }
+  const ten = ra.join(' · ')
+  return ten && phan[1] === 'cccd' ? chu('ls.the_cccd_tien', { ten }) : ten
+}
+/** Tên ô theo ngôn ngữ đang chọn: cột Excel của bảng rà soát kèm chữ cột ('H · Họ và tên' qua nhanTenCotRs),
+ *  ô đơn/form đơn qua khóa theo `cot`, cột sổ theo dõi/quy chủ qua khóa theo tên cột; ô lạ giữ tên máy chủ. */
+export function tenO(o: Pick<OLs, 'cot' | 'ten'>): string {
+  if (/^[A-Z]{1,2}$/.test(o.cot)) return `${o.cot} · ${nhanTenCotRs(o.ten)}`
+  if (KHOA_TEN_O_LS[o.cot]) return chu(KHOA_TEN_O_LS[o.cot]!)
+  if (o.cot.startsWith('form.')) return tenTruongDonLs(o.cot) || o.ten
+  return KHOA_COT_SO_LS[o.ten] ? chu(KHOA_COT_SO_LS[o.ten]!) : o.ten
+}
 
 /** Khóa giá trị ô Lịch sử máy chủ dựng theo cột + giá trị tiếng Việt (lich_su_doc.py APPLICATION_VALUE_LABELS/_text +
  *  DROPDOWNS của 2_gcn_tracker + trạng thái rà soát/quy chủ — #1046 đợt 109); nhãn trùng khóa sẵn có thì dùng lại. */
