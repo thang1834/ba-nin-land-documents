@@ -305,7 +305,7 @@ def ca_chia_gop(them, rd):
                         'ma': rd.choice([None, set(MA[:2])]), 'hai_chieu': hai})
         them('so_sanh', chinh, ban)
         try:
-            ss = CG.so_sanh(chep(chinh), chep(ban))
+            ss = CG.compare_tables(chep(chinh), chep(ban))
         except Exception:  # noqa: BLE001 — ô lạ: bản Python ném lỗi, không thành ca
             continue
         them('ket_qua_json', ss, [{'nhan': b['nhan'], 'hai_chieu': b['hai_chieu']} for b in ban], [rut(x, '_id', 'H') for x in chinh])

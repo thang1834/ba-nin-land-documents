@@ -31,27 +31,27 @@ import loi_rust
 from core import ra_soat
 from ocr import ingest, review
 
-TAB_CHIA = '_CHIA'
-THU_MUC = 'chia'
-TEP_GOC = 'goc.xlsx'
-TEP_CHIA = 'chia.json'
+SPLIT_TAB = '_CHIA'
+SPLIT_DIR = 'chia'
+BASE_FILE = 'goc.xlsx'
+SPLIT_FILE = 'chia.json'
 _LOG_DIR = 'gop_ra_soat'
-COT_SO = ['_trang_thai', '_ghi_chu'] + [c for c, _ in review.DATA_COLUMNS]
-NHAN_COT = {'_trang_thai': 'Trạng thái rà soát', '_ghi_chu': 'Ghi chú người kiểm',
+COMPARE_COLUMNS = ['_trang_thai', '_ghi_chu'] + [c for c, _ in review.DATA_COLUMNS]
+COLUMN_LABELS = {'_trang_thai': 'Trạng thái rà soát', '_ghi_chu': 'Ghi chú người kiểm',
             **{c: review.data_header(c, name) for c, name in review.DATA_COLUMNS}}
 _MANUAL_ROW_RE = re.compile(r'.+#tay\d+')
-NGUON_GOC, NGUON_CHINH = 'goc', 'chinh'
-XOA, GIU = 'xoa', 'giu'
+BASE_SOURCE, MAIN_SOURCE = 'goc', 'chinh'
+DELETE, KEEP = 'xoa', 'giu'
 
 
 # ------------------------------------------------------------------------------------------------ giá trị ô
-def gia_tri(r, cot):
+def cell_value(r, cot):
     """Giá trị một cột của dòng read_review ('_ghi_chu' nằm ở khóa '_ghi_chu_kiem'); thiếu → ''."""
     v = r.get('_ghi_chu_kiem' if cot == '_ghi_chu' else cot, '')
     return '' if v is None else v
 
 
-def bang_nhau(a, b):
+def cells_equal(a, b):
     """Hai giá trị ô coi là một: None = '', số lệch < 1e-9."""
     a, b = ('' if a is None else a), ('' if b is None else b)
     numeric = (int, float)
@@ -60,7 +60,7 @@ def bang_nhau(a, b):
     return a == b
 
 
-def chu_hien(v):
+def display_text(v):
     """Giá trị ô → chữ hiện trên bảng so sánh (ngày dd/mm/yyyy, số bỏ .0)."""
     if v is None or v == '':
         return ''
@@ -75,11 +75,11 @@ def chu_hien(v):
 
 def _row_key(r):
     """Dấu vân một dòng (mã hồ sơ + mọi cột so) — nhận dòng thêm tay trùng nhau."""
-    return (r['_ma_ho_so'],) + tuple(chu_hien(gia_tri(r, c)) for c in COT_SO)
+    return (r['_ma_ho_so'],) + tuple(display_text(cell_value(r, c)) for c in COMPARE_COLUMNS)
 
 
 # ------------------------------------------------------------------------------------------------ chia
-def ho_so_cua_bang(rows):
+def table_records(rows):
     """[{ma, so_dong, chua}] theo thứ tự bảng — bảng hồ sơ của hộp Chia phiên."""
     result = {}
     for r in rows:
@@ -92,7 +92,7 @@ def ho_so_cua_bang(rows):
     return list(result.values())
 
 
-def _kiem_giao(giao, ma_bang):
+def _validate_assignments(giao, ma_bang):
     """giao: [(tên người, [mã hồ sơ])] → [(tên, tên file an toàn, [mã])]; sai → ValueError (câu cho người dùng)."""
     result, seen_names, owner_of = [], set(), {}
     for name, code in giao:
@@ -119,7 +119,7 @@ def _kiem_giao(giao, ma_bang):
 
 
 @loi_rust.chon_sua('loc_bang_ra_soat', lambda g, ra, source, dich, mas, head: g(source, ra or dich, mas, head), file_index=1)
-def loc_bang(source, dich, mas, head):
+def filter_table(source, dich, mas, head):
     """Chép bảng rà soát `nguon` sang `dich`, tab Rà soát chỉ còn dòng của các mã hồ sơ `mas` (giữ định dạng, ô vàng, tab phụ), thêm tab
     ẩn `_CHIA`: ô A1 = JSON `dau`, từ A2 mỗi ô một mã hồ sơ. → số dòng còn lại."""
     mas = set(mas)
@@ -138,9 +138,9 @@ def loc_bang(source, dich, mas, head):
         ws.delete_rows(r, n)
     if ws.auto_filter.ref:
         ws.auto_filter.ref = f'A1:{openpyxl.utils.get_column_letter(ws.max_column)}{max(2, kept + 1)}'
-    if TAB_CHIA in wb.sheetnames:
-        del wb[TAB_CHIA]
-    hidden_ws = wb.create_sheet(TAB_CHIA)
+    if SPLIT_TAB in wb.sheetnames:
+        del wb[SPLIT_TAB]
+    hidden_ws = wb.create_sheet(SPLIT_TAB)
     hidden_ws['A1'] = json.dumps(head, ensure_ascii=False)
     for i, m in enumerate(sorted(mas), 2):
         excel_io.dat_chu(hidden_ws.cell(i, 1), m)             # mã hồ sơ "=…" là chữ, không thành công thức
@@ -150,16 +150,16 @@ def loc_bang(source, dich, mas, head):
     return kept
 
 
-def doc_dau_chia(path):
+def read_split_header(path):
     """Tab ẩn `_CHIA` của một bảng → {id, phien, nguoi, luc, bang, ma: [mã]}; bảng không có tab (hoặc tab hỏng) → None."""
     try:
         wb = openpyxl.load_workbook(path, read_only=True)
     except Exception:                                  # noqa: BLE001 — file không phải xlsx: nơi gọi báo qua read_review
         return None
     try:
-        if TAB_CHIA not in wb.sheetnames:
+        if SPLIT_TAB not in wb.sheetnames:
             return None
-        lines = [r[0] if r else None for r in wb[TAB_CHIA].iter_rows(values_only=True)]
+        lines = [r[0] if r else None for r in wb[SPLIT_TAB].iter_rows(values_only=True)]
         head = json.loads(lines[0])
         if not isinstance(head, dict) or not head.get('id'):
             return None
@@ -171,26 +171,26 @@ def doc_dau_chia(path):
         wb.close()
 
 
-def chia_phien(td, bang, phien, giao, tien_to_zip, luc=None):
+def split_session(td, bang, phien, giao, tien_to_zip, luc=None):
     """Chia bảng `bang` của phiên cho từng người. td: config.thu_muc_dot(phiên); giao: [(tên người, [mã hồ sơ])]; tien_to_zip: đường dẫn
     của thư mục phiên bên trong ZIP ('data/<tỉnh>/<xã>/dot/<phiên>'). → nội dung chia.json (thêm 'thu_muc'). ValueError khi giao sai."""
     rows = review.read_review(bang)
-    assignments = _kiem_giao(giao, {r['_ma_ho_so'] for r in rows})
+    assignments = _validate_assignments(giao, {r['_ma_ho_so'] for r in rows})
     luc = luc or datetime.now()
     split_id = luc.strftime('%Y%m%d_%H%M%S')
-    data = td['DOT'] / THU_MUC / split_id
+    data = td['DOT'] / SPLIT_DIR / split_id
     n = 1
     while data.exists():
         n += 1
-        data = td['DOT'] / THU_MUC / f'{split_id}_{n}'
+        data = td['DOT'] / SPLIT_DIR / f'{split_id}_{n}'
     split_id = data.name
     data.mkdir(parents=True)
-    shutil.copy2(bang, data / TEP_GOC)
+    shutil.copy2(bang, data / BASE_FILE)
     prefix = tien_to_zip.strip('/')
     people = []
     for name, safe_name, code in assignments:
         temp = data / f'_{safe_name}.xlsx.tmp'
-        row_count = loc_bang(bang, temp, code, {'id': split_id, 'phien': phien, 'nguoi': name, 'luc': luc.isoformat(timespec='seconds'),
+        row_count = filter_table(bang, temp, code, {'id': split_id, 'phien': phien, 'nguoi': name, 'luc': luc.isoformat(timespec='seconds'),
                                            'bang': bang.name})
         zip_name = f'{phien}__{safe_name}.zip'
         missing = []
@@ -211,15 +211,15 @@ def chia_phien(td, bang, phien, giao, tien_to_zip, luc=None):
             temp.unlink(missing_ok=True)
         people.append({'ten': name, 'ma': code, 'so_dong': row_count, 'zip': zip_name, 'thieu_ho_so': missing, 'gop': None})
     result = {'id': split_id, 'phien': phien, 'luc': luc.isoformat(timespec='seconds'), 'bang': bang.name, 'nguoi': people}
-    (data / TEP_CHIA).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding='utf-8')
+    (data / SPLIT_FILE).write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding='utf-8')
     return {**result, 'thu_muc': data}
 
 
-def cac_lan_chia(td):
+def list_splits(td):
     """Các lần chia của phiên (nội dung chia.json), mới nhất trước."""
-    base = td['DOT'] / THU_MUC
+    base = td['DOT'] / SPLIT_DIR
     result = []
-    for f in sorted(base.glob(f'*/{TEP_CHIA}'), reverse=True) if base.is_dir() else []:
+    for f in sorted(base.glob(f'*/{SPLIT_FILE}'), reverse=True) if base.is_dir() else []:
         try:
             result.append(json.loads(f.read_text(encoding='utf-8')))
         except (OSError, ValueError):
@@ -227,18 +227,18 @@ def cac_lan_chia(td):
     return result
 
 
-def lan_chia_json(c):
+def split_json(c):
     """Nội dung chia.json của một lần chia → JSON cho hộp Chia phiên (giờ ở dạng hiện)."""
-    return {'id': c['id'], 'luc': gio_hien(c.get('luc')), 'bang': c.get('bang', ''),
+    return {'id': c['id'], 'luc': display_time(c.get('luc')), 'bang': c.get('bang', ''),
             'nguoi': [{'ten': n['ten'], 'so_ho_so': len(n.get('ma', [])), 'so_dong': n.get('so_dong', 0), 'zip': n.get('zip', ''),
-                       'thieu_ho_so': n.get('thieu_ho_so', []), 'gop': gio_hien(n['gop']) if n.get('gop') else ''} for n in c.get('nguoi', [])]}
+                       'thieu_ho_so': n.get('thieu_ho_so', []), 'gop': display_time(n['gop']) if n.get('gop') else ''} for n in c.get('nguoi', [])]}
 
 
-def danh_dau_da_gop(td, da_gop, luc=None):
+def mark_merged(td, da_gop, luc=None):
     """Ghi giờ gộp vào chia.json. da_gop: [(mã lần chia, tên người)]."""
     luc = (luc or datetime.now()).isoformat(timespec='seconds')
     for split_id in {m for m, _ in da_gop}:
-        f = td['DOT'] / THU_MUC / split_id / TEP_CHIA
+        f = td['DOT'] / SPLIT_DIR / split_id / SPLIT_FILE
         try:
             data = json.loads(f.read_text(encoding='utf-8'))
         except (OSError, ValueError):
@@ -250,37 +250,37 @@ def danh_dau_da_gop(td, da_gop, luc=None):
 
 
 # ------------------------------------------------------------------------------------------------ bản gốc để so
-def ung_vien_goc(td):
+def base_candidates(td):
     """Bản gốc chọn được cho bảng trả về không có tab `_CHIA`: bảng chính hiện tại (so thẳng hai bảng — mặc định của màn hình Gộp), bảng
     lúc chia của từng lần chia + các bản sao lưu của phiên, mới nhất trước. → [{khoa, nhan}] — `khoa` chỉ là tên trong danh sách này
-    (duong_goc kiểm lại, không nhận đường dẫn; khóa NGUON_CHINH không có đường dẫn — nơi gọi dùng dòng bảng chính)."""
-    result = [{'khoa': NGUON_CHINH, 'nhan': 'Bảng chính hiện tại (so thẳng hai bảng)'}]
-    for c in cac_lan_chia(td):
-        if (td['DOT'] / THU_MUC / c['id'] / TEP_GOC).is_file():
-            result.append({'khoa': f'chia:{c["id"]}', 'nhan': f'Bảng lúc chia {gio_hien(c.get("luc"))}'})
+    (base_path kiểm lại, không nhận đường dẫn; khóa MAIN_SOURCE không có đường dẫn — nơi gọi dùng dòng bảng chính)."""
+    result = [{'khoa': MAIN_SOURCE, 'nhan': 'Bảng chính hiện tại (so thẳng hai bảng)'}]
+    for c in list_splits(td):
+        if (td['DOT'] / SPLIT_DIR / c['id'] / BASE_FILE).is_file():
+            result.append({'khoa': f'chia:{c["id"]}', 'nhan': f'Bảng lúc chia {display_time(c.get("luc"))}'})
     backup_dir = td['RA_SOAT_BACKUP']
     for f in sorted(backup_dir.glob('*.xlsx'), key=lambda p: p.stat().st_mtime, reverse=True) if backup_dir.is_dir() else []:
         result.append({'khoa': f'sao_luu:{f.name}', 'nhan': f'Bản sao lưu {datetime.fromtimestamp(f.stat().st_mtime):%d/%m/%Y %H:%M:%S}'})
     return result
 
 
-def gio_hien(iso):
+def display_time(iso):
     try:
         return f'{datetime.fromisoformat(iso):%d/%m/%Y %H:%M}'
     except (TypeError, ValueError):
         return str(iso or '')
 
 
-def duong_goc(td, khoa):
-    """Khóa của ung_vien_goc → Path; khóa lạ (và NGUON_CHINH — không phải file) → None."""
-    if khoa == NGUON_CHINH or khoa not in {u['khoa'] for u in ung_vien_goc(td)}:
+def base_path(td, khoa):
+    """Khóa của base_candidates → Path; khóa lạ (và MAIN_SOURCE — không phải file) → None."""
+    if khoa == MAIN_SOURCE or khoa not in {u['khoa'] for u in base_candidates(td)}:
         return None
     kind, _, name = khoa.partition(':')
-    return td['DOT'] / THU_MUC / name / TEP_GOC if kind == 'chia' else td['RA_SOAT_BACKUP'] / name
+    return td['DOT'] / SPLIT_DIR / name / BASE_FILE if kind == 'chia' else td['RA_SOAT_BACKUP'] / name
 
 
 # ------------------------------------------------------------------------------------------------ so ba chiều
-def so_sanh(chinh, ban):
+def compare_tables(chinh, ban):
     """So bảng chính hiện tại với các bảng trả về.
 
     chinh: dòng read_review(full=True) của bảng chính. ban: [{'nhan': tên người / tên file, 'rows': dòng bảng trả về, 'goc': dòng bản
@@ -312,7 +312,7 @@ def so_sanh(chinh, ban):
             if _id and _id in base:
                 seen.add(_id)
                 g = base[_id]
-                changed = [c for c in COT_SO if not bang_nhau(gia_tri(r, c), gia_tri(g, c))]
+                changed = [c for c in COMPARE_COLUMNS if not cells_equal(cell_value(r, c), cell_value(g, c))]
                 if not changed:
                     continue
                 m = cm.get(_id)
@@ -320,9 +320,9 @@ def so_sanh(chinh, ban):
                     gone.append(_id)
                     continue
                 for c in changed:
-                    item = cells.setdefault((_id, c), {'khoa': f'o|{_id}|{c}', 'id': _id, 'ma': code, 'cot': c, 'goc': gia_tri(g, c),
-                                                 'chinh': gia_tri(m, c), 'ban': {}})
-                    item['ban'][source] = gia_tri(r, c)
+                    item = cells.setdefault((_id, c), {'khoa': f'o|{_id}|{c}', 'id': _id, 'ma': code, 'cot': c, 'goc': cell_value(g, c),
+                                                 'chinh': cell_value(m, c), 'ban': {}})
+                    item['ban'][source] = cell_value(r, c)
             elif not _id or _MANUAL_ROW_RE.fullmatch(_id):
                 key = _row_key(r)
                 if not _id and base_no_id[key] > 0:              # dòng không ID đã có sẵn lúc chia
@@ -349,62 +349,62 @@ def so_sanh(chinh, ban):
                 absent.add(g['_ma_ho_so'])
                 continue
             x = deleted.setdefault(_id, {'khoa': f'xoa|{_id}', 'id': _id, 'ma': g['_ma_ho_so'], 'nguon': [], 'hai_chieu': True,
-                                     'chinh_da_sua': any(not bang_nhau(gia_tri(cm[_id], c), gia_tri(g, c)) for c in COT_SO)})
+                                     'chinh_da_sua': any(not cells_equal(cell_value(cm[_id], c), cell_value(g, c)) for c in COMPARE_COLUMNS)})
             x['nguon'].append(source)
             x['hai_chieu'] = x['hai_chieu'] and bool(b.get('hai_chieu'))
         if outside:
-            warnings.append(f'{nhan}: bỏ qua dòng của hồ sơ không giao cho người này ({rut_gon(sorted(outside))}).')
+            warnings.append(f'{nhan}: bỏ qua dòng của hồ sơ không giao cho người này ({summarize_list(sorted(outside))}).')
         if absent:
-            warnings.append(f'{nhan}: không có {len(absent)} hồ sơ của bảng chính — coi là chưa làm, giữ nguyên ({rut_gon(sorted(absent))}).')
+            warnings.append(f'{nhan}: không có {len(absent)} hồ sơ của bảng chính — coi là chưa làm, giữ nguyên ({summarize_list(sorted(absent))}).')
         if gone:
-            warnings.append(f'{nhan}: bỏ qua phần sửa của dòng không còn trong bảng chính ({rut_gon(gone)}).')
+            warnings.append(f'{nhan}: bỏ qua phần sửa của dòng không còn trong bảng chính ({summarize_list(gone)}).')
         if unknown:
-            warnings.append(f'{nhan}: bỏ qua dòng có ID không có ở bản gốc ({rut_gon(unknown)}).')
+            warnings.append(f'{nhan}: bỏ qua dòng có ID không có ở bản gốc ({summarize_list(unknown)}).')
         if dup_ids:
-            warnings.append(f'{nhan}: ID dòng bị lặp ({rut_gon(dup_ids)}) — chỉ lấy dòng đầu.')
+            warnings.append(f'{nhan}: ID dòng bị lặp ({summarize_list(dup_ids)}) — chỉ lấy dòng đầu.')
         if already:
             warnings.append(f'{nhan}: {already} dòng thêm tay đã có trong bảng chính (bảng này gộp rồi?) — không thêm lần nữa.')
     cell_list = []
     for item in cells.values():
         distinct = []
         for v in item['ban'].values():
-            if not any(bang_nhau(v, key) for key in distinct):
+            if not any(cells_equal(v, key) for key in distinct):
                 distinct.append(v)
-        main_changed = not bang_nhau(item['chinh'], item['goc'])
-        if len(distinct) == 1 and bang_nhau(item['chinh'], distinct[0]):
+        main_changed = not cells_equal(item['chinh'], item['goc'])
+        if len(distinct) == 1 and cells_equal(item['chinh'], distinct[0]):
             continue                                             # bảng chính đã mang đúng giá trị này
         if len(distinct) == 1 and not main_changed:
             item['loai'], item['chon'] = 'tu_gop', next(iter(item['ban']))
         else:
             item['loai'], item['chon'] = 'xung_dot', None
         cell_list.append(item)
-    cell_list.sort(key=lambda item: (order.get(item['id'], 0), COT_SO.index(item['cot'])))
+    cell_list.sort(key=lambda item: (order.get(item['id'], 0), COMPARE_COLUMNS.index(item['cot'])))
     delete_list = sorted(deleted.values(), key=lambda x: order.get(x['id'], 0))
     for x in delete_list:
         x['ly_do'] = ra_soat.ly_do_khong_xoa(chinh, cm[x['id']]) or ''
-        x['chon'] = GIU if x['ly_do'] or x['hai_chieu'] else None if x['chinh_da_sua'] else XOA
+        x['chon'] = KEEP if x['ly_do'] or x['hai_chieu'] else None if x['chinh_da_sua'] else DELETE
     return {'o': cell_list, 'them': added, 'xoa': delete_list, 'canh_bao': warnings}
 
 
-def nhan_ban(b):
+def table_label(b):
     """Tên một bảng trả về trên màn hình Gộp: tên phần (tab `_CHIA`), không có thì tên file."""
     return b['nguoi'] or b['ten_tep']
 
 
-def ket_qua_json(ss, ban, chinh):
-    """Kết quả so_sanh → JSON cho màn hình Gộp (giá trị ô ở dạng chữ hiện) — dùng chung cho máy chủ giao diện trên máy và máy chủ trung
-    tâm. ban: danh sách đã truyền cho so_sanh (mỗi phần tử có 'nhan', 'hai_chieu'); chinh: dòng bảng chính lúc so."""
+def result_json(ss, ban, chinh):
+    """Kết quả compare_tables → JSON cho màn hình Gộp (giá trị ô ở dạng chữ hiện) — dùng chung cho máy chủ giao diện trên máy và máy chủ trung
+    tâm. ban: danh sách đã truyền cho compare_tables (mỗi phần tử có 'nhan', 'hai_chieu'); chinh: dòng bảng chính lúc so."""
     nhan = {f'b{i}': b['nhan'] for i, b in enumerate(ban)}
-    owner_names = {r['_id']: chu_hien(r.get('H')) for r in chinh}
+    owner_names = {r['_id']: display_text(r.get('H')) for r in chinh}
 
     def added(t):
         r = t['dong']
         return {'khoa': t['khoa'], 'nguon': t['nguon'], 'nguoi': nhan[t['nguon']], 'id': t['id'], 'ma': t['ma'], 'trang_thai': r['_trang_thai'],
-                'o': [[NHAN_COT[c], chu_hien(gia_tri(r, c))] for c in COT_SO[1:] if gia_tri(r, c) != '']}
+                'o': [[COLUMN_LABELS[c], display_text(cell_value(r, c))] for c in COMPARE_COLUMNS[1:] if cell_value(r, c) != '']}
     return {'nguon': [{'ma': key, 'nhan': v} for key, v in nhan.items()],
             'so_thang': all(b['hai_chieu'] for b in ban),            # mọi bảng so thẳng: cột Bản gốc trùng cột Bảng chính, giao diện ẩn
-            'o': [{'khoa': cells['khoa'], 'id': cells['id'], 'ma': cells['ma'], 'cot': NHAN_COT[cells['cot']], 'goc': chu_hien(cells['goc']),
-                   'chinh': chu_hien(cells['chinh']), 'ban': {key: chu_hien(v) for key, v in cells['ban'].items()}, 'loai': cells['loai'],
+            'o': [{'khoa': cells['khoa'], 'id': cells['id'], 'ma': cells['ma'], 'cot': COLUMN_LABELS[cells['cot']], 'goc': display_text(cells['goc']),
+                   'chinh': display_text(cells['chinh']), 'ban': {key: display_text(v) for key, v in cells['ban'].items()}, 'loai': cells['loai'],
                    'chon': cells['chon']} for cells in ss['o']],
             'them': [added(t) for t in ss['them']],
             'xoa': [{'khoa': x['khoa'], 'id': x['id'], 'ma': x['ma'], 'ten': owner_names.get(x['id'], ''), 'nguoi': [nhan[key] for key in x['nguon']],
@@ -414,34 +414,34 @@ def ket_qua_json(ss, ban, chinh):
                          'them': len(ss['them']), 'xoa': len(ss['xoa'])}}
 
 
-def rut_gon(assignments, n=8):
+def summarize_list(assignments, n=8):
     assignments = list(dict.fromkeys(assignments))
     return ', '.join(assignments[:n]) + (f' … (+{len(assignments) - n})' if len(assignments) > n else '')
 
 
-def chua_chon(result, chon):
+def unresolved_choices(result, chon):
     """Khóa của các mục xung đột chưa có lựa chọn."""
     missing = [item['khoa'] for item in result['o'] if (chon.get(item['khoa']) or item['chon']) is None]
     return missing + [x['khoa'] for x in result['xoa'] if (chon.get(x['khoa']) or x['chon']) is None]
 
 
-def ke_hoach_ghi(result, chon, chinh):
-    """Phần tính của ap_dung (không đọc ghi) → {'changes', 'moi' (như update_review nhận), 'xoa': [ID dòng xóa được, theo thứ tự xóa], 'o':
+def write_plan(result, chon, chinh):
+    """Phần tính của apply_merge (không đọc ghi) → {'changes', 'moi' (như update_review nhận), 'xoa': [ID dòng xóa được, theo thứ tự xóa], 'o':
     số ô sửa, 'co_trang_thai', 'canh_bao'}. Còn xung đột chưa chọn, lựa chọn không hợp lệ → ValueError."""
-    missing = chua_chon(result, chon)
+    missing = unresolved_choices(result, chon)
     if missing:
         raise ValueError(f'Còn {len(missing)} chỗ xung đột chưa chọn — chọn hết rồi ghi.')
-    delete_list = [x for x in result['xoa'] if (chon.get(x['khoa']) or x['chon']) == XOA]
+    delete_list = [x for x in result['xoa'] if (chon.get(x['khoa']) or x['chon']) == DELETE]
     dropped = {x['id'] for x in delete_list}
     changes, cell_count, has_status = {}, 0, False
     for item in result['o']:
         c = chon.get(item['khoa']) or item['chon']
-        if c == NGUON_CHINH or item['id'] in dropped:
+        if c == MAIN_SOURCE or item['id'] in dropped:
             continue
-        if c != NGUON_GOC and c not in item['ban']:
-            raise ValueError(f'Lựa chọn không hợp lệ cho {item["id"]} · {NHAN_COT[item["cot"]]}.')
-        v = item['goc'] if c == NGUON_GOC else item['ban'][c]
-        if bang_nhau(v, item['chinh']):
+        if c != BASE_SOURCE and c not in item['ban']:
+            raise ValueError(f'Lựa chọn không hợp lệ cho {item["id"]} · {COLUMN_LABELS[item["cot"]]}.')
+        v = item['goc'] if c == BASE_SOURCE else item['ban'][c]
+        if cells_equal(v, item['chinh']):
             continue
         changes.setdefault(item['id'], {})[item['cot']] = v
         cell_count += 1
@@ -451,9 +451,9 @@ def ke_hoach_ghi(result, chon, chinh):
         if chon.get(t['khoa'], True) is False:
             continue
         r = t['dong']
-        new_row = {'_ma_ho_so': r['_ma_ho_so'], '_trang_thai': r['_trang_thai'], '_ghi_chu': gia_tri(r, '_ghi_chu'),
+        new_row = {'_ma_ho_so': r['_ma_ho_so'], '_trang_thai': r['_trang_thai'], '_ghi_chu': cell_value(r, '_ghi_chu'),
               '_file_gcn': r.get('_file_gcn') or '', '_file_gt': r.get('_file_gt') or ''}
-        new_row.update({c: gia_tri(r, c) for c, _ in review.DATA_COLUMNS})
+        new_row.update({c: cell_value(r, c) for c, _ in review.DATA_COLUMNS})
         new_rows.append(new_row)
         has_status = has_status or r['_trang_thai'] != review.STATUS_CHUA
     kept, deleted, warnings = list(chinh), [], []
@@ -468,12 +468,12 @@ def ke_hoach_ghi(result, chon, chinh):
     return {'changes': changes, 'moi': new_rows, 'xoa': deleted, 'o': cell_count, 'co_trang_thai': has_status, 'canh_bao': warnings}
 
 
-def ap_dung(path, result, chon, chinh, backup_dir=None, mtime=None):
-    """Ghi kết quả gộp vào bảng chính `path`. kq: kết quả so_sanh; chon: {khóa mục: lựa chọn} — ô: 'goc' | 'chinh' | 'b<i>'; xóa: 'xoa'
-    | 'giu'; thêm: True | False (thiếu → mặc định của so_sanh; thêm mặc định True). chinh: dòng bảng chính lúc so.
+def apply_merge(path, result, chon, chinh, backup_dir=None, mtime=None):
+    """Ghi kết quả gộp vào bảng chính `path`. kq: kết quả compare_tables; chon: {khóa mục: lựa chọn} — ô: 'goc' | 'chinh' | 'b<i>'; xóa: 'xoa'
+    | 'giu'; thêm: True | False (thiếu → mặc định của compare_tables; thêm mặc định True). chinh: dòng bảng chính lúc so.
     Một lần update_review cho mọi ô sửa + dòng thêm (một bản sao lưu, kiểm mtime), rồi xóa từng dòng. Còn xung đột chưa chọn →
     ValueError. → {'o', 'dong', 'them', 'xoa', 'co_trang_thai', 'canh_bao'}; lỗi ghi ném như update_review."""
-    plan = ke_hoach_ghi(result, chon, chinh)
+    plan = write_plan(result, chon, chinh)
     path = Path(path)
     if plan['changes'] or plan['moi']:
         review.update_review(path, plan['changes'], new_rows=plan['moi'], backup_dir=backup_dir, mtime=mtime)
@@ -485,12 +485,12 @@ def ap_dung(path, result, chon, chinh, backup_dir=None, mtime=None):
             'canh_bao': plan['canh_bao']}
 
 
-def ghi_nhat_ky(td, noi_dung, luc=None):
+def write_merge_log(td, noi_dung, luc=None):
     """Nhật ký một lần gộp → log/gop_ra_soat/<giờ>.json (giá trị ô ghi dạng chữ). → Path."""
     luc = luc or datetime.now()
     data = td['LOG'] / _LOG_DIR
     data.mkdir(parents=True, exist_ok=True)
     f = data / f'{luc:%Y%m%d_%H%M%S_%f}.json'
-    f.write_text(json.dumps({'luc': luc.isoformat(timespec='seconds'), **noi_dung}, ensure_ascii=False, indent=1, default=chu_hien),
+    f.write_text(json.dumps({'luc': luc.isoformat(timespec='seconds'), **noi_dung}, ensure_ascii=False, indent=1, default=display_text),
                  encoding='utf-8')
     return f
