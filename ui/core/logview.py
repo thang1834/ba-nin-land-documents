@@ -71,7 +71,7 @@ def classify(line):
         return 'dim'
     if stripped.startswith('↳'):
         return 'sub'
-    if stripped.startswith('✗') or 'Traceback' in s or stripped.startswith('Error') or 'CHƯA ĐẠT' in s:
+    if stripped.startswith('✗') or 'Traceback' in stripped or stripped.startswith('Error') or 'CHƯA ĐẠT' in stripped:
         return 'err'
     if stripped.startswith('⚠'):
         return 'warn'
