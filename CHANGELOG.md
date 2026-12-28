@@ -21,6 +21,7 @@ theo năm/khoảng ngày nếu chưa có version) và để lại mục lục li
 ## [Unreleased]
 
 - Tách CHANGELOG + nhật ký đợt 23–28/12 (#1674 phần 2, 28/12/2026): file chính giữ mục 28/12/2026 + mục lục, mục 23–27/12 chuyển nguyên văn sang `docs/changelog/2026-12-23-den-27.md`, mục tới 22/12 và Đợt 19 sang đầu `docs/changelog/2026.md`; `docs/nhat-ky-thay-doi.md` thêm Đợt 21 (23–28/12/2026). Không xóa lịch sử, không đổi mã/API; test khoá tài liệu thêm allowlist cờ Chromium `--no-sandbox` mà Đợt 21 nêu (#1033).
+- Docs bảo trì mục 3b viết lại (#1674 phần 3, 28/12/2026): thay mô tả CI cũ trên máy chạy riêng ("Bốn workflow", kho riêng tư, hạn mức Actions, cài/cách ly runner dài) bằng trạng thái hiện tại — 12 workflow, Kiểm nhanh bắt buộc mỗi PR + selector, Kiểm tổng chạy tay 3 shard pytest hosted + subset, máy chính chỉ Excel COM thật, CodeQL tuần, bộ Oracle ARM64, dựng dist mở PR riêng, cổng deploy exact main/tree giống hệt. Không đổi mã/test/API.
 
 - Docs trạng thái hiện tại (#1674 phần 1, 28/12/2026, sau deploy `be39821`): README sơ đồ/bảng trạng thái/CI, CLAUDE.md đoạn CI hosted + Kiểm nhanh + shard + CodeQL tuần, bang-viec bỏ điều kiện 30 ngày và cập nhật trạng thái, dong-bo sheet Mỏ Thổ gỡ ánh xạ, VBDLIS để sau, ke-hoach-rust số 293/294 + 81/85, trang-thai mục cập nhật 28/12, mục lục docs đủ 5 file thiếu, mở đầu quy-uoc-ten-tieng-anh tới đợt 158. Không đổi mã/test/API.
 
