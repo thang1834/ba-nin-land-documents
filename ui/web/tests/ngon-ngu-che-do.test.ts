@@ -23,7 +23,7 @@ import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
 import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
-import { nhanTabSo } from '../src/components/so_theo_doi/nguon'
+import { nhanNhomThon, nhanTabSo } from '../src/components/so_theo_doi/nguon'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1166,6 +1166,18 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanTabSo('Thửa phân loại')).not.toBe('Thửa phân loại')
     expect(nhanTabSo('Hồ sơ OCR')).not.toBe('Hồ sơ OCR')
     expect(nhanTabSo('Tab lạ')).toBe('Tab lạ')
+  })
+
+  it('tên nhóm chưa gán thôn sổ theo dõi máy chủ dựng theo ngôn ngữ (#1046 đợt 115)', () => {
+    const nhom = ['Chưa gán thôn', 'Chưa gán TDP', 'Chưa gán thôn / TDP', 'Chưa gán thôn cũ']
+    datNgonNgu('vi')
+    expect(nhom.map(nhanNhomThon)).toEqual(nhom)
+    expect(nhanNhomThon('Mỏ Thổ')).toBe('Mỏ Thổ')
+    datNgonNgu('en')
+    expect(nhom.map(nhanNhomThon)).toEqual(['No village assigned', 'No residential group assigned',
+      'No village / residential group assigned', 'No old village assigned'])
+    expect(nhanNhomThon('Mỏ Thổ')).toBe('Mỏ Thổ')
+    expect(nhanNhomThon('Nhóm lạ')).toBe('Nhóm lạ')
   })
 
   it('nhãn phụ/nhãn chính tìm toàn cục + kiểm trùng máy chủ dựng theo ngôn ngữ (#1046 đợt 99)', () => {

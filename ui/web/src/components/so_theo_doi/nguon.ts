@@ -23,6 +23,17 @@ export function nhanTabSo(nhan: string): string {
   return k ? chu(k) : nhan
 }
 
+const KHOA_NHOM_THON: Record<string, KhoaChu> = {
+  'Chưa gán thôn': 'tht.chua_gan_thon', 'Chưa gán TDP': 'tht.chua_gan_tdp',
+  'Chưa gán thôn / TDP': 'tht.chua_gan_thon_tdp', 'Chưa gán thôn cũ': 'tht.chua_gan_thon_cu',
+}
+/** Tên nhóm thửa không về thôn nào máy chủ dựng (`nhom_thon[].ten` — theo_doi_thon.chua_gan: xã/phường/đặc khu/thôn cũ)
+ *  → theo ngôn ngữ đang chọn; tên thôn thật và tên lạ hiện nguyên văn (giá trị lọc vẫn là tên gốc). */
+export function nhanNhomThon(ten: string): string {
+  const k = KHOA_NHOM_THON[ten]
+  return k ? chu(k) : ten
+}
+
 export interface CotMay { ten: string; sua: boolean; lua_chon: string[] | null; an_san: boolean; thieu: boolean }
 /** Ô Mở hồ sơ của một dòng. `co`: máy chủ trung tâm có hồ sơ đó không (cột Xem hồ sơ). */
 export interface MoHoSo { ma: string; phien: string; co?: boolean }
