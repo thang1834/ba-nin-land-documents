@@ -50,6 +50,27 @@ export const TEN_VAI: Record<VaiNguoi, KhoaChu> = { admin: 'app.vai_quan_tri', n
 export const TEN_QUYEN: Record<VaiDiaBan, KhoaChu> = { sua: 'app.quyen_sua', xem: 'app.quyen_xem' }
 export const KHONG_TU_KHOA: KhoaChu = 'qtnd.khong_tu_khoa'
 const KHOA_VIEC_O: Record<string, KhoaChu> = { them: 'qtnk.viec_them', sua: 'qtnk.viec_sua', xoa: 'qtnk.viec_xoa' }
+/** Khóa nhãn loại đối tượng nhật ký theo mã `doi_tuong` (TEN_DOI_TUONG của trung_tam/nhat_ky_xem.py — #1046 đợt 103);
+ *  nhãn hành động `hanh_dong` còn nguyên văn máy chủ, để đợt sau. */
+export const KHOA_DOI_TUONG_NK: Record<string, KhoaChu> = {
+  ra_soat_dong: 'qtnk.dt_ra_soat_dong', ra_soat_bang: 'qtnk.dt_ra_soat_bang', ho_so_phien: 'qtnk.dt_ho_so_phien',
+  phien_ocr: 'qtnk.dt_phien_ocr', don_dkdd: 'qtnk.dt_don_dkdd', tn_ho_so: 'qtnk.dt_tn_ho_so',
+  ho_so_quet: 'qtnk.dt_ho_so_quet', theo_doi_thua: 'qtnk.dt_theo_doi_thua', theo_doi: 'qtnk.dt_theo_doi',
+  quy_chu: 'qtnk.dt_quy_chu', doi_chieu_chu: 'qtnk.dt_doi_chieu_chu', ban_do: 'qtnk.dt_ban_do',
+  bao_cao: 'qtnk.dt_bao_cao', bao_cao_ngay: 'qtnk.dt_bao_cao_ngay', ban_giao: 'qtnk.dt_ban_giao',
+  da_lam: 'qtnk.dt_da_lam', tien_do_moc: 'qtnk.dt_tien_do_moc', tep_dia_ban: 'qtnk.dt_tep_dia_ban',
+  viec: 'qtnk.dt_viec', nguoi_dung: 'qtnk.dt_nguoi_dung', thiet_bi: 'qtnk.dt_thiet_bi',
+  quyen_dia_ban: 'qtnk.dt_quyen_dia_ban', ma_ghep: 'qtnk.dt_ma_ghep', dia_ban: 'qtnk.dt_dia_ban',
+  thon: 'qtnk.dt_thon', tinh: 'qtnk.dt_tinh', so_theo_doi_chia_se: 'qtnk.dt_so_theo_doi_chia_se',
+  phan_loai_chia_se: 'qtnk.dt_phan_loai_chia_se', bao_cao_ngay_chia_se: 'qtnk.dt_bao_cao_ngay_chia_se',
+  nhat_ky: 'qtnk.dt_nhat_ky', csdl: 'qtnk.dt_csdl', dang_nhap: 'qtnk.dt_dang_nhap', don_mo: 'qtnk.dt_don_mo',
+  tripod: 'qtnk.dt_tripod', phieu_ke_thua: 'qtnk.dt_phieu_ke_thua', kiem_trung: 'qtnk.dt_kiem_trung',
+  ho_so: 'qtnk.dt_ho_so', sheet_tdp_drive: 'qtnk.dt_sheet_tdp_drive', vbdlis_tien_do: 'qtnk.dt_vbdlis_tien_do',
+}
+/** Nhãn loại đối tượng nhật ký theo ngôn ngữ: mã đã biết qua khóa qtnk.dt_*, mã lạ giữ tên máy chủ (không có thì nguyên mã). */
+export function nhanDoiTuongNhatKy(ma: string, tenMayChu?: string): string {
+  return KHOA_DOI_TUONG_NK[ma] ? chu(KHOA_DOI_TUONG_NK[ma]!) : (tenMayChu ?? ma)
+}
 
 /** "0.2.0" ← 200, "1.2.3" ← 10203 (mã số bản app gửi máy chủ — docs/app-windows.md). */
 export function tenBan(ma: number | null): string {
@@ -77,7 +98,7 @@ export function moTaNhatKy(d: DongNhatKy, nhan: NhanNhatKy): string {
   const hd = nhan.hanh_dong[d.hanh_dong] ?? d.hanh_dong
   if (d.hanh_dong === 'dang_nhap' || d.hanh_dong === 'dang_xuat') return hd
   const ma = d.ma || chuCua(d.sau, 'ten') || chuCua(d.sau, 'email') || chuCua(d.truoc, 'ten') || chuCua(d.truoc, 'email') || d.doi_tuong_id
-  return `${hd} · ${nhan.doi_tuong[d.doi_tuong] ?? d.doi_tuong}${ma ? ` ${ma}` : ''}`
+  return `${hd} · ${nhanDoiTuongNhatKy(d.doi_tuong, nhan.doi_tuong[d.doi_tuong])}${ma ? ` ${ma}` : ''}`
 }
 
 /** Ngày kế tiếp của yyyy-mm-dd. */
