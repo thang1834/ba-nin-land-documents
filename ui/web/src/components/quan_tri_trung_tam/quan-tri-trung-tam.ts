@@ -8,6 +8,7 @@ import { reactive, ref } from 'vue'
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
 import { chu, type KhoaChu } from '../../ngon-ngu'
+import { nhanInLai, nhanTrangThaiDon } from '../chung/ban-do/nhan-trang-thai'
 
 export type VaiNguoi = 'admin' | 'nhan_vien'
 export type VaiDiaBan = 'sua' | 'xem'
@@ -134,6 +135,66 @@ export function nhanTenONhatKy(cot: string, tenMayChu?: string): string {
   return tenMayChu ?? cot
 }
 
+/** Khóa giá trị cũ/mới khung chi tiết nhật ký theo cột + giá trị máy chủ dựng (mã thô của trung_tam/mo_hinh.py,
+ *  nhãn tiếng Việt của lich_su_doc.APPLICATION_VALUE_LABELS / cột sổ theo dõi / quy chủ — #1046 đợt 108);
+ *  nhãn trùng khóa sẵn có thì dùng lại khóa đó. */
+const KHOA_GT_THEO_COT_NK: Record<string, Record<string, KhoaChu>> = {
+  trang_thai: { da_luu: 'nd.da_luu', da_chuyen: 'qtnk.gt_da_chuyen', huy: 'chup.tt_huy',
+    'Đã lưu': 'nd.da_luu', 'Đã chuyển vào OCR': 'qtnk.gt_da_chuyen', 'Đã hủy': 'chup.tt_huy',
+    'Chưa kiểm': 'rsfd.tt_chua', 'Đã kiểm': 'rsfd.tt_da', 'Loại bỏ': 'rsfd.tt_loai',
+    cho: 'qtnk.gt_cho', dang_lam: 'vmt.dang_lam', xong: 'vmt.xong', loi: 'qtnk.gt_loi',
+    dang_chup: 'tn.ls_tt_dang_chup', cho_chuyen: 'tn.ls_tt_cho_chuyen', trung: 'qtnk.gt_trung',
+    loi_chuyen: 'tn.ls_tt_loi_chuyen' },
+  nguon: { may_tinh: 'qtnk.gt_may_tinh', dien_thoai: 'nd.dien_thoai',
+    'Máy tính': 'qtnk.gt_may_tinh', 'Điện thoại': 'nd.dien_thoai' },
+  mau: { dat_o: 'ndt.dat_o', nn1: 'qtnk.gt_mau_nn1', nnN: 'qtnk.gt_mau_nnn',
+    'Đất ở': 'ndt.dat_o', 'Nông nghiệp 1 thửa': 'qtnk.gt_mau_nn1', 'Nông nghiệp nhiều thửa': 'qtnk.gt_mau_nnn' },
+  template: { dat_o: 'ndt.dat_o', nn1: 'qtnk.gt_mau_nn1', nnN: 'qtnk.gt_mau_nnn',
+    'Đất ở': 'ndt.dat_o', 'Nông nghiệp 1 thửa': 'qtnk.gt_mau_nn1', 'Nông nghiệp nhiều thửa': 'qtnk.gt_mau_nnn' },
+  vai: { admin: 'app.vai_quan_tri', nhan_vien: 'app.vai_nhan_vien', sua: 'app.quyen_sua', xem: 'app.quyen_xem' },
+  loai: { windows: 'qtnk.gt_windows', mac: 'qtnk.gt_mac', android: 'qtnk.gt_android', ios: 'qtnk.gt_ios',
+    khac: 'b1.nhom_khac', tho: 'ls.may_tho', web: 'qtnk.gt_web' },
+  cap: { 'Thành phố': 'qtnk.gt_thanh_pho', 'Tỉnh': 'cap.tinh', 'Xã': 'cap.xa', 'Phường': 'cap.phuong',
+    'Đặc khu': 'qtnk.gt_dac_khu' },
+  gioi_tinh: { Nam: 'rsfd.nam', 'Nữ': 'rsfd.nu' },
+  'Xác minh chủ': { 'Chưa xác minh': 'qtnk.gt_chua_xac_minh', 'Đã xác minh': 'tt.phan_loai_da_xac_minh' },
+  'Chủ sử dụng xác minh': { 'Chưa xác minh': 'qtnk.gt_chua_xac_minh', 'Đã xác minh': 'tt.phan_loai_da_xac_minh' },
+  'Tình trạng cấp GCN': { 'Chưa xác minh': 'qtnk.gt_chua_xac_minh', 'Đã cấp': 'qtnk.gt_da_cap', 'Chưa cấp': 'qtnk.gt_chua_cap' },
+  'Tình trạng giấy': { 'Chưa rõ': 'qtnk.gt_chua_ro', 'Còn giữ': 'qtnk.gt_con_giu', 'Báo mất': 'qtnk.gt_bao_mat',
+    'Hư hỏng': 'qtnk.gt_hu_hong' },
+  'Đã thu CCCD': { 'Chưa': 'qtnk.gt_chua', 'Đã thu CCCD': 'qtnk.gt_da_thu_cccd' },
+  'Đã thu GCN': { 'Chưa': 'qtnk.gt_chua', 'Đã thu GCN': 'td.cot_da_thu_gcn', 'Không áp dụng': 'qtnk.gt_khong_ap_dung' },
+}
+/** Cột đúng/sai máy chủ dựng thành 'có' / 'không' (nhat_ky_xem.chu) — chỉ khớp ở các cột này và ô form đơn,
+ *  chữ người dùng nhập ở cột khác giữ nguyên văn. */
+const COT_BOOL_NK = new Set(['khoa', 'ghi_de', 'them', 'sua', 'xoa', 'doc_the', 'thay', 'chup', 'tu_don', 'anh',
+  'rieng', 'tren_may', 'quy_doi_to', 'dia_chi_2_cap'])
+/** Giá trị cũ/mới của một ô khung chi tiết nhật ký theo ngôn ngữ đang chọn: chỉ khớp mẫu đã biết theo đúng cột
+ *  (trạng thái đơn/rà soát/việc/tiếp nhận, nơi làm, mẫu đơn, vai/quyền, loại thiết bị, cấp đơn vị, giới tính,
+ *  ô chọn sổ theo dõi, trạng thái đơn/In lại của quy chủ, tệp Có/Đã thay, cột đúng/sai có/không);
+ *  giá trị người dùng nhập và giá trị lạ giữ nguyên văn. */
+export function nhanGiaTriONhatKy(cot: string, v: string): string {
+  if (!v) return v
+  if (cot === 'Trạng thái đơn') return nhanTrangThaiDon(v)
+  if (cot === 'In lại') return nhanInLai(v)
+  if (/^tep_\w+_id$/.test(cot)) {
+    if (v === 'Có') return chu('qtnk.gt_co_hoa')
+    if (v === 'Đã thay') return chu('qtnk.gt_da_thay')
+    return v
+  }
+  const cuoi = cot.split('.').at(-1)!
+  const khoa = KHOA_GT_THEO_COT_NK[cot]?.[v] ?? KHOA_GT_THEO_COT_NK[cuoi]?.[v]
+    ?? (cuoi === 'cap_tinh' || cuoi === 'cap_xa' ? KHOA_GT_THEO_COT_NK.cap?.[v] : undefined)
+  if (khoa) return chu(khoa)
+  if (COT_BOOL_NK.has(cuoi) || cot.startsWith('form.')) {
+    if (v === 'có') return chu('qtnk.gt_co')
+    if (v === 'không') return chu('qtnk.gt_khong')
+    if (v === 'Có') return chu('qtnk.gt_co_hoa')
+    if (v === 'Không') return chu('qtnk.gt_khong_hoa')
+  }
+  return v
+}
+
 /** "0.2.0" ← 200, "1.2.3" ← 10203 (mã số bản app gửi máy chủ — docs/app-windows.md). */
 export function tenBan(ma: number | null): string {
   if (!ma) return '—'
@@ -186,7 +247,7 @@ export function thamLoc(l: LocNhatKy): Record<string, string | number> {
 export interface DongO { khoa: string; ma: string; viec: string; ten: string; cu: string; moi: string }
 export function dongO(ct: ChiTietNhatKy): DongO[] {
   return ct.dong.flatMap((d, i) => d.o.map(o => ({
-    khoa: `${i}:${o.cot}`, ma: d.ma ?? '', viec: `${KHOA_VIEC_O[d.viec] ? chu(KHOA_VIEC_O[d.viec]) : d.viec} ${nhanDoiTuongNhatKy(d.bang === 'quy_chu_sua' ? 'quy_chu' : d.bang, d.ten_bang)}`, ten: nhanTenONhatKy(o.cot, o.ten), cu: o.cu, moi: o.moi })))
+    khoa: `${i}:${o.cot}`, ma: d.ma ?? '', viec: `${KHOA_VIEC_O[d.viec] ? chu(KHOA_VIEC_O[d.viec]) : d.viec} ${nhanDoiTuongNhatKy(d.bang === 'quy_chu_sua' ? 'quy_chu' : d.bang, d.ten_bang)}`, ten: nhanTenONhatKy(o.cot, o.ten), cu: nhanGiaTriONhatKy(o.cot, o.cu), moi: nhanGiaTriONhatKy(o.cot, o.moi) })))
 }
 /** Chỗ đổi giữa giá trị cũ và mới để tô: phần đầu và phần cuối chung (theo ký tự người đọc thấy) để nguyên, `cu` / `moi` là phần giữa đã
  *  đổi. Hai bên giống hệt → cu / moi rỗng. */
