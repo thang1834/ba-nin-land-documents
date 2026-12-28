@@ -1,0 +1,1 @@
+- Test khoá số test tính khai báo trong mảnh changelog.d (#1674, 28/12/2026): PR thêm/bỏ test khai `README ±N test` trong mảnh, không sửa README; `test_so_test_readme_khop_collect_only` cộng tổng khai báo chưa gom vào số README để so collect-only (README +2 test).\n
