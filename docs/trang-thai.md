@@ -94,6 +94,12 @@ Mới 19/11/2026 — mở app có mạng thì bản đồ của địa bàn tự
 
 - Kiểm bằng Vitest + `cargo test`; chưa thử trong app thật, chưa phát app 0.8.0
 
+### Trang vỏ app Windows sáng/tối theo hệ thống (#1047)
+
+Mới 28/12/2026 — trang của app (`vo_app/src`) theo sáng/tối hệ thống như bản web mặc định, lựa chọn đã lưu ở origin vỏ thắng hệ thống, hệ điều hành đổi thì trang đổi theo khi đang để theo hệ thống ([docs/app-windows.md](app-windows.md) mục 1); trước đây vỏ chỉ sáng.
+
+- Kiểm bằng Vitest vỏ (`vo_app/tests/sang-toi.test.ts`) + dựng Vite; chưa kiểm thị giác app Windows thật, vỏ không đọc được lựa chọn tay sáng/tối trên bản web (khác origin)
+
 ### Tiếp nhận hồ sơ + đơn ĐKĐĐ qua máy chủ trung tâm
 
 Phạm vi: Tiếp nhận hồ sơ + đơn ĐKĐĐ qua máy chủ trung tâm (trang Tiếp nhận hồ sơ; trang Nhập đơn; Bá Nin Quét Android ghép bằng mã QR một lần)

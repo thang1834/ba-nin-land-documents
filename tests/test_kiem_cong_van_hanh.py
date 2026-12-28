@@ -79,6 +79,9 @@ def test_default_every_gate_needs_machine_owner_all_waiting_human_not_report_pas
     for code in ("1072", "1072-D2", "1074", "1075", "1078"):
         assert results[code]["trang_thai"] == "cho_nguoi", code
     assert results["1081"]["trang_thai"] == "hoan"
+    # Chốt 28/12/2026: gỡ Python không chờ 30 ngày, đủ gate là rút ngay.
+    assert "không chờ 30 ngày" in results["1081"]["chi_tiet"]
+    assert "sau 30 ngày Rust ổn" not in results["1081"]["chi_tiet"]
 
 
 def test_bm3_action_pin_tag_and_npm_ci_report_not_yet_pass(tmp_path):

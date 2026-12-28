@@ -51,6 +51,12 @@ def main(path):
     if r["vitest"]:
         rc |= chay([_npm(), "ci"], cwd="ui/web")
         rc |= chay([_npm(), "run", "check"], cwd="ui/web")
+    if r.get("vitest_vo"):
+        # vỏ desktop: build + Vitest; chưa chạy type-check vì vue-tsc
+        # 3.4.3 đỏ sẵn với TypeScript 7 trên main sạch (#1047)
+        rc |= chay([_npm(), "ci"], cwd="vo_app")
+        rc |= chay([_npm(), "run", "build"], cwd="vo_app")
+        rc |= chay([_npm(), "run", "test"], cwd="vo_app")
     for crate in r["cargo"]:
         rc |= chay(["cargo", "+stable", "test", "--release", "--locked", "-p", crate],
                    cwd="rust")
@@ -65,7 +71,8 @@ def main(path):
             print("ĐỎ: selector chọn node_test nhưng không có file test node nào "
                   "ở tools/vbdlis-dien-nhanh/tests/")
             rc |= 1
-    if not (files or r["vitest"] or r["cargo"] or r.get("node_test") or r["phu_thuoc"]):
+    if not (files or r["vitest"] or r.get("vitest_vo") or r["cargo"]
+            or r.get("node_test") or r["phu_thuoc"]):
         print("Không có test nào cần chạy cho phần thay đổi này.")
     return rc
 

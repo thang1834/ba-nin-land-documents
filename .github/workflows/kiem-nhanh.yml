@@ -43,7 +43,7 @@ jobs:
           out = {
               'can_chay': r['can_chay_may_chinh'],
               'can_pip': bool(r['pytest'] or r['phu_thuoc'] or r['can_kiem_tong']),
-              'can_node': bool(r['vitest'] or r.get('node_test')),
+              'can_node': bool(r['vitest'] or r.get('vitest_vo') or r.get('node_test')),
               'can_rust': bool(r['cargo']) or any('van_hanh' in x for x in r['pytest']),
           }
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
