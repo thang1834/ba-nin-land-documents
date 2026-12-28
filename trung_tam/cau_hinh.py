@@ -29,11 +29,30 @@ from urllib.parse import parse_qs, urlsplit
 LOG = logging.getLogger(__name__)
 GOC = Path(__file__).resolve().parent.parent
 TEN_FILE = 'trung_tam.env'
-# Nguồn gốc (Origin) của trang trong app Bá Nin được gọi máy chủ bằng fetch: nội dung gói trong app (Windows / Mac) và
-# http://127.0.0.1:8501 = cửa sổ giao diện cục bộ của app 0.3.0 – 0.6.x. Giao diện đó gỡ khỏi mã nguồn 24/11/2026, nhưng máy còn app cũ kèm
-# Thư mục Bá Nin vẫn gọi được máy chủ (máy chủ chưa chặn các bản đó) — GIỮ tới khi nâng TRUNG_TAM_BAN_TOI_THIEU lên 700, lúc đó bỏ ở đây
-# và ở rust/crates/may_chu/src/cau_hinh.rs (hai bản phải khớp).
-NGUON_GOC_APP = ('http://127.0.0.1:8501', 'http://tauri.localhost', 'tauri://localhost')
+# Nguồn gốc (Origin) được gọi máy chủ bằng fetch — bảo mật chặt #1034 (Walter chốt 28/12/2026): chỉ tên miền Bá Nin
+# (banin.id.vn + tên con, https), localhost dev (Vite 5173; 127.0.0.1:8501 = cửa sổ giao diện cục bộ của app 0.3.0 – 0.6.x,
+# gỡ khỏi mã nguồn 24/11/2026 nhưng máy còn app cũ vẫn gọi được — GIỮ tới khi nâng TRUNG_TAM_BAN_TOI_THIEU lên 700) và nội
+# dung gói trong app Tauri. TRUNG_TAM_NGUON_GOC đặt nguồn ngoài danh sách này (kể cả "*") thì bị LỌC BỎ + cảnh báo lúc khởi
+# động, không bao giờ trả Access-Control-Allow-Origin cho trang lạ. Hai bản phải khớp: rust/crates/may_chu/src/cau_hinh.rs.
+NGUON_GOC_APP = ('https://banin.id.vn', 'http://127.0.0.1:8501', 'http://127.0.0.1:5173', 'http://localhost:5173',
+                 'http://tauri.localhost', 'tauri://localhost')
+
+
+def nguon_goc_duoc_phep(x):
+    """Nguồn gốc CORS được phép (#1034): https://banin.id.vn + tên con, http(s)://localhost|127.0.0.1[:cổng] (dev),
+    http://tauri.localhost, tauri://localhost. Còn lại (kể cả "*") không được phép."""
+    if x in ('http://tauri.localhost', 'tauri://localhost'):
+        return True
+    try:
+        p = urlsplit(x)
+        _ = p.port
+    except ValueError:      # vd https://[ — nguồn sai dạng thì lọc bỏ + cảnh báo, không sập khởi động
+        return False
+    if p.scheme not in ('http', 'https') or not p.hostname or p.path or p.query or p.fragment or p.username or p.password:
+        return False
+    if p.hostname in ('localhost', '127.0.0.1'):
+        return True
+    return p.scheme == 'https' and (p.hostname == 'banin.id.vn' or p.hostname.endswith('.banin.id.vn'))
 SO_KET_NOI_BE = 10              # csdl.tao_engine: pool_size 5 + max_overflow 5 (tests/may_chu_trung_tam/test_cau_hinh.py so)
 # Nhóm ĐÁNG NGỜ = giá trị mà mã trước 28/11/2026 vẫn nhận và chạy (hạn phiên ngoài khoảng, nan / inf, địa chỉ gốc sai dạng, token Drive hay
 # thư mục không dùng được): chỉ báo, KHÔNG dừng — chưa ai soát /etc/banin/trung_tam.env thật, mà Alembic trong cap_nhat.sh đọc cấu hình sau
@@ -107,11 +126,11 @@ BANG = (
          vi_du='/etc/banin/sao_luu_drive.json'),
     Bien('TRUNG_TAM_KHO_TEP_TRAN_GB', 'thuc', 'Trần bộ đệm kho tệp trên đĩa khi có Drive, GB (`0` hay số âm = không dọn bộ đệm)',
          'kho_tep_tran_gb', 20.0, hong='bộ đệm kho tệp không được dọn', vi_du='20'),
-    Bien('TRUNG_TAM_NGUON_GOC', 'danh_sach', 'Các nguồn gốc (Origin) của trang được gọi máy chủ bằng `fetch` từ trong app — máy chủ trả '
-         'header CORS cho đúng các nguồn gốc này (`ung_dung.py`, không cookie nên không bật `allow_credentials`). Mặc định '
-         '`cau_hinh.NGUON_GOC_APP`: `http://127.0.0.1:8501` (cửa sổ giao diện cục bộ cũ — đã gỡ 24/11/2026, mặc định chưa bỏ), '
-         '`http://tauri.localhost`, `tauri://localhost` (nội dung gói trong app)', 'nguon_goc', NGUON_GOC_APP, '`cau_hinh.NGUON_GOC_APP`',
-         vi_du='http://tauri.localhost,tauri://localhost'),
+    Bien('TRUNG_TAM_NGUON_GOC', 'danh_sach', 'Các nguồn gốc (Origin) được gọi máy chủ bằng `fetch` — máy chủ trả header CORS cho đúng '
+         'các nguồn gốc này (`ung_dung.py`, không cookie nên không bật `allow_credentials`). Bảo mật chặt #1034: chỉ nhận '
+         '`https://banin.id.vn` + tên con, `localhost`/`127.0.0.1` (dev) và nguồn gốc Tauri của app; nguồn khác (kể cả `*`) bị lọc bỏ '
+         '+ cảnh báo lúc khởi động. Mặc định `cau_hinh.NGUON_GOC_APP`', 'nguon_goc', NGUON_GOC_APP, '`cau_hinh.NGUON_GOC_APP`',
+         vi_du='https://banin.id.vn,http://tauri.localhost,tauri://localhost'),
     Bien('TRUNG_TAM_BAN_APP', 'thu_muc', 'Thư mục giữ bản app Bá Nin đã phát hành (bộ cài + `ban.json` theo từng nền) để app tự cập nhật — '
          'mục 5k. Không đặt thì máy chủ luôn trả lời "không có bản mới"', 'ban_app', kiem=True,
          hong='app không tự cập nhật được', vi_du='/var/lib/banin/ban_app'),
@@ -350,13 +369,14 @@ def doc_bang(khoi_dong=False):
         canh_bao.append(f'TRUNG_TAM_CHO_CONG_GIAY={gia_tri["cho_cong_giay"]:g}: số âm, cổng đầy là trả 503 ngay (như 0)')
     if 'TRUNG_TAM_KHO_DRIVE_TOKEN' in dat and gia_tri['kho_tep_tran_gb'] <= 0:
         canh_bao.append(f'TRUNG_TAM_KHO_TEP_TRAN_GB={gia_tri["kho_tep_tran_gb"]:g}: không dọn bộ đệm kho tệp — đĩa đầy dần')
-    if '*' in gia_tri['nguon_goc']:
-        canh_bao.append('TRUNG_TAM_NGUON_GOC chứa "*": mọi trang web đều gọi được API từ trình duyệt — chỉ dùng khi thật cần, '
-                        'nên liệt kê nguồn gốc cụ thể')
+    # Bảo mật chặt #1034: lọc cứng nguồn gốc CORS ngoài tên miền Bá Nin / localhost dev / Tauri (kể cả "*") — cảnh báo
+    # từng nguồn bị bỏ, máy chủ vẫn chạy với phần còn lại (trống thì về mặc định), không dừng dịch vụ vì env cũ.
+    giu = tuple(x for x in gia_tri['nguon_goc'] if nguon_goc_duoc_phep(x))
     for x in gia_tri['nguon_goc']:
-        if x != '*' and ('://' not in x or x.endswith('/')):
-            canh_bao.append(f'TRUNG_TAM_NGUON_GOC có "{x}": nguồn gốc phải dạng http://máy[:cổng], không có "/" cuối — trình duyệt sẽ không '
-                            'khớp, trang ở nguồn gốc đó không gọi được máy chủ')
+        if x not in giu:
+            canh_bao.append(f'TRUNG_TAM_NGUON_GOC có "{x}": ngoài tên miền Bá Nin / localhost dev / Tauri — đã lọc bỏ, '
+                            'trình duyệt ở nguồn gốc đó không gọi được máy chủ (bảo mật chặt #1034)')
+    gia_tri['nguon_goc'] = giu or NGUON_GOC_APP
     if not gia_tri['google_client_ids']:
         canh_bao.append('Không có client ID Google nào (TRUNG_TAM_GOOGLE_CLIENT_IDS, TRUNG_TAM_GOOGLE_WEB_CLIENT_ID trống và không có '
                         '.secrets/google_client.json) — không ai đăng nhập mới được')

@@ -1352,13 +1352,15 @@ def find_browser():
     return None
 
 
-# Linux (máy chủ trung tâm, dịch vụ chạy bằng người dùng thường — 16/11/2026): Ubuntu 24.04 chặn không gian tên người dùng mà sandbox của
-# Chromium cần (AppArmor) nên phải tắt sandbox; trang in là HTML tự dựng (chữ đã thoát), không tải gì từ mạng. /dev/shm của dịch vụ có
-# thể nhỏ → ghi bộ nhớ chung ra /tmp.
-LINUX_EXTRA_ARGS = ['--no-sandbox', '--disable-dev-shm-usage'] if sys.platform.startswith('linux') else []
+# Linux (máy chủ trung tâm, dịch vụ chạy bằng người dùng riêng banin): sandbox của Chromium BẬT (#1033, Walter chốt bảo mật
+# chặt 28/12/2026 — bỏ --no-sandbox). Sandbox cần không gian tên người dùng/mount/mạng/pid/uts: đơn vị systemd banin-api /
+# banin-cua mở đúng các loại đó (RestrictNamespaces=user mount net pid uts) và cai_trinh_duyet.sh cài profile AppArmor
+# banin-chromium cấp quyền userns cho nhị phân Chrome for Testing (Ubuntu 24.04 chặn userns của tiến trình chưa có profile).
+# /dev/shm của dịch vụ có thể nhỏ → ghi bộ nhớ chung ra /tmp.
+LINUX_EXTRA_ARGS = ['--disable-dev-shm-usage'] if sys.platform.startswith('linux') else []
 PDF_WRITE_WAIT_SECONDS = 15                # sau khi lệnh trình duyệt thoát, chờ tối đa bấy nhiêu giây để file PDF ghi xong
 
-# CSP của bản HTML đem in (#1033): sandbox của Chromium tắt trên Linux (trên) và JS phải bật (vuaTrang co trang cho vừa tờ) nên
+# CSP của bản HTML đem in (#1033): JS phải bật (vuaTrang co trang cho vừa tờ) nên
 # chặn ở tầng trang — chỉ script/style nội tuyến và ảnh data: của chính form_html, không tải gì từ mạng / file khác. Chỉ chèn lúc
 # in (pdf_from_html), không đổi form_html (bản xem trước trên web giữ nguyên từng byte, so với bản Rust).
 PRINT_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
