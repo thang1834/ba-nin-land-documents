@@ -65,3 +65,14 @@ def test_gom_cap_nhat_so_test_readme_va_manh_sai_bi_chan(tmp_path):
     (root / 'changelog.d' / 'sai-ten.md').write_text('- Thiếu số issue.\n', encoding='utf-8')
     with pytest.raises(ValueError):
         gom_changelog.gom(root)
+
+
+def test_tong_thay_doi_so_test_cong_khai_bao_trong_manh(tmp_path):
+    root = _kho_gia(tmp_path, {'1046-i18n.md': '- I18n mới (#1046, README +2 test).\n',
+                               '1045-ten.md': '- Tên mới (#1045, README -1 test).\n',
+                               '1677-nhan.md': '- Nhãn mới (#1677), không thêm test.\n'})
+    assert gom_changelog.tong_thay_doi_so_test(root) == 1
+
+
+def test_tong_thay_doi_so_test_khong_manh_bang_khong(tmp_path):
+    assert gom_changelog.tong_thay_doi_so_test(_kho_gia(tmp_path, {})) == 0

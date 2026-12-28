@@ -14,6 +14,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TEN_MANH = re.compile(r'^\d+-[a-z0-9][a-z0-9-]*\.md$')
+# PR thêm/bỏ test khai trong mảnh đúng mẫu này, không sửa README (điểm chạm chung);
+# test khoá cộng các khai báo chưa gom vào số README để so collect-only.
+KHAI_SO_TEST = re.compile(r'README\s+([+-]\d+)\s+test\b')
 
 
 def cac_manh(thu_muc: Path) -> list[Path]:
@@ -27,6 +30,14 @@ def kiem_manh(p: Path) -> str:
     if not noi_dung.startswith('- '):
         raise ValueError(f'{p.name}: nội dung phải bắt đầu bằng "- "')
     return noi_dung
+
+
+def tong_thay_doi_so_test(root: Path) -> int:
+    """Tổng số test thay đổi khai trong các mảnh chưa gom (`README +N test` / `README -N test`)."""
+    tong = 0
+    for p in cac_manh(root / 'changelog.d'):
+        tong += sum(int(x) for x in KHAI_SO_TEST.findall(kiem_manh(p)))
+    return tong
 
 
 def gom(root: Path, so_test: int | None = None) -> list[str]:

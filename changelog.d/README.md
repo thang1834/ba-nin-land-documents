@@ -13,8 +13,11 @@ Thay vào đó, mỗi PR thêm **một file mảnh** ở thư mục này:
 - Nội dung: đúng một mục gạch đầu dòng như trong `CHANGELOG.md`, bắt đầu
   bằng `- `, ghi issue + ngày, ví dụ:
   `- I18n đợt 88 (#1046, 28/12/2026): …`
-- PR thêm/bỏ test: ghi số test thay đổi trong mảnh (ví dụ `README +1 test`),
-  không sửa dòng số test của `README.md`.
+- PR thêm/bỏ test: khai đúng mẫu `README +N test` / `README -N test` trong
+  mảnh, không sửa dòng số test của `README.md`. Test khoá số test cộng tổng
+  khai báo của các mảnh chưa gom vào số README để so `pytest --collect-only`,
+  nên khai sai/thiếu là CI đỏ; lúc gom mảnh, script xoá mảnh và cập nhật
+  README một lần nên không cộng đôi.
 
 Lúc chốt đợt/deploy, chạy một lần:
 
