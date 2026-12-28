@@ -1446,7 +1446,7 @@ describe('literal viewport theo token (#1049 đợt 27)', () => {
     const choDung: Record<string, number> = {
       'khoang-45-vh': 2, 'khoang-55-vh': 2, 'khoang-60-vh': 3,
       'khoang-62-vh': 1, 'khoang-72-vh': 2, 'khoang-78-vh': 1,
-      'khoang-85-vh': 1, 'khoang-100-vh': 5, 'khoang-30-vw': 2,
+      'khoang-85-vh': 1, 'khoang-100-vh': 6, // +1 token tờ Chỉ in CCCD #1767 'khoang-30-vw': 2,
       'khoang-100-vw': 7, 'khoang-100-dvh': 2, 'khoang-220': 1,
       'khoang-292': 1, 'khoang-320': 2, 'khoang-430': 1,
       'khoang-490': 1,
@@ -1521,7 +1521,7 @@ describe('literal phần trăm theo token (#1049 đợt 28)', () => {
       'khoang-25-phan-tram': 2, 'khoang-28-phan-tram': 2,
       'khoang-35-phan-tram': 1, 'khoang-38-phan-tram': 1,
       'khoang-46-phan-tram': 1, 'khoang-50-phan-tram': 12,
-      'khoang-100-phan-tram': 46, 'khoang-am-50-phan-tram': 3,
+      'khoang-100-phan-tram': 47, // +1 token tờ Chỉ in CCCD #1767 'khoang-am-50-phan-tram': 3,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -1680,10 +1680,10 @@ describe('góc/tỉ lệ/nét + hex in bản đồ theo token (#1049 đợt 32)'
       .replace(/\/\*[\s\S]*?\*\//g, '')
     expect(css).not.toMatch(/#fff\b|#000\b/)
     // Lượt dùng token đợt 32: goc-90×2, ti-le-anh×1, ti-le-ky×1, net-bieu-tuong×4;
-    // in bản đồ qua token sẵn nen-giay/den (tổng toàn src 8/6).
+    // in bản đồ + tờ xem trước Chỉ in CCCD (#1767) qua token sẵn nen-giay/den (tổng toàn src 9/6).
     const choDung: Record<string, number> = {
       'goc-90': 2, 'ti-le-anh': 1, 'ti-le-ky': 1, 'net-bieu-tuong': 4,
-      'nen-giay': 8, 'den': 6,
+      'nen-giay': 9, 'den': 6,
     }
     for (const [phan, so] of Object.entries(choDung)) {
       const lop = `var(--gtdd-${phan})`
@@ -3516,10 +3516,11 @@ describe('rà soát cuối điểm ngắt token Tailwind (#1049 đợt 64)', () 
         /(?<![\w-])((?:max-)?(?:sm|md|lg|xl|2xl)):/g) ?? [])
         dung.add(trung.slice(0, -1))
     })
-    // Biến thể trần 2xl và max-md/max-xl chưa dùng ở đâu; các biến thể
+    // Biến thể trần 2xl và max-xl chưa dùng ở đâu; max-md dùng ở Chỉ in
+    // CCCD (#1767, danh sách người xếp dọc dưới màn vừa); các biến thể
     // còn lại dùng mặc định 40/48/64/80/96rem của Tailwind 4.
     expect([...dung].sort()).toEqual([
-      'lg', 'max-2xl', 'max-lg', 'max-sm', 'md', 'sm', 'xl',
+      'lg', 'max-2xl', 'max-lg', 'max-md', 'max-sm', 'md', 'sm', 'xl',
     ])
   })
 
@@ -3988,6 +3989,7 @@ describe('hằng số thời gian JS dùng chung (#1049 đợt 71)', () => {
       'export const TRE_GIAI_MA_ANH_MS = 300',
       'export const TRE_THU_HOI_URL_MS = 10_000',
       'export const TRE_THU_HOI_URL_DON_MS = 120_000',
+      'export const NHIP_HOI_PHIEN_CCCD_MS = 2000',
     ]) {
       expect(tg, khai).toContain(khai)
       expect(tg.split(khai).length - 1, khai).toBe(1)
@@ -4379,5 +4381,31 @@ describe('hằng số rà soát cuối JS (#1049 đợt 79)', () => {
       }
     }
     quet(join(__dirname, '..', 'src'))
+  })
+})
+
+// Chỉ in CCCD (#1767): tờ A4 xem trước + hộp mặt thẻ qua token tỉ lệ/bề rộng
+// ở main.css và lớp Tailwind (không <style scoped> literal), thanh phóng là
+// USlider (thanh-phan-chuan khoá thẻ thuần), độ mờ trạng thái qua token
+// --gtdd-do-mo-70, nhịp hỏi phiên qua hằng số thoi-gian.ts (đợt 71).
+describe('Chỉ in CCCD theo token (#1767)', () => {
+  const chiIn = doc('src', 'components', 'nhap_don', 'ChiInCccd.vue')
+  it('token Chỉ in CCCD khai đúng giá trị, một lần; component dùng đủ, không style scoped', () => {
+    for (const [ten, giaTri] of Object.entries({
+      '--gtdd-do-mo-70': '.7',
+      '--gtdd-ti-le-a4': '210 / 297',
+      '--gtdd-ti-le-the-cccd': '85.6 / 54',
+      '--gtdd-khoang-16-rem': '16rem',
+      '--gtdd-khoang-85-6-mm': '85.6mm',
+      '--gtdd-khoang-80-phan-tram': '80%',
+      '--gtdd-to-cccd-rong': 'min(var(--gtdd-khoang-100-phan-tram), calc((var(--gtdd-khoang-100-vh) - var(--gtdd-khoang-16-rem)) * 210 / 297))',
+      '--gtdd-the-cccd-rong': 'min(var(--gtdd-khoang-85-6-mm), var(--gtdd-khoang-80-phan-tram))',
+    })) {
+      expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      expect(chiIn + mainCss, ten).toContain(`var(${ten})`)
+    }
+    expect(chiIn).not.toContain('<style scoped')
+    expect(chiIn).toContain('<USlider')
   })
 })
