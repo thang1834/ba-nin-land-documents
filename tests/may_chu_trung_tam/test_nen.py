@@ -230,8 +230,10 @@ def test_cors_chi_cho_nguon_goc_cua_app(may_khach, monkeypatch):
     monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://x/y')
     monkeypatch.delenv('TRUNG_TAM_NGUON_GOC', raising=False)
     assert CauHinh.tu_moi_truong().nguon_goc == NGUON_GOC_APP
-    monkeypatch.setenv('TRUNG_TAM_NGUON_GOC', ' https://a.example , http://127.0.0.1:5173 ')
-    assert CauHinh.tu_moi_truong().nguon_goc == ('https://a.example', 'http://127.0.0.1:5173')
+    monkeypatch.setenv('TRUNG_TAM_NGUON_GOC', ' https://a.example , http://127.0.0.1:5173 , * ')
+    assert CauHinh.tu_moi_truong().nguon_goc == ('http://127.0.0.1:5173',)   # #1034: nguồn lạ + "*" bị lọc bỏ
+    monkeypatch.setenv('TRUNG_TAM_NGUON_GOC', 'https://banin.id.vn,https://app.banin.id.vn,http://localhost:5173')
+    assert CauHinh.tu_moi_truong().nguon_goc == ('https://banin.id.vn', 'https://app.banin.id.vn', 'http://localhost:5173')
 
 
 def test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh(monkeypatch):

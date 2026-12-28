@@ -40,9 +40,10 @@ RestrictSUIDSGID=true
 LockPersonality=true
 # không xin lịch thời gian thực: một tiến trình xin được thì chiếm trọn hai nhân của máy
 RestrictRealtime=true
-# không tạo không gian tên mới. Chromium in PDF vẫn chạy vì mã gọi nó với cờ tắt sandbox trên Linux (ui/core/don_dang_ky.py
-# LINUX_THEM) — bỏ cờ đó thì phải bỏ dòng này (tests/may_chu_trung_tam/test_don_vi_systemd.py giữ hai chỗ đi cùng nhau)
-RestrictNamespaces=true
+# chỉ mở không gian tên sandbox của Chromium in PDF cần (user/mount/net/pid/uts — #1033 bỏ --no-sandbox, dịch vụ chạy
+# người dùng riêng banin; profile AppArmor banin-chromium do cai_trinh_duyet.sh cài cấp quyền userns). cgroup/ipc vẫn cấm.
+# tests/may_chu_trung_tam/test_don_vi_systemd.py giữ mã gọi Chromium + dòng này đi cùng nhau
+RestrictNamespaces=user mount net pid uts
 # chỉ chạy mã đúng kiến trúc của máy (ARM64), không lệnh gọi hệ thống kiểu 32 bit
 SystemCallArchitectures=native
 # --- Trần tài nguyên (28/11/2026) — CHƯA ĐO trên máy thật: con số rộng, chỉ để một lượt chạy hoang (Chromium in PDF, xử lý ảnh, đọc

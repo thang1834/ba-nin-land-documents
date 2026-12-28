@@ -189,8 +189,9 @@ async fn in_pdf(exe: &Path, tm: PathBuf, html: &str, cho_ghi: Duration) -> Kq<Ve
     tokio::fs::read(&ra).await.map_err(|_| Loi::Nhuong("tệp PDF đọc không được"))
 }
 
-/// `LINUX_THEM` của `core/don_dang_ky.py`: tắt sandbox của Chromium (cần không gian tên người dùng), ghi bộ nhớ chung ra /tmp.
-pub(crate) const LINUX_THEM: [&str; 2] = ["--no-sandbox", "--disable-dev-shm-usage"];
+/// `LINUX_THEM` của `core/don_dang_ky.py`: sandbox của Chromium BẬT (#1033 — bỏ `--no-sandbox`; đơn vị systemd mở
+/// không gian tên sandbox cần + profile AppArmor `banin-chromium` cấp userns), ghi bộ nhớ chung ra /tmp.
+pub(crate) const LINUX_THEM: [&str; 1] = ["--disable-dev-shm-usage"];
 
 /// `tach_pdf(pdf)`: (các trang đơn, trang cuối — CCCD); một trang → (pdf, None). PDF lopdf không đọc / ghi được → nhường (gọi sau commit:
 /// bên gọi đổi sang [`nhuong_sau`]).
