@@ -346,8 +346,8 @@ Tuyến thử trong một test: `app.router.routes.insert(0, APIRoute(path, ham,
 
 ## 8. Dựng, `dist`, phụ thuộc
 
-- `ui/web/dist/` nằm trong `.gitignore`; từ 12/11/2026 **không ai commit `dist` trong PR**: workflow `.github/workflows/dung-dist.yml` dựng lại và tự commit vào `main` sau mỗi lần gộp có đổi `ui/web/` (khoảng 2–3 phút sau khi gộp — [bao-tri.md](../bao-tri.md) mục 3b; trước đó chỉ phiên điều phối dựng và `git add -f ui/web/dist` sau mỗi lần gộp). `.gitattributes` đánh dấu `ui/web/dist/** binary`: xung đột thì lấy bản của `main`, không gộp tay.
-- `npm run build` ghi `dist/dau_nguon.txt` (dấu nguồn — `ui/web/dau-nguon.mjs`, plugin `gtdd-dau-nguon` của `vite.config.ts`); `dong_goi.py` từ chối đóng gói khi `dist` không khớp nguồn hiện tại (`dong_goi.kiem_dist`, `tests/test_dong_goi.py::test_kiem_dist_dau_nguon`, Python và Node cùng một dấu: `test_dau_nguon_python_khop_node`). `dau_nguon.txt` nằm trong `dist` nên workflow commit cùng.
+- `ui/web/dist/` nằm trong `.gitignore` và **không còn trong kho** (#1676, 28/12/2026): workflow `.github/workflows/dung-dist.yml` dựng từ `main` sau mỗi lần gộp có đổi `ui/web/` và giữ artifact `banin-dist-<mã cây ui/web/>` 90 ngày; `dua_len.py` tải đúng bản đó khi đưa lên máy chủ ([bao-tri.md](../bao-tri.md) mục 3b).
+- `npm run build` ghi `dist/dau_nguon.txt` (dấu nguồn — `ui/web/dau-nguon.mjs`, plugin `gtdd-dau-nguon` của `vite.config.ts`); `dong_goi.py` từ chối đóng gói khi `dist` không khớp nguồn hiện tại (`dong_goi.kiem_dist`, `tests/test_dong_goi.py::test_kiem_dist_dau_nguon`, Python và Node cùng một dấu: `test_dau_nguon_python_khop_node`). `dau_nguon.txt` nằm trong `dist` nên đi cùng artifact.
 - Phụ thuộc ghim chính xác (`.npmrc` `save-exact=true`, `engine-strict=true`); script cài đã duyệt (`allowScripts`: esbuild, vue-demi) — thêm gói có script cài thì duyệt lại (`npm approve-scripts <gói>`) trong cùng PR. Chỉ PR có mục đích đổi phụ thuộc mới sửa `package.json` / `package-lock.json`; xung đột lockfile: sửa `package.json` tay rồi `npm install --package-lock-only`.
 - Không thêm thư viện JS mà không ghi lý do trong PR. Biểu đồ: `UChart` / Chart.js (C5); bản đồ: Leaflet 1.9.4 (C4) — ghim chính xác.
 - Python: máy chủ dùng `fastapi`, `starlette`, `uvicorn`, `python-multipart`, `httpx` (test) đang có trên máy; `requirements.txt` khai tường minh `uvicorn` + `python-multipart` ở đợt 3 (khi bỏ Streamlit — 02 mục 6.4).
@@ -360,7 +360,7 @@ Kết quả thử ở mục 12 (gói `api` và `core` biên dịch và chạy đ
 
 1. Gói `ui/api` là gói Python dưới `ui/` → bước [4] hiện có tự biên dịch (`--module api --include-package=api --nofollow-imports`), cùng `ui/core`.
 2. Kịch bản chạy `scripts/may_chu_giao_dien.py` có `main()` và khối `__main__` chỉ gọi `main()` → bước [5] tự làm vỏ.
-3. `ui/web/dist/` không phải gói Python nên không bị bước [5] xóa, nhưng gói chỉ chép file **trong git** → hoặc phiên điều phối commit `dist` (đang là cách đã chốt), hoặc `dong_goi.py` thêm bước chép tường minh + kiểm `dist/index.html` khớp commit.
+3. `ui/web/dist/` không phải gói Python nên không bị bước [5] xóa, nhưng gói chỉ chép file **trong git** mà `dist` không còn trong kho (#1676) → `dong_goi.py` phải thêm bước chép tường minh từ bản dựng/artifact + kiểm `dist/index.html` khớp commit.
 4. Bước [7] thêm một lần chạy máy chủ thật bằng Python của gói (cổng phụ → `GET /api/he-thong/suc-khoe` → `GET /` ra HTML → tắt).
 5. `CHEP` bỏ `.streamlit/`; `requirements.txt` thêm `uvicorn`, `python-multipart`; gói không cần Node (dist đã dựng).
 

@@ -2,9 +2,9 @@
 
 python trung_tam/trien_khai/dua_len.py <người>@<máy> --khoa <khóa SSH> [--ban HEAD] [--cai-dat <tên miền>] [--chi-van-hanh]
                                                                     [--bat-chap-viec] [--rust-ci [THƯ_MỤC] | --rust <banin-phu-phan-loai>]
-                                                                    [--rust-ci-repo OWNER/REPO] [--chi-in]
+                                                                    [--rust-ci-repo OWNER/REPO] [--dist THƯ_MỤC] [--chi-in]
 
-Đóng gói đúng phần máy chủ cần từ một commit (`git archive`: trung_tam/, scripts/, ui/ (của ui/web chỉ dist/), data/templates, hai file thư viện,
+Đóng gói đúng phần máy chủ cần từ một commit (`git archive`: trung_tam/, scripts/, ui/ (trừ mã nguồn ui/web), data/templates, hai file thư viện,
 rust/crates/csdl/migrations/ (file migration sqlx — cap_nhat.sh đếm làm số kỳ vọng cho kiểm khói))
 — thay đổi chưa commit không đi theo — chép sang bằng scp, giải nén vào /opt/banin/moi rồi gọi cap_nhat.sh trên máy chủ.
 --cai-dat: lần đầu (hay khi đổi tên miền) chạy thêm cai_dat.sh trước đó — nhiều tên miền thì phân cách dấu phẩy, tên đầu là tên chính
@@ -25,6 +25,12 @@ cây rust/ khớp --ban. Chưa có bộ (CI chưa chạy / đã hết hạn) th�
 --rust-ci-repo OWNER/REPO: tải bộ từ kho GitHub khác (bản sao của main chạy arm64.yml — docs/bao-tri.md mục 3b) thay kho của thư mục
 này; gh dùng tài khoản đang chọn (gh auth switch) hay GH_TOKEN — tài khoản đó phải đọc được kho kia.
 --rust: cách cũ, gửi kèm một nhị phân banin-phu-phan-loai đã dựng (các phần Rust khác mượn của bản đang có).
+Bản web: `ui/web/dist` không còn trong kho (#1676) — workflow Dựng dist (dung-dist.yml) dựng từ main và giữ artifact
+banin-dist-<12 ký tự mã cây ui/web/> 90 ngày; script tải đúng bản dựng theo mã cây ui/web/ của bản đưa lên bằng gh, kiểm nguồn gốc
+lần chạy + sha256 rồi gửi kèm gói riêng giải nén vào /opt/banin/moi/ui/web/dist. Chưa có artifact thì DỪNG, không đưa bản thiếu giao
+diện lên. --dist THƯ_MỤC: dùng thư mục dist đã dựng tay (chứa index.html) thay artifact. Bản cũ trước #1676 còn dist đã commit thì
+git archive đã gói kèm như cũ, không tải artifact — lùi về bản cũ vẫn nguyên đường cũ. Tự lùi trên máy chủ (cap_nhat.sh) giữ nguyên:
+bản cũ ở /opt/banin/cu kèm dist của nó.
 --chi-in: chỉ in các bước (lệnh ssh / scp / gh), không gọi máy chủ hay GitHub; git archive và kiểm bộ Rust có sẵn vẫn chạy trên máy này.
 Bản Rust `banin dua-len` cùng tham số (BANIN_LENH_RUST=dua-len + BANIN_LENH_RUST_TEP: main() gọi nó, mã 75 thì bản này chạy)."""
 
@@ -43,18 +49,22 @@ GOC = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(GOC))
 from trung_tam import cau_hinh  # noqa: E402
 
-# ui/web: chỉ bản dựng dist/ (bản web /lam-viec/ — trung_tam/routers/web.py); bỏ mã nguồn Vue, test, tệp cấu hình dựng ở gốc ui/web
+# ui/web: bỏ mã nguồn Vue, test, tệp cấu hình dựng ở gốc ui/web; bản dựng dist/ không còn trong kho (#1676) — gửi kèm gói riêng
+# từ artifact của dung-dist.yml (bản cũ còn dist đã commit thì git archive vẫn gói kèm: pathspec dưới không loại dist/)
 PHAN_MA = ['trung_tam', 'scripts', 'ui', ':(exclude,glob)ui/web/*', ':(exclude)ui/web/src', ':(exclude)ui/web/tests', ':(exclude)ui/web/public',
            'data/templates', 'requirements.txt', 'requirements-cpu.txt', 'constraints.txt',
            'rust/crates/csdl/migrations']  # file migration sqlx: cap_nhat.sh đếm làm số kỳ vọng (sqlx-NNNN) cho kiểm khói
 GOI = '/tmp/banin-ma.tar.gz'
 GOI_RUST = '/tmp/banin-rust.tar.gz'
+GOI_DIST = '/tmp/banin-dist.tar.gz'
 MOI = '/opt/banin/moi'
 RUST = 'banin-phu-phan-loai'
 BO_RUST = ('banin', 'banin-may-chu', 'banin-phu-phan-loai', 'libbanin_loi.so')     # = van_hanh.NHI_PHAN
 TEN_BO = 'banin-rust-oracle-{}'                                                       # + 12 ký tự đầu mã cây rust/ — arm64.yml đặt
 WORKFLOW_RUST = '.github/workflows/rust.yml'                                          # bộ máy thợ Windows (phat_hanh_tho.py)
 WORKFLOW_ARM64 = '.github/workflows/arm64.yml'                                        # bộ Oracle (kho chính hay --rust-ci-repo)
+TEN_DIST = 'banin-dist-{}'                                                            # + 12 ký tự đầu mã cây ui/web/ — dung-dist.yml đặt
+WORKFLOW_DIST = '.github/workflows/dung-dist.yml'                                     # bản dựng giao diện (artifact, #1676)
 KHO = re.compile(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+')                                  # --rust-ci-repo OWNER/REPO
 NGOAI = ('ssh', 'scp', 'gh')                                                          # --chi-in: các lệnh này chỉ in
 
@@ -76,15 +86,16 @@ def doc_nguon(tep):
     return out
 
 
-def kiem_bo(thu_muc, cay, can=BO_RUST):
+def kiem_bo(thu_muc, cay, can=BO_RUST, khoa_cay='cay_rust', nhan='bộ Rust', cay_ten='rust/'):
     """Kiểm bộ Rust trong thu_muc (dạng artifact của rust.yml): đủ nhị phân `can` (mặc định bộ Oracle; bộ máy thợ Windows:
-    phat_hanh_tho.BO_THO), SHA256SUMS khớp từng file, NGUON ghi cùng mã cây rust/ với bản đưa lên. → dict NGUON; hỏng → BoHong."""
+    phat_hanh_tho.BO_THO), SHA256SUMS khớp từng file, NGUON ghi cùng mã cây rust/ với bản đưa lên. → dict NGUON; hỏng → BoHong.
+    Bản dựng giao diện (#1676) dùng lại với can=('dist/index.html',), khoa_cay='cay_web', nhan='bản web', cay_ten='ui/web/'."""
     d = Path(thu_muc)
     if not (d / 'NGUON').is_file() or not (d / 'SHA256SUMS').is_file():
-        raise BoHong(f'{d} không phải bộ Rust của CI (thiếu NGUON / SHA256SUMS)')
+        raise BoHong(f'{d} không phải {nhan} của CI (thiếu NGUON / SHA256SUMS)')
     nguon = doc_nguon(d / 'NGUON')
-    if nguon.get('cay_rust') != cay:
-        raise BoHong(f'bộ Rust dựng từ cây rust/ {nguon.get("cay_rust", "?")[:12]} (commit {nguon.get("commit", "?")[:12]}), '
+    if nguon.get(khoa_cay) != cay:
+        raise BoHong(f'{nhan} dựng từ cây {cay_ten} {nguon.get(khoa_cay, "?")[:12]} (commit {nguon.get("commit", "?")[:12]}), '
                      f'bản đưa lên có cây {cay[:12]} — không khớp')
     co = set()
     for dong in (d / 'SHA256SUMS').read_text(encoding='utf-8').splitlines():
@@ -99,8 +110,13 @@ def kiem_bo(thu_muc, cay, can=BO_RUST):
         co.add(m.group(2))
     thieu = [t for t in can if t not in co]
     if thieu:
-        raise BoHong(f'bộ Rust thiếu {", ".join(thieu)}')
+        raise BoHong(f'{nhan} thiếu {", ".join(thieu)}')
     return nguon
+
+
+def kiem_dist(thu_muc, cay):
+    """Kiểm bản dựng giao diện trong thu_muc (dạng artifact của dung-dist.yml: dist/ + NGUON + SHA256SUMS) theo mã cây ui/web/."""
+    return kiem_bo(thu_muc, cay, can=('dist/index.html',), khoa_cay='cay_web', nhan='bản web', cay_ten='ui/web/')
 
 
 def kiem_lan_chay(run, workflow=WORKFLOW_ARM64):
@@ -114,7 +130,8 @@ def kiem_lan_chay(run, workflow=WORKFLOW_ARM64):
                      f'(event {run.get("event")}, nhánh {run.get("head_branch")}, {run.get("path")}) — không dùng bộ của nó')
 
 
-def tai_bo(cay, dich, goi_ngoai, mau=TEN_BO, kiem=kiem_lan_chay, kho=None, workflow=WORKFLOW_ARM64):
+def tai_bo(cay, dich, goi_ngoai, mau=TEN_BO, kiem=kiem_lan_chay, kho=None, workflow=WORKFLOW_ARM64,
+           nhan='Rust', vat='bộ', cay_ten='rust/', goi_y='hoặc đưa --rust-ci <thư mục đã tải>'):
     """Tải artifact của `workflow` dựng từ cây rust/ này (lần chạy mới nhất trên main còn hạn; `mau`: tên artifact — bộ Oracle, hay
     phat_hanh_tho.TEN_BO_THO) vào dich bằng gh. `kho`: OWNER/REPO có artifact (None: kho của thư mục này). → (dich, head_sha của lần
     chạy), hoặc None + in lý do. Lần chạy không đúng nguồn gốc (`kiem(run, workflow)`: kiem_lan_chay; phat_hanh_tho đòi thêm lượt chạy
@@ -125,15 +142,15 @@ def tai_bo(cay, dich, goi_ngoai, mau=TEN_BO, kiem=kiem_lan_chay, kho=None, workf
         r = goi_ngoai(['gh', 'api', '-X', 'GET', f'{api}/actions/artifacts', '-f', f'name={ten}', '-f', 'per_page=30'],
                       cwd=GOC, capture_output=True, text=True, encoding='utf-8')
         if not r.stdout:                     # --chi-in
-            print(f'Rust: (--chi-in) lần chạy thật tải bộ {ten} của lần chạy CI mới nhất trên main, kiểm nguồn gốc lần chạy, sha256, '
-                  'cây rust/ rồi gửi kèm')
+            print(f'{nhan}: (--chi-in) lần chạy thật tải {vat} {ten} của lần chạy CI mới nhất trên main, kiểm nguồn gốc lần chạy, sha256, '
+                  f'cây {cay_ten} rồi gửi kèm')
             return None
         ds = [a for a in json.loads(r.stdout).get('artifacts', [])
               if not a.get('expired') and (a.get('workflow_run') or {}).get('head_branch') == 'main'
               and (a.get('workflow_run') or {}).get('head_repository_id') == (a.get('workflow_run') or {}).get('repository_id')]
         if not ds:
-            print(f'Rust: chưa có bộ {ten} trên GitHub (CI chưa dựng từ cây rust/ này, hoặc đã hết hạn 90 ngày) — chạy lại: gh workflow run '
-                  f'{Path(workflow).name} --ref main' + (f' -R {kho}' if kho else '') + ', hoặc đưa --rust-ci <thư mục đã tải>')
+            print(f'{nhan}: chưa có {vat} {ten} trên GitHub (CI chưa dựng từ cây {cay_ten} này, hoặc đã hết hạn 90 ngày) — chạy lại: gh workflow run '
+                  f'{Path(workflow).name} --ref main' + (f' -R {kho}' if kho else '') + f', {goi_y}')
             return None
         a = max(ds, key=lambda a: a.get('created_at', ''))
         id_chay = int(a['workflow_run']['id'])
@@ -142,14 +159,15 @@ def tai_bo(cay, dich, goi_ngoai, mau=TEN_BO, kiem=kiem_lan_chay, kho=None, workf
         kiem(run, workflow)
         goi_ngoai(['gh', 'run', 'download', str(id_chay), *(['-R', kho] if kho else []), '-n', ten, '-D', str(dich)], cwd=GOC)
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, TypeError) as e:
-        print(f'Rust: không tải được bộ {ten} bằng gh ({type(e).__name__}: {e}) — cần gh đã đăng nhập (gh auth status)'
+        print(f'{nhan}: không tải được {vat} {ten} bằng gh ({type(e).__name__}: {e}) — cần gh đã đăng nhập (gh auth status)'
               + (f'; kho {kho}: gh auth switch sang tài khoản đọc được kho đó, hoặc đặt GH_TOKEN' if kho else ''))
         return None
     return Path(dich), run.get('head_sha')
 
 
-def goi_bo(thu_muc, dich):
-    """tar.gz các file của bộ (đường dẫn tương đối, chủ root): máy chủ giải nén vào /opt/banin/moi/rust."""
+def goi_bo(thu_muc, dich, tien_to=''):
+    """tar.gz các file của bộ (đường dẫn tương đối sau `tien_to`, chủ root): máy chủ giải nén vào /opt/banin/moi/rust
+    (bản web: tien_to='ui/web/dist/', giải nén vào /opt/banin/moi)."""
     d = Path(thu_muc)
 
     def lam_sach(ti):
@@ -160,7 +178,7 @@ def goi_bo(thu_muc, dich):
     with tarfile.open(dich, 'w:gz') as tar:
         for p in sorted(d.rglob('*')):
             if p.is_file():
-                tar.add(p, arcname=p.relative_to(d).as_posix(), filter=lam_sach)
+                tar.add(p, arcname=tien_to + p.relative_to(d).as_posix(), filter=lam_sach)
 
 
 def chay_rust(ten, argv):
@@ -192,6 +210,8 @@ def main(argv=None):
     rust.add_argument('--rust', metavar='FILE', type=Path, help=f'cách cũ: một nhị phân {RUST} (Linux ARM64) gửi kèm — rust/README.md')
     p.add_argument('--rust-ci-repo', metavar='OWNER/REPO', help='--rust-ci tải bộ từ kho GitHub này (bản sao của main chạy arm64.yml) thay '
                                                                 'kho của thư mục này; gh dùng tài khoản đang chọn hay GH_TOKEN')
+    p.add_argument('--dist', metavar='THƯ_MỤC', type=Path,
+                   help='thư mục dist giao diện đã dựng tay (chứa index.html) — thay artifact của dung-dist.yml')
     p.add_argument('--chi-in', action='store_true', help='chỉ in các bước ssh / scp / gh, không gọi máy chủ hay GitHub')
     a = p.parse_args(argv)
     if a.rust and (a.chi_van_hanh or not a.rust.is_file()):
@@ -200,6 +220,8 @@ def main(argv=None):
         p.error('--rust-ci không đi cùng --chi-van-hanh')
     if a.rust_ci and not Path(a.rust_ci).is_dir():
         p.error(f'--rust-ci: không thấy thư mục {a.rust_ci}')
+    if a.dist is not None and (a.chi_van_hanh or not (a.dist / 'index.html').is_file()):
+        p.error('--dist không đi cùng --chi-van-hanh' if a.chi_van_hanh else f'--dist: không thấy index.html trong {a.dist}')
     if a.rust_ci_repo is not None and (a.rust_ci != '' or not KHO.fullmatch(a.rust_ci_repo)):
         p.error('--rust-ci-repo chỉ đi cùng --rust-ci không kèm thư mục' if a.rust_ci != '' else
                 f'--rust-ci-repo: cần dạng OWNER/REPO, không phải {a.rust_ci_repo!r}')
@@ -236,10 +258,50 @@ def main(argv=None):
                       f'trùng bản {ban}; sha256 khớp')
             elif not a.chi_in:
                 print('Rust: KHÔNG gửi kèm bộ Rust — đưa phần Python như cũ, máy chủ giữ bộ Rust đang có')
+        # Bản web (#1676): dist không còn trong kho — tải artifact dung-dist.yml đúng mã cây ui/web/ của bản đưa lên,
+        # hoặc dùng --dist dựng tay. Bản cũ còn dist đã commit thì git archive đã gói kèm, không tải gì.
+        # Chưa có bản dựng thì DỪNG trước khi gửi bất cứ thứ gì: đưa bản thiếu giao diện lên là trang /lam-viec/ chết
+        # (kiểm khói cap_nhat.sh bắt được và tự lùi, nhưng tốn một lượt đổi bản oan).
+        dist = None
+        if not a.chi_van_hanh:
+            da_commit = chay(['git', 'ls-tree', '--name-only', a.ban, '--', 'ui/web/dist/index.html'], cwd=GOC,
+                             capture_output=True, text=True).stdout.strip()
+            if a.dist is not None:
+                dist = a.dist
+                print(f'Bản web: dùng thư mục dist dựng tay {a.dist} (--dist) — không kiểm NGUON/sha256 của CI')
+            elif da_commit:
+                print(f'Bản web: dist đã commit trong bản {ban} (bản cũ trước #1676) — git archive gói kèm như cũ')
+            else:
+                cay_web = chay(['git', 'rev-parse', f'{a.ban}:ui/web'], cwd=GOC, capture_output=True, text=True).stdout.strip()
+                try:
+                    bo_web, sha_web = tai_bo(cay_web, Path(tam) / 'dist', ngoai, mau=TEN_DIST,
+                                             kiem=lambda run, workflow=WORKFLOW_DIST: kiem_lan_chay(run, workflow),
+                                             workflow=WORKFLOW_DIST, nhan='Bản web', vat='bản dựng', cay_ten='ui/web/',
+                                             goi_y='hoặc dựng tay (cd ui/web && npm ci && npm run build) rồi thêm --dist ui/web/dist') or (None, None)
+                    if bo_web is not None:
+                        nguon_web = kiem_dist(bo_web, cay_web)
+                        if sha_web is not None and nguon_web.get('commit') != sha_web:
+                            raise BoHong(f'NGUON ghi commit {nguon_web.get("commit", "?")[:12]}, lần chạy CI dựng từ {sha_web[:12]}')
+                        print(f'Bản web: bản dựng từ commit {nguon_web.get("commit", "?")[:12]} (lần chạy CI {nguon_web.get("chay", "?")}), '
+                              f'cây ui/web/ {cay_web[:12]} trùng bản {ban}; sha256 khớp')
+                        dist = bo_web / 'dist'
+                except BoHong as e:
+                    sys.exit(f'Dừng: {e}. Chưa đưa gì lên.')
+                if dist is None and not a.chi_in:
+                    sys.exit(f'Dừng: chưa có bản dựng giao diện cho bản {ban} — chưa đưa gì lên. Chạy workflow Dựng dist trên main '
+                             'rồi thử lại, hoặc dựng tay (cd ui/web && npm ci && npm run build) rồi thêm --dist ui/web/dist.')
         goi = Path(tam) / 'banin-ma.tar.gz'
         chay(['git', 'archive', '--format=tar.gz', '-o', str(goi), a.ban, '--', *PHAN_MA], cwd=GOC)
         print(f'Bản {ban}: {goi.stat().st_size / 1e6:.1f} MB → {a.may}')
         ngoai(['scp', *ssh, '-q', str(goi), f'{a.may}:{GOI}'])
+        if dist is not None:
+            goi_dist = Path(tam) / 'banin-dist.tar.gz'
+            goi_bo(dist, goi_dist, tien_to='ui/web/dist/')
+            print(f'Bản web: {goi_dist.stat().st_size / 1e6:.1f} MB')
+            ngoai(['scp', *ssh, '-q', str(goi_dist), f'{a.may}:{GOI_DIST}'])
+        elif a.chi_in and not a.chi_van_hanh and not da_commit and a.dist is None:
+            dist = '<bản web tải về>'
+            ngoai(['scp', *ssh, '-q', dist, f'{a.may}:{GOI_DIST}'])
         if bo is not None:
             goi_rust = Path(tam) / 'banin-rust.tar.gz'
             goi_bo(bo, goi_rust)
@@ -251,6 +313,8 @@ def main(argv=None):
     if a.rust:
         ngoai(['scp', *ssh, '-q', str(a.rust), f'{a.may}:/tmp/{RUST}'])
     lenh = [f'sudo rm -rf {MOI}', f'sudo mkdir -p {MOI}', f'sudo tar -xzf {GOI} -C {MOI}', f'rm -f {GOI}']
+    if dist is not None:
+        lenh += [f'sudo tar -xzf {GOI_DIST} -C {MOI}', f'rm -f {GOI_DIST}']
     if a.rust:
         lenh += [f'sudo install -D -m 755 /tmp/{RUST} {MOI}/rust/{RUST}', f'rm -f /tmp/{RUST}']
     if bo is not None:

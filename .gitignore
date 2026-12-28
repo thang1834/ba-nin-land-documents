@@ -30,7 +30,7 @@ dist/
 # Thư mục dựng cũ của dong_goi/dong_goi.py (13–24/11/2026): BaNin*/, thu_test/, log/, du_lieu_thu/
 .dong_goi/
 # Giao diện mới (ui/web, Vite + Vue — docs/chuyen-giao-dien/quy-uoc.md): node_modules mỗi worktree tự npm ci; bản dựng ui/web/dist/
-# chỉ phiên điều phối commit (git add -f, .gitattributes đánh dấu binary); .d.ts do plugin sinh mỗi lần chạy Vite
+# không còn trong kho (#1676 — CI dựng artifact, dua_len.py tải khi đưa lên); .d.ts do plugin sinh mỗi lần chạy Vite
 ui/web/node_modules/
 ui/web/dist/
 ui/web/auto-imports.d.ts

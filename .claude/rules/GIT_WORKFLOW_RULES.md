@@ -16,9 +16,7 @@ Quy trình Git cho kho `thang1834/ba-nin-land-documents` — áp dụng cho ngư
 
 - **Không có** `develop`, `release/*`, `hotfix/*`, `feature/*`. Sửa gấp cũng là một nhánh `claude/…` + PR như thường.
 - Kho riêng tư gói GitHub Free **không có bảo vệ nhánh**: GitHub không chặn đẩy thẳng `main` hay gộp khi CI đỏ. Các quy tắc dưới là kỷ luật tự giữ.
-- **Hai ngoại lệ duy nhất được commit thẳng vào `main`:**
-  1. Bot `github-actions[bot]` (workflow `Dựng dist`) commit `Dựng lại ui/web/dist (CI, nguồn <sha>)` sau mỗi lần gộp có đổi `ui/web/`.
-  2. Dựng `dist` bằng tay khi workflow đó đỏ ([bao-tri.md](../../docs/bao-tri.md) mục 3b).
+- **Không commit thẳng vào `main`** (từ #1676, 28/12/2026: `ui/web/dist` không còn trong kho, workflow `Dựng dist` giữ artifact cho `dua_len.py` tải — [bao-tri.md](../../docs/bao-tri.md) mục 3b).
 
 ---
 
@@ -95,8 +93,6 @@ Message đặc biệt:
 | Cất việc dở để đổi nhánh (chỉ trên nhánh của mình) | `tam: <việc> (chưa xong)` — không dùng `WIP`; commit cuối của PR không được là commit `tam:` |
 | Trộn `main` vào nhánh | để message mặc định `Merge remote-tracking branch 'origin/main' into claude/<…>` |
 | Sửa thêm sau khi trộn (thường số test README) | `Trộn origin/main (sau #259); số test README 1660` |
-| Bot dựng `dist` | `Dựng lại ui/web/dist (CI, nguồn <sha>)` — chỉ bot ghi |
-| Dựng `dist` tay khi workflow đỏ | `Dựng lại ui/web/dist (dựng tay, nguồn <sha>)` |
 
 ### 4.2 Không bao giờ commit
 
@@ -105,7 +101,7 @@ Message đặc biệt:
 | `data/*` (trừ `data/templates/`, `data/README.md`, `data/chuan/README.md`), `data/cau_hinh.json` | Hồ sơ thật: họ tên, CCCD, GCN. `.gitignore` đã chặn — **đừng `git add -f`**. |
 | `data/templates/excel/*.xlsx` ngoài bản trắng | Báo cáo thật. |
 | `.secrets/` (khóa API, `google_client.json`, token `*.dpapi`) | Bí mật. |
-| `ui/web/dist/` **trong PR** | CI dựng sau khi gộp (mục 6.3). `npm run build` trên máy sửa file `dist` đang theo dõi → trả về trước khi commit: `git checkout -- ui/web/dist`. |
+| `ui/web/dist/` | Không còn trong kho (#1676): CI dựng artifact sau khi gộp (mục 6.3), `dua_len.py` tải khi đưa lên. Đã `.gitignore` — đừng `git add -f`. |
 | File `data/` chỉ đổi quyền (Mac) | Nội dung không đổi (mục 3). |
 | `.claude/launch.json` khi chỉ thêm cấu hình riêng một máy (`giao-dien-mac`, `…-8505`) | Chỉ commit khi đổi cấu hình dùng chung. |
 | `.thu/`, `.dong_goi/`, `dist/`, `graphify-out/`, `.venv/`, `ui/web/node_modules/`, `.claude/settings.local.json`, `~$*` | Rác dựng / thử / máy. |
@@ -170,7 +166,7 @@ Bỏ mục nào không có gì để nói; giữ thứ tự:
 - Chưa thử: <…>
 
 ## Sau khi gộp
-<Chờ "Dựng dist" xanh rồi git pull | Đưa lên máy chủ trung tâm | Cập nhật máy thợ — danh sách ở CLAUDE.md mục Giao diện đang chạy>
+<Chờ "Dựng dist" xanh (artifact sẵn sàng) rồi git pull | Đưa lên máy chủ trung tâm | Cập nhật máy thợ — danh sách ở CLAUDE.md mục Giao diện đang chạy>
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 ```
@@ -194,8 +190,8 @@ Bỏ mục nào không có gì để nói; giữ thứ tự:
 
 ### 7.2 Sau khi gộp
 
-1. PR có đổi `ui/web/` → chờ workflow **Dựng dist** xanh (~2–3 phút); `main` có thêm commit của bot.
-2. Máy chính, thư mục chạy thật: `git pull` (nếu git báo file `ui/web/dist` sẽ bị ghi đè → `git checkout -- ui/web/dist` rồi kéo lại).
+1. PR có đổi `ui/web/` → chờ workflow **Dựng dist** xanh (~2–3 phút) để artifact bản dựng sẵn sàng cho lượt đưa lên sau.
+2. Máy chính, thư mục chạy thật: `git pull`.
 3. Đưa lên máy chủ trung tâm / cập nhật máy thợ nếu PR ghi vậy ở mục *Sau khi gộp*.
 4. Xóa nhánh (kho **không** tự xóa sau khi gộp):
    ```bash
@@ -203,7 +199,7 @@ Bỏ mục nào không có gì để nói; giữ thứ tự:
    git branch -d claude/<mo-ta>
    ```
    hoặc gộp kèm xóa: `gh pr merge <số> --merge --delete-branch`.
-5. `Dựng dist` đỏ → dựng tay: `cd ui/web ; npm ci ; npm run build`, rồi `git add -f ui/web/dist`, commit thẳng `main` (mục 4.1).
+5. `Dựng dist` đỏ → sửa workflow/nguồn rồi chạy lại trên `main`; cần đưa lên gấp thì dựng tay `cd ui/web ; npm ci ; npm run build` rồi `dua_len.py … --dist ui/web/dist` (không commit `dist`).
 
 ---
 
@@ -222,7 +218,6 @@ git merge --abort              # bỏ nếu gỡ sai
 |---|---|
 | Số test trong `README.md` | Sau khi trộn, đếm lại: `python -X utf8 -m pytest tests/ --collect-only -q -rs`, ghi số mới (`test_tai_lieu_khop_ma` kiểm số này) — có dòng `SKIPPED` (file test bị bỏ vì thiếu thư viện, vd `cv2`) hay mã thoát ≠ 0 thì số sai, cài đủ thư viện rồi đếm lại. |
 | Bảng mốc quyết định `docs/bao-tri.md` mục 7 | Giữ dòng của cả hai phía, xếp theo ngày. |
-| `ui/web/dist/**` (đánh dấu `binary`, không gộp được) | Nhánh không nên có `dist`; lấy bản của main: `git checkout origin/main -- ui/web/dist`. |
 | `ui/web/package-lock.json`, `constraints.txt` | Lấy bản main, rồi cài / ghim lại đúng gói nhánh mình thêm (`npm install <gói>@<bản>`, sửa dòng ghim) — không sửa tay lock. |
 | Mã, tài liệu | Đọc cả hai phía, không chọn mù một bên; chạy lại test liên quan; không chắc thì hỏi người làm PR kia. |
 
@@ -243,11 +238,11 @@ git merge --abort              # bỏ nếu gỡ sai
 
 | Lệnh | Hậu quả | Quy tắc |
 |---|---|---|
-| `git push --force` / `--force-with-lease` lên `main` | Mất commit gộp của người khác, mất commit `dist` của bot. | **CẤM.** |
+| `git push --force` / `--force-with-lease` lên `main` | Mất commit gộp của người khác. | **CẤM.** |
 | `git push --force-with-lease` lên nhánh `claude/…` | Ghi đè nhánh đã đẩy. | Chỉ nhánh của mình, chưa ai khác đẩy vào; ưu tiên không viết lại lịch sử đã đẩy. |
 | `git clean -x` / `-X` (vd `git clean -fdx`) trong thư mục dự án | **Xóa cả file bị `.gitignore`**: `data/` (hồ sơ thật), `.secrets/`, `.venv/`. Không lấy lại được. | **CẤM.** `git clean -fd` (không `-x`) cũng phải xem `git clean -nd` trước. |
 | `git stash --all` | Cất cả `data/`, `.secrets/` vào stash. | Không dùng; cần cất file chưa theo dõi thì `git stash -u`. |
-| `git reset --hard`, `git checkout -- .`, `git restore .` | Mất thay đổi chưa commit (cả việc dở của phiên khác trên checkout dùng chung). | Chỉ khi chắc chắn; thường chỉ cần `git checkout -- ui/web/dist`. |
+| `git reset --hard`, `git checkout -- .`, `git restore .` | Mất thay đổi chưa commit (cả việc dở của phiên khác trên checkout dùng chung). | Chỉ khi chắc chắn; chỉ khôi phục đúng file cần. |
 | `git branch -D` | Xóa nhánh chưa gộp. | Chỉ khi chắc chắn bỏ. |
 | `git rebase` nhánh đã đẩy | Phải force push. | Không dùng — cập nhật nhánh bằng `git merge origin/main`. |
 
@@ -257,8 +252,8 @@ git merge --abort              # bỏ nếu gỡ sai
 
 - Commit / đẩy / mở PR **khi người dùng yêu cầu** ("commit đi", "tạo PR"); **gộp PR chỉ khi người dùng bảo gộp**.
 - Không đẩy thẳng `main`, không force push `main`, không sửa `git config` (cần thì `git -c <khóa>=<giá trị> <lệnh>` cho riêng lệnh đó), không `--no-verify`, không `--amend` commit đã đẩy.
-- Trước commit: `git status` + `git diff`, **liệt kê file sẽ stage**, `git add <file>` từng file; trả `ui/web/dist` về nếu đã `npm run build`.
+- Trước commit: `git status` + `git diff`, **liệt kê file sẽ stage**, `git add <file>` từng file.
 - Message theo mục 4.1, kết thúc `Co-Authored-By: <model> <noreply@anthropic.com>`; mô tả PR theo mục 6.2, kết thúc dòng 🤖.
 - Thư mục dự án chính có thể là **checkout dùng chung** (máy chủ giao diện đang chạy, phiên khác đang sửa): làm trong worktree riêng; không đổi nhánh / reset checkout dùng chung khi chưa hỏi.
-- Chia sub-agent làm song song: mỗi nhánh phụ một nhóm file không giao nhau; chỉ phiên chính chạy `npm run build` và giữ `ui/web/dist`.
+- Chia sub-agent làm song song: mỗi nhánh phụ một nhóm file không giao nhau; chỉ phiên chính chạy `npm run build` khi cần bản dựng.
 - Báo rõ trong câu trả lời và trong PR (mục *Sau khi gộp*) khi thay đổi cần đưa lên máy chủ trung tâm hay cập nhật máy thợ.

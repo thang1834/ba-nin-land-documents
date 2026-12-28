@@ -119,14 +119,14 @@ python -X utf8 -m pytest tests/ -q
 cd ui/web && npm ci && npm run check
 ```
 
-5366 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
+5367 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
 
 - Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU`; không có thì tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7).
 - Lớp `ui/core/` test thuần Python; thêm / bỏ test thì sửa số ở trên cùng lần.
 - `tests/test_tai_lieu_khop_ma.py` kiểm tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ).
 - `npm run check` = dựng + `vue-tsc` + ESLint + Vitest (không đếm vào số trên).
 - CI chạy trên máy chạy riêng, tạm **theo đợt**: chạy tay trên `main` sau mỗi đợt gộp (`kiem.yml`, `rust.yml`).
-- `ui/web/dist` do workflow `dung-dist.yml` tự dựng và commit sau khi gộp ([docs/bao-tri.md](docs/bao-tri.md) mục 3b).
+- `ui/web/dist` không còn trong kho (#1676): workflow `dung-dist.yml` dựng từ `main` và giữ artifact 90 ngày, `dua_len.py` tải đúng bản theo mã cây `ui/web/` khi đưa lên máy chủ ([docs/bao-tri.md](docs/bao-tri.md) mục 3b).
 
 ## Tài liệu
 
@@ -147,7 +147,7 @@ App **Bá Nin Quét** là app riêng (Swift, Kotlin, C#; không dùng chung mã,
 - Nhánh, commit, PR, gộp: [.claude/rules/GIT_WORKFLOW_RULES.md](.claude/rules/GIT_WORKFLOW_RULES.md).
 - Tài liệu đi cùng code, kiểm tra, giao diện đang chạy: [CLAUDE.md](CLAUDE.md).
 - Sửa mã chỉ có hiệu lực với người dùng sau khi đưa lên máy chủ trung tâm.
-- Không commit `ui/web/dist` trong PR; cách thêm một trang: [quy-uoc.md](docs/chuyen-giao-dien/quy-uoc.md) mục 3.
+- Không commit `ui/web/dist` (đã `.gitignore`); cách thêm một trang: [quy-uoc.md](docs/chuyen-giao-dien/quy-uoc.md) mục 3.
 - Sau khi sửa: `graphify update .` (đồ thị `graphify-out/`, không sửa tay, không commit; `.graphifyignore` bỏ `ba-nin-quet/`).
 - Tiếng Việt có dấu trong tài liệu và thông báo; tên file, thư mục, định danh không dấu.
   Thuật ngữ hiển thị là "phiên" (thư mục `dot/` và `--dot` giữ tên cũ).

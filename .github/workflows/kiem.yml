@@ -238,9 +238,27 @@ jobs:
           BANIN_LOI_NGAU_NHIEN_HAT: ci-${{ github.run_id }}
         run: '"%RUNNER_TOOL_CACHE%\gtdd-venv\Scripts\python.exe" -X utf8 -m pytest tests/test_loi_rust_ngau_nhien.py -q -p no:cacheprovider'
       # PC-6 a (29/11/2026): kiểm đầu-cuối bằng trình duyệt (tests/may_chu_trung_tam/test_dau_cuoi_trinh_duyet.py) — chỉ khi bấm Run workflow
-      # có tích ô dau_cuoi. Bản web là ui/web/dist đã commit trên nhánh đang chạy (trên main: bản bot Dựng dist vừa dựng), nhị phân
+      # có tích ô dau_cuoi. Bản web dựng ngay tại đây từ nguồn của nhánh đang chạy (dist không còn trong kho, #1676), nhị phân
       # banin-may-chu của bước Rust trên (CARGO_TARGET_DIR), CSDL thử như bước pytest. Playwright cài vào gtdd-venv theo constraints.txt,
       # Chromium không giao diện tải một lần vào thư mục ms-playwright của tài khoản máy chạy (đã có thì bỏ qua)
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: ${{ !cancelled() && steps.py.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.dau_cuoi && matrix.shard == 1 }}
+        with:
+          node-version: '24.16.0'
+          cache: npm
+          cache-dependency-path: ui/web/package-lock.json
+      - name: Dựng bản web cho kiểm đầu-cuối
+        if: ${{ !cancelled() && steps.py.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.dau_cuoi && matrix.shard == 1 }}
+        shell: pwsh
+        run: |
+          npm install -g npm@11.17.0
+          if ((node --version) -ne 'v24.16.0') { throw "node $(node --version)" }
+          if ((npm --version) -ne '11.17.0') { throw "npm $(npm --version)" }
+          Push-Location ui/web
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build
+          exit $LASTEXITCODE
       - name: Kiểm đầu-cuối trình duyệt (tùy chọn)
         if: ${{ !cancelled() && steps.py.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.dau_cuoi && matrix.shard == 1 }}
         timeout-minutes: 20
