@@ -26,7 +26,7 @@ import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/
 import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
 import { nhanNhomThon, nhanTabSo } from '../src/components/so_theo_doi/nguon'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
-import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
+import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanCotGop, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCauXungDotTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
@@ -835,6 +835,21 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     datNgonNgu('en')
     expect(uv.map(nhanUngVienGoc)).toEqual(['Current main table (compare the two tables directly)',
       'Table at split time 16/11/2026 12:00', 'Backup copy 16/11/2026 12:00:30', 'nhãn mới'])
+  })
+
+  it('nhãn cột ô đổi/dòng thêm hộp Gộp bảng theo ngôn ngữ (#1046 đợt 120)', () => {
+    const cot = ['Trạng thái rà soát', 'Ghi chú người kiểm', 'C · Số phát hành GCN', 'H · Họ và tên',
+      'AA · Diện tích 1', 'Thời hạn trên GCN (ghi chú, không vào báo cáo)', 'ZZ · Cột mới', 'nhãn mới']
+    expect(cot.map(nhanCotGop)).toEqual(cot)
+    expect(nhanCotGop('')).toBe('')
+    expect(nhanCotGop(null)).toBe('')
+    expect(nhanCotGop(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(cot.map(nhanCotGop)).toEqual(['Review status', 'Checker note', 'C · Certificate serial number',
+      'H · Full name', 'AA · Area 1', 'Term on certificate (note, not in report)', 'ZZ · Cột mới', 'nhãn mới'])
+    // tên cột trong cảnh báo ghi dạng đầy đủ 'C · …' cũng dịch, giữ chữ cột
+    expect(nhanCanhBaoGop('Không sửa AB 1#1 · C · Số phát hành GCN: dòng vừa bị xóa khỏi bảng.'))
+      .toBe('Not editing AB 1#1 · C · Certificate serial number: the row was just deleted from the table.')
   })
 
   it('lỗi/chú thích thêm xã + lỗi/cảnh báo/ghi chú kiểm thôn theo ngôn ngữ (#1046 đợt 85)', () => {

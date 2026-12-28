@@ -10,11 +10,21 @@ export function nhanLyDoBoQua(v: string | null | undefined): string {
   return m ? chu('rsgb.ly_do_phien_khac', { phien: m[1]!, phien_nay: m[2]! }) : v
 }
 
-/** Tên cột trong cảnh báo ghi (NHAN_COT của chia_gop_ra_soat): hai cột phụ qua khóa sẵn, cột dữ liệu qua nhanTenCotRs. */
+/** Hai cột phụ của nhãn cột Gộp bảng: qua khóa sẵn của FormDong. */
 const COT_PHU: Record<string, KhoaChu> = {
   'Trạng thái rà soát': 'rsfd.aria_trang_thai', 'Ghi chú người kiểm': 'rsfd.ghi_chu',
 }
-const nhanCot = (cot: string) => (COT_PHU[cot] ? chu(COT_PHU[cot]) : nhanTenCotRs(cot))
+/** Nhãn cột ô đổi / dòng thêm hộp Gộp bảng máy chủ dựng (COLUMN_LABELS của chia_gop_ra_soat — #1046 đợt 120):
+ *  hai cột phụ qua khóa sẵn, cột dữ liệu dạng 'C · Số phát hành GCN' giữ chữ cột, dịch tên qua nhanTenCotRs,
+ *  cột Thời hạn trên GCN qua khóa riêng; nhãn lạ hiện nguyên văn. Cũng dùng cho tên cột trong cảnh báo ghi. */
+export function nhanCotGop(v: string | null | undefined): string {
+  if (!v) return ''
+  if (COT_PHU[v]) return chu(COT_PHU[v])
+  if (v === 'Thời hạn trên GCN (ghi chú, không vào báo cáo)') return chu('rsgb.cot_thoi_han_gcn')
+  const m = v.match(/^([A-Z]+) · (.+)$/)
+  return m ? `${m[1]} · ${nhanTenCotRs(m[2]!)}` : nhanTenCotRs(v)
+}
+const nhanCot = nhanCotGop
 
 /** Một cảnh báo so sánh (chia_gop_ra_soat.so_sanh) hoặc ghi gộp (routers/ra_soat_chia_gop._ap_dung);
  *  nhãn bản/mã dòng/danh sách rút gọn/giá trị giữ nguyên, số định dạng theo ngôn ngữ, câu lạ hiện nguyên văn. */

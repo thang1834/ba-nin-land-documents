@@ -783,7 +783,7 @@ Trang `/lam-viec/nhap_don`. Gõ thông tin để in đơn đăng ký đất đai
 *Là người nhập đơn, tôi muốn lấy ảnh hai mặt CCCD và chữ ký bằng nhiều cách, để làm được cả khi không có điện thoại.*
 - Ưu tiên: **Bắt buộc** · Trạng thái: **Đã có**
 - Tiêu chí:
-  - Bốn cách: điện thoại ghép (FR-DT-04), tripod (**Chụp CCCD** F8 chụp liên tiếp hai mặt; tab **Chỉ in CCCD** in thẻ một tờ A4 không tạo đơn), **Chọn file…** (ảnh hoặc PDF quét), **Ký trên màn hình…**.
+  - Bốn cách: điện thoại ghép (FR-DT-04), tripod (một nút **Chụp CCCD**: F8 mặt kế tiếp, F9 mặt sau; tab **Chỉ in CCCD** in thẻ một tờ A4 không tạo đơn), **Chọn file…** (ảnh hoặc PDF quét), **Ký trên màn hình…**.
   - Ảnh vào "đơn đang mở" của người đó trên máy chủ; rời trang quay lại thì gắn lại đơn cũ.
 
 ### FR-ND-06 · Lưu đơn lên máy chủ

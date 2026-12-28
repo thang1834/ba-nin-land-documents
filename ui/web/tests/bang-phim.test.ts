@@ -219,11 +219,12 @@ describe('phím trong bảng đúng là phím trang bắt', () => {
     expect(phimTripod(suKien(PHIM_TIEP_NHAN.chup_gt))).toBe('F9')
   })
 
-  it('Nhập đơn: Ctrl + P in đơn, ← → PageUp PageDown lật bản xem trước, F8 chụp CCCD mặt tiếp theo', () => {
+  it('Nhập đơn: Ctrl + P in đơn, ← → PageUp PageDown lật bản xem trước, F8 chụp CCCD mặt kế tiếp / F9 mặt sau', () => {
     expect(laPhimIn(suKien(PHIM_NHAP_DON.in))).toBe(true)
     expect([0, 1].map(i => huongLat(suKien(PHIM_NHAP_DON_XEM.lat, i)))).toEqual([-1, 1])
     expect([0, 1].map(i => huongLat(suKien(PHIM_NHAP_DON_XEM.lat_trang, i)))).toEqual([-1, 1])
     expect(phimTripod(suKien(PHIM_NHAP_DON.chup_cccd))).toBe('F8')
+    expect(phimTripod(suKien(PHIM_NHAP_DON.chup_sau))).toBe('F9')
   })
 })
 
