@@ -21,7 +21,6 @@ _CUNG_TEN = {                         # tên ca = tên hàm
          'gia_tri_form', 'dong_json', 'dem_loai_dat', 'lua_chon_loai_dat', 'lua_chon', 'dia_chi_cac_thon', 'dia_chi_cua_thon',
          'lua_chon_dia_chi', 'dia_chi_cua_phien', 'vi_tri_gioi_tinh', 'da_lam_cua_phien', 'khop_gia_tri', 'vi_tri_o'),
     TT: ('khoa_tim', 'da_nop_gcn', 'da_nop_don', 'khop_loc_nop', 'ma_mo_ho_so', 'sap_xep', 'cot_thieu', 'check_rules'),
-    CG: ('ho_so_cua_bang', 'lan_chia_json', 'gio_hien', 'rut_gon', 'so_sanh', 'ket_qua_json', 'chua_chon', 'ke_hoach_ghi'),
     DC: ('co_ten', 'khoa_giu', 'lap_bang', 'dem_lech', 'dong_ghi'),
     LO: ('kd',),
     BD: ('ma_bo_tu_ten', 'xa_cu_cua_bo', 'to_hai_cap', 'to_doi_thua', 'ma_to_thua', 'gop_gd1_theo_tdp', 'ngoai_pham_vi', 'phu_nhat_ky',
@@ -37,7 +36,9 @@ _CUNG_TEN = {                         # tên ca = tên hàm
 HAM_UI = {ten: (mod, ten) for mod, ds in _CUNG_TEN.items() for ten in ds}
 HAM_UI.update({
     'gon_ocr': (RS, '_gon'), 'ngay_o': (RS, '_date_parts'), 'so_diff': (TT, 'diff'), 'so_validate': (TT, 'validate'),
-    'cg_gia_tri': (CG, 'gia_tri'), 'cg_bang_nhau': (CG, 'bang_nhau'), 'cg_chu_hien': (CG, 'chu_hien'), 'kiem_giao': (CG, '_kiem_giao'),
+    'cg_gia_tri': (CG, 'cell_value'), 'cg_bang_nhau': (CG, 'cells_equal'), 'cg_chu_hien': (CG, 'display_text'), 'kiem_giao': (CG, '_validate_assignments'),
+    'ho_so_cua_bang': (CG, 'table_records'), 'lan_chia_json': (CG, 'split_json'), 'gio_hien': (CG, 'display_time'), 'rut_gon': (CG, 'summarize_list'),
+    'so_sanh': (CG, 'compare_tables'), 'ket_qua_json': (CG, 'result_json'), 'chua_chon': (CG, 'unresolved_choices'), 'ke_hoach_ghi': (CG, 'write_plan'),
     'chu_gon': (DC, 'gon'), 'tinh_dien_chu': ('core.don_chu', 'tinh'), 'loc_thong_tin': (LO, 'loc'), 'trang_thai_thua': (BD, 'parcel_status'),
     'ghep_thua': (BD, 'merge_parcels'), 'khac_nhau': (BD, '_differs'), 'so_ngan': (BD, '_short_number'), 'ma_bo_tu_ten': (BD, 'set_code_from_name'), 'xa_cu_cua_bo': (BD, 'old_commune_of_set'), 'to_hai_cap': (BD, 'two_level_sheets'), 'to_doi_thua': (BD, 'sheet_parcel_pairs'), 'ma_to_thua': (BD, 'parcel_key'), 'gop_gd1_theo_tdp': (BD, 'merge_step1_by_tdp'), 'ngoai_pham_vi': (BD, 'out_of_scope'), 'phu_nhat_ky': (BD, 'overlay_journal'), 'cap_nhat_tu_nhat_ky': (BD, 'updates_from_journal'), 'cap_nhat_may': (BD, 'machine_updates'), 'danh_sach_quy_chu': (BD, 'owner_assignment_list'), 'tim_theo_chu': (BD, 'search_by_owner'), 'ghep_hai_bo': (BD, 'merge_two_sets'), 'geojson_gon': (BD, 'geojson_compact'), 'ten_bo': (BD, 'set_name'), 'so_to_json': (BD, 'sheet_number_from_json'), 'to_2_cap': (BD, 'two_level_sheet'), 'nhan_to': (BD, 'sheet_label'), 'nhan_to_hai_cap': (BD, 'two_level_sheet_label'), 'khung_bao_wgs84': (BD, 'bounds_wgs84'), 'tien_do_doc': (BD, 'read_progress'), 'viec_doc': (BD, 'read_job'), 'trang_thai_doc': (BD, 'read_status'), 'ket_qua_doc': (BD, 'read_result'), 'tom_tat_ket_qua': (BD, 'result_summary'), 'log_gon': (BD, 'compact_log'), 'gio_tu_chu': (TD, '_time'),
     'ten_xa_cu': (TD, 'xa_cu'), 'thua_buoc1': (TD, '_step1_parcels'), 'gom_su_kien': (TD, 'gom'), 'chuan_bi_don': (NF, 'chuan_bi'),

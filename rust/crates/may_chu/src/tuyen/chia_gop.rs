@@ -26,7 +26,7 @@ use crate::xac_thuc::kiem_quyen;
 use loi::gia::{Tu, V};
 use loi::ui_core::chia_gop;
 
-/// `ui/core/chia_gop_ra_soat.THU_MUC / TEP_GOC / TEP_CHIA`.
+/// `ui/core/chia_gop_ra_soat.SPLIT_DIR / BASE_FILE / SPLIT_FILE`.
 const THU_MUC: &str = "chia";
 const TEP_GOC: &str = "goc.xlsx";
 const TEP_CHIA: &str = "chia.json";

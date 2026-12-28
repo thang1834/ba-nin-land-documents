@@ -292,13 +292,13 @@ fn tap_chu(v: &Vat<'_>) -> PyResult<BTreeSet<String>> {
         .collect()
 }
 
-/// chia_gop_ra_soat.loc_bang
+/// chia_gop_ra_soat.filter_table
 #[pyfunction]
 fn loc_bang_ra_soat(py: Python<'_>, nguon: PathBuf, dich: PathBuf, mas: &Vat<'_>, dau: &Vat<'_>) -> PyResult<usize> {
     so_sach::chia::loc_bang(&nguon, &dich, &tap_chu(mas)?, &json_vao(dau)?).map_err(|e| loi(py, e))
 }
 
-/// chia_gop_ra_soat.doc_dau_chia
+/// chia_gop_ra_soat.read_split_header
 #[pyfunction]
 fn doc_dau_chia<'py>(py: Python<'py>, path: PathBuf) -> PyResult<Vat<'py>> {
     match so_sach::chia::doc_dau_chia(&path).map_err(|e| loi(py, e))? {
@@ -307,7 +307,7 @@ fn doc_dau_chia<'py>(py: Python<'py>, path: PathBuf) -> PyResult<Vat<'py>> {
     }
 }
 
-/// chia_gop_ra_soat.chia_phien: td = (DOT, HO_SO, MANIFEST, TONG_KET), luc = 'YYYY-MM-DDTHH:MM:SS' → (chia.json, thư mục).
+/// chia_gop_ra_soat.split_session: td = (DOT, HO_SO, MANIFEST, TONG_KET), luc = 'YYYY-MM-DDTHH:MM:SS' → (chia.json, thư mục).
 #[pyfunction]
 #[allow(clippy::too_many_arguments)]
 fn chia_phien_ra_soat<'py>(
