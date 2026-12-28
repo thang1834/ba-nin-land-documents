@@ -105,12 +105,26 @@ Dục Quang, Như Thiết — 4 TDP đang ánh xạ file sheet trên Drive. **M�
 
 ## 5. Nút "Mở sheet Drive" trên bản đồ (15/12/2026)
 
-Tab Tiến độ đơn của thẻ thửa có nút **Mở sheet Drive** mở tab mới đúng file sheet của TDP thửa đang
-chọn, qua `GET /api/v1/dia-ban/{id}/ban-do/sheet-drive?tdp=` (quyền xem địa bàn; TDP chưa ánh xạ trả
-`url: null`, giao diện hiện ghi chú chưa có file). Production chạy Python qua gateway; bản Rust (24/12/2026)
-cùng đăng ký `CHI_DICH_DANH` với tuyến đồng bộ, chưa tự bật. **Chưa có nút đẩy trạng thái lên Drive**: đẩy cần service account được cấp quyền
-Editor trên cả 5 file TDP — token kho hiện tại scope `drive.file` không ghi được file TDP không do nó
-tạo. Tới lúc đó đồng bộ vẫn theo mục 2–4 (dry-run/ghi bản sao tại máy).
+Tab Tiến độ đơn của thẻ thửa có nút **Mở Google Sheets** mở tab mới đúng file sheet của TDP thửa đang
+chọn, qua `GET /api/v1/dia-ban/{id}/ban-do/sheet-drive?tdp=` (TDP chưa ánh xạ trả `url: null`, giao diện
+hiện ghi chú chưa có file). Production chạy Python qua gateway; bản Rust (24/12/2026) cùng đăng ký
+`CHI_DICH_DANH` với tuyến đồng bộ, chưa tự bật, parity cùng hợp đồng dưới đây.
+
+**Ma trận quyền file TDP hệ thống (#1675, Walter chốt 28/12/2026)** — quyền địa bàn đọc lại từ CSDL ở
+mỗi yêu cầu, thu hồi/hạ quyền có hiệu lực ngay ở lượt kế, không chờ hết phiên:
+
+| Quyền địa bàn | Link sheet | `quyen`/`sua_duoc` | Nút đẩy + tự đồng bộ | API đồng bộ |
+|---|---|---|---|---|
+| Không có | — (403) | — | ẩn | 403 |
+| `xem` | `/view` (chỉ xem) | `xem`/`false` | ẩn, không tự gọi | 403 |
+| `sua` hoặc admin | `/edit` | `sua`/`true` | hiện, tự đồng bộ | được phép |
+
+Cấp/thu hồi quyền địa bàn ghi nhật ký `cap_quyen`/`bo_quyen`; lượt đồng bộ ghi thật ghi nhật ký
+`sheet_tdp_drive` (người bấm, TDP, số ô, md5 trước/sau). Cấu trúc đích trên tài khoản kho: file tổng
+theo địa bàn (chỉ đọc/tổng hợp) + file TDP riêng từng tổ (hệ thống ghi file riêng); người khác mặc định
+Viewer, Editor chỉ theo quyền `sua` của địa bàn và mất khi thu hồi. Phần tạo file trên tài khoản kho,
+cấp service account từng file, chia sẻ/thu hồi quyền Google Drive theo email và ánh xạ file mới
+(Mỏ Thổ/Bích Động trước) chưa làm trong PR code này — không ghi file cá nhân của Walter.
 
 ## 5. Nút "Đẩy lên Drive" trên bản đồ (15/12/2026)
 
