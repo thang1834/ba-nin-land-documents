@@ -1,6 +1,6 @@
 """Ô form của trang Nhập đơn đăng ký → dữ liệu cho don_dang_ky.create_form / create_notice — một chỗ cho cả hai máy chủ (16/11/2026):
 máy chủ giao diện 8501 (ui/api/routers/nhap_don.py) và máy chủ trung tâm cho bản web (trung_tam/routers/nhap_don.py). Lỗi ô nhập →
-LoiForm(truong, câu) — mỗi máy chủ đổi thành lỗi 422 `du_lieu_sai` của mình."""
+LoiForm(field, message) — mỗi máy chủ đổi thành lỗi 422 `du_lieu_sai` của mình."""
 
 import re
 import unicodedata
@@ -23,11 +23,11 @@ CANH_BAO_MOT_MAT = 'Mới có một mặt thẻ CCCD — nên nạp đủ hai m�
 
 
 class LoiForm(ValueError):
-    """Ô nhập sai: truong (tên ô, như đường dẫn trong thân JSON) + câu cho người dùng."""
+    """Ô nhập sai: field (tên ô, như đường dẫn trong thân JSON) + câu cho người dùng."""
 
-    def __init__(self, truong, cau):
-        super().__init__(cau)
-        self.truong = truong
+    def __init__(self, field, message):
+        super().__init__(message)
+        self.truong = field
 
 
 class Thua(BaseModel):
@@ -98,29 +98,29 @@ class DonForm(BaseModel):
     tb: ThongBao = Field(default_factory=ThongBao)
 
 
-def sach(v):
+def sach(value):
     """Ký tự XML không nhận (điều khiển, surrogate lẻ, U+FFFE / U+FFFF — dán từ nơi khác) → dấu cách: lõi / lxml sẽ báo nhầm "mẫu
     hỏng" (B22)."""
-    return CONTROL_RE.sub(' ', v)
+    return CONTROL_RE.sub(' ', value)
 
 
 def chuan_bi(body: DonForm):
     """Thân yêu cầu → (mã mẫu, dict du_lieu đúng khóa create_form nhận). Mẫu ngoài danh sách / ngày sai / chữ có {{ }} → LoiForm."""
     if body.mau not in DD.FORM_TYPES:
         raise LoiForm('mau', 'Mẫu đơn không có trong danh sách — tải lại trang (F5) rồi chọn lại.')
-    d = body.du_lieu.model_dump()
-    for k, v in list(d.items()):
-        if isinstance(v, str):
-            d[k] = sach(v)
-    d['giay_to'] = [sach(x) for x in d['giay_to']]
-    d['cac_thua'] = [{k: sach(v) for k, v in t.items()} for t in d['cac_thua']]
-    if d['chung_quyen'] is not None:
-        d['chung_quyen'] = [{k: sach(v) for k, v in t.items()} for t in d['chung_quyen']]
-    texts = [v for v in d.values() if isinstance(v, str)] + d['giay_to'] + [v for t in d['cac_thua'] for v in t.values()]
-    texts += [v for t in d['chung_quyen'] or () for v in t.values()]
-    if any('{{' in v or '}}' in v for v in texts):
+    data = body.du_lieu.model_dump()
+    for key, value in list(data.items()):
+        if isinstance(value, str):
+            data[key] = sach(value)
+    data['giay_to'] = [sach(item) for item in data['giay_to']]
+    data['cac_thua'] = [{key: sach(value) for key, value in parcel.items()} for parcel in data['cac_thua']]
+    if data['chung_quyen'] is not None:
+        data['chung_quyen'] = [{key: sach(value) for key, value in member.items()} for member in data['chung_quyen']]
+    texts = [value for value in data.values() if isinstance(value, str)] + data['giay_to'] + [value for parcel in data['cac_thua'] for value in parcel.values()]
+    texts += [value for member in data['chung_quyen'] or () for value in member.values()]
+    if any('{{' in value or '}}' in value for value in texts):
         raise LoiForm('du_lieu', 'Chữ gõ không được có "{{" hoặc "}}" (trùng ô giữ chỗ của mẫu Word) — sửa lại ô đó.')
-    exact_date = d.pop('thoi_diem_ngay')
+    exact_date = data.pop('thoi_diem_ngay')
     if exact_date:
         try:
             parsed_date = date.fromisoformat(exact_date)
@@ -128,32 +128,32 @@ def chuan_bi(body: DonForm):
             raise LoiForm('thoi_diem_ngay', 'Ngày sử dụng từ thời điểm không hợp lệ — chọn lại ngày.') from None
         if not date(1900, 1, 1) <= parsed_date <= DD.today():
             raise LoiForm('thoi_diem_ngay', 'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.')
-        d['thoi_diem'] = parsed_date                     # don_dang_ky._start_date_text: date → dd/mm/yyyy
+        data['thoi_diem'] = parsed_date                     # don_dang_ky._start_date_text: date → dd/mm/yyyy
     if body.mau == 'nnN':
-        for k in ('thua', 'to', 'dia_chi_thua', 'dien_tich', 'dt_chung', 'loai_dat', 'thoi_diem', 'thoi_han', 'nguon_goc'):
-            d.pop(k)
+        for key in ('thua', 'to', 'dia_chi_thua', 'dien_tich', 'dt_chung', 'loai_dat', 'thoi_diem', 'thoi_han', 'nguon_goc'):
+            data.pop(key)
     else:
-        d.pop('cac_thua')
-    return body.mau, d
+        data.pop('cac_thua')
+    return body.mau, data
 
 
-def canh_bao_anh(anh):
+def canh_bao_anh(images):
     """Câu nhắc của hộp Lưu theo ảnh đã có ({loại: có?} — chu_ky, truoc, sau): đơn chưa ký, chưa có / mới một mặt thẻ CCCD."""
     warnings = []
-    if not anh.get('chu_ky'):
+    if not images.get('chu_ky'):
         warnings.append(CANH_BAO_CHU_KY)
-    if not (anh.get('truoc') or anh.get('sau')):
+    if not (images.get('truoc') or images.get('sau')):
         warnings.append(CANH_BAO_THE)
-    elif not (anh.get('truoc') and anh.get('sau')):
+    elif not (images.get('truoc') and images.get('sau')):
         warnings.append(CANH_BAO_MOT_MAT)
     return warnings
 
 
-def gan_anh(d, anh):
+def gan_anh(data, images):
     """Chữ ký + hai mặt thẻ (nếu có) vào du_lieu của create_form: chèn chữ ký, thêm trang CCCD. anh: {loại: bytes} của phiên đơn."""
-    if anh:
-        d.update(chu_ky=anh.get('chu_ky'), anh_cccd=(anh.get('truoc'), anh.get('sau')))
-    return d
+    if images:
+        data.update(chu_ky=images.get('chu_ky'), anh_cccd=(images.get('truoc'), images.get('sau')))
+    return data
 
 
 # thẻ CCCD từ PDF: dời sang core/the_pdf (28/11/2026 — mô-đun nhẹ cho tiến trình con giải mã của máy chủ trung tâm), giữ tên cũ ở đây
@@ -163,21 +163,21 @@ from core.the_pdf import TI_LE_THE, the_tu_gt_pdf, trang_dau_pdf  # noqa: E402, 
 def trang_thai_phien(summary, is_open):
     """Trạng thái phiên đơn gửi trang (may_chu/don.gon + đang là đơn đang mở? + đủ để lưu? + có ảnh mặt trước mà chưa đọc được họ tên /
     số CCCD — trang nhắc gõ tay / chụp lại)."""
-    anh, c = summary['anh'], summary['cccd']
-    return {**summary, 'dang_mo': is_open, 'du': all(k in anh for k in ('chu_ky', 'truoc', 'sau')),
-            'co_cccd': 'truoc' in anh or 'sau' in anh, 'chua_doc': 'truoc' in anh and not (c['so'] or c['ho_ten'])}
+    images, identity = summary['anh'], summary['cccd']
+    return {**summary, 'dang_mo': is_open, 'du': all(key in images for key in ('chu_ky', 'truoc', 'sau')),
+            'co_cccd': 'truoc' in images or 'sau' in images, 'chua_doc': 'truoc' in images and not (identity['so'] or identity['ho_ten'])}
 
 
-def dien_tich_don(v):
+def dien_tich_don(value):
     """Diện tích Bước 1 ("1436.3", "300.0", "1.436,3") → chữ gõ trên đơn: dấu phẩy thập phân, bỏ ".0" ("1436,3", "300"); không phải số →
     giữ nguyên."""
-    s = str(v or '').strip()
+    text = str(value or '').strip()
     try:
-        x = float(s.replace('.', '').replace(',', '.') if s.count('.') > 1 or (',' in s and '.' in s and s.find('.') < s.find(','))
-                  else s.replace(',', '.'))
+        number = float(text.replace('.', '').replace(',', '.') if text.count('.') > 1 or (',' in text and '.' in text and text.find('.') < text.find(','))
+                  else text.replace(',', '.'))
     except ValueError:
-        return s
-    return (f'{x:.4f}'.rstrip('0').rstrip('.') or '0').replace('.', ',')
+        return text
+    return (f'{number:.4f}'.rstrip('0').rstrip('.') or '0').replace('.', ',')
 
 
 def ket_qua_thua(step1, has_step1, items):
@@ -185,25 +185,25 @@ def ket_qua_thua(step1, has_step1, items):
     'thua' (như gửi), 'co' (True / False / None — thiếu tờ hay thửa, hoặc không có Bước 1), 'tdp', 'sheet', 'chu' (Tên chủ, không có thì
     Thông tin chủ), 'dien_tich' (như gõ trên đơn), 'loai_dat' (mã Bước 1)}] — 8501 (POST /api/nhap-don/thua) và máy chủ trung tâm."""
     from core import ban_do as BD
-    out = []
-    for t in items:
-        code = BD.parcel_key(sach(t.to), sach(t.thua)) if has_step1 else ''
+    results = []
+    for item in items:
+        code = BD.parcel_key(sach(item.to), sach(item.thua)) if has_step1 else ''
         record = step1.get(code) if code else None
-        r = record or {}
-        out.append({'to': t.to, 'thua': t.thua, 'co': (record is not None) if code else None, 'tdp': r.get('TDP', ''),
-                    'sheet': r.get('Sheet nguồn', ''), 'chu': r.get('Tên chủ') or r.get('Thông tin chủ', ''),
-                    'dien_tich': dien_tich_don(r.get('Diện tích', '')), 'loai_dat': r.get('Mã loại đất', '')})
-    return out
+        fields = record or {}
+        results.append({'to': item.to, 'thua': item.thua, 'co': (record is not None) if code else None, 'tdp': fields.get('TDP', ''),
+                    'sheet': fields.get('Sheet nguồn', ''), 'chu': fields.get('Tên chủ') or fields.get('Thông tin chủ', ''),
+                    'dien_tich': dien_tich_don(fields.get('Diện tích', '')), 'loai_dat': fields.get('Mã loại đất', '')})
+    return results
 
 
 def thong_bao(body: DonForm):
     """Ô Thông báo trong thân → dict của DD.create_notice (ngày ISO → date; chữ qua sach). Ngày sai → LoiForm."""
-    t = {k: sach(v) for k, v in body.tb.model_dump().items()}
+    notice = {key: sach(value) for key, value in body.tb.model_dump().items()}
     try:
-        t['ngay'] = date.fromisoformat(t['ngay']) if t['ngay'] else None
+        notice['ngay'] = date.fromisoformat(notice['ngay']) if notice['ngay'] else None
     except ValueError:
         raise LoiForm('tb.ngay', 'Ngày thông báo không hợp lệ — chọn lại ngày.') from None
-    return t
+    return notice
 
 
 # ------------------------------------------------------------------------------------------------------------ đơn điện thoại gửi
@@ -222,19 +222,19 @@ def la_don_dien_thoai(form):
     return isinstance(form, dict) and isinstance(form.get('form'), dict) and not isinstance(form.get('o_nhap'), dict)
 
 
-def _tidy(v):
+def _tidy(value):
     """Như LandForm.tidy của app: NFC, gộp khoảng trắng; không phải chữ → ''."""
-    return ' '.join(unicodedata.normalize('NFC', v).split()) if isinstance(v, str) else ''
+    return ' '.join(unicodedata.normalize('NFC', value).split()) if isinstance(value, str) else ''
 
 
-def _loai(v):
+def _loai(value):
     """Ô Mục đích sử dụng của app → danh sách mã của trang: "odt + cln" → ['ODT', 'CLN'] (như LandForm.landCode); chữ không phải mã → một
     mục gõ tay."""
-    texts = _tidy(v)
+    texts = _tidy(value)
     if not texts:
         return []
-    parts = [p.strip() for p in texts.split('+')]
-    return [p.upper() for p in parts] if all(_LAND_CODE_RE.match(p) for p in parts) else [texts]
+    parts = [part.strip() for part in texts.split('+')]
+    return [part.upper() for part in parts] if all(_LAND_CODE_RE.match(part) for part in parts) else [texts]
 
 
 def form_dien_thoai(record):
@@ -242,37 +242,37 @@ def form_dien_thoai(record):
     — phần không đưa được vào form]}. Ô app không có (năm sinh, diện tích chung) để trống; Kính gửi / địa danh dòng ký trang tự theo địa
     bàn. Như app: mẫu lạ → đất ở; đơn đất ở luôn "ONT"; mẫu nhiều thửa chỉ lấy thửa có chữ (thời điểm sử dụng không in ở mẫu này)."""
     record = record if isinstance(record, dict) else {}
-    f = record.get('form') if isinstance(record.get('form'), dict) else {}
-    mau = f.get('template') if f.get('template') in MAU_DIEN_THOAI else 'dat_o'
-    documents = [_tidy(x) for x in f['attachments']] if isinstance(f.get('attachments'), list) else ['CCCD', '', '']
-    o = {'mau': mau, 'ho_ten': _tidy(f.get('fullName')), 'nam_sinh': '', 'cccd': _tidy(f.get('idNumber')), 'dia_chi': _tidy(f.get('address')),
-         'dien_thoai': _tidy(f.get('phone')), 'email': _tidy(f.get('email')), 'thua': '', 'to': '', 'dien_tich': '', 'dt_chung': '',
+    form_data = record.get('form') if isinstance(record.get('form'), dict) else {}
+    template = form_data.get('template') if form_data.get('template') in MAU_DIEN_THOAI else 'dat_o'
+    documents = [_tidy(item) for item in form_data['attachments']] if isinstance(form_data.get('attachments'), list) else ['CCCD', '', '']
+    form_input = {'mau': template, 'ho_ten': _tidy(form_data.get('fullName')), 'nam_sinh': '', 'cccd': _tidy(form_data.get('idNumber')), 'dia_chi': _tidy(form_data.get('address')),
+         'dien_thoai': _tidy(form_data.get('phone')), 'email': _tidy(form_data.get('email')), 'thua': '', 'to': '', 'dien_tich': '', 'dt_chung': '',
          'dia_chi_thua': '', 'loai': {m: [] for m in MAU_DIEN_THOAI}, 'thoi_diem': '', 'thoi_diem_ngay': '', 'thoi_diem_kieu': CHI_NAM,
          'thoi_han': '', 'nguon_goc': '', 'gt': (documents[:3] + ['', '', ''])[:3], 'bang': [],
          'tb': {'so': '', 'ngay': '', 'xac_nhan': '', 'noi_nhan': ''}}
 
-    def thua(p):
-        p = p if isinstance(p, dict) else {}
-        return {'thua': _tidy(p.get('number')), 'to': _tidy(p.get('sheet')), 'dia_chi': _tidy(p.get('address')), 'dien_tich': _tidy(p.get('area')),
-                'loai_dat': '+'.join(_loai(p.get('landUse'))), 'thoi_han': _tidy(p.get('term')), 'nguon_goc': _tidy(p.get('origin'))}
-    if mau == 'nnN':
-        o['bang'] = [t for t in map(thua, f['parcels'] if isinstance(f.get('parcels'), list) else []) if any(t.values())]
+    def thua(parcel_data):
+        parcel_data = parcel_data if isinstance(parcel_data, dict) else {}
+        return {'thua': _tidy(parcel_data.get('number')), 'to': _tidy(parcel_data.get('sheet')), 'dia_chi': _tidy(parcel_data.get('address')), 'dien_tich': _tidy(parcel_data.get('area')),
+                'loai_dat': '+'.join(_loai(parcel_data.get('landUse'))), 'thoi_han': _tidy(parcel_data.get('term')), 'nguon_goc': _tidy(parcel_data.get('origin'))}
+    if template == 'nnN':
+        form_input['bang'] = [parcel for parcel in map(thua, form_data['parcels'] if isinstance(form_data.get('parcels'), list) else []) if any(parcel.values())]
     else:
-        p = f.get('parcel') if isinstance(f.get('parcel'), dict) else {}
-        t = thua(p)
-        o.update(thua=t['thua'], to=t['to'], dia_chi_thua=t['dia_chi'], dien_tich=t['dien_tich'], thoi_diem=_tidy(f.get('since')),
-                 thoi_han=t['thoi_han'], nguon_goc=t['nguon_goc'])
-        o['loai'][mau] = ['ONT'] if mau == 'dat_o' else _loai(p.get('landUse'))
+        parcel_data = form_data.get('parcel') if isinstance(form_data.get('parcel'), dict) else {}
+        parcel = thua(parcel_data)
+        form_input.update(thua=parcel['thua'], to=parcel['to'], dia_chi_thua=parcel['dia_chi'], dien_tich=parcel['dien_tich'], thoi_diem=_tidy(form_data.get('since')),
+                 thoi_han=parcel['thoi_han'], nguon_goc=parcel['nguon_goc'])
+        form_input['loai'][template] = ['ONT'] if template == 'dat_o' else _loai(parcel_data.get('landUse'))
     unconverted = []
-    extra_documents = [x for x in documents[3:] if x]
+    extra_documents = [item for item in documents[3:] if item]
     if extra_documents:
-        unconverted.append('Giấy tờ nộp kèm: trang chỉ có ba dòng — chưa đưa vào form: ' + '; '.join(f'"{x}"' for x in extra_documents) + '.')
-    n = record.get('sameParcelNumber')
-    if isinstance(n, int) and n >= 2:
-        unconverted.append(f'Mã có hậu tố "({n})" (đơn thứ {n} cùng thửa đầu) — trang chưa giữ được hậu tố này nên Lưu thay đổi sẽ bị từ chối vì '
+        unconverted.append('Giấy tờ nộp kèm: trang chỉ có ba dòng — chưa đưa vào form: ' + '; '.join(f'"{item}"' for item in extra_documents) + '.')
+    suffix = record.get('sameParcelNumber')
+    if isinstance(suffix, int) and suffix >= 2:
+        unconverted.append(f'Mã có hậu tố "({suffix})" (đơn thứ {suffix} cùng thửa đầu) — trang chưa giữ được hậu tố này nên Lưu thay đổi sẽ bị từ chối vì '
                     'trùng mã đơn đầu; sửa đơn này trên điện thoại.')
     try:
-        ngay = date(int(f.get('year')), int(f.get('month')), int(f.get('day')))
+        form_date = date(int(form_data.get('year')), int(form_data.get('month')), int(form_data.get('day')))
     except (TypeError, ValueError):
-        ngay = None
-    return {'o_nhap': o, 'ngay_don': ngay, 'chua_chuyen': unconverted}
+        form_date = None
+    return {'o_nhap': form_input, 'ngay_don': form_date, 'chua_chuyen': unconverted}

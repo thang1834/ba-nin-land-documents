@@ -104,7 +104,7 @@ def _read_form(session, user, id_, files):
     if not _READ_SEMAPHORE.acquire(timeout=READ_WAIT_SECONDS):
         raise LoiApi(503, 'ban', 'Máy chủ đang đọc nhiều phiếu cùng lúc — thử lại sau ít phút.')
     try:
-        result = PK.doc_phieu(file_streams, mo=GM.anh_trang_phieu)
+        result = PK.doc_phieu(file_streams, decoder=GM.anh_trang_phieu)
     except PK.LoiPhieu as error:
         raise LoiApi(error.trang_thai, error.ma, str(error), **({'truong': 'tep'} if error.ma == 'du_lieu_sai' else {})) from None
     except LoiApi:                                      # 503 qua_tai: đủ tiến trình con giải mã PDF đang chạy
