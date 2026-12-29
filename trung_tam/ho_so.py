@@ -162,9 +162,9 @@ def trang_dong(session, row_record, same_record_rows):
     by_page = images.ho_so_pages(record.ket_qua)
     pages = []
     for kind, value in (('gcn', land_cert_files), ('gt', id_card_files)):
-        entries = [(f, n, stored[f][1]) for f in image_viewer.tach_file(value) if f in stored
+        entries = [(f, n, stored[f][1]) for f in image_viewer.split_file_names(value) if f in stored
                    for n in range(1, stored[f][0] + 1)]
-        label = image_viewer.nhan_loai(row, kind)
+        label = image_viewer.kind_label(row, kind)
         for i, (f, n, sha256) in enumerate(entries, 1):
             page_info = by_page.get((f, n), {})
             pages.append({'kind': kind, 'file': f, 'page': n, 'label': f'{label} {i}/{len(entries)}', 'k': f'{f}#{n}',

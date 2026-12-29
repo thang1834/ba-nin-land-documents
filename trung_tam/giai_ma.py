@@ -10,8 +10,8 @@ MemoryError → QuaNang (413 MEMORY_CODE). Mỗi tiến trình API chạy tối 
 giây, quá thì 503 qua_tai) — nhiều lượt tải PDF dồn một lúc không bật được N × MEMORY_LIMIT_BYTES. Tiến trình con chết giữa chừng (thư viện C hỏng) → Hong. Câu lỗi là câu cố định cho người
 dùng; chữ của thư viện chỉ vào nhật ký (stderr của tiến trình con chuyển tiếp ra stderr máy chủ khi lỗi).
 
-Chỉ dùng cho tệp từ người dùng / điện thoại: CCCD dạng PDF ở Nhập đơn (trang_dau_pdf), GT.pdf điện thoại gửi khi mở đơn để sửa
-(the_tu_gt_pdf), phiếu kê thửa đã ghi (anh_trang_phieu). Bước nội bộ đọc tệp kho (Bước 4 trên máy thợ, ảnh trang Rà soát) giữ như cũ.
+Chỉ dùng cho tệp từ người dùng / điện thoại: CCCD dạng PDF ở Nhập đơn (first_page_png), GT.pdf điện thoại gửi khi mở đơn để sửa
+(card_images_from_gt_pdf), phiếu kê thửa đã ghi (anh_trang_phieu). Bước nội bộ đọc tệp kho (Bước 4 trên máy thợ, ảnh trang Rà soát) giữ như cũ.
 Ảnh JPEG / PNG giữ giải mã trong tiến trình (đã có trần điểm ảnh trước khi giải mã — scripts/may_chu/anh.py, phieu_ke_thua.anh_trang).
 Đo 28/11/2026 trên máy Windows đang tải nặng (PDF giả một trang A4): CCCD PDF 0,16 → 0,81 giây, GT.pdf 0,03 → 0,50 giây, phiếu kê thửa
 0,03 → 0,58 giây — thêm ~0,5 giây nạp Python + thư viện mỗi lần (vì vậy hai hàm thẻ nằm ở core/the_pdf nhẹ, không nạp mẫu đơn)."""
@@ -119,14 +119,14 @@ def _run_child(job, data, timeout, memory_limit):
     return blocks, header.get('meta')
 
 
-def trang_dau_pdf(pdf):
-    """core/the_pdf.trang_dau_pdf trong tiến trình con → bytes PNG trang đầu."""
-    return chay('trang_dau_pdf', pdf)[0][0]
+def first_page_png(pdf):
+    """core/the_pdf.first_page_png trong tiến trình con → bytes PNG trang đầu."""
+    return chay('first_page_png', pdf)[0][0]
 
 
-def the_tu_gt_pdf(pdf):
-    """core/the_pdf.the_tu_gt_pdf trong tiến trình con → [(bytes JPEG, la_the)]."""
-    blocks, meta = chay('the_tu_gt_pdf', pdf)
+def card_images_from_gt_pdf(pdf):
+    """core/the_pdf.card_images_from_gt_pdf trong tiến trình con → [(bytes JPEG, la_the)]."""
+    blocks, meta = chay('card_images_from_gt_pdf', pdf)
     return list(zip(blocks, meta))
 
 
@@ -149,12 +149,12 @@ def anh_trang_phieu(data):
 # ------------------------------------------------------------------------------------------------------------ phía tiến trình con
 def _first_page_pdf(b):
     from core import the_pdf
-    return [the_pdf.trang_dau_pdf(b)], None
+    return [the_pdf.first_page_png(b)], None
 
 
 def _card_from_gt_pdf(b):
     from core import the_pdf
-    result = the_pdf.the_tu_gt_pdf(b)
+    result = the_pdf.card_images_from_gt_pdf(b)
     return [x for x, _ in result], [la for _, la in result]
 
 
@@ -164,7 +164,7 @@ def _form_page_images(b):
     return [a.tobytes() for a in images], [list(a.size) for a in images]
 
 
-JOBS = {'trang_dau_pdf': _first_page_pdf, 'the_tu_gt_pdf': _card_from_gt_pdf, 'anh_trang_phieu': _form_page_images}
+JOBS = {'first_page_png': _first_page_pdf, 'card_images_from_gt_pdf': _card_from_gt_pdf, 'anh_trang_phieu': _form_page_images}
 
 
 def _windows_memory_limit(memory_limit):
