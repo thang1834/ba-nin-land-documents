@@ -46,7 +46,7 @@ import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import ChiaSeSheet from '../components/so_theo_doi/ChiaSeSheet.vue'
 import TongHopThon from '../components/so_theo_doi/TongHopThon.vue'
 import XemHoSo from '../components/so_theo_doi/XemHoSo.vue'
-import { nhanCotSo } from '../components/so_theo_doi/nhan-so'
+import { nhanCotSo, nhanGiaTriSo } from '../components/so_theo_doi/nhan-so'
 import { apSuKienDong, doiMaHoSo, nhanNhomThon, nhanTabSo, sheetSo, taoNguonTrungTam, type Dong, type KetQua, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
 import { TRE_DOC_LAI_MS } from '../thoi-gian'
 
@@ -273,7 +273,8 @@ const cot = computed<CotSua[]>(() => {
     { khoa: MO, nhan: chu('std.xem_ho_so'), rieng: true, ghim: true, rong: 78, goiY: chu('std.goi_y_xem') },
     { khoa: LS, nhan: chu('std.lich_su'), rieng: true, rong: 66, goiY: chu('std.goi_y_ls') },
     // cột STT của file sổ không hiện: bảng có cột STT riêng (số dòng đang hiện — 13/11/2026), file giữ nguyên
-    ...so.value.cot.filter(c => c.ten !== 'STT').map(c => ({ khoa: c.ten, nhan: nhanCotSo(c.ten), sua: c.sua, luaChon: c.lua_chon, anSan: c.an_san })),
+    ...so.value.cot.filter(c => c.ten !== 'STT').map(c => ({ khoa: c.ten, nhan: nhanCotSo(c.ten), sua: c.sua, luaChon: c.lua_chon, anSan: c.an_san,
+      nhanGiaTri: c.lua_chon || c.ten === 'Kiểm tra' ? (v: string) => nhanGiaTriSo(c.ten, v) : undefined })),
   ]
 })
 
@@ -304,7 +305,7 @@ const loiGiaTri = computed(() => {
     for (const [c, o] of Object.entries(d.o)) {
       const cm = theoTen[c]
       if (!cm?.sua) ds.push(chu('std.cot_khong_sua', { k, c: nhanCotSo(c) }))
-      else if (cm.lua_chon && o.moi && !cm.lua_chon.includes(o.moi)) ds.push(chu('std.cot_lua_chon', { k, c: nhanCotSo(c), ds: cm.lua_chon.map(x => `'${x}'`).join(', ') }))
+      else if (cm.lua_chon && o.moi && !cm.lua_chon.includes(o.moi)) ds.push(chu('std.cot_lua_chon', { k, c: nhanCotSo(c), ds: cm.lua_chon.map(x => `'${nhanGiaTriSo(c, x)}'`).join(', ') }))
     }
   }
   return ds
