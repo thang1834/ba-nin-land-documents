@@ -43,6 +43,7 @@ MIEN = {
     'POST /api/v1/dia-ban/{id_}/nhap-don/xem-truoc': _XEM,
     'POST /api/v1/dia-ban/{id_}/nhap-don/word': _XEM,
     'POST /api/v1/dia-ban/{id_}/nhap-don/pdf': _XEM,
+    'POST /api/v1/dia-ban/{id_}/nhap-don/chi-in-cccd/pdf': _XEM,
     'POST /api/v1/dia-ban/{id_}/nhap-don/thua': _KIEM,
     'POST /api/v1/dia-ban/{id_}/nhap-don/phieu-ke-thua': _XEM,
     'POST /api/v1/dia-ban/{id_}/nhap-don/phieu-ke-thua/word': _XEM,

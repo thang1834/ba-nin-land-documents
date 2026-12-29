@@ -61,7 +61,7 @@ export const KHOA_HANH_DONG_NK: Record<string, KhoaChu> = {
   bo_quyen: 'qtnd.bo_quyen', thu_hoi: 'qtnk.hd_thu_hoi', tao_ma_ghep: 'qtnk.hd_tao_ma_ghep',
   cap_khoa_tho: 'qtnk.hd_cap_khoa_tho', tho_ocr: 'qtnk.hd_tho_ocr', tho_tep: 'qtnk.hd_tho_tep',
   tho_buoc_1: 'qtnk.hd_tho_buoc_1', tho_ban_do: 'qtnk.hd_tho_ban_do', giu_nguyen: 'dcc.giu_nguyen',
-  luu_ho_so: 'qtnk.hd_luu_ho_so', go_ocr: 'qtnk.hd_go_ocr', ky_bu: 'nd.ky_bu', bo_sung_cccd: 'nd.nut_bo_sung',
+  luu_ho_so: 'qtnk.hd_luu_ho_so', go_ocr: 'qtnk.hd_go_ocr', ky_bu: 'nd.ky_bu', bo_sung_cccd: 'nd.nut_bo_sung', gan_cccd: 'qtnk.hd_gan_cccd',
   chu_ky_cho: 'qtnk.hd_chu_ky_cho', huy: 'chung.huy', chuyen: 'tn.ls_chuyen', cat: 'qtxa.cat',
   dua_lai: 'qtnk.hd_dua_lai', chia: 'qtnk.hd_chia', gop: 'qtnk.hd_gop', xong: 'qtnk.hd_xong', loi: 'qtnk.hd_loi',
   danh_dau: 'qtnk.hd_danh_dau', bo_danh_dau: 'qtnk.hd_bo_danh_dau', them_trang: 'tn.ls_them_trang',
