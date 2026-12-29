@@ -247,7 +247,7 @@ def day_ho_so(gui, phien_ocr_id, dot, nhan, thu, bo_qua_tep=False, chi_ma=None, 
         for f in ([] if bo_qua_tep else cac_pdf):
             sha256, _ = bam_file(f)
             bam_cua[sha256] = f
-            tep.append({'ten': f.name, 'sha256': sha256, 'so_trang': images.so_trang(f)})
+            tep.append({'ten': f.name, 'sha256': sha256, 'so_trang': images.page_count(f)})
         lo.append({'ma': ma_hs, 'ket_qua': review.sach_sau(ket_qua), 'tep': tep})
     da_tai, byte_tai, loi_tep = tai_tep_thieu(gui, bam_cua, nhan, thu)
     if loi_tep:

@@ -351,7 +351,7 @@ def ca_chu(them, rd):
             if m in gd1 and rd.random() < .7:
                 gd1[m]['Thông tin chủ'] = ten_cu
         them('tinh_dien_chu', gd1, dot, cu, thua, rd.choice(['Nguyễn  Văn A', 'Trần B', '', None]))
-        ds, _ = C._module('core.doi_chieu_chu').lap_bang(don, gd1, lambda a, b: tra.get(f'{a}|{b}', ''))
+        ds, _ = C._module('core.doi_chieu_chu').build_table(don, gd1, lambda a, b: tra.get(f'{a}|{b}', ''))
         them('dong_ghi', dot, ds)
 
 

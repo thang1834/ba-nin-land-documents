@@ -29,12 +29,12 @@ pub fn co_ten(v: &V) -> Kq<bool> {
     Ok(!KHONG_CHU.contains(&py::casefold(&nfc_none(v)?).as_str()))
 }
 
-/// `doi_chieu_chu.gon`
+/// `doi_chieu_chu.compact_text`
 pub fn gon(v: &V) -> Kq<String> {
     Ok(noi_tu(&nfc_none(v)?))
 }
 
-/// `doi_chieu_chu.khoa_giu`
+/// `doi_chieu_chu.keep_key`
 pub fn khoa_giu(ma: &str, ten_don: &str, ten_hien: &str) -> String {
     format!("{ma}|{}|{}", chu_chuan(ten_don), chu_chuan(ten_hien))
 }
@@ -47,7 +47,7 @@ struct DongDon<'a> {
     thua: &'a Tu,
 }
 
-/// `doi_chieu_chu.lap_bang`; `don_ds` = [(ngày ISO, bản ghi sổ đơn)] → (dòng lệch, số dòng Giữ nguyên bị ẩn)
+/// `doi_chieu_chu.build_table`; `don_ds` = [(ngày ISO, bản ghi sổ đơn)] → (dòng lệch, số dòng Giữ nguyên bị ẩn)
 pub fn lap_bang(don_ds: &[V], gd1: &Tu, ma_cua: &dyn Fn(&str, &str) -> Kq<String>, giu: &Tu) -> Kq<(Vec<V>, i64)> {
     let mut theo_thua: Dict<Vec<DongDon>> = Dict::default();
     for d in don_ds {
@@ -126,7 +126,7 @@ pub fn lap_bang(don_ds: &[V], gd1: &Tu, ma_cua: &dyn Fn(&str, &str) -> Kq<String
     Ok((ra.into_iter().map(|x| x.1).collect(), an))
 }
 
-/// `doi_chieu_chu.dem_lech`
+/// `doi_chieu_chu.count_mismatches`
 pub fn dem_lech(thua: &[&str], ten: &V, gd1: &Tu) -> Kq<i64> {
     let (gd1, ten) = (muc_luc(gd1), o::chu_none(ten)?);
     let mut n = 0;
@@ -152,7 +152,7 @@ fn dong_nhat_ky(tdp: V, dot: &Tu, sheet: V, ma: V, cu: V, moi: V) -> V {
     V::Tu(d)
 }
 
-/// `doi_chieu_chu.dong_ghi`
+/// `doi_chieu_chu.journal_rows`
 pub fn dong_ghi(dot: &Tu, dong: &[V]) -> Kq<Vec<V>> {
     let mut theo: Dict<&Tu> = Dict::default();
     for d in dong {
