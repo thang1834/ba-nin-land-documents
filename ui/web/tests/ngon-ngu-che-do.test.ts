@@ -18,6 +18,7 @@ import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoi
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
+import { moTa, type ViecTho } from '../src/components/may_tho/may-tho'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
 import { mucNguonGoc, mucThoiHan } from '../src/components/nhap_don/nhan-thoi-han-nguon-goc'
@@ -1158,6 +1159,21 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     datNgonNgu('en')
     expect(cot.map(nhanCotSo)).toEqual(['Sheet-parcel code', 'Land type', 'Area', 'Owner info', 'Certificate record',
       'Registration application', 'Check', 'Note', 'Cột lạ'])
+  })
+
+  it('nhãn loại việc nền máy chủ theo ngôn ngữ, loại lạ giữ mã (#1046 đợt 123)', () => {
+    const viec = (loai: string): ViecTho => ({ id: 1, loai, tham_so: {}, trang_thai: 'cho', tien_do: 0, thong_bao: null,
+      ket_qua: null, loi: null, qua_han: false, tao_luc: null, xong_luc: null })
+    const loai = ['bao_cao', 'cap_nhat_so', 'doc_bia', 'do_gt', 'sheet_bcn', 'xoa_anh', 'anh_trang', 'anh_ra_soat',
+      'doc_phieu', 'anh_don', 'loai_la']
+    datNgonNgu('vi')
+    expect(loai.map(l => moTa(viec(l)))).toEqual(['Bước 5 — Báo cáo Excel', 'Cập nhật sổ theo dõi', 'Đọc mã bìa hồ sơ',
+      'Dò thẻ trang GT', 'Đưa Báo cáo ngày lên Google Sheet', 'Xóa ảnh cũ khỏi đĩa', 'Ảnh trang hồ sơ', 'Ảnh rà soát OCR',
+      'Đọc phiếu kê thửa', 'Ảnh thẻ trong đơn', 'loai_la'])
+    datNgonNgu('en')
+    expect(loai.map(l => moTa(viec(l)))).toEqual(['Step 5 — Excel report', 'Update tracking book', 'Read record cover code',
+      'Detect GT page card', 'Upload daily report to Google Sheet', 'Delete old images from disk', 'Record page image',
+      'OCR review image', 'Read parcel declaration form', 'ID card image in form', 'loai_la'])
   })
 
   it('giá trị ô chọn + cột Kiểm tra Sổ theo dõi theo ngôn ngữ (#1046 đợt 125)', () => {
