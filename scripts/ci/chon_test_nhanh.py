@@ -341,6 +341,11 @@ def chon(files):
             for kw in TU_KHOA.get(stem, [stem]):
                 pytest.add(f"tests/may_chu_trung_tam/test_*{kw}*.py")
             continue
+        if f == "ui/core/ky_bu.py":
+            # ky_bu: glob test_*ky_bu*.py không khớp file nào — ngày in trên
+            # đơn (form_date) kiểm qua đẩy sổ đơn ở test_day_len_so_don
+            # (đợt 198 #1045)
+            pytest.add("tests/may_chu_trung_tam/test_day_len_so_don.py"); continue
         if f == "ui/core/tien_do_hien.py":
             # tien_do_hien: glob test_*tien_do_hien*.py không khớp file nào —
             # khuôn Tiến độ kiểm ở test_tien_do + test_bao_cao_ngay (đợt 177 #1045)
