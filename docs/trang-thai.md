@@ -18,14 +18,14 @@ Mục lục
 
 ## 1. Trạng thái từng phần
 
-### Cập nhật 29/12/2026 (`main` `5a144f0`; VPS vẫn `be39821` deploy 08:34 28/12/2026, đợt sau chưa deploy)
+### Cập nhật 29/12/2026 (`main` `c4562917`; VPS vẫn `be39821` deploy 08:34 28/12/2026, đợt sau chưa deploy)
 
 - **Cửa Rust KT-1:** 293/297 tuyến Python có bản Rust; 4 tuyến chưa có (`buoc-0` giữ Python + 3 tuyến Chỉ in CCCD mới 29/12/2026 còn Python, parity Rust để đợt sau). Đã mở production 81/85 tuyến đọc + lệnh bước 1/2 (`BANIN_LENH_RUST=buoc-1,buoc-2`) từ 24/12/2026; 4 tuyến đọc giữ so (`quan-tri/so-do`, `quan-tri/truy-van-cham`, `suc-khoe`, `su-kien`); tuyến ghi phần lớn vẫn Python; việc nền Rust 8/8 trong mã, chưa bật. Bỏ điều kiện chờ 30 ngày khi rút Python fallback (Walter chốt 28/12/2026): đủ gate từng tuyến + cover kỹ scenario là rút ngay.
 - **Đồng bộ sheet TDP (D2):** hai chiều tự động đã deploy 18/12/2026 (#1127), DB thắng khi xung đột. Mỏ Thổ gỡ ánh xạ Drive 26/12/2026 (#1515), hệ thống không ghi file cá nhân của Walter; file riêng hệ thống chưa ánh xạ, chờ cấu trúc file tổng + file riêng tài khoản kho (#1675); đẩy thật vào file hệ thống (#1290) chưa làm.
 - **VBDLIS:** máy chủ tiến độ (#1182), xuất CSV (#1198), bản Rust tien-do (#1365) đã gộp/deploy; tuyến đích danh chưa bật. Walter chốt 28/12/2026 để sau, hỏi sau.
-- **i18n / tên tiếng Anh / token:** i18n tới đợt 130 (đã gộp tới đợt 129 tại `main` `5a144f0`), tên tiếng Anh tới đợt 196, token đóng sau đợt 79 (#1049 đóng 27/12/2026).
+- **i18n / tên tiếng Anh / token:** i18n đã gộp tới đợt 130 (#1786 tại `main` `c4562917`), tên tiếng Anh tới đợt 196 (đợt 192 gộp muộn #1775), docs audit #1674 phần 1–6 đã gộp, token đóng sau đợt 79 (#1049 đóng 27/12/2026).
 - **Bookkeeping:** issue #1715–#1720 đã bổ sung đủ nhãn/assignee/milestone/Project/body ngày 29/12/2026 (#1674).
-- **Chỉ in CCCD + một nút Chụp CCCD:** đã gộp #1767/#1768 rạng sáng 29/12/2026 (tab Chỉ in CCCD chụp hai mặt in một tờ A4, mặc định không lưu hồ sơ; một nút Chụp CCCD chụp liên tiếp hai mặt không chờ xử lý mặt trước) — chưa deploy, production chưa dùng được tới khi Kiểm tổng gom exact main xanh rồi deploy.
+- **Chỉ in CCCD + một nút Chụp CCCD:** đã gộp #1767/#1768 rạng sáng 29/12/2026 (tab Chỉ in CCCD chụp hai mặt in một tờ A4, mặc định không lưu hồ sơ; một nút Chụp CCCD chụp liên tiếp hai mặt không chờ xử lý mặt trước) — chưa deploy (VPS vẫn `be39821` deploy 08:34 28/12/2026, `main` `c4562917` chưa deploy đợt sau), production chưa dùng được tới khi Kiểm tổng gom exact main xanh rồi deploy.
 - **Bản đồ TV:** đã gỡ 22/12/2026, không thêm lại.
 - **CI:** hosted trên máy GitHub từ #1185 (26/12/2026); Kiểm nhanh mỗi PR là kiểm bắt buộc; Kiểm tổng 3 shard pytest song song (#1671, xanh #791/#792/#793/#794); máy chính chỉ còn Excel COM thật; CodeQL tuần + chạy tay (#1407, lượt tuần đầu xanh trên `main` 28/12/2026).
 
