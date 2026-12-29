@@ -5,7 +5,7 @@
 // App 0.7.0 (cửa sổ của bản web): app không có Thư mục Bá Nin (`thong_tin_app` không trả thu_muc) → không có khối Thư mục, Cập nhật
 // chỉ thay app.
 import { onMounted } from 'vue'
-import { coBanMoi } from '../../api/app-ba-nin'
+import { coBanMoi, nhanLoiApp } from '../../api/app-ba-nin'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import HopThongBao from '../chung/HopThongBao.vue'
@@ -27,7 +27,7 @@ const moTaBanMoi = () => [tt.banMoi?.app.ghi_chu, tt.banMoi?.goi_ma?.trang_thai 
 
 <template>
   <div v-if="tt.coApp" class="flex flex-col gap-4" data-thu="khoi-app">
-    <HopThongBao v-if="tt.loi" muc="error" :cau="tt.loi" />
+    <HopThongBao v-if="tt.loi" muc="error" :cau="nhanLoiApp(tt.loi)" />
 
     <UCard>
       <template #header>

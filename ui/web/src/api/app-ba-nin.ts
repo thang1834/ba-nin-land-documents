@@ -12,7 +12,7 @@
 // theo mã GCN trên thư mục bất kỳ của máy này); trang phải chạy được khi app chưa có hai lệnh đó (tenMay / chonThuMuc trả '').
 // Capability của cửa sổ giao diện: vo_app/src-tauri/capabilities/giao-dien.json.
 
-import { chu } from '../ngon-ngu'
+import { chu, type KhoaChu } from '../ngon-ngu'
 
 /** `thu_muc`: Thư mục Bá Nin — chỉ app 0.6.x (đã thôi dùng: giao diện cục bộ 8501 gỡ 24/11/2026); app 0.7.0 (bản web) không có. */
 export interface ThongTinApp { ban: string; thu_muc?: string; may_chu: string }
@@ -37,6 +37,24 @@ export function _datInvoke(f: HamInvoke | null) {
 export const trongApp = () => !!invokeHam()
 
 const cauLoiApp = () => chu('app.khong_tra_loi')
+
+/** Câu lỗi cố định của lệnh app (vo_app cap_nhat.rs `LOI_HOI` + giao_dien.rs `chuan_dia_chi` + vao.rs `ve_vo`) → khóa i18n
+ *  (#1046 đợt 142). Lệnh app ném đúng một câu tiếng Việt; trang giữ câu gốc, hiện qua hàm này lúc vẽ nên đổi ngôn ngữ
+ *  vẽ lại. Câu lạ/mới (app bản sau) hiện nguyên văn. */
+const KHOA_LOI_APP: Record<string, KhoaChu> = {
+  'Không hỏi được máy chủ về bản mới — kiểm tra mạng rồi thử lại.': 'app.loi_hoi_ban_moi',
+  'Địa chỉ máy chủ phải có dạng https://tên-miền (ví dụ https://banin.example.vn).': 'app.loi_dia_chi_dang',
+  'Địa chỉ máy chủ phải bắt đầu bằng https:// (http chỉ dùng được với 127.0.0.1 khi thử trên máy).': 'app.loi_dia_chi_https',
+  'Việc này không làm ở cửa sổ Bá Nin được.': 'app.loi_viec_vo',
+  'Không thấy trang của app — tắt hẳn app rồi mở lại.': 'app.loi_khong_thay_trang_app',
+  'Không thấy cửa sổ Bá Nin — mở lại app.': 'app.loi_khong_thay_cua_so',
+  'Không chuyển được về trang của app — thử lại.': 'app.loi_khong_chuyen_ve_app',
+}
+export function nhanLoiApp(v: string | null | undefined): string {
+  if (!v) return ''
+  const khoa = KHOA_LOI_APP[v]
+  return khoa ? chu(khoa) : v
+}
 
 async function goi<T>(lenh: string, tham?: Record<string, unknown>): Promise<T> {
   const invoke = invokeHam()
