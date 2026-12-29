@@ -9,7 +9,7 @@ import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, dinhDangNgayGio, 
 import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
-import { nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
+import { nhanCanhBaoThua, nhanInLai, nhanKhacBo, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanLoiFile, nhanLoiFileDgn, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanLoiDocTo } from '../src/components/ban_do/nhan-loi-to'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
@@ -1448,6 +1448,21 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'The locality has no residential group list yet — ask an administrator to set the residential group list on the server',
       'The locality has no village / residential group list yet — ask an administrator to set the village / residential group list on the server'])
     expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
+  })
+
+  it('lý do khác bộ + cảnh báo thửa bản đồ máy chủ dựng theo ngôn ngữ (#1046 đợt 136)', () => {
+    const khac = 'loại đất ONT → BCS; chủ "Nguyễn Văn A" → "Nguyễn Văn B"; diện tích 100 → 120.5 m²; ranh khác (tâm dịch)'
+    const cb = 'không có số thửa; nhiều số thửa trong một thửa: [3, 5]; diện tích nhãn 100 khác diện tích tính 120.5; nhiều loại đất: [\'ONT\', \'BCS\']; số thửa lấy từ nhãn đặt ngoài thửa (cách 3 m); trùng số thửa 7'
+    datNgonNgu('vi')
+    expect(nhanKhacBo(khac)).toBe(khac)
+    expect(nhanCanhBaoThua(cb)).toBe(cb)
+    datNgonNgu('en')
+    expect(nhanKhacBo(khac)).toBe('land type ONT → BCS; owner "Nguyễn Văn A" → "Nguyễn Văn B"; area 100 → 120.5 m²; different boundary (centre shifted)')
+    expect(nhanCanhBaoThua(cb)).toBe('no parcel number; several parcel numbers in one parcel: [3, 5]; label area 100 differs from computed area 120.5; several land types: [\'ONT\', \'BCS\']; parcel number taken from a label placed outside the parcel (3 m away); duplicate parcel number 7')
+    expect(nhanKhacBo('lý do mới')).toBe('lý do mới')
+    expect(nhanCanhBaoThua('cảnh báo mới')).toBe('cảnh báo mới')
+    expect(nhanKhacBo('')).toBe('')
+    expect(nhanCanhBaoThua(null)).toBe('')
   })
 
   it('cảnh báo đọc phiếu kê thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 95)', () => {
