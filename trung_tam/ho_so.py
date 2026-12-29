@@ -136,7 +136,7 @@ def nhap_ho_so_phien(session, store, locality, session_code, batch_dir):
             sha256, size, is_new = store.nhap(pdf)
             counts['tep_moi'] += is_new
             counts['byte_moi'] += size if is_new else 0
-            files.append((pdf.name, sha256, size, images.so_trang(pdf)))
+            files.append((pdf.name, sha256, size, images.page_count(pdf)))
         counts[ap_ho_so(session, ocr_session, existing.get(code), code, result, files)] += 1
     session.flush()
     ghi_tom_tat(session, ocr_session, counts)
@@ -159,7 +159,7 @@ def trang_dong(session, row_record, same_record_rows):
     stored = {name: (page_count, sha256) for name, page_count, sha256 in session.execute(
         select(M.HoSoTep.ten, M.HoSoTep.so_trang, M.Tep.sha256).join(M.Tep, M.Tep.id == M.HoSoTep.tep_id)
         .where(M.HoSoTep.ho_so_id == record.id))}
-    by_page = images.ho_so_pages(record.ket_qua)
+    by_page = images.record_pages(record.ket_qua)
     pages = []
     for kind, value in (('gcn', land_cert_files), ('gt', id_card_files)):
         entries = [(f, n, stored[f][1]) for f in image_viewer.tach_file(value) if f in stored
@@ -170,12 +170,12 @@ def trang_dong(session, row_record, same_record_rows):
             pages.append({'kind': kind, 'file': f, 'page': n, 'label': f'{label} {i}/{len(entries)}', 'k': f'{f}#{n}',
                           'sha256': sha256, 'rotation': page_info.get('rotation', 0), 'text': page_info.get('text', ''),
                           'text_focus': page_info.get('text_focus', '')})
-    return (pages, images.ho_so_nguon_o(record.ket_qua).get(row_record.ma_dong) or {},
-            images.ho_so_khung_o(record.ket_qua).get(row_record.ma_dong) or {})
+    return (pages, images.record_field_sources(record.ket_qua).get(row_record.ma_dong) or {},
+            images.record_field_boxes(record.ket_qua).get(row_record.ma_dong) or {})
 
 
 def jpeg(store, page):
     """JPEG cạnh dài image_viewer.SIDE của một trang (mục của trang_dong), xoay sẵn theo góc của JSON hồ sơ. Nhớ trong tiến trình
-    (images.jpeg_nho, 160 ảnh): tệp trong kho không bao giờ đổi nội dung nên khóa nhớ là đường dẫn theo sha256."""
+    (images.cached_jpeg, 160 ảnh): tệp trong kho không bao giờ đổi nội dung nên khóa nhớ là đường dẫn theo sha256."""
     image_viewer, images = _image_core()
-    return images.jpeg_nho(str(Path(store.mo(page['sha256']))), 0, page['page'], page['rotation'], image_viewer.SIDE)
+    return images.cached_jpeg(str(Path(store.mo(page['sha256']))), 0, page['page'], page['rotation'], image_viewer.SIDE)

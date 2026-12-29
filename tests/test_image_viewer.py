@@ -1,4 +1,4 @@
-"""ui/core/image_viewer.py: danh sách trang GCN rồi GT; ảnh trang nhớ trong tiến trình (images.jpeg_nho)."""
+"""ui/core/image_viewer.py: danh sách trang GCN rồi GT; ảnh trang nhớ trong tiến trình (images.cached_jpeg)."""
 
 import sys
 from pathlib import Path
@@ -27,20 +27,20 @@ def test_danh_sach_trang_thu_tu_gcn_roi_gt(tmp_path):
     assert pages[0]['path'] == hs / 'A 1-GCN.pdf' and pages[3]['path'] == hs / 'A 1-GT.pdf'
     assert image_viewer.danh_sach_trang(tmp_path, {'_ma_ho_so': 'A 1', '_file_gcn': '', '_file_gt': ''}) == []
     assert image_viewer.danh_sach_trang(tmp_path, {'_ma_ho_so': 'KHONG', '_file_gcn': 'x.pdf', '_file_gt': ''}) == []
-    assert images.so_trang(hs / 'A 1-GCN.pdf') == 2 and images.so_trang(hs / 'khong.pdf') == 0
+    assert images.page_count(hs / 'A 1-GCN.pdf') == 2 and images.page_count(hs / 'khong.pdf') == 0
     assert images.jpeg_size(images.thumb_bytes(hs / 'A 1-GCN.pdf', max_side=180, page=2)) == (120, 180)
     assert images.jpeg_size(images.thumb_bytes((hs / 'A 1-GCN.pdf').read_bytes(), max_side=180, rotate=90, page=1)) == (180, 120)
 
 
-def test_jpeg_nho(tmp_path):
-    """07/11/2026: ảnh trang nhớ trong tiến trình (jpeg_nho, lru) theo (file, mtime, trang, góc, cạnh). Cạnh nhúng SIDE = 1600, JPEG 80
+def test_cached_jpeg(tmp_path):
+    """07/11/2026: ảnh trang nhớ trong tiến trình (cached_jpeg, lru) theo (file, mtime, trang, góc, cạnh). Cạnh nhúng SIDE = 1600, JPEG 80
     (hạ từ 2200 / 85)."""
     pdf = pdf_gia(tmp_path / 'a.pdf', pages=2, size=(60, 90))
-    images.jpeg_nho.cache_clear()
-    assert images.jpeg_size(images.jpeg_nho(str(pdf), 1.0, 1, 0, 90)) == (60, 90) and images.jpeg_nho.cache_info().currsize == 1
-    assert images.jpeg_nho(str(pdf), 1.0, 1, 0, 90) and images.jpeg_nho.cache_info().hits == 1
-    assert images.jpeg_size(images.jpeg_nho(str(pdf), 1.0, 2, 90, 90)) == (90, 60)
-    assert images.jpeg_nho(str(pdf), 1.0, 1, 0, 90) is images.jpeg_nho(str(pdf), 1.0, 1, 0, 90)
+    images.cached_jpeg.cache_clear()
+    assert images.jpeg_size(images.cached_jpeg(str(pdf), 1.0, 1, 0, 90)) == (60, 90) and images.cached_jpeg.cache_info().currsize == 1
+    assert images.cached_jpeg(str(pdf), 1.0, 1, 0, 90) and images.cached_jpeg.cache_info().hits == 1
+    assert images.jpeg_size(images.cached_jpeg(str(pdf), 1.0, 2, 90, 90)) == (90, 60)
+    assert images.cached_jpeg(str(pdf), 1.0, 1, 0, 90) is images.cached_jpeg(str(pdf), 1.0, 1, 0, 90)
     assert image_viewer.SIDE == 1600
     with pytest.raises(Exception):
-        images.jpeg_nho(str(tmp_path / 'khong.pdf'), 1.0, 1, 0, 90)
+        images.cached_jpeg(str(tmp_path / 'khong.pdf'), 1.0, 1, 0, 90)

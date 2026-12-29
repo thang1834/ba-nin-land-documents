@@ -324,7 +324,7 @@ def test_python_rust_cung_yeu_cau_qua_may_chu_gia(ten, nhi_phan, tmp_path):
 
 def test_so_trang_pdfium_tien_trinh_con_bang_python(nhi_phan, tmp_path):
     """PDF mà lopdf không chắc (mã hóa, hỏng): bản Rust đếm trang bằng pdfium trong tiến trình con (`banin-tho __so-trang-pdf`) — cùng
-    số với `images.so_trang` của bản Python (pypdfium2; không mở được → 0)."""
+    số với `images.page_count` của bản Python (pypdfium2; không mở được → 0)."""
     import pypdf
     sys.path[:0] = [str(ROOT / 'ui'), str(ROOT / 'scripts')]
     from core import images
@@ -347,8 +347,8 @@ def test_so_trang_pdfium_tien_trinh_con_bang_python(nhi_phan, tmp_path):
     for f in cac:
         r = subprocess.run([nhi_phan, '__so-trang-pdf', str(ROOT), str(f)], capture_output=True, text=True, timeout=60,
                            env={**os.environ, 'BANIN_PYTHON': sys.executable})  # venv CI nằm ngoài PATH/.venv: chỉ rõ Python có pypdfium2_raw
-        assert r.returncode == 0 and int(r.stdout) == images.so_trang(f), f.name
-    assert images.so_trang(cac[0]) == 3                 # có ít nhất một PDF đi đường pdfium thật (lopdf: mã hóa → không chắc)
+        assert r.returncode == 0 and int(r.stdout) == images.page_count(f), f.name
+    assert images.page_count(cac[0]) == 3                 # có ít nhất một PDF đi đường pdfium thật (lopdf: mã hóa → không chắc)
 
 
 def _hang_rust(ten, tep):
