@@ -8,10 +8,10 @@ import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
-import { nhanThongBaoViec } from './nhan-viec'
+import { nhanLoiViec, nhanThongBaoViec } from './nhan-viec'
 import { nhanLoiBuoc1, nhanLyDoRouter } from './nhan-may-tho'
 
-export { nhanThongBaoViec } from './nhan-viec'
+export { nhanLoiViec, nhanThongBaoViec } from './nhan-viec'
 import { SO_SHA_MOI_LO, SO_VIEC_GAN_NHAT, SO_VIEC_MAY_THO_TAI } from '../../gioi-han'
 
 export type TrangThaiViec = 'cho' | 'dang_lam' | 'xong' | 'loi' | 'huy'
@@ -75,7 +75,7 @@ export function cauTrangThai(v: ViecTho): string {
     return `${chu(v.qua_han ? (VIEC_MAY_CHU.has(v.loai) ? 'vmt.may_chu_ngung' : 'vmt.may_tho_mat') : 'vmt.dang_lam')}${tien}${v.thong_bao ? ` — ${nhanThongBaoViec(v.thong_bao)}` : ''}`
   }
   if (v.trang_thai === 'huy') return chu('vmt.da_huy')
-  if (v.trang_thai === 'loi') return chu('vmt.loi', { loi: v.loi ?? '' }).trim()
+  if (v.trang_thai === 'loi') return chu('vmt.loi', { loi: nhanLoiViec(v.loi) }).trim()
   const giay = typeof kq.giay === 'number' ? chu('vmt.xong_trong', { tg: thoiGian(kq.giay) }) : ''
   const tren = kq.may ? chu('b1.tren_may', { may: String(kq.may) }) : ''
   return `${chu('vmt.xong')}${giay}${tren}${cauSo(kq)}${kq.canh_bao ? chu('vmt.co_canh_bao') : ''}`
@@ -403,7 +403,7 @@ export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
     phanLoaiLoi: false, xungDot: chuoi(kq.xung_dot), tiepTheo: '' }
   const ten = moTa(v)
   if (v.trang_thai === 'loi') {
-    if (!out.dongLoi.length && v.loi) out.dongLoi = [v.loi]
+    if (!out.dongLoi.length && v.loi) out.dongLoi = [nhanLoiViec(v.loi)]
     return { ...out, muc: 'error', dong: [], cau: chu('b1.loi_dung', { ten }) }
   }
   const giay = typeof kq.giay === 'number' ? chu('b1.sau', { tg: thoiGian(kq.giay) }) : ''
@@ -415,7 +415,7 @@ export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
       tdp: pl.tdp ? chu('b1.cua_tdp', { tdp: pl.tdp }) : '' })
   }
   if (kq.ma_thoat) {
-    return { ...out, muc: 'warning', cau: chu('b1.canh_bao_kq', { ten, sau: giay, may, canh_bao: kq.canh_bao ? `: ${String(kq.canh_bao)}` : '.' }) }
+    return { ...out, muc: 'warning', cau: chu('b1.canh_bao_kq', { ten, sau: giay, may, canh_bao: kq.canh_bao ? `: ${nhanLoiViec(String(kq.canh_bao))}` : '.' }) }
   }
   out.cau = chu('b1.xong', { ten, sau: giay, may })
   out.tiepTheo = v.tham_so.kieu === 'phan_loai' ? (kq.buoc_2 ? 'so_theo_doi' : '') : 'tach'
