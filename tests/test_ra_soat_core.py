@@ -219,17 +219,17 @@ def test_update_review_id_tay_sau_khi_xoa_khong_trung(tmp_path):
     assert rows[2]['_trang_thai'] == review.STATUS_CHUA and rows[2]['J'] == date(1970, 1, 1) and rows[2]['C'] == 'AB 1'
 
 
-def test_ho_so_pages_va_jpeg_size(tmp_path):
+def test_record_pages_and_jpeg_size(tmp_path):
     from PIL import Image
     (tmp_path / 'ho_so').mkdir()
     (tmp_path / 'ho_so' / 'A_1.json').write_text(json.dumps({'documents': [
         {'file': 'A 1-GCN.pdf', 'pages': [{'page': 1, 'rotation': 90, 'text': 'x', 'text_focus': None}, {'page': 2, 'text': 'y'}]},
         {'file': 'A 1-GT.pdf', 'pages': [{'page': 1, 'rotation': 0, 'text': 'z', 'text_focus': 'ngày 1'}]}]}), encoding='utf-8')
-    pg = images.ho_so_pages(images.ho_so_json(tmp_path, 'A 1'))
+    pg = images.record_pages(images.record_json(tmp_path, 'A 1'))
     assert pg[('A 1-GCN.pdf', 1)] == {'rotation': 90, 'text': 'x', 'text_focus': ''}
     assert pg[('A 1-GCN.pdf', 2)]['rotation'] == 0 and pg[('A 1-GT.pdf', 1)]['text_focus'] == 'ngày 1'
     assert images.page_rotation(tmp_path, 'A 1', 'A 1-GCN.pdf', 1) == 90 and images.page_text(tmp_path, 'A 1', 'A 1-GT.pdf', 1) == 'z'
-    assert images.page_rotation(tmp_path, 'KHONG', 'x.pdf', 1) == 0 and images.ho_so_pages(tmp_path / 'khong.json') == {}
+    assert images.page_rotation(tmp_path, 'KHONG', 'x.pdf', 1) == 0 and images.record_pages(tmp_path / 'khong.json') == {}
     p = tmp_path / 'a.png'
     Image.new('RGB', (60, 40), 'white').save(p)
     data = images.thumb_bytes(p, max_side=30, rotate=90)
