@@ -1,6 +1,6 @@
 // Câu + lý do hộp hàng loạt / đẩy Drive / xung đột lưu của thẻ thửa máy chủ trả theo ngôn ngữ (#1046 đợt 82, 88, 96).
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
-import { nhanInLai, nhanTrangThaiDon } from './ban-do/nhan-trang-thai'
+import { nhanInLai, nhanTrangThaiDon } from './nhan-trang-thai'
 
 /** Lý do bỏ qua khi đổi hàng loạt (trung_tam/ban_do.chuyen_trang_thai_don_hang_loat) → khóa. */
 const LY_DO_HL: Record<string, KhoaChu> = {
