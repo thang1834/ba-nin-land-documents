@@ -21,42 +21,42 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'ui'))          
 
 def _dong(ma, n=1, tt=review.STATUS_DA, **kw):
     r = {'_id': f'{ma}#{n}', '_ma_ho_so': ma, '_trang_thai': tt, '_ghi_chu_kiem': ''}
-    r.update({c: '' for c in ban_giao.COT_DU_LIEU})
+    r.update({c: '' for c in ban_giao.DATA_COLUMNS})
     r.update(kw)
     return r
 
 
-def test_dau_ho_so_doi_khi_du_lieu_doi_khong_theo_ghi_chu():
-    a = ban_giao.dau_ho_so([_dong('HS1', 1, H='A'), _dong('HS1', 2, H='B'), _dong('HS2', H='C')])
+def test_content_fingerprints_change_with_data_not_review_note():
+    a = ban_giao.content_fingerprints([_dong('HS1', 1, H='A'), _dong('HS1', 2, H='B'), _dong('HS2', H='C')])
     assert set(a) == {'HS1', 'HS2'} and len(a['HS1']) == 16
-    assert ban_giao.dau_ho_so([_dong('HS1', 2, H='B'), _dong('HS1', 1, H='A')])['HS1'] == a['HS1']          # không theo thứ tự dòng
-    assert ban_giao.dau_ho_so([_dong('HS1', 1, H='A', _ghi_chu_kiem='x'), _dong('HS1', 2, H='B')])['HS1'] == a['HS1']
-    assert ban_giao.dau_ho_so([_dong('HS1', 1, H='A'), _dong('HS1', 2, H='B', D=date(2020, 1, 2))])['HS1'] != a['HS1']
-    assert ban_giao.dau_ho_so([_dong('HS1', 1, H='A'), _dong('HS1', 2, H='B', tt=review.STATUS_LOAI)])['HS1'] != a['HS1']
+    assert ban_giao.content_fingerprints([_dong('HS1', 2, H='B'), _dong('HS1', 1, H='A')])['HS1'] == a['HS1']          # không theo thứ tự dòng
+    assert ban_giao.content_fingerprints([_dong('HS1', 1, H='A', _ghi_chu_kiem='x'), _dong('HS1', 2, H='B')])['HS1'] == a['HS1']
+    assert ban_giao.content_fingerprints([_dong('HS1', 1, H='A'), _dong('HS1', 2, H='B', D=date(2020, 1, 2))])['HS1'] != a['HS1']
+    assert ban_giao.content_fingerprints([_dong('HS1', 1, H='A'), _dong('HS1', 2, H='B', tt=review.STATUS_LOAI)])['HS1'] != a['HS1']
 
 
-def test_so_ghi_doc_thay_bo(tmp_path):
-    p = tmp_path / 'ban_giao' / ban_giao.FILE
-    assert ban_giao.doc(p) == []
+def test_ledger_write_read_replace_remove(tmp_path):
+    p = tmp_path / 'ban_giao' / ban_giao.FILE_NAME
+    assert ban_giao.read_entries(p) == []
     hs = {'HS2': {'phien': 'ocr_x', 'thon': 'X', 'dong': 2, 'dau': 'd2'}, 'HS1': {'phien': 'ocr_x', 'thon': 'X', 'dong': 1, 'dau': 'd1'}}
-    assert ban_giao.ghi_bao_cao(p, 'dot/ocr_x/bao_cao/A.xlsx', hs, date(2026, 11, 14), '  Anh   Nam ') == 2
-    d = ban_giao.doc(p)
+    assert ban_giao.mark_report_handed_over(p, 'dot/ocr_x/bao_cao/A.xlsx', hs, date(2026, 11, 14), '  Anh   Nam ') == 2
+    d = ban_giao.read_entries(p)
     assert [x['ma'] for x in d] == ['HS1', 'HS2'] and d[0]['ngay'] == '2026-11-14' and d[0]['ghi_chu'] == 'Anh Nam' and d[0]['dong'] == '1'
-    ban_giao.ghi_bao_cao(p, 'dot/ocr_x/bao_cao/A.xlsx', hs, date(2026, 11, 15))         # đánh dấu lại: thay, không nhân dòng
-    assert len(ban_giao.doc(p)) == 2 and ban_giao.doc(p)[0]['ngay'] == '2026-11-15'
-    ban_giao.ghi_bao_cao(p, 'dot/ocr_x/bao_cao/B.xlsx', {'hs1': {'phien': 'ocr_x', 'dong': 1, 'dau': 'd9'}}, date(2026, 11, 20))
-    so = ban_giao.theo_ma(ban_giao.doc(p))
-    assert so[ban_giao.khoa('HS1')]['bao_cao'].endswith('B.xlsx') and so[ban_giao.khoa('HS1')]['dau'] == 'd9'   # lần mới nhất
-    assert ban_giao.cac_bao_cao(ban_giao.doc(p))['dot/ocr_x/bao_cao/A.xlsx']['so_ho_so'] == 2
-    assert ban_giao.bo_bao_cao(p, 'dot/ocr_x/bao_cao/B.xlsx') == 1 and ban_giao.bo_bao_cao(p, 'khong_co.xlsx') == 0
-    assert so != ban_giao.theo_ma(ban_giao.doc(p)) and len(ban_giao.doc(p)) == 2
+    ban_giao.mark_report_handed_over(p, 'dot/ocr_x/bao_cao/A.xlsx', hs, date(2026, 11, 15))         # đánh dấu lại: thay, không nhân dòng
+    assert len(ban_giao.read_entries(p)) == 2 and ban_giao.read_entries(p)[0]['ngay'] == '2026-11-15'
+    ban_giao.mark_report_handed_over(p, 'dot/ocr_x/bao_cao/B.xlsx', {'hs1': {'phien': 'ocr_x', 'dong': 1, 'dau': 'd9'}}, date(2026, 11, 20))
+    so = ban_giao.latest_by_record(ban_giao.read_entries(p))
+    assert so[ban_giao.record_key('HS1')]['bao_cao'].endswith('B.xlsx') and so[ban_giao.record_key('HS1')]['dau'] == 'd9'   # lần mới nhất
+    assert ban_giao.report_summaries(ban_giao.read_entries(p))['dot/ocr_x/bao_cao/A.xlsx']['so_ho_so'] == 2
+    assert ban_giao.unmark_report(p, 'dot/ocr_x/bao_cao/B.xlsx') == 1 and ban_giao.unmark_report(p, 'khong_co.xlsx') == 0
+    assert so != ban_giao.latest_by_record(ban_giao.read_entries(p)) and len(ban_giao.read_entries(p)) == 2
     assert any((p.parent / 'sao_luu').glob('so_ban_giao_*.xlsx'))
     p.write_bytes(b'hong')
     with pytest.raises(ValueError, match='không đọc được'):
-        ban_giao.doc(p)
+        ban_giao.read_entries(p)
 
 
-def test_ho_so_cua_bao_cao_cu_doc_doi_chieu(tmp_path):
+def test_report_records_old_report_reads_reconciliation(tmp_path):
     """Báo cáo xuất trước 14/11/2026 (kiem.json không có "ho_so"): hồ sơ = dòng DoiChieu có STT; báo cáo gom lấy thôn ở ghi chú."""
     f = tmp_path / 'bc.xlsx'
     wb = openpyxl.Workbook()
@@ -66,10 +66,10 @@ def test_ho_so_cua_bao_cao_cu_doc_doi_chieu(tmp_path):
         ws.cell(i, 1).value, ws.cell(i, 2).value, ws.cell(i, 13).value = i - 5, ma, gc
     ws.cell(9, 2).value, ws.cell(9, 12).value = 'HS9', 'Bỏ qua / lỗi'          # dòng bỏ qua: không STT
     wb.save(f)
-    assert ban_giao.ho_so_cua_bao_cao(f, {'batch_id': 'ocr_an_duc'}) == {
+    assert ban_giao.report_records(f, {'batch_id': 'ocr_an_duc'}) == {
         'HS1': {'phien': 'ocr_an_duc', 'thon': 'An Đức', 'dong': 2, 'dau': ''}, 'HS2': {'phien': 'ocr_an_duc', 'thon': '', 'dong': 1, 'dau': ''}}
-    assert ban_giao.ho_so_cua_bao_cao(f, {'batch_id': 'a, b'})['HS1']['phien'] == ''
-    assert ban_giao.ho_so_cua_bao_cao(f, {'ho_so': {'X': {'dong': 1}}}) == {'X': {'dong': 1}}
+    assert ban_giao.report_records(f, {'batch_id': 'a, b'})['HS1']['phien'] == ''
+    assert ban_giao.report_records(f, {'ho_so': {'X': {'dong': 1}}}) == {'X': {'dong': 1}}
 
 
 def _chay5(td, monkeypatch, capsys, *them, thu_muc='bc'):
@@ -106,9 +106,9 @@ def test_buoc5_khong_xuat_lai_ho_so_da_ban_giao(b4, dia_ban_tam, monkeypatch, ca
     assert set(kiem['ho_so']) == {'HS1', 'HS2'} and kiem['ho_so']['HS1']['phien'] == PHIEN and kiem['ho_so']['HS1']['thon'] == DV
     assert kiem['ho_so']['HS1']['dau'] and kiem['pham_vi'] == 'chua-ban-giao' and kiem['da_ban_giao_bo'] == 0
     # đánh dấu đã bàn giao (như nút trên giao diện)
-    so = ban_giao.duong_dan()
+    so = ban_giao.ledger_path()
     rel = bc1.relative_to(dia_ban_tam.DIA_BAN_DIR).as_posix()
-    assert ban_giao.ghi_bao_cao(so, rel, ban_giao.ho_so_cua_bao_cao(bc1, kiem), date(2026, 11, 14), 'VPĐK') == 2
+    assert ban_giao.mark_report_handed_over(so, rel, ban_giao.report_records(bc1, kiem), date(2026, 11, 14), 'VPĐK') == 2
     # rà soát tiếp: HS4 đã kiểm, HS1 sửa sau bàn giao
     review.update_review(td['RA_SOAT'], {'HS4#1': {'_trang_thai': review.STATUS_DA}, 'HS1#1': {'H': 'NGUYỄN VĂN SỬA'}})
     out, bc2 = _chay5(td, monkeypatch, capsys)
@@ -128,8 +128,8 @@ def test_buoc5_khong_xuat_lai_ho_so_da_ban_giao(b4, dia_ban_tam, monkeypatch, ca
     out, bc4 = _chay5(td, monkeypatch, capsys, '--ke-ca-da-ban-giao', thu_muc='bc_tat_ca')
     assert '_dot' not in bc4.name and _ma_trong(bc4)[0] == ['HS1', 'HS2', 'HS4'] and 'không xuất lại' not in out, out
     # bàn giao cả HS4 + bản sửa HS1 → không còn gì: dừng, không tạo file
-    ban_giao.ghi_bao_cao(so, bc4.relative_to(dia_ban_tam.DIA_BAN_DIR).as_posix(),
-                         ban_giao.ho_so_cua_bao_cao(bc4, json.loads((td['LOG'] / f'{bc4.stem}_kiem.json').read_text(encoding='utf-8'))),
+    ban_giao.mark_report_handed_over(so, bc4.relative_to(dia_ban_tam.DIA_BAN_DIR).as_posix(),
+                         ban_giao.report_records(bc4, json.loads((td['LOG'] / f'{bc4.stem}_kiem.json').read_text(encoding='utf-8'))),
                          date(2026, 11, 15))
     out, _ = _chay5(td, monkeypatch, capsys)
     assert '✗ Không còn hồ sơ nào chưa bàn giao để xuất (3 hồ sơ đã bàn giao)' in out, out
@@ -143,7 +143,7 @@ def test_buoc5_so_hong_dung_co_cach_sua(b4, dia_ban_tam, monkeypatch, capsys):
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
     review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DA}})
-    p = ban_giao.duong_dan()
+    p = ban_giao.ledger_path()
     p.parent.mkdir(parents=True)
     p.write_bytes(b'hong')
     out, bc = _chay5(td, monkeypatch, capsys)

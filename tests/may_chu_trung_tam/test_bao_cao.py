@@ -144,7 +144,7 @@ def test_vung_tam_doc_lai_ra_dung_du_lieu(phien, du_lieu, tmp_path):
                                                                       'thon_cu': {'Thôn A': {'Cũ Một': ['3']}}}
     assert cfg.doc_thon(dd['THON_PATH']) == ['Thôn A', 'Thôn B'] and cfg.doc_ma_xa(dd['DIA_BAN_PATH'], db.ma) == '01234'
     # sổ bàn giao + tổng kết phiên + JSON hồ sơ (tên thư mục / file như Bước 4 đặt, mã có ký tự cấm vẫn ghi được)
-    so = ban_giao.doc(ban_giao.duong_dan(dd))
+    so = ban_giao.read_entries(ban_giao.ledger_path(dd))
     assert [(d['ma'], d['bao_cao'], d['ngay'], d['dau']) for d in so] == [('HS0', 'dot/ocr_thon_a/bao_cao/Cu.xlsx', '2026-11-10', 'aaaa')]
     td = cfg.thu_muc_dot(PHIEN_MAY, dot_dir=dd['DOT_DIR'])
     assert json.loads(td['MANIFEST'].read_text(encoding='utf-8'))['don_vi'] == 'Thôn A' and json.loads(td['TONG_KET'].read_text(encoding='utf-8'))['ho_so'] == 2
@@ -174,7 +174,7 @@ def test_dia_ban_khong_co_hai_so_van_dung_duoc(phien, tmp_path):
     bo_chay.dung_vung_tam(phien, tmp_path / 'vt', po, db)
     dd = cfg.duong_dan(tmp_path / 'vt', db.ma)
     assert json.loads(dd['DIA_BAN_PATH'].read_text(encoding='utf-8')) == {}                     # chưa nhập danh sách: bỏ khai báo cũ
-    assert da_lam.doc(dd['DIA_BAN_PATH'], dd['INPUT_EXCEL']) is None and not ban_giao.duong_dan(dd).exists()
+    assert da_lam.doc(dd['DIA_BAN_PATH'], dd['INPUT_EXCEL']) is None and not ban_giao.ledger_path(dd).exists()
 
 
 def test_cau_loi_tu_nhat_ky(tmp_path):
@@ -430,7 +430,7 @@ def _dau_qua_file(phien, po, db, thu_muc, bang='ra_soat.xlsx'):
     """Dấu nội dung hồ sơ như Bước 5 tính: từ file xlsx của vùng tạm đọc lại bằng review.read_review."""
     _, bg, _ = SS.loi()
     _, review = RS.loi()
-    return bg.dau_ho_so(review.read_review(bo_chay.dung_vung_tam(phien, thu_muc, po, db, bang)['dot'] / bang))
+    return bg.content_fingerprints(review.read_review(bo_chay.dung_vung_tam(phien, thu_muc, po, db, bang)['dot'] / bang))
 
 
 def test_ho_so_cua_bang_doi_chieu_so_ban_giao(phien, may_khach, vao, du_lieu, tmp_path):
@@ -445,7 +445,7 @@ def test_ho_so_cua_bang_doi_chieu_so_ban_giao(phien, may_khach, vao, du_lieu, tm
         {'ma': 'HS1', 'so_dong': 3, 'da_kiem': 1, 'loai_bo': 1, 'chua_kiem': 1, 'tinh_trang': 'cho_ban_giao', 'bao_cao': '', 'ngay': '', 'ghi_chu': ''},
         {'ma': 'HS2', 'so_dong': 1, 'da_kiem': 0, 'loai_bo': 0, 'chua_kiem': 1, 'tinh_trang': 'chua_kiem', 'bao_cao': '', 'ngay': '', 'ghi_chu': ''}]
     # dấu tính thẳng từ CSDL phải bằng dấu Bước 5 tính từ file của vùng tạm (ngày, số, ô trống, dòng thêm tay)
-    dau = bg.dau_ho_so(bo_chay.dong_nhu_buoc_5(phien, po, 'ra_soat.xlsx'))
+    dau = bg.content_fingerprints(bo_chay.dong_nhu_buoc_5(phien, po, 'ra_soat.xlsx'))
     assert dau == _dau_qua_file(phien, po, db, tmp_path / 'vt1') and set(dau) == {'HS1', 'HS2'}
     # bàn giao HS1 (mã viết khác kiểu vẫn là một hồ sơ) với đúng dấu lúc xuất → Đã bàn giao kèm báo cáo, ngày, ghi chú
     SS.danh_dau(phien, None, db.id, 'dot/ocr_thon_a/bao_cao/Moi.xlsx', {'hs1': {'phien': PHIEN_MAY, 'thon': 'Thôn A', 'dong': 1, 'dau': dau['HS1']}},
@@ -486,7 +486,7 @@ def test_dau_ho_so_cua_bang_thieu_cot_khop_dau_buoc_5(phien, tmp_path):
     dong = bo_chay.dong_nhu_buoc_5(phien, po, 'ra_soat.xlsx')
     assert (dong[0]['AJ'], dong[0]['AK'], dong[0]['D']) == ('ONT', 485.0, date(2001, 2, 3))      # cột vắng: giá trị máy đọc
     assert isinstance(dong[1]['AA'], float)                                                      # 100 → 100.0 như đọc lại từ xlsx
-    assert bg.dau_ho_so(dong) == _dau_qua_file(phien, po, db, tmp_path / 'vt')
+    assert bg.content_fingerprints(dong) == _dau_qua_file(phien, po, db, tmp_path / 'vt')
 
 
 # ------------------------------------------------------------------------------------------------------------ Thông báo kết quả (16/11/2026)

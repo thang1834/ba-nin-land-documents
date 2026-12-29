@@ -10,13 +10,16 @@ export interface DongLech {
 }
 export interface BangLech { dong: DongLech[]; dem: Record<KieuLech, number>; da_giu: number; kieu: Record<KieuLech, string> }
 
-/** Nhãn kiểu lệch (`nhan_kieu` máy chủ dựng — MISMATCH_LABELS của ui/core/doi_chieu_chu.py, Rust parity)
- *  theo ngôn ngữ qua mã `kieu` (#1046 đợt 138); kiểu lạ giữ nhãn máy chủ. */
-const KHOA_KIEU: Record<string, KhoaChu> = {
+/** Nhãn kiểu lệch theo ngôn ngữ đang chọn (#1046 đợt 134): theo mã `kieu` ổn định máy chủ trả kèm nhãn gốc
+ *  `nhan_kieu` (MISMATCH_LABELS của core/doi_chieu_chu, Rust parity) — tiếng Việt nguyên từng chữ, mã lạ giữ nhãn gốc. */
+const KHOA_KIEU_LECH: Record<KieuLech, KhoaChu> = {
   khac_cach_viet: 'dcc.kieu_khac_cach_viet', chua_nhau: 'dcc.kieu_chua_nhau',
   khac_nguoi: 'dcc.kieu_khac_nguoi', nhieu_don: 'dcc.kieu_nhieu_don',
 }
-export const nhanKieuLech = (kieu: string, nhan: string): string => (KHOA_KIEU[kieu] ? chu(KHOA_KIEU[kieu]) : nhan)
+export function nhanKieuLech(d: Pick<DongLech, 'kieu' | 'nhan_kieu'>): string {
+  const khoa = KHOA_KIEU_LECH[d.kieu]
+  return khoa ? chu(khoa) : d.nhan_kieu
+}
 
 /** Thửa có hai tên khác nhau trong các dòng đang chọn — máy chủ từ chối (422); trang báo trước, không gửi. */
 export function thuaTrungTen(dong: DongLech[], chon: string[]): string[] {

@@ -173,8 +173,8 @@ def test_build_argv_stage4_tesseract_off(monkeypatch):
 
 def test_huong_dan_noi_dung():
     from core import huong_dan
-    md = huong_dan.noi_dung('bac_ninh/viet_yen')
-    assert all(f'## {t}' in md for _, t in huong_dan.MUC)                       # đủ mục, đúng tiêu đề để trang cắt theo mục
+    md = huong_dan.guide_markdown('bac_ninh/viet_yen')
+    assert all(f'## {t}' in md for _, t in huong_dan.SECTIONS)                       # đủ mục, đúng tiêu đề để trang cắt theo mục
     assert 'data/bac_ninh/viet_yen/' in md and '<Mã hồ sơ>-GCN.pdf' in md and 'C, D, I, J' in md
     assert 'Ctrl+Shift+Enter' in md and 'theo phường sau sáp nhập' in md        # khác tài liệu nghiệp vụ cũ: ghi rõ
 
@@ -183,24 +183,24 @@ def test_hoi_dap_tim_khong_dau():
     """tim_hoi_dap: chuỗi trống → mọi câu; mọi từ gõ phải có trong câu hỏi hoặc trả lời, không phân biệt hoa thường / dấu (đ → d);
     hoi_dap_theo_nhom giữ thứ tự nhóm và bỏ nhóm không còn câu sau khi lọc."""
     from core import huong_dan
-    tat_ca = huong_dan.tim_hoi_dap('')
-    assert tat_ca == huong_dan.HOI_DAP == huong_dan.tim_hoi_dap(None) and len(tat_ca) > 50
-    assert all(q.endswith('?') and n in huong_dan.NHOM_HOI_DAP for n, q, _ in tat_ca)
-    ep = huong_dan.tim_hoi_dap('ep chay lai')
-    assert ep == huong_dan.tim_hoi_dap('ÉP CHẠY LẠI') and 'Phiên đã OCR rồi, muốn chạy lại?' in [q for _, q, _ in ep]
-    assert all(all(t in huong_dan._khong_dau(q + ' ' + a) for t in ('ep', 'chay', 'lai')) for _, q, a in ep)   # từng từ, không cần liền
-    dgn = huong_dan.tim_hoi_dap('ban do dgn')                                     # cả hai từ phải có
+    tat_ca = huong_dan.search_faq('')
+    assert tat_ca == huong_dan.FAQ == huong_dan.search_faq(None) and len(tat_ca) > 50
+    assert all(q.endswith('?') and n in huong_dan.FAQ_GROUPS for n, q, _ in tat_ca)
+    ep = huong_dan.search_faq('ep chay lai')
+    assert ep == huong_dan.search_faq('ÉP CHẠY LẠI') and 'Phiên đã OCR rồi, muốn chạy lại?' in [q for _, q, _ in ep]
+    assert all(all(t in huong_dan._strip_diacritics(q + ' ' + a) for t in ('ep', 'chay', 'lai')) for _, q, a in ep)   # từng từ, không cần liền
+    dgn = huong_dan.search_faq('ban do dgn')                                     # cả hai từ phải có
     cau_dgn = [q for _, q, _ in dgn]
     assert 'Đọc file .dgn bản đồ thế nào?' in cau_dgn and 'Bước 1 gộp, lọc, phân loại thế nào?' not in cau_dgn
     def chua(m, *tu):
-        return all(t in huong_dan._khong_dau(m[1] + ' ' + m[2]) for t in tu)
-    assert huong_dan.tim_hoi_dap('ep chay lai microstation') == [m for m in huong_dan.HOI_DAP if chua(m, 'ep', 'chay', 'lai', 'microstation')]
-    assert huong_dan.tim_hoi_dap('xyz không có') == []
-    nhom_dgn = [n for n, _ in huong_dan.hoi_dap_theo_nhom(dgn)]                   # chỉ nhóm còn câu, giữ thứ tự nhóm
-    assert 'Bản đồ' in nhom_dgn and nhom_dgn == [n for n in huong_dan.NHOM_HOI_DAP if n in nhom_dgn]
-    assert all(m in dgn for _, ds in huong_dan.hoi_dap_theo_nhom(dgn) for m in ds)
-    assert [n for n, _ in huong_dan.hoi_dap_theo_nhom()] == huong_dan.NHOM_HOI_DAP
-    assert huong_dan._khong_dau('Ép CHẠY lại Đ') == 'ep chay lai d'
+        return all(t in huong_dan._strip_diacritics(m[1] + ' ' + m[2]) for t in tu)
+    assert huong_dan.search_faq('ep chay lai microstation') == [m for m in huong_dan.FAQ if chua(m, 'ep', 'chay', 'lai', 'microstation')]
+    assert huong_dan.search_faq('xyz không có') == []
+    nhom_dgn = [n for n, _ in huong_dan.faq_by_group(dgn)]                   # chỉ nhóm còn câu, giữ thứ tự nhóm
+    assert 'Bản đồ' in nhom_dgn and nhom_dgn == [n for n in huong_dan.FAQ_GROUPS if n in nhom_dgn]
+    assert all(m in dgn for _, ds in huong_dan.faq_by_group(dgn) for m in ds)
+    assert [n for n, _ in huong_dan.faq_by_group()] == huong_dan.FAQ_GROUPS
+    assert huong_dan._strip_diacritics('Ép CHẠY lại Đ') == 'ep chay lai d'
 
 
 def test_phien_ban_ma(monkeypatch, tmp_path):

@@ -70,11 +70,11 @@ def _json_lai(vao, ra, thut):
 
 def _ban_giao_dau(ds):
     cot = [f'c{i}' for i in range(len(ds[0]) - 3)]
-    cu, ban_giao.COT_DU_LIEU = ban_giao.COT_DU_LIEU, cot
+    cu, ban_giao.DATA_COLUMNS = ban_giao.DATA_COLUMNS, cot
     try:
-        return ban_giao.dau_ho_so([{'_ma_ho_so': ma, '_id': o[0], '_trang_thai': o[1], **dict(zip(cot, o[2:]))} for ma, *o in ds])
+        return ban_giao.content_fingerprints([{'_ma_ho_so': ma, '_id': o[0], '_trang_thai': o[1], **dict(zip(cot, o[2:]))} for ma, *o in ds])
     finally:
-        ban_giao.COT_DU_LIEU = cu
+        ban_giao.DATA_COLUMNS = cu
 
 
 def _thu_muc_dot_gon(ma, d):
@@ -193,12 +193,12 @@ HAM = {
     'da_lam_khai_bao': _khai,
     'da_lam_luu': da_lam.luu_khai_bao,
     'da_lam_khoa_ma': da_lam.khoa_ma,
-    'ban_giao_doc': ban_giao.doc,
-    'ban_giao_theo_ma': lambda f: ban_giao.theo_ma(ban_giao.doc(f)),
-    'ban_giao_bao_cao': lambda f: ban_giao.cac_bao_cao(ban_giao.doc(f)),
+    'ban_giao_doc': ban_giao.read_entries,
+    'ban_giao_theo_ma': lambda f: ban_giao.latest_by_record(ban_giao.read_entries(f)),
+    'ban_giao_bao_cao': lambda f: ban_giao.report_summaries(ban_giao.read_entries(f)),
     'ban_giao_dau': _ban_giao_dau,
-    'ban_giao_them': lambda f, bc, hs, ngay, gc: ban_giao.them_bao_cao(ban_giao.doc(f), bc, hs, datetime.fromisoformat(ngay).date(), gc),
-    'ban_giao_ho_so': lambda f, kiem, _s, _n: ban_giao.ho_so_cua_bao_cao(f, kiem),
+    'ban_giao_them': lambda f, bc, hs, ngay, gc: ban_giao.add_report_entries(ban_giao.read_entries(f), bc, hs, datetime.fromisoformat(ngay).date(), gc),
+    'ban_giao_ho_so': lambda f, kiem, _s, _n: ban_giao.report_records(f, kiem),
     'tinh_trang': lambda db: tinh_trang.build(R(), db or None),
     'don_sao_luu': lambda d, giu, ngay: config.don_sao_luu(d, giu, ngay=ngay),
     'don_thu_muc_tam_sot': config.don_thu_muc_tam_sot,
@@ -620,12 +620,12 @@ def test_ban_giao(so, tmp_path, monkeypatch):
     so_tep = r / 'so.xlsx'
 
     def dung(root):
-        so_tep.write_bytes(ban_giao.noi_dung(dong))
+        so_tep.write_bytes(ban_giao.ledger_bytes(dong))
         (root / 'hong.xlsx').write_bytes(b'khong phai xlsx')
         wb = openpyxl.Workbook()
         wb.active.append(['Mã hồ sơ'])
         wb.save(root / 'thieu.xlsx')
-        wb.active.title = ban_giao.SHEET
+        wb.active.title = ban_giao.SHEET_NAME
         wb.save(root / 'thieu_cot.xlsx')
         wb = openpyxl.Workbook()
         ws = wb.active
