@@ -1,6 +1,6 @@
 """
-Phân loại / gom dòng log của trang Chạy bước (thuần Python, test bằng pytest). Máy chủ giao diện dùng classify, _ma_cua_dong, ERR_RE,
-START_RE (ui/api/viec.py dong_log) và ten_tai / noi_dung_tai; khung log của SPA gom dòng bằng bản TypeScript
+Phân loại / gom dòng log của trang Chạy bước (thuần Python, test bằng pytest). Máy chủ giao diện dùng classify, _record_code_of_line, ERR_RE,
+START_RE (ui/api/viec.py dong_log) và download_file_name / download_content; khung log của SPA gom dòng bằng bản TypeScript
 (ui/web/src/components/chung/nhom-log.ts). render dựng HTML tĩnh của khung log cũ (giao diện Streamlit, đã bỏ 11/11/2026).
 
 - Tô màu từng dòng theo loại (bước, lỗi, cảnh báo, xong…).
@@ -10,7 +10,7 @@ START_RE (ui/api/viec.py dong_log) và ten_tai / noi_dung_tai; khung log của S
   trang, z trang lỗi" khi chưa xong (31/10/2026). Sau khối không thêm dòng xuống (trong pre-wrap thành một dòng trống).
 - Danh sách đủ dưới một dòng ⚠ (dòng mở đầu '↳', Bước 5: mã tờ-thửa không có trong sổ, dòng thiếu V/W, ID dòng trùng…) gom vào
   khối <details> thu gọn, tiêu đề là dòng ⚠ kèm số mục (02/11/2026).
-- Nút tải log (ten_tai / noi_dung_tai): file .txt UTF-8 có BOM, đọc lúc bấm.
+- Nút tải log (download_file_name / download_content): file .txt UTF-8 có BOM, đọc lúc bấm.
 - render: HTML đầy đủ kèm JS nhỏ nhớ vị trí cuộn và khối nào đang mở trong sessionStorage (khung iframe của giao diện cũ).
 """
 
@@ -88,7 +88,7 @@ def classify(line):
     return ''
 
 
-def _ma_cua_dong(line):
+def _record_code_of_line(line):
     """Mã hồ sơ của một dòng log thuộc về một hồ sơ → (mã, loại): 'done' tổng kết, 'err' dòng ✗ của hồ sơ, 'start' số trang cần đọc,
     'page' trang đọc được, 'page_loi' trang không đọc được; (None, None) nếu dòng chung."""
     match = DONE_RE.match(line)
@@ -108,14 +108,14 @@ def _ma_cua_dong(line):
     return None, None
 
 
-def nhom_ho_so(lines):
+def group_lines_by_record(lines):
     """Gom dòng theo hồ sơ. Trả danh sách phần tử theo thứ tự xuất hiện:
     ('line', text) cho dòng chung; ('group', {'ma', 'lines': [(loai, text)…], 'done': text|None, 'pages': trang đọc được, 'loi': trang
     không đọc được, 'tong': số trang cần đọc|None, 'err': K của dòng ✗, 'err_tail': "K/N trang chưa OCR — nguyên nhân"}) đặt tại vị
     trí dòng đầu tiên của hồ sơ đó."""
     items, groups = [], {}
     for line in lines:
-        code, kind = _ma_cua_dong(line)
+        code, kind = _record_code_of_line(line)
         if code is None:
             items.append(('line', line))
             continue
@@ -157,7 +157,7 @@ def _group_html(group):
     return f'<details data-k="{html.escape(group["ma"], quote=True)}"><summary>{title}</summary>{body}</details>'
 
 
-def nhom_chi_tiet(items):
+def group_detail_lines(items):
     """Dòng '↳ …' (danh sách đủ dưới một dòng ⚠ của Bước 5: mã tờ-thửa không có trong sổ, ID dòng trùng…) gom vào khối thu gọn của
     dòng chung ngay trên: ('list', {'dau': dòng trên, 'con': [dòng ↳…]}). Dòng ↳ không có dòng chung ngay trên giữ là dòng thường."""
     out = []
@@ -177,12 +177,12 @@ def _list_html(group):
     return f'<details data-k="{html.escape("ds:" + group["dau"].strip()[:120], quote=True)}"><summary>{title}</summary>{body}</details>'
 
 
-def ten_tai(path, default_name='log.txt'):
+def download_file_name(path, default_name='log.txt'):
     """Tên file log khi tải về máy: đuôi .txt (người dùng yêu cầu 31/10/2026 — mở thẳng bằng Notepad); file trên đĩa giữ tên .log."""
     return Path(path).with_suffix('.txt').name if path else default_name
 
 
-def noi_dung_tai(path, live_text=''):
+def download_content(path, live_text=''):
     """Nội dung nút tải log — gọi LÚC BẤM (download_button nhận hàm), không phải lúc vẽ trang: trước 31/10/2026 nút đọc file khi vẽ cả
     trang, nằm ngoài fragment log tự làm mới nên bấm ▶ Chạy xong tải ngay ra file trắng. live_text: log trong bộ nhớ của bộ chạy khi
     path là log của việc hiện tại (runner chỉ ghi đĩa qua bộ đệm, file có thể chậm vài KB) — lấy bản có nhiều dòng hơn. File mất giữa
@@ -202,6 +202,6 @@ def render(text, hide_noise=True, group_records=True):
     if hide_noise:
         lines = [line for line in lines if not (classify(line) == 'dim' and line.strip())]
     out = []
-    for kind, value in nhom_chi_tiet(nhom_ho_so(lines) if group_records else [('line', line) for line in lines]):
+    for kind, value in group_detail_lines(group_lines_by_record(lines) if group_records else [('line', line) for line in lines]):
         out.append(_group_html(value) if kind == 'group' else _list_html(value) if kind == 'list' else _span(value))
     return CSS + '<div id="gtdd-log" class="gtdd-log">' + '\n'.join(out).replace('</details>\n', '</details>') + '</div>' + JS
