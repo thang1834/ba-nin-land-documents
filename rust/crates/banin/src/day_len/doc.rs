@@ -353,7 +353,7 @@ pub fn ten_thu_muc_ho_so(ma: &str) -> String {
     py::cat(py::cat(&s).trim_end_matches('.')).to_string()
 }
 
-/// `ky_bu.ngay_don(r)`: ngày lần Lưu / Lưu thay đổi gần nhất; không đọc được → hôm nay.
+/// `ky_bu.form_date(r)`: ngày lần Lưu / Lưu thay đổi gần nhất; không đọc được → hôm nay.
 fn ngay_don(r: &Tu) -> Kq<NaiveDate> {
     let mut luc = Vec::new();
     for s in r.lay("su_kien").filter(|v| v.co()).and_then(J::ds).unwrap_or_default() {
