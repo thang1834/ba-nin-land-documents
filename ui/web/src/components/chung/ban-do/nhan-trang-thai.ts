@@ -40,3 +40,48 @@ export const nhanLyDoRaSoat = (v: unknown): string => {
   if (m) return chu('tt.ly_do_ma_khong_danh_muc', { ma: m[1] })
   return s
 }
+
+/** Lý do thửa khác bộ bản đồ kia (`khac` của geojson — ui/core/ban_do._differs + Rust parity, nối '; ')
+ *  theo ngôn ngữ (#1046 đợt 136): loại đất/tên chủ/số giữ nguyên, phần lạ giữ nguyên văn. */
+export function nhanKhacBo(v: string | null | undefined): string {
+  if (!v) return ''
+  return v.split('; ').map(phan => {
+    let m = phan.match(/^loại đất (\S+) → (\S+)$/)
+    if (m) return chu('bdo.khac_loai_dat', { cu: m[1]!, moi: m[2]! })
+    m = phan.match(/^chủ "([\s\S]*)" → "([\s\S]*)"$/)
+    if (m) return chu('bdo.khac_chu', { cu: m[1]!, moi: m[2]! })
+    m = phan.match(/^diện tích (\S+) → (\S+) m²$/)
+    if (m) return chu('bdo.khac_dien_tich', { cu: m[1]!, moi: m[2]! })
+    if (phan === 'ranh khác (tâm dịch)') return chu('bdo.khac_ranh')
+    return phan
+  }).join('; ')
+}
+
+/** Cảnh báo thửa trên bản vẽ (`canh_bao` của thửa — scripts/ban_do/ghep.py + Rust parity, nối '; ')
+ *  theo ngôn ngữ (#1046 đợt 136): danh sách số/loại đất giữ nguyên dạng máy ghi, phần lạ giữ nguyên văn. */
+export function nhanCanhBaoThua(v: string | null | undefined): string {
+  if (!v) return ''
+  return v.split('; ').map(phan => {
+    let m = phan.match(/^nhiều số thửa chưa chọn được theo diện tích: (\[.*\])$/)
+    if (m) return chu('tt.cb_nhieu_so_chua_chon', { ds: m[1]! })
+    m = phan.match(/^nhiều số thửa trong một thửa: (\[.*\])$/)
+    if (m) return chu('tt.cb_nhieu_so_trong_thua', { ds: m[1]! })
+    m = phan.match(/^diện tích nhãn (\S+) khác diện tích tính (\S+)$/)
+    if (m) return chu('tt.cb_dien_tich_nhan', { nhan: m[1]!, tinh: m[2]! })
+    m = phan.match(/^nhiều loại đất: (\[.*\])$/)
+    if (m) return chu('tt.cb_nhieu_loai_dat', { ds: m[1]! })
+    m = phan.match(/^số thửa lấy từ nhãn đặt ngoài thửa \(cách (\S+) m\)$/)
+    if (m) return chu('tt.cb_so_tu_nhan_ngoai', { m: m[1]! })
+    m = phan.match(/^trùng số thửa (\S+)$/)
+    if (m) return chu('tt.cb_trung_so_thua', { so: m[1]! })
+    if (phan === 'không có số thửa') return chu('tt.cb_khong_so_thua')
+    return phan
+  }).join('; ')
+}
+
+/** Tên sheet nguồn Bước 1 (`sheet_nguon`/`sheet` của thửa — SHEET_NGUON của trung_tam/dong_bo_tdp.py)
+ *  theo ngôn ngữ (#1046 đợt 137); tên lạ (sheet sửa tay) hiện nguyên văn. */
+const KHOA_SHEET_NGUON: Record<string, KhoaChu> = {
+  'Đất ở': 'tt.sheet_dat_o', 'Đất NN': 'tt.sheet_dat_nn', 'Đất khác': 'tt.sheet_dat_khac',
+}
+export const nhanSheetNguon = (v: unknown): string => nhan(KHOA_SHEET_NGUON, v)

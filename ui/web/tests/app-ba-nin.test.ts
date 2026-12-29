@@ -1,10 +1,11 @@
 // Lệnh của app Bá Nin cho trang giao diện (src/api/app-ba-nin.ts) và khối App Bá Nin của trang Cài đặt (components/cai_dat/khoi-app.ts):
 // từ app 0.5.0 cửa sổ vỏ chỉ còn màn đăng nhập (16/11/2026) — tài khoản, thư mục, bản app hiện ở giao diện, việc của vỏ xin bằng ve_vo.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { _datInvoke, chonThuMuc, coBanMoi, tenMay, trongApp, veVo, type BanMoi } from '../src/api/app-ba-nin'
+import { _datInvoke, chonThuMuc, coBanMoi, nhanLoiApp, tenMay, trongApp, veVo, type BanMoi } from '../src/api/app-ba-nin'
 import { _datMoiTruong } from '../src/api/trung-tam'
 import type { KhoiDong, Trang } from '../src/api/trang-thai'
 import { useKhoiApp } from '../src/components/cai_dat/khoi-app'
+import { datNgonNgu } from '../src/ngon-ngu'
 
 const PHIEN = { may_chu: 'https://banin.example.vn', phien: 'p1', ban: '500' }
 const TOI = { nguoi: { email: 'a@gmail.com', ho_ten: 'A', vai: 'admin' }, quyen: [] }
@@ -23,6 +24,7 @@ function gia(tra: Record<string, unknown>) {
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'Content-Type': 'application/json' } })
 
 afterEach(() => {
+  datNgonNgu('vi')
   _datInvoke(null)
   _datMoiTruong(fetch, null)
 })
@@ -52,6 +54,33 @@ describe('lệnh của app', () => {
     expect(g.goi.map(([l]) => l)).toEqual(['ten_may', 'chon_thu_muc'])
     _datInvoke(gia({ ten_may: new Error('Command ten_may not allowed by ACL'), chon_thu_muc: null }).invoke)
     expect([await tenMay(), await chonThuMuc()]).toEqual(['', ''])         // bấm Hủy ở hộp chọn: null → ''
+  })
+
+  it('nhanLoiApp (#1046 đợt 142): câu lỗi lệnh app hiện theo ngôn ngữ, tiếng Việt nguyên văn, câu lạ nguyên văn', () => {
+    const cau = [
+      'Không hỏi được máy chủ về bản mới — kiểm tra mạng rồi thử lại.',
+      'Địa chỉ máy chủ phải có dạng https://tên-miền (ví dụ https://banin.example.vn).',
+      'Địa chỉ máy chủ phải bắt đầu bằng https:// (http chỉ dùng được với 127.0.0.1 khi thử trên máy).',
+      'Việc này không làm ở cửa sổ Bá Nin được.',
+      'Không thấy trang của app — tắt hẳn app rồi mở lại.',
+      'Không thấy cửa sổ Bá Nin — mở lại app.',
+      'Không chuyển được về trang của app — thử lại.',
+    ]
+    datNgonNgu('vi')
+    expect(cau.map(nhanLoiApp)).toEqual(cau)
+    datNgonNgu('en')
+    expect(cau.map(nhanLoiApp)).toEqual([
+      'Could not ask the server about updates — check your network and try again.',
+      'The server address must look like https://domain (for example https://banin.example.vn).',
+      'The server address must start with https:// (http only works with 127.0.0.1 for local testing).',
+      'This cannot be done in the Bá Nin window.',
+      'App page not found — fully quit the app and reopen it.',
+      'Bá Nin window not found — reopen the app.',
+      'Could not switch back to the app page — try again.',
+    ])
+    expect(nhanLoiApp('Câu lỗi app bản sau.')).toBe('Câu lỗi app bản sau.')
+    expect(nhanLoiApp('')).toBe('')
+    expect(nhanLoiApp(null)).toBe('')
   })
 
   it('coBanMoi: bản app mới hoặc gói mã mới', () => {

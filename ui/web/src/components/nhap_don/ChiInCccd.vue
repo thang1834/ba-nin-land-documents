@@ -12,7 +12,7 @@ import { trungTam } from '../../api/trung-tam'
 import { anhDonRust } from '../../api/anh-don'
 import { bieuTuong } from '../../bieu-tuong'
 import { NHIP_HOI_PHIEN_CCCD_MS } from '../../thoi-gian'
-import { chu } from '../../ngon-ngu'
+import { chu, ngonNgu } from '../../ngon-ngu'
 import { NUT_CHAM } from '../chung/man-hep'
 import PrintFrame from '../chung/PrintFrame.vue'
 import { anhDeGui } from '../chup/cat_anh/gui_anh'
@@ -220,7 +220,8 @@ function htmlTrangIn(): string {
     }).join('')
     return `<section class="trang">${mat}</section>`
   }).join('')
-  return '<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>CCCD</title><style>'
+  // lang + tiêu đề tờ in theo ngôn ngữ đang chọn (#1046 đợt 141); nội dung tờ chỉ có ảnh hai mặt thẻ
+  return `<!DOCTYPE html><html lang="${ngonNgu.value}"><head><meta charset="utf-8"><title>${chu('nd.giay_cccd')}</title><style>`
     + `@page{size:A4;margin:${LE_TRANG_IN}}*{margin:${LE_TRANG_IN};padding:${LE_TRANG_IN};box-sizing:border-box}`
     + `.trang{width:${TO_A4_RONG_MM}mm;height:${TO_A4_CAO_MM}mm;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${KHOANG_HAI_MAT_MM}mm;page-break-after:always}`
     + `.trang:last-child{page-break-after:auto}.hop{width:${THE_RONG_MM}mm;height:${THE_CAO_MM}mm;overflow:hidden}`
@@ -355,7 +356,7 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
     </div>
 
     <div v-if="htmlIn" class="h-0 overflow-hidden" aria-hidden="true">
-      <PrintFrame ref="khungIn" :html="htmlIn" tieu-de="CCCD" />
+      <PrintFrame ref="khungIn" :html="htmlIn" :tieu-de="chu('nd.giay_cccd')" />
     </div>
     <UModal v-model:open="moGan" :title="chu('nd.cccd_luu_kem')" :ui="{ content: 'max-w-md' }">
       <template #body>

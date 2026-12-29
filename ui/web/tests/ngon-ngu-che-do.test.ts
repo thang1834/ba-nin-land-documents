@@ -9,39 +9,42 @@ import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, dinhDangNgayGio, 
 import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
-import { nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
+import { nhanCanhBaoThua, nhanInLai, nhanKhacBo, nhanLyDoRaSoat, nhanSheetNguon, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanLoiFile, nhanLoiFileDgn, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanLoiDocTo } from '../src/components/ban_do/nhan-loi-to'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
-import { nhanVanDeRs } from '../src/components/ra_soat_ocr/nhan-van-de'
+import { nhanGoiYD, nhanVanDeRs } from '../src/components/ra_soat_ocr/nhan-van-de'
 import { nhanCanhBaoAnhThe, nhanLenhTripod, nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { cauLoiQuanTriDiaBan, nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiQuanTriDiaBan, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
-import { nhanLoiViec, nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
+import { nhanDongLoiBuoc1, nhanLoiViec, nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { moTa, type ViecTho } from '../src/components/may_tho/may-tho'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoDon, nhanThieuDon } from '../src/components/nhap_don/don-tt'
+import { nhanKieuLech, type KieuLech } from '../src/components/nhap_don/doi-chieu'
 import { mucNguonGoc, mucThoiHan } from '../src/components/nhap_don/nhan-thoi-han-nguon-goc'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
 import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
 import { nhanNhomThon, nhanTabSo } from '../src/components/so_theo_doi/nguon'
-import { nhanCotSo, nhanGiaTriSo } from '../src/components/so_theo_doi/nhan-so'
+import { nhanCotSo, nhanGiaTriSo, nhanLoiSo } from '../src/components/so_theo_doi/nhan-so'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanCotGop, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
-import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCauXungDotTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
-import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
+import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCauXungDotTheThua, nhanCotDiff, nhanGiaTriDiff, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
+import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai, nhanLoiBaoCaoNgay } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
 import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
 import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanGiaTriONhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
 import { nhanGiaTriO, nhanThongBaoKhoiPhuc, tenO } from '../src/components/lich_su/lich-su'
-import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
+import { cauViecXong } from '../src/api/bao-viec'
+import type { TrangThaiViec } from '../src/api/viec'
+import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanLoiTienDo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
 const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
@@ -1285,6 +1288,86 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'Verified but the user name is empty', 'Đã xác minh', 'giá trị lạ'])
   })
 
+  it('câu lỗi máy chủ Sổ theo dõi / Tiến độ / Báo cáo ngày theo ngôn ngữ (#1046 đợt 140)', () => {
+    const so = ['Lọc phải là một trong (tất cả), Đã nộp, Chưa nộp.', 'Không có địa bàn này.',
+      'Không có cột "Chủ sử dụng" để sắp xếp.', 'Địa bàn chưa khai thôn cũ để xem theo đó.',
+      'Địa bàn chưa khai tờ bản đồ của TDP để xem theo đó.', 'Chọn Xem theo thôn / thôn cũ trước khi chọn thôn.',
+      'Sổ không có sheet đó.', 'Không có "Mỏ Thổ" trong danh sách thôn cũ.',
+      'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.',
+      'Chưa có sổ theo dõi của địa bàn này.', 'Địa chỉ Gmail không hợp lệ.',
+      'a@example.com không có trong danh sách chia sẻ.', 'Không có dòng này trong sổ theo dõi.',
+      'Dòng này chưa ghi mã hồ sơ ở cột Hồ sơ GCN/GT hay Đơn ĐKĐĐ.',
+      'Chưa có hồ sơ 262_289 trên máy chủ (chưa OCR, hoặc mã trong sổ sai) — kiểm lại mã ở cột Hồ sơ GCN/GT / Đơn ĐKĐĐ.',
+      'Hồ sơ của dòng này không có file đó — mở lại hộp Xem hồ sơ.',
+      'Máy chủ chưa đặt thư mục kho tệp nên chưa xem được hồ sơ — báo quản trị viên.',
+      'File này của hồ sơ chưa có trên máy chủ.',
+      'Dòng này vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.',
+      '262_289: cột "Chủ sử dụng" không được sửa trên web',
+      '262_289: "Đã thu CCCD" phải là một trong [\'Chưa\', \'Đã thu CCCD\']',
+      '262_289: cột "Chủ sử dụng" không được sửa trên web; 262_290: "Đã thu GCN" phải là một trong [\'Chưa\', \'Đã thu GCN\', \'Không áp dụng\']',
+      'câu lạ']
+    const td = ['Không có địa bàn này.', 'Kỳ phải là tuan hoặc thang.', 'câu lạ']
+    const bcn = ['Không có địa bàn này.', 'Chưa có file báo cáo.',
+      'Chưa có file báo cáo của địa bàn — người có quyền sửa địa bàn mở tab này thì file được tạo theo mẫu.',
+      'File báo cáo đã có.', 'Máy chủ chưa đặt thư mục kho tệp nên chưa lưu được file báo cáo — báo quản trị viên.',
+      'Máy chủ hết quyền vào Google Drive (token tài khoản kho hết hiệu lực) — báo quản trị viên.',
+      'Google Drive chưa trả lời — thử lại sau ít phút.',
+      'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.',
+      'File báo cáo không còn trong kho tệp của máy chủ — báo quản trị viên.',
+      'Địa chỉ Gmail không hợp lệ.', 'Không cập nhật được báo cáo.',
+      'Chưa có thôn nào — khai danh sách thôn ở trang Quản trị rồi mở lại trang.',
+      'Chưa có TDP nào — nhờ quản trị viên khai danh sách TDP ở trang Quản trị rồi mở lại trang.',
+      'Chưa có thôn / TDP nào — nhờ quản trị viên khai danh sách thôn / TDP rồi gửi lại bản cài rồi mở lại trang.',
+      'Không lưu được: file không phải Excel (.xlsx) hoặc bị hỏng', 'Không lưu được: không đọc được file',
+      'Không đọc được file báo cáo trên máy chủ (file không phải Excel (.xlsx) hoặc bị hỏng) — báo quản trị viên.',
+      'Loại đất không có trong mẫu: xyz, abc', 'a@example.com không có trong danh sách chia sẻ.', 'câu lạ']
+    datNgonNgu('vi')
+    expect(so.map(nhanLoiSo)).toEqual(so)
+    expect(td.map(nhanLoiTienDo)).toEqual(td)
+    expect(bcn.map(nhanLoiBaoCaoNgay)).toEqual(bcn)
+    expect(nhanLoiSo('')).toBe('')
+    expect(nhanLoiTienDo(null)).toBe('')
+    expect(nhanLoiBaoCaoNgay(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(so.map(nhanLoiSo)).toEqual([
+      'The filter must be one of (all), Submitted, Not submitted.', 'This locality does not exist.',
+      'There is no column "Chủ sử dụng" to sort by.', 'This locality has not declared former villages to view by.',
+      'This locality has not declared map sheets for each residential group to view by.',
+      'Choose View by village / former village before choosing a village.',
+      'The register has no such sheet.', '"Mỏ Thổ" is not in the former village list.',
+      'The server is not connected to Google Drive yet, so there is no Google Sheet copy — tell an administrator.',
+      'This locality has no tracking register yet.', 'That Gmail address is not valid.',
+      'a@example.com is not in the sharing list.', 'This row is not in the tracking register.',
+      'This row has no record code in the Certificate / ID record or Land registration form column yet.',
+      'Record 262_289 is not on the server yet (not OCR-processed, or the code in the register is wrong) — check the code in the Certificate / ID record / Land registration form column.',
+      'The record for this row has no such file — reopen the View record dialog.',
+      'The server has no file-store folder set yet, so records cannot be viewed — tell an administrator.',
+      'This file of the record is not on the server yet.',
+      'Someone else just edited this row — not saved; view the new version and edit again.',
+      '262_289: column "Chủ sử dụng" cannot be edited on the web',
+      '262_289: "CCCD collected" must be one of [\'Not yet\', \'CCCD collected\']',
+      '262_289: column "Chủ sử dụng" cannot be edited on the web; 262_290: "Certificates collected" must be one of [\'Not yet\', \'Certificates collected\', \'Not applicable\']',
+      'câu lạ'])
+    expect(td.map(nhanLoiTienDo)).toEqual(['This locality does not exist.', 'The period must be tuan or thang.', 'câu lạ'])
+    expect(bcn.map(nhanLoiBaoCaoNgay)).toEqual([
+      'This locality does not exist.', 'There is no report file yet.',
+      'This locality has no report file yet — when someone with edit rights for the locality opens this tab, the file is created from the template.',
+      'The report file already exists.',
+      'The server has no file-store folder set yet, so the report file cannot be saved — tell an administrator.',
+      'The server has lost access to Google Drive (the store account token has expired) — tell an administrator.',
+      'Google Drive has not responded — try again in a few minutes.',
+      'The server is not connected to Google Drive yet, so there is no Google Sheet copy — tell an administrator.',
+      'The report file is no longer in the server file store — tell an administrator.',
+      'That Gmail address is not valid.', 'Could not update the report.',
+      'No village yet — declare the village list on the Admin page, then reopen the page.',
+      'No residential group yet — ask an administrator to declare the residential group list on the Admin page, then reopen the page.',
+      'No village / residential group yet — ask an administrator to declare the village / residential group list and send back an updated install, then reopen the page.',
+      'Could not save: the file is not an Excel (.xlsx) file or is damaged',
+      'Could not save: the file could not be read',
+      'Could not read the report file on the server (the file is not an Excel (.xlsx) file or is damaged) — tell an administrator.',
+      'Land types not in the template: xyz, abc', 'a@example.com is not in the sharing list.', 'câu lạ'])
+  })
+
   it('câu vấn đề tự phát hiện Rà soát OCR theo ngôn ngữ (#1046 đợt 129)', () => {
     const cau = ['Không có thẻ CCCD đọc được trong hồ sơ: H/I/J/K/L theo đơn, xem ảnh',
       'Không có trang đơn ĐKĐĐ: C/T/U/X/Z/AA trống', 'Số phát hành đọc mờ',
@@ -1424,6 +1507,100 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'The locality has no residential group list yet — ask an administrator to set the residential group list on the server',
       'The locality has no village / residential group list yet — ask an administrator to set the village / residential group list on the server'])
     expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
+  })
+
+  it('dòng lỗi ✗ Bước 1/Bước 2 trong khung kết quả theo ngôn ngữ (#1046 đợt 139)', () => {
+    const dong = ['✗ nguon.xlsx (sheet Đất ở) thiếu cột bắt buộc: Mã tờ-thửa. Dừng, không xử lý tiếp.',
+      '✗ Phiên chưa có kết quả Bước 1 (PHAN_LOAI_DAT.xlsx) — chạy Bước 1 trước, hoặc chọn phiên đã có',
+      '✗ Chưa thôn nào khai tờ bản đồ — gán tờ bản đồ cho từng thôn ở trang Quản trị',
+      '✗ Chưa thôn nào khai thôn cũ — nhờ quản trị viên khai thôn cũ cho từng TDP rồi gửi lại bản cài',
+      '✗ Không suy được tên tổ dân phố từ tên file "a.xlsx"; thêm --tdp "<tên TDP>"',
+      '✗ Bước 1 đã xong nhưng Bước 2 (sổ theo dõi) lỗi (mã 1) — xem log phía trên; chạy lại Bước 1 để cập nhật sổ',
+      '✗ Nguồn không có sheet dữ liệu nào trong bốn sheet đất ở / NN', '✗ Nguồn thiếu cột Mã tờ-thửa',
+      '✗ Sổ so.xlsx không có sheet "Theo dõi" — đặt lại tên sheet trong Excel, hoặc lấy bản trong theo_doi/sao_luu/',
+      '✗ /tmp/so.xlsx không có cột "Mã tờ-thửa"; không thể ghép dữ liệu nhập tay', '✗ Không thấy nguồn /tmp/a.xlsx',
+      '✗ Sổ theo dõi liên tục bị ghi ở nơi khác (trang Sổ theo dõi, Excel) trong lúc Bước 2 chạy — chưa ghi gì; lưu xong / đóng Excel rồi chạy lại Bước 2',
+      '✗ Bước 1 chạy quá 30 phút — đã dừng.']
+    datNgonNgu('vi')
+    expect(dong.map(nhanDongLoiBuoc1)).toEqual(dong)
+    datNgonNgu('en')
+    expect(dong.map(nhanDongLoiBuoc1)).toEqual([
+      '✗ nguon.xlsx (sheet Đất ở) is missing required columns: Mã tờ-thửa. Stopped, not processing further.',
+      '✗ This session has no Step 1 result yet (PHAN_LOAI_DAT.xlsx) — run Step 1 first, or choose a session that has one',
+      '✗ No village has map sheets declared — assign map sheets to each village on the Admin page',
+      '✗ No village has an old village declared — ask an administrator to declare the old village for each residential group and send a new installer',
+      '✗ Could not infer the residential group name from the file name "a.xlsx"; add --tdp "<TDP name>"',
+      '✗ Step 1 finished but Step 2 (tracking book) failed (code 1) — see the log above; run Step 1 again to update the book',
+      '✗ The source has none of the four residential / agricultural data sheets', '✗ The source is missing columns Mã tờ-thửa',
+      '✗ Book so.xlsx has no "Theo dõi" sheet — rename the sheet in Excel, or take the copy in theo_doi/sao_luu/',
+      '✗ /tmp/so.xlsx has no "Mã tờ-thửa" column; cannot merge hand-entered data', '✗ Source not found: /tmp/a.xlsx',
+      '✗ The continuous tracking book was being written elsewhere (Tracking book page, Excel) while Step 2 ran — nothing was written; save / close Excel, then run Step 2 again',
+      '✗ Step 1 ran over 30 minutes — stopped.'])
+    expect(nhanDongLoiBuoc1('✗ lỗi lạ từ exception')).toBe('✗ lỗi lạ từ exception')
+  })
+
+  it('nhãn kiểu lệch Đối chiếu chủ theo ngôn ngữ (#1046 đợt 134)', () => {
+    const dong: { kieu: KieuLech; nhan_kieu: string }[] = [
+      { kieu: 'khac_cach_viet', nhan_kieu: 'Khác cách viết' },
+      { kieu: 'chua_nhau', nhan_kieu: 'Tên này chứa tên kia' },
+      { kieu: 'khac_nguoi', nhan_kieu: 'Khác người' },
+      { kieu: 'nhieu_don', nhan_kieu: 'Nhiều đơn cùng thửa' },
+    ]
+    datNgonNgu('vi')
+    expect(dong.map(nhanKieuLech)).toEqual(dong.map(d => d.nhan_kieu))
+    datNgonNgu('en')
+    expect(dong.map(nhanKieuLech)).toEqual(['Different spelling', 'One name contains the other',
+      'Different person', 'Several forms for one parcel'])
+    // mã lạ (máy chủ thêm kiểu mới) giữ nhãn gốc ở cả hai ngôn ngữ
+    expect(nhanKieuLech({ kieu: 'kieu_moi' as KieuLech, nhan_kieu: 'Kiểu mới' })).toBe('Kiểu mới')
+    datNgonNgu('vi')
+    expect(nhanKieuLech({ kieu: 'kieu_moi' as KieuLech, nhan_kieu: 'Kiểu mới' })).toBe('Kiểu mới')
+  })
+
+  it('lý do khác bộ + cảnh báo thửa bản đồ máy chủ dựng theo ngôn ngữ (#1046 đợt 136)', () => {
+    const khac = 'loại đất ONT → BCS; chủ "Nguyễn Văn A" → "Nguyễn Văn B"; diện tích 100 → 120.5 m²; ranh khác (tâm dịch)'
+    const cb = 'không có số thửa; nhiều số thửa trong một thửa: [3, 5]; diện tích nhãn 100 khác diện tích tính 120.5; nhiều loại đất: [\'ONT\', \'BCS\']; số thửa lấy từ nhãn đặt ngoài thửa (cách 3 m); trùng số thửa 7'
+    datNgonNgu('vi')
+    expect(nhanKhacBo(khac)).toBe(khac)
+    expect(nhanCanhBaoThua(cb)).toBe(cb)
+    datNgonNgu('en')
+    expect(nhanKhacBo(khac)).toBe('land type ONT → BCS; owner "Nguyễn Văn A" → "Nguyễn Văn B"; area 100 → 120.5 m²; different boundary (centre shifted)')
+    expect(nhanCanhBaoThua(cb)).toBe('no parcel number; several parcel numbers in one parcel: [3, 5]; label area 100 differs from computed area 120.5; several land types: [\'ONT\', \'BCS\']; parcel number taken from a label placed outside the parcel (3 m away); duplicate parcel number 7')
+    expect(nhanKhacBo('lý do mới')).toBe('lý do mới')
+    expect(nhanCanhBaoThua('cảnh báo mới')).toBe('cảnh báo mới')
+    expect(nhanKhacBo('')).toBe('')
+    expect(nhanCanhBaoThua(null)).toBe('')
+  })
+
+  it('tên sheet nguồn + cột/giá trị diff Drive thẻ thửa theo ngôn ngữ (#1046 đợt 137)', () => {
+    const sheet = ['Đất ở', 'Đất NN', 'Đất khác', 'Sheet lạ']
+    datNgonNgu('vi')
+    expect(sheet.map(nhanSheetNguon)).toEqual(sheet)
+    expect(nhanSheetNguon('')).toBe('')
+    expect(nhanSheetNguon(null)).toBe('')
+    expect([nhanCotDiff('Trạng thái'), nhanCotDiff('In lại'), nhanCotDiff('Thông tin chủ'), nhanCotDiff('Cột lạ')])
+      .toEqual(['Trạng thái', 'In lại', 'Thông tin chủ', 'Cột lạ'])
+    expect([nhanGiaTriDiff('Trạng thái', 'đã thu đơn'), nhanGiaTriDiff('In lại', 'chưa in'),
+      nhanGiaTriDiff('Thông tin chủ', 'Nguyễn Văn A'), nhanGiaTriDiff('Trạng thái', 'giá trị lạ'),
+      nhanGiaTriDiff('Trạng thái', '')]).toEqual(['đã thu đơn', 'chưa in', 'Nguyễn Văn A', 'giá trị lạ', ''])
+    datNgonNgu('en')
+    expect(sheet.map(nhanSheetNguon)).toEqual(['Residential land', 'Agricultural land', 'Other land', 'Sheet lạ'])
+    expect([nhanCotDiff('Trạng thái'), nhanCotDiff('In lại'), nhanCotDiff('Thông tin chủ'), nhanCotDiff('Cột lạ')])
+      .toEqual(['Status', 'Reprint', 'Owner info', 'Cột lạ'])
+    expect([nhanGiaTriDiff('Trạng thái', 'đã thu đơn'), nhanGiaTriDiff('In lại', 'chưa in'),
+      nhanGiaTriDiff('Thông tin chủ', 'Nguyễn Văn A'), nhanGiaTriDiff('Trạng thái', 'giá trị lạ')])
+      .toEqual(['form collected', 'not printed', 'Nguyễn Văn A', 'giá trị lạ'])
+  })
+
+  it('gợi ý ô ngày cấp D Rà soát OCR theo ngôn ngữ (#1046 đợt 143)', () => {
+    datNgonNgu('vi')
+    expect(nhanGoiYD('Giá trị cũ không đọc được thành ngày: "32/13/2020" — chọn ngày đúng'))
+      .toBe('Giá trị cũ không đọc được thành ngày: "32/13/2020" — chọn ngày đúng')
+    datNgonNgu('en')
+    expect(nhanGoiYD('Giá trị cũ không đọc được thành ngày: "32/13/2020" — chọn ngày đúng'))
+      .toBe('Old value could not be read as a date: "32/13/2020" — pick the correct date')
+    expect(nhanGoiYD('gợi ý lạ')).toBe('gợi ý lạ')
+    expect(nhanGoiYD(undefined)).toBe('')
   })
 
   it('cảnh báo đọc phiếu kê thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 95)', () => {
@@ -2250,6 +2427,23 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       .toBe('File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.')
     expect(cauLoiMayChu('chua_xu_ly_duoc', 503, 'Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.'))
       .toBe('Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.')
+  })
+
+  it('câu trạng thái còn sót đợt 135: gan_cccd Nhật ký + lưu kỳ Báo cáo ngày + việc Đọc bản đồ English (#1046)', () => {
+    datNgonNgu('en')
+    // TEN_HANH_DONG có gan_cccd nhưng KHOA_HANH_DONG_NK thiếu: trước đợt 135 English hiện nguyên văn máy chủ
+    expect(nhanHanhDongNhatKy('gan_cccd', 'Gắn CCCD')).toBe('Attach citizen ID card')
+    expect(nhanCauBaoCaoNgay('Đã lưu kỳ theo dõi.')).toBe('Tracking period saved.')
+    // nhãn việc đổi theo ngôn ngữ: nhận diện Đọc bản đồ theo mã loại, không báo trùng ở English
+    const tt = { dang_chay: false, nhan: 'Read DGN map — set A', ma_viec: 'tt:1', da_chay: '', ket_qua: 'xong',
+      so_viec_xong: 0, bat_dau_luc: '', ket_thuc_luc: '', loai: 'doc_ban_do', du_lieu: {}, tong_dong: 0,
+      dau_vet: '' } as TrangThaiViec
+    expect(cauViecXong(tt, '/tien_do', '/quan_tri/bo_ban_do', new Set())).toBe('')
+    expect(cauViecXong({ ...tt, loai: 'ocr', nhan: 'OCR Step 4 — Village A' }, '/tien_do', '/luong_ocr', new Set()))
+      .toBe('OCR Step 4 — Village A — done')
+    datNgonNgu('vi')
+    expect(nhanHanhDongNhatKy('gan_cccd', 'Gắn CCCD')).toBe('Gắn CCCD')
+    expect(nhanCauBaoCaoNgay('Đã lưu kỳ theo dõi.')).toBe('Đã lưu kỳ theo dõi.')
   })
 
   it('nhãn mẫu đơn + tên loại đất + gợi ý quy đổi tờ mac-dinh Nhập đơn theo ngôn ngữ (#1046 đợt 117)', () => {
