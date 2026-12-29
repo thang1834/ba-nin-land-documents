@@ -40,8 +40,8 @@ def may(goc):  # noqa: F811
     so = SD.SoDon(dd['NHAP_DON_DIR'])
     ban_ghi = {'thon': 'Thôn A', 'mau': 'dat_o', 'ho_ten': 'Người Giả', 'thua': [{'to': '5', 'thua': '12'}], 'du_lieu': {}, 'form': {},
                'cccd': {}, 'duong_dan': '', 'phien': 'ddk_thon_a'}
-    that = so.tao({**ban_ghi, 'ma': 'CL 000444'}, luc=datetime(2026, 11, 12, 8, 5))
-    nhap = so.tao({**ban_ghi, 'ma': 'CL 000666', 'nguon_nhap': 'Nhập từ thư mục (đơn dựng ở máy khác)'}, luc=datetime(2026, 11, 11, 12, 0))
+    that = so.tao({**ban_ghi, 'ma': 'CL 000444'}, moment=datetime(2026, 11, 12, 8, 5))
+    nhap = so.tao({**ban_ghi, 'ma': 'CL 000666', 'nguon_nhap': 'Nhập từ thư mục (đơn dựng ở máy khác)'}, moment=datetime(2026, 11, 11, 12, 0))
     return so, that, nhap
 
 

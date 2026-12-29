@@ -37,7 +37,7 @@ TEN_HANH_DONG = {
     'xuat_excel': 'Xuất Excel', 'cap_quyen': 'Cấp quyền', 'bo_quyen': 'Bỏ quyền', 'thu_hoi': 'Thu hồi', 'tao_ma_ghep': 'Tạo mã ghép',
     'cap_khoa_tho': 'Cấp khóa máy thợ', 'tho_ocr': 'Máy thợ trả kết quả OCR', 'tho_tep': 'Máy thợ trả tệp', 'tho_buoc_1': 'Áp kết quả Bước 1',
     'tho_ban_do': 'Áp kết quả đọc bản đồ', 'giu_nguyen': 'Giữ nguyên', 'luu_ho_so': 'Lưu vào hồ sơ', 'go_ocr': 'Gỡ khỏi OCR',
-    'ky_bu': 'Ký bù', 'bo_sung_cccd': 'Bổ sung CCCD', 'chu_ky_cho': 'Gửi chữ ký chờ ghép', 'huy': 'Hủy', 'chuyen': 'Chuyển vào OCR',
+    'ky_bu': 'Ký bù', 'bo_sung_cccd': 'Bổ sung CCCD', 'gan_cccd': 'Gắn CCCD', 'chu_ky_cho': 'Gửi chữ ký chờ ghép', 'huy': 'Hủy', 'chuyen': 'Chuyển vào OCR',
     'cat': 'Cất', 'dua_lai': 'Đưa lại', 'chia': 'Chia bảng', 'gop': 'Gộp bảng', 'xong': 'Làm xong', 'loi': 'Báo lỗi',
     'danh_dau': 'Đánh dấu bàn giao', 'bo_danh_dau': 'Bỏ đánh dấu bàn giao', 'them_trang': 'Thêm trang', 'xoa_trang': 'Xóa trang',
     'xoay_trang': 'Xoay trang', 'sua_trang': 'Sửa trang', 'doi_nhom': 'Đổi nhóm GCN / GT', 'nan_trang': 'Chỉnh 4 góc trang',
