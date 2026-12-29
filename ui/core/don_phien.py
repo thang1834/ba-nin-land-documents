@@ -13,7 +13,7 @@ ocr_don_dkdd [3] [4]) nhưng từ dữ liệu gõ thay vì văn bản OCR:
   - manifest.json + tong_ket.json của phiên gộp như Bước 4 (gop_manifest / gop_tong_ket của 4_ocr_processor);
   - nối dòng vào bảng rà soát của phiên (review.noi_review — chưa có bảng thì write_review) rồi đặt ngay "Đã kiểm" + ghi chú người kiểm
     GHI_CHU_NHAP_DON (review.update_review): Bước 5 xuất luôn, trang Rà soát hiện dòng đã kiểm, không bắt rà lại;
-  - hẹn ghi sổ theo dõi ở nền (so_nen.bo().hen — như trang Rà soát sau mỗi lần lưu).
+  - hẹn ghi sổ theo dõi ở nền (so_nen.scheduler().schedule — như trang Rà soát sau mỗi lần lưu).
 Mọi lỗi ở đây ném LoiGhiPhien (câu tiếng Việt): PDF đã nằm trong bieu_mau_da_ky nên Bước 4 ddk vẫn OCR được hồ sơ sau.
 Chỉ chế độ máy (như Bước 4 ddk).
 """
@@ -130,7 +130,7 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
         files = {'GCN': [entry.ten_file for entry in documents['GCN']], 'GT': [entry.ten_file for entry in documents['GT']], '_gt_pages': 0}
         from core import go_phien
         record, rows = dung_ho_so(code, form_kind, data, id_card, commune_code, files, tracker_path=locality.get('THEO_DOI_PATH'),
-                                 first_id=go_phien.so_dong_lon_nhat(code, batch) + 1)
+                                 first_id=go_phien.largest_row_number(code, batch) + 1)
         record['documents'] = [{'file': entry.ten_file, 'loai': entry.loai, 'sha256': entry.sha256, 'ghi_chu_ten': entry.ghi_chu_ten, 'pages': []}
                               for kind in ('GCN', 'GT') for entry in documents[kind]]
         step4 = paths.load_script('4_ocr_processor')
@@ -174,7 +174,7 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
     except (OSError, ValueError, KeyError, review.BangDaDoi) as error:
         raise LoiGhiPhien(str(error)) from error
     if schedule_tracker:
-        so_nen.bo().hen(session, batch['RA_SOAT'])
+        so_nen.scheduler().schedule(session, batch['RA_SOAT'])
     root = locality.get('DIA_BAN_DIR')
     return {'phien': session, 'so_dong': len(rows), 'ra_soat': batch['RA_SOAT'].name,
             'json': str(json_path.relative_to(root)).replace('\\', '/') if root else str(json_path)}
@@ -233,7 +233,7 @@ def bo_sung_gt(code, hamlet, locality, id_card, schedule_tracker=True):
     except (OSError, ValueError, KeyError, review.BangDaDoi) as error:
         raise LoiGhiPhien(str(error)) from error
     if schedule_tracker:
-        so_nen.bo().hen(session, batch['RA_SOAT'])
+        so_nen.scheduler().schedule(session, batch['RA_SOAT'])
     return {'phien': session, 'so_dong': len(rows), 'json': True}
 
 

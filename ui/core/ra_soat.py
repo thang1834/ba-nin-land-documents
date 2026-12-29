@@ -14,7 +14,7 @@ from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
 import loi_rust
 from ocr import review, validate
 
-# Bảng phím tắt của nút ? (Hướng dẫn và phím tắt). Cách làm (trước 13/11/2026 ở đây) đã sang Hỏi đáp, nhóm huong_dan.NHOM_RA_SOAT —
+# Bảng phím tắt của nút ? (Hướng dẫn và phím tắt). Cách làm (trước 13/11/2026 ở đây) đã sang Hỏi đáp, nhóm huong_dan.REVIEW_GROUP —
 # bản chỉ Rà soát (không có trang Hỏi đáp) thì máy chủ ghép nhóm đó vào trước bảng này (ui/api/routers/ra_soat_ocr.py).
 HUONG_DAN_NGAN = '''| Phím (ngoài ảnh) | |
 |---|---|
@@ -492,7 +492,7 @@ def gia_tri_form(form, original_row, is_application_row, commune_code=None):
 
 
 # ---------- vị trí ô trên ảnh trang (08/11/2026) ----------
-# OCR bằng LLM không trả tọa độ; ho_so/<mã>.json chỉ ghi file + trang đã đọc mỗi ô (_fields_src → images.ho_so_nguon_o). Vị trí dọc
+# OCR bằng LLM không trả tọa độ; ho_so/<mã>.json chỉ ghi file + trang đã đọc mỗi ô (_fields_src → images.record_field_sources). Vị trí dọc
 # ƯỚC LƯỢNG theo thứ tự dòng trong văn bản OCR của trang (model chép từ trên xuống: dòng thứ i trong n dòng ≈ i/n chiều cao trang;
 # trang GCN chỉnh theo bố cục — _y_uoc_luong) nên khung ảnh phóng vào một dải gần đúng, không phải ô chính xác. Dòng chọn = dòng có giá trị ô (điểm 2) + từ khóa của cột (điểm 1);
 # trang ưu tiên: trang đã đọc ô (_fields_src), rồi GCN trước GT (K giới tính: GT trước — GCN không ghi).
@@ -567,7 +567,7 @@ def khop_gia_tri(column, value, folded_line):
 @loi_rust.chon('vi_tri_o')
 def vi_tri_o(row, pages, source_pages=None, boxes=None):
     """Vị trí của mỗi ô dữ liệu trên ảnh trang. pages: [(k 'file#trang', kind 'gcn'|'gt', text OCR)] theo thứ tự khung ảnh;
-    source_pages: {cột: k} trang đã đọc ô (images.ho_so_nguon_o của dòng); boxes: {cột: {'k', 'bbox'}} hộp thật 0–1 (images.ho_so_khung_o —
+    source_pages: {cột: k} trang đã đọc ô (images.record_field_sources của dòng); boxes: {cột: {'k', 'bbox'}} hộp thật 0–1 (images.record_field_boxes —
     RapidOCR, 08/11/2026). → {cột: {'k': k, 'y': 0–1 (tâm dải), 'dong': dòng văn bản}} ước lượng theo văn bản; ô có hộp thật thêm
     'bbox' (k, y theo hộp; 'dong' chỉ giữ khi cùng trang — khung ảnh vẽ khung đỏ thay dải vàng); không tìm được dòng mà biết trang →
     chỉ {'k'}; ô trống và không biết trang → bỏ."""

@@ -163,6 +163,19 @@ def test_trang_dau_co_nut_tai_ca_hai_ban_dang_phat(may_khach, kho_apk):
     assert may_khach.head('/').status_code == 200
 
 
+def test_trang_dau_tieng_anh_theo_lang_va_accept_language(may_khach):
+    """#1046 đợt 149: ?lang=en và Accept-Language English trước tiếng Việt → trang đầu English; mặc định tiếng Việt nguyên văn."""
+    r = may_khach.get('/', params={'lang': 'en'})
+    assert '<html lang="en">' in r.text and 'Land records' in r.text and r.text.count('Not released yet') == 2
+    assert 'Download Windows app' in r.text and 'Chưa phát hành' not in r.text and '$' not in r.text
+    r = may_khach.get('/', headers={'Accept-Language': 'en-US,en;q=0.9,vi;q=0.8'})
+    assert 'Land records' in r.text
+    r = may_khach.get('/', headers={'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8'})
+    assert 'Hồ sơ đất đai' in r.text and 'Chưa phát hành' in r.text
+    r = may_khach.get('/', params={'lang': 'fr'})
+    assert 'Hồ sơ đất đai' in r.text
+
+
 def test_phat_hanh_android_doc_so_ban_va_tao_ban_json(tmp_path):
     assert so_ban(phat_hanh_android.so_ban())                            # build.gradle.kts của app Android ghi versionName đọc được
     apk = tmp_path / APK

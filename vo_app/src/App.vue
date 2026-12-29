@@ -6,6 +6,7 @@
 import { onMounted } from 'vue'
 import { MAY_CHU_MAC_DINH, taoVo } from './dung-vo'
 import { docYeuCau } from './tauri'
+import { chu, doiNgonNgu, ngonNgu } from './ngon-ngu'
 
 const vo = taoVo()
 const { tt } = vo
@@ -21,7 +22,11 @@ onMounted(async () => {
 <template>
   <UApp>
     <main class="mx-auto flex min-h-full max-w-md flex-col justify-center gap-5 p-6">
-      <h1 class="text-center text-xl font-semibold">Bá Nin Land Documents</h1>
+      <div class="flex items-center justify-between">
+        <span class="w-14" />
+        <h1 class="text-center text-xl font-semibold">Bá Nin Land Documents</h1>
+        <UButton variant="outline" color="neutral" size="sm" class="w-14" :aria-label="chu('vo.doi_ngon_ngu', { ngon_ngu: ngonNgu === 'vi' ? 'English' : 'Tiếng Việt' })" @click="doiNgonNgu">{{ ngonNgu === 'vi' ? 'EN' : 'VI' }}</UButton>
+      </div>
 
       <!-- Đang mở / đang vào: chỉ dòng chờ -->
       <div v-if="tt.man === 'dang_mo' || tt.man === 'da_vao'" class="flex justify-center text-muted" data-thu="dang-mo">
@@ -31,16 +36,16 @@ onMounted(async () => {
       <!-- Đăng nhập -->
       <UCard v-else-if="tt.man === 'dang_nhap'" data-thu="man-dang-nhap">
         <div class="flex flex-col gap-3">
-          <p class="text-sm text-muted">Đăng nhập bằng Gmail đã được quản trị cho phép.</p>
-          <p v-if="tt.dangDangNhap" class="text-sm text-muted">Làm tiếp ở trình duyệt vừa mở: chọn Gmail của bạn. Xong thì quay lại đây.</p>
+          <p class="text-sm text-muted">{{ chu('vo.dang_nhap_mo_ta') }}</p>
+          <p v-if="tt.dangDangNhap" class="text-sm text-muted">{{ chu('vo.dang_nhap_tiep') }}</p>
           <UAlert v-if="tt.loiTaiKhoan" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loiTaiKhoan" />
           <div class="flex gap-2">
-            <UButton icon="lucide:log-in" :loading="tt.dangDangNhap" @click="vo.dangNhap">Đăng nhập bằng Gmail</UButton>
-            <UButton v-if="tt.dangDangNhap" color="neutral" variant="outline" @click="vo.huyDangNhap">Hủy</UButton>
+            <UButton icon="lucide:log-in" :loading="tt.dangDangNhap" @click="vo.dangNhap">{{ chu('vo.dang_nhap_gmail') }}</UButton>
+            <UButton v-if="tt.dangDangNhap" color="neutral" variant="outline" @click="vo.huyDangNhap">{{ chu('vo.huy') }}</UButton>
           </div>
           <div v-if="tt.mayChu !== MAY_CHU_MAC_DINH" class="flex items-center justify-between text-sm text-muted" data-thu="may-chu-khac">
-            <span class="truncate">Máy chủ: {{ tt.mayChu }}</span>
-            <UButton variant="link" color="neutral" size="sm" @click="vo.veMayChuMacDinh">Về máy chủ mặc định</UButton>
+            <span class="truncate">{{ chu('vo.may_chu', { may_chu: tt.mayChu }) }}</span>
+            <UButton variant="link" color="neutral" size="sm" @click="vo.veMayChuMacDinh">{{ chu('vo.ve_may_chu_mac_dinh') }}</UButton>
           </div>
         </div>
       </UCard>
@@ -50,12 +55,12 @@ onMounted(async () => {
         <div class="flex flex-col gap-3 text-sm">
           <div v-if="tt.dangCapNhat" class="flex items-center gap-2 text-muted">
             <UIcon name="lucide:loader-circle" class="size-5 animate-spin" />
-            <span>{{ tt.tienDo || 'Đang cập nhật…' }}</span>
+            <span>{{ tt.tienDo || chu('vo.dang_cap_nhat') }}</span>
           </div>
           <UAlert v-if="tt.loiCapNhat" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loiCapNhat" />
           <div v-if="!tt.dangCapNhat" class="flex gap-2">
-            <UButton icon="lucide:refresh-cw" @click="vo.capNhat">Thử lại</UButton>
-            <UButton color="neutral" variant="outline" @click="vo.vao">Vào bản web</UButton>
+            <UButton icon="lucide:refresh-cw" @click="vo.capNhat">{{ chu('vo.thu_lai') }}</UButton>
+            <UButton color="neutral" variant="outline" @click="vo.vao">{{ chu('vo.vao_ban_web') }}</UButton>
           </div>
         </div>
       </UCard>
@@ -63,15 +68,15 @@ onMounted(async () => {
       <!-- Lỗi khác (không mở được bản web, địa chỉ máy chủ sai…) -->
       <UCard v-else data-thu="man-loi">
         <div class="flex flex-col gap-3">
-          <UAlert color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loi || 'Có lỗi không lường trước — thử lại.'" />
+          <UAlert color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loi || chu('vo.loi_khong_luong_truoc')" />
           <div class="flex gap-2">
-            <UButton icon="lucide:refresh-cw" @click="vo.vao">Thử lại</UButton>
-            <UButton color="neutral" variant="outline" @click="vo.dangXuat">Đăng xuất</UButton>
+            <UButton icon="lucide:refresh-cw" @click="vo.vao">{{ chu('vo.thu_lai') }}</UButton>
+            <UButton color="neutral" variant="outline" @click="vo.dangXuat">{{ chu('vo.dang_xuat') }}</UButton>
           </div>
         </div>
       </UCard>
 
-      <p v-if="tt.banNay" class="text-center text-xs text-muted" data-thu="ban-nay">App bản {{ tt.banNay }}</p>
+      <p v-if="tt.banNay" class="text-center text-xs text-muted" data-thu="ban-nay">{{ chu('vo.app_ban', { ban: tt.banNay }) }}</p>
     </main>
   </UApp>
 </template>

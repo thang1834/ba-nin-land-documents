@@ -11,7 +11,7 @@ cách Bước 4 xử lý hồ sơ OCR lại vào cùng phiên (4_ocr_processor.o
   - hẹn ghi sổ theo dõi ở nền (so_nen) như trang Rà soát sau mỗi lần lưu.
 
 Trong một phiên, bảng rà soát ghi TRƯỚC (đang mở trong Excel → PermissionError, chưa dời gì ở phiên đó). Bên gọi dời thư mục nguồn của
-hồ sơ (ho_so_quet / bieu_mau_da_ky) trước khi gọi go_ho_so và trả về chỗ cũ nếu go_ho_so hỏng — file đang mở ở đâu thì cũng "chưa đổi
+hồ sơ (ho_so_quet / bieu_mau_da_ky) trước khi gọi remove_record_from_sessions và trả về chỗ cũ nếu remove_record_from_sessions hỏng — file đang mở ở đâu thì cũng "chưa đổi
 gì". Chỉ chế độ máy; bên gọi giữ khóa và kiểm không có việc đang chạy (Bước 4 / 5 đang ghi cùng phiên).
 """
 
@@ -33,15 +33,15 @@ def _ids_of(ids, code):
     return [row_id for row_id in ids if '#' in str(row_id) and _code_key(str(row_id).rsplit('#', 1)[0]) == key]
 
 
-def cac_bang(batch):
+def review_tables(batch):
     return paths.config.cac_bang_ra_soat(batch['DOT'])
 
 
-def so_dong_lon_nhat(code, batch):
+def largest_row_number(code, batch):
     """Số n lớn nhất của ID dòng máy đọc '<Mã>#n' đã dùng trong các bảng rà soát của phiên (0 khi chưa có) — hồ sơ ghi lại vào cùng phiên
     đánh số tiếp, không trùng dòng cũ đã Loại bỏ (như id_dau của Bước 4)."""
     largest = 0
-    for table in cac_bang(batch):
+    for table in review_tables(batch):
         for row_id in _ids_of(review.cac_id_review(table), code):
             suffix = str(row_id).rsplit('#', 1)[-1]
             if suffix.isdigit():
@@ -49,7 +49,7 @@ def so_dong_lon_nhat(code, batch):
     return largest
 
 
-def phien_co(code, locality, extra_sessions=(), check_tables=True):
+def sessions_with_record(code, locality, extra_sessions=(), check_tables=True):
     """Phiên của địa bàn đang có kết quả của hồ sơ: có JSON (config.ho_so_da_ocr) → {'phien': tên thư mục ho_so/<Mã>/}; extra_sessions (phiên
     của thôn — hồ sơ lỗi khi OCR chưa có JSON nhưng đã có thư mục / dòng chờ) thêm vào khi có thư mục hoặc dòng của mã. check_tables=False
     (khung chi tiết trang Tiếp nhận — chỉ để hiện "Đã OCR ở phiên …"): không mở bảng rà soát, chỉ xét JSON / thư mục."""
@@ -63,7 +63,7 @@ def phien_co(code, locality, extra_sessions=(), check_tables=True):
         except ValueError:
             continue
         result_dir = ingest.thu_muc_ho_so_ket_qua(batch['DOT'], code)
-        if result_dir.is_dir() or (check_tables and any(_ids_of(review.cac_id_review(table), code) for table in cac_bang(batch))):
+        if result_dir.is_dir() or (check_tables and any(_ids_of(review.cac_id_review(table), code) for table in review_tables(batch))):
             found[session] = result_dir.name if result_dir.is_dir() else ''
     return found
 
@@ -78,17 +78,17 @@ def _old_dir(batch_path):
     return Path(batch_path) / name
 
 
-def go_ho_so(code, locality, note, extra_sessions=(), schedule_tracker=True):
+def remove_record_from_sessions(code, locality, note, extra_sessions=(), schedule_tracker=True):
     """Gỡ hồ sơ `code` khỏi mọi phiên đang có kết quả của nó (+ extra_sessions nếu có thư mục / dòng) → [{'phien', 'so_dong' (dòng vừa đặt
     Loại bỏ), 'cu' (thư mục _cu_… đã dời vào, '' khi không có thư mục kết quả)}]. PermissionError khi bảng rà soát đang mở trong Excel
     (chưa đổi gì ở phiên đó), OSError khi không dời được thư mục kết quả."""
     config = paths.config
     step4 = paths.load_script('4_ocr_processor')
     removed = []
-    for session, folder in phien_co(code, locality, extra_sessions).items():
+    for session, folder in sessions_with_record(code, locality, extra_sessions).items():
         batch = config.thu_muc_dot(session, dot_dir=locality['DOT_DIR'])
         removed_rows = 0
-        for table in cac_bang(batch):
+        for table in review_tables(batch):
             owned = set(_ids_of(review.cac_id_review(table), code))
             if not owned:
                 continue
@@ -124,6 +124,6 @@ def go_ho_so(code, locality, note, extra_sessions=(), schedule_tracker=True):
                 step4.ghi_json(batch['TONG_KET'], summary)
             step4.ghi_json(batch['MANIFEST'], manifest)
         if schedule_tracker and batch['RA_SOAT'].exists():
-            so_nen.bo().hen(session, batch['RA_SOAT'])
+            so_nen.scheduler().schedule(session, batch['RA_SOAT'])
         removed.append({'phien': session, 'so_dong': removed_rows, 'cu': old_name})
     return removed

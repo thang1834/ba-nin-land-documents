@@ -1,1 +1,0 @@
-- Bảo mật #1029 (28/12/2026): thân lỗi lớp ngoài Python (`413 qua_lon`/`429`/`503` ở `bao_mat._send_json`) đổi sang JSON gọn `separators=(',', ':')` trùng từng byte bản Rust; ca parity `moc_qua_lon` 65 MB nay mong cửa Rust tự trả 413 theo trần tuyến thường 64 MB của #1704 thay vì chuyển sang Python (gốc đỏ Kiểm đầy đủ #800 của #1703).

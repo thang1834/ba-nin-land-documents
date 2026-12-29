@@ -79,7 +79,8 @@ def test_truy_van_cham_trung_ban_python(may):
 
 def test_hang_so_chep_tay_khop_ban_python():
     """Số / câu của nhóm D viết thẳng theo Python: viec_ton (3 ngày tồn, 5 việc của tôi, máy thợ nghe trong 10 phút),
-    truy-van-cham (giới hạn 1–50, tối đa 200 ký tự, câu chưa cài / chưa nạp), bo/file (tối đa 8 tờ, 200 ký tự lỗi)."""
+    truy-van-cham (giới hạn 1–50, tối đa 200 ký tự, câu chưa cài / chưa nạp), bo/file (tối đa 8 tờ, lỗi không cắt
+    200 ký tự từ i18n122 để câu lỗi .dgn dài không cụt khiến UI không khớp mẫu dịch)."""
     from trung_tam import viec_ton
     from trung_tam import quan_tri_ban_do as QB
     from trung_tam.routers import so_do as SD
@@ -97,5 +98,5 @@ def test_hang_so_chep_tay_khop_ban_python():
     assert f'"{SD.CAU_CHUA_CAI}"' in sd and f'"{SD.CAU_CHUA_NAP}"' in sd
     assert '"42P01"' in sd and '"55000"' in sd
     assert 'gon.chars().count() <= 200' in sd  # MAX_SQL_LENGTH của quan_sat.rut_gon
-    assert "f.to.len() <= 8" in qt and '.chars().take(200)' in qt
+    assert "f.to.len() <= 8" in qt and 'let loi: String = f.loi.join("; ");' in qt
     assert QB._kb and SD.SQL_PG_STAT

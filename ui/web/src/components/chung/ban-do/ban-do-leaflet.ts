@@ -18,7 +18,7 @@ import {
 } from '../../../mau-du-lieu'
 import { chuTrenMau } from '../mau-chip'
 import { chu, type KhoaChu } from '../../../ngon-ngu'
-import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './nhan-trang-thai'
+import { nhanInLai, nhanTrangThaiDon, nhanKhacBo, nhanTrangThaiThua } from '../nhan-trang-thai'
 import { watch } from 'vue'
 import { TRE_CAP_NHAT_BAN_DO_MS, TRE_HIEN_DANG_NAP_MS, TRE_QUET_BAN_DO_MS, TRE_TIM_TEN_MS } from '../../../thoi-gian'
 import { TI_LE_DIEM_ANH_TOI_DA, VUOT_SO_SANH_TOI_DA, VUOT_SO_SANH_TOI_THIEU } from '../../../kich-thuoc'
@@ -296,9 +296,9 @@ export function moTa(p: ThuocTinh, tenBo: string, bo: DuLieuTo['bo'], xuDong = '
     + '<br>' + esc(p.chu || chu('bdo.chua_co_chu')) + '<br>' + esc(p.loai_dat || '') + ' ' + esc(p.dien_tich || p.dien_tich_tinh || '') + ' m²'
     + (xuDong ? '<br>' + chu('bdo.xu_dong_ten', { ten: esc(xuDong) }) : '')
     + (p.trang_thai_don ? '<br>' + chu('bdo.don_trang_thai', { trang_thai: esc(nhanTrangThaiDon(p.trang_thai_don)) }) + (p.in_lai ? ' · ' + esc(nhanInLai(p.in_lai)) : '') : '')
-    + (tenBo ? (p.doi_ung ? (p.khac ? '<br>' + chu('bdo.khac_bo', { bo: esc(bo.chinh.ten), khac: esc(p.khac) }) : '<br>' + chu('bdo.giong_bo', { bo: esc(bo.chinh.ten) })) : '<br>' + chu('bdo.khong_co_o_bo', { bo: esc(bo.chinh.ten) }))
+    + (tenBo ? (p.doi_ung ? (p.khac ? '<br>' + chu('bdo.khac_bo', { bo: esc(bo.chinh.ten), khac: esc(nhanKhacBo(p.khac)) }) : '<br>' + chu('bdo.giong_bo', { bo: esc(bo.chinh.ten) })) : '<br>' + chu('bdo.khong_co_o_bo', { bo: esc(bo.chinh.ten) }))
       : ' · ' + esc(nhanTrangThaiThua(p.trang_thai)) + (p.tdp ? ' · TDP ' + esc(p.tdp) : '') + (p.da_cap_nhat ? ' · ' + chu('bdo.da_cap_nhat', { luc: esc(p.cap_nhat_luc) }) : '')
-        + (bo.phu ? (p.doi_ung ? (p.khac ? '<br>' + chu('bdo.khac_bo', { bo: esc(bo.phu.ten), khac: esc(p.khac) }) : '') : '<br>' + chu('bdo.khong_co_o_bo', { bo: esc(bo.phu.ten) })) : ''))
+        + (bo.phu ? (p.doi_ung ? (p.khac ? '<br>' + chu('bdo.khac_bo', { bo: esc(bo.phu.ten), khac: esc(nhanKhacBo(p.khac)) }) : '') : '<br>' + chu('bdo.khong_co_o_bo', { bo: esc(bo.phu.ten) })) : ''))
 }
 
 function khac(p: ThuocTinh) { return p.doi_ung === null || p.doi_ung === undefined || !!p.khac }   // không có ở bộ kia, hoặc có mà khác

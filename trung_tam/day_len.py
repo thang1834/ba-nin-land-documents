@@ -247,7 +247,7 @@ def day_ho_so(gui, phien_ocr_id, dot, nhan, thu, bo_qua_tep=False, chi_ma=None, 
         for f in ([] if bo_qua_tep else cac_pdf):
             sha256, _ = bam_file(f)
             bam_cua[sha256] = f
-            tep.append({'ten': f.name, 'sha256': sha256, 'so_trang': images.so_trang(f)})
+            tep.append({'ten': f.name, 'sha256': sha256, 'so_trang': images.page_count(f)})
         lo.append({'ma': ma_hs, 'ket_qua': review.sach_sau(ket_qua), 'tep': tep})
     da_tai, byte_tai, loi_tep = tai_tep_thieu(gui, bam_cua, nhan, thu)
     if loi_tep:
@@ -479,7 +479,7 @@ def don_may(dd):
     dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (như In cả ngày trên máy) + chu_ky.png / truoc.jpg / sau.jpg của bản ghi; đơn đã xóa không gửi tệp.
     don.json hỏng bỏ qua."""
     cfg = SS.loi()[0]                                 # nạp scripts/ + ui/ vào sys.path
-    from core import ky_bu as KB
+    from core import ky_bu as late_signature
     from core import so_don as SD
     from ocr import ingest
     goc = Path(dd['NHAP_DON_DIR'])
@@ -509,7 +509,7 @@ def don_may(dd):
                         tep[loai] = bam_file(f)[0]
                         bam[tep[loai]] = f
             ky_bu = [s.get('luc') for s in r.get('su_kien') or [] if s.get('loai') == 'ky_bu' and s.get('luc')]
-            form = {'than': {'mau': r.get('mau') or '', 'du_lieu': r.get('du_lieu') or {}}, 'ngay_don': KB.ngay_don(r).isoformat()}
+            form = {'than': {'mau': r.get('mau') or '', 'du_lieu': r.get('du_lieu') or {}}, 'ngay_don': late_signature.form_date(r).isoformat()}
             if isinstance(r.get('form'), dict):
                 form['o_nhap'] = r['form']
             # đơn nhập từ máy khác (khóa nguon_nhap — "đơn dựng ở máy khác", 12/11/2026): giờ lưu là giờ đặt sẵn, không phải giờ thật
@@ -913,9 +913,9 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
         elif kq:
             in_ra(f'✓ danh sách đã làm ({dl.ten}): {kq["so_dong"]} dòng')
 
-    so_bg = ban_giao.duong_dan(dd)
+    so_bg = ban_giao.ledger_path(dd)
     if so_bg.is_file():
-        kq = thu('sổ bàn giao', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-giao', json={'dong': ban_giao.doc(so_bg), 'ghi_de': ghi_de}))
+        kq = thu('sổ bàn giao', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-giao', json={'dong': ban_giao.read_entries(so_bg), 'ghi_de': ghi_de}))
         if kq:
             in_ra(f'✓ sổ bàn giao: {kq["so_dong"]} dòng')
 

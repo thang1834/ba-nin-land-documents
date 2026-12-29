@@ -59,7 +59,7 @@ def khoa_thua(form_kind, data):
 
 
 def so_dong_lon_nhat(session, ocr_session, code_key):
-    """Số n lớn nhất của ID dòng '<Mã>#n' của mã (khóa config.khoa_ma_ho_so) trong mọi bảng của phiên — như go_phien.so_dong_lon_nhat."""
+    """Số n lớn nhất của ID dòng '<Mã>#n' của mã (khóa config.khoa_ma_ho_so) trong mọi bảng của phiên — như go_phien.largest_row_number."""
     config = INTAKE.loi()[0]
     largest = 0
     for row_id, code in session.execute(select(MODELS.RaSoatDong.ma_dong, MODELS.RaSoatDong.ma_ho_so).where(MODELS.RaSoatDong.phien_ocr_id == ocr_session.id)):
@@ -152,7 +152,7 @@ def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_
         for entry in docs['GCN'] + docs['GT']:
             file_path = record_dir / entry.duong_dan
             sha256, size, _ = store.nhap(file_path)
-            record_files.append((entry.ten_file, sha256, size, images.so_trang(file_path)))
+            record_files.append((entry.ten_file, sha256, size, images.page_count(file_path)))
         record_counts = {'them': 0, 'sua': 0, 'khong_doi': 0}
         record_counts[RECORDS.ap_ho_so(session, ocr_session, None, code, result, record_files)] += 1
         # manifest + tổng kết gộp như Bước 4 [3] (core/don_phien.ghi_phien)

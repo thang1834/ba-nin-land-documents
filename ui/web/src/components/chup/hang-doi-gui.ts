@@ -5,13 +5,14 @@
 //   máy chủ khóa hồ sơ rồi tìm trang cùng op trước khi làm gì (trung_tam/tiep_nhan.py nhan_trang) → không thêm trang trùng.
 // - Lỗi tạm (mất mạng 0, 408, 429, 502 / 503 / 504) → giữ, nơi gọi hẹn gửi lại (CHO_GUI_MS, theo Retry-After). 401 → dừng, giữ (người
 //   đó quét mã mới thì gửi tiếp). Lỗi khác (hồ sơ đã hủy, ảnh hỏng, không có quyền…) → ảnh đó dừng với câu lỗi, các ảnh sau của CÙNG hồ
-//   sơ chờ sau nó (giữ thứ tự trang) tới khi người dùng Thử lại / Bỏ; hồ sơ khác vẫn gửi.
+//   sơ chờ sau nó (giữ thứ tự trang) tới khi người dùng Thử lại / Bỏ; hồ sơ khác vẫn gửi. Câu lỗi lưu kèm mã/trạng
+//   thái/câu gốc (cauLoiCho) để đổi ngôn ngữ sau đó vẫn hiện đúng bản dịch (#1046 đợt 139).
 // - Quyền riêng tư (ảnh GCN / CCCD là dữ liệu cá nhân): chỉ đọc / gửi ảnh của người đang đăng nhập; ảnh của người khác bị xóa ngay khi
 //   có người khác đăng nhập (api/web.ts datPhienWeb) hay khi mở mục Hồ sơ; Đăng xuất xóa hết (TaiKhoanWeb.vue); quá HAN_CHO_MS thì bỏ.
 //   Không ghi tên tệp gốc, không ghi log.
 // - IndexedDB không dùng được (chế độ riêng tư, hết chỗ) → lùi về bộ nhớ của trang (`ben` false: ảnh chưa gửi mất khi đóng trang).
 import { LoiApi } from '../../api/client'
-import { chu } from '../../ngon-ngu'
+import { cauLoiMayChu, chu } from '../../ngon-ngu'
 
 /** Ảnh chờ quá chừng này (tính từ lúc chụp) thì bỏ, không gửi nữa. */
 export const HAN_CHO_MS = 24 * 3600 * 1000
@@ -34,9 +35,21 @@ export interface MucCho {
   thay: number | null
   anh: Blob
   tao: number                // lúc chụp (ms)
-  loi?: string               // lỗi không tự gửi lại: dừng, chờ Thử lại / Bỏ
+  loi?: string               // lỗi không tự gửi lại: dừng, chờ Thử lại / Bỏ (câu lúc lỗi xảy ra)
+  // Mã/trạng thái/câu gốc của lỗi đó (#1046 đợt 139): hiện lại theo ngôn ngữ đang chọn bằng cauLoiCho, đổi ngôn ngữ
+  // sau khi lỗi đã lưu (kể cả qua tải lại trang) vẫn đúng bản dịch. Bản ghi cũ không có ba trường này → hiện `loi`.
+  // loiMa '' = lỗi phía trình duyệt (không phải LoiApi) → câu chup.khong_gui_duoc_anh theo ngôn ngữ.
+  loiMa?: string
+  loiStatus?: number
+  loiGoc?: string
 }
-export type MucChoMoi = Omit<MucCho, 'id' | 'loi'>
+/** Câu lỗi dừng của một ảnh chờ theo ngôn ngữ đang chọn ('' = không có lỗi). */
+export function cauLoiCho(m: Pick<MucCho, 'loi' | 'loiMa' | 'loiStatus' | 'loiGoc'>): string {
+  if (!m.loi) return ''
+  if (m.loiMa === undefined) return m.loi
+  return m.loiMa ? cauLoiMayChu(m.loiMa, m.loiStatus ?? 0, m.loiGoc ?? m.loi) : chu('chup.khong_gui_duoc_anh')
+}
+export type MucChoMoi = Omit<MucCho, 'id' | 'loi' | 'loiMa' | 'loiStatus' | 'loiGoc'>
 
 export interface KhoCho {
   /** Ảnh mới thêm có sống qua lần tải lại trang không. */
@@ -45,8 +58,8 @@ export interface KhoCho {
   /** Mọi ảnh chờ, theo id tăng dần. */
   tatCa(): Promise<MucCho[]>
   xoa(id: number): Promise<void>
-  /** Đặt / bỏ (undefined) lỗi dừng của một ảnh. */
-  datLoi(id: number, loi: string | undefined): Promise<void>
+  /** Đặt / bỏ (undefined) lỗi dừng của một ảnh; `chiTiet` = mã/trạng thái/câu gốc để hiện lại theo ngôn ngữ (cauLoiCho). */
+  datLoi(id: number, loi: string | undefined, chiTiet?: { ma: string; status: number; goc: string }): Promise<void>
 }
 
 // ------------------------------------------------------------------------------------------------ kho trong bộ nhớ
@@ -57,9 +70,9 @@ export function khoBoNho(): KhoCho {
     async them(m) { ds.set(m.id, { ...m }) },
     async tatCa() { return [...ds.values()].sort((a, b) => a.id - b.id) },
     async xoa(id) { ds.delete(id) },
-    async datLoi(id, loi) {
+    async datLoi(id, loi, chiTiet) {
       const m = ds.get(id)
-      if (m) ds.set(id, { ...m, loi })
+      if (m) ds.set(id, { ...m, loi, loiMa: chiTiet?.ma, loiStatus: chiTiet?.status, loiGoc: chiTiet?.goc })
     },
   }
 }
@@ -103,9 +116,9 @@ function khoIdb(db: IDBDatabase): KhoCho {
       return ds.map(ra).sort((a, b) => a.id - b.id)
     },
     async xoa(id) { await giaoDich(db, 'readwrite', b => b.delete(id)) },
-    async datLoi(id, loi) {
+    async datLoi(id, loi, chiTiet) {
       const cu = await giaoDich(db, 'readonly', b => b.get(id) as IDBRequest<BanGhi | undefined>)
-      if (cu) await giaoDich(db, 'readwrite', b => b.put({ ...cu, loi }))
+      if (cu) await giaoDich(db, 'readwrite', b => b.put({ ...cu, loi, loiMa: chiTiet?.ma, loiStatus: chiTiet?.status, loiGoc: chiTiet?.goc }))
     },
   }
 }
@@ -133,9 +146,9 @@ function khoGhep(ben: KhoCho | null): KhoCho {
       await ben?.xoa(id).catch(() => {})
       await nho.xoa(id)
     },
-    async datLoi(id, loi) {
-      await ben?.datLoi(id, loi).catch(() => {})
-      await nho.datLoi(id, loi)
+    async datLoi(id, loi, chiTiet) {
+      await ben?.datLoi(id, loi, chiTiet).catch(() => {})
+      await nho.datLoi(id, loi, chiTiet)
     },
   }
 }
@@ -253,7 +266,7 @@ export async function guiHangDoi(kho: KhoCho, nguoi: string, gui: (m: MucCho) =>
       }
       const loi = e instanceof LoiApi ? e.loi : chu('chup.khong_gui_duoc_anh')
       xong.add(m.id)
-      await kho.datLoi(m.id, loi)
+      await kho.datLoi(m.id, loi, e instanceof LoiApi ? { ma: e.ma, status: e.status, goc: e.loiGoc } : { ma: '', status: 0, goc: '' })
       kq.dung.push({ m, loi })
       continue
     }

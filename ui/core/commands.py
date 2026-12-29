@@ -60,7 +60,7 @@ def job_flow_stage(status):
     argv = [str(arg) for arg in ((status or {}).get('argv') or [])]
     if not argv:
         return None
-    stage = tien_trinh.SCRIPT_BUOC.get(Path(argv[0]).stem)
+    stage = tien_trinh.SCRIPT_STAGES.get(Path(argv[0]).stem)
     if stage is None:
         return None
     if stage == 0:
@@ -89,7 +89,7 @@ def job_on_session(status, session_code):
     argv = [str(arg) for arg in status.get('argv') or []]
     if session_code in (config.nfc(arg) for arg in argv):
         return True
-    if not argv or tien_trinh.SCRIPT_BUOC.get(Path(argv[0]).stem) != 4:
+    if not argv or tien_trinh.SCRIPT_STAGES.get(Path(argv[0]).stem) != 4:
         return False
     unit = next((argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == '--don-vi'), None)
     if not unit:

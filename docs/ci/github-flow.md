@@ -26,6 +26,30 @@ qua Pull Request). Kho này áp dụng như sau:
 6. **Kiểm tổng** (`kiem.yml`) và **deploy** vẫn chạy tay theo chốt của Walter —
    không tự động. Dọn branch đã gộp cũng hỏi trước.
 
+## Trạng thái Project
+
+Walter chốt 16:22 29/12/2026: luồng việc To do → Working → In review →
+Merge ánh xạ vào trạng thái Project #8 hiện có như sau:
+
+| Luồng Walter | Trạng thái Project #8 | Ý nghĩa |
+|---|---|---|
+| **To do** | `Backlog` → `Ready` | Chưa làm (`Backlog`); đã đủ điều kiện giao việc (`Ready`) |
+| **Working** | `In progress` | Đang làm trong clone/branch, chưa mở PR hoặc PR còn đang sửa |
+| **In review** | `Waiting CI` | PR đã mở, đang chờ Kiểm nhanh / giải conflict / sửa đỏ |
+| **Merge** | (hành động gộp) → `Done` hoặc `Waiting deploy` | PR xanh + clean + chứa main mới nhất thì gộp; gộp xong PR sang `Done`; issue còn chờ deploy/nghiệm thu thì `Waiting deploy`, xong mới `Done` |
+
+Ngoài luồng chính: `Needs decision` — chờ Walter chốt, không tự chuyển
+sang Working khi chưa có quyết định.
+
+Quy tắc đồng bộ:
+
+- Mở issue: `Backlog` (hoặc `Ready` nếu giao ngay, `Needs decision` nếu chờ chốt).
+- Bắt đầu làm/giao clone: `In progress`.
+- Mở PR: PR `Waiting CI`, issue cha giữ `In progress` tới khi gộp.
+- PR đỏ/conflict: vẫn `Waiting CI` kèm comment cụ thể; sửa xong chờ CI lại.
+- PR xanh clean: gộp tuần tự, comment gộp đầy đủ, PR → `Done`.
+- Issue chỉ đóng/`Done` khi đủ tiêu chí; còn chờ deploy thì `Waiting deploy`.
+
 ## Quy ước kèm theo
 
 - Commit nhỏ, thông điệp tiếng Việt nói rõ việc; PR một chủ đề, không trộn việc.

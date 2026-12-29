@@ -115,12 +115,12 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
             so(m, 'ke_hoach_ghi', ss, chon, rows)
             # văn bản OCR của trang: vị trí ô, bảng Văn bản
             for ma in list(cung)[:400]:
-                jp = images.ho_so_json(d, ma)
+                jp = images.record_json(d, ma)
                 if not Path(jp).is_file():
                     continue
-                trang_doc = images.ho_so_pages(jp)
+                trang_doc = images.record_pages(jp)
                 trang = [(f'{f}#{p}', 'gt' if '- GT' in f else 'gcn', v['text']) for (f, p), v in trang_doc.items()]
-                nguon, khung = images.ho_so_nguon_o(jp), images.ho_so_khung_o(jp)
+                nguon, khung = images.record_field_sources(jp), images.record_field_boxes(jp)
                 for r in cung[ma]:
                     so(m, 'vi_tri_o', r, trang, nguon.get(r['_id'], {}), khung.get(r['_id'], {}))
                 for (k, kind, text), v in zip(trang, trang_doc.values()):

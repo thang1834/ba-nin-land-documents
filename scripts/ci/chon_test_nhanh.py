@@ -341,11 +341,36 @@ def chon(files):
             for kw in TU_KHOA.get(stem, [stem]):
                 pytest.add(f"tests/may_chu_trung_tam/test_*{kw}*.py")
             continue
+        if f == "ui/core/ky_bu.py":
+            # ky_bu: glob test_*ky_bu*.py không khớp file nào — ngày in trên
+            # đơn (form_date) kiểm qua đẩy sổ đơn ở test_day_len_so_don
+            # (đợt 198 #1045)
+            pytest.add("tests/may_chu_trung_tam/test_day_len_so_don.py"); continue
         if f == "ui/core/tien_do_hien.py":
             # tien_do_hien: glob test_*tien_do_hien*.py không khớp file nào —
             # khuôn Tiến độ kiểm ở test_tien_do + test_bao_cao_ngay (đợt 177 #1045)
             pytest.add("tests/test_tien_do.py")
             pytest.add("tests/test_bao_cao_ngay.py"); continue
+        if f == "ui/core/logview.py":
+            # logview: glob test_*logview*.py không khớp file nào — gom dòng
+            # log theo hồ sơ kiểm ở test_ui_core, nút tải log + mã dòng ở
+            # test_log_buoc4_gon (đợt 199 #1045)
+            pytest.add("tests/test_ui_core.py")
+            pytest.add("tests/test_log_buoc4_gon.py"); continue
+        if f == "ui/core/tien_trinh.py":
+            # tien_trinh: glob test_*tien_trinh*.py chỉ khớp test riêng, sót
+            # caller câu kết quả OCR theo đơn vị (test_ocr_lai_chua_xong +
+            # test_ocr_theo_don_vi) và giờ máy (test_rs_cac_buoc) (đợt 200 #1045)
+            pytest.add("tests/test_tien_trinh.py")
+            pytest.add("tests/test_ocr_lai_chua_xong.py")
+            pytest.add("tests/test_ocr_theo_don_vi.py")
+            pytest.add("tests/test_rs_cac_buoc.py"); continue
+        if f == "ui/core/so_nen.py":
+            # so_nen (lõi): glob test_*so_nen*.py ở gốc tests/ chỉ khớp test
+            # riêng, sót test máy chủ trung_tam/so_nen.cau dùng
+            # status_message/LOG_FILE của lõi (đợt 201 #1045)
+            pytest.add("tests/test_so_nen.py")
+            pytest.add("tests/may_chu_trung_tam/test_so_nen.py"); continue
         if f.endswith(".py"):
             stem = f.split("/")[-1].removesuffix(".py")
             # chỉ test ở gốc tests/: glob đệ quy kéo cả test máy chủ trùng tên (ui/core/ban_do.py

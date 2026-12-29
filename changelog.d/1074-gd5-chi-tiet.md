@@ -1,1 +1,0 @@
-- Cổng vận hành #1074: khai chi tiết `gd5.*` 7 phần C2/C3/C4/D/E/F/G thay boolean `gd5_hoan_tat` chung — thiếu phần nào báo rõ phần đó, khai mâu thuẫn là lỗi, đủ 7/7 mới đạt (28/12/2026, #1074). README +1 test.

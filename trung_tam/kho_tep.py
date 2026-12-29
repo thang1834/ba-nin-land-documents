@@ -40,7 +40,7 @@ class KhongCoTep(Exception):
 
 class KhongTaiDuocTep(KhongCoTep):
     """Tệp đã bị dọn khỏi bộ đệm và lúc này không tải về được từ Drive (mất mạng, token hỏng) — phần gọi xử lý như KhongCoTep; API trả
-    503 `kho_chua_tai_duoc` (trung_tam/loi.py), câu lỗi (str, core/thong_bao.cau_loi) là CAU_CHUA_TAI_DUOC."""
+    503 `kho_chua_tai_duoc` (trung_tam/loi.py), câu lỗi (str, core/thong_bao.message_from_error) là CAU_CHUA_TAI_DUOC."""
 
     def __str__(self):
         return CAU_CHUA_TAI_DUOC

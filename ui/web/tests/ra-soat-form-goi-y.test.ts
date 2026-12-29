@@ -44,7 +44,7 @@ describe('FormDong — ô có gợi ý', () => {
     expect(w.find('datalist').exists()).toBe(false)
     const o = w.findAllComponents(OChon)
     expect(o).toHaveLength(2)                                      // Z (loại đất) và AL; T là ô chữ thường
-    expect(o[0]!.props('items')).toEqual(['LUC', 'ONT'])
+    expect(o[0]!.props('items')).toEqual([{ value: 'LUC', label: 'LUC' }, { value: 'ONT', label: 'ONT' }])
     expect(o[0]!.classes()).toContain('hoa')
     await o[1]!.get('input').trigger('focus')
     await cho()

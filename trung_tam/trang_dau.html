@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="vi">
+<html lang="$lang">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -31,21 +31,25 @@ h1 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
 .ghi { margin: 16px 4px 0; padding: 0; list-style: none; color: var(--nhat); font-size: 13px; }
 .ghi li { margin-bottom: 8px; }
 .ghi b { color: var(--chu); font-weight: 600; }
+.ngon-ngu { text-align: right; margin: 0 4px 16px; font-size: 13px; }
+.ngon-ngu a { color: var(--nhat); text-decoration: none; padding: 4px 8px; border: 1px solid var(--vien); border-radius: 999px; }
+.ngon-ngu a.dang { color: var(--chu); border-color: var(--nhat); font-weight: 600; }
 </style>
 </head>
 <body>
 <main>
+  <p class="ngon-ngu"><a href="/?lang=vi" class="$dang_vi">VI</a> <a href="/?lang=en" class="$dang_en">EN</a></p>
   <div class="dau">
     <div class="logo">BN</div>
-    <div><h1>Bá Nin</h1><p class="phu">Hồ sơ đất đai</p></div>
+    <div><h1>Bá Nin</h1><p class="phu">$phu</p></div>
   </div>
   $nut_web
   $nut_windows
   $nut_android
   <ul class="ghi">
     $dong_web
-    <li><b>App Windows</b>: các trang làm việc trong một cửa sổ riêng trên máy tính — giữ đăng nhập giữa các lần mở, tự báo khi có bản mới.</li>
-    <li><b>Bá Nin Quét</b>: chụp hồ sơ, CCCD và chữ ký bằng điện thoại Android. Mở tệp .apk trên điện thoại để cài; máy hỏi thì cho phép cài từ trình duyệt.</li>
+    $dong_windows
+    $dong_android
   </ul>
 </main>
 </body>

@@ -2,7 +2,9 @@
 Không cần đăng nhập (bộ cài không chứa dữ liệu của ai — docs/may-chu-trung-tam.md mục 5k). Trang chỉ ghi số bản đang phát, không lộ
 gì khác của máy chủ. Nút chính Vào làm việc (bản web /lam-viec/ — routers/web.py) chỉ có khi có bản dựng và đã cấu hình client đăng
 nhập web; mở bằng tên của app khi đã đặt TRUNG_TAM_WEB_GOC → chuyển sang tên của bản web. Dưới ba nút là mục ngắn nói mỗi nút dùng khi
-nào (GĐ9-4). HTML ở trung_tam/trang_dau.html, không có JavaScript; CSP chặn mọi thứ ngoài CSS viết trong trang."""
+nào (GĐ9-4). HTML ở trung_tam/trang_dau.html, không có JavaScript; CSP chặn mọi thứ ngoài CSS viết trong trang.
+Ngôn ngữ vi/en (#1046 đợt 149): ?lang=vi|en thắng, không có thì theo Accept-Language (en khi trình duyệt ưu tiên
+English trước tiếng Việt), mặc định tiếng Việt nguyên văn; nút VI/EN trên trang đổi qua ?lang=."""
 
 from html import escape
 from pathlib import Path
@@ -18,31 +20,63 @@ from trung_tam.routers.web import GOC_WEB, chuyen_goc_web, co_ban_web
 router = APIRouter()
 TEMPLATE = Template((Path(__file__).resolve().parents[1] / 'trang_dau.html').read_text(encoding='utf-8'))
 CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-# Dòng giải thích nút Vào làm việc trong mục "dùng cái nào" dưới ba nút — chỉ khi có bản web (cùng điều kiện với nút).
-WEB_ITEM = ('<li><b>Vào làm việc</b>: làm ngay trên trình duyệt, không cài gì. Đăng nhập bằng Gmail đã được quản trị viên cấp quyền; '
-            'máy nhớ đăng nhập, bỏ không dùng quá 7 ngày hoặc bấm Đăng xuất mới phải đăng nhập lại.</li>')
+# Chữ trang đầu vi/en (#1046 đợt 149) — tiếng Việt là bản gốc nguyên văn như trước; khóa td.* như quy ước khóa web.
+CHU = {
+    'vi': {
+        'phu': 'Hồ sơ đất đai', 'vao_lam_viec': 'Vào làm việc', 'dang_nhap_gmail': 'Đăng nhập bằng Gmail',
+        'ban_web': 'Bản web', 'sap_co': 'Sắp có', 'tai_windows': 'Tải app Windows',
+        'tai_android': 'Tải Bá Nin Quét (Android)', 'chua_phat_hanh': 'Chưa phát hành', 'ban': 'Bản {ban}',
+        'dong_web': ('<li><b>Vào làm việc</b>: làm ngay trên trình duyệt, không cài gì. Đăng nhập bằng Gmail đã được quản trị viên cấp quyền; '
+                     'máy nhớ đăng nhập, bỏ không dùng quá 7 ngày hoặc bấm Đăng xuất mới phải đăng nhập lại.</li>'),
+        'dong_windows': '<li><b>App Windows</b>: các trang làm việc trong một cửa sổ riêng trên máy tính — giữ đăng nhập giữa các lần mở, tự báo khi có bản mới.</li>',
+        'dong_android': '<li><b>Bá Nin Quét</b>: chụp hồ sơ, CCCD và chữ ký bằng điện thoại Android. Mở tệp .apk trên điện thoại để cài; máy hỏi thì cho phép cài từ trình duyệt.</li>',
+    },
+    'en': {
+        'phu': 'Land records', 'vao_lam_viec': 'Open workspace', 'dang_nhap_gmail': 'Sign in with Gmail',
+        'ban_web': 'Web app', 'sap_co': 'Coming soon', 'tai_windows': 'Download Windows app',
+        'tai_android': 'Download Bá Nin Scan (Android)', 'chua_phat_hanh': 'Not released yet', 'ban': 'Version {ban}',
+        'dong_web': ('<li><b>Open workspace</b>: work right in the browser, nothing to install. Sign in with a Gmail account '
+                     'granted access by an administrator; this device stays signed in until 7 days without use or you sign out.</li>'),
+        'dong_windows': '<li><b>Windows app</b>: the workspace pages in their own window on your computer — stays signed in between launches and tells you when a new version is out.</li>',
+        'dong_android': '<li><b>Bá Nin Scan</b>: photograph records, ID cards and signatures with an Android phone. Open the .apk file on the phone to install; allow installation from the browser if asked.</li>',
+    },
+}
 
 
-def _button(request, platform, label, kind, css_class=''):
+def ngon_ngu(request) -> str:
+    """Ngôn ngữ trang đầu: ?lang=vi|en thắng; không có thì Accept-Language — en chỉ khi English đứng trước tiếng Việt."""
+    lang = request.query_params.get('lang')
+    if lang in CHU:
+        return lang
+    accept = request.headers.get('accept-language', '').lower()
+    vi, en = accept.find('vi'), accept.find('en')
+    return 'en' if en >= 0 and (vi < 0 or en < vi) else 'vi'
+
+
+def _button(request, platform, label, kind, chu, css_class=''):
     """Nút tải bản đang phát của một nền; chưa phát hành → nút mờ không bấm được."""
     release = doc_ban(request, platform)
     if not release:
-        return f'<span class="nut tat"><b>{label}</b><span class="ban">Chưa phát hành</span></span>'
+        return f'<span class="nut tat"><b>{label}</b><span class="ban">{chu["chua_phat_hanh"]}</span></span>'
     version = escape(str(release[0]['ban']))
     return (f'<a class="nut {css_class}" href="/api/v1/ban-app/{platform}/bo-cai"><b>{label}</b>'
-            f'<span class="ban">Bản {version} · {kind}</span></a>')
+            f'<span class="ban">{chu["ban"].format(ban=version)} · {kind}</span></a>')
 
 
 @router.api_route('/', methods=['GET', 'HEAD'], include_in_schema=False)
 def trang_dau(request: Request):
     if not request.url.query and (redirect := chuyen_goc_web(request)):
         return redirect                                    # tên của app (app.banin.id.vn) → tên của bản web; liên kết /?ghep= giữ nguyên
+    lang = ngon_ngu(request)
+    chu = CHU[lang]
     has_web = co_ban_web(request)
     if has_web:
-        web_button = f'<a class="nut chinh" href="{GOC_WEB}"><b>Vào làm việc</b><span class="ban">Đăng nhập bằng Gmail</span></a>'
+        web_button = f'<a class="nut chinh" href="{GOC_WEB}"><b>{chu["vao_lam_viec"]}</b><span class="ban">{chu["dang_nhap_gmail"]}</span></a>'
     else:
-        web_button = '<span class="nut tat"><b>Bản web</b><span class="ban">Sắp có</span></span>'
-    html = TEMPLATE.substitute(nut_web=web_button, dong_web=WEB_ITEM if has_web else '', nut_windows=_button(request, NEN_WINDOWS, 'Tải app Windows', '.exe', '' if has_web else 'chinh'),
-                          nut_android=_button(request, NEN_ANDROID, 'Tải Bá Nin Quét (Android)', '.apk'))
+        web_button = f'<span class="nut tat"><b>{chu["ban_web"]}</b><span class="ban">{chu["sap_co"]}</span></span>'
+    html = TEMPLATE.substitute(lang=lang, dang_vi='dang' if lang == 'vi' else '', dang_en='dang' if lang == 'en' else '', phu=chu['phu'], nut_web=web_button, dong_web=chu['dong_web'] if has_web else '',
+                               dong_windows=chu['dong_windows'], dong_android=chu['dong_android'],
+                               nut_windows=_button(request, NEN_WINDOWS, chu['tai_windows'], '.exe', chu, '' if has_web else 'chinh'),
+                               nut_android=_button(request, NEN_ANDROID, chu['tai_android'], '.apk', chu))
     return HTMLResponse(html, headers={'Content-Security-Policy': CSP, 'X-Content-Type-Options': 'nosniff',
                                        'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache'})

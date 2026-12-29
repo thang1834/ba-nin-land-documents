@@ -168,10 +168,28 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/trien_khai/phat_hanh_goi.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_goi_ma.py",
                            "tests/may_chu_trung_tam/test_phat_hanh_goi_rust.py"] and not r["can_kiem_tong"], r
+    # ky_bu: glob test_*ky_bu*.py không khớp file nào (đợt 198 #1045)
+    r = chon.chon(["ui/core/ky_bu.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_day_len_so_don.py"] and not r["can_kiem_tong"], r
     # tien_do_hien: glob test_*tien_do_hien*.py không khớp file nào (đợt 177 #1045)
     r = chon.chon(["ui/core/tien_do_hien.py"])
     assert r["pytest"] == ["tests/test_bao_cao_ngay.py",
                            "tests/test_tien_do.py"] and not r["can_kiem_tong"], r
+    # logview: glob test_*logview*.py không khớp file nào (đợt 199 #1045)
+    r = chon.chon(["ui/core/logview.py"])
+    assert r["pytest"] == ["tests/test_log_buoc4_gon.py",
+                           "tests/test_ui_core.py"] and not r["can_kiem_tong"], r
+    # tien_trinh: glob chỉ khớp test riêng, sót caller OCR/giờ máy (đợt 200 #1045)
+    r = chon.chon(["ui/core/tien_trinh.py"])
+    assert r["pytest"] == ["tests/test_ocr_lai_chua_xong.py",
+                           "tests/test_ocr_theo_don_vi.py",
+                           "tests/test_rs_cac_buoc.py",
+                           "tests/test_tien_trinh.py"] and not r["can_kiem_tong"], r
+    # so_nen lõi: glob gốc tests/ sót test máy chủ dùng status_message
+    # của lõi qua trung_tam/so_nen.cau (đợt 201 #1045)
+    r = chon.chon(["ui/core/so_nen.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_so_nen.py",
+                           "tests/test_so_nen.py"] and not r["can_kiem_tong"], r
     # don_phien: glob test_*don_phien*.py không khớp file nào (đợt 119 #1045)
     r = chon.chon(["trung_tam/don_phien.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*nhap_don*.py"] and not r["can_kiem_tong"], r

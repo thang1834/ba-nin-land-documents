@@ -776,7 +776,7 @@ def read_job(argv):
 def read_status(log):
     """Log lần đọc đang chạy → {'pha': 'doc'|'dung', 'dai_pha': '● Đọc (MicroStation) → ○ Dựng thửa', 'cau': câu nói đang làm gì,
     'ti_le': 0..1 khi đếm được (đọc file i/N, dựng tờ i/N) | None — pha không đếm được thì không vẽ thanh đứng 0 % hay đầy 100 %}."""
-    from core.tien_trinh import bieu_tuong
+    from core.tien_trinh import status_symbol
     phase, sub_phase = 'doc', 'ms'
     for line in (log or '').splitlines():
         text = line.strip()
@@ -807,7 +807,7 @@ def read_status(log):
         message = ((f'Đang dựng thửa — xong {progress["xong"]}/{progress["tong"]} tờ' if progress['tong'] else 'Đang dựng thửa…')
                + (f' · tờ {sheets[-1]["to"]}: {_short_number(sheets[-1]["so_thua"])} thửa' if sheets else ''))
     shown = len(READ_PHASES) if sub_phase == 'xong' else [k for k, _ in READ_PHASES].index(phase)
-    phase_bar = ' → '.join(f'{bieu_tuong("xong" if position < shown else "dang" if position == shown else "chua")} {label}' for position, (_, label) in enumerate(READ_PHASES))
+    phase_bar = ' → '.join(f'{status_symbol("xong" if position < shown else "dang" if position == shown else "chua")} {label}' for position, (_, label) in enumerate(READ_PHASES))
     return {'pha': phase, 'dai_pha': phase_bar, 'cau': message, 'ti_le': ratio}
 
 
@@ -820,7 +820,7 @@ def read_result(log):
     (tờ dựng xong, theo thứ tự xong; tong_ghi: "Tổng số thửa" ghi dưới khung tờ, None nếu tờ không ghi; thieu / so_moi / khong_so /
     trung: tách độ lệch so với tong_ghi — xuat_ban_do.lech_so_ghi, None khi log không có), 'loi': [{'ten',
     'ly_do', 'goi_y'}] (file / tờ lỗi, dòng cuối traceback), 'ok', 'tong' (dòng XONG; None khi script chưa tới đó), 'huy': bool}."""
-    from core.tien_trinh import RE_LOI_PY
+    from core.tien_trinh import PYTHON_ERROR_RE
     sheets, errors, ok, total, cancelled = [], [], None, None, False
     stage, current_file, current_sheet, traceback = 0, '', '', False
     for line in (log or '').splitlines():
@@ -839,9 +839,9 @@ def read_result(log):
             errors.append(_read_error('Đọc bản đồ', text[2:]))
         elif text.startswith('Traceback'):
             traceback = True
-        elif traceback and RE_LOI_PY.match(text):
+        elif traceback and PYTHON_ERROR_RE.match(text):
             from core import thong_bao
-            errors.append(_read_error('Lỗi chương trình', thong_bao.cau_chuoi(text)))   # bỏ tên lớp lỗi Python (03/11/2026)
+            errors.append(_read_error('Lỗi chương trình', thong_bao.message_from_text(text)))   # bỏ tên lớp lỗi Python (03/11/2026)
         elif stage == 1 and (match := READ_FILE_RE.match(text)):
             current_file, current_sheet = match[3], match[4]
         elif stage == 2 and (match := BUILD_SHEET_RE.match(text)):
@@ -888,12 +888,12 @@ def result_summary(result, exit_code):
 def compact_log(log):
     """Log lần đọc chỉ còn dòng mốc và dòng lỗi / cảnh báo: GIAI ĐOẠN, [i/n], ✗ / ⚠, XONG, khởi động MicroStation,
     traceback, dòng kết thúc — bỏ dòng chi tiết (đã quét N phần tử, phiên MicroStation, bỏ qua phần tử lỗi…)."""
-    from core.tien_trinh import RE_LOI_PY
+    from core.tien_trinh import PYTHON_ERROR_RE
     out = []
     for line in (log or '').splitlines():
         text = line.strip()
         if (text.startswith(('GIAI ĐOẠN', 'XONG', '---', 'Traceback', 'Không có file')) or re.match(r'\[\d+/\d+\]', text) or '✗' in text
                 or '⚠' in text or 'khởi động MicroStation' in text
-                or RE_LOI_PY.match(text)):
+                or PYTHON_ERROR_RE.match(text)):
             out.append(line)
     return '\n'.join(out)

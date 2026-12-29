@@ -117,7 +117,7 @@ def test_rv4_het_han_muc_lan_sau_ocr_moi_tu_ocr_lai(b4, dia_ban_tam, monkeypatch
     hs1 = ingest.group_by_ho_so(b4._tu_dict(mf['files']))['HS1']
     assert len(hs1['GCN']) == 1 and len(hs1['GT']) == 1
     commands, _, tien_trinh = _ui()
-    cau = tien_trinh.cau_ket_qua_ocr_don_vi(tien_trinh.tom_tat_ocr_don_vi(out))
+    cau = tien_trinh.unit_ocr_result_message(tien_trinh.summarize_unit_ocr_log(out))
     assert cau.startswith('Đã OCR thêm 1 hồ sơ') and 'OCR lại 1 hồ sơ chưa OCR xong: 1 xong hẳn' in cau, cau
 
     goi.clear()
@@ -170,7 +170,7 @@ def test_rv4_van_loi_thi_lan_sau_thu_lai_va_dem_so_lan(b4, dia_ban_tam, monkeypa
         assert bang[f'HS1#{lan + 1}']['Phân loại C,D,I,J (OCR)'] == 'Chưa OCR xong'
         tk = _tk(td)
         assert tk['ho_so_chua_xong'] == {'HS1': 1} and tk['ocr_lai']['HS1']['lan'] == lan and tk['dong_sau_tach'] == 2, tk
-        cau = tien_trinh.cau_ket_qua_ocr_don_vi(tien_trinh.tom_tat_ocr_don_vi(out))
+        cau = tien_trinh.unit_ocr_result_message(tien_trinh.summarize_unit_ocr_log(out))
         assert 'vẫn còn trang chưa OCR được (HS1: 1 trang, đã OCR lại' in cau and 'thử lại' in cau, cau
     assert len(list(td['DOT'].glob('_cu_*/ho_so/HS1/HS1.json'))) == 2
 
@@ -452,7 +452,7 @@ def test_rv4_process_ho_so_danh_so_tiep_va_ghi_chu_theo_phien(b4, tmp_path, monk
 
 # ---------------------------------------------------------------- giao diện
 def test_rv4_cau_ket_qua_ocr_lai_chua_xong():
-    """Câu kết quả Bước 4 (tien_trinh.cau_ket_qua_ocr_don_vi — trang Chạy bước OCR hiện qua API): nói số hồ sơ OCR lại, bao nhiêu xong
+    """Câu kết quả Bước 4 (tien_trinh.unit_ocr_result_message — trang Chạy bước OCR hiện qua API): nói số hồ sơ OCR lại, bao nhiêu xong
     hẳn, bao nhiêu còn trang lỗi (đã OCR lại mấy lần, lần sau thử lại). Chú thích Bước 4 đếm hồ sơ chưa OCR xong: tests/api/test_api_luong_ocr.py."""
     _, _, tien_trinh = _ui()
     log4 = ('[1] Đối chiếu với hồ sơ đã OCR của địa bàn (mọi phiên)\n'
@@ -460,12 +460,12 @@ def test_rv4_cau_ket_qua_ocr_lai_chua_xong():
             '   OCR lại 2 hồ sơ chưa OCR xong: 1 xong hẳn, 1 vẫn còn trang chưa OCR được (HS2: 2 trang, đã OCR lại 3 lần) — lần sau bấm '
             'OCR mới sẽ thử lại\n'
             '   Bỏ qua 1 hồ sơ đã OCR; phiên ocr_bich_dong có 4 hồ sơ, 6 dòng người–thửa\n--- kết thúc, mã thoát 0 ---')
-    kq = tien_trinh.cau_ket_qua_ocr_don_vi(tien_trinh.tom_tat_ocr_don_vi(log4))
+    kq = tien_trinh.unit_ocr_result_message(tien_trinh.summarize_unit_ocr_log(log4))
     assert kq.startswith('Đã OCR thêm'), kq
     assert 'OCR lại 2 hồ sơ chưa OCR xong: 1 xong hẳn, 1 vẫn còn trang chưa OCR được (HS2: 2 trang, đã OCR lại 3 lần)' in kq, kq
     assert 'lần sau bấm ▶ Chạy (OCR mới) sẽ thử lại' in kq, kq
     log0 = log4.replace('1 hồ sơ mới, 2 hồ sơ OCR lại', '0 hồ sơ mới, 2 hồ sơ OCR lại')
-    kq0 = tien_trinh.cau_ket_qua_ocr_don_vi(tien_trinh.tom_tat_ocr_don_vi(log0))
+    kq0 = tien_trinh.unit_ocr_result_message(tien_trinh.summarize_unit_ocr_log(log0))
     assert kq0.startswith('Không có hồ sơ mới') and 'OCR lại 2 hồ sơ chưa OCR xong' in kq0, kq0
 
 

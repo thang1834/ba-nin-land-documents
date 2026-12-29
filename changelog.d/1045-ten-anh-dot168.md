@@ -1,1 +1,0 @@
-- Tên tiếng Anh đợt 168 (#1045, 28/12/2026): tham số/biến nội bộ `ui/core/images.py` sang tiếng Anh (`source`/`batch_path`/`record_code`/`batch_code`/`buffer`/`image`/`results`/`document`), giữ nguyên tên công khai và hành vi.

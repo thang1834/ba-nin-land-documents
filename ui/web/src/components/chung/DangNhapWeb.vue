@@ -6,7 +6,7 @@
 // Trong app Bá Nin 0.7.0 (app chưa có phiên / phiên vừa hết): KHÔNG nạp Google Identity Services (Google chặn đăng nhập trong webview
 // nhúng) — một nút xin trang của app đăng nhập (veVo: trình duyệt hệ thống + PKCE, rồi app tự mở lại bản web).
 import { onMounted, ref } from 'vue'
-import { trongApp as laTrongApp, veVo } from '../../api/app-ba-nin'
+import { nhanLoiApp, trongApp as laTrongApp, veVo } from '../../api/app-ba-nin'
 import { LoiApi } from '../../api/client'
 import { clientGoogle, dangNhapGoogle } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
@@ -107,14 +107,14 @@ onMounted(async () => {
       <template v-if="trongApp">
         <UButton :label="chu('dn.bang_gmail')" :icon="bieuTuong('login')" size="lg" class="self-start" :loading="dangVao"
                  data-thu="dang-nhap-app" @click="xinAppDangNhap" />
-        <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loi" />
+        <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="nhanLoiApp(loi)" />
         <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('dn.chon_gmail_app') }}</p>
       </template>
       <template v-else>
         <div ref="oNut" class="gtdd-dnw__nut" :class="{ 'opacity-[var(--gtdd-do-mo-50)] pointer-events-none': dangVao }" />
         <p v-if="dang" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dn.dang_tai_nut') }}</p>
         <p v-if="dangVao" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu('dn.dang_dang_nhap') }}</p>
-        <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="loi" />
+        <UAlert v-if="loi" color="error" variant="subtle" :icon="bieuTuong('error')" :description="nhanLoiApp(loi)" />
         <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('dn.can_cap_quyen') }}</p>
         <UButton :label="chu('dn.tai_app')" :icon="bieuTuong('tai')" color="neutral" variant="link" href="/" external class="self-start px-0" />
       </template>

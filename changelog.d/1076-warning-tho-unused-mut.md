@@ -1,1 +1,0 @@
-- Dọn warning biên dịch Rust (#1076, 28/12/2026): bỏ `mut` thừa ở closure `doc_tran` trong `rust/crates/tho/src/thay_bin.rs` (warning `unused_mut` duy nhất trong log Kiểm tổng, Walter chỉ ra 15:47 28/12/2026); hành vi không đổi, số test không đổi.

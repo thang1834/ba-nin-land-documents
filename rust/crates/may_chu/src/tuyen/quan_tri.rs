@@ -350,7 +350,7 @@ pub async fn bang_file(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
                 format!("{:.0} KB", f.kich_thuoc as f64 / 1024.0)
             };
             let sua_luc: String = f.sua_luc.replacen('T', " ", 1).chars().take(16).collect();
-            let loi: String = f.loi.join("; ").chars().take(200).collect();
+            let loi: String = f.loi.join("; ");
             Tep {
                 ten: f.ten.clone(),
                 trang_thai: if dang.tat_ca || dang.ten.contains(&f.ten) {

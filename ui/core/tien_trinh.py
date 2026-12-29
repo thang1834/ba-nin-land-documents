@@ -1,11 +1,11 @@
 """
 Tiến độ và trạng thái cho hai trang Chạy bước (Excel / OCR; máy chủ giao diện ui/api/chay_buoc.py) — thuần Python, test bằng pytest:
-- trang_thai_dot(batch_code): bước nào đã có kết quả cho một đợt (stepper ✓ / ● / ○); trả đủ Bước 0–5, trang lấy các bước của luồng.
-- doc_tien_do(lines, ...): đọc "i/N hồ sơ", pha đang chạy, ước thời gian còn lại từ log Bước 4 (dòng "• [i/N] …" của _done);
-- tom_tat_log(lines): dòng ✗ cuối và dòng kết quả để hiện sau khi chạy; tom_tat_ocr_don_vi / cau_ket_qua_ocr_don_vi: Bước 4 theo đơn
+- batch_stage_status(batch_code): bước nào đã có kết quả cho một đợt (stepper ✓ / ● / ○); trả đủ Bước 0–5, trang lấy các bước của luồng.
+- parse_progress_log(lines, ...): đọc "i/N hồ sơ", pha đang chạy, ước thời gian còn lại từ log Bước 4 (dòng "• [i/N] …" của _done);
+- summarize_log(lines): dòng ✗ cuối và dòng kết quả để hiện sau khi chạy; summarize_unit_ocr_log / unit_ocr_result_message: Bước 4 theo đơn
   vị OCR thêm bao nhiêu hồ sơ, bỏ qua bao nhiêu hồ sơ đã có.
-- uoc_thoi_gian_ocr(page_count, workers): ước giây OCR trước khi chạy.
-- gio_may(moment): mốc giờ ISO (giờ UTC hay giờ máy) → giờ máy dd/mm/yyyy HH:MM, dùng chung cho mọi trang.
+- estimate_ocr_seconds(page_count, workers): ước giây OCR trước khi chạy.
+- format_local_time(moment): mốc giờ ISO (giờ UTC hay giờ máy) → giờ máy dd/mm/yyyy HH:MM, dùng chung cho mọi trang.
 """
 
 import re
@@ -17,16 +17,16 @@ from core import paths
 RE_DONE = re.compile(r'•\s*\[(\d+)/(\d+)\]')                       # Bước 4: hồ sơ thứ i / N xong
 RE_PHASE = re.compile(r'^\s*\[(\d+[a-z]?)\]\s*(.+)$')                 # "[2] Đọc và OCR 66 hồ sơ ..."
 RE_END = re.compile(r'--- kết thúc, mã thoát (-?\d+) ---')
-RE_LOI_PY = re.compile(r'^[A-Za-z_][\w.]*(Error|Exception|Exit)\b')  # dòng cuối traceback Python: "RuntimeError: …", "PermissionError: …"
+PYTHON_ERROR_RE = re.compile(r'^[A-Za-z_][\w.]*(Error|Exception|Exit)\b')  # dòng cuối traceback Python: "RuntimeError: …", "PermissionError: …"
 SECONDS_PER_PAGE = 12          # LLM kể cả dò hướng + đọc lại viết tay (đo 22/10/2026)
 PARALLEL_PAGES = 4          # config.LLM_PAGE_WORKERS
 
-TEN_BUOC = {0: 'Kiểm tra', 1: 'Phân loại', 2: 'Sổ theo dõi', 4: 'OCR', 5: 'Báo cáo'}      # Bước 3 (đơn Word hàng loạt) gỡ 16/11/2026
-SCRIPT_BUOC = {'0_kiem_tra': 0, '1_process_land_data': 1, '2_gcn_tracker': 2,
+STAGE_LABELS = {0: 'Kiểm tra', 1: 'Phân loại', 2: 'Sổ theo dõi', 4: 'OCR', 5: 'Báo cáo'}      # Bước 3 (đơn Word hàng loạt) gỡ 16/11/2026
+SCRIPT_STAGES = {'0_kiem_tra': 0, '1_process_land_data': 1, '2_gcn_tracker': 2,
                '4_ocr_processor': 4, '5_export_ocr_report': 5, 'danh_gia_ocr': 4, 'xuat_ban_do': None, 'bao_cao_ngay': None}
 
 
-def trang_thai_dot(batch_code):
+def batch_stage_status(batch_code):
     """{bước: 'xong' | 'dang' | 'chua' | 'cu' | None} cho đợt `batch_code` ở địa bàn đang chọn. Bước 0 không để lại kết quả → None;
     Bước 2 là sổ theo dõi dùng chung của địa bàn; Bước 5 'cu' = có báo cáo nhưng bảng rà soát đổi sau báo cáo mới nhất (REPORT_STALE_SECONDS)."""
     config = paths.config
@@ -56,19 +56,19 @@ def trang_thai_dot(batch_code):
 REPORT_STALE_SECONDS = 60
 
 
-def bieu_tuong(status):
+def status_symbol(status):
     return {'xong': '✓', 'dang': '●', 'chua': '○'}.get(status, '·')
 
 
 # Thanh bước của trang Chạy bước (03/11/2026, người dùng yêu cầu làm rõ quy trình — thay ✓ ● ○ · bằng biểu tượng Material có màu):
 # trạng thái → (màu, biểu tượng, chữ nhãn cạnh tiêu đề bước) — ui/api/chay_buoc.trang_thai_buoc. None = Bước 0 (chỉ kiểm, không có kết quả).
-TRANG_THAI_BUOC = {'xong': ('green', 'check_circle', 'Đã có kết quả'), 'dang': ('orange', 'timelapse', 'Dở dang'),
+STAGE_STATUS_STYLES = {'xong': ('green', 'check_circle', 'Đã có kết quả'), 'dang': ('orange', 'timelapse', 'Dở dang'),
                    'cu': ('orange', 'schedule', 'Báo cáo cũ — bảng rà soát đổi sau lần xuất gần nhất'),
                    'chua': ('gray', 'radio_button_unchecked', 'Chưa chạy'), None: ('gray', 'checklist', 'Chỉ kiểm tra, không tạo file')}
 # Bước 0 (chỉ kiểm tra) xám thay xanh dương từ 04/11/2026 — giao diện kiểu ChatGPT chỉ giữ màu cho trạng thái có kết quả / dở dang.
 
 
-def dinh_dang_giay(seconds):
+def format_duration(seconds):
     seconds = int(max(0, round(seconds)))
     if seconds < 60:
         return f'{seconds} giây'
@@ -77,7 +77,7 @@ def dinh_dang_giay(seconds):
     return f'{seconds // 3600} giờ {(seconds % 3600) // 60} phút'
 
 
-def gio_may(moment, fmt='%d/%m/%Y %H:%M'):
+def format_local_time(moment, fmt='%d/%m/%Y %H:%M'):
     """Mốc giờ ISO → chuỗi theo giờ máy này (mặc định dd/mm/yyyy HH:MM — một định dạng cho mọi trang). Giờ UTC
     (đuôi Z) → đổi múi; giờ không múi (ghi bằng datetime.now() trên máy, ngày yyyy-mm-dd) giữ nguyên. Trống / sai
     dạng → ''. Trước 29/10/2026 vài trang cắt thẳng chuỗi UTC (lệch 7 giờ, có khi khác ngày — rà soát T6-105)."""
@@ -88,7 +88,7 @@ def gio_may(moment, fmt='%d/%m/%Y %H:%M'):
     return (parsed.astimezone() if parsed.tzinfo else parsed).strftime(fmt)
 
 
-def doc_tien_do(lines, elapsed_seconds=None):
+def parse_progress_log(lines, elapsed_seconds=None):
     """Đọc log (danh sách dòng hoặc chuỗi) → {'i', 'n', 'pha', 'xong', 'eta_giay', 'thong_diep'}.
     i/n từ dòng "• [i/N]" cuối cùng (Bước 4); pha từ dòng "[k] …" cuối; xong khi gặp "--- kết thúc" hoặc "✅".
     eta_giay = elapsed_seconds / i × (n − i) khi biết elapsed_seconds và i > 0."""
@@ -112,19 +112,19 @@ def doc_tien_do(lines, elapsed_seconds=None):
     if current is not None and total:
         message = f'{current}/{total} hồ sơ'
         if eta is not None:
-            message += f' — còn khoảng {dinh_dang_giay(eta)}'
+            message += f' — còn khoảng {format_duration(eta)}'
     else:
         message = phase or 'đang chạy'
     return {'i': current, 'n': total, 'pha': phase, 'xong': done, 'eta_giay': eta, 'thong_diep': message}
 
 
-def tom_tat_log(lines, max_errors=3):
+def summarize_log(lines, max_errors=3):
     """{'loi': [tối đa 3 dòng ✗ cuối], 'ket_qua': [dòng ✅ và dòng thống kê ngay sau nó], 'ma_thoat': int|None}.
     Dòng lỗi = bắt đầu bằng ✗, có "Traceback", hoặc dòng cuối traceback "TênLỗi: thông điệp" (để khung lỗi hiện đúng câu giải thích)."""
     if isinstance(lines, str):
         lines = lines.split('\n')
     errors = [line.strip() for line in lines
-           if line.strip().startswith('✗') or 'Traceback' in line or line.strip().startswith('Error') or RE_LOI_PY.match(line.strip())]
+           if line.strip().startswith('✗') or 'Traceback' in line or line.strip().startswith('Error') or PYTHON_ERROR_RE.match(line.strip())]
     result, exit_code = [], None
     for index, line in enumerate(lines):
         stripped = line.strip()
@@ -144,7 +144,7 @@ RE_OCR_RETRY = re.compile(r'OCR lại (\d+) hồ sơ chưa OCR xong: (\d+) xong 
                         r'(?:.*?, (\d+) lỗi khi OCR)?')
 
 
-def tom_tat_ocr_don_vi(lines):
+def summarize_unit_ocr_log(lines):
     """Bước 4 theo đơn vị (--don-vi) vừa xong → {'moi': hồ sơ vừa OCR, 'bo_qua': đã OCR nên bỏ qua, 'thay': trong đó có PDF khác bản
     đã OCR, 'phien', 'tong': hồ sơ của phiên} đọc từ khối ✅ cuối log; có hồ sơ OCR lại (chưa OCR xong — RV-4) thì thêm 'lai' (số hồ
     sơ), 'lai_xong', 'lai_con' (vẫn còn trang lỗi), 'lai_ds' (chữ "<Mã>: N trang, đã OCR lại K lần; …"), 'lai_loi'; "KHÔNG CÓ HỒ SƠ
@@ -167,8 +167,8 @@ def tom_tat_ocr_don_vi(lines):
     return out
 
 
-def cau_ket_qua_ocr_don_vi(summary):
-    """Câu kết quả Bước 4 theo đơn vị cho khung "xong" của trang Chạy bước OCR (từ tom_tat_ocr_don_vi). Hồ sơ đã OCR có PDF khác bản
+def unit_ocr_result_message(summary):
+    """Câu kết quả Bước 4 theo đơn vị cho khung "xong" của trang Chạy bước OCR (từ summarize_unit_ocr_log). Hồ sơ đã OCR có PDF khác bản
     đã OCR (bổ sung GT sau…) được nói rõ ở cả nhánh không có hồ sơ mới — chỉ Ép chạy lại mới OCR chúng (rà soát RV-6). Hồ sơ OCR lại
     (chưa OCR xong): bao nhiêu xong hẳn, bao nhiêu vẫn còn trang lỗi — hồ sơ nào, đã OCR lại mấy lần, lần sau bấm sẽ thử lại (RV-4)."""
     changed = (f' {summary["thay"]} hồ sơ đã OCR có PDF khác bản đã OCR (dòng ⚠ trong Log) bị bỏ qua — file mới của chúng CHƯA được OCR; muốn OCR '
@@ -186,7 +186,7 @@ def cau_ket_qua_ocr_don_vi(summary):
     return f'Đã OCR thêm {summary["moi"]} hồ sơ, bỏ qua {summary["bo_qua"]} đã có{session}.' + retry + changed
 
 
-def uoc_thoi_gian_ocr(page_count, workers, seconds_per_page=SECONDS_PER_PAGE, parallel_pages=PARALLEL_PAGES):
+def estimate_ocr_seconds(page_count, workers, seconds_per_page=SECONDS_PER_PAGE, parallel_pages=PARALLEL_PAGES):
     """Giây OCR ước tính cho page_count trang với `workers` hồ sơ song song (mỗi hồ sơ gửi parallel_pages trang cùng lúc)."""
     if not page_count:
         return 0
