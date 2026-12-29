@@ -9,7 +9,7 @@ import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, dinhDangNgayGio, 
 import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
-import { nhanCanhBaoThua, nhanInLai, nhanKhacBo, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
+import { nhanCanhBaoThua, nhanInLai, nhanKhacBo, nhanLyDoRaSoat, nhanSheetNguon, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanLoiFile, nhanLoiFileDgn, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanLoiDocTo } from '../src/components/ban_do/nhan-loi-to'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
@@ -34,7 +34,7 @@ import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from 
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanCotGop, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
-import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCauXungDotTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
+import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCauXungDotTheThua, nhanCotDiff, nhanGiaTriDiff, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
 import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai, nhanLoiBaoCaoNgay } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
 import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
@@ -1482,6 +1482,26 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(nhanCanhBaoThua('cảnh báo mới')).toBe('cảnh báo mới')
     expect(nhanKhacBo('')).toBe('')
     expect(nhanCanhBaoThua(null)).toBe('')
+  })
+
+  it('tên sheet nguồn + cột/giá trị diff Drive thẻ thửa theo ngôn ngữ (#1046 đợt 137)', () => {
+    const sheet = ['Đất ở', 'Đất NN', 'Đất khác', 'Sheet lạ']
+    datNgonNgu('vi')
+    expect(sheet.map(nhanSheetNguon)).toEqual(sheet)
+    expect(nhanSheetNguon('')).toBe('')
+    expect(nhanSheetNguon(null)).toBe('')
+    expect([nhanCotDiff('Trạng thái'), nhanCotDiff('In lại'), nhanCotDiff('Thông tin chủ'), nhanCotDiff('Cột lạ')])
+      .toEqual(['Trạng thái', 'In lại', 'Thông tin chủ', 'Cột lạ'])
+    expect([nhanGiaTriDiff('Trạng thái', 'đã thu đơn'), nhanGiaTriDiff('In lại', 'chưa in'),
+      nhanGiaTriDiff('Thông tin chủ', 'Nguyễn Văn A'), nhanGiaTriDiff('Trạng thái', 'giá trị lạ'),
+      nhanGiaTriDiff('Trạng thái', '')]).toEqual(['đã thu đơn', 'chưa in', 'Nguyễn Văn A', 'giá trị lạ', ''])
+    datNgonNgu('en')
+    expect(sheet.map(nhanSheetNguon)).toEqual(['Residential land', 'Agricultural land', 'Other land', 'Sheet lạ'])
+    expect([nhanCotDiff('Trạng thái'), nhanCotDiff('In lại'), nhanCotDiff('Thông tin chủ'), nhanCotDiff('Cột lạ')])
+      .toEqual(['Status', 'Reprint', 'Owner info', 'Cột lạ'])
+    expect([nhanGiaTriDiff('Trạng thái', 'đã thu đơn'), nhanGiaTriDiff('In lại', 'chưa in'),
+      nhanGiaTriDiff('Thông tin chủ', 'Nguyễn Văn A'), nhanGiaTriDiff('Trạng thái', 'giá trị lạ')])
+      .toEqual(['form collected', 'not printed', 'Nguyễn Văn A', 'giá trị lạ'])
   })
 
   it('gợi ý ô ngày cấp D Rà soát OCR theo ngôn ngữ (#1046 đợt 143)', () => {

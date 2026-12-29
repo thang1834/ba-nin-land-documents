@@ -78,3 +78,10 @@ export function nhanCanhBaoThua(v: string | null | undefined): string {
     return phan
   }).join('; ')
 }
+
+/** Tên sheet nguồn Bước 1 (`sheet_nguon`/`sheet` của thửa — SHEET_NGUON của trung_tam/dong_bo_tdp.py)
+ *  theo ngôn ngữ (#1046 đợt 137); tên lạ (sheet sửa tay) hiện nguyên văn. */
+const KHOA_SHEET_NGUON: Record<string, KhoaChu> = {
+  'Đất ở': 'tt.sheet_dat_o', 'Đất NN': 'tt.sheet_dat_nn', 'Đất khác': 'tt.sheet_dat_khac',
+}
+export const nhanSheetNguon = (v: unknown): string => nhan(KHOA_SHEET_NGUON, v)
