@@ -341,9 +341,6 @@ BANG = {
     'GET /api/v1/dia-ban/{id_}/nhap-don/anh-the/{loai}': S(params={'don_id': '1'}),
     'POST /api/v1/dia-ban/{id_}/nhap-don/chi-in-cccd/pdf': S(json={'trang': []}),
     'POST /api/v1/dia-ban/{id_}/nhap-don/chi-in-cccd/gan': S(json={'tu_don_id': '1', 'den_don_id': '2'}),
-    # ---- hoi_dap
-    'GET /api/v1/hoi-dap/cau-hoi': CHUNG('nội dung Hỏi đáp chung, không có dữ liệu địa bàn'),
-    'GET /api/v1/hoi-dap/huong-dan': CHUNG('nội dung Hỏi đáp chung, không có dữ liệu địa bàn'),
     # ---- tien_do, tien_do_bao_cao_ngay
     'GET /api/v1/dia-ban/{id_}/tien-do': X(),
     'GET /api/v1/dia-ban/{id_}/tien-do/theo-thoi-gian': X(),

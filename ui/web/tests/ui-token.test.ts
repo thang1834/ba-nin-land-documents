@@ -180,7 +180,6 @@ describe('màu trạng thái theo token, bỏ token/prop chết (#1049 còn lạ
 describe('token bóng/thời lượng/chạm + focus-visible (#1049 còn lại)', () => {
   const thanhBen = doc('src', 'components', 'chung', 'ThanhBen.vue')
   const thanhBenMuc = doc('src', 'components', 'chung', 'ThanhBenMuc.vue')
-  const huongDan = doc('src', 'pages', 'huong_dan.vue')
 
   it('token mới khai đúng giá trị đang dùng và đều có nơi dùng', () => {
     const token: Record<string, string> = {
@@ -196,7 +195,6 @@ describe('token bóng/thời lượng/chạm + focus-visible (#1049 còn lại)'
     expect(banDoCss).toContain('var(--gtdd-bong-nut-keo)')
     expect(banDoCss).toContain('var(--gtdd-bong-cot-duoi)')
     expect(thanhBen).toContain('var(--gtdd-thoi-luong-nhanh)')
-    expect(huongDan).toContain('var(--gtdd-thoi-luong-nhan)')
   })
 
   it('ban-do.css không còn bóng literal; nút mắt lớp đạt 40 px khi chạm, ô tìm có vòng tiêu điểm', () => {
@@ -425,12 +423,10 @@ describe('bo góc cỡ còn lại + màu trắng/đen/mờ theo token (#1049 đ�
     ['TheThua', ['src', 'components', 'chung', 'TheThua.vue']],
     ['MucDon', ['src', 'components', 'chup', 'MucDon.vue']],
     ['MucHoSo', ['src', 'components', 'chup', 'MucHoSo.vue']],
-    ['ChuTo', ['src', 'components', 'huong_dan', 'ChuTo.vue']],
     ['MucBoBanDo', ['src', 'components', 'quan_tri_ban_do', 'MucBoBanDo.vue']],
     ['FormDong', ['src', 'components', 'ra_soat_ocr', 'FormDong.vue']],
     ['OChonLuoi', ['src', 'components', 'ra_soat_ocr', 'OChonLuoi.vue']],
     ['ChamAnh', ['src', 'components', 'tiep_nhan', 'ChamAnh.vue']],
-    ['huong_dan', ['src', 'pages', 'huong_dan.vue']],
     ['nhap_don', ['src', 'pages', 'nhap_don.vue']],
   ]
   it('token đợt 7 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
@@ -733,7 +729,6 @@ describe('bề rộng theo token tối đa/tối thiểu (#1049 đợt 13)', () 
     imageViewer: doc('src', 'components', 'chung', 'ImageViewer.vue'),
     cotTheoNgay: doc('src', 'components', 'chung', 'CotTheoNgay.vue'),
     mucHoSo: doc('src', 'components', 'chup', 'MucHoSo.vue'),
-    huongDan: doc('src', 'pages', 'huong_dan.vue'),
   }
 
   it('token đợt 13 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
@@ -779,7 +774,6 @@ describe('tầng xếp theo token z-index (#1049 đợt 14)', () => {
     oChonLuoi: doc('src', 'components', 'ra_soat_ocr', 'OChonLuoi.vue'),
     quanTri: doc('src', 'pages', 'quan_tri.vue'),
     banDo: doc('src', 'pages', 'ban_do.vue'),
-    huongDan: doc('src', 'pages', 'huong_dan.vue'),
     nhapDon: doc('src', 'pages', 'nhap_don.vue'),
   }
 
@@ -2311,8 +2305,6 @@ describe('mặc định Tailwind còn lại qua token (#1049 đợt 47)', () => 
     }
     quet(goc)
     expect(loi).toEqual([])
-    expect(doc('src', 'pages', 'huong_dan.vue'))
-      .toContain('line-clamp-[var(--gtdd-cat-dong-2)]')
   })
 })
 

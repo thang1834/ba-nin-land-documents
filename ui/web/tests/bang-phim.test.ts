@@ -117,7 +117,7 @@ describe('bảng phím', () => {
     const bang = { ...PHAM_VI, ban_do: BAN_DO }
     expect(phimTrung(bang, nhom)).toEqual([])
     expect(phimTrung(bang, nhom, CHO_TRUNG.filter(c => !c.to_hop.includes(' '))).sort()).toEqual([
-      'g b: nhay_trang.ban_do, ban_do.B', 'g h: nhay_trang.huong_dan, ban_do.H', 'g n: nhay_trang.nhap_don, ban_do.N',
+      'g b: nhay_trang.ban_do, ban_do.B', 'g n: nhay_trang.nhap_don, ban_do.N',
       'g r: nhay_trang.ra_soat_ocr, khung_anh.xoay', 'g r: nhay_trang.ra_soat_ocr, tiep_nhan.xoay_phai, tiep_nhan.xoay_trai',
       'g s: nhay_trang.so_theo_doi, ban_do.S', 'g t: nhay_trang.tiep_nhan, ban_do.T', 'g t: nhay_trang.tiep_nhan, khung_anh.van_ban',
     ])
@@ -514,7 +514,7 @@ describe('mã nguồn giao diện', () => {
   })
   it('chữ phím khai với sổ (kbds) / khóa defineShortcuts lấy từ api/bang-phim.ts, không viết thẳng — soát theo khối, cả biến / hằng riêng', () => {
     const co = Object.entries(nguon).filter(([, ma]) => /defineShortcuts\s*\(|\bkbds\s*:/.test(ma)).map(([f]) => f.split('/').pop()!)
-    for (const f of ['AppShell.vue', 'nhap_don.vue', 'DoiTenTrungTam.vue', 'phim-cot-don.ts', 'huong_dan.vue', 'phim-ra-soat.ts']) expect(co).toContain(f)
+    for (const f of ['AppShell.vue', 'nhap_don.vue', 'DoiTenTrungTam.vue', 'phim-cot-don.ts', 'phim-ra-soat.ts']) expect(co).toContain(f)
     const sai = Object.entries(nguon).filter(([f]) => !f.endsWith('/api/bang-phim.ts'))
       .flatMap(([f, ma]) => soatPhimTep(f, ma, CHO_KBDS[f.split('/').pop()!]))
     expect(sai).toEqual([])

@@ -111,14 +111,6 @@ def noi_dung():
     chu('KT_NHOM', KT.NHOM)
     hang('KT_HAN_TRUY_VAN', '&str', _chu(KT.HAN_TRUY_VAN))
     chu('KT_KHOA_CCCD', KT._KHOA_CCCD)
-    # trang Hỏi đáp của bản web (ui/core/huong_dan.py, routers/hoi_dap.py): câu không phải của quản trị kèm chữ để tìm đã bỏ dấu (_strip_diacritics
-    # của câu hỏi + trả lời); thân Hướng dẫn chi tiết viết sẵn như JSONResponse
-    from core import huong_dan as HD
-    hang('HD_MO_DAU', '&str', _chu(HD.WEB_FAQ_INTRO))
-    chu('HD_NHOM', HD.FAQ_GROUPS)
-    hang('HD_CAU', '&[(&str, &str, &str, &str)]',
-         _ds(f'({_chu(n)}, {_chu(q)}, {_chu(a)}, {_chu(HD._strip_diacritics(q + " " + a))})' for n, q, a in HD.search_web_faq('')))
-    hang('HD_HUONG_DAN', '&str', _chu(json.dumps({'muc': HD.web_sections()}, ensure_ascii=False, separators=(',', ':'))))
     # phiếu kê thửa của trang Nhập đơn (ui/core/phieu_ke_thua.py): chữ và kích thước của phiếu trắng để in
     from core import phieu_ke_thua as PK
     hang('PHIEU_TIEU_DE', '&str', _chu(PK.TIEU_DE))

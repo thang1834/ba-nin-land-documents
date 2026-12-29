@@ -13,7 +13,7 @@ from conftest import ROOT
 
 sys.path.insert(0, str(ROOT / 'ui'))
 
-from core import ban_do as BD, huong_dan  # noqa: E402
+from core import ban_do as BD  # noqa: E402
 
 
 # ======================================================================== từ test_rs_c4b_ban_do.py
@@ -30,7 +30,7 @@ class TestC4bBanDo:
         docs/giao-dien.md gọi đúng tên mục. 13/11/2026: tải / đọc .dgn là mục Bộ bản đồ của trang Quản trị (trước là tab Quản lý bản đồ
         của trang Bản đồ) — HUONG_DAN tả ở dòng Quản trị của bảng mục 2b, giao-dien.md ở mục 2.7."""
         dong = next(ln for ln in HD.split('\n') if ln.startswith('| **Quản trị** |'))
-        tl = next(a for _, q, a in huong_dan.FAQ if q == 'Đọc file .dgn bản đồ thế nào?')
+        tl = HD.split('**Đọc file .dgn bản đồ thế nào?**')[1].split('\n**')[0]
         for ten, s in (('HUONG_DAN 2b', dong), ('Hỏi đáp', tl)):
             sai = [c for c in ('nút **Đọc**', 'bấm **Đọc**', 'gõ vào ô **Số tờ** và **Đọc lại**', 'gõ ô **Số tờ** rồi **Đọc lại**') if c in s]
             assert not sai, (ten, sai)
@@ -42,7 +42,7 @@ class TestC4bBanDo:
 
 # ======================================================================== từ test_rs_c1b_ban_do_xoa.py
 def _tra_loi(cau):
-    return next(a for _, q, a in huong_dan.FAQ if q == cau)
+    return HD.split(f'**{cau}**')[1].split('\n**')[0]
 
 
 class TestC1bBanDoXoa:
@@ -133,14 +133,13 @@ class TestC4Rv:
         from ban_do import doc_dgn
         import inspect
         hd = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
-        app = huong_dan.guide_markdown('t/p')
         gd = (ROOT / 'docs' / 'giao-dien.md').read_text(encoding='utf-8')
         bt = (ROOT / 'docs' / 'bao-tri.md').read_text(encoding='utf-8')
         # 29/11/2026 (UX-2): nhãn **Hủy** dùng chung cho nút bỏ ở trang khác (vd Tên tổ dân phố ở Bước 1) — hướng dẫn chỉ cấm câu về
         # nút Hủy dừng đọc bản đồ; mã đọc bản đồ vẫn không được nhắc 'nút **Hủy**'
-        for ten, s in (('HUONG_DAN', hd), ('huong_dan.py', app), ('doc_dgn.py', inspect.getsource(doc_dgn.PhienMicroStation))):
+        for ten, s in (('HUONG_DAN', hd), ('doc_dgn.py', inspect.getsource(doc_dgn.PhienMicroStation))):
             assert 'Hủy ở trang Bản đồ' not in s and '**Hủy** dừng đọc' not in s, ten
             assert ten != 'doc_dgn.py' or 'nút **Hủy**' not in s, ten
-        assert 'bấm **⏹ Dừng** ở trang Bản đồ' not in hd + app
+        assert 'bấm **⏹ Dừng** ở trang Bản đồ' not in hd
         assert 'Trang Bản đồ còn nút **Hủy**' not in bt and 'chưa đổi.' not in bt.split('Nhãn nút một họ')[1].split('\n')[0]
         assert 'nút Hủy (tắt MicroStation' not in gd and '**Hủy** tắt riêng script' not in gd

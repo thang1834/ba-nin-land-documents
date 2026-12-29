@@ -11,7 +11,6 @@ mod chung;
 mod dia_ban;
 mod doi_chieu_chu;
 pub(crate) mod don;
-mod hoi_dap;
 pub(crate) mod kiem_trung;
 mod lich_su;
 mod nguoi;
@@ -157,8 +156,6 @@ pub const BANG: &[Tuyen] = &[
     tuyen!("/api/v1/tien-do/tong-quan", tien_do::tong_quan),
     tuyen!("/api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu", doi_chieu_chu::bang, false, KHONG_LUU),
     tuyen!("/api/v1/dia-ban/{id}/tripod", tripod::tom_tat),
-    tuyen!("/api/v1/hoi-dap/cau-hoi", hoi_dap::cau_hoi),
-    tuyen!("/api/v1/hoi-dap/huong-dan", hoi_dap::huong_dan),
     tuyen!("/api/v1/quan-tri-dia-ban/to", quan_tri_thon::bang_to),
     tuyen!("/api/v1/quan-tri-dia-ban/thon-moi-xa", quan_tri_thon::thon_moi_xa),
     tuyen!("/api/v1/dia-ban/{id}/cau-hinh-app", cau_hinh_app::cau_hinh_app),

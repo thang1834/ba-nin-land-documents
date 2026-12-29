@@ -132,10 +132,6 @@ export const PHIM_NHAP_DON_DA_LUU = {
   mo: ['enter'],
 } satisfies Record<string, string[]>
 
-export const PHIM_HUONG_DAN = {
-  tim: ['/'],
-} satisfies Record<string, string[]>
-
 export const PHIM_DOI_TEN = {
   doi: ['meta', 'enter'],
 } satisfies Record<string, string[]>
@@ -148,7 +144,7 @@ export const PHIM_DOI_TEN_O_MA = {
 /** Chữ thứ hai của phím nhảy trang `g` + chữ, theo mã trang (cố định để nhớ được; trang không có trong bảng thì không có phím). */
 export const CHU_TRANG: Record<string, string> = {
   tien_do: 'i', luong_excel: 'e', so_theo_doi: 's', ban_do: 'b', nhap_don: 'n', tiep_nhan: 't', doi_ten_gcn: 'd', luong_ocr: 'o',
-  ra_soat_ocr: 'r', huong_dan: 'h', quan_tri: 'q', cai_dat: 'c',
+  ra_soat_ocr: 'r', quan_tri: 'q', cai_dat: 'c',
 }
 
 /** Vỏ ứng dụng — nhảy trang: `g` rồi chữ của trang (chuỗi hai phím bấm lần lượt, defineShortcuts 'g-r'), chạy ở mọi trang. */
@@ -162,7 +158,7 @@ export const PHAM_VI: Record<string, Record<string, string[]>> = {
   chung: PHIM_CHUNG_K, nhay_trang: PHIM_NHAY_TRANG, ra_soat: PHIM_RA_SOAT, ra_soat_luoi: PHIM_RA_SOAT_LUOI, ra_soat_anh: PHIM_RA_SOAT_ANH, khung_anh: PHIM_KHUNG_ANH,
   so_theo_doi: PHIM_SO_THEO_DOI, so_theo_doi_bang: PHIM_SO_THEO_DOI_BANG, tiep_nhan: PHIM_TIEP_NHAN, nhap_don: PHIM_NHAP_DON,
   nhap_don_form: PHIM_NHAP_DON_FORM, nhap_don_luoi: PHIM_NHAP_DON_LUOI, nhap_don_xem: PHIM_NHAP_DON_XEM, nhap_don_da_luu: PHIM_NHAP_DON_DA_LUU,
-  huong_dan: PHIM_HUONG_DAN, doi_ten: PHIM_DOI_TEN, doi_ten_o_ma: PHIM_DOI_TEN_O_MA,
+  doi_ten: PHIM_DOI_TEN, doi_ten_o_ma: PHIM_DOI_TEN_O_MA,
 }
 
 /** Các phạm vi chạy cùng lúc (cùng chỗ con trỏ) — một tổ hợp phím chỉ được một lệnh trong mỗi nhóm. Phím chung và nhảy trang của vỏ chạy
@@ -177,7 +173,6 @@ export const CUNG_LUC: string[][] = [
   ['chung', 'nhay_trang', 'nhap_don', 'nhap_don_luoi'],
   ['chung', 'nhay_trang', 'nhap_don', 'nhap_don_xem'],
   ['chung', 'nhay_trang', 'nhap_don', 'nhap_don_da_luu'],
-  ['chung', 'nhay_trang', 'huong_dan'],
   ['chung', 'nhay_trang', 'doi_ten', 'doi_ten_o_ma'],
 ]
 
@@ -193,7 +188,7 @@ export const CHO_TRUNG: { to_hop: string; lenh: string[]; ly_do: string }[] = [
     ly_do: 'khung ảnh đang bấm bắt R trước vỏ: xoay ảnh rồi sang trang — chỉ đổi cách xem của khung (kiểu xem), không ghi gì lên máy chủ' },
   { to_hop: 'g t', lenh: ['nhay_trang.tiep_nhan', 'khung_anh.van_ban'],
     ly_do: 'khung ảnh đang bấm bắt T trước vỏ: bật / tắt văn bản OCR rồi sang trang — chỉ đổi cách xem của khung' },
-  ...['tiep_nhan.t', 'ban_do.b', 'nhap_don.n', 'huong_dan.h', 'so_theo_doi.s'].map(x => {
+  ...['tiep_nhan.t', 'ban_do.b', 'nhap_don.n', 'so_theo_doi.s'].map(x => {
     const [ma, chu] = x.split('.') as [string, string]
     return { to_hop: `g ${chu}`, lenh: [`nhay_trang.${ma}`, `ban_do.${chu.toUpperCase()}`],
       ly_do: 'bản đồ bắt phím ở pha bắt và chặn lan (ban-do-leaflet ngheFim): trên trang Bản đồ, g rồi chữ này chạy lệnh bản đồ, không sang trang (giữ như trước 29/11/2026; sang trang bằng Ctrl K / thanh bên)' }
@@ -220,7 +215,7 @@ export const GIU_RIENG: Record<string, { pham_vi: string[]; ly_do: string }> = {
   'meta+k': { pham_vi: ['chung'], ly_do: 'Tìm trang / lệnh như các ứng dụng web; tìm trên thanh địa chỉ vẫn còn Ctrl E' },
   'meta+p': { pham_vi: ['nhap_don'], ly_do: 'In đơn — hộp in mở từ trang chính in cả trang ứng dụng, không ra tờ đơn; chưa có bản xem trước thì về trình duyệt' },
   'meta+d': { pham_vi: ['ra_soat_luoi', 'so_theo_doi_bang', 'nhap_don_luoi'], ly_do: 'chép ô bên cạnh như Excel, chỉ khi con trỏ ở ô lưới' },
-  '/': { pham_vi: ['nhap_don_da_luu', 'huong_dan', 'ban_do'], ly_do: 'vào ô tìm như Gmail / GitHub, chỉ khi không gõ trong ô (Firefox còn Ctrl F)' },
+  '/': { pham_vi: ['nhap_don_da_luu', 'ban_do'], ly_do: 'vào ô tìm như Gmail / GitHub, chỉ khi không gõ trong ô (Firefox còn Ctrl F)' },
 }
 
 /** Phím để hiện (UKbd / kbds của UTooltip hiện nguyên chuỗi): phím một chữ viết hoa (r → R), tên phím dài giữ nguyên (meta → Ctrl / ⌘ do UKbd đổi). */

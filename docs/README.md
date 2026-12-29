@@ -7,7 +7,7 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 
 | File | Nội dung | Người đọc |
 |---|---|---|
-| [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) | Hướng dẫn cho người vận hành (trang, nút, phím tắt, lỗi), mở đầu bằng *Bắt đầu nhanh* (năm việc của một ngày làm hồ sơ quét); mục 8 Hỏi đáp = tab Hỏi đáp của trang **Hỏi đáp** trên giao diện (`ui/core/huong_dan.py`), tab Hướng dẫn chi tiết của trang đó có mục lục bên trái | Vận hành |
+| [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) | Hướng dẫn cho người vận hành (trang, nút, phím tắt, lỗi), mở đầu bằng *Bắt đầu nhanh* (năm việc của một ngày làm hồ sơ quét); trang Hướng dẫn/Hỏi đáp trên giao diện đã xoá 29/12/2026 | Vận hành |
 | [loi-thuong-gap.md](loi-thuong-gap.md) | Thông báo lỗi, nguyên nhân và cách xử lý | Vận hành, Kỹ thuật |
 | [ban-web.md](ban-web.md) | Bản web (GĐ9, từ 16/11/2026): trang đầu + tải app đã có; kế hoạch bản web đầy đủ trên máy chủ trung tâm (đăng nhập Google trên trình duyệt, giai đoạn, bảo mật, việc ở Google Cloud Console) | Vận hành, Quản trị |
 

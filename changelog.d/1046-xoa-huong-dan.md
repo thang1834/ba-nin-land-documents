@@ -1,0 +1,1 @@
+- Xoá trang Hướng dẫn/Hỏi đáp (29/12/2026, Walter chốt): gỡ trang `huong_dan`, menu Tài liệu, phím nhảy `g h`, tuyến `/api/v1/hoi-dap/*` Python + Rust, nội dung `ui/core/huong_dan.py` và khóa `hd.*` vi/en; hướng dẫn vận hành còn ở `docs/HUONG_DAN_SU_DUNG.md`. README -9 test.

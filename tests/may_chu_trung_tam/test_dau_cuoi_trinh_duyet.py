@@ -354,7 +354,7 @@ def test_ban_do_mat_mang_van_mo_trong_app(may, trang):
 
 
 # ------------------------------------------------------------------------------------------------------------ 7. mọi trang
-TRANG_WEB = ('tien_do', '', 'so_theo_doi', 'ban_do', 'nhap_don', 'tiep_nhan', 'doi_ten_gcn', 'luong_ocr', 'ra_soat_ocr', 'huong_dan')
+TRANG_WEB = ('tien_do', '', 'so_theo_doi', 'ban_do', 'nhap_don', 'tiep_nhan', 'doi_ten_gcn', 'luong_ocr', 'ra_soat_ocr')
 
 
 @pytest.mark.parametrize('duong', TRANG_WEB)
