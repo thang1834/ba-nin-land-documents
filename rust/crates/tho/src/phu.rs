@@ -7,7 +7,7 @@
 //! - [`doi_bang`]: phần khác nhau của các bảng sau Bước 4 (`tho.doi_bang`: `may_tho._phang_dong`, `ra_soat.dong_ra_json`).
 //! - [`ho_so_de_gui`]: phần đọc của `day_len.day_ho_so` cho các JSON hồ sơ vừa đổi (lô gửi, {sha256: file}, dòng bỏ qua); số trang PDF
 //!   như pypdfium2 ([`crate::pdf`]).
-//! - [`dong_loi`]: `may_tho.tom_tat_nhat_ky(log)['dong_loi']` (`tien_trinh.tom_tat_log` + `thong_bao.dong_log`).
+//! - [`dong_loi`]: `may_tho.tom_tat_nhat_ky(log)['dong_loi']` (`tien_trinh.tom_tat_log` + `thong_bao.message_from_log_line`).
 //!
 //! Dạng bản Rust chưa đọc chắc như bản Python (bảng rà soát `so_sach::Loi::KhongChac`, ô kiểu lạ): việc báo lỗi (thử lại được) kèm lý do
 //! trong nhật ký máy thợ — không còn bản Python để nhường.
@@ -365,19 +365,19 @@ pub fn ho_so_de_gui(goc_du_an: &Path, dot: &Path, chi_ma: &HashSet<String>) -> K
 }
 
 // ---------------------------------------------------------------- tóm tắt nhật ký
-/// `thong_bao.LOI_CHUNG`
+/// `thong_bao.GENERIC_ERROR_MESSAGE`
 const LOI_CHUNG: &str = "lỗi chương trình — chụp màn hình gửi quản trị";
 
 /// `tien_trinh.RE_LOI_PY`: dòng cuối traceback Python ("RuntimeError: …")
 static RE_LOI_PY: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"^[A-Za-z_][\w.]*(?:Error|Exception|Exit)\b").ok());
 
-/// `thong_bao.dong_log(ln)`: câu hiện dưới khung lỗi của trang; dòng "Traceback …" → None.
+/// `thong_bao.message_from_log_line(ln)`: câu hiện dưới khung lỗi của trang; dòng "Traceback …" → None.
 fn dong_log(ln: &str) -> Option<String> {
     let s = loi::py::cat(ln);
     if s.is_empty() || s.starts_with("Traceback") {
         return None;
     }
-    // cau_chuoi không chắc (hiếm): câu chung như thong_bao.LOI_CHUNG — không đưa nguyên dòng log (đường dẫn, mã) lên trang
+    // message_from_text không chắc (hiếm): câu chung như thong_bao.GENERIC_ERROR_MESSAGE — không đưa nguyên dòng log (đường dẫn, mã) lên trang
     let c = loi::ui_core::doc_ban_do::cau_chuoi(s).unwrap_or_else(|_| LOI_CHUNG.to_string());
     Some(if s.starts_with('✗') { format!("✗ {c}") } else { c })
 }

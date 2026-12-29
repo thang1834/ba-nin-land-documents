@@ -30,6 +30,7 @@ pub const TEN_HANH_DONG: &[(&str, &str)] = &[
     ("go_ocr", "Gỡ khỏi OCR"),
     ("ky_bu", "Ký bù"),
     ("bo_sung_cccd", "Bổ sung CCCD"),
+    ("gan_cccd", "Gắn CCCD"),
     ("chu_ky_cho", "Gửi chữ ký chờ ghép"),
     ("huy", "Hủy"),
     ("chuyen", "Chuyển vào OCR"),
