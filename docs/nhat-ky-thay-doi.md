@@ -7,7 +7,7 @@ Thêm đợt mới lên **đầu** file khi xong một đợt gộp (cùng lúc 
 ## Đợt 22 — 29/12/2026: Chỉ in CCCD, i18n đợt 145, tên tiếng Anh đợt 204 (đã gộp, chưa deploy)
 
 - Chỉ in CCCD (#1767) + một nút Chụp CCCD (#1768) gộp rạng sáng 29/12/2026: tab Chỉ in CCCD chụp hai mặt in một tờ A4, mặc định không lưu hồ sơ; một nút chụp liên tiếp hai mặt không chờ xử lý mặt trước. 3 tuyến Chỉ in CCCD còn Python (parity Rust để đợt sau) nên tổng tuyến là 293/297 Python có bản Rust (đọc 85, ghi 183, tệp 25, 3 tuyến chỉ Rust; chưa có: `buoc-0` + 3 tuyến Chỉ in CCCD — đếm lại bằng `scripts/dem_tuyen.py` tối 29/12/2026).
-- i18n tới đợt 145 (#1815, `main` `3e6e8d1`); tên tiếng Anh tới đợt 204 (#1813); docs audit #1674 phần 10 (#1798) và phần 11 (#1810) đã gộp, phần 14 rà hai file trạng thái/nhật ký này. Mỗi PR một mảnh `changelog.d/` (123 mảnh chưa gom tại `main` `3e6e8d1`, khai ròng README +12 test so số 5.372 trong README).
+- i18n tới đợt 145 (#1815, `main` `3e6e8d1`); tên tiếng Anh tới đợt 204 (#1813); docs audit #1674 phần 10 (#1798) và phần 11 (#1810) đã gộp, phần 14 rà hai file trạng thái/nhật ký này. Mỗi PR một mảnh `changelog.d/` (123 mảnh chưa gom tại `main` `3e6e8d1` lúc đó, khai ròng README +12 test lúc đó 29/12/2026 so số 5.372 trong README).
 - Chưa deploy: VPS vẫn `be39821` (deploy 08:34 28/12/2026), production chưa có Chỉ in CCCD / một nút Chụp CCCD; chờ Kiểm tổng gom exact `main` xanh rồi deploy. KT-1 giữ nguyên: 81/85 tuyến đọc Rust + `BANIN_LENH_RUST=buoc-1,buoc-2`, 4 tuyến đọc giữ so.
 
 ## Đợt 21 — 23–28/12/2026: KT-1 mở Rust đọc, Kiểm tổng 3 shard, deploy be39821
