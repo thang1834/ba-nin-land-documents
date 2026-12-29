@@ -15,7 +15,7 @@ import OChon from '../chung/OChon.vue'
 import { cauDau, type DauDong } from '../lich_su/lich-su'
 import { canXemDong } from './can-xem'
 import { nhanGoiYD } from './nhan-van-de'
-import { chuanNgay, CHUA, DA, LOAI, nhanTenCotRs, type DongRs, type NhapForm } from './ra-soat'
+import { chuanNgay, CHUA, DA, LOAI, mucGoiYRs, nhanTenCotRs, type DongRs, type NhapForm } from './ra-soat'
 
 type BoCuc = [string[], (number | string)[]][]
 
@@ -43,7 +43,8 @@ function nhan(c: string) {
 }
 function danhSach(c: string) {
   const ds = COT_LOAI_DAT.includes(c) ? props.goiY.loai_dat : c === 'X' ? props.goiY.dia_chi : props.goiY.co_dinh[c] ?? []
-  return [...new Set(ds.filter(Boolean))]                   // OChon lấy giá trị làm khóa từng mục: bỏ trùng, bỏ rỗng
+  // bỏ trùng, bỏ rỗng; nhãn gợi ý cố định theo ngôn ngữ, giá trị giữ nguyên (#1046 đợt 141)
+  return [...new Set(ds.filter(Boolean))].map(mucGoiYRs)
 }
 function coGoiY(c: string) {
   return COT_LOAI_DAT.includes(c) || COT_CHON.includes(c)
@@ -56,7 +57,7 @@ function enter(e: KeyboardEvent) {
 }
 /** Ô I (22/11/2026): gõ số CCCD hoặc chọn "Chết" — ô thường gõ số nên Enter vẫn Lưu như ô chữ; chỉ Enter nhận "Chết" thì không Lưu. */
 function enterI(e: KeyboardEvent) {
-  if (!danhSach('I').includes(nhap.value.o.I ?? '')) enter(e)          // OChon đã chốt chữ đang gõ trước khi phím nổi lên tới đây
+  if (!danhSach('I').some(m => m.value === (nhap.value.o.I ?? ''))) enter(e)          // OChon đã chốt chữ đang gõ trước khi phím nổi lên tới đây
 }
 function danJ(e: ClipboardEvent) {
   const t = e.target as HTMLInputElement

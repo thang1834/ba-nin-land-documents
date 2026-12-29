@@ -4,7 +4,7 @@ import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import OChonLuoi from '../src/components/ra_soat_ocr/OChonLuoi.vue'
 
-const THON = ['Thôn An Đức, Xã Thử, Tỉnh Thử', 'Thôn Chợ Sa, Xã Thử, Tỉnh Thử']
+const THON = ['Thôn An Đức, Xã Thử, Tỉnh Thử', 'Thôn Chợ Sa, Xã Thử, Tỉnh Thử'].map(v => ({ value: v, label: v }))
 
 function dung(giaTri = '', them: Record<string, unknown> = {}) {
   const w = mount(OChonLuoi, { props: { items: THON, modelValue: giaTri, ...them,
@@ -22,7 +22,7 @@ describe('OChonLuoi (ô chọn trong lưới Rà soát OCR)', () => {
     await o.trigger('click')
     expect(xo(w)).toBe(true)
     await w.findAll('li')[1]!.trigger('mousedown')
-    expect(w.props('modelValue')).toBe(THON[1])
+    expect(w.props('modelValue')).toBe(THON[1]!.value)
     expect(xo(w)).toBe(false)
     await o.trigger('keydown', { key: 'ArrowDown', altKey: true })
     expect(xo(w)).toBe(true)
@@ -43,7 +43,7 @@ describe('OChonLuoi (ô chọn trong lưới Rà soát OCR)', () => {
     o.element.dispatchEvent(enter)
     expect(enter.defaultPrevented).toBe(false)
     await nextTick()
-    expect(w.props('modelValue')).toBe(THON[1])
+    expect(w.props('modelValue')).toBe(THON[1]!.value)
     w.unmount()
   })
 
@@ -54,7 +54,7 @@ describe('OChonLuoi (ô chọn trong lưới Rà soát OCR)', () => {
     await o.setValue('cho')
     await o.trigger('keydown', { key: 'Escape' })
     await o.trigger('click')
-    expect(w.findAll('li').map(l => l.text())).toEqual([THON[1]])
+    expect(w.findAll('li').map(l => l.text())).toEqual([THON[1]!.label])
     expect((o.element as HTMLInputElement).value).toBe('cho')
     await o.trigger('keydown', { key: 'Escape' })
     await o.trigger('blur')
@@ -70,6 +70,19 @@ describe('OChonLuoi (ô chọn trong lưới Rà soát OCR)', () => {
     await nextTick()
     expect(boiDen).not.toHaveBeenCalled()
     expect(w.get('ul').attributes('tabindex')).toBe('-1')
+    w.unmount()
+  })
+
+  it('#1046 đợt 141: nhãn khác giá trị — ô hiện nhãn, chọn/gõ trùng nhãn vẫn nhận giá trị gốc', async () => {
+    const w = mount(OChonLuoi, { props: { items: [{ value: 'Chết', label: 'Deceased' }, { value: 'Nam', label: 'Male' }],
+      modelValue: 'Chết', 'onUpdate:modelValue': (v: string) => w.setProps({ modelValue: v }) }, attachTo: document.body })
+    const o = w.get('input')
+    expect((o.element as HTMLInputElement).value).toBe('Deceased')
+    await o.trigger('click')
+    expect(w.findAll('li').map(l => l.text())).toEqual(['Deceased', 'Male'])
+    await w.findAll('li')[1]!.trigger('mousedown')
+    expect(w.props('modelValue')).toBe('Nam')
+    expect((o.element as HTMLInputElement).value).toBe('Male')
     w.unmount()
   })
 })

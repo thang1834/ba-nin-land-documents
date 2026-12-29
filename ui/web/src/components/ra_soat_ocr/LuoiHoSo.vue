@@ -21,7 +21,7 @@ export interface CotLuoi {
   khoa: string
   nhan: string
   rong: number                   // px
-  luaChon?: string[] | null      // ô chọn gõ được
+  luaChon?: { value: string; label: string }[] | null      // ô chọn gõ được (nhãn theo ngôn ngữ, giá trị giữ nguyên)
   ngay?: boolean                 // ô ngày D: bảng giữ yyyy-mm-dd, ô gõ / hiện dd/mm/yyyy
   danNgay?: boolean              // ô J: dán ngày kiểu khác → dd/mm/yyyy (như form)
   so?: boolean                   // ô số (diện tích): bàn phím số trên máy cảm ứng
