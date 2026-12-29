@@ -19,7 +19,7 @@ import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
-import { nhanLoiViec, nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
+import { nhanDongLoiBuoc1, nhanLoiViec, nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { moTa, type ViecTho } from '../src/components/may_tho/may-tho'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoDon, nhanThieuDon } from '../src/components/nhap_don/don-tt'
@@ -1490,6 +1490,36 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     // câu 422 lạ vẫn câu chung theo mã + trường như cũ
     expect(cauLoiMayChu('du_lieu_sai', 422, 'Câu 422 mới', { truong: ['ten'] }))
       .toBe('Submitted data is missing or has the wrong type: ten')
+  })
+
+  it('dòng lỗi ✗ Bước 1/Bước 2 trong khung kết quả theo ngôn ngữ (#1046 đợt 139)', () => {
+    const dong = ['✗ nguon.xlsx (sheet Đất ở) thiếu cột bắt buộc: Mã tờ-thửa. Dừng, không xử lý tiếp.',
+      '✗ Phiên chưa có kết quả Bước 1 (PHAN_LOAI_DAT.xlsx) — chạy Bước 1 trước, hoặc chọn phiên đã có',
+      '✗ Chưa thôn nào khai tờ bản đồ — gán tờ bản đồ cho từng thôn ở trang Quản trị',
+      '✗ Chưa thôn nào khai thôn cũ — nhờ quản trị viên khai thôn cũ cho từng TDP rồi gửi lại bản cài',
+      '✗ Không suy được tên tổ dân phố từ tên file "a.xlsx"; thêm --tdp "<tên TDP>"',
+      '✗ Bước 1 đã xong nhưng Bước 2 (sổ theo dõi) lỗi (mã 1) — xem log phía trên; chạy lại Bước 1 để cập nhật sổ',
+      '✗ Nguồn không có sheet dữ liệu nào trong bốn sheet đất ở / NN', '✗ Nguồn thiếu cột Mã tờ-thửa',
+      '✗ Sổ so.xlsx không có sheet "Theo dõi" — đặt lại tên sheet trong Excel, hoặc lấy bản trong theo_doi/sao_luu/',
+      '✗ /tmp/so.xlsx không có cột "Mã tờ-thửa"; không thể ghép dữ liệu nhập tay', '✗ Không thấy nguồn /tmp/a.xlsx',
+      '✗ Sổ theo dõi liên tục bị ghi ở nơi khác (trang Sổ theo dõi, Excel) trong lúc Bước 2 chạy — chưa ghi gì; lưu xong / đóng Excel rồi chạy lại Bước 2',
+      '✗ Bước 1 chạy quá 30 phút — đã dừng.']
+    datNgonNgu('vi')
+    expect(dong.map(nhanDongLoiBuoc1)).toEqual(dong)
+    datNgonNgu('en')
+    expect(dong.map(nhanDongLoiBuoc1)).toEqual([
+      '✗ nguon.xlsx (sheet Đất ở) is missing required columns: Mã tờ-thửa. Stopped, not processing further.',
+      '✗ This session has no Step 1 result yet (PHAN_LOAI_DAT.xlsx) — run Step 1 first, or choose a session that has one',
+      '✗ No village has map sheets declared — assign map sheets to each village on the Admin page',
+      '✗ No village has an old village declared — ask an administrator to declare the old village for each residential group and send a new installer',
+      '✗ Could not infer the residential group name from the file name "a.xlsx"; add --tdp "<TDP name>"',
+      '✗ Step 1 finished but Step 2 (tracking book) failed (code 1) — see the log above; run Step 1 again to update the book',
+      '✗ The source has none of the four residential / agricultural data sheets', '✗ The source is missing columns Mã tờ-thửa',
+      '✗ Book so.xlsx has no "Theo dõi" sheet — rename the sheet in Excel, or take the copy in theo_doi/sao_luu/',
+      '✗ /tmp/so.xlsx has no "Mã tờ-thửa" column; cannot merge hand-entered data', '✗ Source not found: /tmp/a.xlsx',
+      '✗ The continuous tracking book was being written elsewhere (Tracking book page, Excel) while Step 2 ran — nothing was written; save / close Excel, then run Step 2 again',
+      '✗ Step 1 ran over 30 minutes — stopped.'])
+    expect(nhanDongLoiBuoc1('✗ lỗi lạ từ exception')).toBe('✗ lỗi lạ từ exception')
   })
 
   it('nhãn kiểu lệch Đối chiếu chủ theo ngôn ngữ (#1046 đợt 134)', () => {
