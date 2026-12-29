@@ -1,4 +1,5 @@
-// Câu + lý do hộp hàng loạt / đẩy Drive / xung đột lưu của thẻ thửa máy chủ trả theo ngôn ngữ (#1046 đợt 82, 88, 96).
+// Câu + lý do hộp hàng loạt / đẩy Drive / xung đột lưu của thẻ thửa máy chủ trả theo ngôn ngữ (#1046 đợt 82, 88, 96;
+// đợt 146 thêm lý do kéo sheet TDP về CSDL vào nhanLyDoDiff).
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import { nhanInLai, nhanTrangThaiDon } from './ban-do/nhan-trang-thai'
 
@@ -75,6 +76,16 @@ export function nhanLyDoDiff(v: string | null | undefined): string {
     return chu('tt.db_ly_do_o_cong_thuc', { sheet: m[1], o: m[2] })
   if ((m = v.match(/^Phía CSDL xóa trắng nhưng ô sheet đã sửa tay từ lần đồng bộ trước \(mốc (.+), nay (.+)\) — DB thắng không áp cho lệnh xóa, giữ nguyên xử lý tay\.$/)))
     return chu('tt.db_ly_do_xung_dot_xoa', { moc: m[1], nay: m[2] })
+  // lý do kéo sheet TDP về CSDL (ke_hoach_keo_sheet + ap_dung_keo_sheet của dong_bo_tdp/ban_do, Rust parity — #1046 đợt 146)
+  if (v === 'Ô sheet là công thức — không kéo.') return chu('tt.db_ly_do_keo_o_cong_thuc')
+  if (v === 'Cả sheet và CSDL cùng đổi khác nhau — DB thắng, giữ giá trị trên web.')
+    return chu('tt.db_ly_do_keo_ca_hai')
+  if ((m = v.match(/^Thửa (.+) có (\d+) dòng nguồn trên sheet — không kéo\.$/)))
+    return chu('tt.db_ly_do_keo_trung_dong', { ma: m[1], n: dinhDangSo(Number(m[2])) })
+  if ((m = v.match(/^Giá trị trên sheet (.+) ngoài danh mục cột (.+) — không kéo\.$/)))
+    return chu('tt.db_ly_do_keo_gia_tri_la', { v: m[1], cot: nhanCot(m[2]) })
+  if ((m = v.match(/^Thửa không thuộc TDP (.+) trong danh sách phân loại — không kéo về\.$/)))
+    return chu('tt.db_ly_do_keo_khong_thuoc_tdp', { tdp: m[1] })
   return v
 }
 
