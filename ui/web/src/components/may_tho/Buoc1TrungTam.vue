@@ -299,7 +299,7 @@ function sauViec(v: ViecTho) {
 }
 
 // ---------------------------------------------------------------- nhãn trạng thái + thông báo của khung
-// màu / biểu tượng / chữ như tien_trinh.TRANG_THAI_BUOC của trang trên máy
+// màu / biểu tượng / chữ như tien_trinh.STAGE_STATUS_STYLES của trang trên máy
 const ttBuoc1 = computed(() => (dangChay.value ? { mau: 'orange', bieu_tuong: 'timelapse', chu: chu('b1tt.tt_dang_chay') }
   : danhSach.value?.co ? { mau: 'green', bieu_tuong: 'check_circle', chu: chu('b1tt.tt_da_co') }
     : { mau: 'gray', bieu_tuong: 'radio_button_unchecked', chu: chu('b1tt.tt_chua') }))

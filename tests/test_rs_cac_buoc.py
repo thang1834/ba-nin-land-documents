@@ -1,4 +1,4 @@
-"""Rà soát — các bước xử lý: Bước 2 (dòng thiếu Mã tờ-thửa), Bước 0 / Bước 4 OCR và pool tiến trình, Bước 5, giờ hiển thị (tien_trinh.gio_may).
+"""Rà soát — các bước xử lý: Bước 2 (dòng thiếu Mã tờ-thửa), Bước 0 / Bước 4 OCR và pool tiến trình, Bước 5, giờ hiển thị (tien_trinh.format_local_time).
 
 Gộp ngày 02/11/2026 từ 6 file test_rs_c* theo chủ đề; mỗi lớp Test<Nguồn> là một file cũ, giữ nguyên
 test, docstring và mốc ngày của file đó (docstring của lớp = docstring của file cũ). Nguồn theo thứ tự:
@@ -540,7 +540,7 @@ def _gio(y, mo, d, h, mi, s=0, dang='%d/%m/%Y %H:%M'):
 
 
 class TestC4aBaoCaoGio:
-    """Rà soát C4a — giờ Drive (UTC) in thẳng không đổi múi (T6-105): một hàm đổi giờ dùng chung tien_trinh.gio_may. Phần trang
+    """Rà soát C4a — giờ Drive (UTC) in thẳng không đổi múi (T6-105): một hàm đổi giờ dùng chung tien_trinh.format_local_time. Phần trang
     Báo cáo ngày / Quản trị kho / thanh bên (AppTest) bỏ cùng giao diện Streamlit — tests/api/ kiểm giờ máy ở phản hồi API."""
 
 
@@ -548,8 +548,8 @@ class TestC4aBaoCaoGio:
     def test_t6_105_gio_may_doi_gio_drive_utc_sang_gio_may(self):
         """T6-105: giờ Drive (ISO UTC đuôi Z) phải hiện theo giờ máy, một định dạng dd/mm/yyyy HH:MM; giờ không múi (ghi bằng
         datetime.now() trên máy) giữ nguyên; trống / sai dạng → ''."""
-        assert tien_trinh.gio_may('2026-10-28T17:29:00.000Z') == _gio(2026, 10, 28, 17, 29)
-        assert tien_trinh.gio_may('2026-10-28T17:29:00Z', '%H:%M') == _gio(2026, 10, 28, 17, 29, dang='%H:%M')
-        assert tien_trinh.gio_may('2026-10-29T00:29:05') == '29/10/2026 00:29'
-        assert tien_trinh.gio_may('2026-10-29', '%d/%m/%Y') == '29/10/2026'
-        assert tien_trinh.gio_may('') == tien_trinh.gio_may(None) == tien_trinh.gio_may('sai') == ''
+        assert tien_trinh.format_local_time('2026-10-28T17:29:00.000Z') == _gio(2026, 10, 28, 17, 29)
+        assert tien_trinh.format_local_time('2026-10-28T17:29:00Z', '%H:%M') == _gio(2026, 10, 28, 17, 29, dang='%H:%M')
+        assert tien_trinh.format_local_time('2026-10-29T00:29:05') == '29/10/2026 00:29'
+        assert tien_trinh.format_local_time('2026-10-29', '%d/%m/%Y') == '29/10/2026'
+        assert tien_trinh.format_local_time('') == tien_trinh.format_local_time(None) == tien_trinh.format_local_time('sai') == ''

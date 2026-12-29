@@ -1245,11 +1245,11 @@ def ap_ket_qua_tep(phien, ai, viec_id, lan_nhan, cac_tep, ket_qua, kho=None):
 
 def tom_tat_nhat_ky(log):
     """Nhật ký một lần chạy script → {'dong_thong_ke': [dòng sau ✅ cuối], 'dong_loi': [≤ 3 dòng ✗ cuối]} cho khung kết quả của trang —
-    đọc bằng tien_trinh.tom_tat_log và thong_bao.message_from_log_line như khung kết quả của giao diện trên máy (ui/api/chay_buoc.ket_qua). Bỏ dòng
+    đọc bằng tien_trinh.summarize_log và thong_bao.message_from_log_line như khung kết quả của giao diện trên máy (ui/api/chay_buoc.ket_qua). Bỏ dòng
     📁 / 📄 (đường dẫn trong vùng tạm của máy thợ — trang đã có bảng file kết quả)."""
     REVIEW.loi()
     from core import thong_bao, tien_trinh
-    status = tien_trinh.tom_tat_log(log or '')
+    status = tien_trinh.summarize_log(log or '')
     return {'dong_thong_ke': [d for d in status['ket_qua'][1:] if not d.startswith(('📁', '📄'))],
             'dong_loi': list(dict.fromkeys(c for c in map(thong_bao.message_from_log_line, status['loi']) if c))}
 
