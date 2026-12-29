@@ -18,6 +18,7 @@ import { qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { bangQuyDoi, formQuyDoi, khoangMoi, xaCuMoi, type BangQuyDoi, type FormQuyDoi, type KhoangTo, type KieuQuyDoi, type MucXaCu } from './cau-hinh'
+import { cauLoiQuanTriDiaBan } from './quan-tri'
 
 interface PhanHoi { bang: BangQuyDoi; nguon: 'file' | 'code' | ''; thon: string[] }
 
@@ -34,14 +35,15 @@ const nguon = ref<PhanHoi['nguon']>('')
 const thon = ref<string[]>([])
 const goc = ref('')
 const loiNap = ref('')
-const loiLuu = ref('')
+const loiLuuApi = ref<LoiApi | null>(null)   // giữ lỗi gốc: câu hiện theo ngôn ngữ đang chọn (#1046 đợt 136)
+const loiLuu = computed(() => (loiLuuApi.value ? cauLoiQuanTriDiaBan(loiLuuApi.value) : ''))
 
 function dat(p: PhanHoi) {
   nguon.value = p.nguon
   thon.value = p.thon
   f.value = formQuyDoi(p.bang, p.thon)
   goc.value = JSON.stringify(bangQuyDoi(f.value))
-  loiLuu.value = ''
+  loiLuuApi.value = null
 }
 async function nap() {
   loiNap.value = ''
@@ -58,13 +60,13 @@ const tenXaCu = computed(() => (f.value?.xaCu ?? []).map(m => m.ten.trim()).filt
 const luaChonXaCu = computed(() => [{ label: chu('qtqd.theo_gcn'), value: KHONG_CHON }, ...tenXaCu.value.map(t => ({ label: t, value: t }))])
 
 async function gui(bang: BangQuyDoi | null) {
-  loiLuu.value = ''
+  loiLuuApi.value = null
   try {
     dat(await qt.put<PhanHoi>('/quy-doi-to', { bang }))
     thongBao(chu(bang === null ? 'qtqd.da_bo' : 'qtqd.da_luu'), 'success')
     emit('doi')
   } catch (e) {
-    if (e instanceof LoiApi && e.status === 422) loiLuu.value = e.loi
+    if (e instanceof LoiApi && e.status === 422) loiLuuApi.value = e
     else throw e
   }
 }

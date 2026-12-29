@@ -20,6 +20,7 @@ import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import Metric from '../chung/Metric.vue'
 import TabQuyDoiTo from './TabQuyDoiTo.vue'
 import { demTo, docDayTo, ganThon, LOC, locTo, thanGuiTo, type DongTo, type LocTo } from './to-ban-do'
+import { cauLoiQuanTriDiaBan } from './quan-tri'
 
 const props = defineProps<{ capXa?: string }>()
 const emit = defineEmits<{ doi: [] }>()
@@ -69,13 +70,14 @@ const COT = computed<Cot<DongTo>[]>(() => [
 // ---- hộp Gán thôn (một tờ có sẵn) / Thêm tờ (tờ chưa có trong bảng: gõ số tờ, dãy tờ)
 const hop = ref<{ to: string | null; chuoi: string; thon: string[] } | null>(null)
 const mo = computed({ get: () => !!hop.value, set: m => { if (!m) hop.value = null } })
-const loiHop = ref('')
+const loiHopApi = ref<LoiApi | null>(null)   // giữ lỗi gốc: câu hiện theo ngôn ngữ đang chọn (#1046 đợt 136)
+const loiHop = computed(() => (loiHopApi.value ? cauLoiQuanTriDiaBan(loiHopApi.value) : ''))
 function moGan(d: DongTo) {
-  loiHop.value = ''
+  loiHopApi.value = null
   hop.value = { to: d.to, chuoi: '', thon: [...d.thon] }
 }
 function moThem() {
-  loiHop.value = ''
+  loiHopApi.value = null
   hop.value = { to: null, chuoi: '', thon: [] }
 }
 const toCuaHop = computed(() => (!hop.value ? { to: [], loi: [] } : hop.value.to !== null ? { to: [hop.value.to], loi: [] } : docDayTo(hop.value.chuoi)))
@@ -84,14 +86,14 @@ const khoaLuu = computed(() => !hop.value || !toCuaHop.value.to.length || !!toCu
 const luu = useHanhDong(async () => {
   const h = hop.value
   if (!h) return
-  loiHop.value = ''
+  loiHopApi.value = null
   const thuTu = thon.value.filter(t => h.thon.includes(t))                    // giữ thứ tự của danh sách thôn
   const cacTo = toCuaHop.value.to
   try {
     nhan(await qt.put<{ dong: DongTo[]; thon: string[] }>('/to', thanGuiTo(ganThon(ds.value, cacTo, thuTu))))
   } catch (e) {
     if (e instanceof LoiApi && e.status === 422) {
-      loiHop.value = e.loi
+      loiHopApi.value = e
       return
     }
     throw e
