@@ -111,7 +111,7 @@ Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.
 | Cửa Rust KT-1: 81/85 tuyến đọc + lệnh bước 1/2 chạy Rust thật, 4 tuyến giữ so | Ổn định · 24/12/2026 |
 | VBDLIS: tiến độ máy chủ + xuất CSV + bản Rust tien-do đã gộp, chưa bật đích danh, để sau theo chốt 28/12 | Thí điểm · 28/12/2026 |
 | i18n đợt 145 đã gộp (#1815 tại `main` `3e6e8d1`; đợt 133–143 đã gộp, đợt 144 chưa có trên `main`), tên tiếng Anh đợt 204 đã gộp (#1813; đợt 201–203 đã gộp, đợt 200 chưa có trên `main`), token đóng sau đợt 79 | Mới · 29/12/2026 |
-| Chỉ in CCCD + một nút Chụp CCCD (đã gộp #1767/#1768, chưa deploy production — VPS vẫn `be39821` deploy 08:34 28/12/2026, `main` `3e6e8d1` chưa deploy đợt sau) | Mới · 29/12/2026 |
+| Chỉ in CCCD + một nút Chụp CCCD (đã gộp #1767/#1768, chưa deploy production — VPS vẫn `be39821` deploy 08:34 28/12/2026, `main` `80285e5` chưa deploy đợt sau) | Mới · 29/12/2026 |
 | Kiểm tổng 3 shard pytest song song trên máy GitHub | Mới · 28/12/2026 |
 | Bản đồ TV | Đã gỡ · 22/12/2026 |
 | Máy chủ tiếp nhận LAN cổng 8510 | Đã gỡ · 16/11/2026 |
