@@ -179,7 +179,7 @@ def _dien(mau, d):
     try:
         return DD.create_form(mau, d)
     except Exception as e:  # noqa: BLE001 — mẫu hỏng / thiếu ô: câu tiếng Việt, không lộ lỗi thư viện
-        raise LoiApi(422, 'mau_loi', f'Không điền được mẫu đơn: {TB.cau_loi(e)} — nhờ quản trị viên kiểm ba mẫu Word của máy chủ.') from None
+        raise LoiApi(422, 'mau_loi', f'Không điền được mẫu đơn: {TB.message_from_error(e)} — nhờ quản trị viên kiểm ba mẫu Word của máy chủ.') from None
 
 
 def _giay(phien, db, than, anh=None):
@@ -196,7 +196,7 @@ def _giay(phien, db, than, anh=None):
         try:
             doc = DD.create_notice(mau, d, tb)
         except Exception as e:  # noqa: BLE001 — như _dien
-            raise LoiApi(422, 'mau_loi', f'Không dựng được thông báo: {TB.cau_loi(e)}') from None
+            raise LoiApi(422, 'mau_loi', f'Không dựng được thông báo: {TB.message_from_error(e)}') from None
         return doc, DD.notice_filename(mau, d), True
     return _dien(mau, F.gan_anh(d, anh)), DD.form_filename(mau, d), False
 
@@ -267,7 +267,7 @@ def _xu_ly(phien, kho, kd, d, qr=None):
         except (ANH.AnhHong, ANH.AnhKhongHopLe, ANH.AnhQuaLon, cccd.ChuaKy, ValueError, OSError) as e:
             if loai in p['anh']:
                 p = kd.xoa_anh(kid, loai)
-            kq[loai] = {'sha256': goc['sha256'], 'cat': False, 'canh_bao': [TB.cau_loi(e)], 'loi': True}
+            kq[loai] = {'sha256': goc['sha256'], 'cat': False, 'canh_bao': [TB.message_from_error(e)], 'loi': True}
         doi = True
     if doi:
         dk = phien.execute(select(M.DonMo).where(M.DonMo.id == d.id).with_for_update()).scalar()
@@ -336,9 +336,9 @@ def _pdf(h):
     try:
         return DD.pdf_from_html(h)
     except DD.PdfError as e:
-        raise LoiApi(422, 'loi_pdf', TB.cau_loi(e)) from None
+        raise LoiApi(422, 'loi_pdf', TB.message_from_error(e)) from None
     except OSError as e:
-        raise LoiApi(422, 'loi_pdf', f'Không tạo được PDF: {TB.cau_loi(e)}') from None
+        raise LoiApi(422, 'loi_pdf', f'Không tạo được PDF: {TB.message_from_error(e)}') from None
     finally:
         _PDF.release()
 
@@ -473,9 +473,9 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
         try:
             anh['chu_ky'] = cccd.chuan_chu_ky(base64.b64decode(than.chu_ky, validate=True))
         except ANH.AnhQuaLon as e:
-            raise LoiApi(413, 'anh_qua_lon', TB.cau_loi(e)) from None
+            raise LoiApi(413, 'anh_qua_lon', TB.message_from_error(e)) from None
         except (cccd.ChuaKy, ValueError, ANH.AnhHong, ANH.AnhKhongHopLe) as e:
-            raise LoiApi(422, 'anh_hong', TB.cau_loi(e)) from None
+            raise LoiApi(422, 'anh_hong', TB.message_from_error(e)) from None
     co = {k: bool(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}
     canh_bao = loi()[1].canh_bao_anh(co)
     if than.sua_id and not (co['truoc'] or co['sau']):
@@ -542,7 +542,7 @@ def _tach(pdf_):
     try:
         return DD.split_pdf(pdf_)
     except (PyPdfError, ValueError, KeyError, TypeError, AttributeError) as e:
-        raise LoiApi(422, 'loi_pdf', f'PDF tạo ra không tách được trang CCCD — thử lại ({TB.cau_loi(e)}).') from None
+        raise LoiApi(422, 'loi_pdf', f'PDF tạo ra không tách được trang CCCD — thử lại ({TB.message_from_error(e)}).') from None
 
 
 # ------------------------------------------------------------------------------------------------------------ dấu phân loại Bước 1
@@ -632,7 +632,7 @@ def _nap_anh(phien, ai, request, id_, don_id, loai, tep, qr=()):
         except LoiApi:                                  # 503 qua_tai: đủ tiến trình con giải mã đang chạy
             raise
         except Exception as e:  # noqa: BLE001 — PDF hỏng / không render được: báo câu, không 500
-            raise LoiApi(415, 'anh_sai', f'Không đọc được trang đầu của PDF: {loi()[2].cau_loi(e)}', truong='tep') from None
+            raise LoiApi(415, 'anh_sai', f'Không đọc được trang đầu của PDF: {loi()[2].message_from_error(e)}', truong='tep') from None
     elif not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
         raise LoiApi(415, 'anh_sai', 'Chỉ nhận ảnh JPEG / PNG, hoặc file PDF quét thẻ CCCD.', truong='tep')
     d = _don_dang_mo(phien, id_, _id_don(don_id), khoa=True)
