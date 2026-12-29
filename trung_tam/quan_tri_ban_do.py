@@ -126,7 +126,7 @@ def bang_file(phien, db, ma):
              'to': ', '.join(f['to']) if len(f['to']) <= 8 else f'{len(f["to"])} tờ: ' + ', '.join(f['to'][:6]) + ' …',
              'so_to': len(f['to']), 'thua': f['so_thua'] or None,
              'doc_luc': f['doc_luc'].replace('T', ' ')[:16] if f['doc_luc'] else '', 'dung_luong': _kb(f['kich_thuoc']),
-             'sua_luc': f['sua_luc'].strftime('%Y-%m-%d %H:%M'), 'loi': '; '.join(f['loi'])[:200]} for f in ds]
+             'sua_luc': f['sua_luc'].strftime('%Y-%m-%d %H:%M'), 'loi': '; '.join(f['loi'])} for f in ds]
     return {'ma': b.ma, 'ten': b.ten, 'file': dong, 'can_doc': [f['ten'] for f in ds if f['trang_thai'] in CAN_DOC],
             'khong_ro': [{'to': str(t['to']), 'nguon': t['nguon'] or '?'} for t in khong_ro], 'thu_muc': ''}
 
