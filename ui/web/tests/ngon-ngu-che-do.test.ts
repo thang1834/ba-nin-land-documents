@@ -2064,6 +2064,10 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(cauLoiMayChu('chua_co_may_tho', 409, 'Chưa có máy thợ')).toContain('worker')
     expect(cauLoiMayChu('anh_qua_lon', 413, 'Ảnh quá lớn')).toContain('too large')
     expect(cauLoiMayChu('chua_ky', 422, 'Chưa có chữ ký')).toContain('signature')
+    // đợt 128: 3 mã máy chủ còn thiếu khóa (404 ảnh mặt thẻ / 422 chưa Bước 1 / 404 chưa file báo cáo)
+    expect(cauLoiMayChu('chua_co_anh', 404, 'Chưa có ảnh mặt thẻ này — chụp trước rồi xem.')).toContain('side of the card')
+    expect(cauLoiMayChu('chua_co_buoc_1', 422, 'Địa bàn chưa có danh sách phân loại Bước 1 trên máy chủ trung tâm — chưa có gì để đối chiếu.')).toContain('Step 1 classification')
+    expect(cauLoiMayChu('chua_co_file', 404, 'Chưa có file báo cáo.')).toBe('No report file yet.')
     datNgonNgu('vi')                         // tiếng Việt luôn giữ câu gốc chi tiết của máy chủ
     expect(cauLoiMayChu('da_huy', 409, 'Đơn này đã hủy.')).toBe('Đơn này đã hủy.')
   })
