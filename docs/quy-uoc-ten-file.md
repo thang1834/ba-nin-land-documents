@@ -25,7 +25,8 @@ dùng đã quen phải hỏi Walter trước.
   CSV VBDLIS (`clean_batch_name` trong `trung_tam/vbdlis_xuat_du_lieu.py`).
 
 Tên định danh trong mã mới theo [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md)
-(issue #1045 giai đoạn 1); đổi tên hàng loạt mã cũ làm theo đợt riêng.
+(issue #1045); đổi tên mã cũ làm theo đợt nhỏ — tới 29/12/2026 đợt
+198–199 và 201–204 đã gộp vào main, đợt 200 và 205 chưa gộp.
 
 ## File xuất cho người đọc (đơn, bảng rà soát theo thôn)
 
@@ -50,6 +51,11 @@ Tên định danh trong mã mới theo [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-ti
 
 ## File TDP trên Drive
 
+- Cấu trúc chốt 28/12/2026 (#1675, đã gộp): file chính thức thuộc tài
+  khoản kho của hệ thống — một file tổng địa bàn (chỉ đọc) + file TDP
+  riêng từng tổ (hệ thống ghi); người khác xem chỉ đọc, quyền sửa theo
+  địa bàn và thu hồi cùng quyền xử lý. File cá nhân của Walter chỉ để
+  import ở phiên khác, hệ thống không ghi vào đó nữa (#1515).
 - Mỗi TDP một file chính duy nhất: `TDP_<Tên>.xlsx`.
 - Bản làm việc để thư mục riêng, hậu tố `_lam-<yyyy-mm-dd>`; không dùng
   hậu tố trạng thái rời rạc kiểu `work`, `move`, `print` cạnh bản chính

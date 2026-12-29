@@ -1,7 +1,7 @@
 # Kế hoạch: Tích hợp bộ công cụ VBDLIS (Cẩm Lý) vào ba-nin-land-documents — làm cả A + B + C, dùng cho nhiều xã/phường, địa bàn tỉnh/thành phố
 
 Ngày: 2026-12-07 · Repo: `thang1834/ba-nin-land-documents` @ main `789ed490` (sau PR #988) · Bộ gốc: `Bo-cong-cu-Cam-Ly.zip`, extension v1.0.0 / panel `CL-1.0.0`
-Trạng thái cập nhật 28/12/2026: **Giai đoạn 0/1 xong (#988/#991), exporter Giai đoạn 2 đã có, máy chủ tiến độ Giai đoạn 4 (#1182) + xuất CSV (#1198) + bản Rust tien-do (#1365) đã gộp và deploy cùng `be39821`, nhưng tuyến Rust VBDLIS/TDP đích danh chưa bật**. Walter chốt 28/12/2026: **VBDLIS để sau, hỏi sau** — chưa hỏi tiếp xác thực extension, xã/phường tiếp theo, nơi lưu file đã ký cho tới khi Walter mở lại. Phần dưới giữ kế hoạch và lịch sử từng giai đoạn.
+Trạng thái cập nhật 28/12/2026, rà lại 29/12/2026 (docs phần 16, #1674) không đổi: **Giai đoạn 0/1 xong (#988/#991), exporter Giai đoạn 2 đã có, máy chủ tiến độ Giai đoạn 4 (#1182) + xuất CSV (#1198) + bản Rust tien-do (#1365) đã gộp và deploy cùng `be39821`, nhưng tuyến Rust VBDLIS/TDP đích danh chưa bật**. Walter chốt 28/12/2026: **VBDLIS để sau, hỏi sau** — chưa hỏi tiếp xác thực extension, xã/phường tiếp theo, nơi lưu file đã ký cho tới khi Walter mở lại. Phần dưới giữ kế hoạch và lịch sử từng giai đoạn.
 
 ## 0. Kiểm tra VPS trước khi viết plan (đã làm 07/12/2026)
 
@@ -120,10 +120,10 @@ Cấu hình địa bàn (một nguồn, dùng chung cho cả ba):
 
 ### Giai đoạn 2 — (A) Exporter: repo xuất file nạp cho extension
 
-- [ ] Mapping 19 cột Excel (TB, Dòng, Họ tên, Ngày sinh, Năm sinh, Giới tính, Loại giấy tờ, Số giấy tờ, Số tờ, Số thửa, Diện tích, MĐSD, Nguồn gốc, Thời hạn, Địa chỉ, Số biên nhận, Địa chỉ tài sản, Giấy tờ, Ghi chú) ← dữ liệu hồ sơ trong DB: bảng/field nào cho mỗi cột, ghi thành tài liệu + test. Cột chưa có trong DB (ví dụ ngày sinh từ MRZ) thì để trống theo đúng quy tắc tool tự điền, và ghi vào “Cần xem”.
-- [ ] Quy tắc xuất (khớp skill hiện tại): số biên nhận theo mẫu + chế độ của địa bàn; ONT giữ hay đổi ODT theo cấu hình; nguồn gốc/thời hạn để trống để tool tự điền trừ khi hồ sơ ghi khác chuẩn (ghi khác vào Ghi chú); mọi ô kiểu chữ (giữ số 0 đầu CCCD, diện tích `56.5`); chống trùng theo số TB hoặc CCCD + bộ thửa so với các đợt trước của cùng địa bàn; TB chưa đủ dữ liệu (thiếu đơn ký, thiếu số, CCCD kẹp nhầm) thì **không xuất, liệt kê lý do** như skill.
-- [ ] Chia phần: tham số N phần, cân theo số thửa, giữ thứ tự TB; xuất kèm `danh-sach-<đợt>.csv` và (khi file ký số lấy được từ kho tệp/Drive) thư mục `TB <số>/` chứa TBXN + DDK.
-- [ ] Giao diện: CLI `scripts/vbdlis_xuat_du_lieu.py --dia-ban 07519 --dot <tên> --phan N` (chạy trên máy quản trị) **và** API `GET /api/v1/vbdlis/du-lieu?dia_ban=…&dot=…&phan=k` trả file CSV/XLSX để tải về (chỉ quản trị viên). **Chuẩn chính là CSV** (theo extension 1.21.18, “file luôn đúng”, tránh Excel đổi số 0 đầu/diện tích); XLSX giữ lại cho ai quen dùng.
+- [~] Mapping 19 cột Excel (TB, Dòng, Họ tên, Ngày sinh, Năm sinh, Giới tính, Loại giấy tờ, Số giấy tờ, Số tờ, Số thửa, Diện tích, MĐSD, Nguồn gốc, Thời hạn, Địa chỉ, Số biên nhận, Địa chỉ tài sản, Giấy tờ, Ghi chú) ← dữ liệu hồ sơ trong DB: bảng/field nào cho mỗi cột, ghi thành tài liệu + test (xong phần tài liệu/test ở [vbdlis-xuat-du-lieu.md](vbdlis-xuat-du-lieu.md) mục 2, PR #994; ánh xạ từng cột ← bảng/field trong DB chưa viết được vì chưa chốt dữ liệu Cẩm Lý có ở PostgreSQL hay chỉ có PDF — mục 5 của tài liệu đó, để sau 28/12/2026). Cột chưa có trong DB (ví dụ ngày sinh từ MRZ) thì để trống theo đúng quy tắc tool tự điền, và ghi vào “Cần xem”.
+- [x] Quy tắc xuất (khớp skill hiện tại, PR #994 + test exporter): số biên nhận theo mẫu + chế độ của địa bàn; ONT giữ hay đổi ODT theo cấu hình; nguồn gốc/thời hạn để trống để tool tự điền trừ khi hồ sơ ghi khác chuẩn (ghi khác vào Ghi chú); mọi ô kiểu chữ (giữ số 0 đầu CCCD, diện tích `56.5`); chống trùng theo số TB hoặc CCCD + bộ thửa so với các đợt trước của cùng địa bàn; TB chưa đủ dữ liệu (thiếu đơn ký, thiếu số, CCCD kẹp nhầm) thì **không xuất, liệt kê lý do** như skill.
+- [~] Chia phần: tham số N phần, cân theo số thửa, giữ thứ tự TB; xuất kèm `danh-sach-<đợt>.csv` (xong, PR #994) và (khi file ký số lấy được từ kho tệp/Drive) thư mục `TB <số>/` chứa TBXN + DDK (chưa — nơi lưu file đã ký để sau 28/12/2026).
+- [~] Giao diện: CLI `scripts/vbdlis_xuat_du_lieu.py --tu-json <ds.json> --cau-hinh <cau-hinh.json> --dot <tên> --phan N --ra <thư-mục>` (chạy trên máy quản trị, đã có — nhận JSON danh sách TB + file cấu hình, chưa nối CSDL) **và** API `GET /api/v1/vbdlis/du-lieu?dia_ban=…&dot=…&phan=k` trả file CSV/XLSX để tải về (chỉ quản trị viên, chưa làm). **Chuẩn chính là CSV** (theo extension 1.21.18, “file luôn đúng”, tránh Excel đổi số 0 đầu/diện tích); XLSX giữ lại cho ai quen dùng.
 - [ ] Test so sánh (parity): cùng một đợt Cẩm Lý, file exporter xuất ra phải khớp file skill đã xuất (trừ thứ tự không đáng kể): số TB, số thửa, số biên nhận, CCCD, diện tích. Chênh lệch nào cũng phải giải thích được bằng dữ liệu (không được lặng lẽ khác).
 - [ ] Skill Claude giữ lại làm đường dự phòng, nhưng tham số hóa theo cấu hình địa bàn (mã xã, mẫu số biên nhận, nguồn gốc/thời hạn mặc định lấy từ cấu hình, không hard-code 07519 trong SKILL.md nữa).
 - [ ] Tiêu chí xong: lấy đợt Cẩm Lý đã chạy rồi, exporter xuất lại → nạp vào extension → phiếu đối chiếu không lệch thêm so với file skill cũ; chạy thử 1–2 TB ở chế độ Chạy thử.
@@ -148,7 +148,7 @@ Cấu hình địa bàn (một nguồn, dùng chung cho cả ba):
 ### Giai đoạn 5 — Đóng gói, deploy, bàn giao
 
 - [~] Package/release extension (mục 6): `tools/vbdlis-dien-nhanh/scripts/dong_goi.py` kiểm tra manifest/PANEL_VERSION/host duy nhất VBDLIS + quét file dữ liệu thật/CCCD/số biên nhận, đóng gói tất định `vbdlis-dien-nhanh-<version>.zip` + `du-lieu-tool-cam-ly-<version>.zip` kèm `.sha256`; CI `vbdlis.yml` chạy test node + python, đẩy tag `vbdlis-v<version>` (khớp manifest) tạo GitHub Release. Còn: đẩy tag đầu tiên + máy thợ cài từ release kiểm chứng (sau khi gộp, Walter chốt version/tag).
-- [ ] Deploy server (phần B + cấu hình địa bàn): PR → review → merge → `cap_nhat.sh`/`dua_len.py` lên VPS → `alembic upgrade head` → kiểm tra `GET /api/v1/suc-khoe` (ok + `ban_csdl` mới), đếm tuyến, kiểm tra trang quản trị địa bàn + trang tiến độ trên `banin.id.vn`.
+- [~] Deploy server (phần B + cấu hình địa bàn): phần máy chủ tiến độ Giai đoạn 4 (#1182) + xuất CSV (#1198) + bản Rust tien-do (#1365) đã gộp và deploy cùng `be39821` (28/12/2026; Alembic đã bỏ từ 12/12/2026, migration chỉ còn sqlx) nhưng tuyến Rust VBDLIS/TDP đích danh chưa bật; trang theo dõi trên web + nút đồng bộ phía extension chưa làm (Giai đoạn 4), VBDLIS để sau theo chốt 28/12/2026.
 - [ ] Kiểm tra sâu VPS sau deploy (cần truy cập VPS): service `banin-api` chạy bản mới, không lỗi migration, log không có lỗi vbdlis mới, dung lượng đĩa đủ cho bảng tiến độ.
 - [ ] Tài liệu bàn giao: cập nhật `docs/` — hướng dẫn vận hành theo địa bàn (mỗi xã một checklist kiểm lại lần đầu), cách xuất dữ liệu, cách đồng bộ tiến độ, cách xử lý khi VBDLIS đổi giao diện; ghi entry vào `docs/nhat-ky-thay-doi.md` (Đợt 14).
 - [ ] Dọn dẹp: các file zip/skill rời rạc ngoài repo (bản `Bo-cong-cu-Cam-Ly.zip` gốc, `du-lieu-tool-cam-ly.zip`) được thay bằng release trong repo; ghi rõ nguồn duy nhất là repo + release.
@@ -200,6 +200,11 @@ Thứ tự khuyến nghị: **0 → 1 → 2 → 3 → 4 → 5**. Nếu cần dù
 6. Tài liệu vận hành theo địa bàn + entry Đợt 14 trong `docs/nhat-ky-thay-doi.md` đã cập nhật.
 
 ## 9. Cần Walter quyết trước khi bắt đầu
+
+> Rà 29/12/2026: Walter đã chốt 28/12/2026 **VBDLIS để sau, hỏi sau** —
+> các câu dưới đây giữ làm lịch sử kế hoạch, không hỏi tiếp (xác thực
+> extension, xã/phường tiếp theo, nơi lưu file đã ký, dữ liệu Cẩm Lý ở
+> PostgreSQL hay chỉ PDF) cho tới khi Walter mở lại chủ đề.
 
 1. **Đồng ý plan này?** (đặc biệt thứ tự 0→1→2→3→4→5 và chuẩn CSV làm chuẩn chính cho exporter)
 2. **Trả lời 3 câu hỏi ở mục 2** (dữ liệu Cẩm Lý trong DB chưa? file ký số ở đâu? xã tiếp theo là xã nào?)
