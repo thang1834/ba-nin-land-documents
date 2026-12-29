@@ -18,14 +18,14 @@ Mục lục
 
 ## 1. Trạng thái từng phần
 
-### Cập nhật 29/12/2026 (`main` `f4127647`; VPS vẫn `be39821` deploy 08:34 28/12/2026, đợt sau chưa deploy; recount chiều 29/12/2026: 9 PR mở, 46 issue mở)
+### Cập nhật tối 29/12/2026 (`main` `3e6e8d1`; VPS vẫn `be39821` deploy 08:34 28/12/2026, đợt sau chưa deploy)
 
 - **Cửa Rust KT-1:** 293/297 tuyến Python có bản Rust; 4 tuyến chưa có (`buoc-0` giữ Python + 3 tuyến Chỉ in CCCD mới 29/12/2026 còn Python, parity Rust để đợt sau). Đã mở production 81/85 tuyến đọc + lệnh bước 1/2 (`BANIN_LENH_RUST=buoc-1,buoc-2`) từ 24/12/2026; 4 tuyến đọc giữ so (`quan-tri/so-do`, `quan-tri/truy-van-cham`, `suc-khoe`, `su-kien`); tuyến ghi phần lớn vẫn Python; việc nền Rust 8/8 trong mã, chưa bật. Bỏ điều kiện chờ 30 ngày khi rút Python fallback (Walter chốt 28/12/2026): đủ gate từng tuyến + cover kỹ scenario là rút ngay.
 - **Đồng bộ sheet TDP (D2):** hai chiều tự động đã deploy 18/12/2026 (#1127), DB thắng khi xung đột. Mỏ Thổ gỡ ánh xạ Drive 26/12/2026 (#1515), hệ thống không ghi file cá nhân của Walter; file riêng hệ thống chưa ánh xạ, chờ cấu trúc file tổng + file riêng tài khoản kho (#1675); đẩy thật vào file hệ thống (#1290) chưa làm.
 - **VBDLIS:** máy chủ tiến độ (#1182), xuất CSV (#1198), bản Rust tien-do (#1365) đã gộp/deploy; tuyến đích danh chưa bật. Walter chốt 28/12/2026 để sau, hỏi sau.
-- **i18n / tên tiếng Anh / token:** i18n đợt 136 đã gộp (#1802 tại `main` `f4127647`; đợt 133 #1796, đợt 134 #1799/135 #1801/137 #1803/138 #1805/142 #1804 đang mở chưa gộp), tên tiếng Anh đợt 202 đã gộp (#1800; đợt 200 #1795/201 #1797/203 #1806 đang mở chưa gộp), docs audit #1674 phần 1–8 và phần 10 (#1798) đã gộp (phần 9 chưa push/gộp tại thời điểm recount chiều 29/12/2026 — không nhảy số, phần 11 làm độc lập), token đóng sau đợt 79 (#1049 đóng 27/12/2026). Mỗi PR thêm một mảnh `changelog.d/` thay sửa trực tiếp `CHANGELOG.md`/dòng số test README (quy ước 28/12/2026).
+- **i18n / tên tiếng Anh / token:** i18n đợt 145 đã gộp (#1815 tại `main` `3e6e8d1`; các đợt 134 #1799, 135 #1801, 136 #1802, 137 #1811, 138 #1805, 139 #1807, 140 #1812, 141 #1809, 142 #1804, 143 #1808 cũng đã gộp, đợt 144 chưa thấy trên `main` này), tên tiếng Anh đợt 204 đã gộp (#1813; đợt 201 #1797, 202 #1800, 203 #1806 đã gộp, đợt 200 chưa thấy trên `main` này), docs audit #1674 phần 1–8, phần 10 (#1798) và phần 11 (#1810) đã gộp (phần 9, 12, 13 chưa thấy gộp trên `main` `3e6e8d1` — phần 14 rà `trang-thai.md` + `nhat-ky-thay-doi.md` làm độc lập), token đóng sau đợt 79 (#1049 đóng 27/12/2026). Mỗi PR thêm một mảnh `changelog.d/` thay sửa trực tiếp `CHANGELOG.md`/dòng số test README (quy ước 28/12/2026; 123 mảnh chưa gom tại `main` này, khai ròng README +12 test so số 5.372 trong README).
 - **Bookkeeping:** issue #1715–#1720 đã bổ sung đủ nhãn/assignee/milestone/Project/body ngày 29/12/2026 (#1674).
-- **Chỉ in CCCD + một nút Chụp CCCD:** đã gộp #1767/#1768 rạng sáng 29/12/2026 (tab Chỉ in CCCD chụp hai mặt in một tờ A4, mặc định không lưu hồ sơ; một nút Chụp CCCD chụp liên tiếp hai mặt không chờ xử lý mặt trước) — chưa deploy (VPS vẫn `be39821` deploy 08:34 28/12/2026, `main` `f4127647` chưa deploy đợt sau), production chưa dùng được tới khi Kiểm tổng gom exact main xanh rồi deploy.
+- **Chỉ in CCCD + một nút Chụp CCCD:** đã gộp #1767/#1768 rạng sáng 29/12/2026 (tab Chỉ in CCCD chụp hai mặt in một tờ A4, mặc định không lưu hồ sơ; một nút Chụp CCCD chụp liên tiếp hai mặt không chờ xử lý mặt trước) — chưa deploy (VPS vẫn `be39821` deploy 08:34 28/12/2026, `main` `3e6e8d1` chưa deploy đợt sau), production chưa dùng được tới khi Kiểm tổng gom exact main xanh rồi deploy.
 - **Bản đồ TV:** đã gỡ 22/12/2026, không thêm lại.
 - **CI:** hosted trên máy GitHub từ #1185 (26/12/2026); Kiểm nhanh mỗi PR là kiểm bắt buộc; Kiểm tổng 3 shard pytest song song (#1671, xanh #791/#792/#793/#794); máy chính chỉ còn Excel COM thật; CodeQL tuần + chạy tay (#1407, lượt tuần đầu xanh trên `main` 28/12/2026).
 
@@ -284,7 +284,7 @@ Giữa Bước 4 và Bước 5 người kiểm rà soát `Rà soát <thôn>.xlsx
 ```text
 README.md  CLAUDE.md  docs/ (kèm HUONG_DAN_SU_DUNG.md)  requirements.txt  requirements-cpu.txt (onnxruntime CPU)  constraints.txt (ghim phiên bản thư viện)  .github/workflows/ (CI)
 xuat_ban_do_ngam.bat
-ui/          web/ (SPA Vue: src/, dist/ bản dựng — máy chủ trung tâm phục vụ), core/ (logic thuần Python dùng chung với trung_tam/, có test)
+ui/          web/ (SPA Vue: src/; dist/ bản dựng không còn trong kho mã từ #1676 — workflow dung-dist.yml dựng từ main, máy chủ trung tâm phục vụ bản đó), core/ (logic thuần Python dùng chung với trung_tam/, có test)
 scripts/     config.py, excel_io.py, da_lam.py (danh sách hồ sơ đã làm — Biểu 1), 0_kiem_tra.py … 5_export_ocr_report.py, tinh_trang.py, bao_cao_ngay.py, danh_gia_ocr.py, don_anh_trang.py, don_cu.py (dọn bản cũ quá hạn lưu),
              ocr/ (ingest, extract, llm_ocr, validate, dia_chi, review, excel_report), ban_do/ (đọc DGN), xuat_ban_do.py,
              kho/ (gọi Google Drive cho máy chủ trung tâm, đăng nhập tài khoản kho), kho_dang_nhap.py,
