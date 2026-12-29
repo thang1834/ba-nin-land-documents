@@ -70,7 +70,7 @@ export const BIEU_TUONG = {
   schedule: 'material-symbols-light:schedule-outline',
   block: 'material-symbols-light:block',
   task_alt: 'material-symbols-light:task-alt',
-  // trang Chạy bước (C2): trạng thái bước (tien_trinh.TRANG_THAI_BUOC), nút 📎 / Tùy chọn / Sang bước kế, menu tải lên
+  // trang Chạy bước (C2): trạng thái bước (tien_trinh.STAGE_STATUS_STYLES), nút 📎 / Tùy chọn / Sang bước kế, menu tải lên
   timelapse: 'material-symbols-light:timelapse-outline',
   radio_button_unchecked: 'material-symbols-light:radio-button-unchecked',
   checklist: 'material-symbols-light:checklist',

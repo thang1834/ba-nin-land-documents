@@ -204,7 +204,7 @@ pub fn bao_cao(nd: &NoiDung) -> Kq<V> {
     ]))
 }
 
-/// `tien_trinh.gio_may(luc, dang)` cho mốc giờ không múi: 'YYYY-MM-DD' hay 'YYYY-MM-DDTHH:MM:SS' (thêm phần giây lẻ); trống → ''. Dạng
+/// `tien_trinh.format_local_time(moment, fmt)` cho mốc giờ không múi: 'YYYY-MM-DD' hay 'YYYY-MM-DDTHH:MM:SS' (thêm phần giây lẻ); trống → ''. Dạng
 /// khác (có múi — đổi theo giờ máy chủ, dạng ISO lạ fromisoformat còn nhận) → nhường.
 fn gio_may(v: Option<&J>, co_gio: bool) -> Kq<String> {
     let s = match v {

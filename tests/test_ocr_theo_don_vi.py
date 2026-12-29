@@ -364,14 +364,14 @@ def test_rv6_bo_sung_file_cho_ho_so_da_ocr_bao_ro(b4, dia_ban_tam, monkeypatch, 
     assert tt['thay'] == {'HS1': ['HS1/HS1 - GT.pdf']} and tt['chua_ocr'] == []
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
-    cau = tien_trinh.cau_ket_qua_ocr_don_vi(tien_trinh.tom_tat_ocr_don_vi(out))
+    cau = tien_trinh.unit_ocr_result_message(tien_trinh.summarize_unit_ocr_log(out))
     assert goi == [] and cau.startswith('Không có hồ sơ mới cần OCR') and '1 hồ sơ đã OCR có PDF khác' in cau and 'Ép chạy lại' in cau, cau
     log = '\n'.join(['   • 1 hồ sơ đã OCR ở phiên phien_2026-10-28 — bỏ qua: HS1',
                      '✅ KHÔNG CÓ HỒ SƠ MỚI CẦN OCR (đơn vị Tổ A; tải hồ sơ vào x rồi chạy lại); 1 hồ sơ đã OCR có PDF khác bản đã OCR bị '
                      'bỏ qua — muốn OCR lại: Ép chạy lại (--ghi-de)'])
-    kq = tien_trinh.tom_tat_ocr_don_vi(log)
+    kq = tien_trinh.summarize_unit_ocr_log(log)
     assert kq == {'moi': 0, 'bo_qua': 1, 'thay': 1, 'phien': '', 'tong': None}
-    assert 'Ép chạy lại' in tien_trinh.cau_ket_qua_ocr_don_vi(kq)
+    assert 'Ép chạy lại' in tien_trinh.unit_ocr_result_message(kq)
 
 
 def test_rv5_ten_ngan_khong_kem_thu_muc_bao_dung_nguyen_nhan():
