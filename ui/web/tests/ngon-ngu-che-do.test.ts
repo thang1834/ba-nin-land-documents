@@ -28,20 +28,20 @@ import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
 import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
 import { nhanNhomThon, nhanTabSo } from '../src/components/so_theo_doi/nguon'
-import { nhanCotSo, nhanGiaTriSo } from '../src/components/so_theo_doi/nhan-so'
+import { nhanCotSo, nhanGiaTriSo, nhanLoiSo } from '../src/components/so_theo_doi/nhan-so'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanCotGop, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCauXungDotTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
-import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
+import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai, nhanLoiBaoCaoNgay } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
 import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
 import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanGiaTriONhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
 import { nhanGiaTriO, nhanThongBaoKhoiPhuc, tenO } from '../src/components/lich_su/lich-su'
-import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
+import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanLoiTienDo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
 const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
@@ -1227,6 +1227,86 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(['Verified', 'Cross-checked', 'Not issued', 'Reported lost', 'Not yet',
       'Not applicable', 'Certificate not issued → Certificate collected must be Not applicable',
       'Verified but the user name is empty', 'Đã xác minh', 'giá trị lạ'])
+  })
+
+  it('câu lỗi máy chủ Sổ theo dõi / Tiến độ / Báo cáo ngày theo ngôn ngữ (#1046 đợt 140)', () => {
+    const so = ['Lọc phải là một trong (tất cả), Đã nộp, Chưa nộp.', 'Không có địa bàn này.',
+      'Không có cột "Chủ sử dụng" để sắp xếp.', 'Địa bàn chưa khai thôn cũ để xem theo đó.',
+      'Địa bàn chưa khai tờ bản đồ của TDP để xem theo đó.', 'Chọn Xem theo thôn / thôn cũ trước khi chọn thôn.',
+      'Sổ không có sheet đó.', 'Không có "Mỏ Thổ" trong danh sách thôn cũ.',
+      'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.',
+      'Chưa có sổ theo dõi của địa bàn này.', 'Địa chỉ Gmail không hợp lệ.',
+      'a@example.com không có trong danh sách chia sẻ.', 'Không có dòng này trong sổ theo dõi.',
+      'Dòng này chưa ghi mã hồ sơ ở cột Hồ sơ GCN/GT hay Đơn ĐKĐĐ.',
+      'Chưa có hồ sơ 262_289 trên máy chủ (chưa OCR, hoặc mã trong sổ sai) — kiểm lại mã ở cột Hồ sơ GCN/GT / Đơn ĐKĐĐ.',
+      'Hồ sơ của dòng này không có file đó — mở lại hộp Xem hồ sơ.',
+      'Máy chủ chưa đặt thư mục kho tệp nên chưa xem được hồ sơ — báo quản trị viên.',
+      'File này của hồ sơ chưa có trên máy chủ.',
+      'Dòng này vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.',
+      '262_289: cột "Chủ sử dụng" không được sửa trên web',
+      '262_289: "Đã thu CCCD" phải là một trong [\'Chưa\', \'Đã thu CCCD\']',
+      '262_289: cột "Chủ sử dụng" không được sửa trên web; 262_290: "Đã thu GCN" phải là một trong [\'Chưa\', \'Đã thu GCN\', \'Không áp dụng\']',
+      'câu lạ']
+    const td = ['Không có địa bàn này.', 'Kỳ phải là tuan hoặc thang.', 'câu lạ']
+    const bcn = ['Không có địa bàn này.', 'Chưa có file báo cáo.',
+      'Chưa có file báo cáo của địa bàn — người có quyền sửa địa bàn mở tab này thì file được tạo theo mẫu.',
+      'File báo cáo đã có.', 'Máy chủ chưa đặt thư mục kho tệp nên chưa lưu được file báo cáo — báo quản trị viên.',
+      'Máy chủ hết quyền vào Google Drive (token tài khoản kho hết hiệu lực) — báo quản trị viên.',
+      'Google Drive chưa trả lời — thử lại sau ít phút.',
+      'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.',
+      'File báo cáo không còn trong kho tệp của máy chủ — báo quản trị viên.',
+      'Địa chỉ Gmail không hợp lệ.', 'Không cập nhật được báo cáo.',
+      'Chưa có thôn nào — khai danh sách thôn ở trang Quản trị rồi mở lại trang.',
+      'Chưa có TDP nào — nhờ quản trị viên khai danh sách TDP ở trang Quản trị rồi mở lại trang.',
+      'Chưa có thôn / TDP nào — nhờ quản trị viên khai danh sách thôn / TDP rồi gửi lại bản cài rồi mở lại trang.',
+      'Không lưu được: file không phải Excel (.xlsx) hoặc bị hỏng', 'Không lưu được: không đọc được file',
+      'Không đọc được file báo cáo trên máy chủ (file không phải Excel (.xlsx) hoặc bị hỏng) — báo quản trị viên.',
+      'Loại đất không có trong mẫu: xyz, abc', 'a@example.com không có trong danh sách chia sẻ.', 'câu lạ']
+    datNgonNgu('vi')
+    expect(so.map(nhanLoiSo)).toEqual(so)
+    expect(td.map(nhanLoiTienDo)).toEqual(td)
+    expect(bcn.map(nhanLoiBaoCaoNgay)).toEqual(bcn)
+    expect(nhanLoiSo('')).toBe('')
+    expect(nhanLoiTienDo(null)).toBe('')
+    expect(nhanLoiBaoCaoNgay(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(so.map(nhanLoiSo)).toEqual([
+      'The filter must be one of (all), Submitted, Not submitted.', 'This locality does not exist.',
+      'There is no column "Chủ sử dụng" to sort by.', 'This locality has not declared former villages to view by.',
+      'This locality has not declared map sheets for each residential group to view by.',
+      'Choose View by village / former village before choosing a village.',
+      'The register has no such sheet.', '"Mỏ Thổ" is not in the former village list.',
+      'The server is not connected to Google Drive yet, so there is no Google Sheet copy — tell an administrator.',
+      'This locality has no tracking register yet.', 'That Gmail address is not valid.',
+      'a@example.com is not in the sharing list.', 'This row is not in the tracking register.',
+      'This row has no record code in the Certificate / ID record or Land registration form column yet.',
+      'Record 262_289 is not on the server yet (not OCR-processed, or the code in the register is wrong) — check the code in the Certificate / ID record / Land registration form column.',
+      'The record for this row has no such file — reopen the View record dialog.',
+      'The server has no file-store folder set yet, so records cannot be viewed — tell an administrator.',
+      'This file of the record is not on the server yet.',
+      'Someone else just edited this row — not saved; view the new version and edit again.',
+      '262_289: column "Chủ sử dụng" cannot be edited on the web',
+      '262_289: "CCCD collected" must be one of [\'Not yet\', \'CCCD collected\']',
+      '262_289: column "Chủ sử dụng" cannot be edited on the web; 262_290: "Certificates collected" must be one of [\'Not yet\', \'Certificates collected\', \'Not applicable\']',
+      'câu lạ'])
+    expect(td.map(nhanLoiTienDo)).toEqual(['This locality does not exist.', 'The period must be tuan or thang.', 'câu lạ'])
+    expect(bcn.map(nhanLoiBaoCaoNgay)).toEqual([
+      'This locality does not exist.', 'There is no report file yet.',
+      'This locality has no report file yet — when someone with edit rights for the locality opens this tab, the file is created from the template.',
+      'The report file already exists.',
+      'The server has no file-store folder set yet, so the report file cannot be saved — tell an administrator.',
+      'The server has lost access to Google Drive (the store account token has expired) — tell an administrator.',
+      'Google Drive has not responded — try again in a few minutes.',
+      'The server is not connected to Google Drive yet, so there is no Google Sheet copy — tell an administrator.',
+      'The report file is no longer in the server file store — tell an administrator.',
+      'That Gmail address is not valid.', 'Could not update the report.',
+      'No village yet — declare the village list on the Admin page, then reopen the page.',
+      'No residential group yet — ask an administrator to declare the residential group list on the Admin page, then reopen the page.',
+      'No village / residential group yet — ask an administrator to declare the village / residential group list and send back an updated install, then reopen the page.',
+      'Could not save: the file is not an Excel (.xlsx) file or is damaged',
+      'Could not save: the file could not be read',
+      'Could not read the report file on the server (the file is not an Excel (.xlsx) file or is damaged) — tell an administrator.',
+      'Land types not in the template: xyz, abc', 'a@example.com is not in the sharing list.', 'câu lạ'])
   })
 
   it('câu vấn đề tự phát hiện Rà soát OCR theo ngôn ngữ (#1046 đợt 129)', () => {
