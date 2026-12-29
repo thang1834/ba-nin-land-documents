@@ -324,7 +324,7 @@ async function xoaKhongRo() {
                 <template #o-trang_thai="{ dong }">
                   {{ nhanTrangThaiFile(dong.trang_thai) }}<UBadge v-if="dong.loi" :label="chu('bbd.co_loi')" color="error" variant="subtle" size="sm" class="ml-2" />
                 </template>
-                <template #mo-rong="{ dong }"><p class="px-3 py-1 text-sm whitespace-normal text-[var(--ui-error)]">{{ nhanLoiFile(nhanLoiFileDDgn(dong.loi)) }}</p></template>
+                <template #mo-rong="{ dong }"><p class="px-3 py-1 text-sm whitespace-normal text-[var(--ui-error)]">{{ nhanLoiFile(nhanLoiFileDgn(dong.loi)) }}</p></template>
               </BangDuLieu>
               <div class="flex flex-wrap items-center gap-2">
                 <UTooltip :text="chu('bbd.doc_can_doc_goi_y')">

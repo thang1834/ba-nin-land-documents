@@ -20,7 +20,6 @@ Mục lục
 
 ---
 
-
 ## 1. Khởi động, cấu hình và điều hướng
 
 - **Khởi động** (`AppShell.vue` `khoiDongBanWeb`): thẻ chưa có phiên → màn đăng nhập (`DangNhapWeb.vue`, mục 2.8); có phiên → danh sách trang cố định `TRANG_WEB` (`src/api/web.ts`), đọc địa bàn được cấp `GET /api/v1/dia-ban`, chọn địa bàn mở lần trước (`chonDiaBanDau`, `localStorage` `banin_web_dia_ban`), thêm trang Quản trị khi Gmail là quản trị viên (`api/quan-tri-goi.ts` `themTrangQuanTri` — `GET /api/v1/toi`), thêm trang Cài đặt khi chạy trong app (`themTrangCaiDat`). Tài khoản chưa được cấp địa bàn nào: người thường dừng ở khung *Không mở được giao diện* với câu *Tài khoản chưa được cấp địa bàn nào — báo quản trị viên.*; quản trị viên vẫn vào (mục 2.8). Hết phiên (401 ở bất kỳ lời gọi nào) → về màn đăng nhập; lỗi khác → `UError` (mã HTTP + "Không mở được giao diện" + câu của máy chủ, mất mạng: "Không tới được máy chủ — kiểm mạng rồi tải lại trang (F5).") + nút **Tải lại trang**; `UError` dựng thẻ `section` (`as="section"`) để không lồng hai `<main>`. Đang khởi động → khung chờ `KhungCho` "Đang mở giao diện…". Tiêu đề thẻ trình duyệt *Bá Nin* ở màn đăng nhập, *Bá Nin · <xã>* khi đã vào.
