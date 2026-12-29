@@ -75,3 +75,19 @@ export function nhanLoiViec(v: string | null | undefined): string {
   if (m) return chu('vmt.loi_day_len', { cau: nhanLoiViec(m[1]!) })
   return v
 }
+
+/** Dòng thống kê kết quả Bước 1/Bước 2/tách thôn (`dong_thong_ke` — dòng sau ✅ của script
+ *  1_process_land_data.py / 2_gcn_tracker.py + Rust parity buoc_2) theo ngôn ngữ (#1046 đợt 137):
+ *  số/tên sheet giữ nguyên, dòng ==== và dòng lạ giữ nguyên văn. */
+export function nhanDongThongKeBuoc1(v: string): string {
+  let m = v.match(/^📊 TỔNG HỢP (\d+) dòng \(UBND riêng (\d+); cần rà soát (\d+)\)$/)
+  if (m) return chu('b1.tk_tong_hop', { n: m[1]!, u: m[2]!, r: m[3]! })
+  if (v === '   Lưu ý: không cộng sheet TỔNG HỢP với các sheet con khi đếm thửa.') return chu('b1.tk_luu_y_tong_hop')
+  m = v.match(/^   Lưu ý: thửa ở tờ chung nằm trong file của mọi (thôn cũ|thôn) có tờ đó — không cộng các (thôn cũ|thôn) để ra tổng cả xã\.$/)
+  if (m) return chu('b1.tk_luu_y_to_chung', { cap: chu(m[1] === 'thôn cũ' ? 'b1.tk_cap_thon_cu' : 'b1.tk_cap_thon') })
+  m = v.match(/^   Giữ (\d+) dòng cũ, thêm (\d+) thửa mới, tổng (\d+); xung đột nguồn: (\d+)$/)
+  if (m) return chu('b1.tk_giu_them', { cu: m[1]!, moi: m[2]!, tong: m[3]!, xd: m[4]! })
+  m = v.match(/^   ⚠ Xem sheet "([^"]+)" và tự quyết định, script không ghi đè\.$/)
+  if (m) return chu('b1.tk_xem_sheet_xung_dot', { sheet: m[1]! })
+  return v
+}

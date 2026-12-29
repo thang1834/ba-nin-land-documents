@@ -19,7 +19,7 @@ import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
-import { nhanLoiViec, nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
+import { nhanDongThongKeBuoc1, nhanLoiViec, nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { moTa, type ViecTho } from '../src/components/may_tho/may-tho'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoDon, nhanThieuDon } from '../src/components/nhap_don/don-tt'
@@ -1368,6 +1368,23 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'The locality has no residential group list yet — ask an administrator to set the residential group list on the server',
       'The locality has no village / residential group list yet — ask an administrator to set the village / residential group list on the server'])
     expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
+  })
+
+  it('dòng thống kê kết quả Bước 1/Bước 2/tách thôn theo ngôn ngữ (#1046 đợt 137)', () => {
+    const dong = ['📊 TỔNG HỢP 3779 dòng (UBND riêng 120; cần rà soát 45)',
+      '   Lưu ý: không cộng sheet TỔNG HỢP với các sheet con khi đếm thửa.',
+      '   Lưu ý: thửa ở tờ chung nằm trong file của mọi thôn cũ có tờ đó — không cộng các thôn cũ để ra tổng cả xã.',
+      '   Giữ 100 dòng cũ, thêm 5 thửa mới, tổng 105; xung đột nguồn: 2',
+      '   ⚠ Xem sheet "Xung đột nguồn" và tự quyết định, script không ghi đè.', '='.repeat(80)]
+    datNgonNgu('vi')
+    expect(dong.map(nhanDongThongKeBuoc1)).toEqual(dong)
+    datNgonNgu('en')
+    expect(dong.map(nhanDongThongKeBuoc1)).toEqual(['📊 SUMMARY 3779 rows (UBND separate 120; needs review 45)',
+      '   Note: do not add the TỔNG HỢP sheet to the child sheets when counting parcels.',
+      '   Note: parcels on a shared sheet are in the file of every old village with that sheet — do not add the old village files up to a commune total.',
+      '   Kept 100 old rows, added 5 new parcels, total 105; source conflicts: 2',
+      '   ⚠ Check the "Xung đột nguồn" sheet and decide yourself; the script does not overwrite.', '='.repeat(80)])
+    expect(nhanDongThongKeBuoc1('dòng mới')).toBe('dòng mới')
   })
 
   it('cảnh báo đọc phiếu kê thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 95)', () => {
