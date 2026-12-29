@@ -26,7 +26,7 @@ import { type DsTt, duongAnhTrang, type HoSoTt, maHien, nhanThieuTrang, type Tra
 import { nhanCanhBaoTrang, nhanLyDoKiemMa } from '../tiep_nhan/nhan-kiem-lo'
 import { anhDeGui } from './cat_anh/gui_anh'
 import { cauDangGui, dongHoSo, khoaAnh, KHOA_THON_CHUP, nhanTrangThaiHoSo, trangNhom } from './chup'
-import { choGuiLai, docQuaHan, donCho, guiHangDoi, HAN_CHO_MS, type KhoCho, khoCho, type MucCho, themCho } from './hang-doi-gui'
+import { cauLoiCho, choGuiLai, docQuaHan, donCho, guiHangDoi, HAN_CHO_MS, type KhoCho, khoCho, type MucCho, themCho } from './hang-doi-gui'
 
 type Loai = 'GCN' | 'GT'
 interface HoSoKhac { id: number; ma: string | null; thon: string; so_trang: { GCN: number; GT: number }; thieu: string; thiet_bi: string
@@ -177,7 +177,7 @@ async function guiAnh(loai: Loai, tep: File[], thayId: number | null) {
 }
 
 // ---------------------------------------------------------------------------------------------------- hàng đợi gửi
-interface AnhCho { id: number; hoSo: number; nhan: string; loai: Loai; url: string; loi?: string }
+interface AnhCho { id: number; hoSo: number; nhan: string; loai: Loai; url: string; loi?: string; loiMa?: string; loiStatus?: number; loiGoc?: string }
 const kho = shallowRef<KhoCho | null>(null)
 const cho = ref<AnhCho[]>([])                            // ảnh chờ của người đang đăng nhập (URL blob từ hàng đợi)
 const dangGuiId = ref<number | null>(null)
@@ -203,7 +203,7 @@ async function napCho() {
   if (!kho.value) return
   const ds = (await kho.value.tatCa()).filter(m => m.nguoi === web.email)
   const cu = new Map(cho.value.map(c => [c.id, c.url]))
-  cho.value = ds.map(m => ({ id: m.id, hoSo: m.hoSo, nhan: m.nhan, loai: m.loai, loi: m.loi, url: cu.get(m.id) ?? URL.createObjectURL(m.anh) }))
+  cho.value = ds.map(m => ({ id: m.id, hoSo: m.hoSo, nhan: m.nhan, loai: m.loai, loi: m.loi, loiMa: m.loiMa, loiStatus: m.loiStatus, loiGoc: m.loiGoc, url: cu.get(m.id) ?? URL.createObjectURL(m.anh) }))
   const con = new Set(ds.map(m => m.id))
   for (const [id, url] of cu) if (!con.has(id)) URL.revokeObjectURL(url)
 }
@@ -395,7 +395,7 @@ onBeforeUnmount(() => {
       <img :src="c.url" alt="" class="size-12 shrink-0 rounded-sm object-cover">
       <span class="min-w-0 flex-1 text-xs">
         <b class="block truncate">{{ c.nhan }} · {{ c.loai }}</b>
-        <span class="text-[var(--ui-error)]">{{ c.loi }}</span>
+        <span class="text-[var(--ui-error)]">{{ cauLoiCho(c) }}</span>
       </span>
       <UButton :label="chu('chung.thu_lai')" color="neutral" variant="outline" size="sm" @click="thuLaiAnh(c)" />
       <UButton :label="chu('chup.bo')" color="error" variant="ghost" size="sm" @click="boAnhCho(c)" />

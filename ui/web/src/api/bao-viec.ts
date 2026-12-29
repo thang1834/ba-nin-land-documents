@@ -9,8 +9,10 @@ import type { TrangThaiViec } from './viec'
 import { chu, type KhoaChu } from '../ngon-ngu'
 import { GIAY_THONG_BAO_DAI } from '../thoi-gian'
 
-/** Việc Đọc bản đồ đã có NhacDocBanDo.vue báo riêng (kèm câu kết quả) — ở đây bỏ qua để không báo trùng (bản web: nhãn "Đọc bản đồ DGN — …"). */
-export const NHAN_DOC_BAN_DO = 'Đọc bản đồ'
+/** Việc Đọc bản đồ đã có NhacDocBanDo.vue báo riêng (kèm câu kết quả) — ở đây bỏ qua để không báo trùng.
+ *  Nhận theo mã loại việc, không theo nhãn: nhãn theo ngôn ngữ đang chọn (#1046 đợt 139 — English "Read DGN map"
+ *  không khớp tiền tố tiếng Việt nên trước đây báo trùng). */
+export const LOAI_DOC_BAN_DO = 'doc_ban_do'
 
 const KET_QUA: Record<string, KhoaChu> = { xong: 'bv.xong', dung: 'bv.da_dung', loi: 'bv.co_loi' }
 const MUC = { xong: 'success', dung: 'warning', loi: 'error' } as const
@@ -26,7 +28,7 @@ export function duongDanCuaViec(tt: TrangThaiViec | null, dsTrang: Trang[]): str
 /** Câu thông báo nổi cho việc vừa kết thúc: "<nhãn> — xong" / "— đã dừng" / "— có lỗi"; '' = không báo (việc còn chạy / chưa có kết
  * quả, Đọc bản đồ, đang ở đúng trang của việc — trang đó tự hiện kết quả, hoặc việc này đã báo rồi). */
 export function cauViecXong(tt: TrangThaiViec, duongDanHien: string, duongDanViec: string, da: ReadonlySet<string> = daBao): string {
-  if (tt.dang_chay || !tt.ket_qua || !tt.nhan || tt.nhan.startsWith(NHAN_DOC_BAN_DO)) return ''
+  if (tt.dang_chay || !tt.ket_qua || !tt.nhan || tt.loai === LOAI_DOC_BAN_DO) return ''
   if (duongDanViec && duongDanHien === duongDanViec) return ''
   if (da.has(tt.ma_viec)) return ''
   return `${tt.nhan} — ${chu(KET_QUA[tt.ket_qua]!)}`
