@@ -56,6 +56,7 @@ const phien = ref('')
 const bangTen = ref('')
 const bang = ref<Bang | null>(null)
 const loiBang = ref('')
+const loiBangMa = ref('')          // mã lỗi của loiBang: mức cảnh báo theo mã, không theo đầu câu tiếng Việt (#1046 đợt 141)
 const dangTai = ref(false)
 const boLoc = reactive<Loc>({ tt: [CHUA], ma: '(tất cả)', thieu: false })
 const curId = ref<string | null>(null)
@@ -129,12 +130,14 @@ async function napBang() {
     if (b.phien_id !== bang.value?.phien_id || b.bang !== bang.value?.bang) ls.boBangCu()      // dấu ô đã sửa, khung Lịch sử là của bảng cũ
     bang.value = b
     loiBang.value = ''
+    loiBangMa.value = ''
     batNghe(b)
     ls.henNapDau()
   } catch (e) {
     if (lan !== lanBang) return
     bang.value = null
     loiBang.value = e instanceof LoiApi ? e.loi : chu('rs.loi_doc_bang')
+    loiBangMa.value = e instanceof LoiApi ? e.ma : ''
   } finally {
     if (lan === lanBang) dangTai.value = false
   }
@@ -934,7 +937,7 @@ const NHAN_O = { label: 'text-sm font-normal', container: 'mt-1' }
         </div>
       </div>
 
-      <HopThongBao v-if="loiBang" :muc="loiBang.startsWith('Phiên này chưa có bảng') ? 'warning' : 'error'" :cau="loiBang" />
+      <HopThongBao v-if="loiBang" :muc="loiBangMa === 'chua_co_bang' ? 'warning' : 'error'" :cau="loiBang" />
       <template v-else-if="bang">
         <HopThongBao v-if="bang.cau_trong" muc="info" :cau="bang.cau_trong" />
         <template v-else>

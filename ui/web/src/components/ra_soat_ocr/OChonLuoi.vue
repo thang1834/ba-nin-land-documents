@@ -12,7 +12,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { khongDau } from '../chung/chu'
 import { NGUONG_MO_LEN_DANH_SACH } from '../../kich-thuoc'
 
-const props = withDefaults(defineProps<{ items: string[]; ariaLabel?: string; giuConTro?: boolean }>(), { ariaLabel: '', giuConTro: false })
+const props = withDefaults(defineProps<{ items: { value: string; label: string }[]; ariaLabel?: string; giuConTro?: boolean }>(), { ariaLabel: '', giuConTro: false })
 const giaTri = defineModel<string>({ default: '' })
 
 const o = ref<HTMLInputElement | null>(null)
@@ -24,12 +24,14 @@ const to = ref(-1)                   // gợi ý đang tô (−1 = không tô g�
 const len = ref(false)               // danh sách mở lên trên ô (dưới không đủ chỗ trong khung cuộn chứa ô)
 const id = `o-chon-${Math.random().toString(36).slice(2, 9)}`
 
-watch(giaTri, v => { if (!dangGo.value) chu.value = v }, { immediate: true })
-
+// mục {value, label}: chữ trong ô là nhãn của giá trị đang chọn (#1046 đợt 141 — nhãn gợi ý cố định theo ngôn ngữ,
+// giá trị gửi máy chủ giữ nguyên); gõ lọc theo cả nhãn lẫn giá trị gốc, gõ trùng nhãn/giá trị thì nhận giá trị đó
+const nhanHien = computed(() => props.items.find(m => m.value === giaTri.value)?.label ?? giaTri.value)
 const loc = computed(() => {
   const tu = dangGo.value ? khongDau(chu.value).split(/\s+/).filter(Boolean) : []
-  return tu.length ? props.items.filter(m => tu.every(t => khongDau(m).includes(t))) : props.items
+  return tu.length ? props.items.filter(m => tu.every(t => khongDau(`${m.label} ${m.value}`).includes(t))) : props.items
 })
+watch(nhanHien, v => { if (!dangGo.value) chu.value = v }, { immediate: true })
 
 /** Ô gần đáy khung cuộn thì danh sách mở lên trên — mở xuống sẽ bị khung cắt. */
 function huongMo() {
@@ -51,33 +53,33 @@ function moDs() {
   huongMo()
   mo.value = true
   dangGo.value = false
-  to.value = loc.value.indexOf(giaTri.value)
+  to.value = loc.value.findIndex(m => m.value === giaTri.value)
 }
-function chon(m: string | undefined) {
+function chon(m: { value: string; label: string } | undefined) {
   if (m === undefined) return
-  giaTri.value = m
+  giaTri.value = m.value
   dangGo.value = false
-  chu.value = m
+  chu.value = m.label
   mo.value = false
 }
 /** Rời ô / Enter khi không tô gợi ý: rỗng → bỏ giá trị; trùng hẳn một mục (không kể dấu, hoa thường) → mục đó; còn lại giữ nguyên chữ. */
 function chot() {
-  if (!dangGo.value) { mo.value = false; chu.value = giaTri.value; return }
+  if (!dangGo.value) { mo.value = false; chu.value = nhanHien.value; return }
   if (mo.value && to.value >= 0 && loc.value[to.value] !== undefined) { chon(loc.value[to.value]); return }
   const t = chu.value.trim()
-  const trung = t ? props.items.find(m => khongDau(m) === khongDau(t)) : undefined
+  const trung = t ? props.items.find(m => khongDau(m.label) === khongDau(t) || khongDau(m.value) === khongDau(t)) : undefined
   if (trung !== undefined) { chon(trung); return }
   giaTri.value = t
   dangGo.value = false
   mo.value = false
-  void nextTick(() => { chu.value = giaTri.value })
+  void nextTick(() => { chu.value = nhanHien.value })
 }
 function go() {
   if (!mo.value) huongMo()
   dangGo.value = true
   mo.value = true
   const k = khongDau(chu.value.trim())
-  const trung = loc.value.findIndex(m => khongDau(m) === k)
+  const trung = loc.value.findIndex(m => khongDau(m.label) === k || khongDau(m.value) === k)
   to.value = !k ? -1 : trung >= 0 ? trung : loc.value.length ? 0 : -1
 }
 function phim(e: KeyboardEvent) {
@@ -112,8 +114,8 @@ function bam() {
            aria-autocomplete="list" autocomplete="off" class="o-chon__o" @input="go" @keydown="phim" @focus="vao" @blur="chot" @click="bam">
     <span class="o-chon__mui" aria-hidden="true">▾</span>
     <ul v-show="mo && loc.length" :id="id" ref="ds" role="listbox" tabindex="-1" class="o-chon__ds" :class="{ len }">
-      <li v-for="(m, i) in loc" :key="m" role="option" :aria-selected="m === giaTri" :data-to="i === to ? 1 : 0"
-          :class="{ to: i === to, chon: m === giaTri }" @mousedown.prevent="chon(m)">{{ m }}</li>
+      <li v-for="(m, i) in loc" :key="m.value" role="option" :aria-selected="m.value === giaTri" :data-to="i === to ? 1 : 0"
+          :class="{ to: i === to, chon: m.value === giaTri }" @mousedown.prevent="chon(m)">{{ m.label }}</li>
     </ul>
   </div>
 </template>
