@@ -4,8 +4,8 @@ trên máy; người dùng chốt 14/11/2026: Thông tin chủ = NGƯỜI ĐANG 
 - Lưu đơn tự điền (dien_chu): thửa của đơn ở bốn sheet cần quy chủ mà ô "Thông tin chủ" còn trống nhận họ tên trên đơn; Lưu thay đổi đổi
   theo tên mới, thửa bỏ khỏi đơn và Hủy đơn trả ô về giá trị trước (chỉ khi ô vẫn đúng tên đơn này đã điền). Quy tắc là core/don_chu.plan_owner_fill
   — đúng hàm của bản trên máy; `don_dkdd.dien_chu` giữ {'ten', 'thua': {mã: giá trị trước}} như 'dien_chu' của sổ đơn trên máy.
-- Báo lệch chủ: số thửa của đơn có Thông tin chủ (đã có tên) khác họ tên trên đơn (core/doi_chieu_chu.dem_lech).
-- Bảng Đối chiếu chủ (bang, dung_ten_don, giu_nguyen): core/doi_chieu_chu.lap_bang trên mọi đơn chưa hủy của địa bàn; "Giữ nguyên" nhớ
+- Báo lệch chủ: số thửa của đơn có Thông tin chủ (đã có tên) khác họ tên trên đơn (core/doi_chieu_chu.count_mismatches).
+- Bảng Đối chiếu chủ (bang, dung_ten_don, giu_nguyen): core/doi_chieu_chu.build_table trên mọi đơn chưa hủy của địa bàn; "Giữ nguyên" nhớ
   ở bảng doi_chieu_giu (thay nhap_don/doi_chieu_chu.json của máy).
 
 Không có chỗ lưu thứ hai: danh sách phân loại = Bước 1 + quy chủ của trang Bản đồ (ban_do.du_lieu cả xã), mọi lần ghi ô Thông tin chủ đi
@@ -103,7 +103,7 @@ def dien_chu(session, actor, form, xoa=False):
     form.dien_chu = computed['dien_chu']
     updated = {d[PARCEL_CODE_KEY]: {**data['gd1'][d[PARCEL_CODE_KEY]], OWNER_COLUMN: d['Mới']} for d in rows}        # ô vừa ghi: so lệch trên giá trị mới, không đọc lại cả xã
     view = {m: updated.get(m) or data['gd1'][m] for m in parcels if m in data['gd1']}
-    return {'dien': len(computed['dien']), 'tra': len(computed['tra']), 'lech': compare_core.dem_lech(parcels, name, view)}
+    return {'dien': len(computed['dien']), 'tra': len(computed['tra']), 'lech': compare_core.count_mismatches(parcels, name, view)}
 
 
 # ------------------------------------------------------------------------------------------------------------ bảng Đối chiếu chủ
@@ -112,7 +112,7 @@ def _hash(key):
 
 
 class _KeptSet:
-    """Các dòng đã Giữ nguyên của địa bàn cho doi_chieu_chu.lap_bang (`khóa in kept`): bảng doi_chieu_giu giữ sha256 của khóa."""
+    """Các dòng đã Giữ nguyên của địa bàn cho doi_chieu_chu.build_table (`khóa in kept`): bảng doi_chieu_giu giữ sha256 của khóa."""
 
     def __init__(self, digest):
         self.hashes = digest
@@ -133,7 +133,7 @@ def bang(session, locality_id, actor=None):
     forms = session.execute(query.order_by(M.DonDkdd.id)).scalars()
     form_rows = [(d.ngay_luu.isoformat(), {'id': str(d.id), 'ho_ten': d.ho_ten, 'thua': thua_cua(d), 'ma': d.ma, 'thon': d.thon}) for d in forms]
     kept = _KeptSet(set(session.execute(select(M.DoiChieuGiu.bam).where(M.DoiChieuGiu.dia_ban_id == locality_id)).scalars()))
-    rows, hidden = compare_core.lap_bang(form_rows, data['gd1'], _code_of(map_core, clean), kept)
+    rows, hidden = compare_core.build_table(form_rows, data['gd1'], _code_of(map_core, clean), kept)
     return rows, hidden, data
 
 
@@ -141,10 +141,10 @@ def ra_bang(session, locality_id, actor=None):
     """Khuôn GET /api/nhap-don/doi-chieu-chu của 8501: dòng lệch, số theo kiểu lệch, số dòng đã Giữ nguyên, nhãn kiểu."""
     compare_core = _core()[2]
     rows, hidden, _ = bang(session, locality_id, actor)
-    counts = {k: 0 for k in compare_core.KIEU}
+    counts = {k: 0 for k in compare_core.MISMATCH_LABELS}
     for d in rows:
         counts[d['kieu']] += 1
-    return {'dong': rows, 'dem': counts, 'da_giu': hidden, 'kieu': compare_core.KIEU}
+    return {'dong': rows, 'dem': counts, 'da_giu': hidden, 'kieu': compare_core.MISMATCH_LABELS}
 
 
 def _pick(rows, ids):
@@ -162,7 +162,7 @@ def dung_ten_don(session, actor, locality_id, ids):
     picked = _pick(rows, ids)
     names_by_parcel = {}
     for d in picked:
-        names_by_parcel.setdefault(d['ma_thua'], set()).add(compare_core.chuan(d['ten_don']))
+        names_by_parcel.setdefault(d['ma_thua'], set()).add(compare_core.normalize_name(d['ten_don']))
     conflicts = sorted(m for m, t in names_by_parcel.items() if len(t) > 1)
     if conflicts:
         raise LoiApi(422, 'nhieu_ten', f'Thửa {", ".join(conflicts[:5])} có nhiều đơn khác tên đang được chọn cùng lúc — chọn một tên cho mỗi thửa.')
@@ -170,7 +170,7 @@ def dung_ten_don(session, actor, locality_id, ids):
         MAP.khoa_thua(session, locality_id, ma)
     rows, _, data = bang(session, locality_id, actor)
     picked = _pick(rows, ids)
-    write_rows = compare_core.dong_ghi(data['dot'], picked)
+    write_rows = compare_core.journal_rows(data['dot'], picked)
     _write(session, actor, locality_id, write_rows)
     return {'so_thua': len(write_rows), 'bo_qua': len(set(ids)) - len(picked)}
 
@@ -182,7 +182,7 @@ def giu_nguyen(session, actor, locality_id, ids):
     rows, _, _ = bang(session, locality_id, actor)
     picked = _pick(rows, ids)
     n = 0
-    for digest, ma in {_hash(compare_core.khoa_giu(d['ma_thua'], d['ten_don'], d['chu_hien'])): d['ma_thua'] for d in picked}.items():
+    for digest, ma in {_hash(compare_core.keep_key(d['ma_thua'], d['ten_don'], d['chu_hien'])): d['ma_thua'] for d in picked}.items():
         n += session.execute(pg_insert(M.DoiChieuGiu).values(dia_ban_id=locality_id, bam=digest, ma_to_thua=ma, nguoi_dung_id=actor.nguoi.id)
                            .on_conflict_do_nothing(index_elements=['dia_ban_id', 'bam']).returning(M.DoiChieuGiu.id)).scalar() is not None
     if n:

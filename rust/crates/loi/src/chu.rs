@@ -258,7 +258,7 @@ re!(ONG_BA, r"^(?:ông|bà)(?:~+|[.:]~*)");
 /// Dấu thanh (NFD) của doi_chieu_chu._DAU.
 const DAU_THANH: &str = "\u{300}\u{301}\u{303}\u{309}\u{323}";
 
-/// `doi_chieu_chu.chuan`: khóa so tên chủ
+/// `doi_chieu_chu.normalize_name`: khóa so tên chủ
 pub fn chu_chuan(s: &str) -> String {
     let s = py::casefold(&noi_tu(&py::nfc(s)));
     let s = cat(&ONG_BA.replace(&s, "")).to_string();
@@ -280,7 +280,7 @@ pub fn chu_chuan(s: &str) -> String {
     d.into_iter().nfc().collect()
 }
 
-/// `doi_chieu_chu.khong_dau`
+/// `doi_chieu_chu.plain_name`
 pub fn chu_khong_dau(s: &str) -> String {
     noi_tu(&bo_dau(chu_chuan(s).nfd()))
 }
@@ -294,7 +294,7 @@ fn chua_ca_tu(s: &str, k: &str) -> bool {
     })
 }
 
-/// `doi_chieu_chu.kieu_lech`
+/// `doi_chieu_chu.mismatch_kind`
 pub fn kieu_lech(ten_don: &str, ten_hien: &str) -> Option<&'static str> {
     let (a, b) = (chu_chuan(ten_don), chu_chuan(ten_hien));
     if a.is_empty() || a == b {
