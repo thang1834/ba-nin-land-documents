@@ -7,7 +7,7 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 
 | File | Nội dung | Người đọc |
 |---|---|---|
-| [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) | Hướng dẫn cho người vận hành (trang, nút, phím tắt, lỗi), mở đầu bằng *Bắt đầu nhanh* (năm việc của một ngày làm hồ sơ quét); mục 8 Hỏi đáp = tab Hỏi đáp của trang **Hỏi đáp** trên giao diện (`ui/core/huong_dan.py`), tab Hướng dẫn chi tiết của trang đó có mục lục bên trái | Vận hành |
+| [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) | Hướng dẫn cho người vận hành (trang, nút, phím tắt, lỗi), mở đầu bằng *Bắt đầu nhanh* (năm việc của một ngày làm hồ sơ quét), mục 5 ý 13 *Chỉ in CCCD* + một nút **Chụp CCCD** hai mặt không chờ xử lý mặt trước; mục 8 Hỏi đáp = tab Hỏi đáp của trang **Hỏi đáp** trên giao diện (`ui/core/huong_dan.py`), tab Hướng dẫn chi tiết của trang đó có mục lục bên trái | Vận hành |
 | [loi-thuong-gap.md](loi-thuong-gap.md) | Thông báo lỗi, nguyên nhân và cách xử lý | Vận hành, Kỹ thuật |
 | [ban-web.md](ban-web.md) | Bản web (GĐ9, từ 16/11/2026): trang đầu + tải app đã có; kế hoạch bản web đầy đủ trên máy chủ trung tâm (đăng nhập Google trên trình duyệt, giai đoạn, bảo mật, việc ở Google Cloud Console) | Vận hành, Quản trị |
 
@@ -30,8 +30,8 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [giao-dien.md](giao-dien.md) | Giao diện (SPA trên máy chủ trung tâm): khởi động, thanh bên, từng trang | Kỹ thuật |
 | [may-chu-trung-tam.md](may-chu-trung-tam.md) | Máy chủ trung tâm `trung_tam/` (API + PostgreSQL cho app Windows / Mac / Android / iPhone, từ 14/11/2026): chạy trên máy dev, cấu hình, bảng nền, dạng lỗi, đăng nhập, đồng bộ, bảng rà soát OCR trong CSDL (GĐ3), tiếp nhận hồ sơ quét + đơn ĐKĐĐ (GĐ6–7), máy thợ nhận việc OCR (GĐ5), Alembic, test, các giai đoạn, dựng và cập nhật máy chủ thật | Kỹ thuật, Quản trị |
 | [quy-uoc-ten-file.md](quy-uoc-ten-file.md) | Quy ước đặt tên file trong repo và file xuất (ngày ISO, header UTF-8 RFC 5987, làm sạch tên đợt VBDLIS) — issue #1041 | Kỹ thuật |
-| [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md) | Quy ước tên biến/hàm/comment tiếng Anh cho mã mới + công cụ kiểm tra tên mới, lộ trình đổi tên theo đợt — issue #1045, đợt 202–204 đã gộp (29/12/2026; đợt 200–201 đang mở chưa gộp) | Kỹ thuật |
-| [vbdlis-xuat-du-lieu.md](vbdlis-xuat-du-lieu.md) | Exporter VBDLIS Giai đoạn 2 (07/12/2026): xuất CSV 19 cột nạp extension Điền Nhanh từ danh sách TB + cấu hình địa bàn; bảng ánh xạ từng cột, quy tắc thiếu dữ liệu, số biên nhận, chia phần | Kỹ thuật |
+| [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md) | Quy ước tên biến/hàm/comment tiếng Anh cho mã mới + công cụ kiểm tra tên mới, lộ trình đổi tên theo đợt — issue #1045, đợt 198–199 và 201–205 đã gộp (29/12/2026; đợt 200 chưa gộp) | Kỹ thuật |
+| [vbdlis-xuat-du-lieu.md](vbdlis-xuat-du-lieu.md) | Exporter VBDLIS Giai đoạn 2 (07/12/2026): xuất CSV 19 cột nạp extension Điền Nhanh từ danh sách TB + cấu hình địa bàn; bảng ánh xạ từng cột, quy tắc thiếu dữ liệu, số biên nhận, chia phần; VBDLIS để sau theo chốt của Walter 28/12/2026, exporter chưa nối CSDL/API tải file | Kỹ thuật |
 | [bao-mat-luu-tru.md](bao-mat-luu-tru.md) | Dữ liệu cá nhân, kho mã, OCR bằng LLM, khóa API | Kỹ thuật, Quản trị |
 | [bao-tri.md](bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, CI, mốc quyết định nghiệp vụ (từ 21/11/2026; mốc cũ hơn ở [luu-tru/](luu-tru/moc-quyet-dinh-2026-10-11.md)) | Kỹ thuật |
 | [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md) | Nhật ký thay đổi theo đợt làm việc (22/10/2026 tới nay): mỗi đợt vài gạch nhìn từ phía người dùng / vận hành, số PR, rút từ bảng mốc | Quản trị, Kỹ thuật, Nghiệp vụ |
