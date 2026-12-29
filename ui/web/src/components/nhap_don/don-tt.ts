@@ -7,6 +7,7 @@
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
 import { chu, type KhoaChu } from '../../ngon-ngu'
+import { chuThonNho } from '../chung/cap-don-vi'
 import type { Goi, PhienDon } from './don'
 
 export type LoaiAnh = 'truoc' | 'sau' | 'chu_ky'
@@ -52,6 +53,21 @@ export function nhanCanhBaoDon(v: string | null | undefined): string {
   if (m) return chu('nd.cb_gt_thua', { ds: m[1]! })
   m = v.match(/^Mã có hậu tố "\((\d+)\)" \(đơn thứ (\d+) cùng thửa đầu\) — trang chưa giữ được hậu tố này nên Lưu thay đổi sẽ bị từ chối vì trùng mã đơn đầu; sửa đơn này trên điện thoại\.$/)
   if (m && m[1] === m[2]) return chu('nd.cb_hau_to', { so: m[1]! })
+  return v
+}
+
+/** Một câu thiếu của dung-don (422 "Chưa lưu được: …" tách ở thieuTuLoi, routers/nhap_don.dung_don + Rust parity
+ *  tuyen_ghi/nhap_don_luu — #1046 đợt 132) theo ngôn ngữ: đúng 4 mẫu máy chủ dựng, mã đơn giữ nguyên, chữ
+ *  thôn/TDP theo cấp máy chủ ghi; câu lạ hiện nguyên văn. */
+export function nhanThieuDon(v: string | null | undefined): string {
+  if (!v) return ''
+  if (v === 'Địa bàn chưa khai mã xã — nhờ quản trị viên khai mã xã của địa bàn trên máy chủ') return chu('nd.thieu_ma_xa')
+  if (v === 'Chưa có tờ bản đồ / số thửa') return chu('nd.thieu_to_thua')
+  if (v === 'Chưa có tờ bản đồ / số thửa ở dòng đầu bảng thửa') return chu('nd.thieu_to_thua_dong_dau')
+  let m = v.match(/^Mã (.+) không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số \(tối đa 5, có thể thêm một chữ cái\), ví dụ tờ 23 thửa 67$/)
+  if (m) return chu('nd.thieu_ma_sai', { ma: m[1]! })
+  m = v.match(/^Địa bàn chưa có danh sách (thôn \/ TDP|thôn|TDP) — nhờ quản trị viên khai danh sách \1 trên máy chủ$/)
+  if (m) return chu('nd.thieu_ds_thon', { thon: chuThonNho(m[1] === 'thôn' ? 'Xã' : m[1] === 'TDP' ? 'Phường' : '') })
   return v
 }
 

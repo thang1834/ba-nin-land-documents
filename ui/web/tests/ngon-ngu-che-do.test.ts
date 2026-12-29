@@ -19,10 +19,10 @@ import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
-import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
+import { nhanLoiViec, nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { moTa, type ViecTho } from '../src/components/may_tho/may-tho'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
-import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
+import { nhanCanhBaoDon, nhanThieuDon } from '../src/components/nhap_don/don-tt'
 import { mucNguonGoc, mucThoiHan } from '../src/components/nhap_don/nhan-thoi-han-nguon-goc'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
@@ -564,6 +564,44 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'The machine running this job lost contact for too long — the job is back in the queue and will restart from the beginning.',
       'The worker stopped midway (service restart) — the job is back in the queue and will restart from the beginning.'])
     expect(nhanThongBaoViec('câu lỗi thử lại mới')).toBe('câu lỗi thử lại mới')
+  })
+
+  it('câu lỗi việc máy chủ / máy thợ theo ngôn ngữ (#1046 đợt 133)', () => {
+    const cau = ['Máy làm việc này đã ngừng giữa chừng 3 lần nên không giao lại nữa — xem máy chạy việc, rồi tạo lại việc nếu vẫn cần.',
+      'Bước 1 dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.',
+      'Bước dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.',
+      'Đổi tên dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.',
+      'Ghi sổ theo dõi dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.',
+      'Máy chủ gặp lỗi khi chạy Bước 2 — báo quản trị viên.',
+      'Máy chủ gặp lỗi khi đưa Báo cáo ngày lên Google Sheet — báo quản trị viên.',
+      'Máy thợ gặp lỗi khi làm việc này — báo quản trị viên xem nhật ký máy thợ.',
+      'Máy chủ không xóa được 12 tệp ảnh đã dọn khỏi đĩa — báo quản trị viên (docs/loi-thuong-gap.md).',
+      'Máy thợ này (MAY1) không có dữ liệu của địa bàn cam_ly (data/cam_ly/) — chạy lệnh đẩy ở máy quản trị có dữ liệu đó.',
+      'Máy thợ từ chối việc này (mã địa bàn lạ: x) — cập nhật máy thợ cho khớp máy chủ; vẫn lỗi thì báo quản trị viên.',
+      'Máy thợ không đẩy được kết quả lên máy chủ (HTTP 503) — việc sẽ được làm lại.',
+      'Đẩy dữ liệu không được: Lệnh đẩy dừng giữa chừng mà không báo lý do — xem nhật ký máy thợ.',
+      'Đẩy dữ liệu không được: thiếu file thon.json']
+    expect(cau.map(nhanLoiViec)).toEqual(cau)
+    expect(nhanLoiViec('✗ dòng lỗi script mới')).toBe('✗ dòng lỗi script mới')
+    expect(nhanLoiViec('')).toBe('')
+    expect(nhanLoiViec(null)).toBe('')
+    datNgonNgu('en')
+    expect(cau.map(nhanLoiViec)).toEqual([
+      'The machine running this job stopped midway 3 times, so it will not be reassigned — check the machine that runs jobs, then recreate the job if it is still needed.',
+      'Step 1 stopped midway without giving a reason — ask an administrator to check the job log.',
+      'The step stopped midway without giving a reason — ask an administrator to check the job log.',
+      'Renaming stopped midway without giving a reason — ask an administrator to check the job log.',
+      'Writing the tracking book stopped midway without giving a reason — ask an administrator to check the job log.',
+      'The server hit an error while running Step 2 — tell an administrator.',
+      'The server hit an error while putting the daily report on Google Sheet — tell an administrator.',
+      'The worker hit an error while doing this job — ask an administrator to check the worker log.',
+      'The server could not delete 12 cleaned-up photo files from disk — tell an administrator (docs/loi-thuong-gap.md).',
+      'This worker (MAY1) has no data for locality cam_ly (data/cam_ly/) — run the upload command on the admin machine that has that data.',
+      'The worker refused this job (mã địa bàn lạ: x) — update the worker to match the server; if it still fails, tell an administrator.',
+      'The worker could not upload the result to the server (HTTP 503) — the job will be done again.',
+      'Could not upload the data: The upload command stopped midway without giving a reason — check the worker log.',
+      'Could not upload the data: thiếu file thon.json'])
+    expect(nhanLoiViec('✗ dòng lỗi script mới')).toBe('✗ dòng lỗi script mới')
   })
 
   it('câu chưa có máy thợ + lý do 9router theo ngôn ngữ (#1046 đợt 79)', () => {
@@ -1307,6 +1345,29 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'Attached documents: the page has only three rows — not loaded into the form: "Sổ hộ khẩu".',
       'Code with suffix "(2)" (application number 2 for the same first parcel) — the page cannot keep this suffix yet, so Save changes will be refused for clashing with the first application code; edit this application on the phone.'])
     expect(nhanCanhBaoDon('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('câu thiếu dung-don ở hộp Lưu Nhập đơn theo ngôn ngữ (#1046 đợt 132)', () => {
+    datNgonNgu('vi')
+    const cau = ['Địa bàn chưa khai mã xã — nhờ quản trị viên khai mã xã của địa bàn trên máy chủ',
+      'Chưa có tờ bản đồ / số thửa',
+      'Chưa có tờ bản đồ / số thửa ở dòng đầu bảng thửa',
+      'Mã 1234567 không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số (tối đa 5, có thể thêm một chữ cái), ví dụ tờ 23 thửa 67',
+      'Địa bàn chưa có danh sách thôn — nhờ quản trị viên khai danh sách thôn trên máy chủ',
+      'Địa bàn chưa có danh sách TDP — nhờ quản trị viên khai danh sách TDP trên máy chủ',
+      'Địa bàn chưa có danh sách thôn / TDP — nhờ quản trị viên khai danh sách thôn / TDP trên máy chủ']
+    expect(cau.map(nhanThieuDon)).toEqual(cau)
+    expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanThieuDon)).toEqual([
+      'The locality has no commune code yet — ask an administrator to set the locality commune code on the server',
+      'No map sheet / parcel number yet',
+      'No map sheet / parcel number yet in the first row of the parcel table',
+      'Code 1234567 is not valid — the map sheet and parcel number must be digits only (at most 5, optionally followed by one letter), for example sheet 23 parcel 67',
+      'The locality has no village list yet — ask an administrator to set the village list on the server',
+      'The locality has no residential group list yet — ask an administrator to set the residential group list on the server',
+      'The locality has no village / residential group list yet — ask an administrator to set the village / residential group list on the server'])
+    expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
   })
 
   it('cảnh báo đọc phiếu kê thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 95)', () => {

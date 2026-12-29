@@ -10,7 +10,7 @@
 //   - Đọc bản đồ (doc_ban_do) không qua thông báo chung mà qua `viecWeb.banDo` → NhacDocBanDo.vue (khối nhắc + thông báo).
 // Việc ở máy chủ trung tâm / máy thợ không khóa nút nào của trang.
 import { onScopeDispose, reactive, watch } from 'vue'
-import { cauTrangThai, dangMo, moTa } from '../components/may_tho/may-tho'
+import { cauTrangThai, dangMo, moTa, nhanLoiViec } from '../components/may_tho/may-tho'
 import { BO_QUA, theoDoiHangViec, type ViecWeb } from './hang-viec'
 import { trangThai } from './trang-thai'
 import { trungTam } from './trung-tam'
@@ -67,7 +67,7 @@ export function nhacBanDo(v: ViecWeb): NhacBanDo | null {
   const ts = v.tham_so ?? {}
   const dgn = Array.isArray(ts.dgn) ? ts.dgn.length : 0
   const bo = chu('vt.bo_ban_do', { bo: String(ts.bo ?? '') }) + (dgn ? chu('vt.bo_ban_do_dgn', { n: dgn }) : '')
-  if (v.trang_thai === 'loi') return { id: v.id, cau: chu('vt.bo_ban_do_loi', { bo, loi: v.loi ?? '' }).trim(), muc: 'warning' }
+  if (v.trang_thai === 'loi') return { id: v.id, cau: chu('vt.bo_ban_do_loi', { bo, loi: nhanLoiViec(v.loi) }).trim(), muc: 'warning' }
   const may = v.ket_qua?.may ? chu('vt.bo_ban_do_may', { may: String(v.ket_qua.may) }) : ''
   return { id: v.id, cau: `${bo}${may}`, muc: v.ket_qua?.canh_bao ? 'warning' : 'success' }
 }

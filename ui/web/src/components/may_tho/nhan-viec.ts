@@ -33,3 +33,45 @@ export function nhanThongBaoViec(v: string | null | undefined): string {
   return v
 }
 
+
+/** Câu lỗi việc máy chủ/máy thợ dựng (`loi` của việc — viec.py, bo_chay.cau_loi, buoc_1/buoc_2/so_nen/bo_chay,
+ *  tiep_nhan.py, tho.py + Rust parity viec_chung/viec_nen; cũng là `canh_bao` kết quả Bước 1 khi script báo lỗi)
+ *  theo ngôn ngữ (#1046 đợt 133): mẫu cố định qua khóa vmt.loi_*, tên máy/mã địa bàn/lý do gốc/dòng ✗ của
+ *  script giữ nguyên; câu lạ hiện nguyên văn. */
+const LOI_VIEC: Record<string, KhoaChu> = {
+  'Bước 1 dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.': 'vmt.loi_dung_buoc_1',
+  'Bước 2 dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.': 'vmt.loi_dung_buoc_2',
+  'Bước 4 dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.': 'vmt.loi_dung_buoc_4',
+  'Bước 5 dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.': 'vmt.loi_dung_buoc_5',
+  'Bước dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.': 'vmt.loi_dung_buoc',
+  'Đổi tên dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.': 'vmt.loi_dung_doi_ten',
+  'Ghi sổ theo dõi dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.': 'vmt.loi_dung_ghi_so',
+  'Máy chủ gặp lỗi khi chạy Bước 1 — báo quản trị viên.': 'vmt.loi_may_chu_buoc_1',
+  'Máy chủ gặp lỗi khi chạy Bước 2 — báo quản trị viên.': 'vmt.loi_may_chu_buoc_2',
+  'Máy chủ gặp lỗi khi xuất báo cáo — báo quản trị viên.': 'vmt.loi_may_chu_bao_cao',
+  'Máy chủ gặp lỗi khi ghi sổ theo dõi — báo quản trị viên.': 'vmt.loi_may_chu_ghi_so',
+  'Máy chủ gặp lỗi khi dò thẻ trên trang GT — báo quản trị viên.': 'vmt.loi_may_chu_gt',
+  'Máy chủ gặp lỗi khi đọc mã từ bìa — báo quản trị viên.': 'vmt.loi_may_chu_bia',
+  'Máy chủ gặp lỗi khi xóa ảnh đã dọn khỏi đĩa — báo quản trị viên.': 'vmt.loi_may_chu_xoa_anh',
+  'Máy chủ gặp lỗi khi đưa Báo cáo ngày lên Google Sheet — báo quản trị viên.': 'vmt.loi_may_chu_sheet_bcn',
+  'Máy thợ gặp lỗi khi làm việc này — báo quản trị viên xem nhật ký máy thợ.': 'vmt.loi_may_tho_lam_viec',
+  'Lệnh đẩy dừng giữa chừng mà không báo lý do — xem nhật ký máy thợ.': 'vmt.loi_day_len_dung',
+}
+export function nhanLoiViec(v: string | null | undefined): string {
+  if (!v) return ''
+  const khoa = LOI_VIEC[v]
+  if (khoa) return chu(khoa)
+  let m = v.match(/^Máy làm việc này đã ngừng giữa chừng (\d+) lần nên không giao lại nữa — xem máy chạy việc, rồi tạo lại việc nếu vẫn cần\.$/)
+  if (m) return chu('vmt.loi_ngung', { n: dinhDangSo(Number(m[1])) })
+  m = v.match(/^Máy chủ không xóa được (\d+) tệp ảnh đã dọn khỏi đĩa — báo quản trị viên \(docs\/loi-thuong-gap\.md\)\.$/)
+  if (m) return chu('vmt.loi_xoa_anh_con', { n: dinhDangSo(Number(m[1])) })
+  m = v.match(/^Máy thợ này \((.+)\) không có dữ liệu của địa bàn (\S+) \(data\/\2\/\) — chạy lệnh đẩy ở máy quản trị có dữ liệu đó\.$/)
+  if (m) return chu('vmt.loi_tho_khong_du_lieu', { may: m[1]!, ma: m[2]! })
+  m = v.match(/^Máy thợ từ chối việc này \((.+)\) — cập nhật máy thợ cho khớp máy chủ; vẫn lỗi thì báo quản trị viên\.$/)
+  if (m) return chu('vmt.loi_tho_tu_choi', { ly_do: m[1]! })
+  m = v.match(/^Máy thợ không đẩy được kết quả lên máy chủ \((.+)\) — việc sẽ được làm lại\.$/)
+  if (m) return chu('vmt.loi_tho_khong_day_kq', { ly_do: m[1]! })
+  m = v.match(/^Đẩy dữ liệu không được: (.+)$/)
+  if (m) return chu('vmt.loi_day_len', { cau: nhanLoiViec(m[1]!) })
+  return v
+}
