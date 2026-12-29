@@ -6,7 +6,7 @@ import { LoiApi } from '../../api/client'
 import type { CotLuoi } from './LuoiHoSo.vue'
 import { COT_THUA, type DongBang } from './bang-ho-so'
 import type { Bang } from './nguon'
-import { nhanLyDoKhongXoaRs, nhanTenCotRs, TRANG_THAI, type DongRs, type NhapForm } from './ra-soat'
+import { mucGoiYRs, nhanLyDoKhongXoaRs, nhanTenCotRs, TRANG_THAI, type DongRs, type NhapForm } from './ra-soat'
 import { chu } from '../../ngon-ngu'
 
 export const COT_TT = '_tt', COT_GC = '_gc'               // cột Trạng thái / Ghi chú người kiểm của lưới
@@ -21,7 +21,7 @@ export function cotLuoiRs(b: Bang, coDongThuong: boolean): CotLuoi[] {
   const cot = (coDongThuong ? b.bo_cuc.thuong : b.bo_cuc.don).flatMap(([c]) => c)
   const ds = (c: string) => {                             // danh sách của ô chọn như form (FormDong.danhSach): bỏ trùng, bỏ rỗng
     const x = COT_LOAI_DAT.includes(c) ? b.goi_y.loai_dat : c === 'X' ? b.goi_y.dia_chi : c === 'K' ? ['Nam', 'Nữ'] : b.goi_y.co_dinh[c]
-    return x ? [...new Set(x.filter(Boolean))] : null
+    return x ? [...new Set(x.filter(Boolean))].map(mucGoiYRs) : null   // nhãn theo ngôn ngữ, giá trị giữ nguyên (#1046 đợt 141)
   }
   return [
     ...cot.map((c): CotLuoi => ({
@@ -29,7 +29,7 @@ export function cotLuoiRs(b: Bang, coDongThuong: boolean): CotLuoi[] {
       ghim: c === 'H', luaChon: ds(c),
       goiY: (COT_THUA as readonly string[]).includes(c) ? chu('rs.cot_thua_goi_y', { cot: c, ten: nhanTenCotRs(b.ten_cot[c] ?? c) }) : undefined,
     })),
-    { khoa: COT_TT, nhan: chu('rs.trang_thai'), rong: 110, luaChon: [...TRANG_THAI], goiY: chu('rs.luu_dat_da_kiem') },
+    { khoa: COT_TT, nhan: chu('rs.trang_thai'), rong: 110, luaChon: TRANG_THAI.map(mucGoiYRs), goiY: chu('rs.luu_dat_da_kiem') },
     { khoa: COT_GC, nhan: chu('rs.ghi_chu_nguoi_kiem'), rong: 220 },
   ]
 }
