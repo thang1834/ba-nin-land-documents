@@ -6,6 +6,7 @@
 // việc (`lamYeuCau`: đăng nhập lại, đăng xuất, cập nhật, đổi máy chủ). Tài khoản, bản app, quản trị nằm ở bản web.
 import { reactive } from 'vue'
 import * as tauri from './tauri'
+import { chu } from './ngon-ngu'
 
 /** Máy chủ trung tâm gắn sẵn trong app (người dùng chốt 15/11/2026: "Địa chỉ máy chủ trung tâm luôn là https://129-221-140-229.sslip.io";
  *  16/11/2026 có tên miền riêng banin.id.vn → app.banin.id.vn, cùng máy chủ). Máy chưa có cài đặt (hoặc xóa trống ô địa chỉ) dùng địa chỉ
@@ -38,7 +39,7 @@ export function taoVo() {
     tienDo: '',
   })
 
-  const cau = (e: unknown) => (typeof e === 'string' ? e : 'Có lỗi không lường trước — thử lại.')
+  const cau = (e: unknown) => (typeof e === 'string' ? e : chu('vo.loi_khong_luong_truoc'))
   const caiDat = () => ({ mayChu: tt.mayChu, thietBiId: tt.thietBiId })
 
   /** Mở trang: đọc cài đặt; bản web xin việc (`yeuCau` — cửa sổ vừa chuyển về đây) thì làm việc đó; không thì còn phiên → vào thẳng bản
@@ -121,11 +122,11 @@ export function taoVo() {
     tt.man = 'cap_nhat'
     tt.loiCapNhat = ''
     tt.dangCapNhat = true
-    tt.tienDo = 'Đang hỏi bản mới…'
+    tt.tienDo = chu('vo.hoi_ban_moi')
     try {
       tt.banMoi = (await tauri.kiemCapNhat(tt.mayChu)).ban_moi
       if (tt.banMoi) {
-        tt.tienDo = 'Đang tải bản app mới — app sẽ tự đóng rồi mở lại.'
+        tt.tienDo = chu('vo.tai_ban_moi')
         await tauri.caiCapNhat(tt.mayChu)
       }
     } catch (e) {
