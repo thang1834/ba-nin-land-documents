@@ -250,7 +250,7 @@ def tinh(gd, db):
     nguon = _ho_so_nguon(gd, db.id, cfg, _phien_ocr(gd, db.id, TD, phien, bao_cao))
     ds_phien = sorted(phien.values(), key=lambda p: p['ma'].casefold())
     so_bg = SS.doc_so(gd, db.id)
-    so_bg = ban_giao.theo_ma([SS.dong_so(b) for b in so_bg]) if so_bg else None
+    so_bg = ban_giao.latest_by_record([SS.dong_so(b) for b in so_bg]) if so_bg else None
     theo_to = TD.theo_to_dia_ban(thua_b1, thua_so, to_thon, ds_thon, {t.ten: t.thon_cu for t in thon if t.thon_cu}, BDT.quy_doi(db))
     return TD.tong_hop(db.ma, f'{db.ten_tinh} › {db.ten_xa}', ds_phien, TD.theo_thon_tu(ds_thon, nguon, ds_phien, so_bg),
                        so, bao_cao.get(None, []), chi_tiet, theo_to, so_bg)

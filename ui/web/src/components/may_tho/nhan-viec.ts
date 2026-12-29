@@ -98,3 +98,46 @@ export function nhanLoiViec(v: string | null | undefined): string {
   if (m) return chu('vmt.loi_khong_thay_thu_muc', { duong: m[1]! })
   return v
 }
+
+const KHOA_CAP_KHAI: Record<string, KhoaChu> = { 'thôn': 'qtth.chu_thon', 'TDP': 'qtth.chu_tdp', 'thôn / TDP': 'qtth.chu_thon_tdp' }
+/** Mệnh đề khai địa bàn lồng trong dòng ✗ (scripts/config.cau_khai_dia_ban) theo ngôn ngữ; lạ giữ nguyên. */
+function nhanKhaiDiaBan(v: string, muc: 'to' | 'thon_cu'): string {
+  const viec = muc === 'to' ? 'gán tờ bản đồ cho từng ' : 'khai thôn cũ cho từng '
+  const khoa = muc === 'to' ? 'chung.khai_to' : 'chung.khai_thon_cu'
+  for (const [cap, khoaCap] of Object.entries(KHOA_CAP_KHAI)) {
+    if (v === `${viec}${cap} ở trang Quản trị`) return chu('chung.khai_o_quan_tri', { viec: chu(khoa, { thon: chu(khoaCap) }) })
+    if (v === `nhờ quản trị viên ${viec}${cap} rồi gửi lại bản cài`) return chu('b1.loi_khai_nho', { viec: chu(khoa, { thon: chu(khoaCap) }) })
+  }
+  return v
+}
+
+/** Dòng lỗi ✗ Bước 1/Bước 2 trong khung kết quả (`dong_loi` — scripts/1_process_land_data.py,
+ *  2_gcn_tracker.py, trung_tam/buoc_1.py/buoc_2.py + Rust parity) theo ngôn ngữ (#1046 đợt 139):
+ *  tên file/sheet/cột/mã giữ nguyên; dòng ✗ {exception} và dòng lạ giữ nguyên văn. */
+export function nhanDongLoiBuoc1(v: string): string {
+  let m = v.match(/^✗ (.+) \(sheet (.+)\) thiếu cột bắt buộc: (.+)\. Dừng, không xử lý tiếp\.$/)
+  if (m) return chu('b1.loi_thieu_cot_file', { file: m[1]!, sheet: m[2]!, cot: m[3]! })
+  m = v.match(/^✗ Phiên chưa có kết quả Bước 1 \((.+)\) — chạy Bước 1 trước, hoặc chọn phiên đã có$/)
+  if (m) return chu('b1.loi_phien_chua_buoc_1', { file: m[1]! })
+  m = v.match(/^✗ Chưa thôn nào khai tờ bản đồ — (.+)$/)
+  if (m) return chu('b1.loi_chua_khai_to', { khai: nhanKhaiDiaBan(m[1]!, 'to') })
+  m = v.match(/^✗ Chưa thôn nào khai thôn cũ — (.+)$/)
+  if (m) return chu('b1.loi_chua_khai_thon_cu', { khai: nhanKhaiDiaBan(m[1]!, 'thon_cu') })
+  m = v.match(/^✗ Không suy được tên tổ dân phố từ tên file "(.+)"; thêm --tdp "<tên TDP>"$/)
+  if (m) return chu('b1.loi_khong_suy_tdp', { file: m[1]! })
+  m = v.match(/^✗ Bước 1 đã xong nhưng Bước 2 \(sổ theo dõi\) lỗi \(mã (.+)\) — xem log phía trên; chạy lại Bước 1 để cập nhật sổ$/)
+  if (m) return chu('b1.loi_buoc_2_sau_buoc_1', { ma: m[1]! })
+  if (v === '✗ Nguồn không có sheet dữ liệu nào trong bốn sheet đất ở / NN') return chu('b1.loi_nguon_khong_sheet')
+  m = v.match(/^✗ Nguồn thiếu cột (.+)$/)
+  if (m) return chu('b1.loi_nguon_thieu_cot', { cot: m[1]! })
+  m = v.match(/^✗ Sổ (.+) không có sheet "([^"]+)" — đặt lại tên sheet trong Excel, hoặc lấy bản trong theo_doi\/sao_luu\/$/)
+  if (m) return chu('b1.loi_so_khong_sheet', { file: m[1]!, sheet: m[2]! })
+  m = v.match(/^✗ (.+) không có cột "Mã tờ-thửa"; không thể ghép dữ liệu nhập tay$/)
+  if (m) return chu('b1.loi_khong_cot_ma_to_thua', { file: m[1]! })
+  m = v.match(/^✗ Không thấy nguồn (.+)$/)
+  if (m) return chu('b1.loi_khong_thay_nguon', { file: m[1]! })
+  if (v === '✗ Sổ theo dõi liên tục bị ghi ở nơi khác (trang Sổ theo dõi, Excel) trong lúc Bước 2 chạy — chưa ghi gì; lưu xong / đóng Excel rồi chạy lại Bước 2') return chu('b1.loi_so_dang_ghi_noi_khac')
+  m = v.match(/^✗ Bước (\d+) chạy quá (\d+) phút — đã dừng\.$/)
+  if (m) return chu('b1.loi_chay_qua', { buoc: m[1]!, phut: m[2]! })
+  return v
+}

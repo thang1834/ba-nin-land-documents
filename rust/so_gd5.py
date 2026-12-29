@@ -139,7 +139,7 @@ def goc_py(jpeg, loai):
 
 
 def goc_rs(jpeg, loai):
-    return AR.goc_tu_do(jpeg, loai, GIAY.goc_tu_do, module=M, mode='1')
+    return AR.detect_corners(jpeg, loai, GIAY.goc_tu_do, module=M, mode='1')
 
 
 def lech_goc(a, b, w, h):
@@ -199,8 +199,8 @@ def phan_the(b, luong):
         t = a if k == 0 else cv2.rotate(a, {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}[k])
         ca.append((t, (360 - k) % 360))
     py, t1 = do(lambda c: THE.xoay_the(c[0]), ca)
-    AR.NHUONG.clear()
-    rs, t2 = do(lambda c: AR.xoay_the(c[0], THE.xoay_the, module=M, mode='1'), ca)
+    AR.FALLBACKS.clear()
+    rs, t2 = do(lambda c: AR.orient_card(c[0], THE.xoay_the, module=M, mode='1'), ca)
     tu_lam = 0
     for c in ca:
         try:
@@ -214,12 +214,12 @@ def phan_the(b, luong):
           f'| Rust tự trả lời {tu_lam}, nhường Python {len(ca) - tu_lam} | ms Py / Rust (gồm nhường) {t1:.0f} / {t2:.0f} |')
     the = [c for c in cac[:80]]
     py, t1 = do(THE.lam_ro_the, the)
-    rs, t2 = do(lambda a: AR.lam_ro_the(a, THE.lam_ro_the, module=M, mode='1'), the)
+    rs, t2 = do(lambda a: AR.enhance_card(a, THE.lam_ro_the, module=M, mode='1'), the)
     _, t3 = do(THE.lam_ro_the, the, luong)
-    _, t4 = do(lambda a: AR.lam_ro_the(a, THE.lam_ro_the, module=M, mode='1'), the, luong)
+    _, t4 = do(lambda a: AR.enhance_card(a, THE.lam_ro_the, module=M, mode='1'), the, luong)
     lech = [np.abs(p.astype(int) - r.astype(int)) for p, r in zip(py, rs)]
     print(f'| lam_ro_the ({len(the)}) | điểm lệch > 3: {sum(int((x > 3).sum()) for x in lech)} / {sum(x.size for x in lech)}, lớn nhất '
-          f'{max(int(x.max()) for x in lech)} | ảnh vượt ngưỡng so {sum(AR.so_anh(p, r) != "" for p, r in zip(py, rs))} '
+          f'{max(int(x.max()) for x in lech)} | ảnh vượt ngưỡng so {sum(AR.compare_images(p, r) != "" for p, r in zip(py, rs))} '
           f'| ms một luồng Py / Rust {t1:.0f} / {t2:.0f} | {luong} luồng {t3:.0f} / {t4:.0f} |')
 
 

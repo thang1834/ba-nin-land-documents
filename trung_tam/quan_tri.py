@@ -353,11 +353,11 @@ def nhap_ban_giao(phien, ma, goc=GOC_DU_AN, ghi_de=False):
     from trung_tam import so_sach as BOOKS
     cfg, ban_giao, _ = BOOKS.loi()
     locality = _locality_in_db(phien, ma)
-    file_path = ban_giao.duong_dan(cfg.duong_dan(goc, ma))
+    file_path = ban_giao.ledger_path(cfg.duong_dan(goc, ma))
     if not file_path.is_file():
         raise SystemExit(f'Không thấy sổ bàn giao {file_path}')
     try:
-        rows = ban_giao.doc(file_path)
+        rows = ban_giao.read_entries(file_path)
     except ValueError as e:
         raise SystemExit(str(e)) from None
     return BOOKS.nhap_so(phien, locality, rows, ghi_de=ghi_de)

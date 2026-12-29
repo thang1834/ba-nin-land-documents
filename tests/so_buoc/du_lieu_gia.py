@@ -493,13 +493,13 @@ def so_ban_giao(db, cac, bao_cao='dot/ocr_an_phu/bao_cao/BaoCao_ThuThap_OCR_an_p
     for i, (ma, phien, doi) in enumerate(cac):
         if phien not in nho:
             f = next((db / 'dot' / phien).glob('*.xlsx'))
-            nho[phien] = ban_giao.dau_ho_so(review.read_review(f))
+            nho[phien] = ban_giao.content_fingerprints(review.read_review(f))
         dau = '' if doi is None else 'khacdaunoidung00' if doi else nho[phien].get(ma, '')
         dong.append({'ma': ma, 'phien': phien, 'thon': 'An Phú', 'bao_cao': bao_cao if i % 2 == 0 else bao_cao.replace('01-11', '05-11'),
                      'ngay': '2026-11-0' + str(1 + i % 5), 'ghi_chu': '', 'dong': 1, 'dau': dau, 'luc': f'2026-11-0{1 + i % 5}T08:00:00', 'may': 'MAY_THU'})
     p = db / 'ban_giao' / 'so_ban_giao.xlsx'
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_bytes(ban_giao.noi_dung(dong))
+    p.write_bytes(ban_giao.ledger_bytes(dong))
     return p
 
 

@@ -54,7 +54,7 @@ const VIEC_KHAI = { thon: (t: string) => chu('chung.khai_thon', { thon: t }), to
 
 /** Mệnh đề chỉ cách khai một mục cấu hình địa bàn, ghép vào câu thông báo: tài khoản có trang Quản trị → "… ở trang Quản trị"; không
  *  có → "nhờ quản trị viên …". `thon`: chữ thôn theo cấp địa bàn ('thôn' / 'TDP' — cap-don-vi chuThonNho, 27/11/2026). */
-export function cauKhaiDiaBan(muc: keyof typeof VIEC_KHAI, thon = 'thôn / TDP'): string {
+export function cauKhaiDiaBan(muc: keyof typeof VIEC_KHAI, thon = chu('qtth.chu_thon_tdp')): string {
   if (trangThai.khoiDong?.trang.some(t => t.ma === 'quan_tri')) return chu('chung.khai_o_quan_tri', { viec: VIEC_KHAI[muc](thon) })
   return chu('chung.khai_nho_quan_tri', { viec: VIEC_KHAI[muc](thon) })
 }

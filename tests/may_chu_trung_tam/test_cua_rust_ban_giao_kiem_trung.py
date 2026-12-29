@@ -132,7 +132,7 @@ def _gieo_bao_cao(p, a, b, c, admin):
     p.flush()
     # sổ bàn giao: A2 dấu đúng nội dung hiện tại (đã bàn giao), A3 dấu khác (sửa sau bàn giao), A4 sổ không có dấu, A2 lần cũ hơn ở báo cáo khác
     _, bg, _ = SS.loi()
-    dau = bg.dau_ho_so(bo_chay.dong_nhu_buoc_5(p, p1, 'ra_soat.xlsx'))
+    dau = bg.content_fingerprints(bo_chay.dong_nhu_buoc_5(p, p1, 'ra_soat.xlsx'))
     bc1, bc0 = 'dot/ocr_thon_mot/bao_cao/bc1.xlsx', 'bao_cao_ocr/BC gom.xlsx'
     for ma, bc, d, luc, gc in (('A2', bc0, 'cu', LUC - timedelta(days=2), ''), ('A2', bc1, dau['A2'], LUC, 'Giao "đợt 1"'), ('A3', bc1, 'khac', LUC, ''),
                                ('A4', bc1, '', LUC, ''), ('X9', bc0, 'z', LUC - timedelta(days=1), '')):

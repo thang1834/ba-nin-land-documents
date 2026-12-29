@@ -568,9 +568,9 @@ def test_so_lieu_thon_dem_ban_giao_tu_so(dia_ban_tam):
     ng = BCN.NguonMay(DB)
     sl, _ = BCN.so_lieu_thon(ng, ['Chợ Sa'])
     assert 'giao_gcn' not in sl['chợ sa']['loai']['o_co']
-    so = ban_giao.duong_dan(cfg.duong_dan(cfg.DATA_ROOT, DB))
-    ban_giao.ghi_bao_cao(so, 'dot/ocr_cho_sa/bao_cao/a.xlsx', {'hs2': {'phien': 'ocr_cho_sa'}}, d_(2026, 11, 14))
-    ban_giao.ghi_bao_cao(so, 'dot/ddk_cho_sa/bao_cao/b.xlsx', {DON.format(1, 9): {'phien': 'ddk_cho_sa'}}, d_(2026, 11, 14))
+    so = ban_giao.ledger_path(cfg.duong_dan(cfg.DATA_ROOT, DB))
+    ban_giao.mark_report_handed_over(so, 'dot/ocr_cho_sa/bao_cao/a.xlsx', {'hs2': {'phien': 'ocr_cho_sa'}}, d_(2026, 11, 14))
+    ban_giao.mark_report_handed_over(so, 'dot/ddk_cho_sa/bao_cao/b.xlsx', {DON.format(1, 9): {'phien': 'ddk_cho_sa'}}, d_(2026, 11, 14))
     sl, cb = BCN.so_lieu_thon(ng, ['Chợ Sa'])
     tong = {k: sum(o[k] for o in sl['chợ sa']['loai'].values()) for k in ('thu_gcn', 'giao_gcn', 'thu_don', 'giao_don')}
     assert tong == {'thu_gcn': 3, 'giao_gcn': 2, 'thu_don': 1, 'giao_don': 1}, tong                 # HS2: hai thửa

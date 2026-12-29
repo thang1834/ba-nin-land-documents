@@ -8,7 +8,7 @@ Vùng tạm <gốc>/data/<tỉnh>/<xã>/:
   thon.json               từ bảng thon (tên theo thứ tự, tờ bản đồ, thôn cũ)
   dau_vao/excel/<Biểu 1>  danh sách đã làm dựng lại từ bảng da_lam_dong: mỗi dòng đặt ĐÚNG số dòng của file gốc, không công thức
                           (khỏi chờ LibreOffice tính lại file gốc 10–20 giây)
-  ban_giao/so_ban_giao.xlsx   sổ bàn giao từ bảng ban_giao (ban_giao.noi_dung)
+  ban_giao/so_ban_giao.xlsx   sổ bàn giao từ bảng ban_giao (ban_giao.ledger_bytes)
   dot/<phiên>/manifest.json, tong_ket.json, ho_so/<Mã>/<Mã>.json   từ phien_ocr + ho_so
   dot/<phiên>/<bảng rà soát>.xlsx   từ ra_soat_dong (review.write_review rồi update_review trạng thái + ghi chú người kiểm)
   theo_doi/THEO_DOI_GCN.xlsx        sổ theo dõi từ bảng theo_doi_thua (theo_doi.dung_file); Bước 5 đánh dấu lên file này, xong thì
@@ -214,7 +214,7 @@ def may_doc_cua_bang(phien, po, ban_ghi):
 
 def dong_nhu_buoc_5(phien, po, bang, ban_ghi=None):
     """Dòng của bảng rà soát đúng như Bước 5 sẽ đọc từ file xlsx của vùng tạm — không ghi file nào. Để tính dấu nội dung hồ sơ
-    (ban_giao.dau_ho_so) khớp với dấu Bước 5 ghi vào sổ bàn giao lúc xuất: hồ sơ đã bàn giao mà dấu lệch = bảng bị sửa sau bàn giao."""
+    (ban_giao.content_fingerprints) khớp với dấu Bước 5 ghi vào sổ bàn giao lúc xuất: hồ sơ đã bàn giao mà dấu lệch = bảng bị sửa sau bàn giao."""
     if ban_ghi is None:
         ban_ghi = RS.doc_bang(phien, po.id, bang)
     _, review = RS.loi()
@@ -395,9 +395,9 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None, bao=Non
         _ghi_json(thong_bao_kq.duong_dan(dd), {'cap': cap})
     dong_bg = [SS.dong_so(b) for b in SS.doc_so(phien, dia_ban.id)]
     if dong_bg:
-        so = ban_giao.duong_dan(dd)
+        so = ban_giao.ledger_path(dd)
         so.parent.mkdir(parents=True, exist_ok=True)
-        so.write_bytes(ban_giao.noi_dung(dong_bg))
+        so.write_bytes(ban_giao.ledger_bytes(dong_bg))
     # --- từng phiên: tổng kết, JSON hồ sơ, bảng rà soát
     cac_td, so_dong = [], 0
     for p in cac_po:

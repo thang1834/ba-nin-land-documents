@@ -70,7 +70,7 @@ pub async fn ho_so_ban_giao(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     kn.tra(&ra).await
 }
 
-/// ban_giao.cac_bao_cao
+/// ban_giao.report_summaries
 #[derive(Serialize, Clone)]
 pub(super) struct DaGiao {
     ngay: String,
@@ -121,7 +121,7 @@ pub async fn ban_giao(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         .map(|(bao_cao, giao)| BaoCao { bao_cao, giao })
         .collect();
     bao_cao.sort_by(|a, b| (&b.giao.luc, &b.bao_cao).cmp(&(&a.giao.luc, &a.bao_cao)));
-    let so_ho_so = dong.iter().map(|d| khoa_ma_ho_so(&d.ma)).collect::<HashSet<_>>().len(); // ban_giao.theo_ma
+    let so_ho_so = dong.iter().map(|d| khoa_ma_ho_so(&d.ma)).collect::<HashSet<_>>().len(); // ban_giao.latest_by_record
     kn.tra(&Ra { bao_cao, so_ho_so }).await
 }
 
