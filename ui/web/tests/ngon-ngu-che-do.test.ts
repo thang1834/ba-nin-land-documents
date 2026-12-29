@@ -9,7 +9,7 @@ import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, dinhDangNgayGio, 
 import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
-import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
+import { nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanLoiFile, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanCanhBaoAnhThe, nhanTrangThaiHoSo } from '../src/components/chup/chup'
@@ -25,7 +25,7 @@ import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
 import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
 import { nhanNhomThon, nhanTabSo } from '../src/components/so_theo_doi/nguon'
-import { nhanCotSo } from '../src/components/so_theo_doi/nhan-so'
+import { nhanCotSo, nhanGiaTriSo } from '../src/components/so_theo_doi/nhan-so'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanCotGop, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1158,6 +1158,37 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     datNgonNgu('en')
     expect(cot.map(nhanCotSo)).toEqual(['Sheet-parcel code', 'Land type', 'Area', 'Owner info', 'Certificate record',
       'Registration application', 'Check', 'Note', 'Cột lạ'])
+  })
+
+  it('giá trị ô chọn + cột Kiểm tra Sổ theo dõi theo ngôn ngữ (#1046 đợt 125)', () => {
+    const gt: [string, string][] = [['Xác minh chủ', 'Đã xác minh'], ['Xác minh chủ', 'Đã đối chiếu'], ['Tình trạng cấp GCN', 'Chưa cấp'],
+      ['Tình trạng giấy', 'Báo mất'], ['Đã thu CCCD', 'Chưa'], ['Đã thu GCN', 'Không áp dụng'],
+      ['Kiểm tra', 'Chưa cấp GCN → Đã thu GCN phải là Không áp dụng'],
+      ['Kiểm tra', 'Đã xác minh nhưng trống chủ sử dụng'], ['Ghi chú', 'Đã xác minh'], ['Xác minh chủ', 'giá trị lạ']]
+    datNgonNgu('vi')
+    expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(gt.map(([, v]) => v))
+    datNgonNgu('en')
+    expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(['Verified', 'Cross-checked', 'Not issued', 'Reported lost', 'Not yet',
+      'Not applicable', 'Certificate not issued → Certificate collected must be Not applicable',
+      'Verified but the user name is empty', 'Đã xác minh', 'giá trị lạ'])
+  })
+
+  it('lý do rà soát thẻ thửa theo ngôn ngữ (#1046 đợt 124)', () => {
+    const cau = ['Thiếu số tờ hoặc số thửa (không gom/xóa như trùng)',
+      'Giá trị lạ ở cột "Đã thu hồi": \'x\' (không coi là thu hồi)',
+      'Mã loại đất ghép "ONT+CLN": phân loại theo mã đầu "ONT", cần xác nhận',
+      'Mã loại đất "XYZ" không có trong danh mục', 'Trống mã loại đất']
+    datNgonNgu('vi')
+    expect(cau.map(nhanLyDoRaSoat)).toEqual(cau)
+    expect(nhanLyDoRaSoat('lệch diện tích')).toBe('lệch diện tích')
+    expect(nhanLyDoRaSoat('')).toBe('')
+    datNgonNgu('en')
+    expect(cau.map(nhanLyDoRaSoat)).toEqual([
+      'Missing sheet or parcel number (not merged/deleted as a duplicate)',
+      'Unexpected value in column "Đã thu hồi": \'x\' (not treated as recovered)',
+      'Combined land-type code "ONT+CLN": classified by first code "ONT", needs confirmation',
+      'Land-type code "XYZ" is not in the catalog', 'Empty land-type code'])
+    expect(nhanLyDoRaSoat('lệch diện tích')).toBe('lệch diện tích')
   })
 
   it('cảnh báo đơn Nhập đơn máy chủ dựng theo ngôn ngữ (#1046 đợt 97)', () => {
