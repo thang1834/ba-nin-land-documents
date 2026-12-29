@@ -281,6 +281,9 @@ const CHU_VI = {
   'loi.chua_co_anh': 'Chưa có ảnh mặt thẻ này — chụp trước rồi xem.',
   'loi.chua_co_buoc_1': 'Địa bàn chưa có danh sách phân loại Bước 1 trên máy chủ trung tâm — chưa có gì để đối chiếu.',
   'loi.chua_co_file': 'Chưa có file báo cáo.',
+  'loi.anh_khong_hop_le': 'File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.',
+  'loi.may_chu_dang_ban': 'Máy chủ đang bận hoặc đang khởi động lại — thử lại sau ít giây.',
+  'loi.chua_xu_ly_duoc': 'Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.',
   'loi.chua_co_thon': 'Chưa có thôn / tổ dân phố nào — khai địa bàn rồi mở lại trang.',
   'loi.khong_co_file': 'Không có file nào cần đọc.',
   'loi.khong_co_form': 'Nội dung form đã lưu của đơn này không đọc được — xem PDF đơn.',
@@ -4247,6 +4250,9 @@ const CHU_EN: Record<KhoaChu, string> = {
   'loi.chua_co_anh': 'No photo of this side of the card yet — take the photo first, then view it.',
   'loi.chua_co_buoc_1': 'This locality has no Step 1 classification list on the central server yet — nothing to cross-check against.',
   'loi.chua_co_file': 'No report file yet.',
+  'loi.anh_khong_hop_le': 'The file is not an image (JPG / PNG) or PDF — pick a photo of the form.',
+  'loi.may_chu_dang_ban': 'The server is busy or restarting — try again in a few seconds.',
+  'loi.chua_xu_ly_duoc': 'The server could not process this request yet — send it again later.',
   'loi.chua_co_thon': 'No village / residential group yet — set up the locality and reopen the page.',
   'loi.khong_co_file': 'There are no files to read.',
   'loi.khong_co_form': 'The saved form content of this form cannot be read — view the form PDF.',
@@ -8077,6 +8083,7 @@ export const KHOA_THEO_MA_LOI: Record<string, KhoaChu> = {
   can_gcn: 'loi.can_gcn',
   chua_co_trang: 'loi.chua_co_trang',
   chua_co_anh: 'loi.chua_co_anh', chua_co_buoc_1: 'loi.chua_co_buoc_1', chua_co_file: 'loi.chua_co_file',
+  anh_khong_hop_le: 'loi.anh_khong_hop_le', may_chu_dang_ban: 'loi.may_chu_dang_ban', chua_xu_ly_duoc: 'loi.chua_xu_ly_duoc',
   chua_co_bang: 'loi.chua_co_bang',
   chua_co_phan_loai: 'loi.chua_co_phan_loai',
   chua_co_so: 'loi.chua_co_so',
@@ -8160,6 +8167,7 @@ export function cauLoiMayChu(
   if (status === 405) return chu('loi.sai_phuong_thuc')
   if (status === 409) return chu('loi.du_lieu_doi')
   if (status === 413) return chu('loi.qua_lon')
+  if (status === 415) return chu('loi.anh_sai')
   if (status === 422) return chu('loi.du_lieu_sai', thamSo)
   if (status === 429) return chu('loi.qua_nhieu_lan', thamSo)
   if (status === 502 || status === 503 || status === 504) return chu('loi.may_chu_ban')

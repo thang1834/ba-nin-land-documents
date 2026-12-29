@@ -2071,6 +2071,22 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(cauLoiMayChu('da_huy', 409, 'Đơn này đã hủy.')).toBe('Đơn này đã hủy.')
   })
 
+  it('mã lỗi máy chủ còn thiếu khóa đợt 131 + suy theo status 415 (#1046)', () => {
+    datNgonNgu('en')
+    // 415 đọc phiếu: trước đợt 131 mã lạ rơi xuống câu gốc tiếng Việt ở English
+    expect(cauLoiMayChu('anh_khong_hop_le', 415, 'File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.'))
+      .toContain('not an image (JPG / PNG) or PDF')
+    expect(cauLoiMayChu('may_chu_dang_ban', 502, 'Máy chủ đang khởi động lại — thử lại sau ít giây.')).toContain('busy or restarting')
+    expect(cauLoiMayChu('may_chu_dang_ban', 504, 'Máy chủ xử lý quá lâu — thử lại sau.')).toContain('busy or restarting')
+    expect(cauLoiMayChu('chua_xu_ly_duoc', 503, 'Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.')).toContain('could not process')
+    expect(cauLoiMayChu('ma_chua_dich', 415, 'Chi tiết chưa dịch')).toContain('Only JPEG or PNG')
+    datNgonNgu('vi')                         // tiếng Việt giữ nguyên câu gốc máy chủ
+    expect(cauLoiMayChu('anh_khong_hop_le', 415, 'File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.'))
+      .toBe('File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.')
+    expect(cauLoiMayChu('chua_xu_ly_duoc', 503, 'Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.'))
+      .toBe('Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.')
+  })
+
   it('nhãn mẫu đơn + tên loại đất + gợi ý quy đổi tờ mac-dinh Nhập đơn theo ngôn ngữ (#1046 đợt 117)', () => {
     const goiY = ['Ghi số tờ bản đồ địa chính hiện hành (sau sáp nhập, xã 2 cấp) — đúng tờ trong danh sách phân loại Bước 1.',
       'Quy đổi từ tờ cũ:', '• tờ 1–9 giữ số', '• tờ 10 trở lên giữ số', '• Việt Yên cũ: tờ 1–20 cộng 30 (thành 31–50)',
