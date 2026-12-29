@@ -244,7 +244,7 @@ export function nhanCauBaoCaoNgay(v: string | null | undefined): string {
   m = v.match(/^Đã lưu số nhập tay của (.+)\.$/)
   if (m) return chuNN('bcn.cau_luu_nhap_tay', { thon: m[1]! })
   m = v.match(/^Không đọc được file báo cáo trên máy chủ \((.+)\) — báo quản trị viên\.$/)
-  if (m) return chuNN('bcn.loi_file_hong', { loi: m[1]! })
+  if (m) return chuNN('bcn.loi_file_hong', { loi: nhanLoiDocFile(m[1]!) })
   if (v === 'Không đọc được thông tin lần cập nhật gần nhất — bấm **▶ Cập nhật hôm nay** để ghi lại.')
     return chuNN('bcn.loi_tom_tat')
   m = v.match(/^sheet "(.+)" trùng thôn \/ TDP với sheet "(.+)" — bỏ qua$/)
@@ -262,4 +262,59 @@ export function nhanCauBaoCaoNgay(v: string | null | undefined): string {
   m = v.match(/^(.+) — cột Đã bàn giao VPĐK lượt này không tự đếm$/)
   if (m) return chuNN('bcn.cb_khong_tu_dem', { loi: nhanCanhBaoBanGiao(m[1]!) })
   return v
+}
+
+/** Vế lỗi đọc file lồng trong câu file hỏng / không lưu được (_cau_loi_doc phía máy chủ — #1046 đợt 140):
+ *  hai câu cố định dịch theo khóa, câu của script (ValueError đã cắt phần xử lý trên máy) giữ nguyên văn. */
+function nhanLoiDocFile(v: string): string {
+  if (v === 'file không phải Excel (.xlsx) hoặc bị hỏng') return chuNN('bcn.loi_doc_file_excel')
+  if (v === 'không đọc được file') return chuNN('bcn.loi_khong_doc_file')
+  return v
+}
+
+const KHOA_LOI_BCN: Record<string, KhoaChu> = {
+  'Không có địa bàn này.': 'std.loi_khong_co_dia_ban',
+  'Chưa có file báo cáo.': 'bcn.loi_chua_co_file',
+  'Chưa có file báo cáo của địa bàn — người có quyền sửa địa bàn mở tab này thì file được tạo theo mẫu.': 'bcn.loi_chua_tao_file',
+  'File báo cáo đã có.': 'bcn.loi_da_co_file',
+  'Máy chủ chưa đặt thư mục kho tệp nên chưa lưu được file báo cáo — báo quản trị viên.': 'bcn.loi_chua_kho_luu',
+  'Máy chủ hết quyền vào Google Drive (token tài khoản kho hết hiệu lực) — báo quản trị viên.': 'bcn.loi_drive_het_quyen',
+  'Google Drive chưa trả lời — thử lại sau ít phút.': 'bcn.loi_drive_chua_tra_loi',
+  'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.': 'std.loi_chua_drive_sheet',
+  'File báo cáo không còn trong kho tệp của máy chủ — báo quản trị viên.': 'bcn.loi_tep_khong_con',
+  'Địa chỉ Gmail không hợp lệ.': 'std.loi_gmail',
+  'Không cập nhật được báo cáo.': 'bcn.loi_khong_cap_nhat',
+}
+
+/** Câu lỗi máy chủ Báo cáo ngày hiện theo ngôn ngữ (#1046 đợt 140): routers/tien_do_bao_cao_ngay.py; nơi gọi
+ *  khớp câu gốc LoiApi.loiGoc (English trước đây chỉ còn câu chung theo mã), câu lạ hiện nguyên văn. Câu kết
+ *  quả/cảnh báo đã có nhanCauBaoCaoNgay ở trên nên helper này cũng thử qua đó trước khi giữ nguyên. */
+export function nhanLoiBaoCaoNgay(v: string | null | undefined): string {
+  if (!v) return ''
+  if (KHOA_LOI_BCN[v]) return chuNN(KHOA_LOI_BCN[v])
+  let m = v.match(/^Chưa có (thôn \/ TDP|thôn|TDP) nào — (.+) rồi mở lại trang\.$/)
+  if (m) {
+    const thon = m[1] === 'TDP' ? (ngonNgu.value === 'vi' ? 'TDP' : chuNN('cap.tdp').toLowerCase())
+      : m[1] === 'thôn / TDP' ? chuNN('qtth.chu_thon_tdp') : chuNN('cap.thon').toLowerCase()
+    const khai = m[2]!
+    const mauKhai = khai.match(/^(nhờ quản trị viên )?khai danh sách (thôn \/ TDP|thôn|TDP)( ở trang Quản trị| rồi gửi lại bản cài)?$/)
+    if (mauKhai && mauKhai[2] === m[1]) {
+      const cau = mauKhai[1] && mauKhai[3] === ' ở trang Quản trị'
+        ? chuNN('bcn.khai_thon_quan_tri', { thon })
+        : mauKhai[1] && mauKhai[3] === ' rồi gửi lại bản cài'
+          ? chuNN('bcn.khai_nho_gui_lai', { viec: chuNN('chung.khai_thon', { thon }) })
+          : !mauKhai[1] && mauKhai[3] === ' ở trang Quản trị'
+            ? chuNN('chung.khai_o_quan_tri', { viec: chuNN('chung.khai_thon', { thon }) })
+            : null
+      if (cau) return chuNN('bcn.chua_thon', { thon, cau })
+    }
+    return v
+  }
+  m = v.match(/^Không lưu được: (.+)$/)
+  if (m) return chuNN('bcn.loi_khong_luu_duoc', { loi: nhanLoiDocFile(m[1]!) })
+  m = v.match(/^Loại đất không có trong mẫu: (.+)$/)
+  if (m) return chuNN('bcn.loi_loai_dat_la', { ds: m[1]! })
+  m = v.match(/^(\S+) không có trong danh sách chia sẻ\.$/)
+  if (m) return chuNN('std.loi_email_khong_co', { email: m[1]! })
+  return nhanCauBaoCaoNgay(v)
 }
