@@ -1,1 +1,0 @@
-- Tên tiếng Anh đợt 179 (#1045, 28/12/2026): đổi tham số/biến nội bộ `ui/core/nhap_don_form.py` sang tiếng Anh, giữ tên công khai, khóa dict/JSON/API, thuộc tính `LoiForm.truong`, chuỗi hiển thị và hành vi; số test không đổi.

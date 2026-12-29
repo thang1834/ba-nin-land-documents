@@ -15,8 +15,7 @@ Trạng thái 29/12/2026 (cập nhật theo `main` `f4127647`; VPS vẫn `be3982
 #1798; phần 9 chưa push/gộp — không nhảy số, phần 11 làm độc lập),
 deslop-please weekly #1672, quyền TDP phần mã #1675, bỏ `ui/web/dist`
 khỏi repo #1676, nhãn xã/phường/TDP #1677, bảo mật chặt #1033/#1034,
-changelog.d (mỗi PR một mảnh `changelog.d/`, không sửa trực tiếp
-`CHANGELOG.md`/dòng số test README), i18n đợt 136 đã gộp (#1802; đợt 133
+i18n đợt 136 đã gộp (#1802; đợt 133
 #1796, đợt 134 #1799/135 #1801/137 #1803/138 #1805/142 #1804 đang mở
 chưa gộp), tên tiếng Anh đợt 202 đã gộp (#1800; đợt 200 #1795/201
 #1797/203 #1806 đang mở chưa gộp), Chỉ in CCCD #1767 + một nút Chụp CCCD

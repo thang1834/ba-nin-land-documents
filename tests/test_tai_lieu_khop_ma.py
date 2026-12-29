@@ -359,19 +359,13 @@ def _env_con(tmp_path):
 
 
 def test_so_test_readme_khop_collect_only(tmp_path):
-    """README ghi '<N> test, chỉ dữ liệu giả' (CLAUDE.md: README có số test) cộng tổng khai báo `README ±N test` trong các mảnh
-    changelog.d chưa gom phải bằng số `pytest --collect-only` của tests/ — thêm/bỏ test thì khai trong mảnh của PR, không sửa
-    README (điểm chạm chung); lúc gom mảnh mới cập nhật README một lần.
+    """README ghi '<N> test, chỉ dữ liệu giả' phải bằng số `pytest --collect-only` của tests/ — thêm/bỏ test thì sửa
+    README trong cùng PR (bỏ changelog.d 29/12/2026, Walter chốt ghi issue/PR/comment là đủ).
     Số chỉ tin được khi không file test nào bị bỏ lúc thu (importorskip thiếu thư viện, vd cv2 → thiếu 46 ca test_anh_rust /
     test_may_chu_cat_giay / test_may_chu_lam_ro) hay lỗi nạp: `-rs` in dòng SKIPPED cho file bị bỏ, mã thoát ≠ 0 khi lỗi nạp."""
     m = re.search(r'^(\d[\d .]*) test, chỉ dữ liệu giả', _doc(ROOT / 'README.md'), re.M)
     assert m, 'README không còn dòng "<N> test, chỉ dữ liệu giả"'
     ghi = int(re.sub(r'\D', '', m.group(1)))
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('gom_changelog', ROOT / 'scripts' / 'ci' / 'gom_changelog.py')
-    gom_changelog = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gom_changelog)
-    khai = gom_changelog.tong_thay_doi_so_test(ROOT)
     r = subprocess.run([sys.executable, '-X', 'utf8', '-m', 'pytest', 'tests', '--collect-only', '-q', '-rs', '-p', 'no:cacheprovider'],
                        cwd=ROOT, env=_env_con(tmp_path), capture_output=True, text=True, encoding='utf-8', errors='replace',
                        timeout=600)
@@ -380,8 +374,7 @@ def test_so_test_readme_khop_collect_only(tmp_path):
                                           + '\n'.join(bo) + '\n' + r.stdout[-2000:] + r.stderr[-2000:])
     m2 = re.search(r'(\d+) tests? collected', r.stdout)
     assert m2, r.stdout[-2000:] + r.stderr[-2000:]
-    assert ghi + khai == int(m2.group(1)), (f'README ghi {ghi} test + mảnh changelog.d khai {khai:+d} = {ghi + khai}, '
-                                            f'pytest thu được {m2.group(1)} — khai đúng `README ±N test` trong mảnh của PR')
+    assert ghi == int(m2.group(1)), (f'README ghi {ghi} test, pytest thu được {m2.group(1)} — sửa dòng số test README trong cùng PR')
 
 
 def test_so_test_tung_file_neu_trong_docs_khop():
