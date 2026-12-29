@@ -4,7 +4,7 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { LoiApi } from '../../api/client'
 import {
-  dauLuoi, dongDaXoa, khoiPhucDong, khoiPhucLuot, khoiPhucO, lichSuPhien, oDaSua, type DauBang, type DongLs, type KhoiPhuc, type PhamVi,
+  dauLuoi, dongDaXoa, khoiPhucDong, khoiPhucLuot, khoiPhucO, lichSuPhien, nhanThongBaoKhoiPhuc, oDaSua, type DauBang, type DongLs, type KhoiPhuc, type PhamVi,
 } from '../lich_su/lich-su'
 import { nhaO } from './luoi-ra-soat'
 import type { Bang } from './nguon'
@@ -69,10 +69,10 @@ export function useLichSuRaSoat(p: {
     async o(d, cot, dongY) {
       const r = dongCuaLs(d)
       if (!r) throw new LoiApi(404, 'khong_co', chu('rs.dong_khong_con_bang'))
-      return p.ghi([r], () => khoiPhucO(Number(r.id), { phien_ban: Number(r.phien_ban), lich_su_id: d.lich_su_id, o: cot, dong_y: dongY }))
+      return nhanThongBaoKhoiPhuc(await p.ghi([r], () => khoiPhucO(Number(r.id), { phien_ban: Number(r.phien_ban), lich_su_id: d.lich_su_id, o: cot, dong_y: dongY })))
     },
-    luot: luot => p.ghi(p.bang()?.dong ?? [], () => khoiPhucLuot(lichSuCua.value!.phienId, luot)),
-    dong: id => p.ghi([], () => khoiPhucDong(lichSuCua.value!.phienId, id)),
+    luot: async luot => nhanThongBaoKhoiPhuc(await p.ghi(p.bang()?.dong ?? [], () => khoiPhucLuot(lichSuCua.value!.phienId, luot))),
+    dong: async id => nhanThongBaoKhoiPhuc(await p.ghi([], () => khoiPhucDong(lichSuCua.value!.phienId, id))),
   }
   onBeforeUnmount(() => window.clearTimeout(henDau))
   return { henNapDau, boBangCu, dauDong, dauSuaLuoi, coLichSu, moLichSu, lichSuCua, xemLichSu, phamViLichSu, khoiPhuc }
