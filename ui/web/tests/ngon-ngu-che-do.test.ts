@@ -13,6 +13,7 @@ import { nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from '
 import { nhanLoiFile, nhanLoiFileDgn, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanLoiDocTo } from '../src/components/ban_do/nhan-loi-to'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
+import { nhanVanDeRs } from '../src/components/ra_soat_ocr/nhan-van-de'
 import { nhanCanhBaoAnhThe, nhanLenhTripod, nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
@@ -1188,6 +1189,27 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(['Verified', 'Cross-checked', 'Not issued', 'Reported lost', 'Not yet',
       'Not applicable', 'Certificate not issued → Certificate collected must be Not applicable',
       'Verified but the user name is empty', 'Đã xác minh', 'giá trị lạ'])
+  })
+
+  it('câu vấn đề tự phát hiện Rà soát OCR theo ngôn ngữ (#1046 đợt 129)', () => {
+    const cau = ['Không có thẻ CCCD đọc được trong hồ sơ: H/I/J/K/L theo đơn, xem ảnh',
+      'Không có trang đơn ĐKĐĐ: C/T/U/X/Z/AA trống', 'Số phát hành đọc mờ',
+      'THUA_KE_CAN_XAC_MINH: chủ đã mất, cần xác minh thừa kế',
+      'Thẻ CCCD không đọc được số định danh: gt.pdf trang 2',
+      'Tên trên đơn "Nguyễn Văn A" khác thẻ CCCD "Nguyễn Văn B" (gần giống — OCR có thể sai một chữ): H theo thẻ, xem ảnh',
+      'CẦN SOÁT: chủ trên GCN đã mất, chưa thấy đăng ký thừa kế — I ghi Chết, O/P/Q người nhận, R Thừa kế; xác minh quyền thừa kế trước khi đạt chuẩn',
+      'Tờ 12 thửa 34 không có trong sổ theo dõi: kiểm tra tờ/thửa trên đơn', 'câu lạ']
+    datNgonNgu('vi')
+    expect(cau.map(nhanVanDeRs)).toEqual(cau)
+    datNgonNgu('en')
+    expect(cau.map(nhanVanDeRs)).toEqual([
+      'No readable ID card in the record: H/I/J/K/L follow the form, check the image',
+      'No ĐKĐĐ form page: C/T/U/X/Z/AA are empty', 'Issue number read blurry',
+      'THUA_KE_CAN_XAC_MINH: the owner has died, inheritance must be verified',
+      'The ID card number could not be read: gt.pdf page 2',
+      'The name on the form "Nguyễn Văn A" differs from the ID card "Nguyễn Văn B" (similar — OCR may have misread one letter): H follows the card, check the image',
+      'NEEDS REVIEW: the owner on the GCN has died and no inheritance registration is recorded yet — I is set to Deceased, O/P/Q hold the recipients, R is Inheritance; verify inheritance rights before marking standard',
+      'Sheet 12 parcel 34 is not in the tracking book: check the sheet/parcel on the form', 'câu lạ'])
   })
 
   it('nhãn lệnh tripod theo ngôn ngữ (#1046 đợt 127)', () => {
