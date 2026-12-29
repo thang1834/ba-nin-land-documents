@@ -4,7 +4,7 @@
 //!
 //! Dòng bảng như Bước 5 đọc (bo_chay.dong_nhu_buoc_5): bản ghi `ra_soat_dong` theo id → dòng bảng (`ra_soat_dong::dong`), mỗi ô dữ liệu qua
 //! đúng đường ghi rồi đọc lại của bảng xlsx (`so_sach::ra_soat::gia_tri_ghi` + `xlsx::sach` + `gia_tri_doc` — `review._cell_value`, `sach`,
-//! `_norm_read`); dấu nội dung hồ sơ bằng `buoc_5::loc::dau_ho_so` (`ban_giao.dau_ho_so`); tệp GCN / GT của gói hồ sơ chọn theo manifest
+//! `_norm_read`); dấu nội dung hồ sơ bằng `buoc_5::loc::dau_ho_so` (`ban_giao.content_fingerprints`); tệp GCN / GT của gói hồ sơ chọn theo manifest
 //! bằng `buoc_5::ho_so::tep_ho_so` (bo_chay.pdf_ho_so).
 //!
 //! Nhường Python: bảng có dòng thiếu cột (`may._khong_cot` — bảng cũ, ô lấy giá trị máy đọc trong JSON hồ sơ), dòng / ô dạng lạ, hồ sơ không
@@ -87,7 +87,7 @@ fn ten_posix(p: &str) -> String {
     p.split('/').rfind(|x| !x.is_empty() && *x != ".").unwrap_or_default().to_string()
 }
 
-/// Sổ bàn giao theo khóa mã (ban_giao.theo_ma — dòng sổ đã theo thứ tự Ghi lúc, lần sau thắng).
+/// Sổ bàn giao theo khóa mã (ban_giao.latest_by_record — dòng sổ đã theo thứ tự Ghi lúc, lần sau thắng).
 fn theo_ma(dong: &[Dong]) -> HashMap<String, &Dong> {
     dong.iter().map(|d| (khoa_ma_ho_so(&d.ma), d)).collect()
 }
