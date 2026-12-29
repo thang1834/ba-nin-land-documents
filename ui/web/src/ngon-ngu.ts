@@ -281,6 +281,9 @@ const CHU_VI = {
   'loi.chua_co_anh': 'Chưa có ảnh mặt thẻ này — chụp trước rồi xem.',
   'loi.chua_co_buoc_1': 'Địa bàn chưa có danh sách phân loại Bước 1 trên máy chủ trung tâm — chưa có gì để đối chiếu.',
   'loi.chua_co_file': 'Chưa có file báo cáo.',
+  'loi.anh_khong_hop_le': 'File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.',
+  'loi.may_chu_dang_ban': 'Máy chủ đang bận hoặc đang khởi động lại — thử lại sau ít giây.',
+  'loi.chua_xu_ly_duoc': 'Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.',
   'loi.chua_co_thon': 'Chưa có thôn / tổ dân phố nào — khai địa bàn rồi mở lại trang.',
   'loi.khong_co_file': 'Không có file nào cần đọc.',
   'loi.khong_co_form': 'Nội dung form đã lưu của đơn này không đọc được — xem PDF đơn.',
@@ -3784,6 +3787,10 @@ const CHU_VI = {
   'bdo.dang_doc_to': 'Đang đọc tờ {to}…',
   'bdo.cb_danh_lai': 'Tờ {to} đã đánh lại số thửa sau sáp nhập — số thửa trên bản vẽ {xa} cũ (tờ {to_cu}) có thể khác Bước 1: kiểm số thửa trước khi quy chủ.',
   'bdo.loi_to': 'Tờ {to} ({bo}): {loi}',
+  'bdo.loi_doc_trong': 'Bản vẽ không có đoạn nào làm ranh thửa được (đã bỏ lưới km và khung tờ): file .dgn trống hoặc không phải bản đồ địa chính',
+  'bdo.loi_doc_khung': 'Khung bao thửa {rong}×{cao} km, tổng diện tích {ha} ha — khổng lồ so với một tờ địa chính (tờ 167 hỏng: 18,1×16,2 km, 21.911,7 ha do level quy hoạch HTKT_GT_* + level 0 bị lấy làm ranh): kiểm tra level ranh, xuất lại với --level chỉ gồm level ranh thật',
+  'bdo.loi_doc_trung_so': '{n}/{tong} đa giác cùng số thửa {so} — tờ hỏng (nhãn số tờ cũ / level nhãn sai như Bích Động tờ 100: 183/194 đa giác cùng số 19): kiểm tra số tờ trong tên file và level nhãn, đọc lại .dgn rồi đẩy lại',
+  'bdo.loi_doc_toa_do': 'Tọa độ WGS84 {tam} nằm ngoài khung {khung}: kiểm tra VN2000_KINH_TUYEN_TRUC (đang {kinh_tuyen}) trong scripts/config.py',
   'bdo.nhan_ca_bo': '(cả {n} bộ)', 'bdo.nhan_chi_bo': '(chỉ {bo})', 'bdo.nhan_thua_tdp': ' · {n} thửa {tdp}',
   'bdo.an_bang_goi_y': 'Ẩn bảng thửa (P) — bấm thửa hoặc nút bảng trên bản đồ để hiện lại',
   'bdo.an_bang': 'Ẩn bảng thửa (P)',
@@ -4289,6 +4296,9 @@ const CHU_EN: Record<KhoaChu, string> = {
   'loi.chua_co_anh': 'No photo of this side of the card yet — take the photo first, then view it.',
   'loi.chua_co_buoc_1': 'This locality has no Step 1 classification list on the central server yet — nothing to cross-check against.',
   'loi.chua_co_file': 'No report file yet.',
+  'loi.anh_khong_hop_le': 'The file is not an image (JPG / PNG) or PDF — pick a photo of the form.',
+  'loi.may_chu_dang_ban': 'The server is busy or restarting — try again in a few seconds.',
+  'loi.chua_xu_ly_duoc': 'The server could not process this request yet — send it again later.',
   'loi.chua_co_thon': 'No village / residential group yet — set up the locality and reopen the page.',
   'loi.khong_co_file': 'There are no files to read.',
   'loi.khong_co_form': 'The saved form content of this form cannot be read — view the form PDF.',
@@ -7717,6 +7727,10 @@ const CHU_EN: Record<KhoaChu, string> = {
   'bdo.dang_doc_to': 'Reading sheet {to}…',
   'bdo.cb_danh_lai': 'Sheet {to} had its parcel numbers reassigned after the merger — parcel numbers on the old {xa} drawing (sheet {to_cu}) may differ from Step 1: check parcel numbers before assigning owners.',
   'bdo.loi_to': 'Sheet {to} ({bo}): {loi}',
+  'bdo.loi_doc_trong': 'The drawing has no segment usable as a parcel boundary (km grid and sheet frame removed): the .dgn file is empty or is not a cadastral map',
+  'bdo.loi_doc_khung': 'Parcel bounding frame {rong}×{cao} km, total area {ha} ha — enormous for one cadastral sheet (broken sheet 167: 18,1×16,2 km, 21.911,7 ha because planning levels HTKT_GT_* + level 0 were taken as boundaries): check the boundary levels, re-export with --level listing only real boundary levels',
+  'bdo.loi_doc_trung_so': '{n}/{tong} polygons share parcel number {so} — broken sheet (old sheet-number labels / wrong label level, as on Bích Động sheet 100: 183/194 polygons numbered 19): check the sheet number in the file name and the label level, re-read the .dgn and push again',
+  'bdo.loi_doc_toa_do': 'WGS84 coordinate {tam} lies outside the frame {khung}: check VN2000_KINH_TUYEN_TRUC (currently {kinh_tuyen}) in scripts/config.py',
   'bdo.nhan_ca_bo': '(all {n} sets)', 'bdo.nhan_chi_bo': '(only {bo})', 'bdo.nhan_thua_tdp': ' · {n} parcels {tdp}',
   'bdo.an_bang_goi_y': 'Hide the parcel panel (P) — click a parcel or the panel button on the map to show it again',
   'bdo.an_bang': 'Hide parcel panel (P)',
@@ -8161,6 +8175,7 @@ export const KHOA_THEO_MA_LOI: Record<string, KhoaChu> = {
   can_gcn: 'loi.can_gcn',
   chua_co_trang: 'loi.chua_co_trang',
   chua_co_anh: 'loi.chua_co_anh', chua_co_buoc_1: 'loi.chua_co_buoc_1', chua_co_file: 'loi.chua_co_file',
+  anh_khong_hop_le: 'loi.anh_khong_hop_le', may_chu_dang_ban: 'loi.may_chu_dang_ban', chua_xu_ly_duoc: 'loi.chua_xu_ly_duoc',
   chua_co_bang: 'loi.chua_co_bang',
   chua_co_phan_loai: 'loi.chua_co_phan_loai',
   chua_co_so: 'loi.chua_co_so',
@@ -8244,6 +8259,7 @@ export function cauLoiMayChu(
   if (status === 405) return chu('loi.sai_phuong_thuc')
   if (status === 409) return chu('loi.du_lieu_doi')
   if (status === 413) return chu('loi.qua_lon')
+  if (status === 415) return chu('loi.anh_sai')
   if (status === 422) return chu('loi.du_lieu_sai', thamSo)
   if (status === 429) return chu('loi.qua_nhieu_lan', thamSo)
   if (status === 502 || status === 503 || status === 504) return chu('loi.may_chu_ban')

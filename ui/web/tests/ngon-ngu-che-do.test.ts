@@ -10,7 +10,8 @@ import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 import { nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
-import { nhanLoiFile, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
+import { nhanLoiFile, nhanLoiFileDgn, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
+import { nhanLoiDocTo } from '../src/components/ban_do/nhan-loi-to'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanVanDeRs } from '../src/components/ra_soat_ocr/nhan-van-de'
 import { nhanCanhBaoAnhThe, nhanLenhTripod, nhanTrangThaiHoSo } from '../src/components/chup/chup'
@@ -1371,6 +1372,28 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(nhanCanhBaoTo('cảnh báo mới')).toBe('cảnh báo mới')
   })
 
+  it('câu lỗi đọc tờ máy chủ dựng theo ngôn ngữ (#1046 đợt 122)', () => {
+    datNgonNgu('vi')
+    const cau = ['Bản vẽ không có đoạn nào làm ranh thửa được (đã bỏ lưới km và khung tờ): file .dgn trống hoặc không phải bản đồ địa chính',
+      'Khung bao thửa 18.1×16.2 km, tổng diện tích 21,911.7 ha — khổng lồ so với một tờ địa chính (tờ 167 hỏng: 18,1×16,2 km, 21.911,7 ha do level quy hoạch HTKT_GT_* + level 0 bị lấy làm ranh): kiểm tra level ranh, xuất lại với --level chỉ gồm level ranh thật',
+      '183/194 đa giác cùng số thửa 19 — tờ hỏng (nhãn số tờ cũ / level nhãn sai như Bích Động tờ 100: 183/194 đa giác cùng số 19): kiểm tra số tờ trong tên file và level nhãn, đọc lại .dgn rồi đẩy lại',
+      'Tọa độ WGS84 (21.1, 106.2) nằm ngoài khung (20.0, 105.0, 22.0, 107.0): kiểm tra VN2000_KINH_TUYEN_TRUC (đang 105.0) trong scripts/config.py']
+    expect(cau.map(nhanLoiDocTo)).toEqual(cau)
+    expect(nhanLoiTo(`Tờ 167 (Cẩm Lý): ${cau[1]}`)).toBe(`Tờ 167 (Cẩm Lý): ${cau[1]}`)
+    expect(nhanLoiFileDgn(`tờ 167: ${cau[1]}; tờ 60: ${cau[0]}`)).toBe(`tờ 167: ${cau[1]}; tờ 60: ${cau[0]}`)
+    expect(nhanLoiDocTo('lỗi mới')).toBe('lỗi mới')
+    expect(nhanLoiFileDgn('tờ 9: lỗi mới')).toBe('tờ 9: lỗi mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanLoiDocTo)).toEqual([
+      'The drawing has no segment usable as a parcel boundary (km grid and sheet frame removed): the .dgn file is empty or is not a cadastral map',
+      'Parcel bounding frame 18.1×16.2 km, total area 21,911.7 ha — enormous for one cadastral sheet (broken sheet 167: 18,1×16,2 km, 21.911,7 ha because planning levels HTKT_GT_* + level 0 were taken as boundaries): check the boundary levels, re-export with --level listing only real boundary levels',
+      '183/194 polygons share parcel number 19 — broken sheet (old sheet-number labels / wrong label level, as on Bích Động sheet 100: 183/194 polygons numbered 19): check the sheet number in the file name and the label level, re-read the .dgn and push again',
+      'WGS84 coordinate (21.1, 106.2) lies outside the frame (20.0, 105.0, 22.0, 107.0): check VN2000_KINH_TUYEN_TRUC (currently 105.0) in scripts/config.py'])
+    expect(nhanLoiFileDgn(`tờ 60: ${cau[0]}`)).toBe('tờ 60: The drawing has no segment usable as a parcel boundary (km grid and sheet frame removed): the .dgn file is empty or is not a cadastral map')
+    expect(nhanLoiDocTo('lỗi mới')).toBe('lỗi mới')
+    expect(nhanLoiFileDgn('tờ 9: lỗi mới')).toBe('tờ 9: lỗi mới')
+  })
+
   it('nhãn tờ bản đồ + nhãn tab sổ theo dõi máy chủ dựng theo ngôn ngữ (#1046 đợt 111)', () => {
     datNgonNgu('vi')
     for (const n of ['81', '81 (cả 2 bộ)', '82 (chỉ Vũ Xá)', '236 · Đan Hội 60', '81 (cả 2 bộ) · 12 thửa Mỏ Thổ', '236 · Đan Hội 60 · 3 thửa Mỏ Thổ'])
@@ -2117,6 +2140,22 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(cauLoiMayChu('chua_co_file', 404, 'Chưa có file báo cáo.')).toBe('No report file yet.')
     datNgonNgu('vi')                         // tiếng Việt luôn giữ câu gốc chi tiết của máy chủ
     expect(cauLoiMayChu('da_huy', 409, 'Đơn này đã hủy.')).toBe('Đơn này đã hủy.')
+  })
+
+  it('mã lỗi máy chủ còn thiếu khóa đợt 131 + suy theo status 415 (#1046)', () => {
+    datNgonNgu('en')
+    // 415 đọc phiếu: trước đợt 131 mã lạ rơi xuống câu gốc tiếng Việt ở English
+    expect(cauLoiMayChu('anh_khong_hop_le', 415, 'File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.'))
+      .toContain('not an image (JPG / PNG) or PDF')
+    expect(cauLoiMayChu('may_chu_dang_ban', 502, 'Máy chủ đang khởi động lại — thử lại sau ít giây.')).toContain('busy or restarting')
+    expect(cauLoiMayChu('may_chu_dang_ban', 504, 'Máy chủ xử lý quá lâu — thử lại sau.')).toContain('busy or restarting')
+    expect(cauLoiMayChu('chua_xu_ly_duoc', 503, 'Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.')).toContain('could not process')
+    expect(cauLoiMayChu('ma_chua_dich', 415, 'Chi tiết chưa dịch')).toContain('Only JPEG or PNG')
+    datNgonNgu('vi')                         // tiếng Việt giữ nguyên câu gốc máy chủ
+    expect(cauLoiMayChu('anh_khong_hop_le', 415, 'File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.'))
+      .toBe('File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.')
+    expect(cauLoiMayChu('chua_xu_ly_duoc', 503, 'Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.'))
+      .toBe('Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.')
   })
 
   it('nhãn mẫu đơn + tên loại đất + gợi ý quy đổi tờ mac-dinh Nhập đơn theo ngôn ngữ (#1046 đợt 117)', () => {

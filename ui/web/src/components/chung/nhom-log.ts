@@ -1,4 +1,4 @@
-// Gom dòng log để hiển thị — bản TypeScript của ui/core/logview.py (render / nhom_ho_so / nhom_chi_tiet / chi_canh_bao): máy chủ gắn
+// Gom dòng log để hiển thị — bản TypeScript của ui/core/logview.py (render / group_lines_by_record / group_detail_lines / chi_canh_bao): máy chủ gắn
 // sẵn lớp màu, cờ nhiễu, mã hồ sơ và loại dòng, ở đây chỉ gom.
 // - ẩn dòng nhiễu (`an`);
 // - lọc "Chỉ cảnh báo & lỗi": giữ dòng lỗi / cảnh báo / bước / đạt / xong; dòng ↳ giữ theo dòng nó thuộc về;

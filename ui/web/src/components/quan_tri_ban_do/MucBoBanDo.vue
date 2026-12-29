@@ -27,7 +27,7 @@ import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
 import { cauTienDo, dangMo, moTa, type TienDoDua, type ViecTho } from '../may_tho/may-tho'
 import ViecMayTho from '../may_tho/ViecMayTho.vue'
-import { KHONG_XA, nhanDocChon, nhanLoiFile, nhanToFile, nhanTrangThaiFile, soToTay, type BangFile, type DongFile } from './bo-ban-do'
+import { KHONG_XA, nhanDocChon, nhanLoiFile, nhanToFile, nhanTrangThaiFile, soToTay, type BangFile, type DongFile, nhanLoiFileDgn } from './bo-ban-do'
 import { nguonBoBanDo, type KieuDoc } from './nguon'
 
 const props = defineProps<{ diaBanId: number }>()
@@ -324,7 +324,7 @@ async function xoaKhongRo() {
                 <template #o-trang_thai="{ dong }">
                   {{ nhanTrangThaiFile(dong.trang_thai) }}<UBadge v-if="dong.loi" :label="chu('bbd.co_loi')" color="error" variant="subtle" size="sm" class="ml-2" />
                 </template>
-                <template #mo-rong="{ dong }"><p class="px-3 py-1 text-sm whitespace-normal text-[var(--ui-error)]">{{ nhanLoiFile(dong.loi) }}</p></template>
+                <template #mo-rong="{ dong }"><p class="px-3 py-1 text-sm whitespace-normal text-[var(--ui-error)]">{{ nhanLoiFile(nhanLoiFileDgn(dong.loi)) }}</p></template>
               </BangDuLieu>
               <div class="flex flex-wrap items-center gap-2">
                 <UTooltip :text="chu('bbd.doc_can_doc_goi_y')">

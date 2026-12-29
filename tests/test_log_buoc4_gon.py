@@ -41,21 +41,21 @@ class _R:
 
 
 # ================================================================ Việc 1: nút tải log
-def test_noi_dung_tai_doc_luc_bam_utf8_bom_va_ten_txt(tmp_path):
+def test_download_content_read_at_click_utf8_bom_and_txt_name(tmp_path):
     """Nội dung lấy LÚC GỌI (ghi thêm sau vẫn ra bản mới), UTF-8 có BOM (Notepad đọc đúng dấu), log trong bộ nhớ dài hơn file (bộ đệm ghi
     đĩa của bộ chạy) thì lấy bộ nhớ; file mất → một dòng báo, không ném lỗi; tên tải về đuôi .txt."""
     f = tmp_path / '20261031_090000_4_ocr_processor.log'
     f.write_text('[0] Sắp xếp\n', encoding='utf-8')
-    assert logview.noi_dung_tai(f) == '\ufeff[0] Sắp xếp\n'.encode('utf-8')
+    assert logview.download_content(f) == '\ufeff[0] Sắp xếp\n'.encode('utf-8')
     with open(f, 'a', encoding='utf-8') as g:
         g.write('   ✗ HS1: 2/2 trang chưa OCR — hết giờ chờ / lỗi mạng\n')
-    b = logview.noi_dung_tai(f)
+    b = logview.download_content(f)
     assert b.startswith(b'\xef\xbb\xbf') and b.decode('utf-8-sig').endswith('chưa OCR — hết giờ chờ / lỗi mạng\n')
-    assert logview.noi_dung_tai(f, '[0] Sắp xếp\n   ✗ HS1\n[1] Đối chiếu').decode('utf-8-sig') == '[0] Sắp xếp\n   ✗ HS1\n[1] Đối chiếu\n'
-    assert logview.noi_dung_tai(f, '[0] Sắp xếp').decode('utf-8-sig').count('\n') == 2            # file đủ hơn: giữ file
+    assert logview.download_content(f, '[0] Sắp xếp\n   ✗ HS1\n[1] Đối chiếu').decode('utf-8-sig') == '[0] Sắp xếp\n   ✗ HS1\n[1] Đối chiếu\n'
+    assert logview.download_content(f, '[0] Sắp xếp').decode('utf-8-sig').count('\n') == 2            # file đủ hơn: giữ file
     f.unlink()
-    assert 'không đọc được file log' in logview.noi_dung_tai(f).decode('utf-8-sig')
-    assert logview.ten_tai(f) == '20261031_090000_4_ocr_processor.txt' and logview.ten_tai('', 'doc_ban_do.txt') == 'doc_ban_do.txt'
+    assert 'không đọc được file log' in logview.download_content(f).decode('utf-8-sig')
+    assert logview.download_file_name(f) == '20261031_090000_4_ocr_processor.txt' and logview.download_file_name('', 'doc_ban_do.txt') == 'doc_ban_do.txt'
 
 
 # ================================================================ Việc 2a: gom cảnh báo sắp xếp / tiếp nhận
@@ -143,7 +143,7 @@ def test_llm_page_loi_mot_dong_trang_trong_khoi(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', False, raising=False)
     pr, why = extract.llm_page(img, 'HS1-GCN.pdf', 3, transcribe=lambda p, **kw: (None, 'combo-9router: loi_may_chu HTTP 503: busy'))
     ln = capsys.readouterr().out.strip()
-    assert pr is None and '✗ LLM không đọc được — 9router lỗi máy chủ HTTP 503' in ln and logview._ma_cua_dong(ln) == ('HS1', 'page_loi')
+    assert pr is None and '✗ LLM không đọc được — 9router lỗi máy chủ HTTP 503' in ln and logview._record_code_of_line(ln) == ('HS1', 'page_loi')
 
 
 # ================================================================ Việc 2c, g: lỗi dồn dập
