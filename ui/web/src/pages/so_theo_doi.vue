@@ -46,6 +46,7 @@ import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import ChiaSeSheet from '../components/so_theo_doi/ChiaSeSheet.vue'
 import TongHopThon from '../components/so_theo_doi/TongHopThon.vue'
 import XemHoSo from '../components/so_theo_doi/XemHoSo.vue'
+import { nhanCotSo } from '../components/so_theo_doi/nhan-so'
 import { apSuKienDong, doiMaHoSo, nhanNhomThon, nhanTabSo, sheetSo, taoNguonTrungTam, type Dong, type KetQua, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
 import { TRE_DOC_LAI_MS } from '../thoi-gian'
 
@@ -272,7 +273,7 @@ const cot = computed<CotSua[]>(() => {
     { khoa: MO, nhan: chu('std.xem_ho_so'), rieng: true, ghim: true, rong: 78, goiY: chu('std.goi_y_xem') },
     { khoa: LS, nhan: chu('std.lich_su'), rieng: true, rong: 66, goiY: chu('std.goi_y_ls') },
     // cột STT của file sổ không hiện: bảng có cột STT riêng (số dòng đang hiện — 13/11/2026), file giữ nguyên
-    ...so.value.cot.filter(c => c.ten !== 'STT').map(c => ({ khoa: c.ten, nhan: c.ten, sua: c.sua, luaChon: c.lua_chon, anSan: c.an_san })),
+    ...so.value.cot.filter(c => c.ten !== 'STT').map(c => ({ khoa: c.ten, nhan: nhanCotSo(c.ten), sua: c.sua, luaChon: c.lua_chon, anSan: c.an_san })),
   ]
 })
 
@@ -302,8 +303,8 @@ const loiGiaTri = computed(() => {
   for (const [k, d] of Object.entries(dem.value)) {
     for (const [c, o] of Object.entries(d.o)) {
       const cm = theoTen[c]
-      if (!cm?.sua) ds.push(chu('std.cot_khong_sua', { k, c }))
-      else if (cm.lua_chon && o.moi && !cm.lua_chon.includes(o.moi)) ds.push(chu('std.cot_lua_chon', { k, c, ds: cm.lua_chon.map(x => `'${x}'`).join(', ') }))
+      if (!cm?.sua) ds.push(chu('std.cot_khong_sua', { k, c: nhanCotSo(c) }))
+      else if (cm.lua_chon && o.moi && !cm.lua_chon.includes(o.moi)) ds.push(chu('std.cot_lua_chon', { k, c: nhanCotSo(c), ds: cm.lua_chon.map(x => `'${x}'`).join(', ') }))
     }
   }
   return ds
@@ -442,7 +443,7 @@ const moSheet = useHanhDong(async () => {
       <div v-if="ketQua" class="flex flex-col gap-2">
         <UAlert v-if="ketQua.cau" color="success" variant="subtle" :icon="bieuTuong('check_circle')" :description="ketQua.cau" />
         <UAlert v-for="(x, i) in ketQua.xung_dot" :key="`xd${i}`" color="warning" variant="subtle"
-                :description="chu('std.xung_dot', { khoa: x.khoa, cot: x.cot, ly_do: x.ly_do, hien: x.hien_tai !== undefined ? chu('std.hien_tai', { x: x.hien_tai }) : '' })" />
+                :description="chu('std.xung_dot', { khoa: x.khoa, cot: nhanCotSo(x.cot), ly_do: x.ly_do, hien: x.hien_tai !== undefined ? chu('std.hien_tai', { x: x.hien_tai }) : '' })" />
         <UAlert v-if="ketQua.khong_co.length" color="error" variant="subtle"
                 :description="chu('std.khong_con', { ds: ketQua.khong_co.join(', ') })" />
         <UAlert v-for="(c, i) in ketQua.canh_bao" :key="`cb${i}`" color="warning" variant="subtle" :description="c" />

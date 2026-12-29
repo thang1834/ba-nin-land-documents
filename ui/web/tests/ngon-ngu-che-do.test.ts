@@ -27,6 +27,7 @@ import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
 import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
 import { nhanNhomThon, nhanTabSo } from '../src/components/so_theo_doi/nguon'
+import { nhanCotSo } from '../src/components/so_theo_doi/nhan-so'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanCotGop, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1150,6 +1151,15 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(nhanLoiFile('tờ 85: không đọc được khung tờ; tờ 86: thiếu lớp thửa'))
       .toBe('sheet 85: không đọc được khung tờ; sheet 86: thiếu lớp thửa')
     expect(nhanLoiFile('lỗi lạ')).toBe('lỗi lạ')
+  })
+
+  it('tên cột bảng Sổ theo dõi theo ngôn ngữ (#1046 đợt 119)', () => {
+    const cot = ['Mã tờ-thửa', 'Loại đất', 'Diện tích', 'Thông tin chủ', 'Hồ sơ GCN/GT', 'Đơn ĐKĐĐ', 'Kiểm tra', 'Ghi chú', 'Cột lạ']
+    datNgonNgu('vi')
+    expect(cot.map(nhanCotSo)).toEqual(cot)
+    datNgonNgu('en')
+    expect(cot.map(nhanCotSo)).toEqual(['Sheet-parcel code', 'Land type', 'Area', 'Owner info', 'Certificate record',
+      'Registration application', 'Check', 'Note', 'Cột lạ'])
   })
 
   it('cảnh báo đơn Nhập đơn máy chủ dựng theo ngôn ngữ (#1046 đợt 97)', () => {

@@ -597,7 +597,7 @@ QR_TOI_DA = 8 * 1024 * 1024
 @router.post('/dia-ban/{id_}/nhap-don/anh')
 async def nap_anh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     """Ảnh chọn từ file / Ký trên màn hình → ảnh gốc của đơn đang mở (như điện thoại gửi — routers/don_mo.nhan_anh) rồi xử lý ngay.
-    Thẻ CCCD (truoc / sau) nhận cả file PDF quét như 8501: lấy trang đầu thành ảnh PNG (core/nhap_don_form.trang_dau_pdf) rồi đi tiếp
+    Thẻ CCCD (truoc / sau) nhận cả file PDF quét như 8501: lấy trang đầu thành ảnh PNG (core/nhap_don_form.first_page_png) rồi đi tiếp
     như ảnh — ảnh gốc giữ trong đơn đang mở là trang PNG đó; chữ ký không nhận PDF. Quyền sửa địa bàn kiểm TRƯỚC khi nhận tệp; PDF
     giải mã trong tiến trình con có hạn giờ / trần bộ nhớ (BM-11 — trung_tam/tai_len, trung_tam/giai_ma)."""
     await run_in_threadpool(_dia_ban, phien, ai, id_, 'sua')
@@ -624,7 +624,7 @@ def _nap_anh(phien, ai, request, id_, don_id, loai, tep, qr=()):
         if loai == 'chu_ky':
             raise LoiApi(415, 'anh_sai', 'Chữ ký phải là file ảnh JPG / PNG chỉ có chữ ký (không nhận PDF).', truong='tep')
         try:
-            du_lieu = GM.trang_dau_pdf(du_lieu)
+            du_lieu = GM.first_page_png(du_lieu)
         except GM.QuaHan as e:
             raise LoiApi(422, GM.TIMEOUT_CODE, str(e), truong='tep') from None
         except GM.QuaNang as e:
@@ -657,12 +657,12 @@ CAU_GT_TACH = ('CCCD: hai mặt thẻ lấy từ "{ma} - GT.pdf" điện thoại
 
 def _the_tu_gt(phien, kho, ai, don):
     """Đơn chỉ có "<Mã> - GT.pdf" (app Bá Nin Quét gửi PDF CCCD, không ảnh hai mặt thẻ — 19/11/2026): tách trang 1, 2 thành ảnh mặt trước /
-    sau (core/nhap_don_form.the_tu_gt_pdf), ghi vào kho tệp như ảnh gốc điện thoại gửi → {loại: (tep_id, sha256, ảnh đã là thẻ)}.
+    sau (core/nhap_don_form.card_images_from_gt_pdf), ghi vào kho tệp như ảnh gốc điện thoại gửi → {loại: (tep_id, sha256, ảnh đã là thẻ)}.
     GT.pdf không còn trong kho / không đọc được → {} (giữ GT.pdf như cũ, form không có ảnh thẻ)."""
     import hashlib
     try:
         # GT.pdf do điện thoại gửi: giải mã trong tiến trình con có hạn giờ / trần bộ nhớ (BM-11, trung_tam/giai_ma)
-        trang = GM.the_tu_gt_pdf(kho.mo(phien.get(M.Tep, don.tep_cccd_id).sha256).read_bytes())
+        trang = GM.card_images_from_gt_pdf(kho.mo(phien.get(M.Tep, don.tep_cccd_id).sha256).read_bytes())
     except KhongCoTep:
         return {}
     except LoiApi:                                      # 503 qua_tai: máy chủ đang giải mã đủ tệp — mở lại sau vài giây

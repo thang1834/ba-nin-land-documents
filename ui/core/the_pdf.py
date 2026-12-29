@@ -1,11 +1,11 @@
-"""Thẻ CCCD từ PDF người dùng / điện thoại gửi (dời từ nhap_don_form 28/11/2026 — nhap_don_form vẫn giữ tên cũ): mô-đun nhẹ, chỉ nạp
+"""Thẻ CCCD từ PDF người dùng / điện thoại gửi (dời từ nhap_don_form 28/11/2026 — nhap_don_form re-export): mô-đun nhẹ, chỉ nạp
 pypdf / Pillow / pypdfium2 khi gọi, để máy chủ trung tâm chạy được trong tiến trình con giải mã (trung_tam/giai_ma — BM-11) mà không
 nạp cả mẫu đơn (don_dang_ky, openpyxl, python-docx)."""
 
-TI_LE_THE = (1.45, 1.75)          # rộng / cao của ảnh đã là tấm thẻ CCCD (85,6 × 54 mm ≈ 1,59)
+CARD_RATIO_RANGE = (1.45, 1.75)          # rộng / cao của ảnh đã là tấm thẻ CCCD (85,6 × 54 mm ≈ 1,59)
 
 
-def trang_dau_pdf(pdf):
+def first_page_png(pdf):
     """Trang đầu của PDF quét thẻ CCCD → bytes PNG để KhoDon.luu_anh xử lý như ảnh chụp — thẻ chọn từ file PDF ở hộp Lưu (8501 và máy
     chủ trung tâm). Dựng như ocr/extract.render_pdf (pypdfium2, cùng tỉ lệ, cùng trần cạnh dài, PNG) nhưng CHỈ trang đầu, trong bộ nhớ
     (28/11/2026 — trước đó ghi PDF ra thư mục tạm rồi dựng mọi trang: PDF vài nghìn trang treo hàng phút). PDF hỏng / không có trang →
@@ -30,7 +30,7 @@ def trang_dau_pdf(pdf):
             document.close()
 
 
-def the_tu_gt_pdf(pdf, max_pages=2):
+def card_images_from_gt_pdf(pdf, max_pages=2):
     """"<Mã> - GT.pdf" app Bá Nin Quét gửi (mỗi trang A4 một mặt thẻ app ĐÃ cắt, đặt giữa trang — PdfExport.writePdf) → [(bytes JPEG,
     la_the)] cho tối đa `max_pages` trang đầu (mặt trước, mặt sau): ảnh lớn nhất nhúng trong trang; la_the = ảnh có tỉ lệ tấm thẻ (dùng
     thẳng như ảnh đã xử lý, không cắt lại). Trang không có ảnh nhúng → render cả trang (la_the False: KhoDon.luu_anh cắt như ảnh chụp).
@@ -59,7 +59,7 @@ def the_tu_gt_pdf(pdf, max_pages=2):
         embedded = [largest for largest in embedded if largest is not None and largest.width >= 200 and largest.height >= 120]
         if embedded:
             largest = max(embedded, key=lambda image: image.width * image.height)
-            results.append((jpeg(largest), TI_LE_THE[0] <= largest.width / largest.height <= TI_LE_THE[1]))      # thẻ nằm ngang như app xoay
+            results.append((jpeg(largest), CARD_RATIO_RANGE[0] <= largest.width / largest.height <= CARD_RATIO_RANGE[1]))      # thẻ nằm ngang như app xoay
             continue
         import pypdfium2 as pdfium
 
