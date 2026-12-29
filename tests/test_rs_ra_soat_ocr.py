@@ -298,7 +298,7 @@ class TestC4aRaSoatSo:
         'Bản xem (Sheet)' (báo cáo ngày trên kho bỏ 09/11/2026), và không còn câu của khung Thêm dòng tay (bỏ 03/11/2026)."""
         from core import huong_dan
         md = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
-        for ten, nd in (('HUONG_DAN_SU_DUNG.md', md), ('ui/core/huong_dan.py', huong_dan.noi_dung('t/p'))):
+        for ten, nd in (('HUONG_DAN_SU_DUNG.md', md), ('ui/core/huong_dan.py', huong_dan.guide_markdown('t/p'))):
             for y in ('↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng'):
                 assert y in nd, (ten, y)
             for cu in ('Làm mới', '■ Dừng', 'Bản xem (Sheet)', 'Không thêm được dòng', 'Thêm dòng tay'):

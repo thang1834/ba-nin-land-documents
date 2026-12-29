@@ -124,6 +124,6 @@ def remove_record_from_sessions(code, locality, note, extra_sessions=(), schedul
                 step4.ghi_json(batch['TONG_KET'], summary)
             step4.ghi_json(batch['MANIFEST'], manifest)
         if schedule_tracker and batch['RA_SOAT'].exists():
-            so_nen.bo().hen(session, batch['RA_SOAT'])
+            so_nen.scheduler().schedule(session, batch['RA_SOAT'])
         removed.append({'phien': session, 'so_dong': removed_rows, 'cu': old_name})
     return removed
