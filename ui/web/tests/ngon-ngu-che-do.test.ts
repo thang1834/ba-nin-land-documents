@@ -23,6 +23,7 @@ import { nhanLoiViec, nhanThongBaoViec } from '../src/components/may_tho/nhan-vi
 import { moTa, type ViecTho } from '../src/components/may_tho/may-tho'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoDon, nhanThieuDon } from '../src/components/nhap_don/don-tt'
+import { nhanKieuLech, type KieuLech } from '../src/components/nhap_don/doi-chieu'
 import { mucNguonGoc, mucThoiHan } from '../src/components/nhap_don/nhan-thoi-han-nguon-goc'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
@@ -1448,6 +1449,24 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'The locality has no residential group list yet — ask an administrator to set the residential group list on the server',
       'The locality has no village / residential group list yet — ask an administrator to set the village / residential group list on the server'])
     expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
+  })
+
+  it('nhãn kiểu lệch Đối chiếu chủ theo ngôn ngữ (#1046 đợt 134)', () => {
+    const dong: { kieu: KieuLech; nhan_kieu: string }[] = [
+      { kieu: 'khac_cach_viet', nhan_kieu: 'Khác cách viết' },
+      { kieu: 'chua_nhau', nhan_kieu: 'Tên này chứa tên kia' },
+      { kieu: 'khac_nguoi', nhan_kieu: 'Khác người' },
+      { kieu: 'nhieu_don', nhan_kieu: 'Nhiều đơn cùng thửa' },
+    ]
+    datNgonNgu('vi')
+    expect(dong.map(nhanKieuLech)).toEqual(dong.map(d => d.nhan_kieu))
+    datNgonNgu('en')
+    expect(dong.map(nhanKieuLech)).toEqual(['Different spelling', 'One name contains the other',
+      'Different person', 'Several forms for one parcel'])
+    // mã lạ (máy chủ thêm kiểu mới) giữ nhãn gốc ở cả hai ngôn ngữ
+    expect(nhanKieuLech({ kieu: 'kieu_moi' as KieuLech, nhan_kieu: 'Kiểu mới' })).toBe('Kiểu mới')
+    datNgonNgu('vi')
+    expect(nhanKieuLech({ kieu: 'kieu_moi' as KieuLech, nhan_kieu: 'Kiểu mới' })).toBe('Kiểu mới')
   })
 
   it('lý do khác bộ + cảnh báo thửa bản đồ máy chủ dựng theo ngôn ngữ (#1046 đợt 136)', () => {
