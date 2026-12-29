@@ -1,4 +1,4 @@
-"""Ghi sổ theo dõi ở nền trong lúc rà soát (09/11/2026, người dùng chốt: không chờ Bước 5): ui/core/so_nen.GhiSoNen gom nhịp, chạy lại
+"""Ghi sổ theo dõi ở nền trong lúc rà soát (09/11/2026, người dùng chốt: không chờ Bước 5): ui/core/so_nen.TrackerUpdateScheduler gom nhịp, chạy lại
 khi có lần lưu mới, hoãn khi Bước 4/5 đang chạy; câu trạng thái; Bước 5 --chi-cap-nhat-so chỉ ghi sổ cho hồ sơ đã rà soát hết dòng,
 không xuất báo cáo, ghi tóm tắt cap_nhat_so.json. Chỉ dữ liệu giả."""
 
@@ -29,7 +29,7 @@ def _cho(dk, giay=3):
     assert dk(), 'chờ quá lâu'
 
 
-# ---------------------------------------------------------------- GhiSoNen
+# ---------------------------------------------------------------- TrackerUpdateScheduler
 DB = 't/p'
 
 
@@ -39,19 +39,19 @@ def _chot(phien, dia_ban=DB):
 
 def _bo(chay, gom_giay):
     """Bộ ghi với chốt giả (địa bàn DB): test không phụ thuộc địa bàn đang chọn của tiến trình."""
-    return so_nen.GhiSoNen(runner=chay, debounce_seconds=gom_giay, snapshot_fn=_chot)
+    return so_nen.TrackerUpdateScheduler(runner=chay, debounce_seconds=gom_giay, snapshot_fn=_chot)
 
 
 def test_gom_nhip_nhieu_lan_luu_mot_lan_chay():
     goi = []
     bo = _bo(lambda phien, rs, ch: goi.append((phien, rs)) or 0, 0.1)
-    bo.hen('p1', 'bang_a')
-    bo.hen('p1', 'bang_b')                         # lần lưu thứ hai trong nhịp: dời giờ, không chạy hai lần
-    assert bo.trang_thai('p1', DB)['cho'] and not goi
-    _cho(lambda: bo.trang_thai('p1', DB)['xong_luc'] is not None)
-    tt = bo.trang_thai('p1', DB)
+    bo.schedule('p1', 'bang_a')
+    bo.schedule('p1', 'bang_b')                         # lần lưu thứ hai trong nhịp: dời giờ, không chạy hai lần
+    assert bo.status('p1', DB)['cho'] and not goi
+    _cho(lambda: bo.status('p1', DB)['xong_luc'] is not None)
+    tt = bo.status('p1', DB)
     assert goi == [('p1', 'bang_b')] and tt['ma_thoat'] == 0 and not tt['cho'] and not tt['dang_chay'] and tt['loi'] == ''
-    assert bo.trang_thai('khac', DB) == {'cho': False, 'dang_chay': False, 'hen_luc': None, 'xong_luc': None, 'ma_thoat': None, 'loi': ''}
+    assert bo.status('khac', DB) == {'cho': False, 'dang_chay': False, 'hen_luc': None, 'xong_luc': None, 'ma_thoat': None, 'loi': ''}
 
 
 def test_luu_trong_luc_dang_chay_thi_chay_lai_sau():
@@ -62,19 +62,19 @@ def test_luu_trong_luc_dang_chay_thi_chay_lai_sau():
         mo.wait(3)
         return 0
     bo = _bo(chay, 0.05)
-    bo.hen('p1', 'a')
-    _cho(lambda: bo.trang_thai('p1', DB)['dang_chay'])
-    bo.hen('p1', 'b')                              # đang chạy: ghi nhớ, không hẹn giờ mới
-    assert not bo.trang_thai('p1', DB)['cho']
+    bo.schedule('p1', 'a')
+    _cho(lambda: bo.status('p1', DB)['dang_chay'])
+    bo.schedule('p1', 'b')                              # đang chạy: ghi nhớ, không hẹn giờ mới
+    assert not bo.status('p1', DB)['cho']
     mo.set()
     _cho(lambda: goi == ['a', 'b'])
-    _cho(lambda: not bo.trang_thai('p1', DB)['dang_chay'] and not bo.trang_thai('p1', DB)['cho'])
+    _cho(lambda: not bo.status('p1', DB)['dang_chay'] and not bo.status('p1', DB)['cho'])
 
 
 def test_hoan_khi_buoc_4_5_dang_chay_tren_phien():
     goi, ban = [], [True, False]
     bo = _bo(lambda p, rs, ch: goi.append(p) or 0, 0.05)
-    bo.hen('p1', 'a', busy=lambda: ban.pop(0) if ban else False)
+    bo.schedule('p1', 'a', busy=lambda: ban.pop(0) if ban else False)
     _cho(lambda: goi == ['p1'])                    # lần tới giờ đầu bị hoãn một nhịp rồi mới chạy
     assert ban == []
 
@@ -83,24 +83,24 @@ def test_loi_tao_tien_trinh_ghi_vao_trang_thai():
     def chay(p, rs, ch):
         raise OSError('không có python')
     bo = _bo(chay, 0.05)
-    bo.hen('p1')
-    _cho(lambda: bo.trang_thai('p1', DB)['xong_luc'] is not None)
-    tt = bo.trang_thai('p1', DB)
+    bo.schedule('p1')
+    _cho(lambda: bo.status('p1', DB)['xong_luc'] is not None)
+    tt = bo.status('p1', DB)
     assert tt['ma_thoat'] is None and tt['loi'].startswith('OSError')
-    assert so_nen.cau_trang_thai(tt, None) == 'Sổ theo dõi: lần ghi nền không chạy được — xem log/cap_nhat_so.log của phiên'
-    bo.dung()
+    assert so_nen.status_message(tt, None) == 'Sổ theo dõi: lần ghi nền không chạy được — xem log/cap_nhat_so.log của phiên'
+    bo.stop()
 
 
-def test_dung_huy_hen():
+def test_stop_cancels_schedule():
     goi = []
     bo = _bo(lambda p, rs, ch: goi.append(p) or 0, 0.1)
-    bo.hen('p1')
-    bo.dung()
+    bo.schedule('p1')
+    bo.stop()
     time.sleep(0.2)
-    assert not goi and not bo.trang_thai('p1', DB)['cho']
+    assert not goi and not bo.status('p1', DB)['cho']
 
 
-def test_chot_dia_ban_luc_hen_khong_phai_luc_chay(dia_ban_tam, tmp_path):
+def test_snapshot_taken_at_schedule_not_at_run(dia_ban_tam, tmp_path):
     """Lỗi 10/11/2026: địa bàn / thư mục log tính lúc CHẠY (60 s sau) — đổi địa bàn trong lúc chờ thì lệnh nền ghi sổ địa bàn mới với
     bảng của địa bàn cũ. Nay chốt lúc hẹn; trạng thái khóa theo (địa bàn, phiên)."""
     goi, mo = [], threading.Event()
@@ -109,44 +109,44 @@ def test_chot_dia_ban_luc_hen_khong_phai_luc_chay(dia_ban_tam, tmp_path):
         mo.wait(3)
         goi.append((phien, rs, ch))
         return 0
-    bo = so_nen.GhiSoNen(runner=chay, debounce_seconds=0.05)
-    bo.hen('p1', 'bang_t_p')
+    bo = so_nen.TrackerUpdateScheduler(runner=chay, debounce_seconds=0.05)
+    bo.schedule('p1', 'bang_t_p')
     log_tp = config.thu_muc_dot('p1')['LOG']
     config.tao_dia_ban('t', 'q', root=tmp_path)
     config.dat_dia_ban('t/q', root=tmp_path, root_mau=config.PROJECT_ROOT)       # đổi địa bàn trong lúc chờ
     mo.set()
     _cho(lambda: goi)
     assert goi == [('p1', 'bang_t_p', {'dia_ban': 't/p', 'root': str(tmp_path), 'log': str(log_tp)})]
-    _cho(lambda: bo.trang_thai('p1', 't/p')['xong_luc'] is not None)
-    assert bo.trang_thai('p1')['xong_luc'] is None                                # địa bàn đang chọn (t/q): phiên p1 chưa hẹn gì
+    _cho(lambda: bo.status('p1', 't/p')['xong_luc'] is not None)
+    assert bo.status('p1')['xong_luc'] is None                                # địa bàn đang chọn (t/q): phiên p1 chưa hẹn gì
 
 
 def test_hai_dia_ban_cung_ma_phien_khong_lan_nhau():
     goi, db = [], ['t/a']
-    bo = so_nen.GhiSoNen(runner=lambda p, rs, ch: goi.append((ch['dia_ban'], rs)) or 0, debounce_seconds=0.05,
+    bo = so_nen.TrackerUpdateScheduler(runner=lambda p, rs, ch: goi.append((ch['dia_ban'], rs)) or 0, debounce_seconds=0.05,
                          snapshot_fn=lambda p: _chot(p, db[0]))
-    bo.hen('p1', 'bang_a')
+    bo.schedule('p1', 'bang_a')
     db[0] = 't/b'
-    bo.hen('p1', 'bang_b')                         # khác địa bàn: không dời / đè lần hẹn của t/a
+    bo.schedule('p1', 'bang_b')                         # khác địa bàn: không dời / đè lần hẹn của t/a
     _cho(lambda: len(goi) == 2)
     assert sorted(goi) == [('t/a', 'bang_a'), ('t/b', 'bang_b')]
 
 
 def test_chua_chon_dia_ban_khong_hen():
-    bo = so_nen.GhiSoNen(runner=lambda *a: 0, debounce_seconds=0.05, snapshot_fn=lambda p: None)
-    bo.hen('p1')
-    assert not bo.trang_thai('p1', DB)['cho']
+    bo = so_nen.TrackerUpdateScheduler(runner=lambda *a: 0, debounce_seconds=0.05, snapshot_fn=lambda p: None)
+    bo.schedule('p1')
+    assert not bo.status('p1', DB)['cho']
 
 
-def test_chot_lay_config_hien_hanh_sau_nap_lai(monkeypatch, tmp_path):
+def test_capture_snapshot_uses_current_config_after_reload(monkeypatch, tmp_path):
     """Lỗi 10/11/2026: so_nen ở BO_QUA của core/nap_lai nên `paths.config` của nó là bản config TRƯỚC lần nạp lại — đổi địa bàn sau đó
     thì ghi sổ nền vẫn theo địa bàn cũ. Nay đọc config hiện hành trong sys.modules."""
     from types import SimpleNamespace
     moi = SimpleNamespace(DIA_BAN='x/moi', DATA_ROOT=tmp_path, thu_muc_dot=lambda ma: {'LOG': tmp_path / ma / 'log'})
     monkeypatch.setitem(sys.modules, 'config', moi)
-    assert so_nen.chot('p1') == {'dia_ban': 'x/moi', 'root': str(tmp_path), 'log': str(tmp_path / 'p1' / 'log')}
+    assert so_nen.capture_snapshot('p1') == {'dia_ban': 'x/moi', 'root': str(tmp_path), 'log': str(tmp_path / 'p1' / 'log')}
     moi.DIA_BAN = ''
-    assert so_nen.chot('p1') is None
+    assert so_nen.capture_snapshot('p1') is None
 
 
 def test_tien_trinh_con_treo_bi_dung_co_dang_chay_tat(monkeypatch, tmp_path):
@@ -158,47 +158,47 @@ def test_tien_trinh_con_treo_bi_dung_co_dang_chay_tat(monkeypatch, tmp_path):
         nhan.update(kw)
         raise subprocess.TimeoutExpired(cmd, kw.get('timeout'))
     monkeypatch.setattr(so_nen.subprocess, 'run', run_gia)
-    bo = so_nen.GhiSoNen(debounce_seconds=0.05, snapshot_fn=lambda p: {'dia_ban': DB, 'root': str(config.DATA_ROOT), 'log': str(tmp_path)})
-    bo.hen('p1')
-    _cho(lambda: bo.trang_thai('p1', DB)['xong_luc'] is not None)
-    tt = bo.trang_thai('p1', DB)
-    assert nhan['timeout'] == so_nen.GIOI_HAN_GIAY and not tt['dang_chay'] and 'quá' in tt['loi'] and tt['ma_thoat'] is None
-    assert '--- đã dừng: chạy quá' in (tmp_path / so_nen.LOG).read_text(encoding='utf-8')
-    assert so_nen.cau_trang_thai(tt, None).startswith('Sổ theo dõi: lần ghi nền không chạy được')
+    bo = so_nen.TrackerUpdateScheduler(debounce_seconds=0.05, snapshot_fn=lambda p: {'dia_ban': DB, 'root': str(config.DATA_ROOT), 'log': str(tmp_path)})
+    bo.schedule('p1')
+    _cho(lambda: bo.status('p1', DB)['xong_luc'] is not None)
+    tt = bo.status('p1', DB)
+    assert nhan['timeout'] == so_nen.RUN_TIMEOUT_SECONDS and not tt['dang_chay'] and 'quá' in tt['loi'] and tt['ma_thoat'] is None
+    assert '--- đã dừng: chạy quá' in (tmp_path / so_nen.LOG_FILE).read_text(encoding='utf-8')
+    assert so_nen.status_message(tt, None).startswith('Sổ theo dõi: lần ghi nền không chạy được')
 
 
 def test_system_exit_trong_luong_hen_khong_de_co_dang_chay():
     def chay(p, rs, ch):
         raise SystemExit('✗ Chưa chọn địa bàn')
     bo = _bo(chay, 0.05)
-    bo.hen('p1')
-    _cho(lambda: bo.trang_thai('p1', DB)['xong_luc'] is not None)
-    tt = bo.trang_thai('p1', DB)
+    bo.schedule('p1')
+    _cho(lambda: bo.status('p1', DB)['xong_luc'] is not None)
+    tt = bo.status('p1', DB)
     assert not tt['dang_chay'] and tt['loi'].startswith('SystemExit')
 
 
-def test_cau_trang_thai():
+def test_status_message():
     nghi = {'cho': False, 'dang_chay': False, 'hen_luc': None, 'xong_luc': None, 'ma_thoat': 0, 'loi': ''}
-    assert so_nen.cau_trang_thai({**nghi, 'dang_chay': True}, None) == 'Sổ theo dõi: đang ghi…'
-    assert so_nen.cau_trang_thai({**nghi, 'cho': True}, None, debounce_seconds=45) == 'Sổ theo dõi: ghi sau 45 giây kể từ lần lưu cuối'
-    assert so_nen.cau_trang_thai({**nghi, 'ma_thoat': 1}, None).startswith('Sổ theo dõi: lần ghi nền không chạy được')
-    assert so_nen.cau_trang_thai(nghi, None) is None
+    assert so_nen.status_message({**nghi, 'dang_chay': True}, None) == 'Sổ theo dõi: đang ghi…'
+    assert so_nen.status_message({**nghi, 'cho': True}, None, debounce_seconds=45) == 'Sổ theo dõi: ghi sau 45 giây kể từ lần lưu cuối'
+    assert so_nen.status_message({**nghi, 'ma_thoat': 1}, None).startswith('Sổ theo dõi: lần ghi nền không chạy được')
+    assert so_nen.status_message(nghi, None) is None
     tt = {'thoi_gian': '2026-11-09T08:05:00', 'ho_so_cho': ['HS2'],
           'cap_nhat_so': {'danh_dau': 2, 'da_co': 1, 'khong_co': 0, 'xung_dot': 0, 'khong_ap_dung': 0, 'them': 1, 'ghi_chu': 0, 'thieu_vw': 1}}
-    assert so_nen.cau_trang_thai(nghi, tt) == ('Sổ theo dõi 08:05: 2 thửa đánh dấu, 1 đã có từ trước, 1 thêm vào HỒ SƠ OCR, 1 dòng thiếu V/W'
+    assert so_nen.status_message(nghi, tt) == ('Sổ theo dõi 08:05: 2 thửa đánh dấu, 1 đã có từ trước, 1 thêm vào HỒ SƠ OCR, 1 dòng thiếu V/W'
                                                ' · 1 hồ sơ chờ kiểm hết dòng')
-    assert so_nen.cau_trang_thai(nghi, {**tt, 'cap_nhat_so': {'loi': 'PermissionError'}}) == \
+    assert so_nen.status_message(nghi, {**tt, 'cap_nhat_so': {'loi': 'PermissionError'}}) == \
         'Sổ theo dõi 08:05: không ghi được, sổ đang mở trong Excel — đóng Excel, lần lưu sau sẽ ghi · 1 hồ sơ chờ kiểm hết dòng'
-    assert so_nen.cau_trang_thai(nghi, {**tt, 'cap_nhat_so': {'loi': 'SoCauTrucCu'}}).endswith(
+    assert so_nen.status_message(nghi, {**tt, 'cap_nhat_so': {'loi': 'SoCauTrucCu'}}).endswith(
         'sổ còn cấu trúc cũ — chạy Bước 1 (Phân loại) một lần · 1 hồ sơ chờ kiểm hết dòng')
-    assert so_nen.cau_trang_thai(nghi, {**tt, 'ho_so_cho': [], 'cap_nhat_so': {'bo_qua': 'khong_co_dong'}}) == \
+    assert so_nen.status_message(nghi, {**tt, 'ho_so_cho': [], 'cap_nhat_so': {'bo_qua': 'khong_co_dong'}}) == \
         'Sổ theo dõi 08:05: chưa có hồ sơ nào kiểm hết dòng'
-    assert so_nen.cau_trang_thai(nghi, {**tt, 'cap_nhat_so': {'bo_qua': 'chua_co_so'}}) == 'Sổ theo dõi 08:05: chưa có sổ theo dõi (Bước 1 phân loại tạo sổ)'
+    assert so_nen.status_message(nghi, {**tt, 'cap_nhat_so': {'bo_qua': 'chua_co_so'}}) == 'Sổ theo dõi 08:05: chưa có sổ theo dõi (Bước 1 phân loại tạo sổ)'
 
 
-def test_doc_tom_tat_khong_co(dia_ban_tam):
-    assert so_nen.doc_tom_tat('khong_co_phien') is None
-    assert so_nen.bo() is so_nen.bo()
+def test_read_summary_missing(dia_ban_tam):
+    assert so_nen.read_summary('khong_co_phien') is None
+    assert so_nen.scheduler() is so_nen.scheduler()
 
 
 # ---------------------------------------------------------------- Bước 5 --chi-cap-nhat-so
@@ -247,7 +247,7 @@ def test_buoc5_chi_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsys):
     tt = json.loads((td['LOG'] / 'cap_nhat_so.json').read_text(encoding='utf-8'))
     assert tt['batch_id'] == 'ocr_an_duc' and tt['dong'] == 1 and tt['ho_so'] == ['HS1'] and tt['ho_so_cho'] == ['HS2']
     assert tt['cap_nhat_so']['danh_dau'] == 1 and tt['cap_nhat_so']['thieu_vw'] == 0
-    assert so_nen.doc_tom_tat('ocr_an_duc') == tt
+    assert so_nen.read_summary('ocr_an_duc') == tt
     assert _o(so, '5_12', 'Hồ sơ GCN/GT') == 'HS1' and _o(so, '5_13', 'Đã thu GCN') == 'Chưa'
 
     tay = next(i for i in _bang(td['RA_SOAT']) if i.startswith('HS2#tay'))
@@ -270,7 +270,7 @@ def test_buoc5_chi_cap_nhat_so_khong_co_dong_va_so_mo_excel(b4, dia_ban_tam, mon
     out = _b5(monkeypatch, capsys, '--dot', 'ocr_an_duc', '--chi-cap-nhat-so')
     tt = json.loads((td['LOG'] / 'cap_nhat_so.json').read_text(encoding='utf-8'))
     assert 'Không có dòng để ghi sổ' in out and tt['cap_nhat_so'] == {'bo_qua': 'khong_co_dong'} and tt['ho_so_cho'] == ['HS1']
-    assert so_nen.cau_trang_thai({'cho': False, 'dang_chay': False, 'ma_thoat': 0, 'loi': ''}, tt).endswith(
+    assert so_nen.status_message({'cho': False, 'dang_chay': False, 'ma_thoat': 0, 'loi': ''}, tt).endswith(
         'chưa có hồ sơ nào kiểm hết dòng · 1 hồ sơ chờ kiểm hết dòng')
 
     review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '12'}})
@@ -286,8 +286,8 @@ def test_buoc5_chi_cap_nhat_so_khong_co_dong_va_so_mo_excel(b4, dia_ban_tam, mon
 
 
 @pytest.mark.ma_nguon
-def test_chay_script_tien_trinh_con_that(b4, dia_ban_tam, monkeypatch, capsys, tmp_path):
-    """Đường thật của so_nen._chay_script: tiến trình con python chạy Bước 5 --chi-cap-nhat-so trên địa bàn tạm (gốc data qua
+def test_run_export_script_real_subprocess(b4, dia_ban_tam, monkeypatch, capsys, tmp_path):
+    """Đường thật của so_nen._run_export_script: tiến trình con python chạy Bước 5 --chi-cap-nhat-so trên địa bàn tạm (gốc data qua
     GTDD_DATA_ROOT như bộ chạy kho), log ghi dot/<phiên>/log/cap_nhat_so.log, tóm tắt json, sổ được đánh dấu, mã thoát 0."""
     from ocr import ingest
     _chuan_bi(b4, monkeypatch, [])
@@ -297,9 +297,9 @@ def test_chay_script_tien_trinh_con_that(b4, dia_ban_tam, monkeypatch, capsys, t
     review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '12'}})
     so = _so(dia_ban_tam, '5_12')
     monkeypatch.setenv(config.DATA_ROOT_ENV, str(tmp_path))          # tiến trình con trỏ gốc data/ vào cây tạm
-    ma = so_nen._chay_script('ocr_an_duc', td['RA_SOAT'])
-    log = (td['LOG'] / so_nen.LOG).read_text(encoding='utf-8')
+    ma = so_nen._run_export_script('ocr_an_duc', td['RA_SOAT'])
+    log = (td['LOG'] / so_nen.LOG_FILE).read_text(encoding='utf-8')
     assert ma == 0, log
     assert log.startswith('# ') and '--chi-cap-nhat-so' in log.splitlines()[0] and 'Đánh dấu 1 thửa "Đã thu GCN"' in log, log
-    assert so_nen.doc_tom_tat('ocr_an_duc')['cap_nhat_so']['danh_dau'] == 1
+    assert so_nen.read_summary('ocr_an_duc')['cap_nhat_so']['danh_dau'] == 1
     assert _o(so, '5_12', 'Hồ sơ GCN/GT') == 'HS1'

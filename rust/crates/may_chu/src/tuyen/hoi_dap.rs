@@ -33,7 +33,7 @@ struct Ra<'a> {
     nhom: Vec<Nhom>,
 }
 
-/// GET /api/v1/hoi-dap/cau-hoi?tim= — huong_dan.tim_hoi_dap_web (mọi từ của `tim`, không dấu, có trong câu hỏi hoặc trả lời) rồi
+/// GET /api/v1/hoi-dap/cau-hoi?tim= — huong_dan.search_web_faq (mọi từ của `tim`, không dấu, có trong câu hỏi hoặc trả lời) rồi
 /// hoi_dap_theo_nhom (theo thứ tự NHOM_HOI_DAP, bỏ nhóm không còn câu).
 pub async fn cau_hoi(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let tv = yc.truy_van();
@@ -67,7 +67,7 @@ pub async fn cau_hoi(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     .await
 }
 
-/// GET /api/v1/hoi-dap/huong-dan — huong_dan.muc_ban_web(): không phụ thuộc người gọi.
+/// GET /api/v1/hoi-dap/huong-dan — huong_dan.web_sections(): không phụ thuộc người gọi.
 pub async fn huong_dan(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let (kn, _ai) = yc.vao().await?;
     kn.tra(

@@ -111,3 +111,11 @@ export function nhanVanDeRs(v: string): string {
   if (m) return chu('cvd.vd_cot_gcn_khong_so', { cot: m[1]!, goc: m[2]! })
   return v
 }
+
+/** Gợi ý ô ngày cấp D (`_goi_y_D` — ui/core/ra_soat.o_ngay_D + Rust parity) theo ngôn ngữ
+ *  (#1046 đợt 143): giá trị cũ giữ nguyên, câu lạ giữ nguyên văn. */
+export function nhanGoiYD(v: string | null | undefined): string {
+  if (!v) return ''
+  const m = v.match(/^Giá trị cũ không đọc được thành ngày: "([\s\S]*)" — chọn ngày đúng$/)
+  return m ? chu('rsfd.goi_y_d', { cu: m[1]! }) : v
+}

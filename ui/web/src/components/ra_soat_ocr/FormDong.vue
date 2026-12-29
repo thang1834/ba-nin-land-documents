@@ -14,6 +14,7 @@ import { chu } from '../../ngon-ngu'
 import OChon from '../chung/OChon.vue'
 import { cauDau, type DauDong } from '../lich_su/lich-su'
 import { canXemDong } from './can-xem'
+import { nhanGoiYD } from './nhan-van-de'
 import { chuanNgay, CHUA, DA, LOAI, mucGoiYRs, nhanTenCotRs, type DongRs, type NhapForm } from './ra-soat'
 
 type BoCuc = [string[], (number | string)[]][]
@@ -102,7 +103,7 @@ const TT = computed((): ToggleGroupItem[] => [
           <UBadge v-if="canXem.includes(c)" :label="chu('rsfd.can_xem')" color="warning" variant="subtle" size="sm" class="ml-1" />
         </template>
         <!-- D: ô lịch dd/mm/yyyy, năm 1800–2100 -->
-        <UTooltip v-if="c === 'D'" :text="dong._goi_y_D || undefined">
+        <UTooltip v-if="c === 'D'" :text="nhanGoiYD(dong._goi_y_D) || undefined">
           <UInput v-model="nhap.o.D" type="date" min="1800-01-01" max="2100-12-31" class="w-full" @keydown.enter="enter($event)" />
         </UTooltip>
         <!-- J: gõ / dán tự do (#133): dán ngày kiểu khác → dd/mm/yyyy ngay -->

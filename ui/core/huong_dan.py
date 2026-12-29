@@ -2,16 +2,16 @@
 Nội dung trang Hỏi đáp: hướng dẫn chi tiết (nghiệp vụ Scan OCR và rà soát) — Markdown thuần Python để test và dùng lại — và Hỏi đáp.
 Viết theo logic đang chạy trong scripts/ và theo tài liệu nghiệp vụ "Hướng dẫn toàn bộ yêu cầu và thuật toán chương trình
 Scan OCR" (bản 10/2026). Chỗ nào chương trình làm khác tài liệu (đã chốt với người dùng sau) thì ghi rõ.
-Hỏi đáp: HOI_DAP (nhóm, câu hỏi, trả lời) nuôi trang Hỏi đáp của giao diện và hoi_dap_markdown() — mục 9 ở đây, mục 8 của
-docs/HUONG_DAN_SU_DUNG.md giống từng chữ (test so khớp): sửa HOI_DAP rồi chép Markdown sang HUONG_DAN.
-MUC (Hướng dẫn chi tiết) khớp nội dung HUONG_DAN mục 1–7: tests/test_tai_lieu_khop_ma.py kiểm mục tương ứng, "Hướng dẫn chi tiết mục N",
+Hỏi đáp: FAQ (nhóm, câu hỏi, trả lời) nuôi trang Hỏi đáp của giao diện và faq_markdown() — mục 9 ở đây, mục 8 của
+docs/HUONG_DAN_SU_DUNG.md giống từng chữ (test so khớp): sửa FAQ rồi chép Markdown sang HUONG_DAN.
+SECTIONS (Hướng dẫn chi tiết) khớp nội dung HUONG_DAN mục 1–7: tests/test_tai_lieu_khop_ma.py kiểm mục tương ứng, "Hướng dẫn chi tiết mục N",
 đánh số bước theo giao diện (không có Bước 6), số liệu (thời gian OCR, số ô form) và câu V/W.
 """
 
 import re
 import unicodedata
 
-MUC = [
+SECTIONS = [
     ('tong_quan', '1. Quy trình một phiên'),
     ('chuan_bi', '2. Chuẩn bị: quét và đặt tên file'),
     ('thu_muc', '3. Thư mục địa bàn và phiên'),
@@ -24,7 +24,7 @@ MUC = [
 ]
 
 
-def noi_dung(locality='bac_ninh/viet_yen', include_faq=True, include_admin=True):
+def guide_markdown(locality='bac_ninh/viet_yen', include_faq=True, include_admin=True):
     """Toàn bộ hướng dẫn dạng Markdown; `locality` chỉ để điền ví dụ đường dẫn; include_faq=False bỏ mục 9 (trang Hỏi đáp đã vẽ riêng);
     include_admin=False (trang Hỏi đáp của máy chủ trung tâm) bỏ các câu Hỏi đáp chỉ cho quản trị."""
     area_path = f'data/{locality}'
@@ -296,19 +296,19 @@ Hồ sơ trong danh sách hồ sơ đã làm (Biểu 1, khai ở trang **Quản 
 
 '''
     if include_faq:
-        markdown += f'\n## {dict(MUC)["hoi_dap"]}\n\n' + hoi_dap_markdown(include_admin) + '\n'
+        markdown += f'\n## {dict(SECTIONS)["hoi_dap"]}\n\n' + faq_markdown(include_admin) + '\n'
     return markdown
 
 
 # ---------------------------------------------------------------- Bản web (trang Hỏi đáp của bản web; mục 2d của HUONG_DAN_SU_DUNG.md)
-# Bản web / app Bá Nin 0.7.0 (docs/ban-web.md) lấy trang Hỏi đáp từ máy chủ trung tâm (trung_tam/routers/hoi_dap.py): mục BAN_WEB đứng
+# Bản web / app Bá Nin 0.7.0 (docs/ban-web.md) lấy trang Hỏi đáp từ máy chủ trung tâm (trung_tam/routers/hoi_dap.py): mục WEB_GUIDE đứng
 # đầu Hướng dẫn chi tiết, bỏ mục chỉ nói về thư mục data/ trên máy. Thân mục 2d của HUONG_DAN giống từng
-# chữ với BAN_WEB (tests/test_huong_dan.py so khớp): sửa ở đây rồi chép sang HUONG_DAN.
-TIEU_DE_BAN_WEB = 'Bản web và app Bá Nin'
-MUC_KHONG_CO_TREN_WEB = ('thu_muc',)
-HOI_DAP_MO_DAU_WEB = ('Câu hỏi thường gặp, chia theo nhóm. Đường dẫn `data/…` nhắc trong câu trả lời là chỗ dữ liệu nằm trên máy chủ '
+# chữ với WEB_GUIDE (tests/test_huong_dan.py so khớp): sửa ở đây rồi chép sang HUONG_DAN.
+WEB_TITLE = 'Bản web và app Bá Nin'
+WEB_EXCLUDED_SECTIONS = ('thu_muc',)
+WEB_FAQ_INTRO = ('Câu hỏi thường gặp, chia theo nhóm. Đường dẫn `data/…` nhắc trong câu trả lời là chỗ dữ liệu nằm trên máy chủ '
                       'trung tâm — người dùng không phải đặt file vào, chỉ tải lên qua các trang.')
-BAN_WEB = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ trung tâm**, dữ liệu nằm ở đó, nhiều người làm cùng lúc; từ 24/11/2026 đây là giao diện duy nhất (giao diện chạy trên máy, cổng 8501, đã gỡ). Có hai cách vào, cùng một giao diện và cùng dữ liệu:
+WEB_GUIDE = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ trung tâm**, dữ liệu nằm ở đó, nhiều người làm cùng lúc; từ 24/11/2026 đây là giao diện duy nhất (giao diện chạy trên máy, cổng 8501, đã gỡ). Có hai cách vào, cùng một giao diện và cùng dữ liệu:
 
 - **Trình duyệt** (máy tính nào cũng được, không cài gì): mở `https://banin.id.vn`, bấm "Vào làm việc", bấm "Đăng nhập bằng Google", chọn Gmail đã được quản trị viên cấp quyền.
 - **App Bá Nin** (Windows, từ bản 0.7.0): tải ở `https://banin.id.vn` (nút "Tải app Windows"), mở app, bấm đăng nhập bằng Gmail — app mở đúng bản web đó trong cửa sổ riêng, giữ đăng nhập giữa các lần mở và có trang **Cài đặt** để xem tài khoản, đăng xuất, cập nhật app. App 0.6 trở về trước (mở giao diện chạy trên máy) không dùng được nữa — cài bản mới.
@@ -364,35 +364,35 @@ BAN_WEB = '''Từ 16/11/2026 các trang làm việc chạy trên **máy chủ tr
 Đường dẫn thư mục `data/…` nhắc ở các phần khác của hướng dẫn là chỗ dữ liệu nằm trên máy chủ trung tâm (và máy thợ) — người dùng không phải đặt file vào, chỉ tải lên qua các trang.'''
 
 
-def chia_muc(markdown):
-    """Markdown của noi_dung(include_faq=False) → [{khoa, tieu_de, markdown}] theo MUC (mỗi mục bắt đầu bằng đúng một '## <tiêu đề>')."""
+def split_sections(markdown):
+    """Markdown của guide_markdown(include_faq=False) → [{khoa, tieu_de, markdown}] theo SECTIONS (mỗi mục bắt đầu bằng đúng một '## <tiêu đề>')."""
     parts = {}
     for section in ('\n' + markdown.strip()).split('\n## ')[1:]:
         title = section.split('\n', 1)[0].strip()
         parts[title] = '## ' + section.rstrip()
-    return [{'khoa': key, 'tieu_de': section_title, 'markdown': parts[section_title]} for key, section_title in MUC if key != 'hoi_dap' and section_title in parts]
+    return [{'khoa': key, 'tieu_de': section_title, 'markdown': parts[section_title]} for key, section_title in SECTIONS if key != 'hoi_dap' and section_title in parts]
 
 
-def muc_ban_web():
-    """Hướng dẫn chi tiết của bản web: mục Bản web đứng đầu, rồi các mục của noi_dung trừ MUC_KHONG_CO_TREN_WEB (không đoạn quản trị)."""
-    first = {'khoa': 'ban_web', 'tieu_de': TIEU_DE_BAN_WEB, 'markdown': f'## {TIEU_DE_BAN_WEB}\n\n{BAN_WEB}'}
-    return [first] + [section for section in chia_muc(noi_dung(include_faq=False, include_admin=False)) if section['khoa'] not in MUC_KHONG_CO_TREN_WEB]
+def web_sections():
+    """Hướng dẫn chi tiết của bản web: mục Bản web đứng đầu, rồi các mục của guide_markdown trừ WEB_EXCLUDED_SECTIONS (không đoạn quản trị)."""
+    first = {'khoa': 'ban_web', 'tieu_de': WEB_TITLE, 'markdown': f'## {WEB_TITLE}\n\n{WEB_GUIDE}'}
+    return [first] + [section for section in split_sections(guide_markdown(include_faq=False, include_admin=False)) if section['khoa'] not in WEB_EXCLUDED_SECTIONS]
 
 
-def tim_hoi_dap_web(query=''):
-    """tim_hoi_dap cho bản web: không câu quản trị."""
-    return tim_hoi_dap(query, include_admin=False)
+def search_web_faq(query=''):
+    """search_faq cho bản web: không câu quản trị."""
+    return search_faq(query, include_admin=False)
 
 
 # ---------------------------------------------------------------- Hỏi đáp (trang Hỏi đáp của giao diện; mục 8 của HUONG_DAN_SU_DUNG.md)
-HOI_DAP_MO_DAU = ('Câu hỏi thường gặp của người dùng app, chia theo nhóm. Đường dẫn tính từ thư mục địa bàn `data/<tỉnh>/<phường>/`. '
+FAQ_INTRO = ('Câu hỏi thường gặp của người dùng app, chia theo nhóm. Đường dẫn tính từ thư mục địa bàn `data/<tỉnh>/<phường>/`. '
                   'Lỗi khác: tra đúng câu trên màn hình trong bảng lỗi thường gặp.')
 
-# (nhóm, câu hỏi, trả lời) — trả lời là Markdown. Trang Hỏi đáp vẽ mỗi câu một expander theo nhóm; hoi_dap_markdown() dựng mục Hỏi đáp
-# của noi_dung() (mục 9) và của HUONG_DAN_SU_DUNG.md (mục 8) từ cùng danh sách này — sửa ở đây rồi chép Markdown sang HUONG_DAN
+# (nhóm, câu hỏi, trả lời) — trả lời là Markdown. Trang Hỏi đáp vẽ mỗi câu một expander theo nhóm; faq_markdown() dựng mục Hỏi đáp
+# của guide_markdown() (mục 9) và của HUONG_DAN_SU_DUNG.md (mục 8) từ cùng danh sách này — sửa ở đây rồi chép Markdown sang HUONG_DAN
 # (tests/test_ui_pages.py so khớp từng chữ). Không có dữ liệu cá nhân.
-NHOM_RA_SOAT = 'Trang Rà soát OCR'   # nhóm cách làm của trang Rà soát OCR (mở thẳng bằng ?nhom=)
-HOI_DAP = [
+REVIEW_GROUP = 'Trang Rà soát OCR'   # nhóm cách làm của trang Rà soát OCR (mở thẳng bằng ?nhom=)
+FAQ = [
     ('Chung',
      'Mỗi bước cần gì, ra gì, chạy được khi nào?',
      '''| Bước | Cần gì (đặt ở đâu) | Ra gì (ở đâu) | Chạy được khi |
@@ -612,43 +612,43 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''Trang **Đổi tên theo mã GCN** (thí điểm): thư mục chứa PDF nằm ở **máy thợ** (máy quản trị): dán đường dẫn vào ô Thư mục chứa PDF, bấm **Chọn thư mục** (khi mở trong app Bá Nin) hoặc **Thư mục máy thợ đã khai** (tên tiếng Việt có dấu đều được) → bấm "Đọc mã N file" (máy xem mọi trang của từng file để tìm bìa GCN rồi đọc số phát hành — khoảng 1 giây mỗi trang trên máy có card màn hình) → xem bảng: mỗi file có ảnh cắt dòng mã cạnh mã máy đọc; dòng *Chắc* đã tick sẵn, dòng *Cần kiểm* so ảnh rồi tick ô **Đổi** hoặc gõ lại mã → bấm "Đổi tên K file" rồi "Xác nhận: Đổi tên K file". Tên mới là `<Mã>.pdf` (`061.pdf` thành `CI540241.pdf`; bật công tắc *Nối -GCN vào tên* thì thành `CI540241-GCN.pdf`); file có một GCN thì đổi tên cả file (GCN nằm giữa hay cuối file cũng tìm ra), file có từ hai GCN thì mỗi GCN một dòng và được cắt riêng các trang của nó thành `<Mã>.pdf`, file gốc tách đủ thì chuyển vào thư mục con `_goc`; trang không sửa nội dung, không ghi đè file đã có; hai file cùng mã mà máy đọc chắc cả hai thì một file giữ tên, file kia chuyển vào thư mục con `_trung` (`<Mã> (2).pdf`); mỗi lần bấm đổi ghi một file nhật ký riêng `nhat_ky_doi_ten_<ngày>_<giờ>.xlsx` ngay trong thư mục đó (tên cũ, trang đã cắt, tên mới, mã, máy đọc hay sửa tay), mỗi lượt đọc mã ghi một file `nhat_ky_doc_ma_<ngày>_<giờ>.xlsx`. Trước khi đọc, trang ghi cấu hình máy và gợi ý số luồng đọc song song (thanh trượt *Số luồng đọc song song*) theo CPU và RAM của chính máy đó, kèm tốc độ đã đo thật trên máy. Cuối trang có dòng Nhật ký đọc mã (đọc được bao nhiêu file, mất bao lâu) và mục gập "Kết quả đọc từng file". Máy thợ đọc bằng bộ đọc chữ ngay trên máy; công tắc *Đối chiếu bằng model OCR* (tắt sẵn) cho model đọc lại riêng ảnh cắt dòng mã (chỉ có số sê-ri) để so sánh — khác nhau thì dòng thành *Cần kiểm*, cột Ghi chú ghi mã model đọc (bắt ca máy nhầm chữ, ví dụ I thành L), mã đề xuất vẫn là mã máy đọc. PDF phải nằm ngay trong thư mục (trang không đọc thư mục con).'''),
 
     # 13/11/2026: cách làm của nút ? trang Rà soát OCR (trước là ra_soat.HUONG_DAN_NGAN) chuyển sang đây, mỗi ý một câu
-    (NHOM_RA_SOAT,
+    (REVIEW_GROUP,
      'Rà soát một dòng trên trang Rà soát OCR theo thứ tự nào?',
      '''Chọn **Hồ sơ** rồi **Dòng** (mỗi dòng = một người × một thửa, là một dòng báo cáo Bước 5) → đối chiếu ảnh bên phải, sửa ô sai, đặt *Đã kiểm* (hoặc *Loại bỏ*) → **Lưu** (nút 💾) / **Lưu và sang dòng kế** (nút →). Vấn đề máy phát hiện: rê chuột vào nút cam *N vấn đề* đầu khung trái (chế độ Bảng: cùng hàng nút Bảng ngang / Bảng dọc). Kéo khe giữa form và ảnh để đổi độ rộng (nhấp đúp khe: về như cũ). Phím tắt: bấm `?` (hộp **Phím tắt**, tab *Rà soát OCR*, *Lưới*, *Khung ảnh*).'''),
-    (NHOM_RA_SOAT,
+    (REVIEW_GROUP,
      'Bấm vào một ô của form thì khung ảnh làm gì? Khung đỏ và dải vàng khác nhau thế nào?',
      '''Khung ảnh sang trang có giá trị của ô đó và phóng tới chỗ ấy. **Khung đỏ**: đúng ô — máy đã tìm được chữ trên ảnh. **Dải vàng**: ước lượng theo văn bản máy đọc, có thể lệch vài dòng (ô viết tay, hồ sơ chưa tính tọa độ).'''),
-    (NHOM_RA_SOAT,
+    (REVIEW_GROUP,
      'Chấm màu, 👉 và ô 🟨 trên trang Rà soát OCR nghĩa là gì?',
      '''Chấm màu ở ô **Hồ sơ** và ô **Dòng**: 🔴 thiếu tài liệu / không đọc được · 🟢 GCN–thẻ không khớp hoặc chuyển quyền · 🟡 thiếu trường hay đọc mờ · ⚪ ổn (chi tiết ở câu *Màu dòng trong bảng rà soát nghĩa là gì?*). 👉 đầu nhãn ô **Hồ sơ** = hồ sơ đang xem. Ô 🟨 trong form là ô máy đọc không chắc.'''),
-    (NHOM_RA_SOAT,
+    (REVIEW_GROUP,
      'Người thứ hai cùng thửa, hay thửa thứ hai cùng người, thêm dòng thế nào?',
      '''Bấm **Thêm dòng chép** (nút ＋ cuối form, rê chuột xem tên): thêm dòng mới chép đủ mọi ô đang hiện trên form, kể cả ô vừa gõ (cùng ảnh, *Chưa kiểm*), rồi chuyển sang dòng đó để sửa.'''),
-    (NHOM_RA_SOAT,
+    (REVIEW_GROUP,
      'Sửa cả hồ sơ một lần (chế độ Bảng) thế nào?',
      '''Bấm nút **Chuyển sang Bảng** (biểu tượng bảng, cạnh nút đổi bên form ↔ ảnh; trang nhớ lựa chọn): bên trái thành bảng mọi dòng của hồ sơ đang xem (GCN nhiều thửa thì mỗi thửa một dòng; dòng đã kiểm cũng hiện). Ba nút trên bảng chỉ có biểu tượng, rê chuột để xem tên: **＋** Thêm dòng (kèm ô số dòng), **⇅** Đồng bộ thửa, nút đĩa mềm Lưu, Đã kiểm cả hồ sơ. Nút đầu hàng đó đổi kiểu bảng: bảng dọc (mặc định — mỗi dòng hồ sơ một cột, mỗi cột Excel một hàng; `↑` `↓` / `Enter` sang cột kế, `←` `→` sang dòng hồ sơ bên cạnh, kéo ô vuông ở góc ô sang phải để chép sang các dòng khác, `Ctrl+D` chép ô bên trái) hoặc bảng ngang (mỗi dòng hồ sơ một hàng, như mô tả dưới); máy nhớ lựa chọn. Cột làm như Excel: kéo mép phải tiêu đề cột để đổi độ rộng (nhấp đúp mép: vừa nội dung), kéo tiêu đề để đổi chỗ cột (bảng dọc: kéo ô tên cột lên / xuống), chuột phải tiêu đề để ẩn cột, hiện lại cột đã ẩn hoặc đặt lại như ban đầu; có cột đang ẩn thì ô ID (bảng dọc: ô Cột) có nút +n, bấm để hiện lại tất cả; máy nhớ độ rộng, thứ tự và cột ẩn. Bảng gõ như Excel (như lưới thửa ở trang Nhập đơn): `Enter` / `↓` xuống dòng, `←` `→` sang ô bên cạnh, `Ctrl+D` chép ô phía trên, kéo ô vuông ở góc ô đang gõ để chép xuống các dòng khác; ô đã sửa tô vàng; bấm vào ô của dòng nào thì khung ảnh theo dòng đó. Bấm **Lưu, Đã kiểm cả hồ sơ** (`Ctrl+Enter`): mọi dòng được lưu và thành *Đã kiểm*, trừ dòng đang *Loại bỏ* (đổi ở cột *Trạng thái* trước khi Lưu); lưu xong trang sang hồ sơ kế.
 
 **Đồng bộ thửa** chép các cột thửa (V, W, X, AY, loại đất – diện tích – nguồn gốc 1/2/3) từ dòng đầu của mỗi thửa sang các dòng cùng thửa (cùng tờ T và thửa U trên GCN) — chưa ghi gì, bấm Lưu mới ghi. Các dòng cùng thửa khác nhau ở cột thửa thì ô lệch tô cam và trên bảng có câu cảnh báo; vẫn Lưu được nếu GCN ghi khác thật. Phần đã gõ dùng chung với form: chuyển Form ↔ Bảng không mất gì. Thêm dòng (GCN nhiều thửa): nút **＋ Thêm dòng** trên bảng + ô số cạnh nút (1–20 dòng một lần), hoặc bấm chuột phải vào ô STT / ID của một dòng → **Thêm dòng** — dòng mới vào cuối hồ sơ, chép các cột người của dòng đó (nút: dòng đang mở), tờ / thửa và cột thửa để trống để gõ thửa khác, rồi Lưu. Chuột phải → **Xóa dòng** xóa hẳn dòng thừa (hỏi lại trước; dòng máy đọc cuối cùng của hồ sơ không xóa được — đặt Loại bỏ). Xóa nhiều dòng cùng lúc: bấm ô STT để chọn dòng (tô xanh), kéo dọc cột STT hoặc `Shift` + bấm để chọn một đoạn, `Ctrl` + bấm để thêm / bỏ từng dòng, rồi chuột phải → **Xóa n dòng đã chọn** (hoặc phím `Delete`). Gõ như Excel: `Ctrl+V` một khối ô chép từ Excel trải sang phải và xuống (chỉ các dòng đang có); ô chọn (loại đất, giới tính…) không tự xổ danh sách khi vào ô bằng phím — gõ chữ để lọc, bấm chuột vào ô hoặc `Alt+↓` để xổ, `Enter` chọn rồi xuống dòng; ô ngày cấp **D** gõ `30072003` hoặc `30/7/2003`; `Esc` trả ô về như lúc vào, `Ctrl+Z` hoàn tác (cả `Ctrl+D`, kéo ô vuông, dán khối, Đồng bộ thửa, thao tác trên vùng); bôi đen nhiều ô như Excel — kéo chuột qua các ô, `Shift` + bấm ô khác, hoặc `Shift+↑ ↓` (`Shift+← →` khi cả ô đang bôi đen) — rồi `Ctrl+C` chép vùng, `Delete` xóa trắng vùng, gõ một giá trị rồi `Ctrl+Enter` điền cả vùng (khi có vùng, `Ctrl+Enter` không Lưu), `Ctrl+V` một giá trị điền cả vùng (một khối thì dán từ góc trên trái vùng), `Ctrl+D` chép dòng đầu vùng xuống, `Esc` bỏ vùng; `Shift+Space` chọn dòng đang gõ, `Ctrl+C` chép các dòng đã chọn để dán vào Excel; cột Họ tên ghim bên trái khi cuộn ngang; kéo mép phải tiêu đề cột để đổi độ rộng. Phím dùng cả khi đang gõ: `Alt+PgDn` / `Alt+PgUp` hồ sơ kế / trước, `Alt+B` Form ↔ Bảng, `Alt+N` thêm dòng, `Alt+S` Đồng bộ thửa, `Alt+1/2/3` trạng thái của dòng đang gõ, `Alt+]` / `Alt+[` lật trang ảnh, `Alt+=` / `Alt+-` phóng ảnh, `Alt+0` vừa khung, `Alt+R` xoay ảnh; `Ctrl+S` = Lưu. Bấm `?` xem đủ phím tắt. Phần gõ chưa lưu còn lại sau khi tải lại trang (F5) trong cùng thẻ trình duyệt.'''),
-    (NHOM_RA_SOAT,
+    (REVIEW_GROUP,
      'Gõ ô số định danh (I), ngày (D, J), giới tính (K), loại đất (Z, AE, AJ) thế nào?',
      '''- Ô **I** gõ số CCCD, hoặc chọn **Chết** khi người đó đã chết (bấm vào ô là xổ; gõ `chet` cũng ra). Gõ số rồi Enter là Lưu.
 - Ô **D** chọn ngày trên lịch (gõ được `dd/mm/yyyy`, mọi năm).
 - Ô **J** (ngày sinh) gõ hoặc dán tự do: ngày viết kiểu nào (`15/3/1965`, `15-03-1965`, `15031965`, `1965-03-15`) cũng tự thành `15/03/1965` — dán thì đổi ngay, gõ thì đổi khi Lưu; chỉ có năm thì gõ năm (`1965`); chữ khác giữ nguyên như gõ (Bước 5 tính là chưa đủ ngày, như năm trơn).
 - Ô **K** bấm Nam / Nữ.
 - Ô **Z**, **AE**, **AJ** chọn mã loại đất (mã hay dùng trong bảng lên đầu) hoặc gõ mã khác.'''),
-    (NHOM_RA_SOAT,
+    (REVIEW_GROUP,
      'Dòng đơn ĐKĐĐ (hồ sơ chưa có GCN) rà soát khác gì?',
      '''Dòng của phiên `ddk_<thôn>`: ảnh là **Đơn ĐKĐĐ** + **CCCD**; ô **C** khóa, tự thành `CHUACOGIAY_<mã xã>_<tờ>_<thửa>` theo tờ / thửa bản đồ địa chính ở **V**/**W** — V hoặc W còn trống thì theo **T**/**U** — và đổi ngay khi gõ (máy không đọc được tờ/thửa → điền T / U hoặc V / W rồi Lưu); tờ / thửa ghi trên đơn đã là bản đồ địa chính nên **V**/**W** chép đúng **T**/**U** (máy ghi ở Bước 4 / Bước 5, form hiện sẵn khi hai ô còn trống; sửa T / U thì V / W đang chép theo đổi cùng); form không có D, E, M, N, O–R, AZ; **AY** là *Loại 5*.'''),
-    (NHOM_RA_SOAT,
+    (REVIEW_GROUP,
      'Xóa dòng thừa (trùng) khỏi bảng rà soát thế nào?',
      '''Bấm **🗑** (thùng rác, hàng nút bên phải) → **Xóa dòng này**: dòng bị xóa hẳn khỏi bảng; bảng được sao lưu trước, trang tự đọc lại. Không xóa được dòng máy đọc cuối cùng của hồ sơ (lần OCR mới sau sẽ thêm lại cả hồ sơ) — đặt *Loại bỏ*. Hồ sơ đã OCR lại: xóa hết dòng mới cũng được, lần OCR mới sau không thêm lại (từ 22/11/2026) — nhưng xem dòng cũ: các dòng cũ đều *Loại bỏ* thì hồ sơ không còn dòng nào vào báo cáo.'''),
-    (NHOM_RA_SOAT,
+    (REVIEW_GROUP,
      'Lưu xong thì dòng biến mất khỏi danh sách? Sửa bảng bằng Excel rồi thì sao?',
      '''**Bộ lọc** mặc định chỉ *Chưa kiểm*: lưu xong dòng rời danh sách, dòng kế trượt vào. Sửa bảng bằng Excel xong bấm **↻ Đọc lại** để trang đọc lại bảng; ô đang gõ giữ nguyên tới khi bạn Lưu hoặc bấm ↻ Đọc lại (người khác sửa bảng không xóa). Lỡ tải lại trang (F5) thì các ô đang gõ dở mở lại (trang báo *Đã khôi phục các ô đang sửa dở*, nút **Bỏ nháp** để bỏ); đóng thẻ trình duyệt hoặc đăng xuất thì mất.'''),
-    (NHOM_RA_SOAT,
+    (REVIEW_GROUP,
      'Sửa trên trang Rà soát OCR ghi vào đâu? Hai người cùng sửa một ô thì sao?',
      '''Mọi thay đổi ghi vào `Rà soát <thôn>.xlsx` (sao lưu ở `log/sao_luu_ra_soat/`).'''),
-    (NHOM_RA_SOAT,
+    (REVIEW_GROUP,
      'Nhiều người cùng làm trên máy chủ trung tâm thế nào?',
      '''Từ 24/11/2026 mọi trang làm trên máy chủ trung tâm (trình duyệt hay app Bá Nin): dữ liệu nằm trên máy chủ chung, nhiều người cùng làm một bảng cùng lúc. Địa bàn trên máy chủ là địa bàn đang chọn ở ô **Địa bàn làm việc** góc phải trên — báo *chưa được cấp cho tài khoản* thì chọn địa bàn khác ở ô đó hoặc báo quản trị viên. Ở trang Rà soát OCR chọn Phiên, Hồ sơ, Dòng như thường.
 
@@ -689,36 +689,36 @@ Trang AI không đọc được (hết 75 giây dù đã thử lại với ảnh
      '''JSON của tờ bị chép dở / sửa tay: nhờ quản trị viên đọc lại file .dgn của tờ ở trang Quản trị, mục *Bộ bản đồ* (chọn file rồi bấm đọc lại) — tờ khác vẫn xem được, tên đã quy chủ không mất. Nhật ký quy chủ `ban_do/nhat_ky_quy_chu.xlsx` bị đổi tên / xóa sheet khi mở trong Excel: mở file, đổi tên sheet về đúng `NHAT KY`, lưu, đóng Excel rồi tải lại trang (lượt cập nhật của tab Báo cáo ngày cũng báo cùng lỗi trong log).'''),
 ]
 
-NHOM_HOI_DAP = list(dict.fromkeys([group for group, _, _ in HOI_DAP]))
+FAQ_GROUPS = list(dict.fromkeys([group for group, _, _ in FAQ]))
 # Câu chỉ dành cho quản trị: trang Hỏi đáp của máy chủ trung tâm (include_admin=False) ẩn các câu này
-CAU_QUAN_TRI = {# 13/11/2026: tải / đọc .dgn là mục Bộ bản đồ của trang Quản trị (chỉ quản trị viên)
+ADMIN_QUESTIONS = {# 13/11/2026: tải / đọc .dgn là mục Bộ bản đồ của trang Quản trị (chỉ quản trị viên)
                 'Đọc file .dgn bản đồ thế nào?', 'Đọc bản đồ báo `Bản vẽ không có đoạn nào làm ranh thửa được…`?'}
 
 
-def _khong_dau(text):
+def _strip_diacritics(text):
     """Chữ thường, bỏ dấu (đ → d) để tìm không cần gõ dấu."""
     text = unicodedata.normalize('NFD', text.casefold())
     return ''.join(char for char in text if unicodedata.category(char) != 'Mn').replace('đ', 'd')
 
 
-def tim_hoi_dap(query='', include_admin=True):
+def search_faq(query='', include_admin=True):
     """Các mục (nhóm, câu hỏi, trả lời) có đủ mọi từ của `query` trong câu hỏi hoặc trả lời — không phân biệt hoa thường, có dấu hay
-    không; chuỗi trống → mọi mục. include_admin=False bỏ các câu CAU_QUAN_TRI."""
-    words = _khong_dau(query or '').split()
-    return [entry for entry in HOI_DAP if (include_admin or entry[1] not in CAU_QUAN_TRI) and all(word in _khong_dau(entry[1] + ' ' + entry[2]) for word in words)]
+    không; chuỗi trống → mọi mục. include_admin=False bỏ các câu ADMIN_QUESTIONS."""
+    words = _strip_diacritics(query or '').split()
+    return [entry for entry in FAQ if (include_admin or entry[1] not in ADMIN_QUESTIONS) and all(word in _strip_diacritics(entry[1] + ' ' + entry[2]) for word in words)]
 
 
-def hoi_dap_theo_nhom(entries=None):
-    """[(nhóm, [mục…])] theo thứ tự NHOM_HOI_DAP, bỏ nhóm không còn mục (sau khi lọc)."""
-    entries = HOI_DAP if entries is None else entries
-    return [(group, [entry for entry in entries if entry[0] == group]) for group in NHOM_HOI_DAP if any(entry[0] == group for entry in entries)]
+def faq_by_group(entries=None):
+    """[(nhóm, [mục…])] theo thứ tự FAQ_GROUPS, bỏ nhóm không còn mục (sau khi lọc)."""
+    entries = FAQ if entries is None else entries
+    return [(group, [entry for entry in entries if entry[0] == group]) for group in FAQ_GROUPS if any(entry[0] == group for entry in entries)]
 
 
-def hoi_dap_markdown(include_admin=True):
+def faq_markdown(include_admin=True):
     """Thân mục Hỏi đáp (không có dòng tiêu đề ##): mở đầu, rồi mỗi nhóm một '### nhóm', mỗi câu '**câu hỏi** trả lời'
-    (trả lời bắt đầu bằng bảng hay danh sách thì xuống dòng sau câu hỏi). include_admin=False bỏ các câu CAU_QUAN_TRI."""
-    parts = [HOI_DAP_MO_DAU]
-    for group, items in hoi_dap_theo_nhom(tim_hoi_dap('', include_admin)):
+    (trả lời bắt đầu bằng bảng hay danh sách thì xuống dòng sau câu hỏi). include_admin=False bỏ các câu ADMIN_QUESTIONS."""
+    parts = [FAQ_INTRO]
+    for group, items in faq_by_group(search_faq('', include_admin)):
         parts += [f'### {group}', _question_markdown(items)]
     return '\n\n'.join(parts)
 
@@ -728,7 +728,7 @@ def _question_markdown(items):
     return '\n\n'.join(f'**{question}**' + ('\n\n' if re.match(r'(\||- |\d+\. )', answer) else ' ') + answer for _, question, answer in items)
 
 
-def hoi_dap_nhom_markdown(group):
+def faq_group_markdown(group):
     """Các câu của một nhóm Hỏi đáp dạng Markdown (không tiêu đề) — bản chỉ Rà soát không có trang Hỏi đáp nên nút ? của trang Rà soát
-    OCR hiện nhóm NHOM_RA_SOAT bằng hàm này."""
-    return _question_markdown([entry for entry in HOI_DAP if entry[0] == group])
+    OCR hiện nhóm REVIEW_GROUP bằng hàm này."""
+    return _question_markdown([entry for entry in FAQ if entry[0] == group])
