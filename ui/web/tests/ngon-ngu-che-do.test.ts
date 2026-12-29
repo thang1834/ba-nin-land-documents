@@ -42,6 +42,8 @@ import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
 import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanGiaTriONhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
 import { nhanGiaTriO, nhanThongBaoKhoiPhuc, tenO } from '../src/components/lich_su/lich-su'
+import { cauViecXong } from '../src/api/bao-viec'
+import type { TrangThaiViec } from '../src/api/viec'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanLoiTienDo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -2410,6 +2412,23 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       .toBe('File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.')
     expect(cauLoiMayChu('chua_xu_ly_duoc', 503, 'Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.'))
       .toBe('Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.')
+  })
+
+  it('câu trạng thái còn sót đợt 135: gan_cccd Nhật ký + lưu kỳ Báo cáo ngày + việc Đọc bản đồ English (#1046)', () => {
+    datNgonNgu('en')
+    // TEN_HANH_DONG có gan_cccd nhưng KHOA_HANH_DONG_NK thiếu: trước đợt 135 English hiện nguyên văn máy chủ
+    expect(nhanHanhDongNhatKy('gan_cccd', 'Gắn CCCD')).toBe('Attach citizen ID card')
+    expect(nhanCauBaoCaoNgay('Đã lưu kỳ theo dõi.')).toBe('Tracking period saved.')
+    // nhãn việc đổi theo ngôn ngữ: nhận diện Đọc bản đồ theo mã loại, không báo trùng ở English
+    const tt = { dang_chay: false, nhan: 'Read DGN map — set A', ma_viec: 'tt:1', da_chay: '', ket_qua: 'xong',
+      so_viec_xong: 0, bat_dau_luc: '', ket_thuc_luc: '', loai: 'doc_ban_do', du_lieu: {}, tong_dong: 0,
+      dau_vet: '' } as TrangThaiViec
+    expect(cauViecXong(tt, '/tien_do', '/quan_tri/bo_ban_do', new Set())).toBe('')
+    expect(cauViecXong({ ...tt, loai: 'ocr', nhan: 'OCR Step 4 — Village A' }, '/tien_do', '/luong_ocr', new Set()))
+      .toBe('OCR Step 4 — Village A — done')
+    datNgonNgu('vi')
+    expect(nhanHanhDongNhatKy('gan_cccd', 'Gắn CCCD')).toBe('Gắn CCCD')
+    expect(nhanCauBaoCaoNgay('Đã lưu kỳ theo dõi.')).toBe('Đã lưu kỳ theo dõi.')
   })
 
   it('nhãn mẫu đơn + tên loại đất + gợi ý quy đổi tờ mac-dinh Nhập đơn theo ngôn ngữ (#1046 đợt 117)', () => {
