@@ -235,7 +235,7 @@ def test_csp_web_cho_dung_script_ban_xem_truoc():
     bam = set()
     for tu_in in (False, True):
         for phong in (None, 'Times New Roman'):
-            for s in re.findall(r'<script>(.*?)</script>', DD.form_html(doc, 't', tu_in=tu_in, phong=phong), re.S):
+            for s in re.findall(r'<script>(.*?)</script>', DD.form_html(doc, 't', auto_print=tu_in, font=phong), re.S):
                 bam.add("'sha256-" + base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() + "'")
     assert bam == set(bao_mat.SCRIPT_XEM_TRUOC)
     assert all(b in bao_mat.CSP_WEB for b in bam) and "'unsafe-inline'" not in bao_mat.CSP_WEB.split('script-src', 1)[1].split(';')[0]
@@ -1147,3 +1147,46 @@ def test_tra_thua_buoc_1(may_khach, xem, dia_ban, phien):
     a, b = r.json()['thua']
     assert r.json()['co_buoc1'] is True and a['co'] is True and b['co'] is False
     assert (a['dien_tich'], a['loai_dat'], a['chu'], a['tdp'], a['to']) == ('1436,3', 'ONT+CLN', 'Lê Thử', 'Một', '023')
+
+
+# ------------------------------------------------------------------------------------------------------------ Chỉ in CCCD (29/12/2026)
+def test_chi_in_cccd_anh_the_pdf_va_gan(may_khach, nv, xem, dia_ban, kho, the_gia, pdf_gia):
+    """Tab Chỉ in CCCD: ảnh mặt thẻ đã cắt lấy qua anh-the, PDF mỗi người một trang A4 hai mặt cỡ thật (xoay/cắt theo chỉnh),
+    Lưu kèm người chép hai mặt sang đơn đang nhập ở form; quyền xem không gọi được, mặt chưa chụp 404, không ảnh thì PDF 422."""
+    p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
+    assert _nap(may_khach, nv, dia_ban, p['id'], 'truoc', _anh()).status_code == 200
+    assert _nap(may_khach, nv, dia_ban, p['id'], 'sau', _anh()).status_code == 200
+    r = may_khach.get(_url(dia_ban, 'anh-the/truoc'), headers=nv, params={'don_id': p['id']})
+    assert r.status_code == 200 and r.headers['content-type'].startswith('image/jpeg') and 'no-store' in r.headers['cache-control']
+    assert may_khach.get(_url(dia_ban, 'anh-the/truoc'), headers=xem, params={'don_id': p['id']}).status_code == 403
+    trong = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
+    r = may_khach.get(_url(dia_ban, 'anh-the/sau'), headers=nv, params={'don_id': trong['id']})
+    assert r.status_code == 404 and r.json()['ma'] == 'chua_co_anh'
+    # PDF: hai người (một đủ hai mặt xoay/cắt mặt trước, một chưa có ảnh bị bỏ), HTML gửi trình duyệt có đúng một trang
+    than = {'trang': [{'don_id': p['id'], 'truoc': {'xoay': 90, 'phong': 2, 'dx': 0.5, 'dy': 0}, 'sau': {}},
+                      {'don_id': trong['id'], 'truoc': {}, 'sau': {}}]}
+    r = may_khach.post(_url(dia_ban, 'chi-in-cccd/pdf'), headers=nv, json=than)
+    assert r.status_code == 200 and r.content == PDF_GIA and 'CCCD.pdf' in r.headers['content-disposition']
+    html = pdf_gia[-1]
+    assert html.count('class="trang"') == 1 and html.count('data:image/jpeg;base64,') == 2 and '85.6mm' in html
+    r = may_khach.post(_url(dia_ban, 'chi-in-cccd/pdf'), headers=nv, json={'trang': [{'don_id': trong['id']}]})
+    assert r.status_code == 422 and 'Chưa có ảnh CCCD' in r.json()['loi']
+    # Lưu kèm người: đơn form (trong) nhận hai mặt của p, xử lý/đọc lại ngay trong trả lời
+    r = may_khach.post(_url(dia_ban, 'chi-in-cccd/gan'), headers=nv, json={'tu_don_id': p['id'], 'den_don_id': trong['id']})
+    assert r.status_code == 200, r.text
+    t = r.json()
+    assert t['id'] == trong['id'] and set(t['anh']) == {'truoc', 'sau'} and t['cccd']['ho_ten'] == TEN_GIA
+    r = may_khach.post(_url(dia_ban, 'chi-in-cccd/gan'), headers=nv, json={'tu_don_id': '999999', 'den_don_id': trong['id']})
+    assert r.status_code == 404
+
+
+def test_chi_in_cccd_hop_cat_va_chuan_chinh():
+    """Hộp cắt/chuẩn hóa chỉnh mặt của máy chủ khớp công thức chi-in-cccd.ts của trang."""
+    assert ND._hop_cat(1000, 600, 1, 0, 0) == (0, 0, 1000, 600)
+    assert ND._hop_cat(1000, 600, 2, 0.5, -0.5) == (500, 0, 1000, 300)
+    assert ND._chuan_chinh(ND.ChinhMatVao(xoay=-90, phong=9, dx=2, dy=-2)) == (270, 3.0, 0.5, -0.5)
+    from PIL import Image
+    xoay = ND._anh_da_chinh(_anh('JPEG', (200, 100)), ND.ChinhMatVao(xoay=90))
+    assert Image.open(io.BytesIO(xoay)).size == (100, 200)
+    cat = ND._anh_da_chinh(_anh('JPEG', (200, 100)), ND.ChinhMatVao(phong=2))
+    assert Image.open(io.BytesIO(cat)).size == (100, 50)

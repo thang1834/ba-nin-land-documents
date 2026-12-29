@@ -34,11 +34,11 @@ def so(goc):  # noqa: F811
             _pdf(tm / f'{ma} - GT.pdf', 1, mau='gray')
         return s.tao({'ma': ma, 'thon': thon, 'mau': 'dat_o', 'ho_ten': O_NHAP['ho_ten'], 'thua': [{'to': '5', 'thua': '12'}],
                       'du_lieu': {'ho_ten': O_NHAP['ho_ten'], 'to': '5', 'thua': '12'}, 'form': O_NHAP, 'cccd': {}, 'duong_dan': '',
-                      'phien': phien}, anh, luc=luc)
+                      'phien': phien}, anh, moment=luc)
 
     a = don('CL 000111', 'Thôn A', datetime(2026, 11, 11, 9, 5), phien='ddk_thon_a', gt=True,
-            anh={'chu_ky': b'\x89PNG chu ky', 'truoc': b'\xff\xd8\xff truoc', 'sau': b'\xff\xd8\xff sau'})
-    s.cap_nhat(a['id'], {}, 'ky_bu', {'ma': a['ma']}, luc=datetime(2026, 11, 13, 15, 0))
+            images={'chu_ky': b'\x89PNG chu ky', 'truoc': b'\xff\xd8\xff truoc', 'sau': b'\xff\xd8\xff sau'})
+    s.cap_nhat(a['id'], {}, 'ky_bu', {'ma': a['ma']}, moment=datetime(2026, 11, 13, 15, 0))
     b = don('CL 000222', 'Thôn B', datetime(2026, 11, 12, 10, 30))
     c = don('CL 000333', 'Thôn B', datetime(2026, 11, 12, 11, 0))
     s.cap_nhat(c['id'], {'trang_thai': SD.DA_XOA}, 'xoa')
@@ -141,8 +141,8 @@ def test_ma_trung_don_tren_may_chu_va_thon_la_bao_khong_gop(phien, may_khach, va
                                                                            'nguon': 'dien_thoai', 'form': {}})
     assert r.status_code == 201, r.text
     from core import so_don as SD
-    SD.SoDon(dd['NHAP_DON_DIR']).tao({'ma': 'CL 000444', 'thon': 'Thôn A', 'mau': 'dat_o', 'thua': [], 'phien': ''}, luc=datetime(2026, 11, 14, 8))
-    SD.SoDon(dd['NHAP_DON_DIR']).tao({'ma': 'CL 000555', 'thon': 'Thôn Lạ', 'mau': 'dat_o', 'thua': [], 'phien': ''}, luc=datetime(2026, 11, 14, 9))
+    SD.SoDon(dd['NHAP_DON_DIR']).tao({'ma': 'CL 000444', 'thon': 'Thôn A', 'mau': 'dat_o', 'thua': [], 'phien': ''}, moment=datetime(2026, 11, 14, 8))
+    SD.SoDon(dd['NHAP_DON_DIR']).tao({'ma': 'CL 000555', 'thon': 'Thôn Lạ', 'mau': 'dat_o', 'thua': [], 'phien': ''}, moment=datetime(2026, 11, 14, 9))
     hong, da_in = _day(may_khach, admin, goc)
     assert len(hong) == 2, da_in
     assert 'mã CL 000444 đã có đơn điện thoại gửi trên máy chủ' in hong[0] and 'không gộp' in hong[0]

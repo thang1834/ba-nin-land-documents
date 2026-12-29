@@ -152,7 +152,7 @@ def test_ban_do_phu_nhat_ky_va_danh_sach_quy_chu():
            '1_4': {'Tên chủ': 'C', 'Thời điểm': 't3', 'TDP': 'Bích Động'}}
     phu = BD.overlay_journal(gd1, moi)
     assert [phu[m]['Tên chủ'] for m in ('1_2', '1_3', '1_4')] == ['A', 'B', ''] and gd1['1_2']['Tên chủ'] == ''   # 1_4 khác TDP
-    ds = BD.owner_assignment_list(phu, BD.updates_from_journal(moi), tu_ban_do={'1_2', '1_3'})
+    ds = BD.owner_assignment_list(phu, BD.updates_from_journal(moi), map_edited={'1_2', '1_3'})
     assert [(r['Mã tờ-thửa'], r['Đã quy chủ'], r['Cập nhật lúc']) for r in ds] == [('1_2', True, 't1'), ('1_3', True, 't2'), ('1_4', False, 't3')]
     assert [r['Mã tờ-thửa'] for r in BD.owner_assignment_list(phu, {})] == ['1_2', '1_4']   # Đất khác có tên, không sửa trên bản đồ → bỏ
     # 12/11/2026: lưu đơn ở trang Nhập đơn tự điền Thông tin chủ qua cùng nhật ký — phủ lên Bước 1, không tính là sửa trên bản đồ

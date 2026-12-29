@@ -13,7 +13,7 @@ import { chu } from '../../ngon-ngu'
 import { DONG_CHO_4 } from '../../gioi-han'
 import { bieuTuong } from '../../bieu-tuong'
 import HopHoiRoiTrang from '../chung/HopHoiRoiTrang.vue'
-import { dsNguoi, dsNguon, gioLs, locLuot, mauNguon, noiTrang, TAT_CA, tenNguoi, tenNguon, tenO, type DongDaXoa, type DongLs, type KhoiPhuc,
+import { dsNguoi, dsNguon, gioLs, locLuot, mauNguon, nhanGiaTriO, noiTrang, TAT_CA, tenNguoi, tenNguon, tenO, type DongDaXoa, type DongLs, type KhoiPhuc,
   type LuotLs, type OLs, type PhamVi } from './lich-su'
 
 const props = defineProps<{ tieuDe: string; phamVi: PhamVi[]; khoiPhuc?: KhoiPhuc }>()
@@ -104,7 +104,7 @@ const lam = useHanhDong(async (viec: () => Promise<string>) => {
 async function khoiPhucO(d: DongLs, o: OLs | null) {
   const kp = props.khoiPhuc
   if (!kp) return
-  const cau = o ? chu('ls.dat_lai_o', { ten: tenO(o), ma: d.ma_dong, cu: o.cu || chu('ls.trong') })
+  const cau = o ? chu('ls.dat_lai_o', { ten: tenO(o), ma: d.ma_dong, cu: nhanGiaTriO(o, o.cu) || chu('ls.trong') })
     : chu('ls.dat_lai_cac_o', { so: d.o.length, ma: d.ma_dong })
   if (!(await hoi(cau, chu('ls.khoi_phuc'), chu('ls.khoi_phuc_o_hoi')))) return
   await lam.chay(async () => {
@@ -166,9 +166,9 @@ async function themLai(id: number, maDong: string) {
             <div v-for="o in cacO(d)" :key="o.cot" class="ls-o">
               <span class="ls-phu">{{ tenO(o) }}</span>
               <span class="ls-gt">
-                <template v-if="d.viec !== 'them'"><del v-if="o.cu">{{ o.cu }}</del><i v-else class="ls-phu">{{ chu('ls.trong') }}</i></template>
+                <template v-if="d.viec !== 'them'"><del v-if="o.cu">{{ nhanGiaTriO(o, o.cu) }}</del><i v-else class="ls-phu">{{ chu('ls.trong') }}</i></template>
                 <UIcon v-if="d.viec === 'sua'" :name="bieuTuong('arrow_forward')" class="size-4 shrink-0" />
-                <template v-if="d.viec !== 'xoa'"><ins v-if="o.moi">{{ o.moi }}</ins><i v-else class="ls-phu">{{ chu('ls.trong') }}</i></template>
+                <template v-if="d.viec !== 'xoa'"><ins v-if="o.moi">{{ nhanGiaTriO(o, o.moi) }}</ins><i v-else class="ls-phu">{{ chu('ls.trong') }}</i></template>
               </span>
               <UTooltip ignore-non-keyboard-focus v-if="kpO(d)" :text="chu('ls.khoi_phuc_o_giai')">
                 <UButton :icon="bieuTuong('undo')" color="neutral" variant="ghost" size="xs" :aria-label="chu('ls.khoi_phuc_o_aria', { ten: tenO(o) })"
@@ -199,7 +199,7 @@ async function themLai(id: number, maDong: string) {
                      :trailing-icon="bieuTuong(moO.has(d.lich_su_id) ? 'keyboard_arrow_up' : 'keyboard_arrow_down')" @click="batTat(d.lich_su_id)" />
           </div>
           <template v-if="moO.has(d.lich_su_id)">
-            <div v-for="o in d.o" :key="o.cot" class="ls-o"><span class="ls-phu">{{ tenO(o) }}</span><span class="ls-gt">{{ o.cu }}</span></div>
+            <div v-for="o in d.o" :key="o.cot" class="ls-o"><span class="ls-phu">{{ tenO(o) }}</span><span class="ls-gt">{{ nhanGiaTriO(o, o.cu) }}</span></div>
           </template>
         </article>
         <UEmpty v-if="!dangNap && !loi && !daXoa.length" :icon="bieuTuong('delete')" :title="chu('ls.trong_da_xoa')" variant="naked" size="sm" />

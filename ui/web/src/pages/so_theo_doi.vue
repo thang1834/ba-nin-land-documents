@@ -46,7 +46,7 @@ import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import ChiaSeSheet from '../components/so_theo_doi/ChiaSeSheet.vue'
 import TongHopThon from '../components/so_theo_doi/TongHopThon.vue'
 import XemHoSo from '../components/so_theo_doi/XemHoSo.vue'
-import { apSuKienDong, doiMaHoSo, sheetSo, taoNguonTrungTam, type Dong, type KetQua, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
+import { apSuKienDong, doiMaHoSo, nhanNhomThon, nhanTabSo, sheetSo, taoNguonTrungTam, type Dong, type KetQua, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
 import { TRE_DOC_LAI_MS } from '../thoi-gian'
 
 const KHOA = 'Mã tờ-thửa'
@@ -386,7 +386,7 @@ useBatPhim(phim)
 onMounted(() => { window.addEventListener('beforeunload', canhBaoRoi) })
 onBeforeUnmount(() => { window.removeEventListener('beforeunload', canhBaoRoi); clearTimeout(hen); tatNghe() })
 
-const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: s.nhan, value: s.ma })))
+const luaChonSheet = computed(() => (so.value?.sheets ?? []).map(s => ({ label: nhanTabSo(s.nhan), value: s.ma })))
 
 // ---------------------------------------------------------------- xem theo thôn, Google Sheet (20/11/2026, máy chủ trung tâm)
 const CA_XA = 'ca_xa'                              // ô chọn không nhận giá trị rỗng: "Cả xã" = không xem theo thôn
@@ -400,7 +400,7 @@ const theoChon = computed({
   get: () => loc.theo || CA_XA,
   set: (v: string) => { loc.theo = v === CA_XA ? '' : v; loc.thon = '' },
 })
-const luaChonThon = computed(() => [{ label: chu('std.tat_ca'), value: TAT_CA_THON }, ...(so.value?.nhom_thon ?? []).map(n => ({ label: n.ten, value: n.ten }))])
+const luaChonThon = computed(() => [{ label: chu('std.tat_ca'), value: TAT_CA_THON }, ...(so.value?.nhom_thon ?? []).map(n => ({ label: nhanNhomThon(n.ten), value: n.ten }))])
 const thonChon = computed({ get: () => loc.thon || TAT_CA_THON, set: (v: string) => { loc.thon = v === TAT_CA_THON ? '' : v } })
 /** Bấm số Còn thiếu của một thôn: chỉ thửa của thôn đó chưa nộp hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ. */
 function xemThieu(ten: string) {

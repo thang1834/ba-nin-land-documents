@@ -4,7 +4,7 @@
 // bỏ đơn); cột Theo ngày = DonTrungTam.vue; lưới nhiều thửa = luoi-thua.ts; nhịp hỏi phiên đơn = hoi-phien-don.ts; khung xem PDF =
 // xem-pdf.ts; điện thoại tripod = tiep_nhan/dung-tripod.ts. Hành vi từng phần và lịch sử các đợt yêu cầu: docs/giao-dien.md mục 3c
 // (Trang Nhập đơn đăng ký) — chú thích lịch sử đầu tệp chuyển sang đó 29/11/2026 (UX-5).
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { CHIA_DEU } from '../kich-thuoc'
 import { DONG_DIEN_NHANH, DONG_GHI_CHU, DONG_NGAN } from '../gioi-han'
 import { TRE_TOOLTIP_MS } from '../thoi-gian'
@@ -15,7 +15,7 @@ import { LoiApi } from '../api/client'
 import { useHanhDong } from '../api/hanh-dong'
 import { useBatPhim, usePhimTrang } from '../api/phim-trang'
 import { PHIM_CHUNG_K, PHIM_NHAP_DON as KN, PHIM_NHAP_DON_FORM as KF, PHIM_NHAP_DON_LUOI as KL, PHIM_NHAP_DON_XEM as KX } from '../api/bang-phim'
-import { thongBao } from '../api/thong-bao'
+import { baoLoi, thongBao } from '../api/thong-bao'
 import { cauKhaiDiaBan, trangThai } from '../api/trang-thai'
 import { bieuTuong } from '../bieu-tuong'
 import { chuThon } from '../components/chung/cap-don-vi'
@@ -23,9 +23,10 @@ import { useDiaBanTt } from '../api/dia-ban-tt'
 import HangDiaBanTt from '../components/chung/HangDiaBanTt.vue'
 import CanhBaoTrung from '../components/chung/CanhBaoTrung.vue'
 import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
+import ChiInCccd from '../components/nhap_don/ChiInCccd.vue'
 import {
   boSungCccdTt, cauDaCo, type DaCoTt, type DungDon, dungDon, ghiVaoHoSoTt, goiWeb, type KiemLuu, kiemTuDungDon, kyBuDonTt, luuVaoHoSoTt,
-  napAnhDon, taiTepLen, thanLuuDon, thieuTuLoi, thonChonSan,
+  napAnhDon, nhanCanhBaoDon, taiTepLen, thanLuuDon, thieuTuLoi, thonChonSan,
 } from '../components/nhap_don/don-tt'
 import { layPhien, type PhienTrungTam, trungTam } from '../api/trung-tam'
 import { web } from '../api/web'
@@ -42,8 +43,12 @@ import { apDungPhieu, cauDeThua, type DongPhieu, tieuDePhieu } from '../componen
 import { docDienNhanh, GOI_Y_DIEN_NHANH, NUT_DIEN_NHANH } from '../components/nhap_don/dien-nhanh'
 import KhungKy from '../components/nhap_don/KhungKy.vue'
 import { cauLechChu } from '../components/nhap_don/doi-chieu'
+import { mucNguonGoc, mucThoiHan } from '../components/nhap_don/nhan-thoi-han-nguon-goc'
+import { nhanGoiYTo, nhanLoaiDat } from '../components/nhap_don/nhan-mac-dinh'
 import { anhDonRust } from '../api/anh-don'
 import { anhDeGui } from '../components/chup/cat_anh/gui_anh'
+import { nhanCanhBaoAnhThe } from '../components/chup/chup'
+import { matKeTiep, taoHangDoiNen, type MatCccd } from '../components/chup/chup-cccd'
 import {
   type BanBo, CAU_KHOA_MAU, CAU_SO_LAI, cauChuaDoc, CHI_NAM, dongDonKhiRoi, dsNam, type Giay, type MaMau,
   mucMau, NGAY_THANG_NAM,
@@ -69,12 +74,15 @@ const PHIM_IN = KN.in
 const NUT_LUU = computed(() => chu('nd.nut_luu'))
 const NUT_LUU_HO_SO = computed(() => chu('nd.nut_luu_ho_so'))               // hộp Lưu vào hồ sơ đơn ĐKĐĐ (ghi thẳng phiên ddk_<thôn> trên máy chủ)
 const NUT_MOI = computed(() => chu('nd.nut_moi'))
-const NUT_CHUP_TRUOC = computed(() => chu('nd.nut_chup_truoc'))
 const NUT_CHUP_SAU = computed(() => chu('nd.nut_chup_sau'))
+const NUT_CHUP_CCCD = computed(() => chu('nd.nut_chup_cccd'))
 const NUT_DOI = computed(() => chu('nd.nut_doi'))
 const NUT_GHEP_TEN = computed(() => chu('nd.nut_ghep'))
 // 16/11/2026 (Phụ lục 01): khung xem trước chuyển giữa đơn và Thông báo kết quả đăng ký đất đai — In / Xuất file theo giấy đang xem
-const GIAY_CHON = computed<{ label: string; value: Giay }[]>(() => [{ label: chu('nd.giay_don'), value: 'don' }, { label: chu('nd.giay_tb'), value: 'tb' }])
+// 29/12/2026: tab thứ ba Chỉ in CCCD cạnh Đơn đăng ký / Thông báo kết quả — chế độ riêng (ChiInCccd.vue), không phải giấy
+// của form nên giay (don/tb gửi máy chủ dựng xem trước) giữ nguyên khi đang ở chế độ này.
+const GIAY_CHON = computed<{ label: string; value: Giay | 'cccd' }[]>(() => [
+  { label: chu('nd.giay_don'), value: 'don' }, { label: chu('nd.giay_tb'), value: 'tb' }, { label: chu('nd.giay_cccd'), value: 'cccd' }])
 const NUT_GIAY = computed(() => chu('nd.giay_dang_xem'))
 const GOI_Y_XAC_NHAN = computed(() => chu('nd.goi_y_xac_nhan'))
 const GOI_Y_NOI_NHAN = computed(() => chu('nd.goi_y_noi_nhan'))
@@ -235,7 +243,7 @@ const luuTt = useHanhDong(async () => {
   moLuuTt.value = false
   veDonMoi()                                                      // đóng luôn đơn đang mở vừa lưu (dongDonMo)
   thongBao(chu(dangSua ? 'nd.da_luu_sua_tt' : 'nd.da_luu_tt'), 'success')
-  for (const c of d.canh_bao) thongBao(c, 'warning', 8)
+  for (const c of d.canh_bao) thongBao(nhanCanhBaoDon(c), 'warning', 8)
   // 17/11/2026: máy chủ tự điền Thông tin chủ còn trống (như Lưu vào hồ sơ trên máy) và báo số thửa khác tên — bảng Đối chiếu chủ ở cột trái
   if (kq.lech_chu) thongBao(cauLechChu(kq.lech_chu), 'info', 8)
 })
@@ -385,11 +393,14 @@ function vaoOLoai(e: MouseEvent) {
   const khung = e.currentTarget as HTMLElement
   if (e.target === khung) khung.querySelector('input')?.focus()
 }
-const tenLoai = computed(() => Object.fromEntries(md.value?.loai_dat[f.mau] ?? []))
+const tenLoai = computed(() => Object.fromEntries((md.value?.loai_dat[f.mau] ?? []).map(([m, t]) => [m, nhanLoaiDat(m, t)])))
 const dsThon = computed(() => md.value?.dia_chi_thon ?? [])
 // mã loại đất: ô và thẻ chỉ ghi mã, tên loại đất là chữ phụ trong danh sách (người dùng 11/11/2026: "ko để dấu -")
-const dsLoai = computed<MucChon[]>(() => (md.value?.loai_dat[f.mau] ?? []).map(([m, t]) => ({ value: m, label: m, phu: t })))
+const dsLoai = computed<MucChon[]>(() => (md.value?.loai_dat[f.mau] ?? []).map(([m, t]) => ({ value: m, label: m, phu: nhanLoaiDat(m, t) })))
 const thonNgan = computed<MucChon[]>(() => dsThon.value.map(a => ({ value: a, label: a.split(',')[0]! })))
+// nhãn gợi ý Thời hạn / Nguồn gốc theo ngôn ngữ, giá trị gửi máy chủ/in trên đơn giữ nguyên (#1046 đợt 116)
+const dsThoiHan = computed<MucChon[]>(() => mucThoiHan(md.value?.thoi_han ?? []))
+const dsNguonGoc = computed<MucChon[]>(() => mucNguonGoc(md.value?.nguon_goc ?? []))
 const MAU_CHON = computed(() => mucMau(md.value?.mau ?? [], f.mau, !!sua.value))      // đang sửa đơn đã lưu: tab loại khác khóa
 
 // ---- lưới nhiều thửa (mẫu nnN): cột kéo đổi chỗ / sắp, gõ như Excel, bôi đen khối, menu chuột phải ô STT — nhap_don/luoi-thua.ts
@@ -450,6 +461,11 @@ const inDon = useHanhDong(async () => {
 // 12/11/2026: Ctrl + P (⌘ + P) = nút In đơn — hộp in của trình duyệt mở từ trang chính in cả trang ứng dụng, không phải tờ đơn. Có hộp
 // thoại đang mở hoặc chưa có bản xem trước (nút In đơn đang khóa) thì không nhận, phím về trình duyệt (bo-cuc.ts: laPhimIn).
 function phimIn(e: KeyboardEvent) {
+  if (cheDoCccd.value && laPhimIn(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))) {
+    e.preventDefault()
+    void chiIn.value?.inCccd()
+    return
+  }
   if (xemPdf.value && laPhimIn(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))) {
     e.preventDefault()
     inPdf()
@@ -461,31 +477,69 @@ function phimIn(e: KeyboardEvent) {
 }
 useBatPhim(phimIn)
 
-// ---- chế độ tripod (16/11/2026): điện thoại Bá Nin Quét cùng tài khoản ở chế độ tripod (trung_tam/routers/tripod.py); bấm Chụp mặt
-// trước / mặt sau (F8 / F9) ở đây thì nó chụp vào đơn đang mở trên máy chủ (phiên đơn của tab), máy chủ xử lý ảnh khi trang hỏi. Hai nút
-// chỉ hiện khi máy chủ báo có điện thoại tripod sẵn sàng (hỏi mỗi 4 giây — tiep_nhan/dung-tripod.ts).
+// ---- chế độ tripod (16/11/2026): điện thoại Bá Nin Quét cùng tài khoản ở chế độ tripod (trung_tam/routers/tripod.py); bấm một nút
+// Chụp CCCD duy nhất (29/12/2026 — Walter: hai nút mặt trước / mặt sau hơi thừa, chụp xong phải chờ load mới chụp tiếp được) thì nó
+// chụp mặt kế tiếp còn thiếu vào đơn đang mở trên máy chủ (phiên đơn của tab). Nút chỉ hiện khi máy chủ báo có điện thoại tripod sẵn
+// sàng (hỏi mỗi 4 giây — tiep_nhan/dung-tripod.ts). F8 = nút chính (mặt kế tiếp; đủ hai mặt thì chụp lại mặt trước), F9 = chụp
+// (lại) mặt sau. Điện thoại tripod chỉ chụp một lệnh một lúc và phải lật thẻ giữa hai mặt: "liên tiếp" là ấn cùng một nút lần hai
+// ngay khi lật xong, không tự chụp mặt sau.
+// Chụp xong mặt trước là chụp tiếp mặt sau ngay — không chờ cắt thẻ/đọc QR/chữ in: hỏi phiên (máy chủ xử lý ảnh + OCR) chạy
+// nền qua hàng đợi tuần tự, xong thì xem trước tự cập nhật, cảnh báo chụp lại hiện khi có kết quả nền (#1767/#1768).
 const { tripod } = useTripodTt(() => db.tt.diaBanId)
-const matDangChup = ref<'' | 'truoc' | 'sau'>('')
+const matDangChup = ref<'' | MatCccd>('')
+/** Mặt đã chụp, ảnh gốc đã ghi trên máy chủ, đang chờ cắt/đọc thẻ nền (hoiPhien) — tính là đã có để nút sang mặt kế tiếp ngay. */
+const matChoXuLy = reactive<Record<MatCccd, boolean>>({ truoc: false, sau: false })
+const hangXuLyNen = taoHangDoiNen()                // hoiPhien nền tuần tự: lượt sau không đè kết quả/cảnh báo của lượt trước
+watch(() => don.id, () => { matChoXuLy.truoc = false; matChoXuLy.sau = false })
 const TEN_MAT = computed(() => ({ truoc: chu('nd.mat_truoc'), sau: chu('nd.mat_sau') }))
-const chupMat = useHanhDong(async (mat: 'truoc' | 'sau') => {
+/** Mặt nút chính chụp kế tiếp; đủ hai mặt → chụp lại mặt trước (F9 chụp lại mặt sau). */
+const matKe = computed<MatCccd | null>(() => matKeTiep({
+  truoc: !!don.tt?.anh.truoc || matChoXuLy.truoc,
+  sau: !!don.tt?.anh.sau || matChoXuLy.sau,
+}))
+const duHaiMat = computed(() => matKe.value === null)
+/** Mặt nút chính chụp khi bấm: mặt kế tiếp, đủ hai mặt thì chụp lại mặt trước. */
+const matChup = computed<MatCccd>(() => matKe.value ?? 'truoc')
+const NUT_CHUP_MAT_KE = computed(() => chu(duHaiMat.value ? 'nd.chup_lai_cccd_mat' : 'nd.chup_cccd_mat', { mat: TEN_MAT.value[matChup.value] }))
+const chupMat = useHanhDong(async (mat: MatCccd) => {
   if (!don.id) return
   matDangChup.value = mat
   try {
     const r = await trungTam.post<{ anh_goc: { rong: number; cao: number; kieu: string } }>(`/api/v1/dia-ban/${db.tt.diaBanId}/tripod/chup`,
       { kieu: 'don', don_mo_id: Number(don.id), loai: mat })
-    await hoiPhien()                               // phiên = đơn đang mở, máy chủ xử lý ảnh vừa chụp khi hỏi
-    const a = don.tt?.anh[mat]
-    const chua_dat = [...(a && !a.cat ? [chu('nd.khong_thay_vien')] : []), ...(a?.canh_bao ?? [])]
-    if (chua_dat.length) thongBao(chu('nd.da_chup_chua_dat', { mat: TEN_MAT.value[mat], ly_do: chua_dat.join(', ') }), 'warning', 8)
-    else thongBao(cauDaChup(TEN_MAT.value[mat], { ...r.anh_goc, canh_bao: '' }), 'success', 3)
+    // ảnh gốc đã ghi: mở nút chụp mặt kế tiếp ngay, cắt thẻ/đọc QR/OCR chạy nền qua hoiPhien (trước đây await hoiPhien trong
+    // thân khóa nút nên phải chờ xử lý mặt trước xong mới ấn chụp mặt sau được)
+    matChoXuLy[mat] = true
+    thongBao(cauDaChup(TEN_MAT.value[mat], { ...r.anh_goc, canh_bao: '' }), 'success', 3)
+    void hangXuLyNen.them(async () => {
+      try {
+        await hoiPhien()                           // phiên = đơn đang mở, máy chủ xử lý ảnh vừa chụp khi hỏi
+        const a = don.tt?.anh[mat]
+        const chua_dat = [...(a && !a.cat ? [chu('nd.khong_thay_vien')] : []), ...(a?.canh_bao ?? []).map(nhanCanhBaoAnhThe)]
+        if (chua_dat.length) thongBao(chu('nd.da_chup_chua_dat', { mat: TEN_MAT.value[mat], ly_do: chua_dat.join(', ') }), 'warning', 8)
+      } finally { matChoXuLy[mat] = false }
+    }).catch(() => undefined)
   } finally { matDangChup.value = '' }
+})
+// chế độ Chỉ in CCCD: tab thứ ba cạnh hai tab giấy; quay lại Đơn/Thông báo thì đặt lại phiên form là đơn đang mở mới nhất
+// (phiên người Chỉ in CCCD vừa là mới nhất — điện thoại ghép phải gửi ảnh vào đúng đơn đang nhập)
+const cheDoCccd = ref(false)
+const chiIn = ref<InstanceType<typeof ChiInCccd> | null>(null)
+const giayTab = computed<Giay | 'cccd'>({
+  get: () => (cheDoCccd.value ? 'cccd' : giay.value),
+  set: v => {
+    if (v === 'cccd') { cheDoCccd.value = true; return }
+    if (cheDoCccd.value) { cheDoCccd.value = false; void hoiPhien(true) }
+    giay.value = v
+  },
 })
 function phimChup(e: KeyboardEvent) {
   const p = phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
   if (!p) return
   e.preventDefault()
-  if (!tripod.value) thongBao(chu(KHOA_CHUA_CO_TRIPOD), 'warning')
-  else void chupMat.chay(p === 'F8' ? 'truoc' : 'sau')
+  if (cheDoCccd.value) void chiIn.value?.chup()          // Chỉ in CCCD: F8/F9 đều chụp mặt tiếp theo (không tripod: mở chọn file)
+  else if (!tripod.value) thongBao(chu(KHOA_CHUA_CO_TRIPOD), 'warning')
+  else void chupMat.chay(p === 'F8' ? matChup.value : 'sau')
 }
 useBatPhim(phimChup)
 
@@ -547,36 +601,55 @@ const NUT_KY_MAN_HINH = computed(() => chu('nd.nut_ky_man_hinh'))
 // Chọn file ảnh / PDF thẻ từ máy → POST multipart vào phiên đơn (cắt thẻ, đọc QR như ảnh điện thoại); xong hỏi lại phiên + kiểm lại hộp.
 // 16/11/2026 (bỏ máy chủ 8510): chữ ký của đơn MỚI cũng nạp ở hộp Lưu — chọn ảnh chữ ký, hoặc Ký trên màn hình
 // (components/nhap_don/KhungKy.vue: chuột / bút cảm ứng / ngón tay → PNG nền trong suốt) — vào đúng chỗ chữ ký điện thoại gửi trước đây.
-const dangNap = ref('')
-async function napAnh(loai: 'truoc' | 'sau' | 'chu_ky', anh: Blob, ten: string, nguon: string, qr: Blob[] = []) {
-  if (!don.id) return
+/** Số việc nạp nền đang chờ của từng loại ảnh (> 0 = loại đó đang xử lý; loại kia vẫn nạp được, không bị bỏ lặng lẽ). */
+const dangNap = reactive<Record<'truoc' | 'sau' | 'chu_ky', number>>({ truoc: 0, sau: 0, chu_ky: 0 })
+const hangNapNen = taoHangDoiNen()
+/** Gửi một ảnh vào phiên đơn rồi hỏi lại phiên/kiểm lại hộp — thân của một việc trong hàng đợi nền. */
+async function guiNap(loai: 'truoc' | 'sau' | 'chu_ky', donId: string, anh: Blob, ten: string, nguon: string, qr: Blob[] = []) {
   const form = new FormData()
-  form.append('don_id', don.id)
+  form.append('don_id', donId)
   form.append('loai', loai)
   form.append('tep', anh, ten)
   for (const v of qr) form.append('qr', v, 'qr.jpg')        // vùng mã QR cắt từ ảnh gốc (cat_trang.ts vungQr)
-  dangNap.value = loai
-  try {
-    await napAnhDon(db.tt.diaBanId, form)
-    await hoiPhien()
-    if (moLuu.value) await kiemLai()                         // chữ ký nạp từ dải báo Ký bù: hộp Lưu không mở
-    if (moLuuTt.value) await kiemTtLai()
-    thongBao(chu('nd.da_nap_anh', { anh: NHAN_ANH.value[loai].toLowerCase(), nguon }), 'success', 3)
-  } finally { dangNap.value = '' }
+  await napAnhDon(db.tt.diaBanId, form)
+  await hoiPhien()
+  if (moLuu.value) await kiemLai()                         // chữ ký nạp từ dải báo Ký bù: hộp Lưu không mở
+  if (moLuuTt.value) await kiemTtLai()
+  thongBao(chu('nd.da_nap_anh', { anh: NHAN_ANH.value[loai].toLowerCase(), nguon }), 'success', 3)
 }
-const napTep = useHanhDong(async (loai: 'truoc' | 'sau' | 'chu_ky', e: Event) => {
+/** Xếp một việc nạp nền: trả lời ngay để nạp mặt kế tiếp; lỗi hiện qua thông báo như trước, không chặn mặt kia. */
+function napNen(loai: 'truoc' | 'sau' | 'chu_ky', viec: (donId: string) => Promise<void>) {
+  const donId = don.id
+  if (!donId) return
+  dangNap[loai]++
+  void hangNapNen.them(async () => {
+    try {
+      await viec(donId)
+    } catch (e) {
+      baoLoi(e instanceof LoiApi ? e : new LoiApi(0, 'loi_trinh_duyet', chu('chung.loi_trinh_duyet_tai_lai')))
+    } finally { dangNap[loai]-- }
+  }).catch(() => undefined)
+}
+/** Nạp một ảnh sẵn có (chữ ký khung ký) theo hàng đợi nền tuần tự (29/12/2026). */
+function napAnh(loai: 'truoc' | 'sau' | 'chu_ky', anh: Blob, ten: string, nguon: string, qr: Blob[] = []) {
+  napNen(loai, donId => guiNap(loai, donId, anh, ten, nguon, qr))
+}
+function napTep(loai: 'truoc' | 'sau' | 'chu_ky', e: Event) {
   const o = e.target as HTMLInputElement
   const f = o.files?.[0]
   o.value = ''
   if (!f) return
-  // 02/12/2026 (GĐ5 F): máy chủ chạy bản Rust của nạp ảnh (api/anh-don.ts) → mặt thẻ cắt ngay trên trình duyệt kèm vùng mã QR gốc
-  // (cat_anh/gui_anh.ts); không thì gửi tệp gốc như trước (máy chủ tự cắt). PDF / ảnh không thấy thẻ gửi nguyên
-  const g = loai === 'chu_ky' || !anhDonRust() ? { anh: f, ten: f.name, qr: [] } : await anhDeGui(f, 'GT', true)
-  await napAnh(loai, g.anh, g.ten, chu('nd.nguon_tu_file', { ten: f.name }), g.qr)
-})
+  // chọn file mặt trước xong chọn tiếp mặt sau được ngay: cắt + gửi mặt trước chạy nền trong hàng đợi
+  napNen(loai, async donId => {
+    // 02/12/2026 (GĐ5 F): máy chủ chạy bản Rust của nạp ảnh (api/anh-don.ts) → mặt thẻ cắt ngay trên trình duyệt kèm vùng mã QR gốc
+    // (cat_anh/gui_anh.ts); không thì gửi tệp gốc như trước (máy chủ tự cắt). PDF / ảnh không thấy thẻ gửi nguyên
+    const g = loai === 'chu_ky' || !anhDonRust() ? { anh: f, ten: f.name, qr: [] as Blob[] } : await anhDeGui(f, 'GT', true)
+    await guiNap(loai, donId, g.anh, g.ten, chu('nd.nguon_tu_file', { ten: f.name }), g.qr)
+  })
+}
 const moKy = ref(false)
 const kyManHinh = useHanhDong(async (anh: Blob) => {
-  await napAnh('chu_ky', anh, 'chu_ky.png', chu('nd.nguon_khung_ky'))
+  napAnh('chu_ky', anh, 'chu_ky.png', chu('nd.nguon_khung_ky'))
   moKy.value = false
 })
 // Ký bù (12/11/2026): chỉ thêm chữ ký của phiên đơn vào đơn đã lưu đang mở — máy chủ dựng lại đơn từ dữ liệu ĐÃ LƯU, giữ ngày lưu đơn
@@ -673,8 +746,9 @@ usePhimTrang(() => [
     { nhan: NUT_MOI.value, kbds: PHIM_MOI, chay: () => donMoiNhanh(false), icon: bieuTuong('note_add') },
   ] : []),
   ...(tripod.value ? [
-    { nhan: NUT_CHUP_TRUOC.value, kbds: KN.chup_truoc, chay: () => { void chupMat.chay('truoc') }, icon: bieuTuong('photo_camera') },
-    { nhan: NUT_CHUP_SAU.value, kbds: KN.chup_sau, chay: () => { void chupMat.chay('sau') }, icon: bieuTuong('photo_camera') },
+    { nhan: cheDoCccd.value ? NUT_CHUP_CCCD.value : NUT_CHUP_MAT_KE.value, kbds: KN.chup_cccd,
+      chay: () => { if (cheDoCccd.value) void chiIn.value?.chup(); else void chupMat.chay(matChup.value) }, icon: bieuTuong('photo_camera') },
+    ...(cheDoCccd.value ? [] : [{ nhan: NUT_CHUP_SAU.value, kbds: KN.chup_sau, chay: () => { void chupMat.chay('sau') }, icon: bieuTuong('photo_camera') }]),
   ] : []),
   { nhan: chu('nd.phim_o_ke'), kbds: KF.o_ke, nhom: chu('nd.nhom_form') },
   { nhan: chu('nd.phim_o_truoc'), kbds: KF.o_truoc, nhom: chu('nd.nhom_form') },
@@ -710,7 +784,9 @@ usePhimTrang(() => [
       <DonTrungTam ref="cotTt" :db="db" sua-duoc :dang-sua="suaTt?.id ?? ''"
                    xem-trong-trang @loi="(c: string) => loiTt = c" @mo="id => truocKhiBo(() => moDon.chay(id))" @da-xoa="khiXoaDon"
                    @xem="hienPdf" />
-      <SplitPane ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="CHIA_DEU" xep>
+      <ChiInCccd v-if="db.tt.diaBanId != null" v-show="cheDoCccd" ref="chiIn" :active="cheDoCccd" :dia-ban-id="db.tt.diaBanId" :tripod="!!tripod"
+                 :don-form-id="don.id" :muc-giay="GIAY_CHON" @doi-giay="v => { giayTab = v }" @da-gan="() => void hoiPhien()" />
+      <SplitPane v-if="!cheDoCccd" ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="CHIA_DEU" xep>
         <!-- ============ khung form (bên trái, bên phải khi đã đổi chỗ) -->
         <template #trai>
         <form class="nd-form flex flex-col gap-3" autocomplete="off" @submit.prevent>
@@ -728,7 +804,7 @@ usePhimTrang(() => [
                chỉ sử dụng icon thôi"): bỏ câu giải thích + Thôi sửa (= nút Đơn mới); nút ký của đơn chưa ký lên thanh nút khung xem trước.
                Còn lại: cảnh báo của đơn điện thoại gửi (17/11/2026, lượt ba: phần khác đơn máy tính / không đưa được vào form). -->
           <ul v-if="sua && suaTt?.canh_bao?.length" class="list-disc pl-5 text-[length:var(--gtdd-co-chu-13)] text-[var(--gtdd-chu-phu)]">
-            <li v-for="c in suaTt.canh_bao" :key="c">{{ c }}</li>
+            <li v-for="c in suaTt.canh_bao" :key="c">{{ nhanCanhBaoDon(c) }}</li>
           </ul>
           <p v-if="don.tt?.chua_doc" class="text-sm text-[var(--gtdd-chu-phu)]">{{ chu(cauChuaDoc(don.tt)) }}</p>
 
@@ -824,10 +900,10 @@ usePhimTrang(() => [
                     <OChon v-else-if="c.khoa === 'loai_dat'" v-model="r.loai_dat" :items="dsLoai" khong-tab nhe variant="none" :aria-label="chu('nd.muc_dich')" />
                     <!-- Thời hạn / Nguồn gốc: ô chọn gõ được như mẫu một thửa — chữ ngoài danh sách gõ thẳng vào ô -->
                     <template v-else-if="c.khoa === 'thoi_han'">
-                      <OChon v-model="r.thoi_han" :items="md.thoi_han" khong-tab nhe variant="none" :aria-label="chu('nd.thoi_han')" />
+                      <OChon v-model="r.thoi_han" :items="dsThoiHan" khong-tab nhe variant="none" :aria-label="chu('nd.thoi_han')" />
                     </template>
                     <template v-else>
-                      <OChon v-model="r.nguon_goc" :items="md.nguon_goc" khong-tab nhe variant="none" :aria-label="chu('nd.nguon_goc')" />
+                      <OChon v-model="r.nguon_goc" :items="dsNguonGoc" khong-tab nhe variant="none" :aria-label="chu('nd.nguon_goc')" />
                     </template>
                     <span v-if="oDang?.dong === i && oDang.cot === c.khoa && c.khoa !== 'pl'" class="nd-nam" :title="chu(NAM_O)"
                           @pointerdown.prevent="batDauDien(i, c.khoa, $event)" />
@@ -866,7 +942,7 @@ usePhimTrang(() => [
                 <template #label><span class="inline-flex items-center gap-1">{{ chu('nd.to_so') }}
                   <!-- :ui content h-auto: hộp tooltip của Nuxt UI cao cố định một dòng (h-6), câu nhiều dòng sẽ tràn ra ngoài -->
                   <UTooltip :content="{ side: 'top' }" :delay-duration="TRE_TOOLTIP_MS" :ui="{ content: 'h-auto items-start' }">
-                    <template #content><p class="nd-goi-y">{{ md.goi_y_to }}</p></template>
+                    <template #content><p class="nd-goi-y">{{ nhanGoiYTo(md.goi_y_to) }}</p></template>
                     <!-- tabindex -1: Chrome coi <svg> có trình nghe focus (của UTooltip) là điểm dừng Tab — Tab từ Thửa đất số phải vào thẳng ô Tờ -->
                     <UIcon :name="bieuTuong('help')" class="size-4 cursor-help text-[var(--gtdd-chu-phu)]" role="img" tabindex="-1" :aria-label="NHAN_HOI_TO" />
                   </UTooltip>
@@ -914,11 +990,11 @@ usePhimTrang(() => [
               <div class="col-span-2 flex flex-col gap-3">
                 <UFormField>
                   <template #label><UTooltip :text="chu(GOI_Y_THOI_HAN)"><span>{{ chu('nd.thoi_han') }}</span></UTooltip></template>
-                  <OChon v-model="f.thoi_han" :items="md.thoi_han" :aria-label="chu('nd.thoi_han')" />
+                  <OChon v-model="f.thoi_han" :items="dsThoiHan" :aria-label="chu('nd.thoi_han')" />
                 </UFormField>
               </div>
               <div class="col-span-3 flex flex-col gap-3">
-                <UFormField :label="chu('nd.nguon_goc')"><OChon v-model="f.nguon_goc" :items="md.nguon_goc" :aria-label="chu('nd.nguon_goc')" /></UFormField>
+                <UFormField :label="chu('nd.nguon_goc')"><OChon v-model="f.nguon_goc" :items="dsNguonGoc" :aria-label="chu('nd.nguon_goc')" /></UFormField>
               </div>
             </div>
           </template>
@@ -969,32 +1045,32 @@ usePhimTrang(() => [
           <template v-else>
             <div class="nd-nut">
               <UTooltip :text="NUT_GIAY">
-                <UTabs v-model="giay" :items="GIAY_CHON" :content="false" variant="pill" size="xs" :aria-label="NUT_GIAY" />
+                <UTabs v-model="giayTab" :items="GIAY_CHON" :content="false" variant="pill" size="xs" :aria-label="NUT_GIAY" />
               </UTooltip>
+              <!-- một nút Chụp CCCD duy nhất: nhãn ghi mặt sắp chụp; mặt trước đang xử lý nền không khóa nút chụp mặt sau
+                   (chỉ khóa trong lúc điện thoại đang chụp lệnh hiện tại) -->
               <template v-if="tripod">
-                <UTooltip :text="NUT_CHUP_TRUOC" :kbds="KN.chup_truoc">
-                  <UButton :label="NUT_CHUP_TRUOC" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.truoc ? 'neutral' : 'primary'"
-                           :variant="don.tt?.anh.truoc ? 'outline' : 'solid'" :loading="matDangChup === 'truoc'" :disabled="chupMat.dang.value"
-                           @click="chupMat.chay('truoc')" />
+                <UTooltip :text="NUT_CHUP_MAT_KE" :kbds="KN.chup_cccd">
+                  <UButton :label="NUT_CHUP_MAT_KE" :icon="bieuTuong('photo_camera')" size="xs" :color="duHaiMat ? 'neutral' : 'primary'"
+                           :variant="duHaiMat ? 'outline' : 'solid'" :loading="!!matDangChup" :disabled="chupMat.dang.value"
+                           @click="chupMat.chay(matChup)" />
                 </UTooltip>
-                <UTooltip :text="NUT_CHUP_SAU" :kbds="KN.chup_sau">
-                  <UButton :label="NUT_CHUP_SAU" :icon="bieuTuong('photo_camera')" size="xs" :color="don.tt?.anh.sau ? 'neutral' : 'primary'"
-                           :variant="don.tt?.anh.sau ? 'outline' : 'solid'" :loading="matDangChup === 'sau'" :disabled="chupMat.dang.value"
-                           @click="chupMat.chay('sau')" />
-                </UTooltip>
+                <span v-if="matChoXuLy.truoc || matChoXuLy.sau" class="text-xs text-[var(--ui-text-muted)]">
+                  {{ chu('nd.mat_dang_xu_ly', { mat: TEN_MAT[matChoXuLy.truoc ? 'truoc' : 'sau'] }) }}
+                </span>
               </template>
               <span class="flex-1" />
               <!-- đang sửa đơn đã lưu CHƯA KÝ (20/11/2026 — trước ở dải "Đơn đã lưu …" trên form, có chữ): ký trên màn hình, chọn ảnh chữ ký,
                    Ký bù (đơn trên máy; đơn điện thoại gửi thì Lưu lên máy chủ) — chỉ biểu tượng, tên ở chú thích rê chuột -->
               <template v-if="sua && !sua.co_chu_ky">
                 <UTooltip :text="chu('nd.ky_chua_ky', { nut: NUT_KY_MAN_HINH })">
-                  <UButton :class="NUT_CHAM" :icon="bieuTuong('ky')" color="neutral" variant="ghost" :aria-label="NUT_KY_MAN_HINH" :disabled="!!dangNap" @click="moKy = true" />
+                  <UButton :class="NUT_CHAM" :icon="bieuTuong('ky')" color="neutral" variant="ghost" :aria-label="NUT_KY_MAN_HINH" :disabled="dangNap.chu_ky > 0" @click="moKy = true" />
                 </UTooltip>
                 <UTooltip :text="chu('nd.anh_ck_goi_y', { nut: NUT_ANH_CHU_KY })">
                   <label class="nd-chon-tep">
-                    <UButton :class="NUT_CHAM" :icon="bieuTuong('anh_chu_ky')" color="neutral" variant="ghost" :aria-label="NUT_ANH_CHU_KY" :loading="dangNap === 'chu_ky' && !moKy"
+                    <UButton :class="NUT_CHAM" :icon="bieuTuong('anh_chu_ky')" color="neutral" variant="ghost" :aria-label="NUT_ANH_CHU_KY" :loading="dangNap.chu_ky > 0 && !moKy"
                              as="span" />
-                    <input type="file" accept="image/jpeg,image/png" :aria-label="chu('nd.chu_ky_tu_file')" @change="napTep.chay('chu_ky', $event)">
+                    <input type="file" accept="image/jpeg,image/png" :aria-label="chu('nd.chu_ky_tu_file')" @change="napTep('chu_ky', $event)">
                   </label>
                 </UTooltip>
                 <UTooltip v-if="!suaTt?.tu_dien_thoai"
@@ -1055,19 +1131,19 @@ usePhimTrang(() => [
                 <UIcon :name="bieuTuong(don.tt?.anh[l] ? 'check_circle' : 'cancel')" :class="don.tt?.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
                 <span class="flex-1">{{ NHAN_ANH[l] }}{{ don.tt?.anh[l] ? '' : chu('nd.chua_co_anh') }}</span>
                 <label v-if="l !== 'chu_ky'" class="nd-chon-tep">
-                  <UButton :label="don.tt?.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap === l" as="span" />
-                  <input type="file" accept="image/jpeg,image/png,application/pdf" :aria-label="chu('nd.anh_tu_file', { anh: NHAN_ANH[l] })" @change="napTep.chay(l, $event)">
+                  <UButton :label="don.tt?.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap[l] > 0" as="span" />
+                  <input type="file" accept="image/jpeg,image/png,application/pdf" :aria-label="chu('nd.anh_tu_file', { anh: NHAN_ANH[l] })" @change="napTep(l, $event)">
                 </label>
                 <template v-else>
-                  <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="!!dangNap" @click="moKy = true" />
+                  <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="dangNap.chu_ky > 0" @click="moKy = true" />
                   <label class="nd-chon-tep" :title="chu('nd.anh_chu_ky_goi_y')">
-                    <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="ghost" size="xs" :loading="dangNap === 'chu_ky' && !moKy" as="span" />
-                    <input type="file" accept="image/jpeg,image/png" :aria-label="chu('nd.chu_ky_tu_file')" @change="napTep.chay('chu_ky', $event)">
+                    <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="ghost" size="xs" :loading="dangNap.chu_ky > 0 && !moKy" as="span" />
+                    <input type="file" accept="image/jpeg,image/png" :aria-label="chu('nd.chu_ky_tu_file')" @change="napTep('chu_ky', $event)">
                   </label>
                 </template>
               </li>
             </ul>
-            <p v-for="c in kiemTt.canh_bao" :key="c" class="text-[var(--gtdd-chu-phu)]">{{ c.replaceAll('<Mã>', kiemTt.ma) }}</p>
+            <p v-for="c in kiemTt.canh_bao" :key="c" class="text-[var(--gtdd-chu-phu)]">{{ nhanCanhBaoDon(c.replaceAll('<Mã>', kiemTt.ma)) }}</p>
             <!-- mã đã có đơn lưu trên máy chủ: Lưu bị từ chối; đơn đó thiếu CCCD + phiên có ảnh thẻ → Bổ sung CCCD (17/11/2026) -->
             <p v-if="daCoTt" class="text-xs" :class="boSungTt ? '' : 'text-error'">{{ cauDaCo(kiemTt.ma, daCoTt, boSungTt) }}</p>
           </div>
@@ -1118,19 +1194,19 @@ usePhimTrang(() => [
                   <UIcon :name="bieuTuong(kiem.anh[l] ? 'check_circle' : 'cancel')" :class="kiem.anh[l] ? 'text-success' : 'text-dimmed'" class="size-4" />
                   <span class="flex-1">{{ NHAN_ANH[l] }}{{ kiem.anh[l] ? '' : chu('nd.chua_co_anh') }}</span>
                   <label v-if="l !== 'chu_ky'" class="nd-chon-tep">
-                    <UButton :label="kiem.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap === l" as="span" />
-                    <input type="file" accept="image/jpeg,image/png,application/pdf" :aria-label="chu('nd.anh_tu_file', { anh: NHAN_ANH[l] })" @change="napTep.chay(l, $event)">
+                    <UButton :label="kiem.anh[l] ? NUT_THAY_TEP : NUT_CHON_TEP" color="neutral" variant="outline" size="xs" :loading="dangNap[l] > 0" as="span" />
+                    <input type="file" accept="image/jpeg,image/png,application/pdf" :aria-label="chu('nd.anh_tu_file', { anh: NHAN_ANH[l] })" @change="napTep(l, $event)">
                   </label>
                   <template v-else>
-                    <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="!!dangNap" @click="moKy = true" />
+                    <UButton :label="NUT_KY_MAN_HINH" color="neutral" variant="outline" size="xs" :disabled="dangNap.chu_ky > 0" @click="moKy = true" />
                     <label class="nd-chon-tep" :title="chu('nd.anh_chu_ky_goi_y')">
-                      <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="ghost" size="xs" :loading="dangNap === 'chu_ky' && !moKy" as="span" />
-                      <input type="file" accept="image/jpeg,image/png" :aria-label="chu('nd.chu_ky_tu_file')" @change="napTep.chay('chu_ky', $event)">
+                      <UButton :label="NUT_ANH_CHU_KY" color="neutral" variant="ghost" size="xs" :loading="dangNap.chu_ky > 0 && !moKy" as="span" />
+                      <input type="file" accept="image/jpeg,image/png" :aria-label="chu('nd.chu_ky_tu_file')" @change="napTep('chu_ky', $event)">
                     </label>
                   </template>
                 </li>
               </ul>
-              <ul v-if="kiem.canh_bao.length" class="list-disc pl-5 text-xs text-[var(--gtdd-chu-phu)]"><li v-for="x in kiem.canh_bao" :key="x">{{ x.replaceAll('<Mã>', kiem.ma) }}</li></ul>
+              <ul v-if="kiem.canh_bao.length" class="list-disc pl-5 text-xs text-[var(--gtdd-chu-phu)]"><li v-for="x in kiem.canh_bao" :key="x">{{ nhanCanhBaoDon(x.replaceAll('<Mã>', kiem.ma)) }}</li></ul>
               <p v-if="kiem.sua" class="text-xs text-[var(--gtdd-chu-phu)]">
                 {{ chu('nd.thay_ho_so_luu', { ma: kiem.sua.ma, cap: chuThonNho, thon: kiem.sua.thon }) }}<template v-if="kiem.sua.ma !== kiem.ma || kiem.sua.thon !== thonLuu">{{ chu('nd.thay_ho_so_bang', { ma: kiem.ma, cap: chuThonNho, thon: thonLuu }) }}</template>{{ chu('nd.thay_ho_so_duoi') }}
               </p>

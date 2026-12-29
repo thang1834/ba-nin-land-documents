@@ -21,7 +21,7 @@ import type { TepChon } from '../../api/tai-len'
 import Uploader from '../chung/Uploader.vue'
 import { CHUA_SO_SANH, type NguonChiaGop } from './chia-gop-nguon'
 import { nhanLyDoKhongXoaRs, nhanTrangThaiRs } from './ra-soat'
-import { nhanCanhBaoGop, nhanLyDoBoQua, nhanThongBaoGop } from './nhan-gop'
+import { nhanCanhBaoGop, nhanCotGop, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from './nhan-gop'
 import { CHINH, chonCua, conThieu, datHetThem, datHetXoa, GOC, layHetTheo, locO, tabDau, themKhong, thieuTheoTab, tomTatGhi, type BanNap, type Chon,
   type DongThem, type DongXoa, type KetQuaNap, type KetQuaSo, type LocO, type OGop, type TabGop } from './chia-gop'
 
@@ -47,6 +47,9 @@ function datLai() {
   canhBaoGhi.value = []
 }
 watch(mo, v => { if (v) datLai() })
+
+// nhãn ứng viên bản gốc máy chủ dựng hiện theo ngôn ngữ (#1046 đợt 110); dữ liệu gốc giữ nguyên để đổi ngôn ngữ vẽ lại
+const ungVienHien = computed(() => (nap.value?.ung_vien ?? []).map(u => ({ ...u, nhan: nhanUngVienGoc(u.nhan) })))
 
 const guiBang = (ds: TepChon[], tienDo: (da: number, tong: number) => void) => props.nguon.nap(props.phien, props.bang, ds, tienDo)
 
@@ -155,7 +158,7 @@ const COT_BAN = computed<Cot<BanNap>[]>(() => [
 const cotO = computed<Cot<OGop>[]>(() => [
   { khoa: 'ma', nhan: chu('rsgb.cot_ma_ho_so') },
   { khoa: 'id', nhan: chu('rsgb.cot_id_dong') },
-  { khoa: 'cot', nhan: chu('rsgb.cot_cot') },
+  { khoa: 'cot', nhan: chu('rsgb.cot_cot'), giaTri: o => nhanCotGop(o.cot) },
   { khoa: 'loai', nhan: chu('rsgb.cot_loai'), giaTri: o => (o.loai === 'tu_gop' ? chu('rsgb.loai_tu_gop') : chu('rsgb.loai_xung_dot')) },
   ...(kq.value?.so_thang ? [] : [{ khoa: GOC, nhan: chu('rsgb.cot_ban_goc') }]),      // so thẳng hai bảng: bản gốc chính là bảng chính, không hiện hai lần
   { khoa: CHINH, nhan: chu('rsgb.cot_bang_chinh') },
@@ -165,7 +168,7 @@ const COT_THEM = computed<Cot<DongThem>[]>(() => [
   { khoa: 'nguoi', nhan: chu('rsgb.cot_them_o_bang') },
   { khoa: 'ma', nhan: chu('rsgb.cot_ma_ho_so') },
   { khoa: 'trang_thai', nhan: chu('rsgb.cot_trang_thai'), giaTri: t => nhanTrangThaiRs(t.trang_thai) },
-  { khoa: 'o', nhan: chu('rsgb.cot_noi_dung_dong'), lop: 'whitespace-normal', giaTri: t => t.o.map(([c, v]) => `${c}: ${v}`).join(' · ') },
+  { khoa: 'o', nhan: chu('rsgb.cot_noi_dung_dong'), lop: 'whitespace-normal', giaTri: t => t.o.map(([c, v]) => `${nhanCotGop(c)}: ${v}`).join(' · ') },
   { khoa: 'them', nhan: chu('rsgb.cot_them'), khongSap: true },
 ])
 const COT_XOA = computed<Cot<DongXoa>[]>(() => [
@@ -219,7 +222,7 @@ const CAO = 'max(var(--gtdd-khoang-220), calc(var(--gtdd-khoang-100-dvh) - var(-
                 <UBadge v-if="dong.da_gop" :label="chu('rsgb.da_gop', { luc: dong.da_gop })" color="warning" variant="subtle" size="sm" class="ml-2" />
               </template>
               <template #o-goc="{ dong, viTri }">
-                <USelect v-if="dong.can_goc" :model-value="gocChon[String(viTri)]" :items="nap.ung_vien" value-key="khoa" label-key="nhan"
+                <USelect v-if="dong.can_goc" :model-value="gocChon[String(viTri)]" :items="ungVienHien" value-key="khoa" label-key="nhan"
                          :placeholder="chu('rsgb.chon_ban_de_so')" size="xs" class="w-80" :disabled="soSanh.dang.value" :aria-label="chu('rsgb.aria_so_voi', { ten_tep: dong.ten_tep })"
                          @update:model-value="(v: string) => doiGoc(viTri, v)" />
                 <span v-else class="text-[var(--gtdd-chu-phu)]">{{ chu('rsgb.bang_luc_chia') }}</span>

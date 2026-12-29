@@ -127,9 +127,9 @@ def test_doc_ngay_o_chu_dan_duoc_moi_nam():
 def test_doc_ngay_j_nhan_nam_sinh():
     """Ô J nhận cả năm sinh yyyy (GCN chỉ ghi năm, 03/11/2026); ô D vẫn phải đủ ngày."""
     import pytest
-    assert ra_soat.doc_ngay('1974', nam=True) == '1974' and ra_soat.doc_ngay('02/11/1974', nam=True) == date(1974, 11, 2)
+    assert ra_soat.doc_ngay('1974', year_only=True) == '1974' and ra_soat.doc_ngay('02/11/1974', year_only=True) == date(1974, 11, 2)
     with pytest.raises(ValueError, match='năm sinh'):
-        ra_soat.doc_ngay('19', nam=True)
+        ra_soat.doc_ngay('19', year_only=True)
     assert ra_soat.gia_tri_widget('J', '1974') == '1974' and ra_soat.gia_tri_widget('J', date(1974, 11, 2)) == '02/11/1974'
     assert ra_soat.gia_tri_widget('J', 'abc') == 'abc' and ra_soat.gia_tri_widget('D', 'abc') == ''      # J giữ chữ gõ tự do (10/11/2026)
 

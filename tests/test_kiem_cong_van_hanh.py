@@ -79,6 +79,9 @@ def test_default_every_gate_needs_machine_owner_all_waiting_human_not_report_pas
     for code in ("1072", "1072-D2", "1074", "1075", "1078"):
         assert results[code]["trang_thai"] == "cho_nguoi", code
     assert results["1081"]["trang_thai"] == "hoan"
+    # Chốt 28/12/2026: gỡ Python không chờ 30 ngày, đủ gate là rút ngay.
+    assert "không chờ 30 ngày" in results["1081"]["chi_tiet"]
+    assert "sau 30 ngày Rust ổn" not in results["1081"]["chi_tiet"]
 
 
 def test_bm3_action_pin_tag_and_npm_ci_report_not_yet_pass(tmp_path):
@@ -278,6 +281,19 @@ def test_1074_1075_only_pass_when_declared_full(tmp_path):
     assert results["1074"]["trang_thai"] == "dat" and results["1075"]["trang_thai"] == "dat"
     missing = _by_code(K.check_gates(root, {}, {"may_that": {"cn6": True}}, TODAY))["1075"]
     assert missing["trang_thai"] == "cho_nguoi" and "MicroStation" in missing["viec_tay"]
+
+
+def test_1074_gd5_detail_partial_and_contradiction(tmp_path):
+    root = _fake_root(tmp_path)
+    full = {key: True for key, _ in K.GD5_TASKS}
+    assert _by_code(K.check_gates(root, {}, {"gd5": full}, TODAY))["1074"]["trang_thai"] == "dat"
+    partial = _by_code(K.check_gates(root, {}, {"gd5": {"c2_anh_trang_that": True}}, TODAY))["1074"]
+    assert partial["trang_thai"] == "cho_nguoi" and "1/7" in partial["chi_tiet"]
+    assert "QR" in partial["viec_tay"] and "ARM" in partial["viec_tay"]
+    clash = {"gd5_hoan_tat": True, "gd5": {"c2_anh_trang_that": True}}
+    assert _by_code(K.check_gates(root, {}, clash, TODAY))["1074"]["trang_thai"] == "loi"
+    for bad in ({"gd5": True}, {"gd5": {"c2_sai_ten": True}}, {"gd5": {"c2_anh_trang_that": "yes"}}):
+        assert _by_code(K.check_gates(root, {}, bad, TODAY))["1074"]["trang_thai"] == "loi"
 
 
 def test_1078_timer_on_early_is_error_off_right_approval_waiting_approve(tmp_path):

@@ -37,6 +37,7 @@ import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import LogView from '../chung/LogView.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
 import OTruong from '../chung/OTruong.vue'
+import { nhanCanhBaoBuoc1, nhanLoiBuoc1 } from './nhan-may-tho'
 import { useNhatKyViec } from './nhat-ky-viec'
 import { chonDanhSach, dotGoiY, loiTdpMoi, NONE } from '../chay_buoc/trang-thai'
 import { gioMay } from '../ra_soat_ocr/bao-cao-tt'
@@ -229,7 +230,7 @@ const lyDoKhoa = computed(() => {
   if (phanLoai.value && !ts.value.moi) return excel.value.length ? chu('b1tt.chon_file_moi') : chu('b1tt.tai_len_truoc')
   if (taiLen.dang.value) return chu('b1tt.khoa_dang_tai')
   if (dangChay.value) return chu('b1tt.khoa_dang_chay')
-  return kiem.value?.loi ?? ''
+  return nhanLoiBuoc1(kiem.value?.loi)
 })
 const xep = useHanhDong(async () => {
   const daThay = kiem.value?.ghi_de ? dot.value : ''
@@ -303,10 +304,11 @@ const ttBuoc1 = computed(() => (dangChay.value ? { mau: 'orange', bieu_tuong: 't
   : danhSach.value?.co ? { mau: 'green', bieu_tuong: 'check_circle', chu: chu('b1tt.tt_da_co') }
     : { mau: 'gray', bieu_tuong: 'radio_button_unchecked', chu: chu('b1tt.tt_chua') }))
 // cảnh báo máy chủ dựng + câu 409 ghi đè + nhắc chọn tổ: MỘT hộp vàng, mỗi câu một dòng (trước: mỗi câu một hộp chồng nhau)
-const canhBao = computed(() => [...(nhieuTdp.value && !danhSach.value && !tdpMoi.value ? [chu('b1tt.chua_chon_tdp')] : []), ...(kiem.value?.canh_bao ?? []),
-  ...(canhBaoChay.value ? [canhBaoChay.value] : [])])
+const canhBao = computed(() => [...(nhieuTdp.value && !danhSach.value && !tdpMoi.value ? [chu('b1tt.chua_chon_tdp')] : []),
+  ...(kiem.value?.canh_bao ?? []).map(nhanCanhBaoBuoc1),
+  ...(canhBaoChay.value ? [nhanCanhBaoBuoc1(canhBaoChay.value)] : [])])
 // lỗi đã hiện ở hộp đỏ / câu đã có trong hộp vàng thì không nhắc lại cạnh nút ▶ Chạy
-const lyDoCanhNut = computed(() => (lyDoKhoa.value && lyDoKhoa.value !== kiem.value?.loi && !canhBao.value.includes(lyDoKhoa.value)
+const lyDoCanhNut = computed(() => (lyDoKhoa.value && lyDoKhoa.value !== nhanLoiBuoc1(kiem.value?.loi) && !canhBao.value.includes(lyDoKhoa.value)
   ? lyDoKhoa.value : ''))
 // khung kéo thả Tải Excel TDP lên: mở bằng nút ở hàng File đầu vào; mở sẵn khi máy chủ chưa có file nào
 const moTaiLen = ref(false)
@@ -414,7 +416,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
       </div>
 
       <!-- 3. thông báo gom một chỗ: lỗi đỏ, cảnh báo vàng mỗi câu một dòng -->
-      <UAlert v-if="kiem?.loi" color="error" variant="subtle" :description="kiem.loi" />
+      <UAlert v-if="kiem?.loi" color="error" variant="subtle" :description="nhanLoiBuoc1(kiem.loi)" />
       <UAlert v-if="canhBao.length" color="warning" variant="subtle" :icon="bieuTuong('warning')">
         <template #description>
           <ul class="flex flex-col gap-1">

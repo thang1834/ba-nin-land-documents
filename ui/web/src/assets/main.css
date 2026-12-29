@@ -820,6 +820,7 @@
   --gtdd-do-mo-45: .45;
   --gtdd-do-mo-50: .5;
   --gtdd-do-mo-60: 0.6;
+  --gtdd-do-mo-70: .7;
   --gtdd-do-mo-75: .75;
   /* Độ dày viền/outline (#1049 đợt 22): bổ sung 1.5px vào thang
      --gtdd-khoang-* cho border / border-* / border-width/outline/
@@ -1045,6 +1046,15 @@
   --gtdd-ti-le-anh: 3 / 4;
   --gtdd-ti-le-ky: 3 / 1;
   --gtdd-net-bieu-tuong: 2;
+  /* Chỉ in CCCD (#1767): tỉ lệ tờ A4 + thẻ CCCD và bề rộng xem trước của chúng (tờ vừa chiều cao
+     màn hình trừ phần đầu trang, thẻ đúng cỡ thật nhưng không quá 80% tờ) — một giá trị hai chế độ. */
+  --gtdd-ti-le-a4: 210 / 297;
+  --gtdd-ti-le-the-cccd: 85.6 / 54;
+  --gtdd-khoang-16-rem: 16rem;
+  --gtdd-khoang-85-6-mm: 85.6mm;
+  --gtdd-khoang-80-phan-tram: 80%;
+  --gtdd-to-cccd-rong: min(var(--gtdd-khoang-100-phan-tram), calc((var(--gtdd-khoang-100-vh) - var(--gtdd-khoang-16-rem)) * 210 / 297));
+  --gtdd-the-cccd-rong: min(var(--gtdd-khoang-85-6-mm), var(--gtdd-khoang-80-phan-tram));
   /* Phần lưới fr + chiều cao dòng không đơn vị (#1049 đợt 33): toàn bộ
      fr còn lại (CSS, arbitrary Tailwind, chuỗi lưới động FormDong) sang
      thang --gtdd-phan-* và line-height không đơn vị sang thang

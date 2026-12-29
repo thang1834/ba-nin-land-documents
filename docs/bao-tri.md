@@ -57,7 +57,7 @@ Mỗi khi sửa code làm thay đổi hành vi, giao diện, tham số, cấu tr
 
 ### 3b. Kiểm tự động (CI)
 
-Kho public từ 20/12/2026; Walter chốt giảm tải tối đa máy chính: gần như toàn bộ CI chạy máy GitHub-hosted, máy chạy riêng `may-chinh` chỉ còn job Excel COM thật của Kiểm tổng. 12 workflow trong `.github/workflows/`:
+Kho public từ 20/12/2026; Walter chốt giảm tải tối đa máy chính: gần như toàn bộ CI chạy máy GitHub-hosted, máy chạy riêng `may-chinh` chỉ còn job Excel COM thật của Kiểm tổng. 13 workflow trong `.github/workflows/`:
 
 | Workflow | Khi chạy | Việc |
 |---|---|---|
@@ -67,6 +67,7 @@ Kho public từ 20/12/2026; Walter chốt giảm tải tối đa máy chính: g�
 | `arm64.yml` — Bộ Oracle ARM64 | push `rust/**` vào `main` + bấm tay | dựng bộ Oracle trên `ubuntu-24.04-arm`, artifact cho deploy |
 | `codeql.yml` — CodeQL tuần | lịch tuần + bấm tay | 5 ngôn ngữ, không chạy mỗi PR; chạy thêm trước deploy; cấu hình `.github/codeql/codeql-config.yml` loại test/fixture (#1347 triage 71 alert 28/12/2026), mã production quét đủ; alert còn lại triage từng cái: sửa thật hoặc dismiss false positive kèm lý do tại chỗ, không suppress hàng loạt |
 | `quet-bao-mat.yml` — Quét bảo mật | lịch tuần + bấm tay | quét phụ thuộc/bảo mật định kỳ (mục 3c) |
+| `deslop.yml` — deslop-please tuần | lịch tuần + bấm tay | linter kiến trúc deslop-please (#1672, Walter chốt 28/12/2026: weekly không chặn PR); baseline `ci/deslop/` giữ nợ hiện tại, lỗi mới ngoài baseline làm lượt tuần đỏ |
 | `dung-dist.yml` — Dựng dist | push `main` đổi `ui/web/` + bấm tay | dựng `ui/web/dist` trên `ubuntu-latest` (Node 24.16.0 / npm 11.17.0), giữ artifact `banin-dist-<mã cây ui/web/>` 90 ngày (#1676) |
 | `tu-mo-pr.yml` — Tự mở PR | push branch `claude/*` | mở PR tự động (body mỏng, phải dán body đầy đủ trong vài phút) |
 | `gan-nhan-pr.yml` — Tự động hoá PR | sự kiện PR | nhãn, assignee, milestone, Project theo quy ước |

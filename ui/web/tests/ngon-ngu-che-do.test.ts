@@ -10,23 +10,33 @@ import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
-import { nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
+import { nhanLoiFile, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
-import { nhanTrangThaiHoSo } from '../src/components/chup/chup'
+import { nhanCanhBaoAnhThe, nhanTrangThaiHoSo } from '../src/components/chup/chup'
+import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
-import { nhanCauChuaMayTho, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
+import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
+import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
+import { mucNguonGoc, mucThoiHan } from '../src/components/nhap_don/nhan-thoi-han-nguon-goc'
+import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
+import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
+import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
+import { nhanNhomThon, nhanTabSo } from '../src/components/so_theo_doi/nguon'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
-import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanLyDoBoQua, nhanThongBaoGop } from '../src/components/ra_soat_ocr/nhan-gop'
+import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanCotGop, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
 import { nhanChiTietLs, nhanLyDoHoanTac, nhanTenHoanTac, nhanTenViecLs } from '../src/components/tiep_nhan/nhan-lich-su-ho-so'
-import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
+import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCauXungDotTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from '../src/components/chung/nhan-the-thua'
 import { nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai } from '../src/components/tien_do/bao-cao-ngay'
 import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
+import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
+import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanGiaTriONhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
+import { nhanGiaTriO, tenO } from '../src/components/lich_su/lich-su'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -815,6 +825,33 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanCauChia('câu mới')).toBe('câu mới')
   })
 
+  it('nhãn ứng viên bản gốc hộp Gộp bảng theo ngôn ngữ (#1046 đợt 110)', () => {
+    const uv = ['Bảng chính hiện tại (so thẳng hai bảng)', 'Bảng lúc chia 16/11/2026 12:00',
+      'Bản sao lưu 16/11/2026 12:00:30', 'nhãn mới']
+    expect(uv.map(nhanUngVienGoc)).toEqual(uv)
+    expect(nhanUngVienGoc('')).toBe('')
+    expect(nhanUngVienGoc(null)).toBe('')
+    expect(nhanUngVienGoc(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(uv.map(nhanUngVienGoc)).toEqual(['Current main table (compare the two tables directly)',
+      'Table at split time 16/11/2026 12:00', 'Backup copy 16/11/2026 12:00:30', 'nhãn mới'])
+  })
+
+  it('nhãn cột ô đổi/dòng thêm hộp Gộp bảng theo ngôn ngữ (#1046 đợt 120)', () => {
+    const cot = ['Trạng thái rà soát', 'Ghi chú người kiểm', 'C · Số phát hành GCN', 'H · Họ và tên',
+      'AA · Diện tích 1', 'Thời hạn trên GCN (ghi chú, không vào báo cáo)', 'ZZ · Cột mới', 'nhãn mới']
+    expect(cot.map(nhanCotGop)).toEqual(cot)
+    expect(nhanCotGop('')).toBe('')
+    expect(nhanCotGop(null)).toBe('')
+    expect(nhanCotGop(undefined)).toBe('')
+    datNgonNgu('en')
+    expect(cot.map(nhanCotGop)).toEqual(['Review status', 'Checker note', 'C · Certificate serial number',
+      'H · Full name', 'AA · Area 1', 'Term on certificate (note, not in report)', 'ZZ · Cột mới', 'nhãn mới'])
+    // tên cột trong cảnh báo ghi dạng đầy đủ 'C · …' cũng dịch, giữ chữ cột
+    expect(nhanCanhBaoGop('Không sửa AB 1#1 · C · Số phát hành GCN: dòng vừa bị xóa khỏi bảng.'))
+      .toBe('Not editing AB 1#1 · C · Certificate serial number: the row was just deleted from the table.')
+  })
+
   it('lỗi/chú thích thêm xã + lỗi/cảnh báo/ghi chú kiểm thôn theo ngôn ngữ (#1046 đợt 85)', () => {
     const loiTdb = ['Chọn tỉnh / thành phố trong danh sách — tỉnh mới thêm ở mục Tỉnh / thành phố.',
       'Tên tỉnh / phường chỉ gồm chữ, số, dấu cách và . , - ( )',
@@ -1031,6 +1068,504 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       'a ZIP inside a ZIP is not opened — extract it and upload again', 'not a PDF / image', 'larger than 60 MB',
       'invalid path', 'the ZIP total extracted size exceeds the limit'])
     expect(nhanLyDoBoQuaZip('lý do mới')).toBe('lý do mới')
+  })
+
+  it('cảnh báo Bước 1 máy chủ dựng theo ngôn ngữ (#1046 đợt 94)', () => {
+    datNgonNgu('vi')
+    const cau = ['Phân loại xong tự chạy Bước 2: thêm thửa mới vào sổ theo dõi — dữ liệu nhập tay trong sổ giữ nguyên',
+      'Danh sách phân loại đã có kết quả Bước 1 — sẽ bị ghi đè',
+      'Danh sách phân loại đã có kết quả Bước 1 — sẽ bị ghi đè (người khác vừa chạy Bước 1) — chưa chạy; kiểm lại rồi bấm lần nữa nếu vẫn muốn ghi đè.',
+      'Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp',
+      'Chưa chọn Tổng hợp thửa đã xử lý: KHÔNG lọc thửa đã xử lý',
+      'Tên File TDP mới ("Bích Động") khác tổ dân phố của danh sách phân loại đang có ("Mỏ Thổ") — kiểm lại đúng file trước khi chạy',
+      'Thôn chưa khai tờ bản đồ (không có file): Mỏ Thổ, Bích Động',
+      'Đã có file tách theo thôn (chỉ thửa cần quy chủ) — chạy lại ghi đè file của từng thôn',
+      'Đã có file tách theo thôn cũ — chạy lại ghi đè file của từng thôn cũ']
+    expect(cau.map(nhanCanhBaoBuoc1)).toEqual(cau)
+    expect(nhanCanhBaoBuoc1('cảnh báo mới')).toBe('cảnh báo mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanCanhBaoBuoc1)).toEqual([
+      'After classification, Step 2 runs automatically: new parcels are added to the tracking log — hand-entered data in the log is kept',
+      'The classification list already has Step 1 results — they will be overwritten',
+      'The classification list already has Step 1 results — they will be overwritten (someone else just ran Step 1) — not run yet; check again and click once more if you still want to overwrite.',
+      'No old TDP file chosen to merge: only one file is used, the merge step is skipped',
+      'No processed-parcel summary chosen: processed parcels are NOT filtered out',
+      'The new TDP file name ("Bích Động") differs from the residential group of the existing classification list ("Mỏ Thổ") — check it is the right file before running',
+      'Village with no map sheets declared (no file): Mỏ Thổ, Bích Động',
+      'Split files by village already exist (parcels needing owner assignment only) — rerunning overwrites each village file',
+      'Split files by former village already exist — rerunning overwrites each former village file'])
+    expect(nhanCanhBaoBuoc1('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dựng theo ngôn ngữ (#1046 đợt 118)', () => {
+    datNgonNgu('vi')
+    const cau = ['Chế độ phải là một trong phan_loai, tach_thon, tach_thon_cu.', 'Thiếu mã phiên.',
+      'Mã phiên trống — gõ mã, ví dụ phien_2026-10-29',
+      'Mã phiên "29/10" không dùng được: mã là tên một thư mục trong dot/ của địa bàn — không được là "." / "..", không có ký tự / \\ : * ? " < > |, không kết thúc bằng dấu chấm. Dùng chữ, số, gạch dưới, gạch ngang (ngày gõ 29-10 thay cho 29/10), ví dụ phien_2026-10-29',
+      'Tên sheet đã xử lý không được bắt đầu bằng dấu "-" (dòng lệnh hiểu nhầm thành tham số) — bỏ dấu "-" ở đầu.',
+      'Lọc theo chủ phải là tat_ca, co_chu hoặc can_quy_chu.', 'Lọc theo chủ chỉ dùng khi tách theo thôn.',
+      'Chọn một trong hai: danh sách đã làm của địa bàn hoặc một file Tổng hợp thửa đã xử lý.', 'Chọn File TDP mới.',
+      'Đường dẫn file không hợp lệ: ../TDP.xlsx',
+      'Máy chủ chưa có file dau_vao/excel/TDP Mỏ Thổ.xlsx của địa bàn — đưa file lên trước.',
+      'Tên đơn vị "-Mỏ Thổ" không được bắt đầu bằng dấu "-" (dòng lệnh hiểu nhầm thành tham số) — bỏ dấu "-" ở đầu',
+      'Địa bàn chưa có danh sách đã làm trên máy chủ — chọn một file, hoặc nhờ quản trị viên đưa danh sách đã làm của địa bàn lên.',
+      'Địa bàn chưa có danh sách phân loại trên máy chủ — chạy Bước 1 chế độ Phân loại trước.',
+      'Máy chủ không có danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.',
+      'Không đọc được danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.']
+    expect(cau.map(nhanLoiBuoc1)).toEqual(cau)
+    expect(nhanLoiBuoc1('lỗi mới')).toBe('lỗi mới')
+    expect(nhanLoiBuoc1('')).toBe('')
+    datNgonNgu('en')
+    expect(cau.map(nhanLoiBuoc1)).toEqual([
+      'The mode must be one of phan_loai, tach_thon, tach_thon_cu.', 'Session code is missing.',
+      'Session code is empty — type a code, e.g. phien_2026-10-29',
+      'Session code "29/10" cannot be used: the code is a folder name in the locality dot/ — it must not be "." / "..", contain the characters / \\ : * ? " < > |, or end with a dot. Use letters, digits, underscores and hyphens (write a date as 29-10, not 29/10), e.g. phien_2026-10-29',
+      'Processed sheet name must not start with "-" (the command line would read it as an option) — remove the leading "-".',
+      'Owner filter must be tat_ca, co_chu or can_quy_chu.', 'Owner filter is only used when splitting by village.',
+      'Choose one of the two: the locality done list or a processed-parcel summary file.', 'Choose the new TDP file.',
+      'Invalid file path: ../TDP.xlsx',
+      'The server does not have file dau_vao/excel/TDP Mỏ Thổ.xlsx for this locality yet — upload the file first.',
+      'Unit name "-Mỏ Thổ" must not start with "-" (the command line would read it as an option) — remove the leading "-"',
+      'This locality has no done list on the server yet — choose a file, or ask an administrator to upload the locality done list.',
+      'This locality has no classification list on the server yet — run Step 1 in Classify mode first.',
+      'The server does not have the classification list that just ran — Step 1 figures on Progress and Map are unchanged.',
+      'Could not read the classification list that just ran — Step 1 figures on Progress and Map are unchanged.'])
+    expect(nhanLoiBuoc1('lỗi mới')).toBe('lỗi mới')
+  })
+
+  it('cột Tờ tóm tắt + dòng lỗi file .dgn Bộ bản đồ máy chủ dựng theo ngôn ngữ (#1046 đợt 121)', () => {
+    datNgonNgu('vi')
+    expect(nhanToFile('12 tờ: 1, 2, 3, 4, 5, 6 …')).toBe('12 tờ: 1, 2, 3, 4, 5, 6 …')
+    expect(nhanToFile('1, 2, 3')).toBe('1, 2, 3')
+    expect(nhanToFile('')).toBe('')
+    expect(nhanLoiFile('tờ 85: không đọc được khung tờ; tờ 86: thiếu lớp thửa'))
+      .toBe('tờ 85: không đọc được khung tờ; tờ 86: thiếu lớp thửa')
+    expect(nhanLoiFile('lỗi lạ')).toBe('lỗi lạ')
+    expect(nhanLoiFile('')).toBe('')
+    datNgonNgu('en')
+    expect(nhanToFile('12 tờ: 1, 2, 3, 4, 5, 6 …')).toBe('12 sheets: 1, 2, 3, 4, 5, 6 …')
+    expect(nhanToFile('1, 2, 3')).toBe('1, 2, 3')
+    expect(nhanLoiFile('tờ 85: không đọc được khung tờ; tờ 86: thiếu lớp thửa'))
+      .toBe('sheet 85: không đọc được khung tờ; sheet 86: thiếu lớp thửa')
+    expect(nhanLoiFile('lỗi lạ')).toBe('lỗi lạ')
+  })
+
+  it('cảnh báo đơn Nhập đơn máy chủ dựng theo ngôn ngữ (#1046 đợt 97)', () => {
+    datNgonNgu('vi')
+    const cau = ['Chưa có chữ ký từ điện thoại — "<Mã> - GCN.pdf" là đơn chưa ký (in ra ký tay, hoặc ký trên điện thoại rồi lưu).',
+      'Chưa có ảnh CCCD — hồ sơ lưu không có "HS1 - GT.pdf", dòng báo cáo thiếu ngày sinh / giới tính (Bước 5 xếp Chưa đạt chuẩn): chụp bằng điện thoại hoặc chọn file ảnh / PDF thẻ ở trên, hoặc lưu rồi bổ sung sau.',
+      'Mới có một mặt thẻ CCCD — nên nạp đủ hai mặt.',
+      'Đơn điện thoại gửi: Lưu thay đổi dựng lại "HS1 - GCN.pdf" từ mẫu (thay bản điện thoại gửi); sau đó điện thoại sửa rồi gửi lại đơn này sẽ bị từ chối, không đè bản sửa ở đây.',
+      'Đơn đã chuyển vào OCR: Lưu thay đổi gỡ kết quả OCR cũ của đơn khỏi phiên (dòng rà soát Loại bỏ) và đưa đơn về Đã lưu — bấm Chuyển vào OCR để OCR lại.',
+      'CCCD: giữ "HS1 - GT.pdf" điện thoại gửi (không có ảnh hai mặt thẻ để nạp vào form); chọn ảnh thẻ mới thì thay.',
+      'CCCD: hai mặt thẻ lấy từ "HS1 - GT.pdf" điện thoại gửi; Lưu thay đổi dựng lại trang CCCD theo mẫu đơn (chọn ảnh thẻ mới thì thay).',
+      'Giấy tờ nộp kèm: trang chỉ có ba dòng — chưa đưa vào form: "Sổ hộ khẩu".',
+      'Mã có hậu tố "(2)" (đơn thứ 2 cùng thửa đầu) — trang chưa giữ được hậu tố này nên Lưu thay đổi sẽ bị từ chối vì trùng mã đơn đầu; sửa đơn này trên điện thoại.']
+    expect(cau.map(nhanCanhBaoDon)).toEqual(cau)
+    expect(nhanCanhBaoDon('cảnh báo mới')).toBe('cảnh báo mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanCanhBaoDon)).toEqual([
+      'No signature from the phone yet — "<Mã> - GCN.pdf" is an unsigned application (print it to sign by hand, or sign on the phone and save).',
+      'No ID card photo yet — the saved record has no "HS1 - GT.pdf", and the report row lacks date of birth / gender (Step 5 marks it Not up to standard): take a photo with the phone or choose an ID card image / PDF file above, or save and add it later.',
+      'Only one side of the ID card so far — add both sides.',
+      'Phone-submitted application: Save changes rebuilds "HS1 - GCN.pdf" from the template (replacing the phone submission); after that, editing and resubmitting this application from the phone will be refused and will not overwrite the edit here.',
+      'Application already moved into OCR: Save changes removes its old OCR result from the session (the review row is Removed) and returns it to Saved — click Move into OCR to OCR it again.',
+      'ID card: keeping the phone-submitted "HS1 - GT.pdf" (no two-sided card photos to load into the form); choosing new card photos replaces it.',
+      'ID card: both card sides come from the phone-submitted "HS1 - GT.pdf"; Save changes rebuilds the ID card page from the application template (choosing new card photos replaces it).',
+      'Attached documents: the page has only three rows — not loaded into the form: "Sổ hộ khẩu".',
+      'Code with suffix "(2)" (application number 2 for the same first parcel) — the page cannot keep this suffix yet, so Save changes will be refused for clashing with the first application code; edit this application on the phone.'])
+    expect(nhanCanhBaoDon('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('cảnh báo đọc phiếu kê thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 95)', () => {
+    datNgonNgu('vi')
+    const cau = ['Đọc bằng RapidOCR; các ô không chắc chưa nhờ được model OCR (chưa cấu hình hoặc không trả lời) — soát kỹ các ô tô vàng với phiếu.',
+      'Không thấy dòng nào có Tờ / Thửa — chụp lại thẳng, rõ, đủ cả bảng (cả dòng tiêu đề cột).']
+    expect(cau.map(nhanCanhBaoPhieu)).toEqual(cau)
+    expect(nhanCanhBaoPhieu('cảnh báo mới')).toBe('cảnh báo mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanCanhBaoPhieu)).toEqual([
+      'Read with RapidOCR; uncertain cells could not be sent to the OCR model (not configured or not responding) — check the yellow cells carefully against the sheet.',
+      'No row with sheet / parcel found — retake the photo straight, clear, showing the whole table (including the column header row).'])
+    expect(nhanCanhBaoPhieu('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('câu 409 xung đột lưu thẻ thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 96)', () => {
+    datNgonNgu('vi')
+    const cau = ['Không lưu "Tên chủ": người khác vừa sửa — giờ là "Nguyễn Văn A". Ô đã nạp lại giá trị mới, sửa lại nếu cần.',
+      'Không lưu "Trạng thái đơn": người khác vừa sửa — giờ là "đã thu đơn"; Không lưu "Ghi chú đơn": người khác vừa sửa — giờ là "hẹn; mai". Ô đã nạp lại giá trị mới, sửa lại nếu cần.']
+    expect(cau.map(nhanCauXungDotTheThua)).toEqual(cau)
+    expect(nhanCauXungDotTheThua('lỗi mới')).toBe('lỗi mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanCauXungDotTheThua)).toEqual([
+      'Not saved "Owner name": someone else just edited it — now "Nguyễn Văn A". The field was reloaded with the new value; edit again if needed.',
+      'Not saved "Application status": someone else just edited it — now "đã thu đơn"; Not saved "Application note": someone else just edited it — now "hẹn; mai". The field was reloaded with the new value; edit again if needed.'])
+    expect(nhanCauXungDotTheThua('lỗi mới')).toBe('lỗi mới')
+  })
+
+  it('cảnh báo/lỗi tờ bản đồ máy chủ dựng theo ngôn ngữ (#1046 đợt 98)', () => {
+    datNgonNgu('vi')
+    const cb = 'Tờ 236 đã đánh lại số thửa sau sáp nhập — số thửa trên bản vẽ Đan Hội cũ (tờ 60) có thể khác Bước 1: kiểm số thửa trước khi quy chủ.'
+    const loi = 'Tờ 60 (Đan Hội-Ở): không đọc được file tờ'
+    expect(nhanCanhBaoTo(cb)).toBe(cb)
+    expect(nhanLoiTo(loi)).toBe(loi)
+    expect(nhanCanhBaoTo('cảnh báo mới')).toBe('cảnh báo mới')
+    expect(nhanLoiTo('lỗi mới')).toBe('lỗi mới')
+    datNgonNgu('en')
+    expect(nhanCanhBaoTo(cb)).toBe('Sheet 236 had its parcel numbers reassigned after the merger — parcel numbers on the old Đan Hội drawing (sheet 60) may differ from Step 1: check parcel numbers before assigning owners.')
+    expect(nhanLoiTo(loi)).toBe('Sheet 60 (Đan Hội-Ở): không đọc được file tờ')
+    expect(nhanCanhBaoTo('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('nhãn tờ bản đồ + nhãn tab sổ theo dõi máy chủ dựng theo ngôn ngữ (#1046 đợt 111)', () => {
+    datNgonNgu('vi')
+    for (const n of ['81', '81 (cả 2 bộ)', '82 (chỉ Vũ Xá)', '236 · Đan Hội 60', '81 (cả 2 bộ) · 12 thửa Mỏ Thổ', '236 · Đan Hội 60 · 3 thửa Mỏ Thổ'])
+      expect(nhanNhanTo(n)).toBe(n)
+    expect(nhanTabSo('Thửa phân loại')).toBe('Thửa phân loại')
+    expect(nhanTabSo('Hồ sơ OCR')).toBe('Hồ sơ OCR')
+    expect(nhanTabSo('Tab lạ')).toBe('Tab lạ')
+    datNgonNgu('en')
+    expect(nhanNhanTo('81')).toBe('81')
+    expect(nhanNhanTo('81 (cả 2 bộ)')).toBe('81 (all 2 sets)')
+    expect(nhanNhanTo('82 (chỉ Vũ Xá)')).toBe('82 (only Vũ Xá)')
+    expect(nhanNhanTo('236 · Đan Hội 60')).toBe('236 · Đan Hội 60')
+    expect(nhanNhanTo('81 (cả 2 bộ) · 12 thửa Mỏ Thổ')).toBe('81 (all 2 sets) · 12 parcels Mỏ Thổ')
+    expect(nhanNhanTo('236 · Đan Hội 60 · 3 thửa Mỏ Thổ')).toBe('236 · Đan Hội 60 · 3 parcels Mỏ Thổ')
+    expect(nhanNhanTo('')).toBe('')
+    expect(nhanTabSo('Thửa phân loại')).not.toBe('Thửa phân loại')
+    expect(nhanTabSo('Hồ sơ OCR')).not.toBe('Hồ sơ OCR')
+    expect(nhanTabSo('Tab lạ')).toBe('Tab lạ')
+  })
+
+  it('tên nhóm chưa gán thôn sổ theo dõi máy chủ dựng theo ngôn ngữ (#1046 đợt 115)', () => {
+    const nhom = ['Chưa gán thôn', 'Chưa gán TDP', 'Chưa gán thôn / TDP', 'Chưa gán thôn cũ']
+    datNgonNgu('vi')
+    expect(nhom.map(nhanNhomThon)).toEqual(nhom)
+    expect(nhanNhomThon('Mỏ Thổ')).toBe('Mỏ Thổ')
+    datNgonNgu('en')
+    expect(nhom.map(nhanNhomThon)).toEqual(['No village assigned', 'No residential group assigned',
+      'No village / residential group assigned', 'No old village assigned'])
+    expect(nhanNhomThon('Mỏ Thổ')).toBe('Mỏ Thổ')
+    expect(nhanNhomThon('Nhóm lạ')).toBe('Nhóm lạ')
+  })
+
+  it('nhãn gợi ý Thời hạn / Nguồn gốc mặc định Nhập đơn theo ngôn ngữ, giá trị giữ nguyên (#1046 đợt 116)', () => {
+    const th = ['Lâu dài', '50 năm', '-/-']
+    const ng = ['Công nhận QSDĐ như giao đất không thu tiền sử dụng đất', 'Nhà nước giao đất để quản lý',
+      'Nhận thừa kế đất được Công nhận QSDĐ như giao đất có thu tiền sử dụng đất', '-/-']
+    datNgonNgu('vi')
+    expect(mucThoiHan(th)).toEqual(th.map(v => ({ value: v, label: v })))
+    expect(mucNguonGoc(ng)).toEqual(ng.map(v => ({ value: v, label: v })))
+    datNgonNgu('en')
+    expect(mucThoiHan(th)).toEqual([{ value: 'Lâu dài', label: 'Long-term' }, { value: '50 năm', label: '50 years' },
+      { value: '-/-', label: '-/-' }])
+    expect(mucNguonGoc(ng).map(m => m.value)).toEqual(ng)
+    expect(mucNguonGoc(ng).map(m => m.label)).toEqual([
+      'Land use rights recognised as allocated without land use fees', 'State allocation for management',
+      'Inherited land with land use rights recognised as allocated with land use fees', '-/-'])
+    expect(mucThoiHan(['Gợi ý lạ'])).toEqual([{ value: 'Gợi ý lạ', label: 'Gợi ý lạ' }])
+    expect(mucNguonGoc([])).toEqual([])
+  })
+
+  it('nhãn phụ/nhãn chính tìm toàn cục + kiểm trùng máy chủ dựng theo ngôn ngữ (#1046 đợt 99)', () => {
+    datNgonNgu('vi')
+    const phu = ['28/12/2026 · Mỏ Thổ · Đang chụp', 'CI 540241 · Mỏ Thổ · 28/12/2026 · Đã chuyển OCR',
+      'CS 300012 · Phiên Mỏ Thổ · Đã kiểm', 'Nguyễn Văn A · Thửa phân loại', 'Nguyễn Văn A · dòng 12']
+    expect(phu.map(nhanPhuTim)).toEqual(phu)
+    expect(nhanNhanTim('so_theo_doi', 'Tờ 12 thửa 45')).toBe('Tờ 12 thửa 45')
+    expect(nhanPhuTim('Nguyễn Văn A · nhãn mới')).toBe('Nguyễn Văn A · nhãn mới')
+    datNgonNgu('en')
+    expect(phu.map(nhanPhuTim)).toEqual(['28/12/2026 · Mỏ Thổ · Photographing', 'CI 540241 · Mỏ Thổ · 28/12/2026 · Moved to OCR',
+      'CS 300012 · Phiên Mỏ Thổ · Checked', 'Nguyễn Văn A · Classified parcels', 'Nguyễn Văn A · row 12'])
+    expect(nhanNhanTim('so_theo_doi', 'Tờ 12 thửa 45')).toBe('Sheet 12 parcel 45')
+    expect(nhanNhanTim('nhap_don', 'Tờ 12 thửa 45')).toBe('Tờ 12 thửa 45')
+    expect(nhanPhuTim('Nguyễn Văn A · nhãn mới')).toBe('Nguyễn Văn A · nhãn mới')
+  })
+
+  it('cảnh báo ảnh thẻ CCCD máy chủ dựng theo ngôn ngữ (#1046 đợt 101)', () => {
+    datNgonNgu('vi')
+    const cb = ['ảnh mờ', 'lóa đèn trên thẻ', 'thẻ nhỏ quá, đưa máy lại gần', 'thẻ chạm mép ảnh, chụp lùi ra', 'ảnh tối',
+      'Ảnh đã lưu của đơn không mở được — chọn lại ảnh.']
+    expect(cb.map(nhanCanhBaoAnhThe)).toEqual(cb)
+    expect(nhanCanhBaoAnhThe('cảnh báo mới')).toBe('cảnh báo mới')
+    datNgonNgu('en')
+    expect(cb.map(nhanCanhBaoAnhThe)).toEqual(['blurry photo', 'glare on the card',
+      'card too small — move the phone closer', 'card touches the photo edge — step back', 'dark photo',
+      'The saved photo for this form could not be opened — choose the photo again.'])
+    expect(nhanCanhBaoAnhThe('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('nhãn hành động Nhật ký quản trị máy chủ dựng theo ngôn ngữ (#1046 đợt 104)', () => {
+    const ma = ['dang_nhap', 'dang_xuat', 'dang_nhap_hong', 'tai_ve', 'nhan', 'them', 'sua', 'xoa', 'nhap', 'cap_nhat',
+      'khoi_phuc', 'day_len', 'tai_len', 'tai_zip', 'xuat_excel', 'cap_quyen', 'bo_quyen', 'thu_hoi', 'tao_ma_ghep',
+      'cap_khoa_tho', 'tho_ocr', 'tho_tep', 'tho_buoc_1', 'tho_ban_do', 'giu_nguyen', 'luu_ho_so', 'go_ocr', 'ky_bu',
+      'bo_sung_cccd', 'chu_ky_cho', 'huy', 'chuyen', 'cat', 'dua_lai', 'chia', 'gop', 'xong', 'loi', 'danh_dau',
+      'bo_danh_dau', 'them_trang', 'xoa_trang', 'xoay_trang', 'sua_trang', 'doi_nhom', 'nan_trang', 'sua_ma',
+      'doi_thon', 'hoan_tat', 'mo_lai', 'chep_gt', 'tu_do_gt', 'goi_y_ma', 'don_anh', 'hoan_tac', 'them_bo',
+      'sua_bo', 'bo_chinh', 'sua_thang', 'bo_bo', 'xoa_to_khong_ro', 'gui_anh', 'xoa_anh', 'ghi_ket_qua', 'dong',
+      'bat', 'tat', 'ra_lenh_chup', 'doc', 'xem_giay_to', 'tim_cccd', 'han_luu', 'xoa_theo_yeu_cau',
+      'xoa_anh_ban_giao']
+    datNgonNgu('vi')
+    expect(ma.map(m => nhanHanhDongNhatKy(m))).toEqual(['Đăng nhập', 'Đăng xuất', 'Đăng nhập không được', 'Tải về', 'Máy thợ nhận', 'Thêm', 'Sửa', 'Xóa', 'Nhập dữ liệu',
+      'Cập nhật', 'Khôi phục', 'Đẩy dữ liệu', 'Tải lên', 'Tải gói ZIP', 'Xuất Excel', 'Cấp quyền', 'Bỏ quyền',
+      'Thu hồi', 'Tạo mã ghép', 'Cấp khóa máy thợ', 'Máy thợ trả kết quả OCR', 'Máy thợ trả tệp',
+      'Áp kết quả Bước 1', 'Áp kết quả đọc bản đồ', 'Giữ nguyên', 'Lưu vào hồ sơ', 'Gỡ khỏi OCR', 'Ký bù',
+      'Bổ sung CCCD', 'Gửi chữ ký chờ ghép', 'Hủy', 'Chuyển vào OCR', 'Cất', 'Đưa lại', 'Chia bảng', 'Gộp bảng',
+      'Làm xong', 'Báo lỗi', 'Đánh dấu bàn giao', 'Bỏ đánh dấu bàn giao', 'Thêm trang', 'Xóa trang', 'Xoay trang',
+      'Sửa trang', 'Đổi nhóm GCN / GT', 'Chỉnh 4 góc trang', 'Sửa mã', 'Đổi thôn', 'Hoàn tất', 'Mở lại', 'Chép GT',
+      'Tự dò thẻ GT', 'Tự đọc mã bìa', 'Dọn ảnh', 'Hoàn tác', 'Thêm bộ bản đồ', 'Sửa bộ bản đồ', 'Đổi bộ chính',
+      'Sửa thẳng CSDL', 'Bỏ bộ bản đồ', 'Xóa tờ không rõ nguồn', 'Gửi ảnh', 'Xóa ảnh', 'Ghi kết quả đọc ảnh', 'Đóng',
+      'Bật', 'Tắt', 'Ra lệnh chụp', 'Đọc', 'Xem giấy tờ', 'Tìm theo số CCCD', 'Dọn theo hạn lưu', 'Xóa theo yêu cầu',
+      'Xóa ảnh đã bàn giao 12 tháng'])
+    expect(nhanHanhDongNhatKy('viec_moi', 'Việc mới')).toBe('Việc mới')
+    expect(nhanHanhDongNhatKy('viec_moi')).toBe('viec_moi')
+    datNgonNgu('en')
+    expect(ma.map(m => nhanHanhDongNhatKy(m))).toEqual(['Sign in', 'Sign out', 'Failed sign-in', 'Download', 'Worker accepted', 'Add', 'Edit', 'Delete', 'Import data',
+      'Update', 'Restore', 'Push data', 'Upload', 'Download ZIP package', 'Export Excel', 'Grant access',
+      'Remove access', 'Revoke', 'Create pairing code', 'Issue worker key', 'Worker returned OCR result',
+      'Worker returned files', 'Apply Step 1 result', 'Apply map-reading result', 'Keep unchanged', 'Save to record',
+      'Remove from OCR', 'Add signature', 'Add ID card', 'Send signature awaiting match', 'Cancel', 'Move to OCR',
+      'Archive', 'Put back', 'Split table', 'Merge tables', 'Mark done', 'Report error', 'Mark handed over',
+      'Unmark handed over', 'Add page', 'Delete page', 'Rotate page', 'Edit page', 'Swap GCN / GT group',
+      'Adjust page corners', 'Edit code', 'Change hamlet', 'Complete', 'Reopen', 'Copy GT', 'Auto-detect GT card',
+      'Auto-read cover code', 'Clean up photos', 'Undo', 'Add map set', 'Edit map set', 'Change main set',
+      'Direct database edit', 'Remove map set', 'Delete sheet of unknown source', 'Send photo', 'Delete photo',
+      'Save photo-reading result', 'Close', 'Turn on', 'Turn off', 'Request photo capture', 'Read', 'View documents',
+      'Search by ID card number', 'Retention cleanup', 'Delete on request',
+      'Delete handed-over photos after 12 months'])
+    expect(nhanHanhDongNhatKy('viec_moi', 'Việc mới')).toBe('Việc mới')
+    // cột Việc: hành động theo ngôn ngữ, nhãn loại đối tượng cũng theo ngôn ngữ (đợt 103), mã hồ sơ giữ nguyên
+    const dong = { id: 1, luc: '', nguoi_dung_id: null, thiet_bi_id: null, dia_ban_id: null, hanh_dong: 'sua',
+      doi_tuong: 'ra_soat_dong', doi_tuong_id: null, ma: 'AB 123456#1' }
+    expect(moTaNhatKy(dong, { hanh_dong: { sua: 'Sửa' }, doi_tuong: { ra_soat_dong: 'dòng rà soát' } }))
+      .toBe('Edit · review row AB 123456#1')
+    expect(moTaNhatKy({ ...dong, hanh_dong: 'dang_nhap' }, { hanh_dong: { dang_nhap: 'Đăng nhập' }, doi_tuong: {} }))
+      .toBe('Sign in')
+  })
+  
+  it('nhãn thiếu trang hồ sơ tiếp nhận máy chủ dựng theo ngôn ngữ (#1046 đợt 102)', () => {
+    datNgonNgu('vi')
+    const thieu = ['thiếu GCN', 'GCN mới 1 trang', 'thiếu GT', 'GT lẻ mặt', 'thiếu GCN · thiếu GT', 'GCN mới 1 trang · GT lẻ mặt']
+    expect(thieu.map(nhanThieuTrang)).toEqual(thieu)
+    expect(nhanThieuTrang('thiếu giấy mới')).toBe('thiếu giấy mới')
+    expect(nhanThieuTrang('thiếu GCN · thiếu giấy mới')).toBe('thiếu GCN · thiếu giấy mới')
+    datNgonNgu('en')
+    expect(thieu.map(nhanThieuTrang)).toEqual(['missing GCN', 'GCN only 1 page', 'missing GT', 'GT odd sides',
+      'missing GCN · missing GT', 'GCN only 1 page · GT odd sides'])
+    expect(nhanThieuTrang('thiếu giấy mới')).toBe('thiếu giấy mới')
+    expect(nhanThieuTrang('thiếu GCN · thiếu giấy mới')).toBe('missing GCN · thiếu giấy mới')
+  })
+    it('nhãn loại đối tượng Nhật ký quản trị máy chủ dựng theo ngôn ngữ (#1046 đợt 103)', () => {
+   
+    const ma = ['ra_soat_dong', 'ra_soat_bang', 'ho_so_phien', 'phien_ocr', 'don_dkdd', 'tn_ho_so', 'ho_so_quet',
+      'theo_doi_thua', 'theo_doi', 'quy_chu', 'doi_chieu_chu', 'ban_do', 'bao_cao', 'bao_cao_ngay', 'ban_giao',
+      'da_lam', 'tien_do_moc', 'tep_dia_ban', 'viec', 'nguoi_dung', 'thiet_bi', 'quyen_dia_ban', 'ma_ghep',
+      'dia_ban', 'thon', 'tinh', 'so_theo_doi_chia_se', 'phan_loai_chia_se', 'bao_cao_ngay_chia_se', 'nhat_ky',
+      'csdl', 'dang_nhap', 'don_mo', 'tripod', 'phieu_ke_thua', 'kiem_trung', 'ho_so', 'sheet_tdp_drive', 'vbdlis_tien_do']
+    datNgonNgu('vi')
+    expect(ma.map(m => nhanDoiTuongNhatKy(m))).toEqual(['dòng rà soát', 'bảng rà soát', 'hồ sơ đã OCR', 'phiên OCR',
+      'đơn ĐKĐĐ', 'hồ sơ tiếp nhận', 'hồ sơ quét chờ OCR', 'thửa của sổ theo dõi', 'sổ theo dõi', 'quy chủ thửa',
+      'dòng đối chiếu chủ', 'bản đồ', 'báo cáo', 'báo cáo ngày', 'sổ bàn giao', 'danh sách đã làm', 'mốc tiến độ',
+      'tệp của địa bàn', 'việc', 'người dùng', 'thiết bị', 'quyền địa bàn', 'mã ghép điện thoại', 'địa bàn', 'thôn',
+      'tỉnh', 'chia sẻ Sheet sổ theo dõi', 'chia sẻ Sheet phân loại', 'chia sẻ Sheet báo cáo ngày', 'nhật ký',
+      'cơ sở dữ liệu', 'đăng nhập', 'đơn đang mở', 'điện thoại tripod', 'phiếu kê thửa', 'kiểm trùng', 'hồ sơ',
+      'sheet TDP trên Drive', 'tiến độ VBDLIS'])
+    expect(nhanDoiTuongNhatKy('loai_moi', 'loại mới')).toBe('loại mới')
+    expect(nhanDoiTuongNhatKy('loai_moi')).toBe('loai_moi')
+    datNgonNgu('en')
+    expect(ma.map(m => nhanDoiTuongNhatKy(m))).toEqual(['review row', 'review table', 'OCR record', 'OCR session',
+      'land registration form', 'intake record', 'scanned record awaiting OCR', 'tracking-book parcel',
+      'tracking book', 'parcel owner assignment', 'owner-matching row', 'map', 'report', 'daily report',
+      'handover book', 'done list', 'progress milestone', 'locality file', 'job', 'user', 'device',
+      'locality permission', 'phone pairing code', 'locality', 'village', 'province',
+      'tracking-book Sheet sharing', 'classification Sheet sharing', 'daily-report Sheet sharing', 'audit log',
+      'database', 'sign-in', 'open form', 'tripod phone', 'parcel declaration slip', 'duplicate check', 'record',
+      'TDP sheet on Drive', 'VBDLIS progress'])
+    expect(nhanDoiTuongNhatKy('loai_moi', 'loại mới')).toBe('loại mới')
+    // cột Việc: nhãn hành động cũng theo ngôn ngữ (đợt 104), loại đối tượng theo ngôn ngữ, mã hồ sơ giữ nguyên
+    const dong = { id: 1, luc: '', nguoi_dung_id: null, thiet_bi_id: null, dia_ban_id: null, hanh_dong: 'sua',
+      doi_tuong: 'ra_soat_dong', doi_tuong_id: null, ma: 'AB 123456#1' }
+    expect(moTaNhatKy(dong, { hanh_dong: { sua: 'Sửa' }, doi_tuong: { ra_soat_dong: 'dòng rà soát' } }))
+      .toBe('Edit · review row AB 123456#1')
+  })
+
+  it('tên trường khung chi tiết Nhật ký quản trị máy chủ dựng theo ngôn ngữ (#1046 đợt 105)', () => {
+    const ma = ['ma', 'ma_dong', 'ma_ho_so', 'ma_to_thua', 'trang_thai', 'ghi_chu', 'bang', 'tab', 'phien_ocr_id',
+      'phien', 'thon', 'ho_ten', 'mau', 'so_thua', 'ngay_luu', 'ky_bu_luc', 'nguon', 'tep_don_id', 'tep_cccd_id',
+      'tep_chu_ky_id', 'tep_truoc_id', 'tep_sau_id', 'ten', 'email', 'vai', 'khoa', 'loai', 'so_dong', 'so_ho_so',
+      'ly_do', 'tham_so', 'loi', 'bao_cao', 'thu_tu', 'to_ban_do', 'thon_cu', 'ten_tinh', 'ten_xa', 'ma_xa', 'trang',
+      'xoay', 'goc', 'cap', 'ghi_de', 'them', 'sua', 'xoa', 'don_vi', 'bang_csdl', 'role', 'gia_tri', 'may', 'so_tep',
+      'loc', '_phan_loai', '_rel', '_issues', '_file_gcn', '_file_gt', '_so_trang', '_yellow', '_khong_cot', 'anh',
+      'doc_the', 'dien_thoai', 'thay', 'chup', 'tu_don', 'tep', 'so_trang', 'giay', 'md5', 'so_o', 'sao_luu', 'dot',
+      'ghi', 'bo_qua']
+    datNgonNgu('vi')
+    expect(ma.map(m => nhanTenONhatKy(m))).toEqual(['Mã', 'ID dòng', 'Mã hồ sơ', 'Mã tờ-thửa', 'Trạng thái', 'Ghi chú',
+      'Bảng', 'Sheet', 'Phiên OCR số', 'Phiên', 'Thôn', 'Họ tên', 'Mẫu đơn', 'Số thửa', 'Ngày lưu', 'Ký bù lúc',
+      'Nguồn', 'Tệp đơn', 'Tệp CCCD', 'Tệp chữ ký', 'Ảnh mặt trước', 'Ảnh mặt sau', 'Tên', 'Gmail', 'Vai', 'Khóa',
+      'Loại', 'Số dòng', 'Số hồ sơ', 'Lý do', 'Tham số', 'Lỗi', 'Báo cáo', 'Thứ tự', 'Tờ bản đồ', 'Thôn cũ', 'Tỉnh',
+      'Xã', 'Mã xã', 'Trang', 'Xoay', '4 góc', 'Cấp', 'Ghi đè', 'Thêm', 'Sửa', 'Xóa', 'Đơn vị', 'Bảng',
+      'Tài khoản CSDL', 'Giá trị', 'Máy đọc', 'Số tệp', 'Bộ lọc', 'Phân loại C, D, I, J (OCR)', 'Quan hệ theo tài liệu',
+      'Vấn đề tự phát hiện', 'File GCN', 'File GT', 'Trang GCN / GT', 'Ô tô vàng', 'Cột bảng không có', 'Ảnh',
+      'Đọc được thẻ', 'Điện thoại', 'Thay điện thoại', 'Chụp', 'Từ đơn đã lưu', 'Tệp', 'Số trang', 'Giấy tờ',
+      'MD5 file sheet', 'Số ô đã ghi', 'Bản sao lưu trước ghi', 'Đợt', 'Số TB đã ghi', 'Số TB bỏ qua'])
+    expect(nhanTenONhatKy('form.chu.ho_ten', 'Form đơn: chu › ho_ten')).toBe('Form đơn: chu › ho_ten')
+    expect(nhanTenONhatKy('C', 'C · Chủ sử dụng')).toBe('C · Chủ sử dụng')
+    expect(nhanTenONhatKy('cot_moi')).toBe('cot_moi')
+    datNgonNgu('en')
+    expect(ma.map(m => nhanTenONhatKy(m))).toEqual(['Code', 'Row ID', 'Record code', 'Sheet-parcel code', 'Status',
+      'Note', 'Table', 'Sheet', 'OCR session no.', 'Session', 'Village', 'Full name', 'Form template', 'Parcels',
+      'Saved date', 'Supplementary signing time', 'Source', 'Form file', 'CCCD file', 'Signature file', 'Front photo',
+      'Back photo', 'Name', 'Gmail', 'Role', 'Lock', 'Type', 'Rows', 'Records', 'Reason', 'Parameters', 'Error',
+      'Report', 'Order', 'Map sheet', 'Old village', 'Province', 'Commune', 'Commune code', 'Page', 'Rotation',
+      '4 corners', 'Level', 'Overwrite', 'Add', 'Edit', 'Delete', 'Unit', 'Table', 'Database account', 'Value',
+      'Reader machine', 'Files', 'Filter', 'Classification C, D, I, J (OCR)', 'Document relation',
+      'Self-detected issues', 'GCN file', 'GT file', 'GCN / GT pages', 'Yellow car cell', 'Missing table columns',
+      'Photos', 'Card read', 'Phone', 'Replace phone', 'Take photo', 'From saved form', 'File', 'Pages', 'Documents',
+      'Sheet file MD5', 'Cells written', 'Backup before writing', 'Batch', 'TB written', 'TB skipped'])
+    expect(nhanTenONhatKy('form.chu.ho_ten', 'Form đơn: chu › ho_ten')).toBe('Form: chu › ho_ten')
+    expect(nhanTenONhatKy('C', 'C · Chủ sử dụng')).toBe('C · Chủ sử dụng')
+    // khung chi tiết: tên bảng + tên trường theo ngôn ngữ, giá trị cũ/mới giữ nguyên
+    const ct = { dong: [{ bang: 'quy_chu_sua', ten_bang: 'quy chủ thửa', viec: 'sua' as const, ma: '1_2', nhom: null,
+      o: [{ cot: 'ghi_chu', ten: 'Ghi chú', cu: 'a', moi: 'b' }] }] } as Parameters<typeof dongO>[0]
+    expect(dongO(ct)).toEqual([{ khoa: '0:ghi_chu', ma: '1_2', viec: 'Edit parcel owner assignment', ten: 'Note', cu: 'a', moi: 'b' }])
+  })
+
+  it('giá trị cũ/mới khung chi tiết Nhật ký quản trị máy chủ dựng theo ngôn ngữ (#1046 đợt 108)', () => {
+    const o: [string, string][] = [['trang_thai', 'da_luu'], ['trang_thai', 'da_chuyen'], ['trang_thai', 'huy'],
+      ['trang_thai', 'Chưa kiểm'], ['trang_thai', 'Đã kiểm'], ['trang_thai', 'Loại bỏ'], ['trang_thai', 'cho'],
+      ['trang_thai', 'dang_lam'], ['trang_thai', 'xong'], ['trang_thai', 'loi'], ['trang_thai', 'dang_chup'],
+      ['trang_thai', 'cho_chuyen'], ['trang_thai', 'trung'], ['trang_thai', 'loi_chuyen'],
+      ['nguon', 'may_tinh'], ['nguon', 'dien_thoai'], ['mau', 'dat_o'], ['mau', 'nn1'], ['mau', 'nnN'],
+      ['vai', 'admin'], ['vai', 'nhan_vien'], ['vai', 'sua'], ['vai', 'xem'],
+      ['loai', 'windows'], ['loai', 'mac'], ['loai', 'tho'], ['loai', 'web'], ['loai', 'khac'],
+      ['cap', 'Thành phố'], ['cap', 'Tỉnh'], ['cap_xa', 'Phường'], ['cap_xa', 'Đặc khu'],
+      ['form.cccd.gioi_tinh', 'Nữ'], ['khoa', 'có'], ['ghi_de', 'không'], ['form.than.du_lieu.ky', 'Có'],
+      ['tep_don_id', 'Đã thay'], ['Xác minh chủ', 'Chưa xác minh'], ['Tình trạng cấp GCN', 'Đã cấp'],
+      ['Tình trạng giấy', 'Báo mất'], ['Đã thu CCCD', 'Đã thu CCCD'], ['Đã thu GCN', 'Không áp dụng'],
+      ['Trạng thái đơn', 'đã thu đơn'], ['In lại', 'chưa in']]
+    datNgonNgu('vi')
+    expect(o.map(([cot, v]) => nhanGiaTriONhatKy(cot, v))).toEqual(['Đã lưu', 'Đã chuyển vào OCR', 'Đã hủy',
+      'Chưa kiểm', 'Đã kiểm', 'Loại bỏ', 'Chờ', 'Đang làm', 'Xong', 'Lỗi', 'Đang chụp', 'Chờ chuyển', 'Trùng',
+      'Lỗi chuyển', 'Máy tính', 'Điện thoại', 'Đất ở', 'Nông nghiệp 1 thửa', 'Nông nghiệp nhiều thửa',
+      'Quản trị viên', 'Nhân viên', 'sửa', 'chỉ xem', 'Windows', 'macOS', 'Máy thợ', 'Trình duyệt web', 'Khác',
+      'Thành phố', 'Tỉnh', 'Phường', 'Đặc khu', 'Nữ', 'có', 'không', 'Có', 'Đã thay', 'Chưa xác minh', 'Đã cấp',
+      'Báo mất', 'Đã thu CCCD', 'Không áp dụng', 'đã thu đơn', 'chưa in'])
+    // giá trị người dùng nhập / lạ giữ nguyên văn, kể cả 'có' ở cột ghi chú
+    expect(nhanGiaTriONhatKy('ghi_chu', 'có')).toBe('có')
+    expect(nhanGiaTriONhatKy('trang_thai', 'trang_thai_moi')).toBe('trang_thai_moi')
+    expect(nhanGiaTriONhatKy('ho_ten', 'Nguyễn Văn A')).toBe('Nguyễn Văn A')
+    datNgonNgu('en')
+    expect(o.map(([cot, v]) => nhanGiaTriONhatKy(cot, v))).toEqual(['Saved', 'Moved to OCR', 'Cancelled',
+      'Not checked', 'Checked', 'Removed', 'Waiting', 'Running', 'Done', 'Error', 'Photographing',
+      'Waiting to move', 'Duplicate', 'Move failed', 'Computer', 'Phone', 'Residential land',
+      'Agriculture, 1 parcel', 'Agriculture, multiple parcels', 'Administrator', 'Staff', 'edit', 'view only',
+      'Windows', 'macOS', 'Worker machine', 'Web browser', 'Other', 'City', 'Province', 'Ward', 'Special zone',
+      'Female', 'yes', 'no', 'Có', 'Replaced', 'Not verified', 'Issued', 'Reported lost', 'ID cards collected',
+      'Not applicable', 'form collected', 'not printed'])
+    expect(nhanGiaTriONhatKy('ghi_chu', 'có')).toBe('có')
+    expect(nhanGiaTriONhatKy('trang_thai', 'trang_thai_moi')).toBe('trang_thai_moi')
+    // khung chi tiết: giá trị cũ/mới theo ngôn ngữ, tên trường như đợt 105
+    const ct = { dong: [{ bang: 'don_dkdd', ten_bang: 'đơn ĐKĐĐ', viec: 'sua' as const, ma: 'HS1', nhom: null,
+      o: [{ cot: 'trang_thai', ten: 'Trạng thái', cu: 'da_luu', moi: 'da_chuyen' }] }] } as Parameters<typeof dongO>[0]
+    expect(dongO(ct)).toEqual([{ khoa: '0:trang_thai', ma: 'HS1', viec: 'Edit land registration form',
+      ten: 'Status', cu: 'Saved', moi: 'Moved to OCR' }])
+  })
+
+  it('tên ô khung Lịch sử máy chủ dựng theo ngôn ngữ (#1046 đợt 106)', () => {
+    const cotDon = ['ma', 'thon', 'ho_ten', 'mau', 'so_thua', 'ngay_luu', 'ky_bu_luc', 'trang_thai', 'nguon',
+      'tep_don_id', 'tep_cccd_id', 'tep_chu_ky_id', 'tep_truoc_id', 'tep_sau_id', 'ghi_chu']
+    const cotSo = ['Mã tờ-thửa', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Số tờ bản đồ (3 cấp)',
+      'Số thứ tự thửa đất (3 cấp)', 'Loại đất', 'Mã loại đất', 'Diện tích', 'Thông tin chủ', 'Địa chỉ thửa đất chi tiết',
+      'Sheet nguồn', 'Chủ sử dụng xác minh', 'Xác minh chủ', 'Tình trạng cấp GCN', 'Tình trạng giấy', 'Đã thu CCCD',
+      'Đã thu GCN', 'Lý do chưa thu', 'Tên file CCCD', 'Tên file GCN', 'Hồ sơ GCN/GT', 'Phiên GCN/GT', 'Đơn ĐKĐĐ',
+      'Phiên ĐKĐĐ', 'Ghi chú', 'Tên chủ', 'Trạng thái đơn', 'In lại', 'Ghi chú đơn']
+    const truong = ['ho_ten', 'nam_sinh', 'cccd', 'dia_chi', 'dien_thoai', 'email', 'giay_to', 'thua', 'to',
+      'dia_chi_thua', 'dien_tich', 'dt_chung', 'loai_dat', 'thoi_diem', 'thoi_diem_ngay', 'thoi_han', 'nguon_goc',
+      'cac_thua', 'so', 'ngay_sinh', 'gioi_tinh', 'nguon', 'mau', 'ngay_don', 'fullName', 'idNumber', 'address',
+      'phone', 'attachments', 'parcels', 'number', 'sheet', 'area', 'landUse', 'term', 'origin', 'since', 'template',
+      'year', 'month', 'day']
+    datNgonNgu('vi')
+    expect(cotDon.map(c => tenO({ cot: c, ten: '' }))).toEqual(['Mã hồ sơ', 'Thôn', 'Họ và tên', 'Mẫu đơn', 'Số thửa',
+      'Ngày lưu', 'Ký bù lúc', 'Trạng thái', 'Nơi làm', 'File đơn', 'File CCCD', 'Chữ ký', 'Ảnh mặt trước thẻ',
+      'Ảnh mặt sau thẻ', 'Ghi chú người kiểm'])
+    expect(cotSo.map(t => tenO({ cot: t, ten: t }))).toEqual(cotSo)
+    expect(truong.map(t => tenO({ cot: `form.than.du_lieu.${t}`, ten: '' }))).toEqual(['Họ và tên', 'Năm sinh', 'CCCD',
+      'Địa chỉ', 'Điện thoại', 'Email', 'Giấy tờ nộp kèm', 'Thửa', 'Tờ', 'Địa chỉ thửa', 'Diện tích', 'Diện tích chung',
+      'Loại đất', 'Thời điểm sử dụng', 'Thời điểm sử dụng (ngày)', 'Thời hạn', 'Nguồn gốc', 'Dòng thửa', 'Số định danh',
+      'Ngày sinh', 'Giới tính', 'Đọc từ', 'Mẫu đơn', 'Ngày trên đơn', 'Họ và tên', 'CCCD', 'Địa chỉ', 'Điện thoại',
+      'Giấy tờ nộp kèm', 'Dòng thửa', 'Thửa', 'Tờ', 'Diện tích', 'Loại đất', 'Thời hạn', 'Nguồn gốc',
+      'Thời điểm sử dụng', 'Mẫu đơn', 'Năm', 'Tháng', 'Ngày'])
+    expect(tenO({ cot: 'AA', ten: 'Diện tích 1' })).toBe('AA · Diện tích 1')
+    expect(tenO({ cot: 'form.than.du_lieu.cac_thua.2.to', ten: 'Dòng thửa 2 · Tờ' })).toBe('Dòng thửa 2 · Tờ')
+    expect(tenO({ cot: 'form.cccd.so', ten: 'Thẻ CCCD · Số định danh' })).toBe('Thẻ CCCD · Số định danh')
+    expect(tenO({ cot: 'form.ngay_don', ten: 'Ngày trên đơn' })).toBe('Ngày trên đơn')
+    expect(tenO({ cot: 'form.form.parcel.1.number', ten: 'Mục 1 · Thửa' })).toBe('Mục 1 · Thửa')
+    expect(tenO({ cot: 'ZZ', ten: 'Cột lạ' })).toBe('ZZ · Cột lạ')
+    expect(tenO({ cot: 'cot_moi', ten: 'Tên mới' })).toBe('Tên mới')
+    datNgonNgu('en')
+    expect(cotDon.map(c => tenO({ cot: c, ten: '' }))).toEqual(['Record code', 'Village', 'Full name', 'Form template',
+      'Parcels', 'Saved date', 'Supplementary signing time', 'Status', 'Done on', 'Form file', 'CCCD file', 'Signature',
+      'Card front photo', 'Card back photo', 'Reviewer note'])
+    expect(cotSo.map(t => tenO({ cot: t, ten: t }))).toEqual(['Sheet-parcel code', 'Commune (2-tier)', 'Commune (3-tier)',
+      'Map sheet no.', 'Parcel sequence no.', 'Map sheet no. (3-tier)', 'Parcel sequence no. (3-tier)', 'Land type',
+      'Land type code', 'Area', 'Owner info', 'Detailed parcel address', 'Source sheet', 'Verified land user',
+      'Owner verification', 'GCN issuance status', 'Document status', 'CCCD collected', 'Certificates collected',
+      'Reason not collected', 'CCCD file name', 'GCN file name', 'Certificate record', 'GCN/GT session',
+      'Registration application', 'Registration session', 'Note', 'Owner name', 'Application status', 'Reprint',
+      'Application note'])
+    expect(truong.map(t => tenO({ cot: `form.than.du_lieu.${t}`, ten: '' }))).toEqual(['Full name', 'Year of birth',
+      'CCCD', 'Address', 'Phone', 'Email', 'Attached documents', 'Parcel', 'Sheet', 'Parcel address', 'Area',
+      'Shared area', 'Land type', 'Use start', 'Use start (date)', 'Term', 'Origin', 'Parcel row', 'ID number',
+      'Date of birth', 'Gender', 'Read from', 'Form template', 'Date on form', 'Full name', 'CCCD', 'Address', 'Phone',
+      'Attached documents', 'Parcel row', 'Parcel', 'Sheet', 'Area', 'Land type', 'Term', 'Origin', 'Use start',
+      'Form template', 'Year', 'Month', 'Date'])
+    expect(tenO({ cot: 'AA', ten: 'Diện tích 1' })).toBe('AA · Area 1')
+    expect(tenO({ cot: 'form.than.du_lieu.cac_thua.2.to', ten: 'Dòng thửa 2 · Tờ' })).toBe('Parcel row 2 · Sheet')
+    expect(tenO({ cot: 'form.cccd.so', ten: 'Thẻ CCCD · Số định danh' })).toBe('CCCD card · ID number')
+    expect(tenO({ cot: 'form.ngay_don', ten: 'Ngày trên đơn' })).toBe('Date on form')
+    expect(tenO({ cot: 'form.form.parcel.1.number', ten: 'Mục 1 · Thửa' })).toBe('Item 1 · Parcel')
+    expect(tenO({ cot: 'form.form.khoa_la', ten: 'khoa_la' })).toBe('khoa_la')
+    expect(tenO({ cot: 'ZZ', ten: 'Cột lạ' })).toBe('ZZ · Cột lạ')
+    expect(tenO({ cot: 'cot_moi', ten: 'Tên mới' })).toBe('Tên mới')
+  })
+
+  it('giá trị ô khung Lịch sử máy chủ dựng theo ngôn ngữ (#1046 đợt 109)', () => {
+    const cap: [string, string][] = [
+      ['trang_thai', 'Đã lưu'], ['trang_thai', 'Đã chuyển vào OCR'], ['trang_thai', 'Đã hủy'],
+      ['trang_thai', 'Chưa kiểm'], ['trang_thai', 'Đã kiểm'], ['trang_thai', 'Loại bỏ'],
+      ['nguon', 'Máy tính'], ['nguon', 'Điện thoại'],
+      ['mau', 'Đất ở'], ['mau', 'Nông nghiệp 1 thửa'], ['mau', 'Nông nghiệp nhiều thửa'],
+      ['form.than.du_lieu.mau', 'Đất ở'], ['form.cccd.gioi_tinh', 'Nam'], ['form.cccd.gioi_tinh', 'Nữ'],
+      ['tep_don_id', 'Có'], ['tep_cccd_id', 'Đã thay'], ['form.than.du_lieu.giay_to', 'Có'],
+      ['form.than.du_lieu.giay_to', 'Không'],
+      ['Xác minh chủ', 'Chưa xác minh'], ['Chủ sử dụng xác minh', 'Đã xác minh'],
+      ['Tình trạng cấp GCN', 'Đã cấp'], ['Tình trạng cấp GCN', 'Chưa cấp'],
+      ['Tình trạng giấy', 'Chưa rõ'], ['Tình trạng giấy', 'Còn giữ'], ['Tình trạng giấy', 'Báo mất'],
+      ['Tình trạng giấy', 'Hư hỏng'],
+      ['Đã thu CCCD', 'Chưa'], ['Đã thu CCCD', 'Đã thu CCCD'],
+      ['Đã thu GCN', 'Chưa'], ['Đã thu GCN', 'Đã thu GCN'], ['Đã thu GCN', 'Không áp dụng'],
+      ['Trạng thái đơn', 'đã thu đơn'], ['Trạng thái đơn', 'đã kiểm, chưa ký'],
+      ['In lại', 'đã in'], ['In lại', 'chưa in'],
+    ]
+    datNgonNgu('vi')
+    expect(cap.map(([cot, v]) => nhanGiaTriO({ cot }, v))).toEqual(cap.map(([, v]) => v))
+    // giá trị người dùng nhập / lạ giữ nguyên văn, kể cả trùng chữ mẫu ở cột khác
+    expect(nhanGiaTriO({ cot: 'ghi_chu' }, 'Có')).toBe('Có')
+    expect(nhanGiaTriO({ cot: 'H' }, 'Đã kiểm')).toBe('Đã kiểm')
+    expect(nhanGiaTriO({ cot: 'trang_thai' }, 'Trạng thái mới')).toBe('Trạng thái mới')
+    expect(nhanGiaTriO({ cot: 'mau' }, '')).toBe('')
+    datNgonNgu('en')
+    expect(cap.map(([cot, v]) => nhanGiaTriO({ cot }, v))).toEqual([
+      'Saved', 'Moved into OCR', 'Cancelled', 'Not checked', 'Checked', 'Removed',
+      'Computer', 'Phone', 'Residential land', 'Agriculture, 1 parcel', 'Agriculture, multiple parcels',
+      'Residential land', 'Male', 'Female', 'Yes', 'Replaced', 'Yes', 'No',
+      'Not verified', 'Verified', 'Issued', 'Not issued',
+      'Unknown', 'Still held', 'Reported lost', 'Damaged',
+      'Not yet', 'CCCD collected', 'Not yet', 'Certificates collected', 'Not applicable',
+      'form collected', 'checked, not signed', 'printed', 'not printed',
+    ])
+    expect(nhanGiaTriO({ cot: 'ghi_chu' }, 'Có')).toBe('Có')
+    expect(nhanGiaTriO({ cot: 'trang_thai' }, 'Trạng thái mới')).toBe('Trạng thái mới')
   })
 
   it('lát log/tải lên/biểu đồ dùng chung dịch được cả hai ngôn ngữ (#1046)', () => {
@@ -1424,6 +1959,39 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(cauLoiMayChu('chua_ky', 422, 'Chưa có chữ ký')).toContain('signature')
     datNgonNgu('vi')                         // tiếng Việt luôn giữ câu gốc chi tiết của máy chủ
     expect(cauLoiMayChu('da_huy', 409, 'Đơn này đã hủy.')).toBe('Đơn này đã hủy.')
+  })
+
+  it('nhãn mẫu đơn + tên loại đất + gợi ý quy đổi tờ mac-dinh Nhập đơn theo ngôn ngữ (#1046 đợt 117)', () => {
+    const goiY = ['Ghi số tờ bản đồ địa chính hiện hành (sau sáp nhập, xã 2 cấp) — đúng tờ trong danh sách phân loại Bước 1.',
+      'Quy đổi từ tờ cũ:', '• tờ 1–9 giữ số', '• tờ 10 trở lên giữ số', '• Việt Yên cũ: tờ 1–20 cộng 30 (thành 31–50)',
+      '   (tờ 5–7, 9 đã đánh lại số thửa — kiểm số thửa trên bản đồ)', '• Thôn Mỏ Thổ thuộc Việt Yên cũ.'].join('\n')
+    datNgonNgu('vi')
+    expect(nhanMauDon('dat_o', 'Đất ở')).toBe('Đất ở')
+    expect(nhanMauDon('nn1', 'Nông nghiệp 1 thửa')).toBe('Nông nghiệp 1 thửa')
+    expect(nhanMauDon('nnN', 'Nông nghiệp nhiều thửa')).toBe('Nông nghiệp nhiều thửa')
+    expect(nhanLoaiDat('ONT', 'Đất ở tại nông thôn')).toBe('Đất ở tại nông thôn')
+    expect(nhanLoaiDat('CLN', 'Đất trồng cây lâu năm')).toBe('Đất trồng cây lâu năm')
+    expect(nhanGoiYTo(goiY)).toBe(goiY)                       // tiếng Việt nguyên văn câu máy chủ từng dòng
+    expect(nhanGoiYTo('Ghi số tờ bản đồ địa chính hiện hành (sau sáp nhập, xã 2 cấp) — đúng tờ trong danh sách phân loại Bước 1.\nĐịa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.'))
+      .toContain('Địa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.')
+    datNgonNgu('en')
+    expect(nhanMauDon('dat_o', 'Đất ở')).toBe('Residential land')
+    expect(nhanMauDon('nn1', 'Nông nghiệp 1 thửa')).toBe('Agriculture, 1 parcel')
+    expect(nhanMauDon('nnN', 'Nông nghiệp nhiều thửa')).toBe('Agriculture, multiple parcels')
+    expect(nhanLoaiDat('ONT', 'Đất ở tại nông thôn')).toBe('Rural residential land')
+    expect(nhanLoaiDat('ODT', 'Đất ở tại đô thị')).toBe('Urban residential land')
+    expect(nhanLoaiDat('LUC', 'Đất chuyên trồng lúa')).toBe('Specialised rice land')
+    expect(nhanLoaiDat('NKH', 'Đất nông nghiệp khác')).toBe('Other agricultural land')
+    expect(nhanGoiYTo(goiY)).toBe(['Enter the current cadastral map sheet number (after the merger, 2-level commune) — the sheet in the Step 1 classification list.',
+      'Converted from old sheets:', '• sheets 1–9 keep their numbers', '• sheets 10 and up keep their numbers',
+      '• former Việt Yên: sheets 1–20 plus 30 (becoming 31–50)',
+      '   (sheets 5–7, 9 had parcel numbers reassigned — check the parcel number on the map)',
+      '• Hamlet Mỏ Thổ belongs to former Việt Yên.'].join('\n'))
+    // mã / nhãn / dòng lạ giữ nguyên văn ở cả hai ngôn ngữ; rỗng giữ rỗng
+    expect(nhanMauDon('la', 'Mẫu lạ')).toBe('Mẫu lạ')
+    expect(nhanLoaiDat('XYZ', 'Đất lạ')).toBe('Đất lạ')
+    expect(nhanGoiYTo('Câu lạ của máy chủ.')).toBe('Câu lạ của máy chủ.')
+    expect(nhanGoiYTo('')).toBe('')
   })
 
   it('giá trị lưu lạ → về tiếng Việt', () => {

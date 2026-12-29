@@ -17,7 +17,7 @@ import type { Cot } from '../chung/bang'
 import PrintFrame from '../chung/PrintFrame.vue'
 import { huyViec, type ViecTho } from '../may_tho/may-tho'
 import {
-  cauChoPhieu, choDocPhieu, type DongPhieu, docPhieu, type KetQuaDoc, ketQuaViec, layPhieu, nghiNgo, SO_TRANG_MAC_DINH, SO_TRANG_TOI_DA, soDong,
+  cauChoPhieu, choDocPhieu, type DongPhieu, docPhieu, type KetQuaDoc, ketQuaViec, layPhieu, nghiNgo, nhanCanhBaoPhieu, SO_TRANG_MAC_DINH, SO_TRANG_TOI_DA, soDong,
   taiPhieu,
 } from './phieu-ke-thua'
 
@@ -149,7 +149,7 @@ defineExpose({ datLai })
           <UAlert v-if="viecDoc" color="info" variant="subtle" :icon="bieuTuong('hourglass_top')" :title="cauChoPhieu(viecDoc)"
                   :description="chu('pkt.cho_mo_ta')" />
           <template v-if="kq">
-            <UAlert v-for="c in kq.canh_bao" :key="c" color="warning" variant="subtle" :icon="bieuTuong('warning')" :title="c" />
+            <UAlert v-for="c in kq.canh_bao" :key="c" color="warning" variant="subtle" :icon="bieuTuong('warning')" :title="nhanCanhBaoPhieu(c)" />
             <p class="text-sm text-muted">
               {{ chu('pkt.doc_bang', { nguon: cauNguon[kq.nguon], so: dong.length }) }}<template v-if="soNghi">{{ chu('pkt.doc_nghi', { so: soNghi }) }}</template>{{ chu('pkt.sua_trong_bang') }}
             </p>

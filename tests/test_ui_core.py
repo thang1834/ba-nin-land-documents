@@ -111,7 +111,7 @@ def test_cau_don_vi(dia_ban_tam):
     da.mkdir(parents=True); (da / 'Y 1.json').write_text('{}', encoding='utf-8')
     tt = paths.tinh_trang_don_vi('Bích Động')
     assert commands.unit_sentence(tt) == 'Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR'
-    ep = commands.unit_sentence(tt, ep=True)
+    ep = commands.unit_sentence(tt, force=True)
     assert 'Ép chạy lại: OCR lại tất cả 2 hồ sơ' in ep and 'dot/ocr_bich_dong/_cu_<giờ>/' in ep, ep
     da2 = cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'CV 300012'
     da2.mkdir(parents=True); (da2 / 'CV 300012.json').write_text('{}', encoding='utf-8')
@@ -124,11 +124,11 @@ def test_cau_don_vi_tru_ho_so_da_lam():
     """Hồ sơ chưa OCR mà đã có trong Biểu 1 (bỏ qua, ô Chờ OCR không tính) không còn được nói là "lần này OCR" (14/11/2026: ảnh màn hình
     373 hồ sơ = 329 đã OCR + 44 đã làm, Chờ OCR 0 mà câu vẫn "lần này OCR 44 hồ sơ chưa OCR")."""
     tt = {'ho_so': {'A': [], 'B': [], 'C': []}, 'da_ocr': {'A': ['ocr_x']}, 'chua_ocr': ['B', 'C'], 'chua_xong': {}, 'phien': 'ocr_x'}
-    assert commands.unit_sentence(tt, da_lam={'B': 1, 'C': 2}) == (
+    assert commands.unit_sentence(tt, done_ids={'B': 1, 'C': 2}) == (
         'Đơn vị có 3 hồ sơ, 1 đã OCR — không có hồ sơ nào cần OCR (bỏ 2 hồ sơ đã làm — Biểu 1); ▶ Chạy chỉ bù bảng rà soát / tổng kết '
         'còn thiếu, không OCR, không tốn hạn mức')
-    assert commands.unit_sentence(tt, da_lam={'C'}) == 'Đơn vị có 3 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR (bỏ 1 hồ sơ đã làm — Biểu 1)'
-    ep = commands.unit_sentence(tt, ep=True, da_lam={'C'})
+    assert commands.unit_sentence(tt, done_ids={'C'}) == 'Đơn vị có 3 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR (bỏ 1 hồ sơ đã làm — Biểu 1)'
+    ep = commands.unit_sentence(tt, force=True, done_ids={'C'})
     assert 'OCR lại 2 hồ sơ (cả 1 đã OCR) (bỏ 1 hồ sơ đã làm — Biểu 1)' in ep, ep
 
 
@@ -210,16 +210,16 @@ def test_phien_ban_ma(monkeypatch, tmp_path):
     from core import paths
     mong = subprocess.run(['git', '-C', str(ROOT), 'log', '-1', '--format=%h %cd', '--date=short'], capture_output=True, text=True).stdout.strip()
     if mong:                                                 # bộ test chạy trên cây đã biên dịch của dong_goi thì không có git
-        monkeypatch.setattr(paths, '_PHIEN_BAN', None)
+        monkeypatch.setattr(paths, '_CODE_VERSION', None)
         pb = paths.phien_ban_ma()
         assert pb == mong and len(pb.split()) == 2
         assert paths.phien_ban_ma() is pb                   # tính một lần mỗi tiến trình
     monkeypatch.setattr(paths, 'ROOT', tmp_path)
     monkeypatch.setattr(paths.subprocess, 'run', lambda *a, **k: (_ for _ in ()).throw(OSError('no git')))
-    monkeypatch.setattr(paths, '_PHIEN_BAN', None)
+    monkeypatch.setattr(paths, '_CODE_VERSION', None)
     assert paths.phien_ban_ma() == ''
     (tmp_path / 'PHIEN_BAN.txt').write_text('Mã nguồn: abc1234 2026-10-28\nDựng: 28/10/2026 21:05\n', encoding='utf-8')
-    monkeypatch.setattr(paths, '_PHIEN_BAN', None)
+    monkeypatch.setattr(paths, '_CODE_VERSION', None)
     assert paths.phien_ban_ma() == 'abc1234 2026-10-28'
 
 
@@ -281,7 +281,7 @@ def test_logview_gom_dong_theo_ho_so():
     assert '(1/2 trang chưa OCR — 9router lỗi máy chủ HTTP 503)</span></summary>' in html
     assert '</details>\n' not in html and '</details><span' in html
     assert 'sessionStorage' in html and 'id="gtdd-log"' in html
-    assert '<details' not in logview.render(log, gom_ho_so=False)
+    assert '<details' not in logview.render(log, group_records=False)
     chi_loi = [ln for ln in log.splitlines() if logview.classify(ln) in ('err', 'warn', 'step', 'ok', 'done')]
     assert [ln.strip()[:12] for ln in chi_loi] == ['[2] Đọc và O', '✗ P 684191: ', '✗ [2/3] P 9:', '⏱ 2 hồ sơ tr']
     loc = logview.render('\n'.join(chi_loi))                        # "Chỉ cảnh báo & lỗi": dòng ✗ của hồ sơ là dòng thường, không khối

@@ -21,7 +21,7 @@ Chỉ chế độ máy (như Bước 4 ddk).
 from datetime import date, datetime
 from pathlib import Path
 
-from core import don_dang_ky as DD, paths, so_nen
+from core import don_dang_ky as registration_form, paths, so_nen
 from ocr import don_dkdd, ingest, review, validate
 from ocr.extract import parse_area
 
@@ -42,20 +42,19 @@ def don_tu_form(form_kind, data):
     """Ô nhập của trang (dict sau nhap_don.chuan_bi) → dict cùng dạng don_dkdd.parse_don_pages: ho_ten, so_cccd, dia_chi_chu, dien_thoai,
     thoi_diem, so_luong_thua, ngay_ky (hôm nay), thua [{so_thua, so_to, dia_chi, dien_tich, loai_dat, thoi_han, nguon_goc}], trang 1,
     issues []. Mẫu nhiều thửa: mỗi dòng bảng có chữ một thửa; mẫu một thửa: ô thua / to …"""
-    from core import don_dang_ky as DD
-    compact = DD._compact
+    compact = registration_form._compact
     if form_kind == 'nnN':
-        parcels = [{'thua': compact(t.get('thua')), 'to': compact(t.get('to')), 'dia_chi': compact(t.get('dia_chi')), 'dien_tich': compact(t.get('dien_tich')),
-               'loai_dat': compact(t.get('loai_dat')), 'thoi_han': compact(t.get('thoi_han')), 'nguon_goc': compact(t.get('nguon_goc'))} for t in DD.entered_parcels(data)]
+        parcels = [{'thua': compact(entered.get('thua')), 'to': compact(entered.get('to')), 'dia_chi': compact(entered.get('dia_chi')), 'dien_tich': compact(entered.get('dien_tich')),
+               'loai_dat': compact(entered.get('loai_dat')), 'thoi_han': compact(entered.get('thoi_han')), 'nguon_goc': compact(entered.get('nguon_goc'))} for entered in registration_form.entered_parcels(data)]
         since = ''
     else:
-        parcels = [{k: compact(data.get(k2)) for k, k2 in (('thua', 'thua'), ('to', 'to'), ('dia_chi', 'dia_chi_thua'), ('dien_tich', 'dien_tich'),
+        parcels = [{output_key: compact(data.get(input_key)) for output_key, input_key in (('thua', 'thua'), ('to', 'to'), ('dia_chi', 'dia_chi_thua'), ('dien_tich', 'dien_tich'),
                                               ('loai_dat', 'loai_dat'), ('thoi_han', 'thoi_han'), ('nguon_goc', 'nguon_goc'))}]
-        since = compact(DD._start_date_text(data.get('thoi_diem')))
+        since = compact(registration_form._start_date_text(data.get('thoi_diem')))
     form = {'trang': 1, 'issues': [], 'thua': [],
            'ho_ten': _field(compact(data.get('ho_ten')), compact(data.get('ho_ten')).upper()), 'so_cccd': _field(compact(data.get('cccd'))),
            'dia_chi_chu': _field(compact(data.get('dia_chi'))), 'dien_thoai': _field(compact(data.get('dien_thoai'))),
-           'so_luong_thua': _field(str(len(parcels)), len(parcels)), 'ngay_ky': _field(DD.today().strftime('%d/%m/%Y')), 'thoi_diem': _field(since)}
+           'so_luong_thua': _field(str(len(parcels)), len(parcels)), 'ngay_ky': _field(registration_form.today().strftime('%d/%m/%Y')), 'thoi_diem': _field(since)}
     for parcel in parcels:
         form['thua'].append({'so_thua': _field(parcel['thua'], validate.so_to_thua(parcel['thua'])), 'so_to': _field(parcel['to'], validate.so_to_thua(parcel['to'])),
                             'dia_chi': _field(parcel['dia_chi']), 'dien_tich': _field(parcel['dien_tich'], parse_area(parcel['dien_tich'])),
@@ -64,10 +63,10 @@ def don_tu_form(form_kind, data):
     return form
 
 
-def _parse_date(s):
+def _parse_date(text):
     """'15/10/1993' (mã QR) → date; khác → ''."""
     try:
-        return datetime.strptime(str(s or '').strip(), '%d/%m/%Y').date()
+        return datetime.strptime(str(text or '').strip(), '%d/%m/%Y').date()
     except ValueError:
         return ''
 
@@ -96,9 +95,9 @@ def dung_ho_so(code, form_kind, data, id_card, commune_code, files, tracker_path
     persons = nguoi_tu_cccd(id_card)
     rows, issues = don_dkdd.build_rows_don(code, form, persons, [], files, commune_code, so_trang='nhập đơn')
     tracker_matches = don_dkdd.doi_chieu_so(rows, tracker_path) if tracker_path else 0
-    for n, r in enumerate(rows, first_id):
-        r['_id'] = f'{code}#{n}'
-        r['_phan_loai'] = validate.classify(r)
+    for row_number, row in enumerate(rows, first_id):
+        row['_id'] = f'{code}#{row_number}'
+        row['_phan_loai'] = validate.classify(row)
     record = {'ma_ho_so': code, 'loai_ho_so': don_dkdd.LOAI_HO_SO, 'ma_xa': commune_code, 'thu_muc_nguon': ingest.ten_thu_muc_ho_so(code),
              'nguon': NGUON, 'documents': [], 'people': persons, 'certificate': None, 'don': form, 'rows': rows, 'issues': issues,
              'gt_orphans': [], 'khop_so': tracker_matches}
@@ -118,7 +117,7 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
         commune_code = config.doc_ma_xa()
         source_dir = config.thu_muc_nguon_ddk(hamlet, locality['INPUT_BIEU_MAU_DA_KY'])
         folder = ingest.ten_thu_muc_ho_so(config.nfc(code))
-        pdf_names = sorted(p.name for p in (source_dir / folder).glob('*.pdf'))
+        pdf_names = sorted(path.name for path in (source_dir / folder).glob('*.pdf'))
         if not pdf_names:
             raise LoiGhiPhien(f'Thư mục hồ sơ {folder} không có PDF nào')
         batch['DOT'].mkdir(parents=True, exist_ok=True)
@@ -127,13 +126,13 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
         groups = ingest.group_by_ho_so(entries)
         documents = groups.get(code)
         if not documents:
-            raise LoiGhiPhien('không tiếp nhận được PDF: ' + '; '.join(f'{e.ten_file}: {e.ly_do}' for e in entries if e.ly_do))
-        files = {'GCN': [e.ten_file for e in documents['GCN']], 'GT': [e.ten_file for e in documents['GT']], '_gt_pages': 0}
+            raise LoiGhiPhien('không tiếp nhận được PDF: ' + '; '.join(f'{entry.ten_file}: {entry.ly_do}' for entry in entries if entry.ly_do))
+        files = {'GCN': [entry.ten_file for entry in documents['GCN']], 'GT': [entry.ten_file for entry in documents['GT']], '_gt_pages': 0}
         from core import go_phien
         record, rows = dung_ho_so(code, form_kind, data, id_card, commune_code, files, tracker_path=locality.get('THEO_DOI_PATH'),
                                  first_id=go_phien.so_dong_lon_nhat(code, batch) + 1)
-        record['documents'] = [{'file': e.ten_file, 'loai': e.loai, 'sha256': e.sha256, 'ghi_chu_ten': e.ghi_chu_ten, 'pages': []}
-                              for loai in ('GCN', 'GT') for e in documents[loai]]
+        record['documents'] = [{'file': entry.ten_file, 'loai': entry.loai, 'sha256': entry.sha256, 'ghi_chu_ten': entry.ghi_chu_ten, 'pages': []}
+                              for kind in ('GCN', 'GT') for entry in documents[kind]]
         step4 = paths.load_script('4_ocr_processor')
         result_dir = ingest.thu_muc_ho_so_ket_qua(batch['DOT'], code)
         result_dir.mkdir(parents=True, exist_ok=True)
@@ -150,30 +149,30 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
         manifest['thu_muc'], manifest['loai'] = str(batch['HO_SO']), don_dkdd.LOAI_HO_SO
         all_entries = step4._tu_dict(manifest['files'])
         all_groups = ingest.group_by_ho_so(all_entries)
-        stats = {'ho_so': 1, **{k: 0 for k in step4.TRANG_KEYS}}
+        stats = {'ho_so': 1, **{status_key: 0 for status_key in step4.TRANG_KEYS}}
         summary = step4.gop_tong_ket(old_summary, session, all_entries, all_groups, rows, stats, environment, now, now, {}, {code}, run,
                              {'don_vi': hamlet, 'loai': don_dkdd.LOAI_HO_SO, 'ma_xa': commune_code})
         step4.ghi_json(batch['MANIFEST'], manifest)
         step4.ghi_json(batch['TONG_KET'], summary)
         # bảng rà soát [4]: nối dòng rồi đặt Đã kiểm ngay
-        skipped = [{'ma_ho_so': e.ma_ho_so, 'ten_file': e.ten_file, 'trang_thai': e.trang_thai, 'ly_do': e.ly_do,
-                    'canh_bao': ' | '.join(e.canh_bao)} for e in all_entries if e.trang_thai != 'ok' or e.canh_bao]
-        counts = {m: (len(g['GCN']), len(g['GT'])) for m, g in all_groups.items()}
+        skipped = [{'ma_ho_so': entry.ma_ho_so, 'ten_file': entry.ten_file, 'trang_thai': entry.trang_thai, 'ly_do': entry.ly_do,
+                    'canh_bao': ' | '.join(entry.canh_bao)} for entry in all_entries if entry.trang_thai != 'ok' or entry.canh_bao]
+        counts = {group_code: (len(group['GCN']), len(group['GT'])) for group_code, group in all_groups.items()}
         tables = config.cac_bang_ra_soat(batch['DOT'])
         if not tables:
             new_entry = config.bang_ra_soat(batch['DOT'])                  # manifest vừa ghi: tên theo thôn của phiên
             review.write_review(new_entry, rows, skipped, counts)
             tables = [new_entry]
         else:
-            for x in tables:
-                review.noi_review(x, rows, skipped, counts, backup_dir=batch['RA_SOAT_BACKUP'])
-        for x in tables:
-            review.update_review(x, {r['_id']: {'_trang_thai': review.STATUS_DA, '_ghi_chu': GHI_CHU_NHAP_DON} for r in rows},
+            for table in tables:
+                review.noi_review(table, rows, skipped, counts, backup_dir=batch['RA_SOAT_BACKUP'])
+        for table in tables:
+            review.update_review(table, {row['_id']: {'_trang_thai': review.STATUS_DA, '_ghi_chu': GHI_CHU_NHAP_DON} for row in rows},
                                  backup_dir=batch['RA_SOAT_BACKUP'])
     except LoiGhiPhien:
         raise
-    except (OSError, ValueError, KeyError, review.BangDaDoi) as e:
-        raise LoiGhiPhien(str(e)) from e
+    except (OSError, ValueError, KeyError, review.BangDaDoi) as error:
+        raise LoiGhiPhien(str(error)) from error
     if schedule_tracker:
         so_nen.bo().hen(session, batch['RA_SOAT'])
     root = locality.get('DIA_BAN_DIR')
@@ -200,9 +199,9 @@ def bo_sung_gt(code, hamlet, locality, id_card, schedule_tracker=True):
             raise LoiGhiPhien(f'Thư mục hồ sơ {folder} chưa có {id_card_file}')
         batch['HO_SO'].mkdir(parents=True, exist_ok=True)
         _, entries = ingest.ingest_bo_sung(source_dir, batch['HO_SO'], [f'{folder}/{id_card_file}'])
-        card_entry = next((e for e in entries if e.trang_thai == 'ok' and e.loai == 'GT'), None)
+        card_entry = next((entry for entry in entries if entry.trang_thai == 'ok' and entry.loai == 'GT'), None)
         if card_entry is None:
-            raise LoiGhiPhien('không tiếp nhận được file CCCD: ' + '; '.join(f'{e.ten_file}: {e.ly_do}' for e in entries if e.ly_do))
+            raise LoiGhiPhien('không tiếp nhận được file CCCD: ' + '; '.join(f'{entry.ten_file}: {entry.ly_do}' for entry in entries if entry.ly_do))
         step4 = paths.load_script('4_ocr_processor')
         old_manifest = step4._doc_json(batch['MANIFEST']) if batch['MANIFEST'].exists() else None
         manifest = step4.gop_manifest(old_manifest, entries, [], session, hamlet, source_dir, (old_manifest or {}).get('moi_truong') or {'nguon': NGUON})
@@ -213,26 +212,26 @@ def bo_sung_gt(code, hamlet, locality, id_card, schedule_tracker=True):
             return {'phien': session, 'so_dong': 0, 'json': False}
         record = json.loads(json_path.read_text(encoding='utf-8'))
         persons = nguoi_tu_cccd(id_card)
-        files = {'GCN': [x['file'] for x in record.get('documents') or [] if x.get('loai') == 'GCN'], 'GT': [card_entry.ten_file], '_gt_pages': 0}
+        files = {'GCN': [document['file'] for document in record.get('documents') or [] if document.get('loai') == 'GCN'], 'GT': [card_entry.ten_file], '_gt_pages': 0}
         rows, issues = don_dkdd.build_rows_don(code, record['don'], persons, [], files, commune_code, so_trang='nhập đơn')
         old_rows = record.get('rows') or []
-        for n, r in enumerate(rows, 1):
-            r['_id'] = old_rows[n - 1]['_id'] if n <= len(old_rows) and old_rows[n - 1].get('_id') else f'{code}#{n}'
-            r['_phan_loai'] = validate.classify(r)
-        record['documents'] = [x for x in record.get('documents') or [] if x.get('loai') != 'GT'] + [
+        for row_number, row in enumerate(rows, 1):
+            row['_id'] = old_rows[row_number - 1]['_id'] if row_number <= len(old_rows) and old_rows[row_number - 1].get('_id') else f'{code}#{row_number}'
+            row['_phan_loai'] = validate.classify(row)
+        record['documents'] = [document for document in record.get('documents') or [] if document.get('loai') != 'GT'] + [
             {'file': card_entry.ten_file, 'loai': 'GT', 'sha256': card_entry.sha256, 'ghi_chu_ten': card_entry.ghi_chu_ten, 'pages': []}]
         record.update({'people': persons, 'rows': rows, 'issues': issues, 'bo_sung_gt': datetime.now().isoformat(timespec='seconds')})
         step4.ghi_json(json_path, review.sach_sau(extract.to_jsonable(record)))
-        note = f'{GHI_CHU_NHAP_DON} — CCCD bổ sung {DD.today().strftime("%d/%m/%Y")}'
-        changes = {r['_id']: {c: r[c] for c in ('H', 'I', 'J', 'K', 'L')} | {'_trang_thai': review.STATUS_DA, '_ghi_chu': note} for r in rows}
-        for x in config.cac_bang_ra_soat(batch['DOT']):
-            known_ids = set(review.cac_id_review(x))
-            if any(i in known_ids for i in changes):
-                review.update_review(x, {i: v for i, v in changes.items() if i in known_ids}, backup_dir=batch['RA_SOAT_BACKUP'])
+        note = f'{GHI_CHU_NHAP_DON} — CCCD bổ sung {registration_form.today().strftime("%d/%m/%Y")}'
+        changes = {row['_id']: {column: row[column] for column in ('H', 'I', 'J', 'K', 'L')} | {'_trang_thai': review.STATUS_DA, '_ghi_chu': note} for row in rows}
+        for table in config.cac_bang_ra_soat(batch['DOT']):
+            known_ids = set(review.cac_id_review(table))
+            if any(row_id in known_ids for row_id in changes):
+                review.update_review(table, {row_id: change for row_id, change in changes.items() if row_id in known_ids}, backup_dir=batch['RA_SOAT_BACKUP'])
     except LoiGhiPhien:
         raise
-    except (OSError, ValueError, KeyError, review.BangDaDoi) as e:
-        raise LoiGhiPhien(str(e)) from e
+    except (OSError, ValueError, KeyError, review.BangDaDoi) as error:
+        raise LoiGhiPhien(str(error)) from error
     if schedule_tracker:
         so_nen.bo().hen(session, batch['RA_SOAT'])
     return {'phien': session, 'so_dong': len(rows), 'json': True}
@@ -263,18 +262,18 @@ def thay_don(code, hamlet, locality):
         now = datetime.now().isoformat(timespec='seconds')
         if batch['MANIFEST'].exists():
             manifest = json.loads(batch['MANIFEST'].read_text(encoding='utf-8'))
-            def key(e):
-                return (e.get('duong_dan') or '').replace('\\', '/').casefold(), e.get('ten_file') or ''
-            manifest['files'] = [new_entry if key(e) == key(new_entry) else e for e in manifest.get('files') or []]
+            def entry_key(entry):
+                return (entry.get('duong_dan') or '').replace('\\', '/').casefold(), entry.get('ten_file') or ''
+            manifest['files'] = [new_entry if entry_key(entry) == entry_key(new_entry) else entry for entry in manifest.get('files') or []]
             manifest['cap_nhat'] = now
             config.ghi_json(batch['MANIFEST'], manifest)
-        for f in (p for p in destination.parent.glob('*.json') if not p.name.startswith('_')):
-            record = json.loads(f.read_text(encoding='utf-8'))
-            for x in record.get('documents') or []:
-                if x.get('file') == certificate:
-                    x['sha256'] = new_entry['sha256']
+        for record_path in (path for path in destination.parent.glob('*.json') if not path.name.startswith('_')):
+            record = json.loads(record_path.read_text(encoding='utf-8'))
+            for document in record.get('documents') or []:
+                if document.get('file') == certificate:
+                    document['sha256'] = new_entry['sha256']
             record['ky_bu'] = now
-            config.ghi_json(f, record)
-    except (OSError, ValueError, KeyError, IndexError) as e:
-        raise LoiGhiPhien(str(e)) from e
+            config.ghi_json(record_path, record)
+    except (OSError, ValueError, KeyError, IndexError) as error:
+        raise LoiGhiPhien(str(error)) from error
     return session

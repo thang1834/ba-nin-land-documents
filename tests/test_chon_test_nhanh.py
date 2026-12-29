@@ -168,6 +168,10 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["trung_tam/trien_khai/phat_hanh_goi.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_goi_ma.py",
                            "tests/may_chu_trung_tam/test_phat_hanh_goi_rust.py"] and not r["can_kiem_tong"], r
+    # tien_do_hien: glob test_*tien_do_hien*.py không khớp file nào (đợt 177 #1045)
+    r = chon.chon(["ui/core/tien_do_hien.py"])
+    assert r["pytest"] == ["tests/test_bao_cao_ngay.py",
+                           "tests/test_tien_do.py"] and not r["can_kiem_tong"], r
     # don_phien: glob test_*don_phien*.py không khớp file nào (đợt 119 #1045)
     r = chon.chon(["trung_tam/don_phien.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*nhap_don*.py"] and not r["can_kiem_tong"], r
@@ -373,7 +377,18 @@ def test_thu_nghiem_rust_khong_tu_chan():
 
 def test_lockfile_vo_app_khong_tu_chan():
     r = chon.chon(["vo_app/package-lock.json", "vo_app/src-tauri/Cargo.lock"])
-    assert not r["can_kiem_tong"] and r["phu_thuoc"] and r["vitest"], r
+    assert not r["can_kiem_tong"] and r["phu_thuoc"] and r["vitest_vo"], r
+
+
+def test_vo_app_frontend_chay_vitest_vo_khong_tu_chan():
+    # #1710: vo_app/src chưa ánh xạ làm Kiểm nhanh đỏ CẦN KIỂM TỔNG dù
+    # Kiểm tổng không dựng vo_app; trang vỏ phải chạy build + Vitest vỏ
+    r = chon.chon(["vo_app/index.html", "vo_app/src/main.ts",
+                   "vo_app/src/main.css", "vo_app/tests/sang-toi.test.ts"])
+    assert not r["can_kiem_tong"] and r["vitest_vo"] and not r["vitest"], r
+    # Rust Tauri chưa CI nào dựng: vẫn chặn Kiểm tổng, không đoán thiếu
+    r = chon.chon(["vo_app/src-tauri/src/vao.rs"])
+    assert r["can_kiem_tong"], r
 
     
 def test_mau_vbdlis_khong_tu_chan():

@@ -196,7 +196,7 @@ def test_images_doc_khung_va_thieu_khung(tmp_path):
 
 
 def test_vi_tri_o_uu_tien_hop_that_va_khung_do(tmp_path):
-    """ra_soat.vi_tri_o(…, khung=): ô có hộp thật → 'bbox' + k, y theo hộp (dòng văn bản giữ khi cùng trang, bỏ khi khác trang; hộp
+    """ra_soat.vi_tri_o(…, boxes=): ô có hộp thật → 'bbox' + k, y theo hộp (dòng văn bản giữ khi cùng trang, bỏ khi khác trang; hộp
     trang không có trong khung ảnh bỏ; ô trống bỏ); khung ảnh (thành phần Vue) vẽ khung đỏ, phóng vào hộp; không hộp → dải vàng."""
     trang = [('g.pdf#1', 'gcn', 'Ông Trần Văn Giả, CCCD: 0123 4567 8901' + chr(10) + 'AA 000001'), ('t.pdf#1', 'gt', 'Số / No.: 012345678901')]
     row = {'C': 'AA 000001', 'H': 'Trần Văn Giả', 'I': '012345678901', 'O': 'x', 'E': ''}

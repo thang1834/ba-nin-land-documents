@@ -138,7 +138,7 @@ flowchart TD
 | # | Bước | Ai | Đầu vào | Đầu ra | Trang / nút |
 |---|---|---|---|---|---|
 | c1 | Chọn mẫu đơn | Vận hành | — | Form đúng mẫu PL01 | **Nhập đơn đăng ký**, ba tab *Đất ở*, *Nông nghiệp 1 thửa*, *Nông nghiệp nhiều thửa* |
-| c2 | CCCD và chữ ký | Vận hành + người dân | Thẻ CCCD, chữ ký | Ảnh thẻ đã cắt; *Họ và tên*, *Số CCCD* tự điền (ô tô vàng khi đọc chữ in → **Đã so khớp**) | **Ghép điện thoại**; **Chụp mặt trước** / **Chụp mặt sau**; **Ký trên màn hình…**; **Chọn ảnh chữ ký…** |
+| c2 | CCCD và chữ ký | Vận hành + người dân | Thẻ CCCD, chữ ký | Ảnh thẻ đã cắt; *Họ và tên*, *Số CCCD* tự điền (ô tô vàng khi đọc chữ in → **Đã so khớp**) | **Ghép điện thoại**; một nút **Chụp CCCD** chụp liên tiếp hai mặt (tab **Chỉ in CCCD** in thẻ không tạo đơn); **Ký trên màn hình…**; **Chọn ảnh chữ ký…** |
 | c3 | Nhập thửa | Vận hành | Tờ / thửa (hoặc **Phiếu kê thửa** đã ghi) | Dấu ✓ / ✗; diện tích, mục đích điền sẵn | Ô *Thửa đất số*, *Tờ bản đồ số*; lưới nhiều thửa; **Phiếu kê thửa** → **Đọc phiếu** → **Áp dụng vào đơn** |
 | c4 | Chung quyền (nếu có) | Vận hành | Danh sách người dùng chung | Trang Mẫu số 15a | Ô **Có chung quyền**, **＋ Thêm người** |
 | c5 | In | Vận hành | Bản xem trước | Đơn A4 (kèm trang CCCD) | **In đơn** (Ctrl+P) |

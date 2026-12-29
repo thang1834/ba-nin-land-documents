@@ -7,7 +7,7 @@
 // quay 90°, co giãn nét.
 import { GOC_WEB } from '../../api/web'
 import { chu, type KhoaChu } from '../../ngon-ngu'
-import type { HoSoTt, TrangTt } from '../tiep_nhan/trung-tam'
+import { nhanThieuTrang, type HoSoTt, type TrangTt } from '../tiep_nhan/trung-tam'
 import { DAY_NET_KY_TOI_DA, DAY_NET_KY_TOI_THIEU, MAU_SO_CAO_NET_KY } from '../../kich-thuoc'
 
 export type MucChup = 'ho_so' | 'don' | 'ky_bu' | 'tripod'
@@ -45,7 +45,7 @@ export function dongHoSo(h: Pick<HoSoTt, 'thon' | 'so_trang' | 'trang_thai' | 't
   const tt = h.trang_thai === 'dang_chup' || h.trang_thai === 'cho_chuyen' ? ''
     : nhanTrangThaiHoSo(h)
   const phan = [h.thon, `GCN ${h.so_trang.GCN} · GT ${h.so_trang.GT}`, tt]
-  if (h.thieu) phan.push(h.thieu)
+  if (h.thieu) phan.push(nhanThieuTrang(h.thieu))
   return phan.filter(Boolean).join(' · ')
 }
 
@@ -103,12 +103,24 @@ export function chuanDon(r: { id: number | string | null } & Omit<DonMoDt, 'id'>
   return { ...r, id: r.id === null || r.id === '' ? null : Number(r.id) }
 }
 
+const KHOA_CB_ANH_THE: Record<string, KhoaChu> = {
+  'ảnh mờ': 'chup.cb_anh_mo', 'lóa đèn trên thẻ': 'chup.cb_loa_den',
+  'thẻ nhỏ quá, đưa máy lại gần': 'chup.cb_the_nho', 'thẻ chạm mép ảnh, chụp lùi ra': 'chup.cb_cham_mep',
+  'ảnh tối': 'chup.cb_anh_toi',
+  'Ảnh đã lưu của đơn không mở được — chọn lại ảnh.': 'chup.cb_anh_luu_hong',
+}
+/** Cảnh báo ảnh thẻ CCCD máy chủ dựng (cccd.danh_gia + ảnh đã lưu hỏng của nhap_don.py) theo ngôn ngữ (#1046 đợt 101):
+ *  sáu mẫu đã biết qua khóa chup.cb_*, câu lạ hiện nguyên văn. */
+export function nhanCanhBaoAnhThe(v: string): string {
+  return KHOA_CB_ANH_THE[v] ? chu(KHOA_CB_ANH_THE[v]!) : v
+}
+
 export interface TrangThaiMuc { co: boolean; mau: 'neutral' | 'success' | 'warning'; nhan: string; canhBao: string[] }
 /** Nhãn của một ảnh: chưa có / đã cắt thẻ / cần chụp lại (lời nhắc của máy chủ) / đã ký. */
 export function trangThaiMuc(don: DonMoDt | null, loai: LoaiAnh): TrangThaiMuc {
   const a = don?.anh?.[loai]
   if (!a) return { co: false, mau: 'neutral', nhan: chu('chup.chua_co'), canhBao: [] }
-  const canhBao = a.canh_bao ?? []
+  const canhBao = (a.canh_bao ?? []).map(nhanCanhBaoAnhThe)
   if (loai === 'chu_ky') return { co: true, mau: canhBao.length ? 'warning' : 'success', nhan: chu('chup.da_ky'), canhBao }
   if (a.cat && !canhBao.length) return { co: true, mau: 'success', nhan: chu('chup.da_cat_the'), canhBao }
   return { co: true, mau: 'warning', nhan: a.cat ? chu('chup.da_cat_the') : chu('chup.chua_cat_the'), canhBao }

@@ -1,7 +1,8 @@
 """VH-6: chọn test theo phần thay đổi cho lượt kiểm nhanh mỗi PR.
 
 Đọc danh sách file đổi (mỗi dòng một đường dẫn, hoặc --tu-git <base>..<head>),
-in JSON: pytest (danh sách đường dẫn/glob), vitest (bool), cargo (crate),
+in JSON: pytest (danh sách đường dẫn/glob), vitest (bool: ui/web),
+vitest_vo (bool: trang vỏ vo_app), cargo (crate),
 node_test (bool: test node của extension VBDLIS), phu_thuoc (bool),
 can_kiem_tong (bool + lý do), can_chay_may_chinh (bool: có phần nào phải
 chạy trên máy chạy riêng không — #1347 lát 3, job chọn test trên hosted
@@ -134,7 +135,7 @@ CRATE_DAC_BIET = {"py": ("banin_loi_py", ["tests/test_loi_rust.py"])}
 
 def chon(files):
     pytest, cargo, ly_do = set(), set(), []
-    vitest = phu_thuoc = can_tong = node_test = False
+    vitest = vitest_vo = phu_thuoc = can_tong = node_test = False
     for f in files:
         f = f.replace("\\", "/").strip()
         if not f:
@@ -191,6 +192,13 @@ def chon(files):
                      "ui/web/src/components/quan_tri_ban_do/MucBoBanDo.vue",
                      "ui/web/src/pages/ban_do.vue"):
                 pytest.add("tests/test_tai_lieu_khop_ma.py")
+            continue
+        if f.startswith("vo_app/") and not f.startswith("vo_app/src-tauri/"):
+            # trang vỏ desktop (Vue/Vite riêng, không dùng chung ui/web):
+            # Kiểm tổng không dựng vo_app nên Kiểm nhanh phải tự chạy
+            # build + Vitest của vỏ (#1047/#1710); src-tauri (Rust Tauri)
+            # chưa CI nào dựng nên vẫn rơi xuống can_kiem_tong ở cuối
+            vitest_vo = True
             continue
         if f.startswith("tools/vbdlis-dien-nhanh/"):
             # extension MV3 (JS thuần, không build): test bằng node --test ở
@@ -266,7 +274,9 @@ def chon(files):
                  "ui/web/package-lock.json", "vo_app/package.json",
                  "vo_app/package-lock.json", "vo_app/src-tauri/Cargo.toml",
                  "vo_app/src-tauri/Cargo.lock"):
-            phu_thuoc = True; vitest = vitest or f.startswith(("ui/", "vo_app/"))
+            phu_thuoc = True
+            vitest = vitest or f.startswith("ui/")
+            vitest_vo = vitest_vo or f.startswith("vo_app/")
             continue
         if "migrations" in f or f.endswith(".sql"):
             pytest.add("tests/may_chu_trung_tam/test_nen*.py")
@@ -331,6 +341,11 @@ def chon(files):
             for kw in TU_KHOA.get(stem, [stem]):
                 pytest.add(f"tests/may_chu_trung_tam/test_*{kw}*.py")
             continue
+        if f == "ui/core/tien_do_hien.py":
+            # tien_do_hien: glob test_*tien_do_hien*.py không khớp file nào —
+            # khuôn Tiến độ kiểm ở test_tien_do + test_bao_cao_ngay (đợt 177 #1045)
+            pytest.add("tests/test_tien_do.py")
+            pytest.add("tests/test_bao_cao_ngay.py"); continue
         if f.endswith(".py"):
             stem = f.split("/")[-1].removesuffix(".py")
             # chỉ test ở gốc tests/: glob đệ quy kéo cả test máy chủ trùng tên (ui/core/ban_do.py
@@ -339,7 +354,8 @@ def chon(files):
             pytest.add(f"tests/test_*{stem}*.py")
             continue
         can_tong = True; ly_do.append(f"không ánh xạ được: {f}")
-    ket_qua = {"pytest": sorted(pytest), "vitest": vitest, "cargo": sorted(cargo),
+    ket_qua = {"pytest": sorted(pytest), "vitest": vitest, "vitest_vo": vitest_vo,
+               "cargo": sorted(cargo),
                "node_test": node_test,
                "phu_thuoc": phu_thuoc, "can_kiem_tong": can_tong, "ly_do": ly_do}
     ket_qua["can_chay_may_chinh"] = can_chay_may_chinh(ket_qua)
@@ -350,7 +366,8 @@ def can_chay_may_chinh(ket_qua):
     # .gitignore/.editorconfig, ba-nin-quet trộn PR, script đo tay do_*.py)
     # mới được bỏ qua máy chạy riêng. can_kiem_tong/phu_thuoc vẫn phải qua
     # máy chính để đỏ kèm lý do / giữ nguyên hành vi cũ, không nới tiêu chí.
-    return bool(ket_qua["pytest"] or ket_qua["vitest"] or ket_qua["cargo"]
+    return bool(ket_qua["pytest"] or ket_qua["vitest"] or ket_qua.get("vitest_vo")
+                or ket_qua["cargo"]
                 or ket_qua["node_test"] or ket_qua["phu_thuoc"]
                 or ket_qua["can_kiem_tong"])
 

@@ -17,22 +17,22 @@ def trang_dau_pdf(pdf):
     import config
     from ocr import extract
     with config.KHOA_PDFIUM:
-        doc = pdfium.PdfDocument(pdf)
+        document = pdfium.PdfDocument(pdf)
         try:
-            if not len(doc):
+            if not len(document):
                 raise ValueError('PDF không có trang nào')
-            page = doc[0]
+            page = document[0]
             scale = min(extract.RENDER_SCALE, extract.MAX_RENDER_SIDE / max(*page.get_size(), 1.0))
-            buf = io.BytesIO()
-            page.render(scale=scale).to_pil().save(buf, 'PNG')
-            return buf.getvalue()
+            buffer = io.BytesIO()
+            page.render(scale=scale).to_pil().save(buffer, 'PNG')
+            return buffer.getvalue()
         finally:
-            doc.close()
+            document.close()
 
 
-def the_tu_gt_pdf(pdf, toi_da=2):
+def the_tu_gt_pdf(pdf, max_pages=2):
     """"<Mã> - GT.pdf" app Bá Nin Quét gửi (mỗi trang A4 một mặt thẻ app ĐÃ cắt, đặt giữa trang — PdfExport.writePdf) → [(bytes JPEG,
-    la_the)] cho tối đa `toi_da` trang đầu (mặt trước, mặt sau): ảnh lớn nhất nhúng trong trang; la_the = ảnh có tỉ lệ tấm thẻ (dùng
+    la_the)] cho tối đa `max_pages` trang đầu (mặt trước, mặt sau): ảnh lớn nhất nhúng trong trang; la_the = ảnh có tỉ lệ tấm thẻ (dùng
     thẳng như ảnh đã xử lý, không cắt lại). Trang không có ảnh nhúng → render cả trang (la_the False: KhoDon.luu_anh cắt như ảnh chụp).
     PDF hỏng → ném lỗi (nơi gọi giữ GT.pdf như cũ)."""
     import io
@@ -46,31 +46,31 @@ def the_tu_gt_pdf(pdf, toi_da=2):
             background = Image.new('RGB', image.size, (255, 255, 255))
             background.paste(image, mask=image.getchannel('A'))
             image = background
-        buf = io.BytesIO()
-        image.convert('RGB').save(buf, 'JPEG', quality=92)
-        return buf.getvalue()
+        buffer = io.BytesIO()
+        image.convert('RGB').save(buffer, 'JPEG', quality=92)
+        return buffer.getvalue()
 
-    out = []
-    for index, page_obj in enumerate(PdfReader(io.BytesIO(pdf)).pages[:toi_da]):
+    results = []
+    for index, page_obj in enumerate(PdfReader(io.BytesIO(pdf)).pages[:max_pages]):
         try:
-            embedded = [x.image for x in page_obj.images]
+            embedded = [embedded.image for embedded in page_obj.images]
         except Exception:  # noqa: BLE001 — ảnh nhúng kiểu pypdf / Pillow không giải được: render trang
             embedded = []
         embedded = [largest for largest in embedded if largest is not None and largest.width >= 200 and largest.height >= 120]
         if embedded:
-            largest = max(embedded, key=lambda x: x.width * x.height)
-            out.append((jpeg(largest), TI_LE_THE[0] <= largest.width / largest.height <= TI_LE_THE[1]))      # thẻ nằm ngang như app xoay
+            largest = max(embedded, key=lambda image: image.width * image.height)
+            results.append((jpeg(largest), TI_LE_THE[0] <= largest.width / largest.height <= TI_LE_THE[1]))      # thẻ nằm ngang như app xoay
             continue
         import pypdfium2 as pdfium
 
         import config
         from ocr import extract
         with config.KHOA_PDFIUM:
-            doc = pdfium.PdfDocument(pdf)
+            document = pdfium.PdfDocument(pdf)
             try:
-                page = doc[index]
+                page = document[index]
                 scale = min(extract.RENDER_SCALE, extract.MAX_RENDER_SIDE / max(*page.get_size(), 1.0))
-                out.append((jpeg(page.render(scale=scale).to_pil()), False))
+                results.append((jpeg(page.render(scale=scale).to_pil()), False))
             finally:
-                doc.close()
-    return out
+                document.close()
+    return results

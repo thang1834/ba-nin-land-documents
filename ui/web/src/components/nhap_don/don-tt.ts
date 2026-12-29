@@ -29,6 +29,32 @@ export interface DungDon {
   tep: Record<'don' | 'cccd' | 'chu_ky' | 'truoc' | 'sau', string | null>
   da_co?: DaCoTt | null
 }
+
+/** Cảnh báo đơn máy chủ dựng (canh_bao của dung-don/sửa đơn đã lưu — canh_bao_anh + CAU_DT_* của
+ *  trung_tam/routers/nhap_don.py, chua_chuyen của form_dien_thoai, Rust parity; #1046 đợt 97): mẫu quen qua
+ *  khóa nd.cb_*; mã đơn (kể cả "<Mã>" chưa thay) và tên giấy tờ giữ nguyên; câu lạ hiện nguyên văn. */
+export function nhanCanhBaoDon(v: string | null | undefined): string {
+  if (!v) return ''
+  let m = v.match(/^Chưa có chữ ký từ điện thoại — "(.+) - GCN\.pdf" là đơn chưa ký \(in ra ký tay, hoặc ký trên điện thoại rồi lưu\)\.$/)
+  if (m) return chu('nd.cb_chua_chu_ky', { ma: m[1]! })
+  m = v.match(/^Chưa có ảnh CCCD — hồ sơ lưu không có "(.+) - GT\.pdf", dòng báo cáo thiếu ngày sinh \/ giới tính \(Bước 5 xếp Chưa đạt chuẩn\): chụp bằng điện thoại hoặc chọn file ảnh \/ PDF thẻ ở trên, hoặc lưu rồi bổ sung sau\.$/)
+  if (m) return chu('nd.cb_chua_anh_the', { ma: m[1]! })
+  if (v === 'Mới có một mặt thẻ CCCD — nên nạp đủ hai mặt.') return chu('nd.cb_mot_mat_the')
+  m = v.match(/^Đơn điện thoại gửi: Lưu thay đổi dựng lại "(.+) - GCN\.pdf" từ mẫu \(thay bản điện thoại gửi\); sau đó điện thoại sửa rồi gửi lại đơn này sẽ bị từ chối, không đè bản sửa ở đây\.$/)
+  if (m) return chu('nd.cb_dt_dung_lai', { ma: m[1]! })
+  if (v === 'Đơn đã chuyển vào OCR: Lưu thay đổi gỡ kết quả OCR cũ của đơn khỏi phiên (dòng rà soát Loại bỏ) và đưa đơn về Đã lưu — bấm Chuyển vào OCR để OCR lại.')
+    return chu('nd.cb_da_chuyen')
+  m = v.match(/^CCCD: giữ "(.+) - GT\.pdf" điện thoại gửi \(không có ảnh hai mặt thẻ để nạp vào form\); chọn ảnh thẻ mới thì thay\.$/)
+  if (m) return chu('nd.cb_gt_giu', { ma: m[1]! })
+  m = v.match(/^CCCD: hai mặt thẻ lấy từ "(.+) - GT\.pdf" điện thoại gửi; Lưu thay đổi dựng lại trang CCCD theo mẫu đơn \(chọn ảnh thẻ mới thì thay\)\.$/)
+  if (m) return chu('nd.cb_gt_tach', { ma: m[1]! })
+  m = v.match(/^Giấy tờ nộp kèm: trang chỉ có ba dòng — chưa đưa vào form: (.+)\.$/)
+  if (m) return chu('nd.cb_gt_thua', { ds: m[1]! })
+  m = v.match(/^Mã có hậu tố "\((\d+)\)" \(đơn thứ (\d+) cùng thửa đầu\) — trang chưa giữ được hậu tố này nên Lưu thay đổi sẽ bị từ chối vì trùng mã đơn đầu; sửa đơn này trên điện thoại\.$/)
+  if (m && m[1] === m[2]) return chu('nd.cb_hau_to', { so: m[1]! })
+  return v
+}
+
 /** Một đơn đã lưu trên máy chủ trong cột Theo ngày (GET /api/v1/dia-ban/{id}/don — routers/don_dkdd.ra_don). */
 export interface DonTt {
   id: number; ma: string; thon: string; ho_ten: string; mau: string; so_thua: number; ngay_luu: string; ky_bu_luc: string | null
