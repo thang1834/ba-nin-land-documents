@@ -1211,6 +1211,31 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'Sheet 12 parcel 34 is not in the tracking book: check the sheet/parcel on the form', 'câu lạ'])
   })
 
+  it('câu vấn đề tự phát hiện còn lại Rà soát OCR theo ngôn ngữ (#1046 đợt 130)', () => {
+    const cau = ['Thẻ CCCD không đọc được tên: H theo đơn',
+      'Trang Những thay đổi ghi chuyển quyền MỘT PHẦN thửa (giảm diện tích / phần còn lại): H–N giữ chủ ở trang cấp — xác minh chủ sử dụng và diện tích còn lại',
+      'Hồ sơ có thêm thẻ CCCD không phải người kê khai (không lập dòng): Nguyễn Văn C (001)',
+      'Cột Z = XYZ không có trong danh sách chọn của mẫu (ONT, CLN): xem lại',
+      'Biến động đính chính tên thành "Nguyễn Văn B" (tên cũ "Nguyễn Văn A"): không xác định được chủ nào trên GCN — xem ảnh, sửa H',
+      'GCN có chuyển quyền (chuyển nhượng): H–N ghi người nhận ở lần thay đổi cuối; chủ cũ không lập dòng: Nguyễn Văn A',
+      'Thẻ GT không đọc được số định danh (không lập dòng): gt.pdf trang 3',
+      'Danh xưng trên GCN "" không rõ giới tính: điền K',
+      'Cột T: GCN ghi "12a" (không phải số tờ/thửa): để trống', 'câu lạ']
+    datNgonNgu('vi')
+    expect(cau.map(nhanVanDeRs)).toEqual(cau)
+    datNgonNgu('en')
+    expect(cau.map(nhanVanDeRs)).toEqual([
+      'The ID card name could not be read: H follows the form',
+      'The Changes page records a PARTIAL parcel transfer (reduced area / remainder): H–N keep the owner on the issue page — verify the user and the remaining area',
+      'The record has an extra ID card that is not the declarant (no row created): Nguyễn Văn C (001)',
+      'Column Z = XYZ is not in the template pick list (ONT, CLN): review it',
+      'A change entry corrects the name to "Nguyễn Văn B" (old name "Nguyễn Văn A"): could not tell which owner on the GCN — check the image, fix H',
+      'The GCN has a transfer (chuyển nhượng): H–N hold the recipient from the last change; former owners get no row: Nguyễn Văn A',
+      'The GT card ID number could not be read (no row created): gt.pdf page 3',
+      'The form of address on the GCN "" does not show the gender: fill in K',
+      'Column T: the GCN shows "12a" (not a sheet/parcel number): leave empty', 'câu lạ'])
+  })
+
   it('nhãn lệnh tripod theo ngôn ngữ (#1046 đợt 127)', () => {
     const nhan = ['CCCD mặt trước', 'CCCD mặt sau', 'AB 123 · GCN trang 3', 'AB 123 · chụp lại GT trang 2',
       'Hồ sơ chưa có mã · GCN trang 1', 'nhãn lạ']
