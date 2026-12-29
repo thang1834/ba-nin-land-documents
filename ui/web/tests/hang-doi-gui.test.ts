@@ -72,7 +72,7 @@ const loi = (status: number, ma = 'loi', cau = 'Lỗi') => new LoiApi(status, ma
 
 afterEach(() => { _datKhoCho(null); datNgonNgu('vi') })
 
-describe('câu lỗi ảnh chờ theo ngôn ngữ (#1046 đợt 139)', () => {
+describe('câu lỗi ảnh chờ theo ngôn ngữ (#1046 đợt 145)', () => {
   it('lỗi dừng lưu kèm mã/trạng thái/câu gốc: đổi ngôn ngữ sau đó vẫn hiện đúng bản dịch; bản ghi cũ giữ câu đã lưu', async () => {
     const kho = await moKhoCho(idbGia())
     await themCho(kho, muc({ op: 'a1' }), BAY)

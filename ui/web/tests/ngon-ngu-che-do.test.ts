@@ -604,7 +604,7 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanLoiViec('✗ dòng lỗi script mới')).toBe('✗ dòng lỗi script mới')
   })
 
-  it('câu lỗi việc cố định bo_chay/buoc_2/so_nen/tho theo ngôn ngữ (#1046 đợt 139)', () => {
+  it('câu lỗi việc cố định bo_chay/buoc_2/so_nen/tho theo ngôn ngữ (#1046 đợt 145)', () => {
     const cau = ['Máy chủ không đủ chỗ trống để xuất kèm hồ sơ GCN/GT (cần khoảng 1500 MB) — chọn "Không xuất" ở ô Xuất kèm hồ sơ GCN/GT rồi xuất lại, và báo quản trị viên.',
       'Phiên ocr_vu_xa chưa có tổng kết Bước 4 trên máy chủ — quản trị viên đưa hồ sơ của phiên lên lại (lệnh nhap-ho-so).',
       'Phiên này chưa có tổng kết Bước 4 trên máy chủ — quản trị viên đưa hồ sơ của phiên lên lại (lệnh nhap-ho-so).',
