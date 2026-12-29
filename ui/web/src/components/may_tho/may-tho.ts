@@ -8,7 +8,7 @@ import { trungTam, type TuyChonDoc } from '../../api/trung-tam'
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
 import type { ChiaSeSheet, NguonChiaSe } from '../so_theo_doi/nguon'
 import { TRE_THU_HOI_URL_MS } from '../../thoi-gian'
-import { nhanDongLoiBuoc1, nhanLoiViec, nhanThongBaoViec } from './nhan-viec'
+import { nhanDongLoiBuoc1, nhanDongThongKeBuoc1, nhanLoiViec, nhanThongBaoViec } from './nhan-viec'
 import { nhanLoiBuoc1, nhanLyDoRouter } from './nhan-may-tho'
 
 export { nhanLoiViec, nhanThongBaoViec } from './nhan-viec'
@@ -399,7 +399,7 @@ export interface KhungKetQuaBuoc1 {
 export function khungKetQuaBuoc1(v: ViecTho): KhungKetQuaBuoc1 {
   const kq = v.ket_qua ?? {}
   const chuoi = (x: unknown) => (Array.isArray(x) ? x.filter((d): d is string => typeof d === 'string' && !!d) : [])
-  const out: KhungKetQuaBuoc1 = { muc: 'success', cau: '', dong: chuoi(kq.dong_thong_ke), dongLoi: chuoi(kq.dong_loi).map(nhanDongLoiBuoc1), phanLoai: '',
+  const out: KhungKetQuaBuoc1 = { muc: 'success', cau: '', dong: chuoi(kq.dong_thong_ke).map(nhanDongThongKeBuoc1), dongLoi: chuoi(kq.dong_loi).map(nhanDongLoiBuoc1), phanLoai: '',
     phanLoaiLoi: false, xungDot: chuoi(kq.xung_dot), tiepTheo: '' }
   const ten = moTa(v)
   if (v.trang_thai === 'loi') {
