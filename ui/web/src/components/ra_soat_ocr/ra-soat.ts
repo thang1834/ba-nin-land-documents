@@ -26,6 +26,26 @@ export interface NhapForm { o: Record<string, string>; tt: string; gc: string }
 const KHOA_TT_RS: Record<string, KhoaChu> = { [CHUA]: 'rsfd.tt_chua', [DA]: 'rsfd.tt_da', [LOAI]: 'rsfd.tt_loai' }
 export const nhanTrangThaiRs = (v: string): string => (KHOA_TT_RS[v] ? chu(KHOA_TT_RS[v]) : v)
 
+// Nhãn gợi ý cố định của ô chọn form/lưới Rà soát OCR (#1046 đợt 141 — LUA_CHON_CO_DINH của ui/core/ra_soat.py:
+// I/R/M/N + nguồn gốc AB/AG/AL, K Nam/Nữ ở lưới, trạng thái ở cột _tt): chỉ nhãn hiện đổi theo ngôn ngữ,
+// giá trị chọn/gửi máy chủ/ghi bảng giữ nguyên tiếng Việt; giá trị lạ (địa chỉ, mã loại đất…) hiện nguyên văn.
+const KHOA_GOI_Y_RS: Record<string, KhoaChu> = {
+  'Chết': 'rsfd.goi_y_chet',
+  'Cho/ Tặng': 'rsfd.goi_y_cho_tang', 'Chuyển Nhượng': 'rsfd.goi_y_chuyen_nhuong', 'Thừa Kế': 'rsfd.goi_y_thua_ke',
+  'Hộ gia đình': 'rsfd.goi_y_ho_gia_dinh', 'Vợ chồng': 'rsfd.goi_y_vo_chong', 'Đồng sử dụng': 'rsfd.goi_y_dong_su_dung',
+  'Cộng đồng dân cư': 'rsfd.goi_y_cong_dong', 'Tổ chức': 'rsfd.goi_y_to_chuc', 'Cá nhân': 'rsfd.goi_y_ca_nhan',
+  'Chủ hộ': 'rsfd.goi_y_chu_ho', 'Chồng': 'rsfd.goi_y_chong', 'Vợ': 'rsfd.goi_y_vo',
+  'Người đại diện': 'rsfd.goi_y_dai_dien', 'Thành viên': 'rsfd.goi_y_thanh_vien',
+  'Nam': 'rsfd.nam', 'Nữ': 'rsfd.nu', ...KHOA_TT_RS,
+  'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất': 'nd.ng_cn_co_thu',
+  'Công nhận QSDĐ như giao đất không thu tiền sử dụng đất': 'nd.ng_cn_khong_thu',
+  'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất': 'nd.ng_nn_cn_co_thu',
+  'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất': 'nd.ng_nn_cn_khong_thu',
+}
+/** Một giá trị gợi ý → mục ô chọn {value giữ nguyên, label theo ngôn ngữ}. */
+export const mucGoiYRs = (v: string): { value: string; label: string } =>
+  ({ value: v, label: KHOA_GOI_Y_RS[v] ? chu(KHOA_GOI_Y_RS[v]) : v })
+
 
 // Tên cột máy chủ trả (scripts/ocr/review.py DATA_COLUMNS) hiện theo ngôn ngữ (#1046 đợt 74): nhãn form một dòng +
 // tiêu đề lưới Bảng; chữ cột giữ nguyên, tên lạ (máy chủ thêm cột) hiện nguyên văn. Vài dạng ngắn cũ dùng lại khóa.

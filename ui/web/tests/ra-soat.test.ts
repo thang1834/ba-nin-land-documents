@@ -1,7 +1,8 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thay phần test AppTest chỉ canh điều hướng / nhãn — 05 mục 10).
 import { describe, expect, it } from 'vitest'
+import { datNgonNgu } from '../src/ngon-ngu'
 import { capNguonGoc, catNhap, vwTheoTu, cauRoiTrang, cDongDon, chiSoDong, chuanNgay, dongConNhap, dongKeId, gioiTinh, layNhap, loc, nhanDong, nhanHoSo, nhapTuDong, phanSua,
-  raSoatXong, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, toThua, ttTuPhim, type DongRs, type KhoNhap,
+  mucGoiYRs, raSoatXong, sauThaoTac, soLocKhac, soOChuaLuu, theoHoSo, thongKe, toThua, ttTuPhim, type DongRs, type KhoNhap,
 } from '../src/components/ra_soat_ocr/ra-soat'
 
 function d(_id: string, ma: string, tt = 'Chưa kiểm', kw: Partial<DongRs> = {}): DongRs {
@@ -17,6 +18,18 @@ describe('ra-soat', () => {
     expect(loc(ROWS, { tt: ['Chưa kiểm'], ma: '(tất cả)', thieu: false }).map(r => r._id)).toEqual(['A#1', 'B#1'])
     expect(loc(ROWS, { tt: [], ma: '(tất cả)', thieu: true }).map(r => r._id)).toEqual(['A#1', 'A#2', 'B#1'])
     expect(loc(ROWS, { tt: [], ma: 'A', thieu: false }).length).toBe(2)
+  })
+
+
+  it('#1046 đợt 141: nhãn gợi ý cố định theo ngôn ngữ, giá trị giữ nguyên; giá trị lạ nguyên văn', () => {
+    expect(mucGoiYRs('Chết')).toEqual({ value: 'Chết', label: 'Chết' })
+    datNgonNgu('en')
+    expect(mucGoiYRs('Chết')).toEqual({ value: 'Chết', label: 'Deceased' })
+    expect(mucGoiYRs('Hộ gia đình')).toEqual({ value: 'Hộ gia đình', label: 'Household' })
+    expect(mucGoiYRs('Chưa kiểm')).toEqual({ value: 'Chưa kiểm', label: 'Not checked' })
+    expect(mucGoiYRs('Nam')).toEqual({ value: 'Nam', label: 'Male' })
+    expect(mucGoiYRs('ONT')).toEqual({ value: 'ONT', label: 'ONT' })
+    datNgonNgu('vi')
   })
 
   it('điều hướng theo ID: dòng rời lọc → dòng kế trượt vào đúng chỗ; dòng cuối không có dòng kế (D.73–75)', () => {
