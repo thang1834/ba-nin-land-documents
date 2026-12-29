@@ -183,6 +183,41 @@ export function dauLuoi(dau: DauBang, ids: string[]): Map<string, string> {
   return ra
 }
 
+
+/** Câu thông báo khôi phục máy chủ trả (`thong_bao` của khoi-phuc/khoi-phuc-dong/khoi-phuc-luot,
+ *  trung_tam/routers/lich_su.py) theo ngôn ngữ (#1046 đợt 126): mẫu đã biết qua khóa ls.tb_*,
+ *  mã dòng/số giữ nguyên; câu lạ hiện nguyên văn. */
+export function nhanThongBaoKhoiPhuc(v: string): string {
+  if (v === 'Các ô đó đang đúng giá trị cũ — không có gì để khôi phục.') return chu('ls.tb_khong_doi')
+  let m = v.match(/^Đã khôi phục (\d+) ô của ([^,;.]+)$/)
+  if (m) return chu('ls.tb_khoi_phuc_o', { so: m[1]!, ma: m[2]! })
+  m = v.match(/^Đã thêm lại dòng (.+)$/)
+  if (m) return chu('ls.tb_them_lai_dong', { ma: m[1]! })
+  m = v.match(/^(Đã|Không có ô nào để khôi phục)(?: (.+?))?(?:; (.+))?\.$/)
+  if (!m) return v
+  const phan: string[] = [], con: string[] = []
+  const dau = m[2] ?? ''
+  if (m[1] === 'Không có ô nào để khôi phục') phan.push(chu('ls.tb_khong_co_o'))
+  for (const x of dau ? dau.split(', ') : []) {
+    let n = x.match(/^khôi phục (\d+) ô của (\d+) dòng$/)
+    if (n) { phan.push(chu('ls.tb_luot_khoi_phuc', { so_o: n[1]!, so_dong: n[2]! })); continue }
+    n = x.match(/^thêm lại (\d+) dòng$/)
+    if (n) { phan.push(chu('ls.tb_luot_them_lai', { so: n[1]! })); continue }
+    return v
+  }
+  for (const x of m[3] ? m[3].split('; ') : []) {
+    let n = x.match(/^(\d+) ô đã được sửa tiếp, giữ nguyên$/)
+    if (n) { con.push(chu('ls.tb_luot_bo_qua_o', { so: n[1]! })); continue }
+    n = x.match(/^(\d+) dòng bỏ qua \(dòng không còn, hoặc mã dòng đã có\)$/)
+    if (n) { con.push(chu('ls.tb_luot_bo_qua_dong', { so: n[1]! })); continue }
+    n = x.match(/^(\d+) dòng lượt đó thêm vẫn để lại$/)
+    if (n) { con.push(chu('ls.tb_luot_dong_giu', { so: n[1]! })); continue }
+    return v
+  }
+  if (!phan.length) return v
+  return chu(m[1] === 'Đã' ? 'ls.tb_luot_da' : 'ls.tb_luot_khong', { phan: phan.join(', ') + (con.length ? '; ' + con.join('; ') : '') })
+}
+
 // ------------------------------------------------------------------------------------------------ lời gọi
 type Tham = Record<string, string | number | null>
 export const lichSuPhien = (phienId: number, tham: Tham) => trungTam.get<TrangLs>(`/api/v1/phien-ocr/${phienId}/lich-su`, tham)
