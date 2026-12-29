@@ -30,7 +30,7 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [giao-dien.md](giao-dien.md) | Giao diện (SPA trên máy chủ trung tâm): khởi động, thanh bên, từng trang | Kỹ thuật |
 | [may-chu-trung-tam.md](may-chu-trung-tam.md) | Máy chủ trung tâm `trung_tam/` (API + PostgreSQL cho app Windows / Mac / Android / iPhone, từ 14/11/2026): chạy trên máy dev, cấu hình, bảng nền, dạng lỗi, đăng nhập, đồng bộ, bảng rà soát OCR trong CSDL (GĐ3), tiếp nhận hồ sơ quét + đơn ĐKĐĐ (GĐ6–7), máy thợ nhận việc OCR (GĐ5), Alembic, test, các giai đoạn, dựng và cập nhật máy chủ thật | Kỹ thuật, Quản trị |
 | [quy-uoc-ten-file.md](quy-uoc-ten-file.md) | Quy ước đặt tên file trong repo và file xuất (ngày ISO, header UTF-8 RFC 5987, làm sạch tên đợt VBDLIS) — issue #1041 | Kỹ thuật |
-| [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md) | Quy ước tên biến/hàm/comment tiếng Anh cho mã mới + công cụ kiểm tra tên mới, lộ trình đổi tên theo đợt — issue #1045, đã tới đợt 196 (29/12/2026) | Kỹ thuật |
+| [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md) | Quy ước tên biến/hàm/comment tiếng Anh cho mã mới + công cụ kiểm tra tên mới, lộ trình đổi tên theo đợt — issue #1045, đã tới đợt 197 (29/12/2026) | Kỹ thuật |
 | [vbdlis-xuat-du-lieu.md](vbdlis-xuat-du-lieu.md) | Exporter VBDLIS Giai đoạn 2 (07/12/2026): xuất CSV 19 cột nạp extension Điền Nhanh từ danh sách TB + cấu hình địa bàn; bảng ánh xạ từng cột, quy tắc thiếu dữ liệu, số biên nhận, chia phần | Kỹ thuật |
 | [bao-mat-luu-tru.md](bao-mat-luu-tru.md) | Dữ liệu cá nhân, kho mã, OCR bằng LLM, khóa API | Kỹ thuật, Quản trị |
 | [bao-tri.md](bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, CI, mốc quyết định nghiệp vụ (từ 21/11/2026; mốc cũ hơn ở [luu-tru/](luu-tru/moc-quyet-dinh-2026-10-11.md)) | Kỹ thuật |
@@ -60,7 +60,7 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [bang-viec.md](bang-viec.md) | Bảng việc chung (29/11/2026): một danh sách đánh dấu gộp trạng thái 65 mục của kế hoạch cải thiện và phần còn lại của lộ trình Rust, việc cần người dùng chốt / làm tay, nhịp đưa lên máy chủ thật — PR xong mục nào thì đánh dấu mục đó | Kỹ thuật, Quản trị |
 | [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md) | Kế hoạch cải thiện toàn dự án (duyệt 28/11/2026; trạng thái từng mục ở [bang-viec.md](bang-viec.md)): kiến trúc, chức năng, phi chức năng, UI/UX, bảo mật và kiểm thử bảo mật, vận hành; lộ trình theo đợt hai tuần, việc cần người dùng chốt, nguồn tra cứu 30 ngày | Kỹ thuật, Quản trị |
 | [rust-idiomatic.md](rust-idiomatic.md) | Quy tắc Rust idiomatic + lint clippy (tham khảo BeautifulRust) | Kỹ thuật |
-| [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch chuyển toàn bộ sang Rust (duyệt 22/11/2026; trạng thái 29/12/2026 tại `main` `c4562917` (VPS vẫn `be39821` chưa deploy đợt sau): 293/297 tuyến Python có bản Rust, 81/85 tuyến đọc đã mở production, `BANIN_LENH_RUST=buoc-1,buoc-2`, bỏ chờ 30 ngày khi rút Python) | Kỹ thuật |
+| [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch chuyển toàn bộ sang Rust (duyệt 22/11/2026; trạng thái 29/12/2026 tại `main` `c3b1ad5a` (VPS vẫn `be39821` chưa deploy đợt sau): 293/297 tuyến Python có bản Rust, 81/85 tuyến đọc đã mở production, `BANIN_LENH_RUST=buoc-1,buoc-2`, bỏ chờ 30 ngày khi rút Python) | Kỹ thuật |
 | [ke-hoach-tich-hop-vbdlis.md](ke-hoach-tich-hop-vbdlis.md) | Kế hoạch tích hợp VBDLIS Cẩm Lý cho nhiều xã/phường: exporter, tiến độ máy chủ, cấu hình địa bàn; trạng thái 28/12/2026 để sau theo chốt của Walter | Kỹ thuật, Quản trị |
 
 ## Lưu trữ (`luu-tru/`)
