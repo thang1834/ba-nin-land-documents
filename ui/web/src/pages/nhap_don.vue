@@ -26,7 +26,7 @@ import DonTrungTam from '../components/nhap_don/DonTrungTam.vue'
 import ChiInCccd from '../components/nhap_don/ChiInCccd.vue'
 import {
   boSungCccdTt, cauDaCo, type DaCoTt, type DungDon, dungDon, ghiVaoHoSoTt, goiWeb, type KiemLuu, kiemTuDungDon, kyBuDonTt, luuVaoHoSoTt,
-  napAnhDon, nhanCanhBaoDon, taiTepLen, thanLuuDon, thieuTuLoi, thonChonSan,
+  napAnhDon, nhanCanhBaoDon, nhanThieuDon, taiTepLen, thanLuuDon, thieuTuLoi, thonChonSan,
 } from '../components/nhap_don/don-tt'
 import { layPhien, type PhienTrungTam, trungTam } from '../api/trung-tam'
 import { web } from '../api/web'
@@ -1183,7 +1183,7 @@ usePhimTrang(() => [
           <div v-if="kiem" class="flex flex-col gap-3 text-sm">
             <template v-if="kiem.thieu.length">
               <p>{{ chu('nd.chua_luu_duoc') }}</p>
-              <ul class="list-disc pl-5"><li v-for="x in kiem.thieu" :key="x">{{ x }}</li></ul>
+              <ul class="list-disc pl-5"><li v-for="x in kiem.thieu" :key="x">{{ nhanThieuDon(x) }}</li></ul>
             </template>
             <template v-else>
               <p>{{ chu('nd.ma_ho_so', { ma: kiem.ma }) }}</p>

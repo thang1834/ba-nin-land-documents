@@ -10,7 +10,8 @@ import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 import { nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
-import { nhanLoiFile, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
+import { nhanLoiFile, nhanLoiFileDgn, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
+import { nhanLoiDocTo } from '../src/components/ban_do/nhan-loi-to'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanVanDeRs } from '../src/components/ra_soat_ocr/nhan-van-de'
 import { nhanCanhBaoAnhThe, nhanLenhTripod, nhanTrangThaiHoSo } from '../src/components/chup/chup'
@@ -21,7 +22,7 @@ import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_th
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { moTa, type ViecTho } from '../src/components/may_tho/may-tho'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
-import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
+import { nhanCanhBaoDon, nhanThieuDon } from '../src/components/nhap_don/don-tt'
 import { mucNguonGoc, mucThoiHan } from '../src/components/nhap_don/nhan-thoi-han-nguon-goc'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
@@ -1308,6 +1309,29 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(nhanCanhBaoDon('cảnh báo mới')).toBe('cảnh báo mới')
   })
 
+  it('câu thiếu dung-don ở hộp Lưu Nhập đơn theo ngôn ngữ (#1046 đợt 132)', () => {
+    datNgonNgu('vi')
+    const cau = ['Địa bàn chưa khai mã xã — nhờ quản trị viên khai mã xã của địa bàn trên máy chủ',
+      'Chưa có tờ bản đồ / số thửa',
+      'Chưa có tờ bản đồ / số thửa ở dòng đầu bảng thửa',
+      'Mã 1234567 không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số (tối đa 5, có thể thêm một chữ cái), ví dụ tờ 23 thửa 67',
+      'Địa bàn chưa có danh sách thôn — nhờ quản trị viên khai danh sách thôn trên máy chủ',
+      'Địa bàn chưa có danh sách TDP — nhờ quản trị viên khai danh sách TDP trên máy chủ',
+      'Địa bàn chưa có danh sách thôn / TDP — nhờ quản trị viên khai danh sách thôn / TDP trên máy chủ']
+    expect(cau.map(nhanThieuDon)).toEqual(cau)
+    expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanThieuDon)).toEqual([
+      'The locality has no commune code yet — ask an administrator to set the locality commune code on the server',
+      'No map sheet / parcel number yet',
+      'No map sheet / parcel number yet in the first row of the parcel table',
+      'Code 1234567 is not valid — the map sheet and parcel number must be digits only (at most 5, optionally followed by one letter), for example sheet 23 parcel 67',
+      'The locality has no village list yet — ask an administrator to set the village list on the server',
+      'The locality has no residential group list yet — ask an administrator to set the residential group list on the server',
+      'The locality has no village / residential group list yet — ask an administrator to set the village / residential group list on the server'])
+    expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
+  })
+
   it('cảnh báo đọc phiếu kê thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 95)', () => {
     datNgonNgu('vi')
     const cau = ['Đọc bằng RapidOCR; các ô không chắc chưa nhờ được model OCR (chưa cấu hình hoặc không trả lời) — soát kỹ các ô tô vàng với phiếu.',
@@ -1346,6 +1370,28 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(nhanCanhBaoTo(cb)).toBe('Sheet 236 had its parcel numbers reassigned after the merger — parcel numbers on the old Đan Hội drawing (sheet 60) may differ from Step 1: check parcel numbers before assigning owners.')
     expect(nhanLoiTo(loi)).toBe('Sheet 60 (Đan Hội-Ở): không đọc được file tờ')
     expect(nhanCanhBaoTo('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('câu lỗi đọc tờ máy chủ dựng theo ngôn ngữ (#1046 đợt 122)', () => {
+    datNgonNgu('vi')
+    const cau = ['Bản vẽ không có đoạn nào làm ranh thửa được (đã bỏ lưới km và khung tờ): file .dgn trống hoặc không phải bản đồ địa chính',
+      'Khung bao thửa 18.1×16.2 km, tổng diện tích 21,911.7 ha — khổng lồ so với một tờ địa chính (tờ 167 hỏng: 18,1×16,2 km, 21.911,7 ha do level quy hoạch HTKT_GT_* + level 0 bị lấy làm ranh): kiểm tra level ranh, xuất lại với --level chỉ gồm level ranh thật',
+      '183/194 đa giác cùng số thửa 19 — tờ hỏng (nhãn số tờ cũ / level nhãn sai như Bích Động tờ 100: 183/194 đa giác cùng số 19): kiểm tra số tờ trong tên file và level nhãn, đọc lại .dgn rồi đẩy lại',
+      'Tọa độ WGS84 (21.1, 106.2) nằm ngoài khung (20.0, 105.0, 22.0, 107.0): kiểm tra VN2000_KINH_TUYEN_TRUC (đang 105.0) trong scripts/config.py']
+    expect(cau.map(nhanLoiDocTo)).toEqual(cau)
+    expect(nhanLoiTo(`Tờ 167 (Cẩm Lý): ${cau[1]}`)).toBe(`Tờ 167 (Cẩm Lý): ${cau[1]}`)
+    expect(nhanLoiFileDgn(`tờ 167: ${cau[1]}; tờ 60: ${cau[0]}`)).toBe(`tờ 167: ${cau[1]}; tờ 60: ${cau[0]}`)
+    expect(nhanLoiDocTo('lỗi mới')).toBe('lỗi mới')
+    expect(nhanLoiFileDgn('tờ 9: lỗi mới')).toBe('tờ 9: lỗi mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanLoiDocTo)).toEqual([
+      'The drawing has no segment usable as a parcel boundary (km grid and sheet frame removed): the .dgn file is empty or is not a cadastral map',
+      'Parcel bounding frame 18.1×16.2 km, total area 21,911.7 ha — enormous for one cadastral sheet (broken sheet 167: 18,1×16,2 km, 21.911,7 ha because planning levels HTKT_GT_* + level 0 were taken as boundaries): check the boundary levels, re-export with --level listing only real boundary levels',
+      '183/194 polygons share parcel number 19 — broken sheet (old sheet-number labels / wrong label level, as on Bích Động sheet 100: 183/194 polygons numbered 19): check the sheet number in the file name and the label level, re-read the .dgn and push again',
+      'WGS84 coordinate (21.1, 106.2) lies outside the frame (20.0, 105.0, 22.0, 107.0): check VN2000_KINH_TUYEN_TRUC (currently 105.0) in scripts/config.py'])
+    expect(nhanLoiFileDgn(`tờ 60: ${cau[0]}`)).toBe('tờ 60: The drawing has no segment usable as a parcel boundary (km grid and sheet frame removed): the .dgn file is empty or is not a cadastral map')
+    expect(nhanLoiDocTo('lỗi mới')).toBe('lỗi mới')
+    expect(nhanLoiFileDgn('tờ 9: lỗi mới')).toBe('tờ 9: lỗi mới')
   })
 
   it('nhãn tờ bản đồ + nhãn tab sổ theo dõi máy chủ dựng theo ngôn ngữ (#1046 đợt 111)', () => {

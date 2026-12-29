@@ -351,6 +351,12 @@ def chon(files):
             # khuôn Tiến độ kiểm ở test_tien_do + test_bao_cao_ngay (đợt 177 #1045)
             pytest.add("tests/test_tien_do.py")
             pytest.add("tests/test_bao_cao_ngay.py"); continue
+        if f == "ui/core/logview.py":
+            # logview: glob test_*logview*.py không khớp file nào — gom dòng
+            # log theo hồ sơ kiểm ở test_ui_core, nút tải log + mã dòng ở
+            # test_log_buoc4_gon (đợt 199 #1045)
+            pytest.add("tests/test_ui_core.py")
+            pytest.add("tests/test_log_buoc4_gon.py"); continue
         if f.endswith(".py"):
             stem = f.split("/")[-1].removesuffix(".py")
             # chỉ test ở gốc tests/: glob đệ quy kéo cả test máy chủ trùng tên (ui/core/ban_do.py
