@@ -13,8 +13,8 @@ export const nhanCotSo = (ten: string): string => (KHOA_COT_SO[ten] ? chu(KHOA_C
 /** Khóa giá trị ô chọn theo cột + giá trị máy chủ (DROPDOWNS của scripts/2_gcn_tracker.py);
  *  dùng lại khóa giá trị Lịch sử ls.gt_* (đợt 109) và tt.phan_loai_da_xac_minh. */
 const KHOA_GT_SO: Record<string, Record<string, KhoaChu>> = {
-  'Xác minh chủ': { 'Chưa xác minh': 'ls.gt_chua_xac_minh', 'Đã xác minh': 'tt.phan_loai_da_xac_minh' },
-  'Chủ sử dụng xác minh': { 'Chưa xác minh': 'ls.gt_chua_xac_minh', 'Đã xác minh': 'tt.phan_loai_da_xac_minh' },
+  'Xác minh chủ': { 'Chưa xác minh': 'ls.gt_chua_xac_minh', 'Đã xác minh': 'tt.phan_loai_da_xac_minh', 'Đã đối chiếu': 'ls.gt_da_doi_chieu' },
+  'Chủ sử dụng xác minh': { 'Chưa xác minh': 'ls.gt_chua_xac_minh', 'Đã xác minh': 'tt.phan_loai_da_xac_minh', 'Đã đối chiếu': 'ls.gt_da_doi_chieu' },
   'Tình trạng cấp GCN': { 'Chưa xác minh': 'ls.gt_chua_xac_minh', 'Đã cấp': 'ls.gt_da_cap', 'Chưa cấp': 'ls.gt_chua_cap' },
   'Tình trạng giấy': { 'Chưa rõ': 'ls.gt_chua_ro', 'Còn giữ': 'ls.gt_con_giu', 'Báo mất': 'ls.gt_bao_mat', 'Hư hỏng': 'ls.gt_hu_hong' },
   'Đã thu CCCD': { 'Chưa': 'ls.gt_chua', 'Đã thu CCCD': 'ls.gt_da_thu_cccd' },

@@ -1161,14 +1161,14 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
   })
 
   it('giá trị ô chọn + cột Kiểm tra Sổ theo dõi theo ngôn ngữ (#1046 đợt 125)', () => {
-    const gt: [string, string][] = [['Xác minh chủ', 'Đã xác minh'], ['Tình trạng cấp GCN', 'Chưa cấp'],
+    const gt: [string, string][] = [['Xác minh chủ', 'Đã xác minh'], ['Xác minh chủ', 'Đã đối chiếu'], ['Tình trạng cấp GCN', 'Chưa cấp'],
       ['Tình trạng giấy', 'Báo mất'], ['Đã thu CCCD', 'Chưa'], ['Đã thu GCN', 'Không áp dụng'],
       ['Kiểm tra', 'Chưa cấp GCN → Đã thu GCN phải là Không áp dụng'],
       ['Kiểm tra', 'Đã xác minh nhưng trống chủ sử dụng'], ['Ghi chú', 'Đã xác minh'], ['Xác minh chủ', 'giá trị lạ']]
     datNgonNgu('vi')
     expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(gt.map(([, v]) => v))
     datNgonNgu('en')
-    expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(['Verified', 'Not issued', 'Reported lost', 'Not yet',
+    expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(['Verified', 'Cross-checked', 'Not issued', 'Reported lost', 'Not yet',
       'Not applicable', 'Certificate not issued → Certificate collected must be Not applicable',
       'Verified but the user name is empty', 'Đã xác minh', 'giá trị lạ'])
   })
