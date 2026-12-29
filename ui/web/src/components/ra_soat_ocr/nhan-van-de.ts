@@ -26,6 +26,7 @@ const KHOA_CO_DINH: Record<string, KhoaChu> = {
   'Đồng chủ thiếu giấy tờ của một người: loại cả hồ sơ sang Chưa đạt chuẩn (không giữ dòng người đủ giấy tờ)': 'cvd.vd_dong_chu_thieu_giay_to',
   'THIEU_GIAY_TO_DONG_CHU: đồng chủ thiếu GT — cả hồ sơ chưa đạt chuẩn': 'cvd.vd_thieu_giay_to_dong_chu',
   'THUA_KE_CAN_XAC_MINH: chủ đã mất, cần xác minh thừa kế': 'cvd.vd_thua_ke_can_xac_minh',
+  'CẦN SOÁT: chủ trên GCN đã mất, chưa thấy đăng ký thừa kế — I ghi Chết, O/P/Q người nhận, R Thừa kế; xác minh quyền thừa kế trước khi đạt chuẩn': 'cvd.vd_chu_mat_can_soat',
 }
 
 /** Một câu `_issues` → chữ hiện theo ngôn ngữ đang chọn; câu lạ giữ nguyên văn. */
@@ -33,7 +34,7 @@ export function nhanVanDeRs(v: string): string {
   if (KHOA_CO_DINH[v]) return chu(KHOA_CO_DINH[v])
   let m = v.match(/^Thẻ CCCD không đọc được số định danh(?:: (.+) trang (.+))?$/)
   if (m) return chu('cvd.vd_the_khong_doc_so', { them: m[1] ? chu('cvd.vd_the_khong_doc_so_them', { tep: m[1], trang: m[2]! }) : '' })
-  m = v.match(/^Tên trên đơn "(.+)" khác thẻ CCCD "(.+)"( \(gần giống — OCR có thể sai một chữ\))?$/)
+  m = v.match(/^Tên trên đơn "(.+)" khác thẻ CCCD "(.+)"( \(gần giống — OCR có thể sai một chữ\))?: H theo thẻ, xem ảnh$/)
   if (m) return chu('cvd.vd_ten_don_khac_the', { ten_don: m[1]!, ten_the: m[2]!, gan: m[3] ? chu('cvd.vd_ten_gan_giong') : '' })
   m = v.match(/^Số CCCD trên đơn (.+) khác thẻ (.+): I theo thẻ, xem ảnh$/)
   if (m) return chu('cvd.vd_so_don_khac_the', { so_don: m[1]!, so_the: m[2]! })
