@@ -607,6 +607,41 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanLoiViec('✗ dòng lỗi script mới')).toBe('✗ dòng lỗi script mới')
   })
 
+  it('câu lỗi việc cố định bo_chay/buoc_2/so_nen/tho theo ngôn ngữ (#1046 đợt 145)', () => {
+    const cau = ['Máy chủ không đủ chỗ trống để xuất kèm hồ sơ GCN/GT (cần khoảng 1500 MB) — chọn "Không xuất" ở ô Xuất kèm hồ sơ GCN/GT rồi xuất lại, và báo quản trị viên.',
+      'Phiên ocr_vu_xa chưa có tổng kết Bước 4 trên máy chủ — quản trị viên đưa hồ sơ của phiên lên lại (lệnh nhap-ho-so).',
+      'Phiên này chưa có tổng kết Bước 4 trên máy chủ — quản trị viên đưa hồ sơ của phiên lên lại (lệnh nhap-ho-so).',
+      'Phiên ocr_vu_xa chưa có bảng rà soát ra_soat.xlsx trên máy chủ — bỏ thôn đó khỏi báo cáo gom.',
+      'Phiên này chưa có bảng rà soát đó trên máy chủ.',
+      'Bước 5 chạy xong nhưng không thấy file báo cáo — báo quản trị viên xem nhật ký của việc.',
+      'Phiên ocr_a, ocr_b không còn trên máy chủ — mở lại hộp báo cáo rồi xuất lại.',
+      'Việc xuất báo cáo này không gắn với phiên OCR nào.',
+      'Máy chủ không còn danh sách phân loại — chạy Bước 1 chế độ Phân loại rồi chạy lại.',
+      'Máy chủ thiếu tệp danh sách phân loại — quản trị viên đưa file lên lại.',
+      'Bước 2 chạy xong nhưng không thấy sổ theo dõi — báo quản trị viên xem nhật ký của việc.',
+      'Việc ghi sổ theo dõi này không gắn với phiên OCR nào.',
+      'Thư mục nằm ngoài thư mục gốc đã khai.',
+      'Không thấy thư mục "D:\\PDF\\thon_a" trên máy thợ.']
+    // số MB định dạng theo ngôn ngữ như các mẫu số khác (vi 1.500), còn lại tiếng Việt nguyên từng chữ
+    expect(cau.map(nhanLoiViec)).toEqual([cau[0]!.replace('1500 MB', '1.500 MB'), ...cau.slice(1)])
+    datNgonNgu('en')
+    expect(cau.map(nhanLoiViec)).toEqual([
+      'The server does not have enough free space to include the GCN/GT records in the export (about 1,500 MB needed) — choose "Do not include" in the Include GCN/GT records option, export again, and tell an administrator.',
+      'Session ocr_vu_xa has no Step 4 summary on the server yet — an administrator needs to upload the session records again (nhap-ho-so command).',
+      'This session has no Step 4 summary on the server yet — an administrator needs to upload the session records again (nhap-ho-so command).',
+      'Session ocr_vu_xa has no ra_soat.xlsx review table on the server yet — remove that village from the combined report.',
+      'This session has no such review table on the server yet.',
+      'Step 5 finished but no report file was found — ask an administrator to check the job log.',
+      'Session ocr_a, ocr_b is no longer on the server — reopen the report dialog and export again.',
+      'This report export job is not attached to any OCR session.',
+      'The server no longer has the classification list — run Step 1 in Classification mode, then run again.',
+      'The server is missing the classification list file — an administrator needs to upload the file again.',
+      'Step 2 finished but no tracking book was found — ask an administrator to check the job log.',
+      'This tracking-book write job is not attached to any OCR session.',
+      'The folder is outside the declared root folder.',
+      'Folder "D:\\PDF\\thon_a" was not found on the worker machine.'])
+  })
+
   it('câu chưa có máy thợ + lý do 9router theo ngôn ngữ (#1046 đợt 79)', () => {
     const bat = 'mở PowerShell ở thư mục dự án trên máy này, chạy python -X utf8 -m trung_tam.tho cai-tu-chay '
       + '--may-chu <địa chỉ máy chủ> (lần đầu chạy dang-ky trước — docs/may-chu-trung-tam.md mục Máy thợ)'

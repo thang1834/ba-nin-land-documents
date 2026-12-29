@@ -56,8 +56,12 @@ describe('có nên báo việc vừa kết thúc không', () => {
     expect(cauViecXong(tt(), '/tien_do', '', chua)).toBe('')
   })
 
-  it('Đọc bản đồ đã có nhắc riêng (NhacDocBanDo) → không báo trùng', () => {
-    expect(cauViecXong(xong('v1', { nhan: 'Đọc bản đồ', trang: 'ban_do' }), '/tien_do', '/ban_do', chua)).toBe('')
+  it('Đọc bản đồ đã có nhắc riêng (NhacDocBanDo) → không báo trùng, nhận theo mã loại việc (#1046 đợt 145)', () => {
+    expect(cauViecXong(xong('v1', { nhan: 'Đọc bản đồ DGN — bộ A', loai: 'doc_ban_do', trang: 'quan_tri' }), '/tien_do', '/quan_tri/bo_ban_do', chua)).toBe('')
+    // English: nhãn "Read DGN map" không khớp tiền tố tiếng Việt — vẫn không báo trùng
+    expect(cauViecXong(xong('v1', { nhan: 'Read DGN map — set A', loai: 'doc_ban_do', trang: 'quan_tri' }), '/tien_do', '/quan_tri/bo_ban_do', chua)).toBe('')
+    // nhãn giống Đọc bản đồ nhưng loại việc khác thì vẫn báo như thường
+    expect(cauViecXong(xong('v1', { nhan: 'Đọc bản đồ', loai: 'ocr', trang: 'luong_ocr' }), '/tien_do', '/luong_ocr', chua)).toBe('Đọc bản đồ — xong')
   })
 
   it('việc đã báo rồi → không báo lần nữa', () => {

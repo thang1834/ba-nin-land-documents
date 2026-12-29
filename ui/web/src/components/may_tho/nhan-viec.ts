@@ -36,8 +36,10 @@ export function nhanThongBaoViec(v: string | null | undefined): string {
 
 /** Câu lỗi việc máy chủ/máy thợ dựng (`loi` của việc — viec.py, bo_chay.cau_loi, buoc_1/buoc_2/so_nen/bo_chay,
  *  tiep_nhan.py, tho.py + Rust parity viec_chung/viec_nen; cũng là `canh_bao` kết quả Bước 1 khi script báo lỗi)
- *  theo ngôn ngữ (#1046 đợt 133): mẫu cố định qua khóa vmt.loi_*, tên máy/mã địa bàn/lý do gốc/dòng ✗ của
- *  script giữ nguyên; câu lạ hiện nguyên văn. */
+ *  theo ngôn ngữ (#1046 đợt 133; đợt 139 thêm câu cố định của bo_chay/buoc_2/so_nen/tho — thiếu chỗ xuất kèm,
+ *  phiên chưa tổng kết/bảng rà soát, không thấy file/sổ, việc không gắn phiên, thư mục đổi tên): mẫu cố định qua
+ *  khóa vmt.loi_*, tên máy/mã địa bàn/mã phiên/tên bảng/đường dẫn/lý do gốc/dòng ✗ của script giữ nguyên;
+ *  câu lạ hiện nguyên văn. */
 const LOI_VIEC: Record<string, KhoaChu> = {
   'Bước 1 dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.': 'vmt.loi_dung_buoc_1',
   'Bước 2 dừng giữa chừng mà không báo lý do — báo quản trị viên xem nhật ký của việc.': 'vmt.loi_dung_buoc_2',
@@ -56,7 +58,18 @@ const LOI_VIEC: Record<string, KhoaChu> = {
   'Máy chủ gặp lỗi khi đưa Báo cáo ngày lên Google Sheet — báo quản trị viên.': 'vmt.loi_may_chu_sheet_bcn',
   'Máy thợ gặp lỗi khi làm việc này — báo quản trị viên xem nhật ký máy thợ.': 'vmt.loi_may_tho_lam_viec',
   'Lệnh đẩy dừng giữa chừng mà không báo lý do — xem nhật ký máy thợ.': 'vmt.loi_day_len_dung',
+  'Phiên này chưa có bảng rà soát đó trên máy chủ.': 'vmt.loi_phien_chua_bang_do',
+  'Bước 5 chạy xong nhưng không thấy file báo cáo — báo quản trị viên xem nhật ký của việc.': 'vmt.loi_buoc5_khong_file',
+  'Việc xuất báo cáo này không gắn với phiên OCR nào.': 'vmt.loi_bao_cao_khong_phien',
+  'Máy chủ không còn danh sách phân loại — chạy Bước 1 chế độ Phân loại rồi chạy lại.': 'vmt.loi_pl_khong_con',
+  'Máy chủ thiếu tệp danh sách phân loại — quản trị viên đưa file lên lại.': 'vmt.loi_pl_thieu_tep',
+  'Bước 2 chạy xong nhưng không thấy sổ theo dõi — báo quản trị viên xem nhật ký của việc.': 'vmt.loi_buoc2_khong_so',
+  'Việc ghi sổ theo dõi này không gắn với phiên OCR nào.': 'vmt.loi_ghi_so_khong_phien',
+  'Thư mục nằm ngoài thư mục gốc đã khai.': 'vmt.loi_thu_muc_ngoai_goc',
 }
+/** Tên phiên máy chủ dựng trong câu lỗi ("Phiên này" / "Phiên <mã>") theo ngôn ngữ; mã phiên giữ nguyên. */
+const tenPhien = (ten: string): string =>
+  ten === 'Phiên này' ? chu('vmt.phien_nay') : chu('vmt.phien_ma', { ma: ten.slice('Phiên '.length) })
 export function nhanLoiViec(v: string | null | undefined): string {
   if (!v) return ''
   const khoa = LOI_VIEC[v]
@@ -73,6 +86,16 @@ export function nhanLoiViec(v: string | null | undefined): string {
   if (m) return chu('vmt.loi_tho_khong_day_kq', { ly_do: m[1]! })
   m = v.match(/^Đẩy dữ liệu không được: (.+)$/)
   if (m) return chu('vmt.loi_day_len', { cau: nhanLoiViec(m[1]!) })
+  m = v.match(/^Máy chủ không đủ chỗ trống để xuất kèm hồ sơ GCN\/GT \(cần khoảng (\d+) MB\) — chọn "Không xuất" ở ô Xuất kèm hồ sơ GCN\/GT rồi xuất lại, và báo quản trị viên\.$/)
+  if (m) return chu('vmt.loi_thieu_cho', { mb: dinhDangSo(Number(m[1])) })
+  m = v.match(/^(Phiên .+?) chưa có tổng kết Bước 4 trên máy chủ — quản trị viên đưa hồ sơ của phiên lên lại \(lệnh nhap-ho-so\)\.$/)
+  if (m) return chu('vmt.loi_phien_chua_tong_ket', { ten: tenPhien(m[1]!) })
+  m = v.match(/^(Phiên .+?) chưa có bảng rà soát (\S+) trên máy chủ — bỏ thôn đó khỏi báo cáo gom\.$/)
+  if (m) return chu('vmt.loi_phien_chua_bang', { ten: tenPhien(m[1]!), bang: m[2]! })
+  m = v.match(/^Phiên (.+) không còn trên máy chủ — mở lại hộp báo cáo rồi xuất lại\.$/)
+  if (m) return chu('vmt.loi_phien_khong_con', { ds: m[1]! })
+  m = v.match(/^Không thấy thư mục "(.+)" trên máy thợ\.$/)
+  if (m) return chu('vmt.loi_khong_thay_thu_muc', { duong: m[1]! })
   return v
 }
 
