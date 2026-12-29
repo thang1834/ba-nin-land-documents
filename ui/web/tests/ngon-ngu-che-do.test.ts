@@ -12,7 +12,7 @@ import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi
 import { nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanLoiFile, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
-import { nhanCanhBaoAnhThe, nhanTrangThaiHoSo } from '../src/components/chup/chup'
+import { nhanCanhBaoAnhThe, nhanLenhTripod, nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
@@ -1171,6 +1171,16 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(['Verified', 'Cross-checked', 'Not issued', 'Reported lost', 'Not yet',
       'Not applicable', 'Certificate not issued → Certificate collected must be Not applicable',
       'Verified but the user name is empty', 'Đã xác minh', 'giá trị lạ'])
+  })
+
+  it('nhãn lệnh tripod theo ngôn ngữ (#1046 đợt 127)', () => {
+    const nhan = ['CCCD mặt trước', 'CCCD mặt sau', 'AB 123 · GCN trang 3', 'AB 123 · chụp lại GT trang 2',
+      'Hồ sơ chưa có mã · GCN trang 1', 'nhãn lạ']
+    datNgonNgu('vi')
+    expect(nhan.map(nhanLenhTripod)).toEqual(nhan)
+    datNgonNgu('en')
+    expect(nhan.map(nhanLenhTripod)).toEqual(['ID card front', 'ID card back', 'AB 123 · GCN page 3',
+      'AB 123 · retake GT page 2', 'Record without a code · GCN page 1', 'nhãn lạ'])
   })
 
   it('lý do rà soát thẻ thửa theo ngôn ngữ (#1046 đợt 124)', () => {
