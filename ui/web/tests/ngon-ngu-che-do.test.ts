@@ -12,12 +12,13 @@ import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi
 import { nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanLoiFile, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
-import { nhanCanhBaoAnhThe, nhanTrangThaiHoSo } from '../src/components/chup/chup'
+import { nhanCanhBaoAnhThe, nhanLenhTripod, nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
 import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
+import { moTa, type ViecTho } from '../src/components/may_tho/may-tho'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
 import { mucNguonGoc, mucThoiHan } from '../src/components/nhap_don/nhan-thoi-han-nguon-goc'
@@ -37,7 +38,7 @@ import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
 import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanGiaTriONhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
-import { nhanGiaTriO, tenO } from '../src/components/lich_su/lich-su'
+import { nhanGiaTriO, nhanThongBaoKhoiPhuc, tenO } from '../src/components/lich_su/lich-su'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -1160,6 +1161,21 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'Registration application', 'Check', 'Note', 'Cột lạ'])
   })
 
+  it('nhãn loại việc nền máy chủ theo ngôn ngữ, loại lạ giữ mã (#1046 đợt 123)', () => {
+    const viec = (loai: string): ViecTho => ({ id: 1, loai, tham_so: {}, trang_thai: 'cho', tien_do: 0, thong_bao: null,
+      ket_qua: null, loi: null, qua_han: false, tao_luc: null, xong_luc: null })
+    const loai = ['bao_cao', 'cap_nhat_so', 'doc_bia', 'do_gt', 'sheet_bcn', 'xoa_anh', 'anh_trang', 'anh_ra_soat',
+      'doc_phieu', 'anh_don', 'loai_la']
+    datNgonNgu('vi')
+    expect(loai.map(l => moTa(viec(l)))).toEqual(['Bước 5 — Báo cáo Excel', 'Cập nhật sổ theo dõi', 'Đọc mã bìa hồ sơ',
+      'Dò thẻ trang GT', 'Đưa Báo cáo ngày lên Google Sheet', 'Xóa ảnh cũ khỏi đĩa', 'Ảnh trang hồ sơ', 'Ảnh rà soát OCR',
+      'Đọc phiếu kê thửa', 'Ảnh thẻ trong đơn', 'loai_la'])
+    datNgonNgu('en')
+    expect(loai.map(l => moTa(viec(l)))).toEqual(['Step 5 — Excel report', 'Update tracking book', 'Read record cover code',
+      'Detect GT page card', 'Upload daily report to Google Sheet', 'Delete old images from disk', 'Record page image',
+      'OCR review image', 'Read parcel declaration form', 'ID card image in form', 'loai_la'])
+  })
+
   it('giá trị ô chọn + cột Kiểm tra Sổ theo dõi theo ngôn ngữ (#1046 đợt 125)', () => {
     const gt: [string, string][] = [['Xác minh chủ', 'Đã xác minh'], ['Xác minh chủ', 'Đã đối chiếu'], ['Tình trạng cấp GCN', 'Chưa cấp'],
       ['Tình trạng giấy', 'Báo mất'], ['Đã thu CCCD', 'Chưa'], ['Đã thu GCN', 'Không áp dụng'],
@@ -1171,6 +1187,16 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(['Verified', 'Cross-checked', 'Not issued', 'Reported lost', 'Not yet',
       'Not applicable', 'Certificate not issued → Certificate collected must be Not applicable',
       'Verified but the user name is empty', 'Đã xác minh', 'giá trị lạ'])
+  })
+
+  it('nhãn lệnh tripod theo ngôn ngữ (#1046 đợt 127)', () => {
+    const nhan = ['CCCD mặt trước', 'CCCD mặt sau', 'AB 123 · GCN trang 3', 'AB 123 · chụp lại GT trang 2',
+      'Hồ sơ chưa có mã · GCN trang 1', 'nhãn lạ']
+    datNgonNgu('vi')
+    expect(nhan.map(nhanLenhTripod)).toEqual(nhan)
+    datNgonNgu('en')
+    expect(nhan.map(nhanLenhTripod)).toEqual(['ID card front', 'ID card back', 'AB 123 · GCN page 3',
+      'AB 123 · retake GT page 2', 'Record without a code · GCN page 1', 'nhãn lạ'])
   })
 
   it('lý do rà soát thẻ thửa theo ngôn ngữ (#1046 đợt 124)', () => {
@@ -1189,6 +1215,23 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'Combined land-type code "ONT+CLN": classified by first code "ONT", needs confirmation',
       'Land-type code "XYZ" is not in the catalog', 'Empty land-type code'])
     expect(nhanLyDoRaSoat('lệch diện tích')).toBe('lệch diện tích')
+  })
+
+  it('câu thông báo khôi phục Lịch sử theo ngôn ngữ (#1046 đợt 126)', () => {
+    const cau = ['Các ô đó đang đúng giá trị cũ — không có gì để khôi phục.', 'Đã khôi phục 3 ô của HS1-2',
+      'Đã thêm lại dòng HS1-2',
+      'Đã khôi phục 5 ô của 2 dòng, thêm lại 1 dòng; 2 ô đã được sửa tiếp, giữ nguyên; 1 dòng bỏ qua (dòng không còn, hoặc mã dòng đã có); 3 dòng lượt đó thêm vẫn để lại.',
+      'Không có ô nào để khôi phục; 1 ô đã được sửa tiếp, giữ nguyên.']
+    datNgonNgu('vi')
+    expect(cau.map(nhanThongBaoKhoiPhuc)).toEqual(cau)
+    expect(nhanThongBaoKhoiPhuc('câu lạ')).toBe('câu lạ')
+    datNgonNgu('en')
+    expect(cau.map(nhanThongBaoKhoiPhuc)).toEqual([
+      'Those cells already hold the old values — nothing to restore.', 'Restored 3 cells of HS1-2',
+      'Added row HS1-2 back',
+      'Done: restored 5 cells of 2 rows, added back 1 rows; 2 cells edited since, left as they are; 1 rows skipped (row gone, or row code already present); 3 rows added in that round left in place.',
+      'No cells to restore; 1 cells edited since, left as they are.'])
+    expect(nhanThongBaoKhoiPhuc('câu lạ')).toBe('câu lạ')
   })
 
   it('cảnh báo đơn Nhập đơn máy chủ dựng theo ngôn ngữ (#1046 đợt 97)', () => {
@@ -1998,6 +2041,10 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(cauLoiMayChu('chua_co_may_tho', 409, 'Chưa có máy thợ')).toContain('worker')
     expect(cauLoiMayChu('anh_qua_lon', 413, 'Ảnh quá lớn')).toContain('too large')
     expect(cauLoiMayChu('chua_ky', 422, 'Chưa có chữ ký')).toContain('signature')
+    // đợt 128: 3 mã máy chủ còn thiếu khóa (404 ảnh mặt thẻ / 422 chưa Bước 1 / 404 chưa file báo cáo)
+    expect(cauLoiMayChu('chua_co_anh', 404, 'Chưa có ảnh mặt thẻ này — chụp trước rồi xem.')).toContain('side of the card')
+    expect(cauLoiMayChu('chua_co_buoc_1', 422, 'Địa bàn chưa có danh sách phân loại Bước 1 trên máy chủ trung tâm — chưa có gì để đối chiếu.')).toContain('Step 1 classification')
+    expect(cauLoiMayChu('chua_co_file', 404, 'Chưa có file báo cáo.')).toBe('No report file yet.')
     datNgonNgu('vi')                         // tiếng Việt luôn giữ câu gốc chi tiết của máy chủ
     expect(cauLoiMayChu('da_huy', 409, 'Đơn này đã hủy.')).toBe('Đơn này đã hủy.')
   })

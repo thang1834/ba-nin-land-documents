@@ -115,6 +115,18 @@ export function nhanCanhBaoAnhThe(v: string): string {
   return KHOA_CB_ANH_THE[v] ? chu(KHOA_CB_ANH_THE[v]!) : v
 }
 
+/** Nhãn lệnh tripod máy chủ dựng (routers/tripod.py _ra_lenh — #1046 đợt 127): CCCD mặt trước/sau,
+ *  mã hồ sơ · GCN/GT trang N, chụp lại trang; mã hồ sơ giữ nguyên, nhãn lạ hiện nguyên văn. */
+export function nhanLenhTripod(v: string): string {
+  if (v === 'CCCD mặt trước') return chu('chup.lenh_cccd_truoc')
+  if (v === 'CCCD mặt sau') return chu('chup.lenh_cccd_sau')
+  let m = v.match(/^(.+) · chụp lại (GCN|GT) trang (\d+)$/)
+  if (m) return chu('chup.lenh_chup_lai', { ma: m[1] === 'Hồ sơ chưa có mã' ? chu('chup.lenh_ho_so_chua_ma') : m[1]!, loai: m[2]!, n: m[3]! })
+  m = v.match(/^(.+) · (GCN|GT) trang (\d+)$/)
+  if (m) return chu('chup.lenh_trang', { ma: m[1] === 'Hồ sơ chưa có mã' ? chu('chup.lenh_ho_so_chua_ma') : m[1]!, loai: m[2]!, n: m[3]! })
+  return v
+}
+
 export interface TrangThaiMuc { co: boolean; mau: 'neutral' | 'success' | 'warning'; nhan: string; canhBao: string[] }
 /** Nhãn của một ảnh: chưa có / đã cắt thẻ / cần chụp lại (lời nhắc của máy chủ) / đã ký. */
 export function trangThaiMuc(don: DonMoDt | null, loai: LoaiAnh): TrangThaiMuc {
