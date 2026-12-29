@@ -14,7 +14,7 @@ from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
 import loi_rust
 from ocr import review, validate
 
-# Bảng phím tắt của nút ? (Hướng dẫn và phím tắt). Cách làm (trước 13/11/2026 ở đây) đã sang Hỏi đáp, nhóm huong_dan.NHOM_RA_SOAT —
+# Bảng phím tắt của nút ? (Hướng dẫn và phím tắt). Cách làm (trước 13/11/2026 ở đây) đã sang Hỏi đáp, nhóm huong_dan.REVIEW_GROUP —
 # bản chỉ Rà soát (không có trang Hỏi đáp) thì máy chủ ghép nhóm đó vào trước bảng này (ui/api/routers/ra_soat_ocr.py).
 HUONG_DAN_NGAN = '''| Phím (ngoài ảnh) | |
 |---|---|

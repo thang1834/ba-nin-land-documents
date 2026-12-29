@@ -7,7 +7,7 @@ Biến môi trường BANIN_ANH_RUST, đọc một lần lúc nạp (module tìm
   0 / không đặt   bản Python (mặc định; không nạp gì, hàm Python chạy như cũ)
   1               bản Rust; không có module, bản Rust không chắc (KhongChac) hay lỗi → bản Python. Chiều thẻ (xoay_the) vẫn bản
                   Python: bản Rust không nhanh hơn (kiểm chéo 23/11/2026)
-  so              chạy cả hai, trả bản Python, chỉ đếm lệch (LECH): góc khác kết luận (một bên có góc, một bên không), góc lệch quá
+  so              chạy cả hai, trả bản Python, chỉ đếm lệch (MISMATCHES): góc khác kết luận (một bên có góc, một bên không), góc lệch quá
                   CORNER_TOLERANCE, chiều thẻ khác, ảnh làm rõ / nắn khác quá PIXEL_TOLERANCE ở quá PIXEL_RATIO điểm ảnh — không ghi ảnh, góc, giá trị
 
 Giải nén JPEG luôn ở phía Python (OpenCV / Pillow — libjpeg-turbo) rồi đưa điểm ảnh sang Rust: bộ giải nén thuần Rust khác libjpeg-turbo
@@ -22,8 +22,8 @@ import loi_rust
 
 ENV_NAME = 'BANIN_ANH_RUST'
 MODE = os.environ.get(ENV_NAME, '').strip().lower()
-LECH = Counter()                        # chế độ so: việc (+ loại lệch) → số lần lệch
-NHUONG = Counter()                      # việc → số lần bản Rust nhường bản Python
+MISMATCHES = Counter()                        # chế độ so: việc (+ loại lệch) → số lần lệch
+FALLBACKS = Counter()                         # việc → số lần bản Rust nhường bản Python
 CORNER_TOLERANCE = 0.002                      # góc hai bên lệch quá mức này (0–1 theo cạnh ảnh; 2 px trên ảnh 1.000 px): lệch
 PIXEL_TOLERANCE = 3                         # ảnh làm rõ / nắn: điểm ảnh lệch quá ngần này đơn vị …
 PIXEL_RATIO = 1e-4                       # … ở quá 0,01 % số điểm ảnh: lệch
@@ -34,7 +34,7 @@ if _MODULE is not None and not hasattr(_MODULE, 'anh_goc_tu_do'):
     _MODULE = None
 
 
-def bat():
+def enabled():
     """Bản Rust có được dùng (chế độ 1 / so và nạp được module)."""
     return _MODULE is not None
 
@@ -50,17 +50,17 @@ def _choose(name, py, rust, compare, module=None, mode=None):
         try:
             return rust()
         except module.KhongChac:
-            NHUONG[name] += 1
+            FALLBACKS[name] += 1
             return py()
         except Exception as error:  # noqa: BLE001 — bản Rust hỏng không được làm hỏng việc nhận trang
-            NHUONG[name] += 1
+            FALLBACKS[name] += 1
             _log.warning('bản Rust lỗi, dùng bản Python: %s, %s', name, type(error).__name__)
             return py()
     result = py()
     try:
         rust_result = rust()
     except module.KhongChac:
-        NHUONG[name] += 1
+        FALLBACKS[name] += 1
         return result
     except Exception as error:  # noqa: BLE001
         _count_mismatch(name, 'loi')
@@ -76,8 +76,8 @@ def _choose(name, py, rust, compare, module=None, mode=None):
 
 
 def _count_mismatch(name, kind):
-    LECH[f'{name}:{kind}'] += 1
-    count = LECH[f'{name}:{kind}']
+    MISMATCHES[f'{name}:{kind}'] += 1
+    count = MISMATCHES[f'{name}:{kind}']
     if count in (1, 10, 100, 1000):
         _log.warning('bản Rust lệch bản Python: %s (%s), lần thứ %d', name, kind, count)
 
@@ -87,7 +87,7 @@ def _np():
     return np
 
 
-def so_goc(a, b):
+def compare_corners(a, b):
     """'' / 'ket_luan' (một bên có góc, một bên không) / 'goc' (cả hai có, lệch quá CORNER_TOLERANCE)."""
     if (a is None) != (b is None):
         return 'ket_luan'
@@ -96,7 +96,7 @@ def so_goc(a, b):
     return 'goc' if max(abs(float(x) - float(y)) for p, q in zip(a, b) for x, y in zip(p, q)) > CORNER_TOLERANCE else ''
 
 
-def so_anh(a, b):
+def compare_images(a, b):
     """'' / 'co' (khác cỡ) / 'diem' (quá PIXEL_RATIO điểm ảnh lệch quá PIXEL_TOLERANCE) — a, b: mảng numpy cùng kiểu u8."""
     np = _np()
     a, b = np.asarray(a), np.asarray(b)
@@ -116,7 +116,7 @@ def _bgr(image):
     return image.tobytes(), image.shape[1], image.shape[0]
 
 
-def goc_tu_do(jpeg, kind, py, module=None, mode=None):
+def detect_corners(jpeg, kind, py, module=None, mode=None):
     """cat_giay.goc_tu_do(jpeg, loai) — py: hàm Python đó."""
     def rust():
         import cv2
@@ -126,10 +126,10 @@ def goc_tu_do(jpeg, kind, py, module=None, mode=None):
             return None
         data, width, height = _bgr(image)
         return (module or _MODULE).anh_goc_tu_do(data, width, height, kind == 'GT')
-    return _choose('goc_tu_do', lambda: py(jpeg, kind), rust, so_goc, module, mode)
+    return _choose('goc_tu_do', lambda: py(jpeg, kind), rust, compare_corners, module, mode)
 
 
-def xoay_the(bgr, py, module=None, mode=None):
+def orient_card(bgr, py, module=None, mode=None):
     """cccd.xoay_the(bgr). Chế độ 1 vẫn là bản Python (chế độ so vẫn đếm lệch): kiểm chéo 23/11/2026 trên 1.052 ảnh thẻ thật ×4 chiều,
     bản Rust nhường 618 lần (mặt trước không giải được mã QR) nên tính hai lần — chậm hơn bản Python ~55 % (bỏ hẳn phần mã QR, chỉ
     dựa ba dòng MRZ: vẫn chậm hơn ~45 %); một thẻ rxing giải được mã mà zxing-cpp không thấy → khác chiều bản Python."""
@@ -139,15 +139,15 @@ def xoay_the(bgr, py, module=None, mode=None):
                  module, mode)
 
 
-def lam_ro_the(bgr, py, module=None, mode=None):
+def enhance_card(bgr, py, module=None, mode=None):
     """cccd.lam_ro_the(bgr) → mảng BGR cùng cỡ."""
     def rust():
         data, width, height = _bgr(bgr)
         return _np().frombuffer((module or _MODULE).anh_lam_ro_the(data, width, height), dtype='uint8').reshape(height, width, 3).copy()
-    return _choose('lam_ro_the', lambda: py(bgr), rust, so_anh, module, mode)
+    return _choose('lam_ro_the', lambda: py(bgr), rust, compare_images, module, mode)
 
 
-def nan(image, corners, py, module=None, mode=None):
+def flatten_page(image, corners, py, module=None, mode=None):
     """nan.nan(im, goc): ảnh PIL RGB → ảnh PIL đã nắn. Ảnh không phải RGB → bản Python."""
     def rust():
         from PIL import Image
@@ -155,4 +155,4 @@ def nan(image, corners, py, module=None, mode=None):
             raise TypeError('chỉ nhận ảnh RGB')
         data, width, height = (module or _MODULE).anh_nan(image.tobytes(), image.width, image.height, [[float(x), float(y)] for x, y in corners])
         return Image.frombytes('RGB', (width, height), data)
-    return _choose('nan', lambda: py(image, corners), rust, lambda a, b: so_anh(_np().asarray(a), _np().asarray(b)), module, mode)
+    return _choose('nan', lambda: py(image, corners), rust, lambda a, b: compare_images(_np().asarray(a), _np().asarray(b)), module, mode)

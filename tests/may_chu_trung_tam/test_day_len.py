@@ -35,7 +35,7 @@ def goc(tmp_path):
     (db / 'dia_ban.json').write_text(json.dumps({'ma_xa': '01234', 'ten': ['Tỉnh T', 'Xã P'], 'quy_doi_to': {'cu': {'12': '5'}},
                                                  'da_lam': {'file': 'Bieu 1.xlsx', 'sheet': 'BIEU 01'}}, ensure_ascii=False), encoding='utf-8')
     _bieu_1(db / 'dau_vao' / 'excel' / 'Bieu 1.xlsx', [('AB 400400', 12, 34, 'NGUYỄN VĂN GIẢ', 'Thôn A'), ('CD 000001', 47, 5, 'TRẦN THỊ GIẢ', 'Thôn B')])
-    ban_giao.ghi_bao_cao(db / 'ban_giao' / ban_giao.FILE, BC1, {'HS0': {'phien': PHIEN_MAY, 'thon': 'Thôn A', 'dong': 1, 'dau': 'aaaa'}}, date(2026, 11, 14))
+    ban_giao.mark_report_handed_over(db / 'ban_giao' / ban_giao.FILE_NAME, BC1, {'HS0': {'phien': PHIEN_MAY, 'thon': 'Thôn A', 'dong': 1, 'dau': 'aaaa'}}, date(2026, 11, 14))
     _ghi_so(db / 'theo_doi' / 'THEO_DOI_GCN.xlsx', [_dong_so('12_34', 'Nguyễn Văn Giả'), _dong_so('47_5', 'Trần Thị Giả')])
     dot = db / 'dot' / PHIEN_MAY
     _pdf(dot / 'ho_so' / 'HS1' / 'HS1-GCN.pdf', 2)

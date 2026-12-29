@@ -192,7 +192,7 @@ def test_bao_cao_5_o_chu_nguyen_van(tmp_path):
     assert (dc['B6'], dc['C6'], dc['I6'], dc['M6'], dc['N6']) == (('=HS1', 's'), (DOC[5], 's'), ('=a.pdf', 's'), ('=vấn đề', 's'), ('@hạn', 's'))
     assert (dc['B8'], dc['I8'], dc['M8'], dc['B9'], dc['J9'], dc['M9']) == (
         ('=HS9', 's'), ('=x.pdf', 's'), ('=bỏ', 's'), ('-HS8', 's'), ('@y.pdf', 's'), ('+bỏ', 's'))
-    assert ban_giao.ho_so_cua_bao_cao(f).keys() == {'=HS1', 'HS2'}      # đọc lại DoiChieu: mã hồ sơ còn nguyên
+    assert ban_giao.report_records(f).keys() == {'=HS1', 'HS2'}      # đọc lại DoiChieu: mã hồ sơ còn nguyên
 
 
 @pytest.mark.skipif(not config.find_libreoffice(), reason='cần LibreOffice để tính lại báo cáo')
@@ -211,9 +211,9 @@ def test_bao_cao_5_qua_cong_kiem_tinh_lai(tmp_path):
 def test_so_ban_giao_giu_nguyen_van():
     dong = [{'ma': '=HS1', 'phien': '+p', 'thon': '-Thôn', 'bao_cao': '=b.xlsx', 'ngay': '2026-11-20', 'ghi_chu': '=> đã giao', 'dong': 3,
              'dau': '@d', 'luc': '2026-11-20T10:00:00', 'may': 'MAY'}]
-    nd = ban_giao.noi_dung(dong)
+    nd = ban_giao.ledger_bytes(dong)
     assert _cong_thuc(io.BytesIO(nd)) == []
-    assert ban_giao.doc_noi_dung(nd) == [{**dong[0], 'dong': '3'}]
+    assert ban_giao.parse_entries(nd) == [{**dong[0], 'dong': '3'}]
 
 
 # ---------------------------------------------------------------- Bước 1: danh sách phân loại
