@@ -110,8 +110,8 @@ Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.
 | Đồng bộ hai chiều CSDL ↔ sheet TDP (D2, DB thắng; Mỏ Thổ gỡ ánh xạ 26/12, chờ file riêng hệ thống) | Thí điểm · 28/12/2026 |
 | Cửa Rust KT-1: 81/85 tuyến đọc + lệnh bước 1/2 chạy Rust thật, 4 tuyến giữ so | Ổn định · 24/12/2026 |
 | VBDLIS: tiến độ máy chủ + xuất CSV + bản Rust tien-do đã gộp, chưa bật đích danh, để sau theo chốt 28/12 | Thí điểm · 28/12/2026 |
-| i18n đợt 136 đã gộp (#1802 tại `main` `3e6e8d1b`; đợt 133 #1796, đợt 134–135/137–138/142 đang mở chưa gộp), tên tiếng Anh đợt 202 đã gộp (#1800; đợt 200–201/203 đang mở chưa gộp), token đóng sau đợt 79 | Mới · 29/12/2026 |
-| Chỉ in CCCD + một nút Chụp CCCD (đã gộp #1767/#1768, chưa deploy production — VPS vẫn `be39821` deploy 08:34 28/12/2026, `main` `3e6e8d1b` chưa deploy đợt sau) | Mới · 29/12/2026 |
+| i18n đợt 145 đã gộp (#1815 tại `main` `3e6e8d1`; đợt 133–143 đã gộp, đợt 144 chưa có trên `main`), tên tiếng Anh đợt 204 đã gộp (#1813; đợt 201–203 đã gộp, đợt 200 chưa có trên `main`), token đóng sau đợt 79 | Mới · 29/12/2026 |
+| Chỉ in CCCD + một nút Chụp CCCD (đã gộp #1767/#1768, chưa deploy production — VPS vẫn `be39821` deploy 08:34 28/12/2026, `main` `80285e5` chưa deploy đợt sau) | Mới · 29/12/2026 |
 | Kiểm tổng 3 shard pytest song song trên máy GitHub | Mới · 28/12/2026 |
 | Bản đồ TV | Đã gỡ · 22/12/2026 |
 | Máy chủ tiếp nhận LAN cổng 8510 | Đã gỡ · 16/11/2026 |
@@ -126,10 +126,10 @@ python -X utf8 -m pytest tests/ -q
 cd ui/web && npm ci && npm run check
 ```
 
-5372 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
+5379 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
 
 - Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU`; không có thì tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7).
-- Lớp `ui/core/` test thuần Python; thêm / bỏ test thì ghi số thay đổi trong mảnh `changelog.d/` của PR, số ở trên cập nhật một lần lúc gom mảnh (`scripts/ci/gom_changelog.py`).
+- Lớp `ui/core/` test thuần Python; thêm / bỏ test thì sửa số ở trên trong cùng PR.
 - `tests/test_tai_lieu_khop_ma.py` kiểm tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ).
 - `npm run check` = dựng + `vue-tsc` + ESLint + Vitest (không đếm vào số trên).
 - CI chạy trên máy GitHub (hosted từ #1185, 26/12/2026): Kiểm nhanh mỗi PR là kiểm bắt buộc, Kiểm tổng (`kiem.yml`) chạy tay trên đúng head/`main` với 3 shard pytest song song; máy chính của Walter chỉ còn chạy Excel COM thật. CodeQL chạy theo tuần và chạy tay (#1407), không chạy mỗi PR.

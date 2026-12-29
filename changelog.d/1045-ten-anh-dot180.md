@@ -1,1 +1,0 @@
-- Tên tiếng Anh đợt 180 (#1045, 28/12/2026): đổi tham số/biến nội bộ `ui/core/paths.py` sang tiếng Anh (kèm caller keyword `include_unassigned` và test `_CODE_VERSION`), giữ tên hàm công khai, khóa dict/JSON/API, chuỗi hiển thị và hành vi; số test không đổi.
