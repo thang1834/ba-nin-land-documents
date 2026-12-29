@@ -229,3 +229,12 @@ export function nhanCanhBaoBanGiao(v: string | null | undefined): string {
   if (m) return chu('td.cb_so_thieu_cot', { tep: m[1]!, goi_y: goiY })
   return v
 }
+
+/** Câu lỗi máy chủ Tiến độ hiện theo ngôn ngữ (#1046 đợt 140): routers/tien_do.py (địa bàn / kỳ theo thời
+ *  gian); nơi gọi khớp câu gốc LoiApi.loiGoc, câu lạ hiện nguyên văn để giữ câu chung theo mã. */
+export function nhanLoiTienDo(v: string | null | undefined): string {
+  if (!v) return ''
+  if (v === 'Không có địa bàn này.') return chu('std.loi_khong_co_dia_ban')
+  if (v === 'Kỳ phải là tuan hoặc thang.') return chu('td.loi_ky')
+  return v
+}

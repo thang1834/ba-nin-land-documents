@@ -336,11 +336,11 @@ def test_chu_dau_cong_thuc_la_o_chu(m, tmp_path):
     # sổ bàn giao
     dong = [{'ma': s, 'phien': s, 'thon': s, 'bao_cao': s, 'ngay': '2026-11-20', 'ghi_chu': s, 'dong': 3, 'dau': s, 'luc': '2026-11-20T10:00:00',
              'may': s} for s in DAU]
-    (tmp_path / 'x.xlsx').write_bytes(ban_giao.noi_dung(dong))
+    (tmp_path / 'x.xlsx').write_bytes(ban_giao.ledger_bytes(dong))
     (tmp_path / 'y.xlsx').write_bytes(m.noi_dung_ban_giao(dong))
     _so_tep(tmp_path / 'x.xlsx', tmp_path / 'y.xlsx')
     _khong_cong_thuc(tmp_path / 'x.xlsx', tmp_path / 'y.xlsx')
-    assert ban_giao.doc(tmp_path / 'y.xlsx') == ban_giao.doc(tmp_path / 'x.xlsx') == [{**d, 'dong': '3'} for d in dong]
+    assert ban_giao.read_entries(tmp_path / 'y.xlsx') == ban_giao.read_entries(tmp_path / 'x.xlsx') == [{**d, 'dong': '3'} for d in dong]
 
 
 def test_dang_mo_trong_excel(m, tmp_path):
@@ -440,8 +440,8 @@ def test_chia_phien_trung(m, tmp_path):
 def test_ban_giao_trung(m, tmp_path):
     dong = [{'ma': 'AB 000001', 'phien': 'p', 'thon': 'Thôn C', 'bao_cao': 'bao_cao_ocr/a.xlsx', 'ngay': '2026-11-20', 'ghi_chu': '=x', 'dong': 3,
              'dau': 'abc', 'luc': '2026-11-20T10:00:00', 'may': 'MAY'}, {'ma': 'AC 2', 'bao_cao': 'b', 'dong': ''}]
-    a, b = _hai(tmp_path, ban_giao.FILE, 'ban_giao')
-    (tmp_path / 'x.xlsx').write_bytes(ban_giao.noi_dung(dong))
+    a, b = _hai(tmp_path, ban_giao.FILE_NAME, 'ban_giao')
+    (tmp_path / 'x.xlsx').write_bytes(ban_giao.ledger_bytes(dong))
     (tmp_path / 'y.xlsx').write_bytes(m.noi_dung_ban_giao(dong))
     _so_tep(tmp_path / 'x.xlsx', tmp_path / 'y.xlsx')
     for lan in range(2):
@@ -449,7 +449,7 @@ def test_ban_giao_trung(m, tmp_path):
         m.ghi_so_ban_giao(b, dong[lan:])
         _so_tep(a, b)
     assert sorted(p.name for p in a.parent.rglob('*')) == sorted(p.name for p in b.parent.rglob('*'))
-    assert ban_giao.doc(a) == ban_giao.doc(b)
+    assert ban_giao.read_entries(a) == ban_giao.read_entries(b)
 
 
 # ---------------------------------------------------------------- quy chủ

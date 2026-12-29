@@ -913,9 +913,9 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
         elif kq:
             in_ra(f'✓ danh sách đã làm ({dl.ten}): {kq["so_dong"]} dòng')
 
-    so_bg = ban_giao.duong_dan(dd)
+    so_bg = ban_giao.ledger_path(dd)
     if so_bg.is_file():
-        kq = thu('sổ bàn giao', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-giao', json={'dong': ban_giao.doc(so_bg), 'ghi_de': ghi_de}))
+        kq = thu('sổ bàn giao', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/ban-giao', json={'dong': ban_giao.read_entries(so_bg), 'ghi_de': ghi_de}))
         if kq:
             in_ra(f'✓ sổ bàn giao: {kq["so_dong"]} dòng')
 

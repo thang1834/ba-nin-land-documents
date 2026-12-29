@@ -201,7 +201,7 @@ def p_loc_da_lam(rows, un, dl):
 
 def p_loc_ban_giao(rows, un, dong, dau, pv):
     g, bo, sua = {'rows': rows, 'unreviewed': un}, {}, {}
-    giu = B5._loc_ban_giao(g, ban_giao.theo_ma(dong), dau, pv, bo, sua)
+    giu = B5._loc_ban_giao(g, ban_giao.latest_by_record(dong), dau, pv, bo, sua)
     return [giu, g['ban_giao'], g['unreviewed'], bo, sua]
 
 
@@ -298,7 +298,7 @@ HAM = {
     'bang_tao_sau': B5.bang_tao_sau, 'khoa_to_thua': B5.khoa_to_thua, 'khoa_dong': B5.khoa_dong,
     'sap_to_thua': lambda ds: sorted(ds, key=B5._thu_tu_to_thua), 'ten_an_toan': B5._ten_an_toan,
     'tep_ho_so': p_tep_ho_so, 'tep_theo_c': p_tep_theo_c, 'merge_review': p_merge_review, 'ghep_bang': p_ghep_bang,
-    'ghep_don_vi': p_ghep_don_vi, 'loc_da_lam': p_loc_da_lam, 'loc_ban_giao': p_loc_ban_giao, 'dau_ho_so': ban_giao.dau_ho_so,
+    'ghep_don_vi': p_ghep_don_vi, 'loc_da_lam': p_loc_da_lam, 'loc_ban_giao': p_loc_ban_giao, 'dau_ho_so': ban_giao.content_fingerprints,
     'tach_va_dem': p_tach_va_dem, 'cap_nhat_so': p_cap_nhat_so, 'cap_nhat_so_thang': p_cap_nhat_so_thang,
     'cong_stats': B5._cong_stats, 'khai_bao': p_khai_bao,
 }
@@ -484,7 +484,7 @@ def dl_ngau_nhien(rd, rows):
 
 
 def so_bg_ngau_nhien(rd, ma_list, reviewed, phien=('ocr_an_duc',)):
-    dau = ban_giao.dau_ho_so(reviewed)
+    dau = ban_giao.content_fingerprints(reviewed)
     dong = []
     for i, ma in enumerate(ma_list):
         if rd.random() < 0.35:
@@ -573,7 +573,7 @@ def ca_don_le(rd):
         return ham, [rows, un, dl_ngau_nhien(rd, rows)]
     if ham == 'loc_ban_giao':
         mas = list(dict.fromkeys(r['_ma_ho_so'] for r in rows))
-        return ham, [rows, un, so_bg_ngau_nhien(rd, mas, reviewed), ban_giao.dau_ho_so(reviewed),
+        return ham, [rows, un, so_bg_ngau_nhien(rd, mas, reviewed), ban_giao.content_fingerprints(reviewed),
                      chon(rd, ['chua-ban-giao', 'tat-ca', 'sua-sau-ban-giao'])]
     if ham == 'dau_ho_so':
         return ham, [reviewed]
@@ -810,7 +810,7 @@ def chay_ca(kb):
                                                     list(kb['mau']['van_de']))),
         (excel_report, 'write_report', write_report), (excel_report, 'recalc_check', recalc_check),
         (da_lam, 'hay_none', lambda *a, **k: (make_dl(kb['da_lam']), kb['canh_dl'])),
-        (ban_giao, 'doc', ban_giao_doc), (ban_giao, 'duong_dan', lambda *a: GOC / 'ban_giao.xlsx'),
+        (ban_giao, 'read_entries', ban_giao_doc), (ban_giao, 'ledger_path', lambda *a: GOC / 'ban_giao.xlsx'),
         (review, 'read_review', lambda p, full=False: copy.deepcopy(bang_dong[str(p)])),
         (T, 'danh_dau_da_thu', danh_dau_da_thu), (shutil, 'copy2', copy2), (thong_bao_kq, 'xuat', xuat_tb),
         (B5, 'json', types.SimpleNamespace(dump=dump, load=json.load, loads=json.loads, dumps=json.dumps)),
