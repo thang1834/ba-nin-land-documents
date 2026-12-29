@@ -956,7 +956,7 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(nhanLoiThon('lỗi mới')).toBe('lỗi mới')
   })
 
-it('lỗi hộp quản trị địa bàn Tỉnh/Xã/Tờ/Quy đổi tờ theo ngôn ngữ (#1046 đợt 136)', () => {
+it('lỗi hộp quản trị địa bàn Tỉnh/Xã/Tờ/Quy đổi tờ theo ngôn ngữ (#1046 đợt 144)', () => {
     const loi = ['Gõ tên tỉnh / thành phố', 'Cấp phải là một trong: Thành phố, Tỉnh',
       'Tên tỉnh "CON" trùng tên dành riêng của chương trình — đặt tên khác',
       'Đã có tỉnh / thành phố "Bắc Ninh" trong danh sách',
