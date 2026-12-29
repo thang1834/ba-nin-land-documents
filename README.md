@@ -126,10 +126,10 @@ python -X utf8 -m pytest tests/ -q
 cd ui/web && npm ci && npm run check
 ```
 
-5363 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
+5369 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
 
 - Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU`; không có thì tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7).
-- Lớp `ui/core/` test thuần Python; thêm / bỏ test thì ghi số thay đổi trong mảnh `changelog.d/` của PR, số ở trên cập nhật một lần lúc gom mảnh (`scripts/ci/gom_changelog.py`).
+- Lớp `ui/core/` test thuần Python; thêm / bỏ test thì sửa số ở trên trong cùng PR.
 - `tests/test_tai_lieu_khop_ma.py` kiểm tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ).
 - `npm run check` = dựng + `vue-tsc` + ESLint + Vitest (không đếm vào số trên).
 - CI chạy trên máy GitHub (hosted từ #1185, 26/12/2026): Kiểm nhanh mỗi PR là kiểm bắt buộc, Kiểm tổng (`kiem.yml`) chạy tay trên đúng head/`main` với 3 shard pytest song song; máy chính của Walter chỉ còn chạy Excel COM thật. CodeQL chạy theo tuần và chạy tay (#1407), không chạy mỗi PR.

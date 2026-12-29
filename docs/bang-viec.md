@@ -14,8 +14,7 @@ Trạng thái 29/12/2026 (cập nhật theo `main` `80285e5`; VPS vẫn `be39821
 (phần 1–8, phần 10 #1798, phần 11 #1810 và phần 12 #1817; phần 9 chưa có trên
 `main` tại `80285e5`), deslop-please weekly #1672, quyền TDP phần mã #1675,
 bỏ `ui/web/dist` khỏi repo #1676, nhãn xã/phường/TDP #1677, bảo mật chặt
-#1033/#1034, changelog.d (mỗi PR một mảnh `changelog.d/`, không sửa trực tiếp
-`CHANGELOG.md`/dòng số test README), i18n đợt 145 đã gộp (#1815; đợt 133
+#1033/#1034, bỏ `changelog.d` 29/12/2026 (issue/PR/comment là đủ, số test sửa thẳng README), i18n đợt 145 đã gộp (#1815; đợt 133
 #1796/134 #1799/135 #1801/136 #1802/137 #1811/138 #1805/139 #1807/140
 #1812/141 #1809/142 #1804/143 #1808 đã gộp, đợt 144 chưa có trên `main`),
 tên tiếng Anh đợt 204 đã gộp (#1813; đợt 201 #1797/202 #1800/203 #1806 đã

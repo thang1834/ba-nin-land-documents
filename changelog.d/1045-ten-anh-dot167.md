@@ -1,1 +1,0 @@
-- Tên tiếng Anh đợt 167 (#1045, 28/12/2026): đổi tham số/biến nội bộ của `ui/core/the_pdf.py` sang tiếng Anh (`toi_da` → `max_pages`, `buf` → `buffer`, `doc` → `document`, `out` → `results`, biến lambda `x` → `embedded`/`image`); giữ nguyên tên công khai (`TI_LE_THE`/`trang_dau_pdf`/`the_tu_gt_pdf`), chuỗi hiển thị và hành vi.

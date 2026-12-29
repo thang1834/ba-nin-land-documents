@@ -1,1 +1,0 @@
-- Tên tiếng Anh đợt 205 (#1045, 29/12/2026): đổi hàm/hằng công khai của `ui/core/loc_thong_tin.py` sang tiếng Anh (`fold_upper`, `filter_info`, `VERSION`), cập nhật caller `trung_tam/routers/ra_soat_anh.py`, bảng ca Rust `rust/crates/loi/ca/ca_ui.py` và test; giữ nguyên tên module `loc_thong_tin`, khóa JSON `loc`, chuỗi hiển thị và hành vi. Số test không đổi.
