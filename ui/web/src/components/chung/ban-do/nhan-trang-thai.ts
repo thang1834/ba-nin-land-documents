@@ -25,3 +25,18 @@ export const nhanTrangThaiThua = (v: unknown): string => nhan(KHOA_PHAN_LOAI, v)
 export const nhanTrangThaiDon = (v: unknown): string => nhan(KHOA_DON, v)
 /** Ô In lại của thửa. */
 export const nhanInLai = (v: unknown): string => nhan(KHOA_IN, v)
+
+/** Lý do rà soát của thửa (#1046 đợt 124): 5 mẫu cố định scripts/1_process_land_data.py ghi vào cột
+ * Lý do của sheet Cần rà soát (thành `ly_do_ra_soat`); lý do lạ (sửa tay trên sheet) hiện nguyên văn. */
+export const nhanLyDoRaSoat = (v: unknown): string => {
+  const s = v === null || v === undefined ? '' : String(v)
+  if (s === 'Thiếu số tờ hoặc số thửa (không gom/xóa như trùng)') return chu('tt.ly_do_thieu_to_thua')
+  if (s === 'Trống mã loại đất') return chu('tt.ly_do_trong_ma')
+  let m = s.match(/^Giá trị lạ ở cột "(.+)": (.+) \(không coi là thu hồi\)$/)
+  if (m) return chu('tt.ly_do_gia_tri_la_thu_hoi', { cot: m[1], gia_tri: m[2] })
+  m = s.match(/^Mã loại đất ghép "(.+)": phân loại theo mã đầu "(.+)", cần xác nhận$/)
+  if (m) return chu('tt.ly_do_ma_ghep', { ma: m[1], ma_dau: m[2] })
+  m = s.match(/^Mã loại đất "(.+)" không có trong danh mục$/)
+  if (m) return chu('tt.ly_do_ma_khong_danh_muc', { ma: m[1] })
+  return s
+}

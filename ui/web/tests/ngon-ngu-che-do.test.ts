@@ -9,7 +9,7 @@ import { CHU, KHOA_THEO_MA_LOI, cauLoiMayChu, chu, datNgonNgu, dinhDangNgayGio, 
 import { LoiApi } from '../src/api/client'
 import { PHIM_CHUNG } from '../src/api/phim-trang'
 import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
-import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
+import { nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from '../src/components/chung/ban-do/nhan-trang-thai'
 import { nhanLoiFile, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
 import { nhanCanhBaoAnhThe, nhanTrangThaiHoSo } from '../src/components/chup/chup'
@@ -1171,6 +1171,24 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(['Verified', 'Cross-checked', 'Not issued', 'Reported lost', 'Not yet',
       'Not applicable', 'Certificate not issued → Certificate collected must be Not applicable',
       'Verified but the user name is empty', 'Đã xác minh', 'giá trị lạ'])
+  })
+
+  it('lý do rà soát thẻ thửa theo ngôn ngữ (#1046 đợt 124)', () => {
+    const cau = ['Thiếu số tờ hoặc số thửa (không gom/xóa như trùng)',
+      'Giá trị lạ ở cột "Đã thu hồi": \'x\' (không coi là thu hồi)',
+      'Mã loại đất ghép "ONT+CLN": phân loại theo mã đầu "ONT", cần xác nhận',
+      'Mã loại đất "XYZ" không có trong danh mục', 'Trống mã loại đất']
+    datNgonNgu('vi')
+    expect(cau.map(nhanLyDoRaSoat)).toEqual(cau)
+    expect(nhanLyDoRaSoat('lệch diện tích')).toBe('lệch diện tích')
+    expect(nhanLyDoRaSoat('')).toBe('')
+    datNgonNgu('en')
+    expect(cau.map(nhanLyDoRaSoat)).toEqual([
+      'Missing sheet or parcel number (not merged/deleted as a duplicate)',
+      'Unexpected value in column "Đã thu hồi": \'x\' (not treated as recovered)',
+      'Combined land-type code "ONT+CLN": classified by first code "ONT", needs confirmation',
+      'Land-type code "XYZ" is not in the catalog', 'Empty land-type code'])
+    expect(nhanLyDoRaSoat('lệch diện tích')).toBe('lệch diện tích')
   })
 
   it('cảnh báo đơn Nhập đơn máy chủ dựng theo ngôn ngữ (#1046 đợt 97)', () => {
