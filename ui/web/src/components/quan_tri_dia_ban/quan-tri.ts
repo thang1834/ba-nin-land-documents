@@ -3,6 +3,7 @@
 // không có file riêng — là thư mục cha của các xã), tổng số liệu cho hàng ô số, và danh sách việc khai báo của một địa bàn (đã khai / còn
 // thiếu, mở ở mục nào).
 import { chu, dinhDangSo, type KhoaChu } from '../../ngon-ngu'
+import type { LoiApi } from '../../api/client'
 import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 
 export interface DiaBan {
@@ -155,6 +156,88 @@ export function nhanLoiThuQuyDoi(v: string | null | undefined): string {
   if (!v) return ''
   if (v === 'Gõ số tờ ghi trên GCN (chỉ chữ số).') return chu('qtqd.loi_go_so')
   return v
+}
+
+/** Lỗi máy chủ của các hộp quản trị địa bàn (routers/quan_tri_dia_ban: Thêm/Sửa tỉnh, Sửa xã, gán tờ, lưu bảng quy đổi tờ,
+ *  kiểm thôn — #1046 đợt 136): mẫu đã biết hiện theo ngôn ngữ, tên/mã/số giữ nguyên; câu lạ/mới trả null ở hàm trong.
+ *  Nhiều lỗi dòng nối '; ' (422 của PUT /to, PUT /thon) dịch từng câu khi khớp hết, không khớp hết giữ nguyên văn. */
+function nhanMotLoiQuanTriDiaBan(v: string): string | null {
+  const them = nhanLoiThemDiaBan(v)                       // tên sai / mã xã / chọn tỉnh / tên Windows (đợt 85)
+  if (them !== v) return them
+  const dayTo = nhanLoiDayTo(v)                           // dãy tờ của tờ đánh lại số thửa trong bảng quy đổi
+  if (dayTo) return dayTo
+  const coDinh: Record<string, KhoaChu> = {
+    'Gõ tên tỉnh / thành phố': 'qtti.loi_go_ten',
+    'Cấp phải là một trong: Thành phố, Tỉnh': 'qtti.loi_cap',
+    'Tên tỉnh / thành phố phải có chữ hoặc số': 'qtti.loi_ten_khong_chu_so',
+    'Không có tỉnh / thành phố này trong danh sách — tải lại trang rồi chọn lại.': 'qtti.loi_khong_co',
+    'Tên tỉnh / thành phố không được để trống': 'qtti.loi_ten_trong',
+    'Gõ tên xã / phường.': 'qtxa.loi_go_ten',
+    'Cấp xã phải là một trong: Xã, Phường, Đặc khu': 'qtxa.loi_cap',
+    'Chọn cấp xã (Xã / Phường / Đặc khu) trước khi khai các xã cũ.': 'qtxa.loi_chon_cap_truoc',
+    'Tỉnh / thành phố của xã chưa có cấp — chọn cấp ở mục Tỉnh / thành phố (nút Sửa) trước.': 'qtxa.loi_tinh_chua_cap',
+    'Tên tỉnh / thành phố và tên xã / phường không được để trống': 'qtxa.loi_ten_trong',
+    'Tên xã / phường mới phải bắt đầu bằng Xã, Phường, Đặc khu (ví dụ "Xã Cẩm Lý")': 'qtxa.loi_ten_xa_moi',
+    'Tên tỉnh / thành phố mới phải bắt đầu bằng Thành phố, Tỉnh (ví dụ "Thành phố Bắc Ninh")': 'qtxa.loi_ten_tinh_moi',
+    'Cấu hình địa chỉ 2 cấp không đúng dạng': 'qtxa.loi_cau_hinh',
+    'Chọn tỉnh / thành phố và gõ tên phường / xã.': 'qtxa.loi_chon_tinh_go_ten',
+    'Không có địa bàn này trên máy chủ — tải lại trang rồi chọn lại.': 'qtxa.loi_khong_co_dia_ban',
+    'Bảng quy đổi tờ không đúng dạng': 'qtqd.loi_bang_dang',
+    'Chọn một kiểu: một bảng chung cho cả địa bàn, hoặc theo từng xã cũ': 'qtqd.loi_chon_mot_kieu',
+    'Bảng thôn → xã cũ không đúng dạng': 'qtqd.loi_bang_thon_xa_cu',
+  }
+  if (coDinh[v]) return chu(coDinh[v])
+  let m = v.match(/^Tên tỉnh "(.+)" trùng tên dành riêng của chương trình — đặt tên khác$/)
+  if (m) return chu('qtti.loi_ten_danh_rieng', { ten: m[1]! })
+  m = v.match(/^Đã có tỉnh \/ thành phố "(.+)" trong danh sách$/)
+  if (m) return chu('qtti.loi_da_co', { ten: m[1]! })
+  m = v.match(/^Không có (.+) trong danh sách hiện có — tải lại trang rồi chọn lại\.$/)
+  if (m) return chu('qtth.loi_khong_co_them', { ten: m[1]! })
+  m = v.match(/^Địa bàn chưa có (thôn \/ TDP|thôn|TDP) nào — khai danh sách (thôn \/ TDP|thôn|TDP) ở mục Thôn \/ TDP rồi mới gán tờ\.$/)
+  if (m && m[1] === m[2]) return chu('qtto.loi_chua_thon', { thon: chuThonMayChu(m[1]!) })
+  m = v.match(/^Tờ (.+): không có (thôn \/ TDP|thôn|TDP) "(.+)" trong danh sách (thôn \/ TDP|thôn|TDP)$/)
+  if (m && m[2] === m[4]) return chu('qtto.loi_khong_co_thon', { to: m[1]!, thon: chuThonMayChu(m[2]!), ten: m[3]! })
+  m = v.match(/^Tờ "(.+)": (.+)$/)
+  if (m && nhanLoiDayTo(m[2]!)) return chu('qtto.loi_to', { to: m[1]!, loi: nhanLoiDayTo(m[2]!) })
+  m = v.match(/^Dòng (\d+): chưa có tên xã cũ$/)
+  if (m) return chu('qtqd.loi_dong_chua_ten', { dong: m[1]! })
+  m = v.match(/^Dòng (\d+): xã cũ "(.+)" khai hai lần với khoảng tờ giao nhau$/)
+  if (m) return chu('qtqd.loi_giao_nhau', { dong: m[1]!, ten: m[2]! })
+  m = v.match(/^Thôn "(.+)": xã cũ "(.+)" không có trong bảng xã cũ$/)
+  if (m) return chu('qtqd.loi_thon_xa_cu', { thon: m[1]!, xa: m[2]! })
+  m = v.match(/^Dòng (\d+)(?: \((.+)\))?: (.+)$/)       // lỗi một khoảng tờ (config._khoang_to)
+  if (m) {
+    const dong = m[2] ? chu('qtqd.dong_ten', { so: m[1]!, ten: m[2] }) : chu('qtqd.dong', { so: m[1]! })
+    const con = m[3]!
+    if (con === 'không đúng dạng') return chu('qtqd.loi_dong_dang', { dong })
+    const truong: Record<string, KhoaChu> = { 'tờ từ': 'qtqd.truong_to_tu', 'tờ đến': 'qtqd.truong_to_den', 'số cộng': 'qtqd.truong_cong' }
+    let n = con.match(/^(tờ từ|tờ đến|số cộng) "(.+)" không phải số nguyên$/)
+    if (n) return chu('qtqd.loi_so', { dong, truong: chu(truong[n[1]!]!), gia_tri: n[2]! })
+    n = con.match(/^(tờ từ|tờ đến|số cộng) phải từ (\d+) trở lên, nhận (-?\d+)$/)
+    if (n) return chu('qtqd.loi_so_nho', { dong, truong: chu(truong[n[1]!]!), nho: n[2]!, so: n[3]! })
+    n = con.match(/^tờ đến \((\d+)\) nhỏ hơn tờ từ \((\d+)\)$/)
+    if (n) return chu('qtqd.loi_den_nho_tu', { dong, den: n[1]!, tu: n[2]! })
+  }
+  return null
+}
+
+export function nhanLoiQuanTriDiaBan(v: string | null | undefined): string {
+  if (!v) return ''
+  const mot = nhanMotLoiQuanTriDiaBan(v)
+  if (mot !== null) return mot
+  const phan = v.split('; ')
+  if (phan.length > 1) {
+    const dich = phan.map(nhanMotLoiQuanTriDiaBan)
+    if (dich.every(d => d !== null)) return dich.join('; ')
+  }
+  return v
+}
+
+/** Câu lỗi hộp quản trị địa bàn để hiện: khớp mẫu thì theo ngôn ngữ (đổi ngôn ngữ vẽ lại khi gọi trong computed),
+ *  câu lạ giữ câu chung theo mã của LoiApi (English không rơi xuống nguyên văn tiếng Việt). */
+export function cauLoiQuanTriDiaBan(e: LoiApi): string {
+  const cau = nhanLoiQuanTriDiaBan(e.loiGoc)
+  return cau === e.loiGoc ? e.loi : cau
 }
 
 /** Đường dẫn của một mục (13/11/2026, người dùng: "lẽ ra phải kiểu /quan_tri/tinh chứ"): Tổng quan là /quan_tri, mục khác /quan_tri/<mục>. */
