@@ -1,0 +1,1 @@
+- Sửa đỏ Kiểm nhanh đợt 196 (#1045, 29/12/2026): harness parity `rust/crates/loi/ca/ca.py` còn ánh xạ ca `chu_chuan`/`chu_khong_dau`/`kieu_lech` sang tên cũ `chuan`/`khong_dau`/`kieu_lech` của `core.doi_chieu_chu` — đổi sang `normalize_name`/`plain_name`/`mismatch_kind`, tên ca/golden giữ nguyên.
