@@ -339,9 +339,9 @@ def test_ban_giao_theo_thon_viec_va_tong(dia_ban_gia, tmp_path):
     kq = TD.tinh('t/p', tmp_path)
     c = {r['thon']: r for r in kq['thon']}['Chợ Sa']
     assert (c['da_ban_giao'], c['cho_ban_giao'], kq['tong']['da_ban_giao'], kq['loi_ban_giao']) == (None, None, None, '')
-    so = ban_giao.duong_dan(dd)
+    so = ban_giao.ledger_path(dd)
     assert str(so) in {k for k, _ in TD.dau_vet('t/p', tmp_path)} or not so.exists()
-    ban_giao.ghi_bao_cao(so, 'dot/ocr_cho_sa/bao_cao/a.xlsx', {'HS0': {'phien': 'ocr_cho_sa', 'thon': 'Chợ Sa'}}, date(2026, 11, 14))
+    ban_giao.mark_report_handed_over(so, 'dot/ocr_cho_sa/bao_cao/a.xlsx', {'HS0': {'phien': 'ocr_cho_sa', 'thon': 'Chợ Sa'}}, date(2026, 11, 14))
     assert str(so) in {k for k, _ in TD.dau_vet('t/p', tmp_path)}
     kq = TD.tinh('t/p', tmp_path)
     thon = {r['thon']: r for r in kq['thon']}
@@ -350,7 +350,7 @@ def test_ban_giao_theo_thon_viec_va_tong(dia_ban_gia, tmp_path):
     assert (c['da_ban_giao'], c['cho_ban_giao']) == (1, 1) and (a['da_ban_giao'], a['cho_ban_giao']) == (0, 1)
     assert c['viec'].startswith('Còn 1 hồ sơ đã kiểm chờ bàn giao — xuất Bước 5'), c['viec']
     assert (kq['tong']['da_ban_giao'], kq['tong']['cho_ban_giao']) == (1, 2)
-    ban_giao.ghi_bao_cao(so, 'dot/ocr_cho_sa/bao_cao/b.xlsx', {'hs1': {'phien': 'ocr_cho_sa'}}, date(2026, 11, 15))   # theo Phiên, không Thôn
+    ban_giao.mark_report_handed_over(so, 'dot/ocr_cho_sa/bao_cao/b.xlsx', {'hs1': {'phien': 'ocr_cho_sa'}}, date(2026, 11, 15))   # theo Phiên, không Thôn
     c = {r['thon']: r for r in TD.tinh('t/p', tmp_path)['thon']}['Chợ Sa']
     assert (c['da_ban_giao'], c['cho_ban_giao']) == (2, 0) and 'chờ bàn giao' not in c['viec']
     assert TD.viec_tiep_theo({'dang_chay': False, 'ho_so': 2, 'da_ocr': 2, 'chua_kiem': 0, 'bao_cao': {'luc': datetime(2026, 11, 7), 'dat': True},

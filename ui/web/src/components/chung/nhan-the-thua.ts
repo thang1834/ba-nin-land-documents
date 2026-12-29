@@ -14,6 +14,16 @@ const COT: Record<string, KhoaChu> = {
 }
 const nhanCot = (cot: string) => (COT[cot] ? chu(COT[cot]) : cot)
 
+/** Tên cột sheet trong dòng diff đẩy Drive (`chi_tiet_ghi[].cot` — COT_DONG_BO, #1046 đợt 137); cột lạ nguyên văn. */
+export const nhanCotDiff = nhanCot
+
+/** Giá trị ô trong dòng diff đẩy Drive (`tren_sheet`/`phia_csdl`, #1046 đợt 137): cột Trạng thái / In lại qua nhãn
+ *  trạng thái đơn / In lại, cột Thông tin chủ (tên người) và giá trị lạ giữ nguyên; trống → '' (trang hiện "(trống)"). */
+export function nhanGiaTriDiff(cot: string, v: string | null | undefined): string {
+  if (!v) return ''
+  return cot === 'Trạng thái' ? nhanTrangThaiDon(v) : cot === 'In lại' ? nhanInLai(v) : v
+}
+
 /** Câu kết quả đổi hàng loạt: số thửa định dạng theo ngôn ngữ, giá trị trong mô tả qua nhãn trạng thái. */
 export function nhanCauHangLoat(v: string | null | undefined): string {
   if (!v) return ''

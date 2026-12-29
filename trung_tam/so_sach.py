@@ -4,7 +4,7 @@
 Quy tắc không viết lại: khóa so mã (config.khoa_ma_ho_so), cách đọc file và tra cứu (scripts/da_lam.py — lớp DaLam), tóm tắt sổ bàn giao
 theo báo cáo / theo hồ sơ (scripts/ban_giao.py — cac_bao_cao, theo_ma) đều gọi mã dùng chung với giao diện trên máy. Dòng sổ bàn giao
 đưa ra ngoài ở đúng dạng dict của ban_giao.py (khóa ma, phien, thon, bao_cao, ngay, ghi_chu, dong, dau, luc, may) nên các hàm đó — và
-ban_giao.noi_dung() khi Bước 5 trên máy chủ cần lại file xlsx — dùng thẳng được."""
+ban_giao.ledger_bytes() khi Bước 5 trên máy chủ cần lại file xlsx — dùng thẳng được."""
 
 from datetime import date, datetime, timedelta, timezone
 
@@ -239,7 +239,7 @@ def bo_danh_dau(phien, ai, dia_ban_id, bao_cao):
 
 
 def nhap_so(phien, dia_ban, dong, ghi_de=False):
-    """Đưa sổ bàn giao đọc từ file xlsx (ban_giao.doc) vào CSDL → số dòng. Sổ trong CSDL đã có dòng: ghi_de=False → SystemExit;
+    """Đưa sổ bàn giao đọc từ file xlsx (ban_giao.read_entries) vào CSDL → số dòng. Sổ trong CSDL đã có dòng: ghi_de=False → SystemExit;
     ghi_de=True → thay cả sổ. Giữ nguyên "Ghi lúc" và tên máy của từng dòng; cùng báo cáo + cùng hồ sơ lặp lại thì lấy dòng ghi sau."""
     config, _, _ = loi()
     _khoa_so(phien, dia_ban.id)

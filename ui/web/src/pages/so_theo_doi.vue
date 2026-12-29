@@ -46,7 +46,7 @@ import { phamViDiaBan, type PhamVi } from '../components/lich_su/lich-su'
 import ChiaSeSheet from '../components/so_theo_doi/ChiaSeSheet.vue'
 import TongHopThon from '../components/so_theo_doi/TongHopThon.vue'
 import XemHoSo from '../components/so_theo_doi/XemHoSo.vue'
-import { nhanCotSo, nhanGiaTriSo } from '../components/so_theo_doi/nhan-so'
+import { nhanCotSo, nhanGiaTriSo, nhanLoiSo } from '../components/so_theo_doi/nhan-so'
 import { apSuKienDong, doiMaHoSo, nhanNhomThon, nhanTabSo, sheetSo, taoNguonTrungTam, type Dong, type KetQua, type SuKienSo, type TrangSo } from '../components/so_theo_doi/nguon'
 import { TRE_DOC_LAI_MS } from '../thoi-gian'
 
@@ -201,7 +201,8 @@ async function napLai() {
     if (truong === 'theo' && loc.theo) { loc.theo = ''; loc.thon = ''; return }      // địa bàn chưa khai tờ thôn / thôn cũ
     if (truong === 'thon' && loc.thon) { loc.thon = ''; return }      // thôn không còn trong danh sách (địa bàn khác, thôn đổi tên)
     so.value = null
-    loi.value = e instanceof LoiApi ? e.loi : chu('std.loi_doc')
+    // khớp câu gốc tiếng Việt (loiGoc): e.loi đã dịch chung theo mã ở English nên không còn câu nguồn để khớp (#1046 đợt 140)
+    loi.value = e instanceof LoiApi ? (nhanLoiSo(e.loiGoc) === e.loiGoc ? e.loi : nhanLoiSo(e.loiGoc)) : chu('std.loi_doc')
     loiMa.value = e instanceof LoiApi ? e.ma : ''
   } finally {
     if (lan === lanGoi) dangTai.value = false
@@ -536,7 +537,7 @@ const moSheet = useHanhDong(async () => {
         <UAlert v-for="(e, i) in loiGiaTri" :key="`lg${i}`" color="error" variant="subtle" :description="e" />
       </template>
 
-      <UAlert v-if="loiLuu" :color="loiLuu.status === 423 ? 'warning' : 'error'" variant="subtle" :icon="bieuTuong('error')" :description="loiLuu.loi" />
+      <UAlert v-if="loiLuu" :color="loiLuu.status === 423 ? 'warning' : 'error'" variant="subtle" :icon="bieuTuong('error')" :description="nhanLoiSo(loiLuu.loiGoc) === loiLuu.loiGoc ? loiLuu.loi : nhanLoiSo(loiLuu.loiGoc)" />
       <EditableGrid :cot="cot" :dong="so.dong" :khoa-dong="KHOA" :dem="dem" :o-loi="oLoi" nho-cot="gtdd_so_cot" :dang-tai="dangTai"
                     :stt-dau="(so.trang - 1) * so.moi_trang" :sap-theo="sapTheo" :trong="chu('std.trong')" @sua="sua" @sap="sap">
         <template #[`o-${MO}`]="{ dong }">

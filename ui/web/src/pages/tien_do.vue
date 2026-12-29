@@ -36,7 +36,7 @@ import { MAU_CHUA_KIEM_SANG, MAU_CHUA_KIEM_TOI, MAU_CHUOI_DEN, MAU_LOAI_BO_TIEN_
 import { chu } from '../ngon-ngu'
 import { DONG_CHO_5 } from '../gioi-han'
 import { idDiaBan, tienDo, tuNapLai } from '../components/tien_do/nguon'
-import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../components/tien_do/nhan-tien-do'
+import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanLoiTienDo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../components/tien_do/nhan-tien-do'
 import { tabTuUrl } from '../components/tien_do/tab'
 
 interface OSo { nhan: string; gia_tri: string; phu: string; mau_phu: '' | 'do' | 'xam'; goi_y: string }
@@ -100,7 +100,8 @@ async function napDiaBan() {
     batTuNap(db.value.su_kien_id)
   } catch (e) {
     db.value = null
-    loiDb.value = e instanceof LoiApi ? e.loi : ''
+    // khớp câu gốc tiếng Việt (loiGoc): e.loi đã dịch chung theo mã ở English (#1046 đợt 140)
+    loiDb.value = e instanceof LoiApi ? (nhanLoiTienDo(e.loiGoc) === e.loiGoc ? e.loi : nhanLoiTienDo(e.loiGoc)) : ''
   }
   daNap.value = true
 }
@@ -125,7 +126,7 @@ async function napTheoThoiGian() {
   } catch (e) {
     if (so !== lanTg) return
     tg.value = null
-    loiTg.value = e instanceof LoiApi ? e.loi : ''
+    loiTg.value = e instanceof LoiApi ? (nhanLoiTienDo(e.loiGoc) === e.loiGoc ? e.loi : nhanLoiTienDo(e.loiGoc)) : ''
   }
 }
 

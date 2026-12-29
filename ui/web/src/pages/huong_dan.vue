@@ -3,7 +3,7 @@
 // Bản web / app Bá Nin 0.7.0: nội dung lấy từ máy chủ trung tâm (api/hoi-dap.ts) — mục Bản web đứng đầu, không phần thư mục trên máy.
 // Hai tab, cùng bố cục cột trái dính + nội dung (28/11/2026 — người dùng: "cải thiện ui ux phần này"; dưới `lg` cột trái thành một hàng
 // viên thuốc cuộn ngang, dính đầu trang):
-// **Hướng dẫn chi tiết** — mục lục bên trái (các mục của huong_dan.MUC), nội dung mục đang chọn bên phải, nút mục trước / mục sau ở
+// **Hướng dẫn chi tiết** — mục lục bên trái (các mục của huong_dan.SECTIONS), nội dung mục đang chọn bên phải, nút mục trước / mục sau ở
 // cuối; mở thẳng một mục bằng `?muc=<khóa>` (ví dụ huong_dan?muc=buoc_5); tab và mục đang xem nhớ trong trình duyệt.
 // **Hỏi đáp** — nạp mọi câu một lần rồi lọc ngay trên trang (components/huong_dan/hoi-dap.ts, cùng luật với tim_hoi_dap của máy chủ):
 // ô tìm lớn ở đầu (phím `/` đưa con trỏ vào, Esc xóa), chữ khớp tô vàng ở câu hỏi và câu trả lời, câu đang đóng hiện đoạn trích có chữ

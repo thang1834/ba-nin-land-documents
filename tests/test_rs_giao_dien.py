@@ -49,7 +49,7 @@ HD = ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md'
 
 
 def _hoi_dap(cau):
-    return next(a for _, q, a in huong_dan.HOI_DAP if q == cau)
+    return next(a for _, q, a in huong_dan.FAQ if q == cau)
 
 
 class TestC3ChuGiaoDien:
@@ -70,7 +70,7 @@ class TestC3ChuGiaoDien:
         tl = _hoi_dap('Có phải đặt mã phiên không?')
         assert '`buoc_1`' in tl and '`ocr_<đơn vị>`' in tl and 'không đè kết quả của nhau' in tl, tl
         assert tl in HD.read_text(encoding='utf-8')
-        muc4 = huong_dan.noi_dung('t/p').split('\n## 4. ')[1].split('\n## ')[0]
+        muc4 = huong_dan.guide_markdown('t/p').split('\n## 4. ')[1].split('\n## ')[0]
         assert 'không có ô mã phiên' in muc4 and '`ocr_<tên dạng mã>`' in muc4
 
     # ---------------------------------------------------------------- T2-107: Ép chạy lại dời, không xóa
@@ -144,7 +144,7 @@ class TestC2rvTaiLieu:
     các thông báo mới của C2a / C2c mà người vận hành gặp (CLAUDE.md của dự án: hai bản phải khớp)."""
 
     def test_rv3_hai_ban_huong_dan_cung_neu_thong_bao_moi(self):
-        app = huong_dan.noi_dung('t/p')
+        app = huong_dan.guide_markdown('t/p')
         md = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
         thieu = [(ten, c) for ten, nd in (('ui/core/huong_dan.py', app), ('HUONG_DAN_SU_DUNG.md', md)) for c in CAU if c not in nd]
         assert not thieu, thieu

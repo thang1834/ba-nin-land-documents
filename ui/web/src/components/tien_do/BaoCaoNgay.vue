@@ -27,7 +27,7 @@ import HopThongBao from '../chung/HopThongBao.vue'
 import KhungCho from '../chung/KhungCho.vue'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import BangTinh from './BangTinh.vue'
-import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai, saiForm, so, thanNhapTay } from './bao-cao-ngay'
+import { type BaoCao, conLai, docSo, type Form, formTu, khacForm, MA_NGOAI, nhanBangPhu, nhanCauBaoCaoNgay, nhanChuThichBangPhu, nhanCotBangPhu, nhanDongBangPhu, nhanDongLoaiDat, nhanGhiChuPhanKhai, nhanLoiBaoCaoNgay, saiForm, so, thanNhapTay } from './bao-cao-ngay'
 import { baoCaoNgay } from './nguon'
 
 const COT_TRIEN_KHAI = ['thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don'] as const
@@ -81,7 +81,8 @@ async function napTrangThai() {
     tt.value = await baoCaoNgay.get<TrangThaiTrang>('trang-thai')
     loiTt.value = ''
   } catch (e) {
-    loiTt.value = e instanceof LoiApi ? e.loi : chu('bcn.loi_doc')
+    // khớp câu gốc tiếng Việt (loiGoc): e.loi đã dịch chung theo mã ở English (#1046 đợt 140)
+    loiTt.value = e instanceof LoiApi ? (nhanLoiBaoCaoNgay(e.loiGoc) === e.loiGoc ? e.loi : nhanLoiBaoCaoNgay(e.loiGoc)) : chu('bcn.loi_doc')
     tt.value = null
   }
 }
@@ -93,7 +94,7 @@ async function taoFileNeuCan() {
     vuaTao.value = (await baoCaoNgay.post<{ cau: string }>('tao-file')).cau
   } catch (e) {
     if (e instanceof LoiApi && e.ma !== 'da_co') {                              // 409 da_co: tab khác vừa tạo — coi như xong (07 B.27)
-      loiTao.value = e.loi
+      loiTao.value = nhanLoiBaoCaoNgay(e.loiGoc) === e.loiGoc ? e.loi : nhanLoiBaoCaoNgay(e.loiGoc)
       loiTaoQuyen.value = e.ma === 'khong_du_quyen'
     }
   }
@@ -114,7 +115,7 @@ async function napBaoCao() {
     loiBc.value = ''
   } catch (e) {
     bc.value = null
-    loiBc.value = e instanceof LoiApi ? e.loi : ''
+    loiBc.value = e instanceof LoiApi ? (nhanLoiBaoCaoNgay(e.loiGoc) === e.loiGoc ? e.loi : nhanLoiBaoCaoNgay(e.loiGoc)) : ''
   }
 }
 
