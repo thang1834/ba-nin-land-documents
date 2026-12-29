@@ -1,4 +1,4 @@
-// Phần tính của tab Hỏi đáp (pages/huong_dan.vue), tách ra để test: lọc câu theo ô tìm (cùng luật với huong_dan.tim_hoi_dap của máy
+// Phần tính của tab Hỏi đáp (pages/huong_dan.vue), tách ra để test: lọc câu theo ô tìm (cùng luật với huong_dan.search_faq của máy
 // chủ), đoạn trích có chữ khớp hiện dưới câu hỏi, mã neo của từng câu cho liên kết `huong_dan#<mã>`.
 import { khongDau, viTriKhop } from '../chung/chu'
 import { KY_TU_NGU_CANH_HOI_DAP } from '../../gioi-han'
