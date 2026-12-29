@@ -130,7 +130,7 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
         files = {'GCN': [entry.ten_file for entry in documents['GCN']], 'GT': [entry.ten_file for entry in documents['GT']], '_gt_pages': 0}
         from core import go_phien
         record, rows = dung_ho_so(code, form_kind, data, id_card, commune_code, files, tracker_path=locality.get('THEO_DOI_PATH'),
-                                 first_id=go_phien.so_dong_lon_nhat(code, batch) + 1)
+                                 first_id=go_phien.largest_row_number(code, batch) + 1)
         record['documents'] = [{'file': entry.ten_file, 'loai': entry.loai, 'sha256': entry.sha256, 'ghi_chu_ten': entry.ghi_chu_ten, 'pages': []}
                               for kind in ('GCN', 'GT') for entry in documents[kind]]
         step4 = paths.load_script('4_ocr_processor')
