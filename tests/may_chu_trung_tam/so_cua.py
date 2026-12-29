@@ -127,8 +127,7 @@ def cac_tuyen(dia_ban, viec, ids=None):
                                                         '?gioi_han=x', '?xep=tb', '?xep=x', '?gioi_han=2&gioi_han=3', '?xep=tong&xep=tb')]
     ds += ['/api/v1/quan-tri-dia-ban/to' + x for x in ('', '?dia_ban=bac_ninh/cam_ly', '?dia_ban=%20hue/d%20', '?dia_ban=ha_noi/c', '?dia_ban=khong',
                                                      '?dia_ban=hue/da_cat', '?dia_ban=a&dia_ban=b')]
-                                                 '?tim=khongcocaunao', '?tim=bo%CC%81', '?tim=%C3%9F', '?tim=' + 'x' * 200, '?tim=' + 'x' * 201,
-                                                 '?tim=a&tim=b', '?tim=%25', '?tim=%00')]
+    ds += ['/api/v1/quan-tri-dia-ban/thon-moi-xa']
     ds += ['/api/v1/dia-ban/x/thon', '/api/v1/toi/', '/api/v1/khong-co', '/api/v1/suc-khoe']
     return ds
 

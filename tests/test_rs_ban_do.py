@@ -42,7 +42,7 @@ class TestC4bBanDo:
 
 # ======================================================================== từ test_rs_c1b_ban_do_xoa.py
 def _tra_loi(cau):
-    return HD.split(f'**{cau}**')[1].split('\n**')[0]
+    return HD.split(f'**{cau}**')[1].split('\n**')[0].lstrip()
 
 
 class TestC1bBanDoXoa:

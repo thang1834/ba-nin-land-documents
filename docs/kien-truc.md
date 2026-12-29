@@ -19,7 +19,7 @@ Mục lục
 1. **Dữ liệu đất đai**: Excel của tổ → gộp/lọc/phân loại thửa → sổ theo dõi xác minh chủ và GCN → đơn đăng ký Word.
 2. **Hồ sơ quét**: PDF GCN + CCCD → OCR (GPT qua 9router; Tesseract đang tắt) → bảng rà soát cho người kiểm → báo cáo thu thập theo mẫu Excel, tính lại công thức và kiểm.
 
-Hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md); mục 8 **Hỏi đáp** của file đó cũng là trang **Hỏi đáp** của giao diện (xem [giao-dien.md](giao-dien.md), mục 8). Bộ `docs/` là tài liệu kỹ thuật.
+Hướng dẫn cho người vận hành là [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) (trang Hướng dẫn/Hỏi đáp trên giao diện đã xoá 29/12/2026 — [giao-dien.md](giao-dien.md), mục 8). Bộ `docs/` là tài liệu kỹ thuật.
 
 Giới hạn của OCR (chỉ hỗ trợ, không xác nhận pháp lý) ghi ở [cac-buoc.md](cac-buoc.md), mục 5.
 
@@ -134,7 +134,6 @@ vo_app/                     # app Windows (14/11/2026, GĐ2): vỏ Tauri 2 — m
 ui/
   core/paths.py             # scripts/ vào sys.path, nạp script theo tên, tên hiện của địa bàn (ten_hien_dia_ban → config.ten_co_dau), liệt kê file/phiên của địa bàn đang chọn (list_dot), đơn vị OCR + hồ sơ của nó (don_vi_ocr, tinh_trang_don_vi); chon_thu_muc (hộp chọn thư mục của Windows qua tiến trình con tkinter — trang Đổi tên theo mã GCN)
   core/quan_tri_dia_ban.py  # trang Quản trị, phần thuần: số liệu từng địa bàn, cất địa bàn sang data/_cu_/, ghi chú tờ của bảng thôn, bảng tờ bản đồ (tờ → thôn), đổi tên / cấp của tỉnh
-  core/huong_dan.py         # trang Hỏi đáp: HOI_DAP (nhóm, câu hỏi, trả lời) + tim_hoi_dap không dấu + hoi_dap_markdown; hướng dẫn chi tiết (nghiệp vụ Scan OCR và rà soát) Markdown thuần Python
   core/thong_bao.py         # câu lỗi cho người vận hành không lộ code: message_from_error(e) / message_from_text / message_from_log_line — bỏ lệnh dòng lệnh, tên lớp lỗi Python, chữ Anh thư viện
   core/tien_trinh.py        # hai trang Chạy bước: trạng thái phiên cho thanh bước (biểu tượng màu — `STAGE_STATUS_STYLES`, `nhan_thanh_buoc`), đọc tiến độ i/N + ETA từ log Bước 4, tóm tắt log, câu kết quả Bước 4 theo đơn vị, ước thời gian OCR, giờ máy (format_local_time)
   core/tien_do_hien.py      # trang Tiến độ: đổi kết quả tien_do.tinh() sang khuôn JSON để hiện (ô số, thanh, bảng, biểu đồ, than_dia_ban; tab Theo thời gian: theo_thoi_gian, them_moc; tab Báo cáo ngày: bao_cao_ngay, tom_tat_bao_cao_ngay) — máy chủ trung tâm dùng (trung_tam/routers/tien_do.py, tien_do_bao_cao_ngay.py), 17/11/2026

@@ -49,7 +49,7 @@ HD = ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md'
 
 
 def _hoi_dap(cau):
-    return HD.read_text(encoding='utf-8').split(f'**{cau}**')[1].split('\n**')[0]
+    return HD.read_text(encoding='utf-8').split(f'**{cau}**')[1].split('\n**')[0].lstrip()
 
 
 class TestC3ChuGiaoDien:
