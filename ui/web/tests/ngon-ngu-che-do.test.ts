@@ -42,6 +42,8 @@ import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
 import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanGiaTriONhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
 import { nhanGiaTriO, nhanThongBaoKhoiPhuc, tenO } from '../src/components/lich_su/lich-su'
+import { cauViecXong } from '../src/api/bao-viec'
+import type { TrangThaiViec } from '../src/api/viec'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanLoiTienDo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -1451,6 +1453,47 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
   })
 
+  it('câu lỗi 422 riêng Nhập đơn theo ngôn ngữ (#1046 đợt 138; nhãn kiểu lệch đã ở đợt 134)', () => {
+    datNgonNgu('vi')
+    const cau = ['Mẫu đơn không có trong danh sách — tải lại trang (F5) rồi chọn lại.',
+      'Chữ gõ không được có "{{" hoặc "}}" (trùng ô giữ chỗ của mẫu Word) — sửa lại ô đó.',
+      'Ngày sử dụng từ thời điểm không hợp lệ — chọn lại ngày.',
+      'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.',
+      'Ngày thông báo không hợp lệ — chọn lại ngày.',
+      'Mã đơn điện thoại không hợp lệ — tải lại trang (F5).',
+      'Thôn "Mỏ Thổ" không có trong danh sách thôn của địa bàn.',
+      'TDP "Minh Đức" không có trong danh sách TDP của địa bàn.',
+      'Thôn / TDP "X" không có trong danh sách thôn / TDP của địa bàn.',
+      'Chọn thôn của hồ sơ.', 'Chọn TDP của hồ sơ.', 'Chọn thôn / TDP của hồ sơ.',
+      'Ngày trên đơn không hợp lệ.',
+      'Mã hồ sơ phải có chữ số, không chứa \\ / : * ? " < > |, tối đa 40 ký tự (ví dụ AA 00305474)',
+      'Đơn đã lưu là mẫu Nông nghiệp nhiều thửa — sửa được nội dung, không đổi được loại đơn. Muốn đổi loại: hủy đơn này ở cột Theo ngày rồi nhập đơn mới.',
+      'Có sha256 sai dạng trong danh sách.', 'sha256 sai dạng.', 'Ngày phải dạng yyyy-mm-dd.']
+    // tiếng Việt giữ nguyên câu gốc máy chủ từng chữ
+    expect(cau.map(c => cauLoiMayChu('du_lieu_sai', 422, c, { truong: ['thon'] }))).toEqual(cau)
+    datNgonNgu('en')
+    expect(cau.map(c => cauLoiMayChu('du_lieu_sai', 422, c, { truong: ['thon'] }))).toEqual([
+      'The form template is not in the list — reload the page (F5) and choose again.',
+      'Typed text must not contain "{{" or "}}" (they clash with the Word template placeholders) — fix that field.',
+      'The "in use since" date is not valid — choose the date again.',
+      'The "in use since" date must be from 01/01/1900 to today.',
+      'The notice date is not valid — choose the date again.',
+      'The phone form code is not valid — reload the page (F5).',
+      'Village "Mỏ Thổ" is not in the village list of this locality.',
+      'Residential group "Minh Đức" is not in the residential group list of this locality.',
+      'Village / residential group "X" is not in the village / residential group list of this locality.',
+      'Choose the village for this file.', 'Choose the residential group for this file.',
+      'Choose the village / residential group for this file.',
+      'The date on the form is not valid.',
+      'The file code must contain digits, must not contain \\ / : * ? " < > |, at most 40 characters (for example AA 00305474)',
+      'The saved form is the Agriculture, multiple parcels template — its content can be edited, but the form type cannot be changed. To change type: cancel this form in the By date column, then enter a new form.',
+      'A sha256 in the list has the wrong format.', 'The sha256 has the wrong format.',
+      'The date must be in yyyy-mm-dd format.'])
+    // câu 422 lạ vẫn câu chung theo mã + trường như cũ
+    expect(cauLoiMayChu('du_lieu_sai', 422, 'Câu 422 mới', { truong: ['ten'] }))
+      .toBe('Submitted data is missing or has the wrong type: ten')
+  })
+
   it('dòng lỗi ✗ Bước 1/Bước 2 trong khung kết quả theo ngôn ngữ (#1046 đợt 139)', () => {
     const dong = ['✗ nguon.xlsx (sheet Đất ở) thiếu cột bắt buộc: Mã tờ-thửa. Dừng, không xử lý tiếp.',
       '✗ Phiên chưa có kết quả Bước 1 (PHAN_LOAI_DAT.xlsx) — chạy Bước 1 trước, hoặc chọn phiên đã có',
@@ -2369,6 +2412,23 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       .toBe('File không phải ảnh (JPG / PNG) hay PDF — chọn ảnh chụp phiếu.')
     expect(cauLoiMayChu('chua_xu_ly_duoc', 503, 'Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.'))
       .toBe('Máy chủ chưa xử lý được yêu cầu này — gửi lại sau.')
+  })
+
+  it('câu trạng thái còn sót đợt 135: gan_cccd Nhật ký + lưu kỳ Báo cáo ngày + việc Đọc bản đồ English (#1046)', () => {
+    datNgonNgu('en')
+    // TEN_HANH_DONG có gan_cccd nhưng KHOA_HANH_DONG_NK thiếu: trước đợt 135 English hiện nguyên văn máy chủ
+    expect(nhanHanhDongNhatKy('gan_cccd', 'Gắn CCCD')).toBe('Attach citizen ID card')
+    expect(nhanCauBaoCaoNgay('Đã lưu kỳ theo dõi.')).toBe('Tracking period saved.')
+    // nhãn việc đổi theo ngôn ngữ: nhận diện Đọc bản đồ theo mã loại, không báo trùng ở English
+    const tt = { dang_chay: false, nhan: 'Read DGN map — set A', ma_viec: 'tt:1', da_chay: '', ket_qua: 'xong',
+      so_viec_xong: 0, bat_dau_luc: '', ket_thuc_luc: '', loai: 'doc_ban_do', du_lieu: {}, tong_dong: 0,
+      dau_vet: '' } as TrangThaiViec
+    expect(cauViecXong(tt, '/tien_do', '/quan_tri/bo_ban_do', new Set())).toBe('')
+    expect(cauViecXong({ ...tt, loai: 'ocr', nhan: 'OCR Step 4 — Village A' }, '/tien_do', '/luong_ocr', new Set()))
+      .toBe('OCR Step 4 — Village A — done')
+    datNgonNgu('vi')
+    expect(nhanHanhDongNhatKy('gan_cccd', 'Gắn CCCD')).toBe('Gắn CCCD')
+    expect(nhanCauBaoCaoNgay('Đã lưu kỳ theo dõi.')).toBe('Đã lưu kỳ theo dõi.')
   })
 
   it('nhãn mẫu đơn + tên loại đất + gợi ý quy đổi tờ mac-dinh Nhập đơn theo ngôn ngữ (#1046 đợt 117)', () => {

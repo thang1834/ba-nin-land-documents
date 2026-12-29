@@ -105,6 +105,10 @@
 // mã chế độ/lọc, đường dẫn file, tên tổ/mã phiên giữ nguyên, câu lạ giữ nguyên).
 // lát nhãn cột viết tắt còn cứng (khóa dcc.cot_sheet/nd.cot_pl/nd.cot_dien_tich/bbd.cot_file/qttb.cot_gmail/dtt.ma_pdf/tn.tripod_nhan/tn.loai_gcn/tn.loai_gt
 // + dùng lại bang.stt cho tiêu đề STT lưới/báo cáo; ID/GCN/GT là mã loại giữ nguyên, test kiểm kê chặn chữ template/nhãn cột cứng mới).
+// lát câu trạng thái còn sót đợt 135 (khóa qtnk.hd_gan_cccd nhãn hành động Nhật ký còn thiếu + dùng lại bcn.da_luu_ky cho câu
+// lưu kỳ theo dõi Báo cáo ngày; thông báo việc Đọc bản đồ nhận theo mã loại doc_ban_do thay tiền tố nhãn tiếng Việt).
+// lát câu lỗi 422 du_lieu_sai riêng của Nhập đơn đợt 138 (khóa nd.loi422_* khớp câu gốc trong cauLoiMayChu;
+// nhãn kiểu lệch dcc.kieu_* đã có ở đợt 134 trên main, không thêm lại; tên thôn/mã hồ sơ giữ nguyên, câu lạ giữ câu chung theo mã).
 // lát câu lỗi máy chủ Sổ theo dõi / Tiến độ / Báo cáo ngày (khóa std.loi_*/td.loi_ky/bcn.loi_*, nhan-so.ts nhanLoiSo +
 // nhan-tien-do.ts nhanLoiTienDo + bao-cao-ngay.ts nhanLoiBaoCaoNgay; khớp câu gốc loiGoc vì English đã dịch chung theo mã,
 // tên cột/thôn/email/mã hồ sơ giữ nguyên, câu lạ giữ câu chung theo mã).
@@ -1629,7 +1633,7 @@ const CHU_VI = {
   'qtnk.hd_tho_buoc_1': 'Áp kết quả Bước 1',
   'qtnk.hd_tho_ban_do': 'Áp kết quả đọc bản đồ',
   'qtnk.hd_luu_ho_so': 'Lưu vào hồ sơ',
-  'qtnk.hd_go_ocr': 'Gỡ khỏi OCR',
+  'qtnk.hd_go_ocr': 'Gỡ khỏi OCR', 'qtnk.hd_gan_cccd': 'Gắn CCCD',
   'qtnk.hd_chu_ky_cho': 'Gửi chữ ký chờ ghép',
   'qtnk.hd_dua_lai': 'Đưa lại',
   'qtnk.hd_chia': 'Chia bảng',
@@ -3609,6 +3613,20 @@ const CHU_VI = {
   'nd.thieu_to_thua_dong_dau': 'Chưa có tờ bản đồ / số thửa ở dòng đầu bảng thửa',
   'nd.thieu_ma_sai': 'Mã {ma} không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số (tối đa 5, có thể thêm một chữ cái), ví dụ tờ 23 thửa 67',
   'nd.thieu_ds_thon': 'Địa bàn chưa có danh sách {thon} — nhờ quản trị viên khai danh sách {thon} trên máy chủ',
+  'nd.loi422_mau': 'Mẫu đơn không có trong danh sách — tải lại trang (F5) rồi chọn lại.',
+  'nd.loi422_chu_go': 'Chữ gõ không được có "{{" hoặc "}}" (trùng ô giữ chỗ của mẫu Word) — sửa lại ô đó.',
+  'nd.loi422_ngay_sd': 'Ngày sử dụng từ thời điểm không hợp lệ — chọn lại ngày.',
+  'nd.loi422_ngay_sd_khoang': 'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.',
+  'nd.loi422_ngay_tb': 'Ngày thông báo không hợp lệ — chọn lại ngày.',
+  'nd.loi422_ma_dt': 'Mã đơn điện thoại không hợp lệ — tải lại trang (F5).',
+  'nd.loi422_thon_khong_co': '{cap_dau} "{thon}" không có trong danh sách {cap} của địa bàn.',
+  'nd.loi422_chon_thon': 'Chọn {cap} của hồ sơ.',
+  'nd.loi422_ngay_don': 'Ngày trên đơn không hợp lệ.',
+  'nd.loi422_ma_ho_so': 'Mã hồ sơ phải có chữ số, không chứa \\ / : * ? " < > |, tối đa 40 ký tự (ví dụ AA 00305474)',
+  'nd.loi422_mau_da_luu': 'Đơn đã lưu là mẫu {mau} — sửa được nội dung, không đổi được loại đơn. Muốn đổi loại: hủy đơn này ở cột Theo ngày rồi nhập đơn mới.',
+  'nd.loi422_sha_ds': 'Có sha256 sai dạng trong danh sách.',
+  'nd.loi422_sha': 'sha256 sai dạng.',
+  'nd.loi422_ngay_dang': 'Ngày phải dạng yyyy-mm-dd.',
   'nd.mau_don': 'Mẫu đơn',
   'nd.muc_nguoi': '1. Người sử dụng đất',
   'nd.ho_ten': 'Họ và tên',
@@ -5704,7 +5722,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qtnk.hd_tho_buoc_1': 'Apply Step 1 result',
   'qtnk.hd_tho_ban_do': 'Apply map-reading result',
   'qtnk.hd_luu_ho_so': 'Save to record',
-  'qtnk.hd_go_ocr': 'Remove from OCR',
+  'qtnk.hd_go_ocr': 'Remove from OCR', 'qtnk.hd_gan_cccd': 'Attach citizen ID card',
   'qtnk.hd_chu_ky_cho': 'Send signature awaiting match',
   'qtnk.hd_dua_lai': 'Put back',
   'qtnk.hd_chia': 'Split table',
@@ -7661,6 +7679,20 @@ const CHU_EN: Record<KhoaChu, string> = {
   'nd.thieu_to_thua_dong_dau': 'No map sheet / parcel number yet in the first row of the parcel table',
   'nd.thieu_ma_sai': 'Code {ma} is not valid — the map sheet and parcel number must be digits only (at most 5, optionally followed by one letter), for example sheet 23 parcel 67',
   'nd.thieu_ds_thon': 'The locality has no {thon} list yet — ask an administrator to set the {thon} list on the server',
+  'nd.loi422_mau': 'The form template is not in the list — reload the page (F5) and choose again.',
+  'nd.loi422_chu_go': 'Typed text must not contain "{{" or "}}" (they clash with the Word template placeholders) — fix that field.',
+  'nd.loi422_ngay_sd': 'The "in use since" date is not valid — choose the date again.',
+  'nd.loi422_ngay_sd_khoang': 'The "in use since" date must be from 01/01/1900 to today.',
+  'nd.loi422_ngay_tb': 'The notice date is not valid — choose the date again.',
+  'nd.loi422_ma_dt': 'The phone form code is not valid — reload the page (F5).',
+  'nd.loi422_thon_khong_co': '{cap_dau} "{thon}" is not in the {cap} list of this locality.',
+  'nd.loi422_chon_thon': 'Choose the {cap} for this file.',
+  'nd.loi422_ngay_don': 'The date on the form is not valid.',
+  'nd.loi422_ma_ho_so': 'The file code must contain digits, must not contain \\ / : * ? " < > |, at most 40 characters (for example AA 00305474)',
+  'nd.loi422_mau_da_luu': 'The saved form is the {mau} template — its content can be edited, but the form type cannot be changed. To change type: cancel this form in the By date column, then enter a new form.',
+  'nd.loi422_sha_ds': 'A sha256 in the list has the wrong format.',
+  'nd.loi422_sha': 'The sha256 has the wrong format.',
+  'nd.loi422_ngay_dang': 'The date must be in yyyy-mm-dd format.',
   'nd.mau_don': 'Form template',
   'nd.muc_nguoi': '1. Land user',
   'nd.ho_ten': 'Full name',
@@ -8462,6 +8494,44 @@ export const KHOA_THEO_MA_LOI: Record<string, KhoaChu> = {
   anh_qua_lon: 'loi.qua_lon',
 }
 
+/** Câu lỗi 422 `du_lieu_sai` riêng của Nhập đơn (#1046 đợt 138): mã chung cho mọi màn nên khớp câu gốc
+ *  (nhap_don_form.LoiForm + routers/nhap_don._sai + don_dkdd lưu đơn/cột Theo ngày, Rust parity) qua khóa
+ *  nd.loi422_* thay vì rơi xuống câu chung "Submitted data…: <trường>"; tên thôn/mẫu giữ nguyên (mẫu dịch
+ *  theo nhãn đã biết), câu lạ → '' để câu chung theo mã xử lý như cũ. Chỉ gọi ở English (vi giữ câu gốc). */
+function nhanLoi422Don(loiGoc: string): string {
+  const CO_DINH: Record<string, KhoaChu> = {
+    'Mẫu đơn không có trong danh sách — tải lại trang (F5) rồi chọn lại.': 'nd.loi422_mau',
+    'Chữ gõ không được có "{{" hoặc "}}" (trùng ô giữ chỗ của mẫu Word) — sửa lại ô đó.': 'nd.loi422_chu_go',
+    'Ngày sử dụng từ thời điểm không hợp lệ — chọn lại ngày.': 'nd.loi422_ngay_sd',
+    'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.': 'nd.loi422_ngay_sd_khoang',
+    'Ngày thông báo không hợp lệ — chọn lại ngày.': 'nd.loi422_ngay_tb',
+    'Mã đơn điện thoại không hợp lệ — tải lại trang (F5).': 'nd.loi422_ma_dt',
+    'Ngày trên đơn không hợp lệ.': 'nd.loi422_ngay_don',
+    'Mã hồ sơ phải có chữ số, không chứa \\ / : * ? " < > |, tối đa 40 ký tự (ví dụ AA 00305474)': 'nd.loi422_ma_ho_so',
+    'Có sha256 sai dạng trong danh sách.': 'nd.loi422_sha_ds',
+    'sha256 sai dạng.': 'nd.loi422_sha',
+    'Ngày phải dạng yyyy-mm-dd.': 'nd.loi422_ngay_dang',
+  }
+  if (CO_DINH[loiGoc]) return chu(CO_DINH[loiGoc])
+  const CAP: Record<string, [string, string]> = {
+    'Thôn|thôn': ['Village', 'village'], 'TDP|TDP': ['Residential group', 'residential group'],
+    'Thôn / TDP|thôn / TDP': ['Village / residential group', 'village / residential group'],
+  }
+  let m = /^(Thôn|TDP|Thôn \/ TDP) "(.+)" không có trong danh sách (thôn|TDP|thôn \/ TDP) của địa bàn\.$/.exec(loiGoc)
+  if (m && CAP[`${m[1]}|${m[3]}`]) {
+    const [capDau, cap] = CAP[`${m[1]}|${m[3]}`]!
+    return chu('nd.loi422_thon_khong_co', { cap_dau: capDau, thon: m[2]!, cap })
+  }
+  m = /^Chọn (thôn|TDP|thôn \/ TDP) của hồ sơ\.$/.exec(loiGoc)
+  if (m) return chu('nd.loi422_chon_thon', { cap: { 'thôn': 'village', 'TDP': 'residential group', 'thôn / TDP': 'village / residential group' }[m[1]!]! })
+  m = /^Đơn đã lưu là mẫu (.+) — sửa được nội dung, không đổi được loại đơn\. Muốn đổi loại: hủy đơn này ở cột Theo ngày rồi nhập đơn mới\.$/.exec(loiGoc)
+  if (m) {
+    const KHOA_MAU: Record<string, KhoaChu> = { 'Đất ở': 'ndt.dat_o', 'Nông nghiệp 1 thửa': 'ls.gt_mau_nn1', 'Nông nghiệp nhiều thửa': 'ls.gt_mau_nnn' }
+    return chu('nd.loi422_mau_da_luu', { mau: KHOA_MAU[m[1]!] ? chu(KHOA_MAU[m[1]!]) : m[1]! })
+  }
+  return ''
+}
+
 /**
  * Câu lỗi hiển thị theo mã máy ổn định (#1046). Tiếng Việt giữ nguyên câu gốc của máy chủ để không mất chi tiết nghiệp vụ;
  * English dùng bản dịch theo `ma`, mã chưa dịch thì suy theo HTTP status, cuối cùng mới giữ câu gốc.
@@ -8480,6 +8550,10 @@ export function cauLoiMayChu(
     ma_loi: String(than.ma_loi || status),
     truong,
     giay: giayDoi ? `${giayDoi} seconds` : 'a moment',
+  }
+  if (ma === 'du_lieu_sai') {
+    const cauDon = nhanLoi422Don(loiGoc)
+    if (cauDon) return cauDon
   }
   const khoa = KHOA_THEO_MA_LOI[ma]
   if (khoa) return chu(khoa, thamSo)

@@ -243,6 +243,7 @@ export function nhanCauBaoCaoNgay(v: string | null | undefined): string {
   if (m) return chuNN('bcn.cau_cap_nhat', { so: dinhDangSo(Number(m[1])), thon: chuThonBaoCao(m[2]!) })
   m = v.match(/^Đã lưu số nhập tay của (.+)\.$/)
   if (m) return chuNN('bcn.cau_luu_nhap_tay', { thon: m[1]! })
+  if (v === 'Đã lưu kỳ theo dõi.') return chuNN('bcn.da_luu_ky')
   m = v.match(/^Không đọc được file báo cáo trên máy chủ \((.+)\) — báo quản trị viên\.$/)
   if (m) return chuNN('bcn.loi_file_hong', { loi: nhanLoiDocFile(m[1]!) })
   if (v === 'Không đọc được thông tin lần cập nhật gần nhất — bấm **▶ Cập nhật hôm nay** để ghi lại.')
