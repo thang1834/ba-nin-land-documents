@@ -1231,7 +1231,7 @@ def _b4():
 
 
 def go_ket_qua_ocr(phien, dia_ban_id, ma, phien_ocr, ghi_chu, lan):
-    """Gỡ kết quả OCR của mã khỏi một phiên OCR trong CSDL — như core/go_phien.go_ho_so của trang trên máy: mọi dòng rà soát của mã đặt
+    """Gỡ kết quả OCR của mã khỏi một phiên OCR trong CSDL — như core/go_phien.remove_record_from_sessions của trang trên máy: mọi dòng rà soát của mã đặt
     "Loại bỏ" (dòng chưa có ghi chú người kiểm thì ghi lý do; ID dòng giữ nguyên nên lần OCR sau đánh số tiếp), bản ghi hồ sơ (JSON +
     PDF đã OCR) bỏ khỏi phiên để chuyển lại cùng mã không bị báo trùng và Bước 4 OCR lại như hồ sơ mới, manifest / tổng kết bỏ phần của
     hồ sơ. → {'phien', 'so_dong'} | None khi phiên không có gì của mã."""
