@@ -68,12 +68,12 @@ def thu_muc_tam(monkeypatch):
 
 def test_ket_qua_trung_giai_ma_trong_tien_trinh(popen, thu_muc_tam, tmp_path):
     pdf = _pdf_anh()
-    assert GM.trang_dau_pdf(pdf) == the_pdf.trang_dau_pdf(pdf)
+    assert GM.first_page_png(pdf) == the_pdf.first_page_png(pdf)
     from ocr import extract                              # chỉ dựng trang đầu mà trùng từng byte trang 1 của render_pdf (dựng mọi trang)
     (tmp_path / 'a.pdf').write_bytes(pdf)
-    assert the_pdf.trang_dau_pdf(pdf) == Path(extract.render_pdf(tmp_path / 'a.pdf', tmp_path / 'anh')[0][1]).read_bytes()
+    assert the_pdf.first_page_png(pdf) == Path(extract.render_pdf(tmp_path / 'a.pdf', tmp_path / 'anh')[0][1]).read_bytes()
     assert len(thu_muc_tam) == 1 and not thu_muc_tam[0].exists()
-    assert GM.the_tu_gt_pdf(pdf) == the_pdf.the_tu_gt_pdf(pdf)
+    assert GM.card_images_from_gt_pdf(pdf) == the_pdf.card_images_from_gt_pdf(pdf)
     con, trong = GM.anh_trang_phieu(pdf), PK.anh_trang(pdf)
     assert [(a.size, a.mode, a.tobytes()) for a in con] == [(a.size, a.mode, a.tobytes()) for a in trong]
     assert len(popen) == 3 and all(p.returncode == 0 for p in popen)
@@ -94,7 +94,7 @@ def test_pdf_treo_qua_han_giet_tien_trinh_con(popen, monkeypatch, thu_muc_tam):
     monkeypatch.setattr(GM.subprocess, 'Popen', ngu)
     monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.3)
     with pytest.raises(GM.QuaHan, match='quá 0.3 giây'):
-        GM.trang_dau_pdf(_pdf_anh())
+        GM.first_page_png(_pdf_anh())
     assert len(popen) == 1 and popen[0].returncode is not None and popen[0].returncode != 0
     assert len(thu_muc_tam) == 1 and not thu_muc_tam[0].exists()      # thư mục tạm của tiến trình con đã xóa dù nó bị giết
     monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.05)              # phiếu kê thửa: quá hạn thành LoiPhieu 422 cho tuyến
@@ -127,7 +127,7 @@ def test_don_nhieu_yeu_cau_khong_qua_tran_tien_trinh_con(popen, monkeypatch):
 
     def mot():
         try:
-            GM.trang_dau_pdf(pdf)
+            GM.first_page_png(pdf)
         except Exception as e:  # noqa: BLE001 — ghi lại lớp lỗi
             ket_qua.append(e)
 
@@ -153,9 +153,9 @@ def test_don_nhieu_yeu_cau_khong_qua_tran_tien_trinh_con(popen, monkeypatch):
 
 def test_pdf_hong_bao_nhu_truoc():
     with pytest.raises(ValueError) as con:
-        GM.trang_dau_pdf(b'%PDF-1.4 hong')
+        GM.first_page_png(b'%PDF-1.4 hong')
     with pytest.raises(Exception) as trong:
-        the_pdf.trang_dau_pdf(b'%PDF-1.4 hong')
+        the_pdf.first_page_png(b'%PDF-1.4 hong')
     assert str(con.value) == str(trong.value) and not isinstance(con.value, (GM.QuaHan, GM.QuaNang))
     with pytest.raises(PK.LoiPhieu) as e:
         GM.anh_trang_phieu(b'%PDF-1.4 hong')
