@@ -419,6 +419,25 @@ def test_deslop_chi_chay_tuan_va_tay_khong_chan_pr():
     assert "deslop-please" in agents and "ci/deslop/" in agents
 
 
+
+def test_deslop_ui_web_khong_tai_vong_module_nhan():
+    # #1672 lượt tuần 1 (run 52513442141, 29/12/2026) đỏ ở ui-web: 2 vòng
+    # module do module nhãn thuần nằm sai lớp. Nhãn trạng thái/tên cột là
+    # module lá ở chung/ (chỉ phụ thuộc ngon-ngu); đưa lại vào ban-do/ hay
+    # ra_soat_ocr/ là tái vòng ban-do<->nhan-the-thua, lich_su<->ra_soat_ocr.
+    chung = ROOT / "ui/web/src/components/chung"
+    for ten in ("nhan-trang-thai.ts", "nhan-ten-cot-rs.ts"):
+        src = (chung / ten).read_text(encoding="utf-8")
+        imports = re.findall(r"^import .*? from '([^']+)'", src, re.M)
+        assert imports == ["../../ngon-ngu"], (ten, imports)
+    assert not (chung / "ban-do/nhan-trang-thai.ts").exists()
+    lich_su = (ROOT / "ui/web/src/components/lich_su/lich-su.ts").read_text(encoding="utf-8")
+    assert "ra_soat_ocr" not in lich_su
+    the_thua = (chung / "nhan-the-thua.ts").read_text(encoding="utf-8")
+    assert "./ban-do/" not in the_thua
+    baseline = (ROOT / "ci/deslop/ui-web.allow").read_text(encoding="utf-8")
+    assert "LoiApi::" not in baseline  # 2 field-leak đã hết, không giữ mục stale
+
 def test_bang_workflow_bao_tri_khop_file_that():
     # #1674 (29/12/2026): bảng workflow ở docs/bao-tri.md mục 3b từng ghi
     # 12 workflow và thiếu deslop.yml sau khi #1672 gộp. Mọi file workflow

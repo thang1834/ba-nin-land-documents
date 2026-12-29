@@ -1,7 +1,8 @@
-// Nhãn hiển thị của giá trị trạng thái máy chủ trả (#1046 đợt 64): giá trị gốc tiếng Việt giữ nguyên để so sánh /
+// Nhãn hiển thị của giá trị trạng thái máy chủ trả (#1046 đợt 64; #1672 đưa từ chung/ban-do/ lên chung/ vì thẻ thửa,
+// Lịch sử, Quản trị trung tâm cùng dùng — để trong ban-do/ tạo vòng module ban-do <-> nhan-the-thua): giá trị gốc tiếng Việt giữ nguyên để so sánh /
 // gửi lại máy chủ, chỉ chữ hiện trên thẻ thửa, tooltip, chú giải bản đồ và bảng Cần quy chủ theo ngôn ngữ đang chọn.
 // Giá trị lạ (máy chủ thêm trạng thái mới) hiện nguyên văn thay vì mất chữ.
-import { chu, type KhoaChu } from '../../../ngon-ngu'
+import { chu, type KhoaChu } from '../../ngon-ngu'
 
 const KHOA_PHAN_LOAI: Record<string, KhoaChu> = {
   'Đã xác minh': 'tt.phan_loai_da_xac_minh', 'Có chủ': 'tt.phan_loai_co_chu', 'Chưa có chủ': 'tt.phan_loai_chua_co_chu',

@@ -2,8 +2,8 @@
 // (gộp trang, lọc, chữ hiển thị) cùng dấu "ô đã sửa" của trang Rà soát OCR.
 import { trungTam } from '../../api/trung-tam'
 import { chu, type KhoaChu } from '../../ngon-ngu'
-import { nhanInLai, nhanTrangThaiDon } from '../chung/ban-do/nhan-trang-thai'
-import { nhanTenCotRs } from '../ra_soat_ocr/ra-soat'
+import { nhanInLai, nhanTrangThaiDon } from '../chung/nhan-trang-thai'
+import { nhanTenCotRs } from '../chung/nhan-ten-cot-rs'
 import { KHOA_NGUON } from './nhan-nguon'
 
 export interface OLs { cot: string; ten: string; cu: string; moi: string }

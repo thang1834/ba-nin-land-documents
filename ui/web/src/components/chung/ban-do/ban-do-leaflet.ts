@@ -18,7 +18,7 @@ import {
 } from '../../../mau-du-lieu'
 import { chuTrenMau } from '../mau-chip'
 import { chu, type KhoaChu } from '../../../ngon-ngu'
-import { nhanInLai, nhanTrangThaiDon, nhanKhacBo, nhanTrangThaiThua } from './nhan-trang-thai'
+import { nhanInLai, nhanTrangThaiDon, nhanKhacBo, nhanTrangThaiThua } from '../nhan-trang-thai'
 import { watch } from 'vue'
 import { TRE_CAP_NHAT_BAN_DO_MS, TRE_HIEN_DANG_NAP_MS, TRE_QUET_BAN_DO_MS, TRE_TIM_TEN_MS } from '../../../thoi-gian'
 import { TI_LE_DIEM_ANH_TOI_DA, VUOT_SO_SANH_TOI_DA, VUOT_SO_SANH_TOI_THIEU } from '../../../kich-thuoc'
