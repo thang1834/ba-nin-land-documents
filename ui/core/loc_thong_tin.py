@@ -3,10 +3,10 @@
 trang Rà soát OCR (19/11/2026, chuyển từ bản mở rộng Streamlit — người dùng 10/11/2026: "phần văn bản này, chỉ hiện những thông tin
 có thể lấy vào Excel, mỗi cái 1 dòng, ấn vào 1 lần là copy được").
 
-Tuyến trang ảnh (ui/api/routers/ra_soat_ocr_anh.py, trung_tam/routers/ra_soat_anh.py) gắn `loc` cho từng trang; khung ảnh
+Tuyến trang ảnh (ui/api/routers/ra_soat_ocr_anh.py, trung_tam/routers/ra_soat_anh.py) gắn `filter_info` cho từng trang; khung ảnh
 (ui/web/src/components/chung/ImageViewer.vue) vẽ bảng Văn bản từ đó — bấm một dòng là chép.
 
-loc(text, focus, kind) -> danh sách mục, theo thứ tự trên trang:
+filter_info(text, focus, kind) -> danh sách mục, theo thứ tự trên trang:
     ['o', cột, nhãn, giá trị, sao]   một thông tin (cột Excel 'H', 'I'… hoặc ''); sao = 1: lấy từ phần "đọc lại dòng viết tay",
                                      sao = 2: lấy từ một câu biến động (trang "Những thay đổi sau khi cấp")
     ['b', [[nhãn ô, giá trị], …]]    một dòng bảng (GCN nhiều thửa): mỗi ô bấm chép riêng
@@ -19,10 +19,10 @@ import unicodedata
 from core import paths  # noqa: F401  (đưa scripts/ vào sys.path)
 import loi_rust
 
-PHIEN_BAN = 1
+VERSION = 1
 
 
-def kd(text):
+def fold_upper(text):
     """Bỏ dấu + IN HOA, GIỮ NGUYÊN ĐỘ DÀI (mỗi ký tự ra đúng một ký tự): vị trí khớp trên chuỗi này dùng được cho chuỗi gốc."""
     chars = []
     for char in text:
@@ -302,7 +302,7 @@ def _emit(code, text, section, kind):
         return [['o', '', 'Thời hạn', value, 0]] if len(value) >= 3 else []
     if code == 'gc':
         value = _tidy(text)
-        return [['o', '', 'Ghi chú', value, 0]] if len(value) >= 6 and kd(value) not in ('KHONG', 'KHONG CO') else []
+        return [['o', '', 'Ghi chú', value, 0]] if len(value) >= 6 and fold_upper(value) not in ('KHONG', 'KHONG CO') else []
     return []
 
 
@@ -323,7 +323,7 @@ def _parse(lines, kind, labels_only):
         if not segments:
             return
         value = _tidy(' '.join(segments))
-        folded_value = kd(value)
+        folded_value = fold_upper(value)
         if len(value) < 12 or (_MORTGAGE_RE.search(folded_value) and not _TRANSFER_RE.search(folded_value)):      # thế chấp / xoá thế chấp: Excel không có cột
             return
         result.append(['k', 'Biến động', value])
@@ -401,7 +401,7 @@ def _parse(lines, kind, labels_only):
                 add_item('', 'Tổng diện tích' if code == 'dt_tong' else 'Diện tích thửa', value)
             return False
         if code == 'vs':
-            folded_text = kd(_UNREADABLE_RE.sub(' ', raw))
+            folded_text = fold_upper(_UNREADABLE_RE.sub(' ', raw))
             match = re.match(r'[\s.:]*([A-Z]{1,3})?[\s.]*(\d{3,6})(?!\d)', folded_text) or re.search(r'()(?<!\d)(\d{4,6})(?!\d)', folded_text)
             if match:
                 add_item('E', None, ((match.group(1) + ' ') if match.group(1) else '') + match.group(2))
@@ -424,7 +424,7 @@ def _parse(lines, kind, labels_only):
         text = unicodedata.normalize('NFC', text).strip()
         if not text:
             continue
-        folded = kd(text)
+        folded = fold_upper(text)
         new_section = next((name for name, pattern in _SECTIONS if pattern.search(folded)), None)
         if new_section and kind == 'gcn':
             finish_change()
@@ -477,7 +477,7 @@ def _parse(lines, kind, labels_only):
             cleaned = _tidy(content)
             if not cleaned or _DATE_CELL_RE.match(cleaned):
                 continue                                      # dòng chỉ có ô bên phải (ngày xác nhận, chữ ký)
-            if has_date or _CHANGE_START_RE.search(kd(cleaned)):
+            if has_date or _CHANGE_START_RE.search(fold_upper(cleaned)):
                 finish_change()
                 change_parts = [content]
             elif change_parts is not None:
@@ -486,7 +486,7 @@ def _parse(lines, kind, labels_only):
                 change_parts = [content]
             continue
         if '|' in text and kind == 'gcn' and section != 'bd':
-            folded_cells = [kd(cell) for cell in text.strip().split('|')]
+            folded_cells = [fold_upper(cell) for cell in text.strip().split('|')]
             if sum(1 for cell in folded_cells if re.search(r'TO BAN DO|SO TO|THUA|DIEN TICH|MUC DICH|THOI HAN', cell)) >= 3:
                 table_header = [next(((column, name) for column, name, pattern in _TABLE_COLUMNS if re.search(pattern, cell)), ('', '')) for cell in folded_cells]
                 section, open_item, pending = 'thua', None, []
@@ -503,7 +503,7 @@ def _parse(lines, kind, labels_only):
             if open_item and open_item['con'] > 0 and re.search(r'[^\W\d_]{2}', text) and not ('|' in text and kind == 'gcn' and section != 'bd') \
                     and not re.match(r'^\(?[a-zđ\d]{1,2}[).]\s', text) and not _DATE_CELL_RE.match(text) \
                     and not (open_item['ma'] in ('dc_tt', 'dc', 'dc_thua', 'tai') and kind == 'gcn'
-                             and re.search(r'TINH [A-Z]+ [A-Z]+\W*$|THANH PHO [A-Z]+ [A-Z]+\W*$', kd(' '.join(open_item['parts'])))):
+                             and re.search(r'TINH [A-Z]+ [A-Z]+\W*$|THANH PHO [A-Z]+ [A-Z]+\W*$', fold_upper(' '.join(open_item['parts'])))):
                 open_item['con'] -= 1
                 last_part = open_item['parts'][-1].rstrip()
                 joiner = ', ' if _tidy(last_part) and not last_part.endswith((',', '-', '–')) and (kind != 'gcn' or (open_item['ma'] in _ADDRESS_CODES and _ADMIN_UNIT_RE.match(folded))) else ' '
@@ -572,7 +572,7 @@ def _parse(lines, kind, labels_only):
 
 
 @loi_rust.chon('loc_thong_tin')
-def loc(text, focus=None, kind='gcn'):
+def filter_info(text, focus=None, kind='gcn'):
     """Xem mô tả đầu file."""
     result = []
     try:
