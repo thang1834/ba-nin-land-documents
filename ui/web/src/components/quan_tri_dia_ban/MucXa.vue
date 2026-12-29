@@ -23,7 +23,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { DAI_MA_DVHC } from '../../gioi-han'
 import { capXaChung, chuThon, chuTinh, chuXa } from '../chung/cap-don-vi'
-import { tenXa, viecKhai, type DiaBan } from './quan-tri'
+import { cauLoiQuanTriDiaBan, tenXa, viecKhai, type DiaBan } from './quan-tri'
 
 const props = defineProps<{ ds: DiaBan[]; loi: string; daNap: boolean }>()
 // 18/11/2026: Cất = cất mềm trên máy chủ trung tâm (POST /api/v1/quan-tri-dia-ban/cat) — địa bàn rời mọi danh sách, dữ liệu giữ nguyên;
@@ -47,9 +47,10 @@ const dangLam = (d: DiaBan) => d.ma === nc.value?.dia_ban
 const CAP_XA = computed(() => [{ label: chu('cap.xa'), value: 'Xã' }, { label: chu('cap.phuong'), value: 'Phường' }, { label: chu('cap.dac_khu'), value: 'Đặc khu' }])
 const sua = ref<{ d: DiaBan; ten: string; ma: string; cap: string; xa_cu: string[] } | null>(null)
 const moSua = computed({ get: () => !!sua.value, set: m => { if (!m) sua.value = null } })
-const loiSua = ref('')
+const loiSuaApi = ref<LoiApi | null>(null)   // giữ lỗi gốc: câu hiện theo ngôn ngữ đang chọn (#1046 đợt 136)
+const loiSua = computed(() => (loiSuaApi.value ? cauLoiQuanTriDiaBan(loiSuaApi.value) : ''))
 function moHopSua(d: DiaBan) {
-  loiSua.value = ''
+  loiSuaApi.value = null
   sua.value = { d, ten: d.ten_xa, ma: d.ma_xa, cap: d.cap_xa, xa_cu: [...(d.xa_cu ?? [])] }
 }
 const maSua = computed(() => sua.value?.ma.trim() ?? '')
@@ -64,12 +65,12 @@ function themXaCu(s: string) {
 const luuSua = useHanhDong(async () => {
   const h = sua.value
   if (!h) return
-  loiSua.value = ''
+  loiSuaApi.value = null
   try {
     await qt.put('/xa', { dia_ban: h.d.ma, ten: h.ten, ma_xa: maSua.value, cap_xa: h.cap, xa_cu: h.xa_cu })
     await apNguCanh(false)
   } catch (e) {
-    if (e instanceof LoiApi && e.status === 422) { loiSua.value = e.loi; return }
+    if (e instanceof LoiApi && e.status === 422) { loiSuaApi.value = e; return }
     throw e
   }
   sua.value = null

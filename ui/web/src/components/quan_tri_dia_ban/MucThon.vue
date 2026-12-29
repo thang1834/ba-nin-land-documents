@@ -29,7 +29,7 @@ import { DONG_NGAN } from '../../gioi-han'
 import MarkdownNhe from '../chung/MarkdownNhe.vue'
 import { apForm, chuoiThonCu, dongMoiXa, formThon, luaChonTo, MOI_XA, tenXaThon, thanGui, type DongBang, type FormThon,
   type XaThon } from './bang-thon'
-import { nhanCanhBaoThon, nhanGhiChuThon, nhanLoiThon, type DiaBan } from './quan-tri'
+import { cauLoiQuanTriDiaBan, nhanCanhBaoThon, nhanGhiChuThon, nhanLoiThon, type DiaBan } from './quan-tri'
 import { chuoiDayTo } from './to-ban-do'
 import { TRE_NAP_MS } from '../../thoi-gian'
 
@@ -121,7 +121,7 @@ watch(f, form => {
       const r = await qt.post<Kiem>('/thon/kiem', thanGui(apForm(dsForm.value, form), form.dia_ban))
       if (so === lan) kq.value = r
     } catch (e) {
-      if (so === lan) kq.value = { ...KIEM_TRONG, loi: [e instanceof LoiApi ? e.loi : chu('qtth.loi_kiem')] }
+      if (so === lan) kq.value = { ...KIEM_TRONG, loi: [e instanceof LoiApi ? cauLoiQuanTriDiaBan(e) : chu('qtth.loi_kiem')] }
     } finally {
       if (so === lan) dangKiem.value = false
     }

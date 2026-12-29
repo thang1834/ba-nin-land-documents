@@ -17,7 +17,7 @@ import { nhanGoiYD, nhanVanDeRs } from '../src/components/ra_soat_ocr/nhan-van-d
 import { nhanCanhBaoAnhThe, nhanLenhTripod, nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
-import { nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
+import { cauLoiQuanTriDiaBan, nhanCanhBaoThon, nhanChuThichThemDiaBan, nhanGhiChuThon, nhanLoiQuanTriDiaBan, nhanLoiThemDiaBan, nhanLoiThuQuyDoi, nhanLoiThon, nhanLyDoQuyDoiTo, nhanNutThemDiaBan } from '../src/components/quan_tri_dia_ban/quan-tri'
 import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_tho/nhan-ocr4'
 import { nhanDongThongKeBuoc1, nhanLoiViec, nhanThongBaoViec, nhanDongLoiBuoc1 } from '../src/components/may_tho/nhan-viec'
 import { moTa, type ViecTho } from '../src/components/may_tho/may-tho'
@@ -993,6 +993,62 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
       '2 sheets assigned to several village (parcels on a sheet count for every village with that sheet): 232 (Mo Tho, Nhu Thiet); 240 (Mo Tho, Thiet Son)',
       '3 sheets with the map already read are not assigned to any residential group (parcels on a sheet belong to no residential group): 232, 234-236'])
     expect(nhanLoiThon('lỗi mới')).toBe('lỗi mới')
+  })
+
+it('lỗi hộp quản trị địa bàn Tỉnh/Xã/Tờ/Quy đổi tờ theo ngôn ngữ (#1046 đợt 144)', () => {
+    const loi = ['Gõ tên tỉnh / thành phố', 'Cấp phải là một trong: Thành phố, Tỉnh',
+      'Tên tỉnh "CON" trùng tên dành riêng của chương trình — đặt tên khác',
+      'Đã có tỉnh / thành phố "Bắc Ninh" trong danh sách',
+      'Gõ tên xã / phường.', 'Cấp xã phải là một trong: Xã, Phường, Đặc khu',
+      'Chọn cấp xã (Xã / Phường / Đặc khu) trước khi khai các xã cũ.',
+      'Tỉnh / thành phố của xã chưa có cấp — chọn cấp ở mục Tỉnh / thành phố (nút Sửa) trước.',
+      'Tên xã / phường mới phải bắt đầu bằng Xã, Phường, Đặc khu (ví dụ "Xã Cẩm Lý")',
+      "Không có 'Mo Tho' trong danh sách hiện có — tải lại trang rồi chọn lại.",
+      'Địa bàn chưa có thôn nào — khai danh sách thôn ở mục Thôn / TDP rồi mới gán tờ.',
+      'Tờ 232: không có TDP "To 1" trong danh sách TDP',
+      'Tờ "240-232": dãy "240-232" không hợp lệ',
+      'Bảng quy đổi tờ không đúng dạng',
+      'Chọn một kiểu: một bảng chung cho cả địa bàn, hoặc theo từng xã cũ',
+      'Dòng 2: chưa có tên xã cũ', 'Dòng 1: không đúng dạng',
+      'Dòng 2 (Vũ Xá): tờ từ "abc" không phải số nguyên',
+      'Dòng 1: tờ đến phải từ 1 trở lên, nhận 0',
+      'Dòng 3 (Triệu): tờ đến (230) nhỏ hơn tờ từ (232)',
+      'Dòng 2: xã cũ "Vũ Xá" khai hai lần với khoảng tờ giao nhau',
+      'Thôn "Mo Tho": xã cũ "Vu Xa" không có trong bảng xã cũ']
+    expect(loi.map(nhanLoiQuanTriDiaBan)).toEqual(loi)
+    expect(nhanLoiQuanTriDiaBan('lỗi mới')).toBe('lỗi mới')
+    expect(nhanLoiQuanTriDiaBan('')).toBe('')
+    expect(nhanLoiQuanTriDiaBan(null)).toBe('')
+    // nhiều lỗi dòng nối '; ' dịch từng câu; có câu lạ thì giữ nguyên văn cả chuỗi
+    expect(nhanLoiQuanTriDiaBan('Tờ 232: không có thôn "Mo Tho" trong danh sách thôn; Tờ "abc": "abc" không phải số tờ (ghi 232, 234-236)'))
+      .toBe('Tờ 232: không có thôn "Mo Tho" trong danh sách thôn; Tờ "abc": "abc" không phải số tờ (ghi 232, 234-236)')
+    datNgonNgu('en')
+    expect(loi.map(nhanLoiQuanTriDiaBan)).toEqual([
+      'Type the province / city name', 'Level must be one of: City, Province',
+      'Province name "CON" matches a name reserved by the program — choose another name',
+      'Province / city "Bắc Ninh" is already in the list',
+      'Type the commune / ward name.', 'Commune level must be one of: Commune, Ward, Special zone',
+      'Choose the commune level (Commune / Ward / Special zone) before declaring former communes.',
+      'The province / city of this commune has no level yet — choose a level in the Provinces / cities section (Edit button) first.',
+      'The new commune / ward name must start with Commune, Ward or Special zone (e.g. "Xã Cẩm Lý")',
+      "'Mo Tho' is not in the current list — reload the page and choose again.",
+      'This locality has no village yet — declare the village list in the Village / residential group section before assigning sheets.',
+      'Sheet 232: no residential group "To 1" in the residential group list',
+      'Sheet "240-232": range "240-232" is not valid',
+      'The sheet conversion table has an invalid format',
+      'Choose one type: one shared table for the whole locality, or one per former commune',
+      'Row 2: no former commune name yet', 'Row 1: invalid format',
+      'Row 2 (Vũ Xá): sheet from "abc" is not an integer',
+      'Row 1: sheet to must be 1 or more, got 0',
+      'Row 3 (Triệu): sheet to (230) is smaller than sheet from (232)',
+      'Row 2: former commune "Vũ Xá" is declared twice with overlapping sheet ranges',
+      'Village "Mo Tho": former commune "Vu Xa" is not in the former commune table'])
+    expect(nhanLoiQuanTriDiaBan('Tờ 232: không có thôn "Mo Tho" trong danh sách thôn; Tờ "abc": "abc" không phải số tờ (ghi 232, 234-236)'))
+      .toBe('Sheet 232: no village "Mo Tho" in the village list; Sheet "abc": "abc" is not a sheet number (write 232, 234-236)')
+    expect(nhanLoiQuanTriDiaBan('lỗi mới; Gõ tên xã / phường.')).toBe('lỗi mới; Gõ tên xã / phường.')
+    // câu lạ qua cauLoiQuanTriDiaBan giữ câu chung theo mã, không rơi xuống nguyên văn
+    expect(cauLoiQuanTriDiaBan(new LoiApi(422, 'du_lieu_sai', 'lỗi mới'))).toContain('Submitted data')
+    expect(cauLoiQuanTriDiaBan(new LoiApi(422, 'du_lieu_sai', 'Gõ tên xã / phường.'))).toBe('Type the commune / ward name.')
   })
 
   it('câu kết quả Báo cáo ngày + chia sẻ Google Sheet + xóa Hạn lưu theo ngôn ngữ (#1046 đợt 86)', () => {
