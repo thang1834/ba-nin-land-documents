@@ -13,7 +13,7 @@ import { nhanCanhBaoThua, nhanInLai, nhanKhacBo, nhanLyDoRaSoat, nhanTrangThaiDo
 import { nhanLoiFile, nhanLoiFileDgn, nhanToFile, nhanTrangThaiFile } from '../src/components/quan_tri_ban_do/bo-ban-do'
 import { nhanLoiDocTo } from '../src/components/ban_do/nhan-loi-to'
 import { nhanCanhBaoPhienRs, nhanLyDoKhongXoaRs, nhanTenCotRs, nhanTrangThaiRs } from '../src/components/ra_soat_ocr/ra-soat'
-import { nhanVanDeRs } from '../src/components/ra_soat_ocr/nhan-van-de'
+import { nhanGoiYD, nhanVanDeRs } from '../src/components/ra_soat_ocr/nhan-van-de'
 import { nhanCanhBaoAnhThe, nhanLenhTripod, nhanTrangThaiHoSo } from '../src/components/chup/chup'
 import { nhanThieuTrang } from '../src/components/tiep_nhan/trung-tam'
 import { nhanCanhBaoDoiTen, nhanCauMayDoiTen, nhanGhiChuDoiTen, nhanKetQuaDocDoiTen, nhanKetQuaDoiTen, nhanLoiSauViecDoiTen, nhanNguonMaDoiTen, nhanODocDoiTen, nhanTenDongDoiTen, nhanThanhCongDoiTen, nhanTinhTrangDoiTen, nhanTomTatDocDoiTen, nhanTomTatKeHoachDoiTen } from '../src/components/doi_ten/nhan-doi-ten'
@@ -1383,6 +1383,17 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     expect(nhanCanhBaoThua('cảnh báo mới')).toBe('cảnh báo mới')
     expect(nhanKhacBo('')).toBe('')
     expect(nhanCanhBaoThua(null)).toBe('')
+  })
+
+  it('gợi ý ô ngày cấp D Rà soát OCR theo ngôn ngữ (#1046 đợt 143)', () => {
+    datNgonNgu('vi')
+    expect(nhanGoiYD('Giá trị cũ không đọc được thành ngày: "32/13/2020" — chọn ngày đúng'))
+      .toBe('Giá trị cũ không đọc được thành ngày: "32/13/2020" — chọn ngày đúng')
+    datNgonNgu('en')
+    expect(nhanGoiYD('Giá trị cũ không đọc được thành ngày: "32/13/2020" — chọn ngày đúng'))
+      .toBe('Old value could not be read as a date: "32/13/2020" — pick the correct date')
+    expect(nhanGoiYD('gợi ý lạ')).toBe('gợi ý lạ')
+    expect(nhanGoiYD(undefined)).toBe('')
   })
 
   it('cảnh báo đọc phiếu kê thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 95)', () => {
