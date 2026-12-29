@@ -98,7 +98,7 @@ export const PHIM_NHAP_DON = {
   luu: ['meta', 'enter'],
   in: ['meta', 'P'],
   moi: ['alt', 'n'],
-  chup_truoc: ['F8'],
+  chup_cccd: ['F8'],              // một nút Chụp CCCD: mặt kế tiếp còn thiếu (đủ hai mặt: chụp lại mặt trước)
   chup_sau: ['F9'],
 } satisfies Record<string, string[]>
 

@@ -48,3 +48,15 @@ export function nhanLoiFileDgn(v: string): string {
     return m ? m[1]! + nhanLoiDocTo(m[2]!) : phan
   }).join('; ')
 }
+// Cột Tờ của bảng file .dgn máy chủ tóm tắt "{n} tờ: 1, 2, …" khi file đọc ra hơn 8 tờ (quan_tri_ban_do.bang_file);
+// danh sách số tờ giữ nguyên, tóm tắt lạ hiện nguyên văn (#1046 đợt 121).
+export function nhanToFile(v: string): string {
+  const m = /^(\d+) tờ: (.*)$/.exec(v)
+  return m ? chu('bbd.to_tom_tat', { n: m[1]!, ds: m[2]! }) : v
+}
+
+// Dòng lỗi mở rộng của file .dgn: máy chủ nối các lỗi từng tờ "tờ {tờ}: {lỗi}" bằng "; "
+// (kho.to_ban_do.xep_dgn + quan_tri_ban_do.bang_file); số tờ và nội dung lỗi giữ nguyên (#1046 đợt 121).
+export function nhanLoiFile(v: string): string {
+  return v.replace(/(^|; )tờ ([^:;]+): /g, (_m, dau: string, to: string) => dau + chu('bbd.loi_to', { to }) + ' ')
+}

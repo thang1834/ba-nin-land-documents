@@ -217,7 +217,7 @@ def test_don_trung_ban_python(m, mau, dia_ban, monkeypatch, loai):
         r = rust_don(m, mau[loai, ma], ma, d)
         khac = LT.so_docx(DD.docx_bytes(p), r.ghi())
         # HTML dựng từ cây đang có và từ file đã ghi
-        khac += ['html'] * (form_html(p) != r.html()) + ['html2'] * (form_html(p, 'a<b', tu_in=True) != m.docx_mo(r.ghi()).html('a<b', tu_in=True))
+        khac += ['html'] * (form_html(p) != r.html()) + ['html2'] * (form_html(p, 'a<b', auto_print=True) != m.docx_mo(r.ghi()).html('a<b', tu_in=True))
         if khac:
             lech.append((ma, n, khac))
     assert n == 34 and not lech, lech
@@ -254,7 +254,7 @@ def thong_bao_py():
         _mac_dinh(mp)
         for ma, d, tb in cac_thong_bao():
             p = create_notice(ma, d, tb)
-            ra.append((ma, d, tb, DD.docx_bytes(p), form_html(p, 'Thông báo', phong='Times New Roman')))
+            ra.append((ma, d, tb, DD.docx_bytes(p), form_html(p, 'Thông báo', font='Times New Roman')))
     return ra
 
 

@@ -58,7 +58,7 @@ def _render_form(payload):
 
 
 def _form_html(document, name):
-    return ND.loi()[0].form_html(document, name.removesuffix('.docx'), phong='Times New Roman')
+    return ND.loi()[0].form_html(document, name.removesuffix('.docx'), font='Times New Roman')
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua')

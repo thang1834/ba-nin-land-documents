@@ -27,7 +27,7 @@ import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import HopThongBao from '../chung/HopThongBao.vue'
 import { cauTienDo, dangMo, moTa, type TienDoDua, type ViecTho } from '../may_tho/may-tho'
 import ViecMayTho from '../may_tho/ViecMayTho.vue'
-import { KHONG_XA, nhanDocChon, nhanLoiFileDgn, nhanTrangThaiFile, soToTay, type BangFile, type DongFile } from './bo-ban-do'
+import { KHONG_XA, nhanDocChon, nhanLoiFile, nhanToFile, nhanTrangThaiFile, soToTay, type BangFile, type DongFile, nhanLoiFileDgn } from './bo-ban-do'
 import { nguonBoBanDo, type KieuDoc } from './nguon'
 
 const props = defineProps<{ diaBanId: number }>()
@@ -99,7 +99,7 @@ watch(tq, () => { void napBang() })
 const COT_FILE = computed<Cot<DongFile>[]>(() => [
   { khoa: 'ten', nhan: chu('bbd.cot_file') },
   { khoa: 'trang_thai', nhan: chu('bbd.cot_trang_thai'), loc: 'chon', giaTri: f => nhanTrangThaiFile(f.trang_thai) },
-  { khoa: 'to', nhan: chu('bbd.cot_to') },
+  { khoa: 'to', nhan: chu('bbd.cot_to'), giaTri: f => nhanToFile(f.to) },
   { khoa: 'thua', nhan: chu('bbd.cot_thua'), so: true },
   { khoa: 'doc_luc', nhan: chu('bbd.cot_doc_luc') },
   { khoa: 'dung_luong', nhan: chu('bbd.cot_dung_luong'), khongSap: true, lop: 'text-right tabular-nums' },
@@ -324,7 +324,7 @@ async function xoaKhongRo() {
                 <template #o-trang_thai="{ dong }">
                   {{ nhanTrangThaiFile(dong.trang_thai) }}<UBadge v-if="dong.loi" :label="chu('bbd.co_loi')" color="error" variant="subtle" size="sm" class="ml-2" />
                 </template>
-                <template #mo-rong="{ dong }"><p class="px-3 py-1 text-sm whitespace-normal text-[var(--ui-error)]">{{ nhanLoiFileDgn(dong.loi) }}</p></template>
+                <template #mo-rong="{ dong }"><p class="px-3 py-1 text-sm whitespace-normal text-[var(--ui-error)]">{{ nhanLoiFile(nhanLoiFileDDgn(dong.loi)) }}</p></template>
               </BangDuLieu>
               <div class="flex flex-wrap items-center gap-2">
                 <UTooltip :text="chu('bbd.doc_can_doc_goi_y')">
