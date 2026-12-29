@@ -1,8 +1,12 @@
 # VBDLIS — Exporter: repo xuất file nạp cho extension (Giai đoạn 2)
 
 Ngày: 2026-12-07 · Trạng thái: **đã vào repo** (Giai đoạn 2, PR #994).
+Rà lại 29/12/2026: Walter chốt 28/12/2026 **VBDLIS để sau, hỏi sau** —
+exporter giữ nguyên hiện trạng (nhận JSON danh sách TB, chưa nối CSDL,
+chưa có API tải file), các câu hỏi ở mục 5 không hỏi tiếp cho tới khi
+Walter mở lại. Kế hoạch tổng ở [ke-hoach-tich-hop-vbdlis.md](ke-hoach-tich-hop-vbdlis.md).
 Code: `trung_tam/vbdlis_xuat_du_lieu.py` · CLI: `scripts/vbdlis_xuat_du_lieu.py` ·
-test: `tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py` (13 test — 07/12/2026, thuần Python, không cần CSDL).
+test: `tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py` (17 test — 29/12/2026, thuần Python, không cần CSDL).
 
 ## 1. Định dạng: CSV là chính
 
@@ -58,7 +62,10 @@ Quy tắc chống trùng (skill §2): trùng số TB trong đợt, hoặc trùng
 `--phan N`: chia liên tiếp, giữ thứ tự TB, cân theo **số thửa** (không tách riêng đất ở — tool tự xử
 lý thửa ONT). `N` lớn hơn số TB xuất được thì lỗi — chọn `N` nhỏ hơn.
 
-## 5. Cần xem / còn thiếu để triển khai (chưa có đáp án)
+## 5. Cần xem / còn thiếu để triển khai (chưa có đáp án — để sau)
+
+Các câu hỏi dưới đây treo nguyên trạng theo chốt của Walter 28/12/2026
+(VBDLIS để sau, hỏi sau); chỉ trả lời khi Walter mở lại chủ đề.
 
 1. **Dữ liệu Cẩm Lý đã ở PostgreSQL chưa, hay chỉ có PDF TBXN/DDK trên máy thợ?** (treo từ Giai đoạn 0)
    — Quyết định exporter lấy dữ liệu từ DB hay vẫn qua skill đọc PDF. Hiện exporter nhận đầu vào là
@@ -91,4 +98,4 @@ python -X utf8 scripts/vbdlis_xuat_du_lieu.py --tu-json data/templates/vbdlis/du
 
 Kết quả mẫu: 2 TB, 3 thửa, 1 TB không xuất (thiếu diện tích); Phần 1: 1 TB / 2 thửa, Phần 2: 1 TB / 1 thửa.
 Thêm `--da-xuat da-xuat.json` để chống trùng số TB / CCCD + bộ thửa với các đợt trước cùng địa bàn.
-Test: `python -X utf8 -m pytest tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py -q` → 13 passed (thuần Python, không cần CSDL).
+Test: `python -X utf8 -m pytest tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py -q` → 17 passed (29/12/2026, thuần Python, không cần CSDL).
