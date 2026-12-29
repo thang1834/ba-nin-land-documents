@@ -13,8 +13,9 @@ import { LoiApi } from '../../api/client'
 import { chu as chuNN } from '../../ngon-ngu'
 import { DONG_GHI_CHU } from '../../gioi-han'
 import { CACH_TU_DONG_BO_DRIVE_MS } from '../../thoi-gian'
-import { nhanCanhBaoThua, nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
-import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from './nhan-the-thua'
+import { nhanCanhBaoThua, nhanInLai, nhanLyDoRaSoat, nhanSheetNguon, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
+import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCotDiff, nhanGiaTriDiff, nhanLyDoDiff, nhanLyDoHangLoat } from './nhan-the-thua'
+import { nhanLoaiDat } from '../nhap_don/nhan-mac-dinh'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
 // chiXem: không có tab Quy chủ (máy chủ trung tâm, người chỉ có quyền xem địa bàn)
@@ -58,7 +59,7 @@ const dongCuoi = computed(() => {
   return (g && (g.cho || g.dang) ? chuNN('tt.dang_ghi_phan_loai') : '') + chuNN('tt.tu_luu')
     + (t.sua_luc ? chuNN('tt.sua_lan_cuoi', { luc: t.sua_luc }) + (t.sua_boi ? ` · ${t.sua_boi}` : '') : chuNN('tt.chua_sua_ban_do'))
 })
-const noi = computed(() => (the.value ? chuNN('tt.noi_ghi', { sheet: the.value.sheet, phien: the.value.phien }) : ''))
+const noi = computed(() => (the.value ? chuNN('tt.noi_ghi', { sheet: nhanSheetNguon(the.value.sheet), phien: the.value.phien }) : ''))
 // gợi ý "?" của ô: thửa ngoài danh sách phân loại chỉ ghi nhật ký quy chủ, không ghi file phân loại
 const goiY = (cot: string) => (the.value?.ngoai_ds ? chuNN('tt.goi_y_nhat_ky') : chuNN('tt.goi_y_cot', { cot, noi: noi.value }))
 
@@ -66,8 +67,8 @@ const goiY = (cot: string) => (the.value?.ngoai_ds ? chuNN('tt.goi_y_nhat_ky') :
 const buoc1 = computed(() => {
   const p = props.p
   if (!p || !p.sheet_nguon) return null
-  return [[chuNN('tt.ma_to_thua'), p.ma_to_thua], [chuNN('tt.chu'), p.chu_gd1], [chuNN('tt.loai_dat'), [p.loai_dat_gd1, p.ten_loai_dat_gd1].filter(Boolean).join(' | ')],
-    [chuNN('tt.dien_tich'), p.dien_tich_gd1 ? `${p.dien_tich_gd1} m²` : ''], [chuNN('tt.dia_chi'), p.dia_chi], [chuNN('tt.sheet'), p.sheet_nguon],
+  return [[chuNN('tt.ma_to_thua'), p.ma_to_thua], [chuNN('tt.chu'), p.chu_gd1], [chuNN('tt.loai_dat'), [p.loai_dat_gd1, p.ten_loai_dat_gd1 ? nhanLoaiDat(String(p.loai_dat_gd1 || ''), String(p.ten_loai_dat_gd1)) : ''].filter(Boolean).join(' | ')],
+    [chuNN('tt.dien_tich'), p.dien_tich_gd1 ? `${p.dien_tich_gd1} m²` : ''], [chuNN('tt.dia_chi'), p.dia_chi], [chuNN('tt.sheet'), nhanSheetNguon(p.sheet_nguon)],
     ...(p.tdp ? [[chuNN('tt.to_dan_pho'), p.tdp + (p.trung_tdp ? chuNN('tt.co_ca_o', { tdp: p.trung_tdp }) : '')]] : [])] as [string, unknown][]
 })
 const banVe = computed(() => {
@@ -344,7 +345,7 @@ async function chuyenHangLoat() {
           <UAlert v-if="the.ngoai_ds" color="neutral" variant="subtle" :icon="bieuTuong('info')"
                   :description="chuNN('tt.ngoai_ds')" />
           <UAlert v-else-if="!the.chu_b1" color="warning" variant="subtle" :description="chuNN('tt.buoc1_chua_chu')" />
-          <p v-else class="tt-phu">{{ chuNN('tt.buoc1_da_chu') }} <b>{{ the.chu_b1 }}</b> (sheet {{ the.sheet }}) {{ chuNN('tt.chi_sua_khac') }}</p>
+          <p v-else class="tt-phu">{{ chuNN('tt.buoc1_da_chu') }} <b>{{ the.chu_b1 }}</b> (sheet {{ nhanSheetNguon(the.sheet) }}) {{ chuNN('tt.chi_sua_khac') }}</p>
           <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="c" />
           <UAlert v-if="the.ghi_nen?.loi" color="warning" variant="subtle" :description="the.ghi_nen.loi" />
           <UFormField :label="chuNN('tt.chu_xac_minh')">
@@ -458,7 +459,7 @@ async function chuyenHangLoat() {
                 {{ diffDongBo.giong_nhau }} {{ chuNN('tt.o_khop') }} {{ diffDongBo.bo_qua }} {{ chuNN('tt.muc_cham') }}</p>
               <div v-if="diffDongBo.chi_tiet_ghi.length" class="tt-hang-loat">
                 <div v-for="(x, i) in diffDongBo.chi_tiet_ghi" :key="i" class="tt-dong">
-                  <span>{{ x.ma }} · {{ x.cot }}</span><b>{{ x.tren_sheet || chuNN('tt.trong') }} → {{ x.phia_csdl || chuNN('tt.trong') }}</b>
+                  <span>{{ x.ma }} · {{ nhanCotDiff(x.cot) }}</span><b>{{ nhanGiaTriDiff(x.cot, x.tren_sheet) || chuNN('tt.trong') }} → {{ nhanGiaTriDiff(x.cot, x.phia_csdl) || chuNN('tt.trong') }}</b>
                 </div>
               </div>
               <p v-if="diffDongBo.se_ghi > diffDongBo.chi_tiet_ghi.length" class="tt-phu">
