@@ -25,7 +25,7 @@ import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
 import { nhanCanhBaoTo, nhanLoiTo, nhanNhanTo } from '../src/components/ban_do/nguon'
 import { nhanNhomThon, nhanTabSo } from '../src/components/so_theo_doi/nguon'
-import { nhanCotSo } from '../src/components/so_theo_doi/nhan-so'
+import { nhanCotSo, nhanGiaTriSo } from '../src/components/so_theo_doi/nhan-so'
 import { nhanCanhBaoTrang, nhanCauKiemLo, nhanLyDoChuyen, nhanLyDoKiemMa } from '../src/components/tiep_nhan/nhan-kiem-lo'
 import { nhanCanhBaoChia, nhanCanhBaoGop, nhanCauChia, nhanCotGop, nhanLyDoBoQua, nhanThongBaoGop, nhanUngVienGoc } from '../src/components/ra_soat_ocr/nhan-gop'
 import { nhanCauBoBanGiao, nhanLoiGom } from '../src/components/ra_soat_ocr/bao-cao-tt'
@@ -1158,6 +1158,19 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     datNgonNgu('en')
     expect(cot.map(nhanCotSo)).toEqual(['Sheet-parcel code', 'Land type', 'Area', 'Owner info', 'Certificate record',
       'Registration application', 'Check', 'Note', 'Cột lạ'])
+  })
+
+  it('giá trị ô chọn + cột Kiểm tra Sổ theo dõi theo ngôn ngữ (#1046 đợt 125)', () => {
+    const gt: [string, string][] = [['Xác minh chủ', 'Đã xác minh'], ['Tình trạng cấp GCN', 'Chưa cấp'],
+      ['Tình trạng giấy', 'Báo mất'], ['Đã thu CCCD', 'Chưa'], ['Đã thu GCN', 'Không áp dụng'],
+      ['Kiểm tra', 'Chưa cấp GCN → Đã thu GCN phải là Không áp dụng'],
+      ['Kiểm tra', 'Đã xác minh nhưng trống chủ sử dụng'], ['Ghi chú', 'Đã xác minh'], ['Xác minh chủ', 'giá trị lạ']]
+    datNgonNgu('vi')
+    expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(gt.map(([, v]) => v))
+    datNgonNgu('en')
+    expect(gt.map(([c, v]) => nhanGiaTriSo(c, v))).toEqual(['Verified', 'Not issued', 'Reported lost', 'Not yet',
+      'Not applicable', 'Certificate not issued → Certificate collected must be Not applicable',
+      'Verified but the user name is empty', 'Đã xác minh', 'giá trị lạ'])
   })
 
   it('cảnh báo đơn Nhập đơn máy chủ dựng theo ngôn ngữ (#1046 đợt 97)', () => {
