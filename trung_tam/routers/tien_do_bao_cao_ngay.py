@@ -215,7 +215,7 @@ class NguonCsdl:
     def so_ban_giao(self):
         """Khóa mã hồ sơ có trong sổ bàn giao của địa bàn; sổ chưa có dòng nào → None (H, I không tự đếm)."""
         ds = SS.doc_so(self.gd, self.db.id)
-        return set(self.ban_giao.theo_ma([SS.dong_so(b) for b in ds])) if ds else None
+        return set(self.ban_giao.latest_by_record([SS.dong_so(b) for b in ds])) if ds else None
 
     # ---- file báo cáo trong cây tệp của địa bàn
     def _doc(self, duong):

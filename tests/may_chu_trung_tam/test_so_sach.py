@@ -53,7 +53,7 @@ def goc(tmp_path):
     _bieu_1(db / 'dau_vao' / 'excel' / 'Bieu 1.xlsx', [('AB 400400', 12, 34, 'NGUYỄN VĂN GIẢ', 'Thôn A'), ('cd 000001', '047', 5.0, 'TRẦN THỊ GIẢ', 'Thôn B'),
                                                       ('EF 222222', 9, 9, 'LÊ VĂN GIẢ', 'Thôn A')], ubnd=[(7, 8)])
     (db / 'dia_ban.json').write_text(json.dumps({'ma_xa': '01234', 'da_lam': {'file': 'Bieu 1.xlsx', 'sheet': 'BIEU 01'}}), encoding='utf-8')
-    ban_giao.ghi_bao_cao(db / 'ban_giao' / ban_giao.FILE, BC1, {'HS1': {'phien': 'ocr_thon_a', 'thon': 'Thôn A', 'dong': 2, 'dau': 'aaaa1111'},
+    ban_giao.mark_report_handed_over(db / 'ban_giao' / ban_giao.FILE_NAME, BC1, {'HS1': {'phien': 'ocr_thon_a', 'thon': 'Thôn A', 'dong': 2, 'dau': 'aaaa1111'},
                                                                 'HS 2': {'phien': 'ocr_thon_a', 'thon': 'Thôn A', 'dong': 1, 'dau': 'bbbb2222'}},
                          date(2026, 11, 14), 'giao cho VPĐK')
     return tmp_path / 'du_an'
@@ -161,13 +161,13 @@ def test_nhap_so_ban_giao_giu_luc_ghi_khong_de(phien, may_khach, vao, dia_ban, g
     assert [(x['ma'], x['dong'], x['dau'], x['phien'], x['thon']) for x in ds] == [('HS 2', '1', 'bbbb2222', 'ocr_thon_a', 'Thôn A'),
                                                                                    ('HS1', '2', 'aaaa1111', 'ocr_thon_a', 'Thôn A')]
     _, ban_giao, _ = SS.loi()
-    tu_file = ban_giao.doc(goc / 'data' / 'tinh_t' / 'xa_p' / 'ban_giao' / ban_giao.FILE)
+    tu_file = ban_giao.read_entries(goc / 'data' / 'tinh_t' / 'xa_p' / 'ban_giao' / ban_giao.FILE_NAME)
     assert [x['luc'] for x in ds] == [d['luc'] for d in tu_file] and all(x['may'] for x in ds)   # giữ Ghi lúc + tên máy của sổ cũ
     with pytest.raises(SystemExit, match='không nhập đè'):
         nhap_ban_giao(phien, MA_DB, goc)
     assert nhap_ban_giao(phien, MA_DB, goc, ghi_de=True) == 2
     assert phien.execute(select(func.count()).select_from(M.BanGiao)).scalar() == 2
-    (goc / 'data' / 'tinh_t' / 'xa_p' / 'ban_giao' / ban_giao.FILE).unlink()
+    (goc / 'data' / 'tinh_t' / 'xa_p' / 'ban_giao' / ban_giao.FILE_NAME).unlink()
     with pytest.raises(SystemExit, match='Không thấy sổ bàn giao'):
         nhap_ban_giao(phien, MA_DB, goc, ghi_de=True)
 
@@ -188,8 +188,8 @@ def test_danh_dau_thay_bo_danh_dau_tu_app(phien, may_khach, vao, dia_ban, goc):
     assert so['bao_cao'][0]['ghi_chu'] == 'đợt 2'
     # lần bàn giao hiện hành của HS1 là dòng mới nhất (báo cáo 2) — đúng quy tắc theo_ma của ban_giao.py
     _, ban_giao, _ = SS.loi()
-    theo = ban_giao.theo_ma([SS.dong_so(b) for b in SS.doc_so(phien, dia_ban.id)])
-    assert theo[ban_giao.khoa('HS1')]['bao_cao'] == BC2 and theo[ban_giao.khoa('HS1')]['dau'] == 'dddd4444'
+    theo = ban_giao.latest_by_record([SS.dong_so(b) for b in SS.doc_so(phien, dia_ban.id)])
+    assert theo[ban_giao.record_key('HS1')]['bao_cao'] == BC2 and theo[ban_giao.record_key('HS1')]['dau'] == 'dddd4444'
     cua_bc2 = may_khach.get(duong + '/ho-so', headers=a, params={'bao_cao': BC2}).json()
     assert {x['ma'] for x in cua_bc2} == {'HS3', 'hs1'} and all(x['may'] == 'Máy của A' and x['nguoi_dung_id'] for x in cua_bc2)
     # đánh dấu lại cùng báo cáo: thay (đổi ngày, danh sách), không cộng dồn

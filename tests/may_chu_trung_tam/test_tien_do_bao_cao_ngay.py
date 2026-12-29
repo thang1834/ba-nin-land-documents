@@ -103,9 +103,9 @@ def test_nguon_csdl_cho_dung_so_cua_nguon_may(tren_may, db, phien):
     assert BCN.so_lieu_thon(NguonCsdl(phien, db), ['An Đức'])[0]['an đức']['loai']['khac_co']['tong'] == 1     # 1_4 bị xóa tên → không chủ
     phien.execute(M.QuyChuSua.__table__.delete())
     # sổ bàn giao: H, I tự đếm như máy
-    so = ban_giao.duong_dan(tren_may.d)
+    so = ban_giao.ledger_path(tren_may.d)
     for ma, ma_phien in (('hs2', 'ocr_cho_sa'), (DON.format(1, 2), 'ddk_x')):
-        ban_giao.ghi_bao_cao(so, f'dot/{ma_phien}/bao_cao/a.xlsx', {ma: {'phien': ma_phien}}, date(2026, 11, 14))
+        ban_giao.mark_report_handed_over(so, f'dot/{ma_phien}/bao_cao/a.xlsx', {ma: {'phien': ma_phien}}, date(2026, 11, 14))
         _ban_giao(phien, db, ma, ma_phien)
     phien.commit()
     a, b = BCN.so_lieu_thon(NguonCsdl(phien, db), list(THON)), BCN.so_lieu_thon(tren_may, list(THON))
