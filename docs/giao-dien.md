@@ -206,7 +206,7 @@ Máy chủ trung tâm phục vụ bản dựng `ui/web/dist` ở `https://banin.
 ### 3.9 Bảng việc và Nhật ký
 
 - Bảng việc `ViecMayTho.vue` (dùng chung mọi trang có việc ở máy chủ / máy thợ): *Việc ở máy thợ* (trang OCR) hay *Bước 1 và Bước 2 đã chạy trên máy chủ* (trang Excel), công tắc *Báo khi xong* (thông báo của trình duyệt khi việc của mình xong lúc đang ở thẻ khác — mục 2.5; chỉ có khi trình duyệt cho phép) và nút **Đọc lại**; việc đang mở có nút **Hủy**. Việc máy thợ (hay máy chủ — Bước 1) đang làm có nút **Nhật ký** mở hộp với `LogView.vue` (*Chỉ cảnh báo & lỗi*, **⬇ Tải log (.txt)** lưu `viec_<id>.txt` từ các dòng đang có), câu "Đang làm N% — … — nhật ký tự cập nhật"; khi hộp mở thì hỏi phần mới mỗi 3 giây (`noiNhatKy` nối theo số dòng, đổi sang nhật ký cuối khi việc xong); máy thợ bản cũ chưa gửi dần thì hộp ghi chưa có nhật ký. Việc OCR xong → thông báo nổi "…: xong — xem ở trang Rà soát OCR".
-- `LogView` gom log Bước 4 theo hồ sơ (`nhom-log.ts`, theo `logview.nhom_ho_so`): khối mỗi hồ sơ, tiêu đề khi chạy "đang đọc… x/y trang, z trang lỗi", khi xong là dòng tổng kết kèm "(K/N trang chưa OCR — nguyên nhân)"; danh sách `↳` dưới dòng ⚠ gom thành khối gập "(N mục)". Lọc *Chỉ cảnh báo & lỗi* như `logview.chi_canh_bao` (dòng `↳` giữ theo dòng nó thuộc về). File tải về giữ nguyên dòng `↳`.
+- `LogView` gom log Bước 4 theo hồ sơ (`nhom-log.ts`, theo `logview.group_lines_by_record`): khối mỗi hồ sơ, tiêu đề khi chạy "đang đọc… x/y trang, z trang lỗi", khi xong là dòng tổng kết kèm "(K/N trang chưa OCR — nguyên nhân)"; danh sách `↳` dưới dòng ⚠ gom thành khối gập "(N mục)". Lọc *Chỉ cảnh báo & lỗi* như `logview.chi_canh_bao` (dòng `↳` giữ theo dòng nó thuộc về). File tải về giữ nguyên dòng `↳`.
 
 ## 3b. Trang Tiếp nhận hồ sơ
 

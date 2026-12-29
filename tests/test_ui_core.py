@@ -254,7 +254,7 @@ def test_duong_dan_la_nguon_duy_nhat(tmp_path):
     assert cfg.TEMPLATES_DIR == cfg.duong_dan(cfg.PROJECT_ROOT)['TEMPLATES_DIR']
 
 
-def test_logview_gom_dong_theo_ho_so():
+def test_logview_groups_lines_by_record():
     """Dòng của một hồ sơ (số trang cần đọc, trang đọc được / không đọc được, dòng ✗ 'K/N trang chưa OCR — nguyên nhân', dòng • tổng
     kết) gom vào một khối; tiêu đề khi đang chạy 'đang đọc… x/y trang, z trang lỗi', khi xong kèm '(K/N trang chưa OCR — nguyên nhân)'
     (31/10/2026). Sau khối không có dòng xuống thừa (trong pre-wrap thành dòng trống sau mỗi dòng tiến độ)."""
@@ -269,7 +269,7 @@ def test_logview_gom_dong_theo_ho_so():
    • [1/2] P 684191: GCN 1 file, GT 1 file → 1 dòng người–thửa; vấn đề: 5  (44 s, tổng 0.7 phút)
    ✗ [2/3] P 9: lỗi khi OCR — RuntimeError: x
    ⏱ 2 hồ sơ trong 0.7 phút"""
-    items = logview.nhom_ho_so(log.splitlines())
+    items = logview.group_lines_by_record(log.splitlines())
     kinds = [k for k, _ in items]
     assert kinds == ['line', 'group', 'group', 'line', 'line']   # hai hồ sơ đặt tại dòng đầu tiên của mỗi hồ sơ; ✗ [i/N] là dòng chung
     g1, g2 = items[1][1], items[2][1]
@@ -288,7 +288,7 @@ def test_logview_gom_dong_theo_ho_so():
     assert '<details' not in loc and 'đang đọc' not in loc and '1/2 trang chưa OCR — 9router lỗi máy chủ HTTP 503' in loc
 
 
-def test_logview_danh_sach_duoi_canh_bao_thu_gon():
+def test_logview_collapses_detail_list_under_warning():
     """Bước 5 (02/11/2026): danh sách đủ dưới dòng ⚠ (dòng '↳') gom vào khối thu gọn có số mục (bộ lọc "Chỉ cảnh
     báo & lỗi" nay ở SPA: ui/web/tests/nhom-log.test.ts)."""
     log = """[5] Cập nhật sổ theo dõi

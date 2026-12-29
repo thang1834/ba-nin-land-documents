@@ -172,6 +172,10 @@ def test_rust_crate_va_file_la():
     r = chon.chon(["ui/core/tien_do_hien.py"])
     assert r["pytest"] == ["tests/test_bao_cao_ngay.py",
                            "tests/test_tien_do.py"] and not r["can_kiem_tong"], r
+    # logview: glob test_*logview*.py không khớp file nào (đợt 199 #1045)
+    r = chon.chon(["ui/core/logview.py"])
+    assert r["pytest"] == ["tests/test_log_buoc4_gon.py",
+                           "tests/test_ui_core.py"] and not r["can_kiem_tong"], r
     # don_phien: glob test_*don_phien*.py không khớp file nào (đợt 119 #1045)
     r = chon.chon(["trung_tam/don_phien.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*nhap_don*.py"] and not r["can_kiem_tong"], r

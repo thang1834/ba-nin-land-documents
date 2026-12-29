@@ -7,7 +7,7 @@ function d(chu: string, lop = '', them: Partial<DongLog> = {}): DongLog {
   return { so: ++so, chu, lop, ...them }
 }
 
-describe('nhomLog (logview.nhom_ho_so / nhom_chi_tiet / chi_canh_bao)', () => {
+describe('nhomLog (logview.group_lines_by_record / group_detail_lines / chi_canh_bao)', () => {
   it('gom dòng của một hồ sơ vào một khối tại vị trí dòng đầu, tiêu đề là dòng tổng kết; ẩn dòng nhiễu', () => {
     const ds = [
       d('[2] Đọc và OCR 2 hồ sơ', 'step'),
