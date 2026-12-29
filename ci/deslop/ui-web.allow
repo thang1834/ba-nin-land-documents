@@ -3,9 +3,8 @@
 module-cycle gtdd-giao-dien/src/api,gtdd-giao-dien/src/components
 module-cycle gtdd-giao-dien/src/api/trung-tam,gtdd-giao-dien/src/api/web
 module-cycle gtdd-giao-dien/src/components/chung/ban-do/ban-do-leaflet,gtdd-giao-dien/src/components/chung/ban-do/in-to
-field-leak gtdd-giao-dien/src/api/client/LoiApi::doi
-field-leak gtdd-giao-dien/src/api/client/LoiApi::maYeuCau
 field-leak gtdd-giao-dien/src/components/chup/cat_anh/raster/ColorGradient::mag
 field-leak gtdd-giao-dien/src/components/chup/cat_anh/tim_giay/Work::small
 long-file src/ngon-ngu.ts
 long-file tests/ui-token.test.ts
+long-file tests/ngon-ngu-che-do.test.ts
