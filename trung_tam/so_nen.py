@@ -44,7 +44,7 @@ from trung_tam.bo_chay import KhongChayDuoc
 from trung_tam.loi import DA_CO, LoiApi
 
 LOAI_VIEC = 'cap_nhat_so'
-BATCH_SECONDS = 60                       # giây chờ kể từ lần lưu cuối rồi mới ghi sổ (như ui/core/so_nen.GOM_GIAY)
+BATCH_SECONDS = 60                       # giây chờ kể từ lần lưu cuối rồi mới ghi sổ (như ui/core/so_nen.DEBOUNCE_SECONDS)
 BATCH_MAX_SECONDS = 300                    # việc đang chờ không bị dời quá ngần này giây kể từ lúc tạo
 SCRIPT_TIMEOUT = 600
 TOM_TAT = 'cap_nhat_so.json'        # khớp 5_export_ocr_report.TOM_TAT_SO
@@ -109,8 +109,8 @@ def cau(session, ocr_session, table):
     REVIEW.loi()
     from core import so_nen as local_book
     summary = {'dang_chay': job.trang_thai == 'dang_lam', 'cho': job.trang_thai == 'cho', 'loi': '', 'ma_thoat': 0}
-    message = local_book.cau_trang_thai(summary, (job.ket_qua or {}).get('tom_tat'), BATCH_SECONDS)
-    return CAU_LOI if message and local_book.LOG in message else message          # câu của bản trên máy chỉ tới file log của phiên — máy chủ không có file đó
+    message = local_book.status_message(summary, (job.ket_qua or {}).get('tom_tat'), BATCH_SECONDS)
+    return CAU_LOI if message and local_book.LOG_FILE in message else message          # câu của bản trên máy chỉ tới file log của phiên — máy chủ không có file đó
 
 
 # ------------------------------------------------------------------------------------------------------------ làm một việc

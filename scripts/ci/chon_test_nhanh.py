@@ -365,6 +365,12 @@ def chon(files):
             pytest.add("tests/test_ocr_lai_chua_xong.py")
             pytest.add("tests/test_ocr_theo_don_vi.py")
             pytest.add("tests/test_rs_cac_buoc.py"); continue
+        if f == "ui/core/so_nen.py":
+            # so_nen (lõi): glob test_*so_nen*.py ở gốc tests/ chỉ khớp test
+            # riêng, sót test máy chủ trung_tam/so_nen.cau dùng
+            # status_message/LOG_FILE của lõi (đợt 201 #1045)
+            pytest.add("tests/test_so_nen.py")
+            pytest.add("tests/may_chu_trung_tam/test_so_nen.py"); continue
         if f.endswith(".py"):
             stem = f.split("/")[-1].removesuffix(".py")
             # chỉ test ở gốc tests/: glob đệ quy kéo cả test máy chủ trùng tên (ui/core/ban_do.py

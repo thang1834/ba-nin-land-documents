@@ -185,6 +185,11 @@ def test_rust_crate_va_file_la():
                            "tests/test_ocr_theo_don_vi.py",
                            "tests/test_rs_cac_buoc.py",
                            "tests/test_tien_trinh.py"] and not r["can_kiem_tong"], r
+    # so_nen lõi: glob gốc tests/ sót test máy chủ dùng status_message
+    # của lõi qua trung_tam/so_nen.cau (đợt 201 #1045)
+    r = chon.chon(["ui/core/so_nen.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_so_nen.py",
+                           "tests/test_so_nen.py"] and not r["can_kiem_tong"], r
     # don_phien: glob test_*don_phien*.py không khớp file nào (đợt 119 #1045)
     r = chon.chon(["trung_tam/don_phien.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*nhap_don*.py"] and not r["can_kiem_tong"], r
