@@ -723,7 +723,7 @@ class DonDkdd(CoPhienBan, Base):
 
 class DoiChieuGiu(Base):
     """Dòng bảng Đối chiếu chủ (trang Nhập đơn) đã bấm Giữ nguyên — thay nhap_don/doi_chieu_chu.json của máy (core/doi_chieu_chu): `bam` =
-    sha256 của khóa "<mã tờ-thửa>|<tên trên đơn đã chuẩn hóa>|<Thông tin chủ đã chuẩn hóa>" (doi_chieu_chu.khoa_giu); dòng không hiện lại
+    sha256 của khóa "<mã tờ-thửa>|<tên trên đơn đã chuẩn hóa>|<Thông tin chủ đã chuẩn hóa>" (doi_chieu_chu.keep_key); dòng không hiện lại
     tới khi một trong hai tên đổi (khóa khác)."""
     __tablename__ = 'doi_chieu_giu'
     __table_args__ = (UniqueConstraint('dia_ban_id', 'bam'),)

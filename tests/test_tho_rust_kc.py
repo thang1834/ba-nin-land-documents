@@ -55,7 +55,7 @@ if kb == 'dai':
     sys.stdout.flush()
     time.sleep(6)
     print('cuối', flush=True)
-if kb == 'loi':                                         # dong_loi (≤ 3 dòng lỗi cuối qua thong_bao.dong_log) của hai bản phải trùng
+if kb == 'loi':                                         # dong_loi (≤ 3 dòng lỗi cuối qua thong_bao.message_from_log_line) của hai bản phải trùng
     print('✗ Lỗi đầu — không vào dong_loi', flush=True)
     print(f'✗ Không đọc được {goc}\\a.dgn — kiểm lại', flush=True)
     print('✗ Lỗi 2: chạy python -X utf8 scripts/xuat_ban_do.py --bo a lại', flush=True)

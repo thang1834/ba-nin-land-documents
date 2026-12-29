@@ -48,7 +48,7 @@ flowchart LR
 - Giao diện là SPA Vue 3 / Nuxt UI dựng sẵn, máy chủ trung tâm phục vụ ở `/lam-viec/`.
 - Máy chủ giữ dữ liệu trong PostgreSQL, tệp hồ sơ trong kho tệp (sao lưu và Sheet trên Drive).
 - Việc nặng chạy ở máy chủ (Bước 1) hoặc máy thợ Windows (Bước 4, đọc mã GCN, đọc .dgn).
-- Cửa Rust đã bật production từ 24/12/2026: 81/85 tuyến đọc và lệnh bước 1/2 do Rust trả lời thật, 4 tuyến đọc giữ so (`quan-tri/so-do`, `quan-tri/truy-van-cham`, `suc-khoe`, `su-kien`), tuyến ghi phần lớn vẫn Python. 293/297 tuyến Python đã có bản Rust; 4 tuyến chưa có (`buoc-0` giữ Python theo chốt của Walter + 3 tuyến Chỉ in CCCD mới 29/12/2026 còn Python, parity Rust để đợt sau) ([kế hoạch Rust](docs/ke-hoach-rust.md)).
+- Cửa Rust đã bật production từ 24/12/2026: 81/85 tuyến đọc và lệnh bước 1/2 (`BANIN_LENH_RUST=buoc-1,buoc-2`) do Rust trả lời thật, 4 tuyến đọc giữ so (`quan-tri/so-do`, `quan-tri/truy-van-cham`, `suc-khoe`, `su-kien`), tuyến ghi phần lớn vẫn Python. 293/297 tuyến Python đã có bản Rust; 4 tuyến chưa có (`buoc-0` giữ Python theo chốt của Walter + 3 tuyến Chỉ in CCCD mới 29/12/2026 còn Python, parity Rust để đợt sau) ([kế hoạch Rust](docs/ke-hoach-rust.md)).
 - Chi tiết: [docs/kien-truc.md](docs/kien-truc.md), [docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md).
 
 ## Bắt đầu nhanh
@@ -110,8 +110,8 @@ Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.
 | Đồng bộ hai chiều CSDL ↔ sheet TDP (D2, DB thắng; Mỏ Thổ gỡ ánh xạ 26/12, chờ file riêng hệ thống) | Thí điểm · 28/12/2026 |
 | Cửa Rust KT-1: 81/85 tuyến đọc + lệnh bước 1/2 chạy Rust thật, 4 tuyến giữ so | Ổn định · 24/12/2026 |
 | VBDLIS: tiến độ máy chủ + xuất CSV + bản Rust tien-do đã gộp, chưa bật đích danh, để sau theo chốt 28/12 | Thí điểm · 28/12/2026 |
-| i18n tới đợt 119 đã gộp (đợt 122 đang mở), tên tiếng Anh tới đợt 191, token đóng sau đợt 79 | Mới · 29/12/2026 |
-| Chỉ in CCCD + một nút Chụp CCCD (đã gộp #1767/#1768, chưa deploy production) | Mới · 29/12/2026 |
+| i18n tới đợt 130 (đã gộp tới đợt 129 tại `main` `5a144f0`), tên tiếng Anh tới đợt 196, token đóng sau đợt 79 | Mới · 29/12/2026 |
+| Chỉ in CCCD + một nút Chụp CCCD (đã gộp #1767/#1768, chưa deploy production — VPS vẫn `be39821` deploy 08:34 28/12/2026, `main` `5a144f0` chưa deploy đợt sau) | Mới · 29/12/2026 |
 | Kiểm tổng 3 shard pytest song song trên máy GitHub | Mới · 28/12/2026 |
 | Bản đồ TV | Đã gỡ · 22/12/2026 |
 | Máy chủ tiếp nhận LAN cổng 8510 | Đã gỡ · 16/11/2026 |

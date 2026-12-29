@@ -30,7 +30,7 @@ use crate::tuyen::ban_do::json::{self, J};
 
 const COT: &str = "Thông tin chủ";
 const CAU_CHUA_CO_BUOC1: &str = "Địa bàn chưa có danh sách phân loại Bước 1 trên máy chủ trung tâm — chưa có gì để đối chiếu.";
-/// doi_chieu_chu.KIEU
+/// doi_chieu_chu.MISMATCH_LABELS
 pub(crate) const KIEU: [(&str, &str); 4] = [
     ("khac_cach_viet", "Khác cách viết"),
     ("chua_nhau", "Tên này chứa tên kia"),
