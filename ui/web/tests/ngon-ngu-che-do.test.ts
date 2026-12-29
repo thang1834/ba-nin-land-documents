@@ -21,7 +21,7 @@ import { nhanCauOcr4, nhanGoiYOcr4, nhanOSoOcr4 } from '../src/components/may_th
 import { nhanThongBaoViec } from '../src/components/may_tho/nhan-viec'
 import { moTa, type ViecTho } from '../src/components/may_tho/may-tho'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
-import { nhanCanhBaoDon } from '../src/components/nhap_don/don-tt'
+import { nhanCanhBaoDon, nhanThieuDon } from '../src/components/nhap_don/don-tt'
 import { mucNguonGoc, mucThoiHan } from '../src/components/nhap_don/nhan-thoi-han-nguon-goc'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
@@ -1306,6 +1306,29 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'Attached documents: the page has only three rows — not loaded into the form: "Sổ hộ khẩu".',
       'Code with suffix "(2)" (application number 2 for the same first parcel) — the page cannot keep this suffix yet, so Save changes will be refused for clashing with the first application code; edit this application on the phone.'])
     expect(nhanCanhBaoDon('cảnh báo mới')).toBe('cảnh báo mới')
+  })
+
+  it('câu thiếu dung-don ở hộp Lưu Nhập đơn theo ngôn ngữ (#1046 đợt 132)', () => {
+    datNgonNgu('vi')
+    const cau = ['Địa bàn chưa khai mã xã — nhờ quản trị viên khai mã xã của địa bàn trên máy chủ',
+      'Chưa có tờ bản đồ / số thửa',
+      'Chưa có tờ bản đồ / số thửa ở dòng đầu bảng thửa',
+      'Mã 1234567 không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số (tối đa 5, có thể thêm một chữ cái), ví dụ tờ 23 thửa 67',
+      'Địa bàn chưa có danh sách thôn — nhờ quản trị viên khai danh sách thôn trên máy chủ',
+      'Địa bàn chưa có danh sách TDP — nhờ quản trị viên khai danh sách TDP trên máy chủ',
+      'Địa bàn chưa có danh sách thôn / TDP — nhờ quản trị viên khai danh sách thôn / TDP trên máy chủ']
+    expect(cau.map(nhanThieuDon)).toEqual(cau)
+    expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
+    datNgonNgu('en')
+    expect(cau.map(nhanThieuDon)).toEqual([
+      'The locality has no commune code yet — ask an administrator to set the locality commune code on the server',
+      'No map sheet / parcel number yet',
+      'No map sheet / parcel number yet in the first row of the parcel table',
+      'Code 1234567 is not valid — the map sheet and parcel number must be digits only (at most 5, optionally followed by one letter), for example sheet 23 parcel 67',
+      'The locality has no village list yet — ask an administrator to set the village list on the server',
+      'The locality has no residential group list yet — ask an administrator to set the residential group list on the server',
+      'The locality has no village / residential group list yet — ask an administrator to set the village / residential group list on the server'])
+    expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
   })
 
   it('cảnh báo đọc phiếu kê thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 95)', () => {
