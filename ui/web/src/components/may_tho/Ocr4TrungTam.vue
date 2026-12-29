@@ -151,7 +151,7 @@ const phienXem = computed(() => (cheDo.value === 'tao_lai' ? phienTaoLai.value ?
 const viecPhien = computed(() => (phienXem.value ? dsViec.value.find(v => v.tham_so?.ma_phien === phienXem.value) ?? null : null))
 const dangChay = computed(() => !!viecPhien.value && dangMo(viecPhien.value))
 const soO = (nhan: string) => tt.value?.o_so?.find(o => o.nhan === nhan)?.gia_tri ?? 0
-// màu / biểu tượng / chữ như tien_trinh.TRANG_THAI_BUOC của trang trên máy
+// màu / biểu tượng / chữ như tien_trinh.STAGE_STATUS_STYLES của trang trên máy
 const TRANG_THAI = computed(() => ({
   chay: { mau: 'orange', bieu_tuong: 'timelapse', chu: chu('ocr4.tt_chay') },
   xong: { mau: 'green', bieu_tuong: 'check_circle', chu: chu('ocr4.tt_xong') },

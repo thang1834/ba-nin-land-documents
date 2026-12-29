@@ -224,13 +224,13 @@ def _nhan_ui():
     # giao diện mới (ui/web/src, Vue — docs/chuyen-giao-dien/quy-uoc.md): chữ giữa thẻ, thuộc tính chữ, chuỗi ngắn trong script
     from quet_nhan_vue import nhan_vue
     nhan |= {_chuan_nhan(s) for s in nhan_vue(ROOT)}
-    # nhãn dựng lúc chạy từ bảng: thanh bước f'{biểu tượng} {số} · {TEN_BUOC}' (chay_buoc.py), ô form Rà soát f'{chữ cột} · {tên}'
+    # nhãn dựng lúc chạy từ bảng: thanh bước f'{biểu tượng} {số} · {STAGE_LABELS}' (chay_buoc.py), ô form Rà soát f'{chữ cột} · {tên}'
     # (3_ra_soat_ocr.py, review.DATA_COLUMNS)
     sys.path.insert(0, str(ROOT / 'ui'))
     sys.path.insert(0, str(ROOT / 'scripts'))
     from core import tien_trinh
     from ocr import review
-    nhan |= {f'{s} · {ten}' for s, ten in tien_trinh.TEN_BUOC.items()}
+    nhan |= {f'{s} · {ten}' for s, ten in tien_trinh.STAGE_LABELS.items()}
     nhan |= {review.data_header(c, ten) for c, ten in review.DATA_COLUMNS}
     return {s for s in nhan if s}
 
