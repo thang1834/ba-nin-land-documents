@@ -210,7 +210,7 @@ Một việc một nhãn; Vitest `ui/web/tests/nhan-nut.test.ts` quét `src/` v�
 | Lỗi Drive | 502 | `loi_kho` |
 | Không khởi chạy được việc (máy không tạo được tiến trình) | 503 | `khong_khoi_chay` |
 | Kho ≥ 95 % | 507 | `kho_gan_day` |
-| Lỗi chưa lường | 500 | `loi_chuong_trinh` (câu chung `thong_bao.LOI_CHUNG` + "— mã lỗi ABC123", thân thêm `ma_loi`; khối traceback cùng mã ghi `data/_he_thong/log_giao_dien/loi_giao_dien.log` và ra cửa sổ đen / `khay.log`) |
+| Lỗi chưa lường | 500 | `loi_chuong_trinh` (câu chung `thong_bao.GENERIC_ERROR_MESSAGE` + "— mã lỗi ABC123", thân thêm `ma_loi`; khối traceback cùng mã ghi `data/_he_thong/log_giao_dien/loi_giao_dien.log` và ra cửa sổ đen / `khay.log`) |
 | Đã nhận việc chạy nền | 202 | — (thân = trạng thái việc) |
 
 Phía trình duyệt có thêm hai mã không do máy chủ trả: `dang_gui` (bấm đúp, lần hai bị bỏ), `mat_ket_noi`.
@@ -218,7 +218,7 @@ Phía trình duyệt có thêm hai mã không do máy chủ trả: `dang_gui` (b
 5. **Header:** mọi yêu cầu của SPA mang `X-GTDD: 1`, `X-GTDD-Dia-Ban` (mã ASCII, rỗng khi chưa có), `X-GTDD-TDP` (`encodeURIComponent`, rỗng = cả xã). Máy chủ so cả ở GET nếu có header (không trả dữ liệu địa bàn B dưới tiêu đề A); bắt buộc ở lệnh ghi. Không dùng `?dia_ban=` cho lệnh ghi. Phản hồi `/api/*` mang `X-GTDD-Ma-Ban`.
 6. **Phiên bản:** dữ liệu = trường `phien_ban` (chuỗi mờ, so bằng tuyệt đối; máy: `mtime_ns:cỡ`, kho: phiên bản Drive). Bản giao diện = `ma_ban` (băm `index.html` của bản dựng).
 7. **Thăm dò HTTP**, không WebSocket: `/api/viec/trang-thai` 1 s khi chạy, 3 s khi rảnh, 6 s khi tab ẩn — một bộ hỏi cho cả SPA (`src/api/viec.ts`), so `dau_vet`. Log tăng dần theo số thứ tự dòng (`/api/viec/log?sau=K`, `mat=true` khi phần giữa đã trôi khỏi bộ đệm 5000 dòng).
-8. **Trạng thái việc** không có `argv`, đường dẫn log, mã thoát, pid; có `nhan`, `loai`, `du_lieu` (địa bàn, phiên, đơn vị, bộ… do tuyến khai lúc chạy), `ket_qua` (`xong` / `loi` / `dung`), `dong_loi` (≤ 3 dòng ✗ đã qua `thong_bao.dong_log`), `tien_do` (i/N, ETA, pha kho), `so_viec_xong`. "Xong" chỉ khi luồng đọc log của runner đã kết thúc.
+8. **Trạng thái việc** không có `argv`, đường dẫn log, mã thoát, pid; có `nhan`, `loai`, `du_lieu` (địa bàn, phiên, đơn vị, bộ… do tuyến khai lúc chạy), `ket_qua` (`xong` / `loi` / `dung`), `dong_loi` (≤ 3 dòng ✗ đã qua `thong_bao.message_from_log_line`), `tien_do` (i/N, ETA, pha kho), `so_viec_xong`. "Xong" chỉ khi luồng đọc log của runner đã kết thúc.
 
 ---
 
@@ -249,7 +249,7 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 - [ ] Phản hồi không chứa traceback, đường dẫn `.py`, tên lớp lỗi, lệnh, argv, pid, mã thoát, khóa / token.
 - [ ] Dữ liệu người dùng không qua `v-html`; markdown chỉ qua `MarkdownNhe` (đã thoát HTML).
 - [ ] Biểu tượng mới có trong `src/bieu-tuong.ts`; `npm run build` không tải gì từ mạng; khi chạy, tab Network không gọi `api.iconify.design` (chuỗi đó còn trong `dist/` là mặc định của thư viện — `src/main.ts` đã đổi nguồn, xem mục 12).
-- [ ] Thông báo dùng câu của đặc tả (nguyên văn), qua `thong_bao.cau_loi` khi từ lỗi.
+- [ ] Thông báo dùng câu của đặc tả (nguyên văn), qua `thong_bao.message_from_error` khi từ lỗi.
 
 **Kiểm**
 - [ ] `python -X utf8 -m pytest tests/ -q`, `cd ui/web && npm ci && npm run check` xanh; README số test đã sửa.
@@ -271,7 +271,7 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 | **SafeMarkdown** = `SafeMarkdown.vue` + `safe-markdown.ts` (C5) | markdown-it 15.0.3: GFM (bảng bọc khung cuộn ngang, khối mã, danh sách), `html: false` (chữ `<…>` hiện nguyên), URL trần thành liên kết (tab mới), không ảnh, liên kết `[chữ](url_cũ)` chuyển trang bằng router. Chỉ cho nội dung của ứng dụng; dữ liệu người dùng vẫn `{{ }}` |
 | **PrintFrame** = `PrintFrame.vue` (C5) | Khung `srcdoc` nguyên HTML máy chủ dựng (không ghép chuỗi), `sandbox="allow-scripts allow-same-origin allow-modals"`, tự đo chiều cao; `inKhung()` chờ khung nạp xong đúng HTML hiện tại rồi `print()`. Tải file từ thân POST: `api.taiFilePost(url, than, tên)` (`src/api/client.ts`) |
 | **Ô chọn gõ-lọc** = `OChon.vue` + `chu.ts` (`khongDau`) (C5) | Mục trống "—" đầu, gõ không dấu để lọc, mục khớp đầu tô sẵn, Enter chọn (không tạo giá trị mới), ↑ ↓, Esc, một điểm dừng Tab; prop `khac` thêm mục "Khác — gõ tay…". Rà soát OCR có thể dùng lại |
-| **LocalTaskService** = `ui/api/viec_noi_bo.py`, `dv.noi_bo` (C5) | `dv.noi_bo.chay(loai, nhan, khoa, ham, du_lieu)` chạy `ham(tv)` ở luồng riêng; cùng `khoa` đang chạy → 423 `dang_khoa`; `tv.cap_nhat(i, n, cau, **ket_qua)`, `tv.kiem_dung()` ném `Dung` (không phải OSError), `tv.cho(giay)`; `dung(id)`, `can_ranh(khoa)`, `lay(khoa)` → `to_dict()`. Máy chủ tắt thì `dung_het()`. Lỗi thành câu `thong_bao.cau_loi` |
+| **LocalTaskService** = `ui/api/viec_noi_bo.py`, `dv.noi_bo` (C5) | `dv.noi_bo.chay(loai, nhan, khoa, ham, du_lieu)` chạy `ham(tv)` ở luồng riêng; cùng `khoa` đang chạy → 423 `dang_khoa`; `tv.cap_nhat(i, n, cau, **ket_qua)`, `tv.kiem_dung()` ném `Dung` (không phải OSError), `tv.cho(giay)`; `dung(id)`, `can_ranh(khoa)`, `lay(khoa)` → `to_dict()`. Máy chủ tắt thì `dung_het()`. Lỗi thành câu `thong_bao.message_from_error` |
 | `EditableGrid` (`src/components/chung/EditableGrid.vue` — C3): UTable cuộn ảo, sửa theo khóa dòng (`khoa-dong`), cột `sua` / `luaChon` (ô chọn cho để trống) / `anSan` / `ghim` / `rieng` (ô do trang vẽ qua slot `#o-<khóa cột>`), menu ẩn / hiện cột nhớ ở `nho-cot`; phát `sua(khoa, cot, moi, dong)` | Đệm do trang giữ bằng `dem-sua.ts` (`datO`, `giaTriO`, `daSua`, `dongPhu`, `thanGui`): gốc là giá trị lúc LẦN ĐẦU sửa ô, sửa về gốc thì rời đệm; gửi máy chủ `{khóa: {cột: {goc, moi}}}` và máy chủ so `goc` trong khóa ghi |
 | Máy chủ `ui/api/nho_dem.py` (C3): `lay`, `dat(…, bo_tien_to, giu)`, `bo`, `lay_hoac_tao` — truy cập `DichVu.nho` có khóa của app | Handler `def` chạy song song trong nhóm luồng: không duyệt / đọc lại `dv.nho` trần; việc nặng làm ngoài khóa, trả biến cục bộ |
 | `Paginator` (C3): Trang đầu / trước / ô `Trang p / n` / sau / cuối (chỉ khi hơn một trang) + câu số dòng do máy chủ dựng | Phân trang ở máy chủ (trang vượt → trang cuối) |

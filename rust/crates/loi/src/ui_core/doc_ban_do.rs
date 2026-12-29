@@ -1,5 +1,5 @@
 //! Log của lần đọc .dgn (ui/core/ban_do.py: tiến độ, câu đang làm, kết quả, log gọn) và câu lỗi cho người dùng
-//! (ui/core/thong_bao.cau_chuoi, không kèm phần ghi chi tiết ra stderr).
+//! (ui/core/thong_bao.message_from_text, không kèm phần ghi chi tiết ra stderr).
 
 use crate::gia::{Tu, V};
 use crate::loi::Kq;
@@ -65,7 +65,7 @@ fn bo_ngoac_ky_thuat(s: &str) -> Kq<String> {
     Ok(s.into_iter().collect())
 }
 
-/// `thong_bao.cau_chuoi`
+/// `thong_bao.message_from_text`
 pub fn cau_chuoi(s: &str) -> Kq<String> {
     let goc = cat(s);
     if goc.is_empty() {
