@@ -40,6 +40,7 @@ import { nhanCauChiaSe } from '../src/components/chung/nhan-chia-se'
 import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
+import { nhanLyDoTruyVanCham } from '../src/components/quan_tri_trung_tam/nhan-so-do'
 import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanGiaTriONhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
 import { nhanGiaTriO, nhanThongBaoKhoiPhuc, tenO } from '../src/components/lich_su/lich-su'
 import { cauViecXong } from '../src/api/bao-viec'
@@ -1527,6 +1528,76 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
     // câu 422 lạ vẫn câu chung theo mã + trường như cũ
     expect(cauLoiMayChu('du_lieu_sai', 422, 'Câu 422 mới', { truong: ['ten'] }))
       .toBe('Submitted data is missing or has the wrong type: ten')
+  })
+
+  it('đuôi máy chủ đợt 146: dong_bo_sheet + lý do kéo TDP + lỗi ZIP hồ sơ quét + chẩn đoán so-do (#1046)', () => {
+    const loiDb = ['Máy chủ chưa có khóa service account Drive — chưa đẩy được.',
+      'Google từ chối khóa service account Drive — kiểm tra khóa trên máy chủ.',
+      'Service account không có quyền với file sheet này — chia sẻ file quyền Editor cho service account rồi thử lại.',
+      'Drive trả lỗi 503 — chưa ghi gì, thử lại sau.',
+      'TDP Mỏ Thổ chưa có file sheet trên Drive — chưa đẩy được.',
+      'TDP Mỏ Thổ chưa có file sheet trên Drive — chưa đồng bộ được.',
+      'Service account chưa có quyền sửa file TDP_Mo_Tho.xlsx — chia sẻ quyền Editor rồi thử lại.',
+      'File tải về không khớp md5 Drive báo — dừng, thử lại.',
+      'Đang có lượt đẩy sheet Mỏ Thổ chạy — đợi xong rồi thử lại.',
+      'Sheet hoặc dữ liệu đã đổi từ lúc xem diff — bấm Đẩy lên Drive để xem diff mới rồi xác nhận lại.',
+      'Đã upload nhưng tải lại kiểm chứng lệch 1234 ô — chưa lưu mốc, kiểm tra file trên Drive ngay.']
+    const loiZip = ['File ZIP hỏng, không mở được.', 'File rỗng.', 'Loại phải là gcn hoặc ddk.',
+      'ZIP bị từ chối: Quá nhiều mục trong ZIP (12345 > 10000); Tổng dung lượng giải nén quá lớn (5368709120 byte); '
+      + 'Tỷ lệ nén bất thường (250x), nghi zip bomb; Đường dẫn tuyệt đối: /etc/passwd; Path traversal: ../x.pdf; '
+      + 'Symlink không được phép: lien-ket.pdf; Trùng tên (không phân biệt hoa thường trên Windows): A.pdf ~ a.pdf',
+      'Trong ZIP không có file PDF / ảnh nào dùng được (không phải PDF / ảnh).',
+      'Trong ZIP không có file PDF / ảnh nào dùng được.']
+    const lyDoKeo = ['Thửa 275_70 có 2 dòng nguồn trên sheet — không kéo.',
+      'Ô sheet là công thức — không kéo.',
+      "Giá trị trên sheet 'đã xong' ngoài danh mục cột Trạng thái — không kéo.",
+      'Cả sheet và CSDL cùng đổi khác nhau — DB thắng, giữ giá trị trên web.',
+      'Thửa không thuộc TDP Mỏ Thổ trong danh sách phân loại — không kéo về.']
+    const lyDoSoDo = ['Chưa cài pg_stat_statements trong CSDL này — chạy CREATE EXTENSION pg_stat_statements bằng tài khoản postgres (docs/quan-tri-may-chu.md mục 4).',
+      'pg_stat_statements chưa nạp — thêm vào shared_preload_libraries của PostgreSQL rồi khởi động lại PostgreSQL (docs/quan-tri-may-chu.md mục 4).',
+      'Không đọc được pg_stat_statements: 42501.', 'Không đọc được pg_stat_statements: lỗi lạ.']
+    datNgonNgu('vi')
+    // tiếng Việt giữ nguyên câu gốc máy chủ từng chữ (cauLoiMayChu vi trả loiGoc; helper khớp khóa vi nguyên văn)
+    expect(loiDb.map(c => cauLoiMayChu('dong_bo_sheet', 502, c))).toEqual(loiDb)
+    expect(loiZip.map(c => cauLoiMayChu('du_lieu_sai', 422, c, { truong: ['zip'] }))).toEqual(loiZip)
+    expect(lyDoKeo.map(nhanLyDoDiff)).toEqual(lyDoKeo)
+    expect(lyDoSoDo.map(nhanLyDoTruyVanCham)).toEqual(lyDoSoDo)
+    datNgonNgu('en')
+    expect(KHOA_THEO_MA_LOI.dong_bo_sheet).toBe('loi.dong_bo_sheet')
+    expect(loiDb.map(c => cauLoiMayChu('dong_bo_sheet', 502, c))).toEqual([
+      'The server has no Drive service account key yet — cannot push yet.',
+      'Google rejected the Drive service account key — check the key on the server.',
+      'The service account has no access to this sheet file — share the file with Editor access for the service account, then try again.',
+      'Drive returned error 503 — nothing was written, try again later.',
+      'TDP Mỏ Thổ has no sheet file on Drive yet — cannot push yet.',
+      'TDP Mỏ Thổ has no sheet file on Drive yet — cannot sync yet.',
+      'The service account cannot edit file TDP_Mo_Tho.xlsx yet — share Editor access, then try again.',
+      'The downloaded file does not match the md5 Drive reported — stopped, try again.',
+      'A push of sheet Mỏ Thổ is already running — wait for it to finish, then try again.',
+      'The sheet or data changed since the diff was viewed — press Push to Drive to see the new diff, then confirm again.',
+      'Uploaded, but the verification download differs in 1,234 cells — the mark was not saved, check the file on Drive now.'])
+    // câu dong_bo_sheet lạ → câu chung theo mã, không còn suy theo HTTP status
+    expect(cauLoiMayChu('dong_bo_sheet', 403, 'Câu đồng bộ mới')).toBe('TDP sheet sync failed — try again later.')
+    expect(loiZip.map(c => cauLoiMayChu('du_lieu_sai', 422, c, { truong: ['zip'] }))).toEqual([
+      'The ZIP file is damaged and cannot be opened.', 'The file is empty.', 'Type must be gcn or ddk.',
+      'ZIP rejected: Too many entries in the ZIP (12,345 > 10,000); Total extracted size too large (5,368,709,120 bytes); '
+      + 'Abnormal compression ratio (250x), suspected zip bomb; Absolute path: /etc/passwd; Path traversal: ../x.pdf; '
+      + 'Symlinks are not allowed: lien-ket.pdf; Duplicate name (case-insensitive on Windows): A.pdf ~ a.pdf',
+      'The ZIP contains no usable PDF / image file (not a PDF / image).',
+      'The ZIP contains no usable PDF / image file.'])
+    expect(lyDoKeo.map(nhanLyDoDiff)).toEqual([
+      'Parcel 275_70 has 2 source rows on the sheet — not pulling.',
+      'The sheet cell is a formula — not pulling.',
+      "Sheet value 'đã xong' is outside the Status column list — not pulling.",
+      'Both the sheet and the database changed differently — DB wins, keeping the web value.',
+      'The parcel does not belong to TDP Mỏ Thổ in the classification list — not pulling it back.'])
+    expect(nhanLyDoDiff('lý do kéo mới')).toBe('lý do kéo mới')
+    expect(lyDoSoDo.map(nhanLyDoTruyVanCham)).toEqual([
+      'pg_stat_statements is not installed in this database yet — run CREATE EXTENSION pg_stat_statements as the postgres account (docs/quan-tri-may-chu.md section 4).',
+      'pg_stat_statements is not loaded yet — add it to PostgreSQL shared_preload_libraries, then restart PostgreSQL (docs/quan-tri-may-chu.md section 4).',
+      'Could not read pg_stat_statements: 42501.', 'Could not read pg_stat_statements: unknown error.'])
+    expect(nhanLyDoTruyVanCham('lý do chẩn đoán mới')).toBe('lý do chẩn đoán mới')
+    expect(nhanLyDoTruyVanCham(null)).toBe('')
   })
 
   it('dòng lỗi ✗ Bước 1/Bước 2 trong khung kết quả theo ngôn ngữ (#1046 đợt 139)', () => {
