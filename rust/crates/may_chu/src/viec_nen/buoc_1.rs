@@ -122,7 +122,7 @@ fn tom_tat_nhat_ky(log: &str) -> (Vec<String>, Vec<String>) {
     (dong_thong_ke, dong_loi(log))
 }
 
-/// thong_bao.dong_log + tien_trinh.tom_tat_log phần lỗi (như tho::phu::dong_loi của máy thợ).
+/// thong_bao.message_from_log_line + tien_trinh.tom_tat_log phần lỗi (như tho::phu::dong_loi của máy thợ).
 fn dong_loi(log: &str) -> Vec<String> {
     fn la_loi_py(s: &str) -> bool {
         // RE_LOI_PY: ^[A-Za-z_][\w.]*(Error|Exception|Exit)\b

@@ -118,7 +118,7 @@ def go_ho_so(code, locality, note, extra_sessions=(), schedule_tracker=True):
             if isinstance(old_summary, dict):
                 entries = step4._tu_dict(manifest['files'])
                 now = datetime.now()
-                kept = {key: old_summary[key] for key in ('don_vi', 'loai', 'ma_xa') if k in old_summary}
+                kept = {key: old_summary[key] for key in ('don_vi', 'loai', 'ma_xa') if key in old_summary}
                 summary = step4.gop_tong_ket(old_summary, session, entries, ingest.group_by_ho_so(entries), [], {'ho_so': 0, **{key: 0 for key in step4.TRANG_KEYS}},
                                      old_summary.get('moi_truong') or {}, now, now, {}, set(), run, kept, hs_lam_lai=[profile] if profile else ())
                 step4.ghi_json(batch['TONG_KET'], summary)

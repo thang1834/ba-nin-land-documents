@@ -110,7 +110,7 @@ def _read_form(session, user, id_, files):
     except LoiApi:                                      # 503 qua_tai: đủ tiến trình con giải mã PDF đang chạy
         raise
     except Exception as error:  # noqa: BLE001 — lỗi lạ khi đọc: câu tiếng Việt, không 500
-        raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được phiếu: {ND.loi()[2].cau_loi(error)}') from None
+        raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được phiếu: {ND.loi()[2].message_from_error(error)}') from None
     finally:
         _READ_SEMAPHORE.release()
     NK.ghi(session, user, 'doc', 'phieu_ke_thua', sau={'so_trang': result.get('so_trang'), 'so_dong': len(result.get('dong') or [])}, dia_ban_id=id_)
