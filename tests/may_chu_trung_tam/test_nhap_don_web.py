@@ -672,14 +672,14 @@ def test_tach_gt_trang_khong_phai_the_thi_cat_nhu_anh_chup(may_khach, nv, dia_ba
     assert ND.CAU_GT_TACH.format(ma=MA_DT) in mo['canh_bao']
 
 
-def test_the_tu_gt_pdf_lay_anh_nhung_va_ti_le_the():
+def test_card_images_from_gt_pdf_lay_anh_nhung_va_ti_le_the():
     F = ND.loi()[1]
     from PIL import Image
-    ra = F.the_tu_gt_pdf(_gt_anh((1012, 638), (1012, 638), (1012, 638)))
+    ra = F.card_images_from_gt_pdf(_gt_anh((1012, 638), (1012, 638), (1012, 638)))
     assert [(Image.open(io.BytesIO(b)).size, la) for b, la in ra] == [((1012, 638), True)] * 2      # chỉ hai trang đầu
-    assert [la for _, la in F.the_tu_gt_pdf(_gt_anh((638, 1012)))] == [False]                      # thẻ dựng đứng: cắt lại
+    assert [la for _, la in F.card_images_from_gt_pdf(_gt_anh((638, 1012)))] == [False]                      # thẻ dựng đứng: cắt lại
     with pytest.raises(Exception):
-        F.the_tu_gt_pdf(b'%PDF-1.4 hong')
+        F.card_images_from_gt_pdf(b'%PDF-1.4 hong')
 
 
 def test_don_dien_thoai_chua_sua_tren_web_dien_thoai_gui_lai_van_cap_nhat(may_khach, nv, dia_ban, kho):

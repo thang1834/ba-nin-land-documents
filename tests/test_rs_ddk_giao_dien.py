@@ -49,9 +49,9 @@ def test_hang_form_va_nhan_anh_dong_don(dia_ban_tam):
     assert [c for cot, _ in ra_soat.hang_form() for c in cot][:3] == ['C', 'D', 'E']           # dòng GCN giữ bố cục cũ
     td = _phien_ddk(dia_ban_tam)
     r = {'C': MA, '_ma_ho_so': MA, '_file_gcn': f'{MA} - GCN.pdf', '_file_gt': f'{MA} - GT.pdf'}
-    trang = image_viewer.danh_sach_trang(td['DOT'], r)
+    trang = image_viewer.row_pages(td['DOT'], r)
     assert [t['label'] for t in trang] == ['Đơn ĐKĐĐ 1/1', 'CCCD 1/2', 'CCCD 2/2']
-    assert image_viewer.nhan_loai({'C': 'DH 1', '_ma_ho_so': 'HS1'}, 'gcn') == 'GCN'
+    assert image_viewer.kind_label({'C': 'DH 1', '_ma_ho_so': 'HS1'}, 'gcn') == 'GCN'
     config.luu_ma_xa('01234')
     assert ra_soat.c_dong_don({'T': '5', 'U': '12'}, {}) == 'CHUACOGIAY_01234_5_12' and ra_soat.c_dong_don({'T': ''}, {'U': '12'}) == ''
     assert ra_soat.c_dong_don({'V': '105'}, {'T': '5', 'U': '12', 'W': '7'}) == 'CHUACOGIAY_01234_105_7'      # V/W thắng T/U (19/11/2026)
