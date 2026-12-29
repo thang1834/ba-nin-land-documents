@@ -16,7 +16,7 @@ import { apNguCanh, qt } from './nguon'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import { capXaChung, chuThon, chuTinh, chuXa } from '../chung/cap-don-vi'
-import { nhomTinh, tenXa, type DiaBan, type Tinh, type TinhTq } from './quan-tri'
+import { cauLoiQuanTriDiaBan, nhomTinh, tenXa, type DiaBan, type Tinh, type TinhTq } from './quan-tri'
 
 const CAP = computed(() => [{ label: chu('cap.tinh'), value: 'Tỉnh' }, { label: chu('cap.thanh_pho'), value: 'Thành phố' }])
 
@@ -39,22 +39,23 @@ const COT = computed<Cot<Tinh>[]>(() => [
 const moThem = ref(false)
 const tenMoi = ref('')
 const capMoi = ref('Tỉnh')
-const loiThem = ref('')
+const loiThemApi = ref<LoiApi | null>(null)   // giữ lỗi gốc: câu hiện theo ngôn ngữ đang chọn (#1046 đợt 136)
+const loiThem = computed(() => (loiThemApi.value ? cauLoiQuanTriDiaBan(loiThemApi.value) : ''))
 function moHopThem() {
   tenMoi.value = ''
   capMoi.value = 'Tỉnh'
-  loiThem.value = ''
+  loiThemApi.value = null
   moThem.value = true
 }
 const them = useHanhDong(async () => {
-  loiThem.value = ''
+  loiThemApi.value = null
   try {
     const r = await qt.post<{ ma: string; ten: string; cap: string }>('/tinh', { ten: tenMoi.value, cap: capMoi.value })
     moThem.value = false
     thongBao(chu('qtti.da_them', { cap: chuTinh(r.cap).toLowerCase(), ten: r.ten }), 'success')
     emit('doi')
   } catch (e) {
-    if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') { loiThem.value = e.loi; return }
+    if (e instanceof LoiApi && e.ma !== 'ngu_canh_doi') { loiThemApi.value = e; return }
     throw e
   }
 }, { imLang: true })
