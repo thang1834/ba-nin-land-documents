@@ -235,7 +235,7 @@ def _loc_ban_giao(g, so, dau, pham_vi, bo, sua):
     giu, g['ban_giao'] = [], []
     for r in g['rows']:
         ma = r['_ma_ho_so']
-        d = so.get(ban_giao.khoa(ma))
+        d = so.get(ban_giao.record_key(ma))
         doi = d is not None and bool(d.get('dau')) and dau.get(ma) != d['dau']
         if doi:
             sua.setdefault(ma, d)
@@ -806,8 +806,8 @@ def main():
     so_bg, so_bg_dong = {}, []
     if not args.chi_cap_nhat_so:
         try:
-            so_bg_dong = ban_giao.doc(ban_giao.duong_dan())
-            so_bg = ban_giao.theo_ma(so_bg_dong)
+            so_bg_dong = ban_giao.read_entries(ban_giao.ledger_path())
+            so_bg = ban_giao.latest_by_record(so_bg_dong)
         except ValueError as e:
             if pham_vi != 'tat-ca':
                 raise SystemExit(f'✗ {e} — hoặc chạy với --ke-ca-da-ban-giao (xuất cả hồ sơ đã bàn giao)') from None
@@ -820,7 +820,7 @@ def main():
         g = _ghep_don_vi(ma, manifest, lambda: _ghep_phien(ma, td['DOT'], args.ra_soat, f'[{thon}] ' if gom else ''))
         if dl is not None:
             g['rows'] = _loc_da_lam(g, dl, da_lam_bo, da_lam_tt)
-        dau = ban_giao.dau_ho_so(g['reviewed'])
+        dau = ban_giao.content_fingerprints(g['reviewed'])
         dau_hs.update(dau)
         if so_bg or pham_vi == 'sua-sau-ban-giao':
             g['rows'] = _loc_ban_giao(g, so_bg, dau, pham_vi, bg_bo, bg_sua)

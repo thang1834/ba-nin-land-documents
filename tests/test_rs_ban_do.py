@@ -30,7 +30,7 @@ class TestC4bBanDo:
         docs/giao-dien.md gọi đúng tên mục. 13/11/2026: tải / đọc .dgn là mục Bộ bản đồ của trang Quản trị (trước là tab Quản lý bản đồ
         của trang Bản đồ) — HUONG_DAN tả ở dòng Quản trị của bảng mục 2b, giao-dien.md ở mục 2.7."""
         dong = next(ln for ln in HD.split('\n') if ln.startswith('| **Quản trị** |'))
-        tl = next(a for _, q, a in huong_dan.HOI_DAP if q == 'Đọc file .dgn bản đồ thế nào?')
+        tl = next(a for _, q, a in huong_dan.FAQ if q == 'Đọc file .dgn bản đồ thế nào?')
         for ten, s in (('HUONG_DAN 2b', dong), ('Hỏi đáp', tl)):
             sai = [c for c in ('nút **Đọc**', 'bấm **Đọc**', 'gõ vào ô **Số tờ** và **Đọc lại**', 'gõ ô **Số tờ** rồi **Đọc lại**') if c in s]
             assert not sai, (ten, sai)
@@ -42,7 +42,7 @@ class TestC4bBanDo:
 
 # ======================================================================== từ test_rs_c1b_ban_do_xoa.py
 def _tra_loi(cau):
-    return next(a for _, q, a in huong_dan.HOI_DAP if q == cau)
+    return next(a for _, q, a in huong_dan.FAQ if q == cau)
 
 
 class TestC1bBanDoXoa:
@@ -133,7 +133,7 @@ class TestC4Rv:
         from ban_do import doc_dgn
         import inspect
         hd = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
-        app = huong_dan.noi_dung('t/p')
+        app = huong_dan.guide_markdown('t/p')
         gd = (ROOT / 'docs' / 'giao-dien.md').read_text(encoding='utf-8')
         bt = (ROOT / 'docs' / 'bao-tri.md').read_text(encoding='utf-8')
         # 29/11/2026 (UX-2): nhãn **Hủy** dùng chung cho nút bỏ ở trang khác (vd Tên tổ dân phố ở Bước 1) — hướng dẫn chỉ cấm câu về
