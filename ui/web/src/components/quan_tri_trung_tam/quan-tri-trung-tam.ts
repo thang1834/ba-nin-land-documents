@@ -8,7 +8,7 @@ import { reactive, ref } from 'vue'
 import { LoiApi } from '../../api/client'
 import { trungTam } from '../../api/trung-tam'
 import { chu, type KhoaChu } from '../../ngon-ngu'
-import { nhanInLai, nhanTrangThaiDon } from '../chung/ban-do/nhan-trang-thai'
+import { nhanInLai, nhanTrangThaiDon } from '../chung/nhan-trang-thai'
 
 export type VaiNguoi = 'admin' | 'nhan_vien'
 export type VaiDiaBan = 'sua' | 'xem'
