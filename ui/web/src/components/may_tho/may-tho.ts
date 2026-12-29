@@ -28,6 +28,11 @@ export interface MayThoDoiTen { id: number; ten: string; dung_cuoi_luc: string; 
 export const NHAN_LOAI: Record<string, KhoaChu> = {
   ocr: 'vmt.loai_ocr', buoc_1: 'vmt.loai_buoc_1', buoc_2: 'vmt.loai_buoc_2', doc_ban_do: 'vmt.loai_doc_ban_do',
   doi_ten_doc: 'vmt.loai_doi_ten_doc', doi_ten_doi: 'vmt.loai_doi_ten_doi', day_len: 'vmt.loai_day_len',
+  // Việc nền máy chủ tự xếp (BO_QUA ở api/hang-viec.ts ẩn khỏi thanh bên) + Bước 5: vẫn có nhãn để moTa không hiện mã thô
+  // khi việc lọt vào bảng/thông báo khác (i18n đợt 123, #1046).
+  bao_cao: 'vmt.loai_bao_cao', cap_nhat_so: 'vmt.loai_cap_nhat_so', doc_bia: 'vmt.loai_doc_bia', do_gt: 'vmt.loai_do_gt',
+  sheet_bcn: 'vmt.loai_sheet_bcn', xoa_anh: 'vmt.loai_xoa_anh', anh_trang: 'vmt.loai_anh_trang',
+  anh_ra_soat: 'vmt.loai_anh_ra_soat', doc_phieu: 'vmt.loai_doc_phieu', anh_don: 'vmt.loai_anh_don',
 }
 export const NHAN_KIEU_BUOC_1: Record<string, KhoaChu> = {
   phan_loai: 'vmt.kieu_phan_loai', tach_thon: 'vmt.kieu_tach_thon', tach_thon_cu: 'vmt.kieu_tach_thon_cu',
