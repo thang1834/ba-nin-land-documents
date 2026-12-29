@@ -13,7 +13,7 @@ import { LoiApi } from '../../api/client'
 import { chu as chuNN } from '../../ngon-ngu'
 import { DONG_GHI_CHU } from '../../gioi-han'
 import { CACH_TU_DONG_BO_DRIVE_MS } from '../../thoi-gian'
-import { nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
+import { nhanCanhBaoThua, nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from './nhan-the-thua'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
@@ -77,7 +77,7 @@ const banVe = computed(() => {
   const gop = dtGop([p.dien_tich, p.dien_tich_tinh], ...(d ? [[d.dien_tich, d.dien_tich_tinh] as [unknown, unknown]] : []))
   const dtChinh: [string, unknown][] = gop ? [[chuNN('tt.dien_tich'), m2(p.dien_tich)]] : [[chuNN('tt.dien_tich_nhan'), m2(p.dien_tich)], [chuNN('tt.dien_tich_tinh'), m2(p.dien_tich_tinh)]]
   const dongChinh: [string, unknown][] = [[chuNN('tt.so_thua'), p.so_thua], [chuNN('tt.chu_ban_do'), p.chu_ban_do], [chuNN('tt.loai_dat'), p.loai_dat], ...dtChinh,
-    [chuNN('tt.so_khac'), p.so_khac], [chuNN('tt.canh_bao'), p.canh_bao], [chuNN('tt.xu_dong'), props.xuDong || '']]
+    [chuNN('tt.so_khac'), p.so_khac], [chuNN('tt.canh_bao'), nhanCanhBaoThua(p.canh_bao)], [chuNN('tt.xu_dong'), props.xuDong || '']]
   // 'Xứ đồng' ở cuối để bảng hai bộ vẫn ghép đúng vị trí: dòng này chỉ có ở cột bộ chính (bộ so sánh không tính xứ đồng), trống thì lọc bỏ
   const luon = (n: string) => n === chuNN('tt.chu_ban_do') || n === chuNN('tt.loai_dat')
   if (!props.coBoPhu || !props.bo.phu) {
@@ -88,7 +88,7 @@ const banVe = computed(() => {
   let ghep: string, soKhac = -1, khongCo = false
   if (d) {
     const dtPhu = gop ? [m2(d.dien_tich)] : [m2(d.dien_tich), m2(d.dien_tich_tinh)]
-    dongPhu = [d.so_thua, d.chu, d.ma_loai_dat, ...dtPhu, d.so_khac, d.canh_bao]
+    dongPhu = [d.so_thua, d.chu, d.ma_loai_dat, ...dtPhu, d.so_khac, nhanCanhBaoThua(d.canh_bao)]
     ghep = d.cach === 'so' ? chuNN('tt.cung_so_thua') : chuNN('tt.ghep_vi_tri', { so: chu(d.so_thua) || chuNN('tt.khong_so'), bo: phu.ten })
     soKhac = (d.khac || []).length
   } else {
@@ -106,7 +106,7 @@ const phuRieng = computed(() => {
   const gop = dtGop([t.dien_tich, t.dien_tich_tinh])
   return [[chuNN('tt.chu_ban_do'), chu(t.chu_ban_do)], [chuNN('tt.loai_dat'), chu(t.loai_dat)],
     ...(gop ? [[chuNN('tt.dien_tich'), m2(t.dien_tich)]] : [[chuNN('tt.dien_tich_nhan'), m2(t.dien_tich)], [chuNN('tt.dien_tich_tinh'), m2(t.dien_tich_tinh)]]),
-    [chuNN('tt.dia_chi'), chu(t.dia_chi)], ...(t.canh_bao ? [[chuNN('tt.canh_bao'), chu(t.canh_bao)]] : [])] as [string, string][]
+    [chuNN('tt.dia_chi'), chu(t.dia_chi)], ...(t.canh_bao ? [[chuNN('tt.canh_bao'), nhanCanhBaoThua(t.canh_bao)]] : [])] as [string, string][]
 })
 const TAB = computed(() => [{ label: chuNN('tt.tab_thong_tin'), value: 'thong_tin', icon: bieuTuong('info') }, { label: chuNN('tt.tab_quy_chu'), value: 'quy_chu', icon: bieuTuong('edit') },
   { label: chuNN('tt.tab_tien_do'), value: 'tien_do', icon: bieuTuong('checklist') }])
