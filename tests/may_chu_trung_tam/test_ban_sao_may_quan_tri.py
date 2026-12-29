@@ -451,7 +451,7 @@ def test_khong_tai_duoc_tep_tra_503_cau_ro_rang():
 
     from trung_tam.kho_tep import CAU_CHUA_TAI_DUOC, KhongCoTep, KhongTaiDuocTep
     from trung_tam.loi import LoiApi, gan_bo_bat_loi
-    from ui.core.thong_bao import cau_loi
+    from ui.core.thong_bao import message_from_error
 
     app = FastAPI()
     gan_bo_bat_loi(app)
@@ -469,7 +469,7 @@ def test_khong_tai_duoc_tep_tra_503_cau_ro_rang():
     assert r.json() == {'loi': CAU_CHUA_TAI_DUOC, 'ma': 'kho_chua_tai_duoc', 'thu_lai_sau': 3}
     r = kh.get('/tep/khong')
     assert r.status_code == 404 and r.json()['ma'] == 'chua_co_tep'
-    assert cau_loi(KhongTaiDuocTep('a' * 64)) == CAU_CHUA_TAI_DUOC == 'Tệp đang ở kho, chưa tải được — thử lại sau.'
+    assert message_from_error(KhongTaiDuocTep('a' * 64)) == CAU_CHUA_TAI_DUOC == 'Tệp đang ở kho, chưa tải được — thử lại sau.'
 
 
 def test_khoi_phuc_tu_thu_muc_ban_sao_ban_ma_hoa(vh, tmp_path, monkeypatch, capsys):

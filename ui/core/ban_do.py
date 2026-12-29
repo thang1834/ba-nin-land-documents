@@ -841,7 +841,7 @@ def read_result(log):
             traceback = True
         elif traceback and RE_LOI_PY.match(text):
             from core import thong_bao
-            errors.append(_read_error('Lỗi chương trình', thong_bao.cau_chuoi(text)))   # bỏ tên lớp lỗi Python (03/11/2026)
+            errors.append(_read_error('Lỗi chương trình', thong_bao.message_from_text(text)))   # bỏ tên lớp lỗi Python (03/11/2026)
         elif stage == 1 and (match := READ_FILE_RE.match(text)):
             current_file, current_sheet = match[3], match[4]
         elif stage == 2 and (match := BUILD_SHEET_RE.match(text)):
