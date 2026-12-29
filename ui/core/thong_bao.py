@@ -106,7 +106,7 @@ def message_from_error(error):
 
 
 def message_from_log_line(line):
-    """Dòng lỗi của log (tien_trinh.tom_tat_log) → câu hiện dưới khung lỗi của trang; dòng 'Traceback …' → None (bỏ)."""
+    """Dòng lỗi của log (tien_trinh.summarize_log) → câu hiện dưới khung lỗi của trang; dòng 'Traceback …' → None (bỏ)."""
     text = (line or '').strip()
     if not text or text.startswith('Traceback'):
         return None

@@ -33,3 +33,62 @@ export function nhanGiaTriSo(cot: string, v: string): string {
   const khoa = KHOA_GT_SO[cot]?.[v]
   return khoa ? chu(khoa) : v
 }
+
+// Câu lỗi máy chủ Sổ theo dõi hiện theo ngôn ngữ (#1046 đợt 140): routers/so_theo_doi.py + tracker_io.validate
+// (qua trung_tam/theo_doi.kiem_thay_doi). English trước đây chỉ còn câu chung theo mã (du_lieu_sai/khong_co…)
+// nên nơi gọi khớp câu gốc tiếng Việt (LoiApi.loiGoc) qua helper này, không khớp thì giữ câu chung theo mã.
+// Tiếng Việt nguyên từng chữ; tên cột/thôn/email/mã hồ sơ giữ nguyên (cột + giá trị chọn dịch qua nhanCotSo/
+// nhanGiaTriSo như bảng), câu lạ hiện nguyên văn.
+const chuThonSo = (v: string): string =>
+  v === 'TDP' ? chu('qtth.chu_tdp') : v === 'thôn / TDP' ? chu('qtth.chu_thon_tdp') : chu('qtth.chu_thon')
+
+const KHOA_LOI_SO: Record<string, KhoaChu> = {
+  'Lọc phải là một trong (tất cả), Đã nộp, Chưa nộp.': 'std.loi_loc',
+  'Không có địa bàn này.': 'std.loi_khong_co_dia_ban',
+  'Địa bàn chưa khai thôn cũ để xem theo đó.': 'std.loi_chua_khai_thon_cu',
+  'Sổ không có sheet đó.': 'std.loi_sheet',
+  'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.': 'std.loi_chua_drive_sheet',
+  'Chưa có sổ theo dõi của địa bàn này.': 'std.loi_chua_co_so',
+  'Địa chỉ Gmail không hợp lệ.': 'std.loi_gmail',
+  'Không có dòng này trong sổ theo dõi.': 'std.loi_khong_co_dong',
+  'Dòng này chưa ghi mã hồ sơ ở cột Hồ sơ GCN/GT hay Đơn ĐKĐĐ.': 'std.loi_dong_chua_ma',
+  'Hồ sơ của dòng này không có file đó — mở lại hộp Xem hồ sơ.': 'std.loi_ho_so_khong_file',
+  'Máy chủ chưa đặt thư mục kho tệp nên chưa xem được hồ sơ — báo quản trị viên.': 'std.loi_chua_kho_xem',
+  'File này của hồ sơ chưa có trên máy chủ.': 'std.loi_tep_chua_co',
+  'Dòng này vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.': 'std.loi_dong_vua_sua',
+}
+
+/** Một lỗi validate của tracker_io (`{mã}: cột "{cột}" không được sửa trên web` / `{mã}: "{cột}" phải là
+ *  một trong ['…', '…']` — danh sách là chữ Python của DROPDOWNS); null khi lạ. */
+function nhanLoiValidateSo(v: string): string | null {
+  let m = v.match(/^(.+?): cột "(.+)" không được sửa trên web$/)
+  if (m) return chu('std.cot_khong_sua', { k: m[1]!, c: nhanCotSo(m[2]!) })
+  m = v.match(/^(.+?): "(.+)" phải là một trong \[(.+)\]$/)
+  if (m) {
+    const cot = m[2]!
+    const ds = m[3]!.split(', ').map(x => x.replace(/^'|'$/g, ''))
+    return chu('std.cot_lua_chon', { k: m[1]!, c: nhanCotSo(cot), ds: ds.map(x => `'${nhanGiaTriSo(cot, x)}'`).join(', ') })
+  }
+  return null
+}
+
+export function nhanLoiSo(v: string | null | undefined): string {
+  if (!v) return ''
+  if (KHOA_LOI_SO[v]) return chu(KHOA_LOI_SO[v])
+  let m = v.match(/^Không có cột "(.+)" để sắp xếp\.$/)
+  if (m) return chu('std.loi_cot_sap', { cot: nhanCotSo(m[1]!) })
+  m = v.match(/^Địa bàn chưa khai tờ bản đồ của (thôn \/ TDP|thôn|TDP) để xem theo đó\.$/)
+  if (m) return chu('std.loi_chua_khai_to', { thon: chuThonSo(m[1]!) })
+  m = v.match(/^Chọn Xem theo (thôn \/ TDP|thôn|TDP) \/ thôn cũ trước khi chọn \1\.$/)
+  if (m) return chu('std.loi_chon_xem_theo', { thon: chuThonSo(m[1]!) })
+  m = v.match(/^Không có "(.+)" trong danh sách (thôn cũ|thôn \/ TDP|thôn|TDP)\.$/)
+  if (m) return chu('std.loi_khong_co_thon', { thon: m[1]!, ds: m[2] === 'thôn cũ' ? chu('std.thon_cu').toLowerCase() : chuThonSo(m[2]!) })
+  m = v.match(/^(\S+) không có trong danh sách chia sẻ\.$/)
+  if (m) return chu('std.loi_email_khong_co', { email: m[1]! })
+  m = v.match(/^Chưa có hồ sơ (.+) trên máy chủ \(chưa OCR, hoặc mã trong sổ sai\) — kiểm lại mã ở cột Hồ sơ GCN\/GT \/ Đơn ĐKĐĐ\.$/)
+  if (m) return chu('std.loi_chua_co_ho_so_ma', { ma: m[1]! })
+  // kiem_thay_doi ghép nhiều lỗi validate bằng '; ' — dịch hết mới hiện, có câu lạ giữ nguyên cả chuỗi
+  const phan = v.split('; ').map(nhanLoiValidateSo)
+  if (phan.every(x => x !== null)) return phan.join('; ')
+  return v
+}

@@ -1,6 +1,6 @@
 //! Trang Tiến độ của bản web (trung_tam/routers/tien_do.py): GET …/dia-ban/{id}/tien-do, …/tien-do/theo-thoi-gian, /tien-do/tong-quan.
 //! Đọc CSDL như `tinh()` của bản Python rồi tính bằng `loi::ui_core::tien_do` (bản Rust của ui/core/tien_do.py). Phần dựng khuôn trả
-//! lời (ui/core/tien_do_hien.py) và sổ bàn giao (`so_sach.doc_so` + `ban_giao.theo_ma`) chưa có bản Rust: viết lại phần các tuyến này cần.
+//! lời (ui/core/tien_do_hien.py) và sổ bàn giao (`so_sach.doc_so` + `ban_giao.latest_by_record`) chưa có bản Rust: viết lại phần các tuyến này cần.
 //!
 //! Đọc CSDL ở phần async thành dữ liệu thô ([`Tho`], gửi được qua luồng), tính trong phần đồng bộ (`block_in_place`) vì [`V`] không qua
 //! điểm chờ. Không nhớ đệm (như bản Python: mỗi lượt đọc tính lại). Hai câu không ORDER BY của bản Python (phien_ocr, ho_so_quet) viết
@@ -659,7 +659,7 @@ fn ho_so_nguon(t: &Tho, phien: &Dict<Tu>, cua: &[(i64, String)]) -> Kq<Tu> {
     Ok(out)
 }
 
-/// `ban_giao.theo_ma(so_sach.doc_so(…))`; sổ chưa có dòng nào → None.
+/// `ban_giao.latest_by_record(so_sach.doc_so(…))`; sổ chưa có dòng nào → None.
 fn so_ban_giao(t: &Tho) -> V {
     if t.so_bg.is_empty() {
         return V::Rong;

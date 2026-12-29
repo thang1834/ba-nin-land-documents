@@ -547,11 +547,11 @@ def so_ban_giao(paths):
     """Sổ bàn giao báo cáo Bước 5 của địa bàn (scripts/ban_giao.py, 14/11/2026) → ({khoa mã hồ sơ: lần bàn giao mới nhất} | None khi chưa
     có sổ, câu lỗi | ''). Sổ hỏng → (None, câu) — trang chỉ cảnh báo."""
     import ban_giao                              # scripts/ trong sys.path qua core.paths
-    ledger_path = ban_giao.duong_dan(paths)
+    ledger_path = ban_giao.ledger_path(paths)
     if not ledger_path.exists():
         return None, ''
     try:
-        return ban_giao.theo_ma(ban_giao.doc(ledger_path)), ''
+        return ban_giao.latest_by_record(ban_giao.read_entries(ledger_path)), ''
     except ValueError as error:
         return None, str(error)
 
@@ -603,7 +603,7 @@ def theo_thon_tu(hamlets, source_counts, sessions, handover=None):
         if handover is not None:
             session_codes = set(row['phien'])
             row['da_ban_giao'] = sum(1 for entry in handover.values() if config.chuan_tdp(entry.get('thon') or '') == key or entry.get('phien') in session_codes)
-            checked = {ban_giao.khoa(code) for session in sessions if session['ma'] in session_codes for code in session.get('ma_da_kiem') or ()}
+            checked = {ban_giao.record_key(code) for session in sessions if session['ma'] in session_codes for code in session.get('ma_da_kiem') or ()}
             row['cho_ban_giao'] = len(checked - set(handover))
         row['viec'] = viec_tiep_theo(row)
         out.append(row)
@@ -819,7 +819,7 @@ def dau_vet(locality, root=None):
     bên trong (vài chục stat, không đọc file)."""
     paths = duong_dan(locality, root)
     import ban_giao
-    items = [paths['THEO_DOI_PATH'], paths['INPUT_HO_SO'], paths['THON_PATH'], paths['BAO_CAO_OCR_DIR'], paths['DOT_DIR'], ban_giao.duong_dan(paths)]   # + sổ bàn giao
+    items = [paths['THEO_DOI_PATH'], paths['INPUT_HO_SO'], paths['THON_PATH'], paths['BAO_CAO_OCR_DIR'], paths['DOT_DIR'], ban_giao.ledger_path(paths)]   # + sổ bàn giao
     if paths.get('BAO_CAO_OCR_DIR'):            # báo cáo gom nằm trong thư mục ngày: mỗi lần xuất ghi file kiểm vào bao_cao_ocr/log/
         items.append(Path(paths['BAO_CAO_OCR_DIR']) / 'log')
     for entry in _subdirs(paths['DOT_DIR']) if paths.get('DOT_DIR') else []:

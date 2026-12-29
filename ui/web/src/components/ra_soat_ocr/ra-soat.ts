@@ -1,6 +1,7 @@
 // Logic phía trình duyệt của trang Rà soát OCR (thuần TS, có test Vitest): lọc, điều hướng theo ID, nhãn ô chọn, thống kê, chuẩn ngày
 import { chu, type KhoaChu } from '../../ngon-ngu'
 import { SO_MUC_TOM_TAT } from '../../gioi-han'
+export { nhanTenCotRs } from '../chung/nhan-ten-cot-rs'
 // khi dán vào ô J, kho nháp theo dòng, phím đặt trạng thái. Quy tắc giá trị ghi bảng do MÁY CHỦ làm (05 rủi ro 2) — ở đây chỉ hiển thị / điều hướng.
 
 export const CHUA = 'Chưa kiểm'
@@ -26,14 +27,26 @@ export interface NhapForm { o: Record<string, string>; tt: string; gc: string }
 const KHOA_TT_RS: Record<string, KhoaChu> = { [CHUA]: 'rsfd.tt_chua', [DA]: 'rsfd.tt_da', [LOAI]: 'rsfd.tt_loai' }
 export const nhanTrangThaiRs = (v: string): string => (KHOA_TT_RS[v] ? chu(KHOA_TT_RS[v]) : v)
 
-
-// Tên cột máy chủ trả (scripts/ocr/review.py DATA_COLUMNS) hiện theo ngôn ngữ (#1046 đợt 74): nhãn form một dòng +
-// tiêu đề lưới Bảng; chữ cột giữ nguyên, tên lạ (máy chủ thêm cột) hiện nguyên văn. Vài dạng ngắn cũ dùng lại khóa.
-const KHOA_TEN_COT: Record<string, KhoaChu> = {
-  'Số phát hành GCN': 'rsfd.cot_c', 'Ngày cấp GCN': 'rsfd.cot_d', 'Số vào sổ GCN': 'rsfd.cot_e', 'Họ và tên': 'rsfd.cot_h', 'Số định danh / CCCD': 'rsfd.cot_i', 'Ngày sinh': 'rsfd.cot_j', 'Giới tính': 'rsfd.cot_k', 'Địa chỉ thường trú': 'rsfd.cot_l', 'Pháp nhân trên GCN': 'rsfd.cot_m', 'Vai trò pháp nhân': 'rsfd.cot_n', 'Tên người SD hiện tại': 'rsfd.cot_o', 'CCCD người SD hiện tại': 'rsfd.cot_p', 'Địa chỉ người SD hiện tại (2 cấp)': 'rsfd.cot_q', 'Lý do thay đổi': 'rsfd.cot_r', 'Số tờ ghi trên GCN': 'rsfd.cot_t', 'Số thửa ghi trên GCN': 'rsfd.cot_u', 'Số tờ BĐĐC': 'rsfd.cot_v', 'Số thửa BĐĐC': 'rsfd.cot_w', 'Địa chỉ thửa đất': 'rsfd.cot_x', 'Loại đất 1': 'rsfd.cot_z', 'Diện tích 1': 'rsfd.cot_aa', 'Nguồn gốc 1': 'rsfd.cot_ab', 'Loại đất 2': 'rsfd.cot_ae', 'Diện tích 2': 'rsfd.cot_af', 'Nguồn gốc 2': 'rsfd.cot_ag', 'Loại đất 3': 'rsfd.cot_aj', 'Diện tích 3': 'rsfd.cot_ak', 'Nguồn gốc 3': 'rsfd.cot_al', 'Phân loại thửa đất': 'rsfd.cot_ay', 'Số CMND trên GCN': 'rsfd.cot_az',
-  'Họ tên': 'rsfd.cot_h', 'Địa chỉ thửa': 'rsfd.cot_x', 'Mã': 'rsfd.cot_c', 'Tờ': 'rsfd.cot_t', 'Thửa': 'rsfd.cot_u',
+// Nhãn gợi ý cố định của ô chọn form/lưới Rà soát OCR (#1046 đợt 141 — LUA_CHON_CO_DINH của ui/core/ra_soat.py:
+// I/R/M/N + nguồn gốc AB/AG/AL, K Nam/Nữ ở lưới, trạng thái ở cột _tt): chỉ nhãn hiện đổi theo ngôn ngữ,
+// giá trị chọn/gửi máy chủ/ghi bảng giữ nguyên tiếng Việt; giá trị lạ (địa chỉ, mã loại đất…) hiện nguyên văn.
+const KHOA_GOI_Y_RS: Record<string, KhoaChu> = {
+  'Chết': 'rsfd.goi_y_chet',
+  'Cho/ Tặng': 'rsfd.goi_y_cho_tang', 'Chuyển Nhượng': 'rsfd.goi_y_chuyen_nhuong', 'Thừa Kế': 'rsfd.goi_y_thua_ke',
+  'Hộ gia đình': 'rsfd.goi_y_ho_gia_dinh', 'Vợ chồng': 'rsfd.goi_y_vo_chong', 'Đồng sử dụng': 'rsfd.goi_y_dong_su_dung',
+  'Cộng đồng dân cư': 'rsfd.goi_y_cong_dong', 'Tổ chức': 'rsfd.goi_y_to_chuc', 'Cá nhân': 'rsfd.goi_y_ca_nhan',
+  'Chủ hộ': 'rsfd.goi_y_chu_ho', 'Chồng': 'rsfd.goi_y_chong', 'Vợ': 'rsfd.goi_y_vo',
+  'Người đại diện': 'rsfd.goi_y_dai_dien', 'Thành viên': 'rsfd.goi_y_thanh_vien',
+  'Nam': 'rsfd.nam', 'Nữ': 'rsfd.nu', ...KHOA_TT_RS,
+  'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất': 'nd.ng_cn_co_thu',
+  'Công nhận QSDĐ như giao đất không thu tiền sử dụng đất': 'nd.ng_cn_khong_thu',
+  'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất': 'nd.ng_nn_cn_co_thu',
+  'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất': 'nd.ng_nn_cn_khong_thu',
 }
-export const nhanTenCotRs = (v: string): string => (KHOA_TEN_COT[v] ? chu(KHOA_TEN_COT[v]) : v)
+/** Một giá trị gợi ý → mục ô chọn {value giữ nguyên, label theo ngôn ngữ}. */
+export const mucGoiYRs = (v: string): { value: string; label: string } =>
+  ({ value: v, label: KHOA_GOI_Y_RS[v] ? chu(KHOA_GOI_Y_RS[v]) : v })
+
 
 // Lý do không xóa dòng + cảnh báo phiên Ép chạy lại máy chủ trả tiếng Việt hiện theo ngôn ngữ (#1046 đợt 75,
 // ui/core/ra_soat.ly_do_khong_xoa + may_tho.cau_ep_chay_lai); mã dòng/hồ sơ giữ nguyên, câu lạ hiện nguyên văn.

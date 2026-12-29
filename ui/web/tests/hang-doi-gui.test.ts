@@ -3,8 +3,9 @@
 // = tải lại trang.
 import { afterEach, describe, expect, it } from 'vitest'
 import { LoiApi } from '../src/api/client'
+import { datNgonNgu } from '../src/ngon-ngu'
 import {
-  _datKhoCho, choGuiLai, CHO_GUI_MS, docQuaHan, donCho, donKhiDangNhap, guiHangDoi, HAN_CHO_MS, type KhoCho, kieuLoi, moKhoCho,
+  _datKhoCho, cauLoiCho, choGuiLai, CHO_GUI_MS, docQuaHan, donCho, donKhiDangNhap, guiHangDoi, HAN_CHO_MS, type KhoCho, kieuLoi, moKhoCho,
   type MucCho, type MucChoMoi, themCho, xoaHetCho,
 } from '../src/components/chup/hang-doi-gui'
 
@@ -69,7 +70,31 @@ const muc = (p: Partial<MucChoMoi> = {}): MucChoMoi =>
   ({ nguoi: 'a@gmail.com', diaBan: 5, hoSo: 7, nhan: 'AA 1', loai: 'GCN', op: 'op-1', thay: null, anh: anh('x'), tao: BAY, ...p })
 const loi = (status: number, ma = 'loi', cau = 'Lỗi') => new LoiApi(status, ma, cau)
 
-afterEach(() => { _datKhoCho(null) })
+afterEach(() => { _datKhoCho(null); datNgonNgu('vi') })
+
+describe('câu lỗi ảnh chờ theo ngôn ngữ (#1046 đợt 145)', () => {
+  it('lỗi dừng lưu kèm mã/trạng thái/câu gốc: đổi ngôn ngữ sau đó vẫn hiện đúng bản dịch; bản ghi cũ giữ câu đã lưu', async () => {
+    const kho = await moKhoCho(idbGia())
+    await themCho(kho, muc({ op: 'a1' }), BAY)
+    await themCho(kho, muc({ op: 'a2', hoSo: 8 }), BAY)
+    const guiThu = async (m: MucCho) => {
+      if (m.op === 'a1') throw loi(409, 'khong_dang_chup', 'Hồ sơ đã hủy — chụp hồ sơ mới.')
+      throw new Error('hỏng phía trình duyệt')
+    }
+    await guiHangDoi(kho, 'a@gmail.com', guiThu)
+    const ds = await kho.tatCa()
+    expect(ds.map(m => cauLoiCho(m))).toEqual(['Hồ sơ đã hủy — chụp hồ sơ mới.', 'Không gửi được ảnh này.'])
+    datNgonNgu('en')
+    expect(ds.map(m => cauLoiCho(m))).toEqual(['This dossier is no longer being photographed.', 'Could not send this photo.'])
+    // bản ghi cũ (chỉ có câu đã lưu, không mã) hiện nguyên văn; không lỗi → rỗng
+    expect(cauLoiCho({ loi: 'câu cũ' })).toBe('câu cũ')
+    expect(cauLoiCho({})).toBe('')
+    // Thử lại bỏ lỗi thì bỏ cả chi tiết mã
+    await kho.datLoi(ds[0]!.id, undefined)
+    const sau = (await kho.tatCa())[0]!
+    expect([sau.loi, sau.loiMa, sau.loiStatus, sau.loiGoc]).toEqual([undefined, undefined, undefined, undefined])
+  })
+})
 
 describe('hàng đợi gửi ảnh', () => {
   it('thêm → lỗi tạm thì còn trong hàng → tải lại trang vẫn còn → có mạng gửi đúng thứ tự, đúng op', async () => {

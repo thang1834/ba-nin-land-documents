@@ -1,1 +1,0 @@
-- Triage CodeQL (#1347, 28/12/2026): thêm `.github/codeql/codeql-config.yml` loại test/fixture khỏi quét tuần (dữ liệu dựng trong test, false positive đã xác nhận các đợt 20/12/2026), mã production vẫn quét đủ 5 ngôn ngữ; test khoá cấu hình, số test không đổi.

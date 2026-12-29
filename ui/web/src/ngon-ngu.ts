@@ -105,8 +105,22 @@
 // mã chế độ/lọc, đường dẫn file, tên tổ/mã phiên giữ nguyên, câu lạ giữ nguyên).
 // lát nhãn cột viết tắt còn cứng (khóa dcc.cot_sheet/nd.cot_pl/nd.cot_dien_tich/bbd.cot_file/qttb.cot_gmail/dtt.ma_pdf/tn.tripod_nhan/tn.loai_gcn/tn.loai_gt
 // + dùng lại bang.stt cho tiêu đề STT lưới/báo cáo; ID/GCN/GT là mã loại giữ nguyên, test kiểm kê chặn chữ template/nhãn cột cứng mới).
+// lát câu trạng thái còn sót đợt 135 (khóa qtnk.hd_gan_cccd nhãn hành động Nhật ký còn thiếu + dùng lại bcn.da_luu_ky cho câu
+// lưu kỳ theo dõi Báo cáo ngày; thông báo việc Đọc bản đồ nhận theo mã loại doc_ban_do thay tiền tố nhãn tiếng Việt).
+// lát câu lỗi 422 du_lieu_sai riêng của Nhập đơn đợt 138 (khóa nd.loi422_* khớp câu gốc trong cauLoiMayChu;
+// nhãn kiểu lệch dcc.kieu_* đã có ở đợt 134 trên main, không thêm lại; tên thôn/mã hồ sơ giữ nguyên, câu lạ giữ câu chung theo mã).
+// lát câu lỗi máy chủ Sổ theo dõi / Tiến độ / Báo cáo ngày (khóa std.loi_*/td.loi_ky/bcn.loi_*, nhan-so.ts nhanLoiSo +
+// nhan-tien-do.ts nhanLoiTienDo + bao-cao-ngay.ts nhanLoiBaoCaoNgay; khớp câu gốc loiGoc vì English đã dịch chung theo mã,
+// tên cột/thôn/email/mã hồ sơ giữ nguyên, câu lạ giữ câu chung theo mã).
+// lát đuôi máy chủ đợt 146 (khóa loi.dong_bo_sheet/loi.db_*/tt.db_ly_do_keo_*/dhq.loi_*/qtsd.ly_do_*, cauLoiMayChu khớp
+// câu DongBoLoi của dong_bo_tdp + lỗi ZIP hồ sơ quét 422 của tho/ho_so_quet/ingest.check_zip, nhan-the-thua.ts
+// nhanLyDoDiff thêm lý do kéo sheet TDP về, quan_tri_trung_tam/nhan-so-do.ts nhanLyDoTruyVanCham cho ly_do của
+// truy-van-cham thuộc so-do; tên TDP/file/cột/mã lỗi giữ nguyên, câu lạ giữ câu chung theo mã / nguyên văn.
+// KHÔNG dịch Hướng dẫn/Hỏi đáp theo đính chính của Walter 21:25 29/12/2026).
 import { ref } from 'vue'
 
+// lát câu lỗi lệnh app Bá Nin trang Cài đặt + đăng nhập dùng chung (khóa app.loi_*, nhanLoiApp ở api/app-ba-nin.ts — #1046 đợt 142,
+// kèm rà soát tổng thể chuỗi cứng toàn web + danh sách còn chưa phủ ở docs/giao-dien.md mục 2.9; ghi chú bản mới giữ nguyên văn).
 export type NgonNgu = 'vi' | 'en'
 export const DS_NGON_NGU: NgonNgu[] = ['vi', 'en']
 const KHOA_LUU = 'gtdd_ngon_ngu'
@@ -332,6 +346,18 @@ const CHU_VI = {
   'loi.chua_ky': 'Chưa có chữ ký — ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại.',
   'loi.doc_phieu_loi': 'Không đọc được phiếu — chụp lại rõ hơn rồi thử lại.',
   'loi.khac': 'Máy chủ trung tâm báo lỗi — thử lại.',
+  'loi.dong_bo_sheet': 'Đồng bộ sheet TDP lỗi — thử lại sau.',
+  'loi.db_chua_khoa': 'Máy chủ chưa có khóa service account Drive — chưa đẩy được.',
+  'loi.db_google_tu_choi': 'Google từ chối khóa service account Drive — kiểm tra khóa trên máy chủ.',
+  'loi.db_khong_quyen_file': 'Service account không có quyền với file sheet này — chia sẻ file quyền Editor cho service account rồi thử lại.',
+  'loi.db_drive_loi': 'Drive trả lỗi {ma} — chưa ghi gì, thử lại sau.',
+  'loi.db_chua_file_day': 'TDP {tdp} chưa có file sheet trên Drive — chưa đẩy được.',
+  'loi.db_chua_file_dong_bo': 'TDP {tdp} chưa có file sheet trên Drive — chưa đồng bộ được.',
+  'loi.db_khong_quyen_sua': 'Service account chưa có quyền sửa file {file} — chia sẻ quyền Editor rồi thử lại.',
+  'loi.db_md5': 'File tải về không khớp md5 Drive báo — dừng, thử lại.',
+  'loi.db_dang_day': 'Đang có lượt đẩy sheet {tdp} chạy — đợi xong rồi thử lại.',
+  'loi.db_da_doi': 'Sheet hoặc dữ liệu đã đổi từ lúc xem diff — bấm Đẩy lên Drive để xem diff mới rồi xác nhận lại.',
+  'loi.db_lech': 'Đã upload nhưng tải lại kiểm chứng lệch {n} ô — chưa lưu mốc, kiểm tra file trên Drive ngay.',
   // cảnh báo trùng xuyên trang (components/chung/kiem-trung.ts + CanhBaoTrung.vue — #1046)
   'trung.tiep_nhan': 'Tiếp nhận hồ sơ',
   'trung.nhap_don': 'Nhập đơn đăng ký',
@@ -761,6 +787,7 @@ const CHU_VI = {
   'rsfd.xung_dot_moi': ', bạn nhập "{gia_tri}"',
   'rsfd.can_xem': 'Cần xem',
   'rsfd.ngay_ph': 'dd/mm/yyyy hoặc năm',
+  'rsfd.goi_y_d': 'Giá trị cũ không đọc được thành ngày: "{cu}" — chọn ngày đúng',
   'rsfd.tooltip_j': 'Ngày hoặc năm; ngày viết kiểu khác tự thành dd/mm/yyyy',
   'rsfd.tooltip_c': 'Tự tính từ mã xã + V + W (V / W trống thì T + U)',
   'rsfd.nam': 'Nam',
@@ -773,6 +800,22 @@ const CHU_VI = {
   'rsfd.luu': 'Lưu',
   'rsfd.luu_ke': 'Lưu và sang dòng kế',
   'rsfd.them_dong_chep': 'Thêm dòng chép',
+  // nhãn gợi ý cố định form/lưới Rà soát OCR (#1046 đợt 141; giá trị gửi máy chủ giữ nguyên tiếng Việt)
+  'rsfd.goi_y_chet': 'Chết',
+  'rsfd.goi_y_cho_tang': 'Cho/ Tặng',
+  'rsfd.goi_y_chuyen_nhuong': 'Chuyển Nhượng',
+  'rsfd.goi_y_thua_ke': 'Thừa Kế',
+  'rsfd.goi_y_ho_gia_dinh': 'Hộ gia đình',
+  'rsfd.goi_y_vo_chong': 'Vợ chồng',
+  'rsfd.goi_y_dong_su_dung': 'Đồng sử dụng',
+  'rsfd.goi_y_cong_dong': 'Cộng đồng dân cư',
+  'rsfd.goi_y_to_chuc': 'Tổ chức',
+  'rsfd.goi_y_ca_nhan': 'Cá nhân',
+  'rsfd.goi_y_chu_ho': 'Chủ hộ',
+  'rsfd.goi_y_chong': 'Chồng',
+  'rsfd.goi_y_vo': 'Vợ',
+  'rsfd.goi_y_dai_dien': 'Người đại diện',
+  'rsfd.goi_y_thanh_vien': 'Thành viên',
   'rs.khong_xoa_khong_id': 'Dòng không có ID dòng — xóa bằng Excel.',
   'rs.khong_xoa_dong_cho': '{id} là dòng chờ của hồ sơ lỗi khi OCR — Bước 4 tự đặt Loại bỏ khi OCR lại; không cần thì đặt Loại bỏ.',
   'rs.khong_xoa_may_cuoi': '{id} là dòng máy đọc cuối cùng của hồ sơ {ma}: xóa thì lần OCR mới sau Bước 4 thêm lại cả hồ sơ — đặt Loại bỏ thay vì xóa.',
@@ -1526,6 +1569,10 @@ const CHU_VI = {
   'qtnd.trong_tieu_de': 'Chưa có người dùng nào',
   'qtnd.trong_mo_ta': 'Bấm ＋ để cho một Gmail đăng nhập app.',
   'qtnd.gmail': 'Gmail',
+  'qtsd.ly_do_chua_cai': 'Chưa cài pg_stat_statements trong CSDL này — chạy CREATE EXTENSION pg_stat_statements bằng tài khoản postgres (docs/quan-tri-may-chu.md mục 4).',
+  'qtsd.ly_do_chua_nap': 'pg_stat_statements chưa nạp — thêm vào shared_preload_libraries của PostgreSQL rồi khởi động lại PostgreSQL (docs/quan-tri-may-chu.md mục 4).',
+  'qtsd.ly_do_khong_doc': 'Không đọc được pg_stat_statements: {ma}.',
+  'qtsd.ly_do_loi_la': 'lỗi lạ',
   'qtnd.ho_ten': 'Họ tên',
   'qtnd.vai': 'Vai',
   'qtnd.dia_ban': 'Địa bàn',
@@ -1607,7 +1654,7 @@ const CHU_VI = {
   'qtnk.hd_tho_buoc_1': 'Áp kết quả Bước 1',
   'qtnk.hd_tho_ban_do': 'Áp kết quả đọc bản đồ',
   'qtnk.hd_luu_ho_so': 'Lưu vào hồ sơ',
-  'qtnk.hd_go_ocr': 'Gỡ khỏi OCR',
+  'qtnk.hd_go_ocr': 'Gỡ khỏi OCR', 'qtnk.hd_gan_cccd': 'Gắn CCCD',
   'qtnk.hd_chu_ky_cho': 'Gửi chữ ký chờ ghép',
   'qtnk.hd_dua_lai': 'Đưa lại',
   'qtnk.hd_chia': 'Chia bảng',
@@ -1922,7 +1969,7 @@ const CHU_VI = {
   'hd.da_chep': 'Đã chép liên kết',
   'hd.chep_lien_ket': 'Chép liên kết',
   'hd.dang_nap_cau_hoi': 'Đang nạp câu hỏi…',
-  // hộp Đối chiếu chủ Nhập đơn (components/nhap_don/DoiChieuChu.vue; tên chủ/đơn + kiểu lệch từ máy chủ giữ nguyên)
+  // hộp Đối chiếu chủ Nhập đơn (components/nhap_don/DoiChieuChu.vue; tên chủ/đơn giữ nguyên, nhãn kiểu lệch qua dcc.kieu_*)
   'dcc.tieu_de': 'Đối chiếu chủ',
   'dcc.loi_doc': 'Không đọc được bảng đối chiếu — tải lại trang (F5).',
   'dcc.cot_to_thua': 'Tờ / thửa',
@@ -1930,6 +1977,10 @@ const CHU_VI = {
   'dcc.cot_chu_hien': 'Thông tin chủ hiện tại',
   'dcc.cot_ten_don': 'Tên trên đơn',
   'dcc.cot_kieu': 'Kiểu lệch',
+  'dcc.kieu_khac_cach_viet': 'Khác cách viết',
+  'dcc.kieu_chua_nhau': 'Tên này chứa tên kia',
+  'dcc.kieu_khac_nguoi': 'Khác người',
+  'dcc.kieu_nhieu_don': 'Nhiều đơn cùng thửa',
   'dcc.goi_y_kieu': 'Khác cách viết: gõ thiếu / sai dấu, cùng một người. Tên này chứa tên kia: đứng tên chung (vợ chồng). Nhiều đơn cùng thửa: các đơn khác tên khai cùng thửa — chọn một.',
   'dcc.cot_don': 'Đơn',
   'dcc.hoi_dung_mot': 'Thửa {to}/{thua}: Thông tin chủ "{chu_hien}" → "{ten_don}"?',
@@ -2029,6 +2080,18 @@ const CHU_VI = {
   'dhq.bq_qua_lon': 'lớn hơn {co} MB',
   'dhq.bq_duong_dan': 'đường dẫn không hợp lệ',
   'dhq.bq_tong_tran': 'tổng dung lượng giải nén của ZIP vượt trần',
+  'dhq.loi_zip_hong': 'File ZIP hỏng, không mở được.',
+  'dhq.loi_zip_tu_choi': 'ZIP bị từ chối: {ds}',
+  'dhq.loi_zip_nhieu_muc': 'Quá nhiều mục trong ZIP ({n} > {tran})',
+  'dhq.loi_zip_tong_lon': 'Tổng dung lượng giải nén quá lớn ({byte} byte)',
+  'dhq.loi_zip_ty_le': 'Tỷ lệ nén bất thường ({ty}x), nghi zip bomb',
+  'dhq.loi_zip_duong_tuyet_doi': 'Đường dẫn tuyệt đối: {ten}',
+  'dhq.loi_zip_traversal': 'Path traversal: {ten}',
+  'dhq.loi_zip_symlink': 'Symlink không được phép: {ten}',
+  'dhq.loi_zip_trung_ten': 'Trùng tên (không phân biệt hoa thường trên Windows): {ten} ~ {cu}',
+  'dhq.loi_zip_khong_co_file': 'Trong ZIP không có file PDF / ảnh nào dùng được{duoi}.',
+  'dhq.loi_file_rong': 'File rỗng.',
+  'dhq.loi_loai': 'Loại phải là gcn hoặc ddk.',
   'dhq.thu_muc': 'Thư mục',
   'dhq.so_file': '{so} file ({co})',
   'dhq.bo_qua_khong_pdf': ' — bỏ qua {so} file không phải PDF / ảnh',
@@ -2066,6 +2129,20 @@ const CHU_VI = {
   'b1.tk_cap_thon_cu': 'thôn cũ',
   'b1.tk_giu_them': '   Giữ {cu} dòng cũ, thêm {moi} thửa mới, tổng {tong}; xung đột nguồn: {xd}',
   'b1.tk_xem_sheet_xung_dot': '   ⚠ Xem sheet "{sheet}" và tự quyết định, script không ghi đè.',
+  'b1.loi_thieu_cot_file': '✗ {file} (sheet {sheet}) thiếu cột bắt buộc: {cot}. Dừng, không xử lý tiếp.',
+  'b1.loi_phien_chua_buoc_1': '✗ Phiên chưa có kết quả Bước 1 ({file}) — chạy Bước 1 trước, hoặc chọn phiên đã có',
+  'b1.loi_chua_khai_to': '✗ Chưa thôn nào khai tờ bản đồ — {khai}',
+  'b1.loi_chua_khai_thon_cu': '✗ Chưa thôn nào khai thôn cũ — {khai}',
+  'b1.loi_khai_nho': 'nhờ quản trị viên {viec} rồi gửi lại bản cài',
+  'b1.loi_khong_suy_tdp': '✗ Không suy được tên tổ dân phố từ tên file "{file}"; thêm --tdp "<tên TDP>"',
+  'b1.loi_buoc_2_sau_buoc_1': '✗ Bước 1 đã xong nhưng Bước 2 (sổ theo dõi) lỗi (mã {ma}) — xem log phía trên; chạy lại Bước 1 để cập nhật sổ',
+  'b1.loi_nguon_khong_sheet': '✗ Nguồn không có sheet dữ liệu nào trong bốn sheet đất ở / NN',
+  'b1.loi_nguon_thieu_cot': '✗ Nguồn thiếu cột {cot}',
+  'b1.loi_so_khong_sheet': '✗ Sổ {file} không có sheet "{sheet}" — đặt lại tên sheet trong Excel, hoặc lấy bản trong theo_doi/sao_luu/',
+  'b1.loi_khong_cot_ma_to_thua': '✗ {file} không có cột "Mã tờ-thửa"; không thể ghép dữ liệu nhập tay',
+  'b1.loi_khong_thay_nguon': '✗ Không thấy nguồn {file}',
+  'b1.loi_so_dang_ghi_noi_khac': '✗ Sổ theo dõi liên tục bị ghi ở nơi khác (trang Sổ theo dõi, Excel) trong lúc Bước 2 chạy — chưa ghi gì; lưu xong / đóng Excel rồi chạy lại Bước 2',
+  'b1.loi_chay_qua': '✗ Bước {buoc} chạy quá {phut} phút — đã dừng.',
   'b1.sau': ' sau {tg}',
   'b1.tren_may': ' trên máy {may}',
   'b1.phan_loai_cap_nhat': 'Bước 1 trên máy chủ đã cập nhật: {so} thửa{tdp} — Tiến độ và Bản đồ tính theo đó.',
@@ -2164,6 +2241,22 @@ const CHU_VI = {
   'vmt.loi_tho_khong_day_kq': 'Máy thợ không đẩy được kết quả lên máy chủ ({ly_do}) — việc sẽ được làm lại.',
   'vmt.loi_day_len': 'Đẩy dữ liệu không được: {cau}',
   'vmt.loi_day_len_dung': 'Lệnh đẩy dừng giữa chừng mà không báo lý do — xem nhật ký máy thợ.',
+  // câu lỗi việc cố định còn lại của bo_chay/buoc_2/so_nen/tho (#1046 đợt 139; mã phiên/tên bảng/đường dẫn giữ nguyên)
+  'vmt.phien_nay': 'Phiên này',
+  'vmt.phien_ma': 'Phiên {ma}',
+  'vmt.loi_thieu_cho': 'Máy chủ không đủ chỗ trống để xuất kèm hồ sơ GCN/GT (cần khoảng {mb} MB) — chọn "Không xuất" ở ô Xuất kèm hồ sơ GCN/GT rồi xuất lại, và báo quản trị viên.',
+  'vmt.loi_phien_chua_tong_ket': '{ten} chưa có tổng kết Bước 4 trên máy chủ — quản trị viên đưa hồ sơ của phiên lên lại (lệnh nhap-ho-so).',
+  'vmt.loi_phien_chua_bang': '{ten} chưa có bảng rà soát {bang} trên máy chủ — bỏ thôn đó khỏi báo cáo gom.',
+  'vmt.loi_phien_chua_bang_do': 'Phiên này chưa có bảng rà soát đó trên máy chủ.',
+  'vmt.loi_buoc5_khong_file': 'Bước 5 chạy xong nhưng không thấy file báo cáo — báo quản trị viên xem nhật ký của việc.',
+  'vmt.loi_phien_khong_con': 'Phiên {ds} không còn trên máy chủ — mở lại hộp báo cáo rồi xuất lại.',
+  'vmt.loi_bao_cao_khong_phien': 'Việc xuất báo cáo này không gắn với phiên OCR nào.',
+  'vmt.loi_pl_khong_con': 'Máy chủ không còn danh sách phân loại — chạy Bước 1 chế độ Phân loại rồi chạy lại.',
+  'vmt.loi_pl_thieu_tep': 'Máy chủ thiếu tệp danh sách phân loại — quản trị viên đưa file lên lại.',
+  'vmt.loi_buoc2_khong_so': 'Bước 2 chạy xong nhưng không thấy sổ theo dõi — báo quản trị viên xem nhật ký của việc.',
+  'vmt.loi_ghi_so_khong_phien': 'Việc ghi sổ theo dõi này không gắn với phiên OCR nào.',
+  'vmt.loi_thu_muc_ngoai_goc': 'Thư mục nằm ngoài thư mục gốc đã khai.',
+  'vmt.loi_khong_thay_thu_muc': 'Không thấy thư mục "{duong}" trên máy thợ.',
   // câu chưa có máy thợ + lý do 9router máy chủ/máy thợ trả (#1046 đợt 79; tên máy/URL/tên khóa giữ nguyên, câu lạ hiện nguyên văn)
   'vmt.bat_may_tho': 'mở PowerShell ở thư mục dự án trên máy này, chạy python -X utf8 -m trung_tam.tho cai-tu-chay --may-chu <địa chỉ máy chủ> (lần đầu chạy dang-ky trước — docs/may-chu-trung-tam.md mục Máy thợ)',
   'vmt.chua_may_tho_im': 'Máy thợ trên máy này ({ten}) không hỏi việc hơn {phut} phút — bật lại: {bat}.',
@@ -2716,6 +2809,39 @@ const CHU_VI = {
   'std.ly_do_sua_lien_tuc': 'dòng đang được người khác sửa liên tục — lưu lại sau',
   'std.cau_dong': 'Dòng {dau}–{cuoi} / {tong}',
   'std.da_luu_thua': 'Đã lưu {n} thửa.',
+  // câu lỗi máy chủ Sổ theo dõi / Tiến độ / Báo cáo ngày (#1046 đợt 140; routers/so_theo_doi.py, tien_do.py, tien_do_bao_cao_ngay.py)
+  'std.loi_loc': 'Lọc phải là một trong (tất cả), Đã nộp, Chưa nộp.',
+  'std.loi_khong_co_dia_ban': 'Không có địa bàn này.',
+  'std.loi_cot_sap': 'Không có cột "{cot}" để sắp xếp.',
+  'std.loi_chua_khai_thon_cu': 'Địa bàn chưa khai thôn cũ để xem theo đó.',
+  'std.loi_chua_khai_to': 'Địa bàn chưa khai tờ bản đồ của {thon} để xem theo đó.',
+  'std.loi_chon_xem_theo': 'Chọn Xem theo {thon} / thôn cũ trước khi chọn {thon}.',
+  'std.loi_sheet': 'Sổ không có sheet đó.',
+  'std.loi_khong_co_thon': 'Không có "{thon}" trong danh sách {ds}.',
+  'std.loi_chua_drive_sheet': 'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.',
+  'std.loi_chua_co_so': 'Chưa có sổ theo dõi của địa bàn này.',
+  'std.loi_gmail': 'Địa chỉ Gmail không hợp lệ.',
+  'std.loi_email_khong_co': '{email} không có trong danh sách chia sẻ.',
+  'std.loi_khong_co_dong': 'Không có dòng này trong sổ theo dõi.',
+  'std.loi_dong_chua_ma': 'Dòng này chưa ghi mã hồ sơ ở cột Hồ sơ GCN/GT hay Đơn ĐKĐĐ.',
+  'std.loi_chua_co_ho_so_ma': 'Chưa có hồ sơ {ma} trên máy chủ (chưa OCR, hoặc mã trong sổ sai) — kiểm lại mã ở cột Hồ sơ GCN/GT / Đơn ĐKĐĐ.',
+  'std.loi_ho_so_khong_file': 'Hồ sơ của dòng này không có file đó — mở lại hộp Xem hồ sơ.',
+  'std.loi_chua_kho_xem': 'Máy chủ chưa đặt thư mục kho tệp nên chưa xem được hồ sơ — báo quản trị viên.',
+  'std.loi_tep_chua_co': 'File này của hồ sơ chưa có trên máy chủ.',
+  'std.loi_dong_vua_sua': 'Dòng này vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.',
+  'td.loi_ky': 'Kỳ phải là tuan hoặc thang.',
+  'bcn.loi_chua_co_file': 'Chưa có file báo cáo.',
+  'bcn.loi_chua_tao_file': 'Chưa có file báo cáo của địa bàn — người có quyền sửa địa bàn mở tab này thì file được tạo theo mẫu.',
+  'bcn.loi_da_co_file': 'File báo cáo đã có.',
+  'bcn.loi_chua_kho_luu': 'Máy chủ chưa đặt thư mục kho tệp nên chưa lưu được file báo cáo — báo quản trị viên.',
+  'bcn.loi_drive_het_quyen': 'Máy chủ hết quyền vào Google Drive (token tài khoản kho hết hiệu lực) — báo quản trị viên.',
+  'bcn.loi_drive_chua_tra_loi': 'Google Drive chưa trả lời — thử lại sau ít phút.',
+  'bcn.loi_tep_khong_con': 'File báo cáo không còn trong kho tệp của máy chủ — báo quản trị viên.',
+  'bcn.loi_khong_luu_duoc': 'Không lưu được: {loi}',
+  'bcn.loi_loai_dat_la': 'Loại đất không có trong mẫu: {ds}',
+  'bcn.loi_khong_cap_nhat': 'Không cập nhật được báo cáo.',
+  'bcn.loi_doc_file_excel': 'file không phải Excel (.xlsx) hoặc bị hỏng',
+  'bcn.loi_khong_doc_file': 'không đọc được file',
   'chung.khai_thon': 'khai danh sách {thon}',
   'chung.khai_to': 'gán tờ bản đồ cho từng {thon}',
   'chung.khai_thon_cu': 'khai thôn cũ cho từng {thon}',
@@ -3353,6 +3479,10 @@ const CHU_VI = {
   'tt.dien_tich': 'Diện tích',
   'tt.dia_chi': 'Địa chỉ',
   'tt.sheet': 'Sheet',
+  // tên sheet nguồn Bước 1 máy chủ trả (sheet_nguon/sheet của thẻ thửa + Cần quy chủ, #1046 đợt 137; tên lạ nguyên văn)
+  'tt.sheet_dat_o': 'Đất ở',
+  'tt.sheet_dat_nn': 'Đất NN',
+  'tt.sheet_dat_khac': 'Đất khác',
   'tt.to_dan_pho': 'Tổ dân phố',
   'tt.co_ca_o': ' (có cả ở {tdp})',
   'tt.dien_tich_nhan': 'Diện tích nhãn',
@@ -3477,6 +3607,11 @@ const CHU_VI = {
   'tt.db_ly_do_xung_dot_xoa': 'Phía CSDL xóa trắng nhưng ô sheet đã sửa tay từ lần đồng bộ trước (mốc {moc}, nay {nay}) — DB thắng không áp cho lệnh xóa, giữ nguyên xử lý tay.',
   'tt.db_da_khop': 'Sheet {file} đã khớp CSDL — không có ô nào cần ghi.',
   'tt.db_da_day': 'Đã đẩy {n} ô lên sheet {file} và kiểm chứng đạt.',
+  'tt.db_ly_do_keo_trung_dong': 'Thửa {ma} có {n} dòng nguồn trên sheet — không kéo.',
+  'tt.db_ly_do_keo_o_cong_thuc': 'Ô sheet là công thức — không kéo.',
+  'tt.db_ly_do_keo_gia_tri_la': 'Giá trị trên sheet {v} ngoài danh mục cột {cot} — không kéo.',
+  'tt.db_ly_do_keo_ca_hai': 'Cả sheet và CSDL cùng đổi khác nhau — DB thắng, giữ giá trị trên web.',
+  'tt.db_ly_do_keo_khong_thuoc_tdp': 'Thửa không thuộc TDP {tdp} trong danh sách phân loại — không kéo về.',
   'tt.tb_da_luu_thua': 'Đã lưu thửa {ma}',
   'tt.tb_da_luu_trang_thai': 'Đã lưu trạng thái đơn thửa {ma}',
   'tt.tb_keo_day': 'Kéo {keo} thửa từ sheet về, đẩy {day} ô lên sheet',
@@ -3539,6 +3674,20 @@ const CHU_VI = {
   'nd.thieu_to_thua_dong_dau': 'Chưa có tờ bản đồ / số thửa ở dòng đầu bảng thửa',
   'nd.thieu_ma_sai': 'Mã {ma} không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số (tối đa 5, có thể thêm một chữ cái), ví dụ tờ 23 thửa 67',
   'nd.thieu_ds_thon': 'Địa bàn chưa có danh sách {thon} — nhờ quản trị viên khai danh sách {thon} trên máy chủ',
+  'nd.loi422_mau': 'Mẫu đơn không có trong danh sách — tải lại trang (F5) rồi chọn lại.',
+  'nd.loi422_chu_go': 'Chữ gõ không được có "{{" hoặc "}}" (trùng ô giữ chỗ của mẫu Word) — sửa lại ô đó.',
+  'nd.loi422_ngay_sd': 'Ngày sử dụng từ thời điểm không hợp lệ — chọn lại ngày.',
+  'nd.loi422_ngay_sd_khoang': 'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.',
+  'nd.loi422_ngay_tb': 'Ngày thông báo không hợp lệ — chọn lại ngày.',
+  'nd.loi422_ma_dt': 'Mã đơn điện thoại không hợp lệ — tải lại trang (F5).',
+  'nd.loi422_thon_khong_co': '{cap_dau} "{thon}" không có trong danh sách {cap} của địa bàn.',
+  'nd.loi422_chon_thon': 'Chọn {cap} của hồ sơ.',
+  'nd.loi422_ngay_don': 'Ngày trên đơn không hợp lệ.',
+  'nd.loi422_ma_ho_so': 'Mã hồ sơ phải có chữ số, không chứa \\ / : * ? " < > |, tối đa 40 ký tự (ví dụ AA 00305474)',
+  'nd.loi422_mau_da_luu': 'Đơn đã lưu là mẫu {mau} — sửa được nội dung, không đổi được loại đơn. Muốn đổi loại: hủy đơn này ở cột Theo ngày rồi nhập đơn mới.',
+  'nd.loi422_sha_ds': 'Có sha256 sai dạng trong danh sách.',
+  'nd.loi422_sha': 'sha256 sai dạng.',
+  'nd.loi422_ngay_dang': 'Ngày phải dạng yyyy-mm-dd.',
   'nd.mau_don': 'Mẫu đơn',
   'nd.muc_nguoi': '1. Người sử dụng đất',
   'nd.ho_ten': 'Họ và tên',
@@ -3925,6 +4074,17 @@ const CHU_VI = {
   'bdo.xu_dong_ten': 'Xứ đồng: {ten}',
   'bdo.don_trang_thai': 'Đơn: {trang_thai}',
   'bdo.khac_bo': 'Khác {bo}: {khac}',
+  'bdo.khac_loai_dat': 'loại đất {cu} → {moi}',
+  'bdo.khac_chu': 'chủ "{cu}" → "{moi}"',
+  'bdo.khac_dien_tich': 'diện tích {cu} → {moi} m²',
+  'bdo.khac_ranh': 'ranh khác (tâm dịch)',
+  'tt.cb_khong_so_thua': 'không có số thửa',
+  'tt.cb_nhieu_so_chua_chon': 'nhiều số thửa chưa chọn được theo diện tích: {ds}',
+  'tt.cb_nhieu_so_trong_thua': 'nhiều số thửa trong một thửa: {ds}',
+  'tt.cb_dien_tich_nhan': 'diện tích nhãn {nhan} khác diện tích tính {tinh}',
+  'tt.cb_nhieu_loai_dat': 'nhiều loại đất: {ds}',
+  'tt.cb_so_tu_nhan_ngoai': 'số thửa lấy từ nhãn đặt ngoài thửa (cách {m} m)',
+  'tt.cb_trung_so_thua': 'trùng số thửa {so}',
   'bdo.giong_bo': 'Giống {bo}',
   'bdo.khong_co_o_bo': 'Không có ở {bo}',
   'bdo.da_cap_nhat': 'đã cập nhật {luc}',
@@ -4152,6 +4312,14 @@ const CHU_VI = {
   'vo.tim_to_thua': 'Tờ {to} thửa {thua}', 'vo.tim_dong': 'dòng {dong}',
   'app.khong_tra_loi': 'App Bá Nin không trả lời — đóng app rồi mở lại.',
   'app.khong_chay_trong_app': 'Không chạy trong app Bá Nin.',
+  // câu lỗi lệnh app Bá Nin (vo_app cap_nhat.rs/giao_dien.rs/vao.rs — #1046 đợt 142; nhanLoiApp ở app-ba-nin.ts, câu lạ nguyên văn)
+  'app.loi_hoi_ban_moi': 'Không hỏi được máy chủ về bản mới — kiểm tra mạng rồi thử lại.',
+  'app.loi_dia_chi_dang': 'Địa chỉ máy chủ phải có dạng https://tên-miền (ví dụ https://banin.example.vn).',
+  'app.loi_dia_chi_https': 'Địa chỉ máy chủ phải bắt đầu bằng https:// (http chỉ dùng được với 127.0.0.1 khi thử trên máy).',
+  'app.loi_viec_vo': 'Việc này không làm ở cửa sổ Bá Nin được.',
+  'app.loi_khong_thay_trang_app': 'Không thấy trang của app — tắt hẳn app rồi mở lại.',
+  'app.loi_khong_thay_cua_so': 'Không thấy cửa sổ Bá Nin — mở lại app.',
+  'app.loi_khong_chuyen_ve_app': 'Không chuyển được về trang của app — thử lại.',
   'nd.ky_bu_khong_form': 'Đơn điện thoại gửi chưa sửa trên máy tính nên chưa dựng lại được để ký bù — bấm đơn ở cột Theo ngày, ký trên màn hình (hoặc chọn ảnh chữ ký) rồi bấm Lưu lên máy chủ; hoặc ký trong đơn trên điện thoại rồi gửi lại lô đơn.',
   'nd.ky_bu_chua_ky': 'Chưa có chữ ký — ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại rồi bấm Ký bù.',
   'nd.bo_sung_chua_the': 'Chưa có ảnh CCCD để bổ sung — chụp bằng điện thoại hoặc chọn file thẻ trước.',
@@ -4377,6 +4545,18 @@ const CHU_EN: Record<KhoaChu, string> = {
   'loi.chua_ky': 'No signature yet — sign on screen, pick a signature image, or have the resident sign on a phone.',
   'loi.doc_phieu_loi': 'Could not read the slip — retake a clearer photo and try again.',
   'loi.khac': 'The central server reported an error — try again.',
+  'loi.dong_bo_sheet': 'TDP sheet sync failed — try again later.',
+  'loi.db_chua_khoa': 'The server has no Drive service account key yet — cannot push yet.',
+  'loi.db_google_tu_choi': 'Google rejected the Drive service account key — check the key on the server.',
+  'loi.db_khong_quyen_file': 'The service account has no access to this sheet file — share the file with Editor access for the service account, then try again.',
+  'loi.db_drive_loi': 'Drive returned error {ma} — nothing was written, try again later.',
+  'loi.db_chua_file_day': 'TDP {tdp} has no sheet file on Drive yet — cannot push yet.',
+  'loi.db_chua_file_dong_bo': 'TDP {tdp} has no sheet file on Drive yet — cannot sync yet.',
+  'loi.db_khong_quyen_sua': 'The service account cannot edit file {file} yet — share Editor access, then try again.',
+  'loi.db_md5': 'The downloaded file does not match the md5 Drive reported — stopped, try again.',
+  'loi.db_dang_day': 'A push of sheet {tdp} is already running — wait for it to finish, then try again.',
+  'loi.db_da_doi': 'The sheet or data changed since the diff was viewed — press Push to Drive to see the new diff, then confirm again.',
+  'loi.db_lech': 'Uploaded, but the verification download differs in {n} cells — the mark was not saved, check the file on Drive now.',
   'trung.tiep_nhan': 'Record intake',
   'trung.nhap_don': 'Registration entry',
   'trung.ra_soat_ocr': 'OCR review',
@@ -4782,6 +4962,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'rsfd.xung_dot_moi': ', you entered "{gia_tri}"',
   'rsfd.can_xem': 'Needs check',
   'rsfd.ngay_ph': 'dd/mm/yyyy or year',
+  'rsfd.goi_y_d': 'Old value could not be read as a date: "{cu}" — pick the correct date',
   'rsfd.tooltip_j': 'Date or year; dates written another way become dd/mm/yyyy',
   'rsfd.tooltip_c': 'Computed from commune code + V + W (V / W empty then T + U)',
   'rsfd.nam': 'Male',
@@ -4794,6 +4975,21 @@ const CHU_EN: Record<KhoaChu, string> = {
   'rsfd.luu': 'Save',
   'rsfd.luu_ke': 'Save and go to next row',
   'rsfd.them_dong_chep': 'Add copied row',
+  'rsfd.goi_y_chet': 'Deceased',
+  'rsfd.goi_y_cho_tang': 'Gift',
+  'rsfd.goi_y_chuyen_nhuong': 'Transfer',
+  'rsfd.goi_y_thua_ke': 'Inheritance',
+  'rsfd.goi_y_ho_gia_dinh': 'Household',
+  'rsfd.goi_y_vo_chong': 'Spouses',
+  'rsfd.goi_y_dong_su_dung': 'Co-users',
+  'rsfd.goi_y_cong_dong': 'Residential community',
+  'rsfd.goi_y_to_chuc': 'Organisation',
+  'rsfd.goi_y_ca_nhan': 'Individual',
+  'rsfd.goi_y_chu_ho': 'Household head',
+  'rsfd.goi_y_chong': 'Husband',
+  'rsfd.goi_y_vo': 'Wife',
+  'rsfd.goi_y_dai_dien': 'Representative',
+  'rsfd.goi_y_thanh_vien': 'Member',
   'rs.khong_xoa_khong_id': 'Row has no row ID — delete it in Excel.',
   'rs.khong_xoa_dong_cho': '{id} is the waiting row of a record that failed OCR — Step 4 sets it to Removed when re-OCR runs; if not needed, set it to Removed.',
   'rs.khong_xoa_may_cuoi': '{id} is the last machine-read row of record {ma}: deleting it makes the next OCR run after Step 4 add the whole record again — set it to Removed instead of deleting.',
@@ -5519,6 +5715,10 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qtnd.trong_tieu_de': 'No users yet',
   'qtnd.trong_mo_ta': 'Press ＋ to let a Gmail account sign in to the app.',
   'qtnd.gmail': 'Gmail',
+  'qtsd.ly_do_chua_cai': 'pg_stat_statements is not installed in this database yet — run CREATE EXTENSION pg_stat_statements as the postgres account (docs/quan-tri-may-chu.md section 4).',
+  'qtsd.ly_do_chua_nap': 'pg_stat_statements is not loaded yet — add it to PostgreSQL shared_preload_libraries, then restart PostgreSQL (docs/quan-tri-may-chu.md section 4).',
+  'qtsd.ly_do_khong_doc': 'Could not read pg_stat_statements: {ma}.',
+  'qtsd.ly_do_loi_la': 'unknown error',
   'qtnd.ho_ten': 'Full name',
   'qtnd.vai': 'Role',
   'qtnd.dia_ban': 'Locality',
@@ -5599,7 +5799,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qtnk.hd_tho_buoc_1': 'Apply Step 1 result',
   'qtnk.hd_tho_ban_do': 'Apply map-reading result',
   'qtnk.hd_luu_ho_so': 'Save to record',
-  'qtnk.hd_go_ocr': 'Remove from OCR',
+  'qtnk.hd_go_ocr': 'Remove from OCR', 'qtnk.hd_gan_cccd': 'Attach citizen ID card',
   'qtnk.hd_chu_ky_cho': 'Send signature awaiting match',
   'qtnk.hd_dua_lai': 'Put back',
   'qtnk.hd_chia': 'Split table',
@@ -5917,6 +6117,10 @@ const CHU_EN: Record<KhoaChu, string> = {
   'dcc.cot_chu_hien': 'Current owner information',
   'dcc.cot_ten_don': 'Name on the form',
   'dcc.cot_kieu': 'Mismatch type',
+  'dcc.kieu_khac_cach_viet': 'Different spelling',
+  'dcc.kieu_chua_nhau': 'One name contains the other',
+  'dcc.kieu_khac_nguoi': 'Different person',
+  'dcc.kieu_nhieu_don': 'Several forms for one parcel',
   'dcc.goi_y_kieu': 'Different spelling: missing or wrong diacritics, same person. One name contains the other: joint names (spouses). Several forms for one parcel: forms with different names for the same parcel — choose one.',
   'dcc.cot_don': 'Form',
   'dcc.hoi_dung_mot': 'Parcel {to}/{thua}: owner information "{chu_hien}" → "{ten_don}"?',
@@ -6014,6 +6218,18 @@ const CHU_EN: Record<KhoaChu, string> = {
   'dhq.bq_qua_lon': 'larger than {co} MB',
   'dhq.bq_duong_dan': 'invalid path',
   'dhq.bq_tong_tran': 'the ZIP total extracted size exceeds the limit',
+  'dhq.loi_zip_hong': 'The ZIP file is damaged and cannot be opened.',
+  'dhq.loi_zip_tu_choi': 'ZIP rejected: {ds}',
+  'dhq.loi_zip_nhieu_muc': 'Too many entries in the ZIP ({n} > {tran})',
+  'dhq.loi_zip_tong_lon': 'Total extracted size too large ({byte} bytes)',
+  'dhq.loi_zip_ty_le': 'Abnormal compression ratio ({ty}x), suspected zip bomb',
+  'dhq.loi_zip_duong_tuyet_doi': 'Absolute path: {ten}',
+  'dhq.loi_zip_traversal': 'Path traversal: {ten}',
+  'dhq.loi_zip_symlink': 'Symlinks are not allowed: {ten}',
+  'dhq.loi_zip_trung_ten': 'Duplicate name (case-insensitive on Windows): {ten} ~ {cu}',
+  'dhq.loi_zip_khong_co_file': 'The ZIP contains no usable PDF / image file{duoi}.',
+  'dhq.loi_file_rong': 'The file is empty.',
+  'dhq.loi_loai': 'Type must be gcn or ddk.',
   'dhq.thu_muc': 'Folder',
   'dhq.so_file': '{so} files ({co})',
   'dhq.bo_qua_khong_pdf': ' — skipped {so} files that are not PDF / images',
@@ -6050,6 +6266,20 @@ const CHU_EN: Record<KhoaChu, string> = {
   'b1.tk_cap_thon_cu': 'old village',
   'b1.tk_giu_them': '   Kept {cu} old rows, added {moi} new parcels, total {tong}; source conflicts: {xd}',
   'b1.tk_xem_sheet_xung_dot': '   ⚠ Check the "{sheet}" sheet and decide yourself; the script does not overwrite.',
+  'b1.loi_thieu_cot_file': '✗ {file} (sheet {sheet}) is missing required columns: {cot}. Stopped, not processing further.',
+  'b1.loi_phien_chua_buoc_1': '✗ This session has no Step 1 result yet ({file}) — run Step 1 first, or choose a session that has one',
+  'b1.loi_chua_khai_to': '✗ No village has map sheets declared — {khai}',
+  'b1.loi_chua_khai_thon_cu': '✗ No village has an old village declared — {khai}',
+  'b1.loi_khai_nho': 'ask an administrator to {viec} and send a new installer',
+  'b1.loi_khong_suy_tdp': '✗ Could not infer the residential group name from the file name "{file}"; add --tdp "<TDP name>"',
+  'b1.loi_buoc_2_sau_buoc_1': '✗ Step 1 finished but Step 2 (tracking book) failed (code {ma}) — see the log above; run Step 1 again to update the book',
+  'b1.loi_nguon_khong_sheet': '✗ The source has none of the four residential / agricultural data sheets',
+  'b1.loi_nguon_thieu_cot': '✗ The source is missing columns {cot}',
+  'b1.loi_so_khong_sheet': '✗ Book {file} has no "{sheet}" sheet — rename the sheet in Excel, or take the copy in theo_doi/sao_luu/',
+  'b1.loi_khong_cot_ma_to_thua': '✗ {file} has no "Mã tờ-thửa" column; cannot merge hand-entered data',
+  'b1.loi_khong_thay_nguon': '✗ Source not found: {file}',
+  'b1.loi_so_dang_ghi_noi_khac': '✗ The continuous tracking book was being written elsewhere (Tracking book page, Excel) while Step 2 ran — nothing was written; save / close Excel, then run Step 2 again',
+  'b1.loi_chay_qua': '✗ Step {buoc} ran over {phut} minutes — stopped.',
   'b1.sau': ' after {tg}',
   'b1.tren_may': ' on machine {may}',
   'b1.phan_loai_cap_nhat': 'Step 1 on the server is updated: {so} parcels{tdp} — Progress and Map use it.',
@@ -6145,6 +6375,21 @@ const CHU_EN: Record<KhoaChu, string> = {
   'vmt.loi_tho_khong_day_kq': 'The worker could not upload the result to the server ({ly_do}) — the job will be done again.',
   'vmt.loi_day_len': 'Could not upload the data: {cau}',
   'vmt.loi_day_len_dung': 'The upload command stopped midway without giving a reason — check the worker log.',
+  'vmt.phien_nay': 'This session',
+  'vmt.phien_ma': 'Session {ma}',
+  'vmt.loi_thieu_cho': 'The server does not have enough free space to include the GCN/GT records in the export (about {mb} MB needed) — choose "Do not include" in the Include GCN/GT records option, export again, and tell an administrator.',
+  'vmt.loi_phien_chua_tong_ket': '{ten} has no Step 4 summary on the server yet — an administrator needs to upload the session records again (nhap-ho-so command).',
+  'vmt.loi_phien_chua_bang': '{ten} has no {bang} review table on the server yet — remove that village from the combined report.',
+  'vmt.loi_phien_chua_bang_do': 'This session has no such review table on the server yet.',
+  'vmt.loi_buoc5_khong_file': 'Step 5 finished but no report file was found — ask an administrator to check the job log.',
+  'vmt.loi_phien_khong_con': 'Session {ds} is no longer on the server — reopen the report dialog and export again.',
+  'vmt.loi_bao_cao_khong_phien': 'This report export job is not attached to any OCR session.',
+  'vmt.loi_pl_khong_con': 'The server no longer has the classification list — run Step 1 in Classification mode, then run again.',
+  'vmt.loi_pl_thieu_tep': 'The server is missing the classification list file — an administrator needs to upload the file again.',
+  'vmt.loi_buoc2_khong_so': 'Step 2 finished but no tracking book was found — ask an administrator to check the job log.',
+  'vmt.loi_ghi_so_khong_phien': 'This tracking-book write job is not attached to any OCR session.',
+  'vmt.loi_thu_muc_ngoai_goc': 'The folder is outside the declared root folder.',
+  'vmt.loi_khong_thay_thu_muc': 'Folder "{duong}" was not found on the worker machine.',
   'vmt.bat_may_tho': 'open PowerShell in the project folder on this machine and run python -X utf8 -m trung_tam.tho cai-tu-chay --may-chu <server address> (run dang-ky first the first time — docs/may-chu-trung-tam.md, Worker machine section)',
   'vmt.chua_may_tho_im': 'The worker machine on this computer ({ten}) has not asked for jobs for over {phut} minutes — start it again: {bat}.',
   'vmt.chua_may_tho_gmail': 'The worker machine on this computer ({ten}) is registered with a different Gmail account — this job only runs on your own worker machine: on this computer run python -X utf8 -m trung_tam.tho dang-ky --may-chu <server address> (using the Gmail account signed in to the app), then python -X utf8 -m trung_tam.tho cai-tu-chay --may-chu <server address> so the worker runs with the new key.',
@@ -6690,6 +6935,38 @@ const CHU_EN: Record<KhoaChu, string> = {
   'std.ly_do_sua_lien_tuc': 'this row keeps being edited by someone else — save again later',
   'std.cau_dong': 'Rows {dau}–{cuoi} / {tong}',
   'std.da_luu_thua': 'Saved {n} parcels.',
+  'std.loi_loc': 'The filter must be one of (all), Submitted, Not submitted.',
+  'std.loi_khong_co_dia_ban': 'This locality does not exist.',
+  'std.loi_cot_sap': 'There is no column "{cot}" to sort by.',
+  'std.loi_chua_khai_thon_cu': 'This locality has not declared former villages to view by.',
+  'std.loi_chua_khai_to': 'This locality has not declared map sheets for each {thon} to view by.',
+  'std.loi_chon_xem_theo': 'Choose View by {thon} / former village before choosing a {thon}.',
+  'std.loi_sheet': 'The register has no such sheet.',
+  'std.loi_khong_co_thon': '"{thon}" is not in the {ds} list.',
+  'std.loi_chua_drive_sheet': 'The server is not connected to Google Drive yet, so there is no Google Sheet copy — tell an administrator.',
+  'std.loi_chua_co_so': 'This locality has no tracking register yet.',
+  'std.loi_gmail': 'That Gmail address is not valid.',
+  'std.loi_email_khong_co': '{email} is not in the sharing list.',
+  'std.loi_khong_co_dong': 'This row is not in the tracking register.',
+  'std.loi_dong_chua_ma': 'This row has no record code in the Certificate / ID record or Land registration form column yet.',
+  'std.loi_chua_co_ho_so_ma': 'Record {ma} is not on the server yet (not OCR-processed, or the code in the register is wrong) — check the code in the Certificate / ID record / Land registration form column.',
+  'std.loi_ho_so_khong_file': 'The record for this row has no such file — reopen the View record dialog.',
+  'std.loi_chua_kho_xem': 'The server has no file-store folder set yet, so records cannot be viewed — tell an administrator.',
+  'std.loi_tep_chua_co': 'This file of the record is not on the server yet.',
+  'std.loi_dong_vua_sua': 'Someone else just edited this row — not saved; view the new version and edit again.',
+  'td.loi_ky': 'The period must be tuan or thang.',
+  'bcn.loi_chua_co_file': 'There is no report file yet.',
+  'bcn.loi_chua_tao_file': 'This locality has no report file yet — when someone with edit rights for the locality opens this tab, the file is created from the template.',
+  'bcn.loi_da_co_file': 'The report file already exists.',
+  'bcn.loi_chua_kho_luu': 'The server has no file-store folder set yet, so the report file cannot be saved — tell an administrator.',
+  'bcn.loi_drive_het_quyen': 'The server has lost access to Google Drive (the store account token has expired) — tell an administrator.',
+  'bcn.loi_drive_chua_tra_loi': 'Google Drive has not responded — try again in a few minutes.',
+  'bcn.loi_tep_khong_con': 'The report file is no longer in the server file store — tell an administrator.',
+  'bcn.loi_khong_luu_duoc': 'Could not save: {loi}',
+  'bcn.loi_loai_dat_la': 'Land types not in the template: {ds}',
+  'bcn.loi_khong_cap_nhat': 'Could not update the report.',
+  'bcn.loi_doc_file_excel': 'the file is not an Excel (.xlsx) file or is damaged',
+  'bcn.loi_khong_doc_file': 'the file could not be read',
   'chung.khai_thon': 'declare the {thon} list',
   'chung.khai_to': 'assign map sheets to each {thon}',
   'chung.khai_thon_cu': 'declare the old village for each {thon}',
@@ -7324,6 +7601,9 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tt.dien_tich': 'Area',
   'tt.dia_chi': 'Address',
   'tt.sheet': 'Sheet',
+  'tt.sheet_dat_o': 'Residential land',
+  'tt.sheet_dat_nn': 'Agricultural land',
+  'tt.sheet_dat_khac': 'Other land',
   'tt.to_dan_pho': 'Residential group',
   'tt.co_ca_o': ' (also in {tdp})',
   'tt.dien_tich_nhan': 'Labelled area',
@@ -7448,6 +7728,11 @@ const CHU_EN: Record<KhoaChu, string> = {
   'tt.db_ly_do_xung_dot_xoa': 'Database side cleared the value but the sheet cell was hand-edited since the last sync (mark {moc}, now {nay}) — DB-wins does not apply to deletions, keeping the manual handling.',
   'tt.db_da_khop': 'Sheet {file} already matches the database — no cells to write.',
   'tt.db_da_day': 'Pushed {n} cells to sheet {file} and verification passed.',
+  'tt.db_ly_do_keo_trung_dong': 'Parcel {ma} has {n} source rows on the sheet — not pulling.',
+  'tt.db_ly_do_keo_o_cong_thuc': 'The sheet cell is a formula — not pulling.',
+  'tt.db_ly_do_keo_gia_tri_la': 'Sheet value {v} is outside the {cot} column list — not pulling.',
+  'tt.db_ly_do_keo_ca_hai': 'Both the sheet and the database changed differently — DB wins, keeping the web value.',
+  'tt.db_ly_do_keo_khong_thuoc_tdp': 'The parcel does not belong to TDP {tdp} in the classification list — not pulling it back.',
   'tt.tb_da_luu_thua': 'Saved parcel {ma}',
   'tt.tb_da_luu_trang_thai': 'Saved application status of parcel {ma}',
   'tt.tb_keo_day': 'Pulled {keo} parcels from the sheet, pushed {day} cells to the sheet',
@@ -7510,6 +7795,20 @@ const CHU_EN: Record<KhoaChu, string> = {
   'nd.thieu_to_thua_dong_dau': 'No map sheet / parcel number yet in the first row of the parcel table',
   'nd.thieu_ma_sai': 'Code {ma} is not valid — the map sheet and parcel number must be digits only (at most 5, optionally followed by one letter), for example sheet 23 parcel 67',
   'nd.thieu_ds_thon': 'The locality has no {thon} list yet — ask an administrator to set the {thon} list on the server',
+  'nd.loi422_mau': 'The form template is not in the list — reload the page (F5) and choose again.',
+  'nd.loi422_chu_go': 'Typed text must not contain "{{" or "}}" (they clash with the Word template placeholders) — fix that field.',
+  'nd.loi422_ngay_sd': 'The "in use since" date is not valid — choose the date again.',
+  'nd.loi422_ngay_sd_khoang': 'The "in use since" date must be from 01/01/1900 to today.',
+  'nd.loi422_ngay_tb': 'The notice date is not valid — choose the date again.',
+  'nd.loi422_ma_dt': 'The phone form code is not valid — reload the page (F5).',
+  'nd.loi422_thon_khong_co': '{cap_dau} "{thon}" is not in the {cap} list of this locality.',
+  'nd.loi422_chon_thon': 'Choose the {cap} for this file.',
+  'nd.loi422_ngay_don': 'The date on the form is not valid.',
+  'nd.loi422_ma_ho_so': 'The file code must contain digits, must not contain \\ / : * ? " < > |, at most 40 characters (for example AA 00305474)',
+  'nd.loi422_mau_da_luu': 'The saved form is the {mau} template — its content can be edited, but the form type cannot be changed. To change type: cancel this form in the By date column, then enter a new form.',
+  'nd.loi422_sha_ds': 'A sha256 in the list has the wrong format.',
+  'nd.loi422_sha': 'The sha256 has the wrong format.',
+  'nd.loi422_ngay_dang': 'The date must be in yyyy-mm-dd format.',
   'nd.mau_don': 'Form template',
   'nd.muc_nguoi': '1. Land user',
   'nd.ho_ten': 'Full name',
@@ -7895,6 +8194,17 @@ const CHU_EN: Record<KhoaChu, string> = {
   'bdo.xu_dong_ten': 'Field area: {ten}',
   'bdo.don_trang_thai': 'Application: {trang_thai}',
   'bdo.khac_bo': 'Differs from {bo}: {khac}',
+  'bdo.khac_loai_dat': 'land type {cu} → {moi}',
+  'bdo.khac_chu': 'owner "{cu}" → "{moi}"',
+  'bdo.khac_dien_tich': 'area {cu} → {moi} m²',
+  'bdo.khac_ranh': 'different boundary (centre shifted)',
+  'tt.cb_khong_so_thua': 'no parcel number',
+  'tt.cb_nhieu_so_chua_chon': 'several parcel numbers, none chosen by area: {ds}',
+  'tt.cb_nhieu_so_trong_thua': 'several parcel numbers in one parcel: {ds}',
+  'tt.cb_dien_tich_nhan': 'label area {nhan} differs from computed area {tinh}',
+  'tt.cb_nhieu_loai_dat': 'several land types: {ds}',
+  'tt.cb_so_tu_nhan_ngoai': 'parcel number taken from a label placed outside the parcel ({m} m away)',
+  'tt.cb_trung_so_thua': 'duplicate parcel number {so}',
   'bdo.giong_bo': 'Same as {bo}',
   'bdo.khong_co_o_bo': 'Not in {bo}',
   'bdo.da_cap_nhat': 'updated {luc}',
@@ -8118,6 +8428,13 @@ const CHU_EN: Record<KhoaChu, string> = {
   'vo.tim_to_thua': 'Sheet {to} parcel {thua}', 'vo.tim_dong': 'row {dong}',
   'app.khong_tra_loi': 'The Bá Nin app is not responding — close the app and reopen it.',
   'app.khong_chay_trong_app': 'Not running in the Bá Nin app.',
+  'app.loi_hoi_ban_moi': 'Could not ask the server about updates — check your network and try again.',
+  'app.loi_dia_chi_dang': 'The server address must look like https://domain (for example https://banin.example.vn).',
+  'app.loi_dia_chi_https': 'The server address must start with https:// (http only works with 127.0.0.1 for local testing).',
+  'app.loi_viec_vo': 'This cannot be done in the Bá Nin window.',
+  'app.loi_khong_thay_trang_app': 'App page not found — fully quit the app and reopen it.',
+  'app.loi_khong_thay_cua_so': 'Bá Nin window not found — reopen the app.',
+  'app.loi_khong_chuyen_ve_app': 'Could not switch back to the app page — try again.',
   'nd.ky_bu_khong_form': 'This phone-submitted form has not been edited on a computer, so it cannot be rebuilt for a catch-up signature yet — click the form in the By date column, sign on screen (or pick a signature image) then press Save to server; or sign in the form on the phone and resend the batch.',
   'nd.ky_bu_chua_ky': 'No signature yet — sign on screen, pick a signature image, or have the resident sign on a phone, then press Catch-up signature.',
   'nd.bo_sung_chua_the': 'No ID card (CCCD) image to add yet — photograph it with a phone or pick the card file first.',
@@ -8291,6 +8608,119 @@ export const KHOA_THEO_MA_LOI: Record<string, KhoaChu> = {
   chua_ky: 'loi.chua_ky',
   doc_phieu_loi: 'loi.doc_phieu_loi',
   anh_qua_lon: 'loi.qua_lon',
+  dong_bo_sheet: 'loi.dong_bo_sheet',
+}
+
+/** Câu lỗi 422 `du_lieu_sai` riêng của Nhập đơn (#1046 đợt 138): mã chung cho mọi màn nên khớp câu gốc
+ *  (nhap_don_form.LoiForm + routers/nhap_don._sai + don_dkdd lưu đơn/cột Theo ngày, Rust parity) qua khóa
+ *  nd.loi422_* thay vì rơi xuống câu chung "Submitted data…: <trường>"; tên thôn/mẫu giữ nguyên (mẫu dịch
+ *  theo nhãn đã biết), câu lạ → '' để câu chung theo mã xử lý như cũ. Chỉ gọi ở English (vi giữ câu gốc). */
+function nhanLoi422Don(loiGoc: string): string {
+  const CO_DINH: Record<string, KhoaChu> = {
+    'Mẫu đơn không có trong danh sách — tải lại trang (F5) rồi chọn lại.': 'nd.loi422_mau',
+    'Chữ gõ không được có "{{" hoặc "}}" (trùng ô giữ chỗ của mẫu Word) — sửa lại ô đó.': 'nd.loi422_chu_go',
+    'Ngày sử dụng từ thời điểm không hợp lệ — chọn lại ngày.': 'nd.loi422_ngay_sd',
+    'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.': 'nd.loi422_ngay_sd_khoang',
+    'Ngày thông báo không hợp lệ — chọn lại ngày.': 'nd.loi422_ngay_tb',
+    'Mã đơn điện thoại không hợp lệ — tải lại trang (F5).': 'nd.loi422_ma_dt',
+    'Ngày trên đơn không hợp lệ.': 'nd.loi422_ngay_don',
+    'Mã hồ sơ phải có chữ số, không chứa \\ / : * ? " < > |, tối đa 40 ký tự (ví dụ AA 00305474)': 'nd.loi422_ma_ho_so',
+    'Có sha256 sai dạng trong danh sách.': 'nd.loi422_sha_ds',
+    'sha256 sai dạng.': 'nd.loi422_sha',
+    'Ngày phải dạng yyyy-mm-dd.': 'nd.loi422_ngay_dang',
+  }
+  if (CO_DINH[loiGoc]) return chu(CO_DINH[loiGoc])
+  const CAP: Record<string, [string, string]> = {
+    'Thôn|thôn': ['Village', 'village'], 'TDP|TDP': ['Residential group', 'residential group'],
+    'Thôn / TDP|thôn / TDP': ['Village / residential group', 'village / residential group'],
+  }
+  let m = /^(Thôn|TDP|Thôn \/ TDP) "(.+)" không có trong danh sách (thôn|TDP|thôn \/ TDP) của địa bàn\.$/.exec(loiGoc)
+  if (m && CAP[`${m[1]}|${m[3]}`]) {
+    const [capDau, cap] = CAP[`${m[1]}|${m[3]}`]!
+    return chu('nd.loi422_thon_khong_co', { cap_dau: capDau, thon: m[2]!, cap })
+  }
+  m = /^Chọn (thôn|TDP|thôn \/ TDP) của hồ sơ\.$/.exec(loiGoc)
+  if (m) return chu('nd.loi422_chon_thon', { cap: { 'thôn': 'village', 'TDP': 'residential group', 'thôn / TDP': 'village / residential group' }[m[1]!]! })
+  m = /^Đơn đã lưu là mẫu (.+) — sửa được nội dung, không đổi được loại đơn\. Muốn đổi loại: hủy đơn này ở cột Theo ngày rồi nhập đơn mới\.$/.exec(loiGoc)
+  if (m) {
+    const KHOA_MAU: Record<string, KhoaChu> = { 'Đất ở': 'ndt.dat_o', 'Nông nghiệp 1 thửa': 'ls.gt_mau_nn1', 'Nông nghiệp nhiều thửa': 'ls.gt_mau_nnn' }
+    return chu('nd.loi422_mau_da_luu', { mau: KHOA_MAU[m[1]!] ? chu(KHOA_MAU[m[1]!]) : m[1]! })
+  }
+  return ''
+}
+
+/** Câu lỗi mã `dong_bo_sheet` (#1046 đợt 146): DongBoLoi của trung_tam/dong_bo_tdp.py + Rust parity
+ *  (tuyen_ghi/dong_bo_sheet.rs) — mã này trước đây chưa có trong KHOA_THEO_MA_LOI nên English rơi xuống
+ *  câu suy theo HTTP status, mất chi tiết; khớp câu gốc qua khóa loi.db_*, tên TDP/file/mã Drive giữ
+ *  nguyên, câu lạ → '' để câu chung loi.dong_bo_sheet xử lý. Chỉ gọi ở English (vi giữ câu gốc). */
+function nhanLoiDongBoSheet(loiGoc: string): string {
+  const CO_DINH: Record<string, KhoaChu> = {
+    'Máy chủ chưa có khóa service account Drive — chưa đẩy được.': 'loi.db_chua_khoa',
+    'Google từ chối khóa service account Drive — kiểm tra khóa trên máy chủ.': 'loi.db_google_tu_choi',
+    'Service account không có quyền với file sheet này — chia sẻ file quyền Editor cho service account rồi thử lại.': 'loi.db_khong_quyen_file',
+    'File tải về không khớp md5 Drive báo — dừng, thử lại.': 'loi.db_md5',
+    'Sheet hoặc dữ liệu đã đổi từ lúc xem diff — bấm Đẩy lên Drive để xem diff mới rồi xác nhận lại.': 'loi.db_da_doi',
+  }
+  if (CO_DINH[loiGoc]) return chu(CO_DINH[loiGoc])
+  let m = /^Drive trả lỗi (\d+) — chưa ghi gì, thử lại sau\.$/.exec(loiGoc)
+  if (m) return chu('loi.db_drive_loi', { ma: m[1]! })
+  m = /^TDP (.+) chưa có file sheet trên Drive — chưa đẩy được\.$/.exec(loiGoc)
+  if (m) return chu('loi.db_chua_file_day', { tdp: m[1]! })
+  m = /^TDP (.+) chưa có file sheet trên Drive — chưa đồng bộ được\.$/.exec(loiGoc)
+  if (m) return chu('loi.db_chua_file_dong_bo', { tdp: m[1]! })
+  m = /^Service account chưa có quyền sửa file (.+) — chia sẻ quyền Editor rồi thử lại\.$/.exec(loiGoc)
+  if (m) return chu('loi.db_khong_quyen_sua', { file: m[1]! })
+  m = /^Đang có lượt đẩy sheet (.+) chạy — đợi xong rồi thử lại\.$/.exec(loiGoc)
+  if (m) return chu('loi.db_dang_day', { tdp: m[1]! })
+  m = /^Đã upload nhưng tải lại kiểm chứng lệch (\d+) ô — chưa lưu mốc, kiểm tra file trên Drive ngay\.$/.exec(loiGoc)
+  if (m) return chu('loi.db_lech', { n: dinhDangSo(Number(m[1])) })
+  return ''
+}
+
+/** Một lỗi kiểm ZIP của ingest.check_zip (scripts/ocr/ingest.py + Rust parity zip_ho_so_quet.rs) → câu
+ *  theo ngôn ngữ; tên mục trong ZIP giữ nguyên, lỗi lạ giữ nguyên văn. */
+function nhanLoiKiemZip(loi: string): string {
+  let m = /^Quá nhiều mục trong ZIP \((\d+) > (\d+)\)$/.exec(loi)
+  if (m) return chu('dhq.loi_zip_nhieu_muc', { n: dinhDangSo(Number(m[1])), tran: dinhDangSo(Number(m[2])) })
+  m = /^Tổng dung lượng giải nén quá lớn \((\d+) byte\)$/.exec(loi)
+  if (m) return chu('dhq.loi_zip_tong_lon', { byte: dinhDangSo(Number(m[1])) })
+  m = /^Tỷ lệ nén bất thường \((\d+)x\), nghi zip bomb$/.exec(loi)
+  if (m) return chu('dhq.loi_zip_ty_le', { ty: dinhDangSo(Number(m[1])) })
+  m = /^Đường dẫn tuyệt đối: (.+)$/.exec(loi)
+  if (m) return chu('dhq.loi_zip_duong_tuyet_doi', { ten: m[1]! })
+  m = /^Path traversal: (.+)$/.exec(loi)
+  if (m) return chu('dhq.loi_zip_traversal', { ten: m[1]! })
+  m = /^Symlink không được phép: (.+)$/.exec(loi)
+  if (m) return chu('dhq.loi_zip_symlink', { ten: m[1]! })
+  m = /^Trùng tên \(không phân biệt hoa thường trên Windows\): (.+) ~ (.+)$/.exec(loi)
+  if (m) return chu('dhq.loi_zip_trung_ten', { ten: m[1]!, cu: m[2]! })
+  return loi
+}
+
+/** Lý do bỏ qua mục ZIP lồng trong câu không có file dùng được (bo_qua[0].ly_do của ho_so_quet.giai_nen_zip)
+ *  — cùng mẫu dhq.bq_* của nhanLyDoBoQuaZip (nhan-may-tho.ts), lặp tại đây vì helper đó nhập ngon-ngu. */
+function nhanLyDoBoQuaZipTrongLoi(lyDo: string): string {
+  if (lyDo === 'ZIP nằm trong ZIP không được mở — giải nén ra rồi tải lại') return chu('dhq.bq_zip_long')
+  if (lyDo === 'không phải PDF / ảnh') return chu('dhq.bq_khong_pdf')
+  const m = /^lớn hơn (\d+) MB$/.exec(lyDo)
+  if (m) return chu('dhq.bq_qua_lon', { co: m[1]! })
+  if (lyDo === 'đường dẫn không hợp lệ') return chu('dhq.bq_duong_dan')
+  if (lyDo === 'tổng dung lượng giải nén của ZIP vượt trần') return chu('dhq.bq_tong_tran')
+  return lyDo
+}
+
+/** Câu lỗi 422 `du_lieu_sai` của đưa ZIP hồ sơ quét lên (#1046 đợt 146): routers/tho.tai_len_zip_ho_so_quet +
+ *  _giai_nen_zip và ho_so_quet.giai_nen_zip (Rust parity) qua khóa dhq.loi_* thay vì câu chung English theo
+ *  mã; tên mục trong ZIP giữ nguyên, câu lạ → '' để câu chung theo mã xử lý như cũ. Chỉ gọi ở English. */
+function nhanLoi422Zip(loiGoc: string): string {
+  if (loiGoc === 'File ZIP hỏng, không mở được.') return chu('dhq.loi_zip_hong')
+  if (loiGoc === 'File rỗng.') return chu('dhq.loi_file_rong')
+  if (loiGoc === 'Loại phải là gcn hoặc ddk.') return chu('dhq.loi_loai')
+  let m = /^ZIP bị từ chối: (.+)$/.exec(loiGoc)
+  if (m) return chu('dhq.loi_zip_tu_choi', { ds: m[1]!.split('; ').map(nhanLoiKiemZip).join('; ') })
+  m = /^Trong ZIP không có file PDF \/ ảnh nào dùng được(?: \((.+)\))?\.$/.exec(loiGoc)
+  if (m) return chu('dhq.loi_zip_khong_co_file', { duoi: m[1] ? ` (${nhanLyDoBoQuaZipTrongLoi(m[1])})` : '' })
+  return ''
 }
 
 /**
@@ -8311,6 +8741,14 @@ export function cauLoiMayChu(
     ma_loi: String(than.ma_loi || status),
     truong,
     giay: giayDoi ? `${giayDoi} seconds` : 'a moment',
+  }
+  if (ma === 'du_lieu_sai') {
+    const cauDon = nhanLoi422Don(loiGoc) || nhanLoi422Zip(loiGoc)
+    if (cauDon) return cauDon
+  }
+  if (ma === 'dong_bo_sheet') {
+    const cauDb = nhanLoiDongBoSheet(loiGoc)
+    if (cauDb) return cauDb
   }
   const khoa = KHOA_THEO_MA_LOI[ma]
   if (khoa) return chu(khoa, thamSo)

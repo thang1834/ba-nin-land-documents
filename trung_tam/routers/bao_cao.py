@@ -157,7 +157,7 @@ def _xep_mot_phien(phien, ai, po, bang, vao):
 def danh_sach_bao_cao(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     po = _phien_ocr(phien, ai, id_, 'xem')
     _, bg, _ = SS.loi()
-    da_giao = bg.cac_bao_cao([SS.dong_so(b) for b in SS.doc_so(phien, po.dia_ban_id)])
+    da_giao = bg.report_summaries([SS.dong_so(b) for b in SS.doc_so(phien, po.dia_ban_id)])
     ds = phien.execute(select(M.BaoCao).where(M.BaoCao.phien_ocr_id == po.id).order_by(M.BaoCao.id.desc())).scalars()
     return [bo_chay.ra_bao_cao(bc, da_giao.get(bc.duong_dan)) for bc in ds]
 
@@ -176,17 +176,17 @@ def ban_giao_cua_phien(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, p
     ten = bang or (bo_chay.BANG_MAC_DINH if bo_chay.BANG_MAC_DINH in cac_bang else (cac_bang[0] if cac_bang else ''))
     if ten not in cac_bang:
         raise LoiApi(404, KHONG_CO, 'Phiên này không có bảng rà soát đó trên máy chủ.')
-    so = bg.theo_ma([SS.dong_so(b) for b in SS.doc_so(phien, po.dia_ban_id)])
+    so = bg.latest_by_record([SS.dong_so(b) for b in SS.doc_so(phien, po.dia_ban_id)])
     ho_so = _ho_so_cua_bang(phien, po, ten, so)
     return {'bang': ten, 'ho_so': ho_so, 'tong': _tong_ban_giao(ho_so), 'ho_so_kem': _uoc_ho_so_kem(phien, po, ho_so)}
 
 
 def _ho_so_cua_bang(phien, po, ten, so):
-    """Từng hồ sơ của bảng `ten` đối chiếu với sổ bàn giao `so` (ban_giao.theo_ma): số dòng theo trạng thái + tình trạng bàn giao."""
+    """Từng hồ sơ của bảng `ten` đối chiếu với sổ bàn giao `so` (ban_giao.latest_by_record): số dòng theo trạng thái + tình trạng bàn giao."""
     _, bg, _ = SS.loi()
     _, review = RS.loi()
     dong = bo_chay.dong_nhu_buoc_5(phien, po, ten)
-    dau = bg.dau_ho_so(dong)
+    dau = bg.content_fingerprints(dong)
     theo = {}
     for d in dong:
         x = theo.setdefault(d['_ma_ho_so'], {'so_dong': 0, 'da_kiem': 0, 'loai_bo': 0})
@@ -196,7 +196,7 @@ def _ho_so_cua_bang(phien, po, ten, so):
     ho_so = []
     for ma, x in theo.items():
         chua = x['so_dong'] - x['da_kiem'] - x['loai_bo']
-        s = so.get(bg.khoa(ma))
+        s = so.get(bg.record_key(ma))
         if s is not None:
             tinh_trang = 'sua_sau_ban_giao' if s.get('dau') and s['dau'] != dau[ma] else 'da_ban_giao'
         else:
@@ -254,7 +254,7 @@ def bao_cao_gom(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_, 'xem')
     _, bg, _ = SS.loi()
     dong_so = [SS.dong_so(b) for b in SS.doc_so(phien, id_)]
-    so, da_giao = bg.theo_ma(dong_so), bg.cac_bao_cao(dong_so)
+    so, da_giao = bg.latest_by_record(dong_so), bg.report_summaries(dong_so)
     cac = bo_chay.phien_cua_thon(phien, id_)
     co_bang = _co_bang_mac_dinh(phien, [p for _, a, b in cac for p in (a, b) if p is not None])
 

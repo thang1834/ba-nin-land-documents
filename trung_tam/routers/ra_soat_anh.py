@@ -62,7 +62,7 @@ def trang_anh(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, sessio
             (width, height), error = DEFAULT_SIZE, f'Không dựng được ảnh trang {page["label"]} ({page["file"]}) — file hỏng.'
         result.append({'k': page['k'], 'kind': page['kind'], 'label': page['label'], 'w': width, 'h': height, 'text': page['text'],
                        'text_focus': page['text_focus'],
-                       'loc': loc_thong_tin.loc(page['text'], page['text_focus'], 'gcn' if page['kind'] == 'gcn' else 'gt'),
+                       'loc': loc_thong_tin.filter_info(page['text'], page['text_focus'], 'gcn' if page['kind'] == 'gcn' else 'gt'),
                        'url': f'/api/v1/ra-soat-dong/{id_}/anh?trang={index}&v={page["sha256"][:12]}-{page["rotation"]}', 'loi': error})
     positions = review.vi_tri_o(RS.dong_tu_ban_ghi(record), [(page['k'], page['kind'], page['text']) for page in pages],
                                 cell_source, cell_frame)

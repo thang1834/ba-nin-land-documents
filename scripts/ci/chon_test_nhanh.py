@@ -357,6 +357,20 @@ def chon(files):
             # test_log_buoc4_gon (đợt 199 #1045)
             pytest.add("tests/test_ui_core.py")
             pytest.add("tests/test_log_buoc4_gon.py"); continue
+        if f == "ui/core/tien_trinh.py":
+            # tien_trinh: glob test_*tien_trinh*.py chỉ khớp test riêng, sót
+            # caller câu kết quả OCR theo đơn vị (test_ocr_lai_chua_xong +
+            # test_ocr_theo_don_vi) và giờ máy (test_rs_cac_buoc) (đợt 200 #1045)
+            pytest.add("tests/test_tien_trinh.py")
+            pytest.add("tests/test_ocr_lai_chua_xong.py")
+            pytest.add("tests/test_ocr_theo_don_vi.py")
+            pytest.add("tests/test_rs_cac_buoc.py"); continue
+        if f == "ui/core/so_nen.py":
+            # so_nen (lõi): glob test_*so_nen*.py ở gốc tests/ chỉ khớp test
+            # riêng, sót test máy chủ trung_tam/so_nen.cau dùng
+            # status_message/LOG_FILE của lõi (đợt 201 #1045)
+            pytest.add("tests/test_so_nen.py")
+            pytest.add("tests/may_chu_trung_tam/test_so_nen.py"); continue
         if f.endswith(".py"):
             stem = f.split("/")[-1].removesuffix(".py")
             # chỉ test ở gốc tests/: glob đệ quy kéo cả test máy chủ trùng tên (ui/core/ban_do.py

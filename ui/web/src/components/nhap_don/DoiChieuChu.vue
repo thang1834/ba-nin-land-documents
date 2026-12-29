@@ -14,7 +14,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
-import { dongApMotLan, nhanNgay, thuaTrungTen, type BangLech, type DongLech } from './doi-chieu'
+import { dongApMotLan, nhanKieuLech, nhanNgay, thuaTrungTen, type BangLech, type DongLech } from './doi-chieu'
 import { nguonDoiChieu } from './doi-chieu-nguon'
 
 const mo = defineModel<boolean>('open', { required: true })
@@ -47,7 +47,7 @@ const COT = computed<Cot<DongLech>[]>(() => [
   { khoa: 'sheet', nhan: chu('dcc.cot_sheet'), loc: 'chon' },
   { khoa: 'chu_hien', nhan: chu('dcc.cot_chu_hien'), lop: 'whitespace-normal' },
   { khoa: 'ten_don', nhan: chu('dcc.cot_ten_don'), lop: 'whitespace-normal' },
-  { khoa: 'nhan_kieu', nhan: chu('dcc.cot_kieu'), loc: 'chon', goiY: chu('dcc.goi_y_kieu') },
+  { khoa: 'nhan_kieu', nhan: chu('dcc.cot_kieu'), loc: 'chon', goiY: chu('dcc.goi_y_kieu'), giaTri: d => nhanKieuLech(d) },
   { khoa: 'ma_don', nhan: chu('dcc.cot_don'), giaTri: d => `${d.ma_don} ${nhanNgay(d.ngay)}`, lop: 'whitespace-normal' },
   { khoa: 'thao_tac', nhan: '', thaoTac: true },
 ])

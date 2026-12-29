@@ -9,6 +9,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu, dinhDangSo } from '../../ngon-ngu'
 import { DONG_CHO_4, DONG_CHO_6 } from '../../gioi-han'
 import KhungCho from '../chung/KhungCho.vue'
+import { nhanLoiSo } from './nhan-so'
 import { hoSoCuaDong, tepHoSo, type HoSoDong } from './nguon'
 
 /** dongId: id dòng sổ đang xem hồ sơ; null = hộp đóng. */
@@ -28,7 +29,8 @@ function donUrl() {
   url.value = {}
   loiTep.value = {}
 }
-const cauLoi = (e: unknown) => (e instanceof LoiApi ? e.loi : chu('xhs.loi_doc'))
+// khớp câu gốc tiếng Việt (loiGoc) như trang Sổ theo dõi (#1046 đợt 140); câu lạ giữ câu chung theo mã
+const cauLoi = (e: unknown) => (e instanceof LoiApi ? (nhanLoiSo(e.loiGoc) === e.loiGoc ? e.loi : nhanLoiSo(e.loiGoc)) : chu('xhs.loi_doc'))
 
 async function taiTep(dongId: number, tepId: string) {
   if (!tepId || url.value[tepId] || loiTep.value[tepId]) return
