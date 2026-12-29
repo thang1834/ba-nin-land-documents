@@ -59,7 +59,7 @@ def khoa_thua(form_kind, data):
 
 
 def so_dong_lon_nhat(session, ocr_session, code_key):
-    """Số n lớn nhất của ID dòng '<Mã>#n' của mã (khóa config.khoa_ma_ho_so) trong mọi bảng của phiên — như go_phien.so_dong_lon_nhat."""
+    """Số n lớn nhất của ID dòng '<Mã>#n' của mã (khóa config.khoa_ma_ho_so) trong mọi bảng của phiên — như go_phien.largest_row_number."""
     config = INTAKE.loi()[0]
     largest = 0
     for row_id, code in session.execute(select(MODELS.RaSoatDong.ma_dong, MODELS.RaSoatDong.ma_ho_so).where(MODELS.RaSoatDong.phien_ocr_id == ocr_session.id)):

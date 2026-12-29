@@ -60,7 +60,7 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [bang-viec.md](bang-viec.md) | Bảng việc chung (29/11/2026): một danh sách đánh dấu gộp trạng thái 65 mục của kế hoạch cải thiện và phần còn lại của lộ trình Rust, việc cần người dùng chốt / làm tay, nhịp đưa lên máy chủ thật — PR xong mục nào thì đánh dấu mục đó | Kỹ thuật, Quản trị |
 | [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md) | Kế hoạch cải thiện toàn dự án (duyệt 28/11/2026; trạng thái từng mục ở [bang-viec.md](bang-viec.md)): kiến trúc, chức năng, phi chức năng, UI/UX, bảo mật và kiểm thử bảo mật, vận hành; lộ trình theo đợt hai tuần, việc cần người dùng chốt, nguồn tra cứu 30 ngày | Kỹ thuật, Quản trị |
 | [rust-idiomatic.md](rust-idiomatic.md) | Quy tắc Rust idiomatic + lint clippy (tham khảo BeautifulRust) | Kỹ thuật |
-| [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch chuyển toàn bộ sang Rust (duyệt 22/11/2026; trạng thái 29/12/2026 tại `main` `5a144f0` (VPS vẫn `be39821` chưa deploy đợt sau): 293/297 tuyến Python có bản Rust, 81/85 tuyến đọc đã mở production, `BANIN_LENH_RUST=buoc-1,buoc-2`, bỏ chờ 30 ngày khi rút Python) | Kỹ thuật |
+| [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch chuyển toàn bộ sang Rust (duyệt 22/11/2026; trạng thái 29/12/2026 tại `main` `c4562917` (VPS vẫn `be39821` chưa deploy đợt sau): 293/297 tuyến Python có bản Rust, 81/85 tuyến đọc đã mở production, `BANIN_LENH_RUST=buoc-1,buoc-2`, bỏ chờ 30 ngày khi rút Python) | Kỹ thuật |
 | [ke-hoach-tich-hop-vbdlis.md](ke-hoach-tich-hop-vbdlis.md) | Kế hoạch tích hợp VBDLIS Cẩm Lý cho nhiều xã/phường: exporter, tiến độ máy chủ, cấu hình địa bàn; trạng thái 28/12/2026 để sau theo chốt của Walter | Kỹ thuật, Quản trị |
 
 ## Lưu trữ (`luu-tru/`)
