@@ -6,7 +6,7 @@ exporter giữ nguyên hiện trạng (nhận JSON danh sách TB, chưa nối CS
 chưa có API tải file), các câu hỏi ở mục 5 không hỏi tiếp cho tới khi
 Walter mở lại. Kế hoạch tổng ở [ke-hoach-tich-hop-vbdlis.md](ke-hoach-tich-hop-vbdlis.md).
 Code: `trung_tam/vbdlis_xuat_du_lieu.py` · CLI: `scripts/vbdlis_xuat_du_lieu.py` ·
-test: `tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py` (17 test, thuần Python, không cần CSDL).
+test: `tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py` (17 test — 29/12/2026, thuần Python, không cần CSDL).
 
 ## 1. Định dạng: CSV là chính
 
@@ -98,4 +98,4 @@ python -X utf8 scripts/vbdlis_xuat_du_lieu.py --tu-json data/templates/vbdlis/du
 
 Kết quả mẫu: 2 TB, 3 thửa, 1 TB không xuất (thiếu diện tích); Phần 1: 1 TB / 2 thửa, Phần 2: 1 TB / 1 thửa.
 Thêm `--da-xuat da-xuat.json` để chống trùng số TB / CCCD + bộ thửa với các đợt trước cùng địa bàn.
-Test: `python -X utf8 -m pytest tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py -q` → 17 passed (thuần Python, không cần CSDL).
+Test: `python -X utf8 -m pytest tests/may_chu_trung_tam/test_vbdlis_xuat_du_lieu.py -q` → 17 passed (29/12/2026, thuần Python, không cần CSDL).

@@ -26,7 +26,7 @@ dùng đã quen phải hỏi Walter trước.
 
 Tên định danh trong mã mới theo [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md)
 (issue #1045); đổi tên mã cũ làm theo đợt nhỏ — tới 29/12/2026 đợt
-198–199 và 201–204 đã gộp vào main, đợt 200 và 205 chưa gộp.
+198–199 và 201–205 đã gộp vào main, đợt 200 chưa gộp.
 
 ## File xuất cho người đọc (đơn, bảng rà soát theo thôn)
 
