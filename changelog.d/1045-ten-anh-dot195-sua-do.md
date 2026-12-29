@@ -1,1 +1,0 @@
-- Sửa đỏ Kiểm nhanh #1780 (29/12/2026): áp 4 sửa gốc regression main như #1703/#1771 — sinh lại `bang_py.rs` (thêm hành động `gan_cccd`, câu Hỏi đáp một nút Chụp CCCD), khai ma trận phân quyền 3 tuyến Chỉ in CCCD, sửa biến `k` chưa định nghĩa ở `ui/core/go_phien.py`, fixture `SoDon.tao(luc=)` → `moment=`. Số test không đổi.

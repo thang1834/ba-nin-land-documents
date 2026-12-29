@@ -1,1 +1,0 @@
-- Tên tiếng Anh đợt 169 (#1045, 28/12/2026): đổi tham số/biến nội bộ của `ui/core/image_viewer.py` sang tiếng Anh (`s` → `text`, `bdir` → `batch_path`, `f`/`p`/`n` → `file_name`/`path`/`page`, `out` → `results`, `i` → `index`); giữ nguyên tên công khai (`tach_file`/`danh_sach_trang`/`nhan_loai`), khóa dict, chuỗi hiển thị và hành vi.

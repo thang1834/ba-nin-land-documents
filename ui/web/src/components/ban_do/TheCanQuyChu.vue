@@ -7,7 +7,7 @@ import { computed, ref, watch } from 'vue'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { Cot } from '../chung/bang'
 import { chu } from '../../ngon-ngu'
-import { nhanSheetNguon, nhanTrangThaiDon } from '../chung/ban-do/nhan-trang-thai'
+import { nhanSheetNguon, nhanTrangThaiDon } from '../chung/nhan-trang-thai'
 
 export interface DongQc { ma: string; to: string; thua: string; loai_dat: string; dien_tich: string; sheet: string; da_quy_chu: boolean; chu: string }
 export interface DongKhongSoThua { ma: string; to: string; thua: string; chu: string; loai_dat: string; dien_tich: string; sheet: string; trang_thai_don: string }

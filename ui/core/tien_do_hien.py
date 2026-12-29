@@ -31,7 +31,7 @@ def ty_le(done, total):
 
 
 def gio(moment, fmt='%d/%m/%Y %H:%M'):
-    return tien_trinh.gio_may(moment.isoformat(timespec='seconds'), fmt) if moment else ''
+    return tien_trinh.format_local_time(moment.isoformat(timespec='seconds'), fmt) if moment else ''
 
 
 def thua_b1(totals):
@@ -270,7 +270,7 @@ def tom_tat_bao_cao_ngay(summary_status):
     None) không phải "công thức lỗi" (07 B.19): tách thành cảnh báo riêng."""
     recalc = summary_status.get('tinh_lai') or {}
     formula_errors = list(recalc.get('loi') or [])[:5]
-    return {'luc': tien_trinh.gio_may(summary_status.get('luc')), 'ngay': tien_trinh.gio_may(summary_status.get('ngay'), '%d/%m/%Y'),
+    return {'luc': tien_trinh.format_local_time(summary_status.get('luc')), 'ngay': tien_trinh.format_local_time(summary_status.get('ngay'), '%d/%m/%Y'),
             'may': summary_status.get('may', ''), 'email': summary_status.get('email', ''),
             'bo_qua': list(summary_status.get('bo_qua') or []), 'canh_bao': list(summary_status.get('canh_bao') or []),
             'cong_thuc_loi': formula_errors if recalc.get('engine') else [], 'khong_tinh_thu': formula_errors if not recalc.get('engine') else []}

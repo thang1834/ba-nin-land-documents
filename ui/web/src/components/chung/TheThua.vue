@@ -13,7 +13,7 @@ import { LoiApi } from '../../api/client'
 import { chu as chuNN } from '../../ngon-ngu'
 import { DONG_GHI_CHU } from '../../gioi-han'
 import { CACH_TU_DONG_BO_DRIVE_MS } from '../../thoi-gian'
-import { nhanCanhBaoThua, nhanInLai, nhanLyDoRaSoat, nhanSheetNguon, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
+import { nhanCanhBaoThua, nhanInLai, nhanLyDoRaSoat, nhanSheetNguon, nhanTrangThaiDon, nhanTrangThaiThua } from './nhan-trang-thai'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCotDiff, nhanGiaTriDiff, nhanLyDoDiff, nhanLyDoHangLoat } from './nhan-the-thua'
 import { nhanLoaiDat } from '../nhap_don/nhan-mac-dinh'
 
