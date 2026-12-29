@@ -23,6 +23,7 @@ import { nhanLoiViec, nhanThongBaoViec } from '../src/components/may_tho/nhan-vi
 import { moTa, type ViecTho } from '../src/components/may_tho/may-tho'
 import { nhanCanhBaoBuoc1, nhanCauChuaMayTho, nhanLoiBuoc1, nhanLyDoBoQuaZip, nhanLyDoRouter } from '../src/components/may_tho/nhan-may-tho'
 import { nhanCanhBaoDon, nhanThieuDon } from '../src/components/nhap_don/don-tt'
+import { nhanKieuLech } from '../src/components/nhap_don/doi-chieu'
 import { mucNguonGoc, mucThoiHan } from '../src/components/nhap_don/nhan-thoi-han-nguon-goc'
 import { nhanCanhBaoPhieu } from '../src/components/nhap_don/phieu-ke-thua'
 import { nhanGoiYTo, nhanLoaiDat, nhanMauDon } from '../src/components/nhap_don/nhan-mac-dinh'
@@ -1368,6 +1369,54 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'The locality has no residential group list yet — ask an administrator to set the residential group list on the server',
       'The locality has no village / residential group list yet — ask an administrator to set the village / residential group list on the server'])
     expect(nhanThieuDon('câu thiếu mới')).toBe('câu thiếu mới')
+  })
+
+  it('nhãn kiểu lệch Đối chiếu chủ + câu lỗi 422 riêng Nhập đơn theo ngôn ngữ (#1046 đợt 138)', () => {
+    datNgonNgu('vi')
+    const kieu: [string, string][] = [['khac_cach_viet', 'Khác cách viết'], ['chua_nhau', 'Tên này chứa tên kia'],
+      ['khac_nguoi', 'Khác người'], ['nhieu_don', 'Nhiều đơn cùng thửa']]
+    expect(kieu.map(([k, n]) => nhanKieuLech(k, n))).toEqual(kieu.map(([, n]) => n))
+    expect(nhanKieuLech('kieu_moi', 'Kiểu mới')).toBe('Kiểu mới')
+    const cau = ['Mẫu đơn không có trong danh sách — tải lại trang (F5) rồi chọn lại.',
+      'Chữ gõ không được có "{{" hoặc "}}" (trùng ô giữ chỗ của mẫu Word) — sửa lại ô đó.',
+      'Ngày sử dụng từ thời điểm không hợp lệ — chọn lại ngày.',
+      'Ngày sử dụng từ thời điểm phải từ 01/01/1900 tới hôm nay.',
+      'Ngày thông báo không hợp lệ — chọn lại ngày.',
+      'Mã đơn điện thoại không hợp lệ — tải lại trang (F5).',
+      'Thôn "Mỏ Thổ" không có trong danh sách thôn của địa bàn.',
+      'TDP "Minh Đức" không có trong danh sách TDP của địa bàn.',
+      'Thôn / TDP "X" không có trong danh sách thôn / TDP của địa bàn.',
+      'Chọn thôn của hồ sơ.', 'Chọn TDP của hồ sơ.', 'Chọn thôn / TDP của hồ sơ.',
+      'Ngày trên đơn không hợp lệ.',
+      'Mã hồ sơ phải có chữ số, không chứa \\ / : * ? " < > |, tối đa 40 ký tự (ví dụ AA 00305474)',
+      'Đơn đã lưu là mẫu Nông nghiệp nhiều thửa — sửa được nội dung, không đổi được loại đơn. Muốn đổi loại: hủy đơn này ở cột Theo ngày rồi nhập đơn mới.',
+      'Có sha256 sai dạng trong danh sách.', 'sha256 sai dạng.', 'Ngày phải dạng yyyy-mm-dd.']
+    // tiếng Việt giữ nguyên câu gốc máy chủ từng chữ
+    expect(cau.map(c => cauLoiMayChu('du_lieu_sai', 422, c, { truong: ['thon'] }))).toEqual(cau)
+    datNgonNgu('en')
+    expect(kieu.map(([k, n]) => nhanKieuLech(k, n))).toEqual(
+      ['Different spelling', 'One name contains the other', 'Different person', 'Several forms for one parcel'])
+    expect(nhanKieuLech('kieu_moi', 'Kiểu mới')).toBe('Kiểu mới')
+    expect(cau.map(c => cauLoiMayChu('du_lieu_sai', 422, c, { truong: ['thon'] }))).toEqual([
+      'The form template is not in the list — reload the page (F5) and choose again.',
+      'Typed text must not contain "{{" or "}}" (they clash with the Word template placeholders) — fix that field.',
+      'The "in use since" date is not valid — choose the date again.',
+      'The "in use since" date must be from 01/01/1900 to today.',
+      'The notice date is not valid — choose the date again.',
+      'The phone form code is not valid — reload the page (F5).',
+      'Village "Mỏ Thổ" is not in the village list of this locality.',
+      'Residential group "Minh Đức" is not in the residential group list of this locality.',
+      'Village / residential group "X" is not in the village / residential group list of this locality.',
+      'Choose the village for this file.', 'Choose the residential group for this file.',
+      'Choose the village / residential group for this file.',
+      'The date on the form is not valid.',
+      'The file code must contain digits, must not contain \\ / : * ? " < > |, at most 40 characters (for example AA 00305474)',
+      'The saved form is the Agriculture, multiple parcels template — its content can be edited, but the form type cannot be changed. To change type: cancel this form in the By date column, then enter a new form.',
+      'A sha256 in the list has the wrong format.', 'The sha256 has the wrong format.',
+      'The date must be in yyyy-mm-dd format.'])
+    // câu 422 lạ vẫn câu chung theo mã + trường như cũ
+    expect(cauLoiMayChu('du_lieu_sai', 422, 'Câu 422 mới', { truong: ['ten'] }))
+      .toBe('Submitted data is missing or has the wrong type: ten')
   })
 
   it('cảnh báo đọc phiếu kê thửa máy chủ dựng theo ngôn ngữ (#1046 đợt 95)', () => {
