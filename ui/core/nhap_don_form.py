@@ -156,8 +156,8 @@ def gan_anh(data, images):
     return data
 
 
-# thẻ CCCD từ PDF: dời sang core/the_pdf (28/11/2026 — mô-đun nhẹ cho tiến trình con giải mã của máy chủ trung tâm), giữ tên cũ ở đây
-from core.the_pdf import TI_LE_THE, the_tu_gt_pdf, trang_dau_pdf  # noqa: E402, F401
+# thẻ CCCD từ PDF: dời sang core/the_pdf (28/11/2026 — mô-đun nhẹ cho tiến trình con giải mã của máy chủ trung tâm), re-export ở đây
+from core.the_pdf import CARD_RATIO_RANGE, card_images_from_gt_pdf, first_page_png  # noqa: E402, F401
 
 
 def trang_thai_phien(summary, is_open):
