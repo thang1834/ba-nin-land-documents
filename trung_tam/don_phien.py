@@ -152,7 +152,7 @@ def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_
         for entry in docs['GCN'] + docs['GT']:
             file_path = record_dir / entry.duong_dan
             sha256, size, _ = store.nhap(file_path)
-            record_files.append((entry.ten_file, sha256, size, images.so_trang(file_path)))
+            record_files.append((entry.ten_file, sha256, size, images.page_count(file_path)))
         record_counts = {'them': 0, 'sua': 0, 'khong_doi': 0}
         record_counts[RECORDS.ap_ho_so(session, ocr_session, None, code, result, record_files)] += 1
         # manifest + tổng kết gộp như Bước 4 [3] (core/don_phien.ghi_phien)

@@ -22,7 +22,7 @@ def _pdf(source):
     return pdfium.PdfDocument(bytes(source) if isinstance(source, (bytes, bytearray)) else str(source))
 
 
-def so_trang(source):
+def page_count(source):
     """Số trang của PDF (đường dẫn hoặc bytes); không mở được → 0."""
     try:
         with config.KHOA_PDFIUM:
@@ -35,7 +35,7 @@ def page_images(batch_path, file_name, record_code):
     """[(đường dẫn PDF, số trang)] của một file trong hồ sơ dot/<mã đợt>/ho_so/<Mã>/<file>, theo thứ tự trang; không có file → []."""
     from ocr import ingest
     pdf_path = ingest.thu_muc_ho_so_ket_qua(batch_path, record_code) / file_name
-    return [(pdf_path, page_number) for page_number in range(1, so_trang(pdf_path) + 1)] if pdf_path.is_file() else []
+    return [(pdf_path, page_number) for page_number in range(1, page_count(pdf_path) + 1)] if pdf_path.is_file() else []
 
 
 def _open(path, rotate):
@@ -50,7 +50,7 @@ def _jpeg(image, quality=80):                    # 07/11/2026: 85 → 80, bản 
 
 
 @functools.lru_cache(maxsize=160)
-def jpeg_nho(path_str, mtime, page, rotate, side):
+def cached_jpeg(path_str, mtime, page, rotate, side):
     """thumb_bytes nhớ trong tiến trình theo (đường dẫn, mtime, trang, góc, cạnh) — ảnh trang của trang Rà soát (ui/api/anh_ho_so.py)
     dùng chung một bộ nhớ. mtime chỉ là khóa (file đổi → dựng lại)."""
     return thumb_bytes(path_str, max_side=side, rotate=rotate, page=page)
@@ -79,7 +79,7 @@ def jpeg_size(data):
         return image.size
 
 
-def ho_so_json(batch_path, record_code):
+def record_json(batch_path, record_code):
     """Đường dẫn JSON của hồ sơ trong đợt: ho_so/<Mã>/<safe_stem>.json (cấu trúc mới); đợt cũ: ho_so/<safe_stem>.json."""
     from ocr import ingest
     new_path = ingest.thu_muc_ho_so_ket_qua(batch_path, record_code) / f'{ingest.safe_stem(record_code)}.json'
@@ -106,7 +106,7 @@ def _read_json(json_path):
     return data if isinstance(data, dict) else {}
 
 
-def ho_so_nguon_o(json_path):
+def record_field_sources(json_path):
     """{ID dòng: {cột: 'tên file PDF#số trang'}} — trang đã đọc ra mỗi ô (rows[]._fields_src của ho_so/<mã>.json; OCR bằng LLM không có
     tọa độ, chỉ có file + trang). Trang Rà soát dùng để khung ảnh sang đúng trang khi bấm vào ô của form (08/11/2026). {} nếu thiếu."""
     results = {}
@@ -117,7 +117,7 @@ def ho_so_nguon_o(json_path):
     return results
 
 
-def ho_so_khung_o(json_path):
+def record_field_boxes(json_path):
     """{ID dòng: {cột: {'k': 'tên file PDF#số trang', 'bbox': [x0, y0, x1, y1]}}} — hộp thật (0–1) của ô trên ảnh trang, do ocr/toa_do ghi
     vào rows[]._fields_src[cột].bbox (Bước 4 / --toa-do / tính lười ở trang Rà soát, 08/11/2026). Chỉ ô có hộp 0–1 hợp lệ (bbox điểm ảnh
     của Tesseract cũ bỏ). {} nếu thiếu."""
@@ -133,13 +133,13 @@ def ho_so_khung_o(json_path):
     return results
 
 
-def thieu_khung(json_path):
+def missing_boxes(json_path):
     """JSON hồ sơ còn trang chưa có khung dòng (chưa tính tọa độ ô)? JSON thiếu / hỏng → False (không có gì để tính)."""
     data = _read_json(json_path)
     return bool(data) and any(not isinstance(page_obj.get('khung'), list) for document in data.get('documents', []) for page_obj in document.get('pages', []))
 
 
-def ho_so_pages(json_path):
+def record_pages(json_path):
     """{(tên file PDF, số trang): {'rotation': int, 'text': str, 'text_focus': str}} đọc ho_so/<mã>.json MỘT lần
     (màn rà soát gọi cho mọi trang của dòng). {} nếu file thiếu hoặc hỏng. Nhận cả nội dung JSON dạng bytes."""
     data = _read_json(json_path)
@@ -153,12 +153,12 @@ def ho_so_pages(json_path):
 
 def page_text(batch_path, record_code, file_name, page_no):
     """Văn bản OCR của một trang từ ho_so/<mã>.json ('' nếu không có)."""
-    return ho_so_pages(ho_so_json(batch_path, record_code)).get((file_name, page_no), {}).get('text', '')
+    return record_pages(record_json(batch_path, record_code)).get((file_name, page_no), {}).get('text', '')
 
 
 def page_rotation(batch_path, record_code, file_name, page_no):
     """Góc đã xoay khi OCR trang (extract.detect_rotation) từ ho_so/<mã>.json; 0 nếu không có → màn rà soát mở ảnh đúng chiều."""
-    return ho_so_pages(ho_so_json(batch_path, record_code)).get((file_name, page_no), {}).get('rotation', 0)
+    return record_pages(record_json(batch_path, record_code)).get((file_name, page_no), {}).get('rotation', 0)
 
 
 def batch_dir(batch_code):

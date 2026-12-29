@@ -180,8 +180,8 @@ def test_tinh_json_ghi_lai_nguyen_tu(rapid_gia, tmp_path, monkeypatch):
     assert toa_do.co_rapidocr() is False
 
 
-def test_images_doc_khung_va_thieu_khung(tmp_path):
-    """images.ho_so_khung_o: {ID: {cột: {'k', 'bbox'}}} chỉ hộp 0–1 hợp lệ; thieu_khung. (Tính tọa độ ở nền giờ chỉ còn
+def test_images_read_boxes_and_missing_boxes(tmp_path):
+    """images.record_field_boxes: {ID: {cột: {'k', 'bbox'}}} chỉ hộp 0–1 hợp lệ; thieu_khung. (Tính tọa độ ở nền giờ chỉ còn
     `api/anh_ho_so.tinh_toa_do_nen` trên bản sao JSON — test ở tests/api/test_api_ra_soat_ocr.py; bản cũ `images.tinh_toa_do_nen` ghi
     JSON tại chỗ không kiểm mtime đã bỏ, rà soát 11/11/2026.)"""
     js = tmp_path / 'x.json'
@@ -190,8 +190,8 @@ def test_images_doc_khung_va_thieu_khung(tmp_path):
                                                                       'E': {'file': 'g.pdf', 'page': 2, 'bbox': [10, 20, 30, 40]},
                                                                       'H': {'file': 'g.pdf', 'page': 1, 'bbox': None}}},
                                        {'_id': 'A#2', '_fields_src': {}}]}), encoding='utf-8')
-    assert images.ho_so_khung_o(js) == {'A#1': {'C': {'k': 'g.pdf#1', 'bbox': [0.1, 0.2, 0.3, 0.4]}}, 'A#2': {}}
-    assert images.thieu_khung(js) and not images.thieu_khung(tmp_path / 'khong.json') and images.ho_so_khung_o(b'hong') == {}
+    assert images.record_field_boxes(js) == {'A#1': {'C': {'k': 'g.pdf#1', 'bbox': [0.1, 0.2, 0.3, 0.4]}}, 'A#2': {}}
+    assert images.missing_boxes(js) and not images.missing_boxes(tmp_path / 'khong.json') and images.record_field_boxes(b'hong') == {}
     assert not hasattr(images, 'tinh_toa_do_nen')                                   # mã chết đã bỏ, không ai gọi lại
 
 
