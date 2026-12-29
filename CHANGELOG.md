@@ -18,8 +18,8 @@ theo năm/khoảng ngày nếu chưa có version) và để lại mục lục li
 22/12/2026 và Đợt 19 chuyển nguyên văn sang đầu
 [docs/changelog/2026.md](docs/changelog/2026.md). Không xóa lịch sử, chỉ chuyển chỗ.
 
-Từ 28/12/2026, PR mới ghi mảnh ở `changelog.d/` (xem `changelog.d/README.md`);
-mục `Unreleased` dưới đây chỉ cập nhật khi gom mảnh lúc chốt đợt/deploy.
+Từ 29/12/2026, bỏ `changelog.d/` (Walter chốt: chủ yếu cho Walter xem đã làm gì, ghi issue/PR/comment là đủ);
+file này giữ lịch sử tới mốc đó, không ghi thêm mục mới.
 
 ## [Unreleased]
 
