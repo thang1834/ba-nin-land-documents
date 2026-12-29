@@ -1,0 +1,1 @@
+- Sửa đỏ Kiểm nhanh #1771 (#1046, 29/12/2026): sinh lại `bang_py.rs` (câu Hỏi đáp một nút Chụp CCCD + tên hành động `gan_cccd`), khai ma trận phân quyền 3 tuyến Chỉ in CCCD, sửa biến `k` chưa định nghĩa ở `ui/core/go_phien.py` và fixture `SoDon.tao(luc=)` → `moment=` — cùng 4 gốc regression main đã sửa ở #1703, áp tại đây để PR xanh độc lập.
