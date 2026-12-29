@@ -321,7 +321,7 @@ def test_nhan_tai_lieu_neu_co_trong_giao_dien():
     Giới hạn: so với nhãn của cả ui/, không theo trang."""
     nhan = _nhan_ui()
     cau = [(_rel(p), i, x) for p in (HD, GD) for i, x in _cau_nhan(_doc(p))]
-    cau += [('ui/core/huong_dan.py (noi_dung)', i, x) for i, x in _cau_nhan(_huong_dan().noi_dung('t/p'))]
+    cau += [('ui/core/huong_dan.py (guide_markdown)', i, x) for i, x in _cau_nhan(_huong_dan().guide_markdown('t/p'))]
     la = [f'{p}:{i} «{x}»' for p, i, x in cau if x not in NHAN_KHONG_PHAI_CHU_UI and not _co_nhan(x, nhan)]
     assert not la, 'Tài liệu nêu nhãn không có trong giao diện:\n  ' + '\n  '.join(la)
 
@@ -458,9 +458,9 @@ def test_tieu_de_muc_huong_dan_chi_tiet_co_cho_tuong_ung_trong_huong_dan():
     cùng tên. Đỏ trước C3: HUONG_DAN gọi phần rà soát là '### Bước 5 — Rà soát' (T10-102)."""
     hd = _huong_dan()
     dong = _doc(HD).splitlines()
-    assert set(MUC_HUONG_DAN) == {k for k, _ in hd.MUC}, 'MUC đổi: cập nhật MUC_HUONG_DAN trong test này'
+    assert set(MUC_HUONG_DAN) == {k for k, _ in hd.SECTIONS}, 'SECTIONS đổi: cập nhật MUC_HUONG_DAN trong test này'
     la = []
-    for k, ten in hd.MUC:
+    for k, ten in hd.SECTIONS:
         neo, cung_ten = MUC_HUONG_DAN[k]
         for n in neo:
             if sum(1 for ln in dong if ln.startswith(n)) != 1:
@@ -477,9 +477,9 @@ NOI_DUNG_MUC = {'bàn giao': 'bàn giao', 'không dịch được': 'Lỗi', 'Dr
 
 
 def test_tham_chieu_muc_huong_dan_chi_tiet_dung_muc():
-    """Mọi 'Hướng dẫn chi tiết mục N' / 'Hướng dẫn mục N' trong tài liệu và ui/ trỏ tới một mục có trong huong_dan.MUC, đúng nội dung
+    """Mọi 'Hướng dẫn chi tiết mục N' / 'Hướng dẫn mục N' trong tài liệu và ui/ trỏ tới một mục có trong huong_dan.SECTIONS, đúng nội dung
     (giao diện in 'bàn giao … Hướng dẫn chi tiết mục 7' — chữ cố định, đổi thứ tự MUC thì sửa chữ đó)."""
-    muc = {t.split('.')[0]: t for _, t in _huong_dan().MUC}
+    muc = {t.split('.')[0]: t for _, t in _huong_dan().SECTIONS}
     la = []
     for p in TAI_LIEU + _py_ui():
         for i, line in enumerate(_doc(p).splitlines(), 1):
@@ -499,7 +499,7 @@ def test_danh_so_buoc_theo_giao_dien():
     sys.path.insert(0, str(ROOT / 'ui'))
     from core import commands
     la = []
-    for ten, md in (('HUONG_DAN_SU_DUNG.md', _doc(HD)), ('ui/core/huong_dan.py', _huong_dan().noi_dung('t/p'))):
+    for ten, md in (('HUONG_DAN_SU_DUNG.md', _doc(HD)), ('ui/core/huong_dan.py', _huong_dan().guide_markdown('t/p'))):
         for i, line in enumerate(md.splitlines(), 1):
             for m in re.finditer(r'\b[Bb]ước (\d+)\b', line):
                 if int(m.group(1)) not in commands.STAGES:
@@ -518,7 +518,7 @@ def test_huong_dan_chi_tiet_khop_huong_dan_su_dung_va_form():
     '(N–M phút/phiên)' — rà soát C3)."""
     sys.path.insert(0, str(ROOT / 'scripts'))
     from ocr import review
-    md = _huong_dan().noi_dung(include_faq=False)
+    md = _huong_dan().guide_markdown(include_faq=False)
     la = []
     so_o = sum(1 for c, _ in review.DATA_COLUMNS if not c.startswith('_'))
     if not re.search(r'(\d+) ô dữ liệu', md):
@@ -548,7 +548,7 @@ def test_vw_moi_tai_lieu_noi_cung_mot_cach():
     cộng 100, Cẩm Lý theo bảng của xã), Bước 5 tính lại khi trống, người kiểm sửa tay
     khi khác bản đồ địa chính — đúng như mã (validate.to_thua_bddc). Trước đó Hướng dẫn chi tiết mục 6 xếp V/W vào cột công thức
     'không nhập tay', docs/bao-tri.md bảo 'tra bản đồ địa chính hiện hành để điền'."""
-    md = _huong_dan().noi_dung(include_faq=False)
+    md = _huong_dan().guide_markdown(include_faq=False)
     quy_tac = md.split('\n## 6. ')[1].split('\n## ')[0]
     nguon = {'Hướng dẫn chi tiết mục 6': quy_tac, 'HUONG_DAN_SU_DUNG.md': _doc(HD),
              'docs/bao-tri.md': _doc(ROOT / 'docs' / 'bao-tri.md'), 'docs/cac-buoc.md': _doc(ROOT / 'docs' / 'cac-buoc.md')}

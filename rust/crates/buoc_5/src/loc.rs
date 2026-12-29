@@ -165,7 +165,7 @@ fn chu_so(d: &JTu, k: &str) -> String {
     J::str_hoac(d.lay(k))
 }
 
-/// `_loc_ban_giao`. so: {khóa mã: lần bàn giao mới nhất} (`ban_giao.theo_ma`); dau: {mã: dấu nội dung hiện tại}. → dòng giữ lại.
+/// `_loc_ban_giao`. so: {khóa mã: lần bàn giao mới nhất} (`ban_giao.latest_by_record`); dau: {mã: dấu nội dung hiện tại}. → dòng giữ lại.
 pub fn loc_ban_giao(
     g: &mut Ghep,
     so: &TuDien<JTu>,
@@ -236,7 +236,7 @@ fn chu_ban_giao(v: Option<&V>) -> Kq<String> {
     }
 }
 
-/// `ban_giao.dau_ho_so`: dòng bảng rà soát → {mã hồ sơ: dấu nội dung}
+/// `ban_giao.content_fingerprints`: dòng bảng rà soát → {mã hồ sơ: dấu nội dung}
 pub fn dau_ho_so(reviewed: &[Tu]) -> Kq<TuDien<String>> {
     let mut dong = Vec::new();
     for r in reviewed {

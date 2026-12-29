@@ -20,15 +20,15 @@ def test_cau_hoi_cua_ban_web(may_khach, vao):
     hd = _hd()
     dau = vao('a@gmail.com', thiet_bi={'ten': 'Trình duyệt', 'loai': 'web'})
     d = may_khach.get(f'{URL}/cau-hoi', headers=dau).json()
-    assert d['tim'] == '' and d['mo_dau'] == hd.HOI_DAP_MO_DAU_WEB
+    assert d['tim'] == '' and d['mo_dau'] == hd.WEB_FAQ_INTRO
     ten = [n['ten'] for n in d['nhom']]
-    assert ten == hd.NHOM_HOI_DAP and hd.NHOM_RA_SOAT in ten and len(ten) == 5
+    assert ten == hd.FAQ_GROUPS and hd.REVIEW_GROUP in ten and len(ten) == 5
     cau = [c['cau_hoi'] for n in d['nhom'] for c in n['cau']]
-    assert d['so_cau'] == len(cau) == len(hd.tim_hoi_dap_web()) and not set(cau) & hd.CAU_QUAN_TRI
+    assert d['so_cau'] == len(cau) == len(hd.search_web_faq()) and not set(cau) & hd.ADMIN_QUESTIONS
     assert 'Làm việc bằng trình duyệt, không cài app được không?' in cau
     # tìm không dấu, mọi từ — đúng tập của lõi
     d = may_khach.get(f'{URL}/cau-hoi', headers=dau, params={'tim': '  ep chay lai '}).json()
-    assert d['tim'] == 'ep chay lai' and d['so_cau'] == len(hd.tim_hoi_dap_web('ep chay lai')) > 0
+    assert d['tim'] == 'ep chay lai' and d['so_cau'] == len(hd.search_web_faq('ep chay lai')) > 0
     assert may_khach.get(f'{URL}/cau-hoi', headers=dau, params={'tim': 'x' * 201}).status_code == 422
 
 
@@ -37,6 +37,6 @@ def test_huong_dan_chi_tiet_cua_ban_web(may_khach, vao):
     dau = vao('a@gmail.com', thiet_bi={'ten': 'Trình duyệt', 'loai': 'web'})
     muc = may_khach.get(f'{URL}/huong-dan', headers=dau).json()['muc']
     khoa = [m['khoa'] for m in muc]
-    assert khoa == ['ban_web'] + [k for k, _ in hd.MUC if k not in hd.MUC_KHONG_CO_TREN_WEB + ('hoi_dap',)]
-    assert muc[0]['tieu_de'] == hd.TIEU_DE_BAN_WEB and muc[0]['markdown'] == f'## {hd.TIEU_DE_BAN_WEB}\n\n{hd.BAN_WEB}'
+    assert khoa == ['ban_web'] + [k for k, _ in hd.SECTIONS if k not in hd.WEB_EXCLUDED_SECTIONS + ('hoi_dap',)]
+    assert muc[0]['tieu_de'] == hd.WEB_TITLE and muc[0]['markdown'] == f'## {hd.WEB_TITLE}\n\n{hd.WEB_GUIDE}'
     assert all(m['markdown'].startswith(f'## {m["tieu_de"]}') for m in muc)

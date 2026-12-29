@@ -41,13 +41,13 @@ const STATUS_DA: &str = "Đã kiểm";
 const STATUS_LOAI: &str = "Loại bỏ";
 /// bo_chay.BANG_MAC_DINH
 pub const BANG_MAC_DINH: &str = "ra_soat.xlsx";
-/// so_nen.LOAI_VIEC, GOM_GIAY, CAU_LOI; ui/core/so_nen.LOG
+/// so_nen.LOAI_VIEC, GOM_GIAY, CAU_LOI; ui/core/so_nen.LOG_FILE
 pub const LOAI_SO_NEN: &str = "cap_nhat_so";
 pub const GOM_GIAY: i64 = 60;
 pub const GOM_TOI_DA: i64 = 300;
 const CAU_LOI_SO_NEN: &str = "Sổ theo dõi: lần ghi nền không chạy được — báo quản trị viên";
 const LOG_SO_NEN: &str = "cap_nhat_so.log";
-/// ui/core/so_nen._LY_DO
+/// ui/core/so_nen._REASONS
 const LY_DO: [(&str, &str); 4] = [
     ("PermissionError", "sổ đang mở trong Excel — đóng Excel, lần lưu sau sẽ ghi"),
     ("SoDaDoi", "sổ đang được ghi ở nơi khác — lần lưu sau sẽ ghi"),
@@ -719,7 +719,7 @@ fn dict_hoac_rong(v: &J) -> Kq<&J> {
     }
 }
 
-/// ui/core/so_nen.cau_trang_thai (tt của so_nen.cau: chỉ đang chạy / chờ, không lỗi, mã thoát 0).
+/// ui/core/so_nen.status_message (tt của so_nen.cau: chỉ đang chạy / chờ, không lỗi, mã thoát 0).
 fn cau_trang_thai(trang_thai: &str, ket_qua: Option<&str>) -> Kq<Option<String>> {
     if trang_thai == "dang_lam" {
         return Ok(Some("Sổ theo dõi: đang ghi…".into()));

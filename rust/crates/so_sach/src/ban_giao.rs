@@ -1,4 +1,4 @@
-//! Ghi sổ bàn giao (scripts/ban_giao.py `noi_dung`, `_ghi`, `ghi_bao_cao`, `bo_bao_cao`). Đọc sổ, thêm / bỏ dòng: `cau_hinh::ban_giao`.
+//! Ghi sổ bàn giao (scripts/ban_giao.py `ledger_bytes`, `_write_entries`, `mark_report_handed_over`, `unmark_report`). Đọc sổ, thêm / bỏ dòng: `cau_hinh::ban_giao`.
 
 use std::path::Path;
 
@@ -58,14 +58,14 @@ pub fn ghi(path: &Path, dong: &[Tu]) -> Kq<()> {
     tep::ghi_qua_tam(path, &b, || Ok(()))
 }
 
-/// `ghi_bao_cao`: đánh dấu báo cáo đã bàn giao ngày `ngay` → số hồ sơ. `ho_so`: {mã: {'phien', 'thon', 'dong', 'dau'}}.
+/// `mark_report_handed_over`: đánh dấu báo cáo đã bàn giao ngày `ngay` → số hồ sơ. `ho_so`: {mã: {'phien', 'thon', 'dong', 'dau'}}.
 pub fn ghi_bao_cao(path: &Path, bao_cao: &str, ho_so: &Tu, ngay: NaiveDate, ghi_chu: &str) -> Kq<usize> {
     let (dong, n) = them_bao_cao(&doc(path)?, bao_cao, ho_so, ngay, ghi_chu, Local::now(), &ten_may());
     ghi(path, &dong)?;
     Ok(n)
 }
 
-/// `bo_bao_cao`: bỏ đánh dấu bàn giao của một báo cáo → số hồ sơ đã bỏ.
+/// `unmark_report`: bỏ đánh dấu bàn giao của một báo cáo → số hồ sơ đã bỏ.
 pub fn bo_bao_cao(path: &Path, bao_cao: &str) -> Kq<usize> {
     let (dong, n) = bo_khoi(&doc(path)?, bao_cao);
     if n > 0 {

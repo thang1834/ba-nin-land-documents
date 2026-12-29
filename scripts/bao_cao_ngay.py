@@ -867,10 +867,10 @@ class NguonMay:
 
     def so_ban_giao(self):
         """Khóa mã hồ sơ (config.khoa_ma_ho_so) có trong sổ bàn giao của địa bàn (ban_giao.py, 14/11/2026); chưa có sổ (địa bàn chưa
-        đánh dấu bàn giao lần nào) → None: H, I không tự đếm, như trước khi có sổ. Sổ hỏng → ValueError (câu của ban_giao.doc)."""
+        đánh dấu bàn giao lần nào) → None: H, I không tự đếm, như trước khi có sổ. Sổ hỏng → ValueError (câu của ban_giao.read_entries)."""
         import ban_giao
-        p = ban_giao.duong_dan(self.d)
-        return set(ban_giao.theo_ma(ban_giao.doc(p))) if p.exists() else None
+        p = ban_giao.ledger_path(self.d)
+        return set(ban_giao.latest_by_record(ban_giao.read_entries(p))) if p.exists() else None
 
     def co_bao_cao(self):
         return self.tep.exists()

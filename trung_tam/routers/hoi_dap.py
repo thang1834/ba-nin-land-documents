@@ -5,7 +5,7 @@ ui/core/huong_dan.py; không đọc CSDL, không có dữ liệu của ai.
 GET /api/v1/hoi-dap/cau-hoi?tim=   đã đăng nhập — câu hỏi thường gặp theo nhóm (Markdown thô), `tim` lọc như ô Tìm câu hỏi
 GET /api/v1/hoi-dap/huong-dan      đã đăng nhập — Hướng dẫn chi tiết từng mục: mục Bản web đứng đầu
 
-Khác 8501: không câu / đoạn chỉ cho máy quản trị, không mục Thư mục địa bàn (huong_dan.MUC_KHONG_CO_TREN_WEB) — bản web
+Khác 8501: không câu / đoạn chỉ cho máy quản trị, không mục Thư mục địa bàn (huong_dan.WEB_EXCLUDED_SECTIONS) — bản web
 không dùng thư mục data/ trên máy."""
 
 from fastapi import APIRouter, Query
@@ -27,12 +27,12 @@ def _content():
 def cau_hoi(tim: str = Query('', max_length=200), user: NguoiHienTai = DANG_NHAP):
     guide = _content()
     tim = tim.strip()
-    items = guide.tim_hoi_dap_web(tim)
-    return {'tim': tim, 'mo_dau': guide.HOI_DAP_MO_DAU_WEB, 'so_cau': len(items),
+    items = guide.search_web_faq(tim)
+    return {'tim': tim, 'mo_dau': guide.WEB_FAQ_INTRO, 'so_cau': len(items),
             'nhom': [{'ten': group_name,
                       'cau': [{'cau_hoi': question, 'tra_loi': answer}
                               for _, question, answer in questions]}
-                     for group_name, questions in guide.hoi_dap_theo_nhom(items)]}
+                     for group_name, questions in guide.faq_by_group(items)]}
 
 
 @router.get('/huong-dan')

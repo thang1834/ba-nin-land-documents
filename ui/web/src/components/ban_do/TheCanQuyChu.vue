@@ -7,7 +7,7 @@ import { computed, ref, watch } from 'vue'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
 import type { Cot } from '../chung/bang'
 import { chu } from '../../ngon-ngu'
-import { nhanTrangThaiDon } from '../chung/ban-do/nhan-trang-thai'
+import { nhanSheetNguon, nhanTrangThaiDon } from '../chung/ban-do/nhan-trang-thai'
 
 export interface DongQc { ma: string; to: string; thua: string; loai_dat: string; dien_tich: string; sheet: string; da_quy_chu: boolean; chu: string }
 export interface DongKhongSoThua { ma: string; to: string; thua: string; chu: string; loai_dat: string; dien_tich: string; sheet: string; trang_thai_don: string }
@@ -34,7 +34,7 @@ const cotKst = computed<Cot<DongKhongSoThua>[]>(() => [
   { khoa: 'chu', nhan: chu('qc.cot_chu') },
   { khoa: 'loai_dat', nhan: chu('qc.cot_loai_dat') },
   { khoa: 'dien_tich', nhan: chu('qc.cot_dien_tich'), so: true, giaTri: r => m2(r.dien_tich) },
-  { khoa: 'sheet', nhan: chu('qc.cot_sheet'), giaTri: r => r.sheet + (r.trang_thai_don ? ` · ${nhanTrangThaiDon(r.trang_thai_don)}` : '') },
+  { khoa: 'sheet', nhan: chu('qc.cot_sheet'), giaTri: r => nhanSheetNguon(r.sheet) + (r.trang_thai_don ? ` · ${nhanTrangThaiDon(r.trang_thai_don)}` : '') },
 ])
 watch(kst, () => { if (toKst.value !== TAT_CA_TO && !dsToKst.value.includes(toKst.value)) toKst.value = TAT_CA_TO })
 const anXong = ref(true)
@@ -55,7 +55,7 @@ const dsTo = computed(() => [...theoTo.value.keys()].sort((a, b) => (/^\d+$/.tes
 const lcTo = computed(() => dsTo.value.map(t => ({ value: t, label: chu('qc.to_n_thua', { to: t, n: theoTo.value.get(t)!.length }) + (props.dl.to_co_ban_do.includes(t) ? '' : chu('qc.chua_co_ban_do')) })))
 function m2(v: string) { return v ? `${v} m²` : '' }
 const lcThua = computed(() => [{ value: KHONG, label: chu('qc.chon_thua') }, ...(theoTo.value.get(toQc.value) ?? []).map(r => ({
-  value: r.ma, label: `${r.thua} · ${r.loai_dat} · ${m2(r.dien_tich)} · ${r.sheet}` + (r.da_quy_chu ? chu('qc.da_quy_chu', { chu: r.chu }) : ''),
+  value: r.ma, label: `${r.thua} · ${r.loai_dat} · ${m2(r.dien_tich)} · ${nhanSheetNguon(r.sheet)}` + (r.da_quy_chu ? chu('qc.da_quy_chu', { chu: r.chu }) : ''),
 }))])
 
 // ô Tờ theo tờ đang xem (T6-303); danh sách đổi mà tờ đã chọn không còn → về tờ đầu
