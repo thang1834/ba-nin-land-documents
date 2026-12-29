@@ -57,11 +57,11 @@ describe('luoi-ra-soat — phần thuần chế độ Bảng', () => {
     expect(c.map(x => x.khoa)).toEqual(['H', 'K', 'Z', 'V', 'C', COT_TT, COT_GC])
     const theo = (k: string) => c.find(x => x.khoa === k)!
     expect(theo('H')).toMatchObject({ nhan: 'H · Họ và tên', rong: RONG.H, ghim: true, luaChon: null })
-    expect(theo('K').luaChon).toEqual(['Nam', 'Nữ'])
-    expect(theo('Z').luaChon).toEqual(['ONT', 'CLN'])
+    expect(theo('K').luaChon).toEqual([{ value: 'Nam', label: 'Nam' }, { value: 'Nữ', label: 'Nữ' }])
+    expect(theo('Z').luaChon).toEqual([{ value: 'ONT', label: 'ONT' }, { value: 'CLN', label: 'CLN' }])
     expect(theo('V').goiY).toContain('cột thửa')
     expect(theo('H').goiY).toBeUndefined()
-    expect(theo(COT_TT)).toMatchObject({ nhan: 'Trạng thái', luaChon: [...TRANG_THAI] })
+    expect(theo(COT_TT)).toMatchObject({ nhan: 'Trạng thái', luaChon: TRANG_THAI.map(v => ({ value: v, label: v })) })
     expect(cotLuoiRs(bangGia([]), false).map(x => x.khoa)).toEqual(['H', 'V', 'C', COT_TT, COT_GC])        // hồ sơ chỉ có dòng đơn
   })
   it('ô khóa: cột ngoài form của dòng đơn và C của dòng đơn; dòng thường không khóa ô nào', () => {
