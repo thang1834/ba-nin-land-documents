@@ -105,6 +105,8 @@
 // mã chế độ/lọc, đường dẫn file, tên tổ/mã phiên giữ nguyên, câu lạ giữ nguyên).
 // lát nhãn cột viết tắt còn cứng (khóa dcc.cot_sheet/nd.cot_pl/nd.cot_dien_tich/bbd.cot_file/qttb.cot_gmail/dtt.ma_pdf/tn.tripod_nhan/tn.loai_gcn/tn.loai_gt
 // + dùng lại bang.stt cho tiêu đề STT lưới/báo cáo; ID/GCN/GT là mã loại giữ nguyên, test kiểm kê chặn chữ template/nhãn cột cứng mới).
+// lát câu trạng thái còn sót đợt 135 (khóa qtnk.hd_gan_cccd nhãn hành động Nhật ký còn thiếu + dùng lại bcn.da_luu_ky cho câu
+// lưu kỳ theo dõi Báo cáo ngày; thông báo việc Đọc bản đồ nhận theo mã loại doc_ban_do thay tiền tố nhãn tiếng Việt).
 // lát câu lỗi máy chủ Sổ theo dõi / Tiến độ / Báo cáo ngày (khóa std.loi_*/td.loi_ky/bcn.loi_*, nhan-so.ts nhanLoiSo +
 // nhan-tien-do.ts nhanLoiTienDo + bao-cao-ngay.ts nhanLoiBaoCaoNgay; khớp câu gốc loiGoc vì English đã dịch chung theo mã,
 // tên cột/thôn/email/mã hồ sơ giữ nguyên, câu lạ giữ câu chung theo mã).
@@ -1629,7 +1631,7 @@ const CHU_VI = {
   'qtnk.hd_tho_buoc_1': 'Áp kết quả Bước 1',
   'qtnk.hd_tho_ban_do': 'Áp kết quả đọc bản đồ',
   'qtnk.hd_luu_ho_so': 'Lưu vào hồ sơ',
-  'qtnk.hd_go_ocr': 'Gỡ khỏi OCR',
+  'qtnk.hd_go_ocr': 'Gỡ khỏi OCR', 'qtnk.hd_gan_cccd': 'Gắn CCCD',
   'qtnk.hd_chu_ky_cho': 'Gửi chữ ký chờ ghép',
   'qtnk.hd_dua_lai': 'Đưa lại',
   'qtnk.hd_chia': 'Chia bảng',
@@ -5704,7 +5706,7 @@ const CHU_EN: Record<KhoaChu, string> = {
   'qtnk.hd_tho_buoc_1': 'Apply Step 1 result',
   'qtnk.hd_tho_ban_do': 'Apply map-reading result',
   'qtnk.hd_luu_ho_so': 'Save to record',
-  'qtnk.hd_go_ocr': 'Remove from OCR',
+  'qtnk.hd_go_ocr': 'Remove from OCR', 'qtnk.hd_gan_cccd': 'Attach citizen ID card',
   'qtnk.hd_chu_ky_cho': 'Send signature awaiting match',
   'qtnk.hd_dua_lai': 'Put back',
   'qtnk.hd_chia': 'Split table',
