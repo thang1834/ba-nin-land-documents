@@ -110,6 +110,8 @@
 // tên cột/thôn/email/mã hồ sơ giữ nguyên, câu lạ giữ câu chung theo mã).
 import { ref } from 'vue'
 
+// lát câu lỗi lệnh app Bá Nin trang Cài đặt + đăng nhập dùng chung (khóa app.loi_*, nhanLoiApp ở api/app-ba-nin.ts — #1046 đợt 142,
+// kèm rà soát tổng thể chuỗi cứng toàn web + danh sách còn chưa phủ ở docs/giao-dien.md mục 2.9; ghi chú bản mới giữ nguyên văn).
 export type NgonNgu = 'vi' | 'en'
 export const DS_NGON_NGU: NgonNgu[] = ['vi', 'en']
 const KHOA_LUU = 'gtdd_ngon_ngu'
@@ -4217,6 +4219,14 @@ const CHU_VI = {
   'vo.tim_to_thua': 'Tờ {to} thửa {thua}', 'vo.tim_dong': 'dòng {dong}',
   'app.khong_tra_loi': 'App Bá Nin không trả lời — đóng app rồi mở lại.',
   'app.khong_chay_trong_app': 'Không chạy trong app Bá Nin.',
+  // câu lỗi lệnh app Bá Nin (vo_app cap_nhat.rs/giao_dien.rs/vao.rs — #1046 đợt 142; nhanLoiApp ở app-ba-nin.ts, câu lạ nguyên văn)
+  'app.loi_hoi_ban_moi': 'Không hỏi được máy chủ về bản mới — kiểm tra mạng rồi thử lại.',
+  'app.loi_dia_chi_dang': 'Địa chỉ máy chủ phải có dạng https://tên-miền (ví dụ https://banin.example.vn).',
+  'app.loi_dia_chi_https': 'Địa chỉ máy chủ phải bắt đầu bằng https:// (http chỉ dùng được với 127.0.0.1 khi thử trên máy).',
+  'app.loi_viec_vo': 'Việc này không làm ở cửa sổ Bá Nin được.',
+  'app.loi_khong_thay_trang_app': 'Không thấy trang của app — tắt hẳn app rồi mở lại.',
+  'app.loi_khong_thay_cua_so': 'Không thấy cửa sổ Bá Nin — mở lại app.',
+  'app.loi_khong_chuyen_ve_app': 'Không chuyển được về trang của app — thử lại.',
   'nd.ky_bu_khong_form': 'Đơn điện thoại gửi chưa sửa trên máy tính nên chưa dựng lại được để ký bù — bấm đơn ở cột Theo ngày, ký trên màn hình (hoặc chọn ảnh chữ ký) rồi bấm Lưu lên máy chủ; hoặc ký trong đơn trên điện thoại rồi gửi lại lô đơn.',
   'nd.ky_bu_chua_ky': 'Chưa có chữ ký — ký trên màn hình, chọn ảnh chữ ký hoặc cho người dân ký trên điện thoại rồi bấm Ký bù.',
   'nd.bo_sung_chua_the': 'Chưa có ảnh CCCD để bổ sung — chụp bằng điện thoại hoặc chọn file thẻ trước.',
@@ -8242,6 +8252,13 @@ const CHU_EN: Record<KhoaChu, string> = {
   'vo.tim_to_thua': 'Sheet {to} parcel {thua}', 'vo.tim_dong': 'row {dong}',
   'app.khong_tra_loi': 'The Bá Nin app is not responding — close the app and reopen it.',
   'app.khong_chay_trong_app': 'Not running in the Bá Nin app.',
+  'app.loi_hoi_ban_moi': 'Could not ask the server about updates — check your network and try again.',
+  'app.loi_dia_chi_dang': 'The server address must look like https://domain (for example https://banin.example.vn).',
+  'app.loi_dia_chi_https': 'The server address must start with https:// (http only works with 127.0.0.1 for local testing).',
+  'app.loi_viec_vo': 'This cannot be done in the Bá Nin window.',
+  'app.loi_khong_thay_trang_app': 'App page not found — fully quit the app and reopen it.',
+  'app.loi_khong_thay_cua_so': 'Bá Nin window not found — reopen the app.',
+  'app.loi_khong_chuyen_ve_app': 'Could not switch back to the app page — try again.',
   'nd.ky_bu_khong_form': 'This phone-submitted form has not been edited on a computer, so it cannot be rebuilt for a catch-up signature yet — click the form in the By date column, sign on screen (or pick a signature image) then press Save to server; or sign in the form on the phone and resend the batch.',
   'nd.ky_bu_chua_ky': 'No signature yet — sign on screen, pick a signature image, or have the resident sign on a phone, then press Catch-up signature.',
   'nd.bo_sung_chua_the': 'No ID card (CCCD) image to add yet — photograph it with a phone or pick the card file first.',
