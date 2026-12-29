@@ -32,6 +32,7 @@ export interface CotSua {
   nhan: string
   sua?: boolean                 // sửa được
   luaChon?: string[] | null     // ô chọn (cho để trống)
+  nhanGiaTri?: (v: string) => string   // nhãn hiển thị của giá trị (ô chọn / ô khóa); giá trị gửi/lưu giữ nguyên
   anSan?: boolean               // ẩn sẵn, bật lại ở menu cột
   ghim?: boolean                // ghim trái
   rieng?: boolean               // ô do trang vẽ (slot #o-<khoa>)
@@ -204,7 +205,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
              sẽ dùng chung cho mọi dòng như vậy và máy chủ từ chối cả lô (11/11/2026) -->
         <UTooltip v-else-if="theoKhoa[c.khoa]?.sua && String(row.original[khoaDong] ?? '') === ''"
                   :text="chu('bang.khong_ma_to_thua')">
-          <span class="gtdd-o gtdd-o--khoa">{{ row.original[c.khoa] ?? '' }}</span>
+          <span class="gtdd-o gtdd-o--khoa">{{ c.nhanGiaTri ? c.nhanGiaTri(String(row.original[c.khoa] ?? '')) : row.original[c.khoa] ?? '' }}</span>
         </UTooltip>
         <template v-else-if="theoKhoa[c.khoa]?.sua">
           <select v-if="c.luaChon" class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
@@ -214,7 +215,7 @@ const theoKhoa = computed(() => Object.fromEntries(props.cot.map(c => [c.khoa, c
                   @change="datGiaTri(row.original, c.khoa, $event)" @keydown="phimO($event, row.index, c.khoa)"
                   @paste="dan($event, row.index, c.khoa)">
             <option value="" />
-            <option v-for="x in c.luaChon" :key="x" :value="x">{{ x }}</option>
+            <option v-for="x in c.luaChon" :key="x" :value="x">{{ c.nhanGiaTri ? c.nhanGiaTri(x) : x }}</option>
           </select>
           <input v-else class="gtdd-o" :class="{ 'gtdd-o--da-sua': daSua(dem, String(row.original[khoaDong] ?? ''), c.khoa),
                                            'gtdd-o--loi': oLoi.has(`${row.original[khoaDong] ?? ''}|${c.khoa}`) }"

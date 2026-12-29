@@ -13,7 +13,7 @@ import { trungTam } from '../../api/trung-tam'
 import { phienWeb } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu } from '../../ngon-ngu'
-import { coKhung } from './chup'
+import { coKhung, nhanLenhTripod } from './chup'
 import { NHIP_CHO_KHUNG_TRIPOD_MS, TRE_THU_LAI_TRIPOD_MS } from '../../thoi-gian'
 import { SO_LAN_CHO_KHUNG_TRIPOD } from '../../gioi-han'
 import { CAO_CAMERA_TRIPOD, RONG_CAMERA_TRIPOD } from '../../kich-thuoc'
@@ -165,10 +165,10 @@ onBeforeUnmount(() => {
     <p v-if="loi" class="text-sm text-[var(--ui-error)]">{{ loi }}</p>
     <p v-else-if="trangThai !== 'tat'" class="text-sm" role="status">
       <template v-if="trangThai === 'mo'">{{ chu('chup.dang_mo_camera') }}</template>
-      <template v-else-if="dangChup">{{ chu('chup.dang_chup', { nhan: dangChup }) }}</template>
+      <template v-else-if="dangChup">{{ chu('chup.dang_chup', { nhan: nhanLenhTripod(dangChup) }) }}</template>
       <template v-else>{{ chu('chup.dang_cho_chup') }}</template>
     </p>
-    <p v-if="daChup.so" class="text-sm text-[var(--ui-text-muted)]">{{ chu('chup.da_chup', { so: daChup.so, nhan: daChup.nhan }) }}</p>
+    <p v-if="daChup.so" class="text-sm text-[var(--ui-text-muted)]">{{ chu('chup.da_chup', { so: daChup.so, nhan: nhanLenhTripod(daChup.nhan) }) }}</p>
     <UButton v-if="trangThai === 'tat'" :label="chu('chup.bat_tripod')" :icon="bieuTuong('photo_camera')" size="xl" block @click="bat" />
     <UButton v-else :label="chu('chup.tat_tripod')" :icon="bieuTuong('stop_circle')" color="neutral" variant="outline" size="lg" block
              :loading="trangThai === 'mo'" @click="tat()" />

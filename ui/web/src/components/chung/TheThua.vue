@@ -13,7 +13,7 @@ import { LoiApi } from '../../api/client'
 import { chu as chuNN } from '../../ngon-ngu'
 import { DONG_GHI_CHU } from '../../gioi-han'
 import { CACH_TU_DONG_BO_DRIVE_MS } from '../../thoi-gian'
-import { nhanInLai, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
+import { nhanInLai, nhanLyDoRaSoat, nhanTrangThaiDon, nhanTrangThaiThua } from './ban-do/nhan-trang-thai'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanLyDoDiff, nhanLyDoHangLoat } from './nhan-the-thua'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
@@ -305,7 +305,7 @@ async function chuyenHangLoat() {
       <UTabs v-if="!chiXem" v-model="tab" :items="TAB" :content="false" size="sm" variant="link" class="mt-1" />
 
       <div v-if="tab === 'thong_tin'" class="pt-1">
-        <UAlert v-if="p.ly_do_ra_soat" color="warning" variant="subtle" :description="String(p.ly_do_ra_soat)" class="mb-2" />
+        <UAlert v-if="p.ly_do_ra_soat" color="warning" variant="subtle" :description="nhanLyDoRaSoat(p.ly_do_ra_soat)" class="mb-2" />
         <div class="tt-khoi">{{ chuNN('tt.buoc_1') }}</div>
         <template v-if="buoc1">
           <div v-for="[n, v] in buoc1" :key="n" class="tt-dong" :class="{ 'tt-chep': chu(v) }" :title="chu(v) ? chuNN('tt.bam_chep') : undefined" @click="chep(v)"><span>{{ n }}</span><b>{{ chu(v) || '—' }}</b></div>
