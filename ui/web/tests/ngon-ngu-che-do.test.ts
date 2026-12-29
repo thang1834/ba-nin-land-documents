@@ -37,7 +37,7 @@ import { nhanNhanTim, nhanPhuTim } from '../src/components/chung/tim-toan-cuc'
 import { nhanThongBaoRaSoat } from '../src/components/ra_soat_ocr/nhan-thong-bao'
 import { nhanCauXoaHanLuu } from '../src/components/quan_tri_trung_tam/han-luu'
 import { dongO, moTaNhatKy, nhanDoiTuongNhatKy, nhanGiaTriONhatKy, nhanTenONhatKy, nhanHanhDongNhatKy } from '../src/components/quan_tri_trung_tam/quan-tri-trung-tam'
-import { nhanGiaTriO, tenO } from '../src/components/lich_su/lich-su'
+import { nhanGiaTriO, nhanThongBaoKhoiPhuc, tenO } from '../src/components/lich_su/lich-su'
 import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nhanChuThanh, nhanChuThichKy, nhanChuThichThanh, nhanCotKy, nhanDongDiaBan, nhanDongPhanLoai, nhanDongTheoTo, nhanDongThon, nhanDonVi, nhanGoiYOSo, nhanOSo, nhanPhuOSo, nhanSuKien, nhanTrucSo } from '../src/components/tien_do/nhan-tien-do'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
@@ -1189,6 +1189,23 @@ it('lỗi kiểm lựa chọn + lỗi ghi phân loại Bước 1 máy chủ dự
       'Combined land-type code "ONT+CLN": classified by first code "ONT", needs confirmation',
       'Land-type code "XYZ" is not in the catalog', 'Empty land-type code'])
     expect(nhanLyDoRaSoat('lệch diện tích')).toBe('lệch diện tích')
+  })
+
+  it('câu thông báo khôi phục Lịch sử theo ngôn ngữ (#1046 đợt 126)', () => {
+    const cau = ['Các ô đó đang đúng giá trị cũ — không có gì để khôi phục.', 'Đã khôi phục 3 ô của HS1-2',
+      'Đã thêm lại dòng HS1-2',
+      'Đã khôi phục 5 ô của 2 dòng, thêm lại 1 dòng; 2 ô đã được sửa tiếp, giữ nguyên; 1 dòng bỏ qua (dòng không còn, hoặc mã dòng đã có); 3 dòng lượt đó thêm vẫn để lại.',
+      'Không có ô nào để khôi phục; 1 ô đã được sửa tiếp, giữ nguyên.']
+    datNgonNgu('vi')
+    expect(cau.map(nhanThongBaoKhoiPhuc)).toEqual(cau)
+    expect(nhanThongBaoKhoiPhuc('câu lạ')).toBe('câu lạ')
+    datNgonNgu('en')
+    expect(cau.map(nhanThongBaoKhoiPhuc)).toEqual([
+      'Those cells already hold the old values — nothing to restore.', 'Restored 3 cells of HS1-2',
+      'Added row HS1-2 back',
+      'Done: restored 5 cells of 2 rows, added back 1 rows; 2 cells edited since, left as they are; 1 rows skipped (row gone, or row code already present); 3 rows added in that round left in place.',
+      'No cells to restore; 1 cells edited since, left as they are.'])
+    expect(nhanThongBaoKhoiPhuc('câu lạ')).toBe('câu lạ')
   })
 
   it('cảnh báo đơn Nhập đơn máy chủ dựng theo ngôn ngữ (#1046 đợt 97)', () => {
