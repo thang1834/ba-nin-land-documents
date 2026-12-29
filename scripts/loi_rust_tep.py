@@ -118,13 +118,16 @@ def chon(call, m=None, mode=None):
 
 
 def chon_html(m=None, mode=None):
-    """Decorator cho form_html(doc, …): file do bản Rust dựng (chế độ so: mọi file) thì bản Rust dựng HTML."""
+    """Decorator cho form_html(doc, …): file do bản Rust dựng (chế độ so: mọi file) thì bản Rust dựng HTML.
+    Tham số Python title/auto_print/font (đợt 188, #1045) dịch sang tên phía Rust tieu_de/tu_in/phong khi gọi html()."""
     mode_value = mode or MODE
 
     def call(m, doc, *a, **k):
+        rust_kwargs = {{'title': 'tieu_de', 'auto_print': 'tu_in', 'font': 'phong'}.get(name, name): value
+                       for name, value in k.items()}
         if isinstance(doc, RustDocument) and doc.is_pristine():
-            return doc.rust.html(*a, **k)
-        return m.docx_mo(_bytes(doc)).html(*a, **k) if mode_value == 'so' else None
+            return doc.rust.html(*a, **rust_kwargs)
+        return m.docx_mo(_bytes(doc)).html(*a, **rust_kwargs) if mode_value == 'so' else None
     return _wrap(call, lambda result, r: int(result != r), str, m, mode)
 
 

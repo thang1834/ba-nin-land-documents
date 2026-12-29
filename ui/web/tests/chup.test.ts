@@ -11,6 +11,7 @@ import {
   cauDaGui, chuanDon, coGianNet, diemKy, KHOA_DIA_BAN_CHUP, laTrangChup, maGhepTuUrl, trangThaiMuc,
 } from '../src/components/chup/chup'
 import KyToanMan from '../src/components/chup/KyToanMan.vue'
+import { matKeTiep, taoHangDoiNen } from '../src/components/chup/chup-cccd'
 import TrangChup from '../src/components/chup/TrangChup.vue'
 
 const MA = 'AbCdEfGhIjKlMnOpQrStUvWxYz012345'
@@ -68,6 +69,31 @@ describe('phần thuần', () => {
     const quay = { left: 0, top: 0, right: 100, width: 100, height: 400 }
     expect(diemKy(100, 0, quay, true, 400, 100)).toEqual([0, 0])            // góc trên phải màn hình = gốc canvas
     expect(diemKy(0, 400, quay, true, 400, 100)).toEqual([400, 100])
+  })
+
+  it('một nút Chụp CCCD: mặt kế tiếp còn thiếu, đủ hai mặt thì null', () => {
+    expect(matKeTiep({ truoc: false, sau: false })).toBe('truoc')
+    expect(matKeTiep({ truoc: true, sau: false })).toBe('sau')       // mặt trước vừa chụp đang xử lý nền cũng tính là có
+    expect(matKeTiep({ truoc: false, sau: true })).toBe('truoc')
+    expect(matKeTiep({ truoc: true, sau: true })).toBeNull()
+  })
+
+  it('hàng đợi nền: xếp việc trả lời ngay, chạy tuần tự, việc hỏng không chặn việc sau', async () => {
+    const hang = taoHangDoiNen()
+    const thuTu: string[] = []
+    let moKhoa!: () => void
+    const cho = new Promise<void>(r => { moKhoa = r })
+    const v1 = hang.them(async () => { thuTu.push('truoc-dau'); await cho; thuTu.push('truoc-xong') })
+    const v2 = hang.them(async () => { thuTu.push('sau') })
+    const v3 = hang.them(async () => { throw new Error('hỏng') })
+    const v4 = hang.them(async () => { thuTu.push('ky') })
+    await flushPromises()
+    expect(thuTu).toEqual(['truoc-dau'])                              // mặt sau đã xếp nhưng chưa chạy chồng lên mặt trước
+    moKhoa()
+    await v1; await v2
+    await expect(v3).rejects.toThrow('hỏng')
+    await v4
+    expect(thuTu).toEqual(['truoc-dau', 'truoc-xong', 'sau', 'ky'])
   })
 
   it('đổi cỡ khung: nét co giãn đều, ở giữa', () => {
@@ -217,7 +243,7 @@ describe('trang Chụp CCCD, ký', () => {
     expect(goi[0]).toEqual({ duong: '/api/v1/dia-ban/5/don-mo' })
     expect(w.text()).toContain('Người Thử')
     expect(w.text()).toContain('Đã cắt thẻ')
-    expect(w.text()).toContain('Chụp mặt sau')
+    expect(w.text()).toContain('Chụp CCCD · mặt sau')
     // chụp mặt sau: input file capture=environment
     const o = w.findAll('input[type="file"]')
     expect(o).toHaveLength(2)
@@ -227,13 +253,57 @@ describe('trang Chụp CCCD, ký', () => {
     await o[1]!.trigger('change')
     await flushPromises()
     expect(goi.at(-1)).toEqual({ duong: '/api/v1/dia-ban/5/nhap-don/anh', form: { don_id: '9', loai: 'sau' } })
-    expect(w.text()).toContain('Chụp lại')
+    expect(w.text()).toContain('Chụp CCCD · đủ 2 mặt')
+    expect(w.find('[aria-label="Chụp lại mặt trước"]').exists()).toBe(true)
+    expect(w.find('[aria-label="Chụp lại mặt sau"]').exists()).toBe(true)
     // máy tính bấm Đơn mới → trang hiện lại thì đọc đơn đang mở mới
     donId = 10
     document.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
     expect(w.text()).not.toContain('Người Thử')
-    expect(w.text()).toContain('Chụp mặt trước')
+    expect(w.text()).toContain('Chụp CCCD · mặt trước')
+    w.unmount()
+  })
+
+  it('chụp mặt trước đang gửi nền: nút chính đã sang mặt sau, không khóa; chụp tiếp được, gửi tuần tự sau mặt trước', async () => {
+    localStorage.setItem(KHOA_DAU, 'p-dt')
+    sessionStorage.setItem(KHOA_DIA_BAN_CHUP, '5')
+    history.replaceState(null, '', '/lam-viec/chup')
+    const goi: string[] = []
+    let moTruoc!: (r: Response) => void
+    _datMoiTruong(async (_url, init) => {
+      if (init?.body instanceof FormData) {
+        const loai = String(init.body.get('loai'))
+        goi.push(loai)
+        if (loai === 'truoc') return new Promise<Response>(r => { moTruoc = r })   // máy chủ đang cắt/đọc mặt trước
+        return json({ id: '9', rev: 3, anh: { truoc: { cat: true }, sau: { cat: true } }, cccd: { ho_ten: 'Người Thử' } })
+      }
+      return json({ id: 9, rev: 1, anh: {}, cccd: { so: '', ho_ten: '', nguon: '' } })
+    }, null)
+    URL.createObjectURL = vi.fn(() => 'blob:xem')
+    URL.revokeObjectURL = vi.fn()
+    const w = gan()
+    await flushPromises()
+    const nutChinh = () => w.findAll('button').find(b => b.text().includes('Chụp CCCD'))!
+    expect(nutChinh().text()).toContain('Chụp CCCD · mặt trước')
+    const o = w.findAll('input[type="file"]')
+    const chon = async (i: number, ten: string) => {
+      Object.defineProperty(o[i]!.element, 'files', { value: [new File([new Uint8Array([0xff, 0xd8, 0xff])], ten, { type: 'image/jpeg' })], configurable: true })
+      await o[i]!.trigger('change')
+      await flushPromises()
+    }
+    await chon(0, 't.jpg')
+    expect(goi).toEqual(['truoc'])
+    expect(w.text()).toContain('Đang xử lý…')                          // trạng thái ở thẻ mặt trước
+    expect(nutChinh().text()).toContain('Chụp CCCD · mặt sau')         // không chờ mặt trước xong
+    expect((nutChinh().element as HTMLButtonElement).disabled).toBe(false)
+    await chon(1, 's.jpg')                                             // chụp mặt sau ngay, xem trước hiện ngay
+    expect(w.findAll('img.chup__xem')).toHaveLength(2)
+    expect(goi).toEqual(['truoc'])                                     // gửi mặt sau xếp sau mặt trước trong hàng đợi nền
+    moTruoc(json({ id: '9', rev: 2, anh: { truoc: { cat: true } }, cccd: { ho_ten: 'Người Thử' } }))
+    await flushPromises()
+    expect(goi).toEqual(['truoc', 'sau'])
+    expect(nutChinh().text()).toContain('Chụp CCCD · đủ 2 mặt')
     w.unmount()
   })
 
