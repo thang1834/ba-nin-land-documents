@@ -106,3 +106,14 @@ describe('trang điện thoại: vùng an toàn', () => {
     expect(() => batPhuVungAnToan()()).not.toThrow()                   // trang không có thẻ viewport: không làm gì
   })
 })
+
+describe('khả năng truy cập: forced-colors (Windows High Contrast)', () => {
+  it('tiêu điểm + vùng chọn + mục đang chọn dùng màu hệ thống, ảnh/canvas giữ màu thật (#1047)', () => {
+    const khoi = /@media \(forced-colors: active\) \{([\s\S]*?)\n\}/.exec(mainCss)?.[1] ?? ''
+    expect(khoi).toContain('outline-color: Highlight')
+    expect(khoi).toContain('background: Highlight')
+    expect(khoi).toContain('color: HighlightText')
+    expect(khoi).toContain('[aria-selected="true"]')
+    expect(khoi).toContain('forced-color-adjust: none')
+  })
+})

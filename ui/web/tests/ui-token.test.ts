@@ -1018,7 +1018,7 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token;
     // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
-      '1': 88, '2': 38, '4': 49, '6': 45, '8': 64, '10': 35, '12': 36, '16': 20,
+      '1': 88, '2': 40, // +2 outline mục đang chọn forced-colors (#1047) '4': 49, '6': 45, '8': 64, '10': 35, '12': 36, '16': 20,
       '0-5-rem': 1, '0-75-rem': 3, '1-rem': 5, // +1 @theme đợt 41
     }
     for (const [phan, so] of Object.entries(choDung)) {
@@ -3523,11 +3523,12 @@ describe('rà soát cuối điểm ngắt token Tailwind (#1049 đợt 64)', () 
     })
     // Điều kiện CSS không nhận var() nên các mốc cứng này giữ nguyên:
     // 859px (khung hẹp dùng chung), container
-    // nd-form 440/520/640px, pointer/reduced-motion/print không số.
+    // nd-form 440/520/640px, pointer/reduced-motion/forced-colors/print không số.
     expect([...dieuKien].sort()).toEqual([
       '@container nd-form (max-width: 440px)',
       '@container nd-form (max-width: 520px)',
       '@container nd-form (max-width: 640px)',
+      '@media (forced-colors: active)',
       '@media (max-width: 859px)',
       '@media (pointer: coarse)',
       '@media (prefers-reduced-motion: reduce)',
