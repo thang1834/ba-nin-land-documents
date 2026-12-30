@@ -273,7 +273,7 @@ def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
     rows, _ = tracker_io.load(so)
     assert [x['Mã tờ-thửa'] for x in rows] == ['1_1', '1_2', '1_3'] and tracker_io.parcel_sheets(so) == [T.TRACKER_SHEET, T.OCR_SHEET]
     rows, _ = tracker_io.load(so, sheet=T.OCR_SHEET)
-    assert [x['Mã tờ-thửa'] for x in rows] == ['232_517'] and tracker_io.gcn_submitted(rows[0])
+    assert [x['Mã tờ-thửa'] for x in rows] == ['232_517'] and tracker_io.certificate_submitted(rows[0])
     df, c, _, _ = T.merge(nguon(('1_1', 'X'), ('1_2', 'X'), ('1_3', 'X')), T.read_existing(so))   # Bước 2 lại, nguồn không có 232_517
     assert [(x['Mã tờ-thửa'], x['Cột']) for x in c] == [('1_3', 'Xã 3 cấp')] and '232_517' in set(df['Mã tờ-thửa'])   # 1_3 do test sửa
     T.write_tracker(df, c, so)                                                      # Bước 2 ghi lại: dòng hồ sơ OCR vẫn ở sheet riêng

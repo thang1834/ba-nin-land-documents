@@ -51,7 +51,7 @@ def batch_stage_status(batch_code):
 
 # Bước 5 'cu' (14/11/2026): phiên OCR dùng lâu dài (ocr_<thôn>), OCR thêm / rà soát tiếp sau khi xuất thì báo cáo cũ không còn đủ — trước
 # thanh bước vẫn "Đã có kết quả" chỉ vì có file. Cũ = bảng rà soát (mọi ra_soat*: OCR mới nối dòng, trang Rà soát / Excel lưu) đổi sau báo
-# cáo mới nhất quá REPORT_STALE_SECONDS giây — cùng quy tắc câu "việc tiếp theo" của trang Tiến độ (tien_do.viec_tiep_theo). Không xét
+# cáo mới nhất quá REPORT_STALE_SECONDS giây — cùng quy tắc câu "việc tiếp theo" của trang Tiến độ (tien_do.next_action). Không xét
 # tong_ket.json: Bước 4 ghi lại nó cả khi không có hồ sơ mới; bảng rà soát thì "không có gì đổi thì không ghi" (review.noi_review).
 REPORT_STALE_SECONDS = 60
 

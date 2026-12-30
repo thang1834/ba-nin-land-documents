@@ -459,7 +459,7 @@ def _apply_merge(session, user, ocr_session, table_name, comparison, choices):
             giu += 1
             canh_bao.append(f'Không xóa dòng {x["id"]}: {OTHER_EDITOR_NOTE}.')
             continue
-        ly_do = ra_soat.ly_do_khong_xoa(list(con.values()), con[x['id']])
+        ly_do = ra_soat.delete_block_reason(list(con.values()), con[x['id']])
         if ly_do:
             canh_bao.append(f'Không xóa dòng {x["id"]}: {ly_do}')
             continue

@@ -43,19 +43,19 @@ def _phien_ddk(cfg, ma_dot='ddk_an_duc'):
 
 # ---------------------------------------------------------------- core
 def test_hang_form_va_nhan_anh_dong_don(dia_ban_tam):
-    cot = [c for cot, _ in ra_soat.hang_form(True) for c in cot]
+    cot = [c for cot, _ in ra_soat.form_layout(True) for c in cot]
     assert 'D' not in cot and 'E' not in cot and 'O' not in cot and 'AZ' not in cot
     assert {'C', 'H', 'I', 'J', 'K', 'L', 'T', 'U', 'V', 'W', 'X', 'AY', 'Z'} <= set(cot)
-    assert [c for cot, _ in ra_soat.hang_form() for c in cot][:3] == ['C', 'D', 'E']           # dòng GCN giữ bố cục cũ
+    assert [c for cot, _ in ra_soat.form_layout() for c in cot][:3] == ['C', 'D', 'E']           # dòng GCN giữ bố cục cũ
     td = _phien_ddk(dia_ban_tam)
     r = {'C': MA, '_ma_ho_so': MA, '_file_gcn': f'{MA} - GCN.pdf', '_file_gt': f'{MA} - GT.pdf'}
     trang = image_viewer.row_pages(td['DOT'], r)
     assert [t['label'] for t in trang] == ['Đơn ĐKĐĐ 1/1', 'CCCD 1/2', 'CCCD 2/2']
     assert image_viewer.kind_label({'C': 'DH 1', '_ma_ho_so': 'HS1'}, 'gcn') == 'GCN'
     config.luu_ma_xa('01234')
-    assert ra_soat.c_dong_don({'T': '5', 'U': '12'}, {}) == 'CHUACOGIAY_01234_5_12' and ra_soat.c_dong_don({'T': ''}, {'U': '12'}) == ''
-    assert ra_soat.c_dong_don({'V': '105'}, {'T': '5', 'U': '12', 'W': '7'}) == 'CHUACOGIAY_01234_105_7'      # V/W thắng T/U (19/11/2026)
-    assert ra_soat.c_dong_don({'V': ''}, {'T': '5', 'U': '12', 'W': '7'}) == 'CHUACOGIAY_01234_5_12'
+    assert ra_soat.form_row_code({'T': '5', 'U': '12'}, {}) == 'CHUACOGIAY_01234_5_12' and ra_soat.form_row_code({'T': ''}, {'U': '12'}) == ''
+    assert ra_soat.form_row_code({'V': '105'}, {'T': '5', 'U': '12', 'W': '7'}) == 'CHUACOGIAY_01234_105_7'      # V/W thắng T/U (19/11/2026)
+    assert ra_soat.form_row_code({'V': ''}, {'T': '5', 'U': '12', 'W': '7'}) == 'CHUACOGIAY_01234_5_12'
 
 
 def test_build_argv_buoc4_loai_ddk(dia_ban_tam):

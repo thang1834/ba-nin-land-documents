@@ -246,7 +246,7 @@ def ghi_tep_bang(tep_bang, dong):
     """Dòng bảng (dạng review.read_review(full=True)) → file xlsx rà soát `tep_bang` → số dòng."""
     ra_soat, review = RS.loi()
     Path(tep_bang).parent.mkdir(parents=True, exist_ok=True)
-    review.write_review(tep_bang, [ra_soat.hang_cho_canh_bao(d) for d in dong], [], {})
+    review.write_review(tep_bang, [ra_soat.warning_row(d) for d in dong], [], {})
     da_sua = {d['_id']: {'_trang_thai': d['_trang_thai'], '_ghi_chu': d['_ghi_chu_kiem']} for d in dong
               if d['_trang_thai'] != review.STATUS_CHUA or d['_ghi_chu_kiem']}
     if da_sua:

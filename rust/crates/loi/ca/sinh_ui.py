@@ -145,8 +145,8 @@ def ca_ra_soat(them, rd):
     for i in range(160):
         ddk = i % 2 == 0
         goc = dong(rd)
-        cot = [c for h, _ in R.hang_form(ddk) for c in h]
-        form = {c: rd.choice([R.gia_tri_widget(c, goc[c]) if c != 'D' else R.o_ngay_D(goc[c])[0], '', None, o_cot(c, rd)]) for c in rd.sample(cot, rd.randint(1, 8))}
+        cot = [c for h, _ in R.form_layout(ddk) for c in h]
+        form = {c: rd.choice([R.widget_value(c, goc[c]) if c != 'D' else R.date_cell_d(goc[c])[0], '', None, o_cot(c, rd)]) for c in rd.sample(cot, rd.randint(1, 8))}
         form = {c: v.isoformat() if isinstance(v, date) else v for c, v in form.items()}
         if rd.random() < .3:
             form['K'] = rd.choice(['Nam', 'Nữ', 'x', NFD[2], goc['K']])
@@ -516,15 +516,15 @@ def ca_tien_do(them, rd):
                     'Số tờ bản đồ (3 cấp)': rd.choice(['18', '019', '5.0', ''])}.items() if rd.random() < .9}) for _ in range(rd.randint(0, 8))]
         them('dem_dong_so', dong_so, rd.choice([None, g()]))
         so = {}
-        TD.dem_dong_so(chep(dong_so), so)
+        TD.tracker_row_counts(chep(dong_so), so)
         nk = {'130_1': {'Tên chủ': rd.choice(['', 'A'])}, '131_1': {'Thông tin chủ': None}}
         a = (rd.choice([*ma, 5]), rd.choice(O_LA[:8] + S.TEN[:3]), rd.choice(['', 'Vắng chủ', 'B']), rd.choice(['Xã Đan Hội', None]), rd.choice(['18', 5.0, None, '²']), nk)
         them('dong_phan_loai', *a)
-        ts = {sh: [TD.dong_phan_loai(rd.choice(ma), rd.choice(['A', '']), '', rd.choice(['Xã Đan Hội', '']), rd.choice(['18', '9', '']), nk) for _ in range(rd.randint(0, 4))]
-              for _, *hai in TD.NHOM_B1 for sh in hai if sh and rd.random() < .8}
+        ts = {sh: [TD.classification_row(rd.choice(ma), rd.choice(['A', '']), '', rd.choice(['Xã Đan Hội', '']), rd.choice(['18', '9', '']), nk) for _ in range(rd.randint(0, 4))]
+              for _, *hai in TD.STEP1_GROUPS for sh in hai if sh and rd.random() < .8}
         them('dem_phan_loai_dong', ts)
         b1 = {}
-        ds = TD.dem_phan_loai_dong(chep(ts), b1)
+        ds = TD.classification_row_counts(chep(ts), b1)
         them('gop_phan_loai', rd.choice([[], [ds], [ds, chep(ds)]]))
         to_thon = {'Vũ Xá': ['130', '0131'], 'An Đức': ['5', '131'], 'Trung Tâm': []}
         thon = rd.choice([(), ['An Đức', 'Liên Phong'], ['', 'Vũ Xá']])
@@ -546,28 +546,28 @@ def ca_tien_do(them, rd):
         return {'file': 'BaoCao.xlsx', 'luc': rd.choice([g(), g(), None]), 'dong': 5, 'dat': rd.choice([True, False, None]), 'chua_kiem': 0}
 
     def phien(ten):
-        p = TD.phien_trong(ten)
-        TD.dien_ocr(p, {'ho_so': rd.randint(0, 5), 'don_vi': rd.choice(THON)}, {}, rd.random() < .8, lambda: 1, rd.choice([None, g()]))
+        p = TD.empty_session(ten)
+        TD.fill_ocr_session(p, {'ho_so': rd.randint(0, 5), 'don_vi': rd.choice(THON)}, {}, rd.random() < .8, lambda: 1, rd.choice([None, g()]))
         p.update(lan_chay=[(g(), rd.randint(0, 3)) for _ in range(rd.randint(0, 2))], ra_soat=rd.choice([None, {'Đã kiểm': 2, 'Chưa kiểm': rd.randint(0, 2), 'Loại bỏ': 1, 'dong': 5}]),
                  ra_soat_luc=rd.choice([None, g(1)]), bao_cao=[bao_cao() for _ in range(rd.randint(0, 2))], ma_da_kiem=set(rd.sample(MA[:4], rd.randint(0, 3))))
         return p
 
     def phien_b1():
-        p = TD.phien_trong('phien_1')
+        p = TD.empty_session('phien_1')
         p.update(loai='phan_loai', don_vi=rd.choice(['An Đức', '']), phan_loai={'luc': rd.choice([None, g()]), 'so_thua': rd.choice([None, 0, 10]), 'co_chu': rd.choice([None, 4]), 'can_quy_chu': rd.choice([None, 6])})
         return p
     for tk in ({}, {'ho_so': 3, 'don_vi': NFD[3], 'lan_chay': [{'thoi_gian': '2026-11-01T10:00:00', 'ho_so_moi': 2}, 'x', {'thoi_gian': 'hỏng'}, {'thoi_gian': '2026-11-02 10:00', 'ho_so_moi': None}],
                    'ocr_ket_thuc': '2026-11-01T11:00:00.5'}, {'thoi_gian': '2026-11-03', 'ho_so': 'x'}):
         for m in ({}, {'don_vi': 'Vũ Xá', 'lan_chay': [{'thoi_gian': '2026-10-01T10:00:00'}]}):
             for ten in ('ocr_an_duc', 'ddk_x', 'phien_1'):
-                them('dien_ocr', TD.phien_trong(ten), tk, m, rd.random() < .5, 4, rd.choice([None, g()]))
+                them('dien_ocr', TD.empty_session(ten), tk, m, rd.random() < .5, 4, rd.choice([None, g()]))
     for _ in range(40):
         ds = [phien(rd.choice(['ocr_', 'ddk_']) + f'p{i}') for i in range(rd.randint(0, 3))]
         nguon = {t: rd.randint(0, 4) for t in rd.sample([*THON, 'AN ĐỨC'], 3)}
         so_bg = rd.choice([None, {}, {'cv 300012': {'thon': 'an đức', 'phien': 'x'}, 'y900013': {'thon': None, 'phien': 'ocr_p0'}}])
         ten = rd.sample(THON, rd.randint(0, 3))
         them('theo_thon_tu', ten, nguon, ds, so_bg)
-        thon = TD.theo_thon_tu(ten, nguon, chep(ds), so_bg)
+        thon = TD.hamlet_rows_from(ten, nguon, chep(ds), so_bg)
         for t in thon[:2]:
             t = {k: v for k, v in t.items() if k != 'viec'}
             them('viec_tiep_theo', t)
@@ -583,10 +583,10 @@ def ca_tien_do(them, rd):
         tat_ca = ds + [phien_b1() for _ in range(rd.randint(0, 2))]
         gom = [bao_cao() for _ in range(rd.randint(0, 2))]
         them('su_kien', tat_ca, gom)
-        dem = rd.choice([None, TD.dem_dong_so([('THEO DÕI', {'Đơn ĐKĐĐ': 'x'})], None, g())])
+        dem = rd.choice([None, TD.tracker_row_counts([('THEO DÕI', {'Đơn ĐKĐĐ': 'x'})], None, g())])
         ct = rd.choice([None, {'nhom': [], 'tong': {'da_quy_chu': 3}}])
         them('tong_hop', 'bac_ninh/cam_ly', 'Bắc Ninh › Cẩm Lý', tat_ca, thon, dem, gom, ct, None, so_bg, rd.choice(['', 'sổ hỏng']))
-        kq = TD.tong_hop('bac_ninh/cam_ly', 'x', chep(tat_ca), chep(thon), dem, chep(gom), ct, None, so_bg)
+        kq = TD.assemble_progress('bac_ninh/cam_ly', 'x', chep(tat_ca), chep(thon), dem, chep(gom), ct, None, so_bg)
         them('noi_dung_moc', {'tong': kq['tong'], 'thon': [rut(x, 'thon', 'da_kiem', 'chua_kiem', 'da_ocr') for x in kq['thon']]}, g(1))
         for loai in ('ocr', 'bao_cao'):
             them('gom_su_kien', kq['su_kien'], loai, rd.choice(['tuan', 'thang']), date(2026, rd.randint(8, 12), 15))

@@ -40,7 +40,7 @@ DEFAULT_HIDDEN_COLUMNS = ('Loại đất', 'Sheet nguồn', 'Chủ sử dụng x
 SUBMISSION_FILTERS = ['(tất cả)', 'Đã nộp', 'Chưa nộp']     # hai ô lọc của trang Sổ theo dõi (06/11/2026, thay Xác minh chủ / Tình trạng cấp GCN)
 
 
-def gcn_submitted(record):
+def certificate_submitted(record):
     """Thửa đã nộp hồ sơ GCN/GT: có mã ở "Hồ sơ GCN/GT" hoặc "Đã thu GCN" = Đã thu GCN (Bước 5 ghi cả hai; người nhập tay có thể chỉ
     đánh một ô)."""
     return bool(_text(record.get(T.HO_SO_GCN))) or _text(record.get(T.DA_THU)) == T.DA_THU
@@ -57,7 +57,7 @@ def matches_submission_filters(record, certificate_filter, form_filter, either=F
     loại hồ sơ."""
     def matches(filter_value, submitted):
         return filter_value == SUBMISSION_FILTERS[0] or (filter_value == 'Đã nộp') == submitted
-    certificate_matches = matches(certificate_filter, gcn_submitted(record))
+    certificate_matches = matches(certificate_filter, certificate_submitted(record))
     form_matches = matches(form_filter, form_submitted(record))
     if either and SUBMISSION_FILTERS[0] not in (certificate_filter, form_filter):
         return certificate_matches or form_matches

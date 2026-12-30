@@ -59,11 +59,11 @@ HAM = {
     'nam_sinh': ('ocr.review', 'nam_sinh'), 'norm_number_text': ('1_process_land_data', 'norm_number_text'),
     'make_key': ('1_process_land_data', 'make_key'), 'primary_land_code': ('1_process_land_data', 'primary_land_code'),
     'get_land_category': ('1_process_land_data', 'get_land_category'), 'khoa_to_thua': ('5_export_ocr_report', 'khoa_to_thua'),
-    'khoa_sap': ('core.tracker_io', 'khoa_sap'), 'chu_chuan': ('core.doi_chieu_chu', 'normalize_name'),
+    'khoa_sap': ('core.tracker_io', 'sort_key'), 'chu_chuan': ('core.doi_chieu_chu', 'normalize_name'),
     'chu_khong_dau': ('core.doi_chieu_chu', 'plain_name'), 'kieu_lech': ('core.doi_chieu_chu', 'mismatch_kind'),
     'khong_dau_gon': ('core.ban_do', 'strip_accents'), 'khoa_sap_to_thua': ('core.ban_do', '_sort_key'),
-    'doc_ngay': ('core.ra_soat', 'doc_ngay'), 'chuan_loai_dat': ('core.ra_soat', 'chuan_loai_dat'),
-    'xa_cu_cua_thon_cu': ('core.tien_do', 'xa_cu_cua_thon_cu'),
+    'doc_ngay': ('core.ra_soat', 'parse_date'), 'chuan_loai_dat': ('core.ra_soat', 'normalize_land_type'),
+    'xa_cu_cua_thon_cu': ('core.tien_do', 'old_commune_for_old_hamlet'),
     'bang_ma': ('ban_do.nhan', 'bang_ma'), 'go_ma_kep': ('ban_do.nhan', 'go_ma_kep'), 'sua_ky_tu_thay': ('ban_do.nhan', 'sua_ky_tu_thay'),
     'tcvn3_sang_unicode': ('ban_do.nhan', 'tcvn3_sang_unicode'), 'giai_ma_texts': ('ban_do.nhan', 'giai_ma_texts'),
     'phan_loai_nhan': ('ban_do.nhan', 'phan_loai'), 'tach_dong': ('ban_do.nhan', 'tach_dong'),
@@ -253,9 +253,9 @@ def goi_goc(ten, vao):
 
 
 def _loi(e):
-    """ValueError thành {"$loi", "cau"}; FormSai / LoiForm (lỗi gắn với ô nhập) thêm "truong"."""
-    if hasattr(e, 'truong'):
-        return {'$loi': 'LoiO', 'cau': str(e), 'truong': e.truong}
+    """ValueError thành {"$loi", "cau"}; FormValueError / FormError (lỗi gắn với ô nhập) thêm "truong"."""
+    if hasattr(e, 'field'):
+        return {'$loi': 'LoiO', 'cau': str(e), 'truong': e.field}
     return {'$loi': type(e).__name__, 'cau': str(e)}
 
 

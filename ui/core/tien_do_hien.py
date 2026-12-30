@@ -1,4 +1,4 @@
-"""Trang Tiến độ: đổi kết quả của core/tien_do.tinh() sang khuôn JSON đã sẵn để hiện — chuỗi ô số / thanh / bảng, giờ, phần trăm làm
+"""Trang Tiến độ: đổi kết quả của core/tien_do.compute_progress() sang khuôn JSON đã sẵn để hiện — chuỗi ô số / thanh / bảng, giờ, phần trăm làm
 tròn như Python, dữ liệu biểu đồ đã xếp thứ tự và tô màu (đen – trắng – xám); trình duyệt không tính lại gì. Tách khỏi
 ui/api/routers/tien_do.py ngày 17/11/2026 để HAI máy chủ trả cùng một khuôn: máy chủ giao diện trên máy (ui/api/routers/tien_do.py — số
 tính từ file dưới data/) và máy chủ trung tâm cho bản web (trung_tam/routers/tien_do.py — số tính từ CSDL). Không import gì của FastAPI
@@ -129,7 +129,7 @@ def by_hamlet_sheet(progress):
     old_hamlets = by_sheet.get('thon_cu') or {}
     table = [{'thon': row['thon'] or UNASSIGNED_HAMLET, 'so_thua': row['so_thua'], 'con_quy_chu': row['con_quy_chu'], 'da_thu_gcn': row['da_thu_gcn'],
              'da_nop_don': row['da_nop_don'], 'con_ho_so': row['con_ho_so'], 'to_2_cap': config.chuoi_day_to(row['to']),
-             'to_3_cap': TD.chuoi_to3(row['to3']), 'thon_cu': TD.chuoi_thon_cu(old_hamlets.get(row['thon'], {}))} for row in by_sheet['thon']]
+             'to_3_cap': TD.sheet3_text(row['to3']), 'thon_cu': TD.old_hamlets_text(old_hamlets.get(row['thon'], {}))} for row in by_sheet['thon']]
     chart = chart_data([(row['thon'] or UNASSIGNED_HAMLET, status, count) for row in by_sheet['thon']
                   for status, count in (('Đã thu GCN', row['da_thu_gcn']), ('Đã nộp đơn ĐKĐĐ', row['da_nop_don']),
                                ('Còn thu hồ sơ / đơn', row['con_ho_so']), ('Chưa quy chủ', row['con_quy_chu']))],
@@ -178,7 +178,7 @@ def session_rows(progress):
         result.append({'ma': session['ma'], 'don_vi': session['don_vi'], 'loai': SESSION_KIND_LABELS[session['loai']],
                     'ho_so': (session['phan_loai']['so_thua'] or 0) if is_step1 else session['ho_so'], 'lan_chay': 1 if is_step1 else len(session['lan_chay']),
                     'xong_luc': format_time(session['phan_loai']['luc'] if is_step1 else session['ocr_luc']) + (' (đang chạy)' if session['dang_chay'] else ''),
-                    'ra_soat': f'{session["ra_soat"][TD.DA_KIEM] + session["ra_soat"][TD.LOAI_BO]}/{session["ra_soat"]["dong"]} đã kiểm' if session['ra_soat'] else '',
+                    'ra_soat': f'{session["ra_soat"][TD.CHECKED] + session["ra_soat"][TD.EXCLUDED]}/{session["ra_soat"]["dong"]} đã kiểm' if session['ra_soat'] else '',
                     'bao_cao': f'{len(session["bao_cao"])} lần, gần nhất {format_time(session["bao_cao"][-1]["luc"])}' if session['bao_cao'] else ''})
     return result
 
@@ -188,10 +188,10 @@ def by_period(progress, period, snapshot_count=0, until=None):
     09/11/2026): biểu đồ E (cột chồng dọc theo kỳ, mọi kỳ tới `until` — mặc định hôm nay — kể cả kỳ trống, chồng theo thôn) + F (cộng dồn).
     Phần mốc chụp để trống — người gọi điền bằng them_moc (mốc lạ dạng thì bắt lỗi ở đó, biểu đồ sự kiện vẫn hiện)."""
     events = []
-    for kind, (label, unit) in TD.LOAI_SU_KIEN.items():
+    for kind, (label, unit) in TD.EVENT_KINDS.items():
         if kind == 'phan_loai':
             continue
-        grouped = TD.gom(progress['su_kien'], kind, period, until)
+        grouped = TD.group_events(progress['su_kien'], kind, period, until)
         if not grouped:
             continue
         events.append({'loai': kind, 'nhan': label, 'don_vi': unit, 'cong_don_cuoi': grouped['cong_don'][-1][1],
@@ -204,7 +204,7 @@ def by_period(progress, period, snapshot_count=0, until=None):
 
 
 def add_snapshots(body, snapshots, period):
-    """Điền phần mốc chụp vào thân của theo_thoi_gian (07 D.71): snapshots = [(date, {'tong': {…}})] theo ngày (TD.doc_moc); một mốc → câu
+    """Điền phần mốc chụp vào thân của theo_thoi_gian (07 D.71): snapshots = [(date, {'tong': {…}})] theo ngày (TD.read_snapshots); một mốc → câu
     tóm tắt, từ hai mốc → biểu đồ G (đường theo ngày) + bảng tăng theo kỳ."""
     if len(snapshots) == 1:
         snapshot_date, snapshot_data = snapshots[0]
@@ -212,13 +212,13 @@ def add_snapshots(body, snapshots, period):
                               f'{snapshot_data["tong"].get("da_thu_gcn") or 0}, hồ sơ đã OCR {snapshot_data["tong"].get("da_ocr", 0)}. Từ ngày mai mở trang mới có '
                               'đường theo ngày và bảng tăng theo kỳ.')
     elif snapshots:
-        series = TD.chuoi_moc(snapshots, period)
-        metrics = [label for _, label in TD.CHI_SO_MOC]
+        series = TD.snapshot_series(snapshots, period)
+        metrics = [label for _, label in TD.SNAPSHOT_METRICS]
         body['duong'] = {'chi_so': metrics, 'mau': GRAY_PALETTE[:len(metrics)],
                         'dong': [{'ngay': row['Ngày'].isoformat(), 'chi_so': label, 'so': row[label]} for row in series['ngay'] for label in metrics]}
-        body['chu_thich_ky'] = f'Tăng trong {TD.KY[period].lower()} (mốc cuối kỳ trừ mốc cuối kỳ trước; kỳ đầu bằng 0)'
-        body['cot_ky'] = [{'khoa': 'ky', 'nhan': 'Kỳ'}, *({'khoa': key, 'nhan': label, 'so': True} for key, label in TD.CHI_SO_MOC)]
-        body['bang_ky'] = [{'ky': row['Kỳ'], **{key: row[label] for key, label in TD.CHI_SO_MOC}} for row in series['ky']]
+        body['chu_thich_ky'] = f'Tăng trong {TD.PERIOD_LABELS[period].lower()} (mốc cuối kỳ trừ mốc cuối kỳ trước; kỳ đầu bằng 0)'
+        body['cot_ky'] = [{'khoa': 'ky', 'nhan': 'Kỳ'}, *({'khoa': key, 'nhan': label, 'so': True} for key, label in TD.SNAPSHOT_METRICS)]
+        body['bang_ky'] = [{'ky': row['Kỳ'], **{key: row[label] for key, label in TD.SNAPSHOT_METRICS}} for row in series['ky']]
 
 
 # ---------------------------------------------------------------------------------------------- tab Báo cáo ngày

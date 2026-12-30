@@ -173,7 +173,7 @@ class NguonCsdl:
         return BDT.ghep_quy_chu(bang(M.QuyChuThua), bang(M.QuyChuSua))
 
     def thua_buoc1(self, nhat_ky):
-        """[(TDP của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai parcels=)] từ bảng phan_loai_thua, theo thứ tự TDP. Bảng
+        """[(TDP của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.classification_counts parcels=)] từ bảng phan_loai_thua, theo thứ tự TDP. Bảng
         không giữ cột Xã 3 cấp / Số tờ bản đồ (3 cấp) của danh sách phân loại: lấy theo dòng cùng Mã tờ-thửa của sổ theo dõi (sổ dựng từ
         chính file Bước 1) như trang Tiến độ của bản web (routers/tien_do._classification) — Tổng phân khai theo thôn cần tờ 3 cấp cho phần
         "thôn cũ tách" (18/11/2026: thiếu tờ 3 cấp nên Vũ Xá của Cẩm Lý trên web ra 2.451, máy 2.965)."""
@@ -184,14 +184,14 @@ class NguonCsdl:
                 select(M.PhanLoaiThua.tdp, M.PhanLoaiThua.phien, M.PhanLoaiThua.ma_to_thua,
                        *(M.PhanLoaiThua.gia_tri[c].astext for c in TDR.STEP1_COLUMNS))
                 .where(M.PhanLoaiThua.dia_ban_id == self.db.id).order_by(M.PhanLoaiThua.thu_tu_tdp, M.PhanLoaiThua.id)):
-            d = self.TD.dong_phan_loai(ma, ten_chu, tt_chu, xa3, to3, nhat_ky)
+            d = self.TD.classification_row(ma, ten_chu, tt_chu, xa3, to3, nhat_ky)
             if not d[3] and (s := thua_so.get(d[0])):
                 d = (d[0], d[1], s['xa3'], s['to3'])
             theo.setdefault((tdp, ma_phien), {}).setdefault(sheet or '', []).append(d)
         out = []
         for (tdp, _), theo_sheet in theo.items():
             thua = {}
-            self.TD.dem_phan_loai_dong(theo_sheet, thua)
+            self.TD.classification_row_counts(theo_sheet, thua)
             out.append((tdp, thua))
         return out
 

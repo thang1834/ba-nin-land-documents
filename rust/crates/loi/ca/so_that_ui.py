@@ -76,7 +76,7 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
             rows = review.read_review(bang, full=True)
             tong_dong += len(rows)
             ten_thon = [t for t in config.doc_thon(dd['THON_PATH']) if t]
-            ds_dc = RS.dia_chi_cac_thon(ten_thon, 'Xã Cẩm Lý', 'Thành phố Bắc Ninh')
+            ds_dc = RS.addresses_for_hamlets(ten_thon, 'Xã Cẩm Lý', 'Thành phố Bắc Ninh')
             so(m, 'dem_loai_dat', rows)
             so(m, 'lua_chon_dia_chi', rows, [])
             so(m, 'ho_so_cua_bang', rows)
@@ -88,16 +88,16 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
                 so(m, 'muc_canh_bao', r)
                 so(m, 'dong_json', r, cung[r['_ma_ho_so']])
                 so(m, 'ly_do_khong_xoa', cung[r['_ma_ho_so']], r)
-                la_don = RS.la_dong_don(r)
-                form = {c: RS.gia_tri_widget(c, r.get(c, '')) if c != 'D' else RS.o_ngay_D(r.get(c, ''))[0]
-                        for h, _ in RS.hang_form(la_don) for c in h}
+                la_don = RS.is_form_row(r)
+                form = {c: RS.widget_value(c, r.get(c, '')) if c != 'D' else RS.date_cell_d(r.get(c, ''))[0]
+                        for h, _ in RS.form_layout(la_don) for c in h}
                 so(m, 'gia_tri_form', form, r, la_don, '07519')
-                for c in RS.COT_FORM:
+                for c in RS.FORM_COLUMNS:
                     so(m, 'gia_tri_widget', c, r.get(c, ''))
                 so(m, 'lua_chon_loai_dat', r.get('Z') or '', (), {})
                 if i % 5 == 0:
                     so(m, 'dong_chep', r, rows)
-                    so(m, 'tinh_thay_doi', r, {c: RS.gia_tri_form(form, r, la_don, '07519')[0].get(c) for c in RS.COT_FORM[:8]}, 'Đã kiểm', '')
+                    so(m, 'tinh_thay_doi', r, {c: RS.form_values(form, r, la_don, '07519')[0].get(c) for c in RS.FORM_COLUMNS[:8]}, 'Đã kiểm', '')
             # gộp: bảng trả về là bản chính đã sửa vài ô, bỏ vài dòng
             sua = C.giai_ma(C.ma_hoa(rows))
             for j, r in enumerate(sua):
@@ -179,32 +179,32 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
     print(f'tờ bản đồ: {so_to}, thửa Bước 1: {len(gd1)}')
 
     # ---- tiến độ
-    phien = TD.cac_phien(dd) if 'tien_do' in phan else []
-    nguon = TD.ho_so_nguon(dd)
-    so_bg, loi_bg = TD.so_ban_giao(dd)
+    phien = TD.list_sessions(dd) if 'tien_do' in phan else []
+    nguon = TD.source_record_counts(dd)
+    so_bg, loi_bg = TD.handover_ledger(dd)
     ten_thon = config.doc_thon(dd['THON_PATH'])
     so(m, 'theo_thon_tu', ten_thon, nguon, phien, so_bg)
-    thon = TD.theo_thon_tu(ten_thon, nguon, phien, so_bg)
+    thon = TD.hamlet_rows_from(ten_thon, nguon, phien, so_bg)
     for t in thon:
         so(m, 'viec_tiep_theo', {k: v for k, v in t.items() if k != 'viec'})
     thua_so, thua_b1 = {}, {}
-    so_dem = TD.dem_so_theo_doi(dd['THEO_DOI_PATH'], thua_so)
-    chi_tiet = TD.phan_loai_dia_ban(dd, phien, thua_b1)
+    so_dem = TD.tracker_counts(dd['THEO_DOI_PATH'], thua_so)
+    chi_tiet = TD.locality_classification(dd, phien, thua_b1)
     to_thon, cu = config.doc_to_thon(dd['THON_PATH']), config.doc_thon_cu(dd['THON_PATH'])
     so(m, 'theo_to_dia_ban', thua_b1, thua_so, to_thon, ten_thon, cu, qd)
-    theo_to = TD.theo_to_dia_ban(thua_b1, thua_so, to_thon, ten_thon, cu, qd)
-    gom = TD._bao_cao(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log')
+    theo_to = TD.locality_by_sheet(thua_b1, thua_so, to_thon, ten_thon, cu, qd)
+    gom = TD._reports(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log')
     vao = (dd['DIA_BAN'], 'Bắc Ninh › Cẩm Lý', phien, thon, so_dem, gom, chi_tiet, theo_to, so_bg, loi_bg)
     so(m, 'tong_hop', *vao)
     so(m, 'su_kien', phien, gom)
-    sk = TD.su_kien(phien, gom)
+    sk = TD.events(phien, gom)
     from datetime import date, datetime
     for loai in ('ocr', 'bao_cao', 'phan_loai'):
         for ky in ('tuan', 'thang'):
             so(m, 'gom_su_kien', sk, loai, ky, date(2026, 11, 23))
-    kq = TD.tong_hop(*vao)
+    kq = TD.assemble_progress(*vao)
     so(m, 'noi_dung_moc', kq, datetime(2026, 11, 23, 8, 0))
-    moc = TD.doc_moc(dd)
+    moc = TD.read_snapshots(dd)
     for ky in ('tuan', 'thang'):
         so(m, 'chuoi_moc', moc, ky)
     print(f'phiên: {len(phien)}, thôn: {len(thon)}, mốc: {len(moc)}')

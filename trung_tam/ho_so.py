@@ -147,11 +147,11 @@ def nhap_ho_so_phien(session, store, locality, session_code, batch_dir):
 def trang_dong(session, row_record, same_record_rows):
     """Trang ảnh của dòng rà soát `row_record` → (trang [{'kind', 'file', 'page', 'label', 'k', 'sha256', 'rotation', 'text', 'text_focus'}],
     nguon_o {cột: k}, khung_o {cột: {k, bbox}}). Tên file lấy từ ô File GCN / File GT của dòng (dòng tay thiếu → của dòng đầu cùng hồ sơ
-    có ghi — ra_soat.file_anh), tra trong ho_so_tep của hồ sơ; file chưa đẩy lên máy chủ thì không có trang."""
+    có ghi — ra_soat.image_files), tra trong ho_so_tep của hồ sơ; file chưa đẩy lên máy chủ thì không có trang."""
     review, _ = RS.loi()
     image_viewer, images = _image_core()
     row = RS.dong_tu_ban_ghi(row_record)
-    land_cert_files, id_card_files = review.file_anh(row, [RS.dong_tu_ban_ghi(x) for x in same_record_rows])
+    land_cert_files, id_card_files = review.image_files(row, [RS.dong_tu_ban_ghi(x) for x in same_record_rows])
     record = session.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == row_record.phien_ocr_id,
                                                    M.HoSo.ma == row_record.ma_ho_so)).scalar()
     if record is None:

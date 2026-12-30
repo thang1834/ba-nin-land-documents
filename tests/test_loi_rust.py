@@ -138,10 +138,10 @@ def test_ui_core_qua_module(m):
     from core import nhap_don_form, ra_soat
     with pytest.raises(m.LoiO, match='Giới tính') as e:
         m.gia_tri_form({'K': 'x'}, {}, False, '')
-    assert isinstance(e.value, ValueError) and e.value.truong == 'form.K'
-    with pytest.raises(ra_soat.FormSai) as e2:
-        ra_soat.gia_tri_form({'K': 'x'}, {}, False, '')
-    assert (str(e.value), e.value.truong) == (e2.value.cau, e2.value.truong)
+    assert isinstance(e.value, ValueError) and e.value.field == 'form.K'
+    with pytest.raises(ra_soat.FormValueError) as e2:
+        ra_soat.form_values({'K': 'x'}, {}, False, '')
+    assert (str(e.value), e.value.field) == (e2.value.message, e2.value.field)
     dau = datetime(2026, 11, 2, 10, 0, 5, 7)
     assert m.gio_tu_chu('2026-11-02T10:00:05.000007') == C.lay_ham('gio_tu_chu')('2026-11-02T10:00:05.000007') == dau.replace(microsecond=0)
     assert m.gio_tu_chu(dau) == dau and m.dau_ky(dau, 'tuan') == date(2026, 11, 2)

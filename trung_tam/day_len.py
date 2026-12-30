@@ -283,13 +283,13 @@ def kiem_de_gui(kiem):
 
 def bao_cao_may(thu_muc, log, ma_phien=''):
     """Báo cáo Bước 5 đã xuất trong một thư mục của máy này (dot/<phiên>/bao_cao/, hoặc bao_cao_ocr/ của địa bàn khi ma_phien trống) —
-    đọc bằng chính hàm của trang Tiến độ trên máy (core/tien_do._bao_cao: bỏ file tạm / _recalc_check; giờ xuất = 'thoi_gian' của file
+    đọc bằng chính hàm của trang Tiến độ trên máy (core/tien_do._reports: bỏ file tạm / _recalc_check; giờ xuất = 'thoi_gian' của file
     kiểm > giờ trong tên file > giờ sửa file) → [(file, mục gửi máy chủ {'phien', 'ten', 'sha256', 'luc', 'kiem', 'cac_phien'})].
     cac_phien (báo cáo gom): mã các phiên đã gom, khóa 'phien' của file kiểm."""
     _, review = RS.loi()
     from core import tien_do
     out = []
-    for b in tien_do._bao_cao(thu_muc, log):
+    for b in tien_do._reports(thu_muc, log):
         f = b['file']
         if b['luc'] is None:                               # file vừa bị xóa / không đọc được giờ
             continue
@@ -968,7 +968,7 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
 
     day_bao_cao(gui, db_id, bao_cao_may(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log'), 'báo cáo gom cả xã', thu, in_ra)
     from core import tien_do                          # ui/ đã trong sys.path (RS.loi ở trên)
-    moc = tien_do.doc_moc(dd)
+    moc = tien_do.read_snapshots(dd)
     if moc:
         kq = thu('mốc chụp trang Tiến độ', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/tien-do-moc',
                                                       json={'moc': {ngay.isoformat(): d for ngay, d in moc}}))

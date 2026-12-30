@@ -85,7 +85,7 @@ def test_mot_luot_day_dua_du_moi_thu_len_may_chu(phien, may_khach, vao, goc, kho
     assert po.ma == PHIEN_MAY and po.manifest == {'don_vi': 'Thôn A'} and po.tong_ket == {'ho_so': 1}
     bang = may_khach.get(f'/api/v1/phien-ocr/{po.id}/ra-soat', headers=admin).json()
     tu_file = review.read_review(goc / 'data' / 'tinh_t' / 'xa_p' / 'dot' / PHIEN_MAY / 'ra_soat.xlsx', full=True)
-    mong = {r['_id']: ra_soat.dong_json(r, tu_file) for r in tu_file}
+    mong = {r['_id']: ra_soat.row_json(r, tu_file) for r in tu_file}
     assert {x['_id']: {k: v for k, v in x.items() if k not in ('id', 'phien_ban')} for x in bang['dong']} == mong
     assert bang['dong'][0]['D'] == '2003-10-06' and bang['da_lam']['ma'] == [['HS1', [5]]]      # C của HS1 có trong danh sách đã làm
     dong_id = bang['dong'][0]['id']

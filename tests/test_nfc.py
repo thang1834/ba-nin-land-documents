@@ -249,8 +249,8 @@ def test_ra_soat_core_va_commands_nfd(dia_ban_tam):
     from ocr import review
     row = {c: '' for c, _ in review.DATA_COLUMNS}
     row.update({'_trang_thai': review.STATUS_CHUA, '_ghi_chu_kiem': 'xem', 'H': 'PHẠM VĂN SẮC'})
-    assert ra_soat.tinh_thay_doi(row, {'H': nfd('PHẠM VĂN SẮC')}, review.STATUS_CHUA, nfd('xem')) == {}       # chỉ khác cách gõ dấu
-    assert ra_soat.tinh_thay_doi(row, {'H': nfd('PHẠM VĂN SẮT')}, review.STATUS_DA, 'xem') == {'H': 'PHẠM VĂN SẮT', '_trang_thai': review.STATUS_DA}
+    assert ra_soat.row_changes(row, {'H': nfd('PHẠM VĂN SẮC')}, review.STATUS_CHUA, nfd('xem')) == {}       # chỉ khác cách gõ dấu
+    assert ra_soat.row_changes(row, {'H': nfd('PHẠM VĂN SẮT')}, review.STATUS_DA, 'xem') == {'H': 'PHẠM VĂN SẮT', '_trang_thai': review.STATUS_DA}
     script, args, _ = commands._build_argv(1, {'moi': 'a.xlsx', 'run_id': nfd(' phiên_1 '), 'tdp': nfd('  bích   động ')})
     assert args[args.index('--dot') + 1] == 'phiên_1' and args[args.index('--tdp') + 1] == 'bích động'
 

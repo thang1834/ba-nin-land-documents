@@ -196,16 +196,16 @@ def test_images_read_boxes_and_missing_boxes(tmp_path):
 
 
 def test_vi_tri_o_uu_tien_hop_that_va_khung_do(tmp_path):
-    """ra_soat.vi_tri_o(…, boxes=): ô có hộp thật → 'bbox' + k, y theo hộp (dòng văn bản giữ khi cùng trang, bỏ khi khác trang; hộp
+    """ra_soat.cell_positions(…, boxes=): ô có hộp thật → 'bbox' + k, y theo hộp (dòng văn bản giữ khi cùng trang, bỏ khi khác trang; hộp
     trang không có trong khung ảnh bỏ; ô trống bỏ); khung ảnh (thành phần Vue) vẽ khung đỏ, phóng vào hộp; không hộp → dải vàng."""
     trang = [('g.pdf#1', 'gcn', 'Ông Trần Văn Giả, CCCD: 0123 4567 8901' + chr(10) + 'AA 000001'), ('t.pdf#1', 'gt', 'Số / No.: 012345678901')]
     row = {'C': 'AA 000001', 'H': 'Trần Văn Giả', 'I': '012345678901', 'O': 'x', 'E': ''}
     khung = {'H': {'k': 'g.pdf#1', 'bbox': [0.1, 0.26, 0.3, 0.28]}, 'I': {'k': 't.pdf#1', 'bbox': [0.4, 0.37, 0.7, 0.44]},
              'O': {'k': 'g.pdf#2', 'bbox': [0, 0, 1, 1]}, 'E': {'k': 'g.pdf#1', 'bbox': [0, 0, 1, 1]}}
-    vt = ra_soat.vi_tri_o(row, trang, {'O': 'g.pdf#1'}, khung)
+    vt = ra_soat.cell_positions(row, trang, {'O': 'g.pdf#1'}, khung)
     assert vt['H'] == {'k': 'g.pdf#1', 'y': 0.27, 'dong': 'Ông Trần Văn Giả, CCCD: 0123 4567 8901', 'bbox': [0.1, 0.26, 0.3, 0.28]}
     assert vt['I'] == {'k': 't.pdf#1', 'y': 0.405, 'bbox': [0.4, 0.37, 0.7, 0.44]}        # văn bản tìm thấy ở GCN → hộp ở thẻ: bỏ dòng
-    assert vt['O'] == {'k': 'g.pdf#1'} and 'E' not in vt and vt['C'] == ra_soat.vi_tri_o(row, trang)['C']
+    assert vt['O'] == {'k': 'g.pdf#1'} and 'E' not in vt and vt['C'] == ra_soat.cell_positions(row, trang)['C']
 
 
 def test_buoc4_khung_o_tien_trinh_chinh_va_toa_do_phien(rapid_gia, tmp_path, monkeypatch, capsys):
