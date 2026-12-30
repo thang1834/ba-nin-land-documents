@@ -273,9 +273,9 @@ def kho(app_thu, goc_may_chu):
 @pytest.fixture
 def the_gia(gia_lap):
     """scan_card / read_cccd giả → danh sách lần cắt thẻ (đếm xử lý)."""
-    gia_lap.dat('quet_the', anh=b64(_anh('JPEG')), cat=True, canh_bao=[])
-    gia_lap.dat('doc_cccd', so=SO_GIA, ho_ten=TEN_GIA, ngay_sinh='15/10/1980', gioi_tinh='Nam', dia_chi='Thôn 1', nguon='qr')
-    return gia_lap.cac_lan('quet_the')
+    gia_lap.dat('scan_card', anh=b64(_anh('JPEG')), cat=True, canh_bao=[])
+    gia_lap.dat('read_cccd', so=SO_GIA, ho_ten=TEN_GIA, ngay_sinh='15/10/1980', gioi_tinh='Nam', dia_chi='Thôn 1', nguon='qr')
+    return gia_lap.cac_lan('scan_card')
 
 
 def _nap(kh, h, db, don_id, loai, du_lieu, ten='a.png'):
@@ -301,7 +301,7 @@ def test_phien_anh_tu_file_xu_ly_mot_lan_va_dien_thoai_thay(may_khach, nv, dia_b
     assert (goc_may_chu / 'don_web' / '_don' / f'{int(p["id"]):016x}' / 'truoc.jpg').is_file()
 
 
-@pytest.mark.chi_python('nghe từng câu SQL của máy chủ, monkeypatch KhoDon.dam_bao')
+@pytest.mark.chi_python('nghe từng câu SQL của máy chủ, monkeypatch FormStore.ensure')
 def test_xu_ly_khoa_hang_don_truoc_khong_khoa_python(may_khach, nv, dia_ban, kho, the_gia, ket_noi, monkeypatch):
     """20/11/2026 máy chủ treo: _process_images giữ khóa Python theo đơn rồi chờ khóa hàng don_mo, còn nap_anh giữ khóa hàng (+ khóa sự kiện chung)
     rồi chờ khóa Python → kẹt chéo PostgreSQL không thấy, hết kết nối. Nay _process_images khóa HÀNG đơn trong CSDL trước mọi việc xử lý ảnh
@@ -316,9 +316,9 @@ def test_xu_ly_khoa_hang_don_truoc_khong_khoa_python(may_khach, nv, dia_ban, kho
         if 'FOR UPDATE' in cau and 'FROM don_mo' in cau:
             thu_tu.append('khoa_hang')
 
-    KhoDon = ND.TN.mod('don').KhoDon
-    dam_bao = KhoDon.ensure
-    monkeypatch.setattr(KhoDon, 'dam_bao', lambda self, kid: thu_tu.append('xu_ly') or dam_bao(self, kid))
+    FormStore = ND.TN.mod('don').FormStore
+    ensure = FormStore.ensure
+    monkeypatch.setattr(FormStore, 'ensure', lambda self, kid: thu_tu.append('xu_ly') or ensure(self, kid))
     event.listen(ket_noi, 'before_cursor_execute', ghi_cau)
     try:
         h = may_khach.get(_url(dia_ban, 'phien'), headers=nv, params={'id': p['id']})
@@ -364,8 +364,8 @@ def test_trang_chup_dien_thoai_doi_ma_ghep_roi_chup_va_ky(may_khach, nv, dia_ban
 
 
 def test_anh_hong_ghi_loi_khong_xu_ly_lai(may_khach, nv, dia_ban, kho, gia_lap):
-    gia_lap.dat('quet_the', loi='Ảnh hỏng — chụp lại')
-    goi = gia_lap.cac_lan('quet_the')
+    gia_lap.dat('scan_card', loi='Ảnh hỏng — chụp lại')
+    goi = gia_lap.cac_lan('scan_card')
     p = may_khach.post(_url(dia_ban, 'phien'), headers=nv, json={}).json()
     t = _nap(may_khach, nv, dia_ban, p['id'], 'truoc', _anh()).json()
     assert t['anh'] == {} and len(goi) == 1
@@ -1034,7 +1034,7 @@ def test_sua_don_dong_bao_cao_khong_mat_ngay_sinh_gioi_tinh(may_khach, nv, dia_b
     don = _luu_ho_so(may_khach, nv, dia_ban, don, don_id).json()
     du = (SO_GIA, '1980-10-15', 'Nam', 'Thôn 1')
     assert _the_cua_dong(phien) == du
-    doc_the = gia_lap.cac_lan('doc_cccd')
+    doc_the = gia_lap.cac_lan('read_cccd')
     da_doc = len(doc_the)
     for _ in range(2):
         mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(don['id'])}).json()
@@ -1062,7 +1062,7 @@ def test_sua_don_cu_chua_giu_ket_qua_doc_thi_doc_lai_the_da_luu(may_khach, nv, d
     don = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], o_nhap=o_nhap, phien_ban=mo['phien_ban']).json()
     phien.expire_all()
     assert 'cccd' not in phien.get(M.RegistrationForm, don['id']).form
-    gia_lap.dat('doc_cccd', so=so_the, ho_ten=TEN_GIA, ngay_sinh='15/10/1980', gioi_tinh='Nam', dia_chi='Thôn 1', nguon='qr')
+    gia_lap.dat('read_cccd', so=so_the, ho_ten=TEN_GIA, ngay_sinh='15/10/1980', gioi_tinh='Nam', dia_chi='Thôn 1', nguon='qr')
     assert _luu_ho_so(may_khach, nv, dia_ban, don, mo['phien']['id']).status_code == 200
     kq = _the_cua_dong(phien)
     assert kq[:3] == ra[:3] and (kq[3] == 'Thôn 1') == (so_the == SO_GIA)

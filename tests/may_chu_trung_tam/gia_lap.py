@@ -5,22 +5,22 @@
 HỢP ĐỒNG (chế độ HTTP thật)
 - POST /api/v1/dang-nhap/google không gọi Google; id_token là `gia:<email>` (email đã xác minh, không kèm tên), `gia-ten:<email>` (kèm tên
   "Tên Google"), `chua-xac-minh:<email>` hay chuỗi khác (401 token_sai). Có biến BANIN_THU_ID_TOKEN_THAT thì giữ hàm kiểm thật
-  (xac_thuc.kiem_google — chữ ký, aud, iss, hạn): test_cua_rust_dang_nhap.py ký ID token bằng khóa giả, khóa phát từ máy chủ Google giả
+  (xac_thuc.check_google — chữ ký, aud, iss, hạn): test_cua_rust_dang_nhap.py ký ID token bằng khóa giả, khóa phát từ máy chủ Google giả
   (GOOGLE_GIA), không gọi Google thật.
 - Thư mục BANIN_THU_GIA_LAP: `<hàm>.json` là kết quả phải trả của hàm đó, đọc lại ở MỖI lần gọi (test đổi giữa chừng). Không có tệp =
-  hàm chạy thật; riêng doc_ma không có tệp = không đọc mã bìa. Mỗi lần gọi ghi thêm một tệp `goi/<hàm>/<số thứ tự 6 chữ số>.bin`, ghi
+  hàm chạy thật; riêng read_code không có tệp = không đọc mã bìa. Mỗi lần gọi ghi thêm một tệp `goi/<hàm>/<số thứ tự 6 chữ số>.bin`, ghi
   xong mới đổi sang tên đó (test đọc ngay không thấy tệp dở).
       hàm              kết quả                                                         nội dung ghi
       find_browser     {"co": true | false}                                            (không ghi)
       pdf_from_html    {"pdf": base64} | {"loi": câu}                                  HTML (utf-8)
       split_pdf        {"don": base64, "gt": base64}                                   PDF nhận được
-      quet_the         {"anh": base64, "cat", "canh_bao"} | {"loi": câu ảnh hỏng}      ảnh nhận được
-      doc_cccd         {các trường CCCD}                                               rỗng
-      doc_ma           {"ma", "can_kiem", "ung_vien", "ly_do"}                         ảnh bìa
-      doc_ma_vung      {"ma", "ung_vien"}                                              vùng (JSON)
+      scan_card        {"anh": base64, "cat", "canh_bao"} | {"loi": câu ảnh hỏng}      ảnh nhận được
+      read_cccd        {các trường CCCD}                                               rỗng
+      read_code        {"ma", "can_kiem", "ung_vien", "ly_do"}                         ảnh bìa
+      read_code_region      {"ma", "ung_vien"}                                              vùng (JSON)
 - Việc nền của một yêu cầu (chạy sau khi đã trả lời: dò thẻ GT, báo máy tính ảnh tripod…) xong rồi mới gửi nốt khúc cuối
   của trả lời — như TestClient: test hỏi tiếp là thấy kết quả. Đọc mã bìa là việc `doc_bia` trong hàng việc (máy làm việc của máy chủ
-  làm — KT-5): khi có tệp doc_ma, máy chủ thử cũng tự làm hết các việc đó (lam_doc_bia) trước khi gửi khúc cuối.
+  làm — KT-5): khi có tệp read_code, máy chủ thử cũng tự làm hết các việc đó (lam_doc_bia) trước khi gửi khúc cuối.
 - Không chạy lịch nền (Báo cáo ngày 23:00, đồng bộ Sheet), không nối Drive, không đọc .secrets/."""
 
 import base64
@@ -31,11 +31,11 @@ import time
 from collections.abc import Sequence
 from pathlib import Path
 
-HAM = ('find_browser', 'pdf_from_html', 'split_pdf', 'quet_the', 'doc_cccd', 'doc_ma', 'doc_ma_vung')
+HAM = ('find_browser', 'pdf_from_html', 'split_pdf', 'scan_card', 'read_cccd', 'read_code', 'read_code_region')
 
 
-def kiem_google(token, _ids):
-    """Thay xac_thuc.kiem_google."""
+def check_google(token, _ids):
+    """Thay xac_thuc.check_google."""
     from trung_tam.loi import ApiError
     loai, _, email = token.partition(':')
     if loai in ('gia', 'gia-ten'):
@@ -91,7 +91,7 @@ class GiaLap:
         (self.thu_muc / 'goi').mkdir(exist_ok=True)
 
     # ---- phía máy chủ
-    def lay(self, ham):
+    def get(self, ham):
         f = self.thu_muc / f'{ham}.json'
         return json.loads(f.read_text(encoding='utf-8')) if f.is_file() else None
 
@@ -105,8 +105,8 @@ class GiaLap:
 
 def lam_doc_bia(app):
     """Máy làm việc của máy chủ làm hết việc đọc mã bìa đang chờ (trung_tam/lam_viec.py, chỉ loại doc_bia) — máy chủ thử (cả hai chế
-    độ) gọi sau mỗi yêu cầu khi đang đọc mã bìa (app.state.doc_ma_bia), để test hỏi tiếp là thấy mã như khi còn đọc trong tiến trình API.
-    app.state.tu_lam_doc_bia = False (test tự điều khiển máy làm việc) thì thôi."""
+    độ) gọi sau mỗi yêu cầu khi đang đọc mã bìa (app.state.read_cover_code), để test hỏi tiếp là thấy mã như khi còn đọc trong tiến trình API.
+    app.state.auto_cover_read = False (test tự điều khiển máy làm việc) thì thôi."""
     if not hasattr(app, 'state'):                       # app bọc trong lớp đo của test (vd DemThan): lấy app bên trong
         app = getattr(app, 'app', None)
     if app is None or not (getattr(app.state, 'read_cover_code', False) and getattr(app.state, 'auto_cover_read', True)):
@@ -144,15 +144,15 @@ def cai(gl, dat):
 
     def the(kq):
         if 'loi' in kq:
-            raise anh.AnhHong(kq['loi'])
+            raise anh.BrokenImage(kq['loi'])
         return {**kq, 'anh': b(kq['anh'])}
 
     if not os.environ.get('BANIN_THU_ID_TOKEN_THAT'):
-        dat(xac_thuc, 'kiem_google', kiem_google)
+        dat(xac_thuc, 'check_google', check_google)
     gia(DD, 'find_browser', lambda kq: '/trinh/duyet' if kq['co'] else None, None)
     gia(DD, 'pdf_from_html', pdf, lambda h, *a, **k: h.encode('utf-8'))
     gia(DD, 'split_pdf', lambda kq: (b(kq['don']), b(kq['gt'])), lambda p, *a, **k: p)
-    gia(cccd, 'quet_the', the, lambda jpeg, *a, **k: jpeg)
-    gia(cccd, 'doc_cccd', dict, lambda *a, **k: b'')
-    gia(goi_y_ma, 'doc_ma', dict, lambda anh, *a, **k: anh)
-    gia(goi_y_ma, 'doc_ma_vung', dict, lambda anh, v, *a, **k: json.dumps(v).encode('utf-8'))
+    gia(cccd, 'scan_card', the, lambda jpeg, *a, **k: jpeg)
+    gia(cccd, 'read_cccd', dict, lambda *a, **k: b'')
+    gia(goi_y_ma, 'read_code', dict, lambda anh, *a, **k: anh)
+    gia(goi_y_ma, 'read_code_region', dict, lambda anh, v, *a, **k: json.dumps(v).encode('utf-8'))

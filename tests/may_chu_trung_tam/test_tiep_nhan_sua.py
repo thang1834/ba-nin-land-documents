@@ -22,8 +22,8 @@ def goi_y(gia_lap, app_thu):
     """RapidOCR giả: read_code trả mã đặt sẵn, đếm số lần gọi; bật máy chủ đọc mã bìa (conftest tắt sẵn)."""
     if not HTTP:
         app_thu.state.read_cover_code = True
-    gia_lap.dat('doc_ma', ma='AB 12345678', can_kiem=False, ung_vien=['AB 12345678'], ly_do='')
-    return gia_lap.cac_lan('doc_ma'), gia_lap
+    gia_lap.dat('read_code', ma='AB 12345678', can_kiem=False, ung_vien=['AB 12345678'], ly_do='')
+    return gia_lap.cac_lan('read_code'), gia_lap
 
 
 def _hs(kh, h, id_):
@@ -220,7 +220,7 @@ def test_may_chu_doc_ma_bia(may_khach, nv, dia_ban, goi_y, app_thu, kho):
     _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0002')
     assert len(goi) == 1                               # trang GCN 2: bìa không đổi
     # đọc không chắc → cần kiểm; kết quả của bìa cũ (bia_rev lệch) bị bỏ
-    gia.dat('doc_ma', ma='CD 22222222', can_kiem=True, ly_do='mot_phieu', ung_vien=['CD 22222222', 'CD 22222223'])
+    gia.dat('read_code', ma='CD 22222222', can_kiem=True, ly_do='mot_phieu', ung_vien=['CD 22222222', 'CD 22222223'])
     t1 = x['trang'][0]
     may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang', headers=nv, data={'loai': 'GCN', 'thay': str(t1['id']), 'op': 'op-g-0003'},
                    files={'anh': ('b.jpg', _jpeg((90, 90, 90)), 'image/jpeg')})
@@ -294,14 +294,14 @@ def test_bia_doi_trong_luc_doc_thi_xep_them_luot(may_khach, nv, dia_ban, goi_y, 
     assert lam_viec.run_one_job(nm, kho, all_kind=lam_viec.SHORT_LANE) == 'xong'
     assert len(goi) == 1 and _hs(may_khach, nv, hs['id'])['ma'] is None        # kết quả của bìa cũ bị bỏ
     assert [v.trang_thai for v in _viec_bia(phien, hs['id'])] == ['cho']
-    gia.dat('doc_ma', ma='CD 22222222', can_kiem=False, ung_vien=['CD 22222222'], ly_do='')
+    gia.dat('read_code', ma='CD 22222222', can_kiem=False, ung_vien=['CD 22222222'], ly_do='')
     assert lam_viec.run_one_job(nm, kho, all_kind=lam_viec.SHORT_LANE) == 'xong'
     assert len(goi) == 2 and _hs(may_khach, nv, hs['id'])['ma'] == 'CD 22222222' and _viec_bia(phien, hs['id']) == []
 
 
 def test_khoanh_vung_doc_ma(may_khach, nv, dia_ban, goi_y, gia_lap):
-    gia_lap.dat('doc_ma_vung', ma='GH 44444444', ung_vien=['GH 44444444'])
-    vung = gia_lap.cac_lan('doc_ma_vung', json.loads)
+    gia_lap.dat('read_code_region', ma='GH 44444444', ung_vien=['GH 44444444'])
+    vung = gia_lap.cac_lan('read_code_region', json.loads)
     hs = _tao(may_khach, nv, dia_ban.id)
     t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001').json()['trang']
     duong = f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}/doc-vung'

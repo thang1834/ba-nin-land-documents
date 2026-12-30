@@ -56,11 +56,11 @@ CHI_DICH_DANH, production vẫn Python; lượt gan chép thật nhường Pytho
 Dựng giấy không ghi gì vào CSDL hay kho tệp; form nằm trong thân POST (không lên URL), trả lời no-store, không ghi nhật ký nội dung.
 
 Ảnh CCCD + chữ ký trên bản web (16/11/2026): phiên đơn của trang = đơn đang mở trong CSDL (routers/don_mo.py — điện thoại ghép bằng mã gửi
-ảnh gốc vào đó, như trong app). Trong app, máy tính tải ảnh gốc về xử lý; trên web MÁY CHỦ xử lý bằng đúng mã đó: may_chu/don.KhoDon
+ảnh gốc vào đó, như trong app). Trong app, máy tính tải ảnh gốc về xử lý; trên web MÁY CHỦ xử lý bằng đúng mã đó: may_chu/don.FormStore
 (cắt thẻ, nắn phẳng, đọc QR / chữ in, chuẩn hóa chữ ký) trong thư mục <kho tệp>/../don_web/_don/<id đơn 16 hex>/ — ảnh đã xử lý chỉ nằm
 đó (không vào kho tệp, không sao lưu), dọn sau 24 giờ như phiên đơn trên máy. Mỗi lần hỏi phiên / nạp ảnh / dựng giấy: ảnh gốc chưa xử lý
 (sha256 khác ket_qua) thì xử lý rồi ghi ket_qua (điện thoại hiện "cắt được thẻ", họ tên đọc được). Ảnh chép từ đơn đã lưu (mo-da-luu) là
-ảnh ĐÃ xử lý: ket_qua đánh dấu `san` → chép thẳng vào thư mục xử lý (KhoDon.nap_san), không cắt / chuẩn hóa lại. Thân xem trước / Word / PDF / dựng đơn
+ảnh ĐÃ xử lý: ket_qua đánh dấu `san` → chép thẳng vào thư mục xử lý (FormStore.load_ready), không cắt / chuẩn hóa lại. Thân xem trước / Word / PDF / dựng đơn
 mang don_id (id đơn đang mở) → chèn chữ ký + trang CCCD như 8501. PDF: mỗi lúc tối đa PDF_CUNG_LUC
 trình duyệt chạy (máy 2 OCPU); máy chủ chưa cài trình duyệt → 503 thieu_trinh_duyet (trien_khai/cai_dat.sh cài Chromium + phông)."""
 
@@ -204,11 +204,11 @@ def _paper_document(session, locality, payload, images=None):
 
 # ------------------------------------------------------------------------------------------------------------ phiên đơn (ảnh)
 def _form_store(request):
-    """KhoDon của máy chủ cho đơn đang mở trên bản web; máy chủ chưa có kho tệp → 503."""
+    """FormStore của máy chủ cho đơn đang mở trên bản web; máy chủ chưa có kho tệp → 503."""
     store = request.app.state.file_store
     if store is None:
         raise ApiError(503, 'chua_cau_hinh', 'Máy chủ chưa cấu hình kho tệp — báo quản trị viên.')
-    return store, TN.mod('don').KhoDon(Path(store.goc).parent / WEB_FORM_DIR)
+    return store, TN.mod('don').FormStore(Path(store.goc).parent / WEB_FORM_DIR)
 
 
 def _open_form_key(form):
@@ -228,8 +228,8 @@ def _open_form(session, locality_id, id_, lock=False):
 
 
 def _process_images(session, store, form_store, form, qr_regions=None):
-    """Ảnh gốc của đơn đang mở `d` chưa xử lý (sha256 khác ket_qua, hay thư mục xử lý đã dọn) → KhoDon.luu_anh như app máy tính; ảnh đã
-    gỡ khỏi đơn → gỡ khỏi phiên. Có đổi thì ghi ket_qua (cùng khuôn PUT /don-mo/{id}/ket-qua — điện thoại hiện) → phiên KhoDon.
+    """Ảnh gốc của đơn đang mở `d` chưa xử lý (sha256 khác ket_qua, hay thư mục xử lý đã dọn) → FormStore.save_image như app máy tính; ảnh đã
+    gỡ khỏi đơn → gỡ khỏi phiên. Có đổi thì ghi ket_qua (cùng khuôn PUT /don-mo/{id}/ket-qua — điện thoại hiện) → phiên FormStore.
     Hai lượt cùng đơn đi lần lượt nhờ khóa HÀNG đơn trong CSDL (giữ tới commit), không khóa Python: lối ghi đơn (nap_anh, mo_phien,
     điện thoại gửi ảnh) khóa hàng trước rồi mới tới đây — khóa Python lấy sau khóa hàng ở lối này mà trước khóa hàng ở lối kia thì
     kẹt chéo PostgreSQL không thấy, giữ luôn khóa sự kiện chung → cả máy chủ treo (20/11/2026)."""
@@ -237,15 +237,15 @@ def _process_images(session, store, form_store, form, qr_regions=None):
     TB = loi()[2]
     kid = _open_form_key(form)
     session.execute(select(M.OpenForm).where(M.OpenForm.id == form.id).with_for_update().execution_options(populate_existing=True))
-    form_store.dam_bao(kid)
-    p = form_store.doc(kid)
+    form_store.ensure(kid)
+    p = form_store.read(kid)
     kq = {k: v for k, v in ((form.ket_qua or {}).get('anh') or {}).items() if k in (form.anh or {})}
     doi = False
-    for loai in DON.LOAI:
+    for loai in DON.KIND:
         goc = (form.anh or {}).get(loai)
         if not goc:
             if loai in p['anh']:
-                p, doi = form_store.xoa_anh(kid, loai), True
+                p, doi = form_store.delete_image(kid, loai), True
             continue
         x = kq.get(loai) or {}
         if x.get('sha256') == goc['sha256'] and (loai in p['anh'] or x.get('loi')):
@@ -256,18 +256,18 @@ def _process_images(session, store, form_store, form, qr_regions=None):
             continue
         if x.get('san') and x.get('sha256') == goc['sha256']:
             # ảnh đã xử lý chép từ đơn đã lưu (mo-da-luu; hoặc thư mục xử lý vừa bị dọn): chép thẳng, không cắt / chuẩn hóa lại
-            p = form_store.nap_san(kid, {loai: raw}, (form.ket_qua or {}).get('cccd'))
+            p = form_store.load_ready(kid, {loai: raw}, (form.ket_qua or {}).get('cccd'))
             if loai not in p['anh']:                # tệp không mở được như ảnh: ghi lỗi, không thử lại mỗi lần hỏi
                 kq[loai], doi = {'sha256': goc['sha256'], 'cat': False, 'canh_bao': ['Ảnh đã lưu của đơn không mở được — chọn lại ảnh.'],
                                  'loi': True}, True
             continue
         try:
-            p = form_store.luu_anh(kid, loai, raw, anh_qr=(qr_regions or {}).get(loai) or ())
+            p = form_store.save_image(kid, loai, raw, image_qr=(qr_regions or {}).get(loai) or ())
             a = p['anh'][loai]
             kq[loai] = {'sha256': goc['sha256'], 'cat': bool(a.get('cat')), 'canh_bao': list(a.get('canh_bao') or [])}
-        except (ANH.AnhHong, ANH.AnhKhongHopLe, ANH.AnhQuaLon, cccd.ChuaKy, ValueError, OSError) as e:
+        except (ANH.BrokenImage, ANH.InvalidImage, ANH.ImageTooLarge, cccd.Unsigned, ValueError, OSError) as e:
             if loai in p['anh']:
-                p = form_store.xoa_anh(kid, loai)
+                p = form_store.delete_image(kid, loai)
             kq[loai] = {'sha256': goc['sha256'], 'cat': False, 'canh_bao': [TB.message_from_error(e)], 'loi': True}
         doi = True
     if doi:
@@ -472,10 +472,10 @@ def dung_don(id_: int, payload: DungDonWeb, request: Request, user: CurrentUser 
     if payload.chu_ky:
         ANH, cccd = TN.mod('anh'), TN.mod('cccd')
         try:
-            anh['chu_ky'] = cccd.chuan_chu_ky(base64.b64decode(payload.chu_ky, validate=True))
-        except ANH.AnhQuaLon as e:
+            anh['chu_ky'] = cccd.normalize_signature(base64.b64decode(payload.chu_ky, validate=True))
+        except ANH.ImageTooLarge as e:
             raise ApiError(413, 'anh_qua_lon', TB.message_from_error(e)) from None
-        except (cccd.ChuaKy, ValueError, ANH.AnhHong, ANH.AnhKhongHopLe) as e:
+        except (cccd.Unsigned, ValueError, ANH.BrokenImage, ANH.InvalidImage) as e:
             raise ApiError(422, 'anh_hong', TB.message_from_error(e)) from None
     co = {k: bool(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}
     canh_bao = loi()[1].image_warnings(co)
@@ -782,7 +782,7 @@ def _complete_id_card(session, store, form, id_card, number):
             anh = [store.open_file(sha[i]).read_bytes() if i else None for i in ids]
         except NoFile:
             return id_card
-        giu = (TN.mod('cccd').doc_cccd(*anh) if any(anh) else None) or {}
+        giu = (TN.mod('cccd').read_cccd(*anh) if any(anh) else None) or {}
     if not number or giu.get('so') != number:
         return id_card
     return {**giu, **({'ho_ten': id_card['ho_ten']} if id_card.get('ho_ten') else {})}

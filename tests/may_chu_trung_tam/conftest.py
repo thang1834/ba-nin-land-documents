@@ -375,7 +375,7 @@ def may_khach_that(request, monkeypatch):
     from trung_tam import xac_thuc
     from trung_tam.ung_dung import create_app
     engine = request.getfixturevalue('engine_thu')
-    monkeypatch.setattr(xac_thuc, 'check_google', GL.kiem_google)
+    monkeypatch.setattr(xac_thuc, 'check_google', GL.check_google)
     with TestClient(create_app(Config(db_url=request.getfixturevalue('url_thu')), engine=engine), raise_server_exceptions=False) as kh:
         yield kh, sessionmaker(bind=engine, expire_on_commit=False)
     from trung_tam import mo_hinh as M
@@ -390,7 +390,7 @@ def vao(phien, may_khach, monkeypatch):
     from trung_tam import mo_hinh as M
     from trung_tam import xac_thuc
     if not HTTP:
-        monkeypatch.setattr(xac_thuc, 'check_google', GL.kiem_google)
+        monkeypatch.setattr(xac_thuc, 'check_google', GL.check_google)
 
     def _vao(email, vai='nhan_vien', quyen=None, thiet_bi=None):
         nd = phien.query(M.User).filter_by(email=email).one_or_none()

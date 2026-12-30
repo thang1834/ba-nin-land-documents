@@ -73,7 +73,7 @@ def main(argv=None):
     gia_lap.cai(gl, setattr)
 
     class TrangThai(State):
-        doc_ma_bia = property(lambda _: gl.get('doc_ma') is not None)
+        read_cover_code = property(lambda _: gl.get('read_code') is not None)
 
     app = create_app()
     app.state = TrangThai(app.state._state)

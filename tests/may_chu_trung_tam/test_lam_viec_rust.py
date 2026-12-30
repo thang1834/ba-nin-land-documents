@@ -800,7 +800,7 @@ def test_doc_bia_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         '        with e.begin() as c:\n'
         '            c.execute(text("UPDATE tn_ho_so SET bia_rev = bia_rev + 1 WHERE thon = \'F\'"))\n'
         f"    return {kq_loi!r} if b'LOI' in jpeg else {kq_aa!r}\n"
-        "TN.mod('goi_y_ma').doc_ma = doc_ma\n"
+        "TN.mod('goi_y_ma').read_code = doc_ma\n"
         'from trung_tam import lam_viec\n'
         "sys.exit(lam_viec.main(['--mot-lan']))\n")
     kq = []
