@@ -153,13 +153,13 @@ def test_ma_xa_doc_luu_loi(dia_ban_tam):
 
 
 def test_ma_xa_cot_b_theo_dia_ban_json(dia_ban_tam):
-    """ocr/dia_chi.ma_xa (cột B): ưu tiên dia_ban.json, không có thì DIA_CHI_2_CAP, không có nữa mới tra bảng Việt Yên."""
+    """ocr/dia_chi.commune_code (cột B): ưu tiên dia_ban.json, không có thì DIA_CHI_2_CAP, không có nữa mới tra bảng Việt Yên."""
     from ocr import dia_chi
     cfg = dia_ban_tam
     cfg.luu_ma_xa('01234')
-    assert dia_chi.ma_xa('Thôn X, xã Y') == '01234'
+    assert dia_chi.commune_code('Thôn X, xã Y') == '01234'
     cfg.DIA_BAN_PATH.unlink()
-    assert dia_chi.ma_xa('Bích Động, Việt Yên, Bắc Giang') == dia_chi.chuan_hoa('Bích Động, Việt Yên, Bắc Giang')['ma_xa']
+    assert dia_chi.commune_code('Bích Động, Việt Yên, Bắc Giang') == dia_chi.normalize('Bích Động, Việt Yên, Bắc Giang')['ma_xa']
 
 
 def test_cau_hinh_dia_ban_trong_file_thay_bang_trong_code(dia_ban_tam, monkeypatch):
@@ -180,7 +180,7 @@ def test_cau_hinh_dia_ban_trong_file_thay_bang_trong_code(dia_ban_tam, monkeypat
         {'ten': 'Đan Hội', 'to_tu': 1, 'to_den': 74, 'cong': 176, 'to_doi_thua': [226, 227, 228, 230]}], 'thon_xa_cu': {'An Đức': 'Đan Hội'}}
     assert cfg.quy_doi_to() == bang and cfg.quy_doi_to('t/p') == bang
     from ocr import validate
-    assert validate.to_thua_bddc('5', '9', 'Thôn Triệu, xã Đan Hội') == ('181', '9', '')     # Bước 4 đọc bảng của file
+    assert validate.sheet_parcel_bddc('5', '9', 'Thôn Triệu, xã Đan Hội') == ('181', '9', '')     # Bước 4 đọc bảng của file
     hai = cfg.luu_dia_chi_2_cap({'xa_moi': 'phường  Mới', 'tinh_moi': 'Thành phố T', 'xa_cu': ['Thử', 'thử', ' Đan Hội '],
                                  'thon_doi': {'Triệu': 'An Đức', 'Bỏ': '', 'Tách': ['Vũ Xá', ' vũ  xá ', 'Hoàng Lạt', 3],
                                               'Một': ['An Đức'], 'Rỗng': []}})
@@ -194,7 +194,7 @@ def test_cau_hinh_dia_ban_trong_file_thay_bang_trong_code(dia_ban_tam, monkeypat
     cfg.luu_ma_xa('01234')                                                          # các khóa giữ nhau
     assert set(json.loads(cfg.DIA_BAN_PATH.read_text(encoding='utf-8'))) == {'quy_doi_to', 'dia_chi_2_cap', 'ten', 'ma_xa'}
     assert cfg.luu_quy_doi_to({}) == {} and cfg.quy_doi_to() == {}                  # đã khai "không có bảng": không lùi về code
-    assert validate.to_thua_bddc('5', '9')[0] == ''
+    assert validate.sheet_parcel_bddc('5', '9')[0] == ''
     assert cfg.luu_quy_doi_to(None) is None and cfg.quy_doi_to()['mac_dinh'][0]['cong'] == 1      # bỏ khóa → bảng trong code
     assert cfg.luu_dia_chi_2_cap(None) is None and cfg.dia_chi_2_cap()['xa_moi'] == 'Xã Cũ'
     cfg.DIA_BAN_PATH.write_text('hỏng', encoding='utf-8')                           # file hỏng: đọc lùi về code, ghi dừng không đè
@@ -238,13 +238,13 @@ def test_quy_doi_to_trung_ten_nhieu_khoang(dia_ban_tam):
         {'ten': 'Minh Đức', 'to_tu': 97, 'to_den': 97, 'cong': 0}]}
     assert cfg.quy_doi_to() == bang
     for t, v in (('50', '280'), ('95', '325'), ('96', '96'), ('97', '97'), ('101', '326'), ('103', '328'), ('106', '331'), ('107', '107')):
-        assert validate.to_thua_bddc(t, '9', 'Thôn Ngân Xuân, xã Minh Đức') == (v, '9', ''), t
-    assert validate.to_thua_bddc('103', '9') == ('328', '9', '')                    # không rõ xã cũ: chỉ một tên → tính được
+        assert validate.sheet_parcel_bddc(t, '9', 'Thôn Ngân Xuân, xã Minh Đức') == (v, '9', ''), t
+    assert validate.sheet_parcel_bddc('103', '9') == ('328', '9', '')                    # không rõ xã cũ: chỉ một tên → tính được
     cfg.luu_quy_doi_to({'xa_cu': [
         {'ten': 'Minh Đức', 'to_tu': 1, 'to_den': 95, 'cong': 230},
         {'ten': 'Minh Đức', 'to_tu': 101, 'to_den': 106, 'cong': 225},
         {'ten': 'Bích Động', 'to_tu': 1, 'to_den': 155, 'cong': 0}]})
-    assert validate.to_thua_bddc('103', '9') == ('', '9', 'Không rõ xã cũ trong địa chỉ thửa trên GCN để quy đổi tờ 103 '
+    assert validate.sheet_parcel_bddc('103', '9') == ('', '9', 'Không rõ xã cũ trong địa chỉ thửa trên GCN để quy đổi tờ 103 '
                                                         '(có thể là 103, 328): điền tay V theo bản đồ địa chính')
     with pytest.raises(ValueError, match='khai hai lần'):
         cfg.luu_quy_doi_to({'xa_cu': [{'ten': 'Minh Đức', 'to_tu': 1, 'to_den': 95, 'cong': 230},

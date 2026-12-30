@@ -66,7 +66,7 @@ class Llm9Router(BaseModel):
 
 
 class MayBao(BaseModel):
-    """Máy thợ tự báo khi hỏi việc (18/11/2026): tên máy (hostname, COMPUTERNAME) + 9router của nó trả lời không (llm_ocr.kiem_ket_noi)."""
+    """Máy thợ tự báo khi hỏi việc (18/11/2026): tên máy (hostname, COMPUTERNAME) + 9router của nó trả lời không (llm_ocr.check_connection)."""
     ten_may: str = Field(default='', max_length=100)
     ten_may_nb: str = Field(default='', max_length=100)
     llm: Llm9Router | None = None

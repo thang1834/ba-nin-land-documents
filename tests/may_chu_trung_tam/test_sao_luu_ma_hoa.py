@@ -269,11 +269,11 @@ def test_sao_luu_chi_tai_len_ban_ma_hoa_va_thieu_khoa_thi_dung_truoc(vh, tmp_pat
     len_drive = {}
 
     class Dr:
-        def tai_len(self, nguon, meta, fields=None):
-            len_drive[meta['name']] = Path(nguon).read_bytes()
-            return {'size': str(Path(nguon).stat().st_size)}
+        def upload(self, source, meta, fields=None):
+            len_drive[meta['name']] = Path(source).read_bytes()
+            return {'size': str(Path(source).stat().st_size)}
 
-        def vao_thung_rac(self, id_):
+        def trash(self, id_):
             pass
     monkeypatch.setattr(vh, 'drive', Dr)
     monkeypatch.setattr(vh, 'cac_thu_muc', lambda dr, tao=True: ('g', 'csdl', 'kho'))

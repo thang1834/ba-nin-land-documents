@@ -32,7 +32,7 @@ use crate::tham_so::{GiaTri, Kieu, Lenh, ThamSo};
 use crate::trien_khai::Dung;
 use crate::trien_khai::dang_nhap_drive as dd;
 
-/// `scripts/kho/xac_thuc.PHAM_VI`
+/// `scripts/kho/xac_thuc.SCOPES`
 const PHAM_VI: [&str; 2] = [
     "https://www.googleapis.com/auth/drive",
     "https://www.googleapis.com/auth/spreadsheets",

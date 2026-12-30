@@ -52,12 +52,12 @@ pub const STATUS_DA: &str = "Đã kiểm";
 pub const STATUS_LOAI: &str = "Loại bỏ";
 /// `review.STATUSES`
 pub const STATUSES: [&str; 3] = [STATUS_CHUA, STATUS_DA, STATUS_LOAI];
-/// `don_dkdd.PHAN_LOAI_AY`
+/// `don_dkdd.THAT_CLASSIFICATION`
 pub const PHAN_LOAI_AY: &str = "Loại 5";
 
 /// Cấu hình địa bàn mà phần ghép cần (config đang ở địa bàn của phiên).
 pub struct DiaBan<'a> {
-    /// `dia_chi.ma_xa`
+    /// `dia_chi.commune_code`
     pub ma_xa: &'a dyn Fn(&str) -> loi::Kq<String>,
     /// `config.quy_doi_to()`; None = địa bàn chưa có bảng
     pub bang: Option<&'a Bang>,
@@ -430,7 +430,7 @@ pub fn ghep_bang(
     })
 }
 
-/// `validate.dat_don_vi(manifest.get('don_vi'))`: thôn của phiên cho quy đổi tờ
+/// `validate.set_unit(manifest.get('don_vi'))`: thôn của phiên cho quy đổi tờ
 pub fn don_vi_cua(manifest: &V) -> Kq<Option<String>> {
     match manifest.lay("don_vi") {
         Some(v) if v.co() => {

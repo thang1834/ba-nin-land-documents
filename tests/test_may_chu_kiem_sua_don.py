@@ -164,7 +164,7 @@ def test_ghep_pdf_cung_anh_ra_cung_byte(tmp_path):
         anh.append(p)
     for d in ('a', 'b'):
         (tmp_path / d).mkdir()
-        ingest.ghep_pdf(anh, tmp_path / d / 'AB 123456 - GCN.pdf')
+        ingest.merge_pdf(anh, tmp_path / d / 'AB 123456 - GCN.pdf')
     a, b = ((tmp_path / d / 'AB 123456 - GCN.pdf').read_bytes() for d in ('a', 'b'))
     assert a == b and b'/CreationDate' not in a and b'/ID' not in a
 

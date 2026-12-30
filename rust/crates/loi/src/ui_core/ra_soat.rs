@@ -88,7 +88,7 @@ fn trong_khoang(n: Ngay) -> bool {
     (NGAY_MIN..=NGAY_MAX).contains(&n)
 }
 
-/// `review.nam_sinh` với ô kiểu bất kỳ
+/// `review.birth_year` với ô kiểu bất kỳ
 pub fn nam_sinh(v: &V) -> String {
     match v.that() {
         V::So(n) if (1800..=2100).contains(n) => n.to_string(),

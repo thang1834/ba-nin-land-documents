@@ -5,9 +5,14 @@ Anh chuyên nghiệp. Quy ước này bắt đầu ở giai đoạn 1 (mã mới
 kiểm tra tên mới), sau đó đổi tên mã hiện có theo từng đợt nhỏ: **đã tới
 đợt 208 ngày 30/12/2026** (#1045; đợt 198–207 đã gộp vào main;
 đợt 207 là hằng/hàm công khai của `scripts/ocr/tien_xu_ly.py`;
-đợt 208 là hằng/hàm/tham số/biến cục bộ của `scripts/ban_do/khung_to.py`). Phạm vi
-còn lại gồm biến cục bộ/tham số ở một số module (ví dụ `cccd.py`), `scripts/` còn lại,
-`trung_tam/routers/` và `ui/core/` còn lại. Đổi tên chạm parity
+đợt 208 là hằng/hàm/tham số/biến cục bộ của `scripts/ban_do/khung_to.py`;
+đợt gom PR1 ngày 30/12/2026 đổi toàn bộ định danh tiếng Việt còn lại của
+22 module `scripts/ban_do/` (trừ `khung_to.py`), `scripts/kho/` và
+`scripts/ocr/` (trừ `tien_xu_ly.py`) — hằng/hàm/lớp/method/tham số/biến
+cục bộ, caller và test đi kèm; giữ nguyên khóa dict/JSON (kể cả field
+`ManifestEntry` xuất manifest), tên file module, cờ CLI và chuỗi hiển thị).
+Phạm vi còn lại gồm biến cục bộ/tham số ở một số module (ví dụ `cccd.py`),
+`scripts/` còn lại, `trung_tam/routers/` và `ui/core/` còn lại. Đổi tên chạm parity
 Python/Rust, golden `sinh.json`, khóa API/JSON và tên cột CSDL nên vẫn
 làm theo đợt nhỏ, giữ nguyên khóa API/JSON/DB và chuỗi hiển thị.
 

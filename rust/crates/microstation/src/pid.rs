@@ -1,4 +1,4 @@
-//! File PID của phiên (`doc_dgn.file_pid`) và dọn MicroStation mồ côi của lượt đọc trước (`doc_dgn._tat_mo_coi`).
+//! File PID của phiên (`doc_dgn.file_pid`) và dọn MicroStation mồ côi của lượt đọc trước (`doc_dgn._close_orphan_windows`).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,7 +19,7 @@ pub fn ghi(thu_muc: &Path, pid: u32) -> std::io::Result<()> {
     fs::write(file_pid(thu_muc, pid), format!("{pid}\t{}\n", std::process::id()))
 }
 
-/// `_python_song`: tiến trình mở phiên còn sống — Python (bản cũ) hay `banin` (bản này; `doc_dgn._python_song` nhận cả hai).
+/// `_python_song`: tiến trình mở phiên còn sống — Python (bản cũ) hay `banin` (bản này; `doc_dgn._python_alive` nhận cả hai).
 fn mo_phien_song(pid: u32) -> bool {
     ten_cua(pid).is_some_and(|t| {
         let t = t.to_lowercase();

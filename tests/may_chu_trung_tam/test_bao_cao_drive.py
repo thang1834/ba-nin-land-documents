@@ -49,40 +49,40 @@ class GiaDrive:
             out.append({'id': i, 'name': f['name'], 'parents': list(f.get('parents') or ()), 'properties': dict(f.get('properties') or {})})
         return out
 
-    def tao(self, meta, fields=None):
+    def create(self, meta, fields=None):
         self._kiem()
         self.dem += 1
         i = f'id{self.dem}'
         self.tep[i] = {**meta, 'quyen': [{'id': 'p0', 'type': 'user', 'emailAddress': CHU, 'role': 'owner'}]}
         return {'id': i}
 
-    def tai_len(self, nguon, meta, file_id=None, mime=None, fields=None):
+    def upload(self, source, meta, file_id=None, mime=None, fields=None):
         self._kiem()
         self.so_tai_len += 1
         if file_id:
             if file_id not in self.tep:
                 raise KhoLoiHttp(404)
             f = self.tep[file_id]
-            f['du_lieu'] = nguon
+            f['du_lieu'] = source
             f['properties'] = {**f.get('properties', {}), **meta.get('properties', {})}
             return {'id': file_id}
-        r = self.tao(meta)
-        self.tep[r['id']]['du_lieu'] = nguon
+        r = self.create(meta)
+        self.tep[r['id']]['du_lieu'] = source
         return r
 
-    def quyen_liet_ke(self, file_id):
+    def list_permissions(self, file_id):
         self._kiem()
         return [dict(p) for p in self.tep[file_id]['quyen']]
 
-    def quyen_tao(self, file_id, body, gui_thu=False):
+    def create_permission(self, file_id, body, send_email=False):
         q = self.tep[file_id]['quyen']
         q.append({**body, 'id': f'p{len(q)}'})
-        if gui_thu:
+        if send_email:
             self.thu.append((file_id, body['emailAddress']))
         return q[-1]
 
-    def quyen_bo(self, file_id, quyen_id):
-        self.tep[file_id]['quyen'] = [p for p in self.tep[file_id]['quyen'] if p['id'] != quyen_id]
+    def remove_permission(self, file_id, permission_id):
+        self.tep[file_id]['quyen'] = [p for p in self.tep[file_id]['quyen'] if p['id'] != permission_id]
 
     def duong(self, i):
         out = []

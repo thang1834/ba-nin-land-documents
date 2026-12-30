@@ -466,7 +466,7 @@ def luu(id_: int, vao: DonVao, request: Request, ai: NguoiHienTai = DANG_NHAP, p
     if cu is not None:
         return cu
     config, ingest, _, KT, _ = TN.loi()
-    ma = ingest.ma_tu_thu_muc(vao.ma)
+    ma = ingest.code_from_folder(vao.ma)
     if not ma:
         raise LoiApi(422, DU_LIEU_SAI, KT.LOI_MA, truong='ma')
     thon = ' '.join(vao.thon.split())

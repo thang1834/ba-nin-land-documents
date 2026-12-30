@@ -218,7 +218,7 @@ def test_tai_len_song_song_moi_luong_mot_phien_va_dung_khi_lech_sha(tmp_path):
         def __init__(self):
             phien.add(threading.get_ident())
 
-        def tai_len(self, p, meta, **kw):
+        def upload(self, p, meta, **kw):
             return {'id': 'x', 'sha256Checksum': meta['name'] if meta['name'] != f'{7:064x}' or not lech else 'khac'}
 
     lech = False
@@ -416,7 +416,7 @@ def test_dang_nhap_drive_token_kho_het_han_dung_truoc_khi_mo_trinh_duyet(monkeyp
         def refresh(self, _req):
             raise RefreshError('invalid_grant', {})
 
-    monkeypatch.setattr(xac_thuc, 'doc_token', lambda: KhoGia())
+    monkeypatch.setattr(xac_thuc, 'read_token', lambda: KhoGia())
     import google_auth_oauthlib.flow as gf
     monkeypatch.setattr(gf.InstalledAppFlow, 'from_client_secrets_file', lambda *a: pytest.fail('không được mở trình duyệt'))
     with pytest.raises(SystemExit, match='kho_dang_nhap.py --kho.*--tai-khoan-khac'):
@@ -483,8 +483,8 @@ def test_tai_kho_tep_ten_sha_khop_ca_chuoi(monkeypatch, tmp_path):
     tai = []
 
     class Dr:
-        def tai_ve(self, id_, dich, sha256_mong_doi=None):
-            tai.append((id_, Path(dich).name, sha256_mong_doi))
+        def download(self, id_, destination, expected_sha256=None):
+            tai.append((id_, Path(destination).name, expected_sha256))
     monkeypatch.setattr(vh, 'cac_thu_muc', lambda dr, tao=True: (None, None, 'kho'))
     monkeypatch.setattr(vh, 'ban_trong', lambda dr, tm: [{'id': 'a', 'name': sha}, {'id': 'b', 'name': sha[:-2] + 'cd' + chr(10)},
                                                         {'id': 'c', 'name': 'AB' * 32}, {'id': 'd', 'name': sha + '0'}])

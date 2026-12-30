@@ -111,8 +111,8 @@ def bang_ra_soat(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: 
         dl = ra_soat.da_lam_cua_phien(dong, source=(SS.doc_da_lam(phien, po.dia_ban_id)[0], ''))
         da_lam = {'ten': dl['ten'], 'canh_bao': dl['canh_bao'], 'ma': [[m, d] for m, d in sorted(dl['ma'].items())],
                   'to_thua': [list(x) for x in dl['to_thua']]}
-    da = sum(d['_trang_thai'] == review.STATUS_DA for d in dong)
-    loai = sum(d['_trang_thai'] == review.STATUS_LOAI for d in dong)
+    da = sum(d['_trang_thai'] == review.STATUS_DONE for d in dong)
+    loai = sum(d['_trang_thai'] == review.STATUS_REJECTED for d in dong)
     db = phien.get(M.DiaBan, po.dia_ban_id)
     dc_thon = RS.dia_chi_thon(phien, db)
     ten_thon = phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == db.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
@@ -143,7 +143,7 @@ def so_nen(id_: int, bang: str = '', ai: NguoiHienTai = DANG_NHAP, phien: Sessio
 def _hen_so_nen(phien, ai, po, bang, trang_thai):
     """Sau một lần lưu có trạng thái Đã kiểm / Loại bỏ: hẹn ghi sổ theo dõi nền → (đã hẹn?, câu trạng thái ghi sổ của bảng)."""
     _, review = RS.loi()
-    da_hen = trang_thai != review.STATUS_CHUA and SN.hen(phien, ai, po, bang)
+    da_hen = trang_thai != review.STATUS_PENDING and SN.hen(phien, ai, po, bang)
     return da_hen, SN.cau(phien, po, bang)
 
 

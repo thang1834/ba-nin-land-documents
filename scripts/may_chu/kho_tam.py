@@ -40,7 +40,7 @@ CHO = (CHO_CHUYEN, TRUNG, LOI_CHUYEN)      # đã Hoàn tất, chưa vào thư m
 TEN_TRANG_THAI = {DANG_CHUP: 'Đang chụp', CHO_CHUYEN: 'Chờ chuyển', DA_CHUYEN: 'Đã chuyển', TRUNG: 'Trùng mã',
                   LOI_CHUYEN: 'Lỗi chuyển', HUY: 'Đã hủy'}
 LOAI = ('GCN', 'GT')
-CHUA_RO = 'CHUARO'                         # mã tạm khi không đọc được: CHUARO_<YYYYMMDD>_<n> (có chữ số → ingest.ma_tu_thu_muc nhận)
+CHUA_RO = 'CHUARO'                         # mã tạm khi không đọc được: CHUARO_<YYYYMMDD>_<n> (có chữ số → ingest.code_from_folder nhận)
 LOI_MA = 'Mã hồ sơ phải có chữ số, không chứa \\ / : * ? " < > |, tối đa 40 ký tự (ví dụ AA 00305474)'
 
 
@@ -511,7 +511,7 @@ class KhoTam:
             ho_so['ma_goi_y'], ho_so['ma_ung_vien'], ho_so['ma_diem'] = ma, list(ung_vien or []), diem
             ho_so['ly_do_kiem'] = ly_do or ('khong_doc_duoc' if not ma else '')
             if ho_so['ma_nguon'] not in ('tay_dien_thoai', 'tay_giao_dien') and ho_so['trang_thai'] in (DANG_CHUP, CHO_CHUYEN):
-                clean_code = ingest.ma_tu_thu_muc(ma) if ma else ''
+                clean_code = ingest.code_from_folder(ma) if ma else ''
                 ho_so['ma'] = clean_code or None
                 ho_so['can_kiem'] = bool(can_kiem) or not clean_code
                 ho_so['ma_nguon'] = 'rapidocr' if clean_code else None
@@ -536,9 +536,9 @@ class KhoTam:
             ho_so['can_kiem'], ho_so['ly_do_kiem'] = True, 'trung_ngay'
 
     def dat_ma(self, ho_so_id, ma, boi, rev=None, luc=None):
-        """Người sửa mã (boi = 'dien_thoai' | 'giao_dien'): mã qua ingest.ma_tu_thu_muc (ValueError nếu không dùng được làm thư mục);
+        """Người sửa mã (boi = 'dien_thoai' | 'giao_dien'): mã qua ingest.code_from_folder (ValueError nếu không dùng được làm thư mục);
         hồ sơ đã chuyển / hủy → SaiTrangThai. can_kiem về False; hồ sơ trùng / lỗi chuyển quay về chờ chuyển."""
-        clean_code = ingest.ma_tu_thu_muc(ma or '')
+        clean_code = ingest.code_from_folder(ma or '')
         if not clean_code:
             raise ValueError(LOI_MA)
         with self._khoa:

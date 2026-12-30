@@ -56,11 +56,11 @@ PROMPT = (
 )
 
 # Câu hỏi hướng trang (extract.detect_rotation, ảnh nhỏ 600 px): model trả đúng một số
-PROMPT_GOC = ('Ảnh này là một trang giấy tờ. Chữ trên ảnh đang nằm theo hướng nào? Trả lời đúng MỘT số: 0 nếu chữ đọc được '
+CORNER_PROMPT = ('Ảnh này là một trang giấy tờ. Chữ trên ảnh đang nằm theo hướng nào? Trả lời đúng MỘT số: 0 nếu chữ đọc được '
               'bình thường, 90 nếu phải xoay ảnh 90 độ ngược chiều kim đồng hồ để đọc, 270 nếu phải xoay 90 độ theo chiều kim '
               'đồng hồ, 180 nếu ảnh lộn ngược. Chỉ trả lời số.')
 # Lượt đọc lại dòng viết tay trên GCN (config.LLM_DOC_LAI_VIET_TAY): chỉ hai dòng, từng ký tự, không đoán
-PROMPT_VIET_TAY = ('Ảnh là một trang Giấy chứng nhận quyền sử dụng đất. Chỉ chép lại đúng hai dòng sau nếu có trên ảnh, từng ký tự '
+HANDWRITING_PROMPT = ('Ảnh là một trang Giấy chứng nhận quyền sử dụng đất. Chỉ chép lại đúng hai dòng sau nếu có trên ảnh, từng ký tự '
                    'kể cả phần viết tay, không đoán, không thêm gì khác: (1) dòng "<địa danh>, ngày ... tháng ... năm ..." (dòng ngày ký, '
                    'ngày/tháng/năm có thể viết tay); (2) dòng "Số vào sổ cấp GCN: ..." hoặc "Vào sổ cấp giấy chứng nhận ... Số ...". '
                    'Ký tự nào không chắc ghi [không đọc được]. Mỗi dòng một dòng kết quả, không có gì khác.')
@@ -90,7 +90,7 @@ def available_providers(providers=None):
     return [p for p in (providers or config.LLM_PROVIDERS) if api_key(p)]
 
 
-def kiem_ket_noi(providers=None, timeout=3):
+def check_connection(providers=None, timeout=3):
     """Máy này gọi được model OCR không: có khóa và endpoint trả lời GET <base_url>/models (9router liệt kê model) trong timeout giây,
     không gửi ảnh → (True, 'tên (model @ base_url)') hoặc (False, lý do). OCR chỉ chạy ở máy có 9router (28/10/2026): máy khác dùng
     để từ chối ngay thay vì nhận hồ sơ rồi ghi trang "chưa OCR" vào phiên chung. CHỈ là kiểm kết nối: 9router liệt kê model cả khi
@@ -98,7 +98,7 @@ def kiem_ket_noi(providers=None, timeout=3):
     provs = available_providers() if providers is None else providers           # providers: đã lọc (có khóa)
     if not provs:
         return False, 'chưa có khóa ' + ' / '.join(dict.fromkeys([e for p in config.LLM_PROVIDERS for e in p.get('key_env', [])]))
-    ly_do = []
+    reason = []
     for p in provs:
         url = f"{p['base_url'].rstrip('/')}/models"
         try:
@@ -107,12 +107,12 @@ def kiem_ket_noi(providers=None, timeout=3):
             else:
                 r = requests.get(url, headers={'Authorization': f'Bearer {api_key(p)}'}, timeout=timeout)
         except requests.RequestException:
-            ly_do.append(f'không kết nối được {p["base_url"]}')
+            reason.append(f'không kết nối được {p["base_url"]}')
             continue
         if r.status_code == 200:
             return True, f"{p['name']} ({p['model']} @ {p['base_url']})"
-        ly_do.append(f'{p["base_url"]} trả HTTP {r.status_code}' + (' — khóa sai hoặc không có quyền' if r.status_code in (401, 403) else ''))
-    return False, '; '.join(ly_do)
+        reason.append(f'{p["base_url"]} trả HTTP {r.status_code}' + (' — khóa sai hoặc không có quyền' if r.status_code in (401, 403) else ''))
+    return False, '; '.join(reason)
 
 
 def is_quota_error(err):
@@ -126,44 +126,44 @@ def is_timeout_error(err):
 
 
 # Nguyên nhân trang chưa OCR — log Bước 4 gom theo đó (dòng ✗ mỗi hồ sơ, cảnh báo lỗi dồn dập, câu tổng kết; 31/10/2026)
-NGUYEN_NHAN = {'het_han_muc': '9router hết hạn mức', 'tai_khoan_9router': 'tài khoản trong 9router mất đăng nhập',
+CAUSE = {'het_han_muc': '9router hết hạn mức', 'tai_khoan_9router': 'tài khoản trong 9router mất đăng nhập',
                'khoa_sai': 'khóa API sai / không có quyền', 'may_chu': '9router lỗi máy chủ (HTTP 5xx)',
                'het_gio': 'hết giờ chờ / lỗi mạng', 'khac': 'lỗi khác'}
-QUA_TAI = ('may_chu', 'het_gio')                                       # họ lỗi "9router lỗi / quá tải"
-LOI_DUNG_SOM = ('tai_khoan_9router', 'khong_duoc_phep', 'het_han_muc')  # yêu cầu thử (thu_model) gặp các loại này: Bước 4 không chạy
+OVERLOADED = ('may_chu', 'het_gio')                                       # họ lỗi "9router lỗi / quá tải"
+EARLY_STOP_ERROR = ('tai_khoan_9router', 'khong_duoc_phep', 'het_han_muc')  # yêu cầu thử (thu_model) gặp các loại này: Bước 4 không chạy
 
 
-def nguyen_nhan(err):
+def cause(err):
     """Lỗi của một trang chưa OCR (chuỗi "LLM không đọc được: a | b …" ghép các lần thử) → khóa NGUYEN_NHAN. Ưu tiên hạn mức (như
     is_quota_error / thống kê trang_het_han_muc), rồi tài khoản 9router, khóa sai, máy chủ 5xx, hết giờ chờ; không khớp → 'khac'."""
     e = err or ''
     if is_quota_error(e):
         return 'het_han_muc'
-    for khoa, dau in (('tai_khoan_9router', 'tai_khoan_9router'), ('khoa_sai', 'khong_duoc_phep'), ('may_chu', 'loi_may_chu')):
-        if dau in e:
-            return khoa
+    for key, first in (('tai_khoan_9router', 'tai_khoan_9router'), ('khoa_sai', 'khong_duoc_phep'), ('may_chu', 'loi_may_chu')):
+        if first in e:
+            return key
     return 'het_gio' if is_timeout_error(e) else 'khac'
 
 
-def mo_ta_nguyen_nhan(khoa, loi=()):
+def describe_cause(key, error=()):
     """Nhãn gọn của một nguyên nhân cho log, chi tiết lấy từ các chuỗi lỗi loi của trang loại đó: mã HTTP (máy chủ), tài khoản trong
     combo (9router), câu lỗi đầu (khác) — không cắt giữa chữ."""
-    if khoa == 'may_chu':
-        ma = sorted({m for e in loi for m in re.findall(r'loi_may_chu HTTP (\d{3})', e)})
-        return f'9router lỗi máy chủ HTTP {"/".join(ma)}' if ma else NGUYEN_NHAN[khoa]
-    if khoa == 'tai_khoan_9router':
-        tk = next((m.group(1) for e in loi if (m := re.search(r'tài khoản (\S+/\S+) trong 9router', e))), '')
-        return f'tài khoản {tk} trong 9router mất đăng nhập' if tk else NGUYEN_NHAN[khoa]
-    if khoa == 'khac' and loi:
-        dau = re.sub(r'^LLM không đọc được(, dùng Tesseract)?: ', '', loi[0]).split(' | ')[0]
-        return f'lỗi khác: {_gon(dau, 70)}' if dau.strip() else NGUYEN_NHAN[khoa]
-    return NGUYEN_NHAN.get(khoa, khoa)
+    if key == 'may_chu':
+        code = sorted({m for e in error for m in re.findall(r'loi_may_chu HTTP (\d{3})', e)})
+        return f'9router lỗi máy chủ HTTP {"/".join(code)}' if code else CAUSE[key]
+    if key == 'tai_khoan_9router':
+        tk = next((m.group(1) for e in error if (m := re.search(r'tài khoản (\S+/\S+) trong 9router', e))), '')
+        return f'tài khoản {tk} trong 9router mất đăng nhập' if tk else CAUSE[key]
+    if key == 'khac' and error:
+        first = re.sub(r'^LLM không đọc được(, dùng Tesseract)?: ', '', error[0]).split(' | ')[0]
+        return f'lỗi khác: {_compact(first, 70)}' if first.strip() else CAUSE[key]
+    return CAUSE.get(key, key)
 
 
-PROMPT_THU = 'Trả lời đúng một chữ: OK'
+TEST_PROMPT = 'Trả lời đúng một chữ: OK'
 
 
-def thu_model(providers=None, timeout=30):
+def test_model(providers=None, timeout=30):
     """Một yêu cầu thử RẤT NHỎ tới model OCR (chỉ chữ PROMPT_THU, không ảnh / dữ liệu cá nhân, max_tokens nhỏ, không ngủ thử lại) —
     Bước 4 gọi trước khi tiếp nhận / OCR hồ sơ nào: kiem_ket_noi chỉ GET /models nên 9router trả lời "đạt" cả khi tài khoản phía sau
     combo mất đăng nhập (31/10/2026: mọi trang HTTP 503 suốt phiên). Thử lần lượt các nhà cung cấp có khóa. Mỗi yêu cầu đã gửi — đạt
@@ -173,28 +173,28 @@ def thu_model(providers=None, timeout=30):
     provs = available_providers() if providers is None else providers
     if not provs:
         return False, 'khong_khoa', 'chưa có khóa API'
-    dau = None
+    first = None
     for p in provs:
         t0 = _dong_ho()
         try:
             if p.get('kind') == 'gemini':
                 r = requests.post(f"{p['base_url'].rstrip('/')}/models/{p['model']}:generateContent", params={'key': api_key(p)},
-                                  json={'contents': [{'parts': [{'text': PROMPT_THU}]}], 'generationConfig': {'maxOutputTokens': 16}},
+                                  json={'contents': [{'parts': [{'text': TEST_PROMPT}]}], 'generationConfig': {'maxOutputTokens': 16}},
                                   timeout=timeout)
             else:
                 r = requests.post(f"{p['base_url'].rstrip('/')}/chat/completions", headers={'Authorization': f'Bearer {api_key(p)}'},
                                   json={'model': p['model'], 'max_tokens': 16, 'stream': False,
-                                        'messages': [{'role': 'user', 'content': PROMPT_THU}]}, timeout=timeout)
+                                        'messages': [{'role': 'user', 'content': TEST_PROMPT}]}, timeout=timeout)
             _classify_http(p['name'], r)
-            ghi_goi(p, _dong_ho() - t0, _than_dem(r.text), anh=0)
+            record_call(p, _dong_ho() - t0, _counter_body(r.text), image=0)
             return True, '', p['name']
         except ProviderError as e:
-            ghi_goi(p, _dong_ho() - t0, loi=_ket_cuc(e), anh=0)
-            dau = dau or (e.kind, str(e))
+            record_call(p, _dong_ho() - t0, error=_outcome(e), image=0)
+            first = first or (e.kind, str(e))
         except requests.RequestException as e:
-            ghi_goi(p, _dong_ho() - t0, loi=_ket_cuc(e), anh=0)
-            dau = dau or ('mang', f'{p["name"]}: mạng {type(e).__name__}')
-    return (False, *dau)
+            record_call(p, _dong_ho() - t0, error=_outcome(e), image=0)
+            first = first or ('mang', f'{p["name"]}: mạng {type(e).__name__}')
+    return (False, *first)
 
 
 def _image_payload(image_path, rotation=0, max_side=None):
@@ -216,14 +216,14 @@ def _image_payload(image_path, rotation=0, max_side=None):
 # Thân lỗi cho thấy TÀI KHOẢN phía sau combo 9router mất đăng nhập (31/10/2026: 9router trả HTTP 503, body
 # {"error": {"message": "[codex/gpt-5.6-sol] [401]: {... \"message\": \"Encountered invalidated oauth token for user, …\"}"}}) —
 # không phải quá tải: thử lại vô ích, phải đăng nhập lại tài khoản đó trong dashboard 9router
-RE_LOI_XAC_THUC = re.compile(r'\[40[13]\]|invalidated oauth token|unauthori[sz]ed|invalid_api_key|token (?:has )?expired|expired token'
+AUTH_ERROR_RE = re.compile(r'\[40[13]\]|invalidated oauth token|unauthori[sz]ed|invalid_api_key|token (?:has )?expired|expired token'
                              r'|no active credentials',          # tài khoản bị gỡ khỏi 9router: "No active credentials for provider: codex"
                              re.IGNORECASE)
-RE_MODEL_9ROUTER = re.compile(r'^\s*\[([^\]\s]+/[^\]\s]+)\]')         # "[codex/gpt-5.6-sol] …" — tài khoản/model trong combo
-RE_THONG_DIEP = re.compile(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)"')
+MODEL_9ROUTER_RE = re.compile(r'^\s*\[([^\]\s]+/[^\]\s]+)\]')         # "[codex/gpt-5.6-sol] …" — tài khoản/model trong combo
+MESSAGE_RE = re.compile(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)"')
 
 
-def _gon(s, n=160):
+def _compact(s, n=160):
     """Gộp khoảng trắng, cắt ở ranh giới từ (không cắt giữa chữ) — câu lỗi vào log."""
     s = ' '.join(str(s or '').split())
     if len(s) <= n:
@@ -231,7 +231,7 @@ def _gon(s, n=160):
     return s[:n].rsplit(' ', 1)[0].rstrip(' ,;:.') + '…'
 
 
-def thong_diep_loi(body):
+def error_message(body):
     """Thông điệp lỗi trong thân phản hồi → (thông điệp gọn, tài khoản/model "[a/b]" nếu có). JSON {"error": {"message": …}} (dạng
     OpenAI / 9router) hay {"error": "…"}; thông điệp bọc JSON của nhà cung cấp phía sau thì lấy "message" trong cùng. Không phải JSON
     → chính thân (gọn)."""
@@ -242,14 +242,14 @@ def thong_diep_loi(body):
         msg = (e.get('message') or e.get('detail') or json.dumps(e, ensure_ascii=False)) if isinstance(e, dict) else str(e)
     except (ValueError, TypeError, AttributeError):
         pass
-    m = RE_MODEL_9ROUTER.match(msg)
-    trong = RE_THONG_DIEP.findall(msg)
-    if trong:
+    m = MODEL_9ROUTER_RE.match(msg)
+    empty = MESSAGE_RE.findall(msg)
+    if empty:
         try:
-            msg = json.loads(f'"{trong[-1]}"')        # bỏ thoát \" \n của chuỗi JSON
+            msg = json.loads(f'"{empty[-1]}"')        # bỏ thoát \" \n của chuỗi JSON
         except ValueError:
-            msg = trong[-1]
-    return _gon(msg), (m.group(1) if m else '')
+            msg = empty[-1]
+    return _compact(msg), (m.group(1) if m else '')
 
 
 def _classify_http(name, resp):
@@ -259,10 +259,10 @@ def _classify_http(name, resp):
         raise ProviderError(name, 'khong_duoc_phep', f'HTTP {code}: khóa API sai hoặc không có quyền')
     if code == 200:
         return
-    msg, tk = thong_diep_loi(body)
-    if RE_LOI_XAC_THUC.search(body):                 # trước hạn mức: không ngủ thử lại (transcribe chỉ thử lại het_han_muc / loi_may_chu)
+    msg, tk = error_message(body)
+    if AUTH_ERROR_RE.search(body):                 # trước hạn mức: không ngủ thử lại (transcribe chỉ thử lại het_han_muc / loi_may_chu)
         raise ProviderError(name, 'tai_khoan_9router', f'HTTP {code}: tài khoản {tk or "phía sau combo"} trong 9router mất đăng nhập'
-                                                      f' ({_gon(msg, 90)}) — mở dashboard 9router đăng nhập lại tài khoản đó')
+                                                      f' ({_compact(msg, 90)}) — mở dashboard 9router đăng nhập lại tài khoản đó')
     low = body.lower()
     if code == 429 or 'RESOURCE_EXHAUSTED' in body or 'insufficient_quota' in body or 'rate limit' in low \
             or 'reached the limit' in low or 'quota' in low:
@@ -275,21 +275,21 @@ def _classify_http(name, resp):
 # ------------------------------------------------------------------------------------------- số đếm lời gọi model (28/11/2026)
 # Chỉ ĐO: mỗi yêu cầu HTTP gửi tới model (kể cả lần thử lại, lần lỗi) là một lời gọi. Token lấy từ khối usage của câu trả lời; câu trả
 # lời không có usage → 'khong_ro' (không đoán). Không ghi câu lệnh, ảnh hay chữ trả lời (dữ liệu cá nhân); không quy ra tiền.
-KHOA_TOKEN = ('token_vao', 'token_ra', 'token_tong', 'token_nho_dem')
+TOKEN_KEY = ('token_vao', 'token_ra', 'token_tong', 'token_nho_dem')
 _log = logging.getLogger('llm_ocr')
-_so_mo, _khoa_so = [], threading.Lock()          # các sổ đang mở (dem_goi) của tiến trình này
+_open_number, _register_key = [], threading.Lock()          # các sổ đang mở (dem_goi) của tiến trình này
 
 
-def _so(d, *khoa):
+def _count(d, *key):
     """Số nguyên không âm đầu tiên có trong d theo các tên khóa (tên trường tùy nhà cung cấp); thiếu / kiểu lạ → 0."""
-    for k in khoa:
+    for k in key:
         v = d.get(k)
         if isinstance(v, int) and not isinstance(v, bool) and v >= 0:
             return v
     return 0
 
 
-def doc_usage(data):
+def read_usage(data):
     """Khối đếm token của một câu trả lời (dict) → {'token_vao', 'token_ra', 'token_tong', 'token_nho_dem'}; không có / toàn số 0 /
     kiểu lạ → None ("không rõ"). Tên trường: OpenAI usage.prompt_tokens / completion_tokens / total_tokens + prompt_tokens_details.
     cached_tokens; kiểu Anthropic input_tokens / output_tokens / cache_read_input_tokens; Gemini usageMetadata.promptTokenCount /
@@ -298,25 +298,25 @@ def doc_usage(data):
     u = (data.get('usage') or data.get('usageMetadata')) if isinstance(data, dict) else None
     if not isinstance(u, dict):
         return None
-    vao = _so(u, 'prompt_tokens', 'input_tokens', 'promptTokenCount')
-    ra = _so(u, 'completion_tokens', 'output_tokens', 'candidatesTokenCount')
-    tong = _so(u, 'total_tokens', 'totalTokenCount') or vao + ra
-    if not tong:
+    entry = _count(u, 'prompt_tokens', 'input_tokens', 'promptTokenCount')
+    output = _count(u, 'completion_tokens', 'output_tokens', 'candidatesTokenCount')
+    total = _count(u, 'total_tokens', 'totalTokenCount') or entry + output
+    if not total:
         return None
     ct = next((x for x in (u.get('prompt_tokens_details'), u.get('input_tokens_details')) if isinstance(x, dict)), {})
-    return {'token_vao': vao, 'token_ra': ra, 'token_tong': tong,
-            'token_nho_dem': _so(ct, 'cached_tokens') or _so(u, 'cache_read_input_tokens', 'cachedContentTokenCount', 'cached_tokens')}
+    return {'token_vao': entry, 'token_ra': output, 'token_tong': total,
+            'token_nho_dem': _count(ct, 'cached_tokens') or _count(u, 'cache_read_input_tokens', 'cachedContentTokenCount', 'cached_tokens')}
 
 
-def _than_dem(raw):
+def _counter_body(raw):
     """Thân một câu trả lời (JSON thường, hoặc stream SSE — khối usage thường ở mẩu cuối) → dict chỉ gồm khối usage và tên mô hình nếu
     có, cho ghi_goi; không đọc được → {} (có câu trả lời, không rõ số token). Không bao giờ ném lỗi: thân lạ (không phải JSON — ValueError;
     lồng quá sâu — RecursionError; không phải chuỗi…) cũng chỉ là "không rõ", việc đếm không được làm hỏng lời gọi đã có câu trả lời."""
     out = {}
     try:
-        for doan in [x.strip()[5:] for x in raw.splitlines() if x.strip().startswith('data:')] or [raw]:
+        for segment in [x.strip()[5:] for x in raw.splitlines() if x.strip().startswith('data:')] or [raw]:
             try:
-                d = json.loads(doan)
+                d = json.loads(segment)
             except Exception:  # noqa: BLE001 — xem docstring
                 continue
             if isinstance(d, dict):
@@ -326,38 +326,38 @@ def _than_dem(raw):
     return out
 
 
-def cong_dem(a, b):
+def add_counters(a, b):
     """a += b cho số đếm lời gọi (sổ của dem_goi; 'llm' trong JSON hồ sơ / tong_ket.json): số cộng số, 'theo_model' cộng theo từng mô
     hình; b không phải dict thì bỏ qua. Phần hỏng kiểu (tong_ket.json cũ sửa tay: 'theo_model' là số, 'goi' là chữ…) bỏ qua như bản
     Rust (buoc_4_chung::cong_dem) — số đếm không được làm hỏng một lượt OCR. → a."""
-    def so(x):
+    def number(x):
         return isinstance(x, (int, float)) and not isinstance(x, bool)
     for k, v in (b.items() if isinstance(b, dict) else ()):
         if isinstance(v, dict):
             if isinstance(a.setdefault(k, {}), dict):
-                cong_dem(a[k], v)
-        elif so(v) and so(a.get(k, 0)):
+                add_counters(a[k], v)
+        elif number(v) and number(a.get(k, 0)):
             a[k] = round(a.get(k, 0) + v, 1)
     return a
 
 
 @contextmanager
-def dem_goi():
+def call_counter():
     """with dem_goi() as so: mọi lời gọi model trong khối, ở mọi luồng của tiến trình này (các trang của một hồ sơ gửi song song), cộng
     vào dict `so` — {} khi không có lời gọi nào; có thì {'goi' số lời gọi, 'loi' lời gọi không có câu trả lời dùng được, 'khong_ro' câu
     trả lời không có usage, 'anh' số ảnh đã gửi, token_vao / token_ra / token_tong / token_nho_dem, 'giay' tổng thời gian chờ,
     'theo_model': {mô hình: cùng các khóa}}. Sổ lồng nhau cùng nhận."""
-    so = {}
-    with _khoa_so:
-        _so_mo.append(so)
+    number = {}
+    with _register_key:
+        _open_number.append(number)
     try:
-        yield so
+        yield number
     finally:
-        with _khoa_so:
-            _so_mo[:] = [x for x in _so_mo if x is not so]
+        with _register_key:
+            _open_number[:] = [x for x in _open_number if x is not number]
 
 
-def _ket_cuc(e):
+def _outcome(e):
     """Kết cục của một lời gọi hỏng cho dòng INFO của ghi_goi: 'HTTP <mã> <loại lỗi>' (nhà cung cấp trả lời không đạt), '<loại lỗi>'
     (phản hồi lạ) hoặc 'mạng <tên lớp lỗi>' — không thân trả lời, không khóa."""
     if not isinstance(e, ProviderError):
@@ -366,28 +366,28 @@ def _ket_cuc(e):
     return (f'HTTP {m[1]} ' if m else '') + e.kind
 
 
-def ghi_goi(prov, giay, data=None, loi='', anh=1):
+def record_call(prov, seconds, data=None, error='', image=1):
     """Ghi MỘT lời gọi model vừa xong: cộng vào các sổ đang mở (dem_goi) và một dòng INFO — chỉ tên nhà cung cấp, mô hình, số đếm.
     data: câu trả lời đã đọc (dict; None khi không có câu trả lời); loi: kết cục của lời gọi hỏng ('' = đạt; _ket_cuc) — lời gọi hỏng
     đếm riêng ở 'loi', dòng INFO ghi "hỏng — <kết cục>, token không rõ". Mô hình lấy tên câu trả lời ghi (9router: mô hình thật phía
     sau combo), không có thì tên trong cấu hình. Không ném lỗi: số đếm chỉ để đo, không được làm mất câu trả lời."""
     try:
-        u = doc_usage(data)
+        u = read_usage(data)
         model = (data.get('model') or data.get('modelVersion')) if isinstance(data, dict) else None
         model = model[:80] if isinstance(model, str) and model else str(prov.get('model'))
-        dong = {'goi': 1, 'loi': int(bool(loi)), 'khong_ro': int(data is not None and u is None), 'anh': anh,
-                **(u or dict.fromkeys(KHOA_TOKEN, 0)), 'giay': round(giay, 1)}
-        with _khoa_so:
-            for so in _so_mo:
-                cong_dem(so, {**dong, 'theo_model': {model: dong}})
+        row = {'goi': 1, 'loi': int(bool(error)), 'khong_ro': int(data is not None and u is None), 'anh': image,
+                **(u or dict.fromkeys(TOKEN_KEY, 0)), 'giay': round(seconds, 1)}
+        with _register_key:
+            for number in _open_number:
+                add_counters(number, {**row, 'theo_model': {model: row}})
         token = (f"token vào {u['token_vao']} (nhớ đệm {u['token_nho_dem']}), ra {u['token_ra']}, tổng {u['token_tong']}" if u
-                 else 'token không rõ' + ('' if loi else ' (câu trả lời không có usage)'))
-        _log.info('%s %s: %d ảnh, %.1f s, %s%s', prov.get('name'), model, anh, giay, f'hỏng — {loi}, ' if loi else '', token)
+                 else 'token không rõ' + ('' if error else ' (câu trả lời không có usage)'))
+        _log.info('%s %s: %d ảnh, %.1f s, %s%s', prov.get('name'), model, image, seconds, f'hỏng — {error}, ' if error else '', token)
     except Exception as e:  # noqa: BLE001
         _log.warning('không ghi được số đếm lời gọi model: %s', type(e).__name__)
 
 
-def _nho_dem():
+def _remember_counter():
     """config.LLM_NHO_DEM_PROMPT (PC-8 bước hai, tắt sẵn): câu lệnh cố định thành tin system đặt đầu yêu cầu, tin người dùng chỉ còn
     ảnh — phần đầu giống nhau ở mọi lời gọi cùng câu lệnh nên nhớ đệm được (9router → Claude: cache_control 1 giờ ở khối system cuối;
     OpenAI: tự nhớ đệm phần đầu ≥ 1.024 token). Tắt: câu lệnh và ảnh chung một tin người dùng như cũ."""
@@ -396,11 +396,11 @@ def _nho_dem():
 
 def _call_gemini(prov, b64, key, prompt=None):
     url = f"{prov['base_url'].rstrip('/')}/models/{prov['model']}:generateContent"
-    anh = {'inline_data': {'mime_type': 'image/jpeg', 'data': b64}}
-    if _nho_dem():
-        body = {'systemInstruction': {'parts': [{'text': prompt or PROMPT}]}, 'contents': [{'parts': [anh]}]}
+    image = {'inline_data': {'mime_type': 'image/jpeg', 'data': b64}}
+    if _remember_counter():
+        body = {'systemInstruction': {'parts': [{'text': prompt or PROMPT}]}, 'contents': [{'parts': [image]}]}
     else:
-        body = {'contents': [{'parts': [{'text': prompt or PROMPT}, anh]}]}
+        body = {'contents': [{'parts': [{'text': prompt or PROMPT}, image]}]}
     body['generationConfig'] = {'temperature': 0, 'maxOutputTokens': 4096}
     resp = requests.post(url, params={'key': key}, json=body, timeout=_timeout())
     _classify_http(prov['name'], resp)
@@ -437,17 +437,17 @@ def _parse_sse(text):
 
 def _call_openai(prov, b64, key, prompt=None):
     url = f"{prov['base_url'].rstrip('/')}/chat/completions"
-    anh = {'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}', 'detail': 'high'}}
-    if _nho_dem():
-        tin = [{'role': 'system', 'content': prompt or PROMPT}, {'role': 'user', 'content': [anh]}]
+    image = {'type': 'image_url', 'image_url': {'url': f'data:image/jpeg;base64,{b64}', 'detail': 'high'}}
+    if _remember_counter():
+        tin = [{'role': 'system', 'content': prompt or PROMPT}, {'role': 'user', 'content': [image]}]
     else:
-        tin = [{'role': 'user', 'content': [{'type': 'text', 'text': prompt or PROMPT}, anh]}]
+        tin = [{'role': 'user', 'content': [{'type': 'text', 'text': prompt or PROMPT}, image]}]
     body = {'model': prov['model'], 'temperature': 0, 'max_tokens': 4096, 'stream': False, 'messages': tin}
     resp = requests.post(url, headers={'Authorization': f'Bearer {key}'}, json=body, timeout=_timeout())
     _classify_http(prov['name'], resp)
     raw = resp.text
     if raw.lstrip().startswith('data:') or 'text/event-stream' in resp.headers.get('content-type', ''):
-        return _parse_sse(raw).strip(), _than_dem(raw)
+        return _parse_sse(raw).strip(), _counter_body(raw)
     try:
         data = resp.json()
         return (data['choices'][0]['message']['content'] or '').strip(), data
@@ -458,7 +458,7 @@ def _call_openai(prov, b64, key, prompt=None):
 CALLERS = {'gemini': _call_gemini, 'openai': _call_openai}
 
 
-def _gui_anh(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None):
+def _send_image(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None):
     """Phần gửi của transcribe (chỉ gọi qua transcribe — cổng loại ảnh LLM_DUOC_GUI ở cuối file).
     → (text, 'tên:model') hoặc (None, lý do). Thử lần lượt các nhà cung cấp có khóa.
     429/5xx: ngủ RETRY_WAIT rồi thử lại (tài khoản 9router mất đăng nhập — 'tai_khoan_9router' — thì không); hết giờ/lỗi mạng: thử lại đúng MỘT lần ngay với ảnh nhỏ hơn (config.LLM_RETRY_MAX_SIDE)
@@ -484,13 +484,13 @@ def _gui_anh(image_path, providers=None, log=None, rotation=0, prompt=None, max_
             t0 = _dong_ho()
             try:
                 text, data = CALLERS[prov['kind']](prov, cur, api_key(prov), prompt)
-                ghi_goi(prov, _dong_ho() - t0, data, '' if text else 'phan_hoi_rong')
+                record_call(prov, _dong_ho() - t0, data, '' if text else 'phan_hoi_rong')
                 if not text:
                     raise ProviderError(name, 'phan_hoi_rong')
                 return text, f"{name}:{prov['model']}"
             except ProviderError as e:
                 if e.kind != 'phan_hoi_rong':          # phản hồi rỗng đã ghi ở trên (kèm số token nếu có)
-                    ghi_goi(prov, _dong_ho() - t0, loi=_ket_cuc(e))
+                    record_call(prov, _dong_ho() - t0, error=_outcome(e))
                 reasons.append(str(e))
                 if e.kind in ('het_han_muc', 'loi_may_chu') and attempt < len(RETRY_WAIT):
                     time.sleep(RETRY_WAIT[attempt])
@@ -498,7 +498,7 @@ def _gui_anh(image_path, providers=None, log=None, rotation=0, prompt=None, max_
                     continue
                 break                      # chuyển nhà cung cấp kế tiếp
             except requests.RequestException as e:
-                ghi_goi(prov, _dong_ho() - t0, loi=_ket_cuc(e))
+                record_call(prov, _dong_ho() - t0, error=_outcome(e))
                 reasons.append(f'{name}: mạng {type(e).__name__}' + (' (đã thử lại với ảnh nhỏ)' if net_retry else ''))
                 if not net_retry:
                     net_retry = True
@@ -514,36 +514,36 @@ def _gui_anh(image_path, providers=None, log=None, rotation=0, prompt=None, max_
 
 try:                                              # BANIN_LLM_RUST=1: gửi / đọc trả lời bằng Rust (scripts/llm_rust.py); tắt (mặc định) thì nguyên hàm
     import llm_rust as _llm_rust
-    _gui_anh, thu_model, kiem_ket_noi = _llm_rust.chon(_gui_anh, thu_model, kiem_ket_noi)
+    _send_image, test_model, check_connection = _llm_rust.chon(_send_image, test_model, check_connection)
 except ImportError:
     pass
 
 
-def ly_do_chan(loai_anh):
+def block_reason(image_type):
     """Cổng loại ảnh (BM-10): '' khi loai_anh có trong config.LLM_DUOC_GUI, không thì câu lý do (không ghi loại / loại không được phép)."""
-    duoc = tuple(getattr(config, 'LLM_DUOC_GUI', ()))
-    if not loai_anh:
+    ok = tuple(getattr(config, 'LLM_DUOC_GUI', ()))
+    if not image_type:
         return 'chặn gửi model: lời gọi không ghi loại ảnh (loai_anh=)'
-    if loai_anh not in duoc:
-        return f"chặn gửi model: loại ảnh '{loai_anh}' không có trong config.LLM_DUOC_GUI"
+    if image_type not in ok:
+        return f"chặn gửi model: loại ảnh '{image_type}' không có trong config.LLM_DUOC_GUI"
     return ''
 
 
-def ghi_chan(ly_do, log=None):
+def record_block(reason, log=None):
     """Ghi một lần chặn của cổng loại ảnh: cảnh báo logger 'llm_ocr' (chỉ lý do — loại ảnh, không tên tệp / chữ), và vào log nếu có."""
-    _log.warning(ly_do)
+    _log.warning(reason)
     if log is not None:
-        log.append([ly_do])
+        log.append([reason])
 
 
-def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None, *, loai_anh=None):
+def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None, *, image_type=None):
     """→ (text, 'tên:model') hoặc (None, lý do). Như _gui_anh (bản Python hay cầu Rust), nhưng chỉ gửi khi loai_anh — loại ảnh, khóa của
     config.LLM_LOAI_ANH ('gcn', 'gt', 'don', 'phieu_ke_thua') — có trong config.LLM_DUOC_GUI. Không ghi loai_anh hay loại không được phép:
     không gửi gì, ghi một cảnh báo (logger 'llm_ocr': chỉ loại ảnh và lý do, không tên tệp / chữ) rồi trả (None, lý do) như khi model
     không đọc được. Bước 4 kiểm trước ở extract.read_pdf: file loại bị chặn không gọi tới đây, trang ghi trạng thái 'chan' (không tính là
     chưa OCR, OCR mới không gửi lại). Mọi nơi gọi trong mã nguồn ghi loai_anh= (test_llm_duoc_gui)."""
-    ly_do = ly_do_chan(loai_anh)
-    if ly_do:
-        ghi_chan(ly_do, log)
-        return None, ly_do
-    return _gui_anh(image_path, providers, log, rotation, prompt, max_side, model)
+    reason = block_reason(image_type)
+    if reason:
+        record_block(reason, log)
+        return None, reason
+    return _send_image(image_path, providers, log, rotation, prompt, max_side, model)

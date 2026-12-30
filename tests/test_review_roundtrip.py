@@ -29,23 +29,23 @@ def test_review_roundtrip(tmp_path):
     ws = wb[review.SHEET]
     hdr = [c.value for c in ws[1]]
     col = lambda prefix: hdr.index(next(h for h in hdr if h.startswith(prefix))) + 1  # noqa: E731
-    assert ws.cell(2, 1).value == 'HS1#1' and ws.cell(2, 3).value == review.STATUS_CHUA
+    assert ws.cell(2, 1).value == 'HS1#1' and ws.cell(2, 3).value == review.STATUS_PENDING
     assert ws.cell(2, col('I ·')).number_format == '@' and ws.cell(2, col('D ·')).fill.fgColor.rgb == 'FFFFFF00'
     # Người kiểm sửa
     ws.cell(2, col('C ·')).value = 'AB 300100'
     ws.cell(2, col('D ·')).value = datetime(2003, 10, 6)
-    ws.cell(2, 3).value = review.STATUS_DA
+    ws.cell(2, 3).value = review.STATUS_DONE
     ws.cell(2, 4).value = 'Sửa theo ảnh'
-    ws.cell(3, 3).value = review.STATUS_LOAI
+    ws.cell(3, 3).value = review.STATUS_REJECTED
     ws.cell(3, 4).value = 'Thẻ rác'
     ws.cell(4, col('I ·')).value = None                      # xóa giá trị máy đọc sai
-    ws.cell(4, 3).value = review.STATUS_DA
-    ws.append(['', 'HS2', review.STATUS_DA, 'Thêm tay'] + [None] * (len(hdr) - 4))
+    ws.cell(4, 3).value = review.STATUS_DONE
+    ws.append(['', 'HS2', review.STATUS_DONE, 'Thêm tay'] + [None] * (len(hdr) - 4))
     ws.cell(ws.max_row, col('H ·')).value = 'Lê Văn Giả'
     wb.save(p)
 
     reviewed = review.read_review(p)
-    assert [r['_trang_thai'] for r in reviewed] == [review.STATUS_DA, review.STATUS_LOAI, review.STATUS_DA, review.STATUS_DA]
+    assert [r['_trang_thai'] for r in reviewed] == [review.STATUS_DONE, review.STATUS_REJECTED, review.STATUS_DONE, review.STATUS_DONE]
     assert reviewed[0]['D'] == date(2003, 10, 6) and reviewed[0]['I'] == '012345678901'
 
     exporter = load_script('5_export_ocr_report.py')
@@ -65,8 +65,8 @@ def test_review_roundtrip(tmp_path):
     dat, chua = exporter.tach_dat_chuan(out)
     assert [r['_id'] for r in dat] == ['HS1#1'] and [r['_id'] for r in chua] == ['HS2#1', 'HS2#tay']
     # Dòng chưa kiểm được đếm; lý do ghi cả chưa kiểm lẫn thiếu cột
-    reviewed[0]['_trang_thai'] = review.STATUS_CHUA
-    reviewed[2]['_trang_thai'] = review.STATUS_CHUA
+    reviewed[0]['_trang_thai'] = review.STATUS_PENDING
+    reviewed[2]['_trang_thai'] = review.STATUS_PENDING
     out2, _, unreviewed2 = exporter.merge_review(rows, reviewed)
     assert unreviewed2 == 2 and out2[0]['_ly_do_chua_dat'] == 'Chưa kiểm' and out2[1]['_ly_do_chua_dat'] == 'Chưa kiểm; Thiếu I'
     assert not out2[0]['_issues'][0].startswith('CHƯA')              # lý do không chen vào ghi chú người kiểm
@@ -86,7 +86,7 @@ def test_row_color(tmp_path):
         _row('HS1#7', 'HS1', **dict(du, _issues=['Cột H đọc mờ (độ tin cậy thấp), đối chiếu ảnh'])),   # đọc mờ → vàng
         _row('HS1#8', 'HS1', **dict(du, _fields_src={'E': {'conf': 50}})),            # đọc lại viết tay khác → vàng
     ]
-    assert [review.muc_canh_bao(r) for r in rows] == ['', 'do', 'do', 'do', 'do', 'vang', 'vang', 'vang']
+    assert [review.warning_level(r) for r in rows] == ['', 'do', 'do', 'do', 'do', 'vang', 'vang', 'vang']
     p = tmp_path / 'ra_soat.xlsx'
     review.write_review(p, rows, [], {'HS1': (1, 1)})
     ws = openpyxl.load_workbook(p)[review.SHEET]
@@ -110,7 +110,7 @@ def test_row_color_xanh():
         (dict(AB='ODT: Nhận thừa kế', D=''), 'xanh'),                                                       # xanh trên vàng
         (dict(AB='ODT: Nhận thừa kế', _rel='Trên GCN, thiếu GT'), 'do'),                                   # đỏ trên xanh
     ]
-    got = [review.muc_canh_bao(_row('HS#1', 'HS', **dict(du, **kw))) for kw, _ in cases]
+    got = [review.warning_level(_row('HS#1', 'HS', **dict(du, **kw))) for kw, _ in cases]
     assert got == [want for _, want in cases]
 
 

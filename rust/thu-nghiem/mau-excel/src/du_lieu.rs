@@ -123,7 +123,7 @@ fn chu_so(s: &str, it: usize, nhieu: usize) -> Option<u32> {
     }
 }
 
-/// validate.ngay: 'dd/mm/yyyy' hay 'yyyy-mm-dd' → (ngày, tháng, năm).
+/// validate.to_date: 'dd/mm/yyyy' hay 'yyyy-mm-dd' → (ngày, tháng, năm).
 fn ngay(s: &str) -> Option<(u32, u32, u32)> {
     let s = s.trim();
     let p: Vec<&str> = s.split('/').map(str::trim).collect();
@@ -137,7 +137,7 @@ fn ngay(s: &str) -> Option<(u32, u32, u32)> {
     ngay_hop_le(d, m, y).then_some((d, m, y))
 }
 
-/// review.nam_sinh.
+/// review.birth_year.
 fn nam_sinh(v: &Value) -> String {
     match v {
         Value::Number(n) => match n.as_f64() {
@@ -157,7 +157,7 @@ fn nam_sinh(v: &Value) -> String {
     }
 }
 
-/// excel_report.chu_ngay.
+/// excel_report.date_text.
 pub fn chu_ngay(v: Option<&Value>) -> String {
     let Some(v) = v else { return String::new() };
     let s = match v {
@@ -228,7 +228,7 @@ pub fn o_nhap(cot: &str, v: Option<&Value>) -> O {
     }
 }
 
-/// Giá trị ghi của một cột nhập (gồm BB / BE tính từ AZ / I — validate.cot_giay_to, và B).
+/// Giá trị ghi của một cột nhập (gồm BB / BE tính từ AZ / I — validate.document_column, và B).
 pub fn o_cua_dong(cot: &str, d: &Dong) -> O {
     match cot {
         "BB" => o_nhap(

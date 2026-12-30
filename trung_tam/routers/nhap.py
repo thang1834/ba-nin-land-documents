@@ -604,7 +604,7 @@ def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = DAY_LEN
     kq = {'them': 0, 'sua': 0, 'huy': 0, 'khong_doi': 0, 'bo_qua': 0, 'giu_may_chu': [], 'trung_ma': [], 'loi': []}
     tep_id = {}
     for v in sorted(vao.don, key=lambda x: x.trang_thai != 'huy'):    # đơn đã xóa trước: mã của nó nhả ra cho đơn lưu lại cùng mã
-        ma = ingest.ma_tu_thu_muc(v.ma)
+        ma = ingest.code_from_folder(v.ma)
         thon = ' '.join(v.thon.split())
         if not ma:
             kq['loi'].append({'ma': v.ma, 'cau': KT.LOI_MA})

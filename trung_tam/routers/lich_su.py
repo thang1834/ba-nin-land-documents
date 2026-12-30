@@ -200,7 +200,7 @@ def _xong(phien, ai, po, doi):
         for loai, bg in cua:
             dong_bo.phat(phien, loai, R.DOI_TUONG, bg.id, po.dia_ban_id, R._du_lieu_su_kien(bg, RS.ra_dong(bg, cung[bg.ma_ho_so])))
         _, review = RS.loi()
-        for tt in {bg.trang_thai for _, bg in cua} - {review.STATUS_CHUA}:
+        for tt in {bg.trang_thai for _, bg in cua} - {review.STATUS_PENDING}:
             R._hen_so_nen(phien, ai, po, bang, tt)
 
 

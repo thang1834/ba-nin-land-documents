@@ -182,7 +182,7 @@ def ghi_ho_so_json(phien, po, thu_muc_dot, chi_ma=None):
     if chi_ma is not None:
         cau = cau.where(M.HoSo.ma.in_(list(chi_ma)))
     for ma, ket_qua in phien.execute(cau):
-        _ghi_json(ingest.thu_muc_ho_so_ket_qua(thu_muc_dot, ma) / f'{ingest.safe_stem(ma)}.json', ket_qua)
+        _ghi_json(ingest.result_dossier_folder(thu_muc_dot, ma) / f'{ingest.safe_stem(ma)}.json', ket_qua)
         _gom_may_doc(may_doc, ma, ket_qua)
     return may_doc
 
@@ -219,10 +219,10 @@ def dong_nhu_buoc_5(phien, po, bang, ban_ghi=None):
         ban_ghi = RS.doc_bang(phien, po.id, bang)
     _, review = RS.loi()
     dong = _dong_du_cot(ban_ghi, may_doc_cua_bang(phien, po, ban_ghi))
-    for d in dong:              # mỗi ô qua đúng đường ghi rồi đọc lại của bảng (như review.da_ra_soat): 100 → 100.0, ngày, ô trống…
+    for d in dong:              # mỗi ô qua đúng đường ghi rồi đọc lại của bảng (như review.already_reviewed): 100 → 100.0, ngày, ô trống…
         for c, _ in review.DATA_COLUMNS:
             if c in d:
-                d[c] = review._norm_read(c, review.sach(review._cell_value(c, d[c])))
+                d[c] = review._norm_read(c, review.clean(review._cell_value(c, d[c])))
     return dong
 
 
@@ -248,7 +248,7 @@ def ghi_tep_bang(tep_bang, dong):
     Path(tep_bang).parent.mkdir(parents=True, exist_ok=True)
     review.write_review(tep_bang, [ra_soat.hang_cho_canh_bao(d) for d in dong], [], {})
     da_sua = {d['_id']: {'_trang_thai': d['_trang_thai'], '_ghi_chu': d['_ghi_chu_kiem']} for d in dong
-              if d['_trang_thai'] != review.STATUS_CHUA or d['_ghi_chu_kiem']}
+              if d['_trang_thai'] != review.STATUS_PENDING or d['_ghi_chu_kiem']}
     if da_sua:
         review.update_review(tep_bang, da_sua)
     return len(dong)
@@ -281,7 +281,7 @@ def pdf_ho_so(phien, po, cac_ma):
 
     def nfc(s):
         return unicodedata.normalize('NFC', str(s))
-    dang_giu = {(nfc(ingest.ten_thu_muc_ho_so(ma)), nfc(ten)): (sha256, co) for ma, ten, sha256, co in phien.execute(
+    dang_giu = {(nfc(ingest.dossier_folder_name(ma)), nfc(ten)): (sha256, co) for ma, ten, sha256, co in phien.execute(
         select(M.HoSo.ma, M.HoSoTep.ten, M.Tep.sha256, M.Tep.co).join(M.HoSoTep, M.HoSoTep.ho_so_id == M.HoSo.id)
         .join(M.Tep, M.Tep.id == M.HoSoTep.tep_id).where(M.HoSo.phien_ocr_id == po.id))}
     co = []
@@ -413,7 +413,7 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None, bao=Non
         _, review = RS.loi()
         can = []
         for p, td in zip(cac_po, cac_td):
-            da_kiem = list(dict.fromkeys(b.ma_ho_so for b in bang_cua[p.id] if b.trang_thai == review.STATUS_DA))
+            da_kiem = list(dict.fromkeys(b.ma_ho_so for b in bang_cua[p.id] if b.trang_thai == review.STATUS_DONE))
             can += [(td['HO_SO'] / duong, sha256, co) for _, duong, sha256, co in pdf_ho_so(phien, p, da_kiem)]
         keo_pdf(kho, Path(goc), can, bao)
     noi = Path(dd['BAO_CAO_OCR_DIR']) if gom else cac_td[0]['BAO_CAO']         # báo cáo gom: Bước 5 ghi vào bao_cao_ocr/ của địa bàn

@@ -469,7 +469,7 @@ fn xa_cu_cua_thon_cu<'py>(ds: &Vat<'py>, to_2_cap: &Vat<'py>, quy_doi: Option<&V
 }
 
 // ---------------------------------------------------------------- địa chỉ
-/// Bảng tra địa chỉ 2 cấp đã đọc từ Excel (`dia_chi.bang_tra()`), dựng một lần rồi dùng nhiều lượt.
+/// Bảng tra địa chỉ 2 cấp đã đọc từ Excel (`dia_chi.lookup_table()`), dựng một lần rồi dùng nhiều lượt.
 #[pyclass(frozen, module = "banin_loi")]
 struct BangDiaChi(lo::dia_chi::BangTra);
 
@@ -495,7 +495,7 @@ impl BangDiaChi {
         Ok(BangDiaChi(b))
     }
 
-    /// `dia_chi.chuan_hoa`
+    /// `dia_chi.normalize`
     fn chuan_hoa<'py>(&self, dia_chi: &Vat<'py>) -> PyResult<Bound<'py, PyDict>> {
         let kq = lo::dia_chi::chuan_hoa(&chu_hoac(dia_chi)?, &self.0);
         let d = PyDict::new(dia_chi.py());
@@ -506,7 +506,7 @@ impl BangDiaChi {
         Ok(d)
     }
 
-    /// `dia_chi.hai_cap`: cfg = cấu hình địa chỉ 2 cấp của địa bàn, thon = danh sách thôn, thon_cu = {khóa thôn cũ: [thôn mới]}
+    /// `dia_chi.two_levels`: cfg = cấu hình địa chỉ 2 cấp của địa bàn, thon = danh sách thôn, thon_cu = {khóa thôn cũ: [thôn mới]}
     fn hai_cap<'py>(&self, dia_chi: &Vat<'py>, cfg: &Vat<'py>, thon: &Vat<'py>, thon_cu: &Vat<'py>) -> PyResult<Bound<'py, PyDict>> {
         let cfg = if cfg.is_truthy()? { Some(cau_hinh(cfg)?) } else { None };
         let kq = lo::dia_chi::hai_cap(&chu_hoac(dia_chi)?, cfg.as_ref(), &cac_chu(thon)?, &nhom(thon_cu)?, &self.0);
@@ -608,7 +608,7 @@ fn classify(row: &Vat<'_>) -> PyResult<String> {
     lo::quy_tac::classify(&gia::dong(row, &KHOA_DU)?).map_err(loi)
 }
 
-/// ma_xa: kết quả của dia_chi.ma_xa cho địa chỉ dòng này.
+/// ma_xa: kết quả của dia_chi.commune_code cho địa chỉ dòng này.
 #[pyfunction]
 #[pyo3(signature = (row, ma_xa, bang, don_vi=None))]
 fn ap_dung_dia_chi_bddc<'py>(row: &Vat<'py>, ma_xa: &str, bang: &Vat<'py>, don_vi: Option<&str>) -> PyResult<Vat<'py>> {

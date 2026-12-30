@@ -12,7 +12,7 @@ use crate::py::{self, cat_chu, dai, gop_trang, la_trang, re};
 use crate::quy_doi::Bang;
 use crate::quy_tac::{CAP_LOAI_DAT, CAP_NGUON_GOC, MA_LOAI_DAT_MAU, ap_dung_dia_chi_bddc, ap_dung_nguon_goc};
 
-/// Địa chỉ 2 cấp của nơi thường trú (`dia_chi.hai_cap`).
+/// Địa chỉ 2 cấp của nơi thường trú (`dia_chi.two_levels`).
 pub struct HaiCap {
     pub x: String,
     pub ok: bool,
@@ -21,9 +21,9 @@ pub struct HaiCap {
 
 /// Phần của địa bàn mà việc dựng dòng hỏi tới.
 pub struct DiaBan<'a> {
-    /// `dia_chi.ma_xa`
+    /// `dia_chi.commune_code`
     pub ma_xa: &'a dyn Fn(&str) -> Kq<String>,
-    /// `dia_chi.hai_cap`
+    /// `dia_chi.two_levels`
     pub hai_cap: &'a dyn Fn(&str) -> Kq<HaiCap>,
     /// `bang_quy_doi_to()`
     pub bang: Option<&'a Bang>,
@@ -1252,7 +1252,7 @@ impl DungDong<'_> {
     }
 }
 
-/// Nhãn lỗi chuẩn (skill OCR Việt Yên, 16/12/2026) — `validate.NHAN_LOI` / `gan_nhan_loi`.
+/// Nhãn lỗi chuẩn (skill OCR Việt Yên, 16/12/2026) — `validate.ERROR_LABEL` / `gan_nhan_loi`.
 const NHAN_LOI: [&str; 6] = [
     "THIEU_GIAY_TO_DONG_CHU",
     "THUA_KE_CAN_XAC_MINH",
@@ -1262,7 +1262,7 @@ const NHAN_LOI: [&str; 6] = [
     "THIEU_GT",
 ];
 
-/// `validate._ap_dung_skill_viet_yen`: T theo TDP (Dục Quang ODT, còn lại ONT); chủ đã mất chưa đăng ký thừa kế →
+/// `validate._apply_viet_yen_skill`: T theo TDP (Dục Quang ODT, còn lại ONT); chủ đã mất chưa đăng ký thừa kế →
 /// I = Chết, R = Thừa kế khi có O, nhãn THUA_KE_CAN_XAC_MINH; đồng chủ thiếu GT → loại cả hồ sơ.
 fn ap_dung_skill_viet_yen(
     rows: &mut [V],

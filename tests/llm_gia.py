@@ -5,7 +5,7 @@ không gọi 9router / dịch vụ thật. Dùng: `from llm_gia import llm_gia, 
   mã đọc phiếu cũng không gửi ảnh giả lên đó.
 - llm_gia: trỏ config.LLM_PROVIDERS vào máy chủ giả (khóa giả qua biến môi trường), bỏ ngủ chờ thử lại; .tra(chu) / .tra_loi(status)
   đặt trả lời cho các lần gọi sau; .lan: các thân yêu cầu đã nhận (dict); .them: khóa thêm vào thân trả lời đạt (khối 'usage' giả,
-  'model' — số đếm token của llm_ocr.ghi_goi)."""
+  'model' — số đếm token của llm_ocr.record_call)."""
 
 import json
 import threading

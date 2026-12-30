@@ -201,7 +201,7 @@ fn tim_da_giac(p: Diem, da_giac: &[Vec<Diem>], khung: &[[f64; 4]], dt: &[f64]) -
     tot
 }
 
-/// `hinh_hoc._khoang_cach_doan(p, a, b)[0]`
+/// `hinh_hoc._distance_segment(p, a, b)[0]`
 fn khoang_cach_doan(p: Diem, a: Diem, b: Diem) -> f64 {
     let ([ax, ay], [bx, by]) = (a, b);
     let (dx, dy) = (bx - ax, by - ay);
@@ -645,7 +645,7 @@ fn chuan_level(ten: &str) -> String {
     crate::xu_ly::so_level(ten).unwrap_or_else(|| ten.trim().to_string())
 }
 
-/// `xu_dong(texts, doan, ma_loai_dat, level_xu_dong)` — chữ + ranh xứ đồng của tờ (bản Python `ghep.xu_dong`).
+/// `xu_dong(texts, doan, ma_loai_dat, level_xu_dong)` — chữ + ranh xứ đồng của tờ (bản Python `ghep.field_lines`).
 pub fn xu_dong(texts: &[Chu], doan: &[Doan], ma_loai_dat: &HashSet<String>, level_xu_dong: &[&str]) -> Kq<Vec<XuDong>> {
     let lv_xd: HashSet<String> = level_xu_dong.iter().map(|l| chuan_level(l)).collect();
     if lv_xd.is_empty() {

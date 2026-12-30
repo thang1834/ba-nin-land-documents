@@ -73,7 +73,7 @@ def _buoc_4_lo(nhan, chen=None):
             moi = {c: '' for c, _ in review.DATA_COLUMNS}
             moi.update({'_id': f'{ma}#1', '_ma_ho_so': ma, 'H': f'CHỦ {ma}', '_file_gcn': p.name, '_phan_loai': 'Thiếu', '_issues': [],
                         '_fields_src': {}})
-            review.noi_review(dot / 'ra_soat.xlsx', [moi], [], {ma: (1, 0)})
+            review.append_review(dot / 'ra_soat.xlsx', [moi], [], {ma: (1, 0)})
             mf.setdefault('files', []).append({'ten_file': p.name, 'duong_dan': f'ho_so/{ma}/{p.name}', 'ma_ho_so': ma})
             tk['ho_so'] = int(tk.get('ho_so') or 0) + 1
             tk['dong_sau_tach'] = int(tk.get('dong_sau_tach') or 0) + 1

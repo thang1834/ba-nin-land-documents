@@ -111,7 +111,7 @@ def _phien_ddk(dia_ban_tam, monkeypatch, capsys):
     _ocr_gia(b4, monkeypatch, {('s.pdf', 1): DON_NHIEU_THUA, ('s.pdf', 2): CCCD_FRONT})
     _chay_ddk(b4, monkeypatch, capsys)
     td = config.thu_muc_dot(PHIEN)
-    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DA} for i in _bang(td['RA_SOAT'])})
+    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DONE} for i in _bang(td['RA_SOAT'])})
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
     return td, MA, PHIEN
 

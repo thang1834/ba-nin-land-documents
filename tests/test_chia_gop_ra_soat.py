@@ -83,7 +83,7 @@ def test_chia_tao_zip_bang_loc_va_ban_goc(phien, tmp_path):
     p = _bang_cua(phien, kq, 'B', tmp_path)
     assert [r['_id'] for r in review.read_review(p)] == ['HS3#1', 'HS3#2']
     wb = openpyxl.load_workbook(p)
-    assert wb[cg.SPLIT_TAB].sheet_state == 'hidden' and review.TAB_HO_SO in wb.sheetnames
+    assert wb[cg.SPLIT_TAB].sheet_state == 'hidden' and review.DOSSIER_TAB in wb.sheetnames
     dau = cg.read_split_header(p)
     assert (dau['id'], dau['nguoi'], dau['phien'], dau['ma']) == ('20261113_090000', 'B', 'dot1', ['HS3'])
     assert cg.read_split_header(phien['RA_SOAT']) is None                    # bảng chính không mang tab _CHIA
@@ -97,7 +97,7 @@ def test_chia_hai_lan_cung_giay_khong_de(phien):
 
 def test_bang_loc_van_sua_duoc_va_giu_tab_chia(phien, tmp_path):
     p = _bang_cua(phien, _chia(phien), 'A', tmp_path)
-    review.update_review(p, {'HS1#1': {'H': 'A sửa', '_trang_thai': review.STATUS_DA}}, new_rows=[{'_ma_ho_so': 'HS2', 'H': 'thêm'}])
+    review.update_review(p, {'HS1#1': {'H': 'A sửa', '_trang_thai': review.STATUS_DONE}}, new_rows=[{'_ma_ho_so': 'HS2', 'H': 'thêm'}])
     assert cg.read_split_header(p)['nguoi'] == 'A'
     assert [r['_id'] for r in review.read_review(p)] == ['HS1#1', 'HS1#2', 'HS2#1', 'HS2#tay1']
 
@@ -126,8 +126,8 @@ def test_chia_thieu_thu_muc_ho_so_van_chia(phien):
 def test_mot_ben_sua_tu_gop_ca_hai_nguoi(phien, tmp_path):
     kq = _chia(phien)
     pa, pb = _bang_cua(phien, kq, 'A', tmp_path), _bang_cua(phien, kq, 'B', tmp_path)
-    review.update_review(pa, {'HS1#1': {'H': 'A đúng', 'AA': 12.5, '_trang_thai': review.STATUS_DA, '_ghi_chu': 'đã xem'}})
-    review.update_review(pb, {'HS3#2': {'J': date(1980, 2, 3), '_trang_thai': review.STATUS_LOAI}})
+    review.update_review(pa, {'HS1#1': {'H': 'A đúng', 'AA': 12.5, '_trang_thai': review.STATUS_DONE, '_ghi_chu': 'đã xem'}})
+    review.update_review(pb, {'HS3#2': {'J': date(1980, 2, 3), '_trang_thai': review.STATUS_REJECTED}})
     chinh = _chinh(phien)
     ss = cg.compare_tables(chinh, [_ban(phien, kq, 'A', pa), _ban(phien, kq, 'B', pb)])
     assert [(o['id'], o['cot'], o['loai'], o['chon']) for o in ss['o']] == [
@@ -212,8 +212,8 @@ def test_so_thang_hai_bang(phien, tmp_path):
     tự gộp theo bảng kia; dòng chỉ thiếu ở bảng kia mặc định GIỮ (không biết bảng kia xóa hay bảng chính mới thêm)."""
     pa = tmp_path / 'a.xlsx'
     shutil.copy2(phien['RA_SOAT'], pa)
-    review.update_review(pa, {'HS1#1': {'H': 'A sửa'}, 'HS3#1': {'_trang_thai': review.STATUS_DA}})
-    review.xoa_dong_review(pa, 'HS1#2')
+    review.update_review(pa, {'HS1#1': {'H': 'A sửa'}, 'HS3#1': {'_trang_thai': review.STATUS_DONE}})
+    review.delete_review_row(pa, 'HS1#2')
     review.update_review(phien['RA_SOAT'], {}, new_rows=[{'_ma_ho_so': 'HS2', 'H': 'máy chính thêm sau'}])
     chinh = _chinh(phien)
     ban = [{'nhan': 'a.xlsx', 'rows': review.read_review(pa, full=True), 'goc': chinh, 'ma': None, 'hai_chieu': True}]
@@ -262,9 +262,9 @@ def test_bo_dong_them(phien, tmp_path):
 def test_dong_bi_xoa_o_bang_tra_ve(phien, tmp_path):
     kq = _chia(phien)
     pa, pb = _bang_cua(phien, kq, 'A', tmp_path), _bang_cua(phien, kq, 'B', tmp_path)
-    review.xoa_dong_review(pa, 'HS1#2')
-    review.xoa_dong_review(pa, 'HS2#1')                              # dòng máy đọc cuối của HS2: bảng chính không cho xóa
-    review.xoa_dong_review(pb, 'HS3#2')
+    review.delete_review_row(pa, 'HS1#2')
+    review.delete_review_row(pa, 'HS2#1')                              # dòng máy đọc cuối của HS2: bảng chính không cho xóa
+    review.delete_review_row(pb, 'HS3#2')
     review.update_review(phien['RA_SOAT'], {'HS3#2': {'H': 'máy chính đã sửa'}})
     chinh = _chinh(phien)
     ss = cg.compare_tables(chinh, [_ban(phien, kq, 'A', pa), _ban(phien, kq, 'B', pb)])

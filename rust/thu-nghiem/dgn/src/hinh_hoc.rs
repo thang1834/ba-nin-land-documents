@@ -1,4 +1,4 @@
-//! Dựng đa giác thửa từ mạng đoạn ranh: bản Rust của hinh_hoc.dung_da_giac (kèm noi_dau_mut, tach_giao_cat), cùng phép làm tròn và thứ tự.
+//! Dựng đa giác thửa từ mạng đoạn ranh: bản Rust của hinh_hoc.build_polygons (kèm noi_dau_mut, tach_giao_cat), cùng phép làm tròn và thứ tự.
 
 use std::collections::{HashMap, HashSet};
 

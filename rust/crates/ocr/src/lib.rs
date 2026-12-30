@@ -1,4 +1,4 @@
-//! RapidOCR bằng Rust (GĐ5 của docs/ke-hoach-rust.md): `toa_do.khung_dong` — phát hiện dòng, xoay dòng, nhận chữ — với đúng mô hình
+//! RapidOCR bằng Rust (GĐ5 của docs/ke-hoach-rust.md): `toa_do.row_frames` — phát hiện dòng, xoay dòng, nhận chữ — với đúng mô hình
 //! và tham số của `scripts/ocr/toa_do.py` (gói rapidocr 3.10), viết lại số học Pillow / OpenCV để mô hình nhận cùng điểm ảnh (thử
 //! nghiệm `rust/thu-nghiem/ocr`: 34 trang thật trùng 998/998 dòng trên CPU).
 //!

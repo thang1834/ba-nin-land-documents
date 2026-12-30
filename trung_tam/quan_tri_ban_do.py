@@ -5,7 +5,7 @@ bản trên máy) — phần không dính FastAPI của routers/quan_tri_ban_do.
 - bộ = bảng bo_ban_do (thay ban_do/bo_ban_do.json): Thêm (mã tự sinh từ tên bằng chính core.ban_do.ma_bo_tu_ten, bộ đầu tiên thành bộ
   chính), Sửa tên / màu / xã cũ, Đặt bộ chính, Bỏ;
 - file .dgn = cây tệp `dau_vao/ban_do/<bộ>/` (đưa lên bằng PUT /ban-do/dgn của routers/tho.py), tờ đã đọc = to_ban_do; trạng thái từng
-  file (Đã đọc / Chưa đọc / Cần đọc lại / Lỗi) và tờ không rõ nguồn tính bằng CHÍNH luật của máy (kho.to_ban_do.xep_dgn) từ nguồn ghi ở
+  file (Đã đọc / Chưa đọc / Cần đọc lại / Lỗi) và tờ không rõ nguồn tính bằng CHÍNH luật của máy (kho.to_ban_do.sort_dgn) từ nguồn ghi ở
   to_ban_do.goc — so sha256 .dgn lúc đọc với tệp đang có trên máy chủ;
 - đọc = việc `doc_ban_do` ở máy thợ (MicroStation — may_tho.xep_doc_ban_do), không phải bộ chạy của máy; đang có việc đọc bản đồ chờ /
   đang chạy ở địa bàn → 423 cho mọi lệnh đổi bộ / đọc (như can_khong_doc của máy).
@@ -92,7 +92,7 @@ def so_dgn(phien, db):
 
 
 def ds_dgn(phien, db_id, b):
-    """(file, tờ không rõ nguồn) của bộ như core.ban_do.danh_sach_dgn — luật trạng thái của máy (kho.to_ban_do.xep_dgn): sha256 của .dgn
+    """(file, tờ không rõ nguồn) của bộ như core.ban_do.danh_sach_dgn — luật trạng thái của máy (kho.to_ban_do.sort_dgn): sha256 của .dgn
     đang có trên máy chủ so với sha_nguon tờ ghi lúc đọc; tờ không ghi sha thì so giờ."""
     BDT.loi()
     from kho import to_ban_do as tb
@@ -107,13 +107,13 @@ def ds_dgn(phien, db_id, b):
     for ten, r in sorted(dgn_cua_bo(phien, db_id, b.ma).items(), key=lambda x: x[0].lower()):
         sua_luc = datetime.fromisoformat(r['sua_luc']).astimezone(GIO_VN).replace(tzinfo=None)
         files.append((ten, r['co'], sua_luc, r['sha256']))
-    return tb.xep_dgn(files, theo_nguon)
+    return tb.sort_dgn(files, theo_nguon)
 
 
 def bang_file(phien, db, ma):
     """Như GET /api/quan-tri-ban-do/bo/file của máy: bảng file .dgn (cột đã định dạng), file cần đọc, tờ không rõ nguồn."""
     BDT.loi()
-    from kho.to_ban_do import CAN_DOC
+    from kho.to_ban_do import READABLE_EXTENSIONS
     b = _bo(_cac_bo(phien, db.id), ma)
     ds, khong_ro = ds_dgn(phien, db.id, b)
     dang = {}                                 # việc đọc đang mở của bộ: file của nó hiện "Đang đọc…" (dgn rỗng = mọi file)
@@ -127,7 +127,7 @@ def bang_file(phien, db, ma):
              'so_to': len(f['to']), 'thua': f['so_thua'] or None,
              'doc_luc': f['doc_luc'].replace('T', ' ')[:16] if f['doc_luc'] else '', 'dung_luong': _kb(f['kich_thuoc']),
              'sua_luc': f['sua_luc'].strftime('%Y-%m-%d %H:%M'), 'loi': '; '.join(f['loi'])} for f in ds]
-    return {'ma': b.ma, 'ten': b.ten, 'file': dong, 'can_doc': [f['ten'] for f in ds if f['trang_thai'] in CAN_DOC],
+    return {'ma': b.ma, 'ten': b.ten, 'file': dong, 'can_doc': [f['ten'] for f in ds if f['trang_thai'] in READABLE_EXTENSIONS],
             'khong_ro': [{'to': str(t['to']), 'nguon': t['nguon'] or '?'} for t in khong_ro], 'thu_muc': ''}
 
 
@@ -252,7 +252,7 @@ def doc(phien, ai, db, ma, kieu, ten=(), so_to=''):
     xếp việc `doc_ban_do` cho máy thợ (luôn đọc đè như --ghi-de --doc-lai của máy). Số tờ chỉ khi chọn đúng một file chưa đọc ra nhiều
     tờ. → (Viec, số tờ đã dùng)."""
     BDT.loi()
-    from kho.to_ban_do import CAN_DOC
+    from kho.to_ban_do import READABLE_EXTENSIONS
 
     from trung_tam import may_tho as MT
     so_to = _so_to(so_to)
@@ -261,7 +261,7 @@ def doc(phien, ai, db, ma, kieu, ten=(), so_to=''):
     b = _bo(_cac_bo(phien, db.id), ma)
     ds, _ = ds_dgn(phien, db.id, b)
     if kieu == 'can_doc':
-        chon, so_to = [f['ten'] for f in ds if f['trang_thai'] in CAN_DOC], ''
+        chon, so_to = [f['ten'] for f in ds if f['trang_thai'] in READABLE_EXTENSIONS], ''
         if not chon:
             raise LoiApi(422, 'khong_co_file', 'Không có file nào cần đọc.')
     elif kieu == 'chon':

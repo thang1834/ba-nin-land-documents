@@ -132,7 +132,7 @@ fn repr_chu(s: &str) -> String {
     out
 }
 
-/// `drive_rest._loi_tu_phan_hoi`.
+/// `drive_rest._error_from_response`.
 pub fn loi_tu_phan_hoi(p: &PhanHoi) -> LoiDrive {
     let ld = ly_do(&p.than).unwrap_or_default();
     let chi_tiet: String = p.chu().chars().take(200).collect();

@@ -1,5 +1,5 @@
 """
-Chọn bản Python hay bản Rust (module `banin_loi`, rust/crates/ocr) cho RapidOCR — `toa_do.khung_dong`, nên mọi chỗ đọc chữ bằng
+Chọn bản Python hay bản Rust (module `banin_loi`, rust/crates/ocr) cho RapidOCR — `toa_do.row_frames`, nên mọi chỗ đọc chữ bằng
 RapidOCR đi theo: đọc mã bìa của trang Tiếp nhận (goi_y_ma.doc_ma / doc_ma_vung), Đổi tên theo mã GCN, khung ô của Bước 4 — docs/
 ke-hoach-rust.md GĐ5.
 
@@ -17,9 +17,9 @@ cắt / thu nhỏ như Pillow (lớn quá 4 lần cạnh đọc, quá nhỏ), Ra
 gọi lệch theo việc, và loại lệch '<việc>:ma' / ':can_kiem' / ':ly_do' / ':khung' / ':loai' / ':tu_khoa' / ':ung_vien' — không ghi mã.
 
 Bản Rust dùng chính mô hình (thư mục models của gói rapidocr) và thư viện onnxruntime của gói Python đang cài (onnxruntime/capi/
-onnxruntime.dll; Linux libonnxruntime.so*), hoặc BANIN_ORT_TEP (đường dẫn tuyệt đối tới thư viện onnxruntime). Máy như toa_do.loai_gpu():
+onnxruntime.dll; Linux libonnxruntime.so*), hoặc BANIN_ORT_TEP (đường dẫn tuyệt đối tới thư viện onnxruntime). Máy như toa_do.gpu_type():
 CUDA (DLL CUDA / cuDNN nạp trước bằng onnxruntime.preload_dlls như bản Python), DirectML, hay CPU với số luồng của lời gọi đầu (như
-toa_do._lay_engine: không nói thì toa_do.luong_toi_da(); --toa-do k tiến trình mỗi tiến trình luong_toi_da() // k). Một máy đọc mỗi tiến
+toa_do._get_engine: không nói thì toa_do.max_threads(); --toa-do k tiến trình mỗi tiến trình luong_toi_da() // k). Một máy đọc mỗi tiến
 trình, giữ suốt tiến trình (đổi số luồng sau đó không dựng lại — bản Python thì dựng lại). Ảnh mở / xoay EXIF / thu về CANH_ANH bằng
 Pillow như bản Python rồi mới đưa điểm ảnh sang Rust.
 """
@@ -63,7 +63,7 @@ def _ort_library():
 
 def _load_reader(m, namespace, threads=None):
     """Nạp máy đọc Rust một lần mỗi tiến trình → True khi dùng được. td: không gian tên của module toa_do; luong: số luồng onnxruntime của
-    lời gọi đầu (như toa_do._lay_engine: None = luong_toi_da(), không quá luong_toi_da()) — --toa-do k tiến trình chia nhau luong_toi_da()."""
+    lời gọi đầu (như toa_do._get_engine: None = luong_toi_da(), không quá luong_toi_da()) — --toa-do k tiến trình chia nhau luong_toi_da()."""
     with _lock:
         if 'result' not in _reader:
             _reader['result'] = None
@@ -72,12 +72,12 @@ def _load_reader(m, namespace, threads=None):
                 ort = _ort_library()
                 if ort is None:
                     raise FileNotFoundError('không thấy thư viện onnxruntime')
-                gpu = namespace['loai_gpu']()
+                gpu = namespace['gpu_type']()
                 if gpu == 'CUDA':
                     import onnxruntime
-                    onnxruntime.preload_dlls()          # CUDA / cuDNN của các gói pip nvidia-* vào tiến trình, như toa_do._lay_engine
+                    onnxruntime.preload_dlls()          # CUDA / cuDNN của các gói pip nvidia-* vào tiến trình, như toa_do._get_engine
                 provider = {'CUDA': 'cuda', 'DirectML': 'dml'}.get(gpu, 'cpu')
-                max_threads = namespace['luong_toi_da']()
+                max_threads = namespace['max_threads']()
                 threads = max(1, min(int(threads or max_threads), max_threads))
                 _reader['result'] = m.ocr_nap(ort, str(Path(rapidocr.__file__).parent / 'models'), provider, threads)
                 _log.info('RapidOCR bản Rust: %s', _reader['result'])
@@ -98,8 +98,8 @@ def so_dong(a, b):
 
 
 def chon_khung_dong(f, m=None, mode=None, namespace=None):
-    """Bọc toa_do.khung_dong(anh, luong=None). Chế độ 0 / không có module: trả nguyên hàm. namespace: không gian tên của module toa_do (mặc
-    định f.__globals__ — tra lúc gọi nên thấy cả chỗ vá). RapidOCR của tiến trình đã bị thay sau khi bọc (`_lay_engine` khác lúc bọc — test
+    """Bọc toa_do.row_frames(anh, luong=None). Chế độ 0 / không có module: trả nguyên hàm. namespace: không gian tên của module toa_do (mặc
+    định f.__globals__ — tra lúc gọi nên thấy cả chỗ vá). RapidOCR của tiến trình đã bị thay sau khi bọc (`_get_engine` khác lúc bọc — test
     dùng RapidOCR giả) → bản Python."""
     mode = mode or MODE
     if mode not in ('1', 'so'):
@@ -110,14 +110,14 @@ def chon_khung_dong(f, m=None, mode=None, namespace=None):
             _log.warning('module banin_loi bản cũ, chưa có OCR: dùng bản Python')
         return f
     namespace = f.__globals__ if namespace is None else namespace
-    original_engine = namespace.get('_lay_engine')
+    original_engine = namespace.get('_get_engine')
 
     def use_rust(luong=None):
-        return namespace.get('_lay_engine') is original_engine and _load_reader(m, namespace, luong)
+        return namespace.get('_get_engine') is original_engine and _load_reader(m, namespace, luong)
 
     def rust(anh):
-        img = namespace['_anh'](anh)
-        max_side = namespace['CANH_ANH']
+        img = namespace['_image'](anh)
+        max_side = namespace['IMAGE_SIDE']
         if max(img.size) > max_side:
             img = img.copy()
             img.thumbnail((max_side, max_side))
@@ -172,11 +172,11 @@ def _wrap_code(name, f, rust, diff_kinds, thread_count, m, mode, namespace):
         if m is not None:
             _log.warning('module banin_loi bản cũ, chưa có đọc mã bìa: dùng bản Python')
         return f
-    original_frame_fn, original_engine = namespace.get('khung_dong'), namespace.get('_lay_engine')
+    original_frame_fn, original_engine = namespace.get('row_frames'), namespace.get('_get_engine')
 
     def use_rust(a, kw):
-        return (kw.get('dong') is None and namespace.get('khung_dong') is original_frame_fn and namespace.get('_lay_engine') is original_engine
-                and namespace['co_rapidocr']() and _load_reader(m, namespace, thread_count(a, kw)))
+        return (kw.get('dong') is None and namespace.get('row_frames') is original_frame_fn and namespace.get('_get_engine') is original_engine
+                and namespace['has_rapidocr']() and _load_reader(m, namespace, thread_count(a, kw)))
 
     @wraps(f)
     def run(*a, **kw):
@@ -215,7 +215,7 @@ def _wrap_code(name, f, rust, diff_kinds, thread_count, m, mode, namespace):
 
 
 def _rgb(namespace, anh):
-    img = namespace['_anh'](anh)
+    img = namespace['_image'](anh)
     return img.tobytes(), img.width, img.height
 
 

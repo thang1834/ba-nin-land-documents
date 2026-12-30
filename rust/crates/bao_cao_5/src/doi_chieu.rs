@@ -1,4 +1,4 @@
-//! `excel_report._ghi_doi_chieu`: sheet DoiChieu, mỗi dòng BIEU 01 một dòng truy vết + file bỏ qua / dòng loại bỏ.
+//! `excel_report._write_compare`: sheet DoiChieu, mỗi dòng BIEU 01 một dòng truy vết + file bỏ qua / dòng loại bỏ.
 
 use loi::gia::{Tu, V};
 use loi::quy_tac::ly_do_xem_lai;

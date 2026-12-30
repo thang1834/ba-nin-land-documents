@@ -220,12 +220,12 @@ def thu_muc_bang(drive, locality_id, locality_name):
         if existing:
             return existing[0]['id']
         g = _find_root(drive)
-        base = parent = g['id'] if g else drive.tao(META_GOC, fields='id')['id']
+        base = parent = g['id'] if g else drive.create(META_GOC, fields='id')['id']
         for name, extra in ((_segment_name(locality_name), None), (BANG, {KHOA_BANG: str(int(locality_id))})):
             children = drive.files_list(f"'{parent}' in parents and mimeType = '{MIME_THU_MUC}' and trashed = false and properties has "
                                 f"{{ key='{THUOC_TINH}' and value='1' }}", fields='id,name,parents,properties', order_by='createdTime')
             children = [item for item in children if folder_segment_hash(item, base) == segment_hash(name)]
-            parent = children[0]['id'] if children else drive.tao(_folder_meta(name, parent, extra), fields='id')['id']
+            parent = children[0]['id'] if children else drive.create(_folder_meta(name, parent, extra), fields='id')['id']
         return parent
 
 

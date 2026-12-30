@@ -50,13 +50,13 @@ def bo(dg):
 
 def so_hinh_hoc(ten, doan):
     t = time.perf_counter()
-    dg, tk = hinh_hoc.dung_da_giac(doan, tach_cat=True)
+    dg, tk = hinh_hoc.build_polygons(doan, tach_cat=True)
     gp = time.perf_counter() - t
     kq, gr = qua_rust('hinh-hoc', doan)
     a, b = bo(dg), bo(kq['da_giac'])
     chung = len(set(a) & set(b))
     tk_lech = [tk['dinh'], tk['canh'], tk['canh_cut']] != kq['thong_ke']
-    dt = lambda ds: sum(abs(hinh_hoc.dien_tich(p)) for p in ds)  # noqa: E731
+    dt = lambda ds: sum(abs(hinh_hoc.area(p)) for p in ds)  # noqa: E731
     ket(ten, a != b or tk_lech, f'{len(a)} / {len(b)} đa giác, giống hệt {chung}, tổng diện tích lệch {abs(dt(a) - dt(b)):.2e} m², '
                                 f'Python {gp:.2f} s, Rust {gr:.4f} s')
     return gp, gr
@@ -64,7 +64,7 @@ def so_hinh_hoc(ten, doan):
 
 def so_nhan(ten, texts):
     t = time.perf_counter()
-    a = nhan.giai_ma_texts(texts)
+    a = nhan.decode_texts(texts)
     gp = time.perf_counter() - t
     b, gr = qua_rust('nhan', texts)
     lech = sum(x['lines'] != y['lines'] for x, y in zip(a, b)) + abs(len(a) - len(b))
@@ -107,10 +107,10 @@ def nhan_gia(r):
         if kieu == 1:
             s = tc
         elif kieu == 2:                                   # TCVN3 → đọc nhầm 1258 → UTF-8 → cp1252
-            b = nhan._byte_cp1252(tc)
+            b = nhan._cp1252_byte(tc)
             if b is not None:
                 u = '﻿' + b.decode('cp1258', errors='replace')
-                s = nhan._chu_cp1252(u.encode('utf-8'))
+                s = nhan._cp1252_char(u.encode('utf-8'))
         elif kieu == 3:
             s = tc.replace('Ø', '∅').replace('Þ', '~')
         elif kieu == 4:
@@ -153,7 +153,7 @@ for n in (8, 25, 60):
 so_nhan('giải mã nhãn giả', nhan_gia(r))
 ds = [[r.uniform(380000, 560000), r.uniform(2300000, 2420000)] for _ in range(20000)]
 t = time.perf_counter()
-lon, lat = toa_do.vn2000_sang_wgs84(*zip(*ds), 107.0)
+lon, lat = toa_do.vn2000_to_wgs84(*zip(*ds), 107.0)
 gp = time.perf_counter() - t
 kq, gr = qua_rust('toa-do', ds)
 xa = max(max(abs(a - p[0]) * 103600, abs(b - p[1]) * 110600) for a, b, p in zip(lon, lat, kq))
@@ -162,7 +162,7 @@ ket('VN-2000 → WGS84', lam_tron > 0, f'{len(ds)} điểm, lệch xa nhất {xa
                                      f'Python {gp:.3f} s, Rust {gr:.3f} s')
 p = TAM / 'gia.dxf'
 dxf_gia(p)
-a = doc_dgn.doc_dxf(p, log=lambda s: None)
+a = doc_dgn.read_dxf(p, log=lambda s: None)
 chay('dxf', 'python', p, TAM / 'gia.json')
 b = json.loads((TAM / 'gia.json').read_text(encoding='utf-8'))
 lech = abs(len(a['doan']) - len(b['doan'])) + abs(len(a['texts']) - len(b['texts']))

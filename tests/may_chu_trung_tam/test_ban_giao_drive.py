@@ -40,10 +40,10 @@ class GiaDrive:
             self.tep[i] = {'parents': ['my_drive'], **meta}
             return {'id': i}
 
-    def tao(self, meta, fields=None):
+    def create(self, meta, fields=None):
         return self._moi(dict(meta))
 
-    def sao_chep(self, file_id, meta, fields=None):
+    def copy(self, file_id, meta, fields=None):
         assert file_id.startswith('kho_'), 'chỉ chép tệp kho trên Drive'
         return self._moi({**meta, 'ban_cua': file_id})
 

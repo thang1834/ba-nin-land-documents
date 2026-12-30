@@ -249,18 +249,18 @@ class DriveCham(GiaDrive):
     def files_list(self, q, **kw):
         return [f for f in super().files_list(q, **kw) if time.monotonic() - self.luc_tao.get(f['id'], 0) > 1]
 
-    def tao(self, meta, fields=None):
-        r = super().tao(meta)
+    def create(self, meta, fields=None):
+        r = super().create(meta)
         self.luc_tao[r['id']] = time.monotonic()
         return r
 
-    def tai_len(self, *a, **kw):
+    def upload(self, *a, **kw):
         time.sleep(0.2)
-        return super().tai_len(*a, **kw)
+        return super().upload(*a, **kw)
 
-    def quyen_tao(self, *a, **kw):
+    def create_permission(self, *a, **kw):
         time.sleep(0.2)
-        return super().quyen_tao(*a, **kw)
+        return super().create_permission(*a, **kw)
 
 
 @pytest.fixture
@@ -304,7 +304,7 @@ def test_ban_nho_sheet_qua_han_thi_tim_lai_tren_drive(phien, engine_thu):
 
 def test_hai_tien_trinh_cung_chia_se_mot_thu(phien, engine_thu):
     dr = DriveCham()
-    id_s = dr.tao({'name': 's', 'mimeType': BCD.MIME_SHEET})['id']
+    id_s = dr.create({'name': 's', 'mimeType': BCD.MIME_SHEET})['id']
     kq = _song_song(*[lambda: BCD.them_nguoi_xem(engine_thu, dr, id_s, 'x@gmail.com', True)] * 3)
     assert sorted(kq) == [False, False, True] and dr.thu == [(id_s, 'x@gmail.com')]
     assert sorted(_song_song(*[lambda: BCD.bo_nguoi_xem(engine_thu, dr, id_s, 'x@gmail.com')] * 2)) == [False, True]

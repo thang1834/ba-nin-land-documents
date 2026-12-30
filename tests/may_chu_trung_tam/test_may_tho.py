@@ -107,19 +107,19 @@ def test_ap_bang_ba_chieu_giu_o_nguoi_khac_vua_sua(phien):
     phien.add(db)
     phien.flush()
     goc_dong = {c: '' for c, _ in review.DATA_COLUMNS}
-    d1 = {**goc_dong, '_id': 'A#1', '_ma_ho_so': 'A', '_trang_thai': review.STATUS_CHUA, '_ghi_chu_kiem': '', 'H': 'NGUYỄN A', 'D': date(2001, 2, 3)}
+    d1 = {**goc_dong, '_id': 'A#1', '_ma_ho_so': 'A', '_trang_thai': review.STATUS_PENDING, '_ghi_chu_kiem': '', 'H': 'NGUYỄN A', 'D': date(2001, 2, 3)}
     RS.nhap_bang(phien, db, 'ocr_x', 'ra_soat.xlsx', [d1])
     po = phien.execute(select(M.PhienOcr)).scalar_one()
     bg = phien.execute(select(M.RaSoatDong)).scalar_one()
     bg.gia_tri = {**bg.gia_tri, 'H': 'NGUYỄN VĂN A'}                    # người rà soát sửa H trong lúc OCR chạy
     phien.flush()
-    sau = {**d1, '_trang_thai': review.STATUS_LOAI, '_ghi_chu_kiem': 'Đã OCR lại', 'H': 'NGUYEN A'}
-    moi = {**goc_dong, '_id': 'A#2', '_ma_ho_so': 'A', '_trang_thai': review.STATUS_CHUA, 'H': 'NGUYỄN A'}
+    sau = {**d1, '_trang_thai': review.STATUS_REJECTED, '_ghi_chu_kiem': 'Đã OCR lại', 'H': 'NGUYEN A'}
+    moi = {**goc_dong, '_id': 'A#2', '_ma_ho_so': 'A', '_trang_thai': review.STATUS_PENDING, 'H': 'NGUYỄN A'}
     kq = MT.ap_bang(phien, po, 'ra_soat.xlsx', [moi, {**moi}], [(d1, sau)])
     assert kq == {'them': 1, 'sua': 1, 'giu_cua_nguoi_khac': 1}
     phien.refresh(bg)
     assert (bg.trang_thai, bg.ghi_chu, bg.gia_tri['H'], bg.gia_tri['D'], bg.phien_ban) == (
-        review.STATUS_LOAI, 'Đã OCR lại', 'NGUYỄN VĂN A', {'ngay': '2001-02-03'}, 2)
+        review.STATUS_REJECTED, 'Đã OCR lại', 'NGUYỄN VĂN A', {'ngay': '2001-02-03'}, 2)
     assert [b.ma_dong for b in RS.doc_bang(phien, po.id, 'ra_soat.xlsx')] == ['A#1', 'A#2']
     assert MT.cat_bang_cu(phien, po) and [b['ten'][:14] for b in RS.cac_bang(phien, [po.id])[po.id]] == ['ra_soat_cu_202']
 
@@ -149,8 +149,8 @@ def _buoc_4_gia(phien_test=None, huy=None):
         moi = {c: '' for c, _ in review.DATA_COLUMNS}
         moi.update({'_id': 'HS2#1', '_ma_ho_so': 'HS2', 'H': 'LÊ VĂN GIẢ', '_file_gcn': 'HS2-GCN.pdf', '_phan_loai': 'Thiếu', '_issues': [],
                     '_fields_src': {}})
-        review.noi_review(dot / 'ra_soat.xlsx', [moi], [], {'HS2': (1, 0)})
-        review.update_review(dot / 'ra_soat.xlsx', {'HS1#2': {'_trang_thai': review.STATUS_LOAI, '_ghi_chu': 'Đã OCR lại lúc 20:00'}})
+        review.append_review(dot / 'ra_soat.xlsx', [moi], [], {'HS2': (1, 0)})
+        review.update_review(dot / 'ra_soat.xlsx', {'HS1#2': {'_trang_thai': review.STATUS_REJECTED, '_ghi_chu': 'Đã OCR lại lúc 20:00'}})
         (dot / 'tong_ket.json').write_text(json.dumps({'ho_so': 2}), encoding='utf-8')
         print('   • [1/1] HS2: 1 trang')
         return 0, f'   • [1/1] HS2 xong ({goc})\n✅ HOÀN THÀNH'
@@ -194,7 +194,7 @@ def test_may_tho_lam_viec_ocr_dua_ket_qua_len_may_chu(phien, may_khach, vao, goc
     phien.expire_all()
     dong = {b.ma_dong: b for b in RS.doc_bang(phien, po_id, 'ra_soat.xlsx')}
     assert list(dong) == ['HS1#1', 'HS1#2', 'HS2#1']
-    assert (dong['HS1#2'].trang_thai, dong['HS1#2'].ghi_chu) == (review.STATUS_LOAI, 'người kiểm ghi')     # trạng thái của Bước 4, ghi chú của người
+    assert (dong['HS1#2'].trang_thai, dong['HS1#2'].ghi_chu) == (review.STATUS_REJECTED, 'người kiểm ghi')     # trạng thái của Bước 4, ghi chú của người
     assert dong['HS2#1'].gia_tri['H'] == 'LÊ VĂN GIẢ' and dong['HS1#1'].phien_ban == 1                      # dòng Bước 4 không đụng: không đổi
     ls = phien.execute(select(M.LichSu).where(M.LichSu.phien_ocr_id == po_id, M.LichSu.nguon == 'ocr')).scalars().all()
     assert {(x.viec, x.ma) for x in ls} == {('sua', 'HS1#2'), ('them', 'HS2#1')} and {x.thiet_bi_id for x in ls} == {tb_id}
@@ -416,7 +416,7 @@ def test_chi_tao_lai_bang_ra_soat_o_may_tho(phien, may_khach, vao, goc, kho, tho
         thay.append((tho.lenh_buoc_4(ts, workers)[1:], [t['duong'] for t in tho_['tep'] if 'ho_so_quet' in t['duong']]))
         dot = cfg.thu_muc_dot(tho_['ma_phien'], dot_dir=cfg.duong_dan(goc_, tho_['ma_dia_ban'])['DOT_DIR'])['DOT']
         dong = review.read_review(dot / 'ra_soat.xlsx', full=True)
-        review.write_review(dot / 'ra_soat_moi_20261117_100000.xlsx', [{**d, '_trang_thai': review.STATUS_CHUA} for d in dong], [], {'HS1': (1, 1)})
+        review.write_review(dot / 'ra_soat_moi_20261117_100000.xlsx', [{**d, '_trang_thai': review.STATUS_PENDING} for d in dong], [], {'HS1': (1, 1)})
         return 0, '✅ Đã tạo lại bảng rà soát 2 dòng'
     assert tho.lam_mot_viec(tho.MayChu(kh), v, tho.KhoDem(tmp_path / 'dem'), workers=2,
                             lam=lambda *a, **kw: tho.lam_ocr(*a, **kw, chay=chay), nghi_gia_han=3600) == 'xong'
