@@ -15,6 +15,13 @@ def test_ten_tieng_anh_khong_bi_bao():
         "    return total_area\n"
     )
     assert check.check_source(nguon) == []
+    # Viết tắt miền đất đai giữ nguyên theo quy ước #1045 (gcn_number,
+    # vbdlis_batch_id): checker strict không báo oan, token Việt đi kèm vẫn báo.
+    for ten in ("gcn_number", "read_cccd", "dkdd_form", "vbdlis_batch_id",
+                "GCN_RED", "is_cccd", "find_gcn"):
+        assert check.flag_reason(ten) is None, ten
+    assert check.flag_reason("danh_sach_gcn") is not None
+    assert check.flag_reason("cccd_cua_nguoi") is not None
 
 
 def test_token_tieng_viet_bi_bao():
@@ -48,9 +55,10 @@ def test_chi_bao_ten_moi_so_voi_ban_cu():
 
 
 def test_allow_bo_qua_ten_da_ghim():
-    nguon = "def tai_csv_vbdlis(dot_id):\n    return dot_id\n"
+    # Tên khóa JSON đã ghim (cac_thua của FormData) qua bằng --allow tường minh.
+    nguon = "def receive_form(cac_thua):\n    return cac_thua\n"
     assert check.check_source(nguon) != []
-    assert check.check_source(nguon, allow=frozenset({"tai_csv_vbdlis"})) == []
+    assert check.check_source(nguon, allow=frozenset({"cac_thua"})) == []
 
 
 def test_rust_ten_viet_bi_bao_chuoi_va_comment_khong():
