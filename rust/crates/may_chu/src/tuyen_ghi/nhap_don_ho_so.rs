@@ -836,7 +836,7 @@ fn tinh(v: &Vao<'_>) -> Kq<Ra> {
 }
 
 // ------------------------------------------------------------------------------------------------------------ tuyến
-/// `_cccd_cua`: kết quả đọc thẻ của đơn đang mở `don_id` (phien.json của KhoDon). Không có ở địa bàn / đã đóng → {}. Còn ảnh phải xử lý
+/// `_id_card_result`: kết quả đọc thẻ của đơn đang mở `don_id` (phien.json của KhoDon). Không có ở địa bàn / đã đóng → {}. Còn ảnh phải xử lý
 /// / chưa có phien.json → nhường.
 async fn the_phien(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<Dict> {
     if don_id.is_empty() {
@@ -865,7 +865,7 @@ async fn the_phien(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<Dict> {
     }
 }
 
-/// `_du_the`: đơn sửa lại có kết quả đọc thẻ giữ kèm (form.cccd) đúng số CCCD → bù ngày sinh, giới tính, thường trú. Không giữ / khác số
+/// `_complete_id_card`: đơn sửa lại có kết quả đọc thẻ giữ kèm (form.cccd) đúng số CCCD → bù ngày sinh, giới tính, thường trú. Không giữ / khác số
 /// mà đơn có ảnh thẻ (bản Python đọc lại thẻ bằng OCR) → nhường.
 fn du_the(cccd: Dict, form: &[(Box<str>, J)], so_o: &str, co_anh_the: bool) -> Kq<Dict> {
     match ph::lay(&cccd, "nguon") {
@@ -1007,7 +1007,7 @@ pub async fn luu_ho_so(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .fetch_one(&mut *g.kn)
         .await?;
     let hom_nay = loi::ui_core::gio::doc_ngay_iso(&s).ok().flatten().ok_or(nhuong("ngày CSDL lạ"))?;
-    // _chuan_bi: ô sai → 422 (trước khi đọc thẻ)
+    // _prepare_form: ô sai → 422 (trước khi đọc thẻ)
     let so_o = {
         let (_, d) = loi::ui_core::nhap_don::chuan_bi(&dw.mau, &tu_json(&dw.du_lieu)?, hom_nay)
             .map_err(|_| nhuong("chuan_bi nhường"))?

@@ -22,7 +22,7 @@ use crate::tuyen::ra_soat_dong::{cac_bang, phien_ocr};
 const LOAI_VIEC: &str = "bao_cao";
 /// bo_chay.BANG_MAC_DINH
 const BANG_MAC_DINH: &str = "ra_soat.xlsx";
-/// routers/bao_cao.KHOA_GOM
+/// routers/bao_cao.COMBINED_JOB_KEY
 const KHOA_GOM: &str = "bao_cao:gom";
 const PHAM_VI: [&str; 3] = ["chua-ban-giao", "tat-ca", "sua-sau-ban-giao"];
 const XUAT_HO_SO: [&str; 3] = ["khong", "theo-ho-so", "chung"];
@@ -32,7 +32,7 @@ const CHU_BANG: Chu = Chu {
     mau: None,
 };
 
-/// routers/bao_cao._CheDoXuat (đọc các trường theo thứ tự khai của mô hình).
+/// routers/bao_cao._ExportOptions (đọc các trường theo thứ tự khai của mô hình).
 struct CheDo {
     tach_chua_dat: bool,
     pham_vi: &'static str,
@@ -68,7 +68,7 @@ impl CheDo {
         })
     }
 
-    /// _CheDoXuat.tham_so (thứ tự khóa không quan trọng: JSONB).
+    /// _ExportOptions.tham_so (thứ tự khóa không quan trọng: JSONB).
     fn tham_so(&self, ts: &mut Map<String, Value>) {
         ts.insert("tach_chua_dat".into(), self.tach_chua_dat.into());
         ts.insert("pham_vi".into(), self.pham_vi.into());
@@ -172,7 +172,7 @@ async fn xep(
     g.tra_lap(lap, StatusCode::CREATED, &v).await
 }
 
-/// routers/bao_cao._xep_mot_phien
+/// routers/bao_cao._queue_session_export
 async fn xep_mot_phien(g: &mut Ghi<'_>, lap: &super::Lap, po: (i64, i64, &str), bang: &str, che_do: &CheDo) -> Kq<TraLoi> {
     let (po_id, dia_ban_id, ma) = po;
     let mut ts = Map::new();
@@ -261,7 +261,7 @@ async fn phien_cua_thon(g: &mut Ghi<'_>, dia_ban_id: i64) -> Kq<Vec<(String, Opt
         .collect())
 }
 
-/// Các phiên có bảng ra_soat.xlsx (routers/bao_cao._co_bang_mac_dinh).
+/// Các phiên có bảng ra_soat.xlsx (routers/bao_cao._sessions_with_default_table).
 async fn co_bang_mac_dinh(g: &mut Ghi<'_>, cac_id: &[i64]) -> Kq<Vec<i64>> {
     Ok(
         sqlx::query_scalar("SELECT DISTINCT phien_ocr_id FROM ra_soat_dong WHERE phien_ocr_id = ANY($1) AND bang = $2")

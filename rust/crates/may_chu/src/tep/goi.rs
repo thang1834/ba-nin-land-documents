@@ -235,7 +235,7 @@ fn dumps(ds: &[(String, Jp)]) -> Kq<String> {
     Jp::Dict(ds.to_vec()).dumps()
 }
 
-/// Ghi chữ / byte vào cây tạm (tạo thư mục cha như _ghi_json của bản Python).
+/// Ghi chữ / byte vào cây tạm (tạo thư mục cha như _write_json của bản Python).
 fn ghi_tam(duong: &Path, noi_dung: &[u8]) -> Kq<()> {
     if let Some(cha) = duong.parent() {
         std::fs::create_dir_all(cha).map_err(|_| Loi::Nhuong("không tạo được thư mục tạm"))?;

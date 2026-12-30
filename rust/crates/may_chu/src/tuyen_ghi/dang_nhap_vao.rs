@@ -41,7 +41,7 @@ pub const MA_GHEP: &str = "POST /api/v1/dang-nhap/ma-ghep";
 
 /// loi.TOKEN_SAI
 const TOKEN_SAI: &str = "token_sai";
-/// dang_nhap.LOAI_DANG_NHAP: mọi loại thiết bị trừ `tho` (khóa máy thợ chỉ cấp ở POST /quan-tri/may-tho).
+/// dang_nhap.LOGIN_DEVICE_KINDS: mọi loại thiết bị trừ `tho` (khóa máy thợ chỉ cấp ở POST /quan-tri/may-tho).
 const LOAI_DANG_NHAP: [&str; 6] = ["windows", "mac", "android", "ios", "khac", "web"];
 const CAU_GOOGLE_SAI: &str = "Đăng nhập Google không hợp lệ hoặc đã hết hạn — đăng nhập lại.";
 const CAU_CHUA_XAC_MINH: &str = "Tài khoản Google chưa xác minh email — không dùng được.";
@@ -248,7 +248,7 @@ enum Xong {
     CommitHong(String),
 }
 
-/// Một giao dịch: kiểm, người, thiết bị, phiên, nhật ký; commit. Lượt bị từ chối → rollback rồi ghi `dang_nhap_hong` (_ghi_hong).
+/// Một giao dịch: kiểm, người, thiết bị, phiên, nhật ký; commit. Lượt bị từ chối → rollback rồi ghi `dang_nhap_hong` (_log_failed_login).
 async fn lam(app: &UngDung, vao: &Vao, ban: Option<i32>, ip: &str, google: bool) -> Kq<Xong> {
     let mut email = None;
     let mut gd = app.be.begin().await?;
@@ -284,7 +284,7 @@ async fn lam(app: &UngDung, vao: &Vao, ban: Option<i32>, ip: &str, google: bool)
     }
 }
 
-/// _ghi_hong: một dòng nhat_ky 'dang_nhap_hong' ở giao dịch riêng (giao dịch của yêu cầu đã bỏ).
+/// _log_failed_login: một dòng nhat_ky 'dang_nhap_hong' ở giao dịch riêng (giao dịch của yêu cầu đã bỏ).
 async fn ghi_hong(app: &UngDung, cach: &str, ly_do: &str, cau: &str, ip: &str, loai: &str, email: Option<&str>) -> Kq<()> {
     let sau = json!({"cach": cach, "ly_do": ly_do, "cau": cau, "ip": ip, "loai": loai});
     let mut gd = app.be.begin().await?;

@@ -63,25 +63,25 @@ def _form_html(document, name):
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua')
 def phieu(id_: int, payload: Phieu, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    ND._dia_ban(session, user, id_, 'xem')
+    ND._require_locality(session, user, id_, 'xem')
     document, name = _render_form(payload)
-    return JSONResponse({'html': _form_html(document, name), 'ten_file': name}, headers=ND.KHONG_LUU)
+    return JSONResponse({'html': _form_html(document, name), 'ten_file': name}, headers=ND.NO_STORE_HEADERS)
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/word')
 def word(id_: int, payload: Phieu, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    ND._dia_ban(session, user, id_, 'xem')
+    ND._require_locality(session, user, id_, 'xem')
     document, name = _render_form(payload)
     core = ND.loi()[0]
-    return ND._tai(core.docx_bytes(document), core.MIME_DOCX, name, 'Phieu_ke_thua.docx')
+    return ND._download_response(core.docx_bytes(document), core.MIME_DOCX, name, 'Phieu_ke_thua.docx')
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/pdf')
 def pdf(id_: int, payload: Phieu, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    ND._dia_ban(session, user, id_, 'xem')
+    ND._require_locality(session, user, id_, 'xem')
     document, name = _render_form(payload)
     pdf_name = name.removesuffix('.docx') + '.pdf'
-    return ND._tai(ND._pdf(_form_html(document, pdf_name)), 'application/pdf', pdf_name, 'Phieu_ke_thua.pdf')
+    return ND._download_response(ND._html_to_pdf(_form_html(document, pdf_name)), 'application/pdf', pdf_name, 'Phieu_ke_thua.pdf')
 
 
 class _ReadForm(TL.Form):
@@ -92,7 +92,7 @@ class _ReadForm(TL.Form):
 async def doc_phieu(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Quyền sửa địa bàn kiểm TRƯỚC khi nhận tệp; PDF giải mã trong tiến trình con có hạn giờ / trần bộ nhớ (BM-11 — trung_tam/tai_len,
     trung_tam/giai_ma)."""
-    await run_in_threadpool(ND._dia_ban, session, user, id_, 'sua')
+    await run_in_threadpool(ND._require_locality, session, user, id_, 'sua')
     await run_in_threadpool(nha, session)
     async with TL.nhan(request, _ReadForm) as form:
         return await run_in_threadpool(_read_form, session, user, id_, form.tep)
@@ -114,4 +114,4 @@ def _read_form(session, user, id_, files):
     finally:
         _READ_SEMAPHORE.release()
     NK.ghi(session, user, 'doc', 'phieu_ke_thua', sau={'so_trang': result.get('so_trang'), 'so_dong': len(result.get('dong') or [])}, dia_ban_id=id_)
-    return JSONResponse(result, headers=ND.KHONG_LUU)
+    return JSONResponse(result, headers=ND.NO_STORE_HEADERS)

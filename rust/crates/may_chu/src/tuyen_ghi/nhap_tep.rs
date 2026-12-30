@@ -26,7 +26,7 @@ use crate::{HAN_TUYEN, UngDung, chuyen_tiep, ghi, tra_loi, xac_thuc};
 
 /// Tên trong file công tắc / BANG.
 pub const TEN: &str = "PUT /api/v1/nhap/tep/{ma}";
-/// routers/nhap.CO_TEP_TOI_DA = bao_mat.TRAN_THAN
+/// routers/nhap.MAX_FILE_BYTES = bao_mat.TRAN_THAN
 const CO_TEP_TOI_DA: u64 = 300 * 1024 * 1024;
 
 /// Phần trước commit: Ok(thư mục kho) — đi tiếp; Err(trả lời) — trả ngay; None — nhường Python.

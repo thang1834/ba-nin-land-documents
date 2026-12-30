@@ -270,7 +270,7 @@ pub(super) async fn tep_id(g: &mut Ghi<'_>, sha: &str, co: i64) -> Kq<i64> {
         .await?)
 }
 
-/// `routers/don_dkdd._ghi_tai_len`: ghi một dòng `tep_tai_len` cho tệp vừa tải lên (đã có thì thôi).
+/// `routers/don_dkdd._record_upload`: ghi một dòng `tep_tai_len` cho tệp vừa tải lên (đã có thì thôi).
 pub(super) async fn ghi_tai_len(g: &mut Ghi<'_>, db: i64, sha: &str, co: i64) -> Kq<()> {
     let tid = tep_id(g, sha, co).await?;
     sqlx::query(

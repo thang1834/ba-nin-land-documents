@@ -42,7 +42,7 @@ struct DiaBan {
     phien_ban: i32,
 }
 
-/// dia_ban.COT_DIA_BAN
+/// dia_ban.LOCALITY_COLUMNS
 #[derive(Serialize)]
 struct AnhDiaBan<'a> {
     ma: &'a str,
@@ -281,7 +281,7 @@ struct Thon {
     phien_ban: i32,
 }
 
-/// dia_ban.COT_THON
+/// dia_ban.VILLAGE_COLUMNS
 #[derive(Serialize)]
 struct AnhThon<'a> {
     ten: &'a str,
@@ -377,7 +377,7 @@ fn ghi_thon_cu(ds: &[(String, Vec<String>)]) -> Vec<GhiThonCu<'_>> {
     ds.iter().map(|(ten, to)| GhiThonCu { ten, to }).collect()
 }
 
-/// dia_ban._sach_to: số tờ bỏ trống, bỏ 0 đầu, giữ thứ tự, không trùng.
+/// dia_ban._clean_sheet_numbers: số tờ bỏ trống, bỏ 0 đầu, giữ thứ tự, không trùng.
 fn sach_to(ds: Vec<String>) -> Vec<String> {
     let mut ra: Vec<String> = Vec::new();
     for x in ds {
@@ -395,7 +395,7 @@ fn sach_to(ds: Vec<String>) -> Vec<String> {
     ra
 }
 
-/// dia_ban._sach_thon (phần thôn cũ): khóa cắt trắng, bỏ khóa rỗng; khóa trùng sau khi cắt: giá trị sau, chỗ của lần đầu.
+/// dia_ban._clean_village_values (phần thôn cũ): khóa cắt trắng, bỏ khóa rỗng; khóa trùng sau khi cắt: giá trị sau, chỗ của lần đầu.
 fn sach_thon_cu(ds: Vec<(String, Vec<String>)>) -> Vec<(String, Vec<String>)> {
     let mut ra: Vec<(String, Vec<String>)> = Vec::new();
     for (k, v) in ds {
