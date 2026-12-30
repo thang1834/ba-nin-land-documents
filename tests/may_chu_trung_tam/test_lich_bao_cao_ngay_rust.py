@@ -68,7 +68,7 @@ def _luot(m, monkeypatch, rust, run=None):
     py, sheet = [], []
     goc = LBC.cap_nhat_mot
     monkeypatch.setattr(LBC, 'cap_nhat_mot', lambda app, id_: (py.append(id_), goc(app, id_))[1])
-    monkeypatch.setattr(LBC.R, '_co_drive', lambda app: True)                  # như máy chủ nối Drive: lượt nào cũng đưa lên Sheet
+    monkeypatch.setattr(LBC.R, '_has_drive', lambda app: True)                  # như máy chủ nối Drive: lượt nào cũng đưa lên Sheet
     monkeypatch.setattr(LBC.R, 'dong_bo_nen', lambda app, id_: sheet.append(id_))
     if rust:
         monkeypatch.setenv('BANIN_LENH_RUST', f'buoc-0,{LBC.RUST_COMMAND}')
@@ -207,7 +207,7 @@ def _luot_gia(monkeypatch, tmp_path, ds, ra=b'', ma=0, nem=None, bat=True):
         return subprocess.CompletedProcess(lenh, ma, stdout=ra)
     monkeypatch.setattr(LBC.subprocess, 'run', run)
     monkeypatch.setattr(LBC, 'cap_nhat_mot', lambda app, id_: (py.append(id_), 7)[1])
-    monkeypatch.setattr(LBC.R, '_co_drive', lambda app: True)
+    monkeypatch.setattr(LBC.R, '_has_drive', lambda app: True)
     monkeypatch.setattr(LBC.R, 'dong_bo_nen', lambda app, id_: sheet.append(id_))
     kq = LBC.chay_mot_luot(_AppGia(ds))
     monkeypatch.undo()

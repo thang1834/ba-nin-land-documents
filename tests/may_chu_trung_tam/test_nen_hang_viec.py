@@ -124,8 +124,8 @@ def test_sheet_bao_cao_ngay(tren_may, db, phien, may_khach, vao, app_thu, monkey
     """Máy chủ nối Drive (giả). Tắt: mỗi lần file đổi, dong_bo_nen chạy nền sau khi trả lời. Bật: một việc sheet_bcn mỗi địa bàn (lần đổi
     sau khi việc còn chờ không xếp trùng); máy làm việc đưa lên một lần rồi xóa việc; file đổi đúng lúc đang đưa → tự xếp thêm một lượt."""
     dua = []
-    monkeypatch.setattr(R, '_co_drive', lambda app: True)
-    monkeypatch.setattr(R, '_drive_lam', lambda: object())
+    monkeypatch.setattr(R, '_has_drive', lambda app: True)
+    monkeypatch.setattr(R, '_worker_drive', lambda: object())
     monkeypatch.setattr(R, 'dong_bo_nen', lambda app, id_: dua.append(id_))
     u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
     h = vao('sua@gmail.com', quyen={db.id: 'sua'})
@@ -180,8 +180,8 @@ def test_sheet_yeu_cau_dang_ghi_luc_lam_xong_khong_mat_luot(tren_may, db, phien,
     lượt cũ — giao dịch cuối của máy làm việc chờ B commit rồi mới đọc lại sha256, thấy bản của B → xếp thêm một lượt."""
     from trung_tam import tep_dia_ban as TDB
     monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
-    monkeypatch.setattr(R, '_co_drive', lambda app: True)
-    monkeypatch.setattr(R, '_drive_lam', lambda: object())
+    monkeypatch.setattr(R, '_has_drive', lambda app: True)
+    monkeypatch.setattr(R, '_worker_drive', lambda: object())
     u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
     h = vao('sua@gmail.com', quyen={db.id: 'sua'})
     assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200
@@ -207,14 +207,14 @@ def test_sheet_yeu_cau_dang_ghi_luc_lam_xong_khong_mat_luot(tren_may, db, phien,
 def test_sheet_loi_bat_ngo_ve_hang(tren_may, db, phien, may_khach, vao, app_thu, monkeypatch):  # noqa: F811
     """Lỗi không lường lúc chuẩn bị đưa (cấu hình / CSDL…): việc về hàng thử lại, làn ngắn không chết, không kẹt "đang làm"."""
     monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
-    monkeypatch.setattr(R, '_co_drive', lambda app: True)
+    monkeypatch.setattr(R, '_has_drive', lambda app: True)
     u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
     h = vao('sua@gmail.com', quyen={db.id: 'sua'})
     assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200
 
     def hong():
         raise RuntimeError('lỗi lạ')
-    monkeypatch.setattr(R, '_drive_lam', hong)
+    monkeypatch.setattr(R, '_worker_drive', hong)
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'loi'
     assert [(v.trang_thai, v.so_lan_nhan) for v in _viec(phien, R.SHEET_JOB_KIND)] == [('cho', 1)]
 
