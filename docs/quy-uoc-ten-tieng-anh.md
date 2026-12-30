@@ -63,7 +63,7 @@ biến gán); Rust (`.rs`: `fn`/`struct`/`enum`/`trait`/`type`/`const`/
 `<script>`, `.ts`/`.js`: `function`/`class`/`const`/`let`/`var`/
 `interface`/`enum`/`type`) qua mẫu định nghĩa sau khi xóa comment và
 chuỗi. Chuỗi hiển thị và comment không bị quét. Công cụ chỉ báo, không
-tự sửa mã; mặc định thoát 0 (tư vấn), `--strict` mới thoát 1.
+tự sửa mã; mặc định thoát 0 (tư vấn), `--strict` mới thoát 1 khi có tên bị báo; tệp thiếu/không đọc được, đuôi không hỗ trợ hoặc lỗi cú pháp Python thoát 2 kèm câu rõ (không traceback) và các tệp còn lại trong cùng lượt vẫn được kiểm (31/12/2026, #1045).
 
 ```bash
 # Kiểm các file sắp commit; --base chỉ báo tên mới so với bản cũ,
