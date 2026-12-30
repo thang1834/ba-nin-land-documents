@@ -40,6 +40,8 @@ def _describe_item(item):
         return f"{item['so']} thửa lệch cột {item['cot']}"
     if kind == 'chi_tiet_go_truc_tiep':
         return f"{item['so']} ô cột {item['cot']} bị gõ trực tiếp"
+    if kind == 'lookup_trong':
+        return f"{item['so']} ô lookup cột {item['cot']} ở Chi tiết trống hẳn"
     if kind == 'ngoai_danh_muc':
         return f"{item['so']} thửa có cột {item['cot']} ngoài danh mục"
     if kind == 'dien_tich_hong':
