@@ -142,7 +142,7 @@ def test_html_in_csp_va_co_chromium_tat_mang():
     rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/pdf_in.rs').read_text(encoding='utf-8')
     for co in ('--disable-background-networking', '--disable-sync', '--disable-component-update', '--no-pings'):
         assert f"'{co}'" in py and f'"{co}"' in rs, co
-    assert "default-src 'none'" in rs and 'html_in(html)' in rs and '_print_html(h)' in py
+    assert "default-src 'none'" in rs and 'html_in(html)' in rs and '_print_html(html_text)' in py
     assert "'--no-sandbox'" not in py and '"--no-sandbox"' not in rs
 
 
