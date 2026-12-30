@@ -141,6 +141,9 @@ def test_cap_10_is_total_per_run_not_per_route():
         kt1.plan_controlled_runs("https://banin.id.vn", None, 3)
     assert len(kt1.plan_controlled_runs("https://banin.id.vn", 9, 2)) == 10
     assert len(kt1.plan_controlled_runs("https://banin.id.vn", None, 2)) == 8
+    for bad_locality in (0, -1):
+        with pytest.raises(ValueError):
+            kt1.plan_controlled_runs("https://banin.id.vn", bad_locality, 1)
 
 
 def test_run_http_error_and_network_loss_both_stop():
@@ -176,6 +179,14 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
     with pytest.raises(ValueError):
         kt1.read_kt1_csv(header + ",2026-12-17,kiem_soat,7,1,0\n")
     assert kt1.read_kt1_csv(header + "\n") == {}
+    # Ô đếm trống/cụt cột không phải 0 (gate sạch giả), "1_0" không phải dạng bộ đếm xuất.
+    for broken in ("GET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,,0\n",
+                   "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,7\n",
+                   "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,1_0,0,0\n"):
+        with pytest.raises(ValueError):
+            kt1.read_kt1_csv(header + broken)
+    with pytest.raises(ValueError):
+        kt1.read_request_counts_csv("tuyen,so_yeu_cau\nGET /api/v1/suc-khoe,\n")
 
 
 def test_report_kt1_csv_no_contradictory_verdict_and_lists_missing_route():
