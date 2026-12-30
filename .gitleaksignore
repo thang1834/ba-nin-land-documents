@@ -13,3 +13,11 @@ de86dc5bd590e29af6b3665a15ba083a20b57939:Packages/SmartDocCore/Tests/SmartDocCor
 229f29bfcb55960e31801e810a52a78ee3783c9e:Packages/SmartDocCore/Tests/SmartDocCoreTests/LandLocalityCodeTests.swift:generic-api-key:35
 5956f6d1becd9e8366e31b51cf528ef341d27806:Packages/SmartDocCore/Tests/SmartDocCoreTests/LandLocalityCodeTests.swift:generic-api-key:33
 5956f6d1becd9e8366e31b51cf528ef341d27806:Packages/SmartDocCore/Tests/SmartDocCoreTests/LandLocalityCodeTests.swift:generic-api-key:35
+# Gitleaks 30/12/2026 (#1720, run 52268976468 đỏ 28/12): 4 finding đều dữ liệu giả,
+# không phải bí mật thật. 3 private-key: chuỗi header PEM trong doc comment / test tự
+# sinh khóa RSA rồi bọc PEM (commit a022bfaf, 23/12/2026). 1 generic-api-key: dòng
+# TestClient trong test (commit 3584650d, 21/12/2026), cùng dạng 12 finding #1210.
+a022bfafa862d49f7128693ef60af0fc91e95fcf:rust/crates/google/src/token_dich_vu.rs:private-key:39
+a022bfafa862d49f7128693ef60af0fc91e95fcf:rust/crates/google/src/token_dich_vu.rs:private-key:168
+a022bfafa862d49f7128693ef60af0fc91e95fcf:rust/crates/may_chu/src/tuyen_ghi/dong_bo_sheet.rs:private-key:1472
+3584650d78a05d6969ea9f712f5a63452d91bbce:tests/may_chu_trung_tam/test_cua_rust.py:generic-api-key:1201
