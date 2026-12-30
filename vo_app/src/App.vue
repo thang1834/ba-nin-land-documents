@@ -6,7 +6,7 @@
 import { onMounted } from 'vue'
 import { MAY_CHU_MAC_DINH, taoVo } from './dung-vo'
 import { docYeuCau } from './tauri'
-import { chu, doiNgonNgu, ngonNgu } from './ngon-ngu'
+import { chu, doiNgonNgu, ngonNgu, nhanLoiVo } from './ngon-ngu'
 
 const vo = taoVo()
 const { tt } = vo
@@ -38,7 +38,7 @@ onMounted(async () => {
         <div class="flex flex-col gap-3">
           <p class="text-sm text-muted">{{ chu('vo.dang_nhap_mo_ta') }}</p>
           <p v-if="tt.dangDangNhap" class="text-sm text-muted">{{ chu('vo.dang_nhap_tiep') }}</p>
-          <UAlert v-if="tt.loiTaiKhoan" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loiTaiKhoan" />
+          <UAlert v-if="tt.loiTaiKhoan" color="error" variant="subtle" icon="lucide:circle-alert" :description="nhanLoiVo(tt.loiTaiKhoan)" />
           <div class="flex gap-2">
             <UButton icon="lucide:log-in" :loading="tt.dangDangNhap" @click="vo.dangNhap">{{ chu('vo.dang_nhap_gmail') }}</UButton>
             <UButton v-if="tt.dangDangNhap" color="neutral" variant="outline" @click="vo.huyDangNhap">{{ chu('vo.huy') }}</UButton>
@@ -57,7 +57,7 @@ onMounted(async () => {
             <UIcon name="lucide:loader-circle" class="size-5 animate-spin" />
             <span>{{ tt.tienDo || chu('vo.dang_cap_nhat') }}</span>
           </div>
-          <UAlert v-if="tt.loiCapNhat" color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loiCapNhat" />
+          <UAlert v-if="tt.loiCapNhat" color="error" variant="subtle" icon="lucide:circle-alert" :description="nhanLoiVo(tt.loiCapNhat)" />
           <div v-if="!tt.dangCapNhat" class="flex gap-2">
             <UButton icon="lucide:refresh-cw" @click="vo.capNhat">{{ chu('vo.thu_lai') }}</UButton>
             <UButton color="neutral" variant="outline" @click="vo.vao">{{ chu('vo.vao_ban_web') }}</UButton>
@@ -68,7 +68,7 @@ onMounted(async () => {
       <!-- Lỗi khác (không mở được bản web, địa chỉ máy chủ sai…) -->
       <UCard v-else data-thu="man-loi">
         <div class="flex flex-col gap-3">
-          <UAlert color="error" variant="subtle" icon="lucide:circle-alert" :description="tt.loi || chu('vo.loi_khong_luong_truoc')" />
+          <UAlert color="error" variant="subtle" icon="lucide:circle-alert" :description="nhanLoiVo(tt.loi) || chu('vo.loi_khong_luong_truoc')" />
           <div class="flex gap-2">
             <UButton icon="lucide:refresh-cw" @click="vo.vao">{{ chu('vo.thu_lai') }}</UButton>
             <UButton color="neutral" variant="outline" @click="vo.dangXuat">{{ chu('vo.dang_xuat') }}</UButton>

@@ -67,6 +67,32 @@ describe('i18n vi/en (#1046)', () => {
       for (const [khoa, s] of Object.entries(CHU[nn])) expect(s.trim().length, `${nn} ${khoa}`).toBeGreaterThan(0)
   })
 
+  it('rà cuối: tham số {…} vi/en khớp từng khóa, en trùng vi chỉ tên riêng/định dạng, không khóa chết (#1046)', () => {
+    const thamSo = (v: string) => [...new Set([...v.matchAll(/\{(\w+)\}/g)].map(m => m[1]))].sort()  // tập tham số: vi có khóa lặp {thon} hai lần, en một lần là đủ
+    for (const [khoa, v] of Object.entries(CHU.vi))
+      expect(thamSo(CHU.en[khoa as keyof typeof CHU.vi]), khoa).toEqual(thamSo(v))
+    // en trùng vi đã rà từng khóa: tên ngôn ngữ/thương hiệu/viết tắt/định dạng ngày + mẫu chỉ ghép tham số
+    const trung = Object.keys(CHU.vi).filter(k => CHU.vi[k as keyof typeof CHU.vi] === CHU.en[k as keyof typeof CHU.vi]).sort()
+    expect(trung).toEqual(['bdo.in_bo', 'bbd.cot_file', 'b1tt.cot_file', 'chup.muc_tripod', 'dcc.cot_sheet', 'dhq.loi_zip_traversal',
+      'dtt.don_vi_file', 'ls.cccd', 'ls.email', 'ls.tb_luot_khong', 'nd.da_co_ho_ten', 'nd.nhom_form', 'nut.ten_ngon_ngu_en',
+      'nut.ten_ngon_ngu_vi', 'pkt.pdf', 'pkt.word', 'qc.cot_sheet', 'qtk.goi_y_so_thon', 'qtnd.gmail', 'qtnk.gt_android',
+      'qtnk.gt_ios', 'qtnk.gt_mac', 'qtnk.gt_windows', 'qttb.cot_gmail', 'qtth.da_luu_xa', 'qtth.loi_dong', 'qttq.aria_viec', 'qtxa.tooltip_viec', 'rsbc.canh_bao_gom',
+      'rsbc.drive', 'rsgb.cot_file', 'rslh.ngay_placeholder', 'std.sheet', 'tn.kl_trang_canh_bao', 'tn.loai_gcn', 'tn.loai_gt',
+      'tn.tripod_nhan', 'tt.sheet'].sort())
+    // khóa chết: không xuất hiện dạng chuỗi trong src ngoài chính từ điển — trừ khóa dựng động
+    // vo.trang_<ma> (api/web.ts) và nut.ten_ngon_ngu_<vi|en> (NutNgonNguCheDo.vue)
+    const goc = join(process.cwd(), 'src')
+    const tep = (readdirSync(goc, { recursive: true }) as string[])
+      .filter(x => (x.endsWith('.ts') || x.endsWith('.vue')) && !x.endsWith('ngon-ngu.ts'))
+    const dung = new Set<string>()
+    for (const ten of tep)
+      for (const m of readFileSync(join(goc, ten), 'utf8').matchAll(/'([a-z0-9_]+\.[a-z0-9_]+)'/g)) dung.add(m[1]!)
+    // loi.* / dhq.loi_* / nd.loi422_* được tra qua bảng mã→khóa ngay trong ngon-ngu.ts (KHOA_THEO_MA_LOI…)
+    const chet = Object.keys(CHU.vi).filter(k => !dung.has(k) && !k.startsWith('vo.trang_') && !k.startsWith('nut.ten_ngon_ngu_')
+      && !k.startsWith('loi.') && !k.startsWith('dhq.loi_') && !k.startsWith('nd.loi422_'))
+    expect(chet).toEqual([])
+  })
+
   it('mặc định tiếng Việt; chu() thay tham số, thiếu tham số thì giữ {ten}', () => {
     expect(ganNgonNgu()).toBe('vi')
     expect(chu('vo.tim_trang')).toBe('Tìm trang')
