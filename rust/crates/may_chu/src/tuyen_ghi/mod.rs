@@ -777,6 +777,17 @@ fn tra_loi_tep(app: &UngDung, dau: &Parts, status: StatusCode, than: &[u8]) -> R
     if !co_cache && !la_json {
         r.headers_mut().remove(header::CACHE_CONTROL);
     }
+    // bao_mat gắn CSP `sandbox` cho mọi trả lời image/* chưa tự đặt CSP (#1033, bao_mat.CSP_IMAGE) — ở đây Content-Type
+    // chỉ thành image/* sau khi header riêng đè lên kiểu JSON mặc định nên phải gắn tại chỗ này (anh-the Chỉ in CCCD #1767).
+    let la_anh = r
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.to_ascii_lowercase().starts_with("image/"));
+    if la_anh && !r.headers().contains_key(header::CONTENT_SECURITY_POLICY) {
+        r.headers_mut()
+            .insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("sandbox"));
+    }
     r
 }
 
