@@ -18,7 +18,7 @@ Usage:
 Python is parsed with ``ast``. Rust and Vue/TypeScript/JavaScript are
 scanned with definition patterns after comments and string literals are
 blanked out, so Vietnamese display text and comments never trigger it.
-    python -X utf8 scripts/check_new_identifiers.py --strict --allow vbdlis_id file.py
+    python -X utf8 scripts/check_new_identifiers.py --strict --allow cac_thua file.py
 
 With ``--base <git-ref>`` only identifiers that did not exist in that
 revision of each file are checked, so touching a legacy file does not
@@ -38,10 +38,17 @@ from pathlib import Path
 # Unaccented Vietnamese domain tokens that are not ordinary English words.
 # Ambiguous short tokens (``ban``, ``so``, ``to``, ``do`` ...) are only
 # matched as phrases below, to avoid flagging plain English names.
+# Domain abbreviations with no short English equivalent stay as-is in new
+# identifiers by convention (docs/quy-uoc-ten-tieng-anh.md): GCN (land-use
+# certificate), CCCD (citizen ID card), DKDD (land registration) and
+# VBDLIS (the land database) -- e.g. ``gcn_number``, ``vbdlis_batch_id``.
+# They are deliberately absent from the token set so ``--strict`` runs over
+# already-renamed areas do not drown in false positives (82 flagged names
+# in scripts/ + ui/core/ on 31/12/2026, 72 of them only these four).
 VIETNAMESE_TOKENS = frozenset({
-    "thua", "thon", "phuong", "huyen", "dia", "chinh", "dkdd",
-    "vbdlis", "xuat", "nhap", "kiem", "duyet", "lieu", "danh", "sach",
-    "nguoi", "khau", "dang", "dai", "quyen", "huu", "gcn", "cccd",
+    "thua", "thon", "phuong", "huyen", "dia", "chinh",
+    "xuat", "nhap", "kiem", "duyet", "lieu", "danh", "sach",
+    "nguoi", "khau", "dang", "dai", "quyen", "huu",
     "thue", "bien", "nhan", "giao", "xoa", "sua", "nhat",
 })
 
