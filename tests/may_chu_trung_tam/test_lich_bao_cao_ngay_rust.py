@@ -120,7 +120,7 @@ def _chet_khi_cho_khoa(m, id_khoa):
     """subprocess.run thay thế: một kết nối khác giữ khóa của nút ▶ Cập nhật hôm nay ở địa bàn `id_khoa` (như người bấm nút đúng 23:00), chạy
     bản Rust THẬT, chờ tới khi nó đứng chờ đúng khóa đó (pg_locks) rồi giết nó, nhả khóa, trả những gì nó đã in — bản Rust chết giữa
     chừng sau khi làm xong các địa bàn đứng trước."""
-    khoa = {'a': LBC.R.KHOA_BAO_CAO_NGAY, 'b': id_khoa}
+    khoa = {'a': LBC.R.REPORT_LOCK_KEY, 'b': id_khoa}
 
     def run(lenh, **kw):
         with m.engine.connect() as giu, m.engine.connect().execution_options(isolation_level='AUTOCOMMIT') as xem:

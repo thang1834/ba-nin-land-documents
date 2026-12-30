@@ -190,7 +190,7 @@ def test_sheet_yeu_cau_dang_ghi_luc_lam_xong_khong_mat_luot(tren_may, db, phien,
     b, xong_b = nm(), threading.Event()
 
     def b_dang_ghi(app, id_):
-        R._khoa(b, id_)                        # như _sua_file / tep_dia_ban: khóa file rồi ghi bản mới (chưa commit)
+        R._lock_report(b, id_)                        # như _edit_report_file / tep_dia_ban: khóa file rồi ghi bản mới (chưa commit)
         t = M.Tep(sha256='f' * 64, co=1)
         b.add(t)
         b.flush()
