@@ -2,7 +2,6 @@
 # Fixing an entry here never fails CI; new issues not listed here fail.
 module-cycle gtdd-giao-dien/src/api,gtdd-giao-dien/src/components
 module-cycle gtdd-giao-dien/src/api/trung-tam,gtdd-giao-dien/src/api/web
-module-cycle gtdd-giao-dien/src/components/chung/ban-do/ban-do-leaflet,gtdd-giao-dien/src/components/chung/ban-do/in-to
 long-file src/ngon-ngu.ts
 long-file tests/ui-token.test.ts
 long-file tests/ngon-ngu-che-do.test.ts

@@ -709,3 +709,24 @@ def test_bang_bien_cau_hinh_may_chu_trong_tai_lieu_khop_ma():
     assert trong == unicodedata.normalize('NFC', cau_hinh.markdown_table()), (
         'Bảng biến ở docs/may-chu-trung-tam.md mục 2 lệch BANG của trung_tam/cau_hinh.py — chạy `python -X utf8 -m trung_tam.cau_hinh '
         '--bang-tai-lieu` rồi chép kết quả vào giữa hai dòng chú thích "bảng biến"')
+
+
+def test_muc_luc_docs_neu_du_file():
+    """Mục lục docs/README.md nêu mọi file docs/** (.md/.yml, trừ chính mục lục);
+    riêng docs/nghiep-vu/* nêu ở mục lục nghiep-vu/README.md. Đỏ 31/12/2026 (#1674):
+    thiếu ci/github-flow.md, ci/tu-dong-hoa.md, ci/kiem-nhanh.yml và nghiep-vu
+    05/07–10 còn ghi "chưa viết" dù file đã có."""
+    docs = ROOT / 'docs'
+    muc_luc = _doc(docs / 'README.md')
+    muc_luc_nv = _doc(docs / 'nghiep-vu' / 'README.md')
+    thieu = []
+    for f in sorted(docs.rglob('*')):
+        if not f.is_file() or f.suffix not in ('.md', '.yml') or f.name == 'README.md':
+            continue
+        rel = f.relative_to(docs).as_posix()
+        if rel.startswith('nghiep-vu/'):
+            if f.name not in muc_luc_nv:
+                thieu.append(rel)
+        elif rel not in muc_luc:
+            thieu.append(rel)
+    assert not thieu, f'mục lục docs thiếu: {thieu} (thêm dòng vào docs/README.md hoặc docs/nghiep-vu/README.md)'

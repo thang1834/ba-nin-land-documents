@@ -229,6 +229,13 @@ def test_cli_exit_codes_and_json_report(tmp_path, capsys):
     assert main([str(p), '--tong-ky-vong', '227']) == 1             # lệch kỳ vọng → mã thoát 1
     with pytest.raises(SystemExit):
         main([str(p), '--ky-vong-to', '328-112'])                   # sai dạng tờ=số
+    with pytest.raises(SystemExit):
+        main([str(p), '--ky-vong-to', '328=1,328=2'])               # trùng tờ: không ghi đè lặng lẽ
+    with pytest.raises(SystemExit):
+        main([str(p), '--tong-ky-vong', '-1'])                      # tổng kỳ vọng âm
+    # File không tồn tại: mã thoát 2 + thông báo rõ, không traceback.
+    assert main([str(tmp_path / 'khong-co.xlsx')]) == 2
+    assert 'Không đọc được file sheet TDP' in capsys.readouterr().err
 
 
 def test_locks_exact_known_thiet_son_errors(tmp_path):
