@@ -23,6 +23,10 @@ const CHU_VI = {
   'vo.hoi_ban_moi': 'Đang hỏi bản mới…',
   'vo.tai_ban_moi': 'Đang tải bản app mới — app sẽ tự đóng rồi mở lại.',
   'vo.doi_ngon_ngu': 'Đổi ngôn ngữ sang {ngon_ngu}',
+  'vo.che_do': 'Chế độ giao diện: {che_do} (bấm để đổi)',
+  'vo.che_do_he_thong': 'theo hệ thống',
+  'vo.che_do_sang': 'sáng',
+  'vo.che_do_toi': 'tối',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -43,6 +47,10 @@ const CHU_EN: Record<KhoaChu, string> = {
   'vo.hoi_ban_moi': 'Checking for a new version…',
   'vo.tai_ban_moi': 'Downloading the new app version — the app will close and reopen itself.',
   'vo.doi_ngon_ngu': 'Switch language to {ngon_ngu}',
+  'vo.che_do': 'Appearance: {che_do} (click to change)',
+  'vo.che_do_he_thong': 'system',
+  'vo.che_do_sang': 'light',
+  'vo.che_do_toi': 'dark',
 }
 
 function docLuu(): NgonNgu {

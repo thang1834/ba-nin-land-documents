@@ -119,7 +119,7 @@ Từ 14/11/2026 giao diện Compose làm theo SwiftUI của iPhone (`ui/Common.k
 - **Bàn phím** mở: vùng nội dung thu lên trên bàn phím, ô đang gõ trong màn cuộn tự cuộn lên cho thấy (trước đây bàn phím che ô, ví dụ bảng thửa), thanh dưới nổi ẩn như iOS.
 - Tiêu đề màn con nằm giữa thanh trên như thanh điều hướng của iPhone (trừ màn tờ bản đồ: thanh có ô tìm thửa).
 - **Ghép nối máy chủ**: nhóm *Quét mã QR* (khung camera, lời nhắc dưới nhóm), nhóm *Hoặc dán liên kết ghép* (Liên kết / Tên máy), dòng *Ghép nối*; đang ghép nối và lỗi là nhóm trên cùng.
-- **Thanh trạng thái, thanh điều hướng** theo giao diện của app (không theo máy): app tối thì biểu tượng sáng, thanh điều hướng đen; app sáng thì biểu tượng tối, thanh điều hướng xám nhạt như nền. Camera, xem trang luôn biểu tượng sáng trên nền đen (`DarkSystemBars`).
+- **Thanh trạng thái, thanh điều hướng** theo giao diện của app (không theo máy): app tối thì biểu tượng sáng, thanh điều hướng đen; app sáng thì biểu tượng tối, thanh điều hướng xám nhạt như nền. Camera, xem trang luôn biểu tượng sáng trên nền đen (`DarkSystemBars`). Nền cửa sổ lúc mở app theo máy (`values/themes.xml` sáng `#F2F2F7`, `values-night/themes.xml` đen — 30/12/2026 #1047) để máy để tối không nháy trắng trước khi Compose vẽ; chọn tay Sáng khi máy tối thì nội dung vẫn sáng như cũ.
 - Màu nền nhóm, màu ô, đường kẻ, chữ phụ theo bảng màu hệ thống của iOS (sáng / tối); cỡ chữ theo thang chữ iOS.
 
 ## Khác app iPhone (giai đoạn 1)

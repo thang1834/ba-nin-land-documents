@@ -4,10 +4,13 @@
 // lưu ở localStorage của chính origin vỏ (gtdd_che_do — cùng tên khóa với bản web nhưng khác origin
 // tauri.localhost nên không đọc được lựa chọn tay trên bản web) thì thắng hệ thống. Cách bật: gắn lớp .dark lên
 // thẻ html trước khi vẽ (main.ts gọi ganCheDo()); token tối khai ở khối .dark trong main.css, cùng giá trị bản
-// web. Vỏ không có nút chuyển riêng: màn của vỏ chỉ hiện lúc đăng nhập / lỗi / cập nhật, chọn tay nằm ở bản web.
+// web. Nút chuyển ở đầu trang của vỏ (App.vue, cạnh nút ngôn ngữ — 30/12/2026 #1047) cho chọn tay
+// theo hệ thống / sáng / tối ngay trên màn đăng nhập / lỗi / cập nhật, vì lựa chọn tay trên bản web nằm ở
+// origin khác nên vỏ không đọc được; chọn tay lưu ở chính origin vỏ và thắng hệ thống.
 import { computed, ref } from 'vue'
 
 export type CheDo = 'he-thong' | 'sang' | 'toi'
+export const DS_CHE_DO: CheDo[] = ['he-thong', 'sang', 'toi']
 const KHOA_LUU = 'gtdd_che_do'
 
 /** Lựa chọn đang dùng; mặc định theo hệ thống cho tới khi ganCheDo() đọc lựa chọn đã lưu. */
@@ -49,4 +52,16 @@ export function ganCheDo(): CheDo {
   }
   apDung()
   return cheDo.value
+}
+
+/** Chọn tay sáng / tối / theo hệ thống: áp ngay và lưu cho lần mở sau (cùng quy ước bản web). */
+export function datCheDo(cd: CheDo): void {
+  cheDo.value = cd
+  apDung()
+  try { localStorage.setItem(KHOA_LUU, cd) } catch { /* không lưu được thì chỉ đổi cho phiên này */ }
+}
+
+/** Chế độ kế tiếp khi bấm nút chuyển: theo hệ thống → sáng → tối → theo hệ thống. */
+export function cheDoKeTiep(cd: CheDo): CheDo {
+  return DS_CHE_DO[(DS_CHE_DO.indexOf(cd) + 1) % DS_CHE_DO.length]!
 }
