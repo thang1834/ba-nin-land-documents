@@ -26,7 +26,7 @@ pub const TEN_KE_RUST: &str = "bin/SHA256.txt";
 // #1029: trần gói phát hành như goi_ma.TRAN_GOI_* / tho.giai_nen
 const TRAN_GOI_MUC: usize = 50000;
 const TRAN_GOI_GIAI_NEN: u64 = 2 * 1024 * 1024 * 1024;
-const TRAN_GOI_TY_LE: u64 = 200;
+const TRAN_GOI_TY_LE: u64 = 20; // #1029 hạ 30/12/2026 như goi_ma.TRAN_GOI_TY_LE
 const DAU_CHI_RA_SOAT: &str = "Bản: chỉ Rà soát OCR";
 const DAU_CHI_DOI_TEN: &str = "Bản: chỉ Đổi tên theo mã GCN";
 const DAU_KHONG_OCR: &str = "Bản: không chạy OCR";

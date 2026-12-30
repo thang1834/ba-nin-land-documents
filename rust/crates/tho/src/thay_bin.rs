@@ -19,9 +19,9 @@ pub const THU_MUC: &str = "bin";
 pub const TEN_KE: &str = "SHA256.txt";
 const TAM: &str = "_cap_nhat";
 
-// #1029: trần giải nén như tho.giai_nen / goi_ma.tach_goi (50.000 mục / 2 GiB / tỷ lệ 200×
-// khi tổng vượt 50 MiB) — trước đây phần nhị phân đọc read_to_end không trần vào RAM.
-// Không hạ các số này khi chưa đo gói thật.
+// #1029: trần giải nén như tho.giai_nen / goi_ma.tach_goi (50.000 mục / 2 GiB / tỷ lệ 20×
+// khi tổng vượt 50 MiB; tỉ lệ hạ 200→20 ngày 30/12/2026 theo tỉ lệ thật của gói <3×)
+// — trước đây phần nhị phân đọc read_to_end không trần vào RAM.
 #[derive(Clone, Copy)]
 struct Tran {
     muc: usize,
@@ -33,7 +33,7 @@ struct Tran {
 const TRAN_GOI: Tran = Tran {
     muc: 50000,
     giai_nen: 2 * 1024 * 1024 * 1024,
-    ty_le: 200,
+    ty_le: 20,
     ty_le_san: 50 * 1024 * 1024,
 };
 

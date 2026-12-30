@@ -1705,9 +1705,14 @@ LIBREOFFICE_CANDIDATES = [
 ]
 
 # Giới hạn an toàn khi giải nén ZIP
-ZIP_MAX_TOTAL_BYTES = 4 * 1024 ** 3     # 4 GB tổng dung lượng giải nén
-ZIP_MAX_FILES = 5000
-ZIP_MAX_RATIO = 200                     # Tỷ lệ nén tối đa (chống zip bomb)
+# #1029 hạ trần 30/12/2026 theo số đo thật: thân ZIP hồ sơ quét tối đa 300 MB
+# (bao_mat.TRAN_THAN), một tệp tối đa 60 MB, hồ sơ là PDF/ảnh đã nén sẵn nên
+# tỉ lệ giải nén thật ~1-2x; trần cũ 4 GiB = 13,7x thân tối đa, tỉ lệ 200x
+# không bao giờ chạm trước trần tổng. Trần mới 1 GiB = 3,4x thân tối đa và
+# tỉ lệ 20x vẫn rộng gấp ~10 lần hồ sơ thật, nhưng zip bomb bị chặn sớm hơn.
+ZIP_MAX_TOTAL_BYTES = 1024 ** 3         # 1 GiB tổng dung lượng giải nén
+ZIP_MAX_FILES = 5000                    # giữ: một đơn vị TDP vài nghìn thửa, mỗi thửa một tệp
+ZIP_MAX_RATIO = 20                      # Tỷ lệ nén tối đa (chống zip bomb)
 
 # Thư mục tạm của chính dự án trong thư mục tạm hệ thống (%TEMP%) có dữ liệu cá nhân: ảnh trang Bước 4 (gtdd_anh_*), đơn đăng ký
 # don.html + don.pdf (gtdd_don_*). Bình thường xóa ngay khi xong; bấm Dừng giữa Bước 4 (dừng cứng tiến trình con) hoặc file bị
