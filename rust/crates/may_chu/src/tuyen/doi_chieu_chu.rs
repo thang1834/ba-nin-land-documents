@@ -1,4 +1,4 @@
-//! GET /api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu (routers/doi_chieu_chu.bang): quyền sửa, trả lời no-store. Hai tuyến ghi của bảng ở
+//! GET /api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu (routers/doi_chieu_chu.owner_comparison_table): quyền sửa, trả lời no-store. Hai tuyến ghi của bảng ở
 //! `tuyen_ghi/chu_don.rs` (cùng hàm `bang`).
 
 use super::YeuCau;
