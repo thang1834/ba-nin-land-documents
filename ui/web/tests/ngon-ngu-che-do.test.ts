@@ -2708,6 +2708,15 @@ describe('sáng/tối (#1047)', () => {
     localStorage.setItem('gtdd_che_do', 'xanh')
     expect(ganCheDo()).toBe('he-thong')
     expect(dangToi.value).toBe(true)
+    // In khi đang tối: beforeprint gỡ .dark ra bản sáng, afterprint áp lại tối; lựa chọn không đổi (#1047).
+    datCheDo('toi')
+    window.dispatchEvent(new Event('beforeprint'))
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    expect(document.documentElement.style.colorScheme).toBe('light')
+    expect(cheDo.value).toBe('toi')
+    window.dispatchEvent(new Event('afterprint'))
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(document.documentElement.style.colorScheme).toBe('dark')
   })
 
   it('tab khác đổi lựa chọn thì tab này theo ngay (storage), khóa khác bỏ qua, xóa sạch về theo hệ thống', () => {
