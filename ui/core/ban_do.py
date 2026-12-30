@@ -248,7 +248,7 @@ def load_step1(path):
 
 
 def step1_path(session_code):
-    return paths.batch_folder(session_code)['CLASSIFICATION'] / paths.config.CLASSIFICATION_FILE
+    return paths.thu_muc_dot(session_code)['CLASSIFICATION'] / paths.config.CLASSIFICATION_FILE
 
 
 def load_step1_by_tdp(sources, selected_tdp=''):

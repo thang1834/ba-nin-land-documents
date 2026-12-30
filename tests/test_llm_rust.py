@@ -408,7 +408,7 @@ def _cong_dong():
 @pytest.fixture
 def hai_ban(m, may, khoa, anh, ngu, monkeypatch):
     """Chạy cùng một lời gọi bằng bản Python rồi bản Rust trên cùng kịch bản → kết quả + dấu vết của từng bản."""
-    tr, thu, kiem = LR.chon(TR, THU, KIEM, m=m, mode='1')
+    tr, thu, kiem = LR.choose(TR, THU, KIEM, m=m, mode='1')
     ban = {'py': (TR, THU, KIEM), 'rust': (tr, thu, kiem)}
 
     def chay(kich_ban, goi, cho=5):

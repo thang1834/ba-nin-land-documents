@@ -33,7 +33,7 @@ $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAs
     }
     if (-not $trong) { "NGOAI_LAM $($_.Extent.StartLineNumber) $ten" }
 }
-"XONG"
+"DONE"
 '''
 
 

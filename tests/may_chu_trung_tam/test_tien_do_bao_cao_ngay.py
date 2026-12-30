@@ -46,8 +46,8 @@ def tren_may(dia_ban_tam):
         _phan_loai_gia(cfg.batch_folder(ma)['CLASSIFICATION'], tdp, thua, luc=luc)
     for ma, don_vi, dong in RA_SOAT:
         _ra_soat_gia(cfg, ma, dong, don_vi=don_vi)
-    QC.ghi_nhat_ky(cfg.BAN_DO_NHAT_KY, [{'Mã tờ-thửa': '1_5', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'TRAN B'}])
-    return BCN.NguonMay('t/p')
+    QC.write_journal(cfg.MAP_JOURNAL, [{'Mã tờ-thửa': '1_5', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'TRAN B'}])
+    return BCN.MachineSource('t/p')
 
 
 @pytest.fixture
@@ -172,11 +172,11 @@ def test_tuyen_cua_ban_web(tren_may, db, phien, may_khach, vao):
     r = may_khach.get(f'{u}/tai-file', headers=h)
     assert r.status_code == 200 and 'BAO_CAO_CONG_VIEC.xlsx' in r.headers['content-disposition']
     wb = openpyxl.load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == [BCN.SHEET_TONG, *THON, *BCN.SHEET_PHU]
-    assert [c.value for c in wb[BCN.SHEET_LUU_Y][5]][:3] == [1, 'Thửa ở tờ chưa gán thôn', 1]       # sheet LƯU Ý: tờ 9 chưa gán thôn
-    assert wb[BCN.SHEET_TONG]['C6'].value == 40 and wb[BCN.SHEET_TONG]['E6'].value == "='An Đức'!C14" and wb['An Đức']['H7'].value == 1
-    assert [c.value for c in wb[BCN.SHEET_THON_CU][5]][:6] == [1, 'An Đức', '1', 'Triệu', None, '26-27']
-    assert wb[BCN.SHEET_TONG]['A2'].value == 'Kỳ theo dõi: 05/11–30/11/2026' and wb['An Đức']['I8'].value == 1
+    assert wb.sheetnames == [BCN.SHEET_TOTAL, *THON, *BCN.SHEET_AUX]
+    assert [c.value for c in wb[BCN.NOTE_SHEET][5]][:3] == [1, 'Thửa ở tờ chưa gán thôn', 1]       # sheet LƯU Ý: tờ 9 chưa gán thôn
+    assert wb[BCN.SHEET_TOTAL]['C6'].value == 40 and wb[BCN.SHEET_TOTAL]['E6'].value == "='An Đức'!C14" and wb['An Đức']['H7'].value == 1
+    assert [c.value for c in wb[BCN.SHEET_OLD_VILLAGE][5]][:6] == [1, 'An Đức', '1', 'Triệu', None, '26-27']
+    assert wb[BCN.SHEET_TOTAL]['A2'].value == 'Kỳ theo dõi: 05/11–30/11/2026' and wb['An Đức']['I8'].value == 1
     nk = [(n.hanh_dong, n.doi_tuong) for n in phien.query(M.NhatKy).filter_by(doi_tuong='bao_cao_ngay').order_by(M.NhatKy.id)]
     assert nk == [('them', 'bao_cao_ngay')] + [('sua', 'bao_cao_ngay')] * 4 + [('tai_ve', 'bao_cao_ngay')]     # mọi lần ghi, lượt tải có nhật ký
 
@@ -241,7 +241,7 @@ def test_file_dua_len_tu_may_quan_tri(tren_may, db, phien, may_khach, vao, app_t
     đã có và ghi tiếp lên chính file đó; file hỏng → câu báo, không 500."""
     import hashlib
     tren_may.tao_bao_cao(list(THON))
-    tren_may.sua(lambda wb: BCN.ghi_nhap_tay(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10)))
+    tren_may.sua(lambda wb: BCN.write_manual_entry(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10)))
     nd = tren_may.doc_bao_cao()
     sha = hashlib.sha256(nd).hexdigest()
     app_thu.state.kho_tep.nhan(sha, [nd])
@@ -314,7 +314,7 @@ def test_thon_cu_tach_va_to_chung_cho_dung_so_cua_may(dia_ban_tam, phien):
     _thon_gia(cfg, list(to), to, cu)
     _phan_loai_gia(cfg.batch_folder('p1')['CLASSIFICATION'], 'Xã', thua)
     _ra_soat_gia(cfg, 'ocr_b', [('HS1', 'Đã kiểm', 'AB 1', '', '', '2', '1'), ('HS2', '', 'AB 2', '', '', '3', '77')], don_vi='B')
-    tren_may = BCN.NguonMay('t/p')
+    tren_may = BCN.MachineSource('t/p')
     d = M.DiaBan(ma='t/p', ten_tinh='t', ten_xa='p')
     phien.add(d)
     phien.flush()
@@ -350,8 +350,8 @@ def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phi
     nguyên; dòng TỔNG CỘNG ghi số thửa không trùng; phần chưa khớp danh sách phân khai tách riêng."""
     import hashlib
     wb = _khung_cu(list(THON), 'p')
-    BCN.ghi_nhap_tay(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10))
-    BCN.ghi_ky(wb, 'Tháng 11/2026')
+    BCN.write_manual_entry(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10))
+    BCN.write_sign(wb, 'Tháng 11/2026')
     buf = io.BytesIO()
     wb.save(buf)
     sha = hashlib.sha256(buf.getvalue()).hexdigest()
@@ -368,8 +368,8 @@ def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phi
     assert [r['tong_phan_khai'] for r in a['tong_hop']] == [5, 3, 0] and a['tong_cong']['tong_phan_khai'] == 8     # 9 thửa − 1 ở tờ chưa gán
     assert a['tong_hop'][1]['ngoai']['thu_gcn'] == 6 and a['tong_cong']['con'] == 8 - 3
     w = openpyxl.load_workbook(io.BytesIO(may_khach.get(f'{u}/tai-file', headers=h).content))
-    ws = w[BCN.SHEET_TONG]
-    assert w.sheetnames == [BCN.SHEET_TONG, *THON, *BCN.SHEET_PHU] and ws['O3'].value == 'Chưa khớp danh sách phân khai'
+    ws = w[BCN.SHEET_TOTAL]
+    assert w.sheetnames == [BCN.SHEET_TOTAL, *THON, *BCN.SHEET_AUX] and ws['O3'].value == 'Chưa khớp danh sách phân khai'
     assert (ws['E7'].value, ws['N7'].value, ws['E9'].value, ws['C7'].value) == ("='Chợ Sa'!C14", "='Chợ Sa'!J14", 8, 12)
     assert (w['Chợ Sa']['B13'].value, w['Chợ Sa']['H9'].value, w['Chợ Sa']['C14'].value) == ('Chưa khớp danh sách phân khai', 3, '=SUM(C7:C13)')
 

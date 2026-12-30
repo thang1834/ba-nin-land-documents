@@ -73,12 +73,12 @@ def tao_goi_json(manifest, signatures, notes, released_at=None):
 
 def run_rust(argv):
     """BANIN_LENH_RUST có phat-hanh-goi và có nhị phân: chạy `banin phat-hanh-goi <argv>` → mã thoát; None khi tắt, lệnh Rust nhường
-    (scripts/lenh_rust.MA_NHUONG — tham số khác dạng đủ, gói ZIP bản Rust chưa chắc đọc trùng; chưa in / chép gì) hay nhị phân không chạy
+    (scripts/lenh_rust.CODE_YIELD — tham số khác dạng đủ, gói ZIP bản Rust chưa chắc đọc trùng; chưa in / chép gì) hay nhị phân không chạy
     được (một dòng cảnh báo) → bản Python chạy."""
     spec = importlib.util.spec_from_file_location('lenh_rust', PROJECT_ROOT / 'scripts' / 'lenh_rust.py')
     rust_runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rust_runner)
-    binary = rust_runner.nhi_phan('phat-hanh-goi')
+    binary = rust_runner.second_part('phat-hanh-goi')
     if not binary:
         return None
     try:
@@ -86,7 +86,7 @@ def run_rust(argv):
     except OSError as error:
         logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', binary, type(error).__name__)
         return None
-    return None if exit_code == rust_runner.MA_NHUONG else exit_code
+    return None if exit_code == rust_runner.CODE_YIELD else exit_code
 
 
 def main(argv=None):

@@ -84,7 +84,7 @@ def thay_json(ten, **kw):
         d = json.loads((db / ten).read_text(encoding='utf-8'))
         for k, v in kw.items():
             d.pop(k, None) if v is None else d.__setitem__(k, v)
-        D.write_json(db / ten, d)
+        D.ghi_json(db / ten, d)
     return f
 
 
@@ -200,13 +200,13 @@ AP = '5|--dot|ocr_an_phu'
 BA = '5|--dot|ocr_binh_an'
 DK = '5|--dot|ddk_an_phu'
 BG = [('AA 100001', 'ocr_an_phu', False), ('AA 100002', 'ocr_an_phu', True), ('aa  100013', 'ocr_an_phu', None), ('AA 100011', 'ocr_an_phu', False)]
-bg = xa(lambda db: D.handover_count(db, BG))
+bg = xa(lambda db: D.so_ban_giao(db, BG))
 
 
 def bg_het(db):
     """Mọi hồ sơ của phiên An Phú đã bàn giao, không hồ sơ nào sửa sau."""
     ds = [p.name for p in (db / 'dot' / 'ocr_an_phu' / 'ho_so').iterdir()]
-    D.handover_count(db, [(m, 'ocr_an_phu', False) for m in ds + ['AA 100099', D.DON.format(101, 60)]])
+    D.so_ban_giao(db, [(m, 'ocr_an_phu', False) for m in ds + ['AA 100099', D.DON.format(101, 60)]])
 
 
 def cat_kiem(data):
@@ -251,7 +251,7 @@ them('b5_don_xuat_chung', DK + '|--xuat-ho-so|chung')
 them('b5_don_thong_bao', DK + '|--thong-bao|--tb-so-dau|7|--tb-ngay|20/11/2026')
 them('b5_don_thong_bao_lai', DK + '|--thong-bao|--tb-ngay|2026-11-25|--out-dir|{goc}/r1', DK + '|--thong-bao|--out-dir|{goc}/r2|--tb-so-dau|1',
      giua=cat_kiem,
-     chuan_bi=xa(lambda db: D.write_json(db / 'thong_bao/so_thong_bao.json', {'cap': [
+     chuan_bi=xa(lambda db: D.ghi_json(db / 'thong_bao/so_thong_bao.json', {'cap': [
          {'nam': 2026, 'so': 2, 'ma': D.DON.format(101, 7), 'ngay': '2026-11-01'}, {'nam': 2026, 'so': 3, 'ma': 'khác', 'ngay': '2026-11-01'},
          {'nam': 2025, 'so': 90, 'ma': D.DON.format(101, 8), 'ngay': 'lạ'}, {'nam': '2026', 'so': 4}, 'rác']})))
 them('b5_don_so_thong_bao_hong', DK + '|--thong-bao', chuan_bi=xa(hong('thong_bao/so_thong_bao.json', b'{"cap": 5}')))
@@ -272,15 +272,15 @@ them('b5_ban_giao_ke_ca', AP + '|--ke-ca-da-ban-giao', chuan_bi=bg)
 them('b5_ban_giao_bo_sung', AP + '|--chi-sua-sau-ban-giao', chuan_bi=bg)
 them('b5_ban_giao_bo_sung_gom', '5|--dot|ocr_an_phu|ocr_binh_an|--chi-sua-sau-ban-giao|--tach-chua-dat', chuan_bi=bg)
 them('b5_ban_giao_gom', '5|--ca-xa|--tach-chua-dat', chuan_bi=bg)
-them('b5_ban_giao_don', DK, chuan_bi=xa(lambda db: D.handover_count(db, [(D.DON.format(101, 7), 'ddk_an_phu', False)])))
+them('b5_ban_giao_don', DK, chuan_bi=xa(lambda db: D.so_ban_giao(db, [(D.DON.format(101, 7), 'ddk_an_phu', False)])))
 them('b5_ban_giao_bo_sung_khong_co', AP + '|--chi-sua-sau-ban-giao')
 them('b5_ban_giao_het', AP, chuan_bi=xa(bg_het))
-them('b5_ban_giao_chua_kiem', BA + '|--tach-chua-dat', chuan_bi=xa(lambda db: D.handover_count(db, [('BB 200002', 'ocr_binh_an', None)], bao_cao='')))
+them('b5_ban_giao_chua_kiem', BA + '|--tach-chua-dat', chuan_bi=xa(lambda db: D.so_ban_giao(db, [('BB 200002', 'ocr_binh_an', None)], bao_cao='')))
 them('b5_ban_giao_hong', AP, chuan_bi=xa(hong('ban_giao/so_ban_giao.xlsx')))
 them('b5_ban_giao_hong_ke_ca', AP + '|--ke-ca-da-ban-giao', chuan_bi=xa(hong('ban_giao/so_ban_giao.xlsx')))
-them('b5_ban_giao_sai_sheet', AP, chuan_bi=xa(lambda db: (D.handover_count(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: setattr(wb.active, 'title', 'X'))(db))))
-them('b5_ban_giao_thieu_cot', AP, chuan_bi=xa(lambda db: (D.handover_count(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: setattr(wb.active['A1'], 'value', 'X'))(db))))
-them('b5_ban_giao_kieu_o', AP, chuan_bi=xa(lambda db: (D.handover_count(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: (
+them('b5_ban_giao_sai_sheet', AP, chuan_bi=xa(lambda db: (D.so_ban_giao(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: setattr(wb.active, 'title', 'X'))(db))))
+them('b5_ban_giao_thieu_cot', AP, chuan_bi=xa(lambda db: (D.so_ban_giao(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: setattr(wb.active['A1'], 'value', 'X'))(db))))
+them('b5_ban_giao_kieu_o', AP, chuan_bi=xa(lambda db: (D.so_ban_giao(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: (
     setattr(wb.active['E2'], 'value', date(2026, 11, 1)), setattr(wb.active['E4'], 'value', 'không rõ'), setattr(wb.active['I2'], 'value', datetime(2026, 11, 1, 8)), wb.active.append([None, 'x']), wb.active.append(['ZZ']))) (db))))
 them('b5_chi_cap_nhat_so', '5|--dot|ocr_an_phu|--chi-cap-nhat-so')
 them('b5_chi_cap_nhat_so_con_chua', BA + '|--chi-cap-nhat-so')
@@ -315,7 +315,7 @@ def json_hs(phien, ma, f):
         p = next(x for x in ingest.find_dossier_json(db / 'dot' / phien) if x.stem == ingest.safe_stem(ma))   # cả JSON phẳng kiểu cũ
         hs = json.loads(p.read_text(encoding='utf-8'))
         f(hs)
-        D.write_json(p, hs)
+        D.ghi_json(p, hs)
     return g
 
 
@@ -335,10 +335,10 @@ def ho_so_loi(phien, loi, ma='AA 100050'):
         mf['files'] += [{'ten_file': f'{ma}-GCN.pdf', 'ma_ho_so': ma, 'loai': 'GCN', 'trang_thai': 'ok', 'duong_dan': f'{ma}\\{ma}-GCN.pdf'},
                         {'ten_file': f'{ma}-GT.pdf', 'ma_ho_so': ma, 'loai': 'GT', 'trang_thai': 'ok', 'duong_dan': f'{ma}\\{ma}-GT.pdf',
                          'canh_bao': ['Có 2 file cùng mã', 'khác']}]
-        D.write_json(d / 'manifest.json', mf)
+        D.ghi_json(d / 'manifest.json', mf)
         tk = json.loads((d / 'tong_ket.json').read_text(encoding='utf-8'))
         tk['ho_so_loi'] = {ma: loi, 'AA 100001': 'có JSON', 'DD 400001': 'có JSON', 'ZZ 1': 'không trong manifest'}
-        D.write_json(d / 'tong_ket.json', tk)
+        D.ghi_json(d / 'tong_ket.json', tk)
     return g
 
 
@@ -349,7 +349,7 @@ def du_duong(phien):
         mf = json.loads(p.read_text(encoding='utf-8'))
         for e in mf['files']:
             e.setdefault('duong_dan', '')
-        D.write_json(p, mf)
+        D.ghi_json(p, mf)
     return g
 
 
@@ -413,7 +413,7 @@ def co_bao_cao(sua=None, thon=('An Phú', 'Bình An', 'Cầu Đá', 'Đông Hả
             sua(B, wb)
         D.luu(wb, db / BC)
         if tom_tat is not None:
-            D.write_json(db / 'bao_cao_ngay' / 'bao_cao_ngay.json', tom_tat)
+            D.ghi_json(db / 'bao_cao_ngay' / 'bao_cao_ngay.json', tom_tat)
     return f
 
 
@@ -457,7 +457,7 @@ def _sua_tay(B, wb):
 
 
 def _bg_ngay(db):
-    D.handover_count(db, [('AA 100001', 'ocr_an_phu', False), (D.DON.format(101, 7), 'ddk_an_phu', False), ('AA 100002', 'ocr_an_phu', None)])
+    D.so_ban_giao(db, [('AA 100001', 'ocr_an_phu', False), (D.DON.format(101, 7), 'ddk_an_phu', False), ('AA 100002', 'ocr_an_phu', None)])
 
 
 them('ngay_tao_moi', N)

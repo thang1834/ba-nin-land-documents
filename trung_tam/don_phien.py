@@ -184,7 +184,7 @@ def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_
     # hai PDF vào hồ sơ quét đơn ĐKĐĐ của thôn — như máy thợ nhận việc của Chuyển vào OCR (may_tho.chuan_hoa_viec_ocr)
     size_by_id = dict(session.execute(select(MODELS.Tep.id, MODELS.Tep.co).where(MODELS.Tep.id.in_([t for _, t in form_files]))).all())
     scan_result = SCAN_RECORDS.ghi(session, locality.id, 'ddk', unit_name, [(f'{code}/{t}', sha_by_id[file_id], size_by_id.get(file_id, 0)) for t, file_id in form_files], actor.nguoi.id)
-    RECORDS.write_summary(session, ocr_session, {**record_counts, 'tep_moi': 0, 'byte_moi': 0, 'loi': []})
+    RECORDS.ghi_tom_tat(session, ocr_session, {**record_counts, 'tep_moi': 0, 'byte_moi': 0, 'loi': []})
     SYNC.phat(session, 'sua', 'ho_so_quet', locality.id, locality.id, {'loai': 'ddk', 'don_vi': unit_name, **scan_result})
     SYNC.phat(session, 'nhap', 'ra_soat_bang', ocr_session.id, locality.id, {'phien_ocr_id': ocr_session.id, 'phien': ocr_session.ma, 'bang': applied, 'nhap_don': code})
     BACKGROUND_BOOK.hen(session, actor, ocr_session, table_names[0])

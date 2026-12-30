@@ -90,7 +90,7 @@ def chay_rust():
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
     import lenh_rust
-    binary = lenh_rust.nhi_phan(RUST_COMMAND)
+    binary = lenh_rust.second_part(RUST_COMMAND)
     if not binary:
         return None
     server_binary = Path(binary).with_name('banin-may-chu' + ('.exe' if os.name == 'nt' else ''))
@@ -114,7 +114,7 @@ def chay_rust():
             continue
         if isinstance(entry, dict) and type(entry.get('dia_ban_id')) is int and 'so_thon' in entry:     # type is int: True == 1 không phải id
             done[entry['dia_ban_id']] = entry['so_thon']
-    if exit_code == lenh_rust.MA_NHUONG and not done:
+    if exit_code == lenh_rust.CODE_YIELD and not done:
         return None
     if exit_code:
         LOG.warning('Báo cáo ngày tự động: bản Rust thoát mã %s — bản Python làm các địa bàn nó chưa báo', exit_code)

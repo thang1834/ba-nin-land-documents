@@ -529,9 +529,9 @@ def dung_goi_ocr(phien, v, goc):
         needs_pdf = {i: ma for i, ma in records if cfg.dossier_code_key(ma) in source_key}       # bản đã OCR của hồ sơ nguồn: Bước 4 so PDF
         if po.ma == ma_phien:
             if po.manifest is not None:
-                STEP_RUNNER._write_json(td['MANIFEST'], po.manifest)
+                STEP_RUNNER._ghi_json(td['MANIFEST'], po.manifest)
             if po.tong_ket is not None:
-                STEP_RUNNER._write_json(td['SUMMARY'], po.tong_ket)
+                STEP_RUNNER._ghi_json(td['SUMMARY'], po.tong_ket)
             reader = STEP_RUNNER.ghi_ho_so_json(phien, po, td['BATCH'])
             for table_name in [b['ten'] for b in REVIEW.cac_bang(phien, [po.id]).get(po.id, [])]:
                 STEP_RUNNER.ghi_bang(phien, po, table_name, td['BATCH'] / table_name, reader)

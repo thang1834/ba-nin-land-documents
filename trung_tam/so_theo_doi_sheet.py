@@ -62,7 +62,7 @@ def dau(session, locality):
                          .order_by(MODELS.Thon.thu_tu, MODELS.Thon.id)).all()
     # cấp xã ('Xã' / 'Phường' / 'Đặc khu' / '') luôn vào dấu: chữ của Sheet theo cấp (cột "Thôn" / "TDP" / "Thôn / TDP"…) — khai / đổi
     # cấp thì Sheet dựng lại (28/11/2026; cùng lần VERSION 2 nên xã đã có cấp không dựng lại thêm lần nào)
-    payload = [PHIEN_BAN, locality.ten_xa, [str(value) for value in stats], [list(title) for title in villages], LOCALITY_LEVEL.commune_level_name(locality)]
+    payload = [PHIEN_BAN, locality.ten_xa, [str(value) for value in stats], [list(title) for title in villages], LOCALITY_LEVEL.cap_xa(locality)]
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()
 
 
@@ -183,7 +183,7 @@ def dung_xlsx(session, locality, now=None):
 # ------------------------------------------------------------------------------------------------------------ đồng bộ
 def dong_bo(drive, session, locality):
     """Sheet của địa bàn mang đúng dữ liệu hiện có (dựng + tải lên khi dấu đổi; chưa có thì tạo) → id Sheet."""
-    return DAILY_REPORT_DRIVE.dong_bo_chung(session.get_bind().engine, drive, KHOA_DIA_BAN, locality.id, locality.ten_xa, ten(locality.ten_xa, LOCALITY_LEVEL.commune_level_name(locality)),
+    return DAILY_REPORT_DRIVE.dong_bo_chung(session.get_bind().engine, drive, KHOA_DIA_BAN, locality.id, locality.ten_xa, ten(locality.ten_xa, LOCALITY_LEVEL.cap_xa(locality)),
                              lambda: (dau(session, locality), lambda: dung_xlsx(session, locality)))
 
 

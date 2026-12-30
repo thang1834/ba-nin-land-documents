@@ -68,7 +68,7 @@ def pytest_ignore_collect(collection_path, config):
 def pytest_configure(config):
     config.addinivalue_line('markers', 'ngoai_goi: thử phần không có trong gói phát hành (quản trị) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ma_nguon: kiểm trên mã nguồn (đọc file .py, inspect.getsource, nạp lại code) — bỏ qua trên bản đóng gói')
-    config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.thu_muc_ho_so_lo() thật (không thay bằng hồ sơ LibreOffice của lần test)')
+    config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.folder_dossier_batch() thật (không thay bằng hồ sơ LibreOffice của lần test)')
     config.addinivalue_line('markers', 'thu_model_that: dùng llm_ocr.test_model thật (test tự thay requests) thay vì bản giả "đạt"')
     config.addinivalue_line('markers', 'nhieu_ket_noi: test máy chủ trung tâm cần nhiều kết nối CSDL cùng lúc — trong tiến trình cũng commit thật'
                                        ' (tests/may_chu_trung_tam/conftest.py)')

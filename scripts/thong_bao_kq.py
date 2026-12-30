@@ -25,7 +25,7 @@ Hồ sơ đã có số (xuất lại) giữ số và ngày cũ. Máy chủ trung
 
 Bản Rust (`banin thong-bao`, rust/crates/banin/src/thong_bao.rs; docs/ke-hoach-rust.md GĐ3): BANIN_LENH_RUST có `thong-bao` và
 BANIN_LENH_RUST_TEP trỏ nhị phân (scripts/lenh_rust.py) thì xuat() đưa các dòng qua file JSON cho lệnh đó làm trọn phần trên (cùng dòng in,
-file Word, sổ số, tóm tắt); lệnh nhường (mã lenh_rust.MA_NHUONG — chưa in, chưa ghi gì) hay lỗi, hoặc dòng có kiểu không chắc trùng → làm
+file Word, sổ số, tóm tắt); lệnh nhường (mã lenh_rust.CODE_YIELD — chưa in, chưa ghi gì) hay lỗi, hoặc dòng có kiểu không chắc trùng → làm
 bằng Python như cũ. Mặc định tắt.
 """
 

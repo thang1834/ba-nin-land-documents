@@ -46,7 +46,7 @@ def mf_sua(phien, f):
         p = db / 'dot' / phien / 'manifest.json'
         mf = json.loads(p.read_text(encoding='utf-8'))
         f(mf)
-        D.write_json(p, mf)
+        D.ghi_json(p, mf)
     return g
 
 

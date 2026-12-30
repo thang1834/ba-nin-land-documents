@@ -520,7 +520,7 @@ CON_HO_SO = '''\
 import sys, time, pathlib
 sys.path.insert(0, {scripts!r})
 import excel_io
-print(excel_io.thu_muc_ho_so_lo(), flush=True)
+print(excel_io.folder_dossier_batch(), flush=True)
 co = pathlib.Path(sys.argv[1])
 han = time.monotonic() + 60
 while not co.exists() and time.monotonic() < han:

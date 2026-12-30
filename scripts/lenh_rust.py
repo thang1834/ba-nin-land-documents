@@ -6,16 +6,16 @@ Biến môi trường, đọc ở mỗi lần chạy:
   BANIN_LENH_RUST_TEP  đường dẫn nhị phân `banin`; không có file thì chạy Python và ghi một dòng cảnh báo
   BANIN_LENH_NHUONG    (tùy chọn) file nhận thêm một dòng "<lệnh>\t<lý do>" mỗi lần lệnh Rust nhường bản Python
 
-`thong-bao` (Bước 5 --thong-bao, scripts/thong_bao_kq.xuat) không phải script riêng: xuat() hỏi nhi_phan('thong-bao'), gọi
-`banin thong-bao` rồi tự làm bằng Python khi lệnh thoát mã MA_NHUONG (bản Rust chưa chắc làm trùng, chưa in / ghi gì) hay lỗi.
-`day-len` (python -m trung_tam.day_len, máy quản trị đẩy dữ liệu lên máy chủ trung tâm) cũng vậy: day_len.main() hỏi nhi_phan('day-len'),
-chạy `banin day-len <tham số>`, mã MA_NHUONG thì chạy tiếp bản Python cả lượt. Ba script triển khai ở máy quản trị
+`thong-bao` (Bước 5 --thong-bao, scripts/thong_bao_kq.xuat) không phải script riêng: xuat() hỏi second_part('thong-bao'), gọi
+`banin thong-bao` rồi tự làm bằng Python khi lệnh thoát mã CODE_YIELD (bản Rust chưa chắc làm trùng, chưa in / ghi gì) hay lỗi.
+`day-len` (python -m trung_tam.day_len, máy quản trị đẩy dữ liệu lên máy chủ trung tâm) cũng vậy: day_len.main() hỏi second_part('day-len'),
+chạy `banin day-len <tham số>`, mã CODE_YIELD thì chạy tiếp bản Python cả lượt. Ba script triển khai ở máy quản trị
 (trung_tam/trien_khai/dua_len.py, phat_hanh_app.py, phat_hanh_android.py) cũng vậy qua run_command() (lệnh dua-len, phat-hanh-app,
 phat-hanh-android). `phat-hanh-goi` (trung_tam/trien_khai/phat_hanh_goi.py) cùng cách. `kho-drive` (python -m trung_tam.kho_drive dong-bo /
 muc-luc, máy chủ) cũng vậy, nhưng nhị phân là `banin-may-chu` cạnh `banin` (kho_drive.chay_rust).
 
 Lệnh Rust cùng tham số, cùng nhật ký từng dòng và mã thoát với script, nên nơi gọi không phải biết đang chạy bản nào.
-Lệnh trong NHUONG có thể gặp đầu vào bản Rust chưa chắc làm trùng: khi đó nó thoát mã MA_NHUONG mà không để lại gì (Bước 1, 2 nhường
+Lệnh trong YIELD có thể gặp đầu vào bản Rust chưa chắc làm trùng: khi đó nó thoát mã CODE_YIELD mà không để lại gì (Bước 1, 2 nhường
 trước khi in / ghi; Bước 5, báo cáo ngày hoàn tác file đã ghi và gom chữ in ra tới cuối lượt; xuat-ban-do đã đọc .dgn qua MicroStation
 thì để lại raw/ vừa đọc — đúng file bản Python ghi — và nhật ký giai đoạn 1 đã in), và lớp bọc (chạy file này:
 `python lenh_rust.py <nhị phân> <lệnh> <script> <tham số…>`) chạy script Python với cùng tham số. Dừng lớp bọc (hết giờ) không dừng
@@ -95,7 +95,7 @@ def _no_window():
 
 def run_command(name, argv, root=None):
     """Lệnh `name` bật và có nhị phân: chạy `banin <name> <argv>` (vào ra chuẩn chung với tiến trình gọi) → mã thoát; None khi tắt, nhị phân
-    không chạy được (một dòng cảnh báo) hay lệnh Rust nhường (MA_NHUONG) — nơi gọi chạy bản Python. root: gốc dự án của script gọi, đưa
+    không chạy được (một dòng cảnh báo) hay lệnh Rust nhường (CODE_YIELD) — nơi gọi chạy bản Python. root: gốc dự án của script gọi, đưa
     cho bản Rust qua BANIN_GOC (không thì nó tìm từ thư mục đang chạy — chạy script của kho khác bằng đường dẫn tuyệt đối sẽ lệch kho);
     BANIN_PYTHON (Python này) để bản Rust tìm đúng site-packages (pdfium, onnxruntime, mô hình rapidocr của gói đang cài). Mã
     CODE_YIELD_NEXT trả nguyên cho nơi gọi (chỉ nơi biết làm nốt mới gặp)."""
@@ -124,7 +124,7 @@ def command(script, args, python=None):
 
 
 def run_unwrap(argv):
-    """Lớp bọc: chạy `<nhị phân> <lệnh> <tham số>`; nhị phân trả MA_NHUONG thì chạy `<script> <tham số>` bằng Python này → mã thoát.
+    """Lớp bọc: chạy `<nhị phân> <lệnh> <tham số>`; nhị phân trả CODE_YIELD thì chạy `<script> <tham số>` bằng Python này → mã thoát.
     BANIN_PYTHON (Python này) cho lệnh Rust gọi tiếp script Python khi bước con nhường (Bước 1 --roi-buoc-2 → Bước 2)."""
     binary, name, script, *args = argv
     code = subprocess.run([binary, name, *args], env={**os.environ, 'BANIN_PYTHON': sys.executable}).returncode

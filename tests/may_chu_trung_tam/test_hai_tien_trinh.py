@@ -224,18 +224,18 @@ def test_tripod_lenh_va_dien_thoai_cua_tien_trinh_da_chet_tu_het(phien, engine_t
     with P.begin() as p:
         p.execute(text("UPDATE tripod SET lenh_luc = lenh_luc - interval '1 minute'"))
         with pytest.raises(TP.HetHan):
-            KT.command_of(p, cu, 5)
+            KT.lenh_cua(p, cu, 5)
         moi = KT.ra_lenh(p, 1, 7, 'ho_so', {}, 'y')
     KT.xong(P, cu, {'muon': 1})                               # kết quả muộn của lệnh cũ không vào lệnh mới
     with P.begin() as p:
         assert KT.ket_qua(p, 1, 7, moi) == (False, None, '', 'ĐT') and KT.ket_qua(p, 1, 7, cu)[0] is False
         KT.bo(p, moi)
         p.execute(text("UPDATE tripod SET lan_cuoi = lan_cuoi - interval '10 seconds'"))
-        assert KT.summary(p, 1, 7)['san_sang'] is False
+        assert KT.tom_tat(p, 1, 7)['san_sang'] is False
         with pytest.raises(TP.NotReady):
             KT.ra_lenh(p, 1, 7, 'ho_so', {}, 'z')
         KT.tat(p, 1, 7, 5)
-        assert KT.hoi(p, 1, 7, 5) == (False, None) and KT.summary(p, 1, 7)['thiet_bi'] is None
+        assert KT.hoi(p, 1, 7, 5) == (False, None) and KT.tom_tat(p, 1, 7)['thiet_bi'] is None
 
 
 # ------------------------------------------------------------------------------------------------------------ khóa Google Sheet

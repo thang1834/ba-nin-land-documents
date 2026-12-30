@@ -65,7 +65,7 @@ async def _o_luong(nha_may, ham, *doi_so):
 def _lenh(phien, lenh_id, tb_id):
     """Lệnh đang mở của điện thoại này — không còn → 409."""
     try:
-        return KT.command_of(phien, lenh_id, tb_id)
+        return KT.lenh_cua(phien, lenh_id, tb_id)
     except TP.HetHan as e:
         raise LoiApi(409, 'het_han', str(e)) from None
 
@@ -174,7 +174,7 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
             don = DM._require_open_form(phien, ai, d['don_mo_id'], lock=True)
             if not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
                 raise LoiApi(415, 'anh_sai', 'Chỉ nhận ảnh JPEG hoặc PNG.', truong='anh')
-            kq['don'] = DM.day_du(DM.receive_image(phien, kho, ai, don, d['loai'], du_lieu))
+            kq['don'] = DM.day_du(DM.nhan_anh(phien, kho, ai, don, d['loai'], du_lieu))
         else:
             h = TN.doc(phien, d['ho_so_id'], khoa=True)
             kiem_quyen(phien, ai, h.dia_ban_id, 'sua')
@@ -225,7 +225,7 @@ class ChupVao(BaseModel):
 @router.get('/dia-ban/{id_}/tripod')
 def tom_tat(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     _dia_ban(phien, ai, id_)
-    return KT.summary(phien, id_, ai.nguoi.id)
+    return KT.tom_tat(phien, id_, ai.nguoi.id)
 
 
 def _ra_lenh(phien, ai, id_, vao):

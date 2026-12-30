@@ -454,7 +454,7 @@ def danh_dau_lai(kho, tao_dr):
 
 def chay_rust(argv, lenh='kho-drive'):
     """BANIN_LENH_RUST có `lenh` (kho-drive; drive-sheet — lượt nền Sheet sổ theo dõi / phân loại) và có nhị phân: chạy
-    `banin-may-chu kho-drive <argv>` → mã thoát; None khi tắt, thiếu nhị phân, không chạy được hay bản Rust nhường (lenh_rust.MA_NHUONG)
+    `banin-may-chu kho-drive <argv>` → mã thoát; None khi tắt, thiếu nhị phân, không chạy được hay bản Rust nhường (lenh_rust.CODE_YIELD)
     — bản Python chạy cả lượt."""
     scripts_dir = str(Path(__file__).resolve().parent.parent / 'scripts')
     if scripts_dir not in sys.path:
