@@ -1,7 +1,7 @@
 // Trang Điện thoại của bản web (TrangChup.vue): điện thoại quét mã QR Ghép điện thoại bằng camera thường → /lam-viec/chup?ghep=<mã>
 // (trung_tam/routers/dang_nhap.py). Trang không có vỏ (App.vue rẽ sang đây): đổi mã lấy phiên của cùng người rồi làm việc như app Bá Nin
-// Quét, chia bốn mục: Hồ sơ (chụp GCN / GT cho trang Tiếp nhận — 19/11/2026, iPhone chưa có app), CCCD + ký vào đơn đang mở của trang
-// Nhập đơn (18/11/2026), Ký bù đơn đã lưu, Tripod (máy tính bấm chụp). Mã của trang Tiếp nhận mở ở mục Hồ sơ (?muc=ho_so), của trang
+// Quét, chia năm mục: Hồ sơ (chụp GCN / GT cho trang Tiếp nhận — 19/11/2026, iPhone chưa có app), CCCD + ký vào đơn đang mở của trang
+// Nhập đơn (18/11/2026), Chỉ in CCCD không cần đơn (30/12/2026, #1767), Ký bù đơn đã lưu, Tripod (máy tính bấm chụp). Mã của trang Tiếp nhận mở ở mục Hồ sơ (?muc=ho_so), của trang
 // Nhập đơn ở mục CCCD + ký.
 // Phần thuần để Vitest thử: nhận trang, đọc mã / mục trên địa chỉ, nhãn trạng thái từng ảnh, dòng tóm tắt hồ sơ, toạ độ ký khi khung
 // quay 90°, co giãn nét.
@@ -10,14 +10,15 @@ import { chu, type KhoaChu } from '../../ngon-ngu'
 import { nhanThieuTrang, type HoSoTt, type TrangTt } from '../tiep_nhan/trung-tam'
 import { DAY_NET_KY_TOI_DA, DAY_NET_KY_TOI_THIEU, MAU_SO_CAO_NET_KY } from '../../kich-thuoc'
 
-export type MucChup = 'ho_so' | 'don' | 'ky_bu' | 'tripod'
+export type MucChup = 'ho_so' | 'don' | 'chi_in' | 'ky_bu' | 'tripod'
 export const KHOA_MUC_CHUP = 'banin_chup_muc'
 export const KHOA_THON_CHUP = 'banin_chup_thon'
 export const CAC_MUC: { value: MucChup; label: KhoaChu }[] = [
   { value: 'ho_so', label: 'chup.muc_ho_so' }, { value: 'don', label: 'chup.muc_cccd_ky' },
+  { value: 'chi_in', label: 'chup.muc_chi_in' },
   { value: 'ky_bu', label: 'chup.muc_ky_bu' }, { value: 'tripod', label: 'chup.muc_tripod' },
 ]
-/** Nhãn bốn mục theo ngôn ngữ giao diện (#1046) — gọi trong computed để đổi ngôn ngữ vẽ lại ngay. */
+/** Nhãn năm mục theo ngôn ngữ giao diện (#1046) — gọi trong computed để đổi ngôn ngữ vẽ lại ngay. */
 export const cacMucChup = (): { value: MucChup; label: string }[] => CAC_MUC.map(m => ({ value: m.value, label: chu(m.label) }))
 
 /** Mục mở sẵn ghi trên địa chỉ (?muc=…) — mục lạ / không có → null. */
