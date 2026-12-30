@@ -183,7 +183,7 @@ const nhanChupLai = (loai: MatCccd) => chu('chup.chup_lai_loai', { loai: tenLoai
         <b v-if="hoTen">{{ hoTen }}</b>
       </p>
       <!-- một nút chụp duy nhất: mặt sắp chụp ghi ngay trên nút; mặt trước đang xử lý nền không khóa nút chụp mặt sau -->
-      <UButton :label="nhanNutChinh" :icon="bieuTuong('add_a_photo')" size="xl" class="justify-center"
+      <UButton :label="nhanNutChinh" :icon="bieuTuong('add_a_photo')" size="xl" class="min-h-16 w-full justify-center text-base"
                :color="matKe ? 'primary' : 'neutral'" :variant="matKe ? 'solid' : 'outline'" :disabled="!matKe"
                @click="matKe && chup(matKe)" />
       <UCard v-for="loai in MUC" :key="loai" :ui="{ body: 'p-3 sm:p-3' }">

@@ -311,6 +311,8 @@ function chonDonMenu(e: MouseEvent) {
     </template>
     <!-- 20/11/2026 (người dùng: "làm tương tự phần tìm kiếm và xem này" như trang Tiếp nhận): Người làm là nút biểu tượng nhóm cùng hàng
          ô tìm, bấm xổ danh sách; đang lọc một người thì nút tô nền, rê chuột xem đang chọn ai -->
+    <!-- danh sách người Chỉ in CCCD (trang Nhập đơn) nằm trong thanh bên này, trên danh sách đơn (Walter 30/12/2026) -->
+    <template #truoc-ds><slot name="truoc-ds" /></template>
     <template #canh-tim>
       <UDropdownMenu v-if="ds && xemTatCa" :items="mucNguoi" :content="{ align: 'end' }" :ui="{ content: 'min-w-56 max-h-96 overflow-auto' }">
         <UTooltip :text="chu('ndt.nguoi_lam_tooltip', { ten: tenNguoiChon })">

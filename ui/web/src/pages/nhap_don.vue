@@ -783,7 +783,10 @@ usePhimTrang(() => [
       <!-- cột trái là đơn đã lưu trên máy chủ theo ngày, Ghép điện thoại, In cả ngày, Chuyển vào OCR, ghép chữ ký ký bù chờ (16/11/2026) -->
       <DonTrungTam ref="cotTt" :db="db" sua-duoc :dang-sua="suaTt?.id ?? ''"
                    xem-trong-trang @loi="(c: string) => loiTt = c" @mo="id => truocKhiBo(() => moDon.chay(id))" @da-xoa="khiXoaDon"
-                   @xem="hienPdf" />
+                   @xem="hienPdf">
+        <!-- đích Teleport danh sách người Chỉ in CCCD: trong thanh bên, trên danh sách đơn (Walter 30/12/2026) -->
+        <template #truoc-ds><div v-show="cheDoCccd" id="nd-cccd-ds" /></template>
+      </DonTrungTam>
       <ChiInCccd v-if="db.tt.diaBanId != null" v-show="cheDoCccd" ref="chiIn" :active="cheDoCccd" :dia-ban-id="db.tt.diaBanId" :tripod="!!tripod"
                  :don-form-id="don.id" :muc-giay="GIAY_CHON" @doi-giay="v => { giayTab = v }" @da-gan="() => void hoiPhien()" />
       <SplitPane v-if="!cheDoCccd" ref="chia" class="min-w-0 flex-1" :nho-trai="KHOA_TRAI" :nho-doi="KHOA_DOI" :mac-dinh="CHIA_DEU" xep>
