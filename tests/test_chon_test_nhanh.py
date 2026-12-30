@@ -12,6 +12,9 @@ def test_docs_khong_chay_test():
     assert r["pytest"] == ["tests/test_tai_lieu_khop_ma.py"] and not r["vitest"] and not r["can_kiem_tong"]
     r = chon.chon(["docs/changelog/2026.md", "docs/ci/tu-dong-hoa.md"])
     assert not r["pytest"] and not r["can_kiem_tong"]
+    # #1674: issue template ánh xạ test cấu hình .github, không bắt Kiểm tổng
+    r = chon.chon([".github/ISSUE_TEMPLATE/config.yml", ".github/ISSUE_TEMPLATE/tinh-nang.yml"])
+    assert r["pytest"] == ["tests/test_cau_hinh_github.py"] and not r["can_kiem_tong"]
     # app Quét riêng bị paths-ignore ở workflow: trộn vào PR khác không tự chặn
     r = chon.chon(["ba-nin-quet/App/Windows/SmartDoc.Core/ImportLibrary.cs"])
     assert not r["pytest"] and not r["can_kiem_tong"]
