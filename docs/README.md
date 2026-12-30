@@ -29,7 +29,7 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [giao-dien.md](giao-dien.md) | Giao diện (SPA trên máy chủ trung tâm): khởi động, thanh bên, từng trang | Kỹ thuật |
 | [may-chu-trung-tam.md](may-chu-trung-tam.md) | Máy chủ trung tâm `trung_tam/` (API + PostgreSQL cho app Windows / Mac / Android / iPhone, từ 14/11/2026): chạy trên máy dev, cấu hình, bảng nền, dạng lỗi, đăng nhập, đồng bộ, bảng rà soát OCR trong CSDL (GĐ3), tiếp nhận hồ sơ quét + đơn ĐKĐĐ (GĐ6–7), máy thợ nhận việc OCR (GĐ5), Alembic, test, các giai đoạn, dựng và cập nhật máy chủ thật | Kỹ thuật, Quản trị |
 | [quy-uoc-ten-file.md](quy-uoc-ten-file.md) | Quy ước đặt tên file trong repo và file xuất (ngày ISO, header UTF-8 RFC 5987, làm sạch tên đợt VBDLIS) — issue #1041 | Kỹ thuật |
-| [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md) | Quy ước tên biến/hàm/comment tiếng Anh cho mã mới + công cụ kiểm tra tên mới, lộ trình đổi tên theo đợt — issue #1045, đợt 198–208 đã gộp, đợt gom routers nửa A ngày 30/12/2026 | Kỹ thuật |
+| [quy-uoc-ten-tieng-anh.md](quy-uoc-ten-tieng-anh.md) | Quy ước tên biến/hàm/comment tiếng Anh cho mã mới + công cụ kiểm tra tên mới, lộ trình đổi tên theo đợt — issue #1045, đợt 198–208 + gom routers/scripts/ui-core đã gộp 30/12/2026, gom trung_tam ngoài routers + vo_app đang chờ Kiểm tổng | Kỹ thuật |
 | [vbdlis-xuat-du-lieu.md](vbdlis-xuat-du-lieu.md) | Exporter VBDLIS Giai đoạn 2 (07/12/2026): xuất CSV 19 cột nạp extension Điền Nhanh từ danh sách TB + cấu hình địa bàn; bảng ánh xạ từng cột, quy tắc thiếu dữ liệu, số biên nhận, chia phần; VBDLIS để sau theo chốt của Walter 28/12/2026, exporter chưa nối CSDL/API tải file | Kỹ thuật |
 | [bao-mat-luu-tru.md](bao-mat-luu-tru.md) | Dữ liệu cá nhân, kho mã, OCR bằng LLM, khóa API | Kỹ thuật, Quản trị |
 | [bao-tri.md](bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, CI, mốc quyết định nghiệp vụ (từ 21/11/2026; mốc cũ hơn ở [luu-tru/](luu-tru/moc-quyet-dinh-2026-10-11.md)) | Kỹ thuật |
@@ -56,6 +56,7 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | File | Nội dung | Người đọc |
 |---|---|---|
 | [rust-idiomatic.md](rust-idiomatic.md) | Quy tắc Rust idiomatic + lint clippy (tham khảo BeautifulRust) | Kỹ thuật |
+| [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md) | Kế hoạch cải thiện — chỉ phần chưa xong: vận hành máy chủ thật (PC-1/PC-2/BM-3/BM-13/KT-5/VH-9), cờ LLM/độ tin cậy, backlog KT-11/PC-3/PC-9/PC-10; cổng khô `scripts/kiem_cong_van_hanh.py` | Kỹ thuật, Quản trị |
 | [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch Rust — chỉ phần còn lại: 3 tuyến Chỉ in CCCD, KT-1 mở nốt 4 tuyến so, ảnh/PDF/OCR sang máy thợ GĐ C–F, gỡ Python GĐ6, sau GĐ6/GĐ7 | Kỹ thuật |
 | [ke-hoach-tich-hop-vbdlis.md](ke-hoach-tich-hop-vbdlis.md) | Kế hoạch VBDLIS — chỉ phần còn lại + nguyên tắc/câu hỏi treo; VBDLIS để sau theo chốt của Walter 28/12/2026 | Kỹ thuật, Quản trị |
 
