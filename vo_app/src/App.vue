@@ -3,13 +3,19 @@
 // dùng chọn "Chỉ mở bản web"): đăng nhập Gmail ở đây (trình duyệt hệ thống), xong (hay mở app còn phiên) chính cửa sổ này chuyển trang
 // sang bản web của máy chủ trung tâm. Trang này hiện lại khi phải đăng nhập, có lỗi, đang cập nhật app, hoặc bản web xin (đăng nhập lại,
 // đăng xuất, cập nhật, đổi máy chủ — ?viec=…, dung-vo.ts lamYeuCau). Tài khoản, bản app ở trang Cài đặt của bản web.
-import { onMounted } from 'vue'
+import { computed, onMounted } from 'vue'
 import { MAY_CHU_MAC_DINH, taoVo } from './dung-vo'
 import { docYeuCau } from './tauri'
 import { chu, doiNgonNgu, ngonNgu, nhanLoiVo } from './ngon-ngu'
+import { cheDo, cheDoKeTiep, datCheDo } from './sang-toi'
 
 const vo = taoVo()
 const { tt } = vo
+
+// Nút sáng/tối ở đầu trang (#1047): theo hệ thống → sáng → tối, lưu ở origin vỏ (sang-toi.ts)
+const bieuTuongCheDo = computed(() => ({ 'he-thong': 'lucide:monitor', sang: 'lucide:sun', toi: 'lucide:moon' }[cheDo.value]))
+const KHOA_CHE_DO = { 'he-thong': 'vo.che_do_he_thong', sang: 'vo.che_do_sang', toi: 'vo.che_do_toi' } as const
+const nhanCheDo = computed(() => chu('vo.che_do', { che_do: chu(KHOA_CHE_DO[cheDo.value]) }))
 
 onMounted(async () => {
   // bản web xin việc (ve_vo): cửa sổ vừa chuyển về đây kèm ?viec=… — đọc rồi xóa khỏi địa chỉ (F5 không làm lại)
@@ -23,7 +29,7 @@ onMounted(async () => {
   <UApp>
     <main class="mx-auto flex min-h-full max-w-md flex-col justify-center gap-5 p-6">
       <div class="flex items-center justify-between">
-        <span class="w-14" />
+        <UButton variant="outline" color="neutral" size="sm" class="w-14" :icon="bieuTuongCheDo" :aria-label="nhanCheDo" data-thu="nut-che-do" @click="datCheDo(cheDoKeTiep(cheDo))" />
         <h1 class="text-center text-xl font-semibold">Bá Nin Land Documents</h1>
         <UButton variant="outline" color="neutral" size="sm" class="w-14" :aria-label="chu('vo.doi_ngon_ngu', { ngon_ngu: ngonNgu === 'vi' ? 'English' : 'Tiếng Việt' })" @click="doiNgonNgu">{{ ngonNgu === 'vi' ? 'EN' : 'VI' }}</UButton>
       </div>

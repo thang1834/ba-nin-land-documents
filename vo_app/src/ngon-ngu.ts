@@ -60,6 +60,10 @@ const CHU_VI = {
   'vo.loi_can_cap_nhat': 'App đã cũ — cập nhật bản mới rồi mở lại.',
   'vo.loi_chua_duoc_cap': 'Gmail này chưa được cấp quyền dùng hệ thống — nhờ quản trị thêm.',
   'vo.loi_bi_khoa': 'Tài khoản đã bị khóa — liên hệ quản trị.',
+  'vo.che_do': 'Chế độ giao diện: {che_do} (bấm để đổi)',
+  'vo.che_do_he_thong': 'theo hệ thống',
+  'vo.che_do_sang': 'sáng',
+  'vo.che_do_toi': 'tối',
 } as const
 
 export type KhoaChu = keyof typeof CHU_VI
@@ -114,6 +118,10 @@ const CHU_EN: Record<KhoaChu, string> = {
   'vo.loi_can_cap_nhat': 'The app is too old — update to the new version and reopen it.',
   'vo.loi_chua_duoc_cap': 'This Gmail account has not been granted access to the system — ask an administrator to add it.',
   'vo.loi_bi_khoa': 'The account has been locked — contact an administrator.',
+  'vo.che_do': 'Appearance: {che_do} (click to change)',
+  'vo.che_do_he_thong': 'system',
+  'vo.che_do_sang': 'light',
+  'vo.che_do_toi': 'dark',
 }
 
 function docLuu(): NgonNgu {
