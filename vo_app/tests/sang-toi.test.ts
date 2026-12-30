@@ -4,9 +4,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cheDo, dangToi, ganCheDo } from '../src/sang-toi'
+import { cheDo, cheDoKeTiep, dangToi, datCheDo, ganCheDo } from '../src/sang-toi'
 
 const mainCss = readFileSync(join(process.cwd(), 'src/main.css'), 'utf8')
+const appVue = readFileSync(join(process.cwd(), 'src/App.vue'), 'utf8')
+const viteConfig = readFileSync(join(process.cwd(), 'vite.config.ts'), 'utf8')
 
 /** Giả lập prefers-color-scheme của hệ thống, trả hàm bắn sự kiện đổi. */
 function heThongToi(toi: boolean) {
@@ -66,6 +68,37 @@ describe('sáng/tối vỏ desktop (#1047)', () => {
     expect(ganCheDo()).toBe('he-thong')
     expect(dangToi.value).toBe(false)
     expect(cheDo.value).toBe('he-thong')
+  })
+
+  it('chọn tay áp ngay, lưu lại và thắng hệ thống đổi; nút chuyển quay vòng 3 chế độ', () => {
+    const doi = heThongToi(true)
+    ganCheDo()
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    datCheDo('sang')
+    expect(cheDo.value).toBe('sang')
+    expect(localStorage.getItem('gtdd_che_do')).toBe('sang')
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    expect(document.documentElement.style.colorScheme).toBe('light')
+    doi(false); doi(true)   // hệ thống đổi không lật lựa chọn tay
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    datCheDo('toi')
+    expect(localStorage.getItem('gtdd_che_do')).toBe('toi')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    datCheDo('he-thong')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)   // hệ thống đang tối
+    expect(cheDoKeTiep('he-thong')).toBe('sang')
+    expect(cheDoKeTiep('sang')).toBe('toi')
+    expect(cheDoKeTiep('toi')).toBe('he-thong')
+  })
+
+  it('App.vue có nút chuyển sáng/tối ở đầu trang, biểu tượng đóng gói sẵn trong bundle', () => {
+    expect(appVue).toContain('data-thu="nut-che-do"')
+    expect(appVue).toContain('datCheDo(cheDoKeTiep(cheDo))')
+    expect(appVue).toContain(':aria-label="nhanCheDo"')
+    for (const icon of ['lucide:monitor', 'lucide:sun', 'lucide:moon']) {
+      expect(appVue, icon).toContain(icon)
+      expect(viteConfig, icon).toContain(`'${icon}'`)
+    }
   })
 
   it('main.css có khối .dark khai đủ token --ui-* và --gtdd-* mà :root đè, giá trị khớp bản web', () => {

@@ -23,4 +23,14 @@ describe('ngôn ngữ vỏ app', () => {
     expect(localStorage.getItem('gtdd_ngon_ngu')).toBe('vi')
     expect(chu('vo.dang_xuat')).toBe('Đăng xuất')
   })
+
+  it('nhãn nút sáng/tối đủ vi/en (#1047)', () => {
+    expect(chu('vo.che_do', { che_do: chu('vo.che_do_he_thong') })).toBe('Chế độ giao diện: theo hệ thống (bấm để đổi)')
+    expect(chu('vo.che_do_sang')).toBe('sáng')
+    expect(chu('vo.che_do_toi')).toBe('tối')
+    doiNgonNgu()
+    expect(chu('vo.che_do', { che_do: chu('vo.che_do_he_thong') })).toBe('Appearance: system (click to change)')
+    expect(chu('vo.che_do_sang')).toBe('light')
+    expect(chu('vo.che_do_toi')).toBe('dark')
+  })
 })
