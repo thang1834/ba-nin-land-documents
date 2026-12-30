@@ -21,11 +21,11 @@ use crate::tuyen::don::{CHON_MO_ID, json_mo};
 
 const DOI_TUONG: &str = "don_mo";
 pub(super) const LOAI: [&str; 3] = ["truoc", "sau", "chu_ky"];
-/// routers/don_mo.ANH_TOI_DA
+/// routers/don_mo.MAX_IMAGE_BYTES
 pub const ANH_TOI_DA: usize = 25 * 1024 * 1024;
 const LA: Loi = Loi::Nhuong("đơn đang mở dạng lạ");
 
-/// routers/don_mo.TEN_ANH
+/// routers/don_mo.IMAGE_LABELS
 fn ten_anh(loai: &str) -> &'static str {
     match loai {
         "truoc" => "Mặt trước CCCD",
@@ -73,7 +73,7 @@ async fn doc_don(g: &mut Ghi<'_>, id: i64) -> Kq<Don> {
     Ok(Don { r, anh })
 }
 
-/// routers/don_mo._cua(…, khoa=True): đơn đang mở của ai cũng được, quyền sửa ở địa bàn của đơn.
+/// routers/don_mo._require_open_form(…, lock=True): đơn đang mở của ai cũng được, quyền sửa ở địa bàn của đơn.
 pub(super) async fn cua(g: &mut Ghi<'_>, id: i64) -> Kq<Don> {
     let r = sqlx::query("SELECT dia_ban_id FROM don_mo WHERE id = $1 FOR UPDATE")
         .bind(id)
@@ -93,7 +93,7 @@ async fn ghi_nk(g: &mut Ghi<'_>, viec: &str, id: i64, truoc: Option<serde_json::
         .await
 }
 
-/// routers/don_mo._con_mo
+/// routers/don_mo._require_still_open
 fn con_mo(d: &Don) -> Kq<()> {
     if d.r.try_get::<bool, _>("dong")? {
         let cau = "Đơn này đã đóng trên máy tính — mở lại màn CCCD + chữ ký để lấy đơn đang mở.";
@@ -102,7 +102,7 @@ fn con_mo(d: &Don) -> Kq<()> {
     Ok(())
 }
 
-/// routers/don_mo._sua: rev + 1, sự kiện don_mo (mo_luc: lần mở lại).
+/// routers/don_mo._touch_open_form: rev + 1, sự kiện don_mo (mo_luc: lần mở lại).
 pub(super) async fn sua(g: &mut Ghi<'_>, id: i64, mo_lai: bool) -> Kq<()> {
     #[derive(Serialize)]
     struct DuLieu {
@@ -244,7 +244,7 @@ pub(super) async fn nhan_anh(g: &mut Ghi<'_>, goc: &std::path::Path, d: Don, loa
     let sha = bam_hex(&du_lieu);
     let co = i64::try_from(du_lieu.len()).map_err(|_| LA)?;
     kho::nhan(goc, &sha, du_lieu).await?;
-    // don_dkdd._ghi_tai_len (tiep_nhan.tep_id + tep_tai_len)
+    // don_dkdd._record_upload (tiep_nhan.tep_id + tep_tai_len)
     sqlx::query("INSERT INTO tep (sha256, co) VALUES ($1, $2) ON CONFLICT (sha256) DO NOTHING")
         .bind(&sha)
         .bind(co)

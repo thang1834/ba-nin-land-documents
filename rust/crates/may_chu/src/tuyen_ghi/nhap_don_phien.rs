@@ -2,7 +2,7 @@
 //! hỏi lại mỗi vài giây khi điện thoại gửi ảnh CCCD / chữ ký vào đơn đang mở. Phiên = thư mục `<kho tệp>/../don_web/_don/<id 16 hex>/` của
 //! KhoDon (scripts/may_chu/don.py): `phien.json` giữ ảnh đã xử lý (cắt thẻ, chuẩn hóa chữ ký) và kết quả đọc thẻ.
 //!
-//! Bản Rust chỉ làm lượt hỏi KHÔNG phải xử lý gì (`_xu_ly` không đổi gì: mọi ảnh gốc của đơn đã có bản xử lý cùng sha256 hay đã ghi lỗi, ảnh
+//! Bản Rust chỉ làm lượt hỏi KHÔNG phải xử lý gì (`_process_images` không đổi gì: mọi ảnh gốc của đơn đã có bản xử lý cùng sha256 hay đã ghi lỗi, ảnh
 //! đã gỡ cũng đã gỡ khỏi phiên) — đọc `phien.json` rồi trả `gon` + `trang_thai_phien` như bản Python. Nhường Python: phiên chưa có
 //! `phien.json` (KhoDon.dam_bao tạo), có ảnh gốc chưa xử lý (cắt thẻ / chuẩn hóa chữ ký / đọc QR bằng OpenCV — không làm trùng được), ảnh đã
 //! gỡ khỏi đơn mà còn trong phiên (xóa tệp), `phien.json` hỏng hay dạng lạ, id đơn có chữ số ngoài ASCII.
@@ -120,7 +120,7 @@ pub(super) fn anh_phien(p: &[(Box<str>, J)]) -> Kq<&[(Box<str>, J)]> {
     }
 }
 
-/// `_xu_ly` không phải làm gì: mọi ảnh gốc của đơn đã có bản xử lý cùng sha256 (hay đã ghi lỗi), ảnh đã gỡ cũng đã gỡ khỏi phiên. Còn
+/// `_process_images` không phải làm gì: mọi ảnh gốc của đơn đã có bản xử lý cùng sha256 (hay đã ghi lỗi), ảnh đã gỡ cũng đã gỡ khỏi phiên. Còn
 /// lại → nhường (KhoDon của bản Python cắt thẻ / chuẩn hóa chữ ký / xóa ảnh rồi ghi ket_qua). `tru`: loại ảnh bỏ qua (POST nhap-don/anh
 /// đang xử lý chính loại đó bằng Rust — nhap_don_anh.rs).
 pub(super) fn khong_xu_ly(anh_goc: &J, ket_qua: &J, anh_p: &[(Box<str>, J)], tru: Option<&str>) -> Kq<()> {
@@ -130,7 +130,7 @@ pub(super) fn khong_xu_ly(anh_goc: &J, ket_qua: &J, anh_p: &[(Box<str>, J)], tru
         "ket_qua.anh không phải dict",
     )?;
     for &loai in DON_LOAI_ANH.iter().filter(|l| Some(**l) != tru) {
-        // KhoDon.LOAI — thứ tự xét ảnh của _xu_ly
+        // KhoDon.LOAI — thứ tự xét ảnh của _process_images
         let trong_phien = lay(anh_p, loai).is_some();
         let Some(gv) = lay(goc, loai).filter(|v| dung(v)) else {
             if trong_phien {
@@ -175,8 +175,8 @@ pub(super) fn cot(r: &sqlx::postgres::PgRow, ten: &str) -> Kq<J> {
     }
 }
 
-/// `_tt(phien, ai, d, _xu_ly(...))` của đơn đang mở `id`: khóa hàng đơn (giữ tới commit — lượt ghi ảnh cùng đơn đi lần lượt), xét
-/// `_xu_ly` không phải làm gì, rồi `gon` + `trang_thai_phien`. V có Rc: bên gọi không qua điểm chờ nào sau khi nhận.
+/// `_session_status(session, user, form, _process_images(...))` của đơn đang mở `id`: khóa hàng đơn (giữ tới commit — lượt ghi ảnh cùng đơn đi lần lượt), xét
+/// `_process_images` không phải làm gì, rồi `gon` + `trang_thai_phien`. V có Rc: bên gọi không qua điểm chờ nào sau khi nhận.
 pub(super) async fn trang_thai_v(g: &mut Ghi<'_>, db: i64, id: i64, tm: &Path) -> Kq<V> {
     let r = sqlx::query("SELECT anh::text AS anh, ket_qua::text AS ket_qua, phien_ban, nguoi_dung_id FROM don_mo WHERE id = $1 FOR UPDATE")
         .bind(id)

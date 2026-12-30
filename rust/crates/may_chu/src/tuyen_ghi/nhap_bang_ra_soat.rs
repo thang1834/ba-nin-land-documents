@@ -28,7 +28,7 @@ use crate::loi_api::{Kq, Loi, khong_co};
 use crate::tuyen::ban_do::json::J;
 use crate::tuyen::ra_soat_dong::{COT_MAY, KHONG_COT, STATUSES, gia_tri_tu_dong, ma_dong_tay};
 
-/// routers/nhap.MAU_BANG `^ra_soat[\w.\-]*\.xlsx$` — đoạn `{ten}` của đường dẫn chỉ có A-Z a-z 0-9 _ . - nên `\w` chỉ còn phần ASCII.
+/// routers/nhap.REVIEW_TABLE_RE `^ra_soat[\w.\-]*\.xlsx$` — đoạn `{ten}` của đường dẫn chỉ có A-Z a-z 0-9 _ . - nên `\w` chỉ còn phần ASCII.
 fn ten_bang_dung(ten: &str) -> bool {
     ten.strip_prefix("ra_soat")
         .and_then(|x| x.strip_suffix(".xlsx"))

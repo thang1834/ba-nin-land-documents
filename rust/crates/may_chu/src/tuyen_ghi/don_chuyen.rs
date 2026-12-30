@@ -283,7 +283,7 @@ pub async fn chuyen(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         });
     }
     kiem_dang_ocr(g, db, &cac).await?;
-    // _sha_cua
+    // _file_hashes
     for (d, r) in cac.iter_mut().zip(&hang) {
         let (td, tc): (i64, Option<i64>) = (r.try_get("tep_don_id")?, r.try_get("tep_cccd_id")?);
         d.sha_don = sqlx::query_scalar("SELECT sha256 FROM tep WHERE id = $1")

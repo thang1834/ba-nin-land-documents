@@ -312,7 +312,7 @@ pub async fn day_tien_do(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 }
 
 // ------------------------------------------------------------------------------------------------------------ xem / xuất
-/// dia_ban._ra_tien_do — đúng thứ tự khóa của bản Python.
+/// dia_ban._progress_payload — đúng thứ tự khóa của bản Python.
 #[derive(Serialize)]
 struct BanGhiRa {
     tb: String,
@@ -340,7 +340,7 @@ fn ra_ban_ghi(r: &PgRow) -> Kq<BanGhiRa> {
     })
 }
 
-/// dia_ban._hang_tien_do_vbdlis: xếp theo số TB, không theo chữ ('10' sau '2') — JSON và CSV cùng thứ tự. TB bẩn trong
+/// dia_ban._vbdlis_progress_rows: xếp theo số TB, không theo chữ ('10' sau '2') — JSON và CSV cùng thứ tự. TB bẩn trong
 /// CSDL (không phải số) làm câu SQL lỗi → nhường Python (bản Python int(tb) cũng lỗi ở đó).
 async fn hang_tien_do(g: &mut Ghi<'_>, id: i64, dot: &str, trang_thai: Option<&str>) -> Kq<Vec<BanGhiRa>> {
     let sql = concat!(
@@ -448,7 +448,7 @@ pub async fn xem_tien_do(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     )
 }
 
-/// Cột trắng của CSV đối chiếu (dia_ban.COT_CSV_TIEN_DO_VBDLIS): tuyệt đối không tên/CCCD/địa chỉ/ly_do_tam_hoan/can_xem.
+/// Cột trắng của CSV đối chiếu (dia_ban.VBDLIS_PROGRESS_CSV_COLUMNS): tuyệt đối không tên/CCCD/địa chỉ/ly_do_tam_hoan/can_xem.
 const COT_CSV: [&str; 11] = [
     "dia_ban_id",
     "dot",

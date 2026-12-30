@@ -1,7 +1,7 @@
 //! Tuyến ghi đơn ĐKĐĐ (routers/don_dkdd.py): lưu đơn (kèm tự điền Thông tin chủ), hủy, ký bù, bổ sung CCCD, tệp thiếu. Cùng địa bàn
 //! sửa đơn của nhau (24/11/2026); Hủy chỉ người lưu + quản trị viên (403).
 //!
-//! Nhường Python: đơn đã chuyển vào OCR mà lần ghi phải gỡ / thay phần của đơn ở OCR (`_go_ocr`, `_thay_don_ocr` — việc máy thợ, hồ sơ
+//! Nhường Python: đơn đã chuyển vào OCR mà lần ghi phải gỡ / thay phần của đơn ở OCR (`_detach_from_ocr`, `_replace_transferred_form` — việc máy thợ, hồ sơ
 //! quét, phiên OCR), tệp đã bị dọn khỏi đĩa mà chỉ còn trên Drive (bản Python tải về), kho tệp đặt bằng đường dẫn tương đối.
 //! Tải tệp lên (PUT …/tep/{sha256}) ở don_tep.rs, chữ ký chờ ở don_ky_cho.rs, Chuyển vào OCR ở don_chuyen.rs. Ở lại Python: In cả ngày
 //! (GET …/don/in — ghép PDF bằng pypdf, bản Rust không dựng trùng từng byte được).
@@ -27,16 +27,16 @@ use crate::tuyen::ban_do::json::{self, J};
 use crate::{sql_gio, sql_gio_vn};
 
 const DOI_TUONG: &str = "don_dkdd";
-/// don_dkdd.KHOA_DON
+/// don_dkdd.FORM_LOCK_KEY
 pub(super) const KHOA_DON: i32 = 731_420_003;
 /// kho_tam.LOI_MA
 pub(super) const LOI_MA: &str = "Mã hồ sơ phải có chữ số, không chứa \\ / : * ? \" < > |, tối đa 40 ký tự (ví dụ AA 00305474)";
 /// don_dang_ky.MAU
 const MAU: [(&str, &str); 3] = [("dat_o", "Đất ở"), ("nn1", "Nông nghiệp 1 thửa"), ("nnN", "Nông nghiệp nhiều thửa")];
-/// don_dkdd.O_THE
+/// don_dkdd.ID_CARD_FIELDS
 pub(super) const O_THE: [&str; 6] = ["so", "ho_ten", "ngay_sinh", "gioi_tinh", "dia_chi", "nguon"];
-/// (khóa của `tep`, cột) — don_dkdd.LOAI_TEP
-const LOAI_TEP: [(&str, &str); 5] = [
+/// (khóa của `tep`, cột) — don_dkdd.FILE_KINDS
+const FILE_KINDS: [(&str, &str); 5] = [
     ("don", "tep_don_id"),
     ("cccd", "tep_cccd_id"),
     ("chu_ky", "tep_chu_ky_id"),
@@ -110,7 +110,7 @@ fn kho_co(g: &Ghi<'_>, goc: &Path, sha: &str) -> bool {
     la_tep(&goc.join(a).join(b).join(sha)) || (g.app.cau_hinh.co_drive && la_tep(&goc.join(".drive").join(a).join(b).join(sha)))
 }
 
-/// _da_tai_len: {sha256: tep_id} của các tệp đã tải lên ở địa bàn này và còn trong kho.
+/// _uploaded_file_ids: {sha256: tep_id} của các tệp đã tải lên ở địa bàn này và còn trong kho.
 async fn da_tai_len(g: &mut Ghi<'_>, goc: &Path, db: i64, shas: &[String]) -> Kq<Vec<(String, i64)>> {
     if shas.is_empty() {
         return Ok(Vec::new());
@@ -125,7 +125,7 @@ async fn da_tai_len(g: &mut Ghi<'_>, goc: &Path, db: i64, shas: &[String]) -> Kq
     Ok(co.into_iter().filter(|(s, _)| kho_co(g, goc, s)).collect())
 }
 
-/// _tep_ids: [(cột, tep_id)] của các tệp gửi kèm (theo thứ tự LOAI_TEP); thiếu → 409 thieu_tep.
+/// _attached_file_ids: [(cột, tep_id)] của các tệp gửi kèm (theo thứ tự FILE_KINDS); thiếu → 409 thieu_tep.
 async fn tep_ids(g: &mut Ghi<'_>, goc: &Path, db: i64, tep: &[(&str, Option<String>)]) -> Kq<Result<Vec<(&'static str, i64)>, TraLoi>> {
     let gui: Vec<(&str, &String)> = tep
         .iter()
@@ -143,7 +143,7 @@ async fn tep_ids(g: &mut Ghi<'_>, goc: &Path, db: i64, tep: &[(&str, Option<Stri
     }
     let mut ra = Vec::new();
     for (k, s) in gui {
-        let cot = LOAI_TEP.iter().find(|x| x.0 == k).map(|x| x.1).ok_or(Loi::Nhuong("loại tệp"))?;
+        let cot = FILE_KINDS.iter().find(|x| x.0 == k).map(|x| x.1).ok_or(Loi::Nhuong("loại tệp"))?;
         let id = co.iter().find(|(x, _)| x == s).map(|x| x.1).ok_or(Loi::Nhuong("tệp"))?;
         ra.push((cot, id));
     }
@@ -299,7 +299,7 @@ impl Don {
         for (k, v) in &self.ra {
             let v = if *k == "tep" {
                 J::Tu(
-                    LOAI_TEP
+                    FILE_KINDS
                         .iter()
                         .zip(&self.sha)
                         .map(|((k, _), s)| ((*k).into(), if co_sha { hay_rong(s.clone()) } else { J::Rong }))
@@ -437,7 +437,7 @@ pub(super) async fn ma_da_ocr(g: &mut Ghi<'_>, db: i64, khoa: &str) -> Kq<Vec<St
     Ok(ra)
 }
 
-/// _the_da_doc: kết quả đọc thẻ của đơn đang mở `don_id` (ở địa bàn — của ai cũng được từ 27/11/2026) → dict | None.
+/// _read_id_card: kết quả đọc thẻ của đơn đang mở `don_id` (ở địa bàn — của ai cũng được từ 27/11/2026) → dict | None.
 async fn the_da_doc(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<Option<J>> {
     if don_id.is_empty() || don_id.chars().count() > 18 || !don_id.chars().all(char::is_numeric) {
         return Ok(None);
@@ -520,7 +520,7 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let so_thua = t.mac_dinh("so_thua", so_thua, 0);
     let nguon = t.chon("nguon", &["may_tinh", "dien_thoai"]);
     let nguon = t.mac_dinh("nguon", nguon, "may_tinh");
-    let tep = t.mo_hinh_chu("tep", &LOAI_TEP.map(|x| x.0), &SHA);
+    let tep = t.mo_hinh_chu("tep", &FILE_KINDS.map(|x| x.0), &SHA);
     let tep = t.mac_dinh("tep", tep, vec![None; 5]);
     let phien_ban = t.so("phien_ban", I64.0, I64.1);
     let phien_ban = Than::hay_rong(phien_ban).flatten();
@@ -563,7 +563,7 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         );
     }
     let khoa = khoa_ma_ho_so(&ma);
-    let tep_gui: Vec<(&str, Option<String>)> = LOAI_TEP.iter().map(|x| x.0).zip(tep).collect();
+    let tep_gui: Vec<(&str, Option<String>)> = FILE_KINDS.iter().map(|x| x.0).zip(tep).collect();
     let tep = match tep_ids(g, &goc, db, &tep_gui).await? {
         Ok(t) => t,
         Err(tl) => return Ok(tl),

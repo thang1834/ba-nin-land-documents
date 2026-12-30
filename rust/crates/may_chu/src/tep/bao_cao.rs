@@ -36,7 +36,7 @@ pub(super) fn commit(gd: Transaction<'static, Postgres>, mut tl: TraTep) -> Kq<T
     Ok(tl)
 }
 
-/// routers/bao_cao._bao_cao(…, 'xem') → (địa bàn, tên, sha256 file xlsx, kiem).
+/// routers/bao_cao._require_report(…, 'xem') → (địa bàn, tên, sha256 file xlsx, kiem).
 async fn bao_cao_xem(kn: &mut PgConnection, ai: &Ai, id: i64) -> Kq<(i64, String, Option<String>, String)> {
     let r = sqlx::query(
         "SELECT b.dia_ban_id, b.ten, t.sha256, b.kiem::text AS kiem FROM bao_cao b LEFT JOIN tep t ON t.id = b.tep_id WHERE b.id = $1",

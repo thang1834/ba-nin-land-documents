@@ -15,7 +15,7 @@ use crate::loi_api::{Kq, Loi, khong_co};
 use crate::xac_thuc::{Ai, dia_ban_duoc_sua, dia_ban_duoc_xem, kiem_quyen};
 use crate::{sql_gio, sql_gio_vn};
 
-/// don_dkdd.MA_KHACH_MAY, TEN_MAY_QUAN_TRI, ID_MAY_QUAN_TRI
+/// don_dkdd.ADMIN_MACHINE_CLIENT_PREFIX, TEN_MAY_QUAN_TRI, ID_MAY_QUAN_TRI
 const MA_KHACH_MAY: &str = "may_quan_tri:";
 const TEN_MAY_QUAN_TRI: &str = "Máy quản trị";
 const ID_MAY_QUAN_TRI: i64 = 0;
@@ -137,7 +137,7 @@ fn ra_don(r: &PgRow) -> Kq<Don> {
     })
 }
 
-/// Danh sách đơn, kèm người đã lưu từng đơn (don_dkdd._nguoi_lam, la_don_may) và hủy được không (xoa_duoc).
+/// Danh sách đơn, kèm người đã lưu từng đơn (don_dkdd._form_authors, la_don_may) và hủy được không (xoa_duoc).
 async fn ra_ds(kn: &mut PgConnection, ai: &Ai, hang: &[PgRow]) -> Kq<Vec<Don>> {
     let mut ds = hang.iter().map(ra_don).collect::<Kq<Vec<_>>>()?;
     let cua = hang
@@ -410,7 +410,7 @@ pub async fn tim(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     kn.tra(&Ds { ds }).await
 }
 
-/// don_dkdd._don(…, 'xem'): đơn có không, được xem địa bàn không (cùng địa bàn xem đơn của nhau — 24/11/2026).
+/// don_dkdd._require_form(…, 'xem'): đơn có không, được xem địa bàn không (cùng địa bàn xem đơn của nhau — 24/11/2026).
 pub async fn duoc_xem(kn: &mut PgConnection, ai: &Ai, id: i64) -> Kq<()> {
     const KHONG_CO: &str = "Không có đơn này (có thể đã bị xóa).";
     let Some(dia_ban_id) = sqlx::query_scalar("SELECT dia_ban_id FROM don_dkdd WHERE id = $1")
