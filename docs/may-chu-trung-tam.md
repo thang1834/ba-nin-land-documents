@@ -1522,7 +1522,7 @@ Siết quyền thêm ở cả ba dịch vụ, chỉ các chỉ thị không đ�
 
 ## 10. Cửa Rust
 
-Trên máy chủ thật: bật 29/11/2026 ở chế độ `so *` (Python trả lời mọi tuyến, bản Rust chạy kèm tuyến đọc để so); chưa tuyến nào chạy hẳn bằng Rust — chuyển sang `rust` theo nấc là việc KT-1 ([bang-viec.md](bang-viec.md)).
+Trên máy chủ thật: bật 29/11/2026 ở chế độ `so *` (Python trả lời mọi tuyến, bản Rust chạy kèm tuyến đọc để so); chưa tuyến nào chạy hẳn bằng Rust — chuyển sang `rust` theo nấc là việc KT-1 ([ke-hoach-rust.md](ke-hoach-rust.md)).
 
 GĐ4 của [kế hoạch Rust](ke-hoach-rust.md): nhị phân `banin-may-chu` (`rust/crates/may_chu`, cách làm và biến cấu hình ở [rust/README.md](../rust/README.md) mục *Cửa máy chủ*) đứng giữa Caddy và Python. Tuyến đã chuyển thì Rust trả lời trên cùng CSDL; mọi yêu cầu khác, và mọi chỗ bản Rust không chắc, chuyển nguyên vẹn sang Python. **Chưa bật ở máy nào.** Đường đưa lên có từ 23/11/2026 (`dua_len.py --rust-ci`, đơn vị `banin-cua.service` cài sẵn nhưng không chạy); bật / tắt bằng `sudo banin-van-hanh rust bat|tat cua` — [quan-tri-may-chu.md](quan-tri-may-chu.md) mục 7.
 

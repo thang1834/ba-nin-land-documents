@@ -4,7 +4,7 @@
 
 ## Issue liên quan
 
-<!-- Fixes #… / Refs #… ; mục bảng việc docs/bang-viec.md nếu có -->
+<!-- Fixes #… / Refs #… ; mục kế hoạch docs/ke-hoach-*.md nếu có -->
 
 ## Thay đổi chính
 
