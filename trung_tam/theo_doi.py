@@ -38,7 +38,7 @@ def _row_values(dong):
     """Dòng dạng tracker_io.load → các cột của bản ghi (gia_tri + cột tính sẵn)."""
     tracker, _ = loi()
     gia_tri = {c: v for c in cot_gia_tri() if (v := tracker._text(dong.get(c))) != ''}
-    return {'gia_tri': gia_tri, 'khoa_tim': tracker.khoa_tim(gia_tri), 'da_nop_gcn': tracker.da_nop_gcn(gia_tri), 'da_nop_don': tracker.da_nop_don(gia_tri)}
+    return {'gia_tri': gia_tri, 'khoa_tim': tracker.search_key(gia_tri), 'da_nop_gcn': tracker.certificate_submitted(gia_tri), 'da_nop_don': tracker.form_submitted(gia_tri)}
 
 
 def dong_tu_ban_ghi(bg):
@@ -124,7 +124,7 @@ def cac_tab(phien, dia_ban_id):
     """[{ten, nhan, tong}] theo thứ tự sheet của sổ (THEO DÕI, HỒ SƠ OCR) — chỉ tab có dòng; `nhan` là tên hiện trên trang."""
     tracker, T = loi()
     dem = dict(phien.execute(select(MODELS.TheoDoiThua.tab, func.count()).where(MODELS.TheoDoiThua.dia_ban_id == dia_ban_id).group_by(MODELS.TheoDoiThua.tab)).all())
-    return [{'ten': t, 'nhan': tracker.TEN_SHEET.get(t, t), 'tong': dem[t]} for t in T.CAC_SHEET_THUA if t in dem]
+    return [{'ten': t, 'nhan': tracker.SHEET_LABELS.get(t, t), 'tong': dem[t]} for t in T.CAC_SHEET_THUA if t in dem]
 
 
 def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gioi_han=100, sap='', giam=False, canh_bao=False, loc=None,
@@ -157,7 +157,7 @@ def _read_sorted(phien, dk, sap, giam, canh_bao, bo_qua, gioi_han, loc=None):
     bằng SQL: lấy (id, đúng các ô cần) của MỌI dòng khớp bộ lọc, sắp / lọc trong bộ nhớ, rồi mới đọc đủ cột cho các dòng của trang."""
     tracker, T = loi()
     can_kiem = canh_bao or sap == T.CHECK_COLUMN
-    lay = list(tracker.COT_KIEM_TRA) if can_kiem else []
+    lay = list(tracker.CHECK_COLUMNS) if can_kiem else []
     if sap and sap not in ('STT', T.CHECK_COLUMN, *lay):
         lay.append(sap)
     for c in loc[0] if loc else ():
@@ -174,7 +174,7 @@ def _read_sorted(phien, dk, sap, giam, canh_bao, bo_qua, gioi_han, loc=None):
     if loc:
         ds = [d for d in ds if loc[1](d)]
     if sap:
-        ds = tracker.sap_xep(ds, sap, giam)
+        ds = tracker.sort_records(ds, sap, giam)
     cac_id = [d['id'] for d in ds[bo_qua:bo_qua + gioi_han]]
     theo_id = {b.id: b for b in phien.execute(select(MODELS.TheoDoiThua).where(MODELS.TheoDoiThua.id.in_(cac_id))).scalars()} if cac_id else {}
     return len(ds), [theo_id[i] for i in cac_id if i in theo_id]
@@ -220,7 +220,7 @@ def ho_so_theo_c(phien, dia_ban_id, theo_ma, cac_dong):
     khoa = tracker.paths.config.khoa_ma_ho_so
     thieu = set()
     for d in cac_dong:
-        m = tracker.ma_mo_ho_so(d)
+        m = tracker.open_record_target(d)
         if m and khoa(tracker._text(m[0])) not in theo_ma:
             thieu.add(tracker._text(m[0]))
     if not thieu:
@@ -247,7 +247,7 @@ def tim_ho_so(theo_ma, dong, theo_c=None):
     có thì mã trong sổ), 'phien', 'ho_so_id' (None: máy chủ chưa có)}."""
     tracker, _ = loi()
     khoa = tracker.paths.config.khoa_ma_ho_so
-    m = tracker.ma_mo_ho_so(dong)
+    m = tracker.open_record_target(dong)
     if m is None:
         return None
     ma, ma_phien = tracker._text(m[0]), tracker._text(m[1])
@@ -268,7 +268,7 @@ def gan_mo(phien, dia_ban_id, cac_dong):
     """Thêm '_mo' vào từng dòng (dạng ra_dong) của một trang sổ: None (dòng không ghi mã hồ sơ) | {'ma', 'phien', 'co': máy chủ có hồ sơ
     đó không}. Trang không dòng nào ghi mã thì không hỏi CSDL."""
     tracker, _ = loi()
-    theo_ma = ho_so_dia_ban(phien, dia_ban_id) if any(tracker.ma_mo_ho_so(d) for d in cac_dong) else {}
+    theo_ma = ho_so_dia_ban(phien, dia_ban_id) if any(tracker.open_record_target(d) for d in cac_dong) else {}
     theo_c = ho_so_theo_c(phien, dia_ban_id, theo_ma, cac_dong) if theo_ma else {}
     for d in cac_dong:
         m = tim_ho_so(theo_ma, d, theo_c)
@@ -327,7 +327,7 @@ def ap_tu_file(phien, dia_ban_id, duong, truoc, chi_cot=None):
     cot = cot_gia_tri()
     cot_so = cot if chi_cot is None else [c for c in cot if c in chi_cot]
     kq = {'sua': 0, 'them': 0, 'giu_cua_nguoi_khac': 0}
-    for tab in tracker.cac_sheet(duong):
+    for tab in tracker.parcel_sheets(duong):
         dong_file, _ = tracker.load(duong, sheet=tab)
         doi, moi = {}, []
         for d in dong_file:

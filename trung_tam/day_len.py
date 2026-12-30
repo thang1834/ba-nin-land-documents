@@ -922,7 +922,7 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
     so_td = Path(dd['THEO_DOI_PATH'])
     if so_td.is_file():
         thieu, theo_tab = [], {}
-        for tab in tio.cac_sheet(so_td):
+        for tab in tio.parcel_sheets(so_td):
             theo_tab[tab], _ = tio.load(so_td, missing=thieu, sheet=tab)
         if thieu:
             hong.append(('sổ theo dõi', 'sổ còn cấu trúc cũ — chạy Bước 2 một lần để chuyển rồi đẩy lại'))

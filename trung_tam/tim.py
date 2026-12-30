@@ -185,7 +185,7 @@ def _tracking_group(session, locality_id, kind, params):
                          .where(*conditions).order_by(model.tab.desc(), model.thu_tu, model.id).limit(SO_MOI_NHOM + 1)).all()
     items, has_more = _trim(rows)
     label = lambda row: f'Tờ {row.to} thửa {row.thua}' if row.to and row.thua else row.ma_to_thua   # noqa: E731
-    return [{'tab': row.tab, 'ma_to_thua': row.ma_to_thua, 'nhan': label(row), 'phu': _join_parts(row.xm or row.chu, tracker.TEN_SHEET.get(row.tab, row.tab))}
+    return [{'tab': row.tab, 'ma_to_thua': row.ma_to_thua, 'nhan': label(row), 'phu': _join_parts(row.xm or row.chu, tracker.SHEET_LABELS.get(row.tab, row.tab))}
             for row in items], has_more
 
 
