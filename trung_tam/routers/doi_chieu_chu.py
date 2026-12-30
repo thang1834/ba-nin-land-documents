@@ -30,7 +30,7 @@ NO_STORE_HEADERS = {'Cache-Control': 'private, no-store'}
 RowId = Annotated[str, StringConstraints(max_length=200)]
 
 
-class CacDong(BaseModel):
+class RowIdsRequest(BaseModel):
     ids: list[RowId] = Field(..., min_length=1, max_length=5000)
 
 
@@ -41,13 +41,13 @@ def _require_locality(session, actor, id_):
 
 
 @router.get('')
-def bang(id_: int, actor: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def owner_comparison_table(id_: int, actor: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     _require_locality(session, actor, id_)
     return JSONResponse(chu_don.ra_bang(session, id_, actor), headers=NO_STORE_HEADERS)
 
 
 @router.post('/dung-ten-don')
-def dung_ten_don(id_: int, payload: CacDong, actor: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+def use_form_owner_name(id_: int, payload: RowIdsRequest, actor: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
     _require_locality(session, actor, id_)
     if (cached := dong_bo.lap_lai(session, actor, replay)) is not None:
         return cached
@@ -55,7 +55,7 @@ def dung_ten_don(id_: int, payload: CacDong, actor: NguoiHienTai = DANG_NHAP, se
 
 
 @router.post('/giu-nguyen')
-def giu_nguyen(id_: int, payload: CacDong, actor: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+def keep_current_owner_name(id_: int, payload: RowIdsRequest, actor: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
     _require_locality(session, actor, id_)
     if (cached := dong_bo.lap_lai(session, actor, replay)) is not None:
         return cached
