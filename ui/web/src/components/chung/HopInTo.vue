@@ -2,7 +2,8 @@
 // HopInTo — hộp In tờ bản đồ (nút máy in trên MapView): chọn khổ giấy A0–A4 + hướng, bấm In → in-to.ts dựng trang in (ảnh nền đang
 // chọn, thửa + nhãn như màn hình, tiêu đề, thước tỷ lệ, hướng Bắc), chờ ảnh nền rồi mở hộp in của trình duyệt.
 import { computed, ref } from 'vue'
-import { inTo, khoGiayMm, KHO_GIAY, type DuLieuIn, type HuongGiay, type KhoGiay } from './ban-do/in-to'
+import { inTo, khoGiayMm, KHO_GIAY, type HuongGiay, type KhoGiay } from './ban-do/in-to'
+import type { DuLieuIn } from './ban-do/ban-do-leaflet'
 import { chu, dinhDangNgayGio } from '../../ngon-ngu'
 
 const props = defineProps<{ layDuLieu: () => DuLieuIn | null; tenDiaBan: string }>()
