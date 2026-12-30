@@ -144,13 +144,13 @@ class BoSo:
     tiếp cho từng lượt chạy. tam: thư mục làm việc (nên ngắn: hồ sơ LibreOffice nằm trong đó)."""
 
     def __init__(self, dung=None, tam=None, mau=None):
-        self._dung, self._tam_cho, self._mau = dung, tam, mau
+        self._stopped, self._tam_cho, self._mau = dung, tam, mau
 
     def __enter__(self):
         self.tam = Path(tempfile.mkdtemp(prefix='sb_', dir=self._tam_cho)).resolve()
         self.mau = Path(self._mau) if self._mau else self.tam / 'mau'
         if not self._mau:
-            self._dung(self.mau)
+            self._stopped(self.mau)
         return self
 
     def __exit__(self, *_):
@@ -202,15 +202,15 @@ class BoSo:
 
     def chay_mot(self, ca, tao_lenh=lenh_py, ten='a', phu=None, hat_giong='0'):
         self._dung_ca(ca)
-        return self._chay(ca, tao_lenh, ten, hat_giong, phu)
+        return self._run(ca, tao_lenh, ten, hat_giong, phu)
 
     def so(self, ca, lenh_a=lenh_py, lenh_b=lenh_rust, noi_loi=None, hat_giong_b='1'):
         """→ SoSanh."""
         noi_loi = os.environ.get(BIEN_NOI_LOI) == '1' if noi_loi is None else noi_loi
         for _ in range(3):
             self._dung_ca(ca)
-            a = self._chay(ca, lenh_a, 'a', cuoi=False)
-            b = self._chay(ca, lenh_b, 'b', hat_giong_b)
+            a = self._run(ca, lenh_a, 'a', cuoi=False)
+            b = self._run(ca, lenh_b, 'b', hat_giong_b)
             if a.tu.date() == b.den.date():
                 break                         # hai lượt vắt qua nửa đêm: ngày trong báo cáo khác nhau → chạy lại
         return so_ket_qua(a, b, noi_loi)
@@ -225,7 +225,7 @@ def so_ket_qua(a, b, noi_loi=False):
     if la == ['<lỗi chương trình>'] and any(b.ma):
         lb = la                               # Python chết giữa chừng (traceback): bản kia chỉ cần cùng mã thoát, cùng file
     kq.lech += ST.so_dong('stderr', la, lb)
-    ds, kq.so_tep = ST.so_cay(a.goc, b.goc, a.khung, b.khung)
+    ds, kq.file_count = ST.so_cay(a.goc, b.goc, a.khung, b.khung)
     kq.lech += ds
     return kq
 
@@ -252,14 +252,14 @@ def main():
     with BoSo(ca_buoc.dung) as bo:
         for i, ca in enumerate(ds, 1):
             kq = bo.so(ca, lenh_b=lenh_rust if a.b == 'rust' else lenh_py, noi_loi=a.noi_loi or None)
-            ta, tb, tep = ta + kq.a.giay, tb + kq.b.giay, tep + kq.so_tep
+            ta, tb, tep = ta + kq.a.giay, tb + kq.b.giay, tep + kq.file_count
             if kq.b.nhuong:
                 nhuong.append(ca.ten)
-            print(f'[{i}/{len(ds)}] {"✓" if not kq.lech else "✗"} {ca.ten}: mã {kq.a.ma}, {kq.so_tep} file, A {kq.a.giay:.1f} s, B {kq.b.giay:.1f} s'
+            print(f'[{i}/{len(ds)}] {"✓" if not kq.lech else "✗"} {ca.ten}: mã {kq.a.ma}, {kq.file_count} file, A {kq.a.giay:.1f} s, B {kq.b.giay:.1f} s'
                   + (f', nhường Python {kq.b.nhuong} lệnh' if kq.b.nhuong else '') + (f', {len(kq.lech)} lệch' if kq.lech else ''), flush=True)
             if kq.lech:
                 hong.append(ca.ten)
-                ST.in_lech(kq.lech, a.kin, a.toi_da)
+                ST.in_lech(kq.lech, a.kin, a.maximum)
     print(f'{len(ds)} ca, {tep} file, {len(hong)} ca lệch, {len(nhuong)} ca nhường Python; A {ta:.0f} s, B {tb:.0f} s'
           + (f': {", ".join(hong)}' if hong else ''))
     return 1 if hong else 0

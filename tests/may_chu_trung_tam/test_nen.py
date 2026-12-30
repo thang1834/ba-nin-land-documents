@@ -54,11 +54,11 @@ def test_loi_khong_luong_truoc_co_ma_loi_khong_lo_chu_python(app_thu, may_khach)
 
 
 def test_rang_buoc_bang_nguoi_dung(phien):
-    phien.add(M.NguoiDung(email='a@gmail.com'))
+    phien.add(M.User(email='a@gmail.com'))
     phien.flush()
-    nd = phien.query(M.NguoiDung).one()
+    nd = phien.query(M.User).one()
     assert nd.vai == 'nhan_vien' and nd.phien_ban == 1 and nd.khoa is False and nd.tao_luc is not None
-    for sai in (M.NguoiDung(email='A@Gmail.com'), M.NguoiDung(email='b@gmail.com', vai='sep'), M.NguoiDung(email='a@gmail.com')):
+    for sai in (M.User(email='A@Gmail.com'), M.User(email='b@gmail.com', vai='sep'), M.User(email='a@gmail.com')):
         lop = phien.begin_nested()
         phien.add(sai)
         with pytest.raises(IntegrityError):
@@ -67,14 +67,14 @@ def test_rang_buoc_bang_nguoi_dung(phien):
 
 
 def test_thon_khong_trung_ten_trong_mot_dia_ban(phien):
-    db = M.DiaBan(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý')
+    db = M.Locality(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý')
     phien.add(db)
     phien.flush()
-    phien.add(M.Thon(dia_ban_id=db.id, ten='Trung Tâm', to_ban_do=['12', '13']))
+    phien.add(M.Hamlet(dia_ban_id=db.id, ten='Trung Tâm', to_ban_do=['12', '13']))
     phien.flush()
-    assert phien.query(M.Thon).one().thon_cu == {}
+    assert phien.query(M.Hamlet).one().thon_cu == {}
     lop = phien.begin_nested()
-    phien.add(M.Thon(dia_ban_id=db.id, ten='Trung Tâm'))
+    phien.add(M.Hamlet(dia_ban_id=db.id, ten='Trung Tâm'))
     with pytest.raises(IntegrityError):
         phien.flush()
     lop.rollback()
@@ -164,7 +164,7 @@ def test_migration_thon_cu_chuyen_sang_danh_sach_giu_thu_tu(ket_noi):
     assert tho()['Có thôn cũ'] == {'Xóm Dài Hơn': ['3', '4'], 'Giữa': [], 'Cũ': ['1']}      # dữ liệu cũ dạng object, gieo bằng tay
     from sqlalchemy.orm import Session
     with Session(bind=ket_noi, join_transaction_mode='create_savepoint') as p:
-        thon = {t.ten: t for t in p.query(M.Thon)}
+        thon = {t.ten: t for t in p.query(M.Hamlet)}
         assert list(thon['Có thôn cũ'].thon_cu.items()) == [('Cũ', ['1']), ('Giữa', []), ('Xóm Dài Hơn', ['3', '4'])]
         assert thon['Rỗng'].thon_cu == thon['Mặc định'].thon_cu == {}
         thon['Rỗng'].thon_cu = {'Xóm Dài Hơn': ['9'], 'Cũ': []}             # ghi dict → danh sách đúng thứ tự gán
@@ -174,7 +174,7 @@ def test_migration_thon_cu_chuyen_sang_danh_sach_giu_thu_tu(ket_noi):
     assert [x['ten'] for x in tho()['Có thôn cũ']] == ['Xóm Dài Hơn', 'Giữa', 'Cũ']
     ket_noi.execute(text("INSERT INTO thon (dia_ban_id, ten) VALUES (:d, 'Mặc định mới')"), {'d': db_id})
     with Session(bind=ket_noi, join_transaction_mode='create_savepoint') as p:
-        thon = {t.ten: t for t in p.query(M.Thon)}
+        thon = {t.ten: t for t in p.query(M.Hamlet)}
         assert list(thon['Có thôn cũ'].thon_cu) == ['Xóm Dài Hơn', 'Giữa', 'Cũ']
         assert thon['Mặc định mới'].thon_cu == {}
 
@@ -213,7 +213,7 @@ def test_file_trien_khai_luon_lf_va_goi_du_phan_may_chu_can():
 def test_cors_chi_cho_nguon_goc_cua_app(may_khach, monkeypatch):
     """Trang giao diện trong app (cửa sổ giao-dien: http://127.0.0.1:8501) gọi thẳng máy chủ bằng fetch: trình duyệt hỏi trước (OPTIONS)
     và chỉ cho trang đọc trả lời khi máy chủ nêu đúng nguồn gốc đó — kể cả trả lời lỗi; trang lạ không được nêu."""
-    from trung_tam.cau_hinh import NGUON_GOC_APP, CauHinh
+    from trung_tam.cau_hinh import APP_ORIGINS, Config
     app = 'http://127.0.0.1:8501'
     hoi = {'Origin': app, 'Access-Control-Request-Method': 'PATCH',
            'Access-Control-Request-Headers': 'authorization,content-type,idempotency-key,x-banin-ban'}
@@ -229,11 +229,11 @@ def test_cors_chi_cho_nguon_goc_cua_app(may_khach, monkeypatch):
 
     monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://x/y')
     monkeypatch.delenv('TRUNG_TAM_NGUON_GOC', raising=False)
-    assert CauHinh.tu_moi_truong().nguon_goc == NGUON_GOC_APP
+    assert Config.from_env().origins == APP_ORIGINS
     monkeypatch.setenv('TRUNG_TAM_NGUON_GOC', ' https://a.example , http://127.0.0.1:5173 , * ')
-    assert CauHinh.tu_moi_truong().nguon_goc == ('http://127.0.0.1:5173',)   # #1034: nguồn lạ + "*" bị lọc bỏ
+    assert Config.from_env().origins == ('http://127.0.0.1:5173',)   # #1034: nguồn lạ + "*" bị lọc bỏ
     monkeypatch.setenv('TRUNG_TAM_NGUON_GOC', 'https://banin.id.vn,https://app.banin.id.vn,http://localhost:5173')
-    assert CauHinh.tu_moi_truong().nguon_goc == ('https://banin.id.vn', 'https://app.banin.id.vn', 'http://localhost:5173')
+    assert Config.from_env().origins == ('https://banin.id.vn', 'https://app.banin.id.vn', 'http://localhost:5173')
 
 
 def test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh(monkeypatch):

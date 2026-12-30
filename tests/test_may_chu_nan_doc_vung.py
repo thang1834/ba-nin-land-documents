@@ -124,7 +124,7 @@ def test_ghep_pdf_dung_anh_da_nan(kho, dia_ban_tam):
     import pypdfium2 as pdfium
     pdf = pdfium.PdfDocument(str(dia_ban_tam.thu_muc_nguon_ocr('An Đức') / 'AA 00305474' / 'AA 00305474 - GCN.pdf'))
     assert pdf[0].get_width() < pdf[0].get_height() and pdf[1].get_width() > pdf[1].get_height()
-    assert not (kho.goc / kho_tam.THU_MUC_CHUYEN / hs['id']).exists()
+    assert not (kho.root / kho_tam.THU_MUC_CHUYEN / hs['id']).exists()
 
 
 # ---------------------------------------------------------------- khoanh vùng đọc mã

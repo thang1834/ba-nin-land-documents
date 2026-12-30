@@ -28,7 +28,7 @@ from pathlib import Path
 import openpyxl
 from openpyxl.worksheet.formula import ArrayFormula
 
-from trung_tam.dong_bo_tdp import chuan
+from trung_tam.dong_bo_tdp import normalize
 from trung_tam.kiem_tra_sheet_tdp import _column_index, _parcel_code   # dò cột theo tiêu đề dòng 2 + mã tờ_thửa, chung khuôn TDP
 
 DETAIL_SHEET = 'Chi tiết'
@@ -67,13 +67,13 @@ def _read_sheet(formula_ws, value_ws, name, errors):
     for r in range(3, formula_ws.max_row + 1):
         map_sheet, _, _ = _cell(formula_ws, value_ws, r, column['to_2'])
         parcel, _, _ = _cell(formula_ws, value_ws, r, column['thua_2'])
-        if not chuan(map_sheet) and not chuan(parcel):
+        if not normalize(map_sheet) and not normalize(parcel):
             skipped += 1                       # dòng ngăn mục "TDP CŨ: …" / dòng trống
             continue
         code = _parcel_code(map_sheet, parcel)
         if not code:
             errors.append({'loai': 'dong_hong', 'sheet': name, 'dong': r,
-                        'to': chuan(map_sheet), 'thua': chuan(parcel)})
+                        'to': normalize(map_sheet), 'thua': normalize(parcel)})
             continue
         rows_by_code.setdefault(code, []).append(r)
         if code in rows:
@@ -98,7 +98,7 @@ def _listed_codes(codes):
     return sorted(codes, key=_code_key)[:LIST_LIMIT]
 
 
-def doi_chieu(path):
+def reconcile(path):
     """Đối chiếu khô một file sheet TDP → báo cáo dict (JSON được) {ok, lech, loi_cau_truc, canh_bao, thong_ke}.
 
     `ok` = không ô lệch và không lỗi cấu trúc. Mỗi mục `lech`: {ma, cot, sheet_nguon, ma_loai_dat,
@@ -156,11 +156,11 @@ def doi_chieu(path):
                     unreadable.append({'ma': code, 'cot': column_title, 'sheet_nguon': source_name,
                                            'phia': 'chi_tiet' if not detail_has_value else 'nguon'})
                     continue
-                if chuan(detail_value) != chuan(source_value):
+                if normalize(detail_value) != normalize(source_value):
                     mismatches.append({'ma': code, 'cot': column_title, 'sheet_nguon': source_name,
-                                 'ma_loai_dat': chuan(source_row['cells']['ma_loai_dat'][0])
+                                 'ma_loai_dat': normalize(source_row['cells']['ma_loai_dat'][0])
                                  if 'ma_loai_dat' in source_row['cells'] else '',
-                                 'gia_tri_chi_tiet': chuan(detail_value), 'gia_tri_nguon': chuan(source_value),
+                                 'gia_tri_chi_tiet': normalize(detail_value), 'gia_tri_nguon': normalize(source_value),
                                  'dang_chi_tiet': detail_kind, 'dang_nguon': source_kind,
                                  'dong_chi_tiet': detail[code]['row'], 'dong_nguon': source_row['row']})
                 elif k == 'chu' and detail_kind == 'tinh' and has_formula_owner:

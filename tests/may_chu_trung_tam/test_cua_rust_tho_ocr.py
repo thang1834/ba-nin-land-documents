@@ -20,7 +20,7 @@ def _gieo_ocr(m, trang_thai):
     c = _gieo_nhap(m)
     db0 = c['db0']
     with sessionmaker_(m) as p:
-        tep = p.execute(select(M.Tep.id)).scalars().all()
+        tep = p.execute(select(M.FileRecord.id)).scalars().all()
         nv = c['id_nv']
         hsq = [('gcn', 'Alpha', d) for d in ('HS1/HS1 - GCN.pdf', 'HS1/HS1 - GT.pdf', 'HS2/HS2 - GCN.pdf', 'HS3/HS3 - GCN.pdf', 'hs5 - GCN.pdf',
                                               'HS4/HS4 - GCN 1.jpg', 'HS4/HS4 - GCN 2.jpg', 'AA 123/AA 123 - GCN.pdf', 'ghi chu.txt', 'x.zip',
@@ -32,8 +32,8 @@ def _gieo_ocr(m, trang_thai):
             hsq += [('gcn', 'Alpha', d) for d in ('HS8/HS8 - gcn.PDF', f'{nfd}/{nfd} - GCN.pdf')]
             hsq += [('gcn', 'Đông', d) for d in ('D1/D1 - GCN.pdf',)] + [('gcn', 'Rong', 'R1/R1 - GCN.pdf')]
             hsq += [('ddk', 'Beta', 'chuacogiay_07519_1_2/don.pdf')]
-        p.query(M.HoSoQuet).delete()
-        p.add_all([M.HoSoQuet(dia_ban_id=db0, loai=l, don_vi=dv, duong=d, tep_id=tep[i % len(tep)], nguoi_tao_id=nv) for i, (l, dv, d) in enumerate(hsq)])
+        p.query(M.ScannedDossier).delete()
+        p.add_all([M.ScannedDossier(dia_ban_id=db0, loai=l, don_vi=dv, duong=d, tep_id=tep[i % len(tep)], nguoi_tao_id=nv) for i, (l, dv, d) in enumerate(hsq)])
         tong_ket = {'ho_so_chua_xong': {'hs2': 3}} if trang_thai != 'tk_la' else {'ho_so_chua_xong': [1]}
         for ma, mf, tk, hs in (('ocr_alpha', {'don_vi': 'Alpha'}, tong_ket, (('HS1', ('HS1 - GCN.pdf',)), ('HS2', ('HS2 - GCN.pdf',)))),
                                ('ocr_khac', {}, None, (('hs3', ()),)), ('ddk_beta', {}, None, (('CHUACOGIAY_07519_1_1', ('don.pdf',)),)),
@@ -42,20 +42,20 @@ def _gieo_ocr(m, trang_thai):
                                   ('ocr_alpha_2', {}, None, (('HS8', ('HS8 - GCN.pdf',)), ('HỒ1', (unicodedata.normalize('NFD', 'HỒ1 - GCN.pdf'),)))),
                                   ('ddk_beta_2', {}, None, (('CHUACOGIAY_07519_1_2', ('don.pdf',)),)))
                                  if trang_thai == 'bien' else ())):
-            po = M.PhienOcr(dia_ban_id=db0, ma=ma, manifest=mf, tong_ket=tk)
+            po = M.OcrSession(dia_ban_id=db0, ma=ma, manifest=mf, tong_ket=tk)
             p.add(po)
             p.flush()
             for hm, pdfs in hs:
-                h = M.HoSo(phien_ocr_id=po.id, ma=hm, ket_qua={})
+                h = M.Dossier(phien_ocr_id=po.id, ma=hm, ket_qua={})
                 p.add(h)
                 p.flush()
-                p.add_all([M.HoSoTep(ho_so_id=h.id, ten=t, tep_id=tep[0]) for t in (*pdfs, f'{hm}.json')])
+                p.add_all([M.DossierFile(ho_so_id=h.id, ten=t, tep_id=tep[0]) for t in (*pdfs, f'{hm}.json')])
         if trang_thai in ('da_lam', 'bien'):
-            p.add(M.DaLamNguon(dia_ban_id=db0, ten='bieu1.xlsx', sheet='S', so_dong=2))
-            p.add_all([M.DaLamDong(dia_ban_id=db0, dong=2, ma='AA 123', khoa_ma='aa 123', to_thua='1_1'),
-                       M.DaLamDong(dia_ban_id=db0, dong=3, ma='HS3', khoa_ma='hs3'),
-                       *([M.DaLamDong(dia_ban_id=db0, dong=4, ma='HS2', khoa_ma='hs2')] if trang_thai == 'bien' else [])])
-        dt = _phien(p, p.get(M.NguoiDung, nv), 'android', chi_dien_thoai=True)
+            p.add(M.DoneSource(dia_ban_id=db0, ten='bieu1.xlsx', sheet='S', so_dong=2))
+            p.add_all([M.DoneRow(dia_ban_id=db0, dong=2, ma='AA 123', khoa_ma='aa 123', to_thua='1_1'),
+                       M.DoneRow(dia_ban_id=db0, dong=3, ma='HS3', khoa_ma='hs3'),
+                       *([M.DoneRow(dia_ban_id=db0, dong=4, ma='HS2', khoa_ma='hs2')] if trang_thai == 'bien' else [])])
+        dt = _phien(p, p.get(M.User, nv), 'android', chi_dien_thoai=True)
         c['h']['dt'] = {'Authorization': f'Bearer {dt["chuoi"]}'}
         p.commit()
     return c

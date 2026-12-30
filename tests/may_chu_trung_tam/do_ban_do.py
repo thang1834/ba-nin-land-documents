@@ -20,7 +20,7 @@ from sqlalchemy.orm import sessionmaker
 
 from trung_tam import ban_do as BDT
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _h, _nhi_phan, _phien
@@ -48,19 +48,19 @@ def _thua(r, to, so):
 
 def _gieo(p):
     r = random.Random(20261123)
-    admin = M.NguoiDung(email='do@gmail.com', vai='admin', ho_ten='Đo')
-    db = M.DiaBan(ma='bac_ninh/do', ten_tinh='Bắc Ninh', ten_xa='Xã Đo', cau_hinh={'quy_doi_to': QUY_DOI})
+    admin = M.User(email='do@gmail.com', vai='admin', ho_ten='Đo')
+    db = M.Locality(ma='bac_ninh/do', ten_tinh='Bắc Ninh', ten_xa='Xã Đo', cau_hinh={'quy_doi_to': QUY_DOI})
     p.add_all([admin, db])
     p.flush()
-    bo = [M.BoBanDo(dia_ban_id=db.id, ma='xa_do', ten='Xã Đo', mau='#1565c0', xa_cu='Xã Đo', thu_tu=0, chinh=True),
-          M.BoBanDo(dia_ban_id=db.id, ma='bac_do', ten='Bắc Đo', mau='#c62828', xa_cu='Bắc Đo', thu_tu=1)]
+    bo = [M.MapSet(dia_ban_id=db.id, ma='xa_do', ten='Xã Đo', mau='#1565c0', xa_cu='Xã Đo', thu_tu=0, chinh=True),
+          M.MapSet(dia_ban_id=db.id, ma='bac_do', ten='Bắc Đo', mau='#c62828', xa_cu='Bắc Đo', thu_tu=1)]
     p.add_all(bo)
     p.flush()
     for b, so_to in ((bo[0], SO_TO), (bo[1], SO_TO_CU)):
         for to in range(1, so_to + 1):
             tj = {'to': to, 'loi': 'thiếu ranh' if to == 7 and b is bo[1] else '', 'thua': [_thua(r, to, s) for s in range(1, THUA_MOI_TO + 1)]}
-            sha, nd = BDT.dong_goi_to(tj)
-            p.add(M.ToBanDo(bo_id=b.id, so_to=str(to), sha256=sha, noi_dung=nd, so_thua=THUA_MOI_TO))
+            sha, nd = BDT.pack_sheet(tj)
+            p.add(M.MapSheet(bo_id=b.id, so_to=str(to), sha256=sha, noi_dung=nd, so_thua=THUA_MOI_TO))
     dong, qc = [], []
     for i, tdp in enumerate(('TDP Đông', 'TDP Tây')):
         for to in range(1 + i * 20, 21 + i * 20):
@@ -78,10 +78,10 @@ def _gieo(p):
                     qc.append({'dia_ban_id': db.id, 'ma_to_thua': ma, 'gia_tri': {'TDP': tdp, 'Phiên': f'p_{i}', 'Sheet': sheet,
                                'Tên chủ': f'{r.choice(HO)} Quy {r.choice(TEN)}', 'Thời điểm': '2026-11-20 10:00:00'}})
     for dau in range(0, len(dong), 2000):
-        p.execute(insert(M.PhanLoaiThua), dong[dau:dau + 2000])
-    p.execute(insert(M.QuyChuThua), qc)
-    p.add_all([M.Thon(dia_ban_id=db.id, ten='Đông', thu_tu=0, to_ban_do=[str(t) for t in range(1, 21)]),
-               M.Thon(dia_ban_id=db.id, ten='Tây', thu_tu=1, to_ban_do=[str(t) for t in range(21, 41)])])
+        p.execute(insert(M.ParcelClassification), dong[dau:dau + 2000])
+    p.execute(insert(M.ParcelOwnerAssignment), qc)
+    p.add_all([M.Hamlet(dia_ban_id=db.id, ten='Đông', thu_tu=0, to_ban_do=[str(t) for t in range(1, 21)]),
+               M.Hamlet(dia_ban_id=db.id, ten='Tây', thu_tu=1, to_ban_do=[str(t) for t in range(21, 41)])])
     p.flush()
     return db.id, _phien(p, admin), len(dong)
 
@@ -93,7 +93,7 @@ def hai(engine_thu, url_thu, tmp_path_factory):
     tm = tmp_path_factory.mktemp('do_ban_do')
     (tm / 'dist').mkdir()
     (tm / 'dist' / 'index.html').write_text('<html></html>', encoding='utf-8')
-    ch = CauHinh(db_url=url_thu, web_dist=str(tm / 'dist'), web_dist_cu=str(tm / 'dist'))
+    ch = Config(db_url=url_thu, web_dist=str(tm / 'dist'), old_web_dist=str(tm / 'dist'))
     ten = http_that.kiem_csdl_thu(url_thu)
     http_that.don_bang(engine_thu, ten)
     cum = http_that.CumMayChu(tm)
@@ -108,8 +108,8 @@ def hai(engine_thu, url_thu, tmp_path_factory):
                 httpx.Client(base_url=cua.goc, headers=dau, timeout=600, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as rs:
             def sua(i):                                     # sửa quy chủ một thửa trên máy chủ (như thẻ thửa): mốc dữ liệu ghép đổi
                 with sessionmaker(bind=engine_thu).begin() as p:
-                    p.execute(delete(M.QuyChuSua).where(M.QuyChuSua.dia_ban_id == db_id))
-                    p.add(M.QuyChuSua(dia_ban_id=db_id, ma_to_thua='5_15', phien_ban=i, gia_tri={
+                    p.execute(delete(M.OwnerAssignmentEdit).where(M.OwnerAssignmentEdit.dia_ban_id == db_id))
+                    p.add(M.OwnerAssignmentEdit(dia_ban_id=db_id, ma_to_thua='5_15', phien_ban=i, gia_tri={
                         'TDP': 'TDP Đông', 'Phiên': 'p_0', 'Sheet': 'Đất khác', 'Tên chủ': f'Sửa Lần {i}', 'luc': {'Tên chủ': f'2026-11-23 0{i}:00:00'}}))
             yield db_id, py, rs, so_dong, sua, cua.tt.pid
     finally:

@@ -277,12 +277,12 @@ def test_exif_lat_guong_nhuong_python(may, cua_nen, huong):  # noqa: F811
 
 def test_hang_so_khop_ban_python():
     chu = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/tiep_nhan_trang.rs').read_text('utf-8')
-    _, _, anh, _, _ = TN.loi()
+    _, _, anh, _, _ = TN.error()
     import config
     assert f'DIEM_ANH_TOI_DA: u64 = {config.MAY_CHU_DIEM_ANH_TOI_DA:_};' in chu
     assert f'const NGUONG_NET: f64 = {float(anh.NGUONG_NET)};' in chu and f'const NGUONG_TOI: f64 = {float(anh.NGUONG_TOI)};' in chu
     assert f'const DIEM_ANH_IT: [(&str, f64); 2] = [("GCN", {anh.DIEM_ANH_IT["GCN"]}), ("GT", {anh.DIEM_ANH_IT["GT"]})];' in chu
-    assert f'MUC_SO_MAC_DINH: [&str; 1] = ["{TN.MUC_SO_MAC_DINH[0]}"];' in chu and len(TN.MUC_SO_MAC_DINH) == 1
-    assert (TN.LOAI_VIEC_ANH, TN.LOAI_VIEC_GT, TN.LOAI_VIEC_BIA) == ('anh_trang', 'do_gt', 'doc_bia')
+    assert f'MUC_SO_MAC_DINH: [&str; 1] = ["{TN.NUMBER_LEVEL_DEFAULT[0]}"];' in chu and len(TN.NUMBER_LEVEL_DEFAULT) == 1
+    assert (TN.JOB_KIND_IMAGE, TN.JOB_KIND_GT, TN.JOB_KIND_COVER) == ('anh_trang', 'do_gt', 'doc_bia')
     for cau in ('ít điểm ảnh, đưa máy lại gần', 'ảnh mờ', 'ảnh tối', 'Hồ sơ đã hủy — chụp hồ sơ mới.', 'thêm / thay trang'):
         assert f'"{cau}' in chu or f'{cau}"' in chu, cau

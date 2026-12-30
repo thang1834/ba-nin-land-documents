@@ -42,8 +42,8 @@ def test_tep_thieu_theo_sha_va_bo_tep_drive_lech_noi_dung(tmp_path):
     # kho nên không lấy — giữ nguyên bố cục thư mục tạm như vậy (trung_tam/viec_tam.py)
     import trung_tam.viec_tam as VT
     d = 'd' * 64
-    VT.duong(tmp_path, d).parent.mkdir(parents=True)
-    VT.duong(tmp_path, d).write_bytes(b'anh phieu')
+    VT.path(tmp_path, d).parent.mkdir(parents=True)
+    VT.path(tmp_path, d).write_bytes(b'anh phieu')
     assert set(vh.tep_kho(tmp_path)) == {a, b, c}
     drive = [{'name': a, 'sha256Checksum': a}, {'name': b, 'sha256Checksum': 'f' * 64}, {'name': 'khac'}]
     assert vh.tep_thieu(tren_dia, drive) == [b, c]     # b trên Drive lệch nội dung → tải lại
@@ -91,7 +91,7 @@ def test_viec_anh_cho_dem_viec_anh_qua_4_gio(monkeypatch):
     import subprocess
     from trung_tam import viec as V
     vh = _vh()
-    assert all(f"'{x}'" in vh.SQL_VIEC_ANH_CHO for x in V.LOAI_ANH_MAY_THO) and "'doc_bia'" not in vh.SQL_VIEC_ANH_CHO
+    assert all(f"'{x}'" in vh.SQL_VIEC_ANH_CHO for x in V.WORKER_IMAGE_KIND) and "'doc_bia'" not in vh.SQL_VIEC_ANH_CHO
     assert f"interval '{vh.ANH_CHO_GIO} hours'" in vh.SQL_VIEC_ANH_CHO
     for ra, mong in (([['3', 'anh']], 3), ([['0', 'anh']], 0), ([['3', 'x']], None), ([['3']], None), ([], None), ([['²', 'anh']], None)):
         monkeypatch.setattr(vh, '_psql', lambda cau, csdl=vh.CSDL, ra=ra: ra)
@@ -111,16 +111,16 @@ def test_sql_viec_ton_tren_csdl_thu(phien):
     from trung_tam import mo_hinh as M
     vh = _vh()
     nay = datetime.now(timezone.utc)
-    db = M.DiaBan(ma='tinh_t/xa_viec_ton', ten_tinh='T', ten_xa='X')
-    a, b = M.NguoiDung(email='ton-a@gmail.com', vai='admin'), M.NguoiDung(email='ton-b@gmail.com', vai='admin')
+    db = M.Locality(ma='tinh_t/xa_viec_ton', ten_tinh='T', ten_xa='X')
+    a, b = M.User(email='ton-a@gmail.com', vai='admin'), M.User(email='ton-b@gmail.com', vai='admin')
     phien.add_all([db, a, b])
     phien.flush()
-    x, y = M.ThietBi(nguoi_dung_id=a.id, ten='Máy thợ X|1', loai='tho'), M.ThietBi(nguoi_dung_id=a.id, ten='Máy thợ Y', loai='tho')
-    z = M.ThietBi(nguoi_dung_id=b.id, ten='Máy thợ Z', loai='tho')
+    x, y = M.Device(nguoi_dung_id=a.id, ten='Máy thợ X|1', loai='tho'), M.Device(nguoi_dung_id=a.id, ten='Máy thợ Y', loai='tho')
+    z = M.Device(nguoi_dung_id=b.id, ten='Máy thợ Z', loai='tho')
     phien.add_all([x, y, z])
     phien.flush()
     cu = nay - timedelta(hours=2)
-    viec = lambda **kw: M.Viec(**{'dia_ban_id': db.id, 'loai': 'ocr', 'tao_luc': cu, **kw})          # noqa: E731
+    viec = lambda **kw: M.Job(**{'dia_ban_id': db.id, 'loai': 'ocr', 'tao_luc': cu, **kw})          # noqa: E731
     phien.add_all([viec(), viec(tham_so={'may_tho': x.id}), viec(tham_so={'may_tho_cua': b.id}),
                    viec(tao_luc=nay - timedelta(minutes=10)), viec(khong_truoc=nay - timedelta(minutes=10)),        # còn mới / hẹn giờ
                    viec(trang_thai='dang_lam', thiet_bi_nhan_id=y.id, han_thue=nay - timedelta(minutes=1))])       # hết hạn thuê
@@ -148,15 +148,15 @@ def test_sql_viec_anh_cho_tren_csdl_thu(phien):
     from trung_tam import mo_hinh as M
     vh = _vh()
     nay = datetime.now(timezone.utc)
-    db = M.DiaBan(ma='tinh_t/xa_viec_anh', ten_tinh='T', ten_xa='X')
-    a = M.NguoiDung(email='anh-a@gmail.com', vai='admin')
+    db = M.Locality(ma='tinh_t/xa_viec_anh', ten_tinh='T', ten_xa='X')
+    a = M.User(email='anh-a@gmail.com', vai='admin')
     phien.add_all([db, a])
     phien.flush()
-    x = M.ThietBi(nguoi_dung_id=a.id, ten='Máy thợ X', loai='tho')
+    x = M.Device(nguoi_dung_id=a.id, ten='Máy thợ X', loai='tho')
     phien.add(x)
     phien.flush()
     cu = nay - timedelta(hours=5)
-    viec = lambda **kw: M.Viec(**{'dia_ban_id': db.id, 'loai': 'anh_trang', 'tao_luc': cu, **kw})          # noqa: E731
+    viec = lambda **kw: M.Job(**{'dia_ban_id': db.id, 'loai': 'anh_trang', 'tao_luc': cu, **kw})          # noqa: E731
     phien.add_all([viec(), viec(loai='doc_phieu'), viec(loai='doc_bia'), viec(loai='ocr'), viec(tao_luc=nay - timedelta(hours=1)),
                    viec(khong_truoc=nay - timedelta(hours=1)), viec(trang_thai='dang_lam', thiet_bi_nhan_id=x.id, han_thue=nay - timedelta(minutes=1))])
     phien.flush()

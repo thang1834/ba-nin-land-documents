@@ -17,17 +17,17 @@ BANG = 'ra_soat.xlsx'
 @pytest.fixture
 def po(phien):
     """Phiên OCR có 2 dòng hồ sơ HS1 + 1 dòng đơn, do máy thợ thêm (nguồn ocr)."""
-    db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
+    db = M.Locality(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
     phien.add(db)
     phien.flush()
-    po = M.PhienOcr(dia_ban_id=db.id, ma='phien_1')
+    po = M.OcrSession(dia_ban_id=db.id, ma='phien_1')
     phien.add(po)
     phien.flush()
-    lich_su.dat(phien, nguon='ocr')
+    lich_su.set(phien, source='ocr')
     for ma_dong, gt in (('HS1#1', {'C': 'AB 1', 'D': {'ngay': '2003-10-06'}, 'H': 'NGUYỄN VĂN GIẢ', 'T': '12', 'U': '34', 'AA': 86.3}),
                         ('HS1#2', {'C': 'AB 1', 'H': 'TRẦN THỊ GIẢ'}),
                         (f'{MA_DON}#1', {'C': MA_DON, 'H': 'PHẠM VĂN ĐƠN', 'T': '5', 'U': '67', 'V': '5', 'W': '67'})):
-        phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang=BANG, ma_dong=ma_dong, ma_ho_so=ma_dong.split('#')[0], gia_tri=gt,
+        phien.add(M.ReviewRow(phien_ocr_id=po.id, bang=BANG, ma_dong=ma_dong, ma_ho_so=ma_dong.split('#')[0], gia_tri=gt,
                                may={'_rel': 'máy', '_yellow': ['C']}))
     phien.commit()
     return po
@@ -64,14 +64,14 @@ def _khoi_phuc(kh, h, dong, lich_su_id, o=None, **kw):
 def _luot_moi(phien, nguon):
     """Các lần ghi tiếp theo của `phien` thành một lượt riêng → mã lượt."""
     phien.info.pop('lich_su', None)
-    lich_su.dat(phien, nguon=nguon)
+    lich_su.set(phien, source=nguon)
     return phien.info['lich_su']['luot']
 
 
 # ------------------------------------------------------------------------------------------------------------ quyền
 def test_quyen(phien, may_khach, vao, po, h):
     d = _luu(may_khach, h, po, 'HS1#1', {'H': 'B'})
-    khac = M.DiaBan(ma='tinh_t/xa_q', ten_tinh='Tỉnh T', ten_xa='Xã Q')
+    khac = M.Locality(ma='tinh_t/xa_q', ten_tinh='Tỉnh T', ten_xa='Xã Q')
     phien.add(khac)
     phien.commit()
     xem, la, o_khac = vao('xem@gmail.com', quyen={po.dia_ban_id: 'xem'}), vao('la@gmail.com'), vao('khac@gmail.com', quyen={khac.id: 'sua'})
@@ -94,10 +94,10 @@ def test_quyen(phien, may_khach, vao, po, h):
     assert may_khach.get(f'/api/v1/dia-ban/{khac.id}/lich-su?loai=quy_chu&ma=1', headers=h).status_code == 403
     assert may_khach.get(f'/api/v1/dia-ban/{po.dia_ban_id}/lich-su?loai=la&ma=1', headers=h).status_code == 422
     # lượt / lần sửa của địa bàn khác: không khôi phục qua phiên của mình
-    po_khac = M.PhienOcr(dia_ban_id=khac.id, ma='phien_1')
+    po_khac = M.OcrSession(dia_ban_id=khac.id, ma='phien_1')
     phien.add(po_khac)
     phien.flush()
-    ma = M.RaSoatDong(phien_ocr_id=po_khac.id, bang=BANG, ma_dong='HS1#1', ma_ho_so='HS1', gia_tri={'H': 'x'}, may={})
+    ma = M.ReviewRow(phien_ocr_id=po_khac.id, bang=BANG, ma_dong='HS1#1', ma_ho_so='HS1', gia_tri={'H': 'x'}, may={})
     phien.add(ma)
     phien.commit()
     id_ma, ban = ma.id, ma.phien_ban
@@ -128,7 +128,7 @@ def test_noi_dung_lich_su_mot_ho_so(may_khach, po, h):
 
 
 def test_phan_may_doi_khong_hien_va_phan_trang(phien, may_khach, po, h):
-    bg = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_dong == 'HS1#1')).scalar_one()
+    bg = phien.execute(select(M.ReviewRow).where(M.ReviewRow.ma_dong == 'HS1#1')).scalar_one()
     bg.may = {'_rel': 'khác'}
     phien.commit()
     assert len(_xem(may_khach, h, po, ma_dong='HS1#1')['luot']) == 1
@@ -143,10 +143,10 @@ def test_phan_may_doi_khong_hien_va_phan_trang(phien, may_khach, po, h):
         if truoc_id is None:
             break
     assert thay == ['TÊN 2', 'TÊN 1', 'TÊN 0']
-    po_ = phien.get(M.PhienOcr, po.id)
-    trang = lich_su_doc.cac_luot(phien, lich_su_doc.dieu_kien_ra_soat(po_, BANG, 'HS1'), limit=2)
+    po_ = phien.get(M.OcrSession, po.id)
+    trang = lich_su_doc.passes(phien, lich_su_doc.review_condition(po_, BANG, 'HS1'), limit=2)
     assert len(trang['luot']) == 2 and trang['truoc_id']
-    sau = lich_su_doc.cac_luot(phien, lich_su_doc.dieu_kien_ra_soat(po_, BANG, 'HS1'), trang['truoc_id'], limit=2)
+    sau = lich_su_doc.passes(phien, lich_su_doc.review_condition(po_, BANG, 'HS1'), trang['truoc_id'], limit=2)
     assert sau['luot'][0]['cac_dong'][0]['o'][0]['moi'] == 'TÊN 0' and sau['truoc_id']
 
 
@@ -159,10 +159,10 @@ def test_o_da_sua_va_bang_doi_ten(phien, may_khach, po, h):
     assert {k: kq['HS1#1']['H'][k] for k in ('ai', 'nguon', 'cu')} == {'ai': 'an', 'nguon': 'tay', 'cu': 'B'}
     assert kq['HS1#1']['T']['cu'] == '12'
     # Ép chạy lại: bảng cũ đổi tên, bảng mới cùng mã dòng — lịch sử, dấu ô đi theo dòng cũ
-    for bg in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalars().all():
+    for bg in phien.execute(select(M.ReviewRow).where(M.ReviewRow.phien_ocr_id == po.id)).scalars().all():
         bg.bang = 'ra_soat_cu_1.xlsx'
     phien.flush()
-    phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang=BANG, ma_dong='HS1#1', ma_ho_so='HS1', gia_tri={'H': 'máy đọc lại'}, may={}))
+    phien.add(M.ReviewRow(phien_ocr_id=po.id, bang=BANG, ma_dong='HS1#1', ma_ho_so='HS1', gia_tri={'H': 'máy đọc lại'}, may={}))
     phien.commit()
     assert may_khach.get(duong, headers=h, params={'bang': BANG}).json() == {}
     assert set(may_khach.get(duong, headers=h, params={'bang': 'ra_soat_cu_1.xlsx'}).json()['HS1#1']) == {'H', 'T'}
@@ -172,7 +172,7 @@ def test_o_da_sua_va_bang_doi_ten(phien, may_khach, po, h):
 
 def test_lan_sua_cu_khong_ro_phien(phien, may_khach, po, h):
     """Lịch sử chép từ nhat_ky trước 23/11/2026 của dòng không còn: phien_ocr_id trống — hiện khi xem theo hồ sơ, không khôi phục được."""
-    phien.add(M.LichSu(bang='ra_soat_dong', viec='xoa', dia_ban_id=po.dia_ban_id, ma='HS1#tay9', ma_ho_so='HS1', truoc={'H': 'CŨ'}, nguon='tay', luot='nk1',
+    phien.add(M.History(bang='ra_soat_dong', viec='xoa', dia_ban_id=po.dia_ban_id, ma='HS1#tay9', ma_ho_so='HS1', truoc={'H': 'CŨ'}, nguon='tay', luot='nk1',
                        email='da_xoa@gmail.com', nguoi_dung_id=999999))
     phien.commit()
     cu = _xem(may_khach, h, po, bang=BANG, ma_ho_so='HS1')['luot'][0]
@@ -199,7 +199,7 @@ def test_khoi_phuc_o(phien, may_khach, po, h):
     assert dau['nguon'] == 'khoi_phuc' and dau['email'] == 'an@gmail.com'
     assert [(x['cot'], x['moi']) for x in dau['cac_dong'][0]['o']] == [('D', '06/10/2003'), ('H', 'NGUYỄN VĂN GIẢ')]
     phien.expire_all()
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_dong').order_by(M.NhatKy.id.desc()).limit(1)).scalar_one()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'ra_soat_dong').order_by(M.AuditLog.id.desc()).limit(1)).scalar_one()
     assert (nk.hanh_dong, nk.nguon, nk.sau['H']) == ('sua', 'khoi_phuc', 'NGUYỄN VĂN GIẢ')
     # cả lần: phần còn lại (AA, trạng thái); lần nữa thì không đổi gì
     r = _khoi_phuc(may_khach, h, moi, lan)
@@ -236,7 +236,7 @@ def test_khoi_phuc_dong_don_tinh_lai_c(may_khach, po, h):
 def test_khoi_phuc_bi_chan_khi_ep_chay_lai(phien, may_khach, po, h):
     d = _luu(may_khach, h, po, 'HS1#1', {'H': 'B'})
     luot = _xem(may_khach, h, po, ma_dong='HS1#1')['luot'][0]
-    phien.add(M.Viec(dia_ban_id=po.dia_ban_id, loai='ocr', trang_thai='cho', phien_ocr_id=po.id, khoa_trung=f'ocr:{po.ma}',
+    phien.add(M.Job(dia_ban_id=po.dia_ban_id, loai='ocr', trang_thai='cho', phien_ocr_id=po.id, khoa_trung=f'ocr:{po.ma}',
                      tham_so={'ghi_de': True}))
     phien.commit()
     r = _khoi_phuc(may_khach, h, d, luot['cac_dong'][0]['lich_su_id'])
@@ -257,7 +257,7 @@ def test_dong_da_xoa_va_them_lai(phien, may_khach, po, h):
     r = may_khach.post(f'/api/v1/phien-ocr/{po.id}/khoi-phuc-dong', headers=h, json=than)
     assert r.status_code == 201, r.text
     phien.expire_all()
-    bg = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_dong == 'HS1#2')).scalar_one()
+    bg = phien.execute(select(M.ReviewRow).where(M.ReviewRow.ma_dong == 'HS1#2')).scalar_one()
     assert (bg.gia_tri, bg.may, bg.trang_thai, bg.ghi_chu, bg.ma_ho_so, bg.bang) == (
         {'C': 'AB 1', 'H': 'SỬA RỒI XÓA'}, {'_rel': 'máy', '_yellow': ['C']}, 'Loại bỏ', 'thừa', 'HS1', BANG)
     r = may_khach.post(f'/api/v1/phien-ocr/{po.id}/khoi-phuc-dong', headers=h, json=than)
@@ -271,10 +271,10 @@ def test_dong_da_xoa_va_them_lai(phien, may_khach, po, h):
 def test_khoi_phuc_ca_luot(phien, may_khach, po, h):
     """Một lượt (như gộp bảng): sửa hai dòng, xóa một, thêm một; sau đó người khác sửa tiếp một ô."""
     luot = _luot_moi(phien, 'gop')
-    bg = {d.ma_dong: d for d in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalars()}
+    bg = {d.ma_dong: d for d in phien.execute(select(M.ReviewRow).where(M.ReviewRow.phien_ocr_id == po.id)).scalars()}
     bg['HS1#1'].gia_tri = {**bg['HS1#1'].gia_tri, 'H': 'GỘP', 'T': '99'}
     phien.delete(bg['HS1#2'])
-    phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang=BANG, ma_dong='HS1#tay1', ma_ho_so='HS1', gia_tri={'H': 'THÊM'}, may={}))
+    phien.add(M.ReviewRow(phien_ocr_id=po.id, bang=BANG, ma_dong='HS1#tay1', ma_ho_so='HS1', gia_tri={'H': 'THÊM'}, may={}))
     phien.commit()
     _luu(may_khach, h, po, 'HS1#1', {'T': '100'})
     kq = _xem(may_khach, h, po, bang=BANG, ma_ho_so='HS1')['luot']
@@ -293,9 +293,9 @@ def test_khoi_phuc_ca_luot(phien, may_khach, po, h):
 def test_khoi_phuc_luot_tinh_gop_cac_lan_ghi_cua_tung_dong(phien, may_khach, po, h):
     """Một lượt ghi nhiều lần trên cùng dòng: khôi phục so trước lượt với sau lượt, không theo từng lần ghi."""
     luot = _luot_moi(phien, 'gop')
-    bg = {d.ma_dong: d for d in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalars()}
+    bg = {d.ma_dong: d for d in phien.execute(select(M.ReviewRow).where(M.ReviewRow.phien_ocr_id == po.id)).scalars()}
     a, b, don = bg['HS1#1'], bg['HS1#2'], bg[f'{MA_DON}#1']
-    them = [M.RaSoatDong(phien_ocr_id=po.id, bang=BANG, ma_dong=f'HS1#tay{i}', ma_ho_so='HS1', gia_tri={'H': 'A'}, may={}) for i in (1, 2)]
+    them = [M.ReviewRow(phien_ocr_id=po.id, bang=BANG, ma_dong=f'HS1#tay{i}', ma_ho_so='HS1', gia_tri={'H': 'A'}, may={}) for i in (1, 2)]
     phien.add_all(them)
     phien.flush()
     for d in them:
@@ -319,14 +319,14 @@ def test_khoi_phuc_luot_tinh_gop_cac_lan_ghi_cua_tung_dong(phien, may_khach, po,
 
 def test_khoi_phuc_tra_lai_cot_bang_khong_co(phien, may_khach, po, h):
     """Cột bảng không có (Bước 5 giữ giá trị máy đọc) khác ô trống (người kiểm đã xóa): khôi phục lần điền ô đó thì cột lại vắng."""
-    bg = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_dong == 'HS1#1')).scalar_one()
-    bg.may = {**bg.may, RS.KHONG_COT: ['AJ', 'AZ']}
+    bg = phien.execute(select(M.ReviewRow).where(M.ReviewRow.ma_dong == 'HS1#1')).scalar_one()
+    bg.may = {**bg.may, RS.NO_COLUMN: ['AJ', 'AZ']}
     phien.commit()
     id_ = bg.id
 
     def vang():
         phien.expire_all()
-        return phien.get(M.RaSoatDong, id_).may.get(RS.KHONG_COT)
+        return phien.get(M.ReviewRow, id_).may.get(RS.NO_COLUMN)
     for ca_luot in (False, True):
         d = _luu(may_khach, h, po, 'HS1#1', {'AJ': 'ONT'})
         assert vang() == ['AZ']
@@ -339,7 +339,7 @@ def test_khoi_phuc_tra_lai_cot_bang_khong_co(phien, may_khach, po, h):
 
 def test_luot_qua_lon(phien, may_khach, po, h):
     luot = _luot_moi(phien, 'day_len')
-    phien.add_all([M.LichSu(bang='ra_soat_dong', viec='sua', phien_ocr_id=po.id, dia_ban_id=po.dia_ban_id, ma=f'HS#{i}', ma_ho_so='HS', truoc={}, sau={},
+    phien.add_all([M.History(bang='ra_soat_dong', viec='sua', phien_ocr_id=po.id, dia_ban_id=po.dia_ban_id, ma=f'HS#{i}', ma_ho_so='HS', truoc={}, sau={},
                             nguon='day_len', luot=luot) for i in range(RL.MAX_RESTORE_ROWS + 1)])
     phien.commit()
     r = may_khach.post(f'/api/v1/phien-ocr/{po.id}/khoi-phuc-luot', headers=h, json={'luot': luot})
@@ -348,8 +348,8 @@ def test_luot_qua_lon(phien, may_khach, po, h):
 
 # ------------------------------------------------------------------------------------------------------------ sổ theo dõi, quy chủ, đơn
 def test_so_theo_doi_va_quy_chu(phien, may_khach, po, h):
-    t = M.TheoDoiThua(dia_ban_id=po.dia_ban_id, tab='THEO DÕI', ma_to_thua='1_2', thu_tu=0, gia_tri={'Ghi chú': 'a'})
-    q = M.QuyChuSua(dia_ban_id=po.dia_ban_id, ma_to_thua='1_2', gia_tri={'Tên chủ': 'x', 'luc': {'Tên chủ': '2026'}, 'TDP': 'T'})
+    t = M.ParcelTracking(dia_ban_id=po.dia_ban_id, tab='THEO DÕI', ma_to_thua='1_2', thu_tu=0, gia_tri={'Ghi chú': 'a'})
+    q = M.OwnerAssignmentEdit(dia_ban_id=po.dia_ban_id, ma_to_thua='1_2', gia_tri={'Tên chủ': 'x', 'luc': {'Tên chủ': '2026'}, 'TDP': 'T'})
     phien.add_all([t, q])
     phien.commit()
     t.gia_tri, q.gia_tri = {'Ghi chú': 'b'}, {'Tên chủ': 'y', 'luc': {'Tên chủ': '2027'}, 'TDP': 'T'}
@@ -368,12 +368,12 @@ def test_so_theo_doi_va_quy_chu(phien, may_khach, po, h):
 
 
 def test_don_chi_o_con_khong_khoa_tep_va_don_nguoi_khac(phien, may_khach, vao, po, h):
-    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'an@gmail.com')).scalar_one()
-    cac_tep = [M.Tep(sha256=str(i) * 64, co=1) for i in range(2)]
+    nd = phien.execute(select(M.User).where(M.User.email == 'an@gmail.com')).scalar_one()
+    cac_tep = [M.FileRecord(sha256=str(i) * 64, co=1) for i in range(2)]
     phien.add_all(cac_tep)
     phien.flush()
     than = {'mau': 'nnN', 'du_lieu': {'ho_ten': 'A', 'cac_thua': [{'to': '1', 'thua': '2', 'dien_tich': '10'}], 'giay_to': ['CCCD', '', '']}}
-    don = M.DonDkdd(dia_ban_id=po.dia_ban_id, ma_khach='kh-1', ma='D_1', khoa_ma='d1', thon='T', ngay_luu=date(2026, 11, 23), nguon='may_tinh', mau='nnN',
+    don = M.RegistrationForm(dia_ban_id=po.dia_ban_id, ma_khach='kh-1', ma='D_1', khoa_ma='d1', thon='T', ngay_luu=date(2026, 11, 23), nguon='may_tinh', mau='nnN',
                     nguoi_dung_id=nd.id, form={'than': than, 'o_nhap': {'ho_ten': 'A'}, 'dien_thoai': {'x': 'bí mật'}}, tep_chu_ky_id=cac_tep[0].id)
     phien.add(don)
     phien.commit()

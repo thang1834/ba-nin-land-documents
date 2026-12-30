@@ -41,20 +41,20 @@ def phat(goc, tep=None, hien_tai=True):
 
 
 def test_doc_bo_chi_khi_du_tep(tmp_path):
-    assert ban_tho.doc_bo('') is None and ban_tho.doc_bo(str(tmp_path)) is None
+    assert ban_tho.read_bundle('') is None and ban_tho.read_bundle(str(tmp_path)) is None
     ban = phat(tmp_path)
-    mo_ta, tep = ban_tho.doc_bo(str(tmp_path))
+    mo_ta, tep = ban_tho.read_bundle(str(tmp_path))
     assert mo_ta == {'ban': ban, 'dau': hashlib.sha256(ke(TEP)).hexdigest(), 'commit': 'c0ffee', 'cay_rust': 'abc123',
                      'tep': [{'ten': t, 'sha256': hashlib.sha256(b).hexdigest(), 'co': len(b)} for t, b in TEP.items()]}
     assert set(tep) == {*TEP, 'SHA256SUMS'}
     cu = ban
     moi = phat(tmp_path, {**TEP, 'banin.exe': b'MZ banin 2'})
-    assert ban_tho.doc_bo(str(tmp_path))[0]['ban'] == moi
-    assert ban_tho.doc_bo(str(tmp_path), cu)[0]['ban'] == cu          # bộ cũ còn thì vẫn tải được
+    assert ban_tho.read_bundle(str(tmp_path))[0]['ban'] == moi
+    assert ban_tho.read_bundle(str(tmp_path), cu)[0]['ban'] == cu          # bộ cũ còn thì vẫn tải được
     for la in ('../x', 'ABCDEF123456', moi[:11], f'{moi}/'):
-        assert ban_tho.doc_bo(str(tmp_path), la) is None, la
+        assert ban_tho.read_bundle(str(tmp_path), la) is None, la
     (tmp_path / ban_tho.BUNDLE_DIR / moi / 'banin.exe').unlink()
-    assert ban_tho.doc_bo(str(tmp_path)) is None
+    assert ban_tho.read_bundle(str(tmp_path)) is None
 
 
 @pytest.mark.parametrize('sua', ['crlf', 'thieu_tho', 'duong_dan', 'lap', 'sai_ban', 'ke_la_ke'])
@@ -72,13 +72,13 @@ def test_doc_bo_tu_choi_bo_la(tmp_path, sua):
         (tmp_path / ban_tho.BUNDLE_DIR / 'HIEN_TAI').write_text(moi, encoding='ascii')
     else:
         (d / 'SHA256SUMS').write_bytes(k + b'\n')
-    assert ban_tho.doc_bo(str(tmp_path)) is None
+    assert ban_tho.read_bundle(str(tmp_path)) is None
 
 
 @pytest.fixture
 def kho_bo(app_thu, goc_may_chu):
     goc = goc_may_chu / 'phat'
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, goi_ma=str(goc))
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, goi_ma=str(goc))
     return goc
 
 
@@ -125,8 +125,8 @@ def test_chi_quan_tri_va_may_tho(may_khach, vao, kho_bo):
 
 
 def test_hai_tuyen_trong_tuyen_cua_tho():
-    from trung_tam.xac_thuc import TUYEN_CUA_THO
-    assert {('GET', '/api/v1/tho/ban-rust'), ('GET', '/api/v1/tho/ban-rust/{ban}/tep/{ten}')} <= TUYEN_CUA_THO
+    from trung_tam.xac_thuc import WORKER_ROUTE
+    assert {('GET', '/api/v1/tho/ban-rust'), ('GET', '/api/v1/tho/ban-rust/{ban}/tep/{ten}')} <= WORKER_ROUTE
     mod = (ROOT / 'rust/crates/may_chu/src/tep/mod.rs').read_text('utf-8')
     for d in ('/api/v1/tho/ban-rust', '/api/v1/tho/ban-rust/{chu}/tep/{chu}'):
         assert re.search(rf'tuyen_tep!\("{re.escape(d)}",\s*[\w:]+,\s*true\)', mod), d          # cửa Rust: cho_tho
@@ -136,14 +136,14 @@ def test_bo_tho_khop_rust_yml_va_crate():
     yml = (ROOT / '.github/workflows/rust.yml').read_text('utf-8')
     m = re.search(r"foreach \(\$t in ([^)]*)\) \{ Copy-Item", yml)
     assert m, 'rust.yml không có bước gói bộ máy thợ'
-    assert sorted([*re.findall(r"'([^']+)'", m[1]), 'NGUON']) == sorted(phat_hanh_tho.BO_THO)
-    assert 'banin-rust-windows-$($cay.Substring(0, 12))' in yml and phat_hanh_tho.TEN_BO_THO == 'banin-rust-windows-{}'
+    assert sorted([*re.findall(r"'([^']+)'", m[1]), 'NGUON']) == sorted(phat_hanh_tho.WORKER_BUNDLE)
+    assert 'banin-rust-windows-$($cay.Substring(0, 12))' in yml and phat_hanh_tho.WORKER_BUNDLE_NAME == 'banin-rust-windows-{}'
     cap_nhat = (ROOT / 'rust/crates/tho/src/cap_nhat.rs').read_text('utf-8')
     assert re.search(r'CAN: \[&str; 2\] = \["banin-tho\.exe", "banin-tho-nen\.exe"\]', cap_nhat) and ban_tho.REQUIRED == ('banin-tho.exe', 'banin-tho-nen.exe')
-    assert set(ban_tho.REQUIRED) <= set(phat_hanh_tho.BO_THO)
+    assert set(ban_tho.REQUIRED) <= set(phat_hanh_tho.WORKER_BUNDLE)
     # mọi .exe của bộ là nhị phân thật của workspace (gói cài banin-cai cùng crate tho — 28/11/2026)
     ten_bin = set(re.findall(r'name = "([\w-]+)"', (ROOT / 'rust/crates/tho/Cargo.toml').read_text('utf-8')))
-    assert {'banin-tho', 'banin-tho-nen', 'banin-cai'} <= ten_bin and 'banin-cai.exe' in phat_hanh_tho.BO_THO
+    assert {'banin-tho', 'banin-tho-nen', 'banin-cai'} <= ten_bin and 'banin-cai.exe' in phat_hanh_tho.WORKER_BUNDLE
 
 
 def _pe(machine=0x8664):
@@ -157,14 +157,14 @@ def _pe(machine=0x8664):
 def khoa_ky(tmp_path, monkeypatch):
     """Khóa ký thử sinh tại chỗ, đặt vào biến BANIN_KHOA_KY_THO → khóa công khai (32 byte)."""
     p = tmp_path / 'khoa' / 'ky.pem'
-    cong = phat_hanh_tho.sinh_khoa(p)
-    monkeypatch.setenv(phat_hanh_tho.BIEN_KHOA_KY, str(p))
+    cong = phat_hanh_tho.generate_key(p)
+    monkeypatch.setenv(phat_hanh_tho.SIGNING_KEY_BOUNDARY, str(p))
     return cong
 
 
 def _bo_ci(d, cay, sua=None, cong=b''):
     """Thư mục dạng artifact banin-rust-windows-<…> của rust.yml; nhị phân = đầu PE x86_64 + tên + khóa công khai nhúng `cong` (hex)."""
-    tep = {t: _pe() + f' {t} '.encode() + cong.hex().encode() for t in phat_hanh_tho.BO_THO if t != 'NGUON'}
+    tep = {t: _pe() + f' {t} '.encode() + cong.hex().encode() for t in phat_hanh_tho.WORKER_BUNDLE if t != 'NGUON'}
     tep['NGUON'] = f'commit={"c" * 40}\ncay_rust={cay}\nchay=9\n'.encode()
     if sua:
         sua(tep)
@@ -184,14 +184,14 @@ def test_phat_chi_in_kiem_bo_roi_in_lenh(tmp_path, capsys, khoa_ky):
     assert phat_hanh_tho.main(['ubuntu@may', '--khoa', 'k', '--bo', str(bo), '--chi-in']) == 0
     ra = capsys.readouterr().out
     m = re.search(r'Bộ máy thợ ([0-9a-f]{12}): commit cccccccccccc, cây rust/ \w{12}, windows-x86_64, ký bằng khóa (\w{16})', ra)
-    assert m and m[2] == phat_hanh_tho.van_tay(khoa_ky), ra
+    assert m and m[2] == phat_hanh_tho.fingerprint(khoa_ky), ra
     ban = m[1]
     assert ban != hashlib.sha256((bo / 'SHA256SUMS').read_bytes()).hexdigest()[:12], 'bản = sha256 của SHA256SUMS ĐÃ thêm hai tệp ký'
-    assert sorted(p.name for p in bo.iterdir()) == sorted([*phat_hanh_tho.BO_THO, 'SHA256SUMS']), 'không ghi gì vào thư mục --bo'
-    assert f'ubuntu@may:{phat_hanh_tho.GOI}' in ra
-    lenh = phat_hanh_tho.lenh_may_chu(ban)
+    assert sorted(p.name for p in bo.iterdir()) == sorted([*phat_hanh_tho.WORKER_BUNDLE, 'SHA256SUMS']), 'không ghi gì vào thư mục --bo'
+    assert f'ubuntu@may:{phat_hanh_tho.PACKAGE}' in ra
+    lenh = phat_hanh_tho.server_command(ban)
     # kiểm lại sha256 trên máy chủ TRƯỚC khi đặt bộ và đổi HIEN_TAI; HIEN_TAI đổi bằng mv (một bước)
-    assert lenh.index('sha256sum -c') < lenh.index(f'sudo mv {phat_hanh_tho.THU_MUC}/ban_tho/{ban}.moi') < lenh.index('/HIEN_TAI.moi /')
+    assert lenh.index('sha256sum -c') < lenh.index(f'sudo mv {phat_hanh_tho.FOLDER}/ban_tho/{ban}.moi') < lenh.index('/HIEN_TAI.moi /')
     assert f"grep -v '/{ban}$'" in lenh
 
 
@@ -231,11 +231,11 @@ def test_chi_phat_bo_cua_luot_ci_thanh_cong(sua, cau, tmp_path, monkeypatch, cap
     """Artifact Windows tải lên ở cuối job máy chạy riêng, nhưng job khác của cùng lượt (ARM64, Oracle) có thể hỏng / bị hủy / còn chạy:
     phat_hanh_tho chỉ nhận lượt đã xong với kết luận success (góp ý rà soát #782); không tải, không chép gì."""
     from trung_tam.trien_khai import dua_len
-    from trung_tam.trien_khai.phat_hanh_tho import kiem_lan_chay_xong
-    kiem_lan_chay_xong(RUN_DUNG)
-    with pytest.raises(dua_len.BoHong, match=cau):
-        kiem_lan_chay_xong({**RUN_DUNG, **sua})
-    goi, that = [], dua_len.chay
+    from trung_tam.trien_khai.phat_hanh_tho import check_run_done
+    check_run_done(RUN_DUNG)
+    with pytest.raises(dua_len.BrokenBundle, match=cau):
+        check_run_done({**RUN_DUNG, **sua})
+    goi, that = [], dua_len.run
 
     def gia(lenh, **kw):
         goi.append(lenh)
@@ -247,7 +247,7 @@ def test_chi_phat_bo_cua_luot_ci_thanh_cong(sua, cau, tmp_path, monkeypatch, cap
         if lenh[:2] == ['gh', 'api']:
             return subprocess.CompletedProcess(lenh, 0, json.dumps({**RUN_DUNG, **sua}), '')
         raise AssertionError(f'không được gọi {lenh}')
-    monkeypatch.setattr(dua_len, 'chay', gia)
+    monkeypatch.setattr(dua_len, 'run', gia)
     kq = phat_hanh_tho.main(['ubuntu@may', '--khoa', 'k'])
     assert isinstance(kq, str) and cau in kq and 'Chưa đưa gì lên' in kq, kq
     assert not any(x[:3] == ['gh', 'run', 'download'] or x[0] in ('scp', 'ssh') for x in goi)
@@ -260,24 +260,24 @@ def test_sinh_khoa_ky_va_van_tay(tmp_path, capsys):
     p = tmp_path / 'may quan tri' / 'khoa_ky.pem'
     assert phat_hanh_tho.main(['--sinh-khoa-ky', '--khoa-ky', str(p)]) == 0
     ra = capsys.readouterr().out
-    k = phat_hanh_tho.doc_khoa_ky(p)
-    cong = phat_hanh_tho.cong_khai(k)
+    k = phat_hanh_tho.read_signing_key(p)
+    cong = phat_hanh_tho.public(k)
     bi_mat = k.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
-    assert cong.hex() in ra and phat_hanh_tho.van_tay(cong) in ra
+    assert cong.hex() in ra and phat_hanh_tho.fingerprint(cong) in ra
     assert bi_mat.hex() not in ra and 'PRIVATE' not in ra and p.read_text('ascii').splitlines()[1] not in ra
     dong = [d for d in ra.splitlines() if d.startswith(cong.hex() + '  ')]
-    assert len(dong) == 1 and dong[0].split()[1] == phat_hanh_tho.van_tay(cong)
+    assert len(dong) == 1 and dong[0].split()[1] == phat_hanh_tho.fingerprint(cong)
     if os.name == 'nt':
         acl = subprocess.run(['icacls', str(p)], capture_output=True).stdout.decode('oem', 'replace')
         assert '(I)' not in acl, acl                    # bỏ quyền thừa kế từ thư mục cha
-        assert phat_hanh_tho.nhom_rong_doc_duoc(p) == set()
+        assert phat_hanh_tho.empty_group_readable(p) == set()
         capsys.readouterr()
-        phat_hanh_tho.doc_khoa_ky(p)
+        phat_hanh_tho.read_signing_key(p)
         assert 'Cảnh báo' not in capsys.readouterr().err
         # nhóm Users đọc được (kiểm chéo #912): đọc khóa vẫn được nhưng cảnh báo
         subprocess.run(['icacls', str(p), '/grant', '*S-1-5-32-545:R'], capture_output=True, check=True)
-        assert phat_hanh_tho.nhom_rong_doc_duoc(p) == {'S-1-5-32-545'}
-        phat_hanh_tho.doc_khoa_ky(p)
+        assert phat_hanh_tho.empty_group_readable(p) == {'S-1-5-32-545'}
+        phat_hanh_tho.read_signing_key(p)
         assert 'Cảnh báo: khóa ký' in capsys.readouterr().err
         subprocess.run(['icacls', str(p), '/remove:g', '*S-1-5-32-545'], capture_output=True, check=True)
     else:
@@ -305,13 +305,13 @@ def test_ky_bo_khop_dang_may_tho_doc(tmp_path, khoa_ky):
     bo = _bo_ci(tmp_path / 'bo', _cay(), cong=khoa_ky)
     (bo / 'rac.txt').write_bytes(b'khong thuoc bo')
     ke_ci = (bo / 'SHA256SUMS').read_bytes()
-    ke = ban_tho.doc_ke(ke_ci)
-    k = phat_hanh_tho.doc_khoa_ky(os.environ[phat_hanh_tho.BIEN_KHOA_KY])
-    assert phat_hanh_tho.kieu_may((bo / 'banin-tho.exe').read_bytes()) == 'windows-x86_64'
-    assert phat_hanh_tho.kieu_may(_pe(0xaa64)) == 'windows-aarch64'
-    assert phat_hanh_tho.kieu_may(_pe(0x1234)) is None and phat_hanh_tho.kieu_may(b'MZ') is None
+    ke = ban_tho.read_plan(ke_ci)
+    k = phat_hanh_tho.read_signing_key(os.environ[phat_hanh_tho.SIGNING_KEY_BOUNDARY])
+    assert phat_hanh_tho.machine_type((bo / 'banin-tho.exe').read_bytes()) == 'windows-x86_64'
+    assert phat_hanh_tho.machine_type(_pe(0xaa64)) == 'windows-aarch64'
+    assert phat_hanh_tho.machine_type(_pe(0x1234)) is None and phat_hanh_tho.machine_type(b'MZ') is None
     d = tmp_path / 'phat'
-    moi = phat_hanh_tho.ky_bo(bo, d, k, ke, 'windows-x86_64', 1764400000, 'c' * 40)
+    moi = phat_hanh_tho.sign_bundle(bo, d, k, ke, 'windows-x86_64', 1764400000, 'c' * 40)
     kk = (d / 'KE_KHAI').read_bytes()
     assert kk.decode('ascii').splitlines() == ['banin-tho-ke-khai 1', 'kieu_may=windows-x86_64', 'phat=1764400000', f'commit={"c" * 40}',
                                               *(f'tep={sha}  {ten}' for ten, sha in ke.items())]
@@ -320,12 +320,12 @@ def test_ky_bo_khop_dang_may_tho_doc(tmp_path, khoa_ky):
     Ed25519PublicKey.from_public_bytes(khoa_ky).verify(bytes.fromhex(sig.decode()), kk)
     assert moi == ke_ci + f'{hashlib.sha256(kk).hexdigest()}  KE_KHAI\n{hashlib.sha256(sig).hexdigest()}  KE_KHAI.sig\n'.encode()
     assert (d / 'SHA256SUMS').read_bytes() == moi and not (d / 'rac.txt').exists()
-    assert phat_hanh_tho.ke_khai({}, 'windows-x86_64', 1, 'không-hex').endswith(b'commit=\n')
+    assert phat_hanh_tho.manifest({}, 'windows-x86_64', 1, 'không-hex').endswith(b'commit=\n')
     # máy chủ: bộ đã ký đặt vào ban_tho/<bản>/ thì hai tệp ký nằm trong danh sách phát
     ban = hashlib.sha256(moi).hexdigest()[:12]
     goc = tmp_path / 'goi_ma'
     (goc / 'ban_tho').mkdir(parents=True)
     d.rename(goc / 'ban_tho' / ban)
     (goc / 'ban_tho' / 'HIEN_TAI').write_text(ban, encoding='ascii')
-    mo_ta, tep = ban_tho.doc_bo(str(goc))
+    mo_ta, tep = ban_tho.read_bundle(str(goc))
     assert mo_ta['ban'] == ban and {'KE_KHAI', 'KE_KHAI.sig'} <= set(tep)

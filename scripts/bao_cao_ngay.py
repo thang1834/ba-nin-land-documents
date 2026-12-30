@@ -881,7 +881,7 @@ class NguonMay:
     def tao_bao_cao(self, thon):
         """Dựng file báo cáo trắng theo mẫu (tao_mau) cho `thon`, kèm hai sheet tờ bản đồ thôn cũ / quy đổi tờ. → danh sách thôn."""
         wb = tao_mau(self.ten(), thon, config.cap_xa(self.dia_ban))
-        dung_sheet_dia_ban(wb, thon, self.to_thon(), self.thon_cu(), self.quy_doi_to())
+        dung_sheet_dia_ban(wb, thon, self.hamlet_sheets(), self.thon_cu(), self.quy_doi_to())
         self.tep.parent.mkdir(parents=True, exist_ok=True)
         self.luu(wb)
         return thon
@@ -1024,7 +1024,7 @@ def so_lieu_thon(ng, thon, thong_ke=None):
     có cảnh báo). Nhật ký quy chủ
     hỏng → ValueError. `ng` là nguồn dữ liệu: NguonMay (file dưới data/) hoặc nguồn đọc CSDL của máy chủ trung tâm — cần to_thon,
     thon_cu, so_ban_giao, doc_nhat_ky, thua_buoc1, ho_so_ra_soat."""
-    to_thon, thon_cu = ng.to_thon(), ng.thon_cu()
+    to_thon, thon_cu = ng.hamlet_sheets(), ng.thon_cu()
     theo_to, noi_khai = config.thon_theo_to(to_thon), config.thon_cu_theo_thon_moi(to_thon, thon_cu)
     thon_cua = {to: config.chuan_tdp(ds[0]) for to, ds in theo_to.items()}
     canh_bao = []
@@ -1151,7 +1151,7 @@ def chay(ng, ngay=None, tinh_lai=True, email='', in_ra=print):
             in_ra(f'{ERR} Chưa có thôn / TDP nào trong thon.json của địa bàn — {config.cau_khai_dia_ban("thon")} rồi chạy lại')
             return 1, None
         ng.tao_bao_cao(thon)
-        in_ra(f'{OK} Đã tạo {ng.mo_ta()} theo mẫu: {len(thon)} thôn / TDP ({", ".join(thon)})')
+        in_ra(f'{OK} Đã tạo {ng.description()} theo mẫu: {len(thon)} thôn / TDP ({", ".join(thon)})')
     wb = _mo_bao_cao(ng.tep, read_only=True)
     try:
         cac_sheet = list(wb.sheetnames)
@@ -1171,7 +1171,7 @@ def chay(ng, ngay=None, tinh_lai=True, email='', in_ra=print):
     _sheet_tong(wb)
     kq = dien_bao_cao(wb, ngay, sl['tdp'], tu_dem_cu, sl['phan_khai'])
     kq['bo_qua'], kq['canh_bao'], kq['phan_khai'] = sl['bo_qua'], sl['canh_bao'] + kq['canh_bao'], sl['phan_khai']
-    dung_sheet_dia_ban(wb, ng.danh_sach_thon(), ng.to_thon(), ng.thon_cu(), ng.quy_doi_to())
+    dung_sheet_dia_ban(wb, ng.danh_sach_thon(), ng.hamlet_sheets(), ng.thon_cu(), ng.quy_doi_to())
     dung_sheet_luu_y(wb, ngay, sl['phan_khai'], sl['bo_qua'])
     nd = ng.luu(wb)
     kiem = None
@@ -1197,7 +1197,7 @@ def chay(ng, ngay=None, tinh_lai=True, email='', in_ra=print):
         in_ra(f'   Chưa có thửa Bước 1 lẫn hồ sơ, giữ nguyên: {", ".join(kq["bo_qua"])}')
     for c in kq['canh_bao']:
         in_ra(f'{WARN} {c}')
-    in_ra(f'{OK} Đã ghi {ng.mo_ta()} (ngày {ngay:%d/%m/%Y})')
+    in_ra(f'{OK} Đã ghi {ng.description()} (ngày {ngay:%d/%m/%Y})')
     ma = 0
     if kiem is not None:
         if kiem['engine'] is None:

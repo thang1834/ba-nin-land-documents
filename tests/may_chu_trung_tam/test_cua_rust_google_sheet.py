@@ -18,7 +18,7 @@ import pytest
 from sqlalchemy import text
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import google_gia as GG
 from . import http_that, so_cua
@@ -76,10 +76,10 @@ def may_gs(engine_thu, url_thu, tmp_path_factory):
     m.cum, m.ds_cua, kh = http_that.CumMayChu(tm), [], []
     bo_dem_dau = _bo_dem(engine_thu)
     try:
-        ch = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho), kho_drive_token=str(token))
+        ch = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho), drive_token=str(token))
         m.py, m.rs = _cum(m, ch, True)
         # không nối Drive (không token), có / không kho tệp
-        m.py_kd, m.rs_kd = _cum(m, CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho)), False)
+        m.py_kd, m.rs_kd = _cum(m, Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho)), False)
         kh = [m.py, m.rs, m.py_kd, m.rs_kd]
         yield m
     finally:
@@ -133,16 +133,16 @@ def _doi(x, bang):
 
 def _tep(p, m, db_id, duong, nd, tren_dia=True):
     s = _kho(m, nd) if tren_dia else _sha(nd)
-    t = M.Tep(sha256=s, co=len(nd))
+    t = M.FileRecord(sha256=s, co=len(nd))
     p.add(t)
     p.flush()
-    p.add(M.TepDiaBan(dia_ban_id=db_id, duong=duong, tep_id=t.id))
+    p.add(M.LocalityFile(dia_ban_id=db_id, duong=duong, tep_id=t.id))
 
 
 def _so(p, db_id, dong):
     for i, (ma, gcn, don, them) in enumerate(dong):
         to, thua = ma.split('_')
-        p.add(M.TheoDoiThua(dia_ban_id=db_id, tab='THEO DÕI', ma_to_thua=ma, thu_tu=i, khoa_tim='', da_nop_gcn=gcn, da_nop_don=don,
+        p.add(M.ParcelTracking(dia_ban_id=db_id, tab='THEO DÕI', ma_to_thua=ma, thu_tu=i, khoa_tim='', da_nop_gcn=gcn, da_nop_don=don,
                             gia_tri={'Mã tờ-thửa': ma, 'Số tờ bản đồ': to, 'Số thứ tự thửa đất': thua, **them}))
 
 
@@ -168,9 +168,9 @@ def _gieo_gs(m):
         _tep(p, m, d2, FILE_BCN, b'da roi dia', tren_dia=False)
         _tep(p, m, d0, 'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', _xlsx_pl())
         _tep(p, m, d2, 'dot/p2/phan_loai/PHAN_LOAI_DAT.xlsx', b'roi dia', tren_dia=False)
-        p.add_all([M.PhanLoaiThua(dia_ban_id=d0, tdp='Alpha', phien='p1', ma_to_thua='3_1', gia_tri={}),
-                   M.QuyChuSua(dia_ban_id=d0, ma_to_thua='3_1', gia_tri={'Ghi chú': 'Đã gặp', 'luc': {'Ghi chú': '2026-11-21 10:00:00'}}),
-                   M.SheetNho(khoa='banin_bao_cao_ngay', dia_ban_id=d0, id_sheet='xoa_roi', dau='cu', luc=text('clock_timestamp()'))])
+        p.add_all([M.ParcelClassification(dia_ban_id=d0, tdp='Alpha', phien='p1', ma_to_thua='3_1', gia_tri={}),
+                   M.OwnerAssignmentEdit(dia_ban_id=d0, ma_to_thua='3_1', gia_tri={'Ghi chú': 'Đã gặp', 'luc': {'Ghi chú': '2026-11-21 10:00:00'}}),
+                   M.SheetCache(khoa='banin_bao_cao_ngay', dia_ban_id=d0, id_sheet='xoa_roi', dau='cu', luc=text('clock_timestamp()'))])
         p.commit()
     m.dr.them(TEN_SO, 'my_drive', loai=GG.SHEET, thuoc_tinh={'banin_so_theo_doi': str(c['db0']), 'banin_sha256': 'cu'})
     return c

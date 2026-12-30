@@ -255,7 +255,7 @@ def goi_goc(ten, vao):
 def _loi(e):
     """ValueError thành {"$loi", "cau"}; FormSai / LoiForm (lỗi gắn với ô nhập) thêm "truong"."""
     if hasattr(e, 'truong'):
-        return {'$loi': 'LoiO', 'cau': str(e), 'truong': e.truong}
+        return {'$loi': 'LoiO', 'cau': str(e), 'truong': e.field}
     return {'$loi': type(e).__name__, 'cau': str(e)}
 
 

@@ -23,7 +23,7 @@ from sqlalchemy.orm import sessionmaker
 
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that
 from .test_cua_rust import Cua, _nhi_phan, _phien
@@ -42,7 +42,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     dist.mkdir()
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
     ten = http_that.kiem_csdl_thu(url_thu)
-    cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist))
+    cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist))
     cum = http_that.CumMayChu(tm)
     cua = None
     try:
@@ -59,11 +59,11 @@ def may(engine_thu, url_thu, tmp_path_factory):
 def _gieo(m, so_tho=0, so_viec=0):
     http_that.don_bang(m['engine'], m['ten'])
     with sessionmaker(bind=m['engine'], expire_on_commit=False).begin() as p:
-        admin, nv = M.NguoiDung(email='do.sk@gmail.com', vai='admin'), M.NguoiDung(email='do.nv@gmail.com', vai='nhan_vien')
-        db = M.DiaBan(ma='do/su_kien', ten_tinh='Tỉnh', ten_xa='Xã')
+        admin, nv = M.User(email='do.sk@gmail.com', vai='admin'), M.User(email='do.nv@gmail.com', vai='nhan_vien')
+        db = M.Locality(ma='do/su_kien', ten_tinh='Tỉnh', ten_xa='Xã')
         p.add_all([admin, nv, db])
         p.flush()
-        p.add(M.QuyenDiaBan(nguoi_dung_id=nv.id, dia_ban_id=db.id, vai='xem'))
+        p.add(M.LocalityPermission(nguoi_dung_id=nv.id, dia_ban_id=db.id, vai='xem'))
         c = {'db': db.id, 'admin': _phien(p, admin), 'nv': _phien(p, nv), 'tho': [_phien(p, admin, 'tho') for _ in range(so_tho)]}
         if so_viec:
             p.execute(text("INSERT INTO viec (dia_ban_id, loai, tham_so) SELECT :d, 'do_thu', '{}' FROM generate_series(1, :n)"),
@@ -120,7 +120,7 @@ def _do_luong(m, ben):
         t1 = time.monotonic()
         with sessionmaker(bind=m['engine']).begin() as p:
             for i in range(3):
-                dong_bo.phat(p, 'them', 'do', f'e{i}', c['db'], {'i': i})
+                dong_bo.emit(p, 'them', 'do', f'e{i}', c['db'], {'i': i})
         for s in ds:
             _doc_toi(s, b'"e2"', t1 + 60)
         kq['su_kien'] = time.monotonic() - t1

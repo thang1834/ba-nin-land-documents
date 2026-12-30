@@ -33,18 +33,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
-from trung_tam.csdl import tao_engine
+from trung_tam.cau_hinh import Config
+from trung_tam.csdl import create_db_engine
 
-NGUONG_GOC = 0.005
-LOAI_SO = 'anh_trang'
-NGUONG_NET, NGUONG_TOI = 40, 110             # = scripts/may_chu/anh.py (test_anh_so kiểm hai bên bằng nhau)
-SAT_NET = 0.25                               # 'net' trong ±25 % ngưỡng (30–50): sát ngưỡng mờ
-GIO_VN = ZoneInfo('Asia/Ho_Chi_Minh')         # đếm "số ngày có lượt so" theo ngày làm việc
-SAT_SANG = 10                                # 'sang' trong ±10 mức ngưỡng (100–120): sát ngưỡng tối
+ANGLE_THRESHOLD = 0.005
+KIND_NUMBER = 'anh_trang'
+THRESHOLD_NET, DARK_THRESHOLD = 40, 110             # = scripts/may_chu/anh.py (test_anh_so kiểm hai bên bằng nhau)
+SHARPNESS = 0.25                               # 'net' trong ±25 % ngưỡng (30–50): sát ngưỡng mờ
+VN_TIME = ZoneInfo('Asia/Ho_Chi_Minh')         # đếm "số ngày có lượt so" theo ngày làm việc
+BRIGHTNESS_ADJACENT = 10                                # 'sang' trong ±10 mức ngưỡng (100–120): sát ngưỡng tối
 
 
-def lech_goc(first, second):
+def angle_mismatch(first, second):
     """Lệch lớn nhất giữa hai bộ góc [[x, y] × 4] (0–1); một bên None → None; sai dạng → 1.0 (lệch hẳn)."""
     if not first or not second:
         return None
@@ -56,32 +56,32 @@ def lech_goc(first, second):
 
 def _compare_gt(session, params, worker):
     page_id = params.get('trang_id')
-    open_job = session.execute(select(M.Viec.id).where(M.Viec.khoa_trung == f'do_gt:{page_id}', M.Viec.trang_thai.in_(('cho', 'dang_lam')))).first()
+    open_job = session.execute(select(M.Job.id).where(M.Job.khoa_trung == f'do_gt:{page_id}', M.Job.trang_thai.in_(('cho', 'dang_lam')))).first()
     if open_job is not None:
         return 'cho', {}
-    logs = [x for x in session.execute(select(M.NhatKy.sau).where(M.NhatKy.hanh_dong == 'tu_do_gt', M.NhatKy.doi_tuong == 'tn_ho_so',
-                                                              M.NhatKy.doi_tuong_id == str(params.get('ho_so_id')))
-                                   .order_by(M.NhatKy.id.desc())).scalars() if isinstance(x, dict) and x.get('trang') == page_id]
+    logs = [x for x in session.execute(select(M.AuditLog.sau).where(M.AuditLog.hanh_dong == 'tu_do_gt', M.AuditLog.doi_tuong == 'tn_ho_so',
+                                                              M.AuditLog.doi_tuong_id == str(params.get('ho_so_id')))
+                                   .order_by(M.AuditLog.id.desc())).scalars() if isinstance(x, dict) and x.get('trang') == page_id]
     if not logs:
-        page, record = session.get(M.TnTrang, page_id), session.get(M.TnHoSo, params.get('ho_so_id'))
-        sha = session.get(M.Tep, page.tep_id).sha256 if page is not None else None
+        page, record = session.get(M.IntakePage, page_id), session.get(M.IntakeDossier, params.get('ho_so_id'))
+        sha = session.get(M.FileRecord, page.tep_id).sha256 if page is not None else None
         if (record is None or page is None or record.trang_thai in ('da_chuyen', 'huy') or page.goc is not None or page.xoay
                 or sha != (params.get('tep') or [None])[0]):
             return 'bo_qua', {}
     server = logs[0] if logs else {}
     server_corners, server_rotation = server.get('goc_tu_do'), int(server.get('xoay_tu_do') or 0)
     worker_corners, worker_rotation = worker.get('goc'), worker.get('xoay')          # xoay None: máy thợ không chắc chiều thẻ (mã QR không giải được) → lệch
-    diff = lech_goc(server_corners, worker_corners)
-    corners_match = (bool(server_corners) == bool(worker_corners)) and (diff is None or diff <= NGUONG_GOC)
+    diff = angle_mismatch(server_corners, worker_corners)
+    corners_match = (bool(server_corners) == bool(worker_corners)) and (diff is None or diff <= ANGLE_THRESHOLD)
     status = 'lech' if not corners_match else 'khong_chac' if worker_rotation is None else 'dat' if server_rotation == int(worker_rotation) else 'lech'
     return status, {'may_chu': {'goc': server_corners, 'xoay': server_rotation}, 'may_tho': {'goc': worker_corners, 'xoay': worker_rotation}, 'lech_goc': diff}
 
 
 def _compare_cover(session, params, worker):
-    record = session.get(M.TnHoSo, params.get('ho_so_id'))
+    record = session.get(M.IntakeDossier, params.get('ho_so_id'))
     if record is None or record.bia_rev != params.get('bia_rev'):
         return 'bia_doi', {}
-    open_job = session.execute(select(M.Viec.id).where(M.Viec.khoa_trung == f'doc_bia:{record.id}', M.Viec.trang_thai.in_(('cho', 'dang_lam')))).first()
+    open_job = session.execute(select(M.Job.id).where(M.Job.khoa_trung == f'doc_bia:{record.id}', M.Job.trang_thai.in_(('cho', 'dang_lam')))).first()
     if open_job is not None:
         return 'cho', {}
     server, worker_code = record.ma_goi_y or '', worker.get('ma') or ''
@@ -90,10 +90,10 @@ def _compare_cover(session, params, worker):
     return ('dat' if server == worker_code else 'lech'), {'may_chu': server, 'may_tho': worker_code}
 
 
-def sat_nguong(measures):
+def near_threshold(measures):
     """Số đo {net, sang} (một bên) có nằm sát ngưỡng mờ / tối không."""
     try:
-        return abs(float(measures['net']) - NGUONG_NET) <= SAT_NET * NGUONG_NET or abs(float(measures['sang']) - NGUONG_TOI) <= SAT_SANG
+        return abs(float(measures['net']) - THRESHOLD_NET) <= SHARPNESS * THRESHOLD_NET or abs(float(measures['sang']) - DARK_THRESHOLD) <= BRIGHTNESS_ADJACENT
     except (KeyError, TypeError, ValueError):
         return False
 
@@ -101,12 +101,12 @@ def sat_nguong(measures):
 def _compare_label(result):
     """ket_qua của việc so `nhan` → ('dat' | 'lech', chi tiết, sát ngưỡng?)."""
     server, rust = result.get('may_chu') or {}, result.get('rust')
-    near = sat_nguong(server) or (rust is not None and sat_nguong(rust))
+    near = near_threshold(server) or (rust is not None and near_threshold(rust))
     status = 'dat' if rust is not None and sorted(server.get('nhan') or []) == sorted(rust.get('nhan') or []) else 'lech'
     return status, {'may_chu': server, 'rust': rust, 'sat_nguong': near}, near
 
 
-def so(session, tu=None):
+def compare_number(session, from_=None):
     """→ {'gt' | 'bia': {'dat', 'lech', 'khong_chac', 'cho', 'bia_doi', 'bo_qua'}, 'nhan': {'dat', 'lech', 'sat', 'ngay'}: số việc (sat:
     số việc có số đo sát ngưỡng, ngay: số ngày có lượt so), 'ca_lech': [{viec_id, muc, ho_so_id, trang_id, …}], 'ca_sat': [… việc `nhan`
     sát ngưỡng]}."""
@@ -114,10 +114,10 @@ def so(session, tu=None):
     result['nhan'] = {'dat': 0, 'lech': 0, 'sat': 0, 'ngay': 0}
     days = set()
     mismatches, near_cases = [], []
-    query = select(M.Viec).where(M.Viec.loai == LOAI_SO, M.Viec.trang_thai == 'xong', M.Viec.tham_so['so'].as_boolean().is_(True))
-    if tu is not None:
-        query = query.where(M.Viec.xong_luc >= tu)
-    for job in session.execute(query.order_by(M.Viec.id)).scalars():
+    query = select(M.Job).where(M.Job.loai == KIND_NUMBER, M.Job.trang_thai == 'xong', M.Job.tham_so['so'].as_boolean().is_(True))
+    if from_ is not None:
+        query = query.where(M.Job.xong_luc >= from_)
+    for job in session.execute(query.order_by(M.Job.id)).scalars():
         params, worker = job.tham_so or {}, ((job.ket_qua or {}).get('may_tho') or {})
         section = params.get('muc')
         if section not in result:
@@ -127,7 +127,7 @@ def so(session, tu=None):
             status, detail, near = _compare_label(job.ket_qua or {})
             result['nhan'][status] += 1
             if job.xong_luc is not None:                   # ngày theo giờ Việt Nam: lượt 00:00–07:00 không tính sang ngày trước (UTC)
-                days.add(job.xong_luc.astimezone(GIO_VN).date())
+                days.add(job.xong_luc.astimezone(VN_TIME).date())
             if near:
                 result['nhan']['sat'] += 1
                 near_cases.append({**row, **detail})
@@ -142,16 +142,16 @@ def so(session, tu=None):
     return {**result, 'ca_lech': mismatches, 'ca_sat': near_cases}
 
 
-def don(session, days):
+def clean(session, days):
     """Xóa việc so (anh_trang, tham_so.so) đã xong / lỗi / hủy từ `ngay` ngày trước trở về trước → số việc đã xóa. Việc so chỉ để đếm
     trong tuần chạy song song — mỗi trang GT / mỗi lần đổi bìa một dòng, không dọn thì bảng viec dài mãi."""
     from datetime import timedelta
 
     from sqlalchemy import delete, func
-    conditions = [M.Viec.loai == LOAI_SO, M.Viec.tham_so['so'].as_boolean().is_(True), M.Viec.trang_thai.in_(('xong', 'loi', 'huy'))]
+    conditions = [M.Job.loai == KIND_NUMBER, M.Job.tham_so['so'].as_boolean().is_(True), M.Job.trang_thai.in_(('xong', 'loi', 'huy'))]
     if days > 0:                                     # 0: mọi việc so đã kết thúc, không xét giờ
-        conditions.append(func.coalesce(M.Viec.xong_luc, M.Viec.tao_luc) <= func.now() - timedelta(days=days))
-    return session.execute(delete(M.Viec).where(*conditions)).rowcount
+        conditions.append(func.coalesce(M.Job.xong_luc, M.Job.tao_luc) <= func.now() - timedelta(days=days))
+    return session.execute(delete(M.Job).where(*conditions)).rowcount
 
 
 def main(argv=None):
@@ -162,11 +162,11 @@ def main(argv=None):
                     'tuần chạy song song) rồi thoát')
     args = parser.parse_args(argv)
     if args.don is not None:
-        with Session(tao_engine(CauHinh.tu_moi_truong().db_url)) as session, session.begin():
-            print(f'Đã xóa {don(session, max(args.don, 0))} việc so.')
+        with Session(create_db_engine(Config.from_env().db_url)) as session, session.begin():
+            print(f'Đã xóa {clean(session, max(args.don, 0))} việc so.')
         return 0
-    with Session(tao_engine(CauHinh.tu_moi_truong().db_url)) as session:
-        result = so(session, args.tu)
+    with Session(create_db_engine(Config.from_env().db_url)) as session:
+        result = compare_number(session, args.tu)
     for section, label in (('gt', 'Dò thẻ GT'), ('bia', 'Đọc mã bìa')):
         counts = result[section]
         total = counts['dat'] + counts['lech']

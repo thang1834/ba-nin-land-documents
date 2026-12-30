@@ -83,7 +83,7 @@ def test_chuyen_lam_ro_khi_bat_anh_vung_cho_khong_doi(kho, dia_ban_tam, monkeypa
     hs = chuyen.chuyen_vao_ho_so_quet(kho, hid, dia_ban_tam.can_dia_ban())
     assert hs['trang_thai'] == kho_tam.DA_CHUYEN
     assert (kho.thu_muc(hid) / 'GCN 1.jpg').read_bytes() == jpeg                  # ảnh vùng chờ không đổi
-    assert not (kho.goc / kho_tam.THU_MUC_CHUYEN / hid).exists()                  # thư mục tạm đã dọn
+    assert not (kho.root / kho_tam.THU_MUC_CHUYEN / hid).exists()                  # thư mục tạm đã dọn
     d = dia_ban_tam.thu_muc_nguon_ocr('An Đức') / 'AA 00305474'
     assert sorted(p.name for p in d.iterdir()) == ['AA 00305474 - GCN.pdf', 'AA 00305474 - GT.pdf']
     anh = PdfReader(d / 'AA 00305474 - GCN.pdf').pages[0].images[0].image

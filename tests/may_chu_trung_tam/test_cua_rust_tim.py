@@ -23,20 +23,20 @@ from . import http_that, so_cua
 from .test_cua_rust import _h, may  # noqa: F401 — may: fixture máy chủ Python + cửa Rust
 
 NGAY = date(2026, 11, 20)
-N = TIM.SO_MOI_NHOM
+N = TIM.PER_GROUP
 
 
 def _khoa(ma):
-    return TN.loi()[0].khoa_ma_ho_so(ma)
+    return TN.error()[0].khoa_ma_ho_so(ma)
 
 
 def _gieo(p, a, b):
     """Dữ liệu giả của hai địa bàn tạm a (nhân viên xem được), b (không)."""
     def tn(db, ma, tt='cho_chuyen', ngay=NGAY, thon='Thôn Một'):
-        return M.TnHoSo(dia_ban_id=db, ngay=ngay, thon=thon, ma=ma, khoa_ma=_khoa(ma) if ma else None, trang_thai=tt)
+        return M.IntakeDossier(dia_ban_id=db, ngay=ngay, thon=thon, ma=ma, khoa_ma=_khoa(ma) if ma else None, trang_thai=tt)
 
     def don(db, ma, ho_ten, form=None, mau='nn1', tt='da_luu', nguon='may_tinh', ngay=NGAY):
-        return M.DonDkdd(dia_ban_id=db, ma_khach=f'k-{secrets.token_hex(6)}', ma=ma, khoa_ma=_khoa(ma), thon='Thôn Một', ho_ten=ho_ten, mau=mau,
+        return M.RegistrationForm(dia_ban_id=db, ma_khach=f'k-{secrets.token_hex(6)}', ma=ma, khoa_ma=_khoa(ma), thon='Thôn Một', ho_ten=ho_ten, mau=mau,
                          form=form or {}, ngay_luu=ngay, trang_thai=tt, nguon=nguon)
 
     def thua(to, so):
@@ -45,7 +45,7 @@ def _gieo(p, a, b):
     def so(db, ma_to_thua, thu_tu, tab='THEO DÕI', **cot):
         to, _, th = ma_to_thua.partition('_')
         dong = {'Mã tờ-thửa': ma_to_thua, 'Số tờ bản đồ': to, 'Số thứ tự thửa đất': th, **cot}
-        return M.TheoDoiThua(dia_ban_id=db, tab=tab, ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._row_values(dong))
+        return M.ParcelTracking(dia_ban_id=db, tab=tab, ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._row_values(dong))
 
     nfd = unicodedata.normalize('NFD', 'Lê Thị Hoà')
     p.add_all([tn(a, 'CS 3000123'), tn(a, 'CS 300012', 'da_chuyen', NGAY - timedelta(days=2)), tn(a, 'CS 300012', 'huy'), tn(a, 'AB 111111', 'dang_chup'),
@@ -60,13 +60,13 @@ def _gieo(p, a, b):
                don(a, 'M9', 'Thửa khác', thua('12', '456')), don(a, 'M10', 'Tờ khác', thua('45', '12')), don(a, 'M11', 'Tờ chữ', thua('12a', '3')),
                *[don(a, f'P {i}', 'Phạm Văn Sắc', ngay=NGAY - timedelta(days=i)) for i in range(N + 1)],
                don(b, 'CS 300012', 'Nguyễn Văn Đức'), don(b, 'M6', 'Xã B', thua('12', '45'))])
-    po = [M.PhienOcr(dia_ban_id=d, ma=ma, manifest=mf) for d, ma, mf in (
+    po = [M.OcrSession(dia_ban_id=d, ma=ma, manifest=mf) for d, ma, mf in (
         (a, 'ocr_thon_mot', {'don_vi': 'Thôn Một'}), (a, 'ocr_khong', None), (a, 'ddk_so', {'don_vi': 5}), (b, 'ocr_b', {'don_vi': 'B'}))]
     p.add_all(po)
     p.flush()
 
     def rs(i, ma, n, tt='Chưa kiểm', **gt):
-        return M.RaSoatDong(phien_ocr_id=po[i].id, bang='ra_soat.xlsx', ma_dong=f'{ma}#{n}', ma_ho_so=ma, trang_thai=tt, gia_tri=gt)
+        return M.ReviewRow(phien_ocr_id=po[i].id, bang='ra_soat.xlsx', ma_dong=f'{ma}#{n}', ma_ho_so=ma, trang_thai=tt, gia_tri=gt)
     p.add_all([rs(0, 'CS 300012', 1, C='CS 300012', H='Nguyễn Văn Đức', V='12', W='45'), rs(0, 'HS khac', 1, 'Đã kiểm', C='cs300012', H='Trần Thị B'),
                rs(1, 'HS2', 1, H='Người khác', O='nguyễn văn đức', T='012', U='45'), rs(1, 'HS3', 1, V=12, W=45), rs(2, 'HS4', 1, 'Loại bỏ', H='', O='',
                                                                                                                   V='12', W='46'),
@@ -84,10 +84,10 @@ def _gieo(p, a, b):
 def hai(may):  # noqa: F811
     """(id địa bàn a, id địa bàn b) đã gieo; xóa khi xong."""
     with may.nha_may.begin() as p:
-        a, b = (M.DiaBan(ma=f'kc/tim_{k}_{secrets.token_hex(4)}', ten_tinh='Tỉnh', ten_xa=f'Xã {k}') for k in 'ab')
+        a, b = (M.Locality(ma=f'kc/tim_{k}_{secrets.token_hex(4)}', ten_tinh='Tỉnh', ten_xa=f'Xã {k}') for k in 'ab')
         p.add_all([a, b])
         p.flush()
-        p.add(M.QuyenDiaBan(nguoi_dung_id=may.nguoi['nv']['nd'], dia_ban_id=a.id, vai='xem'))
+        p.add(M.LocalityPermission(nguoi_dung_id=may.nguoi['nv']['nd'], dia_ban_id=a.id, vai='xem'))
         _gieo(p, a.id, b.id)
         ids = (a.id, b.id)
     yield ids
@@ -140,7 +140,7 @@ def test_ket_qua_dung_nhu_mong(may, hai):  # noqa: F811
         r = may.rs.get(f'/api/v1/dia-ban/{a}/tim', params={'q': q}, headers=dau)
         assert r.headers.get('x-banin-cua') == 'rust', q
         j = r.json()
-        assert [n['ma'] for n in j['nhom']] == list(TIM.NHOM)
+        assert [n['ma'] for n in j['nhom']] == list(TIM.GROUP)
         return j['kieu'], {n['ma']: n for n in j['nhom']}
     kieu, g = nhom('cs300012')
     assert kieu == 'ma' and [x['nhan'] for x in g['tiep_nhan']['ds']] == ['cs300012', 'CS 300012', 'CS 3000123']

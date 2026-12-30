@@ -21,7 +21,7 @@ O_NHAP = {'ho_ten': 'Nguyễn Văn Giả', 'to': '5', 'thua': '12'}
 def so(goc):  # noqa: F811
     """Sổ đơn trên máy: A (11/11, Thôn A, đã ghi vào phiên ddk, đủ GCN + GT + chữ ký, ký bù), B (12/11, Thôn B, chưa vào phiên, chỉ
     GCN), C (12/11, đã xóa)."""
-    cfg = SS.loi()[0]
+    cfg = SS.error()[0]
     from core import so_don as SD
     from ocr import ingest
     dd = cfg.duong_dan(goc, MA_DB)
@@ -47,7 +47,7 @@ def so(goc):  # noqa: F811
 
 def _day(may_khach, h, goc, **kw):  # noqa: F811
     da_in = []
-    hong = day_len.day(_gui(may_khach, h), goc, MA_DB, in_ra=da_in.append, ban_do=False, **kw)
+    hong = day_len.push(_gui(may_khach, h), goc, MA_DB, in_ra=da_in.append, map=False, **kw)
     return [c for m, c in hong if m.startswith('sổ đơn')], da_in
 
 
@@ -58,7 +58,7 @@ def test_day_so_don_len_cot_theo_ngay_cua_ban_web(phien, may_khach, vao, goc, kh
     assert hong == [], da_in
     assert any('sổ đơn (trang Nhập đơn): 3 đơn trên máy này — thêm 2, cập nhật 0, hủy 0, không đổi 0, bỏ qua 1' in x and 'tải 6 tệp' in x
                for x in da_in), da_in
-    db = phien.execute(select(M.DiaBan)).scalar_one()
+    db = phien.execute(select(M.Locality)).scalar_one()
     url = f'/api/v1/dia-ban/{db.id}/don'
 
     ds = may_khach.get(url, headers=admin, params={'ngay': '2026-11-11'}).json()
@@ -67,7 +67,7 @@ def test_day_so_don_len_cot_theo_ngay_cua_ban_web(phien, may_khach, vao, goc, kh
     (a,) = ds['ds']
     assert (a['ma'], a['thon'], a['trang_thai'], a['nguon'], a['gio']) == ('CL 000111', 'Thôn A', 'da_chuyen', 'may_tinh', '09:05')
     assert a['co_gt'] and a['co_chu_ky'] and a['nguoi_lam'] == 'Máy quản trị'
-    assert datetime.fromisoformat(a['ky_bu_luc']) == datetime(2026, 11, 13, 15, 0, tzinfo=SS.GIO_VN)      # giờ ký bù trên máy (giờ VN)
+    assert datetime.fromisoformat(a['ky_bu_luc']) == datetime(2026, 11, 13, 15, 0, tzinfo=SS.VN_TIME)      # giờ ký bù trên máy (giờ VN)
     assert a['ma_khach'] == f'may_quan_tri:{id_["a"]}' and a['chuyen']['phien'] == 'ddk_thon_a'
     assert {'id': 0, 'ten': 'Máy quản trị', 'so': 1} in ds['nguoi_lam']
     assert [x['ma'] for x in may_khach.get(url, headers=admin, params={'ngay': '2026-11-12', 'nguoi': 0}).json()['ds']] == ['CL 000222']
@@ -92,17 +92,17 @@ def test_day_so_don_len_cot_theo_ngay_cua_ban_web(phien, may_khach, vao, goc, kh
     # đẩy lại không đổi gì: không tạo trùng, không tải lại tệp
     hong, da_in = _day(may_khach, admin, goc)
     assert hong == [] and any('thêm 0, cập nhật 0, hủy 0, không đổi 2, bỏ qua 1' in x and 'tải 0 tệp' in x for x in da_in), da_in
-    assert phien.execute(select(func.count()).select_from(M.DonDkdd)).scalar() == 2
+    assert phien.execute(select(func.count()).select_from(M.RegistrationForm)).scalar() == 2
     # sửa trên máy → cập nhật; xóa trên máy → hủy trên máy chủ (nội dung + tệp giữ)
     s.cap_nhat(id_['b'], {'ho_ten': 'Trần Thị Sửa', 'form': {**O_NHAP, 'ho_ten': 'Trần Thị Sửa'}}, 'sua')
     s.cap_nhat(id_['a'], {'trang_thai': 'da_xoa'}, 'xoa')
     hong, da_in = _day(may_khach, admin, goc)
     assert hong == [] and any('thêm 0, cập nhật 1, hủy 1, không đổi 0' in x for x in da_in), da_in
     phien.expire_all()
-    dk = {d.ma: d for d in phien.execute(select(M.DonDkdd)).scalars()}
+    dk = {d.ma: d for d in phien.execute(select(M.RegistrationForm)).scalars()}
     assert dk['CL 000222'].ho_ten == 'Trần Thị Sửa' and dk['CL 000222'].form['o_nhap']['ho_ten'] == 'Trần Thị Sửa'
     assert dk['CL 000111'].trang_thai == 'huy' and dk['CL 000111'].tep_don_id is not None
-    assert phien.execute(select(func.count()).where(M.NhatKy.hanh_dong == 'day_len', M.NhatKy.doi_tuong == 'don_dkdd')).scalar() == 4
+    assert phien.execute(select(func.count()).where(M.AuditLog.hanh_dong == 'day_len', M.AuditLog.doi_tuong == 'don_dkdd')).scalar() == 4
 
 
 def test_sua_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_khach, vao, goc, kho, so):  # noqa: F811
@@ -110,12 +110,12 @@ def test_sua_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_khach, vao, goc, k
     s, dd, id_ = so
     admin = vao('admin@gmail.com', 'admin')
     assert _day(may_khach, admin, goc)[0] == []
-    d = phien.execute(select(M.DonDkdd).where(M.DonDkdd.ma == 'CL 000222')).scalar_one()
+    d = phien.execute(select(M.RegistrationForm).where(M.RegistrationForm.ma == 'CL 000222')).scalar_one()
     assert may_khach.delete(f'/api/v1/don/{d.id}', headers=admin, params={'phien_ban': d.phien_ban}).status_code == 200
     hong, da_in = _day(may_khach, admin, goc)
     assert hong == [] and any('không đổi 2' in x for x in da_in), da_in
     phien.expire_all()
-    assert phien.get(M.DonDkdd, d.id).trang_thai == 'huy'
+    assert phien.get(M.RegistrationForm, d.id).trang_thai == 'huy'
     # người khác chỉ XEM tệp đơn sau lần sửa (nhật ký xem_giay_to, BM-7): câu báo vẫn ghi người sửa thật
     xem = vao('xem@gmail.com', 'nhan_vien', quyen={d.dia_ban_id: 'xem'})
     assert may_khach.get(f'/api/v1/don/{d.id}/tep/don', headers=xem).status_code == 200
@@ -124,18 +124,18 @@ def test_sua_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_khach, vao, goc, k
     assert len(hong) == 1 and 'CL 000222' in hong[0] and 'admin@gmail.com' in hong[0] and '--ghi-de-so-don' in hong[0], da_in
     assert 'xem@gmail.com' not in hong[0]
     phien.expire_all()
-    assert phien.get(M.DonDkdd, d.id).trang_thai == 'huy'
+    assert phien.get(M.RegistrationForm, d.id).trang_thai == 'huy'
     hong, da_in = _day(may_khach, admin, goc, ghi_de_so_don=True)
     assert hong == [] and any('cập nhật 1' in x for x in da_in), da_in
     phien.expire_all()
-    assert (phien.get(M.DonDkdd, d.id).trang_thai, phien.get(M.DonDkdd, d.id).ho_ten) == ('da_luu', 'Trần Thị Sửa')
+    assert (phien.get(M.RegistrationForm, d.id).trang_thai, phien.get(M.RegistrationForm, d.id).ho_ten) == ('da_luu', 'Trần Thị Sửa')
 
 
 def test_ma_trung_don_tren_may_chu_va_thon_la_bao_khong_gop(phien, may_khach, vao, goc, kho, so):  # noqa: F811
     s, dd, id_ = so
     admin = vao('admin@gmail.com', 'admin')
     _day(may_khach, admin, goc, ghi_de_so_don=False)
-    db = phien.execute(select(M.DiaBan)).scalar_one()
+    db = phien.execute(select(M.Locality)).scalar_one()
     # một đơn điện thoại gửi lên máy chủ mã CL 000444, rồi máy quản trị cũng lưu đơn mã đó; thêm một đơn thôn máy chủ không có
     r =may_khach.post(f'/api/v1/dia-ban/{db.id}/don', headers=admin, json={'ma_khach': 'app-don-9', 'ma': 'CL 000444', 'thon': 'Thôn A',
                                                                            'nguon': 'dien_thoai', 'form': {}})
@@ -147,13 +147,13 @@ def test_ma_trung_don_tren_may_chu_va_thon_la_bao_khong_gop(phien, may_khach, va
     assert len(hong) == 2, da_in
     assert 'mã CL 000444 đã có đơn điện thoại gửi trên máy chủ' in hong[0] and 'không gộp' in hong[0]
     assert 'CL 000555' in hong[1] and 'Thôn Lạ' in hong[1]
-    assert phien.execute(select(func.count()).where(M.DonDkdd.ma == 'CL 000444')).scalar() == 1
+    assert phien.execute(select(func.count()).where(M.RegistrationForm.ma == 'CL 000444')).scalar() == 1
 
 
 def test_tuyen_nhap_don_chi_quan_tri_vien_va_thieu_tep(phien, may_khach, vao, kho, goc):  # noqa: F811
     admin = vao('admin@gmail.com', 'admin')
     _day(may_khach, admin, goc)
-    db = phien.execute(select(M.DiaBan)).scalar_one()
+    db = phien.execute(select(M.Locality)).scalar_one()
     mot = {'id': '20261111_090000_abcd', 'rev': 1, 'ngay_luu': '2026-11-11', 'tao_luc': '2026-11-11T09:00:00', 'ma': 'CL 1', 'thon': 'Thôn A',
            'trang_thai': 'da_luu', 'tep': {'don': 'a' * 64}}
     nv = vao('nv@gmail.com', 'nhan_vien', quyen={db.id: 'sua'})
@@ -162,4 +162,4 @@ def test_tuyen_nhap_don_chi_quan_tri_vien_va_thieu_tep(phien, may_khach, vao, kh
     assert r.status_code == 409 and r.json()['ma'] == 'thieu_tep' and r.json()['thieu'] == ['a' * 64]
     r = may_khach.put(f'/api/v1/nhap/dia-ban/{db.id}/don', headers=admin, json={'don': [{**mot, 'id': '../x'}]})
     assert r.status_code == 422
-    assert phien.execute(select(func.count()).select_from(M.DonDkdd)).scalar() == 0
+    assert phien.execute(select(func.count()).select_from(M.RegistrationForm)).scalar() == 0

@@ -24,7 +24,7 @@ NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*')
 LINE_RE = re.compile(r'([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)')
 
 
-def doc_ke(data):
+def read_plan(data):
     """Byte SHA256SUMS → {tên: sha256} theo thứ tự dòng; không phải ASCII, dòng lạ (kể cả CR), tên lặp / là SHA256SUMS, trống → None."""
     try:
         text = data.decode('ascii')
@@ -42,7 +42,7 @@ def doc_ke(data):
     return entries or None
 
 
-def doc_nguon(data):
+def read_source(data):
     """Byte NGUON → {khóa: giá trị} (dòng `khóa=giá trị`); không phải UTF-8 → {}."""
     try:
         text = data.decode('utf-8')
@@ -56,7 +56,7 @@ def doc_nguon(data):
     return values
 
 
-def doc_bo(root, version=None):
+def read_bundle(root, version=None):
     """Bộ đang phát (version=None — theo HIEN_TAI) hay bộ `version` trong <root>/ban_tho → (mô tả, {tên tệp: đường dẫn} kể cả SHA256SUMS);
     chưa cấu hình / chưa phát / hỏng / thiếu tệp → None. Mô tả: {ban, dau, commit, cay_rust, tep: [{ten, sha256, co}]}."""
     if not root:
@@ -70,7 +70,7 @@ def doc_bo(root, version=None):
         bundle = directory / version
         sums_bytes = (bundle / SUMS_NAME).read_bytes()
         digest = hashlib.sha256(sums_bytes).hexdigest()
-        entries = doc_ke(sums_bytes)
+        entries = read_plan(sums_bytes)
         if digest[:12] != version or not entries or any(required not in entries for required in REQUIRED):
             return None
         files, listing = {SUMS_NAME: bundle / SUMS_NAME}, []
@@ -80,7 +80,7 @@ def doc_bo(root, version=None):
                 return None
             files[name] = path
             listing.append({'ten': name, 'sha256': sha, 'co': path.stat().st_size})
-        source = doc_nguon((bundle / SOURCE_NAME).read_bytes()) if (bundle / SOURCE_NAME).is_file() else {}
+        source = read_source((bundle / SOURCE_NAME).read_bytes()) if (bundle / SOURCE_NAME).is_file() else {}
     except (OSError, UnicodeDecodeError):
         return None
     return {'ban': version, 'dau': digest, 'commit': source.get('commit', ''), 'cay_rust': source.get('cay_rust', ''), 'tep': listing}, files

@@ -411,7 +411,7 @@ def test_gop_ba_chieu_may_chu_lam_tron_giay():
     goc = {'llm': {'goi': 2, 'giay': 5.3, 'theo_model': {'m': {'goi': 2, 'giay': 5.3}}}}
     lo = {'llm': {'goi': 5, 'giay': 11.1, 'theo_model': {'m': {'goi': 5, 'giay': 11.1}}}}
     hien = {'llm': {'goi': 6, 'giay': 12.1, 'theo_model': {'m': {'goi': 6, 'giay': 12.1}}}}
-    assert may_tho.gop_ba_chieu(goc, lo, hien) == {'llm': {'goi': 9, 'giay': 17.9, 'theo_model': {'m': {'goi': 9, 'giay': 17.9}}}}
+    assert may_tho.merge_three_way(goc, lo, hien) == {'llm': {'goi': 9, 'giay': 17.9, 'theo_model': {'m': {'goi': 9, 'giay': 17.9}}}}
 
 
 @pytest.mark.parametrize('goi_model', [True, False])

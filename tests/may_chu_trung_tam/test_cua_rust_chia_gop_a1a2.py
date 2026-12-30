@@ -30,7 +30,7 @@ from sqlalchemy import select
 
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -77,8 +77,8 @@ def may(engine_thu, url_thu, tmp_path_factory):
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
     m = May()
     m.tm, m.engine, m.ten = tm, engine_thu, http_that.kiem_csdl_thu(url_thu)
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist),
-                         kho_tep=str(tm / 'kho'))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist),
+                         file_store=str(tm / 'kho'))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     m.cum = cum
@@ -113,11 +113,11 @@ def _gieo_chia(m):
     with sessionmaker_(m) as p:
         po_a = c['po_a']
         p.add_all([
-            M.HoSo(phien_ocr_id=po_a, ma='HS1', ket_qua={'rows': [
+            M.Dossier(phien_ocr_id=po_a, ma='HS1', ket_qua={'rows': [
                 {'_id': 'HS1#1', 'H': 'Nguyễn Văn A'},
                 {'_id': 'HS1#2', 'H': 'Trần Thị B'},
                 {'_id': 'HS1#tay1', 'H': 'Thêm Tay'}]}),
-            M.HoSo(phien_ocr_id=po_a, ma='HS2', ket_qua={'rows': [
+            M.Dossier(phien_ocr_id=po_a, ma='HS2', ket_qua={'rows': [
                 # AK là cột số (diện tích 3, NUM_COLS): giá trị phải là số thì write_review mới ghi
                 # được vào goc.xlsx — chuỗi 'AK-máy' bị bỏ thành rỗng ở CẢ 2 phía (đợt 3).
                 {'_id': 'HS2#1', 'AJ': 'AJ-máy', 'AK': 12.5, 'AL': 'AL-máy', 'AZ': 'AZ-máy'},
@@ -237,7 +237,7 @@ def _lan_chia(kh, h, po):
 
 
 def _kho_tep(m, sha):
-    return Path(m.cau_hinh.kho_tep) / sha[:2] / sha[2:4] / sha
+    return Path(m.cau_hinh.file_store) / sha[:2] / sha[2:4] / sha
 
 
 def _chay_thanh_cong(m, kh):
@@ -266,14 +266,14 @@ def _chay_thanh_cong(m, kh):
     assert [x['id'] for x in lan2] == [r2.json()['lan_chia']['id'], r1.json()['lan_chia']['id']], \
         'lan_chia mới nhất trước'
     with sessionmaker_(m) as p:
-        nk = p.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'chia')
-                     .order_by(M.NhatKy.id)).scalars().all()
+        nk = p.execute(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'chia')
+                     .order_by(M.AuditLog.id)).scalars().all()
         assert len(nk) == 2, 'mỗi lần chia ghi đúng 1 dòng nhật ký chia'
-        cay = p.execute(select(M.TepDiaBan).where(M.TepDiaBan.dia_ban_id == c['db0'])
-                      .order_by(M.TepDiaBan.duong)).scalars().all()
+        cay = p.execute(select(M.LocalityFile).where(M.LocalityFile.dia_ban_id == c['db0'])
+                      .order_by(M.LocalityFile.duong)).scalars().all()
         assert len(cay) == 4, 'mỗi lần chia ghi 2 dòng cây tệp (goc.xlsx, chia.json)'
-        tep = {t.id: t for t in p.execute(select(M.Tep)).scalars().all()}
-    _, review = RS.loi()
+        tep = {t.id: t for t in p.execute(select(M.FileRecord)).scalars().all()}
+    _, review = RS.error()
     goc = []
     chia_json = []
     for d in cay:

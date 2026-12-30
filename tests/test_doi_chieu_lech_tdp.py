@@ -14,7 +14,7 @@ from xml.sax.saxutils import escape
 import openpyxl
 from openpyxl.worksheet.formula import ArrayFormula
 
-from trung_tam.doi_chieu_lech_tdp import doi_chieu
+from trung_tam.doi_chieu_lech_tdp import reconcile
 
 # 16 columns A–P: C status, J owner, O note, P reprint (Mỏ Thổ layout).
 HEADERS = ['STT', 'Tờ thửa', 'Trạng thái', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ', 'Số thứ tự thửa đất',
@@ -74,7 +74,7 @@ def test_mismatch_four_columns_grouped_by_column_and_sheet(tmp_path):
                       reprint='đã in', land_code='ONT'),                      # status + note mismatch
                 _row(252, 20, owner='Chủ C', reprint='đã in'),                  # static owner + reprint mismatch
                 _row(252, 21, owner='  Chủ D  ', status='đã thu đơn')]     # extra whitespace: matches
-    report = doi_chieu(_make_file(tmp_path, detail, residential, agricultural))
+    report = reconcile(_make_file(tmp_path, detail, residential, agricultural))
     assert not report['ok'] and report['loi_cau_truc'] == [] and report['canh_bao'] == []
     stats = report['thong_ke']
     assert (stats['o_lech'], stats['thua_lech'], stats['thua_doi_chieu']) == (4, 2, 3)
@@ -98,7 +98,7 @@ def test_formula_owner_reads_cached_value_and_static_owner_flagged(tmp_path):
     d2[15] = "='Đất NN'!P3"                                     # formula reprint with no cached value yet
     p = _attach_cached_values(_make_file(tmp_path, [d1, d2], residential, agricultural),
                          {('Chi tiết', 'J3'): 'Chủ A', ('Chi tiết', 'C3'): 'đã in'})
-    report = doi_chieu(p)
+    report = reconcile(p)
     assert [(x['ma'], x['cot'], x['dang_chi_tiet'], x['gia_tri_chi_tiet']) for x in report['lech']] == \
         [('251_10', 'Trạng thái', 'cong_thuc', 'đã in')]
     warnings = {x['loai']: x for x in report['canh_bao']}
@@ -119,7 +119,7 @@ def test_duplicates_missing_extra_and_broken_rows_do_not_crash(tmp_path):
     detail = [_row(260, 3), _row(260, 4),                    # 260_4 extra in Chi tiết
                 _row(260, 1), _row(262, 1),                    # duplicated source: own error, no stacked extra report
                 _row(261, 1), _row(261, 1)]                    # duplicate in Chi tiết: no stacked missing report
-    report = doi_chieu(_make_file(tmp_path, detail, residential, agricultural))
+    report = reconcile(_make_file(tmp_path, detail, residential, agricultural))
     assert not report['ok'] and report['lech'] == []                     # the only clean parcel 260_3 matches
     errors = {(x['loai'], x['ma']) for x in report['loi_cau_truc'] if isinstance(x.get('ma'), str)}
     assert {('ma_trung', '260_1'), ('ma_trung', '261_1'), ('ma_trung_giua_sheet_nguon', '262_1')} <= errors
@@ -141,7 +141,7 @@ def test_missing_sheet_and_column(tmp_path):
     ws.append(_row(251, 10))
     p = tmp_path / 'broken.xlsx'
     wb.save(p)
-    report = doi_chieu(p)
+    report = reconcile(p)
     assert not report['ok'] and report['lech'] == []
     errors = {x['loai']: x for x in report['loi_cau_truc']}
     assert errors['thieu_sheet']['sheet'] == ['Đất ở', 'Đất NN']
@@ -149,7 +149,7 @@ def test_missing_sheet_and_column(tmp_path):
 
 
 def test_values_are_case_sensitive(tmp_path):
-    report = doi_chieu(_make_file(tmp_path, [_row(251, 10, reprint='Đã in')], [],
+    report = reconcile(_make_file(tmp_path, [_row(251, 10, reprint='Đã in')], [],
                          [_row(251, 10, reprint='đã in')]))
     assert [(x['ma'], x['cot']) for x in report['lech']] == [('251_10', 'In lại')]
 

@@ -13,17 +13,17 @@ from sqlalchemy import select, text
 from trung_tam import lich_su, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky_xem as X
-from trung_tam.xac_thuc import NguoiHienTai
+from trung_tam.xac_thuc import CurrentUser
 
 GOC = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
 def po(phien):
-    db = M.DiaBan(ma='bac_ninh/x', ten_tinh='Bắc Ninh', ten_xa='Xã X')
+    db = M.Locality(ma='bac_ninh/x', ten_tinh='Bắc Ninh', ten_xa='Xã X')
     phien.add(db)
     phien.flush()
-    po = M.PhienOcr(dia_ban_id=db.id, ma='p')
+    po = M.OcrSession(dia_ban_id=db.id, ma='p')
     phien.add(po)
     phien.flush()
     return po
@@ -35,19 +35,19 @@ def admin(vao):
 
 
 def _ai(phien, email):
-    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == email)).scalar_one()
-    return NguoiHienTai(nd, phien.execute(select(M.ThietBi).where(M.ThietBi.nguoi_dung_id == nd.id)).scalars().first(), 0)
+    nd = phien.execute(select(M.User).where(M.User.email == email)).scalar_one()
+    return CurrentUser(nd, phien.execute(select(M.Device).where(M.Device.nguoi_dung_id == nd.id)).scalars().first(), 0)
 
 
 def _luot(phien, ai, nguon):
     """Bắt đầu một lượt ghi mới của người `ai`."""
     phien.info.pop('lich_su', None)
-    lich_su.dat(phien, ai, nguon=nguon)
+    lich_su.set(phien, ai, source=nguon)
     return phien.info['lich_su']['luot']
 
 
 def _dong(phien, po, ma_dong, **gia_tri):
-    d = M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=ma_dong, ma_ho_so=ma_dong.split('#')[0], gia_tri=gia_tri)
+    d = M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=ma_dong, ma_ho_so=ma_dong.split('#')[0], gia_tri=gia_tri)
     phien.add(d)
     phien.flush()
     return d
@@ -59,19 +59,19 @@ def du_lieu(phien, po, admin):
     ai = _ai(phien, 'admin@gmail.com')
     lt = [_luot(phien, ai, 'ocr')]
     a, b = _dong(phien, po, 'HS1#1', C='=1+1', D={'ngay': '2024-01-02'}), _dong(phien, po, 'HS2#1', C='c')
-    nhat_ky.ghi(phien, ai, 'tho_ocr', 'phien_ocr', po.id, sau={'bang': 'ra_soat.xlsx'}, dia_ban_id=po.dia_ban_id)
+    nhat_ky.write(phien, ai, 'tho_ocr', 'phien_ocr', po.id, after={'bang': 'ra_soat.xlsx'}, locality_id=po.dia_ban_id)
     phien.flush()
     lt.append(_luot(phien, ai, 'tay'))
     a.gia_tri = {'C': '@SUM(A1)', 'H': '-x'}
-    nhat_ky.ghi(phien, ai, 'sua', 'ra_soat_dong', a.id, truoc={'ma_dong': 'HS1#1', 'C': '=1+1'}, sau={'C': '@SUM(A1)', 'H': '-x'}, dia_ban_id=po.dia_ban_id)
+    nhat_ky.write(phien, ai, 'sua', 'ra_soat_dong', a.id, before={'ma_dong': 'HS1#1', 'C': '=1+1'}, after={'C': '@SUM(A1)', 'H': '-x'}, locality_id=po.dia_ban_id)
     phien.flush()
     lt.append(_luot(phien, ai, 'gop'))
     a.ghi_chu = 'gộp a'
     b.ghi_chu = 'gộp b'
     phien.flush()
-    nhat_ky.ghi(phien, ai, 'sua', 'ra_soat_dong', a.id, truoc={'ma_dong': 'HS1#1'}, sau={'ghi_chu': 'gộp a'}, dia_ban_id=po.dia_ban_id)
+    nhat_ky.write(phien, ai, 'sua', 'ra_soat_dong', a.id, before={'ma_dong': 'HS1#1'}, after={'ghi_chu': 'gộp a'}, locality_id=po.dia_ban_id)
     phien.flush()
-    nhat_ky.ghi(phien, ai, 'gop', 'ra_soat_bang', po.id, sau={'bang': 'ra_soat.xlsx'}, dia_ban_id=po.dia_ban_id)
+    nhat_ky.write(phien, ai, 'gop', 'ra_soat_bang', po.id, after={'bang': 'ra_soat.xlsx'}, locality_id=po.dia_ban_id)
     phien.flush()
     phien.info.pop('lich_su', None)
     phien.execute(text("SELECT " + ', '.join(f"set_config('banin.{x}', '', true)" for x in lich_su._VARIABLES)))
@@ -114,7 +114,7 @@ def test_loc_va_tim(may_khach, admin, du_lieu, po, phien):
     assert hd(tim='hs1#') == hd(tim='S1') == ['gop', 'sua', 'sua', 'tho_ocr']                       # cả việc cả lô, theo lich_su cùng lượt
     assert hd(tim='hs2') == ['gop', 'sua', 'tho_ocr']
     assert hd(tim='%') == [] and hd(tim='_#') == [] and len(hd(tim='')) == 4                    # không phải ký tự đại diện
-    phien.add(M.NhatKy(hanh_dong='cap_quyen', doi_tuong='quyen_dia_ban', doi_tuong_id='5:Bac_Ninh'))
+    phien.add(M.AuditLog(hanh_dong='cap_quyen', doi_tuong='quyen_dia_ban', doi_tuong_id='5:Bac_Ninh'))
     phien.commit()
     assert [d['hanh_dong'] for d in _hoi(may_khach, admin, tim='bac_n')] == ['cap_quyen']       # cả cột doi_tuong_id
     d = _hoi(may_khach, admin, luot=lt[1])[0]
@@ -128,9 +128,9 @@ def test_tim_ten_gmail_may_viec_va_gia_tri(may_khach, admin, du_lieu, po, phien)
     """27/11/2026: ô Tìm tìm cả chữ người đọc thấy — Gmail / họ tên người làm, tên máy, tên việc / loại / nguồn, giá trị trước / sau."""
     def hd(**tham):
         return [d['hanh_dong'] for d in _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, **tham)]
-    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'admin@gmail.com')).scalar_one()
+    nd = phien.execute(select(M.User).where(M.User.email == 'admin@gmail.com')).scalar_one()
     nd.ho_ten = 'Trần Văn Quản'
-    phien.add(M.NhatKy(hanh_dong='them', doi_tuong='thon', dia_ban_id=po.dia_ban_id, sau={'ten': 'Thôn Đông Hải'}))
+    phien.add(M.AuditLog(hanh_dong='them', doi_tuong='thon', dia_ban_id=po.dia_ban_id, sau={'ten': 'Thôn Đông Hải'}))
     phien.commit()
     assert hd(tim='ADMIN@') == hd(tim='văn quản') == hd(tim='máy thử') == ['gop', 'sua', 'sua', 'tho_ocr']
     assert hd(tim='đông hải') == hd(tim='thôn') == ['them']                       # giá trị trong `sau`; tên loại "thôn"
@@ -138,25 +138,25 @@ def test_tim_ten_gmail_may_viec_va_gia_tri(may_khach, admin, du_lieu, po, phien)
     assert hd(tim='ra_soat.xlsx') == ['gop', 'tho_ocr'] and hd(tim='không có chữ này') == []
     # tên xã của địa bàn (cột Địa bàn) — địa bàn khác không ra
     assert hd(tim='xã x') == ['them', 'gop', 'sua', 'sua', 'tho_ocr']
-    phien.add(M.DiaBan(ma='bac_ninh/y', ten_tinh='Bắc Ninh', ten_xa='Xã Yên Phụ'))
+    phien.add(M.Locality(ma='bac_ninh/y', ten_tinh='Bắc Ninh', ten_xa='Xã Yên Phụ'))
     phien.commit()
     assert hd(tim='yên phụ') == []
 
 
 def test_loc_theo_may_va_phan_trang(may_khach, admin, du_lieu, po, phien):
     ai = _ai(phien, 'admin@gmail.com')
-    phien.add(M.NhatKy(hanh_dong='them', doi_tuong='thon', dia_ban_id=po.dia_ban_id))       # lệnh trên máy chủ: không máy
+    phien.add(M.AuditLog(hanh_dong='them', doi_tuong='thon', dia_ban_id=po.dia_ban_id))       # lệnh trên máy chủ: không máy
     phien.commit()
     assert len(_hoi(may_khach, admin, dia_ban_id=po.dia_ban_id)) == 5
-    assert [d['hanh_dong'] for d in _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, thiet_bi_id=ai.thiet_bi.id)] == ['gop', 'sua', 'sua', 'tho_ocr']
+    assert [d['hanh_dong'] for d in _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, thiet_bi_id=ai.device.id)] == ['gop', 'sua', 'sua', 'tho_ocr']
     assert _hoi(may_khach, admin, thiet_bi_id=999999999) == []
 
     def trang(n, **tham):
         kq = _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, trang=n, gioi_han=2, **tham)
         return [d['hanh_dong'] for d in kq['dong']], kq['tong']
     assert [trang(n) for n in (1, 2, 3, 4)] == [(['them', 'gop'], 5), (['sua', 'sua'], 5), (['tho_ocr'], 5), ([], 5)]
-    assert trang(2, thiet_bi_id=ai.thiet_bi.id) == (['sua', 'tho_ocr'], 4) and trang(1, tim='không có') == ([], 0)
-    for sai in (0, -1, X.TRANG_TOI_DA + 1, 'x'):
+    assert trang(2, thiet_bi_id=ai.device.id) == (['sua', 'tho_ocr'], 4) and trang(1, tim='không có') == ([], 0)
+    for sai in (0, -1, X.PAGE_MAXIMUM + 1, 'x'):
         assert may_khach.get('/api/v1/nhat-ky', headers=admin, params={'trang': sai}).status_code == 422, sai
     # truoc_id cũ vẫn dùng được cùng trang
     moc = _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id)[1]['id']
@@ -165,14 +165,14 @@ def test_loc_theo_may_va_phan_trang(may_khach, admin, du_lieu, po, phien):
 
 def test_excel_theo_tim_chu_va_may(may_khach, admin, du_lieu, po, phien):
     ai = _ai(phien, 'admin@gmail.com')
-    phien.add(M.NhatKy(hanh_dong='them', doi_tuong='thon', dia_ban_id=po.dia_ban_id, sau={'ten': 'Thôn Đông Hải'}))
+    phien.add(M.AuditLog(hanh_dong='them', doi_tuong='thon', dia_ban_id=po.dia_ban_id, sau={'ten': 'Thôn Đông Hải'}))
     phien.commit()
     _, ds = _excel(may_khach, admin, tim='đông hải')
     assert [d[5:8] for d in ds] == [('Thêm', 'thôn', '')]
-    _, ds = _excel(may_khach, admin, dia_ban_id=po.dia_ban_id, thiet_bi_id=ai.thiet_bi.id)
+    _, ds = _excel(may_khach, admin, dia_ban_id=po.dia_ban_id, thiet_bi_id=ai.device.id)
     assert {d[2] for d in ds} == {'Máy thử'} and len(ds) == len(_excel(may_khach, admin, dia_ban_id=po.dia_ban_id)[1]) - 2   # dòng thôn, lượt xuất này
     nk = _hoi(may_khach, admin, hanh_dong='xuat_excel')
-    assert [d['sau']['loc'] for d in nk[1:]] == [{'thiet_bi_id': str(ai.thiet_bi.id), 'dia_ban_id': str(po.dia_ban_id)}, {'tim': 'đông hải'}]
+    assert [d['sau']['loc'] for d in nk[1:]] == [{'thiet_bi_id': str(ai.device.id), 'dia_ban_id': str(po.dia_ban_id)}, {'tim': 'đông hải'}]
 
 
 def test_loc_theo_nguoi_ca_dong_chi_co_email(may_khach, admin, vao, phien, po):
@@ -181,17 +181,17 @@ def test_loc_theo_nguoi_ca_dong_chi_co_email(may_khach, admin, vao, phien, po):
     assert nv
     ai, khac = _ai(phien, 'admin@gmail.com'), _ai(phien, 'nv@gmail.com')
     _luot(phien, ai, 'tu_dong')
-    nhat_ky.ghi(phien, None, 'cap_nhat', 'theo_doi', po.dia_ban_id, dia_ban_id=po.dia_ban_id)
+    nhat_ky.write(phien, None, 'cap_nhat', 'theo_doi', po.dia_ban_id, locality_id=po.dia_ban_id)
     phien.commit()
-    d, = _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, nguoi_dung_id=ai.nguoi.id)
+    d, = _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, nguoi_dung_id=ai.user.id)
     assert (d['nguoi_dung_id'], d['email'], d['hanh_dong']) == (None, 'admin@gmail.com', 'cap_nhat')
-    assert _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, nguoi_dung_id=khac.nguoi.id) == []
+    assert _hoi(may_khach, admin, dia_ban_id=po.dia_ban_id, nguoi_dung_id=khac.user.id) == []
 
 
 def test_tim_khong_do_lai_lich_su_cho_tung_dong():
     """`… OR luot IN (SELECT … lich_su)`: quá work_mem thì PostgreSQL dò lại cả danh sách lượt cho từng dòng nhật ký (726.000 dòng: hơn 30
     giây chưa xong; viết dạng UNION với DISTINCT: 0,6 giây)."""
-    cau = str(select(M.NhatKy.id).where(*X.dieu_kien(tim='x')))
+    cau = str(select(M.AuditLog.id).where(*X.condition(find='x')))
     assert 'UNION' in cau and 'SELECT DISTINCT lich_su.luot' in cau and 'luot IN' not in cau
 
 
@@ -225,7 +225,7 @@ def test_chi_tiet_tung_o(may_khach, admin, du_lieu, phien):
     assert [(x['viec'], x['ma']) for x in d['dong']] == [('them', 'HS1#1'), ('them', 'HS2#1')]
     assert ('C · Số phát hành GCN', '', 'c') in [(o['ten'], o['cu'], o['moi']) for o in d['dong'][1]['o']]
     # dòng của đúng bản ghi đứng trước
-    nk_b = M.NhatKy(hanh_dong='sua', doi_tuong='ra_soat_dong', doi_tuong_id=str(b.id), luot=lt[2])
+    nk_b = M.AuditLog(hanh_dong='sua', doi_tuong='ra_soat_dong', doi_tuong_id=str(b.id), luot=lt[2])
     phien.add(nk_b)
     phien.commit()
     r = may_khach.get(f'/api/v1/nhat-ky/{nk_b.id}/chi-tiet', headers=admin).json()
@@ -235,14 +235,14 @@ def test_chi_tiet_tung_o(may_khach, admin, du_lieu, phien):
 def test_chi_tiet_don_trai_o_form(may_khach, admin, phien, po):
     ai = _ai(phien, 'admin@gmail.com')
     _luot(phien, ai, 'nhap_don')
-    don = M.DonDkdd(dia_ban_id=po.dia_ban_id, ma_khach='k', ma='D1', khoa_ma='d1', thon='T', ngay_luu=datetime(2026, 11, 23).date(), nguon='may_tinh',
+    don = M.RegistrationForm(dia_ban_id=po.dia_ban_id, ma_khach='k', ma='D1', khoa_ma='d1', thon='T', ngay_luu=datetime(2026, 11, 23).date(), nguon='may_tinh',
                     form={'than': {'ho_ten': 'A', 'thua': [{'to': '1'}]}, 'ngay_don': 'x'})
     phien.add(don)
     phien.flush()
     luot = _luot(phien, ai, 'tay')
     don.form = {'than': {'ho_ten': 'B', 'thua': [{'to': '1'}, {'to': '2'}]}, 'ngay_don': 'x'}
     phien.flush()
-    nhat_ky.ghi(phien, ai, 'sua', 'don_dkdd', don.id, truoc={'ma': 'D1'}, sau={'ma': 'D1'}, dia_ban_id=po.dia_ban_id)
+    nhat_ky.write(phien, ai, 'sua', 'don_dkdd', don.id, before={'ma': 'D1'}, after={'ma': 'D1'}, locality_id=po.dia_ban_id)
     phien.commit()
     id_ = _hoi(may_khach, admin, luot=luot, tim='d1')[0]['id']
     d = may_khach.get(f'/api/v1/nhat-ky/{id_}/chi-tiet', headers=admin).json()
@@ -268,7 +268,7 @@ def test_excel_theo_bo_loc_moi_o_mot_dong(may_khach, admin, du_lieu, po, phien):
     assert all(c.quotePrefix for d in ws.iter_rows(min_row=2) for c in d if str(c.value or '')[:1] in '=+-@' and c.value)
     # lọc như trang; dòng không có lịch sử từng ô: tóm tắt trước / sau
     assert [d[5:8] for d in _excel(may_khach, admin, luot=lt[1])[1]] == [('Sửa', 'dòng rà soát', 'HS1#1')] * 3
-    phien.add(M.NhatKy(hanh_dong='cap_quyen', doi_tuong='quyen_dia_ban', doi_tuong_id='5:x', truoc={'vai': 'xem'}, sau={'vai': 'sua', 'moi': None}))
+    phien.add(M.AuditLog(hanh_dong='cap_quyen', doi_tuong='quyen_dia_ban', doi_tuong_id='5:x', truoc={'vai': 'xem'}, sau={'vai': 'sua', 'moi': None}))
     phien.commit()
     _, ds = _excel(may_khach, admin, hanh_dong='cap_quyen')
     assert [d[1:] for d in ds] == [('lệnh trên máy chủ', '', '', 'Sửa thẳng máy chủ', 'Cấp quyền', 'quyền địa bàn', '5:x', '', 'Vai: xem', 'Vai: sua')]
@@ -280,30 +280,30 @@ def test_excel_theo_bo_loc_moi_o_mot_dong(may_khach, admin, du_lieu, po, phien):
 @pytest.mark.chi_python('gọi thẳng hàm, đổi trần')
 def test_excel_qua_nhieu_dong(phien, du_lieu, po, monkeypatch):
     for tran in (3, 7):                                # vượt ở một lô lịch sử / ở tổng số hàng
-        monkeypatch.setattr(X, 'TRAN_EXCEL', tran)
-        with pytest.raises(X.QuaNhieu):
-            X.xuat_excel(phien, X.dieu_kien(dia_ban_id=po.dia_ban_id))
+        monkeypatch.setattr(X, 'CAP_EXCEL', tran)
+        with pytest.raises(X.TooMany):
+            X.export_excel(phien, X.condition(locality_id=po.dia_ban_id))
 
 
 @pytest.mark.chi_python('đổi trần trong tiến trình')
 def test_excel_qua_nhieu_dong_bao_cau_ro(may_khach, admin, du_lieu, monkeypatch):
-    monkeypatch.setattr(X, 'TRAN_EXCEL', 1)
+    monkeypatch.setattr(X, 'CAP_EXCEL', 1)
     r = may_khach.get('/api/v1/nhat-ky/xuat', headers=admin)
     assert r.status_code == 422 and 'thu hẹp khoảng ngày' in r.json()['loi']
 
 
 def test_excel_bo_ky_tu_la_va_cat_o_dai(phien):
-    phien.add(M.NhatKy(hanh_dong='sua', doi_tuong='la', ma='\x0b=CMD', sau={'x': 'y' * 40_000}))
+    phien.add(M.AuditLog(hanh_dong='sua', doi_tuong='la', ma='\x0b=CMD', sau={'x': 'y' * 40_000}))
     phien.flush()
-    nd, n = X.xuat_excel(phien, X.dieu_kien(tim='=cmd'))
+    nd, n = X.export_excel(phien, X.condition(find='=cmd'))
     hang = openpyxl.load_workbook(io.BytesIO(nd)).active[2]
-    assert n == 1 and hang[7].value == '=CMD' and hang[7].data_type == 's' and len(hang[10].value) == X.DAI_O and hang[6].value == 'la'
+    assert n == 1 and hang[7].value == '=CMD' and hang[7].data_type == 's' and len(hang[10].value) == X.CELL_WIDTH and hang[6].value == 'la'
 
 
 def test_chu():
-    assert [X.chu(v) for v in (None, {}, [], True, 0, 1.5, 'a', ['a', 2], {'ngay': '2026-11-23'}, {'ngay': 'x'}, [{'a': 1}])] == [
+    assert [X.text(v) for v in (None, {}, [], True, 0, 1.5, 'a', ['a', 2], {'ngay': '2026-11-23'}, {'ngay': 'x'}, [{'a': 1}])] == [
         '', '', '', 'có', '0', '1.5', 'a', 'a, 2', '23/11/2026', '{"ngay": "x"}', '[{"a": 1}]']
-    assert X.cac_o('chữ', None) == [{'cot': 'gia_tri', 'ten': 'Giá trị', 'cu': 'chữ', 'moi': ''}]
+    assert X.cells('chữ', None) == [{'cot': 'gia_tri', 'ten': 'Giá trị', 'cu': 'chữ', 'moi': ''}]
 
 
 def test_moi_viec_trong_ma_deu_co_ten():
@@ -340,11 +340,11 @@ def test_moi_viec_trong_ma_deu_co_ten():
                     if k.arg in ('hanh_dong', 'doi_tuong'):
                         them(hd if k.arg == 'hanh_dong' else dt, k.value)
     assert len(hd) > 40 and len(dt) > 25
-    assert not hd - set(X.TEN_HANH_DONG) and not dt - set(X.TEN_DOI_TUONG)
+    assert not hd - set(X.ACTION_NAME) and not dt - set(X.OBJECT_NAME)
     ts = (GOC / 'ui/web/src/components/lich_su/nhan-nguon.ts').read_text('utf-8')
     khoa = dict(re.findall(r"(\w+): '(ls\.nguon_\w+)'", ts))
     ngon_ngu = (GOC / 'ui/web/src/ngon-ngu.ts').read_text('utf-8')
     chu_vi = {}
     for k, chu in re.findall(r"'(ls\.nguon_\w+)': '([^']+)'", ngon_ngu):  # khối vi đứng trước khối en
         chu_vi.setdefault(k, chu)
-    assert {ma: chu_vi[k] for ma, k in khoa.items()} == X.TEN_NGUON and set(X.TEN_NGUON) == set(lich_su.NGUON)
+    assert {ma: chu_vi[k] for ma, k in khoa.items()} == X.SOURCE_NAME and set(X.SOURCE_NAME) == set(lich_su.SOURCE)

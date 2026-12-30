@@ -36,9 +36,9 @@ def noi_dung():
     from trung_tam import theo_doi as TD
     from trung_tam import theo_doi_thon as TT
     from trung_tam import tiep_nhan as TN
-    _, review = RS.loi()
-    tio, T = TD.loi()
-    cfg = TN.loi()[0]
+    _, review = RS.error()
+    tio, T = TD.error()
+    cfg = TN.error()[0]
     ly_do = TN.mod('goi_y_ma').TEN_LY_DO
     ra = ['//! Sinh bằng bang_py.py từ mã Python — không sửa tay.', '']
 
@@ -51,23 +51,23 @@ def noi_dung():
     def chu(ten, ds):
         hang(ten, '&[&str]', _ds(map(_chu, ds)))
     # nhật ký (trung_tam/nhat_ky_xem.py), lịch sử (trung_tam/lich_su_doc.py)
-    cap('TEN_HANH_DONG', NKX.TEN_HANH_DONG)
-    cap('TEN_DOI_TUONG', NKX.TEN_DOI_TUONG)
-    cap('NHAT_KY_BANG_CUA', NKX.BANG_CUA)
-    cap('TEN_O', NKX.TEN_O)
-    cap('TEN_NGUON', NKX.TEN_NGUON)
-    cap('TEN_VIEC_LICH_SU', NKX.TEN_VIEC)
+    cap('TEN_HANH_DONG', NKX.ACTION_NAME)
+    cap('TEN_DOI_TUONG', NKX.OBJECT_NAME)
+    cap('NHAT_KY_BANG_CUA', NKX.TABLE_OF)
+    cap('TEN_O', NKX.CELL_NAME)
+    cap('TEN_NGUON', NKX.SOURCE_NAME)
+    cap('TEN_VIEC_LICH_SU', NKX.JOB_NAME)
     from trung_tam import nhat_ky as NK
-    hang('KHOA_XEM_GIAY_TO', '&str', _chu(NK.KHOA_XEM))
-    hang('CAU_XEM_GIAY_TO', '&str', _chu(NK.CAU_XEM))
+    hang('KHOA_XEM_GIAY_TO', '&str', _chu(NK.KEY_VIEW))
+    hang('CAU_XEM_GIAY_TO', '&str', _chu(NK.MESSAGE_VIEW))
     from ocr import validate as VAL
     chu('NGUON_GOC_DANH_SACH', VAL.ORIGIN_LIST)
     chu('DAT_O', VAL.RESIDENTIAL_LAND)
-    hang('COT_EXCEL_NHAT_KY', '&[(&str, i64)]', _ds(f'({_chu(t)}, {r})' for t, r in NKX.COT_EXCEL))
+    hang('COT_EXCEL_NHAT_KY', '&[(&str, i64)]', _ds(f'({_chu(t)}, {r})' for t, r in NKX.EXCEL_COLUMN))
     cap('COT_RA_SOAT', review.DATA_COLUMNS)
     chu('COT_NGAY', sorted(review.DATE_COLS))
     chu('COT_SO', sorted(review.NUM_COLS))
-    cap('TEN_RA_SOAT', LSD.TEN_RA_SOAT)
+    cap('TEN_RA_SOAT', LSD.NAME_REVIEW)
     hang('LICH_SU_AN', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, sorted(v)), 2)})' for k, v in LSD.HIDDEN_CELLS.items()))
     cap('TEN_DON', LSD.APPLICATION_LABELS)
     hang('CHU_DON', '&[(&str, &[(&str, &str)])]',
@@ -82,11 +82,11 @@ def noi_dung():
     chu('SO_COT_MO', tio.COT_MO_HO_SO)
     chu('SO_COT_KIEM_TRA', tio.COT_KIEM_TRA)
     cap('SO_TAB', [(t, tio.TEN_SHEET.get(t, t)) for t in T.CAC_SHEET_THUA])
-    cap('SO_CHUA_GAN', [(t, TT.chua_gan(t)) for t in TT.THEO])
+    cap('SO_CHUA_GAN', [(t, TT.unassigned(t)) for t in TT.FIELDS])
     # tiếp nhận, máy thợ, quản trị địa bàn
-    cap('TN_TEN_TRANG_THAI', TN.TEN_TRANG_THAI)
+    cap('TN_TEN_TRANG_THAI', TN.STATUS_NAME)
     cap('TN_TEN_LY_DO', ly_do)
-    hang('TN_LOI_MA', '&str', _chu(TN.loi()[3].LOI_MA))
+    hang('TN_LOI_MA', '&str', _chu(TN.error()[3].LOI_MA))
     tp = TN.mod('tripod')
     cap('TRIPOD_CAU', [(k, getattr(tp, k)) for k in ('CAU_CHUA_CO', 'CAU_DANG_CHUP', 'CAU_HET_HAN', 'CAU_KHONG_TRA_LOI', 'CAU_BI_THAY')])
     hang('START_WORKER_COMMAND', '&str', _chu(MT.START_WORKER_COMMAND))
@@ -99,18 +99,18 @@ def noi_dung():
     # tìm toàn cục của bảng lệnh Ctrl K (trung_tam/tim.py): nhóm, nhãn trạng thái, lớp chữ có dấu của từng chữ không dấu (dựng từ
     # config.khong_dau), mẫu dấu rời, đường JSON tờ / thửa trên đơn
     from trung_tam import tim as TIM
-    hang('TIM_SO_MOI_NHOM', 'i64', str(TIM.SO_MOI_NHOM))
-    chu('TIM_NHOM', TIM.NHOM)
-    cap('TIM_TT_TIEP_NHAN', TIM.TT_TIEP_NHAN)
-    cap('TIM_TT_DON', TIM.TT_DON)
-    cap('TIM_BO_DAU', TIM.bang_bo_dau())
+    hang('TIM_SO_MOI_NHOM', 'i64', str(TIM.PER_GROUP))
+    chu('TIM_NHOM', TIM.GROUP)
+    cap('TIM_TT_TIEP_NHAN', TIM.INTAKE_STATUS)
+    cap('TIM_TT_DON', TIM.FORM_STATUS)
+    cap('TIM_BO_DAU', TIM.unaccented_table())
     hang('TIM_DAU_ROI', '&str', _chu(TIM._COMBINING_MARKS))
     hang('TIM_DUONG_THUA', '&str', _chu(str(TIM._PARCEL_JSONPATH)))
     # kiểm trùng xuyên trang (trung_tam/kiem_trung.py): nhóm, hạn câu SQL, khóa JSON chứa số CCCD trên đơn
     from trung_tam import kiem_trung as KT
-    chu('KT_NHOM', KT.NHOM)
-    hang('KT_HAN_TRUY_VAN', '&str', _chu(KT.HAN_TRUY_VAN))
-    chu('KT_KHOA_CCCD', KT._KHOA_CCCD)
+    chu('KT_NHOM', KT.GROUP)
+    hang('KT_HAN_TRUY_VAN', '&str', _chu(KT.QUERY_LIMIT))
+    chu('KT_KHOA_CCCD', KT._KEY_CCCD)
     # phiếu kê thửa của trang Nhập đơn (ui/core/phieu_ke_thua.py): chữ và kích thước của phiếu trắng để in
     from core import phieu_ke_thua as PK
     hang('PHIEU_TIEU_DE', '&str', _chu(PK.TIEU_DE))

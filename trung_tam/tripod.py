@@ -44,28 +44,28 @@ def _insert(session, locality_id, user_id, device, specs, only_if_empty):
                                          where=T.thiet_bi_id.is_(None) if only_if_empty else None))
 
 
-def bat(session, locality_id, user_id, device, specs=None):
+def enable(session, locality_id, user_id, device, specs=None):
     """Điện thoại `device` thành máy tripod → tên máy tripod bị thay (hoặc '')."""
     previous = session.execute(select(T.thiet_bi_id, T.ten).where(*_scope(locality_id, user_id)).with_for_update()).first()
     _insert(session, locality_id, user_id, device, specs, False)
     return previous.ten if previous and previous.thiet_bi_id not in (None, device['id']) else ''
 
 
-def tat(session, locality_id, user_id, device_id):
+def disable(session, locality_id, user_id, device_id):
     _update(session, *_scope(locality_id, user_id), T.thiet_bi_id == device_id, thiet_bi_id=None, ten='', thong_so={})
 
 
-def vao_cho(session, locality_id, user_id, device):
+def enter_wait(session, locality_id, user_id, device):
     """Bắt đầu một lượt hỏi lệnh; chưa có máy tripod nào thì nhận `device` làm máy tripod (cỡ ảnh chưa biết)."""
     _insert(session, locality_id, user_id, device, None, True)
-    nhip(session, locality_id, user_id, device['id'])
+    interval(session, locality_id, user_id, device['id'])
 
 
-def nhip(session, locality_id, user_id, device_id):
+def interval(session, locality_id, user_id, device_id):
     _update(session, *_scope(locality_id, user_id), T.thiet_bi_id == device_id, lan_cuoi=_NOW)
 
 
-def hoi(session, locality_id, user_id, device_id):
+def ask(session, locality_id, user_id, device_id):
     """→ (điện thoại này còn là máy tripod, lệnh vừa nhận {id, kieu, nhan} | None). Lệnh đang chờ được đánh dấu đã giao."""
     row = session.execute(select(T.thiet_bi_id, and_(_CAPTURING, T.lenh_thiet_bi_id == device_id, T.lenh_giao.is_(False)))
                       .where(*_scope(locality_id, user_id))).first()
@@ -78,7 +78,7 @@ def hoi(session, locality_id, user_id, device_id):
     return True, command and {'id': command.lenh_id, 'kieu': command.lenh['kieu'], 'nhan': command.lenh['nhan']}
 
 
-def lenh_cua(session, command_id, device_id):
+def command_of(session, command_id, device_id):
     """Lệnh đang mở của điện thoại này {kieu, dich, nhan} (để nhận ảnh / lỗi) — không còn → TP.HetHan."""
     command = session.execute(select(T.lenh).where(T.lenh_id == command_id, T.lenh_thiet_bi_id == device_id, _CAPTURING)).scalar()
     if command is None:
@@ -86,20 +86,20 @@ def lenh_cua(session, command_id, device_id):
     return command
 
 
-def xong(session_factory, command_id, result=None, error=''):
+def done(session_factory, command_id, result=None, error=''):
     """Báo xong lệnh cho máy tính đang chờ — giao dịch riêng (gọi sau khi yêu cầu nhận ảnh đã commit)."""
     with session_factory.begin() as session:
-        xong_trong(session, command_id, result, error)
+        done_within(session, command_id, result, error)
 
 
-def xong_trong(session, command_id, result=None, error=''):
+def done_within(session, command_id, result=None, error=''):
     """Báo xong lệnh trong giao dịch `session` — cùng commit với ảnh vừa ghi (viec.nen_qua_hang: không qua BackgroundTasks)."""
     _update(session, T.lenh_id == command_id, T.lenh_xong.is_(False), lenh_xong=True, lenh_ket_qua=null() if result is None else jsonable_encoder(result),
          lenh_loi=error)
 
 
 # ------------------------------------------------------------------------------------------------------------ máy tính
-def tom_tat(session, locality_id, user_id):
+def summary(session, locality_id, user_id):
     row = session.execute(select(T.thiet_bi_id, T.ten, T.thong_so, _READY, func.coalesce(_CAPTURING, False))
                       .where(*_scope(locality_id, user_id))).first()
     if row is None:
@@ -107,7 +107,7 @@ def tom_tat(session, locality_id, user_id):
     return {'san_sang': row[3], 'thiet_bi': {'id': row[0], 'ten': row[1]} if row[0] is not None else None, 'anh': row[2], 'dang_chup': row[4]}
 
 
-def ra_lenh(session, locality_id, user_id, kind, target, label):
+def command_out(session, locality_id, user_id, kind, target, label):
     """Lệnh chụp mới cho điện thoại tripod → id lệnh. TP.ChuaSanSang / TP.DangChup."""
     id_ = secrets.token_hex(8)
     if _update(session, *_scope(locality_id, user_id), _READY, or_(T.lenh_id.is_(None), ~_CAPTURING), returning=T.lenh_id,
@@ -118,13 +118,13 @@ def ra_lenh(session, locality_id, user_id, kind, target, label):
     raise TP.DangChup(TP.CAU_DANG_CHUP) if ready else TP.ChuaSanSang(TP.CAU_CHUA_CO)
 
 
-def ket_qua(session, locality_id, user_id, command_id):
+def result(session, locality_id, user_id, command_id):
     """→ (xong chưa, kết quả, lỗi, tên điện thoại tripod) của lệnh; lệnh không còn → chưa xong."""
     row = session.execute(select(T.lenh_xong, T.lenh_ket_qua, T.lenh_loi, case((T.thiet_bi_id.is_(None), ''), else_=T.ten))
                       .where(*_scope(locality_id, user_id), T.lenh_id == command_id)).first()
     return tuple(row) if row is not None else (False, None, '', '')
 
 
-def bo(session, command_id):
+def remove_command(session, command_id):
     """Máy tính thôi chờ: lệnh không còn nhận ảnh."""
     _update(session, T.lenh_id == command_id, **_CLEAR_COMMAND)

@@ -26,37 +26,37 @@ def _ticket_hash(ticket):
     return hashlib.sha256(ticket.encode('utf-8')).hexdigest()
 
 
-def cap(session, kind, payload, ttl_seconds):
+def issue_ticket(session, kind, payload, ttl_seconds):
     """→ vé mới (chuỗi) mang `payload`; vé quá hạn của mọi người được dọn luôn."""
-    session.execute(delete(M.VeTai).where(M.VeTai.bam.in_(
-        select(M.VeTai.bam).where(M.VeTai.het_han_luc < _NOW).with_for_update(skip_locked=True))).execution_options(**_NO_SYNC))
+    session.execute(delete(M.DownloadTicket).where(M.DownloadTicket.bam.in_(
+        select(M.DownloadTicket.bam).where(M.DownloadTicket.het_han_luc < _NOW).with_for_update(skip_locked=True))).execution_options(**_NO_SYNC))
     ticket = secrets.token_urlsafe(32)
-    session.add(M.VeTai(bam=_ticket_hash(ticket), loai=kind, du_lieu=payload, het_han_luc=_NOW + timedelta(seconds=ttl_seconds)))
+    session.add(M.DownloadTicket(bam=_ticket_hash(ticket), loai=kind, du_lieu=payload, het_han_luc=_NOW + timedelta(seconds=ttl_seconds)))
     return ticket
 
 
-def doc(session, ticket, kind):
+def read_ticket(session, ticket, kind):
     """Vé còn hạn, đúng loại → payload (cột `du_lieu`); không có / hết hạn / khác loại → None. Không xóa vé: dùng lại được tới hết hạn."""
-    return session.execute(select(M.VeTai.du_lieu).where(M.VeTai.bam == _ticket_hash(ticket), M.VeTai.loai == kind, M.VeTai.het_han_luc >= _NOW)).scalar()
+    return session.execute(select(M.DownloadTicket.du_lieu).where(M.DownloadTicket.bam == _ticket_hash(ticket), M.DownloadTicket.loai == kind, M.DownloadTicket.het_han_luc >= _NOW)).scalar()
 
 
-def luot_moi(session, start_byte, ip, ttl_seconds, dia_ban_id, target_type, target_id, user_id, match=None):
+def new_download_pass(session, start_byte, ip, ttl_seconds, locality_id, target_type, target_id, user_id, match=None):
     """Lượt tải này có ghi một dòng nhật ký `tai_zip` không: bắt đầu từ byte 0 thì có; tải tiếp (Range từ giữa gói) thì chỉ khi IP này chưa
     có dòng nào cho đúng thứ đó (đối tượng + người + `match` trong `sau`) trong `ttl_seconds` giây — liên kết lộ ra mà người khác dùng (IP khác)
     vẫn để lại dấu, còn trình duyệt của chính người tải tải tiếp thì không ghi trùng."""
     if start_byte == 0:
         return True
-    conditions = [M.NhatKy.dia_ban_id == dia_ban_id, M.NhatKy.luc >= func.now() - timedelta(seconds=ttl_seconds), M.NhatKy.hanh_dong == 'tai_zip',
-          M.NhatKy.doi_tuong == target_type, M.NhatKy.doi_tuong_id == target_id, M.NhatKy.nguoi_dung_id == user_id,
-          M.NhatKy.sau['ip'].astext == ip]
-    conditions += [M.NhatKy.sau[k].astext == str(v) for k, v in (match or {}).items()]
-    return session.execute(select(M.NhatKy.id).where(*conditions).limit(1)).first() is None
+    conditions = [M.AuditLog.dia_ban_id == locality_id, M.AuditLog.luc >= func.now() - timedelta(seconds=ttl_seconds), M.AuditLog.hanh_dong == 'tai_zip',
+          M.AuditLog.doi_tuong == target_type, M.AuditLog.doi_tuong_id == target_id, M.AuditLog.nguoi_dung_id == user_id,
+          M.AuditLog.sau['ip'].astext == ip]
+    conditions += [M.AuditLog.sau[k].astext == str(v) for k, v in (match or {}).items()]
+    return session.execute(select(M.AuditLog.id).where(*conditions).limit(1)).first() is None
 
 
 _TICKET_IN_PATH = re.compile(r'(/api/v1/tai-zip-(?:ho-so|chia)/)[^/?#\s"]+')
 
 
-class AnVeTrongNhatKy(logging.Filter):
+class HideTicketInLog(logging.Filter):
     """Bộ lọc cho logger `uvicorn.access`: đường dẫn (đối thứ 3 của dòng nhật ký truy cập) có vé tải thì thay vé bằng "…" — vé dùng được
     nhiều lần trong 12 giờ, ai đọc được nhật ký dịch vụ cũng không lấy được gói."""
 

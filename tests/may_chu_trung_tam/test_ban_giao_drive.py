@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from trung_tam import ban_giao_drive as BGD
 from trung_tam import mo_hinh as M
-from trung_tam.kho_tep import KhoTep
+from trung_tam.kho_tep import FileStore
 
 TEN = 'BaoCao_ThuThap_OCR_cam_ly_24-11-2026_15h20.xlsx'
 GOC = 'BaoCao_ThuThap_OCR_cam_ly_24-11-2026_15h20'
@@ -74,7 +74,7 @@ class GiaDrive:
 
 @pytest.fixture
 def kho(tmp_path):
-    return KhoTep(tmp_path / 'kho')
+    return FileStore(tmp_path / 'kho')
 
 
 def _tep(phien, kho, tmp_path, ten, noi_dung, len_drive=True):
@@ -82,12 +82,12 @@ def _tep(phien, kho, tmp_path, ten, noi_dung, len_drive=True):
     f = tmp_path / 'nguon' / ten.replace('/', '_')
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_bytes(noi_dung)
-    sha, co, _ = kho.nhap(f)
+    sha, co, _ = kho.import_file(f)
     if len_drive:
-        kho.ghi_dau(sha, f'kho_{sha[:6]}')
-    t = phien.execute(select(M.Tep).where(M.Tep.sha256 == sha)).scalar_one_or_none()
+        kho.write_stamp(sha, f'kho_{sha[:6]}')
+    t = phien.execute(select(M.FileRecord).where(M.FileRecord.sha256 == sha)).scalar_one_or_none()
     if t is None:
-        t = M.Tep(sha256=sha, co=co)
+        t = M.FileRecord(sha256=sha, co=co)
         phien.add(t)
         phien.flush()
     return t.id, sha
@@ -95,7 +95,7 @@ def _tep(phien, kho, tmp_path, ten, noi_dung, len_drive=True):
 
 @pytest.fixture
 def dia_ban(phien):
-    db = M.DiaBan(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý', ma_xa='07519')
+    db = M.Locality(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý', ma_xa='07519')
     phien.add(db)
     phien.flush()
     return db
@@ -111,19 +111,19 @@ def _bao_cao(phien, kho, tmp_path, db, ten=TEN, ho_so=HO_SO, chua_len=(), drive=
     kiem = {'dong': 3, 'thong_bao': {'tep_id': tb_id, 'ten': TB}, 'xuat_ho_so': {'tep_id': ds_id, 'ten': f'{goc}_ho_so', 'so_tep': len(ds)}}
     if drive:
         kiem['drive'] = {'trang_thai': 'cho'}
-    bc = M.BaoCao(dia_ban_id=db.id, ten=ten, duong_dan=f'bao_cao_ocr/{ten}', tep_id=tep_id, kiem=kiem)
+    bc = M.Report(dia_ban_id=db.id, ten=ten, duong_dan=f'bao_cao_ocr/{ten}', tep_id=tep_id, kiem=kiem)
     phien.add(bc)
     phien.commit()
     return bc
 
 
 def _chay(app_thu, dr, kho):
-    return BGD.dong_bo(app_thu.state.nha_may_phien, lambda: dr, kho, in_ra=lambda s: None)
+    return BGD.sync(app_thu.state.session_factory, lambda: dr, kho, in_ra=lambda s: None)
 
 
 def _kiem(phien, bc):
     phien.expire_all()
-    return phien.get(M.BaoCao, bc.id).kiem
+    return phien.get(M.Report, bc.id).kiem
 
 
 def _thu_muc():
@@ -141,7 +141,7 @@ def test_bao_cao_moi_len_drive_ban_chep_xep_nhu_buoc_5(phien, app_thu, dia_ban, 
     dr = GiaDrive()
     assert _chay(app_thu, dr, kho) == {'xong': [bc.id], 'cho': [], 'loi': []}
     xa = 'Bàn giao tự động — Cẩm Lý'
-    sha = {d: kho.id_drive(s) for d, s, _ in BGD.danh_sach(phien, kho, phien.get(M.BaoCao, bc.id))}
+    sha = {d: kho.drive_id(s) for d, s, _ in BGD.list_items(phien, kho, phien.get(M.Report, bc.id))}
     assert dr.cay() == {**_thu_muc(), f'{xa}/{GOC}/{TEN}': sha[TEN], f'{xa}/{GOC}/{TB}': sha[TB],
                         **{f'{xa}/{GOC}/{GOC}_ho_so/{d}': sha[f'{GOC}_ho_so/{d}'] for d in HO_SO}}
     goc = next(i for i, f in dr.tep.items() if f['name'] == xa)
@@ -161,10 +161,10 @@ def test_tep_chua_len_drive_thi_cho_luot_sau(phien, app_thu, dia_ban, kho, tmp_p
     assert _chay(app_thu, dr, kho)['cho'] == [bc.id]
     d = _kiem(phien, bc)['drive']
     assert (d['trang_thai'], d['so_tep'], d['tong'], d['loi']) == ('cho', 4, 5, '') and d['id']
-    assert BGD.ra(d)['url'] == f'https://drive.google.com/drive/folders/{d["id"]}'
+    assert BGD.emit(d)['url'] == f'https://drive.google.com/drive/folders/{d["id"]}'
     # timer banin-kho-drive đưa tệp lên → lượt sau chép nốt, không chép lại tệp đã có
-    sha = next(s for p, s, _ in BGD.danh_sach(phien, kho, phien.get(M.BaoCao, bc.id)) if p.endswith('HS1-GT.pdf'))
-    kho.ghi_dau(sha, f'kho_{sha[:6]}')
+    sha = next(s for p, s, _ in BGD.list_items(phien, kho, phien.get(M.Report, bc.id)) if p.endswith('HS1-GT.pdf'))
+    kho.write_stamp(sha, f'kho_{sha[:6]}')
     assert _chay(app_thu, dr, kho)['xong'] == [bc.id]
     assert len([p for p, f in dr.cay().items() if f]) == 5 and _kiem(phien, bc)['drive']['id'] == d['id']
 
@@ -196,12 +196,12 @@ def test_thu_muc_goc_doi_cho_doi_ten_van_dung(phien, app_thu, dia_ban, kho, tmp_
 
 def test_tep_mat_khoi_kho_ghi_thieu_khong_cho_mai(phien, app_thu, dia_ban, kho, tmp_path):
     bc = _bao_cao(phien, kho, tmp_path, dia_ban, chua_len=('HS 2/HS 2-GCN.pdf',))
-    sha = next(s for p, s, _ in BGD.danh_sach(phien, kho, phien.get(M.BaoCao, bc.id)) if p.endswith('HS 2-GCN.pdf'))
-    kho.duong(sha).unlink()                      # không còn trên đĩa, chưa từng lên Drive
+    sha = next(s for p, s, _ in BGD.list_items(phien, kho, phien.get(M.Report, bc.id)) if p.endswith('HS 2-GCN.pdf'))
+    kho.path_of(sha).unlink()                      # không còn trên đĩa, chưa từng lên Drive
     dr = GiaDrive()
     assert _chay(app_thu, dr, kho)['xong'] == [bc.id]
     d = _kiem(phien, bc)['drive']
-    assert (d['so_tep'], d['tong'], d['thieu']) == (4, 5, [f'{GOC}_ho_so/HS 2/HS 2-GCN.pdf']) and BGD.ra(d)['so_thieu'] == 1
+    assert (d['so_tep'], d['tong'], d['thieu']) == (4, 5, [f'{GOC}_ho_so/HS 2/HS 2-GCN.pdf']) and BGD.emit(d)['so_thieu'] == 1
 
 
 def test_drive_loi_giu_cho_ghi_cau(phien, app_thu, dia_ban, kho, tmp_path):
@@ -231,8 +231,8 @@ def test_api_trang_thai_tung_bao_cao(phien, may_khach, vao, app_thu, dia_ban, kh
     assert may_khach.get(duong).status_code == 401
 
 
-@pytest.mark.chi_python('đặt app.state.drive_kho')
+@pytest.mark.chi_python('đặt app.state.drive_store')
 def test_api_bat_khi_may_chu_noi_drive(may_khach, vao, app_thu, dia_ban, monkeypatch):
-    monkeypatch.setattr(app_thu.state, 'drive_kho', lambda: GiaDrive(), raising=False)
+    monkeypatch.setattr(app_thu.state, 'drive_store', lambda: GiaDrive(), raising=False)
     r = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/ban-giao-drive', headers=vao('x@gmail.com', quyen={dia_ban.id: 'xem'}))
     assert r.json() == {'bat': True, 'bao_cao': {}}

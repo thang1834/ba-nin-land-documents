@@ -32,7 +32,7 @@ def _tao_xa(kh, h, ma_xa='07519'):
 
 
 def _duong(phien, ma):
-    return f"/api/v1/dia-ban/{phien.query(M.DiaBan).filter_by(ma=ma).one().id}/vbdlis/tien-do"
+    return f"/api/v1/dia-ban/{phien.query(M.Locality).filter_by(ma=ma).one().id}/vbdlis/tien-do"
 
 
 def _ban(tb, trang_thai='chua', luc=GIO, **kw):
@@ -48,7 +48,7 @@ def test_day_va_doc_tien_do(may_khach, qt, phien):
     ]})
     assert r.status_code == 200, r.text
     assert r.json()['ghi'] == 3 and r.json()['bo_qua'] == 0
-    nk = phien.query(M.NhatKy).filter_by(hanh_dong='day_len', doi_tuong='vbdlis_tien_do').all()
+    nk = phien.query(M.AuditLog).filter_by(hanh_dong='day_len', doi_tuong='vbdlis_tien_do').all()
     assert len(nk) == 1 and nk[0].doi_tuong_id == 'dot-1' and nk[0].sau == {'dot': 'dot-1', 'ghi': 3, 'bo_qua': 0}
     r = may_khach.get(duong, headers=qt, params={'dot': 'dot-1'})
     assert r.status_code == 200, r.text
@@ -95,14 +95,14 @@ def test_chan_du_lieu_ca_nhan_va_dau_vao_sai(may_khach, qt, phien):
     assert day({'dot': 'dot-1', 'ban_ghi': [_ban(str(i)) for i in range(501)]}) == 422       # trần 500 TB/lần
     assert day({'dot': 'dot-1', 'ban_ghi': []}) == 422
     phien.expire_all()
-    assert phien.query(M.VbdlisTienDo).count() == 0                          # sai thì không ghi gì
-    cot = set(M.VbdlisTienDo.__table__.columns.keys())
+    assert phien.query(M.VbdlisProgress).count() == 0                          # sai thì không ghi gì
+    cot = set(M.VbdlisProgress.__table__.columns.keys())
     assert not cot & {'ten', 'ho_ten', 'cccd', 'so_giay_to', 'dia_chi', 'ngay_sinh', 'ly_do_tam_hoan', 'can_xem'}
 
 
 def test_quyen_xem_sua(may_khach, qt, vao, phien):
     ma = _tao_xa(may_khach, qt)
-    db = phien.query(M.DiaBan).filter_by(ma=ma).one()
+    db = phien.query(M.Locality).filter_by(ma=ma).one()
     duong = f'/api/v1/dia-ban/{db.id}/vbdlis/tien-do'
     than = {'dot': 'dot-1', 'ban_ghi': [_ban('1')]}
     assert may_khach.post(duong, json=than).status_code == 401
@@ -170,7 +170,7 @@ def test_xuat_csv_doi_chieu_loc_va_thu_tu(may_khach, qt, phien):
 
 def test_xuat_csv_quyen_va_dau_vao_sai(may_khach, qt, vao, phien):
     ma = _tao_xa(may_khach, qt)
-    db = phien.query(M.DiaBan).filter_by(ma=ma).one()
+    db = phien.query(M.Locality).filter_by(ma=ma).one()
     duong = f'/api/v1/dia-ban/{db.id}/vbdlis/tien-do/xuat'
     assert may_khach.get(duong, params={'dot': 'dot-1'}).status_code == 401
     ngoai = vao('ngoai-csv@gmail.com')
@@ -189,9 +189,9 @@ def test_xuat_csv_escape_va_khong_lo_truong_cam(may_khach, qt, phien):
     """Dữ liệu bẩn lọt thẳng vào CSDL (bỏ qua khuôn POST): ô chứa dấu phẩy/nháy/xuống dòng/công thức/tiếng Việt
     vẫn phải quote + trung hòa đúng, và file không được chứa tên trường dữ liệu cá nhân nào."""
     ma = _tao_xa(may_khach, qt)
-    db = phien.query(M.DiaBan).filter_by(ma=ma).one()
+    db = phien.query(M.Locality).filter_by(ma=ma).one()
     ban = '=1+1,"Người Thử"\ndòng hai'
-    phien.add(M.VbdlisTienDo(dia_ban_id=db.id, dot='dot-1', tb='7', so_bien_nhan=ban, trang_thai='hoan',
+    phien.add(M.VbdlisProgress(dia_ban_id=db.id, dot='dot-1', tb='7', so_bien_nhan=ban, trang_thai='hoan',
                              cap_nhat_luc=datetime(2026, 12, 20, 8, tzinfo=timezone.utc), nguon='extension'))
     phien.commit()
     r = may_khach.get(f'/api/v1/dia-ban/{db.id}/vbdlis/tien-do/xuat', headers=qt, params={'dot': 'dot-1'})

@@ -20,7 +20,7 @@ from sqlalchemy.orm import sessionmaker
 
 from trung_tam import mo_hinh as M
 from trung_tam import tiep_nhan as TN
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan, _phien
@@ -43,15 +43,15 @@ def _anh_3mb():
 
 
 def _gieo(p):
-    admin = M.NguoiDung(email='do.tn@gmail.com', vai='admin', ho_ten='Đo')
-    db = M.DiaBan(ma='bac_ninh/do_tn', ten_tinh='Bắc Ninh', ten_xa='Xã Đo')
+    admin = M.User(email='do.tn@gmail.com', vai='admin', ho_ten='Đo')
+    db = M.Locality(ma='bac_ninh/do_tn', ten_tinh='Bắc Ninh', ten_xa='Xã Đo')
     p.add_all([admin, db])
     p.flush()
-    p.add(M.Thon(dia_ban_id=db.id, ten='Thôn 1', thu_tu=0))
-    tep = M.Tep(sha256='e' * 64, co=1)
+    p.add(M.Hamlet(dia_ban_id=db.id, ten='Thôn 1', thu_tu=0))
+    tep = M.FileRecord(sha256='e' * 64, co=1)
     p.add(tep)
     p.flush()
-    hom_nay = TN.hom_nay()
+    hom_nay = TN.today()
     p.execute(text("""INSERT INTO tn_ho_so (dia_ban_id, ngay, thon, ma, khoa_ma, trang_thai, nguoi_dung_id, ten_thiet_bi, tao_luc)
         SELECT :db, :ngay, 'Thôn 1', CASE WHEN i % 7 = 0 THEN NULL ELSE 'AB ' || lpad(i::text, 6, '0') END, 'AB' || lpad(i::text, 6, '0'),
                (ARRAY['dang_chup', 'cho_chuyen', 'da_chuyen', 'trung'])[i % 4 + 1], :nd, 'Máy', now() - interval '1 hour'
@@ -62,10 +62,10 @@ def _gieo(p):
           FROM tn_ho_so h, generate_series(1, :t) j WHERE h.dia_ban_id = :db"""), {'db': db.id, 'tep': tep.id, 't': SO_TRANG})
     phien = {'may': _phien(p, admin, 'web')}
     for i in range(SO_DIEN_THOAI):                     # mỗi điện thoại một tài khoản (tripod: mỗi tài khoản một máy)
-        nv = M.NguoiDung(email=f'do.tn{i}@gmail.com', ho_ten=f'Đo {i}')
+        nv = M.User(email=f'do.tn{i}@gmail.com', ho_ten=f'Đo {i}')
         p.add(nv)
         p.flush()
-        p.add(M.QuyenDiaBan(nguoi_dung_id=nv.id, dia_ban_id=db.id, vai='sua'))
+        p.add(M.LocalityPermission(nguoi_dung_id=nv.id, dia_ban_id=db.id, vai='sua'))
         phien[i] = _phien(p, nv, 'android')
     p.flush()
     ho_so = p.execute(text('SELECT id FROM tn_ho_so WHERE dia_ban_id = :db AND trang_thai = :tt ORDER BY id'),
@@ -86,7 +86,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     http_that.don_bang(engine_thu, ten)
     with sessionmaker(bind=engine_thu).begin() as p:
         du = _gieo(p)
-    ch = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(tm / 'kho'))
+    ch = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(tm / 'kho'))
     bien = http_that.bien_may_chu(ch, tm)
     cum = http_that.CumMayChu(tm)
     try:

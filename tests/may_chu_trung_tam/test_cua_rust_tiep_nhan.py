@@ -23,7 +23,7 @@ from sqlalchemy import func, text
 
 from trung_tam import mo_hinh as M
 from trung_tam import tiep_nhan as TN
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -53,7 +53,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     m = May()
     m.tm, m.engine, m.ten, m.kho = tm, engine_thu, http_that.kiem_csdl_thu(url_thu), tm / 'kho'
     m.kho.mkdir()
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     m.ds_cua = []
@@ -81,25 +81,25 @@ def _gieo_tn(m):
     for p in sorted(m.kho.rglob('*'), reverse=True):
         p.unlink() if p.is_file() else p.rmdir()
     c = _gieo(m)
-    hom_nay = TN.hom_nay()
+    hom_nay = TN.today()
     cu = func.now() - timedelta(hours=1)
     with sessionmaker_(m) as p:
         tep = []
         for i in range(8):
-            t = M.Tep(sha256=hashlib.sha256(f'tep {i}'.encode()).hexdigest(), co=100 + i)
+            t = M.FileRecord(sha256=hashlib.sha256(f'tep {i}'.encode()).hexdigest(), co=100 + i)
             p.add(t)
             p.flush()
             tep.append(t.id)
         nv, ad = c['id_nv'], c['id_admin']
 
         def hs(ten, trang_thai='dang_chup', nguoi=nv, ngay=hom_nay, trang=(), **kw):
-            h = M.TnHoSo(dia_ban_id=c['db0'], ngay=ngay, thon='Alpha', trang_thai=trang_thai, nguoi_dung_id=nguoi, ten_thiet_bi='Máy',
+            h = M.IntakeDossier(dia_ban_id=c['db0'], ngay=ngay, thon='Alpha', trang_thai=trang_thai, nguoi_dung_id=nguoi, ten_thiet_bi='Máy',
                          tao_luc=cu, sua_luc=cu, **kw)
             p.add(h)
             p.flush()
             c[ten] = h.id
             for j, (loai, stt, ti, cb) in enumerate(trang):
-                t = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=tep[ti], rong=100, cao=150, canh_bao=cb, tao_luc=cu,
+                t = M.IntakePage(ho_so_id=h.id, loai=loai, stt=stt, tep_id=tep[ti], rong=100, cao=150, canh_bao=cb, tao_luc=cu,
                               goc=[[0, 0.1], [1, 0], [1, 1], [0.0, 1.0]] if ti == 7 else None)
                 p.add(t)
                 p.flush()
@@ -123,7 +123,7 @@ def _gieo_tn(m):
         hs('h12', 'cho_chuyen', ma='AD 1', ma_nguon='dien_thoai', trang=(('GCN', 1, 0, []), ('GCN', 2, 7, []), ('GT', 1, 2, [])))
 
         def don(ten, nguoi=nv, dong=False, **kw):
-            d = M.DonMo(dia_ban_id=c['db0'], nguoi_dung_id=nguoi, dong_luc=func.now() if dong else None, **kw)
+            d = M.OpenForm(dia_ban_id=c['db0'], nguoi_dung_id=nguoi, dong_luc=func.now() if dong else None, **kw)
             p.add(d)
             p.flush()
             c[ten] = d.id

@@ -12,19 +12,19 @@ from sqlalchemy.orm import Session
 
 from trung_tam import mo_hinh as M
 from trung_tam import tim as TIM
-from trung_tam.csdl import PHIEN
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
-from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+from trung_tam.csdl import SESSION
+from trung_tam.loi import INVALID_DATA, NOT_FOUND, ApiError
+from trung_tam.xac_thuc import SIGN_IN, CurrentUser, check_permission
 
 router = APIRouter(prefix='/api/v1')
 
 
 @router.get('/dia-ban/{id_}/tim')
-def tim(id_: int, q: str = Query('', max_length=100), actor: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    if session.get(M.DiaBan, id_) is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(session, actor, id_, 'xem')
+def tim(id_: int, q: str = Query('', max_length=100), actor: CurrentUser = SIGN_IN, session: Session = SESSION):
+    if session.get(M.Locality, id_) is None:
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
+    check_permission(session, actor, id_, 'xem')
     query_text = ' '.join(q.split())
     if len(query_text) < 2:
-        raise LoiApi(422, DU_LIEU_SAI, 'Gõ ít nhất 2 ký tự để tìm.', truong='q')
-    return TIM.tim(session, id_, query_text)
+        raise ApiError(422, INVALID_DATA, 'Gõ ít nhất 2 ký tự để tìm.', truong='q')
+    return TIM.find(session, id_, query_text)

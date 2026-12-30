@@ -22,7 +22,7 @@ from alembic.script import ScriptDirectory  # noqa: E402
 from sqlalchemy import create_engine, text  # noqa: E402
 from sqlalchemy.engine import make_url  # noqa: E402
 
-from trung_tam.cau_hinh import lay  # noqa: E402
+from trung_tam.cau_hinh import get  # noqa: E402
 from trung_tam.csdl import cau_hinh_alembic  # noqa: E402
 
 RA = Path(__file__).resolve().parent / 'migrations' / '0001_goc.sql'
@@ -64,7 +64,7 @@ def lam_sach(sql):
 
 def main(argv):
     ten = argv[0]
-    u = make_url(lay('TRUNG_TAM_DB_THU')).set(database=ten)
+    u = make_url(get('TRUNG_TAM_DB_THU')).set(database=ten)
     if u.host not in ('127.0.0.1', 'localhost', '::1') or 'thu' not in ten.split('_'):
         raise SystemExit(f'"{ten}" không phải CSDL thử trên máy này')
     engine = create_engine(u)

@@ -11,12 +11,12 @@ from trung_tam import mo_hinh as M
 from trung_tam import tiep_nhan as TN
 from trung_tam import viec_ton
 
-CHUA, DA, LOAI = M.TRANG_THAI_RA_SOAT
+CHUA, DA, LOAI = M.REVIEW_STATUS
 
 
 @pytest.fixture
 def hai_dia_ban(phien):
-    a, b = M.DiaBan(ma='tinh_t/xa_a', ten_tinh='Tỉnh T', ten_xa='Xã A'), M.DiaBan(ma='tinh_t/xa_b', ten_tinh='Tỉnh T', ten_xa='Xã B')
+    a, b = M.Locality(ma='tinh_t/xa_a', ten_tinh='Tỉnh T', ten_xa='Xã A'), M.Locality(ma='tinh_t/xa_b', ten_tinh='Tỉnh T', ten_xa='Xã B')
     phien.add_all([a, b])
     phien.commit()
     return a, b
@@ -45,8 +45,8 @@ def test_quyen_theo_dia_ban(may_khach, vao, hai_dia_ban):
 
 def test_ho_so_tiep_nhan_chua_chuyen_qua_han(phien, may_khach, vao, hai_dia_ban):
     a, b = hai_dia_ban
-    nay, n = TN.hom_nay(), viec_ton.INTAKE_BACKLOG_DAYS
-    cu = lambda db, ngay, tt: M.TnHoSo(dia_ban_id=db.id, ngay=nay - timedelta(days=ngay), thon='Thôn Một', trang_thai=tt)   # noqa: E731
+    nay, n = TN.today(), viec_ton.INTAKE_BACKLOG_DAYS
+    cu = lambda db, ngay, tt: M.IntakeDossier(dia_ban_id=db.id, ngay=nay - timedelta(days=ngay), thon='Thôn Một', trang_thai=tt)   # noqa: E731
     phien.add_all([cu(a, n + 2, 'cho_chuyen'), cu(a, n, 'trung'), cu(a, n + 1, 'loi_chuyen'),      # tồn: nhận từ n ngày trước trở về trước
                    cu(a, n - 1, 'dang_chup'), cu(a, 0, 'cho_chuyen'),                               # chưa chuyển nhưng còn mới
                    cu(a, n + 7, 'da_chuyen'), cu(a, n + 7, 'huy'),                                  # đã chuyển / đã hủy: không tính
@@ -58,10 +58,10 @@ def test_ho_so_tiep_nhan_chua_chuyen_qua_han(phien, may_khach, vao, hai_dia_ban)
 
 def test_dong_chua_kiem_chi_bang_ra_soat_cua_dia_ban(phien, may_khach, vao, hai_dia_ban):
     a, b = hai_dia_ban
-    p1, p2, p3 = (M.PhienOcr(dia_ban_id=db.id, ma=ma) for db, ma in ((a, 'ocr_thon_mot'), (a, 'ddk_thon_mot'), (b, 'ocr_thon_mot')))
+    p1, p2, p3 = (M.OcrSession(dia_ban_id=db.id, ma=ma) for db, ma in ((a, 'ocr_thon_mot'), (a, 'ddk_thon_mot'), (b, 'ocr_thon_mot')))
     phien.add_all([p1, p2, p3])
     phien.flush()
-    dong = lambda po, bang, i, tt: M.RaSoatDong(phien_ocr_id=po.id, bang=bang, ma_dong=f'HS{i}#1', ma_ho_so=f'HS{i}', trang_thai=tt)   # noqa: E731
+    dong = lambda po, bang, i, tt: M.ReviewRow(phien_ocr_id=po.id, bang=bang, ma_dong=f'HS{i}#1', ma_ho_so=f'HS{i}', trang_thai=tt)   # noqa: E731
     phien.add_all([dong(p1, 'ra_soat.xlsx', 1, CHUA), dong(p1, 'ra_soat.xlsx', 2, CHUA), dong(p1, 'ra_soat.xlsx', 3, DA),
                    dong(p1, 'ra_soat.xlsx', 4, LOAI),
                    *(dong(p1, 'ra_soat_moi_20261128_0900.xlsx', i, CHUA) for i in range(1, 4)),     # bảng dựng lại: không tính
@@ -75,12 +75,12 @@ def test_dong_chua_kiem_chi_bang_ra_soat_cua_dia_ban(phien, may_khach, vao, hai_
 
 def test_bao_cao_cho_ban_giao(phien, may_khach, vao, hai_dia_ban):
     a, b = hai_dia_ban
-    tep = M.Tep(sha256='a' * 64, co=1)
+    tep = M.FileRecord(sha256='a' * 64, co=1)
     phien.add(tep)
     phien.flush()
 
     def bao_cao(db, ten, ho_so):
-        bc = M.BaoCao(dia_ban_id=db.id, ten=ten, duong_dan=f'bao_cao_ocr/{ten}', tep_id=tep.id,
+        bc = M.Report(dia_ban_id=db.id, ten=ten, duong_dan=f'bao_cao_ocr/{ten}', tep_id=tep.id,
                       kiem={'ho_so': {ma: {'phien': 'ocr_thon_mot', 'thon': 'Thôn Một', 'dong': 1, 'dau': 'x'} for ma in ho_so}} if ho_so is not None else {})
         phien.add(bc)
         phien.flush()
@@ -110,7 +110,7 @@ def test_hang_viec_va_viec_cua_toi(phien, may_khach, khach_moi, vao, hai_dia_ban
     v_a, v_b = xep(toi, a, 'thu_a'), xep(toi, a, 'thu_b')
     v_c = xep(khac, a, 'thu_c')
     xep(khac, b, 'thu_a')                                                # địa bàn khác
-    phien.add(M.Viec(dia_ban_id=a.id, loai=viec_ton.BACKGROUND_JOB_TYPES[0]))         # việc nền máy chủ tự xếp: không tính
+    phien.add(M.Job(dia_ban_id=a.id, loai=viec_ton.BACKGROUND_JOB_TYPES[0]))         # việc nền máy chủ tự xếp: không tính
     phien.commit()
     khoa = may_khach.post('/api/v1/quan-tri/may-tho', json={'ten': 'Máy thợ thử'}, headers=admin).json()['khoa']
     tho = khach_moi({'Authorization': f'Bearer {khoa}'})

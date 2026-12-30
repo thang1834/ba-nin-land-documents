@@ -28,9 +28,9 @@ from trung_tam import viec as JOBS
 from trung_tam.routers.tien_do_bao_cao_ngay import SHEET_JOB_KIND as SHEET_JOB_TYPE
 
 INTAKE_BACKLOG_DAYS = 3                  # hồ sơ Tiếp nhận nhận từ chừng này ngày trước mà chưa chuyển vào OCR: tính là tồn
-BACKGROUND_JOB_TYPES = (BACKGROUND.LOAI_VIEC, INTAKE.LOAI_VIEC_BIA, INTAKE.LOAI_VIEC_GT, SHEET_JOB_TYPE, INTAKE.LOAI_VIEC_XOA_ANH, *JOBS.LOAI_ANH)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
+BACKGROUND_JOB_TYPES = (BACKGROUND.JOB_KIND, INTAKE.JOB_KIND_COVER, INTAKE.JOB_KIND_GT, SHEET_JOB_TYPE, INTAKE.JOB_KIND_DELETE_IMAGE, *JOBS.IMAGE_KIND)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
 MAX_MY_JOBS = 5
-UNCONVERTED_STATUSES = ('dang_chup', *INTAKE.CHO)
+UNCONVERTED_STATUSES = ('dang_chup', *INTAKE.WAIT)
 # Mã hồ sơ của các báo cáo chưa đánh dấu bàn giao (kiem.ho_so {mã: …}); chỉ lấy khóa, không kéo cả `kiem`
 _PENDING_REPORT_CODES = text("""
     SELECT bc.id, k.ma
@@ -42,33 +42,33 @@ _PENDING_REPORT_CODES = text("""
 
 def _worker_status(session):
     last_seen, alive = session.execute(
-        select(func.max(MODELS.ThietBi.dung_cuoi_luc), func.max(MODELS.ThietBi.dung_cuoi_luc) >= func.now() - timedelta(minutes=WORKER.PHUT_HOAT_DONG))
-        .where(MODELS.ThietBi.loai == 'tho', MODELS.ThietBi.thu_hoi_luc.is_(None))).one()
+        select(func.max(MODELS.Device.dung_cuoi_luc), func.max(MODELS.Device.dung_cuoi_luc) >= func.now() - timedelta(minutes=WORKER.MINUTE_ACTIVITY))
+        .where(MODELS.Device.loai == 'tho', MODELS.Device.thu_hoi_luc.is_(None))).one()
     return {'song': bool(alive), 'nghe_luc': last_seen.isoformat() if last_seen else None}
 
 
 def _jobs(session, locality_id, user_id):
-    open_jobs = session.execute(select(MODELS.Viec.id, MODELS.Viec.loai, MODELS.Viec.trang_thai, MODELS.Viec.tien_do, MODELS.Viec.nguoi_tao_id)
-                       .where(MODELS.Viec.dia_ban_id == locality_id, MODELS.Viec.trang_thai.in_(JOBS.DANG_MO), MODELS.Viec.loai.notin_(BACKGROUND_JOB_TYPES))
-                       .order_by(MODELS.Viec.id.desc())).all()
+    open_jobs = session.execute(select(MODELS.Job.id, MODELS.Job.loai, MODELS.Job.trang_thai, MODELS.Job.tien_do, MODELS.Job.nguoi_tao_id)
+                       .where(MODELS.Job.dia_ban_id == locality_id, MODELS.Job.trang_thai.in_(JOBS.OPEN), MODELS.Job.loai.notin_(BACKGROUND_JOB_TYPES))
+                       .order_by(MODELS.Job.id.desc())).all()
     mine = [{'id': job.id, 'loai': job.loai, 'trang_thai': job.trang_thai, 'tien_do': job.tien_do} for job in open_jobs if job.nguoi_tao_id == user_id]
-    waiting_images = session.execute(select(func.count()).select_from(MODELS.Viec).where(
-        MODELS.Viec.dia_ban_id == locality_id, MODELS.Viec.trang_thai == 'cho', MODELS.Viec.loai.in_(JOBS.LOAI_ANH_MAY_THO))).scalar()
+    waiting_images = session.execute(select(func.count()).select_from(MODELS.Job).where(
+        MODELS.Job.dia_ban_id == locality_id, MODELS.Job.trang_thai == 'cho', MODELS.Job.loai.in_(JOBS.WORKER_IMAGE_KIND))).scalar()
     return {'cho': sum(1 for job in open_jobs if job.trang_thai == 'cho'), 'dang_lam': sum(1 for job in open_jobs if job.trang_thai == 'dang_lam'),
             'so_cua_toi': len(mine), 'cua_toi': mine[:MAX_MY_JOBS], 'anh_cho': waiting_images}       # số đếm đủ; danh sách chỉ MAX_MY_JOBS việc mới nhất
 
 
 def _intake_backlog(session, locality_id):
-    cutoff = INTAKE.hom_nay() - timedelta(days=INTAKE_BACKLOG_DAYS)
-    total, backlog = session.execute(select(func.count(), func.count().filter(MODELS.TnHoSo.ngay <= cutoff))
-                              .where(MODELS.TnHoSo.dia_ban_id == locality_id, MODELS.TnHoSo.trang_thai.in_(UNCONVERTED_STATUSES))).one()
+    cutoff = INTAKE.today() - timedelta(days=INTAKE_BACKLOG_DAYS)
+    total, backlog = session.execute(select(func.count(), func.count().filter(MODELS.IntakeDossier.ngay <= cutoff))
+                              .where(MODELS.IntakeDossier.dia_ban_id == locality_id, MODELS.IntakeDossier.trang_thai.in_(UNCONVERTED_STATUSES))).one()
     return backlog, total
 
 
 def _unchecked_rows(session, locality_id):
-    return session.execute(select(func.count()).select_from(MODELS.RaSoatDong)
-                         .where(MODELS.RaSoatDong.phien_ocr_id.in_(select(MODELS.PhienOcr.id).where(MODELS.PhienOcr.dia_ban_id == locality_id)),
-                                MODELS.RaSoatDong.bang == RUNNER.BANG_MAC_DINH, MODELS.RaSoatDong.trang_thai == MODELS.TRANG_THAI_RA_SOAT[0])).scalar()
+    return session.execute(select(func.count()).select_from(MODELS.ReviewRow)
+                         .where(MODELS.ReviewRow.phien_ocr_id.in_(select(MODELS.OcrSession.id).where(MODELS.OcrSession.dia_ban_id == locality_id)),
+                                MODELS.ReviewRow.bang == RUNNER.TABLE_DEFAULT, MODELS.ReviewRow.trang_thai == MODELS.REVIEW_STATUS[0])).scalar()
 
 
 def _pending_reports(session, locality_id):
@@ -77,13 +77,13 @@ def _pending_reports(session, locality_id):
         codes_by_report.setdefault(report_id, []).append(code)
     if not codes_by_report:
         return 0
-    REVIEW.loi()                                # nạp scripts/ vào sys.path
+    REVIEW.error()                                # nạp scripts/ vào sys.path
     import config
-    handed_over = set(session.execute(select(MODELS.BanGiao.khoa_ma).where(MODELS.BanGiao.dia_ban_id == locality_id)).scalars())
+    handed_over = set(session.execute(select(MODELS.Handover.khoa_ma).where(MODELS.Handover.dia_ban_id == locality_id)).scalars())
     return sum(1 for codes in codes_by_report.values() if any(config.khoa_ma_ho_so(item_code) not in handed_over for item_code in codes))
 
 
-def tinh(session, locality_id, user_id):
+def compute(session, locality_id, user_id):
     backlog, total = _intake_backlog(session, locality_id)
     return {'may_tho': _worker_status(session), 'viec': _jobs(session, locality_id, user_id),
             'ton': {'tiep_nhan': backlog, 'tiep_nhan_tong': total, 'so_ngay': INTAKE_BACKLOG_DAYS,

@@ -67,16 +67,16 @@ def _gieo_cl(m, trang_thai):
     c = _gieo_nhap(m)
     db0 = c['db0']
     with sessionmaker_(m) as p:
-        c['h']['dt'] = {'Authorization': 'Bearer ' + _phien(p, p.get(M.NguoiDung, c['id_admin']), 'android', chi_dien_thoai=True)['chuoi']}
+        c['h']['dt'] = {'Authorization': 'Bearer ' + _phien(p, p.get(M.User, c['id_admin']), 'android', chi_dien_thoai=True)['chuoi']}
         if trang_thai == 'web':
-            p.add(M.NhatKy(nguoi_dung_id=c['id_admin'], dia_ban_id=db0, hanh_dong='sua', doi_tuong='thon', doi_tuong_id='1', sau={},
+            p.add(M.AuditLog(nguoi_dung_id=c['id_admin'], dia_ban_id=db0, hanh_dong='sua', doi_tuong='thon', doi_tuong_id='1', sau={},
                            luc=LUC))
         if trang_thai == 'don':
-            tep = dict(p.execute(select(M.Tep.sha256, M.Tep.id)).all())
+            tep = dict(p.execute(select(M.FileRecord.sha256, M.FileRecord.id)).all())
 
             def don(i, ma, **kw):
                 may = kw.pop('may', {'id': ID_MAY[i], 'rev': 1, 'phien_ban': 1, 'gio_ro': True})
-                d = M.DonDkdd(**{'dia_ban_id': db0, 'ma_khach': 'may_quan_tri:' + ID_MAY[i], 'ma': ma, 'khoa_ma': ma.lower(), 'thon': 'Alpha',
+                d = M.RegistrationForm(**{'dia_ban_id': db0, 'ma_khach': 'may_quan_tri:' + ID_MAY[i], 'ma': ma, 'khoa_ma': ma.lower(), 'thon': 'Alpha',
                                  'ngay_luu': date(2026, 11, 11), 'nguon': 'may_tinh', 'form': {'o_nhap': {'x': 1}, 'may_quan_tri': may},
                                  'tep_don_id': tep[S['s1']], **kw})
                 p.add(d)
@@ -84,23 +84,23 @@ def _gieo_cl(m, trang_thai):
                 return d.id
             don(0, 'MA 001')
             sua = don(1, 'MA 002', phien_ban=2)
-            p.add(M.NhatKy(nguoi_dung_id=c['id_nv'], dia_ban_id=db0, hanh_dong='sua', doi_tuong='don_dkdd', doi_tuong_id=str(sua), sau={},
+            p.add(M.AuditLog(nguoi_dung_id=c['id_nv'], dia_ban_id=db0, hanh_dong='sua', doi_tuong='don_dkdd', doi_tuong_id=str(sua), sau={},
                            luc=LUC))
             don(2, 'MA 003', phien_ban=3, trang_thai='da_chuyen', chuyen={'viec_id': 7, 'luc': '2026-11-12T08:00:00+07:00'}, sua_luc=LUC)
             don(3, 'MA 004', may={'id': ID_MAY[3], 'rev': 1, 'phien_ban': 1})
-            p.add(M.DonDkdd(dia_ban_id=db0, ma_khach='web-1', ma='TR 001', khoa_ma='tr 001', thon='Beta', ngay_luu=date(2026, 11, 10),
+            p.add(M.RegistrationForm(dia_ban_id=db0, ma_khach='web-1', ma='TR 001', khoa_ma='tr 001', thon='Beta', ngay_luu=date(2026, 11, 10),
                             nguon='dien_thoai', nguoi_dung_id=c['id_nv']))
         if trang_thai == 'xlsx':
             for duong, nd in XLSX.items():
                 s = _sha(nd)
-                t = M.Tep(sha256=s, co=len(nd))
+                t = M.FileRecord(sha256=s, co=len(nd))
                 p.add(t)
                 p.flush()
                 (f := m.kho / s[:2] / s[2:4] / s).parent.mkdir(parents=True, exist_ok=True)
                 f.write_bytes(nd)
-                p.add(M.TepDiaBan(dia_ban_id=db0, duong=duong, tep_id=t.id, nguoi_sua_id=c['id_nv']))
-            p.add(M.DaLamNguon(dia_ban_id=db0, ten='cu.xlsx', sheet='S', so_dong=1))
-            p.add(M.DaLamDong(dia_ban_id=db0, dong=2, ma='ZZ 9', khoa_ma='zz 9', to_thua='9_9'))
+                p.add(M.LocalityFile(dia_ban_id=db0, duong=duong, tep_id=t.id, nguoi_sua_id=c['id_nv']))
+            p.add(M.DoneSource(dia_ban_id=db0, ten='cu.xlsx', sheet='S', so_dong=1))
+            p.add(M.DoneRow(dia_ban_id=db0, dong=2, ma='ZZ 9', khoa_ma='zz 9', to_thua='9_9'))
         p.commit()
     return c
 

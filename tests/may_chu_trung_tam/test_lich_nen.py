@@ -26,9 +26,9 @@ def _bat(thu_muc, viec):
 
 
 def test_da_bat_timer(thu_muc_bat):
-    assert not any(lich_nen.da_bat_timer(v) for v in lich_nen.TIMER)
+    assert not any(lich_nen.timer_enabled(v) for v in lich_nen.TIMER)
     _bat(thu_muc_bat, 'so-theo-doi-sheet')
-    assert [v for v in lich_nen.TIMER if lich_nen.da_bat_timer(v)] == ['so-theo-doi-sheet']
+    assert [v for v in lich_nen.TIMER if lich_nen.timer_enabled(v)] == ['so-theo-doi-sheet']
 
 
 def _chay_vong(mod, monkeypatch, nhip):
@@ -72,7 +72,7 @@ def test_lenh_mot_luot(monkeypatch, viec, mod, ten):
     from trung_tam import ung_dung
     dong, lam = [], []
     app = SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(dispose=lambda: dong.append(1))))
-    monkeypatch.setattr(ung_dung, 'tao_ung_dung', lambda: app)
+    monkeypatch.setattr(ung_dung, 'create_app', lambda: app)
     monkeypatch.setattr(mod, ten, lambda a: lam.append(a))
     assert lich_nen.main([viec]) == 0
     assert lam == [app] and dong == [1]
@@ -98,10 +98,10 @@ def test_lenh_mot_dia_ban_cho_ban_rust(monkeypatch, capsys):
     from trung_tam import ung_dung
     from trung_tam.routers import tien_do_bao_cao_ngay as R
     app = SimpleNamespace(state=SimpleNamespace(engine=SimpleNamespace(dispose=lambda: None)))
-    monkeypatch.setattr(ung_dung, 'tao_ung_dung', lambda: app)
-    monkeypatch.setattr(LBN, 'chay_luot', lambda a: pytest.fail('không lấy khóa lượt'))
+    monkeypatch.setattr(ung_dung, 'create_app', lambda: app)
+    monkeypatch.setattr(LBN, 'run_pass', lambda a: pytest.fail('không lấy khóa lượt'))
     for kq in (2, None):
-        monkeypatch.setattr(LBN, 'mot_dia_ban', lambda a, i, kq=kq: kq if (a, i) == (app, 7) else pytest.fail('sai địa bàn'))
+        monkeypatch.setattr(LBN, 'one_locality', lambda a, i, kq=kq: kq if (a, i) == (app, 7) else pytest.fail('sai địa bàn'))
         assert lich_nen.main(['bao-cao-ngay', '--dia-ban', '7']) == 0
         assert capsys.readouterr().out == f'{{"dia_ban_id": 7, "so_thon": {"null" if kq is None else kq}}}\n'
     dua = []
@@ -115,7 +115,7 @@ def test_lenh_mot_dia_ban_cho_ban_rust(monkeypatch, capsys):
 def test_mot_dia_ban_loi_chi_ghi_log(monkeypatch, caplog):
     def hong(app, id_):
         raise RuntimeError('x')
-    monkeypatch.setattr(LBN, 'cap_nhat_mot', hong)
-    assert LBN.mot_dia_ban('app', 3) is None and 'lỗi ở địa bàn id 3' in caplog.text
-    monkeypatch.setattr(LBN, 'cap_nhat_mot', lambda app, id_: 4)
-    assert LBN.mot_dia_ban('app', 3) == 4
+    monkeypatch.setattr(LBN, 'update_one', hong)
+    assert LBN.one_locality('app', 3) is None and 'lỗi ở địa bàn id 3' in caplog.text
+    monkeypatch.setattr(LBN, 'update_one', lambda app, id_: 4)
+    assert LBN.one_locality('app', 3) == 4

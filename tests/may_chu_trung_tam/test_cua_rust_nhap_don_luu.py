@@ -26,7 +26,7 @@ O_NHAP = {'mau': 'dat_o', 'ho_ten': ' Nguyễn \t Văn  A ', 'cccd': ' 001090000
 
 
 def _khoa(ma):
-    return TN.loi()[0].khoa_ma_ho_so(ma)
+    return TN.error()[0].khoa_ma_ho_so(ma)
 
 
 def _gieo_luu(m):
@@ -34,13 +34,13 @@ def _gieo_luu(m):
     c = _gieo_wp(m)
     with sessionmaker_(m) as p:
         db0, nv = c['db0'], c['id_nv']
-        tep = {sha: t for t, sha in p.query(M.Tep.id, M.Tep.sha256)}
+        tep = {sha: t for t, sha in p.query(M.FileRecord.id, M.FileRecord.sha256)}
         ky, truoc, sau = (tep[SA[k]] for k in ('ky', 'truoc', 'sau'))
         mat = tep[S['mat']]
         gt = tep[S['s1']]
 
         def don(k, ma, form, **kw):
-            d = M.DonDkdd(**{'dia_ban_id': db0, 'ngay_luu': NGAY, 'nguoi_dung_id': nv, 'thon': 'Alpha', 'tao_luc': TAO_LUC, 'nguon': 'may_tinh',
+            d = M.RegistrationForm(**{'dia_ban_id': db0, 'ngay_luu': NGAY, 'nguoi_dung_id': nv, 'thon': 'Alpha', 'tao_luc': TAO_LUC, 'nguon': 'may_tinh',
                              'ma_khach': 'l-' + k, 'ma': ma, 'khoa_ma': _khoa(ma), 'mau': 'dat_o', 'form': form, **kw})
             p.add(d)
             p.flush()
@@ -59,17 +59,17 @@ def _gieo_luu(m):
         # hộp Lưu: đơn cùng mã thửa 8 (có GT), mã thửa 9 đã OCR ở phiên ocr_cu, đơn đã hủy cùng mã thửa 6
         don('trung', 'CHUACOGIAY_07519_1_8', {}, tep_cccd_id=gt, ho_ten='Trùng Mã')
         don('huy_trung', 'CHUACOGIAY_07519_1_6', {}, trang_thai='huy')
-        po = p.query(M.PhienOcr).filter(M.PhienOcr.dia_ban_id == db0, M.PhienOcr.ma == 'ocr_cu').one()
-        p.add(M.HoSo(phien_ocr_id=po.id, ma='CHUACOGIAY_07519_1_9'))
-        c['dc_beta'] = RS.dia_chi_thon(p, p.get(M.DiaBan, db0))[1]
+        po = p.query(M.OcrSession).filter(M.OcrSession.dia_ban_id == db0, M.OcrSession.ma == 'ocr_cu').one()
+        p.add(M.Dossier(phien_ocr_id=po.id, ma='CHUACOGIAY_07519_1_9'))
+        c['dc_beta'] = RS.hamlet_address(p, p.get(M.Locality, db0))[1]
         # đơn đang mở ở địa bàn khác; địa bàn db3 có mã xã và danh sách thôn có tên rỗng (zip địa chỉ / thôn của bản Python lệch theo đó)
-        mo1 = M.DonMo(dia_ban_id=c['db1'], nguoi_dung_id=nv)
+        mo1 = M.OpenForm(dia_ban_id=c['db1'], nguoi_dung_id=nv)
         p.add(mo1)
-        p.get(M.DiaBan, c['db3']).ma_xa = '07520'
-        p.add_all([M.Thon(dia_ban_id=c['db3'], ten=t, thu_tu=i) for i, t in enumerate(('', 'Xa', 'Ya'))])
+        p.get(M.Locality, c['db3']).ma_xa = '07520'
+        p.add_all([M.Hamlet(dia_ban_id=c['db3'], ten=t, thu_tu=i) for i, t in enumerate(('', 'Xa', 'Ya'))])
         p.flush()
         c['mo_db1'] = mo1.id
-        c['dc3_ya'] = RS.dia_chi_thon(p, p.get(M.DiaBan, c['db3']))[-1]
+        c['dc3_ya'] = RS.hamlet_address(p, p.get(M.Locality, c['db3']))[-1]
         p.commit()
     return c
 

@@ -19,7 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _h, _nhi_phan, _phien
@@ -29,16 +29,16 @@ SHEET = ('Đất ở - Có chủ', 'Đất ở - Chưa có chủ', 'NN - Có ch�
 
 
 def _gieo(p):
-    admin = M.NguoiDung(email='do.td@gmail.com', vai='admin', ho_ten='Đo')
-    db = M.DiaBan(ma='bac_ninh/do_td', ten_tinh='Bắc Ninh', ten_xa='Xã Đo')
+    admin = M.User(email='do.td@gmail.com', vai='admin', ho_ten='Đo')
+    db = M.Locality(ma='bac_ninh/do_td', ten_tinh='Bắc Ninh', ten_xa='Xã Đo')
     p.add_all([admin, db])
     p.flush()
-    tep = M.Tep(sha256='e' * 64, co=1)
+    tep = M.FileRecord(sha256='e' * 64, co=1)
     p.add(tep)
     p.flush()
     http_that.cho_xoa_nhat_ky(p)                     # không ghi lịch sử cho hàng chục nghìn dòng
     a = {'db': db.id, 'n': SO_THON, 'tep': tep.id}
-    p.add_all([M.Thon(dia_ban_id=db.id, ten=f'Thôn {k}', thu_tu=k, to_ban_do=[str(t) for t in range(k * 5 - 4, k * 5 + 1)],
+    p.add_all([M.Hamlet(dia_ban_id=db.id, ten=f'Thôn {k}', thu_tu=k, to_ban_do=[str(t) for t in range(k * 5 - 4, k * 5 + 1)],
                       thon_cu={f'Cũ {k}': [str(k)]} if k % 3 == 0 else {}) for k in range(1, SO_THON + 1)])
     p.flush()
     sheet = 'ARRAY[' + ','.join(f"'{s}'" for s in SHEET) + ']'
@@ -105,7 +105,7 @@ def hai(engine_thu, url_thu, tmp_path_factory):
     tm = tmp_path_factory.mktemp('do_tien_do')
     (tm / 'dist').mkdir()
     (tm / 'dist' / 'index.html').write_text('<html></html>', encoding='utf-8')
-    ch = CauHinh(db_url=url_thu, web_dist=str(tm / 'dist'), web_dist_cu=str(tm / 'dist'))
+    ch = Config(db_url=url_thu, web_dist=str(tm / 'dist'), old_web_dist=str(tm / 'dist'))
     ten = http_that.kiem_csdl_thu(url_thu)
     http_that.don_bang(engine_thu, ten)
     cum = http_that.CumMayChu(tm)

@@ -29,7 +29,7 @@ from sqlalchemy import select, text
 
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -73,8 +73,8 @@ def may(engine_thu, url_thu, tmp_path_factory):
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
     m = May()
     m.tm, m.engine, m.ten = tm, engine_thu, http_that.kiem_csdl_thu(url_thu)
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist),
-                         kho_tep=str(tm / 'kho'))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist),
+                         file_store=str(tm / 'kho'))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     m.cum = cum
@@ -157,7 +157,7 @@ def _zip(kh, h, po, lan_id, phan):
 
 def _bang_tra_ve(z, tmp_path, ten='tra_ve.xlsx', sua=None, them=(), xoa=()):
     """Bảng trong ZIP của một phần → file người nhận trả về sau khi sửa."""
-    _, review = RS.loi()
+    _, review = RS.error()
     bang = next(n for n in z.namelist() if n.endswith('/ra_soat.xlsx'))
     tmp_path.mkdir(parents=True, exist_ok=True)      # _so_hai_ban chạy trong tmp_path/'py' và 'rs' chưa có sẵn
     f = tmp_path / ten
@@ -198,7 +198,7 @@ def _ghi(kh, h, po, token, chon=None, khoa='k-ghi'):
 
 def _dong_db(m, ma_dong):
     with sessionmaker_(m) as p:
-        return p.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_dong == ma_dong)).scalar()
+        return p.execute(select(M.ReviewRow).where(M.ReviewRow.ma_dong == ma_dong)).scalar()
 
 
 def _luu(kh, h, m, ma_dong, form, trang_thai='Chưa kiểm'):
@@ -474,7 +474,7 @@ def test_a6_so_thang_hai_chieu(may, tmp_path):
     def chay(kh):
         c = _gieo_chia(may)
         h, po = c['h']['nv'], c['po_a']
-        _, review = RS.loi()
+        _, review = RS.error()
         lan = _chia(kh, h, po, [{'ten': 'Phần 1', 'ma': ['HS1']}])
         z = _zip(kh, h, po, lan['id'], 'Phần 1')
         bang = next(n for n in z.namelist() if n.endswith('/ra_soat.xlsx'))
@@ -499,7 +499,7 @@ def test_a6_so_voi_bang_luc_chia(may, tmp_path):
     def chay(kh):
         c = _gieo_chia(may)
         h, po = c['h']['nv'], c['po_a']
-        _, review = RS.loi()
+        _, review = RS.error()
         lan = _chia(kh, h, po, [{'ten': 'Phần 1', 'ma': ['HS1']}])
         z = _zip(kh, h, po, lan['id'], 'Phần 1')
         bang = next(n for n in z.namelist() if n.endswith('/ra_soat.xlsx'))
@@ -524,7 +524,7 @@ def test_a6_so_chua_chon_ban_goc_422(may, tmp_path):
     def chay(kh):
         c = _gieo_chia(may)
         h, po = c['h']['nv'], c['po_a']
-        _, review = RS.loi()
+        _, review = RS.error()
         lan = _chia(kh, h, po, [{'ten': 'Phần 1', 'ma': ['HS1']}])
         z = _zip(kh, h, po, lan['id'], 'Phần 1')
         bang = next(n for n in z.namelist() if n.endswith('/ra_soat.xlsx'))
@@ -626,19 +626,19 @@ def test_a7_ghi_day_du(may, tmp_path):
         assert kq['canh_bao'] == []
         d1, d2, d3 = _dong_db(may, 'HS1#1'), _dong_db(may, 'HS1#2'), _dong_db(may, 'HS2#1')
         assert (d1.gia_tri['H'], d1.trang_thai, d1.gia_tri['I']) == ('NGUYỄN VĂN GIẢ A', 'Đã kiểm', '099999999999')
-        assert RS.giai_ma(d2.gia_tri['J']) == '1981' and RS.giai_ma(d3.gia_tri['AA']) == 125.5
+        assert RS.decode(d2.gia_tri['J']) == '1981' and RS.decode(d3.gia_tri['AA']) == 125.5
         tay = _dong_db(may, 'HS1#tay2')
         assert tay is not None and (tay.gia_tri['H'], tay.trang_thai, tay.ghi_chu, tay.may['_rel']) == (
-            'NGƯỜI THÊM', 'Đã kiểm', 'thêm ở máy riêng', RS.REL_THEM_TAY)
+            'NGƯỜI THÊM', 'Đã kiểm', 'thêm ở máy riêng', RS.REL_ADD_MANUAL)
         assert _dong_db(may, 'CHUACOGIAY_07519_1_1#1') is not None, 'dòng máy đọc cuối không bị xóa'
         with sessionmaker_(may) as p:
-            ls = p.execute(select(M.LichSu).where(M.LichSu.bang == 'ra_soat_dong',
-                                                 M.LichSu.nguon == 'gop')).scalars().all()
+            ls = p.execute(select(M.History).where(M.History.bang == 'ra_soat_dong',
+                                                 M.History.nguon == 'gop')).scalars().all()
             assert sorted((x.viec, x.ma) for x in ls) == [('sua', 'HS1#1'), ('sua', 'HS1#2'), ('sua', 'HS2#1'),
                                                          ('them', 'HS1#tay2')]
             assert len({x.luot for x in ls}) == 1
-            nk = p.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_bang',
-                                                 M.NhatKy.hanh_dong == 'gop')).scalar_one()
+            nk = p.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'ra_soat_bang',
+                                                 M.AuditLog.hanh_dong == 'gop')).scalar_one()
             assert nk.sau['ket_qua']['o'] == 4
         lan_sau = kh.get(f'{PO}/{po}/chia-gop', headers=h).json()['lan_chia'][0]
         assert all(n['gop'] for n in lan_sau['nguoi'])
@@ -693,7 +693,7 @@ def test_a7_ghi_giu_o_nguoi_khac_vua_sua_sau_luc_so(may, tmp_path):
     assert any('NGƯỜI KHÁC VỪA SỬA' in c for c in a['ghi'][1]['canh_bao'])
     assert any('Không xóa dòng HS1#2' in c for c in a['ghi'][1]['canh_bao'])
     d1 = _dong_db(may, 'HS1#1')
-    assert d1.gia_tri['H'] == 'NGƯỜI KHÁC VỪA SỬA' and RS.giai_ma(d1.gia_tri['AA']) == 90.0
+    assert d1.gia_tri['H'] == 'NGƯỜI KHÁC VỪA SỬA' and RS.decode(d1.gia_tri['AA']) == 90.0
     assert _dong_db(may, 'HS1#2').gia_tri['H'] == 'TRẦN THỊ GIẢ B'
 
 
@@ -729,7 +729,7 @@ def test_a7_ghi_dong_them_nhan_id_tay_ke_tiep(may, tmp_path):
     assert a['ghi'][1]['ket_qua']['them'] == 1
     tay = _dong_db(may, 'HS1#tay2')
     assert tay is not None and (tay.gia_tri['H'], tay.trang_thai, tay.ghi_chu, tay.may['_rel']) == (
-        'NGƯỜI THÊM', 'Đã kiểm', 'thêm ở máy riêng', RS.REL_THEM_TAY)
+        'NGƯỜI THÊM', 'Đã kiểm', 'thêm ở máy riêng', RS.REL_ADD_MANUAL)
 
 
 def test_a7_ghi_da_gop_ghi_gio_gop(may, tmp_path):
@@ -801,7 +801,7 @@ def test_a7_ghi_423_ep_chay_lai(may, tmp_path):
         token = r.json()['token']
         assert _so(kh, h, po, token).status_code == 200
         with sessionmaker_(may) as p:
-            p.add(M.Viec(dia_ban_id=c['db0'], loai='ocr', trang_thai='cho', khoa_trung='ocr:ocr_ep',
+            p.add(M.Job(dia_ban_id=c['db0'], loai='ocr', trang_thai='cho', khoa_trung='ocr:ocr_ep',
                          tham_so={'ghi_de': True}))
             p.commit()
         return _ghi(kh, h, po, token, {}, 'k-ghi-ep')

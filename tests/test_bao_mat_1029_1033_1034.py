@@ -14,12 +14,12 @@ def test_goi_tho_vuot_tran_bi_tu_choi(tmp_path, monkeypatch):
     goi = tmp_path / 'goi.zip'
     with zipfile.ZipFile(goi, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('a.txt', 'x' * 10000)
-    monkeypatch.setattr(tho, 'TRAN_GOI_GIAI_NEN', 100)
-    with pytest.raises(tho.GoiLa):
-        tho.giai_nen(goi, tmp_path / 'dich')
+    monkeypatch.setattr(tho, 'PACKAGE_EXTRACT_CAP', 100)
+    with pytest.raises(tho.StrangePackage):
+        tho.extract(goi, tmp_path / 'dich')
     # gói thường vẫn giải nén được
-    monkeypatch.setattr(tho, 'TRAN_GOI_GIAI_NEN', 2 * 1024 ** 3)
-    tho.giai_nen(goi, tmp_path / 'dich2')
+    monkeypatch.setattr(tho, 'PACKAGE_EXTRACT_CAP', 2 * 1024 ** 3)
+    tho.extract(goi, tmp_path / 'dich2')
     assert (tmp_path / 'dich2' / 'a.txt').read_text() == 'x' * 10000
 
 
@@ -34,22 +34,22 @@ def test_goi_tho_zip_bomb_so_muc_ty_le_va_header_noi_doi(tmp_path, monkeypatch):
     with zipfile.ZipFile(goi, 'w') as z:
         for ten in ('a.txt', 'b.txt', 'c.txt'):
             z.writestr(ten, 'x')
-    monkeypatch.setattr(tho, 'TRAN_GOI_MUC', 2)
-    with pytest.raises(tho.GoiLa, match='zip bomb'):
-        tho.giai_nen(goi, tmp_path / 'dich_muc')
+    monkeypatch.setattr(tho, 'PACKAGE_ITEM_CAP', 2)
+    with pytest.raises(tho.StrangePackage, match='zip bomb'):
+        tho.extract(goi, tmp_path / 'dich_muc')
     assert not (tmp_path / 'dich_muc' / 'a.txt').exists()
-    monkeypatch.setattr(tho, 'TRAN_GOI_MUC', 50000)
+    monkeypatch.setattr(tho, 'PACKAGE_ITEM_CAP', 50000)
     # tỷ lệ nén vượt trần khi tổng trên sàn; trần tỷ lệ rộng thì cùng gói qua
     goi2 = tmp_path / 'ty_le.zip'
     with zipfile.ZipFile(goi2, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('a.txt', 'x' * 10000)
-    monkeypatch.setattr(tho, 'TRAN_GOI_TY_LE_SAN', 100)
-    monkeypatch.setattr(tho, 'TRAN_GOI_TY_LE', 2)
-    with pytest.raises(tho.GoiLa, match='zip bomb'):
-        tho.giai_nen(goi2, tmp_path / 'dich_ty_le')
+    monkeypatch.setattr(tho, 'PACKAGE_RATIO_FLOOR', 100)
+    monkeypatch.setattr(tho, 'PACKAGE_RATIO_CAP', 2)
+    with pytest.raises(tho.StrangePackage, match='zip bomb'):
+        tho.extract(goi2, tmp_path / 'dich_ty_le')
     assert not (tmp_path / 'dich_ty_le' / 'a.txt').exists()
-    monkeypatch.setattr(tho, 'TRAN_GOI_TY_LE', 100000)
-    tho.giai_nen(goi2, tmp_path / 'dich_ty_le2')
+    monkeypatch.setattr(tho, 'PACKAGE_RATIO_CAP', 100000)
+    tho.extract(goi2, tmp_path / 'dich_ty_le2')
     assert (tmp_path / 'dich_ty_le2' / 'a.txt').read_text() == 'x' * 10000
     # header nói dối: mục lục khai 10 byte, byte thực 2 MB — xét mục lục lọt nhưng
     # zipfile chặn CRC/cỡ khi đọc, gói bị từ chối GoiLa (không thử lại), không ghi byte nào;
@@ -60,9 +60,9 @@ def test_goi_tho_zip_bomb_so_muc_ty_le_va_header_noi_doi(tmp_path, monkeypatch):
     byte = bytearray(goi3.read_bytes())
     struct.pack_into('<I', byte, byte.find(b'PK\x01\x02') + 24, 10)
     goi3.write_bytes(byte)
-    monkeypatch.setattr(tho, 'TRAN_GOI_GIAI_NEN', 1000)
-    with pytest.raises(tho.GoiLa, match='khai cỡ sai'):
-        tho.giai_nen(goi3, tmp_path / 'dich_noi_doi')
+    monkeypatch.setattr(tho, 'PACKAGE_EXTRACT_CAP', 1000)
+    with pytest.raises(tho.StrangePackage, match='khai cỡ sai'):
+        tho.extract(goi3, tmp_path / 'dich_noi_doi')
     tep = tmp_path / 'dich_noi_doi' / 'a.txt'
     assert not tep.exists() or tep.stat().st_size == 0
     # bản Rust máy thợ: cùng trần, lỗi gói là GoiLa (không thử lại) như bản Python;
@@ -85,15 +85,15 @@ def test_goi_tho_symlink_va_ten_trung_bi_tu_choi_truoc_khi_ghi(tmp_path):
         lien_ket = zipfile.ZipInfo('lien_ket.txt')
         lien_ket.external_attr = 0o120777 << 16
         z.writestr(lien_ket, 'a.txt')
-    with pytest.raises(tho.GoiLa, match='symlink'):
-        tho.giai_nen(goi, tmp_path / 'dich1')
+    with pytest.raises(tho.StrangePackage, match='symlink'):
+        tho.extract(goi, tmp_path / 'dich1')
     assert not (tmp_path / 'dich1' / 'a.txt').exists()
     goi2 = tmp_path / 'trung.zip'
     with zipfile.ZipFile(goi2, 'w') as z:
         z.writestr('A.txt', 'x')
         z.writestr('a.txt', 'y')
-    with pytest.raises(tho.GoiLa, match='tên trùng'):
-        tho.giai_nen(goi2, tmp_path / 'dich2')
+    with pytest.raises(tho.StrangePackage, match='tên trùng'):
+        tho.extract(goi2, tmp_path / 'dich2')
     assert not (tmp_path / 'dich2' / 'A.txt').exists()
     # bản Rust máy thợ xét cùng hai điều kiện trước khi ghi
     rs = (GOC / 'rust/crates/tho/src/viec.rs').read_text(encoding='utf-8')
@@ -192,7 +192,7 @@ def test_anh_inline_co_csp_sandbox_hai_ban():
     def du_lieu():
         return {'ok': True}
 
-    app.add_middleware(bao_mat.LopBaoMat)
+    app.add_middleware(bao_mat.SecurityLayer)
     kh = TestClient(app)
     r = kh.get('/anh')
     assert r.headers['content-security-policy'] == 'sandbox'
@@ -272,7 +272,7 @@ def test_than_tam_ghi_theo_khuc_dem_byte_thuc_va_don_dep():
     import hashlib
 
     from trung_tam import tai_len as TL
-    from trung_tam.loi import LoiApi
+    from trung_tam.loi import ApiError
 
     class YeuCauGia:
         def __init__(self, cac_khuc, ngat=False):
@@ -285,17 +285,17 @@ def test_than_tam_ghi_theo_khuc_dem_byte_thuc_va_don_dep():
                 raise ConnectionResetError('ngắt giữa chừng')
 
     async def chay():
-        qua_lon = LoiApi(413, 'tep_qua_lon', 'quá lớn')
+        qua_lon = ApiError(413, 'tep_qua_lon', 'quá lớn')
         # đúng trần: qua, nội dung + băm + cỡ đúng, đọc lại theo khúc khớp
-        async with TL.than_tam(YeuCauGia([b'ab', b'cde']), 5, qua_lon, suffix='.xlsx') as (tam, co, sha):
+        async with TL.temp_body(YeuCauGia([b'ab', b'cde']), 5, qua_lon, suffix='.xlsx') as (tam, co, sha):
             assert tam.suffix == '.xlsx' and co == 5
             assert sha == hashlib.sha256(b'abcde').hexdigest()
-            assert b''.join(TL.cac_khuc(tam)) == b'abcde'
+            assert b''.join(TL.chunks(tam)) == b'abcde'
             duong = tam
         assert not duong.exists()
         # vượt trần ở khúc cuối: ném 413 của tuyến, không để lại tệp tạm
-        with pytest.raises(LoiApi) as loi:
-            async with TL.than_tam(YeuCauGia([b'abc', b'def']), 5, qua_lon) as (tam, _co, _sha):
+        with pytest.raises(ApiError) as loi:
+            async with TL.temp_body(YeuCauGia([b'abc', b'def']), 5, qua_lon) as (tam, _co, _sha):
                 pass
         assert loi.value.status == 413 and loi.value.ma == 'tep_qua_lon'
         # ngắt giữa chừng: lỗi nổi lên, tệp tạm bị xóa (kiểm qua thư mục tạm không còn banin_than_ mới)
@@ -303,7 +303,7 @@ def test_than_tam_ghi_theo_khuc_dem_byte_thuc_va_don_dep():
         import tempfile
         truoc = set(glob.glob(str(Path(tempfile.gettempdir()) / 'banin_than_*')))
         with pytest.raises(ConnectionResetError):
-            async with TL.than_tam(YeuCauGia([b'abc'], ngat=True), 5, qua_lon):
+            async with TL.temp_body(YeuCauGia([b'abc'], ngat=True), 5, qua_lon):
                 pass
         assert set(glob.glob(str(Path(tempfile.gettempdir()) / 'banin_than_*'))) == truoc
 
@@ -316,19 +316,19 @@ def test_giai_nen_zip_muc_vuot_tran_thuc_bi_bo_khong_vao_ram(tmp_path, monkeypat
     import hashlib
 
     from trung_tam import ho_so_quet as HQ
-    from trung_tam.kho_tep import KhoTep
+    from trung_tam.kho_tep import FileStore
 
-    monkeypatch.setattr(HQ, 'CO_TEP_TRONG_ZIP', 10)
+    monkeypatch.setattr(HQ, 'FILE_SIZE_IN_ZIP', 10)
     goi = tmp_path / 'ho_so.zip'
     with zipfile.ZipFile(goi, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('HS1/HS1 - GCN.pdf', b'%PDF nho')
         z.writestr('HS2/HS2 - GCN.pdf', b'%PDF ' + b'x' * 100)
-    kho = KhoTep(tmp_path / 'kho')
-    kq = HQ.giai_nen_zip(goi, 'Thôn A', kho)
+    kho = FileStore(tmp_path / 'kho')
+    kq = HQ.extract_zip(goi, 'Thôn A', kho)
     assert kq['loi'] == ''
     assert [(d, co) for d, _sha, co in kq['tep']] == [('HS1/HS1 - GCN.pdf', 8)]
     assert kq['tep'][0][1] == hashlib.sha256(b'%PDF nho').hexdigest()
-    assert kho.mo(kq['tep'][0][1]).read_bytes() == b'%PDF nho'
+    assert kho.open_file(kq['tep'][0][1]).read_bytes() == b'%PDF nho'
     assert len(kq['bo']) == 1 and 'lớn hơn' in kq['bo'][0]['ly_do']
 
 
@@ -338,16 +338,16 @@ def test_giai_nen_zip_tong_byte_thuc_vuot_tran_bi_bo_ca_muc_con_lai(tmp_path, mo
     # giải nén tiếp, không vào kho; trần 1 GiB như ZIP_MAX_TOTAL_BYTES (#1029 hạ
     # 30/12/2026 từ 4 GiB: thân ZIP tối đa 300 MB, tỉ lệ thật hồ sơ ~1-2x).
     from trung_tam import ho_so_quet as HQ
-    from trung_tam.kho_tep import KhoTep
+    from trung_tam.kho_tep import FileStore
 
-    assert HQ.CO_TONG_TRONG_ZIP == 1024 ** 3
-    monkeypatch.setattr(HQ, 'CO_TONG_TRONG_ZIP', 15)
+    assert HQ.TOTAL_SIZE_IN_ZIP == 1024 ** 3
+    monkeypatch.setattr(HQ, 'TOTAL_SIZE_IN_ZIP', 15)
     goi = tmp_path / 'ho_so.zip'
     with zipfile.ZipFile(goi, 'w', zipfile.ZIP_DEFLATED) as z:
         for ma in ('HS1', 'HS2', 'HS3'):
             z.writestr(f'{ma}/{ma} - GCN.pdf', b'%PDF ' + ma.encode())   # mỗi mục 8 byte thực
-    kho = KhoTep(tmp_path / 'kho')
-    kq = HQ.giai_nen_zip(goi, 'Thôn A', kho)
+    kho = FileStore(tmp_path / 'kho')
+    kq = HQ.extract_zip(goi, 'Thôn A', kho)
     assert kq['loi'] == ''
     assert [(d, co) for d, _sha, co in kq['tep']] == [('HS1/HS1 - GCN.pdf', 8)]
     assert [b['ten'] for b in kq['bo']] == ['HS2/HS2 - GCN.pdf', 'HS3/HS3 - GCN.pdf']
@@ -383,7 +383,7 @@ def test_bam_khoa_lap_khong_sao_chep_than_hai_ban():
     import hashlib
     from types import SimpleNamespace
 
-    from trung_tam.dong_bo import doc_khoa_lap
+    from trung_tam.dong_bo import read_replay_lock
 
     than = b'{"tep": ["' + b'x' * 100_000 + b'"]}'
 
@@ -395,9 +395,9 @@ def test_bam_khoa_lap_khong_sao_chep_than_hai_ban():
         async def body(self):
             return than
 
-    lap = asyncio.run(doc_khoa_lap(YeuCauGia()))
-    assert lap.khoa == 'khoa-gia-1'
-    assert lap.bam == hashlib.sha256(b'POST /api/v1/tho/viec/7/ocr-xong\n' + than).hexdigest()
+    lap = asyncio.run(read_replay_lock(YeuCauGia()))
+    assert lap.key == 'khoa-gia-1'
+    assert lap.hash == hashlib.sha256(b'POST /api/v1/tho/viec/7/ocr-xong\n' + than).hexdigest()
     py = (GOC / 'trung_tam/dong_bo.py').read_text(encoding='utf-8')
     assert ".encode() + body" not in py and 'hasher.update(body)' in py
     rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text(encoding='utf-8')
@@ -426,19 +426,19 @@ def test_tran_giai_nen_to_va_goi_phat_hanh(tmp_path, monkeypatch):
     import json
 
     from trung_tam import ban_do, goi_ma
-    monkeypatch.setattr(ban_do, 'TRAN_TO_GIAI_NEN', 1000)
+    monkeypatch.setattr(ban_do, 'SHEET_EXTRACT_CAP', 1000)
     phinh = gzip.compress(json.dumps({'thua': ['x' * 5000]}).encode())
     with pytest.raises(ValueError, match='giải nén quá lớn'):
-        ban_do.mo_goi_to(phinh)
-    sha, tj = ban_do.mo_goi_to(gzip.compress(json.dumps({'thua': []}).encode()))
+        ban_do.unpack_sheet(phinh)
+    sha, tj = ban_do.unpack_sheet(gzip.compress(json.dumps({'thua': []}).encode()))
     assert tj == {'thua': []}
     goi = tmp_path / 'BaNin.zip'
     with zipfile.ZipFile(goi, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('BaNin/PHIEN_BAN.txt', 'Mã nguồn: abc\n')
         z.writestr('BaNin/python/python.exe', 'x' * 10000)
-    monkeypatch.setattr(goi_ma, 'TRAN_GOI_GIAI_NEN', 100)
-    with pytest.raises(goi_ma.LoiGoi, match='zip bomb'):
-        goi_ma.tach_goi(goi, tmp_path / 'ra')
+    monkeypatch.setattr(goi_ma, 'PACKAGE_EXTRACT_CAP', 100)
+    with pytest.raises(goi_ma.PackageError, match='zip bomb'):
+        goi_ma.split_package(goi, tmp_path / 'ra')
     assert not list((tmp_path / 'ra').glob('*.zip')) if (tmp_path / 'ra').exists() else True
     # trần hai bản khớp nhau trong mã Rust
     nhap = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/nhap.rs').read_text(encoding='utf-8')
@@ -460,8 +460,8 @@ def test_filename_quote_va_nosniff_csp_tep_inline_1033():
     UTF-8 quote) như tho.py; hai tuyến sau thêm nosniff tường minh; ảnh kế hoạch inline
     (tho.anh_ke_hoach) gắn nosniff + CSP sandbox ngay tại tuyến, không chỉ dựa middleware.
     Bản Rust vbdlis_tien_do/bao_cao_ngay đổi cùng kỳ vọng."""
-    from trung_tam.dau_tep import dau_ten_file
-    assert dau_ten_file('báo cáo "x".xlsx') == \
+    from trung_tam.dau_tep import file_name_prefix
+    assert file_name_prefix('báo cáo "x".xlsx') == \
         'attachment; filename="bao cao x.xlsx"; filename*=UTF-8\'\'b%C3%A1o%20c%C3%A1o%20%22x%22.xlsx'
     for tep in ('dia_ban.py', 'nhat_ky.py', 'tien_do_bao_cao_ngay.py'):
         ma = (GOC / 'trung_tam' / 'routers' / tep).read_text('utf-8')
@@ -488,12 +488,12 @@ def test_tran_than_theo_tuyen_ha_300_xuong_64_hai_ban():
     assert BM.BODY_LIMIT == 64 * 1024 * 1024
     assert BM.body_limit('POST', '/api/v1/don', True) == BM.BODY_LIMIT
     assert BM.body_limit('PUT', '/api/v1/nhap/dia-ban/9/ban-do/to', True) == BM.BODY_LIMIT
-    assert BM.body_limit('PUT', '/api/v1/nhap/tep/' + 'a' * 64, True) == BM.TRAN_THAN
-    assert BM.body_limit('PUT', '/api/v1/dia-ban/9/ho-so-quet/zip', True) == BM.TRAN_THAN
+    assert BM.body_limit('PUT', '/api/v1/nhap/tep/' + 'a' * 64, True) == BM.CAP_BODY
+    assert BM.body_limit('PUT', '/api/v1/dia-ban/9/ho-so-quet/zip', True) == BM.CAP_BODY
     # sai phương thức / thêm đoạn đường dẫn thì không được trần 300 MB
     assert BM.body_limit('POST', '/api/v1/nhap/tep/' + 'a' * 64, True) == BM.BODY_LIMIT
     assert BM.body_limit('PUT', '/api/v1/nhap/tep/a/b', True) == BM.BODY_LIMIT
-    assert BM.body_limit('PUT', '/api/v1/nhap/tep/' + 'a' * 64, False) == BM.TRAN_KHONG_DANG_NHAP
+    assert BM.body_limit('PUT', '/api/v1/nhap/tep/' + 'a' * 64, False) == BM.CAP_NO_SIGN_IN
     than_lon_rs = (GOC / 'rust/crates/may_chu/src/than_lon.rs').read_text(encoding='utf-8')
     assert 'const BODY_LIMIT: u64 = 64 * 1024 * 1024;' in than_lon_rs
     assert 'pub fn body_limit(method: &Method, path: &str, has_session: bool) -> u64' in than_lon_rs

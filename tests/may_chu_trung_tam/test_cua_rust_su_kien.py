@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan, _phien
@@ -39,7 +39,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     m = May()
     m.engine, m.ten = engine_thu, http_that.kiem_csdl_thu(url_thu)
     m.nha_may = sessionmaker(bind=engine_thu, expire_on_commit=False)
-    cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist))
+    cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist))
     bien = http_that.bien_may_chu(cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     m.cua = None
@@ -72,12 +72,12 @@ def du(may):
     with may.nha_may.begin() as p:
         nd = {}
         for ten, vai, khoa in (('admin', 'admin', False), ('nv', 'nhan_vien', False), ('nv2', 'nhan_vien', False), ('khoa', 'nhan_vien', True)):
-            nd[ten] = M.NguoiDung(email=f'{ten}@gmail.com', vai=vai, khoa=khoa)
+            nd[ten] = M.User(email=f'{ten}@gmail.com', vai=vai, khoa=khoa)
             p.add(nd[ten])
-        db = [M.DiaBan(ma=f'tinh/xa_{i}', ten_tinh='Tỉnh', ten_xa=f'Xã {i}') for i in range(2)]
+        db = [M.Locality(ma=f'tinh/xa_{i}', ten_tinh='Tỉnh', ten_xa=f'Xã {i}') for i in range(2)]
         p.add_all(db)
         p.flush()
-        p.add(M.QuyenDiaBan(nguoi_dung_id=nd['nv'].id, dia_ban_id=db[0].id, vai='xem'))
+        p.add(M.LocalityPermission(nguoi_dung_id=nd['nv'].id, dia_ban_id=db[0].id, vai='xem'))
         phien = {'admin': _phien(p, nd['admin']), 'nv': _phien(p, nd['nv']), 'nv_web': _phien(p, nd['nv'], 'web'), 'nv2': _phien(p, nd['nv2']),
                  'khoa': _phien(p, nd['khoa']), 'tho': _phien(p, nd['admin'], 'tho')}
         for i, dl in enumerate(DU_LIEU):
@@ -173,7 +173,7 @@ def _du_lieu(nd):
 def _phat(may, *cap):
     with may.nha_may.begin() as p:
         for doi_tuong_id, dia_ban in cap:
-            dong_bo.phat(p, 'them', 'thu', doi_tuong_id, dia_ban, {'n': doi_tuong_id, 'x': 1.5})
+            dong_bo.emit(p, 'them', 'thu', doi_tuong_id, dia_ban, {'n': doi_tuong_id, 'x': 1.5})
 
 
 def test_luong_mo_nhan_theo_thu_tu_quyen_doc_lai_va_het_phien(may, du):
@@ -189,7 +189,7 @@ def test_luong_mo_nhan_theo_thu_tu_quyen_doc_lai_va_het_phien(may, du):
         _doc_toi(s, b'"c1"')
     # quyền đọc lại ở mỗi lần đọc: thêm quyền địa bàn 1 → sự kiện sau của địa bàn 1 tới ngay
     with may.nha_may.begin() as p:
-        p.add(M.QuyenDiaBan(nguoi_dung_id=du['nd']['nv'], dia_ban_id=db1, vai='xem'))
+        p.add(M.LocalityPermission(nguoi_dung_id=du['nd']['nv'], dia_ban_id=db1, vai='xem'))
     _phat(may, ('b2', db1))
     for s in luong.values():
         _doc_toi(s, b'"b2"')
@@ -292,22 +292,22 @@ def test_may_tho_that_mot_vong_qua_cua(may, du, monkeypatch):
     def lam(mc, v, giu, kho_dem, **_):
         if v['tham_so'].get('hong'):
             raise RuntimeError('hỏng thử')
-        giu.bao(30, 'Nửa đường')
-        giu.gia_han_ngay()
-        giu.ghi('dòng 1\n')
-        giu.ghi('dòng 2')
-        giu.gia_han_ngay()
-        mc.xong(v, {'ok': True, 'giay': 1.5})
+        giu.report(30, 'Nửa đường')
+        giu.extend_lease_now()
+        giu.write('dòng 1\n')
+        giu.write('dòng 2')
+        giu.extend_lease_now()
+        mc.done(v, {'ok': True, 'giay': 1.5})
         return 'xong'
 
-    monkeypatch.setitem(tho.LAM, 'thu_tho', lam)
-    monkeypatch.setattr(tho, 'ten_may', lambda: {'ten_may': 'MAY-THU'})
+    monkeypatch.setitem(tho.HANDLERS, 'thu_tho', lam)
+    monkeypatch.setattr(tho, 'machine_name', lambda: {'ten_may': 'MAY-THU'})
     ai_tra_loi = []
     kh = httpx.Client(base_url=may.cua.goc, headers={**so_cua.CUNG_HOST, 'Authorization': f'Bearer {du["chuoi"]["tho"]}'}, timeout=60,
                       event_hooks={'response': [lambda r: ai_tra_loi.append((r.request.method, r.request.url.path, r.status_code,
                                                                                r.headers.get('x-banin-cua', 'python')))]}, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
     with kh:
-        assert tho.vong(tho.MayChu(kh), ['thu_tho'], None, mot_lan=True) == 0
+        assert tho.loop(tho.Server(kh), ['thu_tho'], None, one_time=True) == 0
     assert all(ai == 'rust' and ma < 400 for _, _, ma, ai in ai_tra_loi), ai_tra_loi
     duong = {(pt, d.rsplit('/', 1)[-1]) for pt, d, _, _ in ai_tra_loi}
     assert {('PUT', 'thong-tin'), ('POST', 'nhan'), ('POST', 'gia-han'), ('POST', 'nhat-ky'), ('POST', 'xong'), ('POST', 'loi')} <= duong

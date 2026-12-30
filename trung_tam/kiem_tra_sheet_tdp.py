@@ -23,7 +23,7 @@ from pathlib import Path
 
 import openpyxl
 
-from trung_tam.dong_bo_tdp import IN_LAI, TRANG_THAI_DON, chuan
+from trung_tam.dong_bo_tdp import REPRINT, FORM_STATUS, normalize
 from trung_tam.sheet_tdp import DEFAULT_TDP_FILES
 
 REQUIRED_SHEETS = ('Tổng hợp', 'Chi tiết', 'Đất ở', 'Đất NN', 'Danh mục')
@@ -41,7 +41,7 @@ LIST_LIMIT = 100          # mã liệt kê tối đa mỗi mục lỗi; phần c
 
 # Giải thích tiếng Việt dễ hiểu + gợi ý sửa cho từng loại lỗi/cảnh báo (chỉ thêm field vào báo cáo,
 # không đổi quy tắc kiểm tra). Dùng chung cho báo cáo JSON và output CLI.
-GIAI_THICH = {
+EXPLANATION = {
     'thieu_sheet': ('Thiếu sheet bắt buộc trong file.',
                     'Bổ sung đủ các sheet Tổng hợp / Chi tiết / Đất ở / Đất NN / Danh mục (Đất khác tùy chọn).'),
     'thieu_cot': ('Thiếu cột bắt buộc trong sheet.',
@@ -96,11 +96,11 @@ GIAI_THICH = {
 }
 
 
-def _lam_giau(item):
+def _enrich(item):
     """Thêm giải thích + gợi ý sửa vào một mục lỗi/cảnh báo, và số mã còn lại chưa liệt kê."""
-    giai_thich = GIAI_THICH.get(item['loai'])
-    if giai_thich:
-        item['giai_thich'], item['goi_y'] = giai_thich
+    explanation = EXPLANATION.get(item['loai'])
+    if explanation:
+        item['giai_thich'], item['goi_y'] = explanation
     if 'ma' in item and 'so' in item:
         item['con_lai'] = max(0, item['so'] - len(item['ma']))
     return item
@@ -146,7 +146,7 @@ def _column_index(ws):
     """{khóa nội bộ: chỉ số cột 0-based} dò theo tiêu đề dòng 2 của sheet."""
     seen, columns = Counter(), {}
     for i, cell in enumerate(ws[2]):
-        name = chuan(cell.value)
+        name = normalize(cell.value)
         if name in PAIRED_HEADERS:
             pair = PAIRED_HEADERS[name]
             if seen[name] < len(pair):
@@ -171,7 +171,7 @@ def _read_sheet(ws):
         sheet_value, parcel_value = row[columns['to_2']].value, row[columns['thua_2']].value
         code = _parcel_code(sheet_value, parcel_value)
         if not code:
-            if chuan(sheet_value) or chuan(parcel_value):
+            if normalize(sheet_value) or normalize(parcel_value):
                 bad_rows.append(row[columns['to_2']].row)
             continue
         if code in rows:
@@ -237,11 +237,11 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     stats['thua_chi_tiet'] = len(detail)
     stats['theo_to'] = dict(sorted(Counter(code.split('_')[0] for code in source).items(), key=lambda x: int(x[0])))
     stats['theo_sheet_nguon'] = dict(Counter(sheet_name for sheet_name, _ in source.values()))
-    stats['tdp_cu'] = dict(Counter(chuan(row_cells['tdp_cu'].value) for row_cells in detail.values() if 'tdp_cu' in row_cells))
-    stats['ma_loai_dat'] = dict(Counter(chuan(row_cells['ma_loai_dat'].value) for _, row_cells in source.values()
+    stats['tdp_cu'] = dict(Counter(normalize(row_cells['tdp_cu'].value) for row_cells in detail.values() if 'tdp_cu' in row_cells))
+    stats['ma_loai_dat'] = dict(Counter(normalize(row_cells['ma_loai_dat'].value) for _, row_cells in source.values()
                                            if 'ma_loai_dat' in row_cells))
-    stats['chu_trong_nguon'] = sum(1 for _, row_cells in source.values() if 'chu' in row_cells and not chuan(row_cells['chu'].value))
-    stats['ma_gcn_trong_nguon'] = sum(1 for _, row_cells in source.values() if 'ma_gcn' in row_cells and not chuan(row_cells['ma_gcn'].value))
+    stats['chu_trong_nguon'] = sum(1 for _, row_cells in source.values() if 'chu' in row_cells and not normalize(row_cells['chu'].value))
+    stats['ma_gcn_trong_nguon'] = sum(1 for _, row_cells in source.values() if 'ma_gcn' in row_cells and not normalize(row_cells['ma_gcn'].value))
 
     missing_in_detail, extra_in_detail = set(source) - set(detail), set(detail) - set(source)
     if missing_in_detail:
@@ -258,7 +258,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     for code in set(detail) & set(source):
         _, source_row = source[code]
         for key in DETAIL_COMPARE_KEYS:
-            if key in detail[code] and key in source_row and chuan(detail[code][key].value) != chuan(source_row[key].value):
+            if key in detail[code] and key in source_row and normalize(detail[code][key].value) != normalize(source_row[key].value):
                 mismatched.setdefault(key, []).append(code)
     for code, row_cells in detail.items():
         for key in DETAIL_LOOKUP_KEYS:
@@ -286,17 +286,17 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
 
     # Cặp tờ-thửa 3 cấp: cả hai trống = chưa có số 3 cấp (bỏ qua); hỏng một nửa/không nguyên dương là lỗi chặn
     # như mã 2 cấp — thửa sẽ không khớp được tờ xã cũ khi vẽ bản đồ/tách thôn.
-    broken_3cap = {}
+    broken_3level = {}
     for sheet_name, rows_by_code in [(name, {code: row for code, (src, row) in source.items() if src == name})
                                      for name in SOURCE_SHEETS] + [('Chi tiết', detail)]:
         for code, row_cells in rows_by_code.items():
             if 'to_3' not in row_cells or 'thua_3' not in row_cells:
                 continue
             sheet_3, parcel_3 = row_cells['to_3'].value, row_cells['thua_3'].value
-            if (chuan(sheet_3) or chuan(parcel_3)) and not _parcel_code(sheet_3, parcel_3):
-                broken_3cap.setdefault(sheet_name, []).append(code)
+            if (normalize(sheet_3) or normalize(parcel_3)) and not _parcel_code(sheet_3, parcel_3):
+                broken_3level.setdefault(sheet_name, []).append(code)
     for sheet_name in (*SOURCE_SHEETS, 'Chi tiết'):
-        codes = broken_3cap.get(sheet_name)
+        codes = broken_3level.get(sheet_name)
         if codes:
             errors.append({'loai': 'ma_3_cap_hong', 'sheet': sheet_name, 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(lookup_off_source.items()):
@@ -307,15 +307,15 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     off_catalog, bad_area, missing_land_type = {}, [], []
     total_area = 0.0
     for code, (_, row_cells) in source.items():
-        for key, catalog in (('trang_thai', TRANG_THAI_DON), ('in_lai', IN_LAI)):
-            if key in row_cells and chuan(row_cells[key].value) not in catalog:
+        for key, catalog in (('trang_thai', FORM_STATUS), ('in_lai', REPRINT)):
+            if key in row_cells and normalize(row_cells[key].value) not in catalog:
                 off_catalog.setdefault(key, []).append(code)
         area = _number(row_cells['dien_tich'].value) if 'dien_tich' in row_cells else None
         if area is None or area <= 0:
             bad_area.append(code)
         else:
             total_area += area
-        if 'ma_loai_dat' in row_cells and not chuan(row_cells['ma_loai_dat'].value):
+        if 'ma_loai_dat' in row_cells and not normalize(row_cells['ma_loai_dat'].value):
             missing_land_type.append(code)
     stats['tong_dien_tich_nguon'] = round(total_area, 1)
     for key, codes in sorted(off_catalog.items()):
@@ -326,9 +326,9 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
         errors.append({'loai': 'thieu_ma_loai_dat', 'so': len(missing_land_type), 'ma': _listed(missing_land_type)})
 
     if 'Danh mục' in wb.sheetnames:
-        catalog = [chuan(c.value) for c in wb['Danh mục']['A'] if chuan(c.value)]
+        catalog = [normalize(c.value) for c in wb['Danh mục']['A'] if normalize(c.value)]
         stats['danh_muc'] = catalog
-        missing_catalog = [value for value in (*TRANG_THAI_DON[1:], *IN_LAI[1:]) if value not in catalog]
+        missing_catalog = [value for value in (*FORM_STATUS[1:], *REPRINT[1:]) if value not in catalog]
         if missing_catalog:
             errors.append({'loai': 'danh_muc_thieu', 'gia_tri': missing_catalog})
 
@@ -348,10 +348,10 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     # Tổng hợp: dòng "Cộng" cột Tổng thửa (dò theo tiêu đề dòng 3) phải khớp số thửa nguồn.
     if 'Tổng hợp' in wb.sheetnames:
         ws = wb['Tổng hợp']
-        total_column = next((i for i, cell in enumerate(ws[3]) if chuan(cell.value) == 'Tổng thửa'), None)
+        total_column = next((i for i, cell in enumerate(ws[3]) if normalize(cell.value) == 'Tổng thửa'), None)
         if total_column is not None:
             for row in ws.iter_rows(min_row=4, values_only=True):
-                if chuan(row[0]) == 'Cộng' and _number(row[total_column]) is not None and int(_number(row[total_column])) != len(source):
+                if normalize(row[0]) == 'Cộng' and _number(row[total_column]) is not None and int(_number(row[total_column])) != len(source):
                     warnings.append({'loai': 'tong_hop_lech', 'tong_hop': int(_number(row[total_column])),
                                      'thua_nguon': len(source)})
 
@@ -376,10 +376,10 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
             warnings.append({'loai': 'chua_anh_xa_drive', 'tdp': tdp,
                              'ghi_chu': 'chưa có file Drive chính thức trong DEFAULT_TDP_FILES — '
                                         'không đoán sang file TDP khác; có file rồi mới thêm ánh xạ (PR riêng)'})
-    errors = [_lam_giau(item) for item in errors]
-    warnings = [_lam_giau(item) for item in warnings]
-    tom_tat = {'thua_nguon': len(source), 'thua_chi_tiet': len(detail),
+    errors = [_enrich(item) for item in errors]
+    warnings = [_enrich(item) for item in warnings]
+    summary = {'thua_nguon': len(source), 'thua_chi_tiet': len(detail),
                'so_loi_chan': len(errors), 'so_canh_bao': len(warnings),
                'nhom_loi_chan': dict(sorted(Counter(item['loai'] for item in errors).items())),
                'ket_luan': 'dat' if not errors else 'chua_dat'}
-    return {'ok': not errors, 'loi': errors, 'canh_bao': warnings, 'tom_tat': tom_tat, 'thong_ke': stats}
+    return {'ok': not errors, 'loi': errors, 'canh_bao': warnings, 'tom_tat': summary, 'thong_ke': stats}

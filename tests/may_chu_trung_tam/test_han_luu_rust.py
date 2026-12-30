@@ -20,7 +20,7 @@ from sqlalchemy import func, select, text, update
 
 from trung_tam import mo_hinh as M
 from trung_tam import tiep_nhan as TN
-from trung_tam.kho_tep import KhoTep
+from trung_tam.kho_tep import FileStore
 
 from . import http_that
 from .test_cua_rust import _nhi_phan
@@ -59,43 +59,43 @@ def _gieo(m):
     """Dọn sạch rồi gieo lại đúng cảnh test_han_luu.du_lieu (commit thật cho tiến trình con)."""
     http_that.don_bang(m.engine, m.ten)
     shutil.rmtree(m.kho, ignore_errors=True)
-    kho = KhoTep(m.kho)
+    kho = FileStore(m.kho)
     out = {'sha': {}}
     with sessionmaker_(m) as phien:
-        db = M.DiaBan(ma='tinh_t/xa_h', ten_tinh='Tỉnh T', ten_xa='Xã H')
+        db = M.Locality(ma='tinh_t/xa_h', ten_tinh='Tỉnh T', ten_xa='Xã H')
         phien.add(db)
         phien.flush()
-        hom_nay = TN.hom_nay()
+        hom_nay = TN.today()
         for ten, trang_thai, tuoi, so_trang, tuoi_chuyen, len_drive in (
                 ('a', 'da_chuyen', 40, 2, 35, True), ('b', 'huy', 31, 1, 31, True), ('c', 'da_chuyen', 10, 1, 10, True),
                 ('d', 'cho_chuyen', 60, 1, 60, True), ('e', 'da_chuyen', 40, 1, 35, False), ('f', 'da_chuyen', 40, 1, 1, True)):
             luc = BAY_GIO - timedelta(days=tuoi_chuyen)
-            h = M.TnHoSo(dia_ban_id=db.id, ngay=hom_nay - timedelta(days=tuoi), thon='Thôn Một', ma=f'AB 1000000{ten}',
+            h = M.IntakeDossier(dia_ban_id=db.id, ngay=hom_nay - timedelta(days=tuoi), thon='Thôn Một', ma=f'AB 1000000{ten}',
                          trang_thai=trang_thai, chuyen={'luc': luc.isoformat()} if trang_thai == 'da_chuyen' else None)
             phien.add(h)
             phien.flush()
             for i in range(so_trang):
                 nguon = m.tm / 'nguon.bin'
                 nguon.write_bytes(f'anh {ten} {i}'.encode())
-                sha, co, _ = kho.nhap(nguon)
-                t = M.Tep(sha256=sha, co=co)
+                sha, co, _ = kho.import_file(nguon)
+                t = M.FileRecord(sha256=sha, co=co)
                 phien.add(t)
                 phien.flush()
                 out['sha'].setdefault(ten, []).append(sha)
                 if len_drive:
-                    kho.ghi_dau(sha, f'id-{ten}-{i}')
-                phien.add(M.TnTrang(ho_so_id=h.id, loai='GCN', stt=i + 1, tep_id=t.id, rong=10, cao=10))
+                    kho.write_stamp(sha, f'id-{ten}-{i}')
+                phien.add(M.IntakePage(ho_so_id=h.id, loai='GCN', stt=i + 1, tep_id=t.id, rong=10, cao=10))
             phien.flush()
-            phien.execute(update(M.TnHoSo).where(M.TnHoSo.id == h.id).values(sua_luc=luc))
+            phien.execute(update(M.IntakeDossier).where(M.IntakeDossier.id == h.id).values(sua_luc=luc))
         cu = BAY_GIO - timedelta(days=100)
-        phien.add_all([M.TnLichSu(luc=cu, luot='l1', ho_so_id=987654321, bang='tn_ho_so', viec='sua', ban_ghi_id=1, truoc={}, sau={}),
-                       M.TnLichSu(luc=cu, luot='l2', ho_so_id=987654321, bang='tn_trang', viec='xoa', ban_ghi_id=1, truoc={}),
-                       M.TnLichSu(luc=BAY_GIO - timedelta(days=80), luot='l3', ho_so_id=987654321, bang='tn_trang', viec='xoa',
+        phien.add_all([M.IntakeHistory(luc=cu, luot='l1', ho_so_id=987654321, bang='tn_ho_so', viec='sua', ban_ghi_id=1, truoc={}, sau={}),
+                       M.IntakeHistory(luc=cu, luot='l2', ho_so_id=987654321, bang='tn_trang', viec='xoa', ban_ghi_id=1, truoc={}),
+                       M.IntakeHistory(luc=BAY_GIO - timedelta(days=80), luot='l3', ho_so_id=987654321, bang='tn_trang', viec='xoa',
                                   ban_ghi_id=2, truoc={})])
-        phien.add_all([M.NhatKy(luc=BAY_GIO - timedelta(days=760), hanh_dong='xem_giay_to', doi_tuong='don_dkdd',
+        phien.add_all([M.AuditLog(luc=BAY_GIO - timedelta(days=760), hanh_dong='xem_giay_to', doi_tuong='don_dkdd',
                                 doi_tuong_id='1', sau={'giay': 'PDF đơn'}),
-                       M.NhatKy(luc=BAY_GIO - timedelta(days=740), hanh_dong='sua', doi_tuong='ra_soat_dong', doi_tuong_id='2'),
-                       M.NhatKy(luc=BAY_GIO - timedelta(days=700), hanh_dong='sua', doi_tuong='ra_soat_dong', doi_tuong_id='3')])
+                       M.AuditLog(luc=BAY_GIO - timedelta(days=740), hanh_dong='sua', doi_tuong='ra_soat_dong', doi_tuong_id='2'),
+                       M.AuditLog(luc=BAY_GIO - timedelta(days=700), hanh_dong='sua', doi_tuong='ra_soat_dong', doi_tuong_id='3')])
         phien.commit()
     return out
 
@@ -119,21 +119,21 @@ def _chay(m, ban, che_do, thu=False):
 
 
 def _trang_thai(m, gieo):
-    kho = KhoTep(m.kho)
+    kho = FileStore(m.kho)
     with sessionmaker_(m) as phien:
-        trang = {h.ma[-1]: phien.execute(select(func.count()).select_from(M.TnTrang)
-                                         .where(M.TnTrang.ho_so_id == h.id)).scalar()
-                 for h in phien.execute(select(M.TnHoSo)).scalars()}
-        don_anh = {h.ma[-1]: bool((h.chuyen or {}).get('don_anh')) for h in phien.execute(select(M.TnHoSo)).scalars()}
+        trang = {h.ma[-1]: phien.execute(select(func.count()).select_from(M.IntakePage)
+                                         .where(M.IntakePage.ho_so_id == h.id)).scalar()
+                 for h in phien.execute(select(M.IntakeDossier)).scalars()}
+        don_anh = {h.ma[-1]: bool((h.chuyen or {}).get('don_anh')) for h in phien.execute(select(M.IntakeDossier)).scalars()}
         nk = [(x.hanh_dong, x.doi_tuong, x.doi_tuong_id, x.sau)
-              for x in phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong.in_(('han_luu', 'don_anh')))
-                                     .order_by(M.NhatKy.hanh_dong)).scalars()]
+              for x in phien.execute(select(M.AuditLog).where(M.AuditLog.hanh_dong.in_(('han_luu', 'don_anh')))
+                                     .order_by(M.AuditLog.hanh_dong)).scalars()]
         return {'trang': trang, 'don_anh': don_anh,
-                'tep_con': [kho.duong(s).is_file() for h in 'abcdef' for s in gieo['sha'][h]],
+                'tep_con': [kho.path_of(s).is_file() for h in 'abcdef' for s in gieo['sha'][h]],
                 # chỉ lượt gieo tay l1/l2/l3: trigger tự ghi tn_lich_su khi gieo/xóa, luot sinh theo giao dịch — số dòng/câu lệnh hai bản khác nhau (Kiểm tổng #753)
-                'tn_lich_su': sorted(x.luot for x in phien.execute(select(M.TnLichSu)).scalars() if x.luot in ('l1', 'l2', 'l3')),
+                'tn_lich_su': sorted(x.luot for x in phien.execute(select(M.IntakeHistory)).scalars() if x.luot in ('l1', 'l2', 'l3')),
                 'nhat_ky_cu': sorted(x.doi_tuong_id for x in phien.execute(
-                    select(M.NhatKy).where(M.NhatKy.luc < BAY_GIO - timedelta(days=600))).scalars()),
+                    select(M.AuditLog).where(M.AuditLog.luc < BAY_GIO - timedelta(days=600))).scalars()),
                 'nhat_ky_don': nk,
                 'su_kien': phien.execute(text("SELECT count(*) FROM su_kien WHERE doi_tuong = 'tn_ho_so'")).scalar()}
 

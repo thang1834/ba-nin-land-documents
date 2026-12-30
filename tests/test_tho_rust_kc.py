@@ -360,11 +360,11 @@ def _hang_rust(ten, tep):
 def test_hang_so_rust_bang_python():
     """Thời gian thuê / gia hạn, nhịp và trần lô nhật ký, mã thoát đổi mã của bản Rust = trung_tam/tho.py."""
     from trung_tam import tho
-    assert _hang_rust('GIAY_THUE', 'may_chu.rs') == tho.GIAY_THUE
-    assert _hang_rust('NGHI_GIA_HAN', 'giu_viec.rs') == tho.NGHI_GIA_HAN
-    assert _hang_rust('NHIP_NHAT_KY', 'giu_viec.rs') == tho.NHIP_NHAT_KY
-    assert _hang_rust('TRAN_LO_NHAT_KY', 'giu_viec.rs') == tho.TRAN_LO_NHAT_KY
-    assert _hang_rust('TRAN_KY_TU_DONG', 'giu_viec.rs') == tho.TRAN_KY_TU_DONG
-    assert _hang_rust('GIU_NHAT_KY', 'viec.rs') == tho.GIU_NHAT_KY
-    assert _hang_rust('TRAN_WORKERS', 'viec.rs') == tho.TRAN_WORKERS
-    assert _hang_rust('MA_THOAT_DOI_MA', 'vong.rs') == tho.MA_THOAT_DOI_MA
+    assert _hang_rust('GIAY_THUE', 'may_chu.rs') == tho.LEASE_SECONDS
+    assert _hang_rust('NGHI_GIA_HAN', 'giu_viec.rs') == tho.PAUSE_EXTEND_LEASE
+    assert _hang_rust('NHIP_NHAT_KY', 'giu_viec.rs') == tho.INTERVAL_LOG
+    assert _hang_rust('TRAN_LO_NHAT_KY', 'giu_viec.rs') == tho.CAP_BATCH_LOG
+    assert _hang_rust('TRAN_KY_TU_DONG', 'giu_viec.rs') == tho.CAP_SIGN_AUTOMATIC
+    assert _hang_rust('GIU_NHAT_KY', 'viec.rs') == tho.KEEP_LOG
+    assert _hang_rust('TRAN_WORKERS', 'viec.rs') == tho.CAP_WORKERS
+    assert _hang_rust('MA_THOAT_DOI_MA', 'vong.rs') == tho.CODE_EXIT_CHANGE_CODE

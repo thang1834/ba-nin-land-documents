@@ -16,16 +16,16 @@ import chay_python_google  # noqa: E402,F401  — vá requests
 from trung_tam import csdl, kho_drive  # noqa: E402
 from trung_tam import phan_loai_sheet as PLS  # noqa: E402
 from trung_tam import so_theo_doi_sheet as STS  # noqa: E402
-from trung_tam.cau_hinh import CauHinh  # noqa: E402
+from trung_tam.cau_hinh import Config  # noqa: E402
 
 if __name__ == '__main__':
-    ch = CauHinh.tu_moi_truong()
-    engine = csdl.tao_engine(ch.db_url)
-    app = SimpleNamespace(state=SimpleNamespace(engine=engine, nha_may_phien=csdl.tao_nha_may(engine), kho_tep=kho_drive.tao_kho(ch),
-                                                drive_kho=kho_drive.tao_drive(ch.kho_drive_token)))
+    ch = Config.from_env()
+    engine = csdl.create_db_engine(ch.db_url)
+    app = SimpleNamespace(state=SimpleNamespace(engine=engine, nha_may_phien=csdl.create_factory(engine), kho_tep=kho_drive.create_store(ch),
+                                                drive_kho=kho_drive.create_drive(ch.drive_token)))
     if sys.argv[1] == 'so-theo-doi':
-        kq = [[k, v] for k, v in STS.chay_mot_luot(app).items()]
+        kq = [[k, v] for k, v in STS.run_one_pass(app).items()]
     else:
-        kq = [[k[0], k[1], v] for k, v in PLS.chay_mot_luot(app).items()]
+        kq = [[k[0], k[1], v] for k, v in PLS.run_one_pass(app).items()]
     engine.dispose()
     print(json.dumps(kq, ensure_ascii=False))

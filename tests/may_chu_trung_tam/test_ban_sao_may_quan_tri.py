@@ -374,27 +374,27 @@ def test_xac_nhan_va_liet_ke_may_chu(vh, tmp_path):
     assert vh.ban_sao_xac_nhan([a], kho) == 0
     assert {x[0]: x[2] for x in vh.liet_ke_ban_sao(kho)['tep']} == {a: True, b: False}
     assert vh.doc_sha_vao(io.StringIO(f'{a}\n\n x \n{b}\r\n')) == [a, b]
-    from trung_tam.kho_tep import THU_MUC_BAN_SAO
-    assert vh.THU_MUC_BAN_SAO == THU_MUC_BAN_SAO
+    from trung_tam.kho_tep import BACKUP_FOLDER
+    assert vh.THU_MUC_BAN_SAO == BACKUP_FOLDER
 
 
 def test_dong_bo_khong_don_tep_may_quan_tri_chua_keo(tmp_path):
     from trung_tam import kho_drive as KD
-    from trung_tam.kho_tep import KhoTep
-    kho = KhoTep(tmp_path / 'kho')
-    a, b = _ghi_kho(kho.goc, b'a', 'id_a'), _ghi_kho(kho.goc, b'b', 'id_b')
+    from trung_tam.kho_tep import FileStore
+    kho = FileStore(tmp_path / 'kho')
+    a, b = _ghi_kho(kho.root, b'a', 'id_a'), _ghi_kho(kho.root, b'b', 'id_b')
     cu = time.time() - 48 * 3600
     for s in (a, b):
-        os.utime(kho.duong(s), (cu, cu))
-    so, _, con = KD.don_da_xong(kho, KD.tep_tren_dia(kho), set())
+        os.utime(kho.path_of(s), (cu, cu))
+    so, _, con = KD.clean_done(kho, KD.file_on_disk(kho), set())
     assert so == 2 and not con                                                  # chưa có .ban_sao: như cũ
-    a, b = _ghi_kho(kho.goc, b'a'), _ghi_kho(kho.goc, b'b')
+    a, b = _ghi_kho(kho.root, b'a'), _ghi_kho(kho.root, b'b')
     for s in (a, b):
-        os.utime(kho.duong(s), (cu, cu))
-    d = kho.goc / '.ban_sao' / a[:2] / a[2:4] / a
+        os.utime(kho.path_of(s), (cu, cu))
+    d = kho.root / '.ban_sao' / a[:2] / a[2:4] / a
     d.parent.mkdir(parents=True)
     d.write_bytes(b'')
-    so, _, con = KD.don_da_xong(kho, KD.tep_tren_dia(kho), set())
+    so, _, con = KD.clean_done(kho, KD.file_on_disk(kho), set())
     assert so == 1 and set(con) == {b}                                          # b máy quản trị chưa nhận: giữ
 
 
@@ -444,32 +444,32 @@ def test_khoi_phuc_tu_thu_muc_ban_sao(vh, tmp_path, monkeypatch, capsys):
 
 
 def test_khong_tai_duoc_tep_tra_503_cau_ro_rang():
-    """Tuyến bắt KhongCoTep rồi ném LoiApi 404 `chua_co_tep` (mọi tuyến tệp đang làm vậy): lỗi gốc là KhongTaiDuocTep (Drive không trả lời)
+    """Tuyến bắt NoFile rồi ném ApiError 404 `chua_co_tep` (mọi tuyến tệp đang làm vậy): lỗi gốc là CannotDownloadFile (Drive không trả lời)
     → bộ bắt lỗi chung đổi thành 503 `kho_chua_tai_duoc` + Retry-After, câu tiếng Việt; tệp không có thật vẫn 404."""
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from trung_tam.kho_tep import CAU_CHUA_TAI_DUOC, KhongCoTep, KhongTaiDuocTep
-    from trung_tam.loi import LoiApi, gan_bo_bat_loi
+    from trung_tam.kho_tep import MESSAGE_NOT_DOWNLOADABLE, NoFile, CannotDownloadFile
+    from trung_tam.loi import ApiError, attach_error_handler
     from ui.core.thong_bao import message_from_error
 
     app = FastAPI()
-    gan_bo_bat_loi(app)
+    attach_error_handler(app)
 
     @app.get('/tep/{kieu}')
     def tep(kieu: str):
         try:
-            raise (KhongTaiDuocTep if kieu == 'drive' else KhongCoTep)('a' * 64)
-        except KhongCoTep:
-            raise LoiApi(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
+            raise (CannotDownloadFile if kieu == 'drive' else NoFile)('a' * 64)
+        except NoFile:
+            raise ApiError(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
 
     kh = TestClient(app)
     r = kh.get('/tep/drive')
     assert r.status_code == 503 and r.headers['retry-after'] == '3'
-    assert r.json() == {'loi': CAU_CHUA_TAI_DUOC, 'ma': 'kho_chua_tai_duoc', 'thu_lai_sau': 3}
+    assert r.json() == {'loi': MESSAGE_NOT_DOWNLOADABLE, 'ma': 'kho_chua_tai_duoc', 'thu_lai_sau': 3}
     r = kh.get('/tep/khong')
     assert r.status_code == 404 and r.json()['ma'] == 'chua_co_tep'
-    assert message_from_error(KhongTaiDuocTep('a' * 64)) == CAU_CHUA_TAI_DUOC == 'Tệp đang ở kho, chưa tải được — thử lại sau.'
+    assert message_from_error(CannotDownloadFile('a' * 64)) == MESSAGE_NOT_DOWNLOADABLE == 'Tệp đang ở kho, chưa tải được — thử lại sau.'
 
 
 def test_khoi_phuc_tu_thu_muc_ban_sao_ban_ma_hoa(vh, tmp_path, monkeypatch, capsys):

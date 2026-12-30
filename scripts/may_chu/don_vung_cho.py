@@ -18,7 +18,7 @@ XONG = (TEMP_STORE.DA_CHUYEN, TEMP_STORE.HUY)
 
 
 def thu_muc_rac(kho, ho_so_id):
-    return kho.goc / THU_MUC_THUNG_RAC / kho.ngay_cua(ho_so_id) / str(ho_so_id)
+    return kho.root / THU_MUC_THUNG_RAC / kho.ngay_cua(ho_so_id) / str(ho_so_id)
 
 
 def _has_images(record_dir):

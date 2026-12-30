@@ -108,7 +108,7 @@ def test_xoay_chi_ghi_so_do_va_ap_luc_ghep_pdf(kho, dia_ban_tam):
     import pypdfium2 as pdfium
     p = pdfium.PdfDocument(str(pdf))[0]
     assert p.get_width() < p.get_height()
-    assert not (kho.goc / kho_tam.THU_MUC_CHUYEN / hs['id']).exists()                    # bản xoay tạm đã dọn
+    assert not (kho.root / kho_tam.THU_MUC_CHUYEN / hs['id']).exists()                    # bản xoay tạm đã dọn
 
 
 def test_doi_loai_doi_cho_va_doi_nhom(kho):

@@ -36,13 +36,13 @@ HAM = ('find_browser', 'pdf_from_html', 'split_pdf', 'quet_the', 'doc_cccd', 'do
 
 def kiem_google(token, _ids):
     """Thay xac_thuc.kiem_google."""
-    from trung_tam.loi import LoiApi
+    from trung_tam.loi import ApiError
     loai, _, email = token.partition(':')
     if loai in ('gia', 'gia-ten'):
         return {'email': email, 'email_verified': True, **({'name': 'Tên Google'} if loai == 'gia-ten' else {})}
     if loai == 'chua-xac-minh':
-        raise LoiApi(401, 'token_sai', 'Tài khoản Google chưa xác minh email — không dùng được.')
-    raise LoiApi(401, 'token_sai', 'Đăng nhập Google không hợp lệ hoặc đã hết hạn — đăng nhập lại.')
+        raise ApiError(401, 'token_sai', 'Tài khoản Google chưa xác minh email — không dùng được.')
+    raise ApiError(401, 'token_sai', 'Đăng nhập Google không hợp lệ hoặc đã hết hạn — đăng nhập lại.')
 
 
 def b64(b):
@@ -109,11 +109,11 @@ def lam_doc_bia(app):
     app.state.tu_lam_doc_bia = False (test tự điều khiển máy làm việc) thì thôi."""
     if not hasattr(app, 'state'):                       # app bọc trong lớp đo của test (vd DemThan): lấy app bên trong
         app = getattr(app, 'app', None)
-    if app is None or not (getattr(app.state, 'doc_ma_bia', False) and getattr(app.state, 'tu_lam_doc_bia', True)):
+    if app is None or not (getattr(app.state, 'read_cover_code', False) and getattr(app.state, 'auto_cover_read', True)):
         return
     from trung_tam import lam_viec
     from trung_tam import tiep_nhan as TN
-    while lam_viec.lam_mot_viec(app.state.nha_may_phien, app.state.kho_tep, cac_loai=(TN.LOAI_VIEC_BIA,)) is not None:
+    while lam_viec.run_one_job(app.state.session_factory, app.state.file_store, all_kind=(TN.JOB_KIND_COVER,)) is not None:
         pass
 
 
@@ -129,7 +129,7 @@ def cai(gl, dat):
         that = getattr(mod, ten)
 
         def ham(*a, **k):
-            kq = gl.lay(ten)
+            kq = gl.get(ten)
             if kq is None:
                 return that(*a, **k)
             if ghi is not None:

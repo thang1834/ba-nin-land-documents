@@ -25,8 +25,8 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse, RedirectResponse, Response
 from starlette.requests import Request
 
-from trung_tam.dau_tep import dau_ten_file
-from trung_tam.loi import KHONG_CO, LoiApi
+from trung_tam.dau_tep import file_name_prefix
+from trung_tam.loi import NOT_FOUND, ApiError
 
 router = APIRouter()
 MANIFEST_NAME = 'ban.json'
@@ -48,7 +48,7 @@ def so_ban(version):
 def doc_ban(request, platform):
     """(nội dung ban.json, đường dẫn bộ cài) của một nền; chưa cấu hình / chưa phát hành / ban.json hỏng / `co` lệch cỡ tệp → None.
     Không kiểm `chu_ky`: APK Android không có — tuyến hỏi bản mới tự kiểm."""
-    root = request.app.state.cau_hinh.ban_app
+    root = request.app.state.config.app_version_dir
     if not root or not PLATFORM_RE.fullmatch(platform):
         return None
     directory = Path(root) / platform
@@ -94,9 +94,9 @@ def ban_moi(nen: str, request: Request, ban: str = '', kenh: str = ''):
 def tep_ban_app(nen: str, ten: str, request: Request):
     release = doc_ban(request, nen)
     if not release or release[1].name != ten:
-        raise LoiApi(404, KHONG_CO, 'Không có bản app này trên máy chủ.')
+        raise ApiError(404, NOT_FOUND, 'Không có bản app này trên máy chủ.')
     return FileResponse(release[1], media_type=MEDIA_TYPES.get(release[1].suffix.lower(), 'application/octet-stream'),
-                        headers={'Content-Disposition': dau_ten_file(ten)})
+                        headers={'Content-Disposition': file_name_prefix(ten)})
 
 
 @router.get('/api/v1/ban-app/{nen}/bo-cai')
@@ -104,5 +104,5 @@ def bo_cai_moi_nhat(nen: str, request: Request):
     """Link cố định của bộ cài đang phát (cài app lên máy mới): không phải sửa link mỗi lần phát bản."""
     release = doc_ban(request, nen)
     if not release:
-        raise LoiApi(404, KHONG_CO, 'Máy chủ chưa phát hành bản app nào.')
+        raise ApiError(404, NOT_FOUND, 'Máy chủ chưa phát hành bản app nào.')
     return RedirectResponse(str(request.url_for('tep_ban_app', nen=nen, ten=release[1].name)), status_code=307)

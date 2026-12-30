@@ -15,43 +15,43 @@ from trung_tam import mo_hinh as M
 
 # tay: người sửa trên trang / app; ocr: máy thợ OCR; gop: gộp bảng chia; nhap_don: Lưu vào hồ sơ từ Nhập đơn; thu_hoi: gỡ hồ sơ / đơn khỏi
 # OCR; day_len: đẩy dữ liệu từ máy quản trị; khoi_phuc: khôi phục từ Lịch sử; tu_dong: việc chạy nền của máy chủ; khac: sửa thẳng CSDL
-NGUON = ('tay', 'ocr', 'gop', 'nhap_don', 'thu_hoi', 'day_len', 'khoi_phuc', 'tu_dong', 'khac')
+SOURCE = ('tay', 'ocr', 'gop', 'nhap_don', 'thu_hoi', 'day_len', 'khoi_phuc', 'tu_dong', 'khac')
 _VARIABLES = ('nguoi_dung_id', 'email', 'thiet_bi_id', 'nguon', 'luot', 'bo_them')
 _STATEMENT = text("SELECT set_config('banin.nguoi_dung_id', :nguoi_dung_id, true), set_config('banin.email', :email, true), "
             "set_config('banin.thiet_bi_id', :thiet_bi_id, true), set_config('banin.nguon', :nguon, true), "
             "set_config('banin.luot', :luot, true), set_config('banin.bo_them', :bo_them, true)")
 
 
-def dat(session, actor=None, nguon=None, bo_them=None, user=None):
-    """Đặt ngữ cảnh cho phiên (giao dịch đang mở và mọi giao dịch sau của phiên). actor: NguoiHienTai; nguon: một trong NGUON; bo_them=True:
-    dòng THÊM không vào lịch sử (nạp cả sổ theo dõi hàng chục nghìn dòng); user: NguoiDung không kèm thiết bị (việc nền)."""
+def set(session, actor=None, source=None, remove_add=None, user=None):
+    """Đặt ngữ cảnh cho phiên (giao dịch đang mở và mọi giao dịch sau của phiên). actor: CurrentUser; nguon: một trong NGUON; bo_them=True:
+    dòng THÊM không vào lịch sử (nạp cả sổ theo dõi hàng chục nghìn dòng); user: User không kèm thiết bị (việc nền)."""
     context = session.info.get('lich_su') or {**dict.fromkeys(_VARIABLES, ''), 'luot': uuid.uuid4().hex}
     if actor is not None:
-        context = {**context, 'nguoi_dung_id': str(actor.nguoi.id), 'email': actor.nguoi.email, 'thiet_bi_id': str(actor.thiet_bi.id)}
+        context = {**context, 'nguoi_dung_id': str(actor.user.id), 'email': actor.user.email, 'thiet_bi_id': str(actor.device.id)}
     if user is not None:
         context = {**context, 'nguoi_dung_id': str(user.id), 'email': user.email, 'thiet_bi_id': ''}
-    if nguon is not None:
-        if nguon not in NGUON:
-            raise ValueError(f'nguồn lịch sử không có: {nguon}')
-        context = {**context, 'nguon': nguon}
-    if bo_them is not None:
-        context = {**context, 'bo_them': '1' if bo_them else ''}
+    if source is not None:
+        if source not in SOURCE:
+            raise ValueError(f'nguồn lịch sử không có: {source}')
+        context = {**context, 'nguon': source}
+    if remove_add is not None:
+        context = {**context, 'bo_them': '1' if remove_add else ''}
     session.info['lich_su'] = context
     session.execute(_STATEMENT, context)
 
 
-def dat_viec(session, user_id, bo_them=None):
+def set_job(session, user_id, remove_add=None):
     """Đầu giao dịch ghi của một việc nền trên máy chủ: nguồn 'tu_dong', người = người đã xếp việc (None: không rõ)."""
-    dat(session, nguon='tu_dong', bo_them=bo_them, user=session.get(M.NguoiDung, user_id) if user_id else None)
+    set(session, source='tu_dong', remove_add=remove_add, user=session.get(M.User, user_id) if user_id else None)
 
 
 @contextmanager
-def voi_nguon(session, nguon):
+def with_source(session, source):
     """Một đoạn của giao dịch mang nguồn khác (vd gỡ OCR giữa lúc lưu đơn): thay đổi trước đó ghi xuống với nguồn cũ, hết đoạn thì nguồn
     quay lại như cũ. Đoạn ném lỗi thì giao dịch bỏ — không khôi phục."""
     session.flush()
     previous = (session.info.get('lich_su') or {}).get('nguon', '')
-    dat(session, nguon=nguon)
+    set(session, source=source)
     yield
     session.flush()
     session.info['lich_su'] = {**session.info['lich_su'], 'nguon': previous}

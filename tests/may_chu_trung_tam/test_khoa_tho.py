@@ -27,11 +27,11 @@ ROOT = Path(__file__).resolve().parents[2]
 def _goi(kh, v):
     r = kh.get(f'/api/v1/tho/viec/{v["id"]}/goi', params={'lan_nhan': v['lan_nhan']})
     assert r.status_code == 200, r.text
-    return json.loads(zipfile.ZipFile(io.BytesIO(r.content)).read(MT.FILE_THO))
+    return json.loads(zipfile.ZipFile(io.BytesIO(r.content)).read(MT.FILE_WORKER))
 
 
 def _cam(r):
-    assert (r.status_code, r.json()['loi'], r.json()['ma']) == (403, MT.CAU_TEP_KHONG_CUA_VIEC, 'khong_du_quyen'), r.text[:300]
+    assert (r.status_code, r.json()['loi'], r.json()['ma']) == (403, MT.MESSAGE_FILE_NO_OF_JOB, 'khong_du_quyen'), r.text[:300]
 
 
 def test_khoa_tho_chi_tai_tep_cua_viec_dang_giu(phien, may_khach, khach_moi, vao, goc, kho, tho_khach):  # noqa: F811
@@ -55,10 +55,10 @@ def test_khoa_tho_chi_tai_tep_cua_viec_dang_giu(phien, may_khach, khach_moi, vao
     khoa2 = may_khach.post('/api/v1/quan-tri/may-tho', json={'ten': 'Máy thợ hai'}, headers=admin).json()['khoa']
     _cam(khach_moi({'Authorization': f'Bearer {khoa2}'}).get(f'/api/v1/tho/tep/{moi}'))
     # hết hạn thuê (máy mất việc, chưa ai nhận lại) → 403; gia hạn lại → tải được
-    phien.execute(update(M.Viec).where(M.Viec.id == v['id']).values(han_thue=func.now() - timedelta(seconds=1)))
+    phien.execute(update(M.Job).where(M.Job.id == v['id']).values(han_thue=func.now() - timedelta(seconds=1)))
     phien.commit()
     _cam(kh.get(f'/api/v1/tho/tep/{moi}'))
-    phien.execute(update(M.Viec).where(M.Viec.id == v['id']).values(han_thue=func.now() + timedelta(minutes=5)))
+    phien.execute(update(M.Job).where(M.Job.id == v['id']).values(han_thue=func.now() + timedelta(minutes=5)))
     phien.commit()
     assert kh.get(f'/api/v1/tho/tep/{moi}').status_code == 200
     # việc đã trả (hủy) → 403; việc mới phát gói thì danh sách của việc đã thôi được dọn
@@ -68,14 +68,14 @@ def test_khoa_tho_chi_tai_tep_cua_viec_dang_giu(phien, may_khach, khach_moi, vao
     v2 = _nhan(kh)
     _goi(kh, v2)
     phien.expire_all()
-    assert phien.execute(select(M.ViecTep.viec_id, M.ViecTep.sha256)).all() == [(v2['id'], moi)]
+    assert phien.execute(select(M.JobFile.viec_id, M.JobFile.sha256)).all() == [(v2['id'], moi)]
     assert kh.get(f'/api/v1/tho/tep/{moi}').status_code == 200
 
 
 def _con_lai_ngay(phien, tb_id):
     phien.expire_all()
-    return phien.execute(select(func.extract('epoch', M.PhienDangNhap.het_han_luc - func.now()))
-                         .where(M.PhienDangNhap.thiet_bi_id == tb_id)).scalar_one() / 86400
+    return phien.execute(select(func.extract('epoch', M.LoginSession.het_han_luc - func.now()))
+                         .where(M.LoginSession.thiet_bi_id == tb_id)).scalar_one() / 86400
 
 
 def _dat_han(phien, tb_id, gan):
@@ -85,7 +85,7 @@ def _dat_han(phien, tb_id, gan):
 
 def test_khoa_tho_han_90_ngay_gia_han_khi_dung(phien, tho_khach):  # noqa: F811
     _, kh, tb_id = tho_khach
-    assert xac_thuc.HAN_KHOA_THO == timedelta(days=90)
+    assert xac_thuc.WORKER_KEY_EXPIRY == timedelta(days=90)
     # 90 ngày lịch: timestamptz + interval '90 days' giữ giờ tường theo TimeZone của phiên CSDL, qua mốc DST
     # (vd phiên America/New_York, cấp tháng 12) thì epoch chỉ còn 89 ngày 23 giờ — dung sai 0,05 ngày (1,2 giờ)
     # vẫn bắt được hạn 10 năm / hạn sai hẳn. Kiểm #690 đỏ đúng 89,9583 ngày vì cơ chế này.
@@ -113,7 +113,7 @@ def test_don_vi_bat_dau_bang_gach_bi_tu_choi(phien, may_khach, vao, goc, kho):  
               may_khach.get(f'/api/v1/dia-ban/{db_id}/ocr/tinh-trang', params={'don_vi': '-x'}, headers=admin),
               may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': '-x'}, headers=admin)):
         assert (r.status_code, r.json()['loi'], r.json()['truong']) == (422, cau, 'don_vi'), r.text
-    assert [d for (d,) in phien.execute(select(M.HoSoQuet.don_vi).distinct())] == ['Thôn A']
+    assert [d for (d,) in phien.execute(select(M.ScannedDossier.don_vi).distinct())] == ['Thôn A']
 
 
 # Hai câu UPDATE dữ liệu của migration 784e302166f0
@@ -170,10 +170,10 @@ def test_hai_may_phat_goi_cung_luc_khong_ket_cheo(engine_thu):
 
     from sqlalchemy.orm import Session
     with Session(engine_thu) as p:
-        db = M.DiaBan(ma='tinh_k/xa_k', ten_tinh='K', ten_xa='K')
+        db = M.Locality(ma='tinh_k/xa_k', ten_tinh='K', ten_xa='K')
         p.add(db)
         p.flush()
-        viec = [M.Viec(dia_ban_id=db.id, loai='doc_ban_do', trang_thai=tt) for tt in ('dang_lam', 'dang_lam', 'xong', 'loi')]
+        viec = [M.Job(dia_ban_id=db.id, loai='doc_ban_do', trang_thai=tt) for tt in ('dang_lam', 'dang_lam', 'xong', 'loi')]
         p.add_all(viec)
         p.commit()
         db_id, (v1, v2, *cu) = db.id, [v.id for v in viec]
@@ -186,7 +186,7 @@ def test_hai_may_phat_goi_cung_luc_khong_ket_cheo(engine_thu):
                 chan.wait(timeout=60)
                 with Session(engine_thu) as p:
                     p.execute(text("SET LOCAL lock_timeout = '20s'"))
-                    MT.ghi_tep_goi(p, v, cac)
+                    MT.write_package_file(p, v, cac)
                     p.commit()
                 chan.wait(timeout=60)
         except Exception as e:                  # noqa: BLE001 — báo ở luồng chính
@@ -198,7 +198,7 @@ def test_hai_may_phat_goi_cung_luc_khong_ket_cheo(engine_thu):
     try:
         for _ in range(VONG):
             with Session(engine_thu) as p:      # mỗi vòng: việc cũ lại có danh sách (thêm đảo thứ tự) để hai lượt cùng dọn
-                p.execute(M.ViecTep.__table__.insert(), [{'viec_id': c, 'sha256': s} for c in cu for s in reversed(sha)])
+                p.execute(M.JobFile.__table__.insert(), [{'viec_id': c, 'sha256': s} for c in cu for s in reversed(sha)])
                 p.commit()
             chan.wait(timeout=60)               # hai lượt chạy cùng lúc
             chan.wait(timeout=60)               # hai lượt xong
@@ -220,6 +220,6 @@ def test_hai_may_phat_goi_cung_luc_khong_ket_cheo(engine_thu):
     xt, cap, kho_rs = ((src / t).read_text('utf-8') for t in ('xac_thuc.rs', 'tuyen_ghi/tho.rs', 'tep/kho.rs'))
     # (không đọc file migration 784e302166f0 nữa: file đã xóa trong đợt cắt Alembic→sqlx; số 90 ngày của migration nay kiểm bằng câu
     # UPDATE chạy tay ở test_migration_rut_han_khoa_tho_ve_90_ngay — RUT_HAN_90_NGAY chép nguyên văn từ file đó)
-    assert xac_thuc.HAN_KHOA_THO == timedelta(days=90) and xac_thuc.CHAM_GIA_HAN == timedelta(hours=1)
+    assert xac_thuc.WORKER_KEY_EXPIRY == timedelta(days=90) and xac_thuc.LEASE_EXTEND_TOUCH == timedelta(hours=1)
     assert xt.count("interval '90 days'") == 5 and "now() + interval '90 days')\")" in cap
-    assert f'const CAU_TEP_KHONG_CUA_VIEC: &str = "{MT.CAU_TEP_KHONG_CUA_VIEC}";' in kho_rs
+    assert f'const CAU_TEP_KHONG_CUA_VIEC: &str = "{MT.MESSAGE_FILE_NO_OF_JOB}";' in kho_rs

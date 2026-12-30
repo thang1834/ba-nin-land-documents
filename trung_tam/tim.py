@@ -29,10 +29,10 @@ from trung_tam import mo_hinh as MODELS
 from trung_tam import theo_doi as TRACKING
 from trung_tam import tiep_nhan as INTAKE
 
-SO_MOI_NHOM = 8
-NHOM = ('tiep_nhan', 'nhap_don', 'ra_soat_ocr', 'so_theo_doi')
-TT_TIEP_NHAN = {'dang_chup': 'Đang chụp', 'cho_chuyen': 'Chờ chuyển', 'trung': 'Trùng mã', 'loi_chuyen': 'Lỗi chuyển', 'da_chuyen': 'Đã chuyển'}
-TT_DON = {'da_luu': 'Đã lưu', 'da_chuyen': 'Đã chuyển OCR'}
+PER_GROUP = 8
+GROUP = ('tiep_nhan', 'nhap_don', 'ra_soat_ocr', 'so_theo_doi')
+INTAKE_STATUS = {'dang_chup': 'Đang chụp', 'cho_chuyen': 'Chờ chuyển', 'trung': 'Trùng mã', 'loi_chuyen': 'Lỗi chuyển', 'da_chuyen': 'Đã chuyển'}
+FORM_STATUS = {'da_luu': 'Đã lưu', 'da_chuyen': 'Đã chuyển OCR'}
 _SHEET_PARCEL_RE = re.compile(r'(?:to\s*)?(\d{1,5}[a-z]?)\s*,?\s*(?:[/_-]|thua)\s*(\d{1,5}[a-z]?)')
 # Đường JSON của tờ / thửa trên đơn: đơn làm ở trang Nhập đơn (form.than.du_lieu, mẫu nhiều thửa: …cac_thua[*]) và đơn điện thoại
 # (form.form.parcel / parcels[*] — sheet, number) như chu_don.thua_cua
@@ -41,11 +41,11 @@ _PARCEL_JSONPATH = literal_column("'$.** ? ((@.to == $t || @.to == $tn || @.shee
 
 
 def _config():
-    return INTAKE.loi()[0]
+    return INTAKE.error()[0]
 
 
 @lru_cache(maxsize=1)
-def bang_bo_dau():
+def unaccented_table():
     """{chữ thường không dấu: mọi chữ Latin có dấu / hoa đổi ra nó} đúng như config.khong_dau ('a' → 'AÀÁ…àá…', 'd' → 'DĐđ')."""
     strip_diacritics = _config().khong_dau
     classes = {char: char.upper() for char in 'abcdefghijklmnopqrstuvwxyz'}
@@ -60,22 +60,22 @@ def bang_bo_dau():
 _COMBINING_MARKS = r'[\u0300-\u036f]*'                 # dấu tổ hợp rời sau một chữ (tên lưu NFD) — cú pháp ARE của PostgreSQL
 
 
-def mau_tu(word):
+def word_pattern(word):
     """Một từ không dấu (chữ thường) → biểu thức chính quy ARE khớp mọi cách viết có dấu / hoa / NFD của từ đó."""
-    classes = bang_bo_dau()
+    classes = unaccented_table()
     return ''.join(f'[{char}{classes[char]}]{_COMBINING_MARKS}' if char in classes else char if char.isalnum() else '\\' + char for char in word)
 
 
 def _name_conditions(column, words):
     """Điều kiện SQL: cột chữ chứa mọi từ trong `words` (không dấu), không phân biệt hoa thường / dấu."""
-    return [column.op('~')(mau_tu(word)) for word in words]
+    return [column.op('~')(word_pattern(word)) for word in words]
 
 
 def _strip_spaces(column):
     return func.replace(column, ' ', '')
 
 
-def doan_kieu(query):
+def guess_type(query):
     """Chuỗi gõ (đã gộp khoảng trắng, ≥ 2 ký tự) → (kiểu, tham số): ('to_thua', (tờ, thửa)) | ('ma', (khóa mã bỏ khoảng trắng, mã không
     dấu bỏ khoảng trắng)) | ('ten', [từ không dấu])."""
     config = _config()
@@ -89,7 +89,7 @@ def doan_kieu(query):
 
 
 def _trim(rows):
-    return rows[:SO_MOI_NHOM], len(rows) > SO_MOI_NHOM
+    return rows[:PER_GROUP], len(rows) > PER_GROUP
 
 
 def _format_date(value):
@@ -113,18 +113,18 @@ def _normalize_number_sql(column):
 def _intake_group(session, locality_id, kind, params):
     if kind != 'ma':
         return [], False
-    model = MODELS.TnHoSo
+    model = MODELS.IntakeDossier
     key = params[0]
     rows = session.execute(select(model.id, model.ngay, model.ma, model.thon, model.trang_thai)
                          .where(model.dia_ban_id == locality_id, model.trang_thai != 'huy', _strip_spaces(model.khoa_ma).contains(key, autoescape=True))
-                         .order_by((_strip_spaces(model.khoa_ma) == key).desc(), model.ngay.desc(), model.id.desc()).limit(SO_MOI_NHOM + 1)).all()
+                         .order_by((_strip_spaces(model.khoa_ma) == key).desc(), model.ngay.desc(), model.id.desc()).limit(PER_GROUP + 1)).all()
     items, has_more = _trim(rows)
-    return [{'id': row.id, 'ngay': row.ngay.isoformat(), 'nhan': row.ma or '', 'phu': _join_parts(_format_date(row.ngay), row.thon, TT_TIEP_NHAN.get(row.trang_thai))}
+    return [{'id': row.id, 'ngay': row.ngay.isoformat(), 'nhan': row.ma or '', 'phu': _join_parts(_format_date(row.ngay), row.thon, INTAKE_STATUS.get(row.trang_thai))}
             for row in items], has_more
 
 
 def _registration_group(session, locality_id, kind, params):
-    model = MODELS.DonDkdd
+    model = MODELS.RegistrationForm
     conditions = [model.dia_ban_id == locality_id, model.trang_thai != 'huy']
     if kind == 'ma':
         conditions.append(_strip_spaces(model.khoa_ma).contains(params[0], autoescape=True))
@@ -138,14 +138,14 @@ def _registration_group(session, locality_id, kind, params):
         conditions.append(func.jsonb_path_exists(model.form, _PARCEL_JSONPATH, literal(variables, JSONB)))
         order = []
     rows = session.execute(select(model.id, model.ma, model.ho_ten, model.thon, model.ngay_luu, model.trang_thai).where(*conditions)
-                         .order_by(*order, model.ngay_luu.desc(), model.id.desc()).limit(SO_MOI_NHOM + 1)).all()
+                         .order_by(*order, model.ngay_luu.desc(), model.id.desc()).limit(PER_GROUP + 1)).all()
     items, has_more = _trim(rows)
-    return [{'id': row.id, 'nhan': row.ho_ten or row.ma, 'phu': _join_parts(row.ma if row.ho_ten else '', row.thon, _format_date(row.ngay_luu), TT_DON.get(row.trang_thai))}
+    return [{'id': row.id, 'nhan': row.ho_ten or row.ma, 'phu': _join_parts(row.ma if row.ho_ten else '', row.thon, _format_date(row.ngay_luu), FORM_STATUS.get(row.trang_thai))}
             for row in items], has_more
 
 
 def _review_group(session, locality_id, kind, params):
-    row_model, session_model = MODELS.RaSoatDong, MODELS.PhienOcr
+    row_model, session_model = MODELS.ReviewRow, MODELS.OcrSession
     cell = lambda column_letter: row_model.gia_tri[column_letter].astext                                 # noqa: E731 — ô của dòng (chữ cột báo cáo)
     conditions = [session_model.dia_ban_id == locality_id]
     order = []
@@ -160,7 +160,7 @@ def _review_group(session, locality_id, kind, params):
     rows = session.execute(select(row_model.ma_dong, row_model.bang, row_model.ma_ho_so, row_model.trang_thai, cell('H').label('h'), cell('O').label('o'), session_model.ma.label('phien'),
                                 session_model.manifest['don_vi'].astext.label('don_vi'))
                          .join(session_model, session_model.id == row_model.phien_ocr_id).where(*conditions)
-                         .order_by(*order, session_model.id.desc(), row_model.id).limit(SO_MOI_NHOM + 1)).all()
+                         .order_by(*order, session_model.id.desc(), row_model.id).limit(PER_GROUP + 1)).all()
     items, has_more = _trim(rows)
     config = _config()
     return [{'phien': row.phien, 'bang': row.bang, 'dong': row.ma_dong, 'nhan': row.h or row.o or row.ma_ho_so,
@@ -168,11 +168,11 @@ def _review_group(session, locality_id, kind, params):
 
 
 def _tracking_group(session, locality_id, kind, params):
-    model = MODELS.TheoDoiThua
-    tracker, _ = TRACKING.loi()
+    model = MODELS.ParcelTracking
+    tracker, _ = TRACKING.error()
     conditions = [model.dia_ban_id == locality_id]
     if kind == 'to_thua':
-        key = MAP.loi()[0].parcel_key(*params)
+        key = MAP.error()[0].parcel_key(*params)
         if not key:
             return [], False
         conditions.append(model.ma_to_thua == key)
@@ -182,7 +182,7 @@ def _tracking_group(session, locality_id, kind, params):
         conditions.extend(model.khoa_tim.contains(word, autoescape=True) for word in params)
     rows = session.execute(select(model.tab, model.ma_to_thua, model.gia_tri['Số tờ bản đồ'].astext.label('to'), model.gia_tri['Số thứ tự thửa đất'].astext.label('thua'),
                                 model.gia_tri['Chủ sử dụng xác minh'].astext.label('xm'), model.gia_tri['Thông tin chủ'].astext.label('chu'))
-                         .where(*conditions).order_by(model.tab.desc(), model.thu_tu, model.id).limit(SO_MOI_NHOM + 1)).all()
+                         .where(*conditions).order_by(model.tab.desc(), model.thu_tu, model.id).limit(PER_GROUP + 1)).all()
     items, has_more = _trim(rows)
     label = lambda row: f'Tờ {row.to} thửa {row.thua}' if row.to and row.thua else row.ma_to_thua   # noqa: E731
     return [{'tab': row.tab, 'ma_to_thua': row.ma_to_thua, 'nhan': label(row), 'phu': _join_parts(row.xm or row.chu, tracker.TEN_SHEET.get(row.tab, row.tab))}
@@ -192,11 +192,11 @@ def _tracking_group(session, locality_id, kind, params):
 _GROUP_HANDLERS = {'tiep_nhan': _intake_group, 'nhap_don': _registration_group, 'ra_soat_ocr': _review_group, 'so_theo_doi': _tracking_group}
 
 
-def tim(session, locality_id, query):
+def find(session, locality_id, query):
     """→ {'kieu', 'nhom': [{'ma', 'ds', 'con_nua'}] theo NHOM} — query đã gộp khoảng trắng, ≥ 2 ký tự (tuyến kiểm)."""
-    kind, params = doan_kieu(query)
+    kind, params = guess_type(query)
     groups = []
-    for code in NHOM:
+    for code in GROUP:
         # kiểu tên mà không còn từ nào (chỉ gõ dấu tổ hợp): không có gì để khớp — không trả mọi dòng của địa bàn
         items, has_more = _GROUP_HANDLERS[code](session, locality_id, kind, params) if kind != 'ten' or params else ([], False)
         groups.append({'ma': code, 'ds': items, 'con_nua': has_more})

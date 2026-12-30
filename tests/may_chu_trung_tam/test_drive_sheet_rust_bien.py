@@ -26,10 +26,10 @@ def test_so_theo_doi_bien(cua, tmp_path, phien, url_thu):  # noqa: F811
     ten_xa = unicodedata.normalize('NFD', 'Xã Biên Ổn')
     a = _xa(phien, ten_xa, 'tinh_t/xa_bien')
     phien.add_all([
-        M.Thon(dia_ban_id=a.id, ten='TỔNG HỢP', thu_tu=1, to_ban_do=['1', 2, 3.0], thon_cu={'Cũ X': ['1'], 'Cũ Y': [2]}),
-        M.Thon(dia_ban_id=a.id, ten='Thôn ' + 'rất dài ' * 5, thu_tu=2, to_ban_do=['12', 'A1']),
-        M.Thon(dia_ban_id=a.id, ten='Thôn [Trống]', thu_tu=3, to_ban_do=['50']),
-        M.Thon(dia_ban_id=a.id, ten='Thôn cũ object', thu_tu=4, to_ban_do=['7', '12']),       # tờ 12 chung
+        M.Hamlet(dia_ban_id=a.id, ten='TỔNG HỢP', thu_tu=1, to_ban_do=['1', 2, 3.0], thon_cu={'Cũ X': ['1'], 'Cũ Y': [2]}),
+        M.Hamlet(dia_ban_id=a.id, ten='Thôn ' + 'rất dài ' * 5, thu_tu=2, to_ban_do=['12', 'A1']),
+        M.Hamlet(dia_ban_id=a.id, ten='Thôn [Trống]', thu_tu=3, to_ban_do=['50']),
+        M.Hamlet(dia_ban_id=a.id, ten='Thôn cũ object', thu_tu=4, to_ban_do=['7', '12']),       # tờ 12 chung
     ])
     _so(phien, a, [
         ('1_1', '1', '1', False, False, {'Diện tích': '-0', 'Ghi chú': '=1+1'}),
@@ -75,32 +75,32 @@ def test_phan_loai_bien(cua, tmp_path, phien, url_thu):  # noqa: F811
     db = _xa(phien, 'Xã PL Biên', 'tinh_t/xa_pl_bien')
     noi = _xlsx({'NN - Có chủ': [('1_1', 'Ông A', None), ('1_2', None, 'Bà B'), ('1_3', None, None), ('1_4', 'C', 'D')],
                  'Đất ở': [('3_4', None, None), ('3_5', None, None)]})
-    t = M.Tep(sha256=_sha(noi), co=len(noi))
+    t = M.FileRecord(sha256=_sha(noi), co=len(noi))
     phien.add(t)
     phien.flush()
     for p in ('p_a', 'p_rong'):
-        phien.add(M.TepDiaBan(dia_ban_id=db.id, duong=f'dot/{p}/phan_loai/PHAN_LOAI_DAT.xlsx', tep_id=t.id))
+        phien.add(M.LocalityFile(dia_ban_id=db.id, duong=f'dot/{p}/phan_loai/PHAN_LOAI_DAT.xlsx', tep_id=t.id))
     nfd = unicodedata.normalize('NFD', 'tdp ă')
     phien.add_all([
-        M.PhanLoaiThua(dia_ban_id=db.id, tdp='TDP Ă', phien='p_a', ma_to_thua='1_1', gia_tri={}),
-        M.PhanLoaiThua(dia_ban_id=db.id, tdp='', phien='p_rong', ma_to_thua='9_9', gia_tri={}),
+        M.ParcelClassification(dia_ban_id=db.id, tdp='TDP Ă', phien='p_a', ma_to_thua='1_1', gia_tri={}),
+        M.ParcelClassification(dia_ban_id=db.id, tdp='', phien='p_rong', ma_to_thua='9_9', gia_tri={}),
         # cùng lúc sửa: máy chủ thắng; máy mới hơn: giữ máy
-        M.QuyChuThua(dia_ban_id=db.id, ma_to_thua='1_1', gia_tri={'TDP': nfd, 'Tên chủ': 'Máy', 'Ghi chú': 'Máy mới',
+        M.ParcelOwnerAssignment(dia_ban_id=db.id, ma_to_thua='1_1', gia_tri={'TDP': nfd, 'Tên chủ': 'Máy', 'Ghi chú': 'Máy mới',
                                                                    'luc': {'Ghi chú': '2026-11-25 00:00:00'},
                                                                    'Thời điểm': '2026-11-20 10:00:00'}),
-        M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='1_1', gia_tri={'Tên chủ': 'Máy chủ', 'Ghi chú': 'Máy chủ cũ',
+        M.OwnerAssignmentEdit(dia_ban_id=db.id, ma_to_thua='1_1', gia_tri={'Tên chủ': 'Máy chủ', 'Ghi chú': 'Máy chủ cũ',
                                                                   'luc': {'Tên chủ': '2026-11-20 10:00:00', 'Ghi chú': '2026-11-21 00:00:00'}}),
-        M.QuyChuThua(dia_ban_id=db.id, ma_to_thua='1_3', gia_tri={'Tên chủ': 'Không TDP', 'Thời điểm': ''}),
-        M.QuyChuThua(dia_ban_id=db.id, ma_to_thua='1_4', gia_tri={'TDP': 'TDP KHÁC', 'Thông tin chủ': 'Bỏ'}),
-        M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='3_5', gia_tri={'TDP': '  tdp   Ă ', 'Thông tin chủ': 'Khoảng trắng TDP',
+        M.ParcelOwnerAssignment(dia_ban_id=db.id, ma_to_thua='1_3', gia_tri={'Tên chủ': 'Không TDP', 'Thời điểm': ''}),
+        M.ParcelOwnerAssignment(dia_ban_id=db.id, ma_to_thua='1_4', gia_tri={'TDP': 'TDP KHÁC', 'Thông tin chủ': 'Bỏ'}),
+        M.OwnerAssignmentEdit(dia_ban_id=db.id, ma_to_thua='3_5', gia_tri={'TDP': '  tdp   Ă ', 'Thông tin chủ': 'Khoảng trắng TDP',
                                                                   'luc': {'Thông tin chủ': '2026-11-22'}}),
-        M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='7_7', gia_tri={'Sheet': 'Ngoài danh sách phân loại', 'Tên chủ': 'Ngoài sửa',
+        M.OwnerAssignmentEdit(dia_ban_id=db.id, ma_to_thua='7_7', gia_tri={'Sheet': 'Ngoài danh sách phân loại', 'Tên chủ': 'Ngoài sửa',
                                                                   'luc': {'Tên chủ': '2026-11-23'}}),
-        M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua='1_2', thu_tu=0, da_nop_gcn=True,
+        M.ParcelTracking(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua='1_2', thu_tu=0, da_nop_gcn=True,
                       gia_tri={'Hồ sơ GCN/GT': 'AB 1', 'Đơn ĐKĐĐ': 'AB 1'}),
-        M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua='3_4', thu_tu=1, da_nop_don=True, gia_tri={'Đơn ĐKĐĐ': ' Đ 2 '}),
-        M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua='1_4', thu_tu=2, da_nop_don=True, gia_tri={}),
-        M.TheoDoiThua(dia_ban_id=db.id, tab='HỒ SƠ OCR', ma_to_thua='1_3', thu_tu=0, da_nop_gcn=True, gia_tri={'Hồ sơ GCN/GT': 'KHÔNG'}),
+        M.ParcelTracking(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua='3_4', thu_tu=1, da_nop_don=True, gia_tri={'Đơn ĐKĐĐ': ' Đ 2 '}),
+        M.ParcelTracking(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua='1_4', thu_tu=2, da_nop_don=True, gia_tri={}),
+        M.ParcelTracking(dia_ban_id=db.id, tab='HỒ SƠ OCR', ma_to_thua='1_3', thu_tu=0, da_nop_gcn=True, gia_tri={'Hồ sơ GCN/GT': 'KHÔNG'}),
     ])
     phien.commit()
 

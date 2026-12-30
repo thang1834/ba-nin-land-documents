@@ -23,10 +23,10 @@ from sqlalchemy.orm import Session
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
 from trung_tam import so_sach as SS
-from trung_tam.csdl import PHIEN
-from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
-from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+from trung_tam.csdl import SESSION
+from trung_tam.dong_bo import REPLAY_LOCK, ReplayRequest
+from trung_tam.loi import INVALID_DATA, NOT_FOUND, ApiError
+from trung_tam.xac_thuc import SIGN_IN, CurrentUser, check_permission
 
 router = APIRouter(prefix='/api/v1')
 
@@ -46,15 +46,15 @@ class DanhDauVao(BaseModel):
 
 
 def _require_access(session, user, locality_id, permission):
-    if session.get(M.DiaBan, locality_id) is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(session, user, locality_id, permission)
+    if session.get(M.Locality, locality_id) is None:
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
+    check_permission(session, user, locality_id, permission)
 
 
 @router.get('/dia-ban/{id_}/da-lam')
-def da_lam(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def da_lam(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     _require_access(session, user, id_, 'xem')
-    done_list, source = SS.doc_da_lam(session, id_)
+    done_list, source = SS.read_done(session, id_)
     if done_list is None:
         return {'co': False, 'ten': '', 'sheet': '', 'so_ma': 0, 'so_thua': 0, 'so_dong': 0, 'luc': None}
     return {'co': True, 'ten': source.ten, 'sheet': source.sheet, 'so_ma': len(done_list.ma), 'so_thua': len(done_list.to_thua), 'so_dong': source.so_dong,
@@ -67,46 +67,46 @@ class DaLamTuTep(BaseModel):
 
 
 @router.put('/dia-ban/{id_}/da-lam')
-def luu_da_lam(id_: int, payload: DaLamTuTep, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def luu_da_lam(id_: int, payload: DaLamTuTep, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Ô Tổng hợp thửa đã xử lý của bản web: lưu file Excel đã tải lên làm danh sách đã làm của địa bàn (so_sach.luu_da_lam_tu_tep).
     Bản Rust: rust/crates/may_chu/src/tuyen_ghi/da_lam_tep.rs (đổi ở đây thì đổi ở đó)."""
     _require_access(session, user, id_, 'sua')
-    store = request.app.state.kho_tep
+    store = request.app.state.file_store
     if store is None:
-        raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp — đặt TRUNG_TAM_KHO_TEP.')
-    return SS.luu_da_lam_tu_tep(session, store, user, session.get(M.DiaBan, id_), payload.tep, payload.sheet)
+        raise ApiError(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp — đặt TRUNG_TAM_KHO_TEP.')
+    return SS.save_done_from_file(session, store, user, session.get(M.Locality, id_), payload.tep, payload.sheet)
 
 
 @router.get('/dia-ban/{id_}/ban-giao')
-def ban_giao(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def ban_giao(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     _require_access(session, user, id_, 'xem')
-    _, handover, _ = SS.loi()
-    rows = [SS.dong_so(row) for row in SS.doc_so(session, id_)]
+    _, handover, _ = SS.error()
+    rows = [SS.ledger_row(row) for row in SS.read_ledger(session, id_)]
     reports = [{'bao_cao': name, **details} for name, details in handover.report_summaries(rows).items()]
     return {'bao_cao': sorted(reports, key=lambda report: (report['luc'], report['bao_cao']), reverse=True), 'so_ho_so': len(handover.latest_by_record(rows))}
 
 
 @router.get('/dia-ban/{id_}/ban-giao/ho-so')
-def ho_so_ban_giao(id_: int, bao_cao: str | None = None, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def ho_so_ban_giao(id_: int, bao_cao: str | None = None, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     _require_access(session, user, id_, 'xem')
-    return [{**SS.dong_so(row), 'nguoi_dung_id': row.nguoi_dung_id} for row in SS.doc_so(session, id_, bao_cao)]
+    return [{**SS.ledger_row(row), 'nguoi_dung_id': row.nguoi_dung_id} for row in SS.read_ledger(session, id_, bao_cao)]
 
 
 @router.post('/dia-ban/{id_}/ban-giao')
-def danh_dau(id_: int, payload: DanhDauVao, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+def danh_dau(id_: int, payload: DanhDauVao, user: CurrentUser = SIGN_IN, replay: ReplayRequest = REPLAY_LOCK, session: Session = SESSION):
     _require_access(session, user, id_, 'sua')
-    if (cached := dong_bo.lap_lai(session, user, replay)) is not None:
+    if (cached := dong_bo.replay(session, user, replay)) is not None:
         return cached
     if any(not code.strip() or len(code) > 250 for code in payload.ho_so):
-        raise LoiApi(422, DU_LIEU_SAI, 'Mã hồ sơ trong danh sách bàn giao phải có 1–250 ký tự.', truong='ho_so')
-    day = payload.ngay or datetime.now(SS.GIO_VN).date()  # ngày Việt Nam, không theo múi giờ máy chủ (#761)
-    count = SS.danh_dau(session, user, id_, payload.bao_cao, {code: entry.model_dump() for code, entry in payload.ho_so.items()}, day, payload.ghi_chu)
-    return dong_bo.tra_loi(session, replay, 200, {'bao_cao': payload.bao_cao, 'ngay': day.isoformat(), 'so_ho_so': count})
+        raise ApiError(422, INVALID_DATA, 'Mã hồ sơ trong danh sách bàn giao phải có 1–250 ký tự.', truong='ho_so')
+    day = payload.ngay or datetime.now(SS.VN_TIME).date()  # ngày Việt Nam, không theo múi giờ máy chủ (#761)
+    count = SS.mark(session, user, id_, payload.bao_cao, {code: entry.model_dump() for code, entry in payload.ho_so.items()}, day, payload.ghi_chu)
+    return dong_bo.reply(session, replay, 200, {'bao_cao': payload.bao_cao, 'ngay': day.isoformat(), 'so_ho_so': count})
 
 
 @router.delete('/dia-ban/{id_}/ban-giao')
-def bo_danh_dau(id_: int, bao_cao: str, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+def bo_danh_dau(id_: int, bao_cao: str, user: CurrentUser = SIGN_IN, replay: ReplayRequest = REPLAY_LOCK, session: Session = SESSION):
     _require_access(session, user, id_, 'sua')
-    if (cached := dong_bo.lap_lai(session, user, replay)) is not None:
+    if (cached := dong_bo.replay(session, user, replay)) is not None:
         return cached
-    return dong_bo.tra_loi(session, replay, 200, {'bao_cao': bao_cao, 'so_ho_so': SS.bo_danh_dau(session, user, id_, bao_cao)})
+    return dong_bo.reply(session, replay, 200, {'bao_cao': bao_cao, 'so_ho_so': SS.unmark(session, user, id_, bao_cao)})

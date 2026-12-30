@@ -252,7 +252,7 @@ def main(argv=None):
         lam.rename(tam / ben)
     sv.shutdown()
     lech = []
-    (ma_a, out_a, err_a, g_a, y_a), (ma_b, out_b, err_b, g_b, y_b) = kq['py'], kq['rs']
+    (ma_a, out_a, _err_a, g_a, y_a), (ma_b, out_b, _err_b, g_b, y_b) = kq['py'], kq['rs']
     if ma_a != ma_b:
         lech.append(f'mã thoát {ma_a} ≠ {ma_b}')
     if ma_b == 75:
@@ -275,7 +275,7 @@ def main(argv=None):
             lech += [f'{Path(r).name if "/ho_so/" not in r else "ho_so/*.json"} {x}' for x in sorted(set(l2))]
         elif r.endswith('.xlsx'):
             n_xlsx += 1
-            l2 = SX.so(fa, fb) if hasattr(SX, 'so') else []
+            l2 = SX.number_of(fa, fb) if hasattr(SX, 'number_of') else []
             lech += [f'xlsx {x}' for x in l2]
         elif fa.read_bytes() != fb.read_bytes() and not r.endswith(('.txt',)):
             lech.append(f'byte khác: {Path(r).suffix}')

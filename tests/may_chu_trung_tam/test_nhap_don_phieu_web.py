@@ -20,7 +20,7 @@ pytestmark = pytest.mark.chi_python('model OCR giả / RapidOCR giả cài bằn
 
 @pytest.fixture
 def dia_ban(phien):
-    db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh Thử', ten_xa='Phú Thử', ma_xa='99998')
+    db = M.Locality(ma='tinh_t/xa_p', ten_tinh='Tỉnh Thử', ten_xa='Phú Thử', ma_xa='99998')
     phien.add(db)
     phien.commit()
     return db
@@ -83,5 +83,5 @@ def test_doc_phieu(may_khach, nv, xem, dia_ban, llm_gia, monkeypatch, phien):
 
     r = may_khach.post(_url(dia_ban, '/doc'), headers=nv, files={'tep': ('a.txt', b'chu', 'text/plain')})
     assert r.status_code == 415 and r.json()['ma'] == 'anh_khong_hop_le'
-    nk = phien.query(M.NhatKy.sau).filter(M.NhatKy.doi_tuong == 'phieu_ke_thua', M.NhatKy.hanh_dong == 'doc').order_by(M.NhatKy.id).all()
+    nk = phien.query(M.AuditLog.sau).filter(M.AuditLog.doi_tuong == 'phieu_ke_thua', M.AuditLog.hanh_dong == 'doc').order_by(M.AuditLog.id).all()
     assert [x[0] for x in nk] == [{'so_trang': 1, 'so_dong': 1}, {'so_trang': 1, 'so_dong': 3}]       # mỗi lượt đọc được một dòng nhật ký

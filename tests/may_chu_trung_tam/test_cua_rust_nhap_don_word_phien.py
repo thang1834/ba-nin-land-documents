@@ -66,19 +66,19 @@ def _gieo_wp(m):
     c = _gieo_nd(m)
     shutil.rmtree(m.kho.parent / 'don_web', ignore_errors=True)
     with sessionmaker_(m) as p:
-        db0, nv, nv3 = c['db0'], c['id_nv'], p.query(M.NguoiDung.id).filter(M.NguoiDung.email == 'nv3@gmail.com').scalar()
+        db0, nv, nv3 = c['db0'], c['id_nv'], p.query(M.User.id).filter(M.User.email == 'nv3@gmail.com').scalar()
         tep = {}
         for k, b in ANH.items():
-            t = M.Tep(sha256=SA[k], co=len(b))
+            t = M.FileRecord(sha256=SA[k], co=len(b))
             p.add(t)
             p.flush()
             tep[k] = t.id
             (f := m.kho / SA[k][:2] / SA[k][2:4] / SA[k]).parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(b)
-        mat = p.query(M.Tep.id).filter(M.Tep.sha256 == S['mat']).scalar()
+        mat = p.query(M.FileRecord.id).filter(M.FileRecord.sha256 == S['mat']).scalar()
 
         def don(k, ma, than, **kw):
-            d = M.DonDkdd(**{'dia_ban_id': db0, 'ngay_luu': NGAY, 'nguoi_dung_id': nv, 'thon': 'Alpha', 'tao_luc': TAO_LUC, 'nguon': 'may_tinh',
+            d = M.RegistrationForm(**{'dia_ban_id': db0, 'ngay_luu': NGAY, 'nguoi_dung_id': nv, 'thon': 'Alpha', 'tao_luc': TAO_LUC, 'nguon': 'may_tinh',
                              'ma_khach': 'w-' + k, 'ma': ma, 'khoa_ma': ma.lower(), 'mau': than.get('mau', ''),
                              'form': {'than': than, 'o_nhap': {}, **kw.pop('form', {})}, **kw})
             p.add(d)
@@ -99,7 +99,7 @@ def _gieo_wp(m):
         mo = {}
         for k, kw in (('cu', {}), ('rong', {}), ('loi', {}), ('chua', {}), ('go', {}), ('go_ky', {}), ('khong_file', {}), ('dong', {'dong_luc': TAO_LUC}),
                       ('nv3', {'nguoi_dung_id': nv3}), ('anh_null', {}), ('thieu_id', {}), ('qua_han', {'sua_luc': text("now() - interval '2 days'")}), ('xong', {})):
-            d = M.DonMo(**{'dia_ban_id': db0, 'nguoi_dung_id': nv, **kw})
+            d = M.OpenForm(**{'dia_ban_id': db0, 'nguoi_dung_id': nv, **kw})
             p.add(d)
             p.flush()
             mo[k] = d
@@ -294,7 +294,7 @@ def _goi(m, kh, ai, duong):
     if ai == 'dt':
         from .test_cua_rust import _phien
         with sessionmaker_(m) as p:
-            c['h']['dt'] = {'Authorization': 'Bearer ' + _phien(p, p.get(M.NguoiDung, c['id_nv']), 'android', chi_dien_thoai=True)['chuoi']}
+            c['h']['dt'] = {'Authorization': 'Bearer ' + _phien(p, p.get(M.User, c['id_nv']), 'android', chi_dien_thoai=True)['chuoi']}
             p.commit()
     r = kh.get(duong.format(**c), headers=c['h'][ai])
     return r, _anh(m)
@@ -315,7 +315,7 @@ def test_nhu_python(may_nd, ten, ai, duong, ma, ben):  # noqa: F811
 
 
 def test_word_dat_lai_gio_sua_anh_cu(may_nd):  # noqa: F811
-    """Word đơn đã lưu đọc ảnh qua KhoTep.mo như bản Python: ảnh cũ quá một giờ được đặt lại giờ sửa (thứ tự dọn bộ đệm kho tệp)."""
+    """Word đơn đã lưu đọc ảnh qua FileStore.open_file như bản Python: ảnh cũ quá một giờ được đặt lại giờ sửa (thứ tự dọn bộ đệm kho tệp)."""
     m = may_nd
     c = _gieo_wp(m)
     f = m.kho / SA['ky'][:2] / SA['ky'][2:4] / SA['ky']

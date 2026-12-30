@@ -28,22 +28,22 @@ from sqlalchemy.orm import Session
 from trung_tam import ban_do as BDT
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
-from trung_tam.csdl import PHIEN
-from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
-from trung_tam.loi import KHONG_CO, LoiApi
+from trung_tam.csdl import SESSION
+from trung_tam.dong_bo import REPLAY_LOCK, ReplayRequest
+from trung_tam.loi import NOT_FOUND, ApiError
 from trung_tam import dong_bo_tdp, nhat_ky
-from trung_tam.sheet_tdp import sheet_drive
-from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+from trung_tam.sheet_tdp import drive_sheet
+from trung_tam.xac_thuc import SIGN_IN, CurrentUser, check_permission
 
 router = APIRouter(prefix='/api/v1/dia-ban/{id_}/ban-do')
 TDP = Query('', max_length=200)
 
 
 def _require_locality(session, user, id_):
-    locality = session.get(M.DiaBan, id_)
+    locality = session.get(M.Locality, id_)
     if locality is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(session, user, id_, 'xem')
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
+    check_permission(session, user, id_, 'xem')
     return locality
 
 
@@ -53,47 +53,47 @@ def _raw_json(content):
 
 
 @router.get('/tong-quan')
-def tong_quan(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    out = BDT.tong_quan(session, _require_locality(session, user, id_))
+def tong_quan(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSION):
+    out = BDT.overview(session, _require_locality(session, user, id_))
     try:                                                    # thẻ thửa có ô Quy chủ hay chỉ xem (quyền xem địa bàn)
-        kiem_quyen(session, user, id_, 'sua')
+        check_permission(session, user, id_, 'sua')
         out['sua_duoc'] = True
-    except LoiApi:
+    except ApiError:
         out['sua_duoc'] = False
     return out
 
 
 @router.get('/to')
 def mot_to(id_: int, so_to: str = Query(..., max_length=30), bo_phu: str = Query('', max_length=60), cach: str = Query('', max_length=20),
-           tdp: str = TDP, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    return _raw_json(BDT.mot_to(session, _require_locality(session, user, id_), so_to, bo_phu, cach, tdp))
+           tdp: str = TDP, user: CurrentUser = SIGN_IN, session: Session = SESSION):
+    return _raw_json(BDT.one_sheet(session, _require_locality(session, user, id_), so_to, bo_phu, cach, tdp))
 
 
 @router.get('/nhieu-to')
 def nhieu_to(id_: int, so_to: str = Query(..., max_length=2000), cach: str = Query('', max_length=20), tdp: str = TDP,
-             bo: str = Query('', max_length=60), user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    return _raw_json(BDT.nhieu_to(session, _require_locality(session, user, id_), so_to, cach, tdp, bo))
+             bo: str = Query('', max_length=60), user: CurrentUser = SIGN_IN, session: Session = SESSION):
+    return _raw_json(BDT.many_sheets(session, _require_locality(session, user, id_), so_to, cach, tdp, bo))
 
 
 @router.get('/can-quy-chu')
-def can_quy_chu(id_: int, cach: str = Query('', max_length=20), tdp: str = TDP, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    return _raw_json(BDT.can_quy_chu(session, _require_locality(session, user, id_), cach, tdp))
+def can_quy_chu(id_: int, cach: str = Query('', max_length=20), tdp: str = TDP, user: CurrentUser = SIGN_IN, session: Session = SESSION):
+    return _raw_json(BDT.need_owner_assignment(session, _require_locality(session, user, id_), cach, tdp))
 
 
 @router.get('/tim-chu')
-def tim_chu(id_: int, q: str = Query(..., max_length=100), user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    return BDT.tim_chu(session, _require_locality(session, user, id_), q)
+def tim_chu(id_: int, q: str = Query(..., max_length=100), user: CurrentUser = SIGN_IN, session: Session = SESSION):
+    return BDT.find_owner(session, _require_locality(session, user, id_), q)
 
 
 @router.get('/sheet-drive')
-def sheet_drive_tdp(id_: int, tdp: str = TDP, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def sheet_drive_tdp(id_: int, tdp: str = TDP, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     _require_locality(session, user, id_)          # không quyền địa bàn → 403; quyền xem chỉ nhận link /view (#1675)
     try:
-        kiem_quyen(session, user, id_, 'sua')
+        check_permission(session, user, id_, 'sua')
         sua_duoc = True
-    except LoiApi:
+    except ApiError:
         sua_duoc = False
-    return sheet_drive(tdp, sua_duoc)
+    return drive_sheet(tdp, sua_duoc)
 
 
 class DongBoSheetVao(BaseModel):
@@ -103,7 +103,7 @@ class DongBoSheetVao(BaseModel):
 
 
 @router.post('/dong-bo-sheet')
-def dong_bo_sheet(id_: int, payload: DongBoSheetVao, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def dong_bo_sheet(id_: int, payload: DongBoSheetVao, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Đồng bộ trạng thái đơn + quy chủ CSDL ↔ sheet TDP trên Drive (service account Editor 5 file). Tuyến Python qua
     gateway có chủ đích: ghi .xlsx giữ autoFilter/filter views bằng openpyxl, Rust chưa có tương đương.
     'thu' chỉ đọc + diff đẩy + ma_ke_hoach; 'ghi' kiểm lại md5/ma_ke_hoach rồi mới upload + lưu mốc;
@@ -111,57 +111,57 @@ def dong_bo_sheet(id_: int, payload: DongBoSheetVao, user: NguoiHienTai = DANG_N
     chưa đổi; Tên chủ chỉ đẩy, không kéo), rồi đẩy CSDL lên sheet (DB thắng khi cả hai cùng sửa) — web lưu xong / mở tab Tiến độ là gọi,
     không cần bấm Đẩy tay. Quyền sửa địa bàn (người sửa được trạng thái trên web thì đồng bộ được sheet)."""
     locality = _require_locality(session, user, id_)
-    kiem_quyen(session, user, id_, 'sua')
+    check_permission(session, user, id_, 'sua')
     tdp = payload.tdp.strip()
 
     def phia_csdl():
         out = {}
-        for ma, g in session.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri)
-                                   .where(M.QuyChuSua.dia_ban_id == locality.id)):
+        for ma, g in session.execute(select(M.OwnerAssignmentEdit.ma_to_thua, M.OwnerAssignmentEdit.gia_tri)
+                                   .where(M.OwnerAssignmentEdit.dia_ban_id == locality.id)):
             g = g or {}
             if (g.get('TDP') or '').strip() != tdp:
                 continue
-            o = {cot: str(g[cot]).strip() for cot in dong_bo_tdp.COT_DONG_BO if cot in g and g[cot] is not None}
+            o = {cot: str(g[cot]).strip() for cot in dong_bo_tdp.COLUMN_SYNC if cot in g and g[cot] is not None}
             if o:
                 out[(tdp, ma)] = o
         return out
 
     try:
         if payload.che_do == 'thu':
-            return dong_bo_tdp.thu_day_drive(tdp, phia_csdl())
+            return dong_bo_tdp.try_push_drive(tdp, phia_csdl())
         if payload.che_do == 'tu_dong':
-            dl = BDT.du_lieu(session, locality.id, '', nho=False)
-            day_du = {ma: {cot: rec.get(cot, '') for cot in dong_bo_tdp.COT_KEO}
+            dl = BDT.data(session, locality.id, '', cache=False)
+            day_du = {ma: {cot: rec.get(cot, '') for cot in dong_bo_tdp.COLUMN_PULL}
                       for ma, rec in dl['gd1'].items() if (rec.get('TDP') or '').strip() == tdp}
-            keo = dong_bo_tdp.keo_tu_drive(tdp, day_du)
-            ap = BDT.ap_dung_keo_sheet(session, user, locality, tdp, keo['se_keo'])
+            keo = dong_bo_tdp.pull_from_drive(tdp, day_du)
+            ap = BDT.apply_pull_sheet(session, user, locality, tdp, keo['se_keo'])
             session.flush()
-            thu = dong_bo_tdp.thu_day_drive(tdp, phia_csdl())
-            kq = dong_bo_tdp.ghi_day_drive(tdp, phia_csdl(), thu['ma_ke_hoach'])
+            thu = dong_bo_tdp.try_push_drive(tdp, phia_csdl())
+            kq = dong_bo_tdp.write_push_drive(tdp, phia_csdl(), thu['ma_ke_hoach'])
             if not kq['da_ghi']:
-                dong_bo_tdp.luu_moc(tdp, keo['moc_de_xuat'])
+                dong_bo_tdp.save_timestamp(tdp, keo['moc_de_xuat'])
             kq = {**kq, 'da_keo': ap['da_keo'], 'keo_bo_qua': ap['bo_qua'] + keo['bo_qua'],
                   'xung_dot_keo': keo['xung_dot'],
                   'cau': f"Kéo {len(ap['da_keo'])} thửa từ sheet về, đẩy {kq['da_ghi']} ô lên sheet"
                          + (f", {len(keo['xung_dot'])} ô xung đột giữ giá trị trên web" if keo['xung_dot'] else '')
                          + '.'}
         elif payload.che_do == 'ghi':
-            kq = dong_bo_tdp.ghi_day_drive(tdp, phia_csdl(), payload.ma_ke_hoach)
+            kq = dong_bo_tdp.write_push_drive(tdp, phia_csdl(), payload.ma_ke_hoach)
         else:
-            raise LoiApi(422, 'du_lieu_sai', 'che_do phải là "thu", "ghi" hoặc "tu_dong".')
-    except dong_bo_tdp.DongBoLoi as e:
-        raise LoiApi(e.status, 'dong_bo_sheet', e.cau) from None
+            raise ApiError(422, 'du_lieu_sai', 'che_do phải là "thu", "ghi" hoặc "tu_dong".')
+    except dong_bo_tdp.SyncError as e:
+        raise ApiError(e.status, 'dong_bo_sheet', e.message) from None
     if kq.get('da_ghi') or kq.get('da_keo'):
-        nhat_ky.ghi(session, user, 'sua', 'sheet_tdp_drive', tdp, dia_ban_id=locality.id,
-                    truoc={'md5': kq.get('md5_truoc')},
-                    sau={'md5': kq.get('md5_sau'), 'so_o': kq.get('da_ghi', 0),
+        nhat_ky.write(session, user, 'sua', 'sheet_tdp_drive', tdp, locality_id=locality.id,
+                    before={'md5': kq.get('md5_truoc')},
+                    after={'md5': kq.get('md5_sau'), 'so_o': kq.get('da_ghi', 0),
                          'da_keo': kq.get('da_keo', []), 'sao_luu': kq.get('sao_luu')})
     return kq
 
 @router.get('/thua')
 def the_thua(id_: int, so_to: str = Query(..., max_length=30), ma: str = Query(..., max_length=80), cach: str = Query('', max_length=20),
-             tdp: str = TDP, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    return BDT.the_thua(session, _require_locality(session, user, id_), so_to, ma, cach, tdp)
+             tdp: str = TDP, user: CurrentUser = SIGN_IN, session: Session = SESSION):
+    return BDT.parcel_card(session, _require_locality(session, user, id_), so_to, ma, cach, tdp)
 
 
 class QuyChuVao(BaseModel):
@@ -174,13 +174,13 @@ class QuyChuVao(BaseModel):
 
 
 @router.put('/quy-chu')
-def quy_chu(id_: int, payload: QuyChuVao, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+def quy_chu(id_: int, payload: QuyChuVao, user: CurrentUser = SIGN_IN, replay: ReplayRequest = REPLAY_LOCK, session: Session = SESSION):
     locality = _require_locality(session, user, id_)
-    kiem_quyen(session, user, id_, 'sua')
-    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
+    check_permission(session, user, id_, 'sua')
+    if (cu := dong_bo.replay(session, user, replay)) is not None:
         return cu
-    kq = BDT.luu_quy_chu(session, user, locality, payload.so_to, payload.ma, payload.gia_tri, payload.goc, payload.cach, payload.tdp)
-    return dong_bo.tra_loi(session, replay, 200, kq)
+    kq = BDT.save_owner_assignment(session, user, locality, payload.so_to, payload.ma, payload.gia_tri, payload.goc, payload.cach, payload.tdp)
+    return dong_bo.reply(session, replay, 200, kq)
 
 
 class TrangThaiDonVao(BaseModel):
@@ -193,13 +193,13 @@ class TrangThaiDonVao(BaseModel):
 
 
 @router.put('/trang-thai-don')
-def trang_thai_don(id_: int, payload: TrangThaiDonVao, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+def trang_thai_don(id_: int, payload: TrangThaiDonVao, user: CurrentUser = SIGN_IN, replay: ReplayRequest = REPLAY_LOCK, session: Session = SESSION):
     locality = _require_locality(session, user, id_)
-    kiem_quyen(session, user, id_, 'sua')
-    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
+    check_permission(session, user, id_, 'sua')
+    if (cu := dong_bo.replay(session, user, replay)) is not None:
         return cu
-    kq = BDT.luu_trang_thai_don(session, user, locality, payload.so_to, payload.ma, payload.gia_tri, payload.goc, payload.cach, payload.tdp)
-    return dong_bo.tra_loi(session, replay, 200, kq)
+    kq = BDT.save_form_status(session, user, locality, payload.so_to, payload.ma, payload.gia_tri, payload.goc, payload.cach, payload.tdp)
+    return dong_bo.reply(session, replay, 200, kq)
 
 
 class TrangThaiDonHangLoatVao(BaseModel):
@@ -209,25 +209,25 @@ class TrangThaiDonHangLoatVao(BaseModel):
 
 
 @router.put('/trang-thai-don/hang-loat')
-def trang_thai_don_hang_loat(id_: int, payload: TrangThaiDonHangLoatVao, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP,
-                             session: Session = PHIEN):
+def trang_thai_don_hang_loat(id_: int, payload: TrangThaiDonHangLoatVao, user: CurrentUser = SIGN_IN, replay: ReplayRequest = REPLAY_LOCK,
+                             session: Session = SESSION):
     locality = _require_locality(session, user, id_)
-    kiem_quyen(session, user, id_, 'sua')
-    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
+    check_permission(session, user, id_, 'sua')
+    if (cu := dong_bo.replay(session, user, replay)) is not None:
         return cu
-    kq = BDT.chuyen_trang_thai_don_hang_loat(session, user, locality, payload.ma, payload.trang_thai, payload.in_lai)
-    return dong_bo.tra_loi(session, replay, 200, kq)
+    kq = BDT.change_status_form_batch(session, user, locality, payload.ma, payload.trang_thai, payload.in_lai)
+    return dong_bo.reply(session, replay, 200, kq)
 
 
 PHONE_VIEW_QUERY = Query(None, max_length=20)        # bỏ trống = mặc định (tờ 2 cấp nếu có, không thì bộ chính); '' = theo bộ `bo`
 
 
 @router.get('/dien-thoai')
-def dien_thoai(id_: int, cach: str | None = PHONE_VIEW_QUERY, bo: str = Query('', max_length=60), user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    return BDT.dien_thoai_ds(session, _require_locality(session, user, id_), cach, bo)
+def dien_thoai(id_: int, cach: str | None = PHONE_VIEW_QUERY, bo: str = Query('', max_length=60), user: CurrentUser = SIGN_IN, session: Session = SESSION):
+    return BDT.phone_list(session, _require_locality(session, user, id_), cach, bo)
 
 
 @router.get('/dien-thoai/to')
 def dien_thoai_to(id_: int, so_to: str = Query(..., max_length=2000), cach: str | None = PHONE_VIEW_QUERY, bo: str = Query('', max_length=60),
-                  user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    return _raw_json(BDT.dien_thoai_to(session, _require_locality(session, user, id_), so_to, cach, bo))
+                  user: CurrentUser = SIGN_IN, session: Session = SESSION):
+    return _raw_json(BDT.sheet_phones(session, _require_locality(session, user, id_), so_to, cach, bo))

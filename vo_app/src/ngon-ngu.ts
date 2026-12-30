@@ -2,15 +2,15 @@
 // tiếng Việt là bản gốc/mặc định, khóa vo.*, lựa chọn lưu localStorage của chính origin vỏ (gtdd_ngon_ngu —
 // cùng tên khóa với bản web nhưng khác origin tauri.localhost nên không đọc được lựa chọn tay trên bản web,
 // như gtdd_che_do ở sang-toi.ts). Câu lỗi phần Rust trả về là một câu tiếng Việt cố định (không mã lỗi):
-// nhanLoiVo khớp nguyên văn sang khóa vo.loi_* lúc hiện (#1046 rà cuối 30/12/2026, cùng cách nhanLoiApp bản web);
+// localizeShellError khớp nguyên văn sang khóa vo.loi_* lúc hiện (#1046 rà cuối 30/12/2026, cùng cách nhanLoiApp bản web);
 // câu lạ/mới (app bản sau, câu máy chủ ngoài danh sách) hiện nguyên văn. Giữ câu gốc trong trạng thái dung-vo
-// (so MAT_KET_NOI quyết định mở bản đồ ngoại tuyến) — chỉ dịch lúc vẽ, đổi ngôn ngữ là vẽ lại đúng.
+// (so CONNECTION_ERROR quyết định mở bản đồ ngoại tuyến) — chỉ dịch lúc vẽ, đổi ngôn ngữ là vẽ lại đúng.
 import { ref } from 'vue'
 
-export type NgonNgu = 'vi' | 'en'
-const KHOA_LUU = 'gtdd_ngon_ngu'
+export type Language = 'vi' | 'en'
+const STORAGE_KEY = 'gtdd_ngon_ngu'
 
-const CHU_VI = {
+const TEXT_VI = {
   'vo.dang_nhap_mo_ta': 'Đăng nhập bằng Gmail đã được quản trị cho phép.',
   'vo.dang_nhap_tiep': 'Làm tiếp ở trình duyệt vừa mở: chọn Gmail của bạn. Xong thì quay lại đây.',
   'vo.dang_nhap_gmail': 'Đăng nhập bằng Gmail',
@@ -66,9 +66,9 @@ const CHU_VI = {
   'vo.che_do_toi': 'tối',
 } as const
 
-export type KhoaChu = keyof typeof CHU_VI
+export type TextKey = keyof typeof TEXT_VI
 
-const CHU_EN: Record<KhoaChu, string> = {
+const TEXT_EN: Record<TextKey, string> = {
   'vo.dang_nhap_mo_ta': 'Sign in with a Gmail account granted access by an administrator.',
   'vo.dang_nhap_tiep': 'Continue in the browser that just opened: choose your Gmail account. Then come back here.',
   'vo.dang_nhap_gmail': 'Sign in with Gmail',
@@ -124,22 +124,22 @@ const CHU_EN: Record<KhoaChu, string> = {
   'vo.che_do_toi': 'dark',
 }
 
-function docLuu(): NgonNgu {
+function readStoredLanguage(): Language {
   try {
-    return localStorage.getItem(KHOA_LUU) === 'en' ? 'en' : 'vi'
+    return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'vi'
   } catch { return 'vi' }   // WebView chặn lưu trữ: mặc định tiếng Việt như bản web
 }
 
-export const ngonNgu = ref<NgonNgu>(docLuu())
+export const language = ref<Language>(readStoredLanguage())
 
-export function chu(khoa: KhoaChu, thamSo: Record<string, string> = {}): string {
-  let s: string = (ngonNgu.value === 'en' ? CHU_EN : CHU_VI)[khoa]
-  for (const [ten, giaTri] of Object.entries(thamSo)) s = s.replaceAll(`{${ten}}`, giaTri)
+export function text(key: TextKey, params: Record<string, string> = {}): string {
+  let s: string = (language.value === 'en' ? TEXT_EN : TEXT_VI)[key]
+  for (const [name, value] of Object.entries(params)) s = s.replaceAll(`{${name}}`, value)
   return s
 }
 
 /** Câu lỗi cố định phần Rust/máy chủ (nguyên văn tiếng Việt) → khóa vo.loi_* (#1046 rà cuối). */
-const KHOA_LOI_VO: Record<string, KhoaChu> = {
+const ERROR_TEXT_KEYS: Record<string, TextKey> = {
   'Không hỏi được máy chủ về bản mới — kiểm tra mạng rồi thử lại.': 'vo.loi_hoi_ban_moi',
   'Không tải hoặc không cài được bản mới — thử lại; vẫn lỗi thì báo quản trị.': 'vo.loi_tai_ban_moi',
   'Không còn bản mới nào để cài.': 'vo.loi_khong_con_ban_moi',
@@ -176,16 +176,16 @@ const KHOA_LOI_VO: Record<string, KhoaChu> = {
 }
 
 /** Hiện câu lỗi của vỏ theo ngôn ngữ đang chọn; câu lạ giữ nguyên văn. */
-export function nhanLoiVo(v: string | null | undefined): string {
-  if (!v) return ''
-  const ma = v.match(/^Máy chủ trung tâm báo lỗi \(mã (\d+)\) — thử lại sau\.$/)
-  if (ma) return chu('vo.loi_may_chu_bao_loi', { ma: ma[1]! })
-  const khoa = KHOA_LOI_VO[v]
-  return khoa ? chu(khoa) : v
+export function localizeShellError(message: string | null | undefined): string {
+  if (!message) return ''
+  const match = message.match(/^Máy chủ trung tâm báo lỗi \(mã (\d+)\) — thử lại sau\.$/)
+  if (match) return text('vo.loi_may_chu_bao_loi', { ma: match[1]! })
+  const key = ERROR_TEXT_KEYS[message]
+  return key ? text(key) : message
 }
 
-export function doiNgonNgu(): NgonNgu {
-  ngonNgu.value = ngonNgu.value === 'vi' ? 'en' : 'vi'
-  try { localStorage.setItem(KHOA_LUU, ngonNgu.value) } catch { /* không lưu được thì giữ trong phiên này */ }
-  return ngonNgu.value
+export function toggleLanguage(): Language {
+  language.value = language.value === 'vi' ? 'en' : 'vi'
+  try { localStorage.setItem(STORAGE_KEY, language.value) } catch { /* không lưu được thì giữ trong phiên này */ }
+  return language.value
 }

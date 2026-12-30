@@ -52,16 +52,16 @@ def _chay(lenh, args, url):
 
 def _dung(phien):
     """Dữ liệu mẫu → {tên: id} để thay vào dòng lệnh."""
-    db = M.DiaBan(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý')
+    db = M.Locality(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý')
     phien.add(db)
-    nd = {e: M.NguoiDung(email=e, ho_ten=h, vai=v, khoa=k) for e, h, v, k in (
+    nd = {e: M.User(email=e, ho_ten=h, vai=v, khoa=k) for e, h, v, k in (
         ('admin@gmail.com', 'Quản trị', 'admin', False), ('nv@gmail.com', 'Nguyễn Văn A', 'nhan_vien', False),
         ('nv2@gmail.com', '', 'nhan_vien', False), ('khoa@gmail.com', 'Người khóa', 'nhan_vien', True),
         ('admin_khoa@gmail.com', '', 'admin', True))}
     phien.add_all(nd.values())
     phien.flush()
-    phien.add(M.QuyenDiaBan(nguoi_dung_id=nd['nv2@gmail.com'].id, dia_ban_id=db.id, vai='xem'))
-    tb = [M.ThietBi(nguoi_dung_id=nd[e].id, ten=t, loai=l, ban_app=b, dung_cuoi_luc=text(f"'{d}'::timestamptz"),
+    phien.add(M.LocalityPermission(nguoi_dung_id=nd['nv2@gmail.com'].id, dia_ban_id=db.id, vai='xem'))
+    tb = [M.Device(nguoi_dung_id=nd[e].id, ten=t, loai=l, ban_app=b, dung_cuoi_luc=text(f"'{d}'::timestamptz"),
                     thu_hoi_luc=text(f"'{th}'::timestamptz") if th else None) for e, t, l, b, d, th in (
         ('nv@gmail.com', 'Máy\tvăn phòng', 'windows', 61, '2026-11-20 08:05:59+07', None),
         ('nv@gmail.com', 'Điện thoại', 'android', None, '2026-11-01 23:59:00+07', '2026-11-02 00:30:00+07'),

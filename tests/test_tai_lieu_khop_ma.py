@@ -699,13 +699,13 @@ def test_chu_thich_gitignore_khong_nhac_thu_da_bo():
 
 
 def test_bang_bien_cau_hinh_may_chu_trong_tai_lieu_khop_ma():
-    """Bảng biến TRUNG_TAM_* ở docs/may-chu-trung-tam.md mục 2 = bảng sinh từ BANG của trung_tam/cau_hinh.py (28/11/2026): thêm / đổi
+    """Bảng biến TRUNG_TAM_* ở docs/may-chu-trung-tam.md mục 2 = bảng sinh từ ENV_TABLE của trung_tam/cau_hinh.py (28/11/2026): thêm / đổi
     biến, mặc định hay khoảng hợp lệ mà quên tài liệu là đỏ."""
     sys.path.insert(0, str(ROOT))
     from trung_tam import cau_hinh
     text = _doc(ROOT / 'docs' / 'may-chu-trung-tam.md')
-    assert text.count(cau_hinh.DAU_BANG) == 1 and text.count(cau_hinh.CUOI_BANG) == 1, 'thiếu hai dòng chú thích bao quanh bảng biến'
-    trong = text.split(cau_hinh.DAU_BANG)[1].split(cau_hinh.CUOI_BANG)[0].strip()
-    assert trong == unicodedata.normalize('NFC', cau_hinh.bang_markdown()), (
+    assert text.count(cau_hinh.TABLE_START) == 1 and text.count(cau_hinh.TABLE_END) == 1, 'thiếu hai dòng chú thích bao quanh bảng biến'
+    trong = text.split(cau_hinh.TABLE_START)[1].split(cau_hinh.TABLE_END)[0].strip()
+    assert trong == unicodedata.normalize('NFC', cau_hinh.markdown_table()), (
         'Bảng biến ở docs/may-chu-trung-tam.md mục 2 lệch BANG của trung_tam/cau_hinh.py — chạy `python -X utf8 -m trung_tam.cau_hinh '
         '--bang-tai-lieu` rồi chép kết quả vào giữa hai dòng chú thích "bảng biến"')

@@ -27,7 +27,7 @@ def _tho(kh, duong, dau):
 
 
 def _goc_bo(may):
-    return Path(may.cau_hinh.goi_ma) / 'ban_tho'
+    return Path(may.cau_hinh.package_dir) / 'ban_tho'
 
 
 def _bo_moi(may, tep):

@@ -62,7 +62,7 @@ def _sheet_attributes(sheet, style_of):
             'dòng': sorted((key, dimension.height, dimension.hidden, dimension.outlineLevel, style_of(dimension)) for key, dimension in sheet.row_dimensions.items())}
 
 
-def so(first, second):
+def number_of(first, second):
     """[chỗ lệch] giữa hai file (đường dẫn hay đối tượng file); rỗng = trùng."""
     first_book, second_book = openpyxl.load_workbook(first), openpyxl.load_workbook(second)
     differences = []
@@ -102,7 +102,7 @@ def _hyperlink_of(cell):
 
 def main(argv=None):
     first, second = (argv or sys.argv[1:])[:2]
-    differences = so(first, second)
+    differences = number_of(first, second)
     for difference in differences[:MAX_PRINTED]:
         print(difference)
     print(f'{len(differences)} chỗ lệch' if differences else 'Trùng')

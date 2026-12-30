@@ -14,7 +14,7 @@ from . import http_that
 
 @pytest.fixture
 def dia_ban(phien):
-    db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P')
+    db = M.Locality(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P')
     phien.add(db)
     phien.commit()
     return db
@@ -75,7 +75,7 @@ def test_xep_nhan_gia_han_xong(phien, may_khach, dia_ban, nguoi):
     dong = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/viec?gon=true', headers=nguoi['nv']).json()[0]
     assert all(set(s['du_lieu']) == set(dong) and s['dia_ban_id'] == dia_ban.id for s in sk) and sk[-1]['du_lieu'] == dong
     assert (sk[2]['du_lieu']['tien_do'], sk[2]['du_lieu']['thong_bao'], sk[2]['du_lieu']['lan_nhan']) == (40, '12/30 hồ sơ', 1)
-    assert [n.hanh_dong for n in phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'viec').order_by(M.NhatKy.id)).scalars()] == ['them', 'nhan', 'xong']
+    assert [n.hanh_dong for n in phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'viec').order_by(M.AuditLog.id)).scalars()] == ['them', 'nhan', 'xong']
     # gia hạn không đổi tiến độ: không phát thêm sự kiện
     v2 = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
     _nhan(may_khach, nguoi['tho1'])
@@ -108,7 +108,7 @@ def test_may_chet_viec_ve_hang_doi_may_cu_khong_ghi_de_duoc(phien, may_khach, di
 
 def test_qua_so_lan_nhan_thi_dat_loi_khong_giao_nua(phien, may_khach, dia_ban, nguoi):
     v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
-    for lan in range(1, V.SO_LAN_TOI_DA + 1):
+    for lan in range(1, V.MAX_ATTEMPTS + 1):
         assert _nhan(may_khach, nguoi['tho1'])['lan_nhan'] == lan
         _het_han(phien, v['id'])
     assert _nhan(may_khach, nguoi['tho2']) is None                                              # lần thứ tư: không giao nữa
@@ -126,17 +126,17 @@ def test_quet_tra_viec_qua_han_lau_ve_hang(phien, may_khach, dia_ban, nguoi):
     hàng dù không máy nào hỏi việc; quá hạn ít hơn thì để nguyên (máy thợ ngủ dậy vẫn gia hạn tiếp được); đủ 3 lần nhận → lỗi."""
     v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
     _nhan(may_khach, nguoi['tho1'])
-    _lui_han(phien, v['id'], V.TRA_SAU_GIAY - 60)                                               # quá hạn nhưng chưa lâu
-    assert V.tra_qua_han(phien) == 0
+    _lui_han(phien, v['id'], V.RETURN_AFTER_SECONDS - 60)                                               # quá hạn nhưng chưa lâu
+    assert V.return_overdue(phien) == 0
     phien.commit()
     assert may_khach.post(f'/api/v1/viec/{v["id"]}/gia-han', headers=nguoi['tho1'], json={'lan_nhan': 1}).status_code == 200
-    _lui_han(phien, v['id'], V.TRA_SAU_GIAY + 60)
+    _lui_han(phien, v['id'], V.RETURN_AFTER_SECONDS + 60)
     truoc = len(_su_kien(may_khach, nguoi['nv']))
-    assert V.tra_qua_han(phien) == 1
+    assert V.return_overdue(phien) == 1
     phien.commit()
     sau = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nguoi['nv']).json()
     assert (sau['trang_thai'], sau['thiet_bi_nhan_id'], sau['han_thue'], sau['lan_nhan'], sau['qua_han'], sau['thong_bao']) == \
-        ('cho', None, None, 1, False, V.CAU_VE_HANG)
+        ('cho', None, None, 1, False, V.RETURN_TO_QUEUE_MESSAGE)
     sk = _su_kien(may_khach, nguoi['nv'])
     assert len(sk) == truoc + 1 and sk[-1]['du_lieu'] == sau                                     # trang đang mở thấy ngay
     r = may_khach.post(f'/api/v1/viec/{v["id"]}/gia-han', headers=nguoi['tho1'], json={'lan_nhan': 1})
@@ -144,16 +144,16 @@ def test_quet_tra_viec_qua_han_lau_ve_hang(phien, may_khach, dia_ban, nguoi):
     assert _nhan(may_khach, nguoi['tho2'])['lan_nhan'] == 2
     # đủ SO_LAN_TOI_DA lần: lượt quét đặt lỗi như lúc nhận
     v2 = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
-    for lan in range(1, V.SO_LAN_TOI_DA + 1):
+    for lan in range(1, V.MAX_ATTEMPTS + 1):
         assert _nhan(may_khach, nguoi['tho1'])['lan_nhan'] == lan
-        if lan < V.SO_LAN_TOI_DA:
+        if lan < V.MAX_ATTEMPTS:
             _het_han(phien, v2['id'])
-    _lui_han(phien, v2['id'], V.TRA_SAU_GIAY + 1)
-    assert V.tra_qua_han(phien) == 1
+    _lui_han(phien, v2['id'], V.RETURN_AFTER_SECONDS + 1)
+    assert V.return_overdue(phien) == 1
     phien.commit()
     sau = may_khach.get(f'/api/v1/viec/{v2["id"]}', headers=nguoi['nv']).json()
     assert sau['trang_thai'] == 'loi' and 'ngừng giữa chừng 3 lần' in sau['loi']
-    assert V.tra_qua_han(phien) == 0                                                            # lượt sau: không còn gì
+    assert V.return_overdue(phien) == 0                                                            # lượt sau: không còn gì
 
 
 def test_tra_lai_khi_dung_giua_chung(phien, may_khach, dia_ban, nguoi):
@@ -162,18 +162,18 @@ def test_tra_lai_khi_dung_giua_chung(phien, may_khach, dia_ban, nguoi):
     v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
     n = _nhan(may_khach, nguoi['tho1'])
     tb1 = n['thiet_bi_nhan_id']
-    assert not V.tra_lai(phien, tb1 + 10 ** 6, v['id'], 1) and not V.tra_lai(phien, tb1, v['id'], 2)
-    assert not V.tra_lai(phien, tb1, 10 ** 9, 1)
-    assert V.tra_lai(phien, tb1, v['id'], 1)
+    assert not V.return_back(phien, tb1 + 10 ** 6, v['id'], 1) and not V.return_back(phien, tb1, v['id'], 2)
+    assert not V.return_back(phien, tb1, 10 ** 9, 1)
+    assert V.return_back(phien, tb1, v['id'], 1)
     phien.commit()
     sau = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nguoi['nv']).json()
     assert (sau['trang_thai'], sau['thiet_bi_nhan_id'], sau['han_thue'], sau['lan_nhan'], sau['thong_bao']) == \
-        ('cho', None, None, 1, V.CAU_DUNG)
+        ('cho', None, None, 1, V.STOP_MESSAGE)
     assert _su_kien(may_khach, nguoi['nv'])[-1]['du_lieu'] == sau
     assert may_khach.post(f'/api/v1/viec/{v["id"]}/xong', headers=nguoi['tho1'], json={'lan_nhan': 1}).status_code == 409
     assert _nhan(may_khach, nguoi['tho2'])['lan_nhan'] == 2                                     # nhận lại ngay, không chờ hết thuê
     may_khach.post(f'/api/v1/viec/{v["id"]}/xong', headers=nguoi['tho2'], json={'lan_nhan': 2})
-    assert not V.tra_lai(phien, None, v['id'], 2) and not V.tra_lai(phien, n['thiet_bi_nhan_id'], v['id'], 2)
+    assert not V.return_back(phien, None, v['id'], 2) and not V.return_back(phien, n['thiet_bi_nhan_id'], v['id'], 2)
 
 
 def test_tra_lai_van_tinh_vao_tran_lan_nhan(phien, may_khach, dia_ban, nguoi):
@@ -182,7 +182,7 @@ def test_tra_lai_van_tinh_vao_tran_lan_nhan(phien, may_khach, dia_ban, nguoi):
     v = _tao(may_khach, nguoi['nv'], dia_ban.id).json()
     for lan in (1, 2):
         n = _nhan(may_khach, nguoi['tho1'])
-        assert n['lan_nhan'] == lan and V.tra_lai(phien, n['thiet_bi_nhan_id'], v['id'], lan)
+        assert n['lan_nhan'] == lan and V.return_back(phien, n['thiet_bi_nhan_id'], v['id'], lan)
         phien.commit()
     assert _nhan(may_khach, nguoi['tho1'])['lan_nhan'] == 3
     _het_han(phien, v['id'])
@@ -223,7 +223,7 @@ def test_huy_may_dang_lam_biet_o_lan_gia_han_ke(phien, may_khach, dia_ban, nguoi
     assert r.status_code == 409 and r.json()['ma'] == 'mat_viec' and r.json()['hien_tai']['trang_thai'] == 'huy'
     assert may_khach.post(f'/api/v1/viec/{v["id"]}/huy', headers=nguoi['nv']).json()['ma'] == 'viec_da_ket_thuc'
     assert _nhan(may_khach, nguoi['tho2']) is None
-    assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.hanh_dong == 'huy')).scalar() == 1
+    assert phien.execute(select(func.count()).select_from(M.AuditLog).where(M.AuditLog.hanh_dong == 'huy')).scalar() == 1
 
 
 def test_quyen_va_du_lieu_sai(phien, may_khach, vao, dia_ban, nguoi):
@@ -246,10 +246,10 @@ def test_quyen_va_du_lieu_sai(phien, may_khach, vao, dia_ban, nguoi):
     assert may_khach.post('/api/v1/viec/999999/huy', headers=nguoi['nv']).status_code == 404
     assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/viec?trang_thai=la', headers=xem).status_code == 422
     # phiên OCR của địa bàn khác không gắn được
-    khac = M.DiaBan(ma='tinh_t/xa_khac', ten_tinh='T', ten_xa='K')
+    khac = M.Locality(ma='tinh_t/xa_khac', ten_tinh='T', ten_xa='K')
     phien.add(khac)
     phien.flush()
-    po = M.PhienOcr(dia_ban_id=khac.id, ma='p')
+    po = M.OcrSession(dia_ban_id=khac.id, ma='p')
     phien.add(po)
     phien.commit()
     assert _tao(may_khach, nguoi['nv'], dia_ban.id, phien_ocr_id=po.id).status_code == 422
@@ -264,7 +264,7 @@ def test_gui_lai_cung_khoa(phien, may_khach, dia_ban, nguoi):
     hk = {**nguoi['nv'], 'Idempotency-Key': 'k-tao'}
     a, b = _tao(may_khach, hk, dia_ban.id), _tao(may_khach, hk, dia_ban.id)
     assert a.status_code == b.status_code == 201 and a.json() == b.json()
-    assert phien.execute(select(func.count()).select_from(M.Viec)).scalar() == 1
+    assert phien.execute(select(func.count()).select_from(M.Job)).scalar() == 1
     # máy làm việc mất mạng lúc nhận: gửi lại đúng khóa → nhận lại CHÍNH việc đó, không đốt thêm lượt
     hn = {**nguoi['tho1'], 'Idempotency-Key': 'k-nhan'}
     n1 = may_khach.post('/api/v1/viec/nhan', headers=hn, json={'loai': ['ocr']}).json()['viec']
@@ -327,12 +327,12 @@ def test_nhieu_may_nhan_cung_luc_moi_viec_mot_may(may_khach_that):
 
     kh, nm = may_khach_that
     with nm.begin() as p:
-        db = M.DiaBan(ma='song_song/viec', ten_tinh='T', ten_xa='X')
-        nd = M.NguoiDung(email='tho-song-song@gmail.com', vai='admin')
+        db = M.Locality(ma='song_song/viec', ten_tinh='T', ten_xa='X')
+        nd = M.User(email='tho-song-song@gmail.com', vai='admin')
         p.add_all([db, nd])
         p.flush()
         for _ in range(5):
-            V.tao(p, nd.id, db.id, 'ocr_song_song')
+            V.create(p, nd.id, db.id, 'ocr_song_song')
         db_id, nd_id = db.id, nd.id
     try:
         may = []
@@ -349,7 +349,7 @@ def test_nhieu_may_nhan_cung_luc_moi_viec_mot_may(may_khach_that):
     finally:
         with nm.begin() as p:
             http_that.cho_xoa_nhat_ky(p)
-            p.execute(delete(M.NhatKy).where((M.NhatKy.dia_ban_id == db_id) | (M.NhatKy.nguoi_dung_id == nd_id)))
-            p.execute(delete(M.LichSu).where(M.LichSu.dia_ban_id == db_id))
-            p.execute(delete(M.DiaBan).where(M.DiaBan.id == db_id))
-            p.execute(delete(M.NguoiDung).where(M.NguoiDung.id == nd_id))
+            p.execute(delete(M.AuditLog).where((M.AuditLog.dia_ban_id == db_id) | (M.AuditLog.nguoi_dung_id == nd_id)))
+            p.execute(delete(M.History).where(M.History.dia_ban_id == db_id))
+            p.execute(delete(M.Locality).where(M.Locality.id == db_id))
+            p.execute(delete(M.User).where(M.User.id == nd_id))

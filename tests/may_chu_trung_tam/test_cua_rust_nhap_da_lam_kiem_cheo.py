@@ -20,13 +20,13 @@ def _gieo_dl(m, trang_thai):
     db = c['db0']
     with sessionmaker_(m) as p:
         if trang_thai in ('nguoi', 'may', 'nguoi_roi_may', 'nguoi_ten_gach'):
-            p.add(M.DaLamNguon(dia_ban_id=db, ten='thu/web.xlsx' if trang_thai == 'nguoi_ten_gach' else 'web.xlsx', sheet='S1', so_dong=2))
-            p.add_all([M.DaLamDong(dia_ban_id=db, dong=2, ma='AA 1', khoa_ma='AA1', to_thua='1_1', chu='Một'),
-                       M.DaLamDong(dia_ban_id=db, dong=3, ma='', to_thua='1_2', dia_chi='Xóm')])
+            p.add(M.DoneSource(dia_ban_id=db, ten='thu/web.xlsx' if trang_thai == 'nguoi_ten_gach' else 'web.xlsx', sheet='S1', so_dong=2))
+            p.add_all([M.DoneRow(dia_ban_id=db, dong=2, ma='AA 1', khoa_ma='AA1', to_thua='1_1', chu='Một'),
+                       M.DoneRow(dia_ban_id=db, dong=3, ma='', to_thua='1_2', dia_chi='Xóm')])
         nk = {'nguoi': [c['id_nv']], 'nguoi_ten_gach': [c['id_nv']], 'may': [None], 'nguoi_roi_may': [c['id_admin'], None],
               'mat_nguon': [c['id_nv']]}.get(trang_thai, [])
         for n in nk:
-            p.add(M.NhatKy(nguoi_dung_id=n, dia_ban_id=db, hanh_dong='nhap', doi_tuong='da_lam', doi_tuong_id=str(db), sau={'so_dong': 2}))
+            p.add(M.AuditLog(nguoi_dung_id=n, dia_ban_id=db, hanh_dong='nhap', doi_tuong='da_lam', doi_tuong_id=str(db), sau={'so_dong': 2}))
             p.flush()
         p.commit()
     return c

@@ -15,7 +15,7 @@ from trung_tam import may_tho
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import tep_dia_ban as TDB
-from trung_tam.kho_tep import KhoTep
+from trung_tam.kho_tep import FileStore
 
 PHIEN_MAY = 'ocr_thon_a'
 BANG = 'ra_soat.xlsx'
@@ -23,7 +23,7 @@ GOC_ZIP = f'data/tinh_t/xa_p/dot/{PHIEN_MAY}'
 
 
 def _dong(_id, ma, **kw):
-    _, review = RS.loi()
+    _, review = RS.error()
     r = {c: '' for c, _ in review.DATA_COLUMNS}
     r.update({'_id': _id, '_ma_ho_so': ma, '_trang_thai': 'Chưa kiểm', '_ghi_chu_kiem': '', '_file_gcn': f'{ma}-GCN.pdf', '_file_gt': '',
               '_rel': 'Chủ trên GCN', '_issues': '', '_yellow': set()})
@@ -33,35 +33,35 @@ def _dong(_id, ma, **kw):
 
 @pytest.fixture
 def kho(goc_may_chu, app_thu):
-    k = KhoTep(goc_may_chu / 'kho_tep')
-    app_thu.state.kho_tep = k
+    k = FileStore(goc_may_chu / 'kho_tep')
+    app_thu.state.file_store = k
     return k
 
 
 @pytest.fixture
 def du_lieu(phien, kho, tmp_path):
     """Địa bàn + phiên có tổng kết, bảng 4 dòng của 3 hồ sơ, JSON hồ sơ; HS1 và HS2 có PDF trong kho tệp, HS3 chưa có hồ sơ trên máy chủ."""
-    db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234', cau_hinh={'ma_xa': '01234'})
+    db = M.Locality(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234', cau_hinh={'ma_xa': '01234'})
     phien.add(db)
     phien.flush()
-    RS.nhap_bang(phien, db, PHIEN_MAY, BANG, [
+    RS.import_table(phien, db, PHIEN_MAY, BANG, [
         _dong('HS1#1', 'HS1', C='AB 400400', D=date(2003, 10, 6), H='NGUYỄN VĂN GIẢ', I='012345678901', J=date(1974, 11, 2), AA=86.3),
         _dong('HS1#2', 'HS1', H='TRẦN THỊ GIẢ', J='1980'),
         _dong('HS2#1', 'HS2', C='AB 500500', H='LÊ VĂN GIẢ', AA=120.0),
         _dong('HS3#1', 'HS3', C='AB 600600', H='PHẠM THỊ GIẢ', _trang_thai='Đã kiểm')])
-    po = phien.execute(select(M.PhienOcr)).scalar_one()
+    po = phien.execute(select(M.OcrSession)).scalar_one()
     po.manifest, po.tong_ket = {'don_vi': 'Thôn A', 'batch_id': PHIEN_MAY, 'files': []}, {'ho_so': 3}
     for ma in ('HS1', 'HS2'):
-        hs = M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua={'ma_ho_so': ma, 'rows': [{'_id': f'{ma}#1', '_ma_ho_so': ma}]})
+        hs = M.Dossier(phien_ocr_id=po.id, ma=ma, ket_qua={'ma_ho_so': ma, 'rows': [{'_id': f'{ma}#1', '_ma_ho_so': ma}]})
         phien.add(hs)
         phien.flush()
         f = tmp_path / f'{ma}-GCN.pdf'
         f.write_bytes(f'%PDF-gia {ma}'.encode())
-        sha256, co, _ = kho.nhap(f)
-        tep = M.Tep(sha256=sha256, co=co)
+        sha256, co, _ = kho.import_file(f)
+        tep = M.FileRecord(sha256=sha256, co=co)
         phien.add(tep)
         phien.flush()
-        phien.add(M.HoSoTep(ho_so_id=hs.id, ten=f'{ma}-GCN.pdf', tep_id=tep.id, so_trang=1))
+        phien.add(M.DossierFile(ho_so_id=hs.id, ten=f'{ma}-GCN.pdf', tep_id=tep.id, so_trang=1))
     phien.commit()
     return db, po
 
@@ -81,7 +81,7 @@ def _zip(kh, h, po, lan, phan):
 
 def _bang_tra_ve(z, tmp_path, ten='tra_ve.xlsx', sua=None, them=(), xoa=()):
     """Bảng trong ZIP của một phần → file người nhận trả về sau khi sửa (bằng chính review.update_review như bản chỉ Rà soát)."""
-    _, review = RS.loi()
+    _, review = RS.error()
     f = tmp_path / ten
     f.write_bytes(z.read(f'{GOC_ZIP}/{BANG}'))
     if sua or them:
@@ -105,7 +105,7 @@ def _so(kh, h, po, token, goc=None):
 
 def _dong_db(phien, ma_dong):
     phien.expire_all()
-    return phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.ma_dong == ma_dong)).scalar()
+    return phien.execute(select(M.ReviewRow).where(M.ReviewRow.ma_dong == ma_dong)).scalar()
 
 
 def _luu(kh, h, phien, ma_dong, form, trang_thai='Chưa kiểm'):
@@ -117,7 +117,7 @@ def _luu(kh, h, phien, ma_dong, form, trang_thai='Chưa kiểm'):
 # ------------------------------------------------------------------------------------------------------------ chia
 def test_chia_luu_bang_goc_vao_cay_tep_va_zip_dung_luc_tai(phien, may_khach, vao, du_lieu, kho, tmp_path):
     db, po = du_lieu
-    cg, review, _ = CG.loi()
+    cg, review, _ = CG.error()
     sua, xem = vao('a@gmail.com', quyen={db.id: 'sua'}), vao('x@gmail.com', quyen={db.id: 'xem'})
     duong = f'/api/v1/phien-ocr/{po.id}/chia-gop'
     tq = may_khach.get(duong, headers=xem).json()
@@ -129,7 +129,7 @@ def test_chia_luu_bang_goc_vao_cay_tep_va_zip_dung_luc_tai(phien, may_khach, vao
         ('Phần 1', 1, 2, f'{PHIEN_MAY}__Phần 1.zip', []), ('Phần 2', 2, 2, f'{PHIEN_MAY}__Phần 2.zip', ['HS3'])]
     assert 'thành 2 phần' in kq['cau'] and len(kq['canh_bao']) == 1 and 'HS3' in kq['canh_bao'][0]
     # bảng lúc chia + chia.json nằm trong cây tệp của địa bàn, không có file ZIP nào được lưu
-    tep = TDB.doc(phien, db.id, f'dot/{PHIEN_MAY}/chia/')
+    tep = TDB.read(phien, db.id, f'dot/{PHIEN_MAY}/chia/')
     assert sorted(d.rsplit('/', 1)[-1] for d in tep) == ['chia.json', 'goc.xlsx'] and all(f'/chia/{lan["id"]}/' in d for d in tep)
     assert may_khach.get(duong, headers=xem).json()['lan_chia'] == [lan]
     # ZIP phần 1: đúng đường dẫn giải nén vào thư mục cài bản chỉ Rà soát; bảng chỉ còn dòng của HS1, mang tab _CHIA
@@ -154,7 +154,7 @@ def test_chia_luu_bang_goc_vao_cay_tep_va_zip_dung_luc_tai(phien, may_khach, vao
         r = may_khach.post(f'{duong}/chia', headers=sua, json={'bang': BANG, 'giao': giao})
         assert r.status_code == 422 and chu in r.json()['loi'], r.text
     assert may_khach.get(duong, headers=xem, params={'bang': 'la.xlsx'}).status_code == 404
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_bang', M.NhatKy.hanh_dong == 'chia')).scalar_one()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'ra_soat_bang', M.AuditLog.hanh_dong == 'chia')).scalar_one()
     assert nk.sau['lan_chia'] == lan['id'] and [p['so_ho_so'] for p in nk.sau['phan']] == [1, 2]
 
 
@@ -193,15 +193,15 @@ def test_gop_ba_chieu_tu_gop_xung_dot_them_xoa(phien, may_khach, vao, du_lieu, k
     assert kq['thong_bao'] == f'Đã gộp vào {BANG}: sửa 4 ô của 3 dòng, thêm 1 dòng.' and kq['canh_bao'] == []
     d1, d2, d3 = _dong_db(phien, 'HS1#1'), _dong_db(phien, 'HS1#2'), _dong_db(phien, 'HS2#1')
     assert (d1.gia_tri['H'], d1.trang_thai, d1.gia_tri['I']) == ('NGUYỄN VĂN GIẢ A', 'Đã kiểm', '099999999999')   # ô người khác sửa vẫn còn
-    assert RS.giai_ma(d2.gia_tri['J']) == '1981' and RS.giai_ma(d3.gia_tri['AA']) == 125.5
+    assert RS.decode(d2.gia_tri['J']) == '1981' and RS.decode(d3.gia_tri['AA']) == 125.5
     tay = _dong_db(phien, 'HS1#tay1')
-    assert (tay.gia_tri['H'], tay.trang_thai, tay.ghi_chu, tay.may['_rel']) == ('NGƯỜI THÊM', 'Đã kiểm', 'thêm ở máy riêng', RS.REL_THEM_TAY)
+    assert (tay.gia_tri['H'], tay.trang_thai, tay.ghi_chu, tay.may['_rel']) == ('NGƯỜI THÊM', 'Đã kiểm', 'thêm ở máy riêng', RS.REL_ADD_MANUAL)
     assert _dong_db(phien, 'HS3#1') is not None
-    ls = phien.execute(select(M.LichSu).where(M.LichSu.bang == 'ra_soat_dong', M.LichSu.nguon == 'gop')).scalars().all()
+    ls = phien.execute(select(M.History).where(M.History.bang == 'ra_soat_dong', M.History.nguon == 'gop')).scalars().all()
     assert sorted((x.viec, x.ma) for x in ls) == [('sua', 'HS1#1'), ('sua', 'HS1#2'), ('sua', 'HS2#1'), ('them', 'HS1#tay1')]
     assert len({x.luot for x in ls}) == 1 and all(x.email for x in ls)
     # nhật ký từng dòng + một dòng tổng; sự kiện cho người đang mở bảng; lần chia ghi giờ gộp của cả hai phần
-    assert phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_bang', M.NhatKy.hanh_dong == 'gop')).scalar_one().sau['ket_qua']['o'] == 4
+    assert phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'ra_soat_bang', M.AuditLog.hanh_dong == 'gop')).scalar_one().sau['ket_qua']['o'] == 4
     sk = [json.loads(x.split('data: ', 1)[1].splitlines()[0]) for x in may_khach.get('/api/v1/su-kien?tu=0&mot_lan=1', headers=sua).text.split('\n\n')
           if 'data: ' in x]
     assert {x['du_lieu']['ma_dong'] for x in sk if x['doi_tuong'] == 'ra_soat_dong'} >= {'HS1#1', 'HS1#2', 'HS2#1', 'HS1#tay1'}
@@ -232,7 +232,7 @@ def test_ghi_giu_o_nguoi_khac_vua_sua_sau_luc_so(phien, may_khach, vao, du_lieu,
     assert kq['ket_qua'] == {'o': 1, 'dong': 1, 'them': 0, 'xoa': 0, 'giu_cua_nguoi_khac': 2, 'co_trang_thai': False}
     assert len(kq['canh_bao']) == 2 and all('vừa được người khác sửa' in c for c in kq['canh_bao']) and 'NGƯỜI KHÁC VỪA SỬA' in kq['canh_bao'][0]
     d1 = _dong_db(phien, 'HS1#1')
-    assert d1.gia_tri['H'] == 'NGƯỜI KHÁC VỪA SỬA' and RS.giai_ma(d1.gia_tri['AA']) == 90.0       # ô không ai đụng vẫn được ghi
+    assert d1.gia_tri['H'] == 'NGƯỜI KHÁC VỪA SỬA' and RS.decode(d1.gia_tri['AA']) == 90.0       # ô không ai đụng vẫn được ghi
     assert _dong_db(phien, 'HS1#2').gia_tri['H'] == 'TRẦN THỊ GIẢ B'
     # người khác (cùng quyền sửa) không dùng được lần nạp của người này
     nap3 = _nap(may_khach, sua, po, tv).json()
@@ -241,13 +241,13 @@ def test_ghi_giu_o_nguoi_khac_vua_sua_sau_luc_so(phien, may_khach, vao, du_lieu,
 
 def test_bang_khong_co_tab_chia_va_file_khong_dung(phien, may_khach, vao, du_lieu, kho, tmp_path):
     db, po = du_lieu
-    _, review, _ = CG.loi()
+    _, review, _ = CG.error()
     sua = vao('a@gmail.com', quyen={db.id: 'sua'})
     lan = _chia(may_khach, sua, po, [{'ten': 'Phần 1', 'ma': ['HS1']}])['lan_chia']
     # bảng chép cả phiên rồi sửa trực tiếp (không qua nút Chia): lấy chính bảng lúc chia trong kho, sửa một ô
-    goc = next(c for c in CG.cac_lan_chia(phien, kho, po) if c['id'] == lan['id'])['_goc']
+    goc = next(c for c in CG.split_times(phien, kho, po) if c['id'] == lan['id'])['_goc']
     f = tmp_path / 'chep_ca_phien.xlsx'
-    f.write_bytes(kho.mo(goc).read_bytes())
+    f.write_bytes(kho.open_file(goc).read_bytes())
     review.update_review(f, {'HS2#1': {'H': 'LÊ VĂN GIẢ C'}})
     r = _nap(may_khach, sua, po, f)
     nap = r.json()
@@ -292,18 +292,18 @@ def test_ve_tai_zip_dung_nhieu_lan_tai_tiep_khong_can_header_dang_nhap(phien, ma
         t = may_khach.get(ve['duong'], headers={'Range': f'bytes={a}-', 'If-Range': r.headers['etag']})
         assert t.status_code == 206 and ca[:a] + t.content == ca
     assert may_khach.get('/api/v1/tai-zip-chia/ve-khong-co').status_code == 404
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip')).scalar_one()             # lần tải tiếp không ghi thêm
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'tai_zip')).scalar_one()             # lần tải tiếp không ghi thêm
     assert nk.sau['phan'] == 'Phần 1' and nk.sau['so_tep'] == 1 and nk.nguoi_dung_id is not None
     # kiểm chéo 24/11/2026: lượt đầu của một phần mà xin Range từ byte 1 (liên kết lộ ra: tải trọn gói trừ 'P' của 'PK') trước đây không
     # để lại dòng nào — nay IP chưa có dòng cho phần đó thì ghi (kèm IP, byte đầu); cùng IP tải tiếp thì không ghi thêm
     ve2 = may_khach.post(duong, headers=sua, json={'phan': 'Phần 2'}).json()
     for _ in range(2):
         assert may_khach.get(ve2['duong'], headers={'Range': 'bytes=1-'}).status_code == 206
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip').order_by(M.NhatKy.id)).scalars().all()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'tai_zip').order_by(M.AuditLog.id)).scalars().all()
     assert len(nk) == 2 and (nk[1].sau['phan'], nk[1].sau['tu_byte']) == ('Phần 2', 1) and nk[1].sau['ip']
     # người vừa bị thu quyền sửa thì vé đã cấp cũng hết dùng
     ve3 = may_khach.post(duong, headers=sua, json={'phan': 'Phần 2'}).json()
-    phien.execute(M.QuyenDiaBan.__table__.update().where(M.QuyenDiaBan.dia_ban_id == db.id).values(vai='xem'))
+    phien.execute(M.LocalityPermission.__table__.update().where(M.LocalityPermission.dia_ban_id == db.id).values(vai='xem'))
     phien.commit()
     r = may_khach.get(ve3['duong'])
     assert r.status_code == 404 and 'Tải ZIP' in r.json()['loi']
@@ -314,7 +314,7 @@ def test_ve_tai_zip_het_han(phien, may_khach, vao, du_lieu, kho):
     sua = vao('a@gmail.com', quyen={db.id: 'sua'})
     lan = _chia(may_khach, sua, po)['lan_chia']
     ve = may_khach.post(f'/api/v1/phien-ocr/{po.id}/chia-gop/{lan["id"]}/ve-tai', headers=sua, json={'phan': 'Phần 2'}).json()
-    phien.execute(M.VeTai.__table__.update().values(het_han_luc=datetime(2026, 11, 1, tzinfo=timezone.utc)))
+    phien.execute(M.DownloadTicket.__table__.update().values(het_han_luc=datetime(2026, 11, 1, tzinfo=timezone.utc)))
     phien.commit()
     r = may_khach.get(ve['duong'])
     assert r.status_code == 404 and 'hết hạn' in r.json()['loi']
@@ -327,11 +327,11 @@ def test_lan_nap_con_sau_khi_may_chu_khoi_dong_lai(phien, may_khach, khoi_dong_l
     lan = _chia(may_khach, sua, po, [{'ten': 'Phần 1', 'ma': ['HS1']}])['lan_chia']
     tv = _bang_tra_ve(_zip(may_khach, sua, po, lan, 'Phần 1'), tmp_path, sua={'HS1#1': {'H': 'TÊN TỪ BẢNG TRẢ VỀ'}})
     nap = _nap(may_khach, sua, po, tv).json()
-    luu = phien.execute(select(M.GopNapBang)).scalar_one()
+    luu = phien.execute(select(M.MergeImportTable)).scalar_one()
     assert (luu.token, luu.ten_tep, luu.bang, luu.thong_tin['nguoi'], luu.thong_tin['ma'], len(luu.dong)) == (nap['token'], 'tra_ve.xlsx', BANG, 'Phần 1', ['HS1'], 2)
     assert _so(may_khach, sua, po, nap['token'])['thong_ke']['tu_gop'] == 1
     khoi_dong_lai()
-    phien.execute(M.GopKetQuaSo.__table__.delete())                                              # CSDL dựng lại: bảng UNLOGGED trống
+    phien.execute(M.MergeLedgerResult.__table__.delete())                                              # CSDL dựng lại: bảng UNLOGGED trống
     phien.commit()
     duong = f'/api/v1/phien-ocr/{po.id}/chia-gop/ghi'
     r = may_khach.post(duong, headers=sua, json={'token': nap['token'], 'chon': {}})
@@ -340,14 +340,14 @@ def test_lan_nap_con_sau_khi_may_chu_khoi_dong_lai(phien, may_khach, khoi_dong_l
     r = may_khach.post(duong, headers=sua, json={'token': nap['token'], 'chon': {}})
     assert r.status_code == 200 and r.json()['ket_qua']['o'] == 1, r.text
     assert _dong_db(phien, 'HS1#1').gia_tri['H'] == 'TÊN TỪ BẢNG TRẢ VỀ'
-    assert phien.execute(select(M.GopNapBang)).scalars().all() == []                             # ghi xong: dọn lần nạp
+    assert phien.execute(select(M.MergeImportTable)).scalars().all() == []                             # ghi xong: dọn lần nạp
     # lần nạp bỏ dở quá 2 ngày được dọn ở lần nạp sau
     cu = _nap(may_khach, sua, po, tv).json()['token']
-    phien.execute(M.GopNapBang.__table__.update().values(tao_luc=datetime(2026, 11, 1, tzinfo=timezone.utc)))
+    phien.execute(M.MergeImportTable.__table__.update().values(tao_luc=datetime(2026, 11, 1, tzinfo=timezone.utc)))
     phien.commit()
     moi = _nap(may_khach, sua, po, tv).json()['token']
     phien.expire_all()
-    assert [b.token for b in phien.execute(select(M.GopNapBang)).scalars()] == [moi] and cu != moi
+    assert [b.token for b in phien.execute(select(M.MergeImportTable)).scalars()] == [moi] and cu != moi
 
 
 # ------------------------------------------------------------------------------------------------------------ chặn khi Ép chạy lại
@@ -360,7 +360,7 @@ def test_chan_luu_chia_gop_khi_phien_dang_ep_chay_lai(phien, may_khach, vao, du_
     _so(may_khach, sua, po, nap['token'])
 
     def viec_ocr(ghi_de, trang_thai='cho'):
-        v = M.Viec(dia_ban_id=db.id, loai=may_tho.LOAI_OCR, khoa_trung=f'ocr:{po.ma}', phien_ocr_id=po.id, trang_thai=trang_thai,
+        v = M.Job(dia_ban_id=db.id, loai=may_tho.KIND_OCR, khoa_trung=f'ocr:{po.ma}', phien_ocr_id=po.id, trang_thai=trang_thai,
                    tham_so={'don_vi': 'Thôn A', 'loai': 'gcn', 'ma_phien': po.ma, 'ghi_de': ghi_de, 'ocr_lai': []})
         phien.add(v)
         phien.commit()

@@ -163,21 +163,21 @@ def test_doi_so_la_va_help(capsys):
 
 # ------------------------------------------------------------------------------------------------------------ CSDL thử
 def test_doc_lich_su_do_trigger_ghi(phien):
-    db = M.DiaBan(ma='bac_ninh/x', ten_tinh='Bắc Ninh', ten_xa='Xã X')
+    db = M.Locality(ma='bac_ninh/x', ten_tinh='Bắc Ninh', ten_xa='Xã X')
     phien.add(db)
     phien.flush()
-    po = M.PhienOcr(dia_ban_id=db.id, ma='p')
+    po = M.OcrSession(dia_ban_id=db.id, ma='p')
     phien.add(po)
     phien.flush()
     phien.info.pop('lich_su', None)
-    lich_su.dat(phien, nguon='ocr')
-    d = M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='HS1#1', ma_ho_so='HS1',
+    lich_su.set(phien, source='ocr')
+    d = M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='HS1#1', ma_ho_so='HS1',
                      gia_tri={'C': 'AB 1', 'H': 'Lê Văn C', 'I': '001'}, may={'_rel': 'x'})
-    d2 = M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='HS1#2', ma_ho_so='HS1', gia_tri={'C': 'AB 1'})
+    d2 = M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='HS1#2', ma_ho_so='HS1', gia_tri={'C': 'AB 1'})
     phien.add_all([d, d2])
     phien.flush()
-    lich_su.dat(phien, nguon='tay')
-    phien.execute(update(M.RaSoatDong).where(M.RaSoatDong.id == d.id)
+    lich_su.set(phien, source='tay')
+    phien.execute(update(M.ReviewRow).where(M.ReviewRow.id == d.id)
                   .values(gia_tri={'C': 'AB 1', 'H': 'Lê Văn Cường', 'I': '001', 'T': '4'}, trang_thai='Đã kiểm', phien_ban=2))
     phien.flush()
     counter = T.count_edits(T.history_rows(phien.connection()), T.data_columns())

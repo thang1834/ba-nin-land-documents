@@ -54,21 +54,21 @@ def _gieo(m):
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(b)
     with sessionmaker_(m) as p:
-        tho = p.execute(select(M.ThietBi.id).where(M.ThietBi.loai == 'tho')).scalar_one()
-        s1 = p.execute(select(M.Tep.id).where(M.Tep.sha256 == S['s1'])).scalar_one()
-        p.add_all([M.TepDiaBan(dia_ban_id=db0, duong='ban_do/nam/xd.txt', tep_id=s1, nguoi_sua_id=c['id_nv']),
-                   M.TepDiaBan(dia_ban_id=db0, duong='ban_do/nam/giu.txt', tep_id=s1, nguoi_sua_id=c['id_nv'], phien_ban=3)])
+        tho = p.execute(select(M.Device.id).where(M.Device.loai == 'tho')).scalar_one()
+        s1 = p.execute(select(M.FileRecord.id).where(M.FileRecord.sha256 == S['s1'])).scalar_one()
+        p.add_all([M.LocalityFile(dia_ban_id=db0, duong='ban_do/nam/xd.txt', tep_id=s1, nguoi_sua_id=c['id_nv']),
+                   M.LocalityFile(dia_ban_id=db0, duong='ban_do/nam/giu.txt', tep_id=s1, nguoi_sua_id=c['id_nv'], phien_ban=3)])
         han = text("now() + interval '1 hour'")
 
         def dang(loai, ts, lan=1, **kw):
-            return M.Viec(dia_ban_id=db0, loai=loai, trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=lan, han_thue=han, tham_so=ts, **kw)
+            return M.Job(dia_ban_id=db0, loai=loai, trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=lan, han_thue=han, tham_so=ts, **kw)
         v = [dang('doc_ban_do', {'bo': 'nam', 'dgn': ['dau_vao/ban_do/nam/DC5.dgn']}, nhat_ky_truc_tiep={'tong': 1, 'dong': ['a']}),
              dang('buoc_1', {'dot': 'p1', 'kieu': 'tach_thon'}),
              dang('ocr', {'ma_phien': 'x', 'don_vi': 'Alpha'}),
              dang('doc_ban_do', {'bo': 'khong_co'}),
              dang('doc_ban_do', {'bo': 'bo_cu'}),
              dang('doc_ban_do', {}),
-             M.Viec(dia_ban_id=db0, loai='doc_ban_do', trang_thai='cho', tham_so={'bo': 'nam'}),
+             M.Job(dia_ban_id=db0, loai='doc_ban_do', trang_thai='cho', tham_so={'bo': 'nam'}),
              dang('doc_ban_do', {'bo': 'nam', 'dgn': 5})]
         p.add_all(v)
         p.commit()

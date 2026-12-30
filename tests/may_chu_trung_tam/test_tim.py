@@ -17,22 +17,22 @@ NGAY = date(2026, 11, 20)
 
 @pytest.fixture
 def hai_dia_ban(phien):
-    a, b = M.DiaBan(ma='tinh_t/xa_a', ten_tinh='Tỉnh T', ten_xa='Xã A'), M.DiaBan(ma='tinh_t/xa_b', ten_tinh='Tỉnh T', ten_xa='Xã B')
+    a, b = M.Locality(ma='tinh_t/xa_a', ten_tinh='Tỉnh T', ten_xa='Xã A'), M.Locality(ma='tinh_t/xa_b', ten_tinh='Tỉnh T', ten_xa='Xã B')
     phien.add_all([a, b])
     phien.commit()
     return a, b
 
 
 def _khoa(ma):
-    return TN.loi()[0].khoa_ma_ho_so(ma)
+    return TN.error()[0].khoa_ma_ho_so(ma)
 
 
 def _tn(db, ma, trang_thai='cho_chuyen', ngay=NGAY):
-    return M.TnHoSo(dia_ban_id=db.id, ngay=ngay, thon='Thôn Một', ma=ma, khoa_ma=_khoa(ma), trang_thai=trang_thai)
+    return M.IntakeDossier(dia_ban_id=db.id, ngay=ngay, thon='Thôn Một', ma=ma, khoa_ma=_khoa(ma), trang_thai=trang_thai)
 
 
 def _don(db, ma, ho_ten, form=None, mau='nn1', trang_thai='da_luu', nguon='may_tinh'):
-    return M.DonDkdd(dia_ban_id=db.id, ma_khach=f'k-{ma}-{ho_ten}', ma=ma, khoa_ma=_khoa(ma), thon='Thôn Một', ho_ten=ho_ten, mau=mau,
+    return M.RegistrationForm(dia_ban_id=db.id, ma_khach=f'k-{ma}-{ho_ten}', ma=ma, khoa_ma=_khoa(ma), thon='Thôn Một', ho_ten=ho_ten, mau=mau,
                      form=form or {}, ngay_luu=NGAY, trang_thai=trang_thai, nguon=nguon)
 
 
@@ -43,25 +43,25 @@ def _thua(to, thua):
 def _so(db, ma_to_thua, thu_tu, **cot):
     to, _, thua = ma_to_thua.partition('_')
     dong = {'Mã tờ-thửa': ma_to_thua, 'Số tờ bản đồ': to, 'Số thứ tự thửa đất': thua, **cot}
-    return M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._row_values(dong))
+    return M.ParcelTracking(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._row_values(dong))
 
 
 def _phien_ocr(phien, db, ma='ocr_thon_mot'):
-    po = M.PhienOcr(dia_ban_id=db.id, ma=ma, manifest={'don_vi': 'Thôn Một'})
+    po = M.OcrSession(dia_ban_id=db.id, ma=ma, manifest={'don_vi': 'Thôn Một'})
     phien.add(po)
     phien.flush()
     return po
 
 
 def _rs(po, ma_ho_so, n, **gia_tri):
-    return M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{ma_ho_so}#{n}', ma_ho_so=ma_ho_so, gia_tri=gia_tri)
+    return M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{ma_ho_so}#{n}', ma_ho_so=ma_ho_so, gia_tri=gia_tri)
 
 
 def _tim(kh, h, db_id, q):
     r = kh.get(f'/api/v1/dia-ban/{db_id}/tim', params={'q': q}, headers=h)
     assert r.status_code == 200, r.text
     kq = r.json()
-    assert [n['ma'] for n in kq['nhom']] == list(TIM.NHOM)
+    assert [n['ma'] for n in kq['nhom']] == list(TIM.GROUP)
     return kq['kieu'], {n['ma']: n for n in kq['nhom']}
 
 
@@ -163,7 +163,7 @@ def test_theo_ten_khong_dau(phien, may_khach, vao, hai_dia_ban):
 
 def test_gioi_han_moi_nhom_va_con_nua(phien, may_khach, vao, hai_dia_ban):
     a, _ = hai_dia_ban
-    n = TIM.SO_MOI_NHOM
+    n = TIM.PER_GROUP
     phien.add_all([_tn(a, f'CS {500000 + i}') for i in range(n + 3)] + [_tn(a, f'DD {600000 + i}') for i in range(n)])
     phien.add_all([_so(a, f'2_{i}', i, **{'Thông tin chủ': 'Phạm Văn Sắc'}) for i in range(1, n + 2)])
     phien.commit()
@@ -180,9 +180,9 @@ def test_gioi_han_moi_nhom_va_con_nua(phien, may_khach, vao, hai_dia_ban):
 def test_lop_chu_khop_config_khong_dau():
     """Mỗi chữ tiếng Việt có dấu (cả hoa) nằm đúng trong lớp của chữ không dấu mà config.khong_dau đổi nó ra; mẫu của một từ có chỗ cho
     dấu tổ hợp rời và thoát ký tự đặc biệt."""
-    cfg = TN.loi()[0]
-    lop = TIM.bang_bo_dau()
+    cfg = TN.error()[0]
+    lop = TIM.unaccented_table()
     mau = 'ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬĐÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ'
     for c in mau + mau.lower():
         assert c in lop[cfg.khong_dau(c)], c
-    assert TIM.mau_tu('d.') == f'[d{lop["d"]}]{TIM._COMBINING_MARKS}' + '\\.'
+    assert TIM.word_pattern('d.') == f'[d{lop["d"]}]{TIM._COMBINING_MARKS}' + '\\.'

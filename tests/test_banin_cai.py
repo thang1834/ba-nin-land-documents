@@ -48,7 +48,7 @@ def _bo(bin_dir, ky=True):
     if not ky:
         return bo
     ke = {t: hashlib.sha256(b).hexdigest() for t, b in bo.items()}
-    return {**bo, **phat_hanh_tho.ky_ke(ke, KHOA_KY, phat_hanh_tho.kieu_may(bo['banin-tho.exe']), 1764400000)}
+    return {**bo, **phat_hanh_tho.sign_manifest(ke, KHOA_KY, phat_hanh_tho.machine_type(bo['banin-tho.exe']), 1764400000)}
 
 
 class MayChuGia:
@@ -127,7 +127,7 @@ def moi_truong(tmp_path, bin_dir):
     tac_vu = rf'\BaNin\May tho thu cai {os.getpid()}'
     env = {k: v for k, v in os.environ.items() if k not in ('TRUNG_TAM_KHOA_THO', 'BANIN_GOC', 'BANIN_THO_VO')}
     env.update(LOCALAPPDATA=str(tmp_path / 'may'), BANIN_THO_TAC_VU=tac_vu, PYTHONIOENCODING='utf-8',
-               BANIN_THO_KHOA_KY_THU=phat_hanh_tho.cong_khai(KHOA_KY).hex())
+               BANIN_THO_KHOA_KY_THU=phat_hanh_tho.public(KHOA_KY).hex())
     # thư mục tạm riêng của test: `go` dời banin-cai.exe đang chạy vào đó (kiểm chéo 28/11 — không để lại banin-cai-go-<pid>.exe trong %TEMP% thật)
     (tmp_path / 'tam').mkdir()
     env.update(TEMP=str(tmp_path / 'tam'), TMP=str(tmp_path / 'tam'))
@@ -195,7 +195,7 @@ def test_cai_bang_ma_ghep_roi_go(tmp_path, bin_dir, moi_truong):
 def test_loi_thi_khong_cai_gi(tmp_path, bin_dir, moi_truong, ten):
     env, dich = moi_truong
     if ten == 'khoa_la':                                # bộ cài không tin khóa nào ngoài khóa nhúng (khoa_ky.txt) và khóa thử của test
-        env['BANIN_THO_KHOA_KY_THU'] = phat_hanh_tho.cong_khai(Ed25519PrivateKey.generate()).hex()
+        env['BANIN_THO_KHOA_KY_THU'] = phat_hanh_tho.public(Ed25519PrivateKey.generate()).hex()
     ms = MayChuGia(_bo(bin_dir, ky=ten != 'chua_ky'), admin=ten != 'khong_quan_tri', sai='banin.exe' if ten == 'sai_sha' else None)
     dich.append(ms.url)
     try:

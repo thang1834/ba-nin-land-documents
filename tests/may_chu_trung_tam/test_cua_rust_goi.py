@@ -42,39 +42,39 @@ def _gieo_goi(m):
     c = _gieo_nhap(m)
     with sessionmaker_(m) as p:
         db0, admin, nv = c['db0'], c['id_admin'], c['id_nv']
-        tb_tho = p.execute(select(M.ThietBi.id).where(M.ThietBi.loai == 'tho',
-                                                     M.ThietBi.nguoi_dung_id == admin)).scalar_one()
-        p.add(M.DaLamNguon(dia_ban_id=db0, ten='bieu_01.xlsx', sheet='Biểu 1'))
-        p.add_all([M.DaLamDong(dia_ban_id=db0, dong=d, ma=ma, khoa_ma=k, to_thua=tt, chu=ch, dia_chi=dc)
+        tb_tho = p.execute(select(M.Device.id).where(M.Device.loai == 'tho',
+                                                     M.Device.nguoi_dung_id == admin)).scalar_one()
+        p.add(M.DoneSource(dia_ban_id=db0, ten='bieu_01.xlsx', sheet='Biểu 1'))
+        p.add_all([M.DoneRow(dia_ban_id=db0, dong=d, ma=ma, khoa_ma=k, to_thua=tt, chu=ch, dia_chi=dc)
                    for d, ma, k, tt, ch, dc in (
                        (2, 'AB 100100', 'ab 100100', '12_34', 'NGUYỄN VĂN A', 'Thôn Alpha'),
                        (5, 'AB 200200', 'ab 200200', '13_5', 'TRẦN THỊ B', None),
                        (7, '=CÔNG THỨC', None, '15_1', 'LÊ VĂN C', None),
                        (9, '', None, '14_7', None, 'Xóm Mới'))])
-        po_cu = p.execute(select(M.PhienOcr).where(M.PhienOcr.ma == PHIEN_MAY)).scalar_one()
-        po_khac = M.PhienOcr(dia_ban_id=db0, ma='ocr_khac', manifest={'don_vi': 'Beta'}, tong_ket={'ho_so': 1})
+        po_cu = p.execute(select(M.OcrSession).where(M.OcrSession.ma == PHIEN_MAY)).scalar_one()
+        po_khac = M.OcrSession(dia_ban_id=db0, ma='ocr_khac', manifest={'don_vi': 'Beta'}, tong_ket={'ho_so': 1})
         p.add(po_khac)
         p.flush()
         # phiên mà chuan_hoa_viec_ocr tính ra cho đơn vị Alpha ('ocr_' + tên đơn vị không dấu, thường) —
         # để ca chuẩn hóa kiểm được phien_ocr_id được gán đúng phiên đó
-        po_alpha = M.PhienOcr(dia_ban_id=db0, ma='ocr_alpha', manifest=None, tong_ket=None)
+        po_alpha = M.OcrSession(dia_ban_id=db0, ma='ocr_alpha', manifest=None, tong_ket=None)
         p.add(po_alpha)
         p.flush()
-        hs0 = p.execute(select(M.HoSo).where(M.HoSo.ma == 'HS0')).scalar_one()
+        hs0 = p.execute(select(M.Dossier).where(M.Dossier.ma == 'HS0')).scalar_one()
         hs0.ket_qua = {'ma_ho_so': 'HS0', 'so': 1, 'rows': [
             {'_id': 'HS0#1', 'D': '2003-10-06', 'J': '1974-11-02', 'H': 'NGUYỄN VĂN A'},
             {'D': 'không ngày', 'H': 'TRẦN THỊ B'}]}
-        hs9 = M.HoSo(phien_ocr_id=po_khac.id, ma='HS9', ket_qua={'ma_ho_so': 'HS9', 'rows': [
+        hs9 = M.Dossier(phien_ocr_id=po_khac.id, ma='HS9', ket_qua={'ma_ho_so': 'HS9', 'rows': [
             {'_id': 'HS9#1', 'D': '2001-01-15', 'H': 'NGUYỄN VĂN E'}]})
         p.add(hs9)
         p.flush()
-        tep = {k: p.execute(select(M.Tep.id).where(M.Tep.sha256 == S[k])).scalar_one() for k in ('s1', 's2', 's3', 's4')}
-        p.add(M.HoSoTep(ho_so_id=hs9.id, ten='HS9-GCN.pdf', tep_id=tep['s3'], so_trang=1))
-        db = p.get(M.DiaBan, db0)
-        RS.nhap_bang(p, db, PHIEN_MAY, BANG, [
+        tep = {k: p.execute(select(M.FileRecord.id).where(M.FileRecord.sha256 == S[k])).scalar_one() for k in ('s1', 's2', 's3', 's4')}
+        p.add(M.DossierFile(ho_so_id=hs9.id, ten='HS9-GCN.pdf', tep_id=tep['s3'], so_trang=1))
+        db = p.get(M.Locality, db0)
+        RS.import_table(p, db, PHIEN_MAY, BANG, [
             _dong('HS0#1', 'HS0', C='AB 100100', D=date(2003, 10, 6), H='NGUYỄN VĂN A', J=date(1974, 11, 2), AA=86.3),
             _dong('HS0#2', 'HS0', H='TRẦN THỊ B', J='1980', _trang_thai='Đã kiểm', _ghi_chu_kiem='xem lại')])
-        p.add_all([M.TepDiaBan(dia_ban_id=db0, duong=d, tep_id=tep[k], nguoi_sua_id=nv) for d, k in (
+        p.add_all([M.LocalityFile(dia_ban_id=db0, duong=d, tep_id=tep[k], nguoi_sua_id=nv) for d, k in (
             ('dot/d1/phan_loai/ket_qua.xlsx', 's3'), ('dot/d1/phan_loai/moi.xlsx', 's4'),
             ('ban_do/nhat_ky_quy_chu.xlsx', 's1'),
             ('dau_vao/ban_do/nam/a.dgn', 's1'), ('dau_vao/ban_do/nam/b.DGN', 's2'),
@@ -85,7 +85,7 @@ def _gieo_goi(m):
             # việc đang giữ ngoài đời luôn có hạn thuê (nhan_viec đặt han_thue = bây giờ + số giây thuê);
             # GET /tho/tep/{sha256} kiểm han_thue > now() nên fixture phải có hạn thuê trong tương lai
             kw.setdefault('han_thue', datetime.now(timezone.utc) + timedelta(hours=1))
-            v = M.Viec(dia_ban_id=db0, loai=loai, trang_thai='dang_lam', so_lan_nhan=1,
+            v = M.Job(dia_ban_id=db0, loai=loai, trang_thai='dang_lam', so_lan_nhan=1,
                        tham_so=tham_so, **kw)
             p.add(v)
             p.flush()
@@ -174,7 +174,7 @@ def _tho_json(z):
 
 def _viec_tep(m, vid):
     with sessionmaker_(m) as p:
-        return sorted(r[0] for r in p.execute(select(M.ViecTep.sha256).where(M.ViecTep.viec_id == vid)).all())
+        return sorted(r[0] for r in p.execute(select(M.JobFile.sha256).where(M.JobFile.viec_id == vid)).all())
 
 
 # ------------------------------------------------------------------------------------------------------------ OCR thường
@@ -241,12 +241,12 @@ def test_goi_ocr_nhom_goc_lo(may_nhap):
             f'{DIA_BAN}/dau_vao/ho_so_quet/Alpha/HS9/a.pdf', f'{DOT_KHAC}/ho_so/HS9/HS9-GCN.pdf']
         assert 'goc_lo' not in tho['tham_so']          # _tho.json giữ tham_so cũ, goc_lo chỉ ghi vào CSDL
         with sessionmaker_(may_nhap) as p:
-            v = p.get(M.Viec, c['v_nhom'])
+            v = p.get(M.Job, c['v_nhom'])
             goc_lo = v.tham_so['goc_lo']
             assert goc_lo['lan_nhan'] == 1
             # manifest / tong_ket lấy từ CSDL sau vòng qua JSONB (PostgreSQL xếp lại khóa theo độ dài rồi theo
             # thứ tự abc — {'n': 1, 'don_vi': 'Alpha'}) rồi mới dumps: tính sha từ đúng chuỗi đó, như ghi_goc_lo.
-            po = p.get(M.PhienOcr, v.phien_ocr_id)
+            po = p.get(M.OcrSession, v.phien_ocr_id)
             than = json.dumps({'manifest': po.manifest, 'tong_ket': po.tong_ket}, ensure_ascii=False).encode()
         assert goc_lo['sha256'] == hashlib.sha256(than).hexdigest()
         kho_tep = may_nhap.kho / goc_lo['sha256'][:2] / goc_lo['sha256'][2:4] / goc_lo['sha256']
@@ -261,17 +261,17 @@ def test_goi_ocr_chuan_hoa(may_nhap):
     def lam(c, kh, ben):
         _lay_goi(c, kh, ben, c['v_chuan_hoa'])
         with sessionmaker_(may_nhap) as p:
-            v = p.get(M.Viec, c['v_chuan_hoa'])
+            v = p.get(M.Job, c['v_chuan_hoa'])
             assert v.phien_ocr_id == c['po_alpha']
             assert v.tham_so == {'thon': 'Alpha', 'loai_ho_so': 'gcn', 'ho_so': [
                 {'ma': 'HS9', 'tep': [{'ten': 'a.pdf', 'sha256': S['s1']}, {'ten': 'b.pdf', 'sha256': S['s3']}]}],
                 'don_vi': 'Alpha', 'loai': 'gcn', 'ma_phien': 'ocr_alpha', 'ghi_de': False, 'ocr_lai': [],
                 'ke_ca_da_lam': False}
             assert sorted(h.duong for h in p.execute(
-                select(M.HoSoQuet).where(M.HoSoQuet.dia_ban_id == c['db0'], M.HoSoQuet.loai == 'gcn',
-                                         M.HoSoQuet.don_vi == 'Alpha')).scalars()) == ['HS9/a.pdf', 'HS9/b.pdf', 'cu.pdf']
-            sk = p.execute(select(M.SuKien).where(M.SuKien.loai == 'sua', M.SuKien.doi_tuong == 'ho_so_quet',
-                                                 M.SuKien.dia_ban_id == c['db0']).order_by(M.SuKien.id.desc())).scalars().first()
+                select(M.ScannedDossier).where(M.ScannedDossier.dia_ban_id == c['db0'], M.ScannedDossier.loai == 'gcn',
+                                         M.ScannedDossier.don_vi == 'Alpha')).scalars()) == ['HS9/a.pdf', 'HS9/b.pdf', 'cu.pdf']
+            sk = p.execute(select(M.Event).where(M.Event.loai == 'sua', M.Event.doi_tuong == 'ho_so_quet',
+                                                 M.Event.dia_ban_id == c['db0']).order_by(M.Event.id.desc())).scalars().first()
             assert sk.du_lieu == {'loai': 'gcn', 'don_vi': 'Alpha', 'them': 1, 'thay': 0, 'giu': 1, 'bo': 0}
         return _lay_goi(c, kh, ben, c['v_chuan_hoa'])
 

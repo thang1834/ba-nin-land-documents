@@ -33,16 +33,16 @@ def _gieo(m):
     c = _gieo_nhap(m)
     db0, db1 = c['db0'], c['db1']
     with sessionmaker_(m) as p:
-        v = [M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua={'ke_hoach': KE_HOACH, 'trung_da_co': ['CI540241 (2).PDF']}),
-             M.Viec(dia_ban_id=db0, loai='doi_ten_doi', trang_thai='xong', ket_qua={'ke_hoach': KE_HOACH[:4]}),
-             M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='dang_lam', ket_qua={'ke_hoach': KE_HOACH}),
-             M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='xong', ket_qua={'ke_hoach': KE_HOACH}),
-             M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua=None),
-             M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua={'ke_hoach': [{'ten': 'a.pdf', 'khoa': 'a.pdf'}]}),
-             M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua={'ke_hoach': [_n('x.pdf', 'CI 540241', trang=(3.0,), tach=True)]}),
-             M.Viec(dia_ban_id=db1, loai='doi_ten_doc', trang_thai='xong', ket_qua={'ke_hoach': KE_HOACH})]
+        v = [M.Job(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua={'ke_hoach': KE_HOACH, 'trung_da_co': ['CI540241 (2).PDF']}),
+             M.Job(dia_ban_id=db0, loai='doi_ten_doi', trang_thai='xong', ket_qua={'ke_hoach': KE_HOACH[:4]}),
+             M.Job(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='dang_lam', ket_qua={'ke_hoach': KE_HOACH}),
+             M.Job(dia_ban_id=db0, loai='ocr', trang_thai='xong', ket_qua={'ke_hoach': KE_HOACH}),
+             M.Job(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua=None),
+             M.Job(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua={'ke_hoach': [{'ten': 'a.pdf', 'khoa': 'a.pdf'}]}),
+             M.Job(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua={'ke_hoach': [_n('x.pdf', 'CI 540241', trang=(3.0,), tach=True)]}),
+             M.Job(dia_ban_id=db1, loai='doi_ten_doc', trang_thai='xong', ket_qua={'ke_hoach': KE_HOACH})]
         p.add_all(v)
-        dt = _phien(p, p.get(M.NguoiDung, c['id_nv']), 'android', chi_dien_thoai=True)
+        dt = _phien(p, p.get(M.User, c['id_nv']), 'android', chi_dien_thoai=True)
         c['h']['dt'] = {'Authorization': f'Bearer {dt["chuoi"]}'}
         p.commit()
         c.update({f'v{i}': x.id for i, x in enumerate(v)})

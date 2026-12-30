@@ -769,7 +769,7 @@ def test_kiem_khoi_goi_trang_web_nhu_caddy(tmp_path, goc_bash, dat):
 
     _ghi(tmp_path / 'dist' / 'index.html', '<!doctype html>\n<html lang="vi"><head><base href="/"></head><body></body></html>\n')
     app = FastAPI()
-    app.state.cau_hinh = SimpleNamespace(web_dist=str(tmp_path / 'dist'), web_dist_cu='', web_goc='https://banin.id.vn', google_web_client_id='')
+    app.state.config = SimpleNamespace(web_dist=str(tmp_path / 'dist'), web_dist_cu='', web_goc='https://banin.id.vn', google_web_client_id='')
     app.include_router(web.router)
     app.get('/api/v1/suc-khoe')(lambda: {'ok': True, 'ban_csdl': 'abc123'})
     with socket.socket() as s:

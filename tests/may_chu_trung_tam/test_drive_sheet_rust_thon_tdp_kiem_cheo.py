@@ -89,8 +89,8 @@ def _gieo(phien, ds):
         d = _xa(phien, ten, ma)
         if xa_moi is not None:
             d.cau_hinh = json.loads(_dc(xa_moi))
-        phien.add_all([M.Thon(dia_ban_id=d.id, ten='Một', thu_tu=1, to_ban_do=['1', '2'], thon_cu={'Cũ A': ['10']}),
-                       M.Thon(dia_ban_id=d.id, ten='Hai', thu_tu=2, to_ban_do=['2'])])
+        phien.add_all([M.Hamlet(dia_ban_id=d.id, ten='Một', thu_tu=1, to_ban_do=['1', '2'], thon_cu={'Cũ A': ['10']}),
+                       M.Hamlet(dia_ban_id=d.id, ten='Hai', thu_tu=2, to_ban_do=['2'])])
         _so(phien, d, [('1_1', '1', '10', False, False, {}), ('2_1', '2', '', True, False, {}), ('9_1', '9', '', False, False, {})])
         out.append(d.id)
     phien.commit()

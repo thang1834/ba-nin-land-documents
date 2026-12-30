@@ -24,8 +24,8 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from trung_tam import quan_sat
-from trung_tam.csdl import PHIEN
-from trung_tam.xac_thuc import ADMIN, NguoiHienTai
+from trung_tam.csdl import SESSION
+from trung_tam.xac_thuc import ADMIN, CurrentUser
 
 router = APIRouter(prefix='/api/v1/quan-tri')
 
@@ -59,20 +59,20 @@ def _pool_stats(engine):
 
 
 @router.get('/so-do')
-def so_do(request: Request, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def so_do(request: Request, user: CurrentUser = ADMIN, session: Session = SESSION):
     state = request.app.state
-    routes = state.so_do.snapshot()
+    routes = state.metrics.snapshot()
     waiting, oldest_wait_minutes, running, lease_expired = session.execute(SQL_JOBS).one()
-    return {'tien_trinh': {'tu_luc': datetime.fromtimestamp(state.so_do.started_at, UTC).isoformat(), 'giay_chay': int(time.time() - state.so_do.started_at)},
+    return {'tien_trinh': {'tu_luc': datetime.fromtimestamp(state.metrics.started_at, UTC).isoformat(), 'giay_chay': int(time.time() - state.metrics.started_at)},
             'yeu_cau': {'tong': sum(route['so'] for route in routes), 'loi_5xx': sum(route['loi_5xx'] for route in routes), 'cham': sum(route['cham'] for route in routes),
-                        'nguong_cham_ms': state.cau_hinh.cham_ms},
-            'tuyen': routes, 'be_ket_noi': _pool_stats(state.engine), 'cong': state.cong.trang_thai(),
+                        'nguong_cham_ms': state.config.slow_ms},
+            'tuyen': routes, 'be_ket_noi': _pool_stats(state.engine), 'cong': state.gate.trang_thai(),
             'viec': {'cho': waiting, 'cho_lau_nhat_phut': int(oldest_wait_minutes), 'dang_lam': running, 'qua_han_thue': lease_expired}}
 
 
 @router.get('/truy-van-cham')
-def truy_van_cham(gioi_han: int = Query(10, ge=1, le=50), xep: Literal['tong', 'tb'] = 'tong', user: NguoiHienTai = ADMIN,
-                  session: Session = PHIEN):
+def truy_van_cham(gioi_han: int = Query(10, ge=1, le=50), xep: Literal['tong', 'tb'] = 'tong', user: CurrentUser = ADMIN,
+                  session: Session = SESSION):
     try:
         with session.begin_nested():                  # câu hỏng (chưa bật) chỉ hủy savepoint, phiên của yêu cầu dùng tiếp được
             rows = session.execute(_PG_STAT_BY_SORT[xep], {'n': gioi_han}).all()
@@ -81,5 +81,5 @@ def truy_van_cham(gioi_han: int = Query(10, ge=1, le=50), xep: Literal['tong', '
         reason = NOT_INSTALLED_MESSAGE if code == '42P01' else NOT_LOADED_MESSAGE if code == '55000' else READ_FAILED_MESSAGE.format(code=code or 'lỗi lạ')
         return {'bat': False, 'ly_do': reason, 'truy_van': []}
     return {'bat': True, 'ly_do': None,
-            'truy_van': [{'cau': quan_sat.rut_gon(query), 'so_lan': calls, 'tong_ms': round(total_ms, 1), 'tb_ms': round(mean_ms, 1), 'lon_nhat_ms': round(max_ms, 1),
+            'truy_van': [{'cau': quan_sat.shorten(query), 'so_lan': calls, 'tong_ms': round(total_ms, 1), 'tb_ms': round(mean_ms, 1), 'lon_nhat_ms': round(max_ms, 1),
                           'so_dong': row_count} for query, calls, total_ms, mean_ms, max_ms, row_count in rows]}

@@ -36,12 +36,12 @@ TUYEN = {('POST', '/api/v1/dia-ban/{id}/kiem-trung')}       # tuyến ghi test n
 
 
 def _khoa(ma):
-    return TN.loi()[0].khoa_ma_ho_so(ma)
+    return TN.error()[0].khoa_ma_ho_so(ma)
 
 
 def _tep(p, nd):
     s = hashlib.sha256(nd).hexdigest()
-    t = p.execute(select(M.Tep).where(M.Tep.sha256 == s)).scalar() or M.Tep(sha256=s, co=len(nd))
+    t = p.execute(select(M.FileRecord).where(M.FileRecord.sha256 == s)).scalar() or M.FileRecord(sha256=s, co=len(nd))
     p.add(t)
     p.flush()
     return t
@@ -49,16 +49,16 @@ def _tep(p, nd):
 
 def _gieo_kiem_trung(p, a, b):
     def tn(db, ma, tt='cho_chuyen', ngay=NGAY):
-        return M.TnHoSo(dia_ban_id=db, ngay=ngay, thon='Thôn Một', ma=ma, khoa_ma=_khoa(ma) if ma else None, trang_thai=tt)
+        return M.IntakeDossier(dia_ban_id=db, ngay=ngay, thon='Thôn Một', ma=ma, khoa_ma=_khoa(ma) if ma else None, trang_thai=tt)
 
     def don(db, ma, ho_ten, form=None, tt='da_luu'):
-        return M.DonDkdd(dia_ban_id=db, ma_khach=f'k-{secrets.token_hex(6)}', ma=ma, khoa_ma=_khoa(ma), thon='Thôn Một', ho_ten=ho_ten, mau='nn1',
+        return M.RegistrationForm(dia_ban_id=db, ma_khach=f'k-{secrets.token_hex(6)}', ma=ma, khoa_ma=_khoa(ma), thon='Thôn Một', ho_ten=ho_ten, mau='nn1',
                          form=form or {}, ngay_luu=NGAY, trang_thai=tt, nguon='may_tinh')
 
     def so(db, ma_to_thua, thu_tu, **cot):
         to, _, th = ma_to_thua.partition('_')
         dong = {'Mã tờ-thửa': ma_to_thua, 'Số tờ bản đồ': to, 'Số thứ tự thửa đất': th, **cot}
-        return M.TheoDoiThua(dia_ban_id=db, tab='THEO DÕI', ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._row_values(dong))
+        return M.ParcelTracking(dia_ban_id=db, tab='THEO DÕI', ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._row_values(dong))
 
     def thua(to, th):
         return {'than': {'mau': 'nn1', 'du_lieu': {'to': to, 'thua': th}}}
@@ -73,15 +73,15 @@ def _gieo_kiem_trung(p, a, b):
                don(a, 'CS 700001', 'Đơn đang mở'), don(b, 'CS 300012', 'Xã B'),
                so(a, '12_45', 0, **{'Hồ sơ GCN/GT': 'CS 300012', 'Thông tin chủ': 'Nguyễn Văn Đức'}), so(a, '12_46', 1, **{'Đơn ĐKĐĐ': 'AB 1;\ncs 300012 '}),
                so(a, '3_1', 2, **{'Hồ sơ GCN/GT': 'AB 111111, CS 3000123'}), so(a, '12a_3', 3), so(b, '12_45', 0, **{'Hồ sơ GCN/GT': 'CS 300012'}),
-               M.DaLamDong(dia_ban_id=a, dong=5, ma='CS 300012', khoa_ma=_khoa('CS 300012'), to_thua='12_45', chu='Nguyễn Văn Đức'),
-               M.DaLamDong(dia_ban_id=a, dong=6, ma='', to_thua='12_45'), M.DaLamDong(dia_ban_id=a, dong=7, ma='CS 3000123', khoa_ma=_khoa('CS 3000123')),
-               M.DaLamDong(dia_ban_id=b, dong=5, ma='CS 300012', khoa_ma=_khoa('CS 300012'))])
-    po = [M.PhienOcr(dia_ban_id=d, ma=ma, manifest=mf) for d, ma, mf in ((a, 'ocr_kt_mot', {'don_vi': 'Thôn Một'}), (a, 'ddk_kt', None), (b, 'ocr_kt_b', None))]
+               M.DoneRow(dia_ban_id=a, dong=5, ma='CS 300012', khoa_ma=_khoa('CS 300012'), to_thua='12_45', chu='Nguyễn Văn Đức'),
+               M.DoneRow(dia_ban_id=a, dong=6, ma='', to_thua='12_45'), M.DoneRow(dia_ban_id=a, dong=7, ma='CS 3000123', khoa_ma=_khoa('CS 3000123')),
+               M.DoneRow(dia_ban_id=b, dong=5, ma='CS 300012', khoa_ma=_khoa('CS 300012'))])
+    po = [M.OcrSession(dia_ban_id=d, ma=ma, manifest=mf) for d, ma, mf in ((a, 'ocr_kt_mot', {'don_vi': 'Thôn Một'}), (a, 'ddk_kt', None), (b, 'ocr_kt_b', None))]
     p.add_all(po)
     p.flush()
 
     def rs(i, ma, n, tt='Chưa kiểm', **gt):
-        return M.RaSoatDong(phien_ocr_id=po[i].id, bang='ra_soat.xlsx', ma_dong=f'{ma}#{n}', ma_ho_so=ma, trang_thai=tt, gia_tri=gt)
+        return M.ReviewRow(phien_ocr_id=po[i].id, bang='ra_soat.xlsx', ma_dong=f'{ma}#{n}', ma_ho_so=ma, trang_thai=tt, gia_tri=gt)
     p.add_all([rs(0, 'CS 300012', 1, C='CS 300012', H='Nguyễn Văn Đức', V='12', W='45', I='0012 3456 7890'), rs(0, 'HS khac', 1, 'Đã kiểm', C='cs300012'),
                rs(1, 'HS2', 1, O='Người GCN', T='012', U='45', I=f'{CCCD}, 001234567891'), rs(1, 'HS3', 1, 'Loại bỏ', V='12', W='45', I=CCCD),
                rs(1, 'HS4', 1, I='00123456789'), rs(1, 'HS5', 1, I='Chết'), rs(2, 'CS 300012', 1, C='CS 300012', I=CCCD)])
@@ -90,8 +90,8 @@ def _gieo_kiem_trung(p, a, b):
 # ------------------------------------------------------------------------------------------------------------ dữ liệu Bước 5
 def _gieo_bao_cao(p, a, b, c, admin):
     """Thôn, phiên đã xong / chưa xong, bảng rà soát nhiều dạng ô, sổ bàn giao, tệp hồ sơ theo manifest, báo cáo gom, kiem.drive."""
-    p.add_all([M.Thon(dia_ban_id=a, ten=t, thu_tu=i) for i, t in enumerate(('Thôn Một', 'Thôn Hai', 'Thôn Ba', 'Thôn?', 'Thôn Năm', 'Thôn Sáu'))])
-    p.add_all([M.Thon(dia_ban_id=c, ten='Thôn Một', thu_tu=0)])
+    p.add_all([M.Hamlet(dia_ban_id=a, ten=t, thu_tu=i) for i, t in enumerate(('Thôn Một', 'Thôn Hai', 'Thôn Ba', 'Thôn?', 'Thôn Năm', 'Thôn Sáu'))])
+    p.add_all([M.Hamlet(dia_ban_id=c, ten='Thôn Một', thu_tu=0)])
     tep = {k: _tep(p, k.encode() * n) for k, n in (('A1', 3), ('A1_GT', 5), ('A 7', 7), ('A3', 11), ('bc', 1), ('x', 13))}
     files = [{'ma_ho_so': 'A1', 'trang_thai': 'ok', 'loai': 'GCN', 'duong_dan': 'A1/A1.pdf'},
              {'ma_ho_so': 'A1', 'trang_thai': 'ok', 'loai': 'GT', 'duong_dan': 'A1\\A1_GT.pdf'},
@@ -107,18 +107,18 @@ def _gieo_bao_cao(p, a, b, c, admin):
                            (a, 'ocr_thon_hai', {}, {}), (a, 'ocr_thon_ba', None, {}), (a, 'ocr_thon_nam', {'don_vi': 'Thôn Năm'}, {}),
                            (a, 'ocr_thon_sau', {'files': [files[0]]}, None), (b, 'ocr_b', {}, {}),
                            (c, 'ocr_thon_mot', {'files': []}, {}), (c, 'ocr_list', ['x'], {})):
-        po[(db, ma)] = M.PhienOcr(dia_ban_id=db, ma=ma, manifest=mf, tong_ket=tk)
+        po[(db, ma)] = M.OcrSession(dia_ban_id=db, ma=ma, manifest=mf, tong_ket=tk)
     p.add_all(po.values())
     p.flush()
     p1, p2, p3, p5 = (po[(a, m)] for m in ('ocr_thon_mot', 'ddk_thon_mot', 'ocr_thon_hai', 'ocr_thon_nam'))
     for ma, ten, t in (('A1', 'A1.pdf', 'A1'), ('A1', 'A1_GT.pdf', 'A1_GT'), ('A 7', 'A 7.pdf', 'A 7'), ('A3', 'A3.pdf', 'A3'), ('A9', 'A9.pdf', 'x')):
-        hs = p.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == p1.id, M.HoSo.ma == ma)).scalar() or M.HoSo(phien_ocr_id=p1.id, ma=ma)
+        hs = p.execute(select(M.Dossier).where(M.Dossier.phien_ocr_id == p1.id, M.Dossier.ma == ma)).scalar() or M.Dossier(phien_ocr_id=p1.id, ma=ma)
         p.add(hs)
         p.flush()
-        p.add(M.HoSoTep(ho_so_id=hs.id, ten=ten, tep_id=tep[t].id))
+        p.add(M.DossierFile(ho_so_id=hs.id, ten=ten, tep_id=tep[t].id))
 
     def rs(po_, ma, n, tt='Chưa kiểm', bang='ra_soat.xlsx', may=None, **gt):
-        return M.RaSoatDong(phien_ocr_id=po_.id, bang=bang, ma_dong=f'{ma}#{n}', ma_ho_so=ma, trang_thai=tt, gia_tri=gt, may=may or {})
+        return M.ReviewRow(phien_ocr_id=po_.id, bang=bang, ma_dong=f'{ma}#{n}', ma_ho_so=ma, trang_thai=tt, gia_tri=gt, may=may or {})
     p.add_all([rs(p1, 'A1', 1, 'Đã kiểm', C='A1', D={'ngay': '2020-01-02'}, H='Nguyễn\x01 Văn A', J='1965', AA=100, I=CCCD, AF='abc'),
                rs(p1, 'A1', 2, H='B', T=12.0, J='12/03/1965', AK='2.50', E=' 7.0 '),
                rs(p1, 'A2', 1, 'Đã kiểm', H='C', D='2020-01-02', V=5), rs(p1, 'A3', 1, 'Đã kiểm', H='D'), rs(p1, 'A4', 1, 'Đã kiểm', H='E'),
@@ -128,18 +128,18 @@ def _gieo_bao_cao(p, a, b, c, admin):
                rs(p5, 'N1', 1, 'Đã kiểm'),
                rs(po[(c, 'ocr_thon_mot')], 'C1', 1, 'Đã kiểm', may={'_khong_cot': ['AA']}),
                rs(po[(c, 'ocr_list')], 'L1', 1, 'Đã kiểm')])
-    p.add(M.Viec(dia_ban_id=a, phien_ocr_id=p5.id, loai='ocr', khoa_trung='ocr:ocr_thon_nam', trang_thai='cho', tham_so={'ghi_de': True}))
+    p.add(M.Job(dia_ban_id=a, phien_ocr_id=p5.id, loai='ocr', khoa_trung='ocr:ocr_thon_nam', trang_thai='cho', tham_so={'ghi_de': True}))
     p.flush()
     # sổ bàn giao: A2 dấu đúng nội dung hiện tại (đã bàn giao), A3 dấu khác (sửa sau bàn giao), A4 sổ không có dấu, A2 lần cũ hơn ở báo cáo khác
-    _, bg, _ = SS.loi()
-    dau = bg.content_fingerprints(bo_chay.dong_nhu_buoc_5(p, p1, 'ra_soat.xlsx'))
+    _, bg, _ = SS.error()
+    dau = bg.content_fingerprints(bo_chay.row_like_step5(p, p1, 'ra_soat.xlsx'))
     bc1, bc0 = 'dot/ocr_thon_mot/bao_cao/bc1.xlsx', 'bao_cao_ocr/BC gom.xlsx'
     for ma, bc, d, luc, gc in (('A2', bc0, 'cu', LUC - timedelta(days=2), ''), ('A2', bc1, dau['A2'], LUC, 'Giao "đợt 1"'), ('A3', bc1, 'khac', LUC, ''),
                                ('A4', bc1, '', LUC, ''), ('X9', bc0, 'z', LUC - timedelta(days=1), '')):
-        p.add(M.BanGiao(dia_ban_id=a, bao_cao=bc, ma_ho_so=ma, khoa_ma=_khoa(ma), phien='ocr_thon_mot', ngay=NGAY, ghi_chu=gc, dau=d, tao_luc=luc))
+        p.add(M.Handover(dia_ban_id=a, bao_cao=bc, ma_ho_so=ma, khoa_ma=_khoa(ma), phien='ocr_thon_mot', ngay=NGAY, ghi_chu=gc, dau=d, tao_luc=luc))
 
     def bc(db, ten, duong, kiem, po_=None, cac=None):
-        return M.BaoCao(dia_ban_id=db, phien_ocr_id=po_.id if po_ else None, cac_phien=cac or [], ten=ten, duong_dan=duong, tep_id=tep['bc'].id,
+        return M.Report(dia_ban_id=db, phien_ocr_id=po_.id if po_ else None, cac_phien=cac or [], ten=ten, duong_dan=duong, tep_id=tep['bc'].id,
                         tham_so={'pham_vi': 'tat-ca'}, kiem=kiem, nguoi_tao_id=admin)
     drive = {'trang_thai': 'xong', 'id': 'thu_muc_1', 'so_tep': 3, 'tong': 3, 'thieu': ['a', 'b'], 'loi': None}
     p.add_all([bc(a, 'bc1.xlsx', bc1, {'dong': 5, 'ho_so': {'A2': {}}, 'drive': drive}, p1),
@@ -159,11 +159,11 @@ def _gieo_bao_cao(p, a, b, c, admin):
 def du(may):  # noqa: F811
     """{'a', 'b', 'c': id địa bàn, 'po': {mã phiên: id}}; nhân viên xem được a (c chỉ admin). Xóa khi xong."""
     with may.nha_may.begin() as p:
-        dbs = [M.DiaBan(ma=f'kc/bgkt_{k}_{secrets.token_hex(4)}', ten_tinh='Tỉnh', ten_xa=f'Xã {k}') for k in 'abc']
+        dbs = [M.Locality(ma=f'kc/bgkt_{k}_{secrets.token_hex(4)}', ten_tinh='Tỉnh', ten_xa=f'Xã {k}') for k in 'abc']
         p.add_all(dbs)
         p.flush()
         a, b, c = (d.id for d in dbs)
-        p.add(M.QuyenDiaBan(nguoi_dung_id=may.nguoi['nv']['nd'], dia_ban_id=a, vai='xem'))
+        p.add(M.LocalityPermission(nguoi_dung_id=may.nguoi['nv']['nd'], dia_ban_id=a, vai='xem'))
         _gieo_kiem_trung(p, a, b)
         po = _gieo_bao_cao(p, a, b, c, may.nguoi['admin']['nd'])
     yield {'a': a, 'b': b, 'c': c, 'po': po}
@@ -334,7 +334,7 @@ def test_ban_giao_drive_trung_ban_python(may, du):  # noqa: F811
     # máy chủ có nối Drive (token giả — tuyến không gọi Google): bat = true ở cả hai bản
     token = may.tm / 'token_gia.json'
     token.write_text('{}', encoding='utf-8')
-    ch = replace(may.cau_hinh, kho_drive_token=str(token))
+    ch = replace(may.cau_hinh, drive_token=str(token))
     cong = may.cum.cong(ch)
     c = Cua(cong, http_that.bien_may_chu(ch, may.tm), may.tm / 'cua_drive.log')
     may.ds_cua.append(c)

@@ -150,7 +150,7 @@ def test_chuyen_dung_pdf_ten_chuan_va_buoc_4_thay_mot_ho_so(kho, dia_ban_tam):
     files = [str(p.relative_to(nguon)) for p in nguon.rglob('*') if p.is_file()]
     ho_so, sai, zips = ingest.analyze_source(files)
     assert set(ho_so) == {'AA 00305474'} and not sai and not zips
-    assert not (kho.goc / kho_tam.THU_MUC_CHUYEN / hs['id']).exists()
+    assert not (kho.root / kho_tam.THU_MUC_CHUYEN / hs['id']).exists()
     assert hs['chuyen']['dich'] == 'dau_vao/ho_so_quet/An Đức/AA 00305474'
 
 

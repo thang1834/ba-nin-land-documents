@@ -48,11 +48,11 @@ from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky as NK
 from trung_tam import tai_len as TL
 from trung_tam import tiep_nhan as TN
-from trung_tam.csdl import PHIEN, nha
-from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import KHONG_CO, KHONG_DU_QUYEN, LoiApi
+from trung_tam.csdl import SESSION, release
+from trung_tam.kho_tep import NoFile
+from trung_tam.loi import NOT_FOUND, INSUFFICIENT_PERMISSION, ApiError
 from trung_tam.routers.don_dkdd import _record_upload, _file_store
-from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+from trung_tam.xac_thuc import SIGN_IN, CurrentUser, check_permission
 
 router = APIRouter(prefix='/api/v1')
 EVENT_OBJECT = 'don_mo'
@@ -99,74 +99,74 @@ def day_du(d):
 def _touch_open_form(session, form):
     form.phien_ban, form.sua_luc = form.phien_ban + 1, func.now()
     session.flush()
-    dong_bo.phat(session, 'sua', EVENT_OBJECT, form.id, form.dia_ban_id, {'phien_ban': form.phien_ban})
+    dong_bo.emit(session, 'sua', EVENT_OBJECT, form.id, form.dia_ban_id, {'phien_ban': form.phien_ban})
 
 
 def _require_locality(session, user, id_):
-    if session.get(M.DiaBan, id_) is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(session, user, id_, 'sua')
+    if session.get(M.Locality, id_) is None:
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
+    check_permission(session, user, id_, 'sua')
 
 
 def _require_open_form(session, user, id_, lock=False, permission='sua'):
     """Đơn đang mở `id_`, người dùng có quyền `quyen` ở địa bàn của đơn (của ai cũng được — 27/11/2026)."""
-    query = select(M.DonMo).where(M.DonMo.id == id_)
+    query = select(M.OpenForm).where(M.OpenForm.id == id_)
     form = session.execute(query.with_for_update() if lock else query).scalar()
     if form is None:
-        raise LoiApi(404, KHONG_CO, 'Không có đơn đang mở này.')
-    kiem_quyen(session, user, form.dia_ban_id, permission)
+        raise ApiError(404, NOT_FOUND, 'Không có đơn đang mở này.')
+    check_permission(session, user, form.dia_ban_id, permission)
     return form
 
 
 def con_han():
     """Điều kiện SQL: đơn có đổi trong HET_HAN vừa qua (đơn đang mở bỏ dở lâu hơn thì coi như đã đóng)."""
-    return M.DonMo.sua_luc > func.now() - OPEN_FORM_TTL
+    return M.OpenForm.sua_luc > func.now() - OPEN_FORM_TTL
 
 
 def dong_het_han(session):
     """Đóng mọi đơn đang mở quá hạn (mọi người — bảng nhỏ, chỉ chạy lúc mở đơn). Không phát sự kiện: không ai còn chờ đơn đó."""
-    session.execute(update(M.DonMo).where(M.DonMo.dong_luc.is_(None), ~con_han())
-                  .values(dong_luc=func.now(), phien_ban=M.DonMo.phien_ban + 1).execution_options(synchronize_session=False))
+    session.execute(update(M.OpenForm).where(M.OpenForm.dong_luc.is_(None), ~con_han())
+                  .values(dong_luc=func.now(), phien_ban=M.OpenForm.phien_ban + 1).execution_options(synchronize_session=False))
 
 
 def _require_still_open(form):
     if form.dong_luc is not None:
-        raise LoiApi(409, 'da_dong', 'Đơn này đã đóng trên máy tính — mở lại màn CCCD + chữ ký để lấy đơn đang mở.')
+        raise ApiError(409, 'da_dong', 'Đơn này đã đóng trên máy tính — mở lại màn CCCD + chữ ký để lấy đơn đang mở.')
 
 
 @router.post('/dia-ban/{id_}/don-mo')
-def mo(id_: int, payload: MoVao, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def mo(id_: int, payload: MoVao, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     _require_locality(session, user, id_)
     dong_het_han(session)                                       # đơn của mình quá hạn cũng đóng ở đây → `id` cũ quá hạn nhận đơn mới
     d = None
     if payload.id is not None:
-        d = session.execute(select(M.DonMo).where(M.DonMo.id == payload.id, M.DonMo.dia_ban_id == id_, M.DonMo.dong_luc.is_(None))
+        d = session.execute(select(M.OpenForm).where(M.OpenForm.id == payload.id, M.OpenForm.dia_ban_id == id_, M.OpenForm.dong_luc.is_(None))
                           .with_for_update()).scalar()
     if d is None:
-        d = M.DonMo(dia_ban_id=id_, nguoi_dung_id=user.nguoi.id, thiet_bi_id=user.thiet_bi.id)
+        d = M.OpenForm(dia_ban_id=id_, nguoi_dung_id=user.user.id, thiet_bi_id=user.device.id)
         session.add(d)
         session.flush()
         session.refresh(d)
-        dong_bo.phat(session, 'them', EVENT_OBJECT, d.id, id_, {'phien_ban': d.phien_ban})
-        NK.ghi(session, user, 'them', EVENT_OBJECT, d.id, dia_ban_id=id_)
+        dong_bo.emit(session, 'them', EVENT_OBJECT, d.id, id_, {'phien_ban': d.phien_ban})
+        NK.write(session, user, 'them', EVENT_OBJECT, d.id, locality_id=id_)
     else:
         d.mo_luc = func.now()
         _touch_open_form(session, d)
         session.refresh(d)
-        NK.ghi(session, user, 'mo_lai', EVENT_OBJECT, d.id, dia_ban_id=id_)
+        NK.write(session, user, 'mo_lai', EVENT_OBJECT, d.id, locality_id=id_)
     return day_du(d)
 
 
 @router.get('/dia-ban/{id_}/don-mo')
-def dang_mo(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def dang_mo(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     _require_locality(session, user, id_)
-    d = session.execute(select(M.DonMo).where(M.DonMo.dia_ban_id == id_, M.DonMo.nguoi_dung_id == user.nguoi.id, M.DonMo.dong_luc.is_(None), con_han())
-                      .order_by(M.DonMo.mo_luc.desc(), M.DonMo.id.desc()).limit(1)).scalar()
+    d = session.execute(select(M.OpenForm).where(M.OpenForm.dia_ban_id == id_, M.OpenForm.nguoi_dung_id == user.user.id, M.OpenForm.dong_luc.is_(None), con_han())
+                      .order_by(M.OpenForm.mo_luc.desc(), M.OpenForm.id.desc()).limit(1)).scalar()
     return gon(d)
 
 
 @router.get('/don-mo/{id_}')
-def xem(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def xem(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     return day_du(_require_open_form(session, user, id_, permission='xem'))
 
 
@@ -176,21 +176,21 @@ class _ImageForm(TL.Form):
 
 
 @router.post('/don-mo/{id_}/anh')
-async def gui_anh(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+async def gui_anh(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Đơn không có / không quyền sửa → 404 / 403 TRƯỚC khi nhận ảnh (BM-11, trung_tam/tai_len)."""
     store = _file_store(request)
     await run_in_threadpool(_require_open_form, session, user, id_)
-    await run_in_threadpool(nha, session)                     # ảnh tới 25 MB từ điện thoại: không giữ kết nối CSDL trong lúc nhận
-    async with TL.nhan(request, _ImageForm) as payload:
+    await run_in_threadpool(release, session)                     # ảnh tới 25 MB từ điện thoại: không giữ kết nối CSDL trong lúc nhận
+    async with TL.receive(request, _ImageForm) as payload:
         return await run_in_threadpool(_save_image, session, user, store, id_, payload.anh, payload.loai)
 
 
 def _save_image(session, user, store, id_, image, kind):
     du_lieu = image.file.read(MAX_IMAGE_BYTES + 1)
     if len(du_lieu) > MAX_IMAGE_BYTES:
-        raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
+        raise ApiError(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
     if not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
-        raise LoiApi(415, 'anh_sai', 'Chỉ nhận ảnh JPEG hoặc PNG.', truong='anh')
+        raise ApiError(415, 'anh_sai', 'Chỉ nhận ảnh JPEG hoặc PNG.', truong='anh')
     form = _require_open_form(session, user, id_, lock=True)
     return gon(nhan_anh(session, store, user, form, kind, du_lieu))
 
@@ -199,33 +199,33 @@ def nhan_anh(session, store, user, d, loai, du_lieu):
     """Ghi ảnh gốc một loại vào đơn đang mở `d` (đã khóa hàng) — điện thoại gửi, hoặc ảnh tripod máy tính ra lệnh chụp (routers/tripod)."""
     _require_still_open(d)
     sha = hashlib.sha256(du_lieu).hexdigest()
-    store.nhan(sha, [du_lieu])
+    store.receive_file(sha, [du_lieu])
     _record_upload(session, user, d.dia_ban_id, sha, len(du_lieu))
-    tid = TN.tep_id(session, sha, len(du_lieu))
-    d.anh = {**(d.anh or {}), loai: {'tep_id': tid, 'sha256': sha, 'luc': datetime.now(TN.GIO_VN).isoformat(timespec='seconds')}}
+    tid = TN.file_id(session, sha, len(du_lieu))
+    d.anh = {**(d.anh or {}), loai: {'tep_id': tid, 'sha256': sha, 'luc': datetime.now(TN.VN_TIME).isoformat(timespec='seconds')}}
     _touch_open_form(session, d)
-    NK.ghi(session, user, 'gui_anh', EVENT_OBJECT, d.id, sau={'anh': IMAGE_LABELS[loai]}, dia_ban_id=d.dia_ban_id)
+    NK.write(session, user, 'gui_anh', EVENT_OBJECT, d.id, after={'anh': IMAGE_LABELS[loai]}, locality_id=d.dia_ban_id)
     return d
 
 
 @router.get('/don-mo/{id_}/anh/{loai}')
-def xem_anh(id_: int, loai: Literal['truoc', 'sau', 'chu_ky'], request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def xem_anh(id_: int, loai: Literal['truoc', 'sau', 'chu_ky'], request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     store = _file_store(request)
     d = _require_open_form(session, user, id_, permission='xem')
     goc = (d.anh or {}).get(loai)
     if not goc:
-        raise LoiApi(404, KHONG_CO, 'Đơn chưa có ảnh này.')
+        raise ApiError(404, NOT_FOUND, 'Đơn chưa có ảnh này.')
     try:
-        du_lieu = store.mo(goc['sha256']).read_bytes()
-    except KhongCoTep:
-        raise LoiApi(404, 'chua_co_tep', 'Ảnh không còn trong kho tệp của máy chủ.') from None
-    NK.ghi_xem(session, user, EVENT_OBJECT, d.id, IMAGE_LABELS[loai], d.dia_ban_id)        # ai xem ảnh CCCD, giờ nào (BM-7, gộp theo giờ)
+        du_lieu = store.open_file(goc['sha256']).read_bytes()
+    except NoFile:
+        raise ApiError(404, 'chua_co_tep', 'Ảnh không còn trong kho tệp của máy chủ.') from None
+    NK.write_view(session, user, EVENT_OBJECT, d.id, IMAGE_LABELS[loai], d.dia_ban_id)        # ai xem ảnh CCCD, giờ nào (BM-7, gộp theo giờ)
     kieu = 'image/png' if du_lieu[:4] == b'\x89PNG' else 'image/jpeg'
     return Response(du_lieu, media_type=kieu, headers={'Cache-Control': 'private, no-store', 'X-BaNin-Sha256': goc['sha256']})
 
 
 @router.delete('/don-mo/{id_}/anh/{loai}')
-def xoa_anh(id_: int, loai: Literal['truoc', 'sau', 'chu_ky'], user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def xoa_anh(id_: int, loai: Literal['truoc', 'sau', 'chu_ky'], user: CurrentUser = SIGN_IN, session: Session = SESSION):
     d = _require_open_form(session, user, id_, lock=True)
     _require_still_open(d)
     if loai in (d.anh or {}):
@@ -236,12 +236,12 @@ def xoa_anh(id_: int, loai: Literal['truoc', 'sau', 'chu_ky'], user: NguoiHienTa
             kq.pop('cccd', None)
         d.ket_qua = kq
         _touch_open_form(session, d)
-        NK.ghi(session, user, 'xoa_anh', EVENT_OBJECT, d.id, truoc={'anh': IMAGE_LABELS[loai]}, dia_ban_id=d.dia_ban_id)
+        NK.write(session, user, 'xoa_anh', EVENT_OBJECT, d.id, before={'anh': IMAGE_LABELS[loai]}, locality_id=d.dia_ban_id)
     return gon(d)
 
 
 @router.put('/don-mo/{id_}/ket-qua')
-def ghi_ket_qua(id_: int, payload: KetQuaVao, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def ghi_ket_qua(id_: int, payload: KetQuaVao, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     d = _require_open_form(session, user, id_, lock=True)
     kq = dict(d.ket_qua or {})
     anh = dict(kq.get('anh') or {})
@@ -255,19 +255,19 @@ def ghi_ket_qua(id_: int, payload: KetQuaVao, user: NguoiHienTai = DANG_NHAP, se
     flag_modified(d, 'ket_qua')
     _touch_open_form(session, d)
     # chỉ tên ảnh đã xử lý + có đọc được thẻ không — không ghi số / họ tên CCCD vào nhật ký
-    NK.ghi(session, user, 'ghi_ket_qua', EVENT_OBJECT, d.id, sau={'anh': [IMAGE_LABELS[l] for l in IMAGE_KINDS if l in payload.anh],
+    NK.write(session, user, 'ghi_ket_qua', EVENT_OBJECT, d.id, after={'anh': [IMAGE_LABELS[l] for l in IMAGE_KINDS if l in payload.anh],
                                                          'doc_the': payload.cccd is not None},
-           dia_ban_id=d.dia_ban_id)
+           locality_id=d.dia_ban_id)
     return day_du(d)
 
 
 @router.post('/don-mo/{id_}/dong')
-def dong(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def dong(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     d = _require_open_form(session, user, id_, lock=True)
-    if not (user.la_admin or d.nguoi_dung_id == user.nguoi.id):      # như Hủy đơn: người cùng địa bàn sửa được, không đóng phiên của nhau
-        raise LoiApi(403, KHONG_DU_QUYEN, 'Chỉ người mở đơn này hoặc quản trị viên mới đóng được.')
+    if not (user.is_admin or d.nguoi_dung_id == user.user.id):      # như Hủy đơn: người cùng địa bàn sửa được, không đóng phiên của nhau
+        raise ApiError(403, INSUFFICIENT_PERMISSION, 'Chỉ người mở đơn này hoặc quản trị viên mới đóng được.')
     if d.dong_luc is None:
         d.dong_luc = func.now()
         _touch_open_form(session, d)
-        NK.ghi(session, user, 'dong', EVENT_OBJECT, d.id, dia_ban_id=d.dia_ban_id)
+        NK.write(session, user, 'dong', EVENT_OBJECT, d.id, locality_id=d.dia_ban_id)
     return {'ok': True}

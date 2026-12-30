@@ -25,7 +25,7 @@ from trung_tam import mo_hinh as M
 from trung_tam import tep_dia_ban as TDB
 from trung_tam import viec as V
 from trung_tam import viec_tam as VT
-from trung_tam.kho_tep import KhoTep
+from trung_tam.kho_tep import FileStore
 
 from .http_that import don_bang, kiem_csdl_thu
 from .test_buoc_2 import _ghi_nguon, _thua
@@ -59,55 +59,55 @@ def _chay(lenh, args, url, kho):
 
 def _dung(phien, kho, tmp_path):
     """Hàng đợi mẫu → {id việc: nhãn}."""
-    db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
-    nd = M.NguoiDung(email='xep@gmail.com', vai='admin')
+    db = M.Locality(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
+    nd = M.User(email='xep@gmail.com', vai='admin')
     phien.add_all([db, nd])
     phien.flush()
     nguon = tmp_path / 'p1.xlsx'                                # một file cho mọi lượt (openpyxl ghi giờ tạo vào file)
     if not nguon.is_file():
         _ghi_nguon(nguon, {'Đất ở - Có chủ': [_thua('1_2', 'Người Một')], 'NN - Có chủ': [_thua('3_4', 'Người Hai')]})
-    sha256, co, _ = KhoTep(kho).nhap(nguon)
-    TDB.ghi(phien, db.id, [(B2.duong_nguon('p1'), sha256, co)])
+    sha256, co, _ = FileStore(kho).nhap(nguon)
+    TDB.write(phien, db.id, [(B2.source_path('p1'), sha256, co)])
     qua = text("now() - interval '1 hour'")
     viec = {
-        'buoc_2_that': M.Viec(dia_ban_id=db.id, loai='buoc_2', tham_so={'dot': 'p1'}, nguoi_tao_id=nd.id),
-        'so_nen_khong_phien': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', tham_so={'bang': 'ra_soat.xlsx'}, khoa_trung='so_nen:x'),
-        'bao_cao_khong_phien': M.Viec(dia_ban_id=db.id, loai='bao_cao', tham_so={'xuat_ho_so': 'khong', 'so': 1.5}, nguoi_tao_id=nd.id),
-        'buoc_2_thieu_tep': M.Viec(dia_ban_id=db.id, loai='buoc_2', tham_so={'dot': 'p2'}),
-        'qua_han_3_lan': M.Viec(dia_ban_id=db.id, loai='bao_cao', trang_thai='dang_lam', so_lan_nhan=3, han_thue=qua, bat_dau_luc=qua),
-        'qua_han_nhan_lai': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', trang_thai='dang_lam', so_lan_nhan=1, han_thue=qua,
+        'buoc_2_that': M.Job(dia_ban_id=db.id, loai='buoc_2', tham_so={'dot': 'p1'}, nguoi_tao_id=nd.id),
+        'so_nen_khong_phien': M.Job(dia_ban_id=db.id, loai='cap_nhat_so', tham_so={'bang': 'ra_soat.xlsx'}, khoa_trung='so_nen:x'),
+        'bao_cao_khong_phien': M.Job(dia_ban_id=db.id, loai='bao_cao', tham_so={'xuat_ho_so': 'khong', 'so': 1.5}, nguoi_tao_id=nd.id),
+        'buoc_2_thieu_tep': M.Job(dia_ban_id=db.id, loai='buoc_2', tham_so={'dot': 'p2'}),
+        'qua_han_3_lan': M.Job(dia_ban_id=db.id, loai='bao_cao', trang_thai='dang_lam', so_lan_nhan=3, han_thue=qua, bat_dau_luc=qua),
+        'qua_han_nhan_lai': M.Job(dia_ban_id=db.id, loai='cap_nhat_so', trang_thai='dang_lam', so_lan_nhan=1, han_thue=qua,
                                    bat_dau_luc=qua, tien_do=40, thong_bao='đang ghi', nhat_ky_truc_tiep={'tong': 1, 'dong': ['dòng cũ']}),
-        'hen_gio': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', khong_truoc=text("now() + interval '1 hour'")),
+        'hen_gio': M.Job(dia_ban_id=db.id, loai='cap_nhat_so', khong_truoc=text("now() + interval '1 hour'")),
         # đọc mã bìa (KT-5) ở làn ngắn: hồ sơ không còn → không đọc gì, việc xong thì xóa khỏi bảng (chỉ còn sự kiện)
-        'doc_bia_khong_ho_so': M.Viec(dia_ban_id=db.id, loai='doc_bia', tham_so={'ho_so_id': 999999}, khoa_trung='doc_bia:999999'),
-        'nham_may_tho': M.Viec(dia_ban_id=db.id, loai='buoc_2', tham_so={'dot': 'p1', 'may_tho': 999}),
-        'nham_may_tho_cua': M.Viec(dia_ban_id=db.id, loai='bao_cao', tham_so={'may_tho_cua': 999999}),
-        'loai_khac': M.Viec(dia_ban_id=db.id, loai='ocr', tham_so={}),
-        'dang_lam_con_han': M.Viec(dia_ban_id=db.id, loai='buoc_2', trang_thai='dang_lam', so_lan_nhan=1,
+        'doc_bia_khong_ho_so': M.Job(dia_ban_id=db.id, loai='doc_bia', tham_so={'ho_so_id': 999999}, khoa_trung='doc_bia:999999'),
+        'nham_may_tho': M.Job(dia_ban_id=db.id, loai='buoc_2', tham_so={'dot': 'p1', 'may_tho': 999}),
+        'nham_may_tho_cua': M.Job(dia_ban_id=db.id, loai='bao_cao', tham_so={'may_tho_cua': 999999}),
+        'loai_khac': M.Job(dia_ban_id=db.id, loai='ocr', tham_so={}),
+        'dang_lam_con_han': M.Job(dia_ban_id=db.id, loai='buoc_2', trang_thai='dang_lam', so_lan_nhan=1,
                                    han_thue=text("now() + interval '1 hour'")),
         # lượt quét (KT-4): việc máy thợ quá hạn lâu về hàng dù máy làm việc của máy chủ không nhận loại đó; quá hạn chưa lâu thì để nguyên
-        'tho_qua_han_lau': M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', so_lan_nhan=1, han_thue=qua, tien_do=30,
+        'tho_qua_han_lau': M.Job(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', so_lan_nhan=1, han_thue=qua, tien_do=30,
                                   thong_bao='đang đọc'),
-        'tho_qua_han_moi': M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', so_lan_nhan=2,
+        'tho_qua_han_moi': M.Job(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', so_lan_nhan=2,
                                   han_thue=text("now() - interval '10 minutes'")),
         # thư mục tạm của việc đọc phiếu (viec_tam, 02/12/2026): chờ / đang đọc quá 1 giờ → lỗi; việc mới giữ tệp; tệp mồ côi cũ → xóa
-        'phieu_cho_lau': M.Viec(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[0]]}, tao_luc=text("now() - interval '2 hours'")),
-        'phieu_dang_doc_lau': M.Viec(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[1]]}, trang_thai='dang_lam', so_lan_nhan=1,
+        'phieu_cho_lau': M.Job(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[0]]}, tao_luc=text("now() - interval '2 hours'")),
+        'phieu_dang_doc_lau': M.Job(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[1]]}, trang_thai='dang_lam', so_lan_nhan=1,
                                      han_thue=text("now() + interval '5 minutes'"), tao_luc=text("now() - interval '2 hours'")),
-        'phieu_moi': M.Viec(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[2]]}),
+        'phieu_moi': M.Job(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[2]]}),
         # thân việc bản Rust (lát 5): xoa_anh xóa tệp '1…' (+ bản làm rõ .jpg), giữ tệp '2…' đã có lại dòng tep, sha lạ hỏng →
         # báo lỗi thử lại đủ 3 lượt thành loi; sheet_bcn chưa nối Drive (env không có token) → xong, xóa việc, không xếp lượt mới
-        'xoa_anh_hong': M.Viec(dia_ban_id=db.id, loai='xoa_anh',
+        'xoa_anh_hong': M.Job(dia_ban_id=db.id, loai='xoa_anh',
                                tham_so={'sha256': ['1' * 64, '2' * 64, 'khong-phai-sha']}),
-        'sheet_bcn_khong_drive': M.Viec(dia_ban_id=db.id, loai='sheet_bcn', tham_so={},
+        'sheet_bcn_khong_drive': M.Job(dia_ban_id=db.id, loai='sheet_bcn', tham_so={},
                                         khoa_trung=f'sheet_bcn:{db.id}'),
         # thân buoc_1 bản Rust (lát 5): tệp TDP của kế hoạch có trong cây tệp nhưng thiếu trong kho → báo lỗi đúng câu
         # bản Python (KhongChayDuoc), không chạy script
-        'buoc_1_thieu_tep': M.Viec(dia_ban_id=db.id, loai='buoc_1', nguoi_tao_id=nd.id,
+        'buoc_1_thieu_tep': M.Job(dia_ban_id=db.id, loai='buoc_1', nguoi_tao_id=nd.id,
                                    tham_so={'kieu': 'phan_loai', 'dot': 'p1', 'moi': 'dau_vao/excel/tdp.xlsx'}),
     }
-    phien.add(M.Tep(sha256='2' * 64, co=3))
-    TDB.ghi(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', '3' * 64, 4),
+    phien.add(M.FileRecord(sha256='2' * 64, co=3))
+    TDB.write(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', '3' * 64, 4),
                             ('dau_vao/excel/tdp.xlsx', '4' * 64, 4)])
     for sha in ('1' * 64, '2' * 64, '3' * 64):
         f = kho / sha[:2] / sha[2:4] / sha
@@ -119,7 +119,7 @@ def _dung(phien, kho, tmp_path):
     (lam_ro / f"{'1' * 64}_khac.png").write_bytes(b'giu')
     cu = time.time() - 600
     for sha in (*PHIEU, 'e' * 64):                              # 'e…': tệp mồ côi
-        f = VT.duong(kho, sha)
+        f = VT.path(kho, sha)
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(b'anh phieu')
         os.utime(f, (cu, cu))
@@ -160,7 +160,7 @@ def _anh(phien, nhan, db_id, kho):
         if d.get('nguoi_tao_id') is not None:
             d['nguoi_tao_id'] = 'nd'
         return json.dumps(d, ensure_ascii=False, sort_keys=True)
-    cot = ', '.join(c.name for c in M.Viec.__table__.columns)
+    cot = ', '.join(c.name for c in M.Job.__table__.columns)
     return {
         'viec': sorted(gon(dict(zip(cot.split(', '), r))) for r in q(f'SELECT {cot} FROM viec')),
         # doi_tuong_id là varchar (id việc dạng chuỗi, hai lượt lệch theo bộ đếm don_bang giữ) → nhãn việc như id trong du_lieu
@@ -193,13 +193,13 @@ def test_lam_viec_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     assert viec['buoc_2_that']['trang_thai'] == 'xong' and viec['qua_han_3_lan']['trang_thai'] == 'loi'
     assert viec['qua_han_nhan_lai']['so_lan_nhan'] == 2 and viec['qua_han_nhan_lai']['trang_thai'] == 'loi'
     assert {viec[k]['trang_thai'] for k in ('hen_gio', 'nham_may_tho', 'nham_may_tho_cua', 'loai_khac')} == {'cho'}
-    assert (viec['tho_qua_han_lau']['trang_thai'], viec['tho_qua_han_lau']['thong_bao']) == ('cho', V.CAU_VE_HANG)
+    assert (viec['tho_qua_han_lau']['trang_thai'], viec['tho_qua_han_lau']['thong_bao']) == ('cho', V.RETURN_TO_QUEUE_MESSAGE)
     assert viec['tho_qua_han_moi']['trang_thai'] == 'dang_lam'
     for k in ('phieu_cho_lau', 'phieu_dang_doc_lau'):
-        assert (viec[k]['trang_thai'], viec[k]['loi']) == ('loi', VT.CAU_QUA_GIO), k
+        assert (viec[k]['trang_thai'], viec[k]['loi']) == ('loi', VT.OVERTIME_MESSAGE), k
     assert viec['phieu_moi']['trang_thai'] == 'cho'
-    tam = [x for x in py['kho'] if x.startswith(VT.THU_MUC)]
-    assert tam == [f'{VT.THU_MUC}/cc/cc/{PHIEU[2]}'], tam               # tệp của việc lỗi + mồ côi xóa, việc còn chờ giữ
+    tam = [x for x in py['kho'] if x.startswith(VT.FOLDER)]
+    assert tam == [f'{VT.FOLDER}/cc/cc/{PHIEU[2]}'], tam               # tệp của việc lỗi + mồ côi xóa, việc còn chờ giữ
     assert 'doc_bia_khong_ho_so' not in viec and any('"doc_bia_khong_ho_so"' in s for s in py['su_kien'])
     xa = viec['xoa_anh_hong']
     assert (xa['trang_thai'], xa['so_lan_nhan']) == ('loi', 3)
@@ -297,13 +297,13 @@ def test_rust_hai_lan_dung_em_tra_viec_ve_hang(rust, phien, engine_thu, url_thu,
     30 phút), thoát mã 0. Thân việc ở đây là bản Python giả (trung_tam/lam_viec.py giả trong thư mục chạy): ghi lúc bắt đầu / xong."""
     phien.rollback()
     don_bang(engine_thu, kiem_csdl_thu(url_thu))
-    db = M.DiaBan(ma='tinh_t/xa_r', ten_tinh='Tỉnh T', ten_xa='Xã R')
+    db = M.Locality(ma='tinh_t/xa_r', ten_tinh='Tỉnh T', ten_xa='Xã R')
     phien.add(db)
     phien.flush()
-    dai = M.Viec(dia_ban_id=db.id, loai='bao_cao', tham_so={})
+    dai = M.Job(dia_ban_id=db.id, loai='bao_cao', tham_so={})
     phien.add(dai)
     phien.flush()
-    ngan = M.Viec(dia_ban_id=db.id, loai='buoc_2', tham_so={})
+    ngan = M.Job(dia_ban_id=db.id, loai='buoc_2', tham_so={})
     phien.add(ngan)
     phien.commit()
     gia, ghi = _python_gia(tmp_path, f"ghi('bat_dau')\ntime.sleep(120 if i == '{dai.id}' else 0)\nghi('xong')\n")
@@ -318,7 +318,7 @@ def test_rust_hai_lan_dung_em_tra_viec_ve_hang(rust, phien, engine_thu, url_thu,
         _, loi = p.communicate(timeout=90)
     assert p.returncode == 0, loi.decode('utf-8', 'replace')[-3000:]
     assert 'xong' not in _da_ghi(ghi, dai.id)
-    assert _trang_thai(phien, [dai.id])[dai.id] == ('cho', 1, V.CAU_DUNG)
+    assert _trang_thai(phien, [dai.id])[dai.id] == ('cho', 1, V.STOP_MESSAGE)
     assert 'đã trả về hàng đợi' in loi.decode('utf-8', 'replace')
 
 
@@ -326,14 +326,14 @@ def _viec_dai(phien, url_thu, engine_thu, **kw):
     """CSDL thử trống + một việc Bước 5 đang chờ (+ một việc `kw` xếp sau nếu có) → việc Bước 5."""
     phien.rollback()
     don_bang(engine_thu, kiem_csdl_thu(url_thu))
-    db = M.DiaBan(ma='tinh_t/xa_r', ten_tinh='Tỉnh T', ten_xa='Xã R')
+    db = M.Locality(ma='tinh_t/xa_r', ten_tinh='Tỉnh T', ten_xa='Xã R')
     phien.add(db)
     phien.flush()
-    dai = M.Viec(dia_ban_id=db.id, loai='bao_cao', tham_so={})
+    dai = M.Job(dia_ban_id=db.id, loai='bao_cao', tham_so={})
     phien.add(dai)
     phien.flush()
     if kw:
-        phien.add(M.Viec(dia_ban_id=db.id, **kw))
+        phien.add(M.Job(dia_ban_id=db.id, **kw))
     phien.commit()
     return dai
 
@@ -361,7 +361,7 @@ def test_rust_con_chet_vi_tin_hieu_truoc_co_dung_van_tra_viec(rust, phien, engin
         _dung_nhom(p)
         _, loi = p.communicate(timeout=90)
     assert p.returncode == 0, loi.decode('utf-8', 'replace')[-3000:]
-    assert _trang_thai(phien, [dai.id])[dai.id] == ('cho', 1, V.CAU_DUNG), loi.decode('utf-8', 'replace')[-3000:]
+    assert _trang_thai(phien, [dai.id])[dai.id] == ('cho', 1, V.STOP_MESSAGE), loi.decode('utf-8', 'replace')[-3000:]
 
 
 def test_rust_lan_ngan_hong_khong_dung_lan_dai(rust, phien, engine_thu, url_thu, tmp_path):
@@ -475,15 +475,15 @@ def test_sheet_bcn_co_drive_rust_trung_python(rust, phien, engine_thu, url_thu, 
         don_bang(engine_thu, kiem_csdl_thu(url_thu))
         kho = tmp_path / 'kho_tep'
         shutil.rmtree(kho, ignore_errors=True)
-        db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
+        db = M.Locality(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
         phien.add(db)
         phien.flush()
         for s in sha.values():
             f = kho / s[:2] / s[2:4] / s
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(b'noi dung ' + s[:8].encode())
-        TDB.ghi(phien, db.id, [(duong, sha['ban cu'], 17)])
-        phien.add(M.Viec(dia_ban_id=db.id, loai='sheet_bcn', tham_so={}, khoa_trung=f'sheet_bcn:{db.id}'))
+        TDB.write(phien, db.id, [(duong, sha['ban cu'], 17)])
+        phien.add(M.Job(dia_ban_id=db.id, loai='sheet_bcn', tham_so={}, khoa_trung=f'sheet_bcn:{db.id}'))
         phien.commit()
         dr = GG.Drive()
         sv = GG.may_chu(dr)
@@ -557,13 +557,13 @@ def test_bao_cao_that_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_pa
         pytest.skip('máy không có LibreOffice (Bước 5 tính lại công thức cần soffice)')
 
     def dung():
-        db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234',
+        db = M.Locality(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234',
                       cau_hinh={'ma_xa': '01234', 'quy_doi_to': {'cu': {'12': '5'}}})
-        nd = M.NguoiDung(email='xep@gmail.com', vai='admin')
+        nd = M.User(email='xep@gmail.com', vai='admin')
         phien.add_all([db, nd])
         phien.flush()
-        phien.add(M.Thon(dia_ban_id=db.id, ten='Thôn A', thu_tu=0, to_ban_do=['5', '6']))
-        _, review = RS.loi()
+        phien.add(M.Hamlet(dia_ban_id=db.id, ten='Thôn A', thu_tu=0, to_ban_do=['5', '6']))
+        _, review = RS.error()
 
         def dong(_id, ma, **kw):
             r = {c: '' for c, _ in review.DATA_COLUMNS}
@@ -572,16 +572,16 @@ def test_bao_cao_that_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_pa
             r.update(kw)
             return r
 
-        RS.nhap_bang(phien, db, 'ocr_thon_a', 'ra_soat.xlsx', [
+        RS.import_table(phien, db, 'ocr_thon_a', 'ra_soat.xlsx', [
             dong('HS1#1', 'HS1', C='AB 400400', D=date(2003, 10, 6), H='NGUYỄN VĂN GIẢ', I='012345678901',
                  J=date(1974, 11, 2), AA=86.3, _trang_thai='Đã kiểm', _ghi_chu_kiem='đã xem ảnh'),
             dong('HS2#1', 'HS2', C='XX 1', T='012', U='5')])
-        po = phien.execute(select(M.PhienOcr)).scalar_one()
+        po = phien.execute(select(M.OcrSession)).scalar_one()
         po.manifest, po.tong_ket = {'don_vi': 'Thôn A', 'files': []}, {'ho_so': 2, 'pdf_hop_le': 4}
-        phien.add_all([M.HoSo(phien_ocr_id=po.id, ma='HS1',
+        phien.add_all([M.Dossier(phien_ocr_id=po.id, ma='HS1',
                               ket_qua={'ma_ho_so': 'HS1', 'rows': [{'_id': 'HS1#1', 'C': 'AB 400400'}]}),
-                       M.HoSo(phien_ocr_id=po.id, ma='HS2', ket_qua={'ma_ho_so': 'HS2', 'rows': []})])
-        v = M.Viec(dia_ban_id=db.id, phien_ocr_id=po.id, loai='bao_cao',
+                       M.Dossier(phien_ocr_id=po.id, ma='HS2', ket_qua={'ma_ho_so': 'HS2', 'rows': []})])
+        v = M.Job(dia_ban_id=db.id, phien_ocr_id=po.id, loai='bao_cao',
                    tham_so={'bang': 'ra_soat.xlsx', 'tach_chua_dat': True, 'pham_vi': 'tat-ca'},
                    khoa_trung=f'bao_cao:{po.id}', nguoi_tao_id=nd.id)
         phien.add(v)
@@ -648,12 +648,12 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         kho = tmp_path / 'kho_tep'
         shutil.rmtree(kho, ignore_errors=True)
         kho.mkdir(parents=True)
-        db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
+        db = M.Locality(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
         phien.add(db)
         phien.flush()
 
         def trang(ma, jpeg, trang_thai='dang_chup', goc=None, ghi_tep=True):
-            h = M.TnHoSo(dia_ban_id=db.id, ngay=date(2026, 12, 1), thon='Alpha', ma=ma, trang_thai=trang_thai)
+            h = M.IntakeDossier(dia_ban_id=db.id, ngay=date(2026, 12, 1), thon='Alpha', ma=ma, trang_thai=trang_thai)
             phien.add(h)
             phien.flush()
             sha = hashlib.sha256(jpeg).hexdigest()
@@ -661,13 +661,13 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
                 f = kho / sha[:2] / sha[2:4] / sha
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_bytes(jpeg)
-            tep = phien.query(M.Tep).filter_by(sha256=sha).one_or_none() or M.Tep(sha256=sha, co=len(jpeg))
+            tep = phien.query(M.FileRecord).filter_by(sha256=sha).one_or_none() or M.FileRecord(sha256=sha, co=len(jpeg))
             phien.add(tep)
             phien.flush()
-            t = M.TnTrang(ho_so_id=h.id, loai='GT', stt=1, tep_id=tep.id, rong=1600, cao=1200, goc=goc)
+            t = M.IntakePage(ho_so_id=h.id, loai='GT', stt=1, tep_id=tep.id, rong=1600, cao=1200, goc=goc)
             phien.add(t)
             phien.flush()
-            phien.add(M.Viec(dia_ban_id=db.id, loai='do_gt', tham_so={'ho_so_id': h.id, 'trang_id': t.id},
+            phien.add(M.Job(dia_ban_id=db.id, loai='do_gt', tham_so={'ho_so_id': h.id, 'trang_id': t.id},
                              khoa_trung=f'do_gt:{t.id}'))
             phien.flush()
             return h, t
@@ -677,7 +677,7 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         trang('DA_CHINH', anh_the['nghieng'], goc=[[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]])
         trang('THIEU_TEP', b'anh khong co trong kho', ghi_tep=False)
         trang('DA_CHUYEN', anh_the['nghieng'], trang_thai='da_chuyen')
-        phien.add(M.Viec(dia_ban_id=db.id, loai='do_gt', tham_so={'ho_so_id': 'x', 'trang_id': 1}))
+        phien.add(M.Job(dia_ban_id=db.id, loai='do_gt', tham_so={'ho_so_id': 'x', 'trang_id': 1}))
         phien.commit()
         r = _chay(lenh, ['--mot-lan'], url_thu, kho)
         assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]
@@ -746,7 +746,7 @@ def test_doc_bia_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         vo.chmod(0o755)
 
     def dung(kho):
-        db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
+        db = M.Locality(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
         phien.add(db)
         phien.flush()
         ho_so = {}
@@ -754,24 +754,24 @@ def test_doc_bia_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
                          ('C', {'trang_thai': 'cho_chuyen'}),
                          ('E', {'ma_goi_y': 'ZZ 999999', 'ma_ung_vien': ['ZZ 999999']}),
                          ('F', {'bia_rev': 3})):
-            h = M.TnHoSo(dia_ban_id=db.id, ngay=date(2026, 12, 24), thon=thon, **kw)
+            h = M.IntakeDossier(dia_ban_id=db.id, ngay=date(2026, 12, 24), thon=thon, **kw)
             phien.add(h)
             phien.flush()
             ho_so[thon] = h
         for thon, noi in (('A', b'BIA A'), ('B', b'BIA B'), ('E', b'LOI'), ('F', b'DOI_BIA')):
             sha = hashlib.sha256(noi).hexdigest()
-            tep = M.Tep(sha256=sha, co=len(noi))
+            tep = M.FileRecord(sha256=sha, co=len(noi))
             phien.add(tep)
             phien.flush()
-            phien.add(M.TnTrang(ho_so_id=ho_so[thon].id, loai='GCN', stt=1, tep_id=tep.id, rong=100, cao=140))
+            phien.add(M.IntakePage(ho_so_id=ho_so[thon].id, loai='GCN', stt=1, tep_id=tep.id, rong=100, cao=140))
             f = kho / sha[:2] / sha[2:4] / sha
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(noi)
         for thon in ('A', 'B', 'C', 'E', 'F'):
-            phien.add(M.Viec(dia_ban_id=db.id, loai='doc_bia', tham_so={'ho_so_id': ho_so[thon].id},
+            phien.add(M.Job(dia_ban_id=db.id, loai='doc_bia', tham_so={'ho_so_id': ho_so[thon].id},
                              khoa_trung=f"doc_bia:{ho_so[thon].id}"))
             phien.flush()
-        phien.add(M.Viec(dia_ban_id=db.id, loai='doc_bia', tham_so={'ho_so_id': 'chu'}))
+        phien.add(M.Job(dia_ban_id=db.id, loai='doc_bia', tham_so={'ho_so_id': 'chu'}))
         phien.commit()
 
     def anh():

@@ -16,7 +16,7 @@ DEFAULT_TDP_FILES = {
 }
 
 
-def sheet_drive(tdp, sua_duoc=False):
+def drive_sheet(tdp, edit_allowed=False):
     """TDP + quyền địa bàn → file sheet hệ thống và action được phép (#1675, Walter chốt 28/12/2026).
 
     Ma trận quyền: không quyền địa bàn bị chặn ở router (403); quyền `xem` chỉ nhận link `/view`,
@@ -25,9 +25,9 @@ def sheet_drive(tdp, sua_duoc=False):
     TDP chưa ánh xạ → ten_file/url None (không lỗi), action vẫn theo quyền để UI ẩn/hiện đúng."""
     tdp = (tdp or '').strip()
     entry = DEFAULT_TDP_FILES.get(tdp)
-    quyen = 'sua' if sua_duoc else 'xem'
+    permission = 'sua' if edit_allowed else 'xem'
     if not entry:
-        return {'tdp': tdp, 'ten_file': None, 'url': None, 'quyen': quyen, 'sua_duoc': bool(sua_duoc)}
-    che_do = 'edit' if sua_duoc else 'view'
-    return {'tdp': tdp, 'ten_file': entry['ten_file'], 'quyen': quyen, 'sua_duoc': bool(sua_duoc),
-            'url': f"https://docs.google.com/spreadsheets/d/{entry['drive_id']}/{che_do}"}
+        return {'tdp': tdp, 'ten_file': None, 'url': None, 'quyen': permission, 'sua_duoc': bool(edit_allowed)}
+    mode = 'edit' if edit_allowed else 'view'
+    return {'tdp': tdp, 'ten_file': entry['ten_file'], 'quyen': permission, 'sua_duoc': bool(edit_allowed),
+            'url': f"https://docs.google.com/spreadsheets/d/{entry['drive_id']}/{mode}"}

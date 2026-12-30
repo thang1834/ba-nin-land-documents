@@ -25,15 +25,15 @@ def _gieo_x(m, trang_thai):
     c = _gieo_ocr(m, 'da_lam' if trang_thai == 'da_lam' else 'trong')
     db0 = c['db0']
     with sessionmaker_(m) as p:
-        a = p.execute(select(M.ThietBi).where(M.ThietBi.loai == 'tho', M.ThietBi.nguoi_dung_id == c['id_admin'])).scalar()
+        a = p.execute(select(M.Device).where(M.Device.loai == 'tho', M.Device.nguoi_dung_id == c['id_admin'])).scalar()
         a.thong_tin = {'ten_may': 'MAY-A'}
-        tep = p.execute(select(M.Tep.id)).scalars().first()
-        p.add_all([M.HoSoQuet(dia_ban_id=db0, loai='gcn', don_vi='Gamma', duong=d, tep_id=tep, nguoi_tao_id=c['id_nv'])
+        tep = p.execute(select(M.FileRecord.id)).scalars().first()
+        p.add_all([M.ScannedDossier(dia_ban_id=db0, loai='gcn', don_vi='Gamma', duong=d, tep_id=tep, nguoi_tao_id=c['id_nv'])
                    for d in ('G1/G1 - GCN.pdf', 'G2/G2 - GCN.pdf', 'G3 - GT.pdf', 'roi.pdf', 'HS1/HS1 - GCN.pdf')])
-        dt = _phien(p, p.get(M.NguoiDung, c['id_admin']), 'android', chi_dien_thoai=True)
+        dt = _phien(p, p.get(M.User, c['id_admin']), 'android', chi_dien_thoai=True)
         c['h']['dt_admin'] = {'Authorization': f'Bearer {dt["chuoi"]}'}
         if trang_thai == 'mo':
-            p.add(M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', khoa_trung='ocr:ocr_alpha#2', tham_so={'lo': 2}))
+            p.add(M.Job(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', khoa_trung='ocr:ocr_alpha#2', tham_so={'lo': 2}))
         if trang_thai == 'khong_may':
             p.delete(a)
         p.commit()

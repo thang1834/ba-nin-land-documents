@@ -35,23 +35,23 @@ def _gieo_quan_tri(m):
             p.flush()
             return x
         db0, db1, db2 = c['db0'], c['db1'], c['db2']
-        p.add_all([M.Tinh(ma='hue', ten='Thừa Thiên Huế', cap='Tỉnh'), M.Tinh(ma='quang_tri', ten='Quảng Trị', cap='')])
-        x_a = p.get(M.DiaBan, db1)
+        p.add_all([M.Province(ma='hue', ten='Thừa Thiên Huế', cap='Tỉnh'), M.Province(ma='quang_tri', ten='Quảng Trị', cap='')])
+        x_a = p.get(M.Locality, db1)
         x_a.cau_hinh = {'dia_chi_2_cap': {'xa_moi': 'Xã A', 'tinh_moi': 'Thành phố Bắc Ninh', 'xa_cu': ['A1'], 'thon_doi': {'Cũ': ['Một', 'Hai']}},
                         'quy_doi_to': {'xa_cu': [{'ten': 'A1', 'to_tu': 1, 'to_den': 10, 'cong': 100}, {'ten': 'A2', 'to_tu': 1, 'to_den': 10, 'cong': 0}]},
                         'da_lam': {'file': 'x.xlsx'}, 'so_thuc': 1.5, 'so_lon': 12345678901234567890}
-        p.add_all([M.Thon(dia_ban_id=db1, ten='Một', thu_tu=0, to_ban_do=['101', 'x']), M.Thon(dia_ban_id=db1, ten='Hai', thu_tu=1)])
-        tep = {k: them(M.Tep(sha256=_sha(k), co=len(k) * 1000)) for k in ('a', 'b', 'c', 'd', 'e', 'sub', 'j3', 'j77', 'r77', 'h1', 'h2', 'h3')}
+        p.add_all([M.Hamlet(dia_ban_id=db1, ten='Một', thu_tu=0, to_ban_do=['101', 'x']), M.Hamlet(dia_ban_id=db1, ten='Hai', thu_tu=1)])
+        tep = {k: them(M.FileRecord(sha256=_sha(k), co=len(k) * 1000)) for k in ('a', 'b', 'c', 'd', 'e', 'sub', 'j3', 'j77', 'r77', 'h1', 'h2', 'h3')}
         for duong, k in (('dau_vao/ban_do/cam_ly/a.dgn', 'a'), ('dau_vao/ban_do/cam_ly/B.DGN', 'b'), ('dau_vao/ban_do/cam_ly/c.dgn', 'c'),
                          ('dau_vao/ban_do/cam_ly/d.dgn', 'd'), ('dau_vao/ban_do/cam_ly/e.dgn', 'e'), ('dau_vao/ban_do/cam_ly/sub/f.dgn', 'sub'),
                          ('dau_vao/ban_do/cam_ly/ghi_chu.txt', 'h3'), ('ban_do/cam_ly/3.json', 'j3'), ('ban_do/cam_ly/77.json', 'j77'),
                          ('ban_do/cam_ly/raw/77.raw.json', 'r77')):
-            p.add(M.TepDiaBan(dia_ban_id=db0, duong=duong, tep_id=tep[k].id))
+            p.add(M.LocalityFile(dia_ban_id=db0, duong=duong, tep_id=tep[k].id))
         for dv, duong, loai in (('Alpha', 'HS1/a.pdf', 'gcn'), ('Alpha', 'HS1/b.pdf', 'gcn'), ('Alpha', 'HS2/a.pdf', 'gcn'), ('Beta', 'B1/x.pdf', 'gcn'),
                                 ('Gamma', 'G1/x.pdf', 'gcn'), ('Cẩm Lý', 'C1/x.pdf', 'gcn'), ('Delta', 'D1/x.pdf', 'ddk'), ('Epsilon', 'le.pdf', 'gcn'),
                                 ('_tam', 'T1/x.pdf', 'gcn')):
-            p.add(M.HoSoQuet(dia_ban_id=db0, loai=loai, don_vi=dv, duong=duong, tep_id=tep['h1'].id))
-        bo = {ma: them(M.BoBanDo(dia_ban_id=d, ma=ma, ten=ten, mau='#e53935', thu_tu=i, chinh=ch)) for d, ma, ten, i, ch in (
+            p.add(M.ScannedDossier(dia_ban_id=db0, loai=loai, don_vi=dv, duong=duong, tep_id=tep['h1'].id))
+        bo = {ma: them(M.MapSet(dia_ban_id=d, ma=ma, ten=ten, mau='#e53935', thu_tu=i, chinh=ch)) for d, ma, ten, i, ch in (
             (db0, 'cam_ly', 'Cẩm Lý', 0, True), (db0, 'vu_xa', 'Vũ Xá', 1, False), (db1, 'x_a', 'Xã A', 0, True), (db2, 'hue_d', 'D', 0, True))}
         for so_to, goc, so_thua in (
                 ('3', {'nguon': 'a.dgn', 'xuat_luc': '2026-11-19T09:00:00', 'sha_nguon': _sha('a').upper()}, 4),
@@ -59,9 +59,9 @@ def _gieo_quan_tri(m):
                 ('40', {'nguon': 'B.DGN', 'xuat_luc': '2026-11-19T09:00:00', 'loi': 'hỏng'}, 0),
                 ('50', {'nguon': 'd.dgn', 'xuat_luc': '2026-01-01T00:00:00'}, 2), ('60', {'nguon': 'e.dgn', 'sha_nguon': 'ff'}, 1),
                 ('77', {'nguon': 'mat.dgn', 'xuat_luc': '2026-01-01'}, 1), ('78', None, 1)):
-            p.add(M.ToBanDo(bo_id=bo['cam_ly'].id, so_to=so_to, sha256=_sha(so_to), noi_dung=b'{}', so_thua=so_thua, goc=goc))
-        p.add(M.ToBanDo(bo_id=bo['vu_xa'].id, so_to='130', sha256=_sha('130'), noi_dung=b'{}'))
-        them(M.Viec(dia_ban_id=db2, loai='doc_ban_do', trang_thai='cho', tham_so={'bo': 'hue_d'}))
+            p.add(M.MapSheet(bo_id=bo['cam_ly'].id, so_to=so_to, sha256=_sha(so_to), noi_dung=b'{}', so_thua=so_thua, goc=goc))
+        p.add(M.MapSheet(bo_id=bo['vu_xa'].id, so_to='130', sha256=_sha('130'), noi_dung=b'{}'))
+        them(M.Job(dia_ban_id=db2, loai='doc_ban_do', trang_thai='cho', tham_so={'bo': 'hue_d'}))
         p.commit()
     return c
 
@@ -335,7 +335,7 @@ def test_hang_so_chep_tay_khop_python():
     """config.BAN_DO_BO_MAU / _TEN_KHONG_DIA_BAN / _TEN_WINDOWS_CAM chép tay trong quan_tri_dia_ban.rs, quan_tri_ban_do.rs (DIA_CHI_2_CAP,
     QUY_DOI_TO lấy ở bang_py.rs — test_cua_rust.test_bang_hang_khop_ban_python giữ khớp)."""
     from trung_tam import ban_do as BDT
-    _, config, _ = BDT.loi()
+    _, config, _ = BDT.error()
     rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/quan_tri_dia_ban.rs').read_text('utf-8')
     bd = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/quan_tri_ban_do.rs').read_text('utf-8')
     assert 'const DIA_CHI_2_CAP' not in rs and 'bang_py::{DIA_CHI_2_CAP' in rs      # không còn bản chép tay

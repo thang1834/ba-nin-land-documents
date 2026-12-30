@@ -9,70 +9,70 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, Url};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-use crate::giao_dien::chuan_dia_chi;
+use crate::giao_dien::normalize_server_address;
 
-const HAN_HOI: Duration = Duration::from_secs(20);
+const CHECK_TIMEOUT: Duration = Duration::from_secs(20);
 /// Hạn cho cả lượt tải bộ cài (vài MB) — mạng chậm vẫn kịp.
-const HAN_TAI: Duration = Duration::from_secs(600);
-const LOI_HOI: &str = "Không hỏi được máy chủ về bản mới — kiểm tra mạng rồi thử lại.";
-const LOI_CAI: &str = "Không tải hoặc không cài được bản mới — thử lại; vẫn lỗi thì báo quản trị.";
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(600);
+const CHECK_ERROR: &str = "Không hỏi được máy chủ về bản mới — kiểm tra mạng rồi thử lại.";
+const INSTALL_ERROR: &str = "Không tải hoặc không cài được bản mới — thử lại; vẫn lỗi thì báo quản trị.";
 
 /// Tệp trong thư mục cấu hình của app chọn kênh thử (VH-7): ghi `thu` vào đó, hoặc đặt biến môi trường BANIN_KENH=thu. Không có / ghi
 /// gì khác → kênh ổn định (mặc định). Máy kênh thử nhận bản lớn hơn trong hai kênh, nên đưa bản thử lên ổn định không làm kẹt máy.
-const TEP_KENH: &str = "kenh_cap_nhat.txt";
+const CHANNEL_FILE: &str = "kenh_cap_nhat.txt";
 
 /// Máy này ở kênh thử không: biến môi trường (nếu có và không rỗng) thắng tệp.
-fn la_kenh_thu(bien: Option<String>, tep: Option<String>) -> bool {
-    bien.filter(|b| !b.trim().is_empty()).or(tep).is_some_and(|k| k.trim().eq_ignore_ascii_case("thu"))
+fn is_beta_channel(env_value: Option<String>, file_value: Option<String>) -> bool {
+    env_value.filter(|b| !b.trim().is_empty()).or(file_value).is_some_and(|k| k.trim().eq_ignore_ascii_case("thu"))
 }
 
-fn may_nay_o_kenh_thu(app: &AppHandle) -> bool {
-    let tep = app.path().app_config_dir().ok().and_then(|d| std::fs::read_to_string(d.join(TEP_KENH)).ok());
-    la_kenh_thu(std::env::var("BANIN_KENH").ok(), tep)
+fn current_machine_is_beta(app: &AppHandle) -> bool {
+    let file_value = app.path().app_config_dir().ok().and_then(|d| std::fs::read_to_string(d.join(CHANNEL_FILE)).ok());
+    is_beta_channel(std::env::var("BANIN_KENH").ok(), file_value)
 }
 
 /// Địa chỉ hỏi bản mới ở một máy chủ trung tâm (đã chuẩn hóa). Trình cập nhật tự thay {{target}} (windows), {{arch}} (x86_64) và
 /// {{current_version}}. Máy chủ không phải https (http://127.0.0.1 khi thử trên máy) → None: bản cập nhật chỉ đi đường mã hóa.
 /// `thu` = máy ở kênh thử: thêm `&kenh=thu` (máy ổn định không gửi gì, như trước khi có kênh).
-pub fn dia_chi_hoi(may_chu: &str, thu: bool) -> Option<Url> {
-    if !may_chu.starts_with("https://") {
+pub fn update_url(server: &str, beta: bool) -> Option<Url> {
+    if !server.starts_with("https://") {
         return None;
     }
-    let kenh = if thu { "&kenh=thu" } else { "" };
-    Url::parse(&format!("{may_chu}/api/v1/ban-app/{{{{target}}}}-{{{{arch}}}}?ban={{{{current_version}}}}{kenh}")).ok()
+    let channel = if beta { "&kenh=thu" } else { "" };
+    Url::parse(&format!("{server}/api/v1/ban-app/{{{{target}}}}-{{{{arch}}}}?ban={{{{current_version}}}}{channel}")).ok()
 }
 
-async fn hoi(app: &AppHandle, may_chu: &str, han: Duration) -> Result<Option<Update>, String> {
-    let Some(dia_chi) = dia_chi_hoi(&chuan_dia_chi(may_chu)?, may_nay_o_kenh_thu(app)) else {
+async fn check_update(app: &AppHandle, server: &str, timeout: Duration) -> Result<Option<Update>, String> {
+    let Some(url) = update_url(&normalize_server_address(server)?, current_machine_is_beta(app)) else {
         return Ok(None);
     };
-    let loi = |e: tauri_plugin_updater::Error| {
+    let error = |e: tauri_plugin_updater::Error| {
         eprintln!("[vo] hỏi bản mới: {e}");
-        LOI_HOI.to_string()
+        CHECK_ERROR.to_string()
     };
-    let bo = app.updater_builder().endpoints(vec![dia_chi]).map_err(loi)?.timeout(han).build().map_err(loi)?;
-    bo.check().await.map_err(loi)
+    let updater = app.updater_builder().endpoints(vec![url]).map_err(error)?.timeout(timeout).build().map_err(error)?;
+    updater.check().await.map_err(error)
 }
 
 /// {ban_moi, ghi_chu}: ban_moi = null khi đang dùng bản mới nhất, chưa nhập máy chủ, hoặc máy chủ chưa phát hành bản nào.
 #[tauri::command]
 pub async fn kiem_cap_nhat(app: AppHandle, may_chu: String) -> Result<Value, String> {
-    let moi = hoi(&app, &may_chu, HAN_HOI).await?;
+    let new_value = check_update(&app, &may_chu, CHECK_TIMEOUT).await?;
     Ok(json!({
-        "ban_moi": moi.as_ref().map(|b| b.version.clone()),
-        "ghi_chu": moi.and_then(|b| b.body).unwrap_or_default(),
+        "ban_moi": new_value.as_ref().map(|b| b.version.clone()),
+        "ghi_chu": new_value.and_then(|b| b.body).unwrap_or_default(),
     }))
 }
 
 /// Tải, kiểm chữ ký và cài bản mới. Trên Windows app thoát ngay khi bộ cài bắt đầu chạy (bộ cài mở lại app) nên lệnh không trả về.
 #[tauri::command]
 pub async fn cai_cap_nhat(app: AppHandle, may_chu: String) -> Result<(), String> {
-    let Some(ban) = hoi(&app, &may_chu, HAN_TAI).await? else {
+    let Some(update) = check_update(&app, &may_chu, DOWNLOAD_TIMEOUT).await? else {
         return Err("Không còn bản mới nào để cài.".into());
     };
-    ban.download_and_install(|_, _| {}, || {}).await.map_err(|e| {
+    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| {
         eprintln!("[vo] cài bản mới: {e}");
-        LOI_CAI.to_string()
+        INSTALL_ERROR.to_string()
     })?;
     app.restart()
 }
@@ -82,25 +82,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hoi_ban_moi_o_dung_tuyen_cua_may_chu_va_chi_qua_https() {
-        let dia_chi = dia_chi_hoi("https://banin.example.vn", false).unwrap();
-        assert_eq!(dia_chi.host_str(), Some("banin.example.vn"));
+    fn update_check_uses_server_route_and_https_only() {
+        let url = update_url("https://banin.example.vn", false).unwrap();
+        assert_eq!(url.host_str(), Some("banin.example.vn"));
         // url tự mã hóa {{…}} trong đường dẫn (trình cập nhật thay được cả hai dạng), còn phần hỏi giữ nguyên
-        assert_eq!(dia_chi.path(), "/api/v1/ban-app/%7B%7Btarget%7D%7D-%7B%7Barch%7D%7D");
-        assert_eq!(dia_chi.query(), Some("ban={{current_version}}"));
-        assert!(dia_chi_hoi("http://127.0.0.1:8600", false).is_none());
-        assert!(dia_chi_hoi("", false).is_none());
+        assert_eq!(url.path(), "/api/v1/ban-app/%7B%7Btarget%7D%7D-%7B%7Barch%7D%7D");
+        assert_eq!(url.query(), Some("ban={{current_version}}"));
+        assert!(update_url("http://127.0.0.1:8600", false).is_none());
+        assert!(update_url("", false).is_none());
     }
 
     #[test]
-    fn kenh_thu_chi_them_tham_so_khi_may_chon_kenh_thu() {
-        let thu = dia_chi_hoi("https://banin.example.vn", true).unwrap();
-        assert_eq!(thu.query(), Some("ban={{current_version}}&kenh=thu"));
-        assert!(dia_chi_hoi("http://127.0.0.1:8600", true).is_none());
+    fn beta_channel_only_adds_param_when_selected() {
+        let beta = update_url("https://banin.example.vn", true).unwrap();
+        assert_eq!(beta.query(), Some("ban={{current_version}}&kenh=thu"));
+        assert!(update_url("http://127.0.0.1:8600", true).is_none());
         let s = |x: &str| Some(x.to_string());
-        assert!(!la_kenh_thu(None, None) && !la_kenh_thu(s("on_dinh"), s("thu")) && !la_kenh_thu(None, s("khac")));
-        assert!(la_kenh_thu(s(""), s("thu")) && la_kenh_thu(s("  "), s("thu")) && !la_kenh_thu(s(""), None));
-        assert!(la_kenh_thu(s("thu"), None) && la_kenh_thu(None, s(" Thu
+        assert!(!is_beta_channel(None, None) && !is_beta_channel(s("on_dinh"), s("thu")) && !is_beta_channel(None, s("khac")));
+        assert!(is_beta_channel(s(""), s("thu")) && is_beta_channel(s("  "), s("thu")) && !is_beta_channel(s(""), None));
+        assert!(is_beta_channel(s("thu"), None) && is_beta_channel(None, s(" Thu
 ")));
     }
 }

@@ -14,7 +14,7 @@ from .test_cua_rust import _h, _hai, _id, may  # noqa: F401 (fixture)
 
 
 def test_viec_ton_trung_ban_python(may):
-    db = _id(may, M.DiaBan)
+    db = _id(may, M.Locality)
     for ten in ('admin', 'nv'):
         for i in (db[0], 0, 999999999):
             b, kq = _hai(may, f'/api/v1/dia-ban/{i}/viec-ton', _h(may.nguoi[ten]))
@@ -32,11 +32,11 @@ def test_viec_ton_trung_ban_python(may):
     # Cũ = nhận từ 10 / 5 ngày trước (vẫn tồn dù lệch giờ ±1 ngày), mới = hôm nay; đã chuyển + địa bàn khác không được đếm.
     hom_nay = datetime.now(timezone(timedelta(hours=7))).date()
     with may.nha_may.begin() as p:
-        p.add_all([M.TnHoSo(dia_ban_id=db[0], ngay=hom_nay - timedelta(days=10), thon='Alpha', trang_thai='cho_chuyen'),
-                   M.TnHoSo(dia_ban_id=db[0], ngay=hom_nay - timedelta(days=5), thon='Alpha', trang_thai='dang_chup'),
-                   M.TnHoSo(dia_ban_id=db[0], ngay=hom_nay, thon='Alpha', trang_thai='dang_chup'),
-                   M.TnHoSo(dia_ban_id=db[0], ngay=hom_nay - timedelta(days=10), thon='Alpha', trang_thai='da_chuyen'),
-                   M.TnHoSo(dia_ban_id=db[1], ngay=hom_nay - timedelta(days=10), thon='Alpha', trang_thai='cho_chuyen')])
+        p.add_all([M.IntakeDossier(dia_ban_id=db[0], ngay=hom_nay - timedelta(days=10), thon='Alpha', trang_thai='cho_chuyen'),
+                   M.IntakeDossier(dia_ban_id=db[0], ngay=hom_nay - timedelta(days=5), thon='Alpha', trang_thai='dang_chup'),
+                   M.IntakeDossier(dia_ban_id=db[0], ngay=hom_nay, thon='Alpha', trang_thai='dang_chup'),
+                   M.IntakeDossier(dia_ban_id=db[0], ngay=hom_nay - timedelta(days=10), thon='Alpha', trang_thai='da_chuyen'),
+                   M.IntakeDossier(dia_ban_id=db[1], ngay=hom_nay - timedelta(days=10), thon='Alpha', trang_thai='cho_chuyen')])
     b, kq = _hai(may, f'/api/v1/dia-ban/{db[0]}/viec-ton', _h(may.nguoi['admin']))
     assert kq == [] and b.status_code == 200 and b.headers['x-banin-cua'] == 'rust'
     ton = b.json()['ton']
@@ -45,7 +45,7 @@ def test_viec_ton_trung_ban_python(may):
 
 
 def test_bo_file_trung_ban_python(may):
-    db = _id(may, M.DiaBan)
+    db = _id(may, M.Locality)
     for ma in ('cam_ly', 'vu_xa', 'khong', 'bo_cu'):
         b, kq = _hai(may, f'/api/v1/dia-ban/{db[0]}/quan-tri-ban-do/bo/file?ma={ma}', _h(may.nguoi['admin']))
         assert kq == [], (ma, kq)

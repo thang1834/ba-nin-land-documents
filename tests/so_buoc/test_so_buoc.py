@@ -93,11 +93,11 @@ def test_xlsx_bat_tung_loai_lech(tmp_path, monkeypatch, loai):
     wb = openpyxl.load_workbook(a)
     LOI_XLSX[loai](wb)
     wb.save(b)
-    ds = ST.so_tep(a, b, K, K, 'f.xlsx')
+    ds = ST.file_count(a, b, K, K, 'f.xlsx')
     assert loai in {x.loai for x in ds}, ds
     assert ST.so_xlsx(b, b) == [] and ST.so_xlsx(a, a) == []
     co_them = loai in ('xlsx: đầu / chân trang', 'xlsx: ảnh')               # phần so_xlsx chưa so
-    assert bool(SX.so(a, b)) != co_them
+    assert bool(SX.number_of(a, b)) != co_them
 
 
 def test_xlsx_giong_nhau_sau_khi_ghi_lai(tmp_path):
@@ -105,15 +105,15 @@ def test_xlsx_giong_nhau_sau_khi_ghi_lai(tmp_path):
     a = _mau(tmp_path / 'a.xlsx')
     wb = openpyxl.load_workbook(a)
     wb.save(tmp_path / 'b.xlsx')
-    assert a.read_bytes() != (tmp_path / 'b.xlsx').read_bytes() and ST.so_tep(a, tmp_path / 'b.xlsx') == []
+    assert a.read_bytes() != (tmp_path / 'b.xlsx').read_bytes() and ST.file_count(a, tmp_path / 'b.xlsx') == []
     for v1, v2, n in (('lúc 2026-11-23T10:20:31', 'lúc 2026-11-23T10:20:33', 0), ('lúc 2026-11-23T10:20:31', 'lúc 2026-11-20T10:20:33', 1),
                       (LUC, LUC + timedelta(seconds=3), 0), (LUC, LUC + timedelta(days=1), 1)):
         for f, v in (('c.xlsx', v1), ('d.xlsx', v2)):
             wb['A']['A5'] = v
             wb.save(tmp_path / f)
-        assert len(ST.so_tep(tmp_path / 'c.xlsx', tmp_path / 'd.xlsx', K, K)) == n, (v1, v2)
+        assert len(ST.file_count(tmp_path / 'c.xlsx', tmp_path / 'd.xlsx', K, K)) == n, (v1, v2)
     (tmp_path / 'e.xlsx').write_bytes(b'hong')
-    assert [x.loai for x in ST.so_tep(a, tmp_path / 'e.xlsx')] == ['xlsx: không mở được']
+    assert [x.loai for x in ST.file_count(a, tmp_path / 'e.xlsx')] == ['xlsx: không mở được']
 
 
 # ---------------------------------------------------------------- JSON, docx, file khác
@@ -123,14 +123,14 @@ def test_json_tung_byte(tmp_path):
     def so(b, **kw):
         (tmp_path / 'a.json').write_text(json.dumps(goc, ensure_ascii=False, indent=1), encoding='utf-8')
         (tmp_path / 'b.json').write_text(json.dumps(b, ensure_ascii=False, **({'indent': 1} | kw)), encoding='utf-8')
-        return [x.loai for x in ST.so_tep(tmp_path / 'a.json', tmp_path / 'b.json', K, K, 'b.json')]
+        return [x.loai for x in ST.file_count(tmp_path / 'a.json', tmp_path / 'b.json', K, K, 'b.json')]
     assert so(goc) == [] and so({**goc, 'luc': '2026-11-23T10:20:32'}) == []
     assert so({**goc, 'luc': '2026-11-22T10:20:32'}) == ['JSON: giá trị'] and so({**goc, 'c': 1}) == ['JSON: kiểu']
     assert so({**goc, 'a': [1, {'b': 'y'}]}) == ['JSON: giá trị'] and so({**goc, 'a': [1]}) == ['JSON: số phần tử']
     assert so({k: goc[k] for k in ('luc', 'a')}) == ['JSON: thiếu khóa'] and so({**goc, 'd': 1}) == ['JSON: thừa khóa']
     assert so({k: goc[k] for k in ('a', 'luc', 'c')}) == ['JSON: thứ tự khóa'] and so(goc, indent=2) == ['JSON: cách viết']
     (tmp_path / 'b.json').write_text('{', encoding='utf-8')
-    assert [x.loai for x in ST.so_tep(tmp_path / 'a.json', tmp_path / 'b.json')] == ['JSON: không đọc được']
+    assert [x.loai for x in ST.file_count(tmp_path / 'a.json', tmp_path / 'b.json')] == ['JSON: không đọc được']
 
 
 def test_docx_tung_phan(tmp_path):
@@ -141,7 +141,7 @@ def test_docx_tung_phan(tmp_path):
         return tmp_path / ten
 
     def so(**phan):
-        return [x.loai for x in ST.so_tep(goi('a.docx', word__d_x='<r a="1" b="2"><t>x</t></r>', m_png=b'1'), goi('b.docx', **phan))]
+        return [x.loai for x in ST.file_count(goi('a.docx', word__d_x='<r a="1" b="2"><t>x</t></r>', m_png=b'1'), goi('b.docx', **phan))]
     assert so(m_png=b'1', word__d_x='<r b="2"  a="1"><t>x</t></r>') == []                  # chỉ khác cách viết XML, thứ tự phần
     assert so(word__d_x='<r a="1" b="2"><t>y</t></r>', m_png=b'1') == ['docx: phần khác']
     assert so(word__d_x='<r a="1" b="2"><t>x</t></r>', m_png=b'2') == ['docx: phần khác']
@@ -202,7 +202,7 @@ def test_kin_khong_lo_gia_tri(tmp_path):
     wb = openpyxl.load_workbook(a)
     wb['A']['A5'] = 'HỌ TÊN THẬT'
     wb.save(tmp_path / 'b.xlsx')
-    ds = ST.so_tep(a, tmp_path / 'b.xlsx', ten='data/x/dot/ocr_a/ho_so/AA 123456/AA 123456.xlsx') + [
+    ds = ST.file_count(a, tmp_path / 'b.xlsx', ten='data/x/dot/ocr_a/ho_so/AA 123456/AA 123456.xlsx') + [
         ST.Lech('stdout: dòng khác', 'dòng 3', 'HỌ TÊN THẬT', 'b'), ST.Lech('JSON: giá trị', 'k.json.ho_so.AA 123456.dau', '1', '2'),
         ST.Lech('cây: thiếu', 'data/x/ho_so/AA 123456/001080000001.pdf', 'x', None)]
     ra = []
@@ -231,7 +231,7 @@ def test_python_so_python_va_loi_chen_vao(bo):
     """Bước 2, hai lượt Python khác hạt giống băm: 0 lệch; sửa lượt B (một ô, một kiểu, mất / thêm file, một dòng log, mã thoát) thì từng
     loại bị bắt."""
     kq = bo.so(_ca('b2_cap_nhat'), lenh_b=S.lenh_py)
-    assert kq.lech == [] and kq.so_tep > 5 and kq.a.ma == [0], kq.lech[:5]
+    assert kq.lech == [] and kq.file_count > 5 and kq.a.ma == [0], kq.lech[:5]
     b = kq.b
     so = b.goc / 'data/tinh_gia/xa_thu/theo_doi/THEO_DOI_GCN.xlsx'
     wb = openpyxl.load_workbook(so)

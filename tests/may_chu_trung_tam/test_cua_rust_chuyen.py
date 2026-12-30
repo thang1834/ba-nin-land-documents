@@ -69,7 +69,7 @@ def _gieo_chuyen(m, cac_ho_so=(), viec_mo=()):
         for i, hs in enumerate(cac_ho_so):
             thon, ma, tt, nd, ck, trang = hs[:6]
             ngay_hs = hs[6] if len(hs) > 6 else NGAY
-            h = M.TnHoSo(dia_ban_id=db0, ngay=ngay_hs, thon=thon, ma=ma,
+            h = M.IntakeDossier(dia_ban_id=db0, ngay=ngay_hs, thon=thon, ma=ma,
                          khoa_ma=ma.lower() if ma else None, trang_thai=tt,
                          nguoi_dung_id=nguoi[nd], can_kiem=ck,
                          tao_luc=luc - timedelta(hours=1, minutes=i))
@@ -78,18 +78,18 @@ def _gieo_chuyen(m, cac_ho_so=(), viec_mo=()):
             c['ho_so'][ma or f'khong-ma-{i}'] = h.id
             for j, (loai, rong, cao, xoay, goc, tuoi, co_tep) in enumerate(trang):
                 jpeg = _jpeg(rong, cao, ((i * 70 + j * 40) % 200 + 20, (i * 30 + 90) % 200 + 20, 120))
-                t = M.Tep(sha256=_sha(jpeg), co=len(jpeg))
+                t = M.FileRecord(sha256=_sha(jpeg), co=len(jpeg))
                 p.add(t)
                 p.flush()
                 if co_tep:
                     f = m.kho / t.sha256[:2] / t.sha256[2:4] / t.sha256
                     f.parent.mkdir(parents=True, exist_ok=True)
                     f.write_bytes(jpeg)
-                p.add(M.TnTrang(ho_so_id=h.id, loai=loai, stt=j + 1, tep_id=t.id, rong=rong, cao=cao,
+                p.add(M.IntakePage(ho_so_id=h.id, loai=loai, stt=j + 1, tep_id=t.id, rong=rong, cao=cao,
                                 xoay=xoay, goc=goc, tao_luc=luc - timedelta(minutes=tuoi)))
         for khoa, tt, ts in viec_mo:
             # han_thue: bài học goi đợt 3 — việc không có han_thue làm mọi GET /tho/tep 403
-            p.add(M.Viec(dia_ban_id=db0, loai='ocr', khoa_trung=khoa, trang_thai=tt, tham_so=ts,
+            p.add(M.Job(dia_ban_id=db0, loai='ocr', khoa_trung=khoa, trang_thai=tt, tham_so=ts,
                          han_thue=luc + timedelta(hours=1)))
         p.commit()
     return c
@@ -157,8 +157,8 @@ def _anh_chup(m, c):
     [(thôn, trạng thái, khóa, tham_số)] của các việc OCR, [tệp cache .lam_ro_gt]."""
     out, viec = {}, []
     with sessionmaker_(m) as p:
-        for i, h in enumerate(p.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == c['db0'], M.TnHoSo.ngay == NGAY)
-                           .order_by(M.TnHoSo.id)).scalars()):
+        for i, h in enumerate(p.execute(select(M.IntakeDossier).where(M.IntakeDossier.dia_ban_id == c['db0'], M.IntakeDossier.ngay == NGAY)
+                           .order_by(M.IntakeDossier.id)).scalars()):
             tep = (h.chuyen or {}).get('tep') or []
             pdf = []
             for t in tep:
@@ -169,8 +169,8 @@ def _anh_chup(m, c):
             # khóa (thứ tự, mã): hai hồ sơ trùng mã trong một lô vẫn phân biệt được, id tuyệt đối thì khác giữa hai lượt
             out[(i, h.ma or '')] = (h.trang_thai, (h.chuyen or {}).get('ly_do'), [t['ten'] for t in tep], pdf,
                                (h.chuyen or {}).get('viec_id'))
-        for v in p.execute(select(M.Viec).where(M.Viec.dia_ban_id == c['db0'], M.Viec.loai == 'ocr')
-                           .order_by(M.Viec.id)).scalars():
+        for v in p.execute(select(M.Job).where(M.Job.dia_ban_id == c['db0'], M.Job.loai == 'ocr')
+                           .order_by(M.Job.id)).scalars():
             ts = v.tham_so or {}
             viec.append((v.trang_thai, v.khoa_trung,
                          [(d['ma'], [t['ten'] for t in d.get('tep', [])]) for d in ts.get('ho_so', [])]))

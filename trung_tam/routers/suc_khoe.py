@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.requests import Request
 
-from trung_tam.loi import CSDL_LOI, LoiApi
+from trung_tam.loi import DB_ERROR, ApiError
 
 #: Bản migration sqlx cao nhất đã chạy thành công, dạng "sqlx-NNNN" (chưa chạy migration nào thì NULL) — cùng câu với CAU của
 #: rust/crates/may_chu/src/tuyen/suc_khoe.rs.
@@ -32,12 +32,12 @@ def _is_internal(x_forwarded_for: str) -> bool:
 
 @router.get('/api/v1/suc-khoe')
 def suc_khoe(request: Request):
-    # phiên riêng, không qua PHIEN: cổng của phiên CSDL đang đầy (csdl.Cong) thì tự kiểm / cap_nhat.sh vẫn nhận được trả lời
+    # phiên riêng, không qua PHIEN: cổng của phiên CSDL đang đầy (csdl.Gate) thì tự kiểm / cap_nhat.sh vẫn nhận được trả lời
     try:
-        with request.app.state.nha_may_phien() as session:
+        with request.app.state.session_factory() as session:
             version = session.execute(text(VERSION_QUERY)).scalar()
     except SQLAlchemyError:
-        raise LoiApi(503, CSDL_LOI, 'Máy chủ chưa tới được cơ sở dữ liệu, hoặc cơ sở dữ liệu chưa tạo bảng.') from None
+        raise ApiError(503, DB_ERROR, 'Máy chủ chưa tới được cơ sở dữ liệu, hoặc cơ sở dữ liệu chưa tạo bảng.') from None
     if not _is_internal(request.headers.get('x-forwarded-for', '')):
         return {'ok': True}
     return {'ok': True, 'ban_csdl': version}

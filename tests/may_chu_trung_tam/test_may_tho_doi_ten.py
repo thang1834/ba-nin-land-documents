@@ -23,17 +23,17 @@ def thu_muc(tmp_path, monkeypatch):
     (goc / 'Lo 1').mkdir(parents=True)
     (goc / 'Lo 1' / '061.pdf').write_bytes(b'%PDF')
     (goc / '_trung').mkdir()
-    monkeypatch.setattr(tho, 'THU_MUC_DOI_TEN', tho.cac_goc_doi_ten([goc]))
+    monkeypatch.setattr(tho, 'RENAME_FOLDER', tho.rename_roots([goc]))
     return goc
 
 
 def test_doc_va_doi_ten_tren_may_tho(phien, may_khach, vao, kho, tho_khach, thu_muc, tmp_path):
     admin, kh, tb_id = tho_khach
-    db = M.DiaBan(ma='t/x', ten_tinh='T', ten_xa='X')
+    db = M.Locality(ma='t/x', ten_tinh='T', ten_xa='X')
     phien.add(db)
     phien.commit()
-    mc = tho.MayChu(kh)
-    tho.bao_thong_tin(mc, ['doi_ten_doc', 'doi_ten_doi'])
+    mc = tho.Server(kh)
+    tho.report_info(mc, ['doi_ten_doc', 'doi_ten_doi'])
     ds = may_khach.get('/api/v1/may-tho/doi-ten', headers=vao('nv@gmail.com', quyen={db.id: 'sua'})).json()
     assert ds[0]['id'] == tb_id and ds[0]['thu_muc'] == [{'goc': 'Ho so quet', 'so_pdf': 0, 'con': [{'ten': 'Lo 1', 'so_pdf': 1}]}]
     nv = vao('nv@gmail.com')
@@ -52,7 +52,7 @@ def test_doc_va_doi_ten_tren_may_tho(phien, may_khach, vao, kho, tho_khach, thu_
     assert may_khach.post(f'/api/v1/dia-ban/{db.id}/doi-ten/doi', json={'may_tho': tb_id, 'goc': 'Ho so quet', 'thu_muc': 'Lo 1'},
                           headers=nv).status_code == 409                                     # đang đọc thì chưa đổi
     # máy làm việc của máy chủ (không thiết bị) và máy khác không nhận việc nhắm máy này
-    assert V.nhan(phien, None, ['doi_ten_doc']) is None
+    assert V.receive(phien, None, ['doi_ten_doc']) is None
     v = kh.post('/api/v1/viec/nhan', json={'loai': ['doi_ten_doc']}).json()['viec']
     anh = b'\xff\xd8anh-ma\xff\xd9'
     lenh_da_chay = []
@@ -65,8 +65,8 @@ def test_doc_va_doi_ten_tren_may_tho(phien, may_khach, vao, kho, tho_khach, thu_
             json.dump({'ke_hoach': [{'ten': '061.pdf', 'khoa': '061.pdf', 'ma': 'CI 540241', 'tinh_trang': 'chac', 'doi': True,
                                      'anh': base64.b64encode(anh).decode()}], 'nhat_ky': 'nhat_ky_doc_ma.xlsx', 'llm_hong': 0}, f)
         return 0, f'đọc {lenh[lenh.index("--thu-muc") + 1]}'
-    assert tho.lam_mot_viec(mc, v, tho.KhoDem(tmp_path / 'dem'), nghi_gia_han=3600,
-                            lam=lambda *a, **kw: tho.lam_doi_ten(*a, **kw, chay=chay)) == 'xong'
+    assert tho.run_one_job(mc, v, tho.CountStore(tmp_path / 'dem'), pause_extend_lease=3600,
+                            work=lambda *a, **kw: tho.run_rename(*a, **kw, run=chay)) == 'xong'
     assert lenh_da_chay[0][:3] == ['-m', 'trung_tam.tho_doi_ten', 'doc'] and '--llm' in lenh_da_chay[0] and '--doc-lai' in lenh_da_chay[0]
     assert lenh_da_chay[0][lenh_da_chay[0].index('--song-song') + 1] == '4'
     assert lenh_da_chay[0][lenh_da_chay[0].index('--thu-muc') + 1] == str(thu_muc / 'Lo 1')
@@ -93,9 +93,9 @@ def test_doc_va_doi_ten_tren_may_tho(phien, may_khach, vao, kho, tho_khach, thu_
                        'thanh_cong': 'Đã đổi tên 1 file.', 'loi': [], 'trung_da_co': [],
                        'ke_hoach': [_dong('CI540242.pdf', 'CI 540242', anh=base64.b64encode(anh).decode())]}, f)
         return 0, 'xong'
-    assert tho.lam_mot_viec(mc, v, tho.KhoDem(tmp_path / 'dem'), nghi_gia_han=3600,
-                            lam=lambda *a, **kw: tho.lam_doi_ten(*a, **kw, chay=chay_doi)) == 'xong'
-    kq = phien.execute(select(M.Viec.ket_qua).where(M.Viec.id == v['id'])).scalar_one()
+    assert tho.run_one_job(mc, v, tho.CountStore(tmp_path / 'dem'), pause_extend_lease=3600,
+                            work=lambda *a, **kw: tho.run_rename(*a, **kw, run=chay_doi)) == 'xong'
+    kq = phien.execute(select(M.Job.ket_qua).where(M.Job.id == v['id'])).scalar_one()
     assert kq['ket_qua'] == [['061.pdf', 'CI540242.pdf', '']] and kq['thanh_cong'] == 'Đã đổi tên 1 file.'
     assert kq['ke_hoach'][0]['anh'] == sha                                       # ảnh của kế hoạch sau khi đổi cũng thành sha256 trong kho tệp
     assert may_khach.get(f'/api/v1/viec/{v["id"]}/anh/{sha}', headers=nv).content == anh
@@ -112,20 +112,20 @@ def _dong(ten, ma, **them):
 def test_ke_hoach_tinh_lai_o_may_chu_bang_loi_bat_trung_ten_moi(phien, may_khach, vao):
     """Trang trên bản web không tự tính tên mới: gửi ô đã sửa, máy chủ tính lại bằng lõi scripts/doi_ten_gcn.py từ các dòng kế hoạch máy
     thợ đã trả (thư mục nằm ở máy thợ) — trùng tên mới, mã gõ sai dạng, file trùng mã chuyển vào _trung như trang trên máy."""
-    db, db2 = M.DiaBan(ma='t/k', ten_tinh='T', ten_xa='K'), M.DiaBan(ma='t/l', ten_tinh='T', ten_xa='L')
+    db, db2 = M.Locality(ma='t/k', ten_tinh='T', ten_xa='K'), M.Locality(ma='t/l', ten_tinh='T', ten_xa='L')
     phien.add_all([db, db2])
     phien.commit()
     nv = vao('xem@gmail.com', quyen={db.id: 'xem'})
-    nd = phien.query(M.NguoiDung).filter_by(email='xem@gmail.com').one()
+    nd = phien.query(M.User).filter_by(email='xem@gmail.com').one()
     ts = {'may_tho': 1, 'goc': 'Ho so quet', 'thu_muc': ''}
     sha = 'a' * 64
-    v = V.tao(phien, nd.id, db.id, 'doi_ten_doc', ts)
+    v = V.create(phien, nd.id, db.id, 'doi_ten_doc', ts)
     v.trang_thai = 'xong'
     v.ket_qua = {'trung_da_co': ['ci540231 (2).pdf'], 'ke_hoach': [
         _dong('1.pdf', 'CI 540230', anh=sha), _dong('2.pdf', 'CI 540231'), _dong('3.pdf', 'CI 540231', kiem=True, ghi_chu_may='Chỉ một phiếu'),
         _dong('4.pdf', '', da_doc=False), _dong('CI540233.pdf', 'CI 540233')]}
-    cho = V.tao(phien, nd.id, db.id, 'doi_ten_doi', ts, None, 'khac')
-    v2 = V.tao(phien, nd.id, db2.id, 'doi_ten_doc', ts)
+    cho = V.create(phien, nd.id, db.id, 'doi_ten_doi', ts, None, 'khac')
+    v2 = V.create(phien, nd.id, db2.id, 'doi_ten_doc', ts)
     v2.trang_thai, v2.ket_qua = 'xong', {'ke_hoach': []}
     phien.commit()
     goi = lambda than, id_=v.id: may_khach.post(f'/api/v1/viec/{id_}/doi-ten/ke-hoach', json=than, headers=nv)
@@ -274,21 +274,21 @@ def test_ban_rust_nhuong_tiep_thi_doc_not_khong_doc_lai(tmp_path, dia_ban_tam, m
 
 def test_may_khac_khong_nhan_viec_nham_may_nay(phien, tho_khach, thu_muc):
     _, kh, tb_id = tho_khach
-    db = M.DiaBan(ma='t/y', ten_tinh='T', ten_xa='Y')
-    nd = M.NguoiDung(email='a@b.c', vai='admin')
+    db = M.Locality(ma='t/y', ten_tinh='T', ten_xa='Y')
+    nd = M.User(email='a@b.c', vai='admin')
     phien.add_all([db, nd])
     phien.flush()
-    V.tao(phien, nd.id, db.id, 'doi_ten_doc', {'may_tho': tb_id + 999, 'goc': 'x', 'thu_muc': ''})
+    V.create(phien, nd.id, db.id, 'doi_ten_doc', {'may_tho': tb_id + 999, 'goc': 'x', 'thu_muc': ''})
     phien.commit()
     assert kh.post('/api/v1/viec/nhan', json={'loai': ['doi_ten_doc']}).json() == {'viec': None}
 
 
 def test_thu_muc_viec_khong_ra_ngoai_goc(thu_muc):
-    assert tho.thu_muc_viec({'goc': 'Ho so quet', 'thu_muc': 'Lo 1'}) == thu_muc / 'Lo 1'
+    assert tho.job_folder({'goc': 'Ho so quet', 'thu_muc': 'Lo 1'}) == thu_muc / 'Lo 1'
     for ts in ({'goc': 'Khac', 'thu_muc': ''}, {'goc': 'Ho so quet', 'thu_muc': '..'}, {'goc': 'Ho so quet', 'thu_muc': 'Khong co'}):
         with pytest.raises(ValueError):
-            tho.thu_muc_viec(ts)
-    assert tho_doi_ten.sua_sach({'a.pdf': {'ma': 'X', 'doi': True, 'khac': 1}, 'a.pdf|1': {'doi': False}, 'b.pdf': {'ma': 'Y'}},
+            tho.job_folder(ts)
+    assert tho_doi_ten.clean_fix({'a.pdf': {'ma': 'X', 'doi': True, 'khac': 1}, 'a.pdf|1': {'doi': False}, 'b.pdf': {'ma': 'Y'}},
                                 {'a.pdf'}) == {'a.pdf': {'ma': 'X', 'doi': True}, 'a.pdf|1': {'doi': False}}
 
 
@@ -296,14 +296,14 @@ def test_thu_muc_bat_ky_tren_may_quan_tri_chi_chinh_chu_may_tho(phien, may_khach
     """Đổi tên trên thư mục BẤT KỲ của máy quản trị viên (18/11/2026): chỉ quản trị viên xếp, việc nhắm máy thợ của chính họ (tên máy
     đang mở app khớp tên máy thợ báo); máy thợ tự kiểm lại — chỉ nhận khi việc do chính chủ máy thợ xếp, đường dẫn tuyệt đối có thật."""
     admin, kh, tb_id = tho_khach
-    db = M.DiaBan(ma='t/z', ten_tinh='T', ten_xa='Z')
+    db = M.Locality(ma='t/z', ten_tinh='T', ten_xa='Z')
     phien.add(db)
     phien.commit()
     thu = tmp_path / 'Quét tay'
     thu.mkdir()
     (thu / '061.pdf').write_bytes(b'%PDF')
-    monkeypatch.setattr(tho, 'ten_may', lambda: {'ten_may': 'MAY-A', 'ten_may_nb': 'MAY-A'})
-    assert tho.MayChu(kh).nhan(['doi_ten_doi'], may=tho.trang_thai_may(['doi_ten_doi'])) is None      # máy thợ báo tên máy
+    monkeypatch.setattr(tho, 'machine_name', lambda: {'ten_may': 'MAY-A', 'ten_may_nb': 'MAY-A'})
+    assert tho.Server(kh).nhan(['doi_ten_doi'], may=tho.machine_status(['doi_ten_doi'])) is None      # máy thợ báo tên máy
     url = f'/api/v1/dia-ban/{db.id}/doi-ten/doc'
     nv = vao('nv@gmail.com', quyen={db.id: 'sua'})
     assert may_khach.post(url, json={'duong_dan': str(thu)}, headers=nv).json()['ma'] == 'chi_quan_tri_llm'
@@ -320,16 +320,16 @@ def test_thu_muc_bat_ky_tren_may_quan_tri_chi_chinh_chu_may_tho(phien, may_khach
     assert may_khach.post(url, json={'duong_dan': str(thu), 'ten_may': 'MAY-A'}, headers=admin).status_code == 409     # thư mục đang đọc
     v = kh.post('/api/v1/viec/nhan', json={'loai': ['doi_ten_doc']}).json()['viec']
     # máy thợ kiểm lại, không tin máy chủ: chưa biết chủ / người khác xếp / máy khác / thư mục không có → từ chối
-    monkeypatch.setattr(tho, 'CHU', {})
+    monkeypatch.setattr(tho, 'OWNER_INFO', {})
     with pytest.raises(ValueError):
-        tho.thu_muc_viec(v['tham_so'], v)
+        tho.job_folder(v['tham_so'], v)
     toi = kh.get('/api/v1/toi').json()
-    monkeypatch.setattr(tho, 'CHU', {'thiet_bi_id': toi['thiet_bi']['id'], 'nguoi_id': toi['nguoi']['id']})
-    assert tho.thu_muc_viec(v['tham_so'], v) == thu.resolve()
+    monkeypatch.setattr(tho, 'OWNER_INFO', {'thiet_bi_id': toi['thiet_bi']['id'], 'nguoi_id': toi['nguoi']['id']})
+    assert tho.job_folder(v['tham_so'], v) == thu.resolve()
     for ts_, v_ in (({**v['tham_so']}, {**v, 'nguoi_tao_id': -1}), ({**v['tham_so'], 'may_tho': -1}, v),
                     ({**v['tham_so'], 'duong_dan': str(tmp_path / 'khong_co')}, v), ({**v['tham_so'], 'duong_dan': 'tuong/doi'}, v)):
         with pytest.raises(ValueError):
-            tho.thu_muc_viec(ts_, v_)
+            tho.job_folder(ts_, v_)
     # chạy: lệnh đọc mã trên đúng thư mục đó, kết quả ghi đường dẫn
     da_chay = []
 
@@ -338,7 +338,7 @@ def test_thu_muc_bat_ky_tren_may_quan_tri_chi_chinh_chu_may_tho(phien, may_khach
         with open(lenh[lenh.index('--ra') + 1], 'w', encoding='utf-8') as f:
             json.dump({'ke_hoach': [], 'llm_hong': 0}, f)
         return 0, 'xong'
-    mc = tho.MayChu(kh)
-    assert tho.lam_mot_viec(mc, v, None, lam=lambda *a, **kw: tho.lam_doi_ten(*a, **kw, chay=chay), nghi_gia_han=3600) == 'xong'
+    mc = tho.Server(kh)
+    assert tho.run_one_job(mc, v, None, work=lambda *a, **kw: tho.run_rename(*a, **kw, run=chay), pause_extend_lease=3600) == 'xong'
     assert da_chay[0][da_chay[0].index('--thu-muc') + 1] == str(thu.resolve()) and '--llm' in da_chay[0]
     assert may_khach.get(f'/api/v1/viec/{v["id"]}', headers=admin).json()['ket_qua']['thu_muc'] == str(thu)

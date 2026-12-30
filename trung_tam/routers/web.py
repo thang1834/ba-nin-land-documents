@@ -38,7 +38,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from starlette.requests import Request
 
 from trung_tam.bao_mat import CSP_WEB, PERMISSIONS_WEB
-from trung_tam.loi import KHONG_CO, LoiApi
+from trung_tam.loi import NOT_FOUND, ApiError
 
 router = APIRouter()
 GOC_WEB = '/lam-viec/'
@@ -55,7 +55,7 @@ DAU_NGUON = 'dau_nguon.txt'                                  # npm run build ghi
 
 def thu_muc_dung(request):
     """Thư mục bản dựng (đã resolve) có index.html → None khi chưa có."""
-    goc = Path(request.app.state.cau_hinh.web_dist or '')
+    goc = Path(request.app.state.config.web_dist or '')
     try:
         goc = goc.resolve()
     except OSError:
@@ -65,7 +65,7 @@ def thu_muc_dung(request):
 
 def chuyen_goc_web(request):
     """Đang mở bằng tên khác TRUNG_TAM_WEB_GOC → RedirectResponse 307 sang đó (giữ đường dẫn + truy vấn); không cần chuyển → None."""
-    goc = request.app.state.cau_hinh.web_goc
+    goc = request.app.state.config.web_origin
     if not goc or f'{request.url.scheme}://{request.url.netloc}' == goc:
         return None
     dich = goc + request.url.path + (f'?{request.url.query}' if request.url.query else '')
@@ -74,7 +74,7 @@ def chuyen_goc_web(request):
 
 def co_ban_web(request):
     """Trang đầu hiện nút Mở bản web khi có bản dựng và đã cấu hình client đăng nhập web."""
-    return bool(thu_muc_dung(request) and request.app.state.cau_hinh.google_web_client_id)
+    return bool(thu_muc_dung(request) and request.app.state.config.google_web_client_id)
 
 
 def ma_ban_web(cau_hinh):
@@ -110,7 +110,7 @@ class GanMaBanWeb:
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http' or not scope['path'].startswith('/api/v1/'):
             return await self.app(scope, receive, send)
-        ma = ma_ban_web(scope['app'].state.cau_hinh)
+        ma = ma_ban_web(scope['app'].state.config)
 
         async def gui(tin):
             if ma and tin['type'] == 'http.response.start':
@@ -123,9 +123,9 @@ class GanMaBanWeb:
 def _trang(goc, request):
     noi_dung = (goc / 'index.html').read_text(encoding='utf-8')
     if BASE_DUNG not in noi_dung:
-        raise LoiApi(404, KHONG_CO, CHUA_CO)                 # bản dựng cũ (base '/'): không chạy được dưới /lam-viec/
+        raise ApiError(404, NOT_FOUND, CHUA_CO)                 # bản dựng cũ (base '/'): không chạy được dưới /lam-viec/
     dau = f'<base href="{GOC_WEB}">'
-    if ma := ma_ban_web(request.app.state.cau_hinh):
+    if ma := ma_ban_web(request.app.state.config):
         dau += f'<meta name="{META_BAN}" content="{html.escape(ma, quote=True)}">'  # mã của chính trang này; ma đã lọc [0-9A-Za-z] ở _ma_ban, escape thêm cho chắc  # nosemgrep: python.django.security.injection.raw-html-format.raw-html-format
     return HTMLResponse(noi_dung.replace(BASE_DUNG, dau, 1), headers=HEADER_TRANG)
 
@@ -141,7 +141,7 @@ def tep_web(duong: str, request: Request):
         return chuyen
     goc = thu_muc_dung(request)
     if goc is None:
-        raise LoiApi(404, KHONG_CO, CHUA_CO)
+        raise ApiError(404, NOT_FOUND, CHUA_CO)
     if duong in ('', 'index.html'):
         return _trang(goc, request)
     try:
@@ -154,25 +154,25 @@ def tep_web(duong: str, request: Request):
     if duong.startswith('assets/') and (cu := _tep_ban_truoc(request, duong)):
         return FileResponse(cu, headers={**HEADER_CHUNG, 'Cache-Control': 'public, max-age=31536000, immutable'})
     if duong.startswith('assets/') or '.' in duong.rsplit('/', 1)[-1]:
-        raise LoiApi(404, KHONG_CO, 'Không có tệp này trong bản web.')
+        raise ApiError(404, NOT_FOUND, 'Không có tệp này trong bản web.')
     return _trang(goc, request)                              # đường của router trang (ra_soat_ocr, quan_tri/tt_nguoi…)
 
 
 def _tep_ban_truoc(request, duong):
     """assets/<tệp> trong bản dựng của bản trước (web_dist_cu) → Path; không có / ra ngoài thư mục assets của nó → None."""
     try:
-        goc = (Path(request.app.state.cau_hinh.web_dist_cu or '') / 'assets').resolve()
+        goc = (Path(request.app.state.config.old_web_dist or '') / 'assets').resolve()
         tep = (goc.parent / duong).resolve()
     except (OSError, ValueError):
         return None
-    return tep if request.app.state.cau_hinh.web_dist_cu and tep.parent == goc and tep.is_file() else None
+    return tep if request.app.state.config.old_web_dist and tep.parent == goc and tep.is_file() else None
 
 
 @router.get('/api/v1/web/cau-hinh')
 def cau_hinh_web(request: Request):
-    return {'google_client_id': request.app.state.cau_hinh.google_web_client_id or ''}
+    return {'google_client_id': request.app.state.config.google_web_client_id or ''}
 
 
 @router.get('/api/v1/web/ban')
 def ban_web(request: Request):
-    return {'ban_web': ma_ban_web(request.app.state.cau_hinh)}
+    return {'ban_web': ma_ban_web(request.app.state.config)}

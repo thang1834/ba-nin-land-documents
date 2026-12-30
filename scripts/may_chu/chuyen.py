@@ -73,7 +73,7 @@ def chuyen_vao_ho_so_quet(kho, ho_so_id, dd):
         return kho.dat_trang_thai(ho_so_id, TEMP_STORE.TRUNG, 'trung', {'ly_do': reason}, chuyen={'ly_do': reason})
     source_dir = kho.thu_muc(ho_so_id)
     folder_name = ingest.dossier_folder_name(ma)
-    temp_root = kho.goc / TEMP_STORE.THU_MUC_CHUYEN / ho_so_id
+    temp_root = kho.root / TEMP_STORE.THU_MUC_CHUYEN / ho_so_id
     temp_dir = temp_root / folder_name
     shutil.rmtree(temp_root, ignore_errors=True)
     temp_dir.mkdir(parents=True)

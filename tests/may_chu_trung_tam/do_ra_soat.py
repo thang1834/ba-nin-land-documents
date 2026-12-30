@@ -18,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .do_tien_do import _bo_nho
@@ -28,13 +28,13 @@ HO_SO, DONG_MOI_HO_SO = 400, 5
 
 
 def _gieo(p):
-    admin = M.NguoiDung(email='do.rs@gmail.com', vai='admin', ho_ten='Đo')
-    db = M.DiaBan(ma='bac_ninh/do_rs', ten_tinh='Bắc Ninh', ten_xa='Xã Đo', ma_xa='07519')
+    admin = M.User(email='do.rs@gmail.com', vai='admin', ho_ten='Đo')
+    db = M.Locality(ma='bac_ninh/do_rs', ten_tinh='Bắc Ninh', ten_xa='Xã Đo', ma_xa='07519')
     p.add_all([admin, db])
     p.flush()
     http_that.cho_xoa_nhat_ky(p)
-    p.add_all([M.Thon(dia_ban_id=db.id, ten=f'Thôn {k}', thu_tu=k) for k in range(1, 10)])
-    po = M.PhienOcr(dia_ban_id=db.id, ma='ocr_thon_1', manifest={'don_vi': 'Thôn 1'}, tong_ket={'ho_so': HO_SO})
+    p.add_all([M.Hamlet(dia_ban_id=db.id, ten=f'Thôn {k}', thu_tu=k) for k in range(1, 10)])
+    po = M.OcrSession(dia_ban_id=db.id, ma='ocr_thon_1', manifest={'don_vi': 'Thôn 1'}, tong_ket={'ho_so': HO_SO})
     p.add(po)
     p.flush()
     a = {'db': db.id, 'po': po.id, 'hs': HO_SO, 'd': DONG_MOI_HO_SO}
@@ -54,8 +54,8 @@ def _gieo(p):
           FROM generate_series(1, :hs) i, generate_series(1, :d) j"""), a)
     p.execute(text("""INSERT INTO da_lam_dong (dia_ban_id, dong, ma, khoa_ma, to_thua, chu)
         SELECT :db, i + 1, 'CD ' || i, 'cd' || i, (i % 40 + 1) || '_' || (i + 5000), 'Chủ ' || i FROM generate_series(1, 1500) i"""), a)
-    p.add(M.DaLamNguon(dia_ban_id=db.id, ten='Biểu 1.xlsx', sheet='Sheet1', so_dong=1500))
-    p.add(M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua='1_1', thu_tu=1, gia_tri={}))
+    p.add(M.DoneSource(dia_ban_id=db.id, ten='Biểu 1.xlsx', sheet='Sheet1', so_dong=1500))
+    p.add(M.ParcelTracking(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua='1_1', thu_tu=1, gia_tri={}))
     p.flush()
     ids = p.execute(text("SELECT id FROM ra_soat_dong WHERE phien_ocr_id = :po ORDER BY id"), a).scalars().all()
     return db.id, po.id, ids, _phien(p, admin)
@@ -68,7 +68,7 @@ def hai(engine_thu, url_thu, tmp_path_factory):
     tm = tmp_path_factory.mktemp('do_ra_soat')
     (tm / 'dist').mkdir()
     (tm / 'dist' / 'index.html').write_text('<html></html>', encoding='utf-8')
-    ch = CauHinh(db_url=url_thu, web_dist=str(tm / 'dist'), web_dist_cu=str(tm / 'dist'))
+    ch = Config(db_url=url_thu, web_dist=str(tm / 'dist'), old_web_dist=str(tm / 'dist'))
     ten = http_that.kiem_csdl_thu(url_thu)
     http_that.don_bang(engine_thu, ten)
     cum = http_that.CumMayChu(tm)

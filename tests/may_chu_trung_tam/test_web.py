@@ -19,7 +19,7 @@ def ban_dung(app_thu, goc_may_chu):
     (dist / 'assets' / 'a.js').write_text('console.log(1)', encoding='utf-8')
     (dist / 'favicon.svg').write_text('<svg/>', encoding='utf-8')
     (goc_may_chu / 'bi_mat.txt').write_text('BI MAT', encoding='utf-8')
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist=str(dist), google_web_client_id=WEB_ID)
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_dist=str(dist), google_web_client_id=WEB_ID)
     return dist
 
 
@@ -60,7 +60,7 @@ def test_chua_co_ban_dung_hay_ban_dung_cu_thi_404(app_thu, may_khach, ban_dung):
     (ban_dung / 'index.html').write_text('<html><head></head></html>', encoding='utf-8')        # bản dựng base '/' cũ
     r = may_khach.get('/lam-viec/')
     assert r.status_code == 404 and r.json()['ma'] == 'khong_co'
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist=str(ban_dung / 'khong_co'))
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_dist=str(ban_dung / 'khong_co'))
     r = may_khach.get('/lam-viec/ra_soat_ocr')
     assert r.status_code == 404 and r.json() == {'loi': 'Bản web chưa có trên máy chủ này.', 'ma': 'khong_co'}
 
@@ -70,7 +70,7 @@ def test_cau_hinh_web_va_nut_trang_dau(app_thu, may_khach, ban_dung):
     trang = may_khach.get('/').text
     assert 'href="/lam-viec/"' in trang
     assert 'làm ngay trên trình duyệt' in trang and '<b>App Windows</b>' in trang and '<b>Bá Nin Quét</b>' in trang   # mục dùng cái nào
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, google_web_client_id='')
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, google_web_client_id='')
     assert may_khach.get('/api/v1/web/cau-hinh').json() == {'google_client_id': ''}
     trang = may_khach.get('/').text
     assert 'href="/lam-viec/"' not in trang and 'Sắp có' in trang
@@ -78,14 +78,14 @@ def test_cau_hinh_web_va_nut_trang_dau(app_thu, may_khach, ban_dung):
 
 
 def test_cau_hinh_tu_moi_truong_nhan_client_web(monkeypatch):
-    from trung_tam.cau_hinh import CauHinh
+    from trung_tam.cau_hinh import Config
     monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://x@y/z')
     monkeypatch.setenv('TRUNG_TAM_GOOGLE_CLIENT_IDS', 'desktop-id')
     monkeypatch.setenv('TRUNG_TAM_GOOGLE_WEB_CLIENT_ID', WEB_ID)
     monkeypatch.setenv('TRUNG_TAM_WEB_GOC', 'https://banin.id.vn/')
-    ch = CauHinh.tu_moi_truong()
-    assert ch.google_web_client_id == WEB_ID and ch.google_client_ids == ('desktop-id', WEB_ID) and ch.han_phien_web_gio == 168
-    assert ch.web_goc == 'https://banin.id.vn'
+    ch = Config.from_env()
+    assert ch.google_web_client_id == WEB_ID and ch.google_client_ids == ('desktop-id', WEB_ID) and ch.web_session_hours == 168
+    assert ch.web_origin == 'https://banin.id.vn'
 
 
 def test_dang_nhap_web_phien_7_ngay_tu_gia_han(phien, may_khach, vao):
@@ -99,8 +99,8 @@ def test_dang_nhap_web_phien_7_ngay_tu_gia_han(phien, may_khach, vao):
 
     def con(loai):
         phien.expire_all()
-        tb = phien.query(M.ThietBi).filter_by(loai=loai).one()
-        return phien.query(M.PhienDangNhap).filter_by(thiet_bi_id=tb.id).one().het_han_luc - datetime.now(timezone.utc)
+        tb = phien.query(M.Device).filter_by(loai=loai).one()
+        return phien.query(M.LoginSession).filter_by(thiet_bi_id=tb.id).one().het_han_luc - datetime.now(timezone.utc)
 
     def dat_con(loai, gio):
         phien.execute(text("UPDATE phien_dang_nhap SET het_han_luc = now() + make_interval(mins => :p) WHERE thiet_bi_id IN "
@@ -123,7 +123,7 @@ def test_dang_nhap_web_phien_7_ngay_tu_gia_han(phien, may_khach, vao):
 def test_ten_cua_app_chuyen_sang_ten_cua_ban_web(app_thu, may_khach, ban_dung):
     """Đặt TRUNG_TAM_WEB_GOC (https://banin.id.vn): mở / hay /lam-viec/… bằng tên khác của cùng máy chủ (app.banin.id.vn) → 307 sang tên
     của bản web, giữ đường dẫn + truy vấn; API và liên kết ghép /?ghep= không chuyển."""
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_goc='https://banin.id.vn')
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_goc='https://banin.id.vn')
     for duong, dich in (('/', 'https://banin.id.vn/'), ('/lam-viec', 'https://banin.id.vn/lam-viec'),
                         ('/lam-viec/ra_soat_ocr?a=1', 'https://banin.id.vn/lam-viec/ra_soat_ocr?a=1'),
                         ('/lam-viec/chup?ghep=ma-ghep', 'https://banin.id.vn/lam-viec/chup?ghep=ma-ghep')):
@@ -131,7 +131,7 @@ def test_ten_cua_app_chuyen_sang_ten_cua_ban_web(app_thu, may_khach, ban_dung):
         assert r.status_code == 307 and r.headers['location'] == dich, duong
     assert may_khach.get('/?ghep=ma-ghep', follow_redirects=False).status_code == 200
     assert may_khach.get('/api/v1/web/cau-hinh', follow_redirects=False).status_code == 200
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_goc='http://testserver')     # đang ở đúng tên
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_goc='http://testserver')     # đang ở đúng tên
     assert may_khach.get('/', follow_redirects=False).status_code == 200
     r = may_khach.get('/lam-viec/', follow_redirects=False)
     assert r.status_code == 200 and '<base href="/lam-viec/">' in r.text
@@ -149,7 +149,7 @@ def test_tep_cua_ban_truoc_van_tai_duoc(app_thu, may_khach, ban_dung, goc_may_ch
     (cu / 'assets' / 'nhap_don-cu.js').write_text('console.log("cu")', encoding='utf-8')
     (cu / 'index.html').write_text('BAN CU', encoding='utf-8')
     (cu / 'bi_mat.txt').write_text('BI MAT CU', encoding='utf-8')
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist_cu=str(cu))
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_dist_cu=str(cu))
     r = may_khach.get('/lam-viec/assets/nhap_don-cu.js')
     assert r.status_code == 200 and r.text == 'console.log("cu")' and 'immutable' in r.headers['cache-control']
     assert may_khach.get('/lam-viec/assets/a.js').text == 'console.log(1)'                 # bản đang chạy vẫn đứng trước
@@ -159,7 +159,7 @@ def test_tep_cua_ban_truoc_van_tai_duoc(app_thu, may_khach, ban_dung, goc_may_ch
     assert 'BAN CU' not in may_khach.get('/lam-viec/assets/..%2Findex.html').text          # ra ngoài assets/ của bản trước: không lấy
     r = may_khach.get('/lam-viec/index.html')
     assert 'BAN CU' not in r.text                                                            # trang luôn là bản đang chạy
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist_cu='')
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_dist_cu='')
     assert may_khach.get('/lam-viec/assets/nhap_don-cu.js').status_code == 404
 
 
@@ -189,6 +189,6 @@ def test_ma_ban_web_o_trang_header_va_tuyen_ban(app_thu, may_khach, ban_dung):
     os.utime(tep, ns=(tep.stat().st_atime_ns, tep.stat().st_mtime_ns + 2_000_000_000))
     assert may_khach.get('/api/v1/web/ban').json() == {'ban_web': ma_index}
 
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, web_dist=str(ban_dung / 'khong_co'))
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_dist=str(ban_dung / 'khong_co'))
     r = may_khach.get('/api/v1/web/ban')
     assert r.json() == {'ban_web': ''} and 'x-banin-ban-web' not in r.headers

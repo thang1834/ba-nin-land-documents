@@ -16,7 +16,7 @@ from trung_tam import xac_thuc
 from trung_tam import tiep_nhan as TN
 from trung_tam.routers.quan_tri_nguoi import INSTALLER_REVOKE_MESSAGE
 from trung_tam.routers.tiep_nhan import PHONE_SCOPE_MESSAGE
-from trung_tam.xac_thuc import CAU_CAI_MAY_THO, CAU_DIEN_THOAI, TUYEN_CUA_CAI_MAY_THO, TUYEN_CUA_DIEN_THOAI
+from trung_tam.xac_thuc import WORKER_INSTALL_MESSAGE, PHONE_MESSAGE, WORKER_INSTALL_ROUTE, PHONE_ROUTE
 
 from .test_ma_tran_phan_quyen import BANG
 
@@ -43,31 +43,31 @@ def _khop_rust(mau, duong):
 # ------------------------------------------------------------------------------------------------------------ bảng tuyến
 def test_bang_tuyen_dien_thoai_khop_cua_rust_va_ton_tai():
     rs = _bang_rust()
-    assert len(rs) == len(set(rs)) == len(TUYEN_CUA_DIEN_THOAI) == 34
-    assert set(rs) == {(pt, _mau(d)) for pt, d in TUYEN_CUA_DIEN_THOAI}
-    assert {(pt, d) for pt, d in TUYEN_CUA_DIEN_THOAI} <= {tuple(k.split(' ', 1)) for k in BANG}, 'tuyến điện thoại không còn trong app'
+    assert len(rs) == len(set(rs)) == len(PHONE_ROUTE) == 34
+    assert set(rs) == {(pt, _mau(d)) for pt, d in PHONE_ROUTE}
+    assert {(pt, d) for pt, d in PHONE_ROUTE} <= {tuple(k.split(' ', 1)) for k in BANG}, 'tuyến điện thoại không còn trong app'
     # không tuyến nào của điện thoại chạm quản trị / mã ghép / máy thợ / nhập / sự kiện / tạo việc
-    assert not [d for _, d in TUYEN_CUA_DIEN_THOAI if re.search(r'quan-tri|ma-ghep|nguoi-dung|thiet-bi|/tho/|/nhap/|su-kien|/viec|goi-ma|/toi', d)]
+    assert not [d for _, d in PHONE_ROUTE if re.search(r'quan-tri|ma-ghep|nguoi-dung|thiet-bi|/tho/|/nhap/|su-kien|/viec|goi-ma|/toi', d)]
     chu = XT_RS.read_text('utf-8')
-    assert f'const CAU_DIEN_THOAI: &str = "{CAU_DIEN_THOAI}";' in chu
-    assert xac_thuc.HAN_PHIEN_DIEN_THOAI == timedelta(hours=72) and chu.count('CASE WHEN p.chi_dien_thoai THEN 72 ELSE $2 END') == 1
+    assert f'const CAU_DIEN_THOAI: &str = "{PHONE_MESSAGE}";' in chu
+    assert xac_thuc.PHONE_SESSION_EXPIRY == timedelta(hours=72) and chu.count('CASE WHEN p.chi_dien_thoai THEN 72 ELSE $2 END') == 1
     assert chu.count('CASE WHEN chi_dien_thoai THEN 72 ELSE $2 END') == 2
 
 
 def test_bang_tuyen_cai_may_tho_khop_cua_rust():
     """Phiên của mã cài máy thợ: đúng ba tuyến bộ cài gọi (rust/crates/tho/src/cai.rs — cấp khóa thợ, thu hồi thiết bị vừa cấp, đăng xuất)."""
     rs = _bang_rust('TUYEN_CUA_CAI_MAY_THO')
-    assert set(TUYEN_CUA_CAI_MAY_THO) == {('POST', '/api/v1/quan-tri/may-tho'), ('POST', '/api/v1/quan-tri/thiet-bi/{id_}/thu-hoi'),
+    assert set(WORKER_INSTALL_ROUTE) == {('POST', '/api/v1/quan-tri/may-tho'), ('POST', '/api/v1/quan-tri/thiet-bi/{id_}/thu-hoi'),
                                           ('POST', '/api/v1/dang-xuat')}
-    assert len(rs) == len(set(rs)) == 3 and set(rs) == {(pt, _mau(d)) for pt, d in TUYEN_CUA_CAI_MAY_THO}
-    assert set(TUYEN_CUA_CAI_MAY_THO) <= {tuple(k.split(' ', 1)) for k in BANG}
-    assert f'const CAU_CAI_MAY_THO: &str = "{CAU_CAI_MAY_THO}";' in XT_RS.read_text('utf-8')
+    assert len(rs) == len(set(rs)) == 3 and set(rs) == {(pt, _mau(d)) for pt, d in WORKER_INSTALL_ROUTE}
+    assert set(WORKER_INSTALL_ROUTE) <= {tuple(k.split(' ', 1)) for k in BANG}
+    assert f'const CAU_CAI_MAY_THO: &str = "{WORKER_INSTALL_MESSAGE}";' in XT_RS.read_text('utf-8')
     # bộ cài gọi đúng các tuyến đó bằng phiên tạm
     cai = (XT_RS.parents[2] / 'tho' / 'src' / 'cai.rs').read_text('utf-8')
     assert '"/api/v1/quan-tri/may-tho"' in cai and '/api/v1/quan-tri/thiet-bi/{i}/thu-hoi' in cai and '"/api/v1/dang-xuat"' in cai
 
 
-@pytest.mark.parametrize('ten, bang', [('TUYEN_CUA_DIEN_THOAI', TUYEN_CUA_DIEN_THOAI), ('TUYEN_CUA_CAI_MAY_THO', TUYEN_CUA_CAI_MAY_THO)])
+@pytest.mark.parametrize('ten, bang', [('TUYEN_CUA_DIEN_THOAI', PHONE_ROUTE), ('TUYEN_CUA_CAI_MAY_THO', WORKER_INSTALL_ROUTE)])
 def test_mau_rust_khong_khop_nham_tuyen_khac(ten, bang):
     """Cửa Rust so đường dẫn thật với mẫu `{}`, Python so mẫu tuyến FastAPI đã khớp: thay tham số của MỌI tuyến trong app bằng một giá trị
     thì mẫu Rust chỉ khớp đúng những tuyến có trong bảng Python."""
@@ -85,10 +85,10 @@ def test_mau_rust_khong_khop_nham_tuyen_khac(ten, bang):
 # ------------------------------------------------------------------------------------------------------------ đăng nhập bằng mã ghép
 @pytest.fixture
 def db_thu(phien):
-    db = M.DiaBan(ma='tinh_thu/xa_dt', ten_tinh='Tỉnh Thử', ten_xa='Xã Điện Thoại')
+    db = M.Locality(ma='tinh_thu/xa_dt', ten_tinh='Tỉnh Thử', ten_xa='Xã Điện Thoại')
     phien.add(db)
     phien.flush()
-    phien.add(M.Thon(dia_ban_id=db.id, ten='Thôn Một'))
+    phien.add(M.Hamlet(dia_ban_id=db.id, ten='Thôn Một'))
     phien.commit()
     return db.id
 
@@ -103,7 +103,7 @@ def _ghep(may_khach, nguoi, loai='web', dia_ban_id=None, muc_dich=None):
 
 def _pdn(phien, h):
     phien.expire_all()
-    return phien.execute(select(M.PhienDangNhap).where(M.PhienDangNhap.bam == xac_thuc.bam(h['Authorization'].split(' ', 1)[1]))).scalar_one()
+    return phien.execute(select(M.LoginSession).where(M.LoginSession.bam == xac_thuc.hash_token(h['Authorization'].split(' ', 1)[1]))).scalar_one()
 
 
 def _con_gio(phien, h):
@@ -112,14 +112,14 @@ def _con_gio(phien, h):
 
 
 def _bi_chan(r):
-    assert (r.status_code, r.json()['ma'], r.json()['loi']) == (403, 'khong_du_quyen', CAU_DIEN_THOAI), r.text[:300]
+    assert (r.status_code, r.json()['ma'], r.json()['loi']) == (403, 'khong_du_quyen', PHONE_MESSAGE), r.text[:300]
 
 
 def test_phien_ma_ghep_chi_goi_duoc_tuyen_dien_thoai(phien, may_khach, vao, db_thu):
     nv = vao('nv@thu.vn', quyen={db_thu: 'sua'})
     for loai in ('web', 'android'):
         dt, tl = _ghep(may_khach, nv, loai, db_thu)
-        assert tl['dia_ban_id'] == db_thu and 71.9 < _con_gio(phien, dt) <= 72 and _pdn(phien, dt).chi_dien_thoai
+        assert tl['dia_ban_id'] == db_thu and 71.9 < _con_gio(phien, dt) <= 72 and _pdn(phien, dt).phone_only
         assert may_khach.get('/api/v1/dia-ban', headers=dt).status_code == 200
         assert may_khach.get(f'/api/v1/dia-ban/{db_thu}/tiep-nhan', headers=dt, params={'cua_toi': 1}).status_code == 200
         r = may_khach.post(f'/api/v1/dia-ban/{db_thu}/tiep-nhan', headers=dt, json={'thon': 'Thôn Một'})
@@ -134,7 +134,7 @@ def test_phien_ma_ghep_chi_goi_duoc_tuyen_dien_thoai(phien, may_khach, vao, db_t
 
 
 def _bi_chan_cai(r):
-    assert (r.status_code, r.json()['ma'], r.json()['loi']) == (403, 'khong_du_quyen', CAU_CAI_MAY_THO), r.text[:300]
+    assert (r.status_code, r.json()['ma'], r.json()['loi']) == (403, 'khong_du_quyen', WORKER_INSTALL_MESSAGE), r.text[:300]
 
 
 def test_ma_dien_thoai_cua_quan_tri_vien_khai_may_tinh_van_chi_la_dien_thoai(phien, may_khach, vao):
@@ -144,12 +144,12 @@ def test_ma_dien_thoai_cua_quan_tri_vien_khai_may_tinh_van_chi_la_dien_thoai(phi
     for loai in ('web', 'windows', 'mac', 'khac'):
         dt, _ = _ghep(may_khach, admin, loai)
         pdn = _pdn(phien, dt)
-        assert pdn.chi_dien_thoai and not pdn.chi_cai_may_tho and 71.9 < _con_gio(phien, dt) <= 72, loai
+        assert pdn.phone_only and not pdn.worker_install_only and 71.9 < _con_gio(phien, dt) <= 72, loai
         _bi_chan(may_khach.post('/api/v1/quan-tri/may-tho', headers=dt, json={'ten': 'Máy thợ'}))
         for duong in ('/api/v1/quan-tri/nguoi-dung', '/api/v1/quan-tri/may-tho', '/api/v1/quan-tri/thiet-bi', '/api/v1/toi'):
             _bi_chan(may_khach.get(duong, headers=dt))
     phien.expire_all()
-    assert phien.execute(select(M.ThietBi).where(M.ThietBi.loai == 'tho')).scalars().all() == []
+    assert phien.execute(select(M.Device).where(M.Device.loai == 'tho')).scalars().all() == []
 
 
 def test_ma_cai_may_tho_chi_quan_tri_vien_tao_chi_cap_khoa_tho(phien, may_khach, vao):
@@ -165,7 +165,7 @@ def test_ma_cai_may_tho_chi_quan_tri_vien_tao_chi_cap_khoa_tho(phien, may_khach,
     for loai in ('windows', 'android', 'web'):
         cai, _ = _ghep(may_khach, admin, loai, muc_dich='cai_may_tho')
         pdn = _pdn(phien, cai)
-        assert pdn.chi_cai_may_tho and not pdn.chi_dien_thoai and 0.9 < _con_gio(phien, cai) <= 1, loai
+        assert pdn.worker_install_only and not pdn.phone_only and 0.9 < _con_gio(phien, cai) <= 1, loai
         r = may_khach.post('/api/v1/quan-tri/may-tho', headers=cai, json={'ten': f'Máy thợ {loai}'})
         assert r.status_code == 200, r.text
         # chỉ thu hồi được máy thợ chính phiên này vừa cấp: máy thợ có sẵn, máy của quản trị viên, chính thiết bị bộ cài → 403
@@ -180,9 +180,9 @@ def test_ma_cai_may_tho_chi_quan_tri_vien_tao_chi_cap_khoa_tho(phien, may_khach,
         assert 0.9 < _con_gio(phien, cai) <= 1, 'không gia hạn'
         assert may_khach.post('/api/v1/dang-xuat', headers=cai).status_code == 200
     phien.expire_all()
-    sau = phien.execute(select(M.NhatKy.sau).where(M.NhatKy.hanh_dong == 'tao_ma_ghep').order_by(M.NhatKy.id)).scalars().all()
+    sau = phien.execute(select(M.AuditLog.sau).where(M.AuditLog.hanh_dong == 'tao_ma_ghep').order_by(M.AuditLog.id)).scalars().all()
     assert sau == [{'muc_dich': 'cai_may_tho'}] * 3
-    tb = {t.id: t.thu_hoi_luc for t in phien.execute(select(M.ThietBi).where(M.ThietBi.id.in_((cu, may_qt)))).scalars()}
+    tb = {t.id: t.thu_hoi_luc for t in phien.execute(select(M.Device).where(M.Device.id.in_((cu, may_qt)))).scalars()}
     assert tb == {cu: None, may_qt: None}
 
 
@@ -190,12 +190,12 @@ def test_muc_dich_la_trong_csdl_thi_van_la_phien_dien_thoai(phien, may_khach, va
     """Không đường nào cho phiên đầy đủ: mục đích lạ (dòng sửa tay, bản sau thêm mục đích) → phiên điện thoại."""
     admin = vao('qt@thu.vn', vai='admin')
     ma = may_khach.post('/api/v1/ma-ghep', headers=admin, json={}).json()['ma']
-    phien.execute(text("UPDATE ma_ghep SET muc_dich = 'la' WHERE bam = :b"), {'b': xac_thuc.bam(ma)})
+    phien.execute(text("UPDATE ma_ghep SET muc_dich = 'la' WHERE bam = :b"), {'b': xac_thuc.hash_token(ma)})
     phien.commit()
     r = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma, 'thiet_bi': {'ten': 'Máy', 'loai': 'windows'}})
     assert r.status_code == 200, r.text
     dt = {'Authorization': f'Bearer {r.json()["phien"]}'}
-    assert _pdn(phien, dt).chi_dien_thoai
+    assert _pdn(phien, dt).phone_only
     _bi_chan(may_khach.get('/api/v1/toi', headers=dt))
 
 
@@ -218,8 +218,8 @@ def test_phien_dien_thoai_gia_han_72_gio_khong_qua_tran(phien, may_khach, vao, d
     for h in (web, app):
         phien.execute(text("UPDATE phien_dang_nhap SET tao_luc = now() - interval '25 hours' WHERE id = :i"), {'i': _pdn(phien, h).id})
     phien.commit()
-    assert may_khach.get(xac_thuc.TUYEN_XOAY, headers=web).headers.get('x-banin-phien-moi')
-    assert 'x-banin-phien-moi' not in may_khach.get(xac_thuc.TUYEN_XOAY, headers=app).headers
+    assert may_khach.get(xac_thuc.ROTATION_ROUTE, headers=web).headers.get('x-banin-phien-moi')
+    assert 'x-banin-phien-moi' not in may_khach.get(xac_thuc.ROTATION_ROUTE, headers=app).headers
 
 
 # ------------------------------------------------------------------------------------------------------------ dùng lại thiết bị (thiet_bi_id)
@@ -231,7 +231,7 @@ def _ghep_tb(may_khach, nguoi, loai, thiet_bi_id):
 
 def _tb(phien, id_):
     phien.expire_all()
-    t = phien.get(M.ThietBi, id_)
+    t = phien.get(M.Device, id_)
     return t.loai, t.nguoi_dung_id
 
 
@@ -258,7 +258,7 @@ def test_dung_lai_thiet_bi_khong_doi_loai_khong_lay_may_tho(phien, may_khach, va
     truoc = _tb(phien, may_nv)
     r = _ghep_tb(may_khach, admin, 'android', may_nv)
     assert r.status_code == 200 and r.json()['thiet_bi_id'] != may_nv and _tb(phien, may_nv) == truoc
-    id_qt = phien.get(M.ThietBi, _pdn(phien, admin).thiet_bi_id).nguoi_dung_id
+    id_qt = phien.get(M.Device, _pdn(phien, admin).thiet_bi_id).nguoi_dung_id
     assert _tb(phien, r.json()['thiet_bi_id']) == ('android', id_qt) and truoc[1] != id_qt
     # cùng người: cùng loại thì dùng lại, khác loại thì thiết bị mới (máy cũ giữ loại)
     a = _ghep_tb(may_khach, admin, 'android', None).json()['thiet_bi_id']
@@ -271,13 +271,13 @@ def test_dung_lai_thiet_bi_khong_doi_loai_khong_lay_may_tho(phien, may_khach, va
 def test_phien_dien_thoai_chi_mo_ho_so_cua_minh_hoac_hom_nay(phien, may_khach, vao, db_thu, app_thu, goc_may_chu):
     """Điện thoại ghép bằng mã: hồ sơ của mình (mọi ngày) và hồ sơ hôm nay của người khác (Chụp bổ sung, Dùng GT của hồ sơ khác) — hồ sơ
     ngày khác của người khác: 403 (xem, ảnh, ghi), danh sách luôn chỉ hồ sơ của mình. Máy tính (phiên Google) vẫn thấy hết."""
-    from trung_tam.kho_tep import KhoTep
-    app_thu.state.kho_tep = KhoTep(goc_may_chu / 'kho_tep')
+    from trung_tam.kho_tep import FileStore
+    app_thu.state.file_store = FileStore(goc_may_chu / 'kho_tep')
     nv1, nv2 = vao('nv1@thu.vn', quyen={db_thu: 'sua'}), vao('nv2@thu.vn', quyen={db_thu: 'sua'})
     dt, _ = _ghep(may_khach, nv1, 'android', db_thu)
     tao = lambda h: may_khach.post(f'/api/v1/dia-ban/{db_thu}/tiep-nhan', headers=h, json={'thon': 'Thôn Một'}).json()['id']   # noqa: E731
     khac_nay, khac_cu, cua_toi_cu = tao(nv2), tao(nv2), tao(nv1)
-    cu = TN.hom_nay() - timedelta(days=3)
+    cu = TN.today() - timedelta(days=3)
     phien.execute(text('UPDATE tn_ho_so SET ngay = :n WHERE id IN (:a, :b)'), {'n': cu, 'a': khac_cu, 'b': cua_toi_cu})
     phien.commit()
     for id_ in (khac_nay, cua_toi_cu):

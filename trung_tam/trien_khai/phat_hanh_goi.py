@@ -56,15 +56,15 @@ def sign_file(file_path, signing_key):
     return Path(f'{file_path}.sig').read_text(encoding='utf-8').strip()
 
 
-def phan_cua(manifest):
+def part_of(manifest):
     """Các phần của gói (goi_ma.PHAN, thêm 'rust' khi gói có nhị phân Rust) theo thứ tự ký / chép."""
-    return [*goi_ma.PHAN, *(['rust'] if 'rust' in manifest else [])]
+    return [*goi_ma.PART, *(['rust'] if 'rust' in manifest else [])]
 
 
-def tao_goi_json(manifest, signatures, notes, released_at=None):
+def create_package_json(manifest, signatures, notes, released_at=None):
     """Nội dung goi.json máy chủ đọc (trung_tam/goi_ma.py `doc_goi`)."""
     payload = json.loads(json.dumps(manifest))
-    for part in phan_cua(manifest):
+    for part in part_of(manifest):
         payload[part]['chu_ky'] = signatures[part]
     payload['ghi_chu'] = notes
     payload['luc'] = (released_at or datetime.now().astimezone()).isoformat(timespec='seconds')
@@ -104,7 +104,7 @@ def main(argv=None):
     parser.add_argument('--loai', dest='package_type', metavar='LOAI', help='phát gói này cho một loại khác loại của nó — máy đang cài loại đó (vd BaNin_KhongOCR, gói cũ) nhận gói '
                                   'này rồi từ đó theo loại của gói (16/11/2026: gói mặc định không kèm OCR thay cho BaNin_KhongOCR)')
     args = parser.parse_args(argv)
-    if args.package_type and not goi_ma.LOAI.fullmatch(args.package_type):
+    if args.package_type and not goi_ma.KIND.fullmatch(args.package_type):
         sys.exit(f'Dừng: loại gói lạ {args.package_type!r} — dạng BaNin, BaNin_RaSoat, BaNin_DoiTen, BaNin_KhongOCR (+ _Drive)')
     signing_key = Path(args.signing_key) if args.signing_key else default_signing_key()
     if not signing_key.is_file():
@@ -112,26 +112,26 @@ def main(argv=None):
     ssh = ['-i', args.key, '-o', 'BatchMode=yes']
     with tempfile.TemporaryDirectory() as temp_dir:
         try:
-            manifest = goi_ma.tach_goi(args.package, temp_dir)
-        except goi_ma.LoiGoi as error:
+            manifest = goi_ma.split_package(args.package, temp_dir)
+        except goi_ma.PackageError as error:
             sys.exit(f'Dừng: {error}')
-        signatures = {part: sign_file(Path(temp_dir) / manifest[part]['tep'], signing_key) for part in phan_cua(manifest)}
-        payload = tao_goi_json(manifest, signatures, args.notes.strip())
+        signatures = {part: sign_file(Path(temp_dir) / manifest[part]['tep'], signing_key) for part in part_of(manifest)}
+        payload = create_package_json(manifest, signatures, args.notes.strip())
         if args.package_type:
             payload['loai'] = args.package_type
         package_type, server_target_dir = payload['loai'], f"{SERVER_PACKAGE_DIR}/{payload['loai']}"
-        file_names = [payload[part]['tep'] for part in phan_cua(payload)]
-        (Path(temp_dir) / goi_ma.TEN_GOI_JSON).write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding='utf-8')
+        file_names = [payload[part]['tep'] for part in part_of(payload)]
+        (Path(temp_dir) / goi_ma.NAME_PACKAGE_JSON).write_text(json.dumps(payload, ensure_ascii=False, indent=1), encoding='utf-8')
         rust_size_text = f", rust {payload['rust']['co'] / 1e6:.1f} MB" if 'rust' in payload else ''
         print(f"Gói {package_type} ({payload['ma_nguon']}): mã {payload['ma']['co'] / 1e6:.1f} MB, python {payload['python']['co'] / 1e6:.1f} MB{rust_size_text} → {args.host}")
         run(['ssh', *ssh, args.host, f'rm -rf {SERVER_TEMP_DIR} && mkdir -p {SERVER_TEMP_DIR}'])
-        run(['scp', *ssh, '-q', *(str(Path(temp_dir) / file_name) for file_name in [*file_names, goi_ma.TEN_GOI_JSON]), f'{args.host}:{SERVER_TEMP_DIR}/'])
+        run(['scp', *ssh, '-q', *(str(Path(temp_dir) / file_name) for file_name in [*file_names, goi_ma.NAME_PACKAGE_JSON]), f'{args.host}:{SERVER_TEMP_DIR}/'])
     # các tệp ZIP vào trước, goi.json sau cùng (máy chủ chỉ phát khi đủ tệp goi.json ghi); rồi mới bỏ tệp cũ
     install_prefix = f'sudo install -o banin -g banin -m 644 {SERVER_TEMP_DIR}'
-    keep_filter = ' '.join(f"! -name '{file_name}'" for file_name in [*file_names, goi_ma.TEN_GOI_JSON])
+    keep_filter = ' '.join(f"! -name '{file_name}'" for file_name in [*file_names, goi_ma.NAME_PACKAGE_JSON])
     commands = [f'sudo install -d -o banin -g banin -m 755 {SERVER_PACKAGE_DIR} {server_target_dir}',
                 *(f"{install_prefix}/'{file_name}' {server_target_dir}/" for file_name in file_names),
-            f'{install_prefix}/{goi_ma.TEN_GOI_JSON} {server_target_dir}/',
+            f'{install_prefix}/{goi_ma.NAME_PACKAGE_JSON} {server_target_dir}/',
             f'sudo find {server_target_dir} -type f {keep_filter} -delete', f'rm -rf {SERVER_TEMP_DIR}',
             "sudo grep -q '^TRUNG_TAM_GOI_MA=' /etc/banin/trung_tam.env && echo co_cau_hinh || echo chua_cau_hinh",
             f"curl -s -o /dev/null -w '%{{http_code}}' http://127.0.0.1:{SERVER_PORT}/api/v1/goi-ma/{package_type}"]

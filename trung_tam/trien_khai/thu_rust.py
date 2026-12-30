@@ -27,14 +27,14 @@ def main(argv=None):
     for sheet_name in ('TỔNG HỢP', 'NN - Có chủ'):
         sheet = workbook.create_sheet(sheet_name)
         sheet.append([sheet_name])
-        sheet.append(['STT', CLASSIFICATION_OVERLAY.COT_MA, *CLASSIFICATION_OVERLAY.COT_SUA,
-                      CLASSIFICATION_OVERLAY.COT_HO_SO])
+        sheet.append(['STT', CLASSIFICATION_OVERLAY.COLUMN_CODE, *CLASSIFICATION_OVERLAY.COLUMN_EDIT,
+                      CLASSIFICATION_OVERLAY.COLUMN_DOSSIER])
         sheet.append([1, '1_1', 'Chủ Cũ'])
         sheet.append([2, '1_2', None, '=A4', 'x'])
         sheet.merge_cells('A1:C1')
     buffer = io.BytesIO()
     workbook.save(buffer)
-    python_output, expected_result = CLASSIFICATION_OVERLAY.phu(
+    python_output, expected_result = CLASSIFICATION_OVERLAY.overlay(
         buffer.getvalue(), OWNER_ASSIGNMENTS['can'], OWNER_ASSIGNMENTS['ngoai'], OWNER_ASSIGNMENTS['ho_so'])
     with tempfile.TemporaryDirectory(prefix='banin_thu_') as temp_dir:
         input_path = Path(temp_dir) / 'vao.xlsx'
@@ -52,7 +52,7 @@ def main(argv=None):
             print(f'thu_rust: thoát mã {result.returncode}, in ra "{result.stdout.strip()}" '
                   f'(phải là "{json.dumps(expected_result)}") {result.stderr.strip()[-500:]}')
             return 1
-        differences = xlsx_compare.so(io.BytesIO(python_output), str(output_path))
+        differences = xlsx_compare.number_of(io.BytesIO(python_output), str(output_path))
     if differences:
         print(f'thu_rust: lệch bản Python: {differences[:10]}')
         return 1

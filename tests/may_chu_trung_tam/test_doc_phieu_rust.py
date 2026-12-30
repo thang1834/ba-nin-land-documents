@@ -76,13 +76,13 @@ def test_xep_viec_doc_phieu_qua_cua(may_nhap, cua_doc, tmp_path):  # noqa: F811
         _may_tho(m, loai, phut)
         r = _gui(k, c, anh)
         assert (r.status_code, r.json()['ma']) == (409, 'chua_co_may_tho'), r.text
-    assert not (m.kho / VT.THU_MUC).exists()
+    assert not (m.kho / VT.FOLDER).exists()
     _may_tho(m)
     r = _gui(k, c, anh, anh)
     assert r.status_code == 202, r.text
     v = r.json()['viec']
     assert (v['loai'], v['trang_thai'], v['tham_so']) == ('doc_phieu', 'cho', {'tep': [sha, sha]})
-    p = VT.duong(m.kho, sha)
+    p = VT.path(m.kho, sha)
     assert p.read_bytes() == anh and not (m.kho / sha[:2] / sha[2:4] / sha).exists()     # thư mục tạm, không vào kho tệp thường
     with m.engine.connect() as kn:
         nk = kn.execute(text("SELECT sau FROM nhat_ky WHERE hanh_dong = 'doc' AND doi_tuong = 'phieu_ke_thua'")).scalar_one()
@@ -149,7 +149,7 @@ def test_khong_tu_xep_viec_anh_va_viec_doc_phieu_chi_lay_thu_muc_tam(may_nhap, c
     from trung_tam import viec as V
     for kh in (m.py, k):
         for ai in ('nv', 'admin'):
-            for loai in V.LOAI_ANH:
+            for loai in V.IMAGE_KIND:
                 r = kh.post(f'/api/v1/dia-ban/{c["db0"]}/viec', headers=c['h'][ai], json={'loai': loai, 'tham_so': {'tep': ['0' * 64]}})
                 assert (r.status_code, r.json().get('truong')) == (422, 'loai'), (kh.base_url, ai, loai, r.text)
     # tệp kho thường (như ảnh CCCD của một hồ sơ)
@@ -206,15 +206,15 @@ def test_don_thu_muc_tam(may_nhap, cua_doc):  # noqa: F811
                         "han_thue = now() + interval '5 minutes' WHERE id = :i"), {'i': vc['id']})
     cu = time.time() - 600
     for x in (a, b):
-        os.utime(VT.duong(m.kho, hashlib.sha256(x).hexdigest()), (cu, cu))
-    from trung_tam.csdl import tao_nha_may
-    assert VT.don(tao_nha_may(m.engine), m.kho) == 2
+        os.utime(VT.path(m.kho, hashlib.sha256(x).hexdigest()), (cu, cu))
+    from trung_tam.csdl import create_factory
+    assert VT.clean(create_factory(m.engine), m.kho) == 2
     with m.engine.connect() as kn:
         tt = dict(kn.execute(text('SELECT id, trang_thai FROM viec WHERE id IN (:a, :b, :c)'),
                              {'a': va['id'], 'b': vb['id'], 'c': vc['id']}).all())
         loi = kn.execute(text('SELECT loi FROM viec WHERE id = :a'), {'a': va['id']}).scalar()
-    assert tt == {va['id']: 'loi', vb['id']: 'cho', vc['id']: 'loi'} and loi == VT.CAU_QUA_GIO
-    assert not VT.duong(m.kho, hashlib.sha256(a).hexdigest()).exists() and VT.duong(m.kho, hashlib.sha256(b).hexdigest()).exists()
+    assert tt == {va['id']: 'loi', vb['id']: 'cho', vc['id']: 'loi'} and loi == VT.OVERTIME_MESSAGE
+    assert not VT.path(m.kho, hashlib.sha256(a).hexdigest()).exists() and VT.path(m.kho, hashlib.sha256(b).hexdigest()).exists()
 
 
 # ------------------------------------------------------------------------------------------------------------ đầu-cuối với banin-tho
@@ -261,7 +261,7 @@ def test_banin_tho_doc_phieu_qua_cua(nhi_phan_tho, may_nhap, cua_doc, tmp_path, 
         assert v['trang_thai'] == 'xong', (v, r.stdout[-1500:], r.stderr[-1500:])
         assert [(d['to'], d['thua']) for d in v['ket_qua']['dong']] == cac and v['ket_qua']['nguon'] == 'rapidocr'
         assert v['ket_qua']['so_trang'] == 1 and all(not d['nghi'] for d in v['ket_qua']['dong'])
-    assert not VT.duong(m.kho, hashlib.sha256(anh).hexdigest()).exists()
+    assert not VT.path(m.kho, hashlib.sha256(anh).hexdigest()).exists()
     assert not list(tam.glob('gtdd_anh_tho_*'))                # ảnh phiếu không nằm lại thư mục tạm của máy thợ
 
 

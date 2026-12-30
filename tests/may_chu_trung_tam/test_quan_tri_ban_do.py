@@ -69,8 +69,8 @@ def test_quan_tri_bo_ban_do_tren_may_chu(phien, may_khach, vao, goc, kho, tho_kh
             (out / f'{so}.json').write_text(json.dumps({'to': so, 'nguon': nguon, 'xuat_luc': '2026-11-18T09:00:00', 'sha_nguon': sha,
                                                        'loi': '', 'thua': [_thua(1, 0), _thua(2, 20)]}), encoding='utf-8')
         return 0, 'xong'
-    assert tho.lam_mot_viec(tho.MayChu(kh), v, tho.KhoDem(tmp_path / 'dem'), lam=lambda *a, **kw: tho.lam_buoc(*a, **kw, chay=chay),
-                            nghi_gia_han=3600) == 'xong'
+    assert tho.run_one_job(tho.Server(kh), v, tho.CountStore(tmp_path / 'dem'), work=lambda *a, **kw: tho.run_step(*a, **kw, run=chay),
+                            pause_extend_lease=3600) == 'xong'
     assert da == [['--bo', 'bo_a', '--dgn', '{dia_ban}/dau_vao/ban_do/bo_a/DC81.dgn', '--ghi-de', '--to', '81']]
 
     # trạng thái file theo nguồn tờ: đã đọc / chưa đọc, tờ của .dgn không có trên máy chủ → không rõ nguồn
@@ -87,7 +87,7 @@ def test_quan_tri_bo_ban_do_tren_may_chu(phien, may_khach, vao, goc, kho, tho_kh
     duong = f'{url}/to-khong-ro-nguon'
     assert may_khach.delete(duong, headers=admin, params={'ma': 'bo_a', 'da_thay': 0}).status_code == 409
     assert may_khach.delete(duong, headers=admin, params={'ma': 'bo_a', 'da_thay': 1}).json() == {'da_xoa': ['99']}
-    to = phien.execute(select(M.ToBanDo.so_to).join(M.BoBanDo, M.BoBanDo.id == M.ToBanDo.bo_id).where(M.BoBanDo.dia_ban_id == db_id)).scalars().all()
+    to = phien.execute(select(M.MapSheet.so_to).join(M.MapSet, M.MapSet.id == M.MapSheet.bo_id).where(M.MapSet.dia_ban_id == db_id)).scalars().all()
     assert to == ['81']
 
     # Sửa bộ: tên trùng / xã cũ ngoài bảng quy đổi tờ → 422; lưu tên + màu; Đặt bộ chính
@@ -108,9 +108,9 @@ def test_quan_tri_bo_ban_do_tren_may_chu(phien, may_khach, vao, goc, kho, tho_kh
     assert len(cay) == 2 and all(d.startswith('dau_vao/ban_do/_cu_') and '/bo_a/DC8' in d for d in cay)
     cay = [t['duong'] for t in may_khach.get(f'/api/v1/dia-ban/{db_id}/tep', headers=admin, params={'tien_to': 'ban_do/'}).json()]
     assert cay and all(d.startswith('ban_do/_cu_') for d in cay)
-    bo_a = phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db_id, M.BoBanDo.ma == 'bo_a')).scalar_one()
-    assert bo_a.bo_luc is not None and phien.execute(select(M.ToBanDo.so_to).where(M.ToBanDo.bo_id == bo_a.id)).scalars().all() == ['81']
-    assert phien.execute(select(M.NhatKy).where(M.NhatKy.dia_ban_id == db_id, M.NhatKy.hanh_dong == 'bo_bo')).scalar_one().nguoi_dung_id
+    bo_a = phien.execute(select(M.MapSet).where(M.MapSet.dia_ban_id == db_id, M.MapSet.ma == 'bo_a')).scalar_one()
+    assert bo_a.bo_luc is not None and phien.execute(select(M.MapSheet.so_to).where(M.MapSheet.bo_id == bo_a.id)).scalars().all() == ['81']
+    assert phien.execute(select(M.AuditLog).where(M.AuditLog.dia_ban_id == db_id, M.AuditLog.hanh_dong == 'bo_bo')).scalar_one().nguoi_dung_id
     # bộ đã bỏ không nhận .dgn / việc đọc; tạo lại bộ cùng tên được (mã cũ chỉ còn ở bộ đã bỏ)
     assert may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/dgn', headers=admin, json={'bo': 'bo_a', 'tep': [{'ten': 'DC81.dgn', 'sha256': a}]}).status_code == 422
     assert may_khach.post(f'{url}/bo', headers=admin, json={'ten': 'Bộ A'}).json() == {'ma': 'bo_a'}

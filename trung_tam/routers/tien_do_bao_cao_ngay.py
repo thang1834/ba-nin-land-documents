@@ -62,12 +62,12 @@ from trung_tam import nhat_ky, viec
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
 from trung_tam import tep_dia_ban as TDB
-from trung_tam.csdl import PHIEN
-from trung_tam.dau_tep import dau_ten_file
-from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DA_CO, DU_LIEU_SAI, KHONG_CO, KHONG_DU_QUYEN, LoiApi
+from trung_tam.csdl import SESSION
+from trung_tam.dau_tep import file_name_prefix
+from trung_tam.kho_tep import NoFile
+from trung_tam.loi import ALREADY_EXISTS, INVALID_DATA, NOT_FOUND, INSUFFICIENT_PERMISSION, ApiError
 from trung_tam.routers import tien_do as TDR
-from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+from trung_tam.xac_thuc import SIGN_IN, CurrentUser, check_permission
 
 LOG = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/v1/dia-ban/{id_}/bao-cao-ngay')
@@ -106,7 +106,7 @@ class ChiaSe(BaseModel):
 
 def _core_modules():
     """→ (config, bao_cao_ngay, core.tien_do, core.tien_do_hien, ban_giao) — mã dùng chung với giao diện trên máy."""
-    RS.loi()
+    RS.error()
     import ban_giao
     import bao_cao_ngay
     import config
@@ -140,8 +140,8 @@ class NguonCsdl:
         return self.cfg._cap_dau(dc.get('xa_moi'), self.cfg.CAP_XA)
 
     def _village_rows(self):
-        return self.gd.execute(select(M.Thon.ten, M.Thon.to_ban_do, M.Thon.thon_cu).where(M.Thon.dia_ban_id == self.db.id)
-                               .order_by(M.Thon.thu_tu, M.Thon.id)).all()
+        return self.gd.execute(select(M.Hamlet.ten, M.Hamlet.to_ban_do, M.Hamlet.thon_cu).where(M.Hamlet.dia_ban_id == self.db.id)
+                               .order_by(M.Hamlet.thu_tu, M.Hamlet.id)).all()
 
     def danh_sach_thon(self):
         """Thôn / TDP của địa bàn; chưa khai thì tên các sheet của file báo cáo đã có."""
@@ -163,14 +163,14 @@ class NguonCsdl:
 
     def quy_doi_to(self):
         """Bảng quy đổi tờ của địa bàn như config.quy_doi_to (trung_tam/ban_do.quy_doi); không có → None."""
-        return BDT.quy_doi(self.db)
+        return BDT.convert(self.db)
 
     # ---- số liệu
     def doc_nhat_ky(self):
         """Quy chủ: nhật ký máy quản trị đã đẩy phủ phần sửa ngay trên máy chủ — như trang Bản đồ và trang Tiến độ của bản web."""
         def bang(mo_hinh):
             return dict(self.gd.execute(select(mo_hinh.ma_to_thua, mo_hinh.gia_tri).where(mo_hinh.dia_ban_id == self.db.id)).all())
-        return BDT.ghep_quy_chu(bang(M.QuyChuThua), bang(M.QuyChuSua))
+        return BDT.join_owner_assignment(bang(M.ParcelOwnerAssignment), bang(M.OwnerAssignmentEdit))
 
     def thua_buoc1(self, nhat_ky):
         """[(TDP của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai parcels=)] từ bảng phan_loai_thua, theo thứ tự TDP. Bảng
@@ -181,9 +181,9 @@ class NguonCsdl:
         TDR._tracking_ledger(self.gd, self.db.id, self.TD, thua_so)
         theo = {}
         for tdp, ma_phien, ma, sheet, ten_chu, tt_chu, xa3, to3 in self.gd.execute(
-                select(M.PhanLoaiThua.tdp, M.PhanLoaiThua.phien, M.PhanLoaiThua.ma_to_thua,
-                       *(M.PhanLoaiThua.gia_tri[c].astext for c in TDR.STEP1_COLUMNS))
-                .where(M.PhanLoaiThua.dia_ban_id == self.db.id).order_by(M.PhanLoaiThua.thu_tu_tdp, M.PhanLoaiThua.id)):
+                select(M.ParcelClassification.tdp, M.ParcelClassification.phien, M.ParcelClassification.ma_to_thua,
+                       *(M.ParcelClassification.gia_tri[c].astext for c in TDR.STEP1_COLUMNS))
+                .where(M.ParcelClassification.dia_ban_id == self.db.id).order_by(M.ParcelClassification.thu_tu_tdp, M.ParcelClassification.id)):
             d = self.TD.dong_phan_loai(ma, ten_chu, tt_chu, xa3, to3, nhat_ky)
             if not d[3] and (s := thua_so.get(d[0])):
                 d = (d[0], d[1], s['xa3'], s['to3'])
@@ -199,50 +199,50 @@ class NguonCsdl:
         """Thửa trên hồ sơ đã thu như NguonMay.ho_so_ra_soat: dòng bảng ra_soat.xlsx của mọi phiên OCR (theo tên phiên rồi thứ tự dòng)
         gộp bằng bao_cao_ngay.gop_ho_so."""
         cot = self.BCN.COT_HO_SO[2:]
-        ds = sorted(self.gd.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == self.db.id)).scalars().all(),
+        ds = sorted(self.gd.execute(select(M.OcrSession).where(M.OcrSession.dia_ban_id == self.db.id)).scalars().all(),
                     key=lambda po: po.ma.casefold())
         dong = {}
         if ds:
             for pid, ma, tt, *gt in self.gd.execute(
-                    select(M.RaSoatDong.phien_ocr_id, M.RaSoatDong.ma_ho_so, M.RaSoatDong.trang_thai,
-                           *(M.RaSoatDong.gia_tri[c].astext for c in cot))
-                    .where(M.RaSoatDong.phien_ocr_id.in_([po.id for po in ds]), M.RaSoatDong.bang == TDR.REVIEW_TABLE_NAME)
-                    .order_by(M.RaSoatDong.id)):
+                    select(M.ReviewRow.phien_ocr_id, M.ReviewRow.ma_ho_so, M.ReviewRow.trang_thai,
+                           *(M.ReviewRow.gia_tri[c].astext for c in cot))
+                    .where(M.ReviewRow.phien_ocr_id.in_([po.id for po in ds]), M.ReviewRow.bang == TDR.REVIEW_TABLE_NAME)
+                    .order_by(M.ReviewRow.id)):
                 dong.setdefault(pid, []).append({'ma': ma, 'tt': tt, **dict(zip(cot, gt))})
         return self.BCN.gop_ho_so((po.ma, self.TD._session_unit(po.ma, po.tong_ket or {}, po.manifest or {}), d)
                                   for po in ds for d in dong.get(po.id, ()))
 
     def so_ban_giao(self):
         """Khóa mã hồ sơ có trong sổ bàn giao của địa bàn; sổ chưa có dòng nào → None (H, I không tự đếm)."""
-        ds = SS.doc_so(self.gd, self.db.id)
-        return set(self.ban_giao.latest_by_record([SS.dong_so(b) for b in ds])) if ds else None
+        ds = SS.read_ledger(self.gd, self.db.id)
+        return set(self.ban_giao.latest_by_record([SS.ledger_row(b) for b in ds])) if ds else None
 
     # ---- file báo cáo trong cây tệp của địa bàn
     def _read_file(self, duong):
         """Nội dung một file của cây tệp; không có → None. Tệp có trong CSDL mà không còn trong kho → ValueError."""
         if duong not in self._cache:
-            dong = TDB.mot(self.gd, self.db.id, duong)
+            dong = TDB.one_file(self.gd, self.db.id, duong)
             if dong is None:
                 return None
             try:
-                self._cache[duong] = Path(self.kho.mo(dong[1])).read_bytes()
-            except (KhongCoTep, AttributeError) as e:    # AttributeError: máy chủ chưa đặt kho tệp (kho None)
+                self._cache[duong] = Path(self.kho.open_file(dong[1])).read_bytes()
+            except (NoFile, AttributeError) as e:    # AttributeError: máy chủ chưa đặt kho tệp (kho None)
                 raise ValueError('tệp không còn trong kho tệp của máy chủ') from e
         return self._cache[duong]
 
     def _write_file(self, duong, nd):
         sha256 = hashlib.sha256(nd).hexdigest()
-        self.kho.nhan(sha256, [nd])
-        TDB.ghi(self.gd, self.db.id, [(duong, sha256, len(nd))], self.nguoi_id)
+        self.kho.receive_file(sha256, [nd])
+        TDB.write(self.gd, self.db.id, [(duong, sha256, len(nd))], self.nguoi_id)
         self._cache[duong] = nd
 
     def co_bao_cao(self):
-        return TDB.mot(self.gd, self.db.id, self.duong) is not None
+        return TDB.one_file(self.gd, self.db.id, self.duong) is not None
 
     def sua_luc(self):
         """Lúc file báo cáo đổi lần cuối (giờ Việt Nam, không múi); chưa có file → None."""
-        return TDR._as_vietnam_time(self.gd.execute(select(M.TepDiaBan.sua_luc).where(M.TepDiaBan.dia_ban_id == self.db.id,
-                                                                         M.TepDiaBan.duong == self.duong)).scalar())
+        return TDR._as_vietnam_time(self.gd.execute(select(M.LocalityFile.sua_luc).where(M.LocalityFile.dia_ban_id == self.db.id,
+                                                                         M.LocalityFile.duong == self.duong)).scalar())
 
     def doc_bao_cao(self):
         return self._read_file(self.duong)
@@ -254,7 +254,7 @@ class NguonCsdl:
 
     def tao_bao_cao(self, thon):
         wb = self.BCN.tao_mau(self.ten(), thon, self.cap_xa())
-        self.BCN.dung_sheet_dia_ban(wb, thon, self.to_thon(), self.thon_cu(), self.quy_doi_to())
+        self.BCN.dung_sheet_dia_ban(wb, thon, self.hamlet_sheets(), self.thon_cu(), self.quy_doi_to())
         self.luu(wb)
         return thon
 
@@ -287,24 +287,24 @@ class NguonCsdl:
 
 # ------------------------------------------------------------------------------------------------------------ dùng chung của tuyến
 def _require_source(request, session, user, id_, permission):
-    locality = session.get(M.DiaBan, id_)
+    locality = session.get(M.Locality, id_)
     if locality is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(session, user, id_, permission)
-    return NguonCsdl(session, locality, request.app.state.kho_tep, user.nguoi.id)
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
+    check_permission(session, user, id_, permission)
+    return NguonCsdl(session, locality, request.app.state.file_store, user.user.id)
 
 
 def _can_edit(session, user, id_):
     try:
-        kiem_quyen(session, user, id_, 'sua')
+        check_permission(session, user, id_, 'sua')
         return True
-    except LoiApi:
+    except ApiError:
         return False
 
 
 def _require_store(source):
     if source.kho is None:
-        raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa lưu được file báo cáo — báo quản trị viên.')
+        raise ApiError(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa lưu được file báo cáo — báo quản trị viên.')
 
 
 def _lock_report(session, id_):
@@ -330,7 +330,7 @@ def _corrupt_file_message(error):
 # ------------------------------------------------------------------------------------------------------------ bản Google Sheet
 def _has_drive(app):
     """Máy chủ có nối Drive (token tài khoản kho) và kho tệp không — có thì có bản Google Sheet."""
-    return getattr(app.state, 'drive_kho', None) is not None and app.state.kho_tep is not None
+    return getattr(app.state, 'drive_store', None) is not None and app.state.file_store is not None
 
 
 def _schedule_sheet_sync(background, request, id_, session=None):
@@ -338,7 +338,7 @@ def _schedule_sheet_sync(background, request, id_, session=None):
     (viec.nen_qua_hang): một việc trong hàng việc, xếp trong giao dịch `phien` của yêu cầu (hen_dong_bo)."""
     if not _has_drive(request.app):
         return
-    if session is not None and viec.nen_qua_hang():
+    if session is not None and viec.background_via_queue():
         _lock_report(session, id_)                       # (đã giữ thì giữ thêm một tầng) — máy làm việc xong lượt cũ chờ giao dịch này (lam_dong_bo)
         hen_dong_bo(session, id_)
     else:
@@ -349,23 +349,23 @@ def hen_dong_bo(session, id_):
     """Xếp việc SHEET_JOB_KIND của địa bàn (khoa_trung sheet_bcn:<id>): đã có việc mở thì thôi — việc đang chờ đưa bản mới nhất lúc
     được nhận; việc đang làm thấy file đổi lúc xong thì tự xếp thêm một lượt (lam_dong_bo)."""
     try:
-        viec.tao(session, None, id_, SHEET_JOB_KIND, khoa_trung=f'{SHEET_JOB_KIND}:{id_}')
-    except LoiApi as e:
-        if e.ma != DA_CO:
+        viec.create(session, None, id_, SHEET_JOB_KIND, key_central=f'{SHEET_JOB_KIND}:{id_}')
+    except ApiError as e:
+        if e.code != ALREADY_EXISTS:
             raise
 
 
 def _report_sha(session, id_):
-    dong = TDB.mot(session, id_, f'{REPORT_DIR}/{_core_modules()[0].BAO_CAO_NGAY_FILE}')
+    dong = TDB.one_file(session, id_, f'{REPORT_DIR}/{_core_modules()[0].BAO_CAO_NGAY_FILE}')
     return dong[1] if dong is not None else None
 
 
 def _worker_drive():
-    """drive_kho của máy làm việc (như app.state.drive_kho của API): token Drive của cấu hình máy chủ; chưa đặt → None."""
+    """drive_kho của máy làm việc (như app.state.drive_store của API): token Drive của cấu hình máy chủ; chưa đặt → None."""
     from trung_tam import kho_drive
-    from trung_tam.cau_hinh import CauHinh
-    token = CauHinh.tu_moi_truong().kho_drive_token
-    return kho_drive.tao_drive(token) if token else None
+    from trung_tam.cau_hinh import Config
+    token = Config.from_env().drive_token
+    return kho_drive.create_drive(token) if token else None
 
 
 def lam_dong_bo(nha_may, kho, viec_id, lan_nhan):
@@ -376,7 +376,7 @@ def lam_dong_bo(nha_may, kho, viec_id, lan_nhan):
     from types import SimpleNamespace
     try:
         with nha_may() as p:
-            v = p.get(M.Viec, viec_id)
+            v = p.get(M.Job, viec_id)
             id_ = v.dia_ban_id if v is not None else None
             sha = _report_sha(p, id_) if id_ is not None else None
         app = SimpleNamespace(state=SimpleNamespace(engine=nha_may.kw['bind'], nha_may_phien=nha_may, kho_tep=kho,
@@ -386,13 +386,13 @@ def lam_dong_bo(nha_may, kho, viec_id, lan_nhan):
     except Exception:                           # noqa: BLE001 — lỗi không lường (CSDL, cấu hình…): việc không được treo ở "đang làm"
         LOG.exception('lỗi khi đưa Báo cáo ngày lên Google Sheet, việc %s', viec_id)
         with nha_may.begin() as p:
-            viec.bao_loi(p, None, viec_id, lan_nhan, 'Máy chủ gặp lỗi khi đưa Báo cáo ngày lên Google Sheet — báo quản trị viên.',
-                         thu_lai=True)
+            viec.report_error(p, None, viec_id, lan_nhan, 'Máy chủ gặp lỗi khi đưa Báo cáo ngày lên Google Sheet — báo quản trị viên.',
+                         retry=True)
         return 'loi'
     with nha_may.begin() as p:
         if id_ is not None:
             _lock_report(p, id_)
-        p.delete(viec.xong(p, None, viec_id, lan_nhan))
+        p.delete(viec.done(p, None, viec_id, lan_nhan))
         p.flush()
         if id_ is not None and _has_drive(app) and _report_sha(p, id_) != sha:
             hen_dong_bo(p, id_)
@@ -403,16 +403,16 @@ def dong_bo_nen(app, id_):
     """Việc nền sau một lần file báo cáo đổi: đưa bản mới lên Google Sheet của địa bàn. Phiên CSDL riêng (phiên của yêu cầu đã đóng);
     lỗi chỉ ghi log — lượt sau (hay nút Mở trên Google Sheets) đưa lại."""
     try:
-        with app.state.nha_may_phien() as session:
-            db = session.get(M.DiaBan, id_)
-            dong = TDB.mot(session, id_, f'{REPORT_DIR}/{_core_modules()[0].BAO_CAO_NGAY_FILE}')
+        with app.state.session_factory() as session:
+            db = session.get(M.Locality, id_)
+            dong = TDB.one_file(session, id_, f'{REPORT_DIR}/{_core_modules()[0].BAO_CAO_NGAY_FILE}')
             ten = db.ten_xa if db else ''
 
         def sha256():                           # đọc lại khi tới lượt: hai lần sửa gần nhau thì lượt sau không đưa bản cũ
-            with app.state.nha_may_phien() as session:
-                return (TDB.mot(session, id_, f'{REPORT_DIR}/{_core_modules()[0].BAO_CAO_NGAY_FILE}') or dong)[1]
+            with app.state.session_factory() as session:
+                return (TDB.one_file(session, id_, f'{REPORT_DIR}/{_core_modules()[0].BAO_CAO_NGAY_FILE}') or dong)[1]
         if dong is not None:
-            BCD.dong_bo(app.state.engine, app.state.drive_kho(), app.state.kho_tep, id_, ten, sha256)
+            BCD.sync(app.state.engine, app.state.drive_store(), app.state.file_store, id_, ten, sha256)
     except Exception:                           # Drive chậm / hết hạn mức / token hết hiệu lực: không làm hỏng gì, chỉ ghi log
         LOG.warning('Không đưa được file Báo cáo ngày của địa bàn %s lên Google Sheet', id_, exc_info=True)
 
@@ -422,31 +422,31 @@ def _drive_call(func):
     from kho.loi import StoreNotSignedIn
     try:
         return func()
-    except LoiApi:
+    except ApiError:
         raise
     except StoreNotSignedIn:
-        raise LoiApi(503, 'drive_het_dang_nhap', 'Máy chủ hết quyền vào Google Drive (token tài khoản kho hết hiệu lực) — báo quản '
+        raise ApiError(503, 'drive_het_dang_nhap', 'Máy chủ hết quyền vào Google Drive (token tài khoản kho hết hiệu lực) — báo quản '
                                                  'trị viên.') from None
     except Exception:
         LOG.warning('Lỗi Drive ở bản Google Sheet của Báo cáo ngày', exc_info=True)
-        raise LoiApi(502, 'loi_drive', 'Google Drive chưa trả lời — thử lại sau ít phút.') from None
+        raise ApiError(502, 'loi_drive', 'Google Drive chưa trả lời — thử lại sau ít phút.') from None
 
 
 def _synced_sheet(request, source):
     """(DriveRest, id Sheet) của địa bàn, Sheet đã mang đúng bản file đang có. Chưa nối Drive → 503; chưa có file → 404."""
     if not _has_drive(request.app):
-        raise LoiApi(503, 'chua_co_drive', 'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.')
-    dong = TDB.mot(source.gd, source.db.id, source.duong)
+        raise ApiError(503, 'chua_co_drive', 'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.')
+    dong = TDB.one_file(source.gd, source.db.id, source.duong)
     if dong is None:
-        raise LoiApi(404, 'chua_co_file', NO_FILE_MESSAGE)
-    dr = request.app.state.drive_kho()
-    return dr, BCD.dong_bo(request.app.state.engine, dr, source.kho, source.db.id, source.db.ten_xa,
-                           lambda: (TDB.mot(source.gd, source.db.id, source.duong) or dong)[1])
+        raise ApiError(404, 'chua_co_file', NO_FILE_MESSAGE)
+    dr = request.app.state.drive_store()
+    return dr, BCD.sync(request.app.state.engine, dr, source.kho, source.db.id, source.db.ten_xa,
+                           lambda: (TDB.one_file(source.gd, source.db.id, source.duong) or dong)[1])
 
 
 # ------------------------------------------------------------------------------------------------------------ đọc
 @router.get('/trang-thai')
-def trang_thai(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def trang_thai(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Mở tab: như GET /api/bao-cao-ngay/trang-thai của 8501, thêm `duoc_sua` (tài khoản có quyền sửa địa bàn — trang khóa các nút ghi
     khi không). Không ghi gì: file chưa có thì trang gọi POST tao-file."""
     source = _require_source(request, session, user, id_, 'xem')
@@ -471,51 +471,51 @@ def trang_thai(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, sessi
 
 
 @router.get('/bao-cao')
-def bao_cao(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def bao_cao(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Nội dung file báo cáo cho trang — khuôn của core/tien_do_hien.bao_cao_ngay như GET /api/bao-cao-ngay/bao-cao của 8501."""
     source = _require_source(request, session, user, id_, 'xem')
     if not source.co_bao_cao():
-        raise LoiApi(404, 'chua_co_file', NO_FILE_MESSAGE)
+        raise ApiError(404, 'chua_co_file', NO_FILE_MESSAGE)
     try:
         nd = source.BCN.doc_noi_dung(source.doc_bao_cao())
     except READ_ERRORS as e:
-        raise LoiApi(422, CORRUPT_FILE_CODE, _corrupt_file_message(e)) from None
+        raise ApiError(422, CORRUPT_FILE_CODE, _corrupt_file_message(e)) from None
     return _core_modules()[3].bao_cao_ngay(nd)
 
 
 @router.get('/tai-file')
-def tai_file(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def tai_file(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """⬇ Tải file báo cáo: tên cố định BAO_CAO_CONG_VIEC.xlsx."""
     source = _require_source(request, session, user, id_, 'xem')
     if not source.co_bao_cao():
-        raise LoiApi(404, 'chua_co_file', NO_FILE_MESSAGE)
+        raise ApiError(404, 'chua_co_file', NO_FILE_MESSAGE)
     try:
         nd = source.doc_bao_cao()
     except ValueError:
-        raise LoiApi(404, 'chua_co_tep', 'File báo cáo không còn trong kho tệp của máy chủ — báo quản trị viên.') from None
-    nhat_ky.ghi(session, user, 'tai_ve', 'bao_cao_ngay', id_, sau={'tep': source.cfg.BAO_CAO_NGAY_FILE}, dia_ban_id=id_)
-    return Response(nd, media_type=MIME_XLSX, headers={'Content-Disposition': dau_ten_file(source.cfg.BAO_CAO_NGAY_FILE),
+        raise ApiError(404, 'chua_co_tep', 'File báo cáo không còn trong kho tệp của máy chủ — báo quản trị viên.') from None
+    nhat_ky.write(session, user, 'tai_ve', 'bao_cao_ngay', id_, after={'tep': source.cfg.BAO_CAO_NGAY_FILE}, locality_id=id_)
+    return Response(nd, media_type=MIME_XLSX, headers={'Content-Disposition': file_name_prefix(source.cfg.BAO_CAO_NGAY_FILE),
                                                         'Cache-Control': 'private, no-store',  # #1034: dữ liệu báo cáo không đệm
                                                         'X-Content-Type-Options': 'nosniff'})  # #1033
 
 
 # ------------------------------------------------------------------------------------------------------------ ghi
 @router.post('/tao-file')
-def tao_file(id_: int, request: Request, background: BackgroundTasks, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def tao_file(id_: int, request: Request, background: BackgroundTasks, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Có thôn mà chưa có file → dựng file theo mẫu (trang tự gọi khi mở tab). Hai người cùng mở: bên sau thấy file đã có → 409 da_co
     (trang coi như xong). Chưa có thôn → 422. Người chỉ có quyền xem → 403 kèm câu nói ai tạo được."""
     source = _require_source(request, session, user, id_, 'xem')
     if not _can_edit(session, user, id_):
-        raise LoiApi(403, KHONG_DU_QUYEN, NOT_CREATED_MESSAGE)
+        raise ApiError(403, INSUFFICIENT_PERMISSION, NOT_CREATED_MESSAGE)
     _require_store(source)
     _lock_report(session, id_)
     if source.co_bao_cao():
-        raise LoiApi(409, DA_CO, 'File báo cáo đã có.')
+        raise ApiError(409, ALREADY_EXISTS, 'File báo cáo đã có.')
     thon = source.danh_sach_thon()
     if not thon:
-        raise LoiApi(422, 'chua_co_thon', f'Chưa có {_village_word(source)} nào — {source.cfg.cau_khai_dia_ban("thon", source.cap_xa())} rồi mở lại trang.')
+        raise ApiError(422, 'chua_co_thon', f'Chưa có {_village_word(source)} nào — {source.cfg.cau_khai_dia_ban("thon", source.cap_xa())} rồi mở lại trang.')
     source.tao_bao_cao(thon)
-    nhat_ky.ghi(session, user, 'them', 'bao_cao_ngay', id_, sau={'thon': thon}, dia_ban_id=id_)
+    nhat_ky.write(session, user, 'them', 'bao_cao_ngay', id_, after={'thon': thon}, locality_id=id_)
     _schedule_sheet_sync(background, request, id_, session)
     return {'thon': thon, 'cau': f'Đã tạo file báo cáo theo mẫu BÁO CÁO CÔNG VIỆC: {len(thon)} {_village_word(source)} ({", ".join(thon)}). Bấm '
                                   '**▶ Cập nhật hôm nay** để ghi số liệu.'}
@@ -533,40 +533,40 @@ def _edit_report_file(request, session, user, id_, edit):
     _require_store(source)
     _lock_report(session, id_)
     if not source.co_bao_cao():
-        raise LoiApi(404, 'chua_co_file', NO_FILE_MESSAGE)
+        raise ApiError(404, 'chua_co_file', NO_FILE_MESSAGE)
     try:
         source.sua(lambda wb: edit(source, wb))
     except READ_ERRORS as e:
-        raise LoiApi(422, CORRUPT_FILE_CODE if isinstance(e, zipfile.BadZipFile) else DU_LIEU_SAI, f'Không lưu được: {_read_error_text(e)}') from None
+        raise ApiError(422, CORRUPT_FILE_CODE if isinstance(e, zipfile.BadZipFile) else INVALID_DATA, f'Không lưu được: {_read_error_text(e)}') from None
 
 
 @router.put('/nhap-tay')
-def nhap_tay(id_: int, payload: NhapTay, request: Request, background: BackgroundTasks, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def nhap_tay(id_: int, payload: NhapTay, request: Request, background: BackgroundTasks, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Lưu số nhập tay của một thôn — như PUT /api/bao-cao-ngay/nhap-tay của 8501; dòng có số bàn giao đổi ghi Ngày thực hiện = hôm
     nay (giờ Việt Nam). Mã loại đất lạ → 422."""
     BCN = _core_modules()[1]
     la = sorted(set(payload.ban_giao) - {ma for ma, _ in BCN.LOAI_DAT})
     if la:
-        raise LoiApi(422, DU_LIEU_SAI, f'Loại đất không có trong mẫu: {", ".join(la)}', truong='ban_giao')
+        raise ApiError(422, INVALID_DATA, f'Loại đất không có trong mẫu: {", ".join(la)}', truong='ban_giao')
     ban_giao = {ma: (b.giao_gcn, b.giao_don) for ma, b in payload.ban_giao.items()}
     _edit_report_file(request, session, user, id_, lambda source, wb: source.BCN.ghi_nhap_tay(wb, payload.thon, (payload.phan_khai_2026, payload.phan_khai_2027),
                                                                          ban_giao, TDR._now_vietnam().date()))
-    nhat_ky.ghi(session, user, 'sua', 'bao_cao_ngay', id_, sau=payload.model_dump(), dia_ban_id=id_)
+    nhat_ky.write(session, user, 'sua', 'bao_cao_ngay', id_, after=payload.model_dump(), locality_id=id_)
     _schedule_sheet_sync(background, request, id_, session)
     return {'cau': f'Đã lưu số nhập tay của {payload.thon}.'}
 
 
 @router.put('/ky-theo-doi')
-def ky_theo_doi(id_: int, payload: Ky, request: Request, background: BackgroundTasks, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def ky_theo_doi(id_: int, payload: Ky, request: Request, background: BackgroundTasks, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Lưu dòng "Kỳ theo dõi: …" (ô A2 của sheet TỔNG HỢP)."""
     _edit_report_file(request, session, user, id_, lambda ng, wb: ng.BCN.ghi_ky(wb, payload.ky))
-    nhat_ky.ghi(session, user, 'sua', 'bao_cao_ngay', id_, sau={'ky': payload.ky}, dia_ban_id=id_)
+    nhat_ky.write(session, user, 'sua', 'bao_cao_ngay', id_, after={'ky': payload.ky}, locality_id=id_)
     _schedule_sheet_sync(background, request, id_, session)
     return {'cau': 'Đã lưu kỳ theo dõi.'}
 
 
 @router.post('/cap-nhat')
-def cap_nhat(id_: int, request: Request, background: BackgroundTasks, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def cap_nhat(id_: int, request: Request, background: BackgroundTasks, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """▶ Cập nhật hôm nay: bao_cao_ngay.chay với nguồn CSDL — tạo file nếu chưa có, đếm số lũy kế của từng thôn, điền, ghi file + tóm
     tắt. Chạy ngay trong yêu cầu (không tính thử công thức bằng LibreOffice). Không cập nhật được (chưa có thôn, chưa thôn nào có thửa
     Bước 1 hay hồ sơ) → 422 kèm câu của script."""
@@ -575,14 +575,14 @@ def cap_nhat(id_: int, request: Request, background: BackgroundTasks, user: Nguo
     _lock_report(session, id_)
     dong = []
     try:
-        ma, kq = source.BCN.chay(source, ngay=TDR._now_vietnam().date(), tinh_lai=False, email=user.nguoi.email, in_ra=dong.append)
+        ma, kq = source.BCN.chay(source, ngay=TDR._now_vietnam().date(), tinh_lai=False, email=user.user.email, in_ra=dong.append)
     except READ_ERRORS as e:
-        raise LoiApi(422, CORRUPT_FILE_CODE, _corrupt_file_message(e)) from None
+        raise ApiError(422, CORRUPT_FILE_CODE, _corrupt_file_message(e)) from None
     if kq is None:
         cau = next((d for d in dong if d.startswith(source.BCN.ERR)), '').removeprefix(source.BCN.ERR).strip()
         cau = (cau or 'Không cập nhật được báo cáo').removesuffix(' rồi chạy lại').replace(' trong thon.json', '')   # câu viết cho dòng lệnh
-        raise LoiApi(422, 'khong_cap_nhat_duoc', cau + '.')
-    nhat_ky.ghi(session, user, 'sua', 'bao_cao_ngay', id_, sau={'cap_nhat': kq['ngay'], 'thon': sorted(kq['tdp'])}, dia_ban_id=id_)
+        raise ApiError(422, 'khong_cap_nhat_duoc', cau + '.')
+    nhat_ky.write(session, user, 'sua', 'bao_cao_ngay', id_, after={'cap_nhat': kq['ngay'], 'thon': sorted(kq['tdp'])}, locality_id=id_)
     _schedule_sheet_sync(background, request, id_, session)
     return {'cau': f'Đã cập nhật báo cáo: {len(kq["tdp"])} {_village_word(source)} có số liệu.', 'ma': ma, 'so_thon': len(kq['tdp']),
             'bo_qua': kq['bo_qua'], 'canh_bao': kq['canh_bao']}
@@ -590,59 +590,59 @@ def cap_nhat(id_: int, request: Request, background: BackgroundTasks, user: Nguo
 
 # ------------------------------------------------------------------------------------------------------------ Google Sheet, chia sẻ
 @router.post('/google-sheet')
-def google_sheet(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def google_sheet(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Mở trên Google Sheets: Sheet cố định của địa bàn mang bản file mới nhất (đưa lên ngay nếu cần), Gmail người bấm được quyền xem
     (người có quyền xem địa bàn đã đọc / tải được file này trên trang) → {url}."""
     source = _require_source(request, session, user, id_, 'xem')
 
     def lam():
         dr, id_sheet = _synced_sheet(request, source)
-        return id_sheet, BCD.them_nguoi_xem(request.app.state.engine, dr, id_sheet, user.nguoi.email, send_mail=False)
+        return id_sheet, BCD.add_viewer(request.app.state.engine, dr, id_sheet, user.user.email, send_mail=False)
     id_sheet, moi = _drive_call(lam)
     if moi:
-        nhat_ky.ghi(session, user, 'them', 'bao_cao_ngay_chia_se', id_, sau={'email': user.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
+        nhat_ky.write(session, user, 'them', 'bao_cao_ngay_chia_se', id_, after={'email': user.user.email, 'tu_mo': True}, locality_id=id_)
     return {'url': BCD.url(id_sheet)}
 
 
 @router.get('/chia-se')
-def chia_se(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def chia_se(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Những Gmail xem được Google Sheet của địa bàn (chủ — tài khoản kho — đứng đầu) + link."""
     source = _require_source(request, session, user, id_, 'sua')
 
     def lam():
         dr, id_sheet = _synced_sheet(request, source)
-        return id_sheet, BCD.nguoi_xem(dr, id_sheet)
+        return id_sheet, BCD.viewer(dr, id_sheet)
     id_sheet, nguoi = _drive_call(lam)
     return {'url': BCD.url(id_sheet), 'nguoi': nguoi}
 
 
 @router.post('/chia-se')
-def them_chia_se(id_: int, payload: ChiaSe, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def them_chia_se(id_: int, payload: ChiaSe, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Cho một Gmail quyền XEM Google Sheet (Google gửi thư báo kèm link). Đã có quyền → không đổi gì."""
     source = _require_source(request, session, user, id_, 'sua')
     email = payload.email.strip().lower()
     if not BCD.EMAIL.match(email):
-        raise LoiApi(422, DU_LIEU_SAI, 'Địa chỉ Gmail không hợp lệ.', truong='email')
+        raise ApiError(422, INVALID_DATA, 'Địa chỉ Gmail không hợp lệ.', truong='email')
 
     def lam():
         dr, id_sheet = _synced_sheet(request, source)
-        return BCD.them_nguoi_xem(request.app.state.engine, dr, id_sheet, email, send_mail=True)
+        return BCD.add_viewer(request.app.state.engine, dr, id_sheet, email, send_mail=True)
     if not _drive_call(lam):
         return {'cau': f'{email} đã xem được Google Sheet này.'}
-    nhat_ky.ghi(session, user, 'them', 'bao_cao_ngay_chia_se', id_, sau={'email': email}, dia_ban_id=id_)
+    nhat_ky.write(session, user, 'them', 'bao_cao_ngay_chia_se', id_, after={'email': email}, locality_id=id_)
     return {'cau': f'Đã chia sẻ Google Sheet cho {email} (quyền xem) — Google gửi thư kèm link tới địa chỉ này.'}
 
 
 @router.delete('/chia-se')
-def bo_chia_se(id_: int, email: str, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def bo_chia_se(id_: int, email: str, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Bỏ quyền xem Google Sheet của một Gmail. Không có trong danh sách (hay là chủ Sheet) → 404."""
     source = _require_source(request, session, user, id_, 'sua')
     email = email.strip().lower()
 
     def lam():
         dr, id_sheet = _synced_sheet(request, source)
-        return BCD.bo_nguoi_xem(request.app.state.engine, dr, id_sheet, email)
+        return BCD.remove_viewer(request.app.state.engine, dr, id_sheet, email)
     if not _drive_call(lam):
-        raise LoiApi(404, KHONG_CO, f'{email} không có trong danh sách chia sẻ.')
-    nhat_ky.ghi(session, user, 'xoa', 'bao_cao_ngay_chia_se', id_, truoc={'email': email}, dia_ban_id=id_)
+        raise ApiError(404, NOT_FOUND, f'{email} không có trong danh sách chia sẻ.')
+    nhat_ky.write(session, user, 'xoa', 'bao_cao_ngay_chia_se', id_, before={'email': email}, locality_id=id_)
     return {'cau': f'Đã bỏ quyền xem của {email}.'}

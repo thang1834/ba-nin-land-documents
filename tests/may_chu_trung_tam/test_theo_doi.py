@@ -11,15 +11,15 @@ from trung_tam import ho_so as HS
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import theo_doi as TD
-from trung_tam.kho_tep import KhoTep
+from trung_tam.kho_tep import FileStore
 from trung_tam.quan_tri import main as lenh_quan_tri
-from trung_tam.quan_tri import nhap_so_theo_doi
+from trung_tam.quan_tri import import_tracker
 
 MA_DB = 'tinh_t/xa_p'
 
 
 def _dong_so(khoa, chu='', nguon='Đất ở - Có chủ', **kw):
-    _, T = TD.loi()
+    _, T = TD.error()
     to, thua = khoa.split('_')
     d = {'Mã tờ-thửa': khoa, 'Xã 2 cấp': 'Xã P', 'Xã 3 cấp': 'Xã Cũ', 'Số tờ bản đồ': to, 'Số thứ tự thửa đất': thua, 'Loại đất': 'Đất ở',
          'Mã loại đất': 'ONT', 'Diện tích': '86.3', 'Thông tin chủ': chu, 'Sheet nguồn': nguon, **T.DEFAULTS}
@@ -30,14 +30,14 @@ def _dong_so(khoa, chu='', nguon='Đất ở - Có chủ', **kw):
 def _ghi_so(duong, dong):
     """File sổ như Bước 2 ghi (write_tracker): dòng Sheet nguồn "Hồ sơ OCR" tự vào sheet HỒ SƠ OCR."""
     import pandas as pd
-    _, T = TD.loi()
+    _, T = TD.error()
     duong.parent.mkdir(parents=True, exist_ok=True)
-    T.write_tracker(pd.DataFrame(dong, columns=TD.cot_gia_tri()), [], duong)
+    T.write_tracker(pd.DataFrame(dong, columns=TD.value_column()), [], duong)
 
 
 @pytest.fixture
 def goc(tmp_path):
-    _, T = TD.loi()
+    _, T = TD.error()
     g = tmp_path / 'du_an'
     _ghi_so(g / 'data' / 'tinh_t' / 'xa_p' / 'theo_doi' / 'THEO_DOI_GCN.xlsx', [
         _dong_so('12_34', 'Nguyễn Văn Giả'),
@@ -50,7 +50,7 @@ def goc(tmp_path):
 
 @pytest.fixture
 def dia_ban(phien):
-    db = M.DiaBan(ma=MA_DB, ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
+    db = M.Locality(ma=MA_DB, ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234')
     phien.add(db)
     phien.commit()
     return db
@@ -58,8 +58,8 @@ def dia_ban(phien):
 
 @pytest.fixture
 def so(phien, dia_ban, goc):
-    _, T = TD.loi()
-    assert nhap_so_theo_doi(phien, MA_DB, goc) == {T.TRACKER_SHEET: 4, T.OCR_SHEET: 1}
+    _, T = TD.error()
+    assert import_tracker(phien, MA_DB, goc) == {T.TRACKER_SHEET: 4, T.OCR_SHEET: 1}
     phien.commit()
     return goc / 'data' / 'tinh_t' / 'xa_p' / 'theo_doi' / 'THEO_DOI_GCN.xlsx'
 
@@ -72,7 +72,7 @@ def _doc(kh, h, db_id, **q):
 
 # ------------------------------------------------------------------------------------------------------------ nhập + đọc
 def test_nhap_roi_doc_ra_dung_dong_cua_trang_so_theo_doi_tren_may(may_khach, vao, dia_ban, so):
-    tio, T = TD.loi()
+    tio, T = TD.error()
     h = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
     d = _doc(may_khach, h, dia_ban.id)
     assert d['tab'] == T.TRACKER_SHEET and d['tong'] == 4 and d['cac_tab'] == [
@@ -114,30 +114,30 @@ def test_nhap_roi_doc_ra_dung_dong_cua_trang_so_theo_doi_tren_may(may_khach, vao
 def test_nhap_de_chi_sua_thua_khac(phien, dia_ban):
     """Nhập đè so theo (tab, Mã tờ-thửa): thửa không đổi giữ nguyên, thửa khác thì sửa, thêm / xóa phần chênh, thứ tự theo file — sổ cuối
     như nhập mới. Sổ trống nhập lần đầu không ghi từng thửa vào lịch sử."""
-    _, T = TD.loi()
-    db2 = M.DiaBan(ma='tinh_t/xa_q', ten_tinh='Tỉnh T', ten_xa='Xã Q')
+    _, T = TD.error()
+    db2 = M.Locality(ma='tinh_t/xa_q', ten_tinh='Tỉnh T', ten_xa='Xã Q')
     phien.add(db2)
     phien.commit()
-    COT = ('tab', 'ma_to_thua', *TD.COT_GHI)
+    COT = ('tab', 'ma_to_thua', *TD.COLUMN_WRITE)
 
     def doc(db_id):
-        return phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == db_id)
-                             .order_by(M.TheoDoiThua.tab, M.TheoDoiThua.thu_tu).execution_options(populate_existing=True)).scalars().all()
+        return phien.execute(select(M.ParcelTracking).where(M.ParcelTracking.dia_ban_id == db_id)
+                             .order_by(M.ParcelTracking.tab, M.ParcelTracking.thu_tu).execution_options(populate_existing=True)).scalars().all()
 
     def lich_su():
-        return [(x.viec, x.nhom, x.ma) for x in phien.execute(select(M.LichSu).where(M.LichSu.dia_ban_id == dia_ban.id).order_by(M.LichSu.id)).scalars()]
+        return [(x.viec, x.nhom, x.ma) for x in phien.execute(select(M.History).where(M.History.dia_ban_id == dia_ban.id).order_by(M.History.id)).scalars()]
     cu = {T.TRACKER_SHEET: [_dong_so('1_1', 'A'), _dong_so('1_2', 'B'), _dong_so('1_3', 'C')], T.OCR_SHEET: [_dong_so('1_1', 'A', T.SHEET_OCR)]}
     moi = {T.TRACKER_SHEET: [_dong_so('1_4', 'D'), _dong_so('1_1', 'A'), _dong_so('1_3', 'C khác', **{T.DA_THU: T.DA_THU})],
            T.OCR_SHEET: [_dong_so('1_1', 'A', T.SHEET_OCR)]}
-    TD.nhap_so(phien, dia_ban, cu)
+    TD.import_ledger(phien, dia_ban, cu)
     phien.commit()
     assert lich_su() == []
     truoc = {(b.tab, b.ma_to_thua): (b.id, b.phien_ban, b.sua_luc) for b in doc(dia_ban.id)}
-    TD.nhap_so(phien, dia_ban, cu, ghi_de=True)                                                 # không đổi gì
+    TD.import_ledger(phien, dia_ban, cu, overwrite=True)                                                 # không đổi gì
     phien.commit()
     assert lich_su() == [] and {(b.tab, b.ma_to_thua): (b.id, b.phien_ban, b.sua_luc) for b in doc(dia_ban.id)} == truoc
-    TD.nhap_so(phien, dia_ban, moi, ghi_de=True)
-    TD.nhap_so(phien, db2, moi)
+    TD.import_ledger(phien, dia_ban, moi, overwrite=True)
+    TD.import_ledger(phien, db2, moi)
     phien.commit()
     sau = doc(dia_ban.id)
     assert [[getattr(b, c) for c in COT] for b in sau] == [[getattr(b, c) for c in COT] for b in doc(db2.id)]
@@ -147,7 +147,7 @@ def test_nhap_de_chi_sua_thua_khac(phien, dia_ban):
     assert ban[T.TRACKER_SHEET, '1_3'].phien_ban == 2 and ban[T.TRACKER_SHEET, '1_3'].da_nop_gcn and ban[T.OCR_SHEET, '1_1'].phien_ban == 1
     # 1_1 chỉ đổi thứ tự: không vào lịch sử
     assert sorted(lich_su()) == [('sua', T.TRACKER_SHEET, '1_3'), ('them', T.TRACKER_SHEET, '1_4'), ('xoa', T.TRACKER_SHEET, '1_2')]
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'theo_doi', M.NhatKy.dia_ban_id == dia_ban.id).order_by(M.NhatKy.id)).scalars().all()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'theo_doi', M.AuditLog.dia_ban_id == dia_ban.id).order_by(M.AuditLog.id)).scalars().all()
     assert [{k: n.sau[k] for k in ('them', 'sua', 'xoa')} for n in nk] == [
         {'them': 4, 'sua': 0, 'xoa': 0}, {'them': 0, 'sua': 0, 'xoa': 0}, {'them': 1, 'sua': 2, 'xoa': 1}]
 
@@ -160,7 +160,7 @@ def test_dia_ban_chua_co_so(may_khach, vao, dia_ban):
 def test_sap_theo_cot_va_chi_dong_co_canh_bao(may_khach, vao, dia_ban, so):
     """Sắp theo cột trên cả các dòng đã lọc (quy tắc của trang trên máy: số trước chữ, bỏ dấu, ô trống luôn cuối) và ô Chỉ dòng có
     cảnh báo — phân trang sau khi sắp."""
-    tio, T = TD.loi()
+    tio, T = TD.error()
     a = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
     ma = lambda **q: [x['Mã tờ-thửa'] for x in _doc(may_khach, a, dia_ban.id, **q)['dong']]      # noqa: E731
     assert ma(sap='Thông tin chủ') == ['7_8', '12_34', '47_5', '9_9']                              # Lê < Nguyễn < Trần; ô trống cuối
@@ -191,24 +191,24 @@ def test_sap_theo_cot_va_chi_dong_co_canh_bao(may_khach, vao, dia_ban, so):
 
 def test_nhap_khong_de_cau_truc_cu_ma_trung(phien, dia_ban, goc, so, capsys, monkeypatch):
     import openpyxl
-    _, T = TD.loi()
+    _, T = TD.error()
     with pytest.raises(SystemExit, match='không nhập đè'):
-        nhap_so_theo_doi(phien, MA_DB, goc)
-    assert nhap_so_theo_doi(phien, MA_DB, goc, ghi_de=True) == {T.TRACKER_SHEET: 4, T.OCR_SHEET: 1}
-    assert phien.execute(select(func.count()).select_from(M.TheoDoiThua)).scalar() == 5
+        import_tracker(phien, MA_DB, goc)
+    assert import_tracker(phien, MA_DB, goc, overwrite=True) == {T.TRACKER_SHEET: 4, T.OCR_SHEET: 1}
+    assert phien.execute(select(func.count()).select_from(M.ParcelTracking)).scalar() == 5
     wb = openpyxl.load_workbook(so)
     ws = wb[T.TRACKER_SHEET]
     ws.cell(3, 2).value = ws.cell(2, 2).value                                                  # hai dòng cùng Mã tờ-thửa
     wb.save(so)
     with pytest.raises(SystemExit, match='Mã tờ-thửa trùng'):
-        nhap_so_theo_doi(phien, MA_DB, goc, ghi_de=True)
+        import_tracker(phien, MA_DB, goc, overwrite=True)
     ws.delete_cols(next(c.column for c in ws[1] if c.value == T.HO_SO_GCN))                    # sổ cấu trúc cũ: thiếu cột
     wb.save(so)
     with pytest.raises(SystemExit, match='còn cấu trúc cũ'):
-        nhap_so_theo_doi(phien, MA_DB, goc, ghi_de=True)
+        import_tracker(phien, MA_DB, goc, overwrite=True)
     so.unlink()
     with pytest.raises(SystemExit, match='Không thấy sổ theo dõi'):
-        nhap_so_theo_doi(phien, MA_DB, goc, ghi_de=True)
+        import_tracker(phien, MA_DB, goc, overwrite=True)
 
 
 @pytest.mark.usefixtures('db_url_gia')
@@ -233,7 +233,7 @@ def test_lenh_nhap_so_theo_doi(monkeypatch, phien, dia_ban, goc, capsys):
 
 # ------------------------------------------------------------------------------------------------------------ sửa cột vàng
 def test_sua_cot_vang_khoa_theo_dong(phien, may_khach, vao, dia_ban, so):
-    _, T = TD.loi()
+    _, T = TD.error()
     a, b = vao('a@gmail.com', quyen={dia_ban.id: 'sua'}), vao('b@gmail.com', quyen={dia_ban.id: 'sua'})
     xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
     ds = {x['Mã tờ-thửa']: x for x in _doc(may_khach, a, dia_ban.id)['dong']}
@@ -256,7 +256,7 @@ def test_sua_cot_vang_khoa_theo_dong(phien, may_khach, vao, dia_ban, so):
     may_khach.patch(duong, headers=a, json={'phien_ban': 3, 'thay_doi': {'Ghi chú': '', T.HO_SO_GCN: 'XY 000777'}})
     assert [x['Mã tờ-thửa'] for x in _doc(may_khach, xem, dia_ban.id, gcn='Đã nộp')['dong']] == ['12_34', '47_5', '7_8']
     assert [x['Mã tờ-thửa'] for x in _doc(may_khach, xem, dia_ban.id, tim='xy 000777')['dong']] == ['12_34']
-    bg = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.id == d['id'])).scalar_one()
+    bg = phien.execute(select(M.ParcelTracking).where(M.ParcelTracking.id == d['id'])).scalar_one()
     phien.refresh(bg)
     assert 'Ghi chú' not in bg.gia_tri and bg.da_nop_gcn is True
     # không sửa được cột nguồn, giá trị ngoài danh sách, thân rỗng; quyền xem không sửa
@@ -264,7 +264,7 @@ def test_sua_cot_vang_khoa_theo_dong(phien, may_khach, vao, dia_ban, so):
         assert may_khach.patch(duong, headers=a, json={'phien_ban': 4, 'thay_doi': sai}).status_code == 422, sai
     assert may_khach.patch(duong, headers=xem, json={'phien_ban': 4, 'thay_doi': {'Ghi chú': 'x'}}).status_code == 403
     assert may_khach.patch('/api/v1/so-theo-doi/999999', headers=a, json={'phien_ban': 1, 'thay_doi': {'Ghi chú': 'x'}}).status_code == 404
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'theo_doi_thua').order_by(M.NhatKy.id)).scalars().all()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'theo_doi_thua').order_by(M.AuditLog.id)).scalars().all()
     assert len(nk) == 4 and nk[0].truoc == {'ma_to_thua': '12_34', 'Tình trạng cấp GCN': 'Chưa xác minh', 'Ghi chú': ''}
     assert nk[0].sau == {'Tình trạng cấp GCN': 'Chưa cấp', 'Ghi chú': 'hẹn  mai'}
 
@@ -288,26 +288,26 @@ def test_trang_so_kem_con_tro_su_kien_de_nghe_tiep(may_khach, vao, dia_ban, so):
 # ------------------------------------------------------------------------------------------------------------ xem hồ sơ của dòng
 def _ho_so(phien, kho, tmp_path, dia_ban, ma_phien, ma, tep):
     """Một hồ sơ đã lên máy chủ: bản ghi ho_so của phiên + file trong kho tệp → {tên file: id ho_so_tep}."""
-    po = HS.lay_phien_ocr(phien, dia_ban.id, ma_phien)
+    po = HS.get_ocr_session(phien, dia_ban.id, ma_phien)
     cac = []
     for ten, noi_dung in tep.items():
         f = tmp_path / 'nguon' / str(dia_ban.id) / ma_phien / ten
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(noi_dung)
-        sha256, co, _ = kho.nhap(f)
+        sha256, co, _ = kho.import_file(f)
         cac.append((ten, sha256, co, 2))
-    assert HS.ap_ho_so(phien, po, None, ma, {'ma_ho_so': ma}, cac) == 'them'
+    assert HS.apply_dossier(phien, po, None, ma, {'ma_ho_so': ma}, cac) == 'them'
     phien.commit()
-    hs = phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id, M.HoSo.ma == ma)).scalar_one()
-    return {t.ten: t.id for t in phien.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs.id)).scalars()}
+    hs = phien.execute(select(M.Dossier).where(M.Dossier.phien_ocr_id == po.id, M.Dossier.ma == ma)).scalar_one()
+    return {t.ten: t.id for t in phien.execute(select(M.DossierFile).where(M.DossierFile.ho_so_id == hs.id)).scalars()}
 
 
 def test_xem_ho_so_cua_dong_theo_quy_tac_cot_mo_ho_so_tren_may(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path, goc_may_chu):
     """Cột Xem hồ sơ: mã ở Hồ sơ GCN/GT (không có thì Đơn ĐKĐĐ), phiên ghi cùng mã trước rồi mới tới phiên đầu tiên theo tên; danh sách
     file PDF + đọc từng file; chỉ file của hồ sơ của chính dòng đó, không sang được địa bàn khác."""
-    _, T = TD.loi()
-    kho = KhoTep(goc_may_chu / 'kho_tep')
-    app_thu.state.kho_tep = kho
+    _, T = TD.error()
+    kho = FileStore(goc_may_chu / 'kho_tep')
+    app_thu.state.file_store = kho
     # địa bàn P: mã AB 000123 có ở HAI phiên (sổ ghi ocr_thon_a — không phải phiên đầu theo tên); đơn 9_9 không ghi phiên, hồ sơ nằm ở
     # hai phiên đơn, mã trên máy chủ viết thường (thư mục hồ sơ không kể hoa / thường)
     _ho_so(phien, kho, tmp_path, dia_ban, 'a_phien_truoc', 'AB 000123', {'AB 000123 - GCN.pdf': b'%PDF-1.4 phien truoc'})
@@ -316,10 +316,10 @@ def test_xem_ho_so_cua_dong_theo_quy_tac_cot_mo_ho_so_tren_may(phien, may_khach,
     _ho_so(phien, kho, tmp_path, dia_ban, 'ddk_thon_b', 'chuacogiay_01234_9_9', {'don b.pdf': b'%PDF-1.4 don thon b'})
     tep_don = _ho_so(phien, kho, tmp_path, dia_ban, 'ddk_thon_a', 'chuacogiay_01234_9_9', {'don a.pdf': b'%PDF-1.4 don thon a'})
     # địa bàn Q: sổ + hồ sơ CD 000001 — địa bàn P cũng có dòng ghi mã CD 000001 (sheet HỒ SƠ OCR) nhưng KHÔNG có hồ sơ đó
-    db_q = M.DiaBan(ma='tinh_t/xa_q', ten_tinh='Tỉnh T', ten_xa='Xã Q', ma_xa='01235')
+    db_q = M.Locality(ma='tinh_t/xa_q', ten_tinh='Tỉnh T', ten_xa='Xã Q', ma_xa='01235')
     phien.add(db_q)
     phien.flush()
-    TD.nhap_so(phien, db_q, {T.TRACKER_SHEET: [_dong_so('1_1', 'Người Xã Q', **{T.HO_SO_GCN: 'CD 000001'})]})
+    TD.import_ledger(phien, db_q, {T.TRACKER_SHEET: [_dong_so('1_1', 'Người Xã Q', **{T.HO_SO_GCN: 'CD 000001'})]})
     tep_q = _ho_so(phien, kho, tmp_path, db_q, 'ocr_xa_q', 'CD 000001', {'CD 000001 - GCN.pdf': b'%PDF-1.4 cua xa q'})
     xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
     xem_q = vao('q@gmail.com', quyen={db_q.id: 'xem'})
@@ -375,15 +375,15 @@ def test_xem_ho_so_cua_dong_theo_quy_tac_cot_mo_ho_so_tren_may(phien, may_khach,
     assert may_khach.get(duong, headers=xem).status_code == 404
 
     # file không còn trong kho tệp → 404 riêng; máy chủ chưa đặt kho tệp → 503
-    kho.duong(kho.nhap(tmp_path / 'nguon' / str(dia_ban.id) / 'ddk_thon_a' / 'don a.pdf')[0]).unlink()
+    kho.path_of(kho.import_file(tmp_path / 'nguon' / str(dia_ban.id) / 'ddk_thon_a' / 'don a.pdf')[0]).unlink()
     r = may_khach.get(f'/api/v1/so-theo-doi/{ds["9_9"]["id"]}/ho-so/tep/{tep_don["don a.pdf"]}', headers=xem)
     assert r.status_code == 404 and r.json()['ma'] == 'chua_co_tep'
-    app_thu.state.kho_tep = None
+    app_thu.state.file_store = None
     assert may_khach.get(f'/api/v1/so-theo-doi/{ds["9_9"]["id"]}/ho-so/tep/{tep_don["don a.pdf"]}', headers=xem).status_code == 503
     # BM-7: chỉ hai lượt đọc được file vào nhật ký `xem_giay_to` (mỗi người + dòng + giờ một dòng); lượt 401 / 403 / 404 / 503 không ghi
     phien.expire_all()
-    nk = phien.execute(select(M.NhatKy.email, M.NhatKy.doi_tuong, M.NhatKy.doi_tuong_id, M.NhatKy.dia_ban_id, M.NhatKy.sau)
-                       .where(M.NhatKy.hanh_dong == 'xem_giay_to').order_by(M.NhatKy.id)).all()
+    nk = phien.execute(select(M.AuditLog.email, M.AuditLog.doi_tuong, M.AuditLog.doi_tuong_id, M.AuditLog.dia_ban_id, M.AuditLog.sau)
+                       .where(M.AuditLog.hanh_dong == 'xem_giay_to').order_by(M.AuditLog.id)).all()
     assert [tuple(x) for x in nk] == [('xem@gmail.com', 'theo_doi_thua', str(ds['7_8']['id']), dia_ban.id, {'giay': 'PDF hồ sơ', 'ma': 'AB 000123'}),
                                       ('q@gmail.com', 'theo_doi_thua', str(dong_q['id']), db_q.id, {'giay': 'PDF hồ sơ', 'ma': 'CD 000001'})]
 
@@ -391,16 +391,16 @@ def test_xem_ho_so_cua_dong_theo_quy_tac_cot_mo_ho_so_tren_may(phien, may_khach,
 def test_xem_ho_so_thua_phu_cua_don_nhieu_thua(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path, goc_may_chu):
     """Đơn nhiều thửa: Bước 5 ghi vào cột Đơn ĐKĐĐ của thửa phụ ô C của dòng rà soát (mã theo chính thửa đó), hồ sơ đơn mang mã thửa
     đầu → Xem hồ sơ tìm qua dòng rà soát có ô C = mã trong sổ, mở hồ sơ đơn chung (21/11/2026). Không dòng rà soát nào → vẫn mờ."""
-    _, T = TD.loi()
-    kho = KhoTep(goc_may_chu / 'kho_tep')
-    app_thu.state.kho_tep = kho
+    _, T = TD.error()
+    kho = FileStore(goc_may_chu / 'kho_tep')
+    app_thu.state.file_store = kho
     tep = _ho_so(phien, kho, tmp_path, dia_ban, 'ddk_thon_a', 'CHUACOGIAY_01234_9_9', {'don.pdf': b'%PDF-1.4 don chung'})
-    po = HS.lay_phien_ocr(phien, dia_ban.id, 'ddk_thon_a')
-    phien.add_all([M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'CHUACOGIAY_01234_9_9#{i}', ma_ho_so='CHUACOGIAY_01234_9_9',
+    po = HS.get_ocr_session(phien, dia_ban.id, 'ddk_thon_a')
+    phien.add_all([M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'CHUACOGIAY_01234_9_9#{i}', ma_ho_so='CHUACOGIAY_01234_9_9',
                                 gia_tri={'C': c}) for i, c in enumerate(('CHUACOGIAY_01234_9_9', 'CHUACOGIAY_01234_47_5'), 1)])
     for ma_to_thua, ma in (('47_5', 'chuacogiay_01234_47_5'), ('12_34', 'CHUACOGIAY_01234_12_34')):
-        bg = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.dia_ban_id == dia_ban.id, M.TheoDoiThua.tab == T.TRACKER_SHEET,
-                                                       M.TheoDoiThua.ma_to_thua == ma_to_thua)).scalar_one()
+        bg = phien.execute(select(M.ParcelTracking).where(M.ParcelTracking.dia_ban_id == dia_ban.id, M.ParcelTracking.tab == T.TRACKER_SHEET,
+                                                       M.ParcelTracking.ma_to_thua == ma_to_thua)).scalar_one()
         bg.gia_tri = {**bg.gia_tri, T.DON_DKDD: ma, T.PHIEN_DKDD: 'ddk_thon_a'}
     phien.commit()
     xem = vao('xem@gmail.com', quyen={dia_ban.id: 'xem'})
@@ -417,7 +417,7 @@ def test_xem_ho_so_thua_phu_cua_don_nhieu_thua(phien, may_khach, app_thu, vao, d
 def test_trang_so_khong_dong_nao_ghi_ma_thi_khong_hoi_ho_so():
     """gan_mo: trang không dòng nào ghi mã hồ sơ thì không đọc bảng ho_so."""
     goi = []
-    dong = TD.gan_mo(type('P', (), {'execute': lambda self, *a, **k: goi.append(a) or []})(), 1, [{'Mã tờ-thửa': '1_1'}])
+    dong = TD.assign_open(type('P', (), {'execute': lambda self, *a, **k: goi.append(a) or []})(), 1, [{'Mã tờ-thửa': '1_1'}])
     assert goi == [] and dong == [{'Mã tờ-thửa': '1_1', '_mo': None}]
 
 
@@ -425,7 +425,7 @@ def test_trang_so_khong_dong_nao_ghi_ma_thi_khong_hoi_ho_so():
 def _buoc_5_danh_dau(tep, sao_luu):
     """Như Bước 5 làm trên file sổ: đánh dấu thửa 12_34 đã thu GCN + mã / phiên / tên file, thêm thửa 55_6 (không có trong sổ) vào
     sheet HỒ SƠ OCR."""
-    _, T = TD.loi()
+    _, T = TD.error()
     return T.danh_dau_da_thu(tep, {'12_34': ('HS1', 'ocr_thon_a'), '55_6': ('HS5', 'ocr_thon_a')}, sao_luu,
                              thua={'12_34': {'V': '12', 'W': '34', 'T': '12', 'U': '34', 'xa_cu': 'Xã Cũ', 'chu': ['Nguyễn Văn Giả'], 'dien_tich': 86.3,
                                              'ma_loai': 'ONT', 'dia_chi': 'Thôn A'},
@@ -435,9 +435,9 @@ def _buoc_5_danh_dau(tep, sao_luu):
 
 
 def test_dung_file_roi_dua_o_buoc_5_doi_ve_csdl(phien, dia_ban, so, tmp_path):
-    tio, T = TD.loi()
+    tio, T = TD.error()
     tep = tmp_path / 'vt' / 'THEO_DOI_GCN.xlsx'
-    truoc = TD.dung_file(phien, dia_ban.id, tep)
+    truoc = TD.build_file(phien, dia_ban.id, tep)
     # file dựng lại đọc bằng tracker_io.load ra đúng sổ gốc, cả hai sheet
     for tab in (T.TRACKER_SHEET, T.OCR_SHEET):
         assert tio.load(tep, sheet=tab)[0] == tio.load(so, sheet=tab)[0], tab
@@ -445,12 +445,12 @@ def test_dung_file_roi_dua_o_buoc_5_doi_ve_csdl(phien, dia_ban, so, tmp_path):
     kq = _buoc_5_danh_dau(tep, tmp_path / 'sl')
     assert kq['danh_dau'] == ['12_34'] and kq['them'] == ['55_6']
     # trong lúc Bước 5 chạy, một người sửa đúng ô "Đã thu CCCD" của thửa 12_34 và ô Ghi chú của thửa khác
-    bg = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.ma_to_thua == '12_34')).scalar_one()
-    for k, v in TD.gia_tri_sau(bg, {T.DA_THU_CCCD: 'Chưa', 'Lý do chưa thu': 'người dùng vừa gõ'}).items():
+    bg = phien.execute(select(M.ParcelTracking).where(M.ParcelTracking.ma_to_thua == '12_34')).scalar_one()
+    for k, v in TD.value_after(bg, {T.DA_THU_CCCD: 'Chưa', 'Lý do chưa thu': 'người dùng vừa gõ'}).items():
         setattr(bg, k, v)
     bg.gia_tri = {**bg.gia_tri, T.DA_THU_CCCD: 'Người khác sửa'}
     phien.commit()
-    tom_tat = TD.ap_tu_file(phien, dia_ban.id, tep, truoc)
+    tom_tat = TD.apply_from_file(phien, dia_ban.id, tep, truoc)
     assert tom_tat == {'sua': 1, 'them': 1, 'giu_cua_nguoi_khac': 1}
     phien.commit()
     phien.refresh(bg)
@@ -458,28 +458,28 @@ def test_dung_file_roi_dua_o_buoc_5_doi_ve_csdl(phien, dia_ban, so, tmp_path):
     assert bg.gia_tri[T.TEN_FILE_GCN] == 'HS1-GCN.pdf' and bg.gia_tri[T.TEN_FILE_CCCD] == 'HS1-GT.pdf'
     assert bg.gia_tri[T.DA_THU_CCCD] == 'Người khác sửa' and bg.gia_tri['Lý do chưa thu'] == 'người dùng vừa gõ'   # giữ của người khác
     assert bg.da_nop_gcn is True and bg.phien_ban == 2 and 'hs1' in bg.khoa_tim
-    moi = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.ma_to_thua == '55_6')).scalar_one()
+    moi = phien.execute(select(M.ParcelTracking).where(M.ParcelTracking.ma_to_thua == '55_6')).scalar_one()
     assert moi.tab == T.OCR_SHEET and moi.thu_tu == 1 and moi.gia_tri['Sheet nguồn'] == T.SHEET_OCR and moi.gia_tri[T.HO_SO_GCN] == 'HS5'
-    assert TD.ap_tu_file(phien, dia_ban.id, tep, truoc) == {'sua': 0, 'them': 0, 'giu_cua_nguoi_khac': 1}   # áp lại: không nhân dòng, không ghi lại
-    assert phien.execute(select(func.count()).select_from(M.TheoDoiThua)).scalar() == 6
+    assert TD.apply_from_file(phien, dia_ban.id, tep, truoc) == {'sua': 0, 'them': 0, 'giu_cua_nguoi_khac': 1}   # áp lại: không nhân dòng, không ghi lại
+    assert phien.execute(select(func.count()).select_from(M.ParcelTracking)).scalar() == 6
 
 
 def test_dia_ban_chua_co_so_thi_khong_dung_file(phien, dia_ban, tmp_path):
-    assert TD.dung_file(phien, dia_ban.id, tmp_path / 'x' / 'so.xlsx') is None and not (tmp_path / 'x').exists()
+    assert TD.build_file(phien, dia_ban.id, tmp_path / 'x' / 'so.xlsx') is None and not (tmp_path / 'x').exists()
 
 
 def test_buoc_5_tren_may_chu_danh_dau_vao_so(phien, may_khach, app_thu, vao, dia_ban, so, tmp_path, goc_may_chu):
     """Vòng đủ với script Bước 5 giả: vùng tạm có file sổ → "Bước 5" đánh dấu lên file → việc xong thì sổ trong CSDL đã cập nhật."""
-    _, review = RS.loi()
-    cfg, T = TD.loi()[0].paths.config, TD.loi()[1]
+    _, review = RS.error()
+    cfg, T = TD.error()[0].paths.config, TD.error()[1]
     r = {c: '' for c, _ in review.DATA_COLUMNS}
     r.update({'_id': 'HS1#1', '_ma_ho_so': 'HS1', '_trang_thai': 'Đã kiểm', '_ghi_chu_kiem': '', '_issues': '', '_yellow': set()})
-    RS.nhap_bang(phien, dia_ban, 'ocr_thon_a', 'ra_soat.xlsx', [r])
-    po = phien.execute(select(M.PhienOcr)).scalar_one()
+    RS.import_table(phien, dia_ban, 'ocr_thon_a', 'ra_soat.xlsx', [r])
+    po = phien.execute(select(M.OcrSession)).scalar_one()
     po.manifest, po.tong_ket = {}, {}
     phien.commit()
-    kho = KhoTep(goc_may_chu / 'kho_tep')
-    app_thu.state.kho_tep = kho
+    kho = FileStore(goc_may_chu / 'kho_tep')
+    app_thu.state.file_store = kho
     h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
     v = may_khach.post(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=h, json={}).json()
 
@@ -491,13 +491,13 @@ def test_buoc_5_tren_may_chu_danh_dau_vao_so(phien, may_khach, app_thu, vao, dia
         td['BAO_CAO'].mkdir(parents=True)
         (td['BAO_CAO'] / 'BaoCao_ThuThap_OCR_x_15-11-2026_11h00.xlsx').write_bytes(b'PK')
         return 0, 'xong'
-    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong'
+    assert lam_viec.run_one_job(app_thu.state.session_factory, kho, chay) == 'xong'
     xong = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=h).json()
     assert xong['ket_qua']['so_theo_doi'] == {'sua': 1, 'them': 1, 'giu_cua_nguoi_khac': 0}
     d = _doc(may_khach, h, dia_ban.id, tim='12_34')['dong'][0]
     assert d[T.DA_THU] == T.DA_THU and d[T.HO_SO_GCN] == 'HS1' and d['phien_ban'] == 2
     assert _doc(may_khach, h, dia_ban.id, tab=T.OCR_SHEET)['tong'] == 2
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'theo_doi', M.NhatKy.hanh_dong == 'cap_nhat')).scalar_one()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'theo_doi', M.AuditLog.hanh_dong == 'cap_nhat')).scalar_one()
     assert nk.sau['sua'] == 1 and nk.sau['them'] == 1 and nk.sau['bao_cao'].startswith('BaoCao_')
     sk = []
     for khoi in may_khach.get('/api/v1/su-kien?tu=0&mot_lan=1', headers=h).text.split('\n\n'):
@@ -510,15 +510,15 @@ def test_buoc_5_tren_may_chu_danh_dau_vao_so(phien, may_khach, app_thu, vao, dia
 def test_lenh_chay_buoc_5_co_so_thi_khong_bo_qua_cap_nhat(monkeypatch, tmp_path):
     """chay_buoc_5 chỉ thêm --khong-cap-nhat-so khi vùng tạm không có file sổ."""
     from trung_tam import so_sach as SS
-    cfg, _, _ = SS.loi()
+    cfg, _, _ = SS.error()
     goi = []
 
     class KQ:
         returncode, stdout, stderr = 0, '', ''
     monkeypatch.setattr(bo_chay.subprocess, 'run', lambda lenh, **kw: goi.append(lenh) or KQ())
-    bo_chay.chay_buoc_5(tmp_path / 'a', MA_DB, 'p', 'ra_soat.xlsx', {})
+    bo_chay.run_step5(tmp_path / 'a', MA_DB, 'p', 'ra_soat.xlsx', {})
     tep = cfg.duong_dan(tmp_path / 'b', MA_DB)['THEO_DOI_PATH']
     tep.parent.mkdir(parents=True)
     tep.write_bytes(b'x')
-    bo_chay.chay_buoc_5(tmp_path / 'b', MA_DB, 'p', 'ra_soat.xlsx', {'tach_chua_dat': True})
+    bo_chay.run_step5(tmp_path / 'b', MA_DB, 'p', 'ra_soat.xlsx', {'tach_chua_dat': True})
     assert '--khong-cap-nhat-so' in goi[0] and '--khong-cap-nhat-so' not in goi[1] and '--tach-chua-dat' in goi[1]

@@ -31,41 +31,41 @@ def _gieo_xep(m, trang_thai):
     c = _gieo_nhap(m)
     db0 = c['db0']
     with sessionmaker_(m) as p:
-        a = p.execute(select(M.ThietBi).where(M.ThietBi.loai == 'tho', M.ThietBi.nguoi_dung_id == c['id_admin'])).scalar()
+        a = p.execute(select(M.Device).where(M.Device.loai == 'tho', M.Device.nguoi_dung_id == c['id_admin'])).scalar()
         a.thong_tin = {'loai': ['ocr', 'day_len'], 'dia_ban': ['bac_ninh/cam_ly'], 'ten_may': 'MAY-A',
                        'thu_muc_doi_ten': [{'goc': 'D:/Quet', 'so_pdf': 3, 'con': [{'ten': 'Thon A', 'so_pdf': 2}, {'ten': 5}]},
                                            {'goc': 7, 'con': []}]}
-        b = M.ThietBi(nguoi_dung_id=c['id_admin2'], ten='Máy thợ MAY-B', loai='tho',
+        b = M.Device(nguoi_dung_id=c['id_admin2'], ten='Máy thợ MAY-B', loai='tho',
                       thong_tin={'loai': ['day_len'], 'dia_ban': ['bac_ninh/cam_ly', 'hue/d'], 'thu_muc_doi_ten': [{'goc': 'E:/X'}]})
-        cc = M.ThietBi(nguoi_dung_id=c['id_admin'], ten='Máy thợ MAY-C', loai='tho', dung_cuoi_luc=func.now() - timedelta(hours=1),
+        cc = M.Device(nguoi_dung_id=c['id_admin'], ten='Máy thợ MAY-C', loai='tho', dung_cuoi_luc=func.now() - timedelta(hours=1),
                        thong_tin={'ten_may': 'MAY-C', 'loai': ['day_len'], 'dia_ban': ['hue/e']})
         p.add_all([b, cc])
         p.flush()
         c.update(tb_a=a.id, tb_b=b.id, tb_c=cc.id)
         for ma, mf, hs in (('ddk_Beta', {}, True), ('trong', {'don_vi': 'x'}, False), ('thieu_mf', None, True), ('mf_so', {'don_vi': 5}, True),
                            ('ocr_dang', {'don_vi': 'Alpha'}, True)):
-            po = M.PhienOcr(dia_ban_id=db0, ma=ma, manifest=mf)
+            po = M.OcrSession(dia_ban_id=db0, ma=ma, manifest=mf)
             p.add(po)
             p.flush()
             if hs:
-                p.add(M.HoSo(phien_ocr_id=po.id, ma='H1', ket_qua={}))
-        p.add(M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', khoa_trung='ocr:ocr_dang#2', tham_so={'lo': 2}))
-        tep = p.execute(select(M.Tep.id)).scalars().first()
-        p.add_all([M.TepDiaBan(dia_ban_id=db0, duong=d, tep_id=tep) for d in ('dau_vao/ban_do/nam/DC5.dgn', 'dau_vao/ban_do/nam/DC6.DGN',
+                p.add(M.Dossier(phien_ocr_id=po.id, ma='H1', ket_qua={}))
+        p.add(M.Job(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', khoa_trung='ocr:ocr_dang#2', tham_so={'lo': 2}))
+        tep = p.execute(select(M.FileRecord.id)).scalars().first()
+        p.add_all([M.LocalityFile(dia_ban_id=db0, duong=d, tep_id=tep) for d in ('dau_vao/ban_do/nam/DC5.dgn', 'dau_vao/ban_do/nam/DC6.DGN',
                                                                              'dau_vao/ban_do/nam/ghi_chu.txt')])
         for ten, nd in (('dt', 'id_nv'), ('dt_admin', 'id_admin')):                         # phiên chỉ điện thoại (BM-5)
-            dt = _phien(p, p.get(M.NguoiDung, c[nd]), 'android', chi_dien_thoai=True)
+            dt = _phien(p, p.get(M.User, c[nd]), 'android', chi_dien_thoai=True)
             c['h'][ten] = {'Authorization': f'Bearer {dt["chuoi"]}'}
         if trang_thai == 'la':                     # máy thợ thong_tin không phải dict (Python bỏ qua), 'loai' là chuỗi (so chuỗi con)
-            p.add_all([M.ThietBi(nguoi_dung_id=c['id_admin'], ten='Máy thợ D', loai='tho', thong_tin=['day_len']),
-                       M.ThietBi(nguoi_dung_id=c['id_admin2'], ten='Máy thợ E', loai='tho',
+            p.add_all([M.Device(nguoi_dung_id=c['id_admin'], ten='Máy thợ D', loai='tho', thong_tin=['day_len']),
+                       M.Device(nguoi_dung_id=c['id_admin2'], ten='Máy thợ E', loai='tho',
                                  thong_tin={'loai': 'ocr,day_len', 'dia_ban': {'bac_ninh/cam_ly': 1}})])
         if trang_thai == 'mo':
-            p.add_all([M.Viec(dia_ban_id=db0, loai='day_len', trang_thai='cho', khoa_trung='day_len', tham_so={}),
-                       M.Viec(dia_ban_id=db0, loai='doc_ban_do', trang_thai='cho', khoa_trung='ban_do:nam', tham_so={'bo': 'nam'}),
-                       M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='dang_lam', khoa_trung=f'doi_ten:{a.id}:D:/Quet/', tham_so={}),
-                       M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='cho', khoa_trung='ocr:ocr_cu', tham_so={}),
-                       M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='cho', tham_so={},
+            p.add_all([M.Job(dia_ban_id=db0, loai='day_len', trang_thai='cho', khoa_trung='day_len', tham_so={}),
+                       M.Job(dia_ban_id=db0, loai='doc_ban_do', trang_thai='cho', khoa_trung='ban_do:nam', tham_so={'bo': 'nam'}),
+                       M.Job(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='dang_lam', khoa_trung=f'doi_ten:{a.id}:D:/Quet/', tham_so={}),
+                       M.Job(dia_ban_id=db0, loai='ocr', trang_thai='cho', khoa_trung='ocr:ocr_cu', tham_so={}),
+                       M.Job(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='cho', tham_so={},
                               khoa_trung=f'doi_ten:{a.id}:@{hashlib.sha256(r"D:\X\Y".casefold().encode()).hexdigest()[:24]}')])
         p.commit()
     return c

@@ -29,7 +29,7 @@ def _gieo_kc(m):
             p.add(x)
             p.flush()
             return x
-        db = {k: them(M.DiaBan(ma=f'kc/{k}', ten_tinh='Tỉnh K', ten_xa=f'Xã {k}', cau_hinh=ch)) for k, ch in (
+        db = {k: them(M.Locality(ma=f'kc/{k}', ten_tinh='Tỉnh K', ten_xa=f'Xã {k}', cau_hinh=ch)) for k, ch in (
             # mục số cộng 0 / thiếu 'cong' / tên rỗng: QT.nguon_to bỏ qua hoặc ghi số trơn — bản Rust trước nhường cả bảng
             ('qd', {'quy_doi_to': {'xa_cu': [{'ten': 'A1', 'to_tu': 1, 'to_den': 10, 'cong': 100}, {'ten': 'A2', 'cong': 0},
                                              {'ten': '', 'to_tu': 1, 'to_den': 5, 'cong': 200}, {'to_tu': 1, 'to_den': 3}],
@@ -42,20 +42,20 @@ def _gieo_kc(m):
             ('ma_xa', {'ma_xa': '٠١٢٣٤'}),
             ('gio', {}), ('to_la', {}), ('to_xy', {}))}
         for k in ('qd', 'qd_la', 'doi_null'):
-            p.add_all([M.Thon(dia_ban_id=db[k].id, ten='Một', thu_tu=0, to_ban_do=['101', '201', '5']),
-                       M.Thon(dia_ban_id=db[k].id, ten='Hai', thu_tu=1)])
-        tep = them(M.Tep(sha256=_sha('kc'), co=4096))
+            p.add_all([M.Hamlet(dia_ban_id=db[k].id, ten='Một', thu_tu=0, to_ban_do=['101', '201', '5']),
+                       M.Hamlet(dia_ban_id=db[k].id, ten='Hai', thu_tu=1)])
+        tep = them(M.FileRecord(sha256=_sha('kc'), co=4096))
         for k, so_to, goc in (
                 ('gio', '5', {'nguon': 'a.dgn', 'xuat_luc': '2026-02-30T10:00:00'}),     # ngày không có: fromisoformat lỗi 500
                 ('to_la', '7', {'nguon': 'mat.dgn'}), ('to_la', 'x/../y', {'nguon': 'mat.dgn'}),     # chuan_duong của TDB.xoa lỗi 500
                 ('to_xy', 'x/y', {'nguon': 'mat.dgn'})):                                   # đường dẫn chuẩn: Python xóa đúng nó
-            bo = p.query(M.BoBanDo).filter_by(dia_ban_id=db[k].id).first() or them(
-                M.BoBanDo(dia_ban_id=db[k].id, ma='b', ten='Bộ', mau='#111111', thu_tu=0, chinh=True))
-            p.add(M.ToBanDo(bo_id=bo.id, so_to=so_to, sha256=_sha(so_to), noi_dung=b'{}', so_thua=1, goc=goc))
-        p.add_all([M.TepDiaBan(dia_ban_id=db['gio'].id, duong='dau_vao/ban_do/b/a.dgn', tep_id=tep.id),
-                   M.TepDiaBan(dia_ban_id=db['to_xy'].id, duong='ban_do/b/x/y.json', tep_id=tep.id),
-                   M.TepDiaBan(dia_ban_id=db['to_xy'].id, duong='ban_do/b/x/raw/y.raw.json', tep_id=tep.id)])
-        p.add_all([M.HoSoQuet(dia_ban_id=db['qd'].id, loai='gcn', don_vi=dv, duong=f'{dv}1/a.pdf', tep_id=tep.id)
+            bo = p.query(M.MapSet).filter_by(dia_ban_id=db[k].id).first() or them(
+                M.MapSet(dia_ban_id=db[k].id, ma='b', ten='Bộ', mau='#111111', thu_tu=0, chinh=True))
+            p.add(M.MapSheet(bo_id=bo.id, so_to=so_to, sha256=_sha(so_to), noi_dung=b'{}', so_thua=1, goc=goc))
+        p.add_all([M.LocalityFile(dia_ban_id=db['gio'].id, duong='dau_vao/ban_do/b/a.dgn', tep_id=tep.id),
+                   M.LocalityFile(dia_ban_id=db['to_xy'].id, duong='ban_do/b/x/y.json', tep_id=tep.id),
+                   M.LocalityFile(dia_ban_id=db['to_xy'].id, duong='ban_do/b/x/raw/y.raw.json', tep_id=tep.id)])
+        p.add_all([M.ScannedDossier(dia_ban_id=db['qd'].id, loai='gcn', don_vi=dv, duong=f'{dv}1/a.pdf', tep_id=tep.id)
                    for dv in ('Ba', unicodedata.normalize('NFD', 'Bốn'))])
         p.commit()
     c.update({f'kc_{k}': d.id for k, d in db.items()})

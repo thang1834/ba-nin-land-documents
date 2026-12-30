@@ -16,24 +16,24 @@ from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from starlette.requests import Request
 
-from trung_tam.ban_tho import doc_bo
-from trung_tam.dau_tep import dau_ten_file
-from trung_tam.goi_ma import PHAN, doc_goi
-from trung_tam.loi import KHONG_CO, LoiApi
-from trung_tam.xac_thuc import ADMIN, DANG_NHAP_MOI_BAN
+from trung_tam.ban_tho import read_bundle
+from trung_tam.dau_tep import file_name_prefix
+from trung_tam.goi_ma import PART, read_package
+from trung_tam.loi import NOT_FOUND, ApiError
+from trung_tam.xac_thuc import ADMIN, SIGN_IN_NEW_VERSION
 
 router = APIRouter()
 _NOT_RELEASED = 'Máy chủ chưa phát hành gói mã cho loại bản này — báo quản trị.'
 
 
 @router.get('/api/v1/goi-ma/{loai}')
-def goi_moi(loai: str, request: Request, _user=DANG_NHAP_MOI_BAN):
-    package = doc_goi(request.app.state.cau_hinh.goi_ma, loai)
+def goi_moi(loai: str, request: Request, _user=SIGN_IN_NEW_VERSION):
+    package = read_package(request.app.state.config.package_dir, loai)
     if not package:
-        raise LoiApi(404, KHONG_CO, _NOT_RELEASED)
+        raise ApiError(404, NOT_FOUND, _NOT_RELEASED)
     metadata = package[0]
     result = {key: metadata.get(key, '') for key in ('loai', 'ma_nguon', 'phien_ban_sha', 'ghi_chu', 'luc')}
-    for part in (*PHAN, *(['rust'] if 'rust' in metadata else [])):
+    for part in (*PART, *(['rust'] if 'rust' in metadata else [])):
         result[part] = {**{key: metadata[part][key] for key in ('tep', 'sha256', 'co', 'chu_ky') if key in metadata[part]},
                      'url': str(request.url_for('tep_goi_ma', loai=loai, ten=metadata[part]['tep']))}
         if part != 'ma':
@@ -42,27 +42,27 @@ def goi_moi(loai: str, request: Request, _user=DANG_NHAP_MOI_BAN):
 
 
 @router.get('/api/v1/goi-ma/{loai}/tep/{ten}', name='tep_goi_ma')
-def tep_goi_ma(loai: str, ten: str, request: Request, _user=DANG_NHAP_MOI_BAN):
-    package = doc_goi(request.app.state.cau_hinh.goi_ma, loai)
+def tep_goi_ma(loai: str, ten: str, request: Request, _user=SIGN_IN_NEW_VERSION):
+    package = read_package(request.app.state.config.package_dir, loai)
     if not package or ten not in package[1]:
-        raise LoiApi(404, KHONG_CO, 'Không có tệp này trong gói mã đang phát.')
+        raise ApiError(404, NOT_FOUND, 'Không có tệp này trong gói mã đang phát.')
     return FileResponse(package[1][ten], media_type='application/zip',
-                        headers={'Content-Disposition': dau_ten_file(ten), 'Cache-Control': 'private, no-store'})
+                        headers={'Content-Disposition': file_name_prefix(ten), 'Cache-Control': 'private, no-store'})
 
 
 @router.get('/api/v1/tho/ban-rust')
 def ban_rust(request: Request, _user=ADMIN):
-    bundle = doc_bo(request.app.state.cau_hinh.goi_ma)
+    bundle = read_bundle(request.app.state.config.package_dir)
     if not bundle:
-        raise LoiApi(404, KHONG_CO, 'Máy chủ chưa phát bộ nhị phân Rust cho máy thợ.')
+        raise ApiError(404, NOT_FOUND, 'Máy chủ chưa phát bộ nhị phân Rust cho máy thợ.')
     metadata = bundle[0]
     return {**metadata, 'tep': [{**entry, 'url': str(request.url_for('tep_ban_rust', ban=metadata['ban'], ten=entry['ten']))} for entry in metadata['tep']]}
 
 
 @router.get('/api/v1/tho/ban-rust/{ban}/tep/{ten}', name='tep_ban_rust')
 def tep_ban_rust(ban: str, ten: str, request: Request, _user=ADMIN):
-    bundle = doc_bo(request.app.state.cau_hinh.goi_ma, ban)
+    bundle = read_bundle(request.app.state.config.package_dir, ban)
     if not bundle or ten not in bundle[1]:
-        raise LoiApi(404, KHONG_CO, 'Không có tệp này trong bộ nhị phân Rust của máy thợ.')
+        raise ApiError(404, NOT_FOUND, 'Không có tệp này trong bộ nhị phân Rust của máy thợ.')
     return FileResponse(bundle[1][ten], media_type='application/octet-stream',
-                        headers={'Content-Disposition': dau_ten_file(ten), 'Cache-Control': 'private, no-store'})
+                        headers={'Content-Disposition': file_name_prefix(ten), 'Cache-Control': 'private, no-store'})

@@ -30,15 +30,15 @@ SO = {'a': 1.0, 'b': 1e20, 'c': 0.1, 'd': 12345678901234567890, 'e': 1.5e300, 'f
 def _gieo(m):
     c = _gieo_nd(m)
     with sessionmaker_(m) as p:
-        nv = p.get(M.NguoiDung, c['id_nv'])
+        nv = p.get(M.User, c['id_nv'])
 
         def nk(**kw):
-            p.add(M.NhatKy(**{'luc': LUC, 'nguoi_dung_id': c['id_admin'], 'dia_ban_id': c['db0'], 'hanh_dong': 'nhap', 'doi_tuong': 'ra_soat_dong',
+            p.add(M.AuditLog(**{'luc': LUC, 'nguoi_dung_id': c['id_admin'], 'dia_ban_id': c['db0'], 'hanh_dong': 'nhap', 'doi_tuong': 'ra_soat_dong',
                               'nguon': 'ocr', **kw}))
             p.flush()
 
         def ls(**kw):
-            p.add(M.LichSu(**{'luc': LUC, 'bang': 'ra_soat_dong', 'viec': 'sua', 'dia_ban_id': c['db0'], 'nguon': 'ocr', **kw}))
+            p.add(M.History(**{'luc': LUC, 'bang': 'ra_soat_dong', 'viec': 'sua', 'dia_ban_id': c['db0'], 'nguon': 'ocr', **kw}))
         nk(luot='KC1', doi_tuong_id='70', truoc=None, sau=SO)
         nk(luot='KC1', doi_tuong='theo_doi_thua', doi_tuong_id='9', hanh_dong='sua', nguon='qq')
         nk(luot='KC1', doi_tuong='don_dkdd', doi_tuong_id=None, hanh_dong='them', nguon='', sau={'ho_ten': 'A'})
@@ -242,7 +242,7 @@ def test_hang_chep_tay_khop_ban_python():
     import config
     src = Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src'
     xuat = (src / 'tuyen_ghi/nhat_ky_xuat.rs').read_text('utf-8')
-    for ten, gt in (('TRAN_EXCEL', X.TRAN_EXCEL), ('LO_DOC', X.LO_DOC), ('DAI_O', X.DAI_O)):
+    for ten, gt in (('TRAN_EXCEL', X.CAP_EXCEL), ('LO_DOC', X.READ_BATCH), ('DAI_O', X.CELL_WIDTH)):
         assert re.search(rf'const {ten}: \w+ = ([\d_]+);', xuat)[1].replace('_', '') == str(gt), ten
     md = (src / 'tuyen/nhap_don_mac_dinh.rs').read_text('utf-8')
     assert re.findall(r'\("(\w+)", "([^"]+)"\)', re.search(r'const MAU:[^=]+=([^;]+);', md)[1]) == [(m, DD.form_label(m)) for m in DD.FORM_TYPES]

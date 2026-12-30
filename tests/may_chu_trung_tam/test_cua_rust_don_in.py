@@ -116,10 +116,10 @@ def _gieo_in(m):
     c = _gieo_nd(m)
     with sessionmaker_(m) as p:
         db0, nv = c['db0'], c['id_nv']
-        nv3 = p.query(M.NguoiDung.id).filter(M.NguoiDung.email == 'nv3@gmail.com').scalar()
+        nv3 = p.query(M.User.id).filter(M.User.email == 'nv3@gmail.com').scalar()
         tep = {}
         for k, b in TEP.items():
-            t = M.Tep(sha256=SHA[k], co=len(b))
+            t = M.FileRecord(sha256=SHA[k], co=len(b))
             p.add(t)
             p.flush()
             tep[k] = t.id
@@ -128,7 +128,7 @@ def _gieo_in(m):
                 f.write_bytes(b)
 
         def don(k, ngay, **kw):
-            d = M.DonDkdd(**{'dia_ban_id': db0, 'ngay_luu': ngay, 'nguoi_dung_id': nv, 'thon': 'Alpha', 'tao_luc': TAO_LUC, 'nguon': 'may_tinh',
+            d = M.RegistrationForm(**{'dia_ban_id': db0, 'ngay_luu': ngay, 'nguoi_dung_id': nv, 'thon': 'Alpha', 'tao_luc': TAO_LUC, 'nguon': 'may_tinh',
                              'ma_khach': 'i-' + k, 'ma': 'IN ' + k, 'khoa_ma': 'in ' + k, **kw})
             p.add(d)
             p.flush()

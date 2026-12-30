@@ -26,23 +26,23 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from trung_tam import mo_hinh as M
-from trung_tam.loi import DU_LIEU_DOI, DU_LIEU_SAI, KHONG_CO, LoiApi
+from trung_tam.loi import DATA_CHANGED, INVALID_DATA, NOT_FOUND, ApiError
 
-HEADER_KHOA_LAP = 'Idempotency-Key'
-KHOA_LAP_TOI_DA = 100
-GIU_KHOA_LAP = timedelta(hours=48)
-KHOA_SU_KIEN = 731_420_001          # số khóa tư vấn riêng cho việc phát sự kiện (pg_advisory_xact_lock)
+HEADER_REPLAY_LOCK = 'Idempotency-Key'
+REPLAY_LOCK_MAXIMUM = 100
+KEEP_REPLAY_LOCK = timedelta(hours=48)
+KEY_EVENT = 731_420_001          # số khóa tư vấn riêng cho việc phát sự kiện (pg_advisory_xact_lock)
 
 
 # ------------------------------------------------------------------------------------------------------------ 1. khóa lạc quan
 def _raise_conflict(session, model, id_, to_json):
     current = session.execute(select(model).where(model.id == id_).execution_options(populate_existing=True)).scalar()
     if current is None:
-        raise LoiApi(404, KHONG_CO, 'Không có bản ghi này (có thể đã bị xóa).')
-    raise LoiApi(409, DU_LIEU_DOI, 'Dữ liệu vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.', hien_tai=to_json(current))
+        raise ApiError(404, NOT_FOUND, 'Không có bản ghi này (có thể đã bị xóa).')
+    raise ApiError(409, DATA_CHANGED, 'Dữ liệu vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.', hien_tai=to_json(current))
 
 
-def cap_nhat(session, model, id_, read_version, changes, to_json):
+def update_record(session, model, id_, read_version, changes, to_json):
     """→ bản ghi sau khi sửa. to_json(bản ghi) → dict gửi app (dùng cho `hien_tai` của 409)."""
     result = session.execute(update(model).where(model.id == id_, model.phien_ban == read_version)
                        .values(**changes, phien_ban=model.phien_ban + 1, sua_luc=func.now())
@@ -52,7 +52,7 @@ def cap_nhat(session, model, id_, read_version, changes, to_json):
     return session.execute(select(model).where(model.id == id_).execution_options(populate_existing=True)).scalar_one()
 
 
-def xoa(session, model, id_, read_version, to_json):
+def delete_record(session, model, id_, read_version, to_json):
     """Xóa bản ghi đúng phiên bản app đã đọc → bản ghi vừa xóa (để ghi nhật ký `truoc`). Lệch → 409, không có → 404."""
     existing = session.execute(select(model).where(model.id == id_, model.phien_ban == read_version).with_for_update()).scalar()
     if existing is None:
@@ -64,73 +64,73 @@ def xoa(session, model, id_, read_version, to_json):
 
 # ------------------------------------------------------------------------------------------------------------ 2. chống gửi trùng
 @dataclass
-class YeuCauLap:
-    khoa: str | None
-    bam: str = ''
+class ReplayRequest:
+    key: str | None
+    hash: str = ''
     id: int | None = field(default=None)
 
 
-async def doc_khoa_lap(request: Request):
+async def read_replay_lock(request: Request):
     """Dependency (đọc thân yêu cầu nên là async; Starlette nhớ thân, FastAPI đọc lại được): khóa + băm phương thức, đường, thân."""
-    key = request.headers.get(HEADER_KHOA_LAP)
+    key = request.headers.get(HEADER_REPLAY_LOCK)
     if key is None:
-        return YeuCauLap(None)
+        return ReplayRequest(None)
     key = key.strip()
-    if not key or len(key) > KHOA_LAP_TOI_DA:
-        raise LoiApi(422, DU_LIEU_SAI, f'{HEADER_KHOA_LAP} phải có 1–{KHOA_LAP_TOI_DA} ký tự.')
+    if not key or len(key) > REPLAY_LOCK_MAXIMUM:
+        raise ApiError(422, INVALID_DATA, f'{HEADER_REPLAY_LOCK} phải có 1–{REPLAY_LOCK_MAXIMUM} ký tự.')
     body = await request.body()
     # Băm tăng dần (#1029): nối đầu băm + thân sao chép cả thân (tới 300 MB ở tuyến máy thợ) chỉ để băm.
     hasher = hashlib.sha256()
     hasher.update(f'{request.method} {request.url.path}\n'.encode())
     hasher.update(body)
     digest = hasher.hexdigest()
-    return YeuCauLap(key, digest)
+    return ReplayRequest(key, digest)
 
 
-KHOA_LAP = Depends(doc_khoa_lap)
+REPLAY_LOCK = Depends(read_replay_lock)
 
 
-def lap_lai(session, actor, replay):
+def replay(session, actor, replay):
     """Gọi đầu tuyến ghi (sau khi kiểm quyền). → JSONResponse của lần đầu nếu đây là lần gửi lại; None thì làm việc như thường."""
-    if not replay.khoa:
+    if not replay.key:
         return None
-    session.execute(delete(M.KhoaLap).where(M.KhoaLap.nguoi_dung_id == actor.nguoi.id, M.KhoaLap.tao_luc < func.now() - GIU_KHOA_LAP))
-    replay.id = session.execute(pg_insert(M.KhoaLap)
-                           .values(nguoi_dung_id=actor.nguoi.id, khoa=replay.khoa, bam_than=replay.bam, ma_http=0)
+    session.execute(delete(M.ReplayLock).where(M.ReplayLock.nguoi_dung_id == actor.user.id, M.ReplayLock.tao_luc < func.now() - KEEP_REPLAY_LOCK))
+    replay.id = session.execute(pg_insert(M.ReplayLock)
+                           .values(nguoi_dung_id=actor.user.id, khoa=replay.key, bam_than=replay.hash, ma_http=0)
                            .on_conflict_do_nothing(index_elements=['nguoi_dung_id', 'khoa'])
-                           .returning(M.KhoaLap.id)).scalar()
+                           .returning(M.ReplayLock.id)).scalar()
     if replay.id is not None:
         return None
-    existing = session.execute(select(M.KhoaLap).where(M.KhoaLap.nguoi_dung_id == actor.nguoi.id, M.KhoaLap.khoa == replay.khoa)).scalar_one()
-    if existing.bam_than != replay.bam:
-        raise LoiApi(422, 'khoa_lap_khac', 'Khóa gửi lại này đã dùng cho một thao tác khác — app phải sinh khóa mới cho mỗi thao tác.')
-    return JSONResponse(existing.than_phan_hoi, status_code=existing.ma_http, headers={'Idempotent-Replayed': 'true'})
+    existing = session.execute(select(M.ReplayLock).where(M.ReplayLock.nguoi_dung_id == actor.user.id, M.ReplayLock.khoa == replay.key)).scalar_one()
+    if existing.bam_than != replay.hash:
+        raise ApiError(422, 'khoa_lap_khac', 'Khóa gửi lại này đã dùng cho một thao tác khác — app phải sinh khóa mới cho mỗi thao tác.')
+    return JSONResponse(existing.than_phan_hoi, status_code=existing.http_code, headers={'Idempotent-Replayed': 'true'})
 
 
-def tra_loi(session, replay, status_code, body):
+def reply(session, replay, status_code, body):
     """Cuối tuyến ghi: lưu phản hồi vào chỗ đã giữ (cùng giao dịch) → JSONResponse."""
-    if replay.khoa and replay.id is not None:
-        session.execute(update(M.KhoaLap).where(M.KhoaLap.id == replay.id).values(ma_http=status_code, than_phan_hoi=body))
+    if replay.key and replay.id is not None:
+        session.execute(update(M.ReplayLock).where(M.ReplayLock.id == replay.id).values(ma_http=status_code, than_phan_hoi=body))
     return JSONResponse(body, status_code=status_code)
 
 
 # ------------------------------------------------------------------------------------------------------------ 3. sự kiện
-def phat(session, kind, target, target_id=None, dia_ban_id=None, data=None):
+def emit(session, kind, target, target_id=None, locality_id=None, data=None):
     """Thêm một sự kiện trong giao dịch hiện tại (khóa tư vấn giữ tới commit — xem đầu file)."""
-    session.execute(text('SELECT pg_advisory_xact_lock(:k)'), {'k': KHOA_SU_KIEN})
-    session.add(M.SuKien(loai=kind, doi_tuong=target, doi_tuong_id=None if target_id is None else str(target_id),
-                       dia_ban_id=dia_ban_id, du_lieu=data))
+    session.execute(text('SELECT pg_advisory_xact_lock(:k)'), {'k': KEY_EVENT})
+    session.add(M.Event(loai=kind, doi_tuong=target, doi_tuong_id=None if target_id is None else str(target_id),
+                       dia_ban_id=locality_id, du_lieu=data))
 
 
-def doc_su_kien(session, actor, after_id, limit=200):
+def read_events(session, actor, after_id, limit=200):
     """Sự kiện id > after_id mà người này được thấy (admin: mọi sự kiện; nhân viên: sự kiện chung + địa bàn có quyền — đọc quyền mỗi lần,
     bỏ quyền là thôi nhận ngay), tăng dần theo id."""
-    query = select(M.SuKien).where(M.SuKien.id > after_id).order_by(M.SuKien.id).limit(limit)
-    if not actor.la_admin:
-        permitted = select(M.QuyenDiaBan.dia_ban_id).where(M.QuyenDiaBan.nguoi_dung_id == actor.nguoi.id)
-        query = query.where((M.SuKien.dia_ban_id.is_(None)) | (M.SuKien.dia_ban_id.in_(permitted)))
+    query = select(M.Event).where(M.Event.id > after_id).order_by(M.Event.id).limit(limit)
+    if not actor.is_admin:
+        permitted = select(M.LocalityPermission.dia_ban_id).where(M.LocalityPermission.nguoi_dung_id == actor.user.id)
+        query = query.where((M.Event.dia_ban_id.is_(None)) | (M.Event.dia_ban_id.in_(permitted)))
     return session.execute(query).scalars().all()
 
 
-def id_su_kien_moi_nhat(session):
-    return session.execute(select(func.coalesce(func.max(M.SuKien.id), 0))).scalar_one()
+def latest_event_id(session):
+    return session.execute(select(func.coalesce(func.max(M.Event.id), 0))).scalar_one()

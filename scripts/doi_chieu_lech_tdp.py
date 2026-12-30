@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # repo root
 from openpyxl.utils.exceptions import InvalidFileException  # noqa: E402
 
-from trung_tam.doi_chieu_lech_tdp import doi_chieu  # noqa: E402
+from trung_tam.doi_chieu_lech_tdp import reconcile  # noqa: E402
 
 MAX_PRINTED_ROWS = 200          # mismatch rows printed at most; full list via --csv / --bao-cao
 CSV_COLUMNS = ('ma', 'cot', 'sheet_nguon', 'ma_loai_dat', 'gia_tri_chi_tiet', 'gia_tri_nguon',
@@ -51,7 +51,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     try:
-        report = doi_chieu(args.file_path)
+        report = reconcile(args.file_path)
     except (OSError, zipfile.BadZipFile, InvalidFileException) as error:
         print(f'Không đọc được file {args.file_path}: {error}', file=sys.stderr)
         return 2

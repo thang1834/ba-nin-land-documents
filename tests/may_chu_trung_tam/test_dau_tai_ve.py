@@ -2,7 +2,7 @@
 from urllib.parse import unquote
 
 from trung_tam import goi_zip as GZ
-from trung_tam.dau_tep import dau_ten_file
+from trung_tam.dau_tep import file_name_prefix
 from trung_tam.routers.tho import _download_header
 
 
@@ -28,18 +28,18 @@ def test_dau_ten_file_zip_va_xem_tep_don_co_ban_ascii():
     # Gói ZIP (goi_zip.tra_loi: gói hồ sơ báo cáo + ZIP phần Chia phiên) và xem tệp đơn inline
     # (don_dkdd.tep_don) trước chỉ có filename* — nay cùng mẫu filename ASCII + filename* UTF-8 (#1041).
     # Cùng kỳ vọng với test Rust dau_ten_file_rfc5987_nhu_python (tep/tho.rs).
-    assert dau_ten_file('Gói hồ sơ Mỏ Thổ.zip') == (
+    assert file_name_prefix('Gói hồ sơ Mỏ Thổ.zip') == (
         'attachment; filename="Goi ho so Mo Tho.zip"; '
         "filename*=UTF-8''G%C3%B3i%20h%E1%BB%93%20s%C6%A1%20M%E1%BB%8F%20Th%E1%BB%95.zip")
-    assert dau_ten_file('Đơn ĐKĐĐ - GCN.pdf', 'inline') == (
+    assert file_name_prefix('Đơn ĐKĐĐ - GCN.pdf', 'inline') == (
         'inline; filename="Don DKDD - GCN.pdf"; '
         "filename*=UTF-8''%C4%90%C6%A1n%20%C4%90K%C4%90%C4%90%20-%20GCN.pdf")
     # Header thật của trả lời gói ZIP: cả gói (200), một khoảng (206) và khoảng ngoài gói (416) đều đủ hai bản tên.
-    goi = GZ.GoiZip([('a.txt', b'x')])
+    goi = GZ.ZipPackage([('a.txt', b'x')])
     for khoang, ma in [((0, goi.co - 1), 200), ((0, 0), 206), (None, 416)]:
-        tl = GZ.tra_loi(goi, khoang, 'Gói hồ sơ Mỏ Thổ.zip')
+        tl = GZ.reply(goi, khoang, 'Gói hồ sơ Mỏ Thổ.zip')
         assert tl.status_code == ma
-        assert tl.headers['content-disposition'] == dau_ten_file('Gói hồ sơ Mỏ Thổ.zip')
+        assert tl.headers['content-disposition'] == file_name_prefix('Gói hồ sơ Mỏ Thổ.zip')
 
 
 def test_dau_ten_file_bao_cao_thong_bao_pdf_ho_so_co_ban_ascii():
@@ -48,16 +48,16 @@ def test_dau_ten_file_bao_cao_thong_bao_pdf_ho_so_co_ban_ascii():
     # (so_theo_doi.tep_ho_so) inline trước dùng filename= của FileResponse — tên có dấu chỉ có
     # filename*, thiếu bản ASCII dự phòng; nay cùng mẫu dau_ten_file (#1041). Cùng kỳ vọng với
     # test Rust dau_ten_file_rfc5987_nhu_python (tep/tho.rs, qua file_response).
-    assert dau_ten_file('Báo cáo Mỏ Thổ.xlsx') == (
+    assert file_name_prefix('Báo cáo Mỏ Thổ.xlsx') == (
         'attachment; filename="Bao cao Mo Tho.xlsx"; '
         "filename*=UTF-8''B%C3%A1o%20c%C3%A1o%20M%E1%BB%8F%20Th%E1%BB%95.xlsx")
-    assert dau_ten_file('Thông báo kết quả ĐKĐĐ.docx') == (
+    assert file_name_prefix('Thông báo kết quả ĐKĐĐ.docx') == (
         'attachment; filename="Thong bao ket qua DKDD.docx"; '
         "filename*=UTF-8''Th%C3%B4ng%20b%C3%A1o%20k%E1%BA%BFt%20qu%E1%BA%A3%20%C4%90K%C4%90%C4%90.docx")
-    assert dau_ten_file('Hồ sơ GCN - Nguyễn Văn Đức.pdf', 'inline') == (
+    assert file_name_prefix('Hồ sơ GCN - Nguyễn Văn Đức.pdf', 'inline') == (
         'inline; filename="Ho so GCN - Nguyen Van Duc.pdf"; '
         "filename*=UTF-8''H%E1%BB%93%20s%C6%A1%20GCN%20-%20Nguy%E1%BB%85n%20V%C4%83n%20%C4%90%E1%BB%A9c.pdf")
     # Tên ASCII (bộ cài / gói mã thường không dấu) cũng đủ hai bản, filename* giữ nguyên tên.
-    assert dau_ten_file('BaNin_0.2.0_x64-setup.exe') == (
+    assert file_name_prefix('BaNin_0.2.0_x64-setup.exe') == (
         'attachment; filename="BaNin_0.2.0_x64-setup.exe"; '
         "filename*=UTF-8''BaNin_0.2.0_x64-setup.exe")

@@ -43,7 +43,7 @@ def _dt():
     return doi_ten_gcn
 
 
-def sua_sach(edits, existing_names):
+def clean_fix(edits, existing_names):
     """Như ui/api/routers/doi_ten_gcn.sua_sach: chỉ khóa dòng của file đang có, chỉ hai trường ma / doi."""
     cleaned = {}
     for key, edit in (edits or {}).items():
@@ -55,7 +55,7 @@ def sua_sach(edits, existing_names):
     return cleaned
 
 
-def trang_thai(core, directory, gcn):
+def status(core, directory, gcn):
     """Phần kết quả cả hai lệnh cùng trả (xem docstring đầu file) — trang trên app dựng bảng, khối đổi tên và hai nhật ký từ đây."""
     memory = core.doc_kho_nho(directory)
     try:
@@ -101,12 +101,12 @@ def main(argv=None):
         suggested, maximum = core.goi_y_song_song(machine, None, speed)
         result = {'nhat_ky': stats.get('nhat_ky'), 'llm_hong': llm_failed, 'so_luong': {'goi_y': suggested, 'toi_da': maximum},
               'cau_may': core.cau_may(machine, speed, suggested, maximum, chu='Máy thợ'), 'canh_bao_doc': core.canh_bao_doc(stats, llm_failed, 'Đọc mã'),
-              **trang_thai(core, directory, args.gcn)}
+              **status(core, directory, args.gcn)}
         print(f'✅ Đọc xong {len(result["ke_hoach"])} dòng kế hoạch', flush=True)
     else:
         edits = json.loads(Path(args.edits).read_text(encoding='utf-8')) if args.edits else {}
         files = {item.name for item in core.ds_pdf(directory)}
-        plan = core.ke_hoach(directory, core.doc_kho_nho(directory), sua_sach(edits, files), args.gcn)
+        plan = core.ke_hoach(directory, core.doc_kho_nho(directory), clean_fix(edits, files), args.gcn)
         if not any(row['doi'] for row in plan):
             print('✗ Chưa có file nào để đổi tên — tick dòng cần đổi hoặc sửa mã.', flush=True)
             return 2
@@ -120,7 +120,7 @@ def main(argv=None):
             return 1
         summary = core.cau_ket_qua_doi(plan, results, log_name, warning)
         try:
-            state = trang_thai(core, directory, args.gcn)
+            state = status(core, directory, args.gcn)
         except (OSError, ValueError):               # file ĐÃ đổi: không đọc lại được thư mục thì vẫn phải báo kết quả đổi (trang nhắc Đọc mã lại)
             state = {}
         result = {'ket_qua': [list(row) for row in results], 'nhat_ky': log_name, 'canh_bao': warning, 'thanh_cong': summary['thanh_cong'], 'loi': summary['loi'], **state}

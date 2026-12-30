@@ -19,11 +19,11 @@ PDF_GIA = b'%PDF-1.4 gia'
 
 @pytest.fixture
 def dia_ban(phien):
-    db = M.DiaBan(ma='tinh_t/xa_q', ten_tinh='Tỉnh Thử', ten_xa='Quế Thử', ma_xa='99999',
+    db = M.Locality(ma='tinh_t/xa_q', ten_tinh='Tỉnh Thử', ten_xa='Quế Thử', ma_xa='99999',
                   cau_hinh={'dia_chi_2_cap': {'xa_moi': 'Xã Quế Thử', 'tinh_moi': 'Tỉnh Thử'}})
     phien.add(db)
     phien.flush()
-    phien.add_all([M.Thon(dia_ban_id=db.id, ten='Một', thu_tu=1), M.Thon(dia_ban_id=db.id, ten='Hai', thu_tu=2)])
+    phien.add_all([M.Hamlet(dia_ban_id=db.id, ten='Một', thu_tu=1), M.Hamlet(dia_ban_id=db.id, ten='Hai', thu_tu=2)])
     phien.commit()
     return db
 
@@ -237,7 +237,7 @@ def test_csp_web_cho_dung_script_ban_xem_truoc():
         for phong in (None, 'Times New Roman'):
             for s in re.findall(r'<script>(.*?)</script>', DD.form_html(doc, 't', auto_print=tu_in, font=phong), re.S):
                 bam.add("'sha256-" + base64.b64encode(hashlib.sha256(s.encode()).digest()).decode() + "'")
-    assert bam == set(bao_mat.SCRIPT_XEM_TRUOC)
+    assert bam == set(bao_mat.SCRIPT_VIEW_BEFORE)
     assert all(b in bao_mat.CSP_WEB for b in bam) and "'unsafe-inline'" not in bao_mat.CSP_WEB.split('script-src', 1)[1].split(';')[0]
 
 
@@ -264,9 +264,9 @@ def _chu_ky():
 
 @pytest.fixture
 def kho(app_thu, goc_may_chu):
-    from trung_tam.kho_tep import KhoTep
-    k = KhoTep(goc_may_chu / 'kho_tep')
-    app_thu.state.kho_tep = k
+    from trung_tam.kho_tep import FileStore
+    k = FileStore(goc_may_chu / 'kho_tep')
+    app_thu.state.file_store = k
     return k
 
 
@@ -513,7 +513,7 @@ def test_mo_da_luu_tu_choi_don_da_huy_don_dien_thoai_va_quyen_mo_duoc_don_da_chu
     assert may_khach.post(url, headers=xem, json={'id': str(don['id'])}).status_code == 403
     assert may_khach.post(url, headers=nv, json={'id': str(don['id'] + 999)}).status_code == 404
     assert may_khach.post(url, headers=nv, json={'id': 'abc'}).status_code == 422
-    khac_db = M.DiaBan(ma='tinh_t/xa_k', ten_tinh='Tỉnh Thử', ten_xa='Khác')
+    khac_db = M.Locality(ma='tinh_t/xa_k', ten_tinh='Tỉnh Thử', ten_xa='Khác')
     phien.add(khac_db)
     phien.commit()
     o_khac = vao('okhac@gmail.com', quyen={khac_db.id: 'sua'}, thiet_bi={'ten': 'Trình duyệt', 'loai': 'khac'})
@@ -806,7 +806,7 @@ def test_bo_sung_cccd_don_da_chuyen_ve_da_luu_va_tu_choi_don_da_huy(may_khach, n
     assert r.status_code == 200, r.text
     assert r.json()['co_gt'] and r.json()['trang_thai'] == 'da_luu' and r.json()['go_ocr']['bo_khoi_viec'] is True
     phien.expire_all()
-    assert phien.get(M.Viec, c.json()['viec'][0]['id']).trang_thai == 'huy'          # việc chỉ có đơn này → hủy
+    assert phien.get(M.Job, c.json()['viec'][0]['id']).trang_thai == 'huy'          # việc chỉ có đơn này → hủy
     assert may_khach.delete(f'/api/v1/don/{khac["id"]}?phien_ban={khac["phien_ban"]}', headers=nv).status_code == 200
     r = may_khach.post(f'/api/v1/don/{khac["id"]}/bo-sung-cccd', headers=nv, json={'phien_ban': khac['phien_ban'] + 1, **sha})
     assert r.status_code == 409 and r.json()['ma'] == 'da_huy'
@@ -818,17 +818,17 @@ def _phien_ddk(phien, db, ma, tep_id=None, thon='Một'):
     """Kết quả OCR giả của một hồ sơ trong phiên ddk_<thôn> trên máy chủ: bản ghi hồ sơ (+ tệp GCN) và một dòng rà soát Đã kiểm."""
     cfg = ND.TN.loi()[0]
     from sqlalchemy import select
-    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == db.id, M.PhienOcr.ma == cfg.phien_ddk_cua(thon))).scalar()
+    po = phien.execute(select(M.OcrSession).where(M.OcrSession.dia_ban_id == db.id, M.OcrSession.ma == cfg.phien_ddk_cua(thon))).scalar()
     if po is None:
-        po = M.PhienOcr(dia_ban_id=db.id, ma=cfg.phien_ddk_cua(thon))
+        po = M.OcrSession(dia_ban_id=db.id, ma=cfg.phien_ddk_cua(thon))
         phien.add(po)
         phien.flush()
-    hs = M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua={'documents': [{'file': f'{ma} - GCN.pdf', 'loai': 'GCN', 'sha256': 'cu'}]})
+    hs = M.Dossier(phien_ocr_id=po.id, ma=ma, ket_qua={'documents': [{'file': f'{ma} - GCN.pdf', 'loai': 'GCN', 'sha256': 'cu'}]})
     phien.add(hs)
     phien.flush()
     if tep_id:
-        phien.add(M.HoSoTep(ho_so_id=hs.id, ten=f'{ma} - GCN.pdf', tep_id=tep_id, so_trang=1))
-    phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{ma}#1', ma_ho_so=ma, trang_thai='Đã kiểm'))
+        phien.add(M.DossierFile(ho_so_id=hs.id, ten=f'{ma} - GCN.pdf', tep_id=tep_id, so_trang=1))
+    phien.add(M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{ma}#1', ma_ho_so=ma, trang_thai='Đã kiểm'))
     phien.commit()
     return po.id, hs.id
 
@@ -836,8 +836,8 @@ def _phien_ddk(phien, db, ma, tep_id=None, thon='Một'):
 def _da_ocr_xong(phien, viec_id):
     """Máy thợ nhận việc OCR của lần chuyển (tệp kèm việc → hồ sơ quét đơn ĐKĐĐ của thôn) rồi chạy xong."""
     from trung_tam import may_tho as MT
-    v = phien.get(M.Viec, viec_id)
-    MT.chuan_hoa_viec_ocr(phien, v)
+    v = phien.get(M.Job, viec_id)
+    MT.normalize_ocr_job(phien, v)
     v.trang_thai = 'xong'
     phien.commit()
 
@@ -882,7 +882,7 @@ def test_sua_don_da_chuyen_viec_con_cho_bo_khoi_viec_ve_da_luu(may_khach, nv, di
     assert r.status_code == 200, r.text
     assert r.json()['trang_thai'] == 'da_luu' and r.json()['go_ocr']['bo_khoi_viec'] is True and r.json()['ma'].endswith('69')
     phien.expire_all()
-    assert phien.get(M.Viec, c['viec'][0]['id']).trang_thai == 'huy'
+    assert phien.get(M.Job, c['viec'][0]['id']).trang_thai == 'huy'
     ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv).json()
     assert ds['tong']['chua_chuyen'] == 1                                            # bấm Chuyển vào OCR lại được
 
@@ -896,10 +896,10 @@ def test_huy_va_ky_bu_don_da_chuyen_da_ocr(may_khach, nv, dia_ban, chua_the, phi
     don = chua_the
     c = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don/chuyen', headers=nv, json={'ids': [don['id']]}).json()
     _da_ocr_xong(phien, c['viec'][0]['id'])
-    tep_cu = phien.execute(select(M.DonDkdd.tep_don_id).where(M.DonDkdd.id == don['id'])).scalar_one()
+    tep_cu = phien.execute(select(M.RegistrationForm.tep_don_id).where(M.RegistrationForm.id == don['id'])).scalar_one()
     po_id, hs_id = _phien_ddk(phien, dia_ban, don['ma'], tep_cu)
-    quet = lambda: sorted(phien.execute(select(M.HoSoQuet.duong, M.Tep.sha256).join(M.Tep, M.Tep.id == M.HoSoQuet.tep_id)  # noqa: E731
-                                        .where(M.HoSoQuet.dia_ban_id == dia_ban.id, M.HoSoQuet.loai == 'ddk')).all())
+    quet = lambda: sorted(phien.execute(select(M.ScannedDossier.duong, M.FileRecord.sha256).join(M.FileRecord, M.FileRecord.id == M.ScannedDossier.tep_id)  # noqa: E731
+                                        .where(M.ScannedDossier.dia_ban_id == dia_ban.id, M.ScannedDossier.loai == 'ddk')).all())
     assert [d for d, _ in quet()] == [f'{don["ma"]}/{don["ma"]} - GCN.pdf']
     # ký bù
     ky, moi = b'\x89PNG chu ky', b'%PDF don da ky'
@@ -911,12 +911,12 @@ def test_huy_va_ky_bu_don_da_chuyen_da_ocr(may_khach, nv, dia_ban, chua_the, phi
     assert r.status_code == 200 and r.json()['trang_thai'] == 'da_chuyen', r.text
     phien.expire_all()
     assert quet() == [(f'{don["ma"]}/{don["ma"]} - GCN.pdf', sha['don'])]
-    ht = phien.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs_id)).scalar_one()
-    assert phien.get(M.Tep, ht.tep_id).sha256 == sha['don'] and phien.get(M.HoSo, hs_id).ket_qua['documents'][0]['sha256'] == sha['don']
-    dong = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po_id)).scalar_one()
+    ht = phien.execute(select(M.DossierFile).where(M.DossierFile.ho_so_id == hs_id)).scalar_one()
+    assert phien.get(M.FileRecord, ht.tep_id).sha256 == sha['don'] and phien.get(M.Dossier, hs_id).ket_qua['documents'][0]['sha256'] == sha['don']
+    dong = phien.execute(select(M.ReviewRow).where(M.ReviewRow.phien_ocr_id == po_id)).scalar_one()
     assert dong.trang_thai == 'Đã kiểm'
     # máy thợ đang OCR thôn → không hủy được, chưa đổi gì
-    v = M.Viec(dia_ban_id=dia_ban.id, loai='ocr', khoa_trung='ocr:ddk_mot', trang_thai='dang_lam', tham_so={})
+    v = M.Job(dia_ban_id=dia_ban.id, loai='ocr', khoa_trung='ocr:ddk_mot', trang_thai='dang_lam', tham_so={})
     phien.add(v)
     phien.commit()
     r = may_khach.delete(f'/api/v1/don/{don["id"]}?phien_ban={r.json()["phien_ban"]}', headers=nv)
@@ -929,11 +929,11 @@ def test_huy_va_ky_bu_don_da_chuyen_da_ocr(may_khach, nv, dia_ban, chua_the, phi
     assert r.status_code == 200 and r.json()['trang_thai'] == 'huy', r.text
     assert r.json()['go_ocr']['phien'] == [{'phien': 'ddk_mot', 'so_dong': 1}] and r.json()['go_ocr']['ho_so_quet']['bo'] == 1
     phien.expire_all()
-    assert quet() == [] and phien.get(M.HoSo, hs_id) is None
-    dong = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po_id)).scalar_one()
+    assert quet() == [] and phien.get(M.Dossier, hs_id) is None
+    dong = phien.execute(select(M.ReviewRow).where(M.ReviewRow.phien_ocr_id == po_id)).scalar_one()
     assert dong.trang_thai == 'Loại bỏ' and 'đã hủy ở trang Nhập đơn' in dong.ghi_chu
     # gỡ khỏi OCR mang nguồn 'thu_hoi', phần của đơn trong cùng lượt vẫn là sửa tay
-    ls = {x.bang: x for x in phien.execute(select(M.LichSu).order_by(M.LichSu.id)).scalars()}
+    ls = {x.bang: x for x in phien.execute(select(M.History).order_by(M.History.id)).scalars()}
     assert ls['ra_soat_dong'].nguon == 'thu_hoi' and ls['ra_soat_dong'].sau['trang_thai'] == 'Loại bỏ'
     assert ls['don_dkdd'].nguon == 'tay' and ls['don_dkdd'].sau == {'trang_thai': 'huy'} and ls['don_dkdd'].luot == ls['ra_soat_dong'].luot
 
@@ -984,21 +984,21 @@ def test_luu_vao_ho_so_ghi_thang_phien_ddk_da_kiem(may_khach, nv, xem, dia_ban, 
     assert j['trang_thai'] == 'da_chuyen' and j['phien'] == {'phien': 'ddk_mot', 'so_dong': 1} and j['chuyen']['nguon'] == 'nhap_don'
     assert 'viec_id' not in j['chuyen'] and [t['ten'] for t in j['chuyen']['tep']] == [f'{don["ma"]} - GCN.pdf', f'{don["ma"]} - GT.pdf']
     phien.expire_all()
-    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban.id, M.PhienOcr.ma == 'ddk_mot')).scalar_one()
+    po = phien.execute(select(M.OcrSession).where(M.OcrSession.dia_ban_id == dia_ban.id, M.OcrSession.ma == 'ddk_mot')).scalar_one()
     assert len(po.manifest['files']) == 2 and po.manifest['don_vi'] == 'Một' and po.tong_ket['loai'] == 'DDK'
-    hs = phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalar_one()
+    hs = phien.execute(select(M.Dossier).where(M.Dossier.phien_ocr_id == po.id)).scalar_one()
     assert hs.ma == don['ma'] and hs.ket_qua['nguon'] == DP.NGUON and hs.ket_qua['rows'][0]['_id'] == f'{don["ma"]}#1'
-    assert sorted(t.ten for t in phien.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs.id)).scalars()) == [
+    assert sorted(t.ten for t in phien.execute(select(M.DossierFile).where(M.DossierFile.ho_so_id == hs.id)).scalars()) == [
         f'{don["ma"]} - GCN.pdf', f'{don["ma"]} - GT.pdf']
-    dong = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalar_one()
+    dong = phien.execute(select(M.ReviewRow).where(M.ReviewRow.phien_ocr_id == po.id)).scalar_one()
     assert (dong.bang, dong.ma_dong, dong.trang_thai, dong.ghi_chu) == ('ra_soat.xlsx', f'{don["ma"]}#1', 'Đã kiểm', DP.GHI_CHU_NHAP_DON)
     assert dong.gia_tri['C'] == don['ma'] and dong.gia_tri['I'] == SO_GIA
-    ls = phien.execute(select(M.LichSu).where(M.LichSu.nguon == 'nhap_don')).scalars().all()
+    ls = phien.execute(select(M.History).where(M.History.nguon == 'nhap_don')).scalars().all()
     assert {(x.bang, x.viec) for x in ls} >= {('ra_soat_dong', 'them'), ('don_dkdd', 'sua')} and len({x.luot for x in ls}) == 1
-    quet = sorted(phien.execute(select(M.HoSoQuet.don_vi, M.HoSoQuet.duong).where(M.HoSoQuet.dia_ban_id == dia_ban.id,
-                                                                                  M.HoSoQuet.loai == 'ddk')).all())
+    quet = sorted(phien.execute(select(M.ScannedDossier.don_vi, M.ScannedDossier.duong).where(M.ScannedDossier.dia_ban_id == dia_ban.id,
+                                                                                  M.ScannedDossier.loai == 'ddk')).all())
     assert quet == [('Một', f'{don["ma"]}/{don["ma"]} - GCN.pdf'), ('Một', f'{don["ma"]}/{don["ma"]} - GT.pdf')]
-    assert phien.execute(select(M.Viec).where(M.Viec.dia_ban_id == dia_ban.id, M.Viec.loai == 'ocr')).first() is None
+    assert phien.execute(select(M.Job).where(M.Job.dia_ban_id == dia_ban.id, M.Job.loai == 'ocr')).first() is None
     ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv).json()
     assert ds['tong']['chua_chuyen'] == 0
     # đã chuyển: không ghi lại
@@ -1011,14 +1011,14 @@ def test_luu_vao_ho_so_ghi_thang_phien_ddk_da_kiem(may_khach, nv, xem, dia_ban, 
     r = _luu_ho_so(may_khach, nv, dia_ban, lai, don_id)
     assert r.status_code == 200, r.text
     phien.expire_all()
-    dong = {d.ma_dong: d.trang_thai for d in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalars()}
+    dong = {d.ma_dong: d.trang_thai for d in phien.execute(select(M.ReviewRow).where(M.ReviewRow.phien_ocr_id == po.id)).scalars()}
     assert dong == {f'{don["ma"]}#1': 'Loại bỏ', f'{don["ma"]}#2': 'Đã kiểm'}
 
 
 def _the_cua_dong(phien):
     from sqlalchemy import select
     phien.expire_all()
-    d = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.trang_thai == 'Đã kiểm')).scalar_one().gia_tri
+    d = phien.execute(select(M.ReviewRow).where(M.ReviewRow.trang_thai == 'Đã kiểm')).scalar_one().gia_tri
     return d.get('I'), (d.get('J') or {}).get('ngay'), d.get('K'), d.get('L')
 
 
@@ -1030,7 +1030,7 @@ def test_sua_don_dong_bao_cao_khong_mat_ngay_sinh_gioi_tinh(may_khach, nv, dia_b
     don_id = _phien_moi_du_anh(may_khach, nv, dia_ban)
     don = _luu_don(may_khach, nv, dia_ban, don_id, o_nhap=o_nhap).json()
     the = {'so': SO_GIA, 'ho_ten': TEN_GIA, 'ngay_sinh': '15/10/1980', 'gioi_tinh': 'Nam', 'dia_chi': 'Thôn 1', 'nguon': 'qr'}
-    assert phien.get(M.DonDkdd, don['id']).form['cccd'] == the
+    assert phien.get(M.RegistrationForm, don['id']).form['cccd'] == the
     don = _luu_ho_so(may_khach, nv, dia_ban, don, don_id).json()
     du = (SO_GIA, '1980-10-15', 'Nam', 'Thôn 1')
     assert _the_cua_dong(phien) == du
@@ -1046,7 +1046,7 @@ def test_sua_don_dong_bao_cao_khong_mat_ngay_sinh_gioi_tinh(may_khach, nv, dia_b
             continue
         don = _luu_ho_so(may_khach, nv, dia_ban, don, p).json()
         assert don['trang_thai'] == 'da_chuyen' and _the_cua_dong(phien) == du
-    assert phien.get(M.DonDkdd, don['id']).form['cccd']['ngay_sinh'] == '15/10/1980'
+    assert phien.get(M.RegistrationForm, don['id']).form['cccd']['ngay_sinh'] == '15/10/1980'
     assert len(doc_the) == da_doc                           # không đọc lại thẻ
 
 
@@ -1055,18 +1055,18 @@ def test_sua_don_cu_chua_giu_ket_qua_doc_thi_doc_lai_the_da_luu(may_khach, nv, d
     """Đơn lưu trước 22/11/2026 (không có form.cccd): Lưu vào hồ sơ đọc lại hai mặt thẻ đã lưu, đúng số CCCD của đơn mới dùng; giữ kèm đơn."""
     o_nhap = {**O_NHAP, 'cccd': SO_GIA}
     don = _luu_don(may_khach, nv, dia_ban, _phien_moi_du_anh(may_khach, nv, dia_ban), o_nhap=o_nhap).json()
-    d = phien.get(M.DonDkdd, don['id'])
+    d = phien.get(M.RegistrationForm, don['id'])
     d.form = {k: v for k, v in d.form.items() if k != 'cccd'}
     phien.commit()
     mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(don['id'])}).json()
     don = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], o_nhap=o_nhap, phien_ban=mo['phien_ban']).json()
     phien.expire_all()
-    assert 'cccd' not in phien.get(M.DonDkdd, don['id']).form
+    assert 'cccd' not in phien.get(M.RegistrationForm, don['id']).form
     gia_lap.dat('doc_cccd', so=so_the, ho_ten=TEN_GIA, ngay_sinh='15/10/1980', gioi_tinh='Nam', dia_chi='Thôn 1', nguon='qr')
     assert _luu_ho_so(may_khach, nv, dia_ban, don, mo['phien']['id']).status_code == 200
     kq = _the_cua_dong(phien)
     assert kq[:3] == ra[:3] and (kq[3] == 'Thôn 1') == (so_the == SO_GIA)
-    assert ('cccd' in phien.get(M.DonDkdd, don['id']).form) == (so_the == SO_GIA)
+    assert ('cccd' in phien.get(M.RegistrationForm, don['id']).form) == (so_the == SO_GIA)
 
 
 def test_sua_don_da_chuyen_doi_thon_thi_doi_phien(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien):
@@ -1083,10 +1083,10 @@ def test_sua_don_da_chuyen_doi_thon_thi_doi_phien(may_khach, nv, dia_ban, kho, t
     ds = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/don', headers=nv).json()['ds']
     assert [(d['id'], d['thon'], d['trang_thai']) for d in ds] == [(don['id'], 'Hai', 'da_chuyen')]
     phien.expire_all()
-    dong = phien.execute(select(M.PhienOcr.ma, M.RaSoatDong.trang_thai).join(M.PhienOcr, M.PhienOcr.id == M.RaSoatDong.phien_ocr_id)).all()
+    dong = phien.execute(select(M.OcrSession.ma, M.ReviewRow.trang_thai).join(M.OcrSession, M.OcrSession.id == M.ReviewRow.phien_ocr_id)).all()
     assert sorted(dong) == [('ddk_hai', 'Đã kiểm'), ('ddk_mot', 'Loại bỏ')]
-    assert phien.execute(select(M.PhienOcr.ma).join(M.HoSo, M.HoSo.phien_ocr_id == M.PhienOcr.id)).scalars().all() == ['ddk_hai']
-    assert set(phien.execute(select(M.HoSoQuet.don_vi).where(M.HoSoQuet.loai == 'ddk')).scalars()) == {'Hai'}
+    assert phien.execute(select(M.OcrSession.ma).join(M.Dossier, M.Dossier.phien_ocr_id == M.OcrSession.id)).scalars().all() == ['ddk_hai']
+    assert set(phien.execute(select(M.ScannedDossier.don_vi).where(M.ScannedDossier.loai == 'ddk')).scalars()) == {'Hai'}
 
 
 def test_luu_vao_ho_so_tu_choi_khi_dang_ocr_hay_trung_ho_so_quet(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien):
@@ -1094,42 +1094,42 @@ def test_luu_vao_ho_so_tu_choi_khi_dang_ocr_hay_trung_ho_so_quet(may_khach, nv, 
     vẫn Đã lưu (bấm Chuyển vào OCR được)."""
     from sqlalchemy import func, select
     don = _luu_don(may_khach, nv, dia_ban).json()
-    v = M.Viec(dia_ban_id=dia_ban.id, loai='ocr', khoa_trung='ocr:ddk_mot', trang_thai='dang_lam', tham_so={})
+    v = M.Job(dia_ban_id=dia_ban.id, loai='ocr', khoa_trung='ocr:ddk_mot', trang_thai='dang_lam', tham_so={})
     phien.add(v)
     phien.commit()
     r = _luu_ho_so(may_khach, nv, dia_ban, don)
     assert r.status_code == 409 and r.json()['ma'] == 'dang_ocr'
     v.trang_thai = 'xong'
-    t = M.Tep(sha256='a' * 64, co=3)
+    t = M.FileRecord(sha256='a' * 64, co=3)
     phien.add(t)
     phien.flush()
-    phien.add(M.HoSoQuet(dia_ban_id=dia_ban.id, loai='ddk', don_vi='Hai', duong=f'{don["ma"]}/{don["ma"]} - GCN.pdf', tep_id=t.id))
+    phien.add(M.ScannedDossier(dia_ban_id=dia_ban.id, loai='ddk', don_vi='Hai', duong=f'{don["ma"]}/{don["ma"]} - GCN.pdf', tep_id=t.id))
     phien.commit()
     r = _luu_ho_so(may_khach, nv, dia_ban, don)
     assert r.status_code == 409 and r.json()['ma'] == 'trung_ma' and 'thôn Hai' in r.json()['loi']
     phien.expire_all()
-    assert phien.execute(select(func.count()).select_from(M.RaSoatDong)).scalar() == 0
-    assert phien.get(M.DonDkdd, don['id']).trang_thai == 'da_luu'
+    assert phien.execute(select(func.count()).select_from(M.ReviewRow)).scalar() == 0
+    assert phien.get(M.RegistrationForm, don['id']).trang_thai == 'da_luu'
 
 
 def test_luu_vao_ho_so_doi_chieu_so_theo_doi(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien):
     """Dòng đối chiếu sổ theo dõi trong CSDL như Bước 4 (don_dkdd.compare_register) — chỉ các thửa của đơn được dựng thành file sổ."""
     from sqlalchemy import select
     for i, (to, thua, chu) in enumerate((('23', '67', 'Nguyễn Văn Thử'), ('23', '99', 'Khác'))):
-        phien.add(M.TheoDoiThua(dia_ban_id=dia_ban.id, tab='THEO DÕI', ma_to_thua=f'{to}-{thua}', thu_tu=i,
+        phien.add(M.ParcelTracking(dia_ban_id=dia_ban.id, tab='THEO DÕI', ma_to_thua=f'{to}-{thua}', thu_tu=i,
                                 gia_tri={'Số tờ bản đồ': to, 'Số thứ tự thửa đất': thua, 'Chủ sử dụng xác minh': chu}))
     phien.commit()
     don = _luu_don(may_khach, nv, dia_ban, _phien_moi_du_anh(may_khach, nv, dia_ban)).json()
     assert _luu_ho_so(may_khach, nv, dia_ban, don).status_code == 200
-    hs = phien.execute(select(M.HoSo)).scalar_one()
+    hs = phien.execute(select(M.Dossier)).scalar_one()
     assert 'khớp sổ theo dõi' in hs.ket_qua['rows'][0]['_rel'] and hs.ket_qua['khop_so'] == 1
     # thửa không có trong sổ (lọc ra sổ không dòng nào): cảnh báo như Bước 4 (_luu_don giữ form.than của thửa 67 — đổi sổ cho khỏi khớp)
-    for b in phien.execute(select(M.TheoDoiThua)).scalars():
+    for b in phien.execute(select(M.ParcelTracking)).scalars():
         b.gia_tri = {**b.gia_tri, 'Số thứ tự thửa đất': '7' + b.gia_tri['Số thứ tự thửa đất']}
     phien.commit()
     khac = _luu_don(may_khach, nv, dia_ban, ma_khach='web-don-68', du_lieu={'thua': '68'}).json()
     assert _luu_ho_so(may_khach, nv, dia_ban, khac).status_code == 200
-    hs = phien.execute(select(M.HoSo).where(M.HoSo.ma == khac['ma'])).scalar_one()
+    hs = phien.execute(select(M.Dossier).where(M.Dossier.ma == khac['ma'])).scalar_one()
     assert hs.ket_qua['khop_so'] == 0 and any('không có trong sổ theo dõi' in x for x in hs.ket_qua['rows'][0]['_issues'])
 
 
@@ -1139,7 +1139,7 @@ def test_tra_thua_buoc_1(may_khach, xem, dia_ban, phien):
     tra = {'thua': [{'to': '23', 'thua': '67'}, {'to': '23', 'thua': '68'}, {'to': '', 'thua': '1'}]}
     r = may_khach.post(_url(dia_ban, 'thua'), headers=xem, json=tra).json()
     assert r['co_buoc1'] is False and [t['co'] for t in r['thua']] == [None, None, None]
-    phien.add(M.PhanLoaiThua(dia_ban_id=dia_ban.id, tdp='Một', thu_tu_tdp=1, phien='b1', ma_to_thua=BD.parcel_key('23', '67'),
+    phien.add(M.ParcelClassification(dia_ban_id=dia_ban.id, tdp='Một', thu_tu_tdp=1, phien='b1', ma_to_thua=BD.parcel_key('23', '67'),
                              gia_tri={'Diện tích': '1436.3', 'Mã loại đất': 'ONT+CLN', 'Tên chủ': 'Lê Thử', 'Sheet nguồn': 'Đất ở'}))
     phien.commit()
     r = may_khach.post(_url(dia_ban, 'thua'), headers=xem, json={'thua': [{'to': '023', 'thua': ' 67 '}, {'to': '23', 'thua': '68'}]})

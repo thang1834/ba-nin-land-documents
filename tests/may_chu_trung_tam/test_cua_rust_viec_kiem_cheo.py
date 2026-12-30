@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan, _phien
@@ -49,7 +49,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
     m = May()
     m.engine, m.ten = engine_thu, http_that.kiem_csdl_thu(url_thu)
-    cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist))
+    cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist))
     bien = http_that.bien_may_chu(cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     m.cua = None
@@ -87,18 +87,18 @@ def _gieo(m, so_tho_them=0):
         for ten, vai, khoa in (('admin', 'admin', False), ('admin2', 'admin', False), ('ha', 'nhan_vien', False), ('nv', 'nhan_vien', False),
                                ('xem', 'nhan_vien', False), ('nv_khac', 'nhan_vien', False), ('khoa', 'nhan_vien', True),
                                ('khoa_admin', 'admin', True)):
-            nd[ten] = M.NguoiDung(email=f'{ten}@gmail.com', vai=vai, khoa=khoa, ho_ten=f'Người {ten}')
+            nd[ten] = M.User(email=f'{ten}@gmail.com', vai=vai, khoa=khoa, ho_ten=f'Người {ten}')
             p.add(nd[ten])
-        db = [M.DiaBan(ma=f'tinh/kc_{i}', ten_tinh='Tỉnh', ten_xa=f'Xã {i}') for i in range(2)]
+        db = [M.Locality(ma=f'tinh/kc_{i}', ten_tinh='Tỉnh', ten_xa=f'Xã {i}') for i in range(2)]
         p.add_all(db)
         p.flush()
-        p.add_all([M.QuyenDiaBan(nguoi_dung_id=nd[n].id, dia_ban_id=db[i].id, vai=v)
+        p.add_all([M.LocalityPermission(nguoi_dung_id=nd[n].id, dia_ban_id=db[i].id, vai=v)
                    for n, i, v in (('nv', 0, 'sua'), ('xem', 0, 'xem'), ('nv_khac', 1, 'sua'))])
         ph = {}
         for ten, nguoi, loai, thu_hoi in THIET_BI:
             ph[ten] = _phien(p, nd[nguoi], loai)
             if thu_hoi:
-                p.get(M.ThietBi, ph[ten]['tb']).thu_hoi_luc = func.now()
+                p.get(M.Device, ph[ten]['tb']).thu_hoi_luc = func.now()
         for i in range(so_tho_them):
             ph[f'tho_{i}'] = _phien(p, nd['admin'], 'tho')
         p.commit()
@@ -563,7 +563,7 @@ def test_ping_khi_bi_danh_thuc_lien_tuc_ma_khong_co_gi(may):
     def ban():
         with Session(may.engine) as p:
             while not dung.wait(0.4):
-                dong_bo.phat(p, 'them', 'thu', 'x', db0, {'a': 1})
+                dong_bo.emit(p, 'them', 'thu', 'x', db0, {'a': 1})
                 p.commit()
     t = threading.Thread(target=ban)
     t.start()
@@ -631,7 +631,7 @@ def test_khoa_nguoi_hay_het_han_giua_luong_thi_het_phien(may):
         time.sleep(1.5)
         _sql(may, cau, x=x)
         with Session(may.engine) as p:
-            dong_bo.phat(p, 'them', 'thu', 'sau_khoa', db0, {'a': 1})
+            dong_bo.emit(p, 'them', 'thu', 'sau_khoa', db0, {'a': 1})
             p.commit()
         for k, s in luong.items():
             nd[k] += _doc_toi(s, b'event: het_phien')
@@ -831,7 +831,7 @@ def test_luong_dong_mo_lien_tuc_khong_ro_ket_noi_csdl(may):
     def ban():
         with Session(may.engine) as p:
             while not dung.wait(0.05):
-                dong_bo.phat(p, 'them', 'thu', 'ro', db0, {'a': 'x' * 2000})
+                dong_bo.emit(p, 'them', 'thu', 'ro', db0, {'a': 'x' * 2000})
                 p.commit()
     t = threading.Thread(target=ban)
     t.start()

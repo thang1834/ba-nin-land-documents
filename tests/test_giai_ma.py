@@ -74,12 +74,12 @@ def test_ket_qua_trung_giai_ma_trong_tien_trinh(popen, thu_muc_tam, tmp_path):
     assert the_pdf.first_page_png(pdf) == Path(extract.render_pdf(tmp_path / 'a.pdf', tmp_path / 'anh')[0][1]).read_bytes()
     assert len(thu_muc_tam) == 1 and not thu_muc_tam[0].exists()
     assert GM.card_images_from_gt_pdf(pdf) == the_pdf.card_images_from_gt_pdf(pdf)
-    con, trong = GM.anh_trang_phieu(pdf), PK.anh_trang(pdf)
+    con, trong = GM.form_page_image(pdf), PK.anh_trang(pdf)
     assert [(a.size, a.mode, a.tobytes()) for a in con] == [(a.size, a.mode, a.tobytes()) for a in trong]
     assert len(popen) == 3 and all(p.returncode == 0 for p in popen)
     png = io.BytesIO()
     Image.new('RGB', (40, 30)).save(png, 'PNG')
-    assert GM.anh_trang_phieu(png.getvalue())[0].size == (40, 30) and len(popen) == 3        # ảnh: giải mã trong tiến trình
+    assert GM.form_page_image(png.getvalue())[0].size == (40, 30) and len(popen) == 3        # ảnh: giải mã trong tiến trình
 
 
 def test_pdf_treo_qua_han_giet_tien_trinh_con(popen, monkeypatch, thu_muc_tam):
@@ -93,13 +93,13 @@ def test_pdf_treo_qua_han_giet_tien_trinh_con(popen, monkeypatch, thu_muc_tam):
         return ghi_popen([sys.executable, '-c', 'import time; time.sleep(30)'], **k)
     monkeypatch.setattr(GM.subprocess, 'Popen', ngu)
     monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.3)
-    with pytest.raises(GM.QuaHan, match='quá 0.3 giây'):
+    with pytest.raises(GM.Overdue, match='quá 0.3 giây'):
         GM.first_page_png(_pdf_anh())
     assert len(popen) == 1 and popen[0].returncode is not None and popen[0].returncode != 0
     assert len(thu_muc_tam) == 1 and not thu_muc_tam[0].exists()      # thư mục tạm của tiến trình con đã xóa dù nó bị giết
     monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.05)              # phiếu kê thửa: quá hạn thành LoiPhieu 422 cho tuyến
     with pytest.raises(PK.LoiPhieu) as e:
-        GM.anh_trang_phieu(_pdf_anh())
+        GM.form_page_image(_pdf_anh())
     assert (e.value.ma, e.value.trang_thai) == (GM.TIMEOUT_CODE, 422)
     assert len(popen) == 2 and all(p.returncode is not None and p.returncode != 0 for p in popen)
     assert not any(d.exists() for d in thu_muc_tam)
@@ -108,11 +108,11 @@ def test_pdf_treo_qua_han_giet_tien_trinh_con(popen, monkeypatch, thu_muc_tam):
 def test_pdf_bom_vuot_tran_bo_nho(monkeypatch):
     bom = _pdf_trang(10, (14400, 14400))
     assert len(bom) < 5000
-    with pytest.raises(GM.QuaNang):
-        GM.chay('anh_trang_phieu', bom, memory_limit=250 * 1024 * 1024)
+    with pytest.raises(GM.TooHeavy):
+        GM.run('anh_trang_phieu', bom, memory_limit=250 * 1024 * 1024)
     monkeypatch.setattr(GM, 'MEMORY_LIMIT_BYTES', 250 * 1024 * 1024)
     with pytest.raises(PK.LoiPhieu) as e:
-        GM.anh_trang_phieu(bom)
+        GM.form_page_image(bom)
     assert (e.value.ma, e.value.trang_thai) == (GM.MEMORY_CODE, 413)
 
 
@@ -121,7 +121,7 @@ def test_don_nhieu_yeu_cau_khong_qua_tran_tien_trinh_con(popen, monkeypatch):
     import threading
     import time
 
-    from trung_tam.loi import LoiApi
+    from trung_tam.loi import ApiError
     monkeypatch.setattr(GM, 'WAIT_SECONDS', 0.3)               # ngắn hơn lúc nạp Python + thư viện của một tiến trình con
     pdf, ket_qua, dinh, xong = _pdf_anh(), [], [0], threading.Event()
 
@@ -145,9 +145,9 @@ def test_don_nhieu_yeu_cau_khong_qua_tran_tien_trinh_con(popen, monkeypatch):
     xong.set()
     canh.join()
     assert 1 <= dinh[0] <= GM.MAX_CONCURRENT and len(popen) <= GM.MAX_CONCURRENT * 2
-    ban = [e for e in ket_qua if isinstance(e, LoiApi)]
-    assert ban and all((e.status, e.ma, e.chi_tiet.get('thu_lai_sau')) == (503, 'qua_tai', 3) for e in ban)
-    assert all(isinstance(e, LoiApi) for e in ket_qua) and len(ket_qua) == 8 - len(popen)
+    ban = [e for e in ket_qua if isinstance(e, ApiError)]
+    assert ban and all((e.status, e.code, e.detail.get('thu_lai_sau')) == (503, 'qua_tai', 3) for e in ban)
+    assert all(isinstance(e, ApiError) for e in ket_qua) and len(ket_qua) == 8 - len(popen)
     assert all(p.returncode is not None for p in popen)
 
 
@@ -156,7 +156,7 @@ def test_pdf_hong_bao_nhu_truoc():
         GM.first_page_png(b'%PDF-1.4 hong')
     with pytest.raises(Exception) as trong:
         the_pdf.first_page_png(b'%PDF-1.4 hong')
-    assert str(con.value) == str(trong.value) and not isinstance(con.value, (GM.QuaHan, GM.QuaNang))
+    assert str(con.value) == str(trong.value) and not isinstance(con.value, (GM.Overdue, GM.TooHeavy))
     with pytest.raises(PK.LoiPhieu) as e:
-        GM.anh_trang_phieu(b'%PDF-1.4 hong')
+        GM.form_page_image(b'%PDF-1.4 hong')
     assert (e.value.ma, e.value.trang_thai) == ('anh_khong_hop_le', 415)

@@ -98,7 +98,7 @@ def _chay(m, kh):
 
 
 def _so_word(a, b):
-    RS.loi()
+    RS.error()
     import loi_rust_tep
     lech = [f'mã {a.status_code} / {b.status_code}'] if a.status_code != b.status_code else []
     bo = {'content-length', 'date', 'server', 'x-banin-cua', 'x-banin-anh-don', 'x-banin-tuyen', 'x-request-id'}     # mã yêu cầu: so_cua._lech_ma; x-banin-tuyen: header nội bộ, bản Python gắn / cửa Rust bỏ (so_cua.BO_HEADER)

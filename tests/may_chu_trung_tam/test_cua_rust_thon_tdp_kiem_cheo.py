@@ -61,16 +61,16 @@ def _dat_cap(m, c, cap):
     dc = CAP[cap][0]
     with sessionmaker_(m) as p:
         for i in (0, 3):                                    # Cẩm Lý (có thôn), hue/e (chưa có thôn)
-            db = p.get(M.DiaBan, c[f'db{i}'])
+            db = p.get(M.Locality, c[f'db{i}'])
             ch = {k: v for k, v in (db.cau_hinh or {}).items() if k != 'dia_chi_2_cap'}
             db.cau_hinh = {**ch, **({'dia_chi_2_cap': dc} if dc is not None else {})}
             if i == 3 and dc is None:
                 db.cau_hinh = {'dia_chi_2_cap': {'xa_moi': 'Xã E', 'tinh_moi': 'Tỉnh Huế', 'xa_cu': []}}
-        h = M.TnHoSo(dia_ban_id=c['db0'], ngay=TN.hom_nay(), thon='Alpha', trang_thai='da_chuyen', nguoi_dung_id=c['id_nv'], ten_thiet_bi='Máy',
+        h = M.IntakeDossier(dia_ban_id=c['db0'], ngay=TN.today(), thon='Alpha', trang_thai='da_chuyen', nguoi_dung_id=c['id_nv'], ten_thiet_bi='Máy',
                      ma='AB 654321', khoa_ma='AB654321', chuyen={'luc': '2026-11-20T10:00:00+07:00', 'ly_do': '', 'tep': []})
         p.add(h)
         for i, (to, to3) in enumerate((('3', '1'), ('99', ''), ('3', '9'))):         # tờ 99: không thôn nào khai → nhóm chưa gán
-            p.add(M.TheoDoiThua(dia_ban_id=c['db0'], tab='THEO DÕI', ma_to_thua=f'{to}_{i}', thu_tu=i, da_nop_gcn=i == 2, da_nop_don=False,
+            p.add(M.ParcelTracking(dia_ban_id=c['db0'], tab='THEO DÕI', ma_to_thua=f'{to}_{i}', thu_tu=i, da_nop_gcn=i == 2, da_nop_don=False,
                                 gia_tri={'Mã tờ-thửa': f'{to}_{i}', 'Số tờ bản đồ': to, 'Số thứ tự thửa đất': str(i), 'Số tờ bản đồ (3 cấp)': to3}))
         p.flush()
         c['h_da'] = h.id
@@ -168,7 +168,7 @@ def test_bao_cao_gom_bon_cau_loi_theo_cap(may_bc, cap):
         c = _gieo_bc(may_bc)
         with sessionmaker_(may_bc) as p:
             for i in (0, 1):
-                db = p.get(M.DiaBan, c[f'db{i}'])
+                db = p.get(M.Locality, c[f'db{i}'])
                 db.cau_hinh = {**(db.cau_hinh or {}), 'dia_chi_2_cap': CAP[cap][0]}
             p.commit()
         return [kh.request(b['pt'], _dien(b['duong'], c), headers=dict(c['h'][b['ai']]), **b['kw']) for b in GOM], _bo_khoang(_anh(may_bc))
@@ -203,7 +203,7 @@ def test_bao_cao_ngay_chu_theo_cap(may_bcn, cap):
         dc = CAP[cap][0]
         with sessionmaker_(may_bcn) as p:
             for i in (0, 1):
-                db = p.get(M.DiaBan, c[f'db{i}'])
+                db = p.get(M.Locality, c[f'db{i}'])
                 if dc is not None:
                     db.cau_hinh = {**(db.cau_hinh or {}), 'dia_chi_2_cap': dc}
             p.commit()

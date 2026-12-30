@@ -18,8 +18,8 @@ from sqlalchemy import text
 from trung_tam import lich_bao_cao_ngay as LBC
 from trung_tam import mo_hinh as M
 from trung_tam import so_sach as SS
-from trung_tam.cau_hinh import CauHinh
-from trung_tam.ung_dung import tao_ung_dung
+from trung_tam.cau_hinh import Config
+from trung_tam.ung_dung import create_app
 
 from . import http_that
 from .test_cua_rust import TEN, _nhi_phan
@@ -49,7 +49,7 @@ def may_lich(engine_thu, url_thu, tmp_path_factory):
     dist = tm / 'dist'
     dist.mkdir()
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho))
     bo_dem_dau = _bo_dem(engine_thu)
     try:
         yield m
@@ -63,11 +63,11 @@ def _luot(m, monkeypatch, rust, run=None):
     run(c): hàm thay subprocess.run của luồng (kiểm chéo: bản Rust chết giữa chừng)."""
     c = _gieo_bcn(m)
     with sessionmaker_(m) as p:                   # db3: file hỏng + tóm tắt không phải UTF-8; db4: tệp đã mất khỏi kho
-        p.add_all([M.Thon(dia_ban_id=c['db3'], ten='Một', thu_tu=0), M.Thon(dia_ban_id=c['db4'], ten='Một', thu_tu=0)])
+        p.add_all([M.Hamlet(dia_ban_id=c['db3'], ten='Một', thu_tu=0), M.Hamlet(dia_ban_id=c['db4'], ten='Một', thu_tu=0)])
         p.commit()
     py, sheet = [], []
-    goc = LBC.cap_nhat_mot
-    monkeypatch.setattr(LBC, 'cap_nhat_mot', lambda app, id_: (py.append(id_), goc(app, id_))[1])
+    goc = LBC.update_one
+    monkeypatch.setattr(LBC, 'update_one', lambda app, id_: (py.append(id_), goc(app, id_))[1])
     monkeypatch.setattr(LBC.R, '_has_drive', lambda app: True)                  # như máy chủ nối Drive: lượt nào cũng đưa lên Sheet
     monkeypatch.setattr(LBC.R, 'dong_bo_nen', lambda app, id_: sheet.append(id_))
     if rust:
@@ -77,10 +77,10 @@ def _luot(m, monkeypatch, rust, run=None):
         monkeypatch.setenv('TRUNG_TAM_KHO_TEP', str(m.kho))
     else:
         monkeypatch.delenv('BANIN_LENH_RUST', raising=False)
-    app = tao_ung_dung(m.cau_hinh, m.engine)
+    app = create_app(m.cau_hinh, m.engine)
     if run:
         monkeypatch.setattr(LBC.subprocess, 'run', run(c))
-    kq = LBC.chay_mot_luot(app)
+    kq = LBC.run_one_pass(app)
     monkeypatch.undo()
     return kq, py, sheet, c, _bo_tep(_anh(m)), _cay_tep(m)
 
@@ -103,16 +103,16 @@ def test_mot_luot_ban_rust_trung_ban_python(may_lich, monkeypatch):
 def test_cong_tac_tat_hay_nhi_phan_nhuong_thi_ban_python(may_lich, monkeypatch, tmp_path):
     """Tắt (mặc định), bật mà thiếu banin-may-chu, hay bản Rust nhường cả lượt (kho tệp tương đối) → chay_rust None, bản Python làm cả lượt."""
     monkeypatch.delenv('BANIN_LENH_RUST', raising=False)
-    assert LBC.chay_rust() is None
+    assert LBC.run_rust() is None
     monkeypatch.setenv('BANIN_LENH_RUST', LBC.RUST_COMMAND)
     rong = tmp_path / ('banin' + TEN.removeprefix('banin-may-chu'))
     rong.write_bytes(b'')
     monkeypatch.setenv('BANIN_LENH_RUST_TEP', str(rong))
-    assert LBC.chay_rust() is None                                              # không có banin-may-chu cạnh banin
+    assert LBC.run_rust() is None                                              # không có banin-may-chu cạnh banin
     monkeypatch.setenv('BANIN_LENH_RUST_TEP', str(may_lich.banin))
     monkeypatch.setenv('TRUNG_TAM_DB_URL', may_lich.url)
     monkeypatch.setenv('TRUNG_TAM_KHO_TEP', 'kho_tuong_doi')
-    assert LBC.chay_rust() is None
+    assert LBC.run_rust() is None
 
 
 # ------------------------------------------------------------------------------------------------------------ kiểm chéo #783
@@ -206,10 +206,10 @@ def _luot_gia(monkeypatch, tmp_path, ds, ra=b'', ma=0, nem=None, bat=True):
             raise nem
         return subprocess.CompletedProcess(lenh, ma, stdout=ra)
     monkeypatch.setattr(LBC.subprocess, 'run', run)
-    monkeypatch.setattr(LBC, 'cap_nhat_mot', lambda app, id_: (py.append(id_), 7)[1])
+    monkeypatch.setattr(LBC, 'update_one', lambda app, id_: (py.append(id_), 7)[1])
     monkeypatch.setattr(LBC.R, '_has_drive', lambda app: True)
     monkeypatch.setattr(LBC.R, 'dong_bo_nen', lambda app, id_: sheet.append(id_))
-    kq = LBC.chay_mot_luot(_AppGia(ds))
+    kq = LBC.run_one_pass(_AppGia(ds))
     monkeypatch.undo()
     return kq, py, sheet, goi
 
@@ -261,7 +261,7 @@ def test_cong_tac_tat_khong_goi_tien_trinh_nao(monkeypatch, tmp_path):
 def test_luong_gio_gia_chi_23_gio_khong_chay_bu(monkeypatch):
     """Giờ giả: bật luồng lúc 23:30 (đã qua giờ) thì không chạy bù hôm đó; chạy đúng 23:00 hai ngày sau, mỗi ngày một lượt, chỉ khi giữ khóa
     nền — cùng một nhịp dù công tắc Rust bật hay tắt (công tắc nằm trong chay_mot_luot)."""
-    gio = [datetime(2026, 11, 20, 23, 30, tzinfo=SS.GIO_VN)]
+    gio = [datetime(2026, 11, 20, 23, 30, tzinfo=SS.VN_TIME)]
     chay, giu = [], iter([True, False, True])
 
     class Dong:
@@ -287,7 +287,7 @@ def test_luong_gio_gia_chi_23_gio_khong_chay_bu(monkeypatch):
 
     monkeypatch.setattr(LBC, 'datetime', Dong)
     monkeypatch.setattr(LBC, 'time', Ngu)
-    monkeypatch.setattr(LBC, 'chay_luot', lambda app: chay.append(gio[0]))
+    monkeypatch.setattr(LBC, 'run_pass', lambda app: chay.append(gio[0]))
     with pytest.raises(StopIteration):
         LBC._loop(App)
-    assert chay == [datetime(2026, 11, 21, 23, 0, tzinfo=SS.GIO_VN), datetime(2026, 11, 23, 23, 0, tzinfo=SS.GIO_VN)]   # 22/11: không giữ khóa
+    assert chay == [datetime(2026, 11, 21, 23, 0, tzinfo=SS.VN_TIME), datetime(2026, 11, 23, 23, 0, tzinfo=SS.VN_TIME)]   # 22/11: không giữ khóa

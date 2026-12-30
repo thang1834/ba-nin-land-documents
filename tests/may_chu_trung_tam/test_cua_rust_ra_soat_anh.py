@@ -164,7 +164,7 @@ def _gieo_anh(m):
         tep = {}
         for ten, b in {**TEP, 'HS-MAT.pdf': b'mat'}.items():
             sha = SHA.get(ten) or hashlib.sha256(b).hexdigest()
-            t = M.Tep(sha256=sha, co=len(b))
+            t = M.FileRecord(sha256=sha, co=len(b))
             p.add(t)
             p.flush()
             tep[ten] = t.id
@@ -172,18 +172,18 @@ def _gieo_anh(m):
                 f = m.kho / sha[:2] / sha[2:4] / sha
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_bytes(b)
-        po = M.PhienOcr(dia_ban_id=c['db0'], ma='ocr_anh', manifest={'don_vi': 'Alpha'}, tong_ket={'ho_so': 4})
+        po = M.OcrSession(dia_ban_id=c['db0'], ma='ocr_anh', manifest={'don_vi': 'Alpha'}, tong_ket={'ho_so': 4})
         p.add(po)
         p.flush()
         cac_tep = {'HSA': ['HS-GCN.pdf', 'HS-GT.pdf'], 'HSK': ['HS-KHAC.pdf', 'HS-KE-THUA.pdf', 'HS-NGAU-NHIEN.pdf'],
                    'CHUACOGIAY_07519_1_1': ['HS-GT.pdf'], 'HSM': ['HS-MAT.pdf'], 'HSH': ['HS-HONG.pdf'], 'HSG': ['HS-GT.pdf']}
         for ma, ds in cac_tep.items():
-            hs = M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua={'HSA': KET_QUA, 'HSG': KQ_45}.get(ma, {'documents': []}))
+            hs = M.Dossier(phien_ocr_id=po.id, ma=ma, ket_qua={'HSA': KET_QUA, 'HSG': KQ_45}.get(ma, {'documents': []}))
             p.add(hs)
             p.flush()
-            p.add_all([M.HoSoTep(ho_so_id=hs.id, ten=t, tep_id=tep[t], so_trang=SO_TRANG[t]) for t in ds])
+            p.add_all([M.DossierFile(ho_so_id=hs.id, ten=t, tep_id=tep[t], so_trang=SO_TRANG[t]) for t in ds])
         for ma_dong, ma, gt, mv in DONG:
-            bg = M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=ma_dong, ma_ho_so=ma, trang_thai='Chưa kiểm', ghi_chu='',
+            bg = M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=ma_dong, ma_ho_so=ma, trang_thai='Chưa kiểm', ghi_chu='',
                               gia_tri=gt, may=mv)
             p.add(bg)
             p.flush()

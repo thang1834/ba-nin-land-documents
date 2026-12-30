@@ -129,13 +129,13 @@ NOI['C'] = bytes(range(256)) * (6 * 1024 * 4 + 7)          # > 5 MB: tải lên 
 
 def _seed_giu(phien, sha_giu):
     """Đơn đã lưu chưa chuyển trỏ vào sha_giu → tệp của việc còn dở (kho_drive.tep_can_giu)."""
-    db = M.DiaBan(ma='tinh_t/xa_kd', ten_tinh='T', ten_xa='Xã Kho Drive')
+    db = M.Locality(ma='tinh_t/xa_kd', ten_tinh='T', ten_xa='Xã Kho Drive')
     phien.add(db)
     phien.flush()
-    t = M.Tep(sha256=sha_giu, co=1)
+    t = M.FileRecord(sha256=sha_giu, co=1)
     phien.add(t)
     phien.flush()
-    phien.add(M.DonDkdd(dia_ban_id=db.id, ma_khach='k1', ma='X 1', khoa_ma='x 1', thon='Thôn A', ngay_luu=date(2026, 11, 18),
+    phien.add(M.RegistrationForm(dia_ban_id=db.id, ma_khach='k1', ma='X 1', khoa_ma='x 1', thon='Thôn A', ngay_luu=date(2026, 11, 18),
                         nguon='may_tinh', tep_don_id=t.id, trang_thai='da_luu'))
     phien.commit()
 
@@ -217,46 +217,46 @@ def test_dong_bo_loi_tung_tep_va_thu_muc_he_thong(cua, tmp_path, phien, url_thu)
 # ------------------------------------------------------------------------------------------------------------------------------ muc-luc
 def _seed_muc_luc(phien):
     """Một xã đủ các nhóm của cây (hồ sơ GCN, đơn, quét, báo cáo, tệp địa bàn, phân loại hai TDP) → {tên: sha256}, id địa bàn."""
-    db = M.DiaBan(ma='tinh_t/xa_ml', ten_tinh='T', ten_xa='Xã Mục Lục')
+    db = M.Locality(ma='tinh_t/xa_ml', ten_tinh='T', ten_xa='Xã Mục Lục')
     phien.add(db)
     phien.flush()
-    phien.add(M.Thon(dia_ban_id=db.id, ten='Thôn A', thu_tu=1))
+    phien.add(M.Hamlet(dia_ban_id=db.id, ten='Thôn A', thu_tu=1))
     t = {}
 
     def tep(ten):
         if ten not in t:
-            t[ten] = M.Tep(sha256=_sha(ten.encode()), co=1)
+            t[ten] = M.FileRecord(sha256=_sha(ten.encode()), co=1)
             phien.add(t[ten])
             phien.flush()
         return t[ten].id
 
     def phien_ocr(ma, **kw):
-        po = M.PhienOcr(dia_ban_id=db.id, ma=ma, **kw)
+        po = M.OcrSession(dia_ban_id=db.id, ma=ma, **kw)
         phien.add(po)
         phien.flush()
         return po
 
     def ho_so(po, ma, **cac):
-        hs = M.HoSo(phien_ocr_id=po.id, ma=ma)
+        hs = M.Dossier(phien_ocr_id=po.id, ma=ma)
         phien.add(hs)
         phien.flush()
-        phien.add_all([M.HoSoTep(ho_so_id=hs.id, ten=f'{ma} - {loai}.pdf', tep_id=tep(x)) for loai, x in cac.items()])
+        phien.add_all([M.DossierFile(ho_so_id=hs.id, ten=f'{ma} - {loai}.pdf', tep_id=tep(x)) for loai, x in cac.items()])
 
     ocr = phien_ocr('ocr_thu', manifest={'don_vi': 'Thôn Mới'})
     ho_so(ocr, 'CQ 1', GCN='gcn', GT='gt')
     ho_so(phien_ocr('ocr_thon_a'), 'CQ 2', GCN='gcn2')
     ddk = phien_ocr('ddk_thon_a')
     ho_so(ddk, 'X 1', GCN='don1', GT='cccd1')
-    phien.add(M.DonDkdd(dia_ban_id=db.id, ma_khach='m2', ma='X 2', khoa_ma='x 2', thon='Thôn A', ngay_luu=date(2026, 11, 18),
+    phien.add(M.RegistrationForm(dia_ban_id=db.id, ma_khach='m2', ma='X 2', khoa_ma='x 2', thon='Thôn A', ngay_luu=date(2026, 11, 18),
                         nguon='may_tinh', tep_don_id=tep('don2'), tep_cccd_id=tep('cccd2')))
-    phien.add(M.BaoCao(dia_ban_id=db.id, phien_ocr_id=None, ten='ca_xa.xlsx', duong_dan='x', tep_id=tep('ca_xa')))
-    phien.add(M.BaoCao(dia_ban_id=db.id, phien_ocr_id=ocr.id, ten='mot_thon.xlsx', duong_dan='y', tep_id=tep('mot_thon')))
-    phien.add(M.HoSoQuet(dia_ban_id=db.id, loai='gcn', don_vi='Thôn A', duong='CQ 1/CQ 1 - GCN.pdf', tep_id=tep('gcn')))
+    phien.add(M.Report(dia_ban_id=db.id, phien_ocr_id=None, ten='ca_xa.xlsx', duong_dan='x', tep_id=tep('ca_xa')))
+    phien.add(M.Report(dia_ban_id=db.id, phien_ocr_id=ocr.id, ten='mot_thon.xlsx', duong_dan='y', tep_id=tep('mot_thon')))
+    phien.add(M.ScannedDossier(dia_ban_id=db.id, loai='gcn', don_vi='Thôn A', duong='CQ 1/CQ 1 - GCN.pdf', tep_id=tep('gcn')))
     for tdp, p in (('TDP A', 'p_a'), ('TDP B', 'p_b')):
-        phien.add(M.PhanLoaiThua(dia_ban_id=db.id, tdp=tdp, phien=p, ma_to_thua='1_1', gia_tri={}))
+        phien.add(M.ParcelClassification(dia_ban_id=db.id, tdp=tdp, phien=p, ma_to_thua='1_1', gia_tri={}))
     for duong in ('dau_vao/excel/TDP A.xlsx', 'dot/p_a/phan_loai/PHAN_LOAI_DAT.xlsx', 'dot/p_b/phan_loai/theo_thon/Thôn A.xlsx',
                   'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', 'ban_do/nhat_ky.xlsx', 'chua_len/x.pdf'):
-        phien.add(M.TepDiaBan(dia_ban_id=db.id, duong=duong, tep_id=tep(duong)))
+        phien.add(M.LocalityFile(dia_ban_id=db.id, duong=duong, tep_id=tep(duong)))
     phien.commit()
     return {k: _sha(k.encode()) for k in t}, db.id
 

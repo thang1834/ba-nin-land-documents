@@ -16,8 +16,8 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, text
 
 from trung_tam import quan_sat
-from trung_tam.cau_hinh import CauHinh
-from trung_tam.loi import gan_bo_bat_loi
+from trung_tam.cau_hinh import Config
+from trung_tam.loi import attach_error_handler
 
 from . import so_cua
 from .conftest import HTTP
@@ -30,8 +30,8 @@ SINH = re.compile(r'[0-9a-f]{16}')
 def app_that(request):
     if HTTP:
         return request.getfixturevalue('khach_moi')
-    from trung_tam.ung_dung import tao_ung_dung
-    return tao_ung_dung(CauHinh(db_url=URL_GIA), engine=create_engine(URL_GIA))
+    from trung_tam.ung_dung import create_app
+    return create_app(Config(db_url=URL_GIA), engine=create_engine(URL_GIA))
 
 
 def _khach(app):
@@ -61,8 +61,8 @@ def test_cors_va_413_cung_co_ma(app_that):
 
 def _app_nho(slow_ms, metrics=None):
     app = FastAPI()
-    gan_bo_bat_loi(app)
-    app.add_middleware(quan_sat.GanMaYeuCau, slow_ms=slow_ms, metrics=metrics)
+    attach_error_handler(app)
+    app.add_middleware(quan_sat.AssignRequestId, slow_ms=slow_ms, metrics=metrics)
 
     @app.get('/hong')
     def hong():
@@ -101,7 +101,7 @@ def test_yeu_cau_cham_ghi_mau_tuyen_khong_ghi_du_lieu(caplog):
 
 
 def test_so_do_dem_mau_tuyen_loi_500_va_cham():
-    so_do = quan_sat.SoDo()
+    so_do = quan_sat.Metrics()
     with TestClient(_app_nho(10, so_do), raise_server_exceptions=False) as kh:
         kh.get('/cham/HS_BI_MAT_1?ten=Nguyen')
         kh.get('/cham/HS_BI_MAT_2')
@@ -128,8 +128,8 @@ def _engine_ngu():
 
 def test_truy_van_cham_ghi_ma_yeu_cau_che_chuoi(caplog):
     engine = _engine_ngu()
-    quan_sat.gan_truy_van_cham(engine, 5)
-    quan_sat.gan_truy_van_cham(engine, 5)                                           # gọi lại: không gắn hai lần
+    quan_sat.attach_slow_query(engine, 5)
+    quan_sat.attach_slow_query(engine, 5)                                           # gọi lại: không gắn hai lần
 
     def chay(cau, ma=''):
         def lam():
@@ -142,7 +142,7 @@ def test_truy_van_cham_ghi_ma_yeu_cau_che_chuoi(caplog):
         chay("SELECT ngu(0.03), 'Trần Thị B' AS ten, 'it''s' AS x, :ten AS y", 'yc-1')
         chay('SELECT ngu(0.03)')                                                    # ngoài yêu cầu (luồng nền)
         chay('SELECT 1', 'yc-2')                                                    # nhanh
-        quan_sat.gan_truy_van_cham(engine, 0)
+        quan_sat.attach_slow_query(engine, 0)
         chay('SELECT ngu(0.03)', 'yc-3')                                            # 0 = không ghi
     dong = [r.getMessage() for r in caplog.records]
     assert len(dong) == 2, dong
@@ -189,8 +189,8 @@ def test_nhat_ky_truy_cap_khong_ghi_chuoi_truy_van(monkeypatch):
 
 
 def test_rut_gon_cau_sql():
-    assert quan_sat.rut_gon("select  *\n  from x\twhere a = 'b''c' and d = 'e'") == "select * from x where a = '?' and d = '?'"
-    dai = quan_sat.rut_gon('select ' + 'a, ' * 200)
+    assert quan_sat.shorten("select  *\n  from x\twhere a = 'b''c' and d = 'e'") == "select * from x where a = '?' and d = '?'"
+    dai = quan_sat.shorten('select ' + 'a, ' * 200)
     assert len(dai) == quan_sat.MAX_SQL_LENGTH + 1 and dai.endswith('…')
 
 
@@ -203,7 +203,7 @@ def test_rut_gon_cau_sql():
 ])
 def test_rut_gon_che_so_dai_va_chuoi_dac_biet(cau, mong):
     """CCCD 12 số ghép thẳng vào câu (số trần, trong $$…$$ / $tag$…$tag$, trong E'…' có \\' và '') không lọt ra nhật ký / số đo."""
-    kq = quan_sat.rut_gon(cau)
+    kq = quan_sat.shorten(cau)
     assert kq == mong
     assert '001234567890' not in kq and 'Nguyễn' not in kq and 'Trần' not in kq
 
@@ -217,8 +217,8 @@ def test_mau_ma_hop_le_trung_bo_so_va_cua_rust():
 
 def test_bien_cham_ms_khai_trong_bang():
     from trung_tam import cau_hinh as CH
-    b = next(b for b in CH.BANG if b.ten == 'TRUNG_TAM_CHAM_MS')
-    assert (b.thuoc_tinh, b.mac_dinh, CauHinh(db_url='x').cham_ms) == ('cham_ms', 500, 500)
+    b = next(b for b in CH.ENV_TABLE if b.name == 'TRUNG_TAM_CHAM_MS')
+    assert (b.attribute, b.default, Config(db_url='x').slow_ms) == ('cham_ms', 500, 500)
 
 
 def test_so_do_ghi_tep_cho_kiem_tra(tmp_path, monkeypatch):
@@ -227,7 +227,7 @@ def test_so_do_ghi_tep_cho_kiem_tra(tmp_path, monkeypatch):
     import json
     import os
     tep = tmp_path / 'so_do.json'
-    so_do = quan_sat.SoDo(str(tep), lambda: 2)
+    so_do = quan_sat.Metrics(str(tep), lambda: 2)
     so_do.record('GET /a', 200, 12.5, False)
     d = json.loads(tep.read_text(encoding='utf-8'))
     assert d['pid'] == os.getpid() and d['tu_luc'] == so_do.started_at and d['tu_choi'] == 2 and d['tuyen'] == {'GET /a': [1, 0, 0, 12.5, 12.5]}
@@ -237,7 +237,7 @@ def test_so_do_ghi_tep_cho_kiem_tra(tmp_path, monkeypatch):
     so_do.record('POST /b', 200, 1.0, False)
     assert json.loads(tep.read_text(encoding='utf-8'))['tuyen'] == {'GET /a': [2, 1, 1, 20.0, 12.5], 'POST /b': [1, 0, 0, 1.0, 1.0]}
     assert not (tmp_path / 'so_do.json.tmp').exists()
-    quan_sat.SoDo(str(tmp_path / 'khong_co' / 'x.json')).record('GET /a', 200, 1.0, False)       # không ném lỗi
-    khong = quan_sat.SoDo()
+    quan_sat.Metrics(str(tmp_path / 'khong_co' / 'x.json')).record('GET /a', 200, 1.0, False)       # không ném lỗi
+    khong = quan_sat.Metrics()
     khong.record('GET /a', 200, 1.0, False)
     assert khong.snapshot_path is None and sorted(p.name for p in tmp_path.iterdir()) == ['so_do.json']

@@ -14,23 +14,23 @@ from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import tho
 from trung_tam import tiep_nhan as TN
-from trung_tam.loi import LoiApi
+from trung_tam.loi import ApiError
 
 from .test_day_len import PHIEN_MAY, goc, kho  # noqa: F401 — fixture dùng chung
 from .test_may_tho import _day_nguon, tho_khach  # noqa: F401
 
 
 def test_chia_lo_hồ_sơ_chưa_ocr_chia_đều_file_rời_vào_lô_đầu():
-    assert MT.khoa_nhom('HS1/HS1 - GCN.pdf') == MT.khoa_nhom('HS1 - GCN.pdf') == MT.khoa_nhom('HS1-GT.pdf')
-    assert MT.khoa_nhom('anh_001.jpg') == ''
+    assert MT.group_lock('HS1/HS1 - GCN.pdf') == MT.group_lock('HS1 - GCN.pdf') == MT.group_lock('HS1-GT.pdf')
+    assert MT.group_lock('anh_001.jpg') == ''
 
     def k(ma):
-        return MT.khoa_nhom(f'{ma}/GCN.pdf')
+        return MT.group_lock(f'{ma}/GCN.pdf')
     ds = ['HS1/HS1-GCN.pdf', 'HS2-GCN.pdf', 'HS2-GT.pdf', 'HS3/GCN.pdf', 'HS4/GCN.pdf', 'anh_001.jpg']
-    lo = MT.chia_lo(ds, {k('HS1')}, 2)
+    lo = MT.split_batch(ds, {k('HS1')}, 2)
     assert lo == [['', k('HS2'), k('HS4')], [k('HS3'), k('HS1')]]
-    assert MT.chia_lo(ds, {k('HS1')}, 8) == [['', k('HS2'), k('HS1')], [k('HS3')], [k('HS4')]]    # không quá số hồ sơ chưa OCR
-    assert len(MT.chia_lo(ds, {k(x) for x in ('HS1', 'HS2', 'HS3', 'HS4')}, 4)) == 1             # không còn gì mới: một việc
+    assert MT.split_batch(ds, {k('HS1')}, 8) == [['', k('HS2'), k('HS1')], [k('HS3')], [k('HS4')]]    # không quá số hồ sơ chưa OCR
+    assert len(MT.split_batch(ds, {k(x) for x in ('HS1', 'HS2', 'HS3', 'HS4')}, 4)) == 1             # không còn gì mới: một việc
 
 
 def test_gop_ba_chieu_manifest_va_tong_ket():
@@ -39,13 +39,13 @@ def test_gop_ba_chieu_manifest_va_tong_ket():
          'ocr_bat_dau': '2026-11-16T08:00', 'ocr_ket_thuc': '2026-11-16T09:10'}
     # lô B (cùng gốc) bỏ mục b (OCR lại), thêm d, gỡ lỗi X, kết thúc sớm hơn — báo xong sau lô A
     b = {'files': [{'f': 'a'}, {'f': 'd'}], 'ho_so': 3, 'lan_chay': [1, 'B'], 'ocr_bat_dau': '2026-11-16T08:00', 'ocr_ket_thuc': '2026-11-16T09:05'}
-    hien = MT.gop_tong_ket(goc, a, goc)
+    hien = MT.merge_summary(goc, a, goc)
     assert hien == a
-    out = MT.gop_tong_ket(goc, b, hien)
+    out = MT.merge_summary(goc, b, hien)
     assert out == {'files': [{'f': 'a'}, {'f': 'c'}, {'f': 'd'}], 'ho_so': 4, 'lan_chay': [1, 'A', 'B'], 'ocr_bat_dau': '2026-11-16T08:00',
                    'ocr_ket_thuc': '2026-11-16T09:10'}
-    assert MT.gop_ba_chieu(None, {'ho_so': 1}, {'ho_so': 2}) == {'ho_so': 3}                     # phiên mới: lô kia ghi trước
-    assert MT.gop_ba_chieu({'k': 1, 'x': 'cu'}, {'k': 1, 'x': 'cu'}, {'x': 'moi'}) == {'x': 'moi'}    # lô không đổi: giữ bản đang có
+    assert MT.merge_three_way(None, {'ho_so': 1}, {'ho_so': 2}) == {'ho_so': 3}                     # phiên mới: lô kia ghi trước
+    assert MT.merge_three_way({'k': 1, 'x': 'cu'}, {'k': 1, 'x': 'cu'}, {'x': 'moi'}) == {'x': 'moi'}    # lô không đổi: giữ bản đang có
 
 
 def _buoc_4_lo(nhan, chen=None):
@@ -53,8 +53,8 @@ def _buoc_4_lo(nhan, chen=None):
     nhan[...] ghi lại nguồn gói thấy; chen(): chạy giữa chừng (lô kia làm trọn trong lúc lô này đang chạy)."""
     def chay(goc_, tho_, ts, giu, workers):
         from trung_tam import so_sach as SS
-        cfg, _, _ = SS.loi()
-        _, review = RS.loi()
+        cfg, _, _ = SS.error()
+        _, review = RS.error()
         nguon = goc_ / tho_['thu_muc_nguon']
         nhan[ts['lo']] = sorted(p.relative_to(nguon).as_posix() for p in nguon.rglob('*.pdf'))
         dot = cfg.thu_muc_dot(tho_['ma_phien'], dot_dir=cfg.duong_dan(goc_, tho_['ma_dia_ban'])['DOT_DIR'])['DOT']
@@ -90,12 +90,12 @@ def test_hai_lo_chay_chong_nhau_bao_xong_lan_luot_giu_phan_cua_ca_hai(phien, may
     nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'so_may': 2, 'ghi_de': True}, headers=admin)
     assert r.status_code == 422                                                       # Ép chạy lại không chia lô
-    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.ma == PHIEN_MAY)).scalar_one()
+    po = phien.execute(select(M.OcrSession).where(M.OcrSession.ma == PHIEN_MAY)).scalar_one()
     mf0, tk0 = po.manifest, po.tong_ket
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json={'don_vi': 'Thôn A', 'so_may': 3, 'ten_may': 'MAY-A'}, headers=admin)
     assert r.status_code == 201, r.text
     cac = r.json()['cac_viec']
-    nd_admin = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'admin@gmail.com')).scalar_one()
+    nd_admin = phien.execute(select(M.User).where(M.User.email == 'admin@gmail.com')).scalar_one()
     assert all(v['tham_so']['may_tho_cua'] == nd_admin.id and 'may_tho' not in v['tham_so'] for v in cac)   # chia trong máy thợ của người xếp
     assert [(v['khoa_trung'], v['tham_so']['lo'], v['tham_so']['so_lo']) for v in cac] == [
         (f'ocr:{PHIEN_MAY}#1', 1, 2), (f'ocr:{PHIEN_MAY}#2', 2, 2)]                      # 2 hồ sơ chưa OCR → 2 lô dù xin 3
@@ -104,31 +104,31 @@ def test_hai_lo_chay_chong_nhau_bao_xong_lan_luot_giu_phan_cua_ca_hai(phien, may
     for than in ({'don_vi': 'Thôn A'}, {'don_vi': 'Thôn A', 'so_may': 2}):
         r = may_khach.post(f'/api/v1/dia-ban/{db_id}/ocr', json=than, headers=admin)
         assert (r.status_code, r.json()['ma'], r.json()['hien_tai']['id']) == (409, 'da_co', cac[0]['id'])
-    with pytest.raises(LoiApi) as e:
-        TN.kiem_dang_ocr(phien, db_id, ['Thôn A'], 'gcn')
+    with pytest.raises(ApiError) as e:
+        TN.check_ocring(phien, db_id, ['Thôn A'], 'gcn')
     assert e.value.ma == 'dang_ocr'
 
     v1 = kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']
     v2 = kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']
     assert (v1['tham_so']['lo'], v2['tham_so']['lo']) == (1, 2)
-    nhan, mc = {}, tho.MayChu(kh)
+    nhan, mc = {}, tho.Server(kh)
 
     def lam(v, chen=None):
-        return tho.lam_mot_viec(mc, v, tho.KhoDem(tmp_path / f'dem{v["id"]}'), lam=lambda *a, **kw: tho.lam_ocr(*a, **kw, chay=_buoc_4_lo(nhan, chen)),
-                                nghi_gia_han=3600)
+        return tho.run_one_job(mc, v, tho.CountStore(tmp_path / f'dem{v["id"]}'), work=lambda *a, **kw: tho.run_ocr(*a, **kw, run=_buoc_4_lo(nhan, chen)),
+                                pause_extend_lease=3600)
     # lô 1 dựng gói, rồi trong lúc nó chạy lô 2 làm trọn và báo xong trước
     assert lam(v1, chen=lambda: lam(v2)) == 'xong'
     assert nhan == {1: ['HS1/HS1-GCN.pdf', 'HS2-GCN.pdf'], 2: ['HS3/HS3-GCN.pdf']}     # gói của mỗi lô chỉ có nguồn của lô đó
     phien.expire_all()
-    po = phien.get(M.PhienOcr, po.id)
+    po = phien.get(M.OcrSession, po.id)
     them = sorted(f['ma_ho_so'] for f in po.manifest['files'] if f not in (mf0 or {}).get('files', []))
     assert them == ['HS2', 'HS3']
     assert po.tong_ket['ho_so'] == int((tk0 or {}).get('ho_so') or 0) + 2
     assert po.tong_ket['dong_sau_tach'] == int((tk0 or {}).get('dong_sau_tach') or 0) + 2
     assert sorted(x['lo'] for x in po.tong_ket['lan_chay'] if isinstance(x, dict) and 'lo' in x) == [1, 2]
-    ma_dong = [b.ma_dong for b in RS.doc_bang(phien, po.id, 'ra_soat.xlsx')]
+    ma_dong = [b.ma_dong for b in RS.read_table(phien, po.id, 'ra_soat.xlsx')]
     assert {'HS2#1', 'HS3#1'} <= set(ma_dong)
-    assert sorted(h for h in phien.execute(select(M.HoSo.ma).where(M.HoSo.phien_ocr_id == po.id)).scalars()) == ['HS1', 'HS2', 'HS3']
+    assert sorted(h for h in phien.execute(select(M.Dossier.ma).where(M.Dossier.phien_ocr_id == po.id)).scalars()) == ['HS1', 'HS2', 'HS3']
     for v in (v1, v2):
         x = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nv).json()
         assert x['trang_thai'] == 'xong' and x['tham_so']['goc_lo']['lan_nhan'] == 1

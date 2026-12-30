@@ -311,7 +311,7 @@ def test_bieu_1_may_chu_dung_doc_lai_dung_chu(tmp_path):
     from trung_tam import bo_chay
     d = {'dong': 7, 'ma': '=AB 123456', 'to_thua': '12_34', 'chu': '=Nguyễn Văn Giả', 'dia_chi': '=HYPERLINK("http://x.invalid")'}
     f = tmp_path / 'BIEU_01.xlsx'
-    bo_chay.ghi_bieu_1(f, SimpleNamespace(ma={'k': [d]}, to_thua={'12_34': [d]}, sheet='BIEU 01'))
+    bo_chay.write_form1(f, SimpleNamespace(ma={'k': [d]}, to_thua={'12_34': [d]}, sheet='BIEU 01'))
     assert not _cong_thuc(f)
     dl = da_lam.doc_tu_wb(openpyxl.load_workbook(f, data_only=True), 'BIEU 01', f.name)
     (r,), = dl.to_thua.values()

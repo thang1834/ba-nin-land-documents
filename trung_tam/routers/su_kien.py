@@ -47,10 +47,10 @@ async def _in_pool(func, *args):
 def _read_once(session_factory, token, cursor):
     """Một lần đọc (đồng bộ, chạy trong nhóm luồng): None khi phiên hết hiệu lực / người bị khóa, không thì các sự kiện mới."""
     with session_factory() as session:
-        row = xac_thuc.tim_phien(session, token)
+        row = xac_thuc.find_session(session, token)
         if row is None or row[2].khoa:
             return None
-        return dong_bo.doc_su_kien(session, xac_thuc.NguoiHienTai(row[2], row[1], row[0].id), cursor, MAX_EVENTS_PER_READ)
+        return dong_bo.read_events(session, xac_thuc.CurrentUser(row[2], row[1], row[0].id), cursor, MAX_EVENTS_PER_READ)
 
 
 # ------------------------------------------------------------------------------------------------------------ đánh thức
@@ -88,7 +88,7 @@ class Chuong:
 
     def _poll(self, token_hashes):
         with self._session_factory() as session:
-            return dong_bo.id_su_kien_moi_nhat(session), xac_thuc.con_dung_duoc(session, token_hashes)
+            return dong_bo.latest_event_id(session), xac_thuc.still_valid(session, token_hashes)
 
     def _run(self):
         mark = None                              # None: lượt đầu / vừa không hỏi được → đánh thức tất cả
@@ -117,7 +117,7 @@ async def luong_su_kien(session_factory, bell, token, since, once, ping=PING_INT
     """Bộ sinh các khối SSE. Đăng ký với `bell` TRƯỚC lần đọc đầu và xóa cờ TRƯỚC mỗi lần đọc: sự kiện commit sau lần đọc chắc chắn đặt lại
     cờ, không bao giờ ngủ quên."""
     cursor, clock = since, asyncio.get_running_loop().time
-    listener = None if once else bell.join(xac_thuc.bam(token))
+    listener = None if once else bell.join(xac_thuc.hash_token(token))
     try:
         ping_deadline = clock() + ping
         while True:
@@ -151,16 +151,16 @@ async def luong_su_kien(session_factory, bell, token, since, once, ping=PING_INT
 
 def _open(request, since):
     """Kiểm phiên đăng nhập như mọi tuyến (xac_thuc.nguoi_hien_tai) → con trỏ bắt đầu."""
-    with request.app.state.nha_may_phien.begin() as session:
-        xac_thuc.nguoi_hien_tai(request, session)
+    with request.app.state.session_factory.begin() as session:
+        xac_thuc.current_user(request, session)
         if since is None and request.headers.get('Last-Event-ID', '').isdigit():
             since = int(request.headers['Last-Event-ID'])
-        return dong_bo.id_su_kien_moi_nhat(session) if since is None else since
+        return dong_bo.latest_event_id(session) if since is None else since
 
 
 @router.get('/su-kien')
 async def su_kien(request: Request, tu: int | None = None, mot_lan: bool = False):
     state = request.app.state
     since = await _in_pool(_open, request, tu)
-    return StreamingResponse(luong_su_kien(state.nha_may_phien, state.chuong_su_kien, xac_thuc.chuoi_phien(request), since, mot_lan),
+    return StreamingResponse(luong_su_kien(state.session_factory, state.event_hub, xac_thuc.session_string(request), since, mot_lan),
                              media_type='text/event-stream', headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'})

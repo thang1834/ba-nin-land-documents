@@ -4,7 +4,7 @@ import zipfile
 
 import pytest
 
-from trung_tam.kiem_office import kiem_office_zip
+from trung_tam.kiem_office import check_office_zip
 
 
 def _zip(muc):
@@ -16,9 +16,9 @@ def _zip(muc):
 
 
 def test_kiem_office_zip_chan_nen_phinh():
-    kiem_office_zip(_zip({'xl/sharedStrings.xml': b'<si/>' * 1000}))          # file thường: qua
-    kiem_office_zip(b'khong phai zip')                                        # xls cũ: bỏ qua
+    check_office_zip(_zip({'xl/sharedStrings.xml': b'<si/>' * 1000}))          # file thường: qua
+    check_office_zip(b'khong phai zip')                                        # xls cũ: bỏ qua
     phinh = _zip({'xl/sharedStrings.xml': b'0' * (101 * 1024 * 1024)})       # nén còn rất nhỏ
     assert len(phinh) < 1024 * 1024
     with pytest.raises(ValueError, match='nén phình'):
-        kiem_office_zip(phinh)
+        check_office_zip(phinh)

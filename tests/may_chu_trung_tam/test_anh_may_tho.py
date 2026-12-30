@@ -29,17 +29,17 @@ def _gieo(m, trang_thai='dang_chup', goc=None, xoay=0):
     c = _gieo_nhap(m)
     db0 = c['db0']
     with sessionmaker_(m) as p:
-        s1 = p.execute(select(M.Tep.id).where(M.Tep.sha256 == S['s1'])).scalar_one()
-        h = M.TnHoSo(dia_ban_id=db0, ngay=date(2026, 12, 1), thon='Alpha', ma='GT1', trang_thai=trang_thai, nguoi_dung_id=c['id_nv'])
+        s1 = p.execute(select(M.FileRecord.id).where(M.FileRecord.sha256 == S['s1'])).scalar_one()
+        h = M.IntakeDossier(dia_ban_id=db0, ngay=date(2026, 12, 1), thon='Alpha', ma='GT1', trang_thai=trang_thai, nguoi_dung_id=c['id_nv'])
         p.add(h)
         p.flush()
-        t = M.TnTrang(ho_so_id=h.id, loai='GT', stt=1, tep_id=s1, rong=800, cao=600, goc=goc, xoay=xoay)
+        t = M.IntakePage(ho_so_id=h.id, loai='GT', stt=1, tep_id=s1, rong=800, cao=600, goc=goc, xoay=xoay)
         p.add(t)
         p.flush()
-        v = [M.Viec(dia_ban_id=db0, loai='anh_trang', trang_thai='cho', tham_so={'ho_so_id': h.id, 'trang_id': t.id, 'tep': [S['s1'], S['s2'], S['s1']]}),
-             M.Viec(dia_ban_id=db0, loai='anh_ra_soat', trang_thai='cho', tham_so={'tep': ['KHONG-PHAI-SHA']}),
-             M.Viec(dia_ban_id=db0, loai='doc_phieu', trang_thai='cho', tham_so={'tep': [S['s3']]}),
-             M.Viec(dia_ban_id=db0, loai='doc_bia', trang_thai='cho', tham_so={'ho_so_id': h.id})]       # việc nền đọc bìa của máy chủ
+        v = [M.Job(dia_ban_id=db0, loai='anh_trang', trang_thai='cho', tham_so={'ho_so_id': h.id, 'trang_id': t.id, 'tep': [S['s1'], S['s2'], S['s1']]}),
+             M.Job(dia_ban_id=db0, loai='anh_ra_soat', trang_thai='cho', tham_so={'tep': ['KHONG-PHAI-SHA']}),
+             M.Job(dia_ban_id=db0, loai='doc_phieu', trang_thai='cho', tham_so={'tep': [S['s3']]}),
+             M.Job(dia_ban_id=db0, loai='doc_bia', trang_thai='cho', tham_so={'ho_so_id': h.id})]       # việc nền đọc bìa của máy chủ
         p.add_all(v)
         p.commit()
         c.update({'ho_so': h.id, 'trang': t.id, **{f'v{i}': x.id for i, x in enumerate(v)}})
