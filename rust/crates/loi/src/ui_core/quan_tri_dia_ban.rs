@@ -228,7 +228,7 @@ pub fn to_thon_tu_bang(dong: &[(String, Vec<String>)], ds_thon: &[String], thon_
     Ok((ra, loi))
 }
 
-/// Tên gợi ý cho hộp thêm thôn trên máy chủ trung tâm (routers/quan_tri_dia_ban._goi_y — như `goi_y_thon`): đơn vị đã có hồ sơ quét,
+/// Tên gợi ý cho hộp thêm thôn trên máy chủ trung tâm (routers/quan_tri_dia_ban._village_suggestions — như `goi_y_thon`): đơn vị đã có hồ sơ quét,
 /// xếp theo tên (sorted), bỏ tên đã có trong ds_thon / trùng nhau (so chuan_tdp), tên trùng thư mục xã và tên không dùng được làm đơn vị.
 /// Đơn vị bắt đầu bằng '_' vẫn nhận (bản Python không bỏ như thư mục `_…` trên máy).
 pub fn goi_y<'a>(ma_dia_ban: &str, don_vi: impl IntoIterator<Item = &'a str>, ds_thon: &[String]) -> Vec<String> {

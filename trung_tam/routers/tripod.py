@@ -171,7 +171,7 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
         kq = {'anh_goc': {**anh_mod.kich_thuoc(du_lieu), 'kieu': 'anh' if kieu == 'anh' else 'khung', 'kb': len(du_lieu) // 1024}}
         d = l['dich']
         if l['kieu'] == 'don':
-            don = DM._cua(phien, ai, d['don_mo_id'], khoa=True)
+            don = DM._require_open_form(phien, ai, d['don_mo_id'], lock=True)
             if not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
                 raise LoiApi(415, 'anh_sai', 'Chỉ nhận ảnh JPEG hoặc PNG.', truong='anh')
             kq['don'] = DM.day_du(DM.nhan_anh(phien, kho, ai, don, d['loai'], du_lieu))
@@ -236,8 +236,8 @@ def _ra_lenh(phien, ai, id_, vao):
             raise LoiApi(422, DU_LIEU_SAI, 'Chế độ tripod chỉ chụp mặt trước hoặc mặt sau của thẻ.', truong='loai')
         if vao.don_mo_id is None:
             raise LoiApi(422, DU_LIEU_SAI, 'Thiếu đơn đang mở.', truong='don_mo_id')
-        d = DM._cua(phien, ai, vao.don_mo_id)
-        DM._con_mo(d)
+        d = DM._require_open_form(phien, ai, vao.don_mo_id)
+        DM._require_still_open(d)
         if d.dia_ban_id != id_:
             raise LoiApi(404, KHONG_CO, 'Không có đơn đang mở này.')
         dich, nhan = {'don_mo_id': d.id, 'loai': vao.loai}, f'CCCD mặt {"trước" if vao.loai == "truoc" else "sau"}'

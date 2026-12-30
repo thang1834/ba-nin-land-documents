@@ -293,8 +293,8 @@ def _file_store(request):
 def _require_uploaded_files(session, store, id_, hashes):
     """Tệp người dùng đưa vào chỉ nhận khi đã tải lên Ở ĐỊA BÀN NÀY (POST /dia-ban/{id}/tep/thieu + PUT /dia-ban/{id}/tep/{sha256} —
     routers/don_dkdd.py; kho có tệp từ địa bàn khác vẫn coi là thiếu) → {sha256: số byte}; thiếu → 409 thieu_tep."""
-    from trung_tam.routers.don_dkdd import _da_tai_len
-    co = _da_tai_len(session, store, id_, set(hashes))
+    from trung_tam.routers.don_dkdd import _uploaded_file_ids
+    co = _uploaded_file_ids(session, store, id_, set(hashes))
     thieu = sorted(set(hashes) - set(co))
     if thieu:
         raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp chưa tải lên máy chủ — tải tệp lên trước.', thieu=thieu)
@@ -383,7 +383,7 @@ async def tai_len_zip_ho_so_quet(id_: int, don_vi: str, request: Request, loai: 
 
 def _extract_zip(session, user, store, id_, kind, unit, zip_path, zip_name):
     from trung_tam import nhat_ky
-    from trung_tam.routers.don_dkdd import _ghi_tai_len
+    from trung_tam.routers.don_dkdd import _record_upload
     kq = HQ.giai_nen_zip(zip_path, unit, store)
     if kq['loi']:
         raise LoiApi(422, DU_LIEU_SAI, kq['loi'], truong='zip')
@@ -391,7 +391,7 @@ def _extract_zip(session, user, store, id_, kind, unit, zip_path, zip_name):
         raise LoiApi(422, DU_LIEU_SAI, 'Trong ZIP không có file PDF / ảnh nào dùng được' + (f' ({kq["bo"][0]["ly_do"]})' if kq['bo'] else '') + '.',
                      truong='zip', bo_qua=kq['bo'][:50])
     for _, sha, co in kq['tep']:
-        _ghi_tai_len(session, user, id_, sha, co)
+        _record_upload(session, user, id_, sha, co)
     try:
         ghi = HQ.ghi(session, id_, kind, unit, kq['tep'], user.nguoi.id)
     except ValueError as e:

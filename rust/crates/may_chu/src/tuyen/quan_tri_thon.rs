@@ -56,7 +56,7 @@ fn thon_cu(v: &J) -> Kq<Vec<(String, Vec<String>)>> {
     Ok(ra)
 }
 
-/// quan_tri_dia_ban._thon: thôn theo thu_tu, id.
+/// quan_tri_dia_ban._villages: thôn theo thu_tu, id.
 async fn doc_thon(kn: &mut PgConnection, db: i64) -> Kq<Vec<Thon>> {
     let mut ra = Vec::new();
     for r in sqlx::query("SELECT ten, to_ban_do::text AS to_, thon_cu::text AS cu FROM thon WHERE dia_ban_id = $1 ORDER BY thu_tu, id")
@@ -83,7 +83,7 @@ fn gan<T>(d: &mut Vec<(String, T)>, k: &str, v: T) {
     }
 }
 
-/// Địa bàn theo mã (quan_tri_dia_ban._dia_ban): (id, mã, cau_hinh dạng chữ).
+/// Địa bàn theo mã (quan_tri_dia_ban._locality_by_code): (id, mã, cau_hinh dạng chữ).
 async fn dia_ban_theo_ma(kn: &mut PgConnection, ma: &str) -> Kq<(i64, String, Option<String>)> {
     let r = sqlx::query("SELECT id, ma, cau_hinh::text AS ch FROM dia_ban WHERE ma = $1")
         .bind(ma)
@@ -93,7 +93,7 @@ async fn dia_ban_theo_ma(kn: &mut PgConnection, ma: &str) -> Kq<(i64, String, Op
     Ok((r.try_get("id")?, r.try_get("ma")?, r.try_get("ch")?))
 }
 
-/// _to_theo_bo(…)[0]: {tên bộ: [tờ]} — hai bộ cùng tên thì bộ sau thay tại chỗ (dict của Python).
+/// _sheets_by_set(…)[0]: {tên bộ: [tờ]} — hai bộ cùng tên thì bộ sau thay tại chỗ (dict của Python).
 fn to_theo_bo(cb: &super::ban_do::CacBo) -> Vec<(String, Vec<String>)> {
     let mut ra = Vec::new();
     for (b, ds) in cb.bo.iter().zip(&cb.theo_bo) {
@@ -110,7 +110,7 @@ struct DongTo {
     tu: Vec<String>,
 }
 
-/// GET /api/v1/quan-tri-dia-ban/to?dia_ban= — quan_tri_dia_ban._bang_to: QT.bang_to(tờ của thôn, tờ theo bộ, bảng quy đổi) + tên thôn.
+/// GET /api/v1/quan-tri-dia-ban/to?dia_ban= — quan_tri_dia_ban._sheet_table: QT.bang_to(tờ của thôn, tờ theo bộ, bảng quy đổi) + tên thôn.
 pub async fn bang_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     #[derive(Serialize)]
     struct Ra {
@@ -175,7 +175,7 @@ struct Xa {
     ghi_chu: Vec<String>,
 }
 
-/// GET /api/v1/quan-tri-dia-ban/thon-moi-xa — mỗi xã chưa cất (theo mã) một bảng thôn như quan_tri_dia_ban._bang_thon.
+/// GET /api/v1/quan-tri-dia-ban/thon-moi-xa — mỗi xã chưa cất (theo mã) một bảng thôn như quan_tri_dia_ban._village_table.
 pub async fn thon_moi_xa(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     #[derive(Serialize)]
     struct Ra {

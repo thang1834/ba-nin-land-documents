@@ -26,9 +26,9 @@ use crate::tuyen::ban_do::json::{self as bj, J};
 mau!(MAU_ID, r"^\d{8}_\d{6}_[0-9a-f]{4}$");
 mau!(MAU_SHA, r"^[0-9a-f]{64}$");
 mau!(MAU_TRANG_THAI, r"^(da_luu|da_chuyen|huy)$");
-/// don_dkdd.MA_KHACH_MAY
+/// don_dkdd.ADMIN_MACHINE_CLIENT_PREFIX
 const MA_KHACH_MAY: &str = "may_quan_tri:";
-/// routers/nhap.NGUON_MAY
+/// routers/nhap.ADMIN_MACHINE_SOURCE
 const NGUON_MAY: &str = "may_quan_tri";
 
 /// Một đơn gửi lên (DonMay).
@@ -190,7 +190,7 @@ async fn tep_id(g: &mut Ghi<'_>, sha: &str, co: i64) -> Kq<i64> {
         .await?)
 }
 
-/// don_dkdd._ghi_tai_len + TN.tep_id (so_don gọi cả hai cho mỗi tệp mới).
+/// don_dkdd._record_upload + TN.tep_id (so_don gọi cả hai cho mỗi tệp mới).
 async fn tep_cua(g: &mut Ghi<'_>, db: i64, sha: &str, co: i64) -> Kq<i64> {
     let tid = tep_id(g, sha, co).await?;
     sqlx::query(
@@ -246,7 +246,7 @@ fn may_cua(form: &J) -> Kq<J> {
     }
 }
 
-/// _nguoi_sua_don: (Gmail, lúc) của lần đổi gần nhất ngay trên máy chủ.
+/// _last_form_editor: (Gmail, lúc) của lần đổi gần nhất ngay trên máy chủ.
 async fn nguoi_sua_don(g: &mut Ghi<'_>, d: &Cu) -> Kq<(String, String)> {
     let nk = sqlx::query(concat!(
         "SELECT coalesce(u.email, '') AS email, ",

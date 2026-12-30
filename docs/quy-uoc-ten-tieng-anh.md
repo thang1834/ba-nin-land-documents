@@ -3,12 +3,12 @@
 Walter chốt 14/12/2026: chuyển dần tên biến, hàm và comment sang tiếng
 Anh chuyên nghiệp. Quy ước này bắt đầu ở giai đoạn 1 (mã mới + công cụ
 kiểm tra tên mới), sau đó đổi tên mã hiện có theo từng đợt nhỏ: **đã tới
-đợt gom routers nửa B ngày 30/12/2026** (#1045; đợt 198–208 đã gộp vào main;
-đợt gom routers nửa B đổi tên nội bộ (helper/class private, hằng nội bộ,
-tham số phụ thuộc/thân `session`/`user`/`payload`/`replay`/`background`) của 17 module
-`trung_tam/routers/` từ `quan_tri_nguoi.py` tới `viec.py`, giữ nguyên
-handler/tên công khai ghim parity Rust, tuyến, khóa API/JSON và trường thân;
-nửa A `ban_app.py`–`quan_tri_dia_ban.py` ở PR riêng).
+đợt gom routers nửa A + B ngày 30/12/2026** (#1045; đợt 198–208 đã gộp vào main;
+đợt gom routers đổi tên nội bộ (helper/class private, hằng nội bộ,
+tham số phụ thuộc/thân `session`/`user`/`payload`/`replay`/`background`) của cả
+`trung_tam/routers/` (nửa A `ban_app.py`–`quan_tri_dia_ban.py`, nửa B
+`quan_tri_nguoi.py`–`viec.py`), giữ nguyên
+handler/tên công khai ghim parity Rust, tuyến, khóa API/JSON và trường thân).
 Phạm vi còn lại gồm biến cục bộ/tham số ở một số module (ví dụ `cccd.py`), `scripts/` còn lại
 và `ui/core/` còn lại. Đổi tên chạm parity
 Python/Rust, golden `sinh.json`, khóa API/JSON và tên cột CSDL nên vẫn
