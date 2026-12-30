@@ -6,6 +6,7 @@
 // giao diện tải xong để khỏi nháy sáng — #1047). Màu trạng thái thửa / chip nghiệp vụ không đổi ý nghĩa; bản đồ
 // Leaflet và biểu đồ dùng cùng token tối (#1047). Tab khác đổi lựa chọn thì tab này theo ngay (sự kiện storage).
 import { computed, ref } from 'vue'
+import { MAU_NEN_SANG, MAU_NEN_TOI } from './mau-du-lieu'
 
 export type CheDo = 'he-thong' | 'sang' | 'toi'
 export const DS_CHE_DO: CheDo[] = ['he-thong', 'sang', 'toi']
@@ -28,7 +29,7 @@ function apDung(): void {
   goc.style.colorScheme = dangToi.value ? 'dark' : 'light'
   goc.style.backgroundColor = ''   // bỏ nền script chống nháy trong index.html đặt: từ đây main.css (--gtdd-nen) quyết
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-  if (meta) meta.content = dangToi.value ? '#212121' : '#ffffff'   // khớp --gtdd-nen hai chế độ (index.html đặt trước)
+  if (meta) meta.content = dangToi.value ? MAU_NEN_TOI : MAU_NEN_SANG   // khớp --gtdd-nen hai chế độ (index.html đặt trước)
 }
 
 let daGanNghe = false

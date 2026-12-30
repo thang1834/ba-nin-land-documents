@@ -3699,7 +3699,13 @@ describe('token trang đo bảng + bề mặt tĩnh còn lại (#1049 đợt 66)
         .replace(/<!--[\s\S]*?-->/g, '')
         .replace(/\/\/[^\n]*/g, ''))
       .join('\n')
-    expect(beMat).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/i)
+    // Ngoại lệ duy nhất: meta theme-color + script chống nháy sáng trong index.html (#1047) chạy trước khi CSS tải
+    // xong nên không đọc var() được — chỉ đúng hai màu nền trang, khóa khớp token --gtdd-nen ở dưới như favicon.
+    expect(beMat.replace(/#212121|#ffffff/gi, '')).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(/i)
+    expect(mainCss).toContain('--gtdd-nen: #ffffff;')
+    expect(mainCss).toContain('--gtdd-nen: #212121;')
+    const index = doc('index.html').replace(/<!--[\s\S]*?-->/g, '')
+    expect(index.match(/#[0-9a-f]+/gi)).toEqual(['#ffffff', '#212121', '#ffffff', '#212121', '#ffffff'])
     expect(beMat).not.toMatch(/\b\d+(?:\.\d+)?(?:px|rem|em|vh|vw|dvh|svh|ms|deg)\b/)
     // Favicon là tệp tĩnh trình duyệt nạp riêng, không đọc var() của
     // main.css: khoá hai màu khớp token chính/trắng hiện hành.
