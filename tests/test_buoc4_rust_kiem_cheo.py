@@ -15,7 +15,7 @@ import buoc4_rust as B
 from ocr import extract, toa_do
 
 B4 = importlib.import_module('4_ocr_processor')
-PY_GAN = getattr(toa_do._gan_o, '__wrapped__', toa_do._gan_o)
+PY_GAN = getattr(toa_do._assign_cells, '__wrapped__', toa_do._assign_cells)
 PY_DOC = getattr(B4._doc_ho_so, '__wrapped__', B4._doc_ho_so)
 
 
@@ -82,24 +82,24 @@ def _json(x):
 @pytest.mark.parametrize('llm', [False, True])
 def test_dict_nguon_dung_chung_ghi_nhu_python(llm):
     py = _ho_so(llm)
-    PY_GAN(py[0], TRANG, toa_do.COT_KHONG_TIM)
+    PY_GAN(py[0], TRANG, toa_do.NOT_FOUND_COLUMNS)
     rs = _ho_so(llm)
     gia = RustGia()
-    B.wrap_assign_cells(PY_GAN, m=gia, mode='1')(rs[0], TRANG, toa_do.COT_KHONG_TIM)
+    B.wrap_assign_cells(PY_GAN, m=gia, mode='1')(rs[0], TRANG, toa_do.NOT_FOUND_COLUMNS)
     assert gia.goi == 1
     assert _json(rs) == _json(py)                              # cả dòng lẫn GCN (dict dùng chung) như bản Python
     assert rs[0][0]['_fields_src']['H'] is rs[0][1]['_fields_src']['H'] is rs[1]['chu'][0]['src']
     if not llm:                                               # bản Python: hộp H của dòng đầu là của dòng sau (đè)
-        assert py[0][0]['_fields_src']['H']['bbox'] == toa_do.tim_khung('H', 'Nguyễn Thị Bình', KHUNG)
+        assert py[0][0]['_fields_src']['H']['bbox'] == toa_do.find_frame('H', 'Nguyễn Thị Bình', KHUNG)
 
 
 def test_dem_lech_khong_bao_nham_khi_dung_chung():
     B.DIFFS.clear()
     rows, _ = _ho_so()
-    B.wrap_assign_cells(PY_GAN, m=RustGia(), mode='so')(rows, TRANG, toa_do.COT_KHONG_TIM)
+    B.wrap_assign_cells(PY_GAN, m=RustGia(), mode='so')(rows, TRANG, toa_do.NOT_FOUND_COLUMNS)
     assert not B.DIFFS
     goc, _ = _ho_so()
-    PY_GAN(goc, TRANG, toa_do.COT_KHONG_TIM)
+    PY_GAN(goc, TRANG, toa_do.NOT_FOUND_COLUMNS)
     assert _json(rows) == _json(goc)                          # chế độ so trả đúng bản Python
 
 
@@ -107,9 +107,9 @@ def test_hai_dong_chung_mot_fields_src_nhuong_python():
     rows, _ = _ho_so()
     rows[1]['_fields_src'] = rows[0]['_fields_src']
     py = copy.deepcopy(rows)
-    PY_GAN(py, TRANG, toa_do.COT_KHONG_TIM)
+    PY_GAN(py, TRANG, toa_do.NOT_FOUND_COLUMNS)
     gia = RustGia()
-    B.wrap_assign_cells(PY_GAN, m=gia, mode='1')(rows, TRANG, toa_do.COT_KHONG_TIM)
+    B.wrap_assign_cells(PY_GAN, m=gia, mode='1')(rows, TRANG, toa_do.NOT_FOUND_COLUMNS)
     assert gia.goi == 0 and _json(rows) == _json(py)
 
 
@@ -153,9 +153,9 @@ def M():
 @pytest.mark.parametrize('llm', [False, True])
 def test_module_dict_dung_chung(M, llm):
     py = _ho_so(llm)
-    PY_GAN(py[0], TRANG, toa_do.COT_KHONG_TIM)
+    PY_GAN(py[0], TRANG, toa_do.NOT_FOUND_COLUMNS)
     rs = _ho_so(llm)
-    B.wrap_assign_cells(PY_GAN, m=M, mode='1')(rs[0], TRANG, toa_do.COT_KHONG_TIM)
+    B.wrap_assign_cells(PY_GAN, m=M, mode='1')(rs[0], TRANG, toa_do.NOT_FOUND_COLUMNS)
     assert _json(rs) == _json(py)
 
 
@@ -172,7 +172,7 @@ LA = [('H', unicodedata.normalize('NFD', 'Nguyễn Văn An'), KHUNG), ('AA', '1_
 @pytest.mark.parametrize('cot,v,khung', LA)
 def test_module_tim_khung_dau_vao_la(M, cot, v, khung):
     try:
-        mong = ('ok', toa_do.tim_khung(cot, v, khung))
+        mong = ('ok', toa_do.find_frame(cot, v, khung))
     except Exception as e:  # noqa: BLE001 — bản Python ném lỗi: bản Rust phải nhường (bên gọi chạy lại bản Python, nhận đúng lỗi)
         mong = ('loi', type(e))
     try:

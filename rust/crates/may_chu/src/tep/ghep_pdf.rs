@@ -1,4 +1,4 @@
-//! Ghép ảnh JPEG thành PDF (ingest._ghep_pdf): mỗi ảnh một trang, MỘT dpi cho cả PDF =
+//! Ghép ảnh JPEG thành PDF (ingest._merge_pdf): mỗi ảnh một trang, MỘT dpi cho cả PDF =
 //! max(72, cạnh dài nhất của MỌI trang / 11.69) (cạnh dài ≈ khổ A4), title = stem, không ghi ngày tạo.
 //!
 //! Khác bản Python ở một điểm có lợi cho Rust: Pillow giải mã rồi tái mã hóa mọi trang (JPEG quality 90);
@@ -13,7 +13,7 @@ use crate::loi_api::{Kq, Loi};
 
 const HONG: Loi = Loi::Nhuong("lopdf không ghi được PDF ghép");
 
-/// `ingest._ghep_pdf`: `(jpeg, rộng, cao)` theo thứ tự → PDF. `tieu_de` là `_GCN` / `_GT` như bản Python
+/// `ingest._merge_pdf`: `(jpeg, rộng, cao)` theo thứ tự → PDF. `tieu_de` là `_GCN` / `_GT` như bản Python
 /// (stem của tên file đích `_<loại>.pdf`).
 pub(crate) fn ghep(tieu_de: &str, trang: &[(Vec<u8>, u32, u32)]) -> Kq<Vec<u8>> {
     if trang.is_empty() {

@@ -15,10 +15,10 @@ from pathlib import Path
 import requests
 
 import config
-from kho.loi import KhoChuaDangNhap, KhoLoi
+from kho.loi import StoreNotSignedIn, StoreError
 
-PHAM_VI = ('https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/spreadsheets')
-URL_THU_HOI = 'https://oauth2.googleapis.com/revoke'
+SCOPES = ('https://www.googleapis.com/auth/drive', 'https://www.googleapis.com/auth/spreadsheets')
+REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
 UA_GZIP = 'GTDD-kho (gzip)'          # User-Agent có "gzip": điều kiện để Google nén phản hồi
 
 
@@ -26,51 +26,51 @@ def _dpapi():
     try:
         import win32crypt
     except ImportError as e:   # pragma: no cover - chỉ chạy trên Windows
-        raise KhoLoi('Thiếu pywin32 (win32crypt) để mã hóa token — pip install -r requirements.txt') from e
+        raise StoreError('Thiếu pywin32 (win32crypt) để mã hóa token — pip install -r requirements.txt') from e
     return win32crypt
 
 
-def ma_hoa(b):
+def encrypt(b):
     return _dpapi().CryptProtectData(b, 'GTDD kho', None, None, None, 0)
 
 
-def giai_ma(b):
+def decrypt(b):
     return _dpapi().CryptUnprotectData(b, None, None, None, 0)[1]
 
 
-def duong_dan_token():
+def token_path():
     return Path(config.KHO_TOKEN_FILE)
 
 
-def co_token():
-    return duong_dan_token().is_file()
+def has_token():
+    return token_path().is_file()
 
 
-def luu_token(creds):
+def save_token(creds):
     """Ghi token (mã hóa) — ghi file tạm rồi thay thế, không để lại nửa file khi lỗi."""
-    f = duong_dan_token()
+    f = token_path()
     f.parent.mkdir(parents=True, exist_ok=True)
-    tam = f.with_suffix(f.suffix + '.tmp')
-    tam.write_bytes(ma_hoa(creds.to_json().encode('utf-8')))
-    os.replace(tam, f)
+    center = f.with_suffix(f.suffix + '.tmp')
+    center.write_bytes(encrypt(creds.to_json().encode('utf-8')))
+    os.replace(center, f)
     return f
 
 
-def doc_token():
+def read_token():
     """Credentials tài khoản kho đã lưu, hoặc None nếu máy này chưa đăng nhập."""
-    f = duong_dan_token()
+    f = token_path()
     if not f.is_file():
         return None
     from google.oauth2.credentials import Credentials
     try:
-        info = json.loads(giai_ma(f.read_bytes()).decode('utf-8'))
+        info = json.loads(decrypt(f.read_bytes()).decode('utf-8'))
     except Exception as e:
-        raise KhoChuaDangNhap('Token tài khoản kho trên máy này không giải mã được (chép từ máy/tài khoản Windows khác?) — '
+        raise StoreNotSignedIn('Token tài khoản kho trên máy này không giải mã được (chép từ máy/tài khoản Windows khác?) — '
                               'đăng nhập lại: python -X utf8 scripts/kho_dang_nhap.py --kho') from e
-    return Credentials.from_authorized_user_info(info, PHAM_VI)
+    return Credentials.from_authorized_user_info(info, SCOPES)
 
 
-def phien_tu_creds(creds):
+def session_from_creds(creds):
     """requests.Session đã gắn token (tự làm mới access token khi hết hạn, trong bộ nhớ). Xin phản hồi nén gzip: Google chỉ nén khi
     có CẢ Accept-Encoding: gzip lẫn chữ "gzip" trong User-Agent (https://developers.google.com/workspace/drive/api/guides/performance,
     29/10/2026). Đo trên Drive thật 30/10/2026: phản hồi vốn đã nén trước khi thêm header này (requests mặc định gửi Accept-Encoding:
@@ -82,14 +82,14 @@ def phien_tu_creds(creds):
     return s
 
 
-def phien_http():
-    creds = doc_token()
+def http_session():
+    creds = read_token()
     if creds is None:
-        raise KhoChuaDangNhap('Máy này chưa đăng nhập tài khoản kho — chạy: python -X utf8 scripts/kho_dang_nhap.py --kho')
-    return phien_tu_creds(creds)
+        raise StoreNotSignedIn('Máy này chưa đăng nhập tài khoản kho — chạy: python -X utf8 scripts/kho_dang_nhap.py --kho')
+    return session_from_creds(creds)
 
 
-def kiem_client(client_file=None):
+def check_client(client_file=None):
     """None nếu file OAuth client đúng loại "Desktop app" (khóa 'installed'); ngược lại câu báo lỗi. Client loại "Web application"
     chỉ nhận đúng địa chỉ chuyển hướng đã đăng ký nên không dùng được với đăng nhập qua 127.0.0.1 cổng ngẫu nhiên."""
     cf = Path(client_file or config.KHO_CLIENT_FILE)
@@ -105,45 +105,45 @@ def kiem_client(client_file=None):
     return f'{cf.name} không phải file OAuth client của Google'
 
 
-def dang_nhap_trinh_duyet(client_file=None, email_goi_y=None):
+def browser_sign_in(client_file=None, email_hint=None):
     """Mở trình duyệt cho người dùng tự đăng nhập Google (mật khẩu chỉ gõ trên trang của Google). Trả Credentials, CHƯA lưu —
     nơi gọi kiểm email rồi mới luu_token."""
     cf = Path(client_file or config.KHO_CLIENT_FILE)
     if not cf.is_file():
-        raise KhoChuaDangNhap(f'Thiếu {cf}: quản trị viên tạo OAuth client loại "Desktop" trong Google Cloud project của tài khoản kho, '
+        raise StoreNotSignedIn(f'Thiếu {cf}: quản trị viên tạo OAuth client loại "Desktop" trong Google Cloud project của tài khoản kho, '
                               'tải file JSON về và đặt đúng tên này (xem docs/kho-drive.md)')
-    loi = kiem_client(cf)
-    if loi:
-        raise KhoChuaDangNhap(loi)
+    error = check_client(cf)
+    if error:
+        raise StoreNotSignedIn(error)
     from google_auth_oauthlib.flow import InstalledAppFlow
-    flow = InstalledAppFlow.from_client_secrets_file(str(cf), list(PHAM_VI))
-    extra = {'login_hint': email_goi_y} if email_goi_y else {}
+    flow = InstalledAppFlow.from_client_secrets_file(str(cf), list(SCOPES))
+    extra = {'login_hint': email_hint} if email_hint else {}
     creds = flow.run_local_server(host='127.0.0.1', port=0, access_type='offline', prompt='consent',
                                   authorization_prompt_message='Mở trang này để đăng nhập Google: {url}',
                                   success_message='Đã đăng nhập. Có thể đóng trang này và quay lại GTDD.', **extra)
     if not creds.refresh_token:
-        raise KhoChuaDangNhap('Google không trả refresh token — thu hồi quyền app trong tài khoản Google (Bảo mật → '
+        raise StoreNotSignedIn('Google không trả refresh token — thu hồi quyền app trong tài khoản Google (Bảo mật → '
                               'Ứng dụng bên thứ ba) rồi đăng nhập lại')
     return creds
 
 
-def dang_xuat():
+def sign_out():
     """Bỏ token trên máy này (không báo Google). Trả True nếu có token để bỏ."""
-    f = duong_dan_token()
+    f = token_path()
     if f.is_file():
         f.unlink()
         return True
     return False
 
 
-def thu_hoi():
+def revoke():
     """Báo Google thu hồi token rồi bỏ token trên máy. Google thu hồi cả lượt cấp quyền nên các máy khác đăng nhập cùng Gmail
     với app này cũng có thể phải đăng nhập lại — dùng khi mất máy hoặc lộ token."""
-    creds = doc_token()
+    creds = read_token()
     if creds is None:
         return False
-    r = requests.post(URL_THU_HOI, data={'token': creds.refresh_token}, timeout=30)
+    r = requests.post(REVOKE_URL, data={'token': creds.refresh_token}, timeout=30)
     if r.status_code not in (200, 400):    # 400 = token đã vô hiệu từ trước
-        raise KhoLoi(f'Google không nhận lệnh thu hồi (HTTP {r.status_code}); token trên máy vẫn giữ')
-    dang_xuat()
+        raise StoreError(f'Google không nhận lệnh thu hồi (HTTP {r.status_code}); token trên máy vẫn giữ')
+    sign_out()
     return True

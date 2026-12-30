@@ -59,11 +59,11 @@ def cap_nhat_mot(app, locality_id):
         lich_su.dat(session, nguon='tu_dong')
         db = session.get(M.DiaBan, locality_id)
         source = R.NguonCsdl(session, db, app.state.kho_tep)
-        R._khoa(session, locality_id)
+        R._lock_report(session, locality_id)
         lines = []
         try:
             _, result = source.BCN.chay(source, ngay=R.TDR._hom_nay().date(), tinh_lai=False, email=EMAIL, in_ra=lines.append)
-        except R.LOI_DOC:
+        except R.READ_ERRORS:
             LOG.warning('Báo cáo ngày tự động: không đọc được file của địa bàn %s', db.ma, exc_info=True)
             session.rollback()
             return None
@@ -75,7 +75,7 @@ def cap_nhat_mot(app, locality_id):
         nhat_ky.ghi(session, None, 'sua', 'bao_cao_ngay', locality_id, sau={'cap_nhat': result['ngay'], 'thon': sorted(result['tdp']), 'tu_dong': True},
                     dia_ban_id=locality_id)
         session.commit()
-    if R._co_drive(app):
+    if R._has_drive(app):
         R.dong_bo_nen(app, locality_id)
     return len(result['tdp'])
 
@@ -138,7 +138,7 @@ def chay_mot_luot(app):
     for locality_id in locality_ids:
         if locality_id in rust:
             results[locality_id] = rust[locality_id]
-            if results[locality_id] is not None and R._co_drive(app):
+            if results[locality_id] is not None and R._has_drive(app):
                 R.dong_bo_nen(app, locality_id)
             continue
         results[locality_id] = mot_dia_ban(app, locality_id)

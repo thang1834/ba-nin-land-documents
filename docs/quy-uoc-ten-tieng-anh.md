@@ -3,11 +3,21 @@
 Walter chốt 14/12/2026: chuyển dần tên biến, hàm và comment sang tiếng
 Anh chuyên nghiệp. Quy ước này bắt đầu ở giai đoạn 1 (mã mới + công cụ
 kiểm tra tên mới), sau đó đổi tên mã hiện có theo từng đợt nhỏ: **đã tới
-đợt 208 ngày 30/12/2026** (#1045; đợt 198–207 đã gộp vào main;
+đợt gom routers nửa A + B và đợt gom PR1 scripts ngày 30/12/2026** (#1045; đợt 198–208 đã gộp vào main;
 đợt 207 là hằng/hàm công khai của `scripts/ocr/tien_xu_ly.py`;
-đợt 208 là hằng/hàm/tham số/biến cục bộ của `scripts/ban_do/khung_to.py`). Phạm vi
-còn lại gồm biến cục bộ/tham số ở một số module (ví dụ `cccd.py`), `scripts/` còn lại,
-`trung_tam/routers/` và `ui/core/` còn lại. Đổi tên chạm parity
+đợt 208 là hằng/hàm/tham số/biến cục bộ của `scripts/ban_do/khung_to.py`;
+đợt gom routers đổi tên nội bộ (helper/class private, hằng nội bộ,
+tham số phụ thuộc/thân `session`/`user`/`payload`/`replay`/`background`) của cả
+`trung_tam/routers/` (nửa A `ban_app.py`–`quan_tri_dia_ban.py`, nửa B
+`quan_tri_nguoi.py`–`viec.py`), giữ nguyên
+handler/tên công khai ghim parity Rust, tuyến, khóa API/JSON và trường thân;
+đợt gom PR1 ngày 30/12/2026 đổi toàn bộ định danh tiếng Việt còn lại của
+22 module `scripts/ban_do/` (trừ `khung_to.py`), `scripts/kho/` và
+`scripts/ocr/` (trừ `tien_xu_ly.py`) — hằng/hàm/lớp/method/tham số/biến
+cục bộ, caller và test đi kèm; giữ nguyên khóa dict/JSON (kể cả field
+`ManifestEntry` xuất manifest), tên file module, cờ CLI và chuỗi hiển thị).
+Phạm vi còn lại gồm biến cục bộ/tham số ở một số module (ví dụ `cccd.py`), `scripts/` còn lại
+và `ui/core/` còn lại. Đổi tên chạm parity
 Python/Rust, golden `sinh.json`, khóa API/JSON và tên cột CSDL nên vẫn
 làm theo đợt nhỏ, giữ nguyên khóa API/JSON/DB và chuỗi hiển thị.
 

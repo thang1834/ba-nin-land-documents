@@ -82,7 +82,7 @@ fn mo(pid: u32, quyen: windows::Win32::System::Threading::PROCESS_ACCESS_RIGHTS)
     unsafe { OpenProcess(quyen, false, pid) }.ok().map(TayNam)
 }
 
-/// Giờ tạo tiến trình (giây epoch), như `doc_dgn._tao_luc`; không hỏi được → None.
+/// Giờ tạo tiến trình (giây epoch), như `doc_dgn._created_at`; không hỏi được → None.
 #[allow(clippy::cast_precision_loss)]
 pub fn tao_luc(pid: u32) -> Option<f64> {
     let tay = mo(pid, PROCESS_QUERY_LIMITED_INFORMATION)?;

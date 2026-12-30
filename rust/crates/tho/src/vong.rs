@@ -27,7 +27,7 @@ const GIAY_DEM_9ROUTER: u64 = 60;
 
 static DEM_9ROUTER: Mutex<Option<(Instant, J)>> = Mutex::new(None);
 
-/// 9router (model OCR) của máy này trả lời không — `llm_ocr.kiem_ket_noi` (GET /models, không gửi ảnh), đệm 60 giây → {ok, ly_do}.
+/// 9router (model OCR) của máy này trả lời không — `llm_ocr.check_connection` (GET /models, không gửi ảnh), đệm 60 giây → {ok, ly_do}.
 /// URL bản Rust không chắc gửi như requests qua [`llm_ocr::GuiHttp`] (https://, URL lạ, thân nén…) → gửi lại bằng [`GuiKiem`].
 fn kiem_9router() -> J {
     if let Ok(g) = DEM_9ROUTER.lock()

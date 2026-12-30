@@ -1,5 +1,5 @@
 //! Đọc mã bìa GCN cả đường bằng Rust: `goi_y_ma.doc_ma` (biến thể ảnh → RapidOCR từng biến thể → bỏ phiếu), `goi_y_ma.doc_ma_vung`
-//! (khoanh vùng) và nhận loại trang của Đổi tên theo mã GCN (`doi_ten_gcn._loai_trang(toa_do.khung_dong(ảnh))`). Phần quyết định ở
+//! (khoanh vùng) và nhận loại trang của Đổi tên theo mã GCN (`doi_ten_gcn._loai_trang(toa_do.row_frames(ảnh))`). Phần quyết định ở
 //! `loi::ma_bia`; ở đây cắt biến thể đúng điểm ảnh như Pillow (`crop`, `getchannel('R')`, `transpose`) rồi đọc bằng `doc` (thường là
 //! [`MayDoc::khung_dong`](crate::MayDoc::khung_dong) — tham số để kiểm không cần mô hình).
 //!
@@ -105,7 +105,7 @@ fn bien_the_dung(a: &Anh) -> Vec<(&'static str, Anh)> {
         .collect()
 }
 
-/// `goi_y_ma.doc_ma` trên ảnh RGB (đã mở, xoay EXIF như `toa_do._anh`).
+/// `goi_y_ma.doc_ma` trên ảnh RGB (đã mở, xoay EXIF như `toa_do._image`).
 pub fn doc_ma(a: &Anh, mut doc: impl FnMut(&Anh) -> Result<Vec<DongKhung>, crate::Loi>) -> Kq<KqMa> {
     let dung = bien_the_dung(a);
     for (_, b) in &dung {
@@ -146,7 +146,7 @@ pub fn doc_ma_vung(
     mb::chon_ma_vung(&cac, khoanh)
 }
 
-/// `doi_ten_gcn._loai_trang(toa_do.khung_dong(ảnh))` → ("bia" | "trong" | "khac", số từ khóa mặt trong).
+/// `doi_ten_gcn._loai_trang(toa_do.row_frames(ảnh))` → ("bia" | "trong" | "khac", số từ khóa mặt trong).
 pub fn nhan_trang(a: &Anh, doc: impl FnOnce(&Anh) -> Result<Vec<DongKhung>, crate::Loi>) -> Kq<(&'static str, usize)> {
     kiem_co(a)?;
     mb::loai_trang(&doc(a).map_err(nhuong)?)

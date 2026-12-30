@@ -164,7 +164,7 @@ def du_lieu(thu):
         for x in cd:
             x['_ly_do_chua_dat'] = 'Chưa kiểm; thiếu D'
         for x in rows + cd:
-            x['_xem_lai'] = validate.ly_do_xem_lai(x)       # lõi GĐ2 — ở đây chỉ thử phần ghi Excel
+            x['_xem_lai'] = validate.review_reason(x)       # lõi GĐ2 — ở đây chỉ thử phần ghi Excel
         ca = {'phien': f'thử_{n}', 'hom_nay': HOM_NAY.strftime('%d-%m-%Y'), 'dong': rows, 'chua_dat': cd,
               'thong_ke': {'pdf_hop_le': 2 * n, 'pdf_bo_qua': 1, 'pdf_loi': 0, 'ho_so': n,
                            'bo_qua': [{'ma_ho_so': '', 'ten_file': 'x.pdf', 'loai': '', 'ly_do': 'Sai cú pháp'},

@@ -134,7 +134,7 @@ def test_doc_trung(m, tmp_path):
     for f in (_bang(tmp_path)[0], _bang_kho(tmp_path / 'k')[0]):
         for full in (False, True):
             assert m.doc_ra_soat(f, full) == review.read_review(f, full)
-        assert m.cac_id_ra_soat(f) == review.cac_id_review(f)
+        assert m.cac_id_ra_soat(f) == review.review_ids(f)
 
 
 def test_doc_bang_hong(m, tmp_path):
@@ -194,7 +194,7 @@ def test_sua_trung(m, tmp_path, kho):
         shutil.copy2(goc, a)
         shutil.copy2(goc, b)
         sl = (tmp_path / str(i) / 'sl_py', tmp_path / str(i) / 'sl_rs')
-        py = _loi(review._ghi_review, a, doi, moi, sl[0])
+        py = _loi(review._write_review, a, doi, moi, sl[0])
         rs = _loi(m.sua_ra_soat, b, doi, moi, sl[1])
         assert py == rs, i
         _so_tep(a, b)
@@ -214,19 +214,19 @@ def test_sua_bang_doi_cu_thieu_cot(m, tmp_path):
     shutil.copy2(goc, a)
     shutil.copy2(goc, b)
     doi = {rows[0]['_id']: {'AZ': '123', 'AL': 'x', '_thoi_han': 'y'}}
-    assert review._ghi_review(a, doi, [{'_ma_ho_so': 'Q', 'AZ': 5}], None) == m.sua_ra_soat(b, doi, [{'_ma_ho_so': 'Q', 'AZ': 5}], None)
+    assert review._write_review(a, doi, [{'_ma_ho_so': 'Q', 'AZ': 5}], None) == m.sua_ra_soat(b, doi, [{'_ma_ho_so': 'Q', 'AZ': 5}], None)
     _so_tep(a, b)
 
 
 def test_xoa_trung(m, tmp_path):
     goc, rows = _bang_kho(tmp_path)
     ids = review.read_review(goc)
-    dup = review._chu(openpyxl.load_workbook(goc)[review.SHEET].cell(21, 1).value)
+    dup = review._text(openpyxl.load_workbook(goc)[review.SHEET].cell(21, 1).value)
     for i, x in enumerate([ids[5]['_id'], dup, 'khong co', ids[-2]['_id']]):
         a, b = _hai(tmp_path / str(i))
         shutil.copy2(goc, a)
         shutil.copy2(goc, b)
-        assert _loi(review._xoa_dong, a, x, None) == _loi(m.xoa_dong_ra_soat, b, x, None), i
+        assert _loi(review._delete_row, a, x, None) == _loi(m.xoa_dong_ra_soat, b, x, None), i
         _so_tep(a, b)
 
 
@@ -237,7 +237,7 @@ def test_noi_trung(m, tmp_path):
     cho = [rows[1]['_ma_ho_so'], 'khong co']
     wb = openpyxl.load_workbook(goc)
     ws = wb[review.SHEET]
-    ws.cell(ws.max_row + 1, 1).value = review.id_cho_loi(cho[0])
+    ws.cell(ws.max_row + 1, 1).value = review.id_for_error(cho[0])
     wb.save(goc)
     may = {k: v for k, v in rows[4].items() if not k.startswith('_')}
     dong_cu = {rows[2]['_id']: dict(rows[2]), rows[3]['_id']: None, rows[4]['_id']: may, 'khong co': None, rows[0]['_id']: dict(rows[0])}
@@ -246,17 +246,17 @@ def test_noi_trung(m, tmp_path):
         a, b = _hai(tmp_path / str(i))
         shutil.copy2(goc, a)
         shutil.copy2(goc, b)
-        py = review._noi(a, r, s, c, ch, 'OCR lại', None, 5, dc)
+        py = review._append(a, r, s, c, ch, 'OCR lại', None, 5, dc)
         rs = m.noi_ra_soat(b, r, s, c, ch, 'OCR lại', None, 5, dc)
         assert py == rs, i
         _so_tep(a, b)
     # lần hai: tab phụ đã đúng, dòng đã có → không ghi
     a, b = _hai(tmp_path / 'lai')
     shutil.copy2(goc, a)
-    review._noi(a, moi, sk, ct, (), '', None, 5, None)
+    review._append(a, moi, sk, ct, (), '', None, 5, None)
     shutil.copy2(a, b)
     t = b.stat().st_mtime_ns
-    assert m.noi_ra_soat(b, moi, sk, ct, (), '', None, 5, None) == review._noi(a, moi, sk, ct, (), '', None, 5, None) == (0, 0, [])
+    assert m.noi_ra_soat(b, moi, sk, ct, (), '', None, 5, None) == review._append(a, moi, sk, ct, (), '', None, 5, None) == (0, 0, [])
     assert b.stat().st_mtime_ns == t
 
 
@@ -276,7 +276,7 @@ def test_chu_dau_cong_thuc_la_o_chu(m, tmp_path):
     cot = ['C', 'E', 'H', 'I', 'J', 'K', 'L', 'T', 'U', 'V', 'W', 'X', 'Z', 'AA', 'AB', 'AZ', '_thoi_han', '_rel', '_phan_loai', '_file_gcn',
            '_file_gt', '_so_trang']
     rows = [_dong(r, i, ma=f'{s} HS{i}') | dict.fromkeys(cot, s) | {'_issues': [s, 'x']} for i, s in enumerate(DAU)]
-    sk = [dict.fromkeys(review.KHOA_BO_QUA, s) for s in DAU]
+    sk = [dict.fromkeys(review.SKIP_KEY, s) for s in DAU]
     ct = {d['_ma_ho_so']: (1, 2) for d in rows}
     a, b = _hai(tmp_path / 'tao')
     review.write_review(a, rows, sk, ct)
@@ -296,7 +296,7 @@ def test_chu_dau_cong_thuc_la_o_chu(m, tmp_path):
     a, b = _hai(tmp_path / 'sua')
     shutil.copy2(goc, a)
     shutil.copy2(goc, b)
-    assert review._ghi_review(a, doi, moi, None) == m.sua_ra_soat(b, doi, moi, None) == (2, 1)
+    assert review._write_review(a, doi, moi, None) == m.sua_ra_soat(b, doi, moi, None) == (2, 1)
     _so_tep(a, b)
     _khong_cong_thuc(a, b)
     doc = {d['_id']: d for d in review.read_review(a, True)}
@@ -308,20 +308,20 @@ def test_chu_dau_cong_thuc_la_o_chu(m, tmp_path):
     # nối dòng Bước 4: dòng mới, tab phụ, ghi chú Loại bỏ
     them = [_dong(r, 50 + i, ma=f'{s} MOI{i}') | dict.fromkeys(cot, s) for i, s in enumerate(DAU[:3])]
     wb = openpyxl.load_workbook(sua)
-    wb[review.SHEET].cell(wb[review.SHEET].max_row + 1, 1).value = review.id_cho_loi('=cho')
+    wb[review.SHEET].cell(wb[review.SHEET].max_row + 1, 1).value = review.id_for_error('=cho')
     wb[review.SHEET].cell(wb[review.SHEET].max_row, 1).data_type = 's'
     wb.save(sua)
     a, b = _hai(tmp_path / 'noi')
     shutil.copy2(sua, a)
     shutil.copy2(sua, b)
     ct2 = {d['_ma_ho_so']: (2, 1) for d in them}
-    py = review._noi(a, them, sk[:2], ct2, ['=cho'], DAU[0], None, 5, {rows[3]['_id']: dict(rows[3])})
+    py = review._append(a, them, sk[:2], ct2, ['=cho'], DAU[0], None, 5, {rows[3]['_id']: dict(rows[3])})
     assert py == m.noi_ra_soat(b, them, sk[:2], ct2, ['=cho'], DAU[0], None, 5, {rows[3]['_id']: dict(rows[3])}) and py[:2] == (3, 2)
     _so_tep(a, b)
     _khong_cong_thuc(a, b)
     doc = {d['_id']: d for d in review.read_review(a, True)}
     assert review.read_review(a, True) == m.doc_ra_soat(b, True)
-    assert doc[review.id_cho_loi('=cho')]['_ghi_chu_kiem'] == DAU[0] and doc[rows[3]['_id']]['_ghi_chu_kiem'] == DAU[0]
+    assert doc[review.id_for_error('=cho')]['_ghi_chu_kiem'] == DAU[0] and doc[rows[3]['_id']]['_ghi_chu_kiem'] == DAU[0]
     assert doc[rows[0]['_id']]['H'] == DAU[4] and doc[them[0]['_id']]['H'] == DAU[0]
 
     # chia bảng: mã hồ sơ '=…' ở tab ẩn _CHIA
@@ -349,7 +349,7 @@ def test_dang_mo_trong_excel(m, tmp_path):
         pytest.skip('khóa file của Windows')
     goc, rows = _bang(tmp_path, 5)
     with open(goc, 'rb'):
-        for f in (review._ghi_review, m.sua_ra_soat):
+        for f in (review._write_review, m.sua_ra_soat):
             with pytest.raises(PermissionError):
                 f(goc, {rows[0]['_id']: {'H': 'x'}}, [], None)
     assert [p.name for p in goc.parent.iterdir()] == ['ra_soat.xlsx']
@@ -517,13 +517,13 @@ def test_chon_sua(m, tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(loi_rust, 'DIFFS', type(loi_rust.DIFFS)())
     goc, rows = _bang_kho(tmp_path)
     doi, moi = _sua_ca(rows)[0]
-    so = loi_rust.chon_sua('sua_ra_soat', m=m, mode='so')(review._ghi_review)
+    so = loi_rust.chon_sua('sua_ra_soat', m=m, mode='so')(review._write_review)
     a, b = _hai(tmp_path / 's')
     shutil.copy2(goc, a)
     shutil.copy2(goc, b)
     with caplog.at_level(logging.WARNING, logger='loi_rust'):
-        assert so(a, doi, moi, None) == review._ghi_review(b, doi, moi, None)
-        so_noi = loi_rust.chon_sua('noi_ra_soat', m=m, mode='so')(review._noi)
+        assert so(a, doi, moi, None) == review._write_review(b, doi, moi, None)
+        so_noi = loi_rust.chon_sua('noi_ra_soat', m=m, mode='so')(review._append)
         assert so_noi(a, rows[:3], [], {}, (), '', None, 5, None) == (0, 0, [])
         so_doc = loi_rust.chon_doc('doc_ra_soat', m=m, mode='so')(review.read_review)
         assert so_doc(a, True) == review.read_review(b, True)
@@ -533,12 +533,12 @@ def test_chon_sua(m, tmp_path, monkeypatch, caplog):
         so_loc = loi_rust.chon_sua('loc_bang_ra_soat', lambda g, ra, n, d, mas, dau: g(n, ra or d, mas, dau), file_index=1, m=m, mode='so')(cg.filter_table)
         so_loc(goc, tmp_path / 'loc.xlsx', {rows[0]['_ma_ho_so']}, {'id': 'x'})
     assert not loi_rust.DIFFS and not [x for x in caplog.records if 'lệch' in x.getMessage() or 'không so' in x.getMessage()]
-    review._noi(b, rows[:3], [], {}, (), '', None, 5, None)
+    review._append(b, rows[:3], [], {}, (), '', None, 5, None)
     _so_tep(a, b)
-    chay = loi_rust.chon_sua('sua_ra_soat', m=m, mode='1')(review._ghi_review)
+    chay = loi_rust.chon_sua('sua_ra_soat', m=m, mode='1')(review._write_review)
     with pytest.raises(KeyError):
         chay(a, {'khong co': {}}, [], None)
-    assert loi_rust.chon_sua('sua_ra_soat', m=m, mode='0')(review._ghi_review) is review._ghi_review
+    assert loi_rust.chon_sua('sua_ra_soat', m=m, mode='0')(review._write_review) is review._write_review
 
 
 def test_chon_sua_so_nhan_ra_ghi_khi_gio_sua_khong_doi(tmp_path, monkeypatch):

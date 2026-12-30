@@ -14,7 +14,7 @@ use crate::loi_api::{Kq, Loi, api, khong_co};
 use crate::sql_gio;
 use crate::xac_thuc::{TEN_COOKIE, chuoi_phien};
 
-/// dang_nhap.HAN_MA_GHEP (giây) — câu thêm ma_ghep ghi cùng hạn: interval '10 minutes'
+/// dang_nhap.PAIRING_CODE_TTL (giây) — câu thêm ma_ghep ghi cùng hạn: interval '10 minutes'
 const HAN_MA_GHEP: i64 = 600;
 
 mau!(MAU_GOC, r"^https?://[A-Za-z0-9.\-]+(:\d{1,5})?$");

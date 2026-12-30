@@ -104,8 +104,8 @@ def stop():
     from ban_do import doc_dgn
     # MicroStation pid files sit in each set folder of the locality AT START — the user may have switched locality
     # since (or used --dia-ban): scan every locality (audit T9-103); doc_dgn only stops PIDs still ustation.exe
-    for d in sorted({f.parent for f in config.DATA_DIR.glob(f'*/*/ban_do/**/{doc_dgn.PID_MAU}')}):
-        n += doc_dgn.tat_microstation_da_ghi(d)
+    for d in sorted({f.parent for f in config.DATA_DIR.glob(f'*/*/ban_do/**/{doc_dgn.PID_PATTERN}')}):
+        n += doc_dgn.close_recorded_microstation(d)
     PID_FILE.unlink(missing_ok=True)
     print(f'Đã dừng {n} tiến trình.')
     return 0

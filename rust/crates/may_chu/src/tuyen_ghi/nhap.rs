@@ -140,7 +140,7 @@ pub(super) fn loi_thieu(cau: &str, thieu: Vec<String>) -> Loi {
     api(StatusCode::CONFLICT, "thieu_tep", cau, Some(("thieu", thieu.into())))
 }
 
-/// `review.sach_sau`: bỏ ký tự điều khiển (openpyxl ILLEGAL_CHARACTERS_RE) ở mọi chuỗi giá trị — khóa giữ nguyên.
+/// `review.deep_clean`: bỏ ký tự điều khiển (openpyxl ILLEGAL_CHARACTERS_RE) ở mọi chuỗi giá trị — khóa giữ nguyên.
 pub(super) fn sach_sau(v: &J) -> J {
     let sach = |s: &str| -> Box<str> {
         s.chars()
@@ -270,7 +270,7 @@ pub(super) async fn tep_id(g: &mut Ghi<'_>, sha: &str, co: i64) -> Kq<i64> {
         .await?)
 }
 
-/// `routers/don_dkdd._ghi_tai_len`: ghi một dòng `tep_tai_len` cho tệp vừa tải lên (đã có thì thôi).
+/// `routers/don_dkdd._record_upload`: ghi một dòng `tep_tai_len` cho tệp vừa tải lên (đã có thì thôi).
 pub(super) async fn ghi_tai_len(g: &mut Ghi<'_>, db: i64, sha: &str, co: i64) -> Kq<()> {
     let tid = tep_id(g, sha, co).await?;
     sqlx::query(

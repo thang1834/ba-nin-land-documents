@@ -92,7 +92,7 @@ async fn may_tho(kn: &mut sqlx::PgConnection) -> Kq<MayTho> {
 
 /// viec_ton._viec: việc đang mở của địa bàn, bỏ việc nền máy chủ tự xếp; `anh_cho` = việc ảnh / PDF / OCR cho máy thợ đang chờ.
 async fn viec(kn: &mut sqlx::PgConnection, dia_ban_id: i64, nguoi_id: i64) -> Kq<Viec> {
-    // viec_ton.BACKGROUND_JOB_TYPES = so_nen.LOAI_VIEC + tiep_nhan.LOAI_VIEC_BIA / LOAI_VIEC_GT + LOAI_VIEC_SHEET +
+    // viec_ton.BACKGROUND_JOB_TYPES = so_nen.LOAI_VIEC + tiep_nhan.LOAI_VIEC_BIA / LOAI_VIEC_GT + SHEET_JOB_KIND +
     // tiep_nhan.LOAI_VIEC_XOA_ANH + viec.LOAI_ANH (doc_bia có ở cả hai chỗ).
     let mut nen: Vec<&str> = vec!["cap_nhat_so", "doc_bia", "do_gt", "sheet_bcn", "xoa_anh"];
     nen.extend(LOAI_ANH.iter().copied());

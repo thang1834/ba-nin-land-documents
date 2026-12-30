@@ -25,7 +25,7 @@ from trung_tam import ra_soat as REVIEW
 from trung_tam import so_nen as BACKGROUND
 from trung_tam import tiep_nhan as INTAKE
 from trung_tam import viec as JOBS
-from trung_tam.routers.tien_do_bao_cao_ngay import LOAI_VIEC_SHEET as SHEET_JOB_TYPE
+from trung_tam.routers.tien_do_bao_cao_ngay import SHEET_JOB_KIND as SHEET_JOB_TYPE
 
 INTAKE_BACKLOG_DAYS = 3                  # hồ sơ Tiếp nhận nhận từ chừng này ngày trước mà chưa chuyển vào OCR: tính là tồn
 BACKGROUND_JOB_TYPES = (BACKGROUND.LOAI_VIEC, INTAKE.LOAI_VIEC_BIA, INTAKE.LOAI_VIEC_GT, SHEET_JOB_TYPE, INTAKE.LOAI_VIEC_XOA_ANH, *JOBS.LOAI_ANH)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)

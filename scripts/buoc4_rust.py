@@ -3,7 +3,7 @@ Chọn bản Python hay bản Rust (module `banin_loi`: rust/crates/loi buoc4 + 
 GĐ5:
   - đọc trường một hồ sơ từ chữ đã OCR (`4_ocr_processor._doc_ho_so`: thẻ GT từng trang, ghép người, GCN từng file, dòng người–thửa, phân
     loại, ID dòng) — một lời gọi Rust mỗi hồ sơ ở lượt OCR; --phan-tich-lai giữ bản Python (dòng dùng chung dict nguồn với GCN, xem wrap_read);
-  - khớp giá trị ô với khung dòng RapidOCR (`toa_do._gan_o`, phần dòng của gan_khung: Bước 4, --toa-do, --phan-tich-lai, trang Rà soát tính
+  - khớp giá trị ô với khung dòng RapidOCR (`toa_do._assign_cells`, phần dòng của gan_khung: Bước 4, --toa-do, --phan-tich-lai, trang Rà soát tính
     lười) — Rust tìm hộp, ghi vào dòng theo các bước sửa tại chỗ của bản Python (_ap_gan_o).
 RapidOCR (khung_dong) theo công tắc riêng BANIN_OCR_RUST (scripts/ocr_rust.py), lời gọi LLM theo BANIN_LLM_RUST (scripts/llm_rust.py); dựng ảnh
 trang (pypdfium2), ghi JSON / bảng rà soát ở lại Python.
@@ -83,14 +83,14 @@ def wrap_read(f, m=None, mode=None):
 
     def rust(ma, tai_lieu, files, id_dau=1, bao_gop=True):
         from ocr import dia_chi, validate
-        p, le, c, rows, issues = m.buoc4_doc_ho_so(ma, [tuple(t) for t in tai_lieu], files, id_dau, bao_gop, dia_chi.ma_xa,
-                                                   dia_chi.hai_cap, validate.bang_quy_doi_to(), os.environ.get(validate.DON_VI_ENV))
+        p, le, c, rows, issues = m.buoc4_doc_ho_so(ma, [tuple(t) for t in tai_lieu], files, id_dau, bao_gop, dia_chi.commune_code,
+                                                   dia_chi.two_levels, validate.sheet_conversion_table(), os.environ.get(validate.UNIT_ENV))
         return p, le, c, rows, issues
 
     @wraps(f)
     def run(ma, tai_lieu, files, id_dau=1, bao_gop=True):
         if not bao_gop:
-            # --phan-tich-lai (reparse_batch, bao_gop=False): dòng đi thẳng vào toa_do.gan_khung trong cùng tiến trình, mà dòng của bản
+            # --phan-tich-lai (reparse_batch, bao_gop=False): dòng đi thẳng vào toa_do.assign_frames trong cùng tiến trình, mà dòng của bản
             # Python dùng chung dict nguồn (_fields_src H / C / D / E / T / U / AA) giữa các dòng và với GCN — gan_khung ghi 'bbox' lên
             # chính dict đó (dòng sau đè hộp dòng trước, GCN nhận hộp). Bản Rust trả dict riêng → hộp H của chủ nhiều dòng và hộp trong
             # 'certificate' khác bản Python (kiểm chéo 24/11/2026: 1.191 / 1.258 JSON 4 phiên thật). Lượt OCR ghi JSON rồi mới nạp lại
@@ -122,12 +122,12 @@ def wrap_read(f, m=None, mode=None):
 
 
 def _apply_assign(rows, trang, cot_bo, fresh):
-    """Ghi kết quả bản Rust (moi: _fields_src mới từng dòng, tính từ dòng gốc) vào `rows` theo đúng các bước sửa tại chỗ của `_gan_o` bản
+    """Ghi kết quả bản Rust (moi: _fields_src mới từng dòng, tính từ dòng gốc) vào `rows` theo đúng các bước sửa tại chỗ của `_assign_cells` bản
     Python: ô có trang nguồn → đặt 'bbox' lên CHÍNH dict nguồn — dict có thể dùng chung giữa các dòng
     (một chủ nhiều thửa) và với GCN khi --phan-tich-lai, bản Python để dòng sau đè hộp dòng trước; ô tìm ở trang khác → dict mới / bỏ.
     Chỉ lấy của Rust phần tốn thời gian (tim_khung); điều kiện xét trên dict hiện tại như bản Python."""
     from ocr import toa_do
-    valid_box, tim_khung, no_search = toa_do._hop_le, toa_do.tim_khung, toa_do.KHONG_TIM_KHAC_TRANG
+    valid_box, tim_khung, no_search = toa_do._valid, toa_do.find_frame, toa_do.NOT_FOUND_OTHER_PAGE
     for r, m in zip(rows, fresh):
         src = r.get('_fields_src')
         if not isinstance(src, dict):
@@ -157,7 +157,7 @@ def _apply_assign(rows, trang, cot_bo, fresh):
 
 
 def wrap_assign_cells(f, m=None, mode=None):
-    """Bọc `toa_do._gan_o(rows, trang, cot_bo)` (sửa _fields_src của từng dòng tại chỗ)."""
+    """Bọc `toa_do._assign_cells(rows, trang, cot_bo)` (sửa _fields_src của từng dòng tại chỗ)."""
     mode = mode or MODE
     if mode not in ('1', 'so'):
         return f

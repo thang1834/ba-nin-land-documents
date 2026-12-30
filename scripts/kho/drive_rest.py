@@ -1,5 +1,5 @@
 """
-Gọi Google Drive API v3 bằng REST trên một phiên HTTP đã xác thực (xac_thuc.phien_http; test truyền phiên giả).
+Gọi Google Drive API v3 bằng REST trên một phiên HTTP đã xác thực (xac_thuc.http_session; test truyền phiên giả).
 
 - Thử lại khi 429, 5xx, 403 rateLimitExceeded/userRateLimitExceeded/backendError hoặc lỗi mạng: chờ min(2^n + ngẫu nhiên, 64) giây,
   theo Retry-After nếu Drive gửi, tối đa SO_LAN_THU lần (https://developers.google.com/workspace/drive/api/guides/limits).
@@ -26,40 +26,40 @@ from pathlib import Path
 
 import requests
 
-from kho.loi import KhoChuaDangNhap, KhoHetDungLuong, KhoKhongCoQuyen, KhoLechSha, KhoLoi, KhoLoiHttp, KhoMatKetNoi
+from kho.loi import StoreNotSignedIn, StoreOutOfSpace, StoreNoPermission, StoreShaMismatch, StoreError, StoreHttpError, StoreDisconnected
 
-GOC = 'https://www.googleapis.com/drive/v3'
-GOC_TAI_LEN = 'https://www.googleapis.com/upload/drive/v3'
-TRUONG_FILE = ('id,name,mimeType,parents,size,md5Checksum,sha256Checksum,version,createdTime,modifiedTime,trashed,'
+ROOT_URL = 'https://www.googleapis.com/drive/v3'
+UPLOAD_ROOT_URL = 'https://www.googleapis.com/upload/drive/v3'
+FILE_FIELDS = ('id,name,mimeType,parents,size,md5Checksum,sha256Checksum,version,createdTime,modifiedTime,trashed,'
                'ownedByMe,owners(emailAddress),properties,capabilities(canEdit,canTrash)')
-TRUONG_QUYEN = 'id,type,emailAddress,role,pendingOwner'
-SO_LAN_THU = 8
-CHO_TOI_DA = 64                          # giây
-NGUONG_NOI_TIEP = 5 * 1024 * 1024        # file lớn hơn → tải lên nối tiếp
-KHOI = 8 * 1024 * 1024                   # khối tải lên nối tiếp (bội số 256 KiB); PDF quét vài MB đi trọn một khối
-KHOI_TAI_VE = 1024 * 1024
-THOI_GIAN_CHO = (10, 120)                # (kết nối, đọc) giây
-_LY_DO_THU_LAI = {'rateLimitExceeded', 'userRateLimitExceeded', 'backendError', 'internalError'}
-_LY_DO_HET_CHO = {'storageQuotaExceeded', 'quotaExceeded'}
-_LY_DO_403_KHAC = {'generatedIdNotSupported', 'fileNotDownloadable', 'fileNotExportable', 'exportSizeLimitExceeded',
-                   'fileNotCopyable', 'cannotCopyFile'}      # 403 không phải do thiếu quyền → KhoLoiHttp giữ lý do
+PERMISSION_FIELDS = 'id,type,emailAddress,role,pendingOwner'
+MAX_ATTEMPTS = 8
+MAX_WAIT = 64                          # giây
+RESUMABLE_THRESHOLD = 5 * 1024 * 1024        # file lớn hơn → tải lên nối tiếp
+CHUNK = 8 * 1024 * 1024                   # khối tải lên nối tiếp (bội số 256 KiB); PDF quét vài MB đi trọn một khối
+DOWNLOAD_CHUNK = 1024 * 1024
+TIMEOUT = (10, 120)                # (kết nối, đọc) giây
+_RETRY_REASONS = {'rateLimitExceeded', 'userRateLimitExceeded', 'backendError', 'internalError'}
+_TIMEOUT_REASONS = {'storageQuotaExceeded', 'quotaExceeded'}
+_OTHER_403_REASONS = {'generatedIdNotSupported', 'fileNotDownloadable', 'fileNotExportable', 'exportSizeLimitExceeded',
+                   'fileNotCopyable', 'cannotCopyFile'}      # 403 không phải do thiếu quyền → StoreHttpError giữ lý do
 try:   # token hết hiệu lực / mất mạng lúc làm mới token (google-auth); thiếu thư viện thì chỉ còn lỗi mạng của requests
     from google.auth.exceptions import RefreshError, TransportError
-    _LOI_TOKEN, _LOI_MANG = (RefreshError,), (requests.ConnectionError, requests.Timeout, TransportError)
+    _TOKEN_ERRORS, _NETWORK_ERRORS = (RefreshError,), (requests.ConnectionError, requests.Timeout, TransportError)
 except ImportError:   # pragma: no cover
-    _LOI_TOKEN, _LOI_MANG = (), (requests.ConnectionError, requests.Timeout)
-_LOI_MANG_TAI_VE = _LOI_MANG + (requests.exceptions.ChunkedEncodingError,)   # đứt giữa lúc đang nhận nội dung
+    _TOKEN_ERRORS, _NETWORK_ERRORS = (), (requests.ConnectionError, requests.Timeout)
+_DOWNLOAD_NETWORK_ERRORS = _NETWORK_ERRORS + (requests.exceptions.ChunkedEncodingError,)   # đứt giữa lúc đang nhận nội dung
 
 
-def sha256_tep(path):
+def file_sha256(path):
     h = hashlib.sha256()
     with open(path, 'rb') as f:
-        for khoi in iter(lambda: f.read(KHOI_TAI_VE), b''):
-            h.update(khoi)
+        for chunk in iter(lambda: f.read(DOWNLOAD_CHUNK), b''):
+            h.update(chunk)
     return h.hexdigest()
 
 
-def _ly_do(resp):
+def _reason(resp):
     """Lý do Drive ghi trong thân lỗi (error.errors[0].reason), '' nếu không đọc được."""
     try:
         err = resp.json().get('error') or {}
@@ -69,79 +69,79 @@ def _ly_do(resp):
     return errs[0].get('reason') or err.get('status') or ''
 
 
-def _nen_thu_lai(resp):
-    return resp.status_code == 429 or resp.status_code >= 500 or (resp.status_code == 403 and _ly_do(resp) in _LY_DO_THU_LAI)
+def _should_retry(resp):
+    return resp.status_code == 429 or resp.status_code >= 500 or (resp.status_code == 403 and _reason(resp) in _RETRY_REASONS)
 
 
-def _loi_tu_phan_hoi(resp):
-    ly_do = _ly_do(resp)
-    chi_tiet = resp.text[:200] if resp.text else ''
+def _error_from_response(resp):
+    reason = _reason(resp)
+    detail = resp.text[:200] if resp.text else ''
     if resp.status_code == 401:
-        return KhoChuaDangNhap('Google từ chối token (401) — đăng nhập lại: python -X utf8 scripts/kho_dang_nhap.py --kho')
-    if resp.status_code == 403 and ly_do in _LY_DO_HET_CHO:
-        return KhoHetDungLuong('Drive báo hết dung lượng của tài khoản tạo file (storageQuotaExceeded)')
-    if resp.status_code == 403 and ly_do not in _LY_DO_403_KHAC:
-        return KhoKhongCoQuyen(f'Tài khoản đang đăng nhập không có quyền ({ly_do or "403"})')
-    return KhoLoiHttp(resp.status_code, ly_do, chi_tiet)
+        return StoreNotSignedIn('Google từ chối token (401) — đăng nhập lại: python -X utf8 scripts/kho_dang_nhap.py --kho')
+    if resp.status_code == 403 and reason in _TIMEOUT_REASONS:
+        return StoreOutOfSpace('Drive báo hết dung lượng của tài khoản tạo file (storageQuotaExceeded)')
+    if resp.status_code == 403 and reason not in _OTHER_403_REASONS:
+        return StoreNoPermission(f'Tài khoản đang đăng nhập không có quyền ({reason or "403"})')
+    return StoreHttpError(resp.status_code, reason, detail)
 
 
-def _vi_tri_da_nhan(range_header):
+def _received_position(range_header):
     """'bytes=0-1048575' → 1048576 (byte kế tiếp cần gửi); không có Range → 0."""
     if not range_header or '-' not in range_header:
         return 0
     return int(range_header.rsplit('-', 1)[1]) + 1
 
 
-class PhienTaiLenHetHan(KhoLoi):
+class UploadSessionExpired(StoreError):
     """URI tải lên nối tiếp không còn dùng được (404/410) — phải xin phiên mới và gửi lại từ đầu."""
 
 
 class DriveRest:
-    def __init__(self, phien, ngu=time.sleep):
-        self.phien = phien
-        self.ngu = ngu
+    def __init__(self, session, sleep=time.sleep):
+        self.session = session
+        self.sleep_fn = sleep
 
     # ---- lõi gọi HTTP ----
-    def _cho(self, lan, resp=None):
-        sau = resp.headers.get('Retry-After') if resp is not None else None
-        giay = float(sau) if sau and str(sau).isdigit() else min(2 ** lan + random.random(), CHO_TOI_DA)
-        self.ngu(min(giay, CHO_TOI_DA))
+    def _wait(self, attempt, resp=None):
+        after = resp.headers.get('Retry-After') if resp is not None else None
+        seconds = float(after) if after and str(after).isdigit() else min(2 ** attempt + random.random(), MAX_WAIT)
+        self.sleep_fn(min(seconds, MAX_WAIT))
 
-    def _goi(self, method, url, *, ok=(200,), stream=False, **kw):
+    def _call(self, method, url, *, ok=(200,), stream=False, **kw):
         if method.upper() == 'DELETE' and '/permissions/' not in url:
             raise ValueError('Kho không có lệnh xóa vĩnh viễn — dùng vao_thung_rac()')
-        kw.setdefault('timeout', THOI_GIAN_CHO)
-        loi_cuoi, han_muc = None, False
-        for lan in range(SO_LAN_THU):
+        kw.setdefault('timeout', TIMEOUT)
+        last_error, rate_limited = None, False
+        for attempt in range(MAX_ATTEMPTS):
             try:
-                resp = self.phien.request(method, url, stream=stream, **kw)
-            except _LOI_TOKEN as e:
-                raise KhoChuaDangNhap('Token Google hết hiệu lực (đã đổi mật khẩu hoặc thu hồi quyền app) — đăng nhập lại: '
+                resp = self.session.request(method, url, stream=stream, **kw)
+            except _TOKEN_ERRORS as e:
+                raise StoreNotSignedIn('Token Google hết hiệu lực (đã đổi mật khẩu hoặc thu hồi quyền app) — đăng nhập lại: '
                                       'python -X utf8 scripts/kho_dang_nhap.py --kho') from e
-            except _LOI_MANG as e:
-                loi_cuoi, han_muc = e, False
-                self._cho(lan)
+            except _NETWORK_ERRORS as e:
+                last_error, rate_limited = e, False
+                self._wait(attempt)
                 continue
             if resp.status_code in ok:
                 return resp
-            if not _nen_thu_lai(resp):
-                raise _loi_tu_phan_hoi(resp)
-            loi_cuoi, han_muc = _loi_tu_phan_hoi(resp), resp.status_code == 429
-            self._cho(lan, resp)
-        if han_muc:                     # lần thử cuối vẫn 429: vượt hạn mức mỗi phút (rà soát T7-201), không phải mất mạng
+            if not _should_retry(resp):
+                raise _error_from_response(resp)
+            last_error, rate_limited = _error_from_response(resp), resp.status_code == 429
+            self._wait(attempt, resp)
+        if rate_limited:                     # lần thử cuối vẫn 429: vượt hạn mức mỗi phút (rà soát T7-201), không phải mất mạng
             # Drive tính theo đơn vị hạn mức mỗi phút (325 000/người: files.list 100, files.get 5…)
-            raise KhoMatKetNoi(f'Google Drive quá hạn mức (429 — vượt số yêu cầu Drive mỗi phút) sau {SO_LAN_THU} lần thử — chờ '
-                               f'khoảng một phút rồi chạy lại; nhiều máy cùng đẩy / tải lên thì giãn ra ({loi_cuoi})')
-        raise KhoMatKetNoi(f'Drive không phản hồi sau {SO_LAN_THU} lần thử ({loi_cuoi})')
+            raise StoreDisconnected(f'Google Drive quá hạn mức (429 — vượt số yêu cầu Drive mỗi phút) sau {MAX_ATTEMPTS} lần thử — chờ '
+                               f'khoảng một phút rồi chạy lại; nhiều máy cùng đẩy / tải lên thì giãn ra ({last_error})')
+        raise StoreDisconnected(f'Drive không phản hồi sau {MAX_ATTEMPTS} lần thử ({last_error})')
 
     # ---- siêu dữ liệu ----
     def about(self, fields='user(emailAddress,displayName),storageQuota'):
-        return self._goi('GET', f'{GOC}/about', params={'fields': fields}).json()
+        return self._call('GET', f'{ROOT_URL}/about', params={'fields': fields}).json()
 
-    def files_get(self, file_id, fields=TRUONG_FILE):
-        return self._goi('GET', f'{GOC}/files/{file_id}', params={'fields': fields}).json()
+    def files_get(self, file_id, fields=FILE_FIELDS):
+        return self._call('GET', f'{ROOT_URL}/files/{file_id}', params={'fields': fields}).json()
 
-    def files_list(self, q, fields=TRUONG_FILE, order_by=None, page_size=1000):
+    def files_list(self, q, fields=FILE_FIELDS, order_by=None, page_size=1000):
         """Mọi file khớp q (tự lật trang)."""
         out, token = [], None
         while True:
@@ -150,217 +150,217 @@ class DriveRest:
                 params['orderBy'] = order_by
             if token:
                 params['pageToken'] = token
-            d = self._goi('GET', f'{GOC}/files', params=params).json()
+            d = self._call('GET', f'{ROOT_URL}/files', params=params).json()
             out.extend(d.get('files') or [])
             token = d.get('nextPageToken')
             if not token:
                 return out
 
-    def tao(self, metadata, fields=TRUONG_FILE):
+    def create(self, metadata, fields=FILE_FIELDS):
         """Tạo file không có nội dung (thư mục, Sheet rỗng). metadata có 'id' dựng sẵn mà Drive đã có → trả file đó."""
         try:
-            return self._goi('POST', f'{GOC}/files', params={'fields': fields}, json=metadata).json()
-        except KhoLoiHttp as e:
+            return self._call('POST', f'{ROOT_URL}/files', params={'fields': fields}, json=metadata).json()
+        except StoreHttpError as e:
             if e.status == 409 and metadata.get('id'):
                 return self.files_get(metadata['id'], fields)
             raise
 
-    def sao_chep(self, file_id, metadata, fields=TRUONG_FILE):
+    def copy(self, file_id, metadata, fields=FILE_FIELDS):
         """Bản chép của file, Drive chép ở phía Google (không tải nội dung về / lên); metadata: tên, thư mục cha, thuộc tính của bản chép."""
-        return self._goi('POST', f'{GOC}/files/{file_id}/copy', params={'fields': fields}, json=metadata).json()
+        return self._call('POST', f'{ROOT_URL}/files/{file_id}/copy', params={'fields': fields}, json=metadata).json()
 
-    def sua(self, file_id, metadata=None, add_parents=None, remove_parents=None, fields=TRUONG_FILE):
+    def update(self, file_id, metadata=None, add_parents=None, remove_parents=None, fields=FILE_FIELDS):
         """Đổi tên/thuộc tính/thư mục cha (di chuyển giữ nguyên ID)."""
         params = {'fields': fields}
         if add_parents:
             params['addParents'] = add_parents
         if remove_parents:
             params['removeParents'] = remove_parents
-        return self._goi('PATCH', f'{GOC}/files/{file_id}', params=params, json=metadata or {}).json()
+        return self._call('PATCH', f'{ROOT_URL}/files/{file_id}', params=params, json=metadata or {}).json()
 
-    def vao_thung_rac(self, file_id):
+    def trash(self, file_id):
         """Cách bỏ file DUY NHẤT (chỉ chủ sở hữu làm được; khôi phục được trong 30 ngày)."""
-        return self.sua(file_id, {'trashed': True})
+        return self.update(file_id, {'trashed': True})
 
     # ---- quyền chia sẻ ----
-    def quyen_liet_ke(self, file_id):
-        return self._goi('GET', f'{GOC}/files/{file_id}/permissions',
-                         params={'fields': f'permissions({TRUONG_QUYEN})'}).json().get('permissions') or []
+    def list_permissions(self, file_id):
+        return self._call('GET', f'{ROOT_URL}/files/{file_id}/permissions',
+                         params={'fields': f'permissions({PERMISSION_FIELDS})'}).json().get('permissions') or []
 
-    def quyen_tao(self, file_id, body, gui_thu=False):
-        return self._goi('POST', f'{GOC}/files/{file_id}/permissions', json=body,
-                         params={'fields': TRUONG_QUYEN, 'sendNotificationEmail': str(bool(gui_thu)).lower()}).json()
+    def create_permission(self, file_id, body, send_email=False):
+        return self._call('POST', f'{ROOT_URL}/files/{file_id}/permissions', json=body,
+                         params={'fields': PERMISSION_FIELDS, 'sendNotificationEmail': str(bool(send_email)).lower()}).json()
 
-    def quyen_bo(self, file_id, quyen_id):
+    def remove_permission(self, file_id, permission_id):
         """Bỏ một quyền chia sẻ (không đụng tới file)."""
-        self._goi('DELETE', f'{GOC}/files/{file_id}/permissions/{quyen_id}', ok=(200, 204))
+        self._call('DELETE', f'{ROOT_URL}/files/{file_id}/permissions/{permission_id}', ok=(200, 204))
 
     # ---- tải lên ----
-    def tai_len(self, nguon, metadata, file_id=None, mime=None, fields=TRUONG_FILE, uri_tiep=None, luu_uri=None, tien_do=None):
+    def upload(self, source, metadata, file_id=None, mime=None, fields=FILE_FIELDS, resume_uri=None, save_uri=None, progress=None):
         """Tải lên nội dung nguon (đường dẫn file cục bộ hoặc bytes). file_id=None → tạo mới theo metadata (nên có 'id' dựng sẵn, 'parents', 'properties');
         file_id có → thay nội dung file đó (metadata chỉ chứa trường cần đổi). Đặt metadata['mimeType'] = MIME_SHEET để Drive
         chuyển xlsx thành Google Sheet. uri_tiep/luu_uri: tiếp tục / ghi lại URI tải lên nối tiếp để chạy lại sau khi máy treo.
         tien_do(da_gui, tong). Trả tài nguyên file sau khi Drive nhận đủ."""
-        if isinstance(nguon, (bytes, bytearray)):
-            nguon, tong = bytes(nguon), len(nguon)
+        if isinstance(source, (bytes, bytearray)):
+            source, total = bytes(source), len(source)
             mime = mime or 'application/octet-stream'
         else:
-            nguon = Path(nguon)
-            tong = nguon.stat().st_size
-            mime = mime or mimetypes.guess_type(nguon.name)[0] or 'application/octet-stream'
+            source = Path(source)
+            total = source.stat().st_size
+            mime = mime or mimetypes.guess_type(source.name)[0] or 'application/octet-stream'
         try:
-            if tong <= NGUONG_NOI_TIEP and not uri_tiep:
-                return self._tai_len_mot_lan(nguon, metadata, file_id, mime, fields)
-            return self._tai_len_noi_tiep(nguon, tong, metadata, file_id, mime, fields, uri_tiep, luu_uri, tien_do)
-        except KhoLoiHttp as e:
+            if total <= RESUMABLE_THRESHOLD and not resume_uri:
+                return self._upload_once(source, metadata, file_id, mime, fields)
+            return self._upload_resumable(source, total, metadata, file_id, mime, fields, resume_uri, save_uri, progress)
+        except StoreHttpError as e:
             if e.status == 409 and not file_id and metadata.get('id'):
                 return self.files_get(metadata['id'], fields)    # lần thử trước đã tới nơi
             raise
 
-    def _url_tai_len(self, file_id):
-        return (f'{GOC_TAI_LEN}/files/{file_id}', 'PATCH') if file_id else (f'{GOC_TAI_LEN}/files', 'POST')
+    def _upload_url(self, file_id):
+        return (f'{UPLOAD_ROOT_URL}/files/{file_id}', 'PATCH') if file_id else (f'{UPLOAD_ROOT_URL}/files', 'POST')
 
-    def _tai_len_mot_lan(self, nguon, metadata, file_id, mime, fields):
+    def _upload_once(self, source, metadata, file_id, mime, fields):
         ranh = f'gtdd_{uuid.uuid4().hex}'
         than = (f'--{ranh}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'.encode('utf-8')
                 + json.dumps(metadata, ensure_ascii=False).encode('utf-8')
                 + f'\r\n--{ranh}\r\nContent-Type: {mime}\r\n\r\n'.encode('utf-8')
-                + (nguon if isinstance(nguon, bytes) else nguon.read_bytes()) + f'\r\n--{ranh}--'.encode('utf-8'))
-        url, method = self._url_tai_len(file_id)
-        return self._goi(method, url, params={'uploadType': 'multipart', 'fields': fields}, data=than,
+                + (source if isinstance(source, bytes) else source.read_bytes()) + f'\r\n--{ranh}--'.encode('utf-8'))
+        url, method = self._upload_url(file_id)
+        return self._call(method, url, params={'uploadType': 'multipart', 'fields': fields}, data=than,
                          headers={'Content-Type': f'multipart/related; boundary={ranh}'}).json()
 
-    def _mo_phien_tai_len(self, tong, metadata, file_id, mime, fields):
-        url, method = self._url_tai_len(file_id)
-        r = self._goi(method, url, params={'uploadType': 'resumable', 'fields': fields}, json=metadata,
-                      headers={'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': str(tong)})
+    def _open_upload_session(self, total, metadata, file_id, mime, fields):
+        url, method = self._upload_url(file_id)
+        r = self._call(method, url, params={'uploadType': 'resumable', 'fields': fields}, json=metadata,
+                      headers={'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': str(total)})
         return r.headers['Location']
 
-    def _hoi_vi_tri(self, uri, tong):
+    def _query_position(self, uri, total):
         """Hỏi Drive đã nhận tới đâu → (byte kế tiếp, None) hoặc (tong, tài nguyên file) nếu đã đủ."""
-        for lan in range(SO_LAN_THU):
+        for attempt in range(MAX_ATTEMPTS):
             try:
-                r = self.phien.request('PUT', uri, data=b'', headers={'Content-Range': f'bytes */{tong}'}, timeout=THOI_GIAN_CHO)
-            except _LOI_MANG:
-                self._cho(lan)
+                r = self.session.request('PUT', uri, data=b'', headers={'Content-Range': f'bytes */{total}'}, timeout=TIMEOUT)
+            except _NETWORK_ERRORS:
+                self._wait(attempt)
                 continue
             if r.status_code in (200, 201):
-                return tong, r.json()
+                return total, r.json()
             if r.status_code == 308:
-                return _vi_tri_da_nhan(r.headers.get('Range')), None
+                return _received_position(r.headers.get('Range')), None
             if r.status_code in (404, 410):
-                raise PhienTaiLenHetHan(f'Phiên tải lên hết hạn (HTTP {r.status_code})')
-            if not _nen_thu_lai(r):
-                raise _loi_tu_phan_hoi(r)
-            self._cho(lan, r)
-        raise KhoMatKetNoi('Không hỏi được Drive đã nhận tới đâu')
+                raise UploadSessionExpired(f'Phiên tải lên hết hạn (HTTP {r.status_code})')
+            if not _should_retry(r):
+                raise _error_from_response(r)
+            self._wait(attempt, r)
+        raise StoreDisconnected('Không hỏi được Drive đã nhận tới đâu')
 
-    def _tai_len_noi_tiep(self, nguon, tong, metadata, file_id, mime, fields, uri, luu_uri, tien_do):
+    def _upload_resumable(self, source, total, metadata, file_id, mime, fields, uri, save_uri, progress):
         for _ in range(2):                                     # lượt 2: phiên cũ hết hạn → xin phiên mới, gửi lại từ đầu
             try:
                 if uri:
-                    vi_tri, xong = self._hoi_vi_tri(uri, tong)
+                    position, xong = self._query_position(uri, total)
                     if xong is not None:
                         return xong
                 else:
-                    uri, vi_tri = self._mo_phien_tai_len(tong, metadata, file_id, mime, fields), 0
-                    if luu_uri:
-                        luu_uri(uri)
-                return self._gui_cac_khoi(uri, nguon, tong, vi_tri, tien_do)
-            except PhienTaiLenHetHan:
+                    uri, position = self._open_upload_session(total, metadata, file_id, mime, fields), 0
+                    if save_uri:
+                        save_uri(uri)
+                return self._send_chunks(uri, source, total, position, progress)
+            except UploadSessionExpired:
                 uri = None
-        raise KhoMatKetNoi('Drive liên tục hủy phiên tải lên')
+        raise StoreDisconnected('Drive liên tục hủy phiên tải lên')
 
-    def _gui_cac_khoi(self, uri, nguon, tong, vi_tri, tien_do):
-        lan = 0
-        with (io.BytesIO(nguon) if isinstance(nguon, bytes) else open(nguon, 'rb')) as f:
+    def _send_chunks(self, uri, source, total, position, progress):
+        attempt = 0
+        with (io.BytesIO(source) if isinstance(source, bytes) else open(source, 'rb')) as f:
             while True:
-                f.seek(vi_tri)
-                khoi = f.read(KHOI)
-                cuoi = vi_tri + len(khoi) - 1
+                f.seek(position)
+                chunk = f.read(CHUNK)
+                last = position + len(chunk) - 1
                 try:
-                    r = self.phien.request('PUT', uri, data=khoi, timeout=THOI_GIAN_CHO,
-                                           headers={'Content-Range': f'bytes {vi_tri}-{cuoi}/{tong}' if khoi else f'bytes */{tong}'})
-                except _LOI_MANG:
+                    r = self.session.request('PUT', uri, data=chunk, timeout=TIMEOUT,
+                                           headers={'Content-Range': f'bytes {position}-{last}/{total}' if chunk else f'bytes */{total}'})
+                except _NETWORK_ERRORS:
                     r = None
                 if r is not None and r.status_code in (200, 201):
-                    if tien_do:
-                        tien_do(tong, tong)
+                    if progress:
+                        progress(total, total)
                     return r.json()
                 if r is not None and r.status_code == 308:
-                    vi_tri, lan = _vi_tri_da_nhan(r.headers.get('Range')), 0
-                    if tien_do:
-                        tien_do(vi_tri, tong)
+                    position, attempt = _received_position(r.headers.get('Range')), 0
+                    if progress:
+                        progress(position, total)
                     continue
                 if r is not None and r.status_code in (404, 410):
-                    raise PhienTaiLenHetHan(f'Phiên tải lên hết hạn (HTTP {r.status_code})')
-                if r is not None and not _nen_thu_lai(r):
-                    raise _loi_tu_phan_hoi(r)
-                lan += 1
-                if lan >= SO_LAN_THU:
-                    raise KhoMatKetNoi(f'Tải lên {getattr(nguon, "name", "dữ liệu")} đứt sau {SO_LAN_THU} lần thử')
-                self._cho(lan, r)
-                vi_tri, xong = self._hoi_vi_tri(uri, tong)
+                    raise UploadSessionExpired(f'Phiên tải lên hết hạn (HTTP {r.status_code})')
+                if r is not None and not _should_retry(r):
+                    raise _error_from_response(r)
+                attempt += 1
+                if attempt >= MAX_ATTEMPTS:
+                    raise StoreDisconnected(f'Tải lên {getattr(source, "name", "dữ liệu")} đứt sau {MAX_ATTEMPTS} lần thử')
+                self._wait(attempt, r)
+                position, xong = self._query_position(uri, total)
                 if xong is not None:
                     return xong
 
     # ---- tải về ----
-    def tai_ve(self, file_id, dich, sha256_mong_doi=None, xuat_mime=None):
+    def download(self, file_id, destination, expected_sha256=None, export_mime=None):
         """Tải nội dung file về dich (qua dich.part, đứt mạng thì xin tiếp từ byte đã có). xuat_mime: xuất Google Sheet sang
         định dạng đó (files.export, Drive giới hạn 10 MB, không tiếp được nên tải lại từ đầu). Lệch sha256 → bỏ .part, báo lỗi.
         .part sót từ lần trước chỉ được nối tiếp khi file trên Drive vẫn là bản đó: `version` + `md5Checksum` lúc bắt đầu tải ghi cạnh
         .part (`<tên>.part.json`), lần sau hỏi lại Drive (một files.get) — khác hay thiếu dấu → bỏ .part, tải từ đầu, không ra file lai
         hai bản (rà soát 11/11/2026). Trả sha256 của file đã tải."""
-        dich = Path(dich)
-        dich.parent.mkdir(parents=True, exist_ok=True)
-        tam = dich.with_name(dich.name + '.part')
-        dau = tam.with_name(tam.name + '.json')
-        if xuat_mime:
-            url, params = f'{GOC}/files/{file_id}/export', {'mimeType': xuat_mime}
-            tam.unlink(missing_ok=True)
-            dau.unlink(missing_ok=True)
+        destination = Path(destination)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        center = destination.with_name(destination.name + '.part')
+        head = center.with_name(center.name + '.json')
+        if export_mime:
+            url, params = f'{ROOT_URL}/files/{file_id}/export', {'mimeType': export_mime}
+            center.unlink(missing_ok=True)
+            head.unlink(missing_ok=True)
         else:
-            url, params = f'{GOC}/files/{file_id}', {'alt': 'media'}
+            url, params = f'{ROOT_URL}/files/{file_id}', {'alt': 'media'}
             tt = self.files_get(file_id, fields='version,md5Checksum')
-            ban = {'version': tt.get('version'), 'md5': tt.get('md5Checksum')}
-            if tam.exists() and _doc_dau(dau) != ban:
-                tam.unlink()                      # Drive đã có bản khác (hoặc không biết bản nào): byte đã tải không nối được
-            if not tam.exists():
-                dau.write_text(json.dumps(ban), encoding='utf-8')
-        for lan in range(SO_LAN_THU):
-            da_co = tam.stat().st_size if tam.exists() else 0
-            # identity: phiên xin gzip (xac_thuc.phien_tu_creds) — Range phải tính trên đúng byte của file để tải tiếp sau khi đứt
-            headers = {'Accept-Encoding': 'identity', **({'Range': f'bytes={da_co}-'} if da_co else {})}
-            r = self._goi('GET', url, ok=(200, 206, 416), stream=True, params=params, headers=headers)
+            map = {'version': tt.get('version'), 'md5': tt.get('md5Checksum')}
+            if center.exists() and _read_head(head) != map:
+                center.unlink()                      # Drive đã có bản khác (hoặc không biết bản nào): byte đã tải không nối được
+            if not center.exists():
+                head.write_text(json.dumps(map), encoding='utf-8')
+        for attempt in range(MAX_ATTEMPTS):
+            already_has = center.stat().st_size if center.exists() else 0
+            # identity: phiên xin gzip (xac_thuc.session_from_creds) — Range phải tính trên đúng byte của file để tải tiếp sau khi đứt
+            headers = {'Accept-Encoding': 'identity', **({'Range': f'bytes={already_has}-'} if already_has else {})}
+            r = self._call('GET', url, ok=(200, 206, 416), stream=True, params=params, headers=headers)
             try:
                 if r.status_code == 416:          # .part đã đủ từ lần trước (máy treo trước khi đổi tên)
                     break
-                with open(tam, 'ab' if r.status_code == 206 else 'wb') as f:
-                    for khoi in r.iter_content(KHOI_TAI_VE):
-                        f.write(khoi)
+                with open(center, 'ab' if r.status_code == 206 else 'wb') as f:
+                    for chunk in r.iter_content(DOWNLOAD_CHUNK):
+                        f.write(chunk)
                 break
-            except _LOI_MANG_TAI_VE:
-                if xuat_mime and tam.exists():
-                    tam.unlink()
-                self._cho(lan)
+            except _DOWNLOAD_NETWORK_ERRORS:
+                if export_mime and center.exists():
+                    center.unlink()
+                self._wait(attempt)
             finally:
                 r.close()
         else:
-            raise KhoMatKetNoi(f'Tải về {dich.name} đứt sau {SO_LAN_THU} lần thử (phần đã tải giữ ở {tam.name})')
-        sha = sha256_tep(tam)
-        if sha256_mong_doi and sha != sha256_mong_doi.lower():
-            tam.unlink()
-            dau.unlink(missing_ok=True)
-            raise KhoLechSha(f'Tải về {dich.name} lệch sha256 so với Drive — đã bỏ bản tải, thử lại')
-        os.replace(tam, dich)
-        dau.unlink(missing_ok=True)
+            raise StoreDisconnected(f'Tải về {destination.name} đứt sau {MAX_ATTEMPTS} lần thử (phần đã tải giữ ở {center.name})')
+        sha = file_sha256(center)
+        if expected_sha256 and sha != expected_sha256.lower():
+            center.unlink()
+            head.unlink(missing_ok=True)
+            raise StoreShaMismatch(f'Tải về {destination.name} lệch sha256 so với Drive — đã bỏ bản tải, thử lại')
+        os.replace(center, destination)
+        head.unlink(missing_ok=True)
         return sha
 
 
-def _doc_dau(dau):
+def _read_head(head):
     """Dấu bản (version + md5) ghi cạnh .part; thiếu / hỏng → None (coi như không biết bản nào → tải lại từ đầu)."""
     try:
-        d = json.loads(dau.read_text(encoding='utf-8'))
+        d = json.loads(head.read_text(encoding='utf-8'))
         return d if isinstance(d, dict) else None
     except (OSError, ValueError):
         return None

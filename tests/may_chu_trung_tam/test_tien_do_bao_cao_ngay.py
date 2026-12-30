@@ -16,7 +16,7 @@ from trung_tam import ban_do as BDT
 from trung_tam import mo_hinh as M
 from trung_tam import tep_dia_ban as TDB
 from trung_tam.kho_tep import KhoTep
-from trung_tam.routers.tien_do_bao_cao_ngay import CAU_CHUA_TAO, NguonCsdl
+from trung_tam.routers.tien_do_bao_cao_ngay import NOT_CREATED_MESSAGE, NguonCsdl
 
 VN = timezone(timedelta(hours=7))
 THON = {'An Đức': ['1'], 'Chợ Sa': ['2'], 'Tứ Sơn': []}
@@ -191,7 +191,7 @@ def test_quyen_va_cac_truong_hop_khong_lam_duoc(db, phien, may_khach, vao, app_t
     tt = may_khach.get(f'{u}/trang-thai', headers=xem).json()
     assert tt['duoc_sua'] is False and tt['co_file'] is False
     r = may_khach.post(f'{u}/tao-file', headers=xem)
-    assert r.status_code == 403 and r.json() == {'loi': CAU_CHUA_TAO, 'ma': 'khong_du_quyen'}
+    assert r.status_code == 403 and r.json() == {'loi': NOT_CREATED_MESSAGE, 'ma': 'khong_du_quyen'}
     for pt, d, than in ghi[1:]:
         assert getattr(may_khach, pt)(f'{u}/{d}', headers=xem, **({'json': than} if than else {})).status_code == 403, d
     assert TDB.doc(phien, db.id, 'bao_cao_ngay/') == {}

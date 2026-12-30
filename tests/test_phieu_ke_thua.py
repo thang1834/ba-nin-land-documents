@@ -131,8 +131,8 @@ def _khung_chac():
 
 def _rapid(monkeypatch, khung):
     from ocr import toa_do
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda anh, *a, **k: khung() if callable(khung) else list(khung))
+    monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: True)
+    monkeypatch.setattr(toa_do, 'row_frames', lambda anh, *a, **k: khung() if callable(khung) else list(khung))
 
 
 def _co_anh(lan):
@@ -218,8 +218,8 @@ def test_rapidocr_khong_thay_bang_thi_gui_ca_trang(llm_gia, monkeypatch):
 
 def test_khong_rapidocr_doc_bang_model(llm_gia, monkeypatch):
     from ocr import toa_do
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: False)
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda *a, **k: pytest.fail('máy không có RapidOCR'))
+    monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: False)
+    monkeypatch.setattr(toa_do, 'row_frames', lambda *a, **k: pytest.fail('máy không có RapidOCR'))
     llm_gia.tra(json.dumps([{'stt': 1, 'to': '12', 'thua': '345'}, {'stt': 2, 'to': '4', 'thua': '56', 'khong_chac': ['thua']}]))
     kq = PK.doc_phieu([_png(), _pdf(2)])
     assert kq['nguon'] == 'llm' and kq['so_trang'] == 3 and kq['canh_bao'] == [] and len(llm_gia.lan) == 3
@@ -291,10 +291,10 @@ def test_rapidocr_that_doc_phieu_danh_may(llm_gia, monkeypatch):
     spec = importlib.util.find_spec('ocr.toa_do')
     goc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(goc)
-    if not goc.co_rapidocr():
+    if not goc.has_rapidocr():
         pytest.skip('máy chưa cài RapidOCR')
-    monkeypatch.setattr(toa_do, 'co_rapidocr', goc.co_rapidocr)
-    monkeypatch.setattr(toa_do, '_lay_engine', goc._lay_engine)
+    monkeypatch.setattr(toa_do, 'has_rapidocr', goc.has_rapidocr)
+    monkeypatch.setattr(toa_do, '_get_engine', goc._get_engine)
     cac = [('12', '345'), ('7', '89'), ('130', '1024')]
     kq = PK.doc_phieu([_anh_phieu_in(cac)])
     assert [(d['to'], d['thua']) for d in kq['dong']] == cac
@@ -306,11 +306,11 @@ def test_model_tra_sai_dang_ma_khong_doc_duoc_rapidocr_thi_bao_loi(llm_gia, monk
     """Không có kết quả RapidOCR (chưa cài / lỗi) mà model trả lời sai dạng: báo lỗi, không trả kết quả rỗng như phiếu trắng
     (góp ý rà soát #772 — trước: `goi['con']` còn đúng nên lọt, ra 0 dòng nhãn rapidocr)."""
     from ocr import toa_do
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: rap == 'loi')
+    monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: rap == 'loi')
 
     def hong(*a, **k):
         raise RuntimeError('model RapidOCR hỏng')
-    monkeypatch.setattr(toa_do, 'khung_dong', hong)
+    monkeypatch.setattr(toa_do, 'row_frames', hong)
     llm_gia.tra('Tôi không đọc được.')
     with pytest.raises(PK.LoiPhieu, match='Không đọc được phiếu') as e:
         PK.doc_phieu([_png()])
@@ -319,7 +319,7 @@ def test_model_tra_sai_dang_ma_khong_doc_duoc_rapidocr_thi_bao_loi(llm_gia, monk
 
 def test_khong_model_khong_rapidocr(monkeypatch):
     from ocr import toa_do
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: False)
+    monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: False)
     with pytest.raises(PK.LoiPhieu, match='chưa cài RapidOCR') as e:
         PK.doc_phieu([_png()])
     assert e.value.trang_thai == 422
@@ -327,8 +327,8 @@ def test_khong_model_khong_rapidocr(monkeypatch):
 
 def test_khong_thay_dong_nao(monkeypatch):
     from ocr import toa_do
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda anh, *a, **k: [])
+    monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: True)
+    monkeypatch.setattr(toa_do, 'row_frames', lambda anh, *a, **k: [])
     kq = PK.doc_phieu([_png()])
     assert kq['dong'] == [] and kq['canh_bao'][-1].startswith('Không thấy dòng nào')
 

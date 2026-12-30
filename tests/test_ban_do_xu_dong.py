@@ -1,4 +1,4 @@
-"""Xứ đồng: trích tên + ranh vùng từ level xứ đồng (ghep.xu_dong) và nối vào JSON tờ (xu_ly) — dữ liệu giả, không cần MicroStation."""
+"""Xứ đồng: trích tên + ranh vùng từ level xứ đồng (ghep.field_lines) và nối vào JSON tờ (xu_ly) — dữ liệu giả, không cần MicroStation."""
 
 import sys
 from pathlib import Path
@@ -34,7 +34,7 @@ def test_xu_dong_ten_va_ranh():
         {'level': 'Level 10', 'lines': ['Khu Ngoài'], 'x': 5, 'y': 65},   # level khác → bỏ
     ]
     doan = [{'level': 'Level 45', 'kind': 'line', 'pts': p} for p in _vuong(0, 0)]
-    kq = ghep.xu_dong(texts, doan, MA, LV)
+    kq = ghep.field_lines(texts, doan, MA, LV)
     assert [(e['ten'], e['ranh'] is not None) for e in kq] == [('Cống Đá', False), ('Khu Sau Làng', True)]
     assert kq[1]['tam'] == (5, 5)
     assert sorted(kq[1]['ranh']) == sorted([(0, 0), (10, 0), (10, 10), (0, 10)])
@@ -47,21 +47,21 @@ def test_xu_dong_gom_trung_ten_va_hai_vung():
         {'level': '45', 'lines': ['Đồng Lầy'], 'x': 25, 'y': 5},  # cùng tên, vùng khác → mục riêng
     ]
     doan = [{'level': '45', 'kind': 'line', 'pts': p} for p in _vuong(0, 0) + _vuong(20, 0)]
-    kq = ghep.xu_dong(texts, doan, MA, LV)
+    kq = ghep.field_lines(texts, doan, MA, LV)
     assert len(kq) == 2 and all(e['ten'] == 'Đồng Lầy' for e in kq)
     assert kq[0]['tam'] == (5, 5) and kq[1]['tam'] == (25, 5)
 
 
 def test_xu_dong_khong_level_thi_rong():
     texts = [{'level': '45', 'lines': ['Đồng Lầy'], 'x': 5, 'y': 5}]
-    assert ghep.xu_dong(texts, [], MA, set()) == []
-    assert ghep.xu_dong([], [], MA, LV) == []
+    assert ghep.field_lines(texts, [], MA, set()) == []
+    assert ghep.field_lines([], [], MA, LV) == []
 
 
 def test_xu_ly_co_xu_dong(monkeypatch):
     import xuat_ban_do as X
     # hằng LEVEL_XU_DONG thật (theo bảng phân tích 4 bộ) chưa chắc chứa '45' — test tự chứa bằng monkeypatch
-    monkeypatch.setattr(ghep, 'LEVEL_XU_DONG', frozenset({'45'}))
+    monkeypatch.setattr(ghep, 'FIELD_LINE_LEVELS', frozenset({'45'}))
     # một thửa vuông (Level 10) + vùng xứ đồng (Level 45) ôm thửa, tên trong vùng
     raw = {'doan': [{'level': 'Level 10', 'kind': 'line', 'pts': p} for p in
                     [[(0, 0), (10, 0)], [(10, 0), (10, 10)], [(10, 10), (0, 10)], [(0, 10), (0, 0)]]]

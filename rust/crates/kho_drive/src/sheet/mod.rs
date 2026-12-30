@@ -37,9 +37,9 @@ pub enum LoiSheet {
 }
 
 impl LoiSheet {
-    /// Lỗi là `KhoChuaDangNhap` của Drive (token tài khoản kho hết hiệu lực / Google từ chối token).
+    /// Lỗi là `StoreNotSignedIn` của Drive (token tài khoản kho hết hiệu lực / Google từ chối token).
     pub fn la_chua_dang_nhap(&self) -> bool {
-        matches!(self, LoiSheet::Loi(s) if s.starts_with("KhoChuaDangNhap: "))
+        matches!(self, LoiSheet::Loi(s) if s.starts_with("StoreNotSignedIn: "))
     }
 }
 

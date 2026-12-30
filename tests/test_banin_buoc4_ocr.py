@@ -107,17 +107,17 @@ def may_llm():
                 return self._tra(200, {'choices': [{'message': {'content': 'OK'}}]})
             prompt, url = content[0]['text'], content[1]['image_url']['url']
             m = mau(Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))))
-            loai = 'goc' if prompt == llm_ocr.PROMPT_GOC else 'viet_tay' if prompt == llm_ocr.PROMPT_VIET_TAY else 'doc'
+            loai = 'goc' if prompt == llm_ocr.CORNER_PROMPT else 'viet_tay' if prompt == llm_ocr.HANDWRITING_PROMPT else 'doc'
             with khoa:
                 dem['n'] += 1
                 dem['ds'].append((m, loai))
             t = TRA[m]
             if t[0] == 'loi':
                 return self._tra(t[1], t[2])
-            if prompt == llm_ocr.PROMPT_VIET_TAY:
+            if prompt == llm_ocr.HANDWRITING_PROMPT:
                 with khoa:
                     dem[('viet_tay', m)] = dem.get(('viet_tay', m), 0) + 1
-            chu = t[1] if prompt == llm_ocr.PROMPT_GOC else VIET_TAY if prompt == llm_ocr.PROMPT_VIET_TAY else t[0]
+            chu = t[1] if prompt == llm_ocr.CORNER_PROMPT else VIET_TAY if prompt == llm_ocr.HANDWRITING_PROMPT else t[0]
             return self._tra(200, {'choices': [{'message': {'content': chu}}], **USAGE.get(m, {})})
 
     class May(ThreadingHTTPServer):

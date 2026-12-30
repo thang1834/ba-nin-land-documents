@@ -2,8 +2,8 @@
 Điện thoại Bá Nin Quét và app ở bất cứ đâu gửi hồ sơ GCN / GT vào đây, không cần máy quản trị bật.
 
 Một bộ quy tắc với máy chủ 8510 (không viết lại): chuẩn hóa ảnh + lời nhắc chất lượng (may_chu/anh.py: chuan_hoa_anh, cham_anh), mã dùng
-được làm thư mục (ocr/ingest.ma_tu_thu_muc), phần còn thiếu theo số trang (may_chu/kho_tam.thieu), kiểm lô ba mức (may_chu/kiem_lo.py),
-ghép PDF lúc chuyển (ocr/ingest.ghep_pdf), khóa so mã (config.khoa_ma_ho_so). JSON một hồ sơ (`ra_ho_so`) cùng tên trường với
+được làm thư mục (ocr/ingest.code_from_folder), phần còn thiếu theo số trang (may_chu/kho_tam.thieu), kiểm lô ba mức (may_chu/kiem_lo.py),
+ghép PDF lúc chuyển (ocr/ingest.merge_pdf), khóa so mã (config.khoa_ma_ho_so). JSON một hồ sơ (`ra_ho_so`) cùng tên trường với
 `GET /api/ho-so/{id}` của 8510 (`id`, `thon`, `ma`, `can_kiem`, `trang_thai`, `ten_trang_thai`, `rev`, `mo_lai`, `thieu`, `trang`…) để
 hàng gửi của Bá Nin Quét (BaNinSync) dùng nguyên được — `rev` là `phien_ban` của bản ghi.
 
@@ -516,7 +516,7 @@ def nan_trang(phien, ai, h, trang_id, goc):
 def dat_ma(phien, ai, h, ma, boi):
     """boi: 'dien_thoai' (seri điện thoại đọc / người gõ trên điện thoại) | 'tay' (người kiểm trên trang Tiếp nhận)."""
     config, ingest, _, KT, _ = loi()
-    sach = ingest.ma_tu_thu_muc(ma or '')
+    sach = ingest.code_from_folder(ma or '')
     if not sach:
         raise LoiApi(422, DU_LIEU_SAI, KT.LOI_MA, truong='ma')
     if h.trang_thai in XONG:
@@ -1032,7 +1032,7 @@ def ghi_goi_y(phien, h, kq):
     h.ma_goi_y, h.ma_ung_vien = ma, list(kq.get('ung_vien') or [])
     h.ly_do_kiem = kq.get('ly_do') or ('khong_doc_duoc' if not ma else '')
     if h.ma_nguon not in ('dien_thoai', 'tay') and h.trang_thai in ('dang_chup', 'cho_chuyen'):
-        sach = ingest.ma_tu_thu_muc(ma) if ma else ''
+        sach = ingest.code_from_folder(ma) if ma else ''
         h.ma, h.khoa_ma = sach or None, config.khoa_ma_ho_so(sach) if sach else None
         h.can_kiem = bool(kq.get('can_kiem')) or not sach
         h.ma_nguon = 'rapidocr' if sach else ''
@@ -1099,7 +1099,7 @@ def dung_pdf(phien, kho, h, trang):
                 anh = lam_ro.lam_ro_vao(anh, tam / f'_lam_ro_{loai}')
             ten = f'{h.ma} - {loai}.pdf'
             dich = tam / f'_{loai}.pdf'
-            n = ingest.ghep_pdf(anh, dich)
+            n = ingest.merge_pdf(anh, dich)
             sha, co, _ = kho.nhap(dich)
             tep_id(phien, sha, co)
             ra.append({'ten': ten, 'sha256': sha, 'so_trang': n})
@@ -1246,9 +1246,9 @@ def go_ket_qua_ocr(phien, dia_ban_id, ma, phien_ocr, ghi_chu, lan):
     so_dong = 0
     with lich_su.voi_nguon(phien, 'thu_hoi'):              # chỉ đoạn này: gỡ thường là một phần của tuyến tay (sửa / hủy đơn, gửi lại trang)
         for bg in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id).with_for_update()).scalars():
-            if config.khoa_ma_ho_so(bg.ma_ho_so) != khoa or bg.trang_thai == review.STATUS_LOAI:
+            if config.khoa_ma_ho_so(bg.ma_ho_so) != khoa or bg.trang_thai == review.STATUS_REJECTED:
                 continue
-            bg.trang_thai = review.STATUS_LOAI
+            bg.trang_thai = review.STATUS_REJECTED
             if not bg.ghi_chu:
                 bg.ghi_chu = ghi_chu
             bg.phien_ban, bg.sua_luc = bg.phien_ban + 1, func.now()
@@ -1273,7 +1273,7 @@ def go_ket_qua_ocr(phien, dia_ban_id, ma, phien_ocr, ghi_chu, lan):
             entries = b4._tu_dict(mf['files'])
             luc = datetime.now()
             giu = {k: tk_cu[k] for k in ('don_vi', 'loai', 'ma_xa') if k in tk_cu}
-            po.tong_ket = b4.gop_tong_ket(tk_cu, po.ma, entries, ingest.group_by_ho_so(entries), [],
+            po.tong_ket = b4.gop_tong_ket(tk_cu, po.ma, entries, ingest.group_by_dossier(entries), [],
                                           {'ho_so': 0, **{k: 0 for k in b4.TRANG_KEYS}}, tk_cu.get('moi_truong') or {}, luc, luc, {}, set(),
                                           lan, giu, hs_lam_lai=[ket_qua] if isinstance(ket_qua, dict) else ())
         po.manifest = mf

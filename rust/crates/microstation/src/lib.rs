@@ -7,7 +7,7 @@
 //! cả lúc khởi động (hộp thoại bản quyền: [`HAN_KHOI_DONG`]) và lúc mở + xuất (`HAN_DXF`, bản Python chỉ đợi file sau khi key-in trả
 //! về); xong khi DXF kết thúc bằng EOF và MicroStation đã nhả file (mở ghi độc quyền được), bản Python ngủ từng giây chờ cỡ file đứng yên.
 //! File PID vẫn ghi như bản Python (`microstation_<pid ustation>.pid`, "<pid ustation>\t<pid tiến trình mở phiên>") để nút ⏹ Dừng và
-//! `xuat_ban_do_ngam.py --dung` (`doc_dgn.tat_microstation_da_ghi`) tắt được.
+//! `xuat_ban_do_ngam.py --dung` (`doc_dgn.close_recorded_microstation`) tắt được.
 //!
 //! `unsafe` chỉ ở hai mô-đun gọi Win32 / COM (`com`, `tien_trinh`), có chú thích từng chỗ; phần còn lại cấm (`unsafe_code = "deny"`).
 
@@ -29,9 +29,9 @@ mod tien_trinh;
 pub use phien::Phien;
 pub use quet::ThoCom;
 
-/// `doc_dgn.KHONG_WINDOWS`
+/// `doc_dgn.NOT_WINDOWS`
 pub const KHONG_WINDOWS: &str = "Máy này không phải Windows — đọc .dgn cần máy Windows có MicroStation V8i";
-/// `doc_dgn.MicroStationDangMo`
+/// `doc_dgn.MicroStationAlreadyOpen`
 pub const DANG_MO: &str = "MicroStation đang mở trên máy này (cửa sổ của bạn hoặc một lượt đọc khác) — lưu, đóng MicroStation đang mở \
      (hoặc chờ lượt đọc kia xong) rồi đọc lại; không thấy cửa sổ MicroStation nào (bản ngầm còn sót sau khi máy treo hoặc tắt giao diện \
      giữa lúc đọc) thì bấm ⏹ Dừng ở trang Quản trị, mục Bộ bản đồ (khi còn hiện lượt đọc đang chạy) hoặc tắt ustation.exe trong Task Manager";
@@ -39,10 +39,10 @@ pub const DANG_MO: &str = "MicroStation đang mở trên máy này (cửa sổ c
 pub const GIAY_DXF: u64 = 1800;
 /// Khởi động MicroStation quá từng này giây (hộp thoại bản quyền, treo) thì tắt ustation vừa sinh, báo lỗi. Bản Python đợi mãi.
 pub const HAN_KHOI_DONG: Duration = Duration::from_secs(300);
-/// `doc_dgn.GIAY_DXF_SOT`: DXF tạm cũ hơn từng này giây là sót của lần bị Hủy
+/// `doc_dgn.LEFTOVER_DXF_SECONDS`: DXF tạm cũ hơn từng này giây là sót của lần bị Hủy
 const GIAY_DXF_SOT: u64 = 3600;
 
-/// Lỗi đọc .dgn qua MicroStation (`doc_dgn.LoiMicroStation`): câu như bản Python, trừ phần lỗi COM (chữ của Windows thay chữ pywin32).
+/// Lỗi đọc .dgn qua MicroStation (`doc_dgn.MicroStationError`): câu như bản Python, trừ phần lỗi COM (chữ của Windows thay chữ pywin32).
 #[derive(Debug, Clone)]
 pub enum LoiMs {
     KhongWindows,
@@ -78,7 +78,7 @@ impl std::fmt::Display for LoiMs {
 
 impl std::error::Error for LoiMs {}
 
-/// `doc_dgn.co_the_doc`: máy này đọc .dgn được không (Windows; MicroStation có cài hay không thì lúc khởi động mới biết).
+/// `doc_dgn.can_read`: máy này đọc .dgn được không (Windows; MicroStation có cài hay không thì lúc khởi động mới biết).
 pub fn co_the_doc() -> Result<(), &'static str> {
     if cfg!(windows) { Ok(()) } else { Err(KHONG_WINDOWS) }
 }
@@ -112,7 +112,7 @@ impl Phien {
     pub fn dong(self) {}
 }
 
-/// `doc_dgn.ten_dxf_tam`: tên DXF tạm CHỈ ASCII (`re.sub(r'[^A-Za-z0-9_-]+', '_', stem).strip('_') or 'dgn'`): tên .dgn có dấu qua key-in
+/// `doc_dgn.temp_dxf_name`: tên DXF tạm CHỈ ASCII (`re.sub(r'[^A-Za-z0-9_-]+', '_', stem).strip('_') or 'dgn'`): tên .dgn có dấu qua key-in
 /// MicroStation bị đổi nên chờ mãi không thấy file.
 pub fn ten_dxf_tam(dgn: &Path, pid: u32) -> String {
     let goc = dgn.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
@@ -131,7 +131,7 @@ pub fn ten_dxf_tam(dgn: &Path, pid: u32) -> String {
     format!("gtdd_{}_{pid}.dxf", if ten.is_empty() { "dgn" } else { ten })
 }
 
-/// `doc_dgn._xoa_dxf_tam`: file chính và file model phụ MicroStation ghi kèm (`<tên>_<model>.dxf`) — bản sao nội dung tờ không nằm lại
+/// `doc_dgn._delete_temp_dxf`: file chính và file model phụ MicroStation ghi kèm (`<tên>_<model>.dxf`) — bản sao nội dung tờ không nằm lại
 /// %TEMP%.
 pub fn xoa_dxf_tam(tmp: &Path) {
     let _ = fs::remove_file(tmp);
@@ -147,7 +147,7 @@ pub fn xoa_dxf_tam(tmp: &Path) {
     }
 }
 
-/// `doc_dgn._don_dxf_sot`: DXF tạm `gtdd_*.dxf` cũ hơn một giờ (sót của lần bị Hủy / --dung).
+/// `doc_dgn._clean_leftover_dxf`: DXF tạm `gtdd_*.dxf` cũ hơn một giờ (sót của lần bị Hủy / --dung).
 pub fn don_dxf_sot(thu_muc: &Path) {
     let han = SystemTime::now().checked_sub(Duration::from_secs(GIAY_DXF_SOT));
     for e in fs::read_dir(thu_muc).into_iter().flatten().flatten() {

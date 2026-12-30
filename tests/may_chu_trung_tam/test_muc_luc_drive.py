@@ -53,13 +53,13 @@ class GiaDrive:
                                     for k, v in f.items() if k != 'trashed'}})
         return out
 
-    def tao(self, meta, fields=None):
+    def create(self, meta, fields=None):
         self._ghi()
         i = f'id{len(self.tep) + 1}'
         self.tep[i] = {'parents': ['my_drive'], **meta}
         return {'id': i}
 
-    def sua(self, file_id, metadata=None, add_parents=None, remove_parents=None, fields=None):
+    def update(self, file_id, metadata=None, add_parents=None, remove_parents=None, fields=None):
         self._ghi()
         f = self.tep[file_id]
         f['properties'] = {**f.get('properties', {}), **(metadata or {}).get('properties', {})}
@@ -76,7 +76,7 @@ class GiaDrive:
             cha, n = self.tep[cha]['parents'][0], n + 1
         return n >= 100
 
-    def vao_thung_rac(self, file_id):
+    def trash(self, file_id):
         self._ghi()
         self.tep[file_id]['trashed'] = True
 
@@ -123,15 +123,15 @@ def _kho(tmp_path, cac_sha):
 
 def _dung_cu(dr, cay):
     """Cây như bản trước 22/11/2026 dựng: thuộc tính khoa = sha1 cả đường dẫn, không có khuc."""
-    tm = {(): dr.tao({'name': ML.TEN_GOC_CU, 'mimeType': ML.MIME_THU_MUC, 'properties': {ML.THUOC_TINH: 'goc'}})['id']}
+    tm = {(): dr.create({'name': ML.TEN_GOC_CU, 'mimeType': ML.MIME_THU_MUC, 'properties': {ML.THUOC_TINH: 'goc'}})['id']}
 
     def tt(d):
         return {ML.THUOC_TINH: '1', 'khoa': hashlib.sha1('/'.join(d).encode('utf-8')).hexdigest()}
     for d, sha in cay.items():
         for i in range(1, len(d)):
             if d[:i] not in tm:
-                tm[d[:i]] = dr.tao({'name': d[i - 1], 'mimeType': ML.MIME_THU_MUC, 'parents': [tm[d[:i - 1]]], 'properties': tt(d[:i])})['id']
-        dr.tao({'name': d[-1], 'mimeType': ML.MIME_LOI_TAT, 'parents': [tm[d[:-1]]], 'properties': tt(d),
+                tm[d[:i]] = dr.create({'name': d[i - 1], 'mimeType': ML.MIME_THU_MUC, 'parents': [tm[d[:i - 1]]], 'properties': tt(d[:i])})['id']
+        dr.create({'name': d[-1], 'mimeType': ML.MIME_LOI_TAT, 'parents': [tm[d[:-1]]], 'properties': tt(d),
                 'shortcutDetails': {'targetId': f'drive_{sha[:6]}'}})
     return tm
 
@@ -163,8 +163,8 @@ SHEET = {'xa': {7: X}, 'ten': {(PLS.khoa('p1'), 7): (f'Danh sách phân loại �
 
 def _sheet_cu(dr):
     """Ba Sheet cố định ở thư mục cũ như trước 22/11/2026 → (id thư mục cũ, [id Sheet])."""
-    tm = dr.tao({'name': 'Bá Nin — báo cáo công việc', 'mimeType': ML.MIME_THU_MUC, 'properties': {BCD.KHOA_THU_MUC: '1'}})['id']
-    return tm, [dr.tao({'name': ten, 'mimeType': ML.MIME_SHEET, 'parents': [tm], 'properties': {k: '7', BCD.KHOA_SHA: 'x'}, 'quyen': ['sep']})['id']
+    tm = dr.create({'name': 'Bá Nin — báo cáo công việc', 'mimeType': ML.MIME_THU_MUC, 'properties': {BCD.KHOA_THU_MUC: '1'}})['id']
+    return tm, [dr.create({'name': ten, 'mimeType': ML.MIME_SHEET, 'parents': [tm], 'properties': {k: '7', BCD.KHOA_SHA: 'x'}, 'quyen': ['sep']})['id']
                 for k, ten in ((BCD.KHOA_DIA_BAN, f'Báo cáo công việc — {X}'), (STS.KHOA_DIA_BAN, f'Sổ theo dõi theo thôn — {X}'),
                                (PLS.khoa('p1'), f'Danh sách phân loại — {X} — p1'))]
 
@@ -175,9 +175,9 @@ def cu(tmp_path):
     dr = GiaDrive()
     tm = _dung_cu(dr, CAY_CU)
     tm_bc, sheet = _sheet_cu(dr)
-    ht = dr.tao({'name': 'Bá Nin — sao lưu máy chủ', 'mimeType': ML.MIME_THU_MUC, 'properties': {'banin_sao_luu': '1'}})['id']
-    dr.tao({'name': 'kho_tep', 'mimeType': ML.MIME_THU_MUC, 'parents': [ht], 'properties': {'banin_sao_luu': '1'}})
-    dr.tao({'name': _sha('gom'), 'parents': [ht], 'properties': {'loai': 'kho_tep'}})
+    ht = dr.create({'name': 'Bá Nin — sao lưu máy chủ', 'mimeType': ML.MIME_THU_MUC, 'properties': {'banin_sao_luu': '1'}})['id']
+    dr.create({'name': 'kho_tep', 'mimeType': ML.MIME_THU_MUC, 'parents': [ht], 'properties': {'banin_sao_luu': '1'}})
+    dr.create({'name': _sha('gom'), 'parents': [ht], 'properties': {'loai': 'kho_tep'}})
     dr.so_ghi = 0
     return dr, _kho(tmp_path, set(CAY_CU.values())), tm, tm_bc, sheet, ht
 
@@ -251,20 +251,20 @@ def test_cat_giua_chung_chay_lai_ra_dung_cay(cu, tmp_path):
 
 def test_drive_loi_mot_so_lenh_khong_bo_nham_luot_sau_lam_not(cu):
     dr, kho, _, _, sheet, _ = cu
-    that, dem = dr.sua, [0]
+    that, dem = dr.update, [0]
 
     def sua(*a, **kw):
         dem[0] += 1
         if dem[0] % 2 == 0:
             raise ConnectionError('Drive không trả lời')
         return that(*a, **kw)
-    dr.sua = sua
+    dr.update = sua
     kq = _chay(dr, kho)
     assert kq['loi']
     assert {f['shortcutDetails']['targetId'] for f in dr.con().values() if f.get('mimeType') == ML.MIME_LOI_TAT} == {
         f'drive_{s[:6]}' for s in CAY_MOI.values()}
     assert not any(dr._bo(i) for i in sheet)
-    dr.sua = that
+    dr.update = that
     assert _chay(dr, kho)['loi'] == []
     _dung_cay(dr)
 
@@ -340,8 +340,8 @@ def test_muc_trung_va_muc_nguoi_dung_keo_di_cho_khac(tmp_path):
     _chay(dr, kho, sheet=None)
     # lượt trước gửi lại một lệnh tạo (mất mạng): hai thư mục cùng chỗ, lối tắt nằm cả hai bên
     tm = dr.mot(X, ML.XU_LY, ML.GCN, 'An Đức', 'CQ 1')
-    tm2 = dr.tao(dict(dr.tep[tm]))['id']
-    dr.tao({**dr.tep[dr.mot(X, ML.XU_LY, ML.GCN, 'An Đức', 'CQ 1', 'CQ 1 - GT.pdf')], 'parents': [tm2]})
+    tm2 = dr.create(dict(dr.tep[tm]))['id']
+    dr.create({**dr.tep[dr.mot(X, ML.XU_LY, ML.GCN, 'An Đức', 'CQ 1', 'CQ 1 - GT.pdf')], 'parents': [tm2]})
     # người dùng kéo một thư mục mã ra gốc My Drive, kéo một lối tắt sang thư mục riêng
     dr.tep[dr.mot(X, ML.XU_LY, ML.GCN, 'Vũ Xá', 'CQ 2')]['parents'] = ['my_drive']
     dr.tep[dr.mot(X, ML.BAO_CAO, 'Cả xã', 'Gom.xlsx')]['parents'] = ['rieng']
@@ -369,7 +369,7 @@ def test_thu_muc_bang_tao_mot_lan_va_muc_luc_dung_chung(tmp_path):
     dr, kho = GiaDrive(), _kho(tmp_path, set(CAY_MOI.values()))
     b = ML.thu_muc_bang(dr, 7, X)
     assert dr.so_ghi == 3 and ML.thu_muc_bang(dr, 7, X) == b and dr.so_ghi == 3
-    s = dr.tao({'name': 'S', 'mimeType': ML.MIME_SHEET, 'parents': [b], 'properties': {BCD.KHOA_DIA_BAN: '7'}})['id']
+    s = dr.create({'name': 'S', 'mimeType': ML.MIME_SHEET, 'parents': [b], 'properties': {BCD.KHOA_DIA_BAN: '7'}})['id']
     _chay(dr, kho)
     _dung_cay(dr)
     assert dr.tep[s]['parents'] == [b] and len(dr.goc()) == 1

@@ -44,11 +44,11 @@ _PG_STAT_BY_SORT = {
     'tong': text(SQL_PG_STAT.replace('{xep}', 'total_exec_time')),
     'tb': text(SQL_PG_STAT.replace('{xep}', 'mean_exec_time')),
 }
-CAU_CHUA_CAI = ('Chưa cài pg_stat_statements trong CSDL này — chạy CREATE EXTENSION pg_stat_statements bằng tài khoản postgres '
+NOT_INSTALLED_MESSAGE = ('Chưa cài pg_stat_statements trong CSDL này — chạy CREATE EXTENSION pg_stat_statements bằng tài khoản postgres '
                 '(docs/quan-tri-may-chu.md mục 4).')
-CAU_CHUA_NAP = ('pg_stat_statements chưa nạp — thêm vào shared_preload_libraries của PostgreSQL rồi khởi động lại PostgreSQL '
+NOT_LOADED_MESSAGE = ('pg_stat_statements chưa nạp — thêm vào shared_preload_libraries của PostgreSQL rồi khởi động lại PostgreSQL '
                 '(docs/quan-tri-may-chu.md mục 4).')
-CAU_KHONG_DOC = 'Không đọc được pg_stat_statements: {code}.'
+READ_FAILED_MESSAGE = 'Không đọc được pg_stat_statements: {code}.'
 
 
 def _pool_stats(engine):
@@ -78,7 +78,7 @@ def truy_van_cham(gioi_han: int = Query(10, ge=1, le=50), xep: Literal['tong', '
             rows = session.execute(_PG_STAT_BY_SORT[xep], {'n': gioi_han}).all()
     except DBAPIError as error:
         code = getattr(error.orig, 'sqlstate', None)
-        reason = CAU_CHUA_CAI if code == '42P01' else CAU_CHUA_NAP if code == '55000' else CAU_KHONG_DOC.format(code=code or 'lỗi lạ')
+        reason = NOT_INSTALLED_MESSAGE if code == '42P01' else NOT_LOADED_MESSAGE if code == '55000' else READ_FAILED_MESSAGE.format(code=code or 'lỗi lạ')
         return {'bat': False, 'ly_do': reason, 'truy_van': []}
     return {'bat': True, 'ly_do': None,
             'truy_van': [{'cau': quan_sat.rut_gon(query), 'so_lan': calls, 'tong_ms': round(total_ms, 1), 'tb_ms': round(mean_ms, 1), 'lon_nhat_ms': round(max_ms, 1),

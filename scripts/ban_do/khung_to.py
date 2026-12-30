@@ -21,7 +21,7 @@ def _rectangle_bounds(points):
     """Đa giác 4–5 đỉnh gần vuông/chữ nhật, cạnh trong khoảng khung → (xmin, ymin, xmax, ymax) hoặc None."""
     if len(points) not in (4, 5):
         return None
-    if len(points) == 5 and hinh_hoc._khoa(points[0], 0.01) != hinh_hoc._khoa(points[-1], 0.01):
+    if len(points) == 5 and hinh_hoc._lock(points[0], 0.01) != hinh_hoc._lock(points[-1], 0.01):
         return None
     xs = [p[0] for p in points]
     ys = [p[1] for p in points]
@@ -70,7 +70,7 @@ def find_sheet_frames(raw):
         frames.append(bounds)
     # chữ "TỜ SỐ N"
     sheet_titles = []
-    for text in nhan.giai_ma_texts(raw['texts']):
+    for text in nhan.decode_texts(raw['texts']):
         for line in text['lines']:
             match = _SHEET_TITLE_RE.match(line)
             if match:

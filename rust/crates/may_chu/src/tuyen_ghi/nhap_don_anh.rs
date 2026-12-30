@@ -11,10 +11,10 @@
 //!   dùng thẻ chưa làm rõ, QR vẫn điền; số việc ảnh chờ + ntfy sau 4 giờ (khung GĐ A).
 //! - **Chữ ký**: `cccd.chuan_chu_ky` viết lại bằng crate `image` (nét đen nền trong suốt, cắt sát nét + lề 8 px, rộng quá 1.200 px thì thu
 //!   như `Image.thumbnail` — `anh::thumbnail` trên kênh alpha; điểm ảnh trùng Pillow, byte PNG khác). Không có nét → mục lỗi trong
-//!   `ket_qua` như `_xu_ly`.
+//!   `ket_qua` như `_process_images`.
 //!
-//! Ghi như `_xu_ly`: tệp + `phien.json` của KhoDon (ghi tạm rồi đổi tên), `ket_qua` của đơn (`sha256` / `cat` / `canh_bao` / `loi`, `cccd`),
-//! `don_mo._sua` lần hai (sự kiện `sua`), rồi trả `_trang_thai`.
+//! Ghi như `_process_images`: tệp + `phien.json` của KhoDon (ghi tạm rồi đổi tên), `ket_qua` của đơn (`sha256` / `cat` / `canh_bao` / `loi`, `cccd`),
+//! `don_mo._touch_open_form` lần hai (sự kiện `sua`), rồi trả `_session_status_response`.
 //!
 //! Nhường Python (trước mọi lần ghi): thân multipart thiếu / lạ (FastAPI báo 422), tệp quá 25 MB, PDF (lấy trang đầu trong tiến trình con
 //! giải mã), không phải JPEG / PNG (415), mặt thẻ KHÔNG phải JPEG 1012 × 638 (trình duyệt không cắt được — OpenCV của KhoDon cắt), chữ ký
@@ -43,9 +43,9 @@ pub const THE_PX: (u32, u32) = (1012, 638);
 const DIEM_TOI_DA: u64 = 60_000_000;
 /// `chuan_chu_ky(rong_toi_da=1200)`
 const CHU_KY_RONG: usize = 1200;
-/// routers/don_dkdd.O_THE — kết quả đọc thẻ giữ trong ket_qua.cccd.
+/// routers/don_dkdd.ID_CARD_FIELDS — kết quả đọc thẻ giữ trong ket_qua.cccd.
 const O_THE: [&str; 6] = ["so", "ho_ten", "ngay_sinh", "gioi_tinh", "dia_chi", "nguon"];
-/// Vùng mã QR gửi kèm thẻ (`qr`): số tệp tối đa, trần byte mỗi tệp (= routers/nhap_don.QR_SO_TOI_DA / QR_TOI_DA).
+/// Vùng mã QR gửi kèm thẻ (`qr`): số tệp tối đa, trần byte mỗi tệp (= routers/nhap_don.MAX_QR_REGIONS / QR_TOI_DA).
 pub const QR_SO_TOI_DA: usize = 2;
 pub const QR_TOI_DA: usize = 8 * 1024 * 1024;
 /// Loại việc nền của máy thợ (viec.LOAI_ANH).
@@ -103,7 +103,7 @@ fn qr_cua(b: &[u8]) -> Option<cj::Tu> {
 pub enum ChuKy {
     /// PNG RGBA nét đen, rộng, cao.
     Xong(Vec<u8>, u32, u32),
-    /// Câu lỗi như `_xu_ly` ghi vào ket_qua (ảnh không dùng được).
+    /// Câu lỗi như `_process_images` ghi vào ket_qua (ảnh không dùng được).
     Loi(&'static str),
 }
 
@@ -278,7 +278,7 @@ fn sha_goc(anh: &Value, loai: &str) -> Option<String> {
     anh.get(loai)?.get("sha256")?.as_str().map(str::to_string)
 }
 
-/// Ghi `ket_qua` của đơn như `_xu_ly`: mục ảnh còn khớp ảnh gốc giữ, mục `loai` thay bằng `muc`, `cccd` theo phiên — trên hàng đã khóa.
+/// Ghi `ket_qua` của đơn như `_process_images`: mục ảnh còn khớp ảnh gốc giữ, mục `loai` thay bằng `muc`, `cccd` theo phiên — trên hàng đã khóa.
 pub async fn ghi_ket_qua(g: &mut Ghi<'_>, id: i64, loai: &str, muc: Value, p: &cj::Tu) -> Kq<()> {
     let r = sqlx::query("SELECT anh::text AS anh, ket_qua::text AS ket_qua FROM don_mo WHERE id = $1 FOR UPDATE")
         .bind(id)
@@ -380,7 +380,7 @@ pub async fn nap(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     }
     let tm = ph::thu_muc(g, id)?;
     let goc_kho = g.app.cau_hinh.kho_tep.clone().ok_or(Loi::Nhuong("chưa đặt kho tệp"))?;
-    // _xu_ly cũng xử lý mọi ảnh gốc KHÁC chưa xử lý (điện thoại app gửi ảnh thô): còn thì nhường, trước mọi lần ghi
+    // _process_images cũng xử lý mọi ảnh gốc KHÁC chưa xử lý (điện thoại app gửi ảnh thô): còn thì nhường, trước mọi lần ghi
     let r = sqlx::query("SELECT anh::text AS anh, ket_qua::text AS ket_qua FROM don_mo WHERE id = $1")
         .bind(id)
         .fetch_one(&mut *g.kn)

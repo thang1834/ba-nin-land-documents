@@ -23,7 +23,7 @@ use crate::tuyen::ban_do::json::{self as bj, J};
 
 mau!(MAU_TEN, r"^[^/\\]+\.xlsx$");
 mau!(MAU_SHA, r"^[0-9a-f]{64}$");
-/// routers/nhap.NGUON_MAY
+/// routers/nhap.ADMIN_MACHINE_SOURCE
 const NGUON_MAY: &str = "may_quan_tri";
 
 /// BaoCaoMay

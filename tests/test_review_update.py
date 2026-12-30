@@ -27,8 +27,8 @@ def test_update_review_roundtrip(tmp_path):
     assert full[0]['_row'] == 2 and full[0]['_file_gcn'] == 'HS1-GCN.pdf' and 'D' in full[0]['_yellow'] and 'C' not in full[0]['_yellow']
     assert full[0]['_phan_loai'] == 'Thiếu D' and 'Cột D trống' in full[0]['_issues']
 
-    n, m = review.update_review(p, {'HS1#1': {'C': 'AB 300100', 'D': date(2003, 10, 6), '_trang_thai': review.STATUS_DA, '_ghi_chu': 'Sửa theo ảnh'},
-                                     'HS2#1': {'_trang_thai': review.STATUS_LOAI, '_ghi_chu': 'Thẻ rác'}},
+    n, m = review.update_review(p, {'HS1#1': {'C': 'AB 300100', 'D': date(2003, 10, 6), '_trang_thai': review.STATUS_DONE, '_ghi_chu': 'Sửa theo ảnh'},
+                                     'HS2#1': {'_trang_thai': review.STATUS_REJECTED, '_ghi_chu': 'Thẻ rác'}},
                                 new_rows=[{'_ma_ho_so': 'HS2', 'H': 'Lê Văn Giả', 'I': '000000000003', 'J': date(1990, 5, 5)}],
                                 backup_dir=tmp_path / 'bk')
     assert (n, m) == (2, 1) and list((tmp_path / 'bk').glob('*.xlsx'))
@@ -37,8 +37,8 @@ def test_update_review_roundtrip(tmp_path):
 
     got = review.read_review(p)
     assert [r['_id'] for r in got] == ['HS1#1', 'HS2#1', 'HS2#tay1']
-    assert got[0]['C'] == 'AB 300100' and got[0]['D'] == date(2003, 10, 6) and got[0]['_trang_thai'] == review.STATUS_DA
-    assert got[1]['_trang_thai'] == review.STATUS_LOAI and got[2]['H'] == 'Lê Văn Giả' and got[2]['_trang_thai'] == review.STATUS_DA
+    assert got[0]['C'] == 'AB 300100' and got[0]['D'] == date(2003, 10, 6) and got[0]['_trang_thai'] == review.STATUS_DONE
+    assert got[1]['_trang_thai'] == review.STATUS_REJECTED and got[2]['H'] == 'Lê Văn Giả' and got[2]['_trang_thai'] == review.STATUS_DONE
     ws = openpyxl.load_workbook(p)[review.SHEET]
     hm = review._header_map(ws)
     assert ws.cell(2, hm['D · Ngày cấp GCN']).number_format == 'dd/mm/yyyy' and ws.cell(4, hm['I · Số định danh / CCCD']).number_format == '@'
@@ -59,13 +59,13 @@ def test_xoa_dong_review_xoa_han_dong_sao_luu_va_buoc5_khong_con(tmp_path):
     p = tmp_path / 'ra_soat.xlsx'
     review.write_review(p, rows, [], {'HS1': (1, 1), 'HS2': (1, 1)})
     review.update_review(p, {}, new_rows=[{'_ma_ho_so': 'HS1', 'H': 'Thừa'}])
-    with pytest.raises(review.BangDaDoi):
-        review.xoa_dong_review(p, 'HS1#2', mtime=p.stat().st_mtime - 5)
+    with pytest.raises(review.ReviewChanged):
+        review.delete_review_row(p, 'HS1#2', mtime=p.stat().st_mtime - 5)
     with pytest.raises(KeyError):
-        review.xoa_dong_review(p, 'KHONG#9')
-    cu = review.xoa_dong_review(p, 'HS1#2', backup_dir=tmp_path / 'bk')
+        review.delete_review_row(p, 'KHONG#9')
+    cu = review.delete_review_row(p, 'HS1#2', backup_dir=tmp_path / 'bk')
     assert cu['ID dòng'] == 'HS1#2' and cu['H · Họ và tên'] == 'B' and len(list((tmp_path / 'bk').glob('*.xlsx'))) == 1
-    review.xoa_dong_review(p, 'HS1#tay1')
+    review.delete_review_row(p, 'HS1#tay1')
     got = review.read_review(p)
     assert [r['_id'] for r in got] == ['HS1#1', 'HS2#1'] and got[1]['H'] == 'C'
     ws = openpyxl.load_workbook(p)[review.SHEET]
@@ -79,5 +79,5 @@ def test_xoa_dong_review_xoa_han_dong_sao_luu_va_buoc5_khong_con(tmp_path):
     ws.cell(4, review._header_map(ws)['ID dòng']).value = 'HS2#1'                  # sao chép dòng trong Excel quên đổi ID
     wb.save(p)
     with pytest.raises(ValueError, match='có ở 2 dòng'):
-        review.xoa_dong_review(p, 'HS2#1')
+        review.delete_review_row(p, 'HS2#1')
     assert len(review.read_review(p)) == 3

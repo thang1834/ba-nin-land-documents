@@ -48,7 +48,7 @@ pub fn lower_py(s: &str) -> Option<String> {
     (!s.contains('Σ')).then(|| s.to_lowercase())
 }
 
-/// Lỗi Drive của một lần gọi → lỗi của lượt (giữ lớp để người gọi nhận ra `KhoChuaDangNhap`).
+/// Lỗi Drive của một lần gọi → lỗi của lượt (giữ lớp để người gọi nhận ra `StoreNotSignedIn`).
 fn loi(e: LoiDrive) -> LoiSheet {
     e.into()
 }

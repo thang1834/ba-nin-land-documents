@@ -193,7 +193,7 @@ def _direct_round(session, root, ocr_session, locality, table):
     reviewed = STEP_RUNNER.dong_nhu_buoc_5(session, ocr_session, table, records)
     for row in reviewed:                                           # bốn cột nhận dạng cũng như đọc lại từ file bảng
         for key in ('_id', '_ma_ho_so', '_trang_thai', '_ghi_chu_kiem'):
-            row[key] = review._chu(review.sach(row[key]))
+            row[key] = review._text(review.clean(row[key]))
     # chỉ ba khóa Bước 5 đọc trong JSON hồ sơ, theo thứ tự mã như thư mục ho_so/ — phần còn lại (chữ OCR từng trang) rất lớn
     profiles = [{key: job for key, job in (('ma_ho_so', exit_code), ('id_dau', first_id), ('rows', rows)) if job is not None}
               for exit_code, first_id, rows in session.execute(select(MODELS.HoSo.ket_qua['ma_ho_so'], MODELS.HoSo.ket_qua['id_dau'], MODELS.HoSo.ket_qua['rows'])

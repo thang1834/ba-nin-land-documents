@@ -148,7 +148,7 @@ def old_commune_of_set(sets, conversion):
 def two_level_sheets(sets, sheets_by_set, conversion):
     """{tờ 2 cấp: [{'bo': mã bộ, 'to_cu': số tờ trong bộ, 'xa_cu': tên xã cũ}, …]} — tờ sau sáp nhập ← bản vẽ của các bộ xã cũ. Tờ 2 cấp
     = tờ cũ + 'cong' khi tờ cũ trong [to_tu, to_den] của một mục xã cũ cùng tên (một xã cũ nhiều khoảng tờ thì xét từng khoảng,
-    khoảng đầu khớp thắng), ngoài mọi khoảng / không phải số thì giữ nguyên (như validate.to_thua_bddc).
+    khoảng đầu khớp thắng), ngoài mọi khoảng / không phải số thì giữ nguyên (như validate.sheet_parcel_bddc).
     Nguồn xếp theo thứ tự bộ trong bo_ban_do.json: nguồn đầu là lớp chính của tờ, các nguồn sau để so sánh. theo_bo: {mã bộ: [tờ]}.
     {} khi địa bàn không có bảng xã cũ hoặc không bộ nào thuộc xã cũ."""
     entries_by_name = {}
@@ -463,7 +463,7 @@ def _differs(main_parcel, secondary_parcel):
     if area_differs:
         reasons.append(f'diện tích {secondary_area:g} → {main_area:g} m²')
     if main_parcel.get('vn2000') and secondary_parcel.get('vn2000'):
-        (x1, y1), (x2, y2) = hinh_hoc.tam(main_parcel['vn2000']), hinh_hoc.tam(secondary_parcel['vn2000'])
+        (x1, y1), (x2, y2) = hinh_hoc.center(main_parcel['vn2000']), hinh_hoc.center(secondary_parcel['vn2000'])
         if ((x1 - x2) ** 2 + (y1 - y2) ** 2) ** 0.5 > CENTER_SHIFT_M and not area_differs:
             reasons.append('ranh khác (tâm dịch)')
     return reasons
@@ -485,9 +485,9 @@ def merge_two_sets(main_parcels, secondary_parcels):
         if parcel.get('so_thua') is not None and parcel['so_thua'] in by_number:
             match, method = by_number[parcel['so_thua']], 'so'
         elif parcel.get('vn2000'):
-            center = hinh_hoc.tam(parcel['vn2000'])
+            center = hinh_hoc.center(parcel['vn2000'])
             for secondary in remaining.values():
-                if secondary.get('vn2000') and (hinh_hoc.diem_trong_da_giac(center, secondary['vn2000']) or hinh_hoc.diem_trong_da_giac(hinh_hoc.tam(secondary['vn2000']), parcel['vn2000'])):
+                if secondary.get('vn2000') and (hinh_hoc.point_in_polygon(center, secondary['vn2000']) or hinh_hoc.point_in_polygon(hinh_hoc.center(secondary['vn2000']), parcel['vn2000'])):
                     match, method = secondary, 'vi_tri'
                     break
         if match is None:
@@ -675,7 +675,7 @@ def list_dgn(input_dir=None, map_directory=None, set_code=None):
                  'sha': sheet_json.get('sha_nguon') or ''})
     files = sorted(input_dir.glob('*.dgn'), key=lambda p: p.name.lower()) if input_dir.exists() else []
     from kho import to_ban_do as dgn_status                  # luật trạng thái dùng chung với máy chủ trung tâm
-    from kho.drive_rest import sha256_tep
+    from kho.drive_rest import file_sha256
 
     def _sha(file_path, modified_at):
         """sha256 của .dgn chỉ khi cần: tờ của nó có ghi sha_nguon (đọc từ 04/11/2026) và file sửa sau lần đọc — chép / kéo dữ liệu về
@@ -688,14 +688,14 @@ def list_dgn(input_dir=None, map_directory=None, set_code=None):
             newer = modified_at > datetime.fromisoformat(max(sheet['xuat_luc'] for sheet in sheets))
         except ValueError:
             newer = True
-        return sha256_tep(file_path) if newer else None
+        return file_sha256(file_path) if newer else None
 
     file_rows = []
     for file_path in files:
         stat_result = file_path.stat()
         modified_at = datetime.fromtimestamp(stat_result.st_mtime)
         file_rows.append((file_path.name, stat_result.st_size, modified_at, _sha(file_path, modified_at)))
-    return dgn_status.xep_dgn(file_rows, by_source)
+    return dgn_status.sort_dgn(file_rows, by_source)
 
 
 def delete_sheet(sheet, map_directory=None, set_code=None):
@@ -746,7 +746,7 @@ BUILD_ERROR_RE = re.compile(r'^(?:\[\d+/\d+\] )?✗ tờ (\S+) \((.+?)\): (.+)$'
 DONE_RE = re.compile(r'^XONG: (\d+)/(\d+) tờ')
 ERROR_HINTS = (('không đoán được số tờ', 'đổi tên file cho có số tờ (dc79.dgn), hoặc tải lại riêng file đó và gõ ô Số tờ'),
              ('không có đoạn nào làm ranh', 'mở file trong MicroStation kiểm tra: file trống, chỉ có khung tờ, hoặc nhầm file'),
-             ('MicroStation đang mở', ''),               # câu của doc_dgn.MicroStationDangMo đã nói cách đóng / Hủy / Task Manager
+             ('MicroStation đang mở', ''),               # câu của doc_dgn.MicroStationAlreadyOpen đã nói cách đóng / Hủy / Task Manager
              ('không phải Windows', 'đọc ở máy Windows có MicroStation V8i (tờ đọc xong chép thư mục ban_do/<bộ>/ sang)'),
              ('thiếu thư viện pywin32', ''),
              ('MicroStation', 'kiểm MicroStation V8i trên máy này (mở tay được không, còn giấy phép không) rồi đọc lại'),
@@ -835,7 +835,7 @@ def read_result(log):
             cancelled = True
         elif text.startswith('Không có file .dgn'):
             errors.append(_read_error('Đọc bản đồ', text))
-        elif text.startswith('✗ Máy này'):                 # doc_dgn.co_the_doc: lỗi chung của lượt đọc, không gắn vào file nào
+        elif text.startswith('✗ Máy này'):                 # doc_dgn.can_read: lỗi chung của lượt đọc, không gắn vào file nào
             errors.append(_read_error('Đọc bản đồ', text[2:]))
         elif text.startswith('Traceback'):
             traceback = True

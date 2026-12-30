@@ -17,7 +17,7 @@ const TIEN_TO_BAO_CAO: &str = "BaoCao_ThuThap_OCR_";
 const TIEN_TO: &str = "ThongBao_KetQua_";
 /// Ba mẫu đơn (don_dang_ky.MAU).
 const MAU: [&str; 3] = ["dat_o", "nn1", "nnN"];
-/// Ô I của người đã chết (validate.I_CHET).
+/// Ô I của người đã chết (validate.DEAD_I).
 const I_CHET: &str = "Chết";
 
 /// Tra mã loại đất của (tờ, thửa) trong danh sách Bước 1; '' khi không có. Chỉ gọi khi cả hai có chữ.

@@ -336,7 +336,7 @@ def load_values(path, log=None):
 # openpyxl 3.1 ghi mọi ô chữ thành chuỗi nội tuyến (<is><t>…</t></is>) và đọc lại từng ô qua lớp mô tả chậm. dong_nhanh đọc thẳng XML
 # của sheet bằng mẫu CHẶT: chỉ nhận đúng các dạng ô đã biết (chuỗi nội tuyến, chuỗi dùng chung, số, ngày theo định dạng, đúng/sai, kết
 # quả công thức); số ô khớp mẫu phải bằng số thẻ <c của sheet — thấy dạng khác (chữ nhiều định dạng, CDATA, ô thiếu tọa độ, file không
-# phải UTF-8…) thì trả None để người gọi (tracker_io.load, ocr/don_dkdd._doc_dong_so) đọc bằng iter_rows như trước. Kết quả từng ô giống hệt iter_rows(values_only=True).
+# phải UTF-8…) thì trả None để người gọi (tracker_io.load, ocr/don_dkdd._read_register_rows) đọc bằng iter_rows như trước. Kết quả từng ô giống hệt iter_rows(values_only=True).
 _HANG_XML = re.compile(r'r="(\d+)"[^<>]*?>')
 _O_XML = re.compile(
     r'<c r="([A-Z]+)\d+"(?: s="(\d+)")?(?: t="(\w+)")?'

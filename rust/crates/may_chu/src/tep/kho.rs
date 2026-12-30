@@ -106,7 +106,7 @@ pub(super) async fn ghi_xem(
     Ok(())
 }
 
-/// routers/don_dkdd.GIAY_TEP
+/// routers/don_dkdd.FILE_LABELS
 fn giay_tep(loai: &str) -> &'static str {
     match loai {
         "don" => "PDF đơn",
@@ -118,7 +118,7 @@ fn giay_tep(loai: &str) -> &'static str {
     }
 }
 
-/// routers/don_mo.TEN_ANH
+/// routers/don_mo.IMAGE_LABELS
 fn ten_anh(loai: &str) -> &'static str {
     match loai {
         "truoc" => "Mặt trước CCCD",
@@ -140,7 +140,7 @@ macro_rules! cau_tep {
     };
 }
 
-/// don_dkdd.LOAI_TEP (+ chu_ky_cho): (câu đọc cột tệp, kiểu, tên đuôi).
+/// don_dkdd.FILE_KINDS (+ chu_ky_cho): (câu đọc cột tệp, kiểu, tên đuôi).
 fn loai_tep(loai: &str) -> Option<(&'static str, &'static str, &'static str)> {
     Some(match loai {
         "don" => (cau_tep!("tep_don_id"), "application/pdf", "GCN.pdf"),

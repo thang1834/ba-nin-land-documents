@@ -45,10 +45,10 @@ from trung_tam import kho_drive
 from trung_tam.loi import LoiApi
 from trung_tam.routers import tien_do_bao_cao_ngay as DAILY_REPORT
 
-CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC, buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, INTAKE.LOAI_VIEC_BIA, INTAKE.LOAI_VIEC_GT, DAILY_REPORT.LOAI_VIEC_SHEET,
+CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC, buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, INTAKE.LOAI_VIEC_BIA, INTAKE.LOAI_VIEC_GT, DAILY_REPORT.SHEET_JOB_KIND,
             INTAKE.LOAI_VIEC_XOA_ANH)
 LAN_DAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC)
-LAN_NGAN = (buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, INTAKE.LOAI_VIEC_BIA, INTAKE.LOAI_VIEC_GT, DAILY_REPORT.LOAI_VIEC_SHEET, INTAKE.LOAI_VIEC_XOA_ANH)
+LAN_NGAN = (buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, INTAKE.LOAI_VIEC_BIA, INTAKE.LOAI_VIEC_GT, DAILY_REPORT.SHEET_JOB_KIND, INTAKE.LOAI_VIEC_XOA_ANH)
 SCAN_SECONDS = 60
 logger = logging.getLogger('trung_tam.lam_viec')
 
@@ -113,7 +113,7 @@ def lam_da_nhan(session_factory, store, job_id, claim, kind, run_step=None):
             result = INTAKE.lam_do_gt(session_factory, store, job_id, claim)
         elif kind == INTAKE.LOAI_VIEC_XOA_ANH:
             result = INTAKE.lam_xoa_anh(session_factory, store, job_id, claim)
-        elif kind == DAILY_REPORT.LOAI_VIEC_SHEET:
+        elif kind == DAILY_REPORT.SHEET_JOB_KIND:
             result = DAILY_REPORT.lam_dong_bo(session_factory, store, job_id, claim)
         else:
             result = bo_chay.lam_bao_cao(session_factory, store, job_id, claim, run_step or bo_chay.chay_buoc_5)
