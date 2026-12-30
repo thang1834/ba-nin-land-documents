@@ -28,7 +28,8 @@ ngược lại, hoặc tờ/thửa không phải số nguyên dương) là lỗi
 lặng lẽ thửa đó (dòng ngăn mục cả hai trống vẫn bỏ qua); cặp tờ-thửa 3 cấp hỏng một nửa/không nguyên dương
 là lỗi chặn `ma_3_cap_hong` (cả hai trống = chưa có số 3 cấp, bỏ qua); Chi tiết đủ đúng tập thửa của sheet
 nguồn, cột tĩnh khớp nguồn từng thửa, cột lookup (Tờ thửa / Trạng thái / Ghi chú / In lại) là công thức chứ
-không gõ trực tiếp, và công thức Trạng thái / Ghi chú / In lại dạng tham chiếu trực tiếp một ô tới sheet
+không gõ trực tiếp và không trống hẳn (`lookup_trong` — xoá trắng ô lookup làm Trạng thái/In lại mất lặng lẽ),
+và công thức Trạng thái / Ghi chú / In lại dạng tham chiếu trực tiếp một ô tới sheet
 nguồn phải trỏ đúng sheet chứa thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — công thức
 phức tạp như INDEX/MATCH không bị kết luận theo kiểm này); Trạng thái /
 In lại ở nguồn nằm trong danh mục; Danh mục đủ 6 trạng thái (gồm `đất đấu thầu`) + `đã in` / `chưa in`;
