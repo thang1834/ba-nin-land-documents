@@ -445,7 +445,7 @@ def test_ban_giao_trung(m, tmp_path):
     (tmp_path / 'y.xlsx').write_bytes(m.noi_dung_ban_giao(dong))
     _so_tep(tmp_path / 'x.xlsx', tmp_path / 'y.xlsx')
     for lan in range(2):
-        ban_giao._ghi(a, dong[lan:])
+        ban_giao._write_entries(a, dong[lan:])
         m.ghi_so_ban_giao(b, dong[lan:])
         _so_tep(a, b)
     assert sorted(p.name for p in a.parent.rglob('*')) == sorted(p.name for p in b.parent.rglob('*'))
