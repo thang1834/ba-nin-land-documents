@@ -5,7 +5,7 @@ Quy tắc không viết lại: trạng thái / màu, ghép Bước 1 + quy chủ
 tên chủ, nhãn tờ đều gọi ui/core/ban_do.py như máy chủ giao diện trên máy (ui/api/routers/ban_do.py). Dữ liệu ghép là của chế độ máy:
 Bước 1 phủ nhật ký quy chủ (BD.overlay_journal), thửa đã sửa trên bản đồ lấy từ nhật ký (BD.updates_from_journal).
 
-Thôn / TDP (16/11/2026): mỗi lượt đọc nhận `tdp` — một TDP có phiên Bước 1 riêng (cột phan_loai_thua.tdp, như paths.tdp_loc của máy:
+Thôn / TDP (16/11/2026): mỗi lượt đọc nhận `tdp` — một TDP có phiên Bước 1 riêng (cột phan_loai_thua.tdp, như paths.filter_tdp của máy:
 TDP không có phiên riêng thì không lọc được), '' = cả xã. Thửa TDP khác tô xám, Cần quy chủ chỉ trong TDP, thửa có ở hai TDP lấy bản của
 TDP đang chọn — đúng như máy (BD.merge_step1_by_tdp, BD.merge_parcels, BD.owner_assignment_list với tdp_chon).
 
@@ -129,7 +129,7 @@ def mo_goi_to(noi_dung):
 # ------------------------------------------------------------------------------------------------------------ đọc CSDL
 def cac_bo(phien, db_id):
     """(bo, theo_bo, tep): bo = {'chinh', 'bo': {mã: {'ten', 'mau'[, 'xa_cu']}}} theo thứ tự như bo_ban_do.json; theo_bo = {mã: [tờ]}
-    xếp như paths.sap_xep_to; tep = {(mã bộ, tờ): (id, sha256)}."""
+    xếp như paths.sort_sheets; tep = {(mã bộ, tờ): (id, sha256)}."""
     _, _, paths = loi()
     bo, ma_theo_id = {'chinh': None, 'bo': {}}, {}
     for b in phien.execute(select(M.BoBanDo).where(M.BoBanDo.dia_ban_id == db_id, M.BoBanDo.bo_luc.is_(None))
@@ -146,7 +146,7 @@ def cac_bo(phien, db_id):
                                                     .where(M.ToBanDo.bo_id.in_(list(ma_theo_id)))):
             theo_bo[ma_theo_id[bo_id]].append(so_to)
             tep[(ma_theo_id[bo_id], so_to)] = (id_, sha)
-    return bo, {m: [str(t) for t in paths.sap_xep_to(ds)] for m, ds in theo_bo.items()}, tep
+    return bo, {m: [str(t) for t in paths.sort_sheets(ds)] for m, ds in theo_bo.items()}, tep
 
 
 def quy_doi(db):
@@ -277,7 +277,7 @@ def du_lieu(phien, db_id, tdp='', nho=True):
 
 def ds_to(theo_bo):
     _, _, paths = loi()
-    return [str(t) for t in paths.sap_xep_to({t for ds in theo_bo.values() for t in ds})]
+    return [str(t) for t in paths.sort_sheets({t for ds in theo_bo.values() for t in ds})]
 
 
 def hai_cap(db, bo, theo_bo, cach):
@@ -314,7 +314,7 @@ def tong_quan(phien, db):
         'xa_cu': [m['ten'] for m in (qd or {}).get('xa_cu', ())],
         'hai_cap': {'to': [{'to': t, 'nhan': BD.two_level_sheet_label(t, hc[t], '', {}), 'doi_thua': t in doi_thua,
                             'nguon': [{'bo': n['bo'], 'ten': BD.set_name(bo, n['bo']), 'to_cu': n['to_cu'], 'xa_cu': n['xa_cu']} for n in hc[t]]}
-                           for t in paths.sap_xep_to(hc)]} if hc else None,
+                           for t in paths.sort_sheets(hc)]} if hc else None,
         'tdp': '', 'co_buoc_1': bool(du_lieu(phien, db.id)['dot']), 'to_thon': to_thon(phien, db.id), 'thu_muc_dgn_chinh': '',
         'tdp_ds': cac_tdp(phien, db.id),                       # ô Thôn / TDP (máy chủ trung tâm): TDP có phiên Bước 1 riêng
         # hộp Thêm bộ của trang Quản trị → Bộ bản đồ (như máy): tên = xã cũ chưa có bộ nào, màu kế tiếp trong bảng màu
@@ -334,7 +334,7 @@ def mot_to(phien, db, so_to, bo_phu='', cach='', tdp=''):
     hc = hai_cap(db, bo, theo_bo, cach)
     canh_bao, nguon = [], None
     if hc:
-        so_to = trong(so_to, [str(t) for t in paths.sap_xep_to(hc)], 'so_to')
+        so_to = trong(so_to, [str(t) for t in paths.sort_sheets(hc)], 'so_to')
         ng = hc[so_to]
         chinh, to_chinh = ng[0]['bo'], ng[0]['to_cu']
         to_phu_theo_bo = {n['bo']: n['to_cu'] for n in ng[1:]}
@@ -414,7 +414,7 @@ def nhieu_to(phien, db, so_to, cach='', tdp='', bo_xem=''):
     hc = hai_cap(db, bo, theo_bo, cach)
     xem = trong(bo_xem, list(bo['bo']), 'bo') if bo_xem else ''
     if hc:
-        hop_le = [str(t) for t in paths.sap_xep_to(hc)]
+        hop_le = [str(t) for t in paths.sort_sheets(hc)]
         hop_le = [t for t in hop_le if any(n['bo'] == xem for n in hc[t])] if xem else hop_le
     else:
         hop_le = theo_bo.get(xem, []) if xem else theo_bo[bo['chinh']]
@@ -504,7 +504,7 @@ def can_quy_chu(phien, db, cach='', tdp=''):
     dl = du_lieu(phien, db.id, chon_tdp(phien, db, tdp))
     bo, theo_bo, tep = cac_bo(phien, db.id)
     hc = hai_cap(db, bo, theo_bo, cach)
-    to_hc = [str(t) for t in paths.sap_xep_to(hc)]
+    to_hc = [str(t) for t in paths.sort_sheets(hc)]
     # Thân đóng gói nhớ theo mốc dữ liệu ghép + dấu vân tay nguồn tờ: không nhớ thì mỗi lượt mở thẻ lại quét/xếp
     # ~15.600 thửa (danh_sach_quy_chu + khong_so_thua) rồi FastAPI mã hoá đệ quy dict vài MB (đo giả lập
     # 21/12/2026: ~69 ms quét/xếp + ~65 ms JSON ở quy mô Việt Yên). Dữ liệu/bản vẽ đổi → mốc/dấu đổi, không cũ.
@@ -692,7 +692,7 @@ def _cach_dien_thoai(phien, db, cach, ma_bo):
         if ma_bo:
             raise sai('bo', 'Cách xem tờ 2 cấp gồm mọi bộ — không chọn bộ.')
         hc = hai_cap(db, bo, theo_bo, cach)
-        ds = {str(t): (hc[t][0]['bo'], hc[t][0]['to_cu'], BD.two_level_sheet_label(t, hc[t], '', {})) for t in paths.sap_xep_to(hc)}
+        ds = {str(t): (hc[t][0]['bo'], hc[t][0]['to_cu'], BD.two_level_sheet_label(t, hc[t], '', {})) for t in paths.sort_sheets(hc)}
         return tep, {'cach': cach, 'bo': '', 'ten': 'Tờ 2 cấp'}, ds, True
     ma = trong(ma_bo, list(bo['bo']), 'bo') if ma_bo else bo['chinh']
     return tep, {'cach': '', 'bo': ma, 'ten': BD.set_name(bo, ma)}, {t: (ma, t, t) for t in theo_bo[ma]}, ma == bo['chinh']
@@ -771,7 +771,7 @@ def tim_thua(phien, db, so_to, ma, cach=''):
     _can_bo(bo)
     hc = hai_cap(db, bo, theo_bo, cach)
     if hc:
-        so_to = trong(so_to, [str(t) for t in paths.sap_xep_to(hc)], 'so_to')
+        so_to = trong(so_to, [str(t) for t in paths.sort_sheets(hc)], 'so_to')
         ma_bo, to_file = hc[so_to][0]['bo'], hc[so_to][0]['to_cu']
         tj = BD.two_level_sheet(doc_to(phien, *tep[(ma_bo, to_file)]), so_to)
     else:

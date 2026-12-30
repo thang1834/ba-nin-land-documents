@@ -124,7 +124,7 @@ def test_don_vi_phien_va_thu_muc_nguon(dia_ban_tam):
 def test_rv1_hai_don_vi_cung_ma_phien_bi_chan(b4, dia_ban_tam, monkeypatch, capsys):
     """RV-1: 'Xuân Đông' và 'Xuân Động' cùng ra ocr_xuan_dong nhưng là hai thư mục nguồn. Đơn vị OCR trước giữ phiên; đơn vị kia
     (kể cả Ép chạy lại) dừng trước mọi việc ghi — không dồn hồ sơ vào bảng của tổ kia, không dời kết quả của tổ kia vào _cu_; Bước 0
-    báo ✗; giao diện thấy trùng (paths.don_vi_trung_phien)."""
+    báo ✗; giao diện thấy trùng (paths.units_sharing_session)."""
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
     a, b = 'Xuân Đông', 'Xuân Động'
@@ -149,7 +149,7 @@ def test_rv1_hai_don_vi_cung_ma_phien_bi_chan(b4, dia_ban_tam, monkeypatch, caps
         sys.path.insert(0, str(config.PROJECT_ROOT / 'ui'))
     from core import paths
     monkeypatch.setattr(paths, 'list_tdp', lambda include_unassigned=False: {a: ['p1'], b: ['p2'], 'Tổ 3': ['p3']})
-    assert paths.don_vi_trung_phien(a) == [b] and paths.don_vi_trung_phien('Tổ 3') == []
+    assert paths.units_sharing_session(a) == [b] and paths.units_sharing_session('Tổ 3') == []
 
 
 # ---------------------------------------------------------------- ingest: tên ngắn, tải lên, sắp xếp

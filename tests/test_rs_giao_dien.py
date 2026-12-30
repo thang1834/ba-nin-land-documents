@@ -172,7 +172,7 @@ class TestC6GiaoDien:
 
     @pytest.mark.ma_nguon
     def test_control_ham_dang_dung_co_nguoi_goi(self):
-        """CONTROL: images.jpeg_size và paths.list_ban_do (cùng file) có nơi gọi — cách đếm không sai."""
+        """CONTROL: images.jpeg_size và paths.list_map_sheets (cùng file) có nơi gọi — cách đếm không sai."""
         assert _so_lan('jpeg_size') > 1 and _so_lan('list_ban_do') > 1
 
     @pytest.mark.ma_nguon

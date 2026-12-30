@@ -208,8 +208,8 @@ def test_tracker_io_so_nfd(tmp_path):
     assert ch == {'1_1': {'Ghi chú': 'đã gọi'}}
     assert tracker_io.apply_changes(p, ch, backup_dir=tmp_path / 'bk') == 1
     assert openpyxl.load_workbook(p)[T.TRACKER_SHEET].cell(2, hm['Ghi chú']).value == 'đã gọi'
-    assert tracker_io.khoa_tim(rows[0]).split() == ['1_1', 'nguyen', 'van', 'a']    # Mã tờ-thửa + Thông tin chủ (chưa có chủ xác minh, mã)
-    assert config.khong_dau(nfd('văn A')) in tracker_io.khoa_tim(rows[0])
+    assert tracker_io.search_key(rows[0]).split() == ['1_1', 'nguyen', 'van', 'a']    # Mã tờ-thửa + Thông tin chủ (chưa có chủ xác minh, mã)
+    assert config.khong_dau(nfd('văn A')) in tracker_io.search_key(rows[0])
 
 
 def test_ban_do_cap_nhat_tdp_bo_nfd(tmp_path, dia_ban_tam):

@@ -24,51 +24,51 @@ def _text(value):
     return '' if value is None else unicodedata.normalize('NFC', str(value)).strip()
 
 
-COT_TIM = (KEY, 'Thông tin chủ', 'Chủ sử dụng xác minh', T.HO_SO_GCN, T.DON_DKDD)     # ô Tìm của trang Sổ theo dõi
+SEARCH_COLUMNS = (KEY, 'Thông tin chủ', 'Chủ sử dụng xác minh', T.HO_SO_GCN, T.DON_DKDD)     # ô Tìm của trang Sổ theo dõi
 
 
-def khoa_tim(record):
+def search_key(record):
     """Khóa cho ô Tìm của trang Sổ theo dõi: COT_TIM (mã tờ-thửa, chủ BĐĐC, chủ xác minh, mã hồ sơ GCN/GT, mã đơn ĐKĐĐ) gấp dấu
     (config.khong_dau) — gõ có dấu hay không, dấu gộp hay dấu rời đều khớp; tính một lần lúc nạp (loader có cache)."""
-    return paths.config.khong_dau(' '.join(str(record.get(column, '') or '') for column in COT_TIM))
+    return paths.config.khong_dau(' '.join(str(record.get(column, '') or '') for column in SEARCH_COLUMNS))
 
 
 # Nhãn sheet và các cột ẩn sẵn của trang Sổ theo dõi — dùng chung cho máy chủ giao diện trên máy (ui/api/routers/so_theo_doi.py) và máy chủ
 # trung tâm (trung_tam/routers/so_theo_doi.py trả kèm để trang không chép lại hằng)
-TEN_SHEET = {T.TRACKER_SHEET: 'Thửa phân loại', T.OCR_SHEET: 'Hồ sơ OCR'}
-AN_MAC_DINH = ('Loại đất', 'Sheet nguồn', 'Chủ sử dụng xác minh', 'Tình trạng cấp GCN', T.PHIEN_GCN, T.PHIEN_DKDD)
-LOC_NOP = ['(tất cả)', 'Đã nộp', 'Chưa nộp']     # hai ô lọc của trang Sổ theo dõi (06/11/2026, thay Xác minh chủ / Tình trạng cấp GCN)
+SHEET_LABELS = {T.TRACKER_SHEET: 'Thửa phân loại', T.OCR_SHEET: 'Hồ sơ OCR'}
+DEFAULT_HIDDEN_COLUMNS = ('Loại đất', 'Sheet nguồn', 'Chủ sử dụng xác minh', 'Tình trạng cấp GCN', T.PHIEN_GCN, T.PHIEN_DKDD)
+SUBMISSION_FILTERS = ['(tất cả)', 'Đã nộp', 'Chưa nộp']     # hai ô lọc của trang Sổ theo dõi (06/11/2026, thay Xác minh chủ / Tình trạng cấp GCN)
 
 
-def da_nop_gcn(record):
+def gcn_submitted(record):
     """Thửa đã nộp hồ sơ GCN/GT: có mã ở "Hồ sơ GCN/GT" hoặc "Đã thu GCN" = Đã thu GCN (Bước 5 ghi cả hai; người nhập tay có thể chỉ
     đánh một ô)."""
     return bool(_text(record.get(T.HO_SO_GCN))) or _text(record.get(T.DA_THU)) == T.DA_THU
 
 
-def da_nop_don(record):
+def form_submitted(record):
     """Thửa đã nộp đơn ĐKĐĐ (chưa có GCN): có mã ở "Đơn ĐKĐĐ" hoặc "Đã thu CCCD" = Đã thu CCCD (Bước 5 ghi cả hai cho dòng đơn)."""
     return bool(_text(record.get(T.DON_DKDD))) or _text(record.get(T.DA_THU_CCCD)) == T.DA_THU_CCCD
 
 
-def khop_loc_nop(record, certificate_filter, form_filter, either=False):
+def matches_submission_filters(record, certificate_filter, form_filter, either=False):
     """Dòng khớp hai ô lọc LOC_NOP của trang Sổ theo dõi (Hồ sơ GCN/GT, Đơn ĐKĐĐ). either (ô tích Một trong hai, 21/11/2026): khớp MỘT
     trong hai ô thay vì cả hai — chỉ khi cả hai ô đều đang lọc (một ô "(tất cả)" thì như thường): Đã nộp + Đã nộp = đã thu ít nhất một
     loại hồ sơ."""
     def matches(filter_value, submitted):
-        return filter_value == LOC_NOP[0] or (filter_value == 'Đã nộp') == submitted
-    certificate_matches = matches(certificate_filter, da_nop_gcn(record))
-    form_matches = matches(form_filter, da_nop_don(record))
-    if either and LOC_NOP[0] not in (certificate_filter, form_filter):
+        return filter_value == SUBMISSION_FILTERS[0] or (filter_value == 'Đã nộp') == submitted
+    certificate_matches = matches(certificate_filter, gcn_submitted(record))
+    form_matches = matches(form_filter, form_submitted(record))
+    if either and SUBMISSION_FILTERS[0] not in (certificate_filter, form_filter):
         return certificate_matches or form_matches
     return certificate_matches and form_matches
 
 
 # Cột Mở hồ sơ (máy) / Xem hồ sơ (máy chủ trung tâm) của trang Sổ theo dõi đọc các cột này — một quy tắc cho cả hai nơi (17/11/2026)
-COT_MO_HO_SO = (T.HO_SO_GCN, T.PHIEN_GCN, T.DON_DKDD, T.PHIEN_DKDD)
+OPEN_RECORD_COLUMNS = (T.HO_SO_GCN, T.PHIEN_GCN, T.DON_DKDD, T.PHIEN_DKDD)
 
 
-def ma_mo_ho_so(record):
+def open_record_target(record):
     """(mã, phiên) để mở bộ hồ sơ của dòng: Hồ sơ GCN/GT + Phiên GCN/GT, không có thì Đơn ĐKĐĐ + Phiên ĐKĐĐ; không mã → None (D.198).
     Tính trên giá trị ĐÃ LƯU (B29)."""
     for code_column, session_column in ((T.HO_SO_GCN, T.PHIEN_GCN), (T.DON_DKDD, T.PHIEN_DKDD)):
@@ -84,7 +84,7 @@ _DIGITS_RE = re.compile(r'(\d+)')
 
 
 @loi_rust.chon('khoa_sap')
-def khoa_sap(value):
+def sort_key(value):
     """Khóa sắp một ô (13/11/2026, bảng dùng chung — sắp xếp như BangDuLieu): ô trống → None (luôn xuống cuối, kể cả khi giảm dần);
     số (kể cả "1,5") → (0, số); chữ → (1, chữ không dấu, chữ thường, các đoạn số so theo giá trị: "Tờ 2" trước "Tờ 10")."""
     text = str(value).strip() if value is not None else ''
@@ -96,23 +96,23 @@ def khoa_sap(value):
                           for part in _DIGITS_RE.split(paths.config.khong_dau(text)) if part))
 
 
-def sap_xep(records, column, descending):
+def sort_records(records, column, descending):
     """Sắp các dòng đã lọc theo cột (ổn định: cùng giá trị giữ thứ tự trong sổ); ô trống luôn cuối."""
-    keyed = [(khoa_sap(record.get(column)), index, record) for index, record in enumerate(records)]
+    keyed = [(sort_key(record.get(column)), index, record) for index, record in enumerate(records)]
     filled = sorted((item for item in keyed if item[0] is not None), key=lambda item: (item[0], item[1]))
     if descending:
         filled = sorted(filled, key=lambda item: item[0], reverse=True)
     return [record for _, _, record in filled] + [record for sort_key, _, record in keyed if sort_key is None]
 
 
-def cot_thieu(headers):
+def missing_columns(headers):
     """Cột của cấu trúc sổ hiện hành (trừ Kiểm tra) không có trong dòng tiêu đề — sổ cấu trúc cũ chưa chạy Bước 2 để chuyển."""
     present = {_text(header) for header in headers}
     return [column for column in T.ALL_COLUMNS if column != T.CHECK_COLUMN and column not in present]
 
 
 # Các cột check_rules đọc — máy chủ trung tâm chỉ lấy đúng các ô này của cả sổ khi lọc "Chỉ dòng có cảnh báo" / sắp theo cột Kiểm tra
-COT_KIEM_TRA = ('Tình trạng cấp GCN', 'Đã thu GCN', 'Tình trạng giấy', 'Lý do chưa thu', 'Xác minh chủ', 'Chủ sử dụng xác minh')
+CHECK_COLUMNS = ('Tình trạng cấp GCN', 'Đã thu GCN', 'Tình trạng giấy', 'Lý do chưa thu', 'Xác minh chủ', 'Chủ sử dụng xác minh')
 
 
 def check_rules(row):
@@ -126,7 +126,7 @@ def check_rules(row):
     return ''
 
 
-def cac_sheet(path):
+def parcel_sheets(path):
     """Các sheet thửa có trong sổ .xlsx, theo thứ tự T.CAC_SHEET_THUA (THEO DÕI, HỒ SƠ OCR) — ô chọn sheet của trang Sổ theo dõi."""
     workbook = openpyxl.load_workbook(path, read_only=True)
     try:
@@ -158,7 +158,7 @@ def load(path, missing_columns=None, sheet=None):
         return [], path.stat().st_mtime
     header = [_text(cell) for cell in rows[0]]
     if missing_columns is not None:
-        missing_columns += cot_thieu(header)
+        missing_columns += missing_columns(header)
     records = []
     for row in rows[1:]:
         if all(value in (None, '') for value in row):
@@ -200,16 +200,16 @@ def validate(changes):
 _WRITE_LOCK = threading.Lock()       # hai tab (hai yêu cầu cùng tiến trình máy chủ) lưu cùng lúc: nạp-sửa-ghi lần lượt, không mất sửa
 
 
-SoDaDoi = T.SoDaDoi        # apply_changes: sổ bị ghi ở nơi khác (Bước 2 / Bước 5 chạy ngoài app, Excel) trong lúc đang lưu — không ghi
+TrackerChanged = T.SoDaDoi        # apply_changes: sổ bị ghi ở nơi khác (Bước 2 / Bước 5 chạy ngoài app, Excel) trong lúc đang lưu — không ghi
 
 
-class DoiNgoai(RuntimeError):
+class ExternalChange(RuntimeError):
     """apply_changes(original_values=…): ô sắp ghi không còn giữ giá trị lúc bắt đầu sửa trên bản sổ vừa nạp TRONG khóa ghi (tab khác / Excel / máy
     khác đã sửa đúng ô đó) — không ghi gì. .o = [(Mã tờ-thửa, cột)]."""
 
     def __init__(self, cells):
         super().__init__(f'{len(cells)} ô đã bị sửa ngoài')
-        self.o = cells
+        self.cells = cells
 
 
 def apply_changes(path, changes, backup_dir=None, sheet=None, original_values=None):
@@ -241,7 +241,7 @@ def _write_tracker(path, changes, backup_dir, sheet=None, original_values=None):
                    and _text(T.chuan_so(worksheet.cell(row_by_key[key], header_map[column]).value))
                    not in (_text(original_values.get(key, {}).get(column)), _text(value))]
         if changed:
-            raise DoiNgoai(changed)
+            raise ExternalChange(changed)
     for key, column_changes in changes.items():
         for column, value in column_changes.items():
             T.dat_o(worksheet, header_map, row_by_key[key], column, value)

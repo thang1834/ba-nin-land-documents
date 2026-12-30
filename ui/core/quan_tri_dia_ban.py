@@ -219,7 +219,7 @@ def create_province(root, name, level, existing_codes):
 # (biến của cả tiến trình); ở đây là cùng phép tính cho địa bàn bất kỳ theo bộ đường dẫn locality_paths = config.duong_dan(root, địa bàn), chỉ đọc
 # file trên máy.
 def hamlet_record_count(locality_paths, hamlet_name):
-    """Số hồ sơ (thư mục <Mã>/) trong dau_vao/ho_so_quet/<thôn>/ của địa bàn locality_paths — như paths.so_ho_so_thon; tên sai / chưa có → 0."""
+    """Số hồ sơ (thư mục <Mã>/) trong dau_vao/ho_so_quet/<thôn>/ của địa bàn locality_paths — như paths.hamlet_record_count; tên sai / chưa có → 0."""
     if config.loi_don_vi(hamlet_name):
         return 0
     records_dir = config.thu_muc_nguon_ocr(hamlet_name, input_ho_so=locality_paths['INPUT_HO_SO'])
@@ -227,13 +227,13 @@ def hamlet_record_count(locality_paths, hamlet_name):
 
 
 def read_sheets(locality_paths):
-    """Mọi số tờ đã đọc bản đồ (mọi bộ) của địa bàn locality_paths, tăng dần theo số — như paths.list_to_dia_ban ở chế độ máy."""
+    """Mọi số tờ đã đọc bản đồ (mọi bộ) của địa bàn locality_paths, tăng dần theo số — như paths.list_locality_sheets ở chế độ máy."""
     sheets = set()
     for map_set in config.doc_bo_ban_do(ban_do_dir=locality_paths['BAN_DO_DIR'])['bo']:
         json_dir = config.thu_muc_bo_ban_do(map_set, input_ban_do=locality_paths['INPUT_BAN_DO'], ban_do_dir=locality_paths['BAN_DO_DIR'])['JSON']
         if json_dir.is_dir():
             sheets |= {entry.stem for entry in json_dir.glob('*.json')}
-    return paths.sap_xep_to(sheets)
+    return paths.sort_sheets(sheets)
 
 
 def step1_tdps(locality_paths):
@@ -245,7 +245,7 @@ def step1_tdps(locality_paths):
             continue
         session_paths = config.thu_muc_dot(entry.name, sessions_dir)
         classification_file = session_paths['PHAN_LOAI'] / config.PHAN_LOAI_FILE
-        tdp_name = paths.tdp_cua_dot(session_paths)[0] if classification_file.exists() else ''
+        tdp_name = paths.batch_tdp(session_paths)[0] if classification_file.exists() else ''
         if tdp_name:
             found.append((classification_file.stat().st_mtime, tdp_name))
     result, seen = [], set()
@@ -257,7 +257,7 @@ def step1_tdps(locality_paths):
 
 
 def hamlet_suggestions(locality_paths, locality, hamlets):
-    """Tên gợi ý cho hộp thêm thôn của địa bàn locality_paths — như paths.goi_y_thon: thư mục con của dau_vao/ho_so_quet/ đã chứa thư mục hồ sơ và TDP
+    """Tên gợi ý cho hộp thêm thôn của địa bàn locality_paths — như paths.hamlet_suggestions: thư mục con của dau_vao/ho_so_quet/ đã chứa thư mục hồ sơ và TDP
     của các phiên Bước 1, bỏ tên đã có trong hamlets, tên trùng thư mục xã (thư mục cả xã), thư mục bắt đầu bằng '_' và tên không dùng được
     làm đơn vị OCR."""
     records_base, commune_code = locality_paths['INPUT_HO_SO'], locality.split('/')[-1]

@@ -124,7 +124,7 @@ def _sheets_by_set(session, locality_id):
     """({tên bộ: [tờ]}, mọi tờ đã đọc xếp theo số) của địa bàn."""
     _, _, paths = _core_modules()
     bo, theo_bo, _ = BD.cac_bo(session, locality_id)
-    return {b['ten']: theo_bo[m] for m, b in bo['bo'].items()}, paths.sap_xep_to({t for ds in theo_bo.values() for t in ds})
+    return {b['ten']: theo_bo[m] for m, b in bo['bo'].items()}, paths.sort_sheets({t for ds in theo_bo.values() for t in ds})
 
 
 def _province_records(session):
@@ -478,7 +478,7 @@ def _village_table(session, locality, record_counts):
     return {'dong': [{'ten': t.ten, 'to_ban_do': to_thon[t.ten], 'so_ho_so': dem(t.ten),
                       'thon_cu': [{'ten': c, 'to': list(ds)} for c, ds in (t.thon_cu or {}).items()],
                       'ten_cu': [k for k, m in doi if cfg.chuan_tdp(m) == cfg.chuan_tdp(t.ten)]} for t in thon],
-            'co_dia_chi': bool(dc), 'to_chon': paths.sap_xep_to(set(to_doc) | {x for ds in to_thon.values() for x in ds}),
+            'co_dia_chi': bool(dc), 'to_chon': paths.sort_sheets(set(to_doc) | {x for ds in to_thon.values() for x in ds}),
             'goi_y': _village_suggestions(cfg, locality, record_counts, [t.ten for t in thon]), 'ghi_chu': QT.sheet_notes(to_thon, to_doc, _village_word(cfg, locality))}
 
 

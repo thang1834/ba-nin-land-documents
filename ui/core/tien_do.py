@@ -105,7 +105,7 @@ def dem_so_theo_doi(path, parcels=None):
     'ngoai': {'so_thua', 'da_thu_gcn'} (sheet HỒ SƠ OCR — thửa Bước 5 thêm vì có hồ sơ mà không có trong danh sách phân loại; người
     dùng chốt 07/11/2026: ngoài luồng, tính riêng, không gộp vào mẫu số), 'luc'}; không có sổ → None. Chỉ đếm, không đọc hết cột (sổ
     Cẩm Lý 28 nghìn dòng ~3 giây). parcels (dict, 09/11/2026): nhận {Mã tờ-thửa: {'gcn': đã nộp hồ sơ GCN/GT, 'don': đã nộp đơn ĐKĐĐ}} của
-    cả hai sheet (cùng quy tắc tracker_io.da_nop_gcn / da_nop_don) cho thống kê theo thôn / tờ."""
+    cả hai sheet (cùng quy tắc tracker_io.gcn_submitted / da_nop_don) cho thống kê theo thôn / tờ."""
     path = Path(path)
     if not path.is_file():
         return None

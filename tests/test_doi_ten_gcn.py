@@ -860,9 +860,9 @@ def test_toc_do_do_that_cua_may_va_goi_y_theo_muc_nhanh_nhat(tmp_path, DT, monke
     assert DT.doc_toc_do() == {}
 
 
-# ---------------------------------------------------------------- hộp chọn thư mục (paths.chon_thu_muc, trang Đổi tên)
+# ---------------------------------------------------------------- hộp chọn thư mục (paths.choose_folder, trang Đổi tên)
 def test_chon_thu_muc_chay_tien_trinh_con_utf8(monkeypatch):
-    """paths.chon_thu_muc: hộp thoại ở tiến trình con Python (-X utf8), kết quả UTF-8 → đường dẫn tiếng Việt nguyên vẹn; Hủy → '';
+    """paths.choose_folder: hộp thoại ở tiến trình con Python (-X utf8), kết quả UTF-8 → đường dẫn tiếng Việt nguyên vẹn; Hủy → '';
     tiến trình con lỗi / không chạy được → None."""
     import os
     import subprocess
@@ -872,17 +872,17 @@ def test_chon_thu_muc_chay_tien_trinh_con_utf8(monkeypatch):
         goi.append((argv, kw))
         return subprocess.CompletedProcess(argv, 0, stdout='D:/Hồ sơ quét/Cẩm Lý — đợt 1'.encode('utf-8'), stderr=b'')
     monkeypatch.setattr(paths.subprocess, 'run', chay)
-    assert paths.chon_thu_muc('Chọn thư mục', r'D:\Hồ sơ quét') == os.path.normpath('D:/Hồ sơ quét/Cẩm Lý — đợt 1')
+    assert paths.choose_folder('Chọn thư mục', r'D:\Hồ sơ quét') == os.path.normpath('D:/Hồ sơ quét/Cẩm Lý — đợt 1')
     argv, kw = goi[0]
     assert argv[:4] == [paths.PYTHON, '-X', 'utf8', '-c'] and argv[5:] == ['Chọn thư mục', r'D:\Hồ sơ quét'] and kw['capture_output']
     assert 'askdirectory' in argv[4] and '-topmost' in argv[4] and 'encode("utf-8")' in argv[4]
     compile(argv[4], 'hop_chon', 'exec')                                     # mã của tiến trình con đúng cú pháp
     monkeypatch.setattr(paths.subprocess, 'run', lambda argv, **kw: subprocess.CompletedProcess(argv, 0, stdout=b'', stderr=b''))
-    assert paths.chon_thu_muc('Chọn thư mục') == ''
+    assert paths.choose_folder('Chọn thư mục') == ''
     monkeypatch.setattr(paths.subprocess, 'run', lambda argv, **kw: subprocess.CompletedProcess(argv, 1, stdout=b'', stderr=b'No module named tkinter'))
-    assert paths.chon_thu_muc('Chọn thư mục') is None
+    assert paths.choose_folder('Chọn thư mục') is None
     monkeypatch.setattr(paths.subprocess, 'run', lambda argv, **kw: (_ for _ in ()).throw(OSError('không chạy được')))
-    assert paths.chon_thu_muc('Chọn thư mục') is None
+    assert paths.choose_folder('Chọn thư mục') is None
 
 
 def test_chu_dung_chung_trang_tren_may_va_ban_web(DT):
