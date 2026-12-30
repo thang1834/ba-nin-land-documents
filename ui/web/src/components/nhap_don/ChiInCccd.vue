@@ -356,6 +356,11 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
       </UTooltip>
     </div>
 
+    <!-- điện thoại: nút chụp lớn một nút hai mặt (desktop dùng icon ở hàng nút, #1845) -->
+    <UButton v-if="dienThoai" :label="NHAN_CHUP" :icon="bieuTuong('photo_camera')" size="xl" color="primary"
+             class="min-h-14 w-full justify-center text-base"
+             :loading="chup.dang.value || moChupCamera.dang.value" :disabled="!nguoi" @click="chup.chay()" />
+
     <!-- danh sách người nằm trong thanh bên trái chung danh sách đơn (Teleport tới #nd-cccd-ds, Walter 30/12/2026);
          v-if active vì nội dung Teleport không theo v-show của gốc component -->
     <Teleport v-if="active || dienThoai" :disabled="dienThoai" to="#nd-cccd-ds">
