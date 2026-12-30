@@ -338,7 +338,7 @@ def test_hang_so_chep_tay_khop_python():
     _, config, _ = BDT.loi()
     rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/quan_tri_dia_ban.rs').read_text('utf-8')
     bd = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/quan_tri_ban_do.rs').read_text('utf-8')
-    assert 'const DIA_CHI_2_CAP' not in rs and 'bang_py::{DIA_CHI_2_CAP' in rs      # không còn bản chép tay
+    assert 'const DIA_CHI_2_CAP' not in rs and 'bang_py::{ADDRESS_2_LEVEL' in rs      # không còn bản chép tay
     assert re.findall(r'"(#[0-9a-f]{6})"', bd) == config.MAP_SET_COLORS
     assert set(re.search(r'TEN_KHONG_DIA_BAN: \[&str; \d\] = \[(.*?)\]', rs)[1].replace('"', '').split(', ')) == config._NON_LOCALITY_NAMES
     assert config._WINDOWS_FORBIDDEN_NAMES == {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}

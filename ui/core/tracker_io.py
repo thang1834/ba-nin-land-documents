@@ -200,7 +200,7 @@ def validate(changes):
 _WRITE_LOCK = threading.Lock()       # hai tab (hai yêu cầu cùng tiến trình máy chủ) lưu cùng lúc: nạp-sửa-ghi lần lượt, không mất sửa
 
 
-TrackerChanged = T.SoDaDoi        # apply_changes: sổ bị ghi ở nơi khác (Bước 2 / Bước 5 chạy ngoài app, Excel) trong lúc đang lưu — không ghi
+TrackerChanged = T.RegisterChanged        # apply_changes: sổ bị ghi ở nơi khác (Bước 2 / Bước 5 chạy ngoài app, Excel) trong lúc đang lưu — không ghi
 
 
 class ExternalChange(RuntimeError):

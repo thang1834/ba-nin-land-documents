@@ -29,7 +29,18 @@ from PIL import Image, ImageDraw, ImageFont
 from test_banin_lenh import nhi_phan
 
 GOC = Path(__file__).resolve().parents[1]
-PHONG = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts' / 'arial.ttf'
+def _phong():
+    win = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts' / 'arial.ttf'
+    if win.exists():
+        return win
+    for du_phong in (Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
+                     Path('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf')):
+        if du_phong.exists():
+            return du_phong
+    return win
+
+
+PHONG = _phong()
 
 try:
     import onnxruntime  # noqa: F401
