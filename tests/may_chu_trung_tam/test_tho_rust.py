@@ -52,8 +52,8 @@ with open(os.environ['BANIN_THO_GHI_LENH'], 'a', encoding='utf-8') as f:
     f.write(json.dumps([a.replace(goc, '<goc>') if goc else a for a in lenh], ensure_ascii=False) + '\n')
 if kb == 'ocr':
     from trung_tam import so_sach as SS, ra_soat as RS
-    cfg, _, _ = SS.loi()
-    _, review = RS.loi()
+    cfg, _, _ = SS.error()
+    _, review = RS.error()
     goc = Path(goc)
     tho_ = json.loads((goc / '_tho.json').read_text(encoding='utf-8'))
     nguon = goc / tho_['thu_muc_nguon']

@@ -37,11 +37,11 @@ def may(goc):  # noqa: F811
            [{'thoi_gian': '2026-11-10T09:30:00', 'ho_so_moi': 1}, {'thoi_gian': '2026-11-17T11:00:00', 'chuyen_tu': 'ddk_cu', 'ho_so_them': 1},
             {'thoi_gian': '2026-11-17T13:00:00', 'ho_so_moi': 2}])
     _phien(db, 'ddk_thon_b', 'Thôn B', ['CL 000555'], [{'thoi_gian': '2026-11-18T08:20:00', 'ho_so_moi': 1}])
-    so = SD.SoDon(dd['NHAP_DON_DIR'])
+    so = SD.SavedFormStore(dd['NHAP_DON_DIR'])
     ban_ghi = {'thon': 'Thôn A', 'mau': 'dat_o', 'ho_ten': 'Người Giả', 'thua': [{'to': '5', 'thua': '12'}], 'du_lieu': {}, 'form': {},
                'cccd': {}, 'duong_dan': '', 'phien': 'ddk_thon_a'}
-    that = so.tao({**ban_ghi, 'ma': 'CL 000444'}, moment=datetime(2026, 11, 12, 8, 5))
-    nhap = so.tao({**ban_ghi, 'ma': 'CL 000666', 'nguon_nhap': 'Nhập từ thư mục (đơn dựng ở máy khác)'}, moment=datetime(2026, 11, 11, 12, 0))
+    that = so.create({**ban_ghi, 'ma': 'CL 000444'}, moment=datetime(2026, 11, 12, 8, 5))
+    nhap = so.create({**ban_ghi, 'ma': 'CL 000666', 'nguon_nhap': 'Nhập từ thư mục (đơn dựng ở máy khác)'}, moment=datetime(2026, 11, 11, 12, 0))
     return so, that, nhap
 
 
@@ -85,9 +85,9 @@ def test_nhan_gio_dat_san_cap_nhat_khi_day_lai_khong_doi_don(phien, may_khach, v
     assert day_len.push(gui, goc, MA_DB, in_ra=lambda _: None, map=False) == []
     d = phien.execute(select(M.RegistrationForm).where(M.RegistrationForm.ma == 'CL 000444')).scalar_one()
     ban = d.phien_ban
-    r = json.loads((so.thu_muc(that['id']) / 'don.json').read_text(encoding='utf-8'))
+    r = json.loads((so.folder(that['id']) / 'don.json').read_text(encoding='utf-8'))
     r['nguon_nhap'] = 'Nhập từ máy khác'                                     # rev giữ nguyên
-    (so.thu_muc(that['id']) / 'don.json').write_text(json.dumps(r, ensure_ascii=False), encoding='utf-8')
+    (so.folder(that['id']) / 'don.json').write_text(json.dumps(r, ensure_ascii=False), encoding='utf-8')
     da_in = []
     hong = day_len.push(gui, goc, MA_DB, in_ra=da_in.append, map=False)
     assert [c for m, c in hong if m.startswith('sổ đơn')] == []              # sổ bàn giao / theo dõi đã có: lượt hai từ chối nhập đè, đúng

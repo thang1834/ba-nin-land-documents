@@ -73,11 +73,11 @@ class ChiaSe(BaseModel):
 
 def _submitted_filter(value, field):
     tio, _ = TD.error()
-    if value in ('', tio.LOC_NOP[0]):
+    if value in ('', tio.SUBMISSION_FILTERS[0]):
         return None
-    if value not in tio.LOC_NOP:
-        raise ApiError(422, INVALID_DATA, f'Lọc phải là một trong {", ".join(tio.LOC_NOP)}.', field=field)
-    return value == tio.LOC_NOP[1]
+    if value not in tio.SUBMISSION_FILTERS:
+        raise ApiError(422, INVALID_DATA, f'Lọc phải là một trong {", ".join(tio.SUBMISSION_FILTERS)}.', field=field)
+    return value == tio.SUBMISSION_FILTERS[1]
 
 
 @router.get('/dia-ban/{id_}/so-theo-doi')
@@ -100,8 +100,8 @@ def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', 
         raise ApiError(422, INVALID_DATA, f'Chọn Xem theo {t} / thôn cũ trước khi chọn {t}.', truong='thon')
     su_kien_id = dong_bo.latest_event_id(session)                 # đọc TRƯỚC dòng: sự kiện tới sau con trỏ này app nhận qua SSE
     cac_tab = TD.tabs(session, id_)
-    chung = {'cot': T.ALL_COLUMNS, 'cot_vang': T.MANUAL_COLUMNS, 'lua_chon': T.DROPDOWNS, 'an_san': list(tio.AN_MAC_DINH), 'loc': tio.LOC_NOP,
-             'cot_mo': list(tio.COT_MO_HO_SO), 'cac_tab': cac_tab, 'su_kien_id': su_kien_id, 'sap': sap, 'giam': bool(sap and giam),
+    chung = {'cot': T.ALL_COLUMNS, 'cot_vang': T.MANUAL_COLUMNS, 'lua_chon': T.DROPDOWNS, 'an_san': list(tio.DEFAULT_HIDDEN_COLUMNS), 'loc': tio.SUBMISSION_FILTERS,
+             'cot_mo': list(tio.OPEN_RECORD_COLUMNS), 'cac_tab': cac_tab, 'su_kien_id': su_kien_id, 'sap': sap, 'giam': bool(sap and giam),
              'theo': theo, 'thon': thon, 'nhom_thon': None, 'co_thon': pt.co(), 'co_thon_cu': pt.co('thon_cu'),
              'google_sheet': _has_drive(request), 'duoc_sua': _can_edit(session, user, id_)}
     if not cac_tab:

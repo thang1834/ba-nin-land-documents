@@ -1,4 +1,4 @@
-"""Đơn app Bá Nin Quét gửi lên máy chủ trung tâm → ô nhập của trang Nhập đơn (ui/core/nhap_don_form.form_dien_thoai, 17/11/2026): bản ghi
+"""Đơn app Bá Nin Quét gửi lên máy chủ trung tâm → ô nhập của trang Nhập đơn (ui/core/nhap_don_form.phone_form_input, 17/11/2026): bản ghi
 đúng dạng LandFormJson.record của app (ba-nin-quet/.../core/form/LandFormSupport.kt) cho ba mẫu, ô app không có để trống, phần không đưa
 được vào form báo bằng câu, ngày in trên đơn. Tên, số đều là dữ liệu giả."""
 
@@ -33,14 +33,14 @@ def ban_ghi(template='dat_o', parcel=None, parcels=(), attachments=('CCCD', '', 
 
 
 def test_nhan_ra_ban_ghi_app():
-    assert F.la_don_dien_thoai(ban_ghi())
-    assert not F.la_don_dien_thoai({'than': {}, 'o_nhap': {'mau': 'dat_o'}})                     # đơn làm trên trang
-    assert not F.la_don_dien_thoai({**ban_ghi(), 'o_nhap': {'mau': 'dat_o'}, 'dien_thoai': {}})  # đơn điện thoại đã sửa trên máy tính
-    assert not F.la_don_dien_thoai({}) and not F.la_don_dien_thoai(None)
+    assert F.is_phone_form(ban_ghi())
+    assert not F.is_phone_form({'than': {}, 'o_nhap': {'mau': 'dat_o'}})                     # đơn làm trên trang
+    assert not F.is_phone_form({**ban_ghi(), 'o_nhap': {'mau': 'dat_o'}, 'dien_thoai': {}})  # đơn điện thoại đã sửa trên máy tính
+    assert not F.is_phone_form({}) and not F.is_phone_form(None)
 
 
 def test_dat_o_mot_thua():
-    kq = F.form_dien_thoai(ban_ghi(parcel=thua_app(number='67', sheet='23', address='Thôn Một', area='300.5', landUse='CLN', term='Lâu dài',
+    kq = F.phone_form_input(ban_ghi(parcel=thua_app(number='67', sheet='23', address='Thôn Một', area='300.5', landUse='CLN', term='Lâu dài',
                                                    origin='Nhà nước giao đất có thu tiền sử dụng đất'), since='1993'))
     o = kq['o_nhap']
     assert set(o) == KHOA_O_NHAP
@@ -53,14 +53,14 @@ def test_dat_o_mot_thua():
 
 
 def test_nn1_ma_loai_dat_ghep_va_go_tay():
-    o = F.form_dien_thoai(ban_ghi('nn1', parcel=thua_app(number='5', sheet='2', landUse='luc + cln')))['o_nhap']
+    o = F.phone_form_input(ban_ghi('nn1', parcel=thua_app(number='5', sheet='2', landUse='luc + cln')))['o_nhap']
     assert o['loai'] == {'dat_o': [], 'nn1': ['LUC', 'CLN'], 'nnN': []}
-    o = F.form_dien_thoai(ban_ghi('nn1', parcel=thua_app(landUse='Đất trồng  lúa')))['o_nhap']
+    o = F.phone_form_input(ban_ghi('nn1', parcel=thua_app(landUse='Đất trồng  lúa')))['o_nhap']
     assert o['loai']['nn1'] == ['Đất trồng lúa']
 
 
 def test_nnN_bang_thua_bo_dong_trong():
-    kq = F.form_dien_thoai(ban_ghi('nnN', parcels=[thua_app(number='1', sheet='9', area='120', landUse='luc', term='50 năm'), thua_app(),
+    kq = F.phone_form_input(ban_ghi('nnN', parcels=[thua_app(number='1', sheet='9', area='120', landUse='luc', term='50 năm'), thua_app(),
                                                    thua_app(number='2', sheet='9', landUse='Đất khác')], since='1990'))
     o = kq['o_nhap']
     assert o['bang'] == [{'thua': '1', 'to': '9', 'dia_chi': '', 'dien_tich': '120', 'loai_dat': 'LUC', 'thoi_han': '50 năm', 'nguon_goc': ''},
@@ -70,16 +70,16 @@ def test_nnN_bang_thua_bo_dong_trong():
 
 
 def test_phan_khong_chuyen_duoc_bao_ro():
-    kq = F.form_dien_thoai(ban_ghi(attachments=['CCCD', 'Giấy A', 'Giấy B', 'Sổ hộ khẩu', ''], so_cung_thua=2))
+    kq = F.phone_form_input(ban_ghi(attachments=['CCCD', 'Giấy A', 'Giấy B', 'Sổ hộ khẩu', ''], so_cung_thua=2))
     assert kq['o_nhap']['gt'] == ['CCCD', 'Giấy A', 'Giấy B']
     assert kq['chua_chuyen'][0] == 'Giấy tờ nộp kèm: trang chỉ có ba dòng — chưa đưa vào form: "Sổ hộ khẩu".'
     assert '"(2)"' in kq['chua_chuyen'][1] and 'sửa đơn này trên điện thoại' in kq['chua_chuyen'][1]
-    assert F.form_dien_thoai(ban_ghi(attachments=['CCCD']))['o_nhap']['gt'] == ['CCCD', '', '']
+    assert F.phone_form_input(ban_ghi(attachments=['CCCD']))['o_nhap']['gt'] == ['CCCD', '', '']
 
 
 def test_ban_ghi_thieu_hay_sai_kieu_khong_vo():
-    kq = F.form_dien_thoai({'form': {'template': 'la', 'fullName': 5, 'parcel': 'x', 'parcels': 'y', 'day': 31, 'month': 2, 'year': 2026}})
+    kq = F.phone_form_input({'form': {'template': 'la', 'fullName': 5, 'parcel': 'x', 'parcels': 'y', 'day': 31, 'month': 2, 'year': 2026}})
     o = kq['o_nhap']
     assert o['mau'] == 'dat_o' and o['ho_ten'] == '' and o['thua'] == '' and o['gt'] == ['CCCD', '', '']   # như app: mẫu lạ → đất ở
     assert kq['ngay_don'] is None                                               # 31/02 không có: trang lấy ngày lưu
-    assert F.form_dien_thoai({})['o_nhap']['mau'] == 'dat_o'
+    assert F.phone_form_input({})['o_nhap']['mau'] == 'dat_o'

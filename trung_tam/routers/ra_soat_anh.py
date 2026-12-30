@@ -2,7 +2,7 @@
 
 GET /api/v1/ra-soat-dong/{id}/trang-anh       quyền xem — trang của dòng (nhãn, loại, cỡ ảnh, văn bản OCR + `loc` thông tin đưa vào Excel
                                               — core/loc_thong_tin, URL ảnh) + vị trí từng ô
-                                              trên ảnh (ra_soat.vi_tri_o: hộp thật khi JSON hồ sơ có, không thì dải ước lượng)
+                                              trên ảnh (ra_soat.cell_positions: hộp thật khi JSON hồ sơ có, không thì dải ước lượng)
 GET /api/v1/ra-soat-dong/{id}/anh?trang=<n>   quyền xem — JPEG của trang thứ n (từ 0) trong danh sách trên; lượt xem vào nhật ký
                                               `xem_giay_to` (gộp theo người + dòng + GCN / GT + giờ — nhat_ky.ghi_xem)
 
@@ -50,7 +50,7 @@ def trang_anh(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: 
     record, (pages, cell_source, cell_frame) = _pages(session, user, id_)
     review, _ = RS.error()
     _, images = HS._image_core()
-    from core import loc_thong_tin                       # sau RS.loi(): ui/ đã ở sys.path
+    from core import loc_thong_tin                       # sau RS.error(): ui/ đã ở sys.path
     result = []
     for index, page in enumerate(pages):
         error = ''
@@ -64,7 +64,7 @@ def trang_anh(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: 
                        'text_focus': page['text_focus'],
                        'loc': loc_thong_tin.filter_info(page['text'], page['text_focus'], 'gcn' if page['kind'] == 'gcn' else 'gt'),
                        'url': f'/api/v1/ra-soat-dong/{id_}/anh?trang={index}&v={page["sha256"][:12]}-{page["rotation"]}', 'loi': error})
-    positions = review.vi_tri_o(RS.row_from_record(record), [(page['k'], page['kind'], page['text']) for page in pages],
+    positions = review.cell_positions(RS.row_from_record(record), [(page['k'], page['kind'], page['text']) for page in pages],
                                 cell_source, cell_frame)
     return {'trang': result, 'vi_tri': positions}
 

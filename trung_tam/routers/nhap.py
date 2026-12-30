@@ -433,7 +433,7 @@ def bao_cao(id_: int, payload: CacBaoCaoVao, request: Request, user: CurrentUser
 
 @router.put('/dia-ban/{id_}/tien-do-moc')
 def tien_do_moc(id_: int, payload: MocVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
-    """Mốc chụp hàng ngày của trang Tiến độ đã chụp ở máy quản trị (file tien_do/moc_<ngày>.json — cùng nội dung core/tien_do.noi_dung_moc
+    """Mốc chụp hàng ngày của trang Tiến độ đã chụp ở máy quản trị (file tien_do/moc_<ngày>.json — cùng nội dung core/tien_do.snapshot_content
     mà máy chủ tự chụp) → bảng tien_do_moc, để đường theo ngày của tab Theo thời gian có cả những ngày trước khi máy chủ bắt đầu chụp
     (17/11/2026). Chỉ THÊM ngày máy chủ chưa có: ngày đã có mốc trên máy chủ giữ bản máy chủ. → {'them', 'giu'}."""
     _require_locality(session, id_)

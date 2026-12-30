@@ -29,10 +29,10 @@ NO_STEP1_MESSAGE = 'Địa bàn chưa có danh sách phân loại Bước 1 trê
 
 
 def _core():
-    """→ (core.ban_do, core.don_chu, core.doi_chieu_chu, nhap_don_form.sach) của mã dùng chung với giao diện trên máy."""
+    """→ (core.ban_do, core.don_chu, core.doi_chieu_chu, nhap_don_form.clean) của mã dùng chung với giao diện trên máy."""
     map_core = MAP.error()[0]
     from core import doi_chieu_chu, don_chu
-    from core.nhap_don_form import sach as clean
+    from core.nhap_don_form import clean
     return map_core, don_chu, doi_chieu_chu, clean
 
 

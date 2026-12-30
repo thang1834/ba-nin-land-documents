@@ -102,7 +102,7 @@ def test_nhap_roi_doc_ra_dung_dang_dong_cua_giao_dien_tren_may(phien, may_khach,
     theo_ma = {}
     for r in tu_file:
         theo_ma.setdefault(r['_ma_ho_so'], []).append(r)
-    mong = {r['_id']: ra_soat.dong_json(r, theo_ma[r['_ma_ho_so']]) for r in tu_file}
+    mong = {r['_id']: ra_soat.row_json(r, theo_ma[r['_ma_ho_so']]) for r in tu_file}
     assert [x['_id'] for x in d['dong']] == [f'{MA_DON}#1', 'HS1#1', 'HS1#2', 'HS2#1']          # theo mã hồ sơ rồi số dòng
     for x in d['dong']:
         assert {k: v for k, v in x.items() if k not in ('id', 'phien_ban')} == mong[x['_id']] and x['phien_ban'] == 1

@@ -67,7 +67,7 @@ def _text(v):
 def show_cell(column, v):
     """Giá trị thô của một ô rà soát (dạng JSONB) → chữ như trên form."""
     review_module, _ = REVIEW.error()
-    return v if isinstance(v, str) else _text(v) if column in NAME_REVIEW or v is None else review_module.gia_tri_widget(column, REVIEW.decode(v)) or _text(v)
+    return v if isinstance(v, str) else _text(v) if column in NAME_REVIEW or v is None else review_module.widget_value(column, REVIEW.decode(v)) or _text(v)
 
 
 def _application_text(column, v):

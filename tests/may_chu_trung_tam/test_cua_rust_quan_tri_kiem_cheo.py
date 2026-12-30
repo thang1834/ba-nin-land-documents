@@ -30,13 +30,13 @@ def _gieo_kc(m):
             p.flush()
             return x
         db = {k: them(M.Locality(ma=f'kc/{k}', ten_tinh='Tỉnh K', ten_xa=f'Xã {k}', cau_hinh=ch)) for k, ch in (
-            # mục số cộng 0 / thiếu 'cong' / tên rỗng: QT.nguon_to bỏ qua hoặc ghi số trơn — bản Rust trước nhường cả bảng
+            # mục số cộng 0 / thiếu 'cong' / tên rỗng: QT.sheet_sources bỏ qua hoặc ghi số trơn — bản Rust trước nhường cả bảng
             ('qd', {'quy_doi_to': {'xa_cu': [{'ten': 'A1', 'to_tu': 1, 'to_den': 10, 'cong': 100}, {'ten': 'A2', 'cong': 0},
                                              {'ten': '', 'to_tu': 1, 'to_den': 5, 'cong': 200}, {'to_tu': 1, 'to_den': 3}],
                                    'mac_dinh': 'không đọc tới'}}),
             # `bang.get('xa_cu') or …` = True → `for m in True` lỗi 500 ở bản Python
             ('qd_la', {'quy_doi_to': {'xa_cu': True, 'mac_dinh': [{'to_tu': 1, 'to_den': 9, 'cong': 100}]}}),
-            # thôn cũ → None: QT.cap_doi lỗi 500
+            # thôn cũ → None: QT.rename_pairs lỗi 500
             ('doi_null', {'dia_chi_2_cap': {'xa_moi': 'Xã N', 'tinh_moi': 'Tỉnh K', 'thon_doi': {'Cũ': None}}}),
             # ma_xa chữ số Ả Rập: re.fullmatch(r'\d{5}') của _ve_csdl nhận → cột ma_xa đổi theo
             ('ma_xa', {'ma_xa': '٠١٢٣٤'}),
@@ -71,7 +71,7 @@ BUOC = [
     B('thon_moi_xa_doi_null', 'admin', 'GET', QD + '/thon-moi-xa', 'python', bo=L500),
     B('to_khong_dang_nhap', None, 'GET', QD + '/to?dia_ban=kc/qd', None),
     B('to_nv', 'nv', 'GET', QD + '/to?dia_ban=kc/qd'),
-    # --- PUT /to: bảng trả về dùng QT.nguon_to
+    # --- PUT /to: bảng trả về dùng QT.sheet_sources
     B('to_luu_qd', 'admin', 'PUT', QD + '/to?dia_ban=kc/qd', json={'dong': [{'to': '101', 'thon': ['Hai']}, {'to': '201-202', 'thon': ['một']}]}),
     B('to_luu_qd_la', 'admin', 'PUT', QD + '/to?dia_ban=kc/qd_la', 'python', bo=L500, json={'dong': [{'to': '5', 'thon': ['Hai']}]}),
     B('to_luu_so_lon', 'admin', 'PUT', QD + '/to?dia_ban=kc/qd', None, json={'dong': [{'to': '9' * 25, 'thon': ['Hai']}]}),

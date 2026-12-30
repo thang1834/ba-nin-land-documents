@@ -99,10 +99,10 @@ def row_from_record(record):
 
 
 def to_row(record, same_dossier):
-    """Bản ghi → JSON gửi app: đúng dạng dòng của giao diện trên máy (ra_soat.dong_json) + `id`, `phien_ban` của bản ghi.
+    """Bản ghi → JSON gửi app: đúng dạng dòng của giao diện trên máy (ra_soat.row_json) + `id`, `phien_ban` của bản ghi.
     same_dossier: mọi bản ghi cùng hồ sơ trong bảng (để tính lý do không xóa)."""
     core, _ = error()
-    return {**core.dong_json(row_from_record(record), [row_from_record(item) for item in same_dossier]),
+    return {**core.row_json(row_from_record(record), [row_from_record(item) for item in same_dossier]),
             'id': record.id, 'phien_ban': record.phien_ban}
 
 
@@ -163,7 +163,7 @@ def tables(session, ocr_session_ids):
 
 # ------------------------------------------------------------------------------------------------------------ nhập bảng xlsx
 def hamlet_address(session, locality):
-    """Địa chỉ 2 cấp của từng thôn của địa bàn trong CSDL — gợi ý ô Địa chỉ của form rà soát, đúng như ra_soat.dia_chi_thon() của giao
+    """Địa chỉ 2 cấp của từng thôn của địa bàn trong CSDL — gợi ý ô Địa chỉ của form rà soát, đúng như ra_soat.hamlet_addresses() của giao
     diện trên máy: xã / tỉnh mới theo "dia_chi_2_cap" của dia_ban.json (cột cau_hinh) → config.DIA_CHI_2_CAP → tên có dấu của địa bàn."""
     core, _ = error()
     config = (locality.cau_hinh or {}).get('dia_chi_2_cap')
@@ -172,7 +172,7 @@ def hamlet_address(session, locality):
     commune, province = (config.get('xa_moi'), config.get('tinh_moi')) if config else (locality.ten_xa, locality.ten_tinh)
     villages = session.execute(select(MODELS.Hamlet.ten).where(MODELS.Hamlet.dia_ban_id == locality.id)
                                .order_by(MODELS.Hamlet.thu_tu, MODELS.Hamlet.id)).scalars().all()
-    return core.dia_chi_cac_thon(villages, commune, province)
+    return core.addresses_for_hamlets(villages, commune, province)
 
 
 def import_table(session, locality, session_code, table_name, rows, overwrite=False):

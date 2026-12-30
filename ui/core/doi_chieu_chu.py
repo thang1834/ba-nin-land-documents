@@ -3,7 +3,7 @@ Bảng "Đối chiếu chủ" của trang Nhập đơn đăng ký (14/11/2026 �
 sheet phân loại thấy thông tin chủ thiếu thì cập nhật — đã có từ 12/11, core/don_chu —, "nếu khác thì lập bảng so sánh").
 
 - So họ tên trên MỌI đơn đã lưu (core/so_don, chưa xóa) với cột "Thông tin chủ" của danh sách phân loại Bước 1 đã phủ nhật ký quy chủ, mọi
-  sheet (cả Có chủ). Ô Thông tin chủ trống (tien_do.KHONG_CHU) không vào bảng: lưu đơn đã tự điền ô trống của thửa cần quy chủ.
+  sheet (cả Có chủ). Ô Thông tin chủ trống (tien_do.NO_OWNER_VALUES) không vào bảng: lưu đơn đã tự điền ô trống của thửa cần quy chủ.
 - So tên sau chuẩn hóa (normalize_name): NFC, chữ thường, gộp khoảng trắng, bỏ tiền tố "Ông" / "Bà", đặt dấu thanh kiểu mới (Hoà ≡ Hòa,
   Thuỳ ≡ Thùy). Bằng nhau → không lệch. Kiểu lệch (MISMATCH_LABELS): khac_cach_viet — bằng nhau khi bỏ hết dấu (gõ thiếu dấu, sai dấu);
   chua_nhau — tên này chứa trọn tên kia (vợ chồng "A và B", đứng tên chung); khac_nguoi — còn lại; nhieu_don — thửa có ≥ 2 đơn khác tên.
@@ -55,8 +55,8 @@ def plain_name(value):
 
 
 def has_name(value):
-    from core.tien_do import _co_ten
-    return _co_ten(value)
+    from core.tien_do import _has_owner_name
+    return _has_owner_name(value)
 
 
 @loi_rust.chon('kieu_lech')

@@ -375,8 +375,8 @@ def import_tracker(session, ma, root=PROJECT_ROOT, overwrite=False):
         raise SystemExit(f'Không thấy sổ theo dõi {file_path}')
     by_tab, missing = {}, []
     try:
-        for tab in tracker_io.cac_sheet(file_path):
-            by_tab[tab], _ = tracker_io.load(file_path, missing_columns=missing, sheet=tab)
+        for tab in tracker_io.parcel_sheets(file_path):
+            by_tab[tab], _ = tracker_io.load(file_path, missing=missing, sheet=tab)
     except (ValueError, KeyError) as e:
         raise SystemExit(str(e.args[0] if e.args else e)) from None
     if missing:

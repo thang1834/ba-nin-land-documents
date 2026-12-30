@@ -3,8 +3,9 @@
 Walter chốt 14/12/2026: chuyển dần tên biến, hàm và comment sang tiếng
 Anh chuyên nghiệp. Quy ước này bắt đầu ở giai đoạn 1 (mã mới + công cụ
 kiểm tra tên mới), sau đó đổi tên mã hiện có theo từng đợt nhỏ: **đã tới
-đợt gom routers nửa A + B, đợt gom PR1 scripts và đợt gom PR6
-`trung_tam/` ngoài routers + `vo_app/` ngày 30/12/2026** (#1045; đợt 198–208 đã gộp vào main;
+đợt gom routers nửa A + B, đợt gom PR1 scripts, đợt gom ui/core và đợt gom PR6
+`trung_tam/` ngoài routers + `vo_app/` ngày 30/12/2026** (#1045; đợt 198–208, gom routers nửa A + B
+và gom ui/core đã gộp vào main;
 đợt 207 là hằng/hàm công khai của `scripts/ocr/tien_xu_ly.py`;
 đợt 208 là hằng/hàm/tham số/biến cục bộ của `scripts/ban_do/khung_to.py`;
 đợt gom routers đổi tên nội bộ (helper/class private, hằng nội bộ,
@@ -17,6 +18,13 @@ handler/tên công khai ghim parity Rust, tuyến, khóa API/JSON và trường 
 `scripts/ocr/` (trừ `tien_xu_ly.py`) — hằng/hàm/lớp/method/tham số/biến
 cục bộ, caller và test đi kèm; giữ nguyên khóa dict/JSON (kể cả field
 `ManifestEntry` xuất manifest), tên file module, cờ CLI và chuỗi hiển thị;
+đợt gom ui/core đổi tên hằng/hàm/lớp/phương thức của 10 module
+`ui/core/` còn lại — `so_don`, `tien_do_hien`, `don_phien`, `nhap_don_form`,
+`quan_tri_dia_ban`, `phieu_ke_thua`, `tracker_io`, `paths`, `ra_soat`, `tien_do`
+(16/26 module đã đổi ở các đợt trước) — cập nhật caller/test/parity harness
+`ca_ui.py`/`ca.py` (tên ca golden giữ nguyên) và `bang_py.py` (tên hằng Rust
+sinh ra giữ nguyên), giữ nguyên trường Pydantic/khóa JSON/CSDL/query param,
+chuỗi `loi_rust.chon(...)` và chuỗi hiển thị;
 đợt gom PR6 ngày 30/12/2026 đổi toàn bộ định danh tiếng Việt còn lại của
 `trung_tam/*.py` + `trung_tam/trien_khai/*.py` (ngoài `routers/`) và định
 danh nội bộ của `vo_app/` (Rust + TypeScript/Vue) — hằng/hàm/lớp/method/
@@ -24,8 +32,8 @@ tham số/biến cục bộ, caller ở routers/`ui/core`/`scripts`/test/Rust đ
 kèm; giữ nguyên tên file module, handler/tuyến, khóa API/JSON, tên cột/
 thuộc tính CSDL đã ánh xạ, tên lệnh Tauri + tham số invoke + khóa JSON
 trả về của vỏ desktop, capability, nhãn cửa sổ `vo` và chuỗi hiển thị).
-Phạm vi còn lại gồm biến cục bộ/tham số ở một số module (ví dụ `cccd.py`), `scripts/` còn lại
-và `ui/core/` còn lại. Đổi tên chạm parity
+Phạm vi còn lại gồm biến cục bộ/tham số ở một số module (ví dụ `cccd.py`) và
+`scripts/` còn lại. Đổi tên chạm parity
 Python/Rust, golden `sinh.json`, khóa API/JSON và tên cột CSDL nên vẫn
 làm theo đợt nhỏ, giữ nguyên khóa API/JSON/DB và chuỗi hiển thị.
 

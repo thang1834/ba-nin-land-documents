@@ -112,15 +112,15 @@ def _as_vietnam_time(moment):
 
 # ------------------------------------------------------------------------------------------------------------ đọc CSDL
 def _tracking_ledger(session, locality_id, TD, parcels):
-    """Sổ theo dõi của địa bàn như TD.dem_so_theo_doi (thua nhận {Mã tờ-thửa: …}); chưa có dòng nào → None."""
+    """Sổ theo dõi của địa bàn như TD.tracker_counts (thua nhận {Mã tờ-thửa: …}); chưa có dòng nào → None."""
     n, luc = session.execute(select(func.count(), func.max(M.ParcelTracking.sua_luc)).where(M.ParcelTracking.dia_ban_id == locality_id)).one()
     if not n:
         return None
-    cot = [c for c in TD.COT_SO if c != 'Mã tờ-thửa']
+    cot = [c for c in TD.TRACKER_COLUMNS if c != 'Mã tờ-thửa']
     dong = session.execute(select(M.ParcelTracking.tab, M.ParcelTracking.ma_to_thua, *(M.ParcelTracking.gia_tri[c].astext for c in cot))
-                      .where(M.ParcelTracking.dia_ban_id == locality_id, M.ParcelTracking.tab.in_(TD.SHEET_SO)).order_by(M.ParcelTracking.thu_tu)).all()
-    dong.sort(key=lambda r: TD.SHEET_SO.index(r[0]))            # sheet THEO DÕI trước, HỒ SƠ OCR sau — như thứ tự đọc file
-    return TD.dem_dong_so(((r[0], {'Mã tờ-thửa': r[1], **{c: v.strip() for c, v in zip(cot, r[2:]) if v}}) for r in dong), parcels, _as_vietnam_time(luc))
+                      .where(M.ParcelTracking.dia_ban_id == locality_id, M.ParcelTracking.tab.in_(TD.TRACKER_SHEETS)).order_by(M.ParcelTracking.thu_tu)).all()
+    dong.sort(key=lambda r: TD.TRACKER_SHEETS.index(r[0]))            # sheet THEO DÕI trước, HỒ SƠ OCR sau — như thứ tự đọc file
+    return TD.tracker_row_counts(((r[0], {'Mã tờ-thửa': r[1], **{c: v.strip() for c, v in zip(cot, r[2:]) if v}}) for r in dong), parcels, _as_vietnam_time(luc))
 
 
 def _step1_times(session, locality_id, TD):
@@ -147,8 +147,8 @@ def _step1_times(session, locality_id, TD):
 
 
 def _classification(session, locality_id, TD, sessions, ledger_parcels, step1_parcels):
-    """Kết quả Bước 1 của địa bàn (bảng phan_loai_thua, mỗi TDP một phiên) phủ quy chủ → như TD.phan_loai_dia_ban; mỗi phiên Bước 1 thêm
-    vào `phien` ({mã phiên: phiên dạng TD.cac_phien}), `thua` nhận {Mã tờ-thửa: …}. Số thửa / có chủ / cần quy chủ của phiên đếm từ chính
+    """Kết quả Bước 1 của địa bàn (bảng phan_loai_thua, mỗi TDP một phiên) phủ quy chủ → như TD.locality_classification; mỗi phiên Bước 1 thêm
+    vào `phien` ({mã phiên: phiên dạng TD.list_sessions}), `thua` nhận {Mã tờ-thửa: …}. Số thửa / có chủ / cần quy chủ của phiên đếm từ chính
     các dòng (máy đọc phan_loai.json của phiên — máy chủ không có); lúc chạy theo _step1_times."""
     luc = _step1_times(session, locality_id, TD)
     moi = BDT.join_owner_assignment(dict(session.execute(select(M.ParcelOwnerAssignment.ma_to_thua, M.ParcelOwnerAssignment.gia_tri).where(M.ParcelOwnerAssignment.dia_ban_id == locality_id)).all()),
@@ -157,23 +157,23 @@ def _classification(session, locality_id, TD, sessions, ledger_parcels, step1_pa
     for tdp, ma_phien, ma, sheet, ten_chu, tt_chu, xa3, to3 in session.execute(
             select(M.ParcelClassification.tdp, M.ParcelClassification.phien, M.ParcelClassification.ma_to_thua, *(M.ParcelClassification.gia_tri[c].astext for c in STEP1_COLUMNS))
             .where(M.ParcelClassification.dia_ban_id == locality_id).order_by(M.ParcelClassification.thu_tu_tdp, M.ParcelClassification.id)):
-        d = TD.dong_phan_loai(ma, ten_chu, tt_chu, xa3, to3, moi)
+        d = TD.classification_row(ma, ten_chu, tt_chu, xa3, to3, moi)
         if not d[3] and (s := ledger_parcels.get(d[0])):               # tờ 3 cấp: bảng không giữ → theo dòng cùng mã của sổ theo dõi
             d = (d[0], d[1], s['xa3'], s['to3'])
         theo_phien.setdefault((tdp, ma_phien), {}).setdefault(sheet or '', []).append(d)
     cac_ds = []
     for (tdp, ma_phien), theo_sheet in theo_phien.items():
-        ds = TD.dem_phan_loai_dong(theo_sheet, step1_parcels)
+        ds = TD.classification_row_counts(theo_sheet, step1_parcels)
         cac_ds.append(ds)
         so_thua, co_chu = sum(r['so_thua'] for r in ds), sum(r['co_chu'] for r in ds)
-        p = sessions.setdefault(ma_phien, TD.phien_trong(ma_phien))
+        p = sessions.setdefault(ma_phien, TD.empty_session(ma_phien))
         p.update(loai='phan_loai', don_vi=tdp,
                  phan_loai={'luc': luc.get(ma_phien), 'so_thua': so_thua, 'co_chu': co_chu, 'can_quy_chu': so_thua - co_chu})
-    return TD.gop_phan_loai(cac_ds)
+    return TD.merge_classification(cac_ds)
 
 
 def _reports_by_session(session, locality_id):
-    """Báo cáo Bước 5 đã xuất của địa bàn → {id phiên OCR: [báo cáo dạng TD._bao_cao, theo giờ xuất]}; khóa None = báo cáo gom cả xã
+    """Báo cáo Bước 5 đã xuất của địa bàn → {id phiên OCR: [báo cáo dạng TD._reports, theo giờ xuất]}; khóa None = báo cáo gom cả xã
     (không gắn phiên — như thư mục bao_cao_ocr/ trên máy)."""
     out = {}
     for pid, ten, kiem, luc in session.execute(select(M.Report.phien_ocr_id, M.Report.ten, M.Report.kiem, M.Report.tao_luc)
@@ -185,7 +185,7 @@ def _reports_by_session(session, locality_id):
 
 
 def _ocr_sessions(session, locality_id, TD, sessions, reports):
-    """Mọi phiên OCR của địa bàn (bảng phien_ocr + ho_so + ra_soat_dong; reports = _reports_by_session) vào `sessions`, dạng TD.cac_phien.
+    """Mọi phiên OCR của địa bàn (bảng phien_ocr + ho_so + ra_soat_dong; reports = _reports_by_session) vào `sessions`, dạng TD.list_sessions.
     → {id phiên OCR: phiên đó trong `phien`}."""
     ds = session.execute(select(M.OcrSession).where(M.OcrSession.dia_ban_id == locality_id).order_by(M.OcrSession.id)).scalars().all()  # ORDER BY id: thứ tự thôn xác định, trùng bản Rust
     ids = [po.id for po in ds]
@@ -196,24 +196,24 @@ def _ocr_sessions(session, locality_id, TD, sessions, reports):
     ra_soat, ra_soat_luc, da_kiem = {}, {}, {}
     for pid, tt, n, luc in session.execute(select(M.ReviewRow.phien_ocr_id, M.ReviewRow.trang_thai, func.count(), func.max(M.ReviewRow.sua_luc))
                                       .where(*cua_bang).group_by(M.ReviewRow.phien_ocr_id, M.ReviewRow.trang_thai)):
-        dem = ra_soat.setdefault(pid, {TD.DA_KIEM: 0, TD.CHUA_KIEM: 0, TD.LOAI_BO: 0, 'dong': 0})
+        dem = ra_soat.setdefault(pid, {TD.CHECKED: 0, TD.UNCHECKED: 0, TD.EXCLUDED: 0, 'dong': 0})
         dem[tt] += n
         dem['dong'] += n
         ra_soat_luc[pid] = max(ra_soat_luc.get(pid) or luc, luc)
-    for pid, ma in session.execute(select(M.ReviewRow.phien_ocr_id, M.ReviewRow.ma_ho_so).where(*cua_bang, M.ReviewRow.trang_thai == TD.DA_KIEM)
+    for pid, ma in session.execute(select(M.ReviewRow.phien_ocr_id, M.ReviewRow.ma_ho_so).where(*cua_bang, M.ReviewRow.trang_thai == TD.CHECKED)
                               .distinct()):
         da_kiem.setdefault(pid, set()).add(ma)
     cua = {}
     for po in ds:
-        p = cua[po.id] = sessions.setdefault(po.ma, TD.phien_trong(po.ma))
-        TD.dien_ocr(p, po.tong_ket or {}, po.manifest or {}, po.tong_ket is not None, lambda: so_ho_so.get(po.id, 0), _as_vietnam_time(po.tao_luc))
+        p = cua[po.id] = sessions.setdefault(po.ma, TD.empty_session(po.ma))
+        TD.fill_ocr_session(p, po.tong_ket or {}, po.manifest or {}, po.tong_ket is not None, lambda: so_ho_so.get(po.id, 0), _as_vietnam_time(po.tao_luc))
         p.update(ra_soat=ra_soat.get(po.id), ra_soat_luc=_as_vietnam_time(ra_soat_luc.get(po.id)), ma_da_kiem=da_kiem.get(po.id, set()),
                  bao_cao=reports.get(po.id, []))
     return cua
 
 
 def _scanned_record_counts(session, locality_id, config, ocr_sessions):
-    """{đơn vị: số hồ sơ quét} thay TD.ho_so_nguon. Hồ sơ quét của một đơn vị = HỢP của (thư mục <Mã>/ của đơn vị trong bảng ho_so_quet
+    """{đơn vị: số hồ sơ quét} thay TD.source_record_counts. Hồ sơ quét của một đơn vị = HỢP của (thư mục <Mã>/ của đơn vị trong bảng ho_so_quet
     loại gcn — bỏ đơn vị / thư mục _…, file rời không tính, như máy) và (mã hồ sơ đã có ở phiên OCR hồ sơ GCN của đơn vị đó — bảng
     ho_so; ocr_sessions = kết quả _ocr_sessions; phiên đơn ĐKĐĐ không tính), so theo config.khoa_ma_ho_so. Máy quản trị OCR tại chỗ rồi chỉ
     đẩy phiên thì bảng ho_so_quet trống mà hồ sơ đã OCR vẫn là hồ sơ quét (17/11/2026); số này không nhỏ hơn số Đã OCR của đơn vị."""
@@ -238,7 +238,7 @@ def _scanned_record_counts(session, locality_id, config, ocr_sessions):
 
 
 def tinh(gd, db):
-    """Số liệu tiến độ của một địa bàn từ CSDL → cùng kết quả với core/tien_do.tinh() của bản trên máy."""
+    """Số liệu tiến độ của một địa bàn từ CSDL → cùng kết quả với core/tien_do.compute_progress() của bản trên máy."""
     cfg, TD, _, ban_giao = _core_modules()
     thon = gd.execute(select(M.Hamlet).where(M.Hamlet.dia_ban_id == db.id).order_by(M.Hamlet.thu_tu, M.Hamlet.id)).scalars().all()
     ds_thon = [t.ten for t in thon]
@@ -251,8 +251,8 @@ def tinh(gd, db):
     ds_phien = sorted(sessions.values(), key=lambda p: p['ma'].casefold())
     so_bg = SS.read_ledger(gd, db.id)
     so_bg = ban_giao.latest_by_record([SS.ledger_row(b) for b in so_bg]) if so_bg else None
-    theo_to = TD.theo_to_dia_ban(thua_b1, thua_so, to_thon, ds_thon, {t.ten: t.thon_cu for t in thon if t.thon_cu}, BDT.convert(db))
-    return TD.tong_hop(db.ma, f'{db.ten_tinh} › {db.ten_xa}', ds_phien, TD.theo_thon_tu(ds_thon, nguon, ds_phien, so_bg),
+    theo_to = TD.locality_by_sheet(thua_b1, thua_so, to_thon, ds_thon, {t.ten: t.thon_cu for t in thon if t.thon_cu}, BDT.convert(db))
+    return TD.assemble_progress(db.ma, f'{db.ten_tinh} › {db.ten_xa}', ds_phien, TD.hamlet_rows_from(ds_thon, nguon, ds_phien, so_bg),
                        so, bao_cao.get(None, []), chi_tiet, theo_to, so_bg)
 
 
@@ -264,7 +264,7 @@ def dia_ban(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSION):
         raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
     check_permission(session, user, id_, 'xem')
     su_kien_id = dong_bo.latest_event_id(session)    # đọc TRƯỚC khi tính: thay đổi xen giữa vẫn tới trang qua luồng sự kiện
-    body = _core_modules()[2].than_dia_ban(tinh(session, db), db.ma)
+    body = _core_modules()[2].locality_body(tinh(session, db), db.ma)
     for o in body.get('o_so', ()):
         o['goi_y'] = WEB_HINTS.get(o['nhan'], o['goi_y'])
     return {**theo_cap(body, cap_dia_ban.commune_level(db)), 'su_kien_id': su_kien_id}
@@ -280,12 +280,12 @@ def theo_thoi_gian(id_: int, ky: str = Query('tuan'), user: CurrentUser = SIGN_I
         raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
     check_permission(session, user, id_, 'xem')
     _, TD, hien, _ = _core_modules()
-    if ky not in TD.KY:
+    if ky not in TD.PERIOD_LABELS:
         raise ApiError(422, INVALID_DATA, 'Kỳ phải là tuan hoặc thang.', truong='ky')
     moc = [tuple(r) for r in session.execute(select(M.ProgressMilestone.ngay, M.ProgressMilestone.du_lieu).where(M.ProgressMilestone.dia_ban_id == id_)
                                            .order_by(M.ProgressMilestone.ngay))]
-    out = hien.theo_thoi_gian(tinh(session, db), ky, len(moc), _now_vietnam().date())
-    hien.them_moc(out, moc, ky)
+    out = hien.by_period(tinh(session, db), ky, len(moc), _now_vietnam().date())
+    hien.add_snapshots(out, moc, ky)
     return theo_cap(out, cap_dia_ban.commune_level(db))
 
 
@@ -305,7 +305,7 @@ def _visible_localities(session, user):
 @router.get('/tien-do/tong-quan')
 def tong_quan(user: CurrentUser = SIGN_IN, session: Session = SESSION):
     hien = _core_modules()[2]
-    return {'dong': [hien.dong_dia_ban(tinh(session, db)) for db in _visible_localities(session, user)], 'loi': []}
+    return {'dong': [hien.locality_row(tinh(session, db)) for db in _visible_localities(session, user)], 'loi': []}
 
 
 @router.post('/tien-do/moc')
@@ -320,7 +320,7 @@ def chup_moc(user: CurrentUser = SIGN_IN, session: Session = SESSION):
         kq = tinh(session, db)
         if not kq['co_du_lieu']:
             continue
-        nd = TD.noi_dung_moc(kq, luc)
+        nd = TD.snapshot_content(kq, luc)
         session.execute(pg_insert(M.ProgressMilestone).values(dia_ban_id=db.id, ngay=luc.date(), du_lieu=nd)
                       .on_conflict_do_update(index_elements=['dia_ban_id', 'ngay'], set_={'du_lieu': nd, 'sua_luc': func.now()}))
         da_chup.append(db.ma)

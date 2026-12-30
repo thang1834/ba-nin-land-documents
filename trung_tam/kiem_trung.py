@@ -160,7 +160,7 @@ def _tracking(session, locality_id, keys, skip):
                                     T.gia_tri['Chủ sử dụng xác minh'].astext.label('xm'), T.gia_tri['Thông tin chủ'].astext.label('chu'))
                              .where(T.dia_ban_id == locality_id, conds).order_by(T.tab.desc(), T.thu_tu, T.id).limit(PER_GROUP + 1)).all()
         results_by_kind[kind] = [((r.tab, r.ma_to_thua), {'tab': r.tab, 'ma_to_thua': r.ma_to_thua, 'nhan': f'Tờ {r.to} thửa {r.thua}' if r.to and r.thua else r.ma_to_thua,
-                                             'phu': TIM._join_parts(r.xm or r.chu, tracking_core.TEN_SHEET.get(r.tab, r.tab))}) for r in rows]
+                                             'phu': TIM._join_parts(r.xm or r.chu, tracking_core.SHEET_LABELS.get(r.tab, r.tab))}) for r in rows]
     return results_by_kind
 
 

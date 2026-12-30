@@ -77,11 +77,11 @@ def noi_dung():
     chu('SO_COT', T.ALL_COLUMNS)
     chu('SO_COT_VANG', T.MANUAL_COLUMNS)
     hang('SO_LUA_CHON', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, v), 2)})' for k, v in T.DROPDOWNS.items()))
-    chu('SO_AN_SAN', tio.AN_MAC_DINH)
-    chu('SO_LOC_NOP', tio.LOC_NOP)
-    chu('SO_COT_MO', tio.COT_MO_HO_SO)
-    chu('SO_COT_KIEM_TRA', tio.COT_KIEM_TRA)
-    cap('SO_TAB', [(t, tio.TEN_SHEET.get(t, t)) for t in T.CAC_SHEET_THUA])
+    chu('SO_AN_SAN', tio.DEFAULT_HIDDEN_COLUMNS)
+    chu('SO_LOC_NOP', tio.SUBMISSION_FILTERS)
+    chu('SO_COT_MO', tio.OPEN_RECORD_COLUMNS)
+    chu('SO_COT_KIEM_TRA', tio.CHECK_COLUMNS)
+    cap('SO_TAB', [(t, tio.SHEET_LABELS.get(t, t)) for t in T.CAC_SHEET_THUA])
     cap('SO_CHUA_GAN', [(t, TT.unassigned(t)) for t in TT.FIELDS])
     # tiếp nhận, máy thợ, quản trị địa bàn
     cap('TN_TEN_TRANG_THAI', TN.STATUS_NAME)
@@ -113,13 +113,15 @@ def noi_dung():
     chu('KT_KHOA_CCCD', KT._KEY_CCCD)
     # phiếu kê thửa của trang Nhập đơn (ui/core/phieu_ke_thua.py): chữ và kích thước của phiếu trắng để in
     from core import phieu_ke_thua as PK
-    hang('PHIEU_TIEU_DE', '&str', _chu(PK.TIEU_DE))
-    chu('PHIEU_COT', PK.COT)
-    hang('PHIEU_RONG_MM', '&[i64]', _ds(map(str, PK.RONG_MM)))
-    for k in ('CAO_DONG_MM', 'CO_CHU', 'SO_DONG_TRANG_DAU', 'SO_DONG_TRANG_SAU', 'SO_TRANG_TOI_DA', 'SO_TRANG_MAC_DINH'):
-        hang(f'PHIEU_{k}', 'i64', str(getattr(PK, k)))
-    hang('PHIEU_CHO_TEN', '&str', _chu(PK.CHO_TEN))
-    hang('PHIEU_LOI_DAN', '&str', _chu(PK.LOI_DAN))
+    hang('PHIEU_TIEU_DE', '&str', _chu(PK.TITLE))
+    chu('PHIEU_COT', PK.COLUMNS)
+    hang('PHIEU_RONG_MM', '&[i64]', _ds(map(str, PK.COLUMN_WIDTHS_MM)))
+    for generated, value in (('PHIEU_CAO_DONG_MM', PK.ROW_HEIGHT_MM), ('PHIEU_CO_CHU', PK.FONT_SIZE),
+                             ('PHIEU_SO_DONG_TRANG_DAU', PK.FIRST_PAGE_ROWS), ('PHIEU_SO_DONG_TRANG_SAU', PK.LATER_PAGE_ROWS),
+                             ('PHIEU_SO_TRANG_TOI_DA', PK.MAX_PAGES), ('PHIEU_SO_TRANG_MAC_DINH', PK.DEFAULT_PAGES)):
+        hang(generated, 'i64', str(value))
+    hang('PHIEU_CHO_TEN', '&str', _chu(PK.NAME_BLANK))
+    hang('PHIEU_LOI_DAN', '&str', _chu(PK.INSTRUCTIONS))
     # phiên đơn của trang Nhập đơn trên bản web (scripts/may_chu/don.py KhoDon, routers/nhap_DON.DIR_NAME_DON_WEB)
     from trung_tam.routers import nhap_don as ND
     DON = TN.mod('don')
@@ -134,8 +136,8 @@ def noi_dung():
     # Lưu vào hồ sơ đơn ĐKĐĐ (routers/nhap_don.luu_ho_so, core/don_phien)
     from core import don_phien as DP
     hang('DON_CAU_DA_CHUYEN_HS', '&str', _chu(ND.ALREADY_IN_OCR_MESSAGE))
-    hang('DON_GHI_CHU_NHAP_DON', '&str', _chu(DP.GHI_CHU_NHAP_DON))
-    hang('DON_NGUON_NHAP_DON', '&str', _chu(DP.NGUON))
+    hang('DON_GHI_CHU_NHAP_DON', '&str', _chu(DP.TYPED_FORM_NOTE))
+    hang('DON_NGUON_NHAP_DON', '&str', _chu(DP.SOURCE))
     # in PDF của trang Nhập đơn bằng Chromium (core/don_dang_ky.pdf_from_html, routers/nhap_don._html_to_pdf)
     from core import don_dang_ky as DD
     chu('PDF_TRINH_DUYET', DD.BROWSER_PATHS)

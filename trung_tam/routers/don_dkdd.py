@@ -290,7 +290,7 @@ def _record_upload(session, user, locality_id, sha256, size):
 #   dòng rà soát Loại bỏ + ghi chú, như Thu hồi của trang Tiếp nhận) rồi đơn về Đã lưu để Chuyển vào OCR lại (Hủy: thành đã hủy). Máy
 #   chủ không tự ghi kết quả đơn vào phiên như máy quản trị (core/don_phien) — Bước 4 trên máy thợ OCR lại đơn đã sửa;
 # - ký bù đơn đã chuyển: thay "<Mã> - GCN.pdf" ở việc còn chờ / hồ sơ quét / bản sao trong phiên, dòng rà soát giữ nguyên (_thay_don_ocr
-#   — như core/don_phien.thay_don trên máy).
+#   — như core/don_phien.replace_form_pdf trên máy).
 EDITED_NOTE = 'Đơn đã sửa ở trang Nhập đơn đăng ký {luc} — chuyển vào OCR lại'
 SUPPLEMENTED_NOTE = 'Đơn bổ sung CCCD ở trang Nhập đơn đăng ký {luc} — chuyển vào OCR lại'
 CANCELLED_NOTE = 'Đơn đã hủy ở trang Nhập đơn đăng ký {luc}'
@@ -383,7 +383,7 @@ def _return_to_saved(session, user, form, note):
 
 
 def _replace_transferred_form(session, form, form_file_id):
-    """Ký bù đơn đã chuyển (như core/don_phien.thay_don trên máy): "<Mã> - GCN.pdf" mới thay ở việc còn chờ, ở hồ sơ quét đơn ĐKĐĐ
+    """Ký bù đơn đã chuyển (như core/don_phien.replace_form_pdf trên máy): "<Mã> - GCN.pdf" mới thay ở việc còn chờ, ở hồ sơ quét đơn ĐKĐĐ
     của thôn và bản sao trong phiên (tệp hồ sơ, sha trong JSON hồ sơ + manifest); dòng rà soát không đổi. Máy thợ đang OCR thôn → 409."""
     config = TN.error()[0]
     t = session.get(M.FileRecord, form_file_id)

@@ -173,7 +173,7 @@ class NguonCsdl:
         return BDT.join_owner_assignment(bang(M.ParcelOwnerAssignment), bang(M.OwnerAssignmentEdit))
 
     def thua_buoc1(self, nhat_ky):
-        """[(TDP của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai parcels=)] từ bảng phan_loai_thua, theo thứ tự TDP. Bảng
+        """[(TDP của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.classification_counts parcels=)] từ bảng phan_loai_thua, theo thứ tự TDP. Bảng
         không giữ cột Xã 3 cấp / Số tờ bản đồ (3 cấp) của danh sách phân loại: lấy theo dòng cùng Mã tờ-thửa của sổ theo dõi (sổ dựng từ
         chính file Bước 1) như trang Tiến độ của bản web (routers/tien_do._classification) — Tổng phân khai theo thôn cần tờ 3 cấp cho phần
         "thôn cũ tách" (18/11/2026: thiếu tờ 3 cấp nên Vũ Xá của Cẩm Lý trên web ra 2.451, máy 2.965)."""
@@ -184,14 +184,14 @@ class NguonCsdl:
                 select(M.ParcelClassification.tdp, M.ParcelClassification.phien, M.ParcelClassification.ma_to_thua,
                        *(M.ParcelClassification.gia_tri[c].astext for c in TDR.STEP1_COLUMNS))
                 .where(M.ParcelClassification.dia_ban_id == self.db.id).order_by(M.ParcelClassification.thu_tu_tdp, M.ParcelClassification.id)):
-            d = self.TD.dong_phan_loai(ma, ten_chu, tt_chu, xa3, to3, nhat_ky)
+            d = self.TD.classification_row(ma, ten_chu, tt_chu, xa3, to3, nhat_ky)
             if not d[3] and (s := thua_so.get(d[0])):
                 d = (d[0], d[1], s['xa3'], s['to3'])
             theo.setdefault((tdp, ma_phien), {}).setdefault(sheet or '', []).append(d)
         out = []
         for (tdp, _), theo_sheet in theo.items():
             thua = {}
-            self.TD.dem_phan_loai_dong(theo_sheet, thua)
+            self.TD.classification_row_counts(theo_sheet, thua)
             out.append((tdp, thua))
         return out
 
@@ -466,13 +466,13 @@ def trang_thai(id_: int, request: Request, user: CurrentUser = SIGN_IN, session:
         out['loi_tom_tat'] = ('Không đọc được thông tin lần cập nhật gần nhất — bấm **▶ Cập nhật hôm nay** để ghi lại.')
         tt = None
     if tt:
-        out['tom_tat'] = _core_modules()[3].tom_tat_bao_cao_ngay(tt)
+        out['tom_tat'] = _core_modules()[3].daily_report_summary(tt)
     return out
 
 
 @router.get('/bao-cao')
 def bao_cao(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
-    """Nội dung file báo cáo cho trang — khuôn của core/tien_do_hien.bao_cao_ngay như GET /api/bao-cao-ngay/bao-cao của 8501."""
+    """Nội dung file báo cáo cho trang — khuôn của core/tien_do_hien.daily_report như GET /api/bao-cao-ngay/bao-cao của 8501."""
     source = _require_source(request, session, user, id_, 'xem')
     if not source.co_bao_cao():
         raise ApiError(404, 'chua_co_file', NO_FILE_MESSAGE)
@@ -480,7 +480,7 @@ def bao_cao(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Se
         nd = source.BCN.doc_noi_dung(source.doc_bao_cao())
     except READ_ERRORS as e:
         raise ApiError(422, CORRUPT_FILE_CODE, _corrupt_file_message(e)) from None
-    return _core_modules()[3].bao_cao_ngay(nd)
+    return _core_modules()[3].daily_report(nd)
 
 
 @router.get('/tai-file')

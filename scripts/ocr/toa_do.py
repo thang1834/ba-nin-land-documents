@@ -4,7 +4,7 @@ Tọa độ thật của từng ô dữ liệu trên ảnh trang (08/11/2026) �
 OCR bằng LLM (ocr/llm_ocr.py) không trả tọa độ: ho_so/<Mã>/<Mã>.json chỉ ghi file + trang đã đọc mỗi ô (rows[]._fields_src). RapidOCR
 phát hiện khung từng dòng chữ rất tốt trên nền GCN / thẻ CCCD (đo 08/11/2026 trên 10 hồ sơ thật: 1,7–2,2 s/trang, CPU); chữ nhận dạng
 mất dấu tiếng Việt nhưng số, mã đọc đúng (số CCCD, mã GCN 100 %, tờ/thửa 83 %), chữ viết tay (ngày cấp, số vào sổ) thường không đọc được
-— đủ để KHỚP giá trị ô (đã có trong JSON) với dòng chữ rồi lấy khung; không khớp → None, trang Rà soát giữ dải ước lượng (ra_soat.vi_tri_o).
+— đủ để KHỚP giá trị ô (đã có trong JSON) với dòng chữ rồi lấy khung; không khớp → None, trang Rà soát giữ dải ước lượng (ra_soat.cell_positions).
 
 - khung_dong(anh)            → [[text, x0, y0, x1, y1, conf], …] chuẩn hóa 0–1 theo cỡ trang (ảnh PIL / đường dẫn / bytes, ĐÃ xoay như hiển thị)
 - bo_nho_gpu_gb()             → bộ nhớ riêng của card màn hình lớn nhất (registry Windows) — trang Đổi tên tính số tiến trình đọc theo đó

@@ -16,7 +16,7 @@ from core import paths
 ARCHIVE_DIR = '_cu_'        # data/_cu_/<tỉnh>/<xã>_<ngày giờ>/ — thư mục cấp tỉnh bắt đầu bằng '_' nên config.liet_ke_dia_ban bỏ qua
 
 
-def so_lieu(root, locality):
+def locality_stats(root, locality):
     """Khai báo + khối lượng của một địa bàn TRÊN MÁY (bảng Các địa bàn): số thôn trong thon.json, số tờ bản đồ đã gán cho thôn, số hồ
     sơ quét (thư mục <Mã>/ trong dau_vao/ho_so_quet/<đơn vị>/), số phiên trong dot/, mã xã, file danh sách đã làm, đã có bảng quy đổi tờ /
     địa chỉ 2 cấp chưa, các xã cũ của địa chỉ 2 cấp (hộp Sửa xã).
@@ -34,7 +34,7 @@ def so_lieu(root, locality):
             'dia_chi_2_cap': bool(address), 'xa_cu': list(address.get('xa_cu') or []), 'tren_may': paths_map['DIA_BAN_DIR'].is_dir()}
 
 
-def cat(root, locality, when=None):
+def archive_locality(root, locality, when=None):
     """Cất địa bàn không làm nữa: ĐỔI TÊN thư mục data/<tỉnh>/<xã> thành data/_cu_/<tỉnh>/<xã>_<YYYYMMDD_HHMMSS> — không xóa gì (quy ước
     29/10/2026), muốn dùng lại thì đổi tên về chỗ cũ. → đường dẫn mới. Chưa có thư mục → FileNotFoundError; thư mục / file đang mở ở
     chương trình khác (Windows) → OSError, chưa đổi gì."""
@@ -48,7 +48,7 @@ def cat(root, locality, when=None):
     return dest
 
 
-def ghi_chu_to(sheets_by_hamlet, read_sheets, hamlet_word='thôn'):
+def sheet_notes(sheets_by_hamlet, read_sheets, hamlet_word='thôn'):
     """Ghi chú về tờ bản đồ của bảng thôn (không chặn Lưu): tờ gán cho từ hai thôn trở lên (tờ chung — thửa của tờ tính cho mọi thôn có
     tờ đó) và tờ đã đọc bản đồ (mục Bộ bản đồ) mà chưa gán cho thôn nào (thửa của tờ không về thôn nào). sheets_by_hamlet {thôn: [tờ]}, read_sheets [tờ]."""
     by_sheet = {}
@@ -72,7 +72,7 @@ def _sheet_key(sheet):
     return (not str(sheet).isdigit(), int(sheet) if str(sheet).isdigit() else 0, str(sheet))
 
 
-def nguon_to(conversion_table, sheet):
+def sheet_sources(conversion_table, sheet):
     """Tờ BĐĐC `sheet` là tờ nào ghi trên GCN cũ theo bảng quy đổi tờ của địa bàn (chiều ngược của validate.sheet_parcel_bddc) → ['Vũ Xá 1'] (bảng
     theo xã cũ: tên xã cũ + số tờ cũ) hoặc ['1'] (một bảng chung). Chỉ tính khoảng có số cộng khác 0 — khoảng giữ nguyên số không phải
     là quy đổi. Không có bảng / tờ không phải số / ngoài mọi khoảng → []."""
@@ -86,7 +86,7 @@ def nguon_to(conversion_table, sheet):
     return result
 
 
-def bang_to(sheets_by_hamlet, sheets_by_set, conversion_table):
+def sheet_table(sheets_by_hamlet, sheets_by_set, conversion_table):
     """Bảng tờ bản đồ của địa bàn: mỗi tờ một dòng {'to', 'thon' [thôn có tờ — theo thứ tự thôn], 'bo' [tên bộ bản đồ đã đọc tờ — rỗng =
     chưa đọc], 'tu' [nguon_to]}, xếp theo số tờ. Tờ = mọi tờ đã đọc bản đồ + mọi tờ đã gán cho thôn.
     sheets_by_hamlet {thôn: [tờ]} (config.doc_to_thon), sheets_by_set {tên bộ: [tờ]}."""
@@ -97,11 +97,11 @@ def bang_to(sheets_by_hamlet, sheets_by_set, conversion_table):
     for set_name, sheets in sheets_by_set.items():
         for sheet in sheets:
             by_set.setdefault(config.chuan_to(sheet), []).append(set_name)
-    return [{'to': sheet, 'thon': by_sheet.get(sheet, []), 'bo': by_set.get(sheet, []), 'tu': nguon_to(conversion_table, sheet)}
+    return [{'to': sheet, 'thon': by_sheet.get(sheet, []), 'bo': by_set.get(sheet, []), 'tu': sheet_sources(conversion_table, sheet)}
             for sheet in sorted({*by_sheet, *by_set} - {''}, key=_sheet_key)]
 
 
-def to_thon_tu_bang(rows, hamlets, hamlet_word='thôn'):
+def hamlet_sheets_from_table(rows, hamlets, hamlet_word='thôn'):
     """Bảng tờ người sửa [(tờ hoặc dãy "234-236", [thôn])] → ({thôn: [tờ xếp theo số]} để ghi thon.json "to_ban_do", [câu lỗi]). Thôn phải
     có trong hamlets (so theo config.chuan_tdp); một tờ khai ở hai dòng thì gộp thôn của cả hai. Có lỗi → dict rỗng."""
     by_key, errors, by_hamlet = {config.chuan_tdp(hamlet): hamlet for hamlet in hamlets}, [], {}
@@ -122,7 +122,7 @@ def to_thon_tu_bang(rows, hamlets, hamlet_word='thôn'):
 
 
 # ---------------------------------------------------------------- mục Tỉnh / thành phố (13/11/2026)
-def doi_tinh(root, localities, name, level):
+def rename_province(root, localities, name, level):
     """Đặt tên có dấu `name` và chữ cấp `level` ('Tỉnh' / 'Thành phố'; '' = không đụng tới) của một tỉnh cho MỌI xã của tỉnh đó trong
     localities ['bac_ninh/cam_ly', …] — tỉnh không có file riêng: tên nằm ở dia_ban.json "ten"[0] của từng xã (config.luu_ten, tên xã giữ
     như đang hiện), chữ cấp là chữ đầu 'tinh_moi' trong cấu hình địa chỉ 2 cấp của từng xã (config.cap_tinh). 'tinh_moi' (in trên báo cáo, đơn)
@@ -158,15 +158,15 @@ def doi_tinh(root, localities, name, level):
 PROVINCE_FILE = 'tinh.json'
 
 
-def tinh_path(root, code):
+def province_path(root, code):
     return Path(root) / 'data' / code / PROVINCE_FILE
 
 
-def doc_tinh(root, code):
+def read_province(root, code):
     """Bản ghi riêng của tỉnh `code` → {'ten', 'cap'} (tên NFC gọn, cấp '' khi không phải Tỉnh / Thành phố); chưa có file, file hỏng hay
     sai dạng → {} (lệnh ghi đọc qua cau_hinh.doc_json để file hỏng ra 422)."""
     try:
-        data = json.loads(tinh_path(root, code).read_text(encoding='utf-8'))
+        data = json.loads(province_path(root, code).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return {}
     if not isinstance(data, dict):
@@ -175,7 +175,7 @@ def doc_tinh(root, code):
     return {'ten': name, 'cap': data.get('cap') if data.get('cap') in config.CAP_TINH else ''}
 
 
-def ds_tinh_rieng(root):
+def own_province_codes(root):
     """Mã các tỉnh có bản ghi riêng (data/<mã>/tinh.json) — kể cả tỉnh chưa có xã nào — theo tên thư mục; bỏ thư mục hệ thống và thư
     mục bắt đầu bằng '_' (như config.liet_ke_dia_ban)."""
     data_dir = Path(root) / 'data'
@@ -185,16 +185,16 @@ def ds_tinh_rieng(root):
             and entry.name not in config._TEN_KHONG_DIA_BAN and (entry / PROVINCE_FILE).is_file()]
 
 
-def luu_tinh(root, code, name, level):
+def write_province(root, code, name, level):
     """Ghi tinh.json của tỉnh `code` (tạo thư mục data/<code>/ nếu chưa có) qua file tạm rồi thay — không để lại file ghi dở."""
-    province_file = tinh_path(root, code)
+    province_file = province_path(root, code)
     province_file.parent.mkdir(parents=True, exist_ok=True)
     temp = province_file.with_name(f'.{PROVINCE_FILE}.tam')
     temp.write_text(json.dumps({'ten': name, 'cap': level}, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
     os.replace(temp, province_file)
 
 
-def tao_tinh(root, name, level, existing_codes):
+def create_province(root, name, level, existing_codes):
     """Thêm tỉnh / thành phố chưa có xã: mã thư mục = config.chuan_hoa_ten(tên) như lúc thêm địa bàn, ghi data/<mã>/tinh.json. → mã.
     Tên rỗng, cấp không phải Tỉnh / Thành phố, mã trùng thư mục hệ thống hay trùng tỉnh đã có (existing_codes — mã các tỉnh đang có) → ValueError,
     chưa ghi gì."""
@@ -210,7 +210,7 @@ def tao_tinh(root, name, level, existing_codes):
         raise ValueError(f'Tên tỉnh "{name}" trùng thư mục hệ thống của chương trình — đặt tên khác')
     if code in existing_codes:
         raise ValueError(f'Đã có tỉnh / thành phố "{name}" trong danh sách')
-    luu_tinh(root, code, name, level)
+    write_province(root, code, name, level)
     return code
 
 
@@ -218,25 +218,25 @@ def tao_tinh(root, name, level, existing_codes):
 # Người dùng: trang quản trị chung cho mọi địa bàn → bảng thôn của MỌI xã, hộp Thêm thôn chọn xã. core.paths đọc theo địa bàn ĐANG LÀM
 # (biến của cả tiến trình); ở đây là cùng phép tính cho địa bàn bất kỳ theo bộ đường dẫn locality_paths = config.duong_dan(root, địa bàn), chỉ đọc
 # file trên máy.
-def so_ho_so_thon(locality_paths, hamlet_name):
-    """Số hồ sơ (thư mục <Mã>/) trong dau_vao/ho_so_quet/<thôn>/ của địa bàn locality_paths — như paths.so_ho_so_thon; tên sai / chưa có → 0."""
+def hamlet_record_count(locality_paths, hamlet_name):
+    """Số hồ sơ (thư mục <Mã>/) trong dau_vao/ho_so_quet/<thôn>/ của địa bàn locality_paths — như paths.hamlet_record_count; tên sai / chưa có → 0."""
     if config.loi_don_vi(hamlet_name):
         return 0
     records_dir = config.thu_muc_nguon_ocr(hamlet_name, input_ho_so=locality_paths['INPUT_HO_SO'])
     return sum(1 for entry in records_dir.iterdir() if entry.is_dir()) if records_dir.is_dir() else 0
 
 
-def to_da_doc(locality_paths):
-    """Mọi số tờ đã đọc bản đồ (mọi bộ) của địa bàn locality_paths, tăng dần theo số — như paths.list_to_dia_ban ở chế độ máy."""
+def read_sheets(locality_paths):
+    """Mọi số tờ đã đọc bản đồ (mọi bộ) của địa bàn locality_paths, tăng dần theo số — như paths.list_locality_sheets ở chế độ máy."""
     sheets = set()
     for map_set in config.doc_bo_ban_do(ban_do_dir=locality_paths['BAN_DO_DIR'])['bo']:
         json_dir = config.thu_muc_bo_ban_do(map_set, input_ban_do=locality_paths['INPUT_BAN_DO'], ban_do_dir=locality_paths['BAN_DO_DIR'])['JSON']
         if json_dir.is_dir():
             sheets |= {entry.stem for entry in json_dir.glob('*.json')}
-    return paths.sap_xep_to(sheets)
+    return paths.sort_sheets(sheets)
 
 
-def tdp_buoc_1(locality_paths):
+def step1_tdps(locality_paths):
     """TDP của các phiên Bước 1 trên máy của địa bàn locality_paths (dot/<phiên>/ đã có bảng phân loại), phiên chạy Bước 1 gần nhất trước, mỗi tên
     một lần (config.chuan_tdp) — như các khóa của paths.list_tdp."""
     sessions_dir, found = locality_paths['DOT_DIR'], []
@@ -245,7 +245,7 @@ def tdp_buoc_1(locality_paths):
             continue
         session_paths = config.thu_muc_dot(entry.name, sessions_dir)
         classification_file = session_paths['PHAN_LOAI'] / config.PHAN_LOAI_FILE
-        tdp_name = paths.tdp_cua_dot(session_paths)[0] if classification_file.exists() else ''
+        tdp_name = paths.batch_tdp(session_paths)[0] if classification_file.exists() else ''
         if tdp_name:
             found.append((classification_file.stat().st_mtime, tdp_name))
     result, seen = [], set()
@@ -256,15 +256,15 @@ def tdp_buoc_1(locality_paths):
     return result
 
 
-def goi_y_thon(locality_paths, locality, hamlets):
-    """Tên gợi ý cho hộp thêm thôn của địa bàn locality_paths — như paths.goi_y_thon: thư mục con của dau_vao/ho_so_quet/ đã chứa thư mục hồ sơ và TDP
+def hamlet_suggestions(locality_paths, locality, hamlets):
+    """Tên gợi ý cho hộp thêm thôn của địa bàn locality_paths — như paths.hamlet_suggestions: thư mục con của dau_vao/ho_so_quet/ đã chứa thư mục hồ sơ và TDP
     của các phiên Bước 1, bỏ tên đã có trong hamlets, tên trùng thư mục xã (thư mục cả xã), thư mục bắt đầu bằng '_' và tên không dùng được
     làm đơn vị OCR."""
     records_base, commune_code = locality_paths['INPUT_HO_SO'], locality.split('/')[-1]
     candidates = [entry.name for entry in sorted(records_base.iterdir()) if entry.is_dir() and not entry.name.startswith('_')
            and any(child.is_dir() for child in entry.iterdir())] if records_base.is_dir() else []
     seen, result = {config.chuan_tdp(candidate) for candidate in hamlets}, []
-    for candidate in candidates + tdp_buoc_1(locality_paths):
+    for candidate in candidates + step1_tdps(locality_paths):
         candidate = config.ten_don_vi(candidate)
         if candidate and not config.loi_don_vi(candidate) and config.chuan_hoa_ten(candidate) != commune_code and config.chuan_tdp(candidate) not in seen:
             seen.add(config.chuan_tdp(candidate))
@@ -276,22 +276,22 @@ def goi_y_thon(locality_paths, locality, hamlets):
 # Giao diện trên máy (ui/api/routers/quan_tri_dia_ban.py — file trên máy) và bản web (trung_tam/routers/quan_tri_dia_ban.py — CSDL máy
 # chủ trung tâm) kiểm tên và bảng thôn bằng cùng các hàm dưới: cùng quy tắc, cùng câu báo.
 NAME_CHARS = ' .,-()'
-CAU_TEN_SAI = 'Tên tỉnh / phường chỉ gồm chữ, số, dấu cách và . , - ( )'
+INVALID_NAME_MESSAGE = 'Tên tỉnh / phường chỉ gồm chữ, số, dấu cách và . , - ( )'
 
 
-def ten_go(raw_name):
+def typed_name(raw_name):
     """Tên tỉnh / phường gõ → (tên NFC gọn dấu cách, hợp lệ?): chỉ chữ (có dấu), số và ' . , - ( )' (tên thành tên thư mục trên Drive
     và nằm trong yêu cầu gửi quản trị)."""
     name = ' '.join(unicodedata.normalize('NFC', raw_name or '').split())
     return name, all(char.isalnum() or char in NAME_CHARS for char in name)
 
 
-def cap_doi(address_config):
+def rename_pairs(address_config):
     """Các cặp (thôn cũ, thôn mới) của "thon_doi" trong Địa chỉ 2 cấp (thôn cũ tách về nhiều thôn mới → mỗi thôn mới một cặp)."""
     return [(old, new_hamlet) for old, new_value in (address_config.get('thon_doi') or {}).items() for new_hamlet in ([new_value] if isinstance(new_value, str) else new_value)]
 
 
-def thon_doi_moi(body, existing_hamlets, address_config):
+def new_hamlet_renames(body, existing_hamlets, address_config):
     """"thon_doi" mới theo bảng thôn đang gửi (14/11/2026, người dùng: "phần thôn cũ cho vào thôn" — ô Tên thôn cũ trong địa chỉ của hộp
     Sửa thôn): mỗi dòng gửi 'ten_cu' thì các thôn cũ đó → thôn của dòng (đổi tên thôn thì đi theo tên mới, bỏ thôn thì bỏ theo); cặp trỏ
     vào thôn không có trong danh sách thôn đang có (existing_hamlets — không hiện được trên bảng) giữ nguyên. → (thon_doi mới | None khi không dòng nào
@@ -299,13 +299,13 @@ def thon_doi_moi(body, existing_hamlets, address_config):
     if not any(row.ten_cu is not None for row in body.dong):
         return None, []
     existing = {config.chuan_tdp(hamlet_name) for hamlet_name in existing_hamlets}
-    pairs = [(old, new_hamlet) for old, new_hamlet in cap_doi(address_config) if config.chuan_tdp(new_hamlet) not in existing]
+    pairs = [(old, new_hamlet) for old, new_hamlet in rename_pairs(address_config) if config.chuan_tdp(new_hamlet) not in existing]
     for row in body.dong:
         hamlet_name = config.ten_don_vi(row.ten or '')
         if hamlet_name:
             pairs += [(config.ten_don_vi(old), hamlet_name) for old in row.ten_cu or [] if config.ten_don_vi(old)]
     key_set = lambda items: {(config.chuan_tdp(old), config.chuan_tdp(new_hamlet)) for old, new_hamlet in items}      # noqa: E731
-    if key_set(pairs) == key_set(cap_doi(address_config)):
+    if key_set(pairs) == key_set(rename_pairs(address_config)):
         return None, []
     if not address_config:
         return None, ['Tên thôn cũ trong địa chỉ: xã chưa khai Địa chỉ 2 cấp — chọn Cấp xã trong hộp Sửa ở mục Xã / phường trước.']
@@ -315,7 +315,7 @@ def thon_doi_moi(body, existing_hamlets, address_config):
     return renamed, []
 
 
-def kiem_thon(body, hamlets, record_counter, resolve_suggestion, hamlet_word='thôn'):
+def validate_hamlets(body, hamlets, record_counter, resolve_suggestion, hamlet_word='thôn'):
     """→ (tên, {tên: [tờ]}, lỗi [câu], trùng [tên], cảnh báo [câu], thôn cũ {tên: {thôn cũ: [tờ]}} | None) theo đúng câu của ui/app.py
     _hop_sua_thon (01 mục 4.2). Thôn cũ None khi không dòng nào gửi 'thon_cu' (giữ phần đang có). hamlets, record_counter: thôn đang có và hàm
     đếm hồ sơ của địa bàn của bảng — cảnh báo bỏ / đổi tên thôn đã có hồ sơ. resolve_suggestion(tên): tên trong `body.them` phải là một gợi ý của
@@ -355,7 +355,7 @@ def kiem_thon(body, hamlets, record_counter, resolve_suggestion, hamlet_word='th
     return names, sheets_by_name, errors, duplicates, warnings, (old_by_name if has_old else None)
 
 
-def dia_chi_xa(current_config, name, province_name, level, old_communes, own_province_level, other_province_level):
+def commune_address_config(current_config, name, province_name, level, old_communes, own_province_level, other_province_level):
     """Địa chỉ 2 cấp ghi kèm hộp Sửa xã (14/11/2026, người dùng: "phần xã cũ cho vào xã") → cấu hình để ghi, hoặc None khi xã chưa khai và
     hộp không chọn cấp (không có gì để ghi). current_config: cấu hình đang có ({} = chưa khai); name / province_name: tên xã trong hộp, tên chuẩn của tỉnh; level:
     cấp xã gõ ('' = giữ cấp đang khai); old_communes: các xã cũ (None = giữ). Tên xã mới = tên kèm chữ cấp; tỉnh mới = tên tỉnh kèm cấp của tỉnh

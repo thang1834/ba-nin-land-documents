@@ -6,7 +6,7 @@ Quy tắc không viết lại: cột nguồn / cột vàng / danh sách chọn /
 Dòng đưa ra ngoài ở đúng dạng dict của tracker_io.load ({tên cột: chữ}).
 
 Cột Xem hồ sơ của trang (17/11/2026 — thay cột Mở hồ sơ của trang trên máy): tim_ho_so() tìm bản ghi ho_so của một dòng theo đúng quy tắc
-của trang trên máy (tracker_io.ma_mo_ho_so), gan_mo() gắn kết quả vào từng dòng của một trang sổ, tep_ho_so() liệt kê file PDF của hồ sơ.
+của trang trên máy (tracker_io.open_record_target), gan_mo() gắn kết quả vào từng dòng của một trang sổ, tep_ho_so() liệt kê file PDF của hồ sơ.
 
 Cho Bước 5 trên máy chủ (trung_tam/bo_chay.py): dung_file() dựng lại file sổ xlsx trong vùng tạm bằng chính write_tracker của Bước 2;
 Bước 5 đánh dấu "Đã thu GCN / CCCD", mã + phiên hồ sơ, tên file, ghi chú, thêm thửa vào HỒ SƠ OCR lên file đó; ap_tu_file() so file
@@ -38,7 +38,7 @@ def _row_values(row):
     """Dòng dạng tracker_io.load → các cột của bản ghi (gia_tri + cột tính sẵn)."""
     tracker, _ = error()
     value = {c: v for c in value_column() if (v := tracker._text(row.get(c))) != ''}
-    return {'gia_tri': value, 'khoa_tim': tracker.khoa_tim(value), 'da_nop_gcn': tracker.da_nop_gcn(value), 'da_nop_don': tracker.da_nop_don(value)}
+    return {'gia_tri': value, 'khoa_tim': tracker.search_key(value), 'da_nop_gcn': tracker.certificate_submitted(value), 'da_nop_don': tracker.form_submitted(value)}
 
 
 def row_from_record(bg):
@@ -124,14 +124,14 @@ def tabs(session, locality_id):
     """[{ten, nhan, tong}] theo thứ tự sheet của sổ (THEO DÕI, HỒ SƠ OCR) — chỉ tab có dòng; `nhan` là tên hiện trên trang."""
     tracker, T = error()
     count = dict(session.execute(select(MODELS.ParcelTracking.tab, func.count()).where(MODELS.ParcelTracking.dia_ban_id == locality_id).group_by(MODELS.ParcelTracking.tab)).all())
-    return [{'ten': t, 'nhan': tracker.TEN_SHEET.get(t, t), 'tong': count[t]} for t in T.CAC_SHEET_THUA if t in count]
+    return [{'ten': t, 'nhan': tracker.SHEET_LABELS.get(t, t), 'tong': count[t]} for t in T.CAC_SHEET_THUA if t in count]
 
 
 def read(session, locality_id, tab, find='', filter_gcn=None, filter_form=None, remove_through=0, limit=100, sort='', giam=False, warning=False, filter=None,
         hoac=False):
     """Dòng của một tab, lọc trong CSDL → (tổng số dòng khớp, [bản ghi của trang]). tim: chữ người dùng gõ (có dấu hay không đều khớp —
     config.khong_dau như ô Tìm trên máy); loc_gcn / loc_don: True = đã nộp, False = chưa nộp, None = tất cả; hoac: khớp một trong hai (chỉ khi cả hai cùng lọc —
-    tracker_io.khop_loc_nop). Thứ tự: như trong sổ, hoặc
+    tracker_io.matches_submission_filters). Thứ tự: như trong sổ, hoặc
     theo cột `sap` (tăng / `giam`) trên cả các dòng đã lọc; canh_bao: chỉ dòng mà cột Kiểm tra có cảnh báo. loc: (các cột cần đọc,
     hàm {cột: chữ} → giữ dòng không) — lọc thêm trong bộ nhớ (thôn của thửa — trung_tam/theo_doi_thon.PhanThon.loc, 20/11/2026)."""
     tracker, _ = error()
@@ -153,11 +153,11 @@ def read(session, locality_id, tab, find='', filter_gcn=None, filter_form=None, 
 
 def _read_sorted(session, dk, sort, giam, warning, remove_through, limit, filter=None):
     """Phần sắp theo cột / chỉ dòng có cảnh báo / lọc `loc` của doc(). Quy tắc sắp (số trước chữ, chữ bỏ dấu, "Tờ 2" trước "Tờ 10", ô
-    trống luôn cuối — tracker_io.sap_xep) và cột Kiểm tra (tracker_io.check_rules) là mã dùng chung với trang trên máy, không viết lại
+    trống luôn cuối — tracker_io.sort_records) và cột Kiểm tra (tracker_io.check_rules) là mã dùng chung với trang trên máy, không viết lại
     bằng SQL: lấy (id, đúng các ô cần) của MỌI dòng khớp bộ lọc, sắp / lọc trong bộ nhớ, rồi mới đọc đủ cột cho các dòng của trang."""
     tracker, T = error()
     need_check = warning or sort == T.CHECK_COLUMN
-    get = list(tracker.COT_KIEM_TRA) if need_check else []
+    get = list(tracker.CHECK_COLUMNS) if need_check else []
     if sort and sort not in ('STT', T.CHECK_COLUMN, *get):
         get.append(sort)
     for c in filter[0] if filter else ():
@@ -174,7 +174,7 @@ def _read_sorted(session, dk, sort, giam, warning, remove_through, limit, filter
     if filter:
         items = [d for d in items if filter[1](d)]
     if sort:
-        items = tracker.sap_xep(items, sort, giam)
+        items = tracker.sort_records(items, sort, giam)
     all_id = [d['id'] for d in items[remove_through:remove_through + limit]]
     by_id = {b.id: b for b in session.execute(select(MODELS.ParcelTracking).where(MODELS.ParcelTracking.id.in_(all_id))).scalars()} if all_id else {}
     return len(items), [by_id[i] for i in all_id if i in by_id]
@@ -220,7 +220,7 @@ def dossier_by_c(session, locality_id, by_code, all_row):
     key = tracker.paths.config.khoa_ma_ho_so
     missing = set()
     for d in all_row:
-        m = tracker.ma_mo_ho_so(d)
+        m = tracker.open_record_target(d)
         if m and key(tracker._text(m[0])) not in by_code:
             missing.add(tracker._text(m[0]))
     if not missing:
@@ -239,7 +239,7 @@ def dossier_by_c(session, locality_id, by_code, all_row):
 
 
 def find_dossier(by_code, row, by_c=None):
-    """Hồ sơ của một dòng sổ theo ĐÚNG quy tắc cột Mở hồ sơ của trang trên máy (tracker_io.ma_mo_ho_so + tuyến mo-ho-so của
+    """Hồ sơ của một dòng sổ theo ĐÚNG quy tắc cột Mở hồ sơ của trang trên máy (tracker_io.open_record_target + tuyến mo-ho-so của
     ui/api/routers/so_theo_doi.py — ở đó là thư mục dot/<phiên>/ho_so/<Mã>/, ở đây là bản ghi ho_so): mã ở Hồ sơ GCN/GT, không có thì
     Đơn ĐKĐĐ; phiên ghi cùng mã có hồ sơ đó thì lấy, phiên trống / sai thì phiên đầu tiên theo tên có hồ sơ mang mã đó; mã chứa / \\ :
     không dùng được. Không hồ sơ nào mang mã đó → hồ sơ chứa dòng rà soát có ô C = mã (thửa phụ của đơn nhiều thửa — theo_c:
@@ -247,7 +247,7 @@ def find_dossier(by_code, row, by_c=None):
     có thì mã trong sổ), 'phien', 'ho_so_id' (None: máy chủ chưa có)}."""
     tracker, _ = error()
     key = tracker.paths.config.khoa_ma_ho_so
-    m = tracker.ma_mo_ho_so(row)
+    m = tracker.open_record_target(row)
     if m is None:
         return None
     ma, session_code = tracker._text(m[0]), tracker._text(m[1])
@@ -268,7 +268,7 @@ def assign_open(session, locality_id, all_row):
     """Thêm '_mo' vào từng dòng (dạng ra_dong) của một trang sổ: None (dòng không ghi mã hồ sơ) | {'ma', 'phien', 'co': máy chủ có hồ sơ
     đó không}. Trang không dòng nào ghi mã thì không hỏi CSDL."""
     tracker, _ = error()
-    by_code = locality_dossier(session, locality_id) if any(tracker.ma_mo_ho_so(d) for d in all_row) else {}
+    by_code = locality_dossier(session, locality_id) if any(tracker.open_record_target(d) for d in all_row) else {}
     by_c = dossier_by_c(session, locality_id, by_code, all_row) if by_code else {}
     for d in all_row:
         m = find_dossier(by_code, d, by_c)
@@ -327,7 +327,7 @@ def apply_from_file(session, locality_id, path, before, only_column=None):
     column = value_column()
     ledger_column = column if only_column is None else [c for c in column if c in only_column]
     result = {'sua': 0, 'them': 0, 'giu_cua_nguoi_khac': 0}
-    for tab in tracker.cac_sheet(path):
+    for tab in tracker.parcel_sheets(path):
         row_file, _ = tracker.load(path, sheet=tab)
         change, new = {}, []
         for d in row_file:

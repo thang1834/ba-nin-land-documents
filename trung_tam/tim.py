@@ -8,7 +8,7 @@ Kiểu truy vấn (doan_kieu), xét lần lượt:
 - `to_thua`: "12/45", "12-45", "12_45", "tờ 12 thửa 45" (có dấu hay không) → Nhập đơn (tờ / thửa trên đơn), Rà soát (V/W — tờ / thửa
   BĐĐC, hoặc T/U — ghi trên GCN), Sổ theo dõi (Mã tờ-thửa đúng khóa của Bước 1); Tiếp nhận không có tờ / thửa → nhóm rỗng.
 - `ma`: chuỗi có chữ số → mã hồ sơ (số phát hành GCN, mã đơn) chuẩn hóa bằng config.khoa_ma_ho_so, so bỏ khoảng trắng, khớp một phần
-  ("300012" ra "CS 300012"); mã trùng hẳn đứng trước. Sổ theo dõi so trên khóa tìm của ô Tìm (tracker_io.khoa_tim — mã hồ sơ GCN/GT, mã đơn).
+  ("300012" ra "CS 300012"); mã trùng hẳn đứng trước. Sổ theo dõi so trên khóa tìm của ô Tìm (tracker_io.search_key — mã hồ sơ GCN/GT, mã đơn).
 - `ten`: còn lại → tên chủ, mọi từ đã gõ đều phải có (như tìm theo tên của trang Bản đồ), không phân biệt hoa thường / dấu: Nhập đơn
   (họ tên người kê khai), Rà soát (H họ tên, O người sử dụng hiện tại), Sổ theo dõi (khóa tìm: Thông tin chủ, chủ xác minh); Tiếp nhận
   không có tên → nhóm rỗng.
@@ -185,7 +185,7 @@ def _tracking_group(session, locality_id, kind, params):
                          .where(*conditions).order_by(model.tab.desc(), model.thu_tu, model.id).limit(PER_GROUP + 1)).all()
     items, has_more = _trim(rows)
     label = lambda row: f'Tờ {row.to} thửa {row.thua}' if row.to and row.thua else row.ma_to_thua   # noqa: E731
-    return [{'tab': row.tab, 'ma_to_thua': row.ma_to_thua, 'nhan': label(row), 'phu': _join_parts(row.xm or row.chu, tracker.TEN_SHEET.get(row.tab, row.tab))}
+    return [{'tab': row.tab, 'ma_to_thua': row.ma_to_thua, 'nhan': label(row), 'phu': _join_parts(row.xm or row.chu, tracker.SHEET_LABELS.get(row.tab, row.tab))}
             for row in items], has_more
 
 

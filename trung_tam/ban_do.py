@@ -5,7 +5,7 @@ Quy tắc không viết lại: trạng thái / màu, ghép Bước 1 + quy chủ
 tên chủ, nhãn tờ đều gọi ui/core/ban_do.py như máy chủ giao diện trên máy (ui/api/routers/ban_do.py). Dữ liệu ghép là của chế độ máy:
 Bước 1 phủ nhật ký quy chủ (BD.overlay_journal), thửa đã sửa trên bản đồ lấy từ nhật ký (BD.updates_from_journal).
 
-Thôn / TDP (16/11/2026): mỗi lượt đọc nhận `tdp` — một TDP có phiên Bước 1 riêng (cột phan_loai_thua.tdp, như paths.tdp_loc của máy:
+Thôn / TDP (16/11/2026): mỗi lượt đọc nhận `tdp` — một TDP có phiên Bước 1 riêng (cột phan_loai_thua.tdp, như paths.filter_tdp của máy:
 TDP không có phiên riêng thì không lọc được), '' = cả xã. Thửa TDP khác tô xám, Cần quy chủ chỉ trong TDP, thửa có ở hai TDP lấy bản của
 TDP đang chọn — đúng như máy (BD.merge_step1_by_tdp, BD.merge_parcels, BD.owner_assignment_list với tdp_chon).
 
@@ -129,7 +129,7 @@ def unpack_sheet(place_build):
 # ------------------------------------------------------------------------------------------------------------ đọc CSDL
 def sets(session, db_id):
     """(bo, theo_bo, tep): bo = {'chinh', 'bo': {mã: {'ten', 'mau'[, 'xa_cu']}}} theo thứ tự như bo_ban_do.json; theo_bo = {mã: [tờ]}
-    xếp như paths.sap_xep_to; tep = {(mã bộ, tờ): (id, sha256)}."""
+    xếp như paths.sort_sheets; tep = {(mã bộ, tờ): (id, sha256)}."""
     _, _, paths = error()
     bo, code_by_id = {'chinh': None, 'bo': {}}, {}
     for b in session.execute(select(M.MapSet).where(M.MapSet.dia_ban_id == db_id, M.MapSet.bo_luc.is_(None))
@@ -146,7 +146,7 @@ def sets(session, db_id):
                                                     .where(M.MapSheet.bo_id.in_(list(code_by_id)))):
             by_remove[code_by_id[bo_id]].append(sheet_count)
             file[(code_by_id[bo_id], sheet_count)] = (id_, sha)
-    return bo, {m: [str(t) for t in paths.sap_xep_to(items)] for m, items in by_remove.items()}, file
+    return bo, {m: [str(t) for t in paths.sort_sheets(items)] for m, items in by_remove.items()}, file
 
 
 def convert(db):
@@ -277,7 +277,7 @@ def data(session, db_id, tdp='', cache=True):
 
 def sheet_list(by_remove):
     _, _, paths = error()
-    return [str(t) for t in paths.sap_xep_to({t for items in by_remove.values() for t in items})]
+    return [str(t) for t in paths.sort_sheets({t for items in by_remove.values() for t in items})]
 
 
 def two_level(db, bo, by_remove, way):
@@ -314,7 +314,7 @@ def overview(session, db):
         'xa_cu': [m['ten'] for m in (qd or {}).get('xa_cu', ())],
         'hai_cap': {'to': [{'to': t, 'nhan': BD.two_level_sheet_label(t, hc[t], '', {}), 'doi_thua': t in change_parcel,
                             'nguon': [{'bo': n['bo'], 'ten': BD.set_name(bo, n['bo']), 'to_cu': n['to_cu'], 'xa_cu': n['xa_cu']} for n in hc[t]]}
-                           for t in paths.sap_xep_to(hc)]} if hc else None,
+                           for t in paths.sort_sheets(hc)]} if hc else None,
         'tdp': '', 'co_buoc_1': bool(data(session, db.id)['dot']), 'to_thon': hamlet_sheet(session, db.id), 'thu_muc_dgn_chinh': '',
         'tdp_ds': tdp_list(session, db.id),                       # ô Thôn / TDP (máy chủ trung tâm): TDP có phiên Bước 1 riêng
         # hộp Thêm bộ của trang Quản trị → Bộ bản đồ (như máy): tên = xã cũ chưa có bộ nào, màu kế tiếp trong bảng màu
@@ -334,7 +334,7 @@ def one_sheet(session, db, sheet_count, remove_overlay='', way='', tdp=''):
     hc = two_level(db, bo, by_remove, way)
     warning, source = [], None
     if hc:
-        sheet_count = inside(sheet_count, [str(t) for t in paths.sap_xep_to(hc)], 'so_to')
+        sheet_count = inside(sheet_count, [str(t) for t in paths.sort_sheets(hc)], 'so_to')
         ng = hc[sheet_count]
         main, sheet_main = ng[0]['bo'], ng[0]['to_cu']
         sheet_overlay_by_remove = {n['bo']: n['to_cu'] for n in ng[1:]}
@@ -414,7 +414,7 @@ def many_sheets(session, db, sheet_count, way='', tdp='', remove_view=''):
     hc = two_level(db, bo, by_remove, way)
     view = inside(remove_view, list(bo['bo']), 'bo') if remove_view else ''
     if hc:
-        box_rate = [str(t) for t in paths.sap_xep_to(hc)]
+        box_rate = [str(t) for t in paths.sort_sheets(hc)]
         box_rate = [t for t in box_rate if any(n['bo'] == view for n in hc[t])] if view else box_rate
     else:
         box_rate = by_remove.get(view, []) if view else by_remove[bo['chinh']]
@@ -504,7 +504,7 @@ def need_owner_assignment(session, db, way='', tdp=''):
     data_value = data(session, db.id, choose_tdp(session, db, tdp))
     bo, by_remove, file = sets(session, db.id)
     hc = two_level(db, bo, by_remove, way)
-    sheet_hc = [str(t) for t in paths.sap_xep_to(hc)]
+    sheet_hc = [str(t) for t in paths.sort_sheets(hc)]
     # Thân đóng gói nhớ theo mốc dữ liệu ghép + dấu vân tay nguồn tờ: không nhớ thì mỗi lượt mở thẻ lại quét/xếp
     # ~15.600 thửa (danh_sach_quy_chu + khong_so_thua) rồi FastAPI mã hoá đệ quy dict vài MB (đo giả lập
     # 21/12/2026: ~69 ms quét/xếp + ~65 ms JSON ở quy mô Việt Yên). Dữ liệu/bản vẽ đổi → mốc/dấu đổi, không cũ.
@@ -692,7 +692,7 @@ def _phone_format(session, db, way, ma_bo):
         if ma_bo:
             raise wrong('bo', 'Cách xem tờ 2 cấp gồm mọi bộ — không chọn bộ.')
         hc = two_level(db, bo, by_remove, way)
-        items = {str(t): (hc[t][0]['bo'], hc[t][0]['to_cu'], BD.two_level_sheet_label(t, hc[t], '', {})) for t in paths.sap_xep_to(hc)}
+        items = {str(t): (hc[t][0]['bo'], hc[t][0]['to_cu'], BD.two_level_sheet_label(t, hc[t], '', {})) for t in paths.sort_sheets(hc)}
         return file, {'cach': way, 'bo': '', 'ten': 'Tờ 2 cấp'}, items, True
     ma = inside(ma_bo, list(bo['bo']), 'bo') if ma_bo else bo['chinh']
     return file, {'cach': '', 'bo': ma, 'ten': BD.set_name(bo, ma)}, {t: (ma, t, t) for t in by_remove[ma]}, ma == bo['chinh']
@@ -771,7 +771,7 @@ def find_parcel(session, db, sheet_count, ma, way=''):
     _need_set(bo)
     hc = two_level(db, bo, by_remove, way)
     if hc:
-        sheet_count = inside(sheet_count, [str(t) for t in paths.sap_xep_to(hc)], 'so_to')
+        sheet_count = inside(sheet_count, [str(t) for t in paths.sort_sheets(hc)], 'so_to')
         ma_bo, to_file = hc[sheet_count][0]['bo'], hc[sheet_count][0]['to_cu']
         tj = BD.two_level_sheet(read_sheet(session, *file[(ma_bo, to_file)]), sheet_count)
     else:

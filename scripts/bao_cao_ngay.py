@@ -537,7 +537,7 @@ def dien_bao_cao(wb, ngay, so_lieu, tu_dem_cu=None, thong_ke=None):
 def nhom_thon_cu(thon, to_thon, thon_cu, quy_doi):
     """Dòng của sheet TỜ BẢN ĐỒ THÔN CŨ: mỗi thôn của `thon` một NHÓM, mỗi thôn cũ gộp vào một dòng [thôn, tờ hiện hành của thôn, thôn
     cũ, xã cũ, tờ của thôn cũ theo số của xã cũ, tờ hiện hành tương ứng]. to_thon = config.doc_to_thon, thon_cu = config.doc_thon_cu,
-    quy_doi = config.quy_doi_to. Xã cũ của thôn cũ theo tien_do.xa_cu_cua_thon_cu (như cột Tờ 3 cấp của trang Tiến độ); tờ hiện hành
+    quy_doi = config.quy_doi_to. Xã cũ của thôn cũ theo tien_do.old_commune_for_old_hamlet (như cột Tờ 3 cấp của trang Tiến độ); tờ hiện hành
     tương ứng = tờ của thôn cũ + số cộng của xã cũ đó. Thôn chưa khai tờ / chưa khai thôn cũ → CHUA_KHAI ở cột ấy."""
     TD = _tien_do()
     to_cua = {config.chuan_tdp(t): ds for t, ds in to_thon.items()}
@@ -547,7 +547,7 @@ def nhom_thon_cu(thon, to_thon, thon_cu, quy_doi):
         to2 = to_cua.get(config.chuan_tdp(t)) or []
         nhom = []
         for ten, ds in (cu_cua.get(config.chuan_tdp(t)) or {CHUA_KHAI: []}).items():
-            xa = TD.xa_cu_cua_thon_cu(ds, to2, quy_doi)
+            xa = TD.old_commune_for_old_hamlet(ds, to2, quy_doi)
             moi = [str(int(x) + xa['cong']) for x in ds if str(x).isdigit() and xa['to_tu'] <= int(x) <= xa['to_den']] if xa else []
             nhom.append([t, config.chuoi_day_to(to2) or CHUA_KHAI, ten, xa['ten'] if xa else '', config.chuoi_day_to(ds),
                          config.chuoi_day_to(moi)])
@@ -810,12 +810,12 @@ class NguonMay:
         return list(out.values())
 
     def thua_buoc1(self, nhat_ky):
-        """[(tên TDP / thôn của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai parcels=)] — mỗi TDP phiên mới nhất (phien_buoc1),
+        """[(tên TDP / thôn của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.classification_counts parcels=)] — mỗi TDP phiên mới nhất (phien_buoc1),
         nhat_ky = doc_nhat_ky() phủ lên hai ô chủ; file không đọc được thì bỏ phiên đó."""
         TD, out = _tien_do(), []
         for tdp, _, _, f in self.phien_buoc1():
             thua = {}
-            if TD.dem_phan_loai(f, nhat_ky, thua) is not None:
+            if TD.classification_counts(f, nhat_ky, thua) is not None:
                 out.append((tdp, thua))
         return out
 
@@ -846,16 +846,16 @@ class NguonMay:
                 continue
             try:
                 wb = openpyxl.load_workbook(td['RA_SOAT'], read_only=True, data_only=True)
-            except TD.LOI_XLSX:
+            except TD.XLSX_ERRORS:
                 continue
             thon = TD._session_unit(p.name, TD._json(td['TONG_KET']), TD._json(td['MANIFEST']))
             try:
-                if TD.SHEET_RA_SOAT not in wb.sheetnames:
+                if TD.REVIEW_SHEET not in wb.sheetnames:
                     continue
-                rows = wb[TD.SHEET_RA_SOAT].iter_rows(values_only=True)
+                rows = wb[TD.REVIEW_SHEET].iter_rows(values_only=True)
                 hdr = [config.nfc(str(h)) if h is not None else '' for h in next(rows, ())]
                 vt = {k: next((i for i, h in enumerate(hdr) if h == ten or h.startswith(ten + ' · ')), None)
-                      for k, ten in (('ma', 'Mã hồ sơ'), ('tt', TD.COT_TRANG_THAI), *((c, c) for c in COT_HO_SO[2:]))}
+                      for k, ten in (('ma', 'Mã hồ sơ'), ('tt', TD.STATUS_COLUMN), *((c, c) for c in COT_HO_SO[2:]))}
                 if vt['tt'] is None:
                     continue
                 for r in rows:
@@ -941,7 +941,7 @@ def gop_ho_so(cac_dong):
     for phien, thon, r in cac_dong:
         def o(k):
             return '' if r.get(k) is None else config.nfc(str(r[k])).strip()
-        if o('tt') == TD.LOAI_BO:
+        if o('tt') == TD.EXCLUDED:
             continue
         don = don_dkdd.is_ddk_row({'C': o('C'), '_ma_ho_so': o('ma')})
         t, u = config.chuan_to(o('T')), config.chuan_to(o('U'))
@@ -950,7 +950,7 @@ def gop_ho_so(cac_dong):
                            {'don': don, 'ma': '', 'to': '', 'thon': thon, 'loai': '', 'kiem': True, 'ho_so': o('ma')})
         m['ma'] = m['ma'] or (f'{to}_{thua}' if to and thua else '')
         m['to'], m['loai'] = m['to'] or to, m['loai'] or o('Z')
-        m['kiem'] = m['kiem'] and o('tt') == TD.DA_KIEM
+        m['kiem'] = m['kiem'] and o('tt') == TD.CHECKED
     gop = {}
     for (_, *k), m in out.items():
         g = gop.setdefault(tuple(k), m)
@@ -966,7 +966,7 @@ def _to_cua(ma):
 
 
 def loai_cua(b):
-    """Mã loại đất (LOAI_DAT) của một thửa Bước 1 (tien_do.dem_phan_loai parcels=): Đất ở / Đất nông nghiệp theo sheet có chủ / chưa có chủ;
+    """Mã loại đất (LOAI_DAT) của một thửa Bước 1 (tien_do.classification_counts parcels=): Đất ở / Đất nông nghiệp theo sheet có chủ / chưa có chủ;
     Đất UBND + Đất khác gộp, đã có tên chủ → 'khac_co', chưa → 'khac_khong' (người dùng chốt 12/11/2026)."""
     if b.get('nhom') == 'Đất ở':
         return 'o_khong' if b['can'] else 'o_co'

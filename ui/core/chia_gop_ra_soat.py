@@ -67,7 +67,7 @@ def display_text(value):
     if isinstance(value, datetime):
         value = value.date()
     if isinstance(value, date):
-        return value.strftime('%d/%m/%Y')
+        return f'{value.day:02d}/{value.month:02d}/{value.year:04d}'   # strftime %Y trên Linux không đệm năm < 1000 (parity Rust: 0999)
     if isinstance(value, float):
         return str(int(value)) if value.is_integer() else f'{value:.10g}'
     return str(value)
@@ -266,7 +266,8 @@ def base_candidates(paths):
 
 def display_time(iso_text):
     try:
-        return f'{datetime.fromisoformat(iso_text):%d/%m/%Y %H:%M}'
+        moment = datetime.fromisoformat(iso_text)
+        return f'{moment.day:02d}/{moment.month:02d}/{moment.year:04d} {moment:%H:%M}'   # %Y Linux không đệm năm < 1000
     except (TypeError, ValueError):
         return str(iso_text or '')
 
@@ -381,7 +382,7 @@ def compare_tables(main_rows, returned_tables):
     cell_list.sort(key=lambda item: (order.get(item['id'], 0), COMPARE_COLUMNS.index(item['cot'])))
     delete_list = sorted(deleted.values(), key=lambda delete_item: order.get(delete_item['id'], 0))
     for delete_item in delete_list:
-        delete_item['ly_do'] = ra_soat.ly_do_khong_xoa(main_rows, main_by_id[delete_item['id']]) or ''
+        delete_item['ly_do'] = ra_soat.delete_block_reason(main_rows, main_by_id[delete_item['id']]) or ''
         delete_item['chon'] = KEEP if delete_item['ly_do'] or delete_item['hai_chieu'] else None if delete_item['chinh_da_sua'] else DELETE
     return {'o': cell_list, 'them': added, 'xoa': delete_list, 'canh_bao': warnings}
 
@@ -459,7 +460,7 @@ def write_plan(result, choices, main_rows):
     kept, deleted, warnings = list(main_rows), [], []
     for delete_item in delete_list:
         row = next((row for row in kept if row['_id'] == delete_item['id']), None)
-        reason = ra_soat.ly_do_khong_xoa(kept, row) if row else 'dòng không còn trong bảng'
+        reason = ra_soat.delete_block_reason(kept, row) if row else 'dòng không còn trong bảng'
         if reason:
             warnings.append(f'Không xóa dòng {delete_item["id"]}: {reason}')
             continue

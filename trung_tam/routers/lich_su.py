@@ -122,16 +122,16 @@ def _raw_changes(session, record, ocr_session, raw_values):
     ra_soat, _ = RS.error()
     goc = RS.row_from_record(record)
     vals = {c: RS.decode(v) for c, v in raw_values.items() if c not in LSD.NAME_REVIEW}
-    if ra_soat.la_dong_don(goc):
+    if ra_soat.is_form_row(goc):
         vals.pop('C', None)
-        vals['C'] = ra_soat.c_dong_don(vals, goc, session.get(M.Locality, ocr_session.dia_ban_id).ma_xa or '')
-    return ra_soat.tinh_thay_doi(goc, vals, raw_values.get('trang_thai') or record.trang_thai, raw_values.get('ghi_chu', record.ghi_chu) or '')
+        vals['C'] = ra_soat.form_row_code(vals, goc, session.get(M.Locality, ocr_session.dia_ban_id).ma_xa or '')
+    return ra_soat.row_changes(goc, vals, raw_values.get('trang_thai') or record.trang_thai, raw_values.get('ghi_chu', record.ghi_chu) or '')
 
 
 def _restorable_columns(record, history):
     """Cột của lần sửa đặt lại được trên dòng: C của dòng đơn luôn tự tính nên bỏ."""
     ra_soat, _ = RS.error()
-    don = ra_soat.la_dong_don(RS.row_from_record(record))
+    don = ra_soat.is_form_row(RS.row_from_record(record))
     return [c for c in LSD.cell_of_pass(history) if not (don and c == 'C')]
 
 

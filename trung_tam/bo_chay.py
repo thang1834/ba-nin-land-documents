@@ -244,9 +244,9 @@ def row_to_pull(session, ocr_session, table):
 
 def write_table_file(file_table, row):
     """Dòng bảng (dạng review.read_review(full=True)) → file xlsx rà soát `tep_bang` → số dòng."""
-    review, review = RS.error()
+    review_core, review = RS.error()
     Path(file_table).parent.mkdir(parents=True, exist_ok=True)
-    review.write_review(file_table, [review.hang_cho_canh_bao(d) for d in row], [], {})
+    review.write_review(file_table, [review_core.warning_row(d) for d in row], [], {})
     already_edit = {d['_id']: {'_trang_thai': d['_trang_thai'], '_ghi_chu': d['_ghi_chu_kiem']} for d in row
               if d['_trang_thai'] != review.STATUS_PENDING or d['_ghi_chu_kiem']}
     if already_edit:

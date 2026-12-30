@@ -139,8 +139,8 @@ def test_ui_core_qua_module(m):
     with pytest.raises(m.LoiO, match='Giới tính') as e:
         m.gia_tri_form({'K': 'x'}, {}, False, '')
     assert isinstance(e.value, ValueError) and e.value.field == 'form.K'
-    with pytest.raises(ra_soat.FormSai) as e2:
-        ra_soat.gia_tri_form({'K': 'x'}, {}, False, '')
+    with pytest.raises(ra_soat.FormValueError) as e2:
+        ra_soat.form_values({'K': 'x'}, {}, False, '')
     assert (str(e.value), e.value.field) == (e2.value.message, e2.value.field)
     dau = datetime(2026, 11, 2, 10, 0, 5, 7)
     assert m.gio_tu_chu('2026-11-02T10:00:05.000007') == C.lay_ham('gio_tu_chu')('2026-11-02T10:00:05.000007') == dau.replace(microsecond=0)
@@ -154,7 +154,7 @@ def test_ui_core_qua_module(m):
         m.gio_tu_chu(datetime(2026, 1, 1, tzinfo=__import__('datetime').timezone.utc))
     gd1 = {'5_1': {'Tên chủ': 'Nguyễn Văn A', 'TDP': 'An Đức'}, '5_2': {'Thông tin chủ': 'Lê Văn A'}}
     assert m.tim_theo_chu(gd1, chuoi='van a') == C.lay_ham('tim_theo_chu')(gd1, None, 'van a')
-    assert m.loai_dien_thoai('odt + cln') == nhap_don_form._loai('odt + cln') == ['ODT', 'CLN']
+    assert m.loai_dien_thoai('odt + cln') == nhap_don_form._land_codes('odt + cln') == ['ODT', 'CLN']
 
 
 def test_che_do_0_khong_boc_gi():

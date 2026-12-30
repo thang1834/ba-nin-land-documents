@@ -108,7 +108,7 @@ def bang_ra_soat(id_: int, bang: str = '', user: CurrentUser = SIGN_IN, session:
         theo_ma.setdefault(d['_ma_ho_so'], []).append(d)
     da_lam = None
     if dong:                                                        # như giao diện trên máy: hồ sơ của bảng đã có trong danh sách đã làm
-        dl = ra_soat.da_lam_cua_phien(dong, source=(SS.read_done(session, ocr_session.dia_ban_id)[0], ''))
+        dl = ra_soat.done_list_for_session(dong, source=(SS.read_done(session, ocr_session.dia_ban_id)[0], ''))
         da_lam = {'ten': dl['ten'], 'canh_bao': dl['canh_bao'], 'ma': [[m, d] for m, d in sorted(dl['ma'].items())],
                   'to_thua': [list(x) for x in dl['to_thua']]}
     da = sum(d['_trang_thai'] == review.STATUS_DONE for d in dong)
@@ -117,15 +117,15 @@ def bang_ra_soat(id_: int, bang: str = '', user: CurrentUser = SIGN_IN, session:
     dc_thon = RS.hamlet_address(session, db)
     ten_thon = session.execute(select(M.Hamlet.ten).where(M.Hamlet.dia_ban_id == db.id).order_by(M.Hamlet.thu_tu, M.Hamlet.id)).scalars().all()
     return {'phien': {'id': ocr_session.id, 'ma': ocr_session.ma, 'dia_ban_id': ocr_session.dia_ban_id}, 'bang': ten, 'cac_bang': cac, 'su_kien_id': su_kien_id,
-            'dong': [{**ra_soat.dong_json(d, theo_ma[d['_ma_ho_so']]), 'id': record.id, 'phien_ban': record.phien_ban} for record, d in zip(ds, dong)],
+            'dong': [{**ra_soat.row_json(d, theo_ma[d['_ma_ho_so']]), 'id': record.id, 'phien_ban': record.phien_ban} for record, d in zip(ds, dong)],
             'thong_ke': {'tong': len(dong), 'da': da, 'loai': loai, 'chua': len(dong) - da - loai},
-            'goi_y': {'loai_dat': ra_soat.lua_chon_loai_dat('', ra_soat.ma_loai_dat_mau(), ra_soat.dem_loai_dat(dong)),
-                      'dia_chi': ra_soat.lua_chon_dia_chi(dong, hamlet_addresses=dc_thon),
-                      'co_dinh': ra_soat.LUA_CHON_CO_DINH, 'dia_chi_phien': ra_soat.dia_chi_cua_phien(ocr_session.ma, ten_thon, dc_thon)},
+            'goi_y': {'loai_dat': ra_soat.land_type_options('', ra_soat.template_land_type_codes(), ra_soat.land_type_counts(dong)),
+                      'dia_chi': ra_soat.address_options(dong, hamlet_address_list=dc_thon),
+                      'co_dinh': ra_soat.FIXED_OPTIONS, 'dia_chi_phien': ra_soat.session_address(ocr_session.ma, ten_thon, dc_thon)},
             'ma_xa': db.ma_xa or '',  # trang tính C của dòng đơn ngay khi gõ V / W (19/11/2026)
             'so_nen': SN.message_of(session, ocr_session, ten), 'canh_bao_phien': _session_warning(session, ocr_session, ten), 'da_lam': da_lam, 'ten_cot': {c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')},
-            'bo_cuc': {'thuong': [[list(c), list(w)] for c, w in ra_soat.hang_form(False)],
-                       'don': [[list(c), list(w)] for c, w in ra_soat.hang_form(True)]}}
+            'bo_cuc': {'thuong': [[list(c), list(w)] for c, w in ra_soat.form_layout(False)],
+                       'don': [[list(c), list(w)] for c, w in ra_soat.form_layout(True)]}}
 
 
 def _session_warning(session, ocr_session, table_name):
@@ -155,13 +155,13 @@ def _validated_changes(session, record, ocr_session, payload):
         raise ApiError(422, INVALID_DATA, f'Trạng thái phải là một trong {", ".join(review.STATUSES)}.', truong='trang_thai')
     goc = RS.row_from_record(record)
     try:
-        vals, loi_so = ra_soat.gia_tri_form(payload.form, goc, bool(ra_soat.la_dong_don(goc)), commune_code=session.get(M.Locality, ocr_session.dia_ban_id).ma_xa or '')
-    except ra_soat.FormSai as e:
+        vals, loi_so = ra_soat.form_values(payload.form, goc, bool(ra_soat.is_form_row(goc)), commune_code=session.get(M.Locality, ocr_session.dia_ban_id).ma_xa or '')
+    except ra_soat.FormValueError as e:
         raise ApiError(422, INVALID_DATA, e.message, truong=e.field) from None
     if loi_so:
         raise ApiError(422, INVALID_DATA, 'Chưa lưu — ô diện tích sai: ' + '; '.join(loi_so) + '. Sửa lại rồi Lưu (các ô đã gõ còn trên form).',
                      truong='form')
-    return goc, vals, ra_soat.tinh_thay_doi(goc, vals, payload.trang_thai, _nfc(payload.ghi_chu))
+    return goc, vals, ra_soat.row_changes(goc, vals, payload.trang_thai, _nfc(payload.ghi_chu))
 
 
 def _save_row_changes(session, user, record, ocr_session, read_version, changes, absent_columns=()):
@@ -229,7 +229,7 @@ def them_dong_chep(id_: int, payload: Luu, user: CurrentUser = SIGN_IN, replay: 
     cung = RS.same_dossier(session, record, key=True)                      # giữ khóa cả hồ sơ: hai người thêm cùng lúc không trùng #tay<n>
     if record.id not in [x.id for x in cung]:                           # dòng gốc vừa bị người khác xóa trong lúc chờ khóa
         raise ApiError(404, NOT_FOUND, 'Không có dòng rà soát này (có thể đã bị xóa) — đọc lại bảng.')
-    chep = ra_soat.dong_chep({**goc, **vals}, [RS.row_from_record(x) for x in cung])
+    chep = ra_soat.copied_row({**goc, **vals}, [RS.row_from_record(x) for x in cung])
     moi = M.ReviewRow(phien_ocr_id=record.phien_ocr_id, bang=record.bang, ma_ho_so=record.ma_ho_so,
                        ma_dong=RS.manual_row_code(record.ma_ho_so, [x.ma_dong for x in cung]), trang_thai=chep['_trang_thai'],
                        ghi_chu=chep['_ghi_chu'], gia_tri=RS.value_from_row(chep),
@@ -259,7 +259,7 @@ def xoa_dong(id_: int, phien_ban: int, user: CurrentUser = SIGN_IN, replay: Repl
         return cu
     ra_soat, _ = RS.error()
     cung = RS.same_dossier(session, record, key=True)                      # lý do không xóa tính trên các dòng đang giữ khóa của hồ sơ
-    ly_do = ra_soat.ly_do_khong_xoa([RS.row_from_record(x) for x in cung], RS.row_from_record(record))
+    ly_do = ra_soat.delete_block_reason([RS.row_from_record(x) for x in cung], RS.row_from_record(record))
     if ly_do:
         raise ApiError(422, 'khong_duoc_xoa', ly_do)
     record = dong_bo.delete_record(session, M.ReviewRow, id_, phien_ban, lambda x: RS.to_row(x, RS.same_dossier(session, x)))

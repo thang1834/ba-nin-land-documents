@@ -15,8 +15,8 @@ from trung_tam import ban_do as BDT
 from trung_tam import mo_hinh as M
 
 VN = timezone(timedelta(hours=7))
-TRANG_THAI = {'ocr_an_duc': [TD.DA_KIEM, TD.DA_KIEM, TD.CHUA_KIEM, TD.LOAI_BO, TD.CHUA_KIEM], 'ocr_cho_sa': [TD.DA_KIEM, TD.DA_KIEM],
-              'ddk_an_duc': [TD.CHUA_KIEM]}
+TRANG_THAI = {'ocr_an_duc': [TD.CHECKED, TD.CHECKED, TD.UNCHECKED, TD.EXCLUDED, TD.UNCHECKED], 'ocr_cho_sa': [TD.CHECKED, TD.CHECKED],
+              'ddk_an_duc': [TD.UNCHECKED]}
 SO_HO_SO = {'ocr_an_duc': 3, 'ocr_cho_sa': 2, 'ddk_an_duc': 1, 'ocr_dang_chay': 1}
 # (phiên, tên báo cáo, giờ xuất, nội dung _kiem.json) — như bao_cao của _dia_ban_gia
 BAO_CAO = [('ocr_an_duc', 'BaoCao_ThuThap_OCR_an_duc_30-10-2026_08h00.xlsx', datetime(2026, 10, 30, 8, tzinfo=VN),
@@ -66,7 +66,7 @@ def tren_may_chu(gia, phien):
         for i, tt in enumerate(TRANG_THAI.get(ma, ())):
             phien.add(M.ReviewRow(phien_ocr_id=po[ma].id, bang='ra_soat.xlsx', ma_dong=f'HS{i}#1', ma_ho_so=f'HS{i}', trang_thai=tt))
     # bảng rà soát khác tên của cùng phiên: không tính (máy chỉ đếm ra_soat.xlsx)
-    phien.add(M.ReviewRow(phien_ocr_id=po['ocr_an_duc'].id, bang='ra_soat_moi_1.xlsx', ma_dong='HS9#1', ma_ho_so='HS9', trang_thai=TD.DA_KIEM))
+    phien.add(M.ReviewRow(phien_ocr_id=po['ocr_an_duc'].id, bang='ra_soat_moi_1.xlsx', ma_dong='HS9#1', ma_ho_so='HS9', trang_thai=TD.CHECKED))
     for ma, ten, luc, kiem in BAO_CAO:
         phien.add(M.Report(dia_ban_id=db.id, phien_ocr_id=po[ma].id, ten=ten, duong_dan=f'dot/{ma}/bao_cao/{ten}', tep_id=tep.id, kiem=kiem,
                            tao_luc=luc))
@@ -230,7 +230,7 @@ def test_theo_thoi_gian_va_moc_chup(gia, tren_may_chu, phien, may_khach, vao):
     assert a['so_moc'] == 1 and a['cau_mot_moc'].startswith('Mới có một mốc (') and 'dòng đã kiểm 4' in a['cau_mot_moc']
     # chụp lại trong ngày: ghi đè, vẫn một dòng — số mới nhất trong ngày
     phien.execute(M.ReviewRow.__table__.update().where(M.ReviewRow.ma_dong == 'HS2#1', M.ReviewRow.bang == 'ra_soat.xlsx')
-                  .values(trang_thai=TD.DA_KIEM))
+                  .values(trang_thai=TD.CHECKED))
     phien.commit()
     assert may_khach.post('/api/v1/tien-do/moc', headers=h).json() == {'da_chup': ['t/p']}
     phien.expire_all()

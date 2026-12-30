@@ -416,7 +416,7 @@ def delete_on_request(session, user, db_id, ma, ly_do):
 
 def _removed_status():
     from trung_tam.ra_soat import error as review_core
-    return review_core()[1].STATUS_LOAI
+    return review_core()[1].STATUS_REJECTED
 
 
 def _emit_form(session, d):

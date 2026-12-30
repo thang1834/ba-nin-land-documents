@@ -147,11 +147,11 @@ def import_session_dossier(session, store, locality, session_code, batch_dir):
 def row_page(session, row_record, same_record_rows):
     """Trang ảnh của dòng rà soát `row_record` → (trang [{'kind', 'file', 'page', 'label', 'k', 'sha256', 'rotation', 'text', 'text_focus'}],
     nguon_o {cột: k}, khung_o {cột: {k, bbox}}). Tên file lấy từ ô File GCN / File GT của dòng (dòng tay thiếu → của dòng đầu cùng hồ sơ
-    có ghi — ra_soat.file_anh), tra trong ho_so_tep của hồ sơ; file chưa đẩy lên máy chủ thì không có trang."""
+    có ghi — ra_soat.image_files), tra trong ho_so_tep của hồ sơ; file chưa đẩy lên máy chủ thì không có trang."""
     review, _ = RS.error()
     image_viewer, images = _image_core()
     row = RS.row_from_record(row_record)
-    land_cert_files, id_card_files = review.file_anh(row, [RS.row_from_record(x) for x in same_record_rows])
+    land_cert_files, id_card_files = review.image_files(row, [RS.row_from_record(x) for x in same_record_rows])
     record = session.execute(select(M.Dossier).where(M.Dossier.phien_ocr_id == row_record.phien_ocr_id,
                                                    M.Dossier.ma == row_record.ma_ho_so)).scalar()
     if record is None:

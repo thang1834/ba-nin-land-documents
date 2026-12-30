@@ -283,13 +283,13 @@ def check_to_send(check):
 
 def report_machine(folder, log, session_code=''):
     """Báo cáo Bước 5 đã xuất trong một thư mục của máy này (dot/<phiên>/bao_cao/, hoặc bao_cao_ocr/ của địa bàn khi ma_phien trống) —
-    đọc bằng chính hàm của trang Tiến độ trên máy (core/tien_do._bao_cao: bỏ file tạm / _recalc_check; giờ xuất = 'thoi_gian' của file
+    đọc bằng chính hàm của trang Tiến độ trên máy (core/tien_do._reports: bỏ file tạm / _recalc_check; giờ xuất = 'thoi_gian' của file
     kiểm > giờ trong tên file > giờ sửa file) → [(file, mục gửi máy chủ {'phien', 'ten', 'sha256', 'luc', 'kiem', 'cac_phien'})].
     cac_phien (báo cáo gom): mã các phiên đã gom, khóa 'phien' của file kiểm."""
     _, review = RS.error()
     from core import tien_do
     out = []
-    for b in tien_do._bao_cao(folder, log):
+    for b in tien_do._reports(folder, log):
         f = b['file']
         if b['luc'] is None:                               # file vừa bị xóa / không đọc được giờ
             continue
@@ -483,18 +483,18 @@ def clean_machine(dd):
     from core import so_don as SD
     from ocr import ingest
     root = Path(dd['NHAP_DON_DIR'])
-    number = SD.SoDon(root)
+    number = SD.SavedFormStore(root)
     out = []
-    for day in sorted(number.cac_ngay()):
+    for day in sorted(number.days()):
         for t in sorted(p for p in (root / day).iterdir() if p.is_dir() and SD._ID.fullmatch(p.name)):
             try:
-                r = json.loads((t / SD.TEP).read_text(encoding='utf-8'))
+                r = json.loads((t / SD.RECORD_FILE).read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 continue
-            if not isinstance(r, dict) or r.get('trang_thai') not in (SD.DA_LUU, SD.DA_XOA):
+            if not isinstance(r, dict) or r.get('trang_thai') not in (SD.SAVED, SD.DELETED):
                 continue
             ma, hamlet = str(r.get('ma') or ''), str(r.get('thon') or '')
-            delete = r['trang_thai'] == SD.DA_XOA
+            delete = r['trang_thai'] == SD.DELETED
             hash, file = {}, {}
             if not delete:
                 try:
@@ -503,7 +503,7 @@ def clean_machine(dd):
                     tm = None
                 name = ingest.dossier_folder_name(cfg.nfc(ma)) if tm else ''
                 all = {'don': tm / f'{name} - GCN.pdf', 'cccd': tm / f'{name} - GT.pdf'} if tm else {}
-                all.update({kind: t / f for kind, f in SD.TEP_ANH.items() if kind in (r.get('anh') or [])})
+                all.update({kind: t / f for kind, f in SD.IMAGE_FILES.items() if kind in (r.get('anh') or [])})
                 for kind, f in all.items():
                     if f.is_file():
                         file[kind] = hash_file(f)[0]
@@ -922,8 +922,8 @@ def push(gui, root, ma, sessions=(), overwrite=False, remove_through_file=False,
     number_td = Path(dd['THEO_DOI_PATH'])
     if number_td.is_file():
         missing, by_tab = [], {}
-        for tab in tio.cac_sheet(number_td):
-            by_tab[tab], _ = tio.load(number_td, missing_columns=missing, sheet=tab)
+        for tab in tio.parcel_sheets(number_td):
+            by_tab[tab], _ = tio.load(number_td, missing=missing, sheet=tab)
         if missing:
             broken.append(('sổ theo dõi', 'sổ còn cấu trúc cũ — chạy Bước 2 một lần để chuyển rồi đẩy lại'))
             in_ra('✗ sổ theo dõi: sổ còn cấu trúc cũ — chạy Bước 2 một lần để chuyển rồi đẩy lại')
@@ -968,7 +968,7 @@ def push(gui, root, ma, sessions=(), overwrite=False, remove_through_file=False,
 
     push_report(gui, db_id, report_machine(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log'), 'báo cáo gom cả xã', thu, in_ra)
     from core import tien_do                          # ui/ đã trong sys.path (RS.loi ở trên)
-    timestamp = tien_do.doc_moc(dd)
+    timestamp = tien_do.read_snapshots(dd)
     if timestamp:
         result = thu('mốc chụp trang Tiến độ', lambda: gui('PUT', f'/api/v1/nhap/dia-ban/{db_id}/tien-do-moc',
                                                       json={'moc': {ngay.isoformat(): d for ngay, d in timestamp}}))
