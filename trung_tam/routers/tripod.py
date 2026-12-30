@@ -43,7 +43,7 @@ from trung_tam import viec as VIEC
 from trung_tam.csdl import PHIEN, nha
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.routers import don_mo as DM
-from trung_tam.routers.tiep_nhan import ANH_TOI_DA, _hen_doc_bia, _hen_gt, _json, _kho
+from trung_tam.routers.tiep_nhan import MAX_IMAGE_BYTES, _file_store, _record_json, _schedule_cover_read, _schedule_id_card
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -164,9 +164,9 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
     nha_may = request.app.state.nha_may_phien
     anh_mod = TN.loi()[2]
     try:
-        kho = _kho(request)
-        du_lieu = anh.file.read(ANH_TOI_DA + 1)
-        if len(du_lieu) > ANH_TOI_DA:
+        kho = _file_store(request)
+        du_lieu = anh.file.read(MAX_IMAGE_BYTES + 1)
+        if len(du_lieu) > MAX_IMAGE_BYTES:
             raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
         kq = {'anh_goc': {**anh_mod.kich_thuoc(du_lieu), 'kieu': 'anh' if kieu == 'anh' else 'khung', 'kb': len(du_lieu) // 1024}}
         d = l['dich']
@@ -180,7 +180,7 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
             kiem_quyen(phien, ai, h.dia_ban_id, 'sua')
             t, da_co, doi_bia = TN.nhan_trang(phien, kho, ai, h, d['loai'], du_lieu, op=f'tripod-{lenh_id}', thay=d.get('thay'))
             kq['trang'], kq['rev'] = TN.ra_trang(t), h.phien_ban
-            kq['ho_so'] = _json(phien, h, ai)
+            kq['ho_so'] = _record_json(phien, h, ai)
     except LoiApi as e:
         phien.rollback()
         KT.xong(nha_may, lenh_id, error=e.loi)
@@ -190,11 +190,11 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
     else:
         bg.add_task(KT.xong, nha_may, lenh_id, kq)
     if l['kieu'] != 'don' and d['loai'] == 'GT':
-        _hen_gt(request, bg, h, t, phien)          # dò thẻ / làm rõ / xoay sau khi máy tính đã được báo
+        _schedule_id_card(request, bg, h, t, phien)          # dò thẻ / làm rõ / xoay sau khi máy tính đã được báo
     if l['kieu'] != 'don' and doi_bia:
         # đọc mã bìa (RapidOCR, ~10 giây trên máy chủ ARM): một việc trong hàng việc, máy làm việc đọc sau — máy tính không chờ OCR
         # (19/11/2026 thử trên S22 khi còn đọc trong tiến trình API: điện thoại gửi ảnh 1,2 giây, máy tính chờ 13 giây)
-        _hen_doc_bia(request, bg, phien, h)
+        _schedule_cover_read(request, bg, phien, h)
     if l['kieu'] != 'don' and not da_co:
         # sau cùng: BackgroundTasks chạy lần lượt — so nhãn không làm trễ báo xong cho máy tính, dò GT, đọc bìa
         TN.hen_so_nhan(bg, nha_may, kho, t, du_lieu)

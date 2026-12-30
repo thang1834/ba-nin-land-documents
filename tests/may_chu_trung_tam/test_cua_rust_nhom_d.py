@@ -95,7 +95,7 @@ def test_hang_so_chep_tay_khop_ban_python():
     assert 'INTAKE_BACKLOG_DAYS: i64 = 3' in vt and 'MAX_MY_JOBS: usize = 5' in vt
     assert "interval '10 minutes'" in vt
     assert sd.count('CAU_TONG') >= 1 and sd.count('CAU_TB') >= 1
-    assert f'"{SD.CAU_CHUA_CAI}"' in sd and f'"{SD.CAU_CHUA_NAP}"' in sd
+    assert f'"{SD.NOT_INSTALLED_MESSAGE}"' in sd and f'"{SD.NOT_LOADED_MESSAGE}"' in sd
     assert '"42P01"' in sd and '"55000"' in sd
     assert 'gon.chars().count() <= 200' in sd  # MAX_SQL_LENGTH của quan_sat.rut_gon
     assert "f.to.len() <= 8" in qt and 'let loi: String = f.loi.join("; ");' in qt

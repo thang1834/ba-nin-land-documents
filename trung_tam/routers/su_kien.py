@@ -28,11 +28,11 @@ from trung_tam import dong_bo, xac_thuc
 
 LOG = logging.getLogger(__name__)
 router = APIRouter(prefix='/api/v1')
-LO = 200                 # tối đa bao nhiêu sự kiện mỗi lần đọc
-NHIP_GIAY = 1.0
-PING_GIAY = 15.0
-SO_LUONG = 3
-_POOL = ThreadPoolExecutor(SO_LUONG, thread_name_prefix='su_kien')
+MAX_EVENTS_PER_READ = 200                 # tối đa bao nhiêu sự kiện mỗi lần đọc
+POLL_INTERVAL_SECONDS = 1.0
+PING_INTERVAL_SECONDS = 15.0
+POOL_WORKERS = 3
+_POOL = ThreadPoolExecutor(POOL_WORKERS, thread_name_prefix='su_kien')
 
 
 def _frame(event):
@@ -50,7 +50,7 @@ def _read_once(session_factory, token, cursor):
         row = xac_thuc.tim_phien(session, token)
         if row is None or row[2].khoa:
             return None
-        return dong_bo.doc_su_kien(session, xac_thuc.NguoiHienTai(row[2], row[1], row[0].id), cursor, LO)
+        return dong_bo.doc_su_kien(session, xac_thuc.NguoiHienTai(row[2], row[1], row[0].id), cursor, MAX_EVENTS_PER_READ)
 
 
 # ------------------------------------------------------------------------------------------------------------ đánh thức
@@ -110,10 +110,10 @@ class Chuong:
             except Exception:                   # CSDL mất kết nối…: lượt sau hỏi lại, luồng canh không chết
                 LOG.warning('Luồng canh sự kiện không hỏi được CSDL', exc_info=True)
                 mark = None
-            time.sleep(NHIP_GIAY)
+            time.sleep(POLL_INTERVAL_SECONDS)
 
 
-async def luong_su_kien(session_factory, bell, token, since, once, ping=PING_GIAY):
+async def luong_su_kien(session_factory, bell, token, since, once, ping=PING_INTERVAL_SECONDS):
     """Bộ sinh các khối SSE. Đăng ký với `bell` TRƯỚC lần đọc đầu và xóa cờ TRƯỚC mỗi lần đọc: sự kiện commit sau lần đọc chắc chắn đặt lại
     cờ, không bao giờ ngủ quên."""
     cursor, clock = since, asyncio.get_running_loop().time
@@ -131,7 +131,7 @@ async def luong_su_kien(session_factory, bell, token, since, once, ping=PING_GIA
                 for event in events:
                     yield _frame(event)
                     cursor, ping_deadline = event.id, clock() + ping
-                if len(events) < LO:
+                if len(events) < MAX_EVENTS_PER_READ:
                     break
             if listener is None:
                 return
