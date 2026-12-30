@@ -5,6 +5,8 @@
 // của @nuxtjs/color-mode): lớp .dark do tệp này quản duy nhất (script nhỏ trong index.html chỉ gắn trước khi gói
 // giao diện tải xong để khỏi nháy sáng — #1047). Màu trạng thái thửa / chip nghiệp vụ không đổi ý nghĩa; bản đồ
 // Leaflet và biểu đồ dùng cùng token tối (#1047). Tab khác đổi lựa chọn thì tab này theo ngay (sự kiện storage).
+// In ấn luôn ra bản sáng: beforeprint gỡ lớp .dark (chữ sáng trên giấy trắng là không đọc được, nền tối tốn mực),
+// afterprint áp lại đúng lựa chọn đang dùng — lựa chọn lưu không đổi (#1047).
 import { computed, ref } from 'vue'
 import { MAU_NEN_SANG, MAU_NEN_TOI } from './mau-du-lieu'
 
@@ -51,6 +53,12 @@ export function ganCheDo(): CheDo {
         cheDo.value = laCheDo(e.newValue) ? e.newValue : 'he-thong'
         apDung()
       })
+      window.addEventListener('beforeprint', () => {
+        const goc = document.documentElement
+        goc.classList.remove('dark')
+        goc.style.colorScheme = 'light'
+      })
+      window.addEventListener('afterprint', apDung)
     }
   }
   apDung()

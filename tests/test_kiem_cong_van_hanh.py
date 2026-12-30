@@ -101,6 +101,17 @@ def test_bm3_pin_sha_and_npm_block_script_then_only_left_manual_task(tmp_path):
     (root / "scripts/ci").mkdir()
     (root / "scripts/ci/cach_ly_may_chay.ps1").write_text("# giả\n", encoding="utf-8")
     assert _by_code(K.check_gates(root, {}, {}, TODAY))["BM-3"]["trang_thai"] == "cho_nguoi"
+    # Cài gói ghim đúng bản / qua constraints thì không hở; không ghim thì chưa đạt (#1076).
+    (root / ".github/workflows/kiem.yml").write_text(
+        f"uses: actions/checkout@{sha}\n- run: npm install -g npm@11.17.0\n"
+        "- run: python -m pip install -q -r requirements.txt -c constraints.txt\n"
+        "- run: python -m pip install pip-audit==2.10.1\n", encoding="utf-8")
+    assert _by_code(K.check_gates(root, {}, {}, TODAY))["BM-3"]["trang_thai"] == "cho_nguoi"
+    (root / ".github/workflows/kiem.yml").write_text(
+        f"uses: actions/checkout@{sha}\n- run: npm install -g npm\n"
+        "- run: python -m pip install requests\n", encoding="utf-8")
+    bm3 = _by_code(K.check_gates(root, {}, {}, TODAY))["BM-3"]
+    assert bm3["trang_thai"] == "chua_dat" and "chưa ghim bản" in bm3["chi_tiet"]
 
 
 def test_retention_trial_on_and_value_is(tmp_path):
