@@ -15,7 +15,7 @@ dụng này": bấm Nâng cao → Đi tới ứng dụng (app riêng của nhóm
 
 Bản Rust cùng việc (01/12/2026, mặc định tắt): `banin kho-dang-nhap` cùng tham số, dòng in, mã thoát, nội dung token; bật bằng
 BANIN_LENH_RUST=kho-dang-nhap + BANIN_LENH_RUST_TEP (scripts/lenh_rust.py) — main() chạy bản Rust, nhường (mã 75: không phải Windows, file
-client / token dạng lạ, --trang-thai lỗi ngoài KhoLoi, --thu-hoi mất mạng) thì chạy tiếp bản này.
+client / token dạng lạ, --trang-thai lỗi ngoài StoreError, --thu-hoi mất mạng) thì chạy tiếp bản này.
 """
 
 import argparse
@@ -57,7 +57,7 @@ def show_status():
 
 
 def _external_error_message(error):
-    """External (non-KhoLoi) error (Google library / network) → Vietnamese sentence for the '✗' line: user pressed Cancel /
+    """External (non-StoreError) error (Google library / network) → Vietnamese sentence for the '✗' line: user pressed Cancel /
     denied on the Google page (oauthlib AccessDeniedError, error=access_denied), unticked Drive / Sheets scope (oauthlib
     Warning 'Scope has changed'); anything else — network lost while exchanging the code, busy port… — names the error."""
     message = str(error)

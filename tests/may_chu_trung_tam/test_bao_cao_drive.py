@@ -17,7 +17,7 @@ from trung_tam import tep_dia_ban as TDB
 CHU = 'kho@gmail.com'
 
 
-class KhoLoiHttp(Exception):
+class StoreHttpError(Exception):
     def __init__(self, status):
         super().__init__(f'Drive HTTP {status}')
         self.status = status
@@ -61,7 +61,7 @@ class GiaDrive:
         self.so_tai_len += 1
         if file_id:
             if file_id not in self.tep:
-                raise KhoLoiHttp(404)
+                raise StoreHttpError(404)
             f = self.tep[file_id]
             f['du_lieu'] = source
             f['properties'] = {**f.get('properties', {}), **meta.get('properties', {})}

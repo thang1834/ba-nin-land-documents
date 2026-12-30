@@ -165,7 +165,7 @@ class TestC5bMicrostation:
         from ban_do import doc_dgn
         XB = load_script('xuat_ban_do.py')
         cua_toi = may.mo_tay()
-        monkeypatch.setattr(doc_dgn, 'read', lambda f, log=print, cach='dxf', pid_dir=None, ms=None: ms.open(f) and {'doan': [], 'texts': []})
+        monkeypatch.setattr(doc_dgn, 'read', lambda f, log=print, method='dxf', pid_dir=None, ms=None: ms.open(f) and {'doan': [], 'texts': []})
         dgn = tmp_path / 'dgn'
         dgn.mkdir()
         for ten in ('DC81.dgn', 'DC82.dgn'):

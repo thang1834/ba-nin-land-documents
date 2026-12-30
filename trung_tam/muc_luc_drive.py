@@ -358,7 +358,7 @@ def dong_bo_muc_luc(make_drive, store, tree, sheet=None, so_luong=SO_LUONG, thu=
     def move(item, parent, meta):
         """Dời (đổi thư mục cha) và / hoặc đổi tên tại chỗ — giữ ID, quyền, nội dung."""
         old_parents = [p for p in item.get('parents') or () if p != parent]
-        write('sua', item['id'], meta, add_parents=None if parent in (item.get('parents') or ()) else parent, remove_parents=','.join(old_parents) or None,
+        write('update', item['id'], meta, add_parents=None if parent in (item.get('parents') or ()) else parent, remove_parents=','.join(old_parents) or None,
             fields='id')
         actual_parent[item['id']] = parent
 
@@ -376,9 +376,9 @@ def dong_bo_muc_luc(make_drive, store, tree, sheet=None, so_luong=SO_LUONG, thu=
             return [x for x in ex.map(one, jobs) if x is not None]
 
     if base is None:
-        base = write('tao', META_GOC, fields='id')['id']
+        base = write('create', META_GOC, fields='id')['id']
     elif g['name'] == TEN_GOC_CU:
-        write('sua', base, {'name': TEN_GOC}, fields='id')
+        write('update', base, {'name': TEN_GOC}, fields='id')
 
     folder_ids = {(): base}                          # thư mục: từng tầng một (thư mục cha phải có, đúng chỗ trước)
 
@@ -386,7 +386,7 @@ def dong_bo_muc_luc(make_drive, store, tree, sheet=None, so_luong=SO_LUONG, thu=
         parent, i = folder_ids[d[:-1]], assigned.get(d)
         extra = {KHOA_BANG: str(tables[d])} if d in tables else {}
         if i is None:
-            return d, write('tao', _folder_meta(d[-1], parent, extra), fields='id')['id'], 'thu_muc_moi'
+            return d, write('create', _folder_meta(d[-1], parent, extra), fields='id')['id'], 'thu_muc_moi'
         item = folders[i]
         name_differs = folder_segment_hash(item, old_root) != segment_hash(d[-1])
         missing_props = any((item.get('properties') or {}).get(key) != v for key, v in extra.items())
@@ -426,7 +426,7 @@ def dong_bo_muc_luc(make_drive, store, tree, sheet=None, so_luong=SO_LUONG, thu=
         if item is not None:
             move(item, parent, {'name': path[-1]} if item['name'] != path[-1] else {})
             return 'loi_tat_doi'
-        write('tao', {'name': path[-1], 'mimeType': MIME_LOI_TAT, 'parents': [parent], 'shortcutDetails': {'targetId': fid},
+        write('create', {'name': path[-1], 'mimeType': MIME_LOI_TAT, 'parents': [parent], 'shortcutDetails': {'targetId': fid},
                     'properties': {THUOC_TINH: '1'}}, fields='id')
         return 'loi_tat_moi'
 
@@ -453,7 +453,7 @@ def dong_bo_muc_luc(make_drive, store, tree, sheet=None, so_luong=SO_LUONG, thu=
     drop = [i for i in (*drop_shortcuts, *drop_folders) if actual_parent[i] not in drop_folders]       # thư mục vào thùng rác là mọi thứ bên trong theo nó
 
     def one_drop(i):
-        write('vao_thung_rac', i)
+        write('trash', i)
         return i
 
     dropped = set(run_jobs(one_drop, sorted(drop)))

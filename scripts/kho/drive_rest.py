@@ -42,7 +42,7 @@ TIMEOUT = (10, 120)                # (kết nối, đọc) giây
 _RETRY_REASONS = {'rateLimitExceeded', 'userRateLimitExceeded', 'backendError', 'internalError'}
 _TIMEOUT_REASONS = {'storageQuotaExceeded', 'quotaExceeded'}
 _OTHER_403_REASONS = {'generatedIdNotSupported', 'fileNotDownloadable', 'fileNotExportable', 'exportSizeLimitExceeded',
-                   'fileNotCopyable', 'cannotCopyFile'}      # 403 không phải do thiếu quyền → KhoLoiHttp giữ lý do
+                   'fileNotCopyable', 'cannotCopyFile'}      # 403 không phải do thiếu quyền → StoreHttpError giữ lý do
 try:   # token hết hiệu lực / mất mạng lúc làm mới token (google-auth); thiếu thư viện thì chỉ còn lỗi mạng của requests
     from google.auth.exceptions import RefreshError, TransportError
     _TOKEN_ERRORS, _NETWORK_ERRORS = (RefreshError,), (requests.ConnectionError, requests.Timeout, TransportError)

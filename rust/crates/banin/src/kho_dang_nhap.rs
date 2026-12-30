@@ -4,13 +4,13 @@
 //!
 //! Luồng như `InstalledAppFlow.run_local_server(host='127.0.0.1', port=0, access_type='offline', prompt='consent', login_hint=…)`: dùng
 //! chung phần của `banin dang-nhap-drive` (#936 — state 30 ký tự, PKCE S256, nhận đúng một yêu cầu, đổi mã bằng Basic auth). Gmail của
-//! token mới và `--trang-thai` gọi Drive qua `google::Drive` (bản Rust của `DriveRest` — cùng câu lỗi `KhoLoi`). DPAPI bằng PowerShell
+//! token mới và `--trang-thai` gọi Drive qua `google::Drive` (bản Rust của `DriveRest` — cùng câu lỗi `StoreError`). DPAPI bằng PowerShell
 //! `ProtectedData` (CurrentUser, không entropy; token đi qua đầu vào / ra chuẩn của tiến trình con, không qua biến môi trường hay tham
 //! số). Mô tả `'GTDD kho'` của CryptProtectData không lưu (không ảnh hưởng giải mã).
 //!
 //! Nhường (mã 75, trước khi mở trình duyệt / gửi gì làm đổi trạng thái): không phải Windows, file client dạng lạ (`Flow.from_client_
 //! secrets_file` ném lỗi), token trên máy giải được mà thiếu khóa (`from_authorized_user_info` ném lỗi), `--trang-thai` gọi Drive lỗi
-//! ngoài `KhoLoi`, `--thu-hoi` mất mạng. Chỉ để thử: `BANIN_GOOGLE_GOC_THU`, `BANIN_KHONG_MO_TRINH_DUYET` như #936.
+//! ngoài `StoreError`, `--thu-hoi` mất mạng. Chỉ để thử: `BANIN_GOOGLE_GOC_THU`, `BANIN_KHONG_MO_TRINH_DUYET` như #936.
 
 use std::io::Write;
 use std::net::TcpListener;
@@ -123,7 +123,7 @@ fn nhuong<T>(ly_do: impl Into<String>) -> Kqk<T> {
     Err(Xong::Nhuong(ly_do.into()))
 }
 
-/// `_external_error_message(e)`: lỗi ngoài `KhoLoi` (thư viện Google / mạng) → một dòng `✗`.
+/// `_external_error_message(e)`: lỗi ngoài `StoreError` (thư viện Google / mạng) → một dòng `✗`.
 fn loi_ngoai(ten: &str, cau: &str) -> Xong {
     if ten == "AccessDeniedError" || cau.contains("access_denied") {
         return loi("Bạn đã bấm Hủy / không cho phép trên trang Google — chạy lại lệnh và chọn Cho phép");
@@ -146,7 +146,7 @@ fn tu_dung(d: Dung) -> Xong {
     }
 }
 
-/// `KhoLoi` của Drive → `✗ {e}`.
+/// `StoreError` của Drive → `✗ {e}`.
 fn tu_drive(e: &LoiDrive) -> Xong {
     loi(e.to_string())
 }
@@ -193,7 +193,7 @@ impl May {
         self.goc.join(".secrets").join(TEN_TOKEN)
     }
 
-    /// `doc_token()`: None khi chưa có file; giải không được / không phải JSON → KhoChuaDangNhap; thiếu khóa → nhường.
+    /// `doc_token()`: None khi chưa có file; giải không được / không phải JSON → StoreNotSignedIn; thiếu khóa → nhường.
     fn doc_token(&self) -> Kqk<Option<Value>> {
         let f = self.tep_token();
         if !f.is_file() {
@@ -227,7 +227,7 @@ fn trang_thai(m: &May) -> Kqk<Xong> {
     let drive = m.drive(&info)?;
     let d = match m.rt.block_on(drive.about("user(emailAddress),storageQuota")) {
         Ok(d) => d,
-        Err(LoiDrive::Khac(ten, _)) => return nhuong(format!("Drive about lỗi ngoài KhoLoi ({ten})")),
+        Err(LoiDrive::Khac(ten, _)) => return nhuong(format!("Drive about lỗi ngoài StoreError ({ten})")),
         Err(e) => return Err(tu_drive(&e)),
     };
     let Some(email) = d.pointer("/user/emailAddress").and_then(Value::as_str) else {

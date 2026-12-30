@@ -54,7 +54,7 @@ NHUONG.update({'don-anh-trang', 'don-cu'})
 # scripts/xuat_dia_ban_app.py (xuất cấu hình địa bàn đóng vào APK): main() gọi chay_lenh(); bản Rust không nhường
 LENH['xuat_dia_ban_app.py'] = 'xuat-dia-ban-app'
 # scripts/kho_dang_nhap.py (máy quản trị đăng nhập tài khoản kho): main() gọi chay_lenh(); nhường khi không phải Windows, file client /
-# token dạng lạ, --trang-thai lỗi ngoài KhoLoi, --thu-hoi mất mạng
+# token dạng lạ, --trang-thai lỗi ngoài StoreError, --thu-hoi mất mạng
 LENH['kho_dang_nhap.py'] = 'kho-dang-nhap'
 NHUONG.add('kho-dang-nhap')
 # trung_tam/trien_khai/phat_hanh_goi.py (máy quản trị phát gói mã): main() gọi nhi_phan('phat-hanh-goi'), mã 75 → bản Python

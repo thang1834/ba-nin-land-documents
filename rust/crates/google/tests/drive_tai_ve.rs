@@ -1,7 +1,7 @@
 //! `Drive::tai_ve` (kiểm chéo #754) so với `scripts/kho/drive_rest.DriveRest.tai_ve`: đứt giữa thân → giữ phần đã nhận, xin tiếp
 //! bằng `Range`; `.part` sót chỉ nối khi `.part.json` khớp version / md5 của Drive, khác thì tải lại từ đầu; 206 nối, 200 thay; 416 =
-//! đã đủ; lệch sha256 → `KhoLechSha`, bỏ `.part` + `.part.json`; mã lỗi đọc thân để báo; 5xx thử lại; 401 → làm mới token; đứt
-//! tám lần → `KhoMatKetNoi` giữ `.part`. Máy giả viết thẳng byte trả lời để cắt thân giữa chừng (máy `tests/chung` luôn gửi đủ).
+//! đã đủ; lệch sha256 → `StoreShaMismatch`, bỏ `.part` + `.part.json`; mã lỗi đọc thân để báo; 5xx thử lại; 401 → làm mới token; đứt
+//! tám lần → `StoreDisconnected` giữ `.part`. Máy giả viết thẳng byte trả lời để cắt thân giữa chừng (máy `tests/chung` luôn gửi đủ).
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::path::{Path, PathBuf};
@@ -264,7 +264,7 @@ async fn lech_sha_bo_ban_tai() {
     let tm = thu_muc("lech");
     let dich = tm.join("x.bin");
     let e = dr.tai_ve("F", &dich, Some(&"0".repeat(64))).await.unwrap_err();
-    assert_eq!(e.ten(), "KhoLechSha");
+    assert_eq!(e.ten(), "StoreShaMismatch");
     assert_eq!(e.to_string(), "Tải về x.bin lệch sha256 so với Drive — đã bỏ bản tải, thử lại");
     assert!(cac_tep(&tm).is_empty());
     let _ = std::fs::remove_dir_all(&tm);
@@ -277,7 +277,7 @@ async fn ma_loi_doc_than_de_bao_khong_de_rac() {
     let (dr, cho) = drive(&goc);
     let tm = thu_muc("404");
     let e = dr.tai_ve("F", &tm.join("x.bin"), None).await.unwrap_err();
-    assert_eq!(e.ten(), "KhoLoiHttp");
+    assert_eq!(e.ten(), "StoreHttpError");
     assert_eq!(e.to_string(), format!("Drive HTTP 404 notFound: {}", String::from_utf8_lossy(than)));
     assert_eq!(media(&nhan).len(), 1);
     assert!(cho.lock().unwrap().is_empty());
@@ -324,7 +324,7 @@ async fn dut_tam_lan_bao_mat_ket_noi_giu_part() {
     let (dr, cho) = drive(&goc);
     let tm = thu_muc("tam-lan");
     let e = dr.tai_ve("F", &tm.join("x.bin"), None).await.unwrap_err();
-    assert_eq!(e.ten(), "KhoMatKetNoi");
+    assert_eq!(e.ten(), "StoreDisconnected");
     assert_eq!(e.to_string(), "Tải về x.bin đứt sau 8 lần thử (phần đã tải giữ ở x.bin.part)");
     assert_eq!(media(&nhan).len(), 8);
     assert_eq!(cho.lock().unwrap().len(), 8);

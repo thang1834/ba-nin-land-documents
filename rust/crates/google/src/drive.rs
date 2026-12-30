@@ -2,7 +2,7 @@
 //!
 //! - thử lại tối đa 8 lần khi 429 / 5xx / 403 quá hạn mức hay lỗi mạng (cả lỗi mạng lúc làm mới token), chờ `Retry-After` hoặc
 //!   2ⁿ + ngẫu nhiên, không quá 64 giây; làm mới token bị từ chối → [`LoiDrive::ChuaDangNhap`] ngay, không thử lại;
-//! - lỗi trả về mang đúng lớp và câu của `kho.loi` (`KhoMatKetNoi`, `KhoLoiHttp`…) vì bản Python in thẳng `type(e).__name__: e`;
+//! - lỗi trả về mang đúng lớp và câu của `kho.loi` (`StoreDisconnected`, `StoreHttpError`…) vì bản Python in thẳng `type(e).__name__: e`;
 //!   riêng phần chi tiết của lỗi mạng trong ngoặc là câu của reqwest, không phải của `requests`;
 //! - tải lên: ≤ 5 MB gửi một lần (multipart), lớn hơn thì nối tiếp từng khối 8 MB, đứt thì hỏi Drive đã nhận tới đâu, phiên hết hạn
 //!   (404 / 410) thì làm lại từ đầu một lần;
@@ -57,11 +57,11 @@ pub enum LoiDrive {
 impl LoiDrive {
     pub fn ten(&self) -> &'static str {
         match self {
-            LoiDrive::ChuaDangNhap(_) => "KhoChuaDangNhap",
-            LoiDrive::KhongCoQuyen(_) => "KhoKhongCoQuyen",
-            LoiDrive::HetDungLuong(_) => "KhoHetDungLuong",
-            LoiDrive::MatKetNoi(_) => "KhoMatKetNoi",
-            LoiDrive::Http { .. } => "KhoLoiHttp",
+            LoiDrive::ChuaDangNhap(_) => "StoreNotSignedIn",
+            LoiDrive::KhongCoQuyen(_) => "StoreNoPermission",
+            LoiDrive::HetDungLuong(_) => "StoreOutOfSpace",
+            LoiDrive::MatKetNoi(_) => "StoreDisconnected",
+            LoiDrive::Http { .. } => "StoreHttpError",
             LoiDrive::Tep(e, _) => match e.kind() {
                 std::io::ErrorKind::NotFound => "FileNotFoundError",
                 std::io::ErrorKind::PermissionDenied => "PermissionError",
@@ -662,7 +662,7 @@ impl<T: NguonToken> Drive<T> {
             let _ = tokio::fs::remove_file(&tam).await;
             let _ = tokio::fs::remove_file(&dau).await;
             return Err(LoiDrive::Khac(
-                "KhoLechSha",
+                "StoreShaMismatch",
                 format!("Tải về {ten} lệch sha256 so với Drive — đã bỏ bản tải, thử lại"),
             ));
         }
@@ -780,14 +780,14 @@ mod tests {
     #[test]
     fn loi_nhu_kho_loi() {
         let e = loi_tu_phan_hoi(&ph(404, r#"{"error":{"errors":[{"reason":"notFound"}]}}"#));
-        assert_eq!(e.ten(), "KhoLoiHttp");
+        assert_eq!(e.ten(), "StoreHttpError");
         assert_eq!(
             e.to_string(),
             r#"Drive HTTP 404 notFound: {"error":{"errors":[{"reason":"notFound"}]}}"#
         );
         assert_eq!(loi_tu_phan_hoi(&ph(500, "")).to_string(), "Drive HTTP 500");
         let e = loi_tu_phan_hoi(&ph(403, r#"{"error":{"errors":[{"reason":"insufficientFilePermissions"}]}}"#));
-        assert_eq!(e.ten(), "KhoKhongCoQuyen");
+        assert_eq!(e.ten(), "StoreNoPermission");
         assert_eq!(
             e.to_string(),
             "Tài khoản đang đăng nhập không có quyền (insufficientFilePermissions)"
@@ -797,10 +797,10 @@ mod tests {
             "Tài khoản đang đăng nhập không có quyền (403)"
         );
         let e = loi_tu_phan_hoi(&ph(403, r#"{"error":{"errors":[{"reason":"storageQuotaExceeded"}]}}"#));
-        assert_eq!(e.ten(), "KhoHetDungLuong");
+        assert_eq!(e.ten(), "StoreOutOfSpace");
         let e = loi_tu_phan_hoi(&ph(403, r#"{"error":{"errors":[{"reason":"fileNotDownloadable"}]}}"#));
-        assert_eq!(e.ten(), "KhoLoiHttp");
-        assert_eq!(loi_tu_phan_hoi(&ph(401, "")).ten(), "KhoChuaDangNhap");
+        assert_eq!(e.ten(), "StoreHttpError");
+        assert_eq!(loi_tu_phan_hoi(&ph(401, "")).ten(), "StoreNotSignedIn");
     }
 
     #[test]

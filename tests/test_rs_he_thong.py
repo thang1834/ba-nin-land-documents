@@ -769,7 +769,7 @@ MA_RAW = {'doan': [{'level': 'Level 10', 'kind': 'line', 'pts': [(x + 406503, y 
 
 
 class _PhienGia:
-    moi = True
+    is_own_process = True
 
     def __init__(self, *a, **k):
         pass
@@ -822,7 +822,7 @@ class TestC2cMaPhienXongBanDo:
         import xuat_ban_do as X
         from ban_do import doc_dgn
 
-        def doc_gia(path, log=print, cach='dxf', pid_dir=None, ms=None):
+        def doc_gia(path, log=print, method='dxf', pid_dir=None, ms=None):
             if Path(path).name == 'DC82.dgn':
                 raise doc_dgn.MicroStationError(f'MicroStation không mở được {path}: (-2147023174, RPC server unavailable)')
             return json.loads(json.dumps(MA_RAW))
@@ -928,7 +928,7 @@ def _ms_gia(monkeypatch, tam, them_model=()):
             for m in them_model:
                 (dich.parent / f'{dich.stem}_{m}.dxf').write_bytes(b'0\nSECTION\n0\nEOF\n')
 
-    ms = SimpleNamespace(app=SimpleNamespace(CadInputQueue=Hang), mo=lambda p: None)
+    ms = SimpleNamespace(app=SimpleNamespace(CadInputQueue=Hang), open=lambda p: None)
 
     @contextmanager
     def phien(m, pid_dir, log):

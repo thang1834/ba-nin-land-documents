@@ -310,7 +310,7 @@ def test_tai_ve_lech_sha_khong_de_lai_file(tmp_path):
 
 
 def _tai_dut_hang(tmp_path, ban, du_lieu):
-    """Lần tải đầu đứt sau 1 MiB rồi mọi lần xin tiếp đều mất mạng → KhoMatKetNoi, để lại .part (1 MiB của bản `ban`) + dấu bản."""
+    """Lần tải đầu đứt sau 1 MiB rồi mọi lần xin tiếp đều mất mạng → StoreDisconnected, để lại .part (1 MiB của bản `ban`) + dấu bản."""
     dr, tra = _drive_tai_ve(ban, du_lieu, dut_sau=1024 * 1024, loi_mang=True)
     dich = tmp_path / 'U1.pdf'
     with pytest.raises(StoreDisconnected, match='phần đã tải giữ ở U1.pdf.part'):
