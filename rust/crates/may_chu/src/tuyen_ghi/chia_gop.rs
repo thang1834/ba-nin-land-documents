@@ -614,17 +614,17 @@ A5 / A6 / A7 — nạp bảng trả về, so sánh, ghi gộp.
 
 /// Tên trong file công tắc / BANG.
 pub const TEN: &str = "PUT /api/v1/phien-ocr/{id}/chia-gop/nap";
-/// `ra_soat_chia_gop.CO_BANG_TOI_DA`: 30 MB.
+/// `ra_soat_chia_gop.MAX_TABLE_BYTES`: 30 MB.
 const CO_BANG_TOI_DA: u64 = 30 * 1024 * 1024;
-/// `ra_soat_chia_gop.SO_BANG_TOI_DA`: tối đa 30 bảng / lần nạp.
+/// `ra_soat_chia_gop.MAX_TABLES`: tối đa 30 bảng / lần nạp.
 const SO_BANG_TOI_DA: usize = 30;
-/// `ra_soat_chia_gop.CAU_HET_HAN`.
+/// `ra_soat_chia_gop.UPLOAD_EXPIRED_MESSAGE`.
 const CAU_HET_HAN: &str = "Lần nạp bảng này không còn — nạp lại các bảng trả về.";
-/// `ra_soat_chia_gop.CHUA_SO_SANH`.
+/// `ra_soat_chia_gop.NOT_COMPARED_CODE`.
 const CHUA_SO_SANH: &str = "chua_so_sanh";
-/// `ra_soat_chia_gop.CAU_CHUA_SO`.
+/// `ra_soat_chia_gop.NOT_COMPARED_MESSAGE`.
 const CAU_CHUA_SO: &str = "Kết quả so sánh không còn — bấm So sánh lại rồi ghi.";
-/// `ra_soat_chia_gop.CAU_NGUOI_KHAC`.
+/// `ra_soat_chia_gop.OTHER_EDITOR_NOTE`.
 const CAU_NGUOI_KHAC: &str = "vừa được người khác sửa trên máy chủ — giữ giá trị của họ";
 /// `ui/core/chia_gop_ra_soat.SPLIT_DIR / BASE_FILE / SPLIT_FILE`.
 const THU_MUC: &str = "chia";

@@ -44,7 +44,7 @@ def test_truy_van_cham_tren_csdl_thu(may_khach, vao):
     if kq['bat']:
         assert kq['ly_do'] is None and all("'" not in c['cau'].replace("'?'", '') for c in kq['truy_van'])
     else:
-        assert kq['ly_do'] in (SD.CAU_CHUA_CAI, SD.CAU_CHUA_NAP) and kq['truy_van'] == []
+        assert kq['ly_do'] in (SD.NOT_INSTALLED_MESSAGE, SD.NOT_LOADED_MESSAGE) and kq['truy_van'] == []
     assert may_khach.get('/api/v1/quan-tri/truy-van-cham', params={'gioi_han': 51}, headers=vao('admin@gmail.com', 'admin')).status_code == 422
 
 
@@ -72,5 +72,5 @@ def test_truy_van_cham_loc_va_che(may_khach, vao, phien):
 def test_truy_van_cham_chua_cai(may_khach, vao, monkeypatch):
     monkeypatch.setattr(SD, 'SQL_PG_STAT', SD.SQL_PG_STAT.replace('from pg_stat_statements', 'from pg_stat_statements_khong_co'))
     h = vao('admin@gmail.com', 'admin')
-    assert may_khach.get('/api/v1/quan-tri/truy-van-cham', headers=h).json() == {'bat': False, 'ly_do': SD.CAU_CHUA_CAI, 'truy_van': []}
+    assert may_khach.get('/api/v1/quan-tri/truy-van-cham', headers=h).json() == {'bat': False, 'ly_do': SD.NOT_INSTALLED_MESSAGE, 'truy_van': []}
     assert may_khach.get('/api/v1/toi', headers=h).status_code == 200               # phiên / kết nối vẫn dùng tiếp được

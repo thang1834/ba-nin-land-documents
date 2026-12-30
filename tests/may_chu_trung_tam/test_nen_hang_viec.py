@@ -131,7 +131,7 @@ def test_sheet_bao_cao_ngay(tren_may, db, phien, may_khach, vao, app_thu, monkey
     h = vao('sua@gmail.com', quyen={db.id: 'sua'})
     assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200
     assert may_khach.put(f'{u}/ky-theo-doi', headers=h, json={'ky': 'tháng 11'}).status_code == 200
-    vs = _viec(phien, R.LOAI_VIEC_SHEET)
+    vs = _viec(phien, R.SHEET_JOB_KIND)
     if not bat:
         assert dua == [db.id, db.id] and vs == []
         return
@@ -139,19 +139,19 @@ def test_sheet_bao_cao_ngay(tren_may, db, phien, may_khach, vao, app_thu, monkey
         ('cho', db.id, f'sheet_bcn:{db.id}', None)]
     nm = app_thu.state.nha_may_phien
     assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'xong'
-    assert dua == [db.id] and _viec(phien, R.LOAI_VIEC_SHEET) == []
+    assert dua == [db.id] and _viec(phien, R.SHEET_JOB_KIND) == []
 
     def dua_va_sua(app, id_):                      # người dùng lưu kỳ đúng lúc máy làm việc đang đưa bản cũ lên
         dua.append(id_)
         assert may_khach.put(f'{u}/ky-theo-doi', headers=h, json={'ky': 'tháng 12'}).status_code == 200
-        assert [v.trang_thai for v in _viec(phien, R.LOAI_VIEC_SHEET)] == ['dang_lam']     # đang làm: không xếp trùng
+        assert [v.trang_thai for v in _viec(phien, R.SHEET_JOB_KIND)] == ['dang_lam']     # đang làm: không xếp trùng
     may_khach.put(f'{u}/ky-theo-doi', headers=h, json={'ky': 'tháng 11 bis'})
     monkeypatch.setattr(R, 'dong_bo_nen', dua_va_sua)
     assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'xong'
-    assert [v.trang_thai for v in _viec(phien, R.LOAI_VIEC_SHEET)] == ['cho']              # file đổi trong lúc đưa → thêm một lượt
+    assert [v.trang_thai for v in _viec(phien, R.SHEET_JOB_KIND)] == ['cho']              # file đổi trong lúc đưa → thêm một lượt
     monkeypatch.setattr(R, 'dong_bo_nen', lambda app, id_: dua.append(id_))
     assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'xong'
-    assert dua == [db.id] * 3 and _viec(phien, R.LOAI_VIEC_SHEET) == []
+    assert dua == [db.id] * 3 and _viec(phien, R.SHEET_JOB_KIND) == []
     assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) is None
 
 
@@ -160,14 +160,14 @@ def test_sheet_khong_noi_drive_khong_xep_viec(tren_may, db, phien, may_khach, va
     u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
     h = vao('sua@gmail.com', quyen={db.id: 'sua'})
     assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200
-    assert _viec(phien, R.LOAI_VIEC_SHEET) == []
+    assert _viec(phien, R.SHEET_JOB_KIND) == []
 
 
 def test_cac_loai_moi_o_lan_ngan_va_ban_rust():
     """Hai loại mới chỉ máy làm việc của máy chủ làm (làn ngắn); vòng nhận việc bản Rust cùng danh sách (viec_nen/lam_viec.rs)."""
     import re
     from pathlib import Path
-    assert {TN.LOAI_VIEC_GT, R.LOAI_VIEC_SHEET} <= set(lam_viec.LAN_NGAN)
+    assert {TN.LOAI_VIEC_GT, R.SHEET_JOB_KIND} <= set(lam_viec.LAN_NGAN)
     rs = (Path(__file__).resolve().parents[2] / 'rust' / 'crates' / 'may_chu' / 'src' / 'viec_nen' / 'lam_viec.rs').read_text(encoding='utf-8')
     for ten, py in (('CAC_LOAI', lam_viec.CAC_LOAI), ('LAN_DAI', lam_viec.LAN_DAI), ('LAN_NGAN', lam_viec.LAN_NGAN)):
         ds = re.search(rf'const {ten}: \[&str; \d+\] = \[([^\]]*)\]', rs).group(1)
@@ -201,7 +201,7 @@ def test_sheet_yeu_cau_dang_ghi_luc_lam_xong_khong_mat_luot(tren_may, db, phien,
     assert lam_viec.lam_mot_viec(nm, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'xong'
     assert xong_b.is_set()                     # máy làm việc đã chờ B
     b.close()
-    assert [v.trang_thai for v in _viec(phien, R.LOAI_VIEC_SHEET)] == ['cho']
+    assert [v.trang_thai for v in _viec(phien, R.SHEET_JOB_KIND)] == ['cho']
 
 
 def test_sheet_loi_bat_ngo_ve_hang(tren_may, db, phien, may_khach, vao, app_thu, monkeypatch):  # noqa: F811
@@ -216,7 +216,7 @@ def test_sheet_loi_bat_ngo_ve_hang(tren_may, db, phien, may_khach, vao, app_thu,
         raise RuntimeError('lỗi lạ')
     monkeypatch.setattr(R, '_drive_lam', hong)
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, app_thu.state.kho_tep, cac_loai=lam_viec.LAN_NGAN) == 'loi'
-    assert [(v.trang_thai, v.so_lan_nhan) for v in _viec(phien, R.LOAI_VIEC_SHEET)] == [('cho', 1)]
+    assert [(v.trang_thai, v.so_lan_nhan) for v in _viec(phien, R.SHEET_JOB_KIND)] == [('cho', 1)]
 
 
 # ------------------------------------------------------------------------------------------------------------ Dọn ảnh cũ

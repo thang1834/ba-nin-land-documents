@@ -21,7 +21,7 @@ POST /api/v1/phien-ocr/{id}/khoi-phuc-luot      quyền sửa — {luot}: trả 
 POST /api/v1/phien-ocr/{id}/khoi-phuc-dong      quyền sửa — {lich_su_id}: thêm lại dòng đã xóa (đúng mã dòng, trạng thái, ô, phần máy) → 201;
                                           mã dòng đã có → 409 da_co
 
-Khôi phục đi đúng đường lưu thường của Rà soát OCR (routers/ra_soat._ghi_thay_doi: khóa lạc quan, nhật ký, sự kiện, ghi sổ nền, 423 khi Ép
+Khôi phục đi đúng đường lưu thường của Rà soát OCR (routers/ra_soat._save_row_changes: khóa lạc quan, nhật ký, sự kiện, ghi sổ nền, 423 khi Ép
 chạy lại; C của dòng đơn tính lại từ V / W); chính lần khôi phục cũng vào lịch sử, nguồn 'khoi_phuc'. Các tuyến ghi nhận Idempotency-Key."""
 
 from typing import Literal
@@ -72,7 +72,7 @@ def _duoc_sua(phien, ai, dia_ban_id):
 
 
 def _phien_ocr(phien, ai, id_, can):
-    po = R._phien_ocr(phien, id_)
+    po = R._require_ocr_session(phien, id_)
     kiem_quyen(phien, ai, po.dia_ban_id, can)
     return po
 
@@ -118,7 +118,7 @@ def lich_su_dia_ban(id_: int, loai: Literal['theo_doi', 'quy_chu', 'don'], ma: s
 
 # ------------------------------------------------------------------------------------------------------------ khôi phục
 def _thay_doi_tho(phien, bg, po, tho):
-    """Giá trị thô (dạng lich_su) của các ô sẽ đặt → thay đổi cho R._ghi_thay_doi; dòng đơn: C theo V / W như lưu thường."""
+    """Giá trị thô (dạng lich_su) của các ô sẽ đặt → thay đổi cho R._save_row_changes; dòng đơn: C theo V / W như lưu thường."""
     ra_soat, _ = RS.loi()
     goc = RS.dong_tu_ban_ghi(bg)
     vals = {c: RS.giai_ma(v) for c, v in tho.items() if c not in LSD.TEN_RA_SOAT}
@@ -143,13 +143,13 @@ def _vang_lai(dat, cac_lan):
 
 @router.post('/ra-soat-dong/{id_}/khoi-phuc')
 def khoi_phuc_o(id_: int, vao: KhoiPhucO, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    bg, po = R._dong(phien, id_)
+    bg, po = R._require_row(phien, id_)
     kiem_quyen(phien, ai, po.dia_ban_id, 'sua')
     may_tho.chan_khi_ep_chay_lai(phien, po, bg.bang)
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
         return cu
     ls = phien.get(M.LichSu, vao.lich_su_id)
-    if (ls is None or ls.bang != R.DOI_TUONG or ls.viec != 'sua' or ls.phien_ocr_id != po.id
+    if (ls is None or ls.bang != R.EVENT_OBJECT or ls.viec != 'sua' or ls.phien_ocr_id != po.id
             or not (ls.ban_ghi_id == bg.id or (ls.ma == bg.ma_dong and ls.nhom == bg.bang))):
         raise LoiApi(404, KHONG_CO, 'Không có lần sửa này của dòng — đọc lại lịch sử.')
     duoc = _cot_khoi_phuc(bg, ls)
@@ -170,10 +170,10 @@ def khoi_phuc_o(id_: int, vao: KhoiPhucO, ai: NguoiHienTai = DANG_NHAP, lap: Yeu
         return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': True, 'thong_bao': 'Các ô đó đang đúng giá trị cũ — không có gì để khôi phục.',
                                                  'dong': RS.ra_dong(bg, RS.cung_ho_so(phien, bg)), 'so_nen': SN.cau(phien, po, bg.bang),
                                                  'da_hen_so_nen': False})
-    bg = R._ghi_thay_doi(phien, ai, bg, po, vao.phien_ban, thay_doi, _vang_lai(dat, [ls]))
+    bg = R._save_row_changes(phien, ai, bg, po, vao.phien_ban, thay_doi, _vang_lai(dat, [ls]))
     dong = RS.ra_dong(bg, RS.cung_ho_so(phien, bg))
-    dong_bo.phat(phien, 'sua', R.DOI_TUONG, bg.id, po.dia_ban_id, R._du_lieu_su_kien(bg, dong))
-    da_hen, cau_so = R._hen_so_nen(phien, ai, po, bg.bang, bg.trang_thai)
+    dong_bo.phat(phien, 'sua', R.EVENT_OBJECT, bg.id, po.dia_ban_id, R._event_data(bg, dong))
+    da_hen, cau_so = R._schedule_ledger_update(phien, ai, po, bg.bang, bg.trang_thai)
     return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': False, 'thong_bao': f'Đã khôi phục {len(cot)} ô của {bg.ma_dong}', 'dong': dong,
                                              'so_nen': cau_so, 'da_hen_so_nen': da_hen})
 
@@ -186,7 +186,7 @@ def _them_lai(phien, ai, po, ls):
     if id_ is None:
         return None
     bg = phien.get(D, id_)
-    nhat_ky.ghi(phien, ai, 'them', R.DOI_TUONG, bg.id, sau=RS.anh(bg), dia_ban_id=po.dia_ban_id)
+    nhat_ky.ghi(phien, ai, 'them', R.EVENT_OBJECT, bg.id, sau=RS.anh(bg), dia_ban_id=po.dia_ban_id)
     return bg
 
 
@@ -198,17 +198,17 @@ def _xong(phien, ai, po, doi):
             cung.setdefault(d.ma_ho_so, []).append(d)
         cua = [(loai, bg) for loai, bg in doi if bg.bang == bang]
         for loai, bg in cua:
-            dong_bo.phat(phien, loai, R.DOI_TUONG, bg.id, po.dia_ban_id, R._du_lieu_su_kien(bg, RS.ra_dong(bg, cung[bg.ma_ho_so])))
+            dong_bo.phat(phien, loai, R.EVENT_OBJECT, bg.id, po.dia_ban_id, R._event_data(bg, RS.ra_dong(bg, cung[bg.ma_ho_so])))
         _, review = RS.loi()
         for tt in {bg.trang_thai for _, bg in cua} - {review.STATUS_CHUA}:
-            R._hen_so_nen(phien, ai, po, bang, tt)
+            R._schedule_ledger_update(phien, ai, po, bang, tt)
 
 
 @router.post('/phien-ocr/{id_}/khoi-phuc-dong')
 def khoi_phuc_dong(id_: int, vao: KhoiPhucDong, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     po = _phien_ocr(phien, ai, id_, 'sua')
     ls = phien.get(M.LichSu, vao.lich_su_id)
-    if ls is None or ls.bang != R.DOI_TUONG or ls.viec != 'xoa' or ls.phien_ocr_id != po.id:
+    if ls is None or ls.bang != R.EVENT_OBJECT or ls.viec != 'xoa' or ls.phien_ocr_id != po.id:
         raise LoiApi(404, KHONG_CO, 'Không có dòng đã xóa này ở phiên — đọc lại lịch sử.')
     may_tho.chan_khi_ep_chay_lai(phien, po, ls.nhom)
     if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
@@ -225,7 +225,7 @@ def khoi_phuc_dong(id_: int, vao: KhoiPhucDong, ai: NguoiHienTai = DANG_NHAP, la
 def khoi_phuc_luot(id_: int, vao: KhoiPhucLuot, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
     po = _phien_ocr(phien, ai, id_, 'sua')
     L, D = M.LichSu, M.RaSoatDong
-    cua_luot = (L.luot == vao.luot, L.bang == R.DOI_TUONG, L.phien_ocr_id == po.id)
+    cua_luot = (L.luot == vao.luot, L.bang == R.EVENT_OBJECT, L.phien_ocr_id == po.id)
     n = phien.execute(select(func.count()).select_from(L).where(*cua_luot)).scalar_one()
     if not n:
         raise LoiApi(404, KHONG_CO, 'Không có lượt này ở phiên — đọc lại lịch sử.')
@@ -272,7 +272,7 @@ def khoi_phuc_luot(id_: int, vao: KhoiPhucLuot, ai: NguoiHienTai = DANG_NHAP, la
     for bg in sorted({*ban_ghi, *them_lai}, key=lambda d: d.id):
         thay_doi = _thay_doi_tho(phien, bg, po, tho[bg.id]) if tho.get(bg.id) else {}
         if thay_doi:
-            bg = R._ghi_thay_doi(phien, ai, bg, po, bg.phien_ban, thay_doi, vang[bg.id])
+            bg = R._save_row_changes(phien, ai, bg, po, bg.phien_ban, thay_doi, vang[bg.id])
         if thay_doi or bg.id in them_ids:
             doi.append(('them' if bg.id in them_ids else 'sua', bg))
     _xong(phien, ai, po, doi)

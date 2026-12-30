@@ -82,7 +82,7 @@ from trung_tam.xac_thuc import ADMIN, NguoiHienTai
 
 router = APIRouter(prefix='/api/v1/nhap')
 KHONG_NHAP_DUOC = 'khong_nhap_duoc'
-THU_MUC_BAO_CAO_NGAY = 'bao_cao_ngay'       # = routers/tien_do_bao_cao_ngay.THU_MUC (file BÁO CÁO CÔNG VIỆC của địa bàn trong cây tệp)
+THU_MUC_BAO_CAO_NGAY = 'bao_cao_ngay'       # = routers/tien_do_bao_cao_ngay.REPORT_DIR (file BÁO CÁO CÔNG VIỆC của địa bàn trong cây tệp)
 MAU_BANG = r'^ra_soat[\w.\-]*\.xlsx$'
 CO_TEP_TOI_DA = 300 * 1024 * 1024
 NGUON_MAY = 'may_quan_tri'                  # bao_cao.tham_so['nguon'] của báo cáo máy quản trị đẩy lên (máy chủ tự xuất: tham số của việc)
@@ -721,7 +721,7 @@ def tep_dia_ban(id_: int, vao: TepDiaBanVao, request: Request, nen: BackgroundTa
     if bcn and not giu:
         _ghi(phien, ai, 'bao_cao_ngay', id_, {'tep': [d for d, _ in bcn]})    # mốc: bản đang có là bản máy quản trị đẩy lên
         from trung_tam.routers import tien_do_bao_cao_ngay as BCN_R
-        BCN_R._hen_dong_bo(nen, request, id_, phien)                   # bản Google Sheet cố định theo file vừa đẩy
+        BCN_R._schedule_sheet_sync(nen, request, id_, phien)                   # bản Google Sheet cố định theo file vừa đẩy
     return {**kq, **({'giu_may_chu': giu} if giu else {})}
 
 
@@ -776,7 +776,7 @@ def ban_do_phan_loai(id_: int, vao: PhanLoaiVao, ai: NguoiHienTai = DAY_LEN, phi
     # hậu kiểm nhầm số thửa (#1115) toàn bộ tờ lớp chính với phân loại vừa thay — lượt cuối của day_len, trạng thái chốt để báo
     canh_bao = BDT.canh_bao_nham_so_thua(phien, db)
     # 'luc' {phiên: lúc Bước 1 chạy trên máy quản trị} của các phiên vừa ghi (TDP giữ bản máy thợ không có khóa 'luc'): bảng không có
-    # cột giờ — cột Xong lúc của trang Tiến độ đọc ở dòng nhật ký này (routers/tien_do._luc_buoc_1)
+    # cột giờ — cột Xong lúc của trang Tiến độ đọc ở dòng nhật ký này (routers/tien_do._step1_times)
     BDT.bao_doi(phien, ai, db, 'day_len', {'phan_loai': kq, 'luc': {d['phien']: d['luc'] for d in cac_tdp if d.get('luc')},
                                            **({'giu_may_chu': giu} if giu else {}),
                                            **({'canh_bao_nham_so_thua': canh_bao} if canh_bao['so'] else {})})

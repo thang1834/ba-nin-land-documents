@@ -38,7 +38,7 @@ use crate::xac_thuc::{dia_ban_duoc_sua, dia_ban_duoc_xem};
 /// Tên công tắc của GET …/tai-file: trả lời là tệp xlsx (mod.rs đổi header sau commit).
 pub const TAI_FILE: &str = "GET /api/v1/dia-ban/{id}/bao-cao-ngay/tai-file";
 const MIME_XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-/// KHOA_BAO_CAO_NGAY của bản Python (pg_advisory_xact_lock(khóa, id địa bàn))
+/// REPORT_LOCK_KEY của bản Python (pg_advisory_xact_lock(khóa, id địa bàn))
 const KHOA: i32 = 731_420_021;
 const SO_TOI_DA: i64 = 9_999_999;
 /// MAY của bản Python: 'may' của tóm tắt
@@ -50,7 +50,7 @@ fn cau_khai_thon(cap: &str) -> String {
     format!("khai danh sách {} ở trang Quản trị", loi::thon::chu_thon(cap))
 }
 
-/// `tien_do_bao_cao_ngay._thon`: xã → thôn, phường → TDP, chưa biết → thôn / TDP (28/11/2026).
+/// `tien_do_bao_cao_ngay._village_word`: xã → thôn, phường → TDP, chưa biết → thôn / TDP (28/11/2026).
 fn chu_thon_bcn(cap: &str) -> &'static str {
     match cap {
         "Xã" => "thôn",

@@ -80,7 +80,7 @@ from trung_tam.routers.don_dkdd import ten_nguoi
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
-ANH_TOI_DA = 25 * 1024 * 1024                    # một ảnh điện thoại gửi (trước chuẩn hóa)
+MAX_IMAGE_BYTES = 25 * 1024 * 1024                    # một ảnh điện thoại gửi (trước chuẩn hóa)
 
 
 class TaoVao(BaseModel):
@@ -131,114 +131,114 @@ class ChuyenVao(BaseModel):
     nguoi: int | None = None
 
 
-def _kho(request):
-    kho = request.app.state.kho_tep
-    if kho is None:
+def _file_store(request):
+    store = request.app.state.kho_tep
+    if store is None:
         raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa nhận được ảnh — báo quản trị viên.')
-    return kho
+    return store
 
 
-def _dia_ban(phien, ai, id_, can):
-    if phien.get(M.DiaBan, id_) is None:
+def _require_locality(session, user, id_, permission):
+    if session.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(phien, ai, id_, can)
+    kiem_quyen(session, user, id_, permission)
 
 
-CAU_HO_SO_DIEN_THOAI = 'Điện thoại ghép bằng mã chỉ mở được hồ sơ của mình hoặc hồ sơ hôm nay — hồ sơ khác xem trên máy tính.'
+PHONE_SCOPE_MESSAGE = 'Điện thoại ghép bằng mã chỉ mở được hồ sơ của mình hoặc hồ sơ hôm nay — hồ sơ khác xem trên máy tính.'
 
 
-def _pham_vi(ai, h):
+def _require_phone_scope(user, record):
     """Phiên điện thoại (BM-5): hồ sơ ngoài TN.thay_duoc → 403 (cửa Rust nhường Python mọi tuyến Tiếp nhận của phiên điện thoại)."""
-    if not TN.thay_duoc(ai, h):
-        raise LoiApi(403, KHONG_DU_QUYEN, CAU_HO_SO_DIEN_THOAI)
+    if not TN.thay_duoc(user, record):
+        raise LoiApi(403, KHONG_DU_QUYEN, PHONE_SCOPE_MESSAGE)
 
 
-def _ho_so(phien, ai, id_, can, khoa=False):
-    h = TN.doc(phien, id_, khoa=khoa)
-    kiem_quyen(phien, ai, h.dia_ban_id, can)
-    _pham_vi(ai, h)
-    return h
+def _require_record(session, user, id_, permission, lock=False):
+    record = TN.doc(session, id_, khoa=lock)
+    kiem_quyen(session, user, record.dia_ban_id, permission)
+    _require_phone_scope(user, record)
+    return record
 
 
-def _ten_nguoi(phien, cac):
+def _author_names(session, records):
     """{id người: tên hiện} của những người đã gửi các hồ sơ này — mỗi hồ sơ kèm `nguoi_lam` (như _nguoi_lam của đơn ĐKĐĐ)."""
-    ids = {h.nguoi_dung_id for h in cac} - {None}
-    return {nd.id: ten_nguoi(nd) for nd in phien.execute(select(M.NguoiDung).where(M.NguoiDung.id.in_(ids))).scalars()} if ids else {}
+    ids = {h.nguoi_dung_id for h in records} - {None}
+    return {nd.id: ten_nguoi(nd) for nd in session.execute(select(M.NguoiDung).where(M.NguoiDung.id.in_(ids))).scalars()} if ids else {}
 
 
-def _ra(h, trang, ai, kiem=None, ten=None):
-    kq = TN.ra_ho_so(h, trang, ai, kiem)
-    kq['dang_nhan'] = TN.dang_nhan(h, trang)
-    if ten is not None:
-        kq['nguoi_lam'] = ten.get(h.nguoi_dung_id, '')
+def _record_payload(record, pages, user, checks=None, names=None):
+    kq = TN.ra_ho_so(record, pages, user, checks)
+    kq['dang_nhan'] = TN.dang_nhan(record, pages)
+    if names is not None:
+        kq['nguoi_lam'] = names.get(record.nguoi_dung_id, '')
     return kq
 
 
-def _json(phien, h, ai=None, kiem=True):
-    trang = TN.cac_trang(phien, [h.id])[h.id]
+def _record_json(session, record, user=None, with_checks=True):
+    trang = TN.cac_trang(session, [record.id])[record.id]
     k = None
-    if kiem and TN.chua_chuyen(h):
+    if with_checks and TN.chua_chuyen(record):
         # theo id như danh sách trong ngày (TN.ho_so_ngay) và bản Rust: hồ sơ trùng mã được nêu là hồ sơ id nhỏ nhất, không theo vị trí
         # dòng trong bảng (01/12/2026 — trước đó không ORDER BY, hai bản nêu hai hồ sơ khác nhau sau khi bảng bị ghi xóa nhiều)
-        cung = phien.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == h.dia_ban_id, M.TnHoSo.ngay == h.ngay)
+        cung = session.execute(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == record.dia_ban_id, M.TnHoSo.ngay == record.ngay)
                              .order_by(M.TnHoSo.id)).scalars().all()
-        k = TN.kiem_ngay(cung, TN.cac_trang(phien, [x.id for x in cung])).get(h.id, [])
-    return _ra(h, trang, ai, k, _ten_nguoi(phien, [h]) if ai is not None else None)
+        k = TN.kiem_ngay(cung, TN.cac_trang(session, [x.id for x in cung])).get(record.id, [])
+    return _record_payload(record, trang, user, k, _author_names(session, [record]) if user is not None else None)
 
 
-def _ghi(phien, ai, id_, lap, viec, rev=None, bg=None, request=None):
+def _update_record(session, user, id_, replay, action, rev=None, background=None, request=None):
     """Mẫu tuyến ghi một hồ sơ: quyền sửa → khóa lặp → khóa hàng → kiểm rev → việc → trả hồ sơ mới. bg + request: việc trả True (bìa
     đổi hình) thì hẹn máy chủ đọc lại mã từ bìa sau khi ghi."""
-    h = TN.doc(phien, id_)
-    kiem_quyen(phien, ai, h.dia_ban_id, 'sua')
-    _pham_vi(ai, h)
-    cu = dong_bo.lap_lai(phien, ai, lap)
+    record = TN.doc(session, id_)
+    kiem_quyen(session, user, record.dia_ban_id, 'sua')
+    _require_phone_scope(user, record)
+    cu = dong_bo.lap_lai(session, user, replay)
     if cu is not None:
         return cu
-    h = TN.doc(phien, id_, khoa=True)
-    TN.kiem_rev(h, rev, lambda x: _json(phien, x, ai, kiem=False))
-    if viec(h) is True and bg is not None:
-        _hen_doc_bia(request, bg, phien, h)
-    return dong_bo.tra_loi(phien, lap, 200, _json(phien, h, ai))
+    record = TN.doc(session, id_, khoa=True)
+    TN.kiem_rev(record, rev, lambda x: _record_json(session, x, user, kiem=False))
+    if action(record) is True and background is not None:
+        _schedule_cover_read(request, background, session, record)
+    return dong_bo.tra_loi(session, replay, 200, _record_json(session, record, user))
 
 
-def _hen_gt(request, bg, h, t, phien=None):
+def _schedule_id_card(request, background, record, page, session=None):
     """Trang GT vừa nhận: dò thẻ / làm rõ / xoay chạy nền sau khi trả lời (TN.xu_ly_gt_nen) — điện thoại không phải chờ.
     TRUNG_TAM_NEN_HANG_VIEC=1 (viec.nen_qua_hang): một việc trong hàng việc, xếp trong giao dịch `phien` của yêu cầu (TN.hen_gt)."""
-    if phien is not None and VIEC.nen_qua_hang():
-        TN.hen_gt(phien, h, t)
+    if session is not None and VIEC.nen_qua_hang():
+        TN.hen_gt(session, record, page)
         return
-    bg.add_task(TN.xu_ly_gt_nen, request.app.state.nha_may_phien, request.app.state.kho_tep, h.id, t.id)
+    background.add_task(TN.xu_ly_gt_nen, request.app.state.nha_may_phien, request.app.state.kho_tep, record.id, page.id)
 
 
-def _hen_doc_bia(request, bg, phien, h):
+def _schedule_cover_read(request, background, session, record):
     """Xếp việc đọc mã bìa vào hàng việc trong giao dịch của yêu cầu (TN.hen_doc_bia — máy làm việc của máy chủ đọc; `bg` giữ cho chữ
     ký cũ). app.state.doc_ma_bia = False (test không cần RapidOCR) thì không xếp."""
     kho = request.app.state.kho_tep
-    if kho is not None and getattr(request.app.state, 'doc_ma_bia', True) and TN.can_doc_bia(phien, h):
-        TN.hen_doc_bia(phien, h)
+    if kho is not None and getattr(request.app.state, 'doc_ma_bia', True) and TN.can_doc_bia(session, record):
+        TN.hen_doc_bia(session, record)
 
 
 # ------------------------------------------------------------------------------------------------------------ danh sách
 @router.get('/dia-ban/{id_}/tiep-nhan')
 def danh_sach(id_: int, ngay: str = Query('hom-nay', max_length=10), cua_toi: bool = False, nguoi: int | None = None,
-              ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    _dia_ban(phien, ai, id_, 'xem')
-    cua_toi = cua_toi or ai.chi_dien_thoai          # phiên điện thoại: chỉ hồ sơ của chính mình (BM-5)
+              user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    _require_locality(session, user, id_, 'xem')
+    cua_toi = cua_toi or user.chi_dien_thoai          # phiên điện thoại: chỉ hồ sơ của chính mình (BM-5)
     hom_nay = TN.hom_nay()
     try:
         ngay_d = hom_nay if ngay == 'hom-nay' else date.fromisoformat(ngay)
     except ValueError:
         raise LoiApi(422, DU_LIEU_SAI, 'Ngày phải dạng yyyy-mm-dd.', truong='ngay') from None
-    su_kien_id = dong_bo.id_su_kien_moi_nhat(phien)
-    cac, trang_cua = TN.ho_so_ngay(phien, id_, ngay_d)
+    su_kien_id = dong_bo.id_su_kien_moi_nhat(session)
+    cac, trang_cua = TN.ho_so_ngay(session, id_, ngay_d)
     kiem = TN.kiem_ngay(cac, trang_cua)
     _, _, _, KT, KL = TN.loi()
-    thay = [h for h in cac if TN.thay_duoc(ai, h, nguoi) and (not cua_toi or h.nguoi_dung_id == ai.nguoi.id)]
-    ten = _ten_nguoi(phien, thay)
-    ds = [_ra(h, trang_cua[h.id], ai, kiem.get(h.id) if TN.chua_chuyen(h) else None, ten) for h in thay]
-    ngay_so = phien.execute(TN.loc_nguoi(select(M.TnHoSo.ngay, func.count()).where(M.TnHoSo.dia_ban_id == id_, M.TnHoSo.trang_thai != 'huy'),
-                                         ai, nguoi).group_by(M.TnHoSo.ngay).order_by(M.TnHoSo.ngay.desc())).all()
+    thay = [h for h in cac if TN.thay_duoc(user, h, nguoi) and (not cua_toi or h.nguoi_dung_id == user.nguoi.id)]
+    ten = _author_names(session, thay)
+    ds = [_record_payload(h, trang_cua[h.id], user, kiem.get(h.id) if TN.chua_chuyen(h) else None, ten) for h in thay]
+    ngay_so = session.execute(TN.loc_nguoi(select(M.TnHoSo.ngay, func.count()).where(M.TnHoSo.dia_ban_id == id_, M.TnHoSo.trang_thai != 'huy'),
+                                         user, nguoi).group_by(M.TnHoSo.ngay).order_by(M.TnHoSo.ngay.desc())).all()
     cac_ngay = [{'ngay': n.isoformat(), 'so': s} for n, s in ngay_so]
     if hom_nay.isoformat() not in {x['ngay'] for x in cac_ngay}:
         cac_ngay.insert(0, {'ngay': hom_nay.isoformat(), 'so': 0})
@@ -248,7 +248,7 @@ def danh_sach(id_: int, ngay: str = Query('hom-nay', max_length=10), cua_toi: bo
     for h in cac:
         if h.trang_thai != 'huy':
             so_ngay[h.nguoi_dung_id] = so_ngay.get(h.nguoi_dung_id, 0) + 1
-    cac_nguoi = phien.execute(select(M.NguoiDung).where(M.NguoiDung.id.in_(
+    cac_nguoi = session.execute(select(M.NguoiDung).where(M.NguoiDung.id.in_(
         select(M.TnHoSo.nguoi_dung_id).where(M.TnHoSo.dia_ban_id == id_, M.TnHoSo.trang_thai != 'huy')))).scalars().all()
     nguoi_lam = sorted(({'id': nd.id, 'ten': ten_nguoi(nd), 'so': so_ngay.get(nd.id, 0)} for nd in cac_nguoi),
                        key=lambda x: (x['ten'].lower(), x['id']))
@@ -260,46 +260,46 @@ def danh_sach(id_: int, ngay: str = Query('hom-nay', max_length=10), cua_toi: bo
             'tong': {'ho_so': sum(1 for h in ds if h['trang_thai'] != 'huy'),
                      'trang': sum(len(h['trang']) for h in ds if h['trang_thai'] != 'huy'),
                      'dang_chup': sum(1 for h in ds if h['dang_nhan'])},
-            'thon': list(phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == id_).order_by(M.Thon.thu_tu, M.Thon.ten)).scalars()),
+            'thon': list(session.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == id_).order_by(M.Thon.thu_tu, M.Thon.ten)).scalars()),
             'su_kien_id': su_kien_id}
 
 
 @router.get('/dia-ban/{id_}/tiep-nhan/tim')
-def tim(id_: int, tu: str = Query(min_length=1, max_length=60), nguoi: int | None = None, ai: NguoiHienTai = DANG_NHAP,
-        phien: Session = PHIEN):
-    _dia_ban(phien, ai, id_, 'xem')
+def tim(id_: int, tu: str = Query(min_length=1, max_length=60), nguoi: int | None = None, user: NguoiHienTai = DANG_NHAP,
+        session: Session = PHIEN):
+    _require_locality(session, user, id_, 'xem')
     chu = ''.join(tu.split()).upper()
-    cac = phien.execute(TN.loc_nguoi(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == id_, M.TnHoSo.ma.is_not(None),
-                                                            func.upper(func.replace(M.TnHoSo.ma, ' ', '')).contains(chu)), ai, nguoi)
+    cac = session.execute(TN.loc_nguoi(select(M.TnHoSo).where(M.TnHoSo.dia_ban_id == id_, M.TnHoSo.ma.is_not(None),
+                                                            func.upper(func.replace(M.TnHoSo.ma, ' ', '')).contains(chu)), user, nguoi)
                         .order_by(M.TnHoSo.ngay.desc(), M.TnHoSo.id.desc()).limit(100)).scalars().all()
-    trang_cua = TN.cac_trang(phien, [h.id for h in cac])
-    ten = _ten_nguoi(phien, cac)
-    return {'ho_so': [_ra(h, trang_cua[h.id], ai, ten=ten) for h in cac]}
+    trang_cua = TN.cac_trang(session, [h.id for h in cac])
+    ten = _author_names(session, cac)
+    return {'ho_so': [_record_payload(h, trang_cua[h.id], user, ten=ten) for h in cac]}
 
 
 @router.get('/dia-ban/{id_}/tiep-nhan/bo-sung')
-def bo_sung(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    _dia_ban(phien, ai, id_, 'xem')
-    return {'ngay': TN.hom_nay().isoformat(), 'ho_so': TN.bo_sung(phien, ai, id_)}
+def bo_sung(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    _require_locality(session, user, id_, 'xem')
+    return {'ngay': TN.hom_nay().isoformat(), 'ho_so': TN.bo_sung(session, user, id_)}
 
 
 # ------------------------------------------------------------------------------------------------------------ một hồ sơ
 @router.post('/dia-ban/{id_}/tiep-nhan', status_code=201)
-def tao(id_: int, vao: TaoVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    _dia_ban(phien, ai, id_, 'sua')
-    cu = dong_bo.lap_lai(phien, ai, lap)
+def tao(id_: int, payload: TaoVao, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+    _require_locality(session, user, id_, 'sua')
+    cu = dong_bo.lap_lai(session, user, replay)
     if cu is not None:
         return cu
-    h = TN.tao(phien, ai, id_, ' '.join(vao.thon.split()))
-    return dong_bo.tra_loi(phien, lap, 201, _json(phien, h, ai))
+    h = TN.tao(session, user, id_, ' '.join(payload.thon.split()))
+    return dong_bo.tra_loi(session, replay, 201, _record_json(session, h, user))
 
 
 @router.get('/tiep-nhan/{id_}')
-def mot(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    return _json(phien, _ho_so(phien, ai, id_, 'xem'), ai)
+def mot(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    return _record_json(session, _require_record(session, user, id_, 'xem'), user)
 
 
-class _TrangVao(TL.Form):
+class _PageForm(TL.Form):
     anh: UploadFile
     loai: Literal['GCN', 'GT']
     op: str | None = Field(None, min_length=8, max_length=80)
@@ -308,169 +308,169 @@ class _TrangVao(TL.Form):
 
 
 @router.post('/tiep-nhan/{id_}/trang')
-async def gui_trang(id_: int, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+async def gui_trang(id_: int, request: Request, background: BackgroundTasks, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Hồ sơ không có / không quyền sửa → 404 / 403 TRƯỚC khi nhận ảnh (BM-11, trung_tam/tai_len)."""
-    kho = _kho(request)
-    await run_in_threadpool(_ho_so, phien, ai, id_, 'sua')
-    await run_in_threadpool(nha, phien)                     # ảnh tới 25 MB từ điện thoại: không giữ kết nối CSDL trong lúc nhận
-    async with TL.nhan(request, _TrangVao) as vao:
-        return await run_in_threadpool(_gui_trang, phien, ai, kho, request, bg, id_, vao)
+    store = _file_store(request)
+    await run_in_threadpool(_require_record, session, user, id_, 'sua')
+    await run_in_threadpool(nha, session)                     # ảnh tới 25 MB từ điện thoại: không giữ kết nối CSDL trong lúc nhận
+    async with TL.nhan(request, _PageForm) as payload:
+        return await run_in_threadpool(_receive_page, session, user, store, request, background, id_, payload)
 
 
-def _gui_trang(phien, ai, kho, request, bg, id_, vao):
-    anh, loai, op, thay, may_tinh = vao.anh, vao.loai, vao.op, vao.thay, vao.may_tinh
-    du_lieu = anh.file.read(ANH_TOI_DA + 1)
-    if len(du_lieu) > ANH_TOI_DA:
+def _receive_page(session, user, store, request, background, id_, payload):
+    anh, loai, op, thay, may_tinh = payload.anh, payload.loai, payload.op, payload.thay, payload.may_tinh
+    du_lieu = anh.file.read(MAX_IMAGE_BYTES + 1)
+    if len(du_lieu) > MAX_IMAGE_BYTES:
         raise LoiApi(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
-    h = _ho_so(phien, ai, id_, 'sua', khoa=True)
-    t, da_co, doi_bia = TN.nhan_trang(phien, kho, ai, h, loai, du_lieu, op, thay, may_tinh=may_tinh)
+    record = _require_record(session, user, id_, 'sua', khoa=True)
+    page, da_co, doi_bia = TN.nhan_trang(session, store, user, record, loai, du_lieu, op, thay, may_tinh=may_tinh)
     if loai == 'GT' and not da_co:
-        _hen_gt(request, bg, h, t, phien)
+        _schedule_id_card(request, background, record, page, session)
     if doi_bia:
-        _hen_doc_bia(request, bg, phien, h)
+        _schedule_cover_read(request, background, session, record)
     if not da_co:                                  # sau cùng: BackgroundTasks chạy lần lượt — phần so không làm trễ dò GT / đọc bìa
-        TN.hen_so_nhan(bg, request.app.state.nha_may_phien, kho, t, du_lieu)
-    kq = {'trang': TN.ra_trang(t), 'rev': h.phien_ban, 'da_co': da_co}
-    return {**kq, 'ho_so': _json(phien, h, ai)} if may_tinh else kq
+        TN.hen_so_nhan(background, request.app.state.nha_may_phien, store, page, du_lieu)
+    kq = {'trang': TN.ra_trang(page), 'rev': record.phien_ban, 'da_co': da_co}
+    return {**kq, 'ho_so': _record_json(session, record, user)} if may_tinh else kq
 
 
 @router.delete('/tiep-nhan/{id_}/trang/{trang_id}')
-def xoa_trang(id_: int, trang_id: int, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    h = _ho_so(phien, ai, id_, 'sua', khoa=True)
-    if TN.xoa_trang(phien, ai, h, trang_id):
-        _hen_doc_bia(request, bg, phien, h)
-    return {'rev': h.phien_ban, 'ho_so': _json(phien, h, ai)}
+def xoa_trang(id_: int, trang_id: int, request: Request, background: BackgroundTasks, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    h = _require_record(session, user, id_, 'sua', khoa=True)
+    if TN.xoa_trang(session, user, h, trang_id):
+        _schedule_cover_read(request, background, session, h)
+    return {'rev': h.phien_ban, 'ho_so': _record_json(session, h, user)}
 
 
 @router.post('/tiep-nhan/{id_}/trang/{trang_id}/xoay')
-def xoay_trang(id_: int, trang_id: int, vao: XoayVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN,
-               lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.xoay_trang(phien, ai, h, trang_id, vao.do), vao.rev)
+def xoay_trang(id_: int, trang_id: int, payload: XoayVao, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN,
+               replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: TN.xoay_trang(session, user, h, trang_id, payload.do), payload.rev)
 
 
 @router.post('/tiep-nhan/{id_}/trang/{trang_id}/sua')
-def sua_trang(id_: int, trang_id: int, vao: SuaTrangVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP,
-              phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.sua_trang(phien, ai, h, trang_id, vao.viec), vao.rev, bg, request)
+def sua_trang(id_: int, trang_id: int, payload: SuaTrangVao, request: Request, background: BackgroundTasks, user: NguoiHienTai = DANG_NHAP,
+              session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: TN.sua_trang(session, user, h, trang_id, payload.viec), payload.rev, background, request)
 
 
 @router.post('/tiep-nhan/{id_}/trang/{trang_id}/nan')
-def nan_trang(id_: int, trang_id: int, vao: NanVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP,
-              phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.nan_trang(phien, ai, h, trang_id, vao.goc), vao.rev, bg, request)
+def nan_trang(id_: int, trang_id: int, payload: NanVao, request: Request, background: BackgroundTasks, user: NguoiHienTai = DANG_NHAP,
+              session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: TN.nan_trang(session, user, h, trang_id, payload.goc), payload.rev, background, request)
 
 
 @router.post('/tiep-nhan/{id_}/trang/{trang_id}/doc-vung')
-def doc_vung(id_: int, trang_id: int, vao: VungVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    kho = _kho(request)
-    return TN.doc_vung(kho, phien, _ho_so(phien, ai, id_, 'xem'), trang_id, vao.vung)
+def doc_vung(id_: int, trang_id: int, payload: VungVao, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    store = _file_store(request)
+    return TN.doc_vung(store, session, _require_record(session, user, id_, 'xem'), trang_id, payload.vung)
 
 
 @router.post('/tiep-nhan/{id_}/doi-nhom')
-def doi_nhom(id_: int, vao: RevVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN,
-             lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.doi_nhom(phien, ai, h), vao.rev, bg, request)
+def doi_nhom(id_: int, payload: RevVao, request: Request, background: BackgroundTasks, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN,
+             replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: TN.doi_nhom(session, user, h), payload.rev, background, request)
 
 
 @router.post('/tiep-nhan/{id_}/thu-hoi')
-def thu_hoi(id_: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.thu_hoi(phien, ai, h), vao.rev)
+def thu_hoi(id_: int, payload: RevVao, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: TN.thu_hoi(session, user, h), payload.rev)
 
 
 @router.get('/tiep-nhan/{id_}/trang/{trang_id}/anh')
 def anh_trang(id_: int, trang_id: int, request: Request, canh: int | None = Query(None, ge=160, le=2000), nan: bool = True,
-              ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    kho = _kho(request)
-    h = _ho_so(phien, ai, id_, 'xem')
-    t = phien.get(M.TnTrang, trang_id)
+              user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    store = _file_store(request)
+    h = _require_record(session, user, id_, 'xem')
+    t = session.get(M.TnTrang, trang_id)
     if t is None or t.ho_so_id != h.id:
         raise LoiApi(404, KHONG_CO, 'Trang này không còn trong hồ sơ.')
     try:
-        jpeg = TN.jpeg_trang(kho, phien, t, canh, nan=nan)
+        jpeg = TN.jpeg_trang(store, session, t, canh, nan=nan)
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'Ảnh của trang này không còn trong kho tệp của máy chủ.') from None
-    nhat_ky.ghi_xem(phien, ai, 'tn_ho_so', h.id, f'Ảnh trang {t.loai}', h.dia_ban_id, h.ma)
+    nhat_ky.ghi_xem(session, user, 'tn_ho_so', h.id, f'Ảnh trang {t.loai}', h.dia_ban_id, h.ma)
     return Response(jpeg, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
 
 
 @router.put('/tiep-nhan/{id_}/ma')
-def dat_ma(id_: int, vao: MaVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.dat_ma(phien, ai, h, vao.ma, vao.boi), vao.rev)
+def dat_ma(id_: int, payload: MaVao, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: TN.dat_ma(session, user, h, payload.ma, payload.boi), payload.rev)
 
 
 @router.put('/tiep-nhan/{id_}/thon')
-def doi_thon(id_: int, vao: ThonVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.doi_thon(phien, ai, h, ' '.join(vao.thon.split())), vao.rev)
+def doi_thon(id_: int, payload: ThonVao, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: TN.doi_thon(session, user, h, ' '.join(payload.thon.split())), payload.rev)
 
 
 @router.post('/tiep-nhan/{id_}/hoan-tat')
-def hoan_tat(id_: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.hoan_tat(phien, ai, h), vao.rev)
+def hoan_tat(id_: int, payload: RevVao, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: TN.hoan_tat(session, user, h), payload.rev)
 
 
 @router.post('/tiep-nhan/{id_}/mo-lai')
-def mo_lai(id_: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.mo_lai(phien, ai, h), vao.rev)
+def mo_lai(id_: int, payload: RevVao, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: TN.mo_lai(session, user, h), payload.rev)
 
 
 @router.get('/tiep-nhan/{id_}/nguon-gt')
-def nguon_gt(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    return {'ho_so': TN.nguon_gt(phien, ai, _ho_so(phien, ai, id_, 'xem'))}
+def nguon_gt(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    return {'ho_so': TN.nguon_gt(session, user, _require_record(session, user, id_, 'xem'))}
 
 
 @router.post('/tiep-nhan/{id_}/gt-tu/{nguon_id}')
-def gt_tu(id_: int, nguon_id: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.chep_gt(phien, ai, h, nguon_id), vao.rev)
+def gt_tu(id_: int, nguon_id: int, payload: RevVao, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: TN.chep_gt(session, user, h, nguon_id), payload.rev)
 
 
 @router.delete('/tiep-nhan/{id_}')
-def huy(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.huy(phien, ai, h))
+def huy(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: TN.huy(session, user, h))
 
 
 @router.get('/tiep-nhan/{id_}/lich-su')
-def lich_su_ho_so(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    return HT.lich_su_ho_so(phien, ai, _ho_so(phien, ai, id_, 'xem'))
+def lich_su_ho_so(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    return HT.lich_su_ho_so(session, user, _require_record(session, user, id_, 'xem'))
 
 
 @router.post('/tiep-nhan/{id_}/hoan-tac')
-def hoan_tac(id_: int, vao: HoanTacVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN,
-             lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: HT.hoan_tac(phien, ai, request.app.state.kho_tep, h, vao.luot), vao.rev, bg, request)
+def hoan_tac(id_: int, payload: HoanTacVao, request: Request, background: BackgroundTasks, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN,
+             replay: YeuCauLap = KHOA_LAP):
+    return _update_record(session, user, id_, replay, lambda h: HT.hoan_tac(session, user, request.app.state.kho_tep, h, payload.luot), payload.rev, background, request)
 
 
 # ------------------------------------------------------------------------------------------------------------ dọn ảnh cũ
 @router.post('/dia-ban/{id_}/tiep-nhan/don-anh')
-def don_anh(id_: int, vao: DonAnhVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN,
-            lap: YeuCauLap = KHOA_LAP):
-    _dia_ban(phien, ai, id_, 'sua')
-    kho = _kho(request)
-    cu = dong_bo.lap_lai(phien, ai, lap)
+def don_anh(id_: int, payload: DonAnhVao, request: Request, background: BackgroundTasks, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN,
+            replay: YeuCauLap = KHOA_LAP):
+    _require_locality(session, user, id_, 'sua')
+    store = _file_store(request)
+    cu = dong_bo.lap_lai(session, user, replay)
     if cu is not None:
         return cu
-    truoc = vao.truoc_ngay or TN.hom_nay() - timedelta(days=TN.NGAY_GIU_ANH)
+    truoc = payload.truoc_ngay or TN.hom_nay() - timedelta(days=TN.NGAY_GIU_ANH)
     if truoc > TN.hom_nay():
         raise LoiApi(422, DU_LIEU_SAI, 'Chỉ dọn ảnh của những ngày đã qua.', truong='truoc_ngay')
-    tom, xoa = TN.don_anh(phien, ai, id_, truoc)
+    tom, xoa = TN.don_anh(session, user, id_, truoc)
     if VIEC.nen_qua_hang():                            # TRUNG_TAM_NEN_HANG_VIEC=1: máy làm việc xóa tệp (TN.lam_xoa_anh)
-        TN.hen_xoa_anh(phien, id_, xoa)
+        TN.hen_xoa_anh(session, id_, xoa)
     else:
         for sha in xoa:                                # dưới khóa theo sha256: ảnh cùng nội dung vừa gửi lại thì giữ (TN.xoa_tep_neu_bo)
-            bg.add_task(TN.xoa_tep_neu_bo, request.app.state.nha_may_phien, kho, sha)
-    return dong_bo.tra_loi(phien, lap, 200, tom)
+            background.add_task(TN.xoa_tep_neu_bo, request.app.state.nha_may_phien, store, sha)
+    return dong_bo.tra_loi(session, replay, 200, tom)
 
 
 # ------------------------------------------------------------------------------------------------------------ chuyển
 @router.post('/dia-ban/{id_}/tiep-nhan/chuyen')
-def chuyen(id_: int, vao: ChuyenVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN,
-           lap: YeuCauLap = KHOA_LAP):
-    _dia_ban(phien, ai, id_, 'sua')
-    kho = _kho(request)
-    cu = dong_bo.lap_lai(phien, ai, lap)
+def chuyen(id_: int, payload: ChuyenVao, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN,
+           replay: YeuCauLap = KHOA_LAP):
+    _require_locality(session, user, id_, 'sua')
+    store = _file_store(request)
+    cu = dong_bo.lap_lai(session, user, replay)
     if cu is not None:
         return cu
-    kq = TN.chuyen(phien, kho, ai, id_, vao.ngay, vao.ca_chua_kiem, set(vao.ids) if vao.ids is not None else None, vao.nguoi)
+    kq = TN.chuyen(session, store, user, id_, payload.ngay, payload.ca_chua_kiem, set(payload.ids) if payload.ids is not None else None, payload.nguoi)
     if not kq['ket_qua']:
         raise LoiApi(409, 'khong_co_ho_so', 'Không có hồ sơ nào chuyển được (hồ sơ lỗi / cần kiểm mã ở lại; hồ sơ vừa nhận ảnh trong '
                                             '2 phút chờ lượt sau).')
-    return dong_bo.tra_loi(phien, lap, 200, kq)
+    return dong_bo.tra_loi(session, replay, 200, kq)
