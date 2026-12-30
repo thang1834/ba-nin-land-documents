@@ -16,6 +16,7 @@ chốt riêng từng TDP như Mỏ Thổ 20/12/2026 — TDP đó không chạy k
 """
 
 import hashlib
+import re
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -47,9 +48,16 @@ GIAI_THICH = {
                   'Bổ sung cột theo tiêu đề dòng 2 đúng khuôn TDP.'),
     'ma_trung': ('Mã tờ-thửa trùng nhau trong cùng một sheet.',
                  'Xóa hoặc sửa mã trùng, mỗi thửa chỉ xuất hiện một lần trong sheet.'),
-    'dong_ma_hong': ('Dòng có một nửa mã tờ-thửa nhưng nửa còn lại trống/không phải số nguyên — '
+    'dong_ma_hong': ('Dòng có một nửa mã tờ-thửa nhưng nửa còn lại trống/không phải số nguyên dương — '
                       'thửa sẽ bị bỏ lặng lẽ khi import.',
-                      'Điền đủ Số tờ bản đồ + Số thứ tự thửa đất dạng số nguyên, hoặc xóa dòng nếu không phải thửa.'),
+                      'Điền đủ Số tờ bản đồ + Số thứ tự thửa đất dạng số nguyên dương, hoặc xóa dòng nếu không phải thửa.'),
+    'ma_3_cap_hong': ('Cặp tờ-thửa 3 cấp hỏng một nửa hoặc không phải số nguyên dương — '
+                       'thửa không khớp được tờ xã cũ/bản đồ 3 cấp.',
+                       'Điền đủ cả Số tờ bản đồ (3 cấp) + Số thứ tự thửa đất (3 cấp) dạng số nguyên dương, '
+                       'hoặc để trống cả hai nếu chưa có số 3 cấp.'),
+    'lookup_sai_dong_cot': ('Công thức lookup ở Chi tiết trỏ trực tiếp tới sheet nguồn nhưng sai sheet chứa thửa, '
+                             'sai cột hoặc sai dòng của thửa — Trạng thái/Ghi chú/In lại sẽ lặng lẽ lấy giá trị thửa khác.',
+                             'Sửa công thức trỏ đúng ô cùng cột, đúng dòng của thửa ở sheet nguồn chứa thửa đó.'),
     'ma_trung_giua_sheet_nguon': ('Mã tờ-thửa xuất hiện ở nhiều sheet nguồn khác nhau.',
                                   'Giữ mã thửa ở đúng một sheet nguồn, xóa khỏi các sheet còn lại.'),
     'thieu_o_chi_tiet': ('Có thửa ở sheet nguồn nhưng thiếu ở Chi tiết.',
@@ -112,9 +120,26 @@ def _number(value):
 
 def _parcel_code(sheet_no, parcel_no):
     sheet_no, parcel_no = _number(sheet_no), _number(parcel_no)
-    if sheet_no is None or parcel_no is None or not sheet_no.is_integer() or not parcel_no.is_integer():
+    if (sheet_no is None or parcel_no is None or not sheet_no.is_integer() or not parcel_no.is_integer()
+            or sheet_no <= 0 or parcel_no <= 0):
         return ''
     return f'{int(sheet_no)}_{int(parcel_no)}'
+
+
+# Công thức lookup dạng tham chiếu trực tiếp một ô: ='Đất NN'!C4 / ='Đất NN'!$C$4.
+# Công thức phức tạp (INDEX/MATCH/IF…) không khớp mẫu này và không bị kết luận sai dòng/cột.
+_DIRECT_REF = re.compile(r"^=\s*(?:'([^']+)'|([^\s!]+))!\$?([A-Za-z]+)\$?(\d+)\s*$")
+
+
+def _direct_ref(formula):
+    """Công thức tham chiếu trực tiếp một ô → (tên sheet, chỉ số cột 0-based, số dòng); không phải dạng đó → None."""
+    match = _DIRECT_REF.match(formula) if isinstance(formula, str) else None
+    if not match:
+        return None
+    column = 0
+    for letter in match.group(3).upper():
+        column = column * 26 + (ord(letter) - ord('A') + 1)
+    return match.group(1) or match.group(2), column - 1, int(match.group(4))
 
 
 def _column_index(ws):
@@ -169,8 +194,9 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     + `goi_y` (tiếng Việt) và `con_lai` (số mã chưa liệt kê khi vượt giới hạn 100 mã mỗi mục).
 
     `expected_total`: tổng thửa kỳ vọng ở sheet nguồn; `expected_per_sheet`: {tờ 2 cấp: số thửa kỳ vọng}.
-    Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, mã trùng, dòng mã tờ-thửa hỏng một nửa, Chi tiết ↔ nguồn lệch tập thửa hay
-    lệch giá trị cột tĩnh, ô lookup Chi tiết gõ trực tiếp, trạng thái/in lại ngoài danh mục, Danh mục
+    Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, mã trùng, dòng mã tờ-thửa hỏng một nửa/không dương,
+    cặp tờ-thửa 3 cấp hỏng một nửa, Chi tiết ↔ nguồn lệch tập thửa hay lệch giá trị cột tĩnh, ô lookup Chi tiết
+    gõ trực tiếp hoặc tham chiếu trực tiếp sai sheet/cột/dòng nguồn, trạng thái/in lại ngoài danh mục, Danh mục
     thiếu giá trị, diện tích không phải số dương, tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
     Cảnh báo (không chặn): TDP chưa ánh xạ Drive, chủ trống, Mã GCN trống, autoFilter kéo quá dòng dữ liệu,
     Tổng hợp lệch, công thức lookup Chi tiết không nhắc sheet nguồn nào.
@@ -184,11 +210,12 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     missing_sheets = [sheet_name for sheet_name in REQUIRED_SHEETS if sheet_name not in wb.sheetnames]
     if missing_sheets:
         errors.append({'loai': 'thieu_sheet', 'sheet': missing_sheets})
-    source, detail = {}, {}
+    source, detail, sheet_columns = {}, {}, {}
     for name in (*SOURCE_SHEETS, 'Chi tiết'):
         if name not in wb.sheetnames:
             continue
         columns, rows, duplicates, bad_rows = _read_sheet(wb[name])
+        sheet_columns[name] = columns
         missing_columns = [COLUMN_NAMES.get(key, key) for key in (*HEADER_KEYS.values(), 'to_2', 'thua_2', 'to_3', 'thua_3')
                      if key not in columns and not (key == 'tdp_cu' and name in SOURCE_SHEETS)]
         if missing_columns:
@@ -226,7 +253,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     # Công thức lookup (trừ Tờ thửa, vốn ghép ngay trong Chi tiết) không nhắc sheet nguồn nào thì cảnh báo:
     # dấu hiệu trỏ nhầm sheet/dòng khiến Trạng thái/Ghi chú/In lại lặng lẽ sai — chỉ cảnh báo vì công thức
     # hợp lệ vẫn có thể trỏ sheet phụ khác (vd Quy chủ).
-    mismatched, typed_directly, lookup_off_source = {}, {}, {}
+    mismatched, typed_directly, lookup_off_source, lookup_wrong_cell = {}, {}, {}, {}
     source_sheet_names = [name for name in SOURCE_SHEETS if name in wb.sheetnames]
     for code in set(detail) & set(source):
         _, source_row = source[code]
@@ -238,13 +265,40 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
             value = row_cells[key].value if key in row_cells else None
             if value is not None and not (isinstance(value, str) and value.startswith('=')):
                 typed_directly.setdefault(key, []).append(code)
-            elif (key != 'ma' and isinstance(value, str) and value.startswith('=')
-                    and not any(name in value for name in source_sheet_names)):
-                lookup_off_source.setdefault(key, []).append(code)
+            elif key != 'ma' and isinstance(value, str) and value.startswith('='):
+                # Tham chiếu trực tiếp một ô tới sheet nguồn thì kiểm đúng sheet chứa thửa + cột + dòng;
+                # trỏ đúng sheet mà sai dòng/cột vẫn lặng lẽ lấy Trạng thái/Ghi chú/In lại của thửa khác.
+                ref = _direct_ref(value)
+                if ref and ref[0] in SOURCE_SHEETS and code in source:
+                    source_name, source_row = source[code]
+                    expected_column = sheet_columns.get(source_name, {}).get(key)
+                    if (ref[0] != source_name or expected_column is None or ref[1] != expected_column
+                            or key not in source_row or ref[2] != source_row[key].row):
+                        lookup_wrong_cell.setdefault(key, []).append(code)
+                elif not any(name in value for name in source_sheet_names):
+                    lookup_off_source.setdefault(key, []).append(code)
     for key, codes in sorted(mismatched.items()):
         errors.append({'loai': 'lech_chi_tiet_nguon', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(typed_directly.items()):
         errors.append({'loai': 'chi_tiet_go_truc_tiep', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
+    for key, codes in sorted(lookup_wrong_cell.items()):
+        errors.append({'loai': 'lookup_sai_dong_cot', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
+
+    # Cặp tờ-thửa 3 cấp: cả hai trống = chưa có số 3 cấp (bỏ qua); hỏng một nửa/không nguyên dương là lỗi chặn
+    # như mã 2 cấp — thửa sẽ không khớp được tờ xã cũ khi vẽ bản đồ/tách thôn.
+    broken_3cap = {}
+    for sheet_name, rows_by_code in [(name, {code: row for code, (src, row) in source.items() if src == name})
+                                     for name in SOURCE_SHEETS] + [('Chi tiết', detail)]:
+        for code, row_cells in rows_by_code.items():
+            if 'to_3' not in row_cells or 'thua_3' not in row_cells:
+                continue
+            sheet_3, parcel_3 = row_cells['to_3'].value, row_cells['thua_3'].value
+            if (chuan(sheet_3) or chuan(parcel_3)) and not _parcel_code(sheet_3, parcel_3):
+                broken_3cap.setdefault(sheet_name, []).append(code)
+    for sheet_name in (*SOURCE_SHEETS, 'Chi tiết'):
+        codes = broken_3cap.get(sheet_name)
+        if codes:
+            errors.append({'loai': 'ma_3_cap_hong', 'sheet': sheet_name, 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(lookup_off_source.items()):
         warnings.append({'loai': 'lookup_khong_tro_nguon', 'cot': COLUMN_NAMES.get(key, key),
                          'so': len(codes), 'ma': _listed(codes)})
