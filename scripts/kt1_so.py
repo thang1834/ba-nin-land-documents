@@ -43,6 +43,7 @@ from __future__ import annotations
 import argparse
 import csv
 import io
+import json
 import os
 import re
 import sys
@@ -226,11 +227,11 @@ def read_kt1_csv(content: str) -> dict:
     return {t: {n: tuple(v) for n, v in sorted(day.items())} for t, day in by_route.items()}
 
 
-def kt1_csv_verdict(by_day: dict) -> str:
-    """Kết luận gate KT-1 từ bộ đếm kt1_so_ngay của một tuyến ({ngay: (khop, lech, 5xx)}).
+def clean_streak(by_day: dict) -> list:
+    """Chuỗi ngày sạch sau ngày lệch/5xx gần nhất: [(ngay, so_khop)].
 
-    Chỉ tính chuỗi ngày sạch SAU ngày lệch/5xx gần nhất: một ngày có lệch làm lại
-    từ đầu, không kết tội vĩnh viễn; ngày sạch phải có ít nhất một lượt khớp.
+    Một ngày có lệch làm lại từ đầu, không kết tội vĩnh viễn; ngày sạch
+    phải có ít nhất một lượt khớp.
     """
     clean_days = []
     for day in sorted(by_day):
@@ -239,6 +240,38 @@ def kt1_csv_verdict(by_day: dict) -> str:
             clean_days = []
         elif matched > 0:
             clean_days.append((day, matched))
+    return clean_days
+
+
+def gate_summary(kt1: dict | None) -> list:
+    """Gate KT-1 dạng cấu trúc cho checking đọc máy (--json), không parse chữ.
+
+    Mọi tuyến ứng viên (ALLOWED_ROUTES) đều có mặt kể cả khi chưa có hàng
+    đếm (0 lượt); tuyến ngoài danh sách ứng viên có trong CSV xếp sau.
+    Đạt gate đếm chưa phải lệnh bật rust — vẫn cần Walter chốt (#1073).
+    """
+    kt1 = kt1 or {}
+    routes = list(ALLOWED_ROUTES) + sorted(r for r in kt1 if r not in ALLOWED_ROUTES)
+    summary = []
+    for route in routes:
+        streak = clean_streak(kt1.get(route, {}))
+        matched = sum(k for _, k in streak)
+        summary.append({
+            "route": route,
+            "matched": matched,
+            "clean_days": len(streak),
+            "clean_from": streak[0][0] if streak else None,
+            "clean_to": streak[-1][0] if streak else None,
+            "required_runs": REQUIRED_RUNS,
+            "required_days": REQUIRED_DAYS,
+            "verdict": "dat" if matched >= REQUIRED_RUNS and len(streak) >= REQUIRED_DAYS else "chua_du",
+        })
+    return summary
+
+
+def kt1_csv_verdict(by_day: dict) -> str:
+    """Kết luận gate KT-1 từ bộ đếm kt1_so_ngay của một tuyến ({ngay: (khop, lech, 5xx)})."""
+    clean_days = clean_streak(by_day)
     total_matched = sum(k for _, k in clean_days)
     if total_matched >= REQUIRED_RUNS and len(clean_days) >= REQUIRED_DAYS:
         return (
@@ -315,6 +348,7 @@ def main(argv=None) -> int:
     parser.add_argument("--nhat-ky", dest="log_path", metavar="NHAT_KY", help="Tệp nhật ký cửa (mặc định đọc stdin)")
     parser.add_argument("--so-do-csv", dest="request_counts_csv", metavar="SO_DO_CSV", help="Tệp CSV xuất từ so_do_tuyen để đối chiếu")
     parser.add_argument("--kt1-csv", dest="kt1_csv", metavar="KT1_CSV", help="Tệp CSV xuất từ kt1_so_ngay (tuyen,ngay,nguon,so_khop,so_lech,so_5xx) để kết luận gate")
+    parser.add_argument("--json", dest="as_json", action="store_true", help="In gate KT-1 dạng JSON cho checking đọc máy (thay báo cáo chữ; vẫn cần --kt1-csv mới có số)")
     parser.add_argument("--tao-luot", dest="create_runs", action="store_true", help="In kế hoạch tạo lượt so có kiểm soát (chỉ GET cho phép)")
     parser.add_argument("--chay", dest="run", action="store_true", help="Gọi thật (cần thêm BANIN_KT1_CHOT=1 — Walter đã chốt)")
     parser.add_argument("--goc", dest="base_url", metavar="GOC", default="https://banin.id.vn", help="Gốc máy chủ")
@@ -351,6 +385,9 @@ def main(argv=None) -> int:
     except ValueError as error:
         print(f"Từ chối CSV: {error}", file=sys.stderr)
         return 2
+    if args.as_json:
+        print(json.dumps(gate_summary(kt1_counts), ensure_ascii=False, indent=2))
+        return 0
     print(render_report(counts, request_counts, kt1_counts), end="")
     return 0
 
