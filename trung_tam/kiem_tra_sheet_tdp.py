@@ -68,6 +68,9 @@ GIAI_THICH = {
                             'Sửa Chi tiết cho khớp sheet nguồn từng thửa; sheet nguồn là chuẩn.'),
     'chi_tiet_go_truc_tiep': ('Cột lookup ở Chi tiết bị gõ trực tiếp thay vì công thức.',
                               'Đặt lại công thức cho cột lookup, không gõ trực tiếp.'),
+    'lookup_trong': ('Ô lookup ở Chi tiết trống hẳn (không công thức, không giá trị) — '
+                     'Tờ thửa/Trạng thái/Ghi chú/In lại của thửa mất lặng lẽ.',
+                     'Đặt lại công thức lookup cho ô trống, trỏ đúng ô của thửa ở sheet nguồn.'),
     'ngoai_danh_muc': ('Giá trị Trạng thái / In lại ngoài danh mục cho phép.',
                        'Sửa giá trị về đúng danh mục.'),
     'dien_tich_hong': ('Diện tích không phải số dương.',
@@ -196,7 +199,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     `expected_total`: tổng thửa kỳ vọng ở sheet nguồn; `expected_per_sheet`: {tờ 2 cấp: số thửa kỳ vọng}.
     Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, mã trùng, dòng mã tờ-thửa hỏng một nửa/không dương,
     cặp tờ-thửa 3 cấp hỏng một nửa, Chi tiết ↔ nguồn lệch tập thửa hay lệch giá trị cột tĩnh, ô lookup Chi tiết
-    gõ trực tiếp hoặc tham chiếu trực tiếp sai sheet/cột/dòng nguồn, trạng thái/in lại ngoài danh mục, Danh mục
+    trống hẳn, gõ trực tiếp hoặc tham chiếu trực tiếp sai sheet/cột/dòng nguồn, trạng thái/in lại ngoài danh mục, Danh mục
     thiếu giá trị, diện tích không phải số dương, tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
     Cảnh báo (không chặn): TDP chưa ánh xạ Drive, chủ trống, Mã GCN trống, autoFilter kéo quá dòng dữ liệu,
     Tổng hợp lệch, công thức lookup Chi tiết không nhắc sheet nguồn nào.
@@ -253,7 +256,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     # Công thức lookup (trừ Tờ thửa, vốn ghép ngay trong Chi tiết) không nhắc sheet nguồn nào thì cảnh báo:
     # dấu hiệu trỏ nhầm sheet/dòng khiến Trạng thái/Ghi chú/In lại lặng lẽ sai — chỉ cảnh báo vì công thức
     # hợp lệ vẫn có thể trỏ sheet phụ khác (vd Quy chủ).
-    mismatched, typed_directly, lookup_off_source, lookup_wrong_cell = {}, {}, {}, {}
+    mismatched, typed_directly, lookup_empty, lookup_off_source, lookup_wrong_cell = {}, {}, {}, {}, {}
     source_sheet_names = [name for name in SOURCE_SHEETS if name in wb.sheetnames]
     for code in set(detail) & set(source):
         _, source_row = source[code]
@@ -263,7 +266,10 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     for code, row_cells in detail.items():
         for key in DETAIL_LOOKUP_KEYS:
             value = row_cells[key].value if key in row_cells else None
-            if value is not None and not (isinstance(value, str) and value.startswith('=')):
+            if key in row_cells and (value is None or (isinstance(value, str) and not value.strip())):
+                # Trống hẳn cũng chặn như gõ trực tiếp: xoá trắng ô lookup làm Trạng thái/In lại mất lặng lẽ.
+                lookup_empty.setdefault(key, []).append(code)
+            elif value is not None and not (isinstance(value, str) and value.startswith('=')):
                 typed_directly.setdefault(key, []).append(code)
             elif key != 'ma' and isinstance(value, str) and value.startswith('='):
                 # Tham chiếu trực tiếp một ô tới sheet nguồn thì kiểm đúng sheet chứa thửa + cột + dòng;
@@ -281,6 +287,8 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
         errors.append({'loai': 'lech_chi_tiet_nguon', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(typed_directly.items()):
         errors.append({'loai': 'chi_tiet_go_truc_tiep', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
+    for key, codes in sorted(lookup_empty.items()):
+        errors.append({'loai': 'lookup_trong', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(lookup_wrong_cell.items()):
         errors.append({'loai': 'lookup_sai_dong_cot', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
 

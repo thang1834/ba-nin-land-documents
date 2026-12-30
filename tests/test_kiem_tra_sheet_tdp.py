@@ -349,3 +349,23 @@ def test_lookup_complex_formula_and_absolute_ref_not_flagged(tmp_path):
     wb.save(p)
     report = validate_sheet(p)
     assert report['ok'] and report['loi'] == []
+
+
+def test_blank_lookup_cells_block_per_column(tmp_path):
+    """Ô lookup Chi tiết trống hẳn chặn từng cột (lookup_trong): xoá trắng không lọt như trước."""
+    p = _make_file(tmp_path, [_row(328, 1), _row(328, 2), _row(328, 3), _row(328, 4)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['B4'] = None                     # Tờ thửa trống hẳn
+    wb['Chi tiết']['C5'] = '   '                    # Trạng thái toàn khoảng trắng
+    wb['Chi tiết']['P6'] = None                     # Ghi chú trống hẳn
+    wb['Chi tiết']['Q7'] = ''                       # In lại trống hẳn
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    trong = {x['cot']: x for x in report['loi'] if x['loai'] == 'lookup_trong'}
+    assert trong['Tờ thửa']['ma'] == ['328_1']
+    assert trong['Trạng thái']['ma'] == ['328_2']
+    assert trong['Ghi chú']['ma'] == ['328_3']
+    assert trong['In lại']['ma'] == ['328_4']
+    assert all(x['so'] == 1 and x['giai_thich'] and x['goi_y'] for x in trong.values())
+    assert not [x for x in report['loi'] if x['loai'] == 'chi_tiet_go_truc_tiep']
