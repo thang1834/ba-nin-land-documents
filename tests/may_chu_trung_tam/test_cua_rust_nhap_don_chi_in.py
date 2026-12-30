@@ -159,7 +159,7 @@ def test_moi_tuyen_co_trong_bang_va_co_ca_rust_thanh_cong():
     bang = set(re.findall(r'tuyen_ghi!\(\s*(\w+),\s*"([^"]+)"',
                           (Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src/tuyen_ghi/mod.rs').read_text('utf-8')))
     assert TUYEN <= bang, TUYEN - bang
-    ca = {(pt, d.split('?')[0].replace('{db0}', '{id}')) for _, _, pt, d, _, ma, ben in CA
-          if ben == 'rust' and ma and ma < 300}
+    ca = {(pt, re.sub(r'anh-the/(truoc|sau)$', 'anh-the/{ten}', d.split('?')[0].replace('{db0}', '{id}')))
+          for _, _, pt, d, _, ma, ben in CA if ben == 'rust' and ma and ma < 300}
     ca |= {('POST', P.replace('{db0}', '{id}'))}
     assert TUYEN - {('POST', '/api/v1/dia-ban/{id}/nhap-don/chi-in-cccd/gan')} <= ca
