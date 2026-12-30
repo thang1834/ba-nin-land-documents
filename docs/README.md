@@ -24,7 +24,6 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | File | Nội dung | Người đọc |
 |---|---|---|
 | [kien-truc.md](kien-truc.md) | Luồng xử lý, mô hình địa bàn / phiên / TDP, cây dữ liệu và mã nguồn đầy đủ, cấu hình `config.py`, bảng thành phần và trạng thái | Kỹ thuật |
-| [trang-thai.md](trang-thai.md) | Trạng thái từng phần đầy đủ (đã kiểm trên gì, số đo, chỗ chưa thử), bảng các phần của hệ thống, ghi chú cài đặt, dòng lệnh, cây thư mục — chuyển từ README 28/11/2026 | Kỹ thuật, Quản trị |
 | [cai-dat.md](cai-dat.md) | Cài đặt đầy đủ: công cụ ngoài, 9router và khóa API, việc phải làm sau khi clone | Kỹ thuật |
 | [cac-buoc.md](cac-buoc.md) | Bước 0, 1, 2, 4, 5 chi tiết (tham số, quy tắc đã chốt; Bước 3 đã gỡ), rà soát OCR, tình trạng toàn trình, báo cáo ngày, chấm điểm OCR, đọc bản đồ DGN | Kỹ thuật |
 | [giao-dien.md](giao-dien.md) | Giao diện (SPA trên máy chủ trung tâm): khởi động, thanh bên, từng trang | Kỹ thuật |
@@ -34,7 +33,6 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [vbdlis-xuat-du-lieu.md](vbdlis-xuat-du-lieu.md) | Exporter VBDLIS Giai đoạn 2 (07/12/2026): xuất CSV 19 cột nạp extension Điền Nhanh từ danh sách TB + cấu hình địa bàn; bảng ánh xạ từng cột, quy tắc thiếu dữ liệu, số biên nhận, chia phần; VBDLIS để sau theo chốt của Walter 28/12/2026, exporter chưa nối CSDL/API tải file | Kỹ thuật |
 | [bao-mat-luu-tru.md](bao-mat-luu-tru.md) | Dữ liệu cá nhân, kho mã, OCR bằng LLM, khóa API | Kỹ thuật, Quản trị |
 | [bao-tri.md](bao-tri.md) | Quy ước sửa code và giao diện, thay mẫu, CI, mốc quyết định nghiệp vụ (từ 21/11/2026; mốc cũ hơn ở [luu-tru/](luu-tru/moc-quyet-dinh-2026-10-11.md)) | Kỹ thuật |
-| [nhat-ky-thay-doi.md](nhat-ky-thay-doi.md) | Nhật ký thay đổi theo đợt làm việc (22/10/2026 tới nay): mỗi đợt vài gạch nhìn từ phía người dùng / vận hành, số PR, rút từ bảng mốc | Quản trị, Kỹ thuật, Nghiệp vụ |
 | [dong-bo-trang-thai-don-sheet.md](dong-bo-trang-thai-don-sheet.md) | Đồng bộ hai chiều CSDL ↔ sheet TDP Việt Yên (D2, deploy 18/12/2026, DB thắng; Mỏ Thổ gỡ ánh xạ 26/12/2026, chờ file riêng hệ thống #1675): lõi dry-run `scripts/dong_bo_trang_thai_don.py`, ánh xạ TDP → file, luật xung đột/mốc | Kỹ thuật, Quản trị |
 | [nhap-tdp-thiet-son.md](nhap-tdp-thiet-son.md) | TDP Thiết Sơn (#1079, 20/12/2026): kiểm tra khô sheet trước import/ánh xạ Drive (`scripts/kiem_tra_sheet_tdp.py`), kết quả trên file 227 thửa tờ 328–331, checklist import thật còn chờ duyệt | Kỹ thuật, Quản trị |
 | [kiem-nham-so-thua-1115.md](kiem-nham-so-thua-1115.md) | Checklist đọc lại .dgn nhầm số thửa Việt Yên (#1115, 20/12/2026): quy trình dry-run `day_len --kiem-nham-so-thua [--xuat-csv <file>]` chỉ đọc máy quản trị + xuất checklist CSV đọc lại theo tờ, 48 mẫu trên 21 tờ + Bích Động tờ 100, không sửa tay CSDL | Quản trị, Kỹ thuật |
@@ -57,11 +55,9 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 
 | File | Nội dung | Người đọc |
 |---|---|---|
-| [bang-viec.md](bang-viec.md) | Bảng việc chung (29/11/2026): một danh sách đánh dấu gộp trạng thái 65 mục của kế hoạch cải thiện và phần còn lại của lộ trình Rust, việc cần người dùng chốt / làm tay, nhịp đưa lên máy chủ thật — PR xong mục nào thì đánh dấu mục đó | Kỹ thuật, Quản trị |
-| [ke-hoach-cai-thien.md](ke-hoach-cai-thien.md) | Kế hoạch cải thiện toàn dự án (duyệt 28/11/2026; trạng thái từng mục ở [bang-viec.md](bang-viec.md)): kiến trúc, chức năng, phi chức năng, UI/UX, bảo mật và kiểm thử bảo mật, vận hành; lộ trình theo đợt hai tuần, việc cần người dùng chốt, nguồn tra cứu 30 ngày | Kỹ thuật, Quản trị |
 | [rust-idiomatic.md](rust-idiomatic.md) | Quy tắc Rust idiomatic + lint clippy (tham khảo BeautifulRust) | Kỹ thuật |
-| [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch chuyển toàn bộ sang Rust (duyệt 22/11/2026; trạng thái 29/12/2026 tại `main` `3e6e8d1b` (VPS vẫn `be39821` chưa deploy đợt sau): 293/297 tuyến Python có bản Rust, 81/85 tuyến đọc đã mở production, `BANIN_LENH_RUST=buoc-1,buoc-2`, bỏ chờ 30 ngày khi rút Python) | Kỹ thuật |
-| [ke-hoach-tich-hop-vbdlis.md](ke-hoach-tich-hop-vbdlis.md) | Kế hoạch tích hợp VBDLIS Cẩm Lý cho nhiều xã/phường: exporter, tiến độ máy chủ, cấu hình địa bàn; trạng thái 28/12/2026 để sau theo chốt của Walter | Kỹ thuật, Quản trị |
+| [ke-hoach-rust.md](ke-hoach-rust.md) | Kế hoạch Rust — chỉ phần còn lại: 3 tuyến Chỉ in CCCD, KT-1 mở nốt 4 tuyến so, ảnh/PDF/OCR sang máy thợ GĐ C–F, gỡ Python GĐ6, sau GĐ6/GĐ7 | Kỹ thuật |
+| [ke-hoach-tich-hop-vbdlis.md](ke-hoach-tich-hop-vbdlis.md) | Kế hoạch VBDLIS — chỉ phần còn lại + nguyên tắc/câu hỏi treo; VBDLIS để sau theo chốt của Walter 28/12/2026 | Kỹ thuật, Quản trị |
 
 ## Lưu trữ (`luu-tru/`)
 
@@ -69,6 +65,7 @@ Tài liệu đã đóng, giữ nguyên văn để tra; không sửa, mốc mới
 
 | File | Nội dung | Người đọc |
 |---|---|---|
+| [changelog/2026.md](changelog/2026.md), [changelog/2026-12-23-den-27.md](changelog/2026-12-23-den-27.md) | Nhật ký thay đổi cũ tới 27/12/2026, giữ nguyên văn làm lịch sử (CHANGELOG.md/nhat-ky-thay-doi.md đã bỏ 30/12/2026, #1674; thay đổi mới ghi ở issue/PR/comment) | Kỹ thuật |
 | [luu-tru/moc-quyet-dinh-2026-10-11.md](luu-tru/moc-quyet-dinh-2026-10-11.md) | Bảng mốc quyết định 22/10 – 20/11/2026 (334 dòng) chuyển từ [bao-tri.md](bao-tri.md) mục 7 ngày 28/11/2026 | Kỹ thuật, Nghiệp vụ |
 
 ## Chuyển giao diện (`chuyen-giao-dien/`)

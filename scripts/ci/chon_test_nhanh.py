@@ -124,6 +124,10 @@ CAU_HINH_GITHUB = {
     # test cấu hình .github khoá lịch tuần/config paths-ignore là đủ (PR #1708
     # đỏ Kiểm nhanh chỉ vì can_kiem_tong khi thêm config-file).
     ".github/workflows/codeql.yml", ".github/codeql/codeql-config.yml",
+    # Issue template (#1674 bỏ docs trùng sửa contact link/trường kế hoạch):
+    # Kiểm tổng không kiểm được YAML template, test cấu hình .github là đủ —
+    # không ánh xạ thì PR chỉ sửa template đỏ Kiểm nhanh vì can_kiem_tong.
+    ".github/ISSUE_TEMPLATE/config.yml", ".github/ISSUE_TEMPLATE/tinh-nang.yml",
 }
 
 # Thư mục crate khác tên package cargo: crates/py là package banin_loi_py
@@ -180,7 +184,7 @@ def chon(files):
             continue
         if f.startswith("docs/") or f.endswith(".md"):
             # khoá docs không chạy ở Kiểm tổng (#1671): README + docs/*.md (đúng phạm vi
-            # test_tai_lieu_khop_ma đọc) phải qua test khớp mã ở Kiểm nhanh; CHANGELOG/docs con thì nhẹ
+            # test_tai_lieu_khop_ma đọc) phải qua test khớp mã ở Kiểm nhanh; docs con (docs/changelog/, docs/ci/) thì nhẹ
             if f == "README.md" or (f.startswith("docs/") and "/" not in f[5:] and f.endswith(".md")):
                 pytest.add("tests/test_tai_lieu_khop_ma.py")
             continue

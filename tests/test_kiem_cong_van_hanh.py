@@ -22,7 +22,7 @@ def _fake_root(tmp_path, *, install_extra="", config_extra="", wf="uses: actions
     (tmp_path / "trung_tam" / "trien_khai").mkdir(parents=True)
     (tmp_path / ".github" / "workflows").mkdir(parents=True)
     (tmp_path / "ui" / "web").mkdir(parents=True)
-    (tmp_path / "docs/bang-viec.md").write_text("PaddleOCR-VL-1.8 hoãn\n", encoding="utf-8")
+    (tmp_path / "docs/ke-hoach-cai-thien.md").write_text("PaddleOCR-VL-1.8 hoãn\n", encoding="utf-8")
     (tmp_path / "docs/quan-tri-may-chu.md").write_text(
         "pg_stat_statements CREATE EXTENSION\n", encoding="utf-8")
     (tmp_path / "docs/bao-mat-luu-tru.md").write_text("| *chưa ghi* |\n", encoding="utf-8")

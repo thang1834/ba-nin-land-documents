@@ -52,6 +52,8 @@ sudo journalctl -u banin-cua --no-pager -o short-iso > cua.log
 python3 scripts/kt1_so.py --nhat-ky cua.log --kt1-csv kt1.csv
 ```
 
+Thêm `--so-do-csv <file>` (CSV xuất từ bảng `so_do_tuyen`: tuyen,so_yeu_cau,loi_5xx) để đối chiếu số yêu cầu từ lần cửa khởi động gần nhất — đó không phải số lượt so khớp, chỉ để kiểm chéo.
+
 Báo cáo phải nêu: mỗi tuyến ứng viên đang ở bao nhiêu lượt/ngày sạch (tuyến chưa có hàng đếm hiện rõ `0/20`), mẫu lệch nếu có, và kết luận `ĐẠT gate đếm` hay `CHƯA ĐỦ`. `ĐẠT gate đếm` chưa phải lệnh bật: vẫn cần Walter chốt trước khi thêm dòng `rust <tuyến>` vào `/etc/banin/cua_tuyen.txt`, và lùi bằng cách bỏ dòng đó hoặc `banin-van-hanh rust tat cua`.
 
 ## Việc còn chờ Walter

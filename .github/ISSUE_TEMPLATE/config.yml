@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Bảng việc chung
-    url: https://github.com/thang1834/ba-nin-land-documents/blob/main/docs/bang-viec.md
-    about: Việc đã có trong kế hoạch thì theo dõi ở bảng việc, không tạo issue trùng.
+  - name: Project #8 — bảng việc
+    url: https://github.com/users/thang1834/projects/8
+    about: Việc đã có trong kế hoạch thì theo dõi ở Project #8 / issue sẵn có, không tạo issue trùng.

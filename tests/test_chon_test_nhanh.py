@@ -8,10 +8,13 @@ chay = importlib.util.module_from_spec(_t); _t.loader.exec_module(chay)
 
 def test_docs_khong_chay_test():
     # #1671: khoá docs rời Kiểm tổng nên docs/*.md chạy test khớp mã ở Kiểm nhanh
-    r = chon.chon(["docs/bang-viec.md"])
+    r = chon.chon(["docs/bao-tri.md"])
     assert r["pytest"] == ["tests/test_tai_lieu_khop_ma.py"] and not r["vitest"] and not r["can_kiem_tong"]
-    r = chon.chon(["CHANGELOG.md", "docs/ci/tu-dong-hoa.md"])
+    r = chon.chon(["docs/changelog/2026.md", "docs/ci/tu-dong-hoa.md"])
     assert not r["pytest"] and not r["can_kiem_tong"]
+    # #1674: issue template ánh xạ test cấu hình .github, không bắt Kiểm tổng
+    r = chon.chon([".github/ISSUE_TEMPLATE/config.yml", ".github/ISSUE_TEMPLATE/tinh-nang.yml"])
+    assert r["pytest"] == ["tests/test_cau_hinh_github.py"] and not r["can_kiem_tong"]
     # app Quét riêng bị paths-ignore ở workflow: trộn vào PR khác không tự chặn
     r = chon.chon(["ba-nin-quet/App/Windows/SmartDoc.Core/ImportLibrary.cs"])
     assert not r["pytest"] and not r["can_kiem_tong"]
@@ -430,9 +433,9 @@ def test_selector_bat_so_theo_doi_va_lich_nen_sau_kiem_tong_745():
     assert "tests/may_chu_trung_tam/test_*hai_tien_trinh*.py" in r["pytest"]
 
 def test_kiem_nhanh_docs_khong_cho_may_chinh():
-    # #1347 lát 3: PR docs/changelog selector rỗng -> cổng xanh hosted,
+    # #1347 lát 3: PR docs con/changelog selector rỗng -> cổng xanh hosted,
     # không xếp hàng chờ may-chinh; mọi phần còn lại vẫn qua máy chính.
-    for files in (["CHANGELOG.md"], ["docs/ci/tu-dong-hoa.md"],
+    for files in (["docs/changelog/2026.md"], ["docs/ci/tu-dong-hoa.md"],
                   [".gitignore"], ["ba-nin-quet/App/Windows/X.cs"]):
         r = chon.chon(files)
         assert not r["can_chay_may_chinh"], (files, r)
