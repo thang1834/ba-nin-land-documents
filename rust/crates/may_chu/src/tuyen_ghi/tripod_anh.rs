@@ -82,7 +82,7 @@ pub async fn anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let anh = nhieu_phan::mot(&cac, "anh")?
         .filter(|p| p.la_tep)
         .ok_or(Loi::Nhuong("thiếu tệp anh: FastAPI báo 422"))?;
-    // _AnhVao.kieu: str = 'khung'; 'anh' giữ, mọi chữ khác thành 'khung'
+    // _ImageForm.kieu: str = 'khung'; 'anh' giữ, mọi chữ khác thành 'khung'
     let kieu = match nhieu_phan::mot(&cac, "kieu")? {
         None => "khung",
         Some(p) if p.la_tep => return Err(Loi::Nhuong("kieu là tệp: FastAPI báo 422")),

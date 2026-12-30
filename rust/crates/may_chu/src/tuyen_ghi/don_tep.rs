@@ -22,7 +22,7 @@ use crate::{HAN_TUYEN, UngDung, chuyen_tiep, ghi, tra_loi, xac_thuc};
 
 /// Tên trong file công tắc / BANG.
 pub const TEN: &str = "PUT /api/v1/dia-ban/{id}/tep/{ten}";
-/// routers/don_dkdd.CO_TEP_TOI_DA
+/// routers/don_dkdd.MAX_FILE_BYTES
 const CO_TEP_TOI_DA: u64 = 60 * 1024 * 1024;
 
 /// Hàm của dòng BANG: không bao giờ chạy — `mod.rs::xu_ly` chuyển tuyến này sang [`xu_ly`] trước khi đọc thân.
@@ -84,7 +84,7 @@ async fn kiem(app: &UngDung, dau: &Parts, db: i64, sha: &str, kn: &mut sqlx::PgC
     Ok((goc, nguoi))
 }
 
-/// Bước (3): _ghi_tai_len trong giao dịch mới.
+/// Bước (3): _record_upload trong giao dịch mới.
 async fn ghi_tai_len(app: &UngDung, db: i64, nguoi: i64, sha: &str, co: u64) -> Kq<()> {
     let co = i64::try_from(co).map_err(|_| Loi::Nhuong("cỡ tệp"))?;
     let mut gd = app.be.begin().await?;

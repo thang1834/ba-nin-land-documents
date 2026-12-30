@@ -248,7 +248,7 @@ def phan_dong(entry):
     """before của lần xóa → các cột của dòng để thêm lại đúng như lúc xóa (gia_tri, may, trang_thai, ghi_chu)."""
     _, review = REVIEW.loi()
     columns, t = {c for c, _ in review.DATA_COLUMNS}, dict(entry.truoc or {})
-    status, note = t.pop('trang_thai', None) or review.STATUS_CHUA, t.pop('ghi_chu', None) or ''
+    status, note = t.pop('trang_thai', None) or review.STATUS_PENDING, t.pop('ghi_chu', None) or ''
     o = {k: v for k, v in t.items() if k not in HIDDEN_CELLS['ra_soat_dong']}
     return {'gia_tri': {k: v for k, v in o.items() if k in columns}, 'may': {k: v for k, v in o.items() if k not in columns},
             'trang_thai': status, 'ghi_chu': note}

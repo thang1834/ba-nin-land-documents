@@ -129,7 +129,7 @@ class TestC5bMicrostation:
 
     Không có MicroStation thật: COM giả lập đúng tính chất V8i đã ghi nhận (config.BAN_DO_PHIEN_MS, docs/cac-buoc.md) — COM đơn thể
     hiện: DispatchEx khi đã có ustation.exe chạy thì trả về đúng tiến trình đó, không sinh tiến trình mới. Danh sách ustation.exe
-    (doc_dgn._pid_ustation) lấy từ máy giả. Không gọi taskkill thật: subprocess.run bị chặn (ghi lại lệnh); tasklist chạy thật ở các test
+    (doc_dgn._ustation_pid) lấy từ máy giả. Không gọi taskkill thật: subprocess.run bị chặn (ghi lại lệnh); tasklist chạy thật ở các test
     cần (chỉ đọc). Bối cảnh sống (MicroStation thật): kịch bản kich_ban_T9_microstation.py của hunter, cần người dùng kiểm lại trên máy."""
 
     @pytest.fixture
@@ -141,8 +141,8 @@ class TestC5bMicrostation:
         goi.client.DispatchEx = m.dispatch_ex
         monkeypatch.setitem(sys.modules, 'win32com', goi)
         monkeypatch.setitem(sys.modules, 'win32com.client', goi.client)
-        monkeypatch.setattr(doc_dgn, '_pid_ustation', lambda: set(m.song))
-        monkeypatch.setattr(doc_dgn, 'duong_dan_ansi', lambda p: str(p))
+        monkeypatch.setattr(doc_dgn, '_ustation_pid', lambda: set(m.song))
+        monkeypatch.setattr(doc_dgn, 'ansi_path', lambda p: str(p))
         return m
 
     def test_t9_901_dang_mo_microstation_doc_ban_do_khong_bam_khong_tat_phien_nguoi_dung(self, may, tmp_path):
@@ -152,12 +152,12 @@ class TestC5bMicrostation:
         MONG ĐỢI: LoiMicroStation 'MicroStation đang mở…' ngay ở __enter__, không đụng Visible / file / Quit của phiên người dùng."""
         from ban_do import doc_dgn
         cua_toi = may.mo_tay()
-        with pytest.raises(doc_dgn.LoiMicroStation, match='MicroStation đang mở'):
-            with doc_dgn.PhienMicroStation(pid_dir=tmp_path) as ms:
-                ms.mo(tmp_path / 'DC81.dgn')
+        with pytest.raises(doc_dgn.MicroStationError, match='MicroStation đang mở'):
+            with doc_dgn.MicroStationSession(pid_dir=tmp_path) as ms:
+                ms.open(tmp_path / 'DC81.dgn')
         assert not cua_toi.thoat, 'lượt đọc đã Quit() MicroStation người dùng đang mở'
         assert cua_toi.visible == [] and cua_toi.mo == [], f'lượt đọc đã ẩn cửa sổ / mở file trong phiên người dùng: {cua_toi.visible} {cua_toi.mo}'
-        assert not list(tmp_path.glob(doc_dgn.PID_MAU))             # PID người dùng không vào file PID (Hủy không tắt nó)
+        assert not list(tmp_path.glob(doc_dgn.PID_PATTERN))             # PID người dùng không vào file PID (Hủy không tắt nó)
 
     def test_t9_901_xuat_ban_do_tuan_tu_bao_tung_file_va_ma_1(self, may, tmp_path, monkeypatch, capsys):
         """T9-901, đường trang Bản đồ: xuat_ban_do.py --bo … (không --phien-ms → BAN_DO_PHIEN_MS = 1, nhánh tuần tự). MONG ĐỢI: mỗi file báo
@@ -165,7 +165,7 @@ class TestC5bMicrostation:
         from ban_do import doc_dgn
         XB = load_script('xuat_ban_do.py')
         cua_toi = may.mo_tay()
-        monkeypatch.setattr(doc_dgn, 'doc', lambda f, log=print, cach='dxf', pid_dir=None, ms=None: ms.mo(f) and {'doan': [], 'texts': []})
+        monkeypatch.setattr(doc_dgn, 'read', lambda f, log=print, method='dxf', pid_dir=None, ms=None: ms.open(f) and {'doan': [], 'texts': []})
         dgn = tmp_path / 'dgn'
         dgn.mkdir()
         for ten in ('DC81.dgn', 'DC82.dgn'):
@@ -181,25 +181,25 @@ class TestC5bMicrostation:
         bám vào cùng tiến trình. Trước khi sửa: lượt 2 xong file thì Quit() → lượt 1 'MicroStation không mở được … RPC server is
         unavailable' cho mọi file còn lại. MONG ĐỢI: lượt 2 báo ngay LoiMicroStation, lượt 1 đọc tiếp được."""
         from ban_do import doc_dgn
-        with doc_dgn.PhienMicroStation(pid_dir=tmp_path / 'luot1') as l1:
-            assert l1.moi and doc_dgn.file_pid(tmp_path / 'luot1', l1.pid).exists()
-            l1.mo(tmp_path / 'DC1.dgn')
-            with pytest.raises(doc_dgn.LoiMicroStation, match='MicroStation đang mở'):
-                with doc_dgn.PhienMicroStation(pid_dir=tmp_path / 'luot2') as l2:
-                    l2.mo(tmp_path / 'DC9.dgn')
-            assert l1.mo(tmp_path / 'DC4.dgn'), 'lượt 2 đã tắt MicroStation lượt 1 đang dùng'
+        with doc_dgn.MicroStationSession(pid_dir=tmp_path / 'luot1') as l1:
+            assert l1.is_own_process and doc_dgn.file_pid(tmp_path / 'luot1', l1.pid).exists()
+            l1.open(tmp_path / 'DC1.dgn')
+            with pytest.raises(doc_dgn.MicroStationError, match='MicroStation đang mở'):
+                with doc_dgn.MicroStationSession(pid_dir=tmp_path / 'luot2') as l2:
+                    l2.open(tmp_path / 'DC9.dgn')
+            assert l1.open(tmp_path / 'DC4.dgn'), 'lượt 2 đã tắt MicroStation lượt 1 đang dùng'
             assert l1.app.mo == [str(tmp_path / 'DC1.dgn'), str(tmp_path / 'DC4.dgn')]
         assert l1.app.thoat and not may.song                        # lượt 1 xong: tắt đúng MicroStation nó sinh, xóa PID
-        assert not list((tmp_path / 'luot1').glob(doc_dgn.PID_MAU))
+        assert not list((tmp_path / 'luot1').glob(doc_dgn.PID_PATTERN))
 
     def test_control_t9_khong_co_microstation_luot_doc_tu_sinh_va_tu_tat(self, may, tmp_path):
         """CONTROL: máy không có MicroStation nào mở → lượt đọc sinh ustation riêng (moi=True), ẩn cửa sổ, ghi PID, đọc, Quit, xóa PID."""
         from ban_do import doc_dgn
-        with doc_dgn.PhienMicroStation(pid_dir=tmp_path) as ms:
-            assert ms.moi and ms.app.cua_ai == 'lượt đọc' and ms.app.visible == [False]
+        with doc_dgn.MicroStationSession(pid_dir=tmp_path) as ms:
+            assert ms.is_own_process and ms.app.cua_ai == 'lượt đọc' and ms.app.visible == [False]
             assert doc_dgn.file_pid(tmp_path, ms.pid).read_text(encoding='utf-8').split() == [str(ms.pid), str(os.getpid())]
-            ms.mo(tmp_path / 'DC81.dgn')
-        assert ms.app.thoat and not may.song and not list(tmp_path.glob(doc_dgn.PID_MAU))
+            ms.open(tmp_path / 'DC81.dgn')
+        assert ms.app.thoat and not may.song and not list(tmp_path.glob(doc_dgn.PID_PATTERN))
 
     def test_t4_203_tat_microstation_da_ghi_khong_kiem_pid_la_ustation(self, tmp_path, monkeypatch):
         """T4-203 (A.mau_rui_ro#79, A.khoa#71). microstation.pid còn PID cũ (máy treo / mất điện giữa lần đọc nên __exit__ không xóa dòng),
@@ -208,7 +208,7 @@ class TestC5bMicrostation:
         from ban_do import doc_dgn
         (tmp_path / doc_dgn.PID_FILE).write_text(f'{os.getpid()}\n', encoding='utf-8')
         chan = ChanTaskkill(monkeypatch)
-        doc_dgn.tat_microstation_da_ghi(tmp_path)
+        doc_dgn.close_recorded_microstation(tmp_path)
         assert not chan.nham(os.getpid()), f'taskkill /F nhắm vào PID {os.getpid()} không phải ustation.exe: {chan.goi}'
         assert not (tmp_path / doc_dgn.PID_FILE).exists()
 
@@ -216,9 +216,9 @@ class TestC5bMicrostation:
         """CONTROL: PID trong microstation.pid đang là ustation.exe (tasklist giả) → vẫn taskkill /F, đếm 1, xóa file."""
         from ban_do import doc_dgn
         (tmp_path / doc_dgn.PID_FILE).write_text('4242\n', encoding='utf-8')
-        monkeypatch.setattr(doc_dgn, '_pid_ustation', lambda: {4242})
+        monkeypatch.setattr(doc_dgn, '_ustation_pid', lambda: {4242})
         chan = ChanTaskkill(monkeypatch)
-        assert doc_dgn.tat_microstation_da_ghi(tmp_path) == 1
+        assert doc_dgn.close_recorded_microstation(tmp_path) == 1
         assert chan.goi == [['taskkill', '/PID', '4242', '/F']] and not (tmp_path / doc_dgn.PID_FILE).exists()
 
     def test_control_dung_cung_dia_ban_tat_ca_microstation(self, dia_ban_tam, monkeypatch, tmp_path):
@@ -236,15 +236,15 @@ class TestC5bMicrostation:
 def _cau_dang_mo(may, tmp_path):
     from ban_do import doc_dgn
     may.mo_tay()                                                    # người dùng (hoặc bản ngầm còn sót) đang mở MicroStation
-    with pytest.raises(doc_dgn.MicroStationDangMo) as e:
-        with doc_dgn.PhienMicroStation(pid_dir=tmp_path):
+    with pytest.raises(doc_dgn.MicroStationAlreadyOpen) as e:
+        with doc_dgn.MicroStationSession(pid_dir=tmp_path):
             pass
     return str(e.value)
 
 
 class TestC5fMicrostation:
     """Rà soát C5f (T9-901b — người dùng chốt 29/10/2026 "giữ chặn khi có ustation.exe đang chạy, câu báo chỉ cách tắt (Hủy / Task
-    Manager)"): câu doc_dgn.MicroStationDangMo nói rõ đóng MicroStation đang mở rồi đọc lại; không thấy cửa sổ nào (bản ngầm còn sót sau khi
+    Manager)"): câu doc_dgn.MicroStationAlreadyOpen nói rõ đóng MicroStation đang mở rồi đọc lại; không thấy cửa sổ nào (bản ngầm còn sót sau khi
     máy treo / tắt giao diện giữa lúc đọc) thì bấm ⏹ Dừng ở trang Quản trị, mục Bộ bản đồ hoặc tắt ustation.exe trong Task Manager. COM giả như
     TestC5bMicrostation (không có MicroStation thật), không mạng."""
 
@@ -275,6 +275,6 @@ def test_tien_trinh_mo_phien_banin_cung_la_con_song(monkeypatch):
     monkeypatch.setattr(doc_dgn.subprocess, 'run', lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=ra['out']))
     for ten, song in (('banin.exe', True), ('python.exe', True), ('notepad.exe', False)):
         ra['out'] = f'{ten}                    4321 Console                    1     12,000 K\n'
-        assert doc_dgn._python_song(4321) is song
+        assert doc_dgn._python_alive(4321) is song
     ra['out'] = 'INFO: No tasks are running which match the specified criteria.\n'
-    assert doc_dgn._python_song(4321) is False
+    assert doc_dgn._python_alive(4321) is False

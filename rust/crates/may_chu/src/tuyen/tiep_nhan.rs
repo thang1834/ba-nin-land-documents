@@ -422,7 +422,7 @@ impl Serialize for MucHayDat {
     }
 }
 
-/// tiep_nhan.ra_ho_so + routers/tiep_nhan._ra
+/// tiep_nhan.ra_ho_so + routers/tiep_nhan._record_payload
 fn ra<'a>(h: &'a HoSo, ai: &Ai, kiem: Option<&'a [Nhac]>, ten: &[(i64, String)]) -> Ra<'a> {
     Ra {
         id: h.id,
@@ -694,7 +694,7 @@ pub async fn tim(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     kn.tra(&HoSoRa { ho_so }).await
 }
 
-/// routers/tiep_nhan._ho_so(…, 'xem'): hồ sơ có không, được xem địa bàn không (cùng địa bàn xem hồ sơ của nhau — 24/11/2026).
+/// routers/tiep_nhan._require_record(…, 'xem'): hồ sơ có không, được xem địa bàn không (cùng địa bàn xem hồ sơ của nhau — 24/11/2026).
 async fn mot_ho_so(kn: &mut PgConnection, ai: &Ai, id: i64) -> Kq<HoSo> {
     let hang = sqlx::query(chon!("h.id = $1")).bind(id).fetch_all(&mut *kn).await?;
     let Some(h) = kem_trang(kn, &hang).await?.pop() else {
@@ -792,7 +792,7 @@ pub async fn nguon_gt(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     kn.tra(&HoSoRa { ho_so }).await
 }
 
-/// routers/tiep_nhan._json cho tuyến ghi (tuyen_ghi/tiep_nhan.rs), trong giao dịch của tuyến: một hồ sơ như trang hiện; `kiem`: kèm kiểm lô
+/// routers/tiep_nhan._record_json cho tuyến ghi (tuyen_ghi/tiep_nhan.rs), trong giao dịch của tuyến: một hồ sơ như trang hiện; `kiem`: kèm kiểm lô
 /// khi hồ sơ chưa chuyển. Các hồ sơ cùng ngày theo id ([`ho_so_ngay`], như bản Python — thứ tự quyết định hồ sơ trùng mã nào được nêu).
 pub(crate) async fn json_mot(kn: &mut PgConnection, ai: &Ai, id: i64, kiem: bool) -> Kq<Box<RawValue>> {
     let hang = sqlx::query(chon!("h.id = $1")).bind(id).fetch_all(&mut *kn).await?;

@@ -149,7 +149,7 @@ def _ocr_gia(b4, hong=()):
     def ocr(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract'):
         if ma in hong:
             raise RuntimeError(f'pdfium: không đọc được {ma}-GCN.pdf (lỗi giả)')
-        d = ingest.thu_muc_ho_so_ket_qua(out_dir, ma)
+        d = ingest.result_dossier_folder(out_dir, ma)
         d.mkdir(parents=True, exist_ok=True)
         r = _dong(ma)
         (d / f'{ingest.safe_stem(ma)}.json').write_text(
@@ -165,7 +165,7 @@ def _chuan_bi(b4, monkeypatch, hong=(), workers=1):
     if workers > 1:
         monkeypatch.setattr(b4, 'ProcessPoolExecutor', concurrent.futures.ThreadPoolExecutor)   # hàm giả chạy trong luồng, vẫn qua fut.result()
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
-    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
+    monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
 
 
 def _nguon_c2c_buoc4_ocr(tmp_path, mas):
@@ -302,7 +302,7 @@ class TestC2cBuoc4Ocr:
         monkeypatch.setattr(b4.config, 'TESSERACT_ENABLED', False)
         monkeypatch.setattr(b4.llm_ocr, 'available_providers',
                             lambda: [{'name': 'combo-9router', 'model': 'bat-lin', 'base_url': 'http://localhost:20128/v1'}])
-        monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (False, 'không kết nối được'))
+        monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: (False, 'không kết nối được'))
         assert b4.chon_engine('llm', {'tesseract': None, 'tessdata': False}, kiem_mang=False) == 'llm'
         out = capsys.readouterr().out
         assert 'gửi ra ngoài máy' not in out and '--skip-ocr' in out, out
@@ -405,7 +405,7 @@ def _dong_c2c_buoc5(ma, n=1, **kw):
     return r
 
 
-def _rec(ma, n=1, trang_thai=review.STATUS_DA, **kw):
+def _rec(ma, n=1, trang_thai=review.STATUS_DONE, **kw):
     """Dòng như review.read_review trả về."""
     r = {c: '' for c, _ in review.DATA_COLUMNS}
     r.update(DU_C2C_BUOC5)
@@ -430,7 +430,7 @@ def _phien(cfg, rows, ma_phien='p1', trang_thai=None, them_xlsx=()):
     wb = openpyxl.load_workbook(td['RA_SOAT'])
     ws = wb[review.SHEET]
     for r in range(2, ws.max_row + 1):
-        ws.cell(r, 3).value = (trang_thai or {}).get(ws.cell(r, 1).value, review.STATUS_DA)
+        ws.cell(r, 3).value = (trang_thai or {}).get(ws.cell(r, 1).value, review.STATUS_DONE)
     wb.save(td['RA_SOAT'])
     return td
 

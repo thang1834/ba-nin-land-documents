@@ -303,8 +303,8 @@ def test_phien_anh_tu_file_xu_ly_mot_lan_va_dien_thoai_thay(may_khach, nv, dia_b
 
 @pytest.mark.chi_python('nghe từng câu SQL của máy chủ, monkeypatch KhoDon.dam_bao')
 def test_xu_ly_khoa_hang_don_truoc_khong_khoa_python(may_khach, nv, dia_ban, kho, the_gia, ket_noi, monkeypatch):
-    """20/11/2026 máy chủ treo: _xu_ly giữ khóa Python theo đơn rồi chờ khóa hàng don_mo, còn nap_anh giữ khóa hàng (+ khóa sự kiện chung)
-    rồi chờ khóa Python → kẹt chéo PostgreSQL không thấy, hết kết nối. Nay _xu_ly khóa HÀNG đơn trong CSDL trước mọi việc xử lý ảnh
+    """20/11/2026 máy chủ treo: _process_images giữ khóa Python theo đơn rồi chờ khóa hàng don_mo, còn nap_anh giữ khóa hàng (+ khóa sự kiện chung)
+    rồi chờ khóa Python → kẹt chéo PostgreSQL không thấy, hết kết nối. Nay _process_images khóa HÀNG đơn trong CSDL trước mọi việc xử lý ảnh
     (cùng thứ tự với lối ghi đơn), không còn khóa Python."""
     from sqlalchemy import event
     assert not hasattr(ND, '_khoa') and not hasattr(ND, '_KHOA_DON')
@@ -582,7 +582,7 @@ def test_sua_don_dien_thoai_gui_tren_web(may_khach, nv, dia_ban, kho, pdf_gia):
     assert o['gt'] == ['CCCD', 'Giấy A', ''] and o['nam_sinh'] == ''
     assert mo['tu_dien_thoai'] is True and mo['ngay_don'] == '05/03/2026' and mo['co_chu_ky'] is True
     assert mo['ma_khach'] == '7C1D2E3F-0000-4000-8000-000000000042' and mo['phien_ban'] == dt['phien_ban']
-    assert mo['canh_bao'][0] == ND.CAU_DT_DUNG_LAI.format(ma=MA_DT) and mo['canh_bao'][1] == ND.CAU_DT_GT.format(ma=MA_DT)
+    assert mo['canh_bao'][0] == ND.PHONE_REBUILT_NOTE.format(ma=MA_DT) and mo['canh_bao'][1] == ND.PHONE_ID_PDF_NOTE.format(ma=MA_DT)
     assert 'Sổ hộ khẩu' in mo['canh_bao'][2]
     assert mo['phien']['anh'] == {'chu_ky': {'cat': False}} and mo['phien']['cccd']['ho_ten'] == 'Trần Thị Điện'
     # hộp Lưu khi sửa: đơn đã có GT.pdf → không nhắc "chưa có ảnh CCCD" (lưu không gửi GT mới thì GT cũ giữ nguyên)
@@ -645,7 +645,7 @@ def test_sua_don_dien_thoai_tach_gt_thanh_hai_mat_the(may_khach, nv, dia_ban, kh
     form và bản xem trước có trang CCCD; Lưu thay đổi dựng lại GT.pdf từ hai mặt đó."""
     dt = _gui_dien_thoai(may_khach, nv, dia_ban, _ban_ghi_app(), gt=_gt_anh((1012, 638), (1012, 638))).json()
     mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(dt['id'])}).json()
-    assert mo['canh_bao'][:2] == [ND.CAU_DT_DUNG_LAI.format(ma=MA_DT), ND.CAU_GT_TACH.format(ma=MA_DT)]
+    assert mo['canh_bao'][:2] == [ND.PHONE_REBUILT_NOTE.format(ma=MA_DT), ND.PHONE_ID_SPLIT_NOTE.format(ma=MA_DT)]
     assert mo['phien']['anh'] == {'chu_ky': {'cat': False}, 'truoc': {'cat': True}, 'sau': {'cat': True}}, mo['phien']
     assert the_gia == [] and mo['phien']['cccd']['so'] == '001080000002'          # thẻ đã cắt: không cắt / đọc lại
     truoc = may_khach.get(f'/api/v1/don-mo/{mo["phien"]["id"]}/anh/truoc', headers=nv)
@@ -661,7 +661,7 @@ def test_sua_don_dien_thoai_tach_gt_thanh_hai_mat_the(may_khach, nv, dia_ban, kh
     assert j['co_gt'] and j['tep']['cccd'] != dt['tep']['cccd'] and j['tep']['truoc'] and j['tep']['sau']
     # đơn đã có ảnh thẻ: mở lại dùng ảnh đã lưu, không tách GT.pdf nữa
     mo2 = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(dt['id'])}).json()
-    assert ND.CAU_GT_TACH.format(ma=MA_DT) not in mo2['canh_bao'] and set(mo2['phien']['anh']) == {'chu_ky', 'truoc', 'sau'}
+    assert ND.PHONE_ID_SPLIT_NOTE.format(ma=MA_DT) not in mo2['canh_bao'] and set(mo2['phien']['anh']) == {'chu_ky', 'truoc', 'sau'}
 
 
 def test_tach_gt_trang_khong_phai_the_thi_cat_nhu_anh_chup(may_khach, nv, dia_ban, kho, the_gia):
@@ -669,7 +669,7 @@ def test_tach_gt_trang_khong_phai_the_thi_cat_nhu_anh_chup(may_khach, nv, dia_ba
     dt = _gui_dien_thoai(may_khach, nv, dia_ban, _ban_ghi_app(), gt=_gt_app((1012, 638))).json()
     mo = may_khach.post(_url(dia_ban, 'mo-da-luu'), headers=nv, json={'id': str(dt['id'])}).json()
     assert mo['phien']['anh'] == {'chu_ky': {'cat': False}, 'truoc': {'cat': True}} and len(the_gia) == 1
-    assert ND.CAU_GT_TACH.format(ma=MA_DT) in mo['canh_bao']
+    assert ND.PHONE_ID_SPLIT_NOTE.format(ma=MA_DT) in mo['canh_bao']
 
 
 def test_card_images_from_gt_pdf_lay_anh_nhung_va_ti_le_the():
@@ -1113,7 +1113,7 @@ def test_luu_vao_ho_so_tu_choi_khi_dang_ocr_hay_trung_ho_so_quet(may_khach, nv, 
 
 
 def test_luu_vao_ho_so_doi_chieu_so_theo_doi(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien):
-    """Dòng đối chiếu sổ theo dõi trong CSDL như Bước 4 (don_dkdd.doi_chieu_so) — chỉ các thửa của đơn được dựng thành file sổ."""
+    """Dòng đối chiếu sổ theo dõi trong CSDL như Bước 4 (don_dkdd.compare_register) — chỉ các thửa của đơn được dựng thành file sổ."""
     from sqlalchemy import select
     for i, (to, thua, chu) in enumerate((('23', '67', 'Nguyễn Văn Thử'), ('23', '99', 'Khác'))):
         phien.add(M.TheoDoiThua(dia_ban_id=dia_ban.id, tab='THEO DÕI', ma_to_thua=f'{to}-{thua}', thu_tu=i,
@@ -1182,11 +1182,11 @@ def test_chi_in_cccd_anh_the_pdf_va_gan(may_khach, nv, xem, dia_ban, kho, the_gi
 
 def test_chi_in_cccd_hop_cat_va_chuan_chinh():
     """Hộp cắt/chuẩn hóa chỉnh mặt của máy chủ khớp công thức chi-in-cccd.ts của trang."""
-    assert ND._hop_cat(1000, 600, 1, 0, 0) == (0, 0, 1000, 600)
-    assert ND._hop_cat(1000, 600, 2, 0.5, -0.5) == (500, 0, 1000, 300)
-    assert ND._chuan_chinh(ND.ChinhMatVao(xoay=-90, phong=9, dx=2, dy=-2)) == (270, 3.0, 0.5, -0.5)
+    assert ND._crop_box(1000, 600, 1, 0, 0) == (0, 0, 1000, 600)
+    assert ND._crop_box(1000, 600, 2, 0.5, -0.5) == (500, 0, 1000, 300)
+    assert ND._clamp_adjustment(ND.ChinhMatVao(xoay=-90, phong=9, dx=2, dy=-2)) == (270, 3.0, 0.5, -0.5)
     from PIL import Image
-    xoay = ND._anh_da_chinh(_anh('JPEG', (200, 100)), ND.ChinhMatVao(xoay=90))
+    xoay = ND._adjusted_card_image(_anh('JPEG', (200, 100)), ND.ChinhMatVao(xoay=90))
     assert Image.open(io.BytesIO(xoay)).size == (100, 200)
-    cat = ND._anh_da_chinh(_anh('JPEG', (200, 100)), ND.ChinhMatVao(phong=2))
+    cat = ND._adjusted_card_image(_anh('JPEG', (200, 100)), ND.ChinhMatVao(phong=2))
     assert Image.open(io.BytesIO(cat)).size == (100, 50)

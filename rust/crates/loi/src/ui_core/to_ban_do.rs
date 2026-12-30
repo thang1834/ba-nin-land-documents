@@ -4,7 +4,7 @@
 use crate::loi::{Kq, khong_chac};
 use crate::py;
 
-/// kho.to_ban_do.CAN_DOC: trạng thái file phải đọc (nút "Đọc N file cần đọc").
+/// kho.to_ban_do.READABLE_EXTENSIONS: trạng thái file phải đọc (nút "Đọc N file cần đọc").
 pub const CAN_DOC: [&str; 3] = ["Chưa đọc", "Cần đọc lại", "Lỗi"];
 
 /// Một tờ đã đọc, theo nguồn .dgn ghi lúc đọc.

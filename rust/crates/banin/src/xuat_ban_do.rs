@@ -669,7 +669,7 @@ impl GiaiDoan1<'_> {
         Ok((con_lai, xong))
     }
 
-    /// `doc_dgn.doc` với phiên dùng chung (mở ở lần đầu cần). Lỗi MicroStation → in "✗", None. DXF có dạng bản Rust chưa
+    /// `doc_dgn.read` với phiên dùng chung (mở ở lần đầu cần). Lỗi MicroStation → in "✗", None. DXF có dạng bản Rust chưa
     /// trải trùng ezdxf → nhường.
     fn doc_mot(&mut self, phien: &mut Option<Phien>, c: &CanMs, out_dir: &Path) -> Kq<Option<Tho>> {
         let com = self.com;
@@ -717,7 +717,7 @@ fn chia_vong(n: usize, k: usize) -> Vec<Vec<usize>> {
     (0..k.min(n)).map(|i| (i..n).step_by(k).collect()).collect()
 }
 
-/// `doc_dgn.doc(cach, ms=phien)`: `com` → quét từng phần tử qua COM (`doc_com`), không thì xuất DXF rồi đọc. Lỗi MicroStation →
+/// `doc_dgn.read(cach, ms=phien)`: `com` → quét từng phần tử qua COM (`doc_com`), không thì xuất DXF rồi đọc. Lỗi MicroStation →
 /// `Ok(Err(lỗi))`.
 fn doc_file(p: &mut Phien, f: &Path, com: bool, log: &mut dyn FnMut(&str)) -> Kq<Result<Tho, microstation::LoiMs>> {
     if !com {
@@ -746,7 +746,7 @@ fn doc_file(p: &mut Phien, f: &Path, com: bool, log: &mut dyn FnMut(&str)) -> Kq
     }))
 }
 
-/// `doc_dgn.doc(cach='dxf', ms=phien)`: xuất DXF, đọc, xóa DXF tạm. Lỗi MicroStation → `Ok(Err(lỗi))`; DXF tạm không đọc được hay có
+/// `doc_dgn.read(cach='dxf', ms=phien)`: xuất DXF, đọc, xóa DXF tạm. Lỗi MicroStation → `Ok(Err(lỗi))`; DXF tạm không đọc được hay có
 /// dạng bản Rust chưa trải trùng ezdxf → nhường.
 fn doc_dxf(p: &mut Phien, f: &Path, log: &mut dyn FnMut(&str)) -> Kq<Result<Tho, microstation::LoiMs>> {
     let dxf = match p.xuat_dxf(f, &tep::chu(f), log) {

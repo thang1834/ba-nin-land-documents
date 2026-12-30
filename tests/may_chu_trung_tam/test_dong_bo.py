@@ -152,7 +152,7 @@ def test_su_kien_theo_quyen_va_con_tro(phien, may_khach, vao, dia_ban):
 def test_luong_su_kien_ping_danh_thuc_va_het_phien(phien, app_thu, vao, dia_ban, monkeypatch):
     """Bộ sinh bất đồng bộ: im lặng → ping; sự kiện mới đánh thức ngay ở nhịp sau, sự kiện của địa bàn khác thì không tới; thiết bị bị thu
     hồi giữa chừng → het_phien rồi đóng; đóng xong không còn ai thì luồng canh tự dừng."""
-    monkeypatch.setattr(RSK, 'NHIP_GIAY', 0.05)
+    monkeypatch.setattr(RSK, 'POLL_INTERVAL_SECONDS', 0.05)
     khac = M.DiaBan(ma='t/khac', ten_tinh='T', ten_xa='Khác')
     phien.add(khac)
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
@@ -187,7 +187,7 @@ def test_luong_su_kien_ping_danh_thuc_va_het_phien(phien, app_thu, vao, dia_ban,
 @pytest.mark.chi_python('chạy thẳng bộ sinh SSE')
 def test_luong_su_kien_khong_ngu_quen_khi_su_kien_den_giua_luc_doc(phien, app_thu, vao, dia_ban, monkeypatch):
     """Sự kiện commit ngay SAU lần đọc mà trước khi luồng ngủ: vẫn tới ở nhịp sau."""
-    monkeypatch.setattr(RSK, 'NHIP_GIAY', 0.05)
+    monkeypatch.setattr(RSK, 'POLL_INTERVAL_SECONDS', 0.05)
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
     nha_may, doc_that, lan = app_thu.state.nha_may_phien, RSK._read_once, []
 
@@ -217,7 +217,7 @@ def test_luong_vao_giua_luot_hoi_cua_luong_canh_khong_bo_lo_su_kien(phien, app_t
     """Luồng B mở (đọc lần đầu chưa có gì) đúng lúc luồng canh đã chụp danh sách mà chưa hỏi CSDL, sự kiện commit trước câu hỏi: luồng canh
     thấy id mới nhưng B không có trong danh sách đã chụp — B vẫn phải được đánh thức (trước: chờ tới sự kiện sau mới nhận)."""
     import threading
-    monkeypatch.setattr(RSK, 'NHIP_GIAY', 0.05)
+    monkeypatch.setattr(RSK, 'POLL_INTERVAL_SECONDS', 0.05)
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
     chuoi, nha_may, chuong = h['Authorization'].split(' ', 1)[1], app_thu.state.nha_may_phien, app_thu.state.chuong_su_kien
     chan, trong_hoi, tiep, hoi_that = threading.Event(), threading.Event(), threading.Event(), chuong._poll

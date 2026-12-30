@@ -285,7 +285,7 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     mf = json.loads(td['MANIFEST'].read_text(encoding='utf-8'))
     assert mf['loai'] == 'DDK' and mf['don_vi'] == 'An Đức' and mf['lan_chay'][0]['nguon'] == 'nhap_don' and len(mf['files']) == 2
     bang = {x['_id']: x for x in review.read_review(td['RA_SOAT'], full=True)}
-    assert bang[f'{ma}#1']['_trang_thai'] == review.STATUS_DA and bang[f'{ma}#1']['_ghi_chu_kiem'] == don_phien.GHI_CHU_NHAP_DON
+    assert bang[f'{ma}#1']['_trang_thai'] == review.STATUS_DONE and bang[f'{ma}#1']['_ghi_chu_kiem'] == don_phien.GHI_CHU_NHAP_DON
     assert hen and hen[0][0] == 'ddk_an_duc'
     tt = cfg.tinh_trang_ddk('An Đức')
     assert tt['da_ocr'] == {ma: ['ddk_an_duc']} and tt['chua_ocr'] == []
@@ -296,7 +296,7 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     kq2 = don_phien.ghi_phien(ma2, 'An Đức', dd, 'nnN', d2, {})
     assert kq2['so_dong'] == 2
     bang = {x['_id']: x for x in review.read_review(td['RA_SOAT'], full=True)}
-    assert sorted(bang) == [f'{ma}#1', f'{ma2}#1', f'{ma2}#2'] and all(x['_trang_thai'] == review.STATUS_DA for x in bang.values())
+    assert sorted(bang) == [f'{ma}#1', f'{ma2}#1', f'{ma2}#2'] and all(x['_trang_thai'] == review.STATUS_DONE for x in bang.values())
     assert bang[f'{ma2}#2']['U'] == '6' and bang[f'{ma2}#2']['H'] == 'NGUYỄN VĂN THỬ'                   # không thẻ: H theo đơn
     hs2 = json.loads((td['HO_SO'] / ma2 / f'{ma2}.json').read_text(encoding='utf-8'))
     assert any('thiếu CCCD' in x for x in hs2['rows'][0]['_issues'])

@@ -1,4 +1,4 @@
-//! Đọc DXF do MicroStation xuất → dữ liệu thô JSON (như `doc_dgn.doc_dxf` + `json.dumps`), cho bộ so rust/so_ban_do.py:
+//! Đọc DXF do MicroStation xuất → dữ liệu thô JSON (như `doc_dgn.read_dxf` + `json.dumps`), cho bộ so rust/so_ban_do.py:
 //! `dxf_sang_raw <a.dxf> <a.raw.json> [<b.dxf> <b.raw.json> …]`. In ra mỗi file một dòng "<giây đọc>"; DXF hỏng thì dòng "loi".
 
 use std::io::Write;

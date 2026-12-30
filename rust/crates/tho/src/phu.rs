@@ -274,7 +274,7 @@ pub fn doi_bang(truoc: &[Bang], sau: &[Bang], thay: bool) -> Kq<J> {
 }
 
 // ---------------------------------------------------------------- hồ sơ gửi
-/// `review.sach_sau`: bỏ ký tự điều khiển ở mọi chuỗi giá trị.
+/// `review.deep_clean`: bỏ ký tự điều khiển ở mọi chuỗi giá trị.
 fn sach_sau(v: &J) -> J {
     match v {
         J::Chu(s) => J::Chu(xlsx::o::sach(s)),

@@ -125,7 +125,7 @@ fn ma_http(p: &NhaCungCap, khoa: &str) -> Option<u16> {
     dong.strip_prefix("HTTP/")?.split_whitespace().nth(1)?.parse().ok()
 }
 
-/// `llm_ocr.kiem_ket_noi`: '' khi gọi được, ngược lại lý do
+/// `llm_ocr.check_connection`: '' khi gọi được, ngược lại lý do
 fn kiem_ket_noi(p: &NhaCungCap, khoa: &str) -> String {
     match ma_http(p, khoa) {
         Some(200) => String::new(),

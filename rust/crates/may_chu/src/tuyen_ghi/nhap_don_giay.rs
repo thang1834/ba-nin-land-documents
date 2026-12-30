@@ -187,8 +187,8 @@ pub(super) fn sai_o(e: &LoiO) -> Loi {
 /// Ảnh đã xử lý của phiên đơn: (loại, byte).
 pub(super) type AnhPhien = Vec<(&'static str, Vec<u8>)>;
 
-/// `_anh_cua`: {loại: byte ảnh đã xử lý} của đơn đang mở trong thân. Không có / không quyền sửa / không phải đơn còn mở ở địa bàn này →
-/// không ảnh; `_xu_ly` còn việc phải làm (ảnh gốc chưa xử lý, ảnh đã gỡ) hay phiên chưa có phien.json → nhường.
+/// `_processed_images`: {loại: byte ảnh đã xử lý} của đơn đang mở trong thân. Không có / không quyền sửa / không phải đơn còn mở ở địa bàn này →
+/// không ảnh; `_process_images` còn việc phải làm (ảnh gốc chưa xử lý, ảnh đã gỡ) hay phiên chưa có phien.json → nhường.
 pub(super) async fn anh_cua(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<AnhPhien> {
     if don_id.is_empty() {
         return Ok(Vec::new());
@@ -222,7 +222,7 @@ pub(super) async fn anh_cua(g: &mut Ghi<'_>, db: i64, don_id: &str) -> Kq<AnhPhi
         return Ok(Vec::new());
     }
     let tm = ph::thu_muc(g, id)?;
-    // _xu_ly: khóa hàng đơn (giữ tới commit), rồi xét ảnh phải xử lý
+    // _process_images: khóa hàng đơn (giữ tới commit), rồi xét ảnh phải xử lý
     let r = sqlx::query("SELECT anh::text AS anh, ket_qua::text AS ket_qua FROM don_mo WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_one(&mut *g.kn)

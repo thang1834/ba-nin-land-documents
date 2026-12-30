@@ -45,34 +45,34 @@ class GiaDrive:
             out.append({'id': i, 'name': f['name'], 'parents': list(f.get('parents') or ['my_drive']), 'sha256Checksum': f.get('sha')})
         return out
 
-    def sua(self, file_id, metadata=None, add_parents=None, remove_parents=None, fields=None):
+    def update(self, file_id, metadata=None, add_parents=None, remove_parents=None, fields=None):
         self.tep[file_id].update(metadata or {})
         return {'id': file_id}
 
     def thu_muc(self):
         return {i: f['name'] for i, f in self.tep.items() if f.get('mimeType') == THU_MUC and not f.get('trashed')}
 
-    def tao(self, meta, fields=None):
+    def create(self, meta, fields=None):
         i = self._id()
         self.tep[i] = dict(meta)
         return {'id': i}
 
-    def tai_len(self, nguon, meta, mime=None, fields=None):
-        du_lieu = Path(nguon).read_bytes()
+    def upload(self, source, meta, mime=None, fields=None):
+        du_lieu = Path(source).read_bytes()
         i = self._id()
         self.tep[i] = {**meta, 'du_lieu': du_lieu, 'sha': hashlib.sha256(du_lieu).hexdigest()}
         self.so_tai_len += 1
         return {'id': i, 'sha256Checksum': self.tep[i]['sha']}
 
-    def tai_ve(self, file_id, dich, sha256_mong_doi=None):
+    def download(self, file_id, destination, expected_sha256=None):
         if self.hong:
             raise ConnectionError('Drive không trả lời')
         du_lieu = self.tep[file_id]['du_lieu']
-        if sha256_mong_doi and hashlib.sha256(du_lieu).hexdigest() != sha256_mong_doi:
+        if expected_sha256 and hashlib.sha256(du_lieu).hexdigest() != expected_sha256:
             raise ValueError('lệch sha256')
-        Path(dich).write_bytes(du_lieu)
+        Path(destination).write_bytes(du_lieu)
         self.so_tai_ve += 1
-        return sha256_mong_doi
+        return expected_sha256
 
 
 def _nap(kho, noi_dung, tmp_path, ten='a.pdf'):
@@ -83,8 +83,8 @@ def _nap(kho, noi_dung, tmp_path, ten='a.pdf'):
 
 def _he_thong(dr, ten=TEN_CU):
     """Thư mục hệ thống như trên Drive thật → (id gốc, id kho_tep)."""
-    goc = dr.tao({'name': ten, 'mimeType': THU_MUC, 'properties': {'banin_sao_luu': '1'}})['id']
-    return goc, [dr.tao({'name': t, 'mimeType': THU_MUC, 'parents': [goc], 'properties': {'banin_sao_luu': '1'}})['id']
+    goc = dr.create({'name': ten, 'mimeType': THU_MUC, 'properties': {'banin_sao_luu': '1'}})['id']
+    return goc, [dr.create({'name': t, 'mimeType': THU_MUC, 'parents': [goc], 'properties': {'banin_sao_luu': '1'}})['id']
                  for t in ('csdl', 'kho_tep')][1]
 
 
@@ -151,7 +151,7 @@ def test_tep_co_san_tren_drive_chi_ghi_dau_khong_tai_lai(tmp_path):
     a = _nap(kho, b'A' * 10, tmp_path, 'a')
     b = _nap(kho, b'B' * 10, tmp_path, 'b')
     _, tm = _he_thong(dr)
-    dr.tai_len(kho.duong(a), {'name': a, 'parents': [tm]})
+    dr.upload(kho.duong(a), {'name': a, 'parents': [tm]})
     dr.tep['hong'] = {'name': b, 'parents': [tm], 'sha': '0' * 64, 'du_lieu': b'x'}   # tên đúng mà nội dung lệch
     dr.so_tai_len = 0
     kq = KD.dong_bo(kho, lambda: dr, tran_byte=0)

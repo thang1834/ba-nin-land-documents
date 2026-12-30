@@ -177,15 +177,15 @@ HAM = {
     'cau_khai_dia_ban': config.cau_khai_dia_ban,
     'loi_kho_drive_da_go': config.loi_kho_drive_da_go,
     'parse_name': ingest.parse_name,
-    'ten_day_du': ingest.ten_day_du,
-    'ten_dich': ingest.ten_dich,
-    'is_ho_so_folder_name': ingest.is_ho_so_folder_name,
-    'ma_loai_anh': ingest.ma_loai_anh,
-    'ke_hoach_ghep_anh': lambda ds: (lambda n, s: [[[*k, v] for k, v in n.items()], s])(*ingest.ke_hoach_ghep_anh(ds)),
-    'phan_tich_nguon': ingest.phan_tich_nguon,
-    'sap_xep_cay': ingest.sap_xep_cay,
+    'ten_day_du': ingest.full_name,
+    'ten_dich': ingest.destination_name,
+    'is_ho_so_folder_name': ingest.is_dossier_folder_name,
+    'ma_loai_anh': ingest.image_type_code,
+    'ke_hoach_ghep_anh': lambda ds: (lambda n, s: [[[*k, v] for k, v in n.items()], s])(*ingest.image_merge_plan(ds)),
+    'phan_tich_nguon': ingest.analyze_source,
+    'sap_xep_cay': ingest.sort_tree,
     'inspect_pdf': ingest.inspect_pdf,
-    'tim_json_ho_so': ingest.tim_json_ho_so,
+    'tim_json_ho_so': ingest.find_dossier_json,
     'safe_stem': ingest.safe_stem,
     'json_lai': _json_lai,
     'da_lam': _da_lam,
@@ -630,16 +630,16 @@ def test_ban_giao(so, tmp_path, monkeypatch):
         wb = openpyxl.Workbook()
         ws = wb.active
         from ocr import excel_report
-        ws.title = excel_report.SHEET_DOI_CHIEU
-        for i in range(excel_report.DOI_CHIEU_FIRST_ROW - 1):
+        ws.title = excel_report.COMPARE_SHEET
+        for i in range(excel_report.COMPARE_FIRST_ROW - 1):
             ws.cell(i + 1, 1, 'x')
         for i, (stt, ma, gc) in enumerate([(1, 'CV 1', 'Thôn: An Đức | x'), (2, 'CV 1', ''), (None, 'CV 2', ''), ('x', 'CV 3', ''), (3, 'CV 4', 'khác'), (4, None, '')]):
-            ws.cell(excel_report.DOI_CHIEU_FIRST_ROW + i, 1, stt)
-            ws.cell(excel_report.DOI_CHIEU_FIRST_ROW + i, 2, ma)
-            ws.cell(excel_report.DOI_CHIEU_FIRST_ROW + i, 13, gc)
+            ws.cell(excel_report.COMPARE_FIRST_ROW + i, 1, stt)
+            ws.cell(excel_report.COMPARE_FIRST_ROW + i, 2, ma)
+            ws.cell(excel_report.COMPARE_FIRST_ROW + i, 13, gc)
         wb.save(root / 'bao_cao.xlsx')
     from ocr import excel_report
-    dc = [excel_report.SHEET_DOI_CHIEU, excel_report.DOI_CHIEU_FIRST_ROW]
+    dc = [excel_report.COMPARE_SHEET, excel_report.COMPARE_FIRST_ROW]
     f = [str(r / t) for t in ('so.xlsx', 'khong_co.xlsx', 'hong.xlsx', 'thieu.xlsx', 'thieu_cot.xlsx')]
     ds = [[h, x] for x in f for h in ('ban_giao_doc', 'ban_giao_theo_ma', 'ban_giao_bao_cao')]
     ds += [['ban_giao_dau', [['CV 1', '2', 'Đã kiểm', 'b', 'Đ"'], ['CV 1', '1', '', 'a', ''], ['', 'x', '', '', ''], ['AA 2', '9', 'x', '', '']]],

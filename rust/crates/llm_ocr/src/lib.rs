@@ -77,7 +77,7 @@ pub const PROMPT_THU: &str = "Trả lời đúng một chữ: OK";
 /// đơn ĐKĐĐ, 'phieu_ke_thua' Phiếu kê thửa); pytest so với config.py.
 pub const LLM_DUOC_GUI: &[&str] = &["gcn", "gt", "don", "phieu_ke_thua"];
 
-/// `llm_ocr.ly_do_chan`: None khi `loai_anh` có trong [`LLM_DUOC_GUI`], không thì câu lý do (trùng bản Python) — nơi gọi không gửi gì,
+/// `llm_ocr.block_reason`: None khi `loai_anh` có trong [`LLM_DUOC_GUI`], không thì câu lý do (trùng bản Python) — nơi gọi không gửi gì,
 /// coi như model không đọc được (None, lý do).
 pub fn ly_do_chan(loai_anh: Option<&str>) -> Option<String> {
     match loai_anh {

@@ -346,7 +346,7 @@ fn main() -> ExitCode {
             // dòng cuối traceback của Python: lớp ngoài builtins mang tên module
             let kieu = match kieu.as_str() {
                 "CalledProcessError" | "TimeoutExpired" => format!("subprocess.{kieu}"),
-                k if k.starts_with("Kho") => format!("kho.loi.{kieu}"),
+                k if k.starts_with("Store") => format!("kho.loi.{kieu}"),
                 "JSONDecodeError" => "json.decoder.JSONDecodeError".into(),
                 "RefreshError" => "google.auth.exceptions.RefreshError".into(),
                 // crate google: đứt giữa lúc nhận thân của lượt gọi Drive (không thử lại, như requests)

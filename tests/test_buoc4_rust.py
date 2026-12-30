@@ -22,7 +22,7 @@ from ocr import extract, toa_do  # noqa: E402
 
 B4 = importlib.import_module('4_ocr_processor')
 PY_DOC = getattr(B4._doc_ho_so, '__wrapped__', B4._doc_ho_so)
-PY_GAN = getattr(toa_do._gan_o, '__wrapped__', toa_do._gan_o)
+PY_GAN = getattr(toa_do._assign_cells, '__wrapped__', toa_do._assign_cells)
 
 
 class KhongChac(Exception):
@@ -148,8 +148,8 @@ def test_doc_ho_so_trung_ban_python(M):
         kq = PY_DOC(f'MA{i}', copy.deepcopy(tl), files, id_dau, bao_gop)
         try:
             from ocr import dia_chi, validate
-            rs = M.buoc4_doc_ho_so(f'MA{i}', [tuple(x) for x in tl], files, id_dau, bao_gop, dia_chi.ma_xa, dia_chi.hai_cap,
-                                   validate.bang_quy_doi_to(), os.environ.get(validate.DON_VI_ENV))
+            rs = M.buoc4_doc_ho_so(f'MA{i}', [tuple(x) for x in tl], files, id_dau, bao_gop, dia_chi.commune_code, dia_chi.two_levels,
+                                   validate.sheet_conversion_table(), os.environ.get(validate.UNIT_ENV))
         except M.KhongChac:
             nhuong += 1
             rs = PY_DOC(f'MA{i}', copy.deepcopy(tl), files, id_dau, bao_gop)
@@ -177,11 +177,11 @@ def test_tim_khung_qua_module(M):
             with pytest.raises(M.KhongChac):
                 M.buoc4_tim_khung(cot, v, khung)
         else:
-            assert M.buoc4_tim_khung(cot, v, khung) == mong == toa_do.tim_khung(cot, v, khung)
+            assert M.buoc4_tim_khung(cot, v, khung) == mong == toa_do.find_frame(cot, v, khung)
 
 
 def test_ocr_rust_so_luong_theo_loi_goi_dau(monkeypatch):
-    """Máy đọc Rust lấy số luồng của lời gọi đầu như toa_do._lay_engine (--toa-do k tiến trình chia nhau luong_toi_da()), không quá trần."""
+    """Máy đọc Rust lấy số luồng của lời gọi đầu như toa_do._get_engine (--toa-do k tiến trình chia nhau luong_toi_da()), không quá trần."""
     import types
 
     import ocr_rust as OR
@@ -193,7 +193,7 @@ def test_ocr_rust_so_luong_theo_loi_goi_dau(monkeypatch):
             return f'CPU {luong} luồng'
     monkeypatch.setitem(sys.modules, 'rapidocr', types.SimpleNamespace(__file__=str(GOC / 'x' / '__init__.py')))
     monkeypatch.setattr(OR, '_ort_library', lambda: 'onnxruntime.dll')
-    td = {'loai_gpu': lambda: '', 'luong_toi_da': lambda: 8}
+    td = {'gpu_type': lambda: '', 'max_threads': lambda: 8}
     for luong, mong in ((2, 2), (None, 8), (32, 8), (0, 8)):
         monkeypatch.setattr(OR, '_reader', {})
         assert OR._load_reader(G(), td, luong) and goi[-1] == ('cpu', mong)

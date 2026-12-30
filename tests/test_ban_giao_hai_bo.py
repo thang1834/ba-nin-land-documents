@@ -26,7 +26,7 @@ def test_doi_chieu_excel_dia_chinh(tmp_path):
     rows = [{'C': 'CI540241', '_ma_ho_so': 'CI540241', 'AA': 473.5, 'V': '', 'W': '', '_issues': []},
             {'C': 'XX 999999', '_ma_ho_so': 'XX 999999', 'AA': 10, 'V': '1', 'W': '2', '_issues': []},
             {'C': 'CI 540241', '_ma_ho_so': 'CI 540241', 'AA': 999, 'V': '345', 'W': '999', '_issues': []}]
-    kq = ban_giao_hai_bo.doi_chieu_excel_dia_chinh(rows, _excel_dc(tmp_path))
+    kq = ban_giao_hai_bo.compare_cadastral_excel(rows, _excel_dc(tmp_path))
     assert rows[0]['V'] == 345 and rows[0]['W'] == 249 and kq['dien_vw'] == 1 and kq['khop'] == 1
     assert 'MA_KHONG_KHOP' in rows[1]['_nhan_loi']
     assert 'CHENH_SO_THUA' in rows[2]['_nhan_loi']
@@ -37,7 +37,7 @@ def test_sua_ten_theo_noi_dung():
             'ma_doc': 'CI 540241', 'sha256': 'a'},
            {'ten_file': 'CI540241-GT.pdf', 'loai_ruot': 'GT', 'ma_doc': 'CI 540241', 'sha256': 'b'},
            {'ten_file': 'ZZ1-GCN.pdf', 'loai_ruot': 'GCN', 'ma_doc': 'ZZ 111111', 'sha256': 'c'}]
-    kh = ingest.ke_hoach_sua_ten_theo_noi_dung(muc, ma_excel={'CI540241'})
+    kh = ingest.rename_by_content_plan(muc, excel_code={'CI540241'})
     assert kh[0]['ten_moi'] == 'CI 540241-GT.pdf' and 'CCCD' in kh[0]['ly_do']
     assert '_CAN_SOAT_1' in kh[1]['ten_moi']
     assert kh[2]['ten_moi'] is None and kh[2]['can_soat']
@@ -52,7 +52,7 @@ def test_dong_goi_hai_bo(tmp_path):
     pdf.write_bytes(b'%PDF-1.4 fake')
     rows = [{'C': 'CI 540241', 'H': 'Nguyễn Văn A', '_ma_ho_so': 'CI540241', '_issues': []}]
     chua = [{'C': '', 'H': 'Nguyễn Văn B', '_ma_ho_so': 'BB1', '_ly_do_chua_dat': 'thiếu C', '_issues': []}]
-    kq = ban_giao_hai_bo.dong_goi_hai_bo(templates[0], rows, chua, {'CI540241': [pdf]}, tmp_path / 'bg', 'BaoCao')
+    kq = ban_giao_hai_bo.pack_two_sets(templates[0], rows, chua, {'CI540241': [pdf]}, tmp_path / 'bg', 'BaoCao')
     wb = openpyxl.load_workbook(kq['DAT']['xlsx'])
     assert wb.sheetnames == ['BIEU 01']
     with zipfile.ZipFile(tmp_path / 'bg/BaoCao_DAT_PDF.zip') as z:

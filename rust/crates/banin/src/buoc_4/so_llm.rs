@@ -1,5 +1,5 @@
 //! Số đếm lời gọi model OCR của Bước 4 (kế hoạch cải thiện PC-8 bước một, 28/11/2026 — chỉ đo): khóa `llm` ở JSON hồ sơ, `tong_ket.json`
-//! (cộng dồn cả phiên), từng mục `lan_chay`, và dòng `· Model OCR: …` cuối lượt — trùng bản Python (`llm_ocr.ghi_goi` / `cong_dem`,
+//! (cộng dồn cả phiên), từng mục `lan_chay`, và dòng `· Model OCR: …` cuối lượt — trùng bản Python (`llm_ocr.record_call` / `cong_dem`,
 //! `4_ocr_processor.dong_tong_llm`). Sổ là dict JSON giữ thứ tự khóa như dict của bản Python: `goi`, `loi`, `khong_ro`, `anh`,
 //! `token_vao`, `token_ra`, `token_tong`, `token_nho_dem`, `giay`, `theo_model` {mô hình: cùng các khóa}. Không ghi câu lệnh, ảnh hay
 //! chữ trả lời; không quy ra tiền.

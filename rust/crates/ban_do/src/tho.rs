@@ -1,4 +1,4 @@
-//! Dữ liệu thô của một tờ (`doc_dgn.doc`): đúng dạng `raw/<tờ>.raw.json` mà scripts/xuat_ban_do.py ghi và đọc lại.
+//! Dữ liệu thô của một tờ (`doc_dgn.read`): đúng dạng `raw/<tờ>.raw.json` mà scripts/xuat_ban_do.py ghi và đọc lại.
 //!
 //! Đọc từ JSON chỉ nhận đúng kiểu bản đọc DXF ghi ra (level / kind chuỗi, tọa độ số thực hai thành phần, dòng chữ chuỗi). Kiểu khác (số
 //! nguyên, `null`, điểm ba thành phần) bản Python vẫn chạy được nhưng có thể ra khác (`round` của int giữ int) → nhường.

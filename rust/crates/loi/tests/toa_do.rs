@@ -1,4 +1,4 @@
-//! Ca chuẩn của `toa_do.tim_khung` và phần dòng của `gan_khung` (bản Python, dữ liệu giả — `ca/sinh_toa_do.py`) chạy qua bản Rust.
+//! Ca chuẩn của `toa_do.find_frame` và phần dòng của `gan_khung` (bản Python, dữ liệu giả — `ca/sinh_toa_do.py`) chạy qua bản Rust.
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 

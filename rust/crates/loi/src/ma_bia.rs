@@ -1,6 +1,6 @@
 //! Đọc mã GCN từ dòng chữ RapidOCR: phần quyết định của `scripts/may_chu/goi_y_ma.py` (bỏ phiếu đa biến thể, mã chắc / cần kiểm, vị trí
 //! dòng mã, khoanh vùng) và nhận loại trang của Đổi tên theo mã GCN (`scripts/doi_ten_gcn.py` `_loai_trang`). Không đọc ảnh: dòng chữ
-//! (`toa_do.khung_dong`) là tham số — phần cắt biến thể ảnh và gọi RapidOCR ở `crates/ocr` (`ma_bia`).
+//! (`toa_do.row_frames`) là tham số — phần cắt biến thể ảnh và gọi RapidOCR ở `crates/ocr` (`ma_bia`).
 //!
 //! Dict của Python giữ thứ tự chèn, và `sorted(…, reverse=True)` ổn định nên mã cùng phiếu / điểm xếp theo lần gặp đầu — ở đây mọi
 //! "dict" là `Vec` cặp theo thứ tự chèn.
@@ -10,7 +10,7 @@ use crate::loi::Kq;
 use crate::mau::{Van, mau};
 use crate::py::{self, la_d, lam_tron};
 
-/// (chữ, x0, y0, x1, y1, điểm) — một dòng của `toa_do.khung_dong`, tọa độ 0–1.
+/// (chữ, x0, y0, x1, y1, điểm) — một dòng của `toa_do.row_frames`, tọa độ 0–1.
 pub type Dong = (String, f64, f64, f64, f64, f64);
 
 mau!(MA_GCN, r"(?<![A-Z0-9])([A-Z]{1,2})\s?(\d{6}|\d{8})(?![0-9])");

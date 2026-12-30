@@ -1,9 +1,9 @@
 """Bảng loại ảnh được gửi model OCR (BM-10, 01/12/2026): config.LLM_LOAI_ANH / LLM_DUOC_GUI — cột "Dữ liệu ra ngoài máy" của
-docs/bao-mat-luu-tru.md mục 7. llm_ocr.transcribe chỉ gửi khi loai_anh= có trong LLM_DUOC_GUI; không ghi loại / loại không được phép thì
+docs/bao-mat-luu-tru.md mục 7. llm_ocr.transcribe chỉ gửi khi image_type= có trong LLM_DUOC_GUI; không ghi loại / loại không được phép thì
 không gửi gì, ghi cảnh báo, trả (None, lý do).
 
-Buộc liệt kê (như test_cau_sql_rust): mọi chỗ trong mã nguồn chạm tới llm_ocr.transcribe phải ghi loai_anh=; hàm chuyển tiếp loại ảnh
-(nhận `loai_anh` rồi đưa xuống transcribe) phải có trong DUONG_TRUYEN và mọi nơi gọi chúng phải đưa loai_anh; không mô-đun nào khác tự gửi tới
+Buộc liệt kê (như test_cau_sql_rust): mọi chỗ trong mã nguồn chạm tới llm_ocr.transcribe phải ghi image_type=; hàm chuyển tiếp loại ảnh
+(nhận `image_type` rồi đưa xuống transcribe) phải có trong DUONG_TRUYEN và mọi nơi gọi chúng phải đưa loai_anh; không mô-đun nào khác tự gửi tới
 endpoint model; bản Rust gửi ảnh chỉ ở các chỗ trong NOI_GUI_RUST, chỗ không qua cầu Python phải kiểm `ly_do_chan`. Không gọi mạng."""
 
 import ast
@@ -19,16 +19,16 @@ from ocr import llm_ocr
 GOC = Path(__file__).resolve().parents[1]
 # Mã Python chạy thật (không test, không ui/web, không bản đóng gói)
 THU_MUC = ('scripts', 'ui/core', 'trung_tam')
-# Hàm nhận `loai_anh` rồi đưa xuống llm_ocr.transcribe (hay hàm khác trong bảng này): (tệp, tên hàm). Thêm đường gọi model kiểu mới mà
+# Hàm nhận `image_type` rồi đưa xuống llm_ocr.transcribe (hay hàm khác trong bảng này): (tệp, tên hàm). Thêm đường gọi model kiểu mới mà
 # không ghi vào đây thì test_duong_truyen_du đỏ.
 DUONG_TRUYEN = {
     ('scripts/ocr/extract.py', '_detect_rotation_llm'),
     ('scripts/ocr/extract.py', 'detect_rotation'),
     ('scripts/ocr/extract.py', 'llm_page'),
     ('scripts/ocr/extract.py', 'read_pdf'),
-    ('scripts/ocr/toa_do.py', 'hop_llm'),
+    ('scripts/ocr/toa_do.py', 'llm_box'),
 }
-# Chỉ hai tệp này được chạm phần gửi (endpoint, _gui_anh, CALLERS, cầu Rust llm_doc_trang)
+# Chỉ hai tệp này được chạm phần gửi (endpoint, _send_image, CALLERS, cầu Rust llm_doc_trang)
 NOI_GUI_PY = {'scripts/ocr/llm_ocr.py', 'scripts/llm_rust.py'}
 # Bản Rust: chỗ gọi doc_trang / doc_trang_dem ngoài crate llm_ocr → có tự kiểm cổng không (False: cầu Python, đã qua cổng của
 # transcribe bản Python)
@@ -59,7 +59,7 @@ def _ham_chua(node, cha):
 
 
 def _co_loai(call):
-    return next((k.value for k in call.keywords if k.arg == 'loai_anh'), None)
+    return next((k.value for k in call.keywords if k.arg == 'image_type'), None)
 
 
 # ---------- bảng ----------
@@ -76,8 +76,8 @@ def test_hang_rust_khop_config():
     rs = (GOC / 'rust' / 'crates' / 'llm_ocr' / 'src' / 'lib.rs').read_text(encoding='utf-8')
     m = re.search(r'pub const LLM_DUOC_GUI: &\[&str\] = &\[([^\]]*)\];', rs)
     assert m and re.findall(r'"([^"]*)"', m.group(1)) == list(config.LLM_DUOC_GUI)
-    assert llm_ocr.ly_do_chan(None) in rs
-    assert llm_ocr.ly_do_chan('X').replace("'X'", "'{l}'") in rs
+    assert llm_ocr.block_reason(None) in rs
+    assert llm_ocr.block_reason('X').replace("'X'", "'{l}'") in rs
 
 
 # ---------- cổng ----------
@@ -85,7 +85,7 @@ def test_hang_rust_khop_config():
 @pytest.fixture
 def gui(monkeypatch):
     goi = []
-    monkeypatch.setattr(llm_ocr, '_gui_anh', lambda *a: (goi.append(a), ('chữ', 'gia:gia'))[1])
+    monkeypatch.setattr(llm_ocr, '_send_image', lambda *a: (goi.append(a), ('chữ', 'gia:gia'))[1])
     return goi
 
 
@@ -93,23 +93,23 @@ def gui(monkeypatch):
 def test_khong_loai_hay_loai_la_thi_chan(gui, caplog, loai):
     caplog.set_level(logging.WARNING, logger='llm_ocr')
     log = []
-    chu, ly_do = llm_ocr.transcribe('a.png', log=log, prompt='P', loai_anh=loai)
+    chu, ly_do = llm_ocr.transcribe('a.png', log=log, prompt='P', image_type=loai)
     assert chu is None and ly_do.startswith('chặn gửi model: ') and gui == []
     assert log == [[ly_do]]
     assert [r.getMessage() for r in caplog.records if r.name == 'llm_ocr'] == [ly_do]
     assert 'a.png' not in ly_do                                 # nhật ký không mang tên tệp / chữ
-    assert llm_ocr.nguyen_nhan(ly_do) == 'khac'                 # log Bước 4: "lỗi khác: chặn gửi model…"
+    assert llm_ocr.cause(ly_do) == 'khac'                 # log Bước 4: "lỗi khác: chặn gửi model…"
 
 
 def test_loai_duoc_phep_thi_gui_nguyen_tham_so(gui):
-    assert llm_ocr.transcribe('a.png', None, None, 90, 'P', 600, 'nho', loai_anh='gt') == ('chữ', 'gia:gia')
+    assert llm_ocr.transcribe('a.png', None, None, 90, 'P', 600, 'nho', image_type='gt') == ('chữ', 'gia:gia')
     assert gui == [('a.png', None, None, 90, 'P', 600, 'nho')]
 
 
 def test_bot_loai_khoi_bang_thi_chan_loai_do(gui, monkeypatch):
     monkeypatch.setattr(config, 'LLM_DUOC_GUI', ('gcn',))
-    assert llm_ocr.transcribe('a.png', loai_anh='gt') == (None, "chặn gửi model: loại ảnh 'gt' không có trong config.LLM_DUOC_GUI")
-    assert llm_ocr.transcribe('a.png', loai_anh='gcn')[0] == 'chữ' and len(gui) == 1
+    assert llm_ocr.transcribe('a.png', image_type='gt') == (None, "chặn gửi model: loại ảnh 'gt' không có trong config.LLM_DUOC_GUI")
+    assert llm_ocr.transcribe('a.png', image_type='gcn')[0] == 'chữ' and len(gui) == 1
 
 
 def test_llm_page_dua_loai_cua_trang_xuong_moi_luot(tmp_path, monkeypatch):
@@ -122,13 +122,13 @@ def test_llm_page_dua_loai_cua_trang_xuong_moi_luot(tmp_path, monkeypatch):
     goi = []
 
     def gia(*a, **kw):
-        goi.append(kw.get('loai_anh'))
-        return ('0' if kw.get('prompt') == llm_ocr.PROMPT_GOC else 'Việt Yên, ngày 1 tháng 2 năm 2020\nSố vào sổ cấp GCN: CS 1'), 'gia:gia'
+        goi.append(kw.get('image_type'))
+        return ('0' if kw.get('prompt') == llm_ocr.CORNER_PROMPT else 'Việt Yên, ngày 1 tháng 2 năm 2020\nSố vào sổ cấp GCN: CS 1'), 'gia:gia'
     monkeypatch.setattr(llm_ocr, 'transcribe', gia)
     monkeypatch.setattr(config, 'LLM_DOC_LAI_VIET_TAY', True)
     monkeypatch.setattr(config, 'ROTATE_DETECT', 'llm')
     monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', True)
-    pr, _ = extract.llm_page(img, 'HS-GCN.pdf', 1, loai_anh='gcn')
+    pr, _ = extract.llm_page(img, 'HS-GCN.pdf', 1, image_type='gcn')
     assert pr is not None and pr.text_focus and goi == ['gcn', 'gcn', 'gcn']
 
 
@@ -143,7 +143,7 @@ def test_read_pdf_loai_bi_chan_ghi_trang_chan(tmp_path, monkeypatch, gui, caplog
     Image.new('RGB', (60, 80), 'white').save(pdf, save_all=True, append_images=[Image.new('RGB', (60, 80), 'white')])
     monkeypatch.setattr(config, 'LLM_DUOC_GUI', ('gt',))
     caplog.set_level(logging.WARNING, logger='llm_ocr')
-    pages = extract.read_pdf(pdf, tmp_path, engine='llm', loai_anh='gcn')
+    pages = extract.read_pdf(pdf, tmp_path, engine='llm', image_type='gcn')
     ly_do = "chặn gửi model: loại ảnh 'gcn' không có trong config.LLM_DUOC_GUI"
     assert gui == [] and [(p.status, p.engine, p.error) for p in pages] == [('chan', 'none', ly_do)] * 2
     assert [r.getMessage() for r in caplog.records if r.name == 'llm_ocr'] == [ly_do]
@@ -173,7 +173,7 @@ def test_trang_chan_khong_tinh_la_chua_ocr():
 # Dò theo bí danh nhập: `from ocr import llm_ocr as L`, `import ocr.llm_ocr [as L]`, `from . import llm_ocr`, getattr(L, '…');
 # nhập riêng hàm (`from ocr.llm_ocr import transcribe`) hay `import *` của llm_ocr bị cấm.
 
-CAM_PY = {'_gui_anh', 'CALLERS', '_call_openai', '_call_gemini'}        # phần gửi của llm_ocr (sau cổng)
+CAM_PY = {'_send_image', 'CALLERS', '_call_openai', '_call_gemini'}        # phần gửi của llm_ocr (sau cổng)
 
 
 def _bi_danh(cay):
@@ -211,7 +211,7 @@ def _nhap_rieng(cay, ten_ham):
 
 
 def _transcribe_thieu_loai(cay):
-    """→ (chỗ chạm llm_ocr.transcribe mà không ghi loai_anh=, nút giá trị loai_anh đã ghi)."""
+    """→ (chỗ chạm llm_ocr.transcribe mà không ghi image_type=, nút giá trị loai_anh đã ghi)."""
     cha, sai, gia_tri = _cha(cay), [], []
     for n, la_getattr in _cham(cay, {'transcribe'}):
         p = cha.get(n)
@@ -246,11 +246,11 @@ def _tu_gui_model(cay):
     ('from ocr import llm_ocr as L\nL.transcribe("a")', ['2 (<mô-đun>)']),
     ('import ocr.llm_ocr\nocr.llm_ocr.transcribe("a")', ['2 (<mô-đun>)']),
     ('import ocr.llm_ocr as L\nf = L.transcribe', ['2 (<mô-đun>)']),
-    ('from ocr import llm_ocr as L\ngetattr(L, "transcribe")("a", loai_anh="gcn")', ['2 (<mô-đun>)']),
+    ('from ocr import llm_ocr as L\ngetattr(L, "transcribe")("a", image_type="gcn")', ['2 (<mô-đun>)']),
     ('from ocr.llm_ocr import transcribe as T\nT("a")', ['1 (nhập riêng transcribe)']),
     ('from ocr.llm_ocr import *', ['1 (nhập riêng transcribe)']),
-    ('import functools\nfrom ocr import llm_ocr as L\nfunctools.partial(L.transcribe, loai_anh="gt")', []),
-    ('from ocr import llm_ocr as L\nL.transcribe("a", loai_anh="gt")', []),
+    ('import functools\nfrom ocr import llm_ocr as L\nfunctools.partial(L.transcribe, image_type="gt")', []),
+    ('from ocr import llm_ocr as L\nL.transcribe("a", image_type="gt")', []),
 ])
 def test_do_transcribe_qua_bi_danh(ma, thieu):
     """Bộ dò của test dưới bắt được mọi cách chạm tới transcribe (bí danh, đường dẫn, getattr, nhập riêng)."""
@@ -258,10 +258,10 @@ def test_do_transcribe_qua_bi_danh(ma, thieu):
 
 
 @pytest.mark.parametrize('ma, dong', [
-    ('from ocr import llm_ocr as L\nL._gui_anh("a")', [2]),
+    ('from ocr import llm_ocr as L\nL._send_image("a")', [2]),
     ('import ocr.llm_ocr\nocr.llm_ocr.CALLERS', [2]),
     ('from ocr import llm_ocr as L\ngetattr(L, "_call_openai")', [2]),
-    ('from ocr.llm_ocr import _gui_anh', [1]),
+    ('from ocr.llm_ocr import _send_image', [1]),
     ('from .llm_ocr import *', [1]),
     ('x.llm_doc_trang(1)', [1]),
     ('u = "http://h/v1/chat/completions"', [1]),
@@ -273,7 +273,7 @@ def test_do_tu_gui_qua_bi_danh(ma, dong):
 
 
 def test_moi_cho_cham_transcribe_deu_ghi_loai():
-    """Mọi chỗ chạm llm_ocr.transcribe trong mã nguồn (mọi bí danh): gọi thẳng có loai_anh=, hay partial(<transcribe>, loai_anh=…).
+    """Mọi chỗ chạm llm_ocr.transcribe trong mã nguồn (mọi bí danh): gọi thẳng có image_type=, hay partial(<transcribe>, image_type=…).
     Loại ghi chữ phải có trong config.LLM_LOAI_ANH; mỗi dòng của bảng có ít nhất một chỗ dùng (không để dòng thừa)."""
     sai, dung = [], set()
     for ten, cay in _tep_nguon():
@@ -282,20 +282,20 @@ def test_moi_cho_cham_transcribe_deu_ghi_loai():
         s, gt = _transcribe_thieu_loai(cay)
         sai += [f'{ten}:{x}' for x in s]
         dung |= {v.value for v in gt if isinstance(v, ast.Constant)}
-    assert not sai, 'chạm llm_ocr.transcribe mà không ghi loai_anh=: ' + ', '.join(sai)
+    assert not sai, 'chạm llm_ocr.transcribe mà không ghi image_type=: ' + ', '.join(sai)
     # loại ghi chữ ở nơi gọi hàm chuyển tiếp (read_pdf…) và bảng loại tài liệu → loại ảnh của toa_do
     for ten, cay in _tep_nguon():
         for n in ast.walk(cay):
             if isinstance(n, ast.Call) and isinstance(v := _co_loai(n), ast.Constant):
                 dung.add(v.value)
     from ocr import toa_do
-    dung |= set(toa_do.LOAI_ANH_LLM.values())
+    dung |= set(toa_do.LLM_IMAGE_TYPES.values())
     assert dung <= set(config.LLM_LOAI_ANH), dung - set(config.LLM_LOAI_ANH)
     assert set(config.LLM_LOAI_ANH) <= dung, set(config.LLM_LOAI_ANH) - dung
 
 
 def test_duong_truyen_du_va_noi_goi_dua_loai():
-    """Hàm có tham số `loai_anh` và đưa nó tiếp vào một lời gọi = đường truyền loại ảnh: phải khớp DUONG_TRUYEN. Mọi lời gọi các hàm đó
+    """Hàm có tham số `image_type` và đưa nó tiếp vào một lời gọi = đường truyền loại ảnh: phải khớp DUONG_TRUYEN. Mọi lời gọi các hàm đó
     trong mã nguồn phải đưa loai_anh (từ khóa, hay đủ vị trí tới tham số đó)."""
     thay, vi_tri = set(), {}
     for ten, cay in _tep_nguon():
@@ -305,14 +305,14 @@ def test_duong_truyen_du_va_noi_goi_dua_loai():
             if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             ts = [a.arg for a in f.args.posonlyargs + f.args.args]
-            if 'loai_anh' not in ts + [a.arg for a in f.args.kwonlyargs]:
+            if 'image_type' not in ts + [a.arg for a in f.args.kwonlyargs]:
                 continue
-            dua = any(isinstance(c, ast.Call) and any(isinstance(x, ast.Name) and x.id == 'loai_anh'
+            dua = any(isinstance(c, ast.Call) and any(isinstance(x, ast.Name) and x.id == 'image_type'
                                                       for x in list(c.args) + [k.value for k in c.keywords])
                       for c in ast.walk(f))
             if dua:
                 thay.add((ten, f.name))
-                vi_tri[f.name] = ts.index('loai_anh') if 'loai_anh' in ts else None
+                vi_tri[f.name] = ts.index('image_type') if 'image_type' in ts else None
     assert thay == DUONG_TRUYEN, (thay ^ DUONG_TRUYEN)
     sai = []
     for ten, cay in _tep_nguon():
@@ -330,7 +330,7 @@ def test_duong_truyen_du_va_noi_goi_dua_loai():
 
 
 def test_khong_mo_dun_nao_khac_tu_gui_model():
-    """Endpoint model (/chat/completions, :generateContent) và phần gửi (_gui_anh, CALLERS, _call_*, cầu Rust llm_doc_trang) chỉ ở
+    """Endpoint model (/chat/completions, :generateContent) và phần gửi (_send_image, CALLERS, _call_*, cầu Rust llm_doc_trang) chỉ ở
     NOI_GUI_PY — nơi khác muốn gửi ảnh phải qua llm_ocr.transcribe (có cổng). Dò qua mọi bí danh nhập, getattr và nhập riêng."""
     sai = [f'{ten}:{d}' for ten, cay in _tep_nguon() if ten not in NOI_GUI_PY for d in _tu_gui_model(cay)]
     assert not sai, sai
@@ -402,7 +402,7 @@ def test_than_ham_rust(rs, kiem):
     assert ('ly_do_chan(' in _than_ham(rs, rs.index('doc_trang_dem('))) == kiem
 
 
-def test_ban_rust_gui_anh_chi_o_cho_da_liet_ke():
+def test_ban_rust_send_image_chi_o_cho_da_liet_ke():
     """rust/crates: gọi phần gửi ảnh của crate llm_ocr (GUI_RUST, GuiHttp.gui) ngoài crate đó chỉ ở NOI_GUI_RUST; chỗ không qua cầu
     Python (banin buoc-4) kiểm ly_do_chan trong cùng hàm, trước mọi lời gọi gửi."""
     goc = GOC / 'rust' / 'crates'

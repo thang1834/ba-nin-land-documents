@@ -101,7 +101,7 @@ def test_tiep_nhan_that_khong_lap_cap_va_chi_tiet_o_tab(b4, tmp_path):
 
 # ================================================================ Việc 2b: một dòng ✗ mỗi hồ sơ, nguyên nhân gọn
 def test_nguyen_nhan_va_dong_loi_ho_so(b4):
-    assert [llm_ocr.nguyen_nhan(x) for x in (LOI_503, LOI_TK, LOI_GIO, 'LLM không đọc được: x: het_han_muc HTTP 429: quota',
+    assert [llm_ocr.cause(x) for x in (LOI_503, LOI_TK, LOI_GIO, 'LLM không đọc được: x: het_han_muc HTTP 429: quota',
                                                'LLM không đọc được: x: khong_duoc_phep HTTP 401', 'LLM không đọc được: x: phan_hoi_rong')] \
         == ['may_chu', 'tai_khoan_9router', 'het_gio', 'het_han_muc', 'khoa_sai', 'khac']
     assert b4.dong_loi_ho_so('HS1', [LOI_503] * 6, 8) == '   ✗ HS1: 6/8 trang chưa OCR — 9router lỗi máy chủ HTTP 503'
@@ -118,8 +118,8 @@ def test_nguyen_nhan_va_dong_loi_ho_so(b4):
 def test_process_ho_so_mot_dong_loi_thay_moi_trang(b4, tmp_path, monkeypatch, capsys):
     """process_ho_so thật (read_pdf giả): trang lỗi không in dòng ✗ riêng; một dòng ✗ cho cả hồ sơ + dòng số trang cần đọc cho khung log;
     thống kê trang như cũ, thêm 'nguyen_nhan' (cha lấy ra trước khi cộng)."""
-    def read_pdf(pdf, out, lang=None, alt_lang=None, engine=None, doc_lai_viet_tay=True, max_side=None, qr_the=False, doc_nho=False,
-                 loai_anh=None):
+    def read_pdf(pdf, out, lang=None, alt_lang=None, engine=None, reread_handwriting=True, max_side=None, card_qr=False, read_small=False,
+                 image_type=None):
         ten = Path(pdf).name
         return [extract.PageRead(file=ten, page=1, engine='combo-9router:m', status='ok', text='giả'),
                 extract.PageRead(file=ten, page=2, engine='none', status='loi', error=LOI_503)]
@@ -212,8 +212,8 @@ def test_classify_http_tai_khoan_9router_khong_thu_lai(tmp_path, monkeypatch):
     from PIL import Image
     img = tmp_path / 'p.png'
     Image.new('RGB', (20, 20), 'white').save(img)
-    text, why = llm_ocr.transcribe(img, loai_anh='gcn')
-    assert text is None and ngu == [] and len(goi) == 1 and llm_ocr.nguyen_nhan(why) == 'tai_khoan_9router', (ngu, goi, why)
+    text, why = llm_ocr.transcribe(img, image_type='gcn')
+    assert text is None and ngu == [] and len(goi) == 1 and llm_ocr.cause(why) == 'tai_khoan_9router', (ngu, goi, why)
 
 
 @pytest.mark.thu_model_that
@@ -227,15 +227,15 @@ def test_thu_model_mot_yeu_cau_chu_nho(monkeypatch):
         return dap
     monkeypatch.setattr(llm_ocr.requests, 'post', post)
     dap = _R(503, BODY_401)
-    ok, loai, ly_do = llm_ocr.thu_model([p])
-    assert (ok, loai) == (False, 'tai_khoan_9router') and 'codex/gpt-gia' in ly_do and loai in llm_ocr.LOI_DUNG_SOM
+    ok, loai, ly_do = llm_ocr.test_model([p])
+    assert (ok, loai) == (False, 'tai_khoan_9router') and 'codex/gpt-gia' in ly_do and loai in llm_ocr.EARLY_STOP_ERROR
     url, kw = gui[-1]
     assert url.endswith('/chat/completions') and kw['json']['max_tokens'] <= 32 and 'image' not in json.dumps(kw['json'])
     dap = _R(200, '{"choices": [{"message": {"content": "OK"}}]}')
-    assert llm_ocr.thu_model([p]) == (True, '', 'combo-9router')
+    assert llm_ocr.test_model([p]) == (True, '', 'combo-9router')
     dap = _R(503, '{"error": {"message": "busy"}}')
-    assert llm_ocr.thu_model([p])[:2] == (False, 'loi_may_chu')
-    assert llm_ocr.thu_model([])[:2] == (False, 'khong_khoa')
+    assert llm_ocr.test_model([p])[:2] == (False, 'loi_may_chu')
+    assert llm_ocr.test_model([])[:2] == (False, 'khong_khoa')
 
 
 def test_buoc4_yeu_cau_thu_loi_tai_khoan_dung_truoc_khi_tiep_nhan(b4, dia_ban_tam, monkeypatch, capsys):
@@ -244,8 +244,8 @@ def test_buoc4_yeu_cau_thu_loi_tai_khoan_dung_truoc_khi_tiep_nhan(b4, dia_ban_ta
     from test_ocr_theo_don_vi import DV, PHIEN, P, _chay, _chuan_bi
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
-    monkeypatch.setattr(b4.llm_ocr, 'thu_model', lambda providers=None, timeout=30: (
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    monkeypatch.setattr(b4.llm_ocr, 'test_model', lambda providers=None, timeout=30: (
         False, 'tai_khoan_9router', 'combo-9router: tai_khoan_9router HTTP 503: tài khoản codex/gpt-gia trong 9router mất đăng nhập (x) '
                                     '— mở dashboard 9router đăng nhập lại tài khoản đó'))
     with pytest.raises(SystemExit) as e:
@@ -254,6 +254,6 @@ def test_buoc4_yeu_cau_thu_loi_tai_khoan_dung_truoc_khi_tiep_nhan(b4, dia_ban_ta
     assert str(e.value).startswith('✗ Model OCR chưa dùng được — yêu cầu thử (chỉ chữ, không gửi ảnh) bị từ chối: ') and 'codex/gpt-gia' in str(e.value)
     assert 'Đăng nhập lại tài khoản đó trong dashboard 9router' in str(e.value) and 'Chưa tiếp nhận / OCR hồ sơ nào' in str(e.value)
     assert goi == [] and not td['HO_SO'].exists() and not td['MANIFEST'].exists()
-    monkeypatch.setattr(b4.llm_ocr, 'thu_model', lambda providers=None, timeout=30: (False, 'loi_may_chu', 'combo-9router: loi_may_chu HTTP 503'))
+    monkeypatch.setattr(b4.llm_ocr, 'test_model', lambda providers=None, timeout=30: (False, 'loi_may_chu', 'combo-9router: loi_may_chu HTTP 503'))
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert '⚠ Yêu cầu thử tới model OCR chưa được trả lời (combo-9router: loi_may_chu HTTP 503) — vẫn chạy' in out and goi == ['HS1'], out

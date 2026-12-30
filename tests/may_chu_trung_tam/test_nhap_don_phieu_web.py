@@ -74,8 +74,8 @@ def test_doc_phieu(may_khach, nv, xem, dia_ban, llm_gia, monkeypatch, phien):
 
     from ocr import toa_do                       # RapidOCR trước: dòng không chắc hỏi model, model lỗi thì giữ RapidOCR (ô vẫn tô)
     llm_gia.tra_loi(401)
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda anh, *a, **k: _khung_phieu())
+    monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: True)
+    monkeypatch.setattr(toa_do, 'row_frames', lambda anh, *a, **k: _khung_phieu())
     lan = len(llm_gia.lan)
     j = may_khach.post(_url(dia_ban, '/doc'), headers=nv, files=tep).json()
     assert j['nguon'] == 'rapidocr' and [(d['stt'], d['to'], d['thua']) for d in j['dong']] == [(1, '12', '345'), (2, '3', '12'), (4, '', '7')]

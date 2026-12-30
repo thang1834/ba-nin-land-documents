@@ -1,4 +1,4 @@
-//! Dựng ảnh trang PDF bằng pdfium như `extract.render_pdf` / `toa_do.anh_trang_pdf` (pypdfium2): thư viện `pdfium.dll` của gói
+//! Dựng ảnh trang PDF bằng pdfium như `extract.render_pdf` / `toa_do.pdf_page_image` (pypdfium2): thư viện `pdfium.dll` của gói
 //! `pypdfium2_raw` đang cài (hay `BANIN_PDFIUM_TEP`) nạp động qua crate `pdfium-render` — không dựng mã C. Không thấy / không nạp được →
 //! nơi gọi nhường bản Python.
 //!
@@ -132,7 +132,7 @@ pub fn dung_trang(pdf: &Path) -> Result<Vec<Anh>, Loi> {
     hoi(|t| YeuCau::Dung(pdf.to_path_buf(), None, Co::Ocr, t))
 }
 
-/// Dựng một trang (1-based) với cạnh dài ≈ `canh` (`toa_do.anh_trang_pdf`: scale = canh / max(rộng, cao, 1)).
+/// Dựng một trang (1-based) với cạnh dài ≈ `canh` (`toa_do.pdf_page_image`: scale = canh / max(rộng, cao, 1)).
 pub fn dung_mot_trang(pdf: &Path, trang: usize, canh: f64) -> Result<Anh, Loi> {
     hoi(|t| YeuCau::Dung(pdf.to_path_buf(), Some(trang), Co::Canh(canh), t))?
         .pop()

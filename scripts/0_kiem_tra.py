@@ -85,7 +85,7 @@ def check_tools(report, luong=None):
     from ocr import llm_ocr
     provs = llm_ocr.available_providers()
     if config.OCR_ENGINE == 'llm':
-        ok, ly_do = llm_ocr.kiem_ket_noi(provs) if provs else (False, 'không có khóa NINE_ROUTER_API_KEY')
+        ok, ly_do = llm_ocr.check_connection(provs) if provs else (False, 'không có khóa NINE_ROUTER_API_KEY')
         if ok:
             report(OK, 'Khóa OCR LLM: ' + ', '.join(f"{p['name']} ({p['model']})" for p in provs) + ' — ảnh giấy tờ sẽ được gửi ra ngoài máy (mới kiểm kết nối; Bước 4 tự gửi một yêu cầu thử trước khi OCR)')
         else:                                # OCR chỉ chạy ở máy có 9router (28/10/2026): máy khác chỉ cảnh báo, Bước 4 tự từ chối
@@ -157,8 +157,8 @@ def check_incoming(report, folder, bat_buoc=False):
     zips = sorted(p for p in src.rglob('*.zip'))
     bad, hong, groups, nham, pages = [], [], collections.defaultdict(set), [], 0
     for p in pdfs:
-        # file chỉ tên loại ("GCN.pdf") trong thư mục <Mã>/ mang mã của thư mục (ingest.ten_day_du) — sắp xếp / tiếp nhận đặt tên đầy đủ
-        ma, loai, ghichu, why = ingest.parse_name((ingest.ten_day_du(p.name, p.parent.name) or p.name) if p.parent != src else p.name)
+        # file chỉ tên loại ("GCN.pdf") trong thư mục <Mã>/ mang mã của thư mục (ingest.full_name) — sắp xếp / tiếp nhận đặt tên đầy đủ
+        ma, loai, ghichu, why = ingest.parse_name((ingest.full_name(p.name, p.parent.name) or p.name) if p.parent != src else p.name)
         if why:
             bad.append((p.name, why))
         else:
@@ -168,7 +168,7 @@ def check_incoming(report, folder, bat_buoc=False):
             else:
                 groups[re.sub(r'\s+', ' ', ma)].add(loai)
                 pages += n
-        if src.is_dir() and ingest.nham_thu_muc(p, src, ma):
+        if src.is_dir() and ingest.wrong_folder(p, src, ma):
             nham.append(f'{p.parent.name}/{p.name}')
     full = sum(1 for v in groups.values() if v == {'GCN', 'GT'})
     report(OK if pdfs or zips else ERR, f'Hồ sơ quét: {len(pdfs)} PDF, {len(zips)} ZIP, {len(groups)} mã hồ sơ ({full} đủ GCN+GT, {len(groups) - full} thiếu một loại)')
@@ -184,12 +184,12 @@ def check_incoming(report, folder, bat_buoc=False):
 
 
 def sap_xep(report, folder):
-    """Chuyển PDF rời trong folder và các thư mục con (bộ hồ sơ, ZIP đã giải nén) vào <Mã>/ (ocr/ingest.sap_xep_cay), in từng file."""
+    """Chuyển PDF rời trong folder và các thư mục con (bộ hồ sơ, ZIP đã giải nén) vào <Mã>/ (ocr/ingest.sort_tree), in từng file."""
     src = Path(folder) if folder else None
     if not src or not src.is_dir():
         report(WARN, 'Sắp xếp hồ sơ: cần --incoming là thư mục → bỏ qua')
         return
-    res = ingest.sap_xep_cay(src)
+    res = ingest.sort_tree(src)
     moved = [r for r in res if r[1] and not r[2]]
     for name, sub, note in res:
         if note:
@@ -206,7 +206,7 @@ def check_don_vi(report, don_vi, dot, incoming):
     có kết quả là bình thường."""
     src = Path(incoming)
     files = [p.relative_to(src).as_posix() for p in src.rglob('*') if p.is_file()] if src.is_dir() else []
-    ho_so, sai, zips = ingest.phan_tich_nguon(files)
+    ho_so, sai, zips = ingest.analyze_source(files)
     da = config.ho_so_da_ocr(chi_ma=list(ho_so)) if ho_so else {}
     tt = {'ho_so': ho_so, 'sai': sai, 'zip': zips,
           'da_ocr': {m: [x['phien'] for x in da[config.khoa_ma_ho_so(m)]] for m in ho_so if config.khoa_ma_ho_so(m) in da}}

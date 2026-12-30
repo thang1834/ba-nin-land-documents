@@ -1,4 +1,4 @@
-//! Đọc DXF do MicroStation xuất (AC1024, UTF-8) → dữ liệu thô, như doc_dgn.doc_dxf với ezdxf: LINE, LWPOLYLINE, POLYLINE, TEXT, MTEXT,
+//! Đọc DXF do MicroStation xuất (AC1024, UTF-8) → dữ liệu thô, như doc_dgn.read_dxf với ezdxf: LINE, LWPOLYLINE, POLYLINE, TEXT, MTEXT,
 //! INSERT (trải block về tọa độ thật, tối đa 3 lớp). Không dùng crate `dxf`: nó không trải block, không bóc mã định dạng MTEXT.
 
 use std::collections::HashMap;
@@ -22,7 +22,7 @@ pub enum LoiDxf {
 pub enum Lat {
     /// Tọa độ thật (WCS).
     That,
-    /// Để nguyên hệ của phần tử (OCS, x đổi dấu) như doc_dgn.doc_dxf đang làm — chỉ để so trùng.
+    /// Để nguyên hệ của phần tử (OCS, x đổi dấu) như doc_dgn.read_dxf đang làm — chỉ để so trùng.
     NhuPython,
 }
 

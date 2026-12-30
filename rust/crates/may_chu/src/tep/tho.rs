@@ -65,7 +65,7 @@ fn co_anh(ket_qua: &J, sha: &str) -> Kq<bool> {
     Ok(co)
 }
 
-/// tho.PHAN_LOAI_RE `^dot/([^/]+)/phan_loai/PHAN_LOAI_DAT\.xlsx$` (`$` của Python khớp cả trước một `\n` cuối).
+/// tho.CLASSIFICATION_RE `^dot/([^/]+)/phan_loai/PHAN_LOAI_DAT\.xlsx$` (`$` của Python khớp cả trước một `\n` cuối).
 fn la_phan_loai(duong: &str) -> bool {
     let d = duong.strip_suffix('\n').unwrap_or(duong);
     d.strip_prefix("dot/")

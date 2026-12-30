@@ -101,7 +101,7 @@ def dong_bo_chung(engine, drive, key, locality_id, commune_name, sheet_name, ver
         uploaded = None
         if known:
             try:
-                uploaded = drive.tai_len(data, {'properties': {KHOA_SHA: mark}}, file_id=known[0], mime=MIME_XLSX, fields='id')
+                uploaded = drive.upload(data, {'properties': {KHOA_SHA: mark}}, file_id=known[0], mime=MIME_XLSX, fields='id')
             except Exception as error:
                 if not _is_not_found(error):            # Sheet đã bị xóa hẳn trên Drive → tạo lại
                     raise
@@ -111,7 +111,7 @@ def dong_bo_chung(engine, drive, key, locality_id, commune_name, sheet_name, ver
             if folder is None:
                 folder = (ML.thu_muc_bang(drive, locality_id, commune_name), None)
                 _write_memory(connection, KHOA_THU_MUC_BANG, locality_id, *folder)
-            uploaded = drive.tai_len(data, {'name': sheet_name, 'mimeType': MIME_SHEET, 'parents': [folder[0]],
+            uploaded = drive.upload(data, {'name': sheet_name, 'mimeType': MIME_SHEET, 'parents': [folder[0]],
                                 'properties': {key: str(int(locality_id)), KHOA_SHA: mark}}, mime=MIME_XLSX, fields='id')
         _write_memory(connection, key, locality_id, uploaded['id'], mark)
         return uploaded['id']
@@ -129,7 +129,7 @@ def dong_bo(engine, drive, store, locality_id, commune_name, sha256):
 # ------------------------------------------------------------------------------------------------------------ chia sẻ
 def nguoi_xem(drive, sheet_id):
     """[{email, vai}] những người có quyền trên Sheet (chủ — tài khoản kho — trước), bỏ quyền không theo Gmail."""
-    viewers = [{'email': permission['emailAddress'].lower(), 'vai': permission.get('role', '')} for permission in drive.quyen_liet_ke(sheet_id)
+    viewers = [{'email': permission['emailAddress'].lower(), 'vai': permission.get('role', '')} for permission in drive.list_permissions(sheet_id)
           if permission.get('type') == 'user' and permission.get('emailAddress')]
     return sorted(viewers, key=lambda viewer: (viewer['vai'] != 'owner', viewer['email']))
 
@@ -141,7 +141,7 @@ def them_nguoi_xem(engine, drive, sheet_id, email, send_mail):
     with KC.giu(engine, 'chia_se', sheet_id):
         if any(permission['email'] == email for permission in nguoi_xem(drive, sheet_id)):
             return False
-        drive.quyen_tao(sheet_id, {'type': 'user', 'role': 'reader', 'emailAddress': email}, gui_thu=send_mail)
+        drive.create_permission(sheet_id, {'type': 'user', 'role': 'reader', 'emailAddress': email}, send_email=send_mail)
         return True
 
 
@@ -150,9 +150,9 @@ def bo_nguoi_xem(engine, drive, sheet_id, email):
     khớp: email rỗng (`?email=`) từng bỏ nhầm quyền "bất kỳ ai có link" (28/11/2026)."""
     email = email.strip().lower()
     with KC.giu(engine, 'chia_se', sheet_id):
-        for permission in drive.quyen_liet_ke(sheet_id):
+        for permission in drive.list_permissions(sheet_id):
             permission_email = (permission.get('emailAddress') or '').lower()
             if permission_email and permission_email == email and permission.get('role') != 'owner':
-                drive.quyen_bo(sheet_id, permission['id'])
+                drive.remove_permission(sheet_id, permission['id'])
                 return True
         return False

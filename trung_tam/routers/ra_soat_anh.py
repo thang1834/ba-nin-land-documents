@@ -23,7 +23,7 @@ from trung_tam import ra_soat as RS
 from trung_tam.csdl import PHIEN
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_SAI, LoiApi
-from trung_tam.routers.ra_soat import _dong
+from trung_tam.routers.ra_soat import _require_row
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
@@ -39,7 +39,7 @@ def _store(request):
 
 
 def _pages(session, user, id_):
-    record, batch = _dong(session, id_)
+    record, batch = _require_row(session, id_)
     kiem_quyen(session, user, batch.dia_ban_id, 'xem')
     return record, HS.trang_dong(session, record, RS.cung_ho_so(session, record))
 

@@ -15,7 +15,7 @@ from trung_tam import mo_hinh as M
 from trung_tam import xac_thuc
 from trung_tam import tiep_nhan as TN
 from trung_tam.routers.quan_tri_nguoi import INSTALLER_REVOKE_MESSAGE
-from trung_tam.routers.tiep_nhan import CAU_HO_SO_DIEN_THOAI
+from trung_tam.routers.tiep_nhan import PHONE_SCOPE_MESSAGE
 from trung_tam.xac_thuc import CAU_CAI_MAY_THO, CAU_DIEN_THOAI, TUYEN_CUA_CAI_MAY_THO, TUYEN_CUA_DIEN_THOAI
 
 from .test_ma_tran_phan_quyen import BANG
@@ -288,7 +288,7 @@ def test_phien_dien_thoai_chi_mo_ho_so_cua_minh_hoac_hom_nay(phien, may_khach, v
                           ('PUT', f'/api/v1/tiep-nhan/{khac_cu}/thon', {'json': {'thon': 'Thôn Một', 'rev': 1}}),
                           ('POST', f'/api/v1/tiep-nhan/{khac_cu}/mo-lai', {'json': {'rev': 1}})):
         r = may_khach.request(pt, duong, headers=dt, **kw)
-        assert (r.status_code, r.json()['loi']) == (403, CAU_HO_SO_DIEN_THOAI), (duong, r.text[:300])
+        assert (r.status_code, r.json()['loi']) == (403, PHONE_SCOPE_MESSAGE), (duong, r.text[:300])
     for ngay in ('hom-nay', cu.isoformat()):
         r = may_khach.get(f'/api/v1/dia-ban/{db_thu}/tiep-nhan', headers=dt, params={'ngay': ngay})        # không gửi cua_toi vẫn chỉ của mình
         assert r.status_code == 200 and {h['id'] for h in r.json()['ho_so']} == ({cua_toi_cu} if ngay != 'hom-nay' else set()), r.text[:300]

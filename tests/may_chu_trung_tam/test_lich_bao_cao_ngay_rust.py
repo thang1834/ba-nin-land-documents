@@ -68,7 +68,7 @@ def _luot(m, monkeypatch, rust, run=None):
     py, sheet = [], []
     goc = LBC.cap_nhat_mot
     monkeypatch.setattr(LBC, 'cap_nhat_mot', lambda app, id_: (py.append(id_), goc(app, id_))[1])
-    monkeypatch.setattr(LBC.R, '_co_drive', lambda app: True)                  # như máy chủ nối Drive: lượt nào cũng đưa lên Sheet
+    monkeypatch.setattr(LBC.R, '_has_drive', lambda app: True)                  # như máy chủ nối Drive: lượt nào cũng đưa lên Sheet
     monkeypatch.setattr(LBC.R, 'dong_bo_nen', lambda app, id_: sheet.append(id_))
     if rust:
         monkeypatch.setenv('BANIN_LENH_RUST', f'buoc-0,{LBC.RUST_COMMAND}')
@@ -120,7 +120,7 @@ def _chet_khi_cho_khoa(m, id_khoa):
     """subprocess.run thay thế: một kết nối khác giữ khóa của nút ▶ Cập nhật hôm nay ở địa bàn `id_khoa` (như người bấm nút đúng 23:00), chạy
     bản Rust THẬT, chờ tới khi nó đứng chờ đúng khóa đó (pg_locks) rồi giết nó, nhả khóa, trả những gì nó đã in — bản Rust chết giữa
     chừng sau khi làm xong các địa bàn đứng trước."""
-    khoa = {'a': LBC.R.KHOA_BAO_CAO_NGAY, 'b': id_khoa}
+    khoa = {'a': LBC.R.REPORT_LOCK_KEY, 'b': id_khoa}
 
     def run(lenh, **kw):
         with m.engine.connect() as giu, m.engine.connect().execution_options(isolation_level='AUTOCOMMIT') as xem:
@@ -207,7 +207,7 @@ def _luot_gia(monkeypatch, tmp_path, ds, ra=b'', ma=0, nem=None, bat=True):
         return subprocess.CompletedProcess(lenh, ma, stdout=ra)
     monkeypatch.setattr(LBC.subprocess, 'run', run)
     monkeypatch.setattr(LBC, 'cap_nhat_mot', lambda app, id_: (py.append(id_), 7)[1])
-    monkeypatch.setattr(LBC.R, '_co_drive', lambda app: True)
+    monkeypatch.setattr(LBC.R, '_has_drive', lambda app: True)
     monkeypatch.setattr(LBC.R, 'dong_bo_nen', lambda app, id_: sheet.append(id_))
     kq = LBC.chay_mot_luot(_AppGia(ds))
     monkeypatch.undo()

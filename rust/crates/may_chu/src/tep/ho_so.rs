@@ -1,5 +1,5 @@
 //! Gói hồ sơ GCN / GT xuất kèm báo cáo Bước 5 (routers/bao_cao.py): `GET /bao-cao/{id}/ho-so` (đăng nhập) và `GET /tai-zip-ho-so/{vé}`
-//! (vé là quyền — trung_tam/ve_tai.py; quyền xem + cờ khóa kiểm lại mỗi lần dùng). Gói dựng như `_goi_ho_so` (danh sách tệp Bước 5 ghi
+//! (vé là quyền — trung_tam/ve_tai.py; quyền xem + cờ khóa kiểm lại mỗi lần dùng). Gói dựng như `_record_package` (danh sách tệp Bước 5 ghi
 //! trong kho, bỏ tệp kho không còn), phát như `goi_zip.tra_loi` (200 / 206 / 416, ETag, If-Range). Mỗi lượt tải một dòng nhật ký
 //! `tai_zip` (ai, IP nào) khi bắt đầu từ byte 0 hay IP chưa có dòng nào trong hạn vé (`ve_tai.luot_moi`) — commit xong mới phát.
 //!
@@ -22,9 +22,9 @@ use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, api, khong_co};
 use crate::xac_thuc::kiem_quyen;
 
-/// routers/bao_cao.HAN_VE_GIAY
+/// routers/bao_cao.TICKET_TTL_SECONDS
 pub(crate) const HAN_VE_GIAY: i64 = 12 * 3600;
-/// routers/bao_cao.LOAI_VE
+/// routers/bao_cao.TICKET_KIND
 pub(crate) const LOAI_VE: &str = "ho_so";
 const CAU_VE_HET_HAN: &str =
     "Liên kết tải này đã hết hạn (dùng được 12 giờ) — mở lại trang Rà soát OCR, bấm nút Hồ sơ để lấy liên kết mới.";
@@ -73,7 +73,7 @@ fn stem(ten: &str) -> &str {
     }
 }
 
-/// routers/bao_cao._goi_ho_so → (tên file ZIP, gói). `kho`: gốc kho tệp (đã kiểm có).
+/// routers/bao_cao._record_package → (tên file ZIP, gói). `kho`: gốc kho tệp (đã kiểm có).
 pub(crate) async fn goi_ho_so(kn: &mut PgConnection, kho: &Path, co_drive: bool, bc: &BaoCao) -> Kq<(String, GoiZip)> {
     let kiem = J::doc(&bc.kiem)?;
     let xh = kiem
@@ -188,7 +188,7 @@ async fn luot_moi(kn: &mut PgConnection, dau: u64, ip: &str, nk: &NhatKyTai) -> 
     Ok(!co)
 }
 
-/// Phần chung của routers/bao_cao._tra_goi_ho_so và ra_soat_chia_gop.tai_zip_bang_ve: nhật ký (nếu là lượt mới — ve_tai.luot_moi),
+/// Phần chung của routers/bao_cao._serve_record_package và ra_soat_chia_gop.tai_zip_bang_ve: nhật ký (nếu là lượt mới — ve_tai.luot_moi),
 /// commit, phát (goi_zip.tra_loi: 200 / 206 / 416).
 pub(super) async fn tra_goi(
     yc: &YeuCau<'_>,

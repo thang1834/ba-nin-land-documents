@@ -452,7 +452,7 @@ pub async fn bo_bo(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     tra(StatusCode::OK, &Ra { ma: &ma, chinh })
 }
 
-/// ds_dgn: (file, tờ không rõ nguồn) của bộ theo luật của máy (kho.to_ban_do.xep_dgn). Dùng chung với tuyến đọc `bo/file`.
+/// ds_dgn: (file, tờ không rõ nguồn) của bộ theo luật của máy (kho.to_ban_do.sort_dgn). Dùng chung với tuyến đọc `bo/file`.
 pub(crate) async fn ds_dgn(kn: &mut PgConnection, db_id: i64, bo: &Bo) -> Kq<XepDgn> {
     let mut theo_nguon: Vec<(String, Vec<ToNguon>)> = Vec::new();
     // goc NULL: tờ đẩy lên trước khi có cột nguồn — không tính cho file nào

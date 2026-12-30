@@ -33,7 +33,7 @@ def _pdf(path, n, mau='white'):
 
 def _ocr_gia(b4, monkeypatch, van_ban):
     """read_pdf giả: dựng ảnh trang thật (render_pdf), chữ lấy từ van_ban[(tên file, trang)] (thiếu → trang trắng); không gọi LLM."""
-    def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None, loai_anh=None):
+    def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcribe=None, image_type=None):
         out = []
         for p, img, w, h in extract.render_pdf(pdf_path, image_dir):
             text = van_ban.get((pdf_path.name, p), '')
@@ -43,7 +43,7 @@ def _ocr_gia(b4, monkeypatch, van_ban):
         return out
     monkeypatch.setattr(b4.extract, 'read_pdf', read_pdf)
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
-    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'giả'))
+    monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: (True, 'giả'))
 
 
 def _chay(b4, monkeypatch, capsys, *tham_so):

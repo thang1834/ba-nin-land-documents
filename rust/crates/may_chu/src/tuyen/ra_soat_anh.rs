@@ -26,7 +26,7 @@ use crate::loi_api::{Kq, Loi, khong_co};
 use crate::pdf_trang::Pdf;
 use crate::xac_thuc::{Ai, kiem_quyen};
 
-/// routers/ra_soat._dong
+/// routers/ra_soat._require_row
 pub(crate) const KHONG_CO_DONG: &str = "Không có dòng rà soát này (có thể đã bị xóa) — đọc lại bảng.";
 const LA: Loi = Loi::Nhuong("hồ sơ / trang Rà soát dạng lạ");
 /// image_viewer.SIDE: cạnh dài JPEG trang

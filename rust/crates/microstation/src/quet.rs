@@ -1,4 +1,4 @@
-//! Quét từng phần tử (`doc_dgn.doc_com`, `--cach com`): duyệt cây phần tử như bản Python — cell trải tới 3 lớp, chữ, text node, đường,
+//! Quét từng phần tử (`doc_dgn.read_com`, `--cach com`): duyệt cây phần tử như bản Python — cell trải tới 3 lớp, chữ, text node, đường,
 //! hình, hình / đường phức (cung tròn chỉ lấy hai đầu) — trên một mô hình phần tử trừu tượng ([`PhanTu`]), để thử được không cần
 //! MicroStation (test: cây phần tử giả cùng bộ với `tests/test_ban_do_com.py`). Phần gọi COM thật ở `phien.rs`.
 //!

@@ -32,7 +32,7 @@ def lay_phien_ocr(session, locality_id, session_code, manifest=None, summary=Non
         session.flush()
     for column, content in (('manifest', manifest), ('tong_ket', summary)):
         if isinstance(content, dict):
-            content = review.sach_sau(content)
+            content = review.deep_clean(content)
             if getattr(ocr_session, column) != content:
                 setattr(ocr_session, column, content)
     return ocr_session
@@ -43,7 +43,7 @@ def ap_ho_so(session, ocr_session, record, code, result, files):
     <Mã>.json; files: [(tên file, sha256, số byte, số trang)] — các tệp ĐÃ nằm trong kho tệp. JSON đổi thì cập nhật, file đổi nội dung
     thì trỏ sang tệp mới, file không còn trong danh sách thì gỡ khỏi hồ sơ; có đổi thì tăng phien_ban."""
     _, review = RS.loi()
-    result = review.sach_sau(result)                         # bỏ ký tự điều khiển (JSONB không nhận \u0000), như Bước 4 làm với bảng
+    result = review.deep_clean(result)                         # bỏ ký tự điều khiển (JSONB không nhận \u0000), như Bước 4 làm với bảng
     is_new, changed = record is None, False
     if is_new:
         record = M.HoSo(phien_ocr_id=ocr_session.id, ma=code, ket_qua=result)
@@ -102,7 +102,7 @@ def doc_thu_muc_ho_so(batch_dir):
     mã với thư mục khác → vào danh sách lỗi, hồ sơ khác vẫn có."""
     from ocr import ingest
     records, errors, seen = [], [], set()
-    for json_path in ingest.tim_json_ho_so(batch_dir):
+    for json_path in ingest.find_dossier_json(batch_dir):
         try:
             content = json.loads(json_path.read_text(encoding='utf-8'))
         except (OSError, ValueError):

@@ -41,7 +41,7 @@ const CAU_KHONG_DOC: &str = "không đọc được file";
 /// kho_tep.CHAM_LAI_GIAY
 const CHAM_LAI: Duration = Duration::from_secs(3600);
 
-/// Kết quả có thể là lỗi đọc của bản Python (`LOI_DOC`): Err = câu `_cau_loi_doc(e)`.
+/// Kết quả có thể là lỗi đọc của bản Python (`READ_ERRORS`): Err = câu `_read_error_text(e)`.
 pub type Doc<T> = Result<T, String>;
 
 /// Lỗi của crate `bao_cao_ngay` / `loi`: ValueError → câu `_cau_loi_doc` (phần trước " — "); không chắc → nhường.

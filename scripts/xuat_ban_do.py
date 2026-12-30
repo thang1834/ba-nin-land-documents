@@ -188,7 +188,7 @@ _TONG_SO_THUA = re.compile(r'tổng\s*số\s*thửa\s*:?\s*(\d+)', re.I)
 
 def tong_so_thua_ghi(texts):
     """Số thửa ghi dưới khung tờ ("Tổng số thửa : 37") → int hoặc None — để đối chiếu số thửa đọc được."""
-    for t in nhan.giai_ma_texts(texts):
+    for t in nhan.decode_texts(texts):
         m = _TONG_SO_THUA.search(unicodedata.normalize('NFC', ' '.join(t['lines'])))
         if m:
             return int(m.group(1))
@@ -263,7 +263,7 @@ def bo_net_khung(doan, bo_level):
 def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KINH_TUYEN_TRUC,
           khung=config.BAN_DO_KHUNG_WGS84, log=lambda s: None, khung_giu=None):
     """
-    raw từ doc_dgn.doc → dict JSON của tờ (không ghi file). Tách khỏi I/O để test được không cần MicroStation.
+    raw từ doc_dgn.read → dict JSON của tờ (không ghi file). Tách khỏi I/O để test được không cần MicroStation.
     Level ranh, không chỉ định (14/11/2026): level ranh chuẩn LEVEL_RANH_CHUAN (ranh thửa, giao thông, thủy hệ); level khác chỉ thêm
     khi dựng thêm thửa khớp diện tích nhãn mà không cắt hỏng thửa đã khớp, không đẻ mặt không nhãn (thửa chỉnh lý vẽ ở Level 2 / 7 / 8).
     Trước đó dùng MỌI level có nét (05/11/2026): khung trong vẽ bằng 4 nét rời (Level 62 tờ 117 Cẩm Lý) thành "thửa" 49 ha phủ cả tờ,
@@ -307,8 +307,8 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
         log(f'  bỏ nhãn độ cao đồng mức ở level {", ".join(sorted(do_cao))}')
 
     def dung(tap):
-        da_giac, tk_hinh = hinh_hoc.dung_da_giac([s['pts'] for s in doan if s['level'] in tap], tach_cat=True)
-        thua, tk = ghep.ghep(da_giac, texts, ma_loai_dat, so_to, tong)
+        da_giac, tk_hinh = hinh_hoc.build_polygons([s['pts'] for s in doan if s['level'] in tap], split_cut=True)
+        thua, tk = ghep.merge_parcels(da_giac, texts, ma_loai_dat, so_to, tong)
         return thua, {**tk_hinh, **tk}, sum(1 for t in thua if t['so_thua'] is not None and _khop_dt(t))
 
     def khong_so(thua):
@@ -378,29 +378,29 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     if khung_giu:
         truoc = len(thua)
         k0, cac_khung = khung_giu
-        thua = [t for t in thua if khung_to.belongs_to_frame(hinh_hoc.tam(t['vn2000']), k0, cac_khung)]
+        thua = [t for t in thua if khung_to.belongs_to_frame(hinh_hoc.center(t['vn2000']), k0, cac_khung)]
         tk = {**tk, 'so_da_giac': len(thua), 'co_so_thua': sum(1 for t in thua if t['so_thua'] is not None),
               'bo_ngoai_khung': truoc - len(thua)}
     tk['lech_so_ghi'] = lech_so_ghi(thua, tong)
     log(f'  chọn level "{level}", đang chuyển tọa độ {len(thua)} thửa sang WGS84…')
     for t in thua:
         xs, ys = zip(*t['vn2000'])
-        lons, lats = toa_do.vn2000_sang_wgs84(xs, ys, kinh_tuyen_truc)
+        lons, lats = toa_do.vn2000_to_wgs84(xs, ys, kinh_tuyen_truc)
         t['wgs84'] = [(round(lo, 7), round(la, 7)) for lo, la in zip(lons, lats)]
-        cx, cy = hinh_hoc.tam(t['vn2000'])
-        lo, la = toa_do.vn2000_sang_wgs84([cx], [cy], kinh_tuyen_truc)
+        cx, cy = hinh_hoc.center(t['vn2000'])
+        lo, la = toa_do.vn2000_to_wgs84([cx], [cy], kinh_tuyen_truc)
         t['tam'] = (round(lo[0], 7), round(la[0], 7))
     # xứ đồng: tên + ranh vùng (không phải thuộc tính thửa) — chỉ khi có level xứ đồng; tách từ file tổng thì
     # chỉ giữ xứ đồng có tâm trong khung (cùng luật như thửa)
     xu_dong_ds = []
-    for e in ghep.xu_dong(raw['texts'], raw['doan'], ma_loai_dat):
+    for e in ghep.field_lines(raw['texts'], raw['doan'], ma_loai_dat):
         if khung_giu and not khung_to.belongs_to_frame(e['tam'], *khung_giu):
             continue
-        lo, la = toa_do.vn2000_sang_wgs84([e['tam'][0]], [e['tam'][1]], kinh_tuyen_truc)
+        lo, la = toa_do.vn2000_to_wgs84([e['tam'][0]], [e['tam'][1]], kinh_tuyen_truc)
         ranh = None
         if e['ranh']:
             xs, ys = zip(*e['ranh'])
-            lons, lats = toa_do.vn2000_sang_wgs84(xs, ys, kinh_tuyen_truc)
+            lons, lats = toa_do.vn2000_to_wgs84(xs, ys, kinh_tuyen_truc)
             ranh = [(round(x, 7), round(y, 7)) for x, y in zip(lons, lats)]
         xu_dong_ds.append({'ten': e['ten'], 'tam': (round(lo[0], 7), round(la[0], 7)), 'ranh': ranh})
     if xu_dong_ds:
@@ -413,7 +413,7 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
         loi = loi_khung_khong_lo(thua)
     elif loi_trung_so_thua(thua):
         loi = loi_trung_so_thua(thua)
-    elif thua and not toa_do.kiem_tra_khung(*thua[0]['tam'], khung):
+    elif thua and not toa_do.check_bounds(*thua[0]['tam'], khung):
         loi = (f'Tọa độ WGS84 {thua[0]["tam"]} nằm ngoài khung {khung}: kiểm tra VN2000_KINH_TUYEN_TRUC '
                f'(đang {kinh_tuyen_truc}) trong scripts/config.py')
     return {
@@ -480,7 +480,7 @@ def main(argv=None):
     if a.to is not None and len(files) > 1:
         print('--to chỉ dùng khi xuất một file')
         return 1
-    ma_loai_dat = nhan.ma_loai_dat_tu_json(json.load(open(config.LAND_CODES_JSON, encoding='utf-8')))
+    ma_loai_dat = nhan.land_type_codes_from_json(json.load(open(config.LAND_CODES_JSON, encoding='utf-8')))
     out_dir = Path(a.out)
     raw_dir = out_dir / 'raw'
     raw_dir.mkdir(parents=True, exist_ok=True)
@@ -519,7 +519,7 @@ def main(argv=None):
 
     # ---- 1b. đọc qua MicroStation: K phiên ngầm song song (mỗi phiên một tiến trình con, chia file vòng tròn);
     #          phiên nào không mở được MicroStation (giấy phép, bộ nhớ) thì file của nó đọc tuần tự bằng một phiên ở đây
-    if can_ms and not (doc_duoc := doc_dgn.co_the_doc())[0]:       # macOS / thiếu pywin32: một dòng thay vì mỗi file một lỗi
+    if can_ms and not (doc_duoc := doc_dgn.can_read())[0]:       # macOS / thiếu pywin32: một dòng thay vì mỗi file một lỗi
         print(f'✗ {doc_duoc[1]} — {len(can_ms)} file cần đọc qua MicroStation chưa đọc')
         loi += len(can_ms)
         can_ms = []
@@ -539,9 +539,9 @@ def main(argv=None):
                 in_dong(f, so_to, ung_vien)
                 try:
                     if phien is None:
-                        phien = doc_dgn.PhienMicroStation(pid_dir=out_dir, log=print).__enter__()
-                    raw = doc_dgn.doc(f, log=print, cach=a.cach, pid_dir=out_dir, ms=phien)
-                except doc_dgn.LoiMicroStation as e:
+                        phien = doc_dgn.MicroStationSession(pid_dir=out_dir, log=print).__enter__()
+                    raw = doc_dgn.read(f, log=print, method=a.cach, pid_dir=out_dir, ms=phien)
+                except doc_dgn.MicroStationError as e:
                     print(f'  ✗ {e}')
                     loi += 1
                     continue
@@ -560,13 +560,13 @@ def _cong_nhan_ms(idx, cac_file, out_dir, cach, q):
     dong = []
     log = dong.append
     try:
-        phien = doc_dgn.PhienMicroStation(pid_dir=out_dir, log=log).__enter__()
-    except doc_dgn.MicroStationDangMo:
+        phien = doc_dgn.MicroStationSession(pid_dir=out_dir, log=log).__enter__()
+    except doc_dgn.MicroStationAlreadyOpen:
         # COM đơn thể hiện: không có ustation.exe mới, đối tượng là MicroStation của phiên khác → phiên tự từ chối, không dùng chung
         q.put(('loi_phien', idx, 'MicroStation không mở thêm được cửa sổ riêng (COM đơn thể hiện)', [p for p, _ in cac_file]))
         q.put(('het', idx))
         return
-    except doc_dgn.LoiMicroStation as e:
+    except doc_dgn.MicroStationError as e:
         q.put(('loi_phien', idx, str(e), [p for p, _ in cac_file]))
         q.put(('het', idx))
         return
@@ -577,9 +577,9 @@ def _cong_nhan_ms(idx, cac_file, out_dir, cach, q):
             t0 = time.time()
             loi = None
             try:
-                raw = doc_dgn.doc(Path(path), log=log, cach=cach, pid_dir=out_dir, ms=phien)
+                raw = doc_dgn.read(Path(path), log=log, method=cach, pid_dir=out_dir, ms=phien)
                 _ghi_json(raw_path, raw)
-            except doc_dgn.LoiMicroStation as e:
+            except doc_dgn.MicroStationError as e:
                 loi = str(e)
             except Exception as e:                    # phiên lỗi lạ: báo rồi đọc tiếp file sau, không làm chết cả lượt
                 loi = f'{type(e).__name__}: {e}'

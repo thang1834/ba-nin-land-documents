@@ -65,7 +65,7 @@ THON_FILE = 'thon.json'                           # danh sách thôn / TDP của
 DIA_BAN_FILE = 'dia_ban.json'                     # thuộc tính địa bàn người dùng tự khai: {"ma_xa": "07519"} (doc_ma_xa / luu_ma_xa)
 BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo": {mã: {"ten", "mau"[, "xa_cu"]}}} — các BỘ bản đồ (mỗi xã cũ một bộ: Cẩm Lý, Vũ Xá, Đan Hội-Ở…)
 
-# Quy đổi tờ ghi trên GCN (T) → tờ bản đồ địa chính hiện hành (V) theo địa bàn — validate.to_thua_bddc. Người dùng chốt 02/11/2026:
+# Quy đổi tờ ghi trên GCN (T) → tờ bản đồ địa chính hiện hành (V) theo địa bàn — validate.sheet_parcel_bddc. Người dùng chốt 02/11/2026:
 # "tờ < 55 cộng 100" (chốt 23/10/2026) chỉ đúng với Việt Yên; Cẩm Lý theo bảng "Quy đổi tờ bản đồ" của xã (tờ 1–129 Cẩm Lý cũ giữ số,
 # 130–176 = Vũ Xá cũ 1–47, 177–250 = Đan Hội cũ 1–74). "xa_cu": chọn mục theo tên xã cũ trong địa chỉ thửa trên GCN; tờ ngoài khoảng của
 # xã cũ → giữ nguyên. W luôn = U (cachnhap 05/11/2026); "to_doi_thua" (tờ đã đánh lại số thửa) chỉ còn để tham khảo. Địa bàn không có ở
@@ -73,14 +73,14 @@ BAN_DO_BO_FILE = 'bo_ban_do.json'            # ban_do/: {"chinh": mã bộ, "bo"
 QUY_DOI_TO = {
     'bac_ninh/viet_yen': {'mac_dinh': [{'to_tu': 1, 'to_den': 54, 'cong': 100}, {'to_tu': 55, 'to_den': 9999, 'cong': 0}]},
     # xa_moi: tên xã mới (trùng tên xã cũ Cẩm Lý); thon_xa_cu: thôn mới → xã cũ mặc định khi quy đổi tờ cho phiên của thôn đó
-    # (validate.chon_xa_cu; người dùng chốt 06/11/2026: hồ sơ An Đức — thôn Triệu, Bưởi cũ — đều thuộc Đan Hội cũ)
+    # (validate.choose_old_commune; người dùng chốt 06/11/2026: hồ sơ An Đức — thôn Triệu, Bưởi cũ — đều thuộc Đan Hội cũ)
     'bac_ninh/cam_ly': {'xa_moi': 'Cẩm Lý', 'thon_xa_cu': {'An Đức': 'Đan Hội'}, 'xa_cu': [
         {'ten': 'Cẩm Lý', 'to_tu': 1, 'to_den': 250, 'cong': 0},   # 1–129 số cũ = số mới; GCN cấp sau sáp nhập ghi "xã Cẩm Lý" + tờ mới 1–250
         {'ten': 'Vũ Xá', 'to_tu': 1, 'to_den': 47, 'cong': 129, 'to_doi_thua': [*range(130, 139), 147]},
         {'ten': 'Đan Hội', 'to_tu': 1, 'to_den': 74, 'cong': 176, 'to_doi_thua': [226, 227, 228, 230, 231, 232, 234]},
     ]},
 }
-# Địa chỉ 2 cấp theo địa bàn (cachnhap.txt 05/11/2026) — ocr/dia_chi.hai_cap / ma_xa: cột B = mã ĐVHC cấp xã của địa bàn — nguồn ưu tiên là
+# Địa chỉ 2 cấp theo địa bàn (cachnhap.txt 05/11/2026) — ocr/dia_chi.two_levels / ma_xa: cột B = mã ĐVHC cấp xã của địa bàn — nguồn ưu tiên là
 # data/<tỉnh>/<xã>/dia_ban.json "ma_xa" (người dùng khai ở thanh bên, 05/11/2026 — doc_ma_xa), 'ma_xa' ở đây chỉ còn là dự phòng cho địa bàn
 # chưa có file; cột Q (địa chỉ người sử dụng hiện tại) thuộc một xã cũ trong 'xa_cu' → "Thôn <thôn mới>, <xa_moi>, <tinh_moi>", thôn mới theo
 # 'thon_doi' (thôn cũ → thôn mới) hoặc tên thôn trùng thon.json. Địa bàn không có ở đây: B và Q tra bảng 2 cấp Việt Yên (DIA_CHI_2_CAP_XLSX).
@@ -1093,7 +1093,7 @@ def tinh_trang_ddk_tu_tep(don_vi, thu_muc, ma_xa, files, da_ocr_cua, thu_muc_con
     from ocr import don_dkdd, ingest
     out = {'don_vi': don_vi, 'phien': phien_ddk_cua(don_vi), 'thu_muc': str(thu_muc), 'ma_xa': ma_xa, 'ho_so': {}, 'da_ocr': {},
            'chua_ocr': [], 'roi': [], 'trong': []}
-    bo = {'_goc', ingest.THU_MUC_ANH_DA_GHEP, ingest.THU_MUC_BO_QUA}
+    bo = {'_goc', ingest.MERGED_IMAGE_FOLDER, ingest.SKIPPED_FOLDERS}
     dem = {t: 0 for t in thu_muc_con if not t.startswith(('_', '.'))}
     for rel in files:
         dau, *con = str(rel).replace('\\', '/').split('/')
@@ -1104,11 +1104,11 @@ def tinh_trang_ddk_tu_tep(don_vi, thu_muc, ma_xa, files, da_ocr_cua, thu_muc_con
         if dau.startswith(('_', '.')):
             continue
         dem.setdefault(dau, 0)
-        if not con[-1].startswith(('.', '~$')) and not (bo & set(con)) and (con[-1].lower().endswith('.pdf') or ingest.la_anh(con[-1])):
+        if not con[-1].startswith(('.', '~$')) and not (bo & set(con)) and (con[-1].lower().endswith('.pdf') or ingest.is_image(con[-1])):
             dem[dau] += 1
     for ten, n in dem.items():
         (out['ho_so'].__setitem__(ten, n) if n else out['trong'].append(ten))
-    co_ma = [t for t in out['ho_so'] if don_dkdd.la_ma_ddk(t) or t.startswith(don_dkdd.MA_TAM_TIEN_TO)]
+    co_ma = [t for t in out['ho_so'] if don_dkdd.is_ddk_code(t) or t.startswith(don_dkdd.TEMP_CODE_PREFIX)]
     da = da_ocr_cua(co_ma) if co_ma else {}
     out['da_ocr'] = {t: [x['phien'] for x in da[khoa_ma_ho_so(t)]] for t in co_ma if khoa_ma_ho_so(t) in da}
     out['chua_ocr'] = [t for t in out['ho_so'] if t not in out['da_ocr']]
@@ -1117,10 +1117,10 @@ def tinh_trang_ddk_tu_tep(don_vi, thu_muc, ma_xa, files, da_ocr_cua, thu_muc_con
 
 @loi_rust.chon('khoa_ma_ho_so')
 def khoa_ma_ho_so(ma):
-    """Khóa so khớp một mã hồ sơ giữa nguồn và các phiên: tên thư mục hồ sơ (ingest.ten_thu_muc_ho_so) dạng NFC, không phân biệt
+    """Khóa so khớp một mã hồ sơ giữa nguồn và các phiên: tên thư mục hồ sơ (ingest.dossier_folder_name) dạng NFC, không phân biệt
     hoa/thường (NTFS, Drive qua vùng tạm Windows)."""
     from ocr import ingest
-    return ingest.ten_thu_muc_ho_so(nfc(ma)).casefold()
+    return ingest.dossier_folder_name(nfc(ma)).casefold()
 
 
 def ho_so_da_ocr(chi_ma=None, dot_dir=None):
@@ -1153,7 +1153,7 @@ def ho_so_da_ocr(chi_ma=None, dot_dir=None):
 def tinh_trang_don_vi(don_vi):
     """Hồ sơ trong thư mục nguồn của đơn vị và phần chưa OCR (giao diện hiện trước khi bấm OCR, Bước 0) → {'don_vi', 'phien',
     'thu_muc', 'ho_so' {Mã: [đường dẫn tương đối]}, 'sai' [(đường dẫn, lý do)], 'zip' [đường dẫn], 'da_ocr' {Mã: [phiên]},
-    'chua_ocr' [Mã], 'chua_xong' {Mã: số trang chưa OCR được}, 'thay' {Mã: [đường dẫn]}, 'anh' {Mã: số ảnh chờ ghép}}. 'anh': ảnh chụp Bước 4 sẽ ghép thành PDF (ingest.ghep_anh_cay) — hồ sơ của chúng tính vào 'ho_so' như đã có PDF ghép. 'chua_xong': hồ sơ đã OCR ở chính phiên
+    'chua_ocr' [Mã], 'chua_xong' {Mã: số trang chưa OCR được}, 'thay' {Mã: [đường dẫn]}, 'anh' {Mã: số ảnh chờ ghép}}. 'anh': ảnh chụp Bước 4 sẽ ghép thành PDF (ingest.merge_image_tree) — hồ sơ của chúng tính vào 'ho_so' như đã có PDF ghép. 'chua_xong': hồ sơ đã OCR ở chính phiên
     ocr_<đơn vị> mà còn trang lỗi (tong_ket.json 'ho_so_chua_xong' — không đọc JSON hồ sơ; rà soát RV-4): OCR mới OCR lại chúng (vẫn
     nằm trong 'da_ocr'). 'thay': hồ sơ đã OCR (trừ 'chua_xong') mà nguồn có PDF bản đã OCR không có (so theo tên — bổ sung GT sau khi
     đã OCR…): OCR mới bỏ qua hồ sơ đó (Bước 4 so thêm nội dung)."""
@@ -1177,10 +1177,10 @@ def tinh_trang_don_vi_tu_tep(don_vi, phien, thu_muc, files, da_ocr_cua, tong_ket
     ho_so_da_ocr(chi_ma=…); tong_ket_cua() → nội dung tong_ket.json của phiên ({} khi không có / hỏng), chỉ gọi khi phiên có hồ sơ đã
     OCR của nguồn. Ảnh có mã tính vào hồ sơ như PDF sẽ ghép."""
     from ocr import ingest
-    ho_so, sai, zips = ingest.phan_tich_nguon(files)
-    anh = ingest.ke_hoach_ghep_anh(files)[0]
+    ho_so, sai, zips = ingest.analyze_source(files)
+    anh = ingest.image_merge_plan(files)[0]
     for tm, ma, loai in anh:                     # ảnh Bước 4 sẽ ghép thành PDF: tính vào hồ sơ ngay (chưa OCR thì OCR luôn lần này)
-        pdf = f'{tm}/{ingest.ten_thu_muc_ho_so(ma)} - {loai}.pdf'.lstrip('/')
+        pdf = f'{tm}/{ingest.dossier_folder_name(ma)} - {loai}.pdf'.lstrip('/')
         if pdf not in ho_so.get(ma, []):
             ho_so.setdefault(ma, []).append(pdf)
     da = da_ocr_cua(list(ho_so)) if ho_so else {}
@@ -1191,7 +1191,7 @@ def tinh_trang_don_vi_tu_tep(don_vi, phien, thu_muc, files, da_ocr_cua, tong_ket
     thay = {}
     for ma in da_ocr:
         ban = {t.casefold() for x in da[khoa_ma_ho_so(ma)] for t in x['pdf']}
-        moi = [rel for rel in ho_so[ma] if ingest.ten_dich(rel).casefold() not in ban] if ban and ma not in chua_xong else []
+        moi = [rel for rel in ho_so[ma] if ingest.destination_name(rel).casefold() not in ban] if ban and ma not in chua_xong else []
         if moi:
             thay[ma] = moi
     return {'don_vi': don_vi, 'phien': phien, 'thu_muc': thu_muc, 'ho_so': ho_so, 'sai': sai, 'zip': zips,
@@ -1596,7 +1596,7 @@ VN2000_KINH_TUYEN_TRUC = 107.0
 BAN_DO_KHUNG_WGS84 = (105.8, 21.1, 107.2, 21.65)      # (lon_min, lat_min, lon_max, lat_max) tỉnh Bắc Giang (cũ)
 BAN_DO_PHIEN_MS = 1                                   # số phiên MicroStation ngầm đọc .dgn cùng lúc (giai đoạn 1 của xuat_ban_do.py). V8i ở máy này là COM
                                                       # đơn thể hiện (DispatchEx thứ hai bám vào cửa sổ đang chạy) nên >1 chỉ có tác dụng khi máy mở được nhiều ustation.exe;
-                                                      # bám vào MicroStation đang chạy (người dùng / lượt khác) thì phiên từ chối (doc_dgn.MicroStationDangMo)
+                                                      # bám vào MicroStation đang chạy (người dùng / lượt khác) thì phiên từ chối (doc_dgn.MicroStationAlreadyOpen)
 BAN_DO_LEVEL_RANH = None                              # tên level ranh thửa trong DGN; None = tự chọn (xuat_ban_do.xu_ly, cac-buoc.md mục 10)
 
 # Nghiệp vụ
@@ -1654,7 +1654,7 @@ LLM_MAX_SIDE_GT = 1400                               # file GT (thẻ CCCD) củ
 LLM_MAX_SIDE_GCN = 0                                 # file GCN của Bước 4: cạnh dài ảnh gửi đi; 0 = LLM_MAX_SIDE. Đo 28/11/2026 (cac-buoc.md
                                                      # mục 5): 1400 bớt 24 % token vào trang GCN nhưng ngày cấp D giảm thật → giữ 0
 LLM_QR_THE = False                                   # file GT của Bước 4: trang có đúng một mã QR CCCD 7 trường đọc được trên máy (zxing-cpp)
-                                                     # thì lấy thẻ từ mã, không gửi model (extract.qr_the_trang). Đo 28/11/2026: bớt ~32 %
+                                                     # thì lấy thẻ từ mã, không gửi model (extract.page_card_qr). Đo 28/11/2026: bớt ~32 %
                                                      # lời gọi trang GT nhưng mất 2 / 1.705 người (thẻ không mã cùng trang) → tắt sẵn
                                                      # (bản Rust: hằng cùng tên ở rust/crates/banin/src/buoc_4/trang.rs)
 # Giảm chi phí model OCR — PC-8 bước hai (29/11/2026). Cả ba TẮT sẵn: (a), (c) đo trên hồ sơ thật 01/12/2026 chưa đạt,
@@ -1666,12 +1666,12 @@ LLM_NHO_DEM_PROMPT = False                           # (a) câu lệnh cố đ�
                                                      # llm_ocr.transcribe (đọc trang, hỏi hướng, đọc lại viết tay, hộp ô, Phiếu kê thửa…)
 LLM_MODEL_NHO = ''                                   # (b) tên model / combo nhỏ trong 9router (chỉ nhà cung cấp kind openai) cho việc dễ;
                                                      # '' = tắt. Câu hỏi hướng trang: chỉ khi khung RapidOCR cho hướng dòng chữ và góc model
-                                                     # nhỏ cùng hướng đó (extract.nhan_goc_nho), không thì model chính; trang GT của Bước 4:
-                                                     # văn bản không đạt extract.the_chac (số 12 chữ số tự kiểm: MRZ / giới tính + năm sinh)
+                                                     # nhỏ cùng hướng đó (extract.recognize_small_corner), không thì model chính; trang GT của Bước 4:
+                                                     # văn bản không đạt extract.certain_card (số 12 chữ số tự kiểm: MRZ / giới tính + năm sinh)
                                                      # → model chính đọc lại
 LLM_CAT_VUNG_VIET_TAY = False                        # (c) lượt đọc lại dòng viết tay chỉ gửi các dải cắt quanh dòng ngày ký / số vào sổ do
-                                                     # RapidOCR tìm (extract.dai_viet_tay); không tìm thấy đủ / không có RapidOCR / kết quả
-                                                     # thiếu dòng (extract.dai_cat_du) → cả trang
+                                                     # RapidOCR tìm (extract.handwriting_band); không tìm thấy đủ / không có RapidOCR / kết quả
+                                                     # thiếu dòng (extract.full_crop_band) → cả trang
 LLM_PAGE_WORKERS = 4                                # số trang của một file gửi LLM cùng lúc (× --workers = số yêu cầu đồng thời)
 LLM_AUTO_ROTATE = True                               # dò hướng trang và xoay thẳng trước khi gửi LLM: trang quét xoay ngang là chỗ
                                                      # model bịa tên/ngày/số nhiều nhất (22/10/2026)

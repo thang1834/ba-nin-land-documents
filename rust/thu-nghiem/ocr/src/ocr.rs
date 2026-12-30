@@ -181,7 +181,7 @@ impl MayDoc {
         Anh::moi(w, h, r.into_raw())
     }
 
-    /// Như `toa_do.khung_dong` + `RapidOCR.__call__`: thu về cạnh 1400, đọc, trả hộp theo ảnh đã thu.
+    /// Như `toa_do.row_frames` + `RapidOCR.__call__`: thu về cạnh 1400, đọc, trả hộp theo ảnh đã thu.
     pub fn doc(&mut self, goc: &Anh, k: Kieu) -> Result<KetQua> {
         let t0 = Instant::now();
         let mut tg = ThoiGian::default();

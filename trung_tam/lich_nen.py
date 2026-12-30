@@ -69,7 +69,7 @@ def main(argv=None):
             print(json.dumps({'dia_ban_id': args.locality_id, 'so_thon': village_count}), flush=True)
         elif args.sheet is not None:
             from trung_tam.routers import tien_do_bao_cao_ngay as progress_router
-            if progress_router._co_drive(app):
+            if progress_router._has_drive(app):
                 progress_router.dong_bo_nen(app, args.sheet)
         else:
             _run_job(app, args.job)

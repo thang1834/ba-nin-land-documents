@@ -29,7 +29,7 @@ use super::tham_so::{self, Kieu};
 use super::{Dung, Kq, nhuong};
 
 const PHAM_VI: &str = "https://www.googleapis.com/auth/drive.file";
-/// Phạm vi của token kho (`scripts/kho/xac_thuc.PHAM_VI`)
+/// Phạm vi của token kho (`scripts/kho/xac_thuc.SCOPES`)
 const PHAM_VI_KHO: [&str; 2] = [
     "https://www.googleapis.com/auth/drive",
     "https://www.googleapis.com/auth/spreadsheets",
@@ -177,7 +177,7 @@ pub(crate) fn lenh_powershell(lenh: &str) -> Command {
     c
 }
 
-/// Nội dung token kho đã giải DPAPI (`xac_thuc.giai_ma`): PowerShell `ProtectedData.Unprotect` (CurrentUser, không entropy). Không
+/// Nội dung token kho đã giải DPAPI (`xac_thuc.decrypt`): PowerShell `ProtectedData.Unprotect` (CurrentUser, không entropy). Không
 /// phải Windows / không có file / không giải được → None (bản Python: `except Exception` → không so).
 fn token_kho(goc: &Path) -> Option<Value> {
     let f = goc.join(".secrets").join("google_token_kho.dpapi");

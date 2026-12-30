@@ -142,7 +142,7 @@ pub async fn tong_quan(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             ma,
         });
     }
-    // quan_tri_dia_ban._ds_tinh: tỉnh của mọi địa bàn (cả địa bàn đã cất) rồi tỉnh có bản ghi riêng
+    // quan_tri_dia_ban._province_records: tỉnh của mọi địa bàn (cả địa bàn đã cất) rồi tỉnh có bản ghi riêng
     let mut ma_tinh: Vec<String> = Vec::new();
     for ma in sqlx::query_scalar::<_, String>("SELECT ma FROM dia_ban ORDER BY ma")
         .fetch_all(&mut *kn)

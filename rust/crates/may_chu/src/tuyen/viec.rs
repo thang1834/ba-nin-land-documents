@@ -61,7 +61,7 @@ macro_rules! chon {
 
 pub(crate) use chon;
 
-/// routers/viec.KHOA_NANG, đúng thứ tự (thứ tự trong `rut_gon`).
+/// routers/viec.HEAVY_RESULT_KEYS, đúng thứ tự (thứ tự trong `rut_gon`).
 macro_rules! khoa_nang {
     () => {
         "ARRAY['ke_hoach', 'thu_tu', 'trung_da_co', 'nhat_ky_doc', 'nhat_ky_doi_ten', 'ket_qua']"

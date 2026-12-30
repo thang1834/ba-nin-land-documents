@@ -69,12 +69,12 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'ngoai_goi: thử phần không có trong gói phát hành (quản trị) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ma_nguon: kiểm trên mã nguồn (đọc file .py, inspect.getsource, nạp lại code) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.thu_muc_ho_so_lo() thật (không thay bằng hồ sơ LibreOffice của lần test)')
-    config.addinivalue_line('markers', 'thu_model_that: dùng llm_ocr.thu_model thật (test tự thay requests) thay vì bản giả "đạt"')
+    config.addinivalue_line('markers', 'thu_model_that: dùng llm_ocr.test_model thật (test tự thay requests) thay vì bản giả "đạt"')
     config.addinivalue_line('markers', 'nhieu_ket_noi: test máy chủ trung tâm cần nhiều kết nối CSDL cùng lúc — trong tiến trình cũng commit thật'
                                        ' (tests/may_chu_trung_tam/conftest.py)')
     config.addinivalue_line('markers', 'chi_python(ly_do): test máy chủ trung tâm cần ruột tiến trình Python — bỏ qua ở chế độ HTTP thật'
                                        ' (tests/may_chu_trung_tam/conftest.py)')
-    config.addinivalue_line('markers', 'doc_dgn_that: dùng doc_dgn.co_the_doc thật (máy không phải Windows → không đọc được .dgn)')
+    config.addinivalue_line('markers', 'doc_dgn_that: dùng doc_dgn.can_read thật (máy không phải Windows → không đọc được .dgn)')
     config.addinivalue_line('markers', 'nhanh: lượt nhanh mỗi PR (tự gắn theo LUOT_NHANH của tests/conftest.py) — `pytest tests -m nhanh`')
     # `--dist loadgroup`: ở tiến trình con pytest-xdist đặt option.loadgroup = True rồi đổi option.dist thành "no" (xdist/remote.py)
     config.stash[_THEO_NHOM] = bool(config.getoption('loadgroup', False)) or config.getoption('dist', 'no') == 'loadgroup'
@@ -264,13 +264,13 @@ def _kho_tach_biet(monkeypatch, tmp_path_factory):
     monkeypatch.setenv(config.KHO_BACKEND_ENV, 'local')
     monkeypatch.delenv(config.DATA_ROOT_ENV, raising=False)
     monkeypatch.delenv(config.KHO_EMAIL_ENV, raising=False)
-    monkeypatch.setenv('GTDD_DON_VI', '')        # thôn của phiên (ocr/validate.dat_don_vi — Bước 4 đặt cho cả tiến trình): không lọt
+    monkeypatch.setenv('GTDD_DON_VI', '')        # thôn của phiên (ocr/validate.set_unit — Bước 4 đặt cho cả tiến trình): không lọt
     monkeypatch.delenv('GTDD_DON_VI')            # sang test sau — setenv trước để monkeypatch xóa lại khi test xong
     monkeypatch.setattr(config, 'KHO_EMAIL_MAC_DINH', '')       # kho thật ghi trong config không lọt vào test
     from ocr import toa_do                       # tọa độ ô (RapidOCR, 08/11/2026): test không chạy model thật dù máy có cài —
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: False)    # test_toa_do.py đặt lại bằng RapidOCR giả
-    monkeypatch.setattr(toa_do, 'ly_do_rapidocr', lambda: toa_do.THIEU_RAPIDOCR)    # câu ⚠ của Bước 4 không tùy máy cài gì (28/11/2026)
-    monkeypatch.setattr(toa_do, '_lay_engine', lambda luong=None: (_ for _ in ()).throw(RuntimeError('test không chạy RapidOCR thật')))
+    monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: False)    # test_toa_do.py đặt lại bằng RapidOCR giả
+    monkeypatch.setattr(toa_do, 'rapidocr_reason', lambda: toa_do.MISSING_RAPIDOCR)    # câu ⚠ của Bước 4 không tùy máy cài gì (28/11/2026)
+    monkeypatch.setattr(toa_do, '_get_engine', lambda luong=None: (_ for _ in ()).throw(RuntimeError('test không chạy RapidOCR thật')))
     monkeypatch.setattr(config, 'RAPIDOCR_GPU', False)          # kết quả test không tùy máy có cài onnxruntime-gpu hay không
 
 
@@ -301,23 +301,23 @@ def _ho_so_lo_rieng(request, monkeypatch, _ho_so_lo_phien):
 
 @pytest.fixture(autouse=True)
 def _doc_dgn_duoc(request, monkeypatch):
-    """Trang Bản đồ / xuat_ban_do khóa việc đọc .dgn khi máy không phải Windows có pywin32 (doc_dgn.co_the_doc, 03/11/2026): test đọc
+    """Trang Bản đồ / xuat_ban_do khóa việc đọc .dgn khi máy không phải Windows có pywin32 (doc_dgn.can_read, 03/11/2026): test đọc
     bằng MicroStation giả nên mọi test coi như máy đọc được — chạy bộ test trên macOS / Linux như trên Windows. Test gắn
     `doc_dgn_that` thử chính nhánh "không đọc được"."""
     if request.node.get_closest_marker('doc_dgn_that'):
         return
     from ban_do import doc_dgn
-    monkeypatch.setattr(doc_dgn, 'co_the_doc', lambda: (True, ''))
+    monkeypatch.setattr(doc_dgn, 'can_read', lambda: (True, ''))
 
 
 @pytest.fixture(autouse=True)
 def _khong_thu_model(request, monkeypatch):
-    """Bước 4 gửi một yêu cầu thử tới model OCR trước khi chạy (llm_ocr.thu_model, 31/10/2026): mọi test coi như đạt, không gọi 9router
+    """Bước 4 gửi một yêu cầu thử tới model OCR trước khi chạy (llm_ocr.test_model, 31/10/2026): mọi test coi như đạt, không gọi 9router
     thật (máy dev có thể đang chạy 9router ở cổng mặc định). Test gắn `thu_model_that` thử chính hàm đó (requests giả)."""
     if request.node.get_closest_marker('thu_model_that'):
         return
     from ocr import llm_ocr
-    monkeypatch.setattr(llm_ocr, 'thu_model', lambda providers=None, timeout=30: (True, '', 'giả'))
+    monkeypatch.setattr(llm_ocr, 'test_model', lambda providers=None, timeout=30: (True, '', 'giả'))
 
 
 @pytest.fixture(autouse=True)
