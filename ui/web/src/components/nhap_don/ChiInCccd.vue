@@ -31,6 +31,9 @@ const props = defineProps<{
   tripod: boolean
   donFormId: string
   mucGiay: { label: string; value: string }[]
+  /** Trang Điện thoại (#1767, 30/12/2026): không tab giấy/Lưu kèm người, danh sách người hiện tại chỗ,
+   *  nút chụp mở camera sau của điện thoại. */
+  dienThoai?: boolean
 }>()
 const emit = defineEmits<{ doiGiay: [v: 'don' | 'tb']; daGan: [] }>()
 
@@ -267,16 +270,17 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
 <template>
   <div class="flex min-w-0 flex-1 flex-col gap-3">
     <div class="flex min-h-9 flex-wrap items-center gap-1">
-      <UTabs :model-value="'cccd'" :items="mucGiay" :content="false" variant="pill" size="xs" :aria-label="chu('nd.giay_dang_xem')"
+      <UTabs v-if="!dienThoai" :model-value="'cccd'" :items="mucGiay" :content="false" variant="pill" size="xs" :aria-label="chu('nd.giay_dang_xem')"
              @update:model-value="(v: string | number) => { if (v === 'don' || v === 'tb') emit('doiGiay', v) }" />
       <input ref="oTep" type="file" accept="image/jpeg,image/png,application/pdf" class="hidden"
+             :capture="dienThoai ? 'environment' : undefined"
              :aria-label="NUT_CHUP" @change="napTep.chay($event)">
       <span class="flex-1" />
       <UTooltip :text="chu('nd.cccd_nguoi_tiep')">
         <UButton :class="NUT_CHAM" :icon="bieuTuong('add')" color="neutral" variant="ghost"
                  :aria-label="chu('nd.cccd_nguoi_tiep')" :loading="themNguoi.dang.value" @click="themNguoi.chay()" />
       </UTooltip>
-      <UTooltip :text="chu('nd.cccd_luu_kem')">
+      <UTooltip v-if="!dienThoai" :text="chu('nd.cccd_luu_kem')">
         <UButton :class="NUT_CHAM" :icon="bieuTuong('save')" color="neutral" variant="ghost"
                  :aria-label="chu('nd.cccd_luu_kem')" :disabled="!nguoi || !inDuoc(nguoi) || !donFormId" @click="moGan = true" />
       </UTooltip>
@@ -299,7 +303,7 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
 
     <!-- danh sách người nằm trong thanh bên trái chung danh sách đơn (Teleport tới #nd-cccd-ds, Walter 30/12/2026);
          v-if active vì nội dung Teleport không theo v-show của gốc component -->
-    <Teleport v-if="active" to="#nd-cccd-ds">
+    <Teleport v-if="active || dienThoai" :disabled="dienThoai" to="#nd-cccd-ds">
       <div class="flex flex-col gap-1">
         <div v-for="(n, i) in ds" :key="n.donId" class="flex items-center gap-1">
           <UButton class="min-w-0 flex-1 justify-start" :color="i === chon ? 'primary' : 'neutral'"

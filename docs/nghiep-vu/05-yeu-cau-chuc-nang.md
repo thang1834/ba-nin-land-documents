@@ -298,7 +298,7 @@ Trang `/lam-viec/chup` của bản web (không thanh bên), mở bằng camera t
 - Tiêu chí:
   - Mã của trang Tiếp nhận mở sẵn mục *Hồ sơ*; mã của trang Nhập đơn mở mục *CCCD, ký*.
   - Phiên giữ trong thẻ (F5 còn, đóng thẻ là hết); mã bị bỏ khỏi địa chỉ ngay sau khi dùng.
-  - Bốn mục: *Hồ sơ*, *CCCD, ký*, *Ký bù*, *Tripod*.
+  - Năm mục: *Hồ sơ*, *CCCD, ký*, *Chỉ in CCCD* (30/12/2026, #1767 — chụp hai mặt in A4, không cần đơn), *Ký bù*, *Tripod*.
 
 ### FR-DT-02 · Chụp hồ sơ GCN / GT
 *Là người chụp hồ sơ, tôi muốn chụp GCN và GT của một hồ sơ trên điện thoại rồi gửi lên, để trang Tiếp nhận có ngay.*
