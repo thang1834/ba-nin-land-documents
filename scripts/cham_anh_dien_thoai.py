@@ -151,8 +151,8 @@ def build_benchmark(area_dir, output_path, max_records, seed):
     started_at = time.time()
     for entry in pages.values():                 # cheap metrics on the image rotated as displayed
         image = toa_do.anh_trang_pdf(entry['pdf'], entry['trang'], entry['goc'], canh=RENDER_LONG_EDGE)
-        entry['chi_so'] = tien_xu_ly.chi_so(image, _embedded_image_long_edge(entry['pdf'], entry['trang']))
-        entry['ly_do'] = tien_xu_ly.ly_do_xau(entry['chi_so'])
+        entry['chi_so'] = tien_xu_ly.image_metrics(image, _embedded_image_long_edge(entry['pdf'], entry['trang']))
+        entry['ly_do'] = tien_xu_ly.quality_reasons(entry['chi_so'])
     output_path = _outside_project(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     benchmark = [dict(entry, id=index) for index, entry in enumerate(pages.values())]
@@ -168,8 +168,8 @@ def _method_image(image, method, page):
     if method == 'goc':
         return image
     if method == 'tu_dong':
-        return tien_xu_ly.tien_xu_ly(image, page['ly_do'], page['chi_so'])
-    return tien_xu_ly.ap_dung(image, method, angle=page['chi_so']['nghieng'] if method == 'xoay_thang' else None)
+        return tien_xu_ly.preprocess_image(image, page['ly_do'], page['chi_so'])
+    return tien_xu_ly.apply_operation(image, method, angle=page['chi_so']['nghieng'] if method == 'xoay_thang' else None)
 
 
 def _score_page(page, methods, previous, include_good_pages):
@@ -180,8 +180,8 @@ def _score_page(page, methods, previous, include_good_pages):
     from ocr import tien_xu_ly, toa_do
     image = toa_do.anh_trang_pdf(page['pdf'], page['trang'], page['goc'], canh=RENDER_LONG_EDGE)
     started_at = time.time()
-    page = dict(page, chi_so=tien_xu_ly.chi_so(image, _embedded_image_long_edge(page['pdf'], page['trang'])))   # re-measure with current code (benchmark built with old thresholds)
-    page['ly_do'] = tien_xu_ly.ly_do_xau(page['chi_so'])
+    page = dict(page, chi_so=tien_xu_ly.image_metrics(image, _embedded_image_long_edge(page['pdf'], page['trang'])))   # re-measure with current code (benchmark built with old thresholds)
+    page['ly_do'] = tien_xu_ly.quality_reasons(page['chi_so'])
     metric_seconds = round(time.time() - started_at, 3)
     unrotated = toa_do.anh_trang_pdf(page['pdf'], page['trang'], 0, canh=RENDER_LONG_EDGE) if page['goc'] and 'C' in page['truong'] else image
     results = dict((previous or {}).get('kq') or {})
