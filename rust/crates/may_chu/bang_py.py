@@ -124,24 +124,24 @@ def noi_dung():
     from trung_tam.routers import nhap_don as ND
     DON = TN.mod('don')
     chu('DON_LOAI_ANH', DON.LOAI)
-    hang('DON_THU_MUC_WEB', '&str', _chu(ND.THU_MUC_DON_WEB))
+    hang('DON_THU_MUC_WEB', '&str', _chu(ND.WEB_FORM_DIR))
     hang('DON_THU_MUC', '&str', _chu(DON.DIR_NAME))
     hang('DON_GIU_GIO', 'u64', str(DON.GIU_GIO))
     cap('DON_TEP', DON.FILE_NAMES)
     # mở đơn đã lưu để sửa (routers/nhap_don.mo_da_luu)
-    cap('DON_ANH_DA_LUU', ND.ANH_DA_LUU)
-    hang('DON_CAU_DA_CHUYEN', '&str', _chu(ND.CAU_DA_CHUYEN))
+    cap('DON_ANH_DA_LUU', ND.SAVED_IMAGE_COLUMNS)
+    hang('DON_CAU_DA_CHUYEN', '&str', _chu(ND.TRANSFERRED_NOTE))
     # Lưu vào hồ sơ đơn ĐKĐĐ (routers/nhap_don.luu_ho_so, core/don_phien)
     from core import don_phien as DP
-    hang('DON_CAU_DA_CHUYEN_HS', '&str', _chu(ND.CAU_DA_CHUYEN_HS))
+    hang('DON_CAU_DA_CHUYEN_HS', '&str', _chu(ND.ALREADY_IN_OCR_MESSAGE))
     hang('DON_GHI_CHU_NHAP_DON', '&str', _chu(DP.GHI_CHU_NHAP_DON))
     hang('DON_NGUON_NHAP_DON', '&str', _chu(DP.NGUON))
     # in PDF của trang Nhập đơn bằng Chromium (core/don_dang_ky.pdf_from_html, routers/nhap_don._html_to_pdf)
     from core import don_dang_ky as DD
     chu('PDF_TRINH_DUYET', DD.BROWSER_PATHS)
     hang('PDF_CHO_GHI_GIAY', 'u64', str(DD.PDF_WRITE_WAIT_SECONDS))
-    hang('PDF_CUNG_LUC', 'usize', str(ND.PDF_CUNG_LUC))
-    hang('PDF_CHO_GIAY', 'u64', str(ND.PDF_CHO_GIAY))
+    hang('PDF_CUNG_LUC', 'usize', str(ND.MAX_CONCURRENT_PDF))
+    hang('PDF_CHO_GIAY', 'u64', str(ND.PDF_WAIT_SECONDS))
     return '\n'.join(ra) + '\n'
 
 
