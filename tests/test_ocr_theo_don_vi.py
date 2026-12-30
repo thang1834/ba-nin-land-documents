@@ -52,14 +52,14 @@ def ocr_gia(b4, goi, hong=()):
         for loai in ('GCN', 'GT'):
             for e in docs[loai]:
                 assert (ho_so_dir / e.duong_dan).is_file(), e.duong_dan
-        d = ingest.thu_muc_ho_so_ket_qua(out_dir, ma)
+        d = ingest.result_dossier_folder(out_dir, ma)
         d.mkdir(parents=True, exist_ok=True)
         r = _dong(ma)
         hs = {'ma_ho_so': ma, 'rows': [r], 'issues': [], 'people': [], 'certificate': None,
               'documents': [{'file': e.ten_file, 'loai': loai, 'sha256': e.sha256, 'ghi_chu_ten': e.ghi_chu_ten,
                              'pages': [{'page': 1, 'status': 'ok', 'engine': 'llm', 'text': 'giả'}]}
                             for loai in ('GCN', 'GT') for e in docs[loai]]}
-        (d / f'{ingest.safe_stem(ma)}.json').write_text(json.dumps(review.sach_sau(extract.to_jsonable(hs)), ensure_ascii=False),
+        (d / f'{ingest.safe_stem(ma)}.json').write_text(json.dumps(review.deep_clean(extract.to_jsonable(hs)), ensure_ascii=False),
                                                          encoding='utf-8')
         st = {k: 0 for k in b4.TRANG_KEYS}
         st.update({'trang_ok': 2, 'trang_llm': 2, 'giay': 0.1})
@@ -75,7 +75,7 @@ def b4():
 def _chuan_bi(b4, monkeypatch, goi, hong=()):
     monkeypatch.setattr(b4, 'process_ho_so', ocr_gia(b4, goi, hong))
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
-    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
+    monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
 
 
 def _chay(b4, monkeypatch, capsys, *tham_so):
@@ -94,7 +94,7 @@ def _bang(p):
 
 def _ba_ho_so(nguon):
     """Ba hồ sơ: PDF rời đúng cú pháp (HS1), thư mục <Mã>/ chỉ tên loại kèm thư mục chọn khi tải cả thư mục (HS2), lẫn lộn (HS3)."""
-    return ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')),
+    return ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')),
                                ('Đợt 1/HS2/GCN.pdf', P('2g')), ('Đợt 1/HS2/GT_1.pdf', P('2t')),
                                ('HS3 - GCN.pdf', P('3g')), ('HS3/GT.pdf', P('3t')),
                                ('ghi chu.pdf', b'x'), ('anh.jpg', b'x')], nguon)
@@ -129,8 +129,8 @@ def test_rv1_hai_don_vi_cung_ma_phien_bi_chan(b4, dia_ban_tam, monkeypatch, caps
     _chuan_bi(b4, monkeypatch, goi)
     a, b = 'Xuân Đông', 'Xuân Động'
     assert config.phien_ocr_cua(a) == config.phien_ocr_cua(b) == 'ocr_xuan_dong'
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g'))], dia_ban_tam.thu_muc_nguon_ocr(a))
-    ingest.luu_tai_len([('HS9 - GCN.pdf', P('9g'))], dia_ban_tam.thu_muc_nguon_ocr(b))
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g'))], dia_ban_tam.thu_muc_nguon_ocr(a))
+    ingest.save_upload([('HS9 - GCN.pdf', P('9g'))], dia_ban_tam.thu_muc_nguon_ocr(b))
     _chay(b4, monkeypatch, capsys, '--don-vi', a)
     td = dia_ban_tam.thu_muc_dot('ocr_xuan_dong')
     assert config.don_vi_khac_cua_phien(td, b) == a and config.don_vi_khac_cua_phien(td, ' xuân  ĐÔNG ') == ''
@@ -154,20 +154,20 @@ def test_rv1_hai_don_vi_cung_ma_phien_bi_chan(b4, dia_ban_tam, monkeypatch, caps
 
 # ---------------------------------------------------------------- ingest: tên ngắn, tải lên, sắp xếp
 def test_ten_ngan_trong_thu_muc_ma():
-    assert ingest.ten_day_du('GCN.pdf', 'CV 300012') == 'CV 300012 - GCN.pdf'
-    assert ingest.ten_day_du('gt_2.PDF', 'CV 300012') == 'CV 300012 - gt_2.PDF'
-    assert ingest.ten_day_du('GCN1.pdf', 'HS1') == 'HS1 - GCN 1.pdf'
-    assert ingest.ten_day_du('GT (1).pdf', 'HS1') == 'HS1 - GT (1).pdf'
-    assert ingest.ten_day_du('GTN.pdf', 'HS1') is None                    # loại khác, không phải GT
-    assert ingest.ten_day_du('GCN.pdf', 'Bích Động') is None              # thư mục không có số: không phải mã
-    assert ingest.ten_day_du('HS1 - GCN.pdf', 'HS1') is None              # đã đủ cú pháp
-    assert ingest.ten_dich('HS2/GT.pdf') == 'HS2 - GT.pdf' and ingest.ten_dich('GT.pdf') == 'GT.pdf'
-    assert ingest.dich_tai_len('HS1 - GCN_ghi chu.pdf') == ('HS1/HS1 - GCN_ghi chu.pdf', '')
-    assert ingest.dich_tai_len('Hồ sơ mới/AA 001/GCN.pdf') == ('AA 001/AA 001 - GCN.pdf', '')
-    assert ingest.dich_tai_len('AA 002/AA 001 - GT.pdf') == ('AA 001/AA 001 - GT.pdf', '')     # mã theo tên file đủ cú pháp
-    assert ingest.dich_tai_len('Hồ sơ mới/GCN.pdf')[0] is None and 'không giống mã hồ sơ' in ingest.dich_tai_len('Hồ sơ mới/GCN.pdf')[1]
-    assert ingest.dich_tai_len('a.docx') == (None, ingest.LOI_LOAI_TAI_LEN)
-    assert ingest.dich_tai_len('../HS1 - GCN.pdf')[0] is None
+    assert ingest.full_name('GCN.pdf', 'CV 300012') == 'CV 300012 - GCN.pdf'
+    assert ingest.full_name('gt_2.PDF', 'CV 300012') == 'CV 300012 - gt_2.PDF'
+    assert ingest.full_name('GCN1.pdf', 'HS1') == 'HS1 - GCN 1.pdf'
+    assert ingest.full_name('GT (1).pdf', 'HS1') == 'HS1 - GT (1).pdf'
+    assert ingest.full_name('GTN.pdf', 'HS1') is None                    # loại khác, không phải GT
+    assert ingest.full_name('GCN.pdf', 'Bích Động') is None              # thư mục không có số: không phải mã
+    assert ingest.full_name('HS1 - GCN.pdf', 'HS1') is None              # đã đủ cú pháp
+    assert ingest.destination_name('HS2/GT.pdf') == 'HS2 - GT.pdf' and ingest.destination_name('GT.pdf') == 'GT.pdf'
+    assert ingest.upload_destination('HS1 - GCN_ghi chu.pdf') == ('HS1/HS1 - GCN_ghi chu.pdf', '')
+    assert ingest.upload_destination('Hồ sơ mới/AA 001/GCN.pdf') == ('AA 001/AA 001 - GCN.pdf', '')
+    assert ingest.upload_destination('AA 002/AA 001 - GT.pdf') == ('AA 001/AA 001 - GT.pdf', '')     # mã theo tên file đủ cú pháp
+    assert ingest.upload_destination('Hồ sơ mới/GCN.pdf')[0] is None and 'không giống mã hồ sơ' in ingest.upload_destination('Hồ sơ mới/GCN.pdf')[1]
+    assert ingest.upload_destination('a.docx') == (None, ingest.UPLOAD_TYPE_ERROR)
+    assert ingest.upload_destination('../HS1 - GCN.pdf')[0] is None
 
 
 def test_tai_len_zip_kiem_an_toan_va_giai_nen(tmp_path):
@@ -178,13 +178,13 @@ def test_tai_len_zip_kiem_an_toan_va_giai_nen(tmp_path):
                 f.writestr(t, P(t))
         return buf.getvalue()
     kq = {t: (str(d.relative_to(tmp_path)).replace('\\', '/') if d else None, g)
-          for t, d, g in ingest.luu_tai_len([('bo.zip', z(['HS7 - GCN.pdf', 'thu muc/HS8/GT.pdf', 'doc.txt'])),
+          for t, d, g in ingest.save_upload([('bo.zip', z(['HS7 - GCN.pdf', 'thu muc/HS8/GT.pdf', 'doc.txt'])),
                                              ('hong.zip', b'PK khong phai zip'), ('tron.zip', z(['../HS9 - GCN.pdf']))], tmp_path)}
     assert kq['bo.zip/HS7 - GCN.pdf'] == ('HS7/HS7 - GCN.pdf', '') and kq['bo.zip/thu muc/HS8/GT.pdf'] == ('HS8/HS8 - GT.pdf', '')
-    assert kq['bo.zip/doc.txt'] == (None, ingest.LOI_LOAI_TAI_LEN_ANH)
+    assert kq['bo.zip/doc.txt'] == (None, ingest.UPLOAD_IMAGE_TYPE_ERROR)
     assert kq['hong.zip'][0] is None and 'ZIP hỏng' in kq['hong.zip'][1]
     assert kq['tron.zip'][0] is None and 'Path traversal' in kq['tron.zip'][1]
-    lai = ingest.luu_tai_len([('HS7 - GCN.pdf', P('HS7 - GCN.pdf')), ('HS7 - GCN.pdf', P('khac'))], tmp_path)   # không đè
+    lai = ingest.save_upload([('HS7 - GCN.pdf', P('HS7 - GCN.pdf')), ('HS7 - GCN.pdf', P('khac'))], tmp_path)   # không đè
     assert 'cùng nội dung' in lai[0][2] and 'KHÁC nội dung' in lai[1][2] and lai[0][1] is None is lai[1][1]
 
 
@@ -194,12 +194,12 @@ def test_sap_xep_doi_ten_file_chi_ten_loai_tai_cho(tmp_path):
     (root / 'HS2' / 'GCN.pdf').write_bytes(P('2g'))
     (root / 'HS2' / 'GT_1.pdf').write_bytes(P('2t'))
     (root / 'HS1 - GCN.pdf').write_bytes(P('1g'))
-    res = {r: (s, n) for r, s, n in ingest.sap_xep_cay(root)}
+    res = {r: (s, n) for r, s, n in ingest.sort_tree(root)}
     assert res['HS2/GCN.pdf'] == ('HS2', '') and res['HS1 - GCN.pdf'] == ('HS1', '')
     assert sorted(p.relative_to(root).as_posix() for p in root.rglob('*.pdf')) == ['HS1/HS1 - GCN.pdf', 'HS2/HS2 - GCN.pdf',
                                                                                    'HS2/HS2 - GT_1.pdf']
-    assert [r for r in ingest.sap_xep_cay(root) if r[1]] == []
-    ho_so, sai, zips = ingest.phan_tich_nguon(['HS1/HS1 - GCN.pdf', 'HS3/GT.pdf', 'x.pdf', 'a.zip', '_bo_qua/y.pdf', 'README.md'])
+    assert [r for r in ingest.sort_tree(root) if r[1]] == []
+    ho_so, sai, zips = ingest.analyze_source(['HS1/HS1 - GCN.pdf', 'HS3/GT.pdf', 'x.pdf', 'a.zip', '_bo_qua/y.pdf', 'README.md'])
     assert ho_so == {'HS1': ['HS1/HS1 - GCN.pdf'], 'HS3': ['HS3/GT.pdf']} and [r for r, _ in sai] == ['x.pdf'] and zips == ['a.zip']
 
 
@@ -215,9 +215,9 @@ def test_tai_them_chi_ocr_ho_so_moi_giu_chinh_sua_va_buoc5_xuat_du(b4, dia_ban_t
     td = dia_ban_tam.thu_muc_dot(PHIEN)
     assert sorted(goi) == ['HS1', 'HS2', 'HS3'] and 'Nguồn có 3 hồ sơ' in out and 'HOÀN THÀNH OCR ĐƠN VỊ' in out, out
     assert set(_bang(td['RA_SOAT'])) == {'HS1#1', 'HS2#1', 'HS3#1'}
-    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'H': 'TRAN SUA TAY'},
-                                         'HS2#1': {'_trang_thai': review.STATUS_DA}, 'HS3#1': {'_ghi_chu': 'đã xem ảnh'}})
-    ingest.luu_tai_len([('HS4 - GCN.pdf', P('4g')), ('HS4 - GT.pdf', P('4t')), ('HS5/GCN.pdf', P('5g'))], nguon)
+    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DONE, 'H': 'TRAN SUA TAY'},
+                                         'HS2#1': {'_trang_thai': review.STATUS_DONE}, 'HS3#1': {'_ghi_chu': 'đã xem ảnh'}})
+    ingest.save_upload([('HS4 - GCN.pdf', P('4g')), ('HS4 - GT.pdf', P('4t')), ('HS5/GCN.pdf', P('5g'))], nguon)
     (nguon / 'tai lieu.pdf').write_bytes(b'x')                                        # chép tay vào thư mục đơn vị, tên sai
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
@@ -228,19 +228,19 @@ def test_tai_them_chi_ocr_ho_so_moi_giu_chinh_sua_va_buoc5_xuat_du(b4, dia_ban_t
     assert f'3 hồ sơ đã OCR ở phiên {PHIEN} — bỏ qua: HS1, HS2, HS3' in out, out
     bang = _bang(td['RA_SOAT'])
     assert set(bang) == {'HS1#1', 'HS2#1', 'HS3#1', 'HS4#1', 'HS5#1'}
-    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_DA and bang['HS1#1']['H · Họ và tên'] == 'TRAN SUA TAY'
-    assert bang['HS3#1']['Ghi chú người kiểm'] == 'đã xem ảnh' and bang['HS4#1']['Trạng thái rà soát'] == review.STATUS_CHUA
+    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_DONE and bang['HS1#1']['H · Họ và tên'] == 'TRAN SUA TAY'
+    assert bang['HS3#1']['Ghi chú người kiểm'] == 'đã xem ảnh' and bang['HS4#1']['Trạng thái rà soát'] == review.STATUS_PENDING
     assert list(td['RA_SOAT_BACKUP'].glob('*.xlsx')), 'phải sao lưu bảng trước khi nối'
     mf = json.loads(td['MANIFEST'].read_text(encoding='utf-8'))
     tk = json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
-    assert sorted(ingest.group_by_ho_so(b4._tu_dict(mf['files']))) == ['HS1', 'HS2', 'HS3', 'HS4', 'HS5'] and mf['don_vi'] == DV
+    assert sorted(ingest.group_by_dossier(b4._tu_dict(mf['files']))) == ['HS1', 'HS2', 'HS3', 'HS4', 'HS5'] and mf['don_vi'] == DV
     assert tk['ho_so'] == 5 and tk['dong_sau_tach'] == 5 and tk['trang_ok'] == 10 and len(tk['lan_chay']) == 2
     assert any(e['ten_file'] == 'tai lieu.pdf' and e['trang_thai'] == 'bo_qua' for e in mf['files'])
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)                              # không có gì mới: không OCR, bảng giữ nguyên
     assert goi == [] and len(_bang(td['RA_SOAT'])) == 5
 
-    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DA} for i in _bang(td['RA_SOAT'])})
+    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DONE} for i in _bang(td['RA_SOAT'])})
     b5 = load_script('5_export_ocr_report.py')
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)                      # không gọi LibreOffice thật
     monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dot', PHIEN, '--dia-ban', 't/p'])
@@ -260,12 +260,12 @@ def test_ho_so_da_ocr_o_phien_cu_va_file_thay_bi_bo_qua(b4, dia_ban_tam, monkeyp
     (cu / 'HS6 - GCN.pdf').write_bytes(P('6g'))
     (cu / 'HS6.json').write_text('{"ma_ho_so": "HS6", "rows": []}', encoding='utf-8')
     _ba_ho_so(nguon)
-    ingest.luu_tai_len([('HS6 - GCN.pdf', P('6g'))], nguon)
+    ingest.save_upload([('HS6 - GCN.pdf', P('6g'))], nguon)
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert sorted(goi) == ['HS1', 'HS2', 'HS3'] and '1 hồ sơ đã OCR ở phiên phien_2026-10-28 — bỏ qua: HS6' in out, out
     assert not any(i.startswith('HS6') for i in _bang(dia_ban_tam.thu_muc_dot(PHIEN)['RA_SOAT']))
     (nguon / 'HS1' / 'HS1 - GT.pdf').write_bytes(P('1x'))                             # thay file cùng tên (cùng cỡ, khác nội dung)
-    ingest.luu_tai_len([('HS2/GT_2.pdf', P('2moi'))], nguon)                          # thêm file cho hồ sơ đã OCR
+    ingest.save_upload([('HS2/GT_2.pdf', P('2moi'))], nguon)                          # thêm file cho hồ sơ đã OCR
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert goi == [] and f'⚠ HS1 đã OCR ở phiên {PHIEN} nhưng nguồn có PDF khác bản đã OCR (HS1/HS1 - GT.pdf)' in out, out
@@ -280,7 +280,7 @@ def test_ho_so_da_ocr_o_phien_cu_va_file_thay_bi_bo_qua(b4, dia_ban_tam, monkeyp
     assert sorted(goi) == ['HS1', 'HS2', 'HS3', 'HS6'] and list(td['DOT'].glob('_cu_*/*.xlsx')), out
     assert set(_bang(td['RA_SOAT'])) == {'HS1#1', 'HS2#1', 'HS3#1', 'HS6#1'}
     assert (dia_ban_tam.thu_muc_dot('phien_2026-10-28')['HO_SO'] / 'HS6' / 'HS6.json').is_file()   # phiên cũ để nguyên
-    assert len(ingest.group_by_ho_so(b4._tu_dict(json.loads(td['MANIFEST'].read_text(encoding='utf-8'))['files']))['HS2']['GT']) == 2
+    assert len(ingest.group_by_dossier(b4._tu_dict(json.loads(td['MANIFEST'].read_text(encoding='utf-8'))['files']))['HS2']['GT']) == 2
 
 
 def test_lenh_cu_khong_don_vi_giu_hanh_vi_cu(b4, dia_ban_tam, monkeypatch, capsys):
@@ -315,7 +315,7 @@ def test_ho_so_loi_lan_sau_ocr_lai_dong_cho_dat_loai_bo(b4, dia_ban_tam, monkeyp
     assert goi == ['HS2'] and '1 dòng "Chưa OCR xong" cũ đặt Loại bỏ' in out, out
     bang = _bang(td['RA_SOAT'])
     assert set(bang) == {'HS1#1', 'HS2#0', 'HS2#1', 'HS3#1'}
-    assert bang['HS2#0']['Trạng thái rà soát'] == review.STATUS_LOAI and 'Đã OCR lại' in bang['HS2#0']['Ghi chú người kiểm']
+    assert bang['HS2#0']['Trạng thái rà soát'] == review.STATUS_REJECTED and 'Đã OCR lại' in bang['HS2#0']['Ghi chú người kiểm']
     tk = json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
     assert 'ho_so_loi' not in tk and tk['dong_sau_tach'] == 3 and tk['ho_so'] == 3
 
@@ -330,20 +330,20 @@ def test_rv8_ocr_lai_xong_ma_noi_bang_hong_lan_sau_van_dat_loai_bo(b4, dia_ban_t
         _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
     _chuan_bi(b4, monkeypatch, goi)
-    noi_that = review.noi_review
+    noi_that = review.append_review
 
     def mo_trong_excel(*a, **k):
         raise PermissionError('ra_soat.xlsx đang mở (giả)')
-    monkeypatch.setattr(review, 'noi_review', mo_trong_excel)
+    monkeypatch.setattr(review, 'append_review', mo_trong_excel)
     with pytest.raises(SystemExit, match='Chưa nối được dòng'):
         _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert 'ho_so_loi' not in json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
-    monkeypatch.setattr(review, 'noi_review', noi_that)
+    monkeypatch.setattr(review, 'append_review', noi_that)
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert goi == [] and '1 dòng "Chưa OCR xong" cũ đặt Loại bỏ' in out, out
     bang = _bang(td['RA_SOAT'])
-    assert set(bang) == {'HS1#1', 'HS2#0', 'HS2#1', 'HS3#1'} and bang['HS2#0']['Trạng thái rà soát'] == review.STATUS_LOAI
+    assert set(bang) == {'HS1#1', 'HS2#0', 'HS2#1', 'HS3#1'} and bang['HS2#0']['Trạng thái rà soát'] == review.STATUS_REJECTED
 
 
 def test_rv6_bo_sung_file_cho_ho_so_da_ocr_bao_ro(b4, dia_ban_tam, monkeypatch, capsys):
@@ -356,10 +356,10 @@ def test_rv6_bo_sung_file_cho_ho_so_da_ocr_bao_ro(b4, dia_ban_tam, monkeypatch, 
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
     nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g'))], nguon)
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g'))], nguon)
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert config.tinh_trang_don_vi(DV)['thay'] == {}
-    ingest.luu_tai_len([('HS1 - GT.pdf', P('1t'))], nguon)
+    ingest.save_upload([('HS1 - GT.pdf', P('1t'))], nguon)
     tt = config.tinh_trang_don_vi(DV)
     assert tt['thay'] == {'HS1': ['HS1/HS1 - GT.pdf']} and tt['chua_ocr'] == []
     goi.clear()
@@ -378,12 +378,12 @@ def test_rv5_ten_ngan_khong_kem_thu_muc_bao_dung_nguyen_nhan():
     """RV-5: kéo thả thư mục vào khung, Streamlit 1.66 chỉ gửi tên file ('GCN.pdf') — lý do từ chối phải nói đúng nguyên nhân và cách
     làm (chọn cả thư mục bằng nút 📎 → Chọn Thư mục — 03 B.18), không phải 'sai cú pháp' chung chung."""
     for ten in ('GCN.pdf', 'GT 2.pdf'):
-        dich, ly_do = ingest.dich_tai_len(ten)
+        dich, ly_do = ingest.upload_destination(ten)
         assert dich is None and 'không có thư mục <Mã>/' in ly_do and 'Chọn Thư mục' in ly_do, ly_do
-    dich, ly_do = ingest.dich_tai_len('Bích Động/GT.pdf')
+    dich, ly_do = ingest.upload_destination('Bích Động/GT.pdf')
     assert dich is None and 'không giống mã hồ sơ' in ly_do
-    assert ingest.dich_tai_len('HS1/GCN.pdf') == ('HS1/HS1 - GCN.pdf', '')
-    assert 'cú pháp' in ingest.dich_tai_len('scan_001.pdf')[1]
+    assert ingest.upload_destination('HS1/GCN.pdf') == ('HS1/HS1 - GCN.pdf', '')
+    assert 'cú pháp' in ingest.upload_destination('scan_001.pdf')[1]
 
 
 def test_json_co_ma_bang_va_manifest_thieu_thi_bu(b4, dia_ban_tam, monkeypatch, capsys):
@@ -395,7 +395,7 @@ def test_json_co_ma_bang_va_manifest_thieu_thi_bu(b4, dia_ban_tam, monkeypatch, 
     _ba_ho_so(nguon)
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
-    ingest.luu_tai_len([('HS9 - GCN.pdf', P('9g'))], nguon)
+    ingest.save_upload([('HS9 - GCN.pdf', P('9g'))], nguon)
     (td['HO_SO'] / 'HS9').mkdir()
     (td['HO_SO'] / 'HS9' / 'HS9 - GCN.pdf').write_bytes(P('9g'))
     e = ingest.ManifestEntry(ten_file='HS9 - GCN.pdf', duong_dan='HS9/HS9 - GCN.pdf', ma_ho_so='HS9', loai='GCN', trang_thai='ok', sha256='x')
@@ -418,7 +418,7 @@ def test_buoc0_theo_don_vi_bao_so_ho_so_va_khong_loi_khi_phien_da_co(b4, dia_ban
     monkeypatch.setattr(dia_ban_tam, 'find_libreoffice', lambda: None)
     monkeypatch.setattr(llm_ocr, 'available_providers', lambda *a, **k: [])
     kt = load_script('0_kiem_tra.py')
-    ingest.luu_tai_len([('HS4/GT.pdf', P('4t'))], nguon)
+    ingest.save_upload([('HS4/GT.pdf', P('4t'))], nguon)
     kt.main(['--don-vi', DV, '--dia-ban', 't/p'])
     out = capsys.readouterr().out
     assert f'Đơn vị "{DV}" → phiên {PHIEN}: 4 hồ sơ trong nguồn; 1 hồ sơ chưa OCR' in out and '3 đã OCR' in out, out

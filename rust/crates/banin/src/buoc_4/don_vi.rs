@@ -471,7 +471,7 @@ fn ocr_cac_ho_so(
             in_dong(&format!("   · Tọa độ ô: {t} trang, RapidOCR chạy {}", may.ten));
         }
         if thu != 0 && 2 * t <= thu {
-            // `toa_do.canh_bao_khung(toa_do.LOI_TRANG, t, thu)` — máy đọc đã nạp trước lượt nên lỗi trang chỉ là ảnh trang / RapidOCR
+            // `toa_do.frame_warning(toa_do.PAGE_ERROR, t, thu)` — máy đọc đã nạp trước lượt nên lỗi trang chỉ là ảnh trang / RapidOCR
             in_dong(&format!(
                 "   ⚠ Tọa độ ô: chỉ tính được {t}/{thu} trang — ảnh trang hay RapidOCR lỗi; hồ sơ thiếu khung ô trên ảnh, trang Rà soát chỉ \
                  hiện dải ước lượng. Cách sửa: kiểm PDF của phiên còn mở được không, rồi cài lại thư viện: pip install -r requirements.txt \

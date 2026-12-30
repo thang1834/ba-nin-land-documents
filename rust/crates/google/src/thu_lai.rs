@@ -27,7 +27,7 @@ pub(crate) fn ngau_nhien() -> f64 {
     }
 }
 
-/// Lý do Google ghi trong thân lỗi: `error.errors[0].reason`, không có thì `error.status` (= `drive_rest._ly_do`).
+/// Lý do Google ghi trong thân lỗi: `error.errors[0].reason`, không có thì `error.status` (= `drive_rest._reason`).
 pub fn ly_do(than: &[u8]) -> Option<String> {
     let v: serde_json::Value = serde_json::from_slice(than).ok()?;
     let err = v.get("error")?;
@@ -41,7 +41,7 @@ pub fn ly_do(than: &[u8]) -> Option<String> {
     Some(s.to_string())
 }
 
-/// = `drive_rest._nen_thu_lai`.
+/// = `drive_rest._should_retry`.
 pub fn nen_thu_lai(p: &PhanHoi) -> bool {
     p.ma == 429 || p.ma >= 500 || (p.ma == 403 && ly_do(&p.than).is_some_and(|l| LY_DO_THU_LAI.contains(&l.as_str())))
 }

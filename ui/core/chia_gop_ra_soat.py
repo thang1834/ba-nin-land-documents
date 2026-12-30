@@ -88,7 +88,7 @@ def table_records(rows):
             continue
         data = result.setdefault(code, {'ma': code, 'so_dong': 0, 'chua': 0})
         data['so_dong'] += 1
-        data['chua'] += row['_trang_thai'] == review.STATUS_CHUA
+        data['chua'] += row['_trang_thai'] == review.STATUS_PENDING
     return list(result.values())
 
 
@@ -97,7 +97,7 @@ def _validate_assignments(assignments, table_codes):
     result, seen_names, owner_of = [], set(), {}
     for name, codes in assignments:
         name = ' '.join(str(name or '').split())
-        safe_name = ingest.ten_thu_muc_ho_so(name)
+        safe_name = ingest.dossier_folder_name(name)
         if not name or not safe_name:
             raise ValueError('Tên người nhận còn trống — gõ tên từng người.')
         if safe_name.casefold() in seen_names:
@@ -123,10 +123,10 @@ def filter_table(source, destination, codes, header):
     """Chép bảng rà soát `source` sang `destination`, tab Rà soát chỉ còn dòng của các mã hồ sơ `codes` (giữ định dạng, ô vàng, tab phụ), thêm tab
     ẩn `_CHIA`: ô A1 = JSON `header`, từ A2 mỗi ô một mã hồ sơ. → số dòng còn lại."""
     codes = set(codes)
-    workbook = review._mo_ghi(source)
+    workbook = review._open_for_write(source)
     worksheet = workbook[review.SHEET]
     code_column = review._header_map(worksheet)['Mã hồ sơ']
-    dropped = [row_index for row_index in range(2, worksheet.max_row + 1) if review._chu(worksheet.cell(row_index, code_column).value) not in codes]
+    dropped = [row_index for row_index in range(2, worksheet.max_row + 1) if review._text(worksheet.cell(row_index, code_column).value) not in codes]
     kept = worksheet.max_row - 1 - len(dropped)
     runs = []                                           # gộp dòng liền nhau thành khúc, xóa từ dưới lên (ít lần dời ô)
     for row_index in dropped:
@@ -163,7 +163,7 @@ def read_split_header(path):
         header = json.loads(lines[0])
         if not isinstance(header, dict) or not header.get('id'):
             return None
-        header['ma'] = [review._chu(value) for value in lines[1:] if value not in (None, '')]
+        header['ma'] = [review._text(value) for value in lines[1:] if value not in (None, '')]
         return header
     except (ValueError, TypeError, IndexError):
         return None
@@ -201,7 +201,7 @@ def split_session(paths, table_path, session_code, assignments, zip_prefix, mome
                     if extra_path.is_file():
                         archive.write(extra_path, f'{prefix}/{extra_path.name}')
                 for code in codes:
-                    record_dir = paths['HO_SO'] / ingest.ten_thu_muc_ho_so(code)
+                    record_dir = paths['HO_SO'] / ingest.dossier_folder_name(code)
                     if not record_dir.is_dir():
                         missing.append(code)
                         continue
@@ -445,7 +445,7 @@ def write_plan(result, choices, main_rows):
             continue
         changes.setdefault(item['id'], {})[item['cot']] = value
         cell_count += 1
-        has_status = has_status or (item['cot'] == '_trang_thai' and value != review.STATUS_CHUA)
+        has_status = has_status or (item['cot'] == '_trang_thai' and value != review.STATUS_PENDING)
     new_rows = []
     for entry in result['them']:
         if choices.get(entry['khoa'], True) is False:
@@ -455,7 +455,7 @@ def write_plan(result, choices, main_rows):
               '_file_gcn': row.get('_file_gcn') or '', '_file_gt': row.get('_file_gt') or ''}
         new_row.update({column: cell_value(row, column) for column, _ in review.DATA_COLUMNS})
         new_rows.append(new_row)
-        has_status = has_status or row['_trang_thai'] != review.STATUS_CHUA
+        has_status = has_status or row['_trang_thai'] != review.STATUS_PENDING
     kept, deleted, warnings = list(main_rows), [], []
     for delete_item in delete_list:
         row = next((row for row in kept if row['_id'] == delete_item['id']), None)
@@ -479,7 +479,7 @@ def apply_merge(path, result, choices, main_rows, backup_dir=None, mtime=None):
         review.update_review(path, plan['changes'], new_rows=plan['moi'], backup_dir=backup_dir, mtime=mtime)
         mtime = None
     for row_id in plan['xoa']:
-        review.xoa_dong_review(path, row_id, backup_dir=backup_dir, mtime=mtime)
+        review.delete_review_row(path, row_id, backup_dir=backup_dir, mtime=mtime)
         mtime = None
     return {'o': plan['o'], 'dong': len(plan['changes']), 'them': len(plan['moi']), 'xoa': len(plan['xoa']), 'co_trang_thai': plan['co_trang_thai'],
             'canh_bao': plan['canh_bao']}

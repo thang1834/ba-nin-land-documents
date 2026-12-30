@@ -155,7 +155,7 @@ pub fn ky_tu_cam(c: char) -> bool {
     matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}')
 }
 
-/// Bỏ ký tự điều khiển (review.sach).
+/// Bỏ ký tự điều khiển (review.clean).
 pub fn sach(s: &str) -> String {
     s.chars().filter(|c| !ky_tu_cam(*c)).collect()
 }

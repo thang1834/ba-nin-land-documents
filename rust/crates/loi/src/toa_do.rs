@@ -22,7 +22,7 @@ const COT_SO: &[&str] = &["AA", "AF", "AK"];
 const COT_MA: &[&str] = &["C", "E", "I", "P", "AZ"];
 const COT_TO_THUA: &[&str] = &["T", "U", "V", "W"];
 const COT_LOAI_DAT: &[&str] = &["Z", "AE", "AJ"];
-/// `toa_do.COT_KHONG_TIM`
+/// `toa_do.NOT_FOUND_COLUMNS`
 pub const COT_KHONG_TIM: &[&str] = &["B", "M", "N", "R", "AY"];
 const KHONG_TIM_KHAC_TRANG: &[&str] = &["C", "E"];
 
@@ -138,7 +138,7 @@ fn tu_rieng(g: &[char], mau: &[char]) -> Option<(usize, usize)> {
 /// (ngày, tháng, năm) của ô ngày; chỉ năm → (None, None, năm).
 type NgayO = (Option<i64>, Option<i64>, i64);
 
-/// Ngày của giá trị ô. `toa_do._ngay`
+/// Ngày của giá trị ô. `toa_do._date`
 fn ngay(v: &V) -> Kq<Option<NgayO>> {
     if let V::Ngay(n) = v.that() {
         return Ok(Some((Some(i64::from(n.ngay)), Some(i64::from(n.thang)), i64::from(n.nam))));
@@ -572,7 +572,7 @@ fn tim_khung_dong(cot: &str, v: &V, khung: &[Dong<'_>]) -> Kq<Option<V>> {
     ])))
 }
 
-/// `toa_do.tim_khung(cot, gia_tri, khung)` → hộp [x0, y0, x1, y1] (0–1) hoặc None.
+/// `toa_do.find_frame(cot, gia_tri, khung)` → hộp [x0, y0, x1, y1] (0–1) hoặc None.
 pub fn tim_khung(cot: &str, v: &V, khung: &V) -> Kq<Option<V>> {
     if v.trong() || !khung.co() {
         return Ok(None);
@@ -612,7 +612,7 @@ fn dat(t: &mut Tu, k: &str, v: V) {
     }
 }
 
-/// Phần dòng của `toa_do.gan_khung`: `_fields_src` mới của từng dòng (cùng thứ tự khóa với bản Python sửa tại chỗ). `trang`: các mục của
+/// Phần dòng của `toa_do.assign_frames`: `_fields_src` mới của từng dòng (cùng thứ tự khóa với bản Python sửa tại chỗ). `trang`: các mục của
 /// dict `trang` theo thứ tự chèn (khóa không trùng); `cot_bo`: cột không tìm.
 pub fn gan_o(rows: &[V], trang: &[TrangKhung<'_>], cot_bo: &[String]) -> Kq<Vec<V>> {
     let mut dong = Vec::with_capacity(trang.len());

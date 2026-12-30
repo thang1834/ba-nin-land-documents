@@ -1,4 +1,4 @@
-"""Sinh ca chuẩn (dữ liệu giả) cho rust/crates/loi/src/toa_do.rs: `toa_do.tim_khung` và phần dòng của `gan_khung` (`_gan_o`) chạy bằng bản
+"""Sinh ca chuẩn (dữ liệu giả) cho rust/crates/loi/src/toa_do.rs: `toa_do.find_frame` và phần dòng của `gan_khung` (`_gan_o`) chạy bằng bản
 Python → ca/toa_do.json; `cargo test -p loi --test toa_do` so bản Rust. Chạy lại khi sửa toa_do.py phần khớp ô:
 
     python -X utf8 rust/crates/loi/ca/sinh_toa_do.py
@@ -40,7 +40,7 @@ def ten():
 
 def hong(s):
     """Chữ RapidOCR: mất dấu / rơi ký tự / thêm ký tự."""
-    s = toa_do.gon(s) if R.random() < 0.4 else s
+    s = toa_do.compact(s) if R.random() < 0.4 else s
     c = list(s)
     for _ in range(R.choice([0, 0, 0, 1, 2, 3])):
         if not c:
@@ -148,7 +148,7 @@ def ca_tim():
         kh = khung_trang(cac) if R.random() < 0.97 else []
         if R.random() < 0.3:                                  # giá trị khác chữ in
             v = gia_tri(cot)[0]
-        ra.append([cot, v, kh, chay(toa_do.tim_khung, cot, v, kh)])
+        ra.append([cot, v, kh, chay(toa_do.find_frame, cot, v, kh)])
     return ra
 
 
@@ -193,11 +193,11 @@ def ca_gan():
             elif k < 0.92:
                 r['_fields_src'] = 'x'
             rows.append(r)
-        cot_bo = sorted(toa_do.COT_KHONG_TIM) if R.random() < 0.9 else ['C']
+        cot_bo = sorted(toa_do.NOT_FOUND_COLUMNS) if R.random() < 0.9 else ['C']
         vao = [copy.deepcopy(rows), [[list(k), list(v)] for k, v in trang.items()], cot_bo]
         try:
-            toa_do._gan_o.__wrapped__(rows, trang, set(cot_bo)) if hasattr(toa_do._gan_o, '__wrapped__') else \
-                toa_do._gan_o(rows, trang, set(cot_bo))
+            toa_do._assign_cells.__wrapped__(rows, trang, set(cot_bo)) if hasattr(toa_do._assign_cells, '__wrapped__') else \
+                toa_do._assign_cells(rows, trang, set(cot_bo))
             kq = [r.get('_fields_src') for r in rows]
         except Exception as e:  # noqa: BLE001
             kq = {'$loi': type(e).__name__}

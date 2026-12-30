@@ -140,14 +140,14 @@ _ocr_connection_cache = {}
 
 
 def ocr_connection():
-    """(máy này gọi được model OCR?, lý do) — ocr.llm_ocr.kiem_ket_noi, nhớ OCR_CONNECTION_SECONDS giây. OCR chỉ chạy ở máy có 9router
+    """(máy này gọi được model OCR?, lý do) — ocr.llm_ocr.check_connection, nhớ OCR_CONNECTION_SECONDS giây. OCR chỉ chạy ở máy có 9router
     (28/10/2026): máy khác khóa nút Chạy của chế độ OCR mới thay vì để Bước 4 dừng giữa chừng."""
     import time
     from ocr import llm_ocr
     cache_key = tuple((provider.get('base_url'), llm_ocr.api_key(provider)) for provider in llm_ocr.available_providers())   # đổi khóa / địa chỉ → kiểm lại
     cached = _ocr_connection_cache.get(cache_key)
     if cached is None or time.monotonic() - cached[0] >= OCR_CONNECTION_SECONDS:
-        cached = _ocr_connection_cache[cache_key] = (time.monotonic(), llm_ocr.kiem_ket_noi())
+        cached = _ocr_connection_cache[cache_key] = (time.monotonic(), llm_ocr.check_connection())
     return cached[1]
 
 

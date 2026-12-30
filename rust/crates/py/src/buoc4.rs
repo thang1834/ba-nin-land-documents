@@ -66,7 +66,7 @@ fn buoc4_doc_ho_so<'py>(
     ))
 }
 
-/// `toa_do.tim_khung(cot, gia_tri, khung)`
+/// `toa_do.find_frame(cot, gia_tri, khung)`
 #[pyfunction]
 fn buoc4_tim_khung<'py>(cot: &str, gia_tri: &Vat<'py>, khung: &Vat<'py>) -> PyResult<Vat<'py>> {
     let py = khung.py();
@@ -76,7 +76,7 @@ fn buoc4_tim_khung<'py>(cot: &str, gia_tri: &Vat<'py>, khung: &Vat<'py>) -> PyRe
     }
 }
 
-/// Phần dòng của `toa_do.gan_khung`: rows (danh sách dòng), trang (list(dict trang.items()): ((file, trang), (loại, khung))), cot_bo →
+/// Phần dòng của `toa_do.assign_frames`: rows (danh sách dòng), trang (list(dict trang.items()): ((file, trang), (loại, khung))), cot_bo →
 /// `_fields_src` mới của từng dòng.
 #[pyfunction]
 fn buoc4_gan_o<'py>(rows: &Vat<'py>, trang: &Vat<'py>, cot_bo: Vec<String>) -> PyResult<Vat<'py>> {

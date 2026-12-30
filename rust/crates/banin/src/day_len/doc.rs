@@ -103,7 +103,7 @@ fn chu_hoac(v: Option<&J>) -> String {
     J::str_hoac(v)
 }
 
-/// `review.sach_sau`: bỏ ký tự điều khiển ở mọi chuỗi giá trị.
+/// `review.deep_clean`: bỏ ký tự điều khiển ở mọi chuỗi giá trị.
 pub fn sach_sau(v: &J) -> J {
     match v {
         J::Chu(s) => J::Chu(xlsx::o::sach(s)),
@@ -344,7 +344,7 @@ pub fn theo_doi(dd: &CuaDiaBan) -> Kq<Option<TheoDoi>> {
 }
 
 // ---------------------------------------------------------------- sổ đơn (trang Nhập đơn)
-/// `ingest.ten_thu_muc_ho_so(ma)`
+/// `ingest.dossier_folder_name(ma)`
 pub fn ten_thu_muc_ho_so(ma: &str) -> String {
     let s: String = py::gop_trang(ma)
         .chars()

@@ -92,10 +92,10 @@ class MayChuGia:
             raise SystemExit('Chưa có token Drive (/etc/banin/sao_luu_drive.json)')
 
         class Dr:
-            def tai_ve(self, id_, dich, sha256_mong_doi=None):
+            def download(self, id_, destination, expected_sha256=None):
                 if may.drive is None:
                     raise OSError('Drive hỏng')
-                Path(dich).write_bytes(may.drive[id_])
+                Path(destination).write_bytes(may.drive[id_])
         return Dr()
 
     def __call__(self, viec, vao=b''):

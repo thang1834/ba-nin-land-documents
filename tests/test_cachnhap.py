@@ -17,7 +17,7 @@ def _gt(*the):
     for i, (ten, so, ns, gt, tt) in enumerate(the, 1):
         text = (CCCD_FRONT.replace('NGUYỄN VĂN GIẢ Ã', ten).replace('012345678901', so).replace('02/11/1974', ns)
                 .replace('Sex: Nam', f'Sex: {gt}').replace('Thôn C\nXã D, Tỉnh E', tt))
-        cards += extract.parse_gt_page(page_from_text(text, page=i, file='HS-GT.pdf'))
+        cards += extract.parse_id_doc_page(page_from_text(text, page=i, file='HS-GT.pdf'))
     return extract.merge_cards(cards)[0]
 
 
@@ -36,7 +36,7 @@ def cam_ly(monkeypatch, tmp_path):
 
 # ---------------------------------------------------------------- THÔNG TIN GCN: C, D, E
 def test_c_so_phat_hanh_chu_cai_dau_cach_so():
-    assert extract._chuan_serial('Đ700024') == 'Đ 700024' and extract._chuan_serial('aa000025') == 'AA 000025'
+    assert extract._normalize_serial('Đ700024') == 'Đ 700024' and extract._normalize_serial('aa000025') == 'AA 000025'
     cert = extract.parse_gcn_pages([page_from_text('Số phát hành: Đ 700024\n', file='x')], 'Đ 700024')
     assert [f['value'] for f in cert['so_phat_hanh']] == ['Đ 700024'] and cert['so_phat_hanh'][0]['khop_ma_ho_so']
 
@@ -45,7 +45,7 @@ def test_c_so_phat_hanh_chu_cai_dau_cach_so():
                                        ('H00011 / 4654 / QĐ-UBND', 'H 00011'), ('CH 00002/QSDĐ', 'CH 00002'), ('CN 1012', 'CN 1012'),
                                        ('', '')])
 def test_e_so_vao_so_bo_tu_qs(raw, want):
-    assert validate.chuan_so_vao_so(raw) == want
+    assert validate.normalize_register_number(raw) == want
 
 
 # ---------------------------------------------------------------- CHỦ SỬ DỤNG: H … N
@@ -206,7 +206,7 @@ def test_gt_nguoi_khac_khong_chuyen_quyen_o_p_q_theo_the(cam_ly):
         ('Nguyễn Văn Dụ', 'Vợ chồng', 'Chồng', 'Trương Văn Con', '024089000041', 'Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh', ''),
         ('Ngô Thị Thay', 'Vợ chồng', 'Vợ', 'Nguyễn Thị Dâu', '024199000042', 'Thôn Chợ Sa, Xã Cẩm Lý, Thành phố Bắc Ninh', '')]
     assert [r['I'] for r in rows] == ['024071000026', '024179000027']        # I/J vẫn theo GCN (thẻ không phải của chủ)
-    assert all(r['_rel'] == validate.REL_GT_NGUOI_KHAC and review.muc_canh_bao(r) == 'xanh' for r in rows)
+    assert all(r['_rel'] == validate.REL_ID_DOC_OTHER_PERSON and review.warning_level(r) == 'xanh' for r in rows)
     assert any(i.startswith('GT là giấy tờ của người khác') and 'TRƯƠNG VĂN CON' in i for i in issues)
     assert not any('không khớp người nào' in i for i in issues)
     # Nhiều thẻ hơn chủ: thẻ thừa chỉ ghi chú; ít thẻ hơn chủ: chủ thứ hai để trống O/P/Q (dòng thiếu GT như cũ)
@@ -214,7 +214,7 @@ def test_gt_nguoi_khac_khong_chuyen_quyen_o_p_q_theo_the(cam_ly):
     assert [r['O'] for r in rows3] == ['Trương Văn Con', 'Nguyễn Thị Dâu']
     assert any('Thẻ GT không khớp người nào trên GCN' in i and 'TRƯƠNG VĂN CHÁU' in i for i in issues3)
     rows1, _ = _rows(KHONG_CHUYEN, _gt(THE_CON))
-    assert [(r['O'], r['P'], r['_rel']) for r in rows1] == [('Trương Văn Con', '024089000041', validate.REL_GT_NGUOI_KHAC),
+    assert [(r['O'], r['P'], r['_rel']) for r in rows1] == [('Trương Văn Con', '024089000041', validate.REL_ID_DOC_OTHER_PERSON),
                                                             ('', '', 'Trên GCN, thiếu GT')]
 
 
@@ -245,8 +245,8 @@ def test_q_thon_cu_gop_theo_thon_json(cam_ly, monkeypatch):
     ở hai thôn mới thì không tự đổi."""
     monkeypatch.setattr(config, 'doc_thon_cu', lambda *a, **k: {
         'Liên Phong': {'Liên Phong': [], 'Mỹ Sơn': ['1']}, 'Vũ Xá': {'Hoàng Lạt (một phần)': []}, 'Hoàng Lạt': {'Hoàng Lạt (một phần)': []}})
-    assert dia_chi.hai_cap('Mỹ Sơn, Cẩm Lý, Lục Nam, Bắc Giang')['X'] == 'Thôn Liên Phong, Xã Cẩm Lý, Thành phố Bắc Ninh'
-    tach = dia_chi.hai_cap('Thôn Hoàng Lạt, xã Vũ Xá, huyện Lục Nam')
+    assert dia_chi.two_levels('Mỹ Sơn, Cẩm Lý, Lục Nam, Bắc Giang')['X'] == 'Thôn Liên Phong, Xã Cẩm Lý, Thành phố Bắc Ninh'
+    tach = dia_chi.two_levels('Thôn Hoàng Lạt, xã Vũ Xá, huyện Lục Nam')
     assert not tach['ok'] and 'Vũ Xá, Hoàng Lạt' in tach['ly_do']
 
 
@@ -321,8 +321,8 @@ def test_ten_gcn_doc_cut_khong_coi_the_la_nguoi_khac(cam_ly):
     assert [(x['H'], x['O'], x['P']) for x in rows4] == [('Ngô Minh Giả', 'Nguyễn Thị Dâu', '024199000042'), ('Ngô Thị Thay', '', '')]
     assert any(i.startswith('GT là giấy tờ của người khác') and 'NGUYỄN THỊ DÂU' in i for i in issues4)
     assert any('Thẻ GT không khớp người nào trên GCN' in i and 'thẻ không đọc được họ tên' in i for i in issues4)
-    assert validate._ten_cut('Nguyễn Hữu', 'NGUYỄN HỮU CHÀO') and validate._ten_cut('Trần Văn Vận', 'Trần Văn')
-    assert not validate._ten_cut('Nguyễn Hữu Chào', 'Nguyễn Hữu Chào') and not validate._ten_cut('Nguyễn', 'Nguyễn Hữu Chào')
+    assert validate._truncated_name('Nguyễn Hữu', 'NGUYỄN HỮU CHÀO') and validate._truncated_name('Trần Văn Vận', 'Trần Văn')
+    assert not validate._truncated_name('Nguyễn Hữu Chào', 'Nguyễn Hữu Chào') and not validate._truncated_name('Nguyễn', 'Nguyễn Hữu Chào')
 
 
 def test_ho_phan_chia_cho_chu_ho_giu_thong_tin_trang_cap():
@@ -441,41 +441,41 @@ def test_o_chu_ky_chen_giua_cau_bang_hai_cot():
     r2, = rows2
     assert (r2['H'], r2['I'], r2['J'], r2['M']) == ('Trần Văn Tạm', '121000002', '1986', 'Cá nhân')
     assert r2['L'] == 'thôn Bưởi, xã Đan Hội, huyện Lục Nam, tỉnh Bắc Giang'
-    assert validate._bo_o_chu_ky('a | PHÓ GIÁM ĐỐC Đỗ Thị Hà | b') == 'a                Đỗ Thị Hà   b'      # giữ nguyên độ dài
+    assert validate._remove_signature_cell('a | PHÓ GIÁM ĐỐC Đỗ Thị Hà | b') == 'a                Đỗ Thị Hà   b'      # giữ nguyên độ dài
 
 
 def test_q_dia_chi_2_cap(cam_ly):
     """Tỉnh mới của Cẩm Lý là "Thành phố Bắc Ninh" (người dùng 11/11/2026: "Bắc Ninh giờ là thành phố rồi"); địa chỉ kiểu cũ ghi "Tỉnh Bắc
     Ninh" / "Bắc Ninh" / "Bắc Giang" vẫn nhận ra theo xã và về chuỗi mới; địa chỉ đã đúng chuỗi mới giữ nguyên."""
     moi = 'Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh'
-    assert dia_chi.hai_cap('Thôn Triệu, Đan Hội, Lục Nam, Bắc Giang')['X'] == moi
-    assert dia_chi.hai_cap('Thôn: Chợ Sa - Cẩm Lý - Huyện Lục Nam - Tỉnh Bắc Giang')['X'] == 'Thôn Chợ Sa, Xã Cẩm Lý, Thành phố Bắc Ninh'
+    assert dia_chi.two_levels('Thôn Triệu, Đan Hội, Lục Nam, Bắc Giang')['X'] == moi
+    assert dia_chi.two_levels('Thôn: Chợ Sa - Cẩm Lý - Huyện Lục Nam - Tỉnh Bắc Giang')['X'] == 'Thôn Chợ Sa, Xã Cẩm Lý, Thành phố Bắc Ninh'
     for cu in ('Thôn An Đức, Xã Cẩm Lý, Tỉnh Bắc Ninh', 'thôn An Đức, xã Cẩm Lý, tỉnh Bắc Ninh', 'Thôn An Đức, Cẩm Lý, Bắc Ninh',
                'Thôn An Đức, Xã Cẩm Lý, TP. Bắc Ninh', moi):
-        assert dia_chi.hai_cap(cu) == {'X': moi, 'ok': True, 'ly_do': ''}, cu
-    la = dia_chi.hai_cap('Thôn Lạ, xã Vũ Xá, huyện Lục Nam')
+        assert dia_chi.two_levels(cu) == {'X': moi, 'ok': True, 'ly_do': ''}, cu
+    la = dia_chi.two_levels('Thôn Lạ, xã Vũ Xá, huyện Lục Nam')
     assert not la['ok'] and la['X'] == 'Thôn Lạ, xã Vũ Xá, huyện Lục Nam' and 'Lạ' in la['ly_do']
-    ngoai = dia_chi.hai_cap('TDP Hai Mươi, Thị trấn Đồi Ngô, Lục Nam, Bắc Giang')
+    ngoai = dia_chi.two_levels('TDP Hai Mươi, Thị trấn Đồi Ngô, Lục Nam, Bắc Giang')
     assert not ngoai['ok'] and ngoai['X'] == 'TDP Hai Mươi, Thị trấn Đồi Ngô, Lục Nam, Bắc Giang'
-    assert dia_chi.ma_xa('bất kỳ') == '07519'
+    assert dia_chi.commune_code('bất kỳ') == '07519'
 
 
 def test_q_thon_cu_tach_khong_tu_doi(cam_ly, monkeypatch):
     """Thôn cũ tách về nhiều thôn mới ('thon_doi' ghi danh sách — Hoàng Lạt cũ → Vũ Xá + Hoàng Lạt, 13/11/2026): địa chỉ không nói phần
     nào nên không tự đổi dù tên trùng một thôn mới; danh sách một phần tử thì đổi như chuỗi."""
     cfg = {**config.DIA_CHI_2_CAP['bac_ninh/cam_ly'], 'thon_doi': {'Hoàng Lạt': ['Vũ Xá', 'Hoàng Lạt'], 'Dăm': ['Vũ Xá']}}
-    monkeypatch.setattr(dia_chi, '_cau_hinh', lambda: cfg)
-    tach = dia_chi.hai_cap('Thôn Hoàng Lạt, xã Vũ Xá, huyện Lục Nam')
+    monkeypatch.setattr(dia_chi, '_config', lambda: cfg)
+    tach = dia_chi.two_levels('Thôn Hoàng Lạt, xã Vũ Xá, huyện Lục Nam')
     assert tach == {'X': 'Thôn Hoàng Lạt, xã Vũ Xá, huyện Lục Nam', 'ok': False,
                     'ly_do': 'thôn "Hoàng Lạt" cũ đã tách về Vũ Xá, Hoàng Lạt — chọn thôn mới bằng tay'}
-    assert dia_chi.hai_cap('Thôn Dăm, xã Vũ Xá')['X'] == 'Thôn Vũ Xá, Xã Cẩm Lý, Thành phố Bắc Ninh'
+    assert dia_chi.two_levels('Thôn Dăm, xã Vũ Xá')['X'] == 'Thôn Vũ Xá, Xã Cẩm Lý, Thành phố Bắc Ninh'
 
 
 # ---------------------------------------------------------------- THỬA ĐẤT: T … X
 @pytest.mark.parametrize('v, want', [('70', '70'), ('02', '02'), ('152a', '152a'), ('0', ''), ('00', ''), ('—', ''), ('Triệu', ''),
                                      ('Thôn Bưởi', ''), ('', ''), (None, '')])
 def test_t_u_chi_nhan_so(v, want):
-    assert validate.so_to_thua(v) == want
+    assert validate.sheet_parcel_number(v) == want
 
 
 def test_t_trong_khi_manh_trich_do():
@@ -491,7 +491,7 @@ def test_t_trong_khi_manh_trich_do():
                                       ('75', 'Thôn Triệu, xã Đan Hội, huyện Lục Nam', '75'),        # ngoài khoảng 1–74: giữ
                                       ('', 'Thôn Triệu, xã Đan Hội, huyện Lục Nam', '')])
 def test_v_quy_doi_to_cam_ly_w_bang_u(cam_ly, t, xa, v):
-    row = validate.ap_dung_dia_chi_bddc({'T': t, 'U': '152', 'X': xa})
+    row = validate.apply_bddc_address({'T': t, 'U': '152', 'X': xa})
     assert (row['V'], row['W'], row['B']) == (v, '152', '07519')
 
 
@@ -522,7 +522,7 @@ def test_ba_loai_dat_va_nguon_goc_so_hong():
         'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất có thu tiền sử dụng đất',
         'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất',
         'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất')
-    assert all(x in validate.NGUON_GOC_DANH_SACH for x in (r['AB'], r['AG'], r['AL']))
+    assert all(x in validate.ORIGIN_LIST for x in (r['AB'], r['AG'], r['AL']))
 
 
 @pytest.mark.parametrize('ma, ngay, want', [
@@ -532,18 +532,18 @@ def test_ba_loai_dat_va_nguon_goc_so_hong():
     ('CLN', '29/10/2019', 'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất'),
     ('ONT', '', ''), ('', date(2019, 1, 1), '')])
 def test_nguon_goc_so_do_so_hong_theo_ngay_cap(ma, ngay, want):
-    assert validate.nguon_goc(ma, ngay) == want
+    assert validate.origin(ma, ngay) == want
 
 
 def test_nguon_goc_don_dkdd_luon_so_hong():
     """21/11/2026, người dùng: đơn ĐKĐĐ mặc định nguồn gốc theo sổ hồng × loại đất (ONT / ODT có thu tiền, loại khác không thu
     tiền); GCN vẫn theo ngày cấp. Bước 5 / Bước 4 (giu_trong_danh_sach): ô trống / ngoài danh sách điền, ô đúng danh sách giữ."""
-    co, khong = validate.NGUON_GOC_MAU[('hong', True)], validate.NGUON_GOC_MAU[('hong', False)]
-    assert (validate.nguon_goc('ODT', '', la_don=True), validate.nguon_goc('LUC', None, la_don=True)) == (co, khong)
-    assert validate.nguon_goc('ONT', date(2005, 1, 1), la_don=True) == co and validate.nguon_goc('', '', la_don=True) == ''
+    co, khong = validate.SAMPLE_ORIGIN[('hong', True)], validate.SAMPLE_ORIGIN[('hong', False)]
+    assert (validate.origin('ODT', '', is_application=True), validate.origin('LUC', None, is_application=True)) == (co, khong)
+    assert validate.origin('ONT', date(2005, 1, 1), is_application=True) == co and validate.origin('', '', is_application=True) == ''
     row = {'C': 'CHUACOGIAY_07519_232_197', 'D': '', 'Z': 'ONT', 'AB': '', 'AE': 'CLN', 'AG': 'Cha mẹ để lại',
            'AJ': 'LUC', 'AL': 'Nhà nước giao đất có thu tiền sử dụng đất', '_ma_ho_so': 'CHUACOGIAY_07519_232_197'}
-    validate.ap_dung_nguon_goc(row, giu_trong_danh_sach=True)
+    validate.apply_origin(row, keep_in_list=True)
     assert (row['AB'], row['AG'], row['AL']) == (co, khong, 'Nhà nước giao đất có thu tiền sử dụng đất')
 
 
@@ -560,7 +560,7 @@ def test_ky_hieu_cu_t_vuon_va_ma_ngoai_danh_sach():
 def test_buoc5_tinh_lai_nguon_goc_ngoai_danh_sach():
     row = {'D': date(2019, 10, 29), 'Z': 'LUC', 'AB': 'Nhà nước công nhận quyền sử dụng đất', 'AE': 'ONT',
            'AG': 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất', 'AJ': '', 'AL': ''}
-    doi = validate.ap_dung_nguon_goc(row, giu_trong_danh_sach=True)
+    doi = validate.apply_origin(row, keep_in_list=True)
     assert doi == [('AB', 'Nhà nước công nhận quyền sử dụng đất',
                     'Nhà nước công nhận quyền sử dụng đất như Nhà nước giao đất không thu tiền sử dụng đất')]
     assert row['AG'] == 'Công nhận QSDĐ như giao đất có thu tiền sử dụng đất'   # người kiểm chọn đúng danh sách: giữ
@@ -568,10 +568,10 @@ def test_buoc5_tinh_lai_nguon_goc_ngoai_danh_sach():
 
 # ---------------------------------------------------------------- GIẤY TỜ: AZ, BB, BE
 def test_az_bb_be():
-    assert validate.cot_giay_to({'AZ': '120000031', 'I': '024058000030'}) == {'BB': '1', 'BE': '2'}
-    assert validate.cot_giay_to({'AZ': '', 'I': '120000031'}) == {'BB': '', 'BE': ''}
-    chet = {'C': 'AB 1', 'D': date(2019, 10, 29), 'I': validate.I_CHET, 'J': date(1950, 1, 1)}      # người đã chết (22/11/2026)
-    assert validate.cot_giay_to({'AZ': '120000031', **chet}) == {'BB': '1', 'BE': ''} and validate.classify(chet) == 'Đủ C, D, I, J'
+    assert validate.document_column({'AZ': '120000031', 'I': '024058000030'}) == {'BB': '1', 'BE': '2'}
+    assert validate.document_column({'AZ': '', 'I': '120000031'}) == {'BB': '', 'BE': ''}
+    chet = {'C': 'AB 1', 'D': date(2019, 10, 29), 'I': validate.DEAD_I, 'J': date(1950, 1, 1)}      # người đã chết (22/11/2026)
+    assert validate.document_column({'AZ': '120000031', **chet}) == {'BB': '1', 'BE': ''} and validate.classify(chet) == 'Đủ C, D, I, J'
     rows, _ = _rows('Ông: Nguyễn Văn An, CCCD: 024060000001\nThửa đất số: 1\n')
     assert rows[0]['AZ'] == '' and rows[0]['I'] == '024060000001'                # GCN ghi CCCD → không phải CMND
     text = ('Ông: Vũ Văn Kiểm, sinh năm 1975\nThửa đất số: 1\nNHỮNG THAY ĐỔI SAU KHI CẤP GIẤY CHỨNG NHẬN\n'
@@ -604,14 +604,14 @@ def test_bang_ra_soat_cu_them_cot_moi_khi_luu(tmp_path):
 # ---------------------------------------------------------------- Skill OCR Việt Yên (16/12/2026)
 def test_ky_hieu_drm_ra_luk_va_t_theo_tdp(monkeypatch):
     """ĐRM → LUK; T (đất ở cũ): TDP Dục Quang → ODT, TDP khác → ONT (phân loại địa bàn 9)."""
-    assert extract.KY_HIEU_CU_MA['drm'] == 'LUK'
+    assert extract.OLD_SYMBOL_CODE['drm'] == 'LUK'
     mau = ('I- Tên người sử dụng đất\nÔng: Nguyễn Văn Giả Sinh năm: 1960\n'
            'II- Thửa đất\nSố tờ bản đồ | Số thửa | Diện tích (m²) | Mục đích sử dụng | Thời hạn sử dụng\n'
            '9 | 108 | 300 | T | Lâu dài\nĐịa chỉ thửa đất: TDP Dục Quang, Phường Việt Yên\n'
            'Ngày 25 Tháng 12 năm 2006\n')
     rows, _ = _rows(mau)
     assert rows[0]['Z'] == 'ODT'
-    monkeypatch.setenv(validate.DON_VI_ENV, 'Mỏ Thổ')
+    monkeypatch.setenv(validate.UNIT_ENV, 'Mỏ Thổ')
     rows, _ = _rows(mau.replace('TDP Dục Quang', 'TDP Mỏ Thổ'))
     assert rows[0]['Z'] == 'ONT'
 
@@ -631,7 +631,7 @@ def test_chu_da_mat_thua_ke_can_xac_minh():
     text = MAU_2006 + ('IV- Những thay đổi sau khi cấp giấy chứng nhận\n'
                        '05/5/2025: Ông Ngô Văn Thử đã chết, gia đình chưa đăng ký thừa kế.\n')
     rows, _ = _rows(text)
-    assert rows[0]['I'] == validate.I_CHET
+    assert rows[0]['I'] == validate.DEAD_I
     assert 'THUA_KE_CAN_XAC_MINH' in rows[0]['_nhan_loi']
     assert any('CẦN SOÁT' in i for i in rows[0]['_issues'])
 

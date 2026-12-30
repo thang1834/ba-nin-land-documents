@@ -28,7 +28,7 @@ def so(goc):  # noqa: F811
     s = SD.SoDon(dd['NHAP_DON_DIR'])
 
     def don(ma, thon, luc, phien='', gt=False, anh=None):
-        tm = cfg.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY']) / ingest.ten_thu_muc_ho_so(ma)
+        tm = cfg.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY']) / ingest.dossier_folder_name(ma)
         _pdf(tm / f'{ma} - GCN.pdf', 2)
         if gt:
             _pdf(tm / f'{ma} - GT.pdf', 1, mau='gray')

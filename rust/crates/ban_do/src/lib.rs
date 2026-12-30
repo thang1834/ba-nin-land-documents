@@ -18,7 +18,7 @@ use std::collections::HashSet;
 
 use cau_hinh::json::J;
 
-/// `nhan.ma_loai_dat_tu_json`: mọi mã 3 chữ hoa ở nhánh 'A' (LOẠI ĐẤT) của land-classification-codes.json
+/// `nhan.land_type_codes_from_json`: mọi mã 3 chữ hoa ở nhánh 'A' (LOẠI ĐẤT) của land-classification-codes.json
 pub fn ma_loai_dat_tu_json(data: &J) -> HashSet<String> {
     fn di(n: &J, ra: &mut HashSet<String>) {
         match n {

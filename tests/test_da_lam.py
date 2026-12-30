@@ -177,7 +177,7 @@ def test_buoc4_khong_ocr_ho_so_da_lam(b4, dia_ban_tam, monkeypatch, capsys):
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
     nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g')), ('hs3 - GCN.pdf', P('3g'))], nguon)
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g')), ('hs3 - GCN.pdf', P('3g'))], nguon)
     _khai_bieu1(dia_ban_tam, [('HS2', '1', '1', '1', '1', 'A', 'x'), ('HS 3', '1', '2', '1', '2', 'B', 'x'), ('HS3', '1', '3', '1', '3', 'B', 'x')])
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert goi == ['HS1'], (goi, out)
@@ -201,7 +201,7 @@ def test_buoc4_khong_ocr_ho_so_da_lam(b4, dia_ban_tam, monkeypatch, capsys):
 def test_buoc4_chi_toan_ho_so_da_lam_ket_som(b4, dia_ban_tam, monkeypatch, capsys):
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
-    ingest.luu_tai_len([('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    ingest.save_upload([('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
     _khai_bieu1(dia_ban_tam, [('HS2', '1', '1', '1', '1', 'A', 'x')])
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert goi == [] and 'KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' in out and '1 hồ sơ đã làm (b1.xlsx) không OCR' in out, out
@@ -211,7 +211,7 @@ def test_buoc4_chi_toan_ho_so_da_lam_ket_som(b4, dia_ban_tam, monkeypatch, capsy
 def test_buoc4_khai_ma_file_mat_chi_canh_bao(b4, dia_ban_tam, monkeypatch, capsys):
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
     da_lam.luu_khai_bao('mat.xlsx')
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert goi == ['HS1'] and '⚠ Danh sách đã làm (dia_ban.json "da_lam") không đọc được' in out and 'KHÔNG bỏ qua hồ sơ đã làm' in out, out
@@ -222,14 +222,14 @@ def test_buoc5_khong_xuat_ho_so_da_lam_va_bao_to_thua(b4, dia_ban_tam, monkeypat
     trùng Biểu 1 dưới mã khác chỉ ghi chú, vẫn xuất; _kiem.json khóa 'da_lam'."""
     _chuan_bi(b4, monkeypatch, [])
     nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g')), ('HS4 - GCN.pdf', P('4g'))], nguon)
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g')), ('HS4 - GCN.pdf', P('4g'))], nguon)
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
     bang = _bang(td['RA_SOAT'])
     assert set(bang) == {'HS1#1', 'HS2#1', 'HS4#1'}
-    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '105', 'W': '12'},
-                                         'HS2#1': {'_trang_thai': review.STATUS_DA},
-                                         'HS4#1': {'_trang_thai': review.STATUS_DA, 'C': 'AB 000004'}})   # C sửa tay trùng Biểu 1
+    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DONE, 'V': '105', 'W': '12'},
+                                         'HS2#1': {'_trang_thai': review.STATUS_DONE},
+                                         'HS4#1': {'_trang_thai': review.STATUS_DONE, 'C': 'AB 000004'}})   # C sửa tay trùng Biểu 1
     _khai_bieu1(dia_ban_tam, [('HS2', '1', '1', '1', '1', 'A', 'x'), ('ZZ 1', '5', '12', '105', '12', 'Chủ cũ', 'x'),
                               ('AB 000004', '2', '2', '2', '2', 'B', 'x')])
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
@@ -259,11 +259,11 @@ def test_buoc5_khong_xuat_ho_so_da_lam_va_bao_to_thua(b4, dia_ban_tam, monkeypat
 
 def test_ra_soat_da_lam_cua_phien(dia_ban_tam):
     from core import ra_soat
-    rows = [{'_id': 'HS1#1', '_ma_ho_so': 'HS1', '_trang_thai': review.STATUS_CHUA, 'C': 'AB 1', 'V': '105', 'W': '12'},
-            {'_id': 'HS2#1', '_ma_ho_so': 'HS2', '_trang_thai': review.STATUS_DA, 'C': '', 'V': '', 'W': ''},
-            {'_id': 'HS2#2', '_ma_ho_so': 'HS2', '_trang_thai': review.STATUS_DA, 'C': 'HS2', 'V': '', 'W': ''},
-            {'_id': 'HS5#1', '_ma_ho_so': 'HS5', '_trang_thai': review.STATUS_LOAI, 'C': 'HS2', 'V': '', 'W': ''},    # Loại bỏ: không xét
-            {'_id': 'HS6#1', '_ma_ho_so': 'HS6', '_trang_thai': review.STATUS_DA, 'C': 'X 1', 'V': '234', 'W': '133'}]  # thửa UBND: không báo
+    rows = [{'_id': 'HS1#1', '_ma_ho_so': 'HS1', '_trang_thai': review.STATUS_PENDING, 'C': 'AB 1', 'V': '105', 'W': '12'},
+            {'_id': 'HS2#1', '_ma_ho_so': 'HS2', '_trang_thai': review.STATUS_DONE, 'C': '', 'V': '', 'W': ''},
+            {'_id': 'HS2#2', '_ma_ho_so': 'HS2', '_trang_thai': review.STATUS_DONE, 'C': 'HS2', 'V': '', 'W': ''},
+            {'_id': 'HS5#1', '_ma_ho_so': 'HS5', '_trang_thai': review.STATUS_REJECTED, 'C': 'HS2', 'V': '', 'W': ''},    # Loại bỏ: không xét
+            {'_id': 'HS6#1', '_ma_ho_so': 'HS6', '_trang_thai': review.STATUS_DONE, 'C': 'X 1', 'V': '234', 'W': '133'}]  # thửa UBND: không báo
     assert ra_soat.da_lam_cua_phien(rows) == {'ten': '', 'canh_bao': '', 'ma': {}, 'to_thua': []}
     _khai_bieu1(dia_ban_tam, [('HS2', '1', '1', '1', '1', 'A', 'x'), ('ZZ 1', '5', '12', '105', '12', 'Chủ cũ', 'x')])
     bieu1_moi(dia_ban_tam.INPUT_EXCEL / 'b1.xlsx', [('HS2', '1', '1', '1', '1', 'A', 'x'), ('ZZ 1', '5', '12', '105', '12', 'Chủ cũ', 'x')],

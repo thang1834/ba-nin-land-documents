@@ -152,7 +152,7 @@ fn mot_trang(a: &M8) -> (Vec<String>, usize) {
     catch_unwind(AssertUnwindSafe(lam)).unwrap_or_default()
 }
 
-/// Phần giải mã của `extract.qr_the_trang` (`zxingcpp.read_barcodes(ảnh trang xám, QRCode, return_errors=True)`): (chuỗi giải được,
+/// Phần giải mã của `extract.page_card_qr` (`zxingcpp.read_barcodes(ảnh trang xám, QRCode, return_errors=True)`): (chuỗi giải được,
 /// số mã thấy mà không giải được) ở bậc ảnh đầu tiên thấy mã — ảnh gốc, rồi thu 3 lần khi cạnh dài còn quá 500 px.
 pub fn ma_trang(xam: &M8) -> (Vec<String>, usize) {
     let mut kq = mot_trang(xam);

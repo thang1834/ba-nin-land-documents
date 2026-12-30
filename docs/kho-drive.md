@@ -14,7 +14,7 @@ Máy chủ trung tâm ghi lên Drive của tài khoản kho (bản gốc kho t�
 
 | Module | Dùng ở |
 |---|---|
-| `drive_rest.py` | `trung_tam/kho_drive.py` (`muc_luc_drive`, `bao_cao_drive` dùng qua nó), `trung_tam/trien_khai/van_hanh.py`, `scripts/kho_dang_nhap.py`; `ui/core/ban_do.py` (`sha256_tep`) |
+| `drive_rest.py` | `trung_tam/kho_drive.py` (`muc_luc_drive`, `bao_cao_drive` dùng qua nó), `trung_tam/trien_khai/van_hanh.py`, `scripts/kho_dang_nhap.py`; `ui/core/ban_do.py` (`file_sha256`) |
 | `loi.py` | `drive_rest`, `xac_thuc`, `trung_tam/routers/tien_do_bao_cao_ngay.py` |
 | `xac_thuc.py` | `scripts/kho_dang_nhap.py`, `trung_tam/trien_khai/dang_nhap_drive.py` (so Gmail vừa chọn với token kho của máy) |
 | `to_ban_do.py` | luật trạng thái file .dgn: `ui/core/ban_do.py`, `trung_tam/quan_tri_ban_do.py` |

@@ -1,4 +1,4 @@
-//! Đọc DXF do MicroStation xuất (AC1024, UTF-8) → dữ liệu thô, như `doc_dgn.doc_dxf` với ezdxf: LINE, LWPOLYLINE, POLYLINE, TEXT,
+//! Đọc DXF do MicroStation xuất (AC1024, UTF-8) → dữ liệu thô, như `doc_dgn.read_dxf` với ezdxf: LINE, LWPOLYLINE, POLYLINE, TEXT,
 //! MTEXT, INSERT (trải block về tọa độ thật, tối đa 3 lớp). Phần tử lật gương (extrusion 0,0,−1) ra tọa độ thật (WCS) như bản Python
 //! từ 23/11/2026. INSERT lồng trải như ezdxf (mô-đun `ez`: biến đổi INSERT con theo ma trận của INSERT cha, rồi dựng ma trận riêng),
 //! kể cả block tự gọi lại (tới 3 lớp); INSERT gọi block không có, hệ đích không trực giao, đa tuyến có cung trong block co giãn không đều
@@ -475,7 +475,7 @@ mod tests {
         Ok(())
     }
 
-    /// INSERT lồng trải như ezdxf (biến đổi INSERT con theo ma trận INSERT cha rồi dựng ma trận riêng): giá trị lấy từ `doc_dgn.doc_dxf`
+    /// INSERT lồng trải như ezdxf (biến đổi INSERT con theo ma trận INSERT cha rồi dựng ma trận riêng): giá trị lấy từ `doc_dgn.read_dxf`
     /// (ezdxf 1.4.5) — block cha co giãn đều; block cha xoay + co giãn không đều, INSERT con xoay, gốc block con khác 0; cả hai lật trục
     /// đùn; block tự gọi lại (ezdxf trải tới 3 lớp: 2 nét). INSERT gọi block không có → nhường.
     #[test]
@@ -549,7 +549,7 @@ mod tests {
     }
 
     /// Như trên, cấu trúc khác (gốc block khác 0, cung ở VERTEX của POLYLINE 2D, MINSERT 70 / 71 — ezdxf chỉ trải bản đầu): nhường khi
-    /// không đều; đều / POLYLINE 3D / không cung thì giá trị nét Q trùng `doc_dgn.doc_dxf` (ezdxf 1.4.5).
+    /// không đều; đều / POLYLINE 3D / không cung thì giá trị nét Q trùng `doc_dgn.read_dxf` (ezdxf 1.4.5).
     #[test]
     fn da_tuyen_co_cung_minsert_gia_tri_nhu_ezdxf() -> Result<(), LoiDxf> {
         let khoi = |cung_lw: &str, cung_pl: &str, co_pl: i32| {
@@ -586,7 +586,7 @@ mod tests {
     }
 
     /// Kiểm chéo GĐ6: block cha lật gương (tỷ lệ x âm, y dương, xoay) chứa INSERT con xoay — ezdxf đổi dấu tỷ lệ y của INSERT con
-    /// (`expected_uy` ngược `uy`); giá trị từ `doc_dgn.doc_dxf` (ezdxf 1.4.5).
+    /// (`expected_uy` ngược `uy`); giá trị từ `doc_dgn.read_dxf` (ezdxf 1.4.5).
     #[test]
     fn insert_long_trong_block_lat_guong() -> Result<(), LoiDxf> {
         let khoi = "0

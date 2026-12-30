@@ -1,4 +1,4 @@
-//! `doc_dgn.PhienMicroStation` + `xuat_dxf` / `doc_com`: một MicroStation ngầm cho cả lượt, mở từng file chỉ đọc, xuất DXF ra %TEMP%
+//! `doc_dgn.MicroStationSession` + `xuat_dxf` / `doc_com`: một MicroStation ngầm cho cả lượt, mở từng file chỉ đọc, xuất DXF ra %TEMP%
 //! hay quét từng phần tử qua COM.
 
 use std::collections::BTreeSet;
@@ -22,7 +22,7 @@ const CHO_THOAT: Duration = Duration::from_secs(20);
 /// `doc_com`: CELL, LINE, LINESTRING, SHAPE, TEXTNODE, COMPLEXSTRING, COMPLEXSHAPE, TEXT
 const LOAI_QUET: [i32; 8] = [2, 3, 4, 6, 7, 12, 14, 17];
 
-/// `doc_dgn.duong_dan_ansi`: V8i không nhận đường dẫn tương đối hay có ký tự ngoài ANSI → tuyệt đối + tên ngắn 8.3.
+/// `doc_dgn.ansi_path`: V8i không nhận đường dẫn tương đối hay có ký tự ngoài ANSI → tuyệt đối + tên ngắn 8.3.
 fn duong_dan_ansi(p: &Path) -> String {
     let s = std::path::absolute(p)
         .unwrap_or_else(|_| p.to_path_buf())
@@ -109,7 +109,7 @@ impl Phien {
         }
     }
 
-    /// `doc_dgn.xuat_dxf`: mở `dgn` chỉ đọc, xuất DXF ra `%TEMP%\gtdd_<tên>_<pid>.dxf`. → đường dẫn DXF (người gọi xóa bằng
+    /// `doc_dgn.export_dxf`: mở `dgn` chỉ đọc, xuất DXF ra `%TEMP%\gtdd_<tên>_<pid>.dxf`. → đường dẫn DXF (người gọi xóa bằng
     /// [`xoa_dxf_tam`]; lỗi thì xóa ở đây). `ten`: đường dẫn như người dùng đưa, cho câu lỗi.
     pub fn xuat_dxf(&mut self, dgn: &Path, ten: &str, log: &mut dyn FnMut(&str)) -> Result<PathBuf, LoiMs> {
         let tmp = std::env::temp_dir().join(crate::ten_dxf_tam(dgn, std::process::id()));
@@ -159,7 +159,7 @@ impl Phien {
         Ok(app)
     }
 
-    /// `doc_dgn.doc_com`: mở `dgn` chỉ đọc, quét từng phần tử qua COM ([`crate::quet`]). Như bản Python không canh giờ (file lớn quét
+    /// `doc_dgn.read_com`: mở `dgn` chỉ đọc, quét từng phần tử qua COM ([`crate::quet`]). Như bản Python không canh giờ (file lớn quét
     /// hàng giờ). Lỗi COM ở vòng ngoài (lập điều kiện quét, `Scan`, `MoveNext` / `Current` của lượt quét) → [`LoiMs::Quet`] cho file
     /// này (bản Python: ngoại lệ pywin32 dừng cả lượt).
     pub fn quet(&mut self, dgn: &Path, ten: &str, log: &mut dyn FnMut(&str)) -> Result<ThoCom, LoiMs> {

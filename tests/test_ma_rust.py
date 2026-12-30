@@ -62,8 +62,8 @@ def td(monkeypatch, tmp_path):
     monkeypatch.setitem(sys.modules, 'rapidocr', type(sys)('rapidocr'))
     sys.modules['rapidocr'].__file__ = str(tmp_path / 'rapidocr' / '__init__.py')
     OR._reader.clear()
-    yield {'_anh': toa_do._anh, 'co_rapidocr': lambda: True, 'khung_dong': object(), '_lay_engine': None, 'loai_gpu': lambda: '',
-           'luong_toi_da': lambda: 8}
+    yield {'_image': toa_do._image, 'has_rapidocr': lambda: True, 'row_frames': object(), '_get_engine': None, 'gpu_type': lambda: '',
+           'max_threads': lambda: 8}
     OR._reader.clear()
 
 
@@ -97,10 +97,10 @@ def test_che_do_1_ban_rust_nhuong_khi_khong_chac_loi_hay_test(td):
     assert f(anh, 4) == KQ_PY and OR.CODE_FALLBACKS == {'doc_ma': 2}
     m.nem = None
     assert f(b'', dong=[]) == KQ_PY and py.dem[-1] == ((b'',), {'dong': []})  # dòng sẵn (test): bản Python
-    td['khung_dong'] = lambda *a: []                                          # test vá khung_dong sau khi bọc: bản Python
+    td['row_frames'] = lambda *a: []                                          # test vá khung_dong sau khi bọc: bản Python
     n = len(m.co)
     assert f(anh) == KQ_PY and len(m.co) == n
-    td['co_rapidocr'] = lambda: False
+    td['has_rapidocr'] = lambda: False
     assert OR.chon_doc_ma(py, m=m, mode='1', namespace=td)(anh) == KQ_PY and len(m.co) == n
 
 
@@ -127,8 +127,8 @@ def test_che_do_so_tra_python_va_dem_lech(td):
 
 
 def test_doi_ten_nhan_trang_qua_ham_boc(monkeypatch):
-    """_doc_trang gọi _nhan_trang (bọc được); tắt công tắc thì là _loai_trang(toa_do.khung_dong(…))."""
-    monkeypatch.setattr(DT.toa_do, 'khung_dong', lambda img, luong=None: [['GIAY CHUNG NHAN', 0, 0, 1, 1, 0.9]])
+    """_doc_trang gọi _nhan_trang (bọc được); tắt công tắc thì là _loai_trang(toa_do.row_frames(…))."""
+    monkeypatch.setattr(DT.toa_do, 'row_frames', lambda img, luong=None: [['GIAY CHUNG NHAN', 0, 0, 1, 1, 0.9]])
     assert DT._nhan_trang(Image.new('RGB', (10, 10))) == ('bia', 0)
 
 

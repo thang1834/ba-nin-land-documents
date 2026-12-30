@@ -136,7 +136,7 @@ class KhoTep:
         destination.parent.mkdir(parents=True, exist_ok=True)
         temp_dir = Path(tempfile.mkdtemp(dir=destination.parent, prefix='.tai_'))
         try:
-            self._drive_client().tai_ve(file_id, temp_dir / sha256, sha256_mong_doi=sha256)
+            self._drive_client().download(file_id, temp_dir / sha256, expected_sha256=sha256)
             os.replace(temp_dir / sha256, destination)
         finally:
             shutil.rmtree(temp_dir, ignore_errors=True)

@@ -120,7 +120,7 @@ fn loi_ocr(e: o::Loi) -> PyErr {
 }
 
 /// Nạp onnxruntime (`ort`: thư viện tuyệt đối) + ba mô hình của `mo_hinh`; may 'cpu' / 'cuda' / 'dml'. Đã nạp rồi thì giữ máy cũ (tham
-/// số mới bỏ qua). → `toa_do.may_doc()` của máy đang dùng. Nạp lỗi → RuntimeError.
+/// số mới bỏ qua). → `toa_do.reader_machine()` của máy đang dùng. Nạp lỗi → RuntimeError.
 #[pyfunction]
 #[pyo3(signature = (ort, mo_hinh, may, luong, cuda=None, cudnn=None))]
 fn ocr_nap(
@@ -153,7 +153,7 @@ fn ocr_nap(
     Ok(m.lock().map_err(|_| PyRuntimeError::new_err("máy OCR hỏng"))?.may_doc())
 }
 
-/// `toa_do.khung_dong` trên ảnh RGB (đã xoay đúng hướng, chưa thu nhỏ): [(chữ, x0, y0, x1, y1, điểm)]. Chưa `ocr_nap` → RuntimeError.
+/// `toa_do.row_frames` trên ảnh RGB (đã xoay đúng hướng, chưa thu nhỏ): [(chữ, x0, y0, x1, y1, điểm)]. Chưa `ocr_nap` → RuntimeError.
 #[pyfunction]
 fn ocr_khung_dong(py: Python<'_>, rgb: &[u8], w: usize, h: usize) -> PyResult<Vec<o::DongKhung>> {
     let m = may()?;

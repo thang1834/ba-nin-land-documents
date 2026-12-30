@@ -32,7 +32,7 @@ use crate::xac_thuc::{dia_ban_duoc_xem, kiem_quyen};
 
 /// routers/bao_cao.MAX_EDITED_CODES
 const SO_MA_SUA: usize = 50;
-/// review.STATUS_DA, STATUS_LOAI
+/// review.STATUS_DONE, STATUS_LOAI
 const DA: &str = "Đã kiểm";
 const LOAI: &str = "Loại bỏ";
 /// ban_giao_drive.CHO, XONG, url

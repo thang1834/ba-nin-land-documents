@@ -27,7 +27,7 @@ def ocr_trang(b4, goi, het, so_dong=None, hong=()):
         goi.append(ma)
         if ma in hong:
             raise RuntimeError(f'pdfium: không đọc được {ma} (lỗi giả)')
-        d = ingest.thu_muc_ho_so_ket_qua(out_dir, ma)
+        d = ingest.result_dossier_folder(out_dir, ma)
         d.mkdir(parents=True, exist_ok=True)
         documents = []
         for loai in ('GCN', 'GT'):
@@ -43,7 +43,7 @@ def ocr_trang(b4, goi, het, so_dong=None, hong=()):
         hs = {'ma_ho_so': ma, 'rows': rows, 'issues': issues, 'people': [], 'certificate': None, 'documents': documents}
         if id_dau != 1:
             hs['id_dau'] = id_dau
-        (d / f'{ingest.safe_stem(ma)}.json').write_text(json.dumps(review.sach_sau(extract.to_jsonable(hs)), ensure_ascii=False),
+        (d / f'{ingest.safe_stem(ma)}.json').write_text(json.dumps(review.deep_clean(extract.to_jsonable(hs)), ensure_ascii=False),
                                                          encoding='utf-8')
         n = sum(len(x['pages']) for x in documents)
         n_loi = sum(1 for x in documents for p in x['pages'] if p['status'] != 'ok')
@@ -57,7 +57,7 @@ def ocr_trang(b4, goi, het, so_dong=None, hong=()):
 def _chuan_bi(b4, monkeypatch, goi, het, so_dong=None, hong=()):
     monkeypatch.setattr(b4, 'process_ho_so', ocr_trang(b4, goi, het, so_dong, hong))
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
-    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'giả'))
+    monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: (True, 'giả'))
 
 
 def _tk(td):
@@ -80,7 +80,7 @@ def test_rv4_het_han_muc_lan_sau_ocr_moi_tu_ocr_lai(b4, dia_ban_tam, monkeypatch
     goi, het = [], {'HS1'}
     _chuan_bi(b4, monkeypatch, goi, het, so_dong={'HS1': 2})
     nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g')), ('HS3 - GCN.pdf', P('3g'))], nguon)
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g')), ('HS3 - GCN.pdf', P('3g'))], nguon)
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
     assert 'HẾT HẠN MỨC 9router: 1 trang' in out and 'bấm OCR mới lần nữa' in out, out
@@ -89,11 +89,11 @@ def test_rv4_het_han_muc_lan_sau_ocr_moi_tu_ocr_lai(b4, dia_ban_tam, monkeypatch
     assert set(bang) == {'HS1#1', 'HS1#2', 'HS2#1', 'HS3#1'} and bang['HS1#1']['Phân loại C,D,I,J (OCR)'] == 'Chưa OCR xong'
     assert 'bấm OCR mới lần nữa' in bang['HS1#1']['Vấn đề tự phát hiện'] and 'mã phiên mới' not in bang['HS1#1']['Vấn đề tự phát hiện']
     assert _tk(td)['ho_so_chua_xong'] == {'HS1': 1}
-    review.update_review(td['RA_SOAT'], {'HS2#1': {'_trang_thai': review.STATUS_DA, 'H': 'TRAN SUA TAY'}})
+    review.update_review(td['RA_SOAT'], {'HS2#1': {'_trang_thai': review.STATUS_DONE, 'H': 'TRAN SUA TAY'}})
 
     het.clear()                                                                        # hôm sau: hạn mức mở lại
     (nguon / 'HS1' / 'HS1 - GT.pdf').write_bytes(P('1x'))                             # người dùng thay luôn GT của HS1
-    ingest.luu_tai_len([('HS4 - GCN.pdf', P('4g'))], nguon)
+    ingest.save_upload([('HS4 - GCN.pdf', P('4g'))], nguon)
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert sorted(goi) == ['HS1', 'HS4'], out
@@ -102,9 +102,9 @@ def test_rv4_het_han_muc_lan_sau_ocr_moi_tu_ocr_lai(b4, dia_ban_tam, monkeypatch
     bang = _bang(td['RA_SOAT'])
     assert set(bang) == {'HS1#1', 'HS1#2', 'HS1#3', 'HS1#4', 'HS2#1', 'HS3#1', 'HS4#1'}, set(bang)
     for i in ('HS1#1', 'HS1#2'):
-        assert bang[i]['Trạng thái rà soát'] == review.STATUS_LOAI and 'Đã OCR lại' in bang[i]['Ghi chú người kiểm'], bang[i]
-    assert bang['HS1#3']['Trạng thái rà soát'] == review.STATUS_CHUA and bang['HS1#3']['Phân loại C,D,I,J (OCR)'] == 'Đủ C, D, I, J'
-    assert bang['HS2#1']['Trạng thái rà soát'] == review.STATUS_DA and bang['HS2#1']['H · Họ và tên'] == 'TRAN SUA TAY'
+        assert bang[i]['Trạng thái rà soát'] == review.STATUS_REJECTED and 'Đã OCR lại' in bang[i]['Ghi chú người kiểm'], bang[i]
+    assert bang['HS1#3']['Trạng thái rà soát'] == review.STATUS_PENDING and bang['HS1#3']['Phân loại C,D,I,J (OCR)'] == 'Đủ C, D, I, J'
+    assert bang['HS2#1']['Trạng thái rà soát'] == review.STATUS_DONE and bang['HS2#1']['H · Họ và tên'] == 'TRAN SUA TAY'
     cu = list(td['DOT'].glob('_cu_*/ho_so/HS1'))
     assert len(cu) == 1 and (cu[0] / 'HS1.json').is_file() and (cu[0] / 'HS1 - GT.pdf').read_bytes() == P('1t')
     assert (td['HO_SO'] / 'HS1' / 'HS1 - GT.pdf').read_bytes() == P('1x')
@@ -114,7 +114,7 @@ def test_rv4_het_han_muc_lan_sau_ocr_moi_tu_ocr_lai(b4, dia_ban_tam, monkeypatch
     assert 'ho_so_chua_xong' not in tk and tk['ocr_lai']['HS1']['lan'] == 1, tk
     assert tk['ho_so'] == 4 and tk['dong_sau_tach'] == 5 and tk['trang_chua_ocr'] == 0, tk
     mf = json.loads(td['MANIFEST'].read_text(encoding='utf-8'))
-    hs1 = ingest.group_by_ho_so(b4._tu_dict(mf['files']))['HS1']
+    hs1 = ingest.group_by_dossier(b4._tu_dict(mf['files']))['HS1']
     assert len(hs1['GCN']) == 1 and len(hs1['GT']) == 1
     commands, _, tien_trinh = _ui()
     cau = tien_trinh.unit_ocr_result_message(tien_trinh.summarize_unit_ocr_log(out))
@@ -124,8 +124,8 @@ def test_rv4_het_han_muc_lan_sau_ocr_moi_tu_ocr_lai(b4, dia_ban_tam, monkeypatch
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)                              # không còn gì: không OCR, bảng giữ nguyên
     assert goi == [] and len(_bang(td['RA_SOAT'])) == 7
 
-    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DA} for i, r in _bang(td['RA_SOAT']).items()
-                                         if r['Trạng thái rà soát'] == review.STATUS_CHUA})
+    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DONE} for i, r in _bang(td['RA_SOAT']).items()
+                                         if r['Trạng thái rà soát'] == review.STATUS_PENDING})
     b5 = load_script('5_export_ocr_report.py')
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
     monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dot', PHIEN, '--dia-ban', 't/p'])
@@ -146,7 +146,7 @@ def test_rv4_van_loi_thi_lan_sau_thu_lai_va_dem_so_lan(b4, dia_ban_tam, monkeypa
     goi, het = [], {'HS1'}
     _chuan_bi(b4, monkeypatch, goi, het)
     nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], nguon)
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], nguon)
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
     commands, paths, tien_trinh = _ui()
@@ -165,8 +165,8 @@ def test_rv4_van_loi_thi_lan_sau_thu_lai_va_dem_so_lan(b4, dia_ban_tam, monkeypa
                 and 'lần sau bấm OCR mới sẽ thử lại' in out), out
         bang = _bang(td['RA_SOAT'])
         assert set(bang) == {'HS2#1'} | {f'HS1#{n}' for n in range(1, lan + 2)}, set(bang)
-        assert all(bang[f'HS1#{n}']['Trạng thái rà soát'] == review.STATUS_LOAI for n in range(1, lan + 1))
-        assert bang[f'HS1#{lan + 1}']['Trạng thái rà soát'] == review.STATUS_CHUA
+        assert all(bang[f'HS1#{n}']['Trạng thái rà soát'] == review.STATUS_REJECTED for n in range(1, lan + 1))
+        assert bang[f'HS1#{lan + 1}']['Trạng thái rà soát'] == review.STATUS_PENDING
         assert bang[f'HS1#{lan + 1}']['Phân loại C,D,I,J (OCR)'] == 'Chưa OCR xong'
         tk = _tk(td)
         assert tk['ho_so_chua_xong'] == {'HS1': 1} and tk['ocr_lai']['HS1']['lan'] == lan and tk['dong_sau_tach'] == 2, tk
@@ -180,22 +180,22 @@ def test_rv4_dong_cu_da_ra_soat_thi_giu_va_canh_bao(b4, dia_ban_tam, monkeypatch
     lẫn dòng mới; dòng cũ chưa đụng tới đặt Loại bỏ."""
     goi, het = [], {'HS1'}
     _chuan_bi(b4, monkeypatch, goi, het, so_dong={'HS1': 4})
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
-    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DA}, 'HS1#2': {'H': 'SUA TAY'},
+    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DONE}, 'HS1#2': {'H': 'SUA TAY'},
                                          'HS1#3': {'_ghi_chu': 'đã xem ảnh'}})
     het.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     bang = _bang(td['RA_SOAT'])
     assert set(bang) == {f'HS1#{n}' for n in range(1, 9)}, set(bang)
-    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_DA
-    assert bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_CHUA and bang['HS1#2']['H · Họ và tên'] == 'SUA TAY'
-    assert bang['HS1#3']['Trạng thái rà soát'] == review.STATUS_CHUA and bang['HS1#3']['Ghi chú người kiểm'] == 'đã xem ảnh'
-    assert bang['HS1#4']['Trạng thái rà soát'] == review.STATUS_LOAI
+    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_DONE
+    assert bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_PENDING and bang['HS1#2']['H · Họ và tên'] == 'SUA TAY'
+    assert bang['HS1#3']['Trạng thái rà soát'] == review.STATUS_PENDING and bang['HS1#3']['Ghi chú người kiểm'] == 'đã xem ảnh'
+    assert bang['HS1#4']['Trạng thái rà soát'] == review.STATUS_REJECTED
     assert '⚠' in out and 'giữ nguyên: HS1#1, HS1#2, HS1#3' in out, out
-    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DA} for i, r in bang.items()
-                                         if r['Trạng thái rà soát'] == review.STATUS_CHUA})
+    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DONE} for i, r in bang.items()
+                                         if r['Trạng thái rà soát'] == review.STATUS_PENDING})
     b5 = load_script('5_export_ocr_report.py')                                       # Bước 5 nhắc dòng cũ giữ lại sẽ xuất trùng
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
     monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dot', PHIEN, '--dia-ban', 't/p'])
@@ -213,27 +213,27 @@ def test_rv4_ocr_lai_xong_ma_noi_bang_hong_lan_sau_bu_dong_moi_giu_dong_cu(b4, d
     Loại bỏ — Bước 5 không xuất giá trị người kiểm đã sửa)."""
     goi, het = [], {'HS1'}
     _chuan_bi(b4, monkeypatch, goi, het, so_dong={'HS1': 2})
-    ingest.luu_tai_len([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    ingest.save_upload([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
     review.update_review(td['RA_SOAT'], {'HS1#1': {'H': 'GO TAY TU ANH'}})
     het.clear()
-    noi_that = review.noi_review
+    noi_that = review.append_review
 
     def mo_trong_excel(*a, **k):
         raise PermissionError('ra_soat.xlsx đang mở (giả)')
-    monkeypatch.setattr(review, 'noi_review', mo_trong_excel)
+    monkeypatch.setattr(review, 'append_review', mo_trong_excel)
     with pytest.raises(SystemExit, match='Chưa nối được dòng'):
         _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert 'ho_so_chua_xong' not in _tk(td) and set(_bang(td['RA_SOAT'])) == {'HS1#1', 'HS1#2', 'HS2#1'}
-    monkeypatch.setattr(review, 'noi_review', noi_that)
+    monkeypatch.setattr(review, 'append_review', noi_that)
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert goi == [] and 'bù 1 hồ sơ có JSON mà bảng chưa có dòng' in out and 'cũ đặt Loại bỏ' not in out, out
     assert 'không còn giá trị máy đọc cũ để so — giữ nguyên: HS1#1, HS1#2' in out, out
     bang = _bang(td['RA_SOAT'])
     assert set(bang) == {'HS1#1', 'HS1#2', 'HS1#3', 'HS1#4', 'HS2#1'}, set(bang)
-    assert all(bang[i]['Trạng thái rà soát'] == review.STATUS_CHUA for i in ('HS1#1', 'HS1#2', 'HS1#3', 'HS1#4'))
+    assert all(bang[i]['Trạng thái rà soát'] == review.STATUS_PENDING for i in ('HS1#1', 'HS1#2', 'HS1#3', 'HS1#4'))
     assert bang['HS1#1']['H · Họ và tên'] == 'GO TAY TU ANH'
 
 
@@ -244,17 +244,17 @@ def test_dong_moi_cua_ho_so_ocr_lai_da_xoa_khong_song_lai(b4, dia_ban_tam, monke
     goi, het = [], {'HS1'}
     _chuan_bi(b4, monkeypatch, goi, het, so_dong={'HS1': 2})
     nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
-    ingest.luu_tai_len([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], nguon)
+    ingest.save_upload([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], nguon)
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
-    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DA} for i in ('HS1#1', 'HS1#2')})
+    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DONE} for i in ('HS1#1', 'HS1#2')})
     het.clear()
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)                                    # OCR lại xong hẳn → HS1#3, #4
     assert _tk(td)['ocr_lai']['HS1'] == {'lan': 1, 'id_dau': 3, 'id_cuoi': 4, 'da_noi': True}
     for i in ('HS1#3', 'HS1#4'):
-        review.xoa_dong_review(td['RA_SOAT'], i)
+        review.delete_review_row(td['RA_SOAT'], i)
     goi.clear()
-    ingest.luu_tai_len([('HS3 - GCN.pdf', P('3g'))], nguon)
+    ingest.save_upload([('HS3 - GCN.pdf', P('3g'))], nguon)
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert goi == ['HS3'] and '(bù' not in out and 'giữ nguyên:' not in out, out
     assert set(_bang(td['RA_SOAT'])) == {'HS1#1', 'HS1#2', 'HS2#1', 'HS3#1'}
@@ -265,7 +265,7 @@ def test_dong_moi_cua_ho_so_ocr_lai_da_xoa_khong_song_lai(b4, dia_ban_tam, monke
     assert _tk(td)['ocr_lai']['HS1'] == {'lan': 2, 'id_dau': 5, 'id_cuoi': 6, 'da_noi': True}
 
     for i in ('HS1#1', 'HS1#2', 'HS1#5', 'HS1#6'):                                     # bảng không còn dòng nào của HS1: bù cả hồ sơ
-        review.xoa_dong_review(td['RA_SOAT'], i)
+        review.delete_review_row(td['RA_SOAT'], i)
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert '(bù 1 hồ sơ có JSON mà bảng chưa có dòng)' in out, out
     assert set(_bang(td['RA_SOAT'])) == {'HS1#5', 'HS1#6', 'HS2#1', 'HS3#1'}
@@ -277,7 +277,7 @@ def test_rv4_ocr_lai_ma_loi_han_lan_sau_danh_so_sau_dong_cu(b4, dia_ban_tam, mon
     HS1#1 không còn giá trị máy đọc để so (JSON cũ đã dời ở lần trước) → giữ nguyên + ⚠ (R4-1)."""
     goi, het, hong = [], {'HS1'}, set()
     _chuan_bi(b4, monkeypatch, goi, het, hong=hong)
-    ingest.luu_tai_len([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    ingest.save_upload([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
     hong.add('HS1')
@@ -292,15 +292,15 @@ def test_rv4_ocr_lai_ma_loi_han_lan_sau_danh_so_sau_dong_cu(b4, dia_ban_tam, mon
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     bang = _bang(td['RA_SOAT'])
     assert goi == ['HS1'] and set(bang) == {'HS1#0', 'HS1#1', 'HS1#2', 'HS2#1'}, set(bang)
-    assert bang['HS1#0']['Trạng thái rà soát'] == review.STATUS_LOAI and bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_CHUA
+    assert bang['HS1#0']['Trạng thái rà soát'] == review.STATUS_REJECTED and bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_PENDING
     assert 'giữ nguyên: HS1#1' in out, out
-    assert bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_CHUA and _tk(td)['ocr_lai']['HS1']['lan'] == 2
+    assert bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_PENDING and _tk(td)['ocr_lai']['HS1']['lan'] == 2
 
 
 def test_rv4_chi_tao_lai_bang_tinh_lai_chua_xong_tu_json(b4, dia_ban_tam, monkeypatch, capsys):
     goi, het = [], {'HS1'}
     _chuan_bi(b4, monkeypatch, goi, het)
-    ingest.luu_tai_len([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    ingest.save_upload([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
     tk = _tk(td)
@@ -316,20 +316,20 @@ def test_r41_lan_ocr_lai_thu_hai_giu_dong_cu_nguoi_kiem_da_sua_gia_tri(b4, dia_b
     để so → giữ nguyên + ⚠ (trước đây đặt Loại bỏ vì chỉ xét trạng thái + ghi chú), #3, #4 chưa ai đụng → Loại bỏ."""
     goi, het = [], {'HS1'}
     _chuan_bi(b4, monkeypatch, goi, het, so_dong={'HS1': 2})
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
     review.update_review(td['RA_SOAT'], {'HS1#1': {'H': 'GO TAY TU ANH'}})
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)                              # lần 2: vẫn hết hạn mức
     bang = _bang(td['RA_SOAT'])
-    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_CHUA and 'giữ nguyên: HS1#1;' in out, out
-    assert bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_LOAI and set(bang) == {f'HS1#{n}' for n in range(1, 5)}
+    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_PENDING and 'giữ nguyên: HS1#1;' in out, out
+    assert bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_REJECTED and set(bang) == {f'HS1#{n}' for n in range(1, 5)}
     het.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)                              # lần 3: OCR được
     bang = _bang(td['RA_SOAT'])
     assert set(bang) == {f'HS1#{n}' for n in range(1, 7)}, set(bang)
-    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_CHUA and bang['HS1#1']['H · Họ và tên'] == 'GO TAY TU ANH'
-    assert [bang[f'HS1#{n}']['Trạng thái rà soát'] for n in range(2, 7)] == [review.STATUS_LOAI] * 3 + [review.STATUS_CHUA] * 2
+    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_PENDING and bang['HS1#1']['H · Họ và tên'] == 'GO TAY TU ANH'
+    assert [bang[f'HS1#{n}']['Trạng thái rà soát'] for n in range(2, 7)] == [review.STATUS_REJECTED] * 3 + [review.STATUS_PENDING] * 2
     assert '2 dòng "Chưa OCR xong" cũ đặt Loại bỏ' in out and 'giữ nguyên: HS1#1;' in out, out
 
 
@@ -339,7 +339,7 @@ def test_r42_dung_sau_khi_doi_cu_lan_sau_noi_dong_moi_khong_trung_id(b4, dia_ban
     cũ, hàm nối bỏ hết, bảng giữ dòng "Chưa OCR xong"); dòng cũ không còn giá trị máy đọc để so → giữ + ⚠ (R4-1); tong_ket xong hẳn."""
     goi, het = [], {'HS1'}
     _chuan_bi(b4, monkeypatch, goi, het, so_dong={'HS1': 2})
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))],
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))],
                        dia_ban_tam.thu_muc_nguon_ocr(DV))
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
@@ -363,7 +363,7 @@ def test_r42_dung_sau_khi_doi_cu_lan_sau_noi_dong_moi_khong_trung_id(b4, dia_ban
     assert set(bang) == {'HS1#1', 'HS1#2', 'HS1#3', 'HS1#4', 'HS2#1'}, set(bang)
     assert all(bang[f'HS1#{n}']['Phân loại C,D,I,J (OCR)'] == 'Chưa OCR xong' for n in (1, 2))
     assert all(bang[f'HS1#{n}']['Phân loại C,D,I,J (OCR)'] == 'Đủ C, D, I, J' for n in (3, 4))
-    assert all(r['Trạng thái rà soát'] == review.STATUS_CHUA for r in bang.values())
+    assert all(r['Trạng thái rà soát'] == review.STATUS_PENDING for r in bang.values())
     tk = _tk(td)
     assert 'ho_so_chua_xong' not in tk and tk['ocr_lai']['HS1'] == {'lan': 1, 'id_dau': 3, 'id_cuoi': 4, 'da_noi': True}, tk
     goi.clear()
@@ -378,7 +378,7 @@ def test_r42_ho_so_tam_ra_khoi_manifest_giu_ocr_lai_va_khong_trung_id(b4, dia_ba
     goi, het = [], {'HS1'}
     _chuan_bi(b4, monkeypatch, goi, het)
     nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
-    ingest.luu_tai_len([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], nguon)
+    ingest.save_upload([('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g'))], nguon)
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)                                    # OCR lại lần 1: vẫn hết hạn mức → HS1#2
     td = dia_ban_tam.thu_muc_dot(PHIEN)
@@ -393,7 +393,7 @@ def test_r42_ho_so_tam_ra_khoi_manifest_giu_ocr_lai_va_khong_trung_id(b4, dia_ba
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     bang = _bang(td['RA_SOAT'])
     assert goi == ['HS1'] and set(bang) == {'HS1#1', 'HS1#2', 'HS1#3', 'HS2#1'}, (set(bang), out)
-    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_LOAI and bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_CHUA
+    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_REJECTED and bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_PENDING
     assert bang['HS1#3']['Phân loại C,D,I,J (OCR)'] == 'Đủ C, D, I, J' and 'giữ nguyên: HS1#2;' in out, out
     assert _tk(td)['ocr_lai']['HS1'] == {'lan': 2, 'id_dau': 3, 'id_cuoi': 3, 'da_noi': True}
 
@@ -405,11 +405,11 @@ def test_r43_dung_sau_khi_ocr_lai_xong_lan_sau_khong_ocr_lai(b4, dia_ban_tam, mo
     nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
     goi, het = [], {'HS1'}
     _chuan_bi(b4, monkeypatch, goi, het)
-    ingest.luu_tai_len([('HS1 - GT.pdf', P('1t'))], nguon)
+    ingest.save_upload([('HS1 - GT.pdf', P('1t'))], nguon)
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
     het.clear()
-    ingest.luu_tai_len([('HS3 - GCN.pdf', P('3g'))], nguon)
+    ingest.save_upload([('HS3 - GCN.pdf', P('3g'))], nguon)
     that = ocr_trang(b4, goi, het)
 
     def ocr(ma, *a, **k):
@@ -435,7 +435,7 @@ def test_r43_dung_sau_khi_ocr_lai_xong_lan_sau_khong_ocr_lai(b4, dia_ban_tam, mo
 def test_rv4_process_ho_so_danh_so_tiep_va_ghi_chu_theo_phien(b4, tmp_path, monkeypatch):
     """process_ho_so thật (đọc PDF giả): id_dau đánh số dòng tiếp và ghi vào JSON; ghi chú "Chưa OCR xong" ở phiên theo đơn vị bảo bấm
     OCR mới lần nữa, phiên theo ngày giữ lời cũ (mã phiên mới)."""
-    monkeypatch.setattr(b4.extract, 'read_pdf', lambda pdf, d, lang=None, alt_lang=None, engine=None, max_side=None, loai_anh=None: [
+    monkeypatch.setattr(b4.extract, 'read_pdf', lambda pdf, d, lang=None, alt_lang=None, engine=None, max_side=None, image_type=None: [
         extract.PageRead(file=pdf.name, page=1, engine='llm', status='loi', error=HET)])
     (tmp_path / 'nguon' / 'HS1').mkdir(parents=True)
     (tmp_path / 'nguon' / 'HS1' / 'HS1 - GCN.pdf').write_bytes(P('1g'))
@@ -476,14 +476,14 @@ def test_ocr_lai_ho_so_chon(b4, dia_ban_tam, monkeypatch, capsys):
     goi = []
     _chuan_bi(b4, monkeypatch, goi, set(), so_dong={'HS1': 2})
     nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g'))], nguon)
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g'))], nguon)
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     td = dia_ban_tam.thu_muc_dot(PHIEN)
-    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DA}})
+    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DONE}})
     cu = dia_ban_tam.thu_muc_dot('phien_cu')['HO_SO'] / 'HS3'                     # HS3 đã OCR ở phiên khác
     cu.mkdir(parents=True)
     (cu / 'HS3.json').write_text('{}', encoding='utf-8')
-    ingest.luu_tai_len([('HS3 - GCN.pdf', P('3g'))], nguon)
+    ingest.save_upload([('HS3 - GCN.pdf', P('3g'))], nguon)
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV, '--ocr-lai', 'hs1', 'HS9', 'HS3')
     assert goi == ['HS1'], (goi, out)
@@ -493,8 +493,8 @@ def test_ocr_lai_ho_so_chon(b4, dia_ban_tam, monkeypatch, capsys):
     assert 'chưa OCR xong' not in out.split('[2]')[0], out
     bang = _bang(td['RA_SOAT'])
     assert set(bang) == {'HS1#1', 'HS1#2', 'HS1#3', 'HS1#4', 'HS2#1'}, set(bang)
-    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_DA and bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_LOAI
-    assert bang['HS2#1']['Trạng thái rà soát'] == review.STATUS_CHUA
+    assert bang['HS1#1']['Trạng thái rà soát'] == review.STATUS_DONE and bang['HS1#2']['Trạng thái rà soát'] == review.STATUS_REJECTED
+    assert bang['HS2#1']['Trạng thái rà soát'] == review.STATUS_PENDING
     assert any(td['DOT'].glob('_cu_*/ho_so/HS1'))
     goi.clear()
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)

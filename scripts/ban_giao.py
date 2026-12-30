@@ -199,9 +199,9 @@ def report_records(xlsx, check=None):
     out = {}
     wb = openpyxl.load_workbook(xlsx, read_only=True, data_only=True)
     try:
-        if excel_report.SHEET_DOI_CHIEU not in wb.sheetnames:
+        if excel_report.COMPARE_SHEET not in wb.sheetnames:
             return {}
-        for record in wb[excel_report.SHEET_DOI_CHIEU].iter_rows(min_row=excel_report.DOI_CHIEU_FIRST_ROW, values_only=True):
+        for record in wb[excel_report.COMPARE_SHEET].iter_rows(min_row=excel_report.COMPARE_FIRST_ROW, values_only=True):
             if not record or not isinstance(record[0], (int, float)) or len(record) < 2 or not record[1]:
                 continue
             record_id = _text(record[1])

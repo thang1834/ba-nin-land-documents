@@ -29,7 +29,7 @@ use crate::buoc_4::khung::{self, NguonOcr};
 use crate::buoc_4::pdf;
 use crate::nhuong::{Kq, Ngung, nhuong};
 
-/// `toa_do.CANH_ANH`
+/// `toa_do.IMAGE_SIDE`
 const CANH_ANH: f64 = 1400.0;
 /// `CANH`
 const CANH: f64 = 2800.0;
@@ -336,7 +336,7 @@ pub struct ChuanBi {
     pub k: usize,
 }
 
-/// Máy đọc như `toa_do.loai_gpu()`: '' (CPU) / 'CUDA' / 'DirectML' — không có rapidocr thì ''.
+/// Máy đọc như `toa_do.gpu_type()`: '' (CPU) / 'CUDA' / 'DirectML' — không có rapidocr thì ''.
 pub fn loai_gpu(goc_du_an: &Path) -> Kq<(&'static str, Option<NguonOcr>)> {
     match khung::tim_nguon(goc_du_an) {
         Ok(Some(n)) => {

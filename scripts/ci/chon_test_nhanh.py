@@ -242,6 +242,13 @@ def chon(files):
             # script đo tay so Bước 4 Python/Rust, không thuộc workspace/bản dựng,
             # Kiểm tổng không chạy nó: chấm điểm bộ chuẩn kiểm bằng test OCR
             pytest.add("tests/test_ocr_modules.py"); continue
+        if f in ("rust/so_ban_do.py", "rust/so_dxf_long.py"):
+            # script đo tay so bản đồ/DXF Python/Rust, không thuộc bản dựng,
+            # Kiểm tổng không chạy chúng: phần bản đồ kiểm bằng test ban_do
+            pytest.add("tests/test_ban_do.py"); continue
+        if f == "rust/so_buoc4_lenh.py":
+            # script đo tay lệnh Bước 4 Python/Rust, như so_buoc4.py ở trên
+            pytest.add("tests/test_ocr_modules.py"); continue
         if f.startswith("rust/"):
             can_tong = True; ly_do.append(f"đổi nền Rust: {f}"); continue
         if f.startswith("tests/"):
@@ -264,6 +271,15 @@ def chon(files):
                 # script đo tay so hai bản, không test nào import, Kiểm tổng cũng
                 # không chạy chúng: không ánh xạ test (sửa keep-alive Kiểm #723)
                 pass
+            elif f == "tests/llm_gia.py":
+                # máy chủ LLM giả dùng chung: test đếm token chạm đường ghi
+                # số đếm của llm_ocr qua nó; Kiểm tổng trước deploy là cổng cuối
+                pytest.add("tests/test_llm_so_token.py")
+            elif f == "tests/may_chu_trung_tam/may_chu_thu.py":
+                # máy chủ thử thật dùng chung của nhóm parity cửa Rust (đổi tên
+                # định danh #1045 chạm dòng vá toa_do.has_rapidocr): chạy nhóm
+                # test_cua_rust qua nó thay vì tự chặn Kiểm tổng, như http_that
+                pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py")
             elif f == "tests/may_chu_trung_tam/so_cua.py":
                 # bộ so parity dùng chung của các test_cua_rust_* — chạy nhóm đó thay vì tự chặn
                 pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py")
