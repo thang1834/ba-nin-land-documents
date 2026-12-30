@@ -380,7 +380,7 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     assert nd['ghi_chu'].startswith('Tổng phân khai 2026-2027 là') and nd['thon'][1]['phan_khai'] == (100, 50) and nd['tong_phan_khai'] == 5
     sys.path.insert(0, str(ROOT / 'ui'))
     from core import tien_do_hien
-    bc = tien_do_hien.bao_cao_ngay(nd)                                                           # trang: tổng không trùng, còn = 5 − 9 bàn giao tay
+    bc = tien_do_hien.daily_report(nd)                                                           # trang: tổng không trùng, còn = 5 − 9 bàn giao tay
     assert [r['tong_phan_khai'] for r in bc['tong_hop']] == [3, 4, 1] and (bc['tong_cong']['tong_phan_khai'], bc['tong_cong']['con']) == (5, -4)
     assert nd['ky'] == f'đến {datetime.now(timezone(timedelta(hours=7))).date():%d/%m/%Y}' and [d['ma'] for d in nd['thon'][0]['dong']][-1] == 'ngoai'
     assert json.loads((cfg.DAILY_REPORT_DIR / BCN.SUMMARY_NAME).read_text(encoding='utf-8'))['phan_khai'] == tk

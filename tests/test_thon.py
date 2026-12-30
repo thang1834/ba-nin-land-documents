@@ -26,9 +26,9 @@ T = load_script('2_gcn_tracker.py')
 
 # ---------------------------------------------------------------- thon.json
 def test_doc_luu_thon(dia_ban_tam):
-    assert config.read_villages() == [] and paths.list_thon() == []
+    assert config.read_villages() == [] and paths.list_hamlets() == []
     ds = config.save_villages(['An Đức', '  Chợ  Sa ', '', 'an đức', 'Tứ Sơn'])
-    assert ds == ['An Đức', 'Chợ Sa', 'Tứ Sơn'] == config.read_villages() == paths.list_thon()       # gộp dấu cách, bỏ trùng, bỏ dòng trống
+    assert ds == ['An Đức', 'Chợ Sa', 'Tứ Sơn'] == config.read_villages() == paths.list_hamlets()       # gộp dấu cách, bỏ trùng, bỏ dòng trống
     assert all((config.INPUT_DOSSIER / t).is_dir() for t in ds)
     assert json.loads(config.VILLAGE_PATH.read_text(encoding='utf-8')) == {'thon': ds}
     with pytest.raises(ValueError):
@@ -105,10 +105,10 @@ def test_tdp_loc_ca_xa_khi_thon_khong_co_phien_buoc1(dia_ban_tam):
     (td['CLASSIFICATION'] / 'phan_loai.json').write_text(json.dumps({'tdp': 'Bích Động'}), encoding='utf-8')
     config.save_villages(['An Đức', 'Bích Động'])
     config.save_tdp('t/p', 'Bích Động')
-    assert paths.tdp_loc() == 'Bích Động'
+    assert paths.filter_tdp() == 'Bích Động'
     config.save_tdp('t/p', 'An Đức')                       # thôn chỉ là đơn vị OCR → lọc thửa cả xã
-    assert paths.tdp_hien() == 'An Đức' and paths.tdp_loc() == ''
-    assert paths.don_vi_ocr() == 'An Đức'
+    assert paths.selected_tdp() == 'An Đức' and paths.filter_tdp() == ''
+    assert paths.ocr_unit() == 'An Đức'
 
 
 # ---------------------------------------------------------------- thanh bên
@@ -125,9 +125,9 @@ def test_goi_y_va_so_ho_so_thon(dia_ban_tam):
     (base / 'HS9').mkdir()                                # thư mục hồ sơ để thẳng (chỉ có file) → không gợi ý
     (base / 'HS9' / 'GCN.pdf').write_bytes(b'%PDF')
     config.save_villages(['Chợ Sa'])
-    assert paths.so_ho_so_thon('An Đức') == 2 and paths.so_ho_so_thon('Không Có') == 0 and paths.so_ho_so_thon('Xóm 1/2') == 0
+    assert paths.hamlet_record_count('An Đức') == 2 and paths.hamlet_record_count('Không Có') == 0 and paths.hamlet_record_count('Xóm 1/2') == 0
     # thư mục có hồ sơ con, rồi TDP của Bước 1; bỏ thôn đã có, thư mục cả xã (P → p), _cu_…, thư mục rỗng / chỉ có file
-    assert paths.goi_y_thon() == ['An Đức', 'Bích Động']
+    assert paths.hamlet_suggestions() == ['An Đức', 'Bích Động']
 
 
 def test_build_argv_buoc5_nhieu_phien(dia_ban_tam):
@@ -271,9 +271,9 @@ def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
     kq = T.mark_collected(so, cap, dia_ban_tam.TRACKING_BACKUP, parcel=thua)          # chạy lại: không thêm, không ghi chú trùng
     assert not kq['them'] and not kq['ghi_chu'] and sorted(kq['da_co']) == ['1_1', '232_517']
     rows, _ = tracker_io.load(so)
-    assert [x['Mã tờ-thửa'] for x in rows] == ['1_1', '1_2', '1_3'] and tracker_io.cac_sheet(so) == [T.TRACKER_SHEET, T.OCR_SHEET]
+    assert [x['Mã tờ-thửa'] for x in rows] == ['1_1', '1_2', '1_3'] and tracker_io.parcel_sheets(so) == [T.TRACKER_SHEET, T.OCR_SHEET]
     rows, _ = tracker_io.load(so, sheet=T.OCR_SHEET)
-    assert [x['Mã tờ-thửa'] for x in rows] == ['232_517'] and tracker_io.da_nop_gcn(rows[0])
+    assert [x['Mã tờ-thửa'] for x in rows] == ['232_517'] and tracker_io.certificate_submitted(rows[0])
     df, c, _, _ = T.merge(nguon(('1_1', 'X'), ('1_2', 'X'), ('1_3', 'X')), T.read_existing(so))   # Bước 2 lại, nguồn không có 232_517
     assert [(x['Mã tờ-thửa'], x['Cột']) for x in c] == [('1_3', 'Xã 3 cấp')] and '232_517' in set(df['Mã tờ-thửa'])   # 1_3 do test sửa
     T.write_tracker(df, c, so)                                                      # Bước 2 ghi lại: dòng hồ sơ OCR vẫn ở sheet riêng

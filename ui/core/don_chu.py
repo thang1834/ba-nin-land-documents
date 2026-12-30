@@ -3,7 +3,7 @@ Lưu đơn ở trang Nhập đơn đăng ký → tự điền cột "Thông tin 
 Đất UBND, NN - Chưa có chủ, Đất ở - Chưa có chủ chưa điền Thông tin chủ thì khi lưu đơn tự động cập nhật).
 
 - Chỉ thửa của đơn nằm ở bốn sheet cần quy chủ (SHEET) mà ô Thông tin chủ còn trống (trống như trang Tiến độ hiểu: '', "Vắng chủ",
-  "#N/A"… — tien_do.NO_OWNER) mới được điền họ tên gõ trên đơn. Ô đã có tên, thửa ở sheet Có chủ, thửa không có trong danh sách: không đụng.
+  "#N/A"… — tien_do.NO_OWNER_VALUES) mới được điền họ tên gõ trên đơn. Ô đã có tên, thửa ở sheet Có chủ, thửa không có trong danh sách: không đụng.
 - Ghi qua nhật ký quy chủ ban_do/nhat_ky_quy_chu.xlsx (scripts/quy_chu.py, Cột "Thông tin chủ") rồi xếp ghi nền file phân loại — như
   quy chủ trên trang Bản đồ: thửa giữ nguyên sheet, chạy lại Bước 1 áp lại từ nhật ký, trang Tiến độ / báo cáo ngày đếm "đã quy chủ".
 - Bản ghi đơn đã lưu (core/so_don) giữ 'dien_chu' {'ten': họ tên đã điền, 'thua': {Mã tờ-thửa: giá trị ô trước khi điền}}: Lưu thay đổi
@@ -15,7 +15,7 @@ Chỉ chế độ máy (như Lưu vào hồ sơ).
 import config
 import quy_chu as QC                    # scripts/ trong sys.path qua core.paths
 from core import ban_do as BD
-from core.tien_do import _co_ten
+from core.tien_do import _has_owner_name
 
 OWNER_SHEETS = ('Đất khác', 'Đất UBND', 'NN - Chưa có chủ', 'Đất ở - Chưa có chủ')
 OWNER_COLUMN = 'Thông tin chủ'
@@ -49,7 +49,7 @@ def plan_owner_fill(step1_rows, sessions, previous, parcels, name):
             restored.append(code)
     for code in dict.fromkeys(parcels):
         row = step1_rows.get(code)
-        if name and code not in kept and row is not None and row.get('Sheet nguồn') in OWNER_SHEETS and not _co_ten(row.get(OWNER_COLUMN)):
+        if name and code not in kept and row is not None and row.get('Sheet nguồn') in OWNER_SHEETS and not _has_owner_name(row.get(OWNER_COLUMN)):
             kept[code] = row.get(OWNER_COLUMN, '')
             write_row(code, row, kept[code], name)
             filled.append(code)

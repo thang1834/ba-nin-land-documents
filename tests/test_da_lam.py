@@ -264,14 +264,14 @@ def test_ra_soat_da_lam_cua_phien(dia_ban_tam):
             {'_id': 'HS2#2', '_ma_ho_so': 'HS2', '_trang_thai': review.STATUS_DONE, 'C': 'HS2', 'V': '', 'W': ''},
             {'_id': 'HS5#1', '_ma_ho_so': 'HS5', '_trang_thai': review.STATUS_REJECTED, 'C': 'HS2', 'V': '', 'W': ''},    # Loại bỏ: không xét
             {'_id': 'HS6#1', '_ma_ho_so': 'HS6', '_trang_thai': review.STATUS_DONE, 'C': 'X 1', 'V': '234', 'W': '133'}]  # thửa UBND: không báo
-    assert ra_soat.da_lam_cua_phien(rows) == {'ten': '', 'canh_bao': '', 'ma': {}, 'to_thua': []}
+    assert ra_soat.done_list_for_session(rows) == {'ten': '', 'canh_bao': '', 'ma': {}, 'to_thua': []}
     _khai_bieu1(dia_ban_tam, [('HS2', '1', '1', '1', '1', 'A', 'x'), ('ZZ 1', '5', '12', '105', '12', 'Chủ cũ', 'x')])
     bieu1_moi(dia_ban_tam.INPUT_EXCEL / 'b1.xlsx', [('HS2', '1', '1', '1', '1', 'A', 'x'), ('ZZ 1', '5', '12', '105', '12', 'Chủ cũ', 'x')],
               ubnd=[('234', '133')])
-    kq = ra_soat.da_lam_cua_phien(rows)
+    kq = ra_soat.done_list_for_session(rows)
     assert kq == {'ten': 'b1.xlsx', 'canh_bao': '', 'ma': {'HS2': [5]}, 'to_thua': [('HS1#1', '105_12', 'ZZ 1', 6)]}
     da_lam.save_declare_report('mat.xlsx')
-    kq = ra_soat.da_lam_cua_phien(rows)
+    kq = ra_soat.done_list_for_session(rows)
     assert kq['ma'] == {} and 'không đọc được' in kq['canh_bao']
 
 

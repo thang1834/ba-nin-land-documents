@@ -6,7 +6,7 @@ Quy tắc không viết lại: cột nguồn / cột vàng / danh sách chọn /
 Dòng đưa ra ngoài ở đúng dạng dict của tracker_io.load ({tên cột: chữ}).
 
 Cột Xem hồ sơ của trang (17/11/2026 — thay cột Mở hồ sơ của trang trên máy): tim_ho_so() tìm bản ghi ho_so của một dòng theo đúng quy tắc
-của trang trên máy (tracker_io.ma_mo_ho_so), gan_mo() gắn kết quả vào từng dòng của một trang sổ, file_dossier() liệt kê file PDF của hồ sơ.
+của trang trên máy (tracker_io.open_record_target), gan_mo() gắn kết quả vào từng dòng của một trang sổ, file_dossier() liệt kê file PDF của hồ sơ.
 
 Cho Bước 5 trên máy chủ (trung_tam/bo_chay.py): dung_file() dựng lại file sổ xlsx trong vùng tạm bằng chính write_tracker của Bước 2;
 Bước 5 đánh dấu "Đã thu GCN / CCCD", mã + phiên hồ sơ, tên file, ghi chú, thêm thửa vào HỒ SƠ OCR lên file đó; ap_tu_file() so file
@@ -38,7 +38,7 @@ def _row_values(dong):
     """Dòng dạng tracker_io.load → các cột của bản ghi (gia_tri + cột tính sẵn)."""
     tracker, _ = loi()
     gia_tri = {c: v for c in cot_gia_tri() if (v := tracker._text(dong.get(c))) != ''}
-    return {'gia_tri': gia_tri, 'khoa_tim': tracker.khoa_tim(gia_tri), 'da_nop_gcn': tracker.da_nop_gcn(gia_tri), 'da_nop_don': tracker.da_nop_don(gia_tri)}
+    return {'gia_tri': gia_tri, 'khoa_tim': tracker.search_key(gia_tri), 'da_nop_gcn': tracker.certificate_submitted(gia_tri), 'da_nop_don': tracker.form_submitted(gia_tri)}
 
 
 def dong_tu_ban_ghi(bg):
@@ -124,14 +124,14 @@ def cac_tab(phien, dia_ban_id):
     """[{ten, nhan, tong}] theo thứ tự sheet của sổ (THEO DÕI, HỒ SƠ OCR) — chỉ tab có dòng; `nhan` là tên hiện trên trang."""
     tracker, T = loi()
     dem = dict(phien.execute(select(MODELS.TheoDoiThua.tab, func.count()).where(MODELS.TheoDoiThua.dia_ban_id == dia_ban_id).group_by(MODELS.TheoDoiThua.tab)).all())
-    return [{'ten': t, 'nhan': tracker.TEN_SHEET.get(t, t), 'tong': dem[t]} for t in T.SHEETS_PARCEL if t in dem]
+    return [{'ten': t, 'nhan': tracker.SHEET_LABELS.get(t, t), 'tong': dem[t]} for t in T.SHEETS_PARCEL if t in dem]
 
 
 def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gioi_han=100, sap='', giam=False, canh_bao=False, loc=None,
         hoac=False):
     """Dòng của một tab, lọc trong CSDL → (tổng số dòng khớp, [bản ghi của trang]). tim: chữ người dùng gõ (có dấu hay không đều khớp —
     config.unaccented như ô Tìm trên máy); loc_gcn / loc_don: True = đã nộp, False = chưa nộp, None = tất cả; hoac: khớp một trong hai (chỉ khi cả hai cùng lọc —
-    tracker_io.khop_loc_nop). Thứ tự: như trong sổ, hoặc
+    tracker_io.matches_submission_filters). Thứ tự: như trong sổ, hoặc
     theo cột `sap` (tăng / `giam`) trên cả các dòng đã lọc; canh_bao: chỉ dòng mà cột Kiểm tra có cảnh báo. loc: (các cột cần đọc,
     hàm {cột: chữ} → giữ dòng không) — lọc thêm trong bộ nhớ (thôn của thửa — trung_tam/theo_doi_thon.PhanThon.loc, 20/11/2026)."""
     tracker, _ = loi()
@@ -153,11 +153,11 @@ def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gi
 
 def _read_sorted(phien, dk, sap, giam, canh_bao, bo_qua, gioi_han, loc=None):
     """Phần sắp theo cột / chỉ dòng có cảnh báo / lọc `loc` của doc(). Quy tắc sắp (số trước chữ, chữ bỏ dấu, "Tờ 2" trước "Tờ 10", ô
-    trống luôn cuối — tracker_io.sap_xep) và cột Kiểm tra (tracker_io.check_rules) là mã dùng chung với trang trên máy, không viết lại
+    trống luôn cuối — tracker_io.sort_records) và cột Kiểm tra (tracker_io.check_rules) là mã dùng chung với trang trên máy, không viết lại
     bằng SQL: lấy (id, đúng các ô cần) của MỌI dòng khớp bộ lọc, sắp / lọc trong bộ nhớ, rồi mới đọc đủ cột cho các dòng của trang."""
     tracker, T = loi()
     can_kiem = canh_bao or sap == T.CHECK_COLUMN
-    lay = list(tracker.COT_KIEM_TRA) if can_kiem else []
+    lay = list(tracker.CHECK_COLUMNS) if can_kiem else []
     if sap and sap not in ('STT', T.CHECK_COLUMN, *lay):
         lay.append(sap)
     for c in loc[0] if loc else ():
@@ -174,7 +174,7 @@ def _read_sorted(phien, dk, sap, giam, canh_bao, bo_qua, gioi_han, loc=None):
     if loc:
         ds = [d for d in ds if loc[1](d)]
     if sap:
-        ds = tracker.sap_xep(ds, sap, giam)
+        ds = tracker.sort_records(ds, sap, giam)
     cac_id = [d['id'] for d in ds[bo_qua:bo_qua + gioi_han]]
     theo_id = {b.id: b for b in phien.execute(select(MODELS.TheoDoiThua).where(MODELS.TheoDoiThua.id.in_(cac_id))).scalars()} if cac_id else {}
     return len(ds), [theo_id[i] for i in cac_id if i in theo_id]
@@ -220,7 +220,7 @@ def ho_so_theo_c(phien, dia_ban_id, theo_ma, cac_dong):
     khoa = tracker.paths.config.dossier_code_key
     thieu = set()
     for d in cac_dong:
-        m = tracker.ma_mo_ho_so(d)
+        m = tracker.open_record_target(d)
         if m and khoa(tracker._text(m[0])) not in theo_ma:
             thieu.add(tracker._text(m[0]))
     if not thieu:
@@ -239,7 +239,7 @@ def ho_so_theo_c(phien, dia_ban_id, theo_ma, cac_dong):
 
 
 def tim_ho_so(theo_ma, dong, theo_c=None):
-    """Hồ sơ của một dòng sổ theo ĐÚNG quy tắc cột Mở hồ sơ của trang trên máy (tracker_io.ma_mo_ho_so + tuyến mo-ho-so của
+    """Hồ sơ của một dòng sổ theo ĐÚNG quy tắc cột Mở hồ sơ của trang trên máy (tracker_io.open_record_target + tuyến mo-ho-so của
     ui/api/routers/so_theo_doi.py — ở đó là thư mục dot/<phiên>/ho_so/<Mã>/, ở đây là bản ghi ho_so): mã ở Hồ sơ GCN/GT, không có thì
     Đơn ĐKĐĐ; phiên ghi cùng mã có hồ sơ đó thì lấy, phiên trống / sai thì phiên đầu tiên theo tên có hồ sơ mang mã đó; mã chứa / \\ :
     không dùng được. Không hồ sơ nào mang mã đó → hồ sơ chứa dòng rà soát có ô C = mã (thửa phụ của đơn nhiều thửa — theo_c:
@@ -247,7 +247,7 @@ def tim_ho_so(theo_ma, dong, theo_c=None):
     có thì mã trong sổ), 'phien', 'ho_so_id' (None: máy chủ chưa có)}."""
     tracker, _ = loi()
     khoa = tracker.paths.config.dossier_code_key
-    m = tracker.ma_mo_ho_so(dong)
+    m = tracker.open_record_target(dong)
     if m is None:
         return None
     ma, ma_phien = tracker._text(m[0]), tracker._text(m[1])
@@ -268,7 +268,7 @@ def gan_mo(phien, dia_ban_id, cac_dong):
     """Thêm '_mo' vào từng dòng (dạng ra_dong) của một trang sổ: None (dòng không ghi mã hồ sơ) | {'ma', 'phien', 'co': máy chủ có hồ sơ
     đó không}. Trang không dòng nào ghi mã thì không hỏi CSDL."""
     tracker, _ = loi()
-    theo_ma = ho_so_dia_ban(phien, dia_ban_id) if any(tracker.ma_mo_ho_so(d) for d in cac_dong) else {}
+    theo_ma = ho_so_dia_ban(phien, dia_ban_id) if any(tracker.open_record_target(d) for d in cac_dong) else {}
     theo_c = ho_so_theo_c(phien, dia_ban_id, theo_ma, cac_dong) if theo_ma else {}
     for d in cac_dong:
         m = tim_ho_so(theo_ma, d, theo_c)
@@ -327,7 +327,7 @@ def ap_tu_file(phien, dia_ban_id, duong, truoc, chi_cot=None):
     cot = cot_gia_tri()
     cot_so = cot if chi_cot is None else [c for c in cot if c in chi_cot]
     kq = {'sua': 0, 'them': 0, 'giu_cua_nguoi_khac': 0}
-    for tab in tracker.cac_sheet(duong):
+    for tab in tracker.parcel_sheets(duong):
         dong_file, _ = tracker.load(duong, sheet=tab)
         doi, moi = {}, []
         for d in dong_file:

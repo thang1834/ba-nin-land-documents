@@ -25,23 +25,23 @@ def so(goc):  # noqa: F811
     from core import so_don as SD
     from ocr import ingest
     dd = cfg.paths(goc, MA_DB)
-    s = SD.SoDon(dd['FORM_ENTRY_DIR'])
+    s = SD.SavedFormStore(dd['FORM_ENTRY_DIR'])
 
     def don(ma, thon, luc, phien='', gt=False, anh=None):
         tm = cfg.dkdd_source_folder(thon, dd['INPUT_SIGNED_FORMS']) / ingest.dossier_folder_name(ma)
         _pdf(tm / f'{ma} - GCN.pdf', 2)
         if gt:
             _pdf(tm / f'{ma} - GT.pdf', 1, mau='gray')
-        return s.tao({'ma': ma, 'thon': thon, 'mau': 'dat_o', 'ho_ten': O_NHAP['ho_ten'], 'thua': [{'to': '5', 'thua': '12'}],
+        return s.create({'ma': ma, 'thon': thon, 'mau': 'dat_o', 'ho_ten': O_NHAP['ho_ten'], 'thua': [{'to': '5', 'thua': '12'}],
                       'du_lieu': {'ho_ten': O_NHAP['ho_ten'], 'to': '5', 'thua': '12'}, 'form': O_NHAP, 'cccd': {}, 'duong_dan': '',
                       'phien': phien}, anh, moment=luc)
 
     a = don('CL 000111', 'Thôn A', datetime(2026, 11, 11, 9, 5), phien='ddk_thon_a', gt=True,
             anh={'chu_ky': b'\x89PNG chu ky', 'truoc': b'\xff\xd8\xff truoc', 'sau': b'\xff\xd8\xff sau'})
-    s.cap_nhat(a['id'], {}, 'ky_bu', {'ma': a['ma']}, moment=datetime(2026, 11, 13, 15, 0))
+    s.update(a['id'], {}, 'ky_bu', {'ma': a['ma']}, moment=datetime(2026, 11, 13, 15, 0))
     b = don('CL 000222', 'Thôn B', datetime(2026, 11, 12, 10, 30))
     c = don('CL 000333', 'Thôn B', datetime(2026, 11, 12, 11, 0))
-    s.cap_nhat(c['id'], {'trang_thai': SD.DA_XOA}, 'xoa')
+    s.update(c['id'], {'trang_thai': SD.DELETED}, 'xoa')
     return s, dd, {'a': a['id'], 'b': b['id'], 'c': c['id']}
 
 
@@ -94,8 +94,8 @@ def test_day_so_don_len_cot_theo_ngay_cua_ban_web(phien, may_khach, vao, goc, kh
     assert hong == [] and any('thêm 0, cập nhật 0, hủy 0, không đổi 2, bỏ qua 1' in x and 'tải 0 tệp' in x for x in da_in), da_in
     assert phien.execute(select(func.count()).select_from(M.DonDkdd)).scalar() == 2
     # sửa trên máy → cập nhật; xóa trên máy → hủy trên máy chủ (nội dung + tệp giữ)
-    s.cap_nhat(id_['b'], {'ho_ten': 'Trần Thị Sửa', 'form': {**O_NHAP, 'ho_ten': 'Trần Thị Sửa'}}, 'sua')
-    s.cap_nhat(id_['a'], {'trang_thai': 'da_xoa'}, 'xoa')
+    s.update(id_['b'], {'ho_ten': 'Trần Thị Sửa', 'form': {**O_NHAP, 'ho_ten': 'Trần Thị Sửa'}}, 'sua')
+    s.update(id_['a'], {'trang_thai': 'da_xoa'}, 'xoa')
     hong, da_in = _day(may_khach, admin, goc)
     assert hong == [] and any('thêm 0, cập nhật 1, hủy 1, không đổi 0' in x for x in da_in), da_in
     phien.expire_all()
@@ -119,7 +119,7 @@ def test_sua_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_khach, vao, goc, k
     # người khác chỉ XEM tệp đơn sau lần sửa (nhật ký xem_giay_to, BM-7): câu báo vẫn ghi người sửa thật
     xem = vao('xem@gmail.com', 'nhan_vien', quyen={d.dia_ban_id: 'xem'})
     assert may_khach.get(f'/api/v1/don/{d.id}/tep/don', headers=xem).status_code == 200
-    s.cap_nhat(id_['b'], {'ho_ten': 'Trần Thị Sửa'}, 'sua')
+    s.update(id_['b'], {'ho_ten': 'Trần Thị Sửa'}, 'sua')
     hong, da_in = _day(may_khach, admin, goc)
     assert len(hong) == 1 and 'CL 000222' in hong[0] and 'admin@gmail.com' in hong[0] and '--ghi-de-so-don' in hong[0], da_in
     assert 'xem@gmail.com' not in hong[0]
@@ -141,8 +141,8 @@ def test_ma_trung_don_tren_may_chu_va_thon_la_bao_khong_gop(phien, may_khach, va
                                                                            'nguon': 'dien_thoai', 'form': {}})
     assert r.status_code == 201, r.text
     from core import so_don as SD
-    SD.SoDon(dd['FORM_ENTRY_DIR']).tao({'ma': 'CL 000444', 'thon': 'Thôn A', 'mau': 'dat_o', 'thua': [], 'phien': ''}, moment=datetime(2026, 11, 14, 8))
-    SD.SoDon(dd['FORM_ENTRY_DIR']).tao({'ma': 'CL 000555', 'thon': 'Thôn Lạ', 'mau': 'dat_o', 'thua': [], 'phien': ''}, moment=datetime(2026, 11, 14, 9))
+    SD.SavedFormStore(dd['FORM_ENTRY_DIR']).create({'ma': 'CL 000444', 'thon': 'Thôn A', 'mau': 'dat_o', 'thua': [], 'phien': ''}, moment=datetime(2026, 11, 14, 8))
+    SD.SavedFormStore(dd['FORM_ENTRY_DIR']).create({'ma': 'CL 000555', 'thon': 'Thôn Lạ', 'mau': 'dat_o', 'thua': [], 'phien': ''}, moment=datetime(2026, 11, 14, 9))
     hong, da_in = _day(may_khach, admin, goc)
     assert len(hong) == 2, da_in
     assert 'mã CL 000444 đã có đơn điện thoại gửi trên máy chủ' in hong[0] and 'không gộp' in hong[0]

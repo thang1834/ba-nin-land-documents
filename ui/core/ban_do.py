@@ -47,7 +47,7 @@ STEP1_COLUMNS = ['Mã tờ-thửa', 'Số tờ bản đồ', 'Số thứ tự th
 # ---------------------------------------------------------------- bộ bản đồ (mỗi xã cũ một bộ)
 def map_sets():
     """{'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} của địa bàn (config.read_map_set)."""
-    return paths.bo_ban_do()
+    return paths.map_set_config()
 
 
 def main_set():
@@ -248,7 +248,7 @@ def load_step1(path):
 
 
 def step1_path(session_code):
-    return paths.thu_muc_dot(session_code)['CLASSIFICATION'] / paths.config.CLASSIFICATION_FILE
+    return paths.batch_dirs(session_code)['CLASSIFICATION'] / paths.config.CLASSIFICATION_FILE
 
 
 def load_step1_by_tdp(sources, selected_tdp=''):

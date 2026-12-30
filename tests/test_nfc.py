@@ -208,8 +208,8 @@ def test_tracker_io_so_nfd(tmp_path):
     assert ch == {'1_1': {'Ghi chú': 'đã gọi'}}
     assert tracker_io.apply_changes(p, ch, backup_dir=tmp_path / 'bk') == 1
     assert openpyxl.load_workbook(p)[T.TRACKER_SHEET].cell(2, hm['Ghi chú']).value == 'đã gọi'
-    assert tracker_io.khoa_tim(rows[0]).split() == ['1_1', 'nguyen', 'van', 'a']    # Mã tờ-thửa + Thông tin chủ (chưa có chủ xác minh, mã)
-    assert config.unaccented(nfd('văn A')) in tracker_io.khoa_tim(rows[0])
+    assert tracker_io.search_key(rows[0]).split() == ['1_1', 'nguyen', 'van', 'a']    # Mã tờ-thửa + Thông tin chủ (chưa có chủ xác minh, mã)
+    assert config.unaccented(nfd('văn A')) in tracker_io.search_key(rows[0])
 
 
 def test_ban_do_cap_nhat_tdp_bo_nfd(tmp_path, dia_ban_tam):
@@ -249,8 +249,8 @@ def test_ra_soat_core_va_commands_nfd(dia_ban_tam):
     from ocr import review
     row = {c: '' for c, _ in review.DATA_COLUMNS}
     row.update({'_trang_thai': review.STATUS_PENDING, '_ghi_chu_kiem': 'xem', 'H': 'PHẠM VĂN SẮC'})
-    assert ra_soat.tinh_thay_doi(row, {'H': nfd('PHẠM VĂN SẮC')}, review.STATUS_PENDING, nfd('xem')) == {}       # chỉ khác cách gõ dấu
-    assert ra_soat.tinh_thay_doi(row, {'H': nfd('PHẠM VĂN SẮT')}, review.STATUS_DONE, 'xem') == {'H': 'PHẠM VĂN SẮT', '_trang_thai': review.STATUS_DONE}
+    assert ra_soat.row_changes(row, {'H': nfd('PHẠM VĂN SẮC')}, review.STATUS_PENDING, nfd('xem')) == {}       # chỉ khác cách gõ dấu
+    assert ra_soat.row_changes(row, {'H': nfd('PHẠM VĂN SẮT')}, review.STATUS_DONE, 'xem') == {'H': 'PHẠM VĂN SẮT', '_trang_thai': review.STATUS_DONE}
     script, args, _ = commands._build_argv(1, {'moi': 'a.xlsx', 'run_id': nfd(' phiên_1 '), 'tdp': nfd('  bích   động ')})
     assert args[args.index('--dot') + 1] == 'phiên_1' and args[args.index('--tdp') + 1] == 'bích động'
 

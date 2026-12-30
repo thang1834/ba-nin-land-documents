@@ -55,7 +55,7 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
         os.utime(td['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE, (t, t))
     os.utime(cfg.batch_folder('dot1')['BATCH'], None)                        # thư mục dot1 vừa được "chạm" (lưu rà soát…)
     assert paths.list_tdp() == {'BÍCH ĐỘNG': ['dot2', 'dot1'], 'Dục Quang': ['dot3']}
-    assert [m for m, _ in paths.list_dot()][0] == 'dot1'                 # danh sách đợt vẫn theo thư mục mới sửa
+    assert [m for m, _ in paths.list_batches()][0] == 'dot1'                 # danh sách đợt vẫn theo thư mục mới sửa
     s, a, _ = commands.build_argv(2, {'run_id': 'dot1'})
     assert s == '2_gcn_tracker.py' and a[0] == '--input' and a[1] == str(pl / cfg.CLASSIFICATION_FILE)
     # Bước 4 OCR mới theo đơn vị (giao diện chỉ còn OCR mới + Chỉ tạo lại bảng rà soát): --don-vi, phiên do script suy
@@ -109,13 +109,13 @@ def test_cau_don_vi(dia_ban_tam):
     (nguon / 'Y 1 - GCN.pdf').write_bytes(b'x'); (nguon / 'ghi chu.pdf').write_bytes(b'x')
     da = cfg.batch_folder('phien_2026-10-28')['DOSSIER'] / 'Y 1'                        # đã OCR ở phiên cũ theo ngày
     da.mkdir(parents=True); (da / 'Y 1.json').write_text('{}', encoding='utf-8')
-    tt = paths.tinh_trang_don_vi('Bích Động')
+    tt = paths.unit_status('Bích Động')
     assert commands.unit_sentence(tt) == 'Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR'
     ep = commands.unit_sentence(tt, force=True)
     assert 'Ép chạy lại: OCR lại tất cả 2 hồ sơ' in ep and 'dot/ocr_bich_dong/_cu_<giờ>/' in ep, ep
     da2 = cfg.batch_folder('ocr_bich_dong')['DOSSIER'] / 'CV 300012'
     da2.mkdir(parents=True); (da2 / 'CV 300012.json').write_text('{}', encoding='utf-8')
-    assert commands.unit_sentence(paths.tinh_trang_don_vi('Bích Động')) == (
+    assert commands.unit_sentence(paths.unit_status('Bích Động')) == (
         'Đơn vị có 2 hồ sơ, 2 đã OCR — không có hồ sơ nào cần OCR; ▶ Chạy chỉ bù bảng rà soát / tổng kết còn thiếu, không OCR, '
         'không tốn hạn mức')
 
@@ -179,16 +179,16 @@ def test_phien_ban_ma(monkeypatch, tmp_path):
     mong = subprocess.run(['git', '-C', str(ROOT), 'log', '-1', '--format=%h %cd', '--date=short'], capture_output=True, text=True).stdout.strip()
     if mong:                                                 # bộ test chạy trên cây đã biên dịch của dong_goi thì không có git
         monkeypatch.setattr(paths, '_CODE_VERSION', None)
-        pb = paths.phien_ban_ma()
+        pb = paths.code_version()
         assert pb == mong and len(pb.split()) == 2
-        assert paths.phien_ban_ma() is pb                   # tính một lần mỗi tiến trình
+        assert paths.code_version() is pb                   # tính một lần mỗi tiến trình
     monkeypatch.setattr(paths, 'ROOT', tmp_path)
     monkeypatch.setattr(paths.subprocess, 'run', lambda *a, **k: (_ for _ in ()).throw(OSError('no git')))
     monkeypatch.setattr(paths, '_CODE_VERSION', None)
-    assert paths.phien_ban_ma() == ''
+    assert paths.code_version() == ''
     (tmp_path / 'PHIEN_BAN.txt').write_text('Mã nguồn: abc1234 2026-10-28\nDựng: 28/10/2026 21:05\n', encoding='utf-8')
     monkeypatch.setattr(paths, '_CODE_VERSION', None)
-    assert paths.phien_ban_ma() == 'abc1234 2026-10-28'
+    assert paths.code_version() == 'abc1234 2026-10-28'
 
 
 def test_rel_chi_de_hien_thi(dia_ban_tam):

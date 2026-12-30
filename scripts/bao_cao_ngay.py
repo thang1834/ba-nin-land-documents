@@ -537,7 +537,7 @@ def fill_report(wb, date, figures, from_count_old=None, notice_list=None):
 def old_village_group(village, sheet_village, old_village, conversion):
     """Dòng của sheet TỜ BẢN ĐỒ THÔN CŨ: mỗi thôn của `thon` một NHÓM, mỗi thôn cũ gộp vào một dòng [thôn, tờ hiện hành của thôn, thôn
     cũ, xã cũ, tờ của thôn cũ theo số của xã cũ, tờ hiện hành tương ứng]. sheet_village = config.read_sheet_villages, old_village = config.read_old_villages,
-    quy_doi = config.convert_sheet. Xã cũ của thôn cũ theo tien_do.xa_cu_cua_thon_cu (như cột Tờ 3 cấp của trang Tiến độ); tờ hiện hành
+    quy_doi = config.convert_sheet. Xã cũ của thôn cũ theo tien_do.old_commune_for_old_hamlet (như cột Tờ 3 cấp của trang Tiến độ); tờ hiện hành
     tương ứng = tờ của thôn cũ + số cộng của xã cũ đó. Thôn chưa khai tờ / chưa khai thôn cũ → PENDING_DECLARE ở cột ấy."""
     TD = _progress()
     sheet_of = {config.normalize_tdp(t): items for t, items in sheet_village.items()}
@@ -547,7 +547,7 @@ def old_village_group(village, sheet_village, old_village, conversion):
         to2 = sheet_of.get(config.normalize_tdp(t)) or []
         group = []
         for name, items in (old_of.get(config.normalize_tdp(t)) or {PENDING_DECLARE: []}).items():
-            commune = TD.xa_cu_cua_thon_cu(items, to2, conversion)
+            commune = TD.old_commune_for_old_hamlet(items, to2, conversion)
             new = [str(int(x) + commune['cong']) for x in items if str(x).isdigit() and commune['to_tu'] <= int(x) <= commune['to_den']] if commune else []
             group.append([t, config.sheet_range_string(to2) or PENDING_DECLARE, name, commune['ten'] if commune else '', config.sheet_range_string(items),
                          config.sheet_range_string(new)])
@@ -810,12 +810,12 @@ class MachineSource:
         return list(out.values())
 
     def parcel_step1(self, journal):
-        """[(tên TDP / thôn của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.dem_phan_loai parcels=)] — mỗi TDP phiên mới nhất (session_step1),
+        """[(tên TDP / thôn của phiên Bước 1, {Mã tờ-thửa: …} như tien_do.classification_counts parcels=)] — mỗi TDP phiên mới nhất (session_step1),
         nhat_ky = read_journal() phủ lên hai ô chủ; file không đọc được thì bỏ phiên đó."""
         TD, out = _progress(), []
         for tdp, _, _, f in self.session_step1():
             parcel = {}
-            if TD.dem_phan_loai(f, journal, parcel) is not None:
+            if TD.classification_counts(f, journal, parcel) is not None:
                 out.append((tdp, parcel))
         return out
 
@@ -846,16 +846,16 @@ class MachineSource:
                 continue
             try:
                 wb = openpyxl.load_workbook(td['REVIEW'], read_only=True, data_only=True)
-            except TD.LOI_XLSX:
+            except TD.XLSX_ERRORS:
                 continue
             village = TD._session_unit(p.name, TD._json(td['SUMMARY']), TD._json(td['MANIFEST']))
             try:
-                if TD.SHEET_RA_SOAT not in wb.sheetnames:
+                if TD.REVIEW_SHEET not in wb.sheetnames:
                     continue
-                rows = wb[TD.SHEET_RA_SOAT].iter_rows(values_only=True)
+                rows = wb[TD.REVIEW_SHEET].iter_rows(values_only=True)
                 hdr = [config.nfc(str(h)) if h is not None else '' for h in next(rows, ())]
                 vt = {k: next((i for i, h in enumerate(hdr) if h == name or h.startswith(name + ' · ')), None)
-                      for k, name in (('ma', 'Mã hồ sơ'), ('tt', TD.COT_TRANG_THAI), *((c, c) for c in COLUMN_DOSSIER[2:]))}
+                      for k, name in (('ma', 'Mã hồ sơ'), ('tt', TD.STATUS_COLUMN), *((c, c) for c in COLUMN_DOSSIER[2:]))}
                 if vt['tt'] is None:
                     continue
                 for r in rows:
@@ -941,7 +941,7 @@ def merge_dossiers(rows):
     for session, village, r in rows:
         def o(k):
             return '' if r.get(k) is None else config.nfc(str(r[k])).strip()
-        if o('tt') == TD.LOAI_BO:
+        if o('tt') == TD.EXCLUDED:
             continue
         form = don_dkdd.is_ddk_row({'C': o('C'), '_ma_ho_so': o('ma')})
         t, u = config.normalize_sheet(o('T')), config.normalize_sheet(o('U'))
@@ -950,7 +950,7 @@ def merge_dossiers(rows):
                            {'don': form, 'ma': '', 'to': '', 'thon': village, 'loai': '', 'kiem': True, 'ho_so': o('ma')})
         m['ma'] = m['ma'] or (f'{to}_{parcel}' if to and parcel else '')
         m['to'], m['loai'] = m['to'] or to, m['loai'] or o('Z')
-        m['kiem'] = m['kiem'] and o('tt') == TD.DA_KIEM
+        m['kiem'] = m['kiem'] and o('tt') == TD.CHECKED
     merge = {}
     for (_, *k), m in out.items():
         g = merge.setdefault(tuple(k), m)
@@ -966,7 +966,7 @@ def _sheet_of(code):
 
 
 def kind_of(b):
-    """Mã loại đất (LOAI_DAT) của một thửa Bước 1 (tien_do.dem_phan_loai parcels=): Đất ở / Đất nông nghiệp theo sheet có chủ / chưa có chủ;
+    """Mã loại đất (LOAI_DAT) của một thửa Bước 1 (tien_do.classification_counts parcels=): Đất ở / Đất nông nghiệp theo sheet có chủ / chưa có chủ;
     Đất UBND + Đất khác gộp, đã có tên chủ → 'khac_co', chưa → 'khac_khong' (người dùng chốt 12/11/2026)."""
     if b.get('nhom') == 'Đất ở':
         return 'o_khong' if b['can'] else 'o_co'

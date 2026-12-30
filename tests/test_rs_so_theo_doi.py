@@ -345,7 +345,7 @@ class TestC1bSoTheoDoi:
                 os.replace(p.with_name('ngoai.xlsx'), p)
             return wb
         monkeypatch.setattr(openpyxl, 'load_workbook', load_roi_ghi_ngoai)
-        with pytest.raises(tracker_io.RegisterChanged):
+        with pytest.raises(tracker_io.TrackerChanged):
             tracker_io.apply_changes(p, {'1_1': {'Ghi chú': 'trang'}}, backup_dir=tmp_path / 'bk')
         monkeypatch.setattr(openpyxl, 'load_workbook', goc_load)
         assert _ghi_chu(p) == {'1_1': '', '1_2': 'ghi ngoài'}                                  # không đè bản ghi ngoài

@@ -83,7 +83,7 @@ PENDING_ASSIGN_VILLAGE = 'Chưa gán thôn'
 COL_NEW_VILLAGE = 'Thôn mới'
 PENDING_ASSIGN_OLD_VILLAGE = 'Chưa gán thôn cũ'
 # Lọc theo chủ khi tách (--loc-chu, người dùng 13/11/2026: "quy chủ rồi là có Thông tin chủ"): giá trị → nhãn (cũng là hậu tố tên file).
-# Có chủ = cột Thông tin chủ hoặc Tên chủ có tên; ô coi như trống theo NO_OWNER — cùng tập với ui/core/tien_do.KHONG_CHU (trang Tiến
+# Có chủ = cột Thông tin chủ hoặc Tên chủ có tên; ô coi như trống theo NO_OWNER — cùng tập với ui/core/tien_do.NO_OWNER_VALUES (trang Tiến
 # độ đếm "còn cần quy chủ" theo đó). Không dùng cột "Có chủ": cột ấy giữ kết quả lúc phân loại, không đổi khi quy chủ sau này.
 FILTER_OWNER = {'co_chu': 'đã có chủ', 'can_quy_chu': 'cần quy chủ'}
 NO_OWNER = {'', '#n/a', 'vắng chủ', 'nan', 'none'}

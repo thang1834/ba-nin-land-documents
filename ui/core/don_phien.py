@@ -25,11 +25,11 @@ from core import don_dang_ky as registration_form, paths, so_nen
 from ocr import don_dkdd, ingest, review, validate
 from ocr.extract import parse_area
 
-GHI_CHU_NHAP_DON = 'Nhập từ trang Nhập đơn đăng ký (dữ liệu gõ, không OCR) — không cần rà soát'
-NGUON = 'nhap_don'
+TYPED_FORM_NOTE = 'Nhập từ trang Nhập đơn đăng ký (dữ liệu gõ, không OCR) — không cần rà soát'
+SOURCE = 'nhap_don'
 
 
-class LoiGhiPhien(Exception):
+class SessionWriteError(Exception):
     """Không ghi được kết quả vào phiên ddk_<thôn> (PDF trong bieu_mau_da_ky vẫn còn — Bước 4 chế độ OCR đơn ĐKĐĐ sẽ OCR hồ sơ)."""
 
 
@@ -38,7 +38,7 @@ def _field(raw, value=None):
     return don_dkdd._field(raw, value, None)
 
 
-def don_tu_form(form_kind, data):
+def form_from_input(form_kind, data):
     """Ô nhập của trang (dict sau nhap_don.chuan_bi) → dict cùng dạng don_dkdd.parse_application_pages: ho_ten, so_cccd, dia_chi_chu, dien_thoai,
     thoi_diem, so_luong_thua, ngay_ky (hôm nay), thua [{so_thua, so_to, dia_chi, dien_tich, loai_dat, thoi_han, nguon_goc}], trang 1,
     issues []. Mẫu nhiều thửa: mỗi dòng bảng có chữ một thửa; mẫu một thửa: ô thua / to …"""
@@ -71,7 +71,7 @@ def _parse_date(text):
         return ''
 
 
-def nguoi_tu_cccd(id_card):
+def persons_from_id_card(id_card):
     """Kết quả đọc thẻ của điện thoại (phiên đơn, may_chu/cccd: so, ho_ten, ngay_sinh dd/mm/yyyy, gioi_tinh, dia_chi, nguon qr | chu)
     → persons cùng dạng extract.merge_cards cho don_dkdd.build_application_rows; không có số → []."""
     card = id_card or {}
@@ -87,26 +87,26 @@ def nguoi_tu_cccd(id_card):
              'nguon': card.get('nguon') or '', 'issues': []}]
 
 
-def dung_ho_so(code, form_kind, data, id_card, commune_code, files, tracker_path=None, first_id=1):
+def build_record(code, form_kind, data, id_card, commune_code, files, tracker_path=None, first_id=1):
     """→ (ho_so JSON như Bước 4 ddk, rows) từ dữ liệu gõ; files {'GCN': [tên], 'GT': [tên]}. tracker_path: sổ theo dõi để đối chiếu (None bỏ).
     first_id: số của ID dòng đầu ('<Mã>#<first_id>') — đơn đã lưu được sửa rồi lưu lại vào cùng phiên đánh số tiếp sau dòng cũ đã Loại bỏ
     (như hồ sơ OCR lại của Bước 4; JSON ghi 'id_dau' khi khác 1)."""
-    form = don_tu_form(form_kind, data)
-    persons = nguoi_tu_cccd(id_card)
+    form = form_from_input(form_kind, data)
+    persons = persons_from_id_card(id_card)
     rows, issues = don_dkdd.build_application_rows(code, form, persons, [], files, commune_code, page_number='nhập đơn')
     tracker_matches = don_dkdd.compare_register(rows, tracker_path) if tracker_path else 0
     for row_number, row in enumerate(rows, first_id):
         row['_id'] = f'{code}#{row_number}'
         row['_phan_loai'] = validate.classify(row)
     record = {'ma_ho_so': code, 'loai_ho_so': don_dkdd.DOSSIER_TYPE, 'ma_xa': commune_code, 'thu_muc_nguon': ingest.dossier_folder_name(code),
-             'nguon': NGUON, 'documents': [], 'people': persons, 'certificate': None, 'don': form, 'rows': rows, 'issues': issues,
+             'nguon': SOURCE, 'documents': [], 'people': persons, 'certificate': None, 'don': form, 'rows': rows, 'issues': issues,
              'gt_orphans': [], 'khop_so': tracker_matches}
     if first_id != 1:
         record['id_dau'] = first_id
     return record, rows
 
 
-def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker=True):
+def write_session(code, hamlet, locality, form_kind, data, id_card, schedule_tracker=True):
     """Ghi kết quả của hồ sơ <Mã> (PDF đã nằm ở bieu_mau_da_ky/<thôn>/<Mã>/) vào phiên ddk_<thôn> của địa bàn dd (config.require_locality()).
     → {'phien', 'row_count', 'json' (đường dẫn tương đối địa bàn), 'ra_soat' (tên file)}. Lỗi → LoiGhiPhien."""
     import config
@@ -119,17 +119,17 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
         folder = ingest.dossier_folder_name(config.nfc(code))
         pdf_names = sorted(path.name for path in (source_dir / folder).glob('*.pdf'))
         if not pdf_names:
-            raise LoiGhiPhien(f'Thư mục hồ sơ {folder} không có PDF nào')
+            raise SessionWriteError(f'Thư mục hồ sơ {folder} không có PDF nào')
         batch['BATCH'].mkdir(parents=True, exist_ok=True)
         batch['DOSSIER'].mkdir(parents=True, exist_ok=True)
         _, entries = ingest.ingest_supplement(source_dir, batch['DOSSIER'], [f'{folder}/{p}' for p in pdf_names])
         groups = ingest.group_by_dossier(entries)
         documents = groups.get(code)
         if not documents:
-            raise LoiGhiPhien('không tiếp nhận được PDF: ' + '; '.join(f'{entry.ten_file}: {entry.ly_do}' for entry in entries if entry.ly_do))
+            raise SessionWriteError('không tiếp nhận được PDF: ' + '; '.join(f'{entry.ten_file}: {entry.ly_do}' for entry in entries if entry.ly_do))
         files = {'GCN': [entry.ten_file for entry in documents['GCN']], 'GT': [entry.ten_file for entry in documents['GT']], '_gt_pages': 0}
         from core import go_phien
-        record, rows = dung_ho_so(code, form_kind, data, id_card, commune_code, files, tracker_path=locality.get('TRACKING_PATH'),
+        record, rows = build_record(code, form_kind, data, id_card, commune_code, files, tracker_path=locality.get('TRACKING_PATH'),
                                  first_id=go_phien.largest_row_number(code, batch) + 1)
         record['documents'] = [{'file': entry.ten_file, 'loai': entry.loai, 'sha256': entry.sha256, 'ghi_chu_ten': entry.ghi_chu_ten, 'pages': []}
                               for kind in ('GCN', 'GT') for entry in documents[kind]]
@@ -143,8 +143,8 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
         old_manifest = step4._read_json(batch['MANIFEST']) if batch['MANIFEST'].exists() else None
         old_summary = step4._read_json(batch['SUMMARY']) if batch['SUMMARY'].exists() else None
         run = {'thoi_gian': now.isoformat(timespec='seconds'), 'loai': don_dkdd.DOSSIER_TYPE, 'ho_so_moi': 1, 'ho_so_loi': 0,
-               'da_ocr_bo_qua': 0, 'ghi_de': False, 'nguon': NGUON}
-        environment = (old_manifest or {}).get('moi_truong') or {'nguon': NGUON}
+               'da_ocr_bo_qua': 0, 'ghi_de': False, 'nguon': SOURCE}
+        environment = (old_manifest or {}).get('moi_truong') or {'nguon': SOURCE}
         manifest = step4.merge_manifest(old_manifest, entries, [], session, hamlet, source_dir, environment, run_info=run)
         manifest['thu_muc'], manifest['loai'] = str(batch['DOSSIER']), don_dkdd.DOSSIER_TYPE
         all_entries = step4._from_dict(manifest['files'])
@@ -167,12 +167,12 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
             for table in tables:
                 review.append_review(table, rows, skipped, counts, backup_dir=batch['REVIEW_BACKUP'])
         for table in tables:
-            review.update_review(table, {row['_id']: {'_trang_thai': review.STATUS_DONE, '_ghi_chu': GHI_CHU_NHAP_DON} for row in rows},
+            review.update_review(table, {row['_id']: {'_trang_thai': review.STATUS_DONE, '_ghi_chu': TYPED_FORM_NOTE} for row in rows},
                                  backup_dir=batch['REVIEW_BACKUP'])
-    except LoiGhiPhien:
+    except SessionWriteError:
         raise
     except (OSError, ValueError, KeyError, review.ReviewChanged) as error:
-        raise LoiGhiPhien(str(error)) from error
+        raise SessionWriteError(str(error)) from error
     if schedule_tracker:
         so_nen.scheduler().schedule(session, batch['REVIEW'])
     root = locality.get('LOCALITY_DIR')
@@ -180,7 +180,7 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
             'json': str(json_path.relative_to(root)).replace('\\', '/') if root else str(json_path)}
 
 
-def bo_sung_gt(code, hamlet, locality, id_card, schedule_tracker=True):
+def add_id_card(code, hamlet, locality, id_card, schedule_tracker=True):
     """Hồ sơ đã lưu thiếu CCCD, nay có "<Mã> - GT.pdf" (don_dang_ky.save_id_card — 11/11/2026 "bổ sung sau"): bản sao GT vào ho_so/<Mã>/, JSON
     thêm thẻ (people, documents) và dựng lại dòng từ `don` đã lưu (H/I/J/K/L theo thẻ, giữ ID dòng), manifest thêm file, bảng rà soát sửa
     H/I/J/K/L + ghi chú (vẫn Đã kiểm), hẹn ghi sổ. Hồ sơ không có JSON (Bước 4 OCR, hoặc lưu trước 11/11/2026) → chỉ bản sao PDF +
@@ -196,22 +196,22 @@ def bo_sung_gt(code, hamlet, locality, id_card, schedule_tracker=True):
         folder = ingest.dossier_folder_name(config.nfc(code))
         id_card_file = f'{folder} - GT.pdf'
         if not (source_dir / folder / id_card_file).exists():
-            raise LoiGhiPhien(f'Thư mục hồ sơ {folder} chưa có {id_card_file}')
+            raise SessionWriteError(f'Thư mục hồ sơ {folder} chưa có {id_card_file}')
         batch['DOSSIER'].mkdir(parents=True, exist_ok=True)
         _, entries = ingest.ingest_supplement(source_dir, batch['DOSSIER'], [f'{folder}/{id_card_file}'])
         card_entry = next((entry for entry in entries if entry.trang_thai == 'ok' and entry.loai == 'GT'), None)
         if card_entry is None:
-            raise LoiGhiPhien('không tiếp nhận được file CCCD: ' + '; '.join(f'{entry.ten_file}: {entry.ly_do}' for entry in entries if entry.ly_do))
+            raise SessionWriteError('không tiếp nhận được file CCCD: ' + '; '.join(f'{entry.ten_file}: {entry.ly_do}' for entry in entries if entry.ly_do))
         step4 = paths.load_script('4_ocr_processor')
         old_manifest = step4._read_json(batch['MANIFEST']) if batch['MANIFEST'].exists() else None
-        manifest = step4.merge_manifest(old_manifest, entries, [], session, hamlet, source_dir, (old_manifest or {}).get('moi_truong') or {'nguon': NGUON})
+        manifest = step4.merge_manifest(old_manifest, entries, [], session, hamlet, source_dir, (old_manifest or {}).get('moi_truong') or {'nguon': SOURCE})
         manifest['thu_muc'], manifest['loai'] = str(batch['DOSSIER']), don_dkdd.DOSSIER_TYPE
         step4.write_json(batch['MANIFEST'], manifest)
         json_path = ingest.result_dossier_folder(batch['BATCH'], code) / f'{step4.safe_stem(code)}.json'
         if not json_path.exists():
             return {'phien': session, 'so_dong': 0, 'json': False}
         record = json.loads(json_path.read_text(encoding='utf-8'))
-        persons = nguoi_tu_cccd(id_card)
+        persons = persons_from_id_card(id_card)
         files = {'GCN': [document['file'] for document in record.get('documents') or [] if document.get('loai') == 'GCN'], 'GT': [card_entry.ten_file], '_gt_pages': 0}
         rows, issues = don_dkdd.build_application_rows(code, record['don'], persons, [], files, commune_code, page_number='nhập đơn')
         old_rows = record.get('rows') or []
@@ -222,22 +222,22 @@ def bo_sung_gt(code, hamlet, locality, id_card, schedule_tracker=True):
             {'file': card_entry.ten_file, 'loai': 'GT', 'sha256': card_entry.sha256, 'ghi_chu_ten': card_entry.ghi_chu_ten, 'pages': []}]
         record.update({'people': persons, 'rows': rows, 'issues': issues, 'bo_sung_gt': datetime.now().isoformat(timespec='seconds')})
         step4.write_json(json_path, review.deep_clean(extract.to_jsonable(record)))
-        note = f'{GHI_CHU_NHAP_DON} — CCCD bổ sung {registration_form.today().strftime("%d/%m/%Y")}'
+        note = f'{TYPED_FORM_NOTE} — CCCD bổ sung {registration_form.today().strftime("%d/%m/%Y")}'
         changes = {row['_id']: {column: row[column] for column in ('H', 'I', 'J', 'K', 'L')} | {'_trang_thai': review.STATUS_DONE, '_ghi_chu': note} for row in rows}
         for table in config.review_tables(batch['BATCH']):
             known_ids = set(review.review_ids(table))
             if any(row_id in known_ids for row_id in changes):
                 review.update_review(table, {row_id: change for row_id, change in changes.items() if row_id in known_ids}, backup_dir=batch['REVIEW_BACKUP'])
-    except LoiGhiPhien:
+    except SessionWriteError:
         raise
     except (OSError, ValueError, KeyError, review.ReviewChanged) as error:
-        raise LoiGhiPhien(str(error)) from error
+        raise SessionWriteError(str(error)) from error
     if schedule_tracker:
         so_nen.scheduler().schedule(session, batch['REVIEW'])
     return {'phien': session, 'so_dong': len(rows), 'json': True}
 
 
-def thay_don(code, hamlet, locality):
+def replace_form_pdf(code, hamlet, locality):
     """Ký bù (core/ky_bu — 12/11/2026): "<Mã> - GCN.pdf" trong bieu_mau_da_ky/<thôn>/<Mã>/ vừa được thay bằng bản có chữ ký → chép đè
     bản sao trong ho_so/<Mã>/ của phiên ddk_<thôn> (bản chưa ký đã nằm trong _cu_ của sổ đơn), sửa sha / cỡ file của nó trong manifest
     và trong JSON hồ sơ (thêm 'ky_bu': giờ). Dòng báo cáo, bảng rà soát, sổ theo dõi không đổi. Không dùng config toàn cục cho đường dẫn
@@ -275,5 +275,5 @@ def thay_don(code, hamlet, locality):
             record['ky_bu'] = now
             config.write_json(record_path, record)
     except (OSError, ValueError, KeyError, IndexError) as error:
-        raise LoiGhiPhien(str(error)) from error
+        raise SessionWriteError(str(error)) from error
     return session

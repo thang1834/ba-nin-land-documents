@@ -1,6 +1,6 @@
 """Trang Nhập đơn đăng ký trên bản web (GĐ9-3, docs/ban-web.md): máy chủ trung tâm dựng giấy thay máy chủ giao diện 8501 — bản web không
 có 8501. Cùng khuôn với /api/nhap-don/* của 8501 (ui/api/routers/nhap_don.py) để trang dùng một cách gọi; quy tắc là mã chung:
-ô form → core/nhap_don_form (chuan_bi, thong_bao), điền mẫu / thông báo / HTML / PDF → core/don_dang_ky (create_form, create_notice,
+ô form → core/nhap_don_form (prepare, notice_data), điền mẫu / thông báo / HTML / PDF → core/don_dang_ky (create_form, create_notice,
 form_html, pdf_from_html, split_pdf, dossier_code). Mẫu Word là data/templates/word/ của gói mã máy chủ (dua_len.py gói kèm data/templates —
 cùng mẫu với app). Kính gửi, địa danh dòng ký, mã xã, thôn theo địa bàn trong CSDL (don_dkdd.cau_hinh_cua), ngày làm đơn là hôm nay.
 
@@ -29,7 +29,7 @@ POST /api/v1/dia-ban/{id}/nhap-don/mo-da-luu        quyền sửa — {id}: nạ
                                                     form, luu_luc, phien, co_chu_ky, ngay_don} + ma_khach, phien_ban (trang gửi lại ở
                                                     POST /dia-ban/{id}/don → cập nhật đúng đơn đó). Phiên = đơn đang mở MỚI chép sẵn chữ
                                                     ký + hai mặt thẻ đã lưu. Đơn điện thoại gửi (app Bá Nin Quét, chưa sửa trên máy
-                                                    tính): bản ghi của app đổi sang ô nhập bằng core/nhap_don_form.form_dien_thoai, kèm
+                                                    tính): bản ghi của app đổi sang ô nhập bằng core/nhap_don_form.phone_form_input, kèm
                                                     tu_dien_thoai + canh_bao (câu cho dải Đơn đã lưu: dựng lại đơn từ mẫu, giữ GT.pdf,
                                                     phần không đưa được vào form). Đơn đã chuyển vào OCR: mở được, kèm câu nhắc (Lưu
                                                     thay đổi gỡ kết quả OCR cũ, đơn về Đã lưu); đã hủy → 409
@@ -117,7 +117,7 @@ def loi():
 _, _F, _ = loi()
 
 
-class DonWeb(_F.DonForm):
+class DonWeb(_F.FormBody):
     """Thân xem trước / Word / PDF: mẫu, ô nhập, giấy (don / tb), ô Thông báo, phiên đơn — như Don của 8501; don_id = id đơn đang mở."""
     don_id: str = Field('', max_length=40)
     don_rev: int = 0                                # chỉ để thân đổi khi có ảnh mới (trang lấy lại bản xem trước)
@@ -167,9 +167,9 @@ def _addressee_and_place(session, locality):
 def _prepare_form(payload, addressee, place):
     _, F, _ = loi()
     try:
-        mau, d = F.chuan_bi(payload)
-    except F.LoiForm as e:
-        raise _field_error(e.truong, str(e)) from None
+        mau, d = F.prepare(payload)
+    except F.FormError as e:
+        raise _field_error(e.field, str(e)) from None
     d.update(kinh_gui=addressee, dia_danh=place)
     return mau, d
 
@@ -191,15 +191,15 @@ def _paper_document(session, locality, payload, images=None):
     mau, d = _prepare_form(payload, kinh_gui, dia_danh)
     if payload.documents == 'tb':
         try:
-            tb = F.thong_bao(payload)
-        except F.LoiForm as e:
-            raise _field_error(e.truong, str(e)) from None
+            tb = F.notice_data(payload)
+        except F.FormError as e:
+            raise _field_error(e.field, str(e)) from None
         try:
             doc = DD.create_notice(mau, d, tb)
         except Exception as e:  # noqa: BLE001 — như _dien
             raise LoiApi(422, 'mau_loi', f'Không dựng được thông báo: {TB.message_from_error(e)}') from None
         return doc, DD.notice_filename(mau, d), True
-    return _fill_form(mau, F.gan_anh(d, images)), DD.form_filename(mau, d), False
+    return _fill_form(mau, F.attach_images(d, images)), DD.form_filename(mau, d), False
 
 
 # ------------------------------------------------------------------------------------------------------------ phiên đơn (ảnh)
@@ -287,7 +287,7 @@ def _session_status(session, user, form, processed):
     moi_nhat = session.execute(select(M.DonMo.id).where(M.DonMo.dia_ban_id == form.dia_ban_id, M.DonMo.nguoi_dung_id == form.nguoi_dung_id,
                                                       M.DonMo.dong_luc.is_(None))
                              .order_by(M.DonMo.mo_luc.desc(), M.DonMo.id.desc()).limit(1)).scalar()
-    tt = loi()[1].trang_thai_phien(g, moi_nhat == form.id)
+    tt = loi()[1].session_status(g, moi_nhat == form.id)
     if any(v.get('cho') for v in g['anh'].values()):
         # mặt thẻ chờ việc anh_don: có máy thợ nào sẽ đọc chữ in không (câu nhắc của trang khác nhau) — như cửa Rust
         from trung_tam import may_tho as MT
@@ -425,7 +425,7 @@ def word_da_luu(id_: int, don_id: int, request: Request, user: NguoiHienTai = DA
                 anh[loai] = store.mo(session.get(M.Tep, tid).sha256).read_bytes()
             except KhongCoTep:
                 pass
-    doc = _fill_form(mau, F.gan_anh(d, anh))
+    doc = _fill_form(mau, F.attach_images(d, anh))
     if don.nguoi_dung_id != user.nguoi.id:                      # đơn của người khác: ai tải, lúc nào (27/11/2026)
         nhat_ky.ghi(session, user, 'tai_ve', DK.EVENT_OBJECT, don.id, sau={'ma': don.ma, 'tep': 'Word'}, dia_ban_id=id_)
     return _download_response(DD.docx_bytes(doc), DD.MIME_DOCX, DD.form_filename(mau, d), 'Don_dang_ky.docx')
@@ -478,12 +478,12 @@ def dung_don(id_: int, payload: DungDonWeb, request: Request, user: NguoiHienTai
         except (cccd.ChuaKy, ValueError, ANH.AnhHong, ANH.AnhKhongHopLe) as e:
             raise LoiApi(422, 'anh_hong', TB.message_from_error(e)) from None
     co = {k: bool(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}
-    canh_bao = loi()[1].canh_bao_anh(co)
+    canh_bao = loi()[1].image_warnings(co)
     if payload.sua_id and not (co['truoc'] or co['sau']):
         # sửa đơn đã lưu đã có "GT.pdf" (đơn điện thoại gửi: không có ảnh thẻ để nạp lại): lưu không gửi GT mới nên GT cũ giữ nguyên
         sd = session.execute(select(M.DonDkdd).where(M.DonDkdd.id == _parse_form_id(payload.sua_id, 'sua_id'), M.DonDkdd.dia_ban_id == locality.id)).scalar()
         if sd is not None and co_gt(sd):
-            canh_bao = [c for c in canh_bao if c != loi()[1].CANH_BAO_THE]
+            canh_bao = [c for c in canh_bao if c != loi()[1].NO_ID_CARD_WARNING]
     if payload.chi_kiem:
         return JSONResponse({'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'canh_bao': canh_bao,
                              'da_co': _existing_form(session, user, locality.id, ma, payload.sua_id)}, headers=NO_STORE_HEADERS)
@@ -494,7 +494,7 @@ def dung_don(id_: int, payload: DungDonWeb, request: Request, user: NguoiHienTai
             d['ngay'] = date.fromisoformat(payload.ngay)
         except ValueError:
             raise _field_error('ngay', 'Ngày trên đơn không hợp lệ.') from None
-    pdf_ = _html_to_pdf(DD.form_html(_fill_form(mau, loi()[1].gan_anh(d, anh)), ma))
+    pdf_ = _html_to_pdf(DD.form_html(_fill_form(mau, loi()[1].attach_images(d, anh)), ma))
     if co['truoc'] or co['sau']:
         don_pdf, gt_pdf = _split_pdf(pdf_)
         if not gt_pdf:
@@ -548,14 +548,14 @@ def _split_pdf(pdf_bytes):
 
 # ------------------------------------------------------------------------------------------------------------ dấu phân loại Bước 1
 @router.post('/dia-ban/{id_}/nhap-don/thua')
-def tra_thua(id_: int, payload: _F.TraThua, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def tra_thua(id_: int, payload: _F.ParcelLookup, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Tờ / thửa đang gõ có trong danh sách phân loại Bước 1 của địa bàn không — như POST /api/nhap-don/thua của 8501, dữ liệu là Bước 1
-    + quy chủ trên máy chủ (ban_do.du_lieu cả xã — cùng nguồn trang Bản đồ); tra bằng nhap_don_form.ket_qua_thua. Không ghi gì."""
+    + quy chủ trên máy chủ (ban_do.du_lieu cả xã — cùng nguồn trang Bản đồ); tra bằng nhap_don_form.parcel_lookup. Không ghi gì."""
     from trung_tam import ban_do as BDT
     locality = _require_locality(session, user, id_, 'xem')
     dl = BDT.du_lieu(session, locality.id, '')
     co = bool(dl['dot'])
-    return JSONResponse({'co_buoc1': co, 'loi': '', 'thua': loi()[1].ket_qua_thua(dl['gd1'], co, payload.thua)}, headers=NO_STORE_HEADERS)
+    return JSONResponse({'co_buoc1': co, 'loi': '', 'thua': loi()[1].parcel_lookup(dl['gd1'], co, payload.thua)}, headers=NO_STORE_HEADERS)
 
 
 # ------------------------------------------------------------------------------------------------------------ phiên đơn (tuyến)
@@ -696,10 +696,10 @@ def mo_da_luu(id_: int, payload: MoDaLuuVao, request: Request, user: NguoiHienTa
     if don.trang_thai == 'huy':
         raise LoiApi(409, 'da_huy', 'Đơn này đã hủy.')
     o_nhap, canh_bao, ngay_dt = (don.form or {}).get('o_nhap'), [], None
-    tu_dt = _F.la_don_dien_thoai(don.form)
+    tu_dt = _F.is_phone_form(don.form)
     if tu_dt:
         # đơn điện thoại gửi, chưa sửa trên máy tính: đổi bản ghi của app sang ô nhập của trang (17/11/2026)
-        dt = _F.form_dien_thoai(don.form)
+        dt = _F.phone_form_input(don.form)
         o_nhap, ngay_dt = dt['o_nhap'], dt['ngay_don']
         canh_bao = [PHONE_REBUILT_NOTE.format(ma=don.ma)]
     if not isinstance(o_nhap, dict) or not o_nhap:

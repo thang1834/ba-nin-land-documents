@@ -495,7 +495,7 @@ def test_du_lieu_dong_va_don(m):
 
 
 def _ghi_don(goc_, i, r):
-    p = goc_ / f'{i:02d}.11' / str(i) / SD.TEP
+    p = goc_ / f'{i:02d}.11' / str(i) / SD.RECORD_FILE
     p.parent.mkdir(parents=True)
     p.write_text(r if isinstance(r, str) else json.dumps(r, ensure_ascii=False), encoding='utf-8')
 
@@ -503,15 +503,15 @@ def _ghi_don(goc_, i, r):
 def test_don_da_luu_va_xuat(m, tmp_path, monkeypatch, capsys, dia_ban):
     """Bước 5 [7] trọn: cùng file Word, cùng sổ, cùng dòng in, cùng tóm tắt."""
     kho = tmp_path / 'nhap_don'
-    luu = {'trang_thai': SD.DA_LUU, 'mau': 'nn1', 'du_lieu': don('nn1', loai_dat='', thua='6', to='5', ngay=None, thoi_diem='1993')}
+    luu = {'trang_thai': SD.SAVED, 'mau': 'nn1', 'du_lieu': don('nn1', loai_dat='', thua='6', to='5', ngay=None, thoi_diem='1993')}
     _ghi_don(kho, 1, {**luu, 'ma': 'CHUACOGIAY_1_2_3', 'tao_luc': '2026-11-01T08:00:00', 'cap_nhat_luc': '2026-11-02T08:00:00'})
     _ghi_don(kho, 2, {**luu, 'ma': 'chuacogiay_1_2_3', 'tao_luc': '2026-11-01T09:00:00', 'du_lieu': {'ho_ten': 'cũ'}})
     _ghi_don(kho, 3, {**luu, 'ma': 'CHUACOGIAY_1_2_4', 'mau': 'nnN', 'tao_luc': 'x',
                       'du_lieu': {'cac_thua': [{'thua': '8', 'to': '7'}, {'thua': '1', 'to': '1'}, {'thua': ''}]}})
-    _ghi_don(kho, 4, {**luu, 'ma': 'CHUACOGIAY_1_2_5', 'trang_thai': SD.DA_XOA})
+    _ghi_don(kho, 4, {**luu, 'ma': 'CHUACOGIAY_1_2_5', 'trang_thai': SD.DELETED})
     _ghi_don(kho, 5, '{hỏng')
     _ghi_don(kho, 6, '[]')
-    tep = [f.read_text(encoding='utf-8') for f in sorted(kho.glob(f'*/*/{SD.TEP}'))]
+    tep = [f.read_text(encoding='utf-8') for f in sorted(kho.glob(f'*/*/{SD.RECORD_FILE}'))]
     da_luu = TK.saved_forms(kho)
     assert m.tb_don_da_luu(tep) == da_luu and len(da_luu) == 2
 

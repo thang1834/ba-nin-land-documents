@@ -108,12 +108,12 @@ def saved_forms(root):
     """Sổ đơn đã lưu của trang Nhập đơn (data/<địa bàn>/nhap_don/) → {khóa mã hồ sơ: bản ghi don.json còn hiệu lực, mới nhất}."""
     _, SD = _core()
     out = {}
-    for f in sorted(Path(root).glob(f'*/*/{SD.TEP}')) if root else []:
+    for f in sorted(Path(root).glob(f'*/*/{SD.RECORD_FILE}')) if root else []:
         try:
             r = json.loads(f.read_text(encoding='utf-8'))
         except (OSError, ValueError):
             continue
-        if not isinstance(r, dict) or r.get('trang_thai') != SD.DA_LUU or not r.get('ma'):
+        if not isinstance(r, dict) or r.get('trang_thai') != SD.SAVED or not r.get('ma'):
             continue
         k = config.dossier_code_key(r['ma'])
         if k not in out or str(r.get('cap_nhat_luc') or r.get('tao_luc') or '') >= str(out[k].get('cap_nhat_luc') or out[k].get('tao_luc') or ''):

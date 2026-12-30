@@ -217,7 +217,7 @@ def test_trang_biet_cot_thieu_cua_so_cau_truc_cu(tmp_path):
     thieu2 = []
     tracker_io.load(_tracker(tmp_path), thieu2)
     assert thieu2 == []
-    khoa = tracker_io.khoa_tim({'Mã tờ-thửa': '1_1', 'Hồ sơ GCN/GT': 'AA 000123', 'Chủ sử dụng xác minh': 'Phạm Văn Sắc',
+    khoa = tracker_io.search_key({'Mã tờ-thửa': '1_1', 'Hồ sơ GCN/GT': 'AA 000123', 'Chủ sử dụng xác minh': 'Phạm Văn Sắc',
                                 'Đơn ĐKĐĐ': 'CHUACOGIAY_01234_1_1'})
     assert all(x in khoa for x in ('1_1', 'pham van sac', 'aa 000123', 'chuacogiay_01234_1_1'))
 
