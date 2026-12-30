@@ -1233,14 +1233,14 @@ def test_hang_so_chep_tay_khop_ban_python():
         return re.search(rf'const {ten}: [^=]+= ([^;]+);', (tuyen / tep).read_text('utf-8'))[1]
     for tep, ten, gt in (('lich_su.rs', 'SO_DONG_TRANG', lich_su_doc.SO_DONG_TRANG), ('lich_su.rs', 'CHU_TOI_DA', lich_su_doc.CHU_TOI_DA),
                          ('lich_su.rs', 'DONG_DA_XOA_TOI_DA', lich_su_doc.DONG_DA_XOA_TOI_DA), ('nhat_ky.rs', 'TRAN_CHI_TIET', nhat_ky_xem.TRAN_CHI_TIET),
-                         ('tho.rs', 'PHUT_HOAT_DONG', may_tho.PHUT_HOAT_DONG), ('don.rs', 'ID_MAY_QUAN_TRI', don_dkdd.ID_MAY_QUAN_TRI)):
+                         ('tho.rs', 'PHUT_HOAT_DONG', may_tho.PHUT_HOAT_DONG), ('don.rs', 'ID_MAY_QUAN_TRI', don_dkdd.ADMIN_MACHINE_ID)):
         assert hang(tep, ten) == str(gt), ten
-    for tep, ten, gt in (('don.rs', 'MA_KHACH_MAY', don_dkdd.MA_KHACH_MAY), ('don.rs', 'TEN_MAY_QUAN_TRI', don_dkdd.TEN_MAY_QUAN_TRI)):
+    for tep, ten, gt in (('don.rs', 'MA_KHACH_MAY', don_dkdd.ADMIN_MACHINE_CLIENT_PREFIX), ('don.rs', 'TEN_MAY_QUAN_TRI', don_dkdd.ADMIN_MACHINE_NAME)):
         assert hang(tep, ten) == f'"{gt}"', ten
     assert re.findall(r'"([^"]+)"', hang('tiep_nhan.rs', 'CHO')) == list(tiep_nhan.CHO)
     from trung_tam.csdl import thoat_like
     # #1031: tiền tố thoát _ của LIKE kèm ESCAPE, như startswith(autoescape=True) bên Python
-    mau = thoat_like(don_dkdd.MA_KHACH_MAY).replace('\\', '\\\\')   # trong chuỗi Rust, mỗi dấu chéo viết gấp đôi
+    mau = thoat_like(don_dkdd.ADMIN_MACHINE_CLIENT_PREFIX).replace('\\', '\\\\')   # trong chuỗi Rust, mỗi dấu chéo viết gấp đôi
     assert f"LIKE '{mau}%' ESCAPE '\\\\'" in (tuyen / 'don.rs').read_text('utf-8')
     assert re.findall(r'"([^"]+)"', re.search(r'contains\(&trang_thai\.as_str\(\)\)', (tuyen / 'tho.rs').read_text('utf-8')) and
                       re.search(r'\[("cho", "dang_lam")\]', (tuyen / 'tho.rs').read_text('utf-8'))[1]) == list(__import__('trung_tam.viec').viec.DANG_MO)

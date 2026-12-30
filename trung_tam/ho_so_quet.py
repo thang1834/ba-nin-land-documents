@@ -18,7 +18,7 @@ from sqlalchemy import delete, select
 from trung_tam import mo_hinh as MODELS
 
 CO_ZIP_TOI_DA = 300 * 1024 * 1024           # = bao_mat.TRAN_THAN (thân yêu cầu lớn nhất máy chủ nhận)
-CO_TEP_TRONG_ZIP = 60 * 1024 * 1024         # = routers/don_dkdd.CO_TEP_TOI_DA (một tệp tải lên kho)
+CO_TEP_TRONG_ZIP = 60 * 1024 * 1024         # = routers/don_dkdd.MAX_FILE_BYTES (một tệp tải lên kho)
 CO_TONG_TRONG_ZIP = 1024 ** 3          # = config.ZIP_MAX_TOTAL_BYTES (trần tổng giải nén ingest.check_zip xét theo header);
 #                                            giai_nen_zip đếm thêm byte THỰC cộng dồn vào kho theo đúng trần này (#1029) — header
 #                                            khai nhỏ hơn thực tế cũng không đưa quá trần vào kho; không hạ trần gói thật.

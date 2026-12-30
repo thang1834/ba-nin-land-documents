@@ -438,7 +438,7 @@ fn chu_truy_van(g: &Ghi<'_>, ten: &'static str, t: &mut Than) -> Kq<String> {
     }
 }
 
-/// routers/bao_cao._bao_cao: báo cáo (404) + quyền sửa ở địa bàn của nó → (địa bàn, duong_dan).
+/// routers/bao_cao._require_report: báo cáo (404) + quyền sửa ở địa bàn của nó → (địa bàn, duong_dan).
 async fn bao_cao_sua(g: &mut Ghi<'_>, id: i64) -> Kq<(i64, String)> {
     let r = sqlx::query("SELECT dia_ban_id, duong_dan FROM bao_cao WHERE id = $1")
         .bind(id)

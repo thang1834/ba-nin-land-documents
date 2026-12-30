@@ -18,7 +18,7 @@ use crate::ban_web::bam_hex;
 use crate::loi_api::{Kq, Loi, api, khong_co};
 
 const DOI_TUONG: &str = "don_dkdd";
-/// routers/don_dkdd.TN_ANH_TOI_DA
+/// routers/don_dkdd.MAX_IMAGE_BYTES
 const ANH_TOI_DA: usize = 25 * 1024 * 1024;
 
 #[derive(Serialize)]
@@ -94,7 +94,7 @@ pub async fn chu_ky_cho(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let sha = bam_hex(&du_lieu);
     let co = i64::try_from(du_lieu.len()).map_err(|_| Loi::Nhuong("cỡ ảnh"))?;
     kho_tep::nhan(&goc, &sha, du_lieu).await?;
-    // _ghi_tai_len (tep_id + tep_tai_len) rồi tep_id lần nữa — như bản Python
+    // _record_upload (tep_id + tep_tai_len) rồi tep_id lần nữa — như bản Python
     let tid = tep_id(g, &sha, co).await?;
     sqlx::query(
         "INSERT INTO tep_tai_len (dia_ban_id, tep_id, nguoi_dung_id) VALUES ($1, $2, $3) ON CONFLICT (dia_ban_id, tep_id) DO NOTHING",

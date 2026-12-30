@@ -114,7 +114,7 @@ pub use than::Than;
 
 /// Thân JSON tối đa bản Rust đọc; lớn hơn thì chuyển nguyên sang Python (trần của nó lớn hơn nhiều — bao_mat.TRAN_THAN).
 const TRAN_THAN: usize = 1024 * 1024;
-/// Thân tuyến nhận ảnh: ảnh tối đa 25 MB (don_mo.ANH_TOI_DA) cộng phần khung multipart.
+/// Thân tuyến nhận ảnh: ảnh tối đa 25 MB (don_mo.MAX_IMAGE_BYTES) cộng phần khung multipart.
 const TRAN_ANH: usize = don_mo::ANH_TOI_DA + 1024 * 1024;
 /// Thân JSON lớn của tuyến máy quản trị đẩy lên (lô hồ sơ, tờ bản đồ, cây tệp): lớn hơn thì Python (trần 300 MB của nó).
 const TRAN_DAY_LEN: usize = 64 * 1024 * 1024;

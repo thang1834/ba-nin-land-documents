@@ -295,7 +295,7 @@ async fn cac_thon(g: &mut Ghi<'_>, db_id: i64) -> Kq<Vec<Thon>> {
     .collect()
 }
 
-/// _ds_tinh: ({mã: (tên, cấp)} bản ghi riêng, mã các tỉnh đang có: tỉnh của các địa bàn (cả đã cất) rồi tỉnh có bản ghi riêng).
+/// _province_records: ({mã: (tên, cấp)} bản ghi riêng, mã các tỉnh đang có: tỉnh của các địa bàn (cả đã cất) rồi tỉnh có bản ghi riêng).
 async fn ds_tinh(g: &mut Ghi<'_>) -> Kq<(Vec<(String, String, String)>, Vec<String>)> {
     let mut rieng = Vec::new();
     for r in sqlx::query("SELECT ma, ten, cap FROM tinh ORDER BY ma")
@@ -322,7 +322,7 @@ async fn ds_tinh(g: &mut Ghi<'_>) -> Kq<(Vec<(String, String, String)>, Vec<Stri
     Ok((rieng, ma_tinh))
 }
 
-/// _cap_tinh_khac: cấp tỉnh theo xã đầu tiên cùng tỉnh đã khai Địa chỉ 2 cấp (thoát ký tự đại diện của mã tỉnh, #1031).
+/// _province_level: cấp tỉnh theo xã đầu tiên cùng tỉnh đã khai Địa chỉ 2 cấp (thoát ký tự đại diện của mã tỉnh, #1031).
 async fn cap_tinh_khac(g: &mut Ghi<'_>, ma_tinh: &str) -> Kq<&'static str> {
     let ds: Vec<DiaBan> = sqlx::query(concat!("SELECT ", cot_db!(), " FROM dia_ban WHERE ma LIKE $1 ESCAPE '\\' ORDER BY ma"))
         .bind(format!("{}/%", thoat_like(ma_tinh)))
@@ -452,7 +452,7 @@ impl VungTam {
     }
 }
 
-/// _ve_csdl: dia_ban.json + thon.json của vùng tạm về CSDL (quan_tri.ap_dia_ban, xoa_thua=True).
+/// _sync_workspace_to_db: dia_ban.json + thon.json của vùng tạm về CSDL (quan_tri.ap_dia_ban, xoa_thua=True).
 async fn ve_csdl(g: &mut Ghi<'_>, db: &DiaBan, tep: &Tep) -> Kq<()> {
     let ch = match cau_hinh::tep::json(&tep.dia_ban) {
         Some(J::Tu(t)) => t,
@@ -764,7 +764,7 @@ async fn ghi_doi(
 }
 
 // ------------------------------------------------------------------------------------------------------------ Tỉnh / thành phố
-/// _luu_tinh: thêm / sửa bản ghi riêng của tỉnh; nhật ký khi đổi (không sự kiện).
+/// _save_province: thêm / sửa bản ghi riêng của tỉnh; nhật ký khi đổi (không sự kiện).
 async fn luu_tinh_csdl(g: &mut Ghi<'_>, ma: &str, ten: &str, cap: &str) -> Kq<()> {
     #[derive(Serialize, PartialEq)]
     struct TenCap {
@@ -1008,7 +1008,7 @@ fn than_ten(g: &Ghi<'_>) -> Kq<(String, String, String)> {
     Ok(kq)
 }
 
-/// _kiem_ten
+/// _check_names
 async fn kiem_ten(g: &mut Ghi<'_>, tinh_ma: &str, phuong: &str, ma_xa: &str) -> Kq<KiemTen> {
     let (rieng, ma_tinh) = ds_tinh(g).await?;
     let tinh_ma = py::cat(tinh_ma).to_string();
@@ -1166,7 +1166,7 @@ pub async fn tao(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     )
 }
 
-/// _dat_cat(…, None): đưa lại địa bàn đã cất — nhật ký 'dua_lai' + sự kiện sửa địa bàn.
+/// _set_archived(…, None): đưa lại địa bàn đã cất — nhật ký 'dua_lai' + sự kiện sửa địa bàn.
 async fn dua_lai(g: &mut Ghi<'_>, ma: &str) -> Kq<()> {
     #[derive(Serialize)]
     struct CatLuc {
@@ -1412,7 +1412,7 @@ async fn ho_so(g: &mut Ghi<'_>, db_id: i64) -> Kq<Vec<(String, i64)>> {
     Ok(ra)
 }
 
-/// _dem_ho_so: số hồ sơ của một thôn (so tên như chuan_tdp).
+/// _record_counter: số hồ sơ của một thôn (so tên như chuan_tdp).
 fn dem_ho_so(ho_so: &[(String, i64)]) -> impl Fn(&str) -> i64 + '_ {
     move |ten: &str| {
         let k = chuan_tdp(ten);
@@ -1420,7 +1420,7 @@ fn dem_ho_so(ho_so: &[(String, i64)]) -> impl Fn(&str) -> i64 + '_ {
     }
 }
 
-/// _kiem_thon → (kết quả của QT.kiem_thon, lỗi gộp loi_doi, Địa chỉ 2 cấp đang có, thon_doi mới).
+/// _check_villages → (kết quả của QT.kiem_thon, lỗi gộp loi_doi, Địa chỉ 2 cấp đang có, thon_doi mới).
 async fn kiem_bang_thon(
     g: &mut Ghi<'_>,
     dong: &[DongThon],
@@ -1452,12 +1452,12 @@ async fn kiem_bang_thon(
     Ok((k, dc, doi))
 }
 
-/// `_chu_thon`: chữ thôn theo cấp của địa bàn (phường: TDP — 28/11/2026).
+/// `_village_word`: chữ thôn theo cấp của địa bàn (phường: TDP — 28/11/2026).
 async fn chu_thon_db(g: &mut Ghi<'_>, db_id: i64) -> Kq<&'static str> {
     Ok(loi::thon::chu_thon(crate::tuyen::bao_cao_ngay::cap_xa(&mut *g.kn, db_id).await?.2))
 }
 
-/// _to_theo_bo: ({tên bộ: [tờ]} theo thứ tự bộ, mọi tờ đã đọc xếp theo số).
+/// _sheets_by_set: ({tên bộ: [tờ]} theo thứ tự bộ, mọi tờ đã đọc xếp theo số).
 async fn to_theo_bo(g: &mut Ghi<'_>, db_id: i64) -> Kq<(Vec<(String, Vec<String>)>, Vec<String>)> {
     let bo = sqlx::query("SELECT id, ten FROM bo_ban_do WHERE dia_ban_id = $1 AND bo_luc IS NULL ORDER BY thu_tu, id")
         .bind(db_id)
@@ -1573,7 +1573,7 @@ fn bang_loi(v: Option<&J>) -> Kq<Option<Bang>> {
     kb::bang_quy_doi(v).map_err(|_| Loi::Nhuong("bảng quy đổi có ô không phải số nguyên"))
 }
 
-/// _bang_to: {dong: QT.bang_to(...), thon: [tên]}
+/// _sheet_table: {dong: QT.bang_to(...), thon: [tên]}
 async fn bang_to(g: &mut Ghi<'_>, db: &DiaBan) -> Kq<TraLoi> {
     #[derive(Serialize)]
     struct Dong {
@@ -1678,7 +1678,7 @@ fn bang_than(g: &Ghi<'_>, t: &mut Than) -> Kq<Option<J>> {
     }
 }
 
-/// _quy_doi: {bang, nguon, thon} (như GET /quy-doi-to).
+/// _sheet_conversion: {bang, nguon, thon} (như GET /quy-doi-to).
 async fn ra_quy_doi(g: &mut Ghi<'_>, id: i64, ma: &str) -> Kq<TraLoi> {
     #[derive(Serialize)]
     struct Ra {

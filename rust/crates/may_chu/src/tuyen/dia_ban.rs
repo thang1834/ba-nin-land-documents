@@ -95,7 +95,7 @@ async fn bu_cap_tinh(kn: &mut PgConnection, ds: &mut [DiaBan]) -> Kq<()> {
     Ok(())
 }
 
-/// quan_tri_dia_ban._cap_tinh_khac
+/// quan_tri_dia_ban._province_level
 async fn cap_tinh_khac(kn: &mut PgConnection, ma_tinh: &str) -> Kq<&'static str> {
     for r in sqlx::query("SELECT ma, cau_hinh -> 'dia_chi_2_cap' AS dc FROM dia_ban WHERE ma LIKE $1 ESCAPE '\\' ORDER BY ma")
         .bind(format!("{}/%", thoat_like(ma_tinh)))

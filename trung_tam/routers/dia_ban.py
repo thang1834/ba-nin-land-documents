@@ -4,7 +4,7 @@
   thêm → nhat_ky.ghi (trước / sau) → dong_bo.phat (sự kiện cho app) → tra_loi (lưu phản hồi cho khóa lặp). Tất cả trong MỘT giao dịch
   của yêu cầu (csdl.PHIEN): lỗi ở bước nào thì không bước nào được ghi.
 
-GET    /api/v1/dia-ban                     địa bàn người này được xem (admin: tất cả), kèm số thôn và province_level_name / commune_level_name ('Thành phố',
+GET    /api/v1/dia-ban                     địa bàn người này được xem (admin: tất cả), kèm số thôn và cap_tinh / cap_xa ('Thành phố',
                                            'Xã'… — '' khi chưa biết; ô Địa bàn làm việc của bản web)
 GET    /api/v1/dia-ban/{id}/vbdlis/cau-hinh    quyền xem — cấu hình VBDLIS của địa bàn (GĐ C, 07/12/2026)
 POST   /api/v1/dia-ban/{id}/vbdlis/tien-do     quyền sửa — đẩy tiến độ VBDLIS theo TB (Giai đoạn 4 phần server, 20/12/2026):
@@ -18,8 +18,8 @@ GET    /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat quyền xem — CSV đối chi�
 POST   /api/v1/dia-ban                     admin — {ma, ten_tinh, ten_xa, ma_xa?} → 201; mã đã có → 409 da_co
 PATCH  /api/v1/dia-ban/{id}                admin — {phien_ban, ten_tinh?, ten_xa?, ma_xa?}
 GET    /api/v1/dia-ban/{id}/thon           quyền xem — thôn theo thứ tự
-POST   /api/v1/dia-ban/{id}/thon           quyền sửa — {ten, thu_tu?, to_ban_do?, old_village?} → 201; tên trùng → 409 da_co
-PATCH  /api/v1/thon/{id}                   quyền sửa — {phien_ban, ten?, thu_tu?, to_ban_do?, old_village?}
+POST   /api/v1/dia-ban/{id}/thon           quyền sửa — {ten, thu_tu?, to_ban_do?, thon_cu?} → 201; tên trùng → 409 da_co
+PATCH  /api/v1/thon/{id}                   quyền sửa — {phien_ban, ten?, thu_tu?, to_ban_do?, thon_cu?}
 DELETE /api/v1/thon/{id}?phien_ban=…       quyền sửa — bản cũ còn trong nhật ký (`truoc`)"""
 
 import re
@@ -44,24 +44,24 @@ from trung_tam.vbdlis_xuat_du_lieu import viet_csv
 from trung_tam.xac_thuc import ADMIN, DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
-GIO_VN = timezone(timedelta(hours=7))   # ngày/giờ trong tên file xuất theo giờ Việt Nam, không theo múi giờ máy chủ
-MA_DIA_BAN = r'^[a-z0-9_]+/[a-z0-9_]+$'            # như đường dẫn data/: bac_ninh/cam_ly
-COT_DIA_BAN = ('ma', 'ten_tinh', 'ten_xa', 'ma_xa')
-COT_THON = ('ten', 'thu_tu', 'to_ban_do', 'thon_cu')
+VN_TZ = timezone(timedelta(hours=7))   # ngày/giờ trong tên file xuất theo giờ Việt Nam, không theo múi giờ máy chủ
+LOCALITY_CODE_RE = r'^[a-z0-9_]+/[a-z0-9_]+$'            # như đường dẫn data/: bac_ninh/cam_ly
+LOCALITY_COLUMNS = ('ma', 'ten_tinh', 'ten_xa', 'ma_xa')
+VILLAGE_COLUMNS = ('ten', 'thu_tu', 'to_ban_do', 'thon_cu')
 
 
-def ra_dia_ban(db, so_thon=None):
-    kq = {'id': db.id, 'ma': db.ma, 'ten_tinh': db.ten_tinh, 'ten_xa': db.ten_xa, 'ma_xa': db.ma_xa, 'phien_ban': db.phien_ban}
+def ra_dia_ban(locality, so_thon=None):
+    kq = {'id': locality.id, 'ma': locality.ma, 'ten_tinh': locality.ten_tinh, 'ten_xa': locality.ten_xa, 'ma_xa': locality.ma_xa, 'phien_ban': locality.phien_ban}
     return kq if so_thon is None else {**kq, 'so_thon': so_thon}
 
 
 def ra_thon(t):
     return {'id': t.id, 'dia_ban_id': t.dia_ban_id, 'ten': t.ten, 'thu_tu': t.thu_tu, 'to_ban_do': t.to_ban_do,
-            'thon_cu': t.old_village, 'phien_ban': t.phien_ban}
+            'thon_cu': t.thon_cu, 'phien_ban': t.phien_ban}
 
 
 class DiaBanVao(BaseModel):
-    ma: str = Field(pattern=MA_DIA_BAN, max_length=120)
+    ma: str = Field(pattern=LOCALITY_CODE_RE, max_length=120)
     ten_tinh: str = Field(min_length=1, max_length=200)
     ten_xa: str = Field(min_length=1, max_length=200)
     ma_xa: str | None = Field(default=None, pattern=r'^\d{5}$')
@@ -89,10 +89,10 @@ class ThonSua(BaseModel):
     thon_cu: dict[str, list[str]] | None = None
 
 
-def _sach_to(ds):
+def _clean_sheet_numbers(values):
     """Số tờ: bỏ trống, bỏ 0 đầu, giữ thứ tự, không trùng (như config.normalize_sheet của data/)."""
     out = []
-    for x in ds:
+    for x in values:
         s = str(x).strip()
         s = (s.lstrip('0') or '0') if s.isdigit() else s
         if s and s not in out:
@@ -100,79 +100,79 @@ def _sach_to(ds):
     return out
 
 
-def _sach_thon(gia_tri):
-    if 'ten' in gia_tri:
-        gia_tri['ten'] = re.sub(r'\s+', ' ', gia_tri['ten']).strip()
-    if gia_tri.get('to_ban_do') is not None:
-        gia_tri['to_ban_do'] = _sach_to(gia_tri['to_ban_do'])
-    if gia_tri.get('thon_cu') is not None:
-        gia_tri['thon_cu'] = {k.strip(): _sach_to(v) for k, v in gia_tri['thon_cu'].items() if k.strip()}
-    return gia_tri
+def _clean_village_values(values):
+    if 'ten' in values:
+        values['ten'] = re.sub(r'\s+', ' ', values['ten']).strip()
+    if values.get('to_ban_do') is not None:
+        values['to_ban_do'] = _clean_sheet_numbers(values['to_ban_do'])
+    if values.get('thon_cu') is not None:
+        values['thon_cu'] = {k.strip(): _clean_sheet_numbers(v) for k, v in values['thon_cu'].items() if k.strip()}
+    return values
 
 
-def _dia_ban(phien, id_):
-    db = phien.get(M.DiaBan, id_)
-    if db is None:
+def _require_locality(session, id_):
+    locality = session.get(M.DiaBan, id_)
+    if locality is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    return db
+    return locality
 
 
-def _them(phien, ban_ghi, cau_trung):
+def _add_unique(session, record, duplicate_message):
     """Thêm trong savepoint: vi phạm ràng buộc duy nhất → 409 da_co, giao dịch của yêu cầu vẫn dùng tiếp được."""
-    lop = phien.begin_nested()
-    phien.add(ban_ghi)
+    error_type = session.begin_nested()
+    session.add(record)
     try:
-        lop.commit()
+        error_type.commit()
     except IntegrityError:
-        lop.rollback()
-        raise LoiApi(409, DA_CO, cau_trung) from None
-    phien.refresh(ban_ghi)
-    return ban_ghi
+        error_type.rollback()
+        raise LoiApi(409, DA_CO, duplicate_message) from None
+    session.refresh(record)
+    return record
 
 
 # ------------------------------------------------------------------------------------------------------------ địa bàn
 @router.get('/dia-ban')
-def danh_sach_dia_ban(ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def danh_sach_dia_ban(user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     so = select(M.Thon.dia_ban_id, func.count().label('n')).group_by(M.Thon.dia_ban_id).subquery()
     cau = (select(M.DiaBan, func.coalesce(so.c.n, 0)).outerjoin(so, so.c.dia_ban_id == M.DiaBan.id)
            .where(M.DiaBan.cat_luc.is_(None)).order_by(M.DiaBan.ma))          # địa bàn đã cất (trang Quản trị, mục Xã / phường): không hiện
-    if not ai.la_admin:
-        cau = cau.where(M.DiaBan.id.in_(select(M.QuyenDiaBan.dia_ban_id).where(M.QuyenDiaBan.nguoi_dung_id == ai.nguoi.id)))
-    hang = phien.execute(cau).all()
+    if not user.la_admin:
+        cau = cau.where(M.DiaBan.id.in_(select(M.QuyenDiaBan.dia_ban_id).where(M.QuyenDiaBan.nguoi_dung_id == user.nguoi.id)))
+    hang = session.execute(cau).all()
     from trung_tam.routers.quan_tri_dia_ban import cap_dia_ban          # chữ cấp cho ô Địa bàn làm việc của bản web (17/11/2026)
-    cap = cap_dia_ban(phien, [db for db, _ in hang])
-    return [{**ra_dia_ban(db, n), **cap.get(db.id, {})} for db, n in hang]
+    cap = cap_dia_ban(session, [locality for locality, _ in hang])
+    return [{**ra_dia_ban(locality, n), **cap.get(locality.id, {})} for locality, n in hang]
 
 
 @router.post('/dia-ban')
-def them_dia_ban(vao: DiaBanVao, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+def them_dia_ban(payload: DiaBanVao, user: NguoiHienTai = ADMIN, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
         return cu
-    db = _them(phien, M.DiaBan(**vao.model_dump()), 'Mã địa bàn này đã có.')
-    nhat_ky.ghi(phien, ai, 'them', 'dia_ban', db.id, sau=nhat_ky.anh(db, COT_DIA_BAN), dia_ban_id=db.id)
-    dong_bo.phat(phien, 'them', 'dia_ban', db.id, db.id, ra_dia_ban(db))
-    return dong_bo.tra_loi(phien, lap, 201, ra_dia_ban(db))
+    locality = _add_unique(session, M.DiaBan(**payload.model_dump()), 'Mã địa bàn này đã có.')
+    nhat_ky.ghi(session, user, 'them', 'dia_ban', locality.id, sau=nhat_ky.anh(locality, LOCALITY_COLUMNS), dia_ban_id=locality.id)
+    dong_bo.phat(session, 'them', 'dia_ban', locality.id, locality.id, ra_dia_ban(locality))
+    return dong_bo.tra_loi(session, replay, 201, ra_dia_ban(locality))
 
 
 @router.patch('/dia-ban/{id_}')
-def sua_dia_ban(id_: int, vao: DiaBanSua, ai: NguoiHienTai = ADMIN, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+def sua_dia_ban(id_: int, payload: DiaBanSua, user: NguoiHienTai = ADMIN, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
         return cu
-    truoc = nhat_ky.anh(_dia_ban(phien, id_), COT_DIA_BAN)
-    db = dong_bo.cap_nhat(phien, M.DiaBan, id_, vao.phien_ban, vao.model_dump(exclude={'phien_ban'}, exclude_unset=True), ra_dia_ban)
-    nhat_ky.ghi(phien, ai, 'sua', 'dia_ban', db.id, truoc=truoc, sau=nhat_ky.anh(db, COT_DIA_BAN), dia_ban_id=db.id)
-    dong_bo.phat(phien, 'sua', 'dia_ban', db.id, db.id, ra_dia_ban(db))
-    return dong_bo.tra_loi(phien, lap, 200, ra_dia_ban(db))
+    truoc = nhat_ky.anh(_require_locality(session, id_), LOCALITY_COLUMNS)
+    locality = dong_bo.cap_nhat(session, M.DiaBan, id_, payload.phien_ban, payload.model_dump(exclude={'phien_ban'}, exclude_unset=True), ra_dia_ban)
+    nhat_ky.ghi(session, user, 'sua', 'dia_ban', locality.id, truoc=truoc, sau=nhat_ky.anh(locality, LOCALITY_COLUMNS), dia_ban_id=locality.id)
+    dong_bo.phat(session, 'sua', 'dia_ban', locality.id, locality.id, ra_dia_ban(locality))
+    return dong_bo.tra_loi(session, replay, 200, ra_dia_ban(locality))
 
 
 # ------------------------------------------------------------------------------------------------------------ VBDLIS
 @router.get('/dia-ban/{id_}/vbdlis/cau-hinh')
-def cau_hinh_vbdlis(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def cau_hinh_vbdlis(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Cấu hình VBDLIS của địa bàn (GĐ C, 07/12/2026): đọc từ cột `dia_ban.cau_hinh_vbdlis` — quản trị viên + người có
     quyền xem ở địa bàn. Extension (Giai đoạn 3) và exporter (Giai đoạn 2) đọc đúng cấu hình này, không hard-code xã."""
-    db = _dia_ban(phien, id_)
-    kiem_quyen(phien, ai, db.id, 'xem')
-    return VBDLIS.ra_cau_hinh(db)
+    locality = _require_locality(session, id_)
+    kiem_quyen(session, user, locality.id, 'xem')
+    return VBDLIS.ra_cau_hinh(locality)
 
 
 class VbdlisTienDoVao(BaseModel):
@@ -203,27 +203,27 @@ class VbdlisTienDoLo(BaseModel):
     ban_ghi: list[VbdlisTienDoVao] = Field(min_length=1, max_length=500)
 
 
-def _ra_tien_do(r):
+def _progress_payload(row):
     gio = lambda v: v.isoformat() if v is not None else None     # noqa: E731
-    return {'tb': r.tb, 'so_bien_nhan': r.so_bien_nhan, 'trang_thai': r.trang_thai,
-            'gio_tiep_nhan': gio(r.gio_tiep_nhan), 'gio_nhap_don': gio(r.gio_nhap_don),
-            'gio_chuyen_ld': gio(r.gio_chuyen_ld), 'gio_tra': gio(r.gio_tra),
-            'cap_nhat_luc': gio(r.cap_nhat_luc), 'nguon': r.nguon}
+    return {'tb': row.tb, 'so_bien_nhan': row.so_bien_nhan, 'trang_thai': row.trang_thai,
+            'gio_tiep_nhan': gio(row.gio_tiep_nhan), 'gio_nhap_don': gio(row.gio_nhap_don),
+            'gio_chuyen_ld': gio(row.gio_chuyen_ld), 'gio_tra': gio(row.gio_tra),
+            'cap_nhat_luc': gio(row.cap_nhat_luc), 'nguon': row.nguon}
 
 
 @router.post('/dia-ban/{id_}/vbdlis/tien-do')
-def day_tien_do_vbdlis(id_: int, vao: VbdlisTienDoLo, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def day_tien_do_vbdlis(id_: int, payload: VbdlisTienDoLo, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Đẩy tiến độ VBDLIS lên máy chủ (Giai đoạn 4 phần server): quyền sửa ở địa bàn (phiên đăng nhập hiện có — cách xác
     thực riêng cho extension trên máy thợ là gate Giai đoạn 3, chưa chốt, không tự tạo cơ chế mới ở đây). Chỉ ghi đè khi
     `cap_nhat_luc` mới hơn bản đang giữ: đẩy lại cùng file / file cũ hơn không trùng, không kéo lùi. TB trùng trong cùng
     một lượt: bản mới nhất thắng."""
-    kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'sua')
+    kiem_quyen(session, user, _require_locality(session, id_).id, 'sua')
     moi_nhat = {}
-    for b in vao.ban_ghi:
+    for b in payload.ban_ghi:
         if b.tb not in moi_nhat or b.cap_nhat_luc > moi_nhat[b.tb].cap_nhat_luc:
             moi_nhat[b.tb] = b
-    cu = {r.tb: r for r in phien.execute(select(M.VbdlisTienDo).where(
-        M.VbdlisTienDo.dia_ban_id == id_, M.VbdlisTienDo.dot == vao.dot,
+    cu = {r.tb: r for r in session.execute(select(M.VbdlisTienDo).where(
+        M.VbdlisTienDo.dia_ban_id == id_, M.VbdlisTienDo.dot == payload.dot,
         M.VbdlisTienDo.tb.in_(moi_nhat))).scalars()}
     ghi = bo_qua = 0
     for tb, b in moi_nhat.items():
@@ -233,43 +233,43 @@ def day_tien_do_vbdlis(id_: int, vao: VbdlisTienDoLo, ai: NguoiHienTai = DANG_NH
             continue
         gia_tri = b.model_dump()
         if r is None:
-            phien.add(M.VbdlisTienDo(dia_ban_id=id_, dot=vao.dot, nguon='extension', **gia_tri))
+            session.add(M.VbdlisTienDo(dia_ban_id=id_, dot=payload.dot, nguon='extension', **gia_tri))
         else:
             for khoa, v in gia_tri.items():
                 setattr(r, khoa, v)
         ghi += 1
-    phien.flush()
+    session.flush()
     if ghi:      # nhật ký kiểm toán trong cùng giao dịch: chỉ mã đợt + số TB ghi/bỏ qua, không dữ liệu cá nhân
-        nhat_ky.ghi(phien, ai, 'day_len', 'vbdlis_tien_do', vao.dot,
-                    sau={'dot': vao.dot, 'ghi': ghi, 'bo_qua': bo_qua}, dia_ban_id=id_)
-    return {'ok': True, 'dia_ban_id': id_, 'dot': vao.dot, 'ghi': ghi, 'bo_qua': bo_qua}
+        nhat_ky.ghi(session, user, 'day_len', 'vbdlis_tien_do', payload.dot,
+                    sau={'dot': payload.dot, 'ghi': ghi, 'bo_qua': bo_qua}, dia_ban_id=id_)
+    return {'ok': True, 'dia_ban_id': id_, 'dot': payload.dot, 'ghi': ghi, 'bo_qua': bo_qua}
 
 
-def _hang_tien_do_vbdlis(phien, id_, dot, trang_thai):
-    cau = select(M.VbdlisTienDo).where(M.VbdlisTienDo.dia_ban_id == id_, M.VbdlisTienDo.dot == dot)
-    if trang_thai is not None:
-        cau = cau.where(M.VbdlisTienDo.trang_thai == trang_thai)
+def _vbdlis_progress_rows(session, id_, batch, status):
+    query = select(M.VbdlisTienDo).where(M.VbdlisTienDo.dia_ban_id == id_, M.VbdlisTienDo.dot == batch)
+    if status is not None:
+        query = query.where(M.VbdlisTienDo.trang_thai == status)
     # số TB: xếp theo số, không theo chữ ('10' sau '2') — JSON và CSV cùng thứ tự để đối chiếu từng dòng
-    return sorted(phien.execute(cau).scalars(), key=lambda r: int(r.tb))
+    return sorted(session.execute(query).scalars(), key=lambda r: int(r.tb))
 
 
 @router.get('/dia-ban/{id_}/vbdlis/tien-do')
 def xem_tien_do_vbdlis(id_: int, dot: str, trang_thai: Literal['chua', 'tn', 'xong', 'hoan'] | None = None,
-                       ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+                       user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Tiến độ VBDLIS của một đợt (quyền xem): danh sách TB theo số TB + đếm ○/◐/✓/⏸ của cả đợt (đếm không theo bộ lọc)."""
-    kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'xem')
+    kiem_quyen(session, user, _require_locality(session, id_).id, 'xem')
     dem = {tt: 0 for tt in M.TRANG_THAI_VBDLIS_TIEN_DO}
-    for tt, n in phien.execute(select(M.VbdlisTienDo.trang_thai, func.count()).where(
+    for tt, n in session.execute(select(M.VbdlisTienDo.trang_thai, func.count()).where(
             M.VbdlisTienDo.dia_ban_id == id_, M.VbdlisTienDo.dot == dot)
             .group_by(M.VbdlisTienDo.trang_thai)).all():
         dem[tt] = n
-    hang = _hang_tien_do_vbdlis(phien, id_, dot, trang_thai)
-    return {'dia_ban_id': id_, 'dot': dot, 'dem': dem, 'ban_ghi': [_ra_tien_do(r) for r in hang]}
+    hang = _vbdlis_progress_rows(session, id_, dot, trang_thai)
+    return {'dia_ban_id': id_, 'dot': dot, 'dem': dem, 'ban_ghi': [_progress_payload(r) for r in hang]}
 
 
 # Cột trắng của CSV đối chiếu: đúng trường của GET tien-do + khóa địa bàn/đợt để ghép file nhiều đợt.
 # TUYỆT ĐỐI không thêm tên/CCCD/địa chỉ/ly_do_tam_hoan/can_xem — bảng vbdlis_tien_do không có các cột đó.
-COT_CSV_TIEN_DO_VBDLIS = [(k, k) for k in ('dia_ban_id', 'dot', 'tb', 'so_bien_nhan', 'trang_thai',
+VBDLIS_PROGRESS_CSV_COLUMNS = [(k, k) for k in ('dia_ban_id', 'dot', 'tb', 'so_bien_nhan', 'trang_thai',
                                            'gio_tiep_nhan', 'gio_nhap_don', 'gio_chuyen_ld', 'gio_tra',
                                            'cap_nhat_luc', 'nguon')]
 
@@ -277,7 +277,7 @@ COT_CSV_TIEN_DO_VBDLIS = [(k, k) for k in ('dia_ban_id', 'dot', 'tb', 'so_bien_n
 @router.get('/dia-ban/{id_}/vbdlis/tien-do/xuat')
 def xuat_csv_tien_do_vbdlis(id_: int, dot: str = Query(pattern=r'^[A-Za-z0-9._-]{1,64}$'),
                             trang_thai: Literal['chua', 'tn', 'xong', 'hoan'] | None = None,
-                            ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+                            user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """CSV đối chiếu tiến độ VBDLIS của một đợt (#1080, quyền xem như GET tien-do): cùng bộ lọc đợt/trạng thái,
     cùng thứ tự số TB, tiêu đề là tên trường của API để đối chiếu máy–máy. `dot` giữ đúng khuôn mã đợt của POST
     (chữ tự do → 422) nên tên file tải về không chứa ký tự lạ. Nội dung qua `viet_csv` dùng chung của exporter
@@ -287,67 +287,67 @@ def xuat_csv_tien_do_vbdlis(id_: int, dot: str = Query(pattern=r'^[A-Za-z0-9._-]
     docs/quy-uoc-ten-file.md) để không lẫn bản cũ trong thư mục Downloads. Bản Rust ở
     `tuyen_ghi/vbdlis_tien_do.rs` (24/12/2026), chỉ bật bằng dòng đích danh trong file công tắc
     (`CHI_DICH_DANH`) — chưa bật gì trên production."""
-    kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'xem')
-    hang = [{'dia_ban_id': id_, 'dot': dot, **{k: (v if v is not None else '') for k, v in _ra_tien_do(r).items()}}
-            for r in _hang_tien_do_vbdlis(phien, id_, dot, trang_thai)]
+    kiem_quyen(session, user, _require_locality(session, id_).id, 'xem')
+    hang = [{'dia_ban_id': id_, 'dot': dot, **{k: (v if v is not None else '') for k, v in _progress_payload(r).items()}}
+            for r in _vbdlis_progress_rows(session, id_, dot, trang_thai)]
     ten = (f'vbdlis-tien-do-{dot}' + (f'-{trang_thai}' if trang_thai else '')
-           + f"_{datetime.now(GIO_VN):%Y-%m-%d_%H%M}.csv")   # ngày ISO cuối tên (#1041)
-    return Response(viet_csv(hang, COT_CSV_TIEN_DO_VBDLIS), media_type='text/csv; charset=utf-8',
+           + f"_{datetime.now(VN_TZ):%Y-%m-%d_%H%M}.csv")   # ngày ISO cuối tên (#1041)
+    return Response(viet_csv(hang, VBDLIS_PROGRESS_CSV_COLUMNS), media_type='text/csv; charset=utf-8',
                     headers={'Content-Disposition': dau_ten_file(ten),  # RFC 5987 filename* (#1033), như mọi tuyến tải tệp
                              'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
 
 
 # ------------------------------------------------------------------------------------------------------------ thôn
 @router.get('/dia-ban/{id_}/thon')
-def danh_sach_thon(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'xem')
-    return [ra_thon(t) for t in phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == id_)
+def danh_sach_thon(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    kiem_quyen(session, user, _require_locality(session, id_).id, 'xem')
+    return [ra_thon(t) for t in session.execute(select(M.Thon).where(M.Thon.dia_ban_id == id_)
                                               .order_by(M.Thon.thu_tu, M.Thon.id)).scalars()]
 
 
 @router.post('/dia-ban/{id_}/thon')
-def them_thon(id_: int, vao: ThonVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    kiem_quyen(phien, ai, _dia_ban(phien, id_).id, 'sua')
-    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+def them_thon(id_: int, payload: ThonVao, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+    kiem_quyen(session, user, _require_locality(session, id_).id, 'sua')
+    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
         return cu
-    t = _them(phien, M.Thon(dia_ban_id=id_, **_sach_thon(vao.model_dump())), 'Địa bàn đã có thôn / TDP cùng tên.')
-    nhat_ky.ghi(phien, ai, 'them', 'thon', t.id, sau=nhat_ky.anh(t, COT_THON), dia_ban_id=id_)
-    dong_bo.phat(phien, 'them', 'thon', t.id, id_, ra_thon(t))
-    return dong_bo.tra_loi(phien, lap, 201, ra_thon(t))
+    t = _add_unique(session, M.Thon(dia_ban_id=id_, **_clean_village_values(payload.model_dump())), 'Địa bàn đã có thôn / TDP cùng tên.')
+    nhat_ky.ghi(session, user, 'them', 'thon', t.id, sau=nhat_ky.anh(t, VILLAGE_COLUMNS), dia_ban_id=id_)
+    dong_bo.phat(session, 'them', 'thon', t.id, id_, ra_thon(t))
+    return dong_bo.tra_loi(session, replay, 201, ra_thon(t))
 
 
-def _thon(phien, id_):
-    t = phien.get(M.Thon, id_)
-    if t is None:
+def _require_village(session, id_):
+    village = session.get(M.Thon, id_)
+    if village is None:
         raise LoiApi(404, KHONG_CO, 'Không có thôn / TDP này (có thể đã bị xóa).')
-    return t
+    return village
 
 
 @router.patch('/thon/{id_}')
-def sua_thon(id_: int, vao: ThonSua, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    cu_thon = _thon(phien, id_)
-    kiem_quyen(phien, ai, cu_thon.dia_ban_id, 'sua')
-    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+def sua_thon(id_: int, payload: ThonSua, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+    cu_thon = _require_village(session, id_)
+    kiem_quyen(session, user, cu_thon.dia_ban_id, 'sua')
+    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
         return cu
-    truoc = nhat_ky.anh(cu_thon, COT_THON)
-    thay = _sach_thon(vao.model_dump(exclude={'phien_ban'}, exclude_unset=True))
+    truoc = nhat_ky.anh(cu_thon, VILLAGE_COLUMNS)
+    thay = _clean_village_values(payload.model_dump(exclude={'phien_ban'}, exclude_unset=True))
     try:
-        with phien.begin_nested():
-            t = dong_bo.cap_nhat(phien, M.Thon, id_, vao.phien_ban, thay, ra_thon)
+        with session.begin_nested():
+            t = dong_bo.cap_nhat(session, M.Thon, id_, payload.phien_ban, thay, ra_thon)
     except IntegrityError:
         raise LoiApi(409, DA_CO, 'Địa bàn đã có thôn / TDP cùng tên.') from None
-    nhat_ky.ghi(phien, ai, 'sua', 'thon', t.id, truoc=truoc, sau=nhat_ky.anh(t, COT_THON), dia_ban_id=t.dia_ban_id)
-    dong_bo.phat(phien, 'sua', 'thon', t.id, t.dia_ban_id, ra_thon(t))
-    return dong_bo.tra_loi(phien, lap, 200, ra_thon(t))
+    nhat_ky.ghi(session, user, 'sua', 'thon', t.id, truoc=truoc, sau=nhat_ky.anh(t, VILLAGE_COLUMNS), dia_ban_id=t.dia_ban_id)
+    dong_bo.phat(session, 'sua', 'thon', t.id, t.dia_ban_id, ra_thon(t))
+    return dong_bo.tra_loi(session, replay, 200, ra_thon(t))
 
 
 @router.delete('/thon/{id_}')
-def xoa_thon(id_: int, phien_ban: int, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    cu_thon = _thon(phien, id_)
-    kiem_quyen(phien, ai, cu_thon.dia_ban_id, 'sua')
-    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+def xoa_thon(id_: int, phien_ban: int, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+    cu_thon = _require_village(session, id_)
+    kiem_quyen(session, user, cu_thon.dia_ban_id, 'sua')
+    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
         return cu
-    t = dong_bo.xoa(phien, M.Thon, id_, phien_ban, ra_thon)
-    nhat_ky.ghi(phien, ai, 'xoa', 'thon', id_, truoc=nhat_ky.anh(t, COT_THON), dia_ban_id=t.dia_ban_id)
-    dong_bo.phat(phien, 'xoa', 'thon', id_, t.dia_ban_id, {'id': id_})
-    return dong_bo.tra_loi(phien, lap, 200, {'ok': True, 'id': id_})
+    t = dong_bo.xoa(session, M.Thon, id_, phien_ban, ra_thon)
+    nhat_ky.ghi(session, user, 'xoa', 'thon', id_, truoc=nhat_ky.anh(t, VILLAGE_COLUMNS), dia_ban_id=t.dia_ban_id)
+    dong_bo.phat(session, 'xoa', 'thon', id_, t.dia_ban_id, {'id': id_})
+    return dong_bo.tra_loi(session, replay, 200, {'ok': True, 'id': id_})

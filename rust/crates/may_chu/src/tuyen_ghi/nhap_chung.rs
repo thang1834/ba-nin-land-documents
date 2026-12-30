@@ -10,7 +10,7 @@ use super::than::Than;
 use crate::loi_api::{Kq, Loi, api};
 use crate::tuyen::ban_do::json::{self as bj, J};
 
-/// routers/nhap.KHONG_NHAP_DUOC
+/// routers/nhap.IMPORT_FAILED_CODE
 const KHONG_NHAP_DUOC: &str = "khong_nhap_duoc";
 
 /// `_nhap`: câu dừng (SystemExit) của hàm nhập → 422 `khong_nhap_duoc`.
