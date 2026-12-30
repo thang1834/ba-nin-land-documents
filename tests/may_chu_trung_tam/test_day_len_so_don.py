@@ -37,7 +37,7 @@ def so(goc):  # noqa: F811
                       'phien': phien}, anh, moment=luc)
 
     a = don('CL 000111', 'Thôn A', datetime(2026, 11, 11, 9, 5), phien='ddk_thon_a', gt=True,
-            images={'chu_ky': b'\x89PNG chu ky', 'truoc': b'\xff\xd8\xff truoc', 'sau': b'\xff\xd8\xff sau'})
+            anh={'chu_ky': b'\x89PNG chu ky', 'truoc': b'\xff\xd8\xff truoc', 'sau': b'\xff\xd8\xff sau'})
     s.cap_nhat(a['id'], {}, 'ky_bu', {'ma': a['ma']}, moment=datetime(2026, 11, 13, 15, 0))
     b = don('CL 000222', 'Thôn B', datetime(2026, 11, 12, 10, 30))
     c = don('CL 000333', 'Thôn B', datetime(2026, 11, 12, 11, 0))

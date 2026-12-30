@@ -2,7 +2,7 @@
 (dau_vao/excel/<Biểu 1>.xlsx khai ở dia_ban.json "da_lam"; ban_giao/so_ban_giao.xlsx), để mọi người xem và đánh dấu bàn giao từ app.
 
 Quy tắc không viết lại: khóa so mã (config.khoa_ma_ho_so), cách đọc file và tra cứu (scripts/da_lam.py — lớp DaLam), tóm tắt sổ bàn giao
-theo báo cáo / theo hồ sơ (scripts/ban_giao.py — cac_bao_cao, theo_ma) đều gọi mã dùng chung với giao diện trên máy. Dòng sổ bàn giao
+theo báo cáo / theo hồ sơ (scripts/ban_giao.py — report_summaries, latest_by_record) đều gọi mã dùng chung với giao diện trên máy. Dòng sổ bàn giao
 đưa ra ngoài ở đúng dạng dict của ban_giao.py (khóa ma, phien, thon, bao_cao, ngay, ghi_chu, dong, dau, luc, may) nên các hàm đó — và
 ban_giao.ledger_bytes() khi Bước 5 trên máy chủ cần lại file xlsx — dùng thẳng được."""
 

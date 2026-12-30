@@ -82,8 +82,8 @@ def ban_giao(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN)
     _require_access(session, user, id_, 'xem')
     _, handover, _ = SS.loi()
     rows = [SS.dong_so(row) for row in SS.doc_so(session, id_)]
-    reports = [{'bao_cao': name, **details} for name, details in handover.cac_bao_cao(rows).items()]
-    return {'bao_cao': sorted(reports, key=lambda report: (report['luc'], report['bao_cao']), reverse=True), 'so_ho_so': len(handover.theo_ma(rows))}
+    reports = [{'bao_cao': name, **details} for name, details in handover.report_summaries(rows).items()]
+    return {'bao_cao': sorted(reports, key=lambda report: (report['luc'], report['bao_cao']), reverse=True), 'so_ho_so': len(handover.latest_by_record(rows))}
 
 
 @router.get('/dia-ban/{id_}/ban-giao/ho-so')

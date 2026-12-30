@@ -194,7 +194,7 @@ jobs:
           if ($env:DUONG_DAN_TEST -eq '') {
             $files = & $py -X utf8 scripts\ci\chon_shard_pytest.py $env:SHARD
             if ($LASTEXITCODE -ne 0 -or -not $files) { throw "Chia shard $env:SHARD hỏng" }
-            & $py -X utf8 -m pytest @files -v --tb=short -p no:cacheprovider --durations=50 -n ${{ vars.PYTEST_WORKERS || 2 }} --dist loadgroup 2>&1 | Tee-Object pytest.log
+            & $py -X utf8 -m pytest @files -v --tb=short -p no:cacheprovider --durations=0 -n ${{ vars.PYTEST_WORKERS || 2 }} --dist loadgroup 2>&1 | Tee-Object pytest.log
           }
           else { & $py -X utf8 scripts\ci\chay_subset.py $env:DUONG_DAN_TEST 2>&1 | Tee-Object pytest.log }
           exit $LASTEXITCODE

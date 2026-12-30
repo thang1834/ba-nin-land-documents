@@ -142,7 +142,7 @@ def test_html_in_csp_va_co_chromium_tat_mang():
     rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/pdf_in.rs').read_text(encoding='utf-8')
     for co in ('--disable-background-networking', '--disable-sync', '--disable-component-update', '--no-pings'):
         assert f"'{co}'" in py and f'"{co}"' in rs, co
-    assert "default-src 'none'" in rs and 'html_in(html)' in rs and '_print_html(h)' in py
+    assert "default-src 'none'" in rs and 'html_in(html)' in rs and '_print_html(html_text)' in py
     assert "'--no-sandbox'" not in py and '"--no-sandbox"' not in rs
 
 
@@ -495,3 +495,7 @@ def test_tran_than_theo_tuyen_ha_300_xuong_64_hai_ban():
     assert 'pub fn body_limit(method: &Method, path: &str, has_session: bool) -> u64' in than_lon_rs
     chuyen_tiep_rs = (GOC / 'rust/crates/may_chu/src/chuyen_tiep.rs').read_text(encoding='utf-8')
     assert 'crate::than_lon::body_limit(&dau.method, dau.uri.path(), co_dang_nhap)' in chuyen_tiep_rs
+    # thân 413 lớp ngoài Python gọn như serde_json Rust (Kiểm #800 đỏ
+    # moc_qua_lon thân khác byte: json.dumps mặc định thêm dấu cách)
+    bao_mat_py = (GOC / 'trung_tam/bao_mat.py').read_text(encoding='utf-8')
+    assert "separators=(',', ':')" in bao_mat_py

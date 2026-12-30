@@ -28,6 +28,81 @@ const TEP_TRANG_DAU: &str = "trung_tam/trang_dau.html";
 /// trang_dau.CHU['vi']['dong_web']
 const DONG_WEB: &str = "<li><b>Vào làm việc</b>: làm ngay trên trình duyệt, không cài gì. Đăng nhập bằng Gmail đã được quản trị viên cấp \
 quyền; máy nhớ đăng nhập, bỏ không dùng quá 7 ngày hoặc bấm Đăng xuất mới phải đăng nhập lại.</li>";
+
+/// Chữ trang đầu vi/en (trang_dau.CHU, #1046 đợt 149): tiếng Việt là bản gốc nguyên văn.
+struct ChuTrangDau {
+    lang: &'static str,
+    phu: &'static str,
+    vao_lam_viec: &'static str,
+    dang_nhap_gmail: &'static str,
+    ban_web: &'static str,
+    sap_co: &'static str,
+    tai_windows: &'static str,
+    tai_android: &'static str,
+    chua_phat_hanh: &'static str,
+    ban: &'static str,
+    dong_web: &'static str,
+    dong_windows: &'static str,
+    dong_android: &'static str,
+}
+
+const CHU_VI: ChuTrangDau = ChuTrangDau {
+    lang: "vi",
+    phu: "Hồ sơ đất đai",
+    vao_lam_viec: "Vào làm việc",
+    dang_nhap_gmail: "Đăng nhập bằng Gmail",
+    ban_web: "Bản web",
+    sap_co: "Sắp có",
+    tai_windows: "Tải app Windows",
+    tai_android: "Tải Bá Nin Quét (Android)",
+    chua_phat_hanh: "Chưa phát hành",
+    ban: "Bản {ban}",
+    dong_web: DONG_WEB,
+    dong_windows: "<li><b>App Windows</b>: các trang làm việc trong một cửa sổ riêng trên máy tính — giữ đăng nhập giữa các lần mở, tự báo khi có bản mới.</li>",
+    dong_android: "<li><b>Bá Nin Quét</b>: chụp hồ sơ, CCCD và chữ ký bằng điện thoại Android. Mở tệp .apk trên điện thoại để cài; máy hỏi thì cho phép cài từ trình duyệt.</li>",
+};
+
+const CHU_EN: ChuTrangDau = ChuTrangDau {
+    lang: "en",
+    phu: "Land records",
+    vao_lam_viec: "Open workspace",
+    dang_nhap_gmail: "Sign in with Gmail",
+    ban_web: "Web app",
+    sap_co: "Coming soon",
+    tai_windows: "Download Windows app",
+    tai_android: "Download Bá Nin Scan (Android)",
+    chua_phat_hanh: "Not released yet",
+    ban: "Version {ban}",
+    dong_web: "<li><b>Open workspace</b>: work right in the browser, nothing to install. Sign in with a Gmail account \
+granted access by an administrator; this device stays signed in until 7 days without use or you sign out.</li>",
+    dong_windows: "<li><b>Windows app</b>: the workspace pages in their own window on your computer — stays signed in between launches and tells you when a new version is out.</li>",
+    dong_android: "<li><b>Bá Nin Scan</b>: photograph records, ID cards and signatures with an Android phone. Open the .apk file on the phone to install; allow installation from the browser if asked.</li>",
+};
+
+/// trang_dau.ngon_ngu: ?lang=vi|en thắng; không có thì Accept-Language — en chỉ khi English đứng trước tiếng Việt.
+fn chu_trang_dau(yc: &YeuCau<'_>) -> &'static ChuTrangDau {
+    let lang = form_urlencoded::parse(yc.dau.uri.query().unwrap_or_default().as_bytes())
+        .find(|(k, _)| k == "lang")
+        .map(|(_, v)| v.into_owned());
+    match lang.as_deref() {
+        Some("vi") => return &CHU_VI,
+        Some("en") => return &CHU_EN,
+        _ => {}
+    }
+    let accept = yc
+        .dau
+        .headers
+        .get(header::ACCEPT_LANGUAGE)
+        .map(|v| String::from_utf8_lossy(v.as_bytes()).to_lowercase())
+        .unwrap_or_default();
+    let (vi, en) = (accept.find("vi"), accept.find("en"));
+    if en.is_some_and(|en| vi.is_none_or(|vi| en < vi)) {
+        &CHU_EN
+    } else {
+        &CHU_VI
+    }
+}
+
 const BO_DEM_LAU: &str = "public, max-age=31536000, immutable";
 
 // ------------------------------------------------------------------------------------------------------------ tên miền
@@ -179,29 +254,40 @@ pub async fn trang_dau(yc: &YeuCau<'_>) -> Kq<TraTep> {
     {
         return Ok(tl); // tên của app → tên của bản web; liên kết /?ghep= giữ nguyên
     }
+    let chu = chu_trang_dau(yc);
     let co_web = thu_muc_dung(yc).is_some() && !yc.app.cau_hinh.google_web_client_id.is_empty();
     let nut_web = if co_web {
-        format!("<a class=\"nut chinh\" href=\"{GOC_WEB}\"><b>Vào làm việc</b><span class=\"ban\">Đăng nhập bằng Gmail</span></a>")
+        format!(
+            "<a class=\"nut chinh\" href=\"{GOC_WEB}\"><b>{}</b><span class=\"ban\">{}</span></a>",
+            chu.vao_lam_viec, chu.dang_nhap_gmail
+        )
     } else {
-        "<span class=\"nut tat\"><b>Bản web</b><span class=\"ban\">Sắp có</span></span>".to_string()
+        format!(
+            "<span class=\"nut tat\"><b>{}</b><span class=\"ban\">{}</span></span>",
+            chu.ban_web, chu.sap_co
+        )
     };
     let cap = [
+        ("lang", chu.lang.to_string()),
+        ("dang_vi", if chu.lang == "vi" { "dang".to_string() } else { String::new() }),
+        ("dang_en", if chu.lang == "en" { "dang".to_string() } else { String::new() }),
+        ("phu", chu.phu.to_string()),
         ("nut_web", nut_web),
-        ("dong_web", if co_web { DONG_WEB.to_string() } else { String::new() }),
+        ("dong_web", if co_web { chu.dong_web.to_string() } else { String::new() }),
+        ("dong_windows", chu.dong_windows.to_string()),
+        ("dong_android", chu.dong_android.to_string()),
         (
             "nut_windows",
             nut(
                 yc,
                 ban_app::NEN_WINDOWS,
-                "Tải app Windows",
+                chu.tai_windows,
                 ".exe",
                 if co_web { "" } else { "chinh" },
+                chu,
             )?,
         ),
-        (
-            "nut_android",
-            nut(yc, ban_app::NEN_ANDROID, "Tải Bá Nin Quét (Android)", ".apk", "")?,
-        ),
+        ("nut_android", nut(yc, ban_app::NEN_ANDROID, chu.tai_android, ".apk", "", chu)?),
     ];
     let html = thay_mau(&doc_chu(Path::new(TEP_TRANG_DAU))?, &cap)?;
     Ok(TraTep::html(html)
@@ -212,12 +298,15 @@ pub async fn trang_dau(yc: &YeuCau<'_>) -> Kq<TraTep> {
 }
 
 /// trang_dau._nut: nút tải bản đang phát của một nền; chưa phát hành → nút mờ.
-fn nut(yc: &YeuCau<'_>, nen: &str, ten: &str, kieu: &str, lop: &str) -> Kq<String> {
+fn nut(yc: &YeuCau<'_>, nen: &str, ten: &str, kieu: &str, lop: &str, chu: &ChuTrangDau) -> Kq<String> {
     Ok(match ban_app::doc_ban(yc.app, nen)? {
-        None => format!("<span class=\"nut tat\"><b>{ten}</b><span class=\"ban\">Chưa phát hành</span></span>"),
+        None => format!(
+            "<span class=\"nut tat\"><b>{ten}</b><span class=\"ban\">{}</span></span>",
+            chu.chua_phat_hanh
+        ),
         Some(b) => format!(
-            "<a class=\"nut {lop}\" href=\"/api/v1/ban-app/{nen}/bo-cai\"><b>{ten}</b><span class=\"ban\">Bản {} · {kieu}</span></a>",
-            escape(&b.ban)
+            "<a class=\"nut {lop}\" href=\"/api/v1/ban-app/{nen}/bo-cai\"><b>{ten}</b><span class=\"ban\">{} · {kieu}</span></a>",
+            chu.ban.replace("{ban}", &escape(&b.ban))
         ),
     })
 }

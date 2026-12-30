@@ -263,7 +263,7 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     dd = cfg.can_dia_ban()
     (cfg.DIA_BAN_DIR / 'dia_ban.json').write_text(json.dumps({'ma_xa': '07519'}), encoding='utf-8')
     hen = []
-    monkeypatch.setattr(don_phien.so_nen, 'bo', lambda: type('B', (), {'hen': lambda s, *a, **k: hen.append(a)})())   # không hẹn ghi sổ thật
+    monkeypatch.setattr(don_phien.so_nen, 'scheduler', lambda: type('B', (), {'schedule': lambda s, *a, **k: hen.append(a)})())   # không hẹn ghi sổ thật
     pdf = pdf_gia(tmp_path / 'a.pdf', pages=2).read_bytes()
     gt = pdf_gia(tmp_path / 'b.pdf').read_bytes()
     d = _du(ho_ten='nguyễn văn thử', cccd='001234567890', dien_tich='1436,3', loai_dat='ONT+CLN', nguon_goc='Nhận thừa kế')

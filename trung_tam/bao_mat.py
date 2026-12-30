@@ -193,7 +193,8 @@ def _count_error(e):
 
 
 async def _send_json(send, status, body, extra=()):
-    payload = json.dumps(body, ensure_ascii=False).encode('utf-8')
+    # separators gọn như serde_json của cửa Rust: thân lỗi lớp ngoài (413/429/503) trùng từng byte hai bản
+    payload = json.dumps(body, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
     await send({'type': 'http.response.start', 'status': status,
                 'headers': [(b'content-type', b'application/json'), (b'content-length', str(len(payload)).encode()),
                             (b'x-content-type-options', b'nosniff'), (b'referrer-policy', b'same-origin'),
