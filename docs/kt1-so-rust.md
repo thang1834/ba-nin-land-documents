@@ -51,7 +51,7 @@ sudo -u postgres psql banin -c "COPY (SELECT tuyen, ngay, nguon, so_khop, so_lec
 sudo journalctl -u banin-cua --no-pager -o short-iso > cua.log
 python3 scripts/kt1_so.py --nhat-ky cua.log --kt1-csv kt1.csv
 # Checking đọc máy: cùng kết luận gate dạng JSON (đủ 5 tuyến ứng viên, tuyến chưa có hàng đếm hiện 0)
-python3 scripts/kt1_so.py --kt1-csv kt1.csv --json < /dev/null
+python3 scripts/kt1_so.py --kt1-csv kt1.csv --json
 ```
 
 Thêm `--so-do-csv <file>` (CSV xuất từ bảng `so_do_tuyen`: tuyen,so_yeu_cau,loi_5xx) để đối chiếu số yêu cầu từ lần cửa khởi động gần nhất — đó không phải số lượt so khớp, chỉ để kiểm chéo.
