@@ -5,16 +5,21 @@ Chia theo file test, trọng số = số hàm test_* + hệ số parametrize ư�
 (đếm tĩnh decorator), gán tham lam file nặng nhất vào shard nhẹ nhất — xác định,
 không phụ thuộc thứ tự hệ điều hành.
 
-Cân lại theo durations đo thật (#1671, 28/12/2026): cân bằng số ca thuần cho
-shard 1 nặng gấp đôi — bước pytest Kiểm #791 shard 1 chạy 22m46s so với
-12m37s/11m48s của shard 2/3 (job 37m58s/27m22s/28m55s), Kiểm #794 job shard 1
-37m59s so với 28m53s/23m39s. Nguyên nhân: file vận hành/triển khai Rust bật tiến
-trình con + dựng gói từng ca, chậm hơn hẳn ca thường, mà --dist loadgroup gán
-cả file cho một tiến trình nên file nặng không chia nhỏ được. HE_SO_NANG dưới
-đây hiệu chuẩn các file nặng nhất của shard 1 cũ để chúng tản sang shard khác
-và shard chứa file nặng nhất nhận ít ca thường hơn. Bước pytest in
---durations=0 (mọi ca) + artifact log để lượt sau thay hệ số hiệu chuẩn bằng
-thời gian file thật cộng từ log.
+Cân lại theo durations đo thật (#1671): cân bằng số ca thuần cho shard 1
+nặng gấp đôi ở Kiểm #791/#794 nên hệ số đầu tiên dồn nặng vào
+test_van_hanh_rust. Hai lượt Kiểm đầy đủ #807/#808 (30/12/2026) cho thấy
+hiệu chuẩn đó quá tay: trọng số danh nghĩa cân 1762/1762/1761 nhưng bước
+pytest chạy 13m08s/21m52s/14m01s và 14m29s/24m00s/14m03s — shard 2 là đường
+găng gấp 1,66–1,71 lần shard nhẹ nhất, đủ 2 lượt không flake. Nguyên nhân:
+các file triển khai/cửa Rust của shard 2 cũ (trien_khai, chia_gop,
+day_len_kiem_cheo, cua_rust, trien_khai_lenh) bật tiến trình con/dựng gói
+từng ca, chậm hơn hẳn ca thường, mà --dist loadgroup gán cả file cho một
+tiến trình nên file nặng không chia nhỏ được; ngược lại hệ số 6 của
+test_van_hanh_rust cao hơn thời gian thật. HE_SO_NANG dưới đây hạ
+van_hanh 6→3, tăng gấp đôi nhóm file nặng shard 2 cũ để chúng tản đều
+3 shard; trọng số danh nghĩa mới cân 1884/1884/1884, số ca thường
+1347/1297/1257. Bước pytest in --durations=0 + artifact log; lượt Kiểm
+đầy đủ đo lại sau thay đổi này là bằng chứng đóng #1671.
 
 107 hàm khoá docs/workflow (9 file dưới) KHÔNG chạy ở Kiểm tổng nữa: chúng đã
 chạy ở Kiểm nhanh khi file liên quan đổi (scripts/ci/chon_test_nhanh.py ánh xạ
@@ -32,14 +37,18 @@ SO_SHARD = 3
 # trình con/dựng gói từng ca — xem docstring đầu file. Thay bằng thời gian
 # file thật khi có log --durations=0 của một lượt Kiểm tổng đầy đủ.
 HE_SO_NANG = {
-    "tests/may_chu_trung_tam/test_van_hanh_rust.py": 6,
-    "tests/may_chu_trung_tam/test_trien_khai_rust.py": 4,
+    "tests/may_chu_trung_tam/test_van_hanh_rust.py": 3,
+    "tests/may_chu_trung_tam/test_trien_khai_rust.py": 8,
     "tests/test_ban_do.py": 3,
     "tests/test_nhap_don.py": 3,
-    "tests/may_chu_trung_tam/test_cua_rust_chia_gop_a5a6a7.py": 3,
+    "tests/may_chu_trung_tam/test_cua_rust_chia_gop_a5a6a7.py": 6,
     "tests/test_kho_drive_rest.py": 3,
-    "tests/may_chu_trung_tam/test_day_len_rust_kiem_cheo.py": 3,
+    "tests/may_chu_trung_tam/test_day_len_rust_kiem_cheo.py": 6,
     "tests/may_chu_trung_tam/test_day_len_rust.py": 3,
+    "tests/may_chu_trung_tam/test_cua_rust.py": 3,
+    "tests/may_chu_trung_tam/test_trien_khai_lenh_rust.py": 3,
+    "tests/test_ocr_modules.py": 2,
+    "tests/may_chu_trung_tam/test_nhap_don_web.py": 2,
 }
 
 KHOA_DOCS_WORKFLOW = {

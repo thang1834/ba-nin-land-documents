@@ -36,14 +36,23 @@ def test_file_luot_nhanh_con_ton_tai():
     assert not (set(flat) & shard_mod.KHOA_DOCS_WORKFLOW)
     loads = [sum(shard_mod._trong_so(TESTS.parent / f, f) for f in s_) for s_ in shards]
     assert max(loads) <= min(loads) * 1.5, loads
-    # #1671 durations Kiểm #791: cân bằng số ca thuần làm shard 1 chạy bước
-    # pytest 22m46s so với 12m37s/11m48s — file nặng nhất phải có hệ số nặng
-    # và shard chứa nó nhận ít ca thường hơn hai shard còn lại
-    nang = 'tests/may_chu_trung_tam/test_van_hanh_rust.py'
-    assert shard_mod.HE_SO_NANG[nang] > 1
-    i_nang = next(i for i, s_ in enumerate(shards) if nang in s_)
+    # #1671 durations Kiểm đầy đủ #807/#808 (30/12/2026): trọng số cũ cân
+    # 1762/1762/1761 nhưng pytest 13m08s/21m52s/14m01s và
+    # 14m29s/24m00s/14m03s — shard 2 đường găng gấp 1,66–1,71 lần. Hiệu
+    # chuẩn mới: file nặng shard 2 cũ phải tản đều, không dồn một shard,
+    # và số ca thường 3 shard lệch không quá 10%
+    for nang in ('tests/may_chu_trung_tam/test_van_hanh_rust.py',
+                 'tests/may_chu_trung_tam/test_trien_khai_rust.py',
+                 'tests/may_chu_trung_tam/test_cua_rust_chia_gop_a5a6a7.py',
+                 'tests/may_chu_trung_tam/test_day_len_rust_kiem_cheo.py'):
+        assert shard_mod.HE_SO_NANG[nang] > 1
+    shard_nang = {next(i for i, s_ in enumerate(shards) if f in s_) for f in (
+        'tests/may_chu_trung_tam/test_van_hanh_rust.py',
+        'tests/may_chu_trung_tam/test_trien_khai_rust.py',
+        'tests/may_chu_trung_tam/test_cua_rust_chia_gop_a5a6a7.py')}
+    assert len(shard_nang) == 3, shard_nang
     ca_thuong = [sum(shard_mod._trong_so(TESTS.parent / f) for f in s_) for s_ in shards]
-    assert ca_thuong[i_nang] == min(ca_thuong), ca_thuong
+    assert max(ca_thuong) <= min(ca_thuong) * 1.1, ca_thuong
     # Kiểm #782 startup failure: job.if không đọc được matrix — subset chỉ shard 1
     # phải bằng matrix động theo inputs, không điều kiện matrix ở job.if
     kiem = (TESTS.parent / '.github' / 'workflows' / 'kiem.yml').read_text(encoding='utf-8')
