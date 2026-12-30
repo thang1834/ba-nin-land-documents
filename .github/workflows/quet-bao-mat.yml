@@ -53,6 +53,13 @@ jobs:
         with:
           token: ${{ github.token }}
           working-directory: vo_app/src-tauri
+          # RUSTSEC-2026-0370/0371/0372: zvariant/zbus_names/zvariant_derive
+          # hết người bảo trì, không phải lỗ hổng; chưa gỡ được vì Tauri plugin
+          # opener/single-instance ghim zbus ^5.9 (chưa hỗ trợ zbus 6) —
+          # #1717–#1719 giữ mở, đánh giá 30/12/2026 ở docs/bao-tri.md mục 3c.
+          # Gỡ ignore khi nâng zbus 6. Không ignore advisory lỗ hổng nào
+          # (0740/0741 vá bằng nâng zbus 5.19.2 + zvariant 5.15.2 cùng PR này).
+          ignore: RUSTSEC-2026-0370,RUSTSEC-2026-0371,RUSTSEC-2026-0372
       - name: pip — lỗ hổng (pip-audit)
         if: ${{ !cancelled() }}
         run: |
