@@ -84,6 +84,14 @@ def test_main_dry_run_needs_no_approval_and_real_run_is_blocked(monkeypatch, cap
     assert "Dry-run" in capsys.readouterr().out
     # Chưa có chốt của Walter thì --chay bị từ chối trước khi gọi mạng.
     assert kt1.main(["--tao-luot", "--chay", "--goc", "https://banin.id.vn"]) == 2
+    # --json không đọc nhật ký/stdin: checking chạy máy không treo chờ stdin.
+    class _StdinCam:
+        def __iter__(self):
+            raise AssertionError("--json không được đọc stdin")
+
+    monkeypatch.setattr(kt1.sys, "stdin", _StdinCam())
+    assert kt1.main(["--json"]) == 0
+    assert '"verdict": "chua_du"' in capsys.readouterr().out
 
 
 def test_read_request_counts_csv():
@@ -161,6 +169,13 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
         kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,-1,0\n")
     with pytest.raises(ValueError):
         kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,bay,0,0\n")
+    # Nguồn lạ / thiếu tuyến không bị bỏ lặng lẽ: hàng lệch bị bỏ sẽ làm
+    # gate trông sạch hơn thực tế. Dòng trống cuối tệp thì vẫn bỏ qua.
+    with pytest.raises(ValueError):
+        kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,2026-12-17,la,7,1,0\n")
+    with pytest.raises(ValueError):
+        kt1.read_kt1_csv(header + ",2026-12-17,kiem_soat,7,1,0\n")
+    assert kt1.read_kt1_csv(header + "\n") == {}
 
 
 def test_report_kt1_csv_no_contradictory_verdict_and_lists_missing_route():

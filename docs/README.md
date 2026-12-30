@@ -41,6 +41,9 @@ Người đọc: **Vận hành** (người làm hồ sơ), **Quản trị** (qu�
 | [phan-tich-level-ban-do.md](phan-tich-level-ban-do.md) | Bản đồ DGN các bộ Cẩm Lý: từng level dùng làm gì (ranh, thủy hệ, nhà, đồng mức, ký hiệu, nhãn, khung / bảng) và app dùng hay bỏ level đó | Kỹ thuật |
 | [de-xuat-don-repo.md](de-xuat-don-repo.md) | Rà soát cấu trúc kho 17/12/2026: hiện trạng, nhóm file/nhánh đã duyệt xoá 17/12/2026, phần không nên xoá | Kỹ thuật |
 | [benchmark-tim-chu.md](benchmark-tim-chu.md) | Benchmark baseline tìm chủ trên bản đồ (#1340): số đo sau chỉ mục tên bỏ dấu + nhớ thân đóng gói, dữ liệu tổng hợp | Kỹ thuật |
+| [ci/github-flow.md](ci/github-flow.md) | GitHub Flow ở kho này: branch ngắn hạn `claude/*` từ main, PR, gộp merge commit | Kỹ thuật |
+| [ci/tu-dong-hoa.md](ci/tu-dong-hoa.md) | Tự động hoá CI/PR: tự mở/gộp PR, gán nhãn + Project #8, issue flake, cập nhật branch (Walter chốt 16/12/2026) | Kỹ thuật |
+| [ci/kiem-nhanh.yml](ci/kiem-nhanh.yml) | Bản mẫu workflow Kiểm nhanh VH-6 (tạo thành `.github/workflows/kiem-nhanh.yml` qua web UI) | Kỹ thuật |
 | [ci-nhanh-vh6.md](ci-nhanh-vh6.md) | CI nhanh VH-6 (14/12/2026): Kiểm nhanh mỗi PR chỉ test phần thay đổi, Kiểm tổng chạy tay trước deploy | Kỹ thuật |
 | [kt1-so-rust.md](kt1-so-rust.md) | KT-1 so Rust có kiểm soát (#1073): bộ đếm bền `kt1_so_ngay`, gate ≥20 lượt so/≥3 ngày/0 lệch/0 lỗi 5xx, 4 tuyến đọc còn giữ so | Kỹ thuật, Quản trị |
 | [phan-tich-level-ban-do-viet-yen.md](phan-tich-level-ban-do-viet-yen.md) | Phân tích level bản đồ 4 bộ Việt Yên (xứ đồng), nối phương pháp của phan-tich-level-ban-do.md | Kỹ thuật |

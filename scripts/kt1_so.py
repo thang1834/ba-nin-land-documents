@@ -212,8 +212,14 @@ def read_kt1_csv(content: str) -> dict:
         route = (row.get("tuyen") or "").strip()
         day = (row.get("ngay") or "").strip()
         source = (row.get("nguon") or "").strip()
-        if not route or not day or source not in ("that", "kiem_soat"):
-            continue
+        if not route and not day and not source:
+            continue  # dòng trống cuối tệp xuất, không phải hàng đếm
+        # Hàng hỏng/thiếu cột hoặc nguồn lạ phải từ chối cả CSV: bỏ lặng lẽ
+        # một hàng lệch/5xx sẽ làm gate trông sạch hơn thực tế (#1073).
+        if not route or not day:
+            raise ValueError(f"Hàng kt1_so_ngay thiếu tuyen/ngay: {row!r}")
+        if source not in ("that", "kiem_soat"):
+            raise ValueError(f"Cột nguon không phải that/kiem_soat: {source!r}")
         try:
             date.fromisoformat(day)
         except ValueError:
@@ -377,8 +383,12 @@ def main(argv=None) -> int:
             print(f"  {status} GET {url}")
         return 0 if all(status == 200 for _, status in results) and len(results) == len(plan) else 1
 
-    lines = open(args.log_path, encoding="utf-8") if args.log_path else sys.stdin
-    counts = count_log(lines)
+    # --json chỉ cần CSV gate: không đọc nhật ký/stdin (checking chạy máy,
+    # không phải chèn < /dev/null để khỏi treo chờ stdin).
+    counts = None
+    if not args.as_json:
+        lines = open(args.log_path, encoding="utf-8") if args.log_path else sys.stdin
+        counts = count_log(lines)
     try:
         request_counts = read_request_counts_csv(open(args.request_counts_csv, encoding="utf-8").read()) if args.request_counts_csv else None
         kt1_counts = read_kt1_csv(open(args.kt1_csv, encoding="utf-8").read()) if args.kt1_csv else None
