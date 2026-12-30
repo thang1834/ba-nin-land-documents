@@ -145,7 +145,8 @@ def check_gates(root, env=None, state=None, today=None):
 
     # BM-3 cách ly CI: (a) script tài khoản riêng; (b) action ghim SHA hay thẻ;
     # (c) npm ci không chạy script cài đặt + mọi lệnh cài gói trong workflow
-    # (npm install -g / pip install) ghim đúng bản hoặc qua constraints;
+    # (npm install/i/add -g, pip/pip3 install, cargo install, npx) ghim đúng
+    # bản hoặc qua constraints;
     # (e) máy chạy tự quản không nhận PR từ
     # fork (workflow máy GitHub có pull_request thì không hở máy chính) và
     # pull_request_target không checkout mã của PR. (d) chặn đẩy bí mật là cài đặt
@@ -162,27 +163,39 @@ def check_gates(root, env=None, state=None, today=None):
               if "npm ci" in d and not d.strip().startswith("#")]
     npm_unblocked = [d for d in npm_ci if "ignore-scripts" not in d]
     # Cài gói không ghim bản = mã ngoài chạy trên máy CI theo bản mới nhất hôm đó
-    # (31/12/2026 #1076): npm install -g phải có @x.y.z đúng bản; pip install
-    # phải ghim == từng gói hoặc đi qua -r + -c constraints. Dòng comment bỏ qua.
+    # (31/12/2026 #1076): npm install/i/add -g phải có @x.y.z đúng bản; pip/pip3
+    # install phải ghim == từng gói hoặc đi qua -r + -c constraints; cargo install
+    # phải có --version x.y.z (--locked một mình vẫn lấy bản mới nhất); npx gói
+    # phải có @x.y.z. Tên viết tắt (npm i, pip3) là cùng một lỗ như tên đầy đủ.
+    # Dòng comment bỏ qua.
     unpinned_installs = []
     for line in workflows_text.splitlines():
         text = line.strip()
         if text.startswith("#"):
             continue
-        if m := re.search(r"\bnpm install\b(.*)$", text):
-            rest = m.group(1).strip().strip('\"')
+        if m := re.search(r"\bnpm (install|i|add)\b(.*)$", text):
+            rest = m.group(2).strip().strip('\"')
             pinned_global = re.fullmatch(r"-g\s+[\w@/.-]+@\d+\.\d+\.\d+[\w.-]*", rest)
             if not pinned_global:
-                unpinned_installs.append("npm install " + rest)
-        if m := re.search(r"\bpip install\b(.*)$", text):
-            rest = m.group(1)
+                unpinned_installs.append(f"npm {m.group(1)} " + rest)
+        if m := re.search(r"\b(pip3?) install\b(.*)$", text):
+            rest = m.group(2)
             via_constraints = "-r " in rest and "-c " in rest
             packages = [t.strip('\"\')') for t in rest.split()
                         if not t.startswith("-") and t not in ("&&", "||")]
             # Bỏ giá trị của cờ -r/-c (đường dẫn tệp) khỏi danh sách gói.
             packages = [t for t in packages if not t.endswith((".txt", ".in"))]
             if not via_constraints and not (packages and all("==" in t for t in packages)):
-                unpinned_installs.append("pip install " + rest.strip())
+                unpinned_installs.append(f"{m.group(1)} install " + rest.strip())
+        if m := re.search(r"\bcargo install\b(.*)$", text):
+            rest = m.group(1)
+            if not re.search(r"--version[= ]\d+\.\d+\.\d+", rest):
+                unpinned_installs.append("cargo install " + rest.strip())
+        if m := re.search(r"\bnpx\b(.*)$", text):
+            tokens = [t.strip('\"\')') for t in m.group(1).split()
+                      if not t.startswith("-") and t not in ("&&", "||")]
+            if tokens and not re.search(r"@\d+\.\d+\.\d+", tokens[0]):
+                unpinned_installs.append("npx " + m.group(1).strip())
     pkg = _read(root, "ui/web/package.json")
     has_allow = '"allowScripts"' in pkg
     has_isolation = (Path(root) / "scripts/ci/cach_ly_may_chay.ps1").is_file()
