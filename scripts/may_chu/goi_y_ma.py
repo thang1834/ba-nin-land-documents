@@ -165,7 +165,7 @@ def _doc_ma_mot_luot(anh, luong=2, *, dong=None):
 # Tiền xử lý có điều kiện (CN-10, 28/11/2026 — ocr/tien_xu_ly.py, số đo docs/cac-buoc.md mục Tiền xử lý ảnh điện thoại trước RapidOCR):
 # chỉ khi lượt thường CHƯA CHẮC (lý do dưới đây) mới đọc thêm một lượt trên ảnh đã tiền xử lý; lấy lượt đó khi nó chắc, hoặc khi lượt
 # thường không ra mã nào. config.TIEN_XU_LY_ANH_MA: '' = tắt (mặc định); 'theo_chi_so' = chỉ khi ảnh xấu theo chỉ số rẻ, áp phép ứng với
-# lý do xấu; tên một phép của tien_xu_ly.PHEP (vd 'khu_nhieu' — tốt nhất trên bộ chuẩn) = áp phép đó mỗi lần lượt thường chưa chắc.
+# lý do xấu; tên một phép của tien_xu_ly.OPERATIONS (vd 'khu_nhieu' — tốt nhất trên bộ chuẩn) = áp phép đó mỗi lần lượt thường chưa chắc.
 PREPROCESS_RETRY_REASONS = {'khong_doc_duoc', 'mot_phieu', 'diem_thap', 'sua_chu_so', 'nhieu_ung_vien', 'bien_the_loi'}
 
 
@@ -174,14 +174,14 @@ def _reread_preprocessed(anh, result, luong, mode):
     try:
         img = toa_do._anh(anh)
         if mode == 'theo_chi_so':
-            metrics = tien_xu_ly.chi_so(img)
-            reasons = tien_xu_ly.ly_do_xau(metrics)
+            metrics = tien_xu_ly.image_metrics(img)
+            reasons = tien_xu_ly.quality_reasons(metrics)
             if not reasons:
                 return result
-            fixed = tien_xu_ly.tien_xu_ly(img, reasons, metrics)
-        elif mode in tien_xu_ly.PHEP:
+            fixed = tien_xu_ly.preprocess_image(img, reasons, metrics)
+        elif mode in tien_xu_ly.OPERATIONS:
             reasons = [mode]
-            fixed = tien_xu_ly.ap_dung(img, mode)
+            fixed = tien_xu_ly.apply_operation(img, mode)
         else:                                      # giá trị lạ trong config: như tắt
             return result
     except Exception:                              # ảnh lạ: giữ lượt thường
