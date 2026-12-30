@@ -45,7 +45,9 @@
   deploy (`cai_van_hanh.sh`), cất bản sao khóa ở máy quản trị, ghi
   `SAO_LUU_VAN_TAY` vào `van_hanh.env`, `sao-luu` + `khoi-phuc --thu` đạt với
   bản mã hoá.
-- **BM-3** — phần mã (b)(c)(e) xong; còn (a) Walter chạy
+- **BM-3** — phần mã (b)(c)(e) xong (cổng khô còn kiểm mọi lệnh
+  `npm install -g`/`pip install` trong workflow phải ghim đúng bản hoặc qua
+  constraints, 31/12/2026 #1076); còn (a) Walter chạy
   `scripts/ci/cach_ly_may_chay.ps1` quyền quản trị (xem trước `-WhatIf`) rồi
   chạy lại một lượt CI; (d) chặn đẩy bí mật kiểm/bật ở Settings của kho.
 - **PC-8 / CN-8** — cờ chi phí LLM và độ tin cậy theo trường đang tắt sẵn;

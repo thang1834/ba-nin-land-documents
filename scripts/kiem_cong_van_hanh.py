@@ -144,7 +144,9 @@ def check_gates(root, env=None, state=None, today=None):
                         "sinh khóa trên Oracle khi deploy, cất bản sao ở máy quản trị, ghi SAO_LUU_VAN_TAY, chạy sao-luu + khoi-phuc --thu với bản đã mã hóa"))
 
     # BM-3 cách ly CI: (a) script tài khoản riêng; (b) action ghim SHA hay thẻ;
-    # (c) npm ci không chạy script cài đặt; (e) máy chạy tự quản không nhận PR từ
+    # (c) npm ci không chạy script cài đặt + mọi lệnh cài gói trong workflow
+    # (npm install -g / pip install) ghim đúng bản hoặc qua constraints;
+    # (e) máy chạy tự quản không nhận PR từ
     # fork (workflow máy GitHub có pull_request thì không hở máy chính) và
     # pull_request_target không checkout mã của PR. (d) chặn đẩy bí mật là cài đặt
     # GitHub của kho, không thấy được từ kho — việc tay, ghi ở issue/Project #8.
@@ -159,6 +161,28 @@ def check_gates(root, env=None, state=None, today=None):
     npm_ci = [d.strip() for d in workflows_text.splitlines()
               if "npm ci" in d and not d.strip().startswith("#")]
     npm_unblocked = [d for d in npm_ci if "ignore-scripts" not in d]
+    # Cài gói không ghim bản = mã ngoài chạy trên máy CI theo bản mới nhất hôm đó
+    # (31/12/2026 #1076): npm install -g phải có @x.y.z đúng bản; pip install
+    # phải ghim == từng gói hoặc đi qua -r + -c constraints. Dòng comment bỏ qua.
+    unpinned_installs = []
+    for line in workflows_text.splitlines():
+        text = line.strip()
+        if text.startswith("#"):
+            continue
+        if m := re.search(r"\bnpm install\b(.*)$", text):
+            rest = m.group(1).strip().strip('\"')
+            pinned_global = re.fullmatch(r"-g\s+[\w@/.-]+@\d+\.\d+\.\d+[\w.-]*", rest)
+            if not pinned_global:
+                unpinned_installs.append("npm install " + rest)
+        if m := re.search(r"\bpip install\b(.*)$", text):
+            rest = m.group(1)
+            via_constraints = "-r " in rest and "-c " in rest
+            packages = [t.strip('\"\')') for t in rest.split()
+                        if not t.startswith("-") and t not in ("&&", "||")]
+            # Bỏ giá trị của cờ -r/-c (đường dẫn tệp) khỏi danh sách gói.
+            packages = [t for t in packages if not t.endswith((".txt", ".in"))]
+            if not via_constraints and not (packages and all("==" in t for t in packages)):
+                unpinned_installs.append("pip install " + rest.strip())
     pkg = _read(root, "ui/web/package.json")
     has_allow = '"allowScripts"' in pkg
     has_isolation = (Path(root) / "scripts/ci/cach_ly_may_chay.ps1").is_file()
@@ -174,6 +198,8 @@ def check_gates(root, env=None, state=None, today=None):
         issues.append("action còn ghim theo thẻ, chưa khóa SHA: " + ", ".join(tag_pinned))
     if npm_unblocked:
         issues.append("npm ci chưa kèm ignore-scripts" + (" (đã có allowScripts trong ui/web/package.json)" if has_allow else " và chưa có allowScripts"))
+    if unpinned_installs:
+        issues.append("lệnh cài gói trong workflow chưa ghim bản/constraints: " + "; ".join(sorted(set(unpinned_installs))))
     if fork_open:
         issues.append("workflow máy chạy tự quản nhận PR từ fork (thiếu điều kiện chặn fork): "
                    + ", ".join(fork_open))
