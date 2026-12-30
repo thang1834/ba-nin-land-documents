@@ -15,12 +15,12 @@
 | 02 | [02-thuat-ngu.md](02-thuat-ngu.md) | Bảng thuật ngữ A–Z: nghĩa và nơi xuất hiện trong hệ | Đợt 2 — bản nháp |
 | 03 | [03-vai-tro-phan-quyen.md](03-vai-tro-phan-quyen.md) | Chân dung người dùng, ma trận vai trò × chức năng, quyền theo địa bàn | Đợt 2 — bản nháp |
 | 04 | [04-quy-trinh-nghiep-vu.md](04-quy-trinh-nghiep-vu.md) | Năm quy trình chính: sơ đồ Mermaid + bảng bước | Đợt 2 — bản nháp |
-| 05 | `05-…` (tên dự kiến: yêu cầu chức năng theo trang) | — | Đợt 3, chưa viết |
+| 05 | [05-yeu-cau-chuc-nang.md](05-yeu-cau-chuc-nang.md) | Đặc tả yêu cầu chức năng kiểm được, căn cứ nghiệm thu/viết test | Bản nháp — chờ duyệt |
 | 06 | [06-quy-tac-nghiep-vu.md](06-quy-tac-nghiep-vu.md) | Quy tắc nghiệp vụ BR-01…: phát biểu, lý do, nơi thực thi, test kiểm | Đợt 2 — bản nháp |
-| 07 | `07-…` (tên dự kiến: mô hình dữ liệu nghiệp vụ) | — | Đợt 3, chưa viết |
-| 08 | `08-…` (tên dự kiến: yêu cầu phi chức năng) | — | Đợt 3, chưa viết |
-| 09 | `09-…` (tên dự kiến: báo cáo và biểu mẫu) | — | Đợt 3, chưa viết |
-| 10 | `10-…` (tên dự kiến: kịch bản chấp nhận) | — | Đợt 3, chưa viết |
+| 07 | [07-yeu-cau-phi-chuc-nang.md](07-yeu-cau-phi-chuc-nang.md) | Yêu cầu phi chức năng đo được: tốc độ, tải, mất dữ liệu, bảo vệ dữ liệu cá nhân | Bản nháp — chờ duyệt |
+| 08 | [08-tu-dien-du-lieu.md](08-tu-dien-du-lieu.md) | Từ điển dữ liệu: thực thể, khóa, trường chính, nơi lưu, trường dữ liệu cá nhân | Bản nháp — chờ duyệt |
+| 09 | [09-ma-tran-truy-vet.md](09-ma-tran-truy-vet.md) | Ma trận truy vết FR ↔ trang giao diện, tuyến API, file mã, file test | Bản nháp — chờ duyệt |
+| 10 | [10-rui-ro-gia-dinh.md](10-rui-ro-gia-dinh.md) | Rủi ro đang mở, giả định, phụ thuộc bên ngoài, quyết định chờ người dùng | Bản nháp — chờ duyệt |
 
 ## Cách đọc
 
