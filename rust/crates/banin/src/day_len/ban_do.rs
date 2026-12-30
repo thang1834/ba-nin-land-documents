@@ -305,8 +305,8 @@ fn nap_gd1(f: &Path) -> Kq<J> {
             if *ten == SHEET_RA_SOAT {
                 if ra.lay(&khoa).is_some() {
                     let ly_do = chuan_so(c_ly_do.and_then(|c| sh.o(*r, c)))?;
-                    if let Some(x) = ra.cac.iter_mut().find(|x| x.0 == khoa) {
-                        x.1.dat("Lý do rà soát", ly_do);
+                    if let Some(x) = ra.lay_mut(&khoa) {
+                        x.dat("Lý do rà soát", ly_do);
                     }
                 }
                 continue;
@@ -323,7 +323,7 @@ fn nap_gd1(f: &Path) -> Kq<J> {
             ra.dat(&khoa, rec);
         }
     }
-    Ok(J::Tu(Tu(ra.cac.into_iter().map(|(k, v)| (k, J::Tu(v))).collect())))
+    Ok(J::Tu(Tu(ra.vao_cac().into_iter().map(|(k, v)| (k, J::Tu(v))).collect())))
 }
 
 /// Chữ một ô nhật ký
@@ -356,20 +356,20 @@ fn moi_nhat_theo_cot(nk: &[qc::Dong]) -> Kq<J> {
     }
     for d in qc::theo_thoi_diem(nk).map_err(khong)? {
         let (ma, cot) = (o_nk(d, COT_MA), o_nk(d, "Cột"));
-        let Some(x) = out.cac.iter_mut().find(|x| x.0 == ma) else {
+        let Some(x) = out.lay_mut(ma) else {
             continue;
         };
-        let ngoai = x.1.lay("Sheet").and_then(J::chu) == Some(NGOAI_DS);
+        let ngoai = x.lay("Sheet").and_then(J::chu) == Some(NGOAI_DS);
         if COT_SUA.contains(&cot) && (o_nk(d, "Sheet") == NGOAI_DS) == ngoai {
-            let mut luc = match x.1.lay("luc") {
+            let mut luc = match x.lay("luc") {
                 Some(J::Tu(t)) => t.clone(),
                 _ => Tu::default(),
             };
             luc.dat(cot, o_nk(d, "Thời điểm"));
-            x.1.dat("luc", luc);
+            x.dat("luc", luc);
         }
     }
-    Ok(J::Tu(Tu(out.cac.into_iter().map(|(k, v)| (k, J::Tu(v))).collect())))
+    Ok(J::Tu(Tu(out.vao_cac().into_iter().map(|(k, v)| (k, J::Tu(v))).collect())))
 }
 
 /// Bước 1 + quy chủ của `doc_may` (đọc lại sau khi kéo quy chủ về).
@@ -444,7 +444,7 @@ pub fn doc_may(dd: &CuaDiaBan) -> Kq<BanDo> {
         if let Some(x) = b.lay("xa_cu") {
             t.dat("xa_cu", x.clone());
         }
-        for (so_to, f) in &theo.cac {
+        for (so_to, f) in theo.iter() {
             let Ok(nd) = fs::read(f) else {
                 return nhuong("không đọc được tờ");
             };
@@ -461,7 +461,7 @@ pub fn doc_may(dd: &CuaDiaBan) -> Kq<BanDo> {
                 goc,
             });
         }
-        bo.push(Bo { tu: t, to: theo.cac });
+        bo.push(Bo { tu: t, to: theo.vao_cac() });
     }
     if co_so_la(&cfg) {
         return nhuong("số NaN trong bo_ban_do.json");

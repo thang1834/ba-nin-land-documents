@@ -142,7 +142,8 @@ impl Luot<'_> {
     /// `tai_tep_thieu(gui, bam_cua, nhan, thu)` → (số tệp đã tải, số byte, có lỗi)
     fn tai_tep_thieu(&mut self, bam_cua: &ThuTu<PathBuf>, nhan: &str) -> Kq<(u64, u64, bool)> {
         let (mut da_tai, mut byte_tai) = (0, 0);
-        for lo in bam_cua.cac.chunks(LO_BAM) {
+        let cac: Vec<_> = bam_cua.iter().collect();
+        for lo in cac.chunks(LO_BAM) {
             let ds: Vec<J> = lo.iter().map(|(sha, _)| J::from(sha.as_str())).collect();
             let Some(thieu) = self.thu(
                 &format!("{nhan} — tệp"),
@@ -222,10 +223,10 @@ impl Luot<'_> {
         }
         let mut bam: Vec<(String, String)> = Vec::new();
         let mut bam_cua: ThuTu<PathBuf> = ThuTu::default();
-        for (d, f) in &tep_ds.cac {
+        for (d, f) in tep_ds.iter() {
             bam.push((d.clone(), doc::bam(f)?.0));
         }
-        for ((_, sha), (_, f)) in bam.iter().zip(&tep_ds.cac) {
+        for ((_, sha), (_, f)) in bam.iter().zip(tep_ds.iter()) {
             bam_cua.dat(sha, f.clone());
         }
         let (da_tai, byte_tai, loi_tep) = self.tai_tep_thieu(&bam_cua, dat.nhan)?;
@@ -237,7 +238,7 @@ impl Luot<'_> {
         };
         let so_file = tep_ds.dai()
             - if giu_mc.is_some() {
-                tep_ds.cac.iter().filter(|(d, _)| d.starts_with("bao_cao_ngay/")).count()
+                tep_ds.iter().filter(|(d, _)| d.starts_with("bao_cao_ngay/")).count()
             } else {
                 0
             };
@@ -568,7 +569,7 @@ fn day(l: &mut Luot<'_>, ts: &ThamSo, dd: &CuaDiaBan, mut dt: DocTruoc) -> Kq<()
         for (ngay, d) in dt.moc {
             moc.dat(&ngay, d);
         }
-        let than = tu(vec![("moc", J::Tu(Tu(moc.cac)))]);
+        let than = tu(vec![("moc", J::Tu(Tu(moc.vao_cac())))]);
         let kq = l.thu(
             "mốc chụp trang Tiến độ",
             "PUT",
@@ -959,7 +960,7 @@ fn day_ban_do(l: &mut Luot<'_>, dd: &CuaDiaBan, db_id: &str, mut bd: ban_do::Ban
             cu.dat(&t.so_to, J::from(t.sha.as_str()));
             theo_bo.dat(&t.bo, cu);
         }
-        let theo_bo = J::Tu(Tu(theo_bo.cac.into_iter().map(|(k, v)| (k, J::Tu(Tu(v.cac)))).collect()));
+        let theo_bo = J::Tu(Tu(theo_bo.vao_cac().into_iter().map(|(k, v)| (k, J::Tu(Tu(v.vao_cac())))).collect()));
         let khac = l.thu(
             "bản đồ — tờ",
             "POST",
