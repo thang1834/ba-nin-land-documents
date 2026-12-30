@@ -124,7 +124,7 @@ class TestC1aGhiRaSoat:
         hai tab bấm Lưu gần nhau: sửa của tab trước mất, tab sau FileNotFoundError. MONG ĐỢI: cả hai sửa đều còn, không traceback."""
         p = _bang_ra_soat(tmp_path)
         bk = tmp_path / 'bk'
-        _ban_python(monkeypatch, '_ghi_review')
+        _ban_python(monkeypatch, '_write_review')
         cong = _CongDoiTen(monkeypatch, p.name)
         loi = cong.chay(lambda: review.update_review(p, {'HS1#1': {'_ghi_chu': 'tab A'}}, backup_dir=bk),
                         lambda: review.update_review(p, {'HS2#1': {'_ghi_chu': 'tab B'}}, backup_dir=bk))
@@ -166,11 +166,11 @@ class TestC1aGhiRaSoat:
         monkeypatch.setattr(openpyxl, 'load_workbook', load_roi_cho)
         monkeypatch.setattr(openpyxl.Workbook, 'save', save_giu_khoa)
         monkeypatch.setattr(os, 'replace', replace_tra_khoa)
-        kq = _chay_song_song(lambda i: review.update_review(p, {f'HS{i + 1}#1': {'_trang_thai': review.STATUS_DA, '_ghi_chu': f'kiểm {i}'}}))
+        kq = _chay_song_song(lambda i: review.update_review(p, {f'HS{i + 1}#1': {'_trang_thai': review.STATUS_DONE, '_ghi_chu': f'kiểm {i}'}}))
         dang_thu[0] = False
         assert all(k[0] == 'ok' for k in kq), kq              # cả hai đều 'Đã lưu'
         got = {r['_id']: r for r in review.read_review(p)}
-        assert got['HS1#1']['_trang_thai'] == review.STATUS_DA and got['HS2#1']['_trang_thai'] == review.STATUS_DA, \
+        assert got['HS1#1']['_trang_thai'] == review.STATUS_DONE and got['HS2#1']['_trang_thai'] == review.STATUS_DONE, \
             f'mất sửa đổi của một người kiểm: {[(k, v["_trang_thai"]) for k, v in got.items()]}'
 
     def test_t1_308_update_review_cung_ten_tmp_mot_tab_FileNotFoundError(self, tmp_path, monkeypatch):
@@ -202,7 +202,7 @@ class TestC1aGhiRaSoat:
         p = _bang_ra_soat(tmp_path)
         m0 = p.stat().st_mtime
         review.update_review(p, {'HS1#1': {'_ghi_chu': 'tab A'}}, mtime=m0)
-        with pytest.raises(review.BangDaDoi):
+        with pytest.raises(review.ReviewChanged):
             review.update_review(p, {'HS2#1': {'_ghi_chu': 'tab B'}}, mtime=m0)
         assert {r['_id']: r['_ghi_chu_kiem'] for r in review.read_review(p)} == {'HS1#1': 'tab A', 'HS2#1': ''}
         assert sorted(x.name for x in tmp_path.iterdir()) == ['ra_soat.xlsx']

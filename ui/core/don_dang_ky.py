@@ -78,7 +78,7 @@ DOTTED_LINE = '.' * 136           # dòng giấy tờ nộp kèm bỏ trống �
 TERM_OPTIONS = ('Lâu dài', '50 năm', '-/-')
 # gợi ý ô Nguồn gốc: danh sách chọn Nguồn gốc của báo cáo BIEU 01 (gõ được chữ khác) + "-/-" (27/11/2026, người dùng thêm — không xác định
 # được nguồn gốc; chỉ là gợi ý của trang, không vào danh sách kiểm của BIEU 01)
-ORIGIN_OPTIONS = (*validate.NGUON_GOC_DANH_SACH, '-/-')
+ORIGIN_OPTIONS = (*validate.ORIGIN_LIST, '-/-')
 MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 
@@ -217,7 +217,7 @@ def land_types(form_kind):
         return found
 
     agricultural = group_types('NNP')
-    return [*((code, name) for code, name in group_types('PNN') if code in validate.DAT_O), *agricultural] if form_kind == 'dat_o' else agricultural
+    return [*((code, name) for code, name in group_types('PNN') if code in validate.RESIDENTIAL_LAND), *agricultural] if form_kind == 'dat_o' else agricultural
 
 
 def default_land_type(form_kind, new_locality=None):
@@ -1499,7 +1499,7 @@ def _number_ranges(numbers):
 
 
 def dossier_code(form_kind, form_data, commune_code):
-    """Mã hồ sơ đơn ĐKĐĐ chưa có GCN: CHUACOGIAY_<mã xã>_<tờ>_<thửa> của thửa (mẫu nhiều thửa: thửa đầu bảng) — như ocr/don_dkdd.ma_ho_so.
+    """Mã hồ sơ đơn ĐKĐĐ chưa có GCN: CHUACOGIAY_<mã xã>_<tờ>_<thửa> của thửa (mẫu nhiều thửa: thửa đầu bảng) — như ocr/don_dkdd.dossier_code.
     Thiếu mã xã / tờ / thửa → ''."""
     from ocr import don_dkdd
     if form_kind == 'nnN':
@@ -1507,7 +1507,7 @@ def dossier_code(form_kind, form_data, commune_code):
         sheet, parcel = (_compact(parcels[0].get('to')), _compact(parcels[0].get('thua'))) if parcels else ('', '')
     else:
         sheet, parcel = _compact(form_data.get('to')), _compact(form_data.get('thua'))
-    return don_dkdd.ma_ho_so(commune_code, sheet, parcel) if commune_code and sheet and parcel else ''
+    return don_dkdd.dossier_code(commune_code, sheet, parcel) if commune_code and sheet and parcel else ''
 
 
 def save_dossier(form_pdf, id_card_pdf, code, hamlet, locality_config):
@@ -1521,7 +1521,7 @@ def save_dossier(form_pdf, id_card_pdf, code, hamlet, locality_config):
     reason = chuyen.check_center(code, hamlet, locality_config, dkdd=True)
     if reason:
         raise ValueError(reason)
-    folder_name = ingest.ten_thu_muc_ho_so(config.nfc(code))
+    folder_name = ingest.dossier_folder_name(config.nfc(code))
     target = config.dkdd_source_folder(hamlet, locality_config['INPUT_SIGNED_FORMS']) / folder_name
     target.parent.mkdir(parents=True, exist_ok=True)
     temp_target = target.parent / f'.{folder_name}.dang_luu'
@@ -1545,7 +1545,7 @@ def save_id_card(id_card_pdf, code, hamlet, locality_config):
     rồi bổ sung sau). Ghi tạm rồi os.replace; thư mục chưa có / đã có GT → FileExistsError / FileNotFoundError. → đường dẫn tương đối."""
     import os
     from ocr import ingest
-    folder_name = ingest.ten_thu_muc_ho_so(config.nfc(code))
+    folder_name = ingest.dossier_folder_name(config.nfc(code))
     target = config.dkdd_source_folder(hamlet, locality_config['INPUT_SIGNED_FORMS']) / folder_name
     if not target.is_dir():
         raise FileNotFoundError(f'Chưa có thư mục hồ sơ {folder_name} trong thôn {hamlet}')

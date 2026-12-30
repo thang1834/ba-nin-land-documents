@@ -32,10 +32,10 @@ def _phien_ddk(cfg, ma_dot='ddk_an_duc'):
         pdf_gia(td['DOSSIER'] / ma / f'{ma} - GT.pdf', pages=2)
     td['SUMMARY'].write_text('{"loai": "DDK"}', encoding='utf-8')
     rows = [_row(f'{MA}#1', MA, C=MA, H='NGUYEN VAN GIA', I='012345678901', J=date(1974, 11, 2), K='Nam', T='23', U='67', Z='ONT', AA=120.0,
-                 AY='Loại 5', _file_gcn=f'{MA} - GCN.pdf', _file_gt=f'{MA} - GT.pdf', _rel=don_dkdd.REL_KHOP, _phan_loai='Đủ C, I, J, T, U',
+                 AY='Loại 5', _file_gcn=f'{MA} - GCN.pdf', _file_gt=f'{MA} - GT.pdf', _rel=don_dkdd.REL_MATCH, _phan_loai='Đủ C, I, J, T, U',
                  _issues=[]),
             _row(f'{MA_TAM}#1', MA_TAM, C='', H='TRAN B', I='012345678902', J=date(1980, 1, 1), T='', U='', AY='Loại 5',
-                 _file_gcn=f'{MA_TAM} - GCN.pdf', _file_gt=f'{MA_TAM} - GT.pdf', _rel=don_dkdd.REL_KHOP, _phan_loai='Thiếu C, T, U',
+                 _file_gcn=f'{MA_TAM} - GCN.pdf', _file_gt=f'{MA_TAM} - GT.pdf', _rel=don_dkdd.REL_MATCH, _phan_loai='Thiếu C, T, U',
                  _issues=['Chưa có mã CHUACOGIAY (thiếu mã xã hoặc tờ/thửa): điền T/U, C tự tính khi Lưu'])]
     review.write_review(td['REVIEW'], rows, [], {MA: (1, 1), MA_TAM: (1, 1)})
     return td

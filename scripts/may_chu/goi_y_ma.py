@@ -139,17 +139,17 @@ def _read_code_one_pass(image_2, flow=2, *, row=None):
     if row is not None:
         entries = row if isinstance(row, dict) else {'toan': row}
         return _decision_fixed({variant: _slip_of_variable_card(lines) for variant, lines in entries.items()}, False, list(entries.values()))
-    if not toa_do.co_rapidocr():
+    if not toa_do.has_rapidocr():
         return {'ma': None, 'can_kiem': True, 'ung_vien': [], 'ly_do': 'khong_rapidocr', 'phieu': {}}
     try:
-        img = toa_do._anh(image_2)
+        img = toa_do._image(image_2)
     except Exception:
         return {'ma': None, 'can_kiem': True, 'ung_vien': [], 'ly_do': 'bien_the_loi', 'phieu': {}}
     votes, lines_by_name, failed = {}, {}, False
     for group in (_variants(img), _rotated_variants(img)):
         for name, image in group:
             try:
-                lines = toa_do.khung_dong(image, flow)
+                lines = toa_do.row_frames(image, flow)
             except Exception:                      # model lỗi / ảnh lạ: không chặn tải lên, chỉ không chắc
                 failed = True
                 continue
@@ -172,7 +172,7 @@ PREPROCESS_RETRY_REASONS = {'khong_doc_duoc', 'mot_phieu', 'diem_thap', 'sua_chu
 def _reread_preprocessed(image, result, flow, mode):
     from ocr import tien_xu_ly
     try:
-        img = toa_do._anh(image)
+        img = toa_do._image(image)
         if mode == 'theo_chi_so':
             metrics = tien_xu_ly.image_metrics(img)
             reasons = tien_xu_ly.quality_reasons(metrics)
@@ -235,15 +235,15 @@ def read_code_region(image_2, region, flow=2, *, row=None):
     if row is not None:
         entries = row if isinstance(row, dict) else {'toan': row}
     else:
-        if not toa_do.co_rapidocr():
+        if not toa_do.has_rapidocr():
             raise RuntimeError('Máy này chưa cài RapidOCR — không đọc mã trong vùng được; gõ mã theo ảnh bìa')
-        img = toa_do._anh(image_2)
+        img = toa_do._image(image_2)
         w, h = img.size
         cropped = img.crop(tuple(int(round(c * v)) for c, v in zip((w, h, w, h), window)))
         entries = {}
         for name, image in (('toan', cropped), ('do', cropped.getchannel('R').convert('RGB'))):
             try:
-                entries[name] = toa_do.khung_dong(image, flow)
+                entries[name] = toa_do.row_frames(image, flow)
             except Exception:                      # model lỗi ở một biến thể: đọc tiếp biến thể kia
                 continue
     counts, scores = Counter(), {}

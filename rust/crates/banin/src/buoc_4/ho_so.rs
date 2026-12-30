@@ -1,6 +1,6 @@
 //! Một hồ sơ của Bước 4 như `4_ocr_processor.process_ho_so` (engine 'llm'): đọc từng file GCN rồi GT (`trang::read_pdf`, ảnh trang ở thư
 //! mục tạm `gtdd_anh_*` xóa khi xong), thống kê trang, đọc trường một lượt (`loi::buoc4::doc_ho_so` — bản Rust đã qua cổng GĐ5),
-//! `_loi_note`, rồi ghi `ho_so/<Mã>/<Mã>.json` (`review.sach_sau(extract.to_jsonable(…))`, ghi nguyên tử, indent 1).
+//! `_loi_note`, rồi ghi `ho_so/<Mã>/<Mã>.json` (`review.deep_clean(extract.to_jsonable(…))`, ghi nguyên tử, indent 1).
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
@@ -158,7 +158,7 @@ fn dong_loi_ho_so(ma: &str, loi: &[String], so_trang: usize) -> String {
     format!("   ✗ {ma}: {}/{so_trang} trang chưa OCR — {ly_do}", loi.len())
 }
 
-/// Chữ bỏ ký tự điều khiển openpyxl từ chối (`review.sach`)
+/// Chữ bỏ ký tự điều khiển openpyxl từ chối (`review.clean`)
 pub fn sach(s: &str) -> String {
     s.chars()
         .filter(|c| !matches!(*c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}'))

@@ -1,4 +1,4 @@
-//! `banin-ocr`: đọc chữ từng ảnh bằng RapidOCR như `toa_do.khung_dong`, mỗi ảnh một dòng JSON ra stdout
+//! `banin-ocr`: đọc chữ từng ảnh bằng RapidOCR như `toa_do.row_frames`, mỗi ảnh một dòng JSON ra stdout
 //! {"tep", "dong": [[chữ, x0, y0, x1, y1, điểm], …], "ms"} (ảnh lỗi: {"tep", "loi"}). Mã thoát 2 khi sai tham số / nạp mô hình lỗi.
 //!
 //! banin-ocr --ort <onnxruntime.dll | libonnxruntime.so> --mo-hinh <thư mục mô hình rapidocr> [--may cpu|cuda|dml] [--luong N]
@@ -111,7 +111,7 @@ fn doc_byte(tep: &PathBuf) -> Result<Vec<u8>, String> {
     std::fs::read(tep).map_err(|e| e.to_string())
 }
 
-/// Ảnh RGB xoay theo EXIF như `toa_do._anh`.
+/// Ảnh RGB xoay theo EXIF như `toa_do._image`.
 fn mo_anh(tep: &PathBuf) -> Result<Anh, String> {
     let du = doc_byte(tep)?;
     let mut d = image::ImageReader::new(std::io::Cursor::new(du))

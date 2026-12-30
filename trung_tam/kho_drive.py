@@ -105,7 +105,7 @@ def _create_folder(drive, name, parent_id=None):
     metadata = {'name': name, 'mimeType': 'application/vnd.google-apps.folder', 'properties': {'banin_sao_luu': '1'}}
     if parent_id:
         metadata['parents'] = [parent_id]
-    return drive.tao(metadata, fields='id')['id']
+    return drive.create(metadata, fields='id')['id']
 
 
 def goc_he_thong(drive):
@@ -146,7 +146,7 @@ def doi_ten_he_thong(drive, thu=False):
         raise LoiThuMucHeThong(f'Thư mục "{root["name"]}" ({root["id"]}) không có thư mục con {VAULT_FOLDER_NAME} — không đổi tên.')
     should_rename = root['name'] != TEN_GOC and not thu
     if should_rename:
-        drive.sua(root['id'], {'name': TEN_GOC}, fields='id')
+        drive.update(root['id'], {'name': TEN_GOC}, fields='id')
     return {'id': root['id'], 'ten_cu': root['name'], 'ten_moi': TEN_GOC, 'da_doi': should_rename}
 
 
@@ -195,7 +195,7 @@ def dua_len(kho, tao_dr, pending, in_ra=print, so_luong=SO_LUONG):
             thread_local.dr = tao_dr()
         file_path = kho.duong(sha)
         try:
-            entry = thread_local.dr.tai_len(file_path, {'name': sha, 'parents': [vault_folder_id], 'properties': {'loai': 'kho_tep'}},
+            entry = thread_local.dr.upload(file_path, {'name': sha, 'parents': [vault_folder_id], 'properties': {'loai': 'kho_tep'}},
                                  mime='application/octet-stream', fields='id,sha256Checksum')
         except FileNotFoundError:
             return 0, None                       # vừa bị xóa (không xảy ra khi chỉ lệnh này dọn) — lượt sau xét lại

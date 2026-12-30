@@ -466,7 +466,7 @@ def luu(id_: int, payload: DonVao, request: Request, user: NguoiHienTai = DANG_N
     if cu is not None:
         return cu
     config, ingest, _, KT, _ = TN.loi()
-    ma = ingest.ma_tu_thu_muc(payload.ma)
+    ma = ingest.code_from_folder(payload.ma)
     if not ma:
         raise LoiApi(422, DU_LIEU_SAI, KT.ERROR_CODE, truong='ma')
     thon = ' '.join(payload.thon.split())

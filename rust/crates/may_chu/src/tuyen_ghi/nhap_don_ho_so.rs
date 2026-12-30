@@ -4,11 +4,11 @@
 //! hai PDF vào hồ sơ quét đơn ĐKĐĐ của thôn, manifest + tổng kết của phiên, hẹn ghi sổ theo dõi nền — rồi đơn thành Đã chuyển.
 //!
 //! Làm đúng các bước của bản Python, cùng thứ tự lệnh ghi:
-//! - tiếp nhận hai PDF trong thư mục tạm bằng `buoc_4_chung::ingest_bo_sung` (như `ingest.ingest_bo_sung`); phần kiểm "dựng được ảnh
+//! - tiếp nhận hai PDF trong thư mục tạm bằng `buoc_4_chung::ingest_bo_sung` (như `ingest.ingest_supplement`); phần kiểm "dựng được ảnh
 //!   trang" của bản Python (pdfium) ở đây là lopdf: đọc được, không mã hóa, số trang theo cây trang = /Count của gốc cây — khác đi thì
 //!   nhường (bản Python ghi câu lỗi của pdfium); số trang của tệp hồ sơ (`images.so_trang`, pdfium) cũng đếm bằng lopdf;
 //! - JSON hồ sơ + dòng như `core/don_phien.dung_ho_so` (`don_tu_form`, `nguoi_tu_cccd`, `loi::don::build_rows_don`, đối chiếu sổ theo dõi
-//!   `don_dkdd.doi_chieu_so`): bản Python dựng file sổ tạm (`theo_doi.dung_file`, chỉ các thửa của đơn) rồi đọc lại; ở đây đọc thẳng
+//!   `don_dkdd.compare_register`): bản Python dựng file sổ tạm (`theo_doi.dung_file`, chỉ các thửa của đơn) rồi đọc lại; ở đây đọc thẳng
 //!   theo_doi_thua với đúng phép đổi kiểu của lượt ghi / đọc xlsx đó (chuỗi số ở cột tờ / thửa thành số, ô lỗi `#N/A`… thành trống, dòng
 //!   "Hồ sơ OCR" sang sheet khác) — giá trị lượt đó có thể đổi khác (số thực, số không phải chữ, ký tự điều khiển, ô dict / list) thì nhường;
 //! - manifest / tổng kết gộp bằng `buoc_4_chung::gop_manifest` / `gop_tong_ket`; dòng bảng: `so_sach::ra_soat::tao` rồi `doc` (như
@@ -53,11 +53,11 @@ use crate::tuyen::ra_soat_dong as rd;
 
 /// don_phien.BANG_CHINH — tên bảng chính của phiên trên máy chủ (config.khoa_bang)
 const BANG_CHINH: &str = "ra_soat.xlsx";
-/// review.STATUS_DA
+/// review.STATUS_DONE
 const DA_KIEM: &str = "Đã kiểm";
-/// don_dkdd.LOAI_HO_SO
+/// don_dkdd.DOSSIER_TYPE
 const LOAI: &str = loi::quy_tac::LOAI_HO_SO;
-/// Các cột sổ mà doi_chieu_so đọc (don_dkdd._COT_SO — "Số CCCD" đã bỏ khỏi sổ nên luôn trống) và cột chọn sheet (la_dong_ocr).
+/// Các cột sổ mà doi_chieu_so đọc (don_dkdd._NUMBER_COLUMNS — "Số CCCD" đã bỏ khỏi sổ nên luôn trống) và cột chọn sheet (la_dong_ocr).
 const COT_TO: &str = "Số tờ bản đồ";
 const COT_THUA: &str = "Số thứ tự thửa đất";
 const COT_CHU: &str = "Chủ sử dụng xác minh";
@@ -126,7 +126,7 @@ fn truong(raw: &str, value: Option<V>) -> V {
     V::Tu(t)
 }
 
-/// `don_tu_form(mau, d)`: ô nhập (nhap_don_form.chuan_bi) → dict cùng dạng don_dkdd.parse_don_pages. `hom_nay`: ngày ký dd/mm/yyyy.
+/// `don_tu_form(mau, d)`: ô nhập (nhap_don_form.chuan_bi) → dict cùng dạng don_dkdd.parse_application_pages. `hom_nay`: ngày ký dd/mm/yyyy.
 fn don_tu_form(mau: &str, d: &Tu, hom_nay: &str) -> loi::Kq<V> {
     use don::chu::gon;
     const KHOA: [&str; 7] = ["thua", "to", "dia_chi", "dien_tich", "loai_dat", "thoi_han", "nguon_goc"];
@@ -269,7 +269,7 @@ fn o_so(v: Option<&J>, cot_so: bool) -> Kq<String> {
     }
 }
 
-/// `TD.dung_file(loc=…)` rồi `don_dkdd._chi_muc_so`: {(tờ, thửa): chủ sử dụng xác minh} của dòng sheet THEO DÕI (dòng đầu thắng).
+/// `TD.dung_file(loc=…)` rồi `don_dkdd._register_index`: {(tờ, thửa): chủ sử dụng xác minh} của dòng sheet THEO DÕI (dòng đầu thắng).
 /// `ds` = gia_tri các dòng sổ (THEO DÕI trước HỒ SƠ OCR, thu_tu, id); `kt` = khóa các thửa của đơn.
 fn chi_muc_so(ds: &[J], kt: &HashSet<(String, String)>) -> Kq<HashMap<(String, String), String>> {
     let mut so = HashMap::new();
@@ -316,7 +316,7 @@ fn them_van_de(t: &mut Tu, cau: String) -> Kq<()> {
     }
 }
 
-/// `don_dkdd.doi_chieu_so(rows, so_path)` với chỉ mục sổ đã dựng → số dòng khớp sổ.
+/// `don_dkdd.compare_register(rows, so_path)` với chỉ mục sổ đã dựng → số dòng khớp sổ.
 fn doi_chieu_so(rows: &mut [V], so: &HashMap<(String, String), String>) -> Kq<i64> {
     let mut n = 0;
     for r in rows {
@@ -583,7 +583,7 @@ fn tinh(v: &Vao<'_>) -> Kq<Ra> {
     for (t, b) in &v.tep {
         std::fs::write(nguon.join(&ten).join(t), b).map_err(hong)?;
     }
-    // ingest.ingest_bo_sung: phần pdfium là lopdf — không chắc thì nhường
+    // ingest.ingest_supplement: phần pdfium là lopdf — không chắc thì nhường
     let lech = Cell::new(false);
     let kiem = |p: &Path| -> Result<(), String> {
         if dem_trang(p).is_none() {

@@ -1,6 +1,6 @@
 """
 Chọn bản Python hay bản Rust (module `banin_loi`, rust/crates/llm_ocr) cho OCR bằng LLM — `ocr/llm_ocr.py`: `transcribe`,
-`thu_model`, `kiem_ket_noi` (dựng yêu cầu, gửi, đọc trả lời JSON / SSE, phân loại lỗi, thử lại, chuyển nhà cung cấp) — docs/
+`test_model`, `check_connection` (dựng yêu cầu, gửi, đọc trả lời JSON / SSE, phân loại lỗi, thử lại, chuyển nhà cung cấp) — docs/
 ke-hoach-rust.md GĐ5.
 
 Biến môi trường BANIN_LLM_RUST, đọc một lần lúc nạp (module tìm như scripts/loi_rust.py):
@@ -83,10 +83,10 @@ def choose(transcribe, test_model, check_connection, m=None, mode=None):
         except fallback_errors as e:
             _warn_fallback('transcribe', e)
             return transcribe(image_path, providers, log, rotation, prompt, max_side, model)
-        # Số đếm lời gọi (llm_ocr.ghi_goi): bản Rust chưa trả khối usage và số lần thử lại → mỗi lượt đọc ghi MỘT lời gọi, số token
+        # Số đếm lời gọi (llm_ocr.record_call): bản Rust chưa trả khối usage và số lần thử lại → mỗi lượt đọc ghi MỘT lời gọi, số token
         # "không rõ" (đọc được) hoặc lỗi — không đoán
         p = next((x for x in provider_list if f"{x['name']}:{x['model']}" == reason), provider_list[0])
-        namespace['ghi_goi'](p, monotonic() - t0, None if text is None else {}, 'khong_doc_duoc' if text is None else '')
+        namespace['record_call'](p, monotonic() - t0, None if text is None else {}, 'khong_doc_duoc' if text is None else '')
         if text is not None:
             return text, reason
         if log is not None:

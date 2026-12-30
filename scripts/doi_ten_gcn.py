@@ -27,7 +27,7 @@ tên cũ → tên mới, mã, nguồn mã, máy đọc gì; GCN tách ra thêm c
 ghi một file nhat_ky_doc_ma_<ngày>_<giờ>.xlsx trong thư mục (người dùng 13/11/2026: mọi thay đổi, mọi lần chạy đều ghi ra Excel).
 Kết quả đọc nhớ ở data/_he_thong/doi_ten/<băm đường dẫn>.json theo (tên, cỡ, mtime) kèm
 thời gian đọc: mở lại trang không OCR lại, cuối trang có nhật ký đọc mã (read_journal). Đọc song song (read_folder song_song=k) bằng k tiến
-trình con; machine_config / parallel_suggestion cho trang gợi ý số luồng đọc theo CPU và RAM của máy — k không quá toa_do.tien_trinh_toi_da
+trình con; machine_config / parallel_suggestion cho trang gợi ý số luồng đọc theo CPU và RAM của máy — k không quá toa_do.max_processes
 (10/11/2026: CPU nửa số luồng CPU, không để đọc chiếm hết CPU; GPU: tran_gpu — theo bộ nhớ card của từng máy, mỗi tiến trình 1,2–1,5 GB bộ
 nhớ card, 13/11/2026; 11/11/2026 DirectML — gói phát hành đọc bằng GPU)."""
 
@@ -226,7 +226,7 @@ def _code_image(img, frame, root_cover=False):
     return out.getvalue()
 
 
-# Nhận trang GCN từ MỘT lượt RapidOCR cả trang (toa_do.khung_dong). RapidOCR không có bộ chữ tiếng Việt: chữ có dấu hay rụng mất
+# Nhận trang GCN từ MỘT lượt RapidOCR cả trang (toa_do.row_frames). RapidOCR không có bộ chữ tiếng Việt: chữ có dấu hay rụng mất
 # ("Giấy chứng nhận" → "giy chng nhn"), nên mẫu chỉ bám phụ âm và cho mất / thừa vài ký tự. Đo 13/11/2026 trên 5 file quét thật (411
 # trang): bìa 180/180, không trang giấy tờ nào (đơn, quyết định, biên bản, bảng diện tích, CCCD) bị nhận là bìa.
 _TITLE_REGEX = re.compile(r'gi.{0,2}y ch.{0,5}ng nh.{0,2}n')          # dòng tiêu đề "GIẤY CHỨNG NHẬN" ĐỨNG RIÊNG trên bìa (văn bản khác chỉ nhắc trong câu)
@@ -251,7 +251,7 @@ def _page_kind(row):
 
 def _page_label(img, flow=None):
     """Một lượt RapidOCR cả trang → _page_kind. Máy đọc lỗi → ném lỗi của nó."""
-    return _page_kind(toa_do.khung_dong(img, flow))
+    return _page_kind(toa_do.row_frames(img, flow))
 
 
 try:                                              # BANIN_MA_RUST=1 / so: RapidOCR + nhận loại trang bằng Rust (scripts/ocr_rust.py); tắt thì nguyên hàm
@@ -307,10 +307,10 @@ def _use_page(read, i, side):
 def _read_page(read, i, flow=None):
     """Đọc MỘT trang (chỉ số từ 0) → {'loai' ('bia' | 'trong' | 'khac'), 'tu_khoa', 'loi' (máy đọc lỗi ở trang này), 'bia' (kết quả
     code_suggestion.read_code + 'anh' — chỉ trang bìa), 'anh_dau' (JPEG cả trang thu nhỏ — chỉ trang đầu file)}. Lượt nhận loại trang dựng thẳng
-    cạnh toa_do.CANH_ANH (khung_dong đằng nào cũng thu về cỡ đó — dựng 2.800 px rồi thu nhỏ tốn thêm ~0,1 giây mỗi trang, đo 13/11/2026);
+    cạnh toa_do.IMAGE_SIDE (khung_dong đằng nào cũng thu về cỡ đó — dựng 2.800 px rồi thu nhỏ tốn thêm ~0,1 giây mỗi trang, đo 13/11/2026);
     chỉ trang bìa mới dựng lại cạnh CANH để đọc mã đủ biến thể. Kết quả từng trang không phụ thuộc trang khác nên chia được cho nhiều
     tiến trình (read_folder), ghép lại bằng _join_gcn."""
-    img = _use_page(read, i, toa_do.CANH_ANH)
+    img = _use_page(read, i, toa_do.IMAGE_SIDE)
     out = {'loai': 'khac', 'tu_khoa': 0, 'loi': False, 'bia': None}
     try:
         out['loai'], out['tu_khoa'] = _page_label(img, flow)
@@ -352,7 +352,7 @@ def read_pdf_code(pdf, flow=None, report_page=None):
     có. File từ hai GCN: GCN đọc chắc mà số trang khác 2 → cần kiểm ('mot_trang' / 'nhieu_trang'). Không thấy bìa nào → ma None,
     'khong_thay_bia', ảnh trang 1. PDF không mở được → 'pdf_loi'. bao_trang(i, n) gọi trước mỗi trang (tiến độ / Dừng — ngoại lệ nó ném
     đi thẳng ra ngoài)."""
-    if not toa_do.co_rapidocr():
+    if not toa_do.has_rapidocr():
         return _no_code('khong_rapidocr')
     read = _open_pdf(pdf)
     if read is None:
@@ -385,7 +385,7 @@ def reconcile_llm(image, transcribe=None):
     (mất kết nối, hết hạn mức…). Ảnh gửi đi là phần cắt của GCN: loại 'gcn' (config.LLM_SEND_ALLOWED)."""
     if transcribe is None:
         from ocr import llm_ocr
-        transcribe = partial(llm_ocr.transcribe, loai_anh='gcn')
+        transcribe = partial(llm_ocr.transcribe, image_type='gcn')
     fd, temp = tempfile.mkstemp(suffix='.jpg')
     try:
         with os.fdopen(fd, 'wb') as f:
@@ -472,7 +472,7 @@ def _speed_file():
     # toc_do.json cũ đo khi mỗi luồng đọc dùng (nhân thật ÷ số luồng đọc) luồng onnxruntime — không so được với cách mới (mỗi luồng đọc
     # một nhân, 10/11/2026) nên đổi tên file: máy đo lại từ đầu. Đọc bằng GPU (11/11/2026) nhanh gấp mấy lần CPU: số đo riêng một file,
     # cài / gỡ bộ đọc GPU thì gợi ý theo đúng số đo của máy đọc đang dùng
-    return config.SYSTEM_DIR / 'doi_ten' / ('toc_do_gpu.json' if toa_do.co_gpu() else 'toc_do_mot_nhan.json')
+    return config.SYSTEM_DIR / 'doi_ten' / ('toc_do_gpu.json' if toa_do.has_gpu() else 'toc_do_mot_nhan.json')
 
 
 def read_speed():
@@ -519,19 +519,19 @@ def gpu_ceiling():
     Bộ nhớ card bị đầy thì đọc chậm hẳn (đo 13/11/2026: 3 tiến trình mỗi tiến trình 2,5 GB trên card 8 GB — cả lô 1.078 trang chậm
     hơn đọc 2 tiến trình), nên trần tính theo bộ nhớ chứ không cho thẳng 4."""
     ready = max(1, int(getattr(config, 'RAPIDOCR_GPU_PROCESSES', 2)))
-    gb = toa_do.bo_nho_gpu_gb()
-    by_card = int((gb - GPU_GB_RESERVE) / GPU_GB_PER_PROCESS.get(toa_do.loai_gpu(), max(GPU_GB_PER_PROCESS.values()))) if gb else 0
+    gb = toa_do.gpu_memory_gb()
+    by_card = int((gb - GPU_GB_RESERVE) / GPU_GB_PER_PROCESS.get(toa_do.gpu_type(), max(GPU_GB_PER_PROCESS.values()))) if gb else 0
     return max(1, min(int(getattr(config, 'RENAME_GPU_PROCESSES', ready)), max(ready, by_card)))
 
 
 def ram_per_process():
     """RAM (GB) một tiến trình đọc chiếm trên máy này: đọc bằng CPU RAM_PER_PROCESS_GB, bằng GPU theo loại (RAM_GPU_PER_PROCESS_GB)."""
-    return RAM_GPU_PER_PROCESS_GB.get(toa_do.loai_gpu(), RAM_PER_PROCESS_GB) if toa_do.co_gpu() else RAM_PER_PROCESS_GB
+    return RAM_GPU_PER_PROCESS_GB.get(toa_do.gpu_type(), RAM_PER_PROCESS_GB) if toa_do.has_gpu() else RAM_PER_PROCESS_GB
 
 
 def _max_processes(quantity_cpu):
-    """toa_do.tien_trinh_toi_da với trần GPU của trang Đổi tên (tran_gpu — đọc bằng CPU thì không dùng tới)."""
-    return toa_do.tien_trinh_toi_da(quantity_cpu, gpu_ceiling())
+    """toa_do.max_processes với trần GPU của trang Đổi tên (tran_gpu — đọc bằng CPU thì không dùng tới)."""
+    return toa_do.max_processes(quantity_cpu, gpu_ceiling())
 
 
 def parallel_suggestion(machine, file_count=None, speed=None):
@@ -572,8 +572,8 @@ def machine_sentence(machine, speed, suggestion, maximum, owner='Máy này'):
     ghi rõ đọc mã bằng card màn hình. `chu`: máy được nói tới — 'Máy này' (trang trên máy) / 'Máy thợ' (máy thợ trả lên bản web,
     17/11/2026). may: machine_config(); toc_do: read_speed(); goi_y / toi_da: parallel_suggestion."""
     receive = f'{machine["nhan"]} nhân / ' if machine.get('nhan') else ''
-    gpu = toa_do.loai_gpu()
-    that = toa_do.may_doc()                          # phiên onnxruntime thật (engine đã dựng); '' = chưa đọc file nào trong tiến trình này
+    gpu = toa_do.gpu_type()
+    that = toa_do.reader_machine()                          # phiên onnxruntime thật (engine đã dựng); '' = chưa đọc file nào trong tiến trình này
     if gpu and that.startswith('CPU'):
         gpu = f' · có gói GPU ({gpu}) nhưng đang đọc bằng **CPU** — thiếu thư viện CUDA / cuDNN hay card không hỗ trợ (docs/cai-dat.md)'
     elif gpu:
@@ -651,7 +651,7 @@ def _read_segment_in_process(paths, from_value, to):
     """Chạy trong tiến trình con: đọc các trang [tu, den) (chỉ số từ 0) của một PDF dài → ([kết quả _read_page] | None khi không đọc
     được: PDF không mở được / máy không có RapidOCR, số giây)."""
     t0 = time.perf_counter()
-    read = _open_pdf(paths) if toa_do.co_rapidocr() else None
+    read = _open_pdf(paths) if toa_do.has_rapidocr() else None
     if read is None:
         return None, time.perf_counter() - t0
     try:
@@ -666,7 +666,7 @@ def read_folder(folder, llm=False, progress=None, transcribe=None, flow=None, af
     'giay_llm' (LLM), 'giay_thuc' (thời gian thực trôi qua tính cho file đó — đọc song song thì nhỏ hơn 'giay'), 'luc' (giờ đọc);
     tien_do(i, n, tên) gọi trước mỗi file đọc lần lượt, sau(i, n, tên, mục) gọi khi một file xong. LLM không trả lời một lần → ngừng
     hỏi LLM cho phần còn lại (không chờ thử lại từng file). song_song > 1: đọc bằng chừng ấy TIẾN TRÌNH con (RapidOCR giữ khóa cả tiến
-    trình nên luồng trong một tiến trình không chạy song song được), không quá toa_do.tien_trinh_toi_da (CPU: nửa số luồng CPU; GPU:
+    trình nên luồng trong một tiến trình không chạy song song được), không quá toa_do.max_processes (CPU: nửa số luồng CPU; GPU:
     tran_gpu — theo bộ nhớ card) và không quá số việc; file dài hơn PAGES_PER_SEGMENT trang chia thành các đoạn trang, mỗi đoạn một việc — MỘT
     file gộp hàng trăm trang cũng được các tiến trình cùng đọc (đo 13/11/2026, GPU CUDA: 2 tiến trình nhanh gấp ~1,6 lần đọc lần
     lượt); tiến trình con không chạy được → phần còn lại đọc lần lượt, thong_ke['song_song_hong'] = True. MỖI LUỒNG
@@ -757,7 +757,7 @@ def read_folder(folder, llm=False, progress=None, transcribe=None, flow=None, af
                                 continue
                             items = [d['doan'][t] for t in sorted(d['doan'])]
                             paper = d['giay']
-                            result = (_no_code('pdf_loi' if toa_do.co_rapidocr() else 'khong_rapidocr') if any(c is None for c in items)
+                            result = (_no_code('pdf_loi' if toa_do.has_rapidocr() else 'khong_rapidocr') if any(c is None for c in items)
                                   else _join_gcn([t for c in items for t in c]))
                         done_2(p, item_new(p, result, paper))    # OSError ở đây là lỗi GHI kho nhớ (đĩa đầy…): ném ra, không đổ cho tiến trình con (11/11/2026)
                         done.add(p.name)

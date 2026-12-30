@@ -27,25 +27,25 @@ _TCVN3 = {
     'õ': 'ừ', 'ö': 'ử', '÷': 'ữ', 'ø': 'ứ', 'ù': 'ự',
     'ú': 'ỳ', 'û': 'ỷ', 'ü': 'ỹ', 'ý': 'ý', 'þ': 'ỵ',
 }
-_BANG = str.maketrans(_TCVN3)
+_TABLE = str.maketrans(_TCVN3)
 # Ký tự Latin-1 vừa là chữ Việt Unicode hợp lệ (à á â ã è é ê ì í ò ó ô õ ù ú ý và chữ hoa) vừa là mã TCVN3 → không đủ
 # để kết luận; chỉ chuyển khi có ít nhất một ký tự chỉ TCVN3 mới dùng.
-_CHI_TCVN3 = {c for c in _TCVN3 if c not in 'àáâãèéêìíòóôõùúýÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝ'}
+_TCVN3_ONLY = {c for c in _TCVN3 if c not in 'àáâãèéêìíòóôõùúýÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝ'}
 
 
 @loi_rust.choose('bang_ma')
-def bang_ma(s):
+def encoding_name(s):
     """'unicode' (có ký tự > U+00FF) / 'tcvn3' (có ký tự chỉ TCVN3) / None (chỉ ASCII hoặc chữ Latin-1 mập mờ như 'xã')."""
     if not s:
         return None
     if any(ord(c) > 0xFF for c in s):
         return 'unicode'
-    if any(c in _CHI_TCVN3 for c in s):
+    if any(c in _TCVN3_ONLY for c in s):
         return 'tcvn3'
     return None
 
 
-def _byte_cp1252(s):
+def _cp1252_byte(s):
     """Chuỗi MicroStation / ezdxf trả (đọc DXF theo cp1252) → byte gốc; ký tự U+0080–U+00FF không có trong cp1252 (0x81, 0x8D, 0x8F,
     0x90, 0x9D) là chính byte đó. Ký tự ngoài → None (chuỗi Unicode thật)."""
     b = bytearray()
@@ -59,13 +59,13 @@ def _byte_cp1252(s):
     return bytes(b)
 
 
-def _chu_cp1252(b):
+def _cp1252_char(b):
     """Byte → chuỗi như MicroStation trả (cp1252; byte cp1252 không có giữ nguyên mã)."""
     return ''.join(bytes([x]).decode('cp1252', errors='ignore') or chr(x) for x in b)
 
 
 @loi_rust.choose('go_ma_kep')
-def go_ma_kep(s):
+def unwrap_double_encoding(s):
     """Gỡ chữ bị chuyển mã hai lần: chữ TCVN3 bị một công cụ đọc nhầm theo bảng Windows-1258 rồi lưu UTF-8 (thường kèm BOM) vào .dgn,
     MicroStation lại trả theo cp1252 → "ï»¿ThÂ«n VÌ£ TrÃ¯ TrÂ¹i". Ngược lại từng lớp: byte cp1252 → giải UTF-8 → bỏ BOM → mã lại
     Windows-1258 = byte TCVN3 → chuỗi cp1252 như chữ TCVN3 thường ("Th«n Vò Trï Tr¹i"), để tcvn3_sang_unicode làm nốt. Kết quả UTF-8
@@ -74,7 +74,7 @@ def go_ma_kep(s):
     gặp "Â" + U+E001 là "ẩ" (Cẩm, phẩm, Cẩn), "Ã" + U+E001 là "ủ" (của, Thủy, Sủng); U+E000 chưa rõ, giữ nguyên."""
     if not s or s.isascii():
         return s
-    b = _byte_cp1252(s.replace('Â\ue001', 'Ãˆ').replace('Ã\ue001', 'Ã±'))
+    b = _cp1252_byte(s.replace('Â\ue001', 'Ãˆ').replace('Ã\ue001', 'Ã±'))
     if b is None:
         return s
     try:
@@ -89,13 +89,13 @@ def go_ma_kep(s):
             if ord(c) > 0xFF:
                 return u
             t3.append(ord(c))
-    return _chu_cp1252(t3)
+    return _cp1252_char(t3)
 
 
-_SAU_CHU = re.compile(r'(?<=[A-Za-z\xa1-\xfe])[~∅]')             # sau chữ cái hoặc ký tự TCVN3 ("§∅nh" = Đỉnh)
+_AFTER_LETTER = re.compile(r'(?<=[A-Za-z\xa1-\xfe])[~∅]')             # sau chữ cái hoặc ký tự TCVN3 ("§∅nh" = Đỉnh)
 
 
-def sua_ky_tu_thay(s):
+def repair_replacement_chars(s):
     """MicroStation trả ký tự khác thay cho vài byte TCVN3 (04/11/2026, mọi bộ của Cẩm Lý): "∅" (ký hiệu đường kính) thay "Ø" = ỉ
     ("t∅nh Bắc Ninh", "T∅ lệ", "ch∅nh lý" — "Ø" thường gần như không còn; sổ Cẩm Lý: Nguyễn Hữu Sỉnh 72 / Sính 12, Vũ Trí Chỉnh
     100 / Chính 4), "~" thay "Þ" = ị ("Đơn v~", "Phạm Th~"). Chỉ đổi khi ký tự đứng ngay sau chữ cái / ký tự TCVN3 và chuỗi là 8-bit
@@ -104,49 +104,49 @@ def sua_ky_tu_thay(s):
         return s
     if any(ord(c) > 0xFF and c != '∅' for c in s):
         return s.replace('Ð', 'Đ').replace('ð', 'đ')
-    return _SAU_CHU.sub(lambda m: 'Ø' if m.group() == '∅' else 'Þ', s)
+    return _AFTER_LETTER.sub(lambda m: 'Ø' if m.group() == '∅' else 'Þ', s)
 
 
 @loi_rust.choose('tcvn3_sang_unicode')
-def tcvn3_sang_unicode(s, mac_dinh=None):
+def tcvn3_to_unicode(s, default=None):
     """Chuyển nếu chuỗi là TCVN3; chuỗi mập mờ (chỉ dấu Latin-1 như 'Phè'/'xã') theo mac_dinh ('tcvn3' thì chuyển)."""
-    ma = bang_ma(s) or mac_dinh
-    return s.translate(_BANG) if ma == 'tcvn3' else s
+    code = encoding_name(s) or default
+    return s.translate(_TABLE) if code == 'tcvn3' else s
 
 
 @loi_rust.choose('giai_ma_texts')
-def giai_ma_texts(texts):
+def decode_texts(texts):
     """
     texts: [{'level', 'lines', ...}] đọc từ DGN → bản sao với lines đã Unicode.
     Chuỗi mập mờ giải theo đa số của nhóm cùng (level, text node hay text rời); nhóm không có mẫu chắc chắn thì theo cả tờ;
     cả tờ không có mẫu thì giữ nguyên. Cùng một tờ có thể trộn hai bảng mã (nhãn gCadas Unicode, chữ cũ TCVN3).
     """
     from collections import Counter
-    texts = [{**t, 'lines': [sua_ky_tu_thay(go_ma_kep(ln or '')) for ln in t['lines']]} for t in texts]
-    dem = {}
-    tong = Counter()
+    texts = [{**t, 'lines': [repair_replacement_chars(unwrap_double_encoding(ln or '')) for ln in t['lines']]} for t in texts]
+    count = {}
+    total = Counter()
     for t in texts:
         k = (t.get('level'), len(t['lines']) > 1)
         for ln in t['lines']:
-            ma = bang_ma(ln or '')
-            if ma:
-                dem.setdefault(k, Counter())[ma] += 1
-                tong[ma] += 1
-    mac_dinh_to = tong.most_common(1)[0][0] if tong else None
+            code = encoding_name(ln or '')
+            if code:
+                count.setdefault(k, Counter())[code] += 1
+                total[code] += 1
+    default_code = total.most_common(1)[0][0] if total else None
     out = []
     for t in texts:
         k = (t.get('level'), len(t['lines']) > 1)
-        md = dem[k].most_common(1)[0][0] if k in dem else mac_dinh_to
-        out.append({**t, 'lines': [tcvn3_sang_unicode(ln or '', md) for ln in t['lines']]})
+        md = count[k].most_common(1)[0][0] if k in count else default_code
+        out.append({**t, 'lines': [tcvn3_to_unicode(ln or '', md) for ln in t['lines']]})
     return out
 
 
-_SO_NGUYEN = re.compile(r'^\d{1,5}$')
-_SO_THAP_PHAN = re.compile(r'^\d{1,7}[.,]\d{1,2}$')
-_MA_DAT = re.compile(r'^[A-Z]{2,4}(\+[A-Z]{2,4})*$')
+_INTEGER = re.compile(r'^\d{1,5}$')
+_DECIMAL = re.compile(r'^\d{1,7}[.,]\d{1,2}$')
+_LAND_CODE = re.compile(r'^[A-Z]{2,4}(\+[A-Z]{2,4})*$')
 
 
-def phan_loai(dong, ma_loai_dat):
+def classify(line, land_type_code):
     """
     Một dòng nhãn (đã Unicode, đã strip) → (loại, giá trị):
       'so'      số nguyên (ứng viên số thửa / số tờ)      → int
@@ -156,21 +156,21 @@ def phan_loai(dong, ma_loai_dat):
       None      rỗng / ký hiệu lẻ ('/', '(9.7 m2)'…)
     ma_loai_dat: tập mã hợp lệ (ONT, LUC…); mã lạ dạng chữ hoa vẫn nhận là loai_dat nếu mọi phần đều có trong tập.
     """
-    s = dong.strip()
+    s = line.strip()
     if not s:
         return None, None
-    if _SO_NGUYEN.match(s):
+    if _INTEGER.match(s):
         return 'so', int(s)
-    if _SO_THAP_PHAN.match(s):
+    if _DECIMAL.match(s):
         return 'dien_tich', float(s.replace(',', '.'))
-    if _MA_DAT.match(s) and all(p in ma_loai_dat for p in s.split('+')):
+    if _LAND_CODE.match(s) and all(p in land_type_code for p in s.split('+')):
         return 'loai_dat', s
     if re.search(r'[^\W\d_]', s) and len(s) > 1:
         return 'ten', s
     return None, None
 
 
-def ma_loai_dat_tu_json(data):
+def land_type_codes_from_json(data):
     """Gom mọi mã 3 chữ cái ở nhánh 'A' (LOẠI ĐẤT) của land-classification-codes.json → set."""
     out = set()
 
@@ -185,12 +185,12 @@ def ma_loai_dat_tu_json(data):
             for v in node:
                 di(v)
 
-    goc = data.get('landClassificationCodes', data) if isinstance(data, dict) else data
-    di(goc.get('A', goc) if isinstance(goc, dict) else goc)
+    corner = data.get('landClassificationCodes', data) if isinstance(data, dict) else data
+    di(corner.get('A', corner) if isinstance(corner, dict) else corner)
     return out
 
 
-def tach_dong(lines):
+def split_lines(lines):
     """Các dòng (đã Unicode) của một text/text node → danh sách dòng con (tách thêm theo '/' kiểu '12/263.9')."""
     out = []
     for ln in lines:

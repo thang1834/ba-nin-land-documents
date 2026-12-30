@@ -59,15 +59,15 @@ def test_bo_cccd_so_khong_va_khong_doc_duoc():
 def test_khong_co_rapidocr_va_bien_the(monkeypatch):
     assert G.read_code(b'anh')['ly_do'] == 'khong_rapidocr'                       # conftest tắt co_rapidocr
     assert G.code_suggestion(b'anh') == (None, True, [])
-    monkeypatch.setattr(G.toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(G.toa_do, '_anh', lambda anh: _AnhGia())
-    monkeypatch.setattr(G.toa_do, 'khung_dong', lambda anh, luong=None: (_ for _ in ()).throw(RuntimeError('model lỗi')))
+    monkeypatch.setattr(G.toa_do, 'has_rapidocr', lambda: True)
+    monkeypatch.setattr(G.toa_do, '_image', lambda anh: _AnhGia())
+    monkeypatch.setattr(G.toa_do, 'row_frames', lambda anh, luong=None: (_ for _ in ()).throw(RuntimeError('model lỗi')))
     assert G.read_code(b'anh')['ly_do'] == 'bien_the_loi' and G.code_suggestion(b'anh') == (None, True, [])
     goi = []
     def khung(anh, luong=None):
         goi.append(anh.ten)
         return dong(('AA 00305474', 0.9, 0.95)) if anh.ten in ('toan', 'duoi') else []
-    monkeypatch.setattr(G.toa_do, 'khung_dong', khung)
+    monkeypatch.setattr(G.toa_do, 'row_frames', khung)
     kq = G.read_code(b'anh')
     assert (kq['ma'], kq['can_kiem']) == ('AA 00305474', False)
     assert goi == ['toan', 'duoi', 'goc_phai', 'do', 'chan_trai']             # biến thể đứng ra mã → không xoay
@@ -76,7 +76,7 @@ def test_khong_co_rapidocr_va_bien_the(monkeypatch):
     def khung_xoay(anh, luong=None):
         goi.append(anh.ten)
         return dong(('AA 00305474', 0.9, 0.95)) if anh.ten.startswith('xoay') else []
-    monkeypatch.setattr(G.toa_do, 'khung_dong', khung_xoay)
+    monkeypatch.setattr(G.toa_do, 'row_frames', khung_xoay)
     kq = G.read_code(b'anh')
     assert kq['ma'] == 'AA 00305474' and kq['ly_do'] == '' and goi[-2:] == ['xoay_trai', 'xoay_phai']      # không ra gì → thử xoay
     assert kq['khung'] is None                                                # chỉ ra mã ở biến thể xoay: không đổi khung về ảnh gốc

@@ -1,6 +1,6 @@
 //! Đọc mã bìa GCN cả đường bằng Rust (`crates/ocr` `ma_bia`, phần quyết định `crates/loi` `ma_bia`) — bên Python chọn bản ở
 //! scripts/ocr_rust.py (BANIN_MA_RUST): `goi_y_ma.doc_ma`, `goi_y_ma.doc_ma_vung`, nhận loại trang của Đổi tên theo mã GCN. Dùng máy
-//! đọc của `ocr_nap`; khóa máy đọc theo từng biến thể (luồng khác chen được giữa hai biến thể, như khóa `toa_do._khoa`).
+//! đọc của `ocr_nap`; khóa máy đọc theo từng biến thể (luồng khác chen được giữa hai biến thể, như khóa `toa_do._lock`).
 //!
 //! `ma_*`: phần sau RapidOCR trên dòng chữ có sẵn (kiểm từng hàm với bản Python bằng pytest, không cần mô hình).
 
@@ -43,7 +43,7 @@ fn dict_ma<'py>(py: Python<'py>, kq: &KqMa, co_khung: bool) -> PyResult<Bound<'p
     Ok(d)
 }
 
-/// `goi_y_ma.doc_ma` trên ảnh RGB (đã mở + xoay EXIF bằng Pillow như `toa_do._anh`) → dict như bản Python, có 'khung'. Chưa `ocr_nap`
+/// `goi_y_ma.doc_ma` trên ảnh RGB (đã mở + xoay EXIF bằng Pillow như `toa_do._image`) → dict như bản Python, có 'khung'. Chưa `ocr_nap`
 /// → RuntimeError; ảnh bản Rust không chắc đọc như bản Python, RapidOCR bản Rust lỗi → KhongChac.
 #[pyfunction]
 fn ocr_doc_ma<'py>(py: Python<'py>, rgb: &[u8], w: usize, h: usize) -> PyResult<Bound<'py, PyDict>> {
@@ -61,7 +61,7 @@ fn ocr_doc_ma_vung(py: Python<'_>, rgb: &[u8], w: usize, h: usize, vung: [f64; 4
     tinh(py, || o::ma_bia::doc_ma_vung(&a, vung, doc(m)))?.map_err(loi)
 }
 
-/// `doi_ten_gcn._loai_trang(toa_do.khung_dong(ảnh))` trên ảnh RGB → ('bia' | 'trong' | 'khac', số từ khóa mặt trong).
+/// `doi_ten_gcn._loai_trang(toa_do.row_frames(ảnh))` trên ảnh RGB → ('bia' | 'trong' | 'khac', số từ khóa mặt trong).
 #[pyfunction]
 fn ocr_nhan_trang(py: Python<'_>, rgb: &[u8], w: usize, h: usize) -> PyResult<(&'static str, usize)> {
     let m = may()?;

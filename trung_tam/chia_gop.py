@@ -172,7 +172,7 @@ def ke_hoach_zip(session, store, ocr_session, locality, split, part_name):
                                                          MODELS.HoSo.ma.in_(person['ma']))
                                .order_by(MODELS.HoSo.ma)).scalars().all()
     for dossier in dossiers:
-        directory = f'{prefix}/ho_so/{ingest.ten_thu_muc_ho_so(dossier.ma)}'
+        directory = f'{prefix}/ho_so/{ingest.dossier_folder_name(dossier.ma)}'
         entries.append((f'{directory}/{ingest.safe_stem(dossier.ma)}.json',
                         json.dumps(dossier.ket_qua, ensure_ascii=False).encode('utf-8')))
         files = session.execute(select(MODELS.HoSoTep.ten, MODELS.Tep.sha256, MODELS.Tep.co)

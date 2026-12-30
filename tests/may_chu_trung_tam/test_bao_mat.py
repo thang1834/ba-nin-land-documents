@@ -335,6 +335,30 @@ def test_html_chua_co_csp_thi_gan_csp_web():
     assert 'content-security-policy' not in j and j['x-content-type-options'] == 'nosniff'
 
 
+def test_csp_web_cho_script_chong_nhay_sang_va_meta_trang_dau():
+    """Script nội tuyến chống nháy sáng ở ui/web/index.html (#1047) chỉ chạy nhờ băm SCRIPT_SANG_TOI trong CSP_WEB —
+    sửa script mà quên tính lại băm (Python + cửa Rust, test_cua_rust_tep.py khóa hai CSP bằng nhau) thì trang nháy
+    trắng khi để tối. Trang đầu không có script: meta color-scheme/theme-color theo hệ thống khớp nền của nó."""
+    import base64
+    import hashlib
+    import re
+    from pathlib import Path
+
+    goc = Path(__file__).resolve().parents[2]
+    index = (goc / 'ui/web/index.html').read_text(encoding='utf-8')
+    noi_tuyen = re.findall(r'<script>(.*?)</script>', index, re.S)
+    assert len(noi_tuyen) == 1 and 'gtdd_che_do' in noi_tuyen[0]
+    bam = "'sha256-" + base64.b64encode(hashlib.sha256(noi_tuyen[0].encode()).digest()).decode() + "'"
+    assert bam == bao_mat.SCRIPT_SANG_TOI and bam in CSP_WEB
+    assert "'unsafe-inline'" not in CSP_WEB.split('script-src', 1)[1].split(';')[0]
+    assert '<meta name="color-scheme" content="light dark" />' in index
+    trang_dau = (goc / 'trung_tam/trang_dau.html').read_text(encoding='utf-8')
+    assert '<meta name="color-scheme" content="light dark">' in trang_dau
+    assert '<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff">' in trang_dau
+    assert '<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a">' in trang_dau
+    assert '<script' not in trang_dau
+
+
 def test_tra_loi_mang_chuoi_phien_moi_thi_no_store():
     """Trả lời mang chuỗi phiên web mới (xac_thuc._xoay): Cache-Control: no-store đè cái tuyến đặt (ảnh `private, max-age=86400`) —
     trình duyệt không nhớ rồi phát lại chuỗi mới cho phiên sau; trả lời khác giữ Cache-Control của tuyến."""

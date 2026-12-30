@@ -1,4 +1,4 @@
-//! Quy tắc trên một dòng rà soát / báo cáo theo chữ cột BIEU 01 (scripts/ocr/validate.py, don_dkdd.la_dong_ddk).
+//! Quy tắc trên một dòng rà soát / báo cáo theo chữ cột BIEU 01 (scripts/ocr/validate.py, don_dkdd.is_ddk_row).
 
 use crate::dia_chi;
 use crate::gia::{Tu, V};
@@ -47,7 +47,7 @@ fn chu(row: &Tu, k: &str) -> Kq<String> {
     row.lay(k).map_or(Ok(String::new()), V::str_hoac)
 }
 
-/// `validate.ngay(v)`
+/// `validate.to_date(v)`
 fn ngay_cua(v: &V) -> Kq<Option<Ngay>> {
     Ok(match v.ngay() {
         Some(n) => Some(n),
@@ -55,7 +55,7 @@ fn ngay_cua(v: &V) -> Kq<Option<Ngay>> {
     })
 }
 
-/// `don_dkdd.la_dong_ddk`: dòng thuộc hồ sơ đơn ĐKĐĐ
+/// `don_dkdd.is_ddk_row`: dòng thuộc hồ sơ đơn ĐKĐĐ
 pub fn la_dong_ddk(row: &Tu) -> Kq<bool> {
     if row.lay("_loai_ho_so").and_then(V::chu) == Some(LOAI_HO_SO) {
         return Ok(true);
@@ -65,7 +65,7 @@ pub fn la_dong_ddk(row: &Tu) -> Kq<bool> {
     Ok(c.strip_prefix(ma::TIEN_TO).is_some_and(|s| s.starts_with('_')) || la_ma_ddk(m) || m.starts_with(ma::MA_TAM_TIEN_TO))
 }
 
-/// `validate.nguon_goc`: nguồn gốc của một loại đất theo ngày cấp (sổ đỏ / sổ hồng); đơn chưa có giấy luôn theo sổ hồng
+/// `validate.origin`: nguồn gốc của một loại đất theo ngày cấp (sổ đỏ / sổ hồng); đơn chưa có giấy luôn theo sổ hồng
 pub fn nguon_goc(ma: &V, ngay_cap: &V, la_don: bool) -> Kq<&'static str> {
     let ma = ma.str_hoac()?;
     let ma = cat(&ma).to_uppercase();
@@ -88,7 +88,7 @@ pub fn nguon_goc(ma: &V, ngay_cap: &V, la_don: bool) -> Kq<&'static str> {
     Ok(if ma == "ONT" || ma == "ODT" { co_thu } else { khong_thu })
 }
 
-/// `validate.ap_dung_nguon_goc` → [(cột, cũ, mới)] phải đổi (chưa ghi vào dòng)
+/// `validate.apply_origin` → [(cột, cũ, mới)] phải đổi (chưa ghi vào dòng)
 pub fn ap_dung_nguon_goc(row: &Tu, giu_trong_danh_sach: bool) -> Kq<Vec<(&'static str, String, &'static str)>> {
     let la_don = la_dong_ddk(row)?;
     let mut doi = Vec::new();
@@ -107,13 +107,13 @@ pub fn ap_dung_nguon_goc(row: &Tu, giu_trong_danh_sach: bool) -> Kq<Vec<(&'stati
     Ok(doi)
 }
 
-/// `validate.cot_giay_to` → (BB, BE)
+/// `validate.document_column` → (BB, BE)
 pub fn cot_giay_to(row: &Tu) -> Kq<(&'static str, &'static str)> {
     let bb = if cat(&chu(row, "AZ")?).is_empty() { "" } else { "1" };
     Ok((bb, if la_cccd(&chu(row, "I")?) { "2" } else { "" }))
 }
 
-/// `validate.ap_dung_dia_chi_bddc`: B, X, V / W, C (dòng đơn). `ma_xa`: mã xã theo địa chỉ (`dia_chi.ma_xa`).
+/// `validate.apply_bddc_address`: B, X, V / W, C (dòng đơn). `ma_xa`: mã xã theo địa chỉ (`dia_chi.commune_code`).
 pub fn ap_dung_dia_chi_bddc(row: &mut Tu, ma_xa: &dyn Fn(&str) -> Kq<String>, bang: Option<&Bang>, don_vi: Option<&str>) -> Kq<()> {
     if row.lay("_dia_chi_goc").is_none() {
         let x = row.lay("X").filter(|x| x.co()).cloned();
@@ -142,7 +142,7 @@ pub fn ap_dung_dia_chi_bddc(row: &mut Tu, ma_xa: &dyn Fn(&str) -> Kq<String>, ba
     Ok(())
 }
 
-/// `validate.cot_bat_buoc`
+/// `validate.required_columns`
 pub fn cot_bat_buoc(row: &Tu) -> Kq<&'static [&'static str]> {
     Ok(if la_dong_ddk(row)? {
         &["C", "I", "J", "T", "U"]
@@ -151,12 +151,12 @@ pub fn cot_bat_buoc(row: &Tu) -> Kq<&'static [&'static str]> {
     })
 }
 
-/// `validate._j_chi_nam`
+/// `validate._j_only_year`
 fn j_chi_nam(row: &Tu) -> bool {
     row.lay("J").is_some_and(|j| !j.trong() && j.ngay().is_none())
 }
 
-/// `validate.ly_do_xem_lai`: lý do dòng cần bổ sung (rỗng = hoàn chỉnh)
+/// `validate.review_reason`: lý do dòng cần bổ sung (rỗng = hoàn chỉnh)
 pub fn ly_do_xem_lai(row: &Tu) -> Kq<Vec<String>> {
     let mut ra: Vec<String> = cot_bat_buoc(row)?
         .iter()

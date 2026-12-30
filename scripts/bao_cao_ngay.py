@@ -826,7 +826,7 @@ class MachineSource:
 
     def dossier_review(self):
         """Thửa trên hồ sơ đã thu, theo bảng rà soát của mọi phiên OCR (dot/<mã>/ra_soat.xlsx, sheet Rà soát) → [{'don' (dòng đơn ĐKĐĐ —
-        ocr/don_dkdd.la_dong_ddk), 'ma' (Mã tờ-thửa BĐĐC: GCN theo V/W, đơn theo T/U — cùng quy tắc Bước 5 ghi sổ; thiếu → ''), 'to' (tờ
+        ocr/don_dkdd.is_ddk_row), 'ma' (Mã tờ-thửa BĐĐC: GCN theo V/W, đơn theo T/U — cùng quy tắc Bước 5 ghi sổ; thiếu → ''), 'to' (tờ
         BĐĐC), 'thon' (đơn vị của phiên), 'loai' (mã loại đất 1), 'kiem' (mọi dòng đã "Đã kiểm"), 'ho_so' (mã hồ sơ — đối chiếu sổ bàn
         giao)}]. Mỗi (mã hồ sơ, tờ, thửa ghi trên giấy)
         một mục — một GCN nhiều người là nhiều dòng cùng thửa, hồ sơ không đọc được tờ / thửa tính một mục; cùng hồ sơ ở hai phiên tính
@@ -943,7 +943,7 @@ def merge_dossiers(rows):
             return '' if r.get(k) is None else config.nfc(str(r[k])).strip()
         if o('tt') == TD.LOAI_BO:
             continue
-        form = don_dkdd.la_dong_ddk({'C': o('C'), '_ma_ho_so': o('ma')})
+        form = don_dkdd.is_ddk_row({'C': o('C'), '_ma_ho_so': o('ma')})
         t, u = config.normalize_sheet(o('T')), config.normalize_sheet(o('U'))
         to, parcel = (t, u) if form else (config.normalize_sheet(o('V')), config.normalize_sheet(o('W')))
         m = out.setdefault((session, form, o('ma'), t or to, u or parcel),

@@ -24,7 +24,7 @@ import llm_rust as LR  # noqa: E402
 import loi_rust  # noqa: E402
 from ocr import llm_ocr as LO  # noqa: E402
 
-TR, THU, KIEM = LO._gui_anh, LO.thu_model, LO.kiem_ket_noi        # _gui_anh: phần gửi sau cổng loại ảnh (BM-10) — thứ chon() bọc
+TR, THU, KIEM = LO._send_image, LO.test_model, LO.check_connection        # _gui_anh: phần gửi sau cổng loại ảnh (BM-10) — thứ chon() bọc
 KHOA = 'khoa-kiem-cheo-gia'
 
 
@@ -356,6 +356,6 @@ def test_repr_moi_ky_tu(m):
             r = m.llm_thong_diep_loi(b)
         except m.KhongChac:
             continue
-        if r != LO.thong_diep_loi(b):
+        if r != LO.error_message(b):
             sai.append(hex(c))
     assert not sai, f'{len(sai)} ký tự: {sai[:20]}'

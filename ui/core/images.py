@@ -34,7 +34,7 @@ def page_count(source):
 def page_images(batch_path, file_name, record_code):
     """[(đường dẫn PDF, số trang)] của một file trong hồ sơ dot/<mã đợt>/ho_so/<Mã>/<file>, theo thứ tự trang; không có file → []."""
     from ocr import ingest
-    pdf_path = ingest.thu_muc_ho_so_ket_qua(batch_path, record_code) / file_name
+    pdf_path = ingest.result_dossier_folder(batch_path, record_code) / file_name
     return [(pdf_path, page_number) for page_number in range(1, page_count(pdf_path) + 1)] if pdf_path.is_file() else []
 
 
@@ -82,7 +82,7 @@ def jpeg_size(data):
 def record_json(batch_path, record_code):
     """Đường dẫn JSON của hồ sơ trong đợt: ho_so/<Mã>/<safe_stem>.json (cấu trúc mới); đợt cũ: ho_so/<safe_stem>.json."""
     from ocr import ingest
-    new_path = ingest.thu_muc_ho_so_ket_qua(batch_path, record_code) / f'{ingest.safe_stem(record_code)}.json'
+    new_path = ingest.result_dossier_folder(batch_path, record_code) / f'{ingest.safe_stem(record_code)}.json'
     old_path = Path(batch_path) / 'ho_so' / f'{ingest.safe_stem(record_code)}.json'
     return new_path if new_path.exists() or not old_path.exists() else old_path
 

@@ -37,8 +37,8 @@ def _ngang(s):
 
 def test_goi_y_thoi_han_nguon_goc():
     assert DD.TERM_OPTIONS == ('Lâu dài', '50 năm', '-/-')
-    assert DD.ORIGIN_OPTIONS == (*validate.NGUON_GOC_DANH_SACH, '-/-')
-    assert '-/-' not in validate.NGUON_GOC_DANH_SACH                      # danh sách kiểm của BIEU 01 không đổi
+    assert DD.ORIGIN_OPTIONS == (*validate.ORIGIN_LIST, '-/-')
+    assert '-/-' not in validate.ORIGIN_LIST                      # danh sách kiểm của BIEU 01 không đổi
     chu = [p.text for p in DD.create_form('nn1', _du(thoi_han='50 năm', nguon_goc='-/-')).paragraphs]
     assert any(x.endswith('(8): 50 năm') for x in chu) and 'e) Nguồn gốc sử dụng đất (9): -/-.' in chu
 

@@ -14,7 +14,7 @@ Bước 4: Tiếp nhận batch PDF (ZIP hoặc thư mục), OCR và đối chi�
   trước khi dọn) được xóa khi bắt đầu lần chạy sau (config.clean_leftover_temp_folders — cũ hơn 1 giờ, 12/11/2026).
   ra_soat.xlsx             bảng rà soát cho người kiểm (ocr/review.py)
   tong_ket.json            thống kê: số trang theo engine, số dòng đủ C/D/I/J, môi trường
-  Số đếm lời gọi model OCR (28/11/2026, chỉ đo — llm_ocr.ghi_goi / dem_goi): khóa 'llm' {goi, loi, khong_ro, anh, token_vao, token_ra,
+  Số đếm lời gọi model OCR (28/11/2026, chỉ đo — llm_ocr.record_call / dem_goi): khóa 'llm' {goi, loi, khong_ro, anh, token_vao, token_ra,
   token_tong, token_nho_dem, giay, theo_model} ở ho_so/<Mã>/<Mã>.json (của hồ sơ), tong_ket.json (cộng dồn cả phiên) và từng mục
   'lan_chay' (của lần chạy đó); cuối lượt OCR in một dòng "· Model OCR: … lời gọi …; token vào …, ra …, tổng … — trung bình … token/hồ
   sơ". Số đếm của tiến trình con (--workers) về cha cùng thống kê trang; hồ sơ ném lỗi giữa chừng vẫn được cộng (_count_llm). Không ghi
@@ -48,12 +48,12 @@ OCR theo đơn vị (--don-vi "<tổ dân phố / xóm | phường/xã>", ngư�
 OCR đơn đăng ký đất đai chưa có GCN (--don-vi <thôn> --loai ddk, người dùng chốt 05/11/2026 — ocr/don_dkdd.py):
   nguồn = dau_vao/bieu_mau_da_ky/<thôn>/ (config.dkdd_source_folder), mỗi hồ sơ MỘT THƯ MỤC CON tên tùy ý chứa đơn ĐKĐĐ đã ký + CCCD
   (PDF hoặc ảnh, tên file tùy ý); phiên riêng dot/ddk_<thôn> (config.dkdd_session_of). Máy OCR mọi trang, nhận trang nào là đơn / là
-  CCCD theo nội dung (don_dkdd.loai_trang), đọc tờ / thửa trên đơn rồi đặt mã hồ sơ CHUACOGIAY_<mã xã>_<tờ>_<thửa> (mã xã của địa bàn:
+  CCCD theo nội dung (don_dkdd.page_type), đọc tờ / thửa trên đơn rồi đặt mã hồ sơ CHUACOGIAY_<mã xã>_<tờ>_<thửa> (mã xã của địa bàn:
   data/<tỉnh>/<xã>/dia_ban.json — thiếu thì dừng), tách thành "<Mã> - GCN.pdf" (trang đơn) + "<Mã> - GT.pdf" (trang CCCD) ngay trong
   thư mục nguồn (file gốc dời vào <Mã>/_goc/), đổi tên thư mục thành <Mã>; không đọc được tờ/thửa → mã tạm DDK_CHUA_RO_<tên thư mục>
   (thư mục cũng đổi theo mã tạm để lần sau không OCR lại; C trống — người kiểm điền T/U ở trang Rà soát, C tự tính); trùng tờ-thửa
   với hồ sơ đã có → mã thêm " (2)". Dòng rà
-  soát theo cột BIEU 01 (don_dkdd.build_rows_don: H/I/J/K/L theo CCCD, T/U tờ thửa trên đơn, V/W trống, AY Loại 5, mỗi thửa của đơn
+  soát theo cột BIEU 01 (don_dkdd.build_application_rows: H/I/J/K/L theo CCCD, T/U tờ thửa trên đơn, V/W trống, AY Loại 5, mỗi thửa của đơn
   nhiều thửa một dòng), đối chiếu sổ theo dõi Bước 2 (cảnh báo). Thư mục đã mang mã và đã có JSON ở phiên nào của địa bàn thì bỏ qua
   (--ghi-de OCR lại hết); hồ sơ lỗi khi OCR giữ tên thư mục cũ, lần sau làm lại.
   Lệnh cũ --dot X --source Y (không --don-vi) giữ hành vi cũ: phiên đã có kết quả thì từ chối trừ khi --ghi-de.
@@ -63,8 +63,8 @@ Engine OCR (--engine, mặc định config.OCR_ENGINE):
              xác nhận 22/10/2026; hết hạn mức/lỗi thì chuyển nhà cung cấp kế tiếp trong LLM_PROVIDERS (hiện một combo
              9router); hết nhà cung cấp thì trang ghi "chưa OCR" — Tesseract đang tắt, không dự phòng.
              Chỉ chạy ở máy có 9router (28/10/2026): trước khi nhận hồ sơ nào, choose_engine gọi GET <base_url>/models
-             (llm_ocr.kiem_ket_noi, 3 s, không gửi ảnh); không có khóa hoặc không gọi được → dừng ✗ (Tesseract tắt).
-             Rồi MỘT yêu cầu thử chỉ chữ (llm_ocr.thu_model, 31/10/2026 — /models đạt cả khi tài khoản phía sau combo mất đăng
+             (llm_ocr.check_connection, 3 s, không gửi ảnh); không có khóa hoặc không gọi được → dừng ✗ (Tesseract tắt).
+             Rồi MỘT yêu cầu thử chỉ chữ (llm_ocr.test_model, 31/10/2026 — /models đạt cả khi tài khoản phía sau combo mất đăng
              nhập): tài khoản 9router mất đăng nhập / khóa sai / hết hạn mức → dừng ✗ trước khi tiếp nhận; lỗi khác chỉ ⚠, vẫn chạy.
              --skip-ocr không kiểm.
   tesseract  chỉ cục bộ, không gửi gì ra ngoài.
@@ -72,11 +72,11 @@ Tọa độ ô trên ảnh (08/11/2026, ocr/toa_do.py — RapidOCR, PP-OCR của
   hồ sơ vừa OCR xong được tính khung dòng ở MỘT luồng nền của tiến trình chính (_province_frame, không làm chậm LLM) → JSON ghi
   documents[].pages[].khung và rows[]._fields_src[cột].bbox (0–1); trang Rà soát vẽ khung đỏ đúng ô khi bấm ô form, thiếu thì dải ước
   lượng. Một RapidOCR cho cả lượt (10/11/2026; trước đó mỗi tiến trình con một bản, --workers 16 = 16 model × 8 luồng onnxruntime, CPU
-  95 %): GPU khi cài onnxruntime-directml (card bất kỳ, gói phát hành có sẵn) hay onnxruntime-gpu (NVIDIA), không thì CPU tối đa toa_do.luong_toi_da() luồng (nửa số luồng CPU). --toa-do: chỉ tính tọa
-  độ cho mọi hồ sơ đã OCR của phiên (song song min(--workers, toa_do.tien_trinh_toi_da()) tiến trình, chia nhau luong_toi_da() luồng
+  95 %): GPU khi cài onnxruntime-directml (card bất kỳ, gói phát hành có sẵn) hay onnxruntime-gpu (NVIDIA), không thì CPU tối đa toa_do.max_threads() luồng (nửa số luồng CPU). --toa-do: chỉ tính tọa
+  độ cho mọi hồ sơ đã OCR của phiên (song song min(--workers, toa_do.max_processes()) tiến trình, chia nhau luong_toi_da() luồng
   onnxruntime; không gọi LLM, không cần 9router); hồ sơ đã có khung bỏ qua. --toa-do-llm: như trên nhưng hỏi model OCR (combo 9router) hộp của từng ô theo giá trị
   đã có, một yêu cầu mỗi trang, --workers × config.LLM_PAGE_WORKERS yêu cầu cùng lúc (chờ mạng, nhanh hơn RapidOCR trên máy yếu; tốn hạn
-  mức, ảnh rời máy như OCR; đúng trên GCN mẫu mới + thẻ, GCN mẫu cũ hay sai — toa_do.gan_khung_llm).
+  mức, ảnh rời máy như OCR; đúng trên GCN mẫu mới + thẻ, GCN mẫu cũ hay sai — toa_do.assign_frames_llm).
 Mỗi hồ sơ là một việc độc lập → --workers N chạy song song (process_ho_so). Không sửa PDF nguồn. Một hồ sơ ném lỗi không dừng cả phiên
 (tat-ca, 29/10/2026): dòng ✗, một dòng rà soát "Chưa OCR xong", tong_ket.json ghi 'ho_so_loi'; hồ sơ khác vẫn có bảng + tổng kết, thoát mã 1.
 Tiến trình con bị ngắt (pool vỡ, mọi hồ sơ còn lại cùng rơi) ghi POOL_BREAK và khuyên giảm --workers thay vì sửa file PDF.
@@ -96,7 +96,7 @@ Cách chạy:
   (--dia-ban <tinh>/<phuong> khi không dùng địa bàn mặc định trong data/cau_hinh.json; PDF rời trong nguồn được tự xếp
    vào <Mã>/ trước khi sao chép, tắt bằng --khong-sap-xep. Với --don-vi: ảnh chụp .jpg/.png/.tif
    trong <Mã>/ được ghép thành <Mã> - GCN.pdf / <Mã> - GT.pdf trước khi liệt kê, ảnh gốc dời vào <Mã>/_anh_da_ghep/ —
-   ingest.ghep_anh_cay, 02/11/2026)
+   ingest.merge_image_tree, 02/11/2026)
 """
 
 import argparse
@@ -158,7 +158,7 @@ def reparse_batch(batch_dir):
 
     def nfc(s):
         return unicodedata.normalize('NFC', s or '')
-    for p in ingest.tim_json_ho_so(batch_dir):
+    for p in ingest.find_dossier_json(batch_dir):
         with open(p, encoding='utf-8') as f:
             dossier = json.load(f)
         code = dossier['ma_ho_so']
@@ -180,15 +180,15 @@ def reparse_batch(batch_dir):
         persons, orphans, cert, rows, issues = _read_dossier(code, document, files, dossier.get('id_dau') or 1, report_merge=False)
         _error_note(dossier['documents'], rows, issues, by_unit)
         dossier.update(people=persons, gt_orphans=orphans, certificate=cert, rows=rows, issues=issues)
-        if not toa_do.thieu_khung(dossier):                # khung dòng đã có (Bước 4 / --toa-do): tính lại hộp ô cho dòng mới, không cần model
-            toa_do.gan_khung(dossier, _missing_image)
+        if not toa_do.missing_frames(dossier):                # khung dòng đã có (Bước 4 / --toa-do): tính lại hộp ô cho dòng mới, không cần model
+            toa_do.assign_frames(dossier, _missing_image)
         write_json(p, extract.to_jsonable(dossier))          # ngắt giữa lúc ghi: bản cũ (văn bản OCR) còn nguyên (RV-6)
         all_rows += rows
         print(f'   • {code}: {len(rows)} dòng người–thửa; vấn đề: {len(issues)}')
     with open(batch_dir / 'manifest.json', encoding='utf-8') as f:
         files = json.load(f)['files']
     entries = [ingest.ManifestEntry(**{k: v for k, v in e.items() if k in ingest.ManifestEntry.__dataclass_fields__}) for e in files]
-    groups = ingest.group_by_ho_so(entries)
+    groups = ingest.group_by_dossier(entries)
     target = config.review_table(batch_dir)
     if target.exists():
         target = batch_dir / f'ra_soat_moi_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
@@ -231,7 +231,7 @@ def _row_dossier_error(code, docs, error, by_unit=False):
     thấy hồ sơ trong bảng và Bước 5 không lặng lẽ bỏ nó. docs: {'GCN': [ManifestEntry], 'GT': [...]} của hồ sơ. loi = POOL_BREAK (pool
     vỡ: mọi hồ sơ còn chờ / đang chạy cùng rơi) thì khuyên giảm số hồ sơ song song thay vì sửa file. ID dòng '<Mã>#1' như trước.
     theo_don_vi: phiên ocr_<đơn vị> — cách xử lý là bấm OCR mới lần nữa (hồ sơ chưa có kết quả được OCR lại), không phải mã phiên mới;
-    ID dòng '<Mã>#0' (review.id_cho_loi) vì hồ sơ được OCR lại vào CÙNG phiên, dòng máy đọc mới '<Mã>#1…' không trùng dòng chờ."""
+    ID dòng '<Mã>#0' (review.id_for_error) vì hồ sơ được OCR lại vào CÙNG phiên, dòng máy đọc mới '<Mã>#1…' không trùng dòng chờ."""
     files = {'GCN': [e.ten_file for e in docs['GCN']], 'GT': [e.ten_file for e in docs['GT']], '_gt_pages': 0}
     rows, _ = validate.build_rows(code, [], [], None, files)
     if by_unit:
@@ -245,7 +245,7 @@ def _row_dossier_error(code, docs, error, by_unit=False):
                 else 'sửa / xin lại file PDF rồi chạy lại hồ sơ này với mã phiên mới')
     rows = rows[:1]
     for r in rows:
-        r.update({'_id': review.id_cho_loi(code) if by_unit else f'{code}#1', '_phan_loai': 'Chưa OCR xong', '_so_trang': '0 / 0',
+        r.update({'_id': review.id_for_error(code) if by_unit else f'{code}#1', '_phan_loai': 'Chưa OCR xong', '_so_trang': '0 / 0',
                   '_issues': [f'CHƯA OCR XONG: lỗi khi xử lý hồ sơ ({error[:160]}); {way}']})
     return rows
 
@@ -313,19 +313,19 @@ def rebuild_review(batch_dir):
     """Tạo lại bảng rà soát từ JSON đã có (không OCR lại); không ghi đè bảng đang có. Dựng tong_ket.json nếu thiếu và MỌI hồ sơ
     trong manifest đã có JSON (OCR ngắt trước khi ghi tổng kết); còn thiếu hồ sơ thì không dựng — đợt vẫn là "dở dang"."""
     rows, dossier_list = [], []
-    for p in ingest.tim_json_ho_so(batch_dir):
+    for p in ingest.find_dossier_json(batch_dir):
         with open(p, encoding='utf-8') as f:
             dossier = json.load(f)
         dossier_list.append(dossier)
         for n, r in enumerate(dossier['rows'], 1):
             r.setdefault('_id', f"{dossier['ma_ho_so']}#{n}")
             rows.append(r)
-    review.khoi_phuc_ngay(rows)
+    review.restore_dates(rows)
     with open(batch_dir / 'manifest.json', encoding='utf-8') as f:
         mf = json.load(f)
     files = mf['files']
     entries = [ingest.ManifestEntry(**{k: v for k, v in e.items() if k in ingest.ManifestEntry.__dataclass_fields__}) for e in files]
-    groups = ingest.group_by_ho_so(entries)
+    groups = ingest.group_by_dossier(entries)
     account = batch_dir / 'tong_ket.json'
     try:                                      # hồ sơ lỗi khi OCR (không có JSON) ghi trong tổng kết: giữ dòng "Chưa OCR xong" của chúng
         dossier_error = (json.loads(account.read_text(encoding='utf-8')).get('ho_so_loi') or {}) if account.exists() else {}
@@ -379,8 +379,8 @@ def _examples(items, maximum=EXAMPLES_MAXIMUM):
 
 def cause_summary(count, error=None):
     """{khóa nguyên nhân: số trang} → '9router lỗi máy chủ (HTTP 5xx) 497, hết giờ chờ / lỗi mạng 3' (nhiều trang trước). loi
-    {khóa: [chuỗi lỗi]} (tùy chọn) cho nhãn chi tiết (mã HTTP, tài khoản — llm_ocr.mo_ta_nguyen_nhan)."""
-    return ', '.join(f'{llm_ocr.mo_ta_nguyen_nhan(k, (error or {}).get(k, ()))} {n}'
+    {khóa: [chuỗi lỗi]} (tùy chọn) cho nhãn chi tiết (mã HTTP, tài khoản — llm_ocr.describe_cause)."""
+    return ', '.join(f'{llm_ocr.describe_cause(k, (error or {}).get(k, ()))} {n}'
                      for k, n in sorted(count.items(), key=lambda x: -x[1]) if n)
 
 
@@ -389,10 +389,10 @@ def row_error_dossier(code, error, page_count):
     tiết; nhiều: 'nhãn k, nhãn k'). loi: lỗi của từng trang chưa OCR. ui/core/logview.py (ERR_RE) gom dòng này vào khối của hồ sơ."""
     by = {}
     for x in error:
-        by.setdefault(llm_ocr.nguyen_nhan(x), []).append(x)
+        by.setdefault(llm_ocr.cause(x), []).append(x)
     if len(by) == 1:
         (k, items), = by.items()
-        reason = llm_ocr.mo_ta_nguyen_nhan(k, items)
+        reason = llm_ocr.describe_cause(k, items)
     else:
         reason = cause_summary({k: len(v) for k, v in by.items()}, by)
     return f'   ✗ {code}: {len(error)}/{page_count} trang chưa OCR — {reason}'
@@ -401,7 +401,7 @@ def row_error_dossier(code, error, page_count):
 class OverlappingFormWarning:
     """Cảnh báo chung khi lỗi trang dồn dập (31/10/2026: từ hồ sơ ~19 gần mọi trang lỗi HTTP 503 mà log không nói gì chung). Mỗi hồ
     sơ xong: add(i, số trang đọc được, {nguyên nhân: số trang lỗi}) → dòng ✗ cần in hoặc None. Trong WINDOW trang gần nhất mà ≥ THRESHOLD
-    là cùng một họ lỗi — quá tải (máy chủ 5xx / hết giờ chờ, llm_ocr.QUA_TAI) hay tài khoản 9router mất đăng nhập — thì in MỘT lần,
+    là cùng một họ lỗi — quá tải (máy chủ 5xx / hết giờ chờ, llm_ocr.OVERLOADED) hay tài khoản 9router mất đăng nhập — thì in MỘT lần,
     nhắc lại khi đã qua REMIND_AFTER hồ sơ. Quá tải: chỉ cảnh báo, Bước 4 chạy tiếp (không tự dừng). Tài khoản 9router: thử lại không
     bao giờ được → stop = True, ocr_dossiers ngừng nhận hồ sơ mới (hồ sơ đang chạy làm nốt)."""
     WINDOW, THRESHOLD, REMIND_AFTER = 30, 0.8, 50
@@ -415,7 +415,7 @@ class OverlappingFormWarning:
     def add(self, i, page_ok, nguyen_receive):
         self.page.extend(['ok'] * page_ok)
         for k, n in nguyen_receive.items():
-            self.page.extend(['qua_tai' if k in llm_ocr.QUA_TAI else k] * n)
+            self.page.extend(['qua_tai' if k in llm_ocr.OVERLOADED else k] * n)
         if len(self.page) < self.WINDOW:
             return None
         count = Counter(self.page)
@@ -529,7 +529,7 @@ def _read_dossier(code, document, files, id_first=1, report_merge=True):
         if kind == 'GT':
             gt_pages_n += len(pages)
             for pr in pages:
-                gt_cards += extract.parse_gt_page(pr)
+                gt_cards += extract.parse_id_doc_page(pr)
             continue
         c = extract.parse_gcn_pages(pages, code)
         if cert is None:
@@ -558,11 +558,11 @@ except ImportError:
 
 def _count_llm(function):
     """Bọc hàm OCR một hồ sơ (process_ho_so, _ocr_one_dossier_dkdd — chạy trong tiến trình con của --workers hay ở tiến trình chính): mở
-    một sổ đếm lời gọi model (llm_ocr.dem_goi) cho cả hồ sơ, đưa vào tham số llm_counter. Hàm ném lỗi giữa chừng → sổ đi theo lỗi (e.llm,
+    một sổ đếm lời gọi model (llm_ocr.call_counter) cho cả hồ sơ, đưa vào tham số llm_counter. Hàm ném lỗi giữa chừng → sổ đi theo lỗi (e.llm,
     qua được ranh giới tiến trình) để cha vẫn cộng số token đã dùng vào tổng lượt."""
     @wraps(function)
     def run(*a, **k):
-        with llm_ocr.dem_goi() as number:
+        with llm_ocr.call_counter() as number:
             try:
                 return function(*a, llm_counter=number, **k)
             except Exception as e:
@@ -572,7 +572,7 @@ def _count_llm(function):
 
 
 def row_total_llm(llm, number_dossier, page_llm=None):
-    """Dòng tổng số đếm lời gọi model của một lượt cho log (llm: sổ đã cộng của các hồ sơ — llm_ocr.cong_dem): số lời gọi, số trang,
+    """Dòng tổng số đếm lời gọi model của một lượt cho log (llm: sổ đã cộng của các hồ sơ — llm_ocr.add_counters): số lời gọi, số trang,
     token vào / ra / tổng, phần nhớ đệm nếu có, trung bình mỗi hồ sơ. Chỉ số đếm, không quy ra tiền."""
     def n(x):
         return f'{x:,}'.replace(',', '.')
@@ -601,7 +601,7 @@ def process_dossier(code, docs, dossier_dir, out_dir, skip_ocr, engine='tesserac
              'trang_het_han_muc': 0, 'trang_chua_ocr': 0, 'trang_chan': 0, 'giay': 0.0}
     t_start = time.time()
     document = []                             # (loại, tên file, trang) theo thứ tự đọc → _read_dossier
-    pages_dir = ingest.thu_muc_ho_so_ket_qua(out_dir, code)
+    pages_dir = ingest.result_dossier_folder(out_dir, code)
     pages_dir.mkdir(parents=True, exist_ok=True)
     error_page = []                            # lỗi của trang chưa OCR (status 'loi') → một dòng ✗ cho cả hồ sơ (row_error_dossier)
     if not skip_ocr:                          # tổng số trang cho dòng "đang đọc… x/y trang" của khung log (ui/core/logview.py)
@@ -619,10 +619,10 @@ def process_dossier(code, docs, dossier_dir, out_dir, skip_ocr, engine='tesserac
                          for p, img, w, h in rendered]
             elif kind == 'GCN':
                 pages = extract.read_pdf(pdf, temp, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine,
-                                         max_side=config.LLM_MAX_SIDE_GCN or None, loai_anh='gcn')
+                                         max_side=config.LLM_MAX_SIDE_GCN or None, image_type='gcn')
             else:
-                pages = extract.read_pdf(pdf, temp, lang=config.TESSERACT_LANG_GT, engine=engine, doc_lai_viet_tay=False,
-                                         max_side=config.LLM_MAX_SIDE_GT or None, qr_the=config.LLM_QR_CARD, doc_nho=True, loai_anh='gt')
+                pages = extract.read_pdf(pdf, temp, lang=config.TESSERACT_LANG_GT, engine=engine, reread_handwriting=False,
+                                         max_side=config.LLM_MAX_SIDE_GT or None, card_qr=config.LLM_QR_CARD, read_small=True, image_type='gt')
             for pr in pages:
                 stats[KEY_PAGE.get(pr.status, 'trang_loi')] += 1
                 if pr.status == 'ok' and pr.engine not in ('text-layer', 'qr'):        # 'qr': thẻ đọc từ mã QR, không gửi model
@@ -649,7 +649,7 @@ def process_dossier(code, docs, dossier_dir, out_dir, skip_ocr, engine='tesserac
         persons, orphans, cert, rows, issues = _read_dossier(code, document, files, id_first)
     if error_page:                             # cha (ocr_dossiers) lấy ra trước khi cộng thống kê: cảnh báo dồn dập, câu tổng kết
         print(row_error_dossier(code, error_page, sum(len(d['pages']) for d in dossier['documents'])), flush=True)
-        stats['nguyen_nhan'] = dict(Counter(llm_ocr.nguyen_nhan(x) for x in error_page))
+        stats['nguyen_nhan'] = dict(Counter(llm_ocr.cause(x) for x in error_page))
     dossier['people'] = persons
     dossier['gt_orphans'] = orphans
     dossier['certificate'] = cert
@@ -659,18 +659,18 @@ def process_dossier(code, docs, dossier_dir, out_dir, skip_ocr, engine='tesserac
     dossier['issues'] = issues
     if llm_counter:
         dossier['llm'] = stats['llm'] = llm_counter
-    write_json(pages_dir / f'{safe_stem(code)}.json', review.sach_sau(extract.to_jsonable(dossier)))   # bỏ ký tự điều khiển ngay từ nguồn
+    write_json(pages_dir / f'{safe_stem(code)}.json', review.deep_clean(extract.to_jsonable(dossier)))   # bỏ ký tự điều khiển ngay từ nguồn
     return rows, len(issues), stats
 
 
 def _province_frame(code, docs, dossier_dir, out_dir, count=None):
-    """Tọa độ ô (toa_do.tinh_json: khung dòng RapidOCR + hộp từng ô) cho JSON hồ sơ process_ho_so vừa ghi, ảnh dựng lại từ đúng các PDF
+    """Tọa độ ô (toa_do.compute_json: khung dòng RapidOCR + hộp từng ô) cho JSON hồ sơ process_ho_so vừa ghi, ảnh dựng lại từ đúng các PDF
     vừa OCR. Chạy ở tiến trình CHÍNH — một RapidOCR cho cả lượt (GPU nếu có), không phải mỗi tiến trình con một bản (10/11/2026:
-    --workers 16 = 16 model × 8 luồng onnxruntime, CPU 95 %). dem: số trang thử tính + lý do trang lỗi (toa_do.gan_khung) cộng dồn
+    --workers 16 = 16 model × 8 luồng onnxruntime, CPU 95 %). dem: số trang thử tính + lý do trang lỗi (toa_do.assign_frames) cộng dồn
     cả lượt. → số trang đã tính; lỗi → 0, hồ sơ giữ dải ước lượng."""
     try:
         pdf = {e.ten_file: Path(dossier_dir) / e.duong_dan for kind in ('GCN', 'GT') for e in docs[kind]}
-        return toa_do.tinh_json(ingest.thu_muc_ho_so_ket_qua(out_dir, code) / f'{safe_stem(code)}.json', pdf_cua=pdf, dem=count)
+        return toa_do.compute_json(ingest.result_dossier_folder(out_dir, code) / f'{safe_stem(code)}.json', pdf_of=pdf, count=count)
     except Exception as e:  # noqa: BLE001 — tọa độ chỉ là tiện ích xem ảnh, không làm hồ sơ lỗi
         print(f'   · {code}: không tính được tọa độ ô ({type(e).__name__})', flush=True)
         return 0
@@ -681,22 +681,22 @@ def _missing_image(*_):
 
 
 def coordinates_session(batch_dir, workers=1, llm=False):
-    """--toa-do: tính khung dòng + hộp ô (toa_do.tinh_json) cho mọi JSON hồ sơ của phiên còn thiếu, song song min(workers,
-    toa_do.tien_trinh_toi_da()) tiến trình (mỗi tiến trình một model; GPU: config.RAPIDOCR_GPU_PROCESSES; CPU: các tiến trình chia nhau
-    toa_do.luong_toi_da() luồng onnxruntime — 8 tiến trình × 1 luồng đo 08/11/2026 không nhanh hơn 1 tiến trình đủ luồng), không gọi
-    LLM. llm=True (--toa-do-llm): hỏi model OCR hộp từng ô (toa_do.tinh_json_llm), `workers` hồ sơ cùng lúc × LLM_PAGE_WORKERS
+    """--toa-do: tính khung dòng + hộp ô (toa_do.compute_json) cho mọi JSON hồ sơ của phiên còn thiếu, song song min(workers,
+    toa_do.max_processes()) tiến trình (mỗi tiến trình một model; GPU: config.RAPIDOCR_GPU_PROCESSES; CPU: các tiến trình chia nhau
+    toa_do.max_threads() luồng onnxruntime — 8 tiến trình × 1 luồng đo 08/11/2026 không nhanh hơn 1 tiến trình đủ luồng), không gọi
+    LLM. llm=True (--toa-do-llm): hỏi model OCR hộp từng ô (toa_do.compute_json_llm), `workers` hồ sơ cùng lúc × LLM_PAGE_WORKERS
     trang mỗi hồ sơ (luồng, chờ mạng). → (số hồ sơ đã tính, số bỏ qua vì đủ, {mã: lỗi})."""
     if llm:
         if not llm_ocr.available_providers():
             raise SystemExit('✗ --toa-do-llm cần khóa model OCR (NINE_ROUTER_API_KEY / .secrets/khoa_api.env) — như OCR Bước 4')
-    elif not toa_do.co_rapidocr():
-        reason = toa_do.ly_do_rapidocr() or toa_do.THIEU_RAPIDOCR
+    elif not toa_do.has_rapidocr():
+        reason = toa_do.rapidocr_reason() or toa_do.MISSING_RAPIDOCR
         raise SystemExit(f'✗ --toa-do cần thư viện rapidocr + onnxruntime chạy được — máy này {reason}. Cách sửa: '
-                         f'{toa_do.cach_sua_rapidocr(reason)}')
-    js = ingest.tim_json_ho_so(batch_dir)
+                         f'{toa_do.rapidocr_fix(reason)}')
+    js = ingest.find_dossier_json(batch_dir)
     page_ss = max(1, int(getattr(config, 'LLM_PAGE_WORKERS', 4)))
-    k = workers if llm else max(1, min(workers, toa_do.tien_trinh_toi_da()))   # GPU: ít tiến trình (~1 GB bộ nhớ GPU mỗi tiến trình)
-    machine = f'GPU ({toa_do.loai_gpu()})' if toa_do.co_gpu() else f'CPU tối đa {toa_do.luong_toi_da()} luồng'
+    k = workers if llm else max(1, min(workers, toa_do.max_processes()))   # GPU: ít tiến trình (~1 GB bộ nhớ GPU mỗi tiến trình)
+    machine = f'GPU ({toa_do.gpu_type()})' if toa_do.has_gpu() else f'CPU tối đa {toa_do.max_threads()} luồng'
     print(f'\n[1] Tính tọa độ ô trên ảnh cho {len(js)} hồ sơ đã OCR của {batch_dir}'
           + (f' — hỏi model OCR, {workers} hồ sơ × {page_ss} trang cùng lúc (ảnh gửi ra ngoài máy như OCR)' if llm else
              f' (RapidOCR trên {machine}' + (f', {k} tiến trình song song' if k > 1 else '') + ') — không gọi LLM'))
@@ -704,16 +704,16 @@ def coordinates_session(batch_dir, workers=1, llm=False):
 
     def _done(p, n):
         nonlocal done, remove
-        if done + remove == 0 and toa_do.may_doc():
-            print(f'   · RapidOCR đang chạy {toa_do.may_doc()}', flush=True)        # máy đọc THẬT sau trang đầu (lùi CPU thì có ⚠ phía trên)
+        if done + remove == 0 and toa_do.reader_machine():
+            print(f'   · RapidOCR đang chạy {toa_do.reader_machine()}', flush=True)        # máy đọc THẬT sau trang đầu (lùi CPU thì có ⚠ phía trên)
         if n:
             done += 1
             print(f'   • [{done + remove + len(error)}/{len(js)}] {p.parent.name}: {n} trang  ({(time.time() - t0) / 60:.1f} phút)', flush=True)
         else:
             remove += 1
     if llm:                                   # chờ mạng: luồng, mỗi hồ sơ một luồng, trong đó trang_ss trang cùng lúc
-        with llm_ocr.dem_goi() as llm_counter, ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            futs = {pool.submit(toa_do.tinh_json_llm, p, None, page_ss): p for p in js}
+        with llm_ocr.call_counter() as llm_counter, ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            futs = {pool.submit(toa_do.compute_json_llm, p, None, page_ss): p for p in js}
             for f in as_completed(futs):
                 try:
                     _done(futs[f], f.result())
@@ -722,13 +722,13 @@ def coordinates_session(batch_dir, workers=1, llm=False):
     elif k <= 1:
         for p in js:
             try:
-                _done(p, toa_do.tinh_json(p))
+                _done(p, toa_do.compute_json(p))
             except Exception as e:  # noqa: BLE001
                 error[p.parent.name] = f'{type(e).__name__}: {e}'
     else:
-        flow = max(1, toa_do.luong_toi_da() // k)     # k tiến trình chia nhau luong_toi_da() luồng onnxruntime (1 luồng/tiến trình chậm gấp 5)
+        flow = max(1, toa_do.max_threads() // k)     # k tiến trình chia nhau luong_toi_da() luồng onnxruntime (1 luồng/tiến trình chậm gấp 5)
         with ProcessPoolExecutor(max_workers=k) as pool:
-            futs = {pool.submit(toa_do.tinh_json, p, flow): p for p in js}
+            futs = {pool.submit(toa_do.compute_json, p, flow): p for p in js}
             for f in as_completed(futs):
                 try:
                     _done(futs[f], f.result())
@@ -776,8 +776,8 @@ KIND_DOSSIER = ('gcn', 'ddk')                      # --loai: hồ sơ GCN + GT (
 
 def choose_engine(engine, env, check_network=True):
     """Kiểm engine OCR của máy này (--engine) và in tình trạng; llm mà không có khóa hoặc (kiem_mang) không gọi được model
-    (llm_ocr.kiem_ket_noi — máy không chạy 9router) thì lùi về Tesseract nếu đang bật, không thì dừng TRƯỚC khi nhận hồ sơ nào.
-    Kết nối được thì gửi một yêu cầu thử chỉ chữ (llm_ocr.thu_model): bị từ chối vì tài khoản 9router / khóa / hạn mức → dừng như trên
+    (llm_ocr.check_connection — máy không chạy 9router) thì lùi về Tesseract nếu đang bật, không thì dừng TRƯỚC khi nhận hồ sơ nào.
+    Kết nối được thì gửi một yêu cầu thử chỉ chữ (llm_ocr.test_model): bị từ chối vì tài khoản 9router / khóa / hạn mức → dừng như trên
     với cách xử lý đúng nguyên nhân; quá tải / mạng lúc thử chỉ ⚠. → engine dùng (cũng ghi vào env['ocr_engine'])."""
     tess_on = getattr(config, 'TESSERACT_ENABLED', False)
     print('   Tesseract: ' + (f'{env["tesseract"] or "CHƯA CÀI"}; tessdata vie: {"có" if env["tessdata"] else "THIẾU"}' if tess_on
@@ -788,19 +788,19 @@ def choose_engine(engine, env, check_network=True):
         provs = llm_ocr.available_providers()
         error = None if provs else 'không có khóa NINE_ROUTER_API_KEY (setx hoặc .secrets/khoa_api.env)'
         if provs and check_network:
-            ok, reason = llm_ocr.kiem_ket_noi(provs)
+            ok, reason = llm_ocr.check_connection(provs)
             error = None if ok else f'máy này không gọi được model OCR ({reason})'
         collect = ''
         if error is None and check_network:             # GET /models đạt cả khi tài khoản phía sau combo mất đăng nhập: thử một yêu cầu nhỏ
-            ok, kind, reason = llm_ocr.thu_model(provs)
-            if not ok and kind in llm_ocr.LOI_DUNG_SOM and not tess_on:
+            ok, kind, reason = llm_ocr.test_model(provs)
+            if not ok and kind in llm_ocr.EARLY_STOP_ERROR and not tess_on:
                 way = {'tai_khoan_9router': 'Đăng nhập lại tài khoản đó trong dashboard 9router (http://localhost:20128/dashboard)',
                         'khong_duoc_phep': 'Kiểm khóa NINE_ROUTER_API_KEY (setx hoặc .secrets/khoa_api.env) khớp khóa trong dashboard 9router',
                         'het_han_muc': 'Kiểm Quota Tracker trong dashboard 9router (http://localhost:20128/dashboard), đợi hạn mức mở lại '
                                        'hoặc thêm model vào combo'}[kind]
                 raise SystemExit(f'✗ Model OCR chưa dùng được — yêu cầu thử (chỉ chữ, không gửi ảnh) bị từ chối: {reason}. {way}, rồi bấm '
                                  'OCR mới lần nữa. Chưa tiếp nhận / OCR hồ sơ nào, phiên giữ nguyên')
-            if not ok and kind in llm_ocr.LOI_DUNG_SOM:
+            if not ok and kind in llm_ocr.EARLY_STOP_ERROR:
                 error = f'yêu cầu thử tới model OCR bị từ chối ({reason})'
             elif not ok:                          # quá tải / mạng chập chờn lúc thử: vẫn chạy, trang lỗi ghi "Chưa OCR xong"
                 print(f'   ⚠ Yêu cầu thử tới model OCR chưa được trả lời ({reason}) — vẫn chạy; nếu trang lỗi dồn dập log sẽ báo')
@@ -890,7 +890,7 @@ def main():
     config.apply_locality(args)
     td = config.batch_folder(args.dot)
     # quy đổi tờ GCN → BĐĐC theo xã cũ mặc định của thôn (06/11/2026): --don-vi, hoặc đơn vị ghi trong manifest của phiên
-    validate.dat_don_vi(args.don_vi or (_read_json(td['BATCH'] / 'manifest.json') or {}).get('don_vi'))
+    validate.set_unit(args.don_vi or (_read_json(td['BATCH'] / 'manifest.json') or {}).get('don_vi'))
 
     print('=' * 80)
     print(('BƯỚC 4: OCR ĐƠN ĐĂNG KÝ ĐẤT ĐAI CHƯA CÓ GCN + CCCD' if args.loai == 'ddk' else 'BƯỚC 4: TIẾP NHẬN VÀ OCR HỒ SƠ QUÉT')
@@ -906,7 +906,7 @@ def main():
         print(f'✅ Đã tạo lại bảng rà soát {n} dòng: {target}')
         return
     if args.phan_tich_lai:
-        if (_read_json(td['BATCH'] / 'manifest.json') or {}).get('loai') == don_dkdd.LOAI_HO_SO:   # phiên đơn ĐKĐĐ (06/11/2026)
+        if (_read_json(td['BATCH'] / 'manifest.json') or {}).get('loai') == don_dkdd.DOSSIER_TYPE:   # phiên đơn ĐKĐĐ (06/11/2026)
             target, n, result = reparse_dkdd(td)
             print(f'✅ Đã phân tích lại phiên đơn ĐKĐĐ từ văn bản đã OCR: {n} dòng; bảng rà soát mới: {target}')
             if result['doi']:
@@ -958,7 +958,7 @@ def main():
     canh0 = []
     if source.is_dir() and not args.khong_sap_xep:
         print(f'\n[0] Sắp xếp PDF rời trong {source} vào thư mục từng hồ sơ')
-        res = ingest.sap_xep_cay(source)
+        res = ingest.sort_tree(source)
         moved = [r for r in res if r[1] and not r[2]]
         canh0 = [(name, note) for name, sub, note in res if note]
         for name, sub, note in res:
@@ -980,7 +980,7 @@ def main():
     n_ok = sum(1 for e in entries if e.trang_thai == 'ok')
     n_skip = sum(1 for e in entries if e.trang_thai == 'bo_qua')
     n_err = sum(1 for e in entries if e.trang_thai == 'loi')
-    groups = ingest.group_by_ho_so(entries)
+    groups = ingest.group_by_dossier(entries)
     n_enough = sum(1 for d in groups.values() if d['GCN'] and d['GT'])
     n_only_gcn = sum(1 for d in groups.values() if d['GCN'] and not d['GT'])
     n_only_gt = len(groups) - n_enough - n_only_gcn
@@ -1050,16 +1050,16 @@ def ocr_dossiers(groups, batch_dir, out_dir, skip_ocr, engine, workers, by_unit=
     t0 = datetime.now()
     report, nn_total, remove = OverlappingFormWarning(by_unit), Counter(), []     # cảnh báo lỗi dồn dập, trang lỗi theo nguyên nhân, hồ sơ ngừng sớm
     llm_total = {}                             # số đếm lời gọi model cộng từ mọi hồ sơ (kể cả hồ sơ ném lỗi giữa chừng — e.llm của _count_llm)
-    has_frame = not skip_ocr and toa_do.co_rapidocr()
-    if not skip_ocr and not has_frame and (reason := toa_do.ly_do_rapidocr()) and reason != toa_do.THIEU_RAPIDOCR:
-        print(toa_do.canh_bao_khung(reason), flush=True)   # có rapidocr mà không chạy được (28/11/2026: mất thư mục cv2): báo, đừng im
+    has_frame = not skip_ocr and toa_do.has_rapidocr()
+    if not skip_ocr and not has_frame and (reason := toa_do.rapidocr_reason()) and reason != toa_do.MISSING_RAPIDOCR:
+        print(toa_do.frame_warning(reason), flush=True)   # có rapidocr mà không chạy được (28/11/2026: mất thư mục cv2): báo, đừng im
     frame = ThreadPoolExecutor(max_workers=1) if has_frame else None    # tọa độ ô, một RapidOCR cho cả lượt
     frame_work, frame_count = [], {}
 
     def _done(i, code, rows, n_issues, st):
         paper = st.pop('giay', 0.0)
         nn = st.pop('nguyen_nhan', None) or {}
-        llm_ocr.cong_dem(llm_total, st.pop('llm', None))
+        llm_ocr.add_counters(llm_total, st.pop('llm', None))
         if pending is not None and st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0):
             pending[code] = st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0)
         for k, v in st.items():
@@ -1076,7 +1076,7 @@ def ocr_dossiers(groups, batch_dir, out_dir, skip_ocr, engine, workers, by_unit=
             frame_work.append(frame.submit(_province_frame, code, docs, batch_dir, out_dir, frame_count))
 
     def _error(i, code, e):
-        llm_ocr.cong_dem(llm_total, getattr(e, 'llm', None))
+        llm_ocr.add_counters(llm_total, getattr(e, 'llm', None))
         dossier_error[code] = POOL_BREAK if isinstance(e, BrokenProcessPool) else f'{type(e).__name__}: {e}'
         all_rows.extend(_row_dossier_error(code, groups[code], dossier_error[code], by_unit))
         print(f'   ✗ [{i}/{len(groups)}] {code}: lỗi khi OCR — {dossier_error[code]}', flush=True)
@@ -1119,10 +1119,10 @@ def ocr_dossiers(groups, batch_dir, out_dir, skip_ocr, engine, workers, by_unit=
         frame.shutdown(wait=True)
         page = sum(f.result() for f in frame_work)
         if page:
-            print(f'   · Tọa độ ô: {page} trang, RapidOCR chạy {toa_do.may_doc() or "trên máy này"}', flush=True)
+            print(f'   · Tọa độ ô: {page} trang, RapidOCR chạy {toa_do.reader_machine() or "trên máy này"}', flush=True)
         collect = frame_count.get('thu', 0)
         if collect and 2 * page <= collect:          # 0/N trang (hay lỗi hàng loạt): gan_khung nuốt lỗi từng trang — báo một dòng
-            print(toa_do.canh_bao_khung(frame_count.get('ly_do') or toa_do.LOI_TRANG, page, collect), flush=True)
+            print(toa_do.frame_warning(frame_count.get('ly_do') or toa_do.PAGE_ERROR, page, collect), flush=True)
     for code in remove:                             # như hồ sơ lỗi: dòng chờ "Chưa OCR xong", chưa có JSON nên lần OCR mới sau làm
         dossier_error[code] = STOP_EARLY
         all_rows.extend(_row_dossier_error(code, groups[code], STOP_EARLY, by_unit))
@@ -1147,7 +1147,7 @@ def ocr_dossiers(groups, batch_dir, out_dir, skip_ocr, engine, workers, by_unit=
               + (f'   rồi bấm OCR mới lần nữa (bảng rà soát ghi rõ hồ sơ/trang "Chưa OCR xong"): {keep}.' if by_unit else
                  '   rồi chạy lại các hồ sơ bị ảnh hưởng với mã phiên mới (bảng rà soát ghi rõ hồ sơ/trang bị ảnh hưởng).'), flush=True)
     elif stats['trang_chua_ocr']:
-        result_load = sum(nn_total[x] for x in llm_ocr.QUA_TAI)
+        result_load = sum(nn_total[x] for x in llm_ocr.OVERLOADED)
         way = '; '.join(c for n, c in ((nn_total['tai_khoan_9router'], 'đăng nhập lại tài khoản đó trong dashboard 9router'),
                                         (nn_total['khoa_sai'], 'kiểm khóa NINE_ROUTER_API_KEY khớp dashboard 9router'),
                                         (result_load, 'giảm "Hồ sơ xử lý song song", kiểm dashboard 9router')) if n)
@@ -1189,7 +1189,7 @@ def file_other_map_done_ocr(rels, done, source, batch_dir=None):
     for rel in rels:
         f = source / rel
         sz = f.stat().st_size if f.is_file() else None
-        name = ingest.ten_dich(rel).casefold()
+        name = ingest.destination_name(rel).casefold()
         hardware = [base / b[0] / 'ho_so' / b[1] / b[2] for b in map if b[3] == sz]
         if any(c.name.casefold() == name and c.is_file() and c.stat().st_mtime_ns == f.stat().st_mtime_ns for c in hardware):
             continue
@@ -1243,7 +1243,7 @@ def merge_total_result(old, batch, entries, groups, rows_new, stats_new, env, t0
     for k, v in count_page_json(dossier_redo).items():
         account[k] -= v
     if old.get('llm') or account.get('llm'):                # số đếm lời gọi model: cộng dồn mọi lần chạy (token của lần OCR trước vẫn đã dùng)
-        account['llm'] = llm_ocr.cong_dem(llm_ocr.cong_dem({}, old.get('llm')), account.get('llm'))
+        account['llm'] = llm_ocr.add_counters(llm_ocr.add_counters({}, old.get('llm')), account.get('llm'))
     account['dong_sau_tach'] -= len(residence)
     account['du_CDIJ'] -= sum(1 for r in residence if str(r.get('_phan_loai') or '').startswith('Đủ'))
     account['can_bo_sung'] -= sum(1 for r in residence if not str(r.get('_phan_loai') or '').startswith('Đủ'))
@@ -1271,7 +1271,7 @@ def _row_from_json(dossier):
     for n, r in enumerate(dossier.get('rows') or [], 1):
         r.setdefault('_id', f"{dossier['ma_ho_so']}#{n}")
         rows.append(r)
-    return review.khoi_phuc_ngay(rows)
+    return review.restore_dates(rows)
 
 
 def _item_from_json(dossier, folder):
@@ -1286,7 +1286,7 @@ def _item_from_json(dossier, folder):
 def _json_session(out_dir):
     """JSON hồ sơ của phiên → {dossier_code_key: (tên thư mục <Mã>, hàm đọc → dict | None)}: mọi JSON trong ho_so/ — chỉ đọc khi cần bù."""
     out = {}
-    for p in ingest.tim_json_ho_so(out_dir):
+    for p in ingest.find_dossier_json(out_dir):
         out[config.dossier_code_key(p.parent.name)] = (p.parent.name, lambda p=p: _read_json(p))
     return out
 
@@ -1309,24 +1309,24 @@ def ocr_by_unit(args, td, env):
     print('\n[0] Sắp xếp và liệt kê hồ sơ của đơn vị')
     if source.is_file():
         raise SystemExit('✗ --don-vi: nguồn phải là thư mục của đơn vị (ZIP tải lên qua giao diện được giải nén vào đó)')
-    res = ingest.sap_xep_cay(source) if source.is_dir() and not args.khong_sap_xep else []
-    join = ingest.ghep_anh_cay(source) if source.is_dir() else []
+    res = ingest.sort_tree(source) if source.is_dir() and not args.khong_sap_xep else []
+    join = ingest.merge_image_tree(source) if source.is_dir() else []
     for tm, pdf, n, note, image in join:       # ảnh chụp → PDF (02/11/2026): trước khi liệt kê, PDF ghép được OCR luôn lần này
         print(f'   ✓ ghép {len(image)} ảnh → {pdf} ({n} trang)' + (f' — {note}' if note else '') if pdf
               else f'   ⚠ {tm}/: {len(image)} ảnh {note}')
     if join:
-        print(f'   Đã ghép ảnh của {sum(1 for g in join if g[1])} hồ sơ thành PDF (ảnh gốc ở <Mã>/{ingest.THU_MUC_ANH_DA_GHEP}/)')
+        print(f'   Đã ghép ảnh của {sum(1 for g in join if g[1])} hồ sơ thành PDF (ảnh gốc ở <Mã>/{ingest.MERGED_IMAGE_FOLDER}/)')
     files = [p.relative_to(source).as_posix() for p in source.rglob('*') if p.is_file()] if source.is_dir() else []
     moved = [r for r in res if r[1] and not r[2]]
     canh0 = [(name, note) for name, sub, note in res if sub and note]      # tên sai: phan_tich_nguon dưới đây
     for name, sub, note in res:
         if sub and not note:
-            print(f'   ✓ {name} → {sub}/{ingest.ten_dich(name)}')
+            print(f'   ✓ {name} → {sub}/{ingest.destination_name(name)}')
     for ln in gather_side_report(canh0):                    # gom theo loại (31/10/2026); bản đầy đủ: write_side_report_only_detail
         print(ln)
     if moved:
         print(f'   Đã xếp {len(moved)} file vào {len({r[1] for r in moved})} thư mục hồ sơ')
-    dossier, wrong, zips = ingest.phan_tich_nguon(files)
+    dossier, wrong, zips = ingest.analyze_source(files)
     print(f'   Nguồn có {len(dossier)} hồ sơ ({sum(len(v) for v in dossier.values())} PDF)')
     item_source = [(rel, why, 'bo_qua') for rel, why in wrong] + [(rel, 'ZIP trong thư mục đơn vị không được đọc') for rel in zips]
     for ln in gather_side_report(item_source):
@@ -1449,7 +1449,7 @@ def ocr_by_unit(args, td, env):
     if (new or redo) and not args.ghi_de:              # --ghi-de đã dời mọi bảng rà soát của phiên
         for x in config.review_tables(out_dir):
             try:
-                ids = review.cac_id_review(x)
+                ids = review.review_ids(x)
             except PermissionError as e:
                 raise SystemExit(f'✗ Không đọc được bảng rà soát {x.name} ({e}) — đóng file trong Excel rồi bấm OCR mới lần nữa; chưa '
                                  'OCR gì') from None
@@ -1498,8 +1498,8 @@ def ocr_by_unit(args, td, env):
     if choose:
         print(f'\n[2] Tiếp nhận {len(new)} hồ sơ chưa OCR' + (f' + {len(redo)} hồ sơ OCR lại' if redo else '')
               + f' → {td["DOSSIER"]} (mỗi hồ sơ một thư mục, cạnh hồ sơ đã có)')
-        _, entries = ingest.ingest_bo_sung(source, td['DOSSIER'], choose)
-        groups = ingest.group_by_ho_so(entries)
+        _, entries = ingest.ingest_supplement(source, td['DOSSIER'], choose)
+        groups = ingest.group_by_dossier(entries)
         n_ok = sum(1 for e in entries if e.trang_thai == 'ok')
         print(f'   PDF hợp lệ: {n_ok} → {len(groups)} hồ sơ ({sum(1 for g in groups.values() if g["GCN"] and g["GT"])} đủ GCN+GT)'
               f'; bỏ qua: {sum(1 for e in entries if e.trang_thai == "bo_qua")}; lỗi: {sum(1 for e in entries if e.trang_thai == "loi")}')
@@ -1535,7 +1535,7 @@ def ocr_by_unit(args, td, env):
         run_info['ho_so_ocr_lai'] = len(again_g)
     mf = merge_manifest(mf_old, entries, source_set, batch, unit, source, env, set_code={key(m) for m in redo})
     mf['thu_muc'] = str(td['DOSSIER'])
-    has_mf = {config.dossier_code_key(m) for m in ingest.group_by_ho_so(_from_dict(mf['files']))}
+    has_mf = {config.dossier_code_key(m) for m in ingest.group_by_dossier(_from_dict(mf['files']))}
     load, rows_fill, dossier_fill = {}, [], []
     for customer, (folder, read) in js.items():
         if customer not in has_mf:
@@ -1553,13 +1553,13 @@ def ocr_by_unit(args, td, env):
     if make:
         mf['lan_chay'].append(run_info)
     entries_all = _from_dict(mf['files'])
-    groups_all = ingest.group_by_ho_so(entries_all)
+    groups_all = ingest.group_by_dossier(entries_all)
     st = dict(stats)
     for x, v in count_page_json(dossier_fill).items():
         st[x] = st.get(x, 0) + v
-    llm_time = llm_ocr.cong_dem({}, stats.get('llm'))      # số đếm lời gọi model của lần chạy này + của hồ sơ bù (lần trước ngắt giữa chừng)
+    llm_time = llm_ocr.add_counters({}, stats.get('llm'))      # số đếm lời gọi model của lần chạy này + của hồ sơ bù (lần trước ngắt giữa chừng)
     for dossier_2 in dossier_fill:
-        llm_ocr.cong_dem(llm_time, dossier_2.get('llm'))
+        llm_ocr.add_counters(llm_time, dossier_2.get('llm'))
     if llm_time:
         st['llm'] = run_info['llm'] = llm_time
     cx_new.update({dossier['ma_ho_so']: n for dossier in dossier_fill if (n := page_pending(dossier))})
@@ -1616,8 +1616,8 @@ def ocr_by_unit(args, td, env):
         """Dòng cần có trong một bảng: dòng lần này + dòng chờ của hồ sơ lỗi chưa thử lại + dòng của hồ sơ có JSON mà bảng chưa có dòng
         máy đọc nào của JSON hiện hành (lần trước ngắt trước khi nối; hồ sơ OCR lại chỉ còn dòng của lần trước mà chưa da_noi) — ID đã có
         thì hàm nối tự bỏ. → (dòng, [khóa mã hồ sơ bù])."""
-        has = {key(m) for m in review.ma_co_dong_may(ids, tu=lambda m: again_show.get(key(m), 1))}
-        has |= done_content & {key(m) for m in review.ma_co_dong_may(ids)}
+        has = {key(m) for m in review.code_with_machine_row(ids, min_row_fn=lambda m: again_show.get(key(m), 1))}
+        has |= done_content & {key(m) for m in review.code_with_machine_row(ids)}
         fill = []
         for customer, (_, read) in js.items():
             if customer in has or customer in run_key:
@@ -1638,12 +1638,12 @@ def ocr_by_unit(args, td, env):
     for x in table:
         name_2 = x.name
         try:
-            ids = review.cac_id_review(x)
+            ids = review.review_ids(x)
             add, fill = need_add(ids)
-            for_kind_set = [m for m in has_json if review.id_cho_loi(m) in ids]
+            for_kind_set = [m for m in has_json if review.id_for_error(m) in ids]
             dc = row_old(ids, run_key | set(fill))
-            n, n_lb, keep = review.noi_review(x, add, skipped, counts, for_kind_set, note_lb, backup_dir=td['REVIEW_BACKUP'], dong_cu=dc)
-        except (PermissionError, review.BangDaDoi) as e:
+            n, n_lb, keep = review.append_review(x, add, skipped, counts, for_kind_set, note_lb, backup_dir=td['REVIEW_BACKUP'], old_rows=dc)
+        except (PermissionError, review.ReviewChanged) as e:
             error_table.append(f'{name_2}: {e}')
             print(f'   ✗ {name_2}: chưa nối được ({e}) — đóng file trong Excel rồi bấm OCR mới lần nữa (chỉ nối dòng còn thiếu)')
             continue
@@ -1709,22 +1709,22 @@ FOLDER_TEMP_DKDD = '_tam_ddk'                     # trong ho_so/ của phiên: �
 
 def _dossier_dkdd_inside_source(source):
     """{tên thư mục con: [file đơn / CCCD (Path)]} của thư mục đơn vị: mỗi thư mục con cấp 1 là một hồ sơ (bỏ tên bắt đầu '_' / '.');
-    file là PDF hoặc ảnh (ingest.la_anh), bỏ _goc/ (file gốc đã tách), _anh_da_ghep/ (ảnh đã ghép), file ẩn / khóa Office."""
+    file là PDF hoặc ảnh (ingest.is_image), bỏ _goc/ (file gốc đã tách), _anh_da_ghep/ (ảnh đã ghép), file ẩn / khóa Office."""
     out = {}
     if not Path(source).is_dir():
         return out
     for d in sorted(p for p in Path(source).iterdir() if p.is_dir() and not p.name.startswith(('_', '.'))):
         fs = [p for p in sorted(d.rglob('*'), key=lambda x: [t.casefold() for t in x.relative_to(d).parts])
               if p.is_file() and not p.name.startswith(('.', '~$'))
-              and not ({ROOT_FOLDER_DKDD, ingest.THU_MUC_ANH_DA_GHEP, ingest.THU_MUC_BO_QUA} & set(p.relative_to(d).parts))
-              and (p.suffix.lower() == '.pdf' or ingest.la_anh(p.name))]
+              and not ({ROOT_FOLDER_DKDD, ingest.MERGED_IMAGE_FOLDER, ingest.SKIPPED_FOLDERS} & set(p.relative_to(d).parts))
+              and (p.suffix.lower() == '.pdf' or ingest.is_image(p.name))]
         out[d.name] = fs
     return out
 
 
 def _code_dkdd_of(name):
     """Thư mục đã mang mã của luồng đơn (CHUACOGIAY_… hoặc mã tạm DDK_CHUA_RO_…) → so với hồ sơ đã OCR; tên tùy ý → chưa OCR."""
-    return don_dkdd.la_ma_ddk(name) or name.startswith(don_dkdd.MA_TAM_TIEN_TO)
+    return don_dkdd.is_ddk_code(name) or name.startswith(don_dkdd.TEMP_CODE_PREFIX)
 
 
 def _set_name_no_title(target):
@@ -1743,7 +1743,7 @@ def _page_new(pdf_new, tr):
     """PageRead của PDF vừa tách (không OCR lại, không lưu ảnh): kích cỡ trang dựng ở thư mục tạm; văn bản / góc xoay / trạng thái lấy
     từ trang gốc đã OCR (tr: [(PDF gốc, PageRead)] cùng thứ tự)."""
     with tempfile.TemporaryDirectory(prefix='gtdd_anh_', ignore_cleanup_errors=True) as temp:
-        rendered = extract.render_pdf(pdf_new, temp, luu=False)
+        rendered = extract.render_pdf(pdf_new, temp, save=False)
     out = []
     for (p_no, img, w, h), (_, pr) in zip(rendered, tr):
         out.append(extract.PageRead(file=Path(pdf_new).name, page=p_no, image=Path(img).name, width=w, height=h, rotation=pr.rotation,
@@ -1754,46 +1754,46 @@ def _page_new(pdf_new, tr):
 
 @_count_llm
 def _ocr_one_dossier_dkdd(name, files, source, td, engine, skip_ocr, commune_code, number_path, llm_counter=None):
-    """Một thư mục hồ sơ đơn → (mã, dòng rà soát, thống kê trang, mục manifest, groups). Trình tự: ảnh → PDF (ingest._ghep_pdf) → OCR
+    """Một thư mục hồ sơ đơn → (mã, dòng rà soát, thống kê trang, mục manifest, groups). Trình tự: ảnh → PDF (ingest._merge_pdf) → OCR
     mọi trang (extract.read_pdf, ảnh tạm ở ho_so/_tam_ddk/) → nhận trang đơn / CCCD theo nội dung → đọc tờ/thửa → mã → tách
     "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" trong thư mục nguồn, file gốc vào _goc/, đổi tên thư mục → tiếp nhận vào ho_so/<Mã>/
-    (ingest.ingest_bo_sung) → <Mã>.json như process_ho_so (văn bản OCR dùng lại, không gọi LLM lần hai; không lưu ảnh trang).
+    (ingest.ingest_supplement) → <Mã>.json như process_ho_so (văn bản OCR dùng lại, không gọi LLM lần hai; không lưu ảnh trang).
     llm_counter (_count_llm): số đếm lời gọi model của hồ sơ → thống kê 'llm' và JSON hồ sơ 'llm' (_complete_dossier_dkdd)."""
     source, d = Path(source), Path(source) / name
     stats = {k: 0 for k in PAGE_KEYS}
     t_start = time.time()
-    image = sorted([f for f in files if ingest.la_anh(f.name)], key=lambda f: ingest._thu_tu_tu_nhien(f.name))
+    image = sorted([f for f in files if ingest.is_image(f.name)], key=lambda f: ingest._natural_order(f.name))
     pdfs = [f for f in files if f.suffix.lower() == '.pdf']
     note = []
     if image:
         target = _set_name_no_title(d / 'anh_ghep.pdf')
         temp = d / f'.{target.name}.part'
-        n = ingest._ghep_pdf(image, temp)
+        n = ingest._merge_pdf(image, temp)
         os.replace(temp, target)
-        (d / ingest.THU_MUC_ANH_DA_GHEP).mkdir(exist_ok=True)
+        (d / ingest.MERGED_IMAGE_FOLDER).mkdir(exist_ok=True)
         for a in image:
-            os.replace(a, _set_name_no_title(d / ingest.THU_MUC_ANH_DA_GHEP / a.name))
+            os.replace(a, _set_name_no_title(d / ingest.MERGED_IMAGE_FOLDER / a.name))
         print(f'   · {name}: ghép {len(image)} ảnh → {target.name} ({n} trang)', flush=True)
         pdfs.append(target)
     if not pdfs:
         raise ValueError('thư mục không có PDF hay ảnh nào')
-    temp_dir = td['DOSSIER'] / FOLDER_TEMP_DKDD / ingest.ten_thu_muc_ho_so(name)
+    temp_dir = td['DOSSIER'] / FOLDER_TEMP_DKDD / ingest.dossier_folder_name(name)
     temp_dir.mkdir(parents=True, exist_ok=True)
     print(f'   · {name}: {len(pdfs)} file, đang đọc…', flush=True)
     page = []                                        # [(PDF gốc, PageRead)] theo thứ tự file rồi trang
-    for pdf in sorted(pdfs, key=lambda f: ingest._thu_tu_tu_nhien(f.name)):
+    for pdf in sorted(pdfs, key=lambda f: ingest._natural_order(f.name)):
         if skip_ocr:
             pages = [extract.PageRead(file=pdf.name, page=p, image=img, width=w, height=h, status='thieu_engine', engine='none',
                                       error='bỏ qua OCR theo tham số') for p, img, w, h in extract.render_pdf(pdf, temp_dir)]
         else:
             pages = extract.read_pdf(pdf, temp_dir, lang=config.TESSERACT_LANG_GCN, alt_lang=config.TESSERACT_LANG_GCN_ALT, engine=engine,
-                                     loai_anh='don')
+                                     image_type='don')
         page += [(pdf, pr) for pr in pages]
     if llm_counter:
         stats['llm'] = llm_counter
     form_tr, gt_tr, cur = [], [], None                 # trang không rõ (lỗi, trống) đi theo trang rõ liền trước; chưa có → trang đơn
     for pdf, pr in page:
-        lt = don_dkdd.loai_trang(pr.text) if pr.status == 'ok' else ''
+        lt = don_dkdd.page_type(pr.text) if pr.status == 'ok' else ''
         if lt == 'DON':
             cur = form_tr
         elif lt == 'GT':
@@ -1811,24 +1811,24 @@ def _complete_dossier_dkdd(name, d, pdfs, form_tr, gt_tr, source, td, commune_co
     """Phần sau OCR của một hồ sơ đơn (dùng chung với --phan-tich-lai, 06/11/2026): đọc tờ/thửa trên trang đơn don_tr → mã (không đọc được
     → mã tạm; thư mục đã mang mã tạm thì giữ) → tách "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" từ pdfs trong thư mục nguồn d (pdfs vào _goc/),
     đổi tên thư mục → tiếp nhận vào ho_so/<Mã>/, dựng ảnh trang, <Mã>.json. → (mã, dòng, thống kê, mục manifest, groups)."""
-    don0 = don_dkdd.parse_don_pages([pr for _, pr in form_tr])
-    code = don_dkdd.ma_tu_don(commune_code, don0)                       # thửa đầu có đủ tờ + thửa (bảng có thể bỏ trống ô Tờ)
+    don0 = don_dkdd.parse_application_pages([pr for _, pr in form_tr])
+    code = don_dkdd.code_from_application(commune_code, don0)                       # thửa đầu có đủ tờ + thửa (bảng có thể bỏ trống ô Tờ)
     if not code:
-        code = name if name.startswith(don_dkdd.MA_TAM_TIEN_TO) else don_dkdd.ma_tam(name)
+        code = name if name.startswith(don_dkdd.TEMP_CODE_PREFIX) else don_dkdd.temp_code(name)
     else:
-        target_tm = source / ingest.ten_thu_muc_ho_so(code)
+        target_tm = source / ingest.dossier_folder_name(code)
         if target_tm.exists() and target_tm.resolve() != d.resolve():
             old = code
             code = _set_name_no_title(target_tm).name
             note.append(f'Trùng tờ-thửa với hồ sơ {old} đã có (thư mục {target_tm.name}): mã hồ sơ đặt "{code}" — kiểm tra hai hồ sơ, '
                            'đặt Loại bỏ cho hồ sơ không dùng')
-    name_tm = ingest.ten_thu_muc_ho_so(code)
+    name_tm = ingest.dossier_folder_name(code)
     # Tách PDF theo loại trang ngay trong thư mục nguồn (ghi .part rồi mới dời file gốc để tên đích trùng tên gốc không đè nhau)
     part = {}
     for kind, tr in (('GCN', form_tr), ('GT', gt_tr)):
         if tr:
             part[kind] = (d / f'.{name_tm} - {kind}.pdf.part', d / f'{name_tm} - {kind}.pdf')
-            don_dkdd.ghi_pdf_trang([(pdf, pr.page) for pdf, pr in tr], part[kind][0])
+            don_dkdd.write_page_pdf([(pdf, pr.page) for pdf, pr in tr], part[kind][0])
     root = d / ROOT_FOLDER_DKDD
     root.mkdir(exist_ok=True)
     for pdf in pdfs:
@@ -1842,14 +1842,14 @@ def _complete_dossier_dkdd(name, d, pdfs, form_tr, gt_tr, source, td, commune_co
             os.replace(d, source / name_tm)
             d = source / name_tm
     rels = [f'{d.name}/{p_target.name}' for _, p_target in part.values()]
-    _, entries = ingest.ingest_bo_sung(source, td['DOSSIER'], rels)
-    groups = ingest.group_by_ho_so(entries)
+    _, entries = ingest.ingest_supplement(source, td['DOSSIER'], rels)
+    groups = ingest.group_by_dossier(entries)
     docs = groups.get(code) or {'GCN': [], 'GT': []}
     if not groups:
         raise ValueError('không tiếp nhận được PDF đã tách: ' + '; '.join(f'{e.ten_file}: {e.ly_do}' for e in entries if e.ly_do))
-    pages_dir = ingest.thu_muc_ho_so_ket_qua(td['BATCH'], code)        # = ho_so/<Mã>/ của phiên (cạnh bản sao PDF)
+    pages_dir = ingest.result_dossier_folder(td['BATCH'], code)        # = ho_so/<Mã>/ của phiên (cạnh bản sao PDF)
     pages_dir.mkdir(parents=True, exist_ok=True)
-    dossier = {'ma_ho_so': code, 'loai_ho_so': don_dkdd.LOAI_HO_SO, 'ma_xa': commune_code, 'thu_muc_nguon': d.name, 'documents': [], 'people': [],
+    dossier = {'ma_ho_so': code, 'loai_ho_so': don_dkdd.DOSSIER_TYPE, 'ma_xa': commune_code, 'thu_muc_nguon': d.name, 'documents': [], 'people': [],
              'certificate': None, 'don': None, 'rows': [], 'issues': []}
     if stats.get('llm'):                                           # số đếm lời gọi model của hồ sơ (lượt OCR; phân tích lại giữ số cũ)
         dossier['llm'] = stats['llm']
@@ -1878,12 +1878,12 @@ def _complete_dossier_dkdd(name, d, pdfs, form_tr, gt_tr, source, td, commune_co
         if kind == 'GT':
             gt_pages_n = len(pages)
             for pr in pages:
-                gt_cards += extract.parse_gt_page(pr)
+                gt_cards += extract.parse_id_doc_page(pr)
         else:
             form_pages = pages
     if error_page:
         print(row_error_dossier(code, error_page, sum(len(x['pages']) for x in dossier['documents'])), flush=True)
-        stats['nguyen_nhan'] = dict(Counter(llm_ocr.nguyen_nhan(x) for x in error_page))
+        stats['nguyen_nhan'] = dict(Counter(llm_ocr.cause(x) for x in error_page))
     files = {'GCN': [e.ten_file for e in docs['GCN']], 'GT': [e.ten_file for e in docs['GT']], '_gt_pages': gt_pages_n}
     rows = _result_dkdd(dossier, code, form_pages, gt_cards, files, note, commune_code, number_path, pages_dir)
     stats['giay'] = round(time.time() - t_start, 1)
@@ -1893,17 +1893,17 @@ def _complete_dossier_dkdd(name, d, pdfs, form_tr, gt_tr, source, td, commune_co
 def _result_dkdd(dossier, code, form_pages, gt_cards, files, note, commune_code, number_path, pages_dir):
     """Đọc trường đơn (trên trang đã đánh số theo PDF đã tách — nguồn ô trỏ đúng file / trang), ghép thẻ CCCD, dựng dòng rà soát, ghi
     <Mã>.json vào pages_dir. ghi_chu: ghi chú thêm vào mọi dòng (trùng tờ-thửa, không đổi được tên thư mục). → rows."""
-    form = don_dkdd.parse_don_pages(form_pages)
+    form = don_dkdd.parse_application_pages(form_pages)
     persons, orphans = extract.merge_cards(gt_cards)
-    rows, issues = don_dkdd.build_rows_don(code, form, persons, orphans, files, commune_code)
-    match_number = don_dkdd.doi_chieu_so(rows, number_path)
+    rows, issues = don_dkdd.build_application_rows(code, form, persons, orphans, files, commune_code)
+    match_number = don_dkdd.compare_register(rows, number_path)
     for n, r in enumerate(rows, 1):
         r['_id'] = f'{code}#{n}'
         r['_issues'] += note
         r['_phan_loai'] = validate.classify(r)
     _error_note(dossier['documents'], rows, issues, True)
     dossier.update({'people': persons, 'gt_orphans': orphans, 'don': form, 'rows': rows, 'issues': issues + note, 'khop_so': match_number})
-    write_json(pages_dir / f'{safe_stem(code)}.json', review.sach_sau(extract.to_jsonable(dossier)))
+    write_json(pages_dir / f'{safe_stem(code)}.json', review.deep_clean(extract.to_jsonable(dossier)))
     return rows
 
 
@@ -1926,9 +1926,9 @@ def reparse_dkdd(td):
     number_path = config.require_locality()['TRACKING_PATH']
     old_dir = td['BATCH'] / f'_cu_phan_tich_lai_{datetime.now().strftime("%Y%m%d_%H%M%S")}' / 'ho_so'
     rows_all, entries_new, set_code, change, temp, error = [], [], set(), [], [], {}
-    for p in ingest.tim_json_ho_so(td['BATCH']):
+    for p in ingest.find_dossier_json(td['BATCH']):
         dossier = _read_json(p)
-        if not dossier or dossier.get('loai_ho_so') != don_dkdd.LOAI_HO_SO:
+        if not dossier or dossier.get('loai_ho_so') != don_dkdd.DOSSIER_TYPE:
             continue
         code_old = dossier['ma_ho_so']
         name = dossier.get('thu_muc_nguon') or ''
@@ -1950,14 +1950,14 @@ def reparse_dkdd(td):
             error[code_old] = missing or f'không thấy thư mục nguồn {d}'
             print(f'   ✗ {code_old}: {error[code_old]} — giữ nguyên', flush=True)
             continue
-        code_new = don_dkdd.ma_tu_don(commune_code, don_dkdd.parse_don_pages([pr for _, pr in form_tr]))
-        if not code_new or don_dkdd.tach_ma(code_new) == don_dkdd.tach_ma(code_old):
+        code_new = don_dkdd.code_from_application(commune_code, don_dkdd.parse_application_pages([pr for _, pr in form_tr]))
+        if not code_new or don_dkdd.split_code(code_new) == don_dkdd.split_code(code_old):
             note = [x for x in dossier.get('issues') or [] if x.startswith(NOTE_KEEP_DKDD)]
             files = {'GCN': [x['file'] for x in dossier['documents'] if x['loai'] == 'GCN'],
                      'GT': [x['file'] for x in dossier['documents'] if x['loai'] == 'GT'], '_gt_pages': len(gt_tr)}
-            gt_cards = [c for _, pr in gt_tr for c in extract.parse_gt_page(pr)]
+            gt_cards = [c for _, pr in gt_tr for c in extract.parse_id_doc_page(pr)]
             rows = _result_dkdd(dossier, code_old, [pr for _, pr in form_tr], gt_cards, files, note, commune_code, number_path, p.parent)
-            if code_old.startswith(don_dkdd.MA_TAM_TIEN_TO):
+            if code_old.startswith(don_dkdd.TEMP_CODE_PREFIX):
                 temp.append(code_old)
             print(f'   • {code_old}: {len(rows)} dòng thửa (giữ mã)', flush=True)
         else:
@@ -1979,16 +1979,16 @@ def reparse_dkdd(td):
             print(f'   • {code_old} → {code}: {len(rows)} dòng thửa (tách lại PDF, đổi tên thư mục)', flush=True)
         rows_all += rows
     rows_all.sort(key=lambda r: (r['_ma_ho_so'], int(r['_id'].rsplit('#', 1)[1])))
-    run_info = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'loai': don_dkdd.LOAI_HO_SO, 'phan_tich_lai': True, 'doi_ma': len(change)}
+    run_info = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'loai': don_dkdd.DOSSIER_TYPE, 'phan_tich_lai': True, 'doi_ma': len(change)}
     mf = merge_manifest(mf, entries_new, [], mf.get('dot') or td['BATCH'].name, mf.get('don_vi') or '', source, mf.get('moi_truong'), run_info=run_info,
                       set_code=set_code)
-    mf['thu_muc'], mf['loai'] = str(td['DOSSIER']), don_dkdd.LOAI_HO_SO
+    mf['thu_muc'], mf['loai'] = str(td['DOSSIER']), don_dkdd.DOSSIER_TYPE
     write_json(td['MANIFEST'], mf)
     entries_all = _from_dict(mf['files'])
     target = config.review_table(td['BATCH'])
     if target.exists():
         target = td['BATCH'] / f'ra_soat_moi_{datetime.now().strftime("%Y%m%d_%H%M%S")}.xlsx'
-    target = write_review(td['BATCH'], rows_all, entries_all, ingest.group_by_ho_so(entries_all), target)
+    target = write_review(td['BATCH'], rows_all, entries_all, ingest.group_by_dossier(entries_all), target)
     return target, len(rows_all), {'doi': change, 'tam': temp, 'loi': error}
 
 
@@ -2061,13 +2061,13 @@ def ocr_dkdd_form(args, td, env):
         try:
             code, rows, st, entries, groups = _ocr_one_dossier_dkdd(name, fs, source, td, engine, args.skip_ocr, commune_code, number_path)
         except Exception as e:  # noqa: BLE001 — một hồ sơ lỗi không dừng cả lượt; thư mục giữ tên cũ, lần sau làm lại
-            llm_ocr.cong_dem(llm_total, getattr(e, 'llm', None))
+            llm_ocr.add_counters(llm_total, getattr(e, 'llm', None))
             dossier_error[name] = f'{type(e).__name__}: {e}'
             print(f'   ✗ [{i}/{len(new)}] {name}: lỗi khi OCR — {dossier_error[name]}', flush=True)
             continue
         paper = st.pop('giay', 0.0)
         nn_total.update(st.pop('nguyen_nhan', None) or {})
-        llm_ocr.cong_dem(llm_total, st.pop('llm', None))
+        llm_ocr.add_counters(llm_total, st.pop('llm', None))
         if st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0):
             cx_new[code] = st.get('trang_loi', 0) + st.get('trang_thieu_engine', 0)
         for k, v in st.items():
@@ -2076,9 +2076,9 @@ def ocr_dkdd_form(args, td, env):
         rows_all += rows
         entries_all += entries
         groups_all.update(groups)
-        if code.startswith(don_dkdd.MA_TAM_TIEN_TO):
+        if code.startswith(don_dkdd.TEMP_CODE_PREFIX):
             code_temp.append(code)
-        if don_dkdd.la_ma_ddk(code) and code.endswith(')'):
+        if don_dkdd.is_ddk_code(code) and code.endswith(')'):
             center.append(code)
         n_issue = len({x for r in rows for x in r['_issues']})
         print(f'   • [{i}/{len(new)}] {name}' + (f' → {code}' if code != name else '') + f': {len(rows)} dòng thửa; vấn đề: {n_issue}'
@@ -2093,18 +2093,18 @@ def ocr_dkdd_form(args, td, env):
     print(f'\n[3] Gộp manifest.json + tong_ket.json của phiên {batch}')
     mf_old = _read_json(td['MANIFEST']) if td['MANIFEST'].exists() else None
     account_old = _read_json(td['SUMMARY']) if td['SUMMARY'].exists() else None
-    run_info = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'loai': don_dkdd.LOAI_HO_SO, 'ho_so_moi': len(groups_all),
+    run_info = {'thoi_gian': datetime.now().isoformat(timespec='seconds'), 'loai': don_dkdd.DOSSIER_TYPE, 'ho_so_moi': len(groups_all),
            'ho_so_loi': len(dossier_error), 'da_ocr_bo_qua': len(set_result), 'ghi_de': bool(args.ghi_de)}
     if llm_total:
         run_info['llm'] = llm_total
     if not (groups_all or llm_total):          # lượt mọi hồ sơ đều lỗi vẫn ghi mục lan_chay khi đã gọi model (cộng 'llm' theo ngày từ lan_chay không thiếu)
         run_info = None
     mf = merge_manifest(mf_old, entries_all, [], batch, unit, source, env, run_info=run_info)
-    mf['thu_muc'], mf['loai'] = str(td['DOSSIER']), don_dkdd.LOAI_HO_SO
+    mf['thu_muc'], mf['loai'] = str(td['DOSSIER']), don_dkdd.DOSSIER_TYPE
     entries_all_2 = _from_dict(mf['files'])
-    groups_all_2 = ingest.group_by_ho_so(entries_all_2)
+    groups_all_2 = ingest.group_by_dossier(entries_all_2)
     account = merge_total_result(account_old, batch, entries_all_2, groups_all_2, rows_all, stats, env, t0, t1, dossier_error, set(groups_all),
-                      run_info, {'don_vi': unit, 'loai': don_dkdd.LOAI_HO_SO, 'ma_xa': commune_code}, pending_new=cx_new)
+                      run_info, {'don_vi': unit, 'loai': don_dkdd.DOSSIER_TYPE, 'ma_xa': commune_code}, pending_new=cx_new)
     write_json(td['MANIFEST'], mf)
     write_json(td['SUMMARY'], account)
     print(f'   ✓ {len(groups_all_2)} hồ sơ trong phiên (thêm {len(groups_all)})')
@@ -2120,8 +2120,8 @@ def ocr_dkdd_form(args, td, env):
         print(f'   ✓ Bảng rà soát mới {len(rows_all)} dòng: {content}')
     for x in table:
         try:
-            n, *_ = review.noi_review(x, rows_all, skipped, counts, backup_dir=td['REVIEW_BACKUP'])
-        except (PermissionError, review.BangDaDoi) as e:
+            n, *_ = review.append_review(x, rows_all, skipped, counts, backup_dir=td['REVIEW_BACKUP'])
+        except (PermissionError, review.ReviewChanged) as e:
             error_table.append(f'{x.name}: {e}')
             print(f'   ✗ {x.name}: chưa nối được ({e}) — đóng file trong Excel rồi bấm OCR mới lần nữa (chỉ nối dòng còn thiếu)')
             continue

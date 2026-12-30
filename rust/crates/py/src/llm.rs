@@ -95,7 +95,7 @@ fn llm_doc_trang(
     })
 }
 
-/// `llm_ocr.thu_model` → (đạt, loại lỗi, tên nhà cung cấp hoặc lý do).
+/// `llm_ocr.test_model` → (đạt, loại lỗi, tên nhà cung cấp hoặc lý do).
 #[pyfunction]
 fn llm_thu_model(py: Python<'_>, nha: Vec<Nha>, cho: f64) -> PyResult<(bool, String, String)> {
     let ds = cac_nha(nha, false)?;
@@ -106,32 +106,32 @@ fn llm_thu_model(py: Python<'_>, nha: Vec<Nha>, cho: f64) -> PyResult<(bool, Str
     })
 }
 
-/// `llm_ocr.kiem_ket_noi` (danh sách không rỗng) → (được, lý do).
+/// `llm_ocr.check_connection` (danh sách không rỗng) → (được, lý do).
 #[pyfunction]
 fn llm_kiem_ket_noi(py: Python<'_>, nha: Vec<Nha>, cho: f64) -> PyResult<(bool, String)> {
     let ds = cac_nha(nha, false)?;
     tinh(py, move || l::kiem_ket_noi(&ds, &[], cho, &l::GuiHttp).map_err(khong_chac))
 }
 
-/// `llm_ocr.thong_diep_loi`
+/// `llm_ocr.error_message`
 #[pyfunction]
 fn llm_thong_diep_loi(body: &str) -> PyResult<(String, String)> {
     l::thong_diep_loi(body).map_err(khong_chac)
 }
 
-/// `llm_ocr.nguyen_nhan`
+/// `llm_ocr.cause`
 #[pyfunction]
 fn llm_nguyen_nhan(err: &str) -> &'static str {
     l::nguyen_nhan(err)
 }
 
-/// `llm_ocr.mo_ta_nguyen_nhan`
+/// `llm_ocr.describe_cause`
 #[pyfunction]
 fn llm_mo_ta_nguyen_nhan(khoa: &str, loi: Vec<String>) -> PyResult<String> {
     l::mo_ta_nguyen_nhan(khoa, &loi).map_err(khong_chac)
 }
 
-/// `llm_ocr._gon`
+/// `llm_ocr._compact`
 #[pyfunction]
 fn llm_gon(s: &str, n: usize) -> String {
     l::gon(s, n)

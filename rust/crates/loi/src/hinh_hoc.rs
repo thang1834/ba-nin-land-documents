@@ -16,7 +16,7 @@ type Cap = (usize, usize);
 const DUNG_SAI: f64 = 0.002; // m: hai đầu mút cách nhau dưới mức này coi là một đỉnh
 const DUNG_SAI_NOI: f64 = 0.05; // m: đầu mút cách một đoạn khác dưới mức này coi là giao chữ T chưa nối
 const O_LUOI: f64 = 25.0; // m: cạnh ô lưới khi tìm cặp đoạn
-const O_TOI_DA: i128 = 10_000; // ô: khung bao cạnh phủ quá số này thì chỉ lấy ô dọc cạnh (= hinh_hoc.O_TOI_DA)
+const O_TOI_DA: i128 = 10_000; // ô: khung bao cạnh phủ quá số này thì chỉ lấy ô dọc cạnh (= hinh_hoc.MAX_CELLS)
 const TOA_DO_MAX: f64 = 1e12; // ngoài mức này khóa số nguyên không còn đúng
 
 /// Tọa độ hữu hạn và đủ nhỏ để làm khóa; không thì để Python báo lỗi như cũ.

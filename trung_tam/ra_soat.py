@@ -22,7 +22,7 @@ from trung_tam import nhat_ky as AUDIT_LOG
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MACHINE_COLUMNS = ('_phan_loai', '_rel', '_issues', '_file_gcn', '_file_gt', '_so_trang')     # phần máy ghi (chữ) trong cột `may`
 KHONG_COT = '_khong_cot'                                                               # cột dữ liệu bảng không có (may_tu_dong)
-REL_THEM_TAY = 'Dòng người kiểm thêm tay'                                              # như review._ghi_review ghi cho dòng tay
+REL_THEM_TAY = 'Dòng người kiểm thêm tay'                                              # như review._write_review ghi cho dòng tay
 
 
 def loi():

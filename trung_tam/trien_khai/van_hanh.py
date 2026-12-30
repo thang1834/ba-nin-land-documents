@@ -270,7 +270,7 @@ def cac_thu_muc(dr, tao=True):
         meta = {'name': ten, 'mimeType': 'application/vnd.google-apps.folder', 'properties': {'banin_sao_luu': '1'}}
         if cha:
             meta['parents'] = [cha]
-        return dr.tao(meta, fields='id')['id']
+        return dr.create(meta, fields='id')['id']
     goc, con = goc_he_thong(dr)
     if goc is None and not tao:
         return None, None, None
@@ -324,7 +324,7 @@ def sha256_tep(p):
 
 def _tai_len_kiem(dr, nguon, meta):
     """Tải lên rồi so sha256 Drive tính với sha256 của file cục bộ — lệch thì dừng."""
-    f = dr.tai_len(nguon, meta, fields='id,name,size,sha256Checksum')
+    f = dr.upload(nguon, meta, fields='id,name,size,sha256Checksum')
     sha = sha256_tep(nguon)
     if f.get('sha256Checksum') and f['sha256Checksum'] != sha:
         raise RuntimeError(f'{meta["name"]}: Drive nhận lệch nội dung (sha256 khác)')
@@ -344,7 +344,7 @@ def tai_len_song_song(tm_kho, viec, so_luong=SO_LUONG_TAI_LEN, tao_drive=None, i
         sha, p = sha_p
         if not hasattr(rieng, 'dr'):
             rieng.dr = tao_drive()
-        f = rieng.dr.tai_len(p, {'name': sha, 'parents': [tm_kho], 'properties': {'loai': 'kho_tep'}},
+        f = rieng.dr.upload(p, {'name': sha, 'parents': [tm_kho], 'properties': {'loai': 'kho_tep'}},
                              mime='application/octet-stream', fields='id,sha256Checksum')
         if f.get('sha256Checksum') and f['sha256Checksum'] != sha:
             raise RuntimeError(f'Tệp kho {sha[:12]}…: Drive nhận lệch nội dung')
@@ -599,7 +599,7 @@ def tai_ban_csdl(dr, ban, dich, kiem_co=False):
         raise SystemExit('Drive chưa có bản sao lưu nào (chưa chạy sao-luu lần nào?)')
     ds = [b for b in ban_trong(dr, tm_csdl) if (b.get('properties') or {}).get('loai') == 'csdl']
     b = chon_ban_csdl(ds, ban, kiem_co)
-    dr.tai_ve(b['id'], dich, sha256_mong_doi=b.get('sha256Checksum'))
+    dr.download(b['id'], dich, expected_sha256=b.get('sha256Checksum'))
     return b['name']
 
 
@@ -697,7 +697,7 @@ def ban_sao_tai(cac_sha, ra, goc=KHO_TEP, tao_drive=None, in_loi=lambda s: print
                 p = Path(tam) / sha
                 try:
                     dr = dr or (tao_drive or drive)()
-                    dr.tai_ve(id_, p, sha256_mong_doi=sha)
+                    dr.download(id_, p, expected_sha256=sha)
                 except (Exception, SystemExit) as e:  # noqa: BLE001 — token chết / thiếu (drive() ném SystemExit), mạng: bỏ các tệp
                     # chỉ còn trên Drive, lượt sau thử lại — không để lỗi làm đứt luồng tar (các tệp sau không bao giờ kéo được)
                     in_loi(f'ban-sao tai: Drive không tải được {sha[:12]}… ({type(e).__name__}) — bỏ các tệp chỉ còn trên Drive lượt này')
@@ -799,7 +799,7 @@ def tai_kho_tep(dr, dich, mau=None):
     def mot(v):
         if not hasattr(rieng, 'dr'):
             rieng.dr = drive()
-        rieng.dr.tai_ve(v[0], v[2], sha256_mong_doi=v[1])
+        rieng.dr.download(v[0], v[2], expected_sha256=v[1])
 
     with ThreadPoolExecutor(SO_LUONG_TAI_LEN) as ex:
         list(ex.map(mot, can))

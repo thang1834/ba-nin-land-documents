@@ -1,5 +1,5 @@
 //! Lỗi của crate. Lỗi mạng giữ tên lớp lỗi của `requests` (`ConnectionError`, `ConnectTimeout`, `ReadTimeout`, `SSLError`) vì câu
-//! báo của bản Python mang tên đó (`KhoMatKetNoi(... (ConnectionError(...)))`).
+//! báo của bản Python mang tên đó (`StoreDisconnected(... (ConnectionError(...)))`).
 
 use std::fmt;
 
@@ -69,7 +69,7 @@ pub enum Loi {
         ly_do: Option<String>,
         chi_tiet: String,
     },
-    /// Hết lượt thử lại (`KhoMatKetNoi` của drive_rest); `han_muc`: lượt cuối vẫn 429.
+    /// Hết lượt thử lại (`StoreDisconnected` của drive_rest); `han_muc`: lượt cuối vẫn 429.
     HetLanThu {
         so_lan: u32,
         han_muc: bool,

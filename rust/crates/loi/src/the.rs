@@ -255,7 +255,7 @@ fn mat_truoc(d: &Doc, (s, e): (usize, usize), seg: &Van, fs: &Van) -> Kq<V> {
     Ok(card)
 }
 
-/// `extract.parse_gt_page`: các mặt thẻ đọc được trên trang; `nam_nay` = hai số cuối năm hiện tại
+/// `extract.parse_id_doc_page`: các mặt thẻ đọc được trên trang; `nam_nay` = hai số cuối năm hiện tại
 pub fn parse_gt_page(pr: &Trang, nam_nay: i64) -> Kq<Vec<V>> {
     let mut cards = Vec::new();
     if pr.status != "ok" {

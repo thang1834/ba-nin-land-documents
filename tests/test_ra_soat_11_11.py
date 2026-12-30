@@ -47,18 +47,18 @@ def test_gpu_co_goi_nhung_phien_that_chay_cpu_thi_bao_va_lui_nhanh_cpu(monkeypat
                                                                     set_default_logger_severity=lambda n: None))
     monkeypatch.setattr(cfg, 'RAPIDOCR_GPU', True)
     monkeypatch.setattr(os, 'cpu_count', lambda: 16)
-    assert m.co_gpu() and m.tien_trinh_toi_da() == 2                       # chưa dựng engine: theo gói
-    m._lay_engine(4)
+    assert m.has_gpu() and m.max_processes() == 2                       # chưa dựng engine: theo gói
+    m._get_engine(4)
     ra = capsys.readouterr().out
     assert '⚠ RapidOCR: máy có gói GPU (CUDA) nhưng onnxruntime đang chạy CPU' in ra and 'cudnn64_9.dll' in ra and 'Đang đọc bằng CPU 4 luồng' in ra
-    assert m._gpu_lui_cpu and not m.co_gpu() and m.tien_trinh_toi_da() == 8 and m.may_doc() == 'CPU 4 luồng'
+    assert m._gpu_fallback_cpu and not m.has_gpu() and m.max_processes() == 8 and m.reader_machine() == 'CPU 4 luồng'
     m._engine = None
-    m._lay_engine(2)                                                       # engine sau: không in lại
+    m._get_engine(2)                                                       # engine sau: không in lại
     assert capsys.readouterr().out == ''
     provider[:] = ['CUDAExecutionProvider']                                # máy cài đủ DLL: phiên thật chạy CUDA
-    m._engine, m._da_bao_cpu = None, False
-    m._lay_engine()
-    assert capsys.readouterr().out == '' and not m._gpu_lui_cpu and m.co_gpu() and m.may_doc() == 'GPU (CUDA)'
+    m._engine, m._cpu_warned = None, False
+    m._get_engine()
+    assert capsys.readouterr().out == '' and not m._gpu_fallback_cpu and m.has_gpu() and m.reader_machine() == 'GPU (CUDA)'
 
 
 def test_don_sao_luu_giu_30_ban_moi_nhat(tmp_path):
@@ -98,10 +98,10 @@ def test_don_sao_luu_giu_moi_ngay_mot_ban_cua_14_ngay(tmp_path):
 def test_ten_thu_muc_ho_so_an_toan_windows():
     """Mã hồ sơ → tên thư mục: bỏ ký tự điều khiển, dấu chấm cuối (Windows tự bỏ → đường dẫn lệch); tên thiết bị Windows (COM1 có chữ số)
     không được nhận làm mã từ tên thư mục; mã thường vẫn như cũ."""
-    assert ingest.ten_thu_muc_ho_so('AA 00100007') == 'AA 00100007'
-    assert ingest.ten_thu_muc_ho_so(' CV  300012. ') == 'CV 300012' and ingest.ten_thu_muc_ho_so('N\x07 760153') == 'N 760153'
-    assert ingest.ma_tu_thu_muc('CV 300012') == 'CV 300012'
-    assert ingest.ma_tu_thu_muc('COM1') == '' and ingest.ma_tu_thu_muc('LPT2.pdf') == '' and ingest.ma_tu_thu_muc('Bích Động') == ''
+    assert ingest.dossier_folder_name('AA 00100007') == 'AA 00100007'
+    assert ingest.dossier_folder_name(' CV  300012. ') == 'CV 300012' and ingest.dossier_folder_name('N\x07 760153') == 'N 760153'
+    assert ingest.code_from_folder('CV 300012') == 'CV 300012'
+    assert ingest.code_from_folder('COM1') == '' and ingest.code_from_folder('LPT2.pdf') == '' and ingest.code_from_folder('Bích Động') == ''
 
 
 def test_kho_tam_ghi_json_khong_de_lai_file_tam(tmp_path, monkeypatch):

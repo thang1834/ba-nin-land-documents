@@ -2,7 +2,7 @@
 //! PDF Phiếu kê thửa đã ghi tay, bản Rust của `core/phieu_ke_thua.doc_phieu` (bản Python của tuyến `…/nhap-don/phieu-ke-thua/doc` vẫn
 //! đọc ngay trên máy chủ; bản Rust của tuyến xếp việc này cho máy thợ).
 //!
-//! Mỗi trang: RapidOCR (`ocr::MayDoc::khung_dong`, như `toa_do.khung_dong`) đọc cả trang, tìm cột theo tiêu đề "Tờ" / "Thửa", dòng theo
+//! Mỗi trang: RapidOCR (`ocr::MayDoc::khung_dong`, như `toa_do.row_frames`) đọc cả trang, tìm cột theo tiêu đề "Tờ" / "Thửa", dòng theo
 //! số STT in sẵn ([`doc_khung`]); dòng có ô không chắc mới hỏi model OCR (crate `llm_ocr`, cấu hình 9router của chính máy thợ, loại ảnh
 //! `phieu_ke_thua` của BM-10) bằng ảnh cắt hai ô Tờ + Thửa ([`PROMPT_DONG`]); trang nhiều dòng không chắc / không thấy bảng thì gửi cả
 //! trang một lần ([`PROMPT`]). Không có khóa / model không trả lời → giữ kết quả RapidOCR, ô không chắc vẫn đánh dấu (`nghi`).
@@ -525,11 +525,11 @@ fn cat_dong(img: &M8, hinh: &Hinh, stt: i64) -> M8 {
 // ------------------------------------------------------------------------------------------------------------ đọc cả phiếu
 /// Máy đọc của một lượt: RapidOCR và model OCR (test thay bằng bản giả).
 pub trait May {
-    /// `toa_do.co_rapidocr()`
+    /// `toa_do.has_rapidocr()`
     fn co_rap(&self) -> bool;
     /// `co_llm()`: có nhà cung cấp model OCR có khóa
     fn co_llm(&self) -> bool;
-    /// `toa_do.khung_dong(img)`; lỗi → Err
+    /// `toa_do.row_frames(img)`; lỗi → Err
     fn rap(&mut self, img: &M8) -> Result<Vec<Khung>, String>;
     /// `_goi_llm(img, prompt)` → (chữ trả lời, model có trả lời không)
     fn llm(&mut self, img: &M8, prompt: &str) -> (Option<String>, bool);

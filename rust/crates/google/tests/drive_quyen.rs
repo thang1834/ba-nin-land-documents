@@ -47,7 +47,7 @@ async fn quyen_liet_ke_tao_bo() {
     assert_eq!(q["id"], "q2");
     dr.quyen_bo("s1", "q2").await.unwrap();
     let e = dr.quyen_bo("s1", "q9").await.err().unwrap();
-    assert_eq!(e.ten(), "KhoKhongCoQuyen");
+    assert_eq!(e.ten(), "StoreNoPermission");
     let y = may.da_nhan();
     assert_eq!(y.len(), 5); // 403 không thử lại
     assert!(

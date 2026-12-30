@@ -111,8 +111,8 @@ def bang_ra_soat(id_: int, bang: str = '', user: NguoiHienTai = DANG_NHAP, sessi
         dl = ra_soat.da_lam_cua_phien(dong, source=(SS.doc_da_lam(session, ocr_session.dia_ban_id)[0], ''))
         da_lam = {'ten': dl['ten'], 'canh_bao': dl['canh_bao'], 'ma': [[m, d] for m, d in sorted(dl['ma'].items())],
                   'to_thua': [list(x) for x in dl['to_thua']]}
-    da = sum(d['_trang_thai'] == review.STATUS_DA for d in dong)
-    loai = sum(d['_trang_thai'] == review.STATUS_LOAI for d in dong)
+    da = sum(d['_trang_thai'] == review.STATUS_DONE for d in dong)
+    loai = sum(d['_trang_thai'] == review.STATUS_REJECTED for d in dong)
     db = session.get(M.DiaBan, ocr_session.dia_ban_id)
     dc_thon = RS.dia_chi_thon(session, db)
     ten_thon = session.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == db.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
@@ -143,7 +143,7 @@ def so_nen(id_: int, bang: str = '', user: NguoiHienTai = DANG_NHAP, session: Se
 def _schedule_ledger_update(session, user, ocr_session, table_name, status):
     """Sau một lần lưu có trạng thái Đã kiểm / Loại bỏ: hẹn ghi sổ theo dõi nền → (đã hẹn?, câu trạng thái ghi sổ của bảng)."""
     _, review = RS.loi()
-    da_hen = status != review.STATUS_CHUA and SN.hen(session, user, ocr_session, table_name)
+    da_hen = status != review.STATUS_PENDING and SN.hen(session, user, ocr_session, table_name)
     return da_hen, SN.cau(session, ocr_session, table_name)
 
 

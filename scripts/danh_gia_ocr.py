@@ -71,7 +71,7 @@ def rows_to_benchmark(rows):
         if not record['gcn']:
             record['gcn'] = {k: _normalize(r.get(k)) for k in GCN_FIELDS}
         person = {k: _normalize(r.get(k)) for k in ['I'] + PERSON_FIELDS}
-        if person['I'] == validate.I_CHET:                      # người kiểm ghi Chết: không phải số, ghép người theo tên
+        if person['I'] == validate.DEAD_I:                      # người kiểm ghi Chết: không phải số, ghép người theo tên
             person['I'] = ''
         if person['I'] or person['H']:
             if not any(p['I'] == person['I'] and p['H'] == person['H'] for p in record['nguoi']):
@@ -85,7 +85,7 @@ def load_batch_rows(batch_id):
     if not d.exists():
         raise SystemExit(f'✗ Không có phiên {batch_id} ({d})')
     rows = []
-    for f in ingest.tim_json_ho_so(d.parent):
+    for f in ingest.find_dossier_json(d.parent):
         with open(f, encoding='utf-8') as fh:
             rows += json.load(fh)['rows']
     return rows
@@ -208,7 +208,7 @@ def main():
     benchmark_path = Path(args.benchmark)
     if args.from_review or args.from_batch:
         if args.from_review:
-            rows = [r for r in review.read_review(args.from_review) if r['_trang_thai'] == review.STATUS_DA]
+            rows = [r for r in review.read_review(args.from_review) if r['_trang_thai'] == review.STATUS_DONE]
             source = f'{args.from_review} (dòng Đã kiểm)'
         else:
             rows = load_batch_rows(args.from_batch)

@@ -1,4 +1,4 @@
-//! Tiếp nhận bổ sung của OCR theo đơn vị (`ingest.ingest_bo_sung` + `build_manifest(chi=…)`): chép từng PDF của nguồn vào
+//! Tiếp nhận bổ sung của OCR theo đơn vị (`ingest.ingest_supplement` + `build_manifest(chi=…)`): chép từng PDF của nguồn vào
 //! `ho_so/<Mã>/<tên đầy đủ>` (giữ giờ sửa như `shutil.copy2`; đích đã có cùng nội dung thì dùng luôn, khác nội dung thì `… (2).pdf`),
 //! rồi lập mục manifest cho đúng các file đó: băm, tên → mã / loại, hậu tố ghi chú, nhầm thư mục, số trang / lỗi PDF, cảnh báo trùng mã
 //! và trùng nội dung.
@@ -138,7 +138,7 @@ fn inspect(p: &Path, kiem_pdf: KiemPdf) -> (i64, String) {
     (i64::from(n), String::new())
 }
 
-/// `ingest.nham_thu_muc` → câu cảnh báo hay ''
+/// `ingest.wrong_folder` → câu cảnh báo hay ''
 fn nham_thu_muc(p: &Path, root: &Path, ma: &str) -> String {
     let cha = p.parent().unwrap_or(p);
     let ten = tep::ten(cha);

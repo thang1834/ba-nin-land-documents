@@ -15,7 +15,7 @@ dụng này": bấm Nâng cao → Đi tới ứng dụng (app riêng của nhóm
 
 Bản Rust cùng việc (01/12/2026, mặc định tắt): `banin kho-dang-nhap` cùng tham số, dòng in, mã thoát, nội dung token; bật bằng
 BANIN_LENH_RUST=kho-dang-nhap + BANIN_LENH_RUST_TEP (scripts/lenh_rust.py) — main() chạy bản Rust, nhường (mã 75: không phải Windows, file
-client / token dạng lạ, --trang-thai lỗi ngoài KhoLoi, --thu-hoi mất mạng) thì chạy tiếp bản này.
+client / token dạng lạ, --trang-thai lỗi ngoài StoreError, --thu-hoi mất mạng) thì chạy tiếp bản này.
 """
 
 import argparse
@@ -26,7 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 from kho import xac_thuc  # noqa: E402
 from kho.drive_rest import DriveRest  # noqa: E402
-from kho.loi import KhoLoi  # noqa: E402
+from kho.loi import StoreError  # noqa: E402
 
 OK, WARN, ERR = '✓', '⚠', '✗'
 
@@ -36,20 +36,20 @@ def sign_in():
     if not vault_email:
         print(f'{ERR} Chưa có Gmail tài khoản kho (config.STORE_EMAIL_DEFAULT hoặc biến GTDD_KHO_EMAIL)')
         return 1
-    creds = xac_thuc.dang_nhap_trinh_duyet(email_goi_y=vault_email)
-    email = DriveRest(xac_thuc.phien_tu_creds(creds)).about(fields='user(emailAddress)')['user']['emailAddress']
+    creds = xac_thuc.browser_sign_in(email_hint=vault_email)
+    email = DriveRest(xac_thuc.session_from_creds(creds)).about(fields='user(emailAddress)')['user']['emailAddress']
     if email.casefold() != vault_email.casefold():
         print(f'{ERR} Vừa đăng nhập {email}, không phải tài khoản kho {vault_email} — KHÔNG lưu token. Chạy lại và chọn đúng tài khoản.')
         return 1
-    print(f'{OK} Đã đăng nhập {email} (tài khoản kho); token mã hóa ở {xac_thuc.luu_token(creds).name}')
+    print(f'{OK} Đã đăng nhập {email} (tài khoản kho); token mã hóa ở {xac_thuc.save_token(creds).name}')
     return 0
 
 
 def show_status():
-    if not xac_thuc.co_token():
+    if not xac_thuc.has_token():
         print(f'{WARN} Máy này chưa đăng nhập tài khoản kho')
         return 1
-    account = DriveRest(xac_thuc.phien_http()).about(fields='user(emailAddress),storageQuota')
+    account = DriveRest(xac_thuc.http_session()).about(fields='user(emailAddress),storageQuota')
     quota = account.get('storageQuota') or {}
     used, limit = (f'{int(quota[key]) / 1024 ** 3:.1f} GB' if quota.get(key) else 'không giới hạn' for key in ('usage', 'limit'))
     print(f'{OK} Tài khoản kho: {account["user"]["emailAddress"]} — đã dùng {used} / {limit}')
@@ -57,7 +57,7 @@ def show_status():
 
 
 def _external_error_message(error):
-    """External (non-KhoLoi) error (Google library / network) → Vietnamese sentence for the '✗' line: user pressed Cancel /
+    """External (non-StoreError) error (Google library / network) → Vietnamese sentence for the '✗' line: user pressed Cancel /
     denied on the Google page (oauthlib AccessDeniedError, error=access_denied), unticked Drive / Sheets scope (oauthlib
     Warning 'Scope has changed'); anything else — network lost while exchanging the code, busy port… — names the error."""
     message = str(error)
@@ -85,13 +85,13 @@ def main(argv=None):
         if args.show_status:
             return show_status()
         if args.sign_out:
-            print(f'{OK} Đã bỏ token trên máy này' if xac_thuc.dang_xuat() else f'{WARN} Máy này chưa đăng nhập')
+            print(f'{OK} Đã bỏ token trên máy này' if xac_thuc.sign_out() else f'{WARN} Máy này chưa đăng nhập')
             return 0
         if args.revoke:
             print(f'{OK} Google đã thu hồi token, đã bỏ token trên máy' if xac_thuc.revoke() else f'{WARN} Máy này chưa đăng nhập')
             return 0
         return sign_in()
-    except KhoLoi as error:
+    except StoreError as error:
         print(f'{ERR} {error}')
         return 1
     except Exception as error:  # noqa: BLE001 — external error: one ✗ line instead of a traceback

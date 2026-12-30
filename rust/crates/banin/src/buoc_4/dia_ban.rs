@@ -1,6 +1,6 @@
-//! Phần địa bàn mà đọc trường một hồ sơ hỏi tới (`loi::dong::DiaBan`) khi chạy không có Python: `dia_chi.ma_xa`, `dia_chi.hai_cap` (cấu
-//! hình địa chỉ 2 cấp của địa bàn, thôn / thôn cũ của thon.json, bảng tra Việt Yên đọc lười từ hai file xlsx mẫu như `dia_chi.bang_tra`),
-//! bảng quy đổi tờ, thôn / tổ của phiên (`validate.dat_don_vi`). Chỗ bản Python ném lỗi (thiếu file bảng tra, dòng lạ) → `KhongChac`.
+//! Phần địa bàn mà đọc trường một hồ sơ hỏi tới (`loi::dong::DiaBan`) khi chạy không có Python: `dia_chi.commune_code`, `dia_chi.two_levels` (cấu
+//! hình địa chỉ 2 cấp của địa bàn, thôn / thôn cũ của thon.json, bảng tra Việt Yên đọc lười từ hai file xlsx mẫu như `dia_chi.lookup_table`),
+//! bảng quy đổi tờ, thôn / tổ của phiên (`validate.set_unit`). Chỗ bản Python ném lỗi (thiếu file bảng tra, dòng lạ) → `KhongChac`.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -32,7 +32,7 @@ fn chu(j: Option<&J>) -> Option<String> {
     j.and_then(J::chu).map(str::to_string)
 }
 
-/// `dia_chi._cau_hinh()` → cấu hình của `loi::dia_chi` (như cầu `crates/py`); dạng lạ → None kèm cờ lạ
+/// `dia_chi._config()` → cấu hình của `loi::dia_chi` (như cầu `crates/py`); dạng lạ → None kèm cờ lạ
 fn cau_hinh_2_cap(j: Option<J>) -> Result<Option<Cfg2Cap>, &'static str> {
     let Some(j) = j.filter(J::co) else { return Ok(None) };
     let (Some(xa_moi), Some(tinh_moi)) = (chu(j.lay("xa_moi")), chu(j.lay("tinh_moi"))) else {
@@ -79,7 +79,7 @@ impl DiaBanOcr {
     pub fn doc(c: &CauHinh, don_vi: Option<&str>) -> Result<DiaBanOcr, &'static str> {
         let dd = c.can_dia_ban().map_err(|_| "chưa chọn địa bàn")?;
         let thon = cau_hinh::khai_bao::doc_thon(&dd.thon);
-        // dia_chi._thon_cu_dia_ban: khóa thôn cũ (bỏ "(một phần)") → các thôn mới
+        // dia_chi._locality_old_villages: khóa thôn cũ (bỏ "(một phần)") → các thôn mới
         let mut thon_cu = Nhom::new();
         for (moi, cac_cu) in cau_hinh::khai_bao::doc_thon_cu(&dd.thon) {
             for (cu, _) in cac_cu {
@@ -123,7 +123,7 @@ impl DiaBanOcr {
             .as_ref()
     }
 
-    /// `dia_chi.ma_xa`: mã đã khai, không thì tra phường trong địa chỉ (bảng Việt Yên); bảng không đọc được → ''.
+    /// `dia_chi.commune_code`: mã đã khai, không thì tra phường trong địa chỉ (bảng Việt Yên); bảng không đọc được → ''.
     fn ma_xa(&self, dia_chi: &str) -> String {
         if !self.ma_xa.is_empty() {
             return self.ma_xa.clone();
@@ -131,7 +131,7 @@ impl DiaBanOcr {
         self.bang_tra().map(|b| dia_chi::chuan_hoa(dia_chi, b).ma_xa).unwrap_or_default()
     }
 
-    /// `dia_chi.hai_cap`. Bảng tra nạp ở lần gọi đầu; không đọc được (bản Python chỉ ném lỗi khi phải tra bảng) → `KhongChac`.
+    /// `dia_chi.two_levels`. Bảng tra nạp ở lần gọi đầu; không đọc được (bản Python chỉ ném lỗi khi phải tra bảng) → `KhongChac`.
     fn hai_cap(&self, dia_chi: &str) -> loi::Kq<HaiCap> {
         let b = self.bang_tra().ok_or(loi::Loi::KhongChac("không đọc được bảng địa chỉ 2 cấp"))?;
         let kq = dia_chi::hai_cap(dia_chi, self.cfg.as_ref(), &self.thon, &self.thon_cu, b);
@@ -180,7 +180,7 @@ fn str_o(g: &GiaTri) -> Result<Option<String>, ()> {
     }
 }
 
-/// `dia_chi.bang_tra()`; file thiếu / hỏng / ô lạ → None
+/// `dia_chi.lookup_table()`; file thiếu / hỏng / ô lạ → None
 fn doc_bang_tra(tdp_xlsx: &std::path::Path, dia_chi_xlsx: &std::path::Path) -> Option<BangTra> {
     let dong = |p: &std::path::Path| -> Option<Vec<Vec<GiaTri>>> {
         let b = std::fs::read(p).ok()?;

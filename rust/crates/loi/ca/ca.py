@@ -44,19 +44,19 @@ HAM = {
     'khoa_ma_ho_so': ('config', 'dossier_code_key'), 'chuan_hoa_ten_cot': ('excel_io', 'normalize_name_column'),
     'strip_accents': ('ocr.extract', 'strip_accents'), 'fold': ('ocr.extract', 'fold'), 'norm_name': ('ocr.extract', 'norm_name'),
     'parse_date': ('ocr.extract', 'parse_date'), 'parse_area': ('ocr.extract', 'parse_area'),
-    'clean_upper_name': ('ocr.extract', 'clean_upper_name'), 'khoa_ky_hieu_cu': ('ocr.extract', 'khoa_ky_hieu_cu'),
-    'chuan_serial': ('ocr.extract', '_chuan_serial'), 'digits_close': ('ocr.extract', '_digits_close'),
-    'khoa_dia_chi': ('ocr.dia_chi', '_f'), 'bo_nhan': ('ocr.dia_chi', '_bo_nhan'), 'dia_chi_goc': ('ocr.dia_chi', 'goc'),
-    'dia_chi_chuan_hoa': ('ocr.dia_chi', 'chuan_hoa'), 'hai_cap': ('ocr.dia_chi', 'hai_cap'),
-    'la_cccd': ('ocr.validate', 'la_cccd'), 'la_cmnd': ('ocr.validate', 'la_cmnd'), 'ngay': ('ocr.validate', 'ngay'),
-    'so_to_thua': ('ocr.validate', 'so_to_thua'), 'chuan_so_vao_so': ('ocr.validate', 'chuan_so_vao_so'),
-    'names_close': ('ocr.validate', '_names_close'), 'ten_cut': ('ocr.validate', '_ten_cut'), 'khoa_dia_danh': ('ocr.validate', '_k'),
-    'xa_ngoai': ('ocr.validate', '_xa_ngoai'), 'chon_xa_cu': ('ocr.validate', 'chon_xa_cu'),
-    'to_thua_bddc': ('ocr.validate', 'to_thua_bddc'), 'la_ma_ddk': ('ocr.don_dkdd', 'la_ma_ddk'),
-    'tach_ma': ('ocr.don_dkdd', 'tach_ma'), 'ma_tam': ('ocr.don_dkdd', 'ma_tam'), 'c_tu_to_thua': ('ocr.don_dkdd', 'c_tu_to_thua'),
-    'c_dong': ('ocr.don_dkdd', 'c_dong'), 'ma_loai_dat_don': ('ocr.don_dkdd', 'ma_loai_dat'),
-    'ten_thu_muc_ho_so': ('ocr.ingest', 'ten_thu_muc_ho_so'), 'ma_tu_thu_muc': ('ocr.ingest', 'ma_tu_thu_muc'),
-    'nam_sinh': ('ocr.review', 'nam_sinh'), 'norm_number_text': ('1_process_land_data', 'norm_number_text'),
+    'clean_upper_name': ('ocr.extract', 'clean_upper_name'), 'khoa_ky_hieu_cu': ('ocr.extract', 'old_symbol_key'),
+    'chuan_serial': ('ocr.extract', '_normalize_serial'), 'digits_close': ('ocr.extract', '_digits_close'),
+    'khoa_dia_chi': ('ocr.dia_chi', '_f'), 'bo_nhan': ('ocr.dia_chi', '_strip_label'), 'dia_chi_goc': ('ocr.dia_chi', 'root'),
+    'dia_chi_chuan_hoa': ('ocr.dia_chi', 'normalize'), 'hai_cap': ('ocr.dia_chi', 'two_levels'),
+    'la_cccd': ('ocr.validate', 'is_cccd'), 'la_cmnd': ('ocr.validate', 'is_id_card'), 'ngay': ('ocr.validate', 'to_date'),
+    'so_to_thua': ('ocr.validate', 'sheet_parcel_number'), 'chuan_so_vao_so': ('ocr.validate', 'normalize_register_number'),
+    'names_close': ('ocr.validate', '_names_close'), 'ten_cut': ('ocr.validate', '_truncated_name'), 'khoa_dia_danh': ('ocr.validate', '_k'),
+    'xa_ngoai': ('ocr.validate', '_outside_commune'), 'chon_xa_cu': ('ocr.validate', 'choose_old_commune'),
+    'to_thua_bddc': ('ocr.validate', 'sheet_parcel_bddc'), 'la_ma_ddk': ('ocr.don_dkdd', 'is_ddk_code'),
+    'tach_ma': ('ocr.don_dkdd', 'split_code'), 'ma_tam': ('ocr.don_dkdd', 'temp_code'), 'c_tu_to_thua': ('ocr.don_dkdd', 'c_from_sheet_parcel'),
+    'c_dong': ('ocr.don_dkdd', 'c_row'), 'ma_loai_dat_don': ('ocr.don_dkdd', 'land_type_code'),
+    'ten_thu_muc_ho_so': ('ocr.ingest', 'dossier_folder_name'), 'ma_tu_thu_muc': ('ocr.ingest', 'code_from_folder'),
+    'nam_sinh': ('ocr.review', 'birth_year'), 'norm_number_text': ('1_process_land_data', 'norm_number_text'),
     'make_key': ('1_process_land_data', 'make_key'), 'primary_land_code': ('1_process_land_data', 'primary_land_code'),
     'get_land_category': ('1_process_land_data', 'get_land_category'), 'khoa_to_thua': ('5_export_ocr_report', 'key_sheet_parcel'),
     'khoa_sap': ('core.tracker_io', 'khoa_sap'), 'chu_chuan': ('core.doi_chieu_chu', 'normalize_name'),
@@ -64,20 +64,20 @@ HAM = {
     'khong_dau_gon': ('core.ban_do', 'strip_accents'), 'khoa_sap_to_thua': ('core.ban_do', '_sort_key'),
     'doc_ngay': ('core.ra_soat', 'doc_ngay'), 'chuan_loai_dat': ('core.ra_soat', 'chuan_loai_dat'),
     'xa_cu_cua_thon_cu': ('core.tien_do', 'xa_cu_cua_thon_cu'),
-    'bang_ma': ('ban_do.nhan', 'bang_ma'), 'go_ma_kep': ('ban_do.nhan', 'go_ma_kep'), 'sua_ky_tu_thay': ('ban_do.nhan', 'sua_ky_tu_thay'),
-    'tcvn3_sang_unicode': ('ban_do.nhan', 'tcvn3_sang_unicode'), 'giai_ma_texts': ('ban_do.nhan', 'giai_ma_texts'),
-    'phan_loai_nhan': ('ban_do.nhan', 'phan_loai'), 'tach_dong': ('ban_do.nhan', 'tach_dong'),
-    'dien_tich': ('ban_do.hinh_hoc', 'dien_tich'), 'tam': ('ban_do.hinh_hoc', 'tam'), 'khung_bao': ('ban_do.hinh_hoc', 'khung_bao'),
-    'diem_trong_da_giac': ('ban_do.hinh_hoc', 'diem_trong_da_giac'), 'noi_dau_mut': ('ban_do.hinh_hoc', 'noi_dau_mut'),
-    'tach_giao_cat': ('ban_do.hinh_hoc', 'tach_giao_cat'), 'dung_da_giac': ('ban_do.hinh_hoc', 'dung_da_giac'),
-    'la_dong_ddk': ('ocr.don_dkdd', 'la_dong_ddk'), 'nguon_goc': ('ocr.validate', 'nguon_goc'),
-    'ap_dung_nguon_goc': ('ocr.validate', 'ap_dung_nguon_goc'), 'cot_giay_to': ('ocr.validate', 'cot_giay_to'),
-    'cot_bat_buoc': ('ocr.validate', 'cot_bat_buoc'), 'ly_do_xem_lai': ('ocr.validate', 'ly_do_xem_lai'),
-    'classify': ('ocr.validate', 'classify'), 'ap_dung_dia_chi_bddc': ('ocr.validate', 'ap_dung_dia_chi_bddc'),
-    'parse_gt_page': ('ocr.extract', 'parse_gt_page'), 'merge_cards': ('ocr.extract', 'merge_cards'),
-    'parse_gcn_pages': ('ocr.extract', 'parse_gcn_pages'), 'loai_trang': ('ocr.don_dkdd', 'loai_trang'),
-    'parse_don_pages': ('ocr.don_dkdd', 'parse_don_pages'), 'ma_tu_don': ('ocr.don_dkdd', 'ma_tu_don'),
-    'build_rows_don': ('ocr.don_dkdd', 'build_rows_don'), 'build_rows': ('ocr.validate', 'build_rows'),
+    'bang_ma': ('ban_do.nhan', 'encoding_name'), 'go_ma_kep': ('ban_do.nhan', 'unwrap_double_encoding'), 'sua_ky_tu_thay': ('ban_do.nhan', 'repair_replacement_chars'),
+    'tcvn3_sang_unicode': ('ban_do.nhan', 'tcvn3_to_unicode'), 'giai_ma_texts': ('ban_do.nhan', 'decode_texts'),
+    'phan_loai_nhan': ('ban_do.nhan', 'classify'), 'tach_dong': ('ban_do.nhan', 'split_lines'),
+    'dien_tich': ('ban_do.hinh_hoc', 'area'), 'tam': ('ban_do.hinh_hoc', 'center'), 'khung_bao': ('ban_do.hinh_hoc', 'bounding_box'),
+    'diem_trong_da_giac': ('ban_do.hinh_hoc', 'point_in_polygon'), 'noi_dau_mut': ('ban_do.hinh_hoc', 'join_endpoints'),
+    'tach_giao_cat': ('ban_do.hinh_hoc', 'split_intersections'), 'dung_da_giac': ('ban_do.hinh_hoc', 'build_polygons'),
+    'la_dong_ddk': ('ocr.don_dkdd', 'is_ddk_row'), 'nguon_goc': ('ocr.validate', 'origin'),
+    'ap_dung_nguon_goc': ('ocr.validate', 'apply_origin'), 'cot_giay_to': ('ocr.validate', 'document_column'),
+    'cot_bat_buoc': ('ocr.validate', 'required_columns'), 'ly_do_xem_lai': ('ocr.validate', 'review_reason'),
+    'classify': ('ocr.validate', 'classify'), 'ap_dung_dia_chi_bddc': ('ocr.validate', 'apply_bddc_address'),
+    'parse_gt_page': ('ocr.extract', 'parse_id_doc_page'), 'merge_cards': ('ocr.extract', 'merge_cards'),
+    'parse_gcn_pages': ('ocr.extract', 'parse_gcn_pages'), 'loai_trang': ('ocr.don_dkdd', 'page_type'),
+    'parse_don_pages': ('ocr.don_dkdd', 'parse_application_pages'), 'ma_tu_don': ('ocr.don_dkdd', 'code_from_application'),
+    'build_rows_don': ('ocr.don_dkdd', 'build_application_rows'), 'build_rows': ('ocr.validate', 'build_rows'),
 }
 HAM.update(HAM_UI)
 DOC_TRANG = {'parse_gt_page', 'parse_gcn_pages', 'parse_don_pages'}          # nhận PageRead: ca ghi các trường khác mặc định
@@ -167,13 +167,13 @@ def _du_tham_so(ten, a, k):
         ten_so = {'chon_xa_cu': ('dia_chi_goc', 'bang'), 'to_thua_bddc': ('t', 'u', 'dia_chi_goc', 'bang')}[ten]
         du = {'dia_chi_goc': '', 'bang': None, **dict(zip(ten_so, a)), **k}
         a, so = [du[x] for x in ten_so], len(ten_so) - 1
-        a[so] = V.bang_quy_doi_to() if a[so] is None else a[so]
-        return [*a, os.environ.get(V.DON_VI_ENV)]
+        a[so] = V.sheet_conversion_table() if a[so] is None else a[so]
+        return [*a, os.environ.get(V.UNIT_ENV)]
     if ten == 'hai_cap':
         D = sys.modules['ocr.dia_chi']
-        return [*a, D._cau_hinh(), D._thon_dia_ban(), D._thon_cu_dia_ban()]
+        return [*a, D._config(), D._locality_villages(), D._locality_old_villages()]
     if ten == 'dung_da_giac':
-        return [a[0], bool(k.get('tach_cat', False))] if len(a) == 1 and set(k) <= {'tach_cat'} else None
+        return [a[0], bool(k.get('split_cut', False))] if len(a) == 1 and set(k) <= {'split_cut'} else None
     if ten in ('noi_dau_mut', 'tach_giao_cat'):                  # lời gọi bên trong dung_da_giac truyền đủ dung sai mặc định
         return [a[0]] if not k and a[1:] in ((), (0.002,), (0.05, 0.002)) else None
     if ten == 'doc_ngay':
@@ -190,20 +190,20 @@ def _du_tham_so(ten, a, k):
         dau, *con = [*a, *k.values()]
         return [trang_thanh_dict(dau) if ten == 'parse_gt_page' else [trang_thanh_dict(p) for p in dau], *con]
     if ten == 'ap_dung_nguon_goc':
-        return [a[0], bool(k.get('giu_trong_danh_sach', a[1] if len(a) > 1 else False))]
+        return [a[0], bool(k.get('keep_in_list', a[1] if len(a) > 1 else False))]
     if ten == 'nguon_goc':
-        return [*a[:2], bool(k.get('la_don', a[2] if len(a) > 2 else False))]
+        return [*a[:2], bool(k.get('is_application', a[2] if len(a) > 2 else False))]
     if ten == 'build_rows_don':
-        return [*a, k.get('so_trang', '')] if len(a) == 6 else list(a) if len(a) == 7 else None
+        return [*a, k.get('page_number', '')] if len(a) == 6 else list(a) if len(a) == 7 else None
     if ten in ('ap_dung_dia_chi_bddc', 'build_rows'):
         V, D = sys.modules['ocr.validate'], sys.modules['ocr.dia_chi']
-        bang, don_vi = V.bang_quy_doi_to(), os.environ.get(V.DON_VI_ENV)
+        bang, don_vi = V.sheet_conversion_table(), os.environ.get(V.UNIT_ENV)
         if ten == 'ap_dung_dia_chi_bddc':
             goc = a[0].get('_dia_chi_goc', a[0].get('X') or '')
-            return [a[0], D.ma_xa(D.goc(a[0].get('X')) or goc), bang, don_vi]
-        dc = {D.goc(x['value']) for x in (a[3] or {}).get('dia_chi_thua', [])} | {''}
+            return [a[0], D.commune_code(D.root(a[0].get('X')) or goc), bang, don_vi]
+        dc = {D.root(x['value']) for x in (a[3] or {}).get('dia_chi_thua', [])} | {''}
         tt = {p['thuong_tru']['value'] for p in a[1] if p['thuong_tru']['value']}
-        return [*a, {x: D.ma_xa(x) for x in sorted(dc)}, {x: D.hai_cap(x) for x in sorted(tt)}, bang, don_vi]
+        return [*a, {x: D.commune_code(x) for x in sorted(dc)}, {x: D.two_levels(x) for x in sorted(tt)}, bang, don_vi]
     return list(a) if not k else None
 
 
@@ -215,24 +215,24 @@ def goi_goc(ten, vao):
     if ten in ('chon_xa_cu', 'to_thua_bddc'):
         V = sys.modules['ocr.validate']
         *a, don_vi = vao
-        cu, cu_bang = V.dat_don_vi(don_vi), V.bang_quy_doi_to
-        V.bang_quy_doi_to = lambda: None
+        cu, cu_bang = V.set_unit(don_vi), V.sheet_conversion_table
+        V.sheet_conversion_table = lambda: None
         try:
             return f(*a)
         finally:
-            V.dat_don_vi(cu)
-            V.bang_quy_doi_to = cu_bang
+            V.set_unit(cu)
+            V.sheet_conversion_table = cu_bang
     if ten == 'hai_cap':
         D = sys.modules['ocr.dia_chi']
         dc, cfg, thon, thon_cu = vao
-        cu = D._cau_hinh, D._thon_dia_ban, D._thon_cu_dia_ban
-        D._cau_hinh, D._thon_dia_ban, D._thon_cu_dia_ban = lambda: cfg, lambda: thon, lambda: thon_cu
+        cu = D._config, D._locality_villages, D._locality_old_villages
+        D._config, D._locality_villages, D._locality_old_villages = lambda: cfg, lambda: thon, lambda: thon_cu
         try:
             return f(dc)
         finally:
-            D._cau_hinh, D._thon_dia_ban, D._thon_cu_dia_ban = cu
+            D._config, D._locality_villages, D._locality_old_villages = cu
     if ten == 'dung_da_giac':
-        return f(vao[0], tach_cat=vao[1])
+        return f(vao[0], split_cut=vao[1])
     if ten in DOC_TRANG:
         return f(dict_thanh_trang(vao[0]) if ten == 'parse_gt_page' else [dict_thanh_trang(d) for d in vao[0]], *vao[1:])
     if ten == 'ap_dung_nguon_goc':
@@ -241,14 +241,14 @@ def goi_goc(ten, vao):
         V, D = sys.modules['ocr.validate'], sys.modules['ocr.dia_chi']
         *a, bang, don_vi = vao
         ma_xa, hai_cap = (a.pop(), None) if ten == 'ap_dung_dia_chi_bddc' else (a.pop(-2), a.pop())
-        cu = V.dat_don_vi(don_vi), V.bang_quy_doi_to, D.ma_xa, D.hai_cap
-        V.bang_quy_doi_to, D.hai_cap = lambda: bang, lambda s: hai_cap[s]
-        D.ma_xa = (lambda s: ma_xa) if hai_cap is None else lambda s: ma_xa.get(s, '')
+        cu = V.set_unit(don_vi), V.sheet_conversion_table, D.commune_code, D.two_levels
+        V.sheet_conversion_table, D.two_levels = lambda: bang, lambda s: hai_cap[s]
+        D.commune_code = (lambda s: ma_xa) if hai_cap is None else lambda s: ma_xa.get(s, '')
         try:
             return f(*a)
         finally:
-            V.dat_don_vi(cu[0])
-            _, V.bang_quy_doi_to, D.ma_xa, D.hai_cap = cu
+            V.set_unit(cu[0])
+            _, V.sheet_conversion_table, D.commune_code, D.two_levels = cu
     return f(*vao)
 
 

@@ -71,9 +71,9 @@ pub const MO_HINH: [&str; 3] = [
     "ch_ppocr_mobile_v2.0_cls_mobile.onnx",
     "PP-OCRv6_rec_small.onnx",
 ];
-/// `toa_do.CANH_ANH`: cạnh dài ảnh đưa vào RapidOCR.
+/// `toa_do.IMAGE_SIDE`: cạnh dài ảnh đưa vào RapidOCR.
 pub const CANH_ANH: usize = 1400;
-/// `toa_do.DIEM_TOI_THIEU` (cũng là `Rec.text_score` mặc định của RapidOCR).
+/// `toa_do.MIN_SCORE` (cũng là `Rec.text_score` mặc định của RapidOCR).
 pub const DIEM_TOI_THIEU: f64 = 0.5;
 
 pub struct MayDoc {
@@ -86,7 +86,7 @@ pub struct MayDoc {
     luong: usize,
 }
 
-/// Máy `may` có trong `onnxruntime.get_available_providers()` của thư viện `ort` không (CPU luôn có) — `toa_do.loai_gpu` chọn máy theo
+/// Máy `may` có trong `onnxruntime.get_available_providers()` của thư viện `ort` không (CPU luôn có) — `toa_do.gpu_type` chọn máy theo
 /// danh sách này, không theo file DLL: gói onnxruntime CPU cài chồng lên onnxruntime-gpu thay `onnxruntime.dll` mà để lại
 /// `onnxruntime_providers_cuda.dll`, bản Python khi đó chạy CPU. Nạp thư viện (một lần mỗi tiến trình), chưa dựng môi trường.
 pub fn co_may(ort: &Path, may: May) -> Result<bool, Loi> {
@@ -222,7 +222,7 @@ impl MayDoc {
         })
     }
 
-    /// `toa_do.may_doc()`: 'GPU (CUDA)' / 'GPU (DirectML)' / 'CPU N luồng'.
+    /// `toa_do.reader_machine()`: 'GPU (CUDA)' / 'GPU (DirectML)' / 'CPU N luồng'.
     pub fn may_doc(&self) -> String {
         match self.may {
             May::Cuda => "GPU (CUDA)".into(),
@@ -231,14 +231,14 @@ impl MayDoc {
         }
     }
 
-    /// `toa_do.khung_dong` trên ảnh RGB đã xoay đúng hướng: [(chữ, x0, y0, x1, y1, điểm)] 0–1 theo ảnh, làm tròn 4 (điểm 3) chữ số như
+    /// `toa_do.row_frames` trên ảnh RGB đã xoay đúng hướng: [(chữ, x0, y0, x1, y1, điểm)] 0–1 theo ảnh, làm tròn 4 (điểm 3) chữ số như
     /// `round` của Python, xếp theo (y0, x0). Ảnh lớn hơn `CANH_ANH` thu về như `Image.thumbnail`.
     pub fn khung_dong(&mut self, goc: &Anh) -> Result<Vec<DongKhung>, Loi> {
         let kq = self.doc(goc)?;
         Ok(khung_tu_ket_qua(kq))
     }
 
-    /// Như `toa_do.khung_dong` + `RapidOCR.__call__`: thu về cạnh `CANH_ANH`, đọc, trả hộp theo ảnh đã thu.
+    /// Như `toa_do.row_frames` + `RapidOCR.__call__`: thu về cạnh `CANH_ANH`, đọc, trả hộp theo ảnh đã thu.
     pub fn doc(&mut self, goc: &Anh) -> Result<KetQua, Loi> {
         let t0 = Instant::now();
         let mut tg = ThoiGian::default();
@@ -528,7 +528,7 @@ pub fn lam_tron(x: f64, n: usize) -> f64 {
     format!("{x:.n$}").parse().unwrap_or(x)
 }
 
-/// Phần sau RapidOCR của `toa_do.khung_dong`: hộp → 0–1 theo ảnh đã thu, bỏ khoảng trắng hai đầu chữ, làm tròn, xếp theo (y0, x0).
+/// Phần sau RapidOCR của `toa_do.row_frames`: hộp → 0–1 theo ảnh đã thu, bỏ khoảng trắng hai đầu chữ, làm tròn, xếp theo (y0, x0).
 pub fn khung_tu_ket_qua(kq: KetQua) -> Vec<DongKhung> {
     let (w, h) = (kq.w as f64, kq.h as f64);
     let mut ra: Vec<DongKhung> = kq

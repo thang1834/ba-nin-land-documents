@@ -136,7 +136,7 @@ def mau_kho(tmp_path_factory):
 def _ghi_hai(m, tmp_path, mau, rows, cd, stats):
     f_py, f_rs = tmp_path / 'py.xlsx', tmp_path / 'con' / 'rs.xlsx'
     _, py = E.write_report(mau, rows, f_py, 'phien_gia', stats, cd)
-    ra, rs = E._ban_rust(m.ghi_bao_cao_5, None, mau, rows, f_rs, 'phien_gia', stats, cd)
+    ra, rs = E._rust_version(m.ghi_bao_cao_5, None, mau, rows, f_rs, 'phien_gia', stats, cd)
     assert (ra, rs) == (f_rs, py)
     assert so_xlsx.so(f_py, f_rs) == []
     return f_py, f_rs
@@ -175,17 +175,17 @@ def test_chu_dau_cong_thuc_la_o_chu(m, mau_kho, tmp_path):
         cot_ct = set(E.check_template(mau)[0]['formulas'])
         for f in _ghi_hai(m, d, mau, rows, cd, stats):
             wb = openpyxl.load_workbook(f)
-            ten_cd = next(t for t in wb.sheetnames if t.startswith(E.SHEET_CHUA_DAT))       # mẫu khó đã có sheet trùng tên khác hoa thường
-            for ten in (E.SHEET_DATA, ten_cd, E.SHEET_DOI_CHIEU):
+            ten_cd = next(t for t in wb.sheetnames if t.startswith(E.UNASSIGNED_SHEET))       # mẫu khó đã có sheet trùng tên khác hoa thường
+            for ten in (E.SHEET_DATA, ten_cd, E.COMPARE_SHEET):
                 la = [o.coordinate for hang in wb[ten].iter_rows(min_row=E.DATA_FIRST_ROW) for o in hang
-                      if o.data_type == 'f' and (ten == E.SHEET_DOI_CHIEU or o.column_letter not in cot_ct)]
+                      if o.data_type == 'f' and (ten == E.COMPARE_SHEET or o.column_letter not in cot_ct)]
                 assert la == [], (f.name, ten)
-            ws, dc = wb[E.SHEET_DATA], wb[E.SHEET_DOI_CHIEU]
+            ws, dc = wb[E.SHEET_DATA], wb[E.COMPARE_SHEET]
             for k, s in enumerate(dau):
                 h = E.DATA_FIRST_ROW + k
                 assert [(ws[f'{c}{h}'].value, ws[f'{c}{h}'].data_type) for c in ('B', 'C', 'H', 'J', 'L', 'X', 'AA', 'AB', 'AK')] == [(s, 's')] * 9, (f.name, s)
                 assert ws[f'D{h}'].value is None and ws[f'Y{h}'].data_type == 'f'
-                assert (dc.cell(E.DOI_CHIEU_FIRST_ROW + k, 2).value, dc.cell(E.DOI_CHIEU_FIRST_ROW + k, 3).value) == (s, s)
+                assert (dc.cell(E.COMPARE_FIRST_ROW + k, 2).value, dc.cell(E.COMPARE_FIRST_ROW + k, 3).value) == (s, s)
             cd_ws = wb[ten_cd]
             assert [cd_ws.cell(E.DATA_FIRST_ROW + k, cd_ws.max_column).value for k in range(len(dau))] == dau
 
@@ -234,7 +234,7 @@ def test_kiem_tinh_lai(m, tmp_path):
     for r in range(5, ws.max_row + 1):
         gt = {c: ws[f'{c}{r}'].value for c in ('AA', 'AF', 'AK', 'C', 'I', 'D')}
         so = [v for v in (gt['AA'], gt['AF'], gt['AK']) if isinstance(v, (int, float))]
-        for c in E.COT_CONG_THUC:
+        for c in E.FORMULA_COLUMNS:
             ws[f'{c}{r}'].value = None
         ws[f'Y{r}'] = sum(so)
         ws[f'AX{r}'] = f'{gt["C"]}-GCN.pdf, {gt["C"]}-GT.pdf' if gt['C'] else 0
@@ -243,7 +243,7 @@ def test_kiem_tinh_lai(m, tmp_path):
     g = tmp_path / 'tinh.xlsx'
     wb.save(g)
     n = len(rows)
-    py = E._kiem_tinh_lai(g, f, n)
+    py = E._verify_recalc(g, f, n)
     assert m.kiem_tinh_lai_5(g, f, n) == py
     for o, v in (('Y6', 99), ('Y7', 'chữ'), ('Y8', None), ('AA8', 'x'), ('AX9', "sai 'nháy'"), ('BC10', '1'), ('I11', '1' * 12), ('BG5', None), ('D5', datetime(2020, 1, 1)),
                  ('B6', 'ab'), ('B7', 12.5), ('C8', None), ('A9', None), ('M5', '#REF!'), ('N6', '#NAME?'), ('AF7', False), ('E5', '#chữ')):
@@ -257,7 +257,7 @@ def test_kiem_tinh_lai(m, tmp_path):
     del wf['CachNhap']
     h = tmp_path / 'bc.xlsx'
     wf.save(h)
-    py = E._kiem_tinh_lai(g, h, n)
+    py = E._verify_recalc(g, h, n)
     assert len(py[0]) > 15
     assert m.kiem_tinh_lai_5(g, h, n) == py
 
@@ -314,7 +314,7 @@ def test_write_report_chon_ban(m, tmp_path, monkeypatch):
     """write_report qua công tắc: chế độ 1 ra file của bản Rust; mẫu không đạt, file đã có vẫn dừng đúng câu của bản Python."""
     goc = getattr(E.write_report, '__wrapped__', E.write_report)
     rows, cd, stats = _bo(3)
-    f = loi_rust.choose_write('ghi_bao_cao_5', E._ban_rust, m, '1')(goc)
+    f = loi_rust.choose_write('ghi_bao_cao_5', E._rust_version, m, '1')(goc)
     ra, kq = f(config.EXCEL_OCR_TEMPLATE, rows, str(tmp_path / 'a.xlsx'), 'p', stats, cd)
     assert (ra, kq['dong'], kq['chua_dat']) == (tmp_path / 'a.xlsx', len(rows), len(cd))
     with pytest.raises(SystemExit, match='Đã có báo cáo'):
@@ -323,6 +323,6 @@ def test_write_report_chon_ban(m, tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match='Mẫu không đạt'):
         f(tmp_path / 'mau.xlsx', rows, tmp_path / 'b.xlsx', 'p', stats, cd)
     monkeypatch.setattr(loi_rust, 'DIFFS', type(loi_rust.DIFFS)())
-    s = loi_rust.choose_write('ghi_bao_cao_5', E._ban_rust, m, 'so')(goc)
+    s = loi_rust.choose_write('ghi_bao_cao_5', E._rust_version, m, 'so')(goc)
     s(config.EXCEL_OCR_TEMPLATE, rows, tmp_path / 'c.xlsx', 'p', stats, cd)
     assert not loi_rust.DIFFS

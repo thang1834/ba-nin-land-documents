@@ -40,7 +40,7 @@ PENDING = (WAITING_CONVERT, DUPLICATE, CONVERT_ERROR)      # đã Hoàn tất, c
 STATUS_NAMES = {CAPTURING: 'Đang chụp', WAITING_CONVERT: 'Chờ chuyển', CONVERTED: 'Đã chuyển', DUPLICATE: 'Trùng mã',
                   CONVERT_ERROR: 'Lỗi chuyển', CANCELLED: 'Đã hủy'}
 KINDS = ('GCN', 'GT')
-PENDING_CLEAR = 'CHUARO'                         # mã tạm khi không đọc được: CHUARO_<YYYYMMDD>_<n> (có chữ số → ingest.ma_tu_thu_muc nhận)
+PENDING_CLEAR = 'CHUARO'                         # mã tạm khi không đọc được: CHUARO_<YYYYMMDD>_<n> (có chữ số → ingest.code_from_folder nhận)
 ERROR_CODE = 'Mã hồ sơ phải có chữ số, không chứa \\ / : * ? " < > |, tối đa 40 ký tự (ví dụ AA 00305474)'
 
 
@@ -511,7 +511,7 @@ class TempStore:
             dossier['ma_goi_y'], dossier['ma_ung_vien'], dossier['ma_diem'] = code, list(response_staff or []), point
             dossier['ly_do_kiem'] = reason or ('khong_doc_duoc' if not code else '')
             if dossier['ma_nguon'] not in ('tay_dien_thoai', 'tay_giao_dien') and dossier['trang_thai'] in (CAPTURING, WAITING_CONVERT):
-                clean_code = ingest.ma_tu_thu_muc(code) if code else ''
+                clean_code = ingest.code_from_folder(code) if code else ''
                 dossier['ma'] = clean_code or None
                 dossier['can_kiem'] = bool(need_check) or not clean_code
                 dossier['ma_nguon'] = 'rapidocr' if clean_code else None
@@ -536,9 +536,9 @@ class TempStore:
             dossier['can_kiem'], dossier['ly_do_kiem'] = True, 'trung_ngay'
 
     def set_code(self, dossier_id, code, boi, rev=None, time=None):
-        """Người sửa mã (boi = 'dien_thoai' | 'giao_dien'): mã qua ingest.ma_tu_thu_muc (ValueError nếu không dùng được làm thư mục);
+        """Người sửa mã (boi = 'dien_thoai' | 'giao_dien'): mã qua ingest.code_from_folder (ValueError nếu không dùng được làm thư mục);
         hồ sơ đã chuyển / hủy → SaiTrangThai. can_kiem về False; hồ sơ trùng / lỗi chuyển quay về chờ chuyển."""
-        clean_code = ingest.ma_tu_thu_muc(code or '')
+        clean_code = ingest.code_from_folder(code or '')
         if not clean_code:
             raise ValueError(ERROR_CODE)
         with self._lock:

@@ -229,13 +229,13 @@ def test_buoc5_chi_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsys):
     Kiểm dòng tay xong chạy lại → HS2 vào sổ; tóm tắt ghi đè."""
     from ocr import ingest
     _chuan_bi(b4, monkeypatch, [])
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g')), ('HS2 - GT.pdf', P('2t'))],
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g')), ('HS2 - GT.pdf', P('2t'))],
                        config.ocr_source_folder('An Đức'))
     _chay(b4, monkeypatch, capsys, '--don-vi', 'An Đức')
     td = config.batch_folder('ocr_an_duc')
-    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '12'},
-                                         'HS2#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '13'}},
-                         new_rows=[{'_ma_ho_so': 'HS2', 'H': 'NGUYEN THI B', '_trang_thai': review.STATUS_CHUA}])
+    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DONE, 'V': '5', 'W': '12'},
+                                         'HS2#1': {'_trang_thai': review.STATUS_DONE, 'V': '5', 'W': '13'}},
+                         new_rows=[{'_ma_ho_so': 'HS2', 'H': 'NGUYEN THI B', '_trang_thai': review.STATUS_PENDING}])
     so = _so(dia_ban_tam, '5_12', '5_13')
     monkeypatch.setattr(config, 'EXCEL_OCR_TEMPLATE', td['BATCH'] / 'khong_co_mau.xlsx')     # không cần mẫu báo cáo
 
@@ -251,7 +251,7 @@ def test_buoc5_chi_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsys):
     assert _o(so, '5_12', 'Hồ sơ GCN/GT') == 'HS1' and _o(so, '5_13', 'Đã thu GCN') == 'Chưa'
 
     tay = next(i for i in _bang(td['REVIEW']) if i.startswith('HS2#tay'))
-    review.update_review(td['REVIEW'], {tay: {'_trang_thai': review.STATUS_LOAI}})         # Loại bỏ cũng là đã rà soát xong
+    review.update_review(td['REVIEW'], {tay: {'_trang_thai': review.STATUS_REJECTED}})         # Loại bỏ cũng là đã rà soát xong
     out = _b5(monkeypatch, capsys, '--dot', 'ocr_an_duc', '--chi-cap-nhat-so')
     assert 'Ghi sổ cho 2 dòng đạt chuẩn của 2 hồ sơ' in out and 'chờ lần sau' not in out, out[-2000:]
     tt = json.loads((td['LOG'] / 'cap_nhat_so.json').read_text(encoding='utf-8'))
@@ -263,7 +263,7 @@ def test_buoc5_chi_cap_nhat_so_khong_co_dong_va_so_mo_excel(b4, dia_ban_tam, mon
     """Chưa hồ sơ nào kiểm hết → không mở sổ, tóm tắt bo_qua; sổ không ghi được (PermissionError) → tóm tắt ghi lỗi, mã thoát vẫn 0."""
     from ocr import ingest
     _chuan_bi(b4, monkeypatch, [])
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], config.ocr_source_folder('An Đức'))
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], config.ocr_source_folder('An Đức'))
     _chay(b4, monkeypatch, capsys, '--don-vi', 'An Đức')
     td = config.batch_folder('ocr_an_duc')
     so = _so(dia_ban_tam, '5_12')
@@ -273,7 +273,7 @@ def test_buoc5_chi_cap_nhat_so_khong_co_dong_va_so_mo_excel(b4, dia_ban_tam, mon
     assert so_nen.status_message({'cho': False, 'dang_chay': False, 'ma_thoat': 0, 'loi': ''}, tt).endswith(
         'chưa có hồ sơ nào kiểm hết dòng · 1 hồ sơ chờ kiểm hết dòng')
 
-    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '12'}})
+    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DONE, 'V': '5', 'W': '12'}})
     T = load_script('2_gcn_tracker.py')
 
     def khoa(*a, **k):
@@ -291,10 +291,10 @@ def test_run_export_script_real_subprocess(b4, dia_ban_tam, monkeypatch, capsys,
     GTDD_DATA_ROOT như bộ chạy kho), log ghi dot/<phiên>/log/update_number.log, tóm tắt json, sổ được đánh dấu, mã thoát 0."""
     from ocr import ingest
     _chuan_bi(b4, monkeypatch, [])
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], config.ocr_source_folder('An Đức'))
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], config.ocr_source_folder('An Đức'))
     _chay(b4, monkeypatch, capsys, '--don-vi', 'An Đức')
     td = config.batch_folder('ocr_an_duc')
-    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '12'}})
+    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DONE, 'V': '5', 'W': '12'}})
     so = _so(dia_ban_tam, '5_12')
     monkeypatch.setenv(config.DATA_ROOT_ENV, str(tmp_path))          # tiến trình con trỏ gốc data/ vào cây tạm
     ma = so_nen._run_export_script('ocr_an_duc', td['REVIEW'])

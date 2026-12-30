@@ -200,7 +200,7 @@ def _publish_restore(session, user, ocr_session, changed):
         for loai, bg in cua:
             dong_bo.phat(session, loai, R.EVENT_OBJECT, bg.id, ocr_session.dia_ban_id, R._event_data(bg, RS.ra_dong(bg, cung[bg.ma_ho_so])))
         _, review = RS.loi()
-        for tt in {bg.trang_thai for _, bg in cua} - {review.STATUS_CHUA}:
+        for tt in {bg.trang_thai for _, bg in cua} - {review.STATUS_PENDING}:
             R._schedule_ledger_update(session, user, ocr_session, bang, tt)
 
 

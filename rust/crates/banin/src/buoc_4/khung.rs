@@ -1,6 +1,6 @@
-//! Tọa độ ô của Bước 4 (`_tinh_khung` → `toa_do.tinh_json`): khung dòng RapidOCR từng trang (ảnh `anh_trang_pdf`: cạnh 1.400 px, xoay
+//! Tọa độ ô của Bước 4 (`_tinh_khung` → `toa_do.compute_json`): khung dòng RapidOCR từng trang (ảnh `anh_trang_pdf`: cạnh 1.400 px, xoay
 //! theo 'rotation') + hộp từng ô (`loi::toa_do::gan_o`), ghi lại JSON hồ sơ. Máy đọc là `crates/ocr` (RapidOCR Rust, đã qua cổng GĐ5) với
-//! thư viện onnxruntime và mô hình của gói Python đang cài; chọn máy như `toa_do.loai_gpu` (`config.RAPIDOCR_GPU`) theo
+//! thư viện onnxruntime và mô hình của gói Python đang cài; chọn máy như `toa_do.gpu_type` (`config.RAPIDOCR_GPU`) theo
 //! `onnxruntime.get_available_providers()` ([`ocr::ocr::co_may`]): có CUDA → CUDA (DLL CUDA / cuDNN của các gói pip `nvidia-*`), có
 //! DirectML → DirectML, không thì CPU `luong_toi_da()` luồng. Có rapidocr mà không dựng được máy đọc → nơi gọi nhường trước khi ghi gì.
 
@@ -16,9 +16,9 @@ use ocr::{Anh, CauHinh as CauHinhOcr, May, MayDoc};
 use super::pdf;
 use super::python::site_packages;
 
-/// `toa_do.CANH_ANH`
+/// `toa_do.IMAGE_SIDE`
 const CANH_ANH: f64 = 1400.0;
-/// `toa_do.COT_KHONG_TIM`
+/// `toa_do.NOT_FOUND_COLUMNS`
 const COT_KHONG_TIM: [&str; 5] = ["B", "M", "N", "R", "AY"];
 /// CN-8 (kế hoạch cải thiện, 01/12/2026 — TẮT sẵn tới khi có số đo tỷ lệ người sửa theo trường, `scripts/ty_le_sua.py`): tính tọa độ ô
 /// xong thì đối chiếu giá trị LLM đọc của từng ô với khung RapidOCR các trang của hồ sơ (`loi::toa_do::cot_can_xem` — mã định danh khớp
@@ -26,7 +26,7 @@ const COT_KHONG_TIM: [&str; 5] = ["B", "M", "N", "R", "AY"];
 /// Rust (`banin buoc-4` OCR theo đơn vị); bản Python không làm.
 pub const DOI_CHIEU_TRUONG: bool = false;
 /// Đầu câu vấn đề "cần xem" của một dòng, sau là các cột nối bằng ", " (vd `Cần xem theo RapidOCR: C, I`). Trang Rà soát OCR đọc đầu
-/// câu này để tô ô — đổi thì đổi cả `ui/web`. Không chứa chữ khóa tô vàng hàng (`review.ISSUE_VANG`).
+/// câu này để tô ô — đổi thì đổi cả `ui/web`. Không chứa chữ khóa tô vàng hàng (`review.YELLOW_ISSUE`).
 pub const CAN_XEM: &str = "Cần xem theo RapidOCR: ";
 
 /// (ID dòng, câu vấn đề cần xem) của các dòng có ô cần xem.
@@ -91,13 +91,13 @@ pub fn them_can_xem(rows: &mut [Tu], can: &[(String, String)]) {
     }
 }
 
-/// Một máy đọc cho cả lượt (một trang một lúc, như `toa_do._khoa`).
+/// Một máy đọc cho cả lượt (một trang một lúc, như `toa_do._lock`).
 pub struct MayKhung {
     may: Mutex<MayDoc>,
     pub ten: String,
 }
 
-/// `toa_do.luong_toi_da()` (`config.RAPIDOCR_LUONG_CPU` = 0): nửa số luồng CPU, ít nhất 1
+/// `toa_do.max_threads()` (`config.RAPIDOCR_LUONG_CPU` = 0): nửa số luồng CPU, ít nhất 1
 fn luong_toi_da() -> usize {
     (std::thread::available_parallelism().map_or(2, usize::from) / 2).max(1)
 }
@@ -109,7 +109,7 @@ pub struct NguonOcr {
     mo_hinh: PathBuf,
 }
 
-/// Dò rapidocr + onnxruntime trong site-packages (như `toa_do.co_rapidocr`). → Ok(None): không có rapidocr (Bước 4 bản Python không
+/// Dò rapidocr + onnxruntime trong site-packages (như `toa_do.has_rapidocr`). → Ok(None): không có rapidocr (Bước 4 bản Python không
 /// tính tọa độ, không báo); Err: có mà thiếu DLL / mô hình — kể cả có rapidocr mà thiếu onnxruntime: bản Python in `⚠ Tọa độ ô: không
 /// tính được — thiếu onnxruntime …` (28/11/2026). Bản Rust không cần cv2 (opencv): thiếu cv2 thì bản Python báo ⚠ không tính, bản
 /// Rust vẫn tính tọa độ.
@@ -136,7 +136,7 @@ pub fn tim_nguon(goc_du_an: &Path) -> Result<Option<NguonOcr>, String> {
     Ok(Some(NguonOcr { sp, ort, mo_hinh }))
 }
 
-/// Máy như `toa_do.loai_gpu`: CUDA / DirectML theo `get_available_providers`, không thì CPU.
+/// Máy như `toa_do.gpu_type`: CUDA / DirectML theo `get_available_providers`, không thì CPU.
 pub fn chon_may(n: &NguonOcr) -> Result<May, String> {
     let co = |m| ocr::ocr::co_may(&n.ort, m).map_err(|e| format!("không nạp được RapidOCR bản Rust ({})", e.0));
     Ok(if co(May::Cuda)? {
@@ -206,7 +206,7 @@ fn v_tu_j(j: &J) -> Option<V> {
     })
 }
 
-/// `toa_do.khung_dong(img)` trên ảnh RGB đã dựng thẳng (dải cắt của lượt đọc lại viết tay — `trang::LLM_CROP_HANDWRITING_REGION`); lỗi → None.
+/// `toa_do.row_frames(img)` trên ảnh RGB đã dựng thẳng (dải cắt của lượt đọc lại viết tay — `trang::LLM_CROP_HANDWRITING_REGION`); lỗi → None.
 pub fn khung_anh(may: &MayKhung, img: &image::RgbImage) -> Option<Vec<ocr::DongKhung>> {
     let anh = Anh::moi(img.width() as usize, img.height() as usize, img.as_raw().clone()).ok()?;
     may.may.lock().ok()?.khung_dong(&anh).ok()
@@ -231,7 +231,7 @@ fn khung_trang(may: &MayKhung, pdf_path: &Path, trang: usize, goc: i64) -> Optio
     ))
 }
 
-/// `toa_do.tinh_json(json_path, pdf_cua=…, dem=…)` → (số trang vừa tính, số trang thử tính — `dem['thu']`, dòng cần xem khi
+/// `toa_do.compute_json(json_path, pdf_cua=…, dem=…)` → (số trang vừa tính, số trang thử tính — `dem['thu']`, dòng cần xem khi
 /// `doi_chieu_truong` — [`DOI_CHIEU_TRUONG`]); lỗi → tên loại lỗi (nơi gọi in "không tính được tọa độ ô").
 pub fn tinh_json(
     may: &MayKhung,
@@ -306,7 +306,7 @@ fn la_khung(pg: &JTu) -> bool {
     matches!(pg.lay("khung"), Some(J::Ds(_)))
 }
 
-/// `toa_do.thieu_khung`: có trang (của `documents[].pages`) chưa có khung.
+/// `toa_do.missing_frames`: có trang (của `documents[].pages`) chưa có khung.
 fn thieu_khung(t: &JTu) -> bool {
     t.lay("documents").and_then(J::ds).unwrap_or_default().iter().any(|d| {
         d.lay("pages")

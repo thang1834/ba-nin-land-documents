@@ -372,8 +372,8 @@ def _may_doc_gia(DT, monkeypatch, cac_trang):
     """RapidOCR giả: trang thứ i của PDF đọc ra cac_trang[i] (dòng khung_dong); code_suggestion.read_code giả trả mã có trong các dòng đó.
     → danh sách cỡ ảnh các trang bìa đã đưa cho read_code."""
     thu_tu, hien, goi = iter(cac_trang), [], []
-    monkeypatch.setattr(DT.toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(DT.toa_do, 'khung_dong', lambda img, luong=None: (hien.append(next(thu_tu)), hien[-1])[1])
+    monkeypatch.setattr(DT.toa_do, 'has_rapidocr', lambda: True)
+    monkeypatch.setattr(DT.toa_do, 'row_frames', lambda img, luong=None: (hien.append(next(thu_tu)), hien[-1])[1])
 
     def doc_ma(img, luong=None):
         goi.append(img.size)
@@ -427,11 +427,11 @@ def test_doc_ma_pdf_quet_moi_trang_tim_gcn_o_giua_va_cuoi_file(tmp_path, DT, mon
     kq = DT.read_pdf_code(pdf)
     assert (kq['ma'], kq['trang'], kq['ly_do'], kq['khung'], kq['gcn'], kq['so_trang']) == (None, None, 'khong_thay_bia', None, [], 8)
     assert max(Image.open(io.BytesIO(kq['anh'])).size) == 900
-    monkeypatch.setattr(DT.toa_do, 'khung_dong', lambda img, luong=None: (_ for _ in ()).throw(RuntimeError('model')))
+    monkeypatch.setattr(DT.toa_do, 'row_frames', lambda img, luong=None: (_ for _ in ()).throw(RuntimeError('model')))
     assert DT.read_pdf_code(pdf)['ly_do'] == 'bien_the_loi'
     (tmp_path / 'hong.pdf').write_bytes(b'khong phai pdf')
     assert DT.read_pdf_code(tmp_path / 'hong.pdf')['ly_do'] == 'pdf_loi'
-    monkeypatch.setattr(DT.toa_do, 'co_rapidocr', lambda: False)
+    monkeypatch.setattr(DT.toa_do, 'has_rapidocr', lambda: False)
     assert DT.read_pdf_code(pdf)['ly_do'] == 'khong_rapidocr'
 
 
@@ -570,17 +570,17 @@ def test_moi_luong_doc_mot_nhan_cpu(tmp_path, DT, monkeypatch):
     spec.loader.exec_module(toa_do)
     dung = []
     monkeypatch.setattr(rapidocr, 'RapidOCR', lambda params: dung.append(params) or object())
-    monkeypatch.setattr(toa_do, 'luong_toi_da', lambda so_luong_cpu=None: 8)
-    e0 = toa_do._lay_engine()
-    assert toa_do._lay_engine(None) is e0 and toa_do._lay_engine(8) is e0 and toa_do._lay_engine(1) is not e0
+    monkeypatch.setattr(toa_do, 'max_threads', lambda so_luong_cpu=None: 8)
+    e0 = toa_do._get_engine()
+    assert toa_do._get_engine(None) is e0 and toa_do._get_engine(8) is e0 and toa_do._get_engine(1) is not e0
     e1 = toa_do._engine
-    assert toa_do._lay_engine(1) is e1 and toa_do._lay_engine() is e1 and len(dung) == 2
+    assert toa_do._get_engine(1) is e1 and toa_do._get_engine() is e1 and len(dung) == 2
     assert [d['EngineConfig.onnxruntime.intra_op_num_threads'] for d in dung] == [8, 1]
 
 
 def test_doc_song_song_bang_tien_trinh_con_va_lui_ve_doc_lan_luot(tmp_path, DT, monkeypatch):
     """song_song > 1: đọc bằng tiến trình con — ở đây bộ chạy giả chạy ngay trong tiến trình test (không mở tiến trình thật, không
-    RapidOCR); số tiến trình không quá số file phải đọc và toa_do.tien_trinh_toi_da (GPU: 2), mỗi tiến trình MỘT luồng onnxruntime (số
+    RapidOCR); số tiến trình không quá số file phải đọc và toa_do.max_processes (GPU: 2), mỗi tiến trình MỘT luồng onnxruntime (số
     luồng đọc = số nhân CPU chiếm); tiến trình con chết giữa chừng → phần còn lại đọc lần lượt và thong_ke báo."""
     from concurrent.futures import BrokenExecutor, Future
     kq = {f'{i}.pdf': _muc(f'CI 54023{i}') for i in range(1, 6)}
@@ -616,18 +616,18 @@ def test_doc_song_song_bang_tien_trinh_con_va_lui_ve_doc_lan_luot(tmp_path, DT, 
     # đọc được bộ nhớ card → RAPIDOCR_GPU_PROCESSES (2); card 6 GB → 3
     tao.clear()
     DT.reread_from_start(tm)
-    monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: True)
-    monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda: 'CUDA')
-    monkeypatch.setattr(DT.toa_do, 'bo_nho_gpu_gb', lambda: None)
+    monkeypatch.setattr(DT.toa_do, 'has_gpu', lambda: True)
+    monkeypatch.setattr(DT.toa_do, 'gpu_type', lambda: 'CUDA')
+    monkeypatch.setattr(DT.toa_do, 'gpu_memory_gb', lambda: None)
     DT.read_folder(tm, parallel=4, notice_list=tk)
     assert tao == [(2, (1,)), 'đóng'] and tk['song_song'] == 2
     tao.clear()
     DT.reread_from_start(tm)
-    monkeypatch.setattr(DT.toa_do, 'bo_nho_gpu_gb', lambda: 6.0)
+    monkeypatch.setattr(DT.toa_do, 'gpu_memory_gb', lambda: 6.0)
     DT.read_folder(tm, parallel=4, notice_list=tk)
     assert tao == [(3, (1,)), 'đóng'] and tk['song_song'] == 3
-    monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: False)
-    monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda: '')
+    monkeypatch.setattr(DT.toa_do, 'has_gpu', lambda: False)
+    monkeypatch.setattr(DT.toa_do, 'gpu_type', lambda: '')
     # 8 luồng cho 2 file → chỉ 2 tiến trình; một file → không mở tiến trình con
     tao.clear()
     for ten in ('6.pdf', '7.pdf'):
@@ -789,20 +789,20 @@ def test_cau_hinh_may_va_goi_y_so_luong_doc(DT, monkeypatch):
     # đọc bằng GPU: trần theo BỘ NHỚ CARD của từng máy (người dùng 13/11/2026: "những máy dùng gpu, cpu khác thì sao") — mỗi luồng đọc
     # chiếm 1,3 GB (CUDA) / 1,5 GB (DirectML) bộ nhớ card, chừa 1,5 GB, không quá config.RENAME_GPU_PROCESSES (4), không dưới
     # RAPIDOCR_GPU_PROCESSES (2: card nhỏ, card tích hợp, không đọc được bộ nhớ card)
-    monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: True)
+    monkeypatch.setattr(DT.toa_do, 'has_gpu', lambda: True)
     may = {'nhan': 8, 'luong': 16, 'ram_gb': 39.4, 'ram_trong_gb': 20.4}
     for loai, cac in (('DirectML', ((None, 2), (0.5, 2), (4.0, 2), (6.0, 3), (8.0, 4), (24.0, 4))),
                       ('CUDA', ((None, 2), (0.5, 2), (4.0, 2), (6.0, 3), (8.0, 4), (24.0, 4)))):
-        monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda loai=loai: loai)
+        monkeypatch.setattr(DT.toa_do, 'gpu_type', lambda loai=loai: loai)
         for gb, cho in cac:
-            monkeypatch.setattr(DT.toa_do, 'bo_nho_gpu_gb', lambda gb=gb: gb)
+            monkeypatch.setattr(DT.toa_do, 'gpu_memory_gb', lambda gb=gb: gb)
             assert DT.gpu_ceiling() == cho and g(may) == (cho, cho), (loai, gb)
     monkeypatch.setattr(importlib.import_module('config'), 'RENAME_GPU_PROCESSES', 6)
     assert DT.gpu_ceiling() == 6 and g(may) == (6, 6)                                       # CUDA, card 24 GB
-    monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda: 'DirectML')
+    monkeypatch.setattr(DT.toa_do, 'gpu_type', lambda: 'DirectML')
     # RAM mỗi luồng đọc GPU: DirectML 0,8 GB, CUDA 1,5 GB (thư viện CUDA nạp vào RAM từng tiến trình)
     assert g({**may, 'ram_trong_gb': 5.0}) == (4, 4)                                     # (5 − 1,5) / 0,8 = 4
-    monkeypatch.setattr(DT.toa_do, 'loai_gpu', lambda: 'CUDA')
+    monkeypatch.setattr(DT.toa_do, 'gpu_type', lambda: 'CUDA')
     assert g({**may, 'ram_trong_gb': 5.0}) == (2, 2)                                     # (5 − 1,5) / 1,5 = 2
 
 
@@ -852,11 +852,11 @@ def test_toc_do_do_that_cua_may_va_goi_y_theo_muc_nhanh_nhat(tmp_path, DT, monke
     DT._speed_file().unlink()
     # đọc bằng GPU (11/11/2026) nhanh gấp mấy lần CPU: số đo riêng, không lẫn với số đo CPU
     assert DT._speed_file().name == 'toc_do_mot_nhan.json'
-    monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: True)
+    monkeypatch.setattr(DT.toa_do, 'has_gpu', lambda: True)
     assert DT._speed_file().name == 'toc_do_gpu.json' and DT.read_speed() == {}
     DT.write_speed(2, 12, 30.0)
     assert DT.read_speed() == {2: {'file': 12, 'giay': 30.0}}
-    monkeypatch.setattr(DT.toa_do, 'co_gpu', lambda: False)
+    monkeypatch.setattr(DT.toa_do, 'has_gpu', lambda: False)
     assert DT.read_speed() == {}
 
 

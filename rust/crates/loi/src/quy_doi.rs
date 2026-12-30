@@ -42,7 +42,7 @@ fn muc_cua_ten<'a>(bang: &'a Bang, ten: &str, so: i64) -> Option<&'a Muc> {
     ds.iter().find(|m| m.gom(so)).copied().or(ds.into_iter().next())
 }
 
-/// `validate._xa_cu`: xã cũ có tên trong địa chỉ, ưu tiên tên đứng sau "xã"; không thấy hay thấy hai tên khác nhau → None.
+/// `validate._old_commune`: xã cũ có tên trong địa chỉ, ưu tiên tên đứng sau "xã"; không thấy hay thấy hai tên khác nhau → None.
 /// Một xã cũ có nhiều khoảng (ví dụ Minh Đức) thì trả mục đầu tiên của tên đó — tờ đang xét thuộc khoảng nào do `to_thua_bddc`
 /// chọn sau (`muc_cua_ten`).
 fn xa_cu<'a>(dia_chi: &str, bang: &'a Bang) -> Option<&'a Muc> {
@@ -64,7 +64,7 @@ fn xa_cu<'a>(dia_chi: &str, bang: &'a Bang) -> Option<&'a Muc> {
     None
 }
 
-/// `validate._xa_ngoai`: phần "xã / thị trấn / phường <tên>" không phải xã nào của bảng (gần giống vẫn tính là của bảng)
+/// `validate._outside_commune`: phần "xã / thị trấn / phường <tên>" không phải xã nào của bảng (gần giống vẫn tính là của bảng)
 pub fn xa_ngoai(dia_chi: &str, bang: &Bang) -> Kq<String> {
     let mut biet: Vec<String> = bang.xa_cu.iter().map(|m| khoa_dia_danh(&m.ten)).collect();
     biet.push(khoa_dia_danh(&bang.xa_moi));
@@ -85,7 +85,7 @@ pub fn xa_ngoai(dia_chi: &str, bang: &Bang) -> Kq<String> {
     Ok(String::new())
 }
 
-/// `validate.chon_xa_cu` → (xã cũ, lý do khi thửa ở xã ngoài địa bàn); `don_vi` = thôn của phiên đang xử lý
+/// `validate.choose_old_commune` → (xã cũ, lý do khi thửa ở xã ngoài địa bàn); `don_vi` = thôn của phiên đang xử lý
 pub fn chon_xa_cu<'a>(dia_chi: &str, bang: &'a Bang, don_vi: Option<&str>) -> Kq<(Option<&'a Muc>, String)> {
     if bang.xa_cu.is_empty() {
         return Ok((None, String::new()));
@@ -112,7 +112,7 @@ pub fn chon_xa_cu<'a>(dia_chi: &str, bang: &'a Bang, don_vi: Option<&str>) -> Kq
     }
 }
 
-/// `validate.to_thua_bddc` → (V, W, lý do V trống); `bang` None = địa bàn chưa có bảng
+/// `validate.sheet_parcel_bddc` → (V, W, lý do V trống); `bang` None = địa bàn chưa có bảng
 pub fn to_thua_bddc(t: &str, u: &str, dia_chi: &str, bang: Option<&Bang>, don_vi: Option<&str>) -> Kq<(String, String, String)> {
     let (t, u) = (cat(t), cat(u).to_string());
     if !py::isdigit(t) {

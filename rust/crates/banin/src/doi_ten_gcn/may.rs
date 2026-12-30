@@ -1,5 +1,5 @@
 //! Cấu hình máy và gợi ý số luồng đọc (`doi_ten_gcn.cau_hinh_may`, `so_nhan_that`, `tran_gpu`, `ram_moi_tien_trinh`,
-//! `goi_y_song_song`, `doc_toc_do` / `ghi_toc_do`, `cau_may`, `canh_bao_doc`; `toa_do.bo_nho_gpu_gb` / `tien_trinh_toi_da`). Tên CPU và bộ
+//! `goi_y_song_song`, `doc_toc_do` / `ghi_toc_do`, `cau_may`, `canh_bao_doc`; `toa_do.gpu_memory_gb` / `tien_trinh_toi_da`). Tên CPU và bộ
 //! nhớ card đọc từ registry như bản Python (crate `windows-registry`); số nhân thật, RAM tổng / trống từ crate `sysinfo`
 //! (GetLogicalProcessorInformationEx, GlobalMemoryStatusEx — cùng hàm Windows bản Python gọi qua ctypes).
 
@@ -58,7 +58,7 @@ pub fn cau_hinh_may() -> May {
     }
 }
 
-/// `toa_do.bo_nho_gpu_gb()`: bộ nhớ riêng (GB) của card lớn nhất trong registry; không đọc được → None.
+/// `toa_do.gpu_memory_gb()`: bộ nhớ riêng (GB) của card lớn nhất trong registry; không đọc được → None.
 fn bo_nho_gpu_gb() -> Option<f64> {
     let goc = windows_registry::LOCAL_MACHINE
         .open(r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}")
@@ -97,7 +97,7 @@ pub fn ram_moi_tien_trinh(gpu: &str) -> f64 {
     }
 }
 
-/// `_tien_trinh_toi_da(so_luong_cpu)` = `toa_do.tien_trinh_toi_da(so_luong_cpu, tran_gpu())`
+/// `_tien_trinh_toi_da(so_luong_cpu)` = `toa_do.max_processes(so_luong_cpu, tran_gpu())`
 pub fn tien_trinh_toi_da(gpu: &str, so_luong_cpu: usize) -> usize {
     if gpu.is_empty() {
         (so_luong_cpu / 2).max(1)

@@ -101,10 +101,10 @@ def bo_chuan():
         if not d.is_dir() or not bang.exists():
             continue
         try:
-            dong = [r for r in review.read_review(bang) if r['_trang_thai'] == review.STATUS_DA]
+            dong = [r for r in review.read_review(bang) if r['_trang_thai'] == review.STATUS_DONE]
         except (SystemExit, Exception):  # noqa: BLE001 — bảng hỏng / mẫu cũ: bỏ phiên
             continue
-        js = {p.parent.name: p for p in ingest.tim_json_ho_so(d)}
+        js = {p.parent.name: p for p in ingest.find_dossier_json(d)}
         chuan = {ma: c for ma, c in DG.rows_to_benchmark(dong).items() if ma in js}
         if chuan:
             don_vi = (json_doc(d / 'manifest.json') if (d / 'manifest.json').exists() else {}).get('don_vi')
@@ -124,7 +124,7 @@ def phan_doc(phien):
     t_py = t_rs = 0.0
     lech = Counter()
     for d, don_vi, chuan, js, _ in phien:
-        validate.dat_don_vi(don_vi)
+        validate.set_unit(don_vi)
         rows_py, rows_rs = [], []
         for ma, p in js.items():
             hs = json_doc(p)
@@ -139,8 +139,8 @@ def phan_doc(phien):
             t = time.perf_counter()
             try:
                 from ocr import dia_chi
-                rs = M.buoc4_doc_ho_so(ma, [tuple(x) for x in tl], files, id_dau, False, dia_chi.ma_xa, dia_chi.hai_cap,
-                                       validate.bang_quy_doi_to(), os.environ.get(validate.DON_VI_ENV))
+                rs = M.buoc4_doc_ho_so(ma, [tuple(x) for x in tl], files, id_dau, False, dia_chi.commune_code, dia_chi.two_levels,
+                                       validate.sheet_conversion_table(), os.environ.get(validate.UNIT_ENV))
             except NHUONG:
                 nhuong += 1
                 rs = py_fn(ma, tl_du, files, id_dau, False)
@@ -153,7 +153,7 @@ def phan_doc(phien):
             for k, (dung, co) in dong_cham(DG.score(chuan, rows)[0]).items():
                 tong[k, 'dung'] += dung
                 tong[k, 'co'] += co
-    validate.dat_don_vi(None)
+    validate.set_unit(None)
     print(f'\n## Đọc trường (chữ OCR đã lưu → dòng): {len(phien)} phiên, {so_hs} hồ sơ, {so_trang} trang; Rust nhường {nhuong} hồ sơ')
     print('| Trường | Đáp án | Python đúng | Rust đúng |')
     print('|---|---:|---:|---:|')
@@ -186,9 +186,9 @@ def phan_khung(phien):
                 ds.append((p, pdf, da))
     random.Random(7).shuffle(ds)
     ds = ds[:A.so_ho_so]
-    py_khung = getattr(toa_do.khung_dong, '__wrapped__', toa_do.khung_dong)
-    rs_khung = ocr_rust.choose_frame_row(py_khung, m=M, mode='1', namespace=toa_do.khung_dong.__globals__)
-    py_gan = getattr(toa_do._gan_o, '__wrapped__', toa_do._gan_o)
+    py_khung = getattr(toa_do.row_frames, '__wrapped__', toa_do.row_frames)
+    rs_khung = ocr_rust.choose_frame_row(py_khung, m=M, mode='1', namespace=toa_do.row_frames.__globals__)
+    py_gan = getattr(toa_do._assign_cells, '__wrapped__', toa_do._assign_cells)
     t = Counter()
     hop = Counter()
     so_trang = 0
@@ -200,7 +200,7 @@ def phan_khung(phien):
         tt = time.perf_counter()
         for doc in hs['documents']:
             for pg in doc['pages']:
-                anh.append((doc, pg, toa_do.anh_trang_pdf(pdf[doc['file']], pg['page'], int(pg.get('rotation') or 0))))
+                anh.append((doc, pg, toa_do.pdf_page_image(pdf[doc['file']], pg['page'], int(pg.get('rotation') or 0))))
         t['dung_anh'] += time.perf_counter() - tt
         if not nap:                                         # nạp mô hình hai bên trước khi đo (khởi tạo ~1 s)
             py_khung(anh[0][2])
@@ -229,15 +229,15 @@ def phan_khung(phien):
             rr = copy.deepcopy(rows)
             tt = time.perf_counter()
             if f is not None:
-                f(rr, tr, toa_do.COT_KHONG_TIM)
+                f(rr, tr, toa_do.NOT_FOUND_COLUMNS)
             else:
                 try:
-                    moi = M.buoc4_gan_o(rr, list(tr.items()), sorted(toa_do.COT_KHONG_TIM))
+                    moi = M.buoc4_gan_o(rr, list(tr.items()), sorted(toa_do.NOT_FOUND_COLUMNS))
                     for r, src in zip(rr, moi):
                         r['_fields_src'] = src
                 except NHUONG:
                     hop['nhuong'] += 1
-                    py_gan(rr, tr, toa_do.COT_KHONG_TIM)
+                    py_gan(rr, tr, toa_do.NOT_FOUND_COLUMNS)
             t[ten] += time.perf_counter() - tt
             if ten == 'gan_py':
                 kq_py = rr
@@ -253,7 +253,7 @@ def phan_khung(phien):
                 hop[k, 'py'] += bool(ba)
                 hop[k, 'rs'] += bool(bb)
                 hop[k, 'trung'] += (not ba and not bb) or hop_trung(ba, bb)
-    may = toa_do.may_doc() or '?'
+    may = toa_do.reader_machine() or '?'
     print(f'\n## Tọa độ ô ({A.may}; RapidOCR Python: {may}): {len(ds)} hồ sơ, {so_trang} trang; khớp ô Rust nhường {hop["nhuong"]} hồ sơ')
     print(f'Dòng RapidOCR lệch giữa hai bản (chữ khác, khung > 0,002, điểm > 0,01, thiếu / thừa): {lech_dong}')
     print('| Cột | Ô có giá trị | Có hộp Python | Có hộp Rust | Hộp trùng |')

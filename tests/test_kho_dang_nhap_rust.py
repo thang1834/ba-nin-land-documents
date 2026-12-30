@@ -1,8 +1,8 @@
 """So bản Python và bản Rust của scripts/kho_dang_nhap.py ↔ `banin kho-dang-nhap` (rust/README.md mục Công cụ một lần). Không nối
 Google thật, không đụng .secrets/ của kho: một máy chủ Google giả trong tiến trình test (`/token` đổi mã / làm mới, `/drive/v3/about`,
 `/revoke`); gốc dự án giả trong tmp_path giữ `.secrets/google_client.json` + `google_token_kho.dpapi`. Bản Python được vá qua
-`sitecustomize` (PYTHONPATH riêng của test): `config.STORE_CLIENT_FILE` / `STORE_TOKEN_FILE` trỏ vào gốc giả, `drive_rest.GOC` /
-`xac_thuc.URL_THU_HOI` về máy giả; bản Rust: BANIN_GOC + BANIN_GOOGLE_GOC_THU. Trình duyệt không mở (BROWSER không làm gì /
+`sitecustomize` (PYTHONPATH riêng của test): `config.STORE_CLIENT_FILE` / `STORE_TOKEN_FILE` trỏ vào gốc giả, `drive_rest.ROOT_URL` /
+`xac_thuc.REVOKE_URL` về máy giả; bản Rust: BANIN_GOC + BANIN_GOOGLE_GOC_THU. Trình duyệt không mở (BROWSER không làm gì /
 BANIN_KHONG_MO_TRINH_DUYET), test đọc dòng "Mở trang này…" rồi tự gọi địa chỉ quay về.
 
 Hai bản: cùng mã thoát, dòng in, nội dung token đã giải DPAPI (trừ giờ hết hạn), cùng yêu cầu đổi mã (PKCE S256), cùng yêu cầu thu hồi —
@@ -56,8 +56,8 @@ goc = Path(os.environ['KHO_GOC_GIA'])
 config.KHO_CLIENT_FILE = goc / '.secrets' / 'google_client.json'
 config.KHO_TOKEN_FILE = goc / '.secrets' / 'google_token_kho.dpapi'
 from kho import drive_rest, xac_thuc
-drive_rest.GOC = os.environ['BANIN_GOOGLE_GOC_THU'] + '/drive/v3'
-xac_thuc.URL_THU_HOI = os.environ['BANIN_GOOGLE_GOC_THU'] + '/revoke'
+drive_rest.ROOT_URL = os.environ['BANIN_GOOGLE_GOC_THU'] + '/drive/v3'
+xac_thuc.REVOKE_URL = os.environ['BANIN_GOOGLE_GOC_THU'] + '/revoke'
 import google.oauth2.credentials as _gc                 # from_authorized_user_info luôn đè token_uri bằng địa chỉ Google thật
 _gc._GOOGLE_OAUTH2_TOKEN_ENDPOINT = os.environ['BANIN_GOOGLE_GOC_THU'] + '/token'
 '''

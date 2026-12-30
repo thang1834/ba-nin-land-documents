@@ -73,7 +73,7 @@ def _sheet_key(sheet):
 
 
 def nguon_to(conversion_table, sheet):
-    """Tờ BĐĐC `sheet` là tờ nào ghi trên GCN cũ theo bảng quy đổi tờ của địa bàn (chiều ngược của validate.to_thua_bddc) → ['Vũ Xá 1'] (bảng
+    """Tờ BĐĐC `sheet` là tờ nào ghi trên GCN cũ theo bảng quy đổi tờ của địa bàn (chiều ngược của validate.sheet_parcel_bddc) → ['Vũ Xá 1'] (bảng
     theo xã cũ: tên xã cũ + số tờ cũ) hoặc ['1'] (một bảng chung). Chỉ tính khoảng có số cộng khác 0 — khoảng giữ nguyên số không phải
     là quy đổi. Không có bảng / tờ không phải số / ngoài mọi khoảng → []."""
     if not conversion_table or not str(sheet).isdigit():

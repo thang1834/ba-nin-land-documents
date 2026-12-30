@@ -55,7 +55,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 M = loi_rust.load()
 if M is None or not hasattr(M, 'anh_goc_tu_do'):
     sys.exit('cần BANIN_LOI_RUST_TEP trỏ tới banin_loi đã dựng (cargo build --release -p banin_loi_py)')
-PY_KHUNG = getattr(toa_do.khung_dong, '__wrapped__', toa_do.khung_dong)
+PY_KHUNG = getattr(toa_do.row_frames, '__wrapped__', toa_do.row_frames)
 
 
 def giai(b):
@@ -283,11 +283,11 @@ def phan_ma(b, luong):
     rk(ca[0][0])                                                   # làm nóng / nạp mô hình hai bên
     for i, (j, _) in enumerate(ca):                              # xen kẽ từng trang (lượt chẵn Python trước): máy bận không lệch về một bên
         for k in (('py', 'rs') if i % 2 == 0 else ('rs', 'py')):
-            toa_do.khung_dong = ben[k]
+            toa_do.row_frames = ben[k]
             t = time.perf_counter()
             kq[k].append(goi_y_ma.read_code(j, luong))
             tg[k] += (time.perf_counter() - t) * 1000 / len(ca)
-    toa_do.khung_dong = PY_KHUNG
+    toa_do.row_frames = PY_KHUNG
     (py, t1), (rs, t2) = (kq['py'], tg['py']), (kq['rs'], tg['rs'])
     gon = lambda s: re.sub(r'\s', '', s or '')
     dung = lambda ds: sum(gon(k['ma']) == gon(c) for k, (_, c) in zip(ds, ca))
@@ -333,7 +333,7 @@ def phan_ma_rs(b, luong):
     ca = b['gcn']
     dap_an = [c for _, c in ca]
     py_ma, py_vung = _py_ham(goi_y_ma.read_code), _py_ham(goi_y_ma.read_code_region)
-    toa_do.khung_dong = PY_KHUNG
+    toa_do.row_frames = PY_KHUNG
     rs_ma = OR.choose_read_code(py_ma, m=M, mode='1', namespace=TD)
     rs_vung = OR.choose_read_code_region(py_vung, m=M, mode='1', namespace=TD)
     py_ma(ca[0][0], luong)
@@ -387,7 +387,7 @@ def phan_ma_vung_lenh(b, luong):
         return
     mo_hinh = str(Path(rapidocr.__file__).parent / 'models')
     print(f'\n== Khoanh vùng đọc mã bằng lệnh banin-ocr (tuyến doc-vung của cửa, GĐ G) — Python thuần vs banin-ocr, {luong} luồng hai bên')
-    toa_do.khung_dong = PY_KHUNG
+    toa_do.row_frames = PY_KHUNG
     vc = _vung_quanh_ma(b['gcn'], luong)
     if not vc:
         return
@@ -416,7 +416,7 @@ def phan_doi_ten(data, so_file, luong, hat=20261124):
     ca = [(p, '{} {}'.format(*MA_TEN.match(p.stem).groups())) for p in pdf[:so_file]]
     dap_an = [c for _, c in ca]
     print(f'\n== Đổi tên theo mã GCN (doc_ma_pdf, {len(ca)} PDF GCN thật, onnxruntime {luong} luồng hai bên) — đáp án: mã trong tên file')
-    toa_do.khung_dong = PY_KHUNG
+    toa_do.row_frames = PY_KHUNG
     py_nhan, py_ma = _py_ham(DT._page_label), _py_ham(goi_y_ma.read_code)
     rs_nhan = OR.choose_receive_page(py_nhan, m=M, mode='1', namespace=TD)
     rs_ma = OR.choose_read_code(py_ma, m=M, mode='1', namespace=TD)
@@ -450,10 +450,10 @@ def main():
     p.add_argument('--luong', type=int, default=8)
     p.add_argument('--phan', default='goc,the,qr,ocr,ma')
     p.add_argument('--so-file', type=int, default=30, help='số PDF GCN cho phần doi_ten')
-    p.add_argument('--gpu', action='store_true', help='RapidOCR theo toa_do.loai_gpu() (mặc định ép CPU cả hai bên)')
+    p.add_argument('--gpu', action='store_true', help='RapidOCR theo toa_do.gpu_type() (mặc định ép CPU cả hai bên)')
     n = p.parse_args()
     if not n.gpu:
-        toa_do.loai_gpu = lambda: ''
+        toa_do.gpu_type = lambda: ''
     t = time.perf_counter()
     b = bo_that(n.data, n.so_trang)
     print(f'Ảnh thật: {len(b["gcn"])} trang GCN đầu, {len(b["gt"])} trang GT, {len(b["the"])} đơn có ảnh thẻ '

@@ -138,7 +138,7 @@ def test_ocr_text_nfd_ve_nfc_o_bien(tmp_path):
     Image.new('RGB', (60, 40), 'white').save(img)
     pr, why = extract.llm_page(img, 'X-GT.pdf', 1, transcribe=lambda p, **kw: (nfd(CCCD_FRONT), 'fake:model'))   # model chép dấu rời
     assert why == '' and pr.text == unicodedata.normalize('NFC', CCCD_FRONT) and la_nfc(pr.text)
-    card = extract.parse_gt_page(pr)[0]
+    card = extract.parse_id_doc_page(pr)[0]
     assert card['ho_ten']['value'] == 'NGUYỄN VĂN GIẢ' and card['so_dinh_danh']['value'] == '012345678901'
     pr2 = extract.PageRead(file='f', page=1)
     tu = [nfd('Họ'), nfd('và'), nfd('tên'), 'NGUYỄN']
@@ -146,7 +146,7 @@ def test_ocr_text_nfd_ve_nfc_o_bien(tmp_path):
                              'left': [0, 10, 20, 0], 'top': [0, 0, 0, 20], 'width': [8] * 4, 'height': [10] * 4})
     assert pr2.text == 'Họ và tên\nNGUYỄN' and all(pr2.text[s:e] == pr2.words[i].text for s, e, i in pr2.offsets)   # offset khớp sau NFC
     assert extract.fold(pr2.text).startswith('ho va ten')
-    r = dia_chi.chuan_hoa(nfd('Thôn Đông, TT Bích Động, huyện Việt Yên, Tỉnh Bắc Giang'))
+    r = dia_chi.normalize(nfd('Thôn Đông, TT Bích Động, huyện Việt Yên, Tỉnh Bắc Giang'))
     assert r['ok'] and r['X'] == 'TDP Đông Lương, Phường Việt Yên, TP. Bắc Ninh'
 
 
@@ -174,7 +174,7 @@ def test_bang_ra_soat_doc_nfd_va_so_bao_cao(tmp_path):
     ws.cell(3, hm['Trạng thái rà soát'], 'Lạ')
     wb.save(p)
     rows = review.read_review(p, full=True)
-    assert rows[0]['_trang_thai'] == review.STATUS_DA and rows[0]['H'] == 'PHẠM VĂN SẮC' and rows[1]['_trang_thai'] == 'Lạ'
+    assert rows[0]['_trang_thai'] == review.STATUS_DONE and rows[0]['H'] == 'PHẠM VĂN SẮC' and rows[1]['_trang_thai'] == 'Lạ'
     assert review.update_review(p, {'HS1#1': {'_ghi_chu': nfd('đã xem')}}, backup_dir=tmp_path / 'bk') == (1, 0)
     assert review.read_review(p)[0]['_ghi_chu_kiem'] == 'đã xem'
     xuat = load_script('5_export_ocr_report.py')
@@ -248,9 +248,9 @@ def test_ra_soat_core_va_commands_nfd(dia_ban_tam):
     from core import commands, ra_soat
     from ocr import review
     row = {c: '' for c, _ in review.DATA_COLUMNS}
-    row.update({'_trang_thai': review.STATUS_CHUA, '_ghi_chu_kiem': 'xem', 'H': 'PHẠM VĂN SẮC'})
-    assert ra_soat.tinh_thay_doi(row, {'H': nfd('PHẠM VĂN SẮC')}, review.STATUS_CHUA, nfd('xem')) == {}       # chỉ khác cách gõ dấu
-    assert ra_soat.tinh_thay_doi(row, {'H': nfd('PHẠM VĂN SẮT')}, review.STATUS_DA, 'xem') == {'H': 'PHẠM VĂN SẮT', '_trang_thai': review.STATUS_DA}
+    row.update({'_trang_thai': review.STATUS_PENDING, '_ghi_chu_kiem': 'xem', 'H': 'PHẠM VĂN SẮC'})
+    assert ra_soat.tinh_thay_doi(row, {'H': nfd('PHẠM VĂN SẮC')}, review.STATUS_PENDING, nfd('xem')) == {}       # chỉ khác cách gõ dấu
+    assert ra_soat.tinh_thay_doi(row, {'H': nfd('PHẠM VĂN SẮT')}, review.STATUS_DONE, 'xem') == {'H': 'PHẠM VĂN SẮT', '_trang_thai': review.STATUS_DONE}
     script, args, _ = commands._build_argv(1, {'moi': 'a.xlsx', 'run_id': nfd(' phiên_1 '), 'tdp': nfd('  bích   động ')})
     assert args[args.index('--dot') + 1] == 'phiên_1' and args[args.index('--tdp') + 1] == 'bích động'
 

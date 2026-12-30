@@ -459,7 +459,7 @@ def dung_don(id_: int, payload: DungDonWeb, request: Request, user: NguoiHienTai
     ma = DD.dossier_code(mau, d, ma_xa)
     thieu = [] if ma_xa else ['Địa bàn chưa khai mã xã — nhờ quản trị viên khai mã xã của địa bàn trên máy chủ']
     thieu += [] if ma or not ma_xa else ['Chưa có tờ bản đồ / số thửa' + (' ở dòng đầu bảng thửa' if mau == 'nnN' else '')]
-    if ma and not don_dkdd.la_ma_ddk(ma):
+    if ma and not don_dkdd.is_ddk_code(ma):
         thieu.append(f'Mã {ma} không hợp lệ — tờ bản đồ và số thửa chỉ gồm chữ số (tối đa 5, có thể thêm một chữ cái), ví dụ tờ 23 thửa 67')
     thieu += [] if thon_ds else [f'Địa bàn chưa có danh sách {cap_dia_ban.thon(locality)} — nhờ quản trị viên khai danh sách {cap_dia_ban.thon(locality)} trên máy chủ']
     if thieu:
@@ -520,7 +520,7 @@ def _existing_form(session, user, locality_id, code, edit_id):
     đã OCR ở phiên nào của địa bàn (18/11/2026 — như chuyen.kiem_trung ddk=True trên máy)
     → {'id': 0, …, 'trang_thai': 'da_ocr', 'phien_ocr': [mã phiên]} — Lưu sẽ bị từ chối; đơn đang sửa giữ mã cũ thì không tính."""
     config, ingest = TN.loi()[:2]
-    khoa = config.dossier_code_key(ingest.ma_tu_thu_muc(code) or code)
+    khoa = config.dossier_code_key(ingest.code_from_folder(code) or code)
     cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == locality_id, M.DonDkdd.khoa_ma == khoa, M.DonDkdd.trang_thai != 'huy')
     sua = _parse_form_id(edit_id, 'sua_id') if edit_id else None
     if sua:

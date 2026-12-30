@@ -68,7 +68,7 @@ def test_tat_la_nguyen_ban_python(monkeypatch):
     py, m = _py(GOC_A), Gia(tra=None)
     assert AR.detect_corners(b'x', 'GT', py, module=m, mode='0') == GOC_A and m.goi == 0 and len(py.dem) == 1
     assert AR.detect_corners(b'x', 'GT', py, module=None, mode='1') == GOC_A          # không có module
-    f = toa_do.khung_dong
+    f = toa_do.row_frames
     assert OR.choose_frame_row(f, m=Gia(), mode='0') is f
     assert OR.choose_frame_row(f, m=Gia(), mode='1') is f                     # module bản cũ, không có ocr_khung_dong
 
@@ -315,7 +315,7 @@ def test_ocr_boc_khung_dong(monkeypatch, tmp_path):
     p = tmp_path / 'to.png'
     Image.new('RGB', (2800, 2100), 'white').save(p)
     py = _py([['GIAY CHUNG NHAN', 0.1, 0.1, 0.5, 0.2, 0.98]])
-    td = {'_anh': toa_do._anh, 'CANH_ANH': toa_do.CANH_ANH, 'loai_gpu': lambda: '', 'luong_toi_da': lambda: 4, '_lay_engine': None}
+    td = {'_image': toa_do._image, 'IMAGE_SIDE': toa_do.IMAGE_SIDE, 'gpu_type': lambda: '', 'max_threads': lambda: 4, '_get_engine': None}
     monkeypatch.setattr(OR, '_ort_library', lambda: 'onnxruntime.dll')
     monkeypatch.setitem(sys.modules, 'rapidocr', type(sys)('rapidocr'))
     sys.modules['rapidocr'].__file__ = str(tmp_path / 'rapidocr' / '__init__.py')
@@ -331,10 +331,10 @@ def test_ocr_boc_khung_dong(monkeypatch, tmp_path):
     assert OR.choose_frame_row(py, m=m, mode='so', namespace=td)(str(p)) == py()
     assert OR.DIFFS == {'loi_goi': 1, 'dong': 1}
     f = OR.choose_frame_row(py, m=m, mode='1', namespace=td)
-    td['_lay_engine'] = lambda luong=None: 'RapidOCR giả'                    # RapidOCR bị thay sau khi bọc (test): bản Python
+    td['_get_engine'] = lambda luong=None: 'RapidOCR giả'                    # RapidOCR bị thay sau khi bọc (test): bản Python
     n = len(m.co)
     assert f(str(p)) == py() and len(m.co) == n
-    td['_lay_engine'] = None
+    td['_get_engine'] = None
     OR._reader.clear()
     monkeypatch.setattr(OR, '_ort_library', lambda: None)                         # không thấy onnxruntime: bản Python suốt tiến trình
     assert OR.choose_frame_row(py, m=OcrGia(), mode='1', namespace=td)(str(p)) == py()

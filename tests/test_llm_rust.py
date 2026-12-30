@@ -24,8 +24,8 @@ import llm_rust as LR  # noqa: E402
 import loi_rust  # noqa: E402
 from ocr import llm_ocr as LO  # noqa: E402
 
-# bản gốc (conftest thay llm_ocr.thu_model bằng bản giả "đạt" ở mỗi test)
-TR, THU, KIEM = LO._gui_anh, LO.thu_model, LO.kiem_ket_noi        # _gui_anh: phần gửi sau cổng loại ảnh (BM-10) — thứ chon() bọc
+# bản gốc (conftest thay llm_ocr.test_model bằng bản giả "đạt" ở mỗi test)
+TR, THU, KIEM = LO._send_image, LO.test_model, LO.check_connection        # _gui_anh: phần gửi sau cổng loại ảnh (BM-10) — thứ chon() bọc
 KHOA = 'khoa-gia-khong-that'
 
 
@@ -198,8 +198,8 @@ def test_hang_trung_python(m):
     h = m.llm_hang()
     for k in ('PROMPT', 'PROMPT_GOC', 'PROMPT_VIET_TAY', 'PROMPT_THU'):
         assert h[k] == getattr(LO, k), k
-    assert dict(h['NGUYEN_NHAN']) == LO.NGUYEN_NHAN and [k for k, _ in h['NGUYEN_NHAN']] == list(LO.NGUYEN_NHAN)
-    assert tuple(h['QUA_TAI']) == LO.QUA_TAI and tuple(h['LOI_DUNG_SOM']) == LO.LOI_DUNG_SOM
+    assert dict(h['NGUYEN_NHAN']) == LO.CAUSE and [k for k, _ in h['NGUYEN_NHAN']] == list(LO.CAUSE)
+    assert tuple(h['QUA_TAI']) == LO.OVERLOADED and tuple(h['LOI_DUNG_SOM']) == LO.EARLY_STOP_ERROR
     assert tuple(h['RETRY_WAIT']) == LO.RETRY_WAIT
     assert (h['LLM_TIMEOUT'], h['LLM_RETRY_MAX_SIDE'], h['LLM_MAX_SIDE']) == (config.LLM_TIMEOUT, config.LLM_RETRY_MAX_SIDE,
                                                                                 config.LLM_MAX_SIDE)
@@ -230,7 +230,7 @@ THAN_LOI = [
 @pytest.mark.parametrize('i', range(len(THAN_LOI)))
 def test_thong_diep_loi_trung(m, i):
     b = THAN_LOI[i]
-    assert m.llm_thong_diep_loi(b) == LO.thong_diep_loi(b)
+    assert m.llm_thong_diep_loi(b) == LO.error_message(b)
 
 
 @pytest.mark.parametrize('b', ['{"error": {"message": 5}}', '{"error": {"detail": [1]}}', '[NaN]', '"\\ud800"'])
@@ -249,13 +249,13 @@ LOI_TRANG = [
 
 def test_nguyen_nhan_mo_ta_gon_trung(m):
     for e in LOI_TRANG:
-        assert m.llm_nguyen_nhan(e) == LO.nguyen_nhan(e), e
-    for k in list(LO.NGUYEN_NHAN) + ['la']:
+        assert m.llm_nguyen_nhan(e) == LO.cause(e), e
+    for k in list(LO.CAUSE) + ['la']:
         for loi in ([], LOI_TRANG, LOI_TRANG[::-1], [LOI_TRANG[6]]):
-            assert m.llm_mo_ta_nguyen_nhan(k, loi) == LO.mo_ta_nguyen_nhan(k, loi), (k, loi)
+            assert m.llm_mo_ta_nguyen_nhan(k, loi) == LO.describe_cause(k, loi), (k, loi)
     for s in ['', 'a', '  một   hai  ', 'một hai, ba bốn; năm.', 'x' * 200, ('từ, ' * 60), 'a b\x1cc d', 'ắ' * 161]:
         for n in (1, 9, 70, 90, 160):
-            assert m.llm_gon(s, n) == LO._gon(s, n), (s, n)
+            assert m.llm_gon(s, n) == LO._compact(s, n), (s, n)
 
 
 # ---------------------------------------------------------------- so hai bản qua máy chủ HTTP giả
@@ -375,13 +375,13 @@ KICH_BAN = {
     'loi_latin1': ([T(500, 'Lỗi tiếng Việt', 'text/plain')], 'o', {}, 5),
     # thân không Content-Type: requests đoán bảng mã (charset_normalizer) nên bản Rust nhường — tests/test_llm_rust_kiem_cheo.py
     'dong_roi_duoc': ([('dong',), OK('ảnh nhỏ')], 'o', {'max_side': 600, 'rotation': 90}, 5),
-    'dong_hai_lan': ([('dong',), ('dong',)], 'o', {'prompt': LO.PROMPT_GOC}, 5),
+    'dong_hai_lan': ([('dong',), ('dong',)], 'o', {'prompt': LO.CORNER_PROMPT}, 5),
     'mang_roi_5xx': ([('dong',), T(503, ''), OK('x')], 'o', {}, 5),
     'cham': ([('cham', 1.2, OK('muộn')), OK('kịp')], 'o', {}, 0.4),
     'dut': ([('dut', 200, 'application/json', b'{"choices"', 500)], 'o', {}, 5),
     'hai_nha': ([T(401, ''), OK('nhà hai')], 'oo', {}, 5),
     'hai_nha_het': ([T(429, ''), T(429, ''), T(429, ''), T(418, 'ấm')], 'oo', {}, 5),
-    'gemini_doc': ([GEM_OK], 'g', {'prompt': LO.PROMPT_VIET_TAY}, 5),
+    'gemini_doc': ([GEM_OK], 'g', {'prompt': LO.HANDWRITING_PROMPT}, 5),
     'gemini_la': ([J({'candidates': []}), J({'candidates': [{'content': {}}]}), J([1, 'x'])], 'ggg', {}, 5),
     'gemini_khong_json': ([T(200, 'không phải json')], 'g', {}, 5),
     'gemini_parts_rong': ([J({'candidates': [{'content': {'parts': []}}]})], 'g', {}, 5),

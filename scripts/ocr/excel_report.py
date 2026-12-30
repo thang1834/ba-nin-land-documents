@@ -32,38 +32,38 @@ import config
 import loi_rust
 from excel_io import set_text
 from ocr import validate
-from ocr.review import COT_NGAY_TU_DO, nam_sinh, sach
+from ocr.review import FREE_DATE_COLUMNS, birth_year, clean
 
 SHEET_DATA = 'BIEU 01'
-SHEET_DOI_CHIEU = 'DoiChieu'           # sheet thêm: không có trong mẫu
-SHEET_CACH_NHAP = 'CachNhap'
-SHEET_TRANG_THAI = 'TrangThaiXacThucSoGiayTo'
-SHEET_DANH_MUC = ('LOAIMUCDICHSUDUNG', 'LOAINGUONGOCCHUYENQUYEN', 'LOAINGUONGOCSUDUNGDAT')
-SHEET_CHUA_DAT = 'Chưa đạt chuẩn'      # sheet thêm (--tach-chua-dat): cùng cột BIEU 01 + cột lý do
-CHUA_DAT_HEADER = 'Lý do chưa đạt chuẩn / vấn đề cần đối chiếu'
+COMPARE_SHEET = 'DoiChieu'           # sheet thêm: không có trong mẫu
+HOW_TO_ENTER_SHEET = 'CachNhap'
+STATUS_SHEET = 'TrangThaiXacThucSoGiayTo'
+CATALOG_SHEET = ('LOAIMUCDICHSUDUNG', 'LOAINGUONGOCCHUYENQUYEN', 'LOAINGUONGOCSUDUNGDAT')
+UNASSIGNED_SHEET = 'Chưa đạt chuẩn'      # sheet thêm (--tach-chua-dat): cùng cột BIEU 01 + cột lý do
+UNASSIGNED_HEADER = 'Lý do chưa đạt chuẩn / vấn đề cần đối chiếu'
 DATA_FIRST_ROW = 5                     # dòng 1–3 tiêu đề, dòng 4 số thứ tự cột (BI4/BJ4 có công thức của mẫu, giữ nguyên)
-DOI_CHIEU_FIRST_ROW = 6                # DoiChieu: dòng 1–3 tiêu đề/thống kê, 5 header
+COMPARE_FIRST_ROW = 6                # DoiChieu: dòng 1–3 tiêu đề/thống kê, 5 header
 ROW_HEIGHT = 20.25
 YELLOW = PatternFill('solid', fgColor='FFFFFF00')
 FONT = Font(name='Times New Roman', size=12)
 # Cột công thức của mẫu (cachnhap: không gõ đè) — cổng kiểm đòi đủ ở dòng 5 của mẫu
-COT_CONG_THUC = ('Y', 'AC', 'AD', 'AH', 'AI', 'AM', 'AN', 'AX', 'BA', 'BC', 'BD', 'BG', 'BI', 'BJ')
-COT_CCCD = ('BC', 'BD')                # công thức chỉ giữ khi I là CCCD 12 số
+FORMULA_COLUMNS = ('Y', 'AC', 'AD', 'AH', 'AI', 'AM', 'AN', 'AX', 'BA', 'BC', 'BD', 'BG', 'BI', 'BJ')
+CCCD_COLUMN = ('BC', 'BD')                # công thức chỉ giữ khi I là CCCD 12 số
 DATE_COLUMNS = {'D', 'J'}              # ghi chữ dd/mm/yyyy (J chỉ có năm: năm; J gõ tự do không phải ngày / năm: nguyên chữ)
 NUMBER_COLUMNS = {'AA', 'AF', 'AK'}
 DATE_FORMAT = '%d/%m/%Y'
 # Tiêu đề cột (dòng 2; dòng 3 với cột con) mà cổng kiểm đòi đúng vị trí; so sau khi bỏ khoảng trắng hai đầu
-TIEU_DE = {('A', 1): 'Số TT', ('B', 1): 'Mã ĐVHC cấp xã', ('C', 2): 'Số phát hành GCN', ('D', 2): 'Ngày cấp GCN',
+TITLE = {('A', 1): 'Số TT', ('B', 1): 'Mã ĐVHC cấp xã', ('C', 2): 'Số phát hành GCN', ('D', 2): 'Ngày cấp GCN',
            ('E', 2): 'Số vào sổ GCN', ('H', 2): 'Họ và tên chủ sử dụng/', ('I', 2): 'Số định danh cá nhân/CCCD',
            ('J', 2): 'Ngày, tháng, năm sinh', ('T', 2): 'Số tờ bản đồ ghi trên GCN', ('U', 2): 'Số thứ tự thửa đất ghi trên GCN',
            ('V', 2): 'Số hiệu tờ trên bản đồ địa chính', ('W', 2): 'Số thứ tự thửa trên bản đồ địa chính', ('X', 2): 'Địa chỉ thửa đất',
            ('Z', 3): 'Loại đất', ('AB', 3): 'Nguồn gốc sử dụng', ('AJ', 3): 'Loại đất', ('AX', 2): 'Tên file quét GCN/CCCD',
            ('AY', 2): 'Phân loại thửa đất', ('AZ', 3): 'Số giấy tờ 1', ('BB', 3): 'Trạng thái xác thực số giấy tờ 1',
            ('BC', 3): 'Số giấy tờ 2', ('BE', 3): 'Trạng thái xác thực số giấy tờ 2', ('BG', 3): 'Loại giấy chứng nhận'}
-DOI_CHIEU_HEADERS = ['STT BIEU 01', 'Mã hồ sơ', 'Họ và tên', 'CCCD / số định danh', 'Ngày sinh', 'Ngày cấp GCN',
+COMPARE_HEADERS = ['STT BIEU 01', 'Mã hồ sơ', 'Họ và tên', 'CCCD / số định danh', 'Ngày sinh', 'Ngày cấp GCN',
                      'Tờ / thửa', 'Diện tích (m²)', 'File GCN', 'File GT', 'Số trang GCN / GT',
                      'Phân loại theo C,D,I,J', 'Thông tin cần đối chiếu', 'Thời hạn trên GCN']
-DOI_CHIEU_WIDTH = [8, 16, 24, 16, 12, 12, 12, 12, 26, 26, 10, 26, 90, 30]
+COMPARE_WIDTH = [8, 16, 24, 16, 12, 12, 12, 12, 26, 26, 10, 26, 90, 30]
 
 
 @loi_rust.choose_read('kiem_mau_5')
@@ -71,13 +71,13 @@ def check_template(path):
     """Cổng kiểm mẫu: đủ sheet, tiêu đề đúng vị trí, đủ công thức ở dòng 5 của BIEU 01 → (mô tả mẫu, [vấn đề])."""
     wb_f = openpyxl.load_workbook(path)
     problems = []
-    for s in (SHEET_DATA, SHEET_CACH_NHAP, SHEET_TRANG_THAI):
+    for s in (SHEET_DATA, HOW_TO_ENTER_SHEET, STATUS_SHEET):
         if s not in wb_f.sheetnames:
             problems.append(f'Thiếu sheet "{s}"')
     if problems:
         return None, problems
     ws = wb_f[SHEET_DATA]
-    for (col, row), name in TIEU_DE.items():
+    for (col, row), name in TITLE.items():
         v = ws[f'{col}{row}'].value
         if str(v or '').strip() != name:
             problems.append(f'{SHEET_DATA}!{col}{row} = {v!r}, mong đợi {name!r}')
@@ -86,9 +86,9 @@ def check_template(path):
         c = ws.cell(DATA_FIRST_ROW, col)
         if isinstance(c.value, str) and c.value.startswith('='):
             formulas[get_column_letter(col)] = c.value
-    thieu = [c for c in COT_CONG_THUC if c not in formulas]
-    if thieu:
-        problems.append(f'Dòng {DATA_FIRST_ROW} của {SHEET_DATA} thiếu công thức mẫu ở cột {", ".join(thieu)}')
+    missing = [c for c in FORMULA_COLUMNS if c not in formulas]
+    if missing:
+        problems.append(f'Dòng {DATA_FIRST_ROW} của {SHEET_DATA} thiếu công thức mẫu ở cột {", ".join(missing)}')
     info = {
         'formulas': formulas,
         'dv': [(str(dv.sqref), dv.type, dv.formula1) for dv in ws.data_validations.dataValidation],
@@ -116,22 +116,22 @@ def _capture_styles(ws, row, max_col):
     phần dưới: bảo vệ ô và kiểu đặt tên của dòng mẫu không chép xuống, như trước nay."""
     styles = {}
     for col in range(1, max_col + 1):
-        goc, styles[col] = ws.cell(row, col)._style, StyleArray()
-        for phan in ('fontId', 'borderId', 'alignmentId', 'fillId', 'numFmtId'):
-            setattr(styles[col], phan, getattr(goc, phan))
+        corner, styles[col] = ws.cell(row, col)._style, StyleArray()
+        for part in ('fontId', 'borderId', 'alignmentId', 'fillId', 'numFmtId'):
+            setattr(styles[col], part, getattr(corner, part))
     return styles
 
 
-def chu_ngay(value):
+def date_text(value):
     """D / J ghi dạng chữ (cachnhap): ngày → 'dd/mm/yyyy'; chỉ có năm (J theo GCN) → '1965'; chuỗi dd/mm/yyyy giữ; khác → ''."""
     if isinstance(value, datetime):
         value = value.date()
     if isinstance(value, date):
         return value.strftime(DATE_FORMAT)
-    d = validate.ngay(value)
+    d = validate.to_date(value)
     if d is not None:
         return d.strftime(DATE_FORMAT)
-    return nam_sinh(value)
+    return birth_year(value)
 
 
 def _set_value(cell, col_letter, value):
@@ -140,15 +140,15 @@ def _set_value(cell, col_letter, value):
     if value is None or value == '':
         cell.value = None
         return
-    if col_letter in DATE_COLUMNS and (chu_ngay(value) or col_letter != COT_NGAY_TU_DO):
-        cell.value = chu_ngay(value) or None
+    if col_letter in DATE_COLUMNS and (date_text(value) or col_letter != FREE_DATE_COLUMNS):
+        cell.value = date_text(value) or None
         cell.number_format = '@'
         return                         # J gõ tự do mà không phải ngày / năm (10/11/2026): ghi nguyên chữ như ô chữ bên dưới
     if col_letter in NUMBER_COLUMNS:
         try:
             cell.value = float(value) if not isinstance(value, (int, float)) else value
         except (TypeError, ValueError):
-            set_text(cell, sach(str(value)))
+            set_text(cell, clean(str(value)))
         cell.number_format = '0.0'
         return
     set_text(cell, ILLEGAL_CHARACTERS_RE.sub('', str(value)))   # ký tự điều khiển lẫn trong chữ OCR → openpyxl từ chối cả file
@@ -181,14 +181,14 @@ def _extend_validations(ws, last_row):
         ws.add_data_validation(ndv)
 
 
-def _ban_rust(ham, ra, template, rows, out_path, batch_id, stats, chua_dat=()):
+def _rust_version(function, output, template, rows, out_path, batch_id, stats, unassigned=()):
     """Gọi bản Rust (rust/crates/bao_cao_5) của write_report. Mẫu không đạt, đã có file, đầu vào lạ → KhongChac, bản Python làm."""
     out_path = Path(out_path)
-    return out_path, ham(Path(template), list(rows), ra or out_path, str(batch_id), stats, list(chua_dat), datetime.now().strftime('%d-%m-%Y'))
+    return out_path, function(Path(template), list(rows), output or out_path, str(batch_id), stats, list(unassigned), datetime.now().strftime('%d-%m-%Y'))
 
 
-@loi_rust.choose_write('ghi_bao_cao_5', _ban_rust)
-def write_report(template, rows, out_path, batch_id, stats, chua_dat=()):
+@loi_rust.choose_write('ghi_bao_cao_5', _rust_version)
+def write_report(template, rows, out_path, batch_id, stats, unassigned=()):
     """
     rows: danh sách dict từ validate.build_rows (khóa là chữ cột + các khóa '_...') — dòng đạt chuẩn, vào BIEU 01.
     chua_dat: dòng chưa đạt chuẩn (có '_ly_do_chua_dat'), ghi vào sheet riêng SHEET_CHUA_DAT cùng cột + cột lý do;
@@ -203,52 +203,52 @@ def write_report(template, rows, out_path, batch_id, stats, chua_dat=()):
     out_path.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(template, out_path)       # mẫu nguồn bất biến, làm việc trên bản sao
     try:
-        return _dien_bao_cao(out_path, info, rows, chua_dat, stats, batch_id)
+        return _fill_report(out_path, info, rows, unassigned, stats, batch_id)
     except BaseException:
         out_path.unlink(missing_ok=True)      # không để lại bản sao mẫu dở (sẽ chặn "Đã có báo cáo" ở lần chạy lại)
         raise
 
 
-def _gia_tri_dong(row):
-    """Giá trị ghi vào các cột nhập của BIEU 01: cột chữ của dòng + BB/BE tính từ AZ / I (validate.cot_giay_to)."""
+def _row_values(row):
+    """Giá trị ghi vào các cột nhập của BIEU 01: cột chữ của dòng + BB/BE tính từ AZ / I (validate.document_column)."""
     out = {k: v for k, v in row.items() if not k.startswith('_')}
-    out.update(validate.cot_giay_to(row))
+    out.update(validate.document_column(row))
     return out
 
 
-def _dien_bao_cao(out_path, info, rows, chua_dat, stats, batch_id):
+def _fill_report(out_path, info, rows, unassigned, stats, batch_id):
     wb = openpyxl.load_workbook(out_path)
     max_col = info['max_col']
     ws_data = wb[SHEET_DATA]
     styles = _capture_styles(ws_data, DATA_FIRST_ROW, max_col)
     _clear_rows(ws_data, DATA_FIRST_ROW)
-    ws_cd = ly_do_col = None
-    if chua_dat:
+    ws_cd = reason_column = None
+    if unassigned:
         # Sao chép BIEU 01 (đã xóa dữ liệu) để giữ tiêu đề 4 dòng và định dạng; thêm cột lý do ở cuối
         ws_cd = wb.copy_worksheet(ws_data)
-        ws_cd.title = SHEET_CHUA_DAT
-        ly_do_col = max_col + 1
-        head = ws_cd.cell(2, ly_do_col)
-        head.value = CHUA_DAT_HEADER
+        ws_cd.title = UNASSIGNED_SHEET
+        reason_column = max_col + 1
+        head = ws_cd.cell(2, reason_column)
+        head.value = UNASSIGNED_HEADER
         head.font, head.border, head.alignment = (copy.copy(ws_cd.cell(2, max_col).font), copy.copy(ws_cd.cell(2, max_col).border),
                                                   Alignment(wrap_text=True, vertical='center', horizontal='center'))
-        ws_cd.cell(4, ly_do_col).value = '-'
-        ws_cd.column_dimensions[get_column_letter(ly_do_col)].width = 70
+        ws_cd.cell(4, reason_column).value = '-'
+        ws_cd.column_dimensions[get_column_letter(reason_column)].width = 70
 
     def fill_sheet(ws, items):
         r = DATA_FIRST_ROW
         for stt, row, missing in items:
             _style_row(ws, r, max_col, styles)
-            for col_letter, value in _gia_tri_dong(row).items():
+            for col_letter, value in _row_values(row).items():
                 if col_letter in info['formulas']:
                     continue                  # không gõ đè cột công thức
                 _set_value(ws[f'{col_letter}{r}'], col_letter, value)
             ws[f'A{r}'].value = stt
-            set_text(ws[f'B{r}'], row.get('B') or None)     # mã ĐVHC cấp xã (ocr/dia_chi.ma_xa); trống = chưa tra được
+            set_text(ws[f'B{r}'], row.get('B') or None)     # mã ĐVHC cấp xã (ocr/dia_chi.commune_code); trống = chưa tra được
             ws[f'B{r}'].number_format = '@'
-            co_cccd = validate.la_cccd(row.get('I'))
+            has_cccd = validate.is_cccd(row.get('I'))
             for col_letter, formula in info['formulas'].items():
-                if col_letter in COT_CCCD and not co_cccd:
+                if col_letter in CCCD_COLUMN and not has_cccd:
                     ws[f'{col_letter}{r}'].value = None   # I trống / CMND 9 số: để trống BC, BD (và BE)
                     continue
                 ws[f'{col_letter}{r}'].value = Translator(formula, origin=f'{col_letter}{DATA_FIRST_ROW}').translate_formula(f'{col_letter}{r}')
@@ -260,25 +260,25 @@ def _dien_bao_cao(out_path, info, rows, chua_dat, stats, batch_id):
             _extend_validations(ws, r - 1)
         return r - DATA_FIRST_ROW
 
-    items = [(i, row, validate.ly_do_xem_lai(row)) for i, row in enumerate(rows, 1)]
+    items = [(i, row, validate.review_reason(row)) for i, row in enumerate(rows, 1)]
     n_all = fill_sheet(ws_data, items)
     n_review = sum(1 for _, _, m in items if m)
-    n_cd = 0
+    n_unassigned = 0
     if ws_cd is not None:
-        n_cd = fill_sheet(ws_cd, [(i, row, validate.ly_do_xem_lai(row)) for i, row in enumerate(chua_dat, 1)])
-        for i, row in enumerate(chua_dat):
-            cell = ws_cd.cell(DATA_FIRST_ROW + i, ly_do_col)
-            set_text(cell, sach(' | '.join(dict.fromkeys([row.get('_ly_do_chua_dat', '')] + list(row.get('_issues', []))))))
+        n_unassigned = fill_sheet(ws_cd, [(i, row, validate.review_reason(row)) for i, row in enumerate(unassigned, 1)])
+        for i, row in enumerate(unassigned):
+            cell = ws_cd.cell(DATA_FIRST_ROW + i, reason_column)
+            set_text(cell, clean(' | '.join(dict.fromkeys([row.get('_ly_do_chua_dat', '')] + list(row.get('_issues', []))))))
             cell.font, cell.alignment = FONT, Alignment(wrap_text=True, vertical='top')
 
-    _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd)
+    _write_compare(wb, rows, stats, batch_id, n_all, n_review, n_unassigned)
     wb.save(out_path)
-    return out_path, {'dong': n_all, 'du_CDIJ': n_all - n_review, 'can_bo_sung': n_review, 'chua_dat': n_cd, 'mau': info}
+    return out_path, {'dong': n_all, 'du_CDIJ': n_all - n_review, 'can_bo_sung': n_review, 'chua_dat': n_unassigned, 'mau': info}
 
 
-def _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd):
+def _write_compare(wb, rows, stats, batch_id, n_all, n_review, n_unassigned):
     """Sheet DoiChieu (thêm vào cuối, không có trong mẫu): mỗi dòng BIEU 01 một dòng truy vết + file bỏ qua / dòng loại bỏ."""
-    ws = wb.create_sheet(SHEET_DOI_CHIEU)
+    ws = wb.create_sheet(COMPARE_SHEET)
     vien = Side(style='thin')
     o_vien = Border(left=vien, right=vien, top=vien, bottom=vien)
     today = datetime.now()
@@ -287,7 +287,7 @@ def _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd):
     ws['A2'].value = (f'{stats.get("pdf_hop_le", 0)} PDF hợp lệ • {stats.get("pdf_bo_qua", 0)} bỏ qua • {stats.get("pdf_loi", 0)} lỗi • '
                       f'{stats.get("ho_so", 0)} hồ sơ • {n_all} dòng người–thửa đạt chuẩn ở {SHEET_DATA} ({n_all - n_review} hoàn chỉnh; '
                       f'{n_review} cần bổ sung, tô vàng)'
-                      + (f' • {n_cd} dòng chưa đạt chuẩn ở sheet "{SHEET_CHUA_DAT}", không có trong {SHEET_DATA}' if n_cd else '') + '. '
+                      + (f' • {n_unassigned} dòng chưa đạt chuẩn ở sheet "{UNASSIGNED_SHEET}", không có trong {SHEET_DATA}' if n_unassigned else '') + '. '
                       f'Mã xã (cột B): {", ".join(sorted({str(r.get("B")) for r in rows if r.get("B")})) or "chưa tra được"}. '
                       'Hoàn chỉnh = đủ C, D, I, J, có địa chỉ thửa, bộ loại đất–diện tích đủ đôi; không xác nhận nội dung đúng pháp lý.')
     ws['A3'].value = ('Mỗi người có tên trên GCN một dòng × mỗi thửa. Diện tích thửa lặp theo người, không cộng tổng diện tích theo số dòng. '
@@ -295,18 +295,18 @@ def _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd):
                       'Dữ liệu OCR chỉ nhập sau khi người kiểm đối chiếu ảnh.')
     for c in ('A2', 'A3'):
         ws[c].font = FONT
-    for col, (ten, rong) in enumerate(zip(DOI_CHIEU_HEADERS, DOI_CHIEU_WIDTH), 1):
-        cell = ws.cell(DOI_CHIEU_FIRST_ROW - 1, col)
-        cell.value = ten
+    for col, (name, rong) in enumerate(zip(COMPARE_HEADERS, COMPARE_WIDTH), 1):
+        cell = ws.cell(COMPARE_FIRST_ROW - 1, col)
+        cell.value = name
         cell.font = Font(name='Times New Roman', size=12, bold=True)
         cell.alignment = Alignment(wrap_text=True, vertical='center', horizontal='center')
         cell.border = o_vien
         ws.column_dimensions[get_column_letter(col)].width = rong
-    r = DOI_CHIEU_FIRST_ROW
+    r = COMPARE_FIRST_ROW
     for i, row in enumerate(rows, 1):
-        values = [i, row.get('_ma_ho_so', ''), row.get('H', ''), row.get('I', ''), chu_ngay(row.get('J')), chu_ngay(row.get('D')),
+        values = [i, row.get('_ma_ho_so', ''), row.get('H', ''), row.get('I', ''), date_text(row.get('J')), date_text(row.get('D')),
                   f"{row.get('T', '')} / {row.get('U', '')}".strip(' /'), row.get('AA', ''), row.get('_file_gcn', ''),
-                  row.get('_file_gt', ''), row.get('_so_trang', ''), '; '.join(validate.ly_do_xem_lai(row)) or row.get('_phan_loai', ''),
+                  row.get('_file_gt', ''), row.get('_so_trang', ''), '; '.join(validate.review_reason(row)) or row.get('_phan_loai', ''),
                   ' | '.join(dict.fromkeys(row.get('_issues', []))) or 'Không có vấn đề tự phát hiện; vẫn cần đối chiếu ảnh.',
                   row.get('_thoi_han', '') or 'Không đọc được']
         for col, v in enumerate(values, 1):
@@ -314,7 +314,7 @@ def _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd):
             if col == 8 and v not in ('', None):
                 _set_value(cell, 'AA', v)
             else:
-                set_text(cell, sach(v) if v not in ('', None) else None)
+                set_text(cell, clean(v) if v not in ('', None) else None)
                 if col in (2, 4, 5, 6):
                     cell.number_format = '@'
             cell.font, cell.border = FONT, o_vien
@@ -322,17 +322,17 @@ def _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd):
         r += 1
     # File bỏ qua / dòng loại bỏ khi rà soát: STT trống
     for sk in stats.get('bo_qua', []):
-        set_text(ws.cell(r, 2), sach(sk.get('ma_ho_so', '')))
-        set_text(ws.cell(r, 9), sach(sk.get('ten_file', '')) if sk.get('loai') == 'GCN' else '')
-        set_text(ws.cell(r, 10), sach(sk.get('ten_file', '')) if sk.get('loai') != 'GCN' else '')
+        set_text(ws.cell(r, 2), clean(sk.get('ma_ho_so', '')))
+        set_text(ws.cell(r, 9), clean(sk.get('ten_file', '')) if sk.get('loai') == 'GCN' else '')
+        set_text(ws.cell(r, 10), clean(sk.get('ten_file', '')) if sk.get('loai') != 'GCN' else '')
         ws.cell(r, 12).value = 'Bỏ qua / lỗi'
-        set_text(ws.cell(r, 13), sach(sk.get('ly_do', '')))
-        for col in range(1, len(DOI_CHIEU_HEADERS) + 1):
+        set_text(ws.cell(r, 13), clean(sk.get('ly_do', '')))
+        for col in range(1, len(COMPARE_HEADERS) + 1):
             ws.cell(r, col).font = FONT
             ws.cell(r, col).border = o_vien
             ws.cell(r, col).alignment = Alignment(wrap_text=True, vertical='top')
         r += 1
-    ws.freeze_panes = f'A{DOI_CHIEU_FIRST_ROW}'
+    ws.freeze_panes = f'A{COMPARE_FIRST_ROW}'
 
 
 # ----------------------------------------------------------------------------
@@ -377,15 +377,15 @@ def recalc_check(report_path, expected_rows, log_dir):
         keep = log_dir / f'{Path(report_path).stem}_recalc_check.xlsx'
         shutil.copy2(conv, keep)
         result['ban_tinh_lai'] = str(keep)
-        loi, kiem = _kiem_tinh_lai(conv, report_path, expected_rows)
-    result['loi'] += loi
-    result['kiem'] += kiem
+        error, check = _verify_recalc(conv, report_path, expected_rows)
+    result['loi'] += error
+    result['kiem'] += check
     result['dat'] = not result['loi']
     return result
 
 
 @loi_rust.choose_read('kiem_tinh_lai_5')
-def _kiem_tinh_lai(conv, report_path, expected_rows):
+def _verify_recalc(conv, report_path, expected_rows):
     """Phần kiểm của recalc_check: bản LibreOffice đã tính lại + báo cáo gốc → ([lỗi], [dòng kiểm])."""
     result = {'loi': [], 'kiem': []}
     wb = openpyxl.load_workbook(conv, data_only=True)
@@ -413,12 +413,12 @@ def _kiem_tinh_lai(conv, report_path, expected_rows):
             result['loi'].append(f'{SHEET_DATA}!AX{r}={ax!r} không theo C={c_val!r}')
         i_val = str(ws[f'I{r}'].value or '')
         bc = str(ws[f'BC{r}'].value or '')
-        if (bc != i_val) if validate.la_cccd(i_val) else bc:
+        if (bc != i_val) if validate.is_cccd(i_val) else bc:
             result['loi'].append(f'{SHEET_DATA}!BC{r}={bc!r} sai: BC = I khi I là CCCD 12 số, trống khi không (I={i_val!r})')
-        mat = [c for c in COT_CONG_THUC if c not in COT_CCCD and not str(wf[f'{c}{r}'].value or '').startswith('=')]
-        if mat:
-            result['loi'].append(f'{SHEET_DATA}!dòng {r}: mất công thức của mẫu ở {", ".join(mat)}')
-        if validate.ngay(ws[f'D{r}'].value) and not ws[f'BG{r}'].value:
+        side = [c for c in FORMULA_COLUMNS if c not in CCCD_COLUMN and not str(wf[f'{c}{r}'].value or '').startswith('=')]
+        if side:
+            result['loi'].append(f'{SHEET_DATA}!dòng {r}: mất công thức của mẫu ở {", ".join(side)}')
+        if validate.to_date(ws[f'D{r}'].value) and not ws[f'BG{r}'].value:
             result['loi'].append(f'{SHEET_DATA}!BG{r} trống dù có ngày cấp')
         b = ws[f'B{r}'].value
         if wf[f'B{r}'].number_format != '@' or (b not in (None, '') and not re.fullmatch(r'\d+', str(b))):
@@ -427,7 +427,7 @@ def _kiem_tinh_lai(conv, report_path, expected_rows):
     if n != expected_rows:
         result['loi'].append(f'Số dòng không khớp: {SHEET_DATA} {n}, mong đợi {expected_rows}')
     # Cấu trúc sau khi ghi (bản openpyxl): sheet, danh sách chọn, external link
-    for s in (SHEET_CACH_NHAP, SHEET_TRANG_THAI):
+    for s in (HOW_TO_ENTER_SHEET, STATUS_SHEET):
         if s not in wb_f.sheetnames:
             result['loi'].append(f'Mất sheet {s}')
     if not wf.data_validations.dataValidation:

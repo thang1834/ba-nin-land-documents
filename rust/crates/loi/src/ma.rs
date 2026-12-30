@@ -7,7 +7,7 @@ fn ky_tu_cam(c: char) -> bool {
     KY_TU_CAM.contains(c) || c < ' '
 }
 
-/// `ingest.ten_thu_muc_ho_so`
+/// `ingest.dossier_folder_name`
 pub fn ten_thu_muc_ho_so(ma: &str) -> String {
     let s: String = py::gop_trang(ma).chars().filter(|&c| !ky_tu_cam(c)).collect();
     cat(cat(&s).trim_end_matches('.')).to_string()
@@ -18,7 +18,7 @@ pub fn khoa_ma_ho_so(ma: &str) -> String {
     py::casefold(&ten_thu_muc_ho_so(&nfc(ma)))
 }
 
-/// `ingest.ma_tu_thu_muc`
+/// `ingest.code_from_folder`
 pub fn ma_tu_thu_muc(ten: &str) -> String {
     let t = py::noi_tu(&py::nfc(ten));
     let hong = t.is_empty()
@@ -31,12 +31,12 @@ pub fn ma_tu_thu_muc(ten: &str) -> String {
     if hong { String::new() } else { t }
 }
 
-/// `validate.la_cccd`
+/// `validate.is_cccd`
 pub fn la_cccd(v: &str) -> bool {
     toan_so(v, 12)
 }
 
-/// `validate.la_cmnd`
+/// `validate.is_id_card`
 pub fn la_cmnd(v: &str) -> bool {
     toan_so(v, 9)
 }
@@ -61,7 +61,7 @@ pub fn loi_ma_xa(ma: &str) -> String {
 
 re!(SO_TO_THUA, r"^(\d{1,5})([a-zA-Z]?)$");
 
-/// `validate.so_to_thua`
+/// `validate.sheet_parcel_number`
 pub fn so_to_thua(v: &str) -> &str {
     let s = cat(v);
     let co = SO_TO_THUA
@@ -74,7 +74,7 @@ pub fn so_to_thua(v: &str) -> &str {
 re!(QS, r"(?i)q~*s");
 re!(VAO_SO, r"^~*([A-ZĐ]{1,3})?[~.\-]*(\d+)");
 
-/// `validate.chuan_so_vao_so`
+/// `validate.normalize_register_number`
 pub fn chuan_so_vao_so(v: &str) -> String {
     let v = py::nfc(v);
     let mut s = cat(&v);
@@ -94,7 +94,7 @@ pub fn chuan_so_vao_so(v: &str) -> String {
 
 re!(SERIAL, r"^([A-ZĐ]{1,2})~*(\d+)$");
 
-/// `extract._chuan_serial`
+/// `extract._normalize_serial`
 pub fn chuan_serial(raw: &str) -> String {
     let v = py::gop_trang(&cat(raw).to_uppercase());
     match SERIAL.captures(&v) {
@@ -114,30 +114,30 @@ pub const TIEN_TO: &str = "CHUACOGIAY";
 pub const MA_TAM_TIEN_TO: &str = "DDK_CHUA_RO_";
 re!(MA, r"^CHUACOGIAY_(\d{5})_(\d{1,5}[a-zA-Z]?)_(\d{1,5}[a-zA-Z]?)(?:~*\(\d+\))?$");
 
-/// `don_dkdd.ma_ho_so`
+/// `don_dkdd.dossier_code`
 pub fn ma_ho_so(ma_xa: &str, to: &str, thua: &str) -> String {
     format!("{TIEN_TO}_{}_{}_{}", cat(ma_xa), cat(to), cat(thua))
 }
 
-/// `don_dkdd.la_ma_ddk`
+/// `don_dkdd.is_ddk_code`
 pub fn la_ma_ddk(s: &str) -> bool {
     MA.is_match(cat(s))
 }
 
-/// `don_dkdd.tach_ma`
+/// `don_dkdd.split_code`
 pub fn tach_ma(s: &str) -> Option<[String; 3]> {
     let m = MA.captures(cat(s))?;
     Some([1, 2, 3].map(|i| m.get(i).map_or(String::new(), |x| x.as_str().to_string())))
 }
 
-/// `don_dkdd.ma_tam`
+/// `don_dkdd.temp_code`
 pub fn ma_tam(ten: &str) -> String {
     let t: String = py::noi_tu(&py::nfc(ten)).chars().filter(|&c| !KY_TU_CAM.contains(c)).collect();
     let t = cat(&t);
     format!("{MA_TAM_TIEN_TO}{}", if t.is_empty() { "khong_ten" } else { t })
 }
 
-/// `don_dkdd.c_tu_to_thua`
+/// `don_dkdd.c_from_sheet_parcel`
 pub fn c_tu_to_thua(ma_xa: &str, t: &str, u: &str) -> String {
     let (t, u) = (so_to_thua(t), so_to_thua(u));
     if ma_xa.is_empty() || t.is_empty() || u.is_empty() {
@@ -146,7 +146,7 @@ pub fn c_tu_to_thua(ma_xa: &str, t: &str, u: &str) -> String {
     ma_ho_so(ma_xa, t, u)
 }
 
-/// `don_dkdd.c_dong`
+/// `don_dkdd.c_row`
 pub fn c_dong(ma_xa: &str, v: &str, w: &str, t: &str, u: &str) -> String {
     if so_to_thua(v).is_empty() || so_to_thua(w).is_empty() {
         c_tu_to_thua(ma_xa, t, u)
@@ -181,7 +181,7 @@ pub fn get_land_category(v: &str) -> &'static str {
     }
 }
 
-/// `extract.khoa_ky_hieu_cu`: 'RT.S' → 'rts'
+/// `extract.old_symbol_key`: 'RT.S' → 'rts'
 pub fn khoa_ky_hieu_cu(raw: &str) -> String {
     fold(raw).chars().filter(char::is_ascii_lowercase).collect()
 }
@@ -212,19 +212,19 @@ fn dong_ke(c: char) -> bool {
     py::la_trang(c) || ".·…_-".contains(c)
 }
 
-/// `don_dkdd._sach`: bỏ chấm dòng kẻ ở cuối
+/// `don_dkdd._clean`: bỏ chấm dòng kẻ ở cuối
 pub(crate) fn sach(s: &str) -> String {
     let s = py::noi_tu(s);
     py::cat_chu(s.trim_end_matches(dong_ke), " ,;:").to_string()
 }
 
-/// `don_dkdd._trong`: giá trị in là dòng kẻ chấm / trống → ''
+/// `don_dkdd._empty`: giá trị in là dòng kẻ chấm / trống → ''
 pub(crate) fn chu_in(s: &str) -> String {
     let s = sach(s);
     if s.chars().all(dong_ke) { String::new() } else { s }
 }
 
-/// `don_dkdd.ma_loai_dat`: 'Đất ở (ONT)' → 'ONT', 'Lúa nước' → 'LUC'…
+/// `don_dkdd.land_type_code`: 'Đất ở (ONT)' → 'ONT', 'Lúa nước' → 'LUC'…
 pub fn ma_loai_dat_don(raw: &str) -> String {
     let s = &chu_in(raw)[..];
     if s.is_empty() {

@@ -25,7 +25,7 @@ Ba lệnh, chạy lần lượt:
                              biết ô nằm ở trang nào của PDF nào; ghi bộ chuẩn (đường dẫn PDF, trang, góc xoay, giá trị người đã kiểm theo
                              trường, chỉ số ảnh rẻ của ocr/tien_xu_ly) ra --ra. Chỉ lấy PDF chụp bằng điện thoại (Producer iOS / CamScanner /
                              Android ML Kit / Haru…; máy quét bỏ qua).
-  --cham <bộ chuẩn>          mỗi trang: RapidOCR (ocr/toa_do.khung_dong) với từng phép trong --phep, khớp giá trị chuẩn bằng toa_do.tim_khung
+  --cham <bộ chuẩn>          mỗi trang: RapidOCR (ocr/toa_do.row_frames) với từng phép trong --phep, khớp giá trị chuẩn bằng toa_do.find_frame
                              (trường C, T, U, AA, H trang GCN; I, J, H trang thẻ); trang bìa (có số phát hành) thêm goi_y_ma.doc_ma. Ghi
                              kết quả từng trang ra --ket-qua.
   --tong-hop <kết quả>       in bảng tổng hợp: phép × nhóm ảnh (tốt / xấu theo chỉ số) × tỉ lệ đúng theo trường × giây/trang; mã bìa: đúng,
@@ -44,7 +44,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 CERTIFICATE_FIELDS = ('C', 'T', 'U', 'AA', 'H')
 ID_CARD_FIELDS = ('I', 'J', 'H')
 DEFAULT_METHODS = 'goc,tu_dong,sang,keo_gian,clahe,khu_nhieu,lam_net,xoay_thang,phong_to'
-RENDER_LONG_EDGE = 2000                  # long edge of the page image rendered from the PDF (near intake size); khung_dong shrinks it to toa_do.CANH_ANH
+RENDER_LONG_EDGE = 2000                  # long edge of the page image rendered from the PDF (near intake size); khung_dong shrinks it to toa_do.IMAGE_SIDE
 
 
 def _source_group(producer, creator):
@@ -98,7 +98,7 @@ def build_benchmark(area_dir, output_path, max_records, seed):
     pages, source_by_pdf = {}, {}
     for xlsx in sorted(Path(area_dir).glob('dot/*/Rà soát*.xlsx')):
         session_dir = xlsx.parent
-        rows = [row for row in review.read_review(str(xlsx)) if row['_trang_thai'] == review.STATUS_DA]
+        rows = [row for row in review.read_review(str(xlsx)) if row['_trang_thai'] == review.STATUS_DONE]
         rows_by_record = defaultdict(list)
         for row in rows:
             rows_by_record[row['_ma_ho_so']].append(row)
@@ -150,7 +150,7 @@ def build_benchmark(area_dir, output_path, max_records, seed):
         print(f'· {session_dir.name}: {taken} hồ sơ', flush=True)
     started_at = time.time()
     for entry in pages.values():                 # cheap metrics on the image rotated as displayed
-        image = toa_do.anh_trang_pdf(entry['pdf'], entry['trang'], entry['goc'], canh=RENDER_LONG_EDGE)
+        image = toa_do.pdf_page_image(entry['pdf'], entry['trang'], entry['goc'], side=RENDER_LONG_EDGE)
         entry['chi_so'] = tien_xu_ly.image_metrics(image, _embedded_image_long_edge(entry['pdf'], entry['trang']))
         entry['ly_do'] = tien_xu_ly.quality_reasons(entry['chi_so'])
     output_path = _outside_project(output_path)
@@ -178,12 +178,12 @@ def _score_page(page, methods, previous, include_good_pages):
     earlier result (resume: only the missing methods run)."""
     from may_chu import goi_y_ma
     from ocr import tien_xu_ly, toa_do
-    image = toa_do.anh_trang_pdf(page['pdf'], page['trang'], page['goc'], canh=RENDER_LONG_EDGE)
+    image = toa_do.pdf_page_image(page['pdf'], page['trang'], page['goc'], side=RENDER_LONG_EDGE)
     started_at = time.time()
     page = dict(page, chi_so=tien_xu_ly.image_metrics(image, _embedded_image_long_edge(page['pdf'], page['trang'])))   # re-measure with current code (benchmark built with old thresholds)
     page['ly_do'] = tien_xu_ly.quality_reasons(page['chi_so'])
     metric_seconds = round(time.time() - started_at, 3)
-    unrotated = toa_do.anh_trang_pdf(page['pdf'], page['trang'], 0, canh=RENDER_LONG_EDGE) if page['goc'] and 'C' in page['truong'] else image
+    unrotated = toa_do.pdf_page_image(page['pdf'], page['trang'], 0, side=RENDER_LONG_EDGE) if page['goc'] and 'C' in page['truong'] else image
     results = dict((previous or {}).get('kq') or {})
     for method in methods:
         if method in results:
@@ -194,8 +194,8 @@ def _score_page(page, methods, previous, include_good_pages):
         result = {}
         if method == 'goc' or page['ly_do'] or include_good_pages:
             method_started_at = time.time()
-            lines = toa_do.khung_dong(_method_image(image, method, page), 2)
-            result['truong'] = {field: toa_do.tim_khung(field, expected, lines) is not None for field, expected in page['truong'].items()}
+            lines = toa_do.row_frames(_method_image(image, method, page), 2)
+            result['truong'] = {field: toa_do.find_frame(field, expected, lines) is not None for field, expected in page['truong'].items()}
             result['giay'] = round(time.time() - method_started_at, 3)
         if 'C' in page['truong'] and (method == 'goc' or not results['goc']['ma']['chac']):   # cover: read the code as intake / rename does (image not LLM-rotated)
             method_started_at = time.time()

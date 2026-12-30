@@ -120,8 +120,8 @@ def test_bang_ra_soat_giu_nguyen_van(tmp_path):
     a = doc['HS1#1']
     assert [a[k] for k in ('H', 'L', 'X', 'E', 'AB')] == DOC[:5] and a['_rel'] == DOC[5] and a['_issues'] == '=1 | +2'
     assert doc['=HS2#1']['_ma_ho_so'] == '=HS2' and doc['=HS2#1']['_file_gcn'] == '=a.pdf'
-    assert _o(f, review.TAB_BO_QUA)['A2'] == ('=HS9', 's') and _o(f, review.TAB_BO_QUA)['D2'] == ('=lý do', 's')
-    assert _o(f, review.TAB_HO_SO)['A2'] == ('=HS2', 's')
+    assert _o(f, review.SKIPPED_TAB)['A2'] == ('=HS9', 's') and _o(f, review.SKIPPED_TAB)['D2'] == ('=lý do', 's')
+    assert _o(f, review.DOSSIER_TAB)['A2'] == ('=HS2', 's')
 
     # sửa ô + thêm dòng tay
     assert review.update_review(f, {'HS1#1': {'_ghi_chu': '=> xem lại', 'H': '=HYPERLINK("x")', 'AA': '=1+1', 'J': '=2'}},
@@ -136,13 +136,13 @@ def test_bang_ra_soat_giu_nguyen_van(tmp_path):
     # nối dòng Bước 4 + đặt Loại bỏ kèm ghi chú
     review.update_review(f, {}, new_rows=[])
     wb = openpyxl.load_workbook(f)
-    wb[review.SHEET].cell(wb[review.SHEET].max_row + 1, 1).value = review.id_cho_loi('HS7')
+    wb[review.SHEET].cell(wb[review.SHEET].max_row + 1, 1).value = review.id_for_error('HS7')
     wb.save(f)
-    n, n_loai, _ = review.noi_review(f, [_dong_ra_soat(7, H='=nối', _issues=['=vấn đề'])], [{'ma_ho_so': '=HS8', 'ly_do': '-lý do'}],
-                                     {'HS7': (1, 1)}, cho_loai_bo=['HS7'], ghi_chu_loai_bo='=OCR lại')
-    assert (n, n_loai) == (1, 1) and _cong_thuc(f, review.SHEET) == [] and _cong_thuc(f, review.TAB_BO_QUA) == []
+    n, n_loai, _ = review.append_review(f, [_dong_ra_soat(7, H='=nối', _issues=['=vấn đề'])], [{'ma_ho_so': '=HS8', 'ly_do': '-lý do'}],
+                                     {'HS7': (1, 1)}, pending_removal=['HS7'], removal_note='=OCR lại')
+    assert (n, n_loai) == (1, 1) and _cong_thuc(f, review.SHEET) == [] and _cong_thuc(f, review.SKIPPED_TAB) == []
     doc = {r['_id']: r for r in review.read_review(f, full=True)}
-    assert doc['HS7#1']['H'] == '=nối' and doc['HS7#1']['_issues'] == '=vấn đề' and doc[review.id_cho_loi('HS7')]['_ghi_chu_kiem'] == '=OCR lại'
+    assert doc['HS7#1']['H'] == '=nối' and doc['HS7#1']['_issues'] == '=vấn đề' and doc[review.id_for_error('HS7')]['_ghi_chu_kiem'] == '=OCR lại'
     assert doc['HS1#1']['H'] == '=HYPERLINK("x")'                      # dòng cũ còn nguyên sau khi nối
 
 
@@ -180,15 +180,15 @@ def test_bao_cao_5_o_chu_nguyen_van(tmp_path):
         'C': (DOC[0], 's'), 'H': (DOC[5], 's'), 'L': (DOC[1], 's'), 'X': (DOC[2], 's'), 'E': (DOC[3], 's'), 'AB': (DOC[4], 's'),
         'AA': ('=1+1', 's'), 'J': ('=2', 's'), 'B': ('=07519', 's')}
     # công thức chỉ còn ở cột công thức của mẫu (và dòng 4 của mẫu)
-    for ten in (excel_report.SHEET_DATA, excel_report.SHEET_CHUA_DAT):
+    for ten in (excel_report.SHEET_DATA, excel_report.UNASSIGNED_SHEET):
         la = [k for k in _cong_thuc(f, ten) if int(''.join(c for c in k if c.isdigit())) >= excel_report.DATA_FIRST_ROW
               and ''.join(c for c in k if c.isalpha()) not in cot_ct]
         assert la == [], ten
     assert o['Y5'][1] == 'f' and o['AX6'][1] == 'f'
-    cd_o = _o(f, excel_report.SHEET_CHUA_DAT)
+    cd_o = _o(f, excel_report.UNASSIGNED_SHEET)
     assert cd_o['H5'] == ('=chưa đạt', 's') and ('=lý do | +x', 's') in cd_o.values()
-    dc = _o(f, excel_report.SHEET_DOI_CHIEU)
-    assert _cong_thuc(f, excel_report.SHEET_DOI_CHIEU) == []
+    dc = _o(f, excel_report.COMPARE_SHEET)
+    assert _cong_thuc(f, excel_report.COMPARE_SHEET) == []
     assert (dc['B6'], dc['C6'], dc['I6'], dc['M6'], dc['N6']) == (('=HS1', 's'), (DOC[5], 's'), ('=a.pdf', 's'), ('=vấn đề', 's'), ('@hạn', 's'))
     assert (dc['B8'], dc['I8'], dc['M8'], dc['B9'], dc['J9'], dc['M9']) == (
         ('=HS9', 's'), ('=x.pdf', 's'), ('=bỏ', 's'), ('-HS8', 's'), ('@y.pdf', 's'), ('+bỏ', 's'))

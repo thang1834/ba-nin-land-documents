@@ -188,7 +188,7 @@ _TOTAL_PARCEL_NUMBER = re.compile(r'tổng\s*số\s*thửa\s*:?\s*(\d+)', re.I)
 
 def written_parcel_total(texts):
     """Số thửa ghi dưới khung tờ ("Tổng số thửa : 37") → int hoặc None — để đối chiếu số thửa đọc được."""
-    for t in nhan.giai_ma_texts(texts):
+    for t in nhan.decode_texts(texts):
         m = _TOTAL_PARCEL_NUMBER.search(unicodedata.normalize('NFC', ' '.join(t['lines'])))
         if m:
             return int(m.group(1))
@@ -263,7 +263,7 @@ def frame_segments(segments, dropped_levels):
 def process(raw, sheet_number, land_kind_codes, level=None, central_meridian=config.VN2000_CENTRAL_MERIDIAN,
           frame=config.MAP_WGS84_FRAME, log=lambda s: None, keep_frame=None):
     """
-    raw từ doc_dgn.doc → dict JSON của tờ (không ghi file). Tách khỏi I/O để test được không cần MicroStation.
+    raw từ doc_dgn.read → dict JSON của tờ (không ghi file). Tách khỏi I/O để test được không cần MicroStation.
     Level ranh, không chỉ định (14/11/2026): level ranh chuẩn STANDARD_BOUNDARY_LEVELS (ranh thửa, giao thông, thủy hệ); level khác chỉ thêm
     khi dựng thêm thửa khớp diện tích nhãn mà không cắt hỏng thửa đã khớp, không đẻ mặt không nhãn (thửa chỉnh lý vẽ ở Level 2 / 7 / 8).
     Trước đó dùng MỌI level có nét (05/11/2026): khung trong vẽ bằng 4 nét rời (Level 62 tờ 117 Cẩm Lý) thành "thửa" 49 ha phủ cả tờ,
@@ -307,8 +307,8 @@ def process(raw, sheet_number, land_kind_codes, level=None, central_meridian=con
         log(f'  bỏ nhãn độ cao đồng mức ở level {", ".join(sorted(height))}')
 
     def use(tap):
-        done_giac, account_shape = hinh_hoc.dung_da_giac([s['pts'] for s in segment if s['level'] in tap], tach_cat=True)
-        parcel, account = ghep.ghep(done_giac, texts, land_kind_codes, sheet_number, total)
+        done_giac, account_shape = hinh_hoc.build_polygons([s['pts'] for s in segment if s['level'] in tap], split_cut=True)
+        parcel, account = ghep.merge_parcels(done_giac, texts, land_kind_codes, sheet_number, total)
         return parcel, {**account_shape, **account}, sum(1 for t in parcel if t['so_thua'] is not None and _area_matches(t))
 
     def no_number(parcel):
@@ -378,29 +378,29 @@ def process(raw, sheet_number, land_kind_codes, level=None, central_meridian=con
     if keep_frame:
         before = len(parcel)
         k0, items_frame = keep_frame
-        parcel = [t for t in parcel if khung_to.belongs_to_frame(hinh_hoc.tam(t['vn2000']), k0, items_frame)]
+        parcel = [t for t in parcel if khung_to.belongs_to_frame(hinh_hoc.center(t['vn2000']), k0, items_frame)]
         account = {**account, 'so_da_giac': len(parcel), 'co_so_thua': sum(1 for t in parcel if t['so_thua'] is not None),
               'bo_ngoai_khung': before - len(parcel)}
     account['lech_so_ghi'] = number_deviation(parcel, total)
     log(f'  chọn level "{level}", đang chuyển tọa độ {len(parcel)} thửa sang WGS84…')
     for t in parcel:
         xs, ys = zip(*t['vn2000'])
-        lons, lats = toa_do.vn2000_sang_wgs84(xs, ys, central_meridian)
+        lons, lats = toa_do.vn2000_to_wgs84(xs, ys, central_meridian)
         t['wgs84'] = [(round(lon, 7), round(lat, 7)) for lon, lat in zip(lons, lats)]
-        cx, cy = hinh_hoc.tam(t['vn2000'])
-        lon, lat = toa_do.vn2000_sang_wgs84([cx], [cy], central_meridian)
+        cx, cy = hinh_hoc.center(t['vn2000'])
+        lon, lat = toa_do.vn2000_to_wgs84([cx], [cy], central_meridian)
         t['tam'] = (round(lon[0], 7), round(lat[0], 7))
     # xứ đồng: tên + ranh vùng (không phải thuộc tính thửa) — chỉ khi có level xứ đồng; tách từ file tổng thì
     # chỉ giữ xứ đồng có tâm trong khung (cùng luật như thửa)
     hamlets = []
-    for e in ghep.xu_dong(raw['texts'], raw['doan'], land_kind_codes):
+    for e in ghep.field_lines(raw['texts'], raw['doan'], land_kind_codes):
         if keep_frame and not khung_to.belongs_to_frame(e['tam'], *keep_frame):
             continue
-        lon, lat = toa_do.vn2000_sang_wgs84([e['tam'][0]], [e['tam'][1]], central_meridian)
+        lon, lat = toa_do.vn2000_to_wgs84([e['tam'][0]], [e['tam'][1]], central_meridian)
         boundary = None
         if e['ranh']:
             xs, ys = zip(*e['ranh'])
-            lons, lats = toa_do.vn2000_sang_wgs84(xs, ys, central_meridian)
+            lons, lats = toa_do.vn2000_to_wgs84(xs, ys, central_meridian)
             boundary = [(round(x, 7), round(y, 7)) for x, y in zip(lons, lats)]
         hamlets.append({'ten': e['ten'], 'tam': (round(lon[0], 7), round(lat[0], 7)), 'ranh': boundary})
     if hamlets:
@@ -413,7 +413,7 @@ def process(raw, sheet_number, land_kind_codes, level=None, central_meridian=con
         error = oversize_error(parcel)
     elif dominant_number_error(parcel):
         error = dominant_number_error(parcel)
-    elif parcel and not toa_do.kiem_tra_khung(*parcel[0]['tam'], frame):
+    elif parcel and not toa_do.check_bounds(*parcel[0]['tam'], frame):
         error = (f'Tọa độ WGS84 {parcel[0]["tam"]} nằm ngoài khung {frame}: kiểm tra VN2000_KINH_TUYEN_TRUC '
                f'(đang {central_meridian}) trong scripts/config.py')
     return {
@@ -480,7 +480,7 @@ def main(argv=None):
     if a.to is not None and len(files) > 1:
         print('--to chỉ dùng khi xuất một file')
         return 1
-    land_kind_codes = nhan.ma_loai_dat_tu_json(json.load(open(config.LAND_CODES_JSON, encoding='utf-8')))
+    land_kind_codes = nhan.land_type_codes_from_json(json.load(open(config.LAND_CODES_JSON, encoding='utf-8')))
     out_dir = Path(a.out)
     raw_dir = out_dir / 'raw'
     raw_dir.mkdir(parents=True, exist_ok=True)
@@ -519,7 +519,7 @@ def main(argv=None):
 
     # ---- 1b. đọc qua MicroStation: K phiên ngầm song song (mỗi phiên một tiến trình con, chia file vòng tròn);
     #          phiên nào không mở được MicroStation (giấy phép, bộ nhớ) thì file của nó đọc tuần tự bằng một phiên ở đây
-    if can_ms and not (read_can := doc_dgn.co_the_doc())[0]:       # macOS / thiếu pywin32: một dòng thay vì mỗi file một lỗi
+    if can_ms and not (read_can := doc_dgn.can_read())[0]:       # macOS / thiếu pywin32: một dòng thay vì mỗi file một lỗi
         print(f'✗ {read_can[1]} — {len(can_ms)} file cần đọc qua MicroStation chưa đọc')
         error += len(can_ms)
         can_ms = []
@@ -539,9 +539,9 @@ def main(argv=None):
                 print_row(f, sheet_number, response_staff)
                 try:
                     if session is None:
-                        session = doc_dgn.PhienMicroStation(pid_dir=out_dir, log=print).__enter__()
-                    raw = doc_dgn.doc(f, log=print, cach=a.cach, pid_dir=out_dir, ms=session)
-                except doc_dgn.LoiMicroStation as e:
+                        session = doc_dgn.MicroStationSession(pid_dir=out_dir, log=print).__enter__()
+                    raw = doc_dgn.read(f, log=print, method=a.cach, pid_dir=out_dir, ms=session)
+                except doc_dgn.MicroStationError as e:
                     print(f'  ✗ {e}')
                     error += 1
                     continue
@@ -560,13 +560,13 @@ def _gate_receive_ms(idx, items_file, out_dir, way, q):
     row = []
     log = row.append
     try:
-        session = doc_dgn.PhienMicroStation(pid_dir=out_dir, log=log).__enter__()
-    except doc_dgn.MicroStationDangMo:
+        session = doc_dgn.MicroStationSession(pid_dir=out_dir, log=log).__enter__()
+    except doc_dgn.MicroStationAlreadyOpen:
         # COM đơn thể hiện: không có ustation.exe mới, đối tượng là MicroStation của phiên khác → phiên tự từ chối, không dùng chung
         q.put(('loi_phien', idx, 'MicroStation không mở thêm được cửa sổ riêng (COM đơn thể hiện)', [p for p, _ in items_file]))
         q.put(('het', idx))
         return
-    except doc_dgn.LoiMicroStation as e:
+    except doc_dgn.MicroStationError as e:
         q.put(('loi_phien', idx, str(e), [p for p, _ in items_file]))
         q.put(('het', idx))
         return
@@ -577,9 +577,9 @@ def _gate_receive_ms(idx, items_file, out_dir, way, q):
             t0 = time.time()
             error = None
             try:
-                raw = doc_dgn.doc(Path(path), log=log, cach=way, pid_dir=out_dir, ms=session)
+                raw = doc_dgn.read(Path(path), log=log, method=way, pid_dir=out_dir, ms=session)
                 _write_json(raw_path, raw)
-            except doc_dgn.LoiMicroStation as e:
+            except doc_dgn.MicroStationError as e:
                 error = str(e)
             except Exception as e:                    # phiên lỗi lạ: báo rồi đọc tiếp file sau, không làm chết cả lượt
                 error = f'{type(e).__name__}: {e}'

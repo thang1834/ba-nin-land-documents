@@ -125,7 +125,7 @@ fn ma_theo_ten(thap: &str) -> &'static str {
 }
 
 /// `_land_code`
-/// `bool(NGAY_CAP_F.search(ft))` trên chữ đã fold (banin buoc-4: lượt đọc lại viết tay bằng dải cắt cho đủ dòng ngày — `extract.dai_cat_du`)
+/// `bool(NGAY_CAP_F.search(ft))` trên chữ đã fold (banin buoc-4: lượt đọc lại viết tay bằng dải cắt cho đủ dòng ngày — `extract.full_crop_band`)
 pub fn co_ngay_cap(ft: &str) -> Kq<bool> {
     NGAY_CAP.co(ft)
 }

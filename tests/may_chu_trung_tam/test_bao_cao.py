@@ -148,7 +148,7 @@ def test_vung_tam_doc_lai_ra_dung_du_lieu(phien, du_lieu, tmp_path):
     assert [(d['ma'], d['bao_cao'], d['ngay'], d['dau']) for d in so] == [('HS0', 'dot/ocr_thon_a/bao_cao/Cu.xlsx', '2026-11-10', 'aaaa')]
     td = cfg.batch_folder(PHIEN_MAY, batch_dir=dd['BATCH_DIR'])
     assert json.loads(td['MANIFEST'].read_text(encoding='utf-8'))['don_vi'] == 'Thôn A' and json.loads(td['SUMMARY'].read_text(encoding='utf-8'))['ho_so'] == 2
-    js = ingest.tim_json_ho_so(td['BATCH'])
+    js = ingest.find_dossier_json(td['BATCH'])
     assert sorted(json.loads(p.read_text(encoding='utf-8'))['ma_ho_so'] for p in js) == ['HS 2/x', 'HS1']
 
 
@@ -788,7 +788,7 @@ def _them_pdf(phien, kho, tmp_path, po, tep):
             phien.add(t)
             phien.flush()
             phien.add(M.HoSoTep(ho_so_id=hs.id, ten=ten, tep_id=t.id, so_trang=1))
-            files.append({'ten_file': ten, 'duong_dan': f'{ingest.ten_thu_muc_ho_so(ma)}\\{ten}', 'sha256': sha256, 'kich_thuoc': co,
+            files.append({'ten_file': ten, 'duong_dan': f'{ingest.dossier_folder_name(ma)}\\{ten}', 'sha256': sha256, 'kich_thuoc': co,
                           'ma_ho_so': ma, 'loai': 'GT' if '- GT' in ten else 'GCN', 'trang_thai': 'ok'})
             nd[(ma, ten)] = noi_dung
     po.manifest = {**(po.manifest or {}), 'files': files}
@@ -978,12 +978,12 @@ class _DriveCham:
         self.tep, self.cham, self.dang, self.nhieu_nhat, self.da_tai = tep, cham, 0, 0, []
         self.khoa = threading.Lock()
 
-    def tai_ve(self, file_id, dich, sha256_mong_doi=None):
+    def download(self, file_id, destination, expected_sha256=None):
         with self.khoa:
             self.dang += 1
             self.nhieu_nhat = max(self.nhieu_nhat, self.dang)
         time.sleep(self.cham)
-        Path(dich).write_bytes(self.tep[file_id])
+        Path(destination).write_bytes(self.tep[file_id])
         with self.khoa:
             self.dang -= 1
             self.da_tai.append(file_id)

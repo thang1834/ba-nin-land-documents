@@ -42,7 +42,7 @@ def doc_ngay(text, year_only=False):
     text = unicodedata.normalize('NFC', str(text or '')).strip()
     if not text:
         return None
-    if year_only and review.nam_sinh(text):
+    if year_only and review.birth_year(text):
         return text
     if match := re.fullmatch(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?', text):
         year, month, day = map(int, match.groups())
@@ -89,8 +89,8 @@ def ngay_cho_lich(value):
         value = value.date()
     if isinstance(value, date):
         return (value, '', '') if NGAY_MIN <= value <= NGAY_MAX else (None, '', value.isoformat())
-    if review.nam_sinh(value):
-        return None, review.nam_sinh(value), ''
+    if review.birth_year(value):
+        return None, review.birth_year(value), ''
     text = unicodedata.normalize('NFC', str(value or '')).strip()
     if not text:
         return None, '', ''
@@ -158,7 +158,7 @@ def tinh_thay_doi(row, values, status, note):
 
 def hang_cho_canh_bao(row):
     """Adapter: dòng của read_review(full=True) có _issues là chuỗi ' | ' và không có _fields_src →
-    dạng mà review.muc_canh_bao chấp nhận."""
+    dạng mà review.warning_level chấp nhận."""
     copy_row = dict(row)
     issues = copy_row.get('_issues') or []
     if isinstance(issues, str):
@@ -170,7 +170,7 @@ def hang_cho_canh_bao(row):
 
 @loi_rust.choose('muc_canh_bao')
 def muc_canh_bao(row):
-    return review.muc_canh_bao(hang_cho_canh_bao(row))
+    return review.warning_level(hang_cho_canh_bao(row))
 
 
 def ly_do_khong_xoa(rows, row):
@@ -196,7 +196,7 @@ def dong_chep(row, rows=()):
     Đã kiểm), ghi chú nói chép từ dòng nào. Dạng new_rows của update_review."""
     new_row = {column: row.get(column, '') for column, _ in review.DATA_COLUMNS}
     gcn_file, gt_file = file_anh(row, rows)
-    new_row.update({'_ma_ho_so': row['_ma_ho_so'], '_file_gcn': gcn_file, '_file_gt': gt_file, '_trang_thai': review.STATUS_CHUA,
+    new_row.update({'_ma_ho_so': row['_ma_ho_so'], '_file_gcn': gcn_file, '_file_gt': gt_file, '_trang_thai': review.STATUS_PENDING,
                 '_ghi_chu': f'Chép từ dòng {row["_id"]}'})
     return new_row
 
@@ -240,20 +240,20 @@ def hang_form(is_application_row=False):
 
 
 def la_dong_don(row):
-    """Dòng thuộc hồ sơ đơn ĐKĐĐ chưa có GCN (ocr/don_dkdd.la_dong_ddk)."""
+    """Dòng thuộc hồ sơ đơn ĐKĐĐ chưa có GCN (ocr/don_dkdd.is_ddk_row)."""
     from ocr import don_dkdd
-    return don_dkdd.la_dong_ddk(row)
+    return don_dkdd.is_ddk_row(row)
 
 
 def c_dong_don(values, original, commune_code=None):
-    """C của dòng đơn khi Lưu: mã xã của địa bàn + V + W đang có trên form, V / W thiếu thì T + U (don_dkdd.c_dong, 19/11/2026) —
+    """C của dòng đơn khi Lưu: mã xã của địa bàn + V + W đang có trên form, V / W thiếu thì T + U (don_dkdd.c_row, 19/11/2026) —
     thiếu mã xã hoặc cả hai cặp → ''. Người kiểm sửa tờ / thửa thì C (và tên file xuất ở Bước 5) đổi theo; trang tính sẵn cùng cách
     (ra-soat.ts cDongDon) để C đổi ngay khi gõ. commune_code=None: mã xã của địa bàn đang làm trên máy (config.read_commune_code);
     máy chủ trung tâm truyền mã xã của địa bàn trong CSDL (chuỗi, có thể '')."""
     from ocr import don_dkdd
     import config
     get_value = lambda column: values.get(column, original.get(column))                 # noqa: E731
-    return don_dkdd.c_dong(config.read_commune_code() if commune_code is None else commune_code, get_value('V'), get_value('W'), get_value('T'), get_value('U'))
+    return don_dkdd.c_row(config.read_commune_code() if commune_code is None else commune_code, get_value('V'), get_value('W'), get_value('T'), get_value('U'))
 
 
 # Ô Loại đất 1 / 2 / 3: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác
@@ -282,12 +282,12 @@ def lua_chon_loai_dat(current='', other_codes=(), counts=None):
 # Ô chọn gõ được (07/11/2026, người dùng yêu cầu): R / M / N danh mục cố định; X (địa chỉ thửa) theo thôn của địa bàn + địa chỉ đang có
 # trong bảng. Máy đọc có thể ghi chữ khác danh mục (R "Tặng cho", "Phân chia quyền sử dụng đất chung của hộ gia đình"): giá trị đang có
 # ngoài danh sách đứng ngay sau ô trống như ô Loại đất, không bị đổi khi Lưu.
-LUA_CHON_CO_DINH = {'I': [validate.I_CHET],                        # I: gõ số CCCD, hoặc chọn Chết (22/11/2026)
+LUA_CHON_CO_DINH = {'I': [validate.DEAD_I],                        # I: gõ số CCCD, hoặc chọn Chết (22/11/2026)
                     'R': ['Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế'],
                     'M': ['Hộ gia đình', 'Vợ chồng', 'Đồng sử dụng', 'Cộng đồng dân cư', 'Tổ chức', 'Cá nhân'],
                     'N': ['Cá nhân', 'Chủ hộ', 'Chồng', 'Vợ', 'Người đại diện', 'Thành viên'],
                     # Nguồn gốc 1/2/3: sổ đỏ / sổ hồng × đất ở (có thu tiền) / loại khác (không thu tiền) — đúng chữ Bước 5 ghi
-                    **{column: list(validate.NGUON_GOC_MAU.values()) for column in ('AB', 'AG', 'AL')}}
+                    **{column: list(validate.SAMPLE_ORIGIN.values()) for column in ('AB', 'AG', 'AL')}}
 
 
 def dia_chi_thon():
@@ -371,7 +371,7 @@ def ma_loai_dat_mau():
     import config
     from ban_do import nhan
     try:
-        return tuple(sorted(nhan.ma_loai_dat_tu_json(json.loads(Path(config.LAND_CODES_JSON).read_text(encoding='utf-8')))))
+        return tuple(sorted(nhan.land_type_codes_from_json(json.loads(Path(config.LAND_CODES_JSON).read_text(encoding='utf-8')))))
     except (OSError, ValueError):
         return ()
 
@@ -621,7 +621,7 @@ def gia_tri_widget(column, value):
     if column in review.DATE_COLS:
         if isinstance(value, date):
             return f'{value:%d/%m}/{value.year:04d}'
-        return review.nam_sinh(value) or (str(value or '').strip() if column == COT_NGAY_SINH else '')
+        return review.birth_year(value) or (str(value or '').strip() if column == COT_NGAY_SINH else '')
     if column in review.NUM_COLS:
         return chuoi_dien_tich(value)
     return str(value or '')
@@ -639,7 +639,7 @@ def da_lam_cua_phien(rows, source=None):
     if done_list is None:
         return out
     for item in rows:
-        if item.get('_trang_thai') == review.STATUS_LOAI:
+        if item.get('_trang_thai') == review.STATUS_REJECTED:
             continue
         done_rows = done_list.row_of_code(item.get('C')) or done_list.row_of_code(item.get('_ma_ho_so'))
         if done_rows:

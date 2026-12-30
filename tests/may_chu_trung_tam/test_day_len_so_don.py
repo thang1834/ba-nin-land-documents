@@ -28,7 +28,7 @@ def so(goc):  # noqa: F811
     s = SD.SoDon(dd['FORM_ENTRY_DIR'])
 
     def don(ma, thon, luc, phien='', gt=False, anh=None):
-        tm = cfg.dkdd_source_folder(thon, dd['INPUT_SIGNED_FORMS']) / ingest.ten_thu_muc_ho_so(ma)
+        tm = cfg.dkdd_source_folder(thon, dd['INPUT_SIGNED_FORMS']) / ingest.dossier_folder_name(ma)
         _pdf(tm / f'{ma} - GCN.pdf', 2)
         if gt:
             _pdf(tm / f'{ma} - GT.pdf', 1, mau='gray')

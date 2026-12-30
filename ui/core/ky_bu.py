@@ -104,7 +104,7 @@ def add_late_signature(tracker, record_id, signature, locality, source=''):
         record = tracker.doc(record_id)                        # đọc lại trong khóa: nơi khác vừa ký bù xong
         if 'chu_ky' in (record.get('anh') or []):
             raise LateSignatureError('da_ky', f'Đơn {code} đã có chữ ký — muốn ký lại thì mở đơn ở trang Nhập đơn đăng ký, ký lại rồi bấm Lưu vào hồ sơ.', 409)
-        folder_name = ingest.ten_thu_muc_ho_so(config.nfc(code))
+        folder_name = ingest.dossier_folder_name(config.nfc(code))
         try:
             folder = config.dkdd_source_folder(village, locality['INPUT_SIGNED_FORMS']) / folder_name
         except ValueError as error:

@@ -61,8 +61,8 @@ def _td():
 def rapid_gia(monkeypatch):
     eng = RapidGia(GCN1)
     for m in {toa_do, _td()}:
-        monkeypatch.setattr(m, 'co_rapidocr', lambda: True)
-        monkeypatch.setattr(m, '_lay_engine', lambda luong=None: eng)
+        monkeypatch.setattr(m, 'has_rapidocr', lambda: True)
+        monkeypatch.setattr(m, '_get_engine', lambda luong=None: eng)
     return eng
 
 
@@ -75,48 +75,48 @@ def _png(path, w=100, h=140):
 def test_khung_dong_chuan_hoa_0_1(rapid_gia, tmp_path):
     """Hộp 4 điểm theo điểm ảnh → [text, x0, y0, x1, y1, conf] 0–1 làm tròn 4 chữ số, bỏ dòng điểm < 0,5, xếp từ trên xuống;
     nhận ảnh PIL / đường dẫn / bytes."""
-    k = toa_do.khung_dong(_png(tmp_path / 'a.png', 200, 280))
+    k = toa_do.row_frames(_png(tmp_path / 'a.png', 200, 280))
     assert rapid_gia.goi == [(200, 280)] and len(k) == len(GCN1) - 1 and 'mo qua' not in [d[0] for d in k]
-    assert toa_do.khung_dong(_png(tmp_path / 'to.png', 2480, 3508)) == k and rapid_gia.goi[-1] == (990, 1400)   # ảnh 300 dpi thu về 1400 px
-    assert toa_do.CANH_ANH == 1400
+    assert toa_do.row_frames(_png(tmp_path / 'to.png', 2480, 3508)) == k and rapid_gia.goi[-1] == (990, 1400)   # ảnh 300 dpi thu về 1400 px
+    assert toa_do.IMAGE_SIDE == 1400
     assert k[0] == ['CONG HOA XA HOI CHU NGHIA VIET NAM', 0.27, 0.03, 0.73, 0.05, 0.94] and k[-1][0] == 'ZZ 99000001'
-    assert toa_do.khung_dong((tmp_path / 'a.png').read_bytes()) == k and toa_do.khung_dong(str(tmp_path / 'a.png')) == k
+    assert toa_do.row_frames((tmp_path / 'a.png').read_bytes()) == k and toa_do.row_frames(str(tmp_path / 'a.png')) == k
     rapid_gia.dong = []
-    assert toa_do.khung_dong(_png(tmp_path / 'b.png')) == []
+    assert toa_do.row_frames(_png(tmp_path / 'b.png')) == []
 
 
 def test_tim_khung_theo_loai_cot():
     """Khớp giá trị ô với dòng: số CCCD bỏ khoảng cách (dòng có nhãn CCCD), mã GCN, tờ / thửa từ riêng + bắt buộc nhãn, ngày viết số rời,
     diện tích dấu phẩy, tên bỏ dấu chịu sai 2 ký tự, mã loại đất theo tên; bề ngang thu về đoạn chữ khớp; không khớp → None."""
-    b = toa_do.tim_khung('I', '012345678901', GCN1)
+    b = toa_do.find_frame('I', '012345678901', GCN1)
     assert b[1] == 0.26 and b[3] == 0.28 and 0.3 < b[0] < 0.4 and 0.45 < b[2] <= 0.5          # cuối dòng tên chủ
-    h = toa_do.tim_khung('H', 'Nguyễn Văn Giả', GCN1)
+    h = toa_do.find_frame('H', 'Nguyễn Văn Giả', GCN1)
     assert h[1] == 0.26 and 0.11 < h[0] < 0.14 and 0.25 < h[2] < 0.3                           # sau "Ong "
-    assert toa_do.tim_khung('H', 'Lê Thị Hoài Giả', GCN1)[1] == 0.28                            # OCR rơi hai chữ "i"
-    assert toa_do.tim_khung('H', 'Trần Văn Không Có', GCN1) is None
-    t, u = toa_do.tim_khung('T', '50', GCN1), toa_do.tim_khung('U', '633', GCN1)
+    assert toa_do.find_frame('H', 'Lê Thị Hoài Giả', GCN1)[1] == 0.28                            # OCR rơi hai chữ "i"
+    assert toa_do.find_frame('H', 'Trần Văn Không Có', GCN1) is None
+    t, u = toa_do.find_frame('T', '50', GCN1), toa_do.find_frame('U', '633', GCN1)
     assert t[1] == u[1] == 0.34 and u[0] < t[0] and t[2] <= 0.39                                # cùng dòng thửa / tờ, thửa đứng trước
-    assert toa_do.tim_khung('U', '8', GCN1) is None                                              # "8" trong dòng ngày: không có nhãn thửa
+    assert toa_do.find_frame('U', '8', GCN1) is None                                              # "8" trong dòng ngày: không có nhãn thửa
     roi = [['a. Thura dt so; 633; to bn do s: 50,', 0.09, 0.34, 0.39, 0.36, 0.9]]                 # nhãn in rơi nguyên âm (OCR thật)
-    assert toa_do.tim_khung('T', '50', roi)[1] == 0.34 and toa_do.tim_khung('U', '633', roi)[1] == 0.34
-    assert toa_do.tim_khung('C', 'ZZ 99000001', GCN1) == [0.05, 0.855, 0.21, 0.88]
-    assert toa_do.tim_khung('C', 'ZZ 99000002', GCN1) == [0.05, 0.855, 0.21, 0.88]              # sai 1 ký tự (mã ≥ 10)
-    assert toa_do.tim_khung('C', 'ZY 99000002', GCN1) is None
-    d = toa_do.tim_khung('D', date(2025, 4, 8), GCN1)
-    assert d[1] == 0.61 and d[0] > 0.55 and toa_do.tim_khung('D', '2025-04-08', GCN1) == d and toa_do.tim_khung('D', '08/04/2025', GCN1) == d
-    assert toa_do.tim_khung('D', '2025-04-09', GCN1) is None and toa_do.tim_khung('J', '2025', GCN1)[1] == 0.61
-    assert toa_do.tim_khung('AA', 113.6, GCN1)[1] == 0.34 and toa_do.tim_khung('AA', '113,6', GCN1)[0] > 0.6
-    assert toa_do.tim_khung('AA', 113, GCN1) is None and toa_do.tim_khung('AA', 'abc', GCN1) is None
-    assert toa_do.tim_khung('Z', 'ONT', GCN1)[1] == 0.36 and toa_do.tim_khung('Z', 'LUC', GCN1) is None
-    assert toa_do.tim_khung('X', 'thôn Mẫu, xã Thử Nghiệm, huyện Giả, tỉnh Ví Dụ', GCN1)[1] == 0.38      # ≥ 60 % từ (dài > 30)
-    assert toa_do.tim_khung('H', '', GCN1) is None and toa_do.tim_khung('H', 'x', []) is None and toa_do.tim_khung('D', 'xx', GCN1) is None
+    assert toa_do.find_frame('T', '50', roi)[1] == 0.34 and toa_do.find_frame('U', '633', roi)[1] == 0.34
+    assert toa_do.find_frame('C', 'ZZ 99000001', GCN1) == [0.05, 0.855, 0.21, 0.88]
+    assert toa_do.find_frame('C', 'ZZ 99000002', GCN1) == [0.05, 0.855, 0.21, 0.88]              # sai 1 ký tự (mã ≥ 10)
+    assert toa_do.find_frame('C', 'ZY 99000002', GCN1) is None
+    d = toa_do.find_frame('D', date(2025, 4, 8), GCN1)
+    assert d[1] == 0.61 and d[0] > 0.55 and toa_do.find_frame('D', '2025-04-08', GCN1) == d and toa_do.find_frame('D', '08/04/2025', GCN1) == d
+    assert toa_do.find_frame('D', '2025-04-09', GCN1) is None and toa_do.find_frame('J', '2025', GCN1)[1] == 0.61
+    assert toa_do.find_frame('AA', 113.6, GCN1)[1] == 0.34 and toa_do.find_frame('AA', '113,6', GCN1)[0] > 0.6
+    assert toa_do.find_frame('AA', 113, GCN1) is None and toa_do.find_frame('AA', 'abc', GCN1) is None
+    assert toa_do.find_frame('Z', 'ONT', GCN1)[1] == 0.36 and toa_do.find_frame('Z', 'LUC', GCN1) is None
+    assert toa_do.find_frame('X', 'thôn Mẫu, xã Thử Nghiệm, huyện Giả, tỉnh Ví Dụ', GCN1)[1] == 0.38      # ≥ 60 % từ (dài > 30)
+    assert toa_do.find_frame('H', '', GCN1) is None and toa_do.find_frame('H', 'x', []) is None and toa_do.find_frame('D', 'xx', GCN1) is None
     # thẻ: số ở khung riêng cạnh nhãn "Số / No." (+1 nhãn kề trái), giới tính đọc thành "N" vẫn nhận theo nhãn, nhưng "Nam" trong
     # "Việt Nam" không có nhãn → không
-    assert toa_do.tim_khung('I', '012345678901', GT1) == [0.42, 0.37, 0.73, 0.44]
-    assert toa_do.tim_khung('J', '1970-06-15', GT1) == [0.58, 0.56, 0.75, 0.61]
-    k = toa_do.tim_khung('K', 'Nữ', GT1)
-    assert k[1] == 0.61 and k[2] <= 0.53 and toa_do.tim_khung('K', 'Nam', GT1) == k
-    assert toa_do.tim_khung('K', 'Nam', GCN1) is None and toa_do.tim_khung('H', 'Nguyễn Văn Giả', GT1)[1] == 0.5
+    assert toa_do.find_frame('I', '012345678901', GT1) == [0.42, 0.37, 0.73, 0.44]
+    assert toa_do.find_frame('J', '1970-06-15', GT1) == [0.58, 0.56, 0.75, 0.61]
+    k = toa_do.find_frame('K', 'Nữ', GT1)
+    assert k[1] == 0.61 and k[2] <= 0.53 and toa_do.find_frame('K', 'Nam', GT1) == k
+    assert toa_do.find_frame('K', 'Nam', GCN1) is None and toa_do.find_frame('H', 'Nguyễn Văn Giả', GT1)[1] == 0.5
 
 
 def test_gan_khung_ghi_json_ho_so(rapid_gia, tmp_path):
@@ -131,15 +131,15 @@ def test_gan_khung_ghi_json_ho_so(rapid_gia, tmp_path):
                                     'E': {'file': 'g.pdf', 'page': 2, 'bbox': [10, 20, 30, 40]}, 'T': {'file': 'g.pdf', 'page': 1},
                                     'U': {'file': 'g.pdf', 'page': 1}}},
                    {'_id': 'A#2', 'H': 'Lê Thị Hoài Giả'}]}
-    assert toa_do.thieu_khung(hs)
+    assert toa_do.missing_frames(hs)
     goi = []
 
     def anh_cua(f, tr, goc):
         goi.append((f, tr, goc))
         rapid_gia.dong = GT1 if f == 't.pdf' else GCN1
         return _png(tmp_path / 'p.png')
-    assert toa_do.gan_khung(hs, anh_cua) == 2 and goi == [('g.pdf', 1, 0), ('t.pdf', 1, 0)]     # trang 2 đã có khung (rỗng) không tính lại
-    assert not toa_do.thieu_khung(hs) and hs['documents'][0]['pages'][0]['khung'] == GCN1_OK
+    assert toa_do.assign_frames(hs, anh_cua) == 2 and goi == [('g.pdf', 1, 0), ('t.pdf', 1, 0)]     # trang 2 đã có khung (rỗng) không tính lại
+    assert not toa_do.missing_frames(hs) and hs['documents'][0]['pages'][0]['khung'] == GCN1_OK
     r = hs['rows'][0]['_fields_src']
     assert r['C']['bbox'] == [0.05, 0.855, 0.21, 0.88] and r['H']['bbox'][1] == 0.26 and r['T']['bbox'][1] == r['U']['bbox'][1] == 0.34
     assert r['E']['bbox'] is None                                          # trang 2 khung rỗng: bbox điểm ảnh cũ (Tesseract) bỏ
@@ -147,14 +147,14 @@ def test_gan_khung_ghi_json_ho_so(rapid_gia, tmp_path):
     assert r['J']['tu_khung'] and r['K']['file'] == 't.pdf' and 'M' not in r and 'O' not in r
     h2 = hs['rows'][1]['_fields_src']['H']
     assert h2['file'] == 'g.pdf' and h2['page'] == 1 and h2['tu_khung'] and h2['bbox'][1] == 0.28
-    assert toa_do.gan_khung(hs, anh_cua) == 0                              # chạy lại: đủ khung, không dựng ảnh
+    assert toa_do.assign_frames(hs, anh_cua) == 0                              # chạy lại: đủ khung, không dựng ảnh
 
     def loi(*_):
         raise OSError('hỏng')
     hs2 = {'documents': [{'file': 'g.pdf', 'loai': 'GCN', 'pages': [{'page': 1}]}],
            'rows': [{'_id': 'B#1', 'H': 'A', '_fields_src': {'H': {'file': 'g.pdf', 'page': 1, 'bbox': None}}}]}
-    assert toa_do.gan_khung(hs2, loi) == 0 and 'khung' not in hs2['documents'][0]['pages'][0] and hs2['rows'][0]['_fields_src']['H']['bbox'] is None
-    assert toa_do.thieu_khung(hs2) and not toa_do.thieu_khung({})
+    assert toa_do.assign_frames(hs2, loi) == 0 and 'khung' not in hs2['documents'][0]['pages'][0] and hs2['rows'][0]['_fields_src']['H']['bbox'] is None
+    assert toa_do.missing_frames(hs2) and not toa_do.missing_frames({})
 
 
 def test_tinh_json_ghi_lai_nguyen_tu(rapid_gia, tmp_path, monkeypatch):
@@ -167,17 +167,17 @@ def test_tinh_json_ghi_lai_nguyen_tu(rapid_gia, tmp_path, monkeypatch):
                               'rows': [{'_id': 'AA 1#1', 'C': 'ZZ 99000001', '_fields_src': {'C': {'file': 'AA 1-GCN.pdf', 'page': 1, 'bbox': None}}}]}),
                   encoding='utf-8')
     goc = []
-    that = toa_do.anh_trang_pdf
-    monkeypatch.setattr(toa_do, 'anh_trang_pdf', lambda pdf, tr, goc_=0: (goc.append((Path(pdf).name, tr, goc_)), _png(tmp_path / 'p.png'))[1])
-    assert toa_do.tinh_json(js) == 1 and goc == [('AA 1-GCN.pdf', 1, 90)]
+    that = toa_do.pdf_page_image
+    monkeypatch.setattr(toa_do, 'pdf_page_image', lambda pdf, tr, goc_=0: (goc.append((Path(pdf).name, tr, goc_)), _png(tmp_path / 'p.png'))[1])
+    assert toa_do.compute_json(js) == 1 and goc == [('AA 1-GCN.pdf', 1, 90)]
     hs = json.loads(js.read_text(encoding='utf-8'))
     assert hs['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.88] and hs['documents'][0]['pages'][0]['khung'] == GCN1_OK
-    assert toa_do.tinh_json(js) == 0 and not js.with_suffix('.json.tmp').exists()
-    im = that(d / 'AA 1-GCN.pdf', 1, 90, canh=300)                       # PDF giả 60×40 nằm ngang: xoay 90° → đứng, cạnh dài 300
+    assert toa_do.compute_json(js) == 0 and not js.with_suffix('.json.tmp').exists()
+    im = that(d / 'AA 1-GCN.pdf', 1, 90, side=300)                       # PDF giả 60×40 nằm ngang: xoay 90° → đứng, cạnh dài 300
     assert max(im.size) == 300 and im.height > im.width
     monkeypatch.undo()
     monkeypatch.setitem(sys.modules, 'rapidocr', None)
-    assert toa_do.co_rapidocr() is False
+    assert toa_do.has_rapidocr() is False
 
 
 def test_images_read_boxes_and_missing_boxes(tmp_path):
@@ -226,12 +226,12 @@ def test_buoc4_khung_o_tien_trinh_chinh_va_toa_do_phien(rapid_gia, tmp_path, mon
         file=Path(pdf).name, page=1, image=str(_png(Path(tam) / 'p1.png', 100, 140)), width=100, height=140, engine='fake', status='ok',
         text=text, rotation=90)])
     dung = []
-    monkeypatch.setattr(b4.toa_do, 'anh_trang_pdf', lambda pdf, tr, goc=0: (dung.append((Path(pdf), tr, goc)), _png(tmp_path / 'p.png'))[1])
+    monkeypatch.setattr(b4.toa_do, 'pdf_page_image', lambda pdf, tr, goc=0: (dung.append((Path(pdf), tr, goc)), _png(tmp_path / 'p.png'))[1])
     # tiến trình con (process_dossier) không đụng tới model
-    monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: (_ for _ in ()).throw(AssertionError('tiến trình con chạy RapidOCR')))
+    monkeypatch.setattr(b4.toa_do, '_get_engine', lambda luong=None: (_ for _ in ()).throw(AssertionError('tiến trình con chạy RapidOCR')))
     b4.process_dossier('HS1', groups['HS1'], tmp_path / 'nguon', tmp_path / 'c', False, 'llm')
     assert 'khung' not in json.loads(next((tmp_path / 'c' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))['documents'][0]['pages'][0]
-    monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: rapid_gia)
+    monkeypatch.setattr(b4.toa_do, '_get_engine', lambda luong=None: rapid_gia)
     b4.ocr_dossiers({'HS1': groups['HS1']}, tmp_path / 'nguon', tmp_path / 'a', False, 'llm', 1)
     hs = json.loads(next((tmp_path / 'a' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
     assert dung == [(tmp_path / 'nguon' / 'HS1' / 'HS1 - GCN.pdf', 1, 90)] and rapid_gia.goi == [(100, 140)]   # đúng PDF vừa OCR, xoay 90°
@@ -244,21 +244,21 @@ def test_buoc4_khung_o_tien_trinh_chinh_va_toa_do_phien(rapid_gia, tmp_path, mon
     assert all(json.loads(p.read_text(encoding='utf-8'))['documents'][0]['pages'][0]['khung'] == GCN1_OK
                for p in (tmp_path / 'd' / 'ho_so').glob('*/*.json')) and len(rapid_gia.goi) == 3
     # không có thư viện: không có khung, bbox None như trước (vá đúng module Bước 4 đang dùng)
-    monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: False)
+    monkeypatch.setattr(b4.toa_do, 'has_rapidocr', lambda: False)
     b4.ocr_dossiers({'HS1': groups['HS1']}, tmp_path / 'nguon', tmp_path / 'b', False, 'llm', 1)
     hs2 = json.loads(next((tmp_path / 'b' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
     assert 'khung' not in hs2['documents'][0]['pages'][0] and hs2['rows'][0]['_fields_src']['C']['bbox'] is None
     with pytest.raises(SystemExit, match='rapidocr'):
         b4.coordinates_session(tmp_path / 'b')
     # --toa-do: hồ sơ b thiếu khung → tính (ảnh từ PDF bản sao cạnh JSON), hồ sơ a đủ → bỏ qua
-    monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: True)
+    monkeypatch.setattr(b4.toa_do, 'has_rapidocr', lambda: True)
     assert b4.coordinates_session(tmp_path / 'b') == (1, 0, {}) and b4.coordinates_session(tmp_path / 'a') == (0, 1, {})
     hs2 = json.loads(next((tmp_path / 'b' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
     assert hs2['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.88]
     out = capsys.readouterr().out
     assert 'Tính tọa độ ô trên ảnh cho 1 hồ sơ' in out and '1 hồ sơ đã tính, 0 hồ sơ đã có sẵn' in out and '0 hồ sơ đã tính, 1 hồ sơ đã có sẵn' in out
     # phân tích lại: giữ khung, tính lại bbox cho dòng mới mà không gọi model
-    monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: (_ for _ in ()).throw(AssertionError('không được gọi model')))
+    monkeypatch.setattr(b4.toa_do, '_get_engine', lambda luong=None: (_ for _ in ()).throw(AssertionError('không được gọi model')))
     (tmp_path / 'a' / 'manifest.json').write_text(json.dumps({'files': [], 'don_vi': 'X'}), encoding='utf-8')
     b4.reparse_batch(tmp_path / 'a')
     hs = json.loads(next((tmp_path / 'a' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
@@ -276,8 +276,8 @@ def test_co_rapidocr_kiem_that_cv2(monkeypatch):
     monkeypatch.setitem(sys.modules, 'rapidocr', rapid)
     monkeypatch.setitem(sys.modules, 'onnxruntime', types.ModuleType('onnxruntime'))
     monkeypatch.setitem(sys.modules, 'cv2', None)                                  # mất thư mục cv2
-    assert td.ly_do_rapidocr() == 'thiếu cv2 (gói opencv-python-headless)' and td.co_rapidocr() is False
-    cau = td.canh_bao_khung(td.ly_do_rapidocr())
+    assert td.rapidocr_reason() == 'thiếu cv2 (gói opencv-python-headless)' and td.has_rapidocr() is False
+    cau = td.frame_warning(td.rapidocr_reason())
     assert cau.startswith('   ⚠ Tọa độ ô: không tính được — thiếu cv2') and 'opencv-python-headless -c constraints.txt' in cau
     assert 'không cài thêm opencv-python' in cau and '--toa-do' in cau and 'Error' not in cau
     that = importlib.import_module
@@ -287,17 +287,17 @@ def test_co_rapidocr_kiem_that_cv2(monkeypatch):
             raise OSError('DLL load failed')
         return that(ten, *a, **kw)
     monkeypatch.setattr(td.importlib, 'import_module', dll_hong)
-    assert td.ly_do_rapidocr() == 'cv2 (gói opencv-python-headless) nạp lỗi'
+    assert td.rapidocr_reason() == 'cv2 (gói opencv-python-headless) nạp lỗi'
     monkeypatch.setattr(td.importlib, 'import_module', that)
     monkeypatch.setitem(sys.modules, 'cv2', types.ModuleType('cv2'))
-    assert td.ly_do_rapidocr() == '' and td.co_rapidocr() is True
+    assert td.rapidocr_reason() == '' and td.has_rapidocr() is True
     monkeypatch.setitem(sys.modules, 'onnxruntime', None)
-    assert td.ly_do_rapidocr() == 'thiếu onnxruntime' and 'requirements-cpu.txt' in td.canh_bao_khung('thiếu onnxruntime')
+    assert td.rapidocr_reason() == 'thiếu onnxruntime' and 'requirements-cpu.txt' in td.frame_warning('thiếu onnxruntime')
     monkeypatch.setitem(sys.modules, 'onnxruntime', types.ModuleType('onnxruntime'))
     del rapid.RapidOCR                                                             # gói rapidocr dở: không có lớp RapidOCR
-    assert td.ly_do_rapidocr() == 'rapidocr nạp lỗi'
+    assert td.rapidocr_reason() == 'rapidocr nạp lỗi'
     monkeypatch.setitem(sys.modules, 'rapidocr', None)
-    assert td.ly_do_rapidocr() == td.THIEU_RAPIDOCR
+    assert td.rapidocr_reason() == td.MISSING_RAPIDOCR
 
 
 def test_gan_khung_dem_trang_loi(rapid_gia, tmp_path):
@@ -308,11 +308,11 @@ def test_gan_khung_dem_trang_loi(rapid_gia, tmp_path):
 
     def thieu(*_):
         raise ModuleNotFoundError("No module named 'pypdfium2'", name='pypdfium2')
-    assert toa_do.gan_khung(hs, thieu, dem=dem) == 0 and dem == {'thu': 2, 'ly_do': 'thiếu pypdfium2'}
+    assert toa_do.assign_frames(hs, thieu, count=dem) == 0 and dem == {'thu': 2, 'ly_do': 'thiếu pypdfium2'}
     dem = {}
-    assert toa_do.gan_khung(hs, lambda *_: (_ for _ in ()).throw(RuntimeError('x')), dem=dem) == 0
-    assert dem == {'thu': 2, 'ly_do': toa_do.LOI_TRANG}
-    assert toa_do.gan_khung(hs, lambda *_: _png(tmp_path / 'p.png'), dem=dem) == 2 and dem['thu'] == 4
+    assert toa_do.assign_frames(hs, lambda *_: (_ for _ in ()).throw(RuntimeError('x')), count=dem) == 0
+    assert dem == {'thu': 2, 'ly_do': toa_do.PAGE_ERROR}
+    assert toa_do.assign_frames(hs, lambda *_: _png(tmp_path / 'p.png'), count=dem) == 2 and dem['thu'] == 4
 
 
 def test_buoc4_bao_khi_khong_tinh_duoc_toa_do(rapid_gia, tmp_path, monkeypatch, capsys):
@@ -326,31 +326,31 @@ def test_buoc4_bao_khi_khong_tinh_duoc_toa_do(rapid_gia, tmp_path, monkeypatch, 
     monkeypatch.setattr(b4.extract, 'read_pdf', lambda pdf, tam, **kw: [b4.extract.PageRead(
         file=Path(pdf).name, page=1, image=str(_png(Path(tam) / 'p1.png', 100, 140)), width=100, height=140, engine='fake', status='ok',
         text='ZZ 99000001', rotation=0)])
-    monkeypatch.setattr(b4.toa_do, 'anh_trang_pdf', lambda pdf, tr, goc=0: _png(tmp_path / 'p.png'))
-    monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: rapid_gia)
+    monkeypatch.setattr(b4.toa_do, 'pdf_page_image', lambda pdf, tr, goc=0: _png(tmp_path / 'p.png'))
+    monkeypatch.setattr(b4.toa_do, '_get_engine', lambda luong=None: rapid_gia)
     b4.ocr_dossiers(groups, tmp_path / 'nguon', tmp_path / 'a', False, 'llm', 1)
     out = capsys.readouterr().out
     assert 'Tọa độ ô: 1 trang' in out and '⚠' not in out                                       # bình thường: như cũ
-    monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: False)
-    monkeypatch.setattr(b4.toa_do, 'ly_do_rapidocr', lambda: 'thiếu cv2 (gói opencv-python-headless)')
+    monkeypatch.setattr(b4.toa_do, 'has_rapidocr', lambda: False)
+    monkeypatch.setattr(b4.toa_do, 'rapidocr_reason', lambda: 'thiếu cv2 (gói opencv-python-headless)')
     b4.ocr_dossiers(groups, tmp_path / 'nguon', tmp_path / 'b', False, 'llm', 1)
     out = capsys.readouterr().out
     assert out.count('⚠ Tọa độ ô: không tính được — thiếu cv2 (gói opencv-python-headless)') == 1 and 'Traceback' not in out
     assert 'khung' not in json.loads(next((tmp_path / 'b' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))['documents'][0]['pages'][0]
     with pytest.raises(SystemExit, match='thiếu cv2.*opencv-python-headless'):
         b4.coordinates_session(tmp_path / 'b')
-    monkeypatch.setattr(b4.toa_do, 'ly_do_rapidocr', lambda: b4.toa_do.THIEU_RAPIDOCR)
+    monkeypatch.setattr(b4.toa_do, 'rapidocr_reason', lambda: b4.toa_do.MISSING_RAPIDOCR)
     b4.ocr_dossiers(groups, tmp_path / 'nguon', tmp_path / 'c', False, 'llm', 1)
     assert '⚠' not in capsys.readouterr().out                                                   # không cài rapidocr: im như trước
-    monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: (_ for _ in ()).throw(RuntimeError('onnxruntime hỏng')))
+    monkeypatch.setattr(b4.toa_do, 'has_rapidocr', lambda: True)
+    monkeypatch.setattr(b4.toa_do, '_get_engine', lambda luong=None: (_ for _ in ()).throw(RuntimeError('onnxruntime hỏng')))
     b4.ocr_dossiers(groups, tmp_path / 'nguon', tmp_path / 'd', False, 'llm', 1)
     out = capsys.readouterr().out
-    assert b4.toa_do.canh_bao_khung(b4.toa_do.LOI_TRANG, 0, 1) in out and 'Tọa độ ô: 0 trang' not in out
+    assert b4.toa_do.frame_warning(b4.toa_do.PAGE_ERROR, 0, 1) in out and 'Tọa độ ô: 0 trang' not in out
     # bản Rust in đúng câu 0/N (chuỗi nối dòng bằng "\" ở don_vi.rs)
     import re
     rs = (Path(__file__).resolve().parents[1] / 'rust/crates/banin/src/buoc_4/don_vi.rs').read_text(encoding='utf-8')
-    assert b4.toa_do.canh_bao_khung(b4.toa_do.LOI_TRANG, '{t}', '{thu}') in re.sub(r'\\\n\s*', '', rs)
+    assert b4.toa_do.frame_warning(b4.toa_do.PAGE_ERROR, '{t}', '{thu}') in re.sub(r'\\\n\s*', '', rs)
 
 
 # ---------------------------------------------------------------- đường LLM (08/11/2026 tối)
@@ -372,15 +372,15 @@ def test_hop_llm_doc_json_va_loc_hop(tmp_path):
     ghi = []
     muc = {'H1': ('H', 'Nguyễn Văn Giả'), 'I1': ('I', '012345678901'), 'X1': ('X', 'thôn A'), 'Z1': ('Z', 'ONT'), 'J1': ('J', '1970-06-15'),
            'C1': ('C', 'ZZ 99000001')}
-    hop = toa_do.hop_llm(tmp_path / 'a.png', muc, _transcribe_gia(ghi))
+    hop = toa_do.llm_box(tmp_path / 'a.png', muc, _transcribe_gia(ghi))
     assert hop == {'H1': [0.12, 0.26, 0.29, 0.281], 'I1': [0.3, 0.26, 0.5, 0.281], 'C1': [0.05, 0.855, 0.21, 0.882]}
     assert ghi[0][0] == 'a.png' and '- H1: họ và tên = "Nguyễn Văn Giả"' in ghi[0][1] and '- I1: số CCCD / định danh = "012345678901"' in ghi[0][1]
-    assert 'null' in ghi[0][1] and ghi[0][1].startswith(toa_do.PROMPT_HOP)
-    assert toa_do.hop_llm(tmp_path / 'a.png', {}, _transcribe_gia(ghi)) == {} and len(ghi) == 1
-    assert toa_do.hop_llm(tmp_path / 'a.png', muc, lambda p, prompt=None: (None, 'lỗi')) == {}
-    assert toa_do.hop_llm(tmp_path / 'a.png', muc, lambda p, prompt=None: ('không phải json', 'x')) == {}
-    assert toa_do._hop_llm_hop_le([10, 20, 30, 40]) == [0.01, 0.02, 0.03, 0.04] and toa_do._hop_llm_hop_le([30, 20, 10, 40]) is None
-    assert toa_do._hop_llm_hop_le([0, 0, 990, 20]) is None and toa_do._hop_llm_hop_le([0, 0, 100, 700]) is None
+    assert 'null' in ghi[0][1] and ghi[0][1].startswith(toa_do.BOX_PROMPT)
+    assert toa_do.llm_box(tmp_path / 'a.png', {}, _transcribe_gia(ghi)) == {} and len(ghi) == 1
+    assert toa_do.llm_box(tmp_path / 'a.png', muc, lambda p, prompt=None: (None, 'lỗi')) == {}
+    assert toa_do.llm_box(tmp_path / 'a.png', muc, lambda p, prompt=None: ('không phải json', 'x')) == {}
+    assert toa_do._valid_llm_box([10, 20, 30, 40]) == [0.01, 0.02, 0.03, 0.04] and toa_do._valid_llm_box([30, 20, 10, 40]) is None
+    assert toa_do._valid_llm_box([0, 0, 990, 20]) is None and toa_do._valid_llm_box([0, 0, 100, 700]) is None
 
 
 def test_gan_khung_llm_va_tinh_json_llm(tmp_path, monkeypatch):
@@ -410,7 +410,7 @@ def test_gan_khung_llm_va_tinh_json_llm(tmp_path, monkeypatch):
     def anh_cua(f, tr, goc):
         thu_tu.append(('anh', threading.get_ident()))
         return tmp_path / f'{Path(f).stem}_{tr}.png'
-    n = toa_do.gan_khung_llm(hs, anh_cua, transcribe, song_song=2)
+    n = toa_do.assign_frames_llm(hs, anh_cua, transcribe, parallel=2)
     assert n == 2 and sorted(a for a, _ in ghi) == ['g_1.png', 't_1.png']          # trang 2 đã có khung: không hỏi
     # ảnh dựng tuần tự ở luồng gọi TRƯỚC mọi yêu cầu mạng (pypdfium2 không an toàn đa luồng); chỉ transcribe chạy trong luồng con
     assert thu_tu[:2] == [('anh', threading.get_ident())] * 2 and thu_tu[2:] == ['llm', 'llm']
@@ -425,16 +425,16 @@ def test_gan_khung_llm_va_tinh_json_llm(tmp_path, monkeypatch):
     assert r['I'] == {'file': 't.pdf', 'page': 1, 'bbox': [0.42, 0.37, 0.73, 0.44], 'conf': None, 'tu_khung': True, 'hop': 'llm'}   # thẻ trước
     assert r['J']['file'] == 't.pdf' and hs['rows'][1]['_fields_src']['H']['bbox'] == [0.11, 0.28, 0.23, 0.3]
     assert hs['documents'][0]['pages'][0] == {'page': 1, 'khung': [], 'hop_llm': True} and hs['documents'][1]['pages'][0]['hop_llm']
-    assert not toa_do.thieu_khung(hs) and toa_do.gan_khung_llm(hs, anh_cua, transcribe) == 0
+    assert not toa_do.missing_frames(hs) and toa_do.assign_frames_llm(hs, anh_cua, transcribe) == 0
     # RapidOCR chạy sau (reparse) không đè hộp LLM, cũng không bỏ nguồn tu_khung của LLM
     def loi(*_):
         raise OSError
-    toa_do.gan_khung(hs, loi)
+    toa_do.assign_frames(hs, loi)
     assert r['C']['hop'] == 'llm' and r['I']['tu_khung'] and r['E']['bbox'] is None
     # trang lỗi (ảnh hỏng) → không đánh dấu, ô giữ nguyên
     hs2 = {'documents': [{'file': 'g.pdf', 'loai': 'GCN', 'pages': [{'page': 1}]}],
            'rows': [{'_id': 'B#1', 'H': 'A B', '_fields_src': {'H': {'file': 'g.pdf', 'page': 1, 'bbox': None}}}]}
-    assert toa_do.gan_khung_llm(hs2, loi, transcribe) == 0 and 'khung' not in hs2['documents'][0]['pages'][0]
+    assert toa_do.assign_frames_llm(hs2, loi, transcribe) == 0 and 'khung' not in hs2['documents'][0]['pages'][0]
     # tinh_json_llm: ảnh dựng từ PDF giả cạnh JSON vào thư mục tạm, ghi lại nguyên tử
     d = tmp_path / 'ho_so' / 'AA 1'
     pdf_gia(d / 'AA 1-GCN.pdf', pages=1)
@@ -443,15 +443,15 @@ def test_gan_khung_llm_va_tinh_json_llm(tmp_path, monkeypatch):
                               'rows': [{'_id': 'AA 1#1', 'C': 'ZZ 99000001', '_fields_src': {'C': {'file': 'AA 1-GCN.pdf', 'page': 1, 'bbox': None}}}]}),
                   encoding='utf-8')
     tra['AA 1-GCN.pdf'] = {'C1': [50, 855, 210, 882]}
-    assert toa_do.tinh_json_llm(js, transcribe, song_song=1) == 1
+    assert toa_do.compute_json_llm(js, transcribe, parallel=1) == 1
     hs3 = json.loads(js.read_text(encoding='utf-8'))
     assert hs3['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.882] and hs3['documents'][0]['pages'][0]['hop_llm']
-    assert toa_do.tinh_json_llm(js, transcribe) == 0 and not js.with_suffix('.json.tmp').exists()
+    assert toa_do.compute_json_llm(js, transcribe) == 0 and not js.with_suffix('.json.tmp').exists()
 
 
 def test_buoc4_toa_do_llm_va_chia_luong(tmp_path, monkeypatch, capsys):
     """--toa-do-llm: toa_do_phien(llm=True) hỏi model qua llm_ocr.transcribe cho JSON còn thiếu (luồng), thiếu khóa → dừng; --toa-do nhiều
-    tiến trình (10/11/2026): k = min(--workers, toa_do.tien_trinh_toi_da()) tiến trình chia nhau nửa số luồng CPU, GPU tối đa 2 tiến
+    tiến trình (10/11/2026): k = min(--workers, toa_do.max_processes()) tiến trình chia nhau nửa số luồng CPU, GPU tối đa 2 tiến
     trình, k = 1 thì không mở pool (không mở pool thật trong test)."""
     b4 = load_script('4_ocr_processor')
     d = tmp_path / 'a' / 'ho_so' / 'HS1'
@@ -492,15 +492,15 @@ def test_buoc4_toa_do_llm_va_chia_luong(tmp_path, monkeypatch, capsys):
             return f
     monkeypatch.setattr(b4, 'ProcessPoolExecutor', PoolGia)
     monkeypatch.setattr(b4.os, 'cpu_count', lambda: 16)
-    monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: True)
-    assert b4.coordinates_session(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 4), ('tinh_json', 2)]
+    monkeypatch.setattr(b4.toa_do, 'has_rapidocr', lambda: True)
+    assert b4.coordinates_session(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 4), ('compute_json', 2)]
     goi.clear()
-    assert b4.coordinates_session(tmp_path / 'a', 16) == (0, 1, {}) and goi == [('pool', 8), ('tinh_json', 1)]     # 16 xin → 8 tiến trình × 1
+    assert b4.coordinates_session(tmp_path / 'a', 16) == (0, 1, {}) and goi == [('pool', 8), ('compute_json', 1)]     # 16 xin → 8 tiến trình × 1
     goi.clear()
-    monkeypatch.setattr(b4.toa_do, 'co_gpu', lambda: True)                       # GPU: ~1 GB bộ nhớ GPU mỗi tiến trình → 2 tiến trình
-    assert b4.coordinates_session(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 2), ('tinh_json', 4)]
+    monkeypatch.setattr(b4.toa_do, 'has_gpu', lambda: True)                       # GPU: ~1 GB bộ nhớ GPU mỗi tiến trình → 2 tiến trình
+    assert b4.coordinates_session(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 2), ('compute_json', 4)]
     goi.clear()
-    monkeypatch.setattr(b4.toa_do, 'co_gpu', lambda: False)
+    monkeypatch.setattr(b4.toa_do, 'has_gpu', lambda: False)
     monkeypatch.setattr(importlib.import_module('config'), 'RAPIDOCR_CPU_THREADS', 1)
     assert b4.coordinates_session(tmp_path / 'a', 4) == (0, 1, {}) and goi == []       # chỉ 1 luồng CPU: một tiến trình, không mở pool
     assert 'RapidOCR trên CPU tối đa 1 luồng' in capsys.readouterr().out
@@ -535,41 +535,41 @@ def test_lay_engine_gpu_va_tran_luong_cpu(monkeypatch):
     monkeypatch.setitem(sys.modules, 'onnxruntime', SimpleNamespace(get_available_providers=lambda: nha, preload_dlls=lambda: goi.append('dll'),
                                                                     set_default_logger_severity=lambda n: goi.append(n)))
     monkeypatch.setattr(os, 'cpu_count', lambda: 16)
-    assert m.luong_toi_da() == 8 and m.luong_toi_da(6) == 3 and m.luong_toi_da(1) == 1 and m.may_doc() == ''
-    e = m._lay_engine(2)
-    assert tao == [{'Global.log_level': 'error', 'EngineConfig.onnxruntime.intra_op_num_threads': 2}] and m._lay_engine() is e
-    assert m.may_doc() == 'CPU 2 luồng' and not m.co_gpu() and m.tien_trinh_toi_da() == 8 and goi == []
+    assert m.max_threads() == 8 and m.max_threads(6) == 3 and m.max_threads(1) == 1 and m.reader_machine() == ''
+    e = m._get_engine(2)
+    assert tao == [{'Global.log_level': 'error', 'EngineConfig.onnxruntime.intra_op_num_threads': 2}] and m._get_engine() is e
+    assert m.reader_machine() == 'CPU 2 luồng' and not m.has_gpu() and m.max_processes() == 8 and goi == []
     m._engine = None
-    m._lay_engine(64)                                                            # xin quá trần → nửa số luồng CPU
-    assert tao[-1]['EngineConfig.onnxruntime.intra_op_num_threads'] == 8 and m.may_doc() == 'CPU 8 luồng'
+    m._get_engine(64)                                                            # xin quá trần → nửa số luồng CPU
+    assert tao[-1]['EngineConfig.onnxruntime.intra_op_num_threads'] == 8 and m.reader_machine() == 'CPU 8 luồng'
     nha.insert(0, 'CUDAExecutionProvider')                                       # máy cài onnxruntime-gpu
-    assert not m.co_gpu()                                                        # config.RAPIDOCR_GPU tắt (conftest) → vẫn CPU
+    assert not m.has_gpu()                                                        # config.RAPIDOCR_GPU tắt (conftest) → vẫn CPU
     monkeypatch.setattr(cfg, 'RAPIDOCR_GPU', True)
-    assert m.co_gpu() and m.tien_trinh_toi_da() == 2
-    assert m.tien_trinh_toi_da(tran_gpu=4) == 4                                  # trần GPU riêng của nơi gọi (trang Đổi tên: theo bộ nhớ card)
-    gb = m.bo_nho_gpu_gb()                                                       # bộ nhớ card của chính máy chạy test: đọc được thì là số GB dương
+    assert m.has_gpu() and m.max_processes() == 2
+    assert m.max_processes(gpu_cap=4) == 4                                  # trần GPU riêng của nơi gọi (trang Đổi tên: theo bộ nhớ card)
+    gb = m.gpu_memory_gb()                                                       # bộ nhớ card của chính máy chạy test: đọc được thì là số GB dương
     assert gb is None or gb > 0
     with monkeypatch.context() as mp:
         mp.setattr(sys, 'platform', 'linux')
-        assert m.bo_nho_gpu_gb() is None
+        assert m.gpu_memory_gb() is None
     m._engine = None
-    m._lay_engine()
+    m._get_engine()
     assert tao[-1]['EngineConfig.onnxruntime.use_cuda'] is True and tao[-1]['EngineConfig.onnxruntime.intra_op_num_threads'] == 8
     assert tao[-1]['EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search'] == 'HEURISTIC' and goi == ['dll', 3]
-    assert m.may_doc() == 'GPU (CUDA)'
+    assert m.reader_machine() == 'GPU (CUDA)'
     monkeypatch.setattr(cfg, 'RAPIDOCR_CPU_THREADS', 3)
-    assert m.luong_toi_da() == 3 and m.luong_toi_da(64) == 3
+    assert m.max_threads() == 3 and m.max_threads(64) == 3
     # onnxruntime-directml (11/11/2026): card bất kỳ có DirectX 12 — use_dml, KHÔNG truyền dml_ep_cfg (có thì phiên lùi về CPU)
     nha[:] = ['DmlExecutionProvider', 'CPUExecutionProvider']
-    assert m.loai_gpu() == 'DirectML' and m.co_gpu() and m.tien_trinh_toi_da() == 2
+    assert m.gpu_type() == 'DirectML' and m.has_gpu() and m.max_processes() == 2
     m._engine = None
-    m._lay_engine(1)
+    m._get_engine(1)
     assert tao[-1]['EngineConfig.onnxruntime.use_dml'] is True and tao[-1]['EngineConfig.onnxruntime.intra_op_num_threads'] == 1
-    assert not any('dml_ep_cfg' in k or 'cuda' in k for k in tao[-1]) and m.may_doc() == 'GPU (DirectML)'
+    assert not any('dml_ep_cfg' in k or 'cuda' in k for k in tao[-1]) and m.reader_machine() == 'GPU (DirectML)'
     monkeypatch.setattr(cfg, 'RAPIDOCR_GPU', False)
-    assert m.loai_gpu() == '' and not m.co_gpu()
+    assert m.gpu_type() == '' and not m.has_gpu()
     monkeypatch.setitem(sys.modules, 'onnxruntime', None)                        # không có onnxruntime → không GPU
-    assert not m.co_gpu()
+    assert not m.has_gpu()
 
 
 @pytest.mark.ma_nguon
@@ -581,10 +581,10 @@ def test_va_dml_rapidocr_tra_dict_thuong(monkeypatch):
     pc = importlib.import_module('rapidocr.inference_engine.onnxruntime.provider_config')
     monkeypatch.setattr(pc.ProviderConfig, 'dml_ep_cfg', pc.ProviderConfig.dml_ep_cfg)   # trả lại hàm gốc sau test
     m = _toa_do_rieng()
-    m._va_dml_rapidocr()
+    m._patch_dml_rapidocr()
     cfg = pc.ProviderConfig.dml_ep_cfg(None)
     assert type(cfg) is dict and cfg == {'performance_preference': 'high_performance', 'device_filter': 'gpu'}
     cfg['device_filter'] = 'npu'
-    assert m.DML_CAU_HINH['device_filter'] == 'gpu'                              # mỗi lần một dict mới, sửa không lan
+    assert m.DML_CONFIG['device_filter'] == 'gpu'                              # mỗi lần một dict mới, sửa không lan
     monkeypatch.setitem(sys.modules, 'rapidocr.inference_engine.onnxruntime.provider_config', SimpleNamespace())
-    m._va_dml_rapidocr()                                                         # không có ProviderConfig: bỏ qua
+    m._patch_dml_rapidocr()                                                         # không có ProviderConfig: bỏ qua

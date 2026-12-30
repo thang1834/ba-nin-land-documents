@@ -5,13 +5,13 @@ Lưu vào hồ sơ → ghi THẲNG kết quả vào phiên đơn ĐKĐĐ ddk_<th
 Sau khi don_dang_ky.save_dossier ghi "<Mã> - GCN.pdf" (đơn đã ký) + "<Mã> - GT.pdf" (CCCD) vào dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/,
 ghi_phien làm đúng những gì Bước 4 chế độ đơn ĐKĐĐ làm cho một hồ sơ (4_ocr_processor._complete_dossier_dkdd / _result_dkdd /
 ocr_dkdd_form [3] [4]) nhưng từ dữ liệu gõ thay vì văn bản OCR:
-  - tiếp nhận bản sao PDF vào dot/ddk_<thôn>/ho_so/<Mã>/ (ingest.ingest_bo_sung — trang Rà soát / Bước 5 --xuat-ho-so đọc từ đây);
-  - don = don_tu_form (cùng dạng don_dkdd.parse_don_pages, src None), persons = nguoi_tu_cccd (họ tên, số, ngày sinh, giới tính, địa chỉ
+  - tiếp nhận bản sao PDF vào dot/ddk_<thôn>/ho_so/<Mã>/ (ingest.ingest_supplement — trang Rà soát / Bước 5 --xuat-ho-so đọc từ đây);
+  - don = don_tu_form (cùng dạng don_dkdd.parse_application_pages, src None), persons = nguoi_tu_cccd (họ tên, số, ngày sinh, giới tính, địa chỉ
     từ mã QR trên thẻ do điện thoại đọc — may_chu/cccd.parse_qr; không có thẻ → [] và dòng ghi "thiếu CCCD" như Bước 4);
-  - rows = don_dkdd.build_rows_don (mỗi thửa một dòng Biểu 01, C = CHUACOGIAY_…, AY Loại 5) + _id / _phan_loai, JSON <Mã>.json
+  - rows = don_dkdd.build_application_rows (mỗi thửa một dòng Biểu 01, C = CHUACOGIAY_…, AY Loại 5) + _id / _phan_loai, JSON <Mã>.json
     (loai_ho_so DDK, 'nguon': 'nhap_don' — Bước 4 ddk thấy JSON thì bỏ qua hồ sơ, không OCR lại; Ép chạy lại vẫn OCR được);
   - manifest.json + tong_ket.json của phiên gộp như Bước 4 (merge_manifest / merge_total_result của 4_ocr_processor);
-  - nối dòng vào bảng rà soát của phiên (review.noi_review — chưa có bảng thì write_review) rồi đặt ngay "Đã kiểm" + ghi chú người kiểm
+  - nối dòng vào bảng rà soát của phiên (review.append_review — chưa có bảng thì write_review) rồi đặt ngay "Đã kiểm" + ghi chú người kiểm
     GHI_CHU_NHAP_DON (review.update_review): Bước 5 xuất luôn, trang Rà soát hiện dòng đã kiểm, không bắt rà lại;
   - hẹn ghi sổ theo dõi ở nền (so_nen.scheduler().schedule — như trang Rà soát sau mỗi lần lưu).
 Mọi lỗi ở đây ném LoiGhiPhien (câu tiếng Việt): PDF đã nằm trong bieu_mau_da_ky nên Bước 4 ddk vẫn OCR được hồ sơ sau.
@@ -39,7 +39,7 @@ def _field(raw, value=None):
 
 
 def don_tu_form(form_kind, data):
-    """Ô nhập của trang (dict sau nhap_don.chuan_bi) → dict cùng dạng don_dkdd.parse_don_pages: ho_ten, so_cccd, dia_chi_chu, dien_thoai,
+    """Ô nhập của trang (dict sau nhap_don.chuan_bi) → dict cùng dạng don_dkdd.parse_application_pages: ho_ten, so_cccd, dia_chi_chu, dien_thoai,
     thoi_diem, so_luong_thua, ngay_ky (hôm nay), thua [{so_thua, so_to, dia_chi, dien_tich, loai_dat, thoi_han, nguon_goc}], trang 1,
     issues []. Mẫu nhiều thửa: mỗi dòng bảng có chữ một thửa; mẫu một thửa: ô thua / to …"""
     compact = registration_form._compact
@@ -56,7 +56,7 @@ def don_tu_form(form_kind, data):
            'dia_chi_chu': _field(compact(data.get('dia_chi'))), 'dien_thoai': _field(compact(data.get('dien_thoai'))),
            'so_luong_thua': _field(str(len(parcels)), len(parcels)), 'ngay_ky': _field(registration_form.today().strftime('%d/%m/%Y')), 'thoi_diem': _field(since)}
     for parcel in parcels:
-        form['thua'].append({'so_thua': _field(parcel['thua'], validate.so_to_thua(parcel['thua'])), 'so_to': _field(parcel['to'], validate.so_to_thua(parcel['to'])),
+        form['thua'].append({'so_thua': _field(parcel['thua'], validate.sheet_parcel_number(parcel['thua'])), 'so_to': _field(parcel['to'], validate.sheet_parcel_number(parcel['to'])),
                             'dia_chi': _field(parcel['dia_chi']), 'dien_tich': _field(parcel['dien_tich'], parse_area(parcel['dien_tich'])),
                             'loai_dat': _field(parcel['loai_dat'], parcel['loai_dat'].upper()), 'thoi_han': _field(parcel['thoi_han']),
                             'nguon_goc': _field(parcel['nguon_goc'])})
@@ -73,7 +73,7 @@ def _parse_date(text):
 
 def nguoi_tu_cccd(id_card):
     """Kết quả đọc thẻ của điện thoại (phiên đơn, may_chu/cccd: so, ho_ten, ngay_sinh dd/mm/yyyy, gioi_tinh, dia_chi, nguon qr | chu)
-    → persons cùng dạng extract.merge_cards cho don_dkdd.build_rows_don; không có số → []."""
+    → persons cùng dạng extract.merge_cards cho don_dkdd.build_application_rows; không có số → []."""
     card = id_card or {}
     number = str(card.get('so') or '').strip()
     if not number:
@@ -93,12 +93,12 @@ def dung_ho_so(code, form_kind, data, id_card, commune_code, files, tracker_path
     (như hồ sơ OCR lại của Bước 4; JSON ghi 'id_dau' khi khác 1)."""
     form = don_tu_form(form_kind, data)
     persons = nguoi_tu_cccd(id_card)
-    rows, issues = don_dkdd.build_rows_don(code, form, persons, [], files, commune_code, so_trang='nhập đơn')
-    tracker_matches = don_dkdd.doi_chieu_so(rows, tracker_path) if tracker_path else 0
+    rows, issues = don_dkdd.build_application_rows(code, form, persons, [], files, commune_code, page_number='nhập đơn')
+    tracker_matches = don_dkdd.compare_register(rows, tracker_path) if tracker_path else 0
     for row_number, row in enumerate(rows, first_id):
         row['_id'] = f'{code}#{row_number}'
         row['_phan_loai'] = validate.classify(row)
-    record = {'ma_ho_so': code, 'loai_ho_so': don_dkdd.LOAI_HO_SO, 'ma_xa': commune_code, 'thu_muc_nguon': ingest.ten_thu_muc_ho_so(code),
+    record = {'ma_ho_so': code, 'loai_ho_so': don_dkdd.DOSSIER_TYPE, 'ma_xa': commune_code, 'thu_muc_nguon': ingest.dossier_folder_name(code),
              'nguon': NGUON, 'documents': [], 'people': persons, 'certificate': None, 'don': form, 'rows': rows, 'issues': issues,
              'gt_orphans': [], 'khop_so': tracker_matches}
     if first_id != 1:
@@ -116,14 +116,14 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
         batch = config.batch_folder(session)
         commune_code = config.read_commune_code()
         source_dir = config.dkdd_source_folder(hamlet, locality['INPUT_SIGNED_FORMS'])
-        folder = ingest.ten_thu_muc_ho_so(config.nfc(code))
+        folder = ingest.dossier_folder_name(config.nfc(code))
         pdf_names = sorted(path.name for path in (source_dir / folder).glob('*.pdf'))
         if not pdf_names:
             raise LoiGhiPhien(f'Thư mục hồ sơ {folder} không có PDF nào')
         batch['BATCH'].mkdir(parents=True, exist_ok=True)
         batch['DOSSIER'].mkdir(parents=True, exist_ok=True)
-        _, entries = ingest.ingest_bo_sung(source_dir, batch['DOSSIER'], [f'{folder}/{p}' for p in pdf_names])
-        groups = ingest.group_by_ho_so(entries)
+        _, entries = ingest.ingest_supplement(source_dir, batch['DOSSIER'], [f'{folder}/{p}' for p in pdf_names])
+        groups = ingest.group_by_dossier(entries)
         documents = groups.get(code)
         if not documents:
             raise LoiGhiPhien('không tiếp nhận được PDF: ' + '; '.join(f'{entry.ten_file}: {entry.ly_do}' for entry in entries if entry.ly_do))
@@ -134,24 +134,24 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
         record['documents'] = [{'file': entry.ten_file, 'loai': entry.loai, 'sha256': entry.sha256, 'ghi_chu_ten': entry.ghi_chu_ten, 'pages': []}
                               for kind in ('GCN', 'GT') for entry in documents[kind]]
         step4 = paths.load_script('4_ocr_processor')
-        result_dir = ingest.thu_muc_ho_so_ket_qua(batch['BATCH'], code)
+        result_dir = ingest.result_dossier_folder(batch['BATCH'], code)
         result_dir.mkdir(parents=True, exist_ok=True)
         json_path = result_dir / f'{step4.safe_stem(code)}.json'
-        step4.write_json(json_path, review.sach_sau(extract.to_jsonable(record)))
+        step4.write_json(json_path, review.deep_clean(extract.to_jsonable(record)))
         # manifest + total_result gộp như Bước 4 [3]
         now = datetime.now()
         old_manifest = step4._read_json(batch['MANIFEST']) if batch['MANIFEST'].exists() else None
         old_summary = step4._read_json(batch['SUMMARY']) if batch['SUMMARY'].exists() else None
-        run = {'thoi_gian': now.isoformat(timespec='seconds'), 'loai': don_dkdd.LOAI_HO_SO, 'ho_so_moi': 1, 'ho_so_loi': 0,
+        run = {'thoi_gian': now.isoformat(timespec='seconds'), 'loai': don_dkdd.DOSSIER_TYPE, 'ho_so_moi': 1, 'ho_so_loi': 0,
                'da_ocr_bo_qua': 0, 'ghi_de': False, 'nguon': NGUON}
         environment = (old_manifest or {}).get('moi_truong') or {'nguon': NGUON}
         manifest = step4.merge_manifest(old_manifest, entries, [], session, hamlet, source_dir, environment, run_info=run)
-        manifest['thu_muc'], manifest['loai'] = str(batch['DOSSIER']), don_dkdd.LOAI_HO_SO
+        manifest['thu_muc'], manifest['loai'] = str(batch['DOSSIER']), don_dkdd.DOSSIER_TYPE
         all_entries = step4._from_dict(manifest['files'])
-        all_groups = ingest.group_by_ho_so(all_entries)
+        all_groups = ingest.group_by_dossier(all_entries)
         stats = {'ho_so': 1, **{status_key: 0 for status_key in step4.PAGE_KEYS}}
         summary = step4.merge_total_result(old_summary, session, all_entries, all_groups, rows, stats, environment, now, now, {}, {code}, run,
-                             {'don_vi': hamlet, 'loai': don_dkdd.LOAI_HO_SO, 'ma_xa': commune_code})
+                             {'don_vi': hamlet, 'loai': don_dkdd.DOSSIER_TYPE, 'ma_xa': commune_code})
         step4.write_json(batch['MANIFEST'], manifest)
         step4.write_json(batch['SUMMARY'], summary)
         # bảng rà soát [4]: nối dòng rồi đặt Đã kiểm ngay
@@ -165,13 +165,13 @@ def ghi_phien(code, hamlet, locality, form_kind, data, id_card, schedule_tracker
             tables = [new_entry]
         else:
             for table in tables:
-                review.noi_review(table, rows, skipped, counts, backup_dir=batch['REVIEW_BACKUP'])
+                review.append_review(table, rows, skipped, counts, backup_dir=batch['REVIEW_BACKUP'])
         for table in tables:
-            review.update_review(table, {row['_id']: {'_trang_thai': review.STATUS_DA, '_ghi_chu': GHI_CHU_NHAP_DON} for row in rows},
+            review.update_review(table, {row['_id']: {'_trang_thai': review.STATUS_DONE, '_ghi_chu': GHI_CHU_NHAP_DON} for row in rows},
                                  backup_dir=batch['REVIEW_BACKUP'])
     except LoiGhiPhien:
         raise
-    except (OSError, ValueError, KeyError, review.BangDaDoi) as error:
+    except (OSError, ValueError, KeyError, review.ReviewChanged) as error:
         raise LoiGhiPhien(str(error)) from error
     if schedule_tracker:
         so_nen.scheduler().schedule(session, batch['REVIEW'])
@@ -193,27 +193,27 @@ def bo_sung_gt(code, hamlet, locality, id_card, schedule_tracker=True):
         batch = config.batch_folder(session)
         commune_code = config.read_commune_code()
         source_dir = config.dkdd_source_folder(hamlet, locality['INPUT_SIGNED_FORMS'])
-        folder = ingest.ten_thu_muc_ho_so(config.nfc(code))
+        folder = ingest.dossier_folder_name(config.nfc(code))
         id_card_file = f'{folder} - GT.pdf'
         if not (source_dir / folder / id_card_file).exists():
             raise LoiGhiPhien(f'Thư mục hồ sơ {folder} chưa có {id_card_file}')
         batch['DOSSIER'].mkdir(parents=True, exist_ok=True)
-        _, entries = ingest.ingest_bo_sung(source_dir, batch['DOSSIER'], [f'{folder}/{id_card_file}'])
+        _, entries = ingest.ingest_supplement(source_dir, batch['DOSSIER'], [f'{folder}/{id_card_file}'])
         card_entry = next((entry for entry in entries if entry.trang_thai == 'ok' and entry.loai == 'GT'), None)
         if card_entry is None:
             raise LoiGhiPhien('không tiếp nhận được file CCCD: ' + '; '.join(f'{entry.ten_file}: {entry.ly_do}' for entry in entries if entry.ly_do))
         step4 = paths.load_script('4_ocr_processor')
         old_manifest = step4._read_json(batch['MANIFEST']) if batch['MANIFEST'].exists() else None
         manifest = step4.merge_manifest(old_manifest, entries, [], session, hamlet, source_dir, (old_manifest or {}).get('moi_truong') or {'nguon': NGUON})
-        manifest['thu_muc'], manifest['loai'] = str(batch['DOSSIER']), don_dkdd.LOAI_HO_SO
+        manifest['thu_muc'], manifest['loai'] = str(batch['DOSSIER']), don_dkdd.DOSSIER_TYPE
         step4.write_json(batch['MANIFEST'], manifest)
-        json_path = ingest.thu_muc_ho_so_ket_qua(batch['BATCH'], code) / f'{step4.safe_stem(code)}.json'
+        json_path = ingest.result_dossier_folder(batch['BATCH'], code) / f'{step4.safe_stem(code)}.json'
         if not json_path.exists():
             return {'phien': session, 'so_dong': 0, 'json': False}
         record = json.loads(json_path.read_text(encoding='utf-8'))
         persons = nguoi_tu_cccd(id_card)
         files = {'GCN': [document['file'] for document in record.get('documents') or [] if document.get('loai') == 'GCN'], 'GT': [card_entry.ten_file], '_gt_pages': 0}
-        rows, issues = don_dkdd.build_rows_don(code, record['don'], persons, [], files, commune_code, so_trang='nhập đơn')
+        rows, issues = don_dkdd.build_application_rows(code, record['don'], persons, [], files, commune_code, page_number='nhập đơn')
         old_rows = record.get('rows') or []
         for row_number, row in enumerate(rows, 1):
             row['_id'] = old_rows[row_number - 1]['_id'] if row_number <= len(old_rows) and old_rows[row_number - 1].get('_id') else f'{code}#{row_number}'
@@ -221,16 +221,16 @@ def bo_sung_gt(code, hamlet, locality, id_card, schedule_tracker=True):
         record['documents'] = [document for document in record.get('documents') or [] if document.get('loai') != 'GT'] + [
             {'file': card_entry.ten_file, 'loai': 'GT', 'sha256': card_entry.sha256, 'ghi_chu_ten': card_entry.ghi_chu_ten, 'pages': []}]
         record.update({'people': persons, 'rows': rows, 'issues': issues, 'bo_sung_gt': datetime.now().isoformat(timespec='seconds')})
-        step4.write_json(json_path, review.sach_sau(extract.to_jsonable(record)))
+        step4.write_json(json_path, review.deep_clean(extract.to_jsonable(record)))
         note = f'{GHI_CHU_NHAP_DON} — CCCD bổ sung {registration_form.today().strftime("%d/%m/%Y")}'
-        changes = {row['_id']: {column: row[column] for column in ('H', 'I', 'J', 'K', 'L')} | {'_trang_thai': review.STATUS_DA, '_ghi_chu': note} for row in rows}
+        changes = {row['_id']: {column: row[column] for column in ('H', 'I', 'J', 'K', 'L')} | {'_trang_thai': review.STATUS_DONE, '_ghi_chu': note} for row in rows}
         for table in config.review_tables(batch['BATCH']):
-            known_ids = set(review.cac_id_review(table))
+            known_ids = set(review.review_ids(table))
             if any(row_id in known_ids for row_id in changes):
                 review.update_review(table, {row_id: change for row_id, change in changes.items() if row_id in known_ids}, backup_dir=batch['REVIEW_BACKUP'])
     except LoiGhiPhien:
         raise
-    except (OSError, ValueError, KeyError, review.BangDaDoi) as error:
+    except (OSError, ValueError, KeyError, review.ReviewChanged) as error:
         raise LoiGhiPhien(str(error)) from error
     if schedule_tracker:
         so_nen.scheduler().schedule(session, batch['REVIEW'])
@@ -250,7 +250,7 @@ def thay_don(code, hamlet, locality):
     try:
         session = config.dkdd_session_of(hamlet)
         batch = config.batch_folder(session, locality['BATCH_DIR'])
-        folder = ingest.ten_thu_muc_ho_so(config.nfc(code))
+        folder = ingest.dossier_folder_name(config.nfc(code))
         certificate = f'{folder} - GCN.pdf'
         destination = batch['DOSSIER'] / folder / certificate
         if not destination.is_file():
@@ -258,7 +258,7 @@ def thay_don(code, hamlet, locality):
         temp = destination.with_name(f'.{certificate}.part')
         shutil.copy2(config.dkdd_source_folder(hamlet, locality['INPUT_SIGNED_FORMS']) / folder / certificate, temp)
         os.replace(temp, destination)
-        new_entry = ingest.manifest_to_dicts(ingest.build_manifest(batch['DOSSIER'], chi=[destination.relative_to(batch['DOSSIER'])]))[0]
+        new_entry = ingest.manifest_to_dicts(ingest.build_manifest(batch['DOSSIER'], only=[destination.relative_to(batch['DOSSIER'])]))[0]
         now = datetime.now().isoformat(timespec='seconds')
         if batch['MANIFEST'].exists():
             manifest = json.loads(batch['MANIFEST'].read_text(encoding='utf-8'))

@@ -248,7 +248,7 @@ def day_ho_so(gui, phien_ocr_id, dot, nhan, thu, bo_qua_tep=False, chi_ma=None, 
             sha256, _ = bam_file(f)
             bam_cua[sha256] = f
             tep.append({'ten': f.name, 'sha256': sha256, 'so_trang': images.page_count(f)})
-        lo.append({'ma': ma_hs, 'ket_qua': review.sach_sau(ket_qua), 'tep': tep})
+        lo.append({'ma': ma_hs, 'ket_qua': review.deep_clean(ket_qua), 'tep': tep})
     da_tai, byte_tai, loi_tep = tai_tep_thieu(gui, bam_cua, nhan, thu)
     if loi_tep:
         return None
@@ -293,7 +293,7 @@ def bao_cao_may(thu_muc, log, ma_phien=''):
         f = b['file']
         if b['luc'] is None:                               # file vừa bị xóa / không đọc được giờ
             continue
-        kiem = review.sach_sau(kiem_de_gui(tien_do._json(Path(log) / f'{f.stem}_kiem.json')))
+        kiem = review.deep_clean(kiem_de_gui(tien_do._json(Path(log) / f'{f.stem}_kiem.json')))
         cac = kiem.get('phien') if not ma_phien and isinstance(kiem.get('phien'), list) else []
         out.append((f, {'phien': ma_phien, 'ten': f.name, 'sha256': bam_file(f)[0], 'luc': b['luc'].isoformat(timespec='seconds'),
                         'kiem': kiem, 'cac_phien': [str(p) for p in cac]}))
@@ -498,10 +498,10 @@ def don_may(dd):
             bam, tep = {}, {}
             if not xoa:
                 try:
-                    tm = cfg.dkdd_source_folder(thon, dd['INPUT_SIGNED_FORMS']) / ingest.ten_thu_muc_ho_so(cfg.nfc(ma))
+                    tm = cfg.dkdd_source_folder(thon, dd['INPUT_SIGNED_FORMS']) / ingest.dossier_folder_name(cfg.nfc(ma))
                 except ValueError:
                     tm = None
-                ten = ingest.ten_thu_muc_ho_so(cfg.nfc(ma)) if tm else ''
+                ten = ingest.dossier_folder_name(cfg.nfc(ma)) if tm else ''
                 cac = {'don': tm / f'{ten} - GCN.pdf', 'cccd': tm / f'{ten} - GT.pdf'} if tm else {}
                 cac.update({loai: t / f for loai, f in SD.TEP_ANH.items() if loai in (r.get('anh') or [])})
                 for loai, f in cac.items():

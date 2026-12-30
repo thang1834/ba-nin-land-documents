@@ -28,7 +28,7 @@ mặc định chỉ nhận khi máy có data/<tỉnh>/<xã>/thon.json — máy q
 thì chạy lại cai-tu-chay), --workers (số hồ sơ OCR song song của Bước 4, mặc định 4 —
 việc mang "Hồ sơ xử lý song song" của trang thì theo việc), --mot-lan (làm hết việc đang chờ rồi thoát), --nghi (mặc định 10).
 OCR gọi 9router (18/11/2026): máy chủ chỉ cho quản trị viên xếp và nhắm máy thợ CỦA người xếp — mỗi lần hỏi việc máy thợ báo tên máy và
-9router của máy này trả lời không (llm_ocr.kiem_ket_noi, đệm 60 giây) để trang của quản trị viên hiện "9router trên máy này: …".
+9router của máy này trả lời không (llm_ocr.check_connection, đệm 60 giây) để trang của quản trị viên hiện "9router trên máy này: …".
 Khóa thợ đặt được bằng biến TRUNG_TAM_KHOA_THO thay cho Credential Manager.
 Bước 1 (`buoc_1`) không còn ở máy thợ từ 18/11/2026 — máy làm việc của máy chủ chạy (trung_tam/buoc_1.py); `--loai buoc_1` của tác vụ
 Task Scheduler cũ vẫn nhận nhưng bỏ qua."""
@@ -719,7 +719,7 @@ _DEM_9ROUTER = {'luc': None, 'kq': None}
 
 
 def kiem_9router():
-    """9router (model OCR) của máy này trả lời không — llm_ocr.kiem_ket_noi (GET /models, không gửi ảnh), đệm GIAY_DEM_9ROUTER giây →
+    """9router (model OCR) của máy này trả lời không — llm_ocr.check_connection (GET /models, không gửi ảnh), đệm GIAY_DEM_9ROUTER giây →
     {'ok', 'ly_do'} (lý do ngắn)."""
     bay_gio = time.monotonic()
     if _DEM_9ROUTER['luc'] is not None and bay_gio - _DEM_9ROUTER['luc'] < GIAY_DEM_9ROUTER:
@@ -728,7 +728,7 @@ def kiem_9router():
         from trung_tam import so_sach as SS
         SS.loi()
         from ocr import llm_ocr
-        ok, cau = llm_ocr.kiem_ket_noi()
+        ok, cau = llm_ocr.check_connection()
     except Exception as e:                          # noqa: BLE001 — kiểm không được thì báo chưa sẵn sàng, không làm hỏng vòng nhận việc
         ok, cau = False, f'không kiểm được ({type(e).__name__})'
     _DEM_9ROUTER.update(luc=bay_gio, kq={'ok': bool(ok), 'ly_do': '' if ok else str(cau)[:300]})

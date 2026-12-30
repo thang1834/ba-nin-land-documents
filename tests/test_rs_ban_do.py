@@ -137,7 +137,7 @@ class TestC4Rv:
         bt = (ROOT / 'docs' / 'bao-tri.md').read_text(encoding='utf-8')
         # 29/11/2026 (UX-2): nhãn **Hủy** dùng chung cho nút bỏ ở trang khác (vd Tên tổ dân phố ở Bước 1) — hướng dẫn chỉ cấm câu về
         # nút Hủy dừng đọc bản đồ; mã đọc bản đồ vẫn không được nhắc 'nút **Hủy**'
-        for ten, s in (('HUONG_DAN', hd), ('doc_dgn.py', inspect.getsource(doc_dgn.PhienMicroStation))):
+        for ten, s in (('HUONG_DAN', hd), ('doc_dgn.py', inspect.getsource(doc_dgn.MicroStationSession))):
             assert 'Hủy ở trang Bản đồ' not in s and '**Hủy** dừng đọc' not in s, ten
             assert ten != 'doc_dgn.py' or 'nút **Hủy**' not in s, ten
         assert 'bấm **⏹ Dừng** ở trang Bản đồ' not in hd

@@ -419,12 +419,12 @@ def dong_bo_nen(app, id_):
 
 def _drive_call(func):
     """Gọi Drive; lỗi → câu cho người dùng (token tài khoản kho hết hiệu lực: 503; Drive không trả lời / lỗi khác: 502)."""
-    from kho.loi import KhoChuaDangNhap
+    from kho.loi import StoreNotSignedIn
     try:
         return func()
     except LoiApi:
         raise
-    except KhoChuaDangNhap:
+    except StoreNotSignedIn:
         raise LoiApi(503, 'drive_het_dang_nhap', 'Máy chủ hết quyền vào Google Drive (token tài khoản kho hết hiệu lực) — báo quản '
                                                  'trị viên.') from None
     except Exception:

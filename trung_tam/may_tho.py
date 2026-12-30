@@ -542,7 +542,7 @@ def dung_goi_ocr(phien, v, goc):
             for ma, ten, sha256, present in phien.execute(
                     select(MODELS.HoSo.ma, MODELS.HoSoTep.ten, MODELS.Tep.sha256, MODELS.Tep.co).join(MODELS.HoSoTep, MODELS.HoSoTep.ho_so_id == MODELS.HoSo.id)
                     .join(MODELS.Tep, MODELS.Tep.id == MODELS.HoSoTep.tep_id).where(MODELS.HoSo.id.in_(list(needs_pdf)))):
-                duong = ingest.thu_muc_ho_so_ket_qua(td['BATCH'], ma) / ten
+                duong = ingest.result_dossier_folder(td['BATCH'], ma) / ten
                 file_entry.append({'duong': duong.relative_to(goc).as_posix(), 'sha256': sha256, 'co': present})
     worker = {'viec_id': v.id, 'tham_so': ts, 'ma_dia_ban': dia_ban.ma, 'dia_ban_id': dia_ban.id, 'ma_phien': ma_phien, 'don_vi': don_vi, 'loai': loai,
            'thu_muc_nguon': source_dir.relative_to(goc).as_posix(), 'nguon': {d: s for d, (s, _) in source.items()}, 'tep': file_entry,
@@ -604,7 +604,7 @@ def ap_bang(phien, po, ten, them, sua):
             if not row_code or not ma or row_code in existing:
                 continue
             if d.get('_trang_thai') not in review.STATUSES:
-                d['_trang_thai'] = review.STATUS_CHUA
+                d['_trang_thai'] = review.STATUS_PENDING
             phien.add(MODELS.RaSoatDong(phien_ocr_id=po.id, bang=ten, ma_dong=row_code, ma_ho_so=ma, trang_thai=d['_trang_thai'],
                                    ghi_chu=d.get('_ghi_chu_kiem') or '', gia_tri=REVIEW.gia_tri_tu_dong(d), may=REVIEW.may_tu_dong(d)))
             existing.add(row_code)
@@ -657,7 +657,7 @@ def gop_ba_chieu(goc, cua_lo, hien):
     if isinstance(cua_lo, count) and not isinstance(cua_lo, bool) and all(x is None or (isinstance(x, count) and not isinstance(x, bool))
                                                                      for x in (goc, hien)):
         result = (hien or 0) + cua_lo - (goc or 0)
-        # số thực của total_result chỉ có 'giay' của khối 'llm' (số đếm lời gọi model, Bước 4 ghi 1 chữ số lẻ — llm_ocr.cong_dem): làm tròn
+        # số thực của total_result chỉ có 'giay' của khối 'llm' (số đếm lời gọi model, Bước 4 ghi 1 chữ số lẻ — llm_ocr.add_counters): làm tròn
         # như nơi ghi, không để nhiễu nhị phân (17.900000000000002)
         return round(result, 1) if isinstance(result, float) else result
     return cua_lo

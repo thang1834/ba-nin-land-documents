@@ -1,7 +1,7 @@
 """
 Thông báo kết quả đăng ký đất đai hàng loạt — Bước 5 --thong-bao (16/11/2026, người dùng: "Có, thêm vào Bước 5").
 
-Mỗi hồ sơ đơn ĐKĐĐ chưa có GCN (dòng đơn — ocr/don_dkdd.la_dong_ddk) có dòng trong BIEU 01 của báo cáo vừa xuất được một THÔNG BÁO KẾT
+Mỗi hồ sơ đơn ĐKĐĐ chưa có GCN (dòng đơn — ocr/don_dkdd.is_ddk_row) có dòng trong BIEU 01 của báo cáo vừa xuất được một THÔNG BÁO KẾT
 QUẢ ĐĂNG KÝ ĐẤT ĐAI, dựng bằng đúng hàm của trang Nhập đơn (ui/core/don_dang_ky.create_notice — nội dung xác nhận, nơi nhận mặc định như
 trang đó). Mọi thông báo gộp MỘT file Word để in (mỗi thông báo một trang mới): ThongBao_KetQua_<phần sau BaoCao_ThuThap_OCR_ của tên báo
 cáo>.docx cạnh file báo cáo. Hồ sơ GCN (đã có giấy chứng nhận) không có thông báo.
@@ -168,7 +168,7 @@ def default_deadline(land_type):
     """Thời hạn khi đơn không ghi (máy không đọc được): như cột AD của mẫu báo cáo — có ONT / ODT → "Lâu dài", loại khác → DEADLINE_AGRICULTURE_PROFESSION,
     không có loại đất → ''."""
     record_id = [m.strip().upper() for m in str(land_type or '').split('+') if m.strip()]
-    return '' if not record_id else 'Lâu dài' if any(m in validate.DAT_O for m in record_id) else DEADLINE_AGRICULTURE_PROFESSION
+    return '' if not record_id else 'Lâu dài' if any(m in validate.RESIDENTIAL_LAND for m in record_id) else DEADLINE_AGRICULTURE_PROFESSION
 
 
 def fill_blank_fields(t, lookup_type, map_sheet_parcel=(None, None)):
@@ -191,7 +191,7 @@ def row_data(rows_of_record, lookup_type=None):
     j = r0.get('J')
     birth_year = str(j.year) if isinstance(j, date) else (_text(j) if re.fullmatch(r'\d{4}', _text(j)) else '')
     i = _text(r0.get('I'))
-    d = {'ho_ten': _text(r0.get('H')), 'nam_sinh': birth_year, 'cccd': '' if i == validate.I_CHET else i, 'dia_chi': _text(r0.get('L')),
+    d = {'ho_ten': _text(r0.get('H')), 'nam_sinh': birth_year, 'cccd': '' if i == validate.DEAD_I else i, 'dia_chi': _text(r0.get('L')),
          'giay_to': ['CCCD'] if any(r.get('_file_gt') for r in rows_of_record) else []}
     parcel, filled = [], 0
     for r in rows_of_record:
@@ -205,7 +205,7 @@ def row_data(rows_of_record, lookup_type=None):
     t = parcel[0]
     d.update({'thua': t['thua'], 'to': t['to'], 'dia_chi_thua': t['dia_chi'], 'dien_tich': t['dien_tich'], 'loai_dat': t['loai_dat'],
               'thoi_diem': _text(r0.get('_thoi_diem')), 'thoi_han': t['thoi_han'], 'nguon_goc': t['nguon_goc']})
-    residential = any(m.strip().upper() in validate.DAT_O for m in t['loai_dat'].split('+'))
+    residential = any(m.strip().upper() in validate.RESIDENTIAL_LAND for m in t['loai_dat'].split('+'))
     return ('dat_o' if residential else 'nn1'), d, filled
 
 
@@ -301,7 +301,7 @@ def export(rows, report, date=None, number_first=None, dd=None):
     date = date or datetime.now(timezone(timedelta(hours=7))).date()
     by_record = {}
     for r in rows:
-        if don_dkdd.la_dong_ddk(r):
+        if don_dkdd.is_ddk_row(r):
             by_record.setdefault(r['_ma_ho_so'], []).append(r)
     if not by_record:
         print('   - báo cáo không có hồ sơ đơn ĐKĐĐ — không có thông báo (hồ sơ đã có GCN không cần thông báo kết quả đăng ký)')

@@ -20,32 +20,32 @@ def test_dung_da_giac_luoi_va_canh_cut():
     doan = [[(0, 0), (1, 0), (2, 0)], [(0, 1), (1, 1), (2, 1)], [(0, 2), (1, 2), (2, 2)],
             [(0, 0), (0, 1), (0, 2)], [(1, 0), (1, 1), (1, 2)], [(2, 0), (2, 1), (2, 2)],
             [(1, 1), (1.5, 1.5)]]                                    # cạnh cụt
-    dg, tk = hinh_hoc.dung_da_giac(doan)
+    dg, tk = hinh_hoc.build_polygons(doan)
     assert len(dg) == 4 and tk['canh_cut'] == 1
-    assert all(abs(hinh_hoc.dien_tich(p) - 1.0) < 1e-9 for p in dg)
+    assert all(abs(hinh_hoc.area(p) - 1.0) < 1e-9 for p in dg)
 
 
 def test_dung_da_giac_noi_chu_t():
     """Đường giữa kết thúc trên đoạn khác mà không có đỉnh (giao chữ T chưa nối) vẫn tách được 2 ô."""
     doan = [[(0, 0), (2, 0)], [(0, 2), (2, 2)], [(0, 0), (0, 2)], [(2, 0), (2, 2)], [(1, 0.01), (1, 1.99)]]
-    dg, tk = hinh_hoc.dung_da_giac(doan)
+    dg, tk = hinh_hoc.build_polygons(doan)
     assert len(dg) == 2 and tk['canh_cut'] == 0
 
 
 def test_diem_trong_tam_khung():
     sq = [(0, 0), (4, 0), (4, 2), (0, 2)]
-    assert hinh_hoc.diem_trong_da_giac((1, 1), sq) and not hinh_hoc.diem_trong_da_giac((5, 1), sq)
-    assert hinh_hoc.tam(sq) == (2.0, 1.0)
-    assert hinh_hoc.khung_bao(sq) == (0, 0, 4, 2)
+    assert hinh_hoc.point_in_polygon((1, 1), sq) and not hinh_hoc.point_in_polygon((5, 1), sq)
+    assert hinh_hoc.center(sq) == (2.0, 1.0)
+    assert hinh_hoc.bounding_box(sq) == (0, 0, 4, 2)
 
 
 # ---------------------------------------------------------------- nhãn
 def test_tcvn3():
-    assert nhan.tcvn3_sang_unicode('NguyÔn V¨n Dòng') == 'Nguyễn Văn Dũng'
-    assert nhan.tcvn3_sang_unicode('Th«n T¨ng Quang') == 'Thôn Tăng Quang'
-    assert nhan.tcvn3_sang_unicode('Vũ Văn Lưu') == 'Vũ Văn Lưu'          # đã Unicode
-    assert nhan.tcvn3_sang_unicode('UBND xã') == 'UBND xã'                # mập mờ, không ép
-    assert nhan.tcvn3_sang_unicode('Phè III', 'tcvn3') == 'Phố III'       # mập mờ, theo mặc định nhóm
+    assert nhan.tcvn3_to_unicode('NguyÔn V¨n Dòng') == 'Nguyễn Văn Dũng'
+    assert nhan.tcvn3_to_unicode('Th«n T¨ng Quang') == 'Thôn Tăng Quang'
+    assert nhan.tcvn3_to_unicode('Vũ Văn Lưu') == 'Vũ Văn Lưu'          # đã Unicode
+    assert nhan.tcvn3_to_unicode('UBND xã') == 'UBND xã'                # mập mờ, không ép
+    assert nhan.tcvn3_to_unicode('Phè III', 'tcvn3') == 'Phố III'       # mập mờ, theo mặc định nhóm
 
 
 def test_chu_chuyen_ma_hai_lan():
@@ -53,7 +53,7 @@ def test_chu_chuyen_ma_hai_lan():
     vào .dgn, MicroStation trả theo cp1252. ĐÚNG: gỡ từng lớp rồi chuyển TCVN3; byte cp1252 không có (0x90…) và ký tự riêng U+E001
     của MicroStation; chữ TCVN3 / Unicode thường giữ nguyên như trước."""
     def g(s):
-        return nhan.giai_ma_texts([{'level': 'L7', 'lines': [s]}])[0]['lines'][0]
+        return nhan.decode_texts([{'level': 'L7', 'lines': [s]}])[0]['lines'][0]
     assert g('ï»¿ThÂ«n VÌ£ TrÃ¯ TrÂ¹i') == 'Thôn Vũ Trù Trại'
     assert g('ï»¿RÃ©c Soi, thÂ«n VÌ£ TrÃ¯ LÂµng') == 'Rộc Soi, thôn Vũ Trù Làng'
     assert g('TrÂ\xadÂ¬ng VÂ¨n CÂ\xadÃªng') == 'Trương Văn Cường'                 # không BOM
@@ -61,7 +61,7 @@ def test_chu_chuyen_ma_hai_lan():
     assert g('XÂ· CÂm LÃ½') == 'Xã Cẩm Lý' and g('cÃa thÃ¶a') == 'của thửa'
     assert g('Nguyá»…n VÄƒn A') == 'Nguyễn Văn A'                             # Unicode thật bị đọc theo cp1252
     for s in ('NguyÔn V¨n Dòng', 'BẢN ĐỒ ĐỊA CHÍNH XÃ CẨM LÝ', 'Thôn', '¢n V¨n Vinh', 'UBND x·', ''):
-        assert nhan.go_ma_kep(s) == s, s                                   # TCVN3 / Unicode thường: không đụng
+        assert nhan.unwrap_double_encoding(s) == s, s                                   # TCVN3 / Unicode thường: không đụng
 
 
 def test_ky_tu_microstation_thay_trong_tcvn3():
@@ -69,7 +69,7 @@ def test_ky_tu_microstation_thay_trong_tcvn3():
     Unicode, không chuyển ("NguyÔn V¨n Ch∅nh"). ĐÚNG: đổi lại khi đứng sau chữ / ký tự TCVN3; "∅", "~" đứng riêng giữ nguyên; Unicode
     gõ "Ð" (Eth) thay "Đ" → "Đ"."""
     def g(s):
-        return nhan.giai_ma_texts([{'level': 'L1', 'lines': [s]}])[0]['lines'][0]
+        return nhan.decode_texts([{'level': 'L1', 'lines': [s]}])[0]['lines'][0]
     assert g('NguyÔn H÷u S∅nh') == 'Nguyễn Hữu Sỉnh' and g('Ph¹m ThÞ §∅nh') == 'Phạm Thị Đỉnh'
     assert g('§Æng Th~ T∅nh') == 'Đặng Thị Tỉnh' and g('§¬n v~ ®o ®¹c') == 'Đơn vị đo đạc' and g('T∅ lÖ 1:1000') == 'Tỉ lệ 1:1000'
     assert g('∅ 100') == '∅ 100' and g('a ~ b') == 'a ~ b'
@@ -79,20 +79,20 @@ def test_ky_tu_microstation_thay_trong_tcvn3():
 def test_giai_ma_theo_nhom():
     texts = [{'level': 'L2', 'lines': ['Hoµng Kh¾c Kh\xad¬ng']}, {'level': 'L2', 'lines': ['Phè III']},
              {'level': 'L1', 'lines': ['81', 'Tạ Thị Thanh', 'UBND xã']}]
-    out = nhan.giai_ma_texts(texts)
+    out = nhan.decode_texts(texts)
     assert out[0]['lines'] == ['Hoàng Khắc Khương']
     assert out[1]['lines'] == ['Phố III']                 # cùng level với mẫu TCVN3
     assert out[2]['lines'] == ['81', 'Tạ Thị Thanh', 'UBND xã']   # node Unicode
 
 
 def test_phan_loai_va_ma():
-    assert nhan.phan_loai('81', MA) == ('so', 81)
-    assert nhan.phan_loai('263.9', MA) == ('dien_tich', 263.9)
-    assert nhan.phan_loai('ODT+CLN', MA) == ('loai_dat', 'ODT+CLN')
-    assert nhan.phan_loai('Nguyễn Văn A', MA) == ('ten', 'Nguyễn Văn A')
-    assert nhan.phan_loai('/', MA) == (None, None)
-    assert nhan.tach_dong(['41/268.0', 'ODT']) == ['41', '268.0', 'ODT']
-    ma = nhan.ma_loai_dat_tu_json({'landClassificationCodes': {'A': {'items': {'1': {'code': 'ODT', 'subitems': {'x': {'code': 'ONT'}}}}},
+    assert nhan.classify('81', MA) == ('so', 81)
+    assert nhan.classify('263.9', MA) == ('dien_tich', 263.9)
+    assert nhan.classify('ODT+CLN', MA) == ('loai_dat', 'ODT+CLN')
+    assert nhan.classify('Nguyễn Văn A', MA) == ('ten', 'Nguyễn Văn A')
+    assert nhan.classify('/', MA) == (None, None)
+    assert nhan.split_lines(['41/268.0', 'ODT']) == ['41', '268.0', 'ODT']
+    ma = nhan.land_type_codes_from_json({'landClassificationCodes': {'A': {'items': {'1': {'code': 'ODT', 'subitems': {'x': {'code': 'ONT'}}}}},
                                                                'B': {'code': 'CNV'}}})
     assert ma == {'ODT', 'ONT'}
 
@@ -105,7 +105,7 @@ def _hai_o():
 def test_ghep_text_node_gcadas_va_kieu_cu():
     texts = [{'level': 'L1', 'lines': ['12', '100', 'ODT', 'NguyÔn V¨n A', 'TDP Trung'], 'x': 5, 'y': 5},   # [thửa, dt, lđ, chủ, đc]
              {'level': 'L1', 'lines': ['81', '13', 'CLN', 'Trần Thị B', 'Thôn Đông'], 'x': 15, 'y': 5}]     # [tờ, thửa, lđ, chủ, đc]
-    thua, tk = ghep.ghep(_hai_o(), texts, MA, so_to=81)
+    thua, tk = ghep.merge_parcels(_hai_o(), texts, MA, sheet_number=81)
     a, b = thua
     assert (a['so_thua'], a['dien_tich'], a['ma_loai_dat'], a['chu'], a['dia_chi']) == (12, 100.0, 'ODT', 'Nguyễn Văn A', 'TDP Trung')
     assert (b['so_thua'], b['ma_loai_dat'], b['chu'], b['dia_chi']) == (13, 'CLN', 'Trần Thị B', 'Thôn Đông')
@@ -119,7 +119,7 @@ def test_ghep_text_roi_nhieu_level_va_canh_bao():
              {'level': 'Cu', 'lines': ['120'], 'x': 4, 'y': 4},                                                  # số cũ
              {'level': 'So', 'lines': ['7/50.0'], 'x': 15, 'y': 5},                                              # trùng số 7
              {'level': 'So', 'lines': ['999'], 'x': 50, 'y': 50}]                                                # ngoài đa giác
-    thua, tk = ghep.ghep(_hai_o(), texts, MA, so_to=81)
+    thua, tk = ghep.merge_parcels(_hai_o(), texts, MA, sheet_number=81)
     a, b = thua
     assert a['so_thua'] == 7 and a['so_khac'] == [120] and a['dien_tich'] == 99.5 and a['ma_loai_dat'] == 'LUC'
     assert b['so_thua'] == 7 and b['dien_tich'] == 50.0 and 'diện tích nhãn 50.0' in b['canh_bao']
@@ -137,22 +137,22 @@ def test_ghep_nhan_vao_da_giac_nho_nhat_chua_no():
     texts = [{'level': 'L1', 'lines': ['12', '100', 'LUC'], 'x': 10, 'y': 10},
              {'level': 'L1', 'lines': ['13', '100', 'LUC'], 'x': 20, 'y': 10},
              {'level': 'L1', 'lines': ['14', 'DGT'], 'x': 35, 'y': 25}]      # nhãn của chính dải đường
-    thua, tk = ghep.ghep([duong, *khoi], texts, MA, so_to=81)
+    thua, tk = ghep.merge_parcels([duong, *khoi], texts, MA, sheet_number=81)
     assert [t['so_thua'] for t in thua] == [14, 12, 13] and tk['co_so_thua'] == 3
     assert not any('nhiều số thửa' in t['canh_bao'] for t in thua)
 
 
 def test_ghep_khong_nhan():
-    thua, tk = ghep.ghep(_hai_o(), [], MA, so_to=1)
+    thua, tk = ghep.merge_parcels(_hai_o(), [], MA, sheet_number=1)
     assert all(t['so_thua'] is None and 'không có số thửa' in t['canh_bao'] for t in thua) and tk['co_so_thua'] == 0
 
 
 # ---------------------------------------------------------------- tọa độ, KML, xuất
 def test_vn2000_bac_giang():
-    lon, lat = toa_do.vn2000_sang_wgs84([406503.33], [2351878.07], 107.0)
+    lon, lat = toa_do.vn2000_to_wgs84([406503.33], [2351878.07], 107.0)
     assert abs(lon[0] - 106.101) < 0.002 and abs(lat[0] - 21.259) < 0.002
-    assert toa_do.kiem_tra_khung(lon[0], lat[0], (105.8, 21.1, 107.2, 21.65))
-    assert not toa_do.kiem_tra_khung(lon[0], lat[0], (106.5, 21.1, 107.2, 21.65))
+    assert toa_do.check_bounds(lon[0], lat[0], (105.8, 21.1, 107.2, 21.65))
+    assert not toa_do.check_bounds(lon[0], lat[0], (106.5, 21.1, 107.2, 21.65))
 
 
 def test_xu_ly_tu_raw_va_kml():
@@ -172,7 +172,7 @@ def test_xu_ly_tu_raw_va_kml():
     t = kq['thua'][0]
     assert t['so_thua'] == 5 and len(t['wgs84']) == 4 and 21.2 < t['tam'][1] < 21.3
     assert X.sheet_number_from_name('dc85-4.dgn') == [85, 4] and X.sheet_number_from_name('DC81.dgn') == [81]
-    root = ET.fromstring(kml.tao_kml(kq))
+    root = ET.fromstring(kml.build_kml(kq))
     ns = {'k': 'http://www.opengis.net/kml/2.2'}
     pm = root.findall('.//k:Placemark', ns)
     assert len(pm) == 1 and pm[0].find('k:name', ns).text == '5' and 'Lê Văn C' in pm[0].find('k:description', ns).text
@@ -265,11 +265,11 @@ def test_ghep_so_to_cu_dau_node_va_guard_trung_so_thua_to_100():
     import xuat_ban_do as X
     dg = [[(i * 10, 0), (i * 10 + 10, 0), (i * 10 + 10, 10), (i * 10, 10)] for i in range(12)]
     texts = [{'level': 'L1', 'lines': ['19', str(100 + i), 'ODT'], 'x': i * 10 + 5, 'y': 5} for i in range(12)]
-    thua, tk = ghep.ghep(dg, texts, MA, so_to=100)
+    thua, tk = ghep.merge_parcels(dg, texts, MA, sheet_number=100)
     assert [t['so_thua'] for t in thua] == list(range(100, 112)) and tk['so_to_cu_trong_node'] == 19
     assert not tk['trung_so_thua'] and X.dominant_number_error(thua) == ''
     # ít node lặp đầu thì không đoán là số tờ cũ (giữ cách chọn cũ)
-    thua2, tk2 = ghep.ghep(dg[:2], texts[:2], MA, so_to=100)
+    thua2, tk2 = ghep.merge_parcels(dg[:2], texts[:2], MA, sheet_number=100)
     assert 'so_to_cu_trong_node' not in tk2 and [t['so_thua'] for t in thua2] == [19, 19]
     # guard: ≥20 đa giác và ≥1/2 cùng một số → lỗi; trùng ít thì không
     hong = [{'so_thua': 19}] * 183 + [{'so_thua': i} for i in range(11)]
@@ -283,9 +283,9 @@ def test_tach_giao_cat_khep_mat_khi_duong_cat_cheo_khong_dinh():
     ra ngoài, không có đỉnh ở chỗ cắt → không tách: một mặt (đường bị tỉa); tach_cat: hai mặt, đoạn lố bị tỉa."""
     vuong = [[(0, 0), (10, 0)], [(10, 0), (10, 10)], [(10, 10), (0, 10)], [(0, 10), (0, 0)]]
     cat = [[(-2, 5), (12, 5)]]
-    assert len(hinh_hoc.dung_da_giac(vuong + cat)[0]) == 1
-    dg, tk = hinh_hoc.dung_da_giac(vuong + cat, tach_cat=True)
-    assert sorted(round(abs(hinh_hoc.dien_tich(p))) for p in dg) == [50, 50] and tk['canh_cut'] == 2
+    assert len(hinh_hoc.build_polygons(vuong + cat)[0]) == 1
+    dg, tk = hinh_hoc.build_polygons(vuong + cat, split_cut=True)
+    assert sorted(round(abs(hinh_hoc.area(p))) for p in dg) == [50, 50] and tk['canh_cut'] == 2
 
 
 def test_net_lac_noi_ve_goc_toa_do():
@@ -293,13 +293,13 @@ def test_net_lac_noi_ve_goc_toa_do():
     thửa ăn 8–28 GB, việc đọc treo. Cạnh phủ quá O_TOI_DA ô chỉ lấy ô dọc cạnh (vẫn tìm đủ chỗ cắt / chữ T); xu_ly bỏ hẳn nét đó."""
     import xuat_ban_do as X
     a, b = (0.0, 0.0), (409141.1, 2356687.7)
-    o = hinh_hoc.cac_o(a, b)
+    o = hinh_hoc.cells_for(a, b)
     assert 9 * 10_000 < len(o) < 9 * 200_000 and len(set(o)) == len(o)
-    assert hinh_hoc.cac_o((0, 0), (30, 30)) == [(0, 0), (0, 1), (1, 0), (1, 1)]         # cạnh thường: mọi ô khung bao như cũ
+    assert hinh_hoc.cells_for((0, 0), (30, 30)) == [(0, 0), (0, 1), (1, 0), (1, 1)]         # cạnh thường: mọi ô khung bao như cũ
     # đoạn dài cắt chéo hình vuông 10 m ở xa gốc, không có đỉnh chung: vẫn tách được hai mặt
     x0, y0 = b[0] * 0.9999 - 5, b[1] * 0.9999 - 5                                      # tâm hình vuông nằm trên đoạn (0, 0) → b
     vuong = [[(x0, y0), (x0 + 10, y0)], [(x0 + 10, y0), (x0 + 10, y0 + 10)], [(x0 + 10, y0 + 10), (x0, y0 + 10)], [(x0, y0 + 10), (x0, y0)]]
-    dg, _ = hinh_hoc.dung_da_giac(vuong + [[a, b]], tach_cat=True)
+    dg, _ = hinh_hoc.build_polygons(vuong + [[a, b]], split_cut=True)
     assert len(dg) == 2
     assert X.has_origin_vertex([(0, 0), (1, 1)]) and X.has_origin_vertex([(5, 5), (0.2, -0.3)]) and not X.has_origin_vertex([(5, 5), (406503, 2351807)])
     raw = {'doan': [{'level': 'Level 10', 'kind': 'line', 'pts': [(x + 406503, y + 2351807) for x, y in p]} for p in
@@ -320,27 +320,27 @@ def test_ghep_nhieu_so_chon_so_khop_dien_tich():
     da_giac = [[(0, 0), (10, 0), (10, 34.25), (0, 34.25)]]
     texts = [{'level': 'L13', 'lines': [s], 'x': x, 'y': y} for s, x, y in
              (('95', 2, 30), ('3.5', 2, 26.7), ('96', 6, 10), ('342.5', 6, 6.7))]
-    t = ghep.ghep(da_giac, texts, MA, 43)[0][0]
+    t = ghep.merge_parcels(da_giac, texts, MA, 43)[0][0]
     assert t['so_thua'] == 96 and t['so_khac'] == [95] and t['dien_tich'] == 342.5
     texts[3] = {**texts[3], 'lines': ['999.0']}                          # không số nào khớp → giữ cách chọn cũ (số đầu)
-    assert ghep.ghep(da_giac, texts, MA, 43)[0][0]['so_thua'] == 95
+    assert ghep.merge_parcels(da_giac, texts, MA, 43)[0][0]['so_thua'] == 95
     # tờ 44: số đầu "65" không kèm nhãn diện tích → không mượn "342.5" của "51" bên cạnh (ghép 1–1 theo khoảng cách)
     texts = [{'level': 'L13', 'lines': [s], 'x': x, 'y': y} for s, x, y in (('65', 2, 20), ('51', 6, 10), ('342.5', 6, 6.7))]
-    assert ghep.ghep(da_giac, texts, MA, 44)[0][0]['so_thua'] == 51
+    assert ghep.merge_parcels(da_giac, texts, MA, 44)[0][0]['so_thua'] == 51
     # tờ 116: "159.2" nằm ngay dưới "70" (3,4 m) nhưng cũng ngay trên "82" (3,2 m) — của 70 (bố cục chuẩn: diện tích dưới số)
     texts = [{'level': 'L13', 'lines': [s], 'x': x, 'y': y} for s, x, y in (('70', 5, 20), ('342.5', 4.2, 16.6), ('82', 4.1, 13.4),
                                                                             ('36.7', 3.2, 10))]
-    assert ghep.ghep(da_giac, texts, MA, 116)[0][0]['so_thua'] == 70
+    assert ghep.merge_parcels(da_giac, texts, MA, 116)[0][0]['so_thua'] == 70
     # 16/12/2026 (Hồng Thái tờ 27 = tờ 345): đa giác CLN 473,5 m² chứa nhãn leader "246" của thửa nhỏ bên cạnh và node
     # "249 / 473.5 / CLN" ở level khác level chủ đạo — trước gán 246, đúng là 249 (345_249 trong phân loại, không có 345_246)
     da_giac = [[(0, 0), (20, 0), (20, 23.675), (0, 23.675)]]                     # 473,5 m²
     texts = [{'level': 'L13', 'lines': ['246'], 'x': 2, 'y': 5},
              {'level': 'L99', 'lines': ['249', '473.5', 'CLN'], 'x': 10, 'y': 15}]
-    t = ghep.ghep(da_giac, texts, MA, 27)[0][0]
+    t = ghep.merge_parcels(da_giac, texts, MA, 27)[0][0]
     assert t['so_thua'] == 249 and t['so_khac'] == [246] and t['dien_tich'] == 473.5, t
     # nhiều số mà diện tích không chọn được → cảnh báo riêng để rà soát sau import
     texts[1] = {**texts[1], 'lines': ['249', '999.0', 'CLN']}
-    t = ghep.ghep(da_giac, texts, MA, 27)[0][0]
+    t = ghep.merge_parcels(da_giac, texts, MA, 27)[0][0]
     assert 'nhiều số thửa chưa chọn được theo diện tích: [246, 249]' in t['canh_bao'], t
 
 
@@ -356,7 +356,7 @@ def test_ghep_nhan_dat_nho_vao_thua_khong_so():
     texts = [{'level': 'L13', 'lines': ['51', '685.4', 'LUC'], 'x': 10, 'y': 8},
              {'level': 'L13', 'lines': ['65', '8.6', 'DGT'], 'x': 37, 'y': 3},
              {'level': 'L13', 'lines': ['70'], 'x': 20, 'y': 25}, {'level': 'L13', 'lines': ['12.0'], 'x': 20, 'y': 21.7}]
-    thua, tk = ghep.ghep([lon, nho, dai, xa], texts, MA, 44)
+    thua, tk = ghep.merge_parcels([lon, nho, dai, xa], texts, MA, 44)
     so = {i: (t['so_thua'], t['dien_tich'], t['ma_loai_dat']) for i, t in enumerate(thua)}
     assert so == {0: (51, 685.4, 'LUC'), 1: (65, 8.6, 'DGT'), 2: (70, 12.0, ''), 3: (None, None, '')}, so
     assert thua[0]['so_khac'] == [] and 'nhiều số thửa' not in thua[0]['canh_bao'], thua[0]
@@ -364,7 +364,7 @@ def test_ghep_nhan_dat_nho_vao_thua_khong_so():
     assert thua[2]['canh_bao'].startswith('số thửa lấy từ nhãn đặt ngoài thửa (cách 8 m)') and tk['ghep_nhan_dat_nho'] == 2
     # diện tích nhãn không khớp thửa không số nào → không ghép
     texts[1] = {**texts[1], 'lines': ['65', '30.0', 'DGT']}
-    assert ghep.ghep([lon, nho, dai, xa], texts, MA, 44)[0][1]['so_thua'] is None
+    assert ghep.merge_parcels([lon, nho, dai, xa], texts, MA, 44)[0][1]['so_thua'] is None
 
 
 def test_ghep_guard_so_thua_0_va_don_canh_bao_sau_ghep_dat_nho():
@@ -373,24 +373,24 @@ def test_ghep_guard_so_thua_0_va_don_canh_bao_sau_ghep_dat_nho():
     Kèm: nhãn đất nhỏ đã ghép về thửa của nó thì thửa chứa nhãn bỏ cả cảnh báo "chưa chọn được theo diện tích"
     (trước chỉ bỏ so_khac + cảnh báo "nhiều số thửa trong một thửa", cảnh báo mới của #1114 sót lại)."""
     dg = [[(0, 0), (20, 0), (20, 10.6), (0, 10.6)]]                       # 212 m²
-    t, tk = ghep.ghep(dg, [{'level': 'L13', 'lines': ['0'], 'x': 2, 'y': 5}], MA, so_to=48)
+    t, tk = ghep.merge_parcels(dg, [{'level': 'L13', 'lines': ['0'], 'x': 2, 'y': 5}], MA, sheet_number=48)
     assert t[0]['so_thua'] is None and 'không có số thửa' in t[0]['canh_bao'] and tk['co_so_thua'] == 0, t
     texts = [{'level': 'L13', 'lines': ['0'], 'x': 2, 'y': 5},
              {'level': 'L99', 'lines': ['276', '212.0', 'ONT'], 'x': 10, 'y': 5}]
-    t = ghep.ghep(dg, texts, MA, so_to=48)[0][0]
+    t = ghep.merge_parcels(dg, texts, MA, sheet_number=48)[0][0]
     assert t['so_thua'] == 276 and t['so_khac'] == [] and 'nhiều số thửa' not in t['canh_bao'], t
     # node "0 / diện tích khớp" cũng không thắng số thật rời
     texts = [{'level': 'L13', 'lines': ['0', '212.0', 'ONT'], 'x': 2, 'y': 5},
              {'level': 'L13', 'lines': ['276'], 'x': 10, 'y': 5}]
-    assert ghep.ghep(dg, texts, MA, so_to=48)[0][0]['so_thua'] == 276
+    assert ghep.merge_parcels(dg, texts, MA, sheet_number=48)[0][0]['so_thua'] == 276
     # tờ 1 thửa 1 (số trùng số tờ, không còn số nào khác) vẫn giữ
-    assert ghep.ghep(_hai_o()[:1], [{'level': 'L1', 'lines': ['1'], 'x': 5, 'y': 5}], MA, so_to=1)[0][0]['so_thua'] == 1
+    assert ghep.merge_parcels(_hai_o()[:1], [{'level': 'L1', 'lines': ['1'], 'x': 5, 'y': 5}], MA, sheet_number=1)[0][0]['so_thua'] == 1
     # cảnh báo "chưa chọn được" dọn sau khi nhãn đất nhỏ về thửa của nó
     lon = [(0, 0), (40, 0), (40, 17.135), (0, 17.135)]                    # 685.4 m², nhãn diện tích không khớp
     nho = [(40, 0), (42, 0), (42, 4.3), (40, 4.3)]                        # 8.6 m², không nhãn
     texts = [{'level': 'L13', 'lines': ['51', '999.0', 'LUC'], 'x': 10, 'y': 8},
              {'level': 'L13', 'lines': ['65', '8.6', 'DGT'], 'x': 37, 'y': 3}]
-    thua, tk = ghep.ghep([lon, nho], texts, MA, so_to=44)
+    thua, tk = ghep.merge_parcels([lon, nho], texts, MA, sheet_number=44)
     assert thua[1]['so_thua'] == 65 and tk['ghep_nhan_dat_nho'] == 1
     assert thua[0]['so_khac'] == [] and 'nhiều số thửa' not in thua[0]['canh_bao'], thua[0]
 
@@ -550,7 +550,7 @@ def test_doc_dxf_phan_tu_lat_guong_ra_toa_do_that(tmp_path):
         khoi.add_lwpolyline([(-1 if lat else 1, 0), (-5 if lat else 5, 4)], dxfattribs={'layer': 'trong'})
         msp.add_blockref('K', goc[0], dxfattribs={'xscale': -1 if lat else 1})      # cell lật gương quanh điểm chèn
         doc.saveas(dich)
-        return doc_dgn.doc_dxf(dich, log=lambda s: None)
+        return doc_dgn.read_dxf(dich, log=lambda s: None)
 
     thuong, lat = ve(tmp_path / 'thuong.dxf', False), ve(tmp_path / 'lat.dxf', True)
     assert len(thuong['texts']) == 4 and len(thuong['doan']) == 4
@@ -573,20 +573,20 @@ def test_may_khong_doc_duoc_dgn_mot_loi_khong_lo_lenh(tmp_path, monkeypatch, cap
     from ban_do import doc_dgn
     from core import ban_do as BD
     monkeypatch.setattr(sys, 'platform', 'darwin')
-    assert doc_dgn.co_the_doc() == (False, doc_dgn.KHONG_WINDOWS)
+    assert doc_dgn.can_read() == (False, doc_dgn.NOT_WINDOWS)
     ten = ('DC81.dgn', 'DC82.dgn', 'tong.dgn')
     for t in ten:
         (tmp_path / t).write_bytes(b'')
     out = tmp_path / 'ban_do'
     assert X.main(['--dgn', *[str(tmp_path / t) for t in ten], '--out', str(out), '--song-song', '1', '--phien-ms', '1']) == 1
     o = capsys.readouterr().out
-    assert [d for d in o.splitlines() if '✗' in d] == [f'✗ {doc_dgn.KHONG_WINDOWS} — 3 file cần đọc qua MicroStation chưa đọc'], o
+    assert [d for d in o.splitlines() if '✗' in d] == [f'✗ {doc_dgn.NOT_WINDOWS} — 3 file cần đọc qua MicroStation chưa đọc'], o
     assert 'pip' not in o and 'pywin32' not in o
     kq = BD.read_result(o)
     assert len(kq['loi']) == 1 and kq['loi'][0]['ten'] == 'Đọc bản đồ' and 'máy Windows' in kq['loi'][0]['goi_y'], kq['loi']
     monkeypatch.setattr(sys, 'platform', 'win32')
     monkeypatch.setitem(sys.modules, 'win32com', None)               # import win32com.client → ImportError
-    assert doc_dgn.co_the_doc() == (False, doc_dgn.THIEU_PYWIN32) and 'pip' not in doc_dgn.THIEU_PYWIN32
+    assert doc_dgn.can_read() == (False, doc_dgn.MISSING_PYWIN32) and 'pip' not in doc_dgn.MISSING_PYWIN32
 
 
 def test_file_tong_ten_khong_co_so_van_tach_theo_khung(tmp_path, capsys):
@@ -869,7 +869,7 @@ def _o(x0, y0, w=10, h=10):
 
 
 def _thua(so, pts, ma='ODT', chu='A', dt=None):
-    return {'so_thua': so, 'so_khac': [], 'ma_loai_dat': ma, 'dien_tich': dt, 'dien_tich_tinh': round(abs(hinh_hoc.dien_tich(pts)), 1),
+    return {'so_thua': so, 'so_khac': [], 'ma_loai_dat': ma, 'dien_tich': dt, 'dien_tich_tinh': round(abs(hinh_hoc.area(pts)), 1),
             'chu': chu, 'dia_chi': '', 'ghi_chu': '', 'canh_bao': '', 'vn2000': pts, 'wgs84': [(106.1, 21.2)] * 4, 'tam': (106.1, 21.2)}
 
 
@@ -899,10 +899,10 @@ def test_ten_dxf_tam_ascii():
     """Tên DXF tạm chỉ ASCII: tên .dgn có dấu/khoảng trắng không được lọt vào key-in MicroStation (lỗi treo 30 phút/file 24/10/2026)."""
     from ban_do import doc_dgn
     for ten in ('x/dc117 (đông ).dgn', 'dc111 (đông lương).dgn', 'DC81.dgn', 'đồng.dgn', 'ầ.dgn'):
-        t = doc_dgn.ten_dxf_tam(ten, 7)
+        t = doc_dgn.temp_dxf_name(ten, 7)
         assert t.isascii() and t.startswith('gtdd_') and t.endswith('_7.dxf') and ' ' not in t and '(' not in t, (ten, t)
-    assert doc_dgn.ten_dxf_tam('x/dc117 (đông ).dgn', 7) == 'gtdd_dc117_ng_7.dxf' and doc_dgn.ten_dxf_tam('DC81.dgn', 7) == 'gtdd_DC81_7.dxf'
-    assert doc_dgn.ten_dxf_tam('ầ.dgn', 7) == 'gtdd_dgn_7.dxf' and doc_dgn.ten_dxf_tam('a.dgn').endswith('.dxf')
+    assert doc_dgn.temp_dxf_name('x/dc117 (đông ).dgn', 7) == 'gtdd_dc117_ng_7.dxf' and doc_dgn.temp_dxf_name('DC81.dgn', 7) == 'gtdd_DC81_7.dxf'
+    assert doc_dgn.temp_dxf_name('ầ.dgn', 7) == 'gtdd_dgn_7.dxf' and doc_dgn.temp_dxf_name('a.dgn').endswith('.dxf')
 
 
 def test_pham_vi_tdp(tmp_path):

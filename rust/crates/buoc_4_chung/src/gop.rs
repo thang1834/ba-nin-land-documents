@@ -1,5 +1,5 @@
 //! Gộp `manifest.json` / `tong_ket.json` của phiên OCR theo đơn vị sau một lần chạy (`4_ocr_processor.gop_manifest`, `gop_tong_ket`,
-//! `tong_ket`) và sổ đếm lời gọi model (`llm_ocr.cong_dem`). Chỉ tính trong bộ nhớ: người gọi đọc file cũ, ghi file mới.
+//! `tong_ket`) và sổ đếm lời gọi model (`llm_ocr.add_counters`). Chỉ tính trong bộ nhớ: người gọi đọc file cũ, ghi file mới.
 
 use std::collections::HashSet;
 

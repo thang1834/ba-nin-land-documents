@@ -228,7 +228,7 @@ fn chay_kq(c: &mut CauHinh, g: &GiaTri, ra: &mut String) -> Kq<u8> {
     let dd = c.ap_dung_dia_ban(g.lay("--dia-ban"), Some(&dot))?;
     let td = thu_muc_dot(&dot, &dd.dot)?;
     let lam = doc_phien(&td.dot)?;
-    // validate.dat_don_vi(args.don_vi or manifest "don_vi") + phần địa bàn build_rows hỏi (chỉ khi có dòng chờ phải dựng)
+    // validate.set_unit(args.don_vi or manifest "don_vi") + phần địa bàn build_rows hỏi (chỉ khi có dòng chờ phải dựng)
     let dv_phien = don_vi.clone().or_else(|| lam.don_vi.clone()).filter(|d| !d.trim().is_empty());
     let dia = if lam.ho_so_loi.is_empty() {
         None
@@ -386,7 +386,7 @@ fn v_tu_j(j: &J) -> Kq<V> {
     })
 }
 
-/// `review.khoi_phuc_ngay` cho một ô D / J: chuỗi 10 ký tự mà `datetime.fromisoformat` đọc được → ngày. Dạng tuần ISO → nhường.
+/// `review.restore_dates` cho một ô D / J: chuỗi 10 ký tự mà `datetime.fromisoformat` đọc được → ngày. Dạng tuần ISO → nhường.
 fn khoi_phuc_ngay(v: &mut V) -> Kq<()> {
     let V::Chu(s) = v else { return Ok(()) };
     if s.chars().count() != 10 {

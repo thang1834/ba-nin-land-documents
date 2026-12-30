@@ -1,4 +1,4 @@
-"""`doc_dgn.doc_com` (`xuat_ban_do.py --cach com`: quét từng phần tử qua COM) trên cây phần tử MicroStation giả — không cần MicroStation.
+"""`doc_dgn.read_com` (`xuat_ban_do.py --cach com`: quét từng phần tử qua COM) trên cây phần tử MicroStation giả — không cần MicroStation.
 
 Cây ở rust/crates/microstation/tests/quet_gia.json (`cay`), cùng kết quả bản Python (`ra`: dữ liệu thô + nhật ký) và lỗi vòng ngoài
 (`cay_loi_ngoai`, `loi_ngoai`). Bản Rust (crate microstation, mô-đun `quet`) chạy cùng cây trong `cargo test -p microstation` và phải ra
@@ -91,7 +91,7 @@ class MsGia:
         assert ten == 'MicroStationDGN.ElementScanCriteria'
         return SimpleNamespace(ExcludeAllTypes=lambda: self.loai.clear(), IncludeType=self.loai.append)
 
-    def mo(self, path):
+    def open(self, path):
         self.dgn = SimpleNamespace(DefaultModelReference=SimpleNamespace(Scan=lambda dk: DsGia(self.cay['con'], self.cay.get('con_loi'))))
         return self.dgn
 
@@ -103,7 +103,7 @@ def gon(ds):
 def doc(cay):
     log = []
     ms = MsGia(cay)
-    raw = json.loads(json.dumps(doc_dgn.doc_com(Path('x.dgn'), log=log.append, ms=ms), ensure_ascii=False))
+    raw = json.loads(json.dumps(doc_dgn.read_com(Path('x.dgn'), log=log.append, ms=ms), ensure_ascii=False))
     assert ms.loai == [2, 3, 4, 6, 7, 12, 14, 17]
     return {'raw': {k: gon(v) for k, v in raw.items()}, 'log': log}
 

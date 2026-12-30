@@ -3,7 +3,7 @@
 //! - [`tiep_nhan`]: tiếp nhận bổ sung — chép PDF của nguồn vào `ho_so/<Mã>/` và lập mục manifest (`scripts/ocr/ingest.py`
 //!   `ingest_bo_sung` + `build_manifest(chi=…)`);
 //! - [`gop`]: gộp `manifest.json` / `tong_ket.json` của phiên sau một lần chạy (`gop_manifest`, `gop_tong_ket`, `tong_ket`), cộng sổ
-//!   đếm lời gọi model (`llm_ocr.cong_dem`);
+//!   đếm lời gọi model (`llm_ocr.add_counters`);
 //! - mục manifest ↔ JSON, nhóm theo hồ sơ (`group_by_ho_so`), `PAGE_KEYS`.
 //!
 //! Dùng bởi `banin buoc-4` (crate `banin`); sau này cả tuyến `luu-ho-so` của cửa máy chủ (crate `may_chu`).

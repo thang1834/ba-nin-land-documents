@@ -71,7 +71,7 @@ Giữ tay nắm tiến trình suốt phiên nên không lo Windows cấp lại P
 
 ## Thấy thêm ở bản Python (chưa sửa)
 
-Phần tử bị lật (extrusion 0,0,−1: cell lật gương) được `doc_dgn.doc_dxf` trả nguyên hệ OCS nên x đổi dấu. Raw đang có 29 nhãn và 14 đoạn như vậy ở 6 tờ: Cẩm Lý 111, 112; Đan Hội-NN và Đan Hội-Ở 61, 72. `dxf::Lat::That` trả tọa độ thật; `Lat::NhuPython` giữ như cũ để so trùng.
+Phần tử bị lật (extrusion 0,0,−1: cell lật gương) được `doc_dgn.read_dxf` trả nguyên hệ OCS nên x đổi dấu. Raw đang có 29 nhãn và 14 đoạn như vậy ở 6 tờ: Cẩm Lý 111, 112; Đan Hội-NN và Đan Hội-Ở 61, 72. `dxf::Lat::That` trả tọa độ thật; `Lat::NhuPython` giữ như cũ để so trùng.
 
 ## Đọc thẳng DGN, không cần MicroStation (chỉ nghiên cứu, không cài)
 

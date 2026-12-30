@@ -21,7 +21,7 @@ def kt(dia_ban_tam, monkeypatch):
 def co_khoa(monkeypatch):
     from ocr import llm_ocr
     monkeypatch.setattr(llm_ocr, 'available_providers', lambda *a, **k: [{'name': 'x', 'model': 'm'}])
-    monkeypatch.setattr(llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'x (m)'))      # 9router trả lời
+    monkeypatch.setattr(llm_ocr, 'check_connection', lambda provs=None, timeout=3: (True, 'x (m)'))      # 9router trả lời
 
 
 def excel_gia(tmp_path):
@@ -96,7 +96,7 @@ def test_luong_ocr_can_khoa_ocr(kt, tmp_path, monkeypatch, capsys):
     out = chay(kt, capsys, '--luong', 'ocr', '--incoming', str(src), '--dot', 'd1')
     assert '⚠ Máy này không gọi được model OCR (không có khóa NINE_ROUTER_API_KEY)' in out and 'chỉ chạy ở máy có 9router' in out
     monkeypatch.setattr(llm_ocr, 'available_providers', lambda *a, **k: [{'name': 'x', 'model': 'm'}])
-    monkeypatch.setattr(llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (False, 'không kết nối được http://localhost:20128/v1'))
+    monkeypatch.setattr(llm_ocr, 'check_connection', lambda provs=None, timeout=3: (False, 'không kết nối được http://localhost:20128/v1'))
     out = chay(kt, capsys, '--luong', 'ocr', '--incoming', str(src), '--dot', 'd1')
     assert '⚠ Máy này không gọi được model OCR (không kết nối được http://localhost:20128/v1)' in out
     co_khoa(monkeypatch)

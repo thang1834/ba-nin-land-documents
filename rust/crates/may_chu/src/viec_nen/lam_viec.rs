@@ -1308,7 +1308,7 @@ fn gio_vn_so() -> String {
         .to_string()
 }
 
-/// review.sach + review._chu cho bốn cột nhận dạng của dòng rà soát.
+/// review.clean + review._text cho bốn cột nhận dạng của dòng rà soát.
 fn chu_nhan_dang(s: &str) -> String {
     let sach: String = s
         .chars()

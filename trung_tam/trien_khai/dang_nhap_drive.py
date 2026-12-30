@@ -44,7 +44,7 @@ def gmail_kho():
     try:
         from google.auth.transport.requests import Request
         from kho import xac_thuc as store_auth
-        store_credentials = store_auth.doc_token()
+        store_credentials = store_auth.read_token()
     except Exception:  # noqa: BLE001 — không phải Windows / thiếu thư viện kho: không so
         return None
     if store_credentials is None:

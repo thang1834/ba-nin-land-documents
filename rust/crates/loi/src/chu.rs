@@ -247,7 +247,7 @@ pub fn names_close(a: &str, b: &str) -> bool {
     ngan.get(chung..) == dai.get(chung + 1..)
 }
 
-/// `validate._ten_cut`
+/// `validate._truncated_name`
 pub fn ten_cut(a: &str, b: &str) -> bool {
     let (a, b) = (norm_name(a), norm_name(b));
     let (x, y): (Vec<&str>, Vec<&str>) = (py::cac_tu(&a).collect(), py::cac_tu(&b).collect());

@@ -25,10 +25,10 @@ use crate::tham_so::ThamSo;
 
 /// `excel_report.SHEET_DATA`
 pub const SHEET_DATA: &str = "BIEU 01";
-/// Loại hồ sơ đơn ĐKĐĐ trong manifest (`don_dkdd.LOAI_HO_SO`)
+/// Loại hồ sơ đơn ĐKĐĐ trong manifest (`don_dkdd.DOSSIER_TYPE`)
 pub const LOAI_DDK: &str = "DDK";
 
-/// `dia_chi.ma_xa` của địa bàn
+/// `dia_chi.commune_code` của địa bàn
 pub type MaXa = Box<dyn Fn(&str) -> loi::Kq<String>>;
 
 /// Thư mục của một phiên (`config.batch_folder`)
@@ -87,13 +87,13 @@ pub trait Nguon {
     fn da_lam(&mut self) -> Kq<(Option<DaLam>, String)>;
     /// `ban_giao.doc(ban_giao.duong_dan())`; Err = câu ValueError
     fn so_ban_giao(&mut self) -> Kq<Result<Vec<JTu>, String>>;
-    /// `dia_chi.ma_xa`, `config.quy_doi_to()` của địa bàn đang đặt
+    /// `dia_chi.commune_code`, `config.quy_doi_to()` của địa bàn đang đặt
     fn dia_ban_ghep(&mut self) -> Kq<(MaXa, Option<Bang>)>;
     /// `config.bang_ra_soat(thư mục phiên)`
     fn bang_ra_soat(&mut self, thu_muc_phien: &Path) -> PathBuf;
     /// `review.read_review(bảng)`
     fn doc_bang(&mut self, bang: &Path) -> Kq<Vec<Tu>>;
-    /// JSON hồ sơ theo `ingest.tim_json_ho_so`
+    /// JSON hồ sơ theo `ingest.find_dossier_json`
     fn json_ho_so(&mut self, thu_muc_phien: &Path) -> Kq<Vec<V>>;
     /// tên các file `ra_soat_moi_*.xlsx` của phiên
     fn bang_moi(&mut self, thu_muc_phien: &Path) -> Vec<String>;

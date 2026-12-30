@@ -3,7 +3,7 @@ Bộ so cổng (d) của docs/ke-hoach-rust.md: mọi file .dgn thật của cá
 
 Mỗi bộ (data/<tỉnh>/<xã>/dau_vao/ban_do/<bộ>/*.dgn):
   1. MicroStation (bản Python `doc_dgn`, một phiên ngầm) xuất DXF từ bản chép của .dgn;
-  2. đọc DXF bằng `doc_dgn.doc_dxf` (Python) và `dxf_sang_raw` (Rust, crate `ban_do`) → so dữ liệu thô từng bit;
+  2. đọc DXF bằng `doc_dgn.read_dxf` (Python) và `dxf_sang_raw` (Rust, crate `ban_do`) → so dữ liệu thô từng bit;
   3. dựng tờ: `xuat_ban_do.py --tu-raw` (Python) và `banin xuat-ban-do --tu-raw` (Rust) trên dữ liệu thô vừa đọc → so JSON từng tờ
      (bỏ `xuat_luc`; `bo_level` không theo thứ tự — bản Python duyệt set chuỗi).
 --raw-cu: bỏ bước 1–2, dựng từ raw/ đã lưu trong data (không cần MicroStation).
@@ -55,17 +55,17 @@ def xuat_dxf(files, tm):
     (tm / 'dgn').mkdir(parents=True)
     (tm / 'dxf').mkdir()
     ra = {}
-    with doc_dgn.PhienMicroStation(pid_dir=tm, log=lambda s: None) as ms:
+    with doc_dgn.MicroStationSession(pid_dir=tm, log=lambda s: None) as ms:
         for i, f in enumerate(files):
             ban = tm / 'dgn' / f'f{i}.dgn'
             shutil.copy2(f, ban)
             try:
-                tam = doc_dgn.xuat_dxf(ban, pid_dir=tm, log=lambda s: None, ms=ms)
-            except doc_dgn.LoiMicroStation:
+                tam = doc_dgn.export_dxf(ban, pid_dir=tm, log=lambda s: None, ms=ms)
+            except doc_dgn.MicroStationError:
                 continue
             ra[i] = tm / 'dxf' / f'{i}.dxf'
             shutil.move(tam, ra[i])
-            doc_dgn._xoa_dxf_tam(tam)
+            doc_dgn._delete_temp_dxf(tam)
     return ra
 
 
@@ -257,7 +257,7 @@ def main(argv=None):
                 cap = []
                 for i, p in dxf.items():
                     t0 = time.perf_counter()
-                    raw = doc_dgn.doc_dxf(p, log=lambda s: None)
+                    raw = doc_dgn.read_dxf(p, log=lambda s: None)
                     tong['dxf_py'] += time.perf_counter() - t0
                     (ra_a / 'raw' / ten_raw(files[i])).write_text(json.dumps(raw, ensure_ascii=False), encoding='utf-8')
                     cap += [str(p), str(ra_b / 'raw' / ten_raw(files[i]))]
