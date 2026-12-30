@@ -788,7 +788,7 @@ def test_kiem_dist_va_goi_dist_tien_to(tmp_path):
     (bo / 'dist' / 'index.html').write_text('<html>khac', encoding='utf-8')
     with pytest.raises(dl.BrokenBundle, match='lệch sha256'):
         dl.check_dist(bo, cay)
-    dl.package_bundle(bo / 'dist', tmp_path / 'd.tar.gz', tien_to='ui/web/dist/')
+    dl.package_bundle(bo / 'dist', tmp_path / 'd.tar.gz', progress_sheet='ui/web/dist/')
     with tarfile.open(tmp_path / 'd.tar.gz') as t:
         ten = {x.name for x in t.getmembers()}
     assert ten == {'ui/web/dist/index.html', 'ui/web/dist/assets/a.js'}
