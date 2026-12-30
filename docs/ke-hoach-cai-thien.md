@@ -54,7 +54,13 @@
 - **BM-10** — còn việc tay: điền số/ngày văn bản cho phép ở
   [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 7 và bớt loại ảnh văn bản
   không gồm khỏi `config.LLM_DUOC_GUI`.
-- **VH-9** — sổ tay sự cố đã có; còn diễn tập khôi phục lên máy mới mỗi quý
+- **BM-13** — hạn lưu mặc định tắt; còn chuyển `thu`, kiểm lượt chạy thử,
+  rồi mới `bat` trên máy chủ + máy quản trị (Drive giữ tất cả, #1076).
+- **KT-5** — ba timer lịch nền + `TRUNG_TAM_NEN_HANG_VIEC=1` còn bật trên
+  máy chủ thật; lịch 23:00 Rust (`KT-5-LICH`) bật riêng sau một đêm timer
+  Báo cáo ngày chạy ổn bằng bản Python (#1076).
+- **VH-9** — sổ tay sự cố đã có (gồm diễn tập kho tệp từ bản sao thứ hai,
+  không đụng Drive thật); còn diễn tập khôi phục lên máy mới mỗi quý
   (cổng khô nhắc khi quá một quý, #1076).
 - **Bảo mật #1029** — còn tồn duy nhất: hạ trần ZIP ingest 4 GB/5.000
   mục/200× + trần thân theo tuyến sau khi đo gói/payload thật. #1033/#1034
