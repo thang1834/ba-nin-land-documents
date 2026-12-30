@@ -20,7 +20,7 @@ def _so_lieu(rd, giao=None):
     giao = rd.random() < .6 if giao is None else giao
     out = {}
     for ma, _ in B.LOAI_DAT:
-        o = {k: rd.randint(0, 30) for k in B.COT_MAY}
+        o = {k: rd.randint(0, 30) for k in B.COLUMN_MACHINE}
         if giao:
             o.update(giao_gcn=rd.randint(0, 9), giao_don=rd.randint(0, 9))
         out[ma] = o
@@ -35,7 +35,7 @@ def _tu_dem_cu(rd, ten):
 
 
 def _ten_thon(wb):
-    return list(B.khop_sheet_tdp(wb.sheetnames)[0].values())
+    return list(B.match_tdp_sheet(wb.sheetnames)[0].values())
 
 
 def _so(rd):
@@ -57,7 +57,7 @@ def _luot(rd, n_luot):
         ng, qd = D.nguon_gia(rd, _ten_thon(wb) if rd.random() < .7 else thon)
         ng['thon'] = thon
         try:
-            sl = B.so_lieu_hien_tai(B_nguon(ng), wb.sheetnames)
+            sl = B.current_figures(B_nguon(ng), wb.sheetnames)
         except ValueError:                                      # nhật ký quy chủ hỏng giả: lượt chay() dừng trước khi ghi
             continue
         tk = sl['phan_khai']
@@ -70,9 +70,9 @@ def _luot(rd, n_luot):
         # lượt sau: chạy bản Python trên bản sao để lấy file và tu_dem như lượt thật
         wb2 = luu_mo(wb)
         try:
-            kq = B.dien_bao_cao(wb2, a['ngay'], a['so_lieu'], tu_dem_cu, tk)
-            B.dung_sheet_dia_ban(wb2, thon, ng['to_thon'], ng['thon_cu'], qd)
-            B.dung_sheet_luu_y(wb2, a['ngay'], tk, a['bo_qua'])
+            kq = B.fill_report(wb2, a['ngay'], a['so_lieu'], tu_dem_cu, tk)
+            B.use_locality_sheet(wb2, thon, ng['to_thon'], ng['thon_cu'], qd)
+            B.use_note_sheet(wb2, a['ngay'], tk, a['bo_qua'])
         except Exception:  # noqa: BLE001 — lượt này lỗi (ô bị gộp…): không có lượt sau
             break
         wb, tu_dem_cu = luu_mo(wb2), kq['tu_dem']
@@ -124,9 +124,9 @@ def sinh(rd, n, n_so=None):
         to_thon, thon_cu, qd = D.dia_ban(rd, thon)
         them('nhom_thon_cu', {'thon': thon + ([] if rd.random() < .8 else ['Không khai']), 'to_thon': to_thon,
                               'thon_cu': thon_cu, 'quy_doi': qd})
-        b1 = D.thua_buoc1(rd, thon, to_thon, thon_cu)
+        b1 = D.parcel_step1(rd, thon, to_thon, thon_cu)
         them('gop_ho_so', {'cac_dong': D.dong_ra_soat(rd, thon, to_thon, b1)})
-        kh = B.khoang_quy_doi(qd)
+        kh = B.conversion_range(qd)
         tap = {m: (rd.sample(['an', 'bình', 'đông'], rd.randint(0, 2)), rd.choice(['o_co', 'nn_khong', 'khac_co']))
                for _, t in b1 for m in t}
         for _ in range(3):
@@ -136,7 +136,7 @@ def sinh(rd, n, n_so=None):
         ng, _ = D.nguon_gia(rd)
         thon = ng['thon'] if rd.random() < .8 else ng['thon'] + ['Mới']
         them('so_lieu_thon', {'nguon': ng, 'thon': thon, 'ban_phat_hanh': rd.random() < .2})
-        cac = [B.SHEET_TONG] + [B.ten_sheet(t) for t in ng['thon']] + rd.choice([[], [B.SHEET_LUU_Y], ['Ghi chép']])
+        cac = [B.SHEET_TOTAL] + [B.sheet_name(t) for t in ng['thon']] + rd.choice([[], [B.NOTE_SHEET], ['Ghi chép']])
         them('so_lieu_hien_tai', {'nguon': ng, 'cac_sheet': cac, 'ban_phat_hanh': rd.random() < .2})
     for v in [None, '', 0, 3, 2.5, 3.5, -2.5, 1e300, True, False, '12', ' 7 ', '1e3', 'nan', 'inf', '1_000', '٣', 'abc', '=SUM(A1)',
               date(2026, 1, 2), D.datetime(2026, 11, 3, 8, 0), '20/11/2026', '2026-11-03', ' 3/1/2026 ', '31/02/2026', '١/٢/٢٠٢٦',

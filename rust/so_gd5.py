@@ -4,23 +4,23 @@ docs/ke-hoach-rust.md: tỷ lệ đúng từng trường không thấp hơn Pyth
 Ảnh thật chỉ đọc tại chỗ trong <data> (không chép ra đĩa, không ghi gì vào data), chỉ in số tổng hợp — không in tên file, mã, chữ, số CCCD.
 
     BANIN_LOI_RUST_TEP=<banin_loi.dll> python -X utf8 rust/so_gd5.py <thư mục data> [--so-trang 40] [--luong 8] [--so-file 30]
-        [--phan goc,the,qr,ocr,ma,ma_rs,ma_vung,doi_ten]
+        [--phan goc,the,qr,ocr,ma,ma_rs,ma_vung,rename]
 
 Phần (đáp án lấy từ đâu):
   goc  goc_tu_do trên trang GT / GCN thật (nhúng trong PDF hồ sơ quét): cùng kết luận, lệch góc; thẻ thật / trang GCN thật ghép lên nền
        giả (có góc thật, rust/thu-nghiem/anh/sinh_anh.py): tỷ lệ đúng góc (≤ 15 px). Thời gian một luồng và --luong luồng song song.
-  the  thẻ đã cắt của Nhập đơn (đúng chiều) xoay 0 / 90 / 180 / 270: tỷ lệ đúng chiều (xoay_the); làm rõ (lam_ro_the) lệch điểm ảnh.
+  the  thẻ đã cắt của Nhập đơn (đúng chiều) xoay 0 / 90 / 180 / 270: tỷ lệ đúng chiều (rotate_card); làm rõ (clarify_card) lệch điểm ảnh.
   qr   ảnh mặt trước thẻ của Nhập đơn: số CCCD đọc từ QR đúng với số đã lưu trong đơn.
   ocr  RapidOCR (khung_dong) trang GCN đầu + trang GT: dòng trùng, ký tự trùng (khoảng cách sửa), thời gian.
-  ma   đọc mã bìa (goi_y_ma.doc_ma như doc_bia_nen) với khung_dong bản Rust (BANIN_OCR_RUST): mã đúng với mã trong tên file PDF, số mã
+  ma   đọc mã bìa (code_suggestion.read_code như doc_bia_nen) với khung_dong bản Rust (BANIN_OCR_RUST): mã đúng với mã trong tên file PDF, số mã
        "chắc", thời gian.
   ma_rs  đọc mã bìa CẢ ĐƯỜNG bằng Rust (BANIN_MA_RUST: biến thể ảnh + RapidOCR + bỏ phiếu) so với bản Python thuần, như ma; rồi khoanh
-       vùng (doc_ma_vung) quanh dòng mã bản Python tìm được, nới như người kéo khung: mã đúng.
+       vùng (read_code_region) quanh dòng mã bản Python tìm được, nới như người kéo khung: mã đúng.
   ma_vung  khoanh vùng đọc mã như tuyến doc-vung của cửa Rust (GĐ G): lệnh `banin-ocr --vung` (tiến trình con mỗi lần, ảnh qua đầu
-       vào chuẩn, giải nén bằng crate `image` — không qua Pillow như ma_rs) so với goi_y_ma.doc_ma_vung bản Python thuần, vùng quanh
+       vào chuẩn, giải nén bằng crate `image` — không qua Pillow như ma_rs) so với code_suggestion.read_code_region bản Python thuần, vùng quanh
        dòng mã bản Python tìm được: mã đúng, cùng kết quả, nhường, giây mỗi lần (kể cả nạp mô hình của tiến trình con — như tuyến).
        Cần BANIN_OCR_TEP (nhị phân banin-ocr) và onnxruntime ≥ 1.31 + rapidocr của Python.
-  doi_ten  Đổi tên theo mã GCN (doi_ten_gcn.doc_ma_pdf — dựng từng trang, nhận loại trang, đọc mã bìa) trên --so-file PDF GCN thật bốc
+  rename  Đổi tên theo mã GCN (doi_ten_gcn.read_pdf_code — dựng từng trang, nhận loại trang, đọc mã bìa) trên --so-file PDF GCN thật bốc
        ngẫu nhiên: mã GCN đầu đúng với mã trong tên file, số GCN tìm được, giây mỗi trang (cả dựng trang bằng pdfium, hai bên như nhau).
 """
 
@@ -52,7 +52,7 @@ from may_chu import goi_y_ma  # noqa: E402
 from ocr import toa_do  # noqa: E402
 
 sys.stdout.reconfigure(encoding='utf-8')
-M = loi_rust.nap()
+M = loi_rust.load()
 if M is None or not hasattr(M, 'anh_goc_tu_do'):
     sys.exit('cần BANIN_LOI_RUST_TEP trỏ tới banin_loi đã dựng (cargo build --release -p banin_loi_py)')
 PY_KHUNG = getattr(toa_do.khung_dong, '__wrapped__', toa_do.khung_dong)
@@ -135,11 +135,11 @@ def bo_that(data, so_trang, hat=20261123):
 
 # ---------------------------------------------------------------- góc
 def goc_py(jpeg, loai):
-    return GIAY.goc_tu_do(jpeg, loai)
+    return GIAY.root_from_measure(jpeg, loai)
 
 
 def goc_rs(jpeg, loai):
-    return AR.detect_corners(jpeg, loai, GIAY.goc_tu_do, module=M, mode='1')
+    return AR.detect_corners(jpeg, loai, GIAY.root_from_measure, module=M, mode='1')
 
 
 def lech_goc(a, b, w, h):
@@ -198,9 +198,9 @@ def phan_the(b, luong):
         k = (0, 90, 180, 270)[i % 4]
         t = a if k == 0 else cv2.rotate(a, {90: cv2.ROTATE_90_CLOCKWISE, 180: cv2.ROTATE_180, 270: cv2.ROTATE_90_COUNTERCLOCKWISE}[k])
         ca.append((t, (360 - k) % 360))
-    py, t1 = do(lambda c: THE.xoay_the(c[0]), ca)
+    py, t1 = do(lambda c: THE.rotate_card(c[0]), ca)
     AR.FALLBACKS.clear()
-    rs, t2 = do(lambda c: AR.orient_card(c[0], THE.xoay_the, module=M, mode='1'), ca)
+    rs, t2 = do(lambda c: AR.orient_card(c[0], THE.rotate_card, module=M, mode='1'), ca)
     tu_lam = 0
     for c in ca:
         try:
@@ -213,10 +213,10 @@ def phan_the(b, luong):
     print(f'| xoay_the ({len(ca)} ảnh thẻ, 4 chiều) | đúng Py {dung_py} / Rust {dung_rs} | trùng nhau {sum(p == r for p, r in zip(py, rs))} '
           f'| Rust tự trả lời {tu_lam}, nhường Python {len(ca) - tu_lam} | ms Py / Rust (gồm nhường) {t1:.0f} / {t2:.0f} |')
     the = [c for c in cac[:80]]
-    py, t1 = do(THE.lam_ro_the, the)
-    rs, t2 = do(lambda a: AR.enhance_card(a, THE.lam_ro_the, module=M, mode='1'), the)
-    _, t3 = do(THE.lam_ro_the, the, luong)
-    _, t4 = do(lambda a: AR.enhance_card(a, THE.lam_ro_the, module=M, mode='1'), the, luong)
+    py, t1 = do(THE.clarify_card, the)
+    rs, t2 = do(lambda a: AR.enhance_card(a, THE.clarify_card, module=M, mode='1'), the)
+    _, t3 = do(THE.clarify_card, the, luong)
+    _, t4 = do(lambda a: AR.enhance_card(a, THE.clarify_card, module=M, mode='1'), the, luong)
     lech = [np.abs(p.astype(int) - r.astype(int)) for p, r in zip(py, rs)]
     print(f'| lam_ro_the ({len(the)}) | điểm lệch > 3: {sum(int((x > 3).sum()) for x in lech)} / {sum(x.size for x in lech)}, lớn nhất '
           f'{max(int(x.max()) for x in lech)} | ảnh vượt ngưỡng so {sum(AR.compare_images(p, r) != "" for p, r in zip(py, rs))} '
@@ -231,9 +231,9 @@ def phan_qr(b):
     def rs_qr(j):
         a = giai(j)
         s = M.anh_doc_qr(*AR._bgr(a)) if a is not None else None
-        return THE.tach_qr(s) if s else None
+        return THE.parse_qr(s) if s else None
 
-    py, t1 = do(lambda c: THE.doc_qr(c[0]), ca)
+    py, t1 = do(lambda c: THE.read_qr(c[0]), ca)
     rs, t2 = do(lambda c: rs_qr(c[0]), ca)
     so = lambda k: (k or {}).get('so') or (k or {}).get('cccd') or ''
     print(f'| {len(ca)} ảnh mặt trước | đọc được Py {sum(bool(k) for k in py)} / Rust {sum(bool(k) for k in rs)} | đúng số CCCD Py '
@@ -253,7 +253,7 @@ def lev(a, b):
 
 
 def rs_khung():
-    return OR.chon_khung_dong(PY_KHUNG, m=M, mode='1')
+    return OR.choose_frame_row(PY_KHUNG, m=M, mode='1')
 
 
 def phan_ocr(b, luong):
@@ -285,7 +285,7 @@ def phan_ma(b, luong):
         for k in (('py', 'rs') if i % 2 == 0 else ('rs', 'py')):
             toa_do.khung_dong = ben[k]
             t = time.perf_counter()
-            kq[k].append(goi_y_ma.doc_ma(j, luong))
+            kq[k].append(goi_y_ma.read_code(j, luong))
             tg[k] += (time.perf_counter() - t) * 1000 / len(ca)
     toa_do.khung_dong = PY_KHUNG
     (py, t1), (rs, t2) = (kq['py'], tg['py']), (kq['rs'], tg['rs'])
@@ -332,10 +332,10 @@ def phan_ma_rs(b, luong):
     print(f'\n== Đọc mã bìa cả đường Rust (BANIN_MA_RUST, ocr_doc_ma) — Python thuần vs Rust, onnxruntime {luong} luồng hai bên')
     ca = b['gcn']
     dap_an = [c for _, c in ca]
-    py_ma, py_vung = _py_ham(goi_y_ma.doc_ma), _py_ham(goi_y_ma.doc_ma_vung)
+    py_ma, py_vung = _py_ham(goi_y_ma.read_code), _py_ham(goi_y_ma.read_code_region)
     toa_do.khung_dong = PY_KHUNG
-    rs_ma = OR.chon_doc_ma(py_ma, m=M, mode='1', namespace=TD)
-    rs_vung = OR.chon_doc_ma_vung(py_vung, m=M, mode='1', namespace=TD)
+    rs_ma = OR.choose_read_code(py_ma, m=M, mode='1', namespace=TD)
+    rs_vung = OR.choose_read_code_region(py_vung, m=M, mode='1', namespace=TD)
     py_ma(ca[0][0], luong)
     rs_ma(ca[0][0], luong)                                         # làm nóng / nạp mô hình hai bên
     OR.CODE_FALLBACKS.clear()
@@ -366,7 +366,7 @@ def phan_ma_rs(b, luong):
 
 def _vung_quanh_ma(ca, luong):
     """[(jpeg, vùng nới quanh dòng mã bản Python tìm được, mã đúng)] — nới như người kéo khung (ngang 30 %, dọc một dòng mỗi phía)."""
-    py_ma = _py_ham(goi_y_ma.doc_ma)
+    py_ma = _py_ham(goi_y_ma.read_code)
     vc = []
     for j, c in ca:
         k = py_ma(j, luong).get('khung')
@@ -391,7 +391,7 @@ def phan_ma_vung_lenh(b, luong):
     vc = _vung_quanh_ma(b['gcn'], luong)
     if not vc:
         return
-    py_vung = _py_ham(goi_y_ma.doc_ma_vung)
+    py_vung = _py_ham(goi_y_ma.read_code_region)
 
     def rs(x):
         v = ','.join(str(min(max(float(t), 0.0), 1.0)) for t in x[1])
@@ -417,21 +417,21 @@ def phan_doi_ten(data, so_file, luong, hat=20261124):
     dap_an = [c for _, c in ca]
     print(f'\n== Đổi tên theo mã GCN (doc_ma_pdf, {len(ca)} PDF GCN thật, onnxruntime {luong} luồng hai bên) — đáp án: mã trong tên file')
     toa_do.khung_dong = PY_KHUNG
-    py_nhan, py_ma = _py_ham(DT._nhan_trang), _py_ham(goi_y_ma.doc_ma)
-    rs_nhan = OR.chon_nhan_trang(py_nhan, m=M, mode='1', namespace=TD)
-    rs_ma = OR.chon_doc_ma(py_ma, m=M, mode='1', namespace=TD)
+    py_nhan, py_ma = _py_ham(DT._page_label), _py_ham(goi_y_ma.read_code)
+    rs_nhan = OR.choose_receive_page(py_nhan, m=M, mode='1', namespace=TD)
+    rs_ma = OR.choose_read_code(py_ma, m=M, mode='1', namespace=TD)
     ben = {'py': (py_nhan, py_ma), 'rs': (rs_nhan, rs_ma)}
 
     def doc(k):
         def f(x):
-            DT._nhan_trang, goi_y_ma.doc_ma = ben[k]
-            return DT.doc_ma_pdf(x[0], luong)
+            DT._page_label, goi_y_ma.read_code = ben[k]
+            return DT.read_pdf_code(x[0], luong)
         return f
     doc('py')(ca[0])
     doc('rs')(ca[0])                                               # làm nóng
     OR.CODE_FALLBACKS.clear()
     kq, tg = _xen_ke(ca, {'py': doc('py'), 'rs': doc('rs')})
-    DT._nhan_trang, goi_y_ma.doc_ma = py_nhan, py_ma
+    DT._page_label, goi_y_ma.read_code = py_nhan, py_ma
     py, rs = kq['py'], kq['rs']
     trang = max(1, sum(k['so_trang'] for k in py))
     (d1, c1, s1), (d2, c2, s2) = _dem(py, dap_an), _dem(rs, dap_an)

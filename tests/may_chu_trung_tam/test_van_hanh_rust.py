@@ -1029,7 +1029,7 @@ def test_rust_cai(nhi_phan, tmp_path, kieu):
         ban_rust(goc, nhi_phan[1], 'a' * 12)
         lien_ket(goc, hien_tai='a' * 12)
         if kieu == 'xoa_ban_khac':
-            # doi_ban xóa mọi bản khác hien_tai mới / truoc mới: bản trước cũ (b), bản lạ (d); thư mục ẩn (.giu) giữ
+            # doi_ban xóa mọi bản khác current mới / truoc mới: bản trước cũ (b), bản lạ (d); thư mục ẩn (.giu) giữ
             ban_rust(goc, nhi_phan[1], 'b' * 12, tep=('banin-phu-phan-loai',))
             ban_rust(goc, nhi_phan[1], 'd' * 12, tep=('banin-phu-phan-loai',))
             ghi(goc / 'opt' / 'banin' / 'rust' / '.giu' / 'x', 'giu\n')
@@ -1194,7 +1194,7 @@ def test_thu_khoi_phuc_csdl_tam_con_sot_va_khoi_phuc_hong(nhi_phan, tmp_path):
 
 
 def test_sao_luu_giu_moi_ban_tren_drive(nhi_phan, tmp_path):
-    """BM-13 (29/11/2026, "trên drive thì giữ alll"): nhiều bản cũ (trước đây > GIU_GIO = 48 bản mỗi loại thì bỏ bớt), kể cả hai bản trùng
+    """BM-13 (29/11/2026, "trên drive thì giữ alll"): nhiều bản cũ (trước đây > KEEP_HOUR = 48 bản mỗi loại thì bỏ bớt), kể cả hai bản trùng
     tên, dòng SAO_LUU_GIU còn sót trong van_hanh.env: không bản nào vào thùng rác Drive, ở cả hai bản."""
     def dung(goc, dr, port):
         env_vh(goc, port, SAO_LUU_GIU='5')

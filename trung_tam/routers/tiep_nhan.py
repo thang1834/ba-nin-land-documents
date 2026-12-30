@@ -49,7 +49,7 @@ tìm / chuyển nhận `nguoi=<id>` để lọc theo một người, `cua_toi=1`
 hồ sơ người khác → 403 khong_du_quyen; dọn ảnh bỏ qua hồ sơ người khác). Người khác địa bàn: 403 / 404 như cũ. Nhật ký ghi người sửa.
 
 Tuyến JSON ghi nhận Idempotency-Key (mục 5c của docs/may-chu-trung-tam.md); tuyến gửi trang chống trùng bằng `op` (điện thoại gửi lại
-cùng op sau khi mất mạng → trả trang đã nhận, `da_co: true`). `rev` gửi kèm mà lệch → 409 du_lieu_doi kèm `hien_tai`. Mọi thay đổi có
+cùng op sau khi mất mạng → trả trang đã nhận, `da_co: true`). `rev` gửi kèm mà lệch → 409 du_lieu_doi kèm `current`. Mọi thay đổi có
 nhật ký + sự kiện `tn_ho_so` (trang Tiếp nhận tự cập nhật qua /api/v1/su-kien)."""
 
 from datetime import date
@@ -255,8 +255,8 @@ def danh_sach(id_: int, ngay: str = Query('hom-nay', max_length=10), cua_toi: bo
     return {'hom_nay': hom_nay.isoformat(), 'ngay': ngay_d.isoformat(), 'cac_ngay': cac_ngay, 'ho_so': TN.sap_xep(ds),
             'xem_tat_ca': True, 'nguoi_lam': nguoi_lam,
             'kiem': KL.tong({h.id: kiem.get(h.id, []) for h in thay if TN.chua_chuyen(h)}),
-            'chuyen_ngay': sum(1 for h in cho if KL.chuyen_duoc(kiem.get(h['id'], []), False)),
-            'chuyen_khi_tich': sum(1 for h in cho if KL.chuyen_duoc(kiem.get(h['id'], []), True)),
+            'chuyen_ngay': sum(1 for h in cho if KL.convert_can(kiem.get(h['id'], []), False)),
+            'chuyen_khi_tich': sum(1 for h in cho if KL.convert_can(kiem.get(h['id'], []), True)),
             'tong': {'ho_so': sum(1 for h in ds if h['trang_thai'] != 'huy'),
                      'trang': sum(len(h['trang']) for h in ds if h['trang_thai'] != 'huy'),
                      'dang_chup': sum(1 for h in ds if h['dang_nhan'])},
@@ -337,7 +337,7 @@ def _gui_trang(phien, ai, kho, request, bg, id_, vao):
 @router.delete('/tiep-nhan/{id_}/trang/{trang_id}')
 def xoa_trang(id_: int, trang_id: int, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     h = _ho_so(phien, ai, id_, 'sua', khoa=True)
-    if TN.xoa_trang(phien, ai, h, trang_id):
+    if TN.delete_page(phien, ai, h, trang_id):
         _hen_doc_bia(request, bg, phien, h)
     return {'rev': h.phien_ban, 'ho_so': _json(phien, h, ai)}
 
@@ -351,13 +351,13 @@ def xoay_trang(id_: int, trang_id: int, vao: XoayVao, ai: NguoiHienTai = DANG_NH
 @router.post('/tiep-nhan/{id_}/trang/{trang_id}/sua')
 def sua_trang(id_: int, trang_id: int, vao: SuaTrangVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP,
               phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.sua_trang(phien, ai, h, trang_id, vao.viec), vao.rev, bg, request)
+    return _ghi(phien, ai, id_, lap, lambda h: TN.edit_page(phien, ai, h, trang_id, vao.viec), vao.rev, bg, request)
 
 
 @router.post('/tiep-nhan/{id_}/trang/{trang_id}/nan')
 def nan_trang(id_: int, trang_id: int, vao: NanVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP,
               phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.nan_trang(phien, ai, h, trang_id, vao.goc), vao.rev, bg, request)
+    return _ghi(phien, ai, id_, lap, lambda h: TN.straighten_page(phien, ai, h, trang_id, vao.goc), vao.rev, bg, request)
 
 
 @router.post('/tiep-nhan/{id_}/trang/{trang_id}/doc-vung')
@@ -369,12 +369,12 @@ def doc_vung(id_: int, trang_id: int, vao: VungVao, request: Request, ai: NguoiH
 @router.post('/tiep-nhan/{id_}/doi-nhom')
 def doi_nhom(id_: int, vao: RevVao, request: Request, bg: BackgroundTasks, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN,
              lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.doi_nhom(phien, ai, h), vao.rev, bg, request)
+    return _ghi(phien, ai, id_, lap, lambda h: TN.change_group(phien, ai, h), vao.rev, bg, request)
 
 
 @router.post('/tiep-nhan/{id_}/thu-hoi')
 def thu_hoi(id_: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.thu_hoi(phien, ai, h), vao.rev)
+    return _ghi(phien, ai, id_, lap, lambda h: TN.revoke(phien, ai, h), vao.rev)
 
 
 @router.get('/tiep-nhan/{id_}/trang/{trang_id}/anh')
@@ -395,32 +395,32 @@ def anh_trang(id_: int, trang_id: int, request: Request, canh: int | None = Quer
 
 @router.put('/tiep-nhan/{id_}/ma')
 def dat_ma(id_: int, vao: MaVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.dat_ma(phien, ai, h, vao.ma, vao.boi), vao.rev)
+    return _ghi(phien, ai, id_, lap, lambda h: TN.set_code(phien, ai, h, vao.ma, vao.boi), vao.rev)
 
 
 @router.put('/tiep-nhan/{id_}/thon')
 def doi_thon(id_: int, vao: ThonVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.doi_thon(phien, ai, h, ' '.join(vao.thon.split())), vao.rev)
+    return _ghi(phien, ai, id_, lap, lambda h: TN.change_village(phien, ai, h, ' '.join(vao.thon.split())), vao.rev)
 
 
 @router.post('/tiep-nhan/{id_}/hoan-tat')
 def hoan_tat(id_: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.hoan_tat(phien, ai, h), vao.rev)
+    return _ghi(phien, ai, id_, lap, lambda h: TN.complete(phien, ai, h), vao.rev)
 
 
 @router.post('/tiep-nhan/{id_}/mo-lai')
 def mo_lai(id_: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.mo_lai(phien, ai, h), vao.rev)
+    return _ghi(phien, ai, id_, lap, lambda h: TN.open_again(phien, ai, h), vao.rev)
 
 
 @router.get('/tiep-nhan/{id_}/nguon-gt')
 def nguon_gt(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    return {'ho_so': TN.nguon_gt(phien, ai, _ho_so(phien, ai, id_, 'xem'))}
+    return {'ho_so': TN.source_gt(phien, ai, _ho_so(phien, ai, id_, 'xem'))}
 
 
 @router.post('/tiep-nhan/{id_}/gt-tu/{nguon_id}')
 def gt_tu(id_: int, nguon_id: int, vao: RevVao, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN, lap: YeuCauLap = KHOA_LAP):
-    return _ghi(phien, ai, id_, lap, lambda h: TN.chep_gt(phien, ai, h, nguon_id), vao.rev)
+    return _ghi(phien, ai, id_, lap, lambda h: TN.copy_gt(phien, ai, h, nguon_id), vao.rev)
 
 
 @router.delete('/tiep-nhan/{id_}')

@@ -2,7 +2,7 @@
 Địa chỉ thửa đất 2 cấp (chốt 23/10/2026): "<Thôn/xứ đồng>, <TDP>, <thị trấn/xã/phường>, <huyện/thị xã>, tỉnh Bắc Giang"
 trên GCN → "<Thôn/xứ đồng>, <TDP sau sáp nhập>, <Phường sau sáp nhập>, TP. Bắc Ninh"; mã ĐVHC cấp xã (cột B) lấy theo phường.
 
-Bảng tra ở data/templates/reference (config.TDP_SAP_NHAP_XLSX, DIA_CHI_2_CAP_XLSX):
+Bảng tra ở data/templates/reference (config.TDP_MERGED_XLSX, ADDRESS_2_LEVEL_XLSX):
 - "TDP trước sáp nhập 2026.xlsx": cột A "TDP <tên> (<xã cũ> cũ)" → cột B "TDP <tên mới>". Tên TDP trùng nhau ở hai xã cũ
   (TDP Trung) phân biệt bằng phần trong ngoặc, nên tra TDP cần biết xã/thị trấn cũ.
 - "Địa chỉ 2 cấp TX. Việt Yên.xlsx": cột A mã xã (text, giữ số 0 đầu), cột B/C/D tên xã–thị trấn–phường các mốc
@@ -30,7 +30,7 @@ PREFIX_BO = re.compile(r'^(?:mot phan\s+)')
 NGOAC_RE = re.compile(r'\s*\([^)]*\)\s*')
 
 
-@loi_rust.chon('khoa_dia_chi')
+@loi_rust.choose('khoa_dia_chi')
 def _f(s):
     """Khóa tra: NFC trước khi fold (fold giữ độ dài nên dấu rời còn nguyên, không khớp bảng tra), bỏ dấu, gộp khoảng trắng."""
     return re.sub(r'\s+', ' ', fold(unicodedata.normalize('NFC', str(s or '')))).strip(' .')
@@ -41,7 +41,7 @@ def bang_tra():
     """→ (tdp, phuong). tdp: tên TDP cũ (đã bỏ dấu/tiền tố) → [(xã cũ hoặc None, 'TDP <mới>')]; phuong: tên xã/thị trấn/phường
     cũ hoặc mới → {('Phường <mới>', mã)}. Tên mới cũng là khóa (để chuẩn hóa lại địa chỉ đã 2 cấp không đổi)."""
     tdp, phuong = {}, {}
-    ws = openpyxl.load_workbook(config.TDP_SAP_NHAP_XLSX, read_only=True, data_only=True).worksheets[0]
+    ws = openpyxl.load_workbook(config.TDP_MERGED_XLSX, read_only=True, data_only=True).worksheets[0]
     for cu, moi in ws.iter_rows(min_row=2, values_only=True):
         if not cu or not moi:
             continue
@@ -51,7 +51,7 @@ def bang_tra():
         moi = str(moi).strip()
         tdp.setdefault(ten, []).append((xa_cu, moi))
         tdp.setdefault(PREFIX_TDP.sub('', _f(moi)), []).append((None, moi))
-    ws = openpyxl.load_workbook(config.DIA_CHI_2_CAP_XLSX, read_only=True, data_only=True).worksheets[0]
+    ws = openpyxl.load_workbook(config.ADDRESS_2_LEVEL_XLSX, read_only=True, data_only=True).worksheets[0]
     for row in ws.iter_rows(min_row=2, values_only=True):
         ma, *cu_list, moi = (list(row) + [None] * 5)[:5]
         if ma is None or not re.fullmatch(r'\d+', str(ma).strip()) or not moi:
@@ -66,7 +66,7 @@ def bang_tra():
     return tdp, phuong
 
 
-@loi_rust.chon('bo_nhan')
+@loi_rust.choose('bo_nhan')
 def _bo_nhan(s):
     """Bỏ nhãn đầu ("Địa chỉ thửa đất:", "thường trú:"), ghi chú trong ngoặc ("(Nay là TT Bích Động)"), dấu chấm cuối."""
     s = str(s or '').strip()
@@ -125,7 +125,7 @@ TACH_PHAN_RE = re.compile(r'\s*(?:,|\s-\s|\s–\s)\s*')
 PREFIX_THON = re.compile(r'^(?:thon|xom|lang|khu|tdp|to dan pho)\s*[:.]?\s*')
 
 
-@loi_rust.chon('dia_chi_goc')
+@loi_rust.choose('dia_chi_goc')
 def goc(dia_chi):
     """Địa chỉ như GCN: bỏ nhãn đầu ("Địa chỉ thửa đất:"), gộp khoảng trắng, bỏ dấu câu cuối — không đổi cấp hành chính."""
     s = str(dia_chi or '').strip()
@@ -136,16 +136,16 @@ def goc(dia_chi):
 
 
 def _cau_hinh():
-    """Cấu hình địa chỉ 2 cấp của địa bàn đang chọn (config.dia_chi_2_cap: dia_ban.json → config.DIA_CHI_2_CAP) hoặc None."""
-    return config.dia_chi_2_cap()
+    """Cấu hình địa chỉ 2 cấp của địa bàn đang chọn (config.two_level_address: dia_ban.json → config.ADDRESS_2_LEVEL) hoặc None."""
+    return config.two_level_address()
 
 
 def ma_xa(dia_chi):
     """Mã ĐVHC cấp xã (cột B): địa bàn đã khai mã (data/<tỉnh>/<xã>/dia_ban.json, nút ✎ Mã xã ở thanh bên; dự phòng
-    config.DIA_CHI_2_CAP — config.doc_ma_xa, ví dụ Cẩm Lý 07519) → mã đó; không thì tra theo phường trong địa chỉ (chuan_hoa — bảng
+    config.ADDRESS_2_LEVEL — config.read_commune_code, ví dụ Cẩm Lý 07519) → mã đó; không thì tra theo phường trong địa chỉ (chuan_hoa — bảng
     2 cấp Việt Yên); không tra được → ''."""
     try:
-        ma = config.doc_ma_xa()
+        ma = config.read_commune_code()
     except Exception:  # noqa: BLE001 — chưa chọn địa bàn (test, dòng lệnh)
         ma = ''
     if ma:
@@ -158,16 +158,16 @@ def ma_xa(dia_chi):
 
 def _thon_dia_ban():
     try:
-        return list(config.doc_thon())
+        return list(config.read_villages())
     except Exception:  # noqa: BLE001 — chưa chọn địa bàn (test, dòng lệnh)
         return []
 
 
 def _thon_cu_dia_ban():
-    """Thôn cũ → [thôn mới] theo khóa "thon_cu" của thon.json (config.doc_thon_cu: Mỹ Sơn → Liên Phong, Trại Giữa → Trung Tâm…); thôn
+    """Thôn cũ → [thôn mới] theo khóa "old_village" của thon.json (config.read_old_villages: Mỹ Sơn → Liên Phong, Trại Giữa → Trung Tâm…); thôn
     cũ ghi "(một phần)" ở nhiều thôn mới → danh sách nhiều thôn (không tự đổi). Chưa chọn địa bàn / không có khóa → {}."""
     try:
-        goc = config.doc_thon_cu()
+        goc = config.read_old_villages()
     except Exception:  # noqa: BLE001 — chưa chọn địa bàn (test, dòng lệnh)
         return {}
     out = {}
@@ -180,10 +180,10 @@ def _thon_cu_dia_ban():
 
 
 def hai_cap(dia_chi):
-    """Địa chỉ thường trú → 2 cấp mới (cột Q) → {'X', 'ok', 'ly_do'}. Địa bàn có cấu hình (config.DIA_CHI_2_CAP, Cẩm Lý): địa chỉ thuộc
+    """Địa chỉ thường trú → 2 cấp mới (cột Q) → {'X', 'ok', 'ly_do'}. Địa bàn có cấu hình (config.ADDRESS_2_LEVEL, Cẩm Lý): địa chỉ thuộc
     một xã cũ trong 'xa_cu' → "Thôn <thôn mới>, <xã mới>, <tỉnh mới>"; thôn mới = 'thon_doi' (Triệu, Bưởi → An Đức) hoặc tên thôn trùng
     danh sách thôn của địa bàn (thon.json); 'thon_doi' ghi nhiều thôn mới cho một thôn cũ (thôn cũ tách) → không đổi, lý do nêu các thôn
-    mới. Thôn cũ đã gộp (khóa "thon_cu" của thon.json — Mỹ Sơn → Liên Phong, 14/11/2026) đổi như 'thon_doi'. Còn lại thử bảng 2 cấp
+    mới. Thôn cũ đã gộp (khóa "old_village" của thon.json — Mỹ Sơn → Liên Phong, 14/11/2026) đổi như 'thon_doi'. Còn lại thử bảng 2 cấp
     Việt Yên (chuan_hoa). Không chuyển được → địa chỉ như cũ + lý do.
     Chỉ dò phần xã và thôn; phần sau xã (huyện, tỉnh) bỏ qua — địa chỉ kiểu cũ "…, Xã Cẩm Lý, Tỉnh Bắc Ninh" / "… Bắc Giang" ra cùng
     chuỗi mới theo 'tinh_moi' hiện tại ("Thành phố Bắc Ninh" từ 11/11/2026)."""

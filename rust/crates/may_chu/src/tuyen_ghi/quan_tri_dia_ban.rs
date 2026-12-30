@@ -98,7 +98,7 @@ pub(crate) fn cau_hinh_dict(ch: Option<&str>) -> Kq<Tu> {
     }
 }
 
-/// _dc: Địa chỉ 2 cấp — "dia_chi_2_cap" của cau_hinh (dict) → bảng có sẵn của chương trình (config.DIA_CHI_2_CAP) → {}.
+/// _dc: Địa chỉ 2 cấp — "dia_chi_2_cap" của cau_hinh (dict) → bảng có sẵn của chương trình (config.ADDRESS_2_LEVEL) → {}.
 pub(crate) fn dia_chi_2_cap(ma: &str, cau_hinh: &Tu) -> Kq<Tu> {
     if let Some(J::Tu(t)) = cau_hinh.lay("dia_chi_2_cap") {
         return Ok(t.clone());

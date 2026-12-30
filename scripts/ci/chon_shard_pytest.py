@@ -15,7 +15,7 @@ các file triển khai/cửa Rust của shard 2 cũ (trien_khai, chia_gop,
 day_len_kiem_cheo, cua_rust, trien_khai_lenh) bật tiến trình con/dựng gói
 từng ca, chậm hơn hẳn ca thường, mà --dist loadgroup gán cả file cho một
 tiến trình nên file nặng không chia nhỏ được; ngược lại hệ số 6 của
-test_van_hanh_rust cao hơn thời gian thật. HE_SO_NANG dưới đây hạ
+test_van_hanh_rust cao hơn thời gian thật. HEAVY_WEIGHTS dưới đây hạ
 van_hanh 6→3, tăng gấp đôi nhóm file nặng shard 2 cũ để chúng tản đều
 3 shard; trọng số danh nghĩa mới cân 1884/1884/1884, số ca thường
 1347/1297/1257. Bước pytest in --durations=0 + artifact log; lượt Kiểm
@@ -30,13 +30,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SO_SHARD = 3
+SHARD_COUNT = 3
 
 # Khoá docs/workflow/CI — Kiểm nhanh lo, Kiểm tổng bỏ qua (#1671)
 # Hệ số nặng hiệu chuẩn từ durations Kiểm #791/#794 (#1671): file bật tiến
 # trình con/dựng gói từng ca — xem docstring đầu file. Thay bằng thời gian
 # file thật khi có log --durations=0 của một lượt Kiểm tổng đầy đủ.
-HE_SO_NANG = {
+HEAVY_WEIGHTS = {
     "tests/may_chu_trung_tam/test_van_hanh_rust.py": 3,
     "tests/may_chu_trung_tam/test_trien_khai_rust.py": 8,
     "tests/test_ban_do.py": 3,
@@ -51,7 +51,7 @@ HE_SO_NANG = {
     "tests/may_chu_trung_tam/test_nhap_don_web.py": 2,
 }
 
-KHOA_DOCS_WORKFLOW = {
+DOCS_WORKFLOW_LOCK = {
     "tests/test_tai_lieu_khop_ma.py",
     "tests/test_kiem_cong_van_hanh.py",
     "tests/test_cau_hinh_github.py",
@@ -64,48 +64,48 @@ KHOA_DOCS_WORKFLOW = {
 }
 
 
-def _trong_so(path, rel=None):
+def _weight(path, rel=None):
     """Trọng số shard của một file: số ca collect ước lượng × hệ số nặng.
 
-    Số ca = hàm test_* + phần tử parametrize tĩnh; hệ số nặng HE_SO_NANG
+    Số ca = hàm test_* + phần tử parametrize tĩnh; hệ số nặng HEAVY_WEIGHTS
     hiệu chuẩn theo durations đo thật (#1671) cho file chậm hơn ca thường.
     """
     try:
         tree = ast.parse(path.read_text(encoding="utf-8"))
     except (OSError, SyntaxError):
         return 1
-    tong = 0
+    total = 0
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
-            tong += 1
+            total += 1
             for dec in node.decorator_list:
                 # parametrize với list/tuple literal: cộng thêm (số phần tử - 1) ca
                 if isinstance(dec, ast.Call) and len(dec.args) >= 2:
                     vals = dec.args[1]
                     if isinstance(vals, (ast.List, ast.Tuple)) and vals.elts:
-                        tong += len(vals.elts) - 1
-    return max(tong, 1) * HE_SO_NANG.get(rel, 1)
+                        total += len(vals.elts) - 1
+    return max(total, 1) * HEAVY_WEIGHTS.get(rel, 1)
 
 
-def cac_file_test(root=ROOT):
+def test_files(root=ROOT):
     files = []
     for p in sorted((root / "tests").rglob("test_*.py")):
         rel = p.relative_to(root).as_posix()
-        if rel not in KHOA_DOCS_WORKFLOW:
+        if rel not in DOCS_WORKFLOW_LOCK:
             files.append(rel)
     return files
 
 
-def chia_shard(root=ROOT, so_shard=SO_SHARD):
+def split_shard(root=ROOT, shard_count=SHARD_COUNT):
     """Trả list[so_shard] danh sách file; mọi file test (trừ khoá docs) đúng một shard."""
     weighted = sorted(
-        ((_trong_so(root / rel, rel), rel) for rel in cac_file_test(root)),
+        ((_weight(root / rel, rel), rel) for rel in test_files(root)),
         key=lambda x: (-x[0], x[1]),
     )
-    shards = [[] for _ in range(so_shard)]
-    loads = [0] * so_shard
+    shards = [[] for _ in range(shard_count)]
+    loads = [0] * shard_count
     for w, rel in weighted:
-        i = min(range(so_shard), key=lambda j: (loads[j], j))
+        i = min(range(shard_count), key=lambda j: (loads[j], j))
         shards[i].append(rel)
         loads[i] += w
     return [sorted(s) for s in shards]
@@ -116,7 +116,7 @@ def main(argv=None):
     if len(argv) != 1 or argv[0] not in ("1", "2", "3"):
         print("dùng: chon_shard_pytest.py <1|2|3>", file=sys.stderr)
         return 2
-    print("\n".join(chia_shard()[int(argv[0]) - 1]))
+    print("\n".join(split_shard()[int(argv[0]) - 1]))
     return 0
 
 

@@ -253,22 +253,22 @@ def test_dia_chi_cua_thon(dia_ban_tam, monkeypatch):
     dia_chi_thon; so tên không phân biệt hoa / thường, khoảng trắng; cả xã (''), thôn lạ, chưa có thon.json → ''."""
     cfg = dia_ban_tam
     assert ra_soat.dia_chi_cua_thon('An Đức') == ''                                  # chưa có danh sách thôn
-    cfg.luu_thon(['An Đức', 'Chợ Sa'])
-    monkeypatch.setattr(cfg, 'DIA_CHI_2_CAP', {'t/p': {'xa_moi': 'Xã Mới', 'tinh_moi': 'Thành phố T'}})
+    cfg.save_villages(['An Đức', 'Chợ Sa'])
+    monkeypatch.setattr(cfg, 'ADDRESS_2_LEVEL', {'t/p': {'xa_moi': 'Xã Mới', 'tinh_moi': 'Thành phố T'}})
     ds = ra_soat.dia_chi_thon()
     assert ra_soat.dia_chi_cua_thon('Chợ Sa') == 'Thôn Chợ Sa, Xã Mới, Thành phố T' == ds[1]
     assert ra_soat.dia_chi_cua_thon(' chợ  sa ', ds) == ds[1]
     assert [ra_soat.dia_chi_cua_thon(x) for x in ('', None, 'Thôn Lạ')] == ['', '', '']
-    monkeypatch.setattr(cfg, 'DIA_CHI_2_CAP', {})
+    monkeypatch.setattr(cfg, 'ADDRESS_2_LEVEL', {})
     assert ra_soat.dia_chi_cua_thon('An Đức') == 'Thôn An Đức, p, t'
 
 
 def test_lua_chon_o_chon_x_r_m_n(dia_ban_tam, monkeypatch):
-    """07/11/2026, người dùng yêu cầu: X chọn địa chỉ theo thôn của địa bàn (2 cấp theo config.DIA_CHI_2_CAP) hoặc địa chỉ đã có trong
+    """07/11/2026, người dùng yêu cầu: X chọn địa chỉ theo thôn của địa bàn (2 cấp theo config.ADDRESS_2_LEVEL) hoặc địa chỉ đã có trong
     bảng (nhiều trước); R / M / N danh mục cố định; giá trị đang có ngoài danh mục (máy đọc "Tặng cho") đứng sau ô trống, không mất."""
     cfg = dia_ban_tam
-    cfg.luu_thon(['An Đức', 'Chợ Sa'])
-    monkeypatch.setattr(cfg, 'DIA_CHI_2_CAP', {'t/p': {'xa_moi': 'Xã Mới', 'tinh_moi': 'Tỉnh T'}})
+    cfg.save_villages(['An Đức', 'Chợ Sa'])
+    monkeypatch.setattr(cfg, 'ADDRESS_2_LEVEL', {'t/p': {'xa_moi': 'Xã Mới', 'tinh_moi': 'Tỉnh T'}})
     assert ra_soat.dia_chi_thon() == ['Thôn An Đức, Xã Mới, Tỉnh T', 'Thôn Chợ Sa, Xã Mới, Tỉnh T']
     rows = [{'X': 'Thôn A, Xã Mới, Tỉnh T'}, {'X': 'Thôn Chợ Sa, Xã Mới, Tỉnh T'}, {'X': 'Thôn Chợ Sa, Xã Mới, Tỉnh T'}, {'X': ''}, {}]
     goi_y = ra_soat.lua_chon_dia_chi(rows)
@@ -278,7 +278,7 @@ def test_lua_chon_o_chon_x_r_m_n(dia_ban_tam, monkeypatch):
     assert ra_soat.lua_chon('X', '', goi_y) == ['', *goi_y]
     assert ra_soat.lua_chon('X', 'Khác', goi_y) == ['', 'Khác', *goi_y]
     assert ra_soat.lua_chon('X', goi_y[1], goi_y) == ['', *goi_y]
-    monkeypatch.setattr(cfg, 'DIA_CHI_2_CAP', {})                                   # địa bàn không có cấu hình 2 cấp: tên địa bàn
+    monkeypatch.setattr(cfg, 'ADDRESS_2_LEVEL', {})                                   # địa bàn không có cấu hình 2 cấp: tên địa bàn
     assert ra_soat.dia_chi_thon() == ['Thôn An Đức, p, t', 'Thôn Chợ Sa, p, t']
     assert ra_soat.lua_chon('R', '') == ['', 'Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế']
     assert ra_soat.lua_chon('R', 'Tặng cho') == ['', 'Tặng cho', 'Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế']

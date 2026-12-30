@@ -94,7 +94,7 @@ def _cong_ghi_sau_khi_ca_hai_da_doc(monkeypatch, ten_file):
 
 class TestC6CauHinh:
     """Rà soát C6 — data/cau_hinh.json đọc-sửa-ghi không khóa (T3-308, T4-101; chép từ hunter T3c / T4a). Hai tab trình duyệt = hai luồng
-    trong CÙNG tiến trình máy chủ Streamlit → hai luồng gọi thẳng config.luu_tdp / luu_dia_ban / luu_ten_dia_ban; lịch chạy ép bằng
+    trong CÙNG tiến trình máy chủ Streamlit → hai luồng gọi thẳng config.save_tdp / save_locality / save_locality_name; lịch chạy ép bằng
     threading.Barrier. Mọi file trong tmp_path.
 
     Khác bản hunter: Barrier của hunter chờ VÔ ĐIỀU KIỆN cả hai luồng cùng đọc (T3-308) / cùng tới chỗ ghi (T4-101) — có khóa thì luồng
@@ -104,10 +104,10 @@ class TestC6CauHinh:
 
     # ---------------------------------------------------------------- T3-308: hai tab cùng lưu TDP và địa bàn
     def test_T3_308_hai_tab_cung_luu_tdp_va_dia_ban_mat_mot_cap_nhat(self, tmp_path, monkeypatch):
-        """T3-308 (config.luu_tdp, luu_dia_ban): đọc cả file → sửa một khóa → ghi đè cả file, không khóa giữa các luồng (hai tab Streamlit
+        """T3-308 (config.save_tdp, save_locality): đọc cả file → sửa một khóa → ghi đè cả file, không khóa giữa các luồng (hai tab Streamlit
         cùng server). Cả hai đọc bản cũ rồi lần lượt ghi. ĐÚNG mong đợi: cau_hinh.json giữ cả 'dia_ban' mới lẫn 'tdp' mới (và 'kho')."""
         root = tmp_path / 'may'
-        f = root / 'data' / config.CAU_HINH_FILE_NAME
+        f = root / 'data' / config.CONFIG_FILE_NAME
         f.parent.mkdir(parents=True)
         f.write_text(json.dumps({'kho': 'drive', 'dia_ban': 't/p'}), encoding='utf-8')
         rao = threading.Barrier(2, timeout=2)
@@ -115,11 +115,11 @@ class TestC6CauHinh:
 
         def read_text_xen(self, *a, **kw):
             s = goc(self, *a, **kw)
-            if self.name == config.CAU_HINH_FILE_NAME:
+            if self.name == config.CONFIG_FILE_NAME:
                 _cho(rao)                                            # cả hai tab đã đọc bản cũ, chưa ai ghi (nếu không có khóa)
             return s
         monkeypatch.setattr(pathlib.Path, 'read_text', read_text_xen)
-        loi = _chay_song_song(lambda: config.luu_tdp('t/p', 'Bích Động', root=root), lambda: config.luu_dia_ban('t/q', root=root))
+        loi = _chay_song_song(lambda: config.save_tdp('t/p', 'Bích Động', root=root), lambda: config.save_locality('t/q', root=root))
         monkeypatch.setattr(pathlib.Path, 'read_text', goc)
         assert not loi, loi
         van = f.read_text(encoding='utf-8')
@@ -132,34 +132,34 @@ class TestC6CauHinh:
     def test_control_luu_tuan_tu_giu_khoa_khac(self, tmp_path):
         """CONTROL (như test_config_dia_ban::test_chon_dat_liet_ke_dia_ban): lưu lần lượt thì mỗi hàm giữ các khóa khác."""
         root = tmp_path
-        config.luu_dia_ban('t/p', root=root)
-        config.luu_tdp('t/p', 'Bích Động', root=root)
-        config.luu_ten_dia_ban('u/q', 'U', 'Q', root=root)
-        d = json.loads((root / 'data' / config.CAU_HINH_FILE_NAME).read_text(encoding='utf-8'))
+        config.save_locality('t/p', root=root)
+        config.save_tdp('t/p', 'Bích Động', root=root)
+        config.save_locality_name('u/q', 'U', 'Q', root=root)
+        d = json.loads((root / 'data' / config.CONFIG_FILE_NAME).read_text(encoding='utf-8'))
         assert d == {'dia_ban': 't/p', 'tdp': {'t/p': 'Bích Động'}, 'ten_dia_ban': {'u/q': ['U', 'Q']}}
 
     @pytest.mark.parametrize('ten, viec_a, viec_b, kiem', [
         ('tab A đổi Tổ dân phố (luu_tdp) · tab B tạo địa bàn có dấu (tao_dia_ban → luu_ten_dia_ban)',
-         lambda r: config.luu_tdp('t/p', 'Bích Động', r),
-         lambda r: config.luu_ten_dia_ban('u/q', 'U', 'Q', r),
+         lambda r: config.save_tdp('t/p', 'Bích Động', r),
+         lambda r: config.save_locality_name('u/q', 'U', 'Q', r),
          lambda d: d.get('tdp', {}).get('t/p') == 'Bích Động' and d.get('ten_dia_ban', {}).get('u/q') == ['U', 'Q']),
         ('tab A đổi Tổ dân phố (luu_tdp) · tab B chọn địa bàn khác (dat_dia_ban luu=True → luu_dia_ban)',
-         lambda r: config.luu_tdp('t/p', 'Bích Động', r),
-         lambda r: config.luu_dia_ban('u/q', r),
+         lambda r: config.save_tdp('t/p', 'Bích Động', r),
+         lambda r: config.save_locality('u/q', r),
          lambda d: d.get('tdp', {}).get('t/p') == 'Bích Động' and d.get('dia_ban') == 'u/q'),
         ('tab A tạo địa bàn có dấu (luu_ten_dia_ban) · tab B chọn địa bàn khác (luu_dia_ban)',
-         lambda r: config.luu_ten_dia_ban('u/q', 'U', 'Q', r),
-         lambda r: config.luu_dia_ban('u/q', r),
+         lambda r: config.save_locality_name('u/q', 'U', 'Q', r),
+         lambda r: config.save_locality('u/q', r),
          lambda d: d.get('ten_dia_ban', {}).get('u/q') == ['U', 'Q'] and d.get('dia_ban') == 'u/q'),
     ])
     def test_T4_101_hai_tab_ghi_cau_hinh_mat_cap_nhat_cua_nhau(self, tmp_path, monkeypatch, ten, viec_a, viec_b, kiem):
-        """T4-101 (config.luu_tdp, luu_dia_ban, luu_ten_dia_ban): hai tab (hai luồng) cùng đọc bản gốc rồi lần lượt ghi → bản ghi sau xóa
+        """T4-101 (config.save_tdp, save_locality, save_locality_name): hai tab (hai luồng) cùng đọc bản gốc rồi lần lượt ghi → bản ghi sau xóa
         khóa bản ghi trước vừa thêm. MONG ĐỢI: sau hai lượt ghi, file có ĐỦ cả hai cập nhật."""
         root = tmp_path
-        f = root / 'data' / config.CAU_HINH_FILE_NAME
+        f = root / 'data' / config.CONFIG_FILE_NAME
         f.parent.mkdir(parents=True)
         f.write_text(json.dumps({'dia_ban': 't/p'}, ensure_ascii=False), encoding='utf-8')
-        _cong_ghi_sau_khi_ca_hai_da_doc(monkeypatch, config.CAU_HINH_FILE_NAME)
+        _cong_ghi_sau_khi_ca_hai_da_doc(monkeypatch, config.CONFIG_FILE_NAME)
         loi = _chay_song_song(lambda: viec_a(root), lambda: viec_b(root))
         assert not loi, f'luồng lỗi: {loi}'
         d = json.loads(f.read_text(encoding='utf-8'))
@@ -250,14 +250,14 @@ def _ocr_gia(b4):
         r = _dong(ma)
         (d / f'{ingest.safe_stem(ma)}.json').write_text(
             json.dumps({'ma_ho_so': ma, 'documents': [], 'rows': [r], 'issues': []}, ensure_ascii=False), encoding='utf-8')
-        st = {k: 0 for k in b4.TRANG_KEYS}
+        st = {k: 0 for k in b4.PAGE_KEYS}
         st.update({'trang_ok': 1, 'trang_llm': 1, 'giay': 0.1})
         return [r], len(r['_issues']), st
     return ocr
 
 
 def _chuan_bi(b4, monkeypatch):
-    monkeypatch.setattr(b4, 'process_ho_so', _ocr_gia(b4))
+    monkeypatch.setattr(b4, 'process_dossier', _ocr_gia(b4))
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
     monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
 
@@ -340,7 +340,7 @@ class TestC6GhiNguyenTu:
         pd.read_excel(pl, sheet_name='TỔNG HỢP', header=1)
 
     def test_t4_112_so_theo_doi_hai_lan_luu_cung_giay_giu_hai_ban_sao_luu(self, tmp_path, monkeypatch):
-        """T4-112 (cùng mẫu tên ở 2_gcn_tracker.luu_so, ui/core/tracker_io.py gọi): hai lượt lưu sổ theo dõi trong cùng giây → hai bản sao
+        """T4-112 (cùng mẫu tên ở 2_gcn_tracker.save_register, ui/core/tracker_io.py gọi): hai lượt lưu sổ theo dõi trong cùng giây → hai bản sao
         lưu, không đè nhau."""
         p = _tracker(tmp_path)
         monkeypatch.setattr(tracker_io.T, 'datetime', _CoDinh)
@@ -349,7 +349,7 @@ class TestC6GhiNguyenTu:
         tracker_io.apply_changes(p, {'1_1': {'Ghi chú': 'lần 2'}}, backup_dir=bk)
         assert len(list(bk.glob('THEO_DOI_GCN_*.xlsx'))) == 2, 'bản sao lưu trước bị đè vì tên chỉ tới giây'
 
-    # ---------------------------------------------------------------- T8-202: manifest / tong_ket ghi không nguyên tử
+    # ---------------------------------------------------------------- T8-202: manifest / total_result ghi không nguyên tử
     @pytest.fixture(scope='module')
     def b4(self):
         return importlib.import_module('4_ocr_processor')
@@ -361,25 +361,25 @@ class TestC6GhiNguyenTu:
         Bước 5 / --chi-tao-ra-soat json.load vỡ, chạy lại bị 'Đã có kết quả OCR'."""
         _chuan_bi(b4, monkeypatch)
         src = _nguon(tmp_path, ['HS1'])
-        td = dia_ban_tam.thu_muc_dot('p1')
+        td = dia_ban_tam.batch_folder('p1')
         monkeypatch.setattr(b4, 'json', _JsonNgat(khoa))
         with pytest.raises(OSError, match='ngắt giữa lúc ghi'):
             _chay(b4, monkeypatch, '--source', str(src))
-        f = td['DOT'] / ten
+        f = td['BATCH'] / ten
         if f.exists():
             try:
                 json.loads(f.read_text(encoding='utf-8'))
             except ValueError as e:
                 pytest.fail(f'{ten} tồn tại nhưng cụt (ghi thẳng file đích, không qua file tạm): {e}')
-        assert not list(td['DOT'].glob('*.json.tmp'))
+        assert not list(td['BATCH'].glob('*.json.tmp'))
 
     def test_control_t8_202_ocr_xong_ghi_du_manifest_tong_ket(self, b4, dia_ban_tam, tmp_path, monkeypatch):
         """CONTROL: không ngắt → manifest.json và tong_ket.json đọc được, không sót file tạm."""
         _chuan_bi(b4, monkeypatch)
         _chay(b4, monkeypatch, '--source', str(_nguon(tmp_path, ['HS1'])))
-        td = dia_ban_tam.thu_muc_dot('p1')
-        assert json.loads(td['MANIFEST'].read_text(encoding='utf-8'))['nguon'] and json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
-        assert not list(td['DOT'].glob('*.json.tmp'))
+        td = dia_ban_tam.batch_folder('p1')
+        assert json.loads(td['MANIFEST'].read_text(encoding='utf-8'))['nguon'] and json.loads(td['SUMMARY'].read_text(encoding='utf-8'))
+        assert not list(td['BATCH'].glob('*.json.tmp'))
 
     def test_tao_chuan_ngat_giua_chung_khong_mat_bo_chuan_cu(self, tmp_path, monkeypatch):
         """T8-208a: --tao-chuan-tu-ra-soat đè lên bộ chuẩn đang có; ghi bị ngắt. ĐÚNG mong đợi: ghi file tạm rồi os.replace → bộ chuẩn cũ
@@ -402,9 +402,9 @@ class TestC6GhiNguyenTu:
     def test_bo_chuan_hong_bao_ro_khong_traceback(self, dia_ban_tam, tmp_path, monkeypatch):
         """T8-208b: bộ chuẩn hỏng (hệ quả 208a, hoặc sửa tay sai). ĐÚNG mong đợi: SystemExit '✗ Bộ chuẩn … không đọc được: … — tạo lại bằng
         --tao-chuan-tu-ra-soat'. Trước khi sửa: traceback json.JSONDecodeError."""
-        td = dia_ban_tam.thu_muc_dot('p1')
-        (td['HO_SO'] / 'HS1').mkdir(parents=True)
-        (td['HO_SO'] / 'HS1' / 'HS1.json').write_text(json.dumps({'ma_ho_so': 'HS1', 'rows': [_dong_kiem('HS1')]}, default=str), encoding='utf-8')
+        td = dia_ban_tam.batch_folder('p1')
+        (td['DOSSIER'] / 'HS1').mkdir(parents=True)
+        (td['DOSSIER'] / 'HS1' / 'HS1.json').write_text(json.dumps({'ma_ho_so': 'HS1', 'rows': [_dong_kiem('HS1')]}, default=str), encoding='utf-8')
         chuan = tmp_path / 'bo_chuan.json'
         chuan.write_text('{"_nguon": "cũ", "HS1": {"gcn": {"C": "AB HS1"', encoding='utf-8')
         monkeypatch.setattr(sys, 'argv', ['danh_gia_ocr.py', '--dot', 'p1', '--dia-ban', 't/p', '--chuan', str(chuan)])
@@ -424,14 +424,14 @@ class TestC6GhiNguyenTu:
     def test_control_thieu_bo_chuan_bao_ro_cli(self, dia_ban_tam, tmp_path, monkeypatch):
         """Rào chắn hiện có: CLI --dot không có bộ chuẩn → ✗ gợi cách tạo; --tao-chuan-tu-ra-soat không có dòng Đã kiểm → ✗ giữ bộ chuẩn
         cũ. (Chấm điểm theo bộ chuẩn chỉ còn ở dòng lệnh — giao diện bỏ chế độ này 29/10/2026.)"""
-        td = dia_ban_tam.thu_muc_dot('p1')
-        (td['HO_SO'] / 'HS1').mkdir(parents=True)
-        (td['HO_SO'] / 'HS1' / 'HS1.json').write_text(json.dumps({'ma_ho_so': 'HS1', 'rows': [_dong_kiem('HS1')]}, default=str), encoding='utf-8')
+        td = dia_ban_tam.batch_folder('p1')
+        (td['DOSSIER'] / 'HS1').mkdir(parents=True)
+        (td['DOSSIER'] / 'HS1' / 'HS1.json').write_text(json.dumps({'ma_ho_so': 'HS1', 'rows': [_dong_kiem('HS1')]}, default=str), encoding='utf-8')
         chuan = tmp_path / 'bo_chuan.json'
         monkeypatch.setattr(sys, 'argv', ['danh_gia_ocr.py', '--dot', 'p1', '--dia-ban', 't/p', '--chuan', str(chuan)])
         with pytest.raises(SystemExit, match='Chưa có bộ chuẩn .*--tao-chuan-tu-ra-soat hoặc --tao-chuan-tu-dot'):
             dg.main()
-        assert not dia_ban_tam.BO_CHUAN_JSON.exists()
+        assert not dia_ban_tam.STANDARD_SET_JSON.exists()
         xlsx =review.write_review(tmp_path / 'chua_kiem.xlsx', [_dong_kiem('HS1')], [], {'HS1': (1, 1)}) or tmp_path / 'chua_kiem.xlsx'
         chuan.write_text('{"_nguon": "cũ", "HS9": {"gcn": {}, "nguoi": []}}', encoding='utf-8')
         monkeypatch.setattr(sys, 'argv', ['danh_gia_ocr.py', '--tao-chuan-tu-ra-soat', str(xlsx), '--chuan', str(chuan)])
@@ -455,20 +455,20 @@ def _soffice_gia(tmp_path, bytes_ra, ma=0):
 
 
 class TestC2cLibreoffice:
-    """Rà soát C2c — T4-208: lệnh LibreOffice (excel_io.chay_soffice, ocr/excel_report.recalc_check) đọc stdout/stderr của soffice không
+    """Rà soát C2c — T4-208: lệnh LibreOffice (excel_io.run_soffice, ocr/excel_report.recalc_check) đọc stdout/stderr của soffice không
     errors='replace'. Script chạy ở chế độ UTF-8 (-X utf8 / PYTHONUTF8=1 của giao diện), soffice in dòng `convert <đường dẫn có dấu>` theo
     bảng mã ANSI của Windows → luồng đọc của subprocess chết (traceback '_readerthread' vào log), stdout None; soffice lỗi thì
     convert_with_libreoffice ném AttributeError thay câu 'LibreOffice không chuyển được …'. soffice giả: file .cmd in đúng các byte cho trước."""
 
     def test_t4_208_chay_soffice_stdout_cp1252_vo_UnicodeDecodeError(self, dia_ban_tam, tmp_path, monkeypatch):
-        """chay_soffice trả CompletedProcess có stdout là chuỗi (đọc được dòng convert), không để luồng đọc chết."""
+        """run_soffice trả CompletedProcess có stdout là chuỗi (đọc được dòng convert), không để luồng đọc chết."""
         import excel_io
         assert sys.flags.utf8_mode == 1, 'chạy test bằng python -X utf8 như giao diện / runner'
         cmd_path = _soffice_gia(tmp_path, DONG_SOFFICE.encode('cp1252', errors='replace'))
         monkeypatch.setattr(config, 'find_libreoffice', lambda: cmd_path)
-        cmd = excel_io.lenh_soffice('--convert-to', 'xlsx', '--outdir', str(tmp_path), 'x.xls')
+        cmd = excel_io.soffice_command('--convert-to', 'xlsx', '--outdir', str(tmp_path), 'x.xls')
         try:
-            kq = excel_io.chay_soffice(cmd, 'chuyển TDP Bích Động.xls', timeout=60)
+            kq = excel_io.run_soffice(cmd, 'chuyển TDP Bích Động.xls', timeout=60)
         except UnicodeDecodeError as e:
             pytest.fail(f'UnicodeDecodeError lọt ra ngoài chay_soffice: {e}')
         assert isinstance(kq.stdout, str) and 'convert' in kq.stdout, f'stdout soffice mất: {kq.stdout!r}'
@@ -551,10 +551,10 @@ def _so_bin():
 
 
 def _hai_lenh_chong_nhau(tmp_path, monkeypatch, ho_so_1, ho_so_2):
-    """Lệnh 1 (excel_io.lenh_soffice, hồ sơ 1) đang tính file lớn thì lệnh 2 (convert_with_libreoffice, hồ sơ 2) bắt đầu.
+    """Lệnh 1 (excel_io.soffice_command, hồ sơ 1) đang tính file lớn thì lệnh 2 (convert_with_libreoffice, hồ sơ 2) bắt đầu.
     → (kết quả lệnh 2: đường dẫn hoặc RuntimeError, lệnh 1 còn chạy khi lệnh 2 xong?)."""
     for h in {ho_so_1, ho_so_2}:                                  # khởi tạo hồ sơ trước: lần đầu của hồ sơ mới ở đường dẫn dài
-        monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda h=h: h)      # có thể thoát 0xC0000409 (T8-211) → thử tới 3 lần
+        monkeypatch.setattr(excel_io, 'folder_dossier_batch', lambda h=h: h)      # có thể thoát 0xC0000409 (T8-211) → thử tới 3 lần
         for lan in range(3):
             try:
                 excel_io.convert_with_libreoffice(_xlsx_nho(tmp_path / 'am.xlsx'), tmp_path / f'am_{h.name}', timeout=60)
@@ -563,9 +563,9 @@ def _hai_lenh_chong_nhau(tmp_path, monkeypatch, ho_so_1, ho_so_2):
                 if lan == 2:
                     raise
     lon, nho = _xlsx_lon(tmp_path / 'lon.xlsx'), _xlsx_nho(tmp_path / 'nho.xlsx')
-    monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: ho_so_1)
+    monkeypatch.setattr(excel_io, 'folder_dossier_batch', lambda: ho_so_1)
     truoc = _so_bin()
-    p1 = subprocess.Popen(excel_io.lenh_soffice('--convert-to', 'xlsx', '--outdir', str(tmp_path / 'out1'), str(lon)),
+    p1 = subprocess.Popen(excel_io.soffice_command('--convert-to', 'xlsx', '--outdir', str(tmp_path / 'out1'), str(lon)),
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         het = time.time() + 30
@@ -574,7 +574,7 @@ def _hai_lenh_chong_nhau(tmp_path, monkeypatch, ho_so_1, ho_so_2):
         time.sleep(1.0)                                           # đồng bộ: lệnh 1 đã nạp hồ sơ, đang tính (không phải bằng chứng)
         if p1.poll() is not None:
             pytest.skip('lệnh 1 xong trước khi lệnh 2 bắt đầu — không tạo được chồng lấn')
-        monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: ho_so_2)
+        monkeypatch.setattr(excel_io, 'folder_dossier_batch', lambda: ho_so_2)
         try:
             kq = excel_io.convert_with_libreoffice(nho, tmp_path / 'out2', timeout=120)
         except RuntimeError as e:
@@ -606,7 +606,7 @@ class TestC6Libreoffice:
     Khác bản hunter:
     - test_T4_110: bản hunter dùng hai LUỒNG trong cùng tiến trình (giả lập hai tiến trình) và đòi hai hồ sơ khác nhau; mọi lệnh soffice
       của sản phẩm chạy trong tiến trình script bước riêng (runner / lịch / bộ chạy kho), mỗi script gọi soffice tuần tự — nên ở đây là hai
-      TIẾN TRÌNH con thật, sống cùng lúc, hỏi excel_io.thu_muc_ho_so_lo().
+      TIẾN TRÌNH con thật, sống cùng lúc, hỏi excel_io.folder_dossier_batch().
     - test_hai_lenh_soffice_cung_ho_so…: hunter chấp nhận "lệnh sau ra file HOẶC báo rõ lý do" (docstring) nhưng chỉ assert ra file; hai
       lệnh chồng nhau trên CÙNG hồ sơ (test tự ép) vẫn có thể thoát mã 1 — giờ chấp nhận khi câu lỗi có mã thoát.
     - test_recalc_check_ho_so_lo_moi_duong_dan_dai: cùng mong đợi của hunter ("nếu vẫn lỗi thì thông báo phải có mã thoát").
@@ -622,7 +622,7 @@ class TestC6Libreoffice:
         temp.mkdir()
         monkeypatch.setattr(tempfile, 'tempdir', str(temp))              # %TEMP% giả, không đụng máy thật
         monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
-        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=_soffice_gia_c6_libreoffice([]): _f(cmd, timeout=timeout))
+        monkeypatch.setattr(excel_io, '_run_has_ceiling', lambda cmd, timeout, _f=_soffice_gia_c6_libreoffice([]): _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP Bịa 2026.xls'
         src.write_bytes(b'x')
         truoc = set(temp.glob('gtdd_xlsx_*'))
@@ -638,7 +638,7 @@ class TestC6Libreoffice:
         temp.mkdir()
         monkeypatch.setattr(tempfile, 'tempdir', str(temp))
         monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
-        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, '', ''): _f(cmd, timeout=timeout))
+        monkeypatch.setattr(excel_io, '_run_has_ceiling', lambda cmd, timeout, _f=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, '', ''): _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP Bịa 2026.xls'
         src.write_bytes(b'x')
         with pytest.raises(RuntimeError, match='LibreOffice không chuyển được'):
@@ -647,13 +647,13 @@ class TestC6Libreoffice:
 
     @pytest.mark.ho_so_lo_that
     def test_T4_110_hai_tien_trinh_cung_ho_so_libreoffice_chung(self, tmp_path):
-        """T4-110 (excel_io.thu_muc_ho_so_lo / lenh_soffice): ở chế độ máy mọi lệnh soffice headless dùng chung -env:UserInstallation =
+        """T4-110 (excel_io.folder_dossier_batch / soffice_command): ở chế độ máy mọi lệnh soffice headless dùng chung -env:UserInstallation =
         data/_he_thong/libreoffice. Bước 1 (.xls) chạy cùng lúc báo cáo ngày theo lịch / Bước 5 → hai soffice cùng hồ sơ, bản thứ hai thoát
         mã 1 không ra file. MONG ĐỢI: hai tiến trình sống cùng lúc có hai hồ sơ khác nhau dưới data/_he_thong/libreoffice/, mỗi hồ sơ
         được dọn khi tiến trình của nó thoát."""
         goc = tmp_path / 'root'
         (goc / 'data').mkdir(parents=True)
-        env = {**os.environ, config.DATA_ROOT_ENV: str(goc), config.KHO_BACKEND_ENV: 'local', 'PYTHONUTF8': '1'}
+        env = {**os.environ, config.DATA_ROOT_ENV: str(goc), config.STORE_BACKEND_ENV: 'local', 'PYTHONUTF8': '1'}
         kb = tmp_path / 'con.py'
         kb.write_text(CON_HO_SO.format(scripts=str(SCRIPTS)), encoding='utf-8')
         co = tmp_path / 'xong.co'
@@ -673,14 +673,14 @@ class TestC6Libreoffice:
     @pytest.mark.ho_so_lo_that
     def test_T4_110_ho_so_cua_tien_trinh_da_chet_duoc_don(self, dia_ban_tam):
         """Hồ sơ sót của tiến trình đã chết (bị giết trước atexit) được dọn ở lần tạo hồ sơ kế tiếp; hồ sơ của chính tiến trình giữ nguyên."""
-        goc = Path(dia_ban_tam.HE_THONG_DIR) / 'libreoffice'
+        goc = Path(dia_ban_tam.SYSTEM_DIR) / 'libreoffice'
         p = subprocess.Popen([sys.executable, '-c', 'pass'])
         p.wait(timeout=60)
         sot = goc / f'p{p.pid}' / 'user'
         sot.mkdir(parents=True)
         (sot / 'registrymodifications.xcu').write_text('x', encoding='utf-8')
-        excel_io._ho_so_da_tao.discard(goc / f'p{os.getpid()}')            # lần đầu tiến trình này tạo hồ sơ dưới cây tạm
-        d = excel_io.thu_muc_ho_so_lo()
+        excel_io._dossier_done_create.discard(goc / f'p{os.getpid()}')            # lần đầu tiến trình này tạo hồ sơ dưới cây tạm
+        d = excel_io.folder_dossier_batch()
         assert d == goc / f'p{os.getpid()}' and d.is_dir()
         assert not sot.parent.exists(), 'hồ sơ của tiến trình đã chết còn nằm lại'
 
@@ -688,7 +688,7 @@ class TestC6Libreoffice:
     def test_ho_so_libreoffice_cua_bo_test_nam_trong_basetemp(self, tmp_path_factory):
         """Hồ sơ LibreOffice mà mọi test write_report / recalc dùng phải riêng của lần pytest này (trong --basetemp, hoặc %TEMP%\\gtdd_lo_test_*
         khi basetemp dài), không phải hồ sơ của app trên cùng cây (chay_giao_dien.bat: data/_he_thong/libreoffice)."""
-        ho_so = Path(excel_io.thu_muc_ho_so_lo()).resolve()
+        ho_so = Path(excel_io.folder_dossier_batch()).resolve()
         cua_app = (Path(config.PROJECT_ROOT) / 'data' / '_he_thong' / 'libreoffice').resolve()
         assert ho_so != cua_app and cua_app not in ho_so.parents, f'bộ test dùng chung hồ sơ LibreOffice với app trên cây này: {ho_so}'
         rieng = tmp_path_factory.getbasetemp().resolve() in ho_so.parents or ho_so.name.startswith('gtdd_lo_test_')
@@ -715,7 +715,7 @@ class TestC6Libreoffice:
         'LibreOffice không tạo file: ' trống."""
         from ocr import excel_report
         monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
-        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, '', ''): _f(cmd, timeout=timeout))
+        monkeypatch.setattr(excel_io, '_run_has_ceiling', lambda cmd, timeout, _f=lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, '', ''): _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP A.xls'
         src.write_bytes(b'x')
         with pytest.raises(RuntimeError) as e:
@@ -724,9 +724,9 @@ class TestC6Libreoffice:
 
         bc = tmp_path / 'bao_cao.xlsx'
         openpyxl.Workbook().save(bc)
-        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout: subprocess.CompletedProcess(cmd, 0xC0000409, '', ''))
+        monkeypatch.setattr(excel_io, '_run_has_ceiling', lambda cmd, timeout: subprocess.CompletedProcess(cmd, 0xC0000409, '', ''))
         dai = Path(tempfile.gettempdir()) / ('x' * 200)              # câu "đường dẫn quá dài" chỉ khi hồ sơ thật sự nằm sâu (RV-3)
-        monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: dai)
+        monkeypatch.setattr(excel_io, 'folder_dossier_batch', lambda: dai)
         kq = excel_report.recalc_check(bc, 0, tmp_path / 'log')
         assert not kq['dat'] and len(kq['loi']) == 1, kq
         assert 'mã thoát 0xC0000409' in kq['loi'][0] and 'đường dẫn' in kq['loi'][0] and 'chạy lại' in kq['loi'][0], kq['loi']
@@ -743,7 +743,7 @@ class TestC6Libreoffice:
                 '_so_trang': '2 / 2', '_thoi_han': 'Lâu dài', '_phan_loai': 'Đủ C, D, I, J', '_issues': [], '_ly_do_chua_dat': ''}
         prof = tmp_path / 'ho_so_libreoffice_moi'
         prof.mkdir()
-        monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: prof)
+        monkeypatch.setattr(excel_io, 'folder_dossier_batch', lambda: prof)
         path, _ = excel_report.write_report(config.EXCEL_OCR_TEMPLATE, [dong], tmp_path / 'bc' / 'BaoCao.xlsx', 'test',
                                             {'pdf_hop_le': 1, 'pdf_bo_qua': 0, 'pdf_loi': 0, 'ho_so': 1, 'bo_qua': []})
         check = excel_report.recalc_check(path, 1, tmp_path / 'logs')
@@ -756,11 +756,11 @@ class TestC6Libreoffice:
 def _kiem(base, ma):
     """Hành vi đúng: ValueError (mã không hợp lệ) hoặc DOT là con trực tiếp của base và khác base."""
     try:
-        td = config.thu_muc_dot(ma, dot_dir=base)
+        td = config.batch_folder(ma, batch_dir=base)
     except ValueError:
         return
-    d = td['DOT'].resolve()
-    assert d != base.resolve() and d.parent == base.resolve(), f'mã phiên {ma!r} → {td["DOT"]} (ngoài dot/ hoặc không phải con trực tiếp của {base})'
+    d = td['BATCH'].resolve()
+    assert d != base.resolve() and d.parent == base.resolve(), f'mã phiên {ma!r} → {td["BATCH"]} (ngoài dot/ hoặc không phải con trực tiếp của {base})'
 
 
 MA_RAW = {'doan': [{'level': 'Level 10', 'kind': 'line', 'pts': [(x + 406503, y + 2351807) for x, y in p]} for p in
@@ -782,7 +782,7 @@ class _PhienGia:
 
 
 class TestC2cMaPhienXongBanDo:
-    """Rà soát C2c — T8-105: config.thu_muc_dot ghép base/nfc(ma_dot) không kiểm mã phiên ('..', đường dẫn tuyệt đối, '/', '\\', ':',
+    """Rà soát C2c — T8-105: config.batch_folder ghép base/nfc(ma_dot) không kiểm mã phiên ('..', đường dẫn tuyệt đối, '/', '\\', ':',
     ký tự Windows cấm, mã rỗng trỏ ra ngoài dot/ của địa bàn); dòng lệnh của mọi script bước báo ✗ thay traceback.
     T9-904: dòng 'XONG: n/m tờ ghi vào …' của xuat_ban_do.py trừ cả lỗi giai đoạn 1 (file không đọc được) vào số tờ giai đoạn 2 đã ghi.
     Không cần MicroStation: PhienMicroStation / doc_dgn.doc thay bằng bản giả."""
@@ -795,7 +795,7 @@ class TestC2cMaPhienXongBanDo:
         base.mkdir()
         _kiem(base, ma)
         with pytest.raises(ValueError, match='Mã phiên'):
-            config.thu_muc_dot(ma, dot_dir=base)
+            config.batch_folder(ma, batch_dir=base)
 
     def test_t8_105_ma_phien_duong_dan_tuyet_doi_thay_ca_goc(self, tmp_path):
         """Path(base) / 'C:\\...' bỏ hẳn base → kết quả phiên ghi ra ngoài data/."""
@@ -803,15 +803,15 @@ class TestC2cMaPhienXongBanDo:
         base.mkdir()
         _kiem(base, str(tmp_path / 'ngoai_data'))
         with pytest.raises(ValueError):
-            config.thu_muc_dot(str(tmp_path / 'ngoai_data'), dot_dir=base)
+            config.batch_folder(str(tmp_path / 'ngoai_data'), batch_dir=base)
 
     @pytest.mark.parametrize('ma', ['phien_2026-10-29', 'Bích Động 1', 'p1', 'phien_29.10'])
     def test_t8_105_ma_phien_hop_le_van_dung_duoc(self, tmp_path, ma):
-        td = config.thu_muc_dot(ma, dot_dir=tmp_path)
-        assert td['DOT'].parent == tmp_path and td['DOT'].name == config.nfc(ma)
+        td = config.batch_folder(ma, batch_dir=tmp_path)
+        assert td['BATCH'].parent == tmp_path and td['BATCH'].name == config.nfc(ma)
 
     def test_t8_105_dong_lenh_bao_loi_khong_traceback(self, dia_ban_tam, monkeypatch):
-        """Dòng lệnh: --dot '29/10' → SystemExit '✗ … Mã phiên …' ngay khi chọn địa bàn (config.ap_dung_dia_ban), trước khi ghi gì."""
+        """Dòng lệnh: --dot '29/10' → SystemExit '✗ … Mã phiên …' ngay khi chọn địa bàn (config.apply_locality), trước khi ghi gì."""
         b5 = load_script('5_export_ocr_report.py')
         monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dot', '29/10', '--dia-ban', 't/p'])
         with pytest.raises(SystemExit, match='Mã phiên'):
@@ -1150,7 +1150,7 @@ class TestC6SauReview:
     - RV-3: mỗi tiến trình một hồ sơ LibreOffice mới → ở thư mục sâu lần soffice đầu của MỌI tiến trình tự dừng 0xC0000409. Mong đợi: chạy
       lại một lần; câu "đường dẫn quá dài" chỉ khi đường dẫn hồ sơ thật sự dài.
     - RV-4 / RV-5 / RV-6: file ngoài phạm vi C6, làm ở đợt tích hợp (trước đó xfail strict): Sổ theo dõi max_entries=2 cho _load /
-      _load_kho, tên sao lưu ra_soat / Bước 2 tới micro giây, JSON hồ sơ OCR (reparse_batch / process_ho_so) ghi nguyên tử qua ghi_json.
+      _load_kho, tên sao lưu ra_soat / Bước 2 tới micro giây, JSON hồ sơ OCR (reparse_batch / process_ho_so) ghi nguyên tử qua write_json.
     - RV-7: kết quả đăng nhập lỗi giữ ở biến module → câu lỗi hiện ở mọi tab, F5 không bỏ được. Mong đợi: theo phiên đọc kết quả.
     - RV-8: load_values: TemporaryDirectory ném PermissionError khi dọn (file còn bị giữ) làm hỏng lần đọc đã xong. Mong đợi: bỏ qua lỗi dọn.
 
@@ -1184,7 +1184,7 @@ class TestC6SauReview:
         from ocr import excel_report
         monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
         lenh = []
-        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=_soffice_lan_dau_dung(lenh): _f(cmd, timeout=timeout))
+        monkeypatch.setattr(excel_io, '_run_has_ceiling', lambda cmd, timeout, _f=_soffice_lan_dau_dung(lenh): _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP A.xls'
         src.write_bytes(b'x')
         ra = excel_io.convert_with_libreoffice(src, tmp_path / 'ra')
@@ -1203,7 +1203,7 @@ class TestC6SauReview:
         """RV-3: soffice lần nào cũng thoát không ra file → chạy lại đúng một lần rồi báo lỗi như T8-211 (không lặp mãi)."""
         monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
         lenh = []
-        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=lambda cmd, **kw: lenh.append(cmd) or subprocess.CompletedProcess(cmd, 1, '', ''): _f(cmd, timeout=timeout))
+        monkeypatch.setattr(excel_io, '_run_has_ceiling', lambda cmd, timeout, _f=lambda cmd, **kw: lenh.append(cmd) or subprocess.CompletedProcess(cmd, 1, '', ''): _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP A.xls'
         src.write_bytes(b'x')
         with pytest.raises(RuntimeError, match='mã thoát 1'):
@@ -1212,15 +1212,15 @@ class TestC6SauReview:
 
     def test_rv_3_ma_0xc0000409_chi_noi_duong_dan_dai_khi_ho_so_nam_sau(self, tmp_path, monkeypatch):
         """RV-3. 0xC0000409 là mã fast-fail chung: dữ liệu đã ở thư mục ngắn mà soffice tự dừng vì lý do khác thì câu lỗi không được bảo
-        chuyển về thư mục ngắn. MONG ĐỢI: 'đường dẫn quá dài' chỉ khi đường dẫn hồ sơ dài hơn excel_io.HO_SO_DAI."""
+        chuyển về thư mục ngắn. MONG ĐỢI: 'đường dẫn quá dài' chỉ khi đường dẫn hồ sơ dài hơn excel_io.DOSSIER_LENGTH."""
         p = subprocess.CompletedProcess([], 0xC0000409, '', '')
         ngan = Path(tempfile.gettempdir()) / 'ho_so'
-        monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: ngan)
-        assert len(str(ngan.resolve())) <= getattr(excel_io, 'HO_SO_DAI', 140)
-        assert 'mã thoát 0xC0000409' in excel_io.ly_do_soffice(p) and 'quá dài' not in excel_io.ly_do_soffice(p)
+        monkeypatch.setattr(excel_io, 'folder_dossier_batch', lambda: ngan)
+        assert len(str(ngan.resolve())) <= getattr(excel_io, 'DOSSIER_LENGTH', 140)
+        assert 'mã thoát 0xC0000409' in excel_io.reason_soffice(p) and 'quá dài' not in excel_io.reason_soffice(p)
         dai = Path(tempfile.gettempdir()) / ('x' * 200)
-        monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: dai)
-        assert 'đường dẫn quá dài' in excel_io.ly_do_soffice(p)
+        monkeypatch.setattr(excel_io, 'folder_dossier_batch', lambda: dai)
+        assert 'đường dẫn quá dài' in excel_io.reason_soffice(p)
 
     @pytest.mark.skipif(not LO_THAT, reason='cần LibreOffice trên Windows')
     def test_rv_3_libreoffice_that_ho_so_moi_o_thu_muc_sau_van_chuyen_duoc(self, tmp_path, monkeypatch, capsys):
@@ -1231,7 +1231,7 @@ class TestC6SauReview:
             ho_so = goc / ('x' * (170 - len(str(goc)) - 1))
             ho_so.mkdir()
             assert len(str(ho_so)) == 170
-            monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: ho_so)
+            monkeypatch.setattr(excel_io, 'folder_dossier_batch', lambda: ho_so)
             try:
                 ra = excel_io.convert_with_libreoffice(_xlsx_nho(tmp_path / 'in.xlsx'), tmp_path / 'ra')
             except RuntimeError as e:
@@ -1260,14 +1260,14 @@ class TestC6SauReview:
         json.dump thì file cụt, văn bản OCR (đã trả tiền LLM) mất, lần sau json.load vỡ. MONG ĐỢI: bản cũ còn nguyên."""
         import importlib
         b4 = importlib.import_module('4_ocr_processor')
-        td = dia_ban_tam.thu_muc_dot('p1')
-        d = td['DOT'] / 'ho_so' / 'HS12'
+        td = dia_ban_tam.batch_folder('p1')
+        d = td['BATCH'] / 'ho_so' / 'HS12'
         d.mkdir(parents=True)
         goc = {'ma_ho_so': 'HS12', 'documents': [], 'rows': [], 'issues': []}
         (d / 'HS12.json').write_text(json.dumps(goc, ensure_ascii=False), encoding='utf-8')
         monkeypatch.setattr(b4, 'json', _JsonNgat('ma_ho_so'))
         with pytest.raises(OSError, match='ngắt giữa lúc ghi'):
-            b4.reparse_batch(td['DOT'])
+            b4.reparse_batch(td['BATCH'])
         try:
             con = json.loads((d / 'HS12.json').read_text(encoding='utf-8'))
         except ValueError as e:
@@ -1293,7 +1293,7 @@ class TestC6SauReview:
             wb.save(out_dir / (src.stem + '.xlsx'))
             giu.append(open(out_dir / (src.stem + '.xlsx'), 'rb'))         # "phần mềm diệt virus" mở file vừa ghi
             return subprocess.CompletedProcess(cmd, 0, '', '')
-        monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=run: _f(cmd, timeout=timeout))
+        monkeypatch.setattr(excel_io, '_run_has_ceiling', lambda cmd, timeout, _f=run: _f(cmd, timeout=timeout))
         src = tmp_path / 'TDP Bịa 2026.xls'
         src.write_bytes(b'x')
         try:

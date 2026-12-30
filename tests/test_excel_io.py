@@ -38,14 +38,14 @@ def test_uncached_formulas_quet_read_only(tmp_path):
 def test_lenh_soffice_ho_so_rieng(tmp_path, monkeypatch, dia_ban_tam):
     import os
     monkeypatch.setattr(config, 'find_libreoffice', lambda: tmp_path / 'soffice.exe')
-    cmd = excel_io.lenh_soffice('--convert-to', 'xlsx', 'a.xls')
+    cmd = excel_io.soffice_command('--convert-to', 'xlsx', 'a.xls')
     assert cmd[0] == str(tmp_path / 'soffice.exe') and cmd[1:3] == ['--headless', '--norestore'] and cmd[-3:] == ['--convert-to', 'xlsx', 'a.xls']
     env = next(a for a in cmd if a.startswith('-env:UserInstallation=file:'))
-    ho_so = Path(config.HE_THONG_DIR) / 'libreoffice' / f'p{os.getpid()}'                      # data/_he_thong/libreoffice/p<pid>/
+    ho_so = Path(config.SYSTEM_DIR) / 'libreoffice' / f'p{os.getpid()}'                      # data/_he_thong/libreoffice/p<pid>/
     assert env.endswith(f'/libreoffice/p{os.getpid()}') and ho_so.is_dir()
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
     with pytest.raises(RuntimeError, match='LibreOffice'):
-        excel_io.lenh_soffice('--convert-to', 'xlsx', 'a.xls')
+        excel_io.soffice_command('--convert-to', 'xlsx', 'a.xls')
 
 
 def test_convert_het_gio_va_in_tien_trinh(tmp_path, monkeypatch, dia_ban_tam, capsys):
@@ -56,7 +56,7 @@ def test_convert_het_gio_va_in_tien_trinh(tmp_path, monkeypatch, dia_ban_tam, ca
     def treo(cmd, **kw):
         raise subprocess.TimeoutExpired(cmd, kw.get('timeout'))
 
-    monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=treo: _f(cmd, timeout=timeout))
+    monkeypatch.setattr(excel_io, '_run_has_ceiling', lambda cmd, timeout, _f=treo: _f(cmd, timeout=timeout))
     with pytest.raises(RuntimeError, match='không trả lời sau 7 s'):
         excel_io.convert_with_libreoffice(src, tmp_path / 'out', timeout=7)
     assert 'LibreOffice đang chuyển cu.xls' in capsys.readouterr().out       # in TRƯỚC khi chạy → log giao diện thấy đang ở pha nào
@@ -70,7 +70,7 @@ def test_convert_het_gio_va_in_tien_trinh(tmp_path, monkeypatch, dia_ban_tam, ca
         print('CHAY_SOFFICE')
         return subprocess.CompletedProcess(cmd, 0, '', '')
 
-    monkeypatch.setattr(excel_io, '_chay_co_tran', lambda cmd, timeout, _f=gia: _f(cmd, timeout=timeout))
+    monkeypatch.setattr(excel_io, '_run_has_ceiling', lambda cmd, timeout, _f=gia: _f(cmd, timeout=timeout))
     log = {}
     ws = excel_io.load_values(src, log).active
     out = capsys.readouterr().out
@@ -80,13 +80,13 @@ def test_convert_het_gio_va_in_tien_trinh(tmp_path, monkeypatch, dia_ban_tam, ca
 
 def test_chay_co_tran_giet_ca_cay_khi_chau_giu_ong():
     """Kiểm #728: tiến trình trực tiếp thoát nhưng cháu còn giữ ống stdout → subprocess.run(timeout)
-    treo vô hạn ở communicate. _chay_co_tran phải ném TimeoutExpired đúng trần và giết cả cây."""
+    treo vô hạn ở communicate. _run_has_ceiling phải ném TimeoutExpired đúng trần và giết cả cây."""
     import time as _time
     chau = "import time; time.sleep(60)"
     cha = f"import subprocess,sys; subprocess.Popen([sys.executable,'-c',{chau!r}]); print('cha xong', flush=True)"
     t0 = _time.monotonic()
     with pytest.raises(subprocess.TimeoutExpired):
-        excel_io._chay_co_tran([sys.executable, '-c', cha], timeout=3)
+        excel_io._run_has_ceiling([sys.executable, '-c', cha], timeout=3)
     assert _time.monotonic() - t0 < 20
 
 

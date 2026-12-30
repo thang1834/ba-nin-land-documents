@@ -38,7 +38,7 @@ def _tep():
 @pytest.fixture(scope='module')
 def m():
     tep = _tep() if (GOC / 'rust').is_dir() else None
-    mod = loi_rust.nap(tep) if tep else None
+    mod = loi_rust.load(tep) if tep else None
     if mod is None or not hasattr(mod, 'llm_doc_trang'):
         pytest.skip('chưa dựng module banin_loi có OCR bằng LLM')
     return mod

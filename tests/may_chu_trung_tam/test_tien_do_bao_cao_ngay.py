@@ -1,5 +1,5 @@
-"""Tab Báo cáo ngày của trang Tiến độ trên máy chủ trung tâm (trung_tam/routers/tien_do_bao_cao_ngay.py): nguồn đọc CSDL (NguonCsdl) phải
-cho scripts/bao_cao_ngay.py ĐÚNG số của nguồn đọc file (NguonMay) trên cùng một địa bàn giả; các tuyến trả cùng khuôn với
+"""Tab Báo cáo ngày của trang Tiến độ trên máy chủ trung tâm (trung_tam/routers/tien_do_bao_cao_ngay.py): nguồn đọc CSDL (DatabaseSource) phải
+cho scripts/bao_cao_ngay.py ĐÚNG số của nguồn đọc file (MachineSource) trên cùng một địa bàn giả; các tuyến trả cùng khuôn với
 /api/bao-cao-ngay/* của giao diện trên máy; file báo cáo nằm trong cây tệp của địa bàn; quyền xem / sửa. Dữ liệu giả, không PII."""
 
 import io
@@ -16,7 +16,7 @@ from trung_tam import ban_do as BDT
 from trung_tam import mo_hinh as M
 from trung_tam import tep_dia_ban as TDB
 from trung_tam.kho_tep import KhoTep
-from trung_tam.routers.tien_do_bao_cao_ngay import CAU_CHUA_TAO, NguonCsdl
+from trung_tam.routers.tien_do_bao_cao_ngay import CAU_CHUA_TAO, DatabaseSource
 
 VN = timezone(timedelta(hours=7))
 THON = {'An Đức': ['1'], 'Chợ Sa': ['2'], 'Tứ Sơn': []}
@@ -43,11 +43,11 @@ def tren_may(dia_ban_tam):
     cfg = dia_ban_tam
     _thon_gia(cfg, list(THON), {t: ds for t, ds in THON.items() if ds}, THON_CU)
     for ma, tdp, thua, luc in BUOC_1:
-        _phan_loai_gia(cfg.thu_muc_dot(ma)['PHAN_LOAI'], tdp, thua, luc=luc)
+        _phan_loai_gia(cfg.batch_folder(ma)['CLASSIFICATION'], tdp, thua, luc=luc)
     for ma, don_vi, dong in RA_SOAT:
         _ra_soat_gia(cfg, ma, dong, don_vi=don_vi)
-    QC.ghi_nhat_ky(cfg.BAN_DO_NHAT_KY, [{'Mã tờ-thửa': '1_5', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'TRAN B'}])
-    return BCN.NguonMay('t/p')
+    QC.write_journal(cfg.MAP_JOURNAL, [{'Mã tờ-thửa': '1_5', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'TRAN B'}])
+    return BCN.MachineSource('t/p')
 
 
 @pytest.fixture
@@ -60,8 +60,8 @@ def db(tren_may, phien, app_thu, goc_may_chu):
     phien.flush()
     for i, (ten, to) in enumerate(THON.items()):
         phien.add(M.Thon(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to, thon_cu=THON_CU.get(ten, {})))
-    BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()],
-                     tren_may.doc_nhat_ky())
+    BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.session_step1()],
+                     tren_may.read_journal())
     for ma, don_vi, dong in RA_SOAT:
         po = M.PhienOcr(dia_ban_id=d.id, ma=ma, tong_ket={'don_vi': don_vi} if don_vi else None)
         phien.add(po)
@@ -77,21 +77,21 @@ def db(tren_may, phien, app_thu, goc_may_chu):
 
 
 def _ban_giao(phien, d, ma, ma_phien):
-    phien.add(M.BanGiao(dia_ban_id=d.id, bao_cao=f'dot/{ma_phien}/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=BCN.config.khoa_ma_ho_so(ma),
+    phien.add(M.BanGiao(dia_ban_id=d.id, bao_cao=f'dot/{ma_phien}/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=BCN.config.dossier_code_key(ma),
                         phien=ma_phien, ngay=date(2026, 11, 14)))
 
 
 def test_nguon_csdl_cho_dung_so_cua_nguon_may(tren_may, db, phien):
     """Cùng địa bàn giả: thửa Bước 1, thửa trên hồ sơ, số theo thôn + loại đất và cảnh báo từ CSDL bằng đúng từ file — cả khi có sổ bàn giao."""
     import ban_giao
-    ng = NguonCsdl(phien, db)
-    assert ng.danh_sach_thon() == tren_may.danh_sach_thon() == list(THON) and ng.to_thon() == tren_may.to_thon()
-    assert ng.thon_cu() == tren_may.thon_cu() == THON_CU and ng.quy_doi_to() is tren_may.quy_doi_to() is None
-    assert ng.doc_nhat_ky()['1_5']['Tên chủ'] == 'TRAN B'
-    assert ng.thua_buoc1(ng.doc_nhat_ky()) == tren_may.thua_buoc1(tren_may.doc_nhat_ky())
-    assert ng.ho_so_ra_soat() == tren_may.ho_so_ra_soat() and len(ng.ho_so_ra_soat()) == 10
-    assert ng.so_ban_giao() is None and tren_may.so_ban_giao() is None
-    a, b = BCN.so_lieu_thon(ng, list(THON)), BCN.so_lieu_thon(tren_may, list(THON))
+    ng = DatabaseSource(phien, db)
+    assert ng.list_village() == tren_may.list_village() == list(THON) and ng.sheet_village() == tren_may.sheet_village()
+    assert ng.old_village() == tren_may.old_village() == THON_CU and ng.convert_sheet() is tren_may.convert_sheet() is None
+    assert ng.read_journal()['1_5']['Tên chủ'] == 'TRAN B'
+    assert ng.parcel_step1(ng.read_journal()) == tren_may.parcel_step1(tren_may.read_journal())
+    assert ng.dossier_review() == tren_may.dossier_review() and len(ng.dossier_review()) == 10
+    assert ng.handover_count() is None and tren_may.handover_count() is None
+    a, b = BCN.village_figures(ng, list(THON)), BCN.village_figures(tren_may, list(THON))
     assert a == b and a[0]['an đức']['thua'] == 5 and a[0]['chợ sa']['ho_so'] == 8 and len(a[1]) == 2
     # 18/11/2026: thửa trên hồ sơ tính cho thôn của phiên OCR (ocr_cho_sa) — sáu thửa chưa khớp đều về Chợ Sa, An Đức không có phiên OCR
     assert a[0]['chợ sa']['loai']['ngoai']['thu_gcn'] == 6 and a[0]['an đức']['loai']['ngoai']['thu_gcn'] == 0 and a[0]['an đức']['ho_so'] == 1
@@ -100,7 +100,7 @@ def test_nguon_csdl_cho_dung_so_cua_nguon_may(tren_may, db, phien):
     # quy chủ sửa ngay trên máy chủ (bảng quy_chu_sua) tính như nhật ký: 9_1 Đất khác chưa gán thôn không đổi; 1_2 đất ở giữ sheet
     phien.add(M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='1_4', gia_tri={'Tên chủ': '', 'luc': {'Tên chủ': '2026-11-17 09:00:00'}}))
     phien.commit()
-    assert BCN.so_lieu_thon(NguonCsdl(phien, db), ['An Đức'])[0]['an đức']['loai']['khac_co']['tong'] == 1     # 1_4 bị xóa tên → không chủ
+    assert BCN.village_figures(DatabaseSource(phien, db), ['An Đức'])[0]['an đức']['loai']['khac_co']['tong'] == 1     # 1_4 bị xóa tên → không chủ
     phien.execute(M.QuyChuSua.__table__.delete())
     # sổ bàn giao: H, I tự đếm như máy
     so = ban_giao.ledger_path(tren_may.d)
@@ -108,7 +108,7 @@ def test_nguon_csdl_cho_dung_so_cua_nguon_may(tren_may, db, phien):
         ban_giao.mark_report_handed_over(so, f'dot/{ma_phien}/bao_cao/a.xlsx', {ma: {'phien': ma_phien}}, date(2026, 11, 14))
         _ban_giao(phien, db, ma, ma_phien)
     phien.commit()
-    a, b = BCN.so_lieu_thon(NguonCsdl(phien, db), list(THON)), BCN.so_lieu_thon(tren_may, list(THON))
+    a, b = BCN.village_figures(DatabaseSource(phien, db), list(THON)), BCN.village_figures(tren_may, list(THON))
     assert a == b and a[0]['chợ sa']['loai']['o_co']['giao_gcn'] == 1 and a[0]['an đức']['loai']['o_khong']['giao_don'] == 1
 
 
@@ -172,11 +172,11 @@ def test_tuyen_cua_ban_web(tren_may, db, phien, may_khach, vao):
     r = may_khach.get(f'{u}/tai-file', headers=h)
     assert r.status_code == 200 and 'BAO_CAO_CONG_VIEC.xlsx' in r.headers['content-disposition']
     wb = openpyxl.load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == [BCN.SHEET_TONG, *THON, *BCN.SHEET_PHU]
-    assert [c.value for c in wb[BCN.SHEET_LUU_Y][5]][:3] == [1, 'Thửa ở tờ chưa gán thôn', 1]       # sheet LƯU Ý: tờ 9 chưa gán thôn
-    assert wb[BCN.SHEET_TONG]['C6'].value == 40 and wb[BCN.SHEET_TONG]['E6'].value == "='An Đức'!C14" and wb['An Đức']['H7'].value == 1
-    assert [c.value for c in wb[BCN.SHEET_THON_CU][5]][:6] == [1, 'An Đức', '1', 'Triệu', None, '26-27']
-    assert wb[BCN.SHEET_TONG]['A2'].value == 'Kỳ theo dõi: 05/11–30/11/2026' and wb['An Đức']['I8'].value == 1
+    assert wb.sheetnames == [BCN.SHEET_TOTAL, *THON, *BCN.SHEET_AUX]
+    assert [c.value for c in wb[BCN.NOTE_SHEET][5]][:3] == [1, 'Thửa ở tờ chưa gán thôn', 1]       # sheet LƯU Ý: tờ 9 chưa gán thôn
+    assert wb[BCN.SHEET_TOTAL]['C6'].value == 40 and wb[BCN.SHEET_TOTAL]['E6'].value == "='An Đức'!C14" and wb['An Đức']['H7'].value == 1
+    assert [c.value for c in wb[BCN.SHEET_OLD_VILLAGE][5]][:6] == [1, 'An Đức', '1', 'Triệu', None, '26-27']
+    assert wb[BCN.SHEET_TOTAL]['A2'].value == 'Kỳ theo dõi: 05/11–30/11/2026' and wb['An Đức']['I8'].value == 1
     nk = [(n.hanh_dong, n.doi_tuong) for n in phien.query(M.NhatKy).filter_by(doi_tuong='bao_cao_ngay').order_by(M.NhatKy.id)]
     assert nk == [('them', 'bao_cao_ngay')] + [('sua', 'bao_cao_ngay')] * 4 + [('tai_ve', 'bao_cao_ngay')]     # mọi lần ghi, lượt tải có nhật ký
 
@@ -240,9 +240,9 @@ def test_file_dua_len_tu_may_quan_tri(tren_may, db, phien, may_khach, vao, app_t
     """File báo cáo đang dùng ở máy quản trị đưa vào cây tệp của địa bàn (như `day_len --tep bao_cao_ngay`) → bản web đọc đúng số nhập tay
     đã có và ghi tiếp lên chính file đó; file hỏng → câu báo, không 500."""
     import hashlib
-    tren_may.tao_bao_cao(list(THON))
-    tren_may.sua(lambda wb: BCN.ghi_nhap_tay(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10)))
-    nd = tren_may.doc_bao_cao()
+    tren_may.create_report(list(THON))
+    tren_may.sua(lambda wb: BCN.write_manual_entry(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10)))
+    nd = tren_may.read_report()
     sha = hashlib.sha256(nd).hexdigest()
     app_thu.state.kho_tep.nhan(sha, [nd])
     TDB.ghi(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', sha, len(nd))])
@@ -305,22 +305,22 @@ def test_luot_day_gui_kem_luc_chay_buoc_1_va_khong_de_bao_cao_sua_tren_web(tren_
 def test_thon_cu_tach_va_to_chung_cho_dung_so_cua_may(dia_ban_tam, phien):
     """18/11/2026 — Vũ Xá của Cẩm Lý trên bản web ra 2.451 thửa, máy 2.965: bảng phan_loai_thua không giữ cột tờ 3 cấp của danh sách
     phân loại nên phần "thôn cũ tách" (thửa khớp thôn cũ khai ở hai thôn mới tính cho cả thôn mới khai nó KHÔNG kèm tờ) không chạy.
-    Nay NguonCsdl lấy tờ 3 cấp theo sổ theo dõi (như trang Tiến độ của bản web) → cùng số với máy, kể cả tờ chung và tờ chưa gán; địa
+    Nay DatabaseSource lấy tờ 3 cấp theo sổ theo dõi (như trang Tiến độ của bản web) → cùng số với máy, kể cả tờ chung và tờ chưa gán; địa
     bàn chưa có sổ trên máy chủ thì thôn mới kia thiếu đúng phần thôn cũ tách."""
     cfg = dia_ban_tam
     to, cu = {'A': ['1', '2'], 'B': ['2', '3'], 'C': ['4']}, {'B': {'Xóm X': ['5']}, 'C': {'Xóm X': []}}
     thua = [('1_1', 'Đất ở - Có chủ', 'N A', '9'), ('2_1', 'Đất ở - Có chủ', 'N B', '9'), ('2_2', 'NN - Chưa có chủ', '', '9'),
             ('3_1', 'Đất ở - Chưa có chủ', '', '5'), ('3_2', 'Đất khác', '', '6'), ('9_1', 'Đất UBND', '', '9')]
     _thon_gia(cfg, list(to), to, cu)
-    _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], 'Xã', thua)
+    _phan_loai_gia(cfg.batch_folder('p1')['CLASSIFICATION'], 'Xã', thua)
     _ra_soat_gia(cfg, 'ocr_b', [('HS1', 'Đã kiểm', 'AB 1', '', '', '2', '1'), ('HS2', '', 'AB 2', '', '', '3', '77')], don_vi='B')
-    tren_may = BCN.NguonMay('t/p')
+    tren_may = BCN.MachineSource('t/p')
     d = M.DiaBan(ma='t/p', ten_tinh='t', ten_xa='p')
     phien.add(d)
     phien.flush()
     for i, ten in enumerate(to):
         phien.add(M.Thon(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to[ten], thon_cu=cu.get(ten, {})))
-    BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()], {})
+    BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.session_step1()], {})
     po = M.PhienOcr(dia_ban_id=d.id, ma='ocr_b', tong_ket={'don_vi': 'B'})
     phien.add(po)
     phien.flush()
@@ -328,17 +328,17 @@ def test_thon_cu_tach_va_to_chung_cho_dung_so_cua_may(dia_ban_tam, phien):
         phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{hs}#{i}', ma_ho_so=hs, trang_thai=tt,
                                gia_tri={'C': f'AB {i + 1}', 'V': v, 'W': w}))
     phien.commit()
-    may = BCN.so_lieu_thon(tren_may, list(to))
+    may = BCN.village_figures(tren_may, list(to))
     assert [may[0][k]['thua'] for k in 'abc'] == [3, 4, 1]                                         # 3_1 khớp Xóm X của B → cả C
     # chưa có sổ theo dõi trên máy chủ: không có tờ 3 cấp → C không nhận thửa của thôn cũ tách; phần còn lại vẫn đúng
-    web = BCN.so_lieu_thon(NguonCsdl(phien, d), list(to))
+    web = BCN.village_figures(DatabaseSource(phien, d), list(to))
     assert [web[0][k]['thua'] for k in 'abc'] == [3, 4, 0] and web[0]['a'] == may[0]['a'] and web[0]['b'] == may[0]['b']
     # có sổ theo dõi (dựng từ chính file Bước 1, giữ cột tờ 3 cấp): hai nguồn cho cùng số, cùng cảnh báo, cùng thống kê
     for i, (ma, _, _, to3) in enumerate(thua):
         phien.add(M.TheoDoiThua(dia_ban_id=d.id, tab='THEO DÕI', ma_to_thua=ma, thu_tu=i, gia_tri={'Mã tờ-thửa': ma, 'Số tờ bản đồ (3 cấp)': to3}))
     phien.commit()
     tk_web, tk_may = {}, {}
-    assert BCN.so_lieu_thon(NguonCsdl(phien, d), list(to), tk_web) == BCN.so_lieu_thon(tren_may, list(to), tk_may)
+    assert BCN.village_figures(DatabaseSource(phien, d), list(to), tk_web) == BCN.village_figures(tren_may, list(to), tk_may)
     assert tk_web == tk_may == {'thua': 6, 'tinh': 8, 'chung': 3, 'chua_gan': 1, 'ngoai': 1, 'to_chua_gan': {'9': 1}, 'khong_thon': 0,
                                 'ly_do_chua_khop': {'thieu': 0, 'lech_thua': 1, 'lech_to': 0, 'thon_khac': 0},
                                     'don_quy_doi': 0}
@@ -350,8 +350,8 @@ def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phi
     nguyên; dòng TỔNG CỘNG ghi số thửa không trùng; phần chưa khớp danh sách phân khai tách riêng."""
     import hashlib
     wb = _khung_cu(list(THON), 'p')
-    BCN.ghi_nhap_tay(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10))
-    BCN.ghi_ky(wb, 'Tháng 11/2026')
+    BCN.write_manual_entry(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10))
+    BCN.write_sign(wb, 'Tháng 11/2026')
     buf = io.BytesIO()
     wb.save(buf)
     sha = hashlib.sha256(buf.getvalue()).hexdigest()
@@ -368,8 +368,8 @@ def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phi
     assert [r['tong_phan_khai'] for r in a['tong_hop']] == [5, 3, 0] and a['tong_cong']['tong_phan_khai'] == 8     # 9 thửa − 1 ở tờ chưa gán
     assert a['tong_hop'][1]['ngoai']['thu_gcn'] == 6 and a['tong_cong']['con'] == 8 - 3
     w = openpyxl.load_workbook(io.BytesIO(may_khach.get(f'{u}/tai-file', headers=h).content))
-    ws = w[BCN.SHEET_TONG]
-    assert w.sheetnames == [BCN.SHEET_TONG, *THON, *BCN.SHEET_PHU] and ws['O3'].value == 'Chưa khớp danh sách phân khai'
+    ws = w[BCN.SHEET_TOTAL]
+    assert w.sheetnames == [BCN.SHEET_TOTAL, *THON, *BCN.SHEET_AUX] and ws['O3'].value == 'Chưa khớp danh sách phân khai'
     assert (ws['E7'].value, ws['N7'].value, ws['E9'].value, ws['C7'].value) == ("='Chợ Sa'!C14", "='Chợ Sa'!J14", 8, 12)
     assert (w['Chợ Sa']['B13'].value, w['Chợ Sa']['H9'].value, w['Chợ Sa']['C14'].value) == ('Chưa khớp danh sách phân khai', 3, '=SUM(C7:C13)')
 

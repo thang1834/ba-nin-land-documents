@@ -245,7 +245,7 @@ def main():
         ds = (ds * (so_tb // len(ds) + 1))[:so_tb]
         t = time.perf_counter()
         b = io.BytesIO()
-        TK.gop([DD.create_notice(*x) for x in ds]).save(b)
+        TK.merge([DD.create_notice(*x) for x in ds]).save(b)
         tp = time.perf_counter() - t
         (THU / f'py_gop_{so_tb}.docx').write_bytes(b.getvalue())
         (THU / f'gop_{so_tb}.json').write_text(json.dumps([{'mau': m, 'd': d, 'tb': tb} for m, d, tb in ds], ensure_ascii=False, default=ma_hoa), encoding='utf-8')

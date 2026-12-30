@@ -25,11 +25,11 @@ def _buoc1(cfg, tmp_path, monkeypatch):
                    ('2_5', 3, 2, 5, 'Trần Thị B', 'Bích Động', 70, 'ODT', None), ('2_6', 4, 2, 6, 'UBND phường', 'Bích Động', 30, 'DGT', None),
                    ('3_9', 5, 3, 9, 'Lê Văn C', 'Bích Động', 80, 'CLN', None)])
     _chay(monkeypatch, '--moi', str(moi), '--dot', 'p1', '--tdp', 'Bích Động')
-    return cfg.thu_muc_dot('p1')['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
+    return cfg.batch_folder('p1')['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE
 
 
 def _thon(cfg, **them):
-    cfg.THON_PATH.write_text(json.dumps({'thon': ['Đông', 'Tây', 'Nam', 'Bắc'], **them}, ensure_ascii=False), encoding='utf-8')
+    cfg.VILLAGE_PATH.write_text(json.dumps({'thon': ['Đông', 'Tây', 'Nam', 'Bắc'], **them}, ensure_ascii=False), encoding='utf-8')
 
 
 def _sheet(f, ten):
@@ -157,7 +157,7 @@ def test_tach_theo_thon_cu(dia_ban_tam, tmp_path, monkeypatch, capsys):
     assert dong('Xóm Bãi') == [(1, '2_5', 'Tây', 'Xóm Dưới')]                          # tờ 2 chung hai thôn mới: mỗi bên một thôn cũ
     assert dong('Chưa gán thôn cũ') == [(1, '3_9', 'Tây', None)]                       # tờ 3 của Tây, không thôn cũ nào khai
     assert [d['Mã tờ-thửa'] for d in _sheet(thu_muc / 'Xóm Bãi phân loại đất.xlsx', 'Đất UBND')[1]] == ['2_6']
-    assert s1.ten_file_thon('Xóm A/B') == 'Xóm A_B phân loại đất.xlsx'                 # tên thôn cũ gõ tự do → tên file hợp lệ
+    assert s1.filename_village('Xóm A/B') == 'Xóm A_B phân loại đất.xlsx'                 # tên thôn cũ gõ tự do → tên file hợp lệ
 
 
 def test_tach_theo_thon_loc_chu(dia_ban_tam, tmp_path, monkeypatch, capsys):
@@ -199,8 +199,8 @@ def test_tach_theo_thon_loc_chu(dia_ban_tam, tmp_path, monkeypatch, capsys):
     assert sorted(f.name for f in cu.iterdir()) == ['Xóm Trên phân loại đất - cần quy chủ.xlsx']
     assert [d['Mã tờ-thửa'] for d in _sheet(cu / 'Xóm Trên phân loại đất - cần quy chủ.xlsx', 'TỔNG HỢP')[1]] == ['1_2']
 
-    assert [s1.co_ten_chu(v) for v in (None, '', '  ', 'Vắng chủ', '#N/A', ' Nguyễn Văn A ')] == [False] * 5 + [True]
-    assert s1.KHONG_CHU == tien_do.KHONG_CHU                                                     # cùng cách hiểu ô trống với trang Tiến độ
+    assert [s1.has_name_owner(v) for v in (None, '', '  ', 'Vắng chủ', '#N/A', ' Nguyễn Văn A ')] == [False] * 5 + [True]
+    assert s1.NO_OWNER == tien_do.KHONG_CHU                                                     # cùng cách hiểu ô trống với trang Tiến độ
     with pytest.raises(SystemExit) as e:                                                         # --loc-chu không kèm chế độ tách
         _chay(monkeypatch, '--moi', 'a.xlsx', '--dot', 'p1', '--loc-chu', 'co_chu')
     assert e.value.code == 2 and '--loc-chu chỉ dùng cùng' in capsys.readouterr().err

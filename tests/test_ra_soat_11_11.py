@@ -62,17 +62,17 @@ def test_gpu_co_goi_nhung_phien_that_chay_cpu_thi_bao_va_lui_nhanh_cpu(monkeypat
 
 
 def test_don_sao_luu_giu_30_ban_moi_nhat(tmp_path):
-    """Mỗi lần Lưu rà soát / ghi sổ chép nguyên file vài MB vào sao lưu, không ai dọn → vài GB/ngày. don_sao_luu giữ 30 bản mới nhất
+    """Mỗi lần Lưu rà soát / ghi sổ chép nguyên file vài MB vào sao lưu, không ai dọn → vài GB/ngày. clean_backups giữ 30 bản mới nhất
     theo giờ sửa (tên không quyết định), bỏ file không đúng mẫu, thư mục không có → 0."""
     for i in range(35):
         f = tmp_path / f'ra_soat_{35 - i:03d}.xlsx'                       # tên ngược thứ tự với giờ sửa
         f.write_bytes(b'x')
         os.utime(f, (1_700_000_000 + i, 1_700_000_000 + i))
     (tmp_path / 'ghi_chu.txt').write_text('giữ', encoding='utf-8')
-    assert config.don_sao_luu(tmp_path) == 5
+    assert config.clean_backups(tmp_path) == 5
     con = sorted(p.name for p in tmp_path.glob('*.xlsx'))
     assert len(con) == 30 and 'ra_soat_035.xlsx' not in con and 'ra_soat_001.xlsx' in con   # 5 file cũ nhất (giờ sửa nhỏ nhất) bị xóa
-    assert (tmp_path / 'ghi_chu.txt').exists() and config.don_sao_luu(tmp_path / 'khong_co') == 0
+    assert (tmp_path / 'ghi_chu.txt').exists() and config.clean_backups(tmp_path / 'khong_co') == 0
 
 
 def test_don_sao_luu_giu_moi_ngay_mot_ban_cua_14_ngay(tmp_path):
@@ -86,13 +86,13 @@ def test_don_sao_luu_giu_moi_ngay_mot_ban_cua_14_ngay(tmp_path):
             f.write_bytes(b'x')
             luc = datetime(2026, 10, ngay, gio).timestamp()
             os.utime(f, (luc, luc))
-    assert config.don_sao_luu(tmp_path) == 26
+    assert config.clean_backups(tmp_path) == 26
     con = {p.name for p in tmp_path.glob('*.xlsx')}
     moi_nhat = {f'so_{n:02d}_{g:02d}.xlsx' for n in range(11, 21) for g in (8, 12, 16)}       # 30 bản mới nhất = 11–20/10
     cuoi_ngay = {f'so_{n:02d}_16.xlsx' for n in range(7, 11)}                                 # 14 ngày gần nhất = 07–20/10
     assert con == moi_nhat | cuoi_ngay
-    assert config.don_sao_luu(tmp_path) == 0                              # gọi lại không xóa thêm
-    assert config.don_sao_luu(tmp_path, giu=2, ngay=0) == 32 and {p.name for p in tmp_path.glob('*.xlsx')} == {'so_20_12.xlsx', 'so_20_16.xlsx'}
+    assert config.clean_backups(tmp_path) == 0                              # gọi lại không xóa thêm
+    assert config.clean_backups(tmp_path, keep=2, date=0) == 32 and {p.name for p in tmp_path.glob('*.xlsx')} == {'so_20_12.xlsx', 'so_20_16.xlsx'}
 
 
 def test_ten_thu_muc_ho_so_an_toan_windows():
@@ -115,5 +115,5 @@ def test_kho_tam_ghi_json_khong_de_lai_file_tam(tmp_path, monkeypatch):
         raise PermissionError('đang mở')
     monkeypatch.setattr(kho_tam.os, 'replace', hong)
     with pytest.raises(PermissionError):
-        kho_tam._ghi_json(f, {'moi': 2})
+        kho_tam._write_json(f, {'moi': 2})
     assert f.read_text(encoding='utf-8') == '{"cu": 1}' and [p.name for p in tmp_path.iterdir()] == ['ho_so.json']

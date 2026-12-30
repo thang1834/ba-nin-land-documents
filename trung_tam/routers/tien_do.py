@@ -14,7 +14,7 @@ Không viết lại quy tắc đếm: dữ liệu đọc từ CSDL được đư
 bản trên máy (dem_dong_so, dong_phan_loai / dem_phan_loai_dong / gop_phan_loai, dien_ocr, theo_thon_tu, theo_to_dia_ban, tong_hop —
 việc tiếp theo, sổ bàn giao, tờ 3 cấp của thôn cũ đều theo đó), khuôn trả lời do ui/core/tien_do_hien.py dựng. Nguồn thay cho file:
 
-  thon.json                          bảng thon (thứ tự, to_ban_do, thon_cu); bảng quy đổi tờ: dia_ban.cau_hinh (trung_tam/ban_do.quy_doi)
+  thon.json                          bảng thon (thứ tự, to_ban_do, old_village); bảng quy đổi tờ: dia_ban.cau_hinh (trung_tam/ban_do.quy_doi)
   dau_vao/ho_so_quet/<thôn>/<Mã>/    bảng ho_so_quet loại gcn: thư mục <Mã>/ (đoạn đầu của `duong`, bỏ tên bắt đầu bằng _) của từng đơn vị,
                                      HỢP với mã hồ sơ đã có ở phiên OCR hồ sơ GCN của đơn vị (bảng ho_so — _ho_so_nguon)
   dot/<phiên>/tong_ket.json, …       bảng phien_ocr (tong_ket, manifest; chưa có tong_ket = đang chạy), số hồ sơ: bảng ho_so
@@ -24,7 +24,7 @@ việc tiếp theo, sổ bàn giao, tờ 3 cấp của thôn cũ đều theo đ�
   bao_cao_ocr/*.xlsx                 bảng bao_cao, dòng không gắn phiên (phien_ocr_id trống) — báo cáo gom cả xã (hai nguồn như trên)
   tien_do/moc_<ngày>.json            bảng tien_do_moc (mỗi địa bàn mỗi ngày một dòng — ngày theo giờ Việt Nam); mốc đã chụp ở máy quản
                                      trị do day_len đẩy lên (PUT /api/v1/nhap/dia-ban/{id}/tien-do-moc — chỉ thêm ngày máy chủ chưa có)
-  ban_giao/so_ban_giao.xlsx          bảng ban_giao (chưa có dòng nào = chưa có sổ: không cột / thanh Bàn giao)
+  ban_giao/handover_count.xlsx          bảng ban_giao (chưa có dòng nào = chưa có sổ: không cột / thanh Bàn giao)
   theo_doi/THEO_DOI_GCN.xlsx         bảng theo_doi_thua (hai tab THEO DÕI / HỒ SƠ OCR)
   dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx + nhật ký quy chủ
                                      bảng phan_loai_thua (mỗi TDP một phiên Bước 1) phủ quy chủ quy_chu_thua + quy_chu_sua
@@ -76,10 +76,10 @@ def theo_cap(than, cap_xa):
     trục Thôn của biểu đồ, thôn "(cả xã)" của sự kiện, gợi ý của ô số) — tên thôn / TDP là dữ liệu, không đụng. Bản Rust nhường Python
     khi địa bàn không phải xã (tuyen/tien_do.rs)."""
     cfg = _loi()[0]
-    t, t_dau = cfg.chu_thon(cap_xa), cfg.chu_thon_dau(cap_xa)
+    t, t_dau = cfg.village_owner(cap_xa), cfg.first_village_owner(cap_xa)
     if t == 'thôn':
         return than
-    doi = {'(chưa gán thôn)': f'(chưa gán {t})', '(cả xã)': f'({cfg.chu_ca_xa(cap_xa)})'}
+    doi = {'(chưa gán thôn)': f'(chưa gán {t})', '(cả xã)': f'({cfg.whole_commune_owner(cap_xa)})'}
 
     def di(v, khoa=None):
         if isinstance(v, dict):
@@ -215,25 +215,25 @@ def _phien_ocr(gd, db_id, TD, phien, bao_cao):
 def _ho_so_nguon(gd, db_id, cfg, phien_ocr):
     """{đơn vị: số hồ sơ quét} thay TD.ho_so_nguon. Hồ sơ quét của một đơn vị = HỢP của (thư mục <Mã>/ của đơn vị trong bảng ho_so_quet
     loại gcn — bỏ đơn vị / thư mục _…, file rời không tính, như máy) và (mã hồ sơ đã có ở phiên OCR hồ sơ GCN của đơn vị đó — bảng
-    ho_so; phien_ocr = kết quả _phien_ocr; phiên đơn ĐKĐĐ không tính), so theo config.khoa_ma_ho_so. Máy quản trị OCR tại chỗ rồi chỉ
+    ho_so; phien_ocr = kết quả _phien_ocr; phiên đơn ĐKĐĐ không tính), so theo config.dossier_code_key. Máy quản trị OCR tại chỗ rồi chỉ
     đẩy phiên thì bảng ho_so_quet trống mà hồ sơ đã OCR vẫn là hồ sơ quét (17/11/2026); số này không nhỏ hơn số Đã OCR của đơn vị."""
     ten, ma, da_ocr = {}, {}, {}
     for don_vi, duong in gd.execute(select(M.HoSoQuet.don_vi, M.HoSoQuet.duong).where(M.HoSoQuet.dia_ban_id == db_id, M.HoSoQuet.loai == 'gcn').order_by(M.HoSoQuet.id)):
         dau, _, con = duong.partition('/')
         if con and not dau.startswith('_') and not don_vi.startswith('_'):
-            k = cfg.chuan_tdp(don_vi)
+            k = cfg.normalize_tdp(don_vi)
             ten.setdefault(k, don_vi)
-            ma.setdefault(k, set()).add(cfg.khoa_ma_ho_so(dau))
+            ma.setdefault(k, set()).add(cfg.dossier_code_key(dau))
     khoa_phien = {}
     for pid, p in phien_ocr.items():
         if p['loai'] == 'ocr':
-            k = khoa_phien[pid] = cfg.chuan_tdp(p['don_vi'])
+            k = khoa_phien[pid] = cfg.normalize_tdp(p['don_vi'])
             ten.setdefault(k, p['don_vi'])
             ma.setdefault(k, set())
             da_ocr[k] = da_ocr.get(k, 0) + p['ho_so']
     if khoa_phien:
         for pid, m in gd.execute(select(M.HoSo.phien_ocr_id, M.HoSo.ma).where(M.HoSo.phien_ocr_id.in_(list(khoa_phien)))):
-            ma[khoa_phien[pid]].add(cfg.khoa_ma_ho_so(m))
+            ma[khoa_phien[pid]].add(cfg.dossier_code_key(m))
     return {ten[k]: max(len(s), da_ocr.get(k, 0)) for k, s in ma.items()}
 
 
@@ -242,7 +242,7 @@ def tinh(gd, db):
     cfg, TD, _, ban_giao = _loi()
     thon = gd.execute(select(M.Thon).where(M.Thon.dia_ban_id == db.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
     ds_thon = [t.ten for t in thon]
-    to_thon = {t.ten: ds for t in thon if (ds := list(dict.fromkeys(cfg.chuan_to(x) for x in t.to_ban_do or [] if cfg.chuan_to(x))))}
+    to_thon = {t.ten: ds for t in thon if (ds := list(dict.fromkeys(cfg.normalize_sheet(x) for x in t.to_ban_do or [] if cfg.normalize_sheet(x))))}
     phien, thua_so, thua_b1 = {}, {}, {}
     so = _so_theo_doi(gd, db.id, TD, thua_so)
     chi_tiet = _phan_loai(gd, db.id, TD, phien, thua_so, thua_b1)
@@ -251,7 +251,7 @@ def tinh(gd, db):
     ds_phien = sorted(phien.values(), key=lambda p: p['ma'].casefold())
     so_bg = SS.doc_so(gd, db.id)
     so_bg = ban_giao.latest_by_record([SS.dong_so(b) for b in so_bg]) if so_bg else None
-    theo_to = TD.theo_to_dia_ban(thua_b1, thua_so, to_thon, ds_thon, {t.ten: t.thon_cu for t in thon if t.thon_cu}, BDT.quy_doi(db))
+    theo_to = TD.theo_to_dia_ban(thua_b1, thua_so, to_thon, ds_thon, {t.ten: t.old_village for t in thon if t.old_village}, BDT.quy_doi(db))
     return TD.tong_hop(db.ma, f'{db.ten_tinh} › {db.ten_xa}', ds_phien, TD.theo_thon_tu(ds_thon, nguon, ds_phien, so_bg),
                        so, bao_cao.get(None, []), chi_tiet, theo_to, so_bg)
 
@@ -267,7 +267,7 @@ def dia_ban(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     than = _loi()[2].than_dia_ban(tinh(phien, db), db.ma)
     for o in than.get('o_so', ()):
         o['goi_y'] = GOI_Y_WEB.get(o['nhan'], o['goi_y'])
-    return {**theo_cap(than, cap_dia_ban.cap_xa(db)), 'su_kien_id': su_kien_id}
+    return {**theo_cap(than, cap_dia_ban.commune_level_name(db)), 'su_kien_id': su_kien_id}
 
 
 @router.get('/dia-ban/{id_}/tien-do/theo-thoi-gian')
@@ -286,7 +286,7 @@ def theo_thoi_gian(id_: int, ky: str = Query('tuan'), ai: NguoiHienTai = DANG_NH
                                            .order_by(M.TienDoMoc.ngay))]
     out = hien.theo_thoi_gian(tinh(phien, db), ky, len(moc), _hom_nay().date())
     hien.them_moc(out, moc, ky)
-    return theo_cap(out, cap_dia_ban.cap_xa(db))
+    return theo_cap(out, cap_dia_ban.commune_level_name(db))
 
 
 def _hom_nay():

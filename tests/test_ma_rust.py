@@ -1,8 +1,8 @@
 """Đọc mã bìa GCN cả đường bằng Rust (rust/crates/ocr ma_bia + rust/crates/loi ma_bia) qua module `banin_loi`, công tắc BANIN_MA_RUST
-(scripts/ocr_rust.py chon_doc_ma / chon_doc_ma_vung / chon_nhan_trang): tắt thì nguyên hàm Python; 1 thì bản Rust, nhường bản Python khi
+(scripts/ocr_rust.py choose_read_code / choose_read_code_region / choose_receive_page): tắt thì nguyên hàm Python; 1 thì bản Rust, nhường bản Python khi
 không chắc / lỗi; so thì trả bản Python và chỉ đếm lệch. Phần quyết định (bỏ phiếu, khung dòng mã, khoanh vùng, loại trang của Đổi tên
 theo mã GCN) so với bản Python trên dòng chữ dựng sẵn — cần module đã dựng; bộ test không chạy RapidOCR thật (so trên ảnh thật:
-rust/so_gd5.py --phan ma_rs,doi_ten)."""
+rust/so_gd5.py --phan ma_rs,rename)."""
 
 import os
 import random
@@ -71,14 +71,14 @@ KQ_PY = {'ma': 'AA 00305474', 'can_kiem': False, 'ung_vien': ['AA 00305474'], 'l
 
 
 def test_tat_la_nguyen_ham_python():
-    f = G.doc_ma
+    f = G.read_code
     for che_do in ('0', 'khac'):
-        assert OR.chon_doc_ma(f, m=MaGia(), mode=che_do, namespace={}) is f
-        assert OR.chon_nhan_trang(f, m=MaGia(), mode=che_do, namespace={}) is f
+        assert OR.choose_read_code(f, m=MaGia(), mode=che_do, namespace={}) is f
+        assert OR.choose_receive_page(f, m=MaGia(), mode=che_do, namespace={}) is f
     m = MaGia()
     del MaGia.ocr_doc_ma                                                      # module bản cũ, chưa có đọc mã
     try:
-        assert OR.chon_doc_ma(f, m=m, mode='1', namespace={}) is f
+        assert OR.choose_read_code(f, m=m, mode='1', namespace={}) is f
     finally:
         MaGia.ocr_doc_ma = MaGia._tra
     assert OR.CODE_MODE == os.environ.get('BANIN_MA_RUST', '').strip().lower()
@@ -87,9 +87,9 @@ def test_tat_la_nguyen_ham_python():
 def test_che_do_1_ban_rust_nhuong_khi_khong_chac_loi_hay_test(td):
     anh = Image.new('RGB', (300, 400), 'white')
     py, m = _py(KQ_PY), MaGia(tra={**KQ_PY, 'ma': 'CV 300012'})
-    f = OR.chon_doc_ma(py, m=m, mode='1', namespace=td)
+    f = OR.choose_read_code(py, m=m, mode='1', namespace=td)
     assert f(anh)['ma'] == 'CV 300012' and not py.dem and m.co == [(300, 400)]
-    assert m.nap == [2]                                                       # doc_ma mặc định luong=2: máy đọc 2 luồng như bản Python
+    assert m.nap == [2]                                                       # read_code mặc định luong=2: máy đọc 2 luồng như bản Python
     OR.CODE_FALLBACKS.clear()
     m.nem = KhongChac('ảnh lớn')
     assert f(anh) == KQ_PY and OR.CODE_FALLBACKS == {'doc_ma': 1}
@@ -101,7 +101,7 @@ def test_che_do_1_ban_rust_nhuong_khi_khong_chac_loi_hay_test(td):
     n = len(m.co)
     assert f(anh) == KQ_PY and len(m.co) == n
     td['co_rapidocr'] = lambda: False
-    assert OR.chon_doc_ma(py, m=m, mode='1', namespace=td)(anh) == KQ_PY and len(m.co) == n
+    assert OR.choose_read_code(py, m=m, mode='1', namespace=td)(anh) == KQ_PY and len(m.co) == n
 
 
 def test_che_do_so_tra_python_va_dem_lech(td):
@@ -109,17 +109,17 @@ def test_che_do_so_tra_python_va_dem_lech(td):
     py = _py(KQ_PY)
     OR.CODE_DIFFS.clear()
     m = MaGia(tra={**KQ_PY, 'khung': [0.1, 0.9, 0.9, 0.931]})
-    assert OR.chon_doc_ma(py, m=m, mode='so', namespace=td)(anh) == KQ_PY and not OR.CODE_DIFFS        # khung lệch 0,001: không tính
+    assert OR.choose_read_code(py, m=m, mode='so', namespace=td)(anh) == KQ_PY and not OR.CODE_DIFFS        # khung lệch 0,001: không tính
     m.tra = {**KQ_PY, 'can_kiem': True, 'ly_do': 'mot_phieu', 'khung': None}
-    assert OR.chon_doc_ma(py, m=m, mode='so', namespace=td)(anh) == KQ_PY
+    assert OR.choose_read_code(py, m=m, mode='so', namespace=td)(anh) == KQ_PY
     assert OR.CODE_DIFFS == {'doc_ma': 1, 'doc_ma:can_kiem': 1, 'doc_ma:ly_do': 1, 'doc_ma:khung': 1}
     OR.CODE_DIFFS.clear()
     m.tra = ('bia', 0)
-    assert OR.chon_nhan_trang(_py(('bia', 2)), m=m, mode='so', namespace=td)(anh) == ('bia', 2)
+    assert OR.choose_receive_page(_py(('bia', 2)), m=m, mode='so', namespace=td)(anh) == ('bia', 2)
     assert OR.CODE_DIFFS == {'nhan_trang': 1, 'nhan_trang:tu_khoa': 1}
     OR.CODE_DIFFS.clear()
     m.tra = ('AA 00305474', ['AA 00305474'])
-    vung = OR.chon_doc_ma_vung(_py({'ma': 'AA 00305474', 'ung_vien': ['AA 00305474']}), m=m, mode='so', namespace=td)
+    vung = OR.choose_read_code_region(_py({'ma': 'AA 00305474', 'ung_vien': ['AA 00305474']}), m=m, mode='so', namespace=td)
     assert vung(anh, [0.5, 0.8, 0.9, 0.9]) == {'ma': 'AA 00305474', 'ung_vien': ['AA 00305474']} and not OR.CODE_DIFFS
     m.nem = KhongChac('x')
     OR.CODE_FALLBACKS.clear()
@@ -127,9 +127,9 @@ def test_che_do_so_tra_python_va_dem_lech(td):
 
 
 def test_doi_ten_nhan_trang_qua_ham_boc(monkeypatch):
-    """_doc_trang gọi _nhan_trang (bọc được); tắt công tắc thì là _loai_trang(toa_do.khung_dong(…))."""
+    """_read_page gọi _page_label (bọc được); tắt công tắc thì là _page_kind(toa_do.khung_dong(…))."""
     monkeypatch.setattr(DT.toa_do, 'khung_dong', lambda img, luong=None: [['GIAY CHUNG NHAN', 0, 0, 1, 1, 0.9]])
-    assert DT._nhan_trang(Image.new('RGB', (10, 10))) == ('bia', 0)
+    assert DT._page_label(Image.new('RGB', (10, 10))) == ('bia', 0)
 
 
 # ---------------------------------------------------------------- module thật: phần quyết định trùng bản Python
@@ -145,7 +145,7 @@ def m():
     if not (GOC / 'rust').is_dir():
         pytest.skip('bản đóng gói không có rust/')
     tep = _tep()
-    mod = loi_rust.nap(tep) if tep else None
+    mod = loi_rust.load(tep) if tep else None
     if mod is None or not hasattr(mod, 'ma_tu_dong'):
         pytest.skip('chưa dựng module banin_loi (cargo build --release -p banin_loi_py trong rust/)')
     return mod
@@ -175,16 +175,16 @@ def test_quyet_dinh_khung_vung_loai_trang_trung_ban_python(m):
     for _ in range(3000):
         cac = {t: _dong_ngau(r) for t in r.sample(ten, r.randint(0, 5))}
         loi = r.random() < 0.1
-        py = G._quyet_dinh({t: G._phieu_cua_bien_the(d) for t, d in cac.items()}, loi, list(cac.values()))
+        py = G._decision_fixed({t: G._slip_of_variable_card(d) for t, d in cac.items()}, loi, list(cac.values()))
         assert m.ma_tu_dong(list(cac.items()), loi) == py
         if py['ma']:
-            assert m.ma_khung(py['ma'], list(cac.items())) == G._khung_cua_ma(py['ma'], cac)
+            assert m.ma_khung(py['ma'], list(cac.items())) == G._frame_of_code(py['ma'], cac)
         vung = [r.random() for _ in range(4)]
         dv = [_dong_ngau(r) for _ in range(r.randint(0, 2))]
         ma, ung = m.ma_vung(dv, vung)
-        assert {'ma': ma, 'ung_vien': list(ung)} == G.doc_ma_vung(b'', vung, dong=dict(zip(('toan', 'do'), dv)))
+        assert {'ma': ma, 'ung_vien': list(ung)} == G.read_code_region(b'', vung, row=dict(zip(('toan', 'do'), dv)))
         d = _dong_ngau(r)
-        assert tuple(m.ma_loai_trang(d)) == DT._loai_trang(d)
+        assert tuple(m.ma_loai_trang(d)) == DT._page_kind(d)
 
 
 def test_doc_ma_chua_nap_may_doc_la_loi(m):

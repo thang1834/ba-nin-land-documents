@@ -1,6 +1,6 @@
 """Ghi sổ theo dõi ở nền trong lúc rà soát (09/11/2026, người dùng chốt: không chờ Bước 5): ui/core/so_nen.TrackerUpdateScheduler gom nhịp, chạy lại
 khi có lần lưu mới, hoãn khi Bước 4/5 đang chạy; câu trạng thái; Bước 5 --chi-cap-nhat-so chỉ ghi sổ cho hồ sơ đã rà soát hết dòng,
-không xuất báo cáo, ghi tóm tắt cap_nhat_so.json. Chỉ dữ liệu giả."""
+không xuất báo cáo, ghi tóm tắt update_number.json. Chỉ dữ liệu giả."""
 
 import json
 import sys
@@ -111,9 +111,9 @@ def test_snapshot_taken_at_schedule_not_at_run(dia_ban_tam, tmp_path):
         return 0
     bo = so_nen.TrackerUpdateScheduler(runner=chay, debounce_seconds=0.05)
     bo.schedule('p1', 'bang_t_p')
-    log_tp = config.thu_muc_dot('p1')['LOG']
-    config.tao_dia_ban('t', 'q', root=tmp_path)
-    config.dat_dia_ban('t/q', root=tmp_path, root_mau=config.PROJECT_ROOT)       # đổi địa bàn trong lúc chờ
+    log_tp = config.batch_folder('p1')['LOG']
+    config.create_locality('t', 'q', root=tmp_path)
+    config.set_locality('t/q', root=tmp_path, root_template=config.PROJECT_ROOT)       # đổi địa bàn trong lúc chờ
     mo.set()
     _cho(lambda: goi)
     assert goi == [('p1', 'bang_t_p', {'dia_ban': 't/p', 'root': str(tmp_path), 'log': str(log_tp)})]
@@ -142,10 +142,10 @@ def test_capture_snapshot_uses_current_config_after_reload(monkeypatch, tmp_path
     """Lỗi 10/11/2026: so_nen ở BO_QUA của core/nap_lai nên `paths.config` của nó là bản config TRƯỚC lần nạp lại — đổi địa bàn sau đó
     thì ghi sổ nền vẫn theo địa bàn cũ. Nay đọc config hiện hành trong sys.modules."""
     from types import SimpleNamespace
-    moi = SimpleNamespace(DIA_BAN='x/moi', DATA_ROOT=tmp_path, thu_muc_dot=lambda ma: {'LOG': tmp_path / ma / 'log'})
+    moi = SimpleNamespace(LOCALITY='x/moi', DATA_ROOT=tmp_path, batch_folder=lambda ma: {'LOG': tmp_path / ma / 'log'})
     monkeypatch.setitem(sys.modules, 'config', moi)
     assert so_nen.capture_snapshot('p1') == {'dia_ban': 'x/moi', 'root': str(tmp_path), 'log': str(tmp_path / 'p1' / 'log')}
-    moi.DIA_BAN = ''
+    moi.LOCALITY = ''
     assert so_nen.capture_snapshot('p1') is None
 
 
@@ -189,7 +189,7 @@ def test_status_message():
                                                ' · 1 hồ sơ chờ kiểm hết dòng')
     assert so_nen.status_message(nghi, {**tt, 'cap_nhat_so': {'loi': 'PermissionError'}}) == \
         'Sổ theo dõi 08:05: không ghi được, sổ đang mở trong Excel — đóng Excel, lần lưu sau sẽ ghi · 1 hồ sơ chờ kiểm hết dòng'
-    assert so_nen.status_message(nghi, {**tt, 'cap_nhat_so': {'loi': 'SoCauTrucCu'}}).endswith(
+    assert so_nen.status_message(nghi, {**tt, 'cap_nhat_so': {'loi': 'OldRegisterStructure'}}).endswith(
         'sổ còn cấu trúc cũ — chạy Bước 1 (Phân loại) một lần · 1 hồ sơ chờ kiểm hết dòng')
     assert so_nen.status_message(nghi, {**tt, 'ho_so_cho': [], 'cap_nhat_so': {'bo_qua': 'khong_co_dong'}}) == \
         'Sổ theo dõi 08:05: chưa có hồ sơ nào kiểm hết dòng'
@@ -221,7 +221,7 @@ def test_ho_so_chua_kiem_het():
     rows = [{'_ma_ho_so': 'A', '_ly_do_chua_dat': ''}, {'_ma_ho_so': 'A', '_ly_do_chua_dat': 'Chưa kiểm; Thiếu C'},
             {'_ma_ho_so': 'B', '_ly_do_chua_dat': 'Thiếu D'},                      # đã kiểm nhưng thiếu: không chặn hồ sơ
             {'_ma_ho_so': 'C', '_ly_do_chua_dat': 'Trạng thái "Da kiem" không hợp lệ (chỉ nhận …)'}]
-    assert b5.ho_so_chua_kiem_het(rows) == {'A', 'C'}
+    assert b5.dossier_pending_check_exhausted(rows) == {'A', 'C'}
 
 
 def test_buoc5_chi_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsys):
@@ -230,19 +230,19 @@ def test_buoc5_chi_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsys):
     from ocr import ingest
     _chuan_bi(b4, monkeypatch, [])
     ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g')), ('HS2 - GT.pdf', P('2t'))],
-                       config.thu_muc_nguon_ocr('An Đức'))
+                       config.ocr_source_folder('An Đức'))
     _chay(b4, monkeypatch, capsys, '--don-vi', 'An Đức')
-    td = config.thu_muc_dot('ocr_an_duc')
-    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '12'},
+    td = config.batch_folder('ocr_an_duc')
+    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '12'},
                                          'HS2#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '13'}},
                          new_rows=[{'_ma_ho_so': 'HS2', 'H': 'NGUYEN THI B', '_trang_thai': review.STATUS_CHUA}])
     so = _so(dia_ban_tam, '5_12', '5_13')
-    monkeypatch.setattr(config, 'EXCEL_OCR_TEMPLATE', td['DOT'] / 'khong_co_mau.xlsx')     # không cần mẫu báo cáo
+    monkeypatch.setattr(config, 'EXCEL_OCR_TEMPLATE', td['BATCH'] / 'khong_co_mau.xlsx')     # không cần mẫu báo cáo
 
     out = _b5(monkeypatch, capsys, '--dot', 'ocr_an_duc', '--chi-cap-nhat-so')
     assert 'không kiểm mẫu, không xuất báo cáo' in out and 'Ghi sổ cho 1 dòng đạt chuẩn của 1 hồ sơ' in out, out[-2000:]
     assert '1 hồ sơ còn dòng chưa kiểm — chờ lần sau: HS2' in out and 'Đánh dấu 1 thửa "Đã thu GCN"' in out, out[-2000:]
-    assert not list(td['BAO_CAO'].glob('*.xlsx')) if td['BAO_CAO'].exists() else True
+    assert not list(td['REPORT'].glob('*.xlsx')) if td['REPORT'].exists() else True
     assert not list(td['LOG'].glob('*_kiem.json'))
     tt = json.loads((td['LOG'] / 'cap_nhat_so.json').read_text(encoding='utf-8'))
     assert tt['batch_id'] == 'ocr_an_duc' and tt['dong'] == 1 and tt['ho_so'] == ['HS1'] and tt['ho_so_cho'] == ['HS2']
@@ -250,8 +250,8 @@ def test_buoc5_chi_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsys):
     assert so_nen.read_summary('ocr_an_duc') == tt
     assert _o(so, '5_12', 'Hồ sơ GCN/GT') == 'HS1' and _o(so, '5_13', 'Đã thu GCN') == 'Chưa'
 
-    tay = next(i for i in _bang(td['RA_SOAT']) if i.startswith('HS2#tay'))
-    review.update_review(td['RA_SOAT'], {tay: {'_trang_thai': review.STATUS_LOAI}})         # Loại bỏ cũng là đã rà soát xong
+    tay = next(i for i in _bang(td['REVIEW']) if i.startswith('HS2#tay'))
+    review.update_review(td['REVIEW'], {tay: {'_trang_thai': review.STATUS_LOAI}})         # Loại bỏ cũng là đã rà soát xong
     out = _b5(monkeypatch, capsys, '--dot', 'ocr_an_duc', '--chi-cap-nhat-so')
     assert 'Ghi sổ cho 2 dòng đạt chuẩn của 2 hồ sơ' in out and 'chờ lần sau' not in out, out[-2000:]
     tt = json.loads((td['LOG'] / 'cap_nhat_so.json').read_text(encoding='utf-8'))
@@ -263,9 +263,9 @@ def test_buoc5_chi_cap_nhat_so_khong_co_dong_va_so_mo_excel(b4, dia_ban_tam, mon
     """Chưa hồ sơ nào kiểm hết → không mở sổ, tóm tắt bo_qua; sổ không ghi được (PermissionError) → tóm tắt ghi lỗi, mã thoát vẫn 0."""
     from ocr import ingest
     _chuan_bi(b4, monkeypatch, [])
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], config.thu_muc_nguon_ocr('An Đức'))
+    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], config.ocr_source_folder('An Đức'))
     _chay(b4, monkeypatch, capsys, '--don-vi', 'An Đức')
-    td = config.thu_muc_dot('ocr_an_duc')
+    td = config.batch_folder('ocr_an_duc')
     so = _so(dia_ban_tam, '5_12')
     out = _b5(monkeypatch, capsys, '--dot', 'ocr_an_duc', '--chi-cap-nhat-so')
     tt = json.loads((td['LOG'] / 'cap_nhat_so.json').read_text(encoding='utf-8'))
@@ -273,12 +273,12 @@ def test_buoc5_chi_cap_nhat_so_khong_co_dong_va_so_mo_excel(b4, dia_ban_tam, mon
     assert so_nen.status_message({'cho': False, 'dang_chay': False, 'ma_thoat': 0, 'loi': ''}, tt).endswith(
         'chưa có hồ sơ nào kiểm hết dòng · 1 hồ sơ chờ kiểm hết dòng')
 
-    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '12'}})
+    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '12'}})
     T = load_script('2_gcn_tracker.py')
 
     def khoa(*a, **k):
         raise PermissionError('đang mở trong Excel')
-    monkeypatch.setattr(T, 'danh_dau_da_thu', khoa)
+    monkeypatch.setattr(T, 'mark_collected', khoa)
     out = _b5(monkeypatch, capsys, '--dot', 'ocr_an_duc', '--chi-cap-nhat-so')
     tt = json.loads((td['LOG'] / 'cap_nhat_so.json').read_text(encoding='utf-8'))
     assert 'Không ghi được sổ' in out and tt['cap_nhat_so'] == {'loi': 'PermissionError'} and tt['dong'] == 1
@@ -288,16 +288,16 @@ def test_buoc5_chi_cap_nhat_so_khong_co_dong_va_so_mo_excel(b4, dia_ban_tam, mon
 @pytest.mark.ma_nguon
 def test_run_export_script_real_subprocess(b4, dia_ban_tam, monkeypatch, capsys, tmp_path):
     """Đường thật của so_nen._run_export_script: tiến trình con python chạy Bước 5 --chi-cap-nhat-so trên địa bàn tạm (gốc data qua
-    GTDD_DATA_ROOT như bộ chạy kho), log ghi dot/<phiên>/log/cap_nhat_so.log, tóm tắt json, sổ được đánh dấu, mã thoát 0."""
+    GTDD_DATA_ROOT như bộ chạy kho), log ghi dot/<phiên>/log/update_number.log, tóm tắt json, sổ được đánh dấu, mã thoát 0."""
     from ocr import ingest
     _chuan_bi(b4, monkeypatch, [])
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], config.thu_muc_nguon_ocr('An Đức'))
+    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], config.ocr_source_folder('An Đức'))
     _chay(b4, monkeypatch, capsys, '--don-vi', 'An Đức')
-    td = config.thu_muc_dot('ocr_an_duc')
-    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '12'}})
+    td = config.batch_folder('ocr_an_duc')
+    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DA, 'V': '5', 'W': '12'}})
     so = _so(dia_ban_tam, '5_12')
     monkeypatch.setenv(config.DATA_ROOT_ENV, str(tmp_path))          # tiến trình con trỏ gốc data/ vào cây tạm
-    ma = so_nen._run_export_script('ocr_an_duc', td['RA_SOAT'])
+    ma = so_nen._run_export_script('ocr_an_duc', td['REVIEW'])
     log = (td['LOG'] / so_nen.LOG_FILE).read_text(encoding='utf-8')
     assert ma == 0, log
     assert log.startswith('# ') and '--chi-cap-nhat-so' in log.splitlines()[0] and 'Đánh dấu 1 thửa "Đã thu GCN"' in log, log

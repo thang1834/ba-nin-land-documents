@@ -9,7 +9,7 @@ không còn Bước 0: Bước 4 tự kiểm hồ sơ, model OCR; dòng lệnh 0
 Số bước giữ theo tên script; Bước 0 tách theo p['luong'] → tham số --luong của 0_kiem_tra.py.
 Mã phiên (--dot) dùng chung các bước của một luồng; giao diện vẫn giữ khóa p['run_id'] cho luồng Excel và p['batch_id']
 cho luồng OCR để chọn phiên đã có. Luồng OCR theo ĐƠN VỊ (người dùng chốt 29/10/2026, theo thôn 02/11/2026): p['don_vi'] (thôn / TDP ở
-ô "Thôn / TDP" của thanh bên) → --don-vi của Bước 4; phiên là ocr_<đơn vị> (config.phien_ocr_cua), người dùng không gõ mã phiên hay
+ô "Thôn / TDP" của thanh bên) → --don-vi của Bước 4; phiên là ocr_<đơn vị> (config.ocr_session_of), người dùng không gõ mã phiên hay
 tên bộ. Bước 5 nhận nhiều phiên (p['batch_ids'] — báo cáo gom cả xã) → nhiều --dot.
 """
 
@@ -41,8 +41,8 @@ def stage_label(stage, flow=None):
 
 
 def flow_stages(flow):
-    """Các bước trên thanh bước của luồng trong bản đang chạy: bản không chạy OCR (config.KHONG_OCR) không có Bước 4."""
-    return tuple(step for step in FLOWS[flow]['buoc'] if not (step == 4 and paths.config.KHONG_OCR))
+    """Các bước trên thanh bước của luồng trong bản đang chạy: bản không chạy OCR (config.NO_OCR) không có Bước 4."""
+    return tuple(step for step in FLOWS[flow]['buoc'] if not (step == 4 and paths.config.NO_OCR))
 
 
 def next_stage(stage, flow):
@@ -96,7 +96,7 @@ def job_on_session(status, session_code):
         return False
     is_ddk = next((argv[index + 1] for index, arg in enumerate(argv[:-1]) if arg == '--loai'), None) == 'ddk'
     try:
-        return session_code == config.nfc(config.phien_ddk_cua(unit) if is_ddk else config.phien_ocr_cua(unit))
+        return session_code == config.nfc(config.dkdd_session_of(unit) if is_ddk else config.ocr_session_of(unit))
     except ValueError:
         return False
 
@@ -115,7 +115,7 @@ def step1_sessions(sessions, locality_name):
     by_tdp, seen = {}, set()
     for session_code, tdp_name in sessions:
         if session_code not in seen:                                  # một phiên một mục, theo TDP gặp trước
-            by_tdp.setdefault(paths.config.chuan_tdp(tdp_name or locality_name), {'phien': session_code, 'tdp': tdp_name or locality_name, 'co': True})
+            by_tdp.setdefault(paths.config.normalize_tdp(tdp_name or locality_name), {'phien': session_code, 'tdp': tdp_name or locality_name, 'co': True})
         seen.add(session_code)
     return list(by_tdp.values()) or [{'phien': STEP1_SESSION_CODE, 'tdp': locality_name, 'co': False}]
 
@@ -123,13 +123,13 @@ def step1_sessions(sessions, locality_name):
 def tdp_from_file(entries, filename):
     """TDP của mục trong step1_sessions trùng tên suy từ tên File TDP mới ("TDP Bích Động_1.xlsx" → Bích Động); không có → ''."""
     config = paths.config
-    suggested = config.chuan_tdp(config.tdp_tu_ten_file(filename)) if filename else ''
-    return next((entry['tdp'] for entry in entries if suggested and config.chuan_tdp(entry['tdp']) == suggested), '')
+    suggested = config.normalize_tdp(config.tdp_from_filename(filename)) if filename else ''
+    return next((entry['tdp'] for entry in entries if suggested and config.normalize_tdp(entry['tdp']) == suggested), '')
 
 
 def tdp_mismatch_warning(filename, tdp, locality_name):
     """Câu cảnh báo khi sắp ghi đè danh sách của một tổ dân phố (không phải danh sách cả xã) bằng file mang tên khác; không lệch → ''."""
-    normalize_tdp, suggested = paths.config.chuan_tdp, paths.config.tdp_tu_ten_file(filename)
+    normalize_tdp, suggested = paths.config.normalize_tdp, paths.config.tdp_from_filename(filename)
     if not suggested or not tdp or normalize_tdp(tdp) in (normalize_tdp(locality_name), normalize_tdp(suggested)):
         return ''
     return f'Tên File TDP mới ("{suggested}") khác tổ dân phố của danh sách phân loại đang có ("{tdp}") — kiểm lại đúng file trước khi chạy'
@@ -152,7 +152,7 @@ def ocr_connection():
 
 
 def unit_sentence(unit_status, force=False, done_ids=(), retry_ids=()):
-    """Câu về hồ sơ của đơn vị OCR từ tinh_trang_don_vi (chú thích dưới các ô Bước 4): "Đơn vị có N hồ sơ, M đã OCR —
+    """Câu về hồ sơ của đơn vị OCR từ unit_status (chú thích dưới các ô Bước 4): "Đơn vị có N hồ sơ, M đã OCR —
     lần này OCR K hồ sơ chưa OCR"; có hồ sơ chưa OCR xong (unit_status['chua_xong'], còn trang lỗi — RV-4) thì "M đã OCR (C chưa OCR xong) — lần
     này OCR K hồ sơ chưa OCR + C hồ sơ OCR lại"; force (Ép chạy lại) → OCR lại tất cả N, kết quả cũ của phiên vào _cu_<giờ>/.
     done_ids: mã hồ sơ lần này bỏ vì đã có trong danh sách đã làm (Biểu 1) — trừ khỏi K / C / N và nói số bỏ (14/11/2026: trước câu vẫn
@@ -183,10 +183,10 @@ def retryable_records(unit_status, session_code):
 
 
 def unit_summary(unit_status, session_code, force=False, done_list=None, retry_ids=()):
-    """Ô số + câu của Bước 4 OCR mới một đơn vị (unit_status = config.tinh_trang_don_vi có hồ sơ) — chung cho giao diện trên máy
+    """Ô số + câu của Bước 4 OCR mới một đơn vị (unit_status = config.unit_status có hồ sơ) — chung cho giao diện trên máy
     (/api/luong-ocr/ho-so-don-vi) và máy chủ trung tâm (trung_tam/may_tho.tinh_trang_ocr): ô Hồ sơ / Đã OCR / Chưa OCR xong / Đã làm
     (Biểu 1) / Có PDF mới / Chờ OCR. done_list: danh sách đã làm (da_lam.DaLam) khi không tích Kể cả hồ sơ đã làm, None = không lọc; ocr_lai:
-    mã hồ sơ đang chọn OCR lại (khớp theo config.khoa_ma_ho_so, chỉ hồ sơ OCR lại được; bỏ qua khi force). → {'ma_ocr_lai', 'ma_pdf_moi',
+    mã hồ sơ đang chọn OCR lại (khớp theo config.dossier_code_key, chỉ hồ sơ OCR lại được; bỏ qua khi force). → {'ma_ocr_lai', 'ma_pdf_moi',
     'o_so', 'cau' (chưa có phần ước thời gian, không chấm cuối), 'lam' [mã hồ sơ lần này OCR]}."""
     import config
     import da_lam
@@ -194,10 +194,10 @@ def unit_summary(unit_status, session_code, force=False, done_list=None, retry_i
     result = {'ma_ocr_lai': sorted(retryable, key=str.casefold), 'ma_pdf_moi': sorted(unit_status.get('thay') or {}, key=str.casefold)}
     unfinished_count = len(unit_status.get('chua_xong') or {})
     to_run = list(unit_status['ho_so']) if force else unit_status['chua_ocr'] + list(unit_status.get('chua_xong') or {})
-    done_map = da_lam.chia_theo_ma(done_list, to_run) if done_list is not None else {}
+    done_map = da_lam.split_by_code(done_list, to_run) if done_list is not None else {}
     to_run = [record_id for record_id in to_run if record_id not in done_map]
-    wanted = {config.khoa_ma_ho_so(raw.strip()) for raw in retry_ids if raw.strip()}
-    chosen = [] if force else [chosen_id for chosen_id in retryable if config.khoa_ma_ho_so(chosen_id) in wanted]
+    wanted = {config.dossier_code_key(raw.strip()) for raw in retry_ids if raw.strip()}
+    chosen = [] if force else [chosen_id for chosen_id in retryable if config.dossier_code_key(chosen_id) in wanted]
     to_run += chosen
     stat_boxes = [{'nhan': 'Hồ sơ', 'gia_tri': len(unit_status['ho_so'])}, {'nhan': 'Đã OCR', 'gia_tri': len(unit_status['da_ocr'])}]
     if unfinished_count:
@@ -214,7 +214,7 @@ def unit_summary(unit_status, session_code, force=False, done_list=None, retry_i
 
 
 def ddk_summary(unit_status, force=False):
-    """Ô số + câu của Bước 4 OCR đơn ĐKĐĐ một thôn (unit_status = config.tinh_trang_ddk có hồ sơ) — chung cho giao diện trên máy
+    """Ô số + câu của Bước 4 OCR đơn ĐKĐĐ một thôn (unit_status = config.dkdd_status có hồ sơ) — chung cho giao diện trên máy
     (/api/luong-ocr/don-dkdd) và máy chủ trung tâm. → {'o_so', 'cau'}."""
     run_count = len(unit_status['ho_so']) if force else len(unit_status['chua_ocr'])
     return {'o_so': [{'nhan': 'Hồ sơ', 'gia_tri': len(unit_status['ho_so'])}, {'nhan': 'Đã OCR', 'gia_tri': len(unit_status['da_ocr'])},
@@ -258,7 +258,7 @@ def _build_argv(stage, params):
     Bước 0: params['luong'] ('excel' | 'ocr') → --luong và chỉ các đầu vào của luồng đó (luồng OCR: params['don_vi'] → --don-vi, script tự
     suy phiên ocr_<…> và thư mục nguồn); thiếu đầu vào chính thì vẫn dựng lệnh (nút Chạy luôn bấm được, script tự báo ✗), chỉ kèm
     cảnh báo. Không có params['luong'] → kiểm cả hai như dòng lệnh cũ.
-    Bước 1: params['tach_theo_thon'] → --tach-theo-thon --dot <phiên> (tách PHAN_LOAI_DAT đã có thành mỗi thôn một file);
+    Bước 1: params['split_by_village'] → --tach-theo-thon --dot <phiên> (tách PHAN_LOAI_DAT đã có thành mỗi thôn một file);
     params['tach_theo_thon_cu'] → --tach-theo-thon-cu --dot <phiên> (mỗi thôn cũ một file); hai chế độ tách nhận params['loc_chu'] ('co_chu' |
     'can_quy_chu', khác thì mọi thửa) → --loc-chu <giá trị>.
     Bước 4: params['chi_tao_ra_soat'] / params['phan_tich_lai'] → --dot <phiên> + cờ đó (từ JSON đã có, không OCR); còn lại OCR mới theo đơn vị
@@ -295,23 +295,23 @@ def _build_argv(stage, params):
             kind_label = 'thôn cũ' if by_old_hamlet else 'thôn'
             if not params.get('run_id'):
                 raise ValueError(f'Tách theo {kind_label} cần mã phiên đã có kết quả Bước 1')
-            classification_dir = config.thu_muc_dot(params['run_id'])['PHAN_LOAI']
-            if not (classification_dir / config.PHAN_LOAI_FILE).exists():
+            classification_dir = config.batch_folder(params['run_id'])['CLASSIFICATION']
+            if not (classification_dir / config.CLASSIFICATION_FILE).exists():
                 raise ValueError('Địa bàn chưa có kết quả Bước 1 — chạy chế độ Phân loại trước')
-            sheets_by_hamlet = config.doc_to_thon()
+            sheets_by_hamlet = config.read_sheet_villages()
             if not sheets_by_hamlet:
-                raise ValueError(f'Chưa thôn nào khai tờ bản đồ — {config.cau_khai_dia_ban("to")}')
-            if by_old_hamlet and not config.doc_thon_cu():
-                raise ValueError(f'Chưa thôn nào khai thôn cũ — {config.cau_khai_dia_ban("thon_cu")}')
+                raise ValueError(f'Chưa thôn nào khai tờ bản đồ — {config.declared_locality_sentence("to")}')
+            if by_old_hamlet and not config.read_old_villages():
+                raise ValueError(f'Chưa thôn nào khai thôn cũ — {config.declared_locality_sentence("thon_cu")}')
             args += ['--tach-theo-thon-cu' if by_old_hamlet else '--tach-theo-thon', '--dot', params['run_id']]
-            owner_label = OWNER_FILTERS.get(params.get('loc_chu'))                # nhãn = hậu tố tên file của script (1_process_land_data.LOC_CHU)
+            owner_label = OWNER_FILTERS.get(params.get('loc_chu'))                # nhãn = hậu tố tên file của script (1_process_land_data.FILTER_OWNER)
             if owner_label:
                 args += ['--loc-chu', params['loc_chu']]
-            missing = [hamlet for hamlet in config.doc_thon() if hamlet not in sheets_by_hamlet]
+            missing = [hamlet for hamlet in config.read_villages() if hamlet not in sheets_by_hamlet]
             if missing:
                 warn.append(f'Thôn chưa khai tờ bản đồ (không có file): {", ".join(missing)}')
             pattern = f'* phân loại đất - {owner_label}.xlsx' if owner_label else '* phân loại đất.xlsx'
-            if any((classification_dir / (config.PHAN_LOAI_THEO_THON_CU if by_old_hamlet else config.PHAN_LOAI_THEO_THON)).glob(pattern)):
+            if any((classification_dir / (config.CLASSIFICATION_BY_OLD_VILLAGE if by_old_hamlet else config.CLASSIFICATION_BY_VILLAGE)).glob(pattern)):
                 warn.append(f'Đã có file tách theo {kind_label}' + (f' (chỉ thửa {owner_label})' if owner_label else '')
                             + f' — chạy lại ghi đè file của từng {kind_label}')
             return script, args, warn
@@ -331,9 +331,9 @@ def _build_argv(stage, params):
         # 16/11/2026 (người dùng: "bước 1 có kết quả thì cứ chạy luôn bước 2"): phân loại xong tự thêm thửa mới vào sổ theo dõi
         args.append('--roi-buoc-2')
         warn.append('Phân loại xong tự chạy Bước 2: thêm thửa mới vào sổ theo dõi — dữ liệu nhập tay trong sổ giữ nguyên, bản cũ tự sao lưu')
-        if (config.thu_muc_dot(params['run_id'])['PHAN_LOAI'] / config.PHAN_LOAI_FILE).exists():
+        if (config.batch_folder(params['run_id'])['CLASSIFICATION'] / config.CLASSIFICATION_FILE).exists():
             warn.append(f'{STEP1_OVERWRITE_NOTE} — sẽ bị ghi đè')
-            if mismatch := tdp_mismatch_warning(params['moi'], params['tdp'], config.ten_co_dau(config.DIA_BAN)[1]):
+            if mismatch := tdp_mismatch_warning(params['moi'], params['tdp'], config.accented_name(config.LOCALITY)[1]):
                 warn.append(mismatch)
         if not params.get('cu'):                          # câu cho trang: tên ô trên trang, không phải tham số dòng lệnh (T6-107)
             warn.append('Chưa chọn File TDP cũ để gộp: chỉ dùng một file, bỏ bước gộp')
@@ -342,7 +342,7 @@ def _build_argv(stage, params):
     elif stage == 2:
         if not params.get('run_id'):
             raise ValueError('Bước 2 cần chọn phiên Bước 1')
-        _add_opt(args, '--input', config.thu_muc_dot(params['run_id'])['PHAN_LOAI'] / config.PHAN_LOAI_FILE)
+        _add_opt(args, '--input', config.batch_folder(params['run_id'])['CLASSIFICATION'] / config.CLASSIFICATION_FILE)
         if paths.tracker_path().exists():
             warn.append('Sổ theo dõi đã có: dữ liệu nhập tay được giữ, chỉ thêm thửa mới; bản cũ tự sao lưu')
     elif stage == 4:
@@ -355,13 +355,13 @@ def _build_argv(stage, params):
         unit = params.get('don_vi')                  # OCR mới theo đơn vị: phiên ocr_<đơn vị> và nguồn dau_vao/ho_so_quet/<đơn vị>/ do script suy
         if not unit:
             raise ValueError('Bước 4 cần đơn vị OCR — chọn một thôn để OCR ở ô Địa bàn làm việc đầu trang')
-        if config.loi_don_vi(unit):
-            raise ValueError(config.loi_don_vi(unit))
+        if config.unit_error(unit):
+            raise ValueError(config.unit_error(unit))
         _add_opt(args, '--don-vi', unit)
         is_ddk = params.get('loai') == 'ddk'              # đơn ĐKĐĐ chưa có GCN (05/11/2026): phiên ddk_<đơn vị>, nguồn bieu_mau_da_ky/<đơn vị>/
         if is_ddk:
-            if not config.doc_ma_xa():
-                raise ValueError(f'OCR đơn đăng ký cần mã xã của địa bàn — {config.cau_khai_dia_ban("ma_xa")}')
+            if not config.read_commune_code():
+                raise ValueError(f'OCR đơn đăng ký cần mã xã của địa bàn — {config.declared_locality_sentence("ma_xa")}')
             args += ['--loai', 'ddk']
         engine = params.get('engine') or 'llm'
         if engine == 'tesseract' and not getattr(config, 'TESSERACT_ENABLED', False):
@@ -373,7 +373,7 @@ def _build_argv(stage, params):
         if params.get('ke_ca_da_lam'):                 # ô "Kể cả hồ sơ đã làm (Biểu 1)" trong Tùy chọn (07/11/2026)
             args.append('--ke-ca-da-lam')
         if params.get('ghi_de'):
-            session_code = config.phien_ddk_cua(unit) if is_ddk else config.phien_ocr_cua(unit)
+            session_code = config.dkdd_session_of(unit) if is_ddk else config.ocr_session_of(unit)
             args.append('--ghi-de')
             warn.append(f'Ép chạy lại: kết quả OCR cũ của phiên "{session_code}" (nếu có) được dời vào dot/{session_code}/_cu_<thời gian>/ (không xóa)'
                         f' rồi OCR lại tất cả hồ sơ của đơn vị {unit} '
@@ -392,7 +392,7 @@ def _build_argv(stage, params):
             _add_opt(args, '--dot', session_codes[0])
         if params.get('ra_soat') and len(session_codes) == 1:
             review_path = Path(params['ra_soat'])
-            if not paths.config.la_bang_chinh(review_path.name):
+            if not paths.config.is_main_table(review_path.name):
                 _add_opt(args, '--ra-soat', review_path)
         if params.get('tach_chua_dat'):
             args.append('--tach-chua-dat')
@@ -420,14 +420,14 @@ def result_path(stage, params):
     qua paths.rel — gốc dữ liệu ngoài thư mục dự án không dựng lại được từ đường dẫn hiển thị, 12/11/2026); '' nếu bước không tạo file."""
     config = paths.config
     if stage == 1 and params.get('run_id'):
-        return str(config.thu_muc_dot(params['run_id'])['PHAN_LOAI'] / (config.PHAN_LOAI_THEO_THON_CU if params.get('tach_theo_thon_cu') else
-                                                                config.PHAN_LOAI_THEO_THON if params.get('tach_theo_thon') else config.PHAN_LOAI_FILE))
+        return str(config.batch_folder(params['run_id'])['CLASSIFICATION'] / (config.CLASSIFICATION_BY_OLD_VILLAGE if params.get('tach_theo_thon_cu') else
+                                                                config.CLASSIFICATION_BY_VILLAGE if params.get('tach_theo_thon') else config.CLASSIFICATION_FILE))
     if stage == 2:
         return str(paths.tracker_path())
     if stage == 4 and params.get('batch_id'):
-        return str(config.thu_muc_dot(params['batch_id'])['RA_SOAT'])
+        return str(config.batch_folder(params['batch_id'])['REVIEW'])
     if stage == 5 and len(params.get('batch_ids') or []) > 1:
-        return str(config.BAO_CAO_OCR_DIR)
+        return str(config.OCR_REPORT_DIR)
     if stage == 5 and (params.get('batch_id') or params.get('batch_ids')):
-        return str(config.thu_muc_dot(params.get('batch_id') or params['batch_ids'][0])['BAO_CAO'])
+        return str(config.batch_folder(params.get('batch_id') or params['batch_ids'][0])['REPORT'])
     return ''

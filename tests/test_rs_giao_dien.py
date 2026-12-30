@@ -32,9 +32,9 @@ class TestC4Rv:
         khác --moi, --tdp hay --cu là cảnh báo như thường."""
         from core import commands
         cfg = dia_ban_tam
-        td = cfg.thu_muc_dot('p1')
-        td['PHAN_LOAI'].mkdir(parents=True)
-        (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).write_bytes(b'')
+        td = cfg.batch_folder('p1')
+        td['CLASSIFICATION'].mkdir(parents=True)
+        (td['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE).write_bytes(b'')
         p = {'moi': 'a.xlsx', 'run_id': 'p1', 'tdp': 'A'}
         script, args, w = commands.build_argv(1, p)
         assert any(GHI_DE in x for x in w)
@@ -95,25 +95,25 @@ class TestC3ChuGiaoDien:
     def test_t8_903_bang_tao_sau_theo_gio_trong_ten(self):
         b5 = load_script('5_export_ocr_report.py')
         ten = ['ra_soat.xlsx', 'ra_soat_moi_20261029_090000.xlsx', 'ra_soat_moi_20261029_120000', 'ra_soat_cu_tay.xlsx']
-        assert b5.bang_tao_sau('ra_soat.xlsx', ten) == ['ra_soat_moi_20261029_120000', 'ra_soat_moi_20261029_090000.xlsx']
-        assert b5.bang_tao_sau(Path('x') / 'ra_soat_moi_20261029_090000.xlsx', ten) == ['ra_soat_moi_20261029_120000']
-        assert b5.bang_tao_sau('ra_soat_moi_20261029_120000.xlsx', ten) == []
-        assert b5.bang_tao_sau('ra_soat', ['ra_soat.xlsx']) == []
-        assert b5.bang_tao_sau('bang_tu_dat.xlsx', ten) == []                 # bảng người dùng tự đặt tên: không biết thứ tự
+        assert b5.tables_created_after('ra_soat.xlsx', ten) == ['ra_soat_moi_20261029_120000', 'ra_soat_moi_20261029_090000.xlsx']
+        assert b5.tables_created_after(Path('x') / 'ra_soat_moi_20261029_090000.xlsx', ten) == ['ra_soat_moi_20261029_120000']
+        assert b5.tables_created_after('ra_soat_moi_20261029_120000.xlsx', ten) == []
+        assert b5.tables_created_after('ra_soat', ['ra_soat.xlsx']) == []
+        assert b5.tables_created_after('bang_tu_dat.xlsx', ten) == []                 # bảng người dùng tự đặt tên: không biết thứ tự
 
     def test_t8_903_buoc5_tren_bang_cu_canh_bao_chon_bang_moi(self, dia_ban_tam, monkeypatch, capsys):
         """Phiên có ra_soat_moi_<giờ> (sau --phan-tich-lai) mà Bước 5 vẫn dùng ra_soat.xlsx mặc định → dòng ⚠ nêu bảng mới và cách chọn;
         chọn đúng bảng mới (--ra-soat) thì không cảnh báo."""
         td = _phien(dia_ban_tam, [_dong('HS1')])
-        moi = td['DOT'] / 'ra_soat_moi_20261029_120000.xlsx'
-        shutil.copy(td['RA_SOAT'], moi)
+        moi = td['BATCH'] / 'ra_soat_moi_20261029_120000.xlsx'
+        shutil.copy(td['REVIEW'], moi)
         _chay_b5(monkeypatch)
         out = capsys.readouterr().out
         assert '⚠ Phiên có bảng rà soát tạo sau bảng đang dùng (ra_soat_moi_20261029_120000.xlsx)' in out, out[-800:]
         assert f'--ra-soat "{moi}"' in out and 'Người kiểm sửa' in out
         # ra_soat.xlsx tạo lại (đổi tên bảng hỏng rồi Chỉ tạo lại bảng) thì mới hơn ra_soat_moi_* mà tên không cho biết: câu dặn bỏ qua
         assert 'ra_soat.xlsx vừa tạo lại (đổi tên bảng hỏng rồi Chỉ tạo lại bảng rà soát) thì nó mới hơn các bảng trên: bỏ qua' in out
-        _chay_b5(monkeypatch, '--ra-soat', str(moi), '--out-dir', str(td['DOT'] / 'bao_cao_2'))   # cùng phút: thư mục báo cáo khác
+        _chay_b5(monkeypatch, '--ra-soat', str(moi), '--out-dir', str(td['BATCH'] / 'bao_cao_2'))   # cùng phút: thư mục báo cáo khác
         assert 'tạo sau bảng đang dùng' not in capsys.readouterr().out
 
     def test_t8_903_phan_tich_lai_in_nhac_chon_bang_moi(self, dia_ban_tam, monkeypatch, capsys):

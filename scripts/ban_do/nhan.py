@@ -33,7 +33,7 @@ _BANG = str.maketrans(_TCVN3)
 _CHI_TCVN3 = {c for c in _TCVN3 if c not in 'àáâãèéêìíòóôõùúýÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝ'}
 
 
-@loi_rust.chon('bang_ma')
+@loi_rust.choose('bang_ma')
 def bang_ma(s):
     """'unicode' (có ký tự > U+00FF) / 'tcvn3' (có ký tự chỉ TCVN3) / None (chỉ ASCII hoặc chữ Latin-1 mập mờ như 'xã')."""
     if not s:
@@ -64,7 +64,7 @@ def _chu_cp1252(b):
     return ''.join(bytes([x]).decode('cp1252', errors='ignore') or chr(x) for x in b)
 
 
-@loi_rust.chon('go_ma_kep')
+@loi_rust.choose('go_ma_kep')
 def go_ma_kep(s):
     """Gỡ chữ bị chuyển mã hai lần: chữ TCVN3 bị một công cụ đọc nhầm theo bảng Windows-1258 rồi lưu UTF-8 (thường kèm BOM) vào .dgn,
     MicroStation lại trả theo cp1252 → "ï»¿ThÂ«n VÌ£ TrÃ¯ TrÂ¹i". Ngược lại từng lớp: byte cp1252 → giải UTF-8 → bỏ BOM → mã lại
@@ -107,14 +107,14 @@ def sua_ky_tu_thay(s):
     return _SAU_CHU.sub(lambda m: 'Ø' if m.group() == '∅' else 'Þ', s)
 
 
-@loi_rust.chon('tcvn3_sang_unicode')
+@loi_rust.choose('tcvn3_sang_unicode')
 def tcvn3_sang_unicode(s, mac_dinh=None):
     """Chuyển nếu chuỗi là TCVN3; chuỗi mập mờ (chỉ dấu Latin-1 như 'Phè'/'xã') theo mac_dinh ('tcvn3' thì chuyển)."""
     ma = bang_ma(s) or mac_dinh
     return s.translate(_BANG) if ma == 'tcvn3' else s
 
 
-@loi_rust.chon('giai_ma_texts')
+@loi_rust.choose('giai_ma_texts')
 def giai_ma_texts(texts):
     """
     texts: [{'level', 'lines', ...}] đọc từ DGN → bản sao với lines đã Unicode.

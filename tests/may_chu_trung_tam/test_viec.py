@@ -291,7 +291,7 @@ def test_danh_sach_gon_bo_khoa_nang_cua_ket_qua(may_khach, dia_ban, nguoi, phien
           'nhat_ky_doi_ten': {'dong': nhat_ky_doi, 'so_dong': 500, 'so_lan': 1}, 'ket_qua': [[f'{i:04d}.pdf', 'CI540241.pdf', ''] for i in range(500)],
           'so_luong': {'goi_y': 4, 'toi_da': 8}, 'llm_hong': 0, 'nhat_ky': 'nhat_ky_doc_ma_20261117.xlsx', 'canh_bao': '', 'may': 'MAY-THO', 'giay': 95,
           'thu_muc': 'Ho so/Thon A'}
-    v = _tao(may_khach, nguoi['nv'], dia_ban.id, loai='ocr').json()   # doi_ten không tạo qua tuyến generic nữa (#1027): gieo rồi đổi loại thẳng CSDL
+    v = _tao(may_khach, nguoi['nv'], dia_ban.id, loai='ocr').json()   # rename không tạo qua tuyến generic nữa (#1027): gieo rồi đổi loại thẳng CSDL
     phien.execute(text("UPDATE viec SET loai = 'doi_ten_doc' WHERE id = :i"), {'i': v['id']})
     phien.commit()
     _nhan(may_khach, nguoi['tho1'], loai=('doi_ten_doc',))

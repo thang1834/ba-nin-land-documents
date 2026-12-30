@@ -67,7 +67,7 @@ def drive(xu_ly):
 
 @pytest.fixture
 def token_tam(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'KHO_TOKEN_FILE', tmp_path / 'kho.dpapi')
+    monkeypatch.setattr(config, 'STORE_TOKEN_FILE', tmp_path / 'kho.dpapi')
     return tmp_path
 
 
@@ -375,9 +375,9 @@ def _fake_sign_in(monkeypatch, email):
     import kho_dang_nhap
     saved = []
     monkeypatch.setattr(xac_thuc, 'dang_nhap_trinh_duyet', lambda email_goi_y=None: FakeCreds())
-    monkeypatch.setattr(xac_thuc, 'luu_token', lambda creds: saved.append(creds) or config.KHO_TOKEN_FILE)
+    monkeypatch.setattr(xac_thuc, 'luu_token', lambda creds: saved.append(creds) or config.STORE_TOKEN_FILE)
     monkeypatch.setattr(xac_thuc, 'phien_tu_creds', lambda creds: Phien(lambda m, u, kw: Resp(200, {'user': {'emailAddress': email}})))
-    monkeypatch.setenv(config.KHO_EMAIL_ENV, 'kho.gtdd@gmail.com')
+    monkeypatch.setenv(config.STORE_EMAIL_ENV, 'kho.gtdd@gmail.com')
     return kho_dang_nhap, saved
 
 
@@ -430,10 +430,10 @@ def test_may_chu_dang_nhap_drive_so_gmail_voi_token_kho(monkeypatch):
 
 
 def test_cau_hinh_gmail_kho_mac_dinh_va_bien_moi_truong_de(monkeypatch):
-    monkeypatch.setattr(config, 'KHO_EMAIL_MAC_DINH', 'mac.dinh@gmail.com')
-    assert config.kho_email() == 'mac.dinh@gmail.com'
-    monkeypatch.setenv(config.KHO_EMAIL_ENV, ' khac@gmail.com ')
-    assert config.kho_email() == 'khac@gmail.com'
+    monkeypatch.setattr(config, 'STORE_EMAIL_DEFAULT', 'mac.dinh@gmail.com')
+    assert config.vault_email() == 'mac.dinh@gmail.com'
+    monkeypatch.setenv(config.STORE_EMAIL_ENV, ' khac@gmail.com ')
+    assert config.vault_email() == 'khac@gmail.com'
 
 
 def test_phien_xin_gzip_va_tai_ve_khong_nen(tmp_path):
@@ -452,40 +452,40 @@ def test_phien_xin_gzip_va_tai_ve_khong_nen(tmp_path):
 
 @pytest.fixture
 def may_chua_dat(tmp_path, monkeypatch):
-    """Máy không đặt gì, data/cau_hinh.json trong cây tạm (dia_ban_tam trỏ DATA_ROOT; CAU_HINH_FILE theo đó)."""
+    """Máy không đặt gì, data/cau_hinh.json trong cây tạm (dia_ban_tam trỏ DATA_ROOT; CONFIG_FILE theo đó)."""
     f = tmp_path / 'cau_hinh.json'
-    monkeypatch.delenv(config.KHO_BACKEND_ENV, raising=False)
-    monkeypatch.setattr(config, 'CAU_HINH_FILE', f)
+    monkeypatch.delenv(config.STORE_BACKEND_ENV, raising=False)
+    monkeypatch.setattr(config, 'CONFIG_FILE', f)
     return f
 
 
 def test_may_dat_che_do_kho_bao_ro_va_khong_tu_sua_cau_hinh(may_chua_dat, monkeypatch):
     f = may_chua_dat
-    assert config.loi_kho_drive_da_go() == ''
+    assert config.removed_drive_store_error() == ''
     f.write_text('hỏng{', encoding='utf-8')
-    assert config.loi_kho_drive_da_go() == ''                                 # file hỏng: như không đặt
+    assert config.removed_drive_store_error() == ''                                 # file hỏng: như không đặt
     noi_dung = json.dumps({'kho': 'Drive', 'dia_ban': 't/p'})
     f.write_text(noi_dung, encoding='utf-8')
-    cau = config.loi_kho_drive_da_go()
+    cau = config.removed_drive_store_error()
     for x in ('Chế độ kho Drive (GTDD) đã gỡ', '"kho": "drive" trong data/cau_hinh.json', 'Dữ liệu vẫn nguyên trên Google Drive', 'Về chế độ máy', 'docs/kho-drive.md'):
         assert x in cau, x
     with pytest.raises(SystemExit, match='Chế độ kho Drive'):
-        config.chan_kho_drive_da_go()
+        config.block_removed_drive_store()
     assert f.read_text(encoding='utf-8') == noi_dung
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'local')                       # biến đè cau_hinh.json như trước
-    assert config.loi_kho_drive_da_go() == ''
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, ' DRIVE ')
-    assert 'biến môi trường KHO_BACKEND=drive' in config.loi_kho_drive_da_go()
+    monkeypatch.setenv(config.STORE_BACKEND_ENV, 'local')                       # biến đè cau_hinh.json như trước
+    assert config.removed_drive_store_error() == ''
+    monkeypatch.setenv(config.STORE_BACKEND_ENV, ' DRIVE ')
+    assert 'biến môi trường KHO_BACKEND=drive' in config.removed_drive_store_error()
 
 
 def test_kho_da_go_bo_qua_goc_du_lieu_chi_ro_va_ban_mot_trang(may_chua_dat, monkeypatch, tmp_path):
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'drive')
+    monkeypatch.setenv(config.STORE_BACKEND_ENV, 'drive')
     with pytest.raises(SystemExit):
-        config.ap_dung_dia_ban(type('A', (), {'dia_ban': None})())
+        config.apply_locality(type('A', (), {'dia_ban': None})())
     monkeypatch.setenv(config.DATA_ROOT_ENV, str(tmp_path))                   # máy thợ / máy chủ: gốc do bên gọi chỉ rõ
-    config.chan_kho_drive_da_go()
+    config.block_removed_drive_store()
     monkeypatch.delenv(config.DATA_ROOT_ENV)
-    for co in ('CHI_RA_SOAT', 'CHI_DOI_TEN'):
+    for co in ('REVIEW_ONLY', 'RENAME_ONLY'):
         with monkeypatch.context() as m:
             m.setattr(config, co, True)
-            assert config.loi_kho_drive_da_go() == ''
+            assert config.removed_drive_store_error() == ''

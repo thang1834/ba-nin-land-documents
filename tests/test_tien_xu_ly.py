@@ -80,18 +80,18 @@ def test_custom_thresholds_and_unknown_operation():
         tien_xu_ly.apply_operation(_page(), 'khong_co')
 
 
-# ---------------------------------------------------------------- goi_y_ma.doc_ma: lượt thứ hai trên ảnh đã tiền xử lý (config.TIEN_XU_LY_ANH_MA)
+# ---------------------------------------------------------------- code_suggestion.read_code: lượt thứ hai trên ảnh đã tiền xử lý (config.CODE_IMAGE_PREPROCESS)
 def _doc_gia(monkeypatch, *kq, che_do='theo_chi_so'):
-    """_doc_ma_mot_luot giả: lần gọi thứ i trả kq[i]; ghi lại ảnh nhận được."""
+    """_read_code_one_pass giả: lần gọi thứ i trả kq[i]; ghi lại ảnh nhận được."""
     import config
     from may_chu import goi_y_ma as G
     anh = []
 
-    def mot(img, luong=2, *, dong=None):
+    def mot(img, flow=2, *, row=None):
         anh.append(img)
         return dict(kq[len(anh) - 1])
-    monkeypatch.setattr(G, '_doc_ma_mot_luot', mot)
-    monkeypatch.setattr(config, 'TIEN_XU_LY_ANH_MA', che_do)
+    monkeypatch.setattr(G, '_read_code_one_pass', mot)
+    monkeypatch.setattr(config, 'CODE_IMAGE_PREPROCESS', che_do)
     return G, anh
 
 
@@ -104,39 +104,39 @@ TOI = dict(background=(70, 70, 70), ink=(10, 10, 10))
 def test_doc_ma_anh_toi_chua_chac_thi_doc_lai_tren_anh_da_sua(monkeypatch):
     G, anh = _doc_gia(monkeypatch, CHUA_CHAC, CHAC)
     toi = _page(**TOI)
-    kq = G.doc_ma(toi)
+    kq = G.read_code(toi)
     assert len(anh) == 2 and anh[0] is toi and anh[1] is not toi
     assert kq['can_kiem'] is False and 'toi' in kq['tien_xu_ly']
 
 
 def test_doc_ma_luot_sau_van_chua_chac_giu_luot_thuong(monkeypatch):
     G, anh = _doc_gia(monkeypatch, CHUA_CHAC, KHONG_RA)
-    assert G.doc_ma(_page(**TOI)) == CHUA_CHAC and len(anh) == 2
+    assert G.read_code(_page(**TOI)) == CHUA_CHAC and len(anh) == 2
 
 
 def test_doc_ma_luot_thuong_khong_ra_ma_lay_goi_y_cua_luot_sau(monkeypatch):
     G, _ = _doc_gia(monkeypatch, KHONG_RA, CHUA_CHAC)
     nghieng = _page().rotate(4, resample=Image.BICUBIC, expand=True, fillcolor=(250, 250, 250))
-    kq = G.doc_ma(nghieng)
+    kq = G.read_code(nghieng)
     assert kq['ma'] == 'AA 00305474' and kq['can_kiem'] and kq['tien_xu_ly'] == ['nghieng'] and kq['khung'] is None
 
 
 def test_doc_ma_anh_tot_hoac_da_chac_hoac_tat_thi_mot_luot(monkeypatch):
     import config
     G, anh = _doc_gia(monkeypatch, CHUA_CHAC, CHAC, CHAC, CHAC)
-    assert G.doc_ma(_page()) == CHUA_CHAC                         # ảnh tốt: không đọc lại
-    assert G.doc_ma(_page(**TOI)) == CHAC                         # lượt thường đã chắc
-    monkeypatch.setattr(config, 'TIEN_XU_LY_ANH_MA', '')
-    G.doc_ma(_page(**TOI))                                        # tắt (mặc định)
+    assert G.read_code(_page()) == CHUA_CHAC                         # ảnh tốt: không đọc lại
+    assert G.read_code(_page(**TOI)) == CHAC                         # lượt thường đã chắc
+    monkeypatch.setattr(config, 'CODE_IMAGE_PREPROCESS', '')
+    G.read_code(_page(**TOI))                                        # tắt (mặc định)
     assert len(anh) == 3
 
 
 def test_doc_ma_che_do_mot_phep_ap_ca_anh_tot_khi_chua_chac(monkeypatch):
     G, anh = _doc_gia(monkeypatch, CHUA_CHAC, CHAC, CHUA_CHAC, che_do='khu_nhieu')
     tot = _page()
-    kq = G.doc_ma(tot)                                             # ảnh tốt theo chỉ số vẫn đọc lại với lọc trung vị
+    kq = G.read_code(tot)                                             # ảnh tốt theo chỉ số vẫn đọc lại với lọc trung vị
     assert len(anh) == 2 and anh[1] is not tot and anh[1].size == tot.size
     assert kq['can_kiem'] is False and kq['tien_xu_ly'] == ['khu_nhieu'] and kq['khung'] == [0, 0, 1, 1]
     import config
-    monkeypatch.setattr(config, 'TIEN_XU_LY_ANH_MA', 'khong_co_phep_nay')
-    assert G.doc_ma(tot) == CHUA_CHAC and len(anh) == 3            # giá trị lạ: như tắt
+    monkeypatch.setattr(config, 'CODE_IMAGE_PREPROCESS', 'khong_co_phep_nay')
+    assert G.read_code(tot) == CHUA_CHAC and len(anh) == 3            # giá trị lạ: như tắt

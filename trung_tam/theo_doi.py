@@ -6,13 +6,13 @@ Quy tắc không viết lại: cột nguồn / cột vàng / danh sách chọn /
 Dòng đưa ra ngoài ở đúng dạng dict của tracker_io.load ({tên cột: chữ}).
 
 Cột Xem hồ sơ của trang (17/11/2026 — thay cột Mở hồ sơ của trang trên máy): tim_ho_so() tìm bản ghi ho_so của một dòng theo đúng quy tắc
-của trang trên máy (tracker_io.ma_mo_ho_so), gan_mo() gắn kết quả vào từng dòng của một trang sổ, tep_ho_so() liệt kê file PDF của hồ sơ.
+của trang trên máy (tracker_io.ma_mo_ho_so), gan_mo() gắn kết quả vào từng dòng của một trang sổ, file_dossier() liệt kê file PDF của hồ sơ.
 
 Cho Bước 5 trên máy chủ (trung_tam/bo_chay.py): dung_file() dựng lại file sổ xlsx trong vùng tạm bằng chính write_tracker của Bước 2;
 Bước 5 đánh dấu "Đã thu GCN / CCCD", mã + phiên hồ sơ, tên file, ghi chú, thêm thửa vào HỒ SƠ OCR lên file đó; ap_tu_file() so file
 sau khi chạy với bản lúc dựng và đưa đúng những ô Bước 5 đã đổi vào CSDL — ô mà người khác vừa sửa trong lúc Bước 5 chạy thì giữ của họ.
 Ghi sổ nền (trung_tam/so_nen.py, 22/11/2026) không qua file: doc_so() đọc sổ thành dòng cho quy tắc đánh dấu của Bước 2
-(2_gcn_tracker.SoDong + danh_dau), ap_so() đưa ô đã đổi vào CSDL bằng cùng phần ghi với ap_tu_file."""
+(2_gcn_tracker.RowRegister + danh_dau), ap_so() đưa ô đã đổi vào CSDL bằng cùng phần ghi với ap_tu_file."""
 
 from sqlalchemy import bindparam, delete, func, insert, or_, select, text, update
 
@@ -124,19 +124,19 @@ def cac_tab(phien, dia_ban_id):
     """[{ten, nhan, tong}] theo thứ tự sheet của sổ (THEO DÕI, HỒ SƠ OCR) — chỉ tab có dòng; `nhan` là tên hiện trên trang."""
     tracker, T = loi()
     dem = dict(phien.execute(select(MODELS.TheoDoiThua.tab, func.count()).where(MODELS.TheoDoiThua.dia_ban_id == dia_ban_id).group_by(MODELS.TheoDoiThua.tab)).all())
-    return [{'ten': t, 'nhan': tracker.TEN_SHEET.get(t, t), 'tong': dem[t]} for t in T.CAC_SHEET_THUA if t in dem]
+    return [{'ten': t, 'nhan': tracker.TEN_SHEET.get(t, t), 'tong': dem[t]} for t in T.SHEETS_PARCEL if t in dem]
 
 
 def doc(phien, dia_ban_id, tab, tim='', loc_gcn=None, loc_don=None, bo_qua=0, gioi_han=100, sap='', giam=False, canh_bao=False, loc=None,
         hoac=False):
     """Dòng của một tab, lọc trong CSDL → (tổng số dòng khớp, [bản ghi của trang]). tim: chữ người dùng gõ (có dấu hay không đều khớp —
-    config.khong_dau như ô Tìm trên máy); loc_gcn / loc_don: True = đã nộp, False = chưa nộp, None = tất cả; hoac: khớp một trong hai (chỉ khi cả hai cùng lọc —
+    config.unaccented như ô Tìm trên máy); loc_gcn / loc_don: True = đã nộp, False = chưa nộp, None = tất cả; hoac: khớp một trong hai (chỉ khi cả hai cùng lọc —
     tracker_io.khop_loc_nop). Thứ tự: như trong sổ, hoặc
     theo cột `sap` (tăng / `giam`) trên cả các dòng đã lọc; canh_bao: chỉ dòng mà cột Kiểm tra có cảnh báo. loc: (các cột cần đọc,
     hàm {cột: chữ} → giữ dòng không) — lọc thêm trong bộ nhớ (thôn của thửa — trung_tam/theo_doi_thon.PhanThon.loc, 20/11/2026)."""
     tracker, _ = loi()
     dk = [MODELS.TheoDoiThua.dia_ban_id == dia_ban_id, MODELS.TheoDoiThua.tab == tab]
-    khoa = tracker.paths.config.khong_dau(tim or '').strip()
+    khoa = tracker.paths.config.unaccented(tim or '').strip()
     if khoa:
         dk.append(MODELS.TheoDoiThua.khoa_tim.contains(khoa, autoescape=True))
     dk_nop = [cot.is_(gt) for cot, gt in ((MODELS.TheoDoiThua.da_nop_gcn, loc_gcn), (MODELS.TheoDoiThua.da_nop_don, loc_don)) if gt is not None]
@@ -198,10 +198,10 @@ def gia_tri_sau(bg, thay_doi):
 
 # ------------------------------------------------------------------------------------------------------------ hồ sơ của dòng (cột Xem hồ sơ)
 def ho_so_dia_ban(phien, dia_ban_id):
-    """Hồ sơ đã lên máy chủ của địa bàn → {khóa mã (config.khoa_ma_ho_so: tên thư mục hồ sơ, không kể hoa / thường): [(mã phiên, id hồ
+    """Hồ sơ đã lên máy chủ của địa bàn → {khóa mã (config.dossier_code_key: tên thư mục hồ sơ, không kể hoa / thường): [(mã phiên, id hồ
     sơ)] xếp theo tên phiên}. Chỉ đọc ba cột ngắn của mọi hồ sơ — không đọc `ket_qua`."""
     tracker, _ = loi()
-    khoa = tracker.paths.config.khoa_ma_ho_so
+    khoa = tracker.paths.config.dossier_code_key
     ra = {}
     for hs_id, ma, ma_phien in phien.execute(select(MODELS.HoSo.id, MODELS.HoSo.ma, MODELS.PhienOcr.ma).join(MODELS.PhienOcr, MODELS.PhienOcr.id == MODELS.HoSo.phien_ocr_id)
                                              .where(MODELS.PhienOcr.dia_ban_id == dia_ban_id)):
@@ -217,7 +217,7 @@ def ho_so_theo_c(phien, dia_ban_id, theo_ma, cac_dong):
     dòng mà không hồ sơ nào mang đúng mã trong sổ: tìm dòng rà soát (phiên của địa bàn) có ô C = mã ấy → {khóa mã trong sổ: [(mã phiên,
     mã hồ sơ)]} xếp theo tên phiên. Không dòng nào thiếu thì không hỏi CSDL."""
     tracker, _ = loi()
-    khoa = tracker.paths.config.khoa_ma_ho_so
+    khoa = tracker.paths.config.dossier_code_key
     thieu = set()
     for d in cac_dong:
         m = tracker.ma_mo_ho_so(d)
@@ -246,7 +246,7 @@ def tim_ho_so(theo_ma, dong, theo_c=None):
     ho_so_theo_c()), phiên ghi trong sổ trước. theo_ma: ho_so_dia_ban(). → None (dòng không ghi mã) | {'ma' (mã của hồ sơ tìm được; không
     có thì mã trong sổ), 'phien', 'ho_so_id' (None: máy chủ chưa có)}."""
     tracker, _ = loi()
-    khoa = tracker.paths.config.khoa_ma_ho_so
+    khoa = tracker.paths.config.dossier_code_key
     m = tracker.ma_mo_ho_so(dong)
     if m is None:
         return None
@@ -321,7 +321,7 @@ def ap_tu_file(phien, dia_ban_id, duong, truoc, chi_cot=None):
     số ô không ghi}. So file sau khi chạy với `truoc` (bản lúc dựng): ô đổi được ghi vào dòng trong CSDL NẾU ô đó trong CSDL vẫn còn giá
     trị lúc dựng — ai đó vừa sửa đúng ô ấy trong lúc script chạy thì giữ giá trị của họ. Dòng mới (Bước 5 thêm thửa vào HỒ SƠ OCR, Bước
     2 thêm thửa vào THEO DÕI) nối cuối tab; thửa đó đã có trong CSDL (lượt chạy khác vừa thêm) thì không thêm lần hai.
-    chi_cot: chỉ nhận ô đổi ở các cột này của dòng cũ (Bước 2 chỉ được điền COT_DIEN — nó ghi lại cả file nên ô khác có thể lệch cách
+    chi_cot: chỉ nhận ô đổi ở các cột này của dòng cũ (Bước 2 chỉ được điền COLUMN_FILL — nó ghi lại cả file nên ô khác có thể lệch cách
     viết mà không phải đổi thật); None = mọi cột."""
     tracker, _ = loi()
     cot = cot_gia_tri()
@@ -356,11 +356,11 @@ def doc_so(phien, dia_ban_id):
 
 
 def ap_so(phien, dia_ban_id, so):
-    """Đưa những gì quy tắc đánh dấu đã đổi trên `so` (2_gcn_tracker.SoDong dựng từ doc_so) vào CSDL — kết quả và cách giữ ô người khác
+    """Đưa những gì quy tắc đánh dấu đã đổi trên `so` (2_gcn_tracker.RowRegister dựng từ doc_so) vào CSDL — kết quả và cách giữ ô người khác
     vừa sửa như ap_tu_file."""
     tracker, T = loi()
     kq = {'sua': 0, 'them': 0, 'giu_cua_nguoi_khac': 0}
-    for tab in T.CAC_SHEET_THUA:
+    for tab in T.SHEETS_PARCEL:
         doi = {}
         for khoa, o in so.doi[tab].items():
             cu = so.goc[tab][khoa]

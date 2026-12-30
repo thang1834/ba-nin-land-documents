@@ -1,6 +1,6 @@
 """Đưa phần Rust lên máy chủ thật, ở trạng thái tắt sẵn (trung_tam/trien_khai: dua_len.py --rust-ci / --chi-in, van_hanh.py rust …,
 cap_nhat.sh, banin-cua.service, .github/workflows/arm64.yml). Không chạm máy thật: lệnh ssh / scp / gh / systemctl giả, thư mục máy chủ
-dựng dưới tmp_path, đoạn bash chạy bằng bash của máy (Git Bash trên Windows) với chương trình giả. Liên kết mềm hien_tai / truoc: máy
+dựng dưới tmp_path, đoạn bash chạy bằng bash của máy (Git Bash trên Windows) với chương trình giả. Liên kết mềm current / truoc: máy
 không tạo được (Windows không quyền) thì thay bằng bảng giả cùng hành vi."""
 
 import hashlib

@@ -247,7 +247,7 @@ pub struct VaoTach {
     pub thon: Vec<String>,
     pub theo_cu: bool,
     pub loc: Option<LocChu>,
-    /// config.BAN_PHAT_HANH (câu cau_khai_dia_ban)
+    /// config.RELEASE (câu cau_khai_dia_ban)
     pub ban_phat_hanh: bool,
     /// str(thư mục ra): phan_loai/theo_thon hoặc phan_loai/theo_thon_cu
     pub thu_muc_ra: String,

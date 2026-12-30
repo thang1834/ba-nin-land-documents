@@ -1,8 +1,8 @@
 """Trang Tiến độ, phần thuần Python (có test): số liệu tiến độ của từng địa bàn trong data/ và từng thôn của một địa bàn, chuỗi sự
 kiện có mốc giờ để vẽ theo tuần / tháng, và "mốc chụp" hàng ngày cho những số không có mốc giờ.
 
-Chỉ đọc kết quả đã có trong data/<tỉnh>/<xã>/ (chế độ máy), không chạy bước nào. Đường dẫn lấy qua config.duong_dan(root, dia_ban) nên
-tính được cho mọi địa bàn mà không đổi địa bàn đang chọn (config.DIA_BAN).
+Chỉ đọc kết quả đã có trong data/<tỉnh>/<xã>/ (chế độ máy), không chạy bước nào. Đường dẫn lấy qua config.paths(root, dia_ban) nên
+tính được cho mọi địa bàn mà không đổi địa bàn đang chọn (config.LOCALITY).
 
 Mốc giờ có sẵn (07/11/2026): Bước 1 phan_loai.json 'thoi_gian'; Bước 4 tong_ket.json 'lan_chay' (giờ + hồ sơ mới mỗi lần chạy, theo
 thôn); Bước 5 log/<tên báo cáo>_kiem.json 'thoi_gian'. KHÔNG có mốc: trạng thái rà soát (chế độ máy không ghi nhật ký giờ), cột Đã thu
@@ -150,7 +150,7 @@ def dem_dong_so(rows, parcels=None, at=None):
         if parcels is not None and (parcel_code := config.nfc(cell('Mã tờ-thửa'))):
             parcels[parcel_code] = {'gcn': bool(cell('Hồ sơ GCN/GT')) or cell('Đã thu GCN') == 'Đã thu GCN',
                         'don': bool(cell('Đơn ĐKĐĐ')) or cell('Đã thu CCCD') == 'Đã thu CCCD',
-                        'xa3': xa_cu(cell('Xã 3 cấp')), 'to3': config.chuan_to(cell('Số tờ bản đồ (3 cấp)'))}
+                        'xa3': xa_cu(cell('Xã 3 cấp')), 'to3': config.normalize_sheet(cell('Số tờ bản đồ (3 cấp)'))}
     return out
 
 
@@ -172,10 +172,10 @@ def gio_tu_ten_bao_cao(stem):
 
 def _bao_cao(report_dir, log_dir):
     """Các báo cáo Bước 5 trong một thư mục (bao_cao/ của phiên hoặc bao_cao_ocr/ của địa bàn — kể cả thư mục ngày của nó,
-    config.file_bao_cao): [{'file', 'luc', 'dong', 'dat', 'chua_kiem'}] theo giờ. Giờ: _kiem.json 'thoi_gian' > giờ trong tên file > mtime;
+    config.report_file): [{'file', 'luc', 'dong', 'dat', 'chua_kiem'}] theo giờ. Giờ: _kiem.json 'thoi_gian' > giờ trong tên file > mtime;
     'dat' None khi không có file kiểm."""
     out = []
-    for report_file in sorted(config.file_bao_cao(report_dir)):
+    for report_file in sorted(config.report_file(report_dir)):
         if report_file.name.startswith(('~$', '_')) or report_file.stem.endswith('_recalc_check'):
             continue
         check_data = _json(Path(log_dir) / f'{report_file.stem}_kiem.json')
@@ -190,7 +190,7 @@ def _bao_cao(report_dir, log_dir):
 # Một địa bàn
 # ----------------------------------------------------------------------------
 def duong_dan(locality, root=None):
-    return config.duong_dan(root or config.DATA_ROOT, locality, root_mau=config.MAU_ROOT)
+    return config.paths(root or config.DATA_ROOT, locality, root_template=config.TEMPLATE_ROOT)
 
 
 def _session_unit(session_code, summary, manifest):
@@ -198,7 +198,7 @@ def _session_unit(session_code, summary, manifest):
     unit = summary.get('don_vi') or manifest.get('don_vi')
     if unit:
         return config.nfc(str(unit))
-    for prefix in (config.PHIEN_OCR_TIEN_TO, config.PHIEN_DDK_TIEN_TO):
+    for prefix in (config.OCR_SESSION_PREFIX, config.DKDD_SESSION_PREFIX):
         if session_code.startswith(prefix):
             return session_code[len(prefix):]
     return session_code
@@ -256,7 +256,7 @@ def dong_phan_loai(parcel_code, owner_name, owner_info, old_commune, sheet3, own
     parcel_code = config.nfc(str(parcel_code))
     log_entry = owner_log.get(parcel_code) or {}
     owner_name, owner_info = (log_entry[column] if column in log_entry else value for column, value in (('Tên chủ', owner_name), ('Thông tin chủ', owner_info)))
-    return parcel_code, bool(_co_ten(owner_name) or _co_ten(owner_info)), xa_cu(old_commune), config.chuan_to(sheet3)
+    return parcel_code, bool(_co_ten(owner_name) or _co_ten(owner_info)), xa_cu(old_commune), config.normalize_sheet(sheet3)
 
 
 def dem_phan_loai_dong(by_sheet, parcels=None):
@@ -314,7 +314,7 @@ def phan_loai_dia_ban(paths, sessions, parcels=None):
     khi không phiên nào đọc được. Nhật ký quy chủ ban_do/nhat_ky_quy_chu.xlsx (chế độ máy) phủ lên."""
     try:
         import quy_chu
-        owner_log = quy_chu.moi_nhat(quy_chu.doc_nhat_ky(paths['BAN_DO_NHAT_KY']))
+        owner_log = quy_chu.latest(quy_chu.read_journal(paths['MAP_JOURNAL']))
     except (OSError, ValueError, KeyError, ImportError):
         owner_log = {}
     results = []
@@ -322,10 +322,10 @@ def phan_loai_dia_ban(paths, sessions, parcels=None):
         if not session['phan_loai']:
             continue
         try:
-            session_paths = config.thu_muc_dot(session['ma'], paths['DOT_DIR'])
+            session_paths = config.batch_folder(session['ma'], paths['BATCH_DIR'])
         except ValueError:
             continue
-        items = dem_phan_loai(session_paths['PHAN_LOAI'] / config.PHAN_LOAI_FILE, owner_log, parcels)
+        items = dem_phan_loai(session_paths['CLASSIFICATION'] / config.CLASSIFICATION_FILE, owner_log, parcels)
         if items is not None:
             results.append(items)
     return gop_phan_loai(results)
@@ -338,7 +338,7 @@ def _sheet_key(sheet):
 def theo_to_thon(step1_parcels, tracker_parcels, hamlet_sheets, hamlets=()):
     """Thống kê theo tờ bản đồ và thôn (09/11/2026, người dùng yêu cầu: mỗi thôn có danh sách tờ để quy chủ — xem thôn này, tờ này còn bao
     nhiêu thửa cần quy chủ, thu hồ sơ, đơn ĐKĐĐ). step1_parcels = dem_phan_loai(parcels=), tracker_parcels = dem_so_theo_doi(parcels=), hamlet_sheets =
-    config.doc_to_thon, hamlets = mọi thôn của địa bàn (thôn chưa gán tờ vẫn có dòng 0). Chỉ thửa của file Bước 1 (danh sách phân loại);
+    config.read_sheet_villages, hamlets = mọi thôn của địa bàn (thôn chưa gán tờ vẫn có dòng 0). Chỉ thửa của file Bước 1 (danh sách phân loại);
     thửa chỉ có trong sổ (sheet HỒ SƠ OCR — người dùng chốt 09/11/2026: không cộng vào tổng) ra bảng riêng 'ngoai'. Tờ = phần trước '_'
     của Mã tờ-thửa (tờ BĐĐC 2 cấp); thôn theo hamlet_sheets, tờ chưa gán → thôn ''. Mỗi dòng: 'so_thua', 'con_quy_chu' (cần quy chủ chưa có
     tên), 'da_thu_gcn', 'da_nop_don', 'con_ho_so' (đã có chủ / đã quy chủ mà sổ chưa thu GCN, chưa nộp đơn); dòng 'ngoai' chỉ 'so_thua',
@@ -348,10 +348,10 @@ def theo_to_thon(step1_parcels, tracker_parcels, hamlet_sheets, hamlets=()):
     hamlet_of = {}
     for hamlet, items in hamlet_sheets.items():
         for sheet in items:
-            hamlet_of.setdefault(config.chuan_to(sheet), hamlet)
+            hamlet_of.setdefault(config.normalize_sheet(sheet), hamlet)
 
     def sheet_of(parcel_code):
-        return config.chuan_to(parcel_code.split('_', 1)[0]) if '_' in parcel_code else config.chuan_to(parcel_code)
+        return config.normalize_sheet(parcel_code.split('_', 1)[0]) if '_' in parcel_code else config.normalize_sheet(parcel_code)
 
     def add_sheet3(row, data):
         if data.get('to3'):
@@ -409,19 +409,19 @@ def theo_to_thon(step1_parcels, tracker_parcels, hamlet_sheets, hamlets=()):
 
 def chuoi_to3(sheet3_by_commune):
     """{xã cũ: [tờ 3 cấp]} → "Đan Hội: 18-19, 22; Vũ Xá: 5" (xã trống → chỉ dãy tờ)."""
-    return '; '.join((f'{old_commune}: ' if old_commune else '') + config.chuoi_day_to(items) for old_commune, items in sheet3_by_commune.items())
+    return '; '.join((f'{old_commune}: ' if old_commune else '') + config.sheet_range_string(items) for old_commune, items in sheet3_by_commune.items())
 
 
 def chuoi_thon_cu(old_hamlets):
-    """{thôn cũ: [tờ trước quy đổi]} (config.doc_thon_cu) → mỗi thôn cũ một dòng "Triệu: 26-27, 34" (không khai tờ → chỉ tên)."""
-    return '\n'.join(name + (f': {config.chuoi_day_to(items)}' if items else '') for name, items in old_hamlets.items())
+    """{thôn cũ: [tờ trước quy đổi]} (config.read_old_villages) → mỗi thôn cũ một dòng "Triệu: 26-27, 34" (không khai tờ → chỉ tên)."""
+    return '\n'.join(name + (f': {config.sheet_range_string(items)}' if items else '') for name, items in old_hamlets.items())
 
 
 def xa_cu_cua_thon_cu(old_sheets, sheet2, conversion=None):
     """Mục 'xa_cu' của bảng quy đổi tờ ứng với một thôn cũ: old_sheets = tờ của thôn cũ (số tờ xã cũ, trước quy đổi), sheet2 = tờ 2 cấp của
     thôn mới chứa nó. Là mục đưa được nhiều tờ của thôn cũ nhất vào sheet2 (bằng nhau → mục đứng trước); địa bàn không có 'xa_cu' /
     không mục nào khớp → None. Sheet tờ bản đồ thôn cũ của báo cáo ngày cũng tra xã cũ bằng hàm này (17/11/2026)."""
-    sheet2_set = {config.chuan_to(sheet) for sheet in sheet2}
+    sheet2_set = {config.normalize_sheet(sheet) for sheet in sheet2}
     sheet_numbers = [int(sheet) for sheet in old_sheets if str(sheet).isdigit()]
     matches = [(sum(entry['to_tu'] <= sheet <= entry['to_den'] and str(sheet + entry['cong']) in sheet2_set for sheet in sheet_numbers), entry) for entry in (conversion or {}).get('xa_cu', ())]
     score, old_commune = max(matches, key=lambda match: match[0], default=(0, None))
@@ -432,7 +432,7 @@ def them_to3_thon_cu(sheet3_by_commune, old_hamlets, sheet2, conversion=None):
     """Tờ của các thôn cũ gộp vào một thôn chính là tờ 3 cấp của thôn đó (người dùng chốt 11/11/2026: cột Tờ 3 cấp phải đủ như cột Thôn
     cũ — trước chỉ gom từ thửa của file Bước 1 nên thiếu tờ không có thửa mang số 3 cấp và tờ chung hai thôn chỉ tính cho thôn đứng
     trước). sheet3_by_commune = {xã cũ: [tờ 3 cấp]} của dòng thôn, old_hamlets = {thôn cũ: [tờ trước quy đổi]}, sheet2 = tờ 2 cấp của thôn, conversion =
-    config.QUY_DOI_TO[địa bàn]. Xã cũ của một thôn cũ theo xa_cu_cua_thon_cu; không mục nào khớp → xã ''. → {xã cũ: [tờ]} đã gộp, xếp
+    config.SHEET_CONVERSION[địa bàn]. Xã cũ của một thôn cũ theo xa_cu_cua_thon_cu; không mục nào khớp → xã ''. → {xã cũ: [tờ]} đã gộp, xếp
     như theo_to_thon."""
     out = {old_commune: list(items) for old_commune, items in sheet3_by_commune.items()}
     for items in old_hamlets.values():
@@ -469,7 +469,7 @@ def dien_ocr(session, summary, manifest, has_summary, count_records, fallback_ti
     """Điền phần Bước 4 của phiên `session` từ tong_ket / manifest ĐÃ ĐỌC (dict; thiếu → {}): loại (ocr / ddk theo tiền tố mã phiên), thôn, số
     hồ sơ (tong_ket 'ho_so', thiếu thì count_records()), các lần chạy, giờ OCR xong (thiếu trong tong_ket → fallback_time); chưa có tong_ket
     = đang chạy. Máy chủ trung tâm điền từ bảng phien_ocr bằng chính hàm này (trung_tam/routers/tien_do.py)."""
-    session['loai'] = 'ddk' if session['ma'].startswith(config.PHIEN_DDK_TIEN_TO) else 'ocr'
+    session['loai'] = 'ddk' if session['ma'].startswith(config.DKDD_SESSION_PREFIX) else 'ocr'
     session['don_vi'] = _session_unit(session['ma'], summary, manifest)
     session['dang_chay'] = not has_summary
     session['ho_so'] = summary['ho_so'] if isinstance(summary.get('ho_so'), int) else count_records()
@@ -483,25 +483,25 @@ def cac_phien(paths):
     'lan_chay' [(datetime, hồ sơ mới)], 'ocr_luc', 'ra_soat' {...} | None, 'ra_soat_luc', 'bao_cao' [...], 'phan_loai' {'luc', 'so_thua', 'co_chu', 'can_quy_chu'} | None,
     'ma_da_kiem' {mã hồ sơ có dòng Đã kiểm trong ra_soat.xlsx — đếm chờ bàn giao}}]."""
     out = []
-    for entry in _subdirs(paths['DOT_DIR']) if paths.get('DOT_DIR') else []:
+    for entry in _subdirs(paths['BATCH_DIR']) if paths.get('BATCH_DIR') else []:
         try:
-            session_paths = config.thu_muc_dot(entry.name, paths['DOT_DIR'])
+            session_paths = config.batch_folder(entry.name, paths['BATCH_DIR'])
         except ValueError:
             continue
         session = phien_trong(entry.name)
-        step1_file = session_paths['PHAN_LOAI'] / config.PHAN_LOAI_FILE
+        step1_file = session_paths['CLASSIFICATION'] / config.CLASSIFICATION_FILE
         if step1_file.is_file():
-            log = _json(session_paths['PHAN_LOAI'] / 'phan_loai.json')
+            log = _json(session_paths['CLASSIFICATION'] / 'phan_loai.json')
             session['loai'] = 'phan_loai'
             session['don_vi'] = config.nfc(str(log.get('tdp') or ''))
             session['phan_loai'] = {'luc': _time(log.get('thoi_gian')) or _mtime(step1_file), **_step1_parcels(log)}
-        if session_paths['MANIFEST'].is_file() or session_paths['TONG_KET'].is_file() or session_paths['HO_SO'].is_dir():
-            dien_ocr(session, _json(session_paths['TONG_KET']), _json(session_paths['MANIFEST']), session_paths['TONG_KET'].is_file(), lambda: len(_subdirs(session_paths['HO_SO'])),
-                     _mtime(session_paths['TONG_KET']) or _mtime(session_paths['HO_SO']))
-            if session_paths['RA_SOAT'].is_file():
-                session['ra_soat'] = dem_trang_thai_ra_soat(session_paths['RA_SOAT'], session['ma_da_kiem'])
-                session['ra_soat_luc'] = _mtime(session_paths['RA_SOAT'])
-            session['bao_cao'] = _bao_cao(session_paths['BAO_CAO'], session_paths['LOG'])
+        if session_paths['MANIFEST'].is_file() or session_paths['SUMMARY'].is_file() or session_paths['DOSSIER'].is_dir():
+            dien_ocr(session, _json(session_paths['SUMMARY']), _json(session_paths['MANIFEST']), session_paths['SUMMARY'].is_file(), lambda: len(_subdirs(session_paths['DOSSIER'])),
+                     _mtime(session_paths['SUMMARY']) or _mtime(session_paths['DOSSIER']))
+            if session_paths['REVIEW'].is_file():
+                session['ra_soat'] = dem_trang_thai_ra_soat(session_paths['REVIEW'], session['ma_da_kiem'])
+                session['ra_soat_luc'] = _mtime(session_paths['REVIEW'])
+            session['bao_cao'] = _bao_cao(session_paths['REPORT'], session_paths['LOG'])
         if session['loai']:
             out.append(session)
     return out
@@ -509,7 +509,7 @@ def cac_phien(paths):
 
 def ho_so_nguon(paths):
     """{thôn: số thư mục hồ sơ} trong dau_vao/ho_so_quet/<thôn>/ (bỏ thư mục _cu_…); PDF rời ngay trong thư mục thôn không tính."""
-    return {hamlet_dir.name: len(_subdirs(hamlet_dir)) for hamlet_dir in _subdirs(paths['INPUT_HO_SO'])} if paths.get('INPUT_HO_SO') else {}
+    return {hamlet_dir.name: len(_subdirs(hamlet_dir)) for hamlet_dir in _subdirs(paths['INPUT_DOSSIER'])} if paths.get('INPUT_DOSSIER') else {}
 
 
 def viec_tiep_theo(hamlet_row):
@@ -560,26 +560,26 @@ def theo_thon(paths, sessions=None, handover=None):
     """Mỗi thôn (thon.json + thôn có thư mục hồ sơ / phiên OCR) một dòng: {'thon', 'ho_so', 'da_ocr', 'dang_chay', 'dong', 'da_kiem',
     'chua_kiem', 'loai_bo', 'bao_cao' (gần nhất | None), 'so_bao_cao', 'ra_soat_luc', 'ocr_luc', 'phien' [mã], 'don' {'ho_so', 'dong',
     'da_kiem', 'chua_kiem'} | None, 'da_ban_giao', 'cho_ban_giao', 'viec'}. Phiên đơn ĐKĐĐ (ddk_) ghi riêng ở 'don', không cộng vào hồ sơ
-    GCN. handover (so_ban_giao, 14/11/2026): 'da_ban_giao' = hồ sơ trong sổ thuộc thôn (cột Thôn của sổ, hoặc Phiên là ocr_ / ddk_ của
+    GCN. handover (handover_count, 14/11/2026): 'da_ban_giao' = hồ sơ trong sổ thuộc thôn (cột Thôn của sổ, hoặc Phiên là ocr_ / ddk_ của
     thôn), 'cho_ban_giao' = hồ sơ có dòng Đã kiểm ở phiên ocr_ / ddk_ của thôn mà chưa có trong sổ; handover None → cả hai None."""
-    return theo_thon_tu(config.doc_thon(paths['THON_PATH']), ho_so_nguon(paths), cac_phien(paths) if sessions is None else sessions, handover)
+    return theo_thon_tu(config.read_villages(paths['VILLAGE_PATH']), ho_so_nguon(paths), cac_phien(paths) if sessions is None else sessions, handover)
 
 
 def theo_thon_tu(hamlets, source_counts, sessions, handover=None):
-    """Phần tính của theo_thon từ dữ liệu ĐÃ ĐỌC: hamlets = thôn khai của địa bàn (config.doc_thon), source_counts = ho_so_nguon, sessions =
+    """Phần tính của theo_thon từ dữ liệu ĐÃ ĐỌC: hamlets = thôn khai của địa bàn (config.read_villages), source_counts = ho_so_nguon, sessions =
     cac_phien. Máy chủ trung tâm tính từ CSDL bằng chính hàm này (trung_tam/routers/tien_do.py)."""
     import ban_giao
-    names = {}                                     # chuan_tdp → tên hiện (thứ tự: thon.json, thư mục nguồn, phiên)
+    names = {}                                     # normalize_tdp → tên hiện (thứ tự: thon.json, thư mục nguồn, phiên)
     for name in list(hamlets) + list(source_counts) + [session['don_vi'] for session in sessions if session['loai'] in ('ocr', 'ddk')]:
         if name:
-            names.setdefault(config.chuan_tdp(name), name)
+            names.setdefault(config.normalize_tdp(name), name)
     out = []
     for key, name in names.items():
-        row = {'thon': name, 'ho_so': sum(count for hamlet_name, count in source_counts.items() if config.chuan_tdp(hamlet_name) == key), 'da_ocr': 0, 'dang_chay': False,
+        row = {'thon': name, 'ho_so': sum(count for hamlet_name, count in source_counts.items() if config.normalize_tdp(hamlet_name) == key), 'da_ocr': 0, 'dang_chay': False,
              'dong': 0, 'da_kiem': 0, 'chua_kiem': 0, 'loai_bo': 0, 'bao_cao': None, 'so_bao_cao': 0, 'ra_soat_luc': None,
              'ocr_luc': None, 'phien': [], 'don': None}
         for session in sessions:
-            if session['loai'] not in ('ocr', 'ddk') or config.chuan_tdp(session['don_vi']) != key:
+            if session['loai'] not in ('ocr', 'ddk') or config.normalize_tdp(session['don_vi']) != key:
                 continue
             row['phien'].append(session['ma'])
             review = session['ra_soat'] or {}
@@ -602,7 +602,7 @@ def theo_thon_tu(hamlets, source_counts, sessions, handover=None):
         row['da_ban_giao'] = row['cho_ban_giao'] = None
         if handover is not None:
             session_codes = set(row['phien'])
-            row['da_ban_giao'] = sum(1 for entry in handover.values() if config.chuan_tdp(entry.get('thon') or '') == key or entry.get('phien') in session_codes)
+            row['da_ban_giao'] = sum(1 for entry in handover.values() if config.normalize_tdp(entry.get('thon') or '') == key or entry.get('phien') in session_codes)
             checked = {ban_giao.record_key(code) for session in sessions if session['ma'] in session_codes for code in session.get('ma_da_kiem') or ()}
             row['cho_ban_giao'] = len(checked - set(handover))
         row['viec'] = viec_tiep_theo(row)
@@ -614,7 +614,7 @@ def tinh(locality, root=None):
     """Số liệu tiến độ đầy đủ của một địa bàn → {'dia_ban', 'ten', 'phien', 'thon', 'so' (dem_so_theo_doi | None), 'bao_cao_gom'
     [báo cáo trong bao_cao_ocr/], 'tong' {... 'da_ban_giao', 'cho_ban_giao' — sổ bàn giao, None khi chưa có sổ}, 'loi_ban_giao' (câu khi
     sổ bàn giao hỏng), 'phan_loai' (phan_loai_dia_ban | None — các nhóm Bước 1 và đã quy chủ, 09/11/2026),
-    'theo_to' (theo_to_thon | None — còn quy chủ / thu hồ sơ / đơn theo tờ bản đồ và thôn; thêm 'thon_cu' = config.doc_thon_cu, 'to3'
+    'theo_to' (theo_to_thon | None — còn quy chủ / thu hồ sơ / đơn theo tờ bản đồ và thôn; thêm 'old_village' = config.read_old_villages, 'to3'
     của dòng thôn gộp thêm tờ của thôn cũ — them_to3_thon_cu),
     'su_kien' [...] (xem su_kien), 'cap_nhat' datetime | None (mốc mới nhất trong các nguồn), 'co_du_lieu' bool}."""
     paths = duong_dan(locality, root)
@@ -622,18 +622,18 @@ def tinh(locality, root=None):
     handover, handover_error = so_ban_giao(paths)
     hamlet_rows = theo_thon(paths, sessions, handover)
     tracker_parcels, step1_parcels = {}, {}
-    tracker = dem_so_theo_doi(paths['THEO_DOI_PATH'], tracker_parcels)
-    combined_reports = _bao_cao(paths['BAO_CAO_OCR_DIR'], Path(paths['BAO_CAO_OCR_DIR']) / 'log')
+    tracker = dem_so_theo_doi(paths['TRACKING_PATH'], tracker_parcels)
+    combined_reports = _bao_cao(paths['OCR_REPORT_DIR'], Path(paths['OCR_REPORT_DIR']) / 'log')
     classification = phan_loai_dia_ban(paths, sessions, step1_parcels)
-    by_sheet = theo_to_dia_ban(step1_parcels, tracker_parcels, config.doc_to_thon(paths['THON_PATH']), config.doc_thon(paths['THON_PATH']),
-                              config.doc_thon_cu(paths['THON_PATH']), config.quy_doi_to(locality, paths['DIA_BAN_PATH']))
-    return tong_hop(paths['DIA_BAN'], ' › '.join(config.ten_co_dau(paths['DIA_BAN'], root=root or config.DATA_ROOT)), sessions, hamlet_rows, tracker, combined_reports,
+    by_sheet = theo_to_dia_ban(step1_parcels, tracker_parcels, config.read_sheet_villages(paths['VILLAGE_PATH']), config.read_villages(paths['VILLAGE_PATH']),
+                              config.read_old_villages(paths['VILLAGE_PATH']), config.convert_sheet(locality, paths['LOCALITY_PATH']))
+    return tong_hop(paths['LOCALITY'], ' › '.join(config.accented_name(paths['LOCALITY'], root=root or config.DATA_ROOT)), sessions, hamlet_rows, tracker, combined_reports,
                     classification, by_sheet, handover, handover_error)
 
 
 def theo_to_dia_ban(step1_parcels, tracker_parcels, hamlet_sheets, hamlets, old_hamlets, conversion):
-    """Khối 'theo_to' của tinh() từ dữ liệu ĐÃ ĐỌC: theo_to_thon + 'thon_cu' (thôn cũ gộp vào từng thôn — config.doc_thon_cu,
-    11/11/2026) + tờ của thôn cũ gộp vào 'to3' của dòng thôn (conversion = config.quy_doi_to của địa bàn). Không thửa nào → None."""
+    """Khối 'theo_to' của tinh() từ dữ liệu ĐÃ ĐỌC: theo_to_thon + 'old_village' (thôn cũ gộp vào từng thôn — config.read_old_villages,
+    11/11/2026) + tờ của thôn cũ gộp vào 'to3' của dòng thôn (conversion = config.convert_sheet của địa bàn). Không thửa nào → None."""
     if not (step1_parcels or tracker_parcels):
         return None
     by_sheet = theo_to_thon(step1_parcels, tracker_parcels, hamlet_sheets, hamlets)
@@ -646,7 +646,7 @@ def theo_to_dia_ban(step1_parcels, tracker_parcels, hamlet_sheets, hamlets, old_
 
 def tong_hop(locality, name, sessions, hamlet_rows, tracker, combined_reports, classification_detail, by_sheet, handover, handover_error=''):
     """Kết quả của tinh() từ các phần ĐÃ TÍNH (sessions = cac_phien, hamlet_rows = theo_thon, tracker = dem_so_theo_doi, combined_reports = báo cáo gom cả xã,
-    classification_detail = phan_loai_dia_ban, by_sheet = theo_to_dia_ban, handover = so_ban_giao). Máy chủ trung tâm dựng các phần đó từ CSDL rồi gọi
+    classification_detail = phan_loai_dia_ban, by_sheet = theo_to_dia_ban, handover = handover_count). Máy chủ trung tâm dựng các phần đó từ CSDL rồi gọi
     chính hàm này (trung_tam/routers/tien_do.py)."""
     classification = [p['phan_loai'] for p in sessions if p['phan_loai']]
     total = {'thua_buoc1': sum(item['so_thua'] or 0 for item in classification) or None,
@@ -675,8 +675,8 @@ def tong_hop(locality, name, sessions, hamlet_rows, tracker, combined_reports, c
 
 
 def tong_quan(root=None):
-    """tinh() cho mọi địa bàn trong data/ (config.liet_ke_dia_ban), theo tên."""
-    return [tinh(locality, root) for locality in config.liet_ke_dia_ban(root or config.DATA_ROOT)]
+    """tinh() cho mọi địa bàn trong data/ (config.list_localities), theo tên."""
+    return [tinh(locality, root) for locality in config.list_localities(root or config.DATA_ROOT)]
 
 
 # ----------------------------------------------------------------------------
@@ -747,7 +747,7 @@ def gom(all_events, kind, period, until=None):
 # Mốc chụp hàng ngày cho số không có mốc giờ (rà soát, sổ theo dõi)
 # ----------------------------------------------------------------------------
 def thu_muc_moc(paths):
-    return Path(paths['DIA_BAN_DIR']) / THU_MUC_MOC
+    return Path(paths['LOCALITY_DIR']) / THU_MUC_MOC
 
 
 def chup_moc(result, root=None, today=None):
@@ -761,7 +761,7 @@ def chup_moc(result, root=None, today=None):
     snapshot_dir = thu_muc_moc(duong_dan(result['dia_ban'], root))
     try:
         snapshot_file = snapshot_dir / f'moc_{today:%Y-%m-%d}.json'
-        config.ghi_json(snapshot_file, noi_dung_moc(result))     # ghi tạm + os.replace: lỗi giữa chừng không để mốc cụt (doc_moc bỏ cả ngày đó)
+        config.write_json(snapshot_file, noi_dung_moc(result))     # ghi tạm + os.replace: lỗi giữa chừng không để mốc cụt (doc_moc bỏ cả ngày đó)
         return snapshot_file
     except OSError:
         return None
@@ -819,11 +819,11 @@ def dau_vet(locality, root=None):
     bên trong (vài chục stat, không đọc file)."""
     paths = duong_dan(locality, root)
     import ban_giao
-    items = [paths['THEO_DOI_PATH'], paths['INPUT_HO_SO'], paths['THON_PATH'], paths['BAO_CAO_OCR_DIR'], paths['DOT_DIR'], ban_giao.ledger_path(paths)]   # + sổ bàn giao
-    if paths.get('BAO_CAO_OCR_DIR'):            # báo cáo gom nằm trong thư mục ngày: mỗi lần xuất ghi file kiểm vào bao_cao_ocr/log/
-        items.append(Path(paths['BAO_CAO_OCR_DIR']) / 'log')
-    for entry in _subdirs(paths['DOT_DIR']) if paths.get('DOT_DIR') else []:
-        items += [entry, entry / 'tong_ket.json', entry / 'manifest.json', config.bang_ra_soat(entry), entry / 'bao_cao', entry / 'log', entry / 'phan_loai' / config.PHAN_LOAI_FILE]
+    items = [paths['TRACKING_PATH'], paths['INPUT_DOSSIER'], paths['VILLAGE_PATH'], paths['OCR_REPORT_DIR'], paths['BATCH_DIR'], ban_giao.ledger_path(paths)]   # + sổ bàn giao
+    if paths.get('OCR_REPORT_DIR'):            # báo cáo gom nằm trong thư mục ngày: mỗi lần xuất ghi file kiểm vào bao_cao_ocr/log/
+        items.append(Path(paths['OCR_REPORT_DIR']) / 'log')
+    for entry in _subdirs(paths['BATCH_DIR']) if paths.get('BATCH_DIR') else []:
+        items += [entry, entry / 'tong_ket.json', entry / 'manifest.json', config.review_table(entry), entry / 'bao_cao', entry / 'log', entry / 'phan_loai' / config.CLASSIFICATION_FILE]
     out = []
     for path in items:
         try:

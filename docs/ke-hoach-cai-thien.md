@@ -53,7 +53,7 @@
   bật trước số đo + ngưỡng). CN-8 sau PC-8 bước hai.
 - **BM-10** — còn việc tay: điền số/ngày văn bản cho phép ở
   [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 7 và bớt loại ảnh văn bản
-  không gồm khỏi `config.LLM_DUOC_GUI`.
+  không gồm khỏi `config.LLM_SEND_ALLOWED`.
 - **VH-9** — sổ tay sự cố đã có; còn diễn tập khôi phục lên máy mới mỗi quý
   (cổng khô nhắc khi quá một quý, #1076).
 - **Bảo mật #1029** — còn tồn duy nhất: hạ trần ZIP ingest 4 GB/5.000

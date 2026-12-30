@@ -7,15 +7,15 @@ ket_qua.may_tho (tuyến chỉ-Rust POST /tho/viec/{id}/anh-so); kết quả c�
   đã có góc / xoay người chỉnh, hồ sơ đã chuyển / hủy, trang bị thay ảnh / xóa) — chỉ coi là "máy chủ không ra thẻ" (góc None, xoay 0)
   khi trang vẫn chưa có góc, chưa xoay, còn đúng ảnh của việc và hồ sơ chưa chuyển / hủy; còn lại 'bo_qua' (không tính). Đạt khi cùng có / không có góc, mọi tọa độ
   lệch ≤ NGUONG_GOC (0,5 % cạnh — góc lưu 0–1 theo ảnh) và cùng số độ xoay. Góc đạt mà máy thợ không quyết được chiều (xoay None —
-  `anh::xoay_the` của Rust không giải được mã QR mà bản Python dựa vào) → 'khong_chac', đếm riêng: chuyển hẳn cần nhóm này gần 0.
+  `anh::rotate_card` của Rust không giải được mã QR mà bản Python dựa vào) → 'khong_chac', đếm riêng: chuyển hẳn cần nhóm này gần 0.
 - 'bia' (đọc mã bìa): tn_ho_so.ma_goi_y khi bia_rev vẫn bằng lúc xếp và việc doc_bia của hồ sơ đã xong; bìa đổi → bỏ ('bia_doi'). Đạt
   khi cùng mã (None = ''), so đúng từng ký tự, không chuẩn hóa khoảng trắng / hoa thường — có chủ ý: sau khi chuyển hẳn, mã máy thợ
   đọc ghi thẳng vào ma_goi_y, nên khác định dạng cũng là lệch cần sửa ở bản Rust; máy thợ báo không chắc (ocr::ma_bia nhường) → 'khong_chac'.
 
 - 'nhan' (nhãn mờ / tối của trang vừa nhận, GĐ C hướng A — tiep_nhan.so_nhan_nen ghi thẳng việc đã xong, không qua máy thợ): bản Python
-  (do_anh trên ảnh đã chuẩn hóa lưu trong kho) với bản Rust (banin_loi.anh_do_anh_tep trên BYTE GỐC gửi lên — như tuyến gửi trang bản
+  (measure_image trên ảnh đã chuẩn hóa lưu trong kho) với bản Rust (banin_loi.anh_do_anh_tep trên BYTE GỐC gửi lên — như tuyến gửi trang bản
   Rust sẽ làm). Đạt khi cùng tập nhãn (ít điểm ảnh / mờ / tối); bản Rust không giải được ảnh → lệch. Số đo bên nào nằm sát ngưỡng
-  (|net − NGUONG_NET| ≤ SAT_NET × NGUONG_NET hay |sang − NGUONG_TOI| ≤ SAT_SANG) thì việc còn được đếm / kê riêng ở 'sat' — lệch ở
+  (|net − NGUONG_NET| ≤ SAT_NET × NGUONG_NET hay |sang − THRESHOLD_TO| ≤ SAT_SANG) thì việc còn được đếm / kê riêng ở 'sat' — lệch ở
   đó là lật nhãn quanh ngưỡng, khác lệch hẳn. Đếm thêm số ngày (giờ Việt Nam) có lượt so (điều kiện bật tuyến Rust: docs/ke-hoach-rust.md GĐ5).
 
     python -m trung_tam.anh_so [--tu YYYY-MM-DD] [--chi-tiet]     tóm tắt (đạt / lệch / chờ / bỏ theo mục) + các ca lệch — chỉ đọc

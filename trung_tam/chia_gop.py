@@ -155,7 +155,7 @@ def ke_hoach_zip(session, store, ocr_session, locality, split, part_name):
     person = next((entry for entry in split.get('nguoi', []) if entry.get('ten') == part_name), None)
     if person is None or not split.get('_goc'):
         raise KeyError(part_name)
-    paths = config.thu_muc_dot(ocr_session.ma, dot_dir=Path('dot'))       # chỉ lấy tên file manifest / tổng kết
+    paths = config.batch_folder(ocr_session.ma, batch_dir=Path('dot'))       # chỉ lấy tên file manifest / tổng kết
     prefix = f'data/{locality.ma}/dot/{ocr_session.ma}'
     header = {'id': split['id'], 'phien': ocr_session.ma, 'nguoi': person['ten'],
               'luc': split.get('luc'), 'bang': split['bang']}
@@ -164,7 +164,7 @@ def ke_hoach_zip(session, store, ocr_session, locality, split, part_name):
         cg.filter_table(_as_xlsx(store, split['_goc'], temp_dir), table_path, person['ma'], header)
         entries = [(f'{prefix}/{split["bang"]}', table_path.read_bytes())]
     for name, content in ((paths['MANIFEST'].name, ocr_session.manifest),
-                          (paths['TONG_KET'].name, ocr_session.tong_ket)):
+                          (paths['SUMMARY'].name, ocr_session.tong_ket)):
         if content is not None:
             entries.append((f'{prefix}/{name}', json.dumps(content, ensure_ascii=False).encode('utf-8')))
     missing = []

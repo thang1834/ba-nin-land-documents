@@ -30,7 +30,7 @@ OPERATIONS_BY_REASON = {'nghieng': ('xoay_thang',), 'toi': ('sang', 'keo_gian'),
 OPERATION_ORDER = ('xoay_thang', 'phong_to', 'khu_nhieu', 'sang', 'keo_gian', 'clahe', 'lam_net')
 WHITE_BACKGROUND_MEDIAN = 215                    # trung vị xám từ mức này trở lên: nền giấy trắng — không đo lóa
 SKEW_SHARPNESS_RATIO = 1.15                     # góc tìm được phải làm hàng chữ "nhọn" hơn góc 0 ít nhất 15 % mới tính là nghiêng
-MAX_SKEW_SEARCH_DEGREES = 8.0                # dò nghiêng trong ±8° (ảnh xoay 90° / 180° do RapidOCR cls và biến thể xoay của goi_y_ma lo)
+MAX_SKEW_SEARCH_DEGREES = 8.0                # dò nghiêng trong ±8° (ảnh xoay 90° / 180° do RapidOCR cls và biến thể xoay của code_suggestion lo)
 
 
 def _gray_array(image, long_edge=MEASURE_LONG_EDGE):
@@ -124,7 +124,7 @@ def apply_operation(image, operation, *, angle=None):
     if operation == 'xoay_thang':
         skew = _skew_angle(image) if angle is None else angle
         return image.rotate(-skew, resample=Image.BICUBIC, expand=True, fillcolor=(255, 255, 255)) if abs(skew) >= 0.5 else image
-    if operation == 'phong_to':                         # phóng tối đa gấp đôi, cạnh dài tới 3.000 px: các vùng cắt của goi_y_ma (góc dưới phải…) to hơn
+    if operation == 'phong_to':                         # phóng tối đa gấp đôi, cạnh dài tới 3.000 px: các vùng cắt của code_suggestion (góc dưới phải…) to hơn
         scale = min(2.0, 3000 / max(image.size))
         return image.resize((round(image.width * scale), round(image.height * scale)), Image.LANCZOS) if scale > 1.05 else image
     raise ValueError(f'phép tiền xử lý lạ: {operation}')

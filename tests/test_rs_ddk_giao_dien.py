@@ -25,19 +25,19 @@ THON = 'An Đức'
 
 
 def _phien_ddk(cfg, ma_dot='ddk_an_duc'):
-    td = cfg.thu_muc_dot(ma_dot)
+    td = cfg.batch_folder(ma_dot)
     for ma in (MA, MA_TAM):
-        (td['HO_SO'] / ma).mkdir(parents=True)
-        pdf_gia(td['HO_SO'] / ma / f'{ma} - GCN.pdf')
-        pdf_gia(td['HO_SO'] / ma / f'{ma} - GT.pdf', pages=2)
-    td['TONG_KET'].write_text('{"loai": "DDK"}', encoding='utf-8')
+        (td['DOSSIER'] / ma).mkdir(parents=True)
+        pdf_gia(td['DOSSIER'] / ma / f'{ma} - GCN.pdf')
+        pdf_gia(td['DOSSIER'] / ma / f'{ma} - GT.pdf', pages=2)
+    td['SUMMARY'].write_text('{"loai": "DDK"}', encoding='utf-8')
     rows = [_row(f'{MA}#1', MA, C=MA, H='NGUYEN VAN GIA', I='012345678901', J=date(1974, 11, 2), K='Nam', T='23', U='67', Z='ONT', AA=120.0,
                  AY='Loại 5', _file_gcn=f'{MA} - GCN.pdf', _file_gt=f'{MA} - GT.pdf', _rel=don_dkdd.REL_KHOP, _phan_loai='Đủ C, I, J, T, U',
                  _issues=[]),
             _row(f'{MA_TAM}#1', MA_TAM, C='', H='TRAN B', I='012345678902', J=date(1980, 1, 1), T='', U='', AY='Loại 5',
                  _file_gcn=f'{MA_TAM} - GCN.pdf', _file_gt=f'{MA_TAM} - GT.pdf', _rel=don_dkdd.REL_KHOP, _phan_loai='Thiếu C, T, U',
                  _issues=['Chưa có mã CHUACOGIAY (thiếu mã xã hoặc tờ/thửa): điền T/U, C tự tính khi Lưu'])]
-    review.write_review(td['RA_SOAT'], rows, [], {MA: (1, 1), MA_TAM: (1, 1)})
+    review.write_review(td['REVIEW'], rows, [], {MA: (1, 1), MA_TAM: (1, 1)})
     return td
 
 
@@ -49,20 +49,20 @@ def test_hang_form_va_nhan_anh_dong_don(dia_ban_tam):
     assert [c for cot, _ in ra_soat.hang_form() for c in cot][:3] == ['C', 'D', 'E']           # dòng GCN giữ bố cục cũ
     td = _phien_ddk(dia_ban_tam)
     r = {'C': MA, '_ma_ho_so': MA, '_file_gcn': f'{MA} - GCN.pdf', '_file_gt': f'{MA} - GT.pdf'}
-    trang = image_viewer.row_pages(td['DOT'], r)
+    trang = image_viewer.row_pages(td['BATCH'], r)
     assert [t['label'] for t in trang] == ['Đơn ĐKĐĐ 1/1', 'CCCD 1/2', 'CCCD 2/2']
     assert image_viewer.kind_label({'C': 'DH 1', '_ma_ho_so': 'HS1'}, 'gcn') == 'GCN'
-    config.luu_ma_xa('01234')
+    config.save_commune_code('01234')
     assert ra_soat.c_dong_don({'T': '5', 'U': '12'}, {}) == 'CHUACOGIAY_01234_5_12' and ra_soat.c_dong_don({'T': ''}, {'U': '12'}) == ''
     assert ra_soat.c_dong_don({'V': '105'}, {'T': '5', 'U': '12', 'W': '7'}) == 'CHUACOGIAY_01234_105_7'      # V/W thắng T/U (19/11/2026)
     assert ra_soat.c_dong_don({'V': ''}, {'T': '5', 'U': '12', 'W': '7'}) == 'CHUACOGIAY_01234_5_12'
 
 
 def test_build_argv_buoc4_loai_ddk(dia_ban_tam):
-    config.luu_thon([THON])
+    config.save_villages([THON])
     with pytest.raises(ValueError, match='mã xã'):
         commands.build_argv(4, {'don_vi': THON, 'loai': 'ddk', 'engine': 'llm'})
-    config.luu_ma_xa('01234')
+    config.save_commune_code('01234')
     _, a, warn = commands.build_argv(4, {'don_vi': THON, 'loai': 'ddk', 'engine': 'llm', 'ghi_de': True})
     assert '--loai' in a and a[a.index('--loai') + 1] == 'ddk' and '--don-vi' in a and '--ghi-de' in a
     assert warn and 'ddk_an_duc' in warn[0]

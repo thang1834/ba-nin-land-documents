@@ -51,13 +51,13 @@ def _d(p):
 
 
 def _khai(f):
-    return da_lam.doc_khai_bao(Path(f)) and list(da_lam.doc_khai_bao(Path(f)).values())
+    return da_lam.read_declare_report(Path(f)) and list(da_lam.read_declare_report(Path(f)).values())
 
 
 def _da_lam(f, inp):
-    d = da_lam.doc(Path(f), Path(inp))
-    return d and {'ten': d.ten, 'sheet': d.sheet, 'ma': d.ma, 'to_thua': d.to_thua, 'so_dong': d.so_dong,
-                  'so_dong_co_khoa': d.so_dong_co_khoa, 'tom_tat': d.tom_tat()}
+    d = da_lam.read(Path(f), Path(inp))
+    return d and {'ten': d.ten, 'sheet': d.sheet, 'ma': d.ma, 'to_thua': d.sheet_parcel, 'so_dong': d.row_count,
+                  'so_dong_co_khoa': d.row_count_has_key, 'tom_tat': d.summary()}
 
 
 def _json_lai(vao, ra, thut):
@@ -65,7 +65,7 @@ def _json_lai(vao, ra, thut):
     if thut is None:
         Path(ra).write_text(json.dumps(v, ensure_ascii=False), encoding='utf-8')
     else:
-        config.ghi_json(Path(ra), v, indent=thut)
+        config.write_json(Path(ra), v, indent=thut)
 
 
 def _ban_giao_dau(ds):
@@ -78,18 +78,18 @@ def _ban_giao_dau(ds):
 
 
 def _thu_muc_dot_gon(ma, d):
-    return config.thu_muc_dot(ma, Path(d))
+    return config.batch_folder(ma, Path(d))
 
 
 def _ddk(don_vi, db):
-    """tinh_trang_ddk của địa bàn db (hàm gốc lấy địa bàn đang chọn)."""
-    config.dat_dia_ban(db, root=config.DATA_ROOT, root_mau=config.MAU_ROOT)
-    return config.tinh_trang_ddk(don_vi)
+    """dkdd_status của địa bàn db (hàm gốc lấy địa bàn đang chọn)."""
+    config.set_locality(db, root=config.DATA_ROOT, root_template=config.TEMPLATE_ROOT)
+    return config.dkdd_status(don_vi)
 
 
 def _don_vi(don_vi, db):
-    config.dat_dia_ban(db, root=config.DATA_ROOT, root_mau=config.MAU_ROOT)
-    return config.tinh_trang_don_vi(don_vi)
+    config.set_locality(db, root=config.DATA_ROOT, root_template=config.TEMPLATE_ROOT)
+    return config.unit_status(don_vi)
 
 
 def _o(v):
@@ -114,68 +114,68 @@ def _xlsx(f, chi_tiet=0):
 def _hang():
     (p,) = config.LLM_PROVIDERS
     assert config.OCR_ENGINE == 'llm' and not config.TESSERACT_ENABLED       # banin buoc-0 viết cho cách chạy này
-    return {'TU_KHOA_UBND': config.TU_KHOA_UBND, 'DIA_DANH_KY': config.DIA_DANH_KY, 'TESSDATA_DIR': config.TESSDATA_DIR, 'CAP_XA': config.CAP_XA,
-            'CAP_TINH': config.CAP_TINH, 'LLM': [p['name'], p['base_url'], *p['key_env'], p['model']], 'LLM_DIA_CHI': p['base_url'].split('/')[2]}
+    return {'UBND_KEYWORDS': config.UBND_KEYWORDS, 'LOCALITY_REGISTRY': config.LOCALITY_REGISTRY, 'TESSDATA_DIR': config.TESSDATA_DIR, 'COMMUNE_LEVEL': config.COMMUNE_LEVEL,
+            'PROVINCE_LEVEL': config.PROVINCE_LEVEL, 'LLM': [p['name'], p['base_url'], *p['key_env'], p['model']], 'LLM_DIA_CHI': p['base_url'].split('/')[2]}
 
 
 R = lambda: config.DATA_ROOT      # noqa: E731
 HAM = {
-    'duong_dan': lambda db: {k: v for k, v in config.duong_dan(R(), db, root_mau=config.MAU_ROOT).items() if k != 'DIA_BAN'},
-    'can_dia_ban': lambda: {k: v for k, v in config.can_dia_ban().items() if k != 'DIA_BAN'},
-    'dat_dia_ban': lambda db: config.dat_dia_ban(db, root=R(), root_mau=config.MAU_ROOT) and None,
-    'liet_ke_dia_ban': lambda: config.liet_ke_dia_ban(R()),
-    'chon_dia_ban': lambda: config.chon_dia_ban(R()),
-    'chon_tdp': lambda db: config.chon_tdp(db, R()),
-    'luu_tdp': lambda db, t: config.luu_tdp(db, t, R()),
-    'luu_dia_ban': lambda db: config.luu_dia_ban(db, R()),
-    'luu_ten_dia_ban': lambda db, t, p: config.luu_ten_dia_ban(db, t, p, R()),
+    'duong_dan': lambda db: {k: v for k, v in config.paths(R(), db, root_template=config.TEMPLATE_ROOT).items() if k != 'LOCALITY'},
+    'can_dia_ban': lambda: {k: v for k, v in config.require_locality().items() if k != 'LOCALITY'},
+    'dat_dia_ban': lambda db: config.set_locality(db, root=R(), root_template=config.TEMPLATE_ROOT) and None,
+    'liet_ke_dia_ban': lambda: config.list_localities(R()),
+    'chon_dia_ban': lambda: config.choose_locality(R()),
+    'chon_tdp': lambda db: config.choose_tdp(db, R()),
+    'luu_tdp': lambda db, t: config.save_tdp(db, t, R()),
+    'luu_dia_ban': lambda db: config.save_locality(db, R()),
+    'luu_ten_dia_ban': lambda db, t, p: config.save_locality_name(db, t, p, R()),
     'thu_muc_dot': _thu_muc_dot_gon,
-    'ket_qua_ocr_cu': lambda ma, d: config.ket_qua_ocr_cu(config.thu_muc_dot(ma, Path(d))),
-    'cac_bang_ra_soat': config.cac_bang_ra_soat,
-    'ten_bang_ra_soat': config.ten_bang_ra_soat,
-    'ten_phien': config.ten_phien,
-    'la_bang_chinh': config.la_bang_chinh,
-    'la_bang_ra_soat': config.la_bang_ra_soat,
-    'khoa_bang': config.khoa_bang,
-    'don_vi_phien': config.don_vi_phien,
-    'file_bao_cao': lambda d: sorted(config.file_bao_cao(d)),
-    'thu_muc_ngay': config.thu_muc_ngay,
-    'doc_thon': config.doc_thon,
-    'doc_to_thon': config.doc_to_thon,
-    'doc_thon_cu': config.doc_thon_cu,
-    'luu_thon': config.luu_thon,
-    'doc_ma_xa': lambda f, db: config.doc_ma_xa(f, db),
-    'luu_ma_xa': config.luu_ma_xa,
-    'quy_doi_to': config.quy_doi_to,
-    'dia_chi_2_cap': config.dia_chi_2_cap,
-    'chuan_quy_doi_to': config.chuan_quy_doi_to,
-    'chuan_dia_chi_2_cap': config.chuan_dia_chi_2_cap,
-    'luu_quy_doi_to': config.luu_quy_doi_to,
-    'luu_dia_chi_2_cap': config.luu_dia_chi_2_cap,
-    'luu_ten': config.luu_ten,
-    'don_vi_ocr': lambda t, db, ds: config.don_vi_ocr(t, db, ds),
-    'phien_ocr_cua': config.phien_ocr_cua,
-    'phien_ddk_cua': config.phien_ddk_cua,
-    'don_vi_khac_cua_phien': lambda f, dv: config.don_vi_khac_cua_phien({'MANIFEST': Path(f)}, dv),
-    'thu_muc_nguon': config.thu_muc_nguon_ocr,
-    'ho_so_da_ocr': lambda chi, d: config.ho_so_da_ocr(chi, Path(d)),
+    'ket_qua_ocr_cu': lambda ma, d: config.old_ocr_result(config.batch_folder(ma, Path(d))),
+    'cac_bang_ra_soat': config.review_tables,
+    'ten_bang_ra_soat': config.review_table_name,
+    'ten_phien': config.session_name,
+    'la_bang_chinh': config.is_main_table,
+    'la_bang_ra_soat': config.is_review_table,
+    'khoa_bang': config.table_key,
+    'don_vi_phien': config.session_unit,
+    'file_bao_cao': lambda d: sorted(config.report_file(d)),
+    'thu_muc_ngay': config.date_folder,
+    'doc_thon': config.read_villages,
+    'doc_to_thon': config.read_sheet_villages,
+    'doc_thon_cu': config.read_old_villages,
+    'luu_thon': config.save_villages,
+    'doc_ma_xa': lambda f, db: config.read_commune_code(f, db),
+    'luu_ma_xa': config.save_commune_code,
+    'quy_doi_to': config.convert_sheet,
+    'dia_chi_2_cap': config.two_level_address,
+    'chuan_quy_doi_to': config.normalize_sheet_conversion,
+    'chuan_dia_chi_2_cap': config.normalize_two_level_address,
+    'luu_quy_doi_to': config.save_sheet_conversion,
+    'luu_dia_chi_2_cap': config.save_two_level_address,
+    'luu_ten': config.save_name,
+    'don_vi_ocr': lambda t, db, ds: config.ocr_unit(t, db, ds),
+    'phien_ocr_cua': config.ocr_session_of,
+    'phien_ddk_cua': config.dkdd_session_of,
+    'don_vi_khac_cua_phien': lambda f, dv: config.other_unit_of_session({'MANIFEST': Path(f)}, dv),
+    'thu_muc_nguon': config.ocr_source_folder,
+    'ho_so_da_ocr': lambda chi, d: config.ocr_done_dossier(chi, Path(d)),
     'tinh_trang_don_vi': _don_vi,
     'tinh_trang_ddk': _ddk,
-    'thu_muc_bo_ban_do': config.thu_muc_bo_ban_do,
-    'doc_bo_ban_do': config.doc_bo_ban_do,
-    'bo_ban_do_tu': config.bo_ban_do_tu,
-    'bo_ban_do_mac_dinh': lambda db: config.bo_ban_do_mac_dinh(db, R()),
-    'sua_bo_ban_do': lambda d, ma: config.sua_bo_ban_do(lambda cfg: cfg.__setitem__('chinh', ma), d)[0],
-    'ten_dia_ban': lambda: config.ten_dia_ban(R()),
-    'ten_co_dau': lambda db: config.ten_co_dau(db, root=R()),
-    'cap_xa': config.cap_xa,
-    'cap_tinh': config.cap_tinh,
-    'cau_hinh_app': lambda db: config.cau_hinh_app(db, R()),
-    'cau_hinh_app_tat_ca': lambda db: config.cau_hinh_app_tat_ca(R(), db),
-    'tao_dia_ban': lambda t, p, ma, mt: config.tao_dia_ban(t, p, R(), ma, mt),
-    'nap_cau_hinh_goi': lambda g: config.nap_cau_hinh_goi(g, R()),
-    'cau_khai_dia_ban': config.cau_khai_dia_ban,
-    'loi_kho_drive_da_go': config.loi_kho_drive_da_go,
+    'thu_muc_bo_ban_do': config.map_set_folder,
+    'doc_bo_ban_do': config.read_map_set,
+    'bo_ban_do_tu': config.map_set_from,
+    'bo_ban_do_mac_dinh': lambda db: config.default_map_set(db, R()),
+    'sua_bo_ban_do': lambda d, ma: config.edit_map_set(lambda cfg: cfg.__setitem__('chinh', ma), d)[0],
+    'ten_dia_ban': lambda: config.locality_name(R()),
+    'ten_co_dau': lambda db: config.accented_name(db, root=R()),
+    'cap_xa': config.commune_level_name,
+    'cap_tinh': config.province_level_name,
+    'cau_hinh_app': lambda db: config.app_config(db, R()),
+    'cau_hinh_app_tat_ca': lambda db: config.all_app_config(R(), db),
+    'tao_dia_ban': lambda t, p, ma, mt: config.create_locality(t, p, R(), ma, mt),
+    'nap_cau_hinh_goi': lambda g: config.load_package_config(g, R()),
+    'cau_khai_dia_ban': config.declared_locality_sentence,
+    'loi_kho_drive_da_go': config.removed_drive_store_error,
     'parse_name': ingest.parse_name,
     'ten_day_du': ingest.ten_day_du,
     'ten_dich': ingest.ten_dich,
@@ -191,8 +191,8 @@ HAM = {
     'da_lam': _da_lam,
     'da_lam_hay_none': lambda f, i: da_lam.hay_none(Path(f), Path(i))[1],
     'da_lam_khai_bao': _khai,
-    'da_lam_luu': da_lam.luu_khai_bao,
-    'da_lam_khoa_ma': da_lam.khoa_ma,
+    'da_lam_luu': da_lam.save_declare_report,
+    'da_lam_khoa_ma': da_lam.key_code,
     'ban_giao_doc': ban_giao.read_entries,
     'ban_giao_theo_ma': lambda f: ban_giao.latest_by_record(ban_giao.read_entries(f)),
     'ban_giao_bao_cao': lambda f: ban_giao.report_summaries(ban_giao.read_entries(f)),
@@ -200,8 +200,8 @@ HAM = {
     'ban_giao_them': lambda f, bc, hs, ngay, gc: ban_giao.add_report_entries(ban_giao.read_entries(f), bc, hs, datetime.fromisoformat(ngay).date(), gc),
     'ban_giao_ho_so': lambda f, kiem, _s, _n: ban_giao.report_records(f, kiem),
     'tinh_trang': lambda db: tinh_trang.build(R(), db or None),
-    'don_sao_luu': lambda d, giu, ngay: config.don_sao_luu(d, giu, ngay=ngay),
-    'don_thu_muc_tam_sot': config.don_thu_muc_tam_sot,
+    'don_sao_luu': lambda d, giu, ngay: config.clean_backups(d, giu, date=ngay),
+    'don_thu_muc_tam_sot': config.clean_leftover_temp_folders,
     'hang': _hang,
     'xlsx': _xlsx,
     'find_libreoffice': config.find_libreoffice,
@@ -260,10 +260,10 @@ def so(tmp_path, monkeypatch):
             else:
                 shutil.copytree(mau, root)
             da_lam._CACHE.clear()
-            config._DON_VI_NHO.clear()
+            config._SMALL_UNIT.clear()
             if ban == 'py':
-                config.dat_dia_ban(None, root=root, root_mau=GOC)
-                config.dat_dia_ban(config.chon_dia_ban(root), root=root, root_mau=GOC)
+                config.set_locality(None, root=root, root_template=GOC)
+                config.set_locality(config.choose_locality(root), root=root, root_template=GOC)
                 kq = goi_py(ds)
             else:
                 kq = goi_rust(ds, root, bien)
@@ -369,8 +369,8 @@ def test_doc_cau_hinh(so, tmp_path):
 
 def test_bang_trong_ma(so):
     """Bảng chép từ config.py sang Rust: sửa một bên mà quên bên kia thì đỏ ở đây."""
-    ds = [['hang']] + [['ten_co_dau', f'{t}/x'] for t in config.TEN_TINH_CHUAN] + [['ten_co_dau', x] for x in config.TEN_XA_CHUAN]
-    for db in {*config.QUY_DOI_TO, *config.DIA_CHI_2_CAP, 'a/b'}:
+    ds = [['hang']] + [['ten_co_dau', f'{t}/x'] for t in config.STANDARD_PROVINCE_NAME] + [['ten_co_dau', x] for x in config.STANDARD_COMMUNE_NAME]
+    for db in {*config.SHEET_CONVERSION, *config.ADDRESS_2_LEVEL, 'a/b'}:
         ds += [[h, db] for h in ('quy_doi_to', 'dia_chi_2_cap', 'cap_xa', 'cap_tinh', 'cau_hinh_app')] + [['doc_ma_xa', None, db]]
     so(lambda r: None, ds)
 
@@ -502,11 +502,11 @@ def test_khoa_api_va_ban_dong_goi(tmp_path):
     goc = tmp_path / 'goc'
     (goc / 'data/templates').mkdir(parents=True)
     ghi(goc / '.secrets/khoa_api.env', '# x\n\nNINE_ROUTER_API_KEY = "a=b"\nGTDD_DIA_BAN=bac_ninh/cam_ly\nNINE_ROUTER_API_KEY=sau\nKHONG\n')
-    ghi(goc / 'PHIEN_BAN.txt', f'1\n{config.DAU_KHONG_KEM_OCR}\n')
+    ghi(goc / 'PHIEN_BAN.txt', f'1\n{config.NO_OCR_ATTACHMENT_MARKER}\n')
     kq = goi_rust([['nap'], ['cau_khai_dia_ban', 'thon'], ['cau_khai_dia_ban', 'dia_ban']], tmp_path / 'du_lieu', goc=goc)
     nap = kq[0]['kq']
-    assert nap['NINE_ROUTER_API_KEY'] == 'a=b' and nap['DIA_BAN'] == DB and nap['PROJECT_ROOT'] == str(goc)
-    assert [nap[k] for k in ('BAN_PHAT_HANH', 'CHI_RA_SOAT', 'CHI_DOI_TEN', 'KHONG_KEM_OCR', 'KHONG_OCR')] == [True, False, False, True, True]
+    assert nap['NINE_ROUTER_API_KEY'] == 'a=b' and nap['LOCALITY'] == DB and nap['PROJECT_ROOT'] == str(goc)
+    assert [nap[k] for k in ('RELEASE', 'REVIEW_ONLY', 'RENAME_ONLY', 'NO_OCR_ATTACHMENT', 'NO_OCR')] == [True, False, False, True, True]
     assert 'nhờ quản trị viên khai danh sách thôn' in kq[1]['kq'] and 'bản cài có kèm địa bàn' in kq[2]['kq']
     assert goi_rust([['nap']], tmp_path, {'NINE_ROUTER_API_KEY': 'co'}, goc)[0]['kq']['NINE_ROUTER_API_KEY'] == 'co'
 

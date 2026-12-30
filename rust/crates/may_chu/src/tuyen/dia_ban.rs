@@ -19,7 +19,7 @@ use crate::xac_thuc::dia_ban_duoc_xem;
 /// config.CAP_TINH, CAP_XA
 const CAP_TINH: [&str; 2] = ["Thành phố", "Tỉnh"];
 const CAP_XA: [&str; 3] = ["Xã", "Phường", "Đặc khu"];
-/// config.DIA_CHI_2_CAP: (mã địa bàn, xa_moi, tinh_moi) — dự phòng khi địa bàn chưa khai Địa chỉ 2 cấp. test_cua_rust.py giữ khớp config.py.
+/// config.ADDRESS_2_LEVEL: (mã địa bàn, xa_moi, tinh_moi) — dự phòng khi địa bàn chưa khai Địa chỉ 2 cấp. test_cua_rust.py giữ khớp config.py.
 pub(super) const DIA_CHI_2_CAP: [(&str, &str, &str); 1] = [("bac_ninh/cam_ly", "Xã Cẩm Lý", "Thành phố Bắc Ninh")];
 
 #[derive(Serialize)]

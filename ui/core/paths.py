@@ -1,6 +1,6 @@
 """
 Đường dẫn và tiện ích liệt kê dữ liệu cho giao diện: đưa scripts/ vào sys.path, nạp config,
-nạp script có tên bắt đầu bằng số, liệt kê file đầu vào / đợt đã có của ĐỊA BÀN đang chọn (config.DIA_BAN).
+nạp script có tên bắt đầu bằng số, liệt kê file đầu vào / đợt đã có của ĐỊA BÀN đang chọn (config.LOCALITY).
 Chưa chọn địa bàn thì mọi hàm liệt kê trả về rỗng (máy chủ giao diện chặn trước khi vào trang).
 """
 
@@ -28,11 +28,11 @@ def load_script(name):
 
 
 def co_dia_ban():
-    return bool(config.DIA_BAN)
+    return bool(config.LOCALITY)
 
 
 def thu_muc_dot(batch_code):
-    return config.thu_muc_dot(batch_code)
+    return config.batch_folder(batch_code)
 
 
 def list_raw_excel():
@@ -44,7 +44,7 @@ def tdp_cua_dot(batch_dirs):
     """(TDP, suy_tu_ten_file) của một đợt: khóa 'tdp' trong phan_loai.json (Bước 1 ghi); đợt cũ chưa có khóa thì suy từ tên
     file --moi đã đọc. Không có Bước 1 → ('', False)."""
     try:
-        log = json.loads((batch_dirs['PHAN_LOAI'] / 'phan_loai.json').read_text(encoding='utf-8'))
+        log = json.loads((batch_dirs['CLASSIFICATION'] / 'phan_loai.json').read_text(encoding='utf-8'))
     except (OSError, ValueError):
         return '', False
     return tdp_tu_log(log)
@@ -56,7 +56,7 @@ def tdp_tu_log(log):
     if log.get('tdp'):
         return ' '.join(config.nfc(log['tdp']).split()), False
     files = log.get('doc_file') or []
-    return (config.tdp_tu_ten_file(files[0].get('file', '')) if files else ''), True
+    return (config.tdp_from_filename(files[0].get('file', '')) if files else ''), True
 
 
 def list_dot(dot_dir=None):
@@ -64,31 +64,31 @@ def list_dot(dot_dir=None):
     'moc_gd1': float})], thư mục mới sửa trước. 'moc_gd1' = mtime của PHAN_LOAI_DAT.xlsx (lúc chạy Bước 1), 0 nếu chưa có —
     dùng để chọn đợt Bước 1 mới nhất của một TDP (mtime thư mục đợt đổi cả khi lưu rà soát / chạy Bước 4-5 nên không dùng được).
     dot_dir: thư mục dot/ của một địa bàn trên máy (lệnh đẩy lên máy chủ trung tâm — không theo địa bàn đang chọn)."""
-    folder = Path(dot_dir) if dot_dir is not None else config.DOT_DIR
+    folder = Path(dot_dir) if dot_dir is not None else config.BATCH_DIR
     if not folder or not folder.exists():
         return []
     result = []
     for entry in folder.iterdir():
         if not entry.is_dir():
             continue
-        batch_dirs = config.thu_muc_dot(entry.name, folder)
+        batch_dirs = config.batch_folder(entry.name, folder)
         tdp, inferred = tdp_cua_dot(batch_dirs)
-        step1_file = batch_dirs['PHAN_LOAI'] / config.PHAN_LOAI_FILE
+        step1_file = batch_dirs['CLASSIFICATION'] / config.CLASSIFICATION_FILE
         result.append((entry.name, {'phan_loai': step1_file.exists(), 'moc_gd1': step1_file.stat().st_mtime if step1_file.exists() else 0.0,
-                             'ocr': batch_dirs['MANIFEST'].exists() or batch_dirs['HO_SO'].exists(),
-                             'ocr_xong': batch_dirs['TONG_KET'].exists(), 'tdp': tdp, 'tdp_suy': inferred}))
+                             'ocr': batch_dirs['MANIFEST'].exists() or batch_dirs['DOSSIER'].exists(),
+                             'ocr_xong': batch_dirs['SUMMARY'].exists(), 'tdp': tdp, 'tdp_suy': inferred}))
     return sorted(result, key=lambda t: (folder / t[0]).stat().st_mtime, reverse=True)
 
 
 def list_tdp(include_unassigned=False, dot_dir=None):
     """{TDP: [mã đợt có Bước 1, Bước 1 chạy gần nhất trước]} của địa bàn — TDP là phạm vi làm việc (profile).
-    Gom theo config.chuan_tdp (không phân biệt hoa/thường, NFC), tên hiển thị lấy của đợt mới nhất.
+    Gom theo config.normalize_tdp (không phân biệt hoa/thường, NFC), tên hiển thị lấy của đợt mới nhất.
     include_unassigned=True: thêm khóa '' cho đợt có Bước 1 nhưng chưa gắn TDP. dot_dir: như list_dot."""
     result, names = {}, {}
     for code, info in sorted(list_dot(dot_dir), key=lambda t: t[1]['moc_gd1'], reverse=True):
         if not info['phan_loai'] or not (info['tdp'] or include_unassigned):
             continue
-        key = config.chuan_tdp(info['tdp'])
+        key = config.normalize_tdp(info['tdp'])
         names.setdefault(key, info['tdp'])
         result.setdefault(names[key], []).append(code)
     return result
@@ -96,20 +96,20 @@ def list_tdp(include_unassigned=False, dot_dir=None):
 
 def tdp_hien():
     """TDP đang chọn ở thanh bên ('' = cả xã)."""
-    return config.chon_tdp(config.DIA_BAN) if config.DIA_BAN else ''
+    return config.choose_tdp(config.LOCALITY) if config.LOCALITY else ''
 
 
 def list_thon():
-    """Danh sách thôn / TDP của địa bàn trong thon.json (config.doc_thon — đơn vị OCR, người dùng chốt 02/11/2026); rỗng khi chưa có
+    """Danh sách thôn / TDP của địa bàn trong thon.json (config.read_villages — đơn vị OCR, người dùng chốt 02/11/2026); rỗng khi chưa có
     file (ô Thôn / TDP ở thanh bên khi đó lấy theo phiên Bước 1 như cũ)."""
-    return config.doc_thon() if config.DIA_BAN else []
+    return config.read_villages() if config.LOCALITY else []
 
 
 def so_ho_so_thon(name):
     """Số hồ sơ (thư mục <Mã>/) đã có trong dau_vao/ho_so_quet/<thôn>/ — cột Hồ sơ của hộp sửa danh sách thôn; tên sai / chưa có → 0."""
-    if not config.DIA_BAN or config.loi_don_vi(name):
+    if not config.LOCALITY or config.unit_error(name):
         return 0
-    folder = config.thu_muc_nguon_ocr(name)
+    folder = config.ocr_source_folder(name)
     return sum(1 for entry in folder.iterdir() if entry.is_dir()) if folder.is_dir() else 0
 
 
@@ -117,16 +117,16 @@ def goi_y_thon():
     """Tên gợi ý cho hộp sửa danh sách thôn (05/11/2026): thư mục con của dau_vao/ho_so_quet/ đã chứa thư mục hồ sơ (chia thôn bằng
     Explorer) và TDP của các phiên Bước 1 — bỏ tên đã có trong thon.json, tên trùng thư mục phường/xã (thư mục cả xã), thư mục bắt
     đầu bằng '_' (_cu_…) và tên không dùng được làm đơn vị OCR."""
-    if not config.DIA_BAN:
+    if not config.LOCALITY:
         return []
-    base_dir, commune = config.INPUT_HO_SO, config.DIA_BAN.split('/')[-1]
+    base_dir, commune = config.INPUT_DOSSIER, config.LOCALITY.split('/')[-1]
     names = [entry.name for entry in sorted(base_dir.iterdir()) if entry.is_dir() and not entry.name.startswith('_')
            and any(child.is_dir() for child in entry.iterdir())] if base_dir.is_dir() else []
-    seen, result = {config.chuan_tdp(item) for item in list_thon()}, []
+    seen, result = {config.normalize_tdp(item) for item in list_thon()}, []
     for item in names + list(list_tdp()):
-        item = config.ten_don_vi(item)
-        if item and not config.loi_don_vi(item) and config.chuan_hoa_ten(item) != commune and config.chuan_tdp(item) not in seen:
-            seen.add(config.chuan_tdp(item))
+        item = config.unit_name(item)
+        if item and not config.unit_error(item) and config.normalize_name(item) != commune and config.normalize_tdp(item) not in seen:
+            seen.add(config.normalize_tdp(item))
             result.append(item)
     return result
 
@@ -135,7 +135,7 @@ def tdp_loc():
     """TDP dùng để LỌC THỬA ở các trang Excel (Bản đồ…): TDP đang chọn nếu nó có phiên Bước 1 riêng (list_tdp), không thì '' = cả xã —
     thôn của thon.json chỉ là đơn vị OCR, Bước 1 có thể chạy một lần cho cả xã (Cẩm Lý)."""
     selected = tdp_hien()
-    return selected if selected and config.chuan_tdp(selected) in {config.chuan_tdp(item) for item in list_tdp()} else ''
+    return selected if selected and config.normalize_tdp(selected) in {config.normalize_tdp(item) for item in list_tdp()} else ''
 
 
 def list_runs():
@@ -152,45 +152,45 @@ def list_ra_soat(batch_code):
     """Các bảng rà soát của một đợt, mới nhất trước (bảng chính "Rà soát <thôn>.xlsx" / ra_soat.xlsx và ra_soat_moi_*.xlsx)."""
     if not co_dia_ban():
         return []
-    folder = config.thu_muc_dot(batch_code)['DOT']
-    return sorted(config.cac_bang_ra_soat(folder), key=lambda table: table.stat().st_mtime, reverse=True)
+    folder = config.batch_folder(batch_code)['BATCH']
+    return sorted(config.review_tables(folder), key=lambda table: table.stat().st_mtime, reverse=True)
 
 
 def don_vi_ocr():
     """Đơn vị OCR của luồng hồ sơ quét (người dùng chốt 29/10/2026, theo thôn 02/11/2026): thôn / TDP đang chọn ở ô Địa bàn làm việc đầu trang; "(cả
-    xã)" → TDP trùng tên thư mục phường nếu có, không thì tên thư mục phường (config.don_vi_ocr — cùng một tên trên mọi máy). Chưa
-    kiểm tên dùng được không — bên gọi xét config.loi_don_vi."""
+    xã)" → TDP trùng tên thư mục phường nếu có, không thì tên thư mục phường (config.ocr_unit — cùng một tên trên mọi máy). Chưa
+    kiểm tên dùng được không — bên gọi xét config.unit_error."""
     selected = tdp_hien()
-    return config.don_vi_ocr(selected, tdp_ds=() if selected else list(list_tdp()))
+    return config.ocr_unit(selected, tdp_list=() if selected else list(list_tdp()))
 
 
 def don_vi_trung_phien(unit):
     """Đơn vị khác (tổ trong list_tdp và đơn vị của "(cả xã)") ra CÙNG mã phiên ocr_<…> với unit — tên chỉ khác dấu / ký tự ('Xuân
-    Đông' và 'Xuân Động'): hai thư mục nguồn, một phiên; Bước 4 dừng khi phiên đã là của đơn vị kia (config.don_vi_khac_cua_phien).
+    Đông' và 'Xuân Động'): hai thư mục nguồn, một phiên; Bước 4 dừng khi phiên đã là của đơn vị kia (config.other_unit_of_session).
     → [tên] (rỗng khi không trùng)."""
     units = list(dict.fromkeys([*list_thon(), *list_tdp()]))
-    session = config.phien_ocr_cua(unit)
-    names = [*units, config.don_vi_ocr('', tdp_ds=units)]
-    return [name for name in dict.fromkeys([config.ten_don_vi(item) for item in names])
-            if not config.loi_don_vi(name) and config.chuan_tdp(name) != config.chuan_tdp(unit) and config.phien_ocr_cua(name) == session]
+    session = config.ocr_session_of(unit)
+    names = [*units, config.ocr_unit('', tdp_list=units)]
+    return [name for name in dict.fromkeys([config.unit_name(item) for item in names])
+            if not config.unit_error(name) and config.normalize_tdp(name) != config.normalize_tdp(unit) and config.ocr_session_of(name) == session]
 
 
 def tinh_trang_ddk(unit):
-    """Hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<đơn vị>/ (config.tinh_trang_ddk)."""
-    return config.tinh_trang_ddk(unit)
+    """Hồ sơ đơn ĐKĐĐ chưa có GCN trong dau_vao/bieu_mau_da_ky/<đơn vị>/ (config.dkdd_status)."""
+    return config.dkdd_status(unit)
 
 
 def tinh_trang_don_vi(unit):
-    """Hồ sơ trong dau_vao/ho_so_quet/<đơn vị>/ và phần chưa OCR (config.tinh_trang_don_vi: 'ho_so', 'sai', 'zip', 'da_ocr',
+    """Hồ sơ trong dau_vao/ho_so_quet/<đơn vị>/ và phần chưa OCR (config.unit_status: 'ho_so', 'sai', 'zip', 'da_ocr',
     'chua_ocr', 'chua_xong', 'thay', 'phien'…)."""
-    return config.tinh_trang_don_vi(unit)
+    return config.unit_status(unit)
 
 
 def bo_ban_do():
-    """Cấu hình bộ bản đồ của địa bàn: {'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} (config.doc_bo_ban_do); chưa chọn địa bàn → rỗng."""
+    """Cấu hình bộ bản đồ của địa bàn: {'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} (config.read_map_set); chưa chọn địa bàn → rỗng."""
     if not co_dia_ban():
         return {'chinh': None, 'bo': {}}
-    return config.doc_bo_ban_do()
+    return config.read_map_set()
 
 
 def _map_set(map_set_code):
@@ -206,7 +206,7 @@ def list_ban_do(map_set_code=None):
     map_set_code = _map_set(map_set_code)
     if not co_dia_ban() or not map_set_code:
         return []
-    folder = config.thu_muc_bo_ban_do(map_set_code)['JSON']
+    folder = config.map_set_folder(map_set_code)['JSON']
     return sap_xep_to(sheet_file.stem for sheet_file in folder.glob('*.json')) if folder.exists() else []
 
 
@@ -247,7 +247,7 @@ def chon_thu_muc(title, start_dir=''):
 
 
 def tracker_path():
-    return config.THEO_DOI_PATH
+    return config.TRACKING_PATH
 
 
 def rel(path):

@@ -13,7 +13,7 @@ PUT  /api/v1/nhap/dia-ban/{id}/ban-giao            {dong: [...], ghi_de?} → s�
 PUT  /api/v1/nhap/dia-ban/{id}/so-theo-doi         {theo_tab: {tab: [...]}, ghi_de?} → sổ theo dõi
 PUT  /api/v1/nhap/dia-ban/{id}/phien-ocr/{mã}      {manifest?, tong_ket?} → phiên OCR (tạo nếu chưa có) → {id}
 PUT  /api/v1/nhap/phien-ocr/{id}/bang/{tên bảng}   {dong: [...], ghi_de?} → bảng rà soát của phiên
-GET  /api/v1/nhap/phien-ocr/{id}/bang/{tên bảng}   → {so_dong, dong: [...]}: bảng đang có trên máy chủ (sửa ở bản web) để day_len
+GET  /api/v1/nhap/phien-ocr/{id}/bang/{tên bảng}   → {row_count, dong: [...]}: bảng đang có trên máy chủ (sửa ở bản web) để day_len
                                                    --keo-ra-soat ghi về máy quản trị (chỉ đọc); bảng không có dòng → 404
 PUT  /api/v1/nhap/dia-ban/{id}/bao-cao             {bao_cao: [{phien ('' = báo cáo gom cả xã), ten, sha256, luc, kiem, cac_phien}]} → báo
                                                    cáo Bước 5 ĐÃ XUẤT ở máy quản trị vào bảng bao_cao (trang Tiến độ, hộp Báo cáo Bước 5);
@@ -209,7 +209,7 @@ class LoToVao(BaseModel):
 class TdpVao(BaseModel):
     tdp: str = Field(default='', max_length=200)
     phien: str = Field(default='', max_length=120)
-    luc: str = Field(default='', max_length=40)        # lúc Bước 1 của phiên chạy trên máy quản trị (phan_loai.json 'thoi_gian')
+    luc: str = Field(default='', max_length=40)        # lúc Bước 1 của phiên chạy trên máy quản trị (phan_loai.json 'time')
     dong: dict[str, dict]
 
 
@@ -270,7 +270,7 @@ def khai_bao(ma: str = '', ai: NguoiHienTai = ADMIN, phien: Session = PHIEN):
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
     thon = phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == db.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
     return {'id': db.id, 'ma': db.ma, 'ten_tinh': db.ten_tinh, 'ten_xa': db.ten_xa, 'ma_xa': db.ma_xa, 'cau_hinh': db.cau_hinh or {},
-            'thon': [{'ten': t.ten, 'thu_tu': t.thu_tu, 'to_ban_do': list(t.to_ban_do or []), 'thon_cu': dict(t.thon_cu or {})} for t in thon]}
+            'thon': [{'ten': t.ten, 'thu_tu': t.thu_tu, 'to_ban_do': list(t.to_ban_do or []), 'thon_cu': dict(t.old_village or {})} for t in thon]}
 
 
 @router.put('/dia-ban')
@@ -303,7 +303,7 @@ def da_lam(id_: int, vao: DaLamVao, ai: NguoiHienTai = DAY_LEN, phien: Session =
     nguoi = None if vao.ghi_de else SS.nguoi_luu_da_lam(phien, id_)
     if nguoi and not SS.da_lam_giong(phien, id_, dl):
         ng = SS.doc_da_lam(phien, id_)[1]
-        return {'so_dong': ng.so_dong, 'giu_may_chu': {'ten': ng.ten, 'nguoi': nguoi[0], 'luc': nguoi[1].isoformat()}}
+        return {'so_dong': ng.row_count, 'giu_may_chu': {'ten': ng.ten, 'nguoi': nguoi[0], 'luc': nguoi[1].isoformat()}}
     n = _nhap(SS.nhap_da_lam, phien, db, dl)
     _ghi(phien, ai, 'da_lam', id_, {'ten': vao.ten, 'so_dong': n})
     return {'so_dong': n}
@@ -321,9 +321,9 @@ def ban_giao(id_: int, vao: DongVao, ai: NguoiHienTai = DAY_LEN, phien: Session 
 def so_theo_doi(id_: int, vao: SoVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_so_theo_doi.rs (đổi ở đây thì đổi ở đó)."""
     _, T = TD.loi()
-    la = [t for t in vao.theo_tab if t not in T.CAC_SHEET_THUA]
+    la = [t for t in vao.theo_tab if t not in T.SHEETS_PARCEL]
     if la or not vao.theo_tab:
-        raise LoiApi(422, DU_LIEU_SAI, f'Sổ theo dõi chỉ có các sheet {", ".join(T.CAC_SHEET_THUA)}.', truong='theo_tab')
+        raise LoiApi(422, DU_LIEU_SAI, f'Sổ theo dõi chỉ có các sheet {", ".join(T.SHEETS_PARCEL)}.', truong='theo_tab')
     kq = _nhap(TD.nhap_so, phien, _dia_ban(phien, id_), vao.theo_tab, ghi_de=vao.ghi_de)
     _ghi(phien, ai, 'theo_doi', id_, {'so_dong': kq, 'ghi_de': vao.ghi_de})
     return {'so_dong': kq}
@@ -334,8 +334,8 @@ def so_theo_doi(id_: int, vao: SoVao, ai: NguoiHienTai = DAY_LEN, phien: Session
 def phien_ocr(id_: int, ma_phien: str, vao: PhienVao, ai: NguoiHienTai = DAY_LEN, phien: Session = PHIEN):
     db = _dia_ban(phien, id_)
     cfg, _, _ = SS.loi()
-    if cfg.loi_ma_phien(ma_phien) or len(ma_phien) > 120:
-        raise LoiApi(422, DU_LIEU_SAI, cfg.loi_ma_phien(ma_phien) or 'Mã phiên dài quá 120 ký tự.', truong='ma_phien')
+    if cfg.session_code_error(ma_phien) or len(ma_phien) > 120:
+        raise LoiApi(422, DU_LIEU_SAI, cfg.session_code_error(ma_phien) or 'Mã phiên dài quá 120 ký tự.', truong='ma_phien')
     ma_phien = cfg.nfc(ma_phien)
     moi = phien.execute(select(M.PhienOcr.id).where(M.PhienOcr.dia_ban_id == db.id, M.PhienOcr.ma == ma_phien)).scalar() is None
     po = HS.lay_phien_ocr(phien, db.id, ma_phien, vao.manifest, vao.tong_ket)
@@ -383,7 +383,7 @@ def bao_cao(id_: int, vao: CacBaoCaoVao, request: Request, ai: NguoiHienTai = DA
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_bao_cao.rs (đổi ở đây thì đổi ở đó).
 
     Báo cáo Bước 5 ĐÃ XUẤT ở máy quản trị (dot/<phiên>/bao_cao/*.xlsx, báo cáo gom bao_cao_ocr/*.xlsx — day_len.bao_cao_may) → bảng
-    bao_cao, để trang Tiến độ của bản web đếm như bản trên máy và hộp Báo cáo Bước 5 liệt kê / tải được (17/11/2026). `duong_dan` như tên
+    bao_cao, để trang Tiến độ của bản web đếm như bản trên máy và hộp Báo cáo Bước 5 liệt kê / tải được (17/11/2026). `paths` như tên
     báo cáo trong sổ bàn giao của máy; `tao_luc` = giờ xuất trên máy (giờ Việt Nam); `kiem` = file kiểm của máy, bỏ `tep_id` của Thông báo
     / hồ sơ xuất kèm (file đó không đẩy lên — không có nút tải); `tham_so.nguon` đánh dấu báo cáo đẩy lên. Cùng đường dẫn: đã là báo
     cáo đẩy lên → cập nhật khi khác (máy xuất lại trong cùng phút đè file), giống thì thôi; là báo cáo MÁY CHỦ TỰ XUẤT → không đụng, trả
@@ -498,7 +498,7 @@ def ho_so(id_: int, vao: LoHoSo, request: Request, ai: NguoiHienTai = DAY_LEN, p
         cac_tep = [(t.ten, t.sha256, kho.mo(t.sha256).stat().st_size, t.so_trang) for t in h.tep]
         kq[HS.ap_ho_so(phien, po, co_san.get(h.ma), h.ma, h.ket_qua, cac_tep)] += 1
     phien.flush()
-    HS.ghi_tom_tat(phien, po, kq)
+    HS.write_summary(phien, po, kq)
     if kq['them'] or kq['sua']:
         _ghi(phien, ai, 'ho_so_phien', po.dia_ban_id, {'phien': po.ma, **kq})
     return kq
@@ -510,13 +510,13 @@ def ho_so_quet(id_: int, vao: HoSoQuetVao, request: Request, ai: NguoiHienTai = 
     kho = _kho(request)
     _dia_ban(phien, id_)
     cfg, _, _ = SS.loi()
-    if cfg.loi_don_vi(vao.don_vi):
-        raise LoiApi(422, DU_LIEU_SAI, cfg.loi_don_vi(vao.don_vi), truong='don_vi')
+    if cfg.unit_error(vao.don_vi):
+        raise LoiApi(422, DU_LIEU_SAI, cfg.unit_error(vao.don_vi), truong='don_vi')
     thieu = sorted({t.sha256 for t in vao.tep if not kho.co(t.sha256)})
     if thieu:
         raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
     try:
-        kq = HQ.ghi(phien, id_, vao.loai, cfg.ten_don_vi(vao.don_vi), [(t.duong, t.sha256, kho.mo(t.sha256).stat().st_size) for t in vao.tep],
+        kq = HQ.ghi(phien, id_, vao.loai, cfg.unit_name(vao.don_vi), [(t.duong, t.sha256, kho.mo(t.sha256).stat().st_size) for t in vao.tep],
                     ai.nguoi.id, remove_others=vao.bo_khac)
     except ValueError as e:
         raise LoiApi(422, DU_LIEU_SAI, str(e), truong='tep') from None
@@ -607,7 +607,7 @@ def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = DAY_LEN
         ma = ingest.ma_tu_thu_muc(v.ma)
         thon = ' '.join(v.thon.split())
         if not ma:
-            kq['loi'].append({'ma': v.ma, 'cau': KT.LOI_MA})
+            kq['loi'].append({'ma': v.ma, 'cau': KT.ERROR_CODE})
             continue
         if thon not in thon_co:
             kq['loi'].append({'ma': ma, 'cau': f'{cap_dia_ban.thon(phien.get(M.DiaBan, id_))} "{thon}" không có trong danh sách {cap_dia_ban.thon(phien.get(M.DiaBan, id_))} của địa bàn trên máy chủ'})
@@ -631,7 +631,7 @@ def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = DAY_LEN
                                           'ly_do': 'da_chuyen_web' if web_chuyen else 'sua_tren_may_chu'})
                 continue
         if v.trang_thai != 'huy':
-            trung = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.khoa_ma == config.khoa_ma_ho_so(ma),
+            trung = phien.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.khoa_ma == config.dossier_code_key(ma),
                                                           M.DonDkdd.trang_thai != 'huy', M.DonDkdd.ma_khach != ma_khach).limit(1)).scalar()
             if trung is not None:
                 kq['trung_ma'].append({'ma': ma, 'ngay': trung.ngay_luu.isoformat(), 'nguon': trung.nguon, 'tu_may': DK.la_don_may(trung)})
@@ -654,7 +654,7 @@ def so_don(id_: int, vao: LoDonMay, request: Request, ai: NguoiHienTai = DAY_LEN
         if v.trang_thai == 'huy':                                  # xóa trên máy: chỉ hủy, giữ nội dung + tệp của đơn trên máy chủ
             gia_tri = {'trang_thai': 'huy', 'form': {**(d.form or {}), **dau}}
         else:
-            gia_tri = {'ma': ma, 'khoa_ma': config.khoa_ma_ho_so(ma), 'thon': thon, 'ho_ten': ' '.join(v.ho_ten.split()), 'mau': v.mau,
+            gia_tri = {'ma': ma, 'khoa_ma': config.dossier_code_key(ma), 'thon': thon, 'ho_ten': ' '.join(v.ho_ten.split()), 'mau': v.mau,
                        'so_thua': v.so_thua, 'ngay_luu': v.ngay_luu, 'ky_bu_luc': _gio_vn(v.ky_bu_luc), 'trang_thai': v.trang_thai,
                        'chuyen': chuyen, 'form': {**v.form, **dau}, **{c: tep.get(c) for c, _, _ in DK.LOAI_TEP.values()}}
         if d is None:

@@ -1,6 +1,6 @@
 """Sổ sách xlsx bản Rust (rust/crates/so_sach qua module banin_loi) trùng bản Python: bảng rà soát (ocr/review.py — đọc, tạo, sửa ô, thêm
 dòng tay, xóa dòng, nối dòng Bước 4), nhật ký quy chủ và áp vào file phân loại (quy_chu.py), sổ bàn giao (ban_giao.py), chia bảng rà soát
-(ui/core/chia_gop_ra_soat.py); và công tắc loi_rust.chon_sua. Đọc so từng dòng, ghi so từng ô (trung_tam/so_xlsx.py). Bỏ qua khi chưa
+(ui/core/chia_gop_ra_soat.py); và công tắc loi_rust.choose_edit. Đọc so từng dòng, ghi so từng ô (trung_tam/so_xlsx.py). Bỏ qua khi chưa
 dựng module. Dữ liệu giả."""
 
 import logging
@@ -34,7 +34,7 @@ def m():
     ung = [os.environ.get(loi_rust.ENV_FILE)]
     ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
     tep = next((str(u) for u in ung if u and os.path.isfile(u)), None)
-    mod = loi_rust.nap(tep) if tep else None
+    mod = loi_rust.load(tep) if tep else None
     if mod is None or not hasattr(mod, 'doc_ra_soat'):
         pytest.skip('chưa dựng module banin_loi (cargo build --release -p banin_loi_py trong rust/)')
     return mod
@@ -383,7 +383,7 @@ def test_chia_o_xa_o_dong_bi_bo(m, tmp_path):
 
 
 def _td(d):
-    td = {'DOT': d, 'HO_SO': d / 'ho_so', 'MANIFEST': d / 'manifest.json', 'TONG_KET': d / 'tong_ket.json', 'LOG': d / 'log'}
+    td = {'BATCH': d, 'DOSSIER': d / 'ho_so', 'MANIFEST': d / 'manifest.json', 'SUMMARY': d / 'tong_ket.json', 'LOG': d / 'log'}
     return td
 
 
@@ -409,7 +409,7 @@ def test_chia_phien_trung(m, tmp_path):
             j = cg.split_session(td, bang, 'p', giao, 'data/x/y/dot/p', luc)
             j['thu_muc'] = Path(j['thu_muc']).name
         else:
-            j, t = m.chia_phien_ra_soat((td['DOT'], td['HO_SO'], td['MANIFEST'], td['TONG_KET']), bang, 'p', giao, 'data/x/y/dot/p',
+            j, t = m.chia_phien_ra_soat((td['BATCH'], td['DOSSIER'], td['MANIFEST'], td['SUMMARY']), bang, 'p', giao, 'data/x/y/dot/p',
                                         luc.isoformat())
             j['thu_muc'] = Path(t).name
         kq[ban] = j, d / 'chia' / j['id']
@@ -457,8 +457,8 @@ def _nk_dong(r, i):
     return {'Thời điểm': r.choice(['', f'2026-11-{r.randint(10, 20)} {r.randint(0, 23):02d}:{r.randint(0, 59):02d}:00', '2026-11-15', 'hôm qua',
                                    '2026-11-15T08:00', '20261116']),
             'Máy': r.choice(['', 'MAY-1']), 'TDP': r.choice(['', 'Tổ 1', 'TỔ  1', 'Tổ 2']), 'Phiên': 'p1',
-            'Sheet': r.choice(['TỔNG HỢP', quy_chu.NGOAI_DS]), 'Mã tờ-thửa': f'{r.randint(1, 3)}-{r.randint(1, 30)}',
-            'Cột': r.choice(quy_chu.COT_SUA + ('Khác',)), 'Cũ': '', 'Mới': r.choice(['Nguyễn Văn Giả', '', '=> ghi chú', '#N/A', 'Trần Thị Thử'])}
+            'Sheet': r.choice(['TỔNG HỢP', quy_chu.OUTSIDE_LIST]), 'Mã tờ-thửa': f'{r.randint(1, 3)}-{r.randint(1, 30)}',
+            'Cột': r.choice(quy_chu.COLUMN_EDIT + ('Khác',)), 'Cũ': '', 'Mới': r.choice(['Nguyễn Văn Giả', '', '=> ghi chú', '#N/A', 'Trần Thị Thử'])}
 
 
 def test_nhat_ky_trung(m, tmp_path):
@@ -469,17 +469,17 @@ def test_nhat_ky_trung(m, tmp_path):
         quy_chu._write_journal(a, dong, '2026-11-23 10:00:00', 'MAY')
         m.ghi_nhat_ky_quy_chu(b, dong, '2026-11-23 10:00:00', 'MAY')
         _so_tep(a, b)
-    assert quy_chu.doc_nhat_ky(a) == m.doc_nhat_ky_quy_chu(a) == m.doc_nhat_ky_quy_chu(b)
+    assert quy_chu.read_journal(a) == m.doc_nhat_ky_quy_chu(a) == m.doc_nhat_ky_quy_chu(b)
     assert sorted(p.name for p in a.parent.rglob('*')) == sorted(p.name for p in b.parent.rglob('*'))     # sao lưu đầu ngày
     nk = [_nk_dong(r, i) for i in range(300)]
     for tdp in (None, '', 'tổ 1'):
-        assert quy_chu.moi_nhat(nk, tdp) == m.moi_nhat_quy_chu(nk, tdp)
+        assert quy_chu.latest(nk, tdp) == m.moi_nhat_quy_chu(nk, tdp)
     wb = openpyxl.Workbook()
     wb.active.title = 'Khác'
     wb.save(tmp_path / 'sai.xlsx')
     (tmp_path / 'hong.xlsx').write_bytes(b'x')
     for f in ('sai.xlsx', 'hong.xlsx'):
-        assert _loi(quy_chu.doc_nhat_ky, tmp_path / f) == _loi(m.doc_nhat_ky_quy_chu, tmp_path / f)
+        assert _loi(quy_chu.read_journal, tmp_path / f) == _loi(m.doc_nhat_ky_quy_chu, tmp_path / f)
 
 
 def _phan_loai(f, r):
@@ -497,7 +497,7 @@ def _phan_loai(f, r):
 def test_ap_quy_chu_trung(m, tmp_path):
     r = random.Random(5)
     nk = [_nk_dong(r, i) for i in range(200)]
-    can = quy_chu.moi_nhat(nk, None)
+    can = quy_chu.latest(nk, None)
     a, b = _hai(tmp_path, 'PHAN_LOAI_DAT.xlsx', 'phan_loai')
     _phan_loai(a, r)
     shutil.copy2(a, b)
@@ -507,7 +507,7 @@ def test_ap_quy_chu_trung(m, tmp_path):
     assert sorted(p.name for p in a.parent.rglob('*')) == sorted(p.name for p in b.parent.rglob('*'))
     # lần hai không đổi gì; file bị ghi lại giữa chừng → RuntimeError
     assert quy_chu._apply_file(a, can, (a.stat().st_mtime_ns, a.stat().st_size))['o'] == 0 == m.ap_quy_chu(b, can, (1, 1))['o']
-    can2 = quy_chu.moi_nhat(nk + [dict(nk[0], **{'Thời điểm': '2027-01-01 00:00:00', 'Sheet': 'x', 'Cột': 'Tên chủ', 'Mới': 'Mới Hơn'})])
+    can2 = quy_chu.latest(nk + [dict(nk[0], **{'Thời điểm': '2027-01-01 00:00:00', 'Sheet': 'x', 'Cột': 'Tên chủ', 'Mới': 'Mới Hơn'})])
     assert _loi(quy_chu._apply_file, a, can2, (1, 1)) == _loi(m.ap_quy_chu, b, can2, (1, 1))
 
 
@@ -517,28 +517,28 @@ def test_chon_sua(m, tmp_path, monkeypatch, caplog):
     monkeypatch.setattr(loi_rust, 'DIFFS', type(loi_rust.DIFFS)())
     goc, rows = _bang_kho(tmp_path)
     doi, moi = _sua_ca(rows)[0]
-    so = loi_rust.chon_sua('sua_ra_soat', m=m, mode='so')(review._ghi_review)
+    so = loi_rust.choose_edit('sua_ra_soat', m=m, mode='so')(review._ghi_review)
     a, b = _hai(tmp_path / 's')
     shutil.copy2(goc, a)
     shutil.copy2(goc, b)
     with caplog.at_level(logging.WARNING, logger='loi_rust'):
         assert so(a, doi, moi, None) == review._ghi_review(b, doi, moi, None)
-        so_noi = loi_rust.chon_sua('noi_ra_soat', m=m, mode='so')(review._noi)
+        so_noi = loi_rust.choose_edit('noi_ra_soat', m=m, mode='so')(review._noi)
         assert so_noi(a, rows[:3], [], {}, (), '', None, 5, None) == (0, 0, [])
-        so_doc = loi_rust.chon_doc('doc_ra_soat', m=m, mode='so')(review.read_review)
+        so_doc = loi_rust.choose_read('doc_ra_soat', m=m, mode='so')(review.read_review)
         assert so_doc(a, True) == review.read_review(b, True)
-        so_tao = loi_rust.chon_sua('tao_ra_soat', m=m, mode='so')(review.write_review)
+        so_tao = loi_rust.choose_edit('tao_ra_soat', m=m, mode='so')(review.write_review)
         (tmp_path / 'moi').mkdir()
         so_tao(tmp_path / 'moi' / 'ra_soat.xlsx', *_bo(10))
-        so_loc = loi_rust.chon_sua('loc_bang_ra_soat', lambda g, ra, n, d, mas, dau: g(n, ra or d, mas, dau), file_index=1, m=m, mode='so')(cg.filter_table)
+        so_loc = loi_rust.choose_edit('loc_bang_ra_soat', lambda g, ra, n, d, mas, dau: g(n, ra or d, mas, dau), file_index=1, m=m, mode='so')(cg.filter_table)
         so_loc(goc, tmp_path / 'loc.xlsx', {rows[0]['_ma_ho_so']}, {'id': 'x'})
     assert not loi_rust.DIFFS and not [x for x in caplog.records if 'lệch' in x.getMessage() or 'không so' in x.getMessage()]
     review._noi(b, rows[:3], [], {}, (), '', None, 5, None)
     _so_tep(a, b)
-    chay = loi_rust.chon_sua('sua_ra_soat', m=m, mode='1')(review._ghi_review)
+    chay = loi_rust.choose_edit('sua_ra_soat', m=m, mode='1')(review._ghi_review)
     with pytest.raises(KeyError):
         chay(a, {'khong co': {}}, [], None)
-    assert loi_rust.chon_sua('sua_ra_soat', m=m, mode='0')(review._ghi_review) is review._ghi_review
+    assert loi_rust.choose_edit('sua_ra_soat', m=m, mode='0')(review._ghi_review) is review._ghi_review
 
 
 def test_chon_sua_so_nhan_ra_ghi_khi_gio_sua_khong_doi(tmp_path, monkeypatch):
@@ -566,7 +566,7 @@ def test_chon_sua_so_nhan_ra_ghi_khi_gio_sua_khong_doi(tmp_path, monkeypatch):
     p = tmp_path / 'x' / 'ra_soat.xlsx'
     p.parent.mkdir()
     p.write_text('cũ', encoding='utf-8')
-    assert loi_rust.chon_sua('sua', m=Gia, mode='so')(sua)(p, 'a') == 'a'
+    assert loi_rust.choose_edit('sua', m=Gia, mode='so')(sua)(p, 'a') == 'a'
     assert not loi_rust.DIFFS and p.read_text(encoding='utf-8') == 'py a dài hơn'
 
 
@@ -596,7 +596,7 @@ def test_chon_sua_so_ben_vung(tmp_path, monkeypatch, caplog):
         Path(path).write_text(f'py {x}', encoding='utf-8')
         return x
     monkeypatch.setattr(loi_rust, 'DIFFS', type(loi_rust.DIFFS)())
-    f = loi_rust.chon_sua('sua', m=Gia, mode='so')(sua)
+    f = loi_rust.choose_edit('sua', m=Gia, mode='so')(sua)
     p = tmp_path / 'x' / 'ra_soat.xlsx'
     p.parent.mkdir()
     with caplog.at_level(logging.INFO, logger='loi_rust'):

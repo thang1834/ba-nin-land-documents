@@ -11,7 +11,7 @@ Vùng tạm <gốc>/data/<tỉnh>/<xã>/:
                                            ghi vào, hoặc `day_len --tep dot/<phiên>/phan_loai`)
   theo_doi/THEO_DOI_GCN.xlsx                sổ dựng lại từ CSDL (theo_doi.dung_file); địa bàn chưa có sổ thì Bước 2 tạo sổ mới
 
-Xong thì theo_doi.ap_tu_file đưa về CSDL ĐÚNG hai thứ Bước 2 được làm với sổ: thửa mới (nối cuối sheet THEO DÕI) và ô COT_DIEN còn
+Xong thì theo_doi.ap_tu_file đưa về CSDL ĐÚNG hai thứ Bước 2 được làm với sổ: thửa mới (nối cuối sheet THEO DÕI) và ô COLUMN_FILL còn
 trống của dòng cũ (xã / tờ-thửa 3 cấp). Cột vàng và mọi ô khác của dòng cũ không
 đụng tới, nên người đang sửa sổ trong lúc Bước 2 chạy không mất gì. Sheet "Xung đột nguồn" không lưu thành bảng: số dòng + 200 dòng
 đầu nằm ở `ket_qua.xung_dot` của việc.
@@ -49,7 +49,7 @@ logger = logging.getLogger('trung_tam.buoc_2')
 def duong_nguon(batch):
     """Đường dẫn của danh sách phân loại phiên `batch` trong cây tệp của địa bàn."""
     config, _, _ = BOOKS.loi()
-    return f'dot/{batch}/phan_loai/{config.PHAN_LOAI_FILE}'
+    return f'dot/{batch}/phan_loai/{config.CLASSIFICATION_FILE}'
 
 
 def xep(session, creator_id, locality_id, batch):
@@ -76,10 +76,10 @@ def _build_workspace(session, store, root, locality, batch):
     except KhongCoTep:
         raise KhongChayDuoc('Máy chủ thiếu tệp danh sách phân loại — quản trị viên đưa file lên lại.') from None
     dirs = bo_chay.dung_dia_ban(session, root, locality)
-    source = config.thu_muc_dot(batch, dot_dir=dirs['DOT_DIR'])['PHAN_LOAI'] / config.PHAN_LOAI_FILE
+    source = config.batch_folder(batch, batch_dir=dirs['BATCH_DIR'])['CLASSIFICATION'] / config.CLASSIFICATION_FILE
     source.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(stored_path, source)
-    tracker_path = Path(dirs['THEO_DOI_PATH'])
+    tracker_path = Path(dirs['TRACKING_PATH'])
     return source, tracker_path, TRACKING.dung_file(session, locality.id, tracker_path)
 
 
@@ -87,8 +87,8 @@ def chay_buoc_2(root, locality_code, source):
     """Chạy scripts/2_gcn_tracker.py trên vùng tạm → (mã thoát, toàn bộ chữ script in ra)."""
     config, _, _ = BOOKS.loi()
     import lenh_rust                       # BANIN_LENH_RUST có buoc-2: lệnh Rust `banin buoc-2` (mặc định Python)
-    command = lenh_rust.lenh(bo_chay.GOC_DU_AN / 'scripts' / '2_gcn_tracker.py', ['--input', str(source)])
-    env = {**os.environ, config.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': locality_code, 'PYTHONIOENCODING': 'utf-8', config.KHO_BACKEND_ENV: 'local'}
+    command = lenh_rust.command(bo_chay.GOC_DU_AN / 'scripts' / '2_gcn_tracker.py', ['--input', str(source)])
+    env = {**os.environ, config.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': locality_code, 'PYTHONIOENCODING': 'utf-8', config.STORE_BACKEND_ENV: 'local'}
     try:
         process = subprocess.run(command, env=env, cwd=str(bo_chay.GOC_DU_AN), capture_output=True, text=True, encoding='utf-8', errors='replace',
                            timeout=SCRIPT_TIMEOUT_SECONDS)
@@ -144,7 +144,7 @@ def lam(session_factory, store, job_id, claim, run_step=None):
             with session_factory.begin() as session:
                 TRACKING.khoa_ghi_so(session, locality_id)                       # Bước 5 / ghi sổ nền ở làn kia có thể đang ghi cùng sổ
                 lich_su.dat_viec(session, creator_id, bo_them=True)         # thửa thêm hàng loạt: không ghi từng dòng thêm vào lịch sử
-                result = TRACKING.ap_tu_file(session, locality_id, tracker_path, tracker_before or {}, chi_cot=tracker.COT_DIEN)
+                result = TRACKING.ap_tu_file(session, locality_id, tracker_path, tracker_before or {}, chi_cot=tracker.COLUMN_FILL)
                 lich_su.dat(session, bo_them=False)
                 summary = {**result, 'buoc_2': batch, 'so_moi': tracker_before is None, 'xung_dot': conflicts['tong']}
                 if result['sua'] or result['them']:

@@ -670,7 +670,7 @@ async fn mot<T: NguonToken>(
     dong_bo(db_url, kn, dr, db, &ten_xa, cap_xa, bay_gio).await.map(Some)
 }
 
-/// (tên xã, cấp xã) của địa bàn — cấp như `cap_dia_ban.cap_xa`: Địa chỉ 2 cấp của địa bàn → bảng có sẵn (config.DIA_CHI_2_CAP: chỉ Xã Cẩm
+/// (tên xã, cấp xã) của địa bàn — cấp như `cap_dia_ban.cap_xa`: Địa chỉ 2 cấp của địa bàn → bảng có sẵn (config.ADDRESS_2_LEVEL: chỉ Xã Cẩm
 /// Lý) → ''. Không có địa bàn → None.
 pub async fn xa_cua(kn: &mut PgConnection, db: i64) -> Result<Option<(String, &'static str)>, LoiSheet> {
     let r = sqlx::query(

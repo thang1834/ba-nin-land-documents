@@ -22,7 +22,7 @@ NHAN_CHENH = ('CHENH_SO_THUA', 'CHENH_DIEN_TICH')
 
 
 def _chuan_ma(v):
-    return re.sub(r'[^A-Z0-9]', '', config.khong_dau(str(v or '')).upper())
+    return re.sub(r'[^A-Z0-9]', '', config.unaccented(str(v or '')).upper())
 
 
 def _so(v):
@@ -56,7 +56,7 @@ def doc_excel_dia_chinh(path):
     dong_tieu_de = None
     for i, h in enumerate(hang[:10]):
         for j, v in enumerate(h or ()):
-            t = config.khong_dau(str(v or '')).lower()
+            t = config.unaccented(str(v or '')).lower()
             if 'phat hanh' in t or 'so gcn' in t or 'ma gcn' in t:
                 cot.setdefault('ma', j)
             elif 'dien tich' in t:
@@ -145,7 +145,7 @@ def _zip_pdf(tep_theo_ma, cac_ma, dich):
 
 
 def dong_goi_hai_bo(template, rows_dat, rows_chua, tep_theo_ma, thu_muc, ten_goc, pdf_chua_xac_dinh=()):
-    """Hai bộ ĐẠT / CHƯA CHUẨN trong thu_muc: mỗi bộ <ten_goc>_DAT.xlsx (chỉ BIEU 01) +
+    """Hai bộ ĐẠT / CHƯA CHUẨN trong folder: mỗi bộ <ten_goc>_DAT.xlsx (chỉ BIEU 01) +
     <ten_goc>_DAT_PDF.zip + <ten_goc>_DAT_loi.txt (tương tự _CHUA_CHUAN); PDF chưa xác định →
     <ten_goc>_CHUA_XAC_DINH_PDF.zip. Không ghi đè file đã có. → tóm tắt dict."""
     thu_muc = Path(thu_muc)

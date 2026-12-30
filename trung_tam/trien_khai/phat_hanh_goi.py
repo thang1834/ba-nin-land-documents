@@ -101,7 +101,7 @@ def main(argv=None):
     parser.add_argument('--khoa', dest='key', metavar='KHOA', required=True, help='file khóa SSH riêng (ví dụ .secrets/oracle_vps)')
     parser.add_argument('--ghi-chu', dest='notes', metavar='GHI_CHU', default='', help='một hai câu về bản này — hiện cho người dùng cạnh nút Cập nhật')
     parser.add_argument('--khoa-ky', dest='signing_key', metavar='KHOA_KY', help='khóa riêng ký bản cập nhật (mặc định .secrets/cap_nhat_app.key)')
-    parser.add_argument('--loai', dest='package_type', metavar='LOAI', help='phát gói này cho một loại khác loại của nó — máy đang cài loại đó (vd BaNin_KhongOCR, gói cũ) nhận gói '
+    parser.add_argument('--loai', dest='package_type', metavar='KIND', help='phát gói này cho một loại khác loại của nó — máy đang cài loại đó (vd BaNin_KhongOCR, gói cũ) nhận gói '
                                   'này rồi từ đó theo loại của gói (16/11/2026: gói mặc định không kèm OCR thay cho BaNin_KhongOCR)')
     args = parser.parse_args(argv)
     if args.package_type and not goi_ma.LOAI.fullmatch(args.package_type):

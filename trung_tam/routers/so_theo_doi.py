@@ -8,7 +8,7 @@ GET   /api/v1/dia-ban/{id}/so-theo-doi   quyền xem — ?tab=&tim=&gcn=&don=&ca
                                          SSE /api/v1/su-kien?tu=…). gcn / don: "Đã nộp" | "Chưa nộp". Mỗi dòng kèm `_mo` (cột Xem hồ sơ):
                                          null khi dòng không ghi mã hồ sơ, không thì {ma, phien, co: máy chủ có hồ sơ đó không};
                                          `cot_mo`: các cột `_mo` đọc. Xem theo thôn (20/11/2026 — trung_tam/theo_doi_thon.py): `theo` =
-                                         thon | thon_cu → `nhom_thon` [{ten, tong, gcn, don, thieu}] của cả sheet; `thon` = một nhóm trong
+                                         thon | old_village → `nhom_thon` [{ten, tong, gcn, don, thieu}] của cả sheet; `thon` = một nhóm trong
                                          đó → chỉ thửa của nhóm (tờ chung tính cho mọi thôn có tờ). Kèm `co_thon` / `co_thon_cu` (địa bàn
                                          đã khai tờ thôn / thôn cũ), `google_sheet` (máy chủ nối Drive), `duoc_sua`
 POST  /api/v1/dia-ban/{id}/so-theo-doi/google-sheet
@@ -92,7 +92,7 @@ def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', 
     if sap and sap not in T.ALL_COLUMNS:
         raise LoiApi(422, DU_LIEU_SAI, f'Không có cột "{sap}" để sắp xếp.', truong='sap')
     pt = TT.PhanThon(phien, id_)
-    t = TT._modules()[0].chu_thon(pt.cap_xa)                              # phường: TDP (28/11/2026)
+    t = TT._modules()[0].village_owner(pt.commune_level_name)                              # phường: TDP (28/11/2026)
     if theo and (theo not in TT.THEO or not pt.co(theo)):
         raise LoiApi(422, DU_LIEU_SAI, 'Địa bàn chưa khai ' + ('thôn cũ' if theo == 'thon_cu' else f'tờ bản đồ của {t}') + ' để xem theo đó.',
                      truong='theo')
@@ -220,13 +220,13 @@ def _ho_so_cua_dong(phien, ai, id_):
 def ho_so_cua_dong(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     ma, ma_phien, hs_id = _ho_so_cua_dong(phien, ai, id_)
     return {'ma': ma, 'phien': ma_phien,
-            'tep': [{'id': tid, 'ten': ten, 'so_trang': so_trang, 'co': co} for tid, ten, so_trang, co, _ in TD.tep_ho_so(phien, hs_id)]}
+            'tep': [{'id': tid, 'ten': ten, 'so_trang': so_trang, 'co': co} for tid, ten, so_trang, co, _ in TD.file_dossier(phien, hs_id)]}
 
 
 @router.get('/so-theo-doi/{id_}/ho-so/tep/{tep_id}')
 def tep_ho_so(id_: int, tep_id: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     ma, _, hs_id = _ho_so_cua_dong(phien, ai, id_)
-    tep = next((t for t in TD.tep_ho_so(phien, hs_id) if t[0] == tep_id), None)       # chỉ file của hồ sơ của chính dòng này
+    tep = next((t for t in TD.file_dossier(phien, hs_id) if t[0] == tep_id), None)       # chỉ file của hồ sơ của chính dòng này
     if tep is None:
         raise LoiApi(404, KHONG_CO, 'Hồ sơ của dòng này không có file đó — mở lại hộp Xem hồ sơ.')
     kho = request.app.state.kho_tep

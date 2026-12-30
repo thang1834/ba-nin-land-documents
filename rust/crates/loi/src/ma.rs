@@ -13,7 +13,7 @@ pub fn ten_thu_muc_ho_so(ma: &str) -> String {
     cat(cat(&s).trim_end_matches('.')).to_string()
 }
 
-/// `config.khoa_ma_ho_so`
+/// `config.dossier_code_key`
 pub fn khoa_ma_ho_so(ma: &str) -> String {
     py::casefold(&ten_thu_muc_ho_so(&nfc(ma)))
 }

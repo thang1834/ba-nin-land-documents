@@ -9,7 +9,7 @@
 //!   `cau_hinh`), [`nha_mac_dinh`] = `config.LLM_PROVIDERS`
 //! - [`nguyen_nhan`], [`mo_ta_nguyen_nhan`], [`is_quota_error`], [`is_timeout_error`], [`thong_diep_loi`], [`gon`]
 //! - [`anh::anh_gui`] = `_image_payload` (crate `image`), [`anh::NguonTep`]
-//! - [`LLM_DUOC_GUI`] = `config.LLM_DUOC_GUI`, [`ly_do_chan`] = `ly_do_chan` — cổng loại ảnh (BM-10): nơi gửi ảnh ngoài cầu Python
+//! - [`LLM_SEND_ALLOWED`] = `config.LLM_SEND_ALLOWED`, [`ly_do_chan`] = `ly_do_chan` — cổng loại ảnh (BM-10): nơi gửi ảnh ngoài cầu Python
 //!   (`banin buoc-4`, `trang.rs`) kiểm trước [`doc_trang_dem`]; cầu Python (crate `py`) đã qua cổng của `transcribe` bản Python
 //!
 //! Chỉ HTTP thường (9router ở http://127.0.0.1): `https://` hay URL lạ → [`KhongChac`] trước khi gửi gì. Dạng phản hồi mà bản Python
@@ -73,16 +73,16 @@ pub const PROMPT_VIET_TAY: &str = concat!(
 );
 /// Yêu cầu thử của thu_model (không ảnh / dữ liệu cá nhân)
 pub const PROMPT_THU: &str = "Trả lời đúng một chữ: OK";
-/// `config.LLM_DUOC_GUI` (BM-10): loại ảnh được gửi model — khóa của `config.LLM_LOAI_ANH` ('gcn' GCN, 'gt' thẻ CCCD, 'don' hồ sơ
+/// `config.LLM_SEND_ALLOWED` (BM-10): loại ảnh được gửi model — khóa của `config.LLM_LOAI_ANH` ('gcn' GCN, 'gt' thẻ CCCD, 'don' hồ sơ
 /// đơn ĐKĐĐ, 'phieu_ke_thua' Phiếu kê thửa); pytest so với config.py.
-pub const LLM_DUOC_GUI: &[&str] = &["gcn", "gt", "don", "phieu_ke_thua"];
+pub const LLM_SEND_ALLOWED: &[&str] = &["gcn", "gt", "don", "phieu_ke_thua"];
 
-/// `llm_ocr.ly_do_chan`: None khi `loai_anh` có trong [`LLM_DUOC_GUI`], không thì câu lý do (trùng bản Python) — nơi gọi không gửi gì,
+/// `llm_ocr.ly_do_chan`: None khi `loai_anh` có trong [`LLM_SEND_ALLOWED`], không thì câu lý do (trùng bản Python) — nơi gọi không gửi gì,
 /// coi như model không đọc được (None, lý do).
 pub fn ly_do_chan(loai_anh: Option<&str>) -> Option<String> {
     match loai_anh {
         None | Some("") => Some("chặn gửi model: lời gọi không ghi loại ảnh (loai_anh=)".into()),
-        Some(l) if !LLM_DUOC_GUI.contains(&l) => Some(format!("chặn gửi model: loại ảnh '{l}' không có trong config.LLM_DUOC_GUI")),
+        Some(l) if !LLM_SEND_ALLOWED.contains(&l) => Some(format!("chặn gửi model: loại ảnh '{l}' không có trong config.LLM_SEND_ALLOWED")),
         Some(_) => None,
     }
 }
@@ -155,7 +155,7 @@ pub struct TuyChon {
     pub canh_thu_lai: u32,
     /// Giây ngủ trước mỗi lần thử lại 429/5xx (RETRY_WAIT)
     pub cho_thu_lai: Vec<f64>,
-    /// `config.LLM_NHO_DEM_PROMPT`: câu lệnh thành tin system đặt đầu yêu cầu ([`yeu_cau_doc`])
+    /// `config.LLM_CACHE_PROMPT`: câu lệnh thành tin system đặt đầu yêu cầu ([`yeu_cau_doc`])
     pub he_thong: bool,
 }
 
@@ -241,7 +241,7 @@ fn duoi_goi(n: &NhaCungCap) -> String {
     }
 }
 
-/// Yêu cầu đọc một ảnh (`_call_openai` / `_call_gemini`, phần dựng). `he_thong` = `config.LLM_NHO_DEM_PROMPT` (`_nho_dem`): câu
+/// Yêu cầu đọc một ảnh (`_call_openai` / `_call_gemini`, phần dựng). `he_thong` = `config.LLM_CACHE_PROMPT` (`_nho_dem`): câu
 /// lệnh thành tin system đặt đầu (Gemini: `systemInstruction`), tin người dùng chỉ còn ảnh — để nhớ đệm được phần đầu yêu cầu.
 pub fn yeu_cau_doc(n: &NhaCoKhoa, b64: &str, prompt: &str, cho: f64, he_thong: bool) -> YeuCau {
     let url = format!("{}{}", goc_bo_gach(&n.nha.goc), duoi_goi(&n.nha));

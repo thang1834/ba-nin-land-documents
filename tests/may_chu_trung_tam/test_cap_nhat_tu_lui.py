@@ -412,7 +412,7 @@ def test_ban_cu_cung_khong_qua_kiem_khoi_thi_bao_to(tmp_path, gia, ly_do):
 def test_lui_ca_bo_rust_vua_doi_bang_rust_lui(tmp_path, vo_rust, rust_cu, rust_cai, lui):
     """Bộ Rust gửi kèm (gui_rust=True: có file thật dưới $MOI/rust nên điều kiện `find` của script thỏa): `rust cai` trước khi dừng
     như cũ (qua vỏ banin-van-hanh khi bản Rust của lệnh vận hành đã bật, không thì van_hanh.py của bản mới). Bản mới không lên: lượt
-    này vừa đổi hien_tai thì `rust lui` (lệnh sẵn có, của bản cũ) trước khi chạy lại;
+    này vừa đổi current thì `rust lui` (lệnh sẵn có, của bản cũ) trước khi chạy lại;
     bộ Rust không đổi (rust cai hỏng / cùng bản) thì không gọi; cài lần đầu (chưa có bộ trước) thì giữ và cảnh báo. Thư mục migration
     vẫn còn đủ trong bản hỏng ở hong/ (đã dời ra trước chỗ xét `rust cai` rồi trả về)."""
     may = May(tmp_path, rust_cu=rust_cu, vo_rust=vo_rust, gui_rust=True)

@@ -1,6 +1,6 @@
 """`banin thong-bao` (rust/crates/banin/src/thong_bao.rs) thay scripts/thong_bao_kq.xuat (Bước 5 --thong-bao) qua công tắc
 BANIN_LENH_RUST: chạy xuat() hai lần trên cùng một cây dữ liệu giả (lần đầu Python, lần sau bật bản Rust) rồi so dòng in, kết quả trả về,
-file Word (từng phần XML chuẩn hóa — loi_rust_tep.so_docx), sổ số thông báo (từng byte, che giờ ghi) và mọi file khác.
+file Word (từng phần XML chuẩn hóa — loi_rust_tep.number_docx), sổ số thông báo (từng byte, che giờ ghi) và mọi file khác.
 
 Phần cần nhị phân bỏ qua khi chưa dựng (`cargo build --release -p banin` trong rust/)."""
 
@@ -192,7 +192,7 @@ def _so_cay(a, b):
     assert sorted(a) == sorted(b)
     for k in a:
         if k.endswith('.docx'):
-            assert LT.so_docx(a[k], b[k]) == [], k
+            assert LT.number_docx(a[k], b[k]) == [], k
         elif k.endswith('so_thong_bao.json'):
             assert GIO.sub('"luc": ""', a[k].decode()) == GIO.sub('"luc": ""', b[k].decode()), k
         else:
@@ -238,7 +238,7 @@ def test_ma_json():
 
 def test_tat_thi_khong_goi_rust(monkeypatch):
     monkeypatch.delenv(lenh_rust.ENV_NAME, raising=False)
-    assert lenh_rust.nhi_phan('thong-bao') is None
+    assert lenh_rust.second_part('thong-bao') is None
     assert TK._export_rust([], 'x.xlsx', None, None, None) is None
 
 
@@ -248,5 +248,5 @@ def test_chu_khong_ma_hoa_duoc_lam_bang_python(monkeypatch, tmp_path):
     tep.write_bytes(b'')                                                # không được gọi tới
     monkeypatch.setenv(lenh_rust.ENV_NAME, 'thong-bao')
     monkeypatch.setenv(lenh_rust.ENV_FILE, str(tep))
-    monkeypatch.setattr(TK.config, 'DIA_BAN', DB)
+    monkeypatch.setattr(TK.config, 'LOCALITY', DB)
     assert TK._export_rust([dong('CHUACOGIAY_1_2_3', H='a\ud800b')], tmp_path / BC, None, None, None) is None

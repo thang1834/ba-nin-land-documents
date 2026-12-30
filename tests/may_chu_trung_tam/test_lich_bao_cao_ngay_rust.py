@@ -41,11 +41,11 @@ def may_lich(engine_thu, url_thu, tmp_path_factory):
     tm = tmp_path_factory.mktemp('lich_bcn')
     m = May()
     m.tm, m.engine, m.url, m.ten, m.kho = tm, engine_thu, url_thu, http_that.kiem_csdl_thu(url_thu), tm / 'kho'
-    m.bin = tm / 'rust'                           # như /opt/banin/rust/hien_tai: banin (BANIN_LENH_RUST_TEP) cạnh banin-may-chu
+    m.bin = tm / 'rust'                           # như /opt/banin/rust/current: banin (BANIN_LENH_RUST_TEP) cạnh banin-may-chu
     m.bin.mkdir()
     shutil.copy2(exe, m.bin / TEN)
     m.banin = m.bin / TEN.replace('banin-may-chu', 'banin')
-    m.banin.write_bytes(b'')                      # lenh_rust.nhi_phan chỉ xét có file
+    m.banin.write_bytes(b'')                      # lenh_rust.second_part chỉ xét có file
     dist = tm / 'dist'
     dist.mkdir()
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')

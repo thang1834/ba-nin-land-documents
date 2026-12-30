@@ -104,7 +104,7 @@ def _so_word(a, b):
     bo = {'content-length', 'date', 'server', 'x-banin-cua', 'x-banin-anh-don', 'x-banin-tuyen', 'x-request-id'}     # mã yêu cầu: so_cua._lech_ma; x-banin-tuyen: header nội bộ, bản Python gắn / cửa Rust bỏ (so_cua.BO_HEADER)
     h = [{k: v for k, v in t.headers.items() if k not in bo} for t in (a, b)]
     lech += [f'header {k}: {h[0].get(k)!r} / {h[1].get(k)!r}' for k in sorted(set(h[0]) | set(h[1])) if h[0].get(k) != h[1].get(k)]
-    return lech + [f'phần {p}' for p in loi_rust_tep.so_docx(a.content, b.content)]
+    return lech + [f'phần {p}' for p in loi_rust_tep.number_docx(a.content, b.content)]
 
 
 def test_chuoi_nhap_don_giay_trung_ban_python(may_nd):

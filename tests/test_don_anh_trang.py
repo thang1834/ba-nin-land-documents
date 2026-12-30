@@ -22,7 +22,7 @@ def _png(path):
 
 def _batch(cfg, batch_id):
     """Batch with HS1 valid, HS2 extra/missing PDF, and HS3 corrupt PDF cases."""
-    records = cfg.thu_muc_dot(batch_id)['HO_SO']
+    records = cfg.batch_folder(batch_id)['DOSSIER']
     pdf_gia(records / 'HS1' / 'HS1-GCN.pdf', pages=2)
     valid = [_png(records / 'HS1' / f'HS1-GCN_p{n}.png') for n in (1, 2)]
     pdf_gia(records / 'HS2' / 'HS2-GT.pdf', pages=2)
@@ -38,12 +38,12 @@ def _batch(cfg, batch_id):
 
 def test_scan_only_selects_rebuildable_images(dia_ban_tam):
     valid, kept = _batch(dia_ban_tam, 'p1')
-    deletable, remaining = cleanup.scan(dia_ban_tam.thu_muc_dot('p1')['DOT'])
+    deletable, remaining = cleanup.scan(dia_ban_tam.batch_folder('p1')['BATCH'])
     assert sorted(path for path, _ in deletable) == sorted(valid) and all(size > 0 for _, size in deletable)
     assert sorted(path for path, _ in remaining) == sorted(kept)
     reasons = dict(remaining)
     assert 'ít trang' in reasons[kept[0]] and reasons[kept[1]] == 'không có PDF cùng tên' and reasons[kept[2]] == 'PDF không mở được'
-    assert cleanup.scan(dia_ban_tam.thu_muc_dot('khong_co')['DOT']) == ([], [])
+    assert cleanup.scan(dia_ban_tam.batch_folder('khong_co')['BATCH']) == ([], [])
 
 
 def test_dry_run_then_delete(dia_ban_tam, capsys):
@@ -55,7 +55,7 @@ def test_dry_run_then_delete(dia_ban_tam, capsys):
     output = capsys.readouterr().out
     assert not any(path.exists() for path in valid) and all(path.exists() for path in kept)
     assert '✅ Đã xóa 2 ảnh trang' in output and output.count('⚠ giữ') == 3 and 'HS2/HS2-GCN_p1.png: không có PDF cùng tên' in output.replace('\\', '/')
-    records = dia_ban_tam.thu_muc_dot('p1')['HO_SO']
+    records = dia_ban_tam.batch_folder('p1')['DOSSIER']
     assert (records / 'HS1' / 'HS1-GCN.pdf').is_file() and (records / 'HS1' / 'HS1.json').is_file() and (records / 'HS1' / 'anh_khac.png').is_file()
 
 

@@ -84,7 +84,7 @@ def thay_json(ten, **kw):
         d = json.loads((db / ten).read_text(encoding='utf-8'))
         for k, v in kw.items():
             d.pop(k, None) if v is None else d.__setitem__(k, v)
-        D.ghi_json(db / ten, d)
+        D.write_json(db / ten, d)
     return f
 
 
@@ -200,13 +200,13 @@ AP = '5|--dot|ocr_an_phu'
 BA = '5|--dot|ocr_binh_an'
 DK = '5|--dot|ddk_an_phu'
 BG = [('AA 100001', 'ocr_an_phu', False), ('AA 100002', 'ocr_an_phu', True), ('aa  100013', 'ocr_an_phu', None), ('AA 100011', 'ocr_an_phu', False)]
-bg = xa(lambda db: D.so_ban_giao(db, BG))
+bg = xa(lambda db: D.handover_count(db, BG))
 
 
 def bg_het(db):
     """Mọi hồ sơ của phiên An Phú đã bàn giao, không hồ sơ nào sửa sau."""
     ds = [p.name for p in (db / 'dot' / 'ocr_an_phu' / 'ho_so').iterdir()]
-    D.so_ban_giao(db, [(m, 'ocr_an_phu', False) for m in ds + ['AA 100099', D.DON.format(101, 60)]])
+    D.handover_count(db, [(m, 'ocr_an_phu', False) for m in ds + ['AA 100099', D.DON.format(101, 60)]])
 
 
 def cat_kiem(data):
@@ -251,7 +251,7 @@ them('b5_don_xuat_chung', DK + '|--xuat-ho-so|chung')
 them('b5_don_thong_bao', DK + '|--thong-bao|--tb-so-dau|7|--tb-ngay|20/11/2026')
 them('b5_don_thong_bao_lai', DK + '|--thong-bao|--tb-ngay|2026-11-25|--out-dir|{goc}/r1', DK + '|--thong-bao|--out-dir|{goc}/r2|--tb-so-dau|1',
      giua=cat_kiem,
-     chuan_bi=xa(lambda db: D.ghi_json(db / 'thong_bao/so_thong_bao.json', {'cap': [
+     chuan_bi=xa(lambda db: D.write_json(db / 'thong_bao/so_thong_bao.json', {'cap': [
          {'nam': 2026, 'so': 2, 'ma': D.DON.format(101, 7), 'ngay': '2026-11-01'}, {'nam': 2026, 'so': 3, 'ma': 'khác', 'ngay': '2026-11-01'},
          {'nam': 2025, 'so': 90, 'ma': D.DON.format(101, 8), 'ngay': 'lạ'}, {'nam': '2026', 'so': 4}, 'rác']})))
 them('b5_don_so_thong_bao_hong', DK + '|--thong-bao', chuan_bi=xa(hong('thong_bao/so_thong_bao.json', b'{"cap": 5}')))
@@ -272,15 +272,15 @@ them('b5_ban_giao_ke_ca', AP + '|--ke-ca-da-ban-giao', chuan_bi=bg)
 them('b5_ban_giao_bo_sung', AP + '|--chi-sua-sau-ban-giao', chuan_bi=bg)
 them('b5_ban_giao_bo_sung_gom', '5|--dot|ocr_an_phu|ocr_binh_an|--chi-sua-sau-ban-giao|--tach-chua-dat', chuan_bi=bg)
 them('b5_ban_giao_gom', '5|--ca-xa|--tach-chua-dat', chuan_bi=bg)
-them('b5_ban_giao_don', DK, chuan_bi=xa(lambda db: D.so_ban_giao(db, [(D.DON.format(101, 7), 'ddk_an_phu', False)])))
+them('b5_ban_giao_don', DK, chuan_bi=xa(lambda db: D.handover_count(db, [(D.DON.format(101, 7), 'ddk_an_phu', False)])))
 them('b5_ban_giao_bo_sung_khong_co', AP + '|--chi-sua-sau-ban-giao')
 them('b5_ban_giao_het', AP, chuan_bi=xa(bg_het))
-them('b5_ban_giao_chua_kiem', BA + '|--tach-chua-dat', chuan_bi=xa(lambda db: D.so_ban_giao(db, [('BB 200002', 'ocr_binh_an', None)], bao_cao='')))
+them('b5_ban_giao_chua_kiem', BA + '|--tach-chua-dat', chuan_bi=xa(lambda db: D.handover_count(db, [('BB 200002', 'ocr_binh_an', None)], bao_cao='')))
 them('b5_ban_giao_hong', AP, chuan_bi=xa(hong('ban_giao/so_ban_giao.xlsx')))
 them('b5_ban_giao_hong_ke_ca', AP + '|--ke-ca-da-ban-giao', chuan_bi=xa(hong('ban_giao/so_ban_giao.xlsx')))
-them('b5_ban_giao_sai_sheet', AP, chuan_bi=xa(lambda db: (D.so_ban_giao(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: setattr(wb.active, 'title', 'X'))(db))))
-them('b5_ban_giao_thieu_cot', AP, chuan_bi=xa(lambda db: (D.so_ban_giao(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: setattr(wb.active['A1'], 'value', 'X'))(db))))
-them('b5_ban_giao_kieu_o', AP, chuan_bi=xa(lambda db: (D.so_ban_giao(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: (
+them('b5_ban_giao_sai_sheet', AP, chuan_bi=xa(lambda db: (D.handover_count(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: setattr(wb.active, 'title', 'X'))(db))))
+them('b5_ban_giao_thieu_cot', AP, chuan_bi=xa(lambda db: (D.handover_count(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: setattr(wb.active['A1'], 'value', 'X'))(db))))
+them('b5_ban_giao_kieu_o', AP, chuan_bi=xa(lambda db: (D.handover_count(db, BG), sua_xlsx('ban_giao/so_ban_giao.xlsx', lambda wb: (
     setattr(wb.active['E2'], 'value', date(2026, 11, 1)), setattr(wb.active['E4'], 'value', 'không rõ'), setattr(wb.active['I2'], 'value', datetime(2026, 11, 1, 8)), wb.active.append([None, 'x']), wb.active.append(['ZZ']))) (db))))
 them('b5_chi_cap_nhat_so', '5|--dot|ocr_an_phu|--chi-cap-nhat-so')
 them('b5_chi_cap_nhat_so_con_chua', BA + '|--chi-cap-nhat-so')
@@ -315,7 +315,7 @@ def json_hs(phien, ma, f):
         p = next(x for x in ingest.tim_json_ho_so(db / 'dot' / phien) if x.stem == ingest.safe_stem(ma))   # cả JSON phẳng kiểu cũ
         hs = json.loads(p.read_text(encoding='utf-8'))
         f(hs)
-        D.ghi_json(p, hs)
+        D.write_json(p, hs)
     return g
 
 
@@ -331,25 +331,25 @@ def ho_so_loi(phien, loi, ma='AA 100050'):
         d = db / 'dot' / phien
         mf = json.loads((d / 'manifest.json').read_text(encoding='utf-8'))
         for e in mf['files']:
-            e.setdefault('duong_dan', '')                   # mục bỏ qua của phiên giả thiếu duong_dan: bản Python chết (TypeError)
+            e.setdefault('duong_dan', '')                   # mục bỏ qua của phiên giả thiếu paths: bản Python chết (TypeError)
         mf['files'] += [{'ten_file': f'{ma}-GCN.pdf', 'ma_ho_so': ma, 'loai': 'GCN', 'trang_thai': 'ok', 'duong_dan': f'{ma}\\{ma}-GCN.pdf'},
                         {'ten_file': f'{ma}-GT.pdf', 'ma_ho_so': ma, 'loai': 'GT', 'trang_thai': 'ok', 'duong_dan': f'{ma}\\{ma}-GT.pdf',
                          'canh_bao': ['Có 2 file cùng mã', 'khác']}]
-        D.ghi_json(d / 'manifest.json', mf)
+        D.write_json(d / 'manifest.json', mf)
         tk = json.loads((d / 'tong_ket.json').read_text(encoding='utf-8'))
         tk['ho_so_loi'] = {ma: loi, 'AA 100001': 'có JSON', 'DD 400001': 'có JSON', 'ZZ 1': 'không trong manifest'}
-        D.ghi_json(d / 'tong_ket.json', tk)
+        D.write_json(d / 'tong_ket.json', tk)
     return g
 
 
 def du_duong(phien):
-    """Mục manifest thiếu duong_dan (bản Python chết TypeError) → ''."""
+    """Mục manifest thiếu paths (bản Python chết TypeError) → ''."""
     def g(db):
         p = db / 'dot' / phien / 'manifest.json'
         mf = json.loads(p.read_text(encoding='utf-8'))
         for e in mf['files']:
             e.setdefault('duong_dan', '')
-        D.ghi_json(p, mf)
+        D.write_json(p, mf)
     return g
 
 
@@ -406,26 +406,26 @@ N = 'ngay'
 def co_bao_cao(sua=None, thon=('An Phú', 'Bình An', 'Cầu Đá', 'Đông Hải'), tom_tat=None, khung_cu=False):
     def f(db):
         import bao_cao_ngay as B
-        wb = B.tao_mau('Thử', list(thon), 'Xã')
+        wb = B.create_template('Thử', list(thon), 'Xã')
         if khung_cu:
             _ve_khung_cu(B, wb, thon)
         if sua:
             sua(B, wb)
         D.luu(wb, db / BC)
         if tom_tat is not None:
-            D.ghi_json(db / 'bao_cao_ngay' / 'bao_cao_ngay.json', tom_tat)
+            D.write_json(db / 'bao_cao_ngay' / 'bao_cao_ngay.json', tom_tat)
     return f
 
 
 def _ve_khung_cu(B, wb, thon):
     """Khung trước 17/11/2026: E = C + D, F–M lấy thẳng dòng TỔNG CỘNG của sheet thôn, không có khối O–T, dòng 13 trống."""
-    ws = wb[B.SHEET_TONG]
+    ws = wb[B.SHEET_TOTAL]
     for v in ('O3:T3', 'O4:P4', 'Q4:R4', 'S4:T4'):
         ws.unmerge_cells(v)
     ws.delete_cols(15, 6)
     ws['F3'] = 'Triển khai thực hiện'
     ws.column_dimensions['H'].hidden = ws.column_dimensions['I'].hidden = False
-    for r, t in enumerate(thon, B.DONG_THON):
+    for r, t in enumerate(thon, B.ROW_VILLAGE):
         ws[f'E{r}'], ws[f'N{r}'] = f'=SUM(C{r}:D{r})', f'=E{r}-L{r}-M{r}'
         for c, cot in zip('FGJKLM', 'DEFGHI'):
             ws[f'{c}{r}'] = f"='{t}'!{cot}14"
@@ -438,16 +438,16 @@ def _ve_khung_cu(B, wb, thon):
 
 def _sua_tay(B, wb):
     """Người dùng sửa trong Excel: số nhập tay, kỳ, ghi chú riêng, sheet lạ, sheet trùng thôn, ô xám gõ đè, chữ vào ô số."""
-    B.ghi_nhap_tay(wb, 'An Phú', (10, None), {'o_co': (3, None), 'nn_co': (None, 2)}, date(2026, 11, 1))
-    B.ghi_ky(wb, 'tháng 11/2026')
+    B.write_manual_entry(wb, 'An Phú', (10, None), {'o_co': (3, None), 'nn_co': (None, 2)}, date(2026, 11, 1))
+    B.write_sign(wb, 'tháng 11/2026')
     w = wb['An Phú']
     for o, v in (('H8', 1), ('I8', 4), ('H10', 'ba'), ('D7', '7'), ('E7', 2.6)):
         w[o].value = v
     for o in ('H8', 'I8', 'H11'):
-        w[o].fill = openpyxl.styles.PatternFill('solid', fgColor=B.MAU_TU)
+        w[o].fill = openpyxl.styles.PatternFill('solid', fgColor=B.FROM_TEMPLATE)
     wb['Bình An']['K7'].value = '01/11/2026'
-    ws = wb[B.SHEET_TONG]
-    r = B._dong_tong_cong(ws)
+    ws = wb[B.SHEET_TOTAL]
+    r = B._grand_total_row(ws)
     ws.cell(r + 2, 1).value = 'Ghi chú của tôi'
     ws['B8'].value = None
     wb.create_sheet('Thôn  an phú')['A1'] = 'trùng'
@@ -457,7 +457,7 @@ def _sua_tay(B, wb):
 
 
 def _bg_ngay(db):
-    D.so_ban_giao(db, [('AA 100001', 'ocr_an_phu', False), (D.DON.format(101, 7), 'ddk_an_phu', False), ('AA 100002', 'ocr_an_phu', None)])
+    D.handover_count(db, [('AA 100001', 'ocr_an_phu', False), (D.DON.format(101, 7), 'ddk_an_phu', False), ('AA 100002', 'ocr_an_phu', None)])
 
 
 them('ngay_tao_moi', N)
@@ -467,17 +467,17 @@ them('ngay_cap_nhat_tay', N + '|--khong-tinh-lai', chuan_bi=xa(noi(co_bao_cao(_s
 them('ngay_cap_nhat_tay_lo', N, lo=True, chuan_bi=xa(noi(co_bao_cao(_sua_tay), _bg_ngay)))
 them('ngay_khung_cu', N, chuan_bi=xa(co_bao_cao(lambda B, wb: setattr(wb['An Phú']['H7'], 'value', 5), khung_cu=True, tom_tat={'phien_ban': 2})))
 them('ngay_tom_tat_hong', N, chuan_bi=xa(noi(co_bao_cao(), hong('bao_cao_ngay/bao_cao_ngay.json'))))
-them('ngay_ban_giao_hong', N, chuan_bi=xa(noi(co_bao_cao(lambda B, wb: (setattr(wb['An Phú']['H7'], 'value', 2), B._nen(wb['An Phú']['H7'], B.MAU_TU))), hong('ban_giao/so_ban_giao.xlsx'))))
+them('ngay_ban_giao_hong', N, chuan_bi=xa(noi(co_bao_cao(lambda B, wb: (setattr(wb['An Phú']['H7'], 'value', 2), B._background(wb['An Phú']['H7'], B.FROM_TEMPLATE))), hong('ban_giao/so_ban_giao.xlsx'))))
 them('ngay_it_sheet', N, chuan_bi=xa(co_bao_cao(thon=('An Phú', 'Đông Hải'))))
 them('ngay_khong_thon_dung_sheet', N, chuan_bi=xa(noi(co_bao_cao(thon=('An Phú',)), thay_json('thon.json', thon=[]))))
-them('ngay_khong_tong_cong', N, chuan_bi=xa(co_bao_cao(lambda B, wb: setattr(wb[B.SHEET_TONG].cell(B._dong_tong_cong(wb[B.SHEET_TONG]), 2), 'value', 'CỘNG'))))
+them('ngay_khong_tong_cong', N, chuan_bi=xa(co_bao_cao(lambda B, wb: setattr(wb[B.SHEET_TOTAL].cell(B._grand_total_row(wb[B.SHEET_TOTAL]), 2), 'value', 'CỘNG'))))
 them('ngay_chua_thon', f'{N}|--dia-ban|{D.TRONG}')
 them('ngay_chua_so_lieu', N, chuan_bi=xa(noi(xoa('dot'), co_bao_cao(thon=('An Phú',)))))
 them('ngay_khong_co_dot_tao', N, chuan_bi=xa(xoa('dot')))
 them('ngay_khong_quy_doi', N, chuan_bi=xa(noi(thay_json('dia_ban.json', quy_doi_to={'xa_cu': [{'ten': 'Sai', 'to_tu': 'a', 'to_den': 2}]}), thay_json('thon.json', thon_cu=None))))
 them('ngay_quy_doi_hong_co_file', N, chuan_bi=xa(noi(co_bao_cao(), thay_json('dia_ban.json', quy_doi_to={'mac_dinh': [{'to_tu': 'a', 'to_den': 2}, {'to_tu': 1, 'to_den': 5}]}))))
 them('ngay_file_hong', N, chuan_bi=xa(hong(BC)))
-them('ngay_khong_tong_hop', N, chuan_bi=xa(co_bao_cao(lambda B, wb: setattr(wb[B.SHEET_TONG], 'title', 'Khác'))))
+them('ngay_khong_tong_hop', N, chuan_bi=xa(co_bao_cao(lambda B, wb: setattr(wb[B.SHEET_TOTAL], 'title', 'Khác'))))
 them('ngay_dang_mo', N, chuan_bi=xa(co_bao_cao()), khoa=f'tinh_gia/xa_thu/{BC}')
 them('ngay_nhat_ky_hong', N, chuan_bi=xa(hong('ban_do/nhat_ky_quy_chu.xlsx')))
 them('ngay_phuong', f'{N}|--dia-ban|{D.PHUONG}')
@@ -491,4 +491,4 @@ them('ngay_ra_soat_la', N, chuan_bi=xa(noi(hong('dot/loi_bang/Rà soát Đông H
 
 import ca_kiem_cheo_b12  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 1 / 2 (thêm vào CA khi nạp)
 import ca_kiem_cheo_b5  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 5 / báo cáo ngày (file đã qua Excel thật)
-import ca_kiem_cheo_b4  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 4 --chi-tao-ra-soat (kiểu ô lạ, tong_ket viết lại, tham số)
+import ca_kiem_cheo_b4  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 4 --chi-tao-ra-soat (kiểu ô lạ, total_result viết lại, tham số)

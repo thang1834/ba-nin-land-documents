@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 
-LOG_DIR = config.HE_THONG_BAN_DO
+LOG_DIR = config.SYSTEM_MAP
 PID_FILE = LOG_DIR / 'dang_chay.pid'          # "pid<TAB>log path" of the latest background run
 
 
@@ -119,10 +119,10 @@ def start(args):
     LOG_DIR.mkdir(parents=True, exist_ok=True)
     log = LOG_DIR / f'xuat_{datetime.now().strftime("%Y%m%d_%H%M%S")}.log'
     import lenh_rust                    # BANIN_LENH_RUST has xuat-ban-do: `banin xuat-ban-do` via the wrapper (still a python process)
-    cmd = lenh_rust.lenh(Path(__file__).resolve().parent / 'xuat_ban_do.py', list(args))
+    cmd = lenh_rust.command(Path(__file__).resolve().parent / 'xuat_ban_do.py', list(args))
     cmd[3:3] = ['-u']                   # [python, -X, utf8, -u, xuat_ban_do.py | lenh_rust.py ...] as before the Rust build
     env = {**os.environ, 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'}
-    flags = subprocess.CREATE_NEW_PROCESS_GROUP | getattr(subprocess, 'DETACHED_PROCESS', 0x00000008)
+    flags = getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0x00000200) | getattr(subprocess, 'DETACHED_PROCESS', 0x00000008)
     with open(log, 'w', encoding='utf-8') as f:
         f.write(f'# {datetime.now().isoformat(timespec="seconds")}  {" ".join(cmd)}\n')
         f.flush()

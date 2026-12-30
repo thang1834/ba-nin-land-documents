@@ -1,6 +1,6 @@
 """Sinh bộ ca cố định của crates/bao_cao_ngay: gọi đúng hàm của scripts/bao_cao_ngay.py trên dữ liệu giả (sinh.py, hạt 2026), lưu
 [tên ca, tham số, kết quả bản Python] vào ca/ham.json (hàm thuần, nguồn số liệu) và ca/so.json (hàm trên workbook: ảnh chụp trước / sau).
-Thêm vài ca kiem_tinh_lai tính bằng LibreOffice thật nếu máy có. `cargo test -p bao_cao_ngay` so mọi ca.
+Thêm vài ca check_recalculation tính bằng LibreOffice thật nếu máy có. `cargo test -p bao_cao_ngay` so mọi ca.
 
   python -X utf8 rust/crates/bao_cao_ngay/ca/sinh_ca.py
 """
@@ -23,7 +23,7 @@ HAM_SO = {'tao_mau', 'doc_noi_dung', 'kiem_tinh_lai', *__import__('chung').HAM_S
 
 
 def libreoffice(rd, n):
-    """Ca kiem_tinh_lai trên file LibreOffice tính thật (máy không có LibreOffice → không có ca)."""
+    """Ca check_recalculation trên file LibreOffice tính thật (máy không có LibreOffice → không có ca)."""
     if not config.find_libreoffice():
         return []
     out = []

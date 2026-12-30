@@ -1,6 +1,6 @@
 //! Sổ bàn giao báo cáo Bước 5 (trung_tam/so_sach.danh_dau / bo_danh_dau): routers/so_sach.py POST / DELETE /dia-ban/{id}/ban-giao và
 //! routers/bao_cao.py POST / DELETE /bao-cao/{id}/ban-giao. Ghi sổ của một địa bàn đi lần lượt (khóa tư vấn hai số như `_khoa_so`); dòng
-//! cũ của báo cáo xóa rồi thêm lại theo thứ tự `casefold` của mã, hai mã cùng khóa (`config.khoa_ma_ho_so`) chỉ lấy mã đầu. Một dòng nhật
+//! cũ của báo cáo xóa rồi thêm lại theo thứ tự `casefold` của mã, hai mã cùng khóa (`config.dossier_code_key`) chỉ lấy mã đầu. Một dòng nhật
 //! ký + một sự kiện `ban_giao` (không id đối tượng) như bản Python.
 //!
 //! Nhường Python: ngày khác `yyyy-mm-dd`, số pydantic tự đổi kiểu, lỗi lồng trong `ho_so`; danh sách hồ sơ lấy từ `kiem` của báo cáo

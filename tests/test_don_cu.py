@@ -32,8 +32,8 @@ def _file(p, tuoi_ngay, noi_dung=b'x' * 10):
 
 def _cay(cfg):
     """Địa bàn có đủ kiểu bản cũ, cũ và mới lẫn lộn, cạnh dữ liệu đang dùng."""
-    root = cfg.can_dia_ban()['DIA_BAN_DIR']
-    dot = cfg.thu_muc_dot('ocr_x')['DOT']
+    root = cfg.require_locality()['LOCALITY_DIR']
+    dot = cfg.batch_folder('ocr_x')['BATCH']
     cu = {
         'buoc4': _file(dot / '_cu_20260101_120000' / 'ho_so' / 'HS1' / 'HS1.json', 200).parents[2],
         'phan_tich': _file(dot / '_cu_phan_tich_lai_20260201_080000' / 'ho_so' / 'HS2' / 'HS2.json', 150).parents[2],
@@ -64,7 +64,7 @@ def test_qua_han_theo_lan_ghi_cuoi_khong_theo_tuoi_file_goc(dia_ban_tam):
     assert [count for _, count, _ in entries] == [200, 150, 120, 100, 95] and all(b == 10 for _, _, b in entries)
     assert [p for p, _, _ in D.expired(root, 130)] == [cu['buoc4'], cu['phan_tich']]
     # Kết quả 300 ngày tuổi vừa bị dời sang _cu_ hôm nay: file giữ giờ sửa cũ nhưng thư mục mới ghi → chưa quá hạn
-    dot = dia_ban_tam.thu_muc_dot('ocr_x')['DOT']
+    dot = dia_ban_tam.batch_folder('ocr_x')['BATCH']
     vua_doi = dot / '_cu_20261112_150000'
     vua_doi.mkdir()
     os.replace(dot / 'ho_so', vua_doi / 'ho_so')
@@ -107,7 +107,7 @@ def test_muc_khong_xoa_duoc_bao_va_tra_ma_loi(dia_ban_tam, capsys, monkeypatch):
 
 # ------------------------------------------------------------------------------------------------ tự dọn mỗi tháng (BM-13, mặc định tắt)
 def _dat_tu_dong(cfg, **khoa):
-    f = Path(cfg.DATA_ROOT) / 'data' / cfg.CAU_HINH_FILE_NAME
+    f = Path(cfg.DATA_ROOT) / 'data' / cfg.CONFIG_FILE_NAME
     config_data = json.loads(f.read_text(encoding='utf-8')) if f.is_file() else {}
     f.write_text(json.dumps({**config_data, **khoa}, ensure_ascii=False), encoding='utf-8')
 

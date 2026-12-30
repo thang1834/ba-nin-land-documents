@@ -33,13 +33,13 @@ def _tep(tmp_path, *ten):
 def test_xuat_theo_ho_so_va_chung(tmp_path):
     tep = {'AA 1': _tep(tmp_path, 'a/AA 1-GCN.pdf', 'a/AA 1-GT.pdf'),
            'BB/2': _tep(tmp_path, 'b/GCN.pdf', 'b/gcn.pdf') + [tmp_path / 'goc' / 'mat.pdf']}
-    kq = b5.xuat_thu_muc_ho_so(tep, tmp_path / 'ra1', 'theo-ho-so')
+    kq = b5.export_folder_dossier(tep, tmp_path / 'ra1', 'theo-ho-so')
     assert kq['ho_so'] == 2 and kq['file'] == 4 and kq['thieu'] == [tmp_path / 'goc' / 'mat.pdf']
     assert sorted(p.relative_to(tmp_path / 'ra1').as_posix() for p in (tmp_path / 'ra1').rglob('*.pdf')) == [
         'AA 1/AA 1-GCN.pdf', 'AA 1/AA 1-GT.pdf', 'BB_2/GCN.pdf', 'BB_2/gcn (2).pdf']          # '/' trong mã → '_'; hoa thường trùng
     assert (tmp_path / 'ra1' / 'AA 1' / 'AA 1-GT.pdf').read_bytes() == b'a/AA 1-GT.pdf'
 
-    kq = b5.xuat_thu_muc_ho_so(tep, tmp_path / 'ra2', 'chung')
+    kq = b5.export_folder_dossier(tep, tmp_path / 'ra2', 'chung')
     assert kq['file'] == 4
     assert sorted(p.name for p in (tmp_path / 'ra2').iterdir()) == [
         'AA 1-GCN.pdf', 'AA 1-GT.pdf', 'BB_2 - GCN.pdf', 'BB_2 - gcn (2).pdf']                 # đã có mã thì giữ tên
@@ -52,7 +52,7 @@ def test_tep_ho_so_theo_manifest(tmp_path):
                    {'ma_ho_so': 'HS1', 'loai': '', 'trang_thai': 'bo_qua', 'duong_dan': ''},
                    {'ma_ho_so': 'HS1', 'loai': 'GCN', 'trang_thai': 'bo_qua', 'duong_dan': 'HS1\\HS1 - GCN (2).pdf'},
                    {'ma_ho_so': 'HS2', 'loai': 'GCN', 'trang_thai': 'ok', 'duong_dan': 'HS2\\HS2 - GCN.pdf'}]}
-    out = b5.tep_ho_so(m, tmp_path, ['HS1'])
+    out = b5.file_dossier(m, tmp_path, ['HS1'])
     assert out == {'HS1': [tmp_path / 'HS1' / 'HS1 - GCN.pdf', tmp_path / 'HS1' / 'HS1 - GT.pdf']}
 
 
@@ -60,23 +60,23 @@ def test_buoc5_xuat_ho_so_hai_cach(dia_ban_tam, monkeypatch, capsys):
     from ocr import ingest
     b4 = load_script('4_ocr_processor.py')
     _chuan_bi(b4, monkeypatch, [])
-    nguon = config.thu_muc_nguon_ocr('An Đức')
+    nguon = config.ocr_source_folder('An Đức')
     ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g')), ('HS2 - GT.pdf', P('2t'))],
                        nguon)
     _chay(b4, monkeypatch, capsys, '--don-vi', 'An Đức')
-    td = config.thu_muc_dot('ocr_an_duc')
-    bang = _bang(td['RA_SOAT'])
-    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DA if i.startswith('HS1') else review.STATUS_LOAI}
+    td = config.batch_folder('ocr_an_duc')
+    bang = _bang(td['REVIEW'])
+    review.update_review(td['REVIEW'], {i: {'_trang_thai': review.STATUS_DA if i.startswith('HS1') else review.STATUS_LOAI}
                                          for i in bang})                      # HS2 loại bỏ → không có trong Data gốc, không chép
-    goc = sorted(p.relative_to(td['HO_SO']).as_posix() for p in td['HO_SO'].rglob('*.pdf'))
+    goc = sorted(p.relative_to(td['DOSSIER']).as_posix() for p in td['DOSSIER'].rglob('*.pdf'))
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
 
     def chay(ra, *tham_so):                                                   # mỗi lần một --out-dir: báo cáo cùng phút không ghi đè
         monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', 't/p', '--dot', 'ocr_an_duc', '--khong-cap-nhat-so',
-                                          '--out-dir', str(td['DOT'] / ra), *tham_so])
+                                          '--out-dir', str(td['BATCH'] / ra), *tham_so])
         capsys.readouterr()
         load_script('5_export_ocr_report.py').main()
-        return capsys.readouterr().out, td['DOT'] / ra
+        return capsys.readouterr().out, td['BATCH'] / ra
 
     out, bc = chay('bc1', '--xuat-ho-so', 'theo-ho-so')
     d = next(bc.glob('*_ho_so'))
@@ -89,7 +89,7 @@ def test_buoc5_xuat_ho_so_hai_cach(dia_ban_tam, monkeypatch, capsys):
     out, bc = chay('bc2', '--xuat-ho-so', 'chung')
     d = next(bc.glob('*_ho_so'))
     assert sorted(p.name for p in d.iterdir()) == ['HS1 - GCN.pdf', 'HS1 - GT.pdf'], out[-1500:]
-    assert sorted(p.relative_to(td['HO_SO']).as_posix() for p in td['HO_SO'].rglob('*.pdf')) == goc          # file gốc giữ nguyên
+    assert sorted(p.relative_to(td['DOSSIER']).as_posix() for p in td['DOSSIER'].rglob('*.pdf')) == goc          # file gốc giữ nguyên
 
     out, bc = chay('bc3')                                                     # không cờ: không có thư mục hồ sơ
     assert '[6] Xuất kèm' not in out and not list(bc.glob('*_ho_so'))
@@ -110,26 +110,26 @@ def test_buoc5_phien_ddk_xuat_theo_c_loai_5_va_so(dia_ban_tam, monkeypatch, caps
     from test_ocr_ddk import CCCD_FRONT, DON_NHIEU_THUA, MA, PHIEN, THON, _ocr_gia, _pdf
     from test_ocr_ddk import _chay as _chay_ddk
     from test_thon import _o, _so
-    config.luu_thon([THON])
-    config.luu_ma_xa('01234')
-    hs = config.thu_muc_nguon_ddk(THON) / 'q'
+    config.save_villages([THON])
+    config.save_commune_code('01234')
+    hs = config.dkdd_source_folder(THON) / 'q'
     hs.mkdir(parents=True)
     _pdf(hs / 's.pdf', 2)
     b4 = load_script('4_ocr_processor.py')
     _ocr_gia(b4, monkeypatch, {('s.pdf', 1): DON_NHIEU_THUA, ('s.pdf', 2): CCCD_FRONT})
     _chay_ddk(b4, monkeypatch, capsys)
-    td = config.thu_muc_dot(PHIEN)
-    bang = _bang(td['RA_SOAT'])
+    td = config.batch_folder(PHIEN)
+    bang = _bang(td['REVIEW'])
     assert set(bang) == {f'{MA}#1', f'{MA}#2'}
-    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DA} for i in bang})
+    review.update_review(td['REVIEW'], {i: {'_trang_thai': review.STATUS_DA} for i in bang})
     so = _so(dia_ban_tam, '23_67', '23_68', '1_1')
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
 
     def chay(ra, *tham_so):
-        monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', 't/p', '--dot', PHIEN, '--out-dir', str(td['DOT'] / ra), *tham_so])
+        monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', 't/p', '--dot', PHIEN, '--out-dir', str(td['BATCH'] / ra), *tham_so])
         capsys.readouterr()
         load_script('5_export_ocr_report.py').main()
-        return capsys.readouterr().out, td['DOT'] / ra
+        return capsys.readouterr().out, td['BATCH'] / ra
 
     out, bc = chay('bc1', '--xuat-ho-so', 'chung')
     xlsx = next(bc.glob('*.xlsx'))

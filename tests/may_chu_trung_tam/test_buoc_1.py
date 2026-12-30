@@ -222,7 +222,7 @@ def test_buoc_1_xong_ghi_bang_phan_loai(phien, may_khach, vao, goc, kho, tho_kha
     kq = lam({'dot': 'p1', 'moi': 'dau_vao/excel/TDP Thôn A.xlsx', 'tdp': 'Thôn A'}, _chay_phan_loai('p1', 'Thôn A'))
     assert kq['phan_loai'] == {'so_thua': 110, 'tdp': 'Thôn A', 'phien': 'p1', 'canh_bao_nham_so_thua': {'so': 0, 'ds': []}}
     assert kq['dong_thong_ke'] == ['📊 TỔNG HỢP 110 dòng (UBND riêng 10; cần rà soát 0)'] and kq['dong_loi'] == []   # bỏ dòng 📁 / 📄 (đường dẫn vùng tạm)
-    # phiên vừa chạy thay phần của TDP "thôn a" (so theo chuan_tdp) và đứng đầu; Thôn B + quy chủ đã đẩy giữ nguyên
+    # phiên vừa chạy thay phần của TDP "thôn a" (so theo normalize_tdp) và đứng đầu; Thôn B + quy chủ đã đẩy giữ nguyên
     assert bang() == {(0, 'Thôn A', 'p1'): 110, (1, 'Thôn B', 'p_cu'): 1}
     assert phien.query(M.QuyChuThua).filter_by(dia_ban_id=db_id).one().gia_tri['Tên chủ'] == 'Chủ Giả'
     d = phien.query(M.PhanLoaiThua).filter_by(dia_ban_id=db_id, ma_to_thua='3_2').one()

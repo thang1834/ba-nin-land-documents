@@ -69,8 +69,8 @@ def test_tat_la_nguyen_ban_python(monkeypatch):
     assert AR.detect_corners(b'x', 'GT', py, module=m, mode='0') == GOC_A and m.goi == 0 and len(py.dem) == 1
     assert AR.detect_corners(b'x', 'GT', py, module=None, mode='1') == GOC_A          # không có module
     f = toa_do.khung_dong
-    assert OR.chon_khung_dong(f, m=Gia(), mode='0') is f
-    assert OR.chon_khung_dong(f, m=Gia(), mode='1') is f                     # module bản cũ, không có ocr_khung_dong
+    assert OR.choose_frame_row(f, m=Gia(), mode='0') is f
+    assert OR.choose_frame_row(f, m=Gia(), mode='1') is f                     # module bản cũ, không có ocr_khung_dong
 
 
 def test_che_do_1_nhuong_khi_khong_chac_hay_loi():
@@ -110,10 +110,10 @@ def test_compare_images_threshold():
 
 def test_so_dong_ocr():
     d = [['AB 123456', 0.1, 0.2, 0.3, 0.25, 0.97], ['CONG HOA', 0.2, 0.05, 0.8, 0.08, 0.99]]
-    assert OR.so_dong(d, [list(x) for x in d]) == 0
-    assert OR.so_dong(d, [d[0], ['CONG H0A', *d[1][1:]]]) == 1
-    assert OR.so_dong(d, [d[0]]) == 1
-    assert OR.so_dong(d, [d[0], [d[1][0], 0.21, *d[1][2:]]]) == 1           # khung lệch 0,01
+    assert OR.row_count(d, [list(x) for x in d]) == 0
+    assert OR.row_count(d, [d[0], ['CONG H0A', *d[1][1:]]]) == 1
+    assert OR.row_count(d, [d[0]]) == 1
+    assert OR.row_count(d, [d[0], [d[1][0], 0.21, *d[1][2:]]]) == 1           # khung lệch 0,01
 
 
 # ---------------------------------------------------------------- module thật
@@ -129,7 +129,7 @@ def m():
     if not (GOC / 'rust').is_dir():
         pytest.skip('bản đóng gói không có rust/')
     tep = _tep()
-    mod = loi_rust.nap(tep) if tep else None
+    mod = loi_rust.load(tep) if tep else None
     if mod is None or not hasattr(mod, 'anh_goc_tu_do'):
         pytest.skip('chưa dựng module banin_loi (cargo build --release -p banin_loi_py trong rust/)')
     return mod
@@ -179,16 +179,16 @@ def _dan(anh, vat, q, nen=(58, 60, 55), size=(1600, 2000)):
 ])
 def test_detect_corners_matches_python(m, loai, vat, q):
     jpeg = _dan(None, vat(), q)
-    py = CG.goc_tu_do(jpeg, loai)
+    py = CG.root_from_measure(jpeg, loai)
     AR.MISMATCHES.clear()
-    assert AR.detect_corners(jpeg, loai, CG.goc_tu_do, module=m, mode='1') == py
+    assert AR.detect_corners(jpeg, loai, CG.root_from_measure, module=m, mode='1') == py
     assert py is not None
-    AR.detect_corners(jpeg, loai, CG.goc_tu_do, module=m, mode='so')
+    AR.detect_corners(jpeg, loai, CG.root_from_measure, module=m, mode='so')
     assert not AR.MISMATCHES
 
 
 def test_detect_corners_undecodable_image(m):
-    assert AR.detect_corners(b'khong phai jpeg', 'GT', CG.goc_tu_do, module=m, mode='1') is None
+    assert AR.detect_corners(b'khong phai jpeg', 'GT', CG.root_from_measure, module=m, mode='1') is None
 
 
 @pytest.mark.parametrize('w, h', [(2000, 1), (1, 2000), (2, 2000)])
@@ -200,11 +200,11 @@ def test_detect_corners_narrow_strip_falls_back(m, w, h):
     with pytest.raises(m.KhongChac):
         m.anh_goc_tu_do(img.tobytes(), w, h, True)
     with pytest.raises(cv2.error):
-        AR.detect_corners(jpeg, 'GT', CG.goc_tu_do, module=m, mode='1')
+        AR.detect_corners(jpeg, 'GT', CG.root_from_measure, module=m, mode='1')
 
 
 def test_flatten_page_odd_corners_fall_back(m):
-    """Góc NaN / vô cực / ngoài ảnh (máy chủ chỉ nắn theo góc nan.kiem_goc đã kiểm): trước đó panic hay cấp phát hàng tỉ tỉ byte làm dừng
+    """Góc NaN / vô cực / ngoài ảnh (máy chủ chỉ nắn theo góc nan.check_root đã kiểm): trước đó panic hay cấp phát hàng tỉ tỉ byte làm dừng
     cả tiến trình; nay KhongChac."""
     im = np.zeros((40, 60, 3), np.uint8)
     for g in ([[float('nan'), 0], [1, 0], [1, 1], [0, 1]], [[float('inf'), 0], [1, 0], [1, 1], [0, 1]],
@@ -217,13 +217,13 @@ def test_orient_and_enhance_card_match_python(m):
     the = _the()
     for k, do in ((None, 0), (cv2.ROTATE_180, 180), (cv2.ROTATE_90_CLOCKWISE, 270)):
         t = the if k is None else cv2.rotate(the, k)
-        assert THE.xoay_the(t) == do
+        assert THE.rotate_card(t) == do
         assert m.anh_xoay_the(t.tobytes(), t.shape[1], t.shape[0]) == do
     AR.MISMATCHES.clear()
-    AR.orient_card(the, THE.xoay_the, module=m, mode='so')
-    r = AR.enhance_card(the, THE.lam_ro_the, module=m, mode='1')
-    assert r.shape == the.shape and AR.compare_images(THE.lam_ro_the(the), r) == ''
-    AR.enhance_card(the, THE.lam_ro_the, module=m, mode='so')
+    AR.orient_card(the, THE.rotate_card, module=m, mode='so')
+    r = AR.enhance_card(the, THE.clarify_card, module=m, mode='1')
+    assert r.shape == the.shape and AR.compare_images(THE.clarify_card(the), r) == ''
+    AR.enhance_card(the, THE.clarify_card, module=m, mode='so')
     assert not AR.MISMATCHES
 
 
@@ -231,16 +231,16 @@ def test_orient_card_without_mrz_or_qr_falls_back(m):
     t = np.full((638, 1012, 3), 200, np.uint8)
     with pytest.raises(m.KhongChac):
         m.anh_xoay_the(t.tobytes(), 1012, 638)
-    assert AR.orient_card(t, THE.xoay_the, module=m, mode='1') == THE.xoay_the(t)
+    assert AR.orient_card(t, THE.rotate_card, module=m, mode='1') == THE.rotate_card(t)
 
 
 def test_flatten_page_matches_python(m):
     im = Image.fromarray(_giay()[..., ::-1].copy())
     q = [[0.05, 0.02], [0.93, 0.06], [0.97, 0.98], [0.02, 0.9]]
-    r = AR.flatten_page(im, q, NAN.nan, module=m, mode='1')
-    assert r.size == NAN.nan(im, q).size and AR.compare_images(np.asarray(NAN.nan(im, q)), np.asarray(r)) == ''
+    r = AR.flatten_page(im, q, NAN.straighten, module=m, mode='1')
+    assert r.size == NAN.straighten(im, q).size and AR.compare_images(np.asarray(NAN.straighten(im, q)), np.asarray(r)) == ''
     with pytest.raises(ValueError):                                          # vùng quá hẹp: bản Python báo câu của nó
-        AR.flatten_page(im, [[0.1, 0.1], [0.11, 0.1], [0.11, 0.11], [0.1, 0.11]], NAN.nan, module=m, mode='1')
+        AR.flatten_page(im, [[0.1, 0.1], [0.11, 0.1], [0.11, 0.11], [0.1, 0.11]], NAN.straighten, module=m, mode='1')
     with pytest.raises(m.KhongChac):
         m.anh_nan(b'123', 2, 2, q)                                           # sai cỡ
 
@@ -279,22 +279,22 @@ def _ma_hoa(bgr, kieu='JPEG', exif_huong=None):
 
 def test_so_nhan_byte_goc_ban_rust_trung_nhan_python(m):
     """GĐ C hướng A: banin_loi.anh_do_anh_tep (byte gốc, bộ giải của crate anh, xoay EXIF) với bản Python của tuyến gửi trang
-    (chuan_hoa_anh → do_anh trên JPEG đã lưu): cùng nhãn ít điểm ảnh / mờ / tối, số đo gần nhau, trên ảnh giả — trang sắc nét, tối, mờ
+    (normalize_image → measure_image trên JPEG đã lưu): cùng nhãn ít điểm ảnh / mờ / tối, số đo gần nhau, trên ảnh giả — trang sắc nét, tối, mờ
     hẳn, lớn hơn cạnh thu 2.500 px, PNG, EXIF xoay. Ảnh không phải ảnh → KhongChac."""
     from may_chu import anh as A
     g = _giay()
-    to = cv2.resize(g, (2400, 3400), interpolation=cv2.INTER_CUBIC)                    # > MAY_CHU_CANH_ANH: Python thu về 2.500
+    to = cv2.resize(g, (2400, 3400), interpolation=cv2.INTER_CUBIC)                    # > SERVER_IMAGE_EDGE: Python thu về 2.500
     ca = {
         'nét': _ma_hoa(g), 'tối': _ma_hoa((g * 0.3).astype(np.uint8)), 'mờ': _ma_hoa(cv2.GaussianBlur(g, (0, 0), 8)),
         'tối + mờ': _ma_hoa((cv2.GaussianBlur(g, (0, 0), 8) * 0.3).astype(np.uint8)), 'lớn': _ma_hoa(to), 'PNG': _ma_hoa(g, 'PNG'),
         'EXIF xoay': _ma_hoa(g, exif_huong=6),
     }
     for ten, b in ca.items():
-        jpeg, rong, cao = A.chuan_hoa_anh(b)
-        py = A.do_anh(jpeg)
+        jpeg, rong, cao = A.normalize_image(b)
+        py = A.measure_image(jpeg)
         net, sang, r_rong, r_cao = m.anh_do_anh_tep(b)
         assert (r_rong, r_cao) == ((2400, 3400) if ten == 'lớn' else (rong, cao)), ten                   # xoay EXIF như Python
-        assert A.nhan_anh({'net': net, 'sang': sang}, 'GT', r_rong, r_cao) == A.nhan_anh(py, 'GT', rong, cao), (ten, py, net, sang)
+        assert A.receive_image({'net': net, 'sang': sang}, 'GT', r_rong, r_cao) == A.receive_image(py, 'GT', rong, cao), (ten, py, net, sang)
         assert abs(sang - py['sang']) <= 3, (ten, py, sang)
         assert abs(net - py['net']) <= 0.15 * py['net'] + 2, (ten, py, net)
     with pytest.raises(m.KhongChac):
@@ -321,21 +321,21 @@ def test_ocr_boc_khung_dong(monkeypatch, tmp_path):
     sys.modules['rapidocr'].__file__ = str(tmp_path / 'rapidocr' / '__init__.py')
     OR._reader.clear()
     m = OcrGia(tra=[('AB 01234567', 0.1, 0.2, 0.3, 0.25, 0.97)])
-    f = OR.chon_khung_dong(py, m=m, mode='1', namespace=td)
+    f = OR.choose_frame_row(py, m=m, mode='1', namespace=td)
     assert f(str(p)) == [['AB 01234567', 0.1, 0.2, 0.3, 0.25, 0.97]] and not py.dem
     assert m.co == [(1400, 1050, 1400 * 1050 * 3)] and m.nap == [('cpu', 4)]   # Pillow thu về CANH_ANH trước
     m.nem = RuntimeError('hỏng')
     assert f(str(p)) == py() and len(py.dem) == 2                              # bản Rust lỗi: bản Python đọc
     OR.DIFFS.clear()
     m.nem = None
-    assert OR.chon_khung_dong(py, m=m, mode='so', namespace=td)(str(p)) == py()
+    assert OR.choose_frame_row(py, m=m, mode='so', namespace=td)(str(p)) == py()
     assert OR.DIFFS == {'loi_goi': 1, 'dong': 1}
-    f = OR.chon_khung_dong(py, m=m, mode='1', namespace=td)
+    f = OR.choose_frame_row(py, m=m, mode='1', namespace=td)
     td['_lay_engine'] = lambda luong=None: 'RapidOCR giả'                    # RapidOCR bị thay sau khi bọc (test): bản Python
     n = len(m.co)
     assert f(str(p)) == py() and len(m.co) == n
     td['_lay_engine'] = None
     OR._reader.clear()
     monkeypatch.setattr(OR, '_ort_library', lambda: None)                         # không thấy onnxruntime: bản Python suốt tiến trình
-    assert OR.chon_khung_dong(py, m=OcrGia(), mode='1', namespace=td)(str(p)) == py()
+    assert OR.choose_frame_row(py, m=OcrGia(), mode='1', namespace=td)(str(p)) == py()
     OR._reader.clear()

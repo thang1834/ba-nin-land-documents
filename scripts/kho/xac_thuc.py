@@ -1,6 +1,6 @@
 """
 Đăng nhập tài khoản kho trên máy quản trị (scripts/kho_dang_nhap.py --kho): OAuth "Desktop" (trình duyệt mở trang Google, chuyển về
-127.0.0.1, PKCE), phạm vi drive + spreadsheets. Token ở .secrets/ (config.KHO_TOKEN_FILE), mã hóa bằng Windows DPAPI — chỉ đúng tài khoản
+127.0.0.1, PKCE), phạm vi drive + spreadsheets. Token ở .secrets/ (config.STORE_TOKEN_FILE), mã hóa bằng Windows DPAPI — chỉ đúng tài khoản
 Windows trên đúng máy giải mã được, chép sang máy khác là vô dụng. trung_tam/trien_khai/dang_nhap_drive.py so Gmail vừa chọn với token này
 trước khi cấp quyền Drive cho máy chủ trung tâm.
 Token không bao giờ đi qua biến môi trường, tham số dòng lệnh hay log.
@@ -39,7 +39,7 @@ def giai_ma(b):
 
 
 def duong_dan_token():
-    return Path(config.KHO_TOKEN_FILE)
+    return Path(config.STORE_TOKEN_FILE)
 
 
 def co_token():
@@ -92,7 +92,7 @@ def phien_http():
 def kiem_client(client_file=None):
     """None nếu file OAuth client đúng loại "Desktop app" (khóa 'installed'); ngược lại câu báo lỗi. Client loại "Web application"
     chỉ nhận đúng địa chỉ chuyển hướng đã đăng ký nên không dùng được với đăng nhập qua 127.0.0.1 cổng ngẫu nhiên."""
-    cf = Path(client_file or config.KHO_CLIENT_FILE)
+    cf = Path(client_file or config.STORE_CLIENT_FILE)
     try:
         d = json.loads(cf.read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -108,7 +108,7 @@ def kiem_client(client_file=None):
 def dang_nhap_trinh_duyet(client_file=None, email_goi_y=None):
     """Mở trình duyệt cho người dùng tự đăng nhập Google (mật khẩu chỉ gõ trên trang của Google). Trả Credentials, CHƯA lưu —
     nơi gọi kiểm email rồi mới luu_token."""
-    cf = Path(client_file or config.KHO_CLIENT_FILE)
+    cf = Path(client_file or config.STORE_CLIENT_FILE)
     if not cf.is_file():
         raise KhoChuaDangNhap(f'Thiếu {cf}: quản trị viên tạo OAuth client loại "Desktop" trong Google Cloud project của tài khoản kho, '
                               'tải file JSON về và đặt đúng tên này (xem docs/kho-drive.md)')

@@ -195,7 +195,7 @@ def dang_nhap(phien, cau_hinh, claims, ten_thiet_bi, loai_thiet_bi, thiet_bi_id=
     if not user.ho_ten and claims.get('name'):
         user.ho_ten = str(claims['name'])[:200]
     device = None
-    if thiet_bi_id is not None and ma_ghep != 'cai_may_tho':       # bộ cài: luôn thiết bị mới (routers/quan_tri_nguoi.thu_hoi dựa vào)
+    if thiet_bi_id is not None and ma_ghep != 'cai_may_tho':       # bộ cài: luôn thiết bị mới (routers/quan_tri_nguoi.revoke dựa vào)
         device = phien.execute(select(MODELS.ThietBi).where(MODELS.ThietBi.id == thiet_bi_id, MODELS.ThietBi.nguoi_dung_id == user.id,
                                                     MODELS.ThietBi.loai == loai_thiet_bi, MODELS.ThietBi.loai != 'tho',
                                                     MODELS.ThietBi.thu_hoi_luc.is_(None))).scalar()

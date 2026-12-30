@@ -242,27 +242,27 @@ def test_thu_muc_he_thong_ten_nao_cung_tim_thay_khong_tao_cai_thu_hai(ten):
     """Nơi giữ bản gốc kho tệp: tên cũ, tên mới, tên người dùng đặt — kho_drive và van_hanh (bản cài riêng) đều dùng đúng thư mục đó."""
     dr, vh = GiaDrive(), _vh()
     goc, kho = _he_thong(dr, ten)
-    truoc = dr.thu_muc()
+    truoc = dr.folder()
     assert KD.thu_muc_kho(dr) == kho
     assert vh.cac_thu_muc(dr) == vh.cac_thu_muc(dr, tao=False) == (goc, 'id2', kho)
-    assert dr.thu_muc() == truoc
+    assert dr.folder() == truoc
     # đổi tên bằng lệnh: tại chỗ, giữ ID, thư mục con nguyên vẹn; --thu không đổi; chạy lại không đổi gì
-    assert KD.doi_ten_he_thong(dr, thu=True) == {'id': goc, 'ten_cu': ten, 'ten_moi': TEN_MOI, 'da_doi': False} and dr.thu_muc() == truoc
+    assert KD.doi_ten_he_thong(dr, thu=True) == {'id': goc, 'ten_cu': ten, 'ten_moi': TEN_MOI, 'da_doi': False} and dr.folder() == truoc
     assert KD.doi_ten_he_thong(dr)['da_doi'] is (ten != TEN_MOI)
-    assert dr.thu_muc() == {**truoc, goc: TEN_MOI}
+    assert dr.folder() == {**truoc, goc: TEN_MOI}
     assert KD.doi_ten_he_thong(dr)['da_doi'] is False
     assert KD.thu_muc_kho(dr) == kho and vh.cac_thu_muc(dr) == (goc, 'id2', kho)
 
 
 def test_chua_co_thu_muc_he_thong_thi_tao_mot_lan_dung_chung():
     dr, vh = GiaDrive(), _vh()
-    assert vh.cac_thu_muc(dr, tao=False) == (None, None, None) and dr.thu_muc() == {}
+    assert vh.cac_thu_muc(dr, tao=False) == (None, None, None) and dr.folder() == {}
     kho = KD.thu_muc_kho(dr)
     goc, csdl, kho2 = vh.cac_thu_muc(dr)
-    assert kho2 == kho and dr.thu_muc() == {goc: TEN_MOI, kho: 'kho_tep', csdl: 'csdl'}
+    assert kho2 == kho and dr.folder() == {goc: TEN_MOI, kho: 'kho_tep', csdl: 'csdl'}
     dr = GiaDrive()
     _, _, kho = vh.cac_thu_muc(dr)
-    assert KD.thu_muc_kho(dr) == kho and len(dr.thu_muc()) == 3
+    assert KD.thu_muc_kho(dr) == kho and len(dr.folder()) == 3
 
 
 @pytest.mark.parametrize('ten', [(TEN_CU, TEN_MOI), (TEN_CU, TEN_CU), (TEN_MOI, 'Tên lạ')])
@@ -270,7 +270,7 @@ def test_hai_thu_muc_he_thong_thi_dung_bao_khong_chon_bua(ten, tmp_path):
     dr, vh = GiaDrive(), _vh()
     for t in ten:
         _he_thong(dr, t)
-    truoc = dr.thu_muc()
+    truoc = dr.folder()
     for goi in (lambda: KD.thu_muc_kho(dr), lambda: KD.doi_ten_he_thong(dr), lambda: vh.cac_thu_muc(dr), lambda: vh.cac_thu_muc(dr, tao=False)):
         with pytest.raises(Exception, match='2 thư mục hệ thống'):
             goi()
@@ -278,7 +278,7 @@ def test_hai_thu_muc_he_thong_thi_dung_bao_khong_chon_bua(ten, tmp_path):
     a = _nap(kho, b'A', tmp_path)
     with pytest.raises(KD.LoiThuMucHeThong):
         KD.dong_bo(kho, lambda: dr, tran_byte=0)
-    assert dr.thu_muc() == truoc and dr.so_tai_len == 0 and kho.duong(a).is_file()      # không tạo, không tải lên, không dọn gì
+    assert dr.folder() == truoc and dr.so_tai_len == 0 and kho.duong(a).is_file()      # không tạo, không tải lên, không dọn gì
 
 
 def test_thu_muc_con_he_thong_bi_doi_ten_thi_dung_khong_tao_kho_moi():
@@ -290,7 +290,7 @@ def test_thu_muc_con_he_thong_bi_doi_ten_thi_dung_khong_tao_kho_moi():
             goi()
     with pytest.raises(KD.LoiThuMucHeThong, match='không có thư mục con'):
         KD.doi_ten_he_thong(dr)
-    assert len(dr.thu_muc()) == 3
+    assert len(dr.folder()) == 3
 
 
 def test_lenh_doi_ten_he_thong_chan_khi_INSTALLED_OPS_SCRIPT_la_ban_cu(monkeypatch, tmp_path, capsys):
@@ -307,10 +307,10 @@ def test_lenh_doi_ten_he_thong_chan_khi_INSTALLED_OPS_SCRIPT_la_ban_cu(monkeypat
     monkeypatch.setattr(KD, 'INSTALLED_OPS_SCRIPT', vh)
     with pytest.raises(SystemExit, match='bản cũ'):
         KD.main(['doi-ten-he-thong'])
-    assert dr.thu_muc()[goc] == TEN_CU
-    assert KD.main(['doi-ten-he-thong', '--thu']) == 0 and dr.thu_muc()[goc] == TEN_CU
+    assert dr.folder()[goc] == TEN_CU
+    assert KD.main(['doi-ten-he-thong', '--thu']) == 0 and dr.folder()[goc] == TEN_CU
     vh.write_bytes((ROOT / 'trung_tam' / 'trien_khai' / 'van_hanh.py').read_bytes())
-    assert KD.main(['doi-ten-he-thong']) == 0 and dr.thu_muc()[goc] == TEN_MOI
+    assert KD.main(['doi-ten-he-thong']) == 0 and dr.folder()[goc] == TEN_MOI
     assert '"da_doi": true' in capsys.readouterr().out
     # chỉ chạy tay: không script triển khai / dịch vụ nào gọi lệnh này
     for f in (ROOT / 'trung_tam' / 'trien_khai').iterdir():

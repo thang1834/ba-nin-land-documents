@@ -60,21 +60,21 @@ def scan(batch_dir):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     import lenh_rust                    # Rust command don-anh-trang; exit 75 falls back to this implementation
-    exit_code = lenh_rust.chay_lenh('don-anh-trang', argv, Path(__file__).resolve().parents[1])
+    exit_code = lenh_rust.run_command('don-anh-trang', argv, Path(__file__).resolve().parents[1])
     if exit_code is not None:
         return exit_code
     parser = argparse.ArgumentParser(description='Xóa ảnh trang PNG của phiên OCR cũ (ảnh dựng lại được từ PDF)')
     parser.add_argument('--dot', '--phien', dest='batch_id', help='mã phiên cần dọn (dot/<mã>/)')
     parser.add_argument('--tat-ca', dest='all_batches', action='store_true', help='dọn mọi phiên của địa bàn')
     parser.add_argument('--thu', dest='dry_run', action='store_true', help='chỉ liệt kê, không xóa')
-    config.them_tham_so_dia_ban(parser)
+    config.add_locality_argument(parser)
     args = parser.parse_args(argv)
     if bool(args.batch_id) == args.all_batches:
         parser.error('cần --dot <mã phiên> hoặc --tat-ca (một trong hai)')
-    config.ap_dung_dia_ban(args)
-    batches_root = config.can_dia_ban()['DOT_DIR']
+    config.apply_locality(args)
+    batches_root = config.require_locality()['BATCH_DIR']
     if args.batch_id:
-        batch_dir = config.thu_muc_dot(args.batch_id)['DOT']
+        batch_dir = config.batch_folder(args.batch_id)['BATCH']
         if not batch_dir.is_dir():
             raise SystemExit(f'✗ Không có phiên {args.batch_id} ở {batches_root}')
         batches = [batch_dir]

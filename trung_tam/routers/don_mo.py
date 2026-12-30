@@ -1,7 +1,7 @@
 """Đơn đang mở trên trang Nhập đơn của app máy tính (Nơi làm = Máy chủ trung tâm) — thay phiên đơn của máy chủ 8510 (scripts/may_chu/
 don.py, GET/POST /api/don…): điện thoại Bá Nin Quét ghép bằng mã (phiên của CÙNG người dùng với app máy tính) gửi ảnh mặt trước / mặt
 sau CCCD và chữ ký vào đơn đang mở; máy chủ chỉ giữ ảnh gốc. App máy tính tải ảnh gốc về, xử lý bằng chính mã của trang trên máy (cắt
-thẻ, nắn phẳng, đọc QR / chữ — may_chu/don.KhoDon.luu_anh, chuẩn hóa chữ ký) rồi ghi kết quả (cắt được thẻ chưa, lời nhắc, họ tên /
+thẻ, nắn phẳng, đọc QR / chữ — may_chu/don.KhoDon.save_image, chuẩn hóa chữ ký) rồi ghi kết quả (cắt được thẻ chưa, lời nhắc, họ tên /
 số đọc được) để điện thoại hiện như với 8510. Ảnh CCCD là dữ liệu cá nhân. Từ 27/11/2026 (người dùng chốt "mọi người trong địa
 bàn xem hồ sơ của nhau — theo quyền địa bàn", như hồ sơ Tiếp nhận / đơn ĐKĐĐ từ 24/11): đơn đang mở của người khác cùng địa bàn xem được
 với quyền xem, sửa (gửi / xóa ảnh, ghi kết quả, đặt lại là đơn đang mở) với quyền sửa; ĐÓNG chỉ người mở + quản trị viên (như Hủy đơn).

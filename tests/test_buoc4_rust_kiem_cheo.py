@@ -16,7 +16,7 @@ from ocr import extract, toa_do
 
 B4 = importlib.import_module('4_ocr_processor')
 PY_GAN = getattr(toa_do._gan_o, '__wrapped__', toa_do._gan_o)
-PY_DOC = getattr(B4._doc_ho_so, '__wrapped__', B4._doc_ho_so)
+PY_DOC = getattr(B4._read_dossier, '__wrapped__', B4._read_dossier)
 
 
 class KhongChac(Exception):
@@ -144,7 +144,7 @@ def M():
     import test_buoc4_rust as T
     tep = T._tep_module()
     import loi_rust
-    mod = loi_rust.nap(tep) if tep else None
+    mod = loi_rust.load(tep) if tep else None
     if mod is None or not hasattr(mod, 'buoc4_gan_o'):
         pytest.skip('chưa dựng module banin_loi có Bước 4 (cargo build --release -p banin_loi_py)')
     return mod

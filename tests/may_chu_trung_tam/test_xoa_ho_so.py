@@ -54,7 +54,7 @@ def _tep(phien, kho, goc, noi_dung):
 
 def _ho_so(phien, kho, goc, db, po, ma, ten, cccd):
     """Một hồ sơ có mặt ở mọi bảng mà lệnh xóa đụng tới → [sha256 tệp]."""
-    khoa = TN.loi()[0].khoa_ma_ho_so(ma)
+    khoa = TN.loi()[0].dossier_code_key(ma)
     sha = []
 
     def tep(nd):
@@ -207,7 +207,7 @@ def test_trigger_chi_cho_bo_noi_dung_khi_co_co(phien, the_gioi, cau):
 
 
 def _ban_giao(phien, db, ma, ngay):
-    phien.add(M.BanGiao(dia_ban_id=db.id, bao_cao='dot/x/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=TN.loi()[0].khoa_ma_ho_so(ma),
+    phien.add(M.BanGiao(dia_ban_id=db.id, bao_cao='dot/x/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=TN.loi()[0].dossier_code_key(ma),
                         ngay=datetime.now(timezone(timedelta(hours=7))).date(), tao_luc=datetime.now(timezone.utc) - timedelta(days=ngay)))
 
 
@@ -325,7 +325,7 @@ def test_viec_ocr_mo_dung_toi_ma_thi_409(may_khach, phien, the_gioi):
     phien.add(M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='xong', tham_so={'don_vi': 'Thôn Một'}))
     phien.commit()
     assert _goi(may_khach, the_gioi['qt'], db.id).status_code == 200            # việc của mã khác / việc đã xong: không chặn
-    phien.add(M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', tham_so={'nhom': [TN.loi()[0].khoa_ma_ho_so(MA)]}))
+    phien.add(M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', tham_so={'nhom': [TN.loi()[0].dossier_code_key(MA)]}))
     phien.commit()
     for thu in (True, False):
         r = _goi(may_khach, the_gioi['qt'], db.id, thu=thu)
@@ -424,7 +424,7 @@ def test_xoa_dia_duoi_khoa_tep_giu_tep_vua_gui_lai(may_khach, phien, the_gioi, k
 
 @pytest.mark.chi_python('đọc kho tệp trên đĩa của tiến trình này')
 def test_xoa_dia_qua_hang_viec_khi_bat(may_khach, phien, the_gioi, kho, monkeypatch):
-    """TRUNG_TAM_NEN_HANG_VIEC=1: lệnh không xóa tệp trong tiến trình API mà xếp một việc xoa_anh (máy làm việc xóa — TN.lam_xoa_anh)."""
+    """TRUNG_TAM_NEN_HANG_VIEC=1: lệnh không xóa tệp trong tiến trình API mà xếp một việc delete_image (máy làm việc xóa — TN.lam_xoa_anh)."""
     from trung_tam import viec as V
     monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
     assert _goi(may_khach, the_gioi['qt'], the_gioi['db'].id, thu=False).status_code == 200

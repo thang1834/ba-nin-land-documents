@@ -243,8 +243,8 @@ def test_build_rows_don_bo_trong_to_moi_thua_van_mot_dong():
 
 def test_build_rows_don_chua_ro_to_thua(monkeypatch, tmp_path):
     import config
-    monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/cam_ly')
-    monkeypatch.setattr(config, 'DIA_BAN_PATH', tmp_path / 'dia_ban.json', raising=False)
+    monkeypatch.setattr(config, 'LOCALITY', 'bac_ninh/cam_ly')
+    monkeypatch.setattr(config, 'LOCALITY_PATH', tmp_path / 'dia_ban.json', raising=False)
     persons = _gt(('NGUYỄN VĂN GIẢ', '012345678901', '02/11/1974', 'Nam', 'Thôn C\nXã D, Tỉnh E'))
     don = don_dkdd.parse_don_pages([page_from_text('ĐƠN ĐĂNG KÝ ĐẤT ĐAI\na) Họ và tên (2): NGUYỄN VĂN GIẢ.\n', file='x.pdf')])
     rows, _ = don_dkdd.build_rows_don('DDK_CHUA_RO_01', don, persons, [], FILES, MA_XA)
@@ -266,8 +266,8 @@ def test_dong_don_khong_doi_thieu_d_va_khong_quy_doi_to(monkeypatch, tmp_path):
          '_issues': [], '_rel': don_dkdd.REL_KHOP}
     assert validate.classify(r) == 'Đủ C, I, J, T, U' and validate.ly_do_xem_lai(r) == []
     assert 'D' not in review.o_vang(r) and review.muc_canh_bao(r) == ''
-    monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/cam_ly')
-    monkeypatch.setattr(config, 'DIA_BAN_PATH', tmp_path / 'dia_ban.json', raising=False)
+    monkeypatch.setattr(config, 'LOCALITY', 'bac_ninh/cam_ly')
+    monkeypatch.setattr(config, 'LOCALITY_PATH', tmp_path / 'dia_ban.json', raising=False)
     validate.ap_dung_dia_chi_bddc(dict(r))
     r2 = validate.ap_dung_dia_chi_bddc(dict(r, T='5', U='12'))
     assert (r2['C'], r2['V'], r2['W'], r2['B']) == ('CHUACOGIAY_07519_5_12', '5', '12', '07519')   # không quy đổi tờ: V/W chép đúng T/U (21/11/2026)
@@ -325,7 +325,7 @@ def test_doi_chieu_so_doc_so_mot_lan(tmp_path, monkeypatch):
 
 
 def test_chi_muc_so_gia_tri_nhu_pandas(tmp_path, monkeypatch):
-    """_chi_muc_so đọc bằng đường nhanh (excel_io.dong_nhanh) nhưng giá trị phải như pandas read_excel(dtype=str).fillna('') nó dùng
+    """_chi_muc_so đọc bằng đường nhanh (excel_io.row_nhanh) nhưng giá trị phải như pandas read_excel(dtype=str).fillna('') nó dùng
     trước 12/11/2026: ô số 23 / 67.0 → '23' / '67', ô trống → '', tiêu đề gõ dấu tổ hợp → NFC; thiếu cột thửa hoặc mất sheet → None."""
     import unicodedata
 

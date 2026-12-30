@@ -1,7 +1,7 @@
 """Cấu hình .github (workflow phụ, Dependabot, labeler) phải hợp lệ.
 
 Kiểm tổng không kiểm được YAML của các file này, nên Kiểm nhanh ánh xạ
-chúng tới test này (scripts/ci/chon_test_nhanh.py: CAU_HINH_GITHUB) thay vì
+chúng tới test này (scripts/ci/chon_test_nhanh.py: CONFIG_GITHUB) thay vì
 chặn CẦN KIỂM TỔNG như workflow cổng/dựng (kiem.yml, rust.yml...).
 """
 import pathlib, re

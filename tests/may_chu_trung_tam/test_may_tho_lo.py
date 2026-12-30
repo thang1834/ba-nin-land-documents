@@ -39,9 +39,9 @@ def test_gop_ba_chieu_manifest_va_tong_ket():
          'ocr_bat_dau': '2026-11-16T08:00', 'ocr_ket_thuc': '2026-11-16T09:10'}
     # lô B (cùng gốc) bỏ mục b (OCR lại), thêm d, gỡ lỗi X, kết thúc sớm hơn — báo xong sau lô A
     b = {'files': [{'f': 'a'}, {'f': 'd'}], 'ho_so': 3, 'lan_chay': [1, 'B'], 'ocr_bat_dau': '2026-11-16T08:00', 'ocr_ket_thuc': '2026-11-16T09:05'}
-    hien = MT.gop_tong_ket(goc, a, goc)
+    hien = MT.merge_total_result(goc, a, goc)
     assert hien == a
-    out = MT.gop_tong_ket(goc, b, hien)
+    out = MT.merge_total_result(goc, b, hien)
     assert out == {'files': [{'f': 'a'}, {'f': 'c'}, {'f': 'd'}], 'ho_so': 4, 'lan_chay': [1, 'A', 'B'], 'ocr_bat_dau': '2026-11-16T08:00',
                    'ocr_ket_thuc': '2026-11-16T09:10'}
     assert MT.gop_ba_chieu(None, {'ho_so': 1}, {'ho_so': 2}) == {'ho_so': 3}                     # phiên mới: lô kia ghi trước
@@ -57,7 +57,7 @@ def _buoc_4_lo(nhan, chen=None):
         _, review = RS.loi()
         nguon = goc_ / tho_['thu_muc_nguon']
         nhan[ts['lo']] = sorted(p.relative_to(nguon).as_posix() for p in nguon.rglob('*.pdf'))
-        dot = cfg.thu_muc_dot(tho_['ma_phien'], dot_dir=cfg.duong_dan(goc_, tho_['ma_dia_ban'])['DOT_DIR'])['DOT']
+        dot = cfg.batch_folder(tho_['ma_phien'], batch_dir=cfg.paths(goc_, tho_['ma_dia_ban'])['BATCH_DIR'])['BATCH']
         mf = json.loads((dot / 'manifest.json').read_text(encoding='utf-8')) if (dot / 'manifest.json').is_file() else {'files': []}
         tk = json.loads((dot / 'tong_ket.json').read_text(encoding='utf-8')) if (dot / 'tong_ket.json').is_file() else {}
         if chen:

@@ -40,7 +40,7 @@ class KetQua:
     den: datetime
     giay: float
     goc: Path = None                          # cây dữ liệu sau khi chạy
-    nhuong: int = 0                           # số lệnh bản Rust nhường bản Python (mã MA_NHUONG)
+    nhuong: int = 0                           # số lệnh bản Rust nhường bản Python (mã CODE_YIELD)
 
     @property
     def khung(self):

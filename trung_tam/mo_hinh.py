@@ -50,7 +50,7 @@ def giong_ca_thu_tu(a, b):
 
 
 class ThonCuGiuThuTu(TypeDecorator):
-    """Cột `thon.thon_cu`: trong Python vẫn là dict {thôn cũ: [tờ]} theo đúng thứ tự khai ở thon.json; dưới CSDL là JSONB dạng DANH SÁCH
+    """Cột `thon.old_village`: trong Python vẫn là dict {thôn cũ: [tờ]} theo đúng thứ tự khai ở thon.json; dưới CSDL là JSONB dạng DANH SÁCH
     [{"ten": thôn cũ, "to": [tờ]}] — JSONB dạng object tự xếp lại khóa (theo độ dài rồi theo byte) nên không giữ được thứ tự (17/11/2026).
     Gán dict khác thứ tự cũng là đổi (compare_values) để ORM ghi lại."""
     impl = JSONB
@@ -178,7 +178,7 @@ class NhatKy(Base):
     nguoi_dung_id: Mapped[int | None] = mapped_column(BigInteger)
     thiet_bi_id: Mapped[int | None] = mapped_column(BigInteger)
     dia_ban_id: Mapped[int | None] = mapped_column(BigInteger)
-    hanh_dong: Mapped[str] = mapped_column(String(40), nullable=False)               # them / sua / xoa / dang_nhap / thu_hoi…
+    hanh_dong: Mapped[str] = mapped_column(String(40), nullable=False)               # them / sua / xoa / dang_nhap / revoke…
     doi_tuong: Mapped[str] = mapped_column(String(60), nullable=False)               # tên bảng / loại bản ghi
     doi_tuong_id: Mapped[str | None] = mapped_column(String(120))
     truoc: Mapped[dict | None] = mapped_column(JSONB)
@@ -254,7 +254,7 @@ class PhienOcr(Base):
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
     ma: Mapped[str] = mapped_column(String(120), nullable=False)
     manifest: Mapped[dict | None] = mapped_column(JSONB)                   # manifest.json của phiên (Bước 4 ghi) — Bước 5 cần
-    tong_ket: Mapped[dict | None] = mapped_column(JSONB)                   # tong_ket.json của phiên
+    tong_ket: Mapped[dict | None] = mapped_column(JSONB)                   # total_result.json của phiên
     # KHÔNG CÒN DÙNG (18/11/2026): lúc hồ sơ phiên đơn ĐKĐĐ vào phiên trên máy quản trị — cột Theo ngày của trang Nhập đơn từng xếp hồ
     # sơ OCR theo đó; đã bỏ (hồ sơ OCR chỉ hiện ở Rà soát OCR), day_len thôi gửi. Giữ cột (migration a3d8f6c2b9e4), không migration xóa.
     vao_phien: Mapped[dict | None] = mapped_column(JSONB)
@@ -396,8 +396,8 @@ class DaLamNguon(Base):
 
 
 class DaLamDong(Base):
-    """Một dòng của danh sách đã làm: `khoa_ma` (mã GCN đã chuẩn hóa như config.khoa_ma_ho_so; trống với dòng chỉ có tờ / thửa),
-    `to_thua` ('<tờ>_<thửa>' bản đồ địa chính), `dong` = số dòng trong sheet để dò lại file."""
+    """Một dòng của danh sách đã làm: `khoa_ma` (mã GCN đã chuẩn hóa như config.dossier_code_key; trống với dòng chỉ có tờ / thửa),
+    `sheet_parcel` ('<tờ>_<thửa>' bản đồ địa chính), `dong` = số dòng trong sheet để dò lại file."""
     __tablename__ = 'da_lam_dong'
     __table_args__ = (Index(None, 'dia_ban_id', 'khoa_ma'), Index(None, 'dia_ban_id', 'to_thua'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -436,9 +436,9 @@ class BanGiao(Base):
 class BaoCao(Base):
     """Một báo cáo Bước 5 đã xuất trên máy chủ (trung_tam/bo_chay.py): file xlsx nằm trong kho tệp; `kiem` là nội dung
     <tên báo cáo>_kiem.json của Bước 5 (số dòng, kết quả kiểm, "ho_so" {mã: phiên, thôn, số dòng, dấu nội dung} — nguồn của lần đánh
-    dấu bàn giao); `duong_dan` là tên báo cáo trong sổ bàn giao (dot/<phiên>/bao_cao/<tên file>, như giao diện trên máy).
+    dấu bàn giao); `paths` là tên báo cáo trong sổ bàn giao (dot/<phiên>/bao_cao/<tên file>, như giao diện trên máy).
     Báo cáo GOM nhiều phiên của địa bàn (17/11/2026 — "(cả xã)" như Bước 5 trên máy): `phien_ocr_id` trống, `cac_phien` là mã các phiên
-    đã gom theo thứ tự đưa cho Bước 5, `duong_dan` là bao_cao_ocr/<tên file>. Báo cáo một phiên: `cac_phien` rỗng."""
+    đã gom theo thứ tự đưa cho Bước 5, `paths` là bao_cao_ocr/<tên file>. Báo cáo một phiên: `cac_phien` rỗng."""
     __tablename__ = 'bao_cao'
     __table_args__ = (UniqueConstraint('dia_ban_id', 'duong_dan'), Index(None, 'phien_ocr_id', 'id'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -615,7 +615,7 @@ LOAI_TRANG = ('GCN', 'GT')
 class TnHoSo(CoPhienBan, Base):
     """Một hồ sơ chụp từ điện thoại / app (thay tiep_nhan/<ngày>/<id>/ho_so.json của máy chủ tiếp nhận 8510 — trung_tam/tiep_nhan.py).
     `ngay`: ngày nhận theo giờ Việt Nam (cột Theo ngày); `ma`: mã hồ sơ (số phát hành GCN) điện thoại đọc / người gõ — trống khi chưa có;
-    `khoa_ma`: config.khoa_ma_ho_so(ma) để so trùng. `chuyen`: lần chuyển gần nhất {luc, ly_do, tep: [{ten, sha256}], viec_id}.
+    `khoa_ma`: config.dossier_code_key(ma) để so trùng. `chuyen`: lần chuyển gần nhất {luc, ly_do, tep: [{ten, sha256}], viec_id}.
     `phien_ban` là `rev` của giao thức điện thoại."""
     __tablename__ = 'tn_ho_so'
     __table_args__ = (_in_constraint('trang_thai', TRANG_THAI_TIEP_NHAN), Index(None, 'dia_ban_id', 'ngay'), Index(None, 'dia_ban_id', 'khoa_ma'))
@@ -642,8 +642,8 @@ class TnHoSo(CoPhienBan, Base):
 
 
 class TnTrang(Base):
-    """Một trang ảnh của hồ sơ tiếp nhận: JPEG đã chuẩn hóa trong kho tệp (anh.chuan_hoa_anh), `xoay` người kiểm đặt (0/90/180/270 — ảnh
-    gốc không đổi), `canh_bao` = anh.cham_anh lúc nhận. `op`: khóa chống trùng của điện thoại — gửi lại cùng op không thêm trang thứ hai."""
+    """Một trang ảnh của hồ sơ tiếp nhận: JPEG đã chuẩn hóa trong kho tệp (anh.normalize_image), `xoay` người kiểm đặt (0/90/180/270 — ảnh
+    gốc không đổi), `canh_bao` = anh.score_image lúc nhận. `op`: khóa chống trùng của điện thoại — gửi lại cùng op không thêm trang thứ hai."""
     __tablename__ = 'tn_trang'
     __table_args__ = (_in_constraint('loai', LOAI_TRANG), UniqueConstraint('ho_so_id', 'op'), Index(None, 'ho_so_id', 'loai', 'stt'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)

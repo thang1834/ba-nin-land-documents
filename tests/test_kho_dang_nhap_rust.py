@@ -1,7 +1,7 @@
 """So bản Python và bản Rust của scripts/kho_dang_nhap.py ↔ `banin kho-dang-nhap` (rust/README.md mục Công cụ một lần). Không nối
 Google thật, không đụng .secrets/ của kho: một máy chủ Google giả trong tiến trình test (`/token` đổi mã / làm mới, `/drive/v3/about`,
 `/revoke`); gốc dự án giả trong tmp_path giữ `.secrets/google_client.json` + `google_token_kho.dpapi`. Bản Python được vá qua
-`sitecustomize` (PYTHONPATH riêng của test): `config.KHO_CLIENT_FILE` / `KHO_TOKEN_FILE` trỏ vào gốc giả, `drive_rest.GOC` /
+`sitecustomize` (PYTHONPATH riêng của test): `config.STORE_CLIENT_FILE` / `STORE_TOKEN_FILE` trỏ vào gốc giả, `drive_rest.GOC` /
 `xac_thuc.URL_THU_HOI` về máy giả; bản Rust: BANIN_GOC + BANIN_GOOGLE_GOC_THU. Trình duyệt không mở (BROWSER không làm gì /
 BANIN_KHONG_MO_TRINH_DUYET), test đọc dòng "Mở trang này…" rồi tự gọi địa chỉ quay về.
 
@@ -67,7 +67,7 @@ class GoogleGia:
     """/token, /drive/v3/about, /revoke giả; ghi lại mọi yêu cầu."""
 
     def __init__(self, email_moi=KHO, scope=PHAM_VI, lam_moi=200, thu_hoi=200, about_moi=200):
-        self.vet, self.email_moi, self.scope, self.lam_moi, self.thu_hoi = [], email_moi, scope, lam_moi, thu_hoi
+        self.vet, self.email_moi, self.scope, self.lam_moi, self.revoke = [], email_moi, scope, lam_moi, thu_hoi
         self.about_moi = about_moi
         gia = self
 
@@ -87,7 +87,7 @@ class GoogleGia:
                 than = dict(urllib.parse.parse_qsl(self.rfile.read(int(self.headers.get('Content-Length') or 0)).decode()))
                 gia.vet.append({'duong': self.path, 'than': than, 'auth': self.headers.get('Authorization')})
                 if self.path.startswith('/revoke'):
-                    return self._tra(gia.thu_hoi, {})
+                    return self._tra(gia.revoke, {})
                 if than.get('grant_type') == 'refresh_token':
                     if gia.lam_moi != 200:
                         return self._tra(gia.lam_moi, {'error': 'invalid_grant', 'error_description': 'Token has been expired or revoked.'})
@@ -318,7 +318,7 @@ def test_client_thieu_khoa_thi_nhuong(tmp_path, gg):
     ghi = tmp_path / 'nhuong.txt'
     ma, ra, _, url = chay('rust', tmp_path, goc, gg, goi_lai=False, env={'BANIN_LENH_NHUONG': str(ghi)})
     assert ma == 75 and ra == '' and url is None and ghi.read_text(encoding='utf-8').startswith('kho-dang-nhap\t')
-    # (không thử script bật bản Rust ở đây: chay_lenh đặt BANIN_GOC = gốc kho thật, bản Rust sẽ đọc .secrets/ của kho)
+    # (không thử script bật bản Rust ở đây: run_command đặt BANIN_GOC = gốc kho thật, bản Rust sẽ đọc .secrets/ của kho)
 
 
 def _ps_module_path_pwsh7():

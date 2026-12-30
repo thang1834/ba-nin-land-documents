@@ -30,7 +30,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 import config
 import loi_rust
-from excel_io import dat_chu
+from excel_io import set_text
 from ocr import validate
 from ocr.review import COT_NGAY_TU_DO, nam_sinh, sach
 
@@ -66,7 +66,7 @@ DOI_CHIEU_HEADERS = ['STT BIEU 01', 'Mã hồ sơ', 'Họ và tên', 'CCCD / s�
 DOI_CHIEU_WIDTH = [8, 16, 24, 16, 12, 12, 12, 12, 26, 26, 10, 26, 90, 30]
 
 
-@loi_rust.chon_doc('kiem_mau_5')
+@loi_rust.choose_read('kiem_mau_5')
 def check_template(path):
     """Cổng kiểm mẫu: đủ sheet, tiêu đề đúng vị trí, đủ công thức ở dòng 5 của BIEU 01 → (mô tả mẫu, [vấn đề])."""
     wb_f = openpyxl.load_workbook(path)
@@ -136,7 +136,7 @@ def chu_ngay(value):
 
 def _set_value(cell, col_letter, value):
     """Đặt giá trị đúng kiểu: cột diện tích là số; còn lại là chữ (giữ 0 đầu, ngày dd/mm/yyyy dạng chữ). Chuỗi bắt đầu '=' giữ nguyên
-    văn trong một ô chữ, không thành công thức (excel_io.dat_chu — trước 28/11/2026 thêm dấu nháy vào đầu chuỗi)."""
+    văn trong một ô chữ, không thành công thức (excel_io.set_text — trước 28/11/2026 thêm dấu nháy vào đầu chuỗi)."""
     if value is None or value == '':
         cell.value = None
         return
@@ -148,10 +148,10 @@ def _set_value(cell, col_letter, value):
         try:
             cell.value = float(value) if not isinstance(value, (int, float)) else value
         except (TypeError, ValueError):
-            dat_chu(cell, sach(str(value)))
+            set_text(cell, sach(str(value)))
         cell.number_format = '0.0'
         return
-    dat_chu(cell, ILLEGAL_CHARACTERS_RE.sub('', str(value)))   # ký tự điều khiển lẫn trong chữ OCR → openpyxl từ chối cả file
+    set_text(cell, ILLEGAL_CHARACTERS_RE.sub('', str(value)))   # ký tự điều khiển lẫn trong chữ OCR → openpyxl từ chối cả file
     cell.number_format = '@'
 
 
@@ -187,7 +187,7 @@ def _ban_rust(ham, ra, template, rows, out_path, batch_id, stats, chua_dat=()):
     return out_path, ham(Path(template), list(rows), ra or out_path, str(batch_id), stats, list(chua_dat), datetime.now().strftime('%d-%m-%Y'))
 
 
-@loi_rust.chon_ghi('ghi_bao_cao_5', _ban_rust)
+@loi_rust.choose_write('ghi_bao_cao_5', _ban_rust)
 def write_report(template, rows, out_path, batch_id, stats, chua_dat=()):
     """
     rows: danh sách dict từ validate.build_rows (khóa là chữ cột + các khóa '_...') — dòng đạt chuẩn, vào BIEU 01.
@@ -244,7 +244,7 @@ def _dien_bao_cao(out_path, info, rows, chua_dat, stats, batch_id):
                     continue                  # không gõ đè cột công thức
                 _set_value(ws[f'{col_letter}{r}'], col_letter, value)
             ws[f'A{r}'].value = stt
-            dat_chu(ws[f'B{r}'], row.get('B') or None)     # mã ĐVHC cấp xã (ocr/dia_chi.ma_xa); trống = chưa tra được
+            set_text(ws[f'B{r}'], row.get('B') or None)     # mã ĐVHC cấp xã (ocr/dia_chi.ma_xa); trống = chưa tra được
             ws[f'B{r}'].number_format = '@'
             co_cccd = validate.la_cccd(row.get('I'))
             for col_letter, formula in info['formulas'].items():
@@ -268,7 +268,7 @@ def _dien_bao_cao(out_path, info, rows, chua_dat, stats, batch_id):
         n_cd = fill_sheet(ws_cd, [(i, row, validate.ly_do_xem_lai(row)) for i, row in enumerate(chua_dat, 1)])
         for i, row in enumerate(chua_dat):
             cell = ws_cd.cell(DATA_FIRST_ROW + i, ly_do_col)
-            dat_chu(cell, sach(' | '.join(dict.fromkeys([row.get('_ly_do_chua_dat', '')] + list(row.get('_issues', []))))))
+            set_text(cell, sach(' | '.join(dict.fromkeys([row.get('_ly_do_chua_dat', '')] + list(row.get('_issues', []))))))
             cell.font, cell.alignment = FONT, Alignment(wrap_text=True, vertical='top')
 
     _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd)
@@ -314,7 +314,7 @@ def _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd):
             if col == 8 and v not in ('', None):
                 _set_value(cell, 'AA', v)
             else:
-                dat_chu(cell, sach(v) if v not in ('', None) else None)
+                set_text(cell, sach(v) if v not in ('', None) else None)
                 if col in (2, 4, 5, 6):
                     cell.number_format = '@'
             cell.font, cell.border = FONT, o_vien
@@ -322,11 +322,11 @@ def _ghi_doi_chieu(wb, rows, stats, batch_id, n_all, n_review, n_cd):
         r += 1
     # File bỏ qua / dòng loại bỏ khi rà soát: STT trống
     for sk in stats.get('bo_qua', []):
-        dat_chu(ws.cell(r, 2), sach(sk.get('ma_ho_so', '')))
-        dat_chu(ws.cell(r, 9), sach(sk.get('ten_file', '')) if sk.get('loai') == 'GCN' else '')
-        dat_chu(ws.cell(r, 10), sach(sk.get('ten_file', '')) if sk.get('loai') != 'GCN' else '')
+        set_text(ws.cell(r, 2), sach(sk.get('ma_ho_so', '')))
+        set_text(ws.cell(r, 9), sach(sk.get('ten_file', '')) if sk.get('loai') == 'GCN' else '')
+        set_text(ws.cell(r, 10), sach(sk.get('ten_file', '')) if sk.get('loai') != 'GCN' else '')
         ws.cell(r, 12).value = 'Bỏ qua / lỗi'
-        dat_chu(ws.cell(r, 13), sach(sk.get('ly_do', '')))
+        set_text(ws.cell(r, 13), sach(sk.get('ly_do', '')))
         for col in range(1, len(DOI_CHIEU_HEADERS) + 1):
             ws.cell(r, col).font = FONT
             ws.cell(r, col).border = o_vien
@@ -360,11 +360,11 @@ def recalc_check(report_path, expected_rows, log_dir):
         outdir = Path(tmp) / 'out'
         outdir.mkdir()
         import excel_io                       # cùng lệnh LibreOffice với hồ sơ riêng (không bị cửa sổ LibreOffice đang mở nuốt lệnh)
-        cmd = excel_io.lenh_soffice('--convert-to', 'xlsx', '--outdir', str(outdir), str(src))
+        cmd = excel_io.soffice_command('--convert-to', 'xlsx', '--outdir', str(outdir), str(src))
         conv = outdir / 'in.xlsx'
         try:
             for _ in range(2):                # thoát không ra file → chạy lại một lần: hồ sơ mới ở đường dẫn dài (excel_io, RV-3)
-                proc = excel_io._chay_co_tran(cmd, 600)     # trần cứng giết cả cây soffice (Kiểm #728)
+                proc = excel_io._run_has_ceiling(cmd, 600)     # trần cứng giết cả cây soffice (Kiểm #728)
                 if proc.returncode == 0 or conv.exists():
                     break
         except Exception as e:  # noqa: BLE001
@@ -372,7 +372,7 @@ def recalc_check(report_path, expected_rows, log_dir):
             return result
         if not conv.exists():
             result['loi'].append('LibreOffice không tạo file — chạy lại Bước 5; còn lỗi thì kết thúc soffice.exe / soffice.bin còn chạy '
-                                 f'trong Task Manager rồi chạy lại. Chi tiết: {excel_io.ly_do_soffice(proc)}')
+                                 f'trong Task Manager rồi chạy lại. Chi tiết: {excel_io.reason_soffice(proc)}')
             return result
         keep = log_dir / f'{Path(report_path).stem}_recalc_check.xlsx'
         shutil.copy2(conv, keep)
@@ -384,7 +384,7 @@ def recalc_check(report_path, expected_rows, log_dir):
     return result
 
 
-@loi_rust.chon_doc('kiem_tinh_lai_5')
+@loi_rust.choose_read('kiem_tinh_lai_5')
 def _kiem_tinh_lai(conv, report_path, expected_rows):
     """Phần kiểm của recalc_check: bản LibreOffice đã tính lại + báo cáo gốc → ([lỗi], [dòng kiểm])."""
     result = {'loi': [], 'kiem': []}

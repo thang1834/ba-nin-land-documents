@@ -571,7 +571,7 @@ def _parse(lines, kind, labels_only):
     return result
 
 
-@loi_rust.chon('loc_thong_tin')
+@loi_rust.choose('loc_thong_tin')
 def filter_info(text, focus=None, kind='gcn'):
     """Xem mô tả đầu file."""
     result = []

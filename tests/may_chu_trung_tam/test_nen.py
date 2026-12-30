@@ -72,7 +72,7 @@ def test_thon_khong_trung_ten_trong_mot_dia_ban(phien):
     phien.flush()
     phien.add(M.Thon(dia_ban_id=db.id, ten='Trung Tâm', to_ban_do=['12', '13']))
     phien.flush()
-    assert phien.query(M.Thon).one().thon_cu == {}
+    assert phien.query(M.Thon).one().old_village == {}
     lop = phien.begin_nested()
     phien.add(M.Thon(dia_ban_id=db.id, ten='Trung Tâm'))
     with pytest.raises(IntegrityError):
@@ -148,7 +148,7 @@ def test_migration_khop_mo_hinh_va_xuong_len_sach(ket_noi):
 
 
 def test_migration_thon_cu_chuyen_sang_danh_sach_giu_thu_tu(ket_noi):
-    """e7a1c5d9b3f2 (17/11/2026): thon.thon_cu từ JSONB dạng object sang danh sách [{ten, to}] — dòng đang có chuyển đủ (theo thứ tự
+    """e7a1c5d9b3f2 (17/11/2026): thon.old_village từ JSONB dạng object sang danh sách [{ten, to}] — dòng đang có chuyển đủ (theo thứ tự
     JSONB đang giữ: khóa ngắn trước), mã đọc ra dict đúng thứ tự đã ghi; ghi dict thì CSDL lưu dạng danh sách đúng thứ tự gán. Không còn
     downgrade (sqlx không hạ cấp) nên không hạ cấu trúc để gieo dữ liệu cũ nữa: gieo thẳng dữ liệu dạng object cũ bằng tay rồi kiểm đường
     đọc / ghi — phần chuyển ngược danh sách về object của downgrade cũ không còn cách nào kiểm, cũng không còn ý nghĩa sau khi cắt."""
@@ -165,18 +165,18 @@ def test_migration_thon_cu_chuyen_sang_danh_sach_giu_thu_tu(ket_noi):
     from sqlalchemy.orm import Session
     with Session(bind=ket_noi, join_transaction_mode='create_savepoint') as p:
         thon = {t.ten: t for t in p.query(M.Thon)}
-        assert list(thon['Có thôn cũ'].thon_cu.items()) == [('Cũ', ['1']), ('Giữa', []), ('Xóm Dài Hơn', ['3', '4'])]
-        assert thon['Rỗng'].thon_cu == thon['Mặc định'].thon_cu == {}
-        thon['Rỗng'].thon_cu = {'Xóm Dài Hơn': ['9'], 'Cũ': []}             # ghi dict → danh sách đúng thứ tự gán
-        thon['Có thôn cũ'].thon_cu = {'Xóm Dài Hơn': ['3', '4'], 'Giữa': [], 'Cũ': ['1']}       # chỉ đổi thứ tự cũng được ghi lại
+        assert list(thon['Có thôn cũ'].old_village.items()) == [('Cũ', ['1']), ('Giữa', []), ('Xóm Dài Hơn', ['3', '4'])]
+        assert thon['Rỗng'].old_village == thon['Mặc định'].old_village == {}
+        thon['Rỗng'].old_village = {'Xóm Dài Hơn': ['9'], 'Cũ': []}             # ghi dict → danh sách đúng thứ tự gán
+        thon['Có thôn cũ'].old_village = {'Xóm Dài Hơn': ['3', '4'], 'Giữa': [], 'Cũ': ['1']}       # chỉ đổi thứ tự cũng được ghi lại
         p.commit()
     assert tho()['Rỗng'] == [{'ten': 'Xóm Dài Hơn', 'to': ['9']}, {'ten': 'Cũ', 'to': []}]
     assert [x['ten'] for x in tho()['Có thôn cũ']] == ['Xóm Dài Hơn', 'Giữa', 'Cũ']
     ket_noi.execute(text("INSERT INTO thon (dia_ban_id, ten) VALUES (:d, 'Mặc định mới')"), {'d': db_id})
     with Session(bind=ket_noi, join_transaction_mode='create_savepoint') as p:
         thon = {t.ten: t for t in p.query(M.Thon)}
-        assert list(thon['Có thôn cũ'].thon_cu) == ['Xóm Dài Hơn', 'Giữa', 'Cũ']
-        assert thon['Mặc định mới'].thon_cu == {}
+        assert list(thon['Có thôn cũ'].old_village) == ['Xóm Dài Hơn', 'Giữa', 'Cũ']
+        assert thon['Mặc định mới'].old_village == {}
 
 
 def test_thu_vien_da_ghim():

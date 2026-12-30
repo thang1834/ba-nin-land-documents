@@ -209,7 +209,7 @@ def test_vi_tri_o_uu_tien_hop_that_va_khung_do(tmp_path):
 
 
 def test_buoc4_khung_o_tien_trinh_chinh_va_toa_do_phien(rapid_gia, tmp_path, monkeypatch, capsys):
-    """Bước 4 (10/11/2026): process_ho_so — chạy trong tiến trình con khi --workers > 1 — KHÔNG chạy RapidOCR; ocr_cac_ho_so tính khung
+    """Bước 4 (10/11/2026): process_ho_so — chạy trong tiến trình con khi --workers > 1 — KHÔNG chạy RapidOCR; ocr_dossiers tính khung
     của hồ sơ vừa xong ở MỘT luồng nền của tiến trình chính (một model cho cả lượt; ảnh dựng lại từ đúng PDF vừa OCR, xoay theo
     rotation) rồi ghi khung + bbox vào JSON, cả khi chạy song song; không có thư viện → JSON không có 'khung'. --toa-do (toa_do_phien):
     tính cho JSON còn thiếu của phiên, bỏ qua hồ sơ đủ, thiếu thư viện → dừng. --phan-tich-lai giữ khung và tính lại bbox cho dòng mới
@@ -227,12 +227,12 @@ def test_buoc4_khung_o_tien_trinh_chinh_va_toa_do_phien(rapid_gia, tmp_path, mon
         text=text, rotation=90)])
     dung = []
     monkeypatch.setattr(b4.toa_do, 'anh_trang_pdf', lambda pdf, tr, goc=0: (dung.append((Path(pdf), tr, goc)), _png(tmp_path / 'p.png'))[1])
-    # tiến trình con (process_ho_so) không đụng tới model
+    # tiến trình con (process_dossier) không đụng tới model
     monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: (_ for _ in ()).throw(AssertionError('tiến trình con chạy RapidOCR')))
-    b4.process_ho_so('HS1', groups['HS1'], tmp_path / 'nguon', tmp_path / 'c', False, 'llm')
+    b4.process_dossier('HS1', groups['HS1'], tmp_path / 'nguon', tmp_path / 'c', False, 'llm')
     assert 'khung' not in json.loads(next((tmp_path / 'c' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))['documents'][0]['pages'][0]
     monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: rapid_gia)
-    b4.ocr_cac_ho_so({'HS1': groups['HS1']}, tmp_path / 'nguon', tmp_path / 'a', False, 'llm', 1)
+    b4.ocr_dossiers({'HS1': groups['HS1']}, tmp_path / 'nguon', tmp_path / 'a', False, 'llm', 1)
     hs = json.loads(next((tmp_path / 'a' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
     assert dung == [(tmp_path / 'nguon' / 'HS1' / 'HS1 - GCN.pdf', 1, 90)] and rapid_gia.goi == [(100, 140)]   # đúng PDF vừa OCR, xoay 90°
     assert hs['documents'][0]['pages'][0]['khung'] == GCN1_OK and hs['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.88]
@@ -240,19 +240,19 @@ def test_buoc4_khung_o_tien_trinh_chinh_va_toa_do_phien(rapid_gia, tmp_path, mon
     assert 'Tọa độ ô: 1 trang, RapidOCR chạy' in capsys.readouterr().out
     # chạy song song (tiến trình con thay bằng luồng): khung vẫn tính ở tiến trình chính cho từng hồ sơ xong
     monkeypatch.setattr(b4, 'ProcessPoolExecutor', ThreadPoolExecutor)
-    b4.ocr_cac_ho_so(groups, tmp_path / 'nguon', tmp_path / 'd', False, 'llm', 2)
+    b4.ocr_dossiers(groups, tmp_path / 'nguon', tmp_path / 'd', False, 'llm', 2)
     assert all(json.loads(p.read_text(encoding='utf-8'))['documents'][0]['pages'][0]['khung'] == GCN1_OK
                for p in (tmp_path / 'd' / 'ho_so').glob('*/*.json')) and len(rapid_gia.goi) == 3
     # không có thư viện: không có khung, bbox None như trước (vá đúng module Bước 4 đang dùng)
     monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: False)
-    b4.ocr_cac_ho_so({'HS1': groups['HS1']}, tmp_path / 'nguon', tmp_path / 'b', False, 'llm', 1)
+    b4.ocr_dossiers({'HS1': groups['HS1']}, tmp_path / 'nguon', tmp_path / 'b', False, 'llm', 1)
     hs2 = json.loads(next((tmp_path / 'b' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
     assert 'khung' not in hs2['documents'][0]['pages'][0] and hs2['rows'][0]['_fields_src']['C']['bbox'] is None
     with pytest.raises(SystemExit, match='rapidocr'):
-        b4.toa_do_phien(tmp_path / 'b')
+        b4.coordinates_session(tmp_path / 'b')
     # --toa-do: hồ sơ b thiếu khung → tính (ảnh từ PDF bản sao cạnh JSON), hồ sơ a đủ → bỏ qua
     monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: True)
-    assert b4.toa_do_phien(tmp_path / 'b') == (1, 0, {}) and b4.toa_do_phien(tmp_path / 'a') == (0, 1, {})
+    assert b4.coordinates_session(tmp_path / 'b') == (1, 0, {}) and b4.coordinates_session(tmp_path / 'a') == (0, 1, {})
     hs2 = json.loads(next((tmp_path / 'b' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))
     assert hs2['rows'][0]['_fields_src']['C']['bbox'] == [0.05, 0.855, 0.21, 0.88]
     out = capsys.readouterr().out
@@ -328,23 +328,23 @@ def test_buoc4_bao_khi_khong_tinh_duoc_toa_do(rapid_gia, tmp_path, monkeypatch, 
         text='ZZ 99000001', rotation=0)])
     monkeypatch.setattr(b4.toa_do, 'anh_trang_pdf', lambda pdf, tr, goc=0: _png(tmp_path / 'p.png'))
     monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: rapid_gia)
-    b4.ocr_cac_ho_so(groups, tmp_path / 'nguon', tmp_path / 'a', False, 'llm', 1)
+    b4.ocr_dossiers(groups, tmp_path / 'nguon', tmp_path / 'a', False, 'llm', 1)
     out = capsys.readouterr().out
     assert 'Tọa độ ô: 1 trang' in out and '⚠' not in out                                       # bình thường: như cũ
     monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: False)
     monkeypatch.setattr(b4.toa_do, 'ly_do_rapidocr', lambda: 'thiếu cv2 (gói opencv-python-headless)')
-    b4.ocr_cac_ho_so(groups, tmp_path / 'nguon', tmp_path / 'b', False, 'llm', 1)
+    b4.ocr_dossiers(groups, tmp_path / 'nguon', tmp_path / 'b', False, 'llm', 1)
     out = capsys.readouterr().out
     assert out.count('⚠ Tọa độ ô: không tính được — thiếu cv2 (gói opencv-python-headless)') == 1 and 'Traceback' not in out
     assert 'khung' not in json.loads(next((tmp_path / 'b' / 'ho_so').glob('*/*.json')).read_text(encoding='utf-8'))['documents'][0]['pages'][0]
     with pytest.raises(SystemExit, match='thiếu cv2.*opencv-python-headless'):
-        b4.toa_do_phien(tmp_path / 'b')
+        b4.coordinates_session(tmp_path / 'b')
     monkeypatch.setattr(b4.toa_do, 'ly_do_rapidocr', lambda: b4.toa_do.THIEU_RAPIDOCR)
-    b4.ocr_cac_ho_so(groups, tmp_path / 'nguon', tmp_path / 'c', False, 'llm', 1)
+    b4.ocr_dossiers(groups, tmp_path / 'nguon', tmp_path / 'c', False, 'llm', 1)
     assert '⚠' not in capsys.readouterr().out                                                   # không cài rapidocr: im như trước
     monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: True)
     monkeypatch.setattr(b4.toa_do, '_lay_engine', lambda luong=None: (_ for _ in ()).throw(RuntimeError('onnxruntime hỏng')))
-    b4.ocr_cac_ho_so(groups, tmp_path / 'nguon', tmp_path / 'd', False, 'llm', 1)
+    b4.ocr_dossiers(groups, tmp_path / 'nguon', tmp_path / 'd', False, 'llm', 1)
     out = capsys.readouterr().out
     assert b4.toa_do.canh_bao_khung(b4.toa_do.LOI_TRANG, 0, 1) in out and 'Tọa độ ô: 0 trang' not in out
     # bản Rust in đúng câu 0/N (chuỗi nối dòng bằng "\" ở don_vi.rs)
@@ -461,14 +461,14 @@ def test_buoc4_toa_do_llm_va_chia_luong(tmp_path, monkeypatch, capsys):
                                 encoding='utf-8')
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda providers=None: [])
     with pytest.raises(SystemExit, match='toa-do-llm'):
-        b4.toa_do_phien(tmp_path / 'a', 2, llm=True)
+        b4.coordinates_session(tmp_path / 'a', 2, llm=True)
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda providers=None: [{'name': 'gia'}])
     ghi = []
     monkeypatch.setattr(b4.llm_ocr, 'transcribe', _transcribe_gia(ghi, {'C1': [50, 855, 210, 882]}))
-    assert b4.toa_do_phien(tmp_path / 'a', 2, llm=True) == (1, 0, {}) and len(ghi) == 1 and 'ZZ 99000001' in ghi[0][1]
+    assert b4.coordinates_session(tmp_path / 'a', 2, llm=True) == (1, 0, {}) and len(ghi) == 1 and 'ZZ 99000001' in ghi[0][1]
     hs = json.loads((d / 'HS1.json').read_text(encoding='utf-8'))
     assert hs['rows'][0]['_fields_src']['C'] == {'file': 'HS1 - GCN.pdf', 'page': 1, 'bbox': [0.05, 0.855, 0.21, 0.882], 'hop': 'llm'}
-    assert b4.toa_do_phien(tmp_path / 'a', 2, llm=True) == (0, 1, {})
+    assert b4.coordinates_session(tmp_path / 'a', 2, llm=True) == (0, 1, {})
     out = capsys.readouterr().out
     assert 'hỏi model OCR, 2 hồ sơ ×' in out and 'ảnh gửi ra ngoài máy như OCR' in out
     # chia luồng: 16 luồng CPU → 8 cho RapidOCR / 4 tiến trình = 2 luồng mỗi tiến trình; pool giả ghi lại tham số
@@ -493,16 +493,16 @@ def test_buoc4_toa_do_llm_va_chia_luong(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(b4, 'ProcessPoolExecutor', PoolGia)
     monkeypatch.setattr(b4.os, 'cpu_count', lambda: 16)
     monkeypatch.setattr(b4.toa_do, 'co_rapidocr', lambda: True)
-    assert b4.toa_do_phien(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 4), ('tinh_json', 2)]
+    assert b4.coordinates_session(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 4), ('tinh_json', 2)]
     goi.clear()
-    assert b4.toa_do_phien(tmp_path / 'a', 16) == (0, 1, {}) and goi == [('pool', 8), ('tinh_json', 1)]     # 16 xin → 8 tiến trình × 1
+    assert b4.coordinates_session(tmp_path / 'a', 16) == (0, 1, {}) and goi == [('pool', 8), ('tinh_json', 1)]     # 16 xin → 8 tiến trình × 1
     goi.clear()
     monkeypatch.setattr(b4.toa_do, 'co_gpu', lambda: True)                       # GPU: ~1 GB bộ nhớ GPU mỗi tiến trình → 2 tiến trình
-    assert b4.toa_do_phien(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 2), ('tinh_json', 4)]
+    assert b4.coordinates_session(tmp_path / 'a', 4) == (0, 1, {}) and goi == [('pool', 2), ('tinh_json', 4)]
     goi.clear()
     monkeypatch.setattr(b4.toa_do, 'co_gpu', lambda: False)
-    monkeypatch.setattr(importlib.import_module('config'), 'RAPIDOCR_LUONG_CPU', 1)
-    assert b4.toa_do_phien(tmp_path / 'a', 4) == (0, 1, {}) and goi == []       # chỉ 1 luồng CPU: một tiến trình, không mở pool
+    monkeypatch.setattr(importlib.import_module('config'), 'RAPIDOCR_CPU_THREADS', 1)
+    assert b4.coordinates_session(tmp_path / 'a', 4) == (0, 1, {}) and goi == []       # chỉ 1 luồng CPU: một tiến trình, không mở pool
     assert 'RapidOCR trên CPU tối đa 1 luồng' in capsys.readouterr().out
 
 
@@ -519,7 +519,7 @@ def test_lay_engine_gpu_va_tran_luong_cpu(monkeypatch):
     """_lay_engine (10/11/2026, người dùng: "chạy bằng cả GPU, không để nhiều luồng tới mức full CPU"): luồng CPU onnxruntime = luong
     (mặc định luong_toi_da = nửa số luồng CPU), không quá luong_toi_da kể cả khi xin hơn; onnxruntime-gpu (CUDAExecutionProvider) +
     config.RAPIDOCR_GPU → use_cuda, cuDNN HEURISTIC, nạp DLL CUDA trước, tắt cảnh báo rác; may_doc theo phiên thật; tien_trinh_toi_da:
-    GPU RAPIDOCR_GPU_TIEN_TRINH, CPU luong_toi_da; RapidOCR giả, không nạp model."""
+    GPU RAPIDOCR_GPU_PROCESSES, CPU luong_toi_da; RapidOCR giả, không nạp model."""
     import os
     m = _toa_do_rieng()
     cfg = importlib.import_module('config')
@@ -557,7 +557,7 @@ def test_lay_engine_gpu_va_tran_luong_cpu(monkeypatch):
     assert tao[-1]['EngineConfig.onnxruntime.use_cuda'] is True and tao[-1]['EngineConfig.onnxruntime.intra_op_num_threads'] == 8
     assert tao[-1]['EngineConfig.onnxruntime.cuda_ep_cfg.cudnn_conv_algo_search'] == 'HEURISTIC' and goi == ['dll', 3]
     assert m.may_doc() == 'GPU (CUDA)'
-    monkeypatch.setattr(cfg, 'RAPIDOCR_LUONG_CPU', 3)
+    monkeypatch.setattr(cfg, 'RAPIDOCR_CPU_THREADS', 3)
     assert m.luong_toi_da() == 3 and m.luong_toi_da(64) == 3
     # onnxruntime-directml (11/11/2026): card bất kỳ có DirectX 12 — use_dml, KHÔNG truyền dml_ep_cfg (có thì phiên lùi về CPU)
     nha[:] = ['DmlExecutionProvider', 'CPUExecutionProvider']

@@ -58,13 +58,13 @@ class TestC1bBanDoXoa:
         cfg = dia_ban_tam
         BD.create_set('Sau quy hoạch')
         ma, _ = BD.create_set('Thử nghiệm')
-        tm = cfg.thu_muc_bo_ban_do(ma)
+        tm = cfg.map_set_folder(ma)
         (tm['DGN'] / 'DC81.dgn').write_bytes(b'gia')
         cfg_moi = BD.delete_set(ma)
         assert ma not in cfg_moi['bo'] and not tm['DGN'].exists() and not tm['JSON'].exists()
-        cu = sorted(cfg.INPUT_BAN_DO.glob(f'_cu_*/{ma}/DC81.dgn'))
+        cu = sorted(cfg.INPUT_MAP.glob(f'_cu_*/{ma}/DC81.dgn'))
         assert len(cu) == 1 and cu[0].read_bytes() == b'gia', 'thư mục .dgn của bộ bị xóa vĩnh viễn'
-        assert ma not in cfg.doc_bo_ban_do()['bo']                       # thư mục _cu_ không thành bộ mới khi quét
+        assert ma not in cfg.read_map_set()['bo']                       # thư mục _cu_ không thành bộ mới khi quét
         tl = _tra_loi('Chương trình có xóa hay ghi đè dữ liệu không?')               # câu Hỏi đáp "không xóa" giữ nguyên
         assert tl.startswith('Không xóa. File trong `dau_vao/` không bị sửa (trừ *Tự xếp hồ sơ* và ghép ảnh'), tl[:90]
 
@@ -72,8 +72,8 @@ class TestC1bBanDoXoa:
 # ======================================================================== từ test_rs_c1b_cap_nhat_thua.py
 def _sao_luu_gia(cfg):
     """Bản sao lưu trong thư mục hệ thống ban_do/sao_luu/ (nhật ký quy chủ mỗi ngày)."""
-    cfg.BAN_DO_BACKUP.mkdir(parents=True, exist_ok=True)
-    (cfg.BAN_DO_BACKUP / 'nhat_ky_quy_chu_20261029.xlsx').write_bytes(b'gia')
+    cfg.MAP_BACKUP.mkdir(parents=True, exist_ok=True)
+    (cfg.MAP_BACKUP / 'nhat_ky_quy_chu_20261029.xlsx').write_bytes(b'gia')
 
 
 class TestC1bCapNhatThua:
@@ -83,8 +83,8 @@ class TestC1bCapNhatThua:
 
     # ---------------------------------------------------------------- T1-310: bộ bản đồ tên trùng thư mục hệ thống
     def test_bo_ban_do_ten_sao_luu_nhan_chinh_thu_muc_sao_luu_cap_nhat(self, dia_ban_tam):
-        """T1-310: ma_bo_tu_ten('Sao Lưu') = 'sao_luu' và thu_muc_bo_ban_do ghép thẳng mã vào ban_do/<mã> → thư mục TỜ của bộ trùng
-        config.BAN_DO_BACKUP (ban_do/sao_luu/); tương tự 'Raw' trùng raw/. ĐÚNG: mã bộ không bao giờ là thư mục hệ thống (tên vẫn tạo
+        """T1-310: ma_bo_tu_ten('Sao Lưu') = 'sao_luu' và map_set_folder ghép thẳng mã vào ban_do/<mã> → thư mục TỜ của bộ trùng
+        config.MAP_BACKUP (ban_do/sao_luu/); tương tự 'Raw' trùng raw/. ĐÚNG: mã bộ không bao giờ là thư mục hệ thống (tên vẫn tạo
         được, mã nhận hậu tố)."""
         cfg = dia_ban_tam
         for ten in ('Sao Lưu', 'Raw'):
@@ -92,7 +92,7 @@ class TestC1bCapNhatThua:
                 ma, _ = BD.create_set(ten)
             except ValueError:
                 continue
-            assert BD._set_dir(ma)['JSON'] != cfg.BAN_DO_BACKUP and BD._set_dir(ma)['JSON'] != cfg.BAN_DO_DIR / 'raw', \
+            assert BD._set_dir(ma)['JSON'] != cfg.MAP_BACKUP and BD._set_dir(ma)['JSON'] != cfg.MAP_DIR / 'raw', \
                 f'bộ "{ten}" → mã {ma!r}, thư mục tờ {BD._set_dir(ma)["JSON"]} là thư mục hệ thống'
         assert BD.set_code_from_name('Sao lưu') == 'sao_luu_2' and BD.set_code_from_name('RAW') == 'raw_2'
 
@@ -102,22 +102,22 @@ class TestC1bCapNhatThua:
         Khác bản của hunter: không skip khi đã sửa — bộ 'Sao Lưu' tạo được với mã khác thư mục sao lưu, xóa bộ đó không đụng sao lưu."""
         cfg = dia_ban_tam
         _sao_luu_gia(cfg)
-        sao_luu = sorted(cfg.BAN_DO_BACKUP.glob('*.xlsx'))
+        sao_luu = sorted(cfg.MAP_BACKUP.glob('*.xlsx'))
         assert sao_luu
         ma, _ = BD.create_set('Sao Lưu')
         BD.delete_set(ma)
-        assert sorted(cfg.BAN_DO_BACKUP.glob('*.xlsx')) == sao_luu, 'xóa bộ "Sao Lưu" xóa luôn thư mục sao lưu CAP_NHAT_THUA'
+        assert sorted(cfg.MAP_BACKUP.glob('*.xlsx')) == sao_luu, 'xóa bộ "Sao Lưu" xóa luôn thư mục sao lưu CAP_NHAT_THUA'
 
     def test_t1_310_bo_cu_trung_thu_muc_he_thong_khong_xoa(self, dia_ban_tam):
         """T1-310 (bổ sung): bộ ghi trong bo_ban_do.json từ trước khi chặn tên (mã 'sao_luu') → xoa_bo từ chối, sao lưu còn nguyên."""
         cfg = dia_ban_tam
         _sao_luu_gia(cfg)
-        sao_luu = sorted(cfg.BAN_DO_BACKUP.glob('*.xlsx'))
-        cfg.ghi_bo_ban_do({'chinh': 'sau_quy_hoach', 'bo': {'sau_quy_hoach': {'ten': 'Sau quy hoạch', 'mau': '#000000'},
+        sao_luu = sorted(cfg.MAP_BACKUP.glob('*.xlsx'))
+        cfg.write_map_set({'chinh': 'sau_quy_hoach', 'bo': {'sau_quy_hoach': {'ten': 'Sau quy hoạch', 'mau': '#000000'},
                                                              'sao_luu': {'ten': 'Sao lưu', 'mau': '#111111'}}})
         with pytest.raises(ValueError, match='thư mục hệ thống'):
             BD.delete_set('sao_luu')
-        assert sorted(cfg.BAN_DO_BACKUP.glob('*.xlsx')) == sao_luu and sao_luu
+        assert sorted(cfg.MAP_BACKUP.glob('*.xlsx')) == sao_luu and sao_luu
 
 
 # ======================================================================== từ test_rs_c4_rv.py (phần B: test_rv3_…)

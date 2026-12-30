@@ -38,14 +38,14 @@ pub const LLM_RETRY_MAX_SIDE: u32 = 1400;
 pub const LLM_MAX_SIDE_GT: u32 = 1400;
 /// `config.LLM_MAX_SIDE_GCN` (0 = `LLM_MAX_SIDE` của crate llm_ocr): cạnh dài ảnh gửi model cho file GCN
 pub const LLM_MAX_SIDE_GCN: u32 = 0;
-/// `config.LLM_QR_THE`: trang GT có đúng một mã QR CCCD đọc được trên máy thì lấy thẻ từ mã, không gửi model
-pub const LLM_QR_THE: bool = false;
-/// `config.LLM_NHO_DEM_PROMPT` (PC-8 bước hai): câu lệnh thành tin system đặt đầu yêu cầu, tin người dùng chỉ còn ảnh
-pub const LLM_NHO_DEM_PROMPT: bool = false;
-/// `config.LLM_MODEL_NHO` (PC-8 bước hai; "" = tắt): model nhỏ hỏi hướng trang và đọc trang GT trước, không đạt thì model chính
-pub const LLM_MODEL_NHO: &str = "";
-/// `config.LLM_CAT_VUNG_VIET_TAY` (PC-8 bước hai): lượt đọc lại dòng viết tay chỉ gửi dải cắt quanh hai dòng (RapidOCR tìm)
-pub const LLM_CAT_VUNG_VIET_TAY: bool = false;
+/// `config.LLM_QR_CARD`: trang GT có đúng một mã QR CCCD đọc được trên máy thì lấy thẻ từ mã, không gửi model
+pub const LLM_QR_CARD: bool = false;
+/// `config.LLM_CACHE_PROMPT` (PC-8 bước hai): câu lệnh thành tin system đặt đầu yêu cầu, tin người dùng chỉ còn ảnh
+pub const LLM_CACHE_PROMPT: bool = false;
+/// `config.LLM_SMALL_MODEL` (PC-8 bước hai; "" = tắt): model nhỏ hỏi hướng trang và đọc trang GT trước, không đạt thì model chính
+pub const LLM_SMALL_MODEL: &str = "";
+/// `config.LLM_CROP_HANDWRITING_REGION` (PC-8 bước hai): lượt đọc lại dòng viết tay chỉ gửi dải cắt quanh hai dòng (RapidOCR tìm)
+pub const LLM_CROP_HANDWRITING_REGION: bool = false;
 /// `extract.VIET_TAY_LE`: dải cắt nới thêm trên / dưới dòng bằng 2 chiều cao dòng
 const VIET_TAY_LE: f64 = 2.0;
 /// `extract.VIET_TAY_KHE`: px trắng giữa hai dải ghép
@@ -133,7 +133,7 @@ impl NguonAnh for NguonTho<'_> {
     }
 }
 
-/// Ảnh dải cắt đã dựng sẵn (lượt đọc lại viết tay khi `LLM_CAT_VUNG_VIET_TAY`): như PNG `<tên>_viet_tay.png` của bản Python.
+/// Ảnh dải cắt đã dựng sẵn (lượt đọc lại viết tay khi `LLM_CROP_HANDWRITING_REGION`): như PNG `<tên>_viet_tay.png` của bản Python.
 struct NguonRgb(image::RgbImage);
 
 impl NguonAnh for NguonRgb {
@@ -150,13 +150,13 @@ fn tuy_chon(prompt: Option<&str>, max_side: Option<u32>) -> TuyChon {
         max_side,
         cho: LLM_TIMEOUT,
         canh_thu_lai: LLM_RETRY_MAX_SIDE,
-        he_thong: LLM_NHO_DEM_PROMPT,
+        he_thong: LLM_CACHE_PROMPT,
         ..TuyChon::default()
     }
 }
 
 /// `llm_ocr.transcribe(path, rotation, prompt, max_side, model, loai_anh)` → (chữ | None, nguồn | lý do). `model`: tên model thay tên
-/// trong cấu hình (`LLM_MODEL_NHO`). `loai_anh`: loại ảnh (`llm_ocr::LLM_DUOC_GUI`). `so`: sổ đếm lời gọi model của hồ sơ (`so_llm` —
+/// trong cấu hình (`LLM_SMALL_MODEL`). `loai_anh`: loại ảnh (`llm_ocr::LLM_SEND_ALLOWED`). `so`: sổ đếm lời gọi model của hồ sơ (`so_llm` —
 /// mọi yêu cầu đã gửi, ở mọi luồng trang).
 #[allow(clippy::too_many_arguments)]
 fn transcribe(
@@ -179,7 +179,7 @@ fn transcribe(
 }
 
 /// Phần gửi của [`transcribe`] với nguồn ảnh bất kỳ. Cổng loại ảnh (BM-10, như `transcribe` bản Python): `loai_anh` không có trong
-/// `llm_ocr::LLM_DUOC_GUI` → không gửi gì, ghi một dòng cảnh báo (stderr: chỉ loại ảnh và lý do), trả (None, lý do).
+/// `llm_ocr::LLM_SEND_ALLOWED` → không gửi gì, ghi một dòng cảnh báo (stderr: chỉ loại ảnh và lý do), trả (None, lý do).
 fn goi_llm<N: NguonAnh<Loi = LoiAnh>>(
     llm: &Llm,
     nguon: &mut N,
@@ -245,21 +245,21 @@ struct TrangLlm {
     rot: i64,
 }
 
-/// Cờ giảm chi phí của một file (PC-8 bước hai). `model_nho` / `cat_vung` là tham số (nơi gọi đưa hằng `LLM_MODEL_NHO` /
-/// `LLM_CAT_VUNG_VIET_TAY`) để test chạy được nhánh bật.
+/// Cờ giảm chi phí của một file (PC-8 bước hai). `model_nho` / `cat_vung` là tham số (nơi gọi đưa hằng `LLM_SMALL_MODEL` /
+/// `LLM_CROP_HANDWRITING_REGION`) để test chạy được nhánh bật.
 #[derive(Clone, Copy)]
 pub struct Giam<'a> {
     /// `read_pdf(…, doc_nho=True)` — file GT: có `model_nho` thì model nhỏ đọc trang trước
     pub doc_nho: bool,
-    /// `config.LLM_MODEL_NHO` ("" = tắt)
+    /// `config.LLM_SMALL_MODEL` ("" = tắt)
     pub model_nho: &'a str,
-    /// `config.LLM_CAT_VUNG_VIET_TAY`
+    /// `config.LLM_CROP_HANDWRITING_REGION`
     pub cat_vung: bool,
     /// hai số cuối năm hiện tại (đọc thẻ của [`the_chac`])
     pub nam_nay: i64,
     /// máy đọc RapidOCR của lượt (tín hiệu hướng trang cho model nhỏ, dải cắt viết tay)
     pub may: Option<&'a MayKhung>,
-    /// `read_pdf(…, loai_anh=)`: loại ảnh của file cho mọi lượt gửi model ('gcn', 'gt' — `llm_ocr::LLM_DUOC_GUI`)
+    /// `read_pdf(…, loai_anh=)`: loại ảnh của file cho mọi lượt gửi model ('gcn', 'gt' — `llm_ocr::LLM_SEND_ALLOWED`)
     pub loai_anh: &'a str,
 }
 
@@ -481,7 +481,7 @@ fn llm_page(
     let mut focus = String::new();
     let mut cat = "";
     if doc_lai_viet_tay && co_dong_viet_tay(&text) {
-        // LLM_CAT_VUNG_VIET_TAY: chỉ gửi dải cắt quanh hai dòng đó; không cắt được hay kết quả thiếu dòng (dai_cat_du) thì cả trang
+        // LLM_CROP_HANDWRITING_REGION: chỉ gửi dải cắt quanh hai dòng đó; không cắt được hay kết quả thiếu dòng (dai_cat_du) thì cả trang
         let vung = match giam.may {
             Some(may) if giam.cat_vung => vung_viet_tay(may, anh, rot, &text, max_side),
             _ => None,
@@ -985,7 +985,7 @@ mod test {
         );
         assert!(matches!(kq, Ok((None, ref l)) if l.contains("kind openai")));
         assert!(models.lock().unwrap().is_empty());
-        // cổng loại ảnh (BM-10): loại không có trong LLM_DUOC_GUI → không gửi gì, (None, lý do chặn)
+        // cổng loại ảnh (BM-10): loại không có trong LLM_SEND_ALLOWED → không gửi gì, (None, lý do chặn)
         let (url, models) = may_gia(vec!["chữ".to_string()]);
         let kq = goi_llm(
             &llm_gia(&url, llm_ocr::Loai::OpenAi),

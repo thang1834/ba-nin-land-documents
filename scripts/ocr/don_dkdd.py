@@ -77,7 +77,7 @@ def la_dong_ddk(row):
     return c.startswith(TIEN_TO + '_') or la_ma_ddk(ma) or ma.startswith(MA_TAM_TIEN_TO)
 
 
-@loi_rust.chon('c_tu_to_thua')
+@loi_rust.choose('c_tu_to_thua')
 def c_tu_to_thua(ma_xa, t, u):
     """C của dòng đơn tính lại từ T/U (người kiểm sửa tờ/thửa ở trang Rà soát → C đổi theo): T, U hợp lệ (validate.so_to_thua) và có
     mã xã → mã; thiếu một trong ba → ''."""
@@ -85,7 +85,7 @@ def c_tu_to_thua(ma_xa, t, u):
     return ma_ho_so(ma_xa, t, u) if ma_xa and t and u else ''
 
 
-@loi_rust.chon('c_dong')
+@loi_rust.choose('c_dong')
 def c_dong(ma_xa, v, w, t, u):
     """C của dòng đơn (19/11/2026, người dùng: "CHUACOGIAY_MASA_SOTOBDDC_SOTHUABDĐC, lấy … ở cột V và W"): V, W (tờ / thửa bản đồ địa
     chính) hợp lệ cả hai → mã theo V/W; thiếu một trong hai → theo T/U như trước (người dùng chốt: "Lấy T / U thay")."""
@@ -100,7 +100,7 @@ def ma_tu_don(ma_xa, don):
 
 
 # ---------------------------------------------------------------- nhận dạng trang
-@loi_rust.chon('loai_trang')
+@loi_rust.choose('loai_trang')
 def loai_trang(text):
     """'DON' (trang đơn ĐKĐĐ hoặc bảng danh sách thửa), 'GT' (thẻ căn cước / CMND), '' (không rõ: trang trắng, trang lỗi)."""
     f = fold(text or '')
@@ -186,7 +186,7 @@ TEN_LOAI_DAT = (
 )
 
 
-@loi_rust.chon('ma_loai_dat_don')
+@loi_rust.choose('ma_loai_dat_don')
 def ma_loai_dat(raw):
     """'Đất ở (ONT)' / 'ONT' / 'LUC, từ…' → mã loại đất (chữ in hoa 2–4 ký tự, ưu tiên trong ngoặc); không có mã → tên thường gọi theo
     TEN_LOAI_DAT ("Đất ở" → ONT, "Lúa nước" → LUC…); không nhận ra → nguyên văn gọn ("[không đọc được]" → '')."""
@@ -225,7 +225,7 @@ def _hang_bang(pages):
     return out
 
 
-@loi_rust.chon('parse_don_pages')
+@loi_rust.choose('parse_don_pages')
 def parse_don_pages(pages):
     """Trường của đơn ĐKĐĐ từ các trang đơn (PageRead có text). → dict:
     ho_ten, so_cccd, dia_chi_chu, dien_thoai, thoi_diem, so_luong_thua, ngay_ky (trường {'raw','value','src','status'}),
@@ -431,11 +431,11 @@ def _chu_o(v):
 
 
 def _doc_dong_so(so_path):
-    """Các dòng của sheet THEO DÕI (dòng đầu là tiêu đề). Đọc nhanh thẳng XML (excel_io.dong_nhanh), dạng ô lạ → iter_rows."""
+    """Các dòng của sheet THEO DÕI (dòng đầu là tiêu đề). Đọc nhanh thẳng XML (excel_io.row_nhanh), dạng ô lạ → iter_rows."""
     wb = openpyxl.load_workbook(so_path, read_only=True, data_only=True)
     try:
         ws = wb['THEO DÕI']
-        dong = excel_io.dong_nhanh(wb, ws)
+        dong = excel_io.row_nhanh(wb, ws)
         return dong if dong is not None else list(ws.iter_rows(values_only=True))
     finally:
         wb.close()

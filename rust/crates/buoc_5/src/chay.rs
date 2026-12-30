@@ -31,7 +31,7 @@ pub const LOAI_DDK: &str = "DDK";
 /// `dia_chi.ma_xa` của địa bàn
 pub type MaXa = Box<dyn Fn(&str) -> loi::Kq<String>>;
 
-/// Thư mục của một phiên (`config.thu_muc_dot`)
+/// Thư mục của một phiên (`config.batch_folder`)
 #[derive(Debug, Clone, Default)]
 pub struct ThuMuc {
     pub dot: PathBuf,
@@ -71,11 +71,11 @@ pub struct Extra {
 pub trait Nguon {
     /// `config.ap_dung_dia_ban(args)`
     fn ap_dung_dia_ban(&mut self, dia_ban: Option<&str>) -> Kq<()>;
-    /// `config.doc_thon()`
+    /// `config.read_villages()`
     fn thon(&mut self) -> Kq<Vec<String>>;
     /// `config.cau_khai_dia_ban(muc)`
     fn cau_khai_dia_ban(&mut self, muc: &str) -> String;
-    /// `config.thu_muc_dot(ma)['TONG_KET'].exists()`
+    /// `config.batch_folder(ma)['SUMMARY'].exists()`
     fn co_tong_ket(&mut self, ma_phien: &str) -> Kq<bool>;
     /// `_doc_phien`: lỗi dùng [`cau_chua_co_ket_qua`], [`cau_tong_ket_hong`], [`cau_manifest_hong`]
     fn doc_phien(&mut self, ma_phien: &str) -> Kq<PhienDoc>;
@@ -97,7 +97,7 @@ pub trait Nguon {
     fn json_ho_so(&mut self, thu_muc_phien: &Path) -> Kq<Vec<V>>;
     /// tên các file `ra_soat_moi_*.xlsx` của phiên
     fn bang_moi(&mut self, thu_muc_phien: &Path) -> Vec<String>;
-    /// `config.DIA_BAN`
+    /// `config.LOCALITY`
     fn dia_ban(&mut self) -> String;
     /// `config.BAO_CAO_OCR_DIR`
     fn thu_muc_bao_cao_ocr(&mut self) -> PathBuf;

@@ -184,7 +184,7 @@ def anh_trang(data):
     if data[:5] == b'%PDF-':
         import pypdfium2 as pdfium
         try:
-            with config.KHOA_PDFIUM:
+            with config.PDFIUM_LOCK:
                 pdf = pdfium.PdfDocument(data)
                 try:
                     if len(pdf) > SO_ANH_TOI_DA:

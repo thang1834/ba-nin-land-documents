@@ -141,7 +141,7 @@ def _bao_cao_ngay(p, kho):
 
     def xlsx(thon, ky):
         buf = io.BytesIO()
-        BCN.tao_mau('Cẩm Lý', thon, 'Xã', ky).save(buf)
+        BCN.create_template('Cẩm Lý', thon, 'Xã', ky).save(buf)
         return buf.getvalue()
     tom = {'phien_ban': 3, 'luc': '2026-11-20T10:05:09', 'may': 'chủ trung tâm', 'email': 'nv@gmail.com', 'ngay': '2026-11-20', 'tdp': {},
            'bo_qua': ['Ấp'], 'canh_bao': ['thôn "x" chưa có sheet'], 'tinh_lai': {'engine': 'libreoffice', 'loi': ['A!C7 = #REF!'], 'tong': {}}}
@@ -596,7 +596,7 @@ def _phien_tam(p, db_id, ma='ocr_t', **kw):
     *[f'gio_iso_{i}' for i in range(9)],
     # tỷ lệ của thanh nhỏ hơn 1e-4: Python in số thực dạng mũ
     'ty_le_nho',
-    # số ở tong_ket: ho_so là bool / số lớn / âm, ho_so_moi số thực / bool / chữ
+    # số ở total_result: ho_so là bool / số lớn / âm, ho_so_moi số thực / bool / chữ
     'ho_so_bool', 'ho_so_lon', 'ho_so_am', 'ho_so_moi_la',
     # phiên OCR cùng mã với phiên Bước 1; hồ sơ quét đơn vị trống / đường lạ / tên thôn khác hoa thường
     'phien_trung_ma_b1', 'ho_so_quet_la',

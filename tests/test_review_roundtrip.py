@@ -62,7 +62,7 @@ def test_review_roundtrip(tmp_path):
     assert r3['H'] == 'Lê Văn Giả' and r3['AY'] == 'Loại 4' and r3['_rel'] == 'Dòng người kiểm thêm tay'
     # Đạt chuẩn = Đã kiểm + đủ C, D, I, J: HS1#1 đạt; HS2#1 thiếu I; dòng thêm tay thiếu C, D, I, J
     assert [r['_ly_do_chua_dat'] for r in out] == ['', 'Thiếu I', 'Thiếu C, D, I, J']
-    dat, chua = exporter.tach_dat_chuan(out)
+    dat, chua = exporter.split_set_standard(out)
     assert [r['_id'] for r in dat] == ['HS1#1'] and [r['_id'] for r in chua] == ['HS2#1', 'HS2#tay']
     # Dòng chưa kiểm được đếm; lý do ghi cả chưa kiểm lẫn thiếu cột
     reviewed[0]['_trang_thai'] = review.STATUS_CHUA
@@ -70,7 +70,7 @@ def test_review_roundtrip(tmp_path):
     out2, _, unreviewed2 = exporter.merge_review(rows, reviewed)
     assert unreviewed2 == 2 and out2[0]['_ly_do_chua_dat'] == 'Chưa kiểm' and out2[1]['_ly_do_chua_dat'] == 'Chưa kiểm; Thiếu I'
     assert not out2[0]['_issues'][0].startswith('CHƯA')              # lý do không chen vào ghi chú người kiểm
-    assert exporter.tach_dat_chuan(out2)[0] == []
+    assert exporter.split_set_standard(out2)[0] == []
 
 
 def test_row_color(tmp_path):

@@ -1,4 +1,4 @@
-"""So bản Rust với bản Python đang chạy (`scripts/may_chu/cat_giay.py`, `cccd.py`) trên ảnh GIẢ và, khi có --that, trên ảnh thật của máy.
+"""So bản Rust với bản Python đang chạy (`scripts/may_chu/paper_cut.py`, `cccd.py`) trên ảnh GIẢ và, khi có --that, trên ảnh thật của máy.
 Ảnh thật chỉ đọc tại chỗ, điểm ảnh đi qua ống trong bộ nhớ, không ghi đĩa; chỉ in số tổng hợp (không tên file, không nội dung QR).
 
     python -X utf8 so_sanh.py <thu-nghiem-anh.exe>                         # ảnh giả
@@ -113,7 +113,7 @@ def so_goc_01(o, bo, ten, loai, lenh):
     b = Bang(ten + ' (mỗi bên tự giải nén JPEG)')
     for j, a in bo:
         s = np.array([a.shape[1] - 1, a.shape[0] - 1])
-        py, t_py = dem(lambda: GIAY.goc_tu_do(j, loai))
+        py, t_py = dem(lambda: GIAY.root_from_measure(j, loai))
         k = o.goi('loat', j, viec=lenh, luong=1)
         rs = k['v'][0]['v']
         b.them(None if py is None else np.array(py) * s, None if rs is None else np.array(rs) * s, None, t_py, k['giay'], max(a.shape[:2]))
@@ -127,7 +127,7 @@ def so_the_khac(o, ds):
     lr_diem = lr_lech = lr_lon = 0
     qr = {'ca_hai': 0, 'chi_py': 0, 'chi_rs': 0, 'khong': 0, 'khac_chu': 0}
     for a in ds:
-        py, t1 = dem(lambda: THE.xoay_the(a))
+        py, t1 = dem(lambda: THE.rotate_card(a))
         k = o.goi('xoay_the', a)
         chieu += 1
         chieu_dung += py == k['v']
@@ -139,7 +139,7 @@ def so_the_khac(o, ds):
         vt_cung += (py is None) == (rs is None)
         if py is not None and rs is not None:
             d_vt.append(float(np.hypot(py[0] - rs[0], py[1] - rs[1])))
-        py, t1 = dem(lambda: THE.lam_ro_the(a))
+        py, t1 = dem(lambda: THE.clarify_card(a))
         k = o.goi('lam_ro', a)
         d = np.abs(py.astype(int) - k['d'].astype(int))
         lr_diem += d.size
@@ -148,9 +148,9 @@ def so_the_khac(o, ds):
         t['lam_ro'][0].append(t1)
         t['lam_ro'][1].append(k['giay'])
         ok, buf = cv2.imencode('.png', a)
-        py, t1 = dem(lambda: THE.doc_qr(buf.tobytes()))
+        py, t1 = dem(lambda: THE.read_qr(buf.tobytes()))
         k = o.goi('qr', a)
-        rs = THE.tach_qr(k['v']) if k['v'] else None
+        rs = THE.parse_qr(k['v']) if k['v'] else None
         t['qr'][0].append(t1)
         t['qr'][1].append(k['giay'])
         bam = lambda x: hashlib.sha256(repr(sorted(x.items())).encode()).hexdigest()
@@ -254,25 +254,25 @@ def that(o, goc, so_trang):
     b = bo_that(goc, so_trang)
     print('\n==== ẢNH THẬT:', ', '.join(f'{k} {len(v)}' for k, v in b.items()))
     bgr = lambda ds: ((giai(x), None) for x in ds)
-    so_goc(o, bgr(b['gcn']), 'tim_gcn, ảnh trang GCN thật', GIAY.tim_gcn, 'tim_gcn')
+    so_goc(o, bgr(b['gcn']), 'tim_gcn, ảnh trang GCN thật', GIAY.find_gcn, 'tim_gcn')
     so_goc_01(o, [(x, giai(x)) for x in b['gcn']], 'goc_tu_do GCN thật', 'GCN', 'goc_gcn')
-    so_goc(o, bgr(b['gt']), 'tim_the, ảnh trang GT thật', lambda a: THE.tim_the(a)[0], 'tim_the')
+    so_goc(o, bgr(b['gt']), 'tim_the, ảnh trang GT thật', lambda a: THE.find_card(a)[0], 'tim_the')
     so_goc_01(o, [(x, giai(x)) for x in b['gt']], 'goc_tu_do GT thật', 'GT', 'goc_gt')
-    so_goc(o, bgr(b['the_chup']), 'tim_the, ảnh CCCD chụp của đơn (nguyên khung)', lambda a: THE.tim_the(a)[0], 'tim_the')
+    so_goc(o, bgr(b['the_chup']), 'tim_the, ảnh CCCD chụp của đơn (nguyên khung)', lambda a: THE.find_card(a)[0], 'tim_the')
     r = np.random.default_rng(5)
     chon = [b['the_da_cat'][i] for i in r.permutation(len(b['the_da_cat']))[:160]]
-    so_goc(o, bo_ghep(chon, 7), 'tim_the, thẻ thật ghép lên nền giả', lambda a: THE.tim_the(a)[0], 'tim_the')
-    so_goc(o, bo_ghep(b['gcn'][:120], 8, True), 'tim_gcn, trang GCN thật ghép lên nền giả', GIAY.tim_gcn, 'tim_gcn')
+    so_goc(o, bo_ghep(chon, 7), 'tim_the, thẻ thật ghép lên nền giả', lambda a: THE.find_card(a)[0], 'tim_the')
+    so_goc(o, bo_ghep(b['gcn'][:120], 8, True), 'tim_gcn, trang GCN thật ghép lên nền giả', GIAY.find_gcn, 'tim_gcn')
     so_the_khac(o, [giai(x) for x in b['the_da_cat'] + b['the_chup']])
 
 
 def gia(o, so):
     print('==== ẢNH GIẢ')
     g = list(GIA.bo_gcn(so))
-    so_goc(o, ((a, q) for _, a, q in g), 'tim_gcn, ảnh giả', GIAY.tim_gcn, 'tim_gcn')
+    so_goc(o, ((a, q) for _, a, q in g), 'tim_gcn, ảnh giả', GIAY.find_gcn, 'tim_gcn')
     so_goc_01(o, [(jpeg(a), a) for _, a, _ in g], 'goc_tu_do GCN giả', 'GCN', 'goc_gcn')
     t = list(GIA.bo_the(so))
-    so_goc(o, ((a, q) for _, a, q in t), 'tim_the, ảnh giả', lambda a: THE.tim_the(a)[0], 'tim_the')
+    so_goc(o, ((a, q) for _, a, q in t), 'tim_the, ảnh giả', lambda a: THE.find_card(a)[0], 'tim_the')
     so_goc_01(o, [(jpeg(a), a) for _, a, _ in t], 'goc_tu_do GT giả', 'GT', 'goc_gt')
     so_the_khac(o, [a for _, a, _ in GIA.bo_qr(so)])
 
@@ -297,7 +297,7 @@ def bo_nho_dinh(pid):
 def thoi_gian(exe, so):
     """Ảnh giả cỡ 12 triệu điểm (điện thoại): giải nén JPEG + dò, một luồng và nhiều luồng; RAM đỉnh từng tiến trình."""
     bo = {'goc_gcn': [jpeg(a) for _, a, _ in GIA.bo_gcn(so, 11, 4000, 3000)], 'goc_gt': [jpeg(a) for _, a, _ in GIA.bo_the(so, 12, 4000, 3000)]}
-    py = {'goc_gcn': lambda j: GIAY.goc_tu_do(j, 'GCN'), 'goc_gt': lambda j: GIAY.goc_tu_do(j, 'GT')}
+    py = {'goc_gcn': lambda j: GIAY.root_from_measure(j, 'GCN'), 'goc_gt': lambda j: GIAY.root_from_measure(j, 'GT')}
     print(f'==== THỜI GIAN, {so} ảnh 12 triệu điểm mỗi loại, ms / ảnh (tổng thời gian chờ chia số ảnh), gồm giải nén JPEG')
     for viec, ds in bo.items():
         for luong in (1, 4, 8):

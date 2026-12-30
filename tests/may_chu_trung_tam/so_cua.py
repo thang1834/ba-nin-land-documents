@@ -21,7 +21,7 @@ HEADER_MA = 'x-request-id'
 MA_HOP_LE = re.compile(r'[A-Za-z0-9._-]{1,64}')     # = trung_tam/quan_sat.VALID_REQUEST_ID
 # x-banin-anh-don: cửa gắn khi tuyến nạp ảnh Nhập đơn chạy bản Rust (tuyen_ghi::HEADER_ANH_DON — cờ cho trang web), bản Python không có
 # x-banin-tuyen: Python gắn mọi trả lời (quan_sat.GanMaYeuCau — "<METHOD> <tuyến>"), cửa Rust luôn gỡ vì là header nội bộ
-# (may_chu::xu_ly) — hai bên không bao giờ giống nhau, không phải nội dung trả lời nên bỏ qua khi so.
+# (may_chu::process) — hai bên không bao giờ giống nhau, không phải nội dung trả lời nên bỏ qua khi so.
 BO_HEADER = {'date', 'server', 'content-length', 'connection', 'keep-alive', 'transfer-encoding', 'x-banin-cua', 'x-banin-anh-don',
              'x-banin-tuyen', HEADER_MA}
 CUNG_HOST = {'Host': 'so-cua.test'}                  # Python ghi Host vào Location: hai bên phải nhận cùng một tên
@@ -53,7 +53,7 @@ THEO_DIA_BAN = {
     'don': ['?ngay=2026-11-03', '?ngay=', '?ngay=2026-11-03&nguoi=1', '?ngay=2026-11-03&nguoi=0', '?ngay=2026-W45-2', '?ngay=hom-nay', '?nguoi=x'],
     'don/tim': ['?tu=chuaco', '?tu=%E1%BA%A4+b', '?tu=%25', '?tu=%5F', '?tu=%5C', '?tu=', '?tu=chuaco&nguoi=0', '?tu=' + 'x' * 61],  # % _ \\ là chữ thật (#1031)
     'tim': ['?q=ab', '?q=AA+1', '?q=1%2F1', '?q=nguy%E1%BB%85n', '?q=%25_', '?q=a', '?q=', '?q=' + 'x' * 101, '?q=a&q=bc'],
-    # kiểm trùng xuyên trang (tuyen/kiem_trung.rs): không tham số / khóa sai → 422, cccd trong địa chỉ → 422, dạng lạ → Python
+    # kiểm trùng xuyên trang (tuyen/check_center.rs): không tham số / khóa sai → 422, cccd trong địa chỉ → 422, dạng lạ → Python
     'kiem-trung': ['?ma=AB+1', '?to_thua=1%2F1&ma=a1', '?ma=x&to_thua=t%E1%BB%9D+12+th%E1%BB%ADa+3&bo_qua_don=1&bo_qua_tn=2', '?cccd=1', '?cccd',
                    '?ma=%20', '?to_thua=abc', '?bo_qua_don=0', '?ma=a&ma=b', '?ma=' + 'x' * 101, '?ma=%C2%B2'],
     # Bước 5 "(cả xã)" và bàn giao lên Drive (tuyen/ban_giao.rs)
@@ -135,7 +135,7 @@ def cac_tuyen(dia_ban, viec, ids=None):
 def cac_tuyen_ban_do(dia_ban):
     """Tuyến đọc của trang Bản đồ (routers/ban_do.py): đủ ở địa bàn đầu (bộ, tờ 2 cấp, so sánh, TDP, lỗi 422 / 409), vài tuyến ở các địa
     bàn còn lại (không có bộ, một bộ, không có quyền, không có)."""
-    tdp1, tdp2 = 'TDP%20M%E1%BB%99t', 'tdp%20%20hai'                    # 'TDP Một', 'tdp  hai' (chuan_tdp khớp 'TDP Hai')
+    tdp1, tdp2 = 'TDP%20M%E1%BB%99t', 'tdp%20%20hai'                    # 'TDP Một', 'tdp  hai' (normalize_tdp khớp 'TDP Hai')
     day = ['tong-quan', 'tong-quan?x=1', 'to?so_to=1', 'to?so_to=%201%20&bo_phu=sau_qh', 'to?so_to=1&bo_phu=cam_ly', 'to?so_to=1&bo_phu=%20',
            'to?so_to=1&bo_phu=khong', 'to?so_to=99', 'to?so_to=10&bo_phu=sau_qh', 'to?so_to=A1', 'to?so_to=2', 'to', 'to?so_to=' + '1' * 31,
            f'to?so_to=1&tdp={tdp1}', f'to?so_to=1&tdp={tdp2}', 'to?so_to=1&tdp=kh%C3%B4ng', 'to?so_to=1&cach=la', 'to?so_to=1&so_to=2',

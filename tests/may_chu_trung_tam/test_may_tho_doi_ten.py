@@ -76,7 +76,7 @@ def test_doc_va_doi_ten_tren_may_tho(phien, may_khach, vao, kho, tho_khach, thu_
     assert str(thu_muc) not in v['ket_qua']['nhat_ky_chay']
     assert may_khach.get(f'/api/v1/viec/{v["id"]}/anh/{sha}', headers=nv).content == anh
     assert may_khach.get(f'/api/v1/viec/{v["id"]}/anh/{"0" * 64}', headers=nv).status_code == 404
-    # kế hoạch của máy thợ bản cũ (dòng không mang khóa NEN của lõi): máy chủ không tính lại được → 409, trang báo cập nhật máy thợ
+    # kế hoạch của máy thợ bản cũ (dòng không mang khóa BASE_FIELDS của lõi): máy chủ không tính lại được → 409, trang báo cập nhật máy thợ
     r = may_khach.post(f'/api/v1/viec/{v["id"]}/doi-ten/ke-hoach', json={}, headers=nv)
     assert (r.status_code, r.json()['ma']) == (409, 'may_tho_cu')
     # đổi tên mang sửa của người dùng
@@ -177,13 +177,13 @@ def test_bo_chay_con_tra_ke_hoach_tinh_lai_duoc_va_doc_lai_tu_dau(tmp_path, dia_
         ma = {'1.pdf': 'CI 540230', '2.pdf': 'CI 540231'}[p.name]
         return {'ma': ma, 'can_kiem': False, 'ly_do': '', 'ung_vien': [ma], 'trang': 1, 'phieu': {ma: {'phieu': 4, 'diem': 0.99, 'sach': True}},
                 'khung': [0.6, 0.8, 0.8, 0.83], 'anh': b'jpeg-' + ma.encode()}
-    monkeypatch.setattr(dt, 'doc_ma_pdf', doc_ma)
+    monkeypatch.setattr(dt, 'read_pdf_code', doc_ma)
     ra = tmp_path / 'ra.json'
     chay = lambda *them: tho_doi_ten.main([them[0], '--thu-muc', str(tm), '--ra', str(ra), *them[1:]])
     assert chay('doc') == 0
     kq = json.loads(ra.read_text(encoding='utf-8'))
     assert [(d['ten'], d['tinh_trang'], d['doi']) for d in kq['ke_hoach']] == [('1.pdf', 'chac', True), ('2.pdf', 'chac', True)]
-    assert all(k in d for d in kq['ke_hoach'] for k in dt.NEN) and kq['trung_da_co'] == ['ci540230 (2).pdf']
+    assert all(k in d for d in kq['ke_hoach'] for k in dt.BASE_FIELDS) and kq['trung_da_co'] == ['ci540230 (2).pdf']
     assert 1 <= kq['so_luong']['goi_y'] <= kq['so_luong']['toi_da'] and kq['llm_hong'] == 0 and kq['nhat_ky'].startswith('nhat_ky_doc_ma_')
     assert [d['Tên file'] for d in kq['nhat_ky_doc']] == ['1.pdf', '2.pdf'] and kq['nhat_ky_doi_ten'] == {'dong': [], 'so_dong': 0, 'so_lan': 0}
     assert base64.b64decode(kq['ke_hoach'][0]['anh']) == b'jpeg-CI 540230'
@@ -193,8 +193,8 @@ def test_bo_chay_con_tra_ke_hoach_tinh_lai_duoc_va_doc_lai_tu_dau(tmp_path, dia_
     assert chay('doc') == 0 and da_doc == ['1.pdf', '2.pdf']                         # đã nhớ: không đọc lại
     assert chay('doc', '--doc-lai') == 0 and da_doc == ['1.pdf', '2.pdf'] * 2        # Đọc lại từ đầu
     # máy chủ tính lại từ các dòng này như lõi tính trên thư mục: gõ mã của 2.pdf trùng 1.pdf → chuyển vào _trung, sau file đang có
-    kh = dt.tinh_lai(kq['ke_hoach'], {'2.pdf': {'ma': 'CI 540230'}}, False, kq['trung_da_co'])
-    assert kh == json.loads(json.dumps(dt.ke_hoach(tm, dt.doc_kho_nho(tm), {'2.pdf': {'ma': 'CI 540230'}})))
+    kh = dt.recalculate(kq['ke_hoach'], {'2.pdf': {'ma': 'CI 540230'}}, False, kq['trung_da_co'])
+    assert kh == json.loads(json.dumps(dt.plan(tm, dt.read_cache(tm), {'2.pdf': {'ma': 'CI 540230'}})))
     assert kh[1]['ten_moi'] == '_trung/CI540230 (3).pdf'
     # đổi tên: bỏ tick 2.pdf
     sua = tmp_path / 'sua.json'
@@ -231,11 +231,11 @@ def test_dung_giua_luc_doc_giu_phan_da_doc(tmp_path, dia_ban_tam, monkeypatch):
         ma = {'1.pdf': 'CI 540230', '2.pdf': 'CI 540231', '3.pdf': 'CI 540232'}[p.name]
         return {'ma': ma, 'can_kiem': False, 'ly_do': '', 'ung_vien': [ma], 'trang': 1, 'phieu': {ma: {'phieu': 4, 'diem': 0.99, 'sach': True}},
                 'khung': [0.6, 0.8, 0.8, 0.83], 'anh': b'jpeg'}
-    monkeypatch.setattr(dt, 'doc_ma_pdf', doc_ma)
+    monkeypatch.setattr(dt, 'read_pdf_code', doc_ma)
     ra = tmp_path / 'ra.json'
     with pytest.raises(BiGiet):
         tho_doi_ten.main(['doc', '--thu-muc', str(tm), '--ra', str(ra)])
-    assert not ra.exists() and da_doc == ['1.pdf'] and set(dt.doc_kho_nho(tm)) == {'1.pdf'}
+    assert not ra.exists() and da_doc == ['1.pdf'] and set(dt.read_cache(tm)) == {'1.pdf'}
     giet['o'] = ''
     assert tho_doi_ten.main(['doc', '--thu-muc', str(tm), '--ra', str(ra)]) == 0
     assert da_doc == ['1.pdf', '2.pdf', '3.pdf']                                     # chỉ đọc phần còn lại
@@ -243,7 +243,7 @@ def test_dung_giua_luc_doc_giu_phan_da_doc(tmp_path, dia_ban_tam, monkeypatch):
 
 
 def test_ban_rust_nhuong_tiep_thi_doc_not_khong_doc_lai(tmp_path, dia_ban_tam, monkeypatch):
-    """`banin doi-ten-gcn` (BANIN_LENH_RUST) thoát lenh_rust.MA_NHUONG_TIEP (đã đọc một phần, gặp dạng lạ giữa lượt): bản Python chạy
+    """`banin doi-ten-gcn` (BANIN_LENH_RUST) thoát lenh_rust.CODE_YIELD_NEXT (đã đọc một phần, gặp dạng lạ giữa lượt): bản Python chạy
     tiếp BỎ --doc-lai — chỉ đọc file bộ nhớ chưa có, không đọc lại phần bản Rust đã đọc. Mã khác của bản Rust trả nguyên; None → Python."""
     import lenh_rust
     dt = tho_doi_ten._dt()
@@ -257,16 +257,16 @@ def test_ban_rust_nhuong_tiep_thi_doc_not_khong_doc_lai(tmp_path, dia_ban_tam, m
         da_doc.append(p.name)
         return {'ma': 'CI 540230', 'can_kiem': False, 'ly_do': '', 'ung_vien': ['CI 540230'], 'trang': 1,
                 'phieu': {'CI 540230': {'phieu': 4, 'diem': 0.99, 'sach': True}}, 'khung': None, 'anh': b'jpeg'}
-    monkeypatch.setattr(dt, 'doc_ma_pdf', doc_ma)
+    monkeypatch.setattr(dt, 'read_pdf_code', doc_ma)
     ra = tmp_path / 'ra.json'
     argv = ['doc', '--doc-lai', '--thu-muc', str(tm), '--ra', str(ra)]
     goi = []
-    monkeypatch.setattr(lenh_rust, 'chay_lenh', lambda ten, a, goc=None: goi.append((ten, list(a))) or lenh_rust.MA_NHUONG_TIEP)
+    monkeypatch.setattr(lenh_rust, 'run_command', lambda ten, a, goc=None: goi.append((ten, list(a))) or lenh_rust.CODE_YIELD_NEXT)
     lai = []
-    monkeypatch.setattr(dt, 'doc_lai_tu_dau', lambda tm: lai.append(tm))
+    monkeypatch.setattr(dt, 'reread_from_start', lambda tm: lai.append(tm))
     assert tho_doi_ten.main(argv) == 0
     assert goi == [('doi-ten-gcn', argv)] and lai == [] and da_doc == ['1.pdf', '2.pdf'] and ra.is_file()
-    monkeypatch.setattr(lenh_rust, 'chay_lenh', lambda ten, a, goc=None: 0)
+    monkeypatch.setattr(lenh_rust, 'run_command', lambda ten, a, goc=None: 0)
     da_doc.clear()
     ra.unlink()
     assert tho_doi_ten.main(argv) == 0 and da_doc == [] and not ra.exists()     # bản Rust làm xong: không chạy Python
@@ -302,7 +302,7 @@ def test_thu_muc_bat_ky_tren_may_quan_tri_chi_chinh_chu_may_tho(phien, may_khach
     thu = tmp_path / 'Quét tay'
     thu.mkdir()
     (thu / '061.pdf').write_bytes(b'%PDF')
-    monkeypatch.setattr(tho, 'ten_may', lambda: {'ten_may': 'MAY-A', 'ten_may_nb': 'MAY-A'})
+    monkeypatch.setattr(tho, 'name_machine', lambda: {'ten_may': 'MAY-A', 'ten_may_nb': 'MAY-A'})
     assert tho.MayChu(kh).nhan(['doi_ten_doi'], may=tho.trang_thai_may(['doi_ten_doi'])) is None      # máy thợ báo tên máy
     url = f'/api/v1/dia-ban/{db.id}/doi-ten/doc'
     nv = vao('nv@gmail.com', quyen={db.id: 'sua'})

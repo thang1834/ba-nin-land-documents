@@ -166,7 +166,7 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None, tong_so_thua=None):
     khung = [hinh_hoc.khung_bao(p) for p in da_giac]
     dt = [abs(hinh_hoc.dien_tich(p)) for p in da_giac]
     gom = [defaultdict(list) for _ in da_giac]     # mỗi đa giác: loại → [(giá trị, level, là dòng đầu text node)]
-    vi_tri = [defaultdict(list) for _ in da_giac]  # mỗi đa giác: 'so' / 'dien_tich' → [(giá trị, level, x, y)]
+    vi_tri = [defaultdict(list) for _ in da_giac]  # mỗi đa giác: 'so' / 'area' → [(giá trị, level, x, y)]
     nhan_ngoai = Counter()
     nhan_so, nhan_dt = [], []                      # mọi nhãn số thửa / diện tích của tờ, cả ngoài đa giác (_ghep_nhan_dat_nho)
     texts = nhan.giai_ma_texts(texts)
@@ -300,7 +300,7 @@ def ghep(da_giac, texts, ma_loai_dat, so_to=None, tong_so_thua=None):
 
 
 def _so_level(ten):
-    """'Level 45' / '45' → '45'; tên level không phải số → tên đã strip (như xuat_ban_do.so_level)."""
+    """'Level 45' / '45' → '45'; tên level không phải số → tên đã strip (như xuat_ban_do.level_number)."""
     m = re.fullmatch(r'\s*(?:level\s*)?(\d+)\s*', ten or '', re.I)
     return m.group(1) if m else (ten or '').strip()
 

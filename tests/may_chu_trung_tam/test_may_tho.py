@@ -138,7 +138,7 @@ def _buoc_4_gia(phien_test=None, huy=None):
         if huy:
             huy()
             giu.gia_han_ngay()
-        dot = cfg.thu_muc_dot(tho_['ma_phien'], dot_dir=cfg.duong_dan(goc, tho_['ma_dia_ban'])['DOT_DIR'])['DOT']
+        dot = cfg.batch_folder(tho_['ma_phien'], batch_dir=cfg.paths(goc, tho_['ma_dia_ban'])['BATCH_DIR'])['BATCH']
         assert (dot / 'ho_so' / 'HS1' / 'HS1.json').is_file() and not (dot / 'ho_so' / 'HS1' / 'HS1-GCN.pdf').exists()
         (nguon / 'HS2').mkdir()
         shutil.move(nguon / 'HS2-GCN.pdf', nguon / 'HS2' / 'HS2-GCN.pdf')
@@ -261,7 +261,7 @@ def test_ocr_chi_quan_tri_vien_va_chi_may_tho_cua_ho(phien, khach_moi, may_khach
     from sqlalchemy import text
     admin, kh, tb_id = tho_khach
     db_id = _day_nguon(may_khach, admin, goc, kho, {'HS1/HS1-GCN.pdf': (1, 'white')})
-    monkeypatch.setattr(tho, 'ten_may', lambda: {'ten_may': 'May-A.lan', 'ten_may_nb': 'MAY-A'})
+    monkeypatch.setattr(tho, 'name_machine', lambda: {'ten_may': 'May-A.lan', 'ten_may_nb': 'MAY-A'})
     monkeypatch.setattr(tho, 'kiem_9router', lambda: {'ok': False, 'ly_do': 'không kết nối được 127.0.0.1:20128'})
     assert tho.MayChu(kh).nhan(['ocr'], may=tho.trang_thai_may(['ocr'])) is None
     d = may_khach.get('/api/v1/may-tho/cua-toi', params={'ten_may': 'may-a'}, headers=admin).json()
@@ -354,7 +354,7 @@ def test_viec_ocr_cua_tiep_nhan_tep_kem_viec_vao_ho_so_quet_cua_thon(phien, may_
 
 def test_tinh_trang_ocr_o_so_ocr_lai_va_xep_ocr_lai(phien, may_khach, vao, goc, kho):
     """Trang Chạy bước OCR của bản web như trên máy: ô số + câu "lần này OCR …", hồ sơ OCR lại được / có PDF mới tính trên hồ sơ quét và
-    hồ sơ đã OCR của máy chủ (cùng lõi config.tinh_trang_don_vi_tu_tep, commands.unit_summary); xếp OCR lại chỉ nhận hồ sơ đó."""
+    hồ sơ đã OCR của máy chủ (cùng lõi config.unit_status_from_file, commands.unit_summary); xếp OCR lại chỉ nhận hồ sơ đó."""
     admin = vao('admin@gmail.com', 'admin')
     db_id = _day_nguon(may_khach, admin, goc, kho, {'HS1/HS1-GCN.pdf': (2, 'white'), 'HS1/HS1 - GT.pdf': (1, 'blue'), 'HS2-GCN.pdf': (1, 'red')})
     url = f'/api/v1/dia-ban/{db_id}/ocr/tinh-trang'
@@ -414,7 +414,7 @@ def test_chi_tao_lai_bang_ra_soat_o_may_tho(phien, may_khach, vao, goc, kho, tho
         from trung_tam import so_sach as SS
         cfg, _, _ = SS.loi()
         thay.append((tho.lenh_buoc_4(ts, workers)[1:], [t['duong'] for t in tho_['tep'] if 'ho_so_quet' in t['duong']]))
-        dot = cfg.thu_muc_dot(tho_['ma_phien'], dot_dir=cfg.duong_dan(goc_, tho_['ma_dia_ban'])['DOT_DIR'])['DOT']
+        dot = cfg.batch_folder(tho_['ma_phien'], batch_dir=cfg.paths(goc_, tho_['ma_dia_ban'])['BATCH_DIR'])['BATCH']
         dong = review.read_review(dot / 'ra_soat.xlsx', full=True)
         review.write_review(dot / 'ra_soat_moi_20261117_100000.xlsx', [{**d, '_trang_thai': review.STATUS_CHUA} for d in dong], [], {'HS1': (1, 1)})
         return 0, '✅ Đã tạo lại bảng rà soát 2 dòng'

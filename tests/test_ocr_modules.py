@@ -488,7 +488,7 @@ def test_doc_lai_viet_tay_chi_file_gcn(tmp_path, monkeypatch):
                 else 'CĂN CƯỚC\nNgày, tháng, năm sinh / Date of birth: 01/02/1960'), 'combo:m'
     monkeypatch.setattr(llm_ocr, 'transcribe', fake)
     monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', False)
-    monkeypatch.setattr(config, 'LLM_DOC_LAI_VIET_TAY', True)
+    monkeypatch.setattr(config, 'LLM_REREAD_HANDWRITING', True)
     pages = extract.read_pdf(pdf, tmp_path / 'a', engine='llm', doc_lai_viet_tay=False, max_side=1400, loai_anh='gt')
     assert goi == [None, None] and canh == [1400, 1400] and all(p.status == 'ok' and not p.text_focus for p in pages)
     goi.clear()
@@ -504,7 +504,7 @@ def test_doc_lai_viet_tay_chi_file_gcn(tmp_path, monkeypatch):
     (tmp_path / 'n' / 'HS').mkdir(parents=True)
     docs = {loai: [ingest.ManifestEntry(ten_file=f'HS-{loai}.pdf', duong_dan=f'HS/HS-{loai}.pdf', ma_ho_so='HS', loai=loai, trang_thai='ok',
                                         sha256='x')] for loai in ('GCN', 'GT')}
-    b4.process_ho_so('HS', docs, tmp_path / 'n', tmp_path / 'ra', False, 'llm')
+    b4.process_dossier('HS', docs, tmp_path / 'n', tmp_path / 'ra', False, 'llm')
     assert ban == [('HS-GCN.pdf', True, config.LLM_MAX_SIDE_GCN or None), ('HS-GT.pdf', False, 1400)]
 
 
@@ -514,12 +514,12 @@ def test_hang_anh_gui_model_khop_ban_rust():
     import re
     rs = (Path(__file__).resolve().parents[1] / 'rust' / 'crates' / 'banin' / 'src' / 'buoc_4' / 'trang.rs').read_text(encoding='utf-8')
     hang = dict(re.findall(r'pub const (LLM_\w+): \w+ = ([\w.]+);', rs))
-    assert (int(hang['LLM_MAX_SIDE_GT']), int(hang['LLM_MAX_SIDE_GCN']), hang['LLM_QR_THE'] == 'true') == \
-        (config.LLM_MAX_SIDE_GT, config.LLM_MAX_SIDE_GCN, config.LLM_QR_THE)
+    assert (int(hang['LLM_MAX_SIDE_GT']), int(hang['LLM_MAX_SIDE_GCN']), hang['LLM_QR_CARD'] == 'true') == \
+        (config.LLM_MAX_SIDE_GT, config.LLM_MAX_SIDE_GCN, config.LLM_QR_CARD)
     # PC-8 bước hai (29/11/2026): nhớ đệm câu lệnh, model nhỏ, dải cắt viết tay
-    assert (hang['LLM_NHO_DEM_PROMPT'] == 'true', hang['LLM_CAT_VUNG_VIET_TAY'] == 'true') == \
-        (config.LLM_NHO_DEM_PROMPT, config.LLM_CAT_VUNG_VIET_TAY)
-    assert re.findall(r'pub const LLM_MODEL_NHO: &str = "([^"]*)";', rs) == [config.LLM_MODEL_NHO]
+    assert (hang['LLM_CACHE_PROMPT'] == 'true', hang['LLM_CROP_HANDWRITING_REGION'] == 'true') == \
+        (config.LLM_CACHE_PROMPT, config.LLM_CROP_HANDWRITING_REGION)
+    assert re.findall(r'pub const LLM_SMALL_MODEL: &str = "([^"]*)";', rs) == [config.LLM_SMALL_MODEL]
     hang_f = dict(re.findall(r'const (VIET_TAY_\w+): \w+ = ([\d.]+);', rs))
     assert (float(hang_f['VIET_TAY_LE']), int(hang_f['VIET_TAY_KHE'])) == (extract.VIET_TAY_LE, extract.VIET_TAY_KHE)
 
@@ -536,7 +536,7 @@ TEXT_VIET_TAY = 'Việt Yên, ngày 12 tháng 3 năm 2010\nSố vào sổ cấp 
 
 
 def test_dai_viet_tay_va_anh_dai():
-    """Dải cắt của lượt đọc lại viết tay (config.LLM_CAT_VUNG_VIET_TAY, PC-8 bước hai): dòng mang nhãn ngày ký ("<địa danh>, ngày …") /
+    """Dải cắt của lượt đọc lại viết tay (config.LLM_CROP_HANDWRITING_REGION, PC-8 bước hai): dòng mang nhãn ngày ký ("<địa danh>, ngày …") /
     "số vào sổ", "vào sổ cấp" nới hai chiều cao dòng mỗi phía, dải chồng gộp lại; "vào sử dụng", "sinh ngày" không tính; nhãn mà lượt
     đọc cả trang thấy lại không có dòng nào trong khung → None (gửi cả trang). Cùng dữ liệu với bản Rust (trang.rs
     `dai_viet_tay_nhu_python`)."""
@@ -555,7 +555,7 @@ def test_dai_viet_tay_va_anh_dai():
 
 
 def test_huong_khung_va_nhan_goc_nho():
-    """config.LLM_MODEL_NHO, câu hỏi hướng trang: góc model nhỏ chỉ được nhận khi cùng hướng với khung RapidOCR (dòng ngang ↔ 0 / 180,
+    """config.LLM_SMALL_MODEL, câu hỏi hướng trang: góc model nhỏ chỉ được nhận khi cùng hướng với khung RapidOCR (dòng ngang ↔ 0 / 180,
     dòng dựng đứng ↔ 90 / 270); ít khung / lẫn lộn → không có tín hiệu (model chính hỏi). Cùng dữ liệu với bản Rust
     (trang.rs `huong_khung_nhu_python`)."""
     ngang = [_k('dòng', 0.1 * i, 0.1 * i + 0.02) for i in range(6)]
@@ -574,7 +574,7 @@ THE_SAU = 'Đặc điểm nhân dạng / Personal identification: Nốt ruồi\n
 
 
 def test_the_chac():
-    """Ngưỡng giữ trang GT do model nhỏ đọc (config.LLM_MODEL_NHO): thẻ đủ số 12 chữ số, họ tên, ngày sinh, giới tính, không có chỗ
+    """Ngưỡng giữ trang GT do model nhỏ đọc (config.LLM_SMALL_MODEL): thẻ đủ số 12 chữ số, họ tên, ngày sinh, giới tính, không có chỗ
     không đọc được; chữ số thứ 4 (giới tính + thế kỷ) và 5–6 (năm sinh) của số khớp; mặt sau MRZ qua số kiểm. Cùng văn bản với bản Rust
     (trang.rs `the_chac_nhu_python`)."""
     assert extract.the_chac(THE_TRUOC, 'GT.pdf', 1)
@@ -591,7 +591,7 @@ def test_the_chac():
 
 
 def test_model_nho_doc_truoc_roi_model_chinh(tmp_path, monkeypatch):
-    """config.LLM_MODEL_NHO (PC-8 bước hai, tắt sẵn): câu hỏi hướng trang chỉ hỏi model nhỏ khi RapidOCR có tín hiệu hướng, góc ngược
+    """config.LLM_SMALL_MODEL (PC-8 bước hai, tắt sẵn): câu hỏi hướng trang chỉ hỏi model nhỏ khi RapidOCR có tín hiệu hướng, góc ngược
     tín hiệu → model chính hỏi lại; trang GT (read_pdf doc_nho=True) model nhỏ đọc trước, văn bản không đạt the_chac → model chính đọc
     lại. Tắt hoặc file GCN: như cũ. process_ho_so bật doc_nho cho file GT."""
     from ocr import llm_ocr
@@ -612,12 +612,12 @@ def test_model_nho_doc_truoc_roi_model_chinh(tmp_path, monkeypatch):
     monkeypatch.setattr(extract, '_huong_trang', lambda p: huong['v'])
     monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', True)
     monkeypatch.setattr(config, 'ROTATE_DETECT', 'llm')
-    monkeypatch.setattr(config, 'LLM_MODEL_NHO', '')
+    monkeypatch.setattr(config, 'LLM_SMALL_MODEL', '')
     # transcribe=None để hỏi hướng đi qua llm_ocr.transcribe (đã vá)
     pages = extract.read_pdf(pdf, tmp_path / 'tat', engine='llm', doc_lai_viet_tay=False, doc_nho=True, loai_anh='gt')
     assert goi == [(True, None), (False, None)] * 2 and all(p.engine == 'c:m' and p.rotation == 0 for p in pages)
     goi.clear()
-    monkeypatch.setattr(config, 'LLM_MODEL_NHO', 'nho')
+    monkeypatch.setattr(config, 'LLM_SMALL_MODEL', 'nho')
     monkeypatch.setattr(config, 'LLM_PAGE_WORKERS', 1)
     tra_nho['AB 123456-GT_p1.png'] = THE_TRUOC
     pages = extract.read_pdf(pdf, tmp_path / 'bat', engine='llm', doc_lai_viet_tay=False, doc_nho=True, loai_anh='gt')
@@ -635,12 +635,12 @@ def test_model_nho_doc_truoc_roi_model_chinh(tmp_path, monkeypatch):
     (tmp_path / 'n' / 'HS').mkdir(parents=True)
     docs = {loai: [ingest.ManifestEntry(ten_file=f'HS-{loai}.pdf', duong_dan=f'HS/HS-{loai}.pdf', ma_ho_so='HS', loai=loai, trang_thai='ok',
                                         sha256='x')] for loai in ('GCN', 'GT')}
-    b4.process_ho_so('HS', docs, tmp_path / 'n', tmp_path / 'ra', False, 'llm')
+    b4.process_dossier('HS', docs, tmp_path / 'n', tmp_path / 'ra', False, 'llm')
     assert ban == [('HS-GCN.pdf', False), ('HS-GT.pdf', True)]
 
 
 def test_cat_vung_viet_tay_chi_gui_dai(tmp_path, monkeypatch):
-    """config.LLM_CAT_VUNG_VIET_TAY (PC-8 bước hai, tắt sẵn): lượt đọc lại dòng viết tay gửi ảnh dải cắt (RapidOCR tìm dòng — ở đây khung
+    """config.LLM_CROP_HANDWRITING_REGION (PC-8 bước hai, tắt sẵn): lượt đọc lại dòng viết tay gửi ảnh dải cắt (RapidOCR tìm dòng — ở đây khung
     giả) thay cả trang, cùng tỉ lệ thu nhỏ với ảnh trang; kết quả dải cắt thiếu dòng (dai_cat_du) → gửi lại cả trang; khung không có
     dòng cần → cả trang như cũ; tắt → cả trang."""
     from ocr import llm_ocr, toa_do
@@ -657,14 +657,14 @@ def test_cat_vung_viet_tay_chi_gui_dai(tmp_path, monkeypatch):
         return TEXT_VIET_TAY, 'c:m'
     monkeypatch.setattr(llm_ocr, 'transcribe', fake)
     monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', False)
-    monkeypatch.setattr(config, 'LLM_DOC_LAI_VIET_TAY', True)
+    monkeypatch.setattr(config, 'LLM_REREAD_HANDWRITING', True)
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
     monkeypatch.setattr(toa_do, 'khung_dong', lambda img: KHUNG_VIET_TAY)
-    monkeypatch.setattr(config, 'LLM_CAT_VUNG_VIET_TAY', False)
+    monkeypatch.setattr(config, 'LLM_CROP_HANDWRITING_REGION', False)
     pr, _ = extract.llm_page(anh, 'GCN.pdf', 1)
     assert gui == [('GCN_p1.png', (2480, 3508), 0)] and pr.text_focus
     gui.clear()
-    monkeypatch.setattr(config, 'LLM_CAT_VUNG_VIET_TAY', True)
+    monkeypatch.setattr(config, 'LLM_CROP_HANDWRITING_REGION', True)
     pr, _ = extract.llm_page(anh, 'GCN.pdf', 1, max_side=2000)
     # trang thu về 1413 × 2000 như ảnh gửi model; hai dải 0,1875–0,34375 và 0,6875–0,859375 của cao 2000: 313 + 344 hàng + khe
     assert gui == [('GCN_p1_viet_tay.png', (1413, 313 + 344 + extract.VIET_TAY_KHE), 0)] and pr.text_focus == TEXT_VIET_TAY
@@ -696,7 +696,7 @@ def _pdf_qr(path, *trang):
 
 
 def test_qr_the_khong_gui_model(tmp_path, monkeypatch):
-    """Trang GT có đúng một mã QR CCCD (config.LLM_QR_THE, 28/11/2026): văn bản thẻ dựng từ mã (engine 'qr'), không gọi model; đọc
+    """Trang GT có đúng một mã QR CCCD (config.LLM_QR_CARD, 28/11/2026): văn bản thẻ dựng từ mã (engine 'qr'), không gọi model; đọc
     thẻ ra đúng số / họ tên / ngày sinh / giới tính / địa chỉ. Trang không mã, hai mã khác số, mã không phải CCCD, mã 11 trường (căn cước
     2024, mã ở mặt sau) hay qr_the tắt → model đọc như cũ. process_ho_so chỉ bật cho file GT theo config."""
     from ocr import llm_ocr
@@ -722,12 +722,12 @@ def test_qr_the_khong_gui_model(tmp_path, monkeypatch):
     from conftest import load_script
     b4 = load_script('4_ocr_processor.py')
     ban = []
-    monkeypatch.setattr(b4.config, 'LLM_QR_THE', True)
+    monkeypatch.setattr(b4.config, 'LLM_QR_CARD', True)
     monkeypatch.setattr(b4.extract, 'read_pdf', lambda p, d, **kw: ban.append((Path(p).name, kw.get('qr_the', False))) or [])
     (tmp_path / 'n' / 'HS').mkdir(parents=True)
     docs = {loai: [ingest.ManifestEntry(ten_file=f'HS-{loai}.pdf', duong_dan=f'HS/HS-{loai}.pdf', ma_ho_so='HS', loai=loai, trang_thai='ok',
                                         sha256='x')] for loai in ('GCN', 'GT')}
-    b4.process_ho_so('HS', docs, tmp_path / 'n', tmp_path / 'ra', False, 'llm')
+    b4.process_dossier('HS', docs, tmp_path / 'n', tmp_path / 'ra', False, 'llm')
     assert ban == [('HS-GCN.pdf', False), ('HS-GT.pdf', True)]
 
 
@@ -859,7 +859,7 @@ def test_render_pdf_caps_huge_pages(tmp_path):
 
 
 def test_render_pdf_khong_luu_chi_lay_kich_co(tmp_path):
-    """luu=False (Bước 4 đơn _trang_moi chỉ cần kích cỡ trang, 11/11/2026): cùng kích cỡ như khi lưu, không ghi PNG nào."""
+    """luu=False (Bước 4 đơn _page_new chỉ cần kích cỡ trang, 11/11/2026): cùng kích cỡ như khi lưu, không ghi PNG nào."""
     import pypdfium2 as pdfium
     pdf = tmp_path / 'a.pdf'
     doc = pdfium.PdfDocument.new()
@@ -1290,7 +1290,7 @@ def test_dia_chi_2_cap_va_ma_xa():
 def test_to_thua_bddc_theo_dia_ban(monkeypatch):
     """Người dùng chốt 02/11/2026: "tờ < 55 cộng 100" chỉ của Việt Yên; Cẩm Lý theo bảng quy đổi tờ của xã, xã cũ lấy từ địa chỉ thửa."""
     import config
-    vy, cl = config.QUY_DOI_TO['bac_ninh/viet_yen'], config.QUY_DOI_TO['bac_ninh/cam_ly']
+    vy, cl = config.SHEET_CONVERSION['bac_ninh/viet_yen'], config.SHEET_CONVERSION['bac_ninh/cam_ly']
     assert validate.to_thua_bddc('08', '128', bang=vy) == ('108', '128', '')
     assert validate.to_thua_bddc('54', '1', bang=vy)[:2] == ('154', '1') and validate.to_thua_bddc('55', '1', bang=vy)[:2] == ('55', '1')
     assert validate.to_thua_bddc('', '2', bang=vy) == ('', '2', '') and validate.to_thua_bddc('5a', '2', bang=vy) == ('', '2', '')
@@ -1308,7 +1308,7 @@ def test_to_thua_bddc_theo_dia_ban(monkeypatch):
         v, w, ly_do = validate.to_thua_bddc(t, '7', dc, cl)
         assert (v, w) == ('', '7') and 'điền tay V' in ly_do and '12, 141, 188' in ly_do, (t, dc, ly_do)
     assert validate.to_thua_bddc('12', '7', dh, {})[1] == '7' and validate.to_thua_bddc('12', '7', dh, {})[2].startswith('Địa bàn chưa có bảng')
-    monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/cam_ly')
+    monkeypatch.setattr(config, 'LOCALITY', 'bac_ninh/cam_ly')
     row = validate.ap_dung_dia_chi_bddc({'T': '70', 'U': '265', 'X': dh})
     assert (row['V'], row['W'], row['_dia_chi_goc'], row['_ly_do_vw']) == ('246', '265', dh, '')
     row.update(X='Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh', V='', W='')    # Bước 5: X người kiểm đã sửa, xã cũ vẫn theo địa chỉ máy đọc
@@ -1320,7 +1320,7 @@ def test_to_thua_bddc_theo_thon_cua_phien(monkeypatch):
     chỉ ghi xã mới "xã Cẩm Lý" → Đan Hội (tờ 1–74 cộng 176, tờ mới giữ); địa chỉ ở xã ngoài địa bàn (BB 100023: xã Khám Lạng) → V
     trống kèm lý do. Phiên thôn khác / không có thôn: như cũ."""
     import config
-    cl = config.QUY_DOI_TO['bac_ninh/cam_ly']
+    cl = config.SHEET_CONVERSION['bac_ninh/cam_ly']
     cl_2c = 'Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh'
     assert validate.to_thua_bddc('56', '222', cl_2c, cl)[:2] == ('56', '222')             # chưa có thôn: "xã Cẩm Lý" → Cẩm Lý cũ
     assert validate.dat_don_vi('An Đức') is None
@@ -1343,10 +1343,10 @@ def test_to_thua_bddc_theo_thon_cua_phien(monkeypatch):
 
 def test_to_thua_bddc_va_xem_lai():
     import config
-    # Chỉ đổi tên DIA_BAN thì DIA_BAN_PATH vẫn trỏ file Cẩm Lý: máy có dia_ban.json Cẩm Lý cục bộ thì bảng Cẩm Lý "che"
-    # bảng Việt Yên (B/V trống thay vì 07777/108) — đổi bằng dat_dia_ban để mọi hằng theo đúng địa bàn, xong trả lại địa bàn cũ.
-    cu_root, cu_mau, cu_db = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
-    config.dat_dia_ban('bac_ninh/viet_yen')
+    # Chỉ đổi tên LOCALITY thì LOCALITY_PATH vẫn trỏ file Cẩm Lý: máy có dia_ban.json Cẩm Lý cục bộ thì bảng Cẩm Lý "che"
+    # bảng Việt Yên (B/V trống thay vì 07777/108) — đổi bằng set_locality để mọi hằng theo đúng địa bàn, xong trả lại địa bàn cũ.
+    cu_root, cu_mau, cu_db = config.DATA_ROOT, config.TEMPLATE_ROOT, config.LOCALITY
+    config.set_locality('bac_ninh/viet_yen')
     try:
         row = {'C': 'a', 'D': date(2020, 1, 1), 'I': 'b', 'J': date(1990, 1, 1), 'T': '08', 'U': '128',
                'X': 'thường trú: Thôn Đông, TT Bích Động, huyện Việt Yên, Tỉnh Bắc Giang.', 'Z': 'ODT', 'AA': 94.0}
@@ -1367,7 +1367,7 @@ def test_to_thua_bddc_va_xem_lai():
         assert bad['B'] == '07777' and bad['X'] == 'Thôn Sen Hồ, xã Quảng Minh, huyện Việt Yên, tỉnh Bắc Giang' \
             and validate.ly_do_xem_lai(bad) == []
     finally:
-        config.dat_dia_ban(cu_db, root=cu_root, root_mau=cu_mau)
+        config.set_locality(cu_db, root=cu_root, root_template=cu_mau)
 
 
 def test_dia_chi_thua_khong_lay_thuong_tru():
@@ -1456,7 +1456,7 @@ def test_j_chu_go_tu_do_giu_trong_bang_va_bao_cao(tmp_path):
     for o, cot, v in (('J5', 'J', 'khoảng 1960'), ('J6', 'J', '=1+1'), ('J7', 'J', '1965'), ('J8', 'J', date(1965, 3, 15)), ('D5', 'D', 'không rõ')):
         excel_report._set_value(ws[o], cot, v)
     assert [ws[o].value for o in ('J5', 'J6', 'J7', 'J8', 'D5')] == ['khoảng 1960', '=1+1', '1965', '15/03/1965', None]
-    assert ws['J5'].number_format == '@' and ws['J6'].data_type == 's'          # '=1+1' nguyên văn trong ô chữ (excel_io.dat_chu)
+    assert ws['J5'].number_format == '@' and ws['J6'].data_type == 's'          # '=1+1' nguyên văn trong ô chữ (excel_io.set_text)
 
 
 def test_sach_sau():

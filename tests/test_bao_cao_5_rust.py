@@ -1,5 +1,5 @@
 """Báo cáo Bước 5 bản Rust (rust/crates/bao_cao_5 qua module banin_loi) trùng scripts/ocr/excel_report.py: cổng kiểm mẫu, file ghi ra từng ô,
-phần kiểm bản tính lại; và công tắc loi_rust.chon_ghi. Bỏ qua khi chưa dựng module. Dữ liệu giả."""
+phần kiểm bản tính lại; và công tắc loi_rust.choose_write. Bỏ qua khi chưa dựng module. Dữ liệu giả."""
 
 import logging
 import os
@@ -31,7 +31,7 @@ def m():
     ung = [os.environ.get(loi_rust.ENV_FILE)]
     ung += [Path(g) / 'release' / ten for g in (os.environ.get('CARGO_TARGET_DIR'), GOC / 'rust' / 'target') if g]
     tep = next((str(u) for u in ung if u and os.path.isfile(u)), None)
-    mod = loi_rust.nap(tep) if tep else None
+    mod = loi_rust.load(tep) if tep else None
     if mod is None or not hasattr(mod, 'ghi_bao_cao_5'):
         pytest.skip('chưa dựng module banin_loi (cargo build --release -p banin_loi_py trong rust/)')
     return mod
@@ -296,8 +296,8 @@ def test_chon_ghi(tmp_path, monkeypatch, caplog):
             raise RuntimeError('bí mật')
         _so('bí mật' if gt == 'lệch' else gt).save(tam or ra)
         return tam or ra, {'n': 2 if gt == 'lệch kết quả' else 1}
-    assert loi_rust.chon_ghi('ghi', goi, _Gia, '0')(ham) is ham
-    f = loi_rust.chon_ghi('ghi', goi, _Gia, 'so')(ham)
+    assert loi_rust.choose_write('ghi', goi, _Gia, '0')(ham) is ham
+    f = loi_rust.choose_write('ghi', goi, _Gia, 'so')(ham)
     for gt, lech in (('giống', 0), ('nhường', 0), ('hỏng', 0), ('lệch', 1), ('lệch kết quả', 1)):
         loi_rust.DIFFS.clear()
         ra = tmp_path / f'{gt}.xlsx'
@@ -305,7 +305,7 @@ def test_chon_ghi(tmp_path, monkeypatch, caplog):
         assert openpyxl.load_workbook(ra).active['A1'].value == gt          # bản Python là bản trả về
         assert loi_rust.DIFFS['ghi'] == lech
     assert 'bí mật' not in caplog.text and 'không so được' in caplog.text and 'lệch bản Python: ghi, 1 chỗ' in caplog.text
-    g = loi_rust.chon_ghi('ghi', goi, _Gia, '1')(ham)
+    g = loi_rust.choose_write('ghi', goi, _Gia, '1')(ham)
     assert g('lệch kết quả', tmp_path / '1.xlsx') == (tmp_path / '1.xlsx', {'n': 2})
     assert g('nhường', tmp_path / '2.xlsx') == (tmp_path / '2.xlsx', {'n': 1})
 
@@ -314,7 +314,7 @@ def test_write_report_chon_ban(m, tmp_path, monkeypatch):
     """write_report qua công tắc: chế độ 1 ra file của bản Rust; mẫu không đạt, file đã có vẫn dừng đúng câu của bản Python."""
     goc = getattr(E.write_report, '__wrapped__', E.write_report)
     rows, cd, stats = _bo(3)
-    f = loi_rust.chon_ghi('ghi_bao_cao_5', E._ban_rust, m, '1')(goc)
+    f = loi_rust.choose_write('ghi_bao_cao_5', E._ban_rust, m, '1')(goc)
     ra, kq = f(config.EXCEL_OCR_TEMPLATE, rows, str(tmp_path / 'a.xlsx'), 'p', stats, cd)
     assert (ra, kq['dong'], kq['chua_dat']) == (tmp_path / 'a.xlsx', len(rows), len(cd))
     with pytest.raises(SystemExit, match='Đã có báo cáo'):
@@ -323,6 +323,6 @@ def test_write_report_chon_ban(m, tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match='Mẫu không đạt'):
         f(tmp_path / 'mau.xlsx', rows, tmp_path / 'b.xlsx', 'p', stats, cd)
     monkeypatch.setattr(loi_rust, 'DIFFS', type(loi_rust.DIFFS)())
-    s = loi_rust.chon_ghi('ghi_bao_cao_5', E._ban_rust, m, 'so')(goc)
+    s = loi_rust.choose_write('ghi_bao_cao_5', E._ban_rust, m, 'so')(goc)
     s(config.EXCEL_OCR_TEMPLATE, rows, tmp_path / 'c.xlsx', 'p', stats, cd)
     assert not loi_rust.DIFFS

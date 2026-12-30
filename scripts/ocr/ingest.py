@@ -248,7 +248,7 @@ def inspect_pdf(path):
     except Exception as e:  # noqa: BLE001
         return 0, f'PDF lỗi: {type(e).__name__}: {e}'
     try:
-        with config.KHOA_PDFIUM:
+        with config.PDFIUM_LOCK:
             pdfium.PdfDocument(str(path)).close()
     except Exception as e:  # noqa: BLE001
         return 0, f'PDF lỗi (không dựng được ảnh trang): {type(e).__name__}: {e}'
@@ -313,7 +313,7 @@ def build_manifest(batch_dir, chi=None):
 # ----------------------------------------------------------------------------
 # Thư mục theo hồ sơ (Bước 0 --sap-xep): <thư mục>/<Mã>/<Mã>-GCN.pdf, <Mã>-GT.pdf
 # ----------------------------------------------------------------------------
-@loi_rust.chon('ten_thu_muc_ho_so')
+@loi_rust.choose('ten_thu_muc_ho_so')
 def ten_thu_muc_ho_so(ma):
     """Tên thư mục cho một mã hồ sơ: gộp khoảng trắng, bỏ ký tự Windows cấm và ký tự điều khiển, bỏ dấu chấm cuối (Windows tự bỏ → đường
     dẫn lệch, 11/11/2026); giữ khoảng trắng ("CV 300012")."""
@@ -336,14 +336,14 @@ def is_ho_so_folder_name(name):
     return bool(re.fullmatch(r'[A-Za-z]{1,3}\s?\d{3,9}', name.strip()))
 
 
-@loi_rust.chon('ma_tu_thu_muc')
+@loi_rust.choose('ma_tu_thu_muc')
 def ma_tu_thu_muc(ten):
     """Tên thư mục dùng làm mã hồ sơ cho file chỉ tên loại bên trong ("GCN.pdf" trong "CV 300012/"): NFC, gộp khoảng trắng; phải có
     chữ số (mã GCN luôn có số sê-ri — thư mục bộ / đơn vị như "Bích Động" không bị nhận nhầm), không ký tự Windows cấm, ≤ 40 ký tự.
     Không dùng được → ''."""
     t = ' '.join(config.nfc(ten).split())
     if (not t or len(t) > 40 or not re.search(r'\d', t) or t != ten_thu_muc_ho_so(t) or t.startswith(('_', '.')) or t.endswith('.')
-            or t.split('.')[0].upper() in config._TEN_WINDOWS_CAM):     # COM1… có chữ số nhưng là tên thiết bị Windows (11/11/2026)
+            or t.split('.')[0].upper() in config._WINDOWS_FORBIDDEN_NAMES):     # COM1… có chữ số nhưng là tên thiết bị Windows (11/11/2026)
         return ''
     return t
 
@@ -549,7 +549,7 @@ def manifest_to_dicts(entries):
 def ingest(source, ho_so_dir):
     """
     Tiếp nhận ZIP hoặc thư mục (PDF rời, thư mục con, ZIP bên trong) → ho_so/ của đợt (dot/<mã đợt>/ho_so/<Mã>/<tên file>),
-    không còn bản sao trung gian. Trả (ho_so_dir, manifest entries); duong_dan trong manifest tính từ ho_so_dir.
+    không còn bản sao trung gian. Trả (ho_so_dir, manifest entries); paths trong manifest tính từ ho_so_dir.
     ZIP bị từ chối → mục manifest 'loi'; file trùng nội dung bị bỏ / trùng tên khác nội dung được đổi tên → ghi vào cảnh báo.
     """
     source, dest = Path(source), Path(ho_so_dir)
@@ -692,7 +692,7 @@ GHI_CHU_GHEP = 'ghép ảnh thành PDF'
 
 
 def luu_tai_len(tep, thu_muc):
-    """Chế độ máy: [(tên, bytes)] từ giao diện → thu_muc (dau_vao/ho_so_quet/<đơn vị>/) theo tep_tai_len (nhận cả ảnh chụp); không ghi
+    """Chế độ máy: [(tên, bytes)] từ giao diện → folder (dau_vao/ho_so_quet/<đơn vị>/) theo tep_tai_len (nhận cả ảnh chụp); không ghi
     đè: đích đã có cùng nội dung → bỏ qua (ghi chú), khác nội dung → từ chối. Đích chỉ khác hoa/thường với file đã có (NTFS coi là một)
     cũng là "đã có". Có ảnh vừa nhận → ghép ngay (ghep_anh_cay), mỗi PDF ghép thêm một mục (tên hiện '<n> ảnh → <PDF>', đường dẫn PDF,
     ghi chú bắt đầu bằng GHI_CHU_GHEP); ghép lỗi → mục không có đường dẫn kèm lý do.

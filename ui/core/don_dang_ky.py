@@ -53,8 +53,8 @@ def today():
     return datetime.now(VN_TIMEZONE).date()
 
 # mã mẫu → (nhãn trên trang, khóa đường dẫn mẫu Word trong config)
-FORM_TYPES = {'dat_o': ('Đất ở', 'WORD_DAT_O'), 'nn1': ('Nông nghiệp 1 thửa', 'WORD_NN_1_THUA'),
-       'nnN': ('Nông nghiệp nhiều thửa', 'WORD_NN_NHIEU_THUA')}
+FORM_TYPES = {'dat_o': ('Đất ở', 'WORD_RESIDENTIAL_LAND'), 'nn1': ('Nông nghiệp 1 thửa', 'WORD_NN_1_PARCEL'),
+       'nnN': ('Nông nghiệp nhiều thửa', 'WORD_NN_MANY_PARCELS')}
 BLANK_LONG = '…' * 24              # ô bỏ trống → dòng chấm cho người dân viết tay (như Bước 3)
 BLANK_SHORT = '…' * 8              # ô ngắn: số thửa, tờ, thời hạn, địa danh, tổng số thửa
 # Mỗi dòng có ô trống phải vừa MỘT dòng trên bản xem trước / bản in (người dùng 11/11/2026, dòng Điện thoại … Hộp thư: "thu gọn 1 line
@@ -84,7 +84,7 @@ MIME_DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 
 def _word_form_module():
     """Module scripts/don_word.py (tách từ Bước 3 khi gỡ Bước 3, 16/11/2026): replace_placeholders, create_land_table, remaining_placeholders, safe_filename, Kính gửi /
-    địa danh theo địa bàn (default_addressee, default_place, dat_kinh_gui, thay_doan)."""
+    địa danh theo địa bàn (default_addressee, default_place, set_longitude_send, replace_segment)."""
     import don_word
     return don_word
 
@@ -118,13 +118,13 @@ def _start_date_text(value):
 
 
 def _parse_area(value):
-    """Chữ diện tích → Decimal / None — cùng cách đọc với Bước 3 (don_word.so_dien_tich)."""
-    return _word_form_module().so_dien_tich(_compact(value))
+    """Chữ diện tích → Decimal / None — cùng cách đọc với Bước 3 (don_word.number_area)."""
+    return _word_form_module().number_area(_compact(value))
 
 
 def _format_area(area):
-    """Decimal → chữ diện tích một chữ số thập phân, dấu phẩy ('300,0') — hướng dẫn (6) của mẫu đơn PL01 (don_word.in_dien_tich)."""
-    return _word_form_module().in_dien_tich(area)
+    """Decimal → chữ diện tích một chữ số thập phân, dấu phẩy ('300,0') — hướng dẫn (6) của mẫu đơn PL01 (don_word.print_area)."""
+    return _word_form_module().print_area(area)
 
 
 def _area_text(value):
@@ -171,14 +171,14 @@ def _printed_name(form_data):
 
 
 def default_addressee(new_locality=None):
-    """Chữ sau "Kính gửi:" của đơn — như Bước 3 (don_word.kinh_gui_mac_dinh): config.DIA_CHI_2_CAP có xã mới ('Xã Cẩm Lý') → 'Ủy ban
+    """Chữ sau "Kính gửi:" của đơn — như Bước 3 (don_word.longitude_send_default): config.ADDRESS_2_LEVEL có xã mới ('Xã Cẩm Lý') → 'Ủy ban
     nhân dân xã Cẩm Lý'; không có → chữ sẵn trong mẫu đất ở ('Ủy ban nhân dân phường Việt Yên'); mẫu không đọc được → ''.
     new_locality (chuỗi, kể cả ''): xã mới của địa bàn truyền thẳng thay cho địa bàn đang chọn — máy chủ trung tâm (bản web)."""
-    addressee = _word_form_module().kinh_gui_mac_dinh() if new_locality is None else _word_form_module().kinh_gui_tu(new_locality)
+    addressee = _word_form_module().longitude_send_default() if new_locality is None else _word_form_module().longitude_send_from(new_locality)
     if addressee:
         return addressee
     try:
-        for paragraph in Document(config.WORD_DAT_O).paragraphs:
+        for paragraph in Document(config.WORD_RESIDENTIAL_LAND).paragraphs:
             if paragraph.text.strip().startswith('Kính gửi'):
                 return paragraph.text.split(':', 1)[-1].strip()
     except Exception:  # noqa: BLE001 — mẫu thiếu / hỏng: create_form báo lỗi rõ khi điền
@@ -187,8 +187,8 @@ def default_addressee(new_locality=None):
 
 
 def default_place():
-    """Địa danh dòng ký của đơn — như Bước 3 (don_word.dia_danh_mac_dinh): tên có dấu của xã / phường đang làm."""
-    return _word_form_module().dia_danh_mac_dinh()
+    """Địa danh dòng ký của đơn — như Bước 3 (don_word.locality_list_default): tên có dấu của xã / phường đang làm."""
+    return _word_form_module().locality_list_default()
 
 
 def land_types(form_kind):
@@ -221,12 +221,12 @@ def land_types(form_kind):
 
 
 def default_land_type(form_kind, new_locality=None):
-    """Mã chọn sẵn ở ô Mục đích sử dụng: mẫu đất ở theo cấp của xã mới trong config.DIA_CHI_2_CAP (xã → ONT, phường → ODT); còn lại
+    """Mã chọn sẵn ở ô Mục đích sử dụng: mẫu đất ở theo cấp của xã mới trong config.ADDRESS_2_LEVEL (xã → ONT, phường → ODT); còn lại
     None (người nhập chọn). new_locality (chuỗi): xã mới truyền thẳng thay cho địa bàn đang chọn — máy chủ trung tâm (bản web)."""
     if form_kind != 'dat_o':
         return None
     if new_locality is None:
-        new_locality = (config.dia_chi_2_cap() or {}).get('xa_moi')
+        new_locality = (config.two_level_address() or {}).get('xa_moi')
     level = (new_locality or '').split(' ')[0].lower()
     return {'xã': 'ONT', 'phường': 'ODT'}.get(level)
 
@@ -244,7 +244,7 @@ def entered_parcels(form_data):
 
 def _set_documents(doc, documents):
     """Các dòng (1), (2), (3) ngay dưới "3. Những giấy tờ nộp kèm theo": ô có chữ → "(i) <chữ>", ô trống → "(i)" + dòng chấm."""
-    replace_paragraph = _word_form_module().thay_doan
+    replace_paragraph = _word_form_module().replace_segment
     paragraphs = doc.paragraphs
     start = next((index for index, paragraph in enumerate(paragraphs) if paragraph.text.strip().startswith('3. Những giấy tờ')), None)
     if start is None:
@@ -277,9 +277,9 @@ def _rust_notice(module, form_kind, form_data, notice_fields=None):
     return module.tb_tao(form_kind, _rust_fields(form_data), notice_fields or {}, *_rust_defaults(form_data))
 
 
-@loi_rust_tep.chon(_rust_form)
+@loi_rust_tep.choose(_rust_form)
 def create_form(form_kind, form_data):
-    """Điền mẫu `form_kind` ('dat_o' / 'nn1' / 'nnN') bằng các ô nhập `form_data` → Document. form_data: ho_ten, nam_sinh (ô {{NAM_SINH}} của mẫu — PL01 (2)),
+    """Điền mẫu `form_kind` ('residential_land' / 'nn1' / 'nnN') bằng các ô nhập `form_data` → Document. form_data: ho_ten, nam_sinh (ô {{NAM_SINH}} của mẫu — PL01 (2)),
     cccd, dia_chi, dien_thoai, email, giay_to
     (chữ dòng (1), (2), (3)); kinh_gui, dia_danh, ngay (date) thiếu → theo địa bàn (default_addressee, default_place) và hôm nay —
     trang không có ô cho ba thứ này, test truyền giá trị cố định; mẫu một thửa thêm thua, to, dia_chi_thua, dien_tich, loai_dat (mã,
@@ -298,7 +298,7 @@ def create_form(form_kind, form_data):
     place = _or_blank(form_data.get('dia_danh') or default_place(), BLANK_SHORT)
     data = {'{{HO_TEN}}': _or_blank(form_data.get('ho_ten'), BLANK_NAME).upper(), '{{NAM_SINH}}': _birth_year(form_data.get('nam_sinh')) or BLANK_BIRTH_YEAR, '{{SO_CCCD}}': _or_blank(form_data.get('cccd'), BLANK_ID_CARD), '{{DIA_CHI_CHU}}': _or_blank(form_data.get('dia_chi')),
             '{{DIEN_THOAI}}': _or_blank(form_data.get('dien_thoai'), BLANK_PHONE), '{{EMAIL}}': _or_blank(form_data.get('email'), BLANK_EMAIL), '{{DIA_DANH}}': place,
-            '{{NGAY}}': word_forms.so_ngay(form_date.day), '{{THANG}}': word_forms.so_thang(form_date.month), '{{NAM}}': str(form_date.year)}
+            '{{NGAY}}': word_forms.number_date(form_date.day), '{{THANG}}': word_forms.number_month(form_date.month), '{{NAM}}': str(form_date.year)}
     parcels = entered_parcels(form_data) if form_kind == 'nnN' else []
     if form_kind == 'nnN':
         data['{{SO_LUONG_THUA}}'] = str(len(parcels)) if parcels else BLANK_SHORT
@@ -312,10 +312,10 @@ def create_form(form_kind, form_data):
                      '{{THOI_HAN}}': _term_text(form_data.get('thoi_han')) or BLANK_SHORT, '{{NGUON_GOC}}': _or_blank(form_data.get('nguon_goc'))})
     if form_data.get('chu_ky'):
         _drop_blank_paragraphs(doc)
-    word_forms.dat_kinh_gui(doc, _or_blank(form_data.get('kinh_gui') or default_addressee()))
+    word_forms.set_longitude_send(doc, _or_blank(form_data.get('kinh_gui') or default_addressee()))
     _set_documents(doc, list(form_data.get('giay_to') or []))
     word_forms.replace_placeholders(doc, data)
-    word_forms.chuan_dong_ngay(doc)                # dòng địa danh, ngày tháng năm của khối ký: nghiêng cả dòng, không đậm (thể thức văn bản hành chính)
+    word_forms.standard_row_date(doc)                # dòng địa danh, ngày tháng năm của khối ký: nghiêng cả dòng, không đậm (thể thức văn bản hành chính)
     if form_kind == 'nnN':
         word_forms.create_land_table(doc, [{'so_thua': _compact(parcel.get('thua')), 'so_to': _compact(parcel.get('to')), 'dia_chi': _compact(parcel.get('dia_chi')),
                                     'dien_tich': _area_text(parcel.get('dien_tich')), 'loai_dat': _land_code(parcel.get('loai_dat')),
@@ -374,7 +374,7 @@ def _add_signature(cell, png, name, indent=None):
 
 def _place_signature(doc, png, name):
     """Ảnh chữ ký + họ tên in hoa dưới khối "Người kê khai … (Ký[,| và] ghi rõ họ tên…)" (ô phải của bảng ký cuối trang đơn); mẫu nhiều thửa
-    thêm ở khối ký cuối bảng Danh sách các thửa đất — canh giữa, cùng thụt trái với khối đó (don_word.KHOI_KY_THUT_MM) nên chữ
+    thêm ở khối ký cuối bảng Danh sách các thửa đất — canh giữa, cùng thụt trái với khối đó (don_word.BLOCK_SIGN_THUT_MM) nên chữ
     ký nằm ngay dưới, thẳng tâm với "Người kê khai"."""
     for table in doc.tables:
         for cell in (candidate for row in table.rows for candidate in row.cells):
@@ -413,8 +413,8 @@ CHECK_MARK = '☒'                      # ô "Sử dụng chung thửa đất: �
 
 
 def co_ownership_template_path():
-    """Đường dẫn mẫu 15a: cùng thư mục với ba mẫu đơn (config.WORD_DAT_O)."""
-    return Path(config.WORD_DAT_O).parent / CO_OWNERSHIP_TEMPLATE
+    """Đường dẫn mẫu 15a: cùng thư mục với ba mẫu đơn (config.WORD_RESIDENTIAL_LAND)."""
+    return Path(config.WORD_RESIDENTIAL_LAND).parent / CO_OWNERSHIP_TEMPLATE
 
 
 def entered_members(members):
@@ -554,7 +554,7 @@ def _add_co_ownership_page(doc, members, place, form_date):
                 break
             leading_runs.append(run)
         if leading_runs:
-            leading_runs[0].text = f'{place}, ngày {_word_form_module().so_ngay(form_date.day)} tháng {_word_form_module().so_thang(form_date.month)} năm {form_date.year}'
+            leading_runs[0].text = f'{place}, ngày {_word_form_module().number_date(form_date.day)} tháng {_word_form_module().number_month(form_date.month)} năm {form_date.year}'
             for run in leading_runs[1:]:
                 run.text = ''
     spacing = template_doc.styles.element.find(f'{qn("w:style")}[@{qn("w:styleId")}="Normal"]/{qn("w:pPr")}/{qn("w:spacing")}')
@@ -667,7 +667,7 @@ def _borderless_table(doc, widths_mm):
     return table
 
 
-@loi_rust_tep.chon(_rust_notice)
+@loi_rust_tep.choose(_rust_notice)
 def create_notice(form_kind, form_data, notice_fields=None):
     """THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI — dựng ở mức trình bày lớn nhất vừa một trang A4 (NOTICE_LAYOUTS); không mức nào vừa thì mức lớn nhất
     vừa hai trang (một tờ in hai mặt), không có thì mức nhỏ nhất. Tham số như _build_notice."""
@@ -683,7 +683,7 @@ def create_notice(form_kind, form_data, notice_fields=None):
 
 
 def _build_notice(form_kind, form_data, notice_fields, layout):
-    """THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI của đơn `form_data` (cùng dict create_form nhận; mẫu 'dat_o' / 'nn1' / 'nnN') → Document.
+    """THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI của đơn `form_data` (cùng dict create_form nhận; mẫu 'residential_land' / 'nn1' / 'nnN') → Document.
     notice_fields: so (số thông báo — trống: chừa chỗ viết tay), ngay (date ký thông báo — thiếu: hôm nay), ngay_dk (chữ ngày đăng ký trong nội dung
     xác nhận mặc định — thiếu: ngày ký), xac_nhan (nội dung xác nhận (6), mỗi dòng một ý — trống: default_confirmation), noi_nhan (trống:
     DEFAULT_RECIPIENTS); kinh_gui / dia_danh của d như create_form (cơ quan thông báo = nơi nhận đơn)."""
@@ -717,7 +717,7 @@ def _build_notice(form_kind, form_data, notice_fields, layout):
     _notice_paragraph(right_cell, [('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', True, False)], center, space_after=0, line_spacing=1, font_size=12)
     _notice_paragraph(right_cell, [('Độc lập - Tự do - Hạnh phúc', True, False)], center, space_after=0, line_spacing=1, font_size=13)
     _notice_paragraph(right_cell, [('_' * 26, False, False)], center, space_after=6, line_spacing=0.6, font_size=13)
-    _notice_paragraph(right_cell, [(f'{place}, ngày {word_forms.so_ngay(notice_date.day)} tháng {word_forms.so_thang(notice_date.month)} năm {notice_date.year}', False, True)],
+    _notice_paragraph(right_cell, [(f'{place}, ngày {word_forms.number_date(notice_date.day)} tháng {word_forms.number_month(notice_date.month)} năm {notice_date.year}', False, True)],
              center, space_after=0, line_spacing=1, font_size=13)
 
     _notice_paragraph(doc, [('THÔNG BÁO KẾT QUẢ ĐĂNG KÝ ĐẤT ĐAI', True, False)], center, space_before=title_space_before, space_after=title_space_after, font_size=14)
@@ -1027,7 +1027,7 @@ _BORDER_SIDES = {'top': 'top', 'left': 'left', 'start': 'left', 'bottom': 'botto
 
 def _cell_style(tc):
     """Thuộc tính style của <td> theo w:tcPr của ô: cạnh bị tắt viền trong Word (w:tcBorders … val nil / none) → bỏ viền cạnh đó (khối ký
-    cuối bảng Danh sách các thửa đất không kẻ khung — don_word.bo_vien_o); w:vAlign center / bottom → chữ giữa / đáy ô theo
+    cuối bảng Danh sách các thửa đất không kẻ khung — don_word.set_staff_cell); w:vAlign center / bottom → chữ giữa / đáy ô theo
     chiều dọc (tiêu đề bảng thửa; mặc định của bản in là sát đỉnh ô). Không có gì → ''."""
     tcpr = tc.find(qn('w:tcPr'))
     if tcpr is None:
@@ -1270,7 +1270,7 @@ _JS = """(function () {
 _PRINT_JS = "window.addEventListener('load', function () { setTimeout(function () { window.focus(); window.print(); }, 150); });"
 
 
-@loi_rust_tep.chon_html()
+@loi_rust_tep.choose_html()
 def form_html(doc, title='Đơn đăng ký đất đai', auto_print=False, font=None):
     """Trang HTML đầy đủ của đơn đã điền: mỗi trang giấy một tờ A4 (ngắt trang của mẫu — mẫu nhiều thửa: trang đơn + trang Danh sách
     các thửa đất), lề theo mẫu. Phần (section) sau của tài liệu (trang 15a khổ ngang) bắt đầu tờ mới: khổ ngang → tờ lớp
@@ -1461,7 +1461,7 @@ def merge_duplex_pdf(files):
 
 def sheet_conversion_hint(table, locality=''):
     """Câu hiện khi rê chuột vào dấu ? cạnh ô "Tờ bản đồ số" (11/11/2026, người dùng: ô ghi tờ cấp 2 nên cần cách quy đổi số tờ của địa
-    bàn). table = config.QUY_DOI_TO[địa bàn] (None → địa bàn chưa có bảng). Mỗi dòng một ý, dòng đầu nói rõ ô ghi tờ hiện hành."""
+    bàn). table = config.SHEET_CONVERSION[địa bàn] (None → địa bàn chưa có bảng). Mỗi dòng một ý, dòng đầu nói rõ ô ghi tờ hiện hành."""
     lines = ['Ghi số tờ bản đồ địa chính hiện hành (sau sáp nhập, xã 2 cấp) — đúng tờ trong danh sách phân loại Bước 1.']
     if not table:
         lines.append('Địa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.')
@@ -1512,17 +1512,17 @@ def dossier_code(form_kind, form_data, commune_code):
 
 def save_dossier(form_pdf, id_card_pdf, code, hamlet, locality_config):
     """Ghi "<Mã> - GCN.pdf" (đơn đã ký) + "<Mã> - GT.pdf" (CCCD) vào dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ — thư mục Bước 4 chế độ OCR
-    đơn ĐKĐĐ (--loai ddk, config.thu_muc_nguon_ddk) đọc; KHÔNG vào ho_so_quet/ (11/11/2026: ghi nhầm vào đó thì hồ sơ không vào phiên
+    đơn ĐKĐĐ (--loai ddk, config.dkdd_source_folder) đọc; KHÔNG vào ho_so_quet/ (11/11/2026: ghi nhầm vào đó thì hồ sơ không vào phiên
     ddk_<thôn>, Bước 4 thường lại nhận là GCN). → đường dẫn tương đối với thư mục địa bàn. Trùng mã (thư mục đã có trong thôn, mã đã OCR)
     → ValueError lý do — may_chu/chuyen.kiem_trung(ddk=True). Dựng trọn trong thư mục tạm cạnh đích rồi đổi tên một lần: Bước 4 đang
     chạy không thấy hồ sơ dở."""
     from may_chu import chuyen
     from ocr import ingest
-    reason = chuyen.kiem_trung(code, hamlet, locality_config, ddk=True)
+    reason = chuyen.check_center(code, hamlet, locality_config, dkdd=True)
     if reason:
         raise ValueError(reason)
     folder_name = ingest.ten_thu_muc_ho_so(config.nfc(code))
-    target = config.thu_muc_nguon_ddk(hamlet, locality_config['INPUT_BIEU_MAU_DA_KY']) / folder_name
+    target = config.dkdd_source_folder(hamlet, locality_config['INPUT_SIGNED_FORMS']) / folder_name
     target.parent.mkdir(parents=True, exist_ok=True)
     temp_target = target.parent / f'.{folder_name}.dang_luu'
     shutil.rmtree(temp_target, ignore_errors=True)
@@ -1536,7 +1536,7 @@ def save_dossier(form_pdf, id_card_pdf, code, hamlet, locality_config):
         temp_target.rename(target)
     finally:
         shutil.rmtree(temp_target, ignore_errors=True)
-    locality_root = locality_config.get('DIA_BAN_DIR')
+    locality_root = locality_config.get('LOCALITY_DIR')
     return str(target.relative_to(locality_root)).replace('\\', '/') if locality_root else str(target)
 
 
@@ -1546,7 +1546,7 @@ def save_id_card(id_card_pdf, code, hamlet, locality_config):
     import os
     from ocr import ingest
     folder_name = ingest.ten_thu_muc_ho_so(config.nfc(code))
-    target = config.thu_muc_nguon_ddk(hamlet, locality_config['INPUT_BIEU_MAU_DA_KY']) / folder_name
+    target = config.dkdd_source_folder(hamlet, locality_config['INPUT_SIGNED_FORMS']) / folder_name
     if not target.is_dir():
         raise FileNotFoundError(f'Chưa có thư mục hồ sơ {folder_name} trong thôn {hamlet}')
     target_file = target / f'{folder_name} - GT.pdf'
@@ -1555,5 +1555,5 @@ def save_id_card(id_card_pdf, code, hamlet, locality_config):
     temp_file = target / f'.{target_file.name}.part'
     temp_file.write_bytes(id_card_pdf)
     os.replace(temp_file, target_file)
-    locality_root = locality_config.get('DIA_BAN_DIR')
+    locality_root = locality_config.get('LOCALITY_DIR')
     return str(target_file.relative_to(locality_root)).replace('\\', '/') if locality_root else str(target_file)

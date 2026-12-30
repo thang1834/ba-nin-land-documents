@@ -60,7 +60,7 @@ Dựng giấy không ghi gì vào CSDL hay kho tệp; form nằm trong thân POS
 (cắt thẻ, nắn phẳng, đọc QR / chữ in, chuẩn hóa chữ ký) trong thư mục <kho tệp>/../don_web/_don/<id đơn 16 hex>/ — ảnh đã xử lý chỉ nằm
 đó (không vào kho tệp, không sao lưu), dọn sau 24 giờ như phiên đơn trên máy. Mỗi lần hỏi phiên / nạp ảnh / dựng giấy: ảnh gốc chưa xử lý
 (sha256 khác ket_qua) thì xử lý rồi ghi ket_qua (điện thoại hiện "cắt được thẻ", họ tên đọc được). Ảnh chép từ đơn đã lưu (mo-da-luu) là
-ảnh ĐÃ xử lý: ket_qua đánh dấu `san` → chép thẳng vào thư mục xử lý (KhoDon.nap_san), không cắt / chuẩn hóa lại. Thân xem trước / Word / PDF / dựng đơn
+ảnh ĐÃ xử lý: ket_qua đánh dấu `san` → chép thẳng vào thư mục xử lý (KhoDon.load_ready), không cắt / chuẩn hóa lại. Thân xem trước / Word / PDF / dựng đơn
 mang don_id (id đơn đang mở) → chèn chữ ký + trang CCCD như 8501. PDF: mỗi lúc tối đa PDF_CUNG_LUC
 trình duyệt chạy (máy 2 OCPU); máy chủ chưa cài trình duyệt → 503 thieu_trinh_duyet (trien_khai/cai_dat.sh cài Chromium + phông)."""
 
@@ -228,7 +228,7 @@ def _don_dang_mo(phien, db_id, id_, khoa=False):
 
 
 def _xu_ly(phien, kho, kd, d, qr=None):
-    """Ảnh gốc của đơn đang mở `d` chưa xử lý (sha256 khác ket_qua, hay thư mục xử lý đã dọn) → KhoDon.luu_anh như app máy tính; ảnh đã
+    """Ảnh gốc của đơn đang mở `d` chưa xử lý (sha256 khác ket_qua, hay thư mục xử lý đã dọn) → KhoDon.save_image như app máy tính; ảnh đã
     gỡ khỏi đơn → gỡ khỏi phiên. Có đổi thì ghi ket_qua (cùng khuôn PUT /don-mo/{id}/ket-qua — điện thoại hiện) → phiên KhoDon.
     Hai lượt cùng đơn đi lần lượt nhờ khóa HÀNG đơn trong CSDL (giữ tới commit), không khóa Python: lối ghi đơn (nap_anh, mo_phien,
     điện thoại gửi ảnh) khóa hàng trước rồi mới tới đây — khóa Python lấy sau khóa hàng ở lối này mà trước khóa hàng ở lối kia thì
@@ -237,7 +237,7 @@ def _xu_ly(phien, kho, kd, d, qr=None):
     TB = loi()[2]
     kid = _kid(d)
     phien.execute(select(M.DonMo).where(M.DonMo.id == d.id).with_for_update().execution_options(populate_existing=True))
-    kd.dam_bao(kid)
+    kd.ensure(kid)
     p = kd.doc(kid)
     kq = {k: v for k, v in ((d.ket_qua or {}).get('anh') or {}).items() if k in (d.anh or {})}
     doi = False
@@ -245,7 +245,7 @@ def _xu_ly(phien, kho, kd, d, qr=None):
         goc = (d.anh or {}).get(loai)
         if not goc:
             if loai in p['anh']:
-                p, doi = kd.xoa_anh(kid, loai), True
+                p, doi = kd.delete_image(kid, loai), True
             continue
         x = kq.get(loai) or {}
         if x.get('sha256') == goc['sha256'] and (loai in p['anh'] or x.get('loi')):
@@ -256,18 +256,18 @@ def _xu_ly(phien, kho, kd, d, qr=None):
             continue
         if x.get('san') and x.get('sha256') == goc['sha256']:
             # ảnh đã xử lý chép từ đơn đã lưu (mo-da-luu; hoặc thư mục xử lý vừa bị dọn): chép thẳng, không cắt / chuẩn hóa lại
-            p = kd.nap_san(kid, {loai: raw}, (d.ket_qua or {}).get('cccd'))
+            p = kd.load_ready(kid, {loai: raw}, (d.ket_qua or {}).get('cccd'))
             if loai not in p['anh']:                # tệp không mở được như ảnh: ghi lỗi, không thử lại mỗi lần hỏi
                 kq[loai], doi = {'sha256': goc['sha256'], 'cat': False, 'canh_bao': ['Ảnh đã lưu của đơn không mở được — chọn lại ảnh.'],
                                  'loi': True}, True
             continue
         try:
-            p = kd.luu_anh(kid, loai, raw, anh_qr=(qr or {}).get(loai) or ())
+            p = kd.save_image(kid, loai, raw, image_qr=(qr or {}).get(loai) or ())
             a = p['anh'][loai]
             kq[loai] = {'sha256': goc['sha256'], 'cat': bool(a.get('cat')), 'canh_bao': list(a.get('canh_bao') or [])}
         except (ANH.AnhHong, ANH.AnhKhongHopLe, ANH.AnhQuaLon, cccd.ChuaKy, ValueError, OSError) as e:
             if loai in p['anh']:
-                p = kd.xoa_anh(kid, loai)
+                p = kd.delete_image(kid, loai)
             kq[loai] = {'sha256': goc['sha256'], 'cat': False, 'canh_bao': [TB.message_from_error(e)], 'loi': True}
         doi = True
     if doi:
@@ -363,8 +363,8 @@ def mac_dinh(id_: int, thon: str = Query('', max_length=120), ai: NguoiHienTai =
     cfg = TN.loi()[0]
     _, _, ch = _noi(phien, db)
     ds_thon, dia_chi = _thon(phien, db), RS.dia_chi_thon(phien, db)
-    khoa = cfg.chuan_tdp(thon or '')
-    mac = next((dc for t, dc in zip(ds_thon, dia_chi) if khoa and cfg.chuan_tdp(t) == khoa), '') if len(ds_thon) == len(dia_chi) else ''
+    khoa = cfg.normalize_tdp(thon or '')
+    mac = next((dc for t, dc in zip(ds_thon, dia_chi) if khoa and cfg.normalize_tdp(t) == khoa), '') if len(ds_thon) == len(dia_chi) else ''
     xa_moi = ch.get('xa_moi') or ''
     return JSONResponse({
         'dia_ban': db.ma, 'mau': [{'ma': m, 'nhan': DD.form_label(m)} for m in DD.FORM_TYPES], 'hom_nay': TN.hom_nay().isoformat(),  # ngày Việt Nam, không theo múi giờ máy chủ (hosted UTC lệch 00–07h — Kiểm tổng #761)
@@ -465,14 +465,14 @@ def dung_don(id_: int, than: DungDonWeb, request: Request, ai: NguoiHienTai = DA
     if thieu:
         raise _sai('ma', 'Chưa lưu được: ' + '; '.join(thieu) + '.')
     chon = cfg.nfc(than.thon or thon0)
-    thon = next((t for t in thon_ds if cfg.chuan_tdp(t) == cfg.chuan_tdp(chon)), None) if chon else ''
+    thon = next((t for t in thon_ds if cfg.normalize_tdp(t) == cfg.normalize_tdp(chon)), None) if chon else ''
     if thon is None:
         raise _sai('thon', f'{cap_dia_ban.thon_dau(db)} "{chon}" không có trong danh sách {cap_dia_ban.thon(db)} của địa bàn.')
     anh = _anh_cua(phien, request, ai, db, than.don_id)
     if than.chu_ky:
         ANH, cccd = TN.mod('anh'), TN.mod('cccd')
         try:
-            anh['chu_ky'] = cccd.chuan_chu_ky(base64.b64decode(than.chu_ky, validate=True))
+            anh['chu_ky'] = cccd.normalize_signature(base64.b64decode(than.chu_ky, validate=True))
         except ANH.AnhQuaLon as e:
             raise LoiApi(413, 'anh_qua_lon', TB.message_from_error(e)) from None
         except (cccd.ChuaKy, ValueError, ANH.AnhHong, ANH.AnhKhongHopLe) as e:
@@ -520,7 +520,7 @@ def _da_co(phien, ai, db_id, ma, sua_id):
     đã OCR ở phiên nào của địa bàn (18/11/2026 — như chuyen.kiem_trung ddk=True trên máy)
     → {'id': 0, …, 'trang_thai': 'da_ocr', 'phien_ocr': [mã phiên]} — Lưu sẽ bị từ chối; đơn đang sửa giữ mã cũ thì không tính."""
     config, ingest = TN.loi()[:2]
-    khoa = config.khoa_ma_ho_so(ingest.ma_tu_thu_muc(ma) or ma)
+    khoa = config.dossier_code_key(ingest.ma_tu_thu_muc(ma) or ma)
     cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == db_id, M.DonDkdd.khoa_ma == khoa, M.DonDkdd.trang_thai != 'huy')
     sua = _id_don(sua_id, 'sua_id') if sua_id else None
     if sua:
@@ -568,7 +568,7 @@ def mo_phien(id_: int, vao: PhienVao, request: Request, ai: NguoiHienTai = DANG_
     d = phien.get(M.DonMo, r['id'])
     kho, kd = _kho_don(request)
     if cu is None or cu != d.id:
-        kd.don_dep()                                    # ảnh đã xử lý của đơn cũ hơn 24 giờ
+        kd.clean_up()                                    # ảnh đã xử lý của đơn cũ hơn 24 giờ
     return _trang_thai(phien, ai, d, _xu_ly(phien, kho, kd, d))
 
 
@@ -589,7 +589,7 @@ class _NapAnhVao(TL.Form):
     qr: list[UploadFile] = Field(default_factory=list)
 
 
-# vùng mã QR cắt từ ảnh chụp gốc trình duyệt gửi kèm mặt thẻ đã cắt (02/12/2026 — cat_anh/cat_trang.ts vungQr): đọc QR trên đó trước thẻ
+# vùng mã QR cắt từ ảnh chụp gốc trình duyệt gửi kèm mặt thẻ đã cắt (02/12/2026 — cat_anh/cut_page.ts vungQr): đọc QR trên đó trước thẻ
 # 1012 px; tệp lạ / quá cỡ bỏ qua. Cửa Rust: nhap_don_anh.rs QR_SO_TOI_DA / QR_TOI_DA.
 QR_SO_TOI_DA = 2
 QR_TOI_DA = 8 * 1024 * 1024
@@ -597,7 +597,7 @@ QR_TOI_DA = 8 * 1024 * 1024
 
 @router.post('/dia-ban/{id_}/nhap-don/anh')
 async def nap_anh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    """Ảnh chọn từ file / Ký trên màn hình → ảnh gốc của đơn đang mở (như điện thoại gửi — routers/don_mo.nhan_anh) rồi xử lý ngay.
+    """Ảnh chọn từ file / Ký trên màn hình → ảnh gốc của đơn đang mở (như điện thoại gửi — routers/don_mo.receive_image) rồi xử lý ngay.
     Thẻ CCCD (truoc / sau) nhận cả file PDF quét như 8501: lấy trang đầu thành ảnh PNG (core/nhap_don_form.first_page_png) rồi đi tiếp
     như ảnh — ảnh gốc giữ trong đơn đang mở là trang PNG đó; chữ ký không nhận PDF. Quyền sửa địa bàn kiểm TRƯỚC khi nhận tệp; PDF
     giải mã trong tiến trình con có hạn giờ / trần bộ nhớ (BM-11 — trung_tam/tai_len, trung_tam/giai_ma)."""
@@ -640,7 +640,7 @@ def _nap_anh(phien, ai, request, id_, don_id, loai, tep, qr=()):
     if d is None:
         raise LoiApi(404, KHONG_CO, 'Đơn điện thoại này đã đóng — tải lại trang (F5).')
     kho, kd = _kho_don(request)
-    DM.nhan_anh(phien, kho, ai, d, loai, du_lieu)
+    DM.receive_image(phien, kho, ai, d, loai, du_lieu)
     return _trang_thai(phien, ai, d, _xu_ly(phien, kho, kd, d, {loai: _vung_qr(qr)} if loai != 'chu_ky' else None))
 
 
@@ -732,7 +732,7 @@ def mo_da_luu(id_: int, vao: MoDaLuuVao, request: Request, ai: NguoiHienTai = DA
     phien.refresh(d)
     dong_bo.phat(phien, 'them', DM.DOI_TUONG, d.id, id_, {'phien_ban': d.phien_ban})
     nhat_ky.ghi(phien, ai, 'them', DM.DOI_TUONG, d.id, sau={'tu_don': don.ma}, dia_ban_id=id_)
-    kd.don_dep()                                        # ảnh đã xử lý của đơn cũ hơn 24 giờ
+    kd.clean_up()                                        # ảnh đã xử lý của đơn cũ hơn 24 giờ
     p = _xu_ly(phien, kho, kd, d)
     try:                                                # ngày in trên đơn: trang giữ kèm lúc lưu (form.ngay_don — lần sửa gần nhất), không có → ngày lưu
         ngay_don = ngay_dt or date.fromisoformat(str(don.form.get('ngay_don') or ''))
@@ -782,7 +782,7 @@ def _du_the(phien, kho, don, cccd, so):
             anh = [kho.mo(sha[i]).read_bytes() if i else None for i in ids]
         except KhongCoTep:
             return cccd
-        giu = (TN.mod('cccd').doc_cccd(*anh) if any(anh) else None) or {}
+        giu = (TN.mod('cccd').read_cccd(*anh) if any(anh) else None) or {}
     if not so or giu.get('so') != so:
         return cccd
     return {**giu, **({'ho_ten': cccd['ho_ten']} if cccd.get('ho_ten') else {})}
@@ -795,7 +795,7 @@ def save_dossier(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai =
     kiểm" (không OCR, không rà soát), hồ sơ quét đơn ĐKĐĐ của thôn, hẹn ghi sổ theo dõi nền (trung_tam/don_phien.ghi_phien) — rồi đơn
     thành Đã chuyển như lúc Chuyển vào OCR xong (chuyen.nguon 'nhap_don', không việc máy thợ). Đơn không có ở địa bàn này → 404; đã
     hủy → 409 da_huy; đã chuyển → 409 da_chuyen; phien_ban lệch → 409 du_lieu_doi; mã đã OCR / đã có trong hồ sơ quét → 409 trung_ma;
-    máy thợ đang OCR phiên đó → 409 dang_ocr; chưa ghi gì khi bị từ chối. → đơn (ra_don) + 'phien' {phien, so_dong}.
+    máy thợ đang OCR phiên đó → 409 dang_ocr; chưa ghi gì khi bị từ chối. → đơn (ra_don) + 'phien' {phien, row_count}.
     Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_don_ho_so.rs (đổi _cccd_cua / _du_the ở đây thì đổi ở đó)."""
     db = _dia_ban(phien, ai, id_, 'sua')
     kho = request.app.state.kho_tep

@@ -16,7 +16,7 @@ fn bo_dau(cac: impl Iterator<Item = char>) -> String {
     cac.filter(|&c| !la_dau_roi(c)).map(|c| if c == 'đ' { 'd' } else { c }).collect()
 }
 
-/// `config.khong_dau`
+/// `config.unaccented`
 pub fn khong_dau(s: &str) -> String {
     if s.is_ascii() {
         return s.to_ascii_lowercase();
@@ -50,12 +50,12 @@ pub fn ten_ascii(ten: &str) -> String {
         .collect()
 }
 
-/// `config.chuan_tdp`
+/// `config.normalize_tdp`
 pub fn chuan_tdp(s: &str) -> String {
     py::casefold(&gop_trang(cat(&py::nfc(s))))
 }
 
-/// `config.chuan_hoa_ten`
+/// `config.normalize_name`
 pub fn chuan_hoa_ten(s: &str) -> String {
     let mut ra = String::with_capacity(s.len());
     let doi = s.chars().map(|c| match c {

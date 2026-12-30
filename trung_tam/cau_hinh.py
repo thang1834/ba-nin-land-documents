@@ -461,7 +461,7 @@ class CauHinh:
 
 
 def bang_markdown():
-    """Bảng biến của docs/may-chu-trung-tam.md mục 2 (giữa DAU_BANG và CUOI_BANG)."""
+    """Bảng biến của docs/may-chu-trung-tam.md mục 2 (giữa HEADER và CUOI_BANG)."""
     dong = ['| Biến | Kiểu · mặc định · hợp lệ | Dùng cho |', '|---|---|---|']
     for b in BANG:
         md = 'bắt buộc' if b.bat_buoc else f'mặc định {b.mac_dinh_chu or f"`{b.mac_dinh:g}`"}' if b.mac_dinh_chu or b.mac_dinh != '' else 'không đặt'

@@ -206,7 +206,7 @@ fn v_tu_j(j: &J) -> Option<V> {
     })
 }
 
-/// `toa_do.khung_dong(img)` trên ảnh RGB đã dựng thẳng (dải cắt của lượt đọc lại viết tay — `trang::LLM_CAT_VUNG_VIET_TAY`); lỗi → None.
+/// `toa_do.khung_dong(img)` trên ảnh RGB đã dựng thẳng (dải cắt của lượt đọc lại viết tay — `trang::LLM_CROP_HANDWRITING_REGION`); lỗi → None.
 pub fn khung_anh(may: &MayKhung, img: &image::RgbImage) -> Option<Vec<ocr::DongKhung>> {
     let anh = Anh::moi(img.width() as usize, img.height() as usize, img.as_raw().clone()).ok()?;
     may.may.lock().ok()?.khung_dong(&anh).ok()

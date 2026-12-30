@@ -31,7 +31,7 @@ def _tep():
 @pytest.fixture(scope='module')
 def m():
     tep = _tep()
-    mod = loi_rust.nap(tep) if tep else None
+    mod = loi_rust.load(tep) if tep else None
     if mod is None:
         pytest.skip('chưa dựng module banin_loi (cargo build --release -p banin_loi_py trong rust/)')
     return mod
@@ -79,15 +79,15 @@ def test_tung_ma_ky_tu(m):
 
 def test_kieu_tra_ve_va_nhuong(m):
     import config
-    assert m.nfc(' á ') == 'á' and m.nfc(None) == '' and m.chuan_to(47.0) == '47'
+    assert m.nfc(' á ') == 'á' and m.nfc(None) == '' and m.normalize_sheet(47.0) == '47'
     with pytest.raises(TypeError):
-        m.chuan_tdp([])
+        m.normalize_tdp([])
     with pytest.raises(UnicodeEncodeError):
-        m.chuan_tdp('a\udc80')
+        m.normalize_tdp('a\udc80')
     with pytest.raises(m.KhongChac):
-        m.tdp_tu_ten_file('a/b.xlsx')
+        m.tdp_from_filename('a/b.xlsx')
     with pytest.raises(ValueError, match='không hợp lệ'):
-        m.doc_day_to('5-3')
+        m.read_sheet_range('5-3')
     # bản Python ném TypeError / AttributeError với None: bản Rust nhường chứ không trả '' (kiểm chéo 23/11/2026)
     for ten in ('strip_accents', 'fold', 'ten_thu_muc_ho_so'):
         with pytest.raises(TypeError):
@@ -98,11 +98,11 @@ def test_kieu_tra_ve_va_nhuong(m):
     # iterator không bị đọc dở rồi mới nhường
     with pytest.raises(TypeError):
         m.dung_da_giac(iter([]))
-    boc = loi_rust.chon('chuan_tdp', m, '1')(C.lay_ham('chuan_tdp'))
+    boc = loi_rust.choose('chuan_tdp', m, '1')(C.lay_ham('chuan_tdp'))
     assert boc('a\udc80  B') == 'a\udc80 b' and boc.__wrapped__ is C.lay_ham('chuan_tdp')
-    boc = loi_rust.chon('tdp_tu_ten_file', m, '1')(C.lay_ham('tdp_tu_ten_file'))
+    boc = loi_rust.choose('tdp_tu_ten_file', m, '1')(C.lay_ham('tdp_tu_ten_file'))
     assert boc('C:/x/TDP Trung.xlsx') == 'Trung'
-    boc = loi_rust.chon('doc_day_to', m, '1')(config.doc_day_to)
+    boc = loi_rust.choose('doc_day_to', m, '1')(config.read_sheet_range)
     with pytest.raises(ValueError, match='không hợp lệ'):
         boc('5-3')
 
@@ -160,8 +160,8 @@ def test_ui_core_qua_module(m):
 def test_che_do_0_khong_boc_gi():
     def f(x):
         return x
-    assert loi_rust.chon('nfc', object(), '0')(f) is f
-    assert loi_rust.chon('khong_co_ham_nay', object(), '1')(f) is f
+    assert loi_rust.choose('nfc', object(), '0')(f) is f
+    assert loi_rust.choose('khong_co_ham_nay', object(), '1')(f) is f
 
 
 class _Gia:
@@ -190,7 +190,7 @@ def test_che_do_so_ghi_lech_khong_ghi_gia_tri(caplog, monkeypatch):
         if x in ('loi', 'loi2'):
             raise ValueError('câu đúng')
         return x if x != 'bí mật' else 'khác'
-    f = loi_rust.chon('ham', _Gia, 'so')(ham)
+    f = loi_rust.choose('ham', _Gia, 'so')(ham)
     assert [f(x) for x in ('a', 'nhuong', 'hong', 'bí mật', 'bí mật')] == ['a', 'nhuong', 'hong', 'khác', 'khác']
     assert loi_rust.DIFFS == {'ham': 2}
     for x in ('loi', 'loi2'):
@@ -198,17 +198,17 @@ def test_che_do_so_ghi_lech_khong_ghi_gia_tri(caplog, monkeypatch):
             f(x)
     assert loi_rust.DIFFS == {'ham': 4}
     assert 'ham' in caplog.text and 'mật' not in caplog.text
-    g = loi_rust.chon('ham', _Gia, '1')(ham)
+    g = loi_rust.choose('ham', _Gia, '1')(ham)
     assert g('hong') == 'hong' and g('bí mật') == 'bí mật'
 
 
 def test_cac_ham_dang_noi_deu_co_ca_va_ban_rust():
-    """Tên ở @loi_rust.chon('…') phải là hàm có ca, đặt đúng trên hàm Python của ca đó."""
+    """Tên ở @loi_rust.choose('…') phải là hàm có ca, đặt đúng trên hàm Python của ca đó."""
     import re
     thay = {}
     for goc in ('scripts', 'ui/core'):
         for p in (GOC / goc).rglob('*.py'):
-            for ten, ham in re.findall(r"@loi_rust\.chon\('(\w+)'\)\ndef (\w+)\(", p.read_text(encoding='utf-8')):
+            for ten, ham in re.findall(r"@loi_rust\.choose\('(\w+)'\)\ndef (\w+)\(", p.read_text(encoding='utf-8')):
                 thay[ten] = (p.stem, ham)
     assert len(thay) > 30
     for ten, (tep, ham) in thay.items():

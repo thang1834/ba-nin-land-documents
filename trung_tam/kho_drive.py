@@ -46,7 +46,7 @@ In một dòng JSON tóm tắt; tệp nào lỗi (hay Drive không trả lời) 
 báo (tệp chưa lên Drive quá CHAM_GIO giờ).
 
 Bản Rust của `dong-bo` / `muc-luc` (25/11/2026, mặc định tắt): `BANIN_LENH_RUST` có `kho-drive` (scripts/lenh_rust.py) thì main chạy
-`banin-may-chu kho-drive <tham số>` — nhị phân cạnh `banin` của BANIN_LENH_RUST_TEP (cùng bộ Rust /opt/banin/rust/hien_tai), cùng dòng
+`banin-may-chu kho-drive <tham số>` — nhị phân cạnh `banin` của BANIN_LENH_RUST_TEP (cùng bộ Rust /opt/banin/rust/current), cùng dòng
 in, mã thoát, dấu .drive/ và lệnh ghi Drive; bản Rust nhường (mã 75, trước mọi lần ghi) hay thiếu nhị phân thì bản này chạy cả lượt."""
 
 import argparse
@@ -463,7 +463,7 @@ def chay_rust(argv, lenh='kho-drive'):
     import subprocess
 
     import lenh_rust
-    binary_path = lenh_rust.nhi_phan(lenh)
+    binary_path = lenh_rust.second_part(lenh)
     if not binary_path:
         return None
     server_binary = Path(binary_path).with_name('banin-may-chu' + ('.exe' if os.name == 'nt' else ''))
@@ -475,7 +475,7 @@ def chay_rust(argv, lenh='kho-drive'):
     except OSError as error:
         logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', server_binary, type(error).__name__)
         return None
-    return None if exit_code == lenh_rust.MA_NHUONG else exit_code
+    return None if exit_code == lenh_rust.CODE_YIELD else exit_code
 
 
 def main(argv=None):

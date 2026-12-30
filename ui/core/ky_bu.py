@@ -11,8 +11,8 @@ chủ KHÔNG đổi (nội dung đơn không đổi) — khác Lưu thay đổi 
 Hai nơi gọi: máy chủ giao diện (POST /api/nhap-don/da-luu/ky-bu — chữ ký của phiên đơn: ký trên điện thoại hoặc chọn file ảnh) và máy
 chủ tiếp nhận (POST /api/ky-bu/<id> — mục "Ký bù đơn đã lưu" trên điện thoại: chọn đơn trong danh sách chưa ký rồi ký, không cần bấm gì
 trên máy tính). Hai tiến trình khác nhau nên khóa bằng FILE trong thư mục bản ghi (một đơn không bị ký bù hai lần cùng lúc).
-Bên gọi phải để config đúng địa bàn của `locality` (create_form lấy Kính gửi / địa danh theo config.DIA_BAN): máy chủ giao diện luôn vậy, máy chủ
-tiếp nhận gọi config.dat_dia_ban trước. Chỉ chế độ máy. Lỗi: LateSignatureError (mã, câu tiếng Việt, mã HTTP gợi ý); OSError ném nguyên.
+Bên gọi phải để config đúng địa bàn của `locality` (create_form lấy Kính gửi / địa danh theo config.LOCALITY): máy chủ giao diện luôn vậy, máy chủ
+tiếp nhận gọi config.set_locality trước. Chỉ chế độ máy. Lỗi: LateSignatureError (mã, câu tiếng Việt, mã HTTP gợi ý); OSError ném nguyên.
 """
 
 import os
@@ -38,7 +38,7 @@ class LateSignatureError(Exception):
 
 def unsigned_saved_forms(tracker):
     """Đơn đã lưu còn hiệu lực chưa có chữ ký, ngày mới trước (trong ngày: lưu sau trước) → [(ngày ISO, bản ghi)]."""
-    return [(day, record) for day in tracker.cac_ngay() for record in tracker.liet_ke_ngay(day)
+    return [(day, record) for day in tracker.dates() for record in tracker.list_date(day)
             if 'chu_ky' not in (record.get('anh') or [])]
 
 
@@ -87,13 +87,13 @@ def _lock(folder):
 
 
 def add_late_signature(tracker, record_id, signature, locality, source=''):
-    """Thêm chữ ký `signature` (bytes PNG nét đen nền trong suốt — may_chu/cccd.chuan_chu_ky) vào đơn đã lưu `record_id` của sổ
+    """Thêm chữ ký `signature` (bytes PNG nét đen nền trong suốt — may_chu/cccd.normalize_signature) vào đơn đã lưu `record_id` của sổ
     `tracker` (SoDon của địa bàn locality). source: ghi vào sự kiện của bản ghi ('máy tính' / tên điện thoại). → {'ma', 'thon',
-    'ho_ten', 'ngay_don' (ISO), 'duong_dan', 'phien' (mã phiên có bản sao đã thay | ''), 'loi_phien' (câu khi chưa thay được bản
+    'ho_ten', 'ngay_don' (ISO), 'paths', 'phien' (mã phiên có bản sao đã thay | ''), 'loi_phien' (câu khi chưa thay được bản
     sao trong phiên — đơn đã ký vẫn nằm đúng thư mục hồ sơ)}."""
     from core import don_phien
     try:
-        record_dir = tracker.thu_muc(record_id)
+        record_dir = tracker.folder(record_id)
         record = tracker.doc(record_id)
     except form_ledger.KhongCo:
         record = None
@@ -106,7 +106,7 @@ def add_late_signature(tracker, record_id, signature, locality, source=''):
             raise LateSignatureError('da_ky', f'Đơn {code} đã có chữ ký — muốn ký lại thì mở đơn ở trang Nhập đơn đăng ký, ký lại rồi bấm Lưu vào hồ sơ.', 409)
         folder_name = ingest.ten_thu_muc_ho_so(config.nfc(code))
         try:
-            folder = config.thu_muc_nguon_ddk(village, locality['INPUT_BIEU_MAU_DA_KY']) / folder_name
+            folder = config.dkdd_source_folder(village, locality['INPUT_SIGNED_FORMS']) / folder_name
         except ValueError as error:
             raise LateSignatureError('khong_co_ho_so', str(error)) from None
         cert_pdf = folder / f'{folder_name} - GCN.pdf'
@@ -146,7 +146,7 @@ def add_late_signature(tracker, record_id, signature, locality, source=''):
         tracker.cap_nhat(record_id, {}, EVENT,
                          {'ma': code, 'thon': village, 'cu': archive_dir.name, 'ngay_don': printed_date.isoformat(), 'nguon': source},
                          anh={**images, 'chu_ky': signature})
-    locality_root = locality.get('DIA_BAN_DIR')
+    locality_root = locality.get('LOCALITY_DIR')
     return {'ma': code, 'thon': village, 'ho_ten': record.get('ho_ten') or '', 'ngay_don': printed_date.isoformat(),
             'phien': session_code, 'loi_phien': session_error,
             'duong_dan': str(folder.relative_to(locality_root)).replace('\\', '/') if locality_root else str(folder),

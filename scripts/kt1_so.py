@@ -318,7 +318,7 @@ def main(argv=None) -> int:
     parser.add_argument("--tao-luot", dest="create_runs", action="store_true", help="In kế hoạch tạo lượt so có kiểm soát (chỉ GET cho phép)")
     parser.add_argument("--chay", dest="run", action="store_true", help="Gọi thật (cần thêm BANIN_KT1_CHOT=1 — Walter đã chốt)")
     parser.add_argument("--goc", dest="base_url", metavar="GOC", default="https://banin.id.vn", help="Gốc máy chủ")
-    parser.add_argument("--dia-ban", dest="locality_id", metavar="DIA_BAN", type=int, help="ID địa bàn cho tuyến cau-hinh VBDLIS")
+    parser.add_argument("--dia-ban", dest="locality_id", metavar="LOCALITY", type=int, help="ID địa bàn cho tuyến cau-hinh VBDLIS")
     parser.add_argument("--so-lan", dest="runs_per_route", metavar="SO_LAN", type=int, default=2, help=f"Số lần mỗi tuyến (1..{MAX_REQUESTS_PER_RUN}; mặc định 2 để 5 tuyến vừa trần {MAX_REQUESTS_PER_RUN}/lần chạy)")
     args = parser.parse_args(argv)
 

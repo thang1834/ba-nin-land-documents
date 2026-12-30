@@ -170,7 +170,7 @@ def test_chuoi_trang_gcn_trung_ban_python_theo_cau_truc(may):  # noqa: F811
         a['tn_trang'] = [{**d, 'tep_id': 'BỎ'} if d['id'] == py_nhan else d for d in a['tn_trang']]
     assert not (lech := _so_anh({k: v for k, v in anh_py.items() if k not in BANG_KHAC},
                                 {k: v for k, v in anh_rs.items() if k not in BANG_KHAC})), '\n'.join(lech[:30])
-    # bản Rust: mỗi trang mới một việc anh_trang (ảnh trong kho), bìa đổi của hồ sơ chưa có mã người đặt → doc_bia
+    # bản Rust: mỗi trang mới một việc image_page (ảnh trong kho), bìa đổi của hồ sơ chưa có mã người đặt → doc_bia
     viec = _viec(may)
     anh = [v for v in viec if v['loai'] == 'anh_trang']
     moi = [r.json()['trang']['id'] for t, r in zip(ten, ra_rs) if r.headers.get('x-banin-cua') == 'rust' and r.status_code == 200
@@ -279,9 +279,9 @@ def test_hang_so_khop_ban_python():
     chu = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/tiep_nhan_trang.rs').read_text('utf-8')
     _, _, anh, _, _ = TN.loi()
     import config
-    assert f'DIEM_ANH_TOI_DA: u64 = {config.MAY_CHU_DIEM_ANH_TOI_DA:_};' in chu
-    assert f'const NGUONG_NET: f64 = {float(anh.NGUONG_NET)};' in chu and f'const NGUONG_TOI: f64 = {float(anh.NGUONG_TOI)};' in chu
-    assert f'const DIEM_ANH_IT: [(&str, f64); 2] = [("GCN", {anh.DIEM_ANH_IT["GCN"]}), ("GT", {anh.DIEM_ANH_IT["GT"]})];' in chu
+    assert f'DIEM_ANH_TOI_DA: u64 = {config.SERVER_IMAGE_SCORE_MAX:_};' in chu
+    assert f'const NGUONG_NET: f64 = {float(anh.NGUONG_NET)};' in chu and f'const NGUONG_TOI: f64 = {float(anh.THRESHOLD_TO)};' in chu
+    assert f'const DIEM_ANH_IT: [(&str, f64); 2] = [("GCN", {anh.POINT_IMAGE_IT["GCN"]}), ("GT", {anh.POINT_IMAGE_IT["GT"]})];' in chu
     assert f'MUC_SO_MAC_DINH: [&str; 1] = ["{TN.MUC_SO_MAC_DINH[0]}"];' in chu and len(TN.MUC_SO_MAC_DINH) == 1
     assert (TN.LOAI_VIEC_ANH, TN.LOAI_VIEC_GT, TN.LOAI_VIEC_BIA) == ('anh_trang', 'do_gt', 'doc_bia')
     for cau in ('ít điểm ảnh, đưa máy lại gần', 'ảnh mờ', 'ảnh tối', 'Hồ sơ đã hủy — chụp hồ sơ mới.', 'thêm / thay trang'):

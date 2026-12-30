@@ -144,7 +144,7 @@ def test_so_nhan_mo_toi_va_sat_nguong(phien):
     from trung_tam.tiep_nhan import GOC_DU_AN
     sys.path.insert(0, str(GOC_DU_AN / 'scripts'))
     from may_chu import anh
-    assert (anh_so.NGUONG_NET, anh_so.NGUONG_TOI) == (anh.NGUONG_NET, anh.NGUONG_TOI)
+    assert (anh_so.NGUONG_NET, anh_so.THRESHOLD_TO) == (anh.THRESHOLD_NET, anh.THRESHOLD_TO)
     db, *_ = _ho_so(phien)
     ro = {'net': 300.0, 'sang': 200.0, 'nhan': []}
     _nhan(phien, db, ro, {**ro, 'net': 310.0}, datetime(2026, 11, 28, tzinfo=timezone.utc))             # trùng

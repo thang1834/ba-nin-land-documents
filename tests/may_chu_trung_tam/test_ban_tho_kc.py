@@ -65,7 +65,7 @@ def test_cua_rust_khong_mo_cho_tho_tuyen_nao_ngoai_bang_python():
             goi_thang += [(f.name, m[1]) for m in re.finditer(r'xac_thuc::vao(?:_moi_ban|_ghi)?\(([^;]*?)\)\s*(?:\.await|\))', chu)]
     # tuyến tự gọi xác thực (không qua YeuCau::vao): tham số "cho thợ" chỉ là `false` hay cờ của bảng — gói mã, sự kiện, nhập tệp gõ cứng false.
     # Ngoại lệ duy nhất: nhap_tep.rs gọi vao_ghi(..., true) vì tuyến PUT /api/v1/nhap/tep/{sha} nằm trong TUYEN_CUA_THO
-    # (khóa thợ tải kết quả lên được) nhưng chạy ở xu_ly riêng (thân dạng luồng, không qua YeuCau::vao nên không lấy được cờ của bảng);
+    # (khóa thợ tải kết quả lên được) nhưng chạy ở process riêng (thân dạng luồng, không qua YeuCau::vao nên không lấy được cờ của bảng);
     # khóa thợ vẫn bị chặn sau đó bởi chi_admin() vì chủ khóa phải là quản trị viên — đổi thành false sẽ làm rớt test_cua_rust_nhap_don_anh
     assert len(goi_thang) >= 7 and all(
         (ten == 'nhap_tep.rs' and re.search(r'\btrue\b', d))
@@ -160,14 +160,14 @@ def test_duong_dan_la_khong_doc_duoc_tep_ngoai_bo(tho_kc, kho_bo):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(b'BI MAT')
     assert tho.get(f'/api/v1/tho/ban-rust/{ban}/tep/banin.exe').content == TEP['banin.exe']
-    for ten in ('..%2Fbi_mat.txt', '%2e%2e%2fbi_mat.txt', '..%5Cbi_mat.txt', '%2e%2e', '%2e', 'ngoai_ke.txt', 'HIEN_TAI', '..%2FHIEN_TAI',
+    for ten in ('..%2Fbi_mat.txt', '%2e%2e%2fbi_mat.txt', '..%5Cbi_mat.txt', '%2e%2e', '%2e', 'ngoai_ke.txt', 'CURRENT', '..%2FHIEN_TAI',
                 '..%2F..%2Fbi_mat.txt', '..%2F..%2FBaNin%2Fgoi.json', 'BANIN.EXE', 'banin.exe.', 'banin.exe%20', '%20banin.exe', 'banin.exe%00',
                 'banin.exe%0A', 'banin.exe::$DATA', 'banin.exe:x', 'NUL', 'CON', 'COM1', 'nul.exe', 'sha256sums', '%2Fetc%2Fpasswd',
                 'C:%5CWindows%5Cwin.ini', '%5C%5Cmay%5Cchia%5Cx', 'banin%2Eexe%2F..%2F..%2Fbi_mat.txt', 't%C3%AAn.exe', 'a' * 3000, '~', '*', '%3F'):
         r = tho.get(f'/api/v1/tho/ban-rust/{ban}/tep/{ten}')
         assert r.status_code == 404 and b'BI MAT' not in r.content, (ten, r.status_code)
     for b in ('%2e%2e', '%2e', ban.upper(), ban + '%00', ban + '%0A', '%20' + ban, ban[:11], ban + '0', '%2e%2e%2f' + ban, ban + '%2F..%2F' + ban,
-              'HIEN_TAI', '0' * 12, 'g' * 12, '１２３４５６７８９０１２'):
+              'CURRENT', '0' * 12, 'g' * 12, '１２３４５６７８９０１２'):
         for ten in ('banin.exe', 'SHA256SUMS', 'bi_mat.txt'):
             r = tho.get(f'/api/v1/tho/ban-rust/{b}/tep/{ten}')
             assert r.status_code == 404 and b'BI MAT' not in r.content, (b, ten, r.status_code)
@@ -205,7 +205,7 @@ def test_doc_bo_dau_vao_la(tmp_path):
         assert (ban_tho.doc_bo(str(tmp_path)) is not None) == duoc, nd
     hien_tai.unlink()
     assert ban_tho.doc_bo(str(tmp_path)) is None and ban_tho.doc_bo(str(tmp_path), ban)[0]['ban'] == ban
-    for la in (ban + '\n', '\n' + ban, ban + '\x00', ban + ' ', '', '.', '..', 'HIEN_TAI'):
+    for la in (ban + '\n', '\n' + ban, ban + '\x00', ban + ' ', '', '.', '..', 'CURRENT'):
         assert ban_tho.doc_bo(str(tmp_path), la) is None, la
     # NGUON không phải UTF-8 / không có: commit rỗng, bộ vẫn phát (NGUON nằm trong SHA256SUMS thì phải có tệp)
     tep = {k: v for k, v in TEP.items() if k != 'NGUON'}

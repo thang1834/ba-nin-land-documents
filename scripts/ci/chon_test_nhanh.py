@@ -26,7 +26,7 @@ import argparse, json, subprocess, sys
 # doi_chieu_chu: glob test_*doi_chieu_chu*.py không khớp — bảng đối chiếu chủ kiểm qua test chu_don, đợt 76)
 # trang_dau: glob test_*trang_dau*.py không khớp — trang đầu kiểm ở test bản app, đợt 70)
 # csdl: glob test_*csdl*.py không khớp — cổng phiên/thoát LIKE kiểm qua test chặn cạn bể/thoát LIKE, đợt 69)
-TU_KHOA = {
+KEYWORD = {
     "ban_do": ["ban_do", "trang_thai_don"], "viec": ["viec", "cua_rust"],
     "tho": ["tho", "cua_rust"], "tiep_nhan": ["tiep_nhan"],
     "nhap_don": ["nhap_don"], "dia_ban": ["dia_ban", "vbdlis"],
@@ -73,7 +73,7 @@ TU_KHOA = {
     # người dùng/quyền/thiết bị kiểm ở test danh tính + ma trận phân quyền +
     # phiên điện thoại (đợt 100 #1045)
     "quan_tri_nguoi": ["danh_tinh", "ma_tran_phan_quyen", "phien_dien_thoai"],
-    # tim: glob test_*tim*.py khớp test tìm + cửa Rust, nhưng kiem_trung
+    # tim: glob test_*tim*.py khớp test tìm + cửa Rust, nhưng check_center
     # gọi helper nội bộ của tim nên kiểm thêm test kiểm trùng (đợt 106 #1045)
     "tim": ["tim", "kiem_trung"],
     # lich_su_doc: glob test_*lich_su_doc*.py không khớp file nào — đọc lịch sử
@@ -104,7 +104,7 @@ TU_KHOA = {
 # (chỉ workflow_dispatch / push main đổi rust/** trên ubuntu-24.04-arm), phần
 # kiểm được là YAML hợp lệ + ghim SHA đầy đủ + permissions, đúng test cấu hình
 # .github — như vbdlis.yml từ 16/12/2026.
-CAU_HINH_GITHUB = {
+CONFIG_GITHUB = {
     ".github/dependabot.yml", ".github/labeler.yml", ".gitleaksignore",
     ".github/workflows/gan-nhan-pr.yml", ".github/workflows/quet-bao-mat.yml",
     ".github/workflows/tu-mo-pr.yml", ".github/workflows/tu-gop-pr.yml",
@@ -135,11 +135,11 @@ CAU_HINH_GITHUB = {
 # thư mục vào cargo -p làm Kiểm nhanh #212 (PR #1128) đỏ "package ID
 # specification `py` did not match any packages", glob tests/test_*py*.py
 # cũng không khớp file nào.
-CRATE_DAC_BIET = {"py": ("banin_loi_py", ["tests/test_loi_rust.py"])}
+SPECIAL_CRATES = {"py": ("banin_loi_py", ["tests/test_loi_rust.py"])}
 
-def chon(files):
-    pytest, cargo, ly_do = set(), set(), []
-    vitest = vitest_vo = phu_thuoc = can_tong = node_test = False
+def choose(files):
+    pytest, cargo, reason = set(), set(), []
+    vitest = vitest_shell = dependencies = needs_full = node_test = False
     for f in files:
         f = f.replace("\\", "/").strip()
         if not f:
@@ -161,14 +161,14 @@ def chon(files):
             # baseline deslop-please (#1672): test cấu hình .github khoá
             # đủ 3 file baseline khớp matrix workflow
             pytest.add("tests/test_cau_hinh_github.py"); continue
-        if f in CAU_HINH_GITHUB or f == "LICENSE":
+        if f in CONFIG_GITHUB or f == "LICENSE":
             # LICENSE: test cấu hình GitHub khóa giấy phép ApacheNC-1.0 +
             # metadata package.json khớp, không tự chặn Kiểm tổng
             pytest.add("tests/test_cau_hinh_github.py"); continue
         if f.startswith(".github/workflows/"):
             pytest.update({"tests/test_cau_hinh_github.py", "tests/test_luot_nhanh.py",
                            "tests/test_chay_subset_ci.py"})
-            can_tong = True; ly_do.append(f"đổi workflow khác: {f}"); continue
+            needs_full = True; reason.append(f"đổi workflow khác: {f}"); continue
         if f in (".gitignore", ".editorconfig") or f.endswith(("/.gitignore", "/.editorconfig")):
             # chỉ quy tắc bỏ qua file của git / định dạng editor, không mã chạy: như docs, không chạy test
             # (PR #1062 thêm mẫu bí mật vào .gitignore bị chặn CẦN KIỂM TỔNG; PR #1126 thêm .editorconfig
@@ -202,7 +202,7 @@ def chon(files):
             # Kiểm tổng không dựng vo_app nên Kiểm nhanh phải tự chạy
             # build + Vitest của vỏ (#1047/#1710); src-tauri (Rust Tauri)
             # chưa CI nào dựng nên vẫn rơi xuống can_kiem_tong ở cuối
-            vitest_vo = True
+            vitest_shell = True
             continue
         if f.startswith("tools/vbdlis-dien-nhanh/"):
             # extension MV3 (JS thuần, không build): test bằng node --test ở
@@ -213,14 +213,14 @@ def chon(files):
         if f.startswith("rust/thu-nghiem/"):
             # crate thử nghiệm rời (không thuộc workspace rust/, không vào bản dựng):
             # đổi phụ thuộc ở đây ánh xạ kiểm phụ thuộc, không tự chặn Kiểm tổng
-            phu_thuoc = True; continue
+            dependencies = True; continue
         if f.startswith("rust/crates/"):
             crate = f.split("/")[2]
-            goi, pytest_crate = CRATE_DAC_BIET.get(crate, (crate, [
+            package, pytest_crate = SPECIAL_CRATES.get(crate, (crate, [
                 f"tests/test_*{crate}*.py",
                 f"tests/may_chu_trung_tam/test_*{crate}_rust*.py",
             ]))
-            cargo.add(goi)
+            cargo.add(package)
             # chỉ test gốc + parity *_rust ở máy chủ: glob đệ quy kéo cả test máy chủ
             # thường trùng tên crate (crate cau_hinh -> test_vbdlis_cau_hinh.py,
             # 6 lỗi fixture may_khach ở Kiểm nhanh PR #1116; cùng kiểu Kiểm nhanh #55);
@@ -231,19 +231,23 @@ def chon(files):
         if f in ("rust/Cargo.toml", "rust/Cargo.lock"):
             # Dependabot crates: dựng/test crate chính + parity cửa thay vì tự chặn;
             # Kiểm tổng trước deploy vẫn là cổng cuối cho nâng phụ thuộc
-            phu_thuoc = True; cargo.add("may_chu")
+            dependencies = True; cargo.add("may_chu")
             pytest.add("tests/may_chu_trung_tam/test_cua_rust*.py"); continue
         if f == "rust/so_gd5.py":
             # script đo tay so phần ảnh/OCR Python/Rust trên ảnh thật, không
             # thuộc workspace/bản dựng, Kiểm tổng không chạy nó: phần ảnh
             # kiểm bằng test anh_rust
             pytest.add("tests/test_anh_rust.py"); continue
+        if f == "rust/so_ban_do.py":
+            # script đo tay so bản đồ Python/Rust, không thuộc workspace/bản dựng,
+            # Kiểm tổng không chạy nó: phần bản đồ kiểm bằng test ban_do_rust
+            pytest.update({"tests/test_ban_do_rust.py", "tests/test_ban_do.py"}); continue
         if f == "rust/so_buoc4.py":
             # script đo tay so Bước 4 Python/Rust, không thuộc workspace/bản dựng,
             # Kiểm tổng không chạy nó: chấm điểm bộ chuẩn kiểm bằng test OCR
             pytest.add("tests/test_ocr_modules.py"); continue
         if f.startswith("rust/"):
-            can_tong = True; ly_do.append(f"đổi nền Rust: {f}"); continue
+            needs_full = True; reason.append(f"đổi nền Rust: {f}"); continue
         if f.startswith("tests/"):
             if "/test_" in f or f.split("/")[-1].startswith("test_"):
                 pytest.add(f)
@@ -271,16 +275,16 @@ def chon(files):
                 # helper/ca của bộ so hai lệnh, chỉ test_so_buoc chạy chúng
                 pytest.add("tests/so_buoc/test_so_buoc.py")
             else:
-                can_tong = True; ly_do.append(f"đổi hạ tầng test: {f}")
+                needs_full = True; reason.append(f"đổi hạ tầng test: {f}")
             continue
         if f in ("requirements.txt", "requirements-cpu.txt", "requirements-e2e.txt", "constraints.txt",
                  "trung_tam/requirements.txt", "ui/web/package.json",
                  "ui/web/package-lock.json", "vo_app/package.json",
                  "vo_app/package-lock.json", "vo_app/src-tauri/Cargo.toml",
                  "vo_app/src-tauri/Cargo.lock"):
-            phu_thuoc = True
+            dependencies = True
             vitest = vitest or f.startswith("ui/")
-            vitest_vo = vitest_vo or f.startswith("vo_app/")
+            vitest_shell = vitest_shell or f.startswith("vo_app/")
             continue
         if "migrations" in f or f.endswith(".sql"):
             pytest.add("tests/may_chu_trung_tam/test_nen*.py")
@@ -342,7 +346,7 @@ def chon(files):
             pytest.add("tests/test_bao_mat_1029_1033_1034.py"); continue
         if f.startswith("trung_tam/"):
             stem = f.split("/")[-1].removesuffix(".py")
-            for kw in TU_KHOA.get(stem, [stem]):
+            for kw in KEYWORD.get(stem, [stem]):
                 pytest.add(f"tests/may_chu_trung_tam/test_*{kw}*.py")
             continue
         if f == "ui/core/ky_bu.py":
@@ -382,36 +386,36 @@ def chon(files):
             # mã máy chủ đã có nhánh trung_tam/ ở trên ánh xạ riêng
             pytest.add(f"tests/test_*{stem}*.py")
             continue
-        can_tong = True; ly_do.append(f"không ánh xạ được: {f}")
-    ket_qua = {"pytest": sorted(pytest), "vitest": vitest, "vitest_vo": vitest_vo,
+        needs_full = True; reason.append(f"không ánh xạ được: {f}")
+    result = {"pytest": sorted(pytest), "vitest": vitest, "vitest_vo": vitest_shell,
                "cargo": sorted(cargo),
                "node_test": node_test,
-               "phu_thuoc": phu_thuoc, "can_kiem_tong": can_tong, "ly_do": ly_do}
-    ket_qua["can_chay_may_chinh"] = can_chay_may_chinh(ket_qua)
-    return ket_qua
+               "phu_thuoc": dependencies, "can_kiem_tong": needs_full, "ly_do": reason}
+    result["can_chay_may_chinh"] = need_run_machine_main(result)
+    return result
 
-def can_chay_may_chinh(ket_qua):
+def need_run_machine_main(result):
     # #1347 lát 3: chỉ khi selector hoàn toàn rỗng (docs/.md trừ README,
     # .gitignore/.editorconfig, ba-nin-quet trộn PR, script đo tay do_*.py)
     # mới được bỏ qua máy chạy riêng. can_kiem_tong/phu_thuoc vẫn phải qua
     # máy chính để đỏ kèm lý do / giữ nguyên hành vi cũ, không nới tiêu chí.
-    return bool(ket_qua["pytest"] or ket_qua["vitest"] or ket_qua.get("vitest_vo")
-                or ket_qua["cargo"]
-                or ket_qua["node_test"] or ket_qua["phu_thuoc"]
-                or ket_qua["can_kiem_tong"])
+    return bool(result["pytest"] or result["vitest"] or result.get("vitest_vo")
+                or result["cargo"]
+                or result["node_test"] or result["phu_thuoc"]
+                or result["can_kiem_tong"])
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--tu-git", help="khoảng commit, vd origin/main...HEAD")
-    ap.add_argument("files", nargs="*")
-    a = ap.parse_args()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tu-git", help="khoảng commit, vd origin/main...HEAD")
+    parser.add_argument("files", nargs="*")
+    a = parser.parse_args()
     files = a.files
     if a.tu_git:
         files = subprocess.check_output(
             ["git", "diff", "--name-only", a.tu_git], text=True).splitlines()
     if not files:
         files = sys.stdin.read().splitlines()
-    print(json.dumps(chon(files), ensure_ascii=False, indent=1))
+    print(json.dumps(choose(files), ensure_ascii=False, indent=1))
 
 if __name__ == "__main__":
     main()

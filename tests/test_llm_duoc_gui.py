@@ -1,5 +1,5 @@
-"""Bảng loại ảnh được gửi model OCR (BM-10, 01/12/2026): config.LLM_LOAI_ANH / LLM_DUOC_GUI — cột "Dữ liệu ra ngoài máy" của
-docs/bao-mat-luu-tru.md mục 7. llm_ocr.transcribe chỉ gửi khi loai_anh= có trong LLM_DUOC_GUI; không ghi loại / loại không được phép thì
+"""Bảng loại ảnh được gửi model OCR (BM-10, 01/12/2026): config.LLM_IMAGE_KIND / LLM_SEND_ALLOWED — cột "Dữ liệu ra ngoài máy" của
+docs/bao-mat-luu-tru.md mục 7. llm_ocr.transcribe chỉ gửi khi loai_anh= có trong LLM_SEND_ALLOWED; không ghi loại / loại không được phép thì
 không gửi gì, ghi cảnh báo, trả (None, lý do).
 
 Buộc liệt kê (như test_cau_sql_rust): mọi chỗ trong mã nguồn chạm tới llm_ocr.transcribe phải ghi loai_anh=; hàm chuyển tiếp loại ảnh
@@ -65,17 +65,17 @@ def _co_loai(call):
 # ---------- bảng ----------
 
 def test_bang_mac_dinh_cho_phep_du_nhu_truoc():
-    """Mặc định không chặn thêm gì so với trước BM-10: mọi loại trong bảng đều được gửi; LLM_DUOC_GUI chỉ gồm khóa của bảng."""
-    assert set(config.LLM_DUOC_GUI) == set(config.LLM_LOAI_ANH) == {'gcn', 'gt', 'don', 'phieu_ke_thua'}
-    assert len(config.LLM_DUOC_GUI) == len(set(config.LLM_DUOC_GUI))
-    assert all(isinstance(v, str) and v for v in config.LLM_LOAI_ANH.values())
+    """Mặc định không chặn thêm gì so với trước BM-10: mọi loại trong bảng đều được gửi; LLM_SEND_ALLOWED chỉ gồm khóa của bảng."""
+    assert set(config.LLM_SEND_ALLOWED) == set(config.LLM_IMAGE_KIND) == {'gcn', 'gt', 'don', 'phieu_ke_thua'}
+    assert len(config.LLM_SEND_ALLOWED) == len(set(config.LLM_SEND_ALLOWED))
+    assert all(isinstance(v, str) and v for v in config.LLM_IMAGE_KIND.values())
 
 
 def test_hang_rust_khop_config():
-    """rust/crates/llm_ocr: LLM_DUOC_GUI trùng config, câu lý do chặn trùng từng ký tự bản Python."""
+    """rust/crates/llm_ocr: LLM_SEND_ALLOWED trùng config, câu lý do chặn trùng từng ký tự bản Python."""
     rs = (GOC / 'rust' / 'crates' / 'llm_ocr' / 'src' / 'lib.rs').read_text(encoding='utf-8')
-    m = re.search(r'pub const LLM_DUOC_GUI: &\[&str\] = &\[([^\]]*)\];', rs)
-    assert m and re.findall(r'"([^"]*)"', m.group(1)) == list(config.LLM_DUOC_GUI)
+    m = re.search(r'pub const LLM_SEND_ALLOWED: &\[&str\] = &\[([^\]]*)\];', rs)
+    assert m and re.findall(r'"([^"]*)"', m.group(1)) == list(config.LLM_SEND_ALLOWED)
     assert llm_ocr.ly_do_chan(None) in rs
     assert llm_ocr.ly_do_chan('X').replace("'X'", "'{l}'") in rs
 
@@ -107,8 +107,8 @@ def test_loai_duoc_phep_thi_gui_nguyen_tham_so(gui):
 
 
 def test_bot_loai_khoi_bang_thi_chan_loai_do(gui, monkeypatch):
-    monkeypatch.setattr(config, 'LLM_DUOC_GUI', ('gcn',))
-    assert llm_ocr.transcribe('a.png', loai_anh='gt') == (None, "chặn gửi model: loại ảnh 'gt' không có trong config.LLM_DUOC_GUI")
+    monkeypatch.setattr(config, 'LLM_SEND_ALLOWED', ('gcn',))
+    assert llm_ocr.transcribe('a.png', loai_anh='gt') == (None, "chặn gửi model: loại ảnh 'gt' không có trong config.LLM_SEND_ALLOWED")
     assert llm_ocr.transcribe('a.png', loai_anh='gcn')[0] == 'chữ' and len(gui) == 1
 
 
@@ -125,7 +125,7 @@ def test_llm_page_dua_loai_cua_trang_xuong_moi_luot(tmp_path, monkeypatch):
         goi.append(kw.get('loai_anh'))
         return ('0' if kw.get('prompt') == llm_ocr.PROMPT_GOC else 'Việt Yên, ngày 1 tháng 2 năm 2020\nSố vào sổ cấp GCN: CS 1'), 'gia:gia'
     monkeypatch.setattr(llm_ocr, 'transcribe', gia)
-    monkeypatch.setattr(config, 'LLM_DOC_LAI_VIET_TAY', True)
+    monkeypatch.setattr(config, 'LLM_REREAD_HANDWRITING', True)
     monkeypatch.setattr(config, 'ROTATE_DETECT', 'llm')
     monkeypatch.setattr(config, 'LLM_AUTO_ROTATE', True)
     pr, _ = extract.llm_page(img, 'HS-GCN.pdf', 1, loai_anh='gcn')
@@ -141,32 +141,32 @@ def test_read_pdf_loai_bi_chan_ghi_trang_chan(tmp_path, monkeypatch, gui, caplog
     from ocr import extract
     pdf = tmp_path / 'HS - GCN.pdf'
     Image.new('RGB', (60, 80), 'white').save(pdf, save_all=True, append_images=[Image.new('RGB', (60, 80), 'white')])
-    monkeypatch.setattr(config, 'LLM_DUOC_GUI', ('gt',))
+    monkeypatch.setattr(config, 'LLM_SEND_ALLOWED', ('gt',))
     caplog.set_level(logging.WARNING, logger='llm_ocr')
     pages = extract.read_pdf(pdf, tmp_path, engine='llm', loai_anh='gcn')
-    ly_do = "chặn gửi model: loại ảnh 'gcn' không có trong config.LLM_DUOC_GUI"
+    ly_do = "chặn gửi model: loại ảnh 'gcn' không có trong config.LLM_SEND_ALLOWED"
     assert gui == [] and [(p.status, p.engine, p.error) for p in pages] == [('chan', 'none', ly_do)] * 2
     assert [r.getMessage() for r in caplog.records if r.name == 'llm_ocr'] == [ly_do]
     assert capsys.readouterr().out.count('không gửi model') == 1
 
 
 def test_trang_chan_khong_tinh_la_chua_ocr():
-    """Trang 'chan': đếm trang_chan, không vào trang_loi / trang_chua_ocr / trang_chua_xong (OCR mới không gửi lại); ghi chú hồ sơ
+    """Trang 'chan': đếm trang_chan, không vào trang_loi / trang_chua_ocr / page_pending (OCR mới không gửi lại); ghi chú hồ sơ
     "KHÔNG GỬI MODEL", không đặt "Chưa OCR xong". Câu ghi chú trùng bản Rust (banin buoc-4)."""
     import importlib
     b4 = importlib.import_module('4_ocr_processor')
-    ly = "chặn gửi model: loại ảnh 'gcn' không có trong config.LLM_DUOC_GUI"
+    ly = "chặn gửi model: loại ảnh 'gcn' không có trong config.LLM_SEND_ALLOWED"
     hs = {'documents': [{'file': 'HS - GCN.pdf', 'loai': 'GCN', 'pages': [{'page': 1, 'status': 'chan', 'engine': 'none', 'error': ly}]}]}
-    st = b4.dem_trang_json([hs])
+    st = b4.count_page_json([hs])
     assert st['trang_chan'] == 1 and st['trang_loi'] == st['trang_chua_ocr'] == st['trang_ok'] == 0
-    assert b4.trang_chua_xong(hs) == 0
+    assert b4.page_pending(hs) == 0
     rows, issues = [{'_issues': [], '_phan_loai': 'Cần bổ sung'}], []
-    b4._loi_note(hs['documents'], rows, issues, True)
-    msg = 'KHÔNG GỬI MODEL (loại ảnh không có trong config.LLM_DUOC_GUI): HS - GCN.pdf trang 1 — đọc ảnh và nhập tay'
+    b4._error_note(hs['documents'], rows, issues, True)
+    msg = 'KHÔNG GỬI MODEL (loại ảnh không có trong config.LLM_SEND_ALLOWED): HS - GCN.pdf trang 1 — đọc ảnh và nhập tay'
     assert issues == [msg] and rows == [{'_issues': [msg], '_phan_loai': 'Cần bổ sung'}]
     rs = (GOC / 'rust' / 'crates' / 'banin' / 'src' / 'buoc_4' / 'ho_so.rs').read_text(encoding='utf-8')
     assert msg in rs                                                     # test Rust trang_chan_khong_phai_chua_ocr dùng đúng câu này
-    assert b4.TRANG_KEYS[-1] == 'trang_chan'
+    assert b4.PAGE_KEYS[-1] == 'trang_chan'
 
 
 # ---------- buộc liệt kê ----------
@@ -274,7 +274,7 @@ def test_do_tu_gui_qua_bi_danh(ma, dong):
 
 def test_moi_cho_cham_transcribe_deu_ghi_loai():
     """Mọi chỗ chạm llm_ocr.transcribe trong mã nguồn (mọi bí danh): gọi thẳng có loai_anh=, hay partial(<transcribe>, loai_anh=…).
-    Loại ghi chữ phải có trong config.LLM_LOAI_ANH; mỗi dòng của bảng có ít nhất một chỗ dùng (không để dòng thừa)."""
+    Loại ghi chữ phải có trong config.LLM_IMAGE_KIND; mỗi dòng của bảng có ít nhất một chỗ dùng (không để dòng thừa)."""
     sai, dung = [], set()
     for ten, cay in _tep_nguon():
         if ten == 'scripts/ocr/llm_ocr.py':
@@ -290,8 +290,8 @@ def test_moi_cho_cham_transcribe_deu_ghi_loai():
                 dung.add(v.value)
     from ocr import toa_do
     dung |= set(toa_do.LOAI_ANH_LLM.values())
-    assert dung <= set(config.LLM_LOAI_ANH), dung - set(config.LLM_LOAI_ANH)
-    assert set(config.LLM_LOAI_ANH) <= dung, set(config.LLM_LOAI_ANH) - dung
+    assert dung <= set(config.LLM_IMAGE_KIND), dung - set(config.LLM_IMAGE_KIND)
+    assert set(config.LLM_IMAGE_KIND) <= dung, set(config.LLM_IMAGE_KIND) - dung
 
 
 def test_duong_truyen_du_va_noi_goi_dua_loai():

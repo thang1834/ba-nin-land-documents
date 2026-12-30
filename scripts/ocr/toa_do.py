@@ -17,7 +17,7 @@ mất dấu tiếng Việt nhưng số, mã đọc đúng (số CCCD, mã GCN 10
   Bước 4 --workers 16 dựng 16 RapidOCR × 8 luồng onnxruntime, CPU 95 %, GPU NVIDIA bỏ không): cài gói onnxruntime-gpu (CUDA) thì
   RapidOCR chạy GPU NVIDIA (config.RAPIDOCR_GPU) — đo 30 trang GCN thật 1.400 px trên RTX 3070 Laptop: 1,3 s/trang, 1,2 giây CPU/trang,
   ~1 GB bộ nhớ GPU mỗi tiến trình; CPU 8 luồng 2,5 s/trang, 15 giây CPU/trang. Luồng CPU của onnxruntime mọi RapidOCR một lượt cộng
-  lại không quá luong_toi_da() (config.RAPIDOCR_LUONG_CPU; mặc định nửa số luồng CPU).
+  lại không quá luong_toi_da() (config.RAPIDOCR_CPU_THREADS; mặc định nửa số luồng CPU).
 - DirectML (11/11/2026, người dùng: "tôi muốn chạy cả gpu nữa" cho trang Đổi tên theo mã GCN): gói onnxruntime-directml (card bất kỳ có
   DirectX 12 trên Windows, không cần CUDA; gói phát hành dong_goi cài sẵn bản này) → loai_gpu() 'DirectML', use_dml. Đo trên một trang
   GCN thật: RTX 3070 Laptop 0,40 s/trang, card tích hợp AMD Radeon của Ryzen 9 5900HS 0,79 s/trang, CPU một luồng 2,6–2,9 s/trang; đọc
@@ -190,11 +190,11 @@ def _va_dml_rapidocr():
 
 
 def luong_toi_da(so_luong_cpu=None):
-    """Tổng số luồng CPU mọi RapidOCR của một lượt được dùng: config.RAPIDOCR_LUONG_CPU, 0 = nửa số luồng CPU của máy (so_luong_cpu,
+    """Tổng số luồng CPU mọi RapidOCR của một lượt được dùng: config.RAPIDOCR_CPU_THREADS, 0 = nửa số luồng CPU của máy (so_luong_cpu,
     None = os.cpu_count()), ít nhất 1 — nửa còn lại cho Windows, giao diện và các luồng gọi LLM."""
     import os
     import config
-    n = int(getattr(config, 'RAPIDOCR_LUONG_CPU', 0) or 0)
+    n = int(getattr(config, 'RAPIDOCR_CPU_THREADS', 0) or 0)
     return max(1, n if n > 0 else (so_luong_cpu or os.cpu_count() or 2) // 2)
 
 
@@ -225,10 +225,10 @@ def bo_nho_gpu_gb():
 
 def tien_trinh_toi_da(so_luong_cpu=None, tran_gpu=None):
     """Số tiến trình RapidOCR chạy song song tối đa: GPU → tran_gpu (trần riêng của nơi gọi — trang Đổi tên theo mã GCN tính theo bộ
-    nhớ card) hoặc config.RAPIDOCR_GPU_TIEN_TRINH (mỗi tiến trình hơn 1 GB bộ nhớ GPU); CPU → luong_toi_da (mỗi tiến trình ít nhất một
+    nhớ card) hoặc config.RAPIDOCR_GPU_PROCESSES (mỗi tiến trình hơn 1 GB bộ nhớ GPU); CPU → luong_toi_da (mỗi tiến trình ít nhất một
     luồng onnxruntime)."""
     import config
-    return max(1, int(tran_gpu or getattr(config, 'RAPIDOCR_GPU_TIEN_TRINH', 2))) if co_gpu() else luong_toi_da(so_luong_cpu)
+    return max(1, int(tran_gpu or getattr(config, 'RAPIDOCR_GPU_PROCESSES', 2))) if co_gpu() else luong_toi_da(so_luong_cpu)
 
 
 def _lay_engine(luong=None):
@@ -313,7 +313,7 @@ def khung_dong(anh, luong=None):
 
 try:                                              # BANIN_OCR_RUST=1 / so: RapidOCR bản Rust (scripts/ocr_rust.py); tắt (mặc định) thì nguyên hàm
     import ocr_rust as _ocr_rust
-    khung_dong = _ocr_rust.chon_khung_dong(khung_dong)
+    khung_dong = _ocr_rust.choose_frame_row(khung_dong)
 except ImportError:
     pass
 
@@ -582,7 +582,7 @@ def anh_trang_pdf(pdf, trang, goc=0, canh=CANH_ANH):
     """Ảnh PIL trang `trang` (1-based) của PDF, cạnh dài ≤ canh, xoay `goc` (PIL, ngược chiều kim đồng hồ — như khung ảnh hiển thị)."""
     import pypdfium2 as pdfium
     import config
-    with config.KHOA_PDFIUM:                      # pypdfium2 không an toàn đa luồng: luồng khung của Bước 4 / trang Rà soát cùng dựng trang (11/11/2026)
+    with config.PDFIUM_LOCK:                      # pypdfium2 không an toàn đa luồng: luồng khung của Bước 4 / trang Rà soát cùng dựng trang (11/11/2026)
         doc = pdfium.PdfDocument(str(pdf))
         try:
             pg = doc[trang - 1]
@@ -607,7 +607,7 @@ def tinh_json(json_path, luong=None, chi_thieu=True, pdf_cua=None, dem=None):
     n = gan_khung(hs, lambda f, tr, goc: anh_trang_pdf((pdf_cua or {}).get(f) or p.parent / f, tr, goc), chi_thieu=chi_thieu, luong=luong,
                   dem=dem)
     import config
-    config.ghi_json(p, hs)                        # tên tạm theo pid + luồng: không trùng file tạm của Bước 4 / lượt --toa-do khác (11/11/2026)
+    config.write_json(p, hs)                        # tên tạm theo pid + luồng: không trùng file tạm của Bước 4 / lượt --toa-do khác (11/11/2026)
     return n
 
 
@@ -638,14 +638,14 @@ def _hop_llm_hop_le(b):
     return [round(x0, 4), round(y0, 4), round(x1, 4), round(y1, 4)]
 
 
-# loại tài liệu của JSON hồ sơ → loại ảnh gửi model (config.LLM_LOAI_ANH); loại khác: không ghi loại → llm_ocr.transcribe không gửi
+# loại tài liệu của JSON hồ sơ → loại ảnh gửi model (config.LLM_IMAGE_KIND); loại khác: không ghi loại → llm_ocr.transcribe không gửi
 LOAI_ANH_LLM = {'GCN': 'gcn', 'GT': 'gt'}
 
 
 def hop_llm(anh_path, muc, transcribe=None, loai_anh=None):
     """Hỏi model OCR hộp của các ô trên ảnh trang `anh_path` (đường dẫn ảnh đã xoay đúng hướng). muc: {khóa: (cột, giá trị)} — khóa tùy ý,
     duy nhất ("H1", "I2"). → {khóa: [x0, y0, x1, y1] 0–1} chỉ gồm khóa model trả hộp hợp lệ; model lỗi / không trả JSON → {}.
-    transcribe: hàm thay llm_ocr.transcribe (test). loai_anh: loại ảnh của trang ('gcn', 'gt' — config.LLM_DUOC_GUI)."""
+    transcribe: hàm thay llm_ocr.transcribe (test). loai_anh: loại ảnh của trang ('gcn', 'gt' — config.LLM_SEND_ALLOWED)."""
     import json
     if not muc:
         return {}
@@ -766,5 +766,5 @@ def tinh_json_llm(json_path, transcribe=None, song_song=4):
     if not n:
         return 0
     import config
-    config.ghi_json(p, hs)
+    config.write_json(p, hs)
     return n

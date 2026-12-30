@@ -121,13 +121,13 @@ def gio_gia(gio):
 def make_dl(v):
     if v is None:
         return None
-    d = da_lam.DaLam(v['path'], 'BIEU 01')
+    d = da_lam.DoneList(v['path'], 'BIEU 01')
     for x in v['dong']:
         r = {'dong': x['dong'], 'ma': x['ma'], 'to_thua': x['to_thua'], 'chu': None, 'dia_chi': None}
-        if k := da_lam.khoa_ma(x['ma']):
+        if k := da_lam.key_code(x['ma']):
             d.ma.setdefault(k, []).append(r)
         if x['to_thua']:
-            d.to_thua.setdefault(x['to_thua'], []).append(r)
+            d.sheet_parcel.setdefault(x['to_thua'], []).append(r)
     return d
 
 
@@ -148,7 +148,7 @@ class SoGia:
         if '__loi__' in self.viec:
             loai, cau = self.viec['__loi__']
             self.da_nem = True
-            raise {'PermissionError': PermissionError, 'SoDaDoi': T.SoDaDoi, 'SoCauTrucCu': T.SoCauTrucCu, 'OSError': OSError,
+            raise {'PermissionError': PermissionError, 'RegisterChanged': T.RegisterChanged, 'OldRegisterStructure': T.OldRegisterStructure, 'OSError': OSError,
                    'ValueError': ValueError}[loai](cau)
         kq = {'danh_dau': [], 'da_co': [], 'khong_co': [], 'xung_dot': [], 'khong_ap_dung': [], 'them': [], 'ghi_chu': []}
         for k, (ma, _) in cap_nhat.items():
@@ -162,12 +162,12 @@ class SoGia:
 
 # ---------------------------------------------------------------- hàm theo tên ca
 def p_tep_ho_so(m, d, cac):
-    return {k: [str(p) for p in v] for k, v in B5.tep_ho_so(m, d, cac).items()}
+    return {k: [str(p) for p in v] for k, v in B5.file_dossier(m, d, cac).items()}
 
 
 def p_tep_theo_c(tep, c_don):
     tep = {k: [Path(p) for p in v] for k, v in tep.items()}
-    tc, kc = B5.tep_theo_c(tep, c_don)
+    tc, kc = B5.file_by_c(tep, c_don)
     return [{c: {loai: str(p) for loai, p in d.items()} for c, d in tc.items()}, kc, {k: [str(p) for p in v] for k, v in tep.items()}]
 
 
@@ -180,44 +180,44 @@ def p_merge_review(jr, rv, cfg, don_vi):
 
 def p_ghep_bang(cac_hs, ra_soat, reviewed, cac_bang, thu_muc, nhan, cfg, don_vi):
     with dia_ban(cfg, don_vi), bat_in() as f:
-        g = B5.ghep_bang(cac_hs, Path(ra_soat), reviewed, cac_bang, None if thu_muc is None else Path(thu_muc), nhan)
+        g = B5.join_table(cac_hs, Path(ra_soat), reviewed, cac_bang, None if thu_muc is None else Path(thu_muc), nhan)
     return [{'rows': g['rows'], 'removed': g['removed'], 'unreviewed': g['unreviewed'], 'ra_soat': str(g['ra_soat']),
              'json_rows': g['json_rows'], 'la': g['la']}, f.getvalue()]
 
 
 def p_ghep_don_vi(ma, manifest, rows, cfg):
     with dia_ban(cfg, None):
-        g = B5._ghep_don_vi(ma, manifest, lambda: {'rows': rows, 'la': os.environ.get(validate.DON_VI_ENV) or '<None>'})
+        g = B5._join_unit(ma, manifest, lambda: {'rows': rows, 'la': os.environ.get(validate.DON_VI_ENV) or '<None>'})
     return [g['rows'], g['la']]
 
 
 def p_loc_da_lam(rows, un, dl):
     g, bo, tt, d = {'rows': rows, 'unreviewed': un}, {}, [], make_dl(dl)
-    giu = B5._loc_da_lam(g, d, bo, tt)
+    giu = B5._filter_done(g, d, bo, tt)
     with bat_in() as f:
-        B5._bao_da_lam(d, bo, tt)
+        B5._report_done(d, bo, tt)
     return [giu, g['da_lam'], g['unreviewed'], {m: [x['dong'] for x in ds] for m, ds in bo.items()}, tt, f.getvalue()]
 
 
 def p_loc_ban_giao(rows, un, dong, dau, pv):
     g, bo, sua = {'rows': rows, 'unreviewed': un}, {}, {}
-    giu = B5._loc_ban_giao(g, ban_giao.latest_by_record(dong), dau, pv, bo, sua)
+    giu = B5._filter_handover(g, ban_giao.latest_by_record(dong), dau, pv, bo, sua)
     return [giu, g['ban_giao'], g['unreviewed'], bo, sua]
 
 
 def p_tach_va_dem(rows, nj, nr, nl, un, la):
     with bat_in() as f:
-        dat, chua = B5._tach_va_dem(rows, nj, nr, nl, un)
-        cho = sorted(B5.ho_so_chua_kiem_het(rows))
-        B5._bao_trang_thai_la(la)
-    return [dat, chua, B5._thieu_cot(chua), cho, f.getvalue()]
+        dat, chua = B5._split_mend_count(rows, nj, nr, nl, un)
+        cho = sorted(B5.dossier_pending_check_exhausted(rows))
+        B5._report_status_invalid(la)
+    return [dat, chua, B5._missing_column(chua), cho, f.getvalue()]
 
 
 def p_cap_nhat_so(rows, viec):
     sg = SoGia(viec)
-    kq, thieu = B5.cap_nhat_so(rows, None, None, sg.danh_dau)
+    kq, thieu = B5.update_number(rows, None, None, sg.danh_dau)
     with bat_in() as f:
-        tt = B5._bao_cap_nhat_so(rows, kq, thieu)
+        tt = B5._report_update_number(rows, kq, thieu)
     return [kq, thieu, sg.goi, f.getvalue(), tt]
 
 
@@ -225,7 +225,7 @@ def p_cap_nhat_so_thang(ma, manifest, cac_hs, ra_soat, reviewed, dl, viec, cfg, 
     sg = SoGia(viec)
     with dia_ban(cfg), gio_gia(gio), bat_in() as f:
         try:
-            t = B5.cap_nhat_so_thang(ma, manifest, cac_hs, Path(ra_soat), reviewed, make_dl(dl), sg.danh_dau)
+            t = B5.update_number_month(ma, manifest, cac_hs, Path(ra_soat), reviewed, make_dl(dl), sg.danh_dau)
         except Exception:
             if not sg.da_nem:
                 raise
@@ -238,9 +238,9 @@ class _Dung(Exception):
 
 
 def bat_tham_so(argv, sau_parse=None):
-    """Chạy main() tới ap_dung_dia_ban → (args dict, kết quả parser.error / ngày --tb-ngay, parser)."""
+    """Chạy main() tới apply_locality → (args dict, kết quả parser.error / ngày --tb-ngay, parser)."""
     cap = {}
-    goc_parse, goc_error, goc_ap = argparse.ArgumentParser.parse_args, argparse.ArgumentParser.error, config.ap_dung_dia_ban
+    goc_parse, goc_error, goc_ap = argparse.ArgumentParser.parse_args, argparse.ArgumentParser.error, config.apply_locality
 
     def parse_args(self, *a, **k):
         ns = goc_parse(self, *a, **k)
@@ -256,7 +256,7 @@ def bat_tham_so(argv, sau_parse=None):
     def ap(args):
         cap['ket_qua'] = {'ngay': sys._getframe(1).f_locals['ngay_tb']}
         raise _Dung()
-    argparse.ArgumentParser.parse_args, argparse.ArgumentParser.error, config.ap_dung_dia_ban = parse_args, error, ap
+    argparse.ArgumentParser.parse_args, argparse.ArgumentParser.error, config.apply_locality = parse_args, error, ap
     cu_argv = sys.argv
     sys.argv = ['5_export_ocr_report.py', *argv]
     try:
@@ -266,7 +266,7 @@ def bat_tham_so(argv, sau_parse=None):
             except (_Dung, SystemExit):
                 pass
     finally:
-        argparse.ArgumentParser.parse_args, argparse.ArgumentParser.error, config.ap_dung_dia_ban = goc_parse, goc_error, goc_ap
+        argparse.ArgumentParser.parse_args, argparse.ArgumentParser.error, config.apply_locality = goc_parse, goc_error, goc_ap
         sys.argv = cu_argv
     return cap.get('args'), cap.get('ket_qua'), cap.get('parser')
 
@@ -295,12 +295,12 @@ def _fromiso(s):
 HAM = {
     'same': B5._same, 'fmt': B5._fmt, 'restore_dates': B5._restore_dates, 'ngay_vn': B5._ngay_vn,
     'fromiso': lambda s: _fromiso(s),
-    'bang_tao_sau': B5.bang_tao_sau, 'khoa_to_thua': B5.khoa_to_thua, 'khoa_dong': B5.khoa_dong,
-    'sap_to_thua': lambda ds: sorted(ds, key=B5._thu_tu_to_thua), 'ten_an_toan': B5._ten_an_toan,
+    'bang_tao_sau': B5.bang_tao_sau, 'khoa_to_thua': B5.key_sheet_parcel, 'khoa_dong': B5.khoa_dong,
+    'sap_to_thua': lambda ds: sorted(ds, key=B5._order_sheet_parcel), 'ten_an_toan': B5._name_safety_safety,
     'tep_ho_so': p_tep_ho_so, 'tep_theo_c': p_tep_theo_c, 'merge_review': p_merge_review, 'ghep_bang': p_ghep_bang,
     'ghep_don_vi': p_ghep_don_vi, 'loc_da_lam': p_loc_da_lam, 'loc_ban_giao': p_loc_ban_giao, 'dau_ho_so': ban_giao.content_fingerprints,
     'tach_va_dem': p_tach_va_dem, 'cap_nhat_so': p_cap_nhat_so, 'cap_nhat_so_thang': p_cap_nhat_so_thang,
-    'cong_stats': B5._cong_stats, 'khai_bao': p_khai_bao,
+    'cong_stats': B5._gate_stats, 'khai_bao': p_khai_bao,
 }
 
 
@@ -585,7 +585,7 @@ def ca_don_le(rd):
         if k and rd.random() < 0.8:
             viec[k] = chon(rd, ['danh_dau', 'da_co', 'khong_co', 'xung_dot', 'khong_ap_dung', 'them', 'ghi_chu'])
     if rd.random() < 0.08:
-        viec['__loi__'] = chon(rd, [['PermissionError', 'bị khóa'], ['SoDaDoi', 'đổi'], ['SoCauTrucCu', 'Sổ cấu trúc cũ'],
+        viec['__loi__'] = chon(rd, [['PermissionError', 'bị khóa'], ['RegisterChanged', 'đổi'], ['OldRegisterStructure', 'Sổ cấu trúc cũ'],
                                     ['OSError', 'đĩa'], ['ValueError', 'hỏng']])
     if ham == 'cap_nhat_so':
         viec.pop('__loi__', None)
@@ -604,16 +604,16 @@ def kich_ban(rd):
     kieu = chon(rd, ['mot', 'mot', 'nhieu', 'ca_xa'])
     phien = {}
     if kieu == 'mot':
-        ten = chon(rd, ['ocr_' + config.chuan_hoa_ten(thon[0]), 'mau_2026-10-21', 'ddk_' + config.chuan_hoa_ten(thon[0])])
+        ten = chon(rd, ['ocr_' + config.normalize_name(thon[0]), 'mau_2026-10-21', 'ddk_' + config.normalize_name(thon[0])])
         dot = [ten]
     elif kieu == 'nhieu':
-        dot = ['ocr_' + config.chuan_hoa_ten(t) for t in thon] + (['ocr_an_duc'] if rd.random() < 0.2 else [])
+        dot = ['ocr_' + config.normalize_name(t) for t in thon] + (['ocr_an_duc'] if rd.random() < 0.2 else [])
     else:
-        dot = ['ocr_' + config.chuan_hoa_ten(t) for t in thon if rd.random() < 0.8]
-        dot += ['ddk_' + config.chuan_hoa_ten(t) for t in thon if rd.random() < 0.4]
+        dot = ['ocr_' + config.normalize_name(t) for t in thon if rd.random() < 0.8]
+        dot += ['ddk_' + config.normalize_name(t) for t in thon if rd.random() < 0.4]
     for ma in dict.fromkeys(dot):
         ddk = ma.startswith('ddk_')
-        dv = next((t for t in thon if config.chuan_hoa_ten(t) == ma.split('_', 1)[1]), None)
+        dv = next((t for t in thon if config.normalize_name(t) == ma.split('_', 1)[1]), None)
         cac_hs, reviewed = phien_ngau_nhien(rd, ma, ddk, 9)
         if rd.random() < 0.7:
             for r in reviewed:
@@ -676,7 +676,7 @@ def kich_ban(rd):
         if k and rd.random() < 0.7:
             viec[k] = chon(rd, ['danh_dau', 'da_co', 'khong_co', 'xung_dot', 'khong_ap_dung', 'them', 'ghi_chu'])
     if rd.random() < 0.12:
-        viec['__loi__'] = chon(rd, [['PermissionError', 'bị khóa'], ['SoDaDoi', 'đổi'], ['SoCauTrucCu', 'Sổ cấu trúc cũ'], ['ValueError', 'hỏng']])
+        viec['__loi__'] = chon(rd, [['PermissionError', 'bị khóa'], ['RegisterChanged', 'đổi'], ['OldRegisterStructure', 'Sổ cấu trúc cũ'], ['ValueError', 'hỏng']])
     return {
         'argv': argv, 'thon': thon if rd.random() < 0.95 else [], 'dia_ban': 'bac_ninh/cam_ly', 'cfg': cfg_ngau_nhien(rd), 'phien': phien,
         'mau': {'co': rd.random() < 0.97, 'cong_thuc': ['Y', 'AC', 'AX'], 'dong_cu': rd.randint(0, 3),
@@ -710,7 +710,7 @@ def chay_ca(kb):
     """Dựng cây giả theo kịch bản, chạy main() của script → (tham số cho bản Rust, kết quả mã hóa)."""
     shutil.rmtree(GOC, ignore_errors=True)
     GOC.mkdir(parents=True)
-    config._DON_VI_NHO.clear()
+    config._SMALL_UNIT.clear()
     bang_dong = {}
     for ma, p in kb['phien'].items():
         d = GOC / 'dot' / ma
@@ -730,7 +730,7 @@ def chay_ca(kb):
             (d / 'ho_so' / f).write_bytes(b'%PDF')
         for b in p['bang_moi']:
             (d / b).write_bytes(b'')
-        bang = config.bang_ra_soat(d)
+        bang = config.review_table(d)
         if p['co_bang']:
             bang.write_bytes(b'')
         bang_dong[str(bang)] = p['reviewed']
@@ -745,14 +745,14 @@ def chay_ca(kb):
         so_td.parent.mkdir(parents=True)
         so_td.write_bytes(b'')
     cac_dot = [m for m in kb['argv'][kb['argv'].index('--dot') + 1:] if not m.startswith('--')] if '--dot' in kb['argv'] else []
-    ten_phien = list(dict.fromkeys(list(kb['phien']) + cac_dot + [f(t) for t in kb['thon'] for f in (config.phien_ocr_cua, config.phien_ddk_cua)]))
+    ten_phien = list(dict.fromkeys(list(kb['phien']) + cac_dot + [f(t) for t in kb['thon'] for f in (config.ocr_session_of, config.dkdd_session_of)]))
     vao = {
-        'goc': str(GOC), 'dia_ban': kb['dia_ban'], 'thon': kb['thon'], 'cau_khai': config.cau_khai_dia_ban('thon'),
-        'co_tong_ket': [m for m in ten_phien if not config.loi_ma_phien(m) and (GOC / 'dot' / m / 'tong_ket.json').exists()],
-        'phien': {m: {'doc': doc_phien_gia(m), 'bang': str(config.bang_ra_soat(GOC / 'dot' / m)),
+        'goc': str(GOC), 'dia_ban': kb['dia_ban'], 'thon': kb['thon'], 'cau_khai': config.declared_locality_sentence('thon'),
+        'co_tong_ket': [m for m in ten_phien if not config.session_code_error(m) and (GOC / 'dot' / m / 'tong_ket.json').exists()],
+        'phien': {m: {'doc': doc_phien_gia(m), 'bang': str(config.review_table(GOC / 'dot' / m)),
                       'json': [json.loads(p.read_text(encoding='utf-8')) for p in ingest.tim_json_ho_so(GOC / 'dot' / m)],
                       'bang_moi': [p.name for p in (GOC / 'dot' / m).glob('ra_soat_moi_*.xlsx')]}
-                  for m in ten_phien if not config.loi_ma_phien(m)},
+                  for m in ten_phien if not config.session_code_error(m)},
         'bang_dong': bang_dong, 'tep_co_san': sorted(str(p) for p in GOC.rglob('*') if p.is_file()),
         'mau': kb['mau'], 'da_lam': kb['da_lam'], 'canh_dl': kb['canh_dl'], 'so_ban_giao': kb['so_ban_giao'], 'cfg': kb['cfg'],
         'bao_cao_ocr': str(GOC / 'bao_cao_ocr'), 'so_theo_doi': so_td.name if kb['so_theo_doi'] else None, 'so_gia': kb['so_gia'],
@@ -770,7 +770,7 @@ def chay_ca(kb):
         ghi('kiem_tinh_lai', str(p), n, str(log_dir))
         return copy.deepcopy(kb['check'])
 
-    def danh_dau_da_thu(path, cap_nhat, backup_dir, **kw):
+    def mark_collected(path, cap_nhat, backup_dir, **kw):
         try:
             return sg.danh_dau(cap_nhat, **kw)
         finally:
@@ -800,19 +800,19 @@ def chay_ca(kb):
 
     thay = [
         (config, 'ap_dung_dia_ban', lambda args: None), (config, 'doc_thon', lambda: list(kb['thon'])),
-        (config, 'thu_muc_dot', lambda ma: {k: GOC / 'dot' / ma / v for k, v in (('DOT', ''), ('HO_SO', 'ho_so'), ('LOG', 'log'),
-                                                                                    ('BAO_CAO', 'bao_cao'), ('TONG_KET', 'tong_ket.json'))}),
-        (config, 'thu_muc_ngay', lambda goc, luc=None: Path(goc) / FakeDT.now().strftime(config.DANG_THU_MUC_NGAY)),
+        (config, 'batch_folder', lambda ma: {k: GOC / 'dot' / ma / v for k, v in (('BATCH', ''), ('DOSSIER', 'ho_so'), ('LOG', 'log'),
+                                                                                    ('REPORT', 'bao_cao'), ('SUMMARY', 'tong_ket.json'))}),
+        (config, 'thu_muc_ngay', lambda goc, luc=None: Path(goc) / FakeDT.now().strftime(config.DATE_FOLDER_PATTERN)),
         (config, 'ghi_json', lambda p, obj, *a, **k: ghi('ghi_tom_tat', str(p), obj)),
-        (config, 'DIA_BAN', kb['dia_ban']), (config, 'BAO_CAO_OCR_DIR', GOC / 'bao_cao_ocr'), (config, 'THEO_DOI_PATH', so_td),
-        (config, 'THEO_DOI_BACKUP', GOC / 'theo_doi' / 'sao_luu'), (config, 'EXCEL_OCR_TEMPLATE', GOC / 'mau.xlsx'),
+        (config, 'LOCALITY', kb['dia_ban']), (config, 'OCR_REPORT_DIR', GOC / 'bao_cao_ocr'), (config, 'TRACKING_PATH', so_td),
+        (config, 'TRACKING_BACKUP', GOC / 'theo_doi' / 'sao_luu'), (config, 'EXCEL_OCR_TEMPLATE', GOC / 'mau.xlsx'),
         (excel_report, 'check_template', lambda p: ({'formulas': kb['mau']['cong_thuc'], 'old_rows': kb['mau']['dong_cu']},
                                                     list(kb['mau']['van_de']))),
         (excel_report, 'write_report', write_report), (excel_report, 'recalc_check', recalc_check),
         (da_lam, 'hay_none', lambda *a, **k: (make_dl(kb['da_lam']), kb['canh_dl'])),
         (ban_giao, 'read_entries', ban_giao_doc), (ban_giao, 'ledger_path', lambda *a: GOC / 'ban_giao.xlsx'),
         (review, 'read_review', lambda p, full=False: copy.deepcopy(bang_dong[str(p)])),
-        (T, 'danh_dau_da_thu', danh_dau_da_thu), (shutil, 'copy2', copy2), (thong_bao_kq, 'xuat', xuat_tb),
+        (T, 'mark_collected', mark_collected), (shutil, 'copy2', copy2), (thong_bao_kq, 'xuat', xuat_tb),
         (B5, 'json', types.SimpleNamespace(dump=dump, load=json.load, loads=json.loads, dumps=json.dumps)),
     ]
     cu = [(m, k, getattr(m, k)) for m, k, _ in thay]

@@ -97,7 +97,7 @@ def test_buoc_2_them_thua_dien_o_trong_khong_dung_cot_vang(phien, may_khach, app
 
     def chay(goc_, ma_dia_ban, nguon):
         vung_tam.append(str(goc_))
-        kq = B2.chay_buoc_2(goc_, ma_dia_ban, nguon)                 # script Bước 2 thật
+        kq = B2.run_step2(goc_, ma_dia_ban, nguon)                 # script Bước 2 thật
         # trong lúc Bước 2 chạy: một người gõ Ghi chú của 12_34, và ô "Số tờ bản đồ (3 cấp)" của nó đã được điền ở nơi khác
         bg = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.ma_to_thua == '12_34')).scalar_one()
         for k, v in TD.gia_tri_sau(bg, {'Ghi chú': 'đang gọi chủ', 'Số tờ bản đồ (3 cấp)': '77'}).items():

@@ -9,7 +9,7 @@ import unicodedata
 import du_lieu_gia as D
 from ca_buoc import B4, json_hs, noi, them, thay_json, trang, xa
 
-CD = 'ocr_cau_da'          # phiên theo đơn vị (manifest đủ duong_dan, có tong_ket.json)
+CD = 'ocr_cau_da'          # phiên theo đơn vị (manifest đủ paths, có total_result.json)
 MC = 'mau_cu'              # phiên không theo đơn vị
 HS = 'CC 300001'
 
@@ -46,11 +46,11 @@ def mf_sua(phien, f):
         p = db / 'dot' / phien / 'manifest.json'
         mf = json.loads(p.read_text(encoding='utf-8'))
         f(mf)
-        D.ghi_json(p, mf)
+        D.write_json(p, mf)
     return g
 
 
-CHUA_XONG = json_hs(CD, HS, trang(('ok', 'llm', ''), ('loi', 'llm', 'HTTP 503')))     # → ho_so_chua_xong {CC 300001: 1}: viết lại tong_ket
+CHUA_XONG = json_hs(CD, HS, trang(('ok', 'llm', ''), ('loi', 'llm', 'HTTP 503')))     # → ho_so_chua_xong {CC 300001: 1}: viết lại total_result
 B = B4 + CD
 
 # ---------------------------------------------------------------- ô của dòng

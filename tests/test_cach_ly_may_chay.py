@@ -61,7 +61,7 @@ def test_cu_phap_va_moi_lenh_doi_may_trong_khoi_lam():
     r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', KIEM_AST], capture_output=True, text=True,
                        encoding='utf-8', errors='replace', env=env, timeout=120)
     ra = r.stdout.splitlines()
-    assert 'XONG' in ra, r.stdout + r.stderr
+    assert 'DONE' in ra, r.stdout + r.stderr
     loi = [d for d in ra if d.startswith(('CU_PHAP', 'NGOAI_LAM'))]
     assert not loi, 'Lỗi cú pháp / lệnh đổi máy nằm ngoài khối Lam (chạy cả khi -WhatIf):\n' + '\n'.join(loi)
 
@@ -100,7 +100,7 @@ def _khoi(t, dau):
 
 
 def test_go_khong_trang_thai_khong_xoa_env_hay_thu_muc():
-    # -Go lần hai (trang_thai.json đã xóa) từng xóa mất .env gốc vừa trả lại: không có trạng thái thì không xóa gì, dừng / thoát
+    # -Go lần hai (status.json đã xóa) từng xóa mất .env gốc vừa trả lại: không có trạng thái thì không xóa gì, dừng / thoát
     go = _phan('Gỡ')
     assert re.search(r'^if \(\$Go\) \{\s*if \(-not \$tt\) \{', go, re.M), 'nhánh không có trạng thái phải là việc đầu tiên của -Go'
     _, khoi = _khoi(go, 'if (-not $tt) {')
@@ -129,7 +129,7 @@ def test_thu_muc_cong_cu_lay_tu_trang_thai_va_bi_rao():
 
 
 def test_mat_trang_thai_thi_cai_lai_dung():
-    # Mất trang_thai.json mà tài khoản / .env / thư mục công cụ của lần trước còn: "bản gốc" sẽ sai (chủ = banin-ci, .env = bản script)
+    # Mất status.json mà tài khoản / .env / thư mục công cụ của lần trước còn: "bản gốc" sẽ sai (chủ = banin-ci, .env = bản script)
     cai = _phan('Cài')
     i, khoi = _khoi(cai, 'if (-not $tt) {')
     assert i < cai.index('Lam "'), 'kiểm mất trạng thái phải trước việc đổi máy đầu tiên'
@@ -196,7 +196,7 @@ def test_dung_dich_vu_truoc_khi_do_diem_noi_va_do_lai_truoc_setowner():
 
 def test_go_xoa_ho_so_theo_sid_truoc_tai_khoan_va_giu_trang_thai():
     go = _phan('Gỡ')
-    # hồ sơ theo SID (không phụ thuộc tài khoản còn), xóa trước tài khoản; còn hồ sơ thì giữ trang_thai.json (SID)
+    # hồ sơ theo SID (không phụ thuộc tài khoản còn), xóa trước tài khoản; còn hồ sơ thì giữ status.json (SID)
     assert '$hoSoCi = if ($sid) { @(Get-CimInstance Win32_UserProfile -Filter "SID=\'$sid\'") }' in go
     assert go.index('$hoSoCi | Remove-CimInstance') < go.index('Remove-LocalUser -Name $TaiKhoan')
     assert not re.search(r'if \(\$nguoi\) \{[^}]*Remove-CimInstance', go)

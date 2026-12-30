@@ -37,9 +37,9 @@ const PHAM_VI: [&str; 2] = [
     "https://www.googleapis.com/auth/drive",
     "https://www.googleapis.com/auth/spreadsheets",
 ];
-/// `config.KHO_EMAIL_ENV` / `config.KHO_EMAIL_MAC_DINH`
+/// `config.KHO_EMAIL_ENV` / `config.STORE_EMAIL_DEFAULT`
 const BIEN_EMAIL: &str = "GTDD_KHO_EMAIL";
-const EMAIL_MAC_DINH: &str = "quythaibacninh@gmail.com";
+const DEFAULT_EMAIL: &str = "quythaibacninh@gmail.com";
 const TEN_TOKEN: &str = "google_token_kho.dpapi";
 const XONG_WEB: &str = "Đã đăng nhập. Có thể đóng trang này và quay lại GTDD.";
 const OK: &str = "✓";
@@ -153,7 +153,7 @@ fn tu_drive(e: &LoiDrive) -> Xong {
 
 fn kho_email() -> String {
     let e = std::env::var(BIEN_EMAIL).ok().filter(|v| !v.is_empty());
-    ::loi::py::cat(e.as_deref().unwrap_or(EMAIL_MAC_DINH)).to_string()
+    ::loi::py::cat(e.as_deref().unwrap_or(DEFAULT_EMAIL)).to_string()
 }
 
 /// `ProtectedData` qua PowerShell: `giai` = Unprotect (đọc file `tep`, ra stdout), không thì Protect (đầu vào chuẩn → file `tep`).
@@ -330,7 +330,7 @@ fn dang_nhap(m: &May) -> Kqk<Xong> {
     let kho = kho_email();
     if kho.is_empty() {
         return Err(loi(
-            "Chưa có Gmail tài khoản kho (config.KHO_EMAIL_MAC_DINH hoặc biến GTDD_KHO_EMAIL)",
+            "Chưa có Gmail tài khoản kho (config.STORE_EMAIL_DEFAULT hoặc biến GTDD_KHO_EMAIL)",
         ));
     }
     let c = doc_client(&m.goc.join(".secrets").join("google_client.json"))?;

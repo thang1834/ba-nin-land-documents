@@ -186,7 +186,7 @@ def quy_chu(id_: int, vao: QuyChuVao, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauL
 class TrangThaiDonVao(BaseModel):
     so_to: str = Field(max_length=30)
     ma: str = Field(max_length=80)
-    gia_tri: dict[str, str]                 # {'trang_thai': …, 'in_lai': …, 'ghi_chu_don': …} — ô tab Tiến độ đơn
+    gia_tri: dict[str, str]                 # {'status': …, 'in_lai': …, 'ghi_chu_don': …} — ô tab Tiến độ đơn
     goc: dict[str, str]                     # giá trị các ô lúc mở thẻ
     cach: str = Field('', max_length=20)
     tdp: str = Field('', max_length=200)

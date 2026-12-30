@@ -11,55 +11,55 @@ import subprocess
 import sys
 from pathlib import Path
 
-MAU = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_./:\[\]-]*$')
+PATTERN = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_./:\[\]-]*$')
 
 
-def tach(chuoi):
+def split_nodeids(text):
     """Chuỗi input → danh sách nodeid hợp lệ; rỗng/ký tự lạ → ValueError."""
-    ds = chuoi.split()
-    if not ds or any(not MAU.match(d) or '..' in d.split('/') for d in ds):
-        raise ValueError(f'duong_dan_test không hợp lệ: {chuoi!r}')
-    return ds
+    nodeids = text.split()
+    if not nodeids or any(not PATTERN.match(d) or '..' in d.split('/') for d in nodeids):
+        raise ValueError(f'duong_dan_test không hợp lệ: {text!r}')
+    return nodeids
 
 
-def kiem_tra(ds, goc='.'):
+def check_paths(nodeids, root='.'):
     """Nodeid subset → danh sách lỗi đường dẫn không tồn tại (rỗng = hợp lệ).
 
     Kiểm #783 (28/12/2026): dispatch nhầm tests/may_chu_trung_tam/test_day_drive_tdp.py
     (file thật tests/test_day_drive_tdp.py) — pytest collected 0 sau 21 phút dựng Rust.
     Kiểm sớm trước dựng Rust, gợi ý file cùng tên nếu có.
     """
-    goc = Path(goc)
-    loi = []
-    for d in ds:
-        duong = d.split('::')[0]
-        if not (goc / duong).exists():
-            goi = sorted(x.relative_to(goc).as_posix() for x in goc.glob(f'tests/**/{Path(duong).name}'))
-            loi.append(f'{duong} không tồn tại' + (f' — có phải {", ".join(goi)}?' if goi else ''))
-    return loi
+    root = Path(root)
+    error = []
+    for d in nodeids:
+        path = d.split('::')[0]
+        if not (root / path).exists():
+            suggestions = sorted(x.relative_to(root).as_posix() for x in root.glob(f'tests/**/{Path(path).name}'))
+            error.append(f'{path} không tồn tại' + (f' — có phải {", ".join(suggestions)}?' if suggestions else ''))
+    return error
 
 
 def main():
     args = sys.argv[1:]
-    chi_kiem = bool(args and args[0] == '--kiem-tra')
-    if chi_kiem:
+    only_check = bool(args and args[0] == '--kiem-tra')
+    if only_check:
         args = args[1:]
     try:
-        ds = tach(args[0] if args else '')
+        nodeids = split_nodeids(args[0] if args else '')
     except ValueError as e:
         print(e, file=sys.stderr)
         return 2
-    loi = kiem_tra(ds)
-    if loi:
-        print('duong_dan_test sai đường dẫn:', *loi, sep='\n  ', file=sys.stderr)
+    error = check_paths(nodeids)
+    if error:
+        print('duong_dan_test sai đường dẫn:', *error, sep='\n  ', file=sys.stderr)
         return 2
-    if chi_kiem:
-        print('subset hợp lệ:', ' '.join(ds))
+    if only_check:
+        print('subset hợp lệ:', ' '.join(nodeids))
         return 0
-    lenh = [sys.executable, '-X', 'utf8', '-m', 'pytest', *ds,
+    command = [sys.executable, '-X', 'utf8', '-m', 'pytest', *nodeids,
             '-v', '--tb=short', '-p', 'no:cacheprovider']
-    print('subset:', ' '.join(ds), flush=True)
-    return subprocess.run(lenh).returncode  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args -- nodeid đã qua tach() lọc regex ký tự, chạy danh sách tham số không shell
+    print('subset:', ' '.join(nodeids), flush=True)
+    return subprocess.run(command).returncode  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args -- nodeid đã qua split_nodeids() lọc regex ký tự, chạy danh sách tham số không shell
 
 
 if __name__ == '__main__':

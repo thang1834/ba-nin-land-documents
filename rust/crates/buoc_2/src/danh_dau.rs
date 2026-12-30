@@ -16,7 +16,7 @@ use crate::tu::Tu;
 
 pub(crate) static TRONG: O = O::Trong;
 
-/// `config.khong_dau`, nhanh hơn cho chữ ASCII.
+/// `config.unaccented`, nhanh hơn cho chữ ASCII.
 fn kd(s: &str) -> String {
     if s.is_ascii() { s.to_ascii_lowercase() } else { khong_dau(s) }
 }

@@ -39,7 +39,7 @@ def noi_dung():
     _, review = RS.loi()
     tio, T = TD.loi()
     cfg = TN.loi()[0]
-    ly_do = TN.mod('goi_y_ma').TEN_LY_DO
+    ly_do = TN.mod('goi_y_ma').REASON_NAME
     ra = ['//! Sinh bằng bang_py.py từ mã Python — không sửa tay.', '']
 
     def hang(ten, kieu, gt):
@@ -65,7 +65,7 @@ def noi_dung():
     chu('DAT_O', VAL.DAT_O)
     hang('COT_EXCEL_NHAT_KY', '&[(&str, i64)]', _ds(f'({_chu(t)}, {r})' for t, r in NKX.COT_EXCEL))
     cap('COT_RA_SOAT', review.DATA_COLUMNS)
-    chu('COT_NGAY', sorted(review.DATE_COLS))
+    chu('COLUMN_DATE', sorted(review.DATE_COLS))
     chu('COT_SO', sorted(review.NUM_COLS))
     cap('TEN_RA_SOAT', LSD.TEN_RA_SOAT)
     hang('LICH_SU_AN', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, sorted(v)), 2)})' for k, v in LSD.HIDDEN_CELLS.items()))
@@ -81,23 +81,23 @@ def noi_dung():
     chu('SO_LOC_NOP', tio.LOC_NOP)
     chu('SO_COT_MO', tio.COT_MO_HO_SO)
     chu('SO_COT_KIEM_TRA', tio.COT_KIEM_TRA)
-    cap('SO_TAB', [(t, tio.TEN_SHEET.get(t, t)) for t in T.CAC_SHEET_THUA])
+    cap('SO_TAB', [(t, tio.TEN_SHEET.get(t, t)) for t in T.SHEETS_PARCEL])
     cap('SO_CHUA_GAN', [(t, TT.chua_gan(t)) for t in TT.THEO])
     # tiếp nhận, máy thợ, quản trị địa bàn
     cap('TN_TEN_TRANG_THAI', TN.TEN_TRANG_THAI)
     cap('TN_TEN_LY_DO', ly_do)
-    hang('TN_LOI_MA', '&str', _chu(TN.loi()[3].LOI_MA))
+    hang('TN_LOI_MA', '&str', _chu(TN.loi()[3].ERROR_CODE))
     tp = TN.mod('tripod')
-    cap('TRIPOD_CAU', [(k, getattr(tp, k)) for k in ('CAU_CHUA_CO', 'CAU_DANG_CHUP', 'CAU_HET_HAN', 'CAU_KHONG_TRA_LOI', 'CAU_BI_THAY')])
+    cap('TRIPOD_CAU', [(k, getattr(tp, k)) for k in ('SENTENCE_MISSING', 'SENTENCE_CAPTURING', 'SENTENCE_EXPIRED', 'SENTENCE_NO_CHECK_ERROR', 'SENTENCE_PASSIVE_REPLACE')])
     hang('START_WORKER_COMMAND', '&str', _chu(MT.START_WORKER_COMMAND))
     hang('CAU_BAT_MAY_THO', '&str', _chu(MT.START_WORKER_MESSAGE))
-    cap('TEN_TINH_CHUAN', cfg.TEN_TINH_CHUAN)
-    cap('QUY_DOI_TO', {k: json.dumps(v, ensure_ascii=False) for k, v in cfg.QUY_DOI_TO.items()})
-    hang('DIA_CHI_XA_CU', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, v.get("xa_cu") or []), 2)})' for k, v in cfg.DIA_CHI_2_CAP.items()))
-    cap('DIA_CHI_2_CAP', {k: json.dumps(v, ensure_ascii=False) for k, v in cfg.DIA_CHI_2_CAP.items()})
-    hang('CAU_HINH_APP_PHIEN_BAN', 'i64', str(cfg.CAU_HINH_APP_PHIEN_BAN))
+    cap('STANDARD_PROVINCE_NAME', cfg.STANDARD_PROVINCE_NAME)
+    cap('SHEET_CONVERSION', {k: json.dumps(v, ensure_ascii=False) for k, v in cfg.SHEET_CONVERSION.items()})
+    hang('DIA_CHI_XA_CU', '&[(&str, &[&str])]', _ds(f'({_chu(k)}, {_ds(map(_chu, v.get("xa_cu") or []), 2)})' for k, v in cfg.ADDRESS_2_LEVEL.items()))
+    cap('ADDRESS_2_LEVEL', {k: json.dumps(v, ensure_ascii=False) for k, v in cfg.ADDRESS_2_LEVEL.items()})
+    hang('APP_CONFIG_VERSION', 'i64', str(cfg.APP_CONFIG_VERSION))
     # tìm toàn cục của bảng lệnh Ctrl K (trung_tam/tim.py): nhóm, nhãn trạng thái, lớp chữ có dấu của từng chữ không dấu (dựng từ
-    # config.khong_dau), mẫu dấu rời, đường JSON tờ / thửa trên đơn
+    # config.unaccented), mẫu dấu rời, đường JSON tờ / thửa trên đơn
     from trung_tam import tim as TIM
     hang('TIM_SO_MOI_NHOM', 'i64', str(TIM.SO_MOI_NHOM))
     chu('TIM_NHOM', TIM.NHOM)
@@ -106,7 +106,7 @@ def noi_dung():
     cap('TIM_BO_DAU', TIM.bang_bo_dau())
     hang('TIM_DAU_ROI', '&str', _chu(TIM._COMBINING_MARKS))
     hang('TIM_DUONG_THUA', '&str', _chu(str(TIM._PARCEL_JSONPATH)))
-    # kiểm trùng xuyên trang (trung_tam/kiem_trung.py): nhóm, hạn câu SQL, khóa JSON chứa số CCCD trên đơn
+    # kiểm trùng xuyên trang (trung_tam/check_center.py): nhóm, hạn câu SQL, khóa JSON chứa số CCCD trên đơn
     from trung_tam import kiem_trung as KT
     chu('KT_NHOM', KT.NHOM)
     hang('KT_HAN_TRUY_VAN', '&str', _chu(KT.HAN_TRUY_VAN))
@@ -126,7 +126,7 @@ def noi_dung():
     chu('DON_LOAI_ANH', DON.LOAI)
     hang('DON_THU_MUC_WEB', '&str', _chu(ND.THU_MUC_DON_WEB))
     hang('DON_THU_MUC', '&str', _chu(DON.DIR_NAME))
-    hang('DON_GIU_GIO', 'u64', str(DON.GIU_GIO))
+    hang('DON_GIU_GIO', 'u64', str(DON.KEEP_HOUR))
     cap('DON_TEP', DON.FILE_NAMES)
     # mở đơn đã lưu để sửa (routers/nhap_don.mo_da_luu)
     cap('DON_ANH_DA_LUU', ND.ANH_DA_LUU)

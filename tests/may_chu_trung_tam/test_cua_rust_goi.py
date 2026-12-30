@@ -244,7 +244,7 @@ def test_goi_ocr_nhom_goc_lo(may_nhap):
             v = p.get(M.Viec, c['v_nhom'])
             goc_lo = v.tham_so['goc_lo']
             assert goc_lo['lan_nhan'] == 1
-            # manifest / tong_ket lấy từ CSDL sau vòng qua JSONB (PostgreSQL xếp lại khóa theo độ dài rồi theo
+            # manifest / total_result lấy từ CSDL sau vòng qua JSONB (PostgreSQL xếp lại khóa theo độ dài rồi theo
             # thứ tự abc — {'n': 1, 'don_vi': 'Alpha'}) rồi mới dumps: tính sha từ đúng chuỗi đó, như ghi_goc_lo.
             po = p.get(M.PhienOcr, v.phien_ocr_id)
             than = json.dumps({'manifest': po.manifest, 'tong_ket': po.tong_ket}, ensure_ascii=False).encode()
@@ -322,7 +322,7 @@ def test_goi_buoc1_da_lam(may_nhap):
     def lam(c, kh, ben):
         z = zipfile.ZipFile(io.BytesIO(_lay_goi(c, kh, ben, c['v_buoc1_dalam'])))
         tho = _tho_json(z)
-        # ke_hoach thêm '--da-xu-ly <file>' cho chính file da_xu_ly ('x.xlsx') trước cặp '--da-xu-ly-sheet S1',
+        # plan thêm '--da-xu-ly <file>' cho chính file da_xu_ly ('x.xlsx') trước cặp '--da-xu-ly-sheet S1',
         # rồi mới thêm cặp của danh sách đã làm của địa bàn
         assert tho['doi_so'] == ['--dot', 'd1', '--da-xu-ly', '{dia_ban}/x.xlsx', '--da-xu-ly-sheet', 'S1',
                                  '--da-xu-ly', '{dia_ban}/dau_vao/excel/bieu_01.xlsx', '--da-xu-ly-sheet', 'Biểu 1']

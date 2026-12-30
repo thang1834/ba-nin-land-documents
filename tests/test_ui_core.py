@@ -38,26 +38,26 @@ def test_build_argv_each_stage(dia_ban_tam, tmp_path):
         commands.build_argv(1, {'run_id': 'x'})
     with pytest.raises(ValueError):                                   # giao diện phải đưa tên TDP, không để script tự suy
         commands.build_argv(1, {'moi': 'dau_vao/excel/TDP A_1.xlsx', 'run_id': 'dot1'})
-    pl = cfg.thu_muc_dot('dot1')['PHAN_LOAI']
+    pl = cfg.batch_folder('dot1')['CLASSIFICATION']
     pl.mkdir(parents=True)
-    (pl / cfg.PHAN_LOAI_FILE).write_bytes(b'')
+    (pl / cfg.CLASSIFICATION_FILE).write_bytes(b'')
     _, a, w = commands.build_argv(1, {'moi': 'a', 'cu': 'b', 'da_xu_ly': 'c', 'run_id': 'dot1', 'tdp': 'Bích Động'})
     assert any('đã có kết quả' in x for x in w) and a[-3:] == ['--tdp', 'Bích Động', '--roi-buoc-2']
     # đợt Bước 1 mới nhất mỗi TDP: theo lúc chạy Bước 1 (mtime PHAN_LOAI_DAT), không theo mtime thư mục đợt; gom không phân biệt hoa/thường
     import json, os, time
     from core import paths
     for m, tdp, moc in (('dot1', 'Bích Động', 100), ('dot2', 'BÍCH ĐỘNG', 200), ('dot3', 'Dục Quang', 150)):
-        td = cfg.thu_muc_dot(m)
-        td['PHAN_LOAI'].mkdir(parents=True, exist_ok=True)
-        (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).write_bytes(b'')
-        (td['PHAN_LOAI'] / 'phan_loai.json').write_text(json.dumps({'tdp': tdp}), encoding='utf-8')
+        td = cfg.batch_folder(m)
+        td['CLASSIFICATION'].mkdir(parents=True, exist_ok=True)
+        (td['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE).write_bytes(b'')
+        (td['CLASSIFICATION'] / 'phan_loai.json').write_text(json.dumps({'tdp': tdp}), encoding='utf-8')
         t = time.time() - 1000 + moc
-        os.utime(td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE, (t, t))
-    os.utime(cfg.thu_muc_dot('dot1')['DOT'], None)                        # thư mục dot1 vừa được "chạm" (lưu rà soát…)
+        os.utime(td['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE, (t, t))
+    os.utime(cfg.batch_folder('dot1')['BATCH'], None)                        # thư mục dot1 vừa được "chạm" (lưu rà soát…)
     assert paths.list_tdp() == {'BÍCH ĐỘNG': ['dot2', 'dot1'], 'Dục Quang': ['dot3']}
     assert [m for m, _ in paths.list_dot()][0] == 'dot1'                 # danh sách đợt vẫn theo thư mục mới sửa
     s, a, _ = commands.build_argv(2, {'run_id': 'dot1'})
-    assert s == '2_gcn_tracker.py' and a[0] == '--input' and a[1] == str(pl / cfg.PHAN_LOAI_FILE)
+    assert s == '2_gcn_tracker.py' and a[0] == '--input' and a[1] == str(pl / cfg.CLASSIFICATION_FILE)
     # Bước 4 OCR mới theo đơn vị (giao diện chỉ còn OCR mới + Chỉ tạo lại bảng rà soát): --don-vi, phiên do script suy
     s, a, w = commands.build_argv(4, {'don_vi': 'Bích Động', 'batch_id': 'ocr_bich_dong', 'engine': 'llm', 'workers': 4})
     assert s == '4_ocr_processor.py' and a == ['--don-vi', 'Bích Động', '--engine', 'llm', '--workers', '4'] and not w
@@ -100,20 +100,20 @@ def test_viec_tren_phien_nhan_ra_buoc4_theo_don_vi():
 
 
 def test_cau_don_vi(dia_ban_tam):
-    """Câu chú thích Bước 4 (commands.unit_sentence trên paths.tinh_trang_don_vi): số hồ sơ, đã OCR (cả ở phiên cũ theo ngày), lần này OCR;
+    """Câu chú thích Bước 4 (commands.unit_sentence trên paths.unit_status): số hồ sơ, đã OCR (cả ở phiên cũ theo ngày), lần này OCR;
     Ép chạy lại → OCR lại tất cả, kết quả cũ dời vào _cu_<giờ>/. Khung Sẵn sàng? bỏ 03/11/2026 — câu này chỉ còn dưới các ô Bước 4."""
     from core import paths
     cfg = dia_ban_tam
-    nguon = cfg.thu_muc_nguon_ocr('Bích Động')
+    nguon = cfg.ocr_source_folder('Bích Động')
     (nguon / 'CV 300012').mkdir(parents=True); (nguon / 'CV 300012' / 'CV 300012 - GT.pdf').write_bytes(b'x')
     (nguon / 'Y 1 - GCN.pdf').write_bytes(b'x'); (nguon / 'ghi chu.pdf').write_bytes(b'x')
-    da = cfg.thu_muc_dot('phien_2026-10-28')['HO_SO'] / 'Y 1'                        # đã OCR ở phiên cũ theo ngày
+    da = cfg.batch_folder('phien_2026-10-28')['DOSSIER'] / 'Y 1'                        # đã OCR ở phiên cũ theo ngày
     da.mkdir(parents=True); (da / 'Y 1.json').write_text('{}', encoding='utf-8')
     tt = paths.tinh_trang_don_vi('Bích Động')
     assert commands.unit_sentence(tt) == 'Đơn vị có 2 hồ sơ, 1 đã OCR — lần này OCR 1 hồ sơ chưa OCR'
     ep = commands.unit_sentence(tt, force=True)
     assert 'Ép chạy lại: OCR lại tất cả 2 hồ sơ' in ep and 'dot/ocr_bich_dong/_cu_<giờ>/' in ep, ep
-    da2 = cfg.thu_muc_dot('ocr_bich_dong')['HO_SO'] / 'CV 300012'
+    da2 = cfg.batch_folder('ocr_bich_dong')['DOSSIER'] / 'CV 300012'
     da2.mkdir(parents=True); (da2 / 'CV 300012.json').write_text('{}', encoding='utf-8')
     assert commands.unit_sentence(paths.tinh_trang_don_vi('Bích Động')) == (
         'Đơn vị có 2 hồ sơ, 2 đã OCR — không có hồ sơ nào cần OCR; ▶ Chạy chỉ bù bảng rà soát / tổng kết còn thiếu, không OCR, '
@@ -200,9 +200,9 @@ def test_rel_chi_de_hien_thi(dia_ban_tam):
     cfg = dia_ban_tam
     assert not cfg.DATA_ROOT.resolve().is_relative_to(paths.ROOT)
     assert Path(paths.rel(paths.ROOT / 'scripts' / 'config.py')) == Path('scripts/config.py')
-    f = cfg.thu_muc_dot('p1')['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
-    assert Path(paths.rel(f)) == Path('data/t/p/dot/p1/phan_loai') / cfg.PHAN_LOAI_FILE
-    assert Path(paths.rel(cfg.THEO_DOI_PATH)) == Path('data/t/p/theo_doi') / cfg.THEO_DOI_FILE
+    f = cfg.batch_folder('p1')['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE
+    assert Path(paths.rel(f)) == Path('data/t/p/dot/p1/phan_loai') / cfg.CLASSIFICATION_FILE
+    assert Path(paths.rel(cfg.TRACKING_PATH)) == Path('data/t/p/theo_doi') / cfg.TRACKING_FILE
     with tempfile.TemporaryDirectory() as ngoai:
         assert paths.rel(Path(ngoai) / 'x' / 'a.xlsx') == 'a.xlsx'
     for buoc, p in [(1, {'run_id': 'p1'}), (2, {}), (4, {'batch_id': 'b1'}), (5, {'batch_id': 'b1'}),
@@ -214,12 +214,12 @@ def test_rel_chi_de_hien_thi(dia_ban_tam):
 
 
 def test_duong_dan_la_nguon_duy_nhat(tmp_path):
-    """config.duong_dan(root, dia_ban) là nguồn duy nhất của cây dữ liệu (script chuyển cấu trúc: tests/test_chuyen_cau_truc.py)."""
+    """config.paths(root, dia_ban) là nguồn duy nhất của cây dữ liệu (script chuyển cấu trúc: tests/test_chuyen_cau_truc.py)."""
     cfg = commands.paths.config
-    dd = cfg.duong_dan(tmp_path, 'bac_ninh/viet_yen')
+    dd = cfg.paths(tmp_path, 'bac_ninh/viet_yen')
     assert dd['INPUT_EXCEL'] == tmp_path / 'data' / 'bac_ninh' / 'viet_yen' / 'dau_vao' / 'excel'
-    assert dd['LAND_CODES_JSON'].parent == dd['TEMPLATES_REFERENCE'] and dd['THEO_DOI_PATH'].name == cfg.THEO_DOI_FILE
-    assert cfg.TEMPLATES_DIR == cfg.duong_dan(cfg.PROJECT_ROOT)['TEMPLATES_DIR']
+    assert dd['LAND_CODES_JSON'].parent == dd['TEMPLATES_REFERENCE'] and dd['TRACKING_PATH'].name == cfg.TRACKING_FILE
+    assert cfg.TEMPLATES_DIR == cfg.paths(cfg.PROJECT_ROOT)['TEMPLATES_DIR']
 
 
 def test_logview_groups_lines_by_record():

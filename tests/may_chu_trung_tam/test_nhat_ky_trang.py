@@ -307,7 +307,7 @@ def test_chu():
 
 
 def test_moi_viec_trong_ma_deu_co_ten():
-    """Việc / loại viết thẳng trong mã (nhat_ky.ghi, bao_doi, nhap._ghi, viec._ghi, M.NhatKy) có tên tiếng Việt; nhãn nguồn khớp trang web."""
+    """Việc / loại viết thẳng trong mã (nhat_ky.ghi, bao_doi, nhap._write, viec._write, M.NhatKy) có tên tiếng Việt; nhãn nguồn khớp trang web."""
     hd, dt = set(), set()
 
     def them(tap, nut):

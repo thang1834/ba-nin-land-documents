@@ -49,7 +49,7 @@ def sinh():
                 C.ghi_xlsx(nguon(ks, sheet), d)
                 bang = C.doc_lai(d)
                 if ten == 'read_dien':
-                    ca.append([['read_dien', [bang]], C.ma_khung(T.read_dien(d))])
+                    ca.append([['read_dien', [bang]], C.ma_khung(T.read_fill(d))])
                 else:
                     src, in_, thoat = C.chay_in(T.read_source, d)
                     ca.append([['read_source', [bang]], {'thoat': str(thoat.code), 'in': C.dong_in(in_)} if thoat else

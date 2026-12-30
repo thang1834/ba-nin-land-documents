@@ -150,7 +150,7 @@ CHU_DAU = ['=1+1', '+84 912 345 678', '-x', '@SUM(A1)', '=HYPERLINK("http://vi-d
 
 def chu_dau(ws, *ten_cot, dong_ten=2):
     """Ô CHỮ (kiểu 's', như Excel lưu ô dạng Text) bắt đầu bằng = + - @ ở các cột tên `ten_cot`, từ dòng dưới dòng tên cột. Hai bản phải
-    ghi lại là ô chữ nguyên văn, không thành công thức (excel_io.chu_thuan / xlsx::GiaTri::chu_thuan)."""
+    ghi lại là ô chữ nguyên văn, không thành công thức (excel_io.as_text / xlsx::GiaTri::as_text)."""
     cot = {}
     for o in ws[dong_ten]:
         cot.setdefault(str(o.value).strip(), o.column)

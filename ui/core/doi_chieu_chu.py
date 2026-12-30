@@ -3,7 +3,7 @@ Bảng "Đối chiếu chủ" của trang Nhập đơn đăng ký (14/11/2026 �
 sheet phân loại thấy thông tin chủ thiếu thì cập nhật — đã có từ 12/11, core/don_chu —, "nếu khác thì lập bảng so sánh").
 
 - So họ tên trên MỌI đơn đã lưu (core/so_don, chưa xóa) với cột "Thông tin chủ" của danh sách phân loại Bước 1 đã phủ nhật ký quy chủ, mọi
-  sheet (cả Có chủ). Ô Thông tin chủ trống (tien_do.KHONG_CHU) không vào bảng: lưu đơn đã tự điền ô trống của thửa cần quy chủ.
+  sheet (cả Có chủ). Ô Thông tin chủ trống (tien_do.NO_OWNER) không vào bảng: lưu đơn đã tự điền ô trống của thửa cần quy chủ.
 - So tên sau chuẩn hóa (normalize_name): NFC, chữ thường, gộp khoảng trắng, bỏ tiền tố "Ông" / "Bà", đặt dấu thanh kiểu mới (Hoà ≡ Hòa,
   Thuỳ ≡ Thùy). Bằng nhau → không lệch. Kiểu lệch (MISMATCH_LABELS): khac_cach_viet — bằng nhau khi bỏ hết dấu (gõ thiếu dấu, sai dấu);
   chua_nhau — tên này chứa trọn tên kia (vợ chồng "A và B", đứng tên chung); khac_nguoi — còn lại; nhieu_don — thửa có ≥ 2 đơn khác tên.
@@ -48,7 +48,7 @@ def normalize_name(value):
     return unicodedata.normalize('NFC', decomposed)
 
 
-@loi_rust.chon('chu_khong_dau')
+@loi_rust.choose('chu_khong_dau')
 def plain_name(value):
     decomposed = unicodedata.normalize('NFD', normalize_name(value))
     return ' '.join(''.join(char for char in decomposed if unicodedata.category(char) != 'Mn').replace('đ', 'd').split())
@@ -59,7 +59,7 @@ def has_name(value):
     return _co_ten(value)
 
 
-@loi_rust.chon('kieu_lech')
+@loi_rust.choose('kieu_lech')
 def mismatch_kind(form_name, current_name):
     """Tên trên đơn so với Thông tin chủ hiện tại → None (cùng người sau chuẩn hóa) | 'khac_cach_viet' | 'chua_nhau' | 'khac_nguoi'."""
     form_key, current_key = normalize_name(form_name), normalize_name(current_name)
@@ -163,7 +163,7 @@ def journal_rows(session_by_tdp, mismatch_rows):
     by_parcel = {}
     for row in mismatch_rows:
         by_parcel[row['ma_thua']] = row
-    return [{'TDP': row['tdp'], 'Phiên': session_by_tdp.get(row['tdp'], ''), 'Sheet': row['sheet'], QC.COT_MA: row['ma_thua'],
+    return [{'TDP': row['tdp'], 'Phiên': session_by_tdp.get(row['tdp'], ''), 'Sheet': row['sheet'], QC.COLUMN_CODE: row['ma_thua'],
              'Cột': OWNER_INFO_COLUMN, 'Cũ': row['chu_hien'], 'Mới': row['ten_don']} for row in by_parcel.values()]
 
 
@@ -174,9 +174,9 @@ def apply_form_names(paths, session_by_tdp, mismatch_rows):
     from core import ban_do as BD
     rows = journal_rows(session_by_tdp, mismatch_rows)
     if rows:
-        QC.ghi_nhat_ky(paths['BAN_DO_NHAT_KY'], rows)
+        QC.write_journal(paths['MAP_JOURNAL'], rows)
         for tdp, session in {(row['TDP'], row['Phiên']) for row in rows if row['Phiên']}:
-            QC.xep_ghi(BD.step1_path(session), paths['BAN_DO_NHAT_KY'], tdp)
+            QC.arrange_write(BD.step1_path(session), paths['MAP_JOURNAL'], tdp)
     return len(rows)
 
 

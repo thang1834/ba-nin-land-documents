@@ -4,7 +4,7 @@
   thêm → nhat_ky.ghi (trước / sau) → dong_bo.phat (sự kiện cho app) → tra_loi (lưu phản hồi cho khóa lặp). Tất cả trong MỘT giao dịch
   của yêu cầu (csdl.PHIEN): lỗi ở bước nào thì không bước nào được ghi.
 
-GET    /api/v1/dia-ban                     địa bàn người này được xem (admin: tất cả), kèm số thôn và cap_tinh / cap_xa ('Thành phố',
+GET    /api/v1/dia-ban                     địa bàn người này được xem (admin: tất cả), kèm số thôn và province_level_name / commune_level_name ('Thành phố',
                                            'Xã'… — '' khi chưa biết; ô Địa bàn làm việc của bản web)
 GET    /api/v1/dia-ban/{id}/vbdlis/cau-hinh    quyền xem — cấu hình VBDLIS của địa bàn (GĐ C, 07/12/2026)
 POST   /api/v1/dia-ban/{id}/vbdlis/tien-do     quyền sửa — đẩy tiến độ VBDLIS theo TB (Giai đoạn 4 phần server, 20/12/2026):
@@ -18,8 +18,8 @@ GET    /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat quyền xem — CSV đối chi�
 POST   /api/v1/dia-ban                     admin — {ma, ten_tinh, ten_xa, ma_xa?} → 201; mã đã có → 409 da_co
 PATCH  /api/v1/dia-ban/{id}                admin — {phien_ban, ten_tinh?, ten_xa?, ma_xa?}
 GET    /api/v1/dia-ban/{id}/thon           quyền xem — thôn theo thứ tự
-POST   /api/v1/dia-ban/{id}/thon           quyền sửa — {ten, thu_tu?, to_ban_do?, thon_cu?} → 201; tên trùng → 409 da_co
-PATCH  /api/v1/thon/{id}                   quyền sửa — {phien_ban, ten?, thu_tu?, to_ban_do?, thon_cu?}
+POST   /api/v1/dia-ban/{id}/thon           quyền sửa — {ten, thu_tu?, to_ban_do?, old_village?} → 201; tên trùng → 409 da_co
+PATCH  /api/v1/thon/{id}                   quyền sửa — {phien_ban, ten?, thu_tu?, to_ban_do?, old_village?}
 DELETE /api/v1/thon/{id}?phien_ban=…       quyền sửa — bản cũ còn trong nhật ký (`truoc`)"""
 
 import re
@@ -57,7 +57,7 @@ def ra_dia_ban(db, so_thon=None):
 
 def ra_thon(t):
     return {'id': t.id, 'dia_ban_id': t.dia_ban_id, 'ten': t.ten, 'thu_tu': t.thu_tu, 'to_ban_do': t.to_ban_do,
-            'thon_cu': t.thon_cu, 'phien_ban': t.phien_ban}
+            'thon_cu': t.old_village, 'phien_ban': t.phien_ban}
 
 
 class DiaBanVao(BaseModel):
@@ -90,7 +90,7 @@ class ThonSua(BaseModel):
 
 
 def _sach_to(ds):
-    """Số tờ: bỏ trống, bỏ 0 đầu, giữ thứ tự, không trùng (như config.chuan_to của data/)."""
+    """Số tờ: bỏ trống, bỏ 0 đầu, giữ thứ tự, không trùng (như config.normalize_sheet của data/)."""
     out = []
     for x in ds:
         s = str(x).strip()

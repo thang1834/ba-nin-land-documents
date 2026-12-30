@@ -2,7 +2,7 @@
 Đăng nhập tài khoản kho trên máy quản trị (scripts/kho/xac_thuc.py). Trình duyệt mở trang Google, người dùng tự gõ mật khẩu ở đó; token
 lưu mã hóa (DPAPI) trong .secrets/, chỉ dùng được trên đúng máy và tài khoản Windows này.
 
-  python -X utf8 scripts/kho_dang_nhap.py --kho                # đăng nhập tài khoản kho (config.KHO_EMAIL_MAC_DINH)
+  python -X utf8 scripts/kho_dang_nhap.py --kho                # đăng nhập tài khoản kho (config.STORE_EMAIL_DEFAULT)
   python -X utf8 scripts/kho_dang_nhap.py --kho --trang-thai   # đang đăng nhập Gmail nào, dung lượng
   python -X utf8 scripts/kho_dang_nhap.py --kho --dang-xuat    # bỏ token trên máy này
   python -X utf8 scripts/kho_dang_nhap.py --kho --thu-hoi      # báo Google thu hồi token rồi bỏ (mất máy, lộ token)
@@ -32,9 +32,9 @@ OK, WARN, ERR = '✓', '⚠', '✗'
 
 
 def sign_in():
-    vault_email = config.kho_email()
+    vault_email = config.vault_email()
     if not vault_email:
-        print(f'{ERR} Chưa có Gmail tài khoản kho (config.KHO_EMAIL_MAC_DINH hoặc biến GTDD_KHO_EMAIL)')
+        print(f'{ERR} Chưa có Gmail tài khoản kho (config.STORE_EMAIL_DEFAULT hoặc biến GTDD_KHO_EMAIL)')
         return 1
     creds = xac_thuc.dang_nhap_trinh_duyet(email_goi_y=vault_email)
     email = DriveRest(xac_thuc.phien_tu_creds(creds)).about(fields='user(emailAddress)')['user']['emailAddress']
@@ -71,7 +71,7 @@ def _external_error_message(error):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     import lenh_rust                    # BANIN_LENH_RUST có kho-dang-nhap: `banin kho-dang-nhap` (nhường mã 75 → bản này)
-    code = lenh_rust.chay_lenh('kho-dang-nhap', argv, Path(__file__).resolve().parents[1])
+    code = lenh_rust.run_command('kho-dang-nhap', argv, Path(__file__).resolve().parents[1])
     if code is not None:
         return code
     parser = argparse.ArgumentParser(description='Đăng nhập Google tài khoản kho (máy quản trị)')
@@ -88,7 +88,7 @@ def main(argv=None):
             print(f'{OK} Đã bỏ token trên máy này' if xac_thuc.dang_xuat() else f'{WARN} Máy này chưa đăng nhập')
             return 0
         if args.revoke:
-            print(f'{OK} Google đã thu hồi token, đã bỏ token trên máy' if xac_thuc.thu_hoi() else f'{WARN} Máy này chưa đăng nhập')
+            print(f'{OK} Google đã thu hồi token, đã bỏ token trên máy' if xac_thuc.revoke() else f'{WARN} Máy này chưa đăng nhập')
             return 0
         return sign_in()
     except KhoLoi as error:

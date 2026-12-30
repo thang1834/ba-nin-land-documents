@@ -1,6 +1,6 @@
 """
 Chọn bản Python hay bản Rust (module `banin_loi`, rust/crates/ocr) cho RapidOCR — `toa_do.khung_dong`, nên mọi chỗ đọc chữ bằng
-RapidOCR đi theo: đọc mã bìa của trang Tiếp nhận (goi_y_ma.doc_ma / doc_ma_vung), Đổi tên theo mã GCN, khung ô của Bước 4 — docs/
+RapidOCR đi theo: đọc mã bìa của trang Tiếp nhận (code_suggestion.read_code / read_code_region), Đổi tên theo mã GCN, khung ô của Bước 4 — docs/
 ke-hoach-rust.md GĐ5.
 
 Biến môi trường BANIN_OCR_RUST, đọc một lần lúc nạp (module tìm như scripts/loi_rust.py):
@@ -10,8 +10,8 @@ Biến môi trường BANIN_OCR_RUST, đọc một lần lúc nạp (module tìm
                   điểm lệch quá SCORE_TOLERANCE) — không ghi chữ, không ghi ảnh
 
 Biến môi trường BANIN_MA_RUST (cùng ba chế độ, đọc một lần lúc nạp): đọc mã bìa CẢ ĐƯỜNG bằng Rust — cắt biến thể ảnh, RapidOCR từng biến
-thể, bỏ phiếu, vị trí dòng mã (rust/crates/ocr ma_bia + rust/crates/loi ma_bia): goi_y_ma.doc_ma (đọc mã bìa của trang Tiếp nhận, mã
-từng bìa của Đổi tên theo mã GCN), goi_y_ma.doc_ma_vung (khoanh vùng) và nhận loại trang của Đổi tên theo mã GCN (doi_ten_gcn._nhan_trang).
+thể, bỏ phiếu, vị trí dòng mã (rust/crates/ocr ma_bia + rust/crates/loi ma_bia): code_suggestion.read_code (đọc mã bìa của trang Tiếp nhận, mã
+từng bìa của Đổi tên theo mã GCN), code_suggestion.read_code_region (khoanh vùng) và nhận loại trang của Đổi tên theo mã GCN (doi_ten_gcn._page_label).
 Không phụ thuộc BANIN_OCR_RUST (bản Python nhường lại đọc theo công tắc đó). Nhường bản Python (CODE_FALLBACKS): ảnh mà bản Rust không chắc
 cắt / thu nhỏ như Pillow (lớn quá 4 lần cạnh đọc, quá nhỏ), RapidOCR bản Rust lỗi ở bất kỳ biến thể nào. Chế độ so đếm vào CODE_DIFFS: lời
 gọi lệch theo việc, và loại lệch '<việc>:ma' / ':can_kiem' / ':ly_do' / ':khung' / ':loai' / ':tu_khoa' / ':ung_vien' — không ghi mã.
@@ -87,7 +87,7 @@ def _load_reader(m, namespace, threads=None):
         return _reader['result'] is not None
 
 
-def so_dong(a, b):
+def row_count(a, b):
     """Số dòng lệch giữa hai kết quả khung_dong (thiếu / thừa dòng tính mỗi dòng một)."""
     n = abs(len(a) - len(b))
     for p, q in zip(a, b):
@@ -97,14 +97,14 @@ def so_dong(a, b):
     return n
 
 
-def chon_khung_dong(f, m=None, mode=None, namespace=None):
+def choose_frame_row(f, m=None, mode=None, namespace=None):
     """Bọc toa_do.khung_dong(anh, luong=None). Chế độ 0 / không có module: trả nguyên hàm. namespace: không gian tên của module toa_do (mặc
     định f.__globals__ — tra lúc gọi nên thấy cả chỗ vá). RapidOCR của tiến trình đã bị thay sau khi bọc (`_lay_engine` khác lúc bọc — test
     dùng RapidOCR giả) → bản Python."""
     mode = mode or MODE
     if mode not in ('1', 'so'):
         return f
-    m = m or loi_rust.nap()
+    m = m or loi_rust.load()
     if m is None or not hasattr(m, 'ocr_khung_dong'):
         if m is not None:
             _log.warning('module banin_loi bản cũ, chưa có OCR: dùng bản Python')
@@ -112,11 +112,11 @@ def chon_khung_dong(f, m=None, mode=None, namespace=None):
     namespace = f.__globals__ if namespace is None else namespace
     original_engine = namespace.get('_lay_engine')
 
-    def use_rust(luong=None):
-        return namespace.get('_lay_engine') is original_engine and _load_reader(m, namespace, luong)
+    def use_rust(flow=None):
+        return namespace.get('_lay_engine') is original_engine and _load_reader(m, namespace, flow)
 
-    def rust(anh):
-        img = namespace['_anh'](anh)
+    def rust(image):
+        img = namespace['_anh'](image)
         max_side = namespace['CANH_ANH']
         if max(img.size) > max_side:
             img = img.copy()
@@ -124,22 +124,22 @@ def chon_khung_dong(f, m=None, mode=None, namespace=None):
         return [list(d) for d in m.ocr_khung_dong(img.tobytes(), img.width, img.height)]
 
     @wraps(f)
-    def run(anh, luong=None):
-        if not use_rust(luong):
-            return f(anh, luong)
+    def run(image, flow=None):
+        if not use_rust(flow):
+            return f(image, flow)
         try:
-            return rust(anh)
+            return rust(image)
         except Exception as e:  # noqa: BLE001 — bản Rust hỏng / ảnh lạ: bản Python đọc (và báo lỗi của nó nếu có)
             _log.warning('RapidOCR bản Rust lỗi, dùng bản Python: %s', type(e).__name__)
-            return f(anh, luong)
+            return f(image, flow)
 
     @wraps(f)
-    def compare(anh, luong=None):
-        result = f(anh, luong)
-        if not use_rust(luong):
+    def compare(image, flow=None):
+        result = f(image, flow)
+        if not use_rust(flow):
             return result
         try:
-            n = so_dong(result, rust(anh))
+            n = row_count(result, rust(image))
         except Exception as e:  # noqa: BLE001
             DIFFS['loi'] += 1
             _log.warning('RapidOCR bản Rust lỗi: %s', type(e).__name__)
@@ -161,13 +161,13 @@ CODE_FALLBACKS = Counter()                   # việc → số lần bản Rust 
 
 
 def _wrap_code(name, f, rust, diff_kinds, thread_count, m, mode, namespace):
-    """Bọc hàm đọc mã của goi_y_ma / doi_ten_gcn. rust(m, namespace, *a) → kết quả cùng dạng f(*a); diff_kinds(py, rs) → [loại lệch]; thread_count(a, kw) →
+    """Bọc hàm đọc mã của code_suggestion / doi_ten_gcn. rust(m, namespace, *a) → kết quả cùng dạng f(*a); diff_kinds(py, rs) → [loại lệch]; thread_count(a, kw) →
     số luồng onnxruntime của lời gọi (nạp máy đọc lần đầu). namespace: không gian tên của module toa_do (tra lúc gọi: test vá khung_dong /
     _lay_engine / co_rapidocr thì bản Python chạy). Lời gọi có `dong=` (test) luôn bản Python."""
     mode = mode or CODE_MODE
     if mode not in ('1', 'so'):
         return f
-    m = m or loi_rust.nap()
+    m = m or loi_rust.load()
     if m is None or not hasattr(m, 'ocr_doc_ma'):
         if m is not None:
             _log.warning('module banin_loi bản cũ, chưa có đọc mã bìa: dùng bản Python')
@@ -214,8 +214,8 @@ def _wrap_code(name, f, rust, diff_kinds, thread_count, m, mode, namespace):
     return run if mode == '1' else compare
 
 
-def _rgb(namespace, anh):
-    img = namespace['_anh'](anh)
+def _rgb(namespace, image):
+    img = namespace['_anh'](image)
     return img.tobytes(), img.width, img.height
 
 
@@ -225,10 +225,10 @@ def _frame_differs(a, b):
     return a is not None and max(abs(float(x) - float(y)) for x, y in zip(a, b)) > FRAME_TOLERANCE
 
 
-def chon_doc_ma(f, m=None, mode=None, namespace=None):
-    """Bọc goi_y_ma.doc_ma(anh, luong=2, *, dong=None). namespace: vars(toa_do)."""
-    def rust(m, namespace, anh, luong=None):
-        return m.ocr_doc_ma(*_rgb(namespace, anh))
+def choose_read_code(f, m=None, mode=None, namespace=None):
+    """Bọc code_suggestion.read_code(anh, luong=2, *, dong=None). namespace: vars(toa_do)."""
+    def rust(m, namespace, image, flow=None):
+        return m.ocr_doc_ma(*_rgb(namespace, image))
 
     def diff_kinds(p, r):
         kinds = [k for k in ('ma', 'can_kiem', 'ly_do', 'ung_vien') if p.get(k) != r.get(k)]
@@ -236,10 +236,10 @@ def chon_doc_ma(f, m=None, mode=None, namespace=None):
     return _wrap_code('doc_ma', f, rust, diff_kinds, lambda a, kw: a[1] if len(a) > 1 else kw.get('luong', 2), m, mode, namespace)
 
 
-def chon_doc_ma_vung(f, m=None, mode=None, namespace=None):
-    """Bọc goi_y_ma.doc_ma_vung(anh, vung, luong=2, *, dong=None)."""
-    def rust(m, namespace, anh, region, luong=None):
-        code, candidates = m.ocr_doc_ma_vung(*_rgb(namespace, anh), [float(v) for v in region])
+def choose_read_code_region(f, m=None, mode=None, namespace=None):
+    """Bọc code_suggestion.read_code_region(anh, vung, luong=2, *, dong=None)."""
+    def rust(m, namespace, image, region, flow=None):
+        code, candidates = m.ocr_doc_ma_vung(*_rgb(namespace, image), [float(v) for v in region])
         return {'ma': code, 'ung_vien': list(candidates)}
 
     def diff_kinds(p, r):
@@ -247,9 +247,9 @@ def chon_doc_ma_vung(f, m=None, mode=None, namespace=None):
     return _wrap_code('doc_ma_vung', f, rust, diff_kinds, lambda a, kw: a[2] if len(a) > 2 else kw.get('luong', 2), m, mode, namespace)
 
 
-def chon_nhan_trang(f, m=None, mode=None, namespace=None):
-    """Bọc doi_ten_gcn._nhan_trang(img, luong=None) → (loại trang, số từ khóa mặt trong)."""
-    def rust(m, namespace, img, luong=None):
+def choose_receive_page(f, m=None, mode=None, namespace=None):
+    """Bọc doi_ten_gcn._page_label(img, luong=None) → (loại trang, số từ khóa mặt trong)."""
+    def rust(m, namespace, img, flow=None):
         return tuple(m.ocr_nhan_trang(*_rgb(namespace, img)))
 
     def diff_kinds(p, r):

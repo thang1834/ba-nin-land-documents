@@ -6,7 +6,7 @@ datetime → {"$gio": isoformat}, date → {"$ngay": iso}, float không hữu h�
 {"$khac": [str, bool]}. Lỗi của hàm → {"$loi": [tên ngoại lệ, câu]} (câu chỉ giữ khi là ValueError; ngoại lệ khác bản Rust trả "nhường").
 
 Chụp workbook (chup): {"sheet": [{"ten", "o": [[dòng, cột, giá trị, số kiểu | null, (1 nếu là MergedCell)]], "gop": [vùng], "cao": [[dòng,
-cao]], "cot": [[chữ cột, rộng, ẩn]], "khung", "in": [hướng, vừa trang, rộng, cao]}], "kieu": [kiểu], "mac_dinh": kiểu, "mo", "tinh_lai"};
+cao]], "cot": [[chữ cột, rộng, ẩn]], "khung", "in": [hướng, vừa trang, rộng, cao]}], "kieu": [kiểu], "mac_dinh": kiểu, "mo", "recalculate"};
 kiểu = [[phông: tên, cỡ, đậm, màu], [nền: loại, màu], dạng số, [canh: ngang, dọc, xuống dòng], [viền trái, phải, trên, dưới],
 [khóa, ẩn]]. Ô có trong "o" khi có giá trị, có kiểu khác mặc định của sổ, hoặc là ô bị gộp; kiểu đánh số theo lần gặp đầu.
 """
@@ -131,16 +131,16 @@ def chup(wb):
 
 
 def luu_mo(wb, **kw):
-    """Ghi workbook ra byte rồi mở lại như lượt chạy thật (bao_cao_ngay._mo_bao_cao)."""
+    """Ghi workbook ra byte rồi mở lại như lượt chạy thật (bao_cao_ngay._open_report)."""
     buf = io.BytesIO()
     wb.save(buf)
     return openpyxl.load_workbook(io.BytesIO(buf.getvalue()), **kw)
 
 
-# ---------------------------------------------------------------- nguồn giả (NguonMay / NguonCsdl)
+# ---------------------------------------------------------------- nguồn giả (MachineSource / DatabaseSource)
 def nguon(d):
-    """Nguồn giả từ dict d: to_thon, thon_cu, thua_buoc1, ho_so, thon, nhat_ky_loi; 'so_ban_giao' / 'quy_doi_to' có khóa thì nguồn có
-    hàm đó (hasattr) — so_ban_giao là {"$loi": câu} thì hàm ném ValueError câu đó."""
+    """Nguồn giả từ dict d: sheet_village, old_village, parcel_step1, ho_so, thon, nhat_ky_loi; 'handover_count' / 'convert_sheet' có khóa thì nguồn có
+    hàm đó (hasattr) — handover_count là {"$loi": câu} thì hàm ném ValueError câu đó."""
     ham = {
         'to_thon': lambda self: d['to_thon'],
         'thon_cu': lambda self: d['thon_cu'],
@@ -176,68 +176,68 @@ def ma_hoa_nguon(d):
 
 # ---------------------------------------------------------------- gọi hàm Python theo tên ca
 HAM_THUAN = {
-    'khoa_tdp': lambda a: B.khoa_tdp(a['ten']),
-    'khop_sheet_tdp': lambda a: B.khop_sheet_tdp(a['ten_sheet']),
-    'ten_sheet': lambda a: B.ten_sheet(a['ten']),
-    'chu_thon': lambda a: B.chu_thon(a['cap_xa']),
-    'so_viet': lambda a: B._so_viet(a['n']),
-    'cau_phan_khai': lambda a: B.cau_phan_khai(a['tk']),
-    'to_cua': lambda a: B._to_cua(a['ma']),
-    'loai_cua': lambda a: B.loai_cua(a['b']),
-    'khoang_quy_doi': lambda a: B.khoang_quy_doi(a['bang']),
-    'to_don_quy_doi': lambda a: B.to_don_quy_doi(a['ma'], a['khoang'], a['b1'], a['k']),
-    'gop_ho_so': lambda a: B.gop_ho_so(a['cac_dong']),
-    'nhom_thon_cu': lambda a: B.nhom_thon_cu(a['thon'], a['to_thon'], a['thon_cu'], a['quy_doi']),
-    'nhom_quy_doi': lambda a: B.nhom_quy_doi(a['quy_doi']),
-    'nhom_luu_y': lambda a: B.nhom_luu_y(a['tk'], a['bo_qua']),
-    'so': lambda a: B._so(a['v']),
-    'so_tay': lambda a: B._so_tay(a['v']),
-    'ngay': lambda a: B._ngay(a['v']),
+    'khoa_tdp': lambda a: B.tdp_key(a['ten']),
+    'khop_sheet_tdp': lambda a: B.match_tdp_sheet(a['ten_sheet']),
+    'ten_sheet': lambda a: B.sheet_name(a['ten']),
+    'chu_thon': lambda a: B.village_owner(a['cap_xa']),
+    'so_viet': lambda a: B._written_number(a['n']),
+    'cau_phan_khai': lambda a: B.declaration_sentence(a['tk']),
+    'to_cua': lambda a: B._sheet_of(a['ma']),
+    'loai_cua': lambda a: B.kind_of(a['b']),
+    'khoang_quy_doi': lambda a: B.conversion_range(a['bang']),
+    'to_don_quy_doi': lambda a: B.converted_form_sheet(a['ma'], a['khoang'], a['b1'], a['k']),
+    'gop_ho_so': lambda a: B.merge_dossiers(a['cac_dong']),
+    'nhom_thon_cu': lambda a: B.old_village_group(a['thon'], a['to_thon'], a['thon_cu'], a['quy_doi']),
+    'nhom_quy_doi': lambda a: B.conversion_group(a['quy_doi']),
+    'nhom_luu_y': lambda a: B.note_group(a['tk'], a['bo_qua']),
+    'so': lambda a: B._number(a['v']),
+    'so_tay': lambda a: B._manual_number(a['v']),
+    'ngay': lambda a: B._date(a['v']),
 }
 
 
 def _so_lieu_thon(a):
     tk = {}
-    out, cb = B.so_lieu_thon(nguon(a['nguon']), a['thon'], tk)
+    out, cb = B.village_figures(nguon(a['nguon']), a['thon'], tk)
     return out, cb, tk
 
 
 HAM_NGUON = {
     'so_lieu_thon': _so_lieu_thon,
-    'so_lieu_hien_tai': lambda a: B.so_lieu_hien_tai(nguon(a['nguon']), a['cac_sheet']),
+    'so_lieu_hien_tai': lambda a: B.current_figures(nguon(a['nguon']), a['cac_sheet']),
 }
 
 
 def _dien_sheet_thon(wb, a):
     tu_dem = {}
-    doi = B.dien_sheet_thon(wb[a['sheet']], a['ngay'], a['so_lieu'], a['tu_dem_cu'], tu_dem)
+    doi = B.fill_village_sheet(wb[a['sheet']], a['ngay'], a['so_lieu'], a['tu_dem_cu'], tu_dem)
     return doi, tu_dem
 
 
 def _luot(wb, a):
     """Phần ghi của một lượt chay(): điền, dựng lại hai sheet tờ bản đồ, sheet LƯU Ý (cùng thứ tự, cùng workbook)."""
-    kq = B.dien_bao_cao(wb, a['ngay'], a['so_lieu'], a['tu_dem_cu'], a['thong_ke'])
-    B.dung_sheet_dia_ban(wb, a['thon'], a['to_thon'], a['thon_cu'], a['quy_doi'])
-    B.dung_sheet_luu_y(wb, a['ngay'], a['thong_ke'], a['bo_qua'])
+    kq = B.fill_report(wb, a['ngay'], a['so_lieu'], a['tu_dem_cu'], a['thong_ke'])
+    B.use_locality_sheet(wb, a['thon'], a['to_thon'], a['thon_cu'], a['quy_doi'])
+    B.use_note_sheet(wb, a['ngay'], a['thong_ke'], a['bo_qua'])
     return kq
 
 
 HAM_SO = {                                            # nhận workbook a['so'] (sửa tại chỗ)
     'dien_sheet_thon': _dien_sheet_thon,
-    'cap_nhat_khung': lambda wb, a: B.cap_nhat_khung(wb, a['thong_ke']),
-    'dien_ky_tu_dong': lambda wb, a: B.dien_ky_tu_dong(wb, a['ngay']),
-    'dien_bao_cao': lambda wb, a: B.dien_bao_cao(wb, a['ngay'], a['so_lieu'], a['tu_dem_cu'], a['thong_ke']),
-    'dung_sheet_dia_ban': lambda wb, a: B.dung_sheet_dia_ban(wb, a['thon'], a['to_thon'], a['thon_cu'], a['quy_doi']),
-    'dung_sheet_luu_y': lambda wb, a: B.dung_sheet_luu_y(wb, a['ngay'], a['thong_ke'], a['bo_qua']),
-    'ghi_nhap_tay': lambda wb, a: B.ghi_nhap_tay(wb, a['thon'], a['phan_khai'], a['ban_giao'], a['ngay']),
-    'ghi_ky': lambda wb, a: B.ghi_ky(wb, a['ky']),
-    'dong_tong_hop': lambda wb, a: B.dong_tong_hop(B._sheet_tong(wb)),
+    'cap_nhat_khung': lambda wb, a: B.update_frame(wb, a['thong_ke']),
+    'dien_ky_tu_dong': lambda wb, a: B.fill_auto_sign(wb, a['ngay']),
+    'dien_bao_cao': lambda wb, a: B.fill_report(wb, a['ngay'], a['so_lieu'], a['tu_dem_cu'], a['thong_ke']),
+    'dung_sheet_dia_ban': lambda wb, a: B.use_locality_sheet(wb, a['thon'], a['to_thon'], a['thon_cu'], a['quy_doi']),
+    'dung_sheet_luu_y': lambda wb, a: B.use_note_sheet(wb, a['ngay'], a['thong_ke'], a['bo_qua']),
+    'ghi_nhap_tay': lambda wb, a: B.write_manual_entry(wb, a['thon'], a['phan_khai'], a['ban_giao'], a['ngay']),
+    'ghi_ky': lambda wb, a: B.write_sign(wb, a['ky']),
+    'dong_tong_hop': lambda wb, a: B.row_total_box(B._sheet_total(wb)),
     'luot': _luot,
 }
 
 
 class _ChuyenLibreOffice:
-    """kiem_tinh_lai: thay LibreOffice bằng file đã "tính" sẵn (giá trị ở chỗ công thức) — phần đọc kết quả vẫn là của script."""
+    """check_recalculation: thay LibreOffice bằng file đã "tính" sẵn (giá trị ở chỗ công thức) — phần đọc kết quả vẫn là của script."""
 
     def __init__(self, nd):
         self.nd = nd
@@ -252,11 +252,11 @@ class _ChuyenLibreOffice:
 
 
 def goi(ham, a):
-    """Chạy hàm Python của ca `ham` với tham số a (đối tượng Python; workbook ở a['so'], doc_noi_dung / kiem_tinh_lai nhận byte ở
-    a['nd']). → (vào đã mã hóa, ra đã mã hóa). Bật / tắt config.BAN_PHAT_HANH theo a['ban_phat_hanh']."""
+    """Chạy hàm Python của ca `ham` với tham số a (đối tượng Python; workbook ở a['so'], read_content / check_recalculation nhận byte ở
+    a['nd']). → (vào đã mã hóa, ra đã mã hóa). Bật / tắt config.RELEASE theo a['ban_phat_hanh']."""
     vao = {k: (ma_hoa_nguon(v) if k == 'nguon' else ma_hoa(v)) for k, v in a.items() if k not in ('so', 'nd')}
-    cu = config.BAN_PHAT_HANH
-    config.BAN_PHAT_HANH = bool(a.get('ban_phat_hanh'))
+    cu = config.RELEASE
+    config.RELEASE = bool(a.get('ban_phat_hanh'))
     try:
         if ham in HAM_THUAN or ham in HAM_NGUON:
             try:
@@ -265,21 +265,21 @@ def goi(ham, a):
                 return vao, loi(e)
         if ham == 'tao_mau':
             try:
-                wb = B.tao_mau(a['ten_dia_ban'], a['thon'], a['cap_xa'], a['ky'])
+                wb = B.create_template(a['ten_dia_ban'], a['thon'], a['cap_xa'], a['ky'])
             except Exception as e:  # noqa: BLE001
                 return vao, loi(e)
             return vao, {'so': chup(wb), 'kq': None}
         if ham == 'doc_noi_dung':
             vao['so'] = chup(openpyxl.load_workbook(io.BytesIO(a['nd'])))
             try:
-                return vao, {'kq': ma_hoa(B.doc_noi_dung(a['nd']))}
+                return vao, {'kq': ma_hoa(B.read_content(a['nd']))}
             except Exception as e:  # noqa: BLE001
                 return vao, loi(e)
         if ham == 'kiem_tinh_lai':
             vao['so'] = chup(openpyxl.load_workbook(io.BytesIO(a['nd']), data_only=True))
             try:
                 with _ChuyenLibreOffice(a['nd']):
-                    return vao, {'kq': ma_hoa(B.kiem_tinh_lai(b'', {'tdp': dict.fromkeys(a['tdp'])}))}
+                    return vao, {'kq': ma_hoa(B.check_recalculation(b'', {'tdp': dict.fromkeys(a['tdp'])}))}
             except Exception as e:  # noqa: BLE001
                 return vao, loi(e)
         wb = a['so']
@@ -290,4 +290,4 @@ def goi(ham, a):
             return vao, loi(e)
         return vao, {'so': chup(wb), 'kq': ma_hoa(kq)}
     finally:
-        config.BAN_PHAT_HANH = cu
+        config.RELEASE = cu

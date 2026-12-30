@@ -43,13 +43,13 @@ def _bo_gio(b):
 @pytest.fixture
 def cay(dia_ban_tam):
     cfg = dia_ban_tam
-    cfg.luu_thon(['An Đức', 'Chợ Sa'], to_ban_do={'An Đức': ['7', '8']}, thon_cu={'An Đức': {'Triệu': ['26']}})
-    cfg.luu_ma_xa('07519')
-    cfg.luu_dia_chi_2_cap({'xa_moi': 'Xã Phú Mẫu', 'tinh_moi': 'Tỉnh Thử', 'xa_cu': ['Cũ Một', 'Cũ Hai'],
+    cfg.save_villages(['An Đức', 'Chợ Sa'], sheet_map={'An Đức': ['7', '8']}, old_village={'An Đức': {'Triệu': ['26']}})
+    cfg.save_commune_code('07519')
+    cfg.save_two_level_address({'xa_moi': 'Xã Phú Mẫu', 'tinh_moi': 'Tỉnh Thử', 'xa_cu': ['Cũ Một', 'Cũ Hai'],
                            'thon_doi': {'Triệu': 'An Đức'}})
-    cfg.luu_ten('Tỉnh Thử', 'Phú Mẫu')
-    cfg.tao_dia_ban('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)
-    cfg.luu_dia_ban('t/p', cfg.DATA_ROOT)
+    cfg.save_name('Tỉnh Thử', 'Phú Mẫu')
+    cfg.create_locality('Bắc Ninh', 'Cẩm Lý', root=cfg.DATA_ROOT)
+    cfg.save_locality('t/p', cfg.DATA_ROOT)
     return Path(cfg.DATA_ROOT)
 
 

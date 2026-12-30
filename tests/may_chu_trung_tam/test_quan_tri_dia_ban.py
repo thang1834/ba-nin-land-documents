@@ -6,7 +6,7 @@ import pytest
 from trung_tam import mo_hinh as M
 
 URL = '/api/v1/quan-tri-dia-ban'
-# Địa bàn giả thu_nghiem/que_thu: mã thật (bac_ninh/cam_ly…) có bảng sẵn trong config.DIA_CHI_2_CAP / QUY_DOI_TO làm lệch phép so
+# Địa bàn giả thu_nghiem/que_thu: mã thật (bac_ninh/cam_ly…) có bảng sẵn trong config.ADDRESS_2_LEVEL / SHEET_CONVERSION làm lệch phép so
 
 
 @pytest.fixture
@@ -76,7 +76,7 @@ def test_tinh_them_sua_va_tao_xa(may_khach, qt, phien):
     assert tq['tinh'] == [{'ma': 'thu_nghiem', 'ten': 'Thử Nghiệm Mới', 'cap': 'Thành phố', 'rieng': True}]
     x = tq['ds'][0]
     assert (x['cap_tinh'], x['cap_xa'], x['ma_xa'], x['dia_chi_2_cap'], x['xa_cu'], x['tren_may']) == ('Thành phố', 'Xã', '07519', True, ['Vũ Xá', 'Đan Hội'], True)
-    # ô Địa bàn làm việc của bản web ghi chữ cấp thật (17/11/2026): danh sách địa bàn trả cùng cap_tinh / cap_xa với Tổng quan
+    # ô Địa bàn làm việc của bản web ghi chữ cấp thật (17/11/2026): danh sách địa bàn trả cùng province_level_name / commune_level_name với Tổng quan
     d = may_khach.get('/api/v1/dia-ban', headers=qt).json()[0]
     assert (d['ma'], d['cap_tinh'], d['cap_xa']) == ('thu_nghiem/que_thu', 'Thành phố', 'Xã')
 
@@ -129,7 +129,7 @@ def test_bang_thon_thay_ca_bang(may_khach, qt, phien):
     phien.expire_all()
     thon = {t.ten: t for t in phien.query(M.Thon)}
     assert set(thon) == {'An Đức', 'Tam Kiệu Mới'} and thon['An Đức'].id == id_cu['An Đức']       # thôn giữ tên thì giữ bản ghi
-    assert thon['An Đức'].to_ban_do == ['12'] and thon['An Đức'].thon_cu == {'Đức Cũ': ['3']} and thon['Tam Kiệu Mới'].thu_tu == 1
+    assert thon['An Đức'].to_ban_do == ['12'] and thon['An Đức'].old_village == {'Đức Cũ': ['3']} and thon['Tam Kiệu Mới'].thu_tu == 1
     db = phien.query(M.DiaBan).filter_by(ma=ma).one()
     assert db.cau_hinh['dia_chi_2_cap']['thon_doi'] == {'Đức Thượng': 'An Đức'}
     assert sorted(n.truoc['ten'] for n in phien.query(M.NhatKy).filter_by(doi_tuong='thon', hanh_dong='xoa')) == ['Chợ Sa', 'Tam Kiệu']

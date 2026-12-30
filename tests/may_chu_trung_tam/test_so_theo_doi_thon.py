@@ -35,10 +35,10 @@ def db(phien, tmp_path):
     _ghi_so(goc / 'data' / 'tinh_t' / 'xa_q' / 'theo_doi' / 'THEO_DOI_GCN.xlsx', [
         _dong_so('12_34', 'Chủ Giả Một', **{TO3: '1'}),
         _dong_so('47_5', 'Chủ Giả Hai', **{TO3: '2', 'Diện tích': '50'}),
-        _dong_so('7_8', 'Chủ Giả Ba', **{TO3: '3', T.DA_THU: T.DA_THU, T.HO_SO_GCN: 'AB 000123', T.PHIEN_GCN: 'ocr_thon_b'}),
-        _dong_so('9_9', '', nguon='NN - Chưa có chủ', **{T.DON_DKDD: 'CHUACOGIAY_04321_9_9', T.DA_THU_CCCD: T.DA_THU_CCCD}),
+        _dong_so('7_8', 'Chủ Giả Ba', **{TO3: '3', T.COLLECTED_GCN: T.COLLECTED_GCN, T.DOSSIER_GCN: 'AB 000123', T.SESSION_GCN: 'ocr_thon_b'}),
+        _dong_so('9_9', '', nguon='NN - Chưa có chủ', **{T.DKDD_FORM: 'CHUACOGIAY_04321_9_9', T.COLLECTED_CCCD: T.COLLECTED_CCCD}),
         _dong_so('55_1', 'Chủ Giả Năm', **{TO3: '9'}),
-        _dong_so('99_1', 'Chủ Giả Ocr', nguon=T.SHEET_OCR, **{'Tình trạng cấp GCN': 'Đã cấp', T.HO_SO_GCN: 'CD 000001'})])
+        _dong_so('99_1', 'Chủ Giả Ocr', nguon=T.SHEET_OCR, **{'Tình trạng cấp GCN': 'Đã cấp', T.DOSSIER_GCN: 'CD 000001'})])
     nhap_so_theo_doi(phien, MA_DB, goc)
     phien.commit()
     return d
@@ -65,7 +65,7 @@ def test_tong_hop_theo_thon_va_thon_cu_dung_quy_tac_buoc_1(may_khach, vao, db):
     assert [n['ten'] for n in d['nhom_thon']] == ['Thôn A', 'Thôn B', 'Chưa gán thôn']
     assert _nhom(d) == {'Thôn A': (2, 0, 0, 2), 'Thôn B': (2, 1, 0, 1), 'Chưa gán thôn': (2, 0, 1, 1)}
     assert d['tong'] == 5                                    # bảng dòng chưa lọc thôn: cả sheet
-    # thôn cũ: theo tờ 3 cấp trong thôn mới ('02' khai trong thon_cu khớp tờ 3 cấp '2'); 47_5 tờ 3 cấp 2 không thuộc B1
+    # thôn cũ: theo tờ 3 cấp trong thôn mới ('02' khai trong old_village khớp tờ 3 cấp '2'); 47_5 tờ 3 cấp 2 không thuộc B1
     d = _doc(may_khach, h, db.id, theo='thon_cu')
     assert [n['ten'] for n in d['nhom_thon']] == ['A1', 'A2', 'B1', 'Chưa gán thôn cũ']
     assert _nhom(d) == {'A1': (1, 0, 0, 1), 'A2': (1, 0, 0, 1), 'B1': (1, 1, 0, 0), 'Chưa gán thôn cũ': (2, 0, 1, 1)}
@@ -99,7 +99,7 @@ def test_loi_tham_so_theo_thon(may_khach, vao, db, phien):
     assert _doc(may_khach, h, db.id, 422, theo='thon', thon='Thôn C')['truong'] == 'thon'      # chưa khai tờ: không có trong danh sách
     # địa bàn chưa khai tờ của thôn nào: không xem theo thôn được
     for t in phien.query(M.Thon).filter_by(dia_ban_id=db.id):
-        t.to_ban_do, t.thon_cu = [], {}
+        t.to_ban_do, t.old_village = [], {}
     phien.commit()
     d = _doc(may_khach, h, db.id)
     assert d['co_thon'] is False and d['co_thon_cu'] is False
@@ -107,9 +107,9 @@ def test_loi_tham_so_theo_thon(may_khach, vao, db, phien):
 
 
 def test_phan_thon_khop_tach_theo_thon_cua_buoc_1(phien, db):
-    """Cùng hàm config.thon_cua_thua với Bước 1: thôn cũ tách (khai ở hai thôn mới) vào cả hai thôn mới."""
+    """Cùng hàm config.village_of_parcel với Bước 1: thôn cũ tách (khai ở hai thôn mới) vào cả hai thôn mới."""
     t = phien.query(M.Thon).filter_by(dia_ban_id=db.id, ten='Thôn B').one()
-    t.thon_cu = {'B1': ['3'], 'A1': []}                     # A1 tách: một phần về Thôn B (không kèm tờ)
+    t.old_village = {'B1': ['3'], 'A1': []}                     # A1 tách: một phần về Thôn B (không kèm tờ)
     phien.commit()
     pt = TT.PhanThon(phien, db.id)
     assert pt.nhom('12', '1', 'thon') == {'Thôn A': ['A1'], 'Thôn B': ['A1']}
@@ -118,7 +118,7 @@ def test_phan_thon_khop_tach_theo_thon_cua_buoc_1(phien, db):
     assert pt.nhom('7', '8', 'thon_cu') == {'Chưa gán thôn cũ': ['Thôn B']}
     import importlib
     B1 = importlib.import_module('1_process_land_data')
-    assert (TT.chua_gan('thon'), TT.chua_gan('thon_cu')) == (B1.CHUA_GAN_THON, B1.CHUA_GAN_THON_CU)
+    assert (TT.chua_gan('thon'), TT.chua_gan('thon_cu')) == (B1.PENDING_ASSIGN_VILLAGE, B1.PENDING_ASSIGN_OLD_VILLAGE)
 
 
 # ------------------------------------------------------------------------------------------------------------ Google Sheet
@@ -180,7 +180,7 @@ def test_sheet_tu_cap_nhat_khi_so_doi_chi_dia_ban_da_co_sheet(may_khach, vao, db
     # sửa một dòng trên trang: lượt nền đưa bản mới lên CHÍNH Sheet đó
     dong = next(x for x in _doc(may_khach, sua, db.id, theo='thon', thon='Thôn A')['dong'] if x['Mã tờ-thửa'] == '12_34')
     r = may_khach.patch(f'/api/v1/so-theo-doi/{dong["id"]}', headers=sua, json={'phien_ban': dong['phien_ban'],
-                                                                               'thay_doi': {T.DA_THU: T.DA_THU}})
+                                                                               'thay_doi': {T.COLLECTED_GCN: T.COLLECTED_GCN}})
     assert r.status_code == 200, r.text
     quen(app_thu)                                               # như máy chủ vừa khởi động lại: tìm lại Sheet theo thuộc tính
     assert SDS.chay_mot_luot(app_thu) == {db.id: id_s} and drive.so_tai_len == n + 1

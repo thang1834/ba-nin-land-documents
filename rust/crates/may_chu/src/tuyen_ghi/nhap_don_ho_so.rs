@@ -14,8 +14,8 @@
 //! - manifest / tổng kết gộp bằng `buoc_4_chung::gop_manifest` / `gop_tong_ket`; dòng bảng: `so_sach::ra_soat::tao` rồi `doc` (như
 //!   `review.write_review` rồi `read_review(full=True)`), đặt "Đã kiểm" + ghi chú, áp vào bảng bằng `tho_ocr_xong::ap_bang`.
 //!
-//! `tong_ket.dia_ban` = `config.DIA_BAN` của tiến trình Python. Máy chủ không chọn địa bàn (None) → bản Rust ghi null; nguồn của
-//! `config.chon_dia_ban` (biến `GTDD_DIA_BAN`, `<GTDD_DATA_ROOT hay gốc dự án>/data/cau_hinh.json`) cho ra một địa bàn hay đọc không
+//! `tong_ket.dia_ban` = `config.LOCALITY` của tiến trình Python. Máy chủ không chọn địa bàn (None) → bản Rust ghi null; nguồn của
+//! `config.choose_locality` (biến `GTDD_DIA_BAN`, `<GTDD_DATA_ROOT hay gốc dự án>/data/cau_hinh.json`) cho ra một địa bàn hay đọc không
 //! chắc → nhường Python trước lệnh ghi đầu tiên ([`co_dia_ban_chon`] — cửa chạy cùng thư mục với banin-api; `GTDD_DIA_BAN` /
 //! `GTDD_DATA_ROOT` nằm ở trung_tam.env mà cả hai đơn vị cùng đọc — banin-api còn đọc thêm /etc/banin/rust.env, cửa thì không).
 //!
@@ -431,7 +431,7 @@ fn dem_trang_byte(b: &[u8]) -> Option<u32> {
     (n > 0 && i64::from(n) == dem).then_some(n)
 }
 
-/// `config.chon_dia_ban(DATA_ROOT)` của tiến trình máy chủ Python (đọc lúc nạp config) có ra một địa bàn không — khi có, `config.DIA_BAN`
+/// `config.choose_locality(DATA_ROOT)` của tiến trình máy chủ Python (đọc lúc nạp config) có ra một địa bàn không — khi có, `config.LOCALITY`
 /// (ghi vào `tong_ket.dia_ban`) khác None mà bản Rust không tự tính chắc được. `bien`: giá trị biến `GTDD_DIA_BAN`; `goc`: gốc dữ liệu
 /// (`GTDD_DATA_ROOT` hay gốc dự án). Biến có chữ → dùng nó (`.strip()`); không thì `<goc>/data/cau_hinh.json` khóa `dia_ban`. Không đọc chắc
 /// (tệp hỏng, khóa không phải chữ, không phải dict) → true (nhường: bản Python làm, đúng giá trị của nó).
@@ -777,7 +777,7 @@ fn tinh(v: &Vao<'_>) -> Kq<Ra> {
         &them,
         Some(&lan),
     ))?;
-    // config.DIA_BAN của tiến trình máy chủ (không chọn địa bàn — chọn thì luu_ho_so đã nhường) → None
+    // config.LOCALITY của tiến trình máy chủ (không chọn địa bàn — chọn thì luu_ho_so đã nhường) → None
     tk.dat("dia_ban", cj::J::Rong);
     // ocr_lai cũ giữ (gop_tong_ket của crate chưa làm phần OCR lại)
     if let Some(cj::J::Tu(ol)) = tk_cu.and_then(|c| c.lay("ocr_lai")) {
@@ -1084,10 +1084,10 @@ pub async fn luu_ho_so(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         }
         None => None,
     };
-    // tong_ket.dia_ban = config.DIA_BAN của tiến trình Python: chỉ ghi được null — máy chủ chọn địa bàn thì để bản Python làm (trước phần
+    // tong_ket.dia_ban = config.LOCALITY của tiến trình Python: chỉ ghi được null — máy chủ chọn địa bàn thì để bản Python làm (trước phần
     // đọc nặng: tệp của đơn, cả sổ theo dõi)
     if may_chu_chon_dia_ban() {
-        return Err(nhuong("máy chủ Python chọn địa bàn (config.DIA_BAN → tong_ket.dia_ban)"));
+        return Err(nhuong("máy chủ Python chọn địa bàn (config.LOCALITY → tong_ket.dia_ban)"));
     }
     // ---- đọc trước mọi lệnh ghi: tệp của đơn, sổ theo dõi, số ID dòng, bảng của phiên
     let mut tep_don: Vec<(String, i64, String)> = vec![(

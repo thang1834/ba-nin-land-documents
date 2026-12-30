@@ -5,7 +5,7 @@ Tiếp nhận, và sửa / xóa / chụp lại CCCD của đơn đã lưu).
 data/<địa bàn>/nhap_don/<YYYY-MM-DD>/<id>/ — mỗi lần Lưu vào hồ sơ một thư mục (ngày là ngày lưu lần đầu; sửa sau đó vẫn ở ngày đó):
   don.json          {'id', 'tao_luc', 'cap_nhat_luc', 'rev', 'trang_thai' (da_luu | da_xoa), 'ma', 'thon', 'mau', 'ho_ten', 'thua'
                     [{'to', 'thua'}], 'du_lieu' (thân du_lieu trang gửi lúc lưu), 'form' (trạng thái ô nhập của trình duyệt — nạp lại để sửa),
-                    'anh' [loại ảnh đang giữ], 'cccd' (kết quả đọc thẻ), 'duong_dan' (thư mục hồ sơ, tương đối địa bàn), 'phien', 'su_kien'}
+                    'anh' [loại ảnh đang giữ], 'cccd' (kết quả đọc thẻ), 'paths' (thư mục hồ sơ, tương đối địa bàn), 'phien', 'su_kien'}
   chu_ky.png, truoc.jpg, sau.jpg   ảnh của phiên đơn lúc lưu (phiên đơn điện thoại bị dọn sau 24 giờ) — sửa đơn dựng lại được PDF có chữ
                     ký và trang CCCD. Ảnh CCCD là dữ liệu cá nhân, cùng loại với "<Mã> - GT.pdf" đã nằm trong hồ sơ của địa bàn.
   _cu_<giờ>/<Mã>/   thư mục hồ sơ (PDF) của lần lưu trước khi sửa, hoặc của đơn đã xóa — không xóa byte nào.
@@ -54,7 +54,7 @@ def nhan_ngay(day):
 
 
 class SoDon:
-    """Sổ đơn đã lưu của MỘT địa bàn (goc = dd['NHAP_DON_DIR'])."""
+    """Sổ đơn đã lưu của MỘT địa bàn (goc = dd['FORM_ENTRY_DIR'])."""
 
     def __init__(self, root):
         self.goc = Path(root)
@@ -68,7 +68,7 @@ class SoDon:
 
     def thu_muc_cu(self, id_, moment=None):
         """Thư mục _cu_<giờ>/ (chưa có) trong thư mục của đơn — nơi dời thư mục hồ sơ cũ khi sửa / xóa."""
-        base = self.thu_muc(id_)
+        base = self.folder(id_)
         stamp = (moment or datetime.now()).strftime('%Y%m%d_%H%M%S')
         name = f'_cu_{stamp}'
         for suffix in range(2, 100):
@@ -80,7 +80,7 @@ class SoDon:
     # ---------------------------------------------------------------- đọc
     def doc(self, id_):
         try:
-            return json.loads((self.thu_muc(id_) / TEP).read_text(encoding='utf-8'))
+            return json.loads((self.folder(id_) / TEP).read_text(encoding='utf-8'))
         except (OSError, ValueError):
             raise KhongCo('Không còn đơn đã lưu này — tải lại danh sách') from None
 
@@ -89,7 +89,7 @@ class SoDon:
         if kind not in TEP_ANH:
             return None
         try:
-            return (self.thu_muc(id_) / TEP_ANH[kind]).read_bytes()
+            return (self.folder(id_) / TEP_ANH[kind]).read_bytes()
         except OSError:
             return None
 
@@ -128,7 +128,7 @@ class SoDon:
     def dem_theo_ngay(self, today=None):
         """[(ngày ISO, số đơn)] mới nhất trước; hôm nay luôn có mặt (kể cả 0 đơn), ngày chỉ còn đơn đã xóa thì bỏ."""
         today = (today or datetime.now(timezone(timedelta(hours=7))).date()).isoformat()
-        results = [(day, len(self.liet_ke_ngay(day))) for day in sorted(set(self.cac_ngay()) | {today}, reverse=True)]
+        results = [(day, len(self.list_date(day))) for day in sorted(set(self.dates()) | {today}, reverse=True)]
         return [(day, count) for day, count in results if count or day == today]
 
     def tim(self, query):
@@ -136,13 +136,13 @@ class SoDon:
         key = ''.join(str(query or '').split()).casefold()
         if not key:
             return []
-        return [(day, record) for day in self.cac_ngay() for record in self.liet_ke_ngay(day)
+        return [(day, record) for day in self.dates() for record in self.list_date(day)
                 if key in ''.join(str(record.get('ma') or '').split()).casefold() or key in ''.join(str(record.get('ho_ten') or '').split()).casefold()]
 
     def tim_dau(self, predicate):
         """Đơn còn hiệu lực mới nhất mà khop(bản ghi) đúng (ví dụ cùng mã + thôn) → bản ghi | None."""
-        for day in self.cac_ngay():
-            for record in self.liet_ke_ngay(day):
+        for day in self.dates():
+            for record in self.list_date(day):
                 if predicate(record):
                     return record
         return None
@@ -153,12 +153,12 @@ class SoDon:
         record['cap_nhat_luc'] = _timestamp(moment)
         if event:
             record.setdefault('su_kien', []).append({'luc': record['cap_nhat_luc'], 'loai': event, 'chi_tiet': detail or {}})
-        _write_json(self.thu_muc(record['id']) / TEP, record)
+        _write_json(self.folder(record['id']) / TEP, record)
         return record
 
     def _write_images(self, id_, images):
         """Thư mục của đơn chỉ còn đúng các ảnh trong `anh` {loại: bytes} (loại vắng / None → bỏ file cũ) → [loại đang giữ]."""
-        folder = self.thu_muc(id_)
+        folder = self.folder(id_)
         kept = []
         for kind, name in TEP_ANH.items():
             data = (images or {}).get(kind)
@@ -173,13 +173,13 @@ class SoDon:
         return kept
 
     def tao(self, fields, images=None, moment=None):
-        """Đơn mới (trang_thai da_luu) từ ban_ghi {'ma', 'thon', 'mau', 'ho_ten', 'thua', 'du_lieu', 'form', 'cccd', 'duong_dan', 'phien'}
+        """Đơn mới (trang_thai da_luu) từ ban_ghi {'ma', 'thon', 'mau', 'ho_ten', 'thua', 'du_lieu', 'form', 'cccd', 'paths', 'phien'}
         + ảnh {loại: bytes} → bản ghi đã lưu."""
         moment = moment or datetime.now()
         with _LOCK:
             while True:
                 id_ = f'{moment:%Y%m%d_%H%M%S}_{secrets.token_hex(2)}'
-                folder = self.thu_muc(id_)
+                folder = self.folder(id_)
                 if not folder.exists():
                     break
             folder.mkdir(parents=True)

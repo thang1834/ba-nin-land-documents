@@ -131,7 +131,7 @@ def qua_libreoffice(tu, ra):
     d.mkdir()
     shutil.copy2(tu, d / 'vao.xlsx')
     (d / 'ra').mkdir()
-    subprocess.run(excel_io.lenh_soffice('--convert-to', 'xlsx', '--outdir', str(d / 'ra'), str(d / 'vao.xlsx')), timeout=300, check=False,
+    subprocess.run(excel_io.soffice_command('--convert-to', 'xlsx', '--outdir', str(d / 'ra'), str(d / 'vao.xlsx')), timeout=300, check=False,
                    capture_output=True)
     shutil.copy2(d / 'ra' / 'vao.xlsx', ra)
     return True

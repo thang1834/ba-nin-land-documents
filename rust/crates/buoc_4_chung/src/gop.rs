@@ -9,7 +9,7 @@ use chrono::{DateTime, Local};
 use loi::gia::{Tu, V};
 use loi::py::lam_tron;
 
-use crate::{Docs, Hong, Muc, TRANG_KEYS, du};
+use crate::{Docs, Hong, Muc, PAGE_KEYS, du};
 
 /// `datetime.isoformat(timespec='seconds')`
 pub fn gio(t: &DateTime<Local>) -> String {
@@ -106,7 +106,7 @@ pub fn tong_ket(
     d.dat("pdf_bo_qua", dem_tt("bo_qua"));
     d.dat("pdf_loi", dem_tt("loi"));
     d.dat("ho_so", so(nhom.len()));
-    for (k, v) in TRANG_KEYS.iter().zip(stats) {
+    for (k, v) in PAGE_KEYS.iter().zip(stats) {
         d.dat(k, J::Nguyen(*v));
     }
     d.dat("ho_so_du_gcn_gt", so(nhom.iter().filter(|g| g.0 && g.1).count()));
@@ -210,7 +210,7 @@ pub struct LanMoi<'a> {
     pub da_thu: &'a [&'a str],
     /// dòng mới (`rows_moi`)
     pub rows: &'a [Tu],
-    /// số trang theo `TRANG_KEYS` (`stats_moi`)
+    /// số trang theo `PAGE_KEYS` (`stats_moi`)
     pub dem: &'a [i64; 9],
     /// sổ đếm lời gọi model của lần này
     pub llm: &'a JTu,
@@ -272,7 +272,7 @@ pub fn gop_tong_ket(
     }
     for k in ["dong_sau_tach", "du_CDIJ", "can_bo_sung", "dong_co_van_de"]
         .iter()
-        .chain(TRANG_KEYS.iter())
+        .chain(PAGE_KEYS.iter())
     {
         let a = match tk.lay(k) {
             Some(J::Nguyen(n)) => *n,

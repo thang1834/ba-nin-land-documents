@@ -21,7 +21,7 @@ import loi_rust
 from ban_do import hinh_hoc  # scripts/ đã trong sys.path qua core.paths
 
 S1 = paths.load_script('1_process_land_data.py')
-T = paths.load_script('2_gcn_tracker.py')          # chỉ mượn chuan_so() để giá trị khớp sổ theo dõi
+T = paths.load_script('2_gcn_tracker.py')          # chỉ mượn normalize_register() để giá trị khớp sổ theo dõi
 
 # Trạng thái → màu (thứ tự ưu tiên khi xét: đã xác minh trên bản đồ trước, rồi theo sheet Bước 1)
 STATUS_COLORS = {
@@ -46,7 +46,7 @@ STEP1_COLUMNS = ['Mã tờ-thửa', 'Số tờ bản đồ', 'Số thứ tự th
 
 # ---------------------------------------------------------------- bộ bản đồ (mỗi xã cũ một bộ)
 def map_sets():
-    """{'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} của địa bàn (config.doc_bo_ban_do)."""
+    """{'chinh': mã, 'bo': {mã: {'ten', 'mau'}}} của địa bàn (config.read_map_set)."""
     return paths.bo_ban_do()
 
 
@@ -55,16 +55,16 @@ def main_set():
 
 
 def _set_dir(set_code=None):
-    return paths.config.thu_muc_bo_ban_do(set_code or main_set() or paths.config.bo_ban_do_mac_dinh()[0])
+    return paths.config.map_set_folder(set_code or main_set() or paths.config.default_map_set()[0])
 
 
-SYSTEM_DIRS = ('raw', 'sao_luu')        # thư mục hệ thống dưới ban_do/ (raw/ cũ, sao_luu/ = BAN_DO_BACKUP): không bao giờ là mã bộ
+SYSTEM_DIRS = ('raw', 'sao_luu')        # thư mục hệ thống dưới ban_do/ (raw/ cũ, sao_luu/ = MAP_BACKUP): không bao giờ là mã bộ
 
 
 def set_code_from_name(name, existing_codes=()):
-    """Mã bộ (tên thư mục) tự sinh từ tên hiển thị: bỏ dấu, chữ thường, '_' ("Đan Hội-Ở" → "dan_hoi_o", "Đất ở" → "dat_o");
+    """Mã bộ (tên thư mục) tự sinh từ tên hiển thị: bỏ dấu, chữ thường, '_' ("Đan Hội-Ở" → "dan_hoi_o", "Đất ở" → "residential_land");
     trùng mã đã có hoặc thư mục hệ thống (SYSTEM_DIRS: "Sao lưu" → "sao_luu_2") thì thêm _2, _3… Tên rỗng/không có chữ số → ValueError."""
-    code = paths.config.chuan_hoa_ten(name or '')[:40].strip('_')
+    code = paths.config.normalize_name(name or '')[:40].strip('_')
     if not code:
         raise ValueError('Tên bộ phải có ít nhất một chữ hoặc số')
     base, index = code, 2
@@ -74,9 +74,9 @@ def set_code_from_name(name, existing_codes=()):
 
 
 def _edit_set(edit):
-    """Đọc cấu hình bộ, ham(cấu hình) sửa tại chỗ, ghi lại. → (cấu hình mới, giá trị ham trả): config.sua_bo_ban_do
+    """Đọc cấu hình bộ, ham(cấu hình) sửa tại chỗ, ghi lại. → (cấu hình mới, giá trị ham trả): config.edit_map_set
     (khóa + ghi tạm + os.replace; bo_ban_do.json hỏng → config.JsonHong, không ghi đè)."""
-    return paths.config.sua_bo_ban_do(edit)
+    return paths.config.edit_map_set(edit)
 
 
 def _check_color(color):
@@ -90,16 +90,16 @@ def _check_color(color):
 def create_set(name, color=None):
     """Tạo bộ mới từ TÊN HIỂN THỊ (mã thư mục tự sinh bằng set_code_from_name), thư mục .dgn + JSON, ghi cấu hình;
     bộ đầu tiên thành bộ chính (đổi được trên trang). → (mã bộ, cấu hình mới).
-    Tên lưu dạng NFC gọn khoảng trắng; trùng tên xét bằng config.chuan_tdp (không phân biệt hoa/thường, cách gõ dấu)."""
+    Tên lưu dạng NFC gọn khoảng trắng; trùng tên xét bằng config.normalize_tdp (không phân biệt hoa/thường, cách gõ dấu)."""
     _check_color(color)
     name = ' '.join(paths.config.nfc(name).split())
-    name_key = paths.config.chuan_tdp(name)
+    name_key = paths.config.normalize_tdp(name)
 
     def edit(config):
-        if any(paths.config.chuan_tdp(entry['ten']) == name_key for entry in config['bo'].values()):
+        if any(paths.config.normalize_tdp(entry['ten']) == name_key for entry in config['bo'].values()):
             raise ValueError(f'Đã có bộ tên "{name}"')
         code = set_code_from_name(name, config['bo'])
-        config['bo'][code] = {'ten': name, 'mau': color or paths.config.BAN_DO_BO_MAU[len(config['bo']) % len(paths.config.BAN_DO_BO_MAU)]}
+        config['bo'][code] = {'ten': name, 'mau': color or paths.config.MAP_SET_COLORS[len(config['bo']) % len(paths.config.MAP_SET_COLORS)]}
         if not config['chinh']:
             config['chinh'] = code
         return code
@@ -127,20 +127,20 @@ def update_set(code, name=None, color=None, old_commune=None):
 
 # ---------------------------------------------------------------- cách xem "tờ 2 cấp": bộ của xã cũ → số tờ sau sáp nhập
 def old_commune_of_set(sets, conversion):
-    """{mã bộ: mục xã cũ của config.QUY_DOI_TO[địa bàn]['xa_cu'] ({'ten', 'to_tu', 'to_den', 'cong'…}) hoặc None}. Bộ đã ghi "xa_cu" trong
+    """{mã bộ: mục xã cũ của config.SHEET_CONVERSION[địa bàn]['xa_cu'] ({'ten', 'to_tu', 'to_den', 'cong'…}) hoặc None}. Bộ đã ghi "xa_cu" trong
     bo_ban_do.json thì theo đó ('' = không thuộc xã cũ nào); chưa ghi thì nhận theo tên: tên bộ bỏ dấu là tên xã cũ hoặc bắt đầu bằng tên
     xã cũ ("Đan hội-NN" → Đan Hội; tên dài xét trước). Một xã cũ có thể có nhiều mục (nhiều khoảng tờ, vd Minh Đức 1–95 +230,
     101–106 +225, 97 +0): hàm này trả mục ĐẦU TIÊN của xã cũ đó (đủ để lấy tên), two_level_sheets xét mọi mục cùng tên (14/12/2026)."""
     entries_by_name = {}
     for entry in (conversion or {}).get('xa_cu', ()):
         entries_by_name.setdefault(entry['ten'], entry)
-    name_keys = sorted(((paths.config.chuan_hoa_ten(entry_name), entry_name) for entry_name in entries_by_name), key=lambda pair: -len(pair[0]))
+    name_keys = sorted(((paths.config.normalize_name(entry_name), entry_name) for entry_name in entries_by_name), key=lambda pair: -len(pair[0]))
     out = {}
     for code, entry in sets['bo'].items():
         if 'xa_cu' in entry:
             out[code] = entries_by_name.get(entry['xa_cu'])
         else:
-            name = paths.config.chuan_hoa_ten(entry.get('ten') or code)
+            name = paths.config.normalize_name(entry.get('ten') or code)
             out[code] = next((entries_by_name[entry_name] for normalized, entry_name in name_keys if name == normalized or name.startswith(normalized + '_')), None)
     return out
 
@@ -168,7 +168,7 @@ def two_level_sheets(sets, sheets_by_set, conversion):
 
 
 def sheet_parcel_pairs(conversion):
-    """Tập tờ 2 cấp đã đánh lại số thửa sau sáp nhập (QUY_DOI_TO 'sheet_parcel_pairs') — số thửa trên bản vẽ xã cũ có thể lệch Bước 1."""
+    """Tập tờ 2 cấp đã đánh lại số thửa sau sáp nhập (SHEET_CONVERSION 'sheet_parcel_pairs') — số thửa trên bản vẽ xã cũ có thể lệch Bước 1."""
     return {str(sheet) for entry in (conversion or {}).get('xa_cu', ()) for sheet in entry.get('to_doi_thua', ())}
 
 
@@ -230,30 +230,30 @@ def load_step1(path):
             continue
         frame = workbook.parse(sheet, header=1).dropna(how='all')
         for _, row in frame.iterrows():
-            key = T.chuan_so(row.get('Mã tờ-thửa'))                 # biên đọc Excel: chuỗi NFC (file Bước 1 cũ có thể còn dấu rời)
+            key = T.normalize_register(row.get('Mã tờ-thửa'))                 # biên đọc Excel: chuỗi NFC (file Bước 1 cũ có thể còn dấu rời)
             if not key or key in out:
                 continue
-            record = {column: T.chuan_so(row.get(column)) for column in STEP1_COLUMNS}
+            record = {column: T.normalize_register(row.get(column)) for column in STEP1_COLUMNS}
             record['Sheet nguồn'] = sheet
             record['Lý do rà soát'] = ''
             out[key] = record
     if STEP1_REVIEW_SHEET in workbook.sheet_names:
         frame = workbook.parse(STEP1_REVIEW_SHEET, header=1).dropna(how='all')
         for _, row in frame.iterrows():
-            key = T.chuan_so(row.get('Mã tờ-thửa'))
+            key = T.normalize_register(row.get('Mã tờ-thửa'))
             if key in out:
-                out[key]['Lý do rà soát'] = T.chuan_so(row.get('Lý do'))
+                out[key]['Lý do rà soát'] = T.normalize_register(row.get('Lý do'))
     workbook.close()
     return out
 
 
 def step1_path(session_code):
-    return paths.thu_muc_dot(session_code)['PHAN_LOAI'] / paths.config.PHAN_LOAI_FILE
+    return paths.batch_folder(session_code)['CLASSIFICATION'] / paths.config.CLASSIFICATION_FILE
 
 
 def load_step1_by_tdp(sources, selected_tdp=''):
     """Gộp Bước 1 của nhiều đợt — mỗi TDP một đợt: cac = [(tdp, đường dẫn PHAN_LOAI_DAT), …] (tdp '' = đợt chưa gắn TDP).
-    Mỗi bản ghi thêm 'TDP'. Thửa có ở ≥2 TDP: giữ bản của tdp_chon (so bằng config.chuan_tdp — khác hoa/thường, cách gõ dấu vẫn là
+    Mỗi bản ghi thêm 'TDP'. Thửa có ở ≥2 TDP: giữ bản của tdp_chon (so bằng config.normalize_tdp — khác hoa/thường, cách gõ dấu vẫn là
     một TDP; không thì bản gặp trước), ghi 'Trùng TDP' = các TDP còn lại."""
     return merge_step1_by_tdp([(tdp, load_step1(path)) for tdp, path in sources], selected_tdp)
 
@@ -268,7 +268,7 @@ def merge_step1_by_tdp(sources, selected_tdp=''):
             record = dict(record, TDP=tdp)
             if key in out:
                 duplicates.setdefault(key, [out[key]['TDP']]).append(tdp)
-                if selected_tdp and config.chuan_tdp(tdp) == config.chuan_tdp(selected_tdp) and config.chuan_tdp(out[key]['TDP']) != config.chuan_tdp(selected_tdp):
+                if selected_tdp and config.normalize_tdp(tdp) == config.normalize_tdp(selected_tdp) and config.normalize_tdp(out[key]['TDP']) != config.normalize_tdp(selected_tdp):
                     out[key] = record
                 continue
             out[key] = record
@@ -280,7 +280,7 @@ def merge_step1_by_tdp(sources, selected_tdp=''):
 def out_of_scope(record, selected_tdp=''):
     """Thửa Bước 1 thuộc TDP khác TDP đang chọn (đợt chưa gắn TDP coi như trong phạm vi)."""
     config = paths.config
-    return bool(selected_tdp and record and record.get('TDP') and config.chuan_tdp(record['TDP']) != config.chuan_tdp(selected_tdp))
+    return bool(selected_tdp and record and record.get('TDP') and config.normalize_tdp(record['TDP']) != config.normalize_tdp(selected_tdp))
 
 
 # ---------------------------------------------------------------- quy chủ chế độ máy: nhật ký → file phân loại (scripts/quy_chu.py)
@@ -293,7 +293,7 @@ def overlay_journal(step1, latest):
     out = dict(step1)
     for key, entry in latest.items():
         row = out.get(key)
-        if row is None or (entry.get('TDP') and row.get('TDP') and config.chuan_tdp(entry['TDP']) != config.chuan_tdp(row['TDP'])):
+        if row is None or (entry.get('TDP') and row.get('TDP') and config.normalize_tdp(entry['TDP']) != config.normalize_tdp(row['TDP'])):
             continue
         out[key] = {**row, **{column: entry[column] for column in ('Tên chủ', 'Ghi chú', 'Thông tin chủ', 'Trạng thái đơn', 'In lại', 'Ghi chú đơn') if column in entry}}
     return out
@@ -309,7 +309,7 @@ def updates_from_journal(latest):
 
 def machine_updates(latest, outside, step1):
     """Bảng cập nhật của trang Bản đồ chế độ máy / máy chủ trung tâm: updates_from_journal(moi) thêm tên quy chủ của thửa KHÔNG có trong
-    danh sách phân loại gd1 (ngoai = quy_chu.ngoai_danh_sach, 18/11/2026 — chỉ để nhận diện: nhãn, tooltip, tìm theo tên; trạng thái vẫn
+    danh sách phân loại gd1 (ngoai = quy_chu.outside_list, 18/11/2026 — chỉ để nhận diện: nhãn, tooltip, tìm theo tên; trạng thái vẫn
     "Không có trong danh sách phân loại", không vào Cần quy chủ). Thửa nay đã có trong gd1 (Bước 1 chạy lại có thửa) thì bỏ tên đó."""
     return {**updates_from_journal(latest), **{key: value for key, value in updates_from_journal(outside or {}).items() if key not in step1}}
 
@@ -319,7 +319,7 @@ def parcel_status(record, update=None, selected_tdp=''):
     """rec: dòng Bước 1 (dict) hoặc None; cn: dòng cập nhật từ bản đồ (dict) hoặc None; tdp_chon: TDP đang làm ('' = cả xã)."""
     if out_of_scope(record, selected_tdp):
         return 'TDP khác'
-    if update and T.chuan_so(update.get('Xác minh chủ')) == 'Đã xác minh':
+    if update and T.normalize_register(update.get('Xác minh chủ')) == 'Đã xác minh':
         return 'Đã xác minh'
     if record is None:
         return 'Không có trong danh sách phân loại'
@@ -392,14 +392,14 @@ def owner_assignment_list(step1, updates=None, selected_tdp='', map_edited=()):
     return sorted(out, key=lambda row: _sort_key(row['Mã tờ-thửa']))
 
 
-@loi_rust.chon('khong_dau_gon')
+@loi_rust.choose('khong_dau_gon')
 def strip_accents(text):
     """Chữ thường bỏ dấu (đ → d), khoảng trắng gộp một — so tên chủ khi tìm."""
     text = unicodedata.normalize('NFD', str(text or '').casefold())
     return ' '.join(''.join(character for character in text if unicodedata.category(character) != 'Mn').replace('đ', 'd').split())
 
 
-@loi_rust.chon('tim_theo_chu')
+@loi_rust.choose('tim_theo_chu')
 def search_by_owner(step1, updates=None, query='', limit=200):
     """Thửa Bước 1 (mọi TDP) có tên chủ chứa mọi từ của chuoi — không phân biệt dấu / hoa thường, một phần tên ("van tuan") được. Tên so
     gồm chủ xác minh (bảng cập nhật), Tên chủ, Thông tin chủ (gd1 chế độ máy đã phủ nhật ký quy chủ). → (tối đa toi_da dòng theo tờ, thửa,
@@ -456,7 +456,7 @@ def _differs(main_parcel, secondary_parcel):
     reasons = []
     if (main_parcel.get('ma_loai_dat') or '') != (secondary_parcel.get('ma_loai_dat') or ''):
         reasons.append(f'loại đất {secondary_parcel.get("ma_loai_dat") or "—"} → {main_parcel.get("ma_loai_dat") or "—"}')
-    if paths.config.chuan_tdp(main_parcel.get('chu')) != paths.config.chuan_tdp(secondary_parcel.get('chu')):      # NFC, không phân biệt hoa/thường, khoảng trắng
+    if paths.config.normalize_tdp(main_parcel.get('chu')) != paths.config.normalize_tdp(secondary_parcel.get('chu')):      # NFC, không phân biệt hoa/thường, khoảng trắng
         reasons.append(f'chủ "{secondary_parcel.get("chu") or "—"}" → "{main_parcel.get("chu") or "—"}"')
     main_area, secondary_area = main_parcel.get('dien_tich_tinh'), secondary_parcel.get('dien_tich_tinh')
     area_differs = main_area is not None and secondary_area is not None and abs(main_area - secondary_area) > AREA_DIFF_M2 and abs(main_area - secondary_area) > AREA_DIFF_RATIO * max(main_area, secondary_area)
@@ -818,7 +818,7 @@ def _read_error(name, reason):
 def read_result(log):
     """Log lần đọc → {'to': [{'to', 'file', 'so_thua', 'co_so', 'canh_bao', 'tong_ghi', 'thieu', 'so_moi', 'khong_so', 'trung', 'loi'}]
     (tờ dựng xong, theo thứ tự xong; tong_ghi: "Tổng số thửa" ghi dưới khung tờ, None nếu tờ không ghi; thieu / so_moi / khong_so /
-    trung: tách độ lệch so với tong_ghi — xuat_ban_do.lech_so_ghi, None khi log không có), 'loi': [{'ten',
+    trung: tách độ lệch so với tong_ghi — xuat_ban_do.number_deviation, None khi log không có), 'loi': [{'ten',
     'ly_do', 'goi_y'}] (file / tờ lỗi, dòng cuối traceback), 'ok', 'tong' (dòng XONG; None khi script chưa tới đó), 'huy': bool}."""
     from core.tien_trinh import PYTHON_ERROR_RE
     sheets, errors, ok, total, cancelled = [], [], None, None, False

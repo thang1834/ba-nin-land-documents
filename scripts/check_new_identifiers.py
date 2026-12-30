@@ -57,10 +57,10 @@ VIETNAMESE_PHRASES = (
     ("to", "thua"),     # to_thua = sheet/parcel
     ("dia", "ban"),     # dia_ban = locality
     ("dia", "chinh"),   # dia_chinh = cadastral
-    ("trang", "thai"),  # trang_thai = status
+    ("trang", "thai"),  # status = status
     ("cap", "nhat"),    # cap_nhat = update
-    ("xu", "ly"),       # xu_ly = process
-    ("sap", "xep"),     # sap_xep = sort
+    ("xu", "ly"),       # process = process
+    ("sap", "xep"),     # sort = sort
     ("tim", "kiem"),    # tim_kiem = search
 )
 

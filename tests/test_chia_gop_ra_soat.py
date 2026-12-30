@@ -31,17 +31,17 @@ def _dong():
 
 @pytest.fixture
 def phien(dia_ban_tam):
-    td = dia_ban_tam.thu_muc_dot('dot1')
+    td = dia_ban_tam.batch_folder('dot1')
     for ma in ('HS1', 'HS2', 'HS3'):
-        pdf_gia(td['HO_SO'] / ma / f'{ma}-GCN.pdf')
-        (td['HO_SO'] / ma / f'{ma}.json').write_text('{}', encoding='utf-8')
+        pdf_gia(td['DOSSIER'] / ma / f'{ma}-GCN.pdf')
+        (td['DOSSIER'] / ma / f'{ma}.json').write_text('{}', encoding='utf-8')
     td['MANIFEST'].write_text('{}', encoding='utf-8')
-    review.write_review(td['RA_SOAT'], _dong(), [], {'HS1': (1, 0), 'HS2': (1, 0), 'HS3': (1, 0)})
+    review.write_review(td['REVIEW'], _dong(), [], {'HS1': (1, 0), 'HS2': (1, 0), 'HS3': (1, 0)})
     return td
 
 
 def _chia(td, giao=(('A', ['HS1', 'HS2']), ('B', ['HS3']))):
-    return cg.split_session(td, td['RA_SOAT'], 'dot1', list(giao), 'data/t/p/dot/dot1', moment=datetime(2026, 11, 13, 9, 0, 0))
+    return cg.split_session(td, td['REVIEW'], 'dot1', list(giao), 'data/t/p/dot/dot1', moment=datetime(2026, 11, 13, 9, 0, 0))
 
 
 def _bang_cua(td, kq, ten, tmp_path):
@@ -60,17 +60,17 @@ def _ban(td, kq, ten, p):
 
 
 def _chinh(td):
-    return review.read_review(td['RA_SOAT'], full=True)
+    return review.read_review(td['REVIEW'], full=True)
 
 
 def _theo_id(td):
-    return {r['_id']: r for r in review.read_review(td['RA_SOAT'])}
+    return {r['_id']: r for r in review.read_review(td['REVIEW'])}
 
 
 # ------------------------------------------------------------------------------------------------ chia
 def test_chia_tao_zip_bang_loc_va_ban_goc(phien, tmp_path):
     kq = _chia(phien)
-    d = phien['DOT'] / 'chia' / '20261113_090000'
+    d = phien['BATCH'] / 'chia' / '20261113_090000'
     assert kq['thu_muc'] == d and (d / 'goc.xlsx').is_file()
     luu = json.loads((d / 'chia.json').read_text(encoding='utf-8'))
     assert [(n['ten'], n['ma'], n['so_dong'], n['zip'], n['gop']) for n in luu['nguoi']] == [
@@ -86,7 +86,7 @@ def test_chia_tao_zip_bang_loc_va_ban_goc(phien, tmp_path):
     assert wb[cg.SPLIT_TAB].sheet_state == 'hidden' and review.TAB_HO_SO in wb.sheetnames
     dau = cg.read_split_header(p)
     assert (dau['id'], dau['nguoi'], dau['phien'], dau['ma']) == ('20261113_090000', 'B', 'dot1', ['HS3'])
-    assert cg.read_split_header(phien['RA_SOAT']) is None                    # bảng chính không mang tab _CHIA
+    assert cg.read_split_header(phien['REVIEW']) is None                    # bảng chính không mang tab _CHIA
     assert not list(d.glob('*.tmp'))
     assert [c['id'] for c in cg.list_splits(phien)] == ['20261113_090000']
 
@@ -112,12 +112,12 @@ def test_bang_loc_van_sua_duoc_va_giu_tab_chia(phien, tmp_path):
 ])
 def test_chia_giao_sai(phien, giao, cau):
     with pytest.raises(ValueError, match=cau):
-        cg.split_session(phien, phien['RA_SOAT'], 'dot1', giao, 'data/t/p/dot/dot1')
-    assert not (phien['DOT'] / 'chia').exists()
+        cg.split_session(phien, phien['REVIEW'], 'dot1', giao, 'data/t/p/dot/dot1')
+    assert not (phien['BATCH'] / 'chia').exists()
 
 
 def test_chia_thieu_thu_muc_ho_so_van_chia(phien):
-    shutil.rmtree(phien['HO_SO'] / 'HS2')
+    shutil.rmtree(phien['DOSSIER'] / 'HS2')
     kq = _chia(phien)
     assert kq['nguoi'][0]['thieu_ho_so'] == ['HS2'] and kq['nguoi'][1]['thieu_ho_so'] == []
 
@@ -134,13 +134,13 @@ def test_mot_ben_sua_tu_gop_ca_hai_nguoi(phien, tmp_path):
         ('HS1#1', '_trang_thai', 'tu_gop', 'b0'), ('HS1#1', '_ghi_chu', 'tu_gop', 'b0'), ('HS1#1', 'H', 'tu_gop', 'b0'),
         ('HS1#1', 'AA', 'tu_gop', 'b0'), ('HS3#2', '_trang_thai', 'tu_gop', 'b1'), ('HS3#2', 'J', 'tu_gop', 'b1')]
     assert ss['them'] == [] and ss['xoa'] == [] and ss['canh_bao'] == [] and cg.unresolved_choices(ss, {}) == []
-    kq_ghi = cg.apply_merge(phien['RA_SOAT'], ss, {}, chinh, backup_dir=phien['RA_SOAT_BACKUP'], mtime=phien['RA_SOAT'].stat().st_mtime)
+    kq_ghi = cg.apply_merge(phien['REVIEW'], ss, {}, chinh, backup_dir=phien['REVIEW_BACKUP'], mtime=phien['REVIEW'].stat().st_mtime)
     assert kq_ghi == {'o': 6, 'dong': 2, 'them': 0, 'xoa': 0, 'co_trang_thai': True, 'canh_bao': []}
     r = _theo_id(phien)
     assert (r['HS1#1']['H'], r['HS1#1']['AA'], r['HS1#1']['_trang_thai'], r['HS1#1']['_ghi_chu_kiem']) == ('A đúng', 12.5, 'Đã kiểm', 'đã xem')
     assert (r['HS3#2']['J'], r['HS3#2']['_trang_thai']) == (date(1980, 2, 3), 'Loại bỏ')
     assert r['HS1#2']['H'] == 'A2' and r['HS2#1']['_trang_thai'] == 'Chưa kiểm'
-    assert len(list(phien['RA_SOAT_BACKUP'].glob('*.xlsx'))) == 1          # một lần ghi, một bản sao lưu
+    assert len(list(phien['REVIEW_BACKUP'].glob('*.xlsx'))) == 1          # một lần ghi, một bản sao lưu
     # gộp lại lần hai: bảng chính đã mang đúng giá trị → không còn gì
     ss2 = cg.compare_tables(_chinh(phien), [_ban(phien, kq, 'A', pa), _ban(phien, kq, 'B', pb)])
     assert ss2['o'] == [] and ss2['them'] == [] and ss2['xoa'] == []
@@ -151,7 +151,7 @@ def test_may_chinh_sua_sau_khi_chia(phien, tmp_path):
     pa = _bang_cua(phien, kq, 'A', tmp_path)
     review.update_review(pa, {'HS1#1': {'H': 'theo A', 'C': 'AB 9'}, 'HS1#2': {'H': 'giống nhau'}, 'HS2#1': {'H': 'B của A'}})
     # máy chính: HS1#1.H khác (xung đột), HS1#2.H cùng giá trị (không còn gì), HS2#1 cột khác (không đụng nhau)
-    review.update_review(phien['RA_SOAT'], {'HS1#1': {'H': 'theo máy chính'}, 'HS1#2': {'H': 'giống nhau'}, 'HS2#1': {'K': 'Nam'}})
+    review.update_review(phien['REVIEW'], {'HS1#1': {'H': 'theo máy chính'}, 'HS1#2': {'H': 'giống nhau'}, 'HS2#1': {'K': 'Nam'}})
     chinh = _chinh(phien)
     ss = cg.compare_tables(chinh, [_ban(phien, kq, 'A', pa)])
     tom = {(o['id'], o['cot']): (o['loai'], o['goc'], o['chinh'], o['ban']) for o in ss['o']}
@@ -160,10 +160,10 @@ def test_may_chinh_sua_sau_khi_chia(phien, tmp_path):
                    ('HS2#1', 'H'): ('tu_gop', 'B', 'B', {'b0': 'B của A'})}
     assert cg.unresolved_choices(ss, {}) == ['o|HS1#1|H']
     with pytest.raises(ValueError, match='Còn 1 chỗ xung đột chưa chọn'):
-        cg.apply_merge(phien['RA_SOAT'], ss, {}, chinh)
+        cg.apply_merge(phien['REVIEW'], ss, {}, chinh)
     with pytest.raises(ValueError, match='Lựa chọn không hợp lệ'):
-        cg.apply_merge(phien['RA_SOAT'], ss, {'o|HS1#1|H': 'b7'}, chinh)
-    assert cg.apply_merge(phien['RA_SOAT'], ss, {'o|HS1#1|H': 'chinh'}, chinh)['o'] == 2
+        cg.apply_merge(phien['REVIEW'], ss, {'o|HS1#1|H': 'b7'}, chinh)
+    assert cg.apply_merge(phien['REVIEW'], ss, {'o|HS1#1|H': 'chinh'}, chinh)['o'] == 2
     r = _theo_id(phien)
     assert (r['HS1#1']['H'], r['HS1#1']['C'], r['HS2#1']['H'], r['HS2#1']['K']) == ('theo máy chính', 'AB 9', 'B của A', 'Nam')
 
@@ -173,16 +173,16 @@ def test_chon_ben_khi_xung_dot(phien, tmp_path, chon, mong):
     kq = _chia(phien)
     pa = _bang_cua(phien, kq, 'A', tmp_path)
     review.update_review(pa, {'HS1#1': {'H': 'theo A'}})
-    review.update_review(phien['RA_SOAT'], {'HS1#1': {'H': 'theo máy chính'}})
+    review.update_review(phien['REVIEW'], {'HS1#1': {'H': 'theo máy chính'}})
     chinh = _chinh(phien)
-    cg.apply_merge(phien['RA_SOAT'], cg.compare_tables(chinh, [_ban(phien, kq, 'A', pa)]), {'o|HS1#1|H': chon}, chinh)
+    cg.apply_merge(phien['REVIEW'], cg.compare_tables(chinh, [_ban(phien, kq, 'A', pa)]), {'o|HS1#1|H': chon}, chinh)
     assert _theo_id(phien)['HS1#1']['H'] == mong
 
 
 def test_hai_ban_chep_ca_phien_cach_cu(phien, tmp_path):
     """Cách cũ: hai người cùng nhận nguyên bảng (không tab _CHIA), bản gốc = bản sao lúc chép."""
     goc = tmp_path / 'goc.xlsx'
-    shutil.copy2(phien['RA_SOAT'], goc)
+    shutil.copy2(phien['REVIEW'], goc)
     pa, pb = tmp_path / 'a.xlsx', tmp_path / 'b.xlsx'
     shutil.copy2(goc, pa)
     shutil.copy2(goc, pb)
@@ -197,7 +197,7 @@ def test_hai_ban_chep_ca_phien_cach_cu(phien, tmp_path):
         ('HS1#1', 'H', 'xung_dot', {'b0': 'một', 'b1': 'hai'}), ('HS2#1', 'H', 'tu_gop', {'b0': 'cùng', 'b1': 'cùng'})]
     assert [(t['khoa'], t['nguon'], t['id'], t['dong']['H']) for t in ss['them']] == [
         ('them|0', 'b0', 'HS1#tay1', 'tay của A'), ('them|1', 'b1', 'HS1#tay1', 'tay của B')]
-    kq_ghi = cg.apply_merge(phien['RA_SOAT'], ss, {'o|HS1#1|H': 'b1'}, chinh)
+    kq_ghi = cg.apply_merge(phien['REVIEW'], ss, {'o|HS1#1|H': 'b1'}, chinh)
     assert (kq_ghi['o'], kq_ghi['them']) == (2, 2)
     r = _theo_id(phien)
     assert r['HS1#1']['H'] == 'hai' and (r['HS1#tay1']['H'], r['HS1#tay2']['H']) == ('tay của A', 'tay của B')   # không trùng ID
@@ -211,10 +211,10 @@ def test_so_thang_hai_bang(phien, tmp_path):
     """Đồng nghiệp sửa thẳng bản chép cả phiên, không có bản gốc: so thẳng với bảng chính (goc = dòng bảng chính, hai_chieu). Ô khác →
     tự gộp theo bảng kia; dòng chỉ thiếu ở bảng kia mặc định GIỮ (không biết bảng kia xóa hay bảng chính mới thêm)."""
     pa = tmp_path / 'a.xlsx'
-    shutil.copy2(phien['RA_SOAT'], pa)
+    shutil.copy2(phien['REVIEW'], pa)
     review.update_review(pa, {'HS1#1': {'H': 'A sửa'}, 'HS3#1': {'_trang_thai': review.STATUS_DA}})
     review.xoa_dong_review(pa, 'HS1#2')
-    review.update_review(phien['RA_SOAT'], {}, new_rows=[{'_ma_ho_so': 'HS2', 'H': 'máy chính thêm sau'}])
+    review.update_review(phien['REVIEW'], {}, new_rows=[{'_ma_ho_so': 'HS2', 'H': 'máy chính thêm sau'}])
     chinh = _chinh(phien)
     ban = [{'nhan': 'a.xlsx', 'rows': review.read_review(pa, full=True), 'goc': chinh, 'ma': None, 'hai_chieu': True}]
     ss = cg.compare_tables(chinh, ban)
@@ -222,7 +222,7 @@ def test_so_thang_hai_bang(phien, tmp_path):
         ('HS1#1', 'H', 'tu_gop', 'b0'), ('HS3#1', '_trang_thai', 'tu_gop', 'b0')]
     assert [(x['id'], x['hai_chieu'], x['chon']) for x in ss['xoa']] == [('HS1#2', True, 'giu'), ('HS2#tay1', True, 'giu')]
     assert ss['them'] == [] and cg.unresolved_choices(ss, {}) == []
-    kq_ghi = cg.apply_merge(phien['RA_SOAT'], ss, {'xoa|HS1#2': 'xoa'}, chinh)
+    kq_ghi = cg.apply_merge(phien['REVIEW'], ss, {'xoa|HS1#2': 'xoa'}, chinh)
     assert (kq_ghi['o'], kq_ghi['xoa']) == (2, 1)
     r = _theo_id(phien)
     assert r['HS1#1']['H'] == 'A sửa' and 'HS1#2' not in r and r['HS2#tay1']['H'] == 'máy chính thêm sau'
@@ -253,8 +253,8 @@ def test_bo_dong_them(phien, tmp_path):
     chinh = _chinh(phien)
     ss = cg.compare_tables(chinh, [_ban(phien, kq, 'B', pb)])
     assert len(ss['them']) == 1
-    assert cg.apply_merge(phien['RA_SOAT'], ss, {'them|0': False}, chinh)['them'] == 0 and 'HS3#tay1' not in _theo_id(phien)
-    assert cg.apply_merge(phien['RA_SOAT'], ss, {}, chinh)['them'] == 1
+    assert cg.apply_merge(phien['REVIEW'], ss, {'them|0': False}, chinh)['them'] == 0 and 'HS3#tay1' not in _theo_id(phien)
+    assert cg.apply_merge(phien['REVIEW'], ss, {}, chinh)['them'] == 1
     r = _theo_id(phien)['HS3#tay1']
     assert (r['H'], r['D'], r['AA'], r['_trang_thai']) == ('thêm', date(2021, 5, 6), 7.0, 'Đã kiểm')
 
@@ -265,13 +265,13 @@ def test_dong_bi_xoa_o_bang_tra_ve(phien, tmp_path):
     review.xoa_dong_review(pa, 'HS1#2')
     review.xoa_dong_review(pa, 'HS2#1')                              # dòng máy đọc cuối của HS2: bảng chính không cho xóa
     review.xoa_dong_review(pb, 'HS3#2')
-    review.update_review(phien['RA_SOAT'], {'HS3#2': {'H': 'máy chính đã sửa'}})
+    review.update_review(phien['REVIEW'], {'HS3#2': {'H': 'máy chính đã sửa'}})
     chinh = _chinh(phien)
     ss = cg.compare_tables(chinh, [_ban(phien, kq, 'A', pa), _ban(phien, kq, 'B', pb)])
     assert [(x['id'], x['nguon'], x['chinh_da_sua'], bool(x['ly_do']), x['chon']) for x in ss['xoa']] == [
         ('HS1#2', ['b0'], False, False, 'xoa'), ('HS2#1', ['b0'], False, True, 'giu'), ('HS3#2', ['b1'], True, False, None)]
     assert ss['o'] == [] and cg.unresolved_choices(ss, {}) == ['xoa|HS3#2']
-    kq_ghi = cg.apply_merge(phien['RA_SOAT'], ss, {'xoa|HS3#2': 'giu', 'xoa|HS2#1': 'xoa'}, chinh, backup_dir=phien['RA_SOAT_BACKUP'])
+    kq_ghi = cg.apply_merge(phien['REVIEW'], ss, {'xoa|HS3#2': 'giu', 'xoa|HS2#1': 'xoa'}, chinh, backup_dir=phien['REVIEW_BACKUP'])
     assert kq_ghi['xoa'] == 1 and kq_ghi['canh_bao'][0].startswith('Không xóa dòng HS2#1: ')
     assert list(_theo_id(phien)) == ['HS1#1', 'HS2#1', 'HS3#1', 'HS3#2']
 
@@ -283,7 +283,7 @@ def test_xoa_thang_sua_cung_dong(phien, tmp_path):
     b = [r for r in g if r['_id'] != 'HS1#2']
     ss = cg.compare_tables(g, [{'nhan': 'a', 'rows': a, 'goc': g, 'ma': None}, {'nhan': 'b', 'rows': b, 'goc': g, 'ma': None}])
     assert [o['khoa'] for o in ss['o']] == ['o|HS1#2|H'] and [x['khoa'] for x in ss['xoa']] == ['xoa|HS1#2']
-    kq_ghi = cg.apply_merge(phien['RA_SOAT'], ss, {}, g)
+    kq_ghi = cg.apply_merge(phien['REVIEW'], ss, {}, g)
     assert (kq_ghi['o'], kq_ghi['xoa']) == (0, 1) and 'HS1#2' not in _theo_id(phien)
 
 
@@ -318,12 +318,12 @@ def test_ung_vien_goc_va_duong_goc(phien, tmp_path):
     chinh = {'khoa': 'chinh', 'nhan': 'Bảng chính hiện tại (so thẳng hai bảng)'}
     assert cg.base_candidates(phien) == [chinh]                         # chưa chia, chưa có bản sao lưu: vẫn so thẳng được
     kq = _chia(phien)
-    review.update_review(phien['RA_SOAT'], {'HS1#1': {'H': 'x'}}, backup_dir=phien['RA_SOAT_BACKUP'])
+    review.update_review(phien['REVIEW'], {'HS1#1': {'H': 'x'}}, backup_dir=phien['REVIEW_BACKUP'])
     uv = cg.base_candidates(phien)
     assert uv[0] == chinh and uv[1] == {'khoa': 'chia:20261113_090000', 'nhan': 'Bảng lúc chia 13/11/2026 09:00'}
     assert uv[2]['khoa'].startswith('sao_luu:dot1_ra_soat_') and uv[2]['nhan'].startswith('Bản sao lưu ')
     assert cg.base_path(phien, uv[1]['khoa']) == kq['thu_muc'] / 'goc.xlsx'
-    assert cg.base_path(phien, uv[2]['khoa']).parent == phien['RA_SOAT_BACKUP']
+    assert cg.base_path(phien, uv[2]['khoa']).parent == phien['REVIEW_BACKUP']
     assert cg.base_path(phien, 'sao_luu:../../ra_soat.xlsx') is None and cg.base_path(phien, 'chia:khong_co') is None
     assert cg.base_path(phien, 'chinh') is None                      # không phải file: nơi gọi dùng dòng bảng chính
 

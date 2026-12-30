@@ -50,10 +50,10 @@ GET  /api/v1/may-tho/cua-toi?ten_may=&cung_may= đã đăng nhập — {quan_tri
                                                dich (máy thợ sẽ nhận việc gọi 9router), cau (vì sao chưa có)}; không phải quản trị viên:
                                                quan_tri false, danh sách rỗng. cung_may=true (trang Chạy bước OCR): không có máy thợ
                                                của mình trên máy đó thì nhận máy thợ cùng tên máy của quản trị viên khác (như Bước 4)
-POST /api/v1/dia-ban/{id}/doi-ten/doc          quyền sửa — {may_tho, goc, thu_muc?, llm?, gcn?, song_song?, doc_lai?} → 201 việc `doi_ten_doc`
+POST /api/v1/dia-ban/{id}/doi-ten/doc          quyền sửa — {may_tho, goc, folder?, llm?, gcn?, song_song?, doc_lai?} → 201 việc `doi_ten_doc`
                                                nhắm máy đó (doc_lai: Đọc lại từ đầu); llm: chỉ quản trị viên, trên máy thợ của chính họ;
-                                               {duong_dan, may_tho? | ten_may?}: thư mục bất kỳ trên máy quản trị viên (chỉ quản trị viên)
-POST /api/v1/dia-ban/{id}/doi-ten/doi          quyền sửa — {may_tho, goc | duong_dan, thu_muc?, gcn?, sua: {khóa dòng: {ma?, doi?}}} → 201 việc `doi_ten_doi`
+                                               {paths, may_tho? | ten_may?}: thư mục bất kỳ trên máy quản trị viên (chỉ quản trị viên)
+POST /api/v1/dia-ban/{id}/doi-ten/doi          quyền sửa — {may_tho, goc | paths, folder?, gcn?, sua: {khóa dòng: {ma?, doi?}}} → 201 việc `doi_ten_doi`
 POST /api/v1/viec/{id}/doi-ten/ke-hoach        quyền xem — {gcn?, sua?: {khóa dòng: {ma?, doi?}}} → bảng kế hoạch của việc đọc mã / đổi tên đã
                                                xong, tính lại theo ô sửa bằng lõi scripts/doi_ten_gcn.py (trùng tên mới, mã gõ sai dạng)
 GET  /api/v1/viec/{id}/anh/{sha256}            quyền xem — ảnh cắt dòng mã trong kế hoạch của một việc đọc mã / đổi tên
@@ -332,10 +332,10 @@ def tai_len_ho_so_quet(id_: int, vao: HoSoQuetTaiLen, request: Request, ai: Nguo
     _dia_ban(phien, id_)
     kiem_quyen(phien, ai, id_, 'sua')
     cfg, _, _ = SS.loi()
-    if cau := cfg.loi_don_vi(vao.don_vi):
+    if cau := cfg.unit_error(vao.don_vi):
         raise LoiApi(422, DU_LIEU_SAI, cau, truong='don_vi')
     co = _tep_da_tai_len(phien, _kho(request), id_, {t.sha256 for t in vao.tep})
-    don_vi = cfg.ten_don_vi(vao.don_vi)
+    don_vi = cfg.unit_name(vao.don_vi)
     try:
         kq = HQ.ghi(phien, id_, vao.loai, don_vi, [(t.duong, t.sha256, co[t.sha256]) for t in vao.tep], ai.nguoi.id)
     except ValueError as e:
@@ -358,7 +358,7 @@ async def tai_len_zip_ho_so_quet(id_: int, don_vi: str, request: Request, loai: 
     if loai not in ('gcn', 'ddk'):
         raise LoiApi(422, DU_LIEU_SAI, 'Loại phải là gcn hoặc ddk.', truong='loai')
     cfg, _, _ = SS.loi()
-    if cau := cfg.loi_don_vi(don_vi[:200]):
+    if cau := cfg.unit_error(don_vi[:200]):
         raise LoiApi(422, DU_LIEU_SAI, cau, truong='don_vi')
     kho = _kho(request)
     qua_lon = LoiApi(413, 'tep_qua_lon', f'File ZIP lớn hơn {HQ.CO_ZIP_TOI_DA // (1024 * 1024)} MB — chia nhỏ hoặc đưa cả thư mục lên.')
@@ -376,7 +376,7 @@ async def tai_len_zip_ho_so_quet(id_: int, don_vi: str, request: Request, loai: 
                 fd.write(khuc)
         if not co:
             raise LoiApi(422, DU_LIEU_SAI, 'File rỗng.')
-        return await run_in_threadpool(_giai_nen_zip, phien, ai, kho, id_, loai, cfg.ten_don_vi(don_vi[:200]), Path(fd.name), ten[:200])
+        return await run_in_threadpool(_giai_nen_zip, phien, ai, kho, id_, loai, cfg.unit_name(don_vi[:200]), Path(fd.name), ten[:200])
     finally:
         Path(fd.name).unlink(missing_ok=True)
 
@@ -474,7 +474,7 @@ def goi_vung_tam(id_: int, lan_nhan: int, request: Request, ai: NguoiHienTai = A
         goc = Path(tam) / 'goc'
         tho = (MT.dung_goi_ocr if v.loai == MT.LOAI_OCR else MT.dung_goi_buoc)(phien, v, goc)
         if v.loai == MT.LOAI_OCR and isinstance((v.tham_so or {}).get('nhom'), list) and request.app.state.kho_tep is not None:
-            MT.ghi_goc_lo(phien, request.app.state.kho_tep, v)        # bản manifest / tong_ket lúc dựng — gộp ba chiều khi lô báo xong
+            MT.ghi_goc_lo(phien, request.app.state.kho_tep, v)        # bản manifest / total_result lúc dựng — gộp ba chiều khi lô báo xong
             phien.commit()
         fd = tempfile.NamedTemporaryFile(prefix='banin_goi_', suffix='.zip', delete=False)
         with fd, zipfile.ZipFile(fd, 'w', zipfile.ZIP_DEFLATED, compresslevel=5) as z:
@@ -794,7 +794,7 @@ def _xep_doi_ten(loai, id_, vao, ai, lap, phien):
         return cu
     if not vao.duong_dan and not vao.goc:
         raise LoiApi(422, DU_LIEU_SAI, 'Chọn thư mục cần đổi tên.', truong='goc')
-    v = MT.xep_doi_ten(phien, ai, db, loai, vao.may_tho, vao.goc, vao.thu_muc, vao.llm, vao.gcn, vao.song_song, vao.sua, vao.doc_lai,
+    v = MT.xep_doi_ten(phien, ai, db, loai, vao.may_tho, vao.goc, vao.folder, vao.llm, vao.gcn, vao.song_song, vao.sua, vao.doc_lai,
                        vao.duong_dan, vao.ten_may)
     from trung_tam import nhat_ky
     nhat_ky.ghi(phien, ai, 'them', 'viec', v.id, sau={'loai': v.loai, 'tham_so': {k: x for k, x in v.tham_so.items() if k != 'sua'}},
