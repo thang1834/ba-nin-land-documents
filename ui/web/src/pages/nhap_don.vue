@@ -537,7 +537,7 @@ function phimChup(e: KeyboardEvent) {
   const p = phimTripod(e, !!document.querySelector('[role="dialog"], [role="alertdialog"]'))
   if (!p) return
   e.preventDefault()
-  if (cheDoCccd.value) void chiIn.value?.chup()          // Chỉ in CCCD: F8/F9 đều chụp mặt tiếp theo (không tripod: mở chọn file)
+  if (cheDoCccd.value) void chiIn.value?.chup()          // Chỉ in CCCD: F8/F9 đều chụp mặt tiếp theo (không tripod: mở camera máy tính)
   else if (!tripod.value) thongBao(chu(KHOA_CHUA_CO_TRIPOD), 'warning')
   else void chupMat.chay(p === 'F8' ? matChup.value : 'sau')
 }

@@ -376,6 +376,10 @@ def test_codeql_chi_chay_tuan_va_tay():
     bo_qua = cfg_ql["paths-ignore"]
     # chỉ loại test/fixture, không loại mã production
     assert "tests" in bo_qua and "**/tests/**" in bo_qua
+    # đường test/fixture viết hoa/khác tên cũng phải bị loại (#1347)
+    for mau in ("**/*.Tests/**", "**/Fixtures/**",
+                "ba-nin-quet/review-tests/**", "rust/crates/*/ca/**"):
+        assert mau in bo_qua, mau
     assert not any(x in bo_qua for x in
                    ("trung_tam", "ui", "rust", "scripts", ".github"))
 
