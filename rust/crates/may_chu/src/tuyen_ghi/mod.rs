@@ -40,6 +40,7 @@ mod nhap_chung;
 mod nhap_da_lam;
 mod nhap_dia_ban;
 mod nhap_don_anh;
+mod nhap_don_chi_in;
 mod nhap_don_doc_phieu;
 mod nhap_don_giay;
 mod nhap_don_ho_so;
@@ -428,6 +429,11 @@ pub const BANG: &[TuyenGhi] = &[
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/mo-da-luu", nhap_don_luu::mo_da_luu, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/dung-don", nhap_don_luu::dung_don, than tep),
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/luu-ho-so", nhap_don_ho_so::luu_ho_so),
+    // Chỉ in CCCD (tuyen_ghi/nhap_don_chi_in.rs): ảnh mặt thẻ đã cắt, PDF mỗi người một trang, Lưu kèm người — cả ba chỉ bật
+    // bằng dòng đích danh (CHI_DICH_DANH), `rust ghi *` / `so *` của production không tự bật
+    tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/nhap-don/anh-the/{ten}", nhap_don_chi_in::anh_the, tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/chi-in-cccd/pdf", nhap_don_chi_in::pdf, than tep),
+    tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/nhap-don/chi-in-cccd/gan", nhap_don_chi_in::gan),
     // Mở trên Google Sheets + Chia sẻ: Sổ theo dõi theo thôn, Báo cáo ngày, Danh sách phân loại (tuyen_ghi/google_sheet.rs)
     tuyen_ghi!(POST, "/api/v1/dia-ban/{id}/so-theo-doi/google-sheet", google_sheet::so_mo, false),
     tuyen_ghi!(GET, "/api/v1/dia-ban/{id}/so-theo-doi/chia-se", google_sheet::so_xem, false),
@@ -458,7 +464,9 @@ pub const BANG: &[TuyenGhi] = &[
 ///   không theo `rust ghi *` / `rust *`.
 /// - tiến độ VBDLIS (đẩy/xem/xuất CSV, 24/12/2026): parity với bản Python nhưng chưa đo trên dữ liệu thật — Walter chốt bật
 ///   đích danh từng tuyến sau khi đo, `rust ghi *` / `so *` của production không tự bật (GET ở bảng này nên `so *` cũng
-///   không chạy kèm; tên file CSV mang giờ nên so kèm cũng nhiễu).
+///   không chạy kèm; tên file CSV mang giờ nên so kèm cũng nhiễu);
+/// - Chỉ in CCCD (ảnh mặt thẻ / PDF / Lưu kèm người, #1767): parity với bản Python nhưng chưa đo trên dữ liệu thật — Walter
+///   chốt bật đích danh từng tuyến sau khi đo; lượt Lưu kèm người bản Rust nhường Python xử lý/đọc lại thẻ (nhap_don_chi_in.rs).
 pub const CHI_DICH_DANH: &[&str] = &[
     "POST /api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/doc",
     "POST /api/v1/dia-ban/{id}/nhap-don/anh",
@@ -467,6 +475,9 @@ pub const CHI_DICH_DANH: &[&str] = &[
     "POST /api/v1/dia-ban/{id}/vbdlis/tien-do",
     "GET /api/v1/dia-ban/{id}/vbdlis/tien-do",
     "GET /api/v1/dia-ban/{id}/vbdlis/tien-do/xuat",
+    "GET /api/v1/dia-ban/{id}/nhap-don/anh-the/{ten}",
+    "POST /api/v1/dia-ban/{id}/nhap-don/chi-in-cccd/pdf",
+    "POST /api/v1/dia-ban/{id}/nhap-don/chi-in-cccd/gan",
 ];
 
 pub fn la_get_ghi(ten: &str) -> bool {

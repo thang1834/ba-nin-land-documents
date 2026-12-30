@@ -8,9 +8,10 @@
 
 ## Còn lại
 
-- **4 tuyến Python chưa có bản Rust:** `buoc-0` (giữ Python, quét Windows bằng
-  C# theo chốt của Walter — không chuyển) và 3 tuyến Chỉ in CCCD (#1767, mới
-  29/12/2026) — viết bản Rust + parity là việc còn lại.
+- **1 tuyến Python chưa có bản Rust:** `buoc-0` (giữ Python, quét Windows bằng
+  C# theo chốt của Walter — không chuyển). 3 tuyến Chỉ in CCCD (#1767) đã có
+  bản Rust parity 30/12/2026, chỉ bật đích danh `CHI_DICH_DANH`; còn đo parity
+  dữ liệu thật rồi Walter chốt bật từng tuyến.
 - **KT-1 mở nốt:** 4 tuyến đọc còn giữ `so` (`quan-tri/so-do`,
   `quan-tri/truy-van-cham`, `suc-khoe`, `su-kien`) mở `rust` khi parity xanh
   (gate ≥20 lượt so khớp / ≥3 ngày / 0 lệch / 0 lỗi 5xx); tuyến ghi và việc nền

@@ -27,7 +27,8 @@ class May:
 
 @pytest.fixture(scope='module')
 def may_nd(engine_thu, url_thu, tmp_path_factory):
-    """Máy chủ Python + cửa Rust bật mọi tuyến ghi (cả tuyến nạp ảnh — chỉ bật bằng dòng đích danh), cùng CSDL thử và kho tệp."""
+    """Máy chủ Python + cửa Rust bật mọi tuyến ghi (cả tuyến nạp ảnh + ba tuyến Chỉ in CCCD — chỉ bật bằng dòng đích danh),
+    cùng CSDL thử và kho tệp."""
     if not _nhi_phan():
         pytest.skip('chưa dựng nhị phân banin-may-chu (cargo build trong rust/)')
     if http_that.bat():
@@ -47,7 +48,10 @@ def may_nd(engine_thu, url_thu, tmp_path_factory):
         m.cong_py = cum.cong(m.cau_hinh)
         m.py = httpx.Client(base_url=f'http://127.0.0.1:{m.cong_py}', headers=so_cua.CUNG_HOST, timeout=60,
                             limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))  # keep-alive hạn 1s: WinError 10053 (Kiểm #714/#716/#723)
-        m.cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': 'rust ghi *\nrust POST /api/v1/dia-ban/{id}/nhap-don/anh'}, tm / 'cua.log')
+        m.cua = Cua(m.cong_py, {**m.bien, 'BANIN_CUA_TAT': ('rust ghi *\nrust POST /api/v1/dia-ban/{id}/nhap-don/anh'
+                                  '\nrust GET /api/v1/dia-ban/{id}/nhap-don/anh-the/{ten}'
+                                  '\nrust POST /api/v1/dia-ban/{id}/nhap-don/chi-in-cccd/pdf'
+                                  '\nrust POST /api/v1/dia-ban/{id}/nhap-don/chi-in-cccd/gan')}, tm / 'cua.log')
         m.ds_cua.append(m.cua)
         m.rs = httpx.Client(base_url=m.cua.goc, headers=so_cua.CUNG_HOST, timeout=60,
                             limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0))
