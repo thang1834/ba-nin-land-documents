@@ -7,7 +7,7 @@ Một chỗ theo dõi mọi việc còn lại của dự án (lập 29/11/2026 t
 
 **Quy ước:** `[x]` xong (kèm số PR), `[~]` làm một phần (ghi phần còn), `[ ]` chưa làm. PR nào làm xong một mục thì sửa dòng của mục đó **trong cùng PR**. Mục cần người dùng chốt hay làm tay nằm ở mục 1 — chốt xong thì chuyển dòng xuống mục tương ứng. Thứ tự trong mục 2 và 3 là thứ tự định làm. Bàn giao giữa các phiên (khi hạn mức dùng tới 90–95 %) không chép lại danh sách này — chỉ ghi trạng thái tức thời của phiên (việc dở, nhánh, lượt CI) ngoài kho và trỏ về đây. Trạng thái Project #8 theo luồng To do → Working → In review → Merge: xem [ci/github-flow.md](ci/github-flow.md) mục “Trạng thái Project”.
 
-Tổng 15/12/2026 (đếm lại theo dấu trạng thái của 65 mục trong file này): kế hoạch cải thiện **51 xong · 8 một phần · 4 chưa làm · 1 chờ người dùng · 1 bỏ** (65); máy chủ **293 / 297** tuyến Python có bản Rust (đếm lại 29/12/2026; 4 tuyến chưa có: `buoc-0` giữ Python theo chốt của Walter + 3 tuyến Chỉ in CCCD mới còn Python).
+Tổng 15/12/2026 (đếm lại theo dấu trạng thái của 65 mục trong file này): kế hoạch cải thiện **51 xong · 8 một phần · 4 chưa làm · 1 chờ người dùng · 1 bỏ** (65); máy chủ **294 / 295** tuyến Python có bản Rust (đếm lại 30/12/2026; tuyến chưa có còn `buoc-0` giữ Python theo chốt của Walter; 3 tuyến Chỉ in CCCD có bản Rust parity chỉ bật bằng dòng đích danh, production vẫn Python).
 
 Trạng thái 29/12/2026 (cập nhật theo `main` `80285e5`; VPS vẫn `be39821` deploy
 08:34 28/12/2026, đợt sau chưa deploy): sau deploy đã gộp docs audit #1674

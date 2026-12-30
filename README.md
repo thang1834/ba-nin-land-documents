@@ -48,7 +48,7 @@ flowchart LR
 - Giao diện là SPA Vue 3 / Nuxt UI dựng sẵn, máy chủ trung tâm phục vụ ở `/lam-viec/`.
 - Máy chủ giữ dữ liệu trong PostgreSQL, tệp hồ sơ trong kho tệp (sao lưu và Sheet trên Drive).
 - Việc nặng chạy ở máy chủ (Bước 1) hoặc máy thợ Windows (Bước 4, đọc mã GCN, đọc .dgn).
-- Cửa Rust đã bật production từ 24/12/2026: 81/85 tuyến đọc và lệnh bước 1/2 (`BANIN_LENH_RUST=buoc-1,buoc-2`) do Rust trả lời thật, 4 tuyến đọc giữ so (`quan-tri/so-do`, `quan-tri/truy-van-cham`, `suc-khoe`, `su-kien`), tuyến ghi phần lớn vẫn Python. 293/297 tuyến Python đã có bản Rust; 4 tuyến chưa có (`buoc-0` giữ Python theo chốt của Walter + 3 tuyến Chỉ in CCCD mới 29/12/2026 còn Python, parity Rust để đợt sau) ([kế hoạch Rust](docs/ke-hoach-rust.md)).
+- Cửa Rust đã bật production từ 24/12/2026: 81/85 tuyến đọc và lệnh bước 1/2 (`BANIN_LENH_RUST=buoc-1,buoc-2`) do Rust trả lời thật, 4 tuyến đọc giữ so (`quan-tri/so-do`, `quan-tri/truy-van-cham`, `suc-khoe`, `su-kien`), tuyến ghi phần lớn vẫn Python. 294/295 tuyến Python đã có bản Rust (đọc 83, ghi 186, tệp 25); tuyến chưa có còn `buoc-0` giữ Python theo chốt của Walter — 3 tuyến Chỉ in CCCD có bản Rust parity 30/12/2026 nhưng chỉ bật bằng dòng đích danh, production vẫn Python ([kế hoạch Rust](docs/ke-hoach-rust.md)).
 - Chi tiết: [docs/kien-truc.md](docs/kien-truc.md), [docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md).
 
 ## Bắt đầu nhanh
@@ -126,7 +126,7 @@ python -X utf8 -m pytest tests/ -q
 cd ui/web && npm ci && npm run check
 ```
 
-5374 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
+5422 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
 
 - Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU`; không có thì tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7).
 - Lớp `ui/core/` test thuần Python; thêm / bỏ test thì sửa số ở trên trong cùng PR.

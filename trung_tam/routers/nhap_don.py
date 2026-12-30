@@ -50,7 +50,8 @@ POST /api/v1/dia-ban/{id}/nhap-don/luu-ho-so        quyền sửa — {id, phien
 Bản Rust (rust/crates/may_chu): mac-dinh (src/tuyen/nhap_don_mac_dinh.rs), xem-truoc, word, thua, da-luu/{don}/word (src/tuyen_ghi/
 nhap_don_giay.rs — kèm pdf, in bằng Chromium ở src/tuyen_ghi/pdf_in.rs), phien GET / POST khi không còn ảnh phải xử lý (src/tuyen_ghi/nhap_don_phien.rs), mo-da-luu và dung-don
 (src/tuyen_ghi/nhap_don_luu.rs), luu-ho-so (src/tuyen_ghi/nhap_don_ho_so.rs — cùng trung_tam/don_phien.py), anh khi mặt thẻ trình duyệt đã cắt sẵn (JPEG 1012 × 638) hay chữ ký (src/tuyen_ghi/nhap_don_anh.rs —
-QR Rust, việc anh_don của máy thợ; GĐ5 F 02/12/2026) — đổi ở đây thì đổi ở đó.
+QR Rust, việc anh_don của máy thợ; GĐ5 F 02/12/2026), Chỉ in CCCD anh-the / chi-in-cccd/pdf / chi-in-cccd/gan (src/tuyen_ghi/nhap_don_chi_in.rs — chỉ bật bằng dòng đích danh
+CHI_DICH_DANH, production vẫn Python; lượt gan chép thật nhường Python xử lý/đọc lại thẻ) — đổi ở đây thì đổi ở đó.
 
 Dựng giấy không ghi gì vào CSDL hay kho tệp; form nằm trong thân POST (không lên URL), trả lời no-store, không ghi nhật ký nội dung.
 
@@ -847,7 +848,8 @@ def save_dossier(id_: int, vao: LuuHoSoVao, request: Request, ai: NguoiHienTai =
 # 29/12/2026 (Walter chốt): tab Chỉ in CCCD cạnh Đơn đăng ký / Thông báo kết quả — chụp hai mặt thẻ rồi in một tờ A4, không điền
 # thửa, không tạo đơn, mặc định không lưu hồ sơ. Mỗi người một phiên đơn đang mở riêng (phien ở trên); ảnh mặt thẻ đã cắt/nắn của
 # pipeline sẵn có (_xu_ly) lấy qua anh-the để xem trước/in trên trình duyệt, PDF dựng ở máy chủ như tuyến pdf, nút Lưu kèm người
-# chép hai mặt thẻ sang đơn đang nhập ở form (gan). Tuyến Python mới: cửa Rust chuyển tuyến chưa có trong bảng sang Python.
+# chép hai mặt thẻ sang đơn đang nhập ở form (gan). Bản Rust parity 30/12/2026 (nhap_don_chi_in.rs) chỉ bật bằng dòng đích danh
+# CHI_DICH_DANH — production vẫn chạy Python tới khi Walter chốt bật từng tuyến sau khi đo parity.
 THE_RONG_MM = 85.6                      # CCCD in đúng cỡ thật như trang CCCD của đơn (don_dang_ky.ID_CARD_WIDTH_MM)
 THE_CAO_MM = 54.0
 TRANG_IN_TOI_DA = 50                    # một lượt in Chỉ in CCCD tối đa chừng này người
