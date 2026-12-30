@@ -61,6 +61,7 @@ describe('phần thuần', () => {
   it('mục trên địa chỉ, nhóm trang, dòng hồ sơ, khóa ảnh, câu gửi, cỡ khung', () => {
     expect(mucTuUrl(`?muc=ho_so&ghep=${MA}`)).toBe('ho_so')
     expect(mucTuUrl('?muc=tripod')).toBe('tripod')
+    expect(mucTuUrl('?muc=chi_in')).toBe('chi_in')
     expect(mucTuUrl('?muc=la')).toBeNull()
     expect(mucTuUrl('')).toBeNull()
     const h = hoSo({ trang: [trang(3, 'GT', 1), trang(2, 'GCN', 2), trang(1, 'GCN', 1)], thieu: 'Thiếu GT' })
@@ -122,9 +123,9 @@ describe('mục Hồ sơ', () => {
     await flushPromises()
     expect(goi.find(g => g.m === 'POST')).toMatchObject({ duong: '/api/v1/dia-ban/5/tiep-nhan', than: { thon: 'Thôn Một' } })
     expect(w.text()).toContain('Chờ GCN')
-    // Chụp GCN: input capture=environment của nhóm GCN; Ảnh: chọn nhiều
+    // Chụp GCN: input capture=environment của nhóm GCN; Ảnh: chọn nhiều (ô thứ năm là Chỉ in CCCD giữ sống bằng v-show, #1767)
     const o = w.findAll('input[type="file"]')
-    expect(o).toHaveLength(4)
+    expect(o).toHaveLength(5)
     expect(o[0]!.attributes('capture')).toBe('environment')
     expect(o[1]!.attributes('multiple')).toBeDefined()
     const anh = (ten: string) => new File([new Uint8Array([0xff, 0xd8, 0xff])], ten, { type: 'image/jpeg' })
