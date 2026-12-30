@@ -54,7 +54,7 @@ pub(crate) fn khung_bao(pts: &[Diem]) -> Khung {
     [x0, y0, x1, y1]
 }
 
-/// `_chu_nhat`: đa giác 4–5 đỉnh gần chữ nhật, cạnh trong khoảng khung → khung bao
+/// Python `_rectangle_bounds`: đa giác 4–5 đỉnh gần chữ nhật, cạnh trong khoảng khung → khung bao
 pub fn chu_nhat(pts: &[Diem]) -> Option<Khung> {
     if !matches!(pts.len(), 4 | 5) {
         return None;
@@ -82,7 +82,7 @@ fn so_sanh(a: f64, b: f64) -> Ordering {
     a.partial_cmp(&b).unwrap_or(Ordering::Equal)
 }
 
-/// `tim_khung_to`: khung tờ có tiêu đề "TỜ SỐ N" của file tổng (rỗng nếu không phải file tổng)
+/// Python `find_sheet_frames`: khung tờ có tiêu đề "TỜ SỐ N" của file tổng (rỗng nếu không phải file tổng)
 pub fn tim_khung_to(raw: &Tho) -> Kq<Vec<KhungTo>> {
     let mut theo_level: Vec<(&str, Vec<Khung>)> = Vec::new();
     for s in &raw.doan {
@@ -188,7 +188,7 @@ pub fn tim_khung_to(raw: &Tho) -> Kq<Vec<KhungTo>> {
     Ok(ra)
 }
 
-/// `tach_theo_khung` cho một khung: đoạn có khung bao giao khung nới `DEM`, nhãn nằm trong khung
+/// Python `split_by_frame` cho một khung: đoạn có khung bao giao khung nới `PADDING_M` (Rust `DEM`), nhãn nằm trong khung
 pub fn tach_theo_khung(raw: &Tho, khung: Khung) -> Tho {
     let [x0, y0, x1, y1] = khung;
     let (nx0, ny0, nx1, ny1) = (x0 - DEM, y0 - DEM, x1 + DEM, y1 + DEM);
@@ -217,7 +217,7 @@ pub fn trong_khung(p: Diem, k: Khung) -> bool {
     k[0] <= p[0] && p[0] <= k[2] && k[1] <= p[1] && p[1] <= k[3]
 }
 
-/// `thuoc_khung`: thửa ở vùng chồng hai khung chỉ thuộc tờ có tâm khung gần nhất
+/// Python `belongs_to_frame`: thửa ở vùng chồng hai khung chỉ thuộc tờ có tâm khung gần nhất
 pub fn thuoc_khung(p: Diem, khung: Khung, cac_khung: &[Khung]) -> bool {
     if !trong_khung(p, khung) {
         return false;

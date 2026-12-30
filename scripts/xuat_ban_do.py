@@ -84,7 +84,7 @@ def level_khong_ranh(doan):
     level khác như Level 58 tờ 1 Cẩm Lý). Hai loại bỏ đi, vì đưa vào sẽ cắt thửa thật thành mảnh:
     - ký hiệu: ≥ TY_LE_KY_HIEU nét ngắn hơn DAI_KY_HIEU m (ký hiệu loại đất Level 11, gạch Level 4, hình thoi quanh nhãn);
     - đồng mức: số level trong LEVEL_DONG_MUC và nét nhiều đỉnh (tờ 1 Cẩm Lý: 195 đường đồng mức Level 25/26 cắt 3 thửa rừng).
-    Lưới km và khung tờ đã bỏ trước theo hình (la_luoi, khung_to._chu_nhat); khung, lưới, bảng vẽ rời bỏ ở bo_net_khung."""
+    Lưới km và khung tờ đã bỏ trước theo hình (la_luoi, khung_to._rectangle_bounds); khung, lưới, bảng vẽ rời bỏ ở bo_net_khung."""
     nhom = defaultdict(list)
     for s in doan:
         nhom[s['level']].append(s['pts'])
@@ -281,7 +281,7 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     net_goc = sum(1 for s in doan if la_net_goc(s['pts']))
     doan = [s for s in doan if not la_net_goc(s['pts'])]
     # khung tờ (hình chữ nhật lớn) không phải ranh thửa: bỏ để không cắt thửa vắt mép và không tạo "thửa" là cả tờ
-    doan = [s for s in doan if khung_to._chu_nhat(s['pts']) is None]
+    doan = [s for s in doan if khung_to._rectangle_bounds(s['pts']) is None]
     bo_level = {} if level else level_khong_ranh(doan)
     net_khung = {}
     if not level:
@@ -378,7 +378,7 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     if khung_giu:
         truoc = len(thua)
         k0, cac_khung = khung_giu
-        thua = [t for t in thua if khung_to.thuoc_khung(hinh_hoc.tam(t['vn2000']), k0, cac_khung)]
+        thua = [t for t in thua if khung_to.belongs_to_frame(hinh_hoc.tam(t['vn2000']), k0, cac_khung)]
         tk = {**tk, 'so_da_giac': len(thua), 'co_so_thua': sum(1 for t in thua if t['so_thua'] is not None),
               'bo_ngoai_khung': truoc - len(thua)}
     tk['lech_so_ghi'] = lech_so_ghi(thua, tong)
@@ -394,7 +394,7 @@ def xu_ly(raw, so_to, ma_loai_dat, level=None, kinh_tuyen_truc=config.VN2000_KIN
     # chỉ giữ xứ đồng có tâm trong khung (cùng luật như thửa)
     xu_dong_ds = []
     for e in ghep.xu_dong(raw['texts'], raw['doan'], ma_loai_dat):
-        if khung_giu and not khung_to.thuoc_khung(e['tam'], *khung_giu):
+        if khung_giu and not khung_to.belongs_to_frame(e['tam'], *khung_giu):
             continue
         lo, la = toa_do.vn2000_sang_wgs84([e['tam'][0]], [e['tam'][1]], kinh_tuyen_truc)
         ranh = None
@@ -433,7 +433,7 @@ def _xu_ly_viec(viec):
     raw = json.loads(Path(viec['raw_path']).read_text(encoding='utf-8'))
     khung_giu = None
     if viec['khung']:
-        raw = khung_to.tach_theo_khung(raw, [{'to': viec['to'], 'khung': viec['khung']}])[viec['to']]
+        raw = khung_to.split_by_frame(raw, [{'to': viec['to'], 'khung': viec['khung']}])[viec['to']]
         khung_giu = (viec['khung'], viec['cac_khung'])
     kq = xu_ly(raw, viec['to'], viec['ma_loai_dat'], viec['level'], khung_giu=khung_giu)
     kq['nguon'] = viec['nguon']
@@ -681,7 +681,7 @@ def _them_viec(a, raw, raw_path, f, so_to, ung_vien, ma_loai_dat, viec, da_dat):
     """Một file đã đọc → một việc (tờ riêng) hoặc nhiều việc (file tổng tách theo khung tờ). → số lỗi (1: tên không có số tờ mà file không
     phải file tổng)."""
     if True:
-        khung = khung_to.tim_khung_to(raw) if a.to is None else []
+        khung = khung_to.find_sheet_frames(raw) if a.to is None else []
         sha = _sha256(f)                              # ghi vào tờ (sha_nguon): trang Bản đồ so nội dung .dgn, không so giờ sửa
         if len(khung) >= 2:
             print(f'  file tổng: {len(khung)} khung tờ có tiêu đề ({khung[0]["to"]}…{khung[-1]["to"]}, level "{khung[0]["level"]}")')

@@ -12,133 +12,136 @@ from collections import defaultdict
 
 from . import hinh_hoc, nhan
 
-CANH_MIN, CANH_MAX = 300.0, 3000.0     # m: cạnh khung tờ hợp lệ (1/1000: 500–600, 1/2000: 700–1200, 1/5000: 2000–3000)
-DEM = 100.0                            # m: vùng đệm quanh khung khi lấy đoạn ranh (thửa vắt qua mép tờ vẫn khép kín)
-_TO_SO = re.compile(r'^\s*(?:tờ|to)\s*(?:số|so)\s*:?\s*(\d{1,4})\s*$', re.I)
+MIN_SIDE_M, MAX_SIDE_M = 300.0, 3000.0  # m: cạnh khung tờ hợp lệ (1/1000: 500–600, 1/2000: 700–1200, 1/5000: 2000–3000)
+PADDING_M = 100.0                       # m: vùng đệm quanh khung khi lấy đoạn ranh (thửa vắt qua mép tờ vẫn khép kín)
+_SHEET_TITLE_RE = re.compile(r'^\s*(?:tờ|to)\s*(?:số|so)\s*:?\s*(\d{1,4})\s*$', re.I)
 
 
-def _chu_nhat(pts):
+def _rectangle_bounds(points):
     """Đa giác 4–5 đỉnh gần vuông/chữ nhật, cạnh trong khoảng khung → (xmin, ymin, xmax, ymax) hoặc None."""
-    if len(pts) not in (4, 5):
+    if len(points) not in (4, 5):
         return None
-    if len(pts) == 5 and hinh_hoc._khoa(pts[0], 0.01) != hinh_hoc._khoa(pts[-1], 0.01):
+    if len(points) == 5 and hinh_hoc._khoa(points[0], 0.01) != hinh_hoc._khoa(points[-1], 0.01):
         return None
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
     w, h = max(xs) - min(xs), max(ys) - min(ys)
-    if not (CANH_MIN <= w <= CANH_MAX and CANH_MIN <= h <= CANH_MAX):
+    if not (MIN_SIDE_M <= w <= MAX_SIDE_M and MIN_SIDE_M <= h <= MAX_SIDE_M):
         return None
     # các đỉnh phải nằm trên mép khung bao (loại hình thoi/tứ giác xiên)
-    for x, y in pts:
+    for x, y in points:
         if min(abs(x - min(xs)), abs(x - max(xs))) > 0.5 and min(abs(y - min(ys)), abs(y - max(ys))) > 0.5:
             return None
     return (min(xs), min(ys), max(xs), max(ys))
 
 
-def tim_khung_to(raw):
+def find_sheet_frames(raw):
     """
     → [{'to': int, 'khung': (xmin, ymin, xmax, ymax), 'level': str}] (rỗng nếu file không phải bản đồ tổng).
     Khung = hình chữ nhật lớn trên level có nhiều hình như vậy nhất; khung lồng nhau (tâm trùng) lấy khung trong (nhỏ hơn).
     Số tờ = chữ "TỜ SỐ N" có x trong khoảng khung, nằm ngoài khung và cách mép trên/dưới dưới 60 m.
     """
-    theo_level = defaultdict(list)
-    for s in raw['doan']:
-        r = _chu_nhat(s['pts'])
-        if r:
-            theo_level[s['level']].append(r)
-    if not theo_level:
+    frames_by_level = defaultdict(list)
+    for segment in raw['doan']:
+        bounds = _rectangle_bounds(segment['pts'])
+        if bounds:
+            frames_by_level[segment['level']].append(bounds)
+    if not frames_by_level:
         return []
-    level, hcn = max(theo_level.items(), key=lambda kv: len(kv[1]))
-    if len(hcn) < 2:
+    level, rectangles = max(frames_by_level.items(), key=lambda kv: len(kv[1]))
+    if len(rectangles) < 2:
         return []
     # chỉ giữ khung cỡ phổ biến nhất (±5 %): loại khung nhóm tờ 1 400 m, ô sơ đồ 360 m…
-    dem = defaultdict(int)
-    for r in hcn:
-        dem[round((r[2] - r[0]) / 10) * 10] += 1
-    canh = max(dem.items(), key=lambda kv: kv[1])[0]
-    hcn = [r for r in hcn if abs((r[2] - r[0]) - canh) <= 0.05 * canh and abs((r[3] - r[1]) - canh) <= 0.05 * canh]
+    size_counts = defaultdict(int)
+    for bounds in rectangles:
+        size_counts[round((bounds[2] - bounds[0]) / 10) * 10] += 1
+    common_side = max(size_counts.items(), key=lambda kv: kv[1])[0]
+    rectangles = [bounds for bounds in rectangles
+                  if abs((bounds[2] - bounds[0]) - common_side) <= 0.05 * common_side
+                  and abs((bounds[3] - bounds[1]) - common_side) <= 0.05 * common_side]
     # gộp khung lồng nhau (700 trong, 720 ngoài): tâm cách nhau < 15 m → giữ khung nhỏ nhất
-    hcn.sort(key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))
-    khung = []
-    for r in hcn:
-        cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
-        if any(abs(cx - (k[0] + k[2]) / 2) < 15 and abs(cy - (k[1] + k[3]) / 2) < 15 for k in khung):
+    rectangles.sort(key=lambda bounds: (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]))
+    frames = []
+    for bounds in rectangles:
+        cx, cy = (bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2
+        if any(abs(cx - (frame[0] + frame[2]) / 2) < 15 and abs(cy - (frame[1] + frame[3]) / 2) < 15
+               for frame in frames):
             continue
-        khung.append(r)
+        frames.append(bounds)
     # chữ "TỜ SỐ N"
-    so_tai = []
-    for t in nhan.giai_ma_texts(raw['texts']):
-        for ln in t['lines']:
-            m = _TO_SO.match(ln)
-            if m:
-                so_tai.append((int(m.group(1)), t['x'], t['y']))
+    sheet_titles = []
+    for text in nhan.giai_ma_texts(raw['texts']):
+        for line in text['lines']:
+            match = _SHEET_TITLE_RE.match(line)
+            if match:
+                sheet_titles.append((int(match.group(1)), text['x'], text['y']))
     # Tiêu đề thật nằm NGAY DƯỚI mép dưới khung (≈20 m); chữ "TỜ SỐ N" sát mép trên/trái/phải là số tờ tiếp biên → bỏ.
     # Ghép tham lam theo khoảng cách tăng dần: mỗi tiêu đề một khung, mỗi khung một tiêu đề, mỗi số tờ một khung
     # (chữ của sơ đồ phân mảnh / tờ tiếp biên có thể cũng nằm dưới mép một khung khác nhưng xa hơn → thua).
-    cap = []
-    for i, k in enumerate(khung):
-        for j, (so, x, y) in enumerate(so_tai):
-            d = k[1] - y
-            if k[0] - 5 <= x <= k[2] + 5 and 2 <= d <= 60:
-                cap.append((d, i, j, so))
-    cap.sort()
-    ket_qua, da_khung, da_tieu_de, da_so = [], set(), set(), set()
-    for d, i, j, so in cap:
-        if i in da_khung or j in da_tieu_de or so in da_so:
+    candidates = []
+    for frame_index, frame in enumerate(frames):
+        for title_index, (sheet_number, x, y) in enumerate(sheet_titles):
+            distance = frame[1] - y
+            if frame[0] - 5 <= x <= frame[2] + 5 and 2 <= distance <= 60:
+                candidates.append((distance, frame_index, title_index, sheet_number))
+    candidates.sort()
+    result, used_frames, used_titles, used_sheet_numbers = [], set(), set(), set()
+    for distance, frame_index, title_index, sheet_number in candidates:
+        if frame_index in used_frames or title_index in used_titles or sheet_number in used_sheet_numbers:
             continue
-        da_khung.add(i)
-        da_tieu_de.add(j)
-        da_so.add(so)
-        ket_qua.append({'to': so, 'khung': khung[i], 'level': level})
-    ket_qua.sort(key=lambda d: d['to'])
-    return ket_qua
+        used_frames.add(frame_index)
+        used_titles.add(title_index)
+        used_sheet_numbers.add(sheet_number)
+        result.append({'to': sheet_number, 'khung': frames[frame_index], 'level': level})
+    result.sort(key=lambda item: item['to'])
+    return result
 
 
-def _bbox(pts):
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
+def _bbox(points):
+    xs = [p[0] for p in points]
+    ys = [p[1] for p in points]
     return min(xs), min(ys), max(xs), max(ys)
 
 
-def tach_theo_khung(raw, khung_to, dem=DEM):
+def split_by_frame(raw, sheet_frames, padding=PADDING_M):
     """
-    → {so_to: raw_con}. Đoạn: lấy mọi đoạn có khung bao giao với khung tờ nới thêm `dem` (thửa vắt mép vẫn dựng được);
+    → {sheet_number: raw_subset}. Đoạn: lấy mọi đoạn có khung bao giao với khung tờ nới thêm `padding` (thửa vắt mép vẫn dựng được);
     nhãn: chỉ lấy nhãn nằm trong khung tờ (để không gán nhãn tờ bên cạnh). Thửa cuối cùng được lọc theo tâm trong khung
     bởi xuat_ban_do.xu_ly (tham số `khung_giu`).
     """
-    out = {}
-    for d in khung_to:
-        x0, y0, x1, y1 = d['khung']
-        X0, Y0, X1, Y1 = x0 - dem, y0 - dem, x1 + dem, y1 + dem
-        doan = []
-        for s in raw['doan']:
-            if len(s['pts']) < 2:
+    result = {}
+    for sheet in sheet_frames:
+        x0, y0, x1, y1 = sheet['khung']
+        padded_x0, padded_y0, padded_x1, padded_y1 = x0 - padding, y0 - padding, x1 + padding, y1 + padding
+        segments = []
+        for segment in raw['doan']:
+            if len(segment['pts']) < 2:
                 continue
-            bx0, by0, bx1, by1 = _bbox(s['pts'])
-            if bx1 >= X0 and bx0 <= X1 and by1 >= Y0 and by0 <= Y1:
-                doan.append(s)
-        texts = [t for t in raw['texts'] if x0 <= t['x'] <= x1 and y0 <= t['y'] <= y1]
-        out[d['to']] = {'doan': doan, 'texts': texts}
-    return out
+            bx0, by0, bx1, by1 = _bbox(segment['pts'])
+            if bx1 >= padded_x0 and bx0 <= padded_x1 and by1 >= padded_y0 and by0 <= padded_y1:
+                segments.append(segment)
+        texts = [text for text in raw['texts'] if x0 <= text['x'] <= x1 and y0 <= text['y'] <= y1]
+        result[sheet['to']] = {'doan': segments, 'texts': texts}
+    return result
 
 
-def trong_khung(p, khung):
-    return khung[0] <= p[0] <= khung[2] and khung[1] <= p[1] <= khung[3]
+def point_in_frame(point, frame):
+    return frame[0] <= point[0] <= frame[2] and frame[1] <= point[1] <= frame[3]
 
 
-def thuoc_khung(p, khung, cac_khung):
+def belongs_to_frame(point, frame, all_frames):
     """
     Khung tờ 700 m đặt cách nhau 500 m nên chồng lên nhau 200 m → thửa ở vùng chồng chỉ thuộc tờ có tâm khung gần nhất
     (trong vùng chồng thửa vẫn được dựng ở cả hai tờ để không mất ranh, nhưng chỉ ghi vào một tờ).
     """
-    if not trong_khung(p, khung):
+    if not point_in_frame(point, frame):
         return False
-    cx, cy = (khung[0] + khung[2]) / 2, (khung[1] + khung[3]) / 2
-    d0 = (p[0] - cx) ** 2 + (p[1] - cy) ** 2
-    for k in cac_khung:
-        if k is khung or k == khung:
+    cx, cy = (frame[0] + frame[2]) / 2, (frame[1] + frame[3]) / 2
+    own_distance_sq = (point[0] - cx) ** 2 + (point[1] - cy) ** 2
+    for other in all_frames:
+        if other is frame or other == frame:
             continue
-        kx, ky = (k[0] + k[2]) / 2, (k[1] + k[3]) / 2
-        if (p[0] - kx) ** 2 + (p[1] - ky) ** 2 < d0 - 1e-6:
+        other_cx, other_cy = (other[0] + other[2]) / 2, (other[1] + other[3]) / 2
+        if (point[0] - other_cx) ** 2 + (point[1] - other_cy) ** 2 < own_distance_sq - 1e-6:
             return False
     return True
