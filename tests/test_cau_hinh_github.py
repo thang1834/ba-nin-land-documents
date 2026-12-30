@@ -441,6 +441,12 @@ def test_deslop_ui_web_khong_tai_vong_module_nhan():
     assert "./ban-do/" not in the_thua
     baseline = (ROOT / "ci/deslop/ui-web.allow").read_text(encoding="utf-8")
     assert "LoiApi::" not in baseline  # 2 field-leak đã hết, không giữ mục stale
+    # Vòng ban-do-leaflet <-> in-to (#1672, 31/12/2026): kiểu DuLieuIn khai ở
+    # ban-do-leaflet (nơi sinh dữ liệu), in-to/HopInTo import một chiều từ đó.
+    leaflet = (chung / "ban-do/ban-do-leaflet.ts").read_text(encoding="utf-8")
+    assert "from './in-to'" not in leaflet
+    assert "export interface DuLieuIn" in leaflet
+    assert "ban-do-leaflet,gtdd-giao-dien/src/components/chung/ban-do/in-to" not in baseline
 
 def test_bang_workflow_bao_tri_khop_file_that():
     # #1674 (29/12/2026): bảng workflow ở docs/bao-tri.md mục 3b từng ghi
