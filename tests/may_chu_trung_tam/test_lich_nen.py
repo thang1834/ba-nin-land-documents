@@ -107,7 +107,7 @@ def test_lenh_mot_dia_ban_cho_ban_rust(monkeypatch, capsys):
     dua = []
     monkeypatch.setattr(R, 'dong_bo_nen', lambda a, i: dua.append(i))
     for co in (False, True):
-        monkeypatch.setattr(R, '_co_drive', lambda a, co=co: co)
+        monkeypatch.setattr(R, '_has_drive', lambda a, co=co: co)
         assert lich_nen.main(['bao-cao-ngay', '--sheet', '5']) == 0
     assert dua == [5] and capsys.readouterr().out == ''
 

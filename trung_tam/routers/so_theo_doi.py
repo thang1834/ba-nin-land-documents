@@ -8,7 +8,7 @@ GET   /api/v1/dia-ban/{id}/so-theo-doi   quyền xem — ?tab=&tim=&gcn=&don=&ca
                                          SSE /api/v1/su-kien?tu=…). gcn / don: "Đã nộp" | "Chưa nộp". Mỗi dòng kèm `_mo` (cột Xem hồ sơ):
                                          null khi dòng không ghi mã hồ sơ, không thì {ma, phien, co: máy chủ có hồ sơ đó không};
                                          `cot_mo`: các cột `_mo` đọc. Xem theo thôn (20/11/2026 — trung_tam/theo_doi_thon.py): `theo` =
-                                         thon | old_village → `nhom_thon` [{ten, tong, gcn, don, thieu}] của cả sheet; `thon` = một nhóm trong
+                                         thon | thon_cu → `nhom_thon` [{ten, tong, gcn, don, thieu}] của cả sheet; `thon` = một nhóm trong
                                          đó → chỉ thửa của nhóm (tờ chung tính cho mọi thôn có tờ). Kèm `co_thon` / `co_thon_cu` (địa bàn
                                          đã khai tờ thôn / thôn cũ), `google_sheet` (máy chủ nối Drive), `duoc_sua`
 POST  /api/v1/dia-ban/{id}/so-theo-doi/google-sheet
@@ -54,12 +54,12 @@ from trung_tam.dau_tep import dau_ten_file
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.kho_tep import KhongCoTep
 from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
-from trung_tam.routers.tien_do_bao_cao_ngay import _duoc_sua, _goi_drive
+from trung_tam.routers.tien_do_bao_cao_ngay import _can_edit, _drive_call
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
-DOI_TUONG = 'theo_doi_thua'
-DOI_TUONG_CHIA_SE = 'so_theo_doi_chia_se'
+EVENT_OBJECT = 'theo_doi_thua'
+SHARE_EVENT_OBJECT = 'so_theo_doi_chia_se'
 
 
 class Sua(BaseModel):
@@ -71,39 +71,39 @@ class ChiaSe(BaseModel):
     email: str = Field(min_length=3, max_length=320)
 
 
-def _loc(gia_tri, truong):
+def _submitted_filter(value, field):
     tio, _ = TD.loi()
-    if gia_tri in ('', tio.LOC_NOP[0]):
+    if value in ('', tio.LOC_NOP[0]):
         return None
-    if gia_tri not in tio.LOC_NOP:
-        raise LoiApi(422, DU_LIEU_SAI, f'Lọc phải là một trong {", ".join(tio.LOC_NOP)}.', truong=truong)
-    return gia_tri == tio.LOC_NOP[1]
+    if value not in tio.LOC_NOP:
+        raise LoiApi(422, DU_LIEU_SAI, f'Lọc phải là một trong {", ".join(tio.LOC_NOP)}.', field=truong)
+    return value == tio.LOC_NOP[1]
 
 
 @router.get('/dia-ban/{id_}/so-theo-doi')
 def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', max_length=200), gcn: str = '', don: str = '',
                 canh_bao: bool = False, hoac: bool = False, sap: str = Query('', max_length=200), giam: bool = False, theo: str = '',
-                thon: str = Query('', max_length=200), bo_qua: int = Query(0, ge=0), gioi_han: int = Query(100, ge=1, le=500), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    if phien.get(M.DiaBan, id_) is None:
+                thon: str = Query('', max_length=200), bo_qua: int = Query(0, ge=0), gioi_han: int = Query(100, ge=1, le=500), user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    if session.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(phien, ai, id_, 'xem')
+    kiem_quyen(session, user, id_, 'xem')
     tio, T = TD.loi()
     sap = tio._text(sap)
     if sap and sap not in T.ALL_COLUMNS:
         raise LoiApi(422, DU_LIEU_SAI, f'Không có cột "{sap}" để sắp xếp.', truong='sap')
-    pt = TT.PhanThon(phien, id_)
-    t = TT._modules()[0].village_owner(pt.commune_level_name)                              # phường: TDP (28/11/2026)
+    pt = TT.PhanThon(session, id_)
+    t = TT._modules()[0].chu_thon(pt.cap_xa)                              # phường: TDP (28/11/2026)
     if theo and (theo not in TT.THEO or not pt.co(theo)):
         raise LoiApi(422, DU_LIEU_SAI, 'Địa bàn chưa khai ' + ('thôn cũ' if theo == 'thon_cu' else f'tờ bản đồ của {t}') + ' để xem theo đó.',
                      truong='theo')
     if thon and not theo:
         raise LoiApi(422, DU_LIEU_SAI, f'Chọn Xem theo {t} / thôn cũ trước khi chọn {t}.', truong='thon')
-    su_kien_id = dong_bo.id_su_kien_moi_nhat(phien)                 # đọc TRƯỚC dòng: sự kiện tới sau con trỏ này app nhận qua SSE
-    cac_tab = TD.cac_tab(phien, id_)
+    su_kien_id = dong_bo.id_su_kien_moi_nhat(session)                 # đọc TRƯỚC dòng: sự kiện tới sau con trỏ này app nhận qua SSE
+    cac_tab = TD.cac_tab(session, id_)
     chung = {'cot': T.ALL_COLUMNS, 'cot_vang': T.MANUAL_COLUMNS, 'lua_chon': T.DROPDOWNS, 'an_san': list(tio.AN_MAC_DINH), 'loc': tio.LOC_NOP,
              'cot_mo': list(tio.COT_MO_HO_SO), 'cac_tab': cac_tab, 'su_kien_id': su_kien_id, 'sap': sap, 'giam': bool(sap and giam),
              'theo': theo, 'thon': thon, 'nhom_thon': None, 'co_thon': pt.co(), 'co_thon_cu': pt.co('thon_cu'),
-             'google_sheet': _co_drive(request), 'duoc_sua': _duoc_sua(phien, ai, id_)}
+             'google_sheet': _has_drive(request), 'duoc_sua': _can_edit(session, user, id_)}
     if not cac_tab:
         return {**chung, 'tab': '', 'tong': 0, 'dong': []}
     tab = tab or cac_tab[0]['ten']
@@ -111,103 +111,103 @@ def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', 
         raise LoiApi(422, DU_LIEU_SAI, 'Sổ không có sheet đó.', truong='tab')
     loc = None
     if theo:
-        chung['nhom_thon'] = pt.tong_hop(phien, id_, tab, theo)
+        chung['nhom_thon'] = pt.tong_hop(session, id_, tab, theo)
         if thon and thon not in [n['ten'] for n in chung['nhom_thon']]:
             raise LoiApi(422, DU_LIEU_SAI, f'Không có "{thon}" trong danh sách {"thôn cũ" if theo == "thon_cu" else t}.', truong='thon')
         loc = pt.loc(theo, thon) if thon else None
-    tong, ds = TD.doc(phien, id_, tab, tim, _loc(gcn, 'gcn'), _loc(don, 'don'), bo_qua, gioi_han, sap, giam, canh_bao, loc, hoac)
-    return {**chung, 'tab': tab, 'tong': tong, 'dong': TD.gan_mo(phien, id_, [TD.ra_dong(b) for b in ds])}
+    tong, ds = TD.doc(session, id_, tab, tim, _submitted_filter(gcn, 'gcn'), _submitted_filter(don, 'don'), bo_qua, gioi_han, sap, giam, canh_bao, loc, hoac)
+    return {**chung, 'tab': tab, 'tong': tong, 'dong': TD.gan_mo(session, id_, [TD.ra_dong(b) for b in ds])}
 
 
 # ------------------------------------------------------------------------------------------------------------ Google Sheet, chia sẻ
-def _co_drive(request):
+def _has_drive(request):
     return getattr(request.app.state, 'drive_kho', None) is not None
 
 
-def _sheet(request, phien, id_):
+def _synced_sheet(request, session, id_):
     """(DriveRest, id Sheet) của địa bàn — Sheet đã mang đúng dữ liệu hiện có. Chưa nối Drive → 503; chưa có sổ → 404."""
-    if not _co_drive(request):
+    if not _has_drive(request):
         raise LoiApi(503, 'chua_co_drive', 'Máy chủ chưa nối Google Drive nên chưa có bản Google Sheet — báo quản trị viên.')
-    if not SDS.co_so(phien, id_):
+    if not SDS.co_so(session, id_):
         raise LoiApi(404, 'chua_co_so', 'Chưa có sổ theo dõi của địa bàn này.')
     dr = request.app.state.drive_kho()
-    return dr, SDS.dong_bo(dr, phien, phien.get(M.DiaBan, id_))
+    return dr, SDS.dong_bo(dr, session, session.get(M.DiaBan, id_))
 
 
-def _dia_ban(phien, ai, id_, can):
-    if phien.get(M.DiaBan, id_) is None:
+def _require_locality(session, user, id_, permission):
+    if session.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(phien, ai, id_, can)
+    kiem_quyen(session, user, id_, permission)
 
 
 @router.post('/dia-ban/{id_}/so-theo-doi/google-sheet')
-def google_sheet(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def google_sheet(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Mở trên Google Sheets: Sheet cố định của địa bàn mang dữ liệu mới nhất, Gmail người bấm được quyền xem (người có quyền xem địa
     bàn đã xem được sổ trên trang) → {url}."""
-    _dia_ban(phien, ai, id_, 'xem')
+    _require_locality(session, user, id_, 'xem')
 
     def lam():
-        dr, id_s = _sheet(request, phien, id_)
-        return id_s, BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, ai.nguoi.email, send_mail=False)
-    id_s, moi = _goi_drive(lam)
+        dr, id_s = _synced_sheet(request, session, id_)
+        return id_s, BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, user.nguoi.email, send_mail=False)
+    id_s, moi = _drive_call(lam)
     if moi:
-        nhat_ky.ghi(phien, ai, 'them', DOI_TUONG_CHIA_SE, id_, sau={'email': ai.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
+        nhat_ky.ghi(session, user, 'them', SHARE_EVENT_OBJECT, id_, sau={'email': user.nguoi.email, 'tu_mo': True}, dia_ban_id=id_)
     return {'url': BCD.url(id_s)}
 
 
 @router.get('/dia-ban/{id_}/so-theo-doi/chia-se')
-def chia_se(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def chia_se(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Những Gmail xem được Google Sheet của địa bàn (chủ — tài khoản kho — đứng đầu) + link."""
-    _dia_ban(phien, ai, id_, 'sua')
+    _require_locality(session, user, id_, 'sua')
 
     def lam():
-        dr, id_s = _sheet(request, phien, id_)
+        dr, id_s = _synced_sheet(request, session, id_)
         return id_s, BCD.nguoi_xem(dr, id_s)
-    id_s, nguoi = _goi_drive(lam)
+    id_s, nguoi = _drive_call(lam)
     return {'url': BCD.url(id_s), 'nguoi': nguoi}
 
 
 @router.post('/dia-ban/{id_}/so-theo-doi/chia-se')
-def them_chia_se(id_: int, than: ChiaSe, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def them_chia_se(id_: int, payload: ChiaSe, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Cho một Gmail quyền XEM Google Sheet (Google gửi thư báo kèm link). Đã có quyền → không đổi gì."""
-    _dia_ban(phien, ai, id_, 'sua')
-    email = than.email.strip().lower()
+    _require_locality(session, user, id_, 'sua')
+    email = payload.email.strip().lower()
     if not BCD.EMAIL.match(email):
         raise LoiApi(422, DU_LIEU_SAI, 'Địa chỉ Gmail không hợp lệ.', truong='email')
 
     def lam():
-        dr, id_s = _sheet(request, phien, id_)
+        dr, id_s = _synced_sheet(request, session, id_)
         return BCD.them_nguoi_xem(request.app.state.engine, dr, id_s, email, send_mail=True)
-    if not _goi_drive(lam):
+    if not _drive_call(lam):
         return {'cau': f'{email} đã xem được Google Sheet này.'}
-    nhat_ky.ghi(phien, ai, 'them', DOI_TUONG_CHIA_SE, id_, sau={'email': email}, dia_ban_id=id_)
+    nhat_ky.ghi(session, user, 'them', SHARE_EVENT_OBJECT, id_, sau={'email': email}, dia_ban_id=id_)
     return {'cau': f'Đã chia sẻ Google Sheet cho {email} (quyền xem) — Google gửi thư kèm link tới địa chỉ này.'}
 
 
 @router.delete('/dia-ban/{id_}/so-theo-doi/chia-se')
-def bo_chia_se(id_: int, email: str, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
+def bo_chia_se(id_: int, email: str, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Bỏ quyền xem Google Sheet của một Gmail. Không có trong danh sách (hay là chủ Sheet) → 404."""
-    _dia_ban(phien, ai, id_, 'sua')
+    _require_locality(session, user, id_, 'sua')
     email = email.strip().lower()
 
     def lam():
-        dr, id_s = _sheet(request, phien, id_)
+        dr, id_s = _synced_sheet(request, session, id_)
         return BCD.bo_nguoi_xem(request.app.state.engine, dr, id_s, email)
-    if not _goi_drive(lam):
+    if not _drive_call(lam):
         raise LoiApi(404, KHONG_CO, f'{email} không có trong danh sách chia sẻ.')
-    nhat_ky.ghi(phien, ai, 'xoa', DOI_TUONG_CHIA_SE, id_, truoc={'email': email}, dia_ban_id=id_)
+    nhat_ky.ghi(session, user, 'xoa', SHARE_EVENT_OBJECT, id_, truoc={'email': email}, dia_ban_id=id_)
     return {'cau': f'Đã bỏ quyền xem của {email}.'}
 
 
 # ------------------------------------------------------------------------------------------------------------ hồ sơ của dòng
-def _ho_so_cua_dong(phien, ai, id_):
+def _row_record(session, user, id_):
     """Dòng sổ `id_` (quyền xem địa bàn của dòng) → (mã hồ sơ, mã phiên, id hồ sơ) theo quy tắc TD.tim_ho_so; không có thì 404."""
-    bg = phien.get(M.TheoDoiThua, id_)
-    if bg is None:
+    record = session.get(M.TheoDoiThua, id_)
+    if record is None:
         raise LoiApi(404, KHONG_CO, 'Không có dòng này trong sổ theo dõi.')
-    kiem_quyen(phien, ai, bg.dia_ban_id, 'xem')
-    theo_ma = TD.ho_so_dia_ban(phien, bg.dia_ban_id)
-    m = TD.tim_ho_so(theo_ma, bg.gia_tri, TD.ho_so_theo_c(phien, bg.dia_ban_id, theo_ma, [bg.gia_tri]))
+    kiem_quyen(session, user, record.dia_ban_id, 'xem')
+    theo_ma = TD.ho_so_dia_ban(session, record.dia_ban_id)
+    m = TD.tim_ho_so(theo_ma, record.gia_tri, TD.ho_so_theo_c(session, record.dia_ban_id, theo_ma, [record.gia_tri]))
     if m is None:
         raise LoiApi(404, KHONG_CO, 'Dòng này chưa ghi mã hồ sơ ở cột Hồ sơ GCN/GT hay Đơn ĐKĐĐ.')
     if m['ho_so_id'] is None:
@@ -217,26 +217,26 @@ def _ho_so_cua_dong(phien, ai, id_):
 
 
 @router.get('/so-theo-doi/{id_}/ho-so')
-def ho_so_cua_dong(id_: int, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    ma, ma_phien, hs_id = _ho_so_cua_dong(phien, ai, id_)
+def ho_so_cua_dong(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    ma, ma_phien, hs_id = _row_record(session, user, id_)
     return {'ma': ma, 'phien': ma_phien,
-            'tep': [{'id': tid, 'ten': ten, 'so_trang': so_trang, 'co': co} for tid, ten, so_trang, co, _ in TD.file_dossier(phien, hs_id)]}
+            'tep': [{'id': tid, 'ten': ten, 'so_trang': so_trang, 'co': co} for tid, ten, so_trang, co, _ in TD.tep_ho_so(session, hs_id)]}
 
 
 @router.get('/so-theo-doi/{id_}/ho-so/tep/{tep_id}')
-def tep_ho_so(id_: int, tep_id: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    ma, _, hs_id = _ho_so_cua_dong(phien, ai, id_)
-    tep = next((t for t in TD.file_dossier(phien, hs_id) if t[0] == tep_id), None)       # chỉ file của hồ sơ của chính dòng này
+def tep_ho_so(id_: int, tep_id: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    ma, _, hs_id = _row_record(session, user, id_)
+    tep = next((t for t in TD.tep_ho_so(session, hs_id) if t[0] == tep_id), None)       # chỉ file của hồ sơ của chính dòng này
     if tep is None:
         raise LoiApi(404, KHONG_CO, 'Hồ sơ của dòng này không có file đó — mở lại hộp Xem hồ sơ.')
-    kho = request.app.state.kho_tep
-    if kho is None:
+    store = request.app.state.kho_tep
+    if store is None:
         raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa xem được hồ sơ — báo quản trị viên.')
     try:
-        duong = kho.mo(tep[4])
+        duong = store.mo(tep[4])
     except KhongCoTep:
         raise LoiApi(404, 'chua_co_tep', 'File này của hồ sơ chưa có trên máy chủ.') from None
-    nhat_ky.ghi_xem(phien, ai, DOI_TUONG, id_, 'PDF hồ sơ', phien.get(M.TheoDoiThua, id_).dia_ban_id, ma)
+    nhat_ky.ghi_xem(session, user, EVENT_OBJECT, id_, 'PDF hồ sơ', session.get(M.TheoDoiThua, id_).dia_ban_id, ma)
     # PDF hồ sơ là tệp người dùng đưa lên, hiện inline: CSP sandbox + nosniff như tệp đơn (#1033, don_dkdd.tep_don)
     # Tên PDF hồ sơ có dấu: inline qua dau_ten_file đủ filename ASCII + filename* UTF-8 (#1041)
     return FileResponse(duong, media_type='application/pdf',
@@ -246,24 +246,24 @@ def tep_ho_so(id_: int, tep_id: int, request: Request, ai: NguoiHienTai = DANG_N
 
 
 @router.patch('/so-theo-doi/{id_}')
-def sua_dong(id_: int, vao: Sua, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    bg = phien.get(M.TheoDoiThua, id_)
-    if bg is None:
+def sua_dong(id_: int, payload: Sua, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+    record = session.get(M.TheoDoiThua, id_)
+    if record is None:
         raise LoiApi(404, KHONG_CO, 'Không có dòng này trong sổ theo dõi.')
-    kiem_quyen(phien, ai, bg.dia_ban_id, 'sua')
-    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+    kiem_quyen(session, user, record.dia_ban_id, 'sua')
+    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
         return cu
-    if vao.phien_ban != bg.phien_ban:                    # giá trị mới dựng từ bản đang có: bản app đọc phải đúng là bản đó
-        raise LoiApi(409, 'du_lieu_doi', 'Dòng này vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.', hien_tai=TD.ra_dong(bg))
+    if payload.phien_ban != record.phien_ban:                    # giá trị mới dựng từ bản đang có: bản app đọc phải đúng là bản đó
+        raise LoiApi(409, 'du_lieu_doi', 'Dòng này vừa được người khác sửa — chưa ghi; xem bản mới rồi sửa lại.', hien_tai=TD.ra_dong(record))
     try:
-        thay_doi = TD.kiem_thay_doi(bg, vao.thay_doi)
+        thay_doi = TD.kiem_thay_doi(record, payload.thay_doi)
     except ValueError as e:
         raise LoiApi(422, DU_LIEU_SAI, str(e), truong='thay_doi') from None
     if not thay_doi:
-        return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': True, 'dong': TD.ra_dong(bg)})
-    truoc = {c: bg.gia_tri.get(c, '') for c in thay_doi}
-    bg = dong_bo.cap_nhat(phien, M.TheoDoiThua, id_, vao.phien_ban, TD.gia_tri_sau(bg, thay_doi), TD.ra_dong)
-    nhat_ky.ghi(phien, ai, 'sua', DOI_TUONG, bg.id, truoc={'ma_to_thua': bg.ma_to_thua, **truoc}, sau=thay_doi, dia_ban_id=bg.dia_ban_id)
-    dong = TD.ra_dong(bg)
-    dong_bo.phat(phien, 'sua', DOI_TUONG, bg.id, bg.dia_ban_id, {'tab': bg.tab, 'dong': dong})
-    return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': False, 'dong': dong})
+        return dong_bo.tra_loi(session, replay, 200, {'khong_doi': True, 'dong': TD.ra_dong(record)})
+    truoc = {c: record.gia_tri.get(c, '') for c in thay_doi}
+    record = dong_bo.cap_nhat(session, M.TheoDoiThua, id_, payload.phien_ban, TD.gia_tri_sau(record, thay_doi), TD.ra_dong)
+    nhat_ky.ghi(session, user, 'sua', EVENT_OBJECT, record.id, truoc={'ma_to_thua': record.ma_to_thua, **truoc}, sau=thay_doi, dia_ban_id=record.dia_ban_id)
+    dong = TD.ra_dong(record)
+    dong_bo.phat(session, 'sua', EVENT_OBJECT, record.id, record.dia_ban_id, {'tab': record.tab, 'dong': dong})
+    return dong_bo.tra_loi(session, replay, 200, {'khong_doi': False, 'dong': dong})

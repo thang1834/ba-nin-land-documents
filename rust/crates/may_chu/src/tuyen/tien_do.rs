@@ -46,9 +46,9 @@ const COT_SO: [&str; 6] = [
     "Xã 3 cấp",
     "Số tờ bản đồ (3 cấp)",
 ];
-/// routers/tien_do.COT_B1
+/// routers/tien_do.STEP1_COLUMNS
 const COT_B1: [&str; 5] = ["Sheet nguồn", "Tên chủ", "Thông tin chủ", "Xã 3 cấp", "Số tờ bản đồ (3 cấp)"];
-/// routers/tien_do.GOI_Y_WEB
+/// routers/tien_do.WEB_HINTS
 const GOI_Y_WEB: [(&str, &str); 2] = [
     ("Hồ sơ quét", "Hồ sơ đã đưa lên chờ OCR và hồ sơ đã OCR của phiên thôn"),
     ("Đã OCR", "Hồ sơ đã có kết quả Bước 4 của phiên thôn"),

@@ -59,11 +59,11 @@ def cap_nhat_mot(app, locality_id):
         lich_su.dat(session, nguon='tu_dong')
         db = session.get(M.DiaBan, locality_id)
         source = R.DatabaseSource(session, db, app.state.kho_tep)
-        R._khoa(session, locality_id)
+        R._lock_report(session, locality_id)
         lines = []
         try:
-            _, result = source.BCN.run(source, date=R.TDR._hom_nay().date(), recalculate=False, email=EMAIL, print_out=lines.append)
-        except R.LOI_DOC:
+            _, result = source.BCN.chay(source, ngay=R.TDR._hom_nay().date(), tinh_lai=False, email=EMAIL, in_ra=lines.append)
+        except R.READ_ERRORS:
             LOG.warning('Báo cáo ngày tự động: không đọc được file của địa bàn %s', db.ma, exc_info=True)
             session.rollback()
             return None
@@ -75,7 +75,7 @@ def cap_nhat_mot(app, locality_id):
         nhat_ky.ghi(session, None, 'sua', 'bao_cao_ngay', locality_id, sau={'cap_nhat': result['ngay'], 'thon': sorted(result['tdp']), 'tu_dong': True},
                     dia_ban_id=locality_id)
         session.commit()
-    if R._co_drive(app):
+    if R._has_drive(app):
         R.dong_bo_nen(app, locality_id)
     return len(result['tdp'])
 
@@ -90,7 +90,7 @@ def chay_rust():
     if scripts not in sys.path:
         sys.path.insert(0, scripts)
     import lenh_rust
-    binary = lenh_rust.second_part(RUST_COMMAND)
+    binary = lenh_rust.nhi_phan(RUST_COMMAND)
     if not binary:
         return None
     server_binary = Path(binary).with_name('banin-may-chu' + ('.exe' if os.name == 'nt' else ''))
@@ -114,7 +114,7 @@ def chay_rust():
             continue
         if isinstance(entry, dict) and type(entry.get('dia_ban_id')) is int and 'so_thon' in entry:     # type is int: True == 1 không phải id
             done[entry['dia_ban_id']] = entry['so_thon']
-    if exit_code == lenh_rust.CODE_YIELD and not done:
+    if exit_code == lenh_rust.MA_NHUONG and not done:
         return None
     if exit_code:
         LOG.warning('Báo cáo ngày tự động: bản Rust thoát mã %s — bản Python làm các địa bàn nó chưa báo', exit_code)
@@ -138,7 +138,7 @@ def chay_mot_luot(app):
     for locality_id in locality_ids:
         if locality_id in rust:
             results[locality_id] = rust[locality_id]
-            if results[locality_id] is not None and R._co_drive(app):
+            if results[locality_id] is not None and R._has_drive(app):
                 R.dong_bo_nen(app, locality_id)
             continue
         results[locality_id] = mot_dia_ban(app, locality_id)
