@@ -386,7 +386,7 @@ pub(crate) fn ra_bang(dong: &[J], an: i64) -> Kq<Vec<u8>> {
     json::in_ra(&V::Tu(t))
 }
 
-/// Thân CacDong: ids list[str ≤ 200], 1–5000 phần tử.
+/// Thân RowIdsRequest: ids list[str ≤ 200], 1–5000 phần tử.
 fn doc_ids(t: &mut Than) -> Vec<String> {
     let ids = t.ds_chu("ids");
     let ids = t.bat_buoc("ids", ids);
