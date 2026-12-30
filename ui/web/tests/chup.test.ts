@@ -244,9 +244,9 @@ describe('trang Chụp CCCD, ký', () => {
     expect(w.text()).toContain('Người Thử')
     expect(w.text()).toContain('Đã cắt thẻ')
     expect(w.text()).toContain('Chụp CCCD · mặt sau')
-    // chụp mặt sau: input file capture=environment
+    // chụp mặt sau: input file capture=environment (ô thứ ba là Chỉ in CCCD giữ sống bằng v-show, #1767)
     const o = w.findAll('input[type="file"]')
-    expect(o).toHaveLength(2)
+    expect(o).toHaveLength(3)
     expect(o[1]!.attributes('capture')).toBe('environment')
     Object.defineProperty(o[1]!.element, 'files', { value: [new File([new Uint8Array([0xff, 0xd8, 0xff])], 's.jpg', { type: 'image/jpeg' })],
       configurable: true })
