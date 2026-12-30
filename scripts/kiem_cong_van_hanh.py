@@ -1,7 +1,7 @@
 """Kiểm cổng vận hành còn lại của #1072 / #1074 / #1075 / #1076 / #1077 / #1078 / #1081 — CHẠY KHÔ, chỉ đọc, không bật gì.
 
 Gom các mục mã đã xong nhưng còn chờ máy chủ thật / số đo thật / người quản trị
-(PC-1, PC-2, BM-3, BM-13, VH-9, KT-5, PC-8, CN-8, BM-10, PaddleOCR-VL-1.8 hoãn,
+(PC-1, PC-2, BM-3, BM-13, VH-9, KT-5 + lịch 23:00 Rust KT-5-LICH, PC-8, CN-8, BM-10, PaddleOCR-VL-1.8 hoãn,
 cộng cổng deploy/D2 #1072, GĐ5 máy thợ #1074, việc máy thật #1075, kho Drive
 dấu chết/timer #1078 và điều kiện kích hoạt backlog #1081)
 thành một báo cáo cổng (gate) trước khi đưa lên: mục nào đã đạt, mục nào chờ
@@ -12,7 +12,10 @@ BANIN_LICH_RUST) và sự có mặt / dạng của SAO_LUU_VAN_TAY (không in v�
 
 Trạng thái máy chủ thật không suy đoán từ kho mã: người vận hành khai qua tệp
 JSON --trang-thai (chỉ boolean / ngày / danh sách tên timer, không bí mật), ví dụ:
-  {"pg_stat_statements": true, "timer_bat": ["banin-bao-cao-ngay.timer"],
+  {"pg_stat_statements": true, "pg_stat_kiem_tra": true,
+   "khoa_sao_luu_may_quan_tri": true, "sao_luu_ma_hoa_thu": true,
+   "han_luu_thu_da_kiem": true, "han_luu_may_quan_tri": "bat",
+   "timer_bat": ["banin-bao-cao-ngay.timer"], "bao_cao_ngay_timer_mot_dem": true,
    "dien_tap_khoi_phuc": "2026-12-20", "van_ban_cho_phep_llm": false,
    "so_do_ty_le_sua": false, "nguong_cn8_chot": false,
    "model_nho_9router": false, "dai_cat_lap_lai": false,
@@ -41,7 +44,7 @@ from pathlib import Path
 PRINTABLE_SWITCHES = ("TRUNG_TAM_HAN_LUU", "TRUNG_TAM_NEN_HANG_VIEC", "BANIN_LICH_RUST")
 BACKGROUND_TIMERS = ("banin-bao-cao-ngay.timer", "banin-so-theo-doi-sheet.timer",
                   "banin-phan-loai-sheet.timer")
-GATE_CODES = ("PC-1", "PC-2", "BM-3", "BM-13", "VH-9", "KT-5",
+GATE_CODES = ("PC-1", "PC-2", "BM-3", "BM-13", "VH-9", "KT-5", "KT-5-LICH",
           "PC-8", "CN-8", "BM-10", "PADDLEOCR",
           "1072", "1072-D2", "1074", "1075", "1078", "1081")
 # Việc máy thật #1075: khóa khai trong "may_that" -> nhãn việc tay còn lại.
@@ -105,21 +108,37 @@ def check_gates(root, env=None, state=None, today=None):
     out = []
 
     # PC-1 pg_stat_statements: hướng dẫn phải có trong sổ quản trị; bật thật là việc máy chủ.
-    has_guide = "CREATE EXTENSION" in admin_read and "pg_stat_statements" in admin_read
+    # Bật extension chưa đủ đạt (#1076): còn kiểm kiem-tra/truy-van-cham đọc top truy vấn + so_do_tuyen.
+    has_guide = ("CREATE EXTENSION" in admin_read and "pg_stat_statements" in admin_read
+                 and "so_do_tuyen" in admin_read)
     if not has_guide:
-        out.append(_gate("PC-1", "chua_dat", "thiếu hướng dẫn bật pg_stat_statements trong docs/quan-tri-may-chu.md"))
+        out.append(_gate("PC-1", "chua_dat", "thiếu hướng dẫn bật pg_stat_statements / so_do_tuyen trong docs/quan-tri-may-chu.md"))
+    elif declared.get("pg_stat_statements") is True and declared.get("pg_stat_kiem_tra") is True:
+        out.append(_gate("PC-1", "dat", "đã khai pg_stat_statements bật trên máy chủ thật + kiem-tra đọc top truy vấn và so_do_tuyen"))
     elif declared.get("pg_stat_statements") is True:
-        out.append(_gate("PC-1", "dat", "đã khai pg_stat_statements bật trên máy chủ thật; kiem-tra đọc top truy vấn + so_do_tuyen"))
+        out.append(_gate("PC-1", "cho_nguoi", "đã khai pg_stat_statements bật, chưa khai kiểm kiem-tra đọc top truy vấn + so_do_tuyen",
+                        "chạy kiem-tra / truy-van-cham trên máy chủ thật, thấy top truy vấn + so_do_tuyen rồi khai pg_stat_kiem_tra=true"))
     else:
         out.append(_gate("PC-1", "cho_nguoi", "hướng dẫn đã có, chưa khai đã bật trên máy chủ thật",
-                        "lúc deploy: shared_preload_libraries + khởi động lại PostgreSQL vài giây + CREATE EXTENSION, rồi khai pg_stat_statements=true"))
+                        "lúc deploy: shared_preload_libraries + khởi động lại PostgreSQL vài giây + CREATE EXTENSION, kiểm kiem-tra đọc top truy vấn + so_do_tuyen, rồi khai pg_stat_statements=true + pg_stat_kiem_tra=true"))
 
     # PC-2 khóa mã hóa sao lưu: chỉ xét vân tay có mặt + đúng dạng, không in, không đặt khóa.
     fingerprint = env.get("SAO_LUU_VAN_TAY", "")
     if fingerprint and not re.fullmatch(r"[0-9A-Za-z]{4}(-[0-9A-Za-z]{4}){3}", fingerprint):
         out.append(_gate("PC-2", "loi", "SAO_LUU_VAN_TAY có mặt nhưng sai dạng xxxx-xxxx-xxxx-xxxx (không in giá trị)"))
     elif fingerprint and "SAO_LUU_VAN_TAY" in install_script:
-        out.append(_gate("PC-2", "dat", "SAO_LUU_VAN_TAY đã ghi đúng dạng (không in giá trị); còn kiểm sao-luu + khoi-phuc thử trên máy chủ"))
+        # Vân tay đúng dạng chưa đủ đạt (#1076): còn bản sao khóa ở máy quản trị
+        # và sao-luu + khoi-phuc --thu đạt với bản đã mã hóa trên máy thật.
+        missing_pc2 = [label for key, label in (
+            ("khoa_sao_luu_may_quan_tri", "bản sao khóa cất ở máy quản trị"),
+            ("sao_luu_ma_hoa_thu", "sao-luu + khoi-phuc --thu đạt với bản đã mã hóa"))
+            if declared.get(key) is not True]
+        if missing_pc2:
+            out.append(_gate("PC-2", "cho_nguoi",
+                             "SAO_LUU_VAN_TAY đã ghi đúng dạng (không in giá trị); chưa khai: " + "; ".join(missing_pc2),
+                             "cất bản sao khóa ở máy quản trị, chạy sao-luu + khoi-phuc --thu với bản đã mã hóa, rồi khai khoa_sao_luu_may_quan_tri=true + sao_luu_ma_hoa_thu=true"))
+        else:
+            out.append(_gate("PC-2", "dat", "SAO_LUU_VAN_TAY đúng dạng (không in giá trị) + bản sao khóa ở máy quản trị + sao-luu/khoi-phuc --thu bản mã hóa đã khai đạt"))
     else:
         out.append(_gate("PC-2", "cho_nguoi", "chưa thấy SAO_LUU_VAN_TAY trong tệp env được đưa vào kiểm",
                         "sinh khóa trên Oracle khi deploy, cất bản sao ở máy quản trị, ghi SAO_LUU_VAN_TAY, chạy sao-luu + khoi-phuc --thu với bản đã mã hóa"))
@@ -132,8 +151,11 @@ def check_gates(root, env=None, state=None, today=None):
     wf = Path(root) / ".github" / "workflows"
     workflow_files = {p.name: p.read_text(encoding="utf-8", errors="replace")
               for p in sorted(wf.glob("*.yml"))} if wf.is_dir() else {}
+    if wf.is_dir():
+        workflow_files.update({p.name: p.read_text(encoding="utf-8", errors="replace")
+                               for p in sorted(wf.glob("*.yaml"))})
     workflows_text = "\n".join(workflow_files.values())
-    tag_pinned = sorted(set(re.findall(r"uses:\s*([\w./-]+@(?![0-9a-f]{40}\b)[\w.-]+)", workflows_text)))
+    tag_pinned = sorted(set(re.findall(r"uses:\s*['\"]?([\w./-]+@(?![0-9a-f]{40}\b)[\w.-]+)", workflows_text)))
     npm_ci = [d.strip() for d in workflows_text.splitlines()
               if "npm ci" in d and not d.strip().startswith("#")]
     npm_unblocked = [d for d in npm_ci if "ignore-scripts" not in d]
@@ -170,8 +192,15 @@ def check_gates(root, env=None, state=None, today=None):
     retention = (env.get("TRUNG_TAM_HAN_LUU") or "tat").lower()
     if retention not in ("tat", "thu", "bat"):
         out.append(_gate("BM-13", "loi", f"TRUNG_TAM_HAN_LUU={retention!r} không thuộc tat/thu/bat — tính như tắt"))
+    elif retention == "bat" and declared.get("han_luu_thu_da_kiem") is not True:
+        # Bật thật trước khi khai đã kiểm lượt thu là bật sớm (#1076), như CN-8/PC-8.
+        out.append(_gate("BM-13", "loi", "TRUNG_TAM_HAN_LUU=bat nhưng chưa khai han_luu_thu_da_kiem — bật trước khi kiểm lượt chạy thử",
+                        "đối chiếu nhật ký lượt thu trước khi bật; chưa kiểm thì lùi về thu, kiểm xong mới bat và khai han_luu_thu_da_kiem=true"))
+    elif retention == "bat" and str(declared.get("han_luu_may_quan_tri") or "").lower() != "bat":
+        out.append(_gate("BM-13", "cho_nguoi", "máy chủ TRUNG_TAM_HAN_LUU=bat + lượt thu đã kiểm; máy quản trị chưa khai han_luu_may_quan_tri=bat",
+                        "bật hạn lưu bản cũ trên máy quản trị (don_cu tu_dong=bat) sau lượt thu của nó; Drive giữ tất cả"))
     elif retention == "bat":
-        out.append(_gate("BM-13", "dat", "TRUNG_TAM_HAN_LUU=bat (Drive giữ tất cả theo chốt); đối chiếu lượt thử trước khi bật trong nhật ký vận hành"))
+        out.append(_gate("BM-13", "dat", "TRUNG_TAM_HAN_LUU=bat + lượt thu đã kiểm + máy quản trị đã bật (Drive giữ tất cả theo chốt)"))
     elif retention == "thu":
         out.append(_gate("BM-13", "cho_nguoi", "TRUNG_TAM_HAN_LUU=thu — đang chạy thử, chưa xóa thật",
                         "xem kết quả lượt thử, rồi mới chuyển bat trên Oracle + máy quản trị"))
@@ -179,16 +208,25 @@ def check_gates(root, env=None, state=None, today=None):
         out.append(_gate("BM-13", "cho_nguoi", "TRUNG_TAM_HAN_LUU=tat (mặc định an toàn, chưa bật)",
                         "chuyển thu, kiểm lượt chạy thử, rồi mới bat; Drive giữ tất cả"))
 
-    # VH-9 diễn tập khôi phục mỗi quý: ngày khai trong --trang-thai hoặc dòng ngày trong sổ tay.
+    # VH-9 diễn tập khôi phục mỗi quý: ngày khai trong --trang-thai hoặc bảng sổ tay.
+    # Bảng ghi thêm dòng mỗi quý nên lấy ngày MỚI NHẤT, không lấy dòng đầu.
     drill_date = declared.get("dien_tap_khoi_phuc") or ""
-    m = re.search(r"\|\s*(\d{4}-\d{2}-\d{2})\s*\|", runbook.split("Diễn tập mỗi quý")[-1]) if runbook else None
-    if not drill_date and m:
-        drill_date = m.group(1)
+    drill_invalid = False
+    if not drill_date and runbook:
+        rows = re.findall(r"\|\s*(\d{4}-\d{2}-\d{2})\s*\|", runbook.split("Diễn tập mỗi quý")[-1])
+        drill_date = max(rows) if rows else ""
     try:
         drill_day = date.fromisoformat(drill_date) if drill_date else None
     except ValueError:
         drill_day = None
-    if drill_day and 0 <= (today - drill_day).days <= 92:
+        drill_invalid = bool(drill_date)
+    if drill_invalid:
+        out.append(_gate("VH-9", "loi", f"ngày diễn tập khai sai dạng {drill_date!r} (cần YYYY-MM-DD)",
+                        "sửa ngày diễn tập trong sổ tay / tệp trạng thái rồi kiểm lại"))
+    elif drill_day and drill_day > today:
+        out.append(_gate("VH-9", "loi", f"ngày diễn tập {drill_day.isoformat()} ở tương lai — chưa diễn tập thì không tính đạt",
+                        "diễn tập khôi phục lên máy mới rồi ghi ngày thật vào sổ tay sự cố"))
+    elif drill_day and 0 <= (today - drill_day).days <= 92:
         out.append(_gate("VH-9", "dat", f"diễn tập khôi phục gần nhất {drill_day.isoformat()} (trong một quý)"))
     elif drill_day:
         out.append(_gate("VH-9", "chua_dat", f"diễn tập gần nhất {drill_day.isoformat()} đã quá một quý",
@@ -216,6 +254,24 @@ def check_gates(root, env=None, state=None, today=None):
                         "unit đã sinh, deploy không tự bật; chưa khai bật: " + (", ".join(missing) or "đủ timer")
                         + f"; TRUNG_TAM_NEN_HANG_VIEC={background or '(chưa đặt)'}",
                         "trên máy chủ thật: bật ba timer + TRUNG_TAM_NEN_HANG_VIEC=1; lịch 23:00 Rust bật riêng khi sẵn sàng (mặc định tắt)"))
+
+    # KT-5-LICH lịch 23:00 Rust: mục riêng của #1076, mặc định tắt. Chỉ bật
+    # (BANIN_LICH_RUST=1) sau khi banin-bao-cao-ngay.timer đã bật và chạy ổn
+    # một đêm bằng bản Python (quan-tri-may-chu.md mục 7 bước 8 / mục 8).
+    lich_rust = (env.get("BANIN_LICH_RUST") or "").strip()
+    if lich_rust not in ("", "0", "1"):
+        out.append(_gate("KT-5-LICH", "loi", f"BANIN_LICH_RUST={lich_rust!r} không thuộc rỗng/0/1 — vỏ banin-lich-nen chỉ nhận 1 là bật"))
+    elif lich_rust == "1" and "banin-bao-cao-ngay.timer" not in enabled_timers:
+        out.append(_gate("KT-5-LICH", "loi", "BANIN_LICH_RUST=1 nhưng chưa khai banin-bao-cao-ngay.timer đã bật — lịch Rust không có timer để chạy",
+                        "bật timer Báo cáo ngày, chạy ổn một đêm bản Python, rồi mới banin-van-hanh rust bat lich"))
+    elif lich_rust == "1" and declared.get("bao_cao_ngay_timer_mot_dem") is not True:
+        out.append(_gate("KT-5-LICH", "loi", "BANIN_LICH_RUST=1 nhưng chưa khai bao_cao_ngay_timer_mot_dem — bật Rust trước một đêm timer bản Python chạy ổn",
+                        "để timer chạy một đêm bản Python, kiểm journalctl xong x/y địa bàn, rồi khai bao_cao_ngay_timer_mot_dem=true"))
+    elif lich_rust == "1":
+        out.append(_gate("KT-5-LICH", "dat", "BANIN_LICH_RUST=1 + timer Báo cáo ngày đã bật và đã chạy ổn một đêm bản Python"))
+    else:
+        out.append(_gate("KT-5-LICH", "cho_nguoi", "lịch 23:00 Rust đang tắt (mặc định đúng chốt)",
+                        "khi sẵn sàng: timer Báo cáo ngày chạy ổn một đêm bản Python rồi sudo banin-van-hanh rust bat lich, sáng sau kiểm journalctl -u banin-bao-cao-ngay"))
 
     # PC-8: ba cờ bước hai phải tắt cho tới khi có số đo thật đạt ngưỡng chốt.
     # Xét cả hai bản: hằng Python (scripts/config.py) và hằng Rust cùng tên

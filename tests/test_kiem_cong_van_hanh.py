@@ -24,7 +24,7 @@ def _fake_root(tmp_path, *, install_extra="", config_extra="", wf="uses: actions
     (tmp_path / "ui" / "web").mkdir(parents=True)
     (tmp_path / "docs/ke-hoach-cai-thien.md").write_text("PaddleOCR-VL-1.8 hoãn\n", encoding="utf-8")
     (tmp_path / "docs/quan-tri-may-chu.md").write_text(
-        "pg_stat_statements CREATE EXTENSION\n", encoding="utf-8")
+        "pg_stat_statements CREATE EXTENSION so_do_tuyen\n", encoding="utf-8")
     (tmp_path / "docs/bao-mat-luu-tru.md").write_text("| *chưa ghi* |\n", encoding="utf-8")
     (tmp_path / "docs/so-tay-su-co.md").write_text("## Diễn tập mỗi quý\n| | |\n", encoding="utf-8")
     (tmp_path / "trung_tam/trien_khai/cai_van_hanh.sh").write_text(
@@ -73,6 +73,7 @@ def test_default_every_gate_needs_machine_owner_all_waiting_human_not_report_pas
     assert results["PC-2"]["trang_thai"] == "cho_nguoi"
     assert results["BM-13"]["trang_thai"] == "cho_nguoi"  # tat mặc định, chưa bật
     assert results["KT-5"]["trang_thai"] == "cho_nguoi"
+    assert results["KT-5-LICH"]["trang_thai"] == "cho_nguoi"  # lịch Rust mặc định tắt
     assert results["CN-8"]["trang_thai"] == "cho_nguoi"
     assert results["BM-10"]["trang_thai"] == "cho_nguoi"
     assert results["PADDLEOCR"]["trang_thai"] == "hoan"
@@ -105,14 +106,23 @@ def test_bm3_pin_sha_and_npm_block_script_then_only_left_manual_task(tmp_path):
 def test_retention_trial_on_and_value_is(tmp_path):
     root = _fake_root(tmp_path)
     assert _by_code(K.check_gates(root, {"TRUNG_TAM_HAN_LUU": "thu"}, {}, TODAY))["BM-13"]["trang_thai"] == "cho_nguoi"
-    assert _by_code(K.check_gates(root, {"TRUNG_TAM_HAN_LUU": "bat"}, {}, TODAY))["BM-13"]["trang_thai"] == "dat"
+    # bat chưa khai kiểm lượt thu = bật sớm; đủ thu + máy quản trị mới đạt (#1076)
+    assert _by_code(K.check_gates(root, {"TRUNG_TAM_HAN_LUU": "bat"}, {}, TODAY))["BM-13"]["trang_thai"] == "loi"
+    trial_only = {"han_luu_thu_da_kiem": True}
+    assert _by_code(K.check_gates(root, {"TRUNG_TAM_HAN_LUU": "bat"}, trial_only, TODAY))["BM-13"]["trang_thai"] == "cho_nguoi"
+    full = {"han_luu_thu_da_kiem": True, "han_luu_may_quan_tri": "bat"}
+    assert _by_code(K.check_gates(root, {"TRUNG_TAM_HAN_LUU": "bat"}, full, TODAY))["BM-13"]["trang_thai"] == "dat"
     assert _by_code(K.check_gates(root, {"TRUNG_TAM_HAN_LUU": "xoa-het"}, {}, TODAY))["BM-13"]["trang_thai"] == "loi"
 
 
 def test_fingerprint_task_right_format_pass_invalid_format_error_and_not_print_value(tmp_path):
     root = _fake_root(tmp_path)
+    # vân tay đúng dạng chưa đủ: còn bản sao khóa + thử khôi phục bản mã hóa (#1076)
     valid = _by_code(K.check_gates(root, {"SAO_LUU_VAN_TAY": "ab12-cd34-ef56-7890"}, {}, TODAY))["PC-2"]
-    assert valid["trang_thai"] == "dat" and "ab12" not in json.dumps(valid)
+    assert valid["trang_thai"] == "cho_nguoi" and "ab12" not in json.dumps(valid)
+    declared = {"khoa_sao_luu_may_quan_tri": True, "sao_luu_ma_hoa_thu": True}
+    full = _by_code(K.check_gates(root, {"SAO_LUU_VAN_TAY": "ab12-cd34-ef56-7890"}, declared, TODAY))["PC-2"]
+    assert full["trang_thai"] == "dat" and "ab12" not in json.dumps(full)
     invalid = _by_code(K.check_gates(root, {"SAO_LUU_VAN_TAY": "khong-dung"}, {}, TODAY))["PC-2"]
     assert invalid["trang_thai"] == "loi" and "khong-dung" not in json.dumps(invalid)
 
@@ -338,3 +348,47 @@ def test_pc8_cn8_missing_queue_flag_not_yet_pass_not_report_format_off(tmp_path)
     # cờ bật sớm vẫn là lỗi kể cả khi hằng còn lại thiếu
     enabled = _fake_root(tmp_path / "bat", page_rs="pub const LLM_CACHE_PROMPT: bool = true;\n")
     assert _by_code(K.check_gates(enabled, {}, {}, TODAY))["PC-8"]["trang_thai"] == "loi"
+
+
+def test_pc1_on_without_check_top_query_not_yet_pass(tmp_path):
+    root = _fake_root(tmp_path)
+    on_only = _by_code(K.check_gates(root, {}, {"pg_stat_statements": True}, TODAY))["PC-1"]
+    assert on_only["trang_thai"] == "cho_nguoi" and "so_do_tuyen" in on_only["chi_tiet"]
+    full = {"pg_stat_statements": True, "pg_stat_kiem_tra": True}
+    assert _by_code(K.check_gates(root, {}, full, TODAY))["PC-1"]["trang_thai"] == "dat"
+
+
+def test_kt5_lich_rust_on_early_is_error_full_declared_pass(tmp_path):
+    root = _fake_root(tmp_path)
+    env = {"BANIN_LICH_RUST": "1"}
+    assert _by_code(K.check_gates(root, env, {}, TODAY))["KT-5-LICH"]["trang_thai"] == "loi"
+    timer_only = {"timer_bat": ["banin-bao-cao-ngay.timer"]}
+    assert _by_code(K.check_gates(root, env, timer_only, TODAY))["KT-5-LICH"]["trang_thai"] == "loi"
+    full = dict(timer_only, bao_cao_ngay_timer_mot_dem=True)
+    assert _by_code(K.check_gates(root, env, full, TODAY))["KT-5-LICH"]["trang_thai"] == "dat"
+    assert _by_code(K.check_gates(root, {"BANIN_LICH_RUST": "bat"}, full, TODAY))["KT-5-LICH"]["trang_thai"] == "loi"
+    assert _by_code(K.check_gates(root, {"BANIN_LICH_RUST": "0"}, {}, TODAY))["KT-5-LICH"]["trang_thai"] == "cho_nguoi"
+
+
+def test_vh9_latest_drill_row_future_and_invalid_date(tmp_path):
+    root = _fake_root(tmp_path)
+    # bảng ghi thêm dòng mỗi quý: dòng đầu cũ, dòng sau trong quý -> đạt
+    (root / "docs/so-tay-su-co.md").write_text(
+        "## Diễn tập mỗi quý\n| 2025-01-01 | a |\n| 2026-12-01 | b |\n", encoding="utf-8")
+    assert _by_code(K.check_gates(root, {}, {}, TODAY))["VH-9"]["trang_thai"] == "dat"
+    future = _by_code(K.check_gates(root, {}, {"dien_tap_khoi_phuc": "2027-01-01"}, TODAY))["VH-9"]
+    assert future["trang_thai"] == "loi" and "tương lai" in future["chi_tiet"]
+    invalid = _by_code(K.check_gates(root, {}, {"dien_tap_khoi_phuc": "01/12/2026"}, TODAY))["VH-9"]
+    assert invalid["trang_thai"] == "loi"
+
+
+def test_bm3_yaml_workflow_and_quoted_action_tag_reported(tmp_path):
+    root = _fake_root(tmp_path)
+    (root / "scripts/ci").mkdir()
+    (root / "scripts/ci/cach_ly_may_chay.ps1").write_text("# giả\n", encoding="utf-8")
+    (root / ".github/workflows/kiem.yml").write_text(
+        "uses: actions/checkout@" + "a" * 40 + "\n", encoding="utf-8")
+    (root / ".github/workflows/phu.yaml").write_text(
+        'steps:\n  - uses: "actions/setup-node@v6"\n', encoding="utf-8")
+    bm3 = _by_code(K.check_gates(root, {}, {}, TODAY))["BM-3"]
+    assert bm3["trang_thai"] == "chua_dat" and "actions/setup-node@v6" in bm3["chi_tiet"]
