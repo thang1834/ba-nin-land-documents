@@ -6,27 +6,64 @@ yêu cầu localhost là cạn cổng, 147 test vỡ WinError 10048. Hạn keepa
 uvicorn (5 giây) nên pool tự đóng kết nối rỗi trước máy chủ, tránh cả WinError 10053/10054 của kết nối pool bị đóng sẵn
 (#714/#716)."""
 
+import ast
 import re
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parent
-MAU = re.compile(r'httpx\.Limits\(([^)]*)\)')
+
+
+def _ten_httpx(cay):
+    """Tên cục bộ trỏ tới module httpx và các tên import thẳng từ httpx trong một file:
+    `import httpx as hx`, `from httpx import Client/Limits` đều phải bị chó canh thấy —
+    quét chữ 'httpx.' từng dòng bỏ sót cả hai dạng lẫn Limits viết nhiều dòng (#1156)."""
+    module, thang = {'httpx'}, {}
+    for nut in ast.walk(cay):
+        if isinstance(nut, ast.Import):
+            for a in nut.names:
+                if a.name == 'httpx':
+                    module.add(a.asname or 'httpx')
+        elif isinstance(nut, ast.ImportFrom) and nut.module == 'httpx':
+            for a in nut.names:
+                thang[a.asname or a.name] = a.name
+    return module, thang
+
+
+def _la_goi_httpx(nut, module, thang, ten):
+    if not isinstance(nut, ast.Call):
+        return False
+    ham = nut.func
+    return ((isinstance(ham, ast.Attribute) and ham.attr in ten
+             and isinstance(ham.value, ast.Name) and ham.value.id in module)
+            or (isinstance(ham, ast.Name) and thang.get(ham.id) in ten))
+
+
+def _so(nut):
+    return nut.value if isinstance(nut, ast.Constant) and isinstance(nut.value, (int, float)) else None
 
 
 def test_moi_httpx_limits_deu_keepalive_han_ngan():
     sai = []
     dem = 0
-    for tep in TESTS.rglob('*.py'):
+    for tep in [*TESTS.rglob('*.py'), *(TESTS.parent / 'trung_tam').rglob('*.py')]:
         if tep == Path(__file__):
             continue
-        for so, dong in enumerate(tep.read_text('utf-8').splitlines(), 1):
-            for m in MAU.finditer(dong):
-                dem += 1
-                tham = m.group(1)
-                han = re.search(r'keepalive_expiry=([\d.]+)', tham)
-                if 'max_keepalive_connections=0' in tham or not han or float(han.group(1)) > 2:
-                    sai.append(f'{tep.relative_to(TESTS)}:{so}: httpx.Limits({tham})')
-    assert dem > 0, 'regex không quét được httpx.Limits nào — test xanh rỗng, kiểm tra lại mẫu MAU'
+        cay = ast.parse(tep.read_text('utf-8'))
+        module, thang = _ten_httpx(cay)
+        for nut in ast.walk(cay):
+            if not _la_goi_httpx(nut, module, thang, {'Limits'}):
+                continue
+            dem += 1
+            khoa = {k.arg: k.value for k in nut.keywords if k.arg}
+            han = _so(khoa['keepalive_expiry']) if 'keepalive_expiry' in khoa else None
+            toi_da = _so(khoa['max_keepalive_connections']) if 'max_keepalive_connections' in khoa else None
+            # Giá trị không phải số hằng (biến/biểu thức) cũng đỏ: chó canh không chứng minh
+            # được hạn ngắn thì không cho qua, tránh lách bằng hằng số đặt tên khác.
+            if han is None or not 0 < han <= 2 or toi_da == 0 or (
+                    'max_keepalive_connections' in khoa and toi_da is None):
+                sai.append(f'{tep.relative_to(TESTS.parent)}:{nut.lineno}: Limits keepalive_expiry='
+                           f'{ast.unparse(khoa["keepalive_expiry"]) if "keepalive_expiry" in khoa else "(thiếu)"}')
+    assert dem > 0, 'AST không quét được httpx.Limits nào — test xanh rỗng, kiểm tra lại mẫu quét'
     assert not sai, ('httpx.Limits phải keep-alive hạn <=2 giây (tắt hẳn cạn cổng WinError 10048 #729, '
                      'hạn dài vỡ 10053/10054 #714/#716):\n' + '\n'.join(sai))
 
@@ -124,8 +161,6 @@ def test_moi_httpx_client_deu_co_limits_hoac_transport():
     uvicorn nên pool có thể tái dùng kết nối máy chủ vừa đóng (WinError 10053/10054). Quét AST toàn
     tests/: mọi Client/AsyncClient socket thật phải có limits= (giá trị bị test trên khóa hạn ngắn);
     transport= là đường trong tiến trình, không socket nên miễn."""
-    import ast
-
     sai, dem = [], 0
     # 25/12/2026 (#1192): quét cả mã sản xuất trung_tam/ — 3 Client thật (day_len, dong_bo_tdp,
     # tho.tao_may_chu) từng thiếu limits=, mặc định keepalive 5 giây đua hạn uvicorn phía máy chủ.
@@ -133,15 +168,14 @@ def test_moi_httpx_client_deu_co_limits_hoac_transport():
         if tep == Path(__file__):
             continue
         cay = ast.parse(tep.read_text('utf-8'))
+        module, thang = _ten_httpx(cay)
         for nut in ast.walk(cay):
-            if not (isinstance(nut, ast.Call) and isinstance(nut.func, ast.Attribute)
-                    and nut.func.attr in ('Client', 'AsyncClient')
-                    and isinstance(nut.func.value, ast.Name) and nut.func.value.id == 'httpx'):
+            if not _la_goi_httpx(nut, module, thang, {'Client', 'AsyncClient'}):
                 continue
             dem += 1
             khoa = {k.arg for k in nut.keywords}
             if 'limits' not in khoa and 'transport' not in khoa:
-                sai.append(f'{tep.relative_to(TESTS.parent)}:{nut.lineno}: httpx.{nut.func.attr} thiếu limits=')
+                sai.append(f'{tep.relative_to(TESTS.parent)}:{nut.lineno}: httpx Client thiếu limits=')
     assert dem > 0, 'AST không quét được httpx.Client nào — test xanh rỗng, kiểm tra lại mẫu quét'
     assert not sai, ('httpx.Client phải có limits keep-alive hạn ngắn (mặc định 5 giây đua hạn uvicorn, '
                      'vỡ WinError 10053/10054 #1139/#1140/#1192):\n' + '\n'.join(sai))

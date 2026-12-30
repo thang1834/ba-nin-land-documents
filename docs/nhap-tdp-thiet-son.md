@@ -24,9 +24,13 @@ python -X utf8 scripts/kiem_tra_sheet_tdp.py TDP_Thiet_Son.xlsx --tdp "Thiết S
 Kiểm: đủ sheet Tổng hợp / Chi tiết / Đất ở / Đất NN / Danh mục (Đất khác tùy chọn); cột dò theo tiêu
 đề dòng 2 (cặp Số tờ/Số thửa đầu là 2 cấp, cặp sau 3 cấp); mã tờ-thửa duy nhất trong từng sheet và
 giữa các sheet nguồn; dòng chỉ có một nửa mã tờ-thửa (tờ có, thửa trống/không phải số nguyên hoặc
-ngược lại) là lỗi chặn `dong_ma_hong` kèm số dòng — import sẽ bỏ lặng lẽ thửa đó (dòng ngăn mục
-cả hai trống vẫn bỏ qua); Chi tiết đủ đúng tập thửa của sheet nguồn, cột tĩnh khớp nguồn từng thửa, cột
-lookup (Tờ thửa / Trạng thái / Ghi chú / In lại) là công thức chứ không gõ trực tiếp; Trạng thái /
+ngược lại, hoặc tờ/thửa không phải số nguyên dương) là lỗi chặn `dong_ma_hong` kèm số dòng — import sẽ bỏ
+lặng lẽ thửa đó (dòng ngăn mục cả hai trống vẫn bỏ qua); cặp tờ-thửa 3 cấp hỏng một nửa/không nguyên dương
+là lỗi chặn `ma_3_cap_hong` (cả hai trống = chưa có số 3 cấp, bỏ qua); Chi tiết đủ đúng tập thửa của sheet
+nguồn, cột tĩnh khớp nguồn từng thửa, cột lookup (Tờ thửa / Trạng thái / Ghi chú / In lại) là công thức chứ
+không gõ trực tiếp, và công thức Trạng thái / Ghi chú / In lại dạng tham chiếu trực tiếp một ô tới sheet
+nguồn phải trỏ đúng sheet chứa thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — công thức
+phức tạp như INDEX/MATCH không bị kết luận theo kiểm này); Trạng thái /
 In lại ở nguồn nằm trong danh mục; Danh mục đủ 6 trạng thái (gồm `đất đấu thầu`) + `đã in` / `chưa in`;
 diện tích là số dương; tổng và từng tờ khớp kỳ vọng; tờ có ở nguồn nhưng ngoài danh sách
 `--ky-vong-to` cũng chặn (vd lẫn thửa tờ 326–327 phần đã thuộc Ngân Xuân khi kiểm Thiết Sơn 328–331,
