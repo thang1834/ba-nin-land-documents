@@ -1810,6 +1810,14 @@ html, body {
   font-family: var(--gtdd-phong-giao-dien);
 }
 
+/* Bôi đen chọn chữ (#1047): nền vùng chọn của lưới (--gtdd-nen-vung-chon, có bản tối ở khối .dark)
+   + chữ chính của chế độ đang dùng, thay nền xanh mặc định của trình duyệt vốn không theo sáng/tối
+   của trang (chọn tay sáng khi hệ thống tối vẫn ra nền chọn của hệ thống). */
+::selection {
+  background: var(--gtdd-nen-vung-chon);
+  color: var(--gtdd-chu);
+}
+
 /* Tiêu điểm bàn phím + chạm (#1049): phần tử dựng tay (nút / liên kết / ô nhập ngoài Nuxt UI) có vòng
    focus-visible rõ khi đi bằng phím Tab; đặt trong @layer base với :where (độ ưu tiên thấp) để vòng
    riêng của Nuxt UI / lưới sửa (box-shadow trong ô) vẫn thắng. Màn cảm ứng (pointer: coarse): nút và
