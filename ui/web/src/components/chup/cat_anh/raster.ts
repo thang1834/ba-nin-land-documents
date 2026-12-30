@@ -154,10 +154,15 @@ export class ColorGradient {
   private _local: Float32Array | null = null
   private _median: number | null = null
 
-  constructor(readonly width: number, readonly height: number, readonly mag: Float32Array, readonly nx: Float32Array,
+  constructor(readonly width: number, readonly height: number, private readonly mag: Float32Array, readonly nx: Float32Array,
     readonly ny: Float32Array) {
     this.block = Math.max(8, Math.floor(Math.min(width, height) / 24))
     this.cols = Math.floor((width + this.block - 1) / this.block)
+  }
+
+  /** Độ lớn gradient tại điểm nguyên (x, y) trong ảnh — giao diện hẹp thay cho mảng mag công khai (#1672 field-leak). */
+  magAt(x: number, y: number): number {
+    return this.mag[y * this.width + x]!
   }
 
   /** Độ lớn tại điểm gần (x, y) nhất nếu hướng gradient lệch hướng (ux, uy) không quá ~32°, ngoài ra 0. */

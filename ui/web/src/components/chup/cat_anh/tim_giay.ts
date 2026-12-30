@@ -87,12 +87,14 @@ class Work {
   private _bg: Plane | null = null
   private _edges: Mask | null = null
   private _grad: ColorGradient | null = null
-  constructor(readonly small: Rgb, readonly s: number) { this.w = small.width; this.h = small.height }
+  constructor(private readonly small: Rgb, readonly s: number) { this.w = small.width; this.h = small.height }
   get lab() { return (this._lab ??= this.small.blurred(2 * this.s).lab()) }
   get bgDist() { return (this._bg ??= backgroundDistance(this.small, 4 * this.s, Math.max(2, rnd(12 * this.s)))) }
   get edges() { return (this._edges ??= edgeMask(this.small.gray().gaussian(1.1 * this.s), 50, 150)) }
   get grad() { return (this._grad ??= ColorGradient.of(this.small.blurred(Math.max(0.7, this.s)).lab())) }
   k(size: number) { const v = Math.max(1, rnd(size * this.s)); return v % 2 === 0 ? v + 1 : v }
+  /** Ảnh xám làm mờ theo tỉ lệ thu nhỏ — thay cho truy cập thẳng ảnh nhỏ (#1672 field-leak). */
+  grayBlurred() { return this.small.gray().gaussian(1.4 * this.s) }
 }
 
 function work(img: Rgb, side: number): [Work, number] {
@@ -476,7 +478,7 @@ function innerDetail(g: ColorGradient, q: Pt[], side: number, width: number): nu
     const t = 0.1 + (0.8 * j) / 29
     const x = rnd(a.x + (b.x - a.x) * t + nx * (k + 1)), y = rnd(a.y + (b.y - a.y) * t + ny * (k + 1))
     if (x < 0 || y < 0 || x >= g.width || y >= g.height) continue
-    sum += g.mag[y * g.width + x]!; n++
+    sum += g.magAt(x, y); n++
   }
   return n === 0 ? 0 : sum / n
 }
@@ -517,7 +519,7 @@ function plainSides(g: ColorGradient, q: Pt[]): number[] {
         const off = short * (CARD_PLAIN_GAP + ((CARD_PLAIN_BAND - CARD_PLAIN_GAP) * k) / 3)
         const x = rnd(a.x + (b.x - a.x) * t + nx * off), y = rnd(a.y + (b.y - a.y) * t + ny * off)
         n++
-        if (x < 0 || y < 0 || x >= g.width || y >= g.height || g.mag[y * g.width + x]! >= Math.fround(CARD_EDGE_NOISE * g.noiseAt(x, y))) hit++
+        if (x < 0 || y < 0 || x >= g.width || y >= g.height || g.magAt(x, y) >= Math.fround(CARD_EDGE_NOISE * g.noiseAt(x, y))) hit++
       }
     }
     return hit / n
@@ -547,7 +549,7 @@ export function trueRatio(q: Pt[]): number {
 }
 
 function* paperMasks(wk: Work): Generator<Mask> {
-  const gray = wk.small.gray().gaussian(1.4 * wk.s)
+  const gray = wk.grayBlurred()
   const t = otsu(gray.v)
   yield threshold(gray, t).close(wk.k(15)).open(wk.k(7))
   yield threshold(wk.bgDist, BG_THRESHOLD).close(wk.k(15)).open(wk.k(7))

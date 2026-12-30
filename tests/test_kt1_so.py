@@ -177,3 +177,12 @@ def test_report_kt1_csv_no_contradictory_verdict_and_lists_missing_route():
     assert "ĐẠT gate đếm" in health_line
     # Tuyến ứng viên chưa có hàng đếm vẫn hiện rõ 0/20 thay vì biến mất khỏi báo cáo.
     assert "GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh: CHƯA ĐỦ — chưa có hàng nào" in report
+    # --json: gate dạng cấu trúc cho checking, đủ 5 tuyến ứng viên kể cả tuyến chưa có hàng đếm.
+    summary = {row["route"]: row for row in kt1.gate_summary(by_route)}
+    assert len(summary) == 5
+    assert summary["GET /api/v1/suc-khoe"]["verdict"] == "dat"
+    assert summary["GET /api/v1/suc-khoe"]["matched"] == 20
+    assert summary["GET /api/v1/suc-khoe"]["clean_days"] == 3
+    missing = summary["GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh"]
+    assert (missing["verdict"], missing["matched"], missing["clean_days"]) == ("chua_du", 0, 0)
+    assert all(row["verdict"] == "chua_du" for row in kt1.gate_summary(None))
