@@ -39,9 +39,9 @@ def test_gop_ba_chieu_manifest_va_tong_ket():
          'ocr_bat_dau': '2026-11-16T08:00', 'ocr_ket_thuc': '2026-11-16T09:10'}
     # lô B (cùng gốc) bỏ mục b (OCR lại), thêm d, gỡ lỗi X, kết thúc sớm hơn — báo xong sau lô A
     b = {'files': [{'f': 'a'}, {'f': 'd'}], 'ho_so': 3, 'lan_chay': [1, 'B'], 'ocr_bat_dau': '2026-11-16T08:00', 'ocr_ket_thuc': '2026-11-16T09:05'}
-    hien = MT.merge_total_result(goc, a, goc)
+    hien = MT.gop_tong_ket(goc, a, goc)
     assert hien == a
-    out = MT.merge_total_result(goc, b, hien)
+    out = MT.gop_tong_ket(goc, b, hien)
     assert out == {'files': [{'f': 'a'}, {'f': 'c'}, {'f': 'd'}], 'ho_so': 4, 'lan_chay': [1, 'A', 'B'], 'ocr_bat_dau': '2026-11-16T08:00',
                    'ocr_ket_thuc': '2026-11-16T09:10'}
     assert MT.gop_ba_chieu(None, {'ho_so': 1}, {'ho_so': 2}) == {'ho_so': 3}                     # phiên mới: lô kia ghi trước

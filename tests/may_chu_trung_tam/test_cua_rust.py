@@ -1253,8 +1253,8 @@ def test_bang_dia_chi_2_cap_khop_config():
     import config
     rs = (GOC / 'rust/crates/may_chu/src/tuyen/dia_ban.rs').read_text('utf-8')
     hang = re.search(r'const DIA_CHI_2_CAP:[^=]*=\s*\[(.*?)\];', rs, re.S)[1]
-    assert re.findall(r'\("([^"]+)", "([^"]+)", "([^"]+)"\)', hang) == [(m, c['xa_moi'], c['tinh_moi']) for m, c in config.DIA_CHI_2_CAP.items()]
+    assert re.findall(r'\("([^"]+)", "([^"]+)", "([^"]+)"\)', hang) == [(m, c['xa_moi'], c['tinh_moi']) for m, c in config.ADDRESS_2_LEVEL.items()]
     # ban_do.rs: QUY_DOI_TO, BAN_DO_BO_MAU chép từ config.py
     rs = (GOC / 'rust/crates/may_chu/src/tuyen/ban_do.rs').read_text('utf-8')
-    assert json.loads(re.search(r'const QUY_DOI_TO: &str = r#"(.*?)"#;', rs)[1]) == config.QUY_DOI_TO
-    assert re.findall(r'"(#[0-9a-f]{6})"', re.search(r'const BAN_DO_BO_MAU:[^=]*=\s*\[(.*?)\];', rs, re.S)[1]) == config.BAN_DO_BO_MAU
+    assert json.loads(re.search(r'const QUY_DOI_TO: &str = r#"(.*?)"#;', rs)[1]) == config.SHEET_CONVERSION
+    assert re.findall(r'"(#[0-9a-f]{6})"', re.search(r'const BAN_DO_BO_MAU:[^=]*=\s*\[(.*?)\];', rs, re.S)[1]) == config.MAP_SET_COLORS

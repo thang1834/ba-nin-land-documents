@@ -123,7 +123,7 @@ def noi_dung():
     # phiên đơn của trang Nhập đơn trên bản web (scripts/may_chu/don.py KhoDon, routers/nhap_DON.DIR_NAME_DON_WEB)
     from trung_tam.routers import nhap_don as ND
     DON = TN.mod('don')
-    chu('DON_LOAI_ANH', DON.LOAI)
+    chu('DON_LOAI_ANH', DON.KIND)
     hang('DON_THU_MUC_WEB', '&str', _chu(ND.WEB_FORM_DIR))
     hang('DON_THU_MUC', '&str', _chu(DON.DIR_NAME))
     hang('DON_GIU_GIO', 'u64', str(DON.KEEP_HOUR))

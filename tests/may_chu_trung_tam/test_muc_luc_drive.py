@@ -54,13 +54,13 @@ class GiaDrive:
         return out
 
     def tao(self, meta, fields=None):
-        self._write()
+        self._ghi()
         i = f'id{len(self.tep) + 1}'
         self.tep[i] = {'parents': ['my_drive'], **meta}
         return {'id': i}
 
     def sua(self, file_id, metadata=None, add_parents=None, remove_parents=None, fields=None):
-        self._write()
+        self._ghi()
         f = self.tep[file_id]
         f['properties'] = {**f.get('properties', {}), **(metadata or {}).get('properties', {})}
         f.update({k: v for k, v in (metadata or {}).items() if k != 'properties'})
@@ -77,7 +77,7 @@ class GiaDrive:
         return n >= 100
 
     def vao_thung_rac(self, file_id):
-        self._write()
+        self._ghi()
         self.tep[file_id]['trashed'] = True
 
     # ---- xem trong test
@@ -326,7 +326,7 @@ def test_cap_nhat_them_sua_xoa(tmp_path):
     assert (kq['loi'], kq['loi_tat_moi'], kq['loi_tat_doi']) == ([], 2, 1)
     assert dr.loi_tat() == {(*goc, 'CQ 1 - GCN (cũ).pdf'): f'drive_{a[:6]}', (*goc, 'CQ 1 - GT.pdf'): 'drive_e',
                             (X, ML.XU_LY, ML.DON, 'Thôn A', 'X 1', 'X 1 - GCN.pdf'): 'drive_d'}
-    assert (X, ML.BAO_CAO) not in dr.folder()                        # thư mục không còn gì thì vào thùng rác
+    assert (X, ML.BAO_CAO) not in dr.thu_muc()                        # thư mục không còn gì thì vào thùng rác
 
     # xã đổi tên trong CSDL: một lệnh đổi tên thư mục xã; máy chủ vừa dựng lại chưa có dấu nào: không đổi gì
     kq = _chay(dr, kho, {('Cẩm Lý mới', *k[1:]): v for k, v in moi.items()}, sheet=None)

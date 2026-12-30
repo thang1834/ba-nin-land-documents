@@ -310,7 +310,7 @@ def main(argv=None, goi=None, chay_lich=chay_ps):
         return 0
     if not a.may or not a.khoa:
         p.error('cần <người>@<máy> và --khoa')
-    tm = Path(a.folder).resolve()
+    tm = Path(a.thu_muc).resolve()
     if tm == GOC or GOC in tm.parents:
         p.error(f'--thu-muc {tm} nằm trong thư mục dự án — bản sao chứa dữ liệu cá nhân, đặt ngoài kho git / data/')
     if a.dang_ky_lich:

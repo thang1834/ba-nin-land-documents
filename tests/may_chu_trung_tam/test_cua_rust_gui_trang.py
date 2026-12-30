@@ -280,7 +280,7 @@ def test_hang_so_khop_ban_python():
     _, _, anh, _, _ = TN.loi()
     import config
     assert f'DIEM_ANH_TOI_DA: u64 = {config.SERVER_IMAGE_SCORE_MAX:_};' in chu
-    assert f'const NGUONG_NET: f64 = {float(anh.NGUONG_NET)};' in chu and f'const NGUONG_TOI: f64 = {float(anh.THRESHOLD_TO)};' in chu
+    assert f'const NGUONG_NET: f64 = {float(anh.THRESHOLD_NET)};' in chu and f'const NGUONG_TOI: f64 = {float(anh.THRESHOLD_TO)};' in chu
     assert f'const DIEM_ANH_IT: [(&str, f64); 2] = [("GCN", {anh.POINT_IMAGE_IT["GCN"]}), ("GT", {anh.POINT_IMAGE_IT["GT"]})];' in chu
     assert f'MUC_SO_MAC_DINH: [&str; 1] = ["{TN.MUC_SO_MAC_DINH[0]}"];' in chu and len(TN.MUC_SO_MAC_DINH) == 1
     assert (TN.LOAI_VIEC_ANH, TN.LOAI_VIEC_GT, TN.LOAI_VIEC_BIA) == ('anh_trang', 'do_gt', 'doc_bia')
