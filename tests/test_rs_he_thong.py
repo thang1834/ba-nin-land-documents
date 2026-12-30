@@ -357,7 +357,7 @@ class TestC6GhiNguyenTu:
     @pytest.mark.parametrize('ten, khoa', [('tong_ket.json', 'ocr_bat_dau'), ('manifest.json', 'nguon')])
     def test_json_phien_ghi_khong_nguyen_tu(self, b4, dia_ban_tam, tmp_path, monkeypatch, ten, khoa):
         """T8-202: ngắt giữa lúc ghi manifest.json / tong_ket.json. ĐÚNG mong đợi: ghi file tạm rồi os.replace → file hoặc không có, hoặc
-        là JSON hợp lệ (không còn file tạm). Trước khi sửa: file tồn tại nhưng cụt → paths.list_batches coi phiên 'xong' (tong_ket),
+        là JSON hợp lệ (không còn file tạm). Trước khi sửa: file tồn tại nhưng cụt → paths.list_ocr_batches coi phiên 'xong' (tong_ket),
         Bước 5 / --chi-tao-ra-soat json.load vỡ, chạy lại bị 'Đã có kết quả OCR'."""
         _chuan_bi(b4, monkeypatch)
         src = _nguon(tmp_path, ['HS1'])

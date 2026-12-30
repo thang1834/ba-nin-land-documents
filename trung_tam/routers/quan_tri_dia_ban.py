@@ -110,7 +110,7 @@ def _record_counter(config, by_unit):
 
 
 def _village_suggestions(config, locality, by_unit, villages):
-    """Tên gợi ý cho hộp thêm thôn — như QT.goi_y_thon: đơn vị đã có hồ sơ quét mà chưa có trong danh sách thôn."""
+    """Tên gợi ý cho hộp thêm thôn — như QT.hamlet_suggestions: đơn vị đã có hồ sơ quét mà chưa có trong danh sách thôn."""
     da, out, xa = {config.chuan_tdp(t) for t in villages}, [], locality.ma.split('/')[-1]
     for t in sorted(by_unit):
         t = config.ten_don_vi(t)
@@ -124,7 +124,7 @@ def _sheets_by_set(session, locality_id):
     """({tên bộ: [tờ]}, mọi tờ đã đọc xếp theo số) của địa bàn."""
     _, _, paths = _core_modules()
     bo, theo_bo, _ = BD.cac_bo(session, locality_id)
-    return {b['ten']: theo_bo[m] for m, b in bo['bo'].items()}, paths.sap_xep_to({t for ds in theo_bo.values() for t in ds})
+    return {b['ten']: theo_bo[m] for m, b in bo['bo'].items()}, paths.sort_sheets({t for ds in theo_bo.values() for t in ds})
 
 
 def _province_records(session):
@@ -295,11 +295,11 @@ def _save_province(session, user, code, name, level):
 
 @router.post('/tinh')
 def them_tinh(payload: TinhMoi, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
-    """Như QT.tao_tinh: mã = config.chuan_hoa_ten(tên); tên sai, cấp lạ, trùng tỉnh đã có → 422 không ghi gì. → {ma, ten, cap}."""
+    """Như QT.create_province: mã = config.chuan_hoa_ten(tên); tên sai, cấp lạ, trùng tỉnh đã có → 422 không ghi gì. → {ma, ten, cap}."""
     cfg, QT, _ = _core_modules()
-    ten, ok = QT.ten_go(payload.ten)
+    ten, ok = QT.typed_name(payload.ten)
     if not ok:
-        raise _field_error(QT.CAU_TEN_SAI, 'ten')
+        raise _field_error(QT.INVALID_NAME_MESSAGE, 'ten')
     ten, cap = cfg.ten_don_vi(ten), (payload.cap or '').strip()
     if not ten:
         raise _field_error('Gõ tên tỉnh / thành phố', 'ten')
@@ -318,21 +318,21 @@ def them_tinh(payload: TinhMoi, user: NguoiHienTai = ADMIN, session: Session = P
 
 @router.put('/tinh')
 def luu_tinh(payload: TinhSua, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
-    """Tên có dấu + chữ cấp ('' = giữ) của tỉnh `tinh` cho bản ghi riêng và MỌI xã của tỉnh (QT.doi_tinh trên vùng tạm: tên tỉnh của từng
+    """Tên có dấu + chữ cấp ('' = giữ) của tỉnh `tinh` cho bản ghi riêng và MỌI xã của tỉnh (QT.rename_province trên vùng tạm: tên tỉnh của từng
     xã, 'tinh_moi' của Địa chỉ 2 cấp ở xã đã khai). → {doi_ten, doi_cap} (mã các xã đã ghi)."""
     cfg, QT, _ = _core_modules()
     rieng, ma_tinh = _province_records(session)
     tinh = (payload.tinh or '').strip()
     if tinh not in ma_tinh:
         raise _field_error('Không có tỉnh / thành phố này trong danh sách — tải lại trang rồi chọn lại.', 'tinh')
-    ten, ok = QT.ten_go(payload.ten)
+    ten, ok = QT.typed_name(payload.ten)
     if not ok:
-        raise _field_error(QT.CAU_TEN_SAI, 'ten')
+        raise _field_error(QT.INVALID_NAME_MESSAGE, 'ten')
     cap = (payload.cap or '').strip()
     cua = session.execute(select(M.DiaBan).where(M.DiaBan.ma.like(f'{thoat_like(tinh)}/%', escape='\\')).order_by(M.DiaBan.ma).with_for_update()).scalars().all()
     with _temp_workspace(session, cua) as (tam, dd):
         try:
-            kq = QT.doi_tinh(tam, [d.ma for d in cua], ten, cap)
+            kq = QT.rename_province(tam, [d.ma for d in cua], ten, cap)
         except ValueError as e:
             raise _field_error(str(e), 'ten') from None
         for d in cua:
@@ -364,11 +364,11 @@ def _check_names(session, payload):
     co_tinh = tinh_ma in ma_tinh
     xa_dau = session.execute(select(M.DiaBan).where(M.DiaBan.ma.like(f'{thoat_like(tinh_ma)}/%', escape='\\')).order_by(M.DiaBan.ma)).scalars().first() if co_tinh else None
     tinh = ((rieng[tinh_ma].ten if tinh_ma in rieng else '') or (xa_dau.ten_tinh if xa_dau else cfg.TEN_TINH_CHUAN.get(tinh_ma, tinh_ma))) if co_tinh else ''
-    phuong, ok = QT.ten_go(payload.phuong)
+    phuong, ok = QT.typed_name(payload.phuong)
     ma_xa = (payload.ma_xa or '').strip()
     loi = [] if co_tinh or not tinh_ma else ['Chọn tỉnh / thành phố trong danh sách — tỉnh mới thêm ở mục Tỉnh / thành phố.']
     if not ok:
-        loi.append(QT.CAU_TEN_SAI)
+        loi.append(QT.INVALID_NAME_MESSAGE)
     if ma_xa and cfg.loi_ma_xa(ma_xa):
         loi.append(cfg.loi_ma_xa(ma_xa))
     cp = cfg.chuan_hoa_ten(phuong)
@@ -413,12 +413,12 @@ def tao(payload: TenDiaBan, user: NguoiHienTai = ADMIN, session: Session = PHIEN
 
 @router.put('/xa')
 def sua_xa(payload: SuaXa, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
-    """Hộp Sửa của dòng xã: tên có dấu + mã xã (trống = giữ) + cấp xã và các xã cũ của Địa chỉ 2 cấp (QT.dia_chi_xa). Kiểm hết rồi mới ghi."""
+    """Hộp Sửa của dòng xã: tên có dấu + mã xã (trống = giữ) + cấp xã và các xã cũ của Địa chỉ 2 cấp (QT.commune_address_config). Kiểm hết rồi mới ghi."""
     cfg, QT, _ = _core_modules()
     locality = _locality_by_code(session, payload.dia_ban, lock=True)
-    ten, ok = QT.ten_go(payload.ten)
+    ten, ok = QT.typed_name(payload.ten)
     if not ok:
-        raise _field_error(QT.CAU_TEN_SAI, 'ten')
+        raise _field_error(QT.INVALID_NAME_MESSAGE, 'ten')
     if not ten:
         raise _field_error('Gõ tên xã / phường.', 'ten')
     ma = (payload.ma_xa or '').strip()
@@ -428,7 +428,7 @@ def sua_xa(payload: SuaXa, user: NguoiHienTai = ADMIN, session: Session = PHIEN)
     rieng = session.get(M.Tinh, ma_tinh)
     tinh = (rieng.ten if rieng else '') or locality.ten_tinh
     try:
-        dc = QT.dia_chi_xa(_two_level_address(cfg, locality), ten, tinh, payload.cap_xa, payload.xa_cu, rieng.cap if rieng else '', _province_level(cfg, session, ma_tinh))
+        dc = QT.commune_address_config(_two_level_address(cfg, locality), ten, tinh, payload.cap_xa, payload.xa_cu, rieng.cap if rieng else '', _province_level(cfg, session, ma_tinh))
     except ValueError as e:
         raise _field_error(str(e), 'cap_xa') from None
     with _temp_workspace(session, [locality]) as (_, dd):
@@ -471,15 +471,15 @@ def _village_table(session, locality, record_counts):
     cfg, QT, paths = _core_modules()
     thon = _villages(session, locality.id)
     dc = _two_level_address(cfg, locality)
-    doi = QT.cap_doi(dc)
+    doi = QT.rename_pairs(dc)
     _, to_doc = _sheets_by_set(session, locality.id)
     to_thon = {t.ten: list(t.to_ban_do or []) for t in thon}
     dem = _record_counter(cfg, record_counts)
     return {'dong': [{'ten': t.ten, 'to_ban_do': to_thon[t.ten], 'so_ho_so': dem(t.ten),
                       'thon_cu': [{'ten': c, 'to': list(ds)} for c, ds in (t.thon_cu or {}).items()],
                       'ten_cu': [k for k, m in doi if cfg.chuan_tdp(m) == cfg.chuan_tdp(t.ten)]} for t in thon],
-            'co_dia_chi': bool(dc), 'to_chon': paths.sap_xep_to(set(to_doc) | {x for ds in to_thon.values() for x in ds}),
-            'goi_y': _village_suggestions(cfg, locality, record_counts, [t.ten for t in thon]), 'ghi_chu': QT.ghi_chu_to(to_thon, to_doc, _village_word(cfg, locality))}
+            'co_dia_chi': bool(dc), 'to_chon': paths.sort_sheets(set(to_doc) | {x for ds in to_thon.values() for x in ds}),
+            'goi_y': _village_suggestions(cfg, locality, record_counts, [t.ten for t in thon]), 'ghi_chu': QT.sheet_notes(to_thon, to_doc, _village_word(cfg, locality))}
 
 
 @router.get('/thon-moi-xa')
@@ -503,9 +503,9 @@ def _check_villages(session, payload, locality):
         if ten is None:
             raise _field_error(f'Không có {x!s:.60} trong danh sách hiện có — tải lại trang rồi chọn lại.', 'them')
         return ten
-    ten, to_moi, loi, trung, canh_bao, cu_moi = QT.kiem_thon(payload, goc, _record_counter(cfg, ho_so), chon_them, _village_word(cfg, locality))
+    ten, to_moi, loi, trung, canh_bao, cu_moi = QT.validate_hamlets(payload, goc, _record_counter(cfg, ho_so), chon_them, _village_word(cfg, locality))
     dc = _two_level_address(cfg, locality)
-    doi, loi_doi = QT.thon_doi_moi(payload, goc, dc)
+    doi, loi_doi = QT.new_hamlet_renames(payload, goc, dc)
     return goc, ten, to_moi, loi + loi_doi, trung, canh_bao, cu_moi, dc, doi
 
 
@@ -515,7 +515,7 @@ def thon_kiem(payload: BangThon, user: NguoiHienTai = ADMIN, session: Session = 
     locality = _locality_by_code(session, payload.dia_ban)
     _, _, to_moi, loi, trung, canh_bao, _, _, _ = _check_villages(session, payload, locality)
     return {'loi': loi, 'trung': trung, 'canh_bao': canh_bao,
-            'ghi_chu': QT.ghi_chu_to(to_moi, _sheets_by_set(session, locality.id)[1], _village_word(_core_modules()[0], locality))}
+            'ghi_chu': QT.sheet_notes(to_moi, _sheets_by_set(session, locality.id)[1], _village_word(_core_modules()[0], locality))}
 
 
 @router.put('/thon')
@@ -555,7 +555,7 @@ class BangTo(BaseModel):
 def _sheet_table(session, locality):
     QT = _core_modules()[1]
     thon = _villages(session, locality.id)
-    return {'dong': QT.bang_to({t.ten: list(t.to_ban_do) for t in thon if t.to_ban_do}, _sheets_by_set(session, locality.id)[0], BD.quy_doi(locality)),
+    return {'dong': QT.sheet_table({t.ten: list(t.to_ban_do) for t in thon if t.to_ban_do}, _sheets_by_set(session, locality.id)[0], BD.quy_doi(locality)),
             'thon': [t.ten for t in thon]}
 
 
@@ -574,7 +574,7 @@ def to_luu(payload: BangTo, dia_ban: str = '', user: NguoiHienTai = ADMIN, sessi
     t = _village_word(cfg, locality)
     if not ds_thon:
         raise _field_error(f'Địa bàn chưa có {t} nào — khai danh sách {t} ở mục Thôn / TDP rồi mới gán tờ.', 'dong')
-    moi, loi = QT.to_thon_tu_bang([(d.to, d.thon) for d in payload.dong if (d.to or '').strip()], ds_thon, t)
+    moi, loi = QT.hamlet_sheets_from_table([(d.to, d.thon) for d in payload.dong if (d.to or '').strip()], ds_thon, t)
     if loi:
         raise _field_error('; '.join(loi), 'dong', loi_dong=loi)
     with _temp_workspace(session, [locality]) as (_, dd):

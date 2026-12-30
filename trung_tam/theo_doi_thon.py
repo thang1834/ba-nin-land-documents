@@ -7,7 +7,7 @@ như thon.json). Tờ 2 cấp = cột "Số tờ bản đồ" của sổ, tờ 3
 thôn có tờ đó; thôn cũ tách (khai ở nhiều thôn mới) tính cho mọi thôn mới khai nó; thửa không về thôn nào → nhóm "Chưa gán thôn" /
 "Chưa gán thôn cũ" (tên file chưa gán của Bước 1).
 
-Còn thiếu = chưa nộp hồ sơ GCN/GT VÀ chưa nộp đơn ĐKĐĐ (cột da_nop_gcn / da_nop_don của sổ — tracker_io.da_nop_gcn / da_nop_don);
+Còn thiếu = chưa nộp hồ sơ GCN/GT VÀ chưa nộp đơn ĐKĐĐ (cột da_nop_gcn / da_nop_don của sổ — tracker_io.certificate_submitted / form_submitted);
 người dùng chốt 20/11/2026: thửa có một trong hai là đủ."""
 
 from sqlalchemy import select

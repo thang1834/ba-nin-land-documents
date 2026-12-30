@@ -200,7 +200,7 @@ def test_tach_theo_thon_loc_chu(dia_ban_tam, tmp_path, monkeypatch, capsys):
     assert [d['Mã tờ-thửa'] for d in _sheet(cu / 'Xóm Trên phân loại đất - cần quy chủ.xlsx', 'TỔNG HỢP')[1]] == ['1_2']
 
     assert [s1.co_ten_chu(v) for v in (None, '', '  ', 'Vắng chủ', '#N/A', ' Nguyễn Văn A ')] == [False] * 5 + [True]
-    assert s1.KHONG_CHU == tien_do.KHONG_CHU                                                     # cùng cách hiểu ô trống với trang Tiến độ
+    assert s1.KHONG_CHU == tien_do.NO_OWNER_VALUES                                                     # cùng cách hiểu ô trống với trang Tiến độ
     with pytest.raises(SystemExit) as e:                                                         # --loc-chu không kèm chế độ tách
         _chay(monkeypatch, '--moi', 'a.xlsx', '--dot', 'p1', '--loc-chu', 'co_chu')
     assert e.value.code == 2 and '--loc-chu chỉ dùng cùng' in capsys.readouterr().err

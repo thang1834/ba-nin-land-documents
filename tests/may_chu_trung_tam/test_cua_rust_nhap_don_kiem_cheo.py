@@ -252,5 +252,5 @@ def test_hang_chep_tay_khop_ban_python():
     assert list(DD.ORIGIN_OPTIONS) == [*validate.ORIGIN_LIST, *them]
     giay = (src / 'tuyen_ghi/nhap_don_giay.rs').read_text('utf-8')
     assert dict(re.findall(r'\("(\w+)", "([^"]+\.docx)"\)', giay)) == {m: Path(getattr(config, k)).name for m, (_, k) in DD.FORM_TYPES.items()}
-    assert re.findall(r'"(\w+)"', re.search(r'const O_DU_LIEU:[^=]+=([^;]+);', giay)[1]) == [k for k in F.DuLieu.model_fields if k not in ('cac_thua', 'chung_quyen')]   # chung_quyen: cửa nhường Python
-    assert re.findall(r'"(\w+)"', re.search(r'const O_THUA:[^=]+=([^;]+);', giay)[1]) == list(F.Thua.model_fields)
+    assert re.findall(r'"(\w+)"', re.search(r'const O_DU_LIEU:[^=]+=([^;]+);', giay)[1]) == [k for k in F.FormData.model_fields if k not in ('cac_thua', 'chung_quyen')]   # chung_quyen: cửa nhường Python
+    assert re.findall(r'"(\w+)"', re.search(r'const O_THUA:[^=]+=([^;]+);', giay)[1]) == list(F.ParcelInput.model_fields)

@@ -49,12 +49,12 @@ def _form_module():
 
 class Phieu(BaseModel):
     ho_ten: str = Field('', max_length=200)
-    so_trang: int | None = Field(None, ge=1, le=10)         # bỏ trống → phieu_ke_thua.SO_TRANG_MAC_DINH (một tờ hai mặt)
+    so_trang: int | None = Field(None, ge=1, le=10)         # bỏ trống → phieu_ke_thua.DEFAULT_PAGES (một tờ hai mặt)
 
 
 def _render_form(payload):
     PK = _form_module()
-    return PK.tao_phieu(payload.ho_ten, payload.so_trang), PK.ten_file(payload.ho_ten)
+    return PK.create_sheet(payload.ho_ten, payload.so_trang), PK.file_name(payload.ho_ten)
 
 
 def _form_html(document, name):
@@ -100,13 +100,13 @@ async def doc_phieu(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, 
 
 def _read_form(session, user, id_, files):
     PK = _form_module()
-    file_streams = PK.doc_tep([upload.file for upload in files])
+    file_streams = PK.read_uploads([upload.file for upload in files])
     if not _READ_SEMAPHORE.acquire(timeout=READ_WAIT_SECONDS):
         raise LoiApi(503, 'ban', 'Máy chủ đang đọc nhiều phiếu cùng lúc — thử lại sau ít phút.')
     try:
-        result = PK.doc_phieu(file_streams, decoder=GM.anh_trang_phieu)
-    except PK.LoiPhieu as error:
-        raise LoiApi(error.trang_thai, error.ma, str(error), **({'truong': 'tep'} if error.ma == 'du_lieu_sai' else {})) from None
+        result = PK.read_sheet(file_streams, decoder=GM.anh_trang_phieu)
+    except PK.ParcelSheetError as error:
+        raise LoiApi(error.status, error.code, str(error), **({'truong': 'tep'} if error.code == 'du_lieu_sai' else {})) from None
     except LoiApi:                                      # 503 qua_tai: đủ tiến trình con giải mã PDF đang chạy
         raise
     except Exception as error:  # noqa: BLE001 — lỗi lạ khi đọc: câu tiếng Việt, không 500

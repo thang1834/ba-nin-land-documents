@@ -416,7 +416,7 @@ def xoa_theo_yeu_cau(phien, ai, db_id, ma, ly_do):
 
 def _removed_status():
     from trung_tam.ra_soat import loi as review_core
-    return review_core()[1].STATUS_LOAI
+    return review_core()[1].STATUS_REJECTED
 
 
 def _emit_form(phien, d):

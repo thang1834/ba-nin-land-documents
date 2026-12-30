@@ -458,7 +458,7 @@ class BaoCao(Base):
 class TienDoMoc(Base):
     """Mốc chụp hàng ngày của trang Tiến độ (tab Theo thời gian — như data/<địa bàn>/tien_do/moc_<ngày>.json trên máy): trạng thái rà
     soát và các cột của sổ theo dõi không có mốc giờ nên trang chụp số của địa bàn mỗi ngày một lần khi có người mở. `ngay` theo giờ Việt
-    Nam; `du_lieu` = core/tien_do.noi_dung_moc ({'luc', 'tong' {…}, 'thon' {tên: {…}}}); cùng ngày ghi đè (giữ bản mới nhất trong ngày)."""
+    Nam; `du_lieu` = core/tien_do.snapshot_content ({'luc', 'tong' {…}, 'thon' {tên: {…}}}); cùng ngày ghi đè (giữ bản mới nhất trong ngày)."""
     __tablename__ = 'tien_do_moc'
     __table_args__ = (UniqueConstraint('dia_ban_id', 'ngay'),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)

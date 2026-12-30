@@ -309,7 +309,7 @@ def _already_ocred(phien, dia_ban_id):
 
 
 def _has_result(phien, po):
-    """Phiên đã có kết quả OCR trên máy chủ (hồ sơ hay tổng kết) — như Ép chạy lại hiện được trên máy (paths.list_dot()[…]['ocr'])."""
+    """Phiên đã có kết quả OCR trên máy chủ (hồ sơ hay tổng kết) — như Ép chạy lại hiện được trên máy (paths.list_batches()[…]['ocr'])."""
     return po is not None and (po.tong_ket is not None or phien.execute(select(MODELS.HoSo.id).where(MODELS.HoSo.phien_ocr_id == po.id).limit(1)).first()
                                is not None)
 
@@ -766,7 +766,7 @@ def loi_ma_phien_buoc_1(dot):
 
 def cac_phien_buoc_1(phien, kho, dia_ban_id):
     """Phiên đã có PHAN_LOAI_DAT.xlsx trong cây tệp của địa bàn (dot/<mã>/phan_loai/) → [(mã phiên, TDP)], file mới nhất trước. TDP đọc
-    từ phan_loai.json của phiên bằng paths.tdp_tu_log như giao diện trên máy (kho None / thiếu tệp: TDP '')."""
+    từ phan_loai.json của phiên bằng paths.tdp_from_log như giao diện trên máy (kho None / thiếu tệp: TDP '')."""
     from trung_tam import tep_dia_ban as TDB
     cfg = BOOKS.loi()[0]
     from core import paths
@@ -780,7 +780,7 @@ def cac_phien_buoc_1(phien, kho, dia_ban_id):
             p['moc'] = x['sua_luc']
         elif m[2] == 'phan_loai.json' and kho is not None:
             try:
-                p['tdp'] = paths.tdp_tu_log(json.loads(Path(kho.mo(x['sha256'])).read_text(encoding='utf-8')))[0]
+                p['tdp'] = paths.tdp_from_log(json.loads(Path(kho.mo(x['sha256'])).read_text(encoding='utf-8')))[0]
             except (OSError, ValueError, AttributeError):          # thiếu tệp trong kho, JSON hỏng / không phải dict: coi như chưa gắn TDP
                 pass
     return [(ma, p['tdp']) for ma, p in sorted(by_key.items(), key=lambda t: t[1]['moc'], reverse=True) if p['moc']]
@@ -1257,7 +1257,7 @@ def tom_tat_nhat_ky(log):
 def ghi_phan_loai_sau_buoc_1(phien, ai, v, kho):
     """Bước 1 phân loại `v` vừa xong → kết quả của phiên vào bảng phan_loai_thua (trang Tiến độ, trang Bản đồ và app điện thoại đọc bảng
     này), trong cùng giao dịch với báo xong. Làm như lệnh đẩy của máy quản trị (ban_do.doc_may → ap_phan_loai): đọc PHAN_LOAI_DAT.xlsx
-    của phiên trong cây tệp bằng BD.load_step1, TDP lấy ở phan_loai.json của phiên (paths.tdp_tu_log; không có thì tham_so.tdp), rồi THAY
+    của phiên trong cây tệp bằng BD.load_step1, TDP lấy ở phan_loai.json của phiên (paths.tdp_from_log; không có thì tham_so.tdp), rồi THAY
     phần của TDP đó — phiên vừa chạy là phiên Bước 1 mới nhất của TDP nên đứng đầu (thu_tu_tdp 0, như paths.list_tdp), các TDP khác và
     quy chủ đã đẩy (quy_chu_thua) giữ nguyên, ghi lại bằng chính ap_phan_loai. Tách theo thôn / thôn cũ / lọc chủ không qua đây (không
     đổi danh sách phân loại). → {'so_thua', 'tdp', 'phien', 'canh_bao_nham_so_thua'} (hậu kiểm #1115 luôn có trong kết quả;
@@ -1278,7 +1278,7 @@ def ghi_phan_loai_sau_buoc_1(phien, ai, v, kho):
     tdp = ''
     if (log := TDB.mot(phien, v.dia_ban_id, thu_muc + 'phan_loai.json')) is not None:
         try:
-            tdp = paths.tdp_tu_log(json.loads(Path(kho.mo(log[1])).read_text(encoding='utf-8')))[0]
+            tdp = paths.tdp_from_log(json.loads(Path(kho.mo(log[1])).read_text(encoding='utf-8')))[0]
         except (OSError, ValueError, AttributeError):
             pass
     tdp = tdp or (v.tham_so.get('tdp') or '')

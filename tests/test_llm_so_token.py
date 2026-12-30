@@ -228,7 +228,7 @@ def test_phieu_ke_thua_qua_cung_ham_co_dong_info(llm_gia, caplog):
     caplog.set_level(logging.INFO, logger='llm_ocr')
     llm_gia.tra('{"to": 5, "thua": 12}')
     llm_gia.them = {'usage': USAGE}
-    assert phieu_ke_thua._goi_llm(Image.new('RGB', (60, 30), 'white'), 'CÂU LỆNH PHIẾU') == ('{"to": 5, "thua": 12}', True)
+    assert phieu_ke_thua._call_llm(Image.new('RGB', (60, 30), 'white'), 'CÂU LỆNH PHIẾU') == ('{"to": 5, "thua": 12}', True)
     dong = [r.getMessage() for r in caplog.records if r.name == 'llm_ocr']
     assert len(dong) == 1 and 'tổng 1200' in dong[0] and 'PHIẾU' not in dong[0] and 'thua' not in dong[0]
 
