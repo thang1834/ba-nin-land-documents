@@ -62,7 +62,7 @@ def cap_nhat_mot(app, locality_id):
         R._lock_report(session, locality_id)
         lines = []
         try:
-            _, result = source.BCN.chay(source, ngay=R.TDR._hom_nay().date(), tinh_lai=False, email=EMAIL, in_ra=lines.append)
+            _, result = source.BCN.run(source, date=R.TDR._hom_nay().date(), recalculate=False, email=EMAIL, print_out=lines.append)
         except R.READ_ERRORS:
             LOG.warning('Báo cáo ngày tự động: không đọc được file của địa bàn %s', db.ma, exc_info=True)
             session.rollback()

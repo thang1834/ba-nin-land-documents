@@ -121,7 +121,7 @@ def test_phan_tich_lai_doc_truong_bang_python():
         return 'py'
     gia = RustGia()
     assert B.wrap_read(f, m=gia, mode='1')('A', [], {}, 1, False) == 'py'
-    assert B.wrap_read(f, m=gia, mode='1')('A', [], {}, 1, bao_gop=False) == 'py'
+    assert B.wrap_read(f, m=gia, mode='1')('A', [], {}, 1, report_merge=False) == 'py'
     assert gia.goi == 0 and len(goi) == 2
     with pytest.raises(AssertionError):                        # lượt OCR (bao_gop) vẫn gọi bản Rust
         B.wrap_read(f, m=gia, mode='1')('A', [], {}, 1, True)

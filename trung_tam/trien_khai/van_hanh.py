@@ -2031,7 +2031,7 @@ def main(argv=None):
         elif a.viec in ('bat', 'tat'):
             doi_phan(a.phan, a.viec == 'bat', getattr(a, 'gia_tri', None), a.bat_chap_viec)
         elif a.viec == 'kiem':
-            d = Path(a.folder) if a.folder else ban_rust()
+            d = Path(a.thu_muc) if a.thu_muc else ban_rust()
             if d is None:
                 raise SystemExit('Chưa có bản Rust nào (/opt/banin/rust/hien_tai) — đưa lên bằng dua_len.py --rust-ci')
             loi = kiem_rust(d, a.ma)

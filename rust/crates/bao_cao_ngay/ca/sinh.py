@@ -19,7 +19,7 @@ def _ten(rd):
 def _so_lieu(rd, giao=None):
     giao = rd.random() < .6 if giao is None else giao
     out = {}
-    for ma, _ in B.LOAI_DAT:
+    for ma, _ in B.LAND_KIND:
         o = {k: rd.randint(0, 30) for k in B.COLUMN_MACHINE}
         if giao:
             o.update(giao_gcn=rd.randint(0, 9), giao_don=rd.randint(0, 9))
@@ -31,7 +31,7 @@ def _tu_dem_cu(rd, ten):
     if rd.random() < .35:
         return None
     return {t: {ma: [rd.choice([None, 0, 3, rd.randint(0, 9)]), rd.choice([None, 3, rd.randint(0, 9)])]
-                for ma, _ in B.LOAI_DAT if rd.random() < .7} for t in ten if rd.random() < .8}
+                for ma, _ in B.LAND_KIND if rd.random() < .7} for t in ten if rd.random() < .8}
 
 
 def _ten_thon(wb):
@@ -124,7 +124,7 @@ def sinh(rd, n, n_so=None):
         to_thon, thon_cu, qd = D.dia_ban(rd, thon)
         them('nhom_thon_cu', {'thon': thon + ([] if rd.random() < .8 else ['Không khai']), 'to_thon': to_thon,
                               'thon_cu': thon_cu, 'quy_doi': qd})
-        b1 = D.parcel_step1(rd, thon, to_thon, thon_cu)
+        b1 = D.thua_buoc1(rd, thon, to_thon, thon_cu)
         them('gop_ho_so', {'cac_dong': D.dong_ra_soat(rd, thon, to_thon, b1)})
         kh = B.conversion_range(qd)
         tap = {m: (rd.sample(['an', 'bình', 'đông'], rd.randint(0, 2)), rd.choice(['o_co', 'nn_khong', 'khac_co']))
@@ -178,7 +178,7 @@ def sinh(rd, n, n_so=None):
         ten = _ten_thon(wb)
         them('ghi_nhap_tay', {'so': wb, 'thon': rd.choice(ten + thon + ['Không có']) if ten else 'An',
                               'phan_khai': (rd.choice([None, 5, 0]), rd.choice([None, 7])),
-                              'ban_giao': {ma: (rd.choice([None, 2, 0]), rd.choice([None, 4])) for ma, _ in B.LOAI_DAT if rd.random() < .5},
+                              'ban_giao': {ma: (rd.choice([None, 2, 0]), rd.choice([None, 4])) for ma, _ in B.LAND_KIND if rd.random() < .5},
                               'ngay': D.ngay_ngau_nhien(rd)})
         wb, *_ = _so(rd)
         them('ghi_ky', {'so': wb, 'ky': rd.choice(['', None, 'Quý  IV /2026 ', 'đến 01/01/2026'])})

@@ -142,27 +142,27 @@ def nguon(d):
     """Nguồn giả từ dict d: sheet_village, old_village, parcel_step1, ho_so, thon, nhat_ky_loi; 'handover_count' / 'convert_sheet' có khóa thì nguồn có
     hàm đó (hasattr) — handover_count là {"$loi": câu} thì hàm ném ValueError câu đó."""
     ham = {
-        'to_thon': lambda self: d['to_thon'],
-        'thon_cu': lambda self: d['thon_cu'],
-        'thua_buoc1': lambda self, nhat_ky: d['thua_buoc1'],
-        'ho_so_ra_soat': lambda self: d['ho_so'],
-        'danh_sach_thon': lambda self: d['thon'],
+        'sheet_village': lambda self: d['to_thon'],
+        'old_village': lambda self: d['thon_cu'],
+        'parcel_step1': lambda self, nhat_ky: d['thua_buoc1'],
+        'dossier_review': lambda self: d['ho_so'],
+        'list_village': lambda self: d['thon'],
     }
 
     def doc_nhat_ky(self):
         if d.get('nhat_ky_loi'):
             raise ValueError(d['nhat_ky_loi'])
         return {}
-    ham['doc_nhat_ky'] = doc_nhat_ky
+    ham['read_journal'] = doc_nhat_ky
     if 'so_ban_giao' in d:
         def so_ban_giao(self):
             v = d['so_ban_giao']
             if isinstance(v, dict):
                 raise ValueError(v['$loi'])
             return None if v is None else set(v)
-        ham['so_ban_giao'] = so_ban_giao
+        ham['handover_count'] = so_ban_giao
     if 'quy_doi_to' in d:
-        ham['quy_doi_to'] = lambda self: d['quy_doi_to']
+        ham['convert_sheet'] = lambda self: d['quy_doi_to']
     return type('NguonGia', (), ham)()
 
 

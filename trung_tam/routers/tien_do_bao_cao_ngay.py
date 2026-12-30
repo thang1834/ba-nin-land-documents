@@ -575,7 +575,7 @@ def cap_nhat(id_: int, request: Request, background: BackgroundTasks, user: Nguo
     _lock_report(session, id_)
     dong = []
     try:
-        ma, kq = source.BCN.chay(source, ngay=TDR._now_vietnam().date(), tinh_lai=False, email=user.nguoi.email, in_ra=dong.append)
+        ma, kq = source.BCN.run(source, date=TDR._now_vietnam().date(), recalculate=False, email=user.nguoi.email, print_out=dong.append)
     except READ_ERRORS as e:
         raise LoiApi(422, CORRUPT_FILE_CODE, _corrupt_file_message(e)) from None
     if kq is None:
