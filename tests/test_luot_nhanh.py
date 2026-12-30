@@ -34,8 +34,16 @@ def test_file_luot_nhanh_con_ton_tai():
     assert len(flat) == len(set(flat)), 'file test nằm ở hai shard'
     assert set(flat) == set(shard_mod.cac_file_test())
     assert not (set(flat) & shard_mod.KHOA_DOCS_WORKFLOW)
-    loads = [sum(shard_mod._trong_so(TESTS.parent / f) for f in s_) for s_ in shards]
+    loads = [sum(shard_mod._trong_so(TESTS.parent / f, f) for f in s_) for s_ in shards]
     assert max(loads) <= min(loads) * 1.5, loads
+    # #1671 durations Kiểm #791: cân bằng số ca thuần làm shard 1 chạy bước
+    # pytest 22m46s so với 12m37s/11m48s — file nặng nhất phải có hệ số nặng
+    # và shard chứa nó nhận ít ca thường hơn hai shard còn lại
+    nang = 'tests/may_chu_trung_tam/test_van_hanh_rust.py'
+    assert shard_mod.HE_SO_NANG[nang] > 1
+    i_nang = next(i for i, s_ in enumerate(shards) if nang in s_)
+    ca_thuong = [sum(shard_mod._trong_so(TESTS.parent / f) for f in s_) for s_ in shards]
+    assert ca_thuong[i_nang] == min(ca_thuong), ca_thuong
     # Kiểm #782 startup failure: job.if không đọc được matrix — subset chỉ shard 1
     # phải bằng matrix động theo inputs, không điều kiện matrix ở job.if
     kiem = (TESTS.parent / '.github' / 'workflows' / 'kiem.yml').read_text(encoding='utf-8')

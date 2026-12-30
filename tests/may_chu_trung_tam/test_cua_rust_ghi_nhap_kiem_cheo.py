@@ -22,7 +22,7 @@ from .test_day_len_so_don import so  # noqa: F401
 
 NFD = unicodedata.normalize('NFD', 'Thôn Đồng')
 JSON = {'Content-Type': 'application/json'}
-LON = 65 * 1024 * 1024        # > TRAN_DAY_LEN (64 MB) của cửa: chuyển nguyên sang Python
+LON = 65 * 1024 * 1024        # > trần thân tuyến thường 64 MB (#1029/#1704): cả hai bản trả 413 qua_lon
 
 BUOC = [
     # khóa lặp trong JSON: dict của Python lấy giá trị sau (chỗ của lần đầu)
@@ -63,7 +63,8 @@ BUOC = [
     B('hs_ct_charset', 'admin', 'PUT', N + '/phien-ocr/{po_cu}/ho-so', headers={'Content-Type': 'application/json; charset=utf-8'},
       content=json.dumps({'ho_so': [_hs('HSC', {'a': 1})]}).encode()),
     B('hs_json_hong', 'admin', 'PUT', N + '/phien-ocr/{po_cu}/ho-so', 'python', headers=JSON, content=b'{"ho_so": [}'),
-    B('moc_qua_lon', 'admin', 'PUT', DB + '/tien-do-moc', 'python', headers=JSON, content=b'{"moc": {}, "x": "' + b'a' * LON + b'"}'),
+    # #1704 hạ trần tuyến thường xuống 64 MB: cửa Rust tự trả 413 như lớp ngoài Python, không chuyển sang Python nữa
+    B('moc_qua_lon', 'admin', 'PUT', DB + '/tien-do-moc', headers=JSON, content=b'{"moc": {}, "x": "' + b'a' * LON + b'"}'),
     # bản đồ: trùng số tờ trong một lô, base64 thiếu đệm, goc không phải chữ
     B('to_trung_so_to', 'admin', 'PUT', DB + '/ban-do/to', json={'to': [
         {'bo': 'nam', 'so_to': '8', 'sha256': TO6[0], 'noi_dung': TO6[1]}, {'bo': 'nam', 'so_to': '8', 'sha256': TO6[0], 'noi_dung': TO6[1]}]}),
