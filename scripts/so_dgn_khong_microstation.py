@@ -15,7 +15,7 @@ Identifiers and comments are English (#1045, batch 4). The file name, CLI flags,
 printed output, ``--help`` text, JSON report keys (``khop``/``doan``/``texts``/
 ``dien_tich_shape``/...) and the raw schema keys shared with ``ban_do`` stay
 Vietnamese: they are the contract with saved raw dumps, report files and docs.
-Names imported from ``ban_do`` (``doc_dgn``, ``LoiCadkit``, ``doc_cadkit``) keep
+Names imported from ``ban_do`` (``doc_dgn``, ``CadkitError``, ``read_cadkit``) keep
 their spelling until that module has its own batch.
 """
 
@@ -29,7 +29,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from ban_do import doc_dgn  # noqa: E402
-from ban_do.doc_dgn_cadkit import LoiCadkit, doc_cadkit  # noqa: E402
+from ban_do.doc_dgn_cadkit import CadkitError, read_cadkit  # noqa: E402
 
 # User-facing --help text, kept byte-identical to the pre-rename module docstring.
 HELP_DESCRIPTION = """Đối chiếu đọc DGN bằng pycadkit với MicroStation/raw đã lưu, không ghi đè dữ liệu bản đồ.
@@ -144,12 +144,12 @@ def main(argv=None):
     for path in _input_files(args.paths):
         print(f'[{path}]')
         try:
-            candidate, metadata = doc_cadkit(path, tra_meta=True)
+            candidate, metadata = read_cadkit(path, return_meta=True)
             if args.raw_dir:
                 reference, raw_path = _load_saved_raw(path, Path(args.raw_dir))
                 print(f'  raw chuẩn: {raw_path}')
             else:
-                reference = doc_dgn.doc(path, cach=args.microstation_method)
+                reference = doc_dgn.read(path, method=args.microstation_method)
             comparison = compare_raw(reference, candidate, args.tolerance)
             entry = {'file': str(path), 'meta_cadkit': metadata, 'so': comparison}
             print(f"  đoạn {comparison['doan']['thu']}/{comparison['doan']['chuan']} "
@@ -165,7 +165,7 @@ def main(argv=None):
                         print(f'  thiếu {section}: {sample}')
                     for sample in comparison[section]['mau_thua']:
                         print(f'  thừa {section}: {sample}')
-        except (LoiCadkit, doc_dgn.LoiMicroStation, OSError, ValueError) as error:
+        except (CadkitError, doc_dgn.MicroStationError, OSError, ValueError) as error:
             failures += 1
             entry = {'file': str(path), 'loi': str(error)}
             print(f'  ✗ {error}')

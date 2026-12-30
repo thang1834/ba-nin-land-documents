@@ -46,9 +46,9 @@ pub const LLM_NHO_DEM_PROMPT: bool = false;
 pub const LLM_MODEL_NHO: &str = "";
 /// `config.LLM_CAT_VUNG_VIET_TAY` (PC-8 bước hai): lượt đọc lại dòng viết tay chỉ gửi dải cắt quanh hai dòng (RapidOCR tìm)
 pub const LLM_CAT_VUNG_VIET_TAY: bool = false;
-/// `extract.VIET_TAY_LE`: dải cắt nới thêm trên / dưới dòng bằng 2 chiều cao dòng
+/// `extract.HANDWRITING_RATIO`: dải cắt nới thêm trên / dưới dòng bằng 2 chiều cao dòng
 const VIET_TAY_LE: f64 = 2.0;
-/// `extract.VIET_TAY_KHE`: px trắng giữa hai dải ghép
+/// `extract.HANDWRITING_GAP`: px trắng giữa hai dải ghép
 const VIET_TAY_KHE: u32 = 12;
 
 /// Một trang đã đọc: dữ liệu cho đọc trường + mục `pages` của JSON hồ sơ.
@@ -82,16 +82,16 @@ pub fn in_dong(s: &str) {
 static NGAY_KY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"ng[a-z]y[\s.:,]*\S{0,4}[\s.:,]*th[a-z]{1,3}ng[\s.:,]*\S{0,4}[\s.:,]*n[a-z]m").expect("mẫu"));
 
-/// `extract.DONG_NGAY_KY_F`: dòng RapidOCR "<địa danh>, ngày … tháng … năm" (chịu rụng dấu, không lấy "sinh ngày", "ngày cấp")
+/// `extract.SIGNING_DATE_LINE_PATTERN`: dòng RapidOCR "<địa danh>, ngày … tháng … năm" (chịu rụng dấu, không lấy "sinh ngày", "ngày cấp")
 #[allow(clippy::expect_used)] // mẫu viết sẵn, test chạy qua
 static DONG_NGAY_KY: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r",\s*ng[a-z]?y[\s.:,]*\S{0,4}[\s.:,]*th[a-z]{0,3}ng[\s.:,]*\S{0,4}[\s.:,]*n[a-z]?m").expect("mẫu"));
-/// `extract.DONG_VAO_SO_F`: dòng "Số vào sổ …" / "Vào sổ cấp …" (không lấy "vào sử dụng")
+/// `extract.REGISTER_ENTRY_LINE_PATTERN`: dòng "Số vào sổ …" / "Vào sổ cấp …" (không lấy "vào sử dụng")
 #[allow(clippy::expect_used)] // mẫu viết sẵn, test chạy qua
 static DONG_VAO_SO: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\bs[o0]?\s*vao\s*s[o0]?\b|\bvao\s*s[o0]?\s*c[a-z]{0,2}p\b").expect("mẫu"));
 
-/// `extract._co_dong_viet_tay`
+/// `extract._has_handwriting_line`
 fn co_dong_viet_tay(text: &str) -> bool {
     let ft = fold(text);
     NGAY_KY.is_match(&ft) || ft.contains("vao so")
@@ -263,7 +263,7 @@ pub struct Giam<'a> {
     pub loai_anh: &'a str,
 }
 
-/// `extract.the_chac`: văn bản trang GT do model nhỏ đọc đủ chắc để giữ — không có "[không đọc được]", có mặt thẻ, mặt nào cũng có số
+/// `extract.certain_card`: văn bản trang GT do model nhỏ đọc đủ chắc để giữ — không có "[không đọc được]", có mặt thẻ, mặt nào cũng có số
 /// 12 chữ số tự kiểm được: mặt sau MRZ qua số kiểm; mặt trước có họ tên, ngày sinh (đủ ngày), giới tính, chữ số thứ 4 (giới tính + thế
 /// kỷ) và 5–6 (năm sinh) khớp. Đọc thẻ bản Rust không chắc → coi như không đạt (model chính đọc lại).
 fn the_chac(text: &str, file: &str, page: i64, nam_nay: i64) -> bool {
@@ -296,7 +296,7 @@ fn the_chac(text: &str, file: &str, page: i64, nam_nay: i64) -> bool {
     !cards.is_empty() && cards.iter().all(dat)
 }
 
-/// `extract.huong_khung`: "ngang" (≥ 5 khung dài ngang, gấp ≥ 4 lần khung dựng đứng), "doc" (ngược lại) hay None — ảnh rộng `w`, cao `h`.
+/// `extract.frame_orientation`: "ngang" (≥ 5 khung dài ngang, gấp ≥ 4 lần khung dựng đứng), "doc" (ngược lại) hay None — ảnh rộng `w`, cao `h`.
 fn huong_khung(khung: &[ocr::DongKhung], w: f64, h: f64) -> Option<&'static str> {
     let (mut ngang, mut doc) = (0usize, 0usize);
     for k in khung {
@@ -316,7 +316,7 @@ fn huong_khung(khung: &[ocr::DongKhung], w: f64, h: f64) -> Option<&'static str>
     }
 }
 
-/// `extract.nhan_goc_nho`: góc model nhỏ chỉ nhận khi cùng hướng khung RapidOCR (0 / 180 ↔ ngang, 90 / 270 ↔ dọc).
+/// `extract.recognize_small_corner`: góc model nhỏ chỉ nhận khi cùng hướng khung RapidOCR (0 / 180 ↔ ngang, 90 / 270 ↔ dọc).
 fn nhan_goc_nho(goc: Option<i64>, huong: Option<&str>) -> bool {
     match (goc, huong) {
         (Some(g), Some(h)) => h == if g == 0 || g == 180 { "ngang" } else { "doc" },
@@ -324,14 +324,14 @@ fn nhan_goc_nho(goc: Option<i64>, huong: Option<&str>) -> bool {
     }
 }
 
-/// `extract._huong_trang`: hướng dòng chữ của ảnh trang (chưa xoay) theo RapidOCR; lỗi → None.
+/// `extract._page_orientation`: hướng dòng chữ của ảnh trang (chưa xoay) theo RapidOCR; lỗi → None.
 fn huong_trang(may: &MayKhung, anh: &AnhTam) -> Option<&'static str> {
     let b = std::fs::read(&anh.tep).ok()?;
     let img = image::RgbImage::from_raw(anh.w, anh.h, b)?;
     huong_khung(&khung_anh(may, &img)?, f64::from(anh.w), f64::from(anh.h))
 }
 
-/// `extract.dai_cat_du`: lượt đọc lại bằng dải cắt cho đủ dòng — có dòng ngày ký thì `t2` khớp NGAY_CAP_F, có "vào sổ" thì khớp
+/// `extract.full_crop_band`: lượt đọc lại bằng dải cắt cho đủ dòng — có dòng ngày ký thì `t2` khớp NGAY_CAP_F, có "vào sổ" thì khớp
 /// SO_VAO_SO_F (mẫu của `loi::gcn`); mẫu báo không chắc → coi như thiếu (gửi lại cả trang).
 fn dai_cat_du(text: &str, t2: &str) -> bool {
     let (ft, f2) = (fold(text), fold(t2));
@@ -344,7 +344,7 @@ fn dai_cat_du(text: &str, t2: &str) -> bool {
     !(ft.contains("vao so") && !loi::gcn::co_so_vao_so(&f2).unwrap_or(false))
 }
 
-/// `extract.dai_viet_tay`: các dải (y0, y1) 0–1 quanh dòng ngày ký / "vào sổ" trong khung RapidOCR (`DONG_NGAY_KY` / `DONG_VAO_SO`);
+/// `extract.handwriting_band`: các dải (y0, y1) 0–1 quanh dòng ngày ký / "vào sổ" trong khung RapidOCR (`DONG_NGAY_KY` / `DONG_VAO_SO`);
 /// nhãn mà `text` có lại không có dòng nào trong khung → None.
 fn dai_viet_tay(khung: &[ocr::DongKhung], text: &str) -> Option<Vec<(f64, f64)>> {
     let ft = fold(text);
@@ -375,7 +375,7 @@ fn dai_viet_tay(khung: &[ocr::DongKhung], text: &str) -> Option<Vec<(f64, f64)>>
     (!gop.is_empty()).then_some(gop)
 }
 
-/// `extract.anh_dai`: ghép các dải của ảnh trang (cả bề ngang, hàng sàn(y0 × cao) tới trần(y1 × cao)), cách VIET_TAY_KHE px trắng.
+/// `extract.band_image`: ghép các dải của ảnh trang (cả bề ngang, hàng sàn(y0 × cao) tới trần(y1 × cao)), cách VIET_TAY_KHE px trắng.
 fn anh_dai(img: &image::RgbImage, dai: &[(f64, f64)]) -> image::RgbImage {
     let (w, h) = img.dimensions();
     let hh = f64::from(h);
@@ -397,7 +397,7 @@ fn anh_dai(img: &image::RgbImage, dai: &[(f64, f64)]) -> image::RgbImage {
     out
 }
 
-/// `extract._vung_viet_tay`: ảnh dải cắt của lượt đọc lại viết tay — trang dựng thẳng, thu về tỉ lệ ảnh gửi model, RapidOCR tìm dòng;
+/// `extract._handwriting_region`: ảnh dải cắt của lượt đọc lại viết tay — trang dựng thẳng, thu về tỉ lệ ảnh gửi model, RapidOCR tìm dòng;
 /// không có máy đọc / không tìm thấy / lỗi → None (gửi cả trang).
 fn vung_viet_tay(may: &MayKhung, anh: &AnhTam, xoay: i64, text: &str, max_side: Option<u32>) -> Option<image::RgbImage> {
     let b = std::fs::read(&anh.tep).ok()?;
@@ -564,7 +564,7 @@ struct AnhTam {
     h: u32,
 }
 
-/// `extract.tach_qr_the` → `extract.van_ban_qr`: văn bản trang thẻ dựng từ chuỗi mã QR CCCD (None: không phải QR CCCD).
+/// `extract.split_card_qr` → `extract.qr_text`: văn bản trang thẻ dựng từ chuỗi mã QR CCCD (None: không phải QR CCCD).
 fn van_ban_qr(chuoi: &str) -> Option<(String, String)> {
     let p: Vec<&str> = chuoi.split('|').map(str::trim).collect();
     let so = *p.first()?;
@@ -594,7 +594,7 @@ Nơi thường trú / Place of residence: {}",
     ))
 }
 
-/// `extract.qr_the_trang`: ảnh trang (RGB thô) → văn bản thẻ từ mã QR khi trang có đúng một mã QR CCCD giải được (cùng số tính một),
+/// `extract.page_card_qr`: ảnh trang (RGB thô) → văn bản thẻ từ mã QR khi trang có đúng một mã QR CCCD giải được (cùng số tính một),
 /// mã 7 trường, và không có mã nào thấy mà không giải được; còn lại None (gửi model). Ảnh xám như `Image.convert('L')` của Pillow.
 fn qr_the_trang(anh: &AnhTam) -> Option<String> {
     let b = std::fs::read(&anh.tep).ok()?;
@@ -1001,7 +1001,7 @@ mod test {
         let _ = std::fs::remove_dir_all(&tam);
     }
 
-    /// Cùng chuỗi với `test_qr_the_khong_gui_model` (tests/test_ocr_modules.py): văn bản trùng `extract.van_ban_qr`.
+    /// Cùng chuỗi với `test_qr_the_khong_gui_model` (tests/test_ocr_modules.py): văn bản trùng `extract.qr_text`.
     #[test]
     fn van_ban_qr_nhu_python() {
         let (so, t) =

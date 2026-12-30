@@ -166,7 +166,7 @@ fn doc_ra_soat<'py>(py: Python<'py>, path: PathBuf, full: bool) -> PyResult<Boun
     dong_ra(py, &ds)
 }
 
-/// review.cac_id_review
+/// review.review_ids
 #[pyfunction]
 fn cac_id_ra_soat(py: Python<'_>, path: PathBuf) -> PyResult<BTreeSet<String>> {
     so_sach::ra_soat::cac_id(&path).map_err(|e| loi(py, e))
@@ -203,7 +203,7 @@ fn tao_ra_soat(
     so_sach::ra_soat::tao(&path, ra.as_deref(), &rows, &bo_qua, &ho_so).map_err(|e| loi(py, e))
 }
 
-/// review._ghi_review
+/// review._write_review
 #[pyfunction]
 #[pyo3(signature = (path, changes, new_rows, backup_dir, ra = None))]
 fn sua_ra_soat(
@@ -225,7 +225,7 @@ fn sua_ra_soat(
     so_sach::ra_soat::sua(&path, ra.as_deref(), &doi, &moi, thu_muc(backup_dir).as_deref()).map_err(|e| loi(py, e))
 }
 
-/// review._xoa_dong (thân xoa_dong_review)
+/// review._delete_row (thân xoa_dong_review)
 #[pyfunction]
 #[pyo3(signature = (path, row_id, backup_dir, ra = None))]
 fn xoa_dong_ra_soat<'py>(
@@ -243,7 +243,7 @@ fn xoa_dong_ra_soat<'py>(
     Ok(d)
 }
 
-/// review._noi (thân noi_review)
+/// review._append (thân noi_review)
 #[pyfunction]
 #[pyo3(signature = (path, rows, skipped, ho_so_counts, cho_loai_bo, ghi_chu_loai_bo, backup_dir, lan_thu, dong_cu, ra = None))]
 #[allow(clippy::too_many_arguments)]

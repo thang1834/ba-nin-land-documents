@@ -155,7 +155,7 @@ impl Phien {
     }
 
     /// Quét phần tử qua COM. `lo`: lấy cả lô phần tử bằng BuildArrayFromContents và hỏi `Type` một lần; ngược lại hỏi như
-    /// doc_dgn.doc_com (MoveNext, Current, rồi lần lượt IsXxxElement).
+    /// doc_dgn.read_com (MoveNext, Current, rồi lần lượt IsXxxElement).
     pub fn quet(&mut self, lo: bool) -> Result<(Tho, usize), LoiMs> {
         let file = self.file.clone().ok_or(LoiMs::DangMo)?;
         let model = file.con("DefaultModelReference", "ModelReference")?;
@@ -363,7 +363,7 @@ fn dinh(el: &DoiTuong) -> Result<Vec<[f64; 2]>, LoiCom> {
     el.goi("GetVertices", vec![])?.cac_diem()
 }
 
-/// DXF tạm chỉ ASCII (doc_dgn.ten_dxf_tam).
+/// DXF tạm chỉ ASCII (doc_dgn.temp_dxf_name).
 pub fn ten_dxf_tam(p: &Path) -> PathBuf {
     let goc = p
         .file_stem()

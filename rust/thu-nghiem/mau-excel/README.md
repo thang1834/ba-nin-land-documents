@@ -15,7 +15,7 @@ Khuyến nghị GĐ3: mở–sửa–lưu file có sẵn (báo cáo Bước 5, b
 
 Chỉ phân tích `sheet1.xml`, `styles.xml`, `workbook.xml` của mẫu; viết lại `<sheetData>` từ dòng 5 của BIEU 01, nối thêm kiểu vào cuối `styles.xml` (mỗi tổ hợp kiểu dòng mẫu + định dạng số + nền vàng một `xf`, không sinh trùng), thêm hai sheet. Mọi phần khác của gói giữ nguyên từng byte, nên thứ Rust không hiểu cũng không mất. Phần khó đã chạy: chép dòng mẫu, dời công thức theo dòng, tô vàng dòng cần bổ sung, danh sách chọn kéo tới dòng cuối (và sửa `$A$56:$A$57`), vùng gộp, định dạng có điều kiện, chiều cao dòng trống có sẵn phía dưới, sao sheet, khóa khung, bỏ `calcChain`.
 
-Phần KHÔNG viết lại ở đây: `validate.ly_do_xem_lai` (lõi GĐ2) — ca thử mang sẵn kết quả của bản Python.
+Phần KHÔNG viết lại ở đây: `validate.review_reason` (lõi GĐ2) — ca thử mang sẵn kết quả của bản Python.
 
 ## So với bản Python (`excel_report.write_report`)
 

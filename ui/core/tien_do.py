@@ -620,14 +620,14 @@ def compute_progress(locality, root=None):
     paths = locality_paths(locality, root)
     sessions = list_sessions(paths)
     handover, handover_error = handover_ledger(paths)
-    hamlet_rows = hamlet_rows(paths, sessions, handover)
+    hamlet_list = hamlet_rows(paths, sessions, handover)
     tracker_parcels, step1_parcels = {}, {}
     tracker = tracker_counts(paths['THEO_DOI_PATH'], tracker_parcels)
     combined_reports = _reports(paths['BAO_CAO_OCR_DIR'], Path(paths['BAO_CAO_OCR_DIR']) / 'log')
     classification = locality_classification(paths, sessions, step1_parcels)
     by_sheet = locality_by_sheet(step1_parcels, tracker_parcels, config.doc_to_thon(paths['THON_PATH']), config.doc_thon(paths['THON_PATH']),
                               config.doc_thon_cu(paths['THON_PATH']), config.quy_doi_to(locality, paths['DIA_BAN_PATH']))
-    return assemble_progress(paths['DIA_BAN'], ' › '.join(config.ten_co_dau(paths['DIA_BAN'], root=root or config.DATA_ROOT)), sessions, hamlet_rows, tracker, combined_reports,
+    return assemble_progress(paths['DIA_BAN'], ' › '.join(config.ten_co_dau(paths['DIA_BAN'], root=root or config.DATA_ROOT)), sessions, hamlet_list, tracker, combined_reports,
                     classification, by_sheet, handover, handover_error)
 
 
@@ -644,8 +644,8 @@ def locality_by_sheet(step1_parcels, tracker_parcels, hamlet_sheets, hamlets, ol
     return by_sheet
 
 
-def assemble_progress(locality, name, sessions, hamlet_rows, tracker, combined_reports, classification_detail, by_sheet, handover, handover_error=''):
-    """Kết quả của tinh() từ các phần ĐÃ TÍNH (sessions = cac_phien, hamlet_rows = theo_thon, tracker = dem_so_theo_doi, combined_reports = báo cáo gom cả xã,
+def assemble_progress(locality, name, sessions, hamlet_list, tracker, combined_reports, classification_detail, by_sheet, handover, handover_error=''):
+    """Kết quả của tinh() từ các phần ĐÃ TÍNH (sessions = cac_phien, hamlet_list = theo_thon, tracker = dem_so_theo_doi, combined_reports = báo cáo gom cả xã,
     classification_detail = phan_loai_dia_ban, by_sheet = theo_to_dia_ban, handover = so_ban_giao). Máy chủ trung tâm dựng các phần đó từ CSDL rồi gọi
     chính hàm này (trung_tam/routers/tien_do.py)."""
     classification = [p['phan_loai'] for p in sessions if p['phan_loai']]
@@ -653,25 +653,25 @@ def assemble_progress(locality, name, sessions, hamlet_rows, tracker, combined_r
             'b1_da_quy_chu': classification_detail['tong']['da_quy_chu'] if classification_detail else None,
             'b1_co_chu': sum(item['co_chu'] or 0 for item in classification) if any(item['co_chu'] is not None for item in classification) else None,
             'b1_can_quy_chu': sum(item['can_quy_chu'] or 0 for item in classification) if any(item['can_quy_chu'] is not None for item in classification) else None,
-            'ho_so': sum(row['ho_so'] for row in hamlet_rows),
-            'da_ocr': sum(row['da_ocr'] for row in hamlet_rows), 'dong': sum(row['dong'] for row in hamlet_rows), 'da_kiem': sum(row['da_kiem'] for row in hamlet_rows),
-            'chua_kiem': sum(row['chua_kiem'] for row in hamlet_rows), 'loai_bo': sum(row['loai_bo'] for row in hamlet_rows),
-            'so_bao_cao': sum(row['so_bao_cao'] for row in hamlet_rows) + len(combined_reports),
-            'thon_co_bao_cao': sum(1 for row in hamlet_rows if row['bao_cao']), 'so_thon': len(hamlet_rows),
-            'don_ho_so': sum(row['don']['ho_so'] for row in hamlet_rows if row['don']),
-            'don_chua_kiem': sum(row['don']['chua_kiem'] for row in hamlet_rows if row['don']),
+            'ho_so': sum(row['ho_so'] for row in hamlet_list),
+            'da_ocr': sum(row['da_ocr'] for row in hamlet_list), 'dong': sum(row['dong'] for row in hamlet_list), 'da_kiem': sum(row['da_kiem'] for row in hamlet_list),
+            'chua_kiem': sum(row['chua_kiem'] for row in hamlet_list), 'loai_bo': sum(row['loai_bo'] for row in hamlet_list),
+            'so_bao_cao': sum(row['so_bao_cao'] for row in hamlet_list) + len(combined_reports),
+            'thon_co_bao_cao': sum(1 for row in hamlet_list if row['bao_cao']), 'so_thon': len(hamlet_list),
+            'don_ho_so': sum(row['don']['ho_so'] for row in hamlet_list if row['don']),
+            'don_chua_kiem': sum(row['don']['chua_kiem'] for row in hamlet_list if row['don']),
             'so_thua': tracker['so_thua'] if tracker else None, 'da_thu_gcn': tracker['da_thu_gcn'] if tracker else None,
             'don_da_nop': tracker['don_da_nop'] if tracker else None,
             'ngoai_so_thua': tracker['ngoai']['so_thua'] if tracker else None, 'ngoai_da_thu_gcn': tracker['ngoai']['da_thu_gcn'] if tracker else None,
             # sổ bàn giao (14/11/2026): None khi chưa có sổ / sổ hỏng; đã bàn giao = mọi hồ sơ trong sổ (cả thôn đã bỏ khỏi danh sách)
             'da_ban_giao': len(handover) if handover is not None else None,
-            'cho_ban_giao': sum(row['cho_ban_giao'] for row in hamlet_rows) if handover is not None else None}
-    marks = [item['luc'] for item in classification] + [row['ocr_luc'] for row in hamlet_rows] + [row['ra_soat_luc'] for row in hamlet_rows] +\
-          [report['luc'] for row in hamlet_rows for report in ([row['bao_cao']] if row['bao_cao'] else [])] + [report['luc'] for report in combined_reports] + ([tracker['luc']] if tracker else [])
+            'cho_ban_giao': sum(row['cho_ban_giao'] for row in hamlet_list) if handover is not None else None}
+    marks = [item['luc'] for item in classification] + [row['ocr_luc'] for row in hamlet_list] + [row['ra_soat_luc'] for row in hamlet_list] +\
+          [report['luc'] for row in hamlet_list for report in ([row['bao_cao']] if row['bao_cao'] else [])] + [report['luc'] for report in combined_reports] + ([tracker['luc']] if tracker else [])
     marks = [mark for mark in marks if mark]
     return {'dia_ban': locality, 'ten': name, 'phien': sessions,
-            'thon': hamlet_rows, 'so': tracker, 'bao_cao_gom': combined_reports, 'tong': total, 'phan_loai': classification_detail, 'theo_to': by_sheet, 'su_kien': events(sessions, combined_reports), 'cap_nhat': max(marks) if marks else None,
-            'co_du_lieu': bool(sessions or tracker or hamlet_rows), 'loi_ban_giao': handover_error}
+            'thon': hamlet_list, 'so': tracker, 'bao_cao_gom': combined_reports, 'tong': total, 'phan_loai': classification_detail, 'theo_to': by_sheet, 'su_kien': events(sessions, combined_reports), 'cap_nhat': max(marks) if marks else None,
+            'co_du_lieu': bool(sessions or tracker or hamlet_list), 'loi_ban_giao': handover_error}
 
 
 def all_localities_progress(root=None):
@@ -735,12 +735,12 @@ def group_events(all_events, kind, period, until=None):
     counts = Counter()
     for event in events:
         counts[(period_start(event['luc'], period), event['thon'])] += event['so']
-    table = [{'Kỳ': period_label(period_start, period), 'Thôn': hamlet, 'Số': counts[(period_start, hamlet)]} for period_start in periods for hamlet in hamlets]
+    table = [{'Kỳ': period_label(period_begin, period), 'Thôn': hamlet, 'Số': counts[(period_begin, hamlet)]} for period_begin in periods for hamlet in hamlets]
     cumulative, total = [], 0
-    for period_start in periods:
-        total += sum(counts[(period_start, hamlet)] for hamlet in hamlets)
-        cumulative.append((period_label(period_start, period), total))
-    return {'ky': [period_label(period_start, period) for period_start in periods], 'thon': hamlets, 'bang': table, 'cong_don': cumulative}
+    for period_begin in periods:
+        total += sum(counts[(period_begin, hamlet)] for hamlet in hamlets)
+        cumulative.append((period_label(period_begin, period), total))
+    return {'ky': [period_label(period_begin, period) for period_begin in periods], 'thon': hamlets, 'bang': table, 'cong_don': cumulative}
 
 
 # ----------------------------------------------------------------------------
@@ -758,9 +758,9 @@ def write_snapshot(result, root=None, today=None):
     if not result['co_du_lieu']:
         return None
     today = today or datetime.now(timezone(timedelta(hours=7))).date()
-    snapshot_dir = snapshot_dir(locality_paths(result['dia_ban'], root))
+    snap_dir = snapshot_dir(locality_paths(result['dia_ban'], root))
     try:
-        snapshot_file = snapshot_dir / f'moc_{today:%Y-%m-%d}.json'
+        snapshot_file = snap_dir / f'moc_{today:%Y-%m-%d}.json'
         config.ghi_json(snapshot_file, snapshot_content(result))     # ghi tạm + os.replace: lỗi giữa chừng không để mốc cụt (doc_moc bỏ cả ngày đó)
         return snapshot_file
     except OSError:
@@ -779,8 +779,8 @@ def snapshot_content(result, at=None):
 
 def read_snapshots(paths):
     """Mọi mốc đã chụp của địa bàn → [(date, dict)] theo ngày; file hỏng bỏ qua."""
-    snapshot_dir, out = snapshot_dir(paths), []
-    for snapshot_file in sorted(snapshot_dir.glob('moc_*.json')) if snapshot_dir.is_dir() else []:
+    snap_dir, out = snapshot_dir(paths), []
+    for snapshot_file in sorted(snap_dir.glob('moc_*.json')) if snap_dir.is_dir() else []:
         try:
             day = date.fromisoformat(snapshot_file.stem[4:])
         except ValueError:
@@ -805,11 +805,11 @@ def snapshot_series(marks, period):
     for day, data in marks:                                      # mốc cuối của mỗi kỳ
         last[period_start(day, period)] = data['tong']
     previous, table = None, []
-    for period_start in periods_between(marks[0][0], marks[-1][0], period):
-        total = last.get(period_start)
+    for period_begin in periods_between(marks[0][0], marks[-1][0], period):
+        total = last.get(period_begin)
         if total is None:
             continue
-        table.append({'Kỳ': period_label(period_start, period), **{label: (total.get(column) or 0) - ((previous or total).get(column) or 0) for column, label in SNAPSHOT_METRICS}})
+        table.append({'Kỳ': period_label(period_begin, period), **{label: (total.get(column) or 0) - ((previous or total).get(column) or 0) for column, label in SNAPSHOT_METRICS}})
         previous = total
     return {'ngay': days, 'ky': table}
 

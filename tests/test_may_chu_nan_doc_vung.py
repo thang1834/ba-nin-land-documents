@@ -149,10 +149,10 @@ def test_doc_ma_vung_chi_nhan_dong_trong_vung():
 def test_doc_ma_vung_cat_dung_cua_so_va_bao_khi_thieu_rapidocr(monkeypatch):
     from ocr import toa_do
     co = []
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda im, luong=None: co.append(im.size) or [['AB 123456', 0.3, 0.4, 0.7, 0.6, 0.9]])
+    monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: True)
+    monkeypatch.setattr(toa_do, 'row_frames', lambda im, luong=None: co.append(im.size) or [['AB 123456', 0.3, 0.4, 0.7, 0.6, 0.9]])
     kq = goi_y_ma.doc_ma_vung(Image.new('RGB', (1000, 1000), 'white'), [0.7, 0.8, 0.8, 0.82])
     assert kq['ma'] == 'AB 123456' and co == [(450, 260), (450, 260)]           # hai biến thể: ảnh thường + kênh đỏ
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: False)
+    monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: False)
     with pytest.raises(RuntimeError, match='RapidOCR'):
         goi_y_ma.doc_ma_vung(b'', [0, 0, 1, 1])

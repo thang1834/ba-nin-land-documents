@@ -150,7 +150,7 @@ fn ghi_bao_cao_5<'py>(
     Ok(d)
 }
 
-/// excel_report._kiem_tinh_lai
+/// excel_report._verify_recalc
 #[pyfunction]
 fn kiem_tinh_lai_5(tinh_lai: PathBuf, bao_cao: PathBuf, mong_doi: usize) -> PyResult<(Vec<String>, Vec<String>)> {
     bao_cao_5::kiem_tinh_lai(&doc(&tinh_lai)?, &doc(&bao_cao)?, mong_doi).map_err(loi)

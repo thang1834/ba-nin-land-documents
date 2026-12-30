@@ -416,6 +416,6 @@ mod tests {
             ("JSONDecodeError", "Expecting value: line 1 column 1 (char 0)")
         );
         let k = LoiKho::from(LoiDrive::MatKetNoi("x".into()));
-        assert_eq!((k.kieu.as_str(), k.cau.as_str()), ("KhoMatKetNoi", "x"));
+        assert_eq!((k.kieu.as_str(), k.cau.as_str()), ("StoreDisconnected", "x"));
     }
 }

@@ -27,7 +27,7 @@ Báo cáo gom nhiều thôn (02/11/2026): nhiều --dot (--dot ocr_an_duc ocr_ch
 OCR xong; thôn chưa xong chỉ được liệt kê) → mỗi phiên ghép bảng ra_soat.xlsx của nó, nối dòng; cột ghi chú DoiChieu mở đầu "Thôn: <tên>".
 Ghi ở data/<địa bàn>/bao_cao_ocr/<yyyy-mm-dd>/BaoCao_ThuThap_OCR_<xã>_<yyyy-mm-dd>_<HHmm>.xlsx (mỗi ngày một thư mục, cùng thư mục
 hồ sơ xuất kèm và file Thông báo — 18/11/2026), file kiểm ở bao_cao_ocr/log/.
-Phiên đơn ĐKĐĐ chưa có GCN (dot/ddk_<thôn>, Bước 4 --loai ddk, 05/11/2026): tên báo cáo thêm _ddk; dòng đơn (ocr/don_dkdd.la_dong_ddk) C tính lại
+Phiên đơn ĐKĐĐ chưa có GCN (dot/ddk_<thôn>, Bước 4 --loai ddk, 05/11/2026): tên báo cáo thêm _ddk; dòng đơn (ocr/don_dkdd.is_ddk_row) C tính lại
 từ mã xã + T/U của bảng rà soát, V/W trống, AY Loại 5; --xuat-ho-so chép theo cột C của từng dòng (<C>-GCN.pdf = đơn, <C>-GT.pdf = CCCD, khớp
 công thức AX); sổ theo dõi đánh dấu "Đã thu CCCD" + "Đơn ĐKĐĐ" = C + "Phiên ĐKĐĐ" theo T/U.
 
@@ -139,7 +139,7 @@ def merge_review(json_rows, reviewed, lech=None):
             if not rec['_ma_ho_so']:
                 continue
             base = {k: '' for k in REPORT_KEYS}
-            base.update({'AY': rec.get('AY') or (don_dkdd.PHAN_LOAI_AY if don_dkdd.la_dong_ddk(rec) else 'Loại 4'), '_ma_ho_so': rec['_ma_ho_so'], '_file_gcn': '', '_file_gt': '',
+            base.update({'AY': rec.get('AY') or (don_dkdd.THAT_CLASSIFICATION if don_dkdd.is_ddk_row(rec) else 'Loại 4'), '_ma_ho_so': rec['_ma_ho_so'], '_file_gcn': '', '_file_gt': '',
                          '_rel': 'Dòng người kiểm thêm tay', '_so_trang': '', '_issues': ['Dòng thêm tay khi rà soát, không có giá trị máy đọc'],
                          '_fields_src': {}, '_id': rec['_id'] or f"{rec['_ma_ho_so']}#tay"})
             if mat_json:
@@ -150,7 +150,7 @@ def merge_review(json_rows, reviewed, lech=None):
             base = dict(base)
             base['_issues'] = list(base.get('_issues', []))
             base.setdefault('_dia_chi_goc', base.get('X') or '')   # JSON trước 02/11/2026: X máy đọc — xã cũ để quy đổi tờ (V/W)
-        if rec['_trang_thai'] == review.STATUS_LOAI:
+        if rec['_trang_thai'] == review.STATUS_REJECTED:
             removed.append({'ma_ho_so': rec['_ma_ho_so'], 'ten_file': base.get('_file_gcn', ''), 'loai': 'GCN',
                             'ly_do': 'Loại bỏ khi rà soát' + (f': {rec["_ghi_chu_kiem"]}' if rec['_ghi_chu_kiem'] else '')
                                      + f' (ID {rec["_id"] or "thêm tay"}, {_fmt(base.get("H"))})'})
@@ -175,14 +175,14 @@ def merge_review(json_rows, reviewed, lech=None):
             notes.append('Ghi chú người kiểm: ' + rec['_ghi_chu_kiem'])
         base['_issues'] = notes + base['_issues']     # ghi chú người kiểm đứng trước cảnh báo máy
         base['_phan_loai'] = validate.classify(base)
-        validate.ap_dung_dia_chi_bddc(base)           # X/B/V/W tính lại theo giá trị sau rà soát
+        validate.apply_bddc_address(base)           # X/B/V/W tính lại theo giá trị sau rà soát
         # AB/AG/AL phải đúng chữ danh sách chọn của mẫu: ô trống / ngoài danh sách (bảng rà soát trước 05/11/2026 ghi nguyên văn GCN)
         # → tính theo sổ đỏ/sổ hồng + loại đất; ô người kiểm chọn đúng danh sách giữ nguyên
-        for c, cu, moi in validate.ap_dung_nguon_goc(base, giu_trong_danh_sach=True):
+        for c, cu, moi in validate.apply_origin(base, keep_in_list=True):
             base['_issues'].append(f'{c} tính theo sổ đỏ/sổ hồng (ngày cấp) và loại đất: {_fmt(cu)} → {moi}')
         # Lý do chưa đạt chuẩn: chưa kiểm (giá trị máy đọc, chưa đối chiếu ảnh) và/hoặc thiếu C/D/I/J
         ly_do = []
-        if rec['_trang_thai'] != review.STATUS_DA:
+        if rec['_trang_thai'] != review.STATUS_DONE:
             unreviewed += 1
             if rec['_trang_thai'] in review.STATUSES:
                 ly_do.append('Chưa kiểm')
@@ -351,7 +351,7 @@ def phien_ca_xa(kem_ddk=False):
 
 def khoa_dong(r):
     """Mã tờ-thửa của sổ cho một dòng báo cáo: V/W (tờ/thửa BĐĐC); dòng đơn ĐKĐĐ → T/U (tờ/thửa trên đơn đã là BĐĐC, V/W trống)."""
-    return khoa_to_thua(r.get('T'), r.get('U')) if don_dkdd.la_dong_ddk(r) else khoa_to_thua(r.get('V'), r.get('W'))
+    return khoa_to_thua(r.get('T'), r.get('U')) if don_dkdd.is_ddk_row(r) else khoa_to_thua(r.get('V'), r.get('W'))
 
 
 def cap_nhat_so(rows, so_path, backup_dir, danh_dau=None):
@@ -379,7 +379,7 @@ def cap_nhat_so(rows, so_path, backup_dir, danh_dau=None):
         if not k:
             thieu.append(str(r.get('_ma_ho_so') or ''))
             continue
-        if don_dkdd.la_dong_ddk(r):
+        if don_dkdd.is_ddk_row(r):
             c_ma = str(r.get('C') or r.get('_ma_ho_so') or '')
             cap_nhat_don.setdefault(k, (c_ma, str(r.get('_phien') or '')))
             if cap_nhat_don[k][0] == c_ma:
@@ -842,7 +842,7 @@ def main():
         dat = [r for r in g['rows'] if not r.get('_ly_do_chua_dat')]
         c_don = {}                            # hồ sơ đơn ĐKĐĐ: file xuất đặt tên theo C của TỪNG dòng (<C>-GCN.pdf / -GT.pdf, 05/11/2026)
         for r in dat:
-            if don_dkdd.la_dong_ddk(r):
+            if don_dkdd.is_ddk_row(r):
                 if r.get('_ma_ho_so'):
                     c_don.setdefault(r['_ma_ho_so'], []).append(str(r.get('C') or ''))
         # dòng rà soát không JSON hồ sơ không có _ma_ho_so: bỏ qua khi gom nguồn hồ sơ
@@ -898,7 +898,7 @@ def main():
         out_dir = Path(args.out_dir) if args.out_dir else td['BAO_CAO']
         log_dir = td['LOG']
         ten = config.chuan_hoa_ten(manifest.get('don_vi') or '')          # phiên OCR theo đơn vị: tên đơn vị trong tên báo cáo
-    if all(str(m.get('loai') or '').upper() == don_dkdd.LOAI_HO_SO for *_, m in doc):   # phiên đơn ĐKĐĐ: thêm "ddk" (05/11/2026)
+    if all(str(m.get('loai') or '').upper() == don_dkdd.DOSSIER_TYPE for *_, m in doc):   # phiên đơn ĐKĐĐ: thêm "ddk" (05/11/2026)
         ten = f'{ten}_ddk' if ten else 'ddk'
     # đợt bàn giao (14/11/2026): đã có N báo cáo bàn giao của các phiên này → báo cáo mới là đợt N + 1 (_dot2…); bản bổ sung → _bo_sung
     if pham_vi == 'sua-sau-ban-giao':
@@ -907,7 +907,7 @@ def main():
         ten = f'{ten}_dot{n_dot + 1}' if ten else f'dot{n_dot + 1}'
     doi_chieu_dc = None
     if args.excel_dia_chinh:
-        doi_chieu_dc = ban_giao_hai_bo.doi_chieu_excel_dia_chinh(rows + chua_dat, args.excel_dia_chinh)
+        doi_chieu_dc = ban_giao_hai_bo.compare_cadastral_excel(rows + chua_dat, args.excel_dia_chinh)
         print(f'   Đối chiếu Excel địa chính: {doi_chieu_dc}')
     out_path = out_dir / f'BaoCao_ThuThap_OCR_{ten + "_" if ten else ""}{datetime.now().strftime("%Y-%m-%d_%H%M")}.xlsx'
     print(f'\n[3] Ghi báo cáo: {out_path}')
@@ -928,7 +928,7 @@ def main():
         for ho_so_dir, manifest, ma, *con in nguon_ho_so:
             tep_ho_so(manifest, ho_so_dir, list(dict.fromkeys(
                 [r['_ma_ho_so'] for r in rows + chua_dat])), tep_ho_so_all)
-        hai_bo = ban_giao_hai_bo.dong_goi_hai_bo(template, rows, chua_dat, tep_ho_so_all,
+        hai_bo = ban_giao_hai_bo.pack_two_sets(template, rows, chua_dat, tep_ho_so_all,
                                                  out_path.parent / f'{out_path.stem}_ban_giao', out_path.stem)
         print(f'   Đóng gói hai bộ ĐẠT/CHƯA CHUẨN: {hai_bo}')
     so = _cap_nhat_so(rows, args.khong_cap_nhat_so)
@@ -994,14 +994,14 @@ def main():
 
 def _ghep_don_vi(ma, manifest, ghep):
     """ghep() (→ dict của ghep_bang) của phiên `ma` với thôn của phiên đang đặt, kèm '_phien' và '_xa_cu' của từng dòng."""
-    cu = validate.dat_don_vi(manifest.get('don_vi'))      # quy đổi tờ theo xã cũ mặc định của thôn (An Đức → Đan Hội, 06/11/2026)
+    cu = validate.set_unit(manifest.get('don_vi'))      # quy đổi tờ theo xã cũ mặc định của thôn (An Đức → Đan Hội, 06/11/2026)
     try:
         g = ghep()
         for r in g['rows']:
             r['_phien'] = ma                  # sổ theo dõi: cột Phiên GCN/GT / Phiên ĐKĐĐ (cap_nhat_so)
-            r['_xa_cu'] = (validate.chon_xa_cu(r.get('_dia_chi_goc') or r.get('X'))[0] or {}).get('ten', '')   # Ghi chú dòng thêm vào sổ
+            r['_xa_cu'] = (validate.choose_old_commune(r.get('_dia_chi_goc') or r.get('X'))[0] or {}).get('ten', '')   # Ghi chú dòng thêm vào sổ
     finally:
-        validate.dat_don_vi(cu)
+        validate.set_unit(cu)
     return g
 
 
@@ -1011,7 +1011,7 @@ def _ghep_phien(batch_id, batch_dir, ra_soat_arg, nhan=''):
     from ocr import ingest
 
     def cac_hs():
-        for p in ingest.tim_json_ho_so(batch_dir):
+        for p in ingest.find_dossier_json(batch_dir):
             with open(p, encoding='utf-8') as f:
                 yield json.load(f)
     ra_soat = Path(ra_soat_arg) if ra_soat_arg else config.bang_ra_soat(batch_dir)
@@ -1031,7 +1031,7 @@ def ghep_bang(cac_hs, ra_soat, reviewed, cac_bang=(), thu_muc_bang=None, nhan=''
             id_dau[hs['ma_ho_so']] = hs['id_dau']
         for n, r in enumerate(hs['rows'], 1):
             r.setdefault('_id', f"{hs['ma_ho_so']}#{n}")
-            json_rows.append(_restore_dates(review.sach_sau(r)))      # JSON đợt cũ có thể còn ký tự điều khiển
+            json_rows.append(_restore_dates(review.deep_clean(r)))      # JSON đợt cũ có thể còn ký tự điều khiển
     lech = {}
     all_rows, removed, unreviewed = merge_review(json_rows, reviewed, lech)
     moi_hon = bang_tao_sau(ra_soat.name, cac_bang)

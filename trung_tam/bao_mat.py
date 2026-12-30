@@ -89,9 +89,13 @@ CLEANUP_INTERVAL_SECONDS = 60                            # mỗi tiến trình d
 # In; hai biến thể tu_in). Trang Nhập đơn đặt bản xem trước vào khung srcdoc (PrintFrame.vue), khung kế thừa CSP này nên chỉ cho đúng
 # hai script đó chạy, không mở 'unsafe-inline'. Sửa _JS / _PRINT_JS của form_html thì băm đổi — test_nhap_don_web.py báo.
 SCRIPT_XEM_TRUOC = ("'sha256-iDhjr2i8+q3aiCh/tYeY3PmR4x5AZATXrR9OJhrvsdY='", "'sha256-rU03pKndxXdqrNF9E8R9jEmTIJwOWlj7OIw5QGlzrV8='")
+# SCRIPT_SANG_TOI: băm script nội tuyến chống nháy sáng trong ui/web/index.html (#1047 — gắn .dark + nền trước khi gói
+# giao diện tải xong). Sửa script đó thì tính lại băm ở đây và ở cửa Rust (tep/web.rs CSP_WEB); test_bao_mat.py khóa
+# băm khớp index.html, test_cua_rust_tep.py khóa hai CSP bằng nhau.
+SCRIPT_SANG_TOI = "'sha256-ZbZBWX3amBkKSF6O2bl9Eiqzmt5BWNkAVeck3C8dXqM='"
 CSP_WEB = '; '.join((
     "default-src 'self'",
-    "script-src 'self' https://accounts.google.com/gsi/client " + ' '.join(SCRIPT_XEM_TRUOC),
+    "script-src 'self' https://accounts.google.com/gsi/client " + SCRIPT_SANG_TOI + ' ' + ' '.join(SCRIPT_XEM_TRUOC),
     "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
     "img-src 'self' data: blob: https://mt1.google.com https://server.arcgisonline.com https://tile.openstreetmap.org",
     "connect-src 'self' https://accounts.google.com/gsi/",

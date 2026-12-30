@@ -7,7 +7,7 @@ các thửa của mình, rồi đọc phiếu đã ghi để đỡ gõ Tờ / Th
   viết tay dễ đọc; số STT in sẵn (mốc dòng cho lượt đọc RapidOCR). Trang 1 có SO_DONG_TRANG_DAU dòng, mỗi trang sau (đầu trang "tiếp
   theo" + tiêu đề cột lặp lại) SO_DONG_TRANG_SAU dòng, STT nối tiếp. In / PDF qua don_dang_ky.form_html như đơn (phông Times New Roman).
 - doc_phieu: ảnh JPEG / PNG hoặc PDF (mỗi trang một ảnh) → các dòng {trang, stt, to, thua, nghi}. Từ 27/11/2026 (người dùng chốt:
-  RapidOCR trước, chỉ gửi LLM khi không chắc) RapidOCR đọc cả trang trước (ocr/toa_do.khung_dong — tìm cột theo tiêu đề "Tờ", "Thửa",
+  RapidOCR trước, chỉ gửi LLM khi không chắc) RapidOCR đọc cả trang trước (ocr/toa_do.row_frames — tìm cột theo tiêu đề "Tờ", "Thửa",
   dòng theo số STT in sẵn); chỉ dòng có ô không chắc (điểm thấp, không phải số, chữ lệch giữa hai dòng) mới gửi model OCR (LLM, cấu hình
   config.LLM_PROVIDERS như OCR hồ sơ — ocr/llm_ocr.transcribe với câu lệnh riêng, trả JSON): ảnh cắt đúng dòng đó (hai ô Tờ + Thửa); trang
   nhiều dòng không chắc (quá SO_DONG_CAT_TOI_DA) hay RapidOCR không thấy bảng / không thấy dòng nào thì gửi cả trang một lần. Ô RapidOCR
@@ -296,7 +296,7 @@ def _call_llm(image, prompt):
         image_path = Path(tmp_dir) / 'anh.jpg'
         image.save(image_path, format='JPEG', quality=90)
         try:
-            text, _ = llm_ocr.transcribe(image_path, prompt=prompt, loai_anh='phieu_ke_thua')
+            text, _ = llm_ocr.transcribe(image_path, prompt=prompt, image_type='phieu_ke_thua')
         except Exception:  # noqa: BLE001 — lỗi lạ của lối gọi: giữ kết quả RapidOCR, không 500
             return None, False
     return (text, True) if text else (None, False)
@@ -400,7 +400,7 @@ def read_boxes(boxes, page=1):
 
 def _read_rapidocr(image, page):
     from ocr import toa_do
-    return read_boxes(toa_do.khung_dong(image), page)
+    return read_boxes(toa_do.row_frames(image), page)
 
 
 def _merge(rapid_rows, llm_rows):
@@ -442,7 +442,7 @@ def read_sheet(file_bytes, decoder=None):
         if len(images) > MAX_PAGE_IMAGES:
             raise ParcelSheetError(TOO_MANY_PAGES_MESSAGE, 'qua_nhieu_trang')
     from ocr import toa_do
-    has_rapid = toa_do.co_rapidocr()
+    has_rapid = toa_do.has_rapidocr()
     if not has_rapid and not has_llm():
         raise ParcelSheetError('Không đọc được phiếu: máy này chưa cài RapidOCR và model OCR chưa cấu hình — gõ tay Tờ / Thửa.')
     rows, sources = [], set()

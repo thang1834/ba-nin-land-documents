@@ -19,7 +19,7 @@ def split_file_names(text):
 def row_pages(batch_path, row):
     """Trang ảnh của một dòng theo thứ tự GCN rồi GT:
     [{'kind': 'gcn'|'gt', 'file': tên PDF, 'path': Path PDF trong ho_so/<Mã>/, 'page': n, 'label': 'GCN 1/2', 'k': 'file#n'}].
-    Dòng đơn ĐKĐĐ (ocr/don_dkdd.la_dong_ddk): file "GCN" là đơn → nhãn 'Đơn ĐKĐĐ 1/2', file GT là CCCD → 'CCCD 1/2'."""
+    Dòng đơn ĐKĐĐ (ocr/don_dkdd.is_ddk_row): file "GCN" là đơn → nhãn 'Đơn ĐKĐĐ 1/2', file GT là CCCD → 'CCCD 1/2'."""
     results = []
     for kind, field in (('gcn', '_file_gcn'), ('gt', '_file_gt')):
         pages = [(file_name, path, page) for file_name in split_file_names(row.get(field, '')) for path, page in images.page_images(batch_path, file_name, row.get('_ma_ho_so', ''))]
@@ -31,6 +31,6 @@ def row_pages(batch_path, row):
 
 def kind_label(row, kind):
     """Nhãn loại tài liệu trên khung ảnh: 'GCN' / 'GT'; dòng đơn ĐKĐĐ → 'Đơn ĐKĐĐ' / 'CCCD'."""
-    if don_dkdd.la_dong_ddk(row):
+    if don_dkdd.is_ddk_row(row):
         return 'Đơn ĐKĐĐ' if kind == 'gcn' else 'CCCD'
     return kind.upper()

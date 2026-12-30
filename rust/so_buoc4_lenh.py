@@ -99,11 +99,11 @@ def may_chu(bang, dem, tre=0.0):
             im = Image.open(io.BytesIO(base64.b64decode(b64)))
             with dem['khoa']:
                 dem['yeu_cau'] += 1
-            if prompt == llm_ocr.PROMPT_GOC:
+            if prompt == llm_ocr.CORNER_PROMPT:
                 t = bang.tim(im, False)
                 return self._tra({'choices': [{'message': {'content': str(t[1])}}]})
             t = bang.tim(im, True)
-            chu = t[4] if prompt == llm_ocr.PROMPT_VIET_TAY else t[3]
+            chu = t[4] if prompt == llm_ocr.HANDWRITING_PROMPT else t[3]
             return self._tra({'choices': [{'message': {'content': chu}}]})
 
     s = ThreadingHTTPServer(('127.0.0.1', 0), H)

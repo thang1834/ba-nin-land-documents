@@ -158,10 +158,10 @@ def test_tach_mrz_va_chon_ten_theo_mrz():
 def test_doc_cccd_hai_mat_lay_so_mrz_khi_mat_truoc_khong_co(monkeypatch):
     from ocr import toa_do
     truoc, sau = jpeg(), jpeg(mau=(250, 250, 250))
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
+    monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: True)
     dong = {truoc: ['CĂN CƯỚC CÔNG DÂN', 'Họ và tên', 'PHẠM THỊ HỒNG'],
             sau: ['IDVNM2340056789001234567890<<3', 'PHAM<<THI<HONG<<<<<<<<<<<<<<']}
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda a, luong=None: [[t, 0, 0, 1, 1, 0.9] for t in dong[a]])
+    monkeypatch.setattr(toa_do, 'row_frames', lambda a, luong=None: [[t, 0, 0, 1, 1, 0.9] for t in dong[a]])
     assert cccd.doc_cccd(truoc, sau) == {'so': SO, 'ho_ten': 'PHẠM THỊ HỒNG', 'ngay_sinh': '', 'nguon': 'ocr'}
     assert cccd.doc_cccd(None, sau) == {'so': SO, 'ho_ten': '', 'ngay_sinh': '', 'nguon': 'ocr'}   # chỉ mặt sau: số từ MRZ
     # ngày sinh: mặt trước không có thì lấy dòng 2 MRZ mặt sau (20/11/2026 — ô Năm sinh của đơn)
@@ -175,13 +175,13 @@ def test_doc_chu_rapidocr_gia(monkeypatch):
     from ocr import toa_do
     trang = jpeg()
     assert cccd.doc_chu(trang) is None                               # conftest: không có RapidOCR
-    monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda a, luong=None: [
+    monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: True)
+    monkeypatch.setattr(toa_do, 'row_frames', lambda a, luong=None: [
         [t, 0, 0, 1, 1, 0.9] for t in ('Số / No.: 001234567890', 'Họ và tên / Full name:', 'PHẠM THỊ D')])
     assert cccd.doc_cccd(trang, None) == {'so': SO, 'ho_ten': 'PHẠM THỊ D', 'ngay_sinh': '', 'nguon': 'ocr'}
     assert cccd.doc_cccd(None, trang) is None                        # chữ in chỉ đọc mặt trước
     assert cccd.doc_chu(None) is None
-    monkeypatch.setattr(toa_do, 'khung_dong', lambda a, luong=None: (_ for _ in ()).throw(RuntimeError('hỏng')))
+    monkeypatch.setattr(toa_do, 'row_frames', lambda a, luong=None: (_ for _ in ()).throw(RuntimeError('hỏng')))
     assert cccd.doc_chu(trang) is None                               # OCR hỏng: không điền, không vỡ
 
 

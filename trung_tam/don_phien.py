@@ -4,8 +4,8 @@ máy): một đơn ĐÃ LƯU trên máy chủ (bảng don_dkdd, "<Mã> - GCN.pdf
 soát").
 
 Không viết lại quy tắc: làm đúng những gì ui/core/don_phien.write_session làm trên máy, chỉ khác chỗ ghi là CSDL thay thư mục phiên:
-  - tiếp nhận hai PDF bằng ingest.ingest_bo_sung trong một thư mục tạm (tên file, mã, loại, sha256 như Bước 4 tiếp nhận);
-  - JSON hồ sơ + dòng bằng core/don_phien.build_record (don_tu_form, nguoi_tu_cccd, don_dkdd.build_rows_don, doi_chieu_so với sổ theo
+  - tiếp nhận hai PDF bằng ingest.ingest_supplement trong một thư mục tạm (tên file, mã, loại, sha256 như Bước 4 tiếp nhận);
+  - JSON hồ sơ + dòng bằng core/don_phien.build_record (form_from_input, persons_from_id_card, don_dkdd.build_application_rows, doi_chieu_so với sổ theo
     dõi trong CSDL — theo_doi.dung_file chỉ các thửa của đơn), ID dòng đánh tiếp sau số lớn nhất phiên đã dùng cho mã đó;
   - manifest / tổng kết của phiên gộp bằng gop_manifest / gop_tong_ket của 4_ocr_processor (như Bước 4 và core/don_phien);
   - dòng bảng: review.write_review rồi read_review(full=True) — đúng dạng máy thợ gửi lên — nối vào các bảng rà soát của phiên bằng
@@ -51,11 +51,11 @@ def _core():
 
 
 def khoa_thua(form_kind, data):
-    """Khóa (tờ, thửa) của các thửa trên đơn — như don_dkdd._khoa_so so sổ theo dõi."""
+    """Khóa (tờ, thửa) của các thửa trên đơn — như don_dkdd._register_key so sổ theo dõi."""
     _, _, _, _, don_dkdd = _core()
     from core import don_dang_ky as REGISTRATION
     items = REGISTRATION.entered_parcels(data) if form_kind == 'nnN' else [{'to': data.get('to'), 'thua': data.get('thua')}]
-    return {don_dkdd._khoa_so(parcel.get('to'), parcel.get('thua')) for parcel in items}
+    return {don_dkdd._register_key(parcel.get('to'), parcel.get('thua')) for parcel in items}
 
 
 def so_dong_lon_nhat(session, ocr_session, code_key):
@@ -125,7 +125,7 @@ def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_
     with tempfile.TemporaryDirectory(prefix='banin_luu_ho_so_') as temp_dir:
         temp_dir = Path(temp_dir)
         source_dir = temp_dir / 'nguon'
-        folder_name = ingest.ten_thu_muc_ho_so(config.nfc(code))
+        folder_name = ingest.dossier_folder_name(config.nfc(code))
         (source_dir / folder_name).mkdir(parents=True)
         from trung_tam.kho_tep import KhongCoTep
         try:
@@ -134,20 +134,20 @@ def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_
         except (KhongCoTep, KeyError):
             raise LoiApi(409, 'chua_co_tep', 'Tệp của đơn không còn trong kho tệp của máy chủ — lưu lại đơn rồi thử lại.') from None
         record_dir = temp_dir / 'ho_so'
-        _, entries = ingest.ingest_bo_sung(source_dir, record_dir, [f'{folder_name}/{t}' for t, _ in form_files])
-        docs = ingest.group_by_ho_so(entries).get(code)
+        _, entries = ingest.ingest_supplement(source_dir, record_dir, [f'{folder_name}/{t}' for t, _ in form_files])
+        docs = ingest.group_by_dossier(entries).get(code)
         if not docs or not docs['GCN']:
             raise LoiApi(422, 'loi_pdf', 'Không tiếp nhận được PDF của đơn: '
                          + ('; '.join(f'{entry.ten_file}: {entry.ly_do}' for entry in entries if entry.ly_do) or 'không rõ lý do') + '.')
         files = {'GCN': [entry.ten_file for entry in docs['GCN']], 'GT': [entry.ten_file for entry in docs['GT']], '_gt_pages': 0}
         tracking_path = temp_dir / 'theo_doi.xlsx'
         parcel_keys = khoa_thua(form_kind, data)
-        has_tracking = TRACKING.dung_file(session, locality.id, tracking_path, loc=lambda g: don_dkdd._khoa_so(g.get('Số tờ bản đồ'), g.get('Số thứ tự thửa đất')) in parcel_keys)
+        has_tracking = TRACKING.dung_file(session, locality.id, tracking_path, loc=lambda g: don_dkdd._register_key(g.get('Số tờ bản đồ'), g.get('Số thứ tự thửa đất')) in parcel_keys)
         record, rows = FORM_SESSION.build_record(code, form_kind, data, id_card, commune_code, files, tracker_path=tracking_path if has_tracking is not None else None,
                                     first_id=so_dong_lon_nhat(session, ocr_session, code_key) + 1)
         record['documents'] = [{'file': entry.ten_file, 'loai': entry.loai, 'sha256': entry.sha256, 'ghi_chu_ten': entry.ghi_chu_ten, 'pages': []}
                               for loai in ('GCN', 'GT') for entry in docs[loai]]
-        result = review.sach_sau(extract.to_jsonable(record))
+        result = review.deep_clean(extract.to_jsonable(record))
         record_files = []
         for entry in docs['GCN'] + docs['GT']:
             file_path = record_dir / entry.duong_dan
@@ -157,18 +157,18 @@ def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_
         record_counts[RECORDS.ap_ho_so(session, ocr_session, None, code, result, record_files)] += 1
         # manifest + tổng kết gộp như Bước 4 [3] (core/don_phien.write_session)
         now = datetime.now()
-        run_info = {'thoi_gian': now.isoformat(timespec='seconds'), 'loai': don_dkdd.LOAI_HO_SO, 'ho_so_moi': 1, 'ho_so_loi': 0, 'da_ocr_bo_qua': 0,
+        run_info = {'thoi_gian': now.isoformat(timespec='seconds'), 'loai': don_dkdd.DOSSIER_TYPE, 'ho_so_moi': 1, 'ho_so_loi': 0, 'da_ocr_bo_qua': 0,
                'ghi_de': False, 'nguon': FORM_SESSION.SOURCE}
         old_manifest, old_summary = ocr_session.manifest, ocr_session.tong_ket
         env = (old_manifest or {}).get('moi_truong') or {'nguon': FORM_SESSION.SOURCE}
         source_name = (old_manifest or {}).get('nguon') or f'dau_vao/bieu_mau_da_ky/{unit_name}'
         manifest = STEP4.gop_manifest(old_manifest, entries, [], session_code, unit_name, source_name, env, lan=run_info)
-        manifest['loai'], manifest['dia_ban'] = don_dkdd.LOAI_HO_SO, (old_manifest or {}).get('dia_ban') or locality.ma
+        manifest['loai'], manifest['dia_ban'] = don_dkdd.DOSSIER_TYPE, (old_manifest or {}).get('dia_ban') or locality.ma
         all_entries = STEP4._tu_dict(manifest['files'])
-        all_groups = ingest.group_by_ho_so(all_entries)
+        all_groups = ingest.group_by_dossier(all_entries)
         stats = {'ho_so': 1, **{k: 0 for k in STEP4.TRANG_KEYS}}
         summary = STEP4.gop_tong_ket(old_summary, session_code, all_entries, all_groups, rows, stats, env, now, now, {}, {code}, run_info,
-                             {'don_vi': unit_name, 'loai': don_dkdd.LOAI_HO_SO, 'ma_xa': commune_code})
+                             {'don_vi': unit_name, 'loai': don_dkdd.DOSSIER_TYPE, 'ma_xa': commune_code})
         RECORDS.lay_phien_ocr(session, locality.id, session_code, manifest, summary)
         # dòng bảng đúng dạng máy thợ đọc từ bảng xlsx Bước 4 ghi (read_review full) → Đã kiểm ngay
         skipped = [{'ma_ho_so': entry.ma_ho_so, 'ten_file': entry.ten_file, 'trang_thai': entry.trang_thai, 'ly_do': entry.ly_do,
@@ -177,7 +177,7 @@ def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_
         review.write_review(table_path, rows, skipped, {code: (len(docs['GCN']), len(docs['GT']))})
         table_rows = review.read_review(table_path, full=True)
     for row in table_rows:
-        row['_trang_thai'], row['_ghi_chu_kiem'] = review.STATUS_DA, FORM_SESSION.TYPED_FORM_NOTE
+        row['_trang_thai'], row['_ghi_chu_kiem'] = review.STATUS_DONE, FORM_SESSION.TYPED_FORM_NOTE
     from trung_tam import may_tho as WORKER
     table_names = cac_bang_ghi(session, ocr_session)
     applied = {table_name: WORKER.ap_bang(session, ocr_session, table_name, [REVIEW.dong_tu_json(REVIEW.dong_ra_json(row)) for row in table_rows], []) for table_name in table_names}

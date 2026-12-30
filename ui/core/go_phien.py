@@ -42,7 +42,7 @@ def largest_row_number(code, batch):
     đánh số tiếp, không trùng dòng cũ đã Loại bỏ (như id_dau của Bước 4)."""
     largest = 0
     for table in review_tables(batch):
-        for row_id in _ids_of(review.cac_id_review(table), code):
+        for row_id in _ids_of(review.review_ids(table), code):
             suffix = str(row_id).rsplit('#', 1)[-1]
             if suffix.isdigit():
                 largest = max(largest, int(suffix))
@@ -62,8 +62,8 @@ def sessions_with_record(code, locality, extra_sessions=(), check_tables=True):
             batch = config.thu_muc_dot(session, dot_dir=locality['DOT_DIR'])
         except ValueError:
             continue
-        result_dir = ingest.thu_muc_ho_so_ket_qua(batch['DOT'], code)
-        if result_dir.is_dir() or (check_tables and any(_ids_of(review.cac_id_review(table), code) for table in review_tables(batch))):
+        result_dir = ingest.result_dossier_folder(batch['DOT'], code)
+        if result_dir.is_dir() or (check_tables and any(_ids_of(review.review_ids(table), code) for table in review_tables(batch))):
             found[session] = result_dir.name if result_dir.is_dir() else ''
     return found
 
@@ -89,11 +89,11 @@ def remove_record_from_sessions(code, locality, note, extra_sessions=(), schedul
         batch = config.thu_muc_dot(session, dot_dir=locality['DOT_DIR'])
         removed_rows = 0
         for table in review_tables(batch):
-            owned = set(_ids_of(review.cac_id_review(table), code))
+            owned = set(_ids_of(review.review_ids(table), code))
             if not owned:
                 continue
-            changes = {row['_id']: {'_trang_thai': review.STATUS_LOAI, **({} if row.get('_ghi_chu_kiem') else {'_ghi_chu': note})}
-                   for row in review.read_review(table) if row['_id'] in owned and row.get('_trang_thai') != review.STATUS_LOAI}
+            changes = {row['_id']: {'_trang_thai': review.STATUS_REJECTED, **({} if row.get('_ghi_chu_kiem') else {'_ghi_chu': note})}
+                   for row in review.read_review(table) if row['_id'] in owned and row.get('_trang_thai') != review.STATUS_REJECTED}
             if changes:
                 review.update_review(table, changes, backup_dir=batch['RA_SOAT_BACKUP'])
                 removed_rows += len(changes)
@@ -119,7 +119,7 @@ def remove_record_from_sessions(code, locality, note, extra_sessions=(), schedul
                 entries = step4._tu_dict(manifest['files'])
                 now = datetime.now()
                 kept = {key: old_summary[key] for key in ('don_vi', 'loai', 'ma_xa') if key in old_summary}
-                summary = step4.gop_tong_ket(old_summary, session, entries, ingest.group_by_ho_so(entries), [], {'ho_so': 0, **{key: 0 for key in step4.TRANG_KEYS}},
+                summary = step4.gop_tong_ket(old_summary, session, entries, ingest.group_by_dossier(entries), [], {'ho_so': 0, **{key: 0 for key in step4.TRANG_KEYS}},
                                      old_summary.get('moi_truong') or {}, now, now, {}, set(), run, kept, hs_lam_lai=[profile] if profile else ())
                 step4.ghi_json(batch['TONG_KET'], summary)
             step4.ghi_json(batch['MANIFEST'], manifest)

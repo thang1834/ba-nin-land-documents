@@ -58,7 +58,7 @@ def ben_python(ong, trang, may, luong, luot):
     config.RAPIDOCR_GPU = may != 'cpu'
     config.RAPIDOCR_LUONG_CPU = luong
     t = time.perf_counter()
-    engine = toa_do._lay_engine(luong)
+    engine = toa_do._get_engine(luong)
     ra, gio, buoc = [], [], []
     nap = None
     for lan in range(luot):
@@ -66,8 +66,8 @@ def ben_python(ong, trang, may, luong, luot):
         for a, _ in trang:
             t1 = time.perf_counter()
             img = Image.fromarray(a)
-            if max(img.size) > toa_do.CANH_ANH:
-                img.thumbnail((toa_do.CANH_ANH, toa_do.CANH_ANH))
+            if max(img.size) > toa_do.IMAGE_SIDE:
+                img.thumbnail((toa_do.IMAGE_SIDE, toa_do.IMAGE_SIDE))
             kq = engine(np.array(img))
             dong_gio.append((time.perf_counter() - t1) * 1000)
             if nap is None:
@@ -77,13 +77,13 @@ def ben_python(ong, trang, may, luong, luot):
             if lan == 0:
                 ra.append([(b.tolist(), x, float(d)) for b, x, d in zip(kq.boxes if kq.boxes is not None else [], kq.txts or [], kq.scores or [])])
         gio.append(dong_gio)
-    ong.send((ra, gio, buoc, nap, toa_do.may_doc(), ram_mb(os.getpid()), card_mb(os.getpid()) if may != 'cpu' else None))
+    ong.send((ra, gio, buoc, nap, toa_do.reader_machine(), ram_mb(os.getpid()), card_mb(os.getpid()) if may != 'cpu' else None))
 
 
 # ---------------------------------------------------------------- so
 def lev(a, b):
     from ocr import toa_do
-    return toa_do._khoang_cach(a, b)
+    return toa_do._distance(a, b)
 
 
 def hcn(h):
@@ -111,7 +111,7 @@ def ghep(py, ru):
 
 
 def khung(dong, w, h):
-    """Dạng toa_do.khung_dong (chữ, khung 0–1, điểm làm tròn) để đưa vào goi_y_ma / doi_ten_gcn."""
+    """Dạng toa_do.row_frames (chữ, khung 0–1, điểm làm tròn) để đưa vào goi_y_ma / doi_ten_gcn."""
     ra = []
     for hop, x, d in dong:
         if x.strip() and d >= 0.5:
@@ -156,7 +156,7 @@ def bao_gio(ten, gio):
 
 
 def doc_ma(a):
-    """Đọc mã đủ đường của trang Đổi tên (nhận loại trang + bỏ phiếu đa biến thể) bằng Python rồi bằng Rust (thay toa_do.khung_dong)."""
+    """Đọc mã đủ đường của trang Đổi tên (nhận loại trang + bỏ phiếu đa biến thể) bằng Python rồi bằng Rust (thay toa_do.row_frames)."""
     import config
     import doi_ten_gcn
     from may_rust import MayRust
@@ -168,12 +168,12 @@ def doc_ma(a):
     r.nap(a.may, a.luong)
 
     def khung_rust(anh, luong=None):
-        im = toa_do._anh(anh)
+        im = toa_do._image(anh)
         j, _ = r.goi('ocr', im.tobytes(), w=im.width, h=im.height)
         co, _ = r.goi('co_thumbnail', w=im.width, h=im.height)
         return khung([(d['hop'], d['chu'], d['diem']) for d in j['dong']], co['w'], co['h'])
 
-    goc = toa_do.khung_dong
+    goc = toa_do.row_frames
     dem = dict.fromkeys(('trang', 'bia', 'loai_trung', 'tu_khoa_trung', 'co_ma', 'ma_trung', 'chac', 'ca_ket_qua_trung', 'khung_trung'), 0)
     gio = [0.0, 0.0]
     for p in tep[:a.so_trang]:
@@ -181,11 +181,11 @@ def doc_ma(a):
         for i in range(min(2, len(doc)) if doc else 0):
             kq = []
             for k, ham in enumerate((goc, khung_rust)):
-                toa_do.khung_dong = ham
+                toa_do.row_frames = ham
                 t = time.perf_counter()
                 kq.append(doi_ten_gcn._doc_trang(doc, i, a.luong))
                 gio[k] += time.perf_counter() - t
-            toa_do.khung_dong = goc
+            toa_do.row_frames = goc
             x, y = kq
             dem['trang'] += 1
             dem['loai_trung'] += x['loai'] == y['loai']

@@ -203,7 +203,7 @@ fn ky_tu_cam(c: char) -> bool {
     matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}')
 }
 
-/// `review.sach_sau`: bỏ ký tự điều khiển trong mọi chuỗi (giá trị của dict, phần tử danh sách)
+/// `review.deep_clean`: bỏ ký tự điều khiển trong mọi chuỗi (giá trị của dict, phần tử danh sách)
 pub fn sach_sau(v: &V) -> V {
     match v {
         V::Chu(s) if s.chars().any(ky_tu_cam) => V::Chu(s.chars().filter(|c| !ky_tu_cam(*c)).collect()),

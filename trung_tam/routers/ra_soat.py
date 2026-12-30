@@ -111,8 +111,8 @@ def bang_ra_soat(id_: int, bang: str = '', user: NguoiHienTai = DANG_NHAP, sessi
         dl = ra_soat.done_list_for_session(dong, source=(SS.doc_da_lam(session, ocr_session.dia_ban_id)[0], ''))
         da_lam = {'ten': dl['ten'], 'canh_bao': dl['canh_bao'], 'ma': [[m, d] for m, d in sorted(dl['ma'].items())],
                   'to_thua': [list(x) for x in dl['to_thua']]}
-    da = sum(d['_trang_thai'] == review.STATUS_DA for d in dong)
-    loai = sum(d['_trang_thai'] == review.STATUS_LOAI for d in dong)
+    da = sum(d['_trang_thai'] == review.STATUS_DONE for d in dong)
+    loai = sum(d['_trang_thai'] == review.STATUS_REJECTED for d in dong)
     db = session.get(M.DiaBan, ocr_session.dia_ban_id)
     dc_thon = RS.dia_chi_thon(session, db)
     ten_thon = session.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == db.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
@@ -120,7 +120,7 @@ def bang_ra_soat(id_: int, bang: str = '', user: NguoiHienTai = DANG_NHAP, sessi
             'dong': [{**ra_soat.row_json(d, theo_ma[d['_ma_ho_so']]), 'id': record.id, 'phien_ban': record.phien_ban} for record, d in zip(ds, dong)],
             'thong_ke': {'tong': len(dong), 'da': da, 'loai': loai, 'chua': len(dong) - da - loai},
             'goi_y': {'loai_dat': ra_soat.land_type_options('', ra_soat.template_land_type_codes(), ra_soat.land_type_counts(dong)),
-                      'dia_chi': ra_soat.address_options(dong, hamlet_addresses=dc_thon),
+                      'dia_chi': ra_soat.address_options(dong, hamlet_address_list=dc_thon),
                       'co_dinh': ra_soat.FIXED_OPTIONS, 'dia_chi_phien': ra_soat.session_address(ocr_session.ma, ten_thon, dc_thon)},
             'ma_xa': db.ma_xa or '',  # trang tính C của dòng đơn ngay khi gõ V / W (19/11/2026)
             'so_nen': SN.cau(session, ocr_session, ten), 'canh_bao_phien': _session_warning(session, ocr_session, ten), 'da_lam': da_lam, 'ten_cot': {c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')},
@@ -143,7 +143,7 @@ def so_nen(id_: int, bang: str = '', user: NguoiHienTai = DANG_NHAP, session: Se
 def _schedule_ledger_update(session, user, ocr_session, table_name, status):
     """Sau một lần lưu có trạng thái Đã kiểm / Loại bỏ: hẹn ghi sổ theo dõi nền → (đã hẹn?, câu trạng thái ghi sổ của bảng)."""
     _, review = RS.loi()
-    da_hen = status != review.STATUS_CHUA and SN.hen(session, user, ocr_session, table_name)
+    da_hen = status != review.STATUS_PENDING and SN.hen(session, user, ocr_session, table_name)
     return da_hen, SN.cau(session, ocr_session, table_name)
 
 

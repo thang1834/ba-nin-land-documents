@@ -87,7 +87,7 @@ def _bang_tra_ve(z, tmp_path, ten='tra_ve.xlsx', sua=None, them=(), xoa=()):
     if sua or them:
         review.update_review(f, sua or {}, new_rows=list(them))
     for _id in xoa:
-        review.xoa_dong_review(f, _id)
+        review.delete_review_row(f, _id)
     return f
 
 

@@ -5,6 +5,11 @@
 export const MAU_TRANG = '#fff'
 export const MAU_DEN = '#000'
 
+// Nền trang hai chế độ (#1047): meta theme-color + script chống nháy trong index.html không đọc var() trước khi CSS
+// tải xong, sang-toi.ts cập nhật meta — khớp token --gtdd-nen sáng/tối ở main.css (ui-token.test.ts khóa).
+export const MAU_NEN_SANG = '#ffffff'
+export const MAU_NEN_TOI = '#212121'
+
 // Bản đồ: bộ chính/phụ, viền thửa, TDP khác, rê chuột, nổi bật, ranh xứ đồng.
 export const MAU_BO_CHINH = '#333'              // màu bộ chính mặc định + nhãn bộ chính ở chú giải / gạt so sánh
 export const MAU_BO_PHU_MAC_DINH = '#e53935'    // viền bộ phụ khi bộ chưa có màu riêng + màu gợi ý bộ mới

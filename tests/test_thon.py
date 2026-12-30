@@ -348,10 +348,10 @@ def test_buoc5_ca_xa_gom_thon_va_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsy
     _chuan_bi(b4, monkeypatch, goi)
     config.luu_thon(['An Đức', 'Chợ Sa', 'Tứ Sơn'])
     for thon, ma, vw in (('An Đức', 'HS1', ('5', '12')), ('Chợ Sa', 'HS2', ('', ''))):
-        ingest.luu_tai_len([(f'{ma} - GCN.pdf', P(ma + 'g')), (f'{ma} - GT.pdf', P(ma + 't'))], config.thu_muc_nguon_ocr(thon))
+        ingest.save_upload([(f'{ma} - GCN.pdf', P(ma + 'g')), (f'{ma} - GT.pdf', P(ma + 't'))], config.thu_muc_nguon_ocr(thon))
         _chay(b4, monkeypatch, capsys, '--don-vi', thon)
         td = config.thu_muc_dot(config.phien_ocr_cua(thon))
-        review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DA, 'V': vw[0], 'W': vw[1], **({} if vw[0] else {'T': '', 'U': ''})}
+        review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DONE, 'V': vw[0], 'W': vw[1], **({} if vw[0] else {'T': '', 'U': ''})}
                                              for i in _bang(td['RA_SOAT'])})        # Chợ Sa: không V/W, không T/U để suy
     so = _so(dia_ban_tam, '5_12', '5_13')
     out = _b5(monkeypatch, capsys, '--ca-xa')

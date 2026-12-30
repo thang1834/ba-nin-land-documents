@@ -249,7 +249,7 @@ def test_hang_chep_tay_khop_ban_python():
     assert re.findall(r'"([^"]+)"', re.search(r'const THOI_HAN:[^=]+=([^;]+);', md)[1]) == list(DD.TERM_OPTIONS)
     from ocr import validate
     them = re.findall(r'"([^"]+)"', re.search(r'const NGUON_GOC_THEM:[^=]+=([^;]+);', md)[1])
-    assert list(DD.ORIGIN_OPTIONS) == [*validate.NGUON_GOC_DANH_SACH, *them]
+    assert list(DD.ORIGIN_OPTIONS) == [*validate.ORIGIN_LIST, *them]
     giay = (src / 'tuyen_ghi/nhap_don_giay.rs').read_text('utf-8')
     assert dict(re.findall(r'\("(\w+)", "([^"]+\.docx)"\)', giay)) == {m: Path(getattr(config, k)).name for m, (_, k) in DD.FORM_TYPES.items()}
     assert re.findall(r'"(\w+)"', re.search(r'const O_DU_LIEU:[^=]+=([^;]+);', giay)[1]) == [k for k in F.FormData.model_fields if k not in ('cac_thua', 'chung_quyen')]   # chung_quyen: cửa nhường Python

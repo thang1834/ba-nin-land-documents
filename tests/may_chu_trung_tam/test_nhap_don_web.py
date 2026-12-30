@@ -1113,7 +1113,7 @@ def test_luu_vao_ho_so_tu_choi_khi_dang_ocr_hay_trung_ho_so_quet(may_khach, nv, 
 
 
 def test_luu_vao_ho_so_doi_chieu_so_theo_doi(may_khach, nv, dia_ban, kho, the_gia, pdf_that, phien):
-    """Dòng đối chiếu sổ theo dõi trong CSDL như Bước 4 (don_dkdd.doi_chieu_so) — chỉ các thửa của đơn được dựng thành file sổ."""
+    """Dòng đối chiếu sổ theo dõi trong CSDL như Bước 4 (don_dkdd.compare_register) — chỉ các thửa của đơn được dựng thành file sổ."""
     from sqlalchemy import select
     for i, (to, thua, chu) in enumerate((('23', '67', 'Nguyễn Văn Thử'), ('23', '99', 'Khác'))):
         phien.add(M.TheoDoiThua(dia_ban_id=dia_ban.id, tab='THEO DÕI', ma_to_thua=f'{to}-{thua}', thu_tu=i,

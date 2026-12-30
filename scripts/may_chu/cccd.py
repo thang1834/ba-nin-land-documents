@@ -1224,10 +1224,10 @@ def tach_chu(dong, ten_mrz=''):
 def _ocr_lines(jpeg):
     """RapidOCR các dòng chữ của một mặt thẻ → [chuỗi] hoặc None (thiếu RapidOCR / ảnh rỗng / OCR hỏng)."""
     from ocr import toa_do
-    if not jpeg or not toa_do.co_rapidocr():
+    if not jpeg or not toa_do.has_rapidocr():
         return None
     try:
-        return [d[0] for d in toa_do.khung_dong(jpeg)]
+        return [d[0] for d in toa_do.row_frames(jpeg)]
     except Exception:  # noqa: BLE001 — đọc chữ chỉ để gợi ý, hỏng thì người nhập gõ tay
         return None
 

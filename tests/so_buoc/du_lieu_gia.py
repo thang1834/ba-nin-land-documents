@@ -269,8 +269,8 @@ def r_gcn(ma, n=1, **kw):
 
 def r_don(ma, n=1, to='101', so='7', **kw):
     from ocr import don_dkdd
-    r = r_gcn(ma, n, C=ma, D='', E='', T=to, U=so, V='', W='', AY=don_dkdd.PHAN_LOAI_AY, X='Thôn An Phú, xã Thử', Z='LUC', AA=250.0,
-              _loai_ho_so='DDK', _thoi_han='', _thoi_diem='1993', _rel=don_dkdd.REL_KHOP, _phan_loai='Đủ C, I, J, T, U', _issues=[])
+    r = r_gcn(ma, n, C=ma, D='', E='', T=to, U=so, V='', W='', AY=don_dkdd.THAT_CLASSIFICATION, X='Thôn An Phú, xã Thử', Z='LUC', AA=250.0,
+              _loai_ho_so='DDK', _thoi_han='', _thoi_diem='1993', _rel=don_dkdd.REL_MATCH, _phan_loai='Đủ C, I, J, T, U', _issues=[])
     r.update(kw)
     return r
 
@@ -290,12 +290,12 @@ def phien_ocr(db, ma, rows, *, don_vi=None, loai=None, sua=None, them_bang=(), b
         hs = {'ma_ho_so': m, 'documents': [], 'rows': ds, 'issues': []}
         if id_dau and m in id_dau:
             hs['id_dau'] = id_dau[m]
-        td = ingest.thu_muc_ho_so_ket_qua(d, m)
+        td = ingest.result_dossier_folder(d, m)
         ghi_json(td / f'{ingest.safe_stem(m)}.json', hs, default=str)
         for dd in ('GCN', 'GT'):
             (td / f'{m}-{dd}.pdf').write_bytes(b'%PDF-1.4 gia ' + f'{m}-{dd}'.encode())
     mf = {'files': [{'ten_file': f'{m}-{x}.pdf', 'ma_ho_so': m, 'loai': x, 'trang_thai': 'ok', 'so_trang': 1,
-                     'duong_dan': f'{ingest.ten_thu_muc_ho_so(m)}\\{m}-{x}.pdf'} for m in theo for x in ('GCN', 'GT')]
+                     'duong_dan': f'{ingest.dossier_folder_name(m)}\\{m}-{x}.pdf'} for m in theo for x in ('GCN', 'GT')]
           + list(files or []) + [{'ten_file': t, 'ma_ho_so': m, 'loai': lo, 'trang_thai': 'bo_qua', 'ly_do': ly} for t, m, lo, ly in bo_qua]}
     if don_vi:
         mf['don_vi'] = don_vi

@@ -463,7 +463,7 @@ async fn may_doc_cua_bang(kn: &mut PgConnection, phien_ocr_id: i64) -> Kq<HashMa
     Ok(ra)
 }
 
-/// `review._chu`: `''` nếu None, còn lại NFC + strip.
+/// `review._text`: `''` nếu None, còn lại NFC + strip.
 fn chu_cua(v: &V) -> Kq<String> {
     if v.rong() {
         Ok(String::new())
@@ -472,7 +472,7 @@ fn chu_cua(v: &V) -> Kq<String> {
     }
 }
 
-/// `review.sach`: bỏ ký tự điều khiển theo `ILLEGAL_CHARACTERS_RE` của
+/// `review.clean`: bỏ ký tự điều khiển theo `ILLEGAL_CHARACTERS_RE` của
 /// openpyxl (`\u{0}-\u{8}, \u{b}, \u{c}, \u{e}-\u{1f}, \u{7f}-\u{84},
 /// \u{86}-\u{9f}`) — chỉ áp cho chuỗi.
 fn sach(s: &str) -> String {
@@ -489,7 +489,7 @@ fn sach(s: &str) -> String {
         .collect()
 }
 
-/// Ngày từ chuỗi theo `ocr.validate.ngay`: `dd/mm/yyyy` (ngày/tháng 1-2 chữ
+/// Ngày từ chuỗi theo `ocr.validate.to_date`: `dd/mm/yyyy` (ngày/tháng 1-2 chữ
 /// số, khoảng trắng quanh `/`) hoặc `yyyy-mm-dd`; khác → None.
 fn ngay_tu_chu(s: &str) -> Option<Ngay> {
     let s = py::cat(s);
@@ -930,7 +930,7 @@ struct ThoBang {
     loai_dat: Vec<String>,
 }
 
-/// ra_soat.ma_loai_dat_mau (nhan.ma_loai_dat_tu_json): mã 3 chữ hoa của nhánh 'A'. Không đọc được tệp → nhường (bản Python có tệp).
+/// ra_soat.ma_loai_dat_mau (nhan.land_type_codes_from_json): mã 3 chữ hoa của nhánh 'A'. Không đọc được tệp → nhường (bản Python có tệp).
 fn ma_loai_dat_mau() -> Kq<Vec<String>> {
     fn di(n: &Value, ra: &mut Vec<String>) {
         match n {

@@ -105,7 +105,7 @@ def test_main_chay_tron_den_dong_tong_ket(b4, dia_ban_tam, tmp_path, monkeypatch
 
     monkeypatch.setattr(b4, 'process_ho_so', ocr_gia)
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
-    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
+    monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
     monkeypatch.setattr(sys, 'argv', ['4_ocr_processor.py', '--dot', 'p1', '--dia-ban', 't/p', '--source', str(src), '--engine', 'llm'])
     b4.main()
     out = capsys.readouterr().out
@@ -118,14 +118,14 @@ def test_main_chay_tron_den_dong_tong_ket(b4, dia_ban_tam, tmp_path, monkeypatch
 
 
 def test_kiem_ket_noi_model_ocr(monkeypatch):
-    """llm_ocr.kiem_ket_noi: OCR chỉ chạy ở máy có 9router (28/10/2026) — không khóa, không kết nối được, khóa sai đều trả (False, lý do);
+    """llm_ocr.check_connection: OCR chỉ chạy ở máy có 9router (28/10/2026) — không khóa, không kết nối được, khóa sai đều trả (False, lý do);
     endpoint liệt kê model trả 200 thì (True, …). Chỉ gọi GET <base_url>/models, không gửi ảnh."""
     import requests
     from ocr import llm_ocr
     p = {'name': 'combo-9router', 'kind': 'openai', 'base_url': 'http://localhost:20128/v1', 'key_env': ['NINE_ROUTER_API_KEY'], 'model': 'm'}
     monkeypatch.setattr(config, 'LLM_PROVIDERS', [p])
     monkeypatch.delenv('NINE_ROUTER_API_KEY', raising=False)
-    assert llm_ocr.kiem_ket_noi() == (False, 'chưa có khóa NINE_ROUTER_API_KEY')
+    assert llm_ocr.check_connection() == (False, 'chưa có khóa NINE_ROUTER_API_KEY')
     monkeypatch.setenv('NINE_ROUTER_API_KEY', 'k')
     goi = []
 
@@ -136,11 +136,11 @@ def test_kiem_ket_noi_model_ocr(monkeypatch):
         return type('R', (), {'status_code': dap})()
     monkeypatch.setattr(llm_ocr.requests, 'get', get)
     dap = 'mat_mang'
-    assert llm_ocr.kiem_ket_noi() == (False, 'không kết nối được http://localhost:20128/v1')
+    assert llm_ocr.check_connection() == (False, 'không kết nối được http://localhost:20128/v1')
     dap = 401
-    assert llm_ocr.kiem_ket_noi() == (False, 'http://localhost:20128/v1 trả HTTP 401 — khóa sai hoặc không có quyền')
+    assert llm_ocr.check_connection() == (False, 'http://localhost:20128/v1 trả HTTP 401 — khóa sai hoặc không có quyền')
     dap = 200
-    assert llm_ocr.kiem_ket_noi() == (True, 'combo-9router (m @ http://localhost:20128/v1)')
+    assert llm_ocr.check_connection() == (True, 'combo-9router (m @ http://localhost:20128/v1)')
     assert goi[-1] == ('http://localhost:20128/v1/models', {'Authorization': 'Bearer k'})
 
 
@@ -150,7 +150,7 @@ def test_buoc4_may_khong_goi_duoc_model_dung_truoc_khi_nhan_ho_so(b4, monkeypatc
     monkeypatch.setattr(b4.config, 'TESSERACT_ENABLED', False)
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'http://localhost:20128/v1'}])
     goi = []
-    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: goi.append(provs) or (False, 'không kết nối được http://localhost:20128/v1'))
+    monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: goi.append(provs) or (False, 'không kết nối được http://localhost:20128/v1'))
     env = {'tesseract': None, 'tessdata': False}
     with pytest.raises(SystemExit, match='không gọi được model OCR .*OCR chỉ chạy ở máy có 9router'):
         b4.chon_engine('llm', env)

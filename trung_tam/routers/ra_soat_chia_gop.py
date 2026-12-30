@@ -419,7 +419,7 @@ def _apply_merge(session, user, ocr_session, table_name, comparison, choices):
             canh_bao.append(f'Không sửa {it["id"]} · {cg.COLUMN_LABELS[it["cot"]]}: "{cg.display_text(v)}" không phải trạng thái rà soát.')
             continue
         thay.setdefault(it['id'], {})[it['cot']] = v
-        co_tt = co_tt or (it['cot'] == '_trang_thai' and v != review.STATUS_CHUA)
+        co_tt = co_tt or (it['cot'] == '_trang_thai' and v != review.STATUS_PENDING)
     so_o = 0
     for ma_dong, thay_doi in thay.items():
         record = theo_id[ma_dong][0]
@@ -435,7 +435,7 @@ def _apply_merge(session, user, ocr_session, table_name, comparison, choices):
         if choices.get(t['khoa'], True) is False:
             continue
         r = t['dong']
-        tt = r['_trang_thai'] if r['_trang_thai'] in review.STATUSES else review.STATUS_CHUA
+        tt = r['_trang_thai'] if r['_trang_thai'] in review.STATUSES else review.STATUS_PENDING
         ds_ma = ma_dong_co.setdefault(r['_ma_ho_so'], [])
         moi = M.RaSoatDong(phien_ocr_id=ocr_session.id, bang=table_name, ma_ho_so=r['_ma_ho_so'], ma_dong=RS.ma_dong_tay(r['_ma_ho_so'], ds_ma),
                            trang_thai=tt, ghi_chu=_nfc(cg.cell_value(r, '_ghi_chu')), gia_tri=RS.gia_tri_tu_dong(r),
@@ -447,7 +447,7 @@ def _apply_merge(session, user, ocr_session, table_name, comparison, choices):
         nhat_ky.ghi(session, user, 'them', EVENT_OBJECT, moi.id, sau=RS.anh(moi), dia_ban_id=ocr_session.dia_ban_id)
         dong_bo.phat(session, 'them', EVENT_OBJECT, moi.id, ocr_session.dia_ban_id, _event_data(moi, RS.ra_dong(moi, RS.cung_ho_so(session, moi))))
         so_them += 1
-        co_tt = co_tt or tt != review.STATUS_CHUA
+        co_tt = co_tt or tt != review.STATUS_PENDING
     # --- dòng xóa: không xóa dòng vừa bị sửa sau lúc so, không xóa dòng máy đọc cuối cùng của hồ sơ
     con = {b.ma_dong: d for b, d in zip(ban_ghi, dong)}
     so_xoa = 0

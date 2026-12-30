@@ -81,7 +81,7 @@ pub(crate) fn sach_v(v: &V) -> V {
     }
 }
 
-/// `excel_report.chu_ngay`
+/// `excel_report.date_text`
 pub(crate) fn chu_ngay(v: &V) -> Kq<String> {
     if let Some(n) = v.ngay() {
         return Ok(n.to_string());

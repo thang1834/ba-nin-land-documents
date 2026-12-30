@@ -101,9 +101,9 @@ impl Default for Goc {
 
 #[derive(Debug, Clone)]
 pub struct CauHinh {
-    /// Hết giờ kết nối (gồm bắt tay TLS) — `drive_rest.THOI_GIAN_CHO[0]` = 10 giây.
+    /// Hết giờ kết nối (gồm bắt tay TLS) — `drive_rest.TIMEOUT[0]` = 10 giây.
     pub ket_noi: Duration,
-    /// Hết giờ chờ byte — `drive_rest.THOI_GIAN_CHO[1]` = 120 giây.
+    /// Hết giờ chờ byte — `drive_rest.TIMEOUT[1]` = 120 giây.
     pub doc: Duration,
     pub goc: Goc,
     /// Trần lượt gọi đồng thời (kho tệp đang 6 luồng — `trung_tam/kho_drive.SO_LUONG`).

@@ -1,4 +1,4 @@
-//! Đọc ngày (scripts/ocr/validate.ngay, extract.parse_date, review.nam_sinh; ui/core/ra_soat.doc_ngay).
+//! Đọc ngày (scripts/ocr/validate.to_date, extract.parse_date, review.birth_year; ui/core/ra_soat.doc_ngay).
 
 use std::fmt;
 
@@ -65,7 +65,7 @@ pub fn parse_date(raw: &str) -> Option<Ngay> {
     Ngay::moi(y, m, d)
 }
 
-/// `validate.ngay` với chuỗi
+/// `validate.to_date` với chuỗi
 pub fn ngay(v: &str) -> Option<Ngay> {
     let s = cat(v);
     if let Some([d, m, y]) = ba_so(&DMY_GACH, s) {
@@ -75,7 +75,7 @@ pub fn ngay(v: &str) -> Option<Ngay> {
     Ngay::moi(y, m, d)
 }
 
-/// `review.nam_sinh` với chuỗi: năm trơn 18xx–20xx → chính nó, khác → ''
+/// `review.birth_year` với chuỗi: năm trơn 18xx–20xx → chính nó, khác → ''
 pub fn nam_sinh(v: &str) -> &str {
     let s = cat(v);
     let hai = s

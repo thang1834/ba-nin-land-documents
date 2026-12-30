@@ -57,7 +57,7 @@ async fn thu_lai_5xx_403_han_muc_theo_retry_after() {
 async fn tam_lan_429_bao_qua_han_muc() {
     let (dr, may, cho) = drive(|_, _| TraLoi::json(429, loi("rateLimitExceeded"))).await;
     let e = dr.files_get("x", "id").await.err().unwrap();
-    assert_eq!(e.ten(), "KhoMatKetNoi");
+    assert_eq!(e.ten(), "StoreDisconnected");
     let cau = e.to_string();
     assert!(
         cau.starts_with("Google Drive quá hạn mức (429 — vượt số yêu cầu Drive mỗi phút) sau 8 lần thử"),
@@ -93,12 +93,12 @@ async fn tam_lan_5xx_roi_loi_cuoi_khong_phai_han_muc() {
 #[tokio::test]
 async fn khong_thu_lai_404_403_401() {
     for (ma, than, ten, so_lan) in [
-        (404, loi("notFound"), "KhoLoiHttp", 1),
-        (403, loi("insufficientFilePermissions"), "KhoKhongCoQuyen", 1),
-        (403, loi("storageQuotaExceeded"), "KhoHetDungLuong", 1),
-        (400, loi("badRequest"), "KhoLoiHttp", 1),
+        (404, loi("notFound"), "StoreHttpError", 1),
+        (403, loi("insufficientFilePermissions"), "StoreNoPermission", 1),
+        (403, loi("storageQuotaExceeded"), "StoreOutOfSpace", 1),
+        (400, loi("badRequest"), "StoreHttpError", 1),
         // 401: AuthorizedSession làm mới token rồi gửi lại tối đa 2 lần, rồi _goi báo chưa đăng nhập (không thử lại)
-        (401, loi("authError"), "KhoChuaDangNhap", 3),
+        (401, loi("authError"), "StoreNotSignedIn", 3),
     ] {
         let t = than.clone();
         let (dr, may, cho) = drive(move |_, _| TraLoi::json(ma, t.clone())).await;
@@ -155,7 +155,7 @@ async fn tao_409_lay_file_da_co() {
     assert_eq!(may.da_nhan()[1].phuong_thuc, "GET");
     // không mang id dựng sẵn → 409 là lỗi
     let (dr, _, _) = drive(|_, _| TraLoi::json(409, loi("duplicate"))).await;
-    assert_eq!(dr.tao(&json!({"name": "x"}), "id").await.err().unwrap().ten(), "KhoLoiHttp");
+    assert_eq!(dr.tao(&json!({"name": "x"}), "id").await.err().unwrap().ten(), "StoreHttpError");
 }
 
 #[tokio::test]
@@ -288,6 +288,6 @@ async fn thay_noi_dung_sheet_la_patch_multipart() {
         .await
         .err()
         .unwrap();
-    assert_eq!(e.ten(), "KhoLoiHttp");
+    assert_eq!(e.ten(), "StoreHttpError");
     assert_eq!(may.da_nhan().len(), 1);
 }

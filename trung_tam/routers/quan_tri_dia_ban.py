@@ -624,7 +624,7 @@ def luu_quy_doi_to(payload: QuyDoiTo, dia_ban: str = '', user: NguoiHienTai = AD
 
 @router.post('/quy-doi-to/thu')
 def thu_quy_doi_to(payload: ThuQuyDoi, dia_ban: str = '', user: NguoiHienTai = ADMIN, session: Session = PHIEN):
-    """Tính thử bằng đúng hàm của Bước 4 (validate.to_thua_bddc): không gửi `bang` thì theo bảng đang có hiệu lực của địa bàn."""
+    """Tính thử bằng đúng hàm của Bước 4 (validate.sheet_parcel_bddc): không gửi `bang` thì theo bảng đang có hiệu lực của địa bàn."""
     cfg = _core_modules()[0]
     from ocr import validate
     locality = _locality_by_code(session, dia_ban)
@@ -636,7 +636,7 @@ def thu_quy_doi_to(payload: ThuQuyDoi, dia_ban: str = '', user: NguoiHienTai = A
     if not to.isdigit():
         raise _field_error('Gõ số tờ ghi trên GCN (chỉ chữ số).', 'to')
     xa = cfg.ten_don_vi(payload.xa_cu)
-    v, _, ly_do = validate.to_thua_bddc(to, '', f'xã {xa}' if xa else '', bang)
+    v, _, ly_do = validate.sheet_parcel_bddc(to, '', f'xã {xa}' if xa else '', bang)
     return {'to': v, 'ly_do': ly_do}
 
 

@@ -314,7 +314,7 @@ def test_muc_luc_loi_ghi_mot_muc_van_lam_tiep(cua, tmp_path, phien, url_thu):
         dr.loi_ghi[so_theo_doi] = (403, {'error': {'errors': [{'reason': 'insufficientFilePermissions'}]}})
     kq = hai_ban(cua, tmp_path, url_thu, dung, ['muc-luc'])
     so(kq)
-    assert json.loads(kq['rs']['ra'])['loi'] == ['KhoKhongCoQuyen: Tài khoản đang đăng nhập không có quyền (insufficientFilePermissions)']
+    assert json.loads(kq['rs']['ra'])['loi'] == ['StoreNoPermission: Tài khoản đang đăng nhập không có quyền (insufficientFilePermissions)']
 
 
 def test_muc_luc_chay_lai_khong_doi_gi(cua, tmp_path, phien, url_thu):

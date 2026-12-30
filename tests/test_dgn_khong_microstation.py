@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
-from ban_do.doc_dgn_cadkit import chuyen_entities  # noqa: E402
+from ban_do.doc_dgn_cadkit import convert_entities  # noqa: E402
 from so_dgn_khong_microstation import compare_raw  # noqa: E402
 
 
@@ -14,7 +14,7 @@ def _entity(layer, kind, props=None):
 
 
 def test_cadkit_keeps_level_shape_and_text_origin():
-    raw, skipped = chuyen_entities([
+    raw, skipped = convert_entities([
         _entity('10', {'type': 'polyline', 'closed': True, 'vertices': [
             {'position': {'x': 0, 'y': 0}, 'bulge': 0},
             {'position': {'x': 2, 'y': 0}, 'bulge': 0},
@@ -30,7 +30,7 @@ def test_cadkit_keeps_level_shape_and_text_origin():
 
 
 def test_cadkit_text_node_and_complex_shape():
-    raw, skipped = chuyen_entities([
+    raw, skipped = convert_entities([
         _entity('62', {'type': 'group', 'group_kind': 'text_node',
                   'origin': {'x': 0, 'y': 0}, 'children': [
                       _entity('62', {'type': 'text', 'value': 'A',

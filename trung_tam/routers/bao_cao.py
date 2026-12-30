@@ -191,8 +191,8 @@ def _table_records(session, ocr_session, table_name, ledger):
     for d in dong:
         x = theo.setdefault(d['_ma_ho_so'], {'so_dong': 0, 'da_kiem': 0, 'loai_bo': 0})
         x['so_dong'] += 1
-        x['da_kiem'] += d['_trang_thai'] == review.STATUS_DA
-        x['loai_bo'] += d['_trang_thai'] == review.STATUS_LOAI
+        x['da_kiem'] += d['_trang_thai'] == review.STATUS_DONE
+        x['loai_bo'] += d['_trang_thai'] == review.STATUS_REJECTED
     ho_so = []
     for ma, x in theo.items():
         chua = x['so_dong'] - x['da_kiem'] - x['loai_bo']

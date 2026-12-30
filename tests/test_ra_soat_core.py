@@ -14,7 +14,7 @@ from ocr import review  # noqa: E402
 
 def _row(_id, **kw):
     r = {c: '' for c, _ in review.DATA_COLUMNS}
-    r.update({'_id': _id, '_ma_ho_so': _id.split('#')[0], '_trang_thai': review.STATUS_CHUA, '_ghi_chu_kiem': '',
+    r.update({'_id': _id, '_ma_ho_so': _id.split('#')[0], '_trang_thai': review.STATUS_PENDING, '_ghi_chu_kiem': '',
               '_file_gcn': 'A-GCN.pdf', '_file_gt': 'A-GT.pdf', '_rel': 'Chủ trên GCN', '_phan_loai': 'Đủ C, D, I, J', '_issues': '',
               'C': 'AB 1', 'D': date(2003, 1, 1), 'H': 'A', 'I': '012345678901', 'J': date(1970, 1, 1), 'T': '1', 'U': '2', 'AA': 10.0})
     r.update(kw)
@@ -24,10 +24,10 @@ def _row(_id, **kw):
 def test_tinh_thay_doi():
     row = _row('A#1', E='')
     vals = {'C': 'AB 1', 'E': None, 'H': 'A', 'AA': 10.0, 'D': date(2003, 1, 1)}
-    assert ra_soat.row_changes(row, vals, review.STATUS_CHUA, '') == {}           # None ≡ '' → không đổi
+    assert ra_soat.row_changes(row, vals, review.STATUS_PENDING, '') == {}           # None ≡ '' → không đổi
     vals['C'] = 'AB 2'
-    ch = ra_soat.row_changes(row, vals, review.STATUS_DA, 'xem ảnh')
-    assert ch == {'C': 'AB 2', '_trang_thai': review.STATUS_DA, '_ghi_chu': 'xem ảnh'}
+    ch = ra_soat.row_changes(row, vals, review.STATUS_DONE, 'xem ảnh')
+    assert ch == {'C': 'AB 2', '_trang_thai': review.STATUS_DONE, '_ghi_chu': 'xem ảnh'}
 
 
 def test_gia_tri_widget():
@@ -108,7 +108,7 @@ def test_chuan_loai_dat():
     """Giá trị ô chọn Loại đất → chuỗi ghi bảng (03/11/2026): chưa chọn → ''; gõ tay mã thường → chữ hoa; chữ khác giữ nguyên."""
     assert ra_soat.normalize_land_type(None) == '' and ra_soat.normalize_land_type('odt') == 'ODT' and ra_soat.normalize_land_type(' LUC ') == 'LUC'
     assert ra_soat.normalize_land_type('Đất ở') == 'Đất ở'
-    assert ra_soat.row_changes(_row('A#1', Z=''), {'Z': ra_soat.normalize_land_type('')}, review.STATUS_CHUA, '') == {}
+    assert ra_soat.row_changes(_row('A#1', Z=''), {'Z': ra_soat.normalize_land_type('')}, review.STATUS_PENDING, '') == {}
 
 
 def test_doc_ngay_o_chu_dan_duoc_moi_nam():
@@ -148,7 +148,7 @@ def test_ngay_sinh_go_tu_do_khong_bao_gio_bao_loi():
     cu = date(1974, 11, 2)
     assert f('02/11/1974', cu) is cu and f('1965', '1965') == '1965' and f('abc', 'abc') == 'abc'
     # → không có thay đổi khi người kiểm không động vào ô
-    assert ra_soat.row_changes(_row('A#1', J='abc'), {'J': f(ra_soat.widget_value('J', 'abc'), 'abc')}, review.STATUS_CHUA, '') == {}
+    assert ra_soat.row_changes(_row('A#1', J='abc'), {'J': f(ra_soat.widget_value('J', 'abc'), 'abc')}, review.STATUS_PENDING, '') == {}
 
 
 def test_o_lich_ngay_giu_nam_va_chu_cu():
@@ -176,7 +176,7 @@ def test_dong_chep():
     r = _row('A#1', W='12')
     moi = ra_soat.copied_row(r)
     assert {c: moi[c] for c, _ in review.DATA_COLUMNS} == {c: r[c] for c, _ in review.DATA_COLUMNS}
-    assert (moi['_ma_ho_so'], moi['_trang_thai'], moi['_ghi_chu']) == ('A', review.STATUS_CHUA, 'Chép từ dòng A#1')
+    assert (moi['_ma_ho_so'], moi['_trang_thai'], moi['_ghi_chu']) == ('A', review.STATUS_PENDING, 'Chép từ dòng A#1')
     assert (moi['_file_gcn'], moi['_file_gt']) == ('A-GCN.pdf', 'A-GT.pdf')
     tay = _row('A#tay1', _file_gcn='', _file_gt='')                      # chép từ dòng tay cũ (chưa ghi ảnh): lấy ảnh của hồ sơ
     assert ra_soat.copied_row(tay, [_row('B#1', _file_gcn='B.pdf'), r, tay])['_file_gcn'] == 'A-GCN.pdf'
@@ -212,11 +212,11 @@ def test_update_review_id_tay_sau_khi_xoa_khong_trung(tmp_path):
     p = tmp_path / 'ra_soat.xlsx'
     review.write_review(p, [_row('A#1')], [], {'A': (1, 1)})
     review.update_review(p, {}, new_rows=[{'_ma_ho_so': 'A', 'H': 'X'}, {'_ma_ho_so': 'A', 'H': 'Y'}])
-    review.xoa_dong_review(p, 'A#tay1')
+    review.delete_review_row(p, 'A#tay1')
     review.update_review(p, {}, new_rows=[ra_soat.copied_row(next(r for r in review.read_review(p) if r['_id'] == 'A#1'))])
     rows = review.read_review(p)
     assert [r['_id'] for r in rows] == ['A#1', 'A#tay2', 'A#tay3']
-    assert rows[2]['_trang_thai'] == review.STATUS_CHUA and rows[2]['J'] == date(1970, 1, 1) and rows[2]['C'] == 'AB 1'
+    assert rows[2]['_trang_thai'] == review.STATUS_PENDING and rows[2]['J'] == date(1970, 1, 1) and rows[2]['C'] == 'AB 1'
 
 
 def test_record_pages_and_jpeg_size(tmp_path):

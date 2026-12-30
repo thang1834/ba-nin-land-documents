@@ -11,6 +11,6 @@ thêm sheet DoiChieu ở cuối.
 
 Báo cáo thật và mọi `*.xlsx` khác ở đây vẫn bị `.gitignore` loại.
 
-Thay mẫu khác: giữ sheet BIEU 01 / TrangThaiXacThucSoGiayTo / CachNhap, tiêu đề các cột (`excel_report.TIEU_DE`), công thức dòng 5 ở đủ
+Thay mẫu khác: giữ sheet BIEU 01 / TrangThaiXacThucSoGiayTo / CachNhap, tiêu đề các cột (`excel_report.TITLE`), công thức dòng 5 ở đủ
 14 cột trên (cổng kiểm của `scripts/ocr/excel_report.py`), xóa dữ liệu từ dòng 6 và giá trị nhập ở dòng 5, rồi chạy
 `test_mau_bao_cao_trang` và `test_write_report_structure`.

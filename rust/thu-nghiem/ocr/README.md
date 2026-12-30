@@ -37,7 +37,7 @@ Chưa thuộc thử nghiệm này: dò góc, làm rõ, QR thẻ (khoảng 35 hà
 
 **Mốc so:** chính bản Python, CPU so với CUDA trên 34 trang thật, chỉ trùng 98,5 % dòng (982/997), thiếu 1 hộp, 6 hộp lệch 1 px, 24 ký tự khác. Ba dòng (mỗi dòng 1 ký tự) Rust lệch trên CUDA nhỏ hơn mức dao động đó 5 lần về số dòng.
 
-**Cả đường đọc mã của trang Đổi tên** (`_doc_trang`: nhận loại trang, rồi bỏ phiếu 5–7 biến thể), 30 file GCN thật, CPU, chỉ thay `toa_do.khung_dong` bằng Rust: 59/59 trang trùng loại và số từ khóa; 18 bìa, 17 có mã, 10 chắc; **18/18 trùng mã, cần kiểm, lý do, ứng viên và khung mã**. Tổng 199 giây (Python) và 187 giây (Rust).
+**Cả đường đọc mã của trang Đổi tên** (`_doc_trang`: nhận loại trang, rồi bỏ phiếu 5–7 biến thể), 30 file GCN thật, CPU, chỉ thay `toa_do.row_frames` bằng Rust: 59/59 trang trùng loại và số từ khóa; 18 bìa, 17 có mã, 10 chắc; **18/18 trùng mã, cần kiểm, lý do, ứng viên và khung mã**. Tổng 199 giây (Python) và 187 giây (Rust).
 
 ### Thời gian, bộ nhớ
 
@@ -95,7 +95,7 @@ Một ca nhạy: điểm xoay dòng 0,9008 so với ngưỡng 0,9, một điểm
 - API đổi giữa các bản rc (rc.15 bắt buộc truyền `Environment` vào `Session::builder`). Ghim `=2.0.0-rc.15`, mỗi lần nâng onnxruntime phải đọc lại.
 - Tắt `default-features`: mặc định có `download-binaries` (tải onnxruntime lúc biên dịch).
 - **Bẫy DLL:** không đặt `ORT_DYLIB_PATH` thì `LoadLibrary` có thể vớ `C:\Windows\System32\onnxruntime.dll` **1.17** của Windows; không bật tính năng `api-*` thì `ort` nhận luôn (tối thiểu 1.17), tới lúc nạp mô hình mới báo `Unsupported model IR version: 10`. Bản dùng thật: bật `api-31` và gọi `ort::init_from(<đường dẫn tuyệt đối>)`; cách này trả lỗi, còn nạp ngầm sai đường dẫn thì **panic**.
-- Đặt `error_on_failure()` cho CUDA / DirectML: thiếu DLL là báo lỗi ngay, không lặng lẽ lùi CPU như `toa_do._kiem_gpu_that` đang phải dò.
+- Đặt `error_on_failure()` cho CUDA / DirectML: thiếu DLL là báo lỗi ngay, không lặng lẽ lùi CPU như `toa_do._check_real_gpu` đang phải dò.
 
 ## 5. CUDA, DirectML, Linux ARM64
 

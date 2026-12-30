@@ -222,7 +222,7 @@ def _child_main(job, memory_limit):
             cause = cause.__cause__ or cause.__context__
         if cause is not None:
             header = {'ok': False, 'loai': 'qua_nang'}
-        elif type(e).__name__ == 'LoiPhieu':
+        elif type(e).__name__ == 'ParcelSheetError':
             header.update(loai='phieu', ma=e.code, trang_thai=e.status)
     result_stream.write(json.dumps(header, ensure_ascii=False).encode('utf-8') + b'\n')
     for b in blocks:

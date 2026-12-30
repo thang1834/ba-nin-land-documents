@@ -61,12 +61,12 @@ def test_buoc5_xuat_ho_so_hai_cach(dia_ban_tam, monkeypatch, capsys):
     b4 = load_script('4_ocr_processor.py')
     _chuan_bi(b4, monkeypatch, [])
     nguon = config.thu_muc_nguon_ocr('An Đức')
-    ingest.luu_tai_len([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g')), ('HS2 - GT.pdf', P('2t'))],
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t')), ('HS2 - GCN.pdf', P('2g')), ('HS2 - GT.pdf', P('2t'))],
                        nguon)
     _chay(b4, monkeypatch, capsys, '--don-vi', 'An Đức')
     td = config.thu_muc_dot('ocr_an_duc')
     bang = _bang(td['RA_SOAT'])
-    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DA if i.startswith('HS1') else review.STATUS_LOAI}
+    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DONE if i.startswith('HS1') else review.STATUS_REJECTED}
                                          for i in bang})                      # HS2 loại bỏ → không có trong Data gốc, không chép
     goc = sorted(p.relative_to(td['HO_SO']).as_posix() for p in td['HO_SO'].rglob('*.pdf'))
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
@@ -121,7 +121,7 @@ def test_buoc5_phien_ddk_xuat_theo_c_loai_5_va_so(dia_ban_tam, monkeypatch, caps
     td = config.thu_muc_dot(PHIEN)
     bang = _bang(td['RA_SOAT'])
     assert set(bang) == {f'{MA}#1', f'{MA}#2'}
-    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DA} for i in bang})
+    review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DONE} for i in bang})
     so = _so(dia_ban_tam, '23_67', '23_68', '1_1')
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
 

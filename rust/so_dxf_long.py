@@ -1,6 +1,6 @@
 """
 Kiểm chéo INSERT lồng: DXF giả sinh ngẫu nhiên (hạt cố định) bằng ezdxf — 2–3 lớp block, block cha / con xoay, lật trục đùn, tỷ lệ
-âm / không đều / tỷ lệ z, gốc block khác 0, block tự gọi lại — đọc bằng `doc_dgn.doc_dxf` (ezdxf) và `dxf_sang_raw` (Rust,
+âm / không đều / tỷ lệ z, gốc block khác 0, block tự gọi lại — đọc bằng `doc_dgn.read_dxf` (ezdxf) và `dxf_sang_raw` (Rust,
 `ban_do::dxf`), so dữ liệu thô từng bit. Không dùng dữ liệu thật.
 
   cargo build --release -p ban_do --example dxf_sang_raw
@@ -84,7 +84,7 @@ def main(argv=None):
             if not q.exists():
                 kq['rust_nhuong'] += 1
                 continue
-            py = json.loads(json.dumps(doc_dgn.doc_dxf(tm / f'{j}.dxf', log=lambda s: None)))
+            py = json.loads(json.dumps(doc_dgn.read_dxf(tm / f'{j}.dxf', log=lambda s: None)))
             kq['trung' if py == json.loads(q.read_text(encoding='utf-8')) else 'lech'] += 1
     finally:
         shutil.rmtree(tm, ignore_errors=True)

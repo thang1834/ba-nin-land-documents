@@ -135,9 +135,9 @@ def parcel_sheets(path):
         workbook.close()
 
 
-def load(path, missing_columns=None, sheet=None):
+def load(path, missing=None, sheet=None):
     """→ (danh sách dict theo ALL_COLUMNS, mtime) của sheet thửa `sheet` (mặc định THEO DÕI; HỒ SƠ OCR — 06/11/2026). Giá trị chuỗi NFC
-    (T.chuan_so, như load_kho đọc Sheet đã NFC); Kiểm tra tính lại bằng check_rules. missing_columns (list): nhận thêm các cột sổ chưa có
+    (T.chuan_so, như load_kho đọc Sheet đã NFC); Kiểm tra tính lại bằng check_rules. missing (list): nhận thêm các cột sổ chưa có
     (cot_thieu — sổ cấu trúc cũ; ô của chúng để trống). Sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel) → ValueError có câu
     cách xử lý; không có sheet HỒ SƠ OCR → danh sách rỗng."""
     path = Path(path)
@@ -157,8 +157,8 @@ def load(path, missing_columns=None, sheet=None):
     if not rows:
         return [], path.stat().st_mtime
     header = [_text(cell) for cell in rows[0]]
-    if missing_columns is not None:
-        missing_columns += missing_columns(header)
+    if missing is not None:
+        missing += missing_columns(header)
     records = []
     for row in rows[1:]:
         if all(value in (None, '') for value in row):

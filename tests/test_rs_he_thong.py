@@ -245,7 +245,7 @@ def _dong(ma):
 def _ocr_gia(b4):
     """Như process_ho_so: ghi <Mã>.json vào ho_so/<Mã>/, trả (dòng, số vấn đề, thống kê)."""
     def ocr(ma, docs, ho_so_dir, out_dir, skip_ocr, engine='tesseract'):
-        d = ingest.thu_muc_ho_so_ket_qua(out_dir, ma)
+        d = ingest.result_dossier_folder(out_dir, ma)
         d.mkdir(parents=True, exist_ok=True)
         r = _dong(ma)
         (d / f'{ingest.safe_stem(ma)}.json').write_text(
@@ -259,7 +259,7 @@ def _ocr_gia(b4):
 def _chuan_bi(b4, monkeypatch):
     monkeypatch.setattr(b4, 'process_ho_so', _ocr_gia(b4))
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
-    monkeypatch.setattr(b4.llm_ocr, 'kiem_ket_noi', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
+    monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
 
 
 def _chay(b4, monkeypatch, *tham_so):
@@ -302,7 +302,7 @@ def _ra_soat_da_kiem(path, mas):
     wb = openpyxl.load_workbook(path)
     ws = wb[review.SHEET]
     for r in range(2, ws.max_row + 1):
-        ws.cell(r, 3).value = review.STATUS_DA
+        ws.cell(r, 3).value = review.STATUS_DONE
     wb.save(path)
     return path
 
@@ -769,7 +769,7 @@ MA_RAW = {'doan': [{'level': 'Level 10', 'kind': 'line', 'pts': [(x + 406503, y 
 
 
 class _PhienGia:
-    moi = True
+    is_own_process = True
 
     def __init__(self, *a, **k):
         pass
@@ -785,7 +785,7 @@ class TestC2cMaPhienXongBanDo:
     """Rà soát C2c — T8-105: config.thu_muc_dot ghép base/nfc(ma_dot) không kiểm mã phiên ('..', đường dẫn tuyệt đối, '/', '\\', ':',
     ký tự Windows cấm, mã rỗng trỏ ra ngoài dot/ của địa bàn); dòng lệnh của mọi script bước báo ✗ thay traceback.
     T9-904: dòng 'XONG: n/m tờ ghi vào …' của xuat_ban_do.py trừ cả lỗi giai đoạn 1 (file không đọc được) vào số tờ giai đoạn 2 đã ghi.
-    Không cần MicroStation: PhienMicroStation / doc_dgn.doc thay bằng bản giả."""
+    Không cần MicroStation: PhienMicroStation / doc_dgn.read thay bằng bản giả."""
 
     @pytest.mark.parametrize('ma', ['..', '../ngoai', 'a/b', 'a\\b', '', 'phien:1', 'a?b', 'phien.'])
     def test_t8_105_ma_phien_khong_hop_le_phai_bi_tu_choi(self, tmp_path, ma):
@@ -822,13 +822,13 @@ class TestC2cMaPhienXongBanDo:
         import xuat_ban_do as X
         from ban_do import doc_dgn
 
-        def doc_gia(path, log=print, cach='dxf', pid_dir=None, ms=None):
+        def doc_gia(path, log=print, method='dxf', pid_dir=None, ms=None):
             if Path(path).name == 'DC82.dgn':
-                raise doc_dgn.LoiMicroStation(f'MicroStation không mở được {path}: (-2147023174, RPC server unavailable)')
+                raise doc_dgn.MicroStationError(f'MicroStation không mở được {path}: (-2147023174, RPC server unavailable)')
             return json.loads(json.dumps(MA_RAW))
 
-        monkeypatch.setattr(doc_dgn, 'PhienMicroStation', _PhienGia)
-        monkeypatch.setattr(doc_dgn, 'doc', doc_gia)
+        monkeypatch.setattr(doc_dgn, 'MicroStationSession', _PhienGia)
+        monkeypatch.setattr(doc_dgn, 'read', doc_gia)
         for ten in ('DC81.dgn', 'DC82.dgn'):
             (tmp_path / ten).write_bytes(b'')
         out = tmp_path / 'ban_do'
@@ -845,8 +845,8 @@ class TestC2cMaPhienXongBanDo:
         """Đối chứng (xanh trước và sau): không có file đọc lỗi thì dòng XONG đếm đúng."""
         import xuat_ban_do as X
         from ban_do import doc_dgn
-        monkeypatch.setattr(doc_dgn, 'PhienMicroStation', _PhienGia)
-        monkeypatch.setattr(doc_dgn, 'doc', lambda *a, **k: json.loads(json.dumps(MA_RAW)))
+        monkeypatch.setattr(doc_dgn, 'MicroStationSession', _PhienGia)
+        monkeypatch.setattr(doc_dgn, 'read', lambda *a, **k: json.loads(json.dumps(MA_RAW)))
         (tmp_path / 'DC81.dgn').write_bytes(b'')
         out = tmp_path / 'ban_do'
         assert X.main(['--dgn', str(tmp_path / 'DC81.dgn'), '--out', str(out), '--doc-lai', '--song-song', '1', '--phien-ms', '1']) == 0
@@ -916,9 +916,9 @@ def _ms_gia(monkeypatch, tam, them_model=()):
     from contextlib import contextmanager
     from ban_do import doc_dgn
     monkeypatch.setattr(tempfile, 'tempdir', str(tam))
-    monkeypatch.setattr(doc_dgn, 'duong_dan_ansi', lambda p: str(p))
+    monkeypatch.setattr(doc_dgn, 'ansi_path', lambda p: str(p))
     monkeypatch.setattr(doc_dgn.time, 'sleep', lambda s: None)
-    monkeypatch.setattr(doc_dgn, 'doc_dxf', lambda f, log=print: {'doan': [], 'texts': []})
+    monkeypatch.setattr(doc_dgn, 'read_dxf', lambda f, log=print: {'doan': [], 'texts': []})
 
     class Hang:
         @staticmethod
@@ -928,12 +928,12 @@ def _ms_gia(monkeypatch, tam, them_model=()):
             for m in them_model:
                 (dich.parent / f'{dich.stem}_{m}.dxf').write_bytes(b'0\nSECTION\n0\nEOF\n')
 
-    ms = SimpleNamespace(app=SimpleNamespace(CadInputQueue=Hang), mo=lambda p: None)
+    ms = SimpleNamespace(app=SimpleNamespace(CadInputQueue=Hang), open=lambda p: None)
 
     @contextmanager
     def phien(m, pid_dir, log):
         yield ms
-    monkeypatch.setattr(doc_dgn, '_phien', phien)
+    monkeypatch.setattr(doc_dgn, '_session', phien)
     return doc_dgn
 
 
@@ -1030,9 +1030,9 @@ class TestC6TienTrinh:
         chu = _pid_da_chet()
         (tmp_path / f'microstation_{mo_coi.pid}.pid').write_text(f'{mo_coi.pid}\t{chu}\n', encoding='utf-8')
         chan = ChanTaskkill(monkeypatch, tat=lambda pid: may.song.pop(pid, None))
-        with doc_dgn.PhienMicroStation(pid_dir=tmp_path) as ms:
-            assert ms.moi and ms.pid != mo_coi.pid, 'lượt đọc bám vào MicroStation mồ côi'
-            ms.mo(tmp_path / 'DC81.dgn')
+        with doc_dgn.MicroStationSession(pid_dir=tmp_path) as ms:
+            assert ms.is_own_process and ms.pid != mo_coi.pid, 'lượt đọc bám vào MicroStation mồ côi'
+            ms.open(tmp_path / 'DC81.dgn')
         assert chan.nham(mo_coi.pid) == [['taskkill', '/PID', str(mo_coi.pid), '/F']]
         assert mo_coi.pid not in may.song and not list(tmp_path.glob('microstation*.pid'))
 
@@ -1042,8 +1042,8 @@ class TestC6TienTrinh:
         cua_luot_kia = may.mo_tay('lượt đọc đang chạy')
         (tmp_path / f'microstation_{cua_luot_kia.pid}.pid').write_text(f'{cua_luot_kia.pid}\t{os.getpid()}\n', encoding='utf-8')
         chan = ChanTaskkill(monkeypatch, tat=lambda pid: may.song.pop(pid, None))
-        with pytest.raises(doc_dgn.MicroStationDangMo):
-            with doc_dgn.PhienMicroStation(pid_dir=tmp_path):
+        with pytest.raises(doc_dgn.MicroStationAlreadyOpen):
+            with doc_dgn.MicroStationSession(pid_dir=tmp_path):
                 pass
         assert not chan.goi and cua_luot_kia.pid in may.song and (tmp_path / f'microstation_{cua_luot_kia.pid}.pid').exists()
 
@@ -1054,8 +1054,8 @@ class TestC6TienTrinh:
         from ban_do import doc_dgn
         m = _MayNhieuPhien()
         sys.modules['win32com.client'].DispatchEx = m.dispatch_ex
-        monkeypatch.setattr(doc_dgn, '_pid_ustation', lambda: set(m.song))
-        phien = [doc_dgn.PhienMicroStation(pid_dir=tmp_path, log=lambda *_: None).__enter__() for _ in range(2)]
+        monkeypatch.setattr(doc_dgn, '_ustation_pid', lambda: set(m.song))
+        phien = [doc_dgn.MicroStationSession(pid_dir=tmp_path, log=lambda *_: None).__enter__() for _ in range(2)]
         assert len({p.pid for p in phien}) == 2 and len(list(tmp_path.glob('microstation*.pid'))) >= 1
         rao = threading.Barrier(2, timeout=5)
         that = Path.read_text
@@ -1083,9 +1083,9 @@ class TestC6TienTrinh:
         tam = tmp_path / 'temp'
         tam.mkdir()
         doc_dgn = _ms_gia(monkeypatch, tam)
-        monkeypatch.setattr(doc_dgn.xuat_dxf, '__defaults__', (None, print, 0, None))      # hết giờ ngay (thay 1800 s)
-        with pytest.raises(doc_dgn.LoiMicroStation):
-            doc_dgn.doc(tmp_path / 'DC301.dgn', log=lambda *a: None)
+        monkeypatch.setattr(doc_dgn.export_dxf, '__defaults__', (None, print, 0, None))      # hết giờ ngay (thay 1800 s)
+        with pytest.raises(doc_dgn.MicroStationError):
+            doc_dgn.read(tmp_path / 'DC301.dgn', log=lambda *a: None)
         con = sorted(p.name for p in tam.glob('gtdd_*'))
         assert con == [], f'DXF tạm còn lại trong %TEMP% sau khi hết giờ chờ: {len(con)} file'
 
@@ -1094,7 +1094,7 @@ class TestC6TienTrinh:
         tam = tmp_path / 'temp'
         tam.mkdir()
         doc_dgn = _ms_gia(monkeypatch, tam, them_model=('Sheet', 'Floor Plan'))
-        doc_dgn.doc(tmp_path / 'DC301.dgn', log=lambda *a: None)
+        doc_dgn.read(tmp_path / 'DC301.dgn', log=lambda *a: None)
         con = sorted(p.name for p in tam.glob('gtdd_*'))
         assert con == [], f'DXF tạm của model phụ còn lại trong %TEMP% sau một lần đọc thành công: {len(con)} file'
 
@@ -1102,7 +1102,7 @@ class TestC6TienTrinh:
         tam = tmp_path / 'temp'
         tam.mkdir()
         doc_dgn = _ms_gia(monkeypatch, tam)
-        assert doc_dgn.doc(tmp_path / 'DC301.dgn', log=lambda *a: None) == {'doan': [], 'texts': []}
+        assert doc_dgn.read(tmp_path / 'DC301.dgn', log=lambda *a: None) == {'doan': [], 'texts': []}
         assert list(tam.glob('gtdd_*')) == []
 
     def test_t9_902_dxf_sot_cua_lan_huy_truoc_duoc_don_o_lan_doc_sau(self, tmp_path, monkeypatch):
@@ -1122,7 +1122,7 @@ class TestC6TienTrinh:
         khac.write_bytes(b'x')
         t = time.time() - 2 * 3600
         os.utime(khac, (t, t))
-        doc_dgn.doc(tmp_path / 'DC301.dgn', log=lambda *a: None)
+        doc_dgn.read(tmp_path / 'DC301.dgn', log=lambda *a: None)
         assert not any(f.exists() for f in cu), 'DXF tạm sót từ lần Hủy trước còn trong %TEMP%'
         assert dang_ghi.exists() and khac.exists()
 
@@ -1169,10 +1169,10 @@ class TestC6SauReview:
         f.write_text(f'{cua_toi.pid}\t{_pid_da_chet()}\n', encoding='utf-8')
         t = time.time() - 10 * 24 * 3600                                 # file của lần đọc 10 ngày trước
         os.utime(f, (t, t))
-        monkeypatch.setattr(doc_dgn, '_tao_luc', lambda pid: time.time() - 60, raising=False)     # ustation mới mở 1 phút trước
+        monkeypatch.setattr(doc_dgn, '_created_at', lambda pid: time.time() - 60, raising=False)     # ustation mới mở 1 phút trước
         chan = ChanTaskkill(monkeypatch, tat=lambda pid: may.song.pop(pid, None))
-        with pytest.raises(doc_dgn.MicroStationDangMo):
-            with doc_dgn.PhienMicroStation(pid_dir=tmp_path, log=lambda *_: None):
+        with pytest.raises(doc_dgn.MicroStationAlreadyOpen):
+            with doc_dgn.MicroStationSession(pid_dir=tmp_path, log=lambda *_: None):
                 pass
         assert not chan.goi, f'đã taskkill MicroStation người dùng mở (PID tái cấp): {chan.goi}'
         assert cua_toi.pid in may.song and not cua_toi.thoat

@@ -81,15 +81,15 @@ def dia_ban(cfg, don_vi=None):
     """Cấu hình địa bàn giả: mã xã (chuỗi, hay dict địa chỉ → mã), bảng quy đổi tờ; thôn của phiên (GTDD_DON_VI)."""
     cfg = cfg or {}
     mx, bang = cfg.get('ma_xa'), cfg.get('bang')
-    cu = validate.bang_quy_doi_to, dia_chi.ma_xa, os.environ.get(validate.DON_VI_ENV)
-    validate.bang_quy_doi_to = lambda: copy.deepcopy(bang)
-    dia_chi.ma_xa = lambda s: mx if isinstance(mx, str) else (mx or {}).get(s, '') if isinstance(mx, dict) else ''
-    validate.dat_don_vi(don_vi)
+    cu = validate.sheet_conversion_table, dia_chi.commune_code, os.environ.get(validate.UNIT_ENV)
+    validate.sheet_conversion_table = lambda: copy.deepcopy(bang)
+    dia_chi.commune_code = lambda s: mx if isinstance(mx, str) else (mx or {}).get(s, '') if isinstance(mx, dict) else ''
+    validate.set_unit(don_vi)
     try:
         yield
     finally:
-        validate.bang_quy_doi_to, dia_chi.ma_xa = cu[0], cu[1]
-        validate.dat_don_vi(cu[2])
+        validate.sheet_conversion_table, dia_chi.commune_code = cu[0], cu[1]
+        validate.set_unit(cu[2])
 
 
 @contextlib.contextmanager
@@ -187,7 +187,7 @@ def p_ghep_bang(cac_hs, ra_soat, reviewed, cac_bang, thu_muc, nhan, cfg, don_vi)
 
 def p_ghep_don_vi(ma, manifest, rows, cfg):
     with dia_ban(cfg, None):
-        g = B5._ghep_don_vi(ma, manifest, lambda: {'rows': rows, 'la': os.environ.get(validate.DON_VI_ENV) or '<None>'})
+        g = B5._ghep_don_vi(ma, manifest, lambda: {'rows': rows, 'la': os.environ.get(validate.UNIT_ENV) or '<None>'})
     return [g['rows'], g['la']]
 
 
@@ -409,9 +409,9 @@ def gia_tri_bang(rd, c, v):
         return ''
     if c in ('D', 'J'):
         try:
-            return date.fromisoformat(str(v)) if len(str(v)) == 10 else review.nam_sinh(v) or (str(v) if c == 'J' else '')
+            return date.fromisoformat(str(v)) if len(str(v)) == 10 else review.birth_year(v) or (str(v) if c == 'J' else '')
         except ValueError:
-            return review.nam_sinh(v) or (str(v) if c == 'J' else '')
+            return review.birth_year(v) or (str(v) if c == 'J' else '')
     if c in ('AA', 'AF', 'AK'):
         try:
             return float(v)
@@ -420,7 +420,7 @@ def gia_tri_bang(rd, c, v):
     s = unicodedata.normalize('NFC', str(v)).strip()
     if c in review.TEXT_COLS and s.endswith('.0') and s[:-2].isdigit():
         s = s[:-2]
-    return review.sach(s)
+    return review.clean(s)
 
 
 def dong_bang(rd, r, cot, trang_thai=None):
@@ -555,7 +555,7 @@ def ca_don_le(rd):
     cac_hs, reviewed = phien_ngau_nhien(rd, 'ocr_an_duc', ddk)
     don_vi = chon(rd, [None, 'An Đức', 'Vũ Xá'])
     if ham == 'merge_review':
-        jr = [B5._restore_dates(review.sach_sau(dict(r, _id=r.get('_id') or f"{h['ma_ho_so']}#{n}")))
+        jr = [B5._restore_dates(review.deep_clean(dict(r, _id=r.get('_id') or f"{h['ma_ho_so']}#{n}")))
               for h in cac_hs for n, r in enumerate(h['rows'], 1)]
         return ham, [jr, reviewed, cfg, don_vi]
     if ham == 'ghep_bang':
@@ -564,7 +564,7 @@ def ca_don_le(rd):
         moi = rd.sample(['ra_soat_moi_20261101_101010.xlsx', 'ra_soat_moi_20261105_080000.xlsx', 'ra_soat_moi_20261106_080000.xlsx',
                          'ra_soat_moi_20261107_080000.xlsx', 'ra_soat_moi_x.xlsx'], rd.randint(0, 5))
         return ham, [cac_hs, bang, reviewed, moi, chon(rd, [None, '/g/dot/p']), chon(rd, ['', '[An Đức] ']), cfg, don_vi]
-    rows = p_merge_review([B5._restore_dates(review.sach_sau(dict(r, _id=r.get('_id') or f"{h['ma_ho_so']}#{n}")))
+    rows = p_merge_review([B5._restore_dates(review.deep_clean(dict(r, _id=r.get('_id') or f"{h['ma_ho_so']}#{n}")))
                            for h in cac_hs for n, r in enumerate(h['rows'], 1)], ban_sao(reviewed), cfg, don_vi)[0]
     if ham == 'ghep_don_vi':
         return ham, [chon(rd, ['ocr_an_duc', 'p1']), chon(rd, [{}, {'don_vi': 'An Đức'}, {'don_vi': '  Vũ Xá '}, {'don_vi': '  '}]), rows, cfg]
@@ -633,10 +633,10 @@ def kich_ban(rd):
             for loai, ten in (('GCN', f'{ma_h}-GCN.pdf'), ('GT', chon(rd, [f'{ma_h}-GT.pdf', 'scan.pdf', f'{ma_h} - gt.pdf']))):
                 if rd.random() < 0.85:
                     tt = chon(rd, ['ok'] * 6 + ['loi'])
-                    manifest['files'].append({'ma_ho_so': ma_h, 'trang_thai': tt, 'loai': loai, 'duong_dan': f'{ingest.ten_thu_muc_ho_so(ma_h)}\\{ten}',
+                    manifest['files'].append({'ma_ho_so': ma_h, 'trang_thai': tt, 'loai': loai, 'duong_dan': f'{ingest.dossier_folder_name(ma_h)}\\{ten}',
                                               'ten_file': ten, 'ly_do': '' if tt == 'ok' else 'Không đọc được'})
                     if rd.random() < 0.9:
-                        pdf.append(f'{ingest.ten_thu_muc_ho_so(ma_h)}/{ten}')
+                        pdf.append(f'{ingest.dossier_folder_name(ma_h)}/{ten}')
         phien[ma] = {
             'tong_ket': chon(rd, [{'pdf_hop_le': rd.randint(1, 9), 'pdf_bo_qua': 0, 'pdf_loi': rd.randint(0, 2), 'ho_so': len(cac_hs),
                                    'ty_le': 0.5, 'ghi_chu': 'gia'}] * 12 + [None, 'HONG']),
@@ -722,9 +722,9 @@ def chay_ca(kb):
             elif v is not None:
                 (d / f'{ten}.json').write_text(json.dumps(v, ensure_ascii=False), encoding='utf-8')
         for hs in p['ho_so']:
-            t = d / 'ho_so' / ingest.ten_thu_muc_ho_so(hs['ma_ho_so'])
+            t = d / 'ho_so' / ingest.dossier_folder_name(hs['ma_ho_so'])
             t.mkdir(parents=True, exist_ok=True)
-            (t / f'{ingest.ten_thu_muc_ho_so(hs["ma_ho_so"])}.json').write_text(json.dumps(hs, ensure_ascii=False), encoding='utf-8')
+            (t / f'{ingest.dossier_folder_name(hs["ma_ho_so"])}.json').write_text(json.dumps(hs, ensure_ascii=False), encoding='utf-8')
         for f in p['pdf']:
             (d / 'ho_so' / f).parent.mkdir(parents=True, exist_ok=True)
             (d / 'ho_so' / f).write_bytes(b'%PDF')
@@ -750,7 +750,7 @@ def chay_ca(kb):
         'goc': str(GOC), 'dia_ban': kb['dia_ban'], 'thon': kb['thon'], 'cau_khai': config.cau_khai_dia_ban('thon'),
         'co_tong_ket': [m for m in ten_phien if not config.loi_ma_phien(m) and (GOC / 'dot' / m / 'tong_ket.json').exists()],
         'phien': {m: {'doc': doc_phien_gia(m), 'bang': str(config.bang_ra_soat(GOC / 'dot' / m)),
-                      'json': [json.loads(p.read_text(encoding='utf-8')) for p in ingest.tim_json_ho_so(GOC / 'dot' / m)],
+                      'json': [json.loads(p.read_text(encoding='utf-8')) for p in ingest.find_dossier_json(GOC / 'dot' / m)],
                       'bang_moi': [p.name for p in (GOC / 'dot' / m).glob('ra_soat_moi_*.xlsx')]}
                   for m in ten_phien if not config.loi_ma_phien(m)},
         'bang_dong': bang_dong, 'tep_co_san': sorted(str(p) for p in GOC.rglob('*') if p.is_file()),

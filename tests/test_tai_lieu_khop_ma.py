@@ -477,7 +477,7 @@ def test_huong_dan_chi_tiet_khop_huong_dan_su_dung_va_form():
 def test_vw_moi_tai_lieu_noi_cung_mot_cach():
     """Người dùng chốt 29/10/2026 (T10-105): V/W máy tính từ T/U (02/11/2026: theo bảng quy đổi tờ của địa bàn — Việt Yên tờ < 55
     cộng 100, Cẩm Lý theo bảng của xã), Bước 5 tính lại khi trống, người kiểm sửa tay
-    khi khác bản đồ địa chính — đúng như mã (validate.to_thua_bddc). Trước đó Hướng dẫn chi tiết mục 6 xếp V/W vào cột công thức
+    khi khác bản đồ địa chính — đúng như mã (validate.sheet_parcel_bddc). Trước đó Hướng dẫn chi tiết mục 6 xếp V/W vào cột công thức
     'không nhập tay', docs/bao-tri.md bảo 'tra bản đồ địa chính hiện hành để điền'."""
     nguon = {'HUONG_DAN_SU_DUNG.md': _doc(HD),
              'docs/bao-tri.md': _doc(ROOT / 'docs' / 'bao-tri.md'), 'docs/cac-buoc.md': _doc(ROOT / 'docs' / 'cac-buoc.md')}

@@ -67,8 +67,8 @@ if kb == 'ocr':
     moi = {c: '' for c, _ in review.DATA_COLUMNS}
     moi.update({'_id': 'HS2#1', '_ma_ho_so': 'HS2', 'H': 'LÊ VĂN GIẢ', '_file_gcn': 'HS2-GCN.pdf', '_phan_loai': 'Thiếu', '_issues': [],
                 '_fields_src': {}})
-    review.noi_review(dot / 'ra_soat.xlsx', [moi], [], {'HS2': (1, 0)})
-    review.update_review(dot / 'ra_soat.xlsx', {'HS1#2': {'_trang_thai': review.STATUS_LOAI, '_ghi_chu': 'Đã OCR lại lúc 20:00'}})
+    review.append_review(dot / 'ra_soat.xlsx', [moi], [], {'HS2': (1, 0)})
+    review.update_review(dot / 'ra_soat.xlsx', {'HS1#2': {'_trang_thai': review.STATUS_REJECTED, '_ghi_chu': 'Đã OCR lại lúc 20:00'}})
     (dot / 'tong_ket.json').write_text(json.dumps({'ho_so': 2}), encoding='utf-8')
     print('   • [1/1] HS2: 1 trang', flush=True)
     print(f'   • [1/1] HS2 xong ({goc})\r\n✅ HOÀN THÀNH')
@@ -338,7 +338,7 @@ def test_ocr_python_rust_cung_yeu_cau_cung_ket_qua(nhi_phan, tmp_path, phien, ma
         assert v['ket_qua']['nguon'] == {'bo': 1, 'them': 1, 'giu_cua_nguoi_khac': 0} and str(tmp_path) not in v['ket_qua']['nhat_ky']
         phien.expire_all()
         dong = {b.ma_dong: b for b in RS.doc_bang(phien, viec['phien_ocr_id'], 'ra_soat.xlsx')}
-        assert list(dong) == ['HS1#1', 'HS1#2', 'HS2#1'] and dong['HS1#2'].trang_thai == review.STATUS_LOAI
+        assert list(dong) == ['HS1#1', 'HS1#2', 'HS2#1'] and dong['HS1#2'].trang_thai == review.STATUS_REJECTED
         assert list(HQ.doc(phien, st['db_id'], 'gcn', 'Thôn A')) == ['HS1/HS1-GCN.pdf', 'HS2/HS2-GCN.pdf']
 
     (py, vet_py, lenh_py), (rs, vet_rs, lenh_rs) = _hai_ban(

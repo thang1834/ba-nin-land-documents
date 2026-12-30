@@ -269,7 +269,7 @@ pub fn gia_tri_doc(c: &str, g: &GiaTri) -> Kq<V> {
         if !nam.is_empty() || c != COT_NGAY_TU_DO {
             return Ok(V::Chu(nam));
         }
-        // validate.ngay(v): str(v or '')
+        // validate.to_date(v): str(v or '')
         let co = !matches!(g, GiaTri::Dung(false) | GiaTri::Nguyen(0) | GiaTri::Luc(Luc::Khoang(0)))
             && !matches!(g, GiaTri::Thuc(x) if *x == 0.0);
         let s = if co { crate::gia::str_o(g)? } else { String::new() };

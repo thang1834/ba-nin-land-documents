@@ -70,7 +70,7 @@ python -X utf8 scripts\ban_do\phan_tich_level_xu_dong.py data\bac_ninh\viet_yen\
 `Get-ChildItem` ở trên rồi sửa đường dẫn cho khớp. Nếu thư mục `raw` không còn, script báo rõ — cần chạy lại
 `xuat_ban_do.py` từ `.dgn` để có file raw trước.)
 
-Điền kết quả vào bảng trên rồi điền vào `ghep.LEVEL_XU_DONG` (`scripts/ban_do/ghep.py` +
+Điền kết quả vào bảng trên rồi điền vào `ghep.FIELD_LINE_LEVELS` (`scripts/ban_do/ghep.py` +
 `rust/crates/ban_do/src/ghep.rs`); xuất lại 313 tờ (`--tu-raw`, không cần MicroStation nếu file raw còn)
 rồi đẩy lên máy chủ (day_len) — lúc đó trang Bản đồ tự dùng lớp có ranh, không cần đổi code
-(`mot_to` ưu tiên `xu_dong` của tờ đã xuất lại; tờ cũ thì tính nhãn từ tên trong thửa).
+(`mot_to` ưu tiên `field_lines` của tờ đã xuất lại; tờ cũ thì tính nhãn từ tên trong thửa).

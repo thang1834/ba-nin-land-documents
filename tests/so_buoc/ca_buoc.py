@@ -312,7 +312,7 @@ def json_hs(phien, ma, f):
     """Sửa JSON hồ sơ <ma> của phiên: f(dict)."""
     def g(db):
         from ocr import ingest
-        p = next(x for x in ingest.tim_json_ho_so(db / 'dot' / phien) if x.stem == ingest.safe_stem(ma))   # cả JSON phẳng kiểu cũ
+        p = next(x for x in ingest.find_dossier_json(db / 'dot' / phien) if x.stem == ingest.safe_stem(ma))   # cả JSON phẳng kiểu cũ
         hs = json.loads(p.read_text(encoding='utf-8'))
         f(hs)
         D.ghi_json(p, hs)

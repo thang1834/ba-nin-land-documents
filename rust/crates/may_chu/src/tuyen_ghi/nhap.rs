@@ -140,7 +140,7 @@ pub(super) fn loi_thieu(cau: &str, thieu: Vec<String>) -> Loi {
     api(StatusCode::CONFLICT, "thieu_tep", cau, Some(("thieu", thieu.into())))
 }
 
-/// `review.sach_sau`: bỏ ký tự điều khiển (openpyxl ILLEGAL_CHARACTERS_RE) ở mọi chuỗi giá trị — khóa giữ nguyên.
+/// `review.deep_clean`: bỏ ký tự điều khiển (openpyxl ILLEGAL_CHARACTERS_RE) ở mọi chuỗi giá trị — khóa giữ nguyên.
 pub(super) fn sach_sau(v: &J) -> J {
     let sach = |s: &str| -> Box<str> {
         s.chars()

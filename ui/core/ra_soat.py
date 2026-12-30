@@ -42,7 +42,7 @@ def parse_date(text, year_only=False):
     text = unicodedata.normalize('NFC', str(text or '')).strip()
     if not text:
         return None
-    if year_only and review.nam_sinh(text):
+    if year_only and review.birth_year(text):
         return text
     if match := re.fullmatch(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T]\d{1,2}:\d{2}(?::\d{2})?)?', text):
         year, month, day = map(int, match.groups())
@@ -89,8 +89,8 @@ def date_for_picker(value):
         value = value.date()
     if isinstance(value, date):
         return (value, '', '') if DATE_MIN <= value <= DATE_MAX else (None, '', value.isoformat())
-    if review.nam_sinh(value):
-        return None, review.nam_sinh(value), ''
+    if review.birth_year(value):
+        return None, review.birth_year(value), ''
     text = unicodedata.normalize('NFC', str(value or '')).strip()
     if not text:
         return None, '', ''
@@ -158,7 +158,7 @@ def row_changes(row, values, status, note):
 
 def warning_row(row):
     """Adapter: dòng của read_review(full=True) có _issues là chuỗi ' | ' và không có _fields_src →
-    dạng mà review.muc_canh_bao chấp nhận."""
+    dạng mà review.warning_level chấp nhận."""
     copy_row = dict(row)
     issues = copy_row.get('_issues') or []
     if isinstance(issues, str):
@@ -170,7 +170,7 @@ def warning_row(row):
 
 @loi_rust.chon('muc_canh_bao')
 def warning_level(row):
-    return review.muc_canh_bao(warning_row(row))
+    return review.warning_level(warning_row(row))
 
 
 def delete_block_reason(rows, row):
@@ -196,7 +196,7 @@ def copied_row(row, rows=()):
     Đã kiểm), ghi chú nói chép từ dòng nào. Dạng new_rows của update_review."""
     new_row = {column: row.get(column, '') for column, _ in review.DATA_COLUMNS}
     gcn_file, gt_file = image_files(row, rows)
-    new_row.update({'_ma_ho_so': row['_ma_ho_so'], '_file_gcn': gcn_file, '_file_gt': gt_file, '_trang_thai': review.STATUS_CHUA,
+    new_row.update({'_ma_ho_so': row['_ma_ho_so'], '_file_gcn': gcn_file, '_file_gt': gt_file, '_trang_thai': review.STATUS_PENDING,
                 '_ghi_chu': f'Chép từ dòng {row["_id"]}'})
     return new_row
 
@@ -240,20 +240,20 @@ def form_layout(is_application_row=False):
 
 
 def is_form_row(row):
-    """Dòng thuộc hồ sơ đơn ĐKĐĐ chưa có GCN (ocr/don_dkdd.la_dong_ddk)."""
+    """Dòng thuộc hồ sơ đơn ĐKĐĐ chưa có GCN (ocr/don_dkdd.is_ddk_row)."""
     from ocr import don_dkdd
-    return don_dkdd.la_dong_ddk(row)
+    return don_dkdd.is_ddk_row(row)
 
 
 def form_row_code(values, original, commune_code=None):
-    """C của dòng đơn khi Lưu: mã xã của địa bàn + V + W đang có trên form, V / W thiếu thì T + U (don_dkdd.c_dong, 19/11/2026) —
+    """C của dòng đơn khi Lưu: mã xã của địa bàn + V + W đang có trên form, V / W thiếu thì T + U (don_dkdd.c_row, 19/11/2026) —
     thiếu mã xã hoặc cả hai cặp → ''. Người kiểm sửa tờ / thửa thì C (và tên file xuất ở Bước 5) đổi theo; trang tính sẵn cùng cách
     (ra-soat.ts cDongDon) để C đổi ngay khi gõ. commune_code=None: mã xã của địa bàn đang làm trên máy (config.doc_ma_xa);
     máy chủ trung tâm truyền mã xã của địa bàn trong CSDL (chuỗi, có thể '')."""
     from ocr import don_dkdd
     import config
     get_value = lambda column: values.get(column, original.get(column))                 # noqa: E731
-    return don_dkdd.c_dong(config.doc_ma_xa() if commune_code is None else commune_code, get_value('V'), get_value('W'), get_value('T'), get_value('U'))
+    return don_dkdd.c_row(config.doc_ma_xa() if commune_code is None else commune_code, get_value('V'), get_value('W'), get_value('T'), get_value('U'))
 
 
 # Ô Loại đất 1 / 2 / 3: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác
@@ -282,12 +282,12 @@ def land_type_options(current='', other_codes=(), counts=None):
 # Ô chọn gõ được (07/11/2026, người dùng yêu cầu): R / M / N danh mục cố định; X (địa chỉ thửa) theo thôn của địa bàn + địa chỉ đang có
 # trong bảng. Máy đọc có thể ghi chữ khác danh mục (R "Tặng cho", "Phân chia quyền sử dụng đất chung của hộ gia đình"): giá trị đang có
 # ngoài danh sách đứng ngay sau ô trống như ô Loại đất, không bị đổi khi Lưu.
-FIXED_OPTIONS = {'I': [validate.I_CHET],                        # I: gõ số CCCD, hoặc chọn Chết (22/11/2026)
+FIXED_OPTIONS = {'I': [validate.DEAD_I],                        # I: gõ số CCCD, hoặc chọn Chết (22/11/2026)
                     'R': ['Cho/ Tặng', 'Chuyển Nhượng', 'Thừa Kế'],
                     'M': ['Hộ gia đình', 'Vợ chồng', 'Đồng sử dụng', 'Cộng đồng dân cư', 'Tổ chức', 'Cá nhân'],
                     'N': ['Cá nhân', 'Chủ hộ', 'Chồng', 'Vợ', 'Người đại diện', 'Thành viên'],
                     # Nguồn gốc 1/2/3: sổ đỏ / sổ hồng × đất ở (có thu tiền) / loại khác (không thu tiền) — đúng chữ Bước 5 ghi
-                    **{column: list(validate.NGUON_GOC_MAU.values()) for column in ('AB', 'AG', 'AL')}}
+                    **{column: list(validate.SAMPLE_ORIGIN.values()) for column in ('AB', 'AG', 'AL')}}
 
 
 def hamlet_addresses():
@@ -327,12 +327,12 @@ def hamlet_address(hamlet, addresses=None):
     return next((address for hamlet, address in zip(hamlet_names, addresses) if settings.chuan_tdp(hamlet) == key), '') if len(hamlet_names) == len(addresses) else ''
 
 
-def address_options(rows, hamlet_addresses=None):
-    """Danh sách gợi ý ô X: chỉ địa chỉ 2 cấp của các thôn mới của xã (hamlet_addresses=None: dia_chi_thon() của địa bàn đang làm trên máy;
+def address_options(rows, hamlet_address_list=None):
+    """Danh sách gợi ý ô X: chỉ địa chỉ 2 cấp của các thôn mới của xã (hamlet_address_list=None: hamlet_addresses() của địa bàn đang làm trên máy;
     máy chủ trung tâm truyền danh sách của địa bàn trong CSDL). 21/11/2026, người dùng: "chỉ có những thôn mới đang có của xã mới select
     được thôi" — trước đó danh sách còn kèm mọi chữ máy đọc đã có trong bảng ("An Đức, Cẩm Lý, Bắc Ninh", "11"…). Địa bàn chưa có danh
     sách thôn → địa chỉ đã có trong bảng (nhiều trước, bằng nhau A–Z), như cũ. Ô vẫn gõ tay được giá trị ngoài danh sách."""
-    addresses = hamlet_addresses() if hamlet_addresses is None else hamlet_addresses
+    addresses = hamlet_addresses() if hamlet_address_list is None else hamlet_address_list
     if addresses:
         return list(dict.fromkeys(addresses))
     counts = Counter(str(item.get('X') or '').strip() for item in rows)
@@ -371,7 +371,7 @@ def template_land_type_codes():
     import config
     from ban_do import nhan
     try:
-        return tuple(sorted(nhan.ma_loai_dat_tu_json(json.loads(Path(config.LAND_CODES_JSON).read_text(encoding='utf-8')))))
+        return tuple(sorted(nhan.land_type_codes_from_json(json.loads(Path(config.LAND_CODES_JSON).read_text(encoding='utf-8')))))
     except (OSError, ValueError):
         return ()
 
@@ -620,8 +620,8 @@ def widget_value(column, value):
     tích → chữ dấu chấm thập phân, còn lại → str)."""
     if column in review.DATE_COLS:
         if isinstance(value, date):
-            return value.strftime('%d/%m/%Y')
-        return review.nam_sinh(value) or (str(value or '').strip() if column == BIRTH_DATE_COLUMN else '')
+            return f'{value.day:02d}/{value.month:02d}/{value.year:04d}'   # strftime %Y trên Linux không đệm năm < 1000 (parity Rust: 0999)
+        return review.birth_year(value) or (str(value or '').strip() if column == BIRTH_DATE_COLUMN else '')
     if column in review.NUM_COLS:
         return area_text(value)
     return str(value or '')
@@ -639,7 +639,7 @@ def done_list_for_session(rows, source=None):
     if done_list is None:
         return out
     for item in rows:
-        if item.get('_trang_thai') == review.STATUS_LOAI:
+        if item.get('_trang_thai') == review.STATUS_REJECTED:
             continue
         done_rows = done_list.dong_cua_ma(item.get('C')) or done_list.dong_cua_ma(item.get('_ma_ho_so'))
         if done_rows:

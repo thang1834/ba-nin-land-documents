@@ -81,7 +81,7 @@ def _root_folder(drive, locality_id, locality_name):
                                 f"{{ key='{LOCALITY_PROPERTY}' and value='{int(locality_id)}' }}", fields='id', order_by='createdTime')
     if existing:
         return existing[0]['id']
-    return drive.tao({'name': ROOT_NAME.format(locality_name), 'mimeType': FOLDER_MIME,
+    return drive.create({'name': ROOT_NAME.format(locality_name), 'mimeType': FOLDER_MIME,
                       'properties': {LOCALITY_PROPERTY: str(int(locality_id))}}, fields='id')['id']
 
 
@@ -98,14 +98,14 @@ def _deliver_one(make_drive, store, report_id, locality_id, locality_name, name,
                 'properties': {REPORT_PROPERTY: str(int(report_id)), PATH_PROPERTY: _path_key(path)}}
 
     if _path_key('') not in existing:
-        existing[_path_key('')] = drive.tao(_metadata('', name, _root_folder(drive, locality_id, locality_name), True), fields='id')['id']
+        existing[_path_key('')] = drive.create(_metadata('', name, _root_folder(drive, locality_id, locality_name), True), fields='id')['id']
     report_root = existing[_path_key('')]
 
     def _folder(path):
         """Id of the folder at relative `path` ('' = the report folder); created if missing, parents included."""
         if _path_key(path) not in existing:
             parent, _, item_name = path.rpartition('/')
-            existing[_path_key(path)] = drive.tao(_metadata(path, item_name, _folder(parent), True), fields='id')['id']
+            existing[_path_key(path)] = drive.create(_metadata(path, item_name, _folder(parent), True), fields='id')['id']
         return existing[_path_key(path)]
 
     needed, waiting, missing = [], 0, []
@@ -129,7 +129,7 @@ def _deliver_one(make_drive, store, report_id, locality_id, locality_name, name,
         try:
             if not hasattr(local, 'drive'):
                 local.drive = make_drive()
-            return path, local.drive.sao_chep(source, metadata, fields='id')['id'], None
+            return path, local.drive.copy(source, metadata, fields='id')['id'], None
         except Exception as e:                   # one failing file does not block the others; retried next run
             return path, None, f'{path}: {e}'
     errors = []
