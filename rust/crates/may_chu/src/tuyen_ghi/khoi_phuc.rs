@@ -26,7 +26,7 @@ const NHUONG: Loi = Loi::Nhuong("lịch sử dạng lạ");
 const TEN_RA_SOAT: [&str; 2] = ["trang_thai", "ghi_chu"];
 /// lich_su_doc.AN['ra_soat_dong']
 const AN: [&str; 4] = ["bang", "ma_dong", "ma_ho_so", "phien_ocr_id"];
-/// routers/lich_su.LUOT_TOI_DA: số dòng của một lượt khôi phục được một lần
+/// routers/lich_su.MAX_RESTORE_ROWS: số dòng của một lượt khôi phục được một lần
 const LUOT_TOI_DA: i64 = 500;
 const CHU_LUOT: super::than::Chu = super::than::Chu {
     it: 1,
@@ -134,7 +134,7 @@ fn gia_tri_tho(bg: &BanGhi) -> Kq<Vec<(Box<str>, J)>> {
     Ok(ra)
 }
 
-/// routers/lich_su._cot_khoi_phuc: cột của lần sửa đặt lại được trên dòng (C của dòng đơn luôn tự tính nên bỏ).
+/// routers/lich_su._restorable_columns: cột của lần sửa đặt lại được trên dòng (C của dòng đơn luôn tự tính nên bỏ).
 fn cot_khoi_phuc(bg: &BanGhi, ls: &LanSua) -> Kq<Vec<&'static str>> {
     let don = la_dong_ddk(&rd::dong(bg)?)?;
     let (truoc, sau) = (dict(&ls.truoc)?, dict(&ls.sau)?);
@@ -146,7 +146,7 @@ fn cot_khoi_phuc(bg: &BanGhi, ls: &LanSua) -> Kq<Vec<&'static str>> {
         .collect())
 }
 
-/// routers/lich_su._thay_doi_tho: giá trị thô của các ô sẽ đặt → thay đổi (dòng đơn: C theo V / W như lưu thường) → lệnh ghi.
+/// routers/lich_su._raw_changes: giá trị thô của các ô sẽ đặt → thay đổi (dòng đơn: C theo V / W như lưu thường) → lệnh ghi.
 fn ke_hoach_tho(bg: &BanGhi, ma_xa: &str, dat: &[(&str, J)], vang_lai: &[String]) -> Kq<Option<GhiDong>> {
     tokio::task::block_in_place(|| {
         let goc = rd::dong(bg)?;
@@ -286,7 +286,7 @@ pub async fn khoi_phuc_o(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     }
     nguon_khoi_phuc(g).await?;
     let dat: Vec<(&str, J)> = cot.iter().map(|c| (*c, lay(truoc, c).cloned().unwrap_or(J::Rong))).collect();
-    // routers/lich_su._vang_lai: cột đặt về trống mà trước lần sửa bảng không có
+    // routers/lich_su._absent_columns: cột đặt về trống mà trước lần sửa bảng không có
     let vang: Vec<&str> = match lay(truoc, KHONG_COT) {
         None => Vec::new(),
         Some(J::Ds(d)) => d.iter().filter_map(J::chu).collect(),
@@ -402,7 +402,7 @@ pub async fn khoi_phuc_dong(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     g.tra_lap(&lap, StatusCode::CREATED, &than).await
 }
 
-/// routers/lich_su._them_lai: thêm lại dòng đã xóa đúng như lúc xóa → bản ghi; None khi mã dòng đã có trong bảng.
+/// routers/lich_su._restore_deleted_row: thêm lại dòng đã xóa đúng như lúc xóa → bản ghi; None khi mã dòng đã có trong bảng.
 async fn them_lai(g: &mut Ghi<'_>, po: &PhienOcr, ls: &LanSua) -> Kq<Option<BanGhi>> {
     let (Some(bang), Some(ma_dong), Some(ma_ho_so)) = (&ls.nhom, &ls.ma, &ls.ma_ho_so) else {
         return Err(NHUONG);
@@ -437,7 +437,7 @@ async fn them_lai(g: &mut Ghi<'_>, po: &PhienOcr, ls: &LanSua) -> Kq<Option<BanG
     Ok(Some(bg))
 }
 
-/// routers/lich_su._xong: sự kiện cho các dòng vừa đổi [(loại, bản ghi)] theo từng bảng (tên bảng tăng dần), rồi hẹn ghi sổ nền các bảng đó với
+/// routers/lich_su._publish_restore: sự kiện cho các dòng vừa đổi [(loại, bản ghi)] theo từng bảng (tên bảng tăng dần), rồi hẹn ghi sổ nền các bảng đó với
 /// mỗi trạng thái khác Chưa kiểm (thứ tự các trạng thái không đổi kết quả: lần đầu tạo việc, lần sau dời giờ cùng một mốc).
 async fn xong(g: &mut Ghi<'_>, po: &PhienOcr, doi: &[(&str, BanGhi)]) -> Kq<()> {
     let mut cac_bang: Vec<&str> = doi.iter().map(|(_, b)| b.bang.as_str()).collect();
@@ -496,7 +496,7 @@ fn tinh_dong_luot(bg: &BanGhi, lan: &[&LanSua]) -> Kq<(Dat, Vec<String>, usize)>
                 dat.push((c, cu));
             }
         }
-        // routers/lich_su._vang_lai(dat, lan)
+        // routers/lich_su._absent_columns(dat, lan)
         let mut vang: Vec<&str> = Vec::new();
         for ls in lan {
             match lay(dict(&ls.truoc)?, KHONG_COT) {

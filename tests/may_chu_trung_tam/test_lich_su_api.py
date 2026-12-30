@@ -340,7 +340,7 @@ def test_khoi_phuc_tra_lai_cot_bang_khong_co(phien, may_khach, po, h):
 def test_luot_qua_lon(phien, may_khach, po, h):
     luot = _luot_moi(phien, 'day_len')
     phien.add_all([M.LichSu(bang='ra_soat_dong', viec='sua', phien_ocr_id=po.id, dia_ban_id=po.dia_ban_id, ma=f'HS#{i}', ma_ho_so='HS', truoc={}, sau={},
-                            nguon='day_len', luot=luot) for i in range(RL.LUOT_TOI_DA + 1)])
+                            nguon='day_len', luot=luot) for i in range(RL.MAX_RESTORE_ROWS + 1)])
     phien.commit()
     r = may_khach.post(f'/api/v1/phien-ocr/{po.id}/khoi-phuc-luot', headers=h, json={'luot': luot})
     assert r.status_code == 422 and r.json()['ma'] == 'luot_qua_lon'

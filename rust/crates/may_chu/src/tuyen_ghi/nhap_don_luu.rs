@@ -163,7 +163,7 @@ pub async fn mo_da_luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let kho = g.app.cau_hinh.kho_tep.clone().ok_or(Loi::Nhuong("chưa đặt kho tệp"))?;
     let tep_id = |c: &str| r.try_get::<Option<i64>, _>(c);
     if tep_id("tep_cccd_id")?.is_some() && tep_id("tep_truoc_id")?.is_none() && tep_id("tep_sau_id")?.is_none() {
-        return Err(Loi::Nhuong("đơn chỉ có GT.pdf: tách trang thành ảnh hai mặt thẻ (_the_tu_gt)"));
+        return Err(Loi::Nhuong("đơn chỉ có GT.pdf: tách trang thành ảnh hai mặt thẻ (_id_card_from_pdf)"));
     }
     // ảnh đã lưu: đọc trước khi ghi gì (KhongCoTep / ảnh Pillow có thể mở khác → nhường)
     let mut tep: Vec<AnhDaLuu> = Vec::new();
@@ -230,7 +230,7 @@ pub async fn mo_da_luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let sau = json!({ "tu_don": ma }).to_string();
     g.nhat_ky_v("them", "don_mo", Some(d.to_string()), None, Some(sau), Some(db))
         .await?;
-    // KhoDon: dọn phiên cũ hơn 24 giờ, tạo phiên của đơn mới, chép ảnh đã xử lý theo thứ tự KhoDon.LOAI (_xu_ly)
+    // KhoDon: dọn phiên cũ hơn 24 giờ, tạo phiên của đơn mới, chép ảnh đã xử lý theo thứ tự KhoDon.LOAI (_process_images)
     let tm = ph::thu_muc(g, d)?;
     if let Some(goc) = tm.parent() {
         ph::don_dep(goc);
@@ -412,7 +412,7 @@ fn sai(truong: &str, cau: &str) -> Loi {
     )
 }
 
-/// Đơn cùng mã của `_da_co` (thứ tự khóa của bản Python khi dựng dict).
+/// Đơn cùng mã của `_existing_form` (thứ tự khóa của bản Python khi dựng dict).
 struct DaCo {
     id: i64,
     thon: String,
@@ -441,7 +441,7 @@ impl DaCo {
     }
 }
 
-/// `_da_co`: đơn đã lưu (chưa hủy) cùng mã ở địa bàn (trừ đơn đang sửa); không có mà mã đã OCR → mục `da_ocr`; không → None.
+/// `_existing_form`: đơn đã lưu (chưa hủy) cùng mã ở địa bàn (trừ đơn đang sửa); không có mà mã đã OCR → mục `da_ocr`; không → None.
 async fn da_co(g: &mut Ghi<'_>, db: i64, ma: &str, sua: Option<i64>) -> Kq<Option<DaCo>> {
     let tu_tm = loi::ma::ma_tu_thu_muc(ma);
     let khoa = loi::ma::khoa_ma_ho_so(if tu_tm.is_empty() { ma } else { &tu_tm });

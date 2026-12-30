@@ -37,7 +37,7 @@ use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, khong_co};
 use crate::xac_thuc::kiem_quyen;
 
-/// routers/ra_soat_chia_gop.LOAI_VE
+/// routers/ra_soat_chia_gop.TICKET_KIND
 pub(crate) const LOAI_VE: &str = "zip_chia";
 const CAU_VE_HET_HAN: &str = "Liên kết tải này đã hết hạn (dùng được 12 giờ) — mở lại trang, bấm Tải ZIP để lấy liên kết mới.";
 const CAU_VE_TU_CHOI: &str = "Liên kết tải này không còn dùng được (tài khoản bị khóa hoặc không còn quyền sửa) — bấm Tải ZIP lại.";

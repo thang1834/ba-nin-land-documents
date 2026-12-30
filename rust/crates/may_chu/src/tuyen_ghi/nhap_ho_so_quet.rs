@@ -16,7 +16,7 @@ use super::than::Than;
 use super::{Ghi, TraLoi, tra};
 use crate::loi_api::{Kq, Loi};
 
-/// routers/nhap.THU_MUC_BAO_CAO_NGAY
+/// routers/nhap.DAILY_REPORT_DIR
 const THU_MUC_BAO_CAO_NGAY: &str = "bao_cao_ngay/";
 
 struct TepQuet {

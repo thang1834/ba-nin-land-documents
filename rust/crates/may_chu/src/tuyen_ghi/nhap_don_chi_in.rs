@@ -4,7 +4,7 @@
 //! đang nhập ở form). Cả ba chỉ bật bằng dòng đích danh (`CHI_DICH_DANH`): `rust ghi *` / `so *` của production không tự bật,
 //! production vẫn chạy Python tới khi Walter chốt bật từng tuyến sau khi đo parity.
 //!
-//! Ảnh mặt thẻ lấy như `_mat_the` của bản Python: khóa hàng đơn đang mở, xét `_xu_ly` không phải làm gì (mọi ảnh gốc đã có bản xử
+//! Ảnh mặt thẻ lấy như `_card_side_image` của bản Python: khóa hàng đơn đang mở, xét `_process_images` không phải làm gì (mọi ảnh gốc đã có bản xử
 //! lý cùng sha256 hay đã ghi lỗi — `nhap_don_phien::khong_xu_ly`), rồi đọc tệp đã xử lý trong thư mục phiên KhoDon
 //! (`<kho tệp>/../don_web/_don/<id>/truoc.jpg|sau.jpg`); chưa có mặt đó (chưa chụp, đã ghi lỗi xử lý, tệp rỗng / mất) → không ảnh.
 //! Nhường Python (trước mọi lần ghi, giao dịch bỏ): còn ảnh gốc phải xử lý (KhoDon cắt thẻ / đọc QR bằng OpenCV — không làm trùng
@@ -12,12 +12,12 @@
 //! dạng pydantic tự đổi kiểu (số viết dạng chữ, lỗi lồng trong `trang`), ảnh chỉnh không phải JPEG / PNG hay giải mã / mã hóa
 //! lại không được (Pillow của bản Python mở được nhiều dạng hơn).
 //!
-//! `gan`: bản Python chép ảnh GỐC hai mặt rồi `_xu_ly` xử lý/đọc lại ngay trong trả lời (kết quả đọc thẻ của đơn đích bỏ đi trước
+//! `gan`: bản Python chép ảnh GỐC hai mặt rồi `_process_images` xử lý/đọc lại ngay trong trả lời (kết quả đọc thẻ của đơn đích bỏ đi trước
 //! đó) — lượt xử lý đó luôn phải chạy khi có mặt để chép, nên bản Rust chỉ tự trả lời các lỗi (404 phiên đã đóng, 422 chưa có
 //! ảnh để lưu kèm, 403 / 404 địa bàn, 503 chưa cấu hình kho tệp) rồi nhường lượt chép thật cho Python, trước mọi lần ghi.
 //!
 //! PDF: HTML dựng đúng từng chữ như bản Python (kể cả `85.6mm` / `54.0mm`), ảnh không chỉnh giữ nguyên byte; ảnh có chỉnh
-//! (xoay bước 90, phóng/kéo cắt — cùng công thức `_chuan_chinh` / `_hop_cat`, làm tròn nửa chẵn như `round` của Python) mã hóa
+//! (xoay bước 90, phóng/kéo cắt — cùng công thức `_clamp_adjustment` / `_crop_box`, làm tròn nửa chẵn như `round` của Python) mã hóa
 //! lại JPEG chất lượng 92 bằng crate `image` — byte khác Pillow (libjpeg), như các tuyến in PDF khác byte PDF mỗi lần in một
 //! khác nên so theo cấu trúc / cỡ ảnh. In chạy sau commit (`TraLoi::sau`); lỗi in (không thấy trình duyệt, chờ chỗ quá lâu)
 //! nhường Python làm lại từ đầu báo đúng câu 503 / 422 của nó — tuyến chưa ghi gì nên làm lại không đổi gì.
@@ -31,7 +31,7 @@ use super::{Ghi, Than, TraLoi, tra_tep};
 use crate::bang_py::{CAU_XEM_GIAY_TO, DON_TEP, KHOA_XEM_GIAY_TO};
 use crate::loi_api::{Kq, Loi, api, khong_co};
 
-/// routers/nhap_don.TRANG_IN_TOI_DA
+/// routers/nhap_don.MAX_PRINT_PAGES
 const TRANG_IN_TOI_DA: usize = 50;
 const KHONG_LUU: &str = "private, no-store";
 const CAU_PHIEN_DONG: &str = "Phiên chụp này đã đóng — tải lại trang (F5).";
@@ -45,13 +45,13 @@ fn sai(truong: &str, cau: &str) -> Loi {
     )
 }
 
-/// routers/don_mo.TEN_ANH
+/// routers/don_mo.IMAGE_LABELS
 fn ten_anh(loai: &str) -> &'static str {
     if loai == "truoc" { "Mặt trước CCCD" } else { "Mặt sau CCCD" }
 }
 
-/// `_mat_the(phien, request, db, don_id, loai)`: (id đơn, byte ảnh mặt thẻ đã cắt/nắn) — đơn không còn mở ở địa bàn này → 404,
-/// chưa có mặt đó → None. Khóa hàng đơn như `_xu_ly` (giữ tới commit).
+/// `_card_side_image(session, request, locality, form_id, kind)`: (id đơn, byte ảnh mặt thẻ đã cắt/nắn) — đơn không còn mở ở địa bàn này → 404,
+/// chưa có mặt đó → None. Khóa hàng đơn như `_process_images` (giữ tới commit).
 async fn mat_the(g: &mut Ghi<'_>, db: i64, don_id: &str, loai: &str) -> Kq<(i64, Option<Vec<u8>>)> {
     let id = ph::id_don(don_id, "don_id")?;
     let co: Option<i64> = sqlx::query_scalar("SELECT id FROM don_mo WHERE id = $1 AND dia_ban_id = $2 AND dong_luc IS NULL")
@@ -157,7 +157,7 @@ struct Chinh {
     dy: f64,
 }
 
-/// `_chuan_chinh`: (xoay, phong, dx, dy) đã kẹp — `round` của Python là làm tròn nửa chẵn, NaN / vô cực về cận dưới.
+/// `_clamp_adjustment`: (xoay, phong, dx, dy) đã kẹp — `round` của Python là làm tròn nửa chẵn, NaN / vô cực về cận dưới.
 fn chuan_chinh(c: &Chinh) -> (i64, f64, f64, f64) {
     let xoay = ((c.xoay as f64 / 90.0).round_ties_even() * 90.0).rem_euclid(360.0) as i64;
     let kep = |v: f64, thap: f64, cao: f64| {
@@ -166,7 +166,7 @@ fn chuan_chinh(c: &Chinh) -> (i64, f64, f64, f64) {
     (xoay, kep(c.phong, 1.0, 3.0), kep(c.dx, -0.5, 0.5), kep(c.dy, -0.5, 0.5))
 }
 
-/// `_hop_cat`: hộp cắt (x0, y0, x1, y1) khi phóng/kéo.
+/// `_crop_box`: hộp cắt (x0, y0, x1, y1) khi phóng/kéo.
 fn hop_cat(rong: f64, cao: f64, phong: f64, dx: f64, dy: f64) -> (f64, f64, f64, f64) {
     let (w, h) = (rong / phong, cao / phong);
     let x0 = (rong - w).min((rong / 2.0 + dx * w - w / 2.0).max(0.0));
@@ -174,7 +174,7 @@ fn hop_cat(rong: f64, cao: f64, phong: f64, dx: f64, dy: f64) -> (f64, f64, f64,
     (x0, y0, x0 + w, y0 + h)
 }
 
-/// `_anh_da_chinh`: cắt theo phóng/kéo rồi xoay bước 90 theo chiều kim đồng hồ, JPEG chất lượng 92; không chỉnh → nguyên byte.
+/// `_adjusted_card_image`: cắt theo phóng/kéo rồi xoay bước 90 theo chiều kim đồng hồ, JPEG chất lượng 92; không chỉnh → nguyên byte.
 /// Ảnh không phải JPEG / PNG, giải mã / mã hóa lại không được → nhường (Pillow mở được nhiều dạng hơn, ảnh hỏng nó giữ nguyên).
 fn anh_da_chinh(du_lieu: &[u8], c: &Chinh) -> Kq<Vec<u8>> {
     let (xoay, phong, dx, dy) = chuan_chinh(c);
@@ -329,7 +329,7 @@ pub async fn pdf(g: &mut Ghi<'_>) -> Kq<TraLoi> {
 }
 
 /// POST /api/v1/dia-ban/{id}/nhap-don/chi-in-cccd/gan (`chi_in_cccd_gan`): Lưu kèm người. Lượt chép thật nhường Python (xem đầu
-/// file: chép ảnh gốc rồi `_xu_ly` xử lý/đọc lại); các lỗi trước đó bản Rust trả đúng như bản Python, đúng thứ tự kiểm.
+/// file: chép ảnh gốc rồi `_process_images` xử lý/đọc lại); các lỗi trước đó bản Rust trả đúng như bản Python, đúng thứ tự kiểm.
 pub async fn gan(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let mut t = g.than()?;
     let rb = super::nhap::chu(0, 40);

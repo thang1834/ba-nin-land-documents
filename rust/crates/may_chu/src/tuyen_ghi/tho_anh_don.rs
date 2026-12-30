@@ -7,7 +7,7 @@
 //! - ĐIỀU KIỆN GHI: đơn còn mở, ảnh gốc của mặt đó vẫn là `sha_goc`, `ket_qua` của mặt đó là của lượt xếp việc (cùng `sha_goc`), mục ảnh
 //!   trong phiên còn `cho` (chưa bị bản Python xử lý lại / gỡ). Sai một điều kiện → không đổi gì, việc VẪN xong với `ket_qua.ap = false` +
 //!   lý do. Kết quả đọc thẻ chỉ ghi khi phiên CHƯA có kết quả QR (QR chính xác tuyệt đối — `doc_cccd`);
-//! - ghi được: thẻ vào phiên (bỏ `cho`, giữ lời hướng dẫn chụp lại), `ket_qua.cccd` của đơn, `don_mo._sua` (sự kiện `sua` — trang hỏi lại
+//! - ghi được: thẻ vào phiên (bỏ `cho`, giữ lời hướng dẫn chụp lại), `ket_qua.cccd` của đơn, `don_mo._touch_open_form` (sự kiện `sua` — trang hỏi lại
 //!   phiên thấy rev mới), nhật ký `anh_may_tho` đối tượng `don_mo` (không số / họ tên CCCD); rồi việc xong + sự kiện `viec`.
 //!
 //! Gửi lại cùng Idempotency-Key → phản hồi đã lưu. Thẻ nêu trong thân phải có trong kho tệp (409 `thieu_tep`).
@@ -40,7 +40,7 @@ const CHU_LOAI: Chu = Chu {
     mau: Some(&LOAI),
 };
 const CANH_TOI_DA: i64 = 20_000;
-/// Khóa của `cccd` máy thợ gửi (routers/don_dkdd.O_THE), mỗi giá trị chữ ≤ 300 ký tự; `nguon` 'qr' / 'ocr'.
+/// Khóa của `cccd` máy thợ gửi (routers/don_dkdd.ID_CARD_FIELDS), mỗi giá trị chữ ≤ 300 ký tự; `nguon` 'qr' / 'ocr'.
 const O_THE: [&str; 6] = ["so", "ho_ten", "ngay_sinh", "gioi_tinh", "dia_chi", "nguon"];
 
 /// `cccd` của thân: dict chỉ khóa O_THE, giá trị chữ ≤ 300 ký tự, `nguon` 'qr' / 'ocr' → dict của phiên (cj) hay None (không gửi); sai dạng → Err.

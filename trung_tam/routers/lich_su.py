@@ -21,7 +21,7 @@ POST /api/v1/phien-ocr/{id}/khoi-phuc-luot      quyền sửa — {luot}: trả 
 POST /api/v1/phien-ocr/{id}/khoi-phuc-dong      quyền sửa — {lich_su_id}: thêm lại dòng đã xóa (đúng mã dòng, trạng thái, ô, phần máy) → 201;
                                           mã dòng đã có → 409 da_co
 
-Khôi phục đi đúng đường lưu thường của Rà soát OCR (routers/ra_soat._ghi_thay_doi: khóa lạc quan, nhật ký, sự kiện, ghi sổ nền, 423 khi Ép
+Khôi phục đi đúng đường lưu thường của Rà soát OCR (routers/ra_soat._save_row_changes: khóa lạc quan, nhật ký, sự kiện, ghi sổ nền, 423 khi Ép
 chạy lại; C của dòng đơn tính lại từ V / W); chính lần khôi phục cũng vào lịch sử, nguồn 'khoi_phuc'. Các tuyến ghi nhận Idempotency-Key."""
 
 from typing import Literal
@@ -41,11 +41,11 @@ from trung_tam.csdl import PHIEN
 from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
 from trung_tam.loi import DA_CO, DU_LIEU_SAI, KHONG_CO, LoiApi
 from trung_tam.routers import ra_soat as R
-from trung_tam.routers.don_dkdd import _don, loc_nguoi
+from trung_tam.routers.don_dkdd import _require_form, loc_nguoi
 from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
 
 router = APIRouter(prefix='/api/v1')
-LUOT_TOI_DA = 500                       # số dòng của một lượt khôi phục được một lần
+MAX_RESTORE_ROWS = 500                       # số dòng của một lượt khôi phục được một lần
 
 
 class KhoiPhucO(BaseModel):
@@ -63,45 +63,45 @@ class KhoiPhucDong(BaseModel):
     lich_su_id: int
 
 
-def _duoc_sua(phien, ai, dia_ban_id):
+def _can_edit(session, user, locality_id):
     try:
-        kiem_quyen(phien, ai, dia_ban_id, 'sua')
+        kiem_quyen(session, user, locality_id, 'sua')
     except LoiApi:
         return False
     return True
 
 
-def _phien_ocr(phien, ai, id_, can):
-    po = R._phien_ocr(phien, id_)
-    kiem_quyen(phien, ai, po.dia_ban_id, can)
-    return po
+def _require_ocr_session(session, user, id_, permission):
+    ocr_session = R._require_ocr_session(session, id_)
+    kiem_quyen(session, user, ocr_session.dia_ban_id, permission)
+    return ocr_session
 
 
 # ------------------------------------------------------------------------------------------------------------ xem
 @router.get('/phien-ocr/{id_}/lich-su')
-def lich_su_phien(id_: int, bang: str = '', ma_ho_so: str = '', ma_dong: str = '', truoc_id: int | None = None, ai: NguoiHienTai = DANG_NHAP,
-                  phien: Session = PHIEN):
-    po = _phien_ocr(phien, ai, id_, 'xem')
-    return {**LSD.cac_luot(phien, LSD.dieu_kien_ra_soat(po, bang, ma_ho_so, ma_dong), truoc_id), 'duoc_sua': _duoc_sua(phien, ai, po.dia_ban_id)}
+def lich_su_phien(id_: int, bang: str = '', ma_ho_so: str = '', ma_dong: str = '', truoc_id: int | None = None, user: NguoiHienTai = DANG_NHAP,
+                  session: Session = PHIEN):
+    ocr_session = _require_ocr_session(session, user, id_, 'xem')
+    return {**LSD.cac_luot(session, LSD.dieu_kien_ra_soat(ocr_session, bang, ma_ho_so, ma_dong), truoc_id), 'duoc_sua': _can_edit(session, user, ocr_session.dia_ban_id)}
 
 
 @router.get('/phien-ocr/{id_}/o-da-sua')
-def o_da_sua(id_: int, bang: str = Query(min_length=1), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    return LSD.o_da_sua(phien, _phien_ocr(phien, ai, id_, 'xem'), bang)
+def o_da_sua(id_: int, bang: str = Query(min_length=1), user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    return LSD.o_da_sua(session, _require_ocr_session(session, user, id_, 'xem'), bang)
 
 
 @router.get('/phien-ocr/{id_}/dong-da-xoa')
-def dong_da_xoa(id_: int, bang: str = Query(min_length=1), ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    po = _phien_ocr(phien, ai, id_, 'xem')
-    return {'dong': LSD.dong_da_xoa(phien, po, bang), 'duoc_sua': _duoc_sua(phien, ai, po.dia_ban_id)}
+def dong_da_xoa(id_: int, bang: str = Query(min_length=1), user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    ocr_session = _require_ocr_session(session, user, id_, 'xem')
+    return {'dong': LSD.dong_da_xoa(session, ocr_session, bang), 'duoc_sua': _can_edit(session, user, ocr_session.dia_ban_id)}
 
 
 @router.get('/dia-ban/{id_}/lich-su')
 def lich_su_dia_ban(id_: int, loai: Literal['theo_doi', 'quy_chu', 'don'], ma: str = Query(min_length=1, max_length=300), tab: str = '',
-                    don_id: int | None = None, truoc_id: int | None = None, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
-    if phien.get(M.DiaBan, id_) is None:
+                    don_id: int | None = None, truoc_id: int | None = None, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+    if session.get(M.DiaBan, id_) is None:
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(phien, ai, id_, 'xem')
+    kiem_quyen(session, user, id_, 'xem')
     L = M.LichSu
     dk = [L.bang == LSD.BANG_CUA[loai], L.dia_ban_id == id_]
     if loai != 'don':
@@ -109,138 +109,138 @@ def lich_su_dia_ban(id_: int, loai: Literal['theo_doi', 'quy_chu', 'don'], ma: s
         if tab:
             dk.append(or_(L.nhom == tab, L.nhom.is_(None)))
     elif don_id is not None:
-        dk.append(L.ban_ghi_id == _don(phien, ai, don_id, 'xem').id)
+        dk.append(L.ban_ghi_id == _require_form(session, user, don_id, 'xem').id)
     else:                                                           # đơn của mọi người ở địa bàn (routers/don_dkdd.py, 24/11/2026)
-        cua = loc_nguoi(select(M.DonDkdd.id).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ma == ma), ai)
+        cua = loc_nguoi(select(M.DonDkdd.id).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ma == ma), user)
         dk.append(L.ban_ghi_id.in_(cua))
-    return {**LSD.cac_luot(phien, dk, truoc_id), 'duoc_sua': _duoc_sua(phien, ai, id_)}
+    return {**LSD.cac_luot(session, dk, truoc_id), 'duoc_sua': _can_edit(session, user, id_)}
 
 
 # ------------------------------------------------------------------------------------------------------------ khôi phục
-def _thay_doi_tho(phien, bg, po, tho):
-    """Giá trị thô (dạng lich_su) của các ô sẽ đặt → thay đổi cho R._ghi_thay_doi; dòng đơn: C theo V / W như lưu thường."""
+def _raw_changes(session, record, ocr_session, raw_values):
+    """Giá trị thô (dạng lich_su) của các ô sẽ đặt → thay đổi cho R._save_row_changes; dòng đơn: C theo V / W như lưu thường."""
     ra_soat, _ = RS.loi()
-    goc = RS.dong_tu_ban_ghi(bg)
-    vals = {c: RS.giai_ma(v) for c, v in tho.items() if c not in LSD.TEN_RA_SOAT}
+    goc = RS.dong_tu_ban_ghi(record)
+    vals = {c: RS.giai_ma(v) for c, v in raw_values.items() if c not in LSD.TEN_RA_SOAT}
     if ra_soat.la_dong_don(goc):
         vals.pop('C', None)
-        vals['C'] = ra_soat.c_dong_don(vals, goc, phien.get(M.DiaBan, po.dia_ban_id).ma_xa or '')
-    return ra_soat.tinh_thay_doi(goc, vals, tho.get('trang_thai') or bg.trang_thai, tho.get('ghi_chu', bg.ghi_chu) or '')
+        vals['C'] = ra_soat.c_dong_don(vals, goc, session.get(M.DiaBan, ocr_session.dia_ban_id).ma_xa or '')
+    return ra_soat.tinh_thay_doi(goc, vals, raw_values.get('trang_thai') or record.trang_thai, raw_values.get('ghi_chu', record.ghi_chu) or '')
 
 
-def _cot_khoi_phuc(bg, ls):
+def _restorable_columns(record, history):
     """Cột của lần sửa đặt lại được trên dòng: C của dòng đơn luôn tự tính nên bỏ."""
     ra_soat, _ = RS.loi()
-    don = ra_soat.la_dong_don(RS.dong_tu_ban_ghi(bg))
-    return [c for c in LSD.o_cua_lan(ls) if not (don and c == 'C')]
+    don = ra_soat.la_dong_don(RS.dong_tu_ban_ghi(record))
+    return [c for c in LSD.o_cua_lan(history) if not (don and c == 'C')]
 
 
-def _vang_lai(dat, cac_lan):
+def _absent_columns(values, edits):
     """Cột của `dat` ({cột: giá trị đặt lại}) mà trước lần sửa bảng không có (RS.may_tu_dong) — khôi phục thì trả về đúng như vậy."""
-    vang = {c for ls in cac_lan for c in (ls.truoc or {}).get(RS.KHONG_COT, ())}
-    return [c for c, v in dat.items() if v is None and c in vang]
+    vang = {c for ls in edits for c in (ls.truoc or {}).get(RS.KHONG_COT, ())}
+    return [c for c, v in values.items() if v is None and c in vang]
 
 
 @router.post('/ra-soat-dong/{id_}/khoi-phuc')
-def khoi_phuc_o(id_: int, vao: KhoiPhucO, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    bg, po = R._dong(phien, id_)
-    kiem_quyen(phien, ai, po.dia_ban_id, 'sua')
-    may_tho.chan_khi_ep_chay_lai(phien, po, bg.bang)
-    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+def khoi_phuc_o(id_: int, payload: KhoiPhucO, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+    bg, ocr_session = R._require_row(session, id_)
+    kiem_quyen(session, user, ocr_session.dia_ban_id, 'sua')
+    may_tho.chan_khi_ep_chay_lai(session, ocr_session, bg.bang)
+    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
         return cu
-    ls = phien.get(M.LichSu, vao.lich_su_id)
-    if (ls is None or ls.bang != R.DOI_TUONG or ls.viec != 'sua' or ls.phien_ocr_id != po.id
+    ls = session.get(M.LichSu, payload.lich_su_id)
+    if (ls is None or ls.bang != R.EVENT_OBJECT or ls.viec != 'sua' or ls.phien_ocr_id != ocr_session.id
             or not (ls.ban_ghi_id == bg.id or (ls.ma == bg.ma_dong and ls.nhom == bg.bang))):
         raise LoiApi(404, KHONG_CO, 'Không có lần sửa này của dòng — đọc lại lịch sử.')
-    duoc = _cot_khoi_phuc(bg, ls)
-    if not duoc or any(c not in duoc for c in vao.o or ()):
+    duoc = _restorable_columns(bg, ls)
+    if not duoc or any(c not in duoc for c in payload.o or ()):
         raise LoiApi(422, DU_LIEU_SAI, 'Lần sửa đó không có ô nào khôi phục được.' if not duoc else 'Có ô không thuộc lần sửa đó.', truong='o')
-    cot = duoc if vao.o is None else [c for c in duoc if c in vao.o]
+    cot = duoc if payload.o is None else [c for c in duoc if c in payload.o]
     truoc, sau, hien = ls.truoc or {}, ls.sau or {}, LSD.gia_tri_tho(bg)
     ten = LSD.cot_ra_soat()
     lech = [{'cot': c, 'ten': ten[c], 'hien_tai': LSD.hien_o(c, hien.get(c)), 'sau': LSD.hien_o(c, sau.get(c))}
             for c in cot if not LSD.bang_nhau(hien.get(c), sau.get(c)) and not LSD.bang_nhau(hien.get(c), truoc.get(c))]
-    if lech and not vao.dong_y and vao.phien_ban == bg.phien_ban:
+    if lech and not payload.dong_y and payload.phien_ban == bg.phien_ban:
         raise LoiApi(409, 'o_da_sua_tiep', f'{len(lech)} ô đã được sửa tiếp sau lần đó ({", ".join(x["ten"] for x in lech)}) — khôi phục sẽ bỏ '
                      'giá trị đang có.', o=lech)
-    lich_su.dat(phien, nguon='khoi_phuc')
+    lich_su.dat(session, nguon='khoi_phuc')
     dat = {c: truoc.get(c) for c in cot}
-    thay_doi = _thay_doi_tho(phien, bg, po, dat)
+    thay_doi = _raw_changes(session, bg, ocr_session, dat)
     if not thay_doi:
-        return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': True, 'thong_bao': 'Các ô đó đang đúng giá trị cũ — không có gì để khôi phục.',
-                                                 'dong': RS.ra_dong(bg, RS.cung_ho_so(phien, bg)), 'so_nen': SN.cau(phien, po, bg.bang),
+        return dong_bo.tra_loi(session, replay, 200, {'khong_doi': True, 'thong_bao': 'Các ô đó đang đúng giá trị cũ — không có gì để khôi phục.',
+                                                 'dong': RS.ra_dong(bg, RS.cung_ho_so(session, bg)), 'so_nen': SN.cau(session, ocr_session, bg.bang),
                                                  'da_hen_so_nen': False})
-    bg = R._ghi_thay_doi(phien, ai, bg, po, vao.phien_ban, thay_doi, _vang_lai(dat, [ls]))
-    dong = RS.ra_dong(bg, RS.cung_ho_so(phien, bg))
-    dong_bo.phat(phien, 'sua', R.DOI_TUONG, bg.id, po.dia_ban_id, R._du_lieu_su_kien(bg, dong))
-    da_hen, cau_so = R._hen_so_nen(phien, ai, po, bg.bang, bg.trang_thai)
-    return dong_bo.tra_loi(phien, lap, 200, {'khong_doi': False, 'thong_bao': f'Đã khôi phục {len(cot)} ô của {bg.ma_dong}', 'dong': dong,
+    bg = R._save_row_changes(session, user, bg, ocr_session, payload.phien_ban, thay_doi, _absent_columns(dat, [ls]))
+    dong = RS.ra_dong(bg, RS.cung_ho_so(session, bg))
+    dong_bo.phat(session, 'sua', R.EVENT_OBJECT, bg.id, ocr_session.dia_ban_id, R._event_data(bg, dong))
+    da_hen, cau_so = R._schedule_ledger_update(session, user, ocr_session, bg.bang, bg.trang_thai)
+    return dong_bo.tra_loi(session, replay, 200, {'khong_doi': False, 'thong_bao': f'Đã khôi phục {len(cot)} ô của {bg.ma_dong}', 'dong': dong,
                                              'so_nen': cau_so, 'da_hen_so_nen': da_hen})
 
 
-def _them_lai(phien, ai, po, ls):
+def _restore_deleted_row(session, user, ocr_session, history):
     """Thêm lại dòng đã xóa → bản ghi; None khi mã dòng đã có trong bảng."""
     D = M.RaSoatDong
-    id_ = phien.execute(pg_insert(D).values(phien_ocr_id=po.id, bang=ls.nhom, ma_dong=ls.ma, ma_ho_so=ls.ma_ho_so, **LSD.phan_dong(ls))
+    id_ = session.execute(pg_insert(D).values(phien_ocr_id=ocr_session.id, bang=history.nhom, ma_dong=history.ma, ma_ho_so=history.ma_ho_so, **LSD.phan_dong(history))
                         .on_conflict_do_nothing(index_elements=['phien_ocr_id', 'bang', 'ma_dong']).returning(D.id)).scalar()
     if id_ is None:
         return None
-    bg = phien.get(D, id_)
-    nhat_ky.ghi(phien, ai, 'them', R.DOI_TUONG, bg.id, sau=RS.anh(bg), dia_ban_id=po.dia_ban_id)
+    bg = session.get(D, id_)
+    nhat_ky.ghi(session, user, 'them', R.EVENT_OBJECT, bg.id, sau=RS.anh(bg), dia_ban_id=ocr_session.dia_ban_id)
     return bg
 
 
-def _xong(phien, ai, po, doi):
+def _publish_restore(session, user, ocr_session, changed):
     """Báo sự kiện cho các dòng vừa đổi [(loại, bản ghi)] và hẹn ghi sổ nền các bảng đó."""
-    for bang in sorted({bg.bang for _, bg in doi}):
+    for bang in sorted({bg.bang for _, bg in changed}):
         cung = {}
-        for d in RS.doc_bang(phien, po.id, bang):
+        for d in RS.doc_bang(session, ocr_session.id, bang):
             cung.setdefault(d.ma_ho_so, []).append(d)
-        cua = [(loai, bg) for loai, bg in doi if bg.bang == bang]
+        cua = [(loai, bg) for loai, bg in changed if bg.bang == bang]
         for loai, bg in cua:
-            dong_bo.phat(phien, loai, R.DOI_TUONG, bg.id, po.dia_ban_id, R._du_lieu_su_kien(bg, RS.ra_dong(bg, cung[bg.ma_ho_so])))
+            dong_bo.phat(session, loai, R.EVENT_OBJECT, bg.id, ocr_session.dia_ban_id, R._event_data(bg, RS.ra_dong(bg, cung[bg.ma_ho_so])))
         _, review = RS.loi()
         for tt in {bg.trang_thai for _, bg in cua} - {review.STATUS_PENDING}:
-            R._hen_so_nen(phien, ai, po, bang, tt)
+            R._schedule_ledger_update(session, user, ocr_session, bang, tt)
 
 
 @router.post('/phien-ocr/{id_}/khoi-phuc-dong')
-def khoi_phuc_dong(id_: int, vao: KhoiPhucDong, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    po = _phien_ocr(phien, ai, id_, 'sua')
-    ls = phien.get(M.LichSu, vao.lich_su_id)
-    if ls is None or ls.bang != R.DOI_TUONG or ls.viec != 'xoa' or ls.phien_ocr_id != po.id:
+def khoi_phuc_dong(id_: int, payload: KhoiPhucDong, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+    ocr_session = _require_ocr_session(session, user, id_, 'sua')
+    ls = session.get(M.LichSu, payload.lich_su_id)
+    if ls is None or ls.bang != R.EVENT_OBJECT or ls.viec != 'xoa' or ls.phien_ocr_id != ocr_session.id:
         raise LoiApi(404, KHONG_CO, 'Không có dòng đã xóa này ở phiên — đọc lại lịch sử.')
-    may_tho.chan_khi_ep_chay_lai(phien, po, ls.nhom)
-    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+    may_tho.chan_khi_ep_chay_lai(session, ocr_session, ls.nhom)
+    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
         return cu
-    lich_su.dat(phien, nguon='khoi_phuc')
-    bg = _them_lai(phien, ai, po, ls)
+    lich_su.dat(session, nguon='khoi_phuc')
+    bg = _restore_deleted_row(session, user, ocr_session, ls)
     if bg is None:
         raise LoiApi(409, DA_CO, f'Dòng {ls.ma} đang có trong bảng — không thêm lại.')
-    _xong(phien, ai, po, [('them', bg)])
-    return dong_bo.tra_loi(phien, lap, 201, {'thong_bao': f'Đã thêm lại dòng {bg.ma_dong}', 'dong': RS.ra_dong(bg, RS.cung_ho_so(phien, bg))})
+    _publish_restore(session, user, ocr_session, [('them', bg)])
+    return dong_bo.tra_loi(session, replay, 201, {'thong_bao': f'Đã thêm lại dòng {bg.ma_dong}', 'dong': RS.ra_dong(bg, RS.cung_ho_so(session, bg))})
 
 
 @router.post('/phien-ocr/{id_}/khoi-phuc-luot')
-def khoi_phuc_luot(id_: int, vao: KhoiPhucLuot, ai: NguoiHienTai = DANG_NHAP, lap: YeuCauLap = KHOA_LAP, phien: Session = PHIEN):
-    po = _phien_ocr(phien, ai, id_, 'sua')
+def khoi_phuc_luot(id_: int, payload: KhoiPhucLuot, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+    ocr_session = _require_ocr_session(session, user, id_, 'sua')
     L, D = M.LichSu, M.RaSoatDong
-    cua_luot = (L.luot == vao.luot, L.bang == R.DOI_TUONG, L.phien_ocr_id == po.id)
-    n = phien.execute(select(func.count()).select_from(L).where(*cua_luot)).scalar_one()
+    cua_luot = (L.luot == payload.luot, L.bang == R.EVENT_OBJECT, L.phien_ocr_id == ocr_session.id)
+    n = session.execute(select(func.count()).select_from(L).where(*cua_luot)).scalar_one()
     if not n:
         raise LoiApi(404, KHONG_CO, 'Không có lượt này ở phiên — đọc lại lịch sử.')
-    if n > LUOT_TOI_DA:
-        raise LoiApi(422, 'luot_qua_lon', f'Lượt này đổi {n} dòng (tối đa {LUOT_TOI_DA} dòng một lần) — khôi phục từng dòng.')
-    if (cu := dong_bo.lap_lai(phien, ai, lap)) is not None:
+    if n > MAX_RESTORE_ROWS:
+        raise LoiApi(422, 'luot_qua_lon', f'Lượt này đổi {n} dòng (tối đa {MAX_RESTORE_ROWS} dòng một lần) — khôi phục từng dòng.')
+    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
         return cu
-    ds = phien.execute(select(L).where(*cua_luot).order_by(L.id)).scalars().all()
-    ban_ghi = phien.execute(select(D).where(D.phien_ocr_id == po.id, or_(D.id.in_({x.ban_ghi_id for x in ds} - {None}),
+    ds = session.execute(select(L).where(*cua_luot).order_by(L.id)).scalars().all()
+    ban_ghi = session.execute(select(D).where(D.phien_ocr_id == ocr_session.id, or_(D.id.in_({x.ban_ghi_id for x in ds} - {None}),
                                                                           D.ma_dong.in_({x.ma for x in ds})))
                             .order_by(D.id).with_for_update().execution_options(populate_existing=True)).scalars().all()
     theo_id, theo_ma = {d.id: d for d in ban_ghi}, {(d.bang, d.ma_dong): d for d in ban_ghi}
     for bang in {d.bang for d in ban_ghi} | {x.nhom for x in ds if x.viec == 'xoa'}:
-        may_tho.chan_khi_ep_chay_lai(phien, po, bang)
-    lich_su.dat(phien, nguon='khoi_phuc')
+        may_tho.chan_khi_ep_chay_lai(session, ocr_session, bang)
+    lich_su.dat(session, nguon='khoi_phuc')
     theo_dong = {}                                  # các lần ghi của lượt trên từng dòng, theo thứ tự ghi
     for ls in ds:
         theo_dong.setdefault(ls.ban_ghi_id or (ls.nhom, ls.ma), []).append(ls)
@@ -252,7 +252,7 @@ def khoi_phuc_luot(id_: int, vao: KhoiPhucLuot, ai: NguoiHienTai = DANG_NHAP, la
             dong_giu += bg is not None and cuoi.viec != 'xoa'
             continue
         if cuoi.viec == 'xoa':
-            bg = None if (cuoi.nhom, cuoi.ma) in theo_ma else _them_lai(phien, ai, po, cuoi)
+            bg = None if (cuoi.nhom, cuoi.ma) in theo_ma else _restore_deleted_row(session, user, ocr_session, cuoi)
             if bg is not None:
                 theo_ma[cuoi.nhom, cuoi.ma] = bg
                 them_lai.append(bg)
@@ -261,26 +261,26 @@ def khoi_phuc_luot(id_: int, vao: KhoiPhucLuot, ai: NguoiHienTai = DANG_NHAP, la
             continue
         hien, o = LSD.gia_tri_tho(bg), {}           # o: {cột: (trước lượt, sau lượt)}
         for ls in lan:
-            for c in _cot_khoi_phuc(bg, ls) if ls.viec == 'sua' else ():
+            for c in _restorable_columns(bg, ls) if ls.viec == 'sua' else ():
                 o[c] = (o[c][0] if c in o else (ls.truoc or {}).get(c), (ls.sau or {}).get(c))
         dat = {c: cu for c, (cu, sau) in o.items() if LSD.bang_nhau(hien.get(c), sau) and not LSD.bang_nhau(cu, sau)}
         bo_qua_o += sum(not LSD.bang_nhau(hien.get(c), cu) and not LSD.bang_nhau(hien.get(c), sau) for c, (cu, sau) in o.items())
         so_o += len(dat)
-        tho[bg.id], vang[bg.id] = dat, _vang_lai(dat, lan)
+        tho[bg.id], vang[bg.id] = dat, _absent_columns(dat, lan)
     them_ids = {bg.id for bg in them_lai}
     doi = []
     for bg in sorted({*ban_ghi, *them_lai}, key=lambda d: d.id):
-        thay_doi = _thay_doi_tho(phien, bg, po, tho[bg.id]) if tho.get(bg.id) else {}
+        thay_doi = _raw_changes(session, bg, ocr_session, tho[bg.id]) if tho.get(bg.id) else {}
         if thay_doi:
-            bg = R._ghi_thay_doi(phien, ai, bg, po, bg.phien_ban, thay_doi, vang[bg.id])
+            bg = R._save_row_changes(session, user, bg, ocr_session, bg.phien_ban, thay_doi, vang[bg.id])
         if thay_doi or bg.id in them_ids:
             doi.append(('them' if bg.id in them_ids else 'sua', bg))
-    _xong(phien, ai, po, doi)
+    _publish_restore(session, user, ocr_session, doi)
     so_dong = sum(loai == 'sua' for loai, _ in doi)
     phan = ([f'khôi phục {so_o} ô của {so_dong} dòng'] if so_dong else []) + ([f'thêm lại {len(them_lai)} dòng'] if them_lai else [])
     con = ([f'{bo_qua_o} ô đã được sửa tiếp, giữ nguyên'] if bo_qua_o else []) + (
         [f'{bo_qua_dong} dòng bỏ qua (dòng không còn, hoặc mã dòng đã có)'] if bo_qua_dong else []) + (
         [f'{dong_giu} dòng lượt đó thêm vẫn để lại'] if dong_giu else [])
     tb = ('Đã ' + ', '.join(phan) if phan else 'Không có ô nào để khôi phục') + ('; ' + '; '.join(con) if con else '') + '.'
-    return dong_bo.tra_loi(phien, lap, 200, {'thong_bao': tb, 'so_o': so_o, 'so_dong': so_dong, 'them_lai': len(them_lai), 'bo_qua_o': bo_qua_o,
+    return dong_bo.tra_loi(session, replay, 200, {'thong_bao': tb, 'so_o': so_o, 'so_dong': so_dong, 'them_lai': len(them_lai), 'bo_qua_o': bo_qua_o,
                                              'bo_qua_dong': bo_qua_dong, 'dong_giu': dong_giu})

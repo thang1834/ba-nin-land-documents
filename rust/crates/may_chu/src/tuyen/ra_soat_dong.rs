@@ -847,7 +847,7 @@ pub fn cot_ra_soat() -> Vec<(&'static str, &'static str)> {
     super::lich_su::cot_ra_soat().collect()
 }
 
-/// routers/ra_soat._ten: họ tên, không có thì phần trước @ của email.
+/// routers/ra_soat._display_name: họ tên, không có thì phần trước @ của email.
 pub fn ten_nguoi(ho_ten: &str, email: &str) -> String {
     super::chung::ten_nguoi(ho_ten, email)
 }

@@ -4,17 +4,17 @@
 Sheet CachNhap của mẫu BaoCao_ThuThap_OCR.xlsx: thửa chưa có GCN nhập cột C (Số phát hành) = CHUACOGIAY_<mã xã>_<tờ>_<thửa>
 (ví dụ CHUACOGIAY_27625_23_67), phân loại AY = "Loại 5" (thửa loại E), tên file quét (công thức AX) <C>-GCN.pdf, <C>-GT.pdf — với hồ
 sơ này "GCN" là đơn ĐKĐĐ đã ký (in từ 3 mẫu Word của Bước 3: đất ở, nông nghiệp 1 thửa, nông nghiệp nhiều thửa có bảng danh sách),
-"GT" là CCCD. Mã hồ sơ = mã của thửa đầu có đủ tờ + thửa (ma_tu_don); mỗi thửa trên đơn một dòng, C riêng từng dòng.
+"GT" là CCCD. Mã hồ sơ = mã của thửa đầu có đủ tờ + thửa (code_from_application); mỗi thửa trên đơn một dòng, C riêng từng dòng.
 
 Vai trò module:
-  - ma_ho_so / la_ma_ddk / tach_ma / la_dong_ddk / ma_tam: quy ước mã.
-  - loai_trang(text): trang là đơn ('DON') hay thẻ CCCD ('GT') theo nội dung — hồ sơ quét để trong một thư mục, tên file tùy ý.
-  - parse_don_pages(pages): tách trường từ chữ in của đơn (nhãn của chính mẫu Word nên regex đáng tin; chữ viết tay chỉ ở thời điểm /
+  - dossier_code / is_ddk_code / split_code / is_ddk_row / temp_code: quy ước mã.
+  - page_type(text): trang là đơn ('DON') hay thẻ CCCD ('GT') theo nội dung — hồ sơ quét để trong một thư mục, tên file tùy ý.
+  - parse_application_pages(pages): tách trường từ chữ in của đơn (nhãn của chính mẫu Word nên regex đáng tin; chữ viết tay chỉ ở thời điểm /
     thời hạn / nguồn gốc nếu Bước 3 để trống).
-  - build_rows_don(...): dòng theo chữ cột BIEU 01 (H/I/J/K/L theo CCCD; đơn chỉ để đối chiếu tên + số; T/U = tờ/thửa trên đơn — đã là
+  - build_application_rows(...): dòng theo chữ cột BIEU 01 (H/I/J/K/L theo CCCD; đơn chỉ để đối chiếu tên + số; T/U = tờ/thửa trên đơn — đã là
     bản đồ địa chính hiện hành nên V/W trống; M = N = Cá nhân; D/E trống; AY Loại 5).
-  - doi_chieu_so(rows, so_path): đối chiếu tờ-thửa + chủ với sổ theo dõi Bước 2 (cảnh báo, không chặn).
-  - ghi_pdf_trang(trang, dich): tách trang đơn / trang CCCD thành "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" (pypdf).
+  - compare_register(rows, register_path): đối chiếu tờ-thửa + chủ với sổ theo dõi Bước 2 (cảnh báo, không chặn).
+  - write_page_pdf(page, destination): tách trang đơn / trang CCCD thành "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" (pypdf).
 """
 
 import re

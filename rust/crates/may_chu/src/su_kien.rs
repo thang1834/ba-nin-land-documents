@@ -36,7 +36,7 @@ use crate::loi_api::{Kq, Loi, loai_csdl};
 use crate::{UngDung, chuyen_tiep, ghi, tra_loi, xac_thuc};
 
 pub const DUONG: &str = "/api/v1/su-kien";
-/// routers/su_kien.LO, NHIP_GIAY, PING_GIAY, SO_LUONG
+/// routers/su_kien.MAX_EVENTS_PER_READ, POLL_INTERVAL_SECONDS, PING_INTERVAL_SECONDS, POOL_WORKERS
 const LO: usize = 200;
 const NHIP: Duration = Duration::from_secs(1);
 const PING: Duration = Duration::from_secs(15);

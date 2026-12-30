@@ -30,7 +30,7 @@ use crate::json_py::{J, chu_so};
 use crate::loi_api::{Kq, Loi, khong_co};
 use crate::xac_thuc::{dia_ban_duoc_xem, kiem_quyen};
 
-/// routers/bao_cao.SO_MA_SUA
+/// routers/bao_cao.MAX_EDITED_CODES
 const SO_MA_SUA: usize = 50;
 /// review.STATUS_DONE, STATUS_LOAI
 const DA: &str = "Đã kiểm";
@@ -68,7 +68,7 @@ fn dong_nhu_buoc_5(mut ban_ghi: Vec<BanGhi>) -> Kq<Vec<Tu>> {
     Ok(ra)
 }
 
-/// Một hồ sơ của bảng đối chiếu sổ bàn giao (routers/bao_cao._ho_so_cua_bang).
+/// Một hồ sơ của bảng đối chiếu sổ bàn giao (routers/bao_cao._table_records).
 #[derive(Serialize)]
 struct HoSo {
     ma: String,
@@ -92,7 +92,7 @@ fn theo_ma(dong: &[Dong]) -> HashMap<String, &Dong> {
     dong.iter().map(|d| (khoa_ma_ho_so(&d.ma), d)).collect()
 }
 
-/// routers/bao_cao._ho_so_cua_bang
+/// routers/bao_cao._table_records
 fn ho_so_cua_bang(ban_ghi: Vec<BanGhi>, so: &HashMap<String, &Dong>) -> Kq<Vec<HoSo>> {
     let dong = dong_nhu_buoc_5(ban_ghi)?;
     let dau = buoc_5::loc::dau_ho_so(&dong).map_err(|_| Loi::Nhuong("dấu nội dung hồ sơ dạng lạ"))?;
@@ -151,7 +151,7 @@ struct TongBanGiao {
     ma_sua: Vec<String>,
 }
 
-/// routers/bao_cao._tong_ban_giao
+/// routers/bao_cao._handover_totals
 fn tong_ban_giao(ho_so: &[HoSo]) -> TongBanGiao {
     let dem = |f: &dyn Fn(&HoSo) -> bool| ho_so.iter().filter(|h| f(h)).count();
     let mut sua: Vec<String> = ho_so
@@ -251,7 +251,7 @@ fn tep_dang_giu(mf: Option<&str>, cac_ma: &[String], dang_giu: &HashMap<(String,
     Ok(ra)
 }
 
-/// routers/bao_cao._uoc_ho_so_kem
+/// routers/bao_cao._estimate_attached_records
 async fn uoc_ho_so_kem(kn: &mut PgConnection, po_id: i64, ho_so: &[HoSo]) -> Kq<HoSoKem> {
     let cac_ma: Vec<String> = ho_so.iter().filter(|h| h.da_kiem > 0).map(|h| h.ma.clone()).collect();
     let theo = pdf_ho_so(kn, po_id, &cac_ma).await?;

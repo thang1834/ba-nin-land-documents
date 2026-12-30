@@ -12,9 +12,9 @@ use super::YeuCau;
 use crate::loi_api::{Kq, Loi};
 use crate::so_do;
 
-/// so_do.CAU_CHUA_CAI
+/// so_do.NOT_INSTALLED_MESSAGE
 const CAU_CHUA_CAI: &str = "Chưa cài pg_stat_statements trong CSDL này — chạy CREATE EXTENSION pg_stat_statements bằng tài khoản postgres (docs/quan-tri-may-chu.md mục 4).";
-/// so_do.CAU_CHUA_NAP
+/// so_do.NOT_LOADED_MESSAGE
 const CAU_CHUA_NAP: &str = "pg_stat_statements chưa nạp — thêm vào shared_preload_libraries của PostgreSQL rồi khởi động lại PostgreSQL (docs/quan-tri-may-chu.md mục 4).";
 
 #[derive(Serialize)]
