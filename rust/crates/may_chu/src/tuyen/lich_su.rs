@@ -11,7 +11,7 @@ use sqlx::{PgConnection, Postgres, QueryBuilder, Row};
 use super::YeuCau;
 use super::chung::{ten_nguoi, tra, vua_dai};
 use super::don;
-use crate::bang_py::{CHU_DON, COT_NGAY, COT_RA_SOAT, COT_SO, LICH_SU_AN, TEN_DON, TEN_KHOA_DON, TEN_RA_SOAT};
+use crate::bang_py::{CHU_DON, COLUMN_DATE, COT_RA_SOAT, COT_SO, LICH_SU_AN, TEN_DON, TEN_KHOA_DON, TEN_RA_SOAT};
 use crate::csdl::{json, khoa_py};
 use crate::json_py::{J, chu_so, g10, ngay_thuong, thuc};
 use crate::loi_api::{Kq, Loi, khong_co};
@@ -73,13 +73,13 @@ pub(super) fn hien_o(cot: &str, v: &J) -> Kq<String> {
         J::Dict(_) => {
             let n = v.ngay().and_then(J::chu).ok_or(NHUONG_O)?;
             let (y, m, d) = ngay_thuong(n).ok_or(NHUONG_O)?;
-            Ok(if COT_NGAY.contains(&cot) {
+            Ok(if COLUMN_DATE.contains(&cot) {
                 format!("{d}/{m}/{y}")
             } else {
                 n.into()
             })
         }
-        J::So(s) if COT_NGAY.contains(&cot) || thuc(s)? == 0.0 && !COT_SO.contains(&cot) => Err(NHUONG_O),
+        J::So(s) if COLUMN_DATE.contains(&cot) || thuc(s)? == 0.0 && !COT_SO.contains(&cot) => Err(NHUONG_O),
         J::So(s) if COT_SO.contains(&cot) => Ok(g10(thuc(s)?)),
         J::So(s) => chu_so(s),
         _ => Err(NHUONG_O),
