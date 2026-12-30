@@ -362,7 +362,7 @@ def check_gates(root, env=None, state=None, today=None):
 
     # 1074 GĐ5 máy thợ: khung anh_trang đã có trong mã; phần còn là C2–F, cài/đo
     # GĐ G và đo thật (QR điện thoại, nhãn mờ/tối) — không bật tuyến khi chưa đo.
-    has_page_image = "anh_trang" in _read(root, "trung_tam/anh_so.py") or "anh_trang" in work_board
+    has_page_image = "anh_trang" in _read(root, "trung_tam/anh_so.py")
     gd5_raw = declared.get("gd5")
     gd5 = gd5_raw if isinstance(gd5_raw, dict) else None
     gd5_keys = {key for key, _ in GD5_TASKS}
@@ -379,7 +379,7 @@ def check_gates(root, env=None, state=None, today=None):
                         "khai gd5 sai dạng: " + "; ".join(gd5_bad) + " — sửa khai rồi kiểm lại, không báo đạt",
                         "khai đúng 7 khóa " + ", ".join(sorted(gd5_keys))))
     elif not has_page_image:
-        out.append(_gate("1074", "chua_dat", "không thấy khung việc anh_trang (GĐ5) trong mã/bảng việc"))
+        out.append(_gate("1074", "chua_dat", "không thấy khung việc anh_trang (GĐ5) trong mã"))
     elif gd5 is not None and not gd5_missing:
         out.append(_gate("1074", "dat", "đã khai đủ 7/7 phần GĐ5 (C2/C3/C4/D/E/F/G) đạt số đo chốt"))
     elif gd5 is not None and declared.get("gd5_hoan_tat") is True:
