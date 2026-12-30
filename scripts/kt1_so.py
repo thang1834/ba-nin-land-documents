@@ -177,13 +177,13 @@ def render_report(counts: LogCounts, request_counts: dict | None = None, kt1: di
 
 
 def _non_negative_int(value, column: str) -> int:
-    try:
-        number = int(value or 0)
-    except (TypeError, ValueError):
-        raise ValueError(f"Cột {column} không phải số nguyên: {value!r}") from None
-    if number < 0:
-        raise ValueError(f"Cột {column} âm ({number}) — CSV đếm hỏng, không kết luận gate từ số âm.")
-    return number
+    # Ô trống/thiếu cột KHÔNG phải 0: hàng xuất cụt cột so_lech/so_5xx mà tính
+    # 0 thì gate trông sạch giả (#1073). Chỉ nhận chữ số thập phân thuần —
+    # int() của Python còn nhận cả "1_0"/"+7", không phải dạng bộ đếm xuất ra.
+    text = "" if value is None else str(value).strip()
+    if not text.isascii() or not text.isdigit():
+        raise ValueError(f"Cột {column} không phải số nguyên không âm: {value!r} — CSV đếm hỏng/thiếu cột, không kết luận gate.")
+    return int(text)
 
 
 def read_request_counts_csv(content: str) -> dict:
@@ -294,6 +294,8 @@ def plan_controlled_runs(base_url: str, locality_id: int | None, runs_per_route:
     """Danh sách URL GET sẽ gọi; chặn cứng ngoài danh sách cho phép."""
     if not (base_url.startswith("https://") or base_url.startswith("http://127.0.0.1") or base_url.startswith("http://localhost")):
         raise ValueError("Gốc phải là https:// hoặc localhost — không gọi HTTP thuần ra ngoài.")
+    if locality_id is not None and locality_id < 1:
+        raise ValueError(f"ID địa bàn phải ≥ 1, không phải {locality_id} — tuyến cau-hinh sẽ gọi nhầm địa bàn.")
     if runs_per_route < 1 or runs_per_route > MAX_REQUESTS_PER_RUN:
         raise ValueError(f"Số lần mỗi tuyến phải trong 1..{MAX_REQUESTS_PER_RUN} (KT-1 cần trải ≥{REQUIRED_DAYS} ngày).")
     # Bốn tuyến KT-1 còn giữ `so` (#1073): su-kien lấy con trỏ xa trong tương lai + mot_lan để luồng đóng
@@ -386,12 +388,24 @@ def main(argv=None) -> int:
     # --json chỉ cần CSV gate: không đọc nhật ký/stdin (checking chạy máy,
     # không phải chèn < /dev/null để khỏi treo chờ stdin).
     counts = None
-    if not args.as_json:
-        lines = open(args.log_path, encoding="utf-8") if args.log_path else sys.stdin
-        counts = count_log(lines)
     try:
-        request_counts = read_request_counts_csv(open(args.request_counts_csv, encoding="utf-8").read()) if args.request_counts_csv else None
-        kt1_counts = read_kt1_csv(open(args.kt1_csv, encoding="utf-8").read()) if args.kt1_csv else None
+        if not args.as_json:
+            if args.log_path:
+                with open(args.log_path, encoding="utf-8") as log_file:
+                    counts = count_log(log_file)
+            else:
+                counts = count_log(sys.stdin)
+        request_counts = None
+        if args.request_counts_csv:
+            with open(args.request_counts_csv, encoding="utf-8") as csv_file:
+                request_counts = read_request_counts_csv(csv_file.read())
+        kt1_counts = None
+        if args.kt1_csv:
+            with open(args.kt1_csv, encoding="utf-8") as csv_file:
+                kt1_counts = read_kt1_csv(csv_file.read())
+    except OSError as error:
+        print(f"Không đọc được tệp đầu vào: {error} — kiểm tra đường dẫn rồi chạy lại, chưa kết luận gate.", file=sys.stderr)
+        return 2
     except ValueError as error:
         print(f"Từ chối CSV: {error}", file=sys.stderr)
         return 2
