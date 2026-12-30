@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Chỉ in CCCD (29/12/2026, Walter chốt): tab cạnh Đơn đăng ký / Thông báo kết quả ở trang Nhập đơn — chụp hai mặt thẻ
 // rồi in một tờ A4, không điền thửa, không tạo đơn, mặc định không lưu hồ sơ. Mỗi người một phiên đơn đang mở riêng
-// (nhap-don/phien), một nút Chụp CCCD duy nhất chụp liên tiếp mặt trước → mặt sau (chi-in-cccd.ts matChupTiep; tripod,
-// không có tripod thì chọn file ảnh/PDF cho mặt tiếp theo). Chụp xong là chụp tiếp ngay: cắt/nắn thẻ + đọc QR/chữ in
+// (nhap-don/phien), hai nút icon góc phải trên cạnh nút Người tiếp theo (Walter 30/12/2026): chụp (tripod nếu đang
+// ghép, không thì camera máy tính getUserMedia mở modal xem trước) và tải ảnh/PDF lên — đều cho mặt tiếp theo
+// (chi-in-cccd.ts matChupTiep), chụp liên tiếp mặt trước → mặt sau. Chụp xong là chụp tiếp ngay: cắt/nắn thẻ + đọc QR/chữ in
 // chạy nền ở máy chủ (hỏi phiên theo nhịp), xong thì xem trước tự cập nhật. Nhiều người mỗi người một trang; xoay/
 // phóng-kéo cắt lại từng mặt; In / Lưu PDF; Lưu kèm người gắn hai mặt vào đơn đang nhập ở form (hỏi xác nhận).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -16,7 +17,8 @@ import { chu, ngonNgu } from '../../ngon-ngu'
 import { NUT_CHAM } from '../chung/man-hep'
 import PrintFrame from '../chung/PrintFrame.vue'
 import { anhDeGui } from '../chup/cat_anh/gui_anh'
-import { nhanCanhBaoAnhThe } from '../chup/chup'
+import { coKhung, nhanCanhBaoAnhThe } from '../chup/chup'
+import { CAO_CAMERA_TRIPOD, RONG_CAMERA_TRIPOD } from '../../kich-thuoc'
 import { cauDaChup } from '../tiep_nhan/tripod'
 import type { PhienDon } from './don'
 import {
@@ -48,6 +50,9 @@ const NHAN_CHUP = computed(() => chu(
 const rev = new Map<string, number>()
 const anhUrl = ref<Record<string, string>>({})          // `${donId}:${mat}` → URL blob ảnh đã cắt/nắn
 const oTep = ref<HTMLInputElement | null>(null)
+const moCamera = ref(false)
+const videoCamera = ref<HTMLVideoElement | null>(null)
+let luongCamera: MediaStream | null = null
 const khungIn = ref<InstanceType<typeof PrintFrame> | null>(null)
 const htmlIn = ref('')
 const moGan = ref(false)
@@ -59,7 +64,7 @@ function boAnhUrl(donId: string) {
     delete anhUrl.value[k]
   }
 }
-onBeforeUnmount(() => { for (const u of Object.values(anhUrl.value)) URL.revokeObjectURL(u) })
+onBeforeUnmount(() => { dungCamera(); for (const u of Object.values(anhUrl.value)) URL.revokeObjectURL(u) })
 
 async function taiAnh(n: NguoiIn, m: MatThe) {
   try {
@@ -128,7 +133,7 @@ const chup = useHanhDong(async () => {
   const n = nguoi.value
   if (!n) return
   const m = matTiep.value
-  if (!props.tripod) { oTep.value?.click(); return }
+  if (!props.tripod) { await moChupCamera.chay(); return }
   const r = await trungTam.post<{ anh_goc: { rong: number; cao: number; kieu: string } }>(
     `/api/v1/dia-ban/${props.diaBanId}/tripod/chup`, { kieu: 'don', don_mo_id: Number(n.donId), loai: m })
   n.anh = { ...n.anh, [m]: { cat: false, cho: true } }       // mặt này đã có ảnh gốc: bấm tiếp là mặt còn lại
@@ -136,12 +141,10 @@ const chup = useHanhDong(async () => {
   void hoiNguoi(n).then(() => baoKetQuaChup(n, m))
 })
 
-const napTep = useHanhDong(async (e: Event) => {
-  const o = e.target as HTMLInputElement
-  const tep = o.files?.[0]
-  o.value = ''
+/** Gửi một ảnh mặt tiếp theo (tệp tải lên hoặc khung camera máy tính) qua cùng đường nhap-don/anh. */
+async function guiAnh(tep: File) {
   const n = nguoi.value
-  if (!tep || !n) return
+  if (!n) return
   const m = matTiep.value
   const g = anhDonRust() ? await anhDeGui(tep, 'GT', true) : { anh: tep, ten: tep.name, qr: [] as Blob[] }
   const form = new FormData()
@@ -151,6 +154,56 @@ const napTep = useHanhDong(async (e: Event) => {
   for (const v of g.qr) form.append('qr', v, 'qr.jpg')
   apPhien(n, await trungTam.guiForm<PhienDon>(`/api/v1/dia-ban/${props.diaBanId}/nhap-don/anh`, form))
   baoKetQuaChup(n, m)
+}
+
+const napTep = useHanhDong(async (e: Event) => {
+  const o = e.target as HTMLInputElement
+  const tep = o.files?.[0]
+  o.value = ''
+  if (tep) await guiAnh(tep)
+})
+
+// ---- camera máy tính (getUserMedia): modal xem trước, chụp khung hiện tại cho mặt tiếp theo, giữ mở để lật thẻ chụp mặt còn lại
+function dungCamera() {
+  for (const t of luongCamera?.getTracks() ?? []) t.stop()
+  luongCamera = null
+  if (videoCamera.value) videoCamera.value.srcObject = null
+}
+watch(moCamera, mo => { if (!mo) dungCamera() })
+watch(() => props.active, bat => { if (!bat) moCamera.value = false })
+
+const moChupCamera = useHanhDong(async () => {
+  if (!nguoi.value) return
+  if (!navigator.mediaDevices?.getUserMedia) { thongBao(chu('chup.trinh_duyet_khong_camera'), 'warning', 8); return }
+  moCamera.value = true
+  try {
+    await nextTick()
+    luongCamera = await navigator.mediaDevices.getUserMedia({ audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: RONG_CAMERA_TRIPOD }, height: { ideal: CAO_CAMERA_TRIPOD } } })
+    if (!moCamera.value) { dungCamera(); return }       // đã đóng modal trong lúc chờ quyền camera
+    const v = videoCamera.value!
+    v.srcObject = luongCamera
+    await v.play()
+  } catch (e) {
+    moCamera.value = false
+    const ten = (e as { name?: string })?.name
+    thongBao(ten === 'NotAllowedError' ? chu('chup.chua_cho_phep_camera') : chu('chup.khong_mo_camera'), 'warning', 8)
+  }
+})
+
+const chupCamera = useHanhDong(async () => {
+  const v = videoCamera.value
+  const k = v && coKhung(v)
+  if (!v || !k) { thongBao(chu('chup.camera_chua_san_sang'), 'warning'); return }
+  const c = document.createElement('canvas')
+  c.width = k.rong
+  c.height = k.cao
+  c.getContext('2d')!.drawImage(v, 0, 0, k.rong, k.cao)
+  const anh = await new Promise<Blob | null>(r => c.toBlob(r, 'image/jpeg', 0.92))
+  if (!anh) { thongBao(chu('chup.khong_dung_anh'), 'warning'); return }
+  await guiAnh(new File([anh], 'camera.jpg', { type: 'image/jpeg' }))
+  // modal giữ mở, tiêu đề tự chuyển mặt tiếp theo để lật thẻ chụp tiếp; đủ hai mặt thì đóng
+  if (nguoi.value?.anh.truoc && nguoi.value?.anh.sau) moCamera.value = false
 })
 
 const xoaMat = useHanhDong(async (m: MatThe) => {
@@ -272,6 +325,15 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
       <input ref="oTep" type="file" accept="image/jpeg,image/png,application/pdf" class="hidden"
              :aria-label="NUT_CHUP" @change="napTep.chay($event)">
       <span class="flex-1" />
+      <UTooltip :text="NHAN_CHUP">
+        <UButton :class="NUT_CHAM" :icon="bieuTuong('photo_camera')" color="primary" variant="ghost"
+                 :aria-label="NHAN_CHUP" :loading="chup.dang.value || moChupCamera.dang.value" :disabled="!nguoi" @click="chup.chay()" />
+      </UTooltip>
+      <UTooltip :text="chu('nd.cccd_tai_anh_mat', { mat: TEN_MAT[matTiep] })">
+        <UButton :class="NUT_CHAM" :icon="bieuTuong('upload')" color="neutral" variant="ghost"
+                 :aria-label="chu('nd.cccd_tai_anh_mat', { mat: TEN_MAT[matTiep] })"
+                 :loading="napTep.dang.value" :disabled="!nguoi" @click="oTep?.click()" />
+      </UTooltip>
       <UTooltip :text="chu('nd.cccd_nguoi_tiep')">
         <UButton :class="NUT_CHAM" :icon="bieuTuong('add')" color="neutral" variant="ghost"
                  :aria-label="chu('nd.cccd_nguoi_tiep')" :loading="themNguoi.dang.value" @click="themNguoi.chay()" />
@@ -289,13 +351,6 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
                  :loading="inCccd.dang.value" :disabled="!coAnhIn" @click="inCccd.chay()" />
       </UTooltip>
     </div>
-
-    <!-- nút chụp lớn, một nút chụp liên tiếp mặt trước → mặt sau, rõ trên web + điện thoại (Walter 30/12/2026) -->
-    <UTooltip :text="chu('nd.chup_tiep_mat', { mat: TEN_MAT[matTiep] })" class="mx-auto w-full max-w-xl">
-      <UButton :label="NHAN_CHUP" :icon="bieuTuong('photo_camera')" size="xl" color="primary"
-               class="min-h-14 w-full justify-center text-base"
-               :loading="chup.dang.value || napTep.dang.value" :disabled="!nguoi" @click="chup.chay()" />
-    </UTooltip>
 
     <!-- danh sách người nằm trong thanh bên trái chung danh sách đơn (Teleport tới #nd-cccd-ds, Walter 30/12/2026);
          v-if active vì nội dung Teleport không theo v-show của gốc component -->
@@ -363,6 +418,19 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
     <div v-if="htmlIn" class="h-0 overflow-hidden" aria-hidden="true">
       <PrintFrame ref="khungIn" :html="htmlIn" :tieu-de="chu('nd.giay_cccd')" />
     </div>
+    <UModal v-model:open="moCamera" :title="NHAN_CHUP" :ui="{ content: 'max-w-2xl' }">
+      <template #body>
+        <video ref="videoCamera" muted playsinline autoplay class="w-full rounded-[var(--gtdd-bo-goc)] bg-[var(--gtdd-nen-khung-quay)]" />
+      </template>
+      <template #footer>
+        <div class="flex justify-end">
+          <UTooltip :text="NHAN_CHUP">
+            <UButton :class="NUT_CHAM" :icon="bieuTuong('photo_camera')" color="primary" :aria-label="NHAN_CHUP"
+                     :loading="chupCamera.dang.value" @click="chupCamera.chay()" />
+          </UTooltip>
+        </div>
+      </template>
+    </UModal>
     <UModal v-model:open="moGan" :title="chu('nd.cccd_luu_kem')" :ui="{ content: 'max-w-md' }">
       <template #body>
         <p class="text-sm">{{ chu('nd.cccd_luu_kem_hoi', { ten: nguoi ? tenNguoi(nguoi, chon) : '' }) }}</p>

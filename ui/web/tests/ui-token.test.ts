@@ -4401,5 +4401,11 @@ describe('Chỉ in CCCD theo token (#1767)', () => {
     }
     expect(chiIn).not.toContain('<style scoped')
     expect(chiIn).toContain('<USlider')
+    // Walter 30/12/2026: bỏ nút chụp lớn giữa trang; icon chụp (tripod / camera máy tính
+    // getUserMedia) + icon tải ảnh ở thanh trên cạnh nút Người tiếp theo
+    expect(chiIn).not.toContain('min-h-14')
+    expect(chiIn).toContain('getUserMedia')
+    expect(chiIn).toContain("bieuTuong('upload')")
+    expect(chiIn.indexOf("bieuTuong('photo_camera')")).toBeLessThan(chiIn.indexOf("chu('nd.cccd_nguoi_tiep')"))
   })
 })
