@@ -32,41 +32,41 @@ def _bang(doc):
 
 # ------------------------------------------------------------------------------------------------------------ in phiếu
 def test_phieu_mot_trang():
-    doc = PK.tao_phieu('  nguyễn   văn thử ', 1)
+    doc = PK.create_sheet('  nguyễn   văn thử ', 1)
     hang = _bang(doc)
-    assert len(doc.tables) == 1 and hang[0] == list(PK.COT)
-    assert [h[0] for h in hang[1:]] == [str(i) for i in range(1, PK.SO_DONG_TRANG_DAU + 1)]
+    assert len(doc.tables) == 1 and hang[0] == list(PK.COLUMNS)
+    assert [h[0] for h in hang[1:]] == [str(i) for i in range(1, PK.FIRST_PAGE_ROWS + 1)]
     assert all(h[1:] == [' '] * 4 for h in hang[1:])                       # ô để trống cho người dân viết tay
     chu = '\n'.join(p.text for p in doc.paragraphs)
-    assert PK.TIEU_DE in chu and 'Họ và tên: NGUYỄN VĂN THỬ' in chu and 'Người sử dụng đất tự ghi' not in chu
-    assert PK.ten_file('nguyễn  văn thử') == 'Phieu_ke_thua_nguyễn_văn_thử.docx' and PK.ten_file('') == 'Phieu_ke_thua.docx'
-    assert PK.ten_file('a/b:c') == 'Phieu_ke_thua_abc.docx'
+    assert PK.TITLE in chu and 'Họ và tên: NGUYỄN VĂN THỬ' in chu and 'Người sử dụng đất tự ghi' not in chu
+    assert PK.file_name('nguyễn  văn thử') == 'Phieu_ke_thua_nguyễn_văn_thử.docx' and PK.file_name('') == 'Phieu_ke_thua.docx'
+    assert PK.file_name('a/b:c') == 'Phieu_ke_thua_abc.docx'
 
 
 def test_phieu_mac_dinh_hai_mat_va_dong_ho_ten_vua_mot_dong():
     """28/11/2026: mặc định một tờ hai mặt (2 trang); dòng họ tên là "Họ và tên:" + dấu chấm ngắn hơn bề ngang trang (không tràn dòng)."""
-    doc = PK.tao_phieu()
-    assert PK.SO_TRANG_MAC_DINH == 2 and len(doc.tables) == 2
-    assert [h[0] for h in _bang(doc) if h[0] != 'STT'] == [str(i) for i in range(1, PK.so_dong(2) + 1)]
+    doc = PK.create_sheet()
+    assert PK.DEFAULT_PAGES == 2 and len(doc.tables) == 2
+    assert [h[0] for h in _bang(doc) if h[0] != 'STT'] == [str(i) for i in range(1, PK.row_count(2) + 1)]
     dong = next(p.text for p in doc.paragraphs if p.text.startswith('Họ và tên:'))
-    assert dong == 'Họ và tên: ' + PK.CHO_TEN and len(PK.CHO_TEN) <= 24
+    assert dong == 'Họ và tên: ' + PK.NAME_BLANK and len(PK.NAME_BLANK) <= 24
 
 
 def test_phieu_nhieu_trang_stt_noi_tiep_va_html():
-    doc = PK.tao_phieu('', 3)
-    assert len(doc.tables) == 3 and PK.so_dong(3) == PK.SO_DONG_TRANG_DAU + 2 * PK.SO_DONG_TRANG_SAU
+    doc = PK.create_sheet('', 3)
+    assert len(doc.tables) == 3 and PK.row_count(3) == PK.FIRST_PAGE_ROWS + 2 * PK.LATER_PAGE_ROWS
     stt = [h[0] for h in _bang(doc) if h[0] != 'STT']
-    assert stt == [str(i) for i in range(1, PK.so_dong(3) + 1)]
+    assert stt == [str(i) for i in range(1, PK.row_count(3) + 1)]
     assert sum(h[0] == 'STT' for h in _bang(doc)) == 3                     # tiêu đề cột lặp lại mỗi trang
     chu = '\n'.join(p.text for p in doc.paragraphs)
-    assert PK.CHO_TEN in chu and 'tiếp theo — trang 3/3' in chu
+    assert PK.NAME_BLANK in chu and 'tiếp theo — trang 3/3' in chu
     h = DD.form_html(doc, 'Phiếu', font='Times New Roman')
     assert h.count('class="to"') == 3 and "font-family: 'Times New Roman'" in h
-    assert PK.tao_phieu('', 99).tables.__len__() == PK.SO_TRANG_TOI_DA
+    assert PK.create_sheet('', 99).tables.__len__() == PK.MAX_PAGES
 
 
 def test_ho_ten_duoc_thoat_trong_html():
-    h = DD.form_html(PK.tao_phieu('<b>x</b>'), 'P')
+    h = DD.form_html(PK.create_sheet('<b>x</b>'), 'P')
     assert '<b>X</b>' not in h and '&lt;B&gt;X&lt;/B&gt;' in h
 
 
@@ -74,16 +74,16 @@ def test_ho_ten_duoc_thoat_trong_html():
 def test_doc_json_dung_dang():
     chu = '```json\n[{"stt": 1, "to": "12", "thua": " 34 ", "khong_chac": []}, {"stt": "2", "to": "5", "thua": "1?", "khong_chac": ["to"]},' \
           ' {"stt": 3, "to": "", "thua": ""}, {"stt": 4, "to": 7, "thua": "8a"}]\n```'
-    assert PK.doc_json(chu, 2) == [
+    assert PK.parse_llm_rows(chu, 2) == [
         {'trang': 2, 'stt': 1, 'to': '12', 'thua': '34', 'nghi': []},
         {'trang': 2, 'stt': 2, 'to': '5', 'thua': '1?', 'nghi': ['thua', 'to']},          # model báo không chắc + chữ không phải số
         {'trang': 2, 'stt': 4, 'to': '7', 'thua': '8a', 'nghi': []}]
-    assert PK.doc_json('[]') == []
+    assert PK.parse_llm_rows('[]') == []
 
 
 @pytest.mark.parametrize('chu', ['Không đọc được ảnh.', '[{"stt": 1, "to": "1"', '{"to": "1"}', '[1, 2]', '[{"to": ["1"], "thua": "2"}]'])
 def test_doc_json_sai_dang(chu):
-    assert PK.doc_json(chu) is None
+    assert PK.parse_llm_rows(chu) is None
 
 
 # ------------------------------------------------------------------------------------------------------------ RapidOCR: khung chữ → dòng
@@ -102,11 +102,11 @@ def _khung_phieu():
 
 
 def test_dong_tu_khung():
-    assert PK.dong_tu_khung(_khung_phieu(), 3) == [
+    assert PK.rows_from_boxes(_khung_phieu(), 3) == [
         {'trang': 3, 'stt': 1, 'to': '12', 'thua': '345', 'nghi': []},
         {'trang': 3, 'stt': 2, 'to': '3', 'thua': '12', 'nghi': ['to']},                # điểm 0,6 < DIEM_CHAC; hai khung một ô ghép theo x
         {'trang': 3, 'stt': 4, 'to': '', 'thua': '7', 'nghi': ['to']}]                  # ô Tờ trống: tô màu để người nhập xem
-    assert PK.dong_tu_khung([k for k in _khung_phieu() if k[0] not in ('Tờ', 'Thửa')]) == []   # không thấy tiêu đề cột → không đoán
+    assert PK.rows_from_boxes([k for k in _khung_phieu() if k[0] not in ('Tờ', 'Thửa')]) == []   # không thấy tiêu đề cột → không đoán
 
 
 def test_dong_tu_khung_tieu_de_mat_dau():
@@ -115,9 +115,9 @@ def test_dong_tu_khung_tieu_de_mat_dau():
     doi = {'Tờ': 'Tò', 'Thửa': 'Thra'}
     k = [[doi.get(x[0], x[0]), *x[1:]] for x in _khung_phieu()] + [['tha', 0.6, 0.02, 0.62, 0.05, 0.9]]
     mong = [(1, '12', '345'), (2, '3', '12'), (4, '', '7')]
-    assert [(d['stt'], d['to'], d['thua']) for d in PK.dong_tu_khung(k)] == mong
+    assert [(d['stt'], d['to'], d['thua']) for d in PK.rows_from_boxes(k)] == mong
     # thiếu "Thửa": tâm cột suy từ STT (x 0,11) và Tờ (x 0,225) theo bề rộng cột 14 / 30 / 30 mm → 0,382 (đúng vị trí trên _khung_phieu)
-    assert [(d['stt'], d['to'], d['thua']) for d in PK.dong_tu_khung([x for x in k if x[0] != 'Thra'])] == mong
+    assert [(d['stt'], d['to'], d['thua']) for d in PK.rows_from_boxes([x for x in k if x[0] != 'Thra'])] == mong
 
 
 # ------------------------------------------------------------------------------------------------------------ đọc cả phiếu
@@ -144,7 +144,7 @@ def _co_anh(lan):
 
 def test_rapidocr_chac_thi_khong_goi_model(llm_gia, monkeypatch):
     _rapid(monkeypatch, _khung_chac)
-    kq = PK.doc_phieu([_png(), _pdf(1)])
+    kq = PK.read_sheet([_png(), _pdf(1)])
     assert kq['nguon'] == 'rapidocr' and kq['canh_bao'] == [] and llm_gia.lan == [] and kq['so_trang'] == 2
     assert [(d['trang'], d['stt'], d['to'], d['thua'], d['nghi']) for d in kq['dong']] == [
         (t, s, to, th, []) for t in (1, 2) for s, to, th in ((1, '12', '345'), (2, '8', '56'))]
@@ -153,11 +153,11 @@ def test_rapidocr_chac_thi_khong_goi_model(llm_gia, monkeypatch):
 def test_dong_khong_chac_gui_anh_cat_dong(llm_gia, monkeypatch):
     _rapid(monkeypatch, _khung_phieu)
     llm_gia.tra('```json\n{"to": "8", "thua": "12", "khong_chac": []}\n```')
-    kq = PK.doc_phieu([_png(1000, 1400)])
+    kq = PK.read_sheet([_png(1000, 1400)])
     assert kq['nguon'] == 'ca_hai' and kq['canh_bao'] == []
     assert [(d['stt'], d['to'], d['thua'], d['nghi']) for d in kq['dong']] == [(1, '12', '345', []), (2, '8', '12', []), (4, '8', '12', [])]
     assert len(llm_gia.lan) == 2                                                        # dòng 2 (điểm thấp), dòng 4 (ô Tờ trống)
-    assert all(x['messages'][0]['content'][0]['text'] == PK.PROMPT_DONG for x in llm_gia.lan)
+    assert all(x['messages'][0]['content'][0]['text'] == PK.ROW_PROMPT for x in llm_gia.lan)
     rong, cao = _co_anh(llm_gia.lan[0])
     assert rong < 1000 * 0.4 * 2 and cao < 1400 * 0.1 * 2                               # chỉ hai ô Tờ + Thửa của dòng, không cả trang
 
@@ -165,7 +165,7 @@ def test_dong_khong_chac_gui_anh_cat_dong(llm_gia, monkeypatch):
 def test_model_tra_sai_dang_giu_rapidocr(llm_gia, monkeypatch):
     _rapid(monkeypatch, _khung_phieu)
     llm_gia.tra('Tôi không đọc được.')
-    kq = PK.doc_phieu([_png()])
+    kq = PK.read_sheet([_png()])
     assert kq['nguon'] == 'rapidocr' and len(llm_gia.lan) == 2
     assert [(d['stt'], d['to'], d['thua'], d['nghi']) for d in kq['dong']] == [(1, '12', '345', []), (2, '3', '12', ['to']),
                                                                                (4, '', '7', ['to'])]
@@ -177,7 +177,7 @@ def test_nhieu_dong_khong_chac_gui_ca_trang_mot_lan(llm_gia, monkeypatch):
     monkeypatch.setattr(PK, 'SO_DONG_CAT_TOI_DA', 1)
     llm_gia.tra(json.dumps([{'stt': 1, 'to': '99', 'thua': '99'}, {'stt': 2, 'to': '8', 'thua': '12', 'khong_chac': ['thua']},
                             {'stt': 3, 'to': '5', 'thua': '6'}]))
-    kq = PK.doc_phieu([_png()])
+    kq = PK.read_sheet([_png()])
     assert len(llm_gia.lan) == 1 and llm_gia.lan[0]['messages'][0]['content'][0]['text'] == PK.PROMPT
     # dòng 1 RapidOCR chắc: giữ; dòng 2 lấy của model; dòng 3 chỉ model thấy; dòng 4 model không đọc: giữ RapidOCR, vẫn tô
     assert [(d['stt'], d['to'], d['thua'], d['nghi']) for d in kq['dong']] == [
@@ -187,7 +187,7 @@ def test_nhieu_dong_khong_chac_gui_ca_trang_mot_lan(llm_gia, monkeypatch):
 
 def test_khong_co_model_giu_rapidocr(monkeypatch):
     _rapid(monkeypatch, _khung_phieu)
-    kq = PK.doc_phieu([_png()])
+    kq = PK.read_sheet([_png()])
     assert kq['nguon'] == 'rapidocr' and [d['nghi'] for d in kq['dong']] == [[], ['to'], ['to']]
     assert len(kq['canh_bao']) == 1 and 'chưa nhờ được model OCR' in kq['canh_bao'][0]
 
@@ -196,7 +196,7 @@ def test_model_loi_thi_thoi_goi_ca_luot(llm_gia, monkeypatch):
     """Model hết giờ / lỗi ở lần đầu: các dòng, trang sau không gọi lại (10 trang × 150 giây chờ quá hạn cửa Rust 600 giây)."""
     _rapid(monkeypatch, _khung_phieu)
     llm_gia.tra_loi(503, 'het')
-    kq = PK.doc_phieu([_pdf(3)])
+    kq = PK.read_sheet([_pdf(3)])
     assert kq['nguon'] == 'rapidocr' and len(llm_gia.lan) == 1 and len(kq['dong']) == 9
     assert '503' not in kq['canh_bao'][0]
 
@@ -205,14 +205,14 @@ def test_tran_so_lan_goi_model(llm_gia, monkeypatch):
     _rapid(monkeypatch, _khung_phieu)
     monkeypatch.setattr(PK, 'LAN_LLM_TOI_DA', 3)
     llm_gia.tra('{"to": "8", "thua": "12"}')
-    kq = PK.doc_phieu([_pdf(3)])
+    kq = PK.read_sheet([_pdf(3)])
     assert len(llm_gia.lan) == 3 and sum(1 for d in kq['dong'] if d['nghi']) == 3 and kq['canh_bao']
 
 
 def test_rapidocr_khong_thay_bang_thi_gui_ca_trang(llm_gia, monkeypatch):
     _rapid(monkeypatch, [])
     llm_gia.tra(json.dumps([{'stt': 1, 'to': '12', 'thua': '345', 'khong_chac': []}]))
-    kq = PK.doc_phieu([_png()])
+    kq = PK.read_sheet([_png()])
     assert kq['nguon'] == 'llm' and len(llm_gia.lan) == 1 and [(d['stt'], d['to'], d['thua']) for d in kq['dong']] == [(1, '12', '345')]
 
 
@@ -221,7 +221,7 @@ def test_khong_rapidocr_doc_bang_model(llm_gia, monkeypatch):
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: False)
     monkeypatch.setattr(toa_do, 'khung_dong', lambda *a, **k: pytest.fail('máy không có RapidOCR'))
     llm_gia.tra(json.dumps([{'stt': 1, 'to': '12', 'thua': '345'}, {'stt': 2, 'to': '4', 'thua': '56', 'khong_chac': ['thua']}]))
-    kq = PK.doc_phieu([_png(), _pdf(2)])
+    kq = PK.read_sheet([_png(), _pdf(2)])
     assert kq['nguon'] == 'llm' and kq['so_trang'] == 3 and kq['canh_bao'] == [] and len(llm_gia.lan) == 3
     assert [(d['trang'], d['stt'], d['nghi']) for d in kq['dong']] == [(t, s, ng) for t in (1, 2, 3) for s, ng in ((1, []), (2, ['thua']))]
 
@@ -232,7 +232,7 @@ def test_khong_rapidocr_doc_bang_model(llm_gia, monkeypatch):
     ('{"to": "", "thua": ""}', None), ('[{"to": "1"}]', ('1', '', ['thua'])), ('không đọc được', None), ('{"to": ["1"], "thua": "2"}', None),
 ])
 def test_doc_json_dong(chu, mong):
-    d = PK.doc_json_dong(chu, 2, 5)
+    d = PK.parse_llm_row(chu, 2, 5)
     assert (None if d is None else (d['to'], d['thua'], d['nghi'])) == mong
     assert d is None or (d['trang'], d['stt']) == (2, 5)
 
@@ -240,7 +240,7 @@ def test_doc_json_dong(chu, mong):
 def test_chu_lech_giua_hai_dong_thi_khong_chac():
     """Chữ viết tràn giữa hai dòng (lệch tâm dòng 0,6–1 chiều cao dòng): vào dòng gần nhất, ô đó không chắc; xa hơn thì bỏ."""
     k = _khung_chac() + [['9', 0.37, 0.483, 0.39, 0.503, 0.99], ['5', 0.21, 0.55, 0.23, 0.57, 0.99]]     # tâm 0,493 (dòng 5 ở 0,46)
-    dong, hinh = PK.doc_khung(k)
+    dong, hinh = PK.read_boxes(k)
     assert [(d['stt'], d['thua'], d['nghi']) for d in dong] == [(1, '345', []), (2, '56', []), (5, '9', ['thua', 'to'])]
     assert hinh['cao'] == pytest.approx(0.05) and hinh['y'][5] == pytest.approx(0.46) and hinh['trai'] < 0.21 < 0.39 < hinh['phai']
 
@@ -261,9 +261,9 @@ def _anh_phieu_in(cac):
     v = ImageDraw.Draw(img)
     mm = 1240 / 210
     x = [round(15 * mm)]
-    for r in PK.RONG_MM:
+    for r in PK.COLUMN_WIDTHS_MM:
         x.append(x[-1] + round(r * mm))
-    tren, cao = 300, round(PK.CAO_DONG_MM * mm)
+    tren, cao = 300, round(PK.ROW_HEIGHT_MM * mm)
 
     def giua(o, y, chu):
         h = v.textbbox((0, 0), chu, font=font)
@@ -272,7 +272,7 @@ def _anh_phieu_in(cac):
         v.line([(x[0], tren + i * cao), (x[-1], tren + i * cao)], fill='black', width=2)
     for c in x:
         v.line([(c, tren), (c, tren + (len(cac) + 1) * cao)], fill='black', width=2)
-    for o, chu in enumerate(PK.COT):
+    for o, chu in enumerate(PK.COLUMNS):
         giua(o, tren, chu)
     for i, (to, thua) in enumerate(cac, 1):
         for o, chu in enumerate((str(i), to, thua)):
@@ -296,7 +296,7 @@ def test_rapidocr_that_doc_phieu_danh_may(llm_gia, monkeypatch):
     monkeypatch.setattr(toa_do, 'co_rapidocr', goc.co_rapidocr)
     monkeypatch.setattr(toa_do, '_lay_engine', goc._lay_engine)
     cac = [('12', '345'), ('7', '89'), ('130', '1024')]
-    kq = PK.doc_phieu([_anh_phieu_in(cac)])
+    kq = PK.read_sheet([_anh_phieu_in(cac)])
     assert [(d['to'], d['thua']) for d in kq['dong']] == cac
     assert kq['nguon'] == 'rapidocr' and llm_gia.lan == [] and all(not d['nghi'] for d in kq['dong'])
 
@@ -312,43 +312,43 @@ def test_model_tra_sai_dang_ma_khong_doc_duoc_rapidocr_thi_bao_loi(llm_gia, monk
         raise RuntimeError('model RapidOCR hỏng')
     monkeypatch.setattr(toa_do, 'khung_dong', hong)
     llm_gia.tra('Tôi không đọc được.')
-    with pytest.raises(PK.LoiPhieu, match='Không đọc được phiếu') as e:
-        PK.doc_phieu([_png()])
-    assert e.value.trang_thai == 422 and len(llm_gia.lan) == 1
+    with pytest.raises(PK.ParcelSheetError, match='Không đọc được phiếu') as e:
+        PK.read_sheet([_png()])
+    assert e.value.status == 422 and len(llm_gia.lan) == 1
 
 
 def test_khong_model_khong_rapidocr(monkeypatch):
     from ocr import toa_do
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: False)
-    with pytest.raises(PK.LoiPhieu, match='chưa cài RapidOCR') as e:
-        PK.doc_phieu([_png()])
-    assert e.value.trang_thai == 422
+    with pytest.raises(PK.ParcelSheetError, match='chưa cài RapidOCR') as e:
+        PK.read_sheet([_png()])
+    assert e.value.status == 422
 
 
 def test_khong_thay_dong_nao(monkeypatch):
     from ocr import toa_do
     monkeypatch.setattr(toa_do, 'co_rapidocr', lambda: True)
     monkeypatch.setattr(toa_do, 'khung_dong', lambda anh, *a, **k: [])
-    kq = PK.doc_phieu([_png()])
+    kq = PK.read_sheet([_png()])
     assert kq['dong'] == [] and kq['canh_bao'][-1].startswith('Không thấy dòng nào')
 
 
 def test_tep_sai():
-    with pytest.raises(PK.LoiPhieu) as e:
-        PK.doc_phieu([b'khong phai anh'])
-    assert (e.value.trang_thai, e.value.ma) == (415, 'anh_khong_hop_le')
-    with pytest.raises(PK.LoiPhieu) as e:
-        PK.doc_phieu([b'%PDF-1.4 hong'])
-    assert e.value.trang_thai == 415
-    with pytest.raises(PK.LoiPhieu) as e:
-        PK.doc_phieu([_pdf(PK.SO_ANH_TOI_DA), _png()])
-    assert e.value.ma == 'qua_nhieu_trang'
-    with pytest.raises(PK.LoiPhieu) as e:
-        PK.doc_phieu([])
-    assert e.value.ma == 'du_lieu_sai'
-    with pytest.raises(PK.LoiPhieu) as e:
-        PK.doc_phieu([b'x' * (PK.TEP_TOI_DA + 1)])
-    assert e.value.trang_thai == 413
+    with pytest.raises(PK.ParcelSheetError) as e:
+        PK.read_sheet([b'khong phai anh'])
+    assert (e.value.status, e.value.code) == (415, 'anh_khong_hop_le')
+    with pytest.raises(PK.ParcelSheetError) as e:
+        PK.read_sheet([b'%PDF-1.4 hong'])
+    assert e.value.status == 415
+    with pytest.raises(PK.ParcelSheetError) as e:
+        PK.read_sheet([_pdf(PK.MAX_PAGE_IMAGES), _png()])
+    assert e.value.code == 'qua_nhieu_trang'
+    with pytest.raises(PK.ParcelSheetError) as e:
+        PK.read_sheet([])
+    assert e.value.code == 'du_lieu_sai'
+    with pytest.raises(PK.ParcelSheetError) as e:
+        PK.read_sheet([b'x' * (PK.MAX_UPLOAD_BYTES + 1)])
+    assert e.value.status == 413
 
 
 # ------------------------------------------------------------------------------------------------------------ kiểm chéo #713
@@ -360,25 +360,25 @@ def test_anh_to_thu_nho_va_pdf_kho_lon():
     b = io.BytesIO()
     pdf.save(b)
     pdf.close()
-    assert max(PK.anh_trang(b.getvalue())[0].size) <= PK.CANH_TOI_DA
-    assert PK.anh_trang(_pdf(1))[0].size == (600, 800)                       # trang nhỏ giữ tỉ lệ dựng 2 ×
+    assert max(PK.page_images(b.getvalue())[0].size) <= PK.MAX_IMAGE_SIDE
+    assert PK.page_images(_pdf(1))[0].size == (600, 800)                       # trang nhỏ giữ tỉ lệ dựng 2 ×
     j = io.BytesIO()
     Image.new('RGB', (6000, 4500), 'white').save(j, format='JPEG')
-    img = PK.anh_trang(j.getvalue())[0]
-    assert max(img.size) <= PK.CANH_TOI_DA and img.mode == 'RGB'
+    img = PK.page_images(j.getvalue())[0]
+    assert max(img.size) <= PK.MAX_IMAGE_SIDE and img.mode == 'RGB'
 
 
 def test_anh_qua_nhieu_diem_va_dang_la(monkeypatch):
     monkeypatch.setattr(PK, 'DIEM_ANH_TOI_DA', 100 * 100)
-    with pytest.raises(PK.LoiPhieu) as e:
-        PK.anh_trang(_png(200, 200))
-    assert (e.value.trang_thai, e.value.ma) == (413, 'anh_qua_lon')
+    with pytest.raises(PK.ParcelSheetError) as e:
+        PK.page_images(_png(200, 200))
+    assert (e.value.status, e.value.code) == (413, 'anh_qua_lon')
     for dang in ('GIF', 'BMP', 'TIFF'):                                        # chỉ JPG / PNG / WebP, không để Pillow thử mọi dạng
         b = io.BytesIO()
         Image.new('RGB', (50, 50), 'white').save(b, format=dang)
-        with pytest.raises(PK.LoiPhieu) as e:
-            PK.anh_trang(b.getvalue())
-        assert e.value.trang_thai == 415
+        with pytest.raises(PK.ParcelSheetError) as e:
+            PK.page_images(b.getvalue())
+        assert e.value.status == 415
 
 
 @pytest.mark.parametrize('to, thua, mong', [
@@ -390,7 +390,7 @@ def test_anh_qua_nhieu_diem_va_dang_la(monkeypatch):
     ('ba', '|8', ('ba', '8', ['thua', 'to'])),
 ])
 def test_doc_json_so_la(to, thua, mong):
-    d = PK.doc_json(json.dumps([{'stt': 1, 'to': to, 'thua': thua}]))
+    d = PK.parse_llm_rows(json.dumps([{'stt': 1, 'to': to, 'thua': thua}]))
     assert d is not None and (d[0]['to'], d[0]['thua'], d[0]['nghi']) == mong
 
 
@@ -401,9 +401,9 @@ def test_doc_tep_dem_ca_lan():
         def read(self, n=-1):
             Tep.lan += 1
             return super().read(n)
-    ds = [Tep(b'x' * (PK.TEP_TOI_DA // 2 + 10)) for _ in range(5)]
-    doc = PK.doc_tep(ds)
-    assert sum(map(len, doc)) == PK.TEP_TOI_DA + 1 and Tep.lan == 2          # thôi đọc khi đã quá cả lần
-    with pytest.raises(PK.LoiPhieu) as e:
-        PK.doc_phieu(doc)
-    assert e.value.trang_thai == 413
+    ds = [Tep(b'x' * (PK.MAX_UPLOAD_BYTES // 2 + 10)) for _ in range(5)]
+    doc = PK.read_uploads(ds)
+    assert sum(map(len, doc)) == PK.MAX_UPLOAD_BYTES + 1 and Tep.lan == 2          # thôi đọc khi đã quá cả lần
+    with pytest.raises(PK.ParcelSheetError) as e:
+        PK.read_sheet(doc)
+    assert e.value.status == 413

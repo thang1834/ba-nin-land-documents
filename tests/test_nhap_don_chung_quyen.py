@@ -124,14 +124,14 @@ def test_html_don_mot_phan_khong_doi():
 
 
 def test_form_chung_quyen():
-    than = F.DonForm(mau='nnN', du_lieu={'ho_ten': 'A', 'chung_quyen': [{'ho_ten': 'B\x07'}]})
-    _, d = F.chuan_bi(than)
+    than = F.FormBody(mau='nnN', du_lieu={'ho_ten': 'A', 'chung_quyen': [{'ho_ten': 'B\x07'}]})
+    _, d = F.prepare(than)
     assert d['chung_quyen'] == [{'ho_ten': 'B ', 'nam_sinh': '', 'loai_giay_to': '', 'so_giay_to': '', 'ngay_cap': '', 'noi_cap': '',
                                  'dia_chi': ''}]
-    _, d = F.chuan_bi(F.DonForm(mau='dat_o', du_lieu={'ho_ten': 'A'}))
+    _, d = F.prepare(F.FormBody(mau='dat_o', du_lieu={'ho_ten': 'A'}))
     assert d['chung_quyen'] is None
-    with pytest.raises(F.LoiForm):
-        F.chuan_bi(F.DonForm(mau='dat_o', du_lieu={'chung_quyen': [{'dia_chi': '{{X}}'}]}))
+    with pytest.raises(F.FormError):
+        F.prepare(F.FormBody(mau='dat_o', du_lieu={'chung_quyen': [{'dia_chi': '{{X}}'}]}))
 
 
 def test_thieu_mau_15a(monkeypatch, tmp_path):
@@ -145,7 +145,7 @@ def test_tran_so_nguoi_khop_trang():
     chung_quyen nên không có bản Rust của trần này)."""
     import re
     ts = (ROOT / 'ui' / 'web' / 'src' / 'components' / 'nhap_don' / 'don.ts').read_text(encoding='utf-8')
-    assert int(re.search(r'export const SO_THANH_VIEN_TOI_DA = (\d+)', ts)[1]) == F.SO_THANH_VIEN_TOI_DA
-    F.DonForm(mau='nn1', du_lieu={'chung_quyen': [{}] * F.SO_THANH_VIEN_TOI_DA})
+    assert int(re.search(r'export const SO_THANH_VIEN_TOI_DA = (\d+)', ts)[1]) == F.MAX_CO_OWNERS
+    F.FormBody(mau='nn1', du_lieu={'chung_quyen': [{}] * F.MAX_CO_OWNERS})
     with pytest.raises(ValueError):
-        F.DonForm(mau='nn1', du_lieu={'chung_quyen': [{}] * (F.SO_THANH_VIEN_TOI_DA + 1)})
+        F.FormBody(mau='nn1', du_lieu={'chung_quyen': [{}] * (F.MAX_CO_OWNERS + 1)})

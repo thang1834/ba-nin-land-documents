@@ -154,7 +154,7 @@ def test_ui_core_qua_module(m):
         m.gio_tu_chu(datetime(2026, 1, 1, tzinfo=__import__('datetime').timezone.utc))
     gd1 = {'5_1': {'Tên chủ': 'Nguyễn Văn A', 'TDP': 'An Đức'}, '5_2': {'Thông tin chủ': 'Lê Văn A'}}
     assert m.tim_theo_chu(gd1, chuoi='van a') == C.lay_ham('tim_theo_chu')(gd1, None, 'van a')
-    assert m.loai_dien_thoai('odt + cln') == nhap_don_form._loai('odt + cln') == ['ODT', 'CLN']
+    assert m.loai_dien_thoai('odt + cln') == nhap_don_form._land_codes('odt + cln') == ['ODT', 'CLN']
 
 
 def test_che_do_0_khong_boc_gi():

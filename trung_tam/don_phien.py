@@ -110,7 +110,7 @@ def kiem_truoc(session, locality_id, code, village):
 
 def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_card, commune_code):
     """Ghi đơn đã lưu `form_record` (DonDkdd, có tệp đơn) vào phiên ddk_<thôn> của địa bàn `locality`. form_kind, data: ô nhập đã chuẩn hóa
-    (nhap_don_form.chuan_bi); id_card: kết quả đọc thẻ của phiên đơn (so, ho_ten, ngay_sinh, gioi_tinh, dia_chi, nguon — {} khi không có).
+    (nhap_don_form.prepare); id_card: kết quả đọc thẻ của phiên đơn (so, ho_ten, ngay_sinh, gioi_tinh, dia_chi, nguon — {} khi không có).
     → {'phien', 'so_dong', 'bang': [tên], 'tep': [{ten, sha256}]}. Lỗi → LoiApi (chưa ghi gì — bên gọi bỏ giao dịch)."""
     config, ingest, review, FORM_SESSION, don_dkdd = _core()
     from ocr import extract

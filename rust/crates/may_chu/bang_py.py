@@ -113,13 +113,15 @@ def noi_dung():
     chu('KT_KHOA_CCCD', KT._KHOA_CCCD)
     # phiếu kê thửa của trang Nhập đơn (ui/core/phieu_ke_thua.py): chữ và kích thước của phiếu trắng để in
     from core import phieu_ke_thua as PK
-    hang('PHIEU_TIEU_DE', '&str', _chu(PK.TIEU_DE))
-    chu('PHIEU_COT', PK.COT)
-    hang('PHIEU_RONG_MM', '&[i64]', _ds(map(str, PK.RONG_MM)))
-    for k in ('CAO_DONG_MM', 'CO_CHU', 'SO_DONG_TRANG_DAU', 'SO_DONG_TRANG_SAU', 'SO_TRANG_TOI_DA', 'SO_TRANG_MAC_DINH'):
-        hang(f'PHIEU_{k}', 'i64', str(getattr(PK, k)))
-    hang('PHIEU_CHO_TEN', '&str', _chu(PK.CHO_TEN))
-    hang('PHIEU_LOI_DAN', '&str', _chu(PK.LOI_DAN))
+    hang('PHIEU_TIEU_DE', '&str', _chu(PK.TITLE))
+    chu('PHIEU_COT', PK.COLUMNS)
+    hang('PHIEU_RONG_MM', '&[i64]', _ds(map(str, PK.COLUMN_WIDTHS_MM)))
+    for generated, value in (('PHIEU_CAO_DONG_MM', PK.ROW_HEIGHT_MM), ('PHIEU_CO_CHU', PK.FONT_SIZE),
+                             ('PHIEU_SO_DONG_TRANG_DAU', PK.FIRST_PAGE_ROWS), ('PHIEU_SO_DONG_TRANG_SAU', PK.LATER_PAGE_ROWS),
+                             ('PHIEU_SO_TRANG_TOI_DA', PK.MAX_PAGES), ('PHIEU_SO_TRANG_MAC_DINH', PK.DEFAULT_PAGES)):
+        hang(generated, 'i64', str(value))
+    hang('PHIEU_CHO_TEN', '&str', _chu(PK.NAME_BLANK))
+    hang('PHIEU_LOI_DAN', '&str', _chu(PK.INSTRUCTIONS))
     # phiên đơn của trang Nhập đơn trên bản web (scripts/may_chu/don.py KhoDon, routers/nhap_DON.DIR_NAME_DON_WEB)
     from trung_tam.routers import nhap_don as ND
     DON = TN.mod('don')

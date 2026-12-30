@@ -587,7 +587,7 @@ def test_sua_don_dien_thoai_gui_tren_web(may_khach, nv, dia_ban, kho, pdf_gia):
     assert mo['phien']['anh'] == {'chu_ky': {'cat': False}} and mo['phien']['cccd']['ho_ten'] == 'Trần Thị Điện'
     # hộp Lưu khi sửa: đơn đã có GT.pdf → không nhắc "chưa có ảnh CCCD" (lưu không gửi GT mới thì GT cũ giữ nguyên)
     than = {**_don(ho_ten='Trần Thị Sửa'), 'don_id': mo['phien']['id'], 'thon': 'Một', 'chi_kiem': True}
-    the = ND.loi()[1].CANH_BAO_THE
+    the = ND.loi()[1].NO_ID_CARD_WARNING
     assert the in may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json=than).json()['canh_bao']
     k = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**than, 'sua_id': mo['id']}).json()
     assert the not in k['canh_bao'] and k['da_co'] is None and k['ma'] == MA_DT
@@ -654,7 +654,7 @@ def test_sua_don_dien_thoai_tach_gt_thanh_hai_mat_the(may_khach, nv, dia_ban, kh
     gia_lap.dat('split_pdf', don=b64(b'%PDF don moi'), gt=b64(b'%PDF gt moi'))
     than = {**_don(), 'don_id': mo['phien']['id'], 'thon': 'Một', 'sua_id': mo['id']}
     k = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json=than).json()
-    assert ND.loi()[1].CANH_BAO_THE not in k['canh_bao'] and k['tep']['truoc'] and k['tep']['sau'] and k['tep']['cccd']
+    assert ND.loi()[1].NO_ID_CARD_WARNING not in k['canh_bao'] and k['tep']['truoc'] and k['tep']['sau'] and k['tep']['cccd']
     r = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], ma_khach=mo['ma_khach'], o_nhap=mo['form'], phien_ban=mo['phien_ban'])
     assert r.status_code == 200, r.text
     j = r.json()

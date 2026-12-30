@@ -74,7 +74,7 @@ def test_ket_qua_trung_giai_ma_trong_tien_trinh(popen, thu_muc_tam, tmp_path):
     assert the_pdf.first_page_png(pdf) == Path(extract.render_pdf(tmp_path / 'a.pdf', tmp_path / 'anh')[0][1]).read_bytes()
     assert len(thu_muc_tam) == 1 and not thu_muc_tam[0].exists()
     assert GM.card_images_from_gt_pdf(pdf) == the_pdf.card_images_from_gt_pdf(pdf)
-    con, trong = GM.anh_trang_phieu(pdf), PK.anh_trang(pdf)
+    con, trong = GM.anh_trang_phieu(pdf), PK.page_images(pdf)
     assert [(a.size, a.mode, a.tobytes()) for a in con] == [(a.size, a.mode, a.tobytes()) for a in trong]
     assert len(popen) == 3 and all(p.returncode == 0 for p in popen)
     png = io.BytesIO()
@@ -98,9 +98,9 @@ def test_pdf_treo_qua_han_giet_tien_trinh_con(popen, monkeypatch, thu_muc_tam):
     assert len(popen) == 1 and popen[0].returncode is not None and popen[0].returncode != 0
     assert len(thu_muc_tam) == 1 and not thu_muc_tam[0].exists()      # thư mục tạm của tiến trình con đã xóa dù nó bị giết
     monkeypatch.setattr(GM, 'TIMEOUT_SECONDS', 0.05)              # phiếu kê thửa: quá hạn thành LoiPhieu 422 cho tuyến
-    with pytest.raises(PK.LoiPhieu) as e:
+    with pytest.raises(PK.ParcelSheetError) as e:
         GM.anh_trang_phieu(_pdf_anh())
-    assert (e.value.ma, e.value.trang_thai) == (GM.TIMEOUT_CODE, 422)
+    assert (e.value.code, e.value.status) == (GM.TIMEOUT_CODE, 422)
     assert len(popen) == 2 and all(p.returncode is not None and p.returncode != 0 for p in popen)
     assert not any(d.exists() for d in thu_muc_tam)
 
@@ -111,9 +111,9 @@ def test_pdf_bom_vuot_tran_bo_nho(monkeypatch):
     with pytest.raises(GM.QuaNang):
         GM.chay('anh_trang_phieu', bom, memory_limit=250 * 1024 * 1024)
     monkeypatch.setattr(GM, 'MEMORY_LIMIT_BYTES', 250 * 1024 * 1024)
-    with pytest.raises(PK.LoiPhieu) as e:
+    with pytest.raises(PK.ParcelSheetError) as e:
         GM.anh_trang_phieu(bom)
-    assert (e.value.ma, e.value.trang_thai) == (GM.MEMORY_CODE, 413)
+    assert (e.value.code, e.value.status) == (GM.MEMORY_CODE, 413)
 
 
 def test_don_nhieu_yeu_cau_khong_qua_tran_tien_trinh_con(popen, monkeypatch):
@@ -157,6 +157,6 @@ def test_pdf_hong_bao_nhu_truoc():
     with pytest.raises(Exception) as trong:
         the_pdf.first_page_png(b'%PDF-1.4 hong')
     assert str(con.value) == str(trong.value) and not isinstance(con.value, (GM.QuaHan, GM.QuaNang))
-    with pytest.raises(PK.LoiPhieu) as e:
+    with pytest.raises(PK.ParcelSheetError) as e:
         GM.anh_trang_phieu(b'%PDF-1.4 hong')
-    assert (e.value.ma, e.value.trang_thai) == ('anh_khong_hop_le', 415)
+    assert (e.value.code, e.value.status) == ('anh_khong_hop_le', 415)

@@ -12,7 +12,7 @@ dùng; chữ của thư viện chỉ vào nhật ký (stderr của tiến trình
 
 Chỉ dùng cho tệp từ người dùng / điện thoại: CCCD dạng PDF ở Nhập đơn (first_page_png), GT.pdf điện thoại gửi khi mở đơn để sửa
 (card_images_from_gt_pdf), phiếu kê thửa đã ghi (anh_trang_phieu). Bước nội bộ đọc tệp kho (Bước 4 trên máy thợ, ảnh trang Rà soát) giữ như cũ.
-Ảnh JPEG / PNG giữ giải mã trong tiến trình (đã có trần điểm ảnh trước khi giải mã — scripts/may_chu/anh.py, phieu_ke_thua.anh_trang).
+Ảnh JPEG / PNG giữ giải mã trong tiến trình (đã có trần điểm ảnh trước khi giải mã — scripts/may_chu/anh.py, phieu_ke_thua.page_images).
 Đo 28/11/2026 trên máy Windows đang tải nặng (PDF giả một trang A4): CCCD PDF 0,16 → 0,81 giây, GT.pdf 0,03 → 0,50 giây, phiếu kê thửa
 0,03 → 0,58 giây — thêm ~0,5 giây nạp Python + thư viện mỗi lần (vì vậy hai hàm thẻ nằm ở core/the_pdf nhẹ, không nạp mẫu đơn)."""
 
@@ -106,7 +106,7 @@ def _run_child(job, data, timeout, memory_limit):
             raise QuaNang(MEMORY_MESSAGE)
         if header.get('loai') == 'phieu':
             from core import phieu_ke_thua as PK
-            raise PK.LoiPhieu(header['cau'], header['ma'], header['trang_thai'])
+            raise PK.ParcelSheetError(header['cau'], header['ma'], header['trang_thai'])
         raise ValueError(header.get('cau') or BROKEN_MESSAGE)
     sizes = header.get('co')
     if not isinstance(sizes, list) or not all(isinstance(n, int) and n >= 0 for n in sizes) or sum(sizes) != len(rest):
@@ -131,18 +131,18 @@ def card_images_from_gt_pdf(pdf):
 
 
 def anh_trang_phieu(data):
-    """core/phieu_ke_thua.anh_trang: PDF giải mã trong tiến trình con (quá hạn / quá trần → LoiPhieu 422 / 413), ảnh giữ trong tiến
+    """core/phieu_ke_thua.page_images: PDF giải mã trong tiến trình con (quá hạn / quá trần → ParcelSheetError 422 / 413), ảnh giữ trong tiến
     trình (đã có trần điểm ảnh)."""
     from core import phieu_ke_thua as PK
     if data[:5] != b'%PDF-':
-        return PK.anh_trang(data)
+        return PK.page_images(data)
     from PIL import Image
     try:
         blocks, meta = chay('anh_trang_phieu', data)
     except QuaHan as e:
-        raise PK.LoiPhieu(str(e), TIMEOUT_CODE, 422) from None
+        raise PK.ParcelSheetError(str(e), TIMEOUT_CODE, 422) from None
     except QuaNang as e:
-        raise PK.LoiPhieu(str(e), MEMORY_CODE, 413) from None
+        raise PK.ParcelSheetError(str(e), MEMORY_CODE, 413) from None
     return [Image.frombytes('RGB', tuple(c), b) for b, c in zip(blocks, meta)]
 
 
@@ -160,7 +160,7 @@ def _card_from_gt_pdf(b):
 
 def _form_page_images(b):
     from core import phieu_ke_thua
-    images = phieu_ke_thua.anh_trang(b)
+    images = phieu_ke_thua.page_images(b)
     return [a.tobytes() for a in images], [list(a.size) for a in images]
 
 
@@ -223,7 +223,7 @@ def _child_main(job, memory_limit):
         if cause is not None:
             header = {'ok': False, 'loai': 'qua_nang'}
         elif type(e).__name__ == 'LoiPhieu':
-            header.update(loai='phieu', ma=e.ma, trang_thai=e.trang_thai)
+            header.update(loai='phieu', ma=e.code, trang_thai=e.status)
     result_stream.write(json.dumps(header, ensure_ascii=False).encode('utf-8') + b'\n')
     for b in blocks:
         result_stream.write(b)
