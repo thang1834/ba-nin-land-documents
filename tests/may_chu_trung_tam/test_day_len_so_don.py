@@ -24,11 +24,11 @@ def so(goc):  # noqa: F811
     cfg = SS.error()[0]
     from core import so_don as SD
     from ocr import ingest
-    dd = cfg.duong_dan(goc, MA_DB)
-    s = SD.SavedFormStore(dd['NHAP_DON_DIR'])
+    dd = cfg.paths(goc, MA_DB)
+    s = SD.SavedFormStore(dd['FORM_ENTRY_DIR'])
 
     def don(ma, thon, luc, phien='', gt=False, anh=None):
-        tm = cfg.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY']) / ingest.dossier_folder_name(ma)
+        tm = cfg.dkdd_source_folder(thon, dd['INPUT_SIGNED_FORMS']) / ingest.dossier_folder_name(ma)
         _pdf(tm / f'{ma} - GCN.pdf', 2)
         if gt:
             _pdf(tm / f'{ma} - GT.pdf', 1, mau='gray')
@@ -141,8 +141,8 @@ def test_ma_trung_don_tren_may_chu_va_thon_la_bao_khong_gop(phien, may_khach, va
                                                                            'nguon': 'dien_thoai', 'form': {}})
     assert r.status_code == 201, r.text
     from core import so_don as SD
-    SD.SavedFormStore(dd['NHAP_DON_DIR']).create({'ma': 'CL 000444', 'thon': 'Thôn A', 'mau': 'dat_o', 'thua': [], 'phien': ''}, moment=datetime(2026, 11, 14, 8))
-    SD.SavedFormStore(dd['NHAP_DON_DIR']).create({'ma': 'CL 000555', 'thon': 'Thôn Lạ', 'mau': 'dat_o', 'thua': [], 'phien': ''}, moment=datetime(2026, 11, 14, 9))
+    SD.SavedFormStore(dd['FORM_ENTRY_DIR']).create({'ma': 'CL 000444', 'thon': 'Thôn A', 'mau': 'dat_o', 'thua': [], 'phien': ''}, moment=datetime(2026, 11, 14, 8))
+    SD.SavedFormStore(dd['FORM_ENTRY_DIR']).create({'ma': 'CL 000555', 'thon': 'Thôn Lạ', 'mau': 'dat_o', 'thua': [], 'phien': ''}, moment=datetime(2026, 11, 14, 9))
     hong, da_in = _day(may_khach, admin, goc)
     assert len(hong) == 2, da_in
     assert 'mã CL 000444 đã có đơn điện thoại gửi trên máy chủ' in hong[0] and 'không gộp' in hong[0]

@@ -33,7 +33,7 @@ SHORTCUT_TABLE = '''| Phím (ngoài ảnh) | |
 | `F` / `Esc` | Toàn màn hình / thoát |'''
 
 
-@loi_rust.chon('doc_ngay')
+@loi_rust.choose('doc_ngay')
 def parse_date(text, year_only=False):
     """Ô ngày (D, J) gõ / dán dạng chữ → date; trống → None. Nhận dd/mm/yyyy (dấu / - . hoặc khoảng trắng, ngày tháng một chữ số),
     ddmmyyyy, yyyy-mm-dd (kèm giờ "00:00:00" khi chép từ Excel), "ngày d tháng m năm yyyy"; mọi năm 1800–2100 (st.date_input cũ chỉ
@@ -168,7 +168,7 @@ def warning_row(row):
     return copy_row
 
 
-@loi_rust.chon('muc_canh_bao')
+@loi_rust.choose('muc_canh_bao')
 def warning_level(row):
     return review.warning_level(warning_row(row))
 
@@ -248,12 +248,12 @@ def is_form_row(row):
 def form_row_code(values, original, commune_code=None):
     """C của dòng đơn khi Lưu: mã xã của địa bàn + V + W đang có trên form, V / W thiếu thì T + U (don_dkdd.c_row, 19/11/2026) —
     thiếu mã xã hoặc cả hai cặp → ''. Người kiểm sửa tờ / thửa thì C (và tên file xuất ở Bước 5) đổi theo; trang tính sẵn cùng cách
-    (ra-soat.ts cDongDon) để C đổi ngay khi gõ. commune_code=None: mã xã của địa bàn đang làm trên máy (config.doc_ma_xa);
+    (ra-soat.ts cDongDon) để C đổi ngay khi gõ. commune_code=None: mã xã của địa bàn đang làm trên máy (config.read_commune_code);
     máy chủ trung tâm truyền mã xã của địa bàn trong CSDL (chuỗi, có thể '')."""
     from ocr import don_dkdd
     import config
     get_value = lambda column: values.get(column, original.get(column))                 # noqa: E731
-    return don_dkdd.c_row(config.doc_ma_xa() if commune_code is None else commune_code, get_value('V'), get_value('W'), get_value('T'), get_value('U'))
+    return don_dkdd.c_row(config.read_commune_code() if commune_code is None else commune_code, get_value('V'), get_value('W'), get_value('T'), get_value('U'))
 
 
 # Ô Loại đất 1 / 2 / 3: ô chọn mã (phổ biến trước, người dùng chốt 02/11/2026), vẫn gõ được mã khác
@@ -291,13 +291,13 @@ FIXED_OPTIONS = {'I': [validate.DEAD_I],                        # I: gõ số CC
 
 
 def hamlet_addresses():
-    """Địa chỉ 2 cấp của từng thôn trong thon.json của địa bàn: "Thôn <thôn>, <xã mới>, <tỉnh mới>" theo config.DIA_CHI_2_CAP (Cẩm Lý:
-    "Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh"); địa bàn không có cấu hình → tên có dấu của địa bàn (config.ten_co_dau). Lỗi → []."""
+    """Địa chỉ 2 cấp của từng thôn trong thon.json của địa bàn: "Thôn <thôn>, <xã mới>, <tỉnh mới>" theo config.ADDRESS_2_LEVEL (Cẩm Lý:
+    "Thôn An Đức, Xã Cẩm Lý, Thành phố Bắc Ninh"); địa bàn không có cấu hình → tên có dấu của địa bàn (config.accented_name). Lỗi → []."""
     settings = paths.config
     try:
-        hamlets = list(settings.doc_thon())
-        address_cfg = settings.dia_chi_2_cap() or {}
-        commune, province = (address_cfg.get('xa_moi'), address_cfg.get('tinh_moi')) if address_cfg else settings.ten_co_dau(settings.DIA_BAN)[::-1]
+        hamlets = list(settings.read_villages())
+        address_cfg = settings.two_level_address() or {}
+        commune, province = (address_cfg.get('xa_moi'), address_cfg.get('tinh_moi')) if address_cfg else settings.accented_name(settings.LOCALITY)[::-1]
     except Exception:  # noqa: BLE001 — chưa chọn địa bàn, thiếu thon.json
         return []
     return addresses_for_hamlets(hamlets, commune, province)
@@ -314,17 +314,17 @@ def addresses_for_hamlets(hamlets, commune, province):
 def hamlet_address(hamlet, addresses=None):
     """Địa chỉ 2 cấp của MỘT thôn — đúng phần tử tương ứng của dia_chi_thon() (addresses: danh sách đã tính sẵn, khỏi đọc lại). Trang Nhập đơn
     tự điền ô địa chỉ theo thôn đang chọn ở thanh bên (người dùng 11/11/2026: "địa bàn có chọn thôn rồi thì tự fill"). So tên bằng
-    config.chuan_tdp; '' khi hamlet trống (cả xã), thôn không có trong thon.json (TDP của phiên Bước 1) hay địa bàn chưa có danh sách thôn."""
+    config.normalize_tdp; '' khi hamlet trống (cả xã), thôn không có trong thon.json (TDP của phiên Bước 1) hay địa bàn chưa có danh sách thôn."""
     settings = paths.config
-    key = settings.chuan_tdp(hamlet or '')
+    key = settings.normalize_tdp(hamlet or '')
     if not key:
         return ''
     try:
-        hamlet_names = [hamlet for hamlet in settings.doc_thon() if hamlet]
+        hamlet_names = [hamlet for hamlet in settings.read_villages() if hamlet]
     except Exception:  # noqa: BLE001 — chưa chọn địa bàn, thiếu thon.json
         return ''
     addresses = hamlet_addresses() if addresses is None else addresses
-    return next((address for hamlet, address in zip(hamlet_names, addresses) if settings.chuan_tdp(hamlet) == key), '') if len(hamlet_names) == len(addresses) else ''
+    return next((address for hamlet, address in zip(hamlet_names, addresses) if settings.normalize_tdp(hamlet) == key), '') if len(hamlet_names) == len(addresses) else ''
 
 
 def address_options(rows, hamlet_address_list=None):
@@ -341,7 +341,7 @@ def address_options(rows, hamlet_address_list=None):
 
 def session_address(session_code, hamlets, addresses):
     """Địa chỉ 2 cấp của thôn mà phiên OCR thuộc về — mặc định ô X của form (21/11/2026, người dùng: "mặc định làm ở phiên nào thì sẽ
-    chọn thôn đấy"): phiên ocr_<thôn> / ddk_<thôn> (config.phien_ocr_cua / phien_ddk_cua) khớp thôn nào trong `hamlets` (tên thôn, cùng
+    chọn thôn đấy"): phiên ocr_<thôn> / ddk_<thôn> (config.ocr_session_of / dkdd_session_of) khớp thôn nào trong `hamlets` (tên thôn, cùng
     thứ tự `addresses` = dia_chi_cac_thon) thì lấy địa chỉ của thôn đó; phiên khác (phien_<ngày>, phiên chia…) hay danh sách lệch → ''."""
     settings = paths.config
     hamlet_names = [hamlet for hamlet in hamlets if hamlet]
@@ -349,7 +349,7 @@ def session_address(session_code, hamlets, addresses):
         return ''
     for hamlet, address in zip(hamlet_names, addresses):
         try:
-            if session_code in (settings.phien_ocr_cua(hamlet), settings.phien_ddk_cua(hamlet)):
+            if session_code in (settings.ocr_session_of(hamlet), settings.dkdd_session_of(hamlet)):
                 return address
         except ValueError:                                        # tên thôn không đặt được mã phiên
             continue
@@ -387,7 +387,7 @@ def gender_index(value):
     return {'nam': 0, 'nữ': 1, 'nu': 1}.get(unicodedata.normalize('NFC', str(value or '')).strip().lower())
 
 
-@loi_rust.chon('chuan_loai_dat')
+@loi_rust.choose('chuan_loai_dat')
 def normalize_land_type(value):
     """Giá trị ô chọn Loại đất → chuỗi ghi bảng: chưa chọn (None) → ''; mã gõ tay viết thường ('odt') → chữ hoa; chữ khác giữ nguyên."""
     text = str(value or '').strip()
@@ -419,7 +419,7 @@ def date_cell_d(value):
     return '', (f'Giá trị cũ không đọc được thành ngày: "{old_value}" — chọn ngày đúng' if old_value else None)
 
 
-@loi_rust.chon('dong_json')
+@loi_rust.choose('dong_json')
 def row_json(row, same_record_rows):
     """Một dòng bảng → JSON cho form (giá trị đã ở dạng ô hiển thị) + mức cảnh báo, loại dòng, lý do không xóa."""
     out_row = {'_id': row['_id'], '_ma_ho_so': row['_ma_ho_so'], '_trang_thai': row['_trang_thai'], '_ghi_chu_kiem': row.get('_ghi_chu_kiem') or '',
@@ -564,7 +564,7 @@ def value_matches_line(column, value, folded_line):
     return len(words) >= 2 and sum(word in folded_line for word in words) >= max(2, math.ceil(0.6 * len(words)))
 
 
-@loi_rust.chon('vi_tri_o')
+@loi_rust.choose('vi_tri_o')
 def cell_positions(row, pages, source_pages=None, boxes=None):
     """Vị trí của mỗi ô dữ liệu trên ảnh trang. pages: [(k 'file#trang', kind 'gcn'|'gt', text OCR)] theo thứ tự khung ảnh;
     source_pages: {cột: k} trang đã đọc ô (images.record_field_sources của dòng); boxes: {cột: {'k', 'bbox'}} hộp thật 0–1 (images.record_field_boxes —
@@ -630,22 +630,22 @@ def widget_value(column, value):
 def done_list_for_session(rows, source=None):
     """Hồ sơ của bảng rà soát có trong danh sách đã làm của địa bàn (da_lam.py — Biểu 1, 07/11/2026) → {'ten': tên file, 'canh_bao': câu
     khi khai mà không đọc được, 'ma': {mã hồ sơ: [dòng Biểu 1]} (khớp theo C sau rà soát rồi mã hồ sơ — Bước 5 không xuất, Bước 4 không
-    OCR lại), 'to_thua': [(ID, V_W, mã Biểu 1, dòng)] (dòng còn lại có tờ/thửa V/W trùng một dòng GCN của danh sách dưới mã khác — chỉ
+    OCR lại), 'sheet_parcel': [(ID, V_W, mã Biểu 1, dòng)] (dòng còn lại có tờ/thửa V/W trùng một dòng GCN của danh sách dưới mã khác — chỉ
     báo)}. Dòng Loại bỏ không xét; chưa khai danh sách → mọi mục trống. source=None: danh sách của địa bàn đang làm trên máy
     (da_lam.hay_none); máy chủ trung tâm truyền (DaLam dựng từ CSDL | None, câu cảnh báo)."""
     import da_lam
     done_list, warning = da_lam.hay_none() if source is None else source
-    out = {'ten': done_list.ten if done_list is not None else '', 'canh_bao': warning, 'ma': {}, 'to_thua': []}
+    out = {'ten': done_list.name if done_list is not None else '', 'canh_bao': warning, 'ma': {}, 'to_thua': []}
     if done_list is None:
         return out
     for item in rows:
         if item.get('_trang_thai') == review.STATUS_REJECTED:
             continue
-        done_rows = done_list.dong_cua_ma(item.get('C')) or done_list.dong_cua_ma(item.get('_ma_ho_so'))
+        done_rows = done_list.row_of_code(item.get('C')) or done_list.row_of_code(item.get('_ma_ho_so'))
         if done_rows:
             out['ma'].setdefault(item['_ma_ho_so'], [done_row['dong'] for done_row in done_rows])
             continue
-        done_row = next(iter(done_list.theo_to_thua(item.get('V'), item.get('W'))), None)
+        done_row = next(iter(done_list.by_sheet_parcel(item.get('V'), item.get('W'))), None)
         if done_row is not None and done_row['ma']:
             out['to_thua'].append((item.get('_id'), done_row['to_thua'], done_row['ma'], done_row['dong']))
     return out

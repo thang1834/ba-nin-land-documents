@@ -63,7 +63,7 @@ def test_nhan_viec_anh_ghi_viec_tep_nhu_python(may_nhap, loai):  # noqa: F811
     assert GIO.sub('GIỜ', a.text) == GIO.sub('GIỜ', b.text)
     assert not (kq := _so_anh(anh_a, anh_b)), kq[:20]
     def mong(c):
-        # nhận việc cũ nhất trong các loại xin: anh_trang (v0) có trước doc_phieu (v2)
+        # nhận việc cũ nhất trong các loại xin: image_page (v0) có trước doc_phieu (v2)
         return {'anh_trang': [(c['v0'], S['s1']), (c['v0'], S['s2'])], 'anh_ra_soat': [], 'doc_phieu': [(c['v2'], S['s3'])]}[
             'anh_trang' if 'anh_trang' in loai else loai[0]]
     assert (sorted(vt_a), sorted(vt_b)) == (sorted(mong(ca)), sorted(mong(cb)))

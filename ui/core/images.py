@@ -25,7 +25,7 @@ def _pdf(source):
 def page_count(source):
     """Số trang của PDF (đường dẫn hoặc bytes); không mở được → 0."""
     try:
-        with config.KHOA_PDFIUM:
+        with config.PDFIUM_LOCK:
             return len(_pdf(source))
     except Exception:  # noqa: BLE001
         return 0
@@ -60,7 +60,7 @@ def thumb_bytes(source, max_side=1400, rotate=0, page=None):
     """JPEG cả trang, cạnh dài ≤ max_side. page=n: trang n của PDF source (đường dẫn hoặc bytes) dựng bằng pdfium ở đúng cỡ đó;
     page=None: source là file ảnh (ảnh chụp), thu nhỏ nếu lớn hơn."""
     if page is not None:
-        with config.KHOA_PDFIUM:                  # pypdfium2 không an toàn đa luồng: nhiều yêu cầu ảnh + luồng tọa độ ô cùng lúc (11/11/2026)
+        with config.PDFIUM_LOCK:                  # pypdfium2 không an toàn đa luồng: nhiều yêu cầu ảnh + luồng tọa độ ô cùng lúc (11/11/2026)
             page_obj = _pdf(source)[page - 1]
             width, height = page_obj.get_size()
             image = page_obj.render(scale=max_side / max(width, height, 1.0)).to_pil().convert('RGB')
@@ -163,4 +163,4 @@ def page_rotation(batch_path, record_code, file_name, page_no):
 
 def batch_dir(batch_code):
     """Thư mục của một đợt (dot/<mã đợt>/) ở địa bàn đang chọn."""
-    return paths.config.thu_muc_dot(batch_code)['DOT']
+    return paths.config.batch_folder(batch_code)['BATCH']

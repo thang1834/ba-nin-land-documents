@@ -1,7 +1,7 @@
 """Xóa theo hồ sơ và xóa ảnh hồ sơ đã bàn giao quá hạn — lệnh của quản trị viên (BM-13, người dùng chốt 29/11/2026; tuyến ở
 trung_tam/routers/quan_tri_xoa.py, nút ở trang Quản trị → Hạn lưu).
 
-Hồ sơ = mọi thứ của một mã hồ sơ (so bằng config.khoa_ma_ho_so; mã có khóa rỗng — ".", "***" — bị từ chối) trong MỘT địa bàn:
+Hồ sơ = mọi thứ của một mã hồ sơ (so bằng config.dossier_code_key; mã có khóa rỗng — ".", "***" — bị từ chối) trong MỘT địa bàn:
   - tệp trên máy chủ: ảnh trang Tiếp nhận (+ PDF đã ghép lúc chuyển), PDF hồ sơ của phiên OCR (ho_so_tep), bản quét chờ OCR
     (ho_so_quet), tệp cây tệp nằm dưới thư mục / mang tên mã (tep_dia_ban), PDF đơn / CCCD / chữ ký / hai mặt thẻ của đơn ĐKĐĐ, ảnh gốc
     CCCD / chữ ký của đơn đang mở (don_mo) mà đơn đã lưu từ đó;
@@ -46,7 +46,7 @@ HANDOVER_MONTH = 12
 PERSONAL_COLUMNS = ('H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'AZ')
 TRACKER_CODE_COLUMNS = ('Hồ sơ GCN/GT', 'Đơn ĐKĐĐ')                                 # cột sổ theo dõi ghi mã hồ sơ (scripts/2_gcn_tracker.py)
 TRACKER_PERSONAL_COLUMNS = ('Chủ sử dụng xác minh', 'Tên file GCN', 'Tên file CCCD')
-OWNER_COLUMN = 'Thông tin chủ'                                                 # OWNER_FORM.COT — ô đơn tự điền vào danh sách phân loại
+OWNER_COLUMN = 'Thông tin chủ'                                                 # OWNER_FORM.COLUMN — ô đơn tự điền vào danh sách phân loại
 HISTORY_TABLES = ('ra_soat_dong', 'don_dkdd', 'theo_doi_thua')             # bảng có trigger lich_su_ghi mà lệnh này ẩn danh
 COMMAND_AUDIT_ACTIONS = ('xoa_theo_yeu_cau', 'xoa_anh_ban_giao')                  # dòng nhật ký của chính hai lệnh này: không bao giờ bỏ nội dung
 DELETED_NOTE = 'Đã xóa dữ liệu cá nhân theo yêu cầu'
@@ -55,7 +55,7 @@ _SEGMENT = re.compile(r'[0-9a-z]+')
 
 
 def _key():
-    return INTAKE.error()[0].khoa_ma_ho_so
+    return INTAKE.error()[0].dossier_code_key
 
 
 def valid_code(ma):
@@ -314,7 +314,7 @@ def _detach_files(session, t, ids):
 
 def delete_disk(session, bg, app, db_id, deleted):
     """Hẹn bỏ các tệp vừa xóa dòng `tep` khỏi đĩa máy chủ (không gọi Drive), như Dọn ảnh cũ: TRUNG_TAM_NEN_HANG_VIEC bật → một việc
-    xoa_anh trong giao dịch này (máy làm việc xóa — INTAKE.lam_xoa_anh); không → BackgroundTasks `bg` chạy INTAKE.xoa_tep_neu_bo từng tệp sau khi
+    delete_image trong giao dịch này (máy làm việc xóa — INTAKE.lam_xoa_anh); không → BackgroundTasks `bg` chạy INTAKE.xoa_tep_neu_bo từng tệp sau khi
     phản hồi (giao dịch đã commit): giữ khóa theo sha256 từ lúc xét tới lúc xóa, còn dòng `tep` (gửi lại cùng nội dung) thì giữ tệp."""
     from trung_tam import viec as JOBS
     if not deleted or app.state.file_store is None:

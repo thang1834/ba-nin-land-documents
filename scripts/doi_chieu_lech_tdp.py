@@ -44,7 +44,7 @@ def main(argv=None):
     parser.add_argument('file_path', metavar='tep',
                         help='file .xlsx sheet TDP tại máy (bản tải tươi từ Drive nếu đã có file chính thức)')
     parser.add_argument('--csv', help='ghi danh sách ô lệch đầy đủ vào CSV này (utf-8-sig, Excel mở đúng tiếng Việt)')
-    parser.add_argument('--bao-cao', dest='report_path', metavar='BAO_CAO',
+    parser.add_argument('--bao-cao', dest='report_path', metavar='REPORT',
                         help='ghi báo cáo đầy đủ (JSON: lệch + lỗi cấu trúc + cảnh báo + thống kê) vào đường dẫn này')
     parser.add_argument('--an-gia-tri', dest='mask_values', action='store_true',
                         help='che giá trị ô lệch (tên chủ, ghi chú) trong mọi đầu ra để chia sẻ; chỉ còn mã tờ-thửa + cột + số đếm')

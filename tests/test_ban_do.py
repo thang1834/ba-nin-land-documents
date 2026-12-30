@@ -166,12 +166,12 @@ def test_xu_ly_tu_raw_va_kml():
         d['pts'] = [(x + 406503, y + 2351807) for x, y in d['pts']]
     raw['texts'][0]['x'] += 406503
     raw['texts'][0]['y'] += 2351807
-    assert X.la_luoi([(406500, 2351000), (406500, 2352000)]) and not X.la_luoi([(406503, 2351807), (406513, 2351807)])
-    kq = X.xu_ly(raw, 81, MA)
+    assert X.is_grid_segment([(406500, 2351000), (406500, 2352000)]) and not X.is_grid_segment([(406503, 2351807), (406513, 2351807)])
+    kq = X.process(raw, 81, MA)
     assert kq['level_ranh'] == 'Level 10' and len(kq['thua']) == 1 and not kq['loi']   # Level 63 không dựng thêm thửa nào → bỏ
     t = kq['thua'][0]
     assert t['so_thua'] == 5 and len(t['wgs84']) == 4 and 21.2 < t['tam'][1] < 21.3
-    assert X.so_to_tu_ten('dc85-4.dgn') == [85, 4] and X.so_to_tu_ten('DC81.dgn') == [81]
+    assert X.sheet_number_from_name('dc85-4.dgn') == [85, 4] and X.sheet_number_from_name('DC81.dgn') == [81]
     root = ET.fromstring(kml.build_kml(kq))
     ns = {'k': 'http://www.opengis.net/kml/2.2'}
     pm = root.findall('.//k:Placemark', ns)
@@ -185,7 +185,7 @@ def test_xu_ly_ban_ve_gan_nhu_trong():
     for doan in ([], [{'level': 'L1', 'kind': 'line', 'pts': [(406500, 2351000), (406500, 2352000)]}],
                  [{'level': 'L1', 'kind': 'shape', 'pts': [(1, 1), (5, 1)]}]):
         for level in (None, 'L1'):
-            kq = X.xu_ly({'doan': doan, 'texts': []}, 302, MA, level=level)
+            kq = X.process({'doan': doan, 'texts': []}, 302, MA, level=level)
             assert kq['thua'] == [] and kq['thong_ke']['so_da_giac'] == 0
             assert kq['loi'].startswith('Bản vẽ không có đoạn nào làm ranh thửa được')
 
@@ -209,14 +209,14 @@ def test_xu_ly_guard_khung_bao_khong_lo_to_167():
              {'level': 'HTKT_GT_DUONG', 'kind': 'line', 'pts': [(x0 - 7000, y0 - 6000), (x0 + 8000, y0 + 6000)]}]
     texts = [{'level': 'L1', 'lines': ['5', '10000', 'LUC'], 'x': x0 + 50, 'y': y0 + 50},
              {'level': 'L1', 'lines': ['6', '10000', 'LUC'], 'x': x0 + 150, 'y': y0 + 50}]
-    assert X.khung_bao_level(doan)['HTKT_GT_DUONG'] == (15000, 12500)
-    kq = X.xu_ly({'doan': doan, 'texts': texts}, 167, MA)
+    assert X.level_bboxes(doan)['HTKT_GT_DUONG'] == (15000, 12500)
+    kq = X.process({'doan': doan, 'texts': texts}, 167, MA)
     assert kq['level_ranh'] == 'TRANHCHAP' and len(kq['thua']) == 2 and not kq['loi']
     assert 'khung bao 15.0×12.5 km' in kq['thong_ke']['bo_level']['HTKT_GT_DUONG']
     # ép dùng đúng level khổng lồ: không qua guard bỏ level, nhưng hậu kiểm báo lỗi (thửa vẫn ghi để xem lại)
-    kq2 = X.xu_ly({'doan': doan, 'texts': texts}, 167, MA, level='HTKT_GT_DUONG')
+    kq2 = X.process({'doan': doan, 'texts': texts}, 167, MA, level='HTKT_GT_DUONG')
     assert kq2['thua'] and 'khổng lồ so với một tờ địa chính' in kq2['loi'] and '--level' in kq2['loi']
-    assert X.loi_khung_khong_lo(kq['thua']) == '' and X.loi_khung_khong_lo([]) == ''
+    assert X.oversize_error(kq['thua']) == '' and X.oversize_error([]) == ''
 
 
 def test_guard_khung_bao_ca_bien_nguong_5km():
@@ -234,7 +234,7 @@ def test_guard_khung_bao_ca_bien_nguong_5km():
         doan.append({'level': 'PHU', 'kind': 'line', 'pts': pts_phu})
         texts = [{'level': 'L1', 'lines': ['5', '10000', 'LUC'], 'x': x0 + 50, 'y': y0 + 50},
                  {'level': 'L1', 'lines': ['6', '10000', 'LUC'], 'x': x0 + 150, 'y': y0 + 50}]
-        return X.xu_ly({'doan': doan, 'texts': texts}, 167, MA)
+        return X.process({'doan': doan, 'texts': texts}, 167, MA)
     # ngũ giác lệch góc như ca tờ 167 để không bị bỏ sẵn như khung tờ chữ nhật
     dung = chay([(x0 - 2500, y0 - 50), (x0 + 2500, y0 - 50), (x0 + 2500, y0 + 250),
                  (x0 - 2400, y0 + 250), (x0 - 2500, y0 - 50)])
@@ -252,7 +252,7 @@ def test_guard_khung_bao_ca_bien_nguong_5km():
             for p in o(0, 0, 3000) + o(3000, 0, 3000)]
     texts = [{'level': 'L1', 'lines': ['5', '9000000', 'LUC'], 'x': x0 + 1500, 'y': y0 + 1500},
              {'level': 'L1', 'lines': ['6', '9000000', 'LUC'], 'x': x0 + 4500, 'y': y0 + 1500}]
-    het = X.xu_ly({'doan': doan, 'texts': texts}, 167, MA)
+    het = X.process({'doan': doan, 'texts': texts}, 167, MA)
     assert het['level_ranh'] == 'TRANHCHAP' and len(het['thua']) == 2
     assert het['thong_ke']['bo_level'] == {} and 'khổng lồ so với một tờ địa chính' in het['loi']
 
@@ -261,21 +261,21 @@ def test_ghep_so_to_cu_dau_node_va_guard_trung_so_thua_to_100():
     """16/12/2026 (#1115): Bích Động tờ 100 (dc100-19.dgn) có 183/194 đa giác cùng so_thua=19, số đúng ở so_khac.
     Node kiểu cũ [tờ cũ, thửa, …] mà so_to lấy từ tên file là số tờ mới (100) thì đầu node 19 không bị bỏ như số tờ.
     ĐÚNG: đầu node lặp ở đa số node + dòng hai không trùng → số tờ cũ, bỏ đi, thửa lấy dòng hai; tờ vẫn hỏng kiểu
-    khác (một số chiếm đa số) thì hậu kiểm loi_trung_so_thua đặt 'loi', không lặng lẽ lên bản đồ."""
+    khác (một số chiếm đa số) thì hậu kiểm dominant_number_error đặt 'loi', không lặng lẽ lên bản đồ."""
     import xuat_ban_do as X
     dg = [[(i * 10, 0), (i * 10 + 10, 0), (i * 10 + 10, 10), (i * 10, 10)] for i in range(12)]
     texts = [{'level': 'L1', 'lines': ['19', str(100 + i), 'ODT'], 'x': i * 10 + 5, 'y': 5} for i in range(12)]
     thua, tk = ghep.merge_parcels(dg, texts, MA, sheet_number=100)
     assert [t['so_thua'] for t in thua] == list(range(100, 112)) and tk['so_to_cu_trong_node'] == 19
-    assert not tk['trung_so_thua'] and X.loi_trung_so_thua(thua) == ''
+    assert not tk['trung_so_thua'] and X.dominant_number_error(thua) == ''
     # ít node lặp đầu thì không đoán là số tờ cũ (giữ cách chọn cũ)
     thua2, tk2 = ghep.merge_parcels(dg[:2], texts[:2], MA, sheet_number=100)
     assert 'so_to_cu_trong_node' not in tk2 and [t['so_thua'] for t in thua2] == [19, 19]
     # guard: ≥20 đa giác và ≥1/2 cùng một số → lỗi; trùng ít thì không
     hong = [{'so_thua': 19}] * 183 + [{'so_thua': i} for i in range(11)]
-    assert '183/194 đa giác cùng số thửa 19' in X.loi_trung_so_thua(hong)
-    assert X.loi_trung_so_thua([{'so_thua': 7}] * 19 + [{'so_thua': i} for i in range(30)]) == ''
-    assert X.loi_trung_so_thua([]) == '' and X.loi_trung_so_thua([{'so_thua': None}] * 30) == ''
+    assert '183/194 đa giác cùng số thửa 19' in X.dominant_number_error(hong)
+    assert X.dominant_number_error([{'so_thua': 7}] * 19 + [{'so_thua': i} for i in range(30)]) == ''
+    assert X.dominant_number_error([]) == '' and X.dominant_number_error([{'so_thua': None}] * 30) == ''
 
 
 def test_tach_giao_cat_khep_mat_khi_duong_cat_cheo_khong_dinh():
@@ -301,17 +301,17 @@ def test_net_lac_noi_ve_goc_toa_do():
     vuong = [[(x0, y0), (x0 + 10, y0)], [(x0 + 10, y0), (x0 + 10, y0 + 10)], [(x0 + 10, y0 + 10), (x0, y0 + 10)], [(x0, y0 + 10), (x0, y0)]]
     dg, _ = hinh_hoc.build_polygons(vuong + [[a, b]], split_cut=True)
     assert len(dg) == 2
-    assert X.la_net_goc([(0, 0), (1, 1)]) and X.la_net_goc([(5, 5), (0.2, -0.3)]) and not X.la_net_goc([(5, 5), (406503, 2351807)])
+    assert X.has_origin_vertex([(0, 0), (1, 1)]) and X.has_origin_vertex([(5, 5), (0.2, -0.3)]) and not X.has_origin_vertex([(5, 5), (406503, 2351807)])
     raw = {'doan': [{'level': 'Level 10', 'kind': 'line', 'pts': [(x + 406503, y + 2351807) for x, y in p]} for p in
                     [[(0, 0), (10, 0)], [(10, 0), (10, 10)], [(10, 10), (0, 10)], [(0, 10), (0, 0)]]]
            + [{'level': 'Level 10', 'kind': 'line', 'pts': [(0.0, 0.0), (406508.0, 2351812.0)]}],
            'texts': [{'level': 'L1', 'lines': ['5', '100', 'ODT'], 'x': 406508, 'y': 2351812}]}
     log = []
-    kq = X.xu_ly(raw, 81, MA, log=log.append)
+    kq = X.process(raw, 81, MA, log=log.append)
     assert len(kq['thua']) == 1 and kq['thua'][0]['so_thua'] == 5 and kq['thong_ke']['bo_net_goc'] == 1 and not kq['loi']
     assert any('1 nét lạc nối về gốc tọa độ' in d for d in log)
     raw['doan'].pop()
-    assert 'bo_net_goc' not in X.xu_ly(raw, 81, MA)['thong_ke']
+    assert 'bo_net_goc' not in X.process(raw, 81, MA)['thong_ke']
 
 
 def test_ghep_nhieu_so_chon_so_khop_dien_tich():
@@ -421,7 +421,7 @@ def test_xu_ly_level_ranh_chuan_va_level_chinh_ly():
              (('1', 20, 60), ('4000.0', 20, 56.7), ('7', 55, 75), ('1500.0', 55, 71.7), ('8', 85, 75), ('1500.0', 85, 71.7),
               ('3', 70, 15), ('3000.0', 70, 11.7), ('4', 115, 50), ('1800.0', 115, 46.7))]
     log = []
-    kq = X.xu_ly({'doan': doan, 'texts': texts}, 9, MA, log=log.append)
+    kq = X.process({'doan': doan, 'texts': texts}, 9, MA, log=log.append)
     assert kq['level_ranh'] == 'Level 10+Level 2+Level 31', kq['level_ranh']
     bo = kq['thong_ke']['bo_level']
     assert bo['Level 11'] == 'ký hiệu', bo
@@ -429,7 +429,7 @@ def test_xu_ly_level_ranh_chuan_va_level_chinh_ly():
     so = sorted((t['so_thua'] or 0, round(t['dien_tich_tinh'])) for t in kq['thua'])
     assert so == [(0, 900), (1, 4000), (3, 3000), (4, 1800), (7, 1500), (8, 1500)], so           # 0: thửa không nhãn Level 10
     assert any('thêm level "Level 2" (ngoài phân lớp chuẩn): thêm 2 thửa khớp diện tích nhãn' in s for s in log), log
-    chi_dinh = X.xu_ly({'doan': doan, 'texts': texts}, 9, MA, level='Level 10')
+    chi_dinh = X.process({'doan': doan, 'texts': texts}, 9, MA, level='Level 10')
     assert chi_dinh['level_ranh'] == 'Level 10' and sorted(t['so_thua'] for t in chi_dinh['thua'] if t['so_thua']) == [1, 7]
 
 
@@ -440,12 +440,12 @@ def test_lech_so_ghi_tach_thieu_so_moi_khong_so_trung():
     import xuat_ban_do as X
     from core import ban_do as BD
     thua = [{'so_thua': s} for s in (1, 2, 2, 4, 6, 7, None, 0)]
-    l = X.lech_so_ghi(thua, 5)
+    l = X.number_deviation(thua, 5)
     assert l == {'thieu': [3, 5], 'so_moi': [0, 6, 7], 'khong_so': 1, 'trung': 1}
     assert len(thua) == 5 - len(l['thieu']) + len(l['so_moi']) + l['khong_so'] + l['trung']
-    assert X.lech_so_ghi(thua, None) is None
-    duoi = X.mo_ta_lech({'tong_so_thua_ghi': 5, 'lech_so_ghi': l})
-    assert duoi == ', tờ ghi 5 thửa (thiếu 2 số, 3 số mới, 1 không số, 1 trùng)' and X.mo_ta_lech({'tong_so_thua_ghi': None}) == ''
+    assert X.number_deviation(thua, None) is None
+    duoi = X.describe_deviation({'tong_so_thua_ghi': 5, 'lech_so_ghi': l})
+    assert duoi == ', tờ ghi 5 thửa (thiếu 2 số, 3 số mới, 1 không số, 1 trùng)' and X.describe_deviation({'tong_so_thua_ghi': None}) == ''
     kq = BD.read_result('GIAI ĐOẠN 2/2: dựng thửa 1 tờ\n  [1/1] tờ 9 (DC9.dgn): level "Level 10", 8 thửa, 7 có số thửa, 0 đoạn cụt '
                         'bị bỏ, trùng số [2], 2 cảnh báo' + duoi + '\n')['to'][0]
     assert (kq['tong_ghi'], kq['thieu'], kq['so_moi'], kq['khong_so'], kq['trung'], kq['canh_bao']) == (5, 2, 3, 1, 1, 2)
@@ -467,7 +467,7 @@ def test_xu_ly_to_khong_theo_phan_lop_chuan_dung_moi_level():
     texts = [{'level': 'Level 13', 'lines': [s], 'x': x0 + x, 'y': y0 + y} for s, x, y in
              [*nhan_thua, *[('5000.0', x, y - 3.3) for _, x, y in nhan_thua], ('7', 305, 6), ('100.0', 305, 3)]]
     log = []
-    kq = X.xu_ly({'doan': doan, 'texts': texts}, 50, MA, log=log.append)
+    kq = X.process({'doan': doan, 'texts': texts}, 50, MA, log=log.append)
     assert kq['level_ranh'] == 'Level 10+Level 24+Level 25', kq['level_ranh']
     assert kq['thong_ke']['bo_level']['Level 45'].startswith('cắt ngang 3 thửa')
     assert sorted(t['so_thua'] for t in kq['thua']) == [1, 2, 3, 4, 5, 6, 7]
@@ -489,10 +489,10 @@ def test_xu_ly_bo_duong_dong_muc_va_nhan_do_cao():
          ('250', 20, 14), ('300', 70, 23), ('256,9', 30, 80), ('.', 30, 79.5), ('429,2', 80, 80), ('.', 80, 79.5)]
     lv = {'250': 'Level 27', '300': 'Level 27', '256,9': 'Level 28', '429,2': 'Level 28', '.': 'Level 28'}
     texts = [{'level': lv.get(s, 'Level 13'), 'lines': [s], 'x': x0 + x, 'y': y0 + y} for s, x, y in t]
-    kq = X.xu_ly({'doan': doan, 'texts': texts}, 1, MA)
+    kq = X.process({'doan': doan, 'texts': texts}, 1, MA)
     assert kq['thong_ke']['bo_level'] == {'Level 25': 'đồng mức'}
     assert sorted((t['so_thua'], t['dien_tich']) for t in kq['thua']) == [(1, 5000.0), (2, 5000.0)]
-    assert X.level_nhan_do_cao(texts) == {'Level 27', 'Level 28'}
+    assert X.elevation_levels(texts) == {'Level 27', 'Level 28'}
 
 
 def test_tong_so_thua_ghi_va_bo_canh_khung_bang():
@@ -500,13 +500,13 @@ def test_tong_so_thua_ghi_va_bo_canh_khung_bang():
     số 1…N thành thửa trùng số; tờ 9 Level 55 bảng 219 ô) vẽ bằng cạnh đứng / ngang tuyệt đối: bỏ các cạnh đó; level còn nét xiên
     (mép đường cùng level với khung) giữ phần xiên; level không còn nét nào ghi vào bo_level."""
     import xuat_ban_do as X
-    assert X.tong_so_thua_ghi([{'level': '_0', 'lines': ['Tổng số thửa : 37'], 'x': 0, 'y': 0}]) == 37
-    assert X.tong_so_thua_ghi([]) is None
+    assert X.written_parcel_total([{'level': '_0', 'lines': ['Tổng số thửa : 37'], 'x': 0, 'y': 0}]) == 37
+    assert X.written_parcel_total([]) is None
     bang = [{'level': 'Level 55', 'kind': 'line', 'pts': [(0, 10 * i), (100, 10 * i)]} for i in range(11)]         + [{'level': 'Level 55', 'kind': 'line', 'pts': [(10 * i, 0), (10 * i, 100)]} for i in range(11)]
     lan = [{'level': 'Level 63', 'kind': 'line', 'pts': [(0, 200), (0, 300), (50, 330), (90, 360), (90, 400)]}]         + [{'level': 'Level 63', 'kind': 'line', 'pts': [(200 + i, 0), (200 + i, 50)]} for i in range(20)]
     ranh = [{'level': 'Level 10', 'kind': 'line', 'pts': [(0.3 * i, 500), (0.3 * i + 7, 520)]} for i in range(30)]
     bo = {}
-    doan, net = X.bo_net_khung(bang + lan + ranh, bo)
+    doan, net = X.frame_segments(bang + lan + ranh, bo)
     assert bo == {'Level 55': 'khung, lưới, bảng'} and net == {'Level 63': 22}
     assert [d['pts'] for d in doan if d['level'] == 'Level 63'] == [[(0, 300), (50, 330), (90, 360)]]
     assert sum(1 for d in doan if d['level'] == 'Level 10') == 30
@@ -771,7 +771,7 @@ def test_thong_bao_doc_theo_pha():
     assert t['dai_pha'].startswith('● Đọc')
     t = tt(next(x for x in dong if x.startswith('  [1/1] tờ 79')))
     assert t['pha'] == 'dung' and t['ti_le'] == 1.0 and t['cau'] == 'Đang dựng thửa — xong 1/1 tờ · tờ 79: 241 thửa'
-    t = BD.read_status(LOG_DOC)                              # XONG là xong cả hai pha
+    t = BD.read_status(LOG_DOC)                              # DONE là xong cả hai pha
     assert t['dai_pha'] == '✓ Đọc (MicroStation) → ✓ Dựng thửa' and t['ti_le'] is None
     assert BD.read_status('')['dai_pha'] == '● Đọc (MicroStation) → ○ Dựng thửa'
     assert BD.read_job(['xuat_ban_do.py', '--bo', 'sqh', '--dgn', 'C:\\d\\DC85-4.dgn', '--to', '85']) == ('sqh', ['DC85-4.dgn'])
@@ -837,7 +837,7 @@ def test_bo_ban_do_tao_doi_xoa(dia_ban_tam):
     assert BD.set_code_from_name('Sau quy hoạch', {'sau_quy_hoach', 'sau_quy_hoach_2'}) == 'sau_quy_hoach_3'
     ma, cfg = BD.create_set('Trước quy hoạch')
     assert ma == 'truoc_quy_hoach' and cfg['chinh'] == 'truoc_quy_hoach' and cfg['bo']['truoc_quy_hoach']['ten'] == 'Trước quy hoạch'
-    tm = dia_ban_tam.thu_muc_bo_ban_do('truoc_quy_hoach')
+    tm = dia_ban_tam.map_set_folder('truoc_quy_hoach')
     assert tm['DGN'].is_dir() and tm['JSON'].is_dir()
     with pytest.raises(ValueError):
         BD.create_set('Màu Lạ', 'red;position:fixed')       # #1032: màu ghép vào style, chỉ nhận #rrggbb

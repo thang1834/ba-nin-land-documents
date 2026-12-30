@@ -71,7 +71,7 @@ def test_gom_canh_bao_theo_loai_dem_mot_lan_moi_cap(b4):
             ('D/x.jpg', 'Không phải PDF', 'bo_qua'),
             ('ghi chu.pdf', 'Sai cú pháp tên file (cần <Mã hồ sơ>-GCN.pdf hoặc <Mã hồ sơ>-GT.pdf)', 'bo_qua'),
             ('E-GCN.pdf', 'PDF có mật khẩu', 'loi')]
-    dong = b4.gom_canh_bao(muc)
+    dong = b4.gather_side_report(muc)
     assert dong[0] == ('   ⚠ 8 file trùng tên nhưng KHÁC nội dung với file đã có trong thư mục hồ sơ — không ghi đè, file nằm nguyên chỗ: '
                        'HS0 - GCN.pdf, HS1 - GCN.pdf, HS2 - GCN.pdf, HS3 - GCN.pdf, HS4 - GCN.pdf (+3) — kiểm tra tay: giữ bản đúng, '
                        'bản kia đổi tên (hậu tố ghi chú, ví dụ "_2") hoặc bỏ')
@@ -84,7 +84,7 @@ def test_gom_canh_bao_theo_loai_dem_mot_lan_moi_cap(b4):
     assert dong[-1] == '   ⚠ 1 file lỗi — PDF có mật khẩu: E-GCN.pdf' and len(dong) == 7
     for d in dong:                                                    # khung log: ⚠ là cảnh báo, ℹ là dòng thường (ẩn khi "Chỉ cảnh báo & lỗi")
         assert logview.classify(d) == ('' if d.strip().startswith('ℹ') else 'warn'), d
-    assert b4.gom_canh_bao([]) == []
+    assert b4.gather_side_report([]) == []
 
 
 def test_tiep_nhan_that_khong_lap_cap_va_chi_tiet_o_tab(b4, tmp_path):
@@ -93,7 +93,7 @@ def test_tiep_nhan_that_khong_lap_cap_va_chi_tiet_o_tab(b4, tmp_path):
     for ma in ('A 1', 'B 2'):
         (d / ma).mkdir(parents=True)
         (d / ma / f'{ma}-GT.pdf').write_bytes(b'%PDF-1.4 cung noi dung')
-    dong = b4.gom_canh_bao(b4.muc_tiep_nhan(ingest.build_manifest(d)))
+    dong = b4.gather_side_report(b4.intake_summary(ingest.build_manifest(d)))
     assert [x for x in dong if 'trùng nội dung' in x] == [
         '   ℹ 1 nhóm file trùng nội dung ở các mã hồ sơ khác nhau — không loại (thường một người có nhiều GCN, bình thường): '
         'A 1-GT.pdf = B 2-GT.pdf'], dong
@@ -104,14 +104,14 @@ def test_nguyen_nhan_va_dong_loi_ho_so(b4):
     assert [llm_ocr.cause(x) for x in (LOI_503, LOI_TK, LOI_GIO, 'LLM không đọc được: x: het_han_muc HTTP 429: quota',
                                                'LLM không đọc được: x: khong_duoc_phep HTTP 401', 'LLM không đọc được: x: phan_hoi_rong')] \
         == ['may_chu', 'tai_khoan_9router', 'het_gio', 'het_han_muc', 'khoa_sai', 'khac']
-    assert b4.dong_loi_ho_so('HS1', [LOI_503] * 6, 8) == '   ✗ HS1: 6/8 trang chưa OCR — 9router lỗi máy chủ HTTP 503'
-    assert b4.dong_loi_ho_so('HS2', [LOI_TK], 2) == '   ✗ HS2: 1/2 trang chưa OCR — tài khoản codex/gpt-gia trong 9router mất đăng nhập'
-    assert b4.dong_loi_ho_so('HS3', [LOI_503, LOI_503, LOI_GIO], 4) == ('   ✗ HS3: 3/4 trang chưa OCR — 9router lỗi máy chủ HTTP 503 2, '
+    assert b4.row_error_dossier('HS1', [LOI_503] * 6, 8) == '   ✗ HS1: 6/8 trang chưa OCR — 9router lỗi máy chủ HTTP 503'
+    assert b4.row_error_dossier('HS2', [LOI_TK], 2) == '   ✗ HS2: 1/2 trang chưa OCR — tài khoản codex/gpt-gia trong 9router mất đăng nhập'
+    assert b4.row_error_dossier('HS3', [LOI_503, LOI_503, LOI_GIO], 4) == ('   ✗ HS3: 3/4 trang chưa OCR — 9router lỗi máy chủ HTTP 503 2, '
                                                                         'hết giờ chờ / lỗi mạng 1')
     dai = 'LLM không đọc được: x: phan_hoi_la ' + 'chữ_dài_không_cắt ' * 20
-    d = b4.dong_loi_ho_so('HS4', [dai], 1)
+    d = b4.row_error_dossier('HS4', [dai], 1)
     assert d.endswith('…') and d.split('— lỗi khác: ')[1][:-1].split(' ')[-1] in ('chữ_dài_không_cắt', 'phan_hoi_la'), d   # không cắt giữa chữ
-    m = logview.ERR_RE.match(b4.dong_loi_ho_so('CV 300012', [LOI_503], 3))
+    m = logview.ERR_RE.match(b4.row_error_dossier('CV 300012', [LOI_503], 3))
     assert m and m.group('ma') == 'CV 300012' and m.group('k') == '1' and m.group('n') == '3'
 
 
@@ -127,7 +127,7 @@ def test_process_ho_so_mot_dong_loi_thay_moi_trang(b4, tmp_path, monkeypatch, ca
     docs = {'GCN': [ingest.ManifestEntry(ten_file='HS1-GCN.pdf', duong_dan='HS1/HS1-GCN.pdf', so_trang=2)],
             'GT': [ingest.ManifestEntry(ten_file='HS1-GT.pdf', duong_dan='HS1/HS1-GT.pdf', so_trang=2)]}
     capsys.readouterr()
-    rows, _, st = b4.process_ho_so('HS1', docs, tmp_path / 'ho_so', tmp_path, False, 'llm')
+    rows, _, st = b4.process_dossier('HS1', docs, tmp_path / 'ho_so', tmp_path, False, 'llm')
     out = capsys.readouterr().out.splitlines()
     assert out == ['   · HS1: 4 trang cần đọc (1 file GCN, 1 file GT)', '   ✗ HS1: 2/4 trang chưa OCR — 9router lỗi máy chủ HTTP 503'], out
     assert st['trang_chua_ocr'] == 2 and st['trang_ok'] == 2 and st['nguyen_nhan'] == {'may_chu': 2}
@@ -148,41 +148,41 @@ def test_llm_page_loi_mot_dong_trang_trong_khoi(monkeypatch, tmp_path, capsys):
 
 # ================================================================ Việc 2c, g: lỗi dồn dập
 def test_canh_bao_don_dap_mot_lan_trong_cua_so_va_nhac_lai(b4):
-    c = b4.CanhBaoDonDap(theo_don_vi=True)
-    ra = [c.them(i, 0, {'may_chu': 9, 'het_gio': 1}) for i in range(1, 41)]
+    c = b4.OverlappingFormWarning(by_unit=True)
+    ra = [c.add(i, 0, {'may_chu': 9, 'het_gio': 1}) for i in range(1, 41)]
     in_ra = [(i, x) for i, x in enumerate(ra, 1) if x]
     assert [i for i, _ in in_ra] == [3], in_ra                         # cửa sổ 30 trang đủ ở hồ sơ thứ 3, in đúng một lần
     assert in_ra[0][1].startswith('   ✗ 9router đang lỗi / quá tải: 30/30 trang gần nhất') and 'giảm "Hồ sơ xử lý song song"' in in_ra[0][1]
-    assert 'bấm ⏹ Dừng' in in_ra[0][1] and 'OCR lại' in in_ra[0][1] and not c.dung        # quá tải: chỉ cảnh báo
+    assert 'bấm ⏹ Dừng' in in_ra[0][1] and 'OCR lại' in in_ra[0][1] and not c.stop        # quá tải: chỉ cảnh báo
     assert logview.classify(in_ra[0][1]) == 'err' and not logview.ERR_RE.match(in_ra[0][1])
-    assert [i for i in range(41, 120) if c.them(i, 0, {'may_chu': 10})] == [53, 103]       # nhắc lại sau 50 hồ sơ
-    k = b4.CanhBaoDonDap()
-    assert not any(k.them(i, 3, {'may_chu': 7}) for i in range(1, 20))                      # 70 % < 80 %: không báo
-    assert not any(k.them(i, 6, {'het_han_muc': 4}) for i in range(20, 40))                 # hết hạn mức có câu riêng cuối bước
+    assert [i for i in range(41, 120) if c.add(i, 0, {'may_chu': 10})] == [53, 103]       # nhắc lại sau 50 hồ sơ
+    k = b4.OverlappingFormWarning()
+    assert not any(k.add(i, 3, {'may_chu': 7}) for i in range(1, 20))                      # 70 % < 80 %: không báo
+    assert not any(k.add(i, 6, {'het_han_muc': 4}) for i in range(20, 40))                 # hết hạn mức có câu riêng cuối bước
 
 
 def test_ocr_cac_ho_so_tai_khoan_9router_ngung_nhan_ho_so_moi(b4, tmp_path, capsys, monkeypatch):
-    """Lỗi dồn dập do tài khoản 9router mất đăng nhập: ngừng nhận hồ sơ mới; hồ sơ chưa làm thành dòng chờ "Chưa OCR xong" (DUNG_SOM,
+    """Lỗi dồn dập do tài khoản 9router mất đăng nhập: ngừng nhận hồ sơ mới; hồ sơ chưa làm thành dòng chờ "Chưa OCR xong" (STOP_EARLY,
     lần OCR mới sau làm); câu tổng kết nêu số trang theo nguyên nhân. Quá tải: chạy hết, chỉ cảnh báo."""
     goi = []
 
     def ocr(ma, docs, *a, **kw):
         goi.append(ma)
-        return [], 0, {**{k: 0 for k in b4.TRANG_KEYS}, 'trang_loi': 10, 'trang_chua_ocr': 10, 'giay': 0.1, 'nguyen_nhan': {nn: 10}}
-    monkeypatch.setattr(b4, 'process_ho_so', ocr)
+        return [], 0, {**{k: 0 for k in b4.PAGE_KEYS}, 'trang_loi': 10, 'trang_chua_ocr': 10, 'giay': 0.1, 'nguyen_nhan': {nn: 10}}
+    monkeypatch.setattr(b4, 'process_dossier', ocr)
     groups = {f'HS{i:02d}': {'GCN': [ingest.ManifestEntry(ten_file=f'HS{i:02d}-GCN.pdf', duong_dan='x')], 'GT': []} for i in range(10)}
     nn = 'tai_khoan_9router'
     capsys.readouterr()
-    rows, stats, loi, *_ = b4.ocr_cac_ho_so(groups, tmp_path, tmp_path, False, 'llm', 1, theo_don_vi=True)
+    rows, stats, loi, *_ = b4.ocr_dossiers(groups, tmp_path, tmp_path, False, 'llm', 1, by_unit=True)
     out = capsys.readouterr().out
     assert goi == ['HS00', 'HS01', 'HS02'] and set(loi) == {f'HS{i:02d}' for i in range(3, 10)}
-    assert all(v == b4.DUNG_SOM for v in loi.values()) and len(rows) == 7 and all(r['_id'].endswith('#0') for r in rows)
+    assert all(v == b4.STOP_EARLY for v in loi.values()) and len(rows) == 7 and all(r['_id'].endswith('#0') for r in rows)
     assert out.count('✗ Tài khoản trong 9router mất đăng nhập') == 1 and '✗ Ngừng nhận hồ sơ mới: 7 hồ sơ chưa OCR' in out, out
     assert '30 trang chưa OCR được — tài khoản trong 9router mất đăng nhập 30' in out and 'đăng nhập lại tài khoản đó' in out, out
     assert stats['nguyen_nhan'] == {'tai_khoan_9router': 30} and 'đăng nhập lại' in rows[0]['_issues'][0]
     goi.clear()
     nn = 'may_chu'
-    rows, stats, loi, *_ = b4.ocr_cac_ho_so(groups, tmp_path, tmp_path, False, 'llm', 1, theo_don_vi=True)
+    rows, stats, loi, *_ = b4.ocr_dossiers(groups, tmp_path, tmp_path, False, 'llm', 1, by_unit=True)
     out = capsys.readouterr().out
     assert len(goi) == 10 and not loi and out.count('✗ 9router đang lỗi / quá tải') == 1, out
     assert '100 trang chưa OCR được — 9router lỗi máy chủ (HTTP 5xx) 100' in out and 'giảm "Hồ sơ xử lý song song"' in out
@@ -244,16 +244,16 @@ def test_buoc4_yeu_cau_thu_loi_tai_khoan_dung_truoc_khi_tiep_nhan(b4, dia_ban_ta
     from test_ocr_theo_don_vi import DV, PHIEN, P, _chay, _chuan_bi
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
-    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS1 - GT.pdf', P('1t'))], dia_ban_tam.ocr_source_folder(DV))
     monkeypatch.setattr(b4.llm_ocr, 'test_model', lambda providers=None, timeout=30: (
         False, 'tai_khoan_9router', 'combo-9router: tai_khoan_9router HTTP 503: tài khoản codex/gpt-gia trong 9router mất đăng nhập (x) '
                                     '— mở dashboard 9router đăng nhập lại tài khoản đó'))
     with pytest.raises(SystemExit) as e:
         _chay(b4, monkeypatch, capsys, '--don-vi', DV)
-    td = dia_ban_tam.thu_muc_dot(PHIEN)
+    td = dia_ban_tam.batch_folder(PHIEN)
     assert str(e.value).startswith('✗ Model OCR chưa dùng được — yêu cầu thử (chỉ chữ, không gửi ảnh) bị từ chối: ') and 'codex/gpt-gia' in str(e.value)
     assert 'Đăng nhập lại tài khoản đó trong dashboard 9router' in str(e.value) and 'Chưa tiếp nhận / OCR hồ sơ nào' in str(e.value)
-    assert goi == [] and not td['HO_SO'].exists() and not td['MANIFEST'].exists()
+    assert goi == [] and not td['DOSSIER'].exists() and not td['MANIFEST'].exists()
     monkeypatch.setattr(b4.llm_ocr, 'test_model', lambda providers=None, timeout=30: (False, 'loi_may_chu', 'combo-9router: loi_may_chu HTTP 503'))
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert '⚠ Yêu cầu thử tới model OCR chưa được trả lời (combo-9router: loi_may_chu HTTP 503) — vẫn chạy' in out and goi == ['HS1'], out

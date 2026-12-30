@@ -97,15 +97,15 @@ def test_dong_chi_co_dia_chi_la_dong_chua_nhap():
 
 def test_buoc3_bang_thua_mac_dinh_to_do_va_dia_danh_theo_dia_ban():
     """create_land_table thêm dia_danh / mau_dia_chi cho trang Nhập đơn; mặc định như Bước 3: địa chỉ tô đỏ, địa danh theo địa bàn
-    (dia_danh_mac_dinh)."""
+    (locality_list_default)."""
     import config
     from docx import Document
     b3 = load_script('don_word.py')
-    doc = Document(config.WORD_NN_NHIEU_THUA)
+    doc = Document(config.WORD_NN_MANY_PARCELS)
     b3.create_land_table(doc, [{'so_thua': '1', 'so_to': '2', 'dia_chi': 'TDP X', 'dien_tich': '10', 'loai_dat': 'LUC'}], 1, 2, 2026)
     bang = doc.tables[-1]
     assert bang.rows[2].cells[3].paragraphs[0].runs[0].font.color.rgb == RGBColor(255, 0, 0)
-    assert bang.rows[-1].cells[0].text.startswith(f'{b3.dia_danh_mac_dinh()}, ngày 01 tháng 02 năm 2026')
+    assert bang.rows[-1].cells[0].text.startswith(f'{b3.locality_list_default()}, ngày 01 tháng 02 năm 2026')
 
 
 def test_html_in_kho_a4_tach_trang_va_thoat_chu():
@@ -144,7 +144,7 @@ def test_loai_dat_ghep_va_thoi_diem_ngay():
 def test_mac_dinh_theo_dia_ban(dia_ban_tam, monkeypatch):
     assert DD.default_addressee() == 'Ủy ban nhân dân phường Việt Yên'      # địa bàn không cấu hình: chữ sẵn trong mẫu
     assert DD.default_land_type('dat_o') is None and DD.default_place() == 'p'
-    monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
+    monkeypatch.setitem(dia_ban_tam.ADDRESS_2_LEVEL, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
     assert DD.default_addressee() == 'Ủy ban nhân dân xã Thử Nghiệm'
     assert DD.default_land_type('dat_o') == 'ONT' and DD.default_land_type('nn1') is None
 
@@ -152,8 +152,8 @@ def test_mac_dinh_theo_dia_ban(dia_ban_tam, monkeypatch):
 def test_ngay_thang_theo_nghi_dinh_30():
     """Dòng ký theo Nghị định 30/2020/NĐ-CP: ngày < 10 và tháng 1, 2 ghi thêm số 0; tháng 3–12 giữ nguyên."""
     b3 = DD._word_form_module()
-    assert [b3.so_ngay(n) for n in (1, 9, 10, 31)] == ['01', '09', '10', '31']
-    assert [b3.so_thang(n) for n in (1, 2, 3, 10, 12)] == ['01', '02', '3', '10', '12']
+    assert [b3.number_date(n) for n in (1, 9, 10, 31)] == ['01', '09', '10', '31']
+    assert [b3.number_month(n) for n in (1, 2, 3, 10, 12)] == ['01', '02', '3', '10', '12']
     for mau in DD.FORM_TYPES:
         doc = DD.create_form(mau, _du(ngay=date(2026, 2, 5), cac_thua=[{'thua': '1', 'to': '2'}]))
         assert any('ngày 05 tháng 02 năm 2026' in x for x in _chu(doc)), mau
@@ -163,7 +163,7 @@ def test_ngay_thang_theo_nghi_dinh_30():
 
 def test_khong_truyen_kinh_gui_dia_danh_ngay_thi_theo_dia_ban_va_hom_nay(dia_ban_tam, monkeypatch):
     """Trang không có ô Kính gửi / Địa danh / Ngày (bỏ 10/11/2026): create_form lấy theo địa bàn đang chọn và hôm nay."""
-    monkeypatch.setitem(dia_ban_tam.DIA_CHI_2_CAP, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
+    monkeypatch.setitem(dia_ban_tam.ADDRESS_2_LEVEL, 't/p', {'xa_moi': 'Xã Thử Nghiệm', 'tinh_moi': 'Tỉnh Thử'})
     h = DD.today()
     for mau in DD.FORM_TYPES:
         d = {k: v for k, v in _du(cac_thua=[{'thua': '1', 'to': '2'}]).items() if k not in ('kinh_gui', 'dia_danh', 'ngay')}
@@ -235,16 +235,16 @@ def test_ma_ho_so_va_tach_pdf(tmp_path):
 
 
 def test_goi_y_quy_doi_to():
-    """11/11/2026: câu ở dấu ? cạnh ô Tờ bản đồ số — theo config.QUY_DOI_TO của địa bàn (Cẩm Lý: xã cũ + thôn mặc định; Việt Yên: khoảng
+    """11/11/2026: câu ở dấu ? cạnh ô Tờ bản đồ số — theo config.SHEET_CONVERSION của địa bàn (Cẩm Lý: xã cũ + thôn mặc định; Việt Yên: khoảng
     cộng 100), không có bảng → câu tờ cũ giữ số."""
     import config
-    cl = DD.sheet_conversion_hint(config.QUY_DOI_TO['bac_ninh/cam_ly']).split('\n')
+    cl = DD.sheet_conversion_hint(config.SHEET_CONVERSION['bac_ninh/cam_ly']).split('\n')
     assert cl[0].startswith('Ghi số tờ bản đồ địa chính hiện hành') and cl[1] == 'Quy đổi từ tờ cũ:'
     assert cl[2] == '• Cẩm Lý cũ: tờ 1–250 giữ số'
     assert cl[3] == '• Vũ Xá cũ: tờ 1–47 cộng 129 (thành 130–176)' and cl[4] == '   (tờ 130–138, 147 đã đánh lại số thửa — kiểm số thửa trên bản đồ)'
     assert cl[5] == '• Đan Hội cũ: tờ 1–74 cộng 176 (thành 177–250)' and cl[6].startswith('   (tờ 226–228, 230–232, 234 đã')
     assert cl[7] == '• Thôn An Đức thuộc Đan Hội cũ.' and len(cl) == 8
-    vy = DD.sheet_conversion_hint(config.QUY_DOI_TO['bac_ninh/viet_yen']).split('\n')
+    vy = DD.sheet_conversion_hint(config.SHEET_CONVERSION['bac_ninh/viet_yen']).split('\n')
     assert vy[2:] == ['• tờ 1–54 cộng 100 (thành 101–154)', '• tờ 55 trở lên giữ số']
     assert DD.sheet_conversion_hint(None).split('\n')[1] == 'Địa bàn chưa có bảng quy đổi tờ: tờ cũ giữ nguyên số.'
     assert DD._number_ranges([5, 3, 4, 9, 11, 12]) == '3–5, 9, 11, 12'
@@ -252,7 +252,7 @@ def test_goi_y_quy_doi_to():
 
 def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys, tmp_path):
     """11/11/2026: Lưu vào hồ sơ ghi thẳng JSON + dòng Biểu 01 vào phiên ddk_<thôn> (Đã kiểm, ghi chú Nhập đơn), manifest loai DDK;
-    Bước 4 ddk thấy hồ sơ đã OCR (tinh_trang_ddk); hồ sơ thứ hai nối thêm dòng; Bước 5 xuất BIEU 01 không cần rà soát."""
+    Bước 4 ddk thấy hồ sơ đã OCR (dkdd_status); hồ sơ thứ hai nối thêm dòng; Bước 5 xuất BIEU 01 không cần rà soát."""
     import json
     import sys
     from conftest import pdf_gia
@@ -260,8 +260,8 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     from ocr import review
     import config
     cfg = dia_ban_tam
-    dd = cfg.can_dia_ban()
-    (cfg.DIA_BAN_DIR / 'dia_ban.json').write_text(json.dumps({'ma_xa': '07519'}), encoding='utf-8')
+    dd = cfg.require_locality()
+    (cfg.LOCALITY_DIR / 'dia_ban.json').write_text(json.dumps({'ma_xa': '07519'}), encoding='utf-8')
     hen = []
     monkeypatch.setattr(don_phien.so_nen, 'scheduler', lambda: type('B', (), {'schedule': lambda s, *a, **k: hen.append(a)})())   # không hẹn ghi sổ thật
     pdf = pdf_gia(tmp_path / 'a.pdf', pages=2).read_bytes()
@@ -272,11 +272,11 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     ma = 'CHUACOGIAY_07519_23_67'
     DD.save_dossier(pdf, gt, ma, 'An Đức', dd)
     kq = don_phien.write_session(ma, 'An Đức', dd, 'dat_o', d, cccd)
-    td = cfg.thu_muc_dot('ddk_an_duc')
+    td = cfg.batch_folder('ddk_an_duc')
     assert kq == {'phien': 'ddk_an_duc', 'so_dong': 1, 'ra_soat': 'ra_soat.xlsx', 'json': f'dot/ddk_an_duc/ho_so/{ma}/{ma}.json'}
-    hs = json.loads((td['HO_SO'] / ma / f'{ma}.json').read_text(encoding='utf-8'))
+    hs = json.loads((td['DOSSIER'] / ma / f'{ma}.json').read_text(encoding='utf-8'))
     assert hs['loai_ho_so'] == 'DDK' and hs['nguon'] == 'nhap_don' and hs['ma_xa'] == '07519' and len(hs['documents']) == 2
-    assert sorted(p.name for p in (td['HO_SO'] / ma).iterdir()) == [f'{ma} - GCN.pdf', f'{ma} - GT.pdf', f'{ma}.json']   # bản sao PDF
+    assert sorted(p.name for p in (td['DOSSIER'] / ma).iterdir()) == [f'{ma} - GCN.pdf', f'{ma} - GT.pdf', f'{ma}.json']   # bản sao PDF
     r = hs['rows'][0]
     assert (r['C'], r['T'], r['U'], r['H'], r['I'], r['J'], r['K'], r['L']) == (ma, '23', '67', 'Nguyễn Văn Thử', '001234567890', '1980-10-15',
                                                                              'Nam', 'Thôn An Đức, Cẩm Lý, Bắc Ninh')
@@ -284,10 +284,10 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     assert hs['people'][0]['nguon'] == 'qr' and hs['don']['thua'][0]['so_to']['src'] is None
     mf = json.loads(td['MANIFEST'].read_text(encoding='utf-8'))
     assert mf['loai'] == 'DDK' and mf['don_vi'] == 'An Đức' and mf['lan_chay'][0]['nguon'] == 'nhap_don' and len(mf['files']) == 2
-    bang = {x['_id']: x for x in review.read_review(td['RA_SOAT'], full=True)}
+    bang = {x['_id']: x for x in review.read_review(td['REVIEW'], full=True)}
     assert bang[f'{ma}#1']['_trang_thai'] == review.STATUS_DONE and bang[f'{ma}#1']['_ghi_chu_kiem'] == don_phien.TYPED_FORM_NOTE
     assert hen and hen[0][0] == 'ddk_an_duc'
-    tt = cfg.tinh_trang_ddk('An Đức')
+    tt = cfg.dkdd_status('An Đức')
     assert tt['da_ocr'] == {ma: ['ddk_an_duc']} and tt['chua_ocr'] == []
     # hồ sơ thứ hai (mẫu nhiều thửa, không có thẻ): nối thêm 2 dòng vào bảng đang có, dòng cũ giữ
     ma2 = 'CHUACOGIAY_07519_9_5'
@@ -295,10 +295,10 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     d2 = _du(cac_thua=[{'thua': '5', 'to': '9', 'dien_tich': '300', 'loai_dat': 'LUC'}, {'thua': '6', 'to': '9', 'dien_tich': '200', 'loai_dat': 'BHK'}])
     kq2 = don_phien.write_session(ma2, 'An Đức', dd, 'nnN', d2, {})
     assert kq2['so_dong'] == 2
-    bang = {x['_id']: x for x in review.read_review(td['RA_SOAT'], full=True)}
+    bang = {x['_id']: x for x in review.read_review(td['REVIEW'], full=True)}
     assert sorted(bang) == [f'{ma}#1', f'{ma2}#1', f'{ma2}#2'] and all(x['_trang_thai'] == review.STATUS_DONE for x in bang.values())
     assert bang[f'{ma2}#2']['U'] == '6' and bang[f'{ma2}#2']['H'] == 'NGUYỄN VĂN THỬ'                   # không thẻ: H theo đơn
-    hs2 = json.loads((td['HO_SO'] / ma2 / f'{ma2}.json').read_text(encoding='utf-8'))
+    hs2 = json.loads((td['DOSSIER'] / ma2 / f'{ma2}.json').read_text(encoding='utf-8'))
     assert any('thiếu CCCD' in x for x in hs2['rows'][0]['_issues'])
     # Bước 5 xuất luôn, không cần rà soát: dòng có thẻ đạt chuẩn; hai dòng không thẻ thiếu J (ngày sinh) → sheet Chưa đạt chuẩn
     b5 = load_script('5_export_ocr_report.py')
@@ -308,31 +308,31 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     b5.main()
     out = capsys.readouterr().out
     assert 'BIEU 01 1 dòng' in out and 'chưa kiểm 0, thiếu C/D/I/J 2' in out, out[-1500:]
-    assert list(td['BAO_CAO'].glob('*_ddk*.xlsx')), list(td['BAO_CAO'].iterdir())
+    assert list(td['REPORT'].glob('*_ddk*.xlsx')), list(td['REPORT'].iterdir())
 
 
 def test_luu_ho_so_vao_bieu_mau_da_ky_va_tu_choi_trung(dia_ban_tam):
     """11/11/2026: ghi vào dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (thư mục Bước 4 --loai ddk đọc), KHÔNG vào ho_so_quet/ (Bước 4 thường
     sẽ nhận nhầm là GCN); kiểm trùng ở bieu_mau_da_ky và ở phiên ddk_<thôn> đã OCR."""
-    dd = dia_ban_tam.can_dia_ban()
+    dd = dia_ban_tam.require_locality()
     rel = DD.save_dossier(b'%PDF-don', b'%PDF-gt', 'CHUACOGIAY_07519_23_67', 'An Đức', dd)
-    goc = dia_ban_tam.thu_muc_nguon_ddk('An Đức', dd['INPUT_BIEU_MAU_DA_KY']) / 'CHUACOGIAY_07519_23_67'
-    assert goc.parent.parent == dd['INPUT_BIEU_MAU_DA_KY']
+    goc = dia_ban_tam.dkdd_source_folder('An Đức', dd['INPUT_SIGNED_FORMS']) / 'CHUACOGIAY_07519_23_67'
+    assert goc.parent.parent == dd['INPUT_SIGNED_FORMS']
     assert (goc / 'CHUACOGIAY_07519_23_67 - GCN.pdf').read_bytes() == b'%PDF-don'
     assert (goc / 'CHUACOGIAY_07519_23_67 - GT.pdf').read_bytes() == b'%PDF-gt'
     assert rel == 'dau_vao/bieu_mau_da_ky/An Đức/CHUACOGIAY_07519_23_67'
     assert not any(p.name.startswith('.') for p in goc.parent.iterdir())
-    assert not (dd['INPUT_HO_SO'] / 'An Đức').exists()                             # không đụng thư mục quét GCN
+    assert not (dd['INPUT_DOSSIER'] / 'An Đức').exists()                             # không đụng thư mục quét GCN
     with pytest.raises(ValueError, match='Đã có thư mục .* trong thư mục đơn đã ký'):
         DD.save_dossier(b'x', b'y', 'chuacogiay_07519_23_67', 'An Đức', dd)          # trùng không phân biệt hoa/thường
-    assert dia_ban_tam.tinh_trang_ddk('An Đức')['chua_ocr'] == ['CHUACOGIAY_07519_23_67']   # Bước 4 ddk thấy hồ sơ chờ OCR
+    assert dia_ban_tam.dkdd_status('An Đức')['chua_ocr'] == ['CHUACOGIAY_07519_23_67']   # Bước 4 ddk thấy hồ sơ chờ OCR
     # mã đã OCR ở phiên ddk_<thôn> → từ chối; trùng mã trong ho_so_quet/ (hồ sơ GCN) không tính
-    hs = dd['DOT_DIR'] / 'ddk_an_duc' / 'ho_so' / 'CHUACOGIAY_07519_23_68'
+    hs = dd['BATCH_DIR'] / 'ddk_an_duc' / 'ho_so' / 'CHUACOGIAY_07519_23_68'
     hs.mkdir(parents=True)
     (hs / 'CHUACOGIAY_07519_23_68 - GCN.json').write_text('{}', encoding='utf-8')
     with pytest.raises(ValueError, match='đã OCR ở phiên ddk_an_duc'):
         DD.save_dossier(b'x', b'y', 'CHUACOGIAY_07519_23_68', 'An Đức', dd)
-    (dia_ban_tam.thu_muc_nguon_ocr('An Đức', dd['INPUT_HO_SO']) / 'CHUACOGIAY_07519_23_69').mkdir(parents=True)
+    (dia_ban_tam.ocr_source_folder('An Đức', dd['INPUT_DOSSIER']) / 'CHUACOGIAY_07519_23_69').mkdir(parents=True)
     assert DD.save_dossier(b'x', b'y', 'CHUACOGIAY_07519_23_69', 'An Đức', dd).endswith('/CHUACOGIAY_07519_23_69')
 
 
@@ -431,7 +431,7 @@ def test_khoi_ky_cuoi_bang_thua_khong_ke_khung():
 def test_bang_thua_tieu_de_giua_o_va_khoi_ky_thang_tam():
     """Người dùng 11/11/2026 (bản in mẫu nhiều thửa): tiêu đề bảng "align center đi" — ô tiêu đề / dòng (1)…(8) / dòng thửa canh giữa theo
     chiều dọc (w:vAlign center → vertical-align:middle ở bản xem trước); "center người kê khai đi" — khối ký canh giữa + thụt trái
-    KHOI_KY_THUT_MM (nửa phải trang, bốn dòng thẳng tâm; trước là canh phải). Chữ ký + họ tên chèn sau cũng canh giữa, cùng thụt."""
+    BLOCK_SIGN_THUT_MM (nửa phải trang, bốn dòng thẳng tâm; trước là canh phải). Chữ ký + họ tên chèn sau cũng canh giữa, cùng thụt."""
     from docx.enum.table import WD_CELL_VERTICAL_ALIGNMENT
     from docx.enum.text import WD_ALIGN_PARAGRAPH
     from docx.shared import Mm
@@ -449,13 +449,13 @@ def test_bang_thua_tieu_de_giua_o_va_khoi_ky_thang_tam():
                for p in doan)                                           # Word lưu thụt lề theo twip nên lệch vài phần nghìn mm
     h = DD.form_html(doc)
     assert h.count('<td style="vertical-align:middle;">') == 8 * 3      # tiêu đề + dòng số cột + một dòng thửa
-    assert f'text-align:center;margin:{b3.KHOI_KY_CACH_PT:g}pt 0 0pt {doan[0].paragraph_format.left_indent.pt:g}pt' in h
+    assert f'text-align:center;margin:{b3.BLOCK_SIGN_WAY_PT:g}pt 0 0pt {doan[0].paragraph_format.left_indent.pt:g}pt' in h
 
 
 def test_khoi_ky_theo_the_thuc_van_ban_hanh_chinh():
     """Người dùng 11/11/2026: khối ký cuối bảng thửa "hơi sát vs table, format chuẩn giấy tờ hành chính nhà nước nhé" — cách bảng
-    KHOI_KY_CACH_PT; dòng "<địa danh>, ngày … tháng … năm …" nghiêng cả dòng, không đậm (Nghị định 30/2020/NĐ-CP, Phụ lục I) ở CẢ khối
-    ký trang đơn (mẫu Word để số in đậm, chữ ngày / tháng / năm đứng — chuan_dong_ngay sửa sau khi điền) lẫn khối ký cuối bảng thửa;
+    BLOCK_SIGN_WAY_PT; dòng "<địa danh>, ngày … tháng … năm …" nghiêng cả dòng, không đậm (Nghị định 30/2020/NĐ-CP, Phụ lục I) ở CẢ khối
+    ký trang đơn (mẫu Word để số in đậm, chữ ngày / tháng / năm đứng — standard_row_date sửa sau khi điền) lẫn khối ký cuối bảng thửa;
     "Người kê khai" vẫn đậm, dòng chú thích vẫn nghiêng."""
     from docx.shared import Pt
     b3 = load_script('don_word.py')
@@ -479,7 +479,7 @@ def test_khoi_ky_theo_the_thuc_van_ban_hanh_chinh():
             assert ke_khai.bold and not ke_khai.italic
             assert all(r.italic for r in con if r.text.startswith('('))
     ky = doc.tables[-1].rows[-1].cells[0].paragraphs[0]                   # khối ký cuối bảng thửa (mẫu nhiều thửa)
-    assert ky.paragraph_format.space_before == Pt(b3.KHOI_KY_CACH_PT)
+    assert ky.paragraph_format.space_before == Pt(b3.BLOCK_SIGN_WAY_PT)
     h = DD.form_html(doc)
     assert h.count('<span style="font-style:italic;">Cẩm Lý, ngày 10 tháng 11 năm 2026</span>') == 1      # khối cuối bảng: một run
     assert 'font-weight:700;">10</span>' not in h and 'font-weight:700;">2026</span>' not in h

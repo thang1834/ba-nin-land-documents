@@ -1,4 +1,4 @@
-"""Kiểm trùng xuyên trang (POST /api/v1/dia-ban/{id}/kiem-trung thân JSON, GET ?ma=&to_thua= — trung_tam/kiem_trung.py): từng loại khóa (mã GCN, tờ–thửa, số
+"""Kiểm trùng xuyên trang (POST /api/v1/dia-ban/{id}/kiem-trung thân JSON, GET ?ma=&sheet_parcel= — trung_tam/kiem_trung.py): từng loại khóa (mã GCN, tờ–thửa, số
 CCCD) trên năm nơi Tiếp nhận / Nhập đơn / Rà soát OCR / Sổ theo dõi / Đã làm, chỉ khớp ĐỦ khóa, đơn / hồ sơ đã hủy không tính, CCCD ghi nhật ký (che
 số), quyền theo địa bàn, không lộ địa bàn khác, giới hạn mỗi nhóm."""
 
@@ -25,11 +25,11 @@ def hai_dia_ban(phien):
 
 
 def _tn(db, ma, trang_thai='cho_chuyen'):
-    return M.IntakeDossier(dia_ban_id=db.id, ngay=NGAY, thon='Thôn Một', ma=ma, khoa_ma=TN.error()[0].khoa_ma_ho_so(ma), trang_thai=trang_thai)
+    return M.IntakeDossier(dia_ban_id=db.id, ngay=NGAY, thon='Thôn Một', ma=ma, khoa_ma=TN.error()[0].dossier_code_key(ma), trang_thai=trang_thai)
 
 
 def _don(db, ma, ho_ten, form=None, trang_thai='da_luu'):
-    return M.RegistrationForm(dia_ban_id=db.id, ma_khach=f'k-{ma}-{ho_ten}', ma=ma, khoa_ma=TN.error()[0].khoa_ma_ho_so(ma), thon='Thôn Một', ho_ten=ho_ten, mau='nn1',
+    return M.RegistrationForm(dia_ban_id=db.id, ma_khach=f'k-{ma}-{ho_ten}', ma=ma, khoa_ma=TN.error()[0].dossier_code_key(ma), thon='Thôn Một', ho_ten=ho_ten, mau='nn1',
                      form=form or {}, ngay_luu=NGAY, trang_thai=trang_thai, nguon='may_tinh')
 
 
@@ -93,9 +93,9 @@ def test_theo_ma_gcn_moi_trang(phien, may_khach, vao, hai_dia_ban):
                    _don(b, 'CS 300012', 'Người xã B'),
                    _so(a, '12_45', 0, **{'Hồ sơ GCN/GT': 'CS 300012'}), _so(a, '12_46', 1, **{'Đơn ĐKĐĐ': 'cs300012'}), _so(a, '12_47', 2, **{'Hồ sơ GCN/GT': 'CS 3000123'}),
                    _so(b, '12_45', 0, **{'Hồ sơ GCN/GT': 'CS 300012'}),
-                   M.DoneRow(dia_ban_id=a.id, dong=5, ma='CS 300012', khoa_ma=TN.error()[0].khoa_ma_ho_so('CS 300012'), chu='Nguyễn Văn Đức'),
-                   M.DoneRow(dia_ban_id=a.id, dong=6, ma='CS 3000123', khoa_ma=TN.error()[0].khoa_ma_ho_so('CS 3000123')),
-                   M.DoneRow(dia_ban_id=b.id, dong=5, ma='CS 300012', khoa_ma=TN.error()[0].khoa_ma_ho_so('CS 300012'))])
+                   M.DoneRow(dia_ban_id=a.id, dong=5, ma='CS 300012', khoa_ma=TN.error()[0].dossier_code_key('CS 300012'), chu='Nguyễn Văn Đức'),
+                   M.DoneRow(dia_ban_id=a.id, dong=6, ma='CS 3000123', khoa_ma=TN.error()[0].dossier_code_key('CS 3000123')),
+                   M.DoneRow(dia_ban_id=b.id, dong=5, ma='CS 300012', khoa_ma=TN.error()[0].dossier_code_key('CS 300012'))])
     po, po_b = _phien_ocr(phien, a), _phien_ocr(phien, b)
     phien.add_all([_rs(po, 'CS 300012', 1, C='CS 300012', H='Nguyễn Văn Đức'), _rs(po, 'HS khac', 1, C='cs300012', H='Trần Thị B'),
                    _rs(po, 'CS 3000123', 1, C='CS 3000123', H='Mã dài hơn'), _rs(po_b, 'CS 300012', 1, C='CS 300012', H='Người xã B')])
@@ -196,7 +196,7 @@ def test_ket_hop_bo_qua_va_gioi_han(phien, may_khach, vao, hai_dia_ban):
 
 def test_dong_loai_bo_o_nhieu_ma_va_so_cccd_co_dau_ngan(phien, may_khach, vao, hai_dia_ban):
     a, _ = hai_dia_ban
-    ma = TN.error()[0].khoa_ma_ho_so('CS 300012')
+    ma = TN.error()[0].dossier_code_key('CS 300012')
     phien.add_all([_so(a, '3_1', 0, **{'Hồ sơ GCN/GT': 'AB 111111, CS 300012'}), _so(a, '3_2', 1, **{'Đơn ĐKĐĐ': 'AB 2222;\nCS 300012 '}),
                    _so(a, '3_3', 2, **{'Hồ sơ GCN/GT': 'CS 3000123'}),
                    _don(a, 'D1', 'Số có cách', {'than': {'mau': 'nn1', 'du_lieu': {'cccd': '001 234.567-890'}}}),

@@ -195,7 +195,7 @@ def test_thon_cu_giu_thu_tu_khai_qua_luot_day_va_keo_khai_bao(phien, may_khach, 
     bang = may_khach.get(f'{qt}/thon-moi-xa', headers=admin).json()['xa'][0]['dong']
     assert bang[1]['thon_cu'] == [{'ten': k, 'to': v} for k, v in cu.items()]
     dd = bo_chay.build_locality(phien, goc.parent / 'vung_tam_thu_tu', db)
-    assert list(json.loads(Path(dd['THON_PATH']).read_text(encoding='utf-8'))['thon_cu']['Thôn B']) == list(cu)
+    assert list(json.loads(Path(dd['VILLAGE_PATH']).read_text(encoding='utf-8'))['thon_cu']['Thôn B']) == list(cu)
 
     # file chỉ đổi thứ tự thôn cũ → lượt đẩy sau cập nhật thôn đó
     dao = dict(reversed(list(cu.items())))
@@ -254,7 +254,7 @@ def test_danh_sach_da_lam_luu_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_k
     # lưu: thay cả danh sách, nhật ký ghi người lưu, Bước 1 / Bước 4 đọc danh sách mới
     r = may_khach.put(f'{u}/da-lam', json=than, headers=nv)
     assert r.status_code == 200 and r.json() == {'ten': 'Bieu moi.xlsx', 'sheet': 'BIEU 01', 'so_dong': 1, 'so_ma': 1, 'so_thua': 1}
-    assert may_chu() == ('Bieu moi.xlsx', 1, 1) and SS.read_done(phien, db_id)[0].co_ma('ef 222222')
+    assert may_chu() == ('Bieu moi.xlsx', 1, 1) and SS.read_done(phien, db_id)[0].has_code('ef 222222')
     assert may_khach.get(f'{u}/buoc-1/ngu-canh', headers=nv).json()['da_lam'] == {'co': True, 'ten': 'Bieu moi.xlsx', 'sheet': 'BIEU 01',
                                                                                  'so_ma': 1, 'so_thua': 1}
     nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'da_lam', M.AuditLog.hanh_dong == 'nhap').order_by(M.AuditLog.id.desc())).scalars().first()
@@ -354,7 +354,7 @@ def test_tep_goc_va_luu_tru(phien, may_khach, vao, goc, kho):
         return set(TDB.read(phien, db_id))
     assert {'dau_vao/excel/Bieu 1.xlsx'} <= cay() and not any(d.startswith(('ban_do/', 'dau_vao/ban_do/', 'dot/')) for d in cay())
     from trung_tam import so_sach as SS2
-    dd = SS2.error()[0].duong_dan(goc, MA_DB)
+    dd = SS2.error()[0].paths(goc, MA_DB)
     assert day_len.push_file(gui, db_id, goc, MA_DB, day_len.original_file(dd, goc, MA_DB, True, ['phien_x', 'phien_x']), in_ra=lambda *_: None,
                            bo=day_len.ORIGINAL_SET, receive='tệp gốc', missing_im=True) == []
     goc_may_chu = cay()

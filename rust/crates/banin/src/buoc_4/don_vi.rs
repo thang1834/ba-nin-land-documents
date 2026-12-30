@@ -1390,7 +1390,7 @@ fn giai_doan_b(c: &CauHinh, ts: &ThamSo, dia_ban_ten: &str, td: &cau_hinh::duong
                 String::new()
             },
             if kq.dem[ho_so::CHAN] != 0 {
-                format!("; KHÔNG GỬI MODEL {} trang (config.LLM_DUOC_GUI)", kq.dem[ho_so::CHAN])
+                format!("; KHÔNG GỬI MODEL {} trang (config.LLM_SEND_ALLOWED)", kq.dem[ho_so::CHAN])
             } else {
                 String::new()
             }

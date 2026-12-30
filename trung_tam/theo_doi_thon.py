@@ -1,8 +1,8 @@
 """Sổ theo dõi xem theo thôn / thôn cũ trên máy chủ trung tâm (20/11/2026 — người dùng: "xem theo thôn, thôn cũ (như bước tách của
 Bước 1) để coi thôn nào còn thiếu nhà nào, thửa nào chưa thu GCN hoặc đơn ĐKĐĐ").
 
-Thửa thuộc thôn nào: ĐÚNG quy tắc Bước 1 chế độ Tách theo thôn / Tách theo thôn cũ (scripts/config.thon_theo_to, thon_cu_theo_thon_moi,
-thon_cua_thua — báo cáo ngày đếm Tổng phân khai bằng chính các hàm đó), thôn lấy từ bảng thon (tên theo thứ tự, to_ban_do, thon_cu —
+Thửa thuộc thôn nào: ĐÚNG quy tắc Bước 1 chế độ Tách theo thôn / Tách theo thôn cũ (scripts/config.village_by_sheet, old_village_by_new_village,
+village_of_parcel — báo cáo ngày đếm Tổng phân khai bằng chính các hàm đó), thôn lấy từ bảng thon (tên theo thứ tự, to_ban_do, old_village —
 như thon.json). Tờ 2 cấp = cột "Số tờ bản đồ" của sổ, tờ 3 cấp = "Số tờ bản đồ (3 cấp)". Thửa ở tờ chung của nhiều thôn tính cho mọi
 thôn có tờ đó; thôn cũ tách (khai ở nhiều thôn mới) tính cho mọi thôn mới khai nó; thửa không về thôn nào → nhóm "Chưa gán thôn" /
 "Chưa gán thôn cũ" (tên file chưa gán của Bước 1).
@@ -30,11 +30,11 @@ def _modules():
 
 def unassigned(mode, commune_level=''):
     """Tên nhóm thửa không về thôn nào: 'Chưa gán thôn' / 'Chưa gán thôn cũ' (tên file chưa gán của Bước 1); phường: 'Chưa gán TDP'
-    (cap_xa — config.chu_thon, 28/11/2026)."""
+    (commune_level_name — config.village_owner, 28/11/2026)."""
     cfg, step1 = _modules()
     if mode == 'thon_cu':
-        return step1.CHUA_GAN_THON_CU
-    return step1.CHUA_GAN_THON.replace('thôn', cfg.chu_thon(commune_level))
+        return step1.PENDING_ASSIGN_OLD_VILLAGE
+    return step1.PENDING_ASSIGN_VILLAGE.replace('thôn', cfg.village_owner(commune_level))
 
 
 class HamletAssignment:
@@ -47,18 +47,18 @@ class HamletAssignment:
         self.commune_level = cap_dia_ban.commune_level_id(session, locality_id)
         rows = session.execute(select(M.Hamlet.ten, M.Hamlet.to_ban_do, M.Hamlet.thon_cu).where(M.Hamlet.dia_ban_id == locality_id)
                            .order_by(M.Hamlet.thu_tu, M.Hamlet.id)).all()
-        sheet = {t: list(dict.fromkeys(x for x in map(cfg.chuan_to, sheets or []) if x)) for t, sheets, _ in rows}
+        sheet = {t: list(dict.fromkeys(x for x in map(cfg.normalize_sheet, sheets or []) if x)) for t, sheets, _ in rows}
         self.hamlet_sheet = {t: v for t, v in sheet.items() if v}
-        self.old_hamlets = {t: {c: [x for x in map(cfg.chuan_to, v or []) if x] for c, v in old.items()} for t, _, old in rows if old}
-        self._by_sheet = cfg.thon_theo_to(self.hamlet_sheet)
-        self._old_to_new = cfg.thon_cu_theo_thon_moi(self.hamlet_sheet, self.old_hamlets)
+        self.old_hamlets = {t: {c: [x for x in map(cfg.normalize_sheet, v or []) if x] for c, v in old.items()} for t, _, old in rows if old}
+        self._by_sheet = cfg.village_by_sheet(self.hamlet_sheet)
+        self._old_to_new = cfg.old_village_by_new_village(self.hamlet_sheet, self.old_hamlets)
         self._cache = {}
 
     def unassigned(self, mode):
         return unassigned(mode, self.commune_level)
 
     def has_hamlet(self, mode='thon'):
-        """Địa bàn có khai tờ của thôn (mode='thon') / có thôn cũ ở thôn đã khai tờ (mode='thon_cu') không."""
+        """Địa bàn có khai tờ của thôn (mode='thon') / có thôn cũ ở thôn đã khai tờ (mode='old_village') không."""
         return bool(self._old_to_new) if mode == 'thon_cu' else bool(self.hamlet_sheet)
 
     def group_name(self, mode):
@@ -72,8 +72,8 @@ class HamletAssignment:
         key = (sheet or '', sheet3 or '', mode)
         if key not in self._cache:
             c = self._cfg
-            villages = self._by_sheet.get(c.chuan_to(sheet or '')) or []
-            self._cache[key] = (c.thon_cua_thua(villages, c.chuan_to(sheet3 or ''), self.old_hamlets, self._old_to_new, mode == 'thon_cu')
+            villages = self._by_sheet.get(c.normalize_sheet(sheet or '')) or []
+            self._cache[key] = (c.village_of_parcel(villages, c.normalize_sheet(sheet3 or ''), self.old_hamlets, self._old_to_new, mode == 'thon_cu')
                             or {self.unassigned(mode): list(villages)})
         return self._cache[key]
 

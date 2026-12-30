@@ -58,7 +58,7 @@ def test_rename_jobs_plans_and_skips(tmp_path):
 
 def test_main_dry_run_only_prints(tmp_path, capsys, monkeypatch):
     import lenh_rust
-    monkeypatch.setattr(lenh_rust, 'chay_lenh', lambda *a, **k: None)
+    monkeypatch.setattr(lenh_rust, 'run_command', lambda *a, **k: None)
     batch_dir = _tree(tmp_path)
     assert rename_sheet.main(['--data-root', str(tmp_path / 'data')]) == 0
     out = capsys.readouterr().out
@@ -70,7 +70,7 @@ def test_main_dry_run_only_prints(tmp_path, capsys, monkeypatch):
 
 def test_main_run_renames_one_locality(tmp_path, capsys, monkeypatch):
     import lenh_rust
-    monkeypatch.setattr(lenh_rust, 'chay_lenh', lambda *a, **k: None)
+    monkeypatch.setattr(lenh_rust, 'run_command', lambda *a, **k: None)
     batch_dir = _tree(tmp_path)
     argv = ['--data-root', str(tmp_path / 'data'), '--dia-ban', 'bac_ninh/cam_ly', '--chay']
     assert rename_sheet.main(argv) == 0

@@ -1,4 +1,4 @@
-//! Cây dữ liệu: mọi thư mục / file của dự án, của một địa bàn, của một phiên, của một bộ bản đồ (config.duong_dan, thu_muc_dot…).
+//! Cây dữ liệu: mọi thư mục / file của dự án, của một địa bàn, của một phiên, của một bộ bản đồ (config.paths, thu_muc_dot…).
 
 use std::path::{Path, PathBuf};
 

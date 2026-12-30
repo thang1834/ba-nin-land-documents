@@ -286,7 +286,7 @@ pub const COT_RA_SOAT: &[(&str, &str)] = &[
     ("AZ", "Số CMND trên GCN"),
     ("_thoi_han", "Thời hạn trên GCN (ghi chú, không vào báo cáo)"),
 ];
-pub const COT_NGAY: &[&str] = &[
+pub const COLUMN_DATE: &[&str] = &[
     "D",
     "J",
 ];
@@ -531,15 +531,15 @@ pub const TN_TEN_LY_DO: &[(&str, &str)] = &[
 ];
 pub const TN_LOI_MA: &str = "Mã hồ sơ phải có chữ số, không chứa \\ / : * ? \" < > |, tối đa 40 ký tự (ví dụ AA 00305474)";
 pub const TRIPOD_CAU: &[(&str, &str)] = &[
-    ("CAU_CHUA_CO", "Chưa có điện thoại nào ở chế độ tripod — trên điện thoại bấm \"Chế độ tripod\" (màn hình phải sáng, trang đang mở) rồi bấm lại."),
-    ("CAU_DANG_CHUP", "Điện thoại đang chụp ảnh trước — chờ xong rồi bấm lại."),
-    ("CAU_HET_HAN", "Lệnh chụp này đã hết hạn — ảnh không được nhận; máy tính bấm Chụp lại."),
-    ("CAU_KHONG_TRA_LOI", "Điện thoại tripod không gửi ảnh về trong 30 giây — kiểm điện thoại còn mở trang ở chế độ tripod (màn hình không tắt, còn Wi-Fi) rồi bấm Chụp lại."),
-    ("CAU_BI_THAY", "Điện thoại khác vừa bật chế độ tripod — máy này đã thoát chế độ tripod."),
+    ("SENTENCE_MISSING", "Chưa có điện thoại nào ở chế độ tripod — trên điện thoại bấm \"Chế độ tripod\" (màn hình phải sáng, trang đang mở) rồi bấm lại."),
+    ("SENTENCE_CAPTURING", "Điện thoại đang chụp ảnh trước — chờ xong rồi bấm lại."),
+    ("SENTENCE_EXPIRED", "Lệnh chụp này đã hết hạn — ảnh không được nhận; máy tính bấm Chụp lại."),
+    ("SENTENCE_NO_CHECK_ERROR", "Điện thoại tripod không gửi ảnh về trong 30 giây — kiểm điện thoại còn mở trang ở chế độ tripod (màn hình không tắt, còn Wi-Fi) rồi bấm Chụp lại."),
+    ("SENTENCE_PASSIVE_REPLACE", "Điện thoại khác vừa bật chế độ tripod — máy này đã thoát chế độ tripod."),
 ];
 pub const START_WORKER_COMMAND: &str = "python -X utf8 -m trung_tam.tho cai-tu-chay --may-chu <địa chỉ máy chủ>";
 pub const CAU_BAT_MAY_THO: &str = "mở PowerShell ở thư mục dự án trên máy này, chạy python -X utf8 -m trung_tam.tho cai-tu-chay --may-chu <địa chỉ máy chủ> (lần đầu chạy dang-ky trước — docs/may-chu-trung-tam.md mục Máy thợ)";
-pub const TEN_TINH_CHUAN: &[(&str, &str)] = &[
+pub const STANDARD_PROVINCE_NAME: &[(&str, &str)] = &[
     ("ha_noi", "Hà Nội"),
     ("hue", "Huế"),
     ("lai_chau", "Lai Châu"),
@@ -605,7 +605,7 @@ pub const TEN_TINH_CHUAN: &[(&str, &str)] = &[
     ("bac_lieu", "Bạc Liêu"),
     ("kien_giang", "Kiên Giang"),
 ];
-pub const QUY_DOI_TO: &[(&str, &str)] = &[
+pub const SHEET_CONVERSION: &[(&str, &str)] = &[
     ("bac_ninh/viet_yen", "{\"mac_dinh\": [{\"to_tu\": 1, \"to_den\": 54, \"cong\": 100}, {\"to_tu\": 55, \"to_den\": 9999, \"cong\": 0}]}"),
     ("bac_ninh/cam_ly", "{\"xa_moi\": \"Cẩm Lý\", \"thon_xa_cu\": {\"An Đức\": \"Đan Hội\"}, \"xa_cu\": [{\"ten\": \"Cẩm Lý\", \"to_tu\": 1, \"to_den\": 250, \"cong\": 0}, {\"ten\": \"Vũ Xá\", \"to_tu\": 1, \"to_den\": 47, \"cong\": 129, \"to_doi_thua\": [130, 131, 132, 133, 134, 135, 136, 137, 138, 147]}, {\"ten\": \"Đan Hội\", \"to_tu\": 1, \"to_den\": 74, \"cong\": 176, \"to_doi_thua\": [226, 227, 228, 230, 231, 232, 234]}]}"),
 ];
@@ -616,10 +616,10 @@ pub const DIA_CHI_XA_CU: &[(&str, &[&str])] = &[
         "Đan Hội",
     ]),
 ];
-pub const DIA_CHI_2_CAP: &[(&str, &str)] = &[
+pub const ADDRESS_2_LEVEL: &[(&str, &str)] = &[
     ("bac_ninh/cam_ly", "{\"ma_xa\": \"07519\", \"xa_moi\": \"Xã Cẩm Lý\", \"tinh_moi\": \"Thành phố Bắc Ninh\", \"xa_cu\": [\"Cẩm Lý\", \"Vũ Xá\", \"Đan Hội\"], \"thon_doi\": {\"Triệu\": \"An Đức\", \"Bưởi\": \"An Đức\"}}"),
 ];
-pub const CAU_HINH_APP_PHIEN_BAN: i64 = 1;
+pub const APP_CONFIG_VERSION: i64 = 1;
 pub const TIM_SO_MOI_NHOM: i64 = 8;
 pub const TIM_NHOM: &[&str] = &[
     "tiep_nhan",

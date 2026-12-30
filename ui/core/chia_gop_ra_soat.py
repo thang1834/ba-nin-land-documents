@@ -80,7 +80,7 @@ def _row_key(row):
 
 # ------------------------------------------------------------------------------------------------ chia
 def table_records(rows):
-    """[{ma, so_dong, chua}] theo thứ tự bảng — bảng hồ sơ của hộp Chia phiên."""
+    """[{ma, row_count, chua}] theo thứ tự bảng — bảng hồ sơ của hộp Chia phiên."""
     result = {}
     for row in rows:
         code = row['_ma_ho_so']
@@ -118,7 +118,7 @@ def _validate_assignments(assignments, table_codes):
     return result
 
 
-@loi_rust.chon_sua('loc_bang_ra_soat', lambda run, output, source, destination, codes, header: run(source, output or destination, codes, header), file_index=1)
+@loi_rust.choose_edit('loc_bang_ra_soat', lambda run, output, source, destination, codes, header: run(source, output or destination, codes, header), file_index=1)
 def filter_table(source, destination, codes, header):
     """Chép bảng rà soát `source` sang `destination`, tab Rà soát chỉ còn dòng của các mã hồ sơ `codes` (giữ định dạng, ô vàng, tab phụ), thêm tab
     ẩn `_CHIA`: ô A1 = JSON `header`, từ A2 mỗi ô một mã hồ sơ. → số dòng còn lại."""
@@ -143,7 +143,7 @@ def filter_table(source, destination, codes, header):
     hidden_sheet = workbook.create_sheet(SPLIT_TAB)
     hidden_sheet['A1'] = json.dumps(header, ensure_ascii=False)
     for index, code in enumerate(sorted(codes), 2):
-        excel_io.dat_chu(hidden_sheet.cell(index, 1), code)             # mã hồ sơ "=…" là chữ, không thành công thức
+        excel_io.set_text(hidden_sheet.cell(index, 1), code)             # mã hồ sơ "=…" là chữ, không thành công thức
         hidden_sheet.cell(index, 1).number_format = '@'
     hidden_sheet.sheet_state = 'hidden'
     workbook.save(destination)
@@ -172,17 +172,17 @@ def read_split_header(path):
 
 
 def split_session(paths, table_path, session_code, assignments, zip_prefix, moment=None):
-    """Chia bảng `table_path` của phiên cho từng người. paths: config.thu_muc_dot(phiên); assignments: [(tên người, [mã hồ sơ])]; zip_prefix: đường dẫn
-    của thư mục phiên bên trong ZIP ('data/<tỉnh>/<xã>/dot/<phiên>'). → nội dung chia.json (thêm 'thu_muc'). ValueError khi giao sai."""
+    """Chia bảng `table_path` của phiên cho từng người. paths: config.batch_folder(phiên); assignments: [(tên người, [mã hồ sơ])]; zip_prefix: đường dẫn
+    của thư mục phiên bên trong ZIP ('data/<tỉnh>/<xã>/dot/<phiên>'). → nội dung chia.json (thêm 'folder'). ValueError khi giao sai."""
     rows = review.read_review(table_path)
     assignments = _validate_assignments(assignments, {row['_ma_ho_so'] for row in rows})
     moment = moment or datetime.now()
     split_id = moment.strftime('%Y%m%d_%H%M%S')
-    split_dir = paths['DOT'] / SPLIT_DIR / split_id
+    split_dir = paths['BATCH'] / SPLIT_DIR / split_id
     suffix = 1
     while split_dir.exists():
         suffix += 1
-        split_dir = paths['DOT'] / SPLIT_DIR / f'{split_id}_{suffix}'
+        split_dir = paths['BATCH'] / SPLIT_DIR / f'{split_id}_{suffix}'
     split_id = split_dir.name
     split_dir.mkdir(parents=True)
     shutil.copy2(table_path, split_dir / BASE_FILE)
@@ -197,16 +197,16 @@ def split_session(paths, table_path, session_code, assignments, zip_prefix, mome
         try:
             with zipfile.ZipFile(split_dir / zip_name, 'w', zipfile.ZIP_STORED) as archive:           # PDF không nén thêm được: chỉ đóng gói
                 archive.write(temp, f'{prefix}/{table_path.name}')
-                for extra_path in (paths['MANIFEST'], paths['TONG_KET']):
+                for extra_path in (paths['MANIFEST'], paths['SUMMARY']):
                     if extra_path.is_file():
                         archive.write(extra_path, f'{prefix}/{extra_path.name}')
                 for code in codes:
-                    record_dir = paths['HO_SO'] / ingest.dossier_folder_name(code)
+                    record_dir = paths['DOSSIER'] / ingest.dossier_folder_name(code)
                     if not record_dir.is_dir():
                         missing.append(code)
                         continue
                     for file_path in sorted(candidate_path for candidate_path in record_dir.rglob('*') if candidate_path.is_file()):
-                        archive.write(file_path, f'{prefix}/ho_so/{file_path.relative_to(paths["HO_SO"]).as_posix()}')
+                        archive.write(file_path, f'{prefix}/ho_so/{file_path.relative_to(paths["DOSSIER"]).as_posix()}')
         finally:
             temp.unlink(missing_ok=True)
         people.append({'ten': name, 'ma': codes, 'so_dong': row_count, 'zip': zip_name, 'thieu_ho_so': missing, 'gop': None})
@@ -217,7 +217,7 @@ def split_session(paths, table_path, session_code, assignments, zip_prefix, mome
 
 def list_splits(paths):
     """Các lần chia của phiên (nội dung chia.json), mới nhất trước."""
-    base = paths['DOT'] / SPLIT_DIR
+    base = paths['BATCH'] / SPLIT_DIR
     result = []
     for file_path in sorted(base.glob(f'*/{SPLIT_FILE}'), reverse=True) if base.is_dir() else []:
         try:
@@ -238,7 +238,7 @@ def mark_merged(paths, merged, moment=None):
     """Ghi giờ gộp vào chia.json. merged: [(mã lần chia, tên người)]."""
     moment = (moment or datetime.now()).isoformat(timespec='seconds')
     for split_id in {merged_id for merged_id, _ in merged}:
-        file_path = paths['DOT'] / SPLIT_DIR / split_id / SPLIT_FILE
+        file_path = paths['BATCH'] / SPLIT_DIR / split_id / SPLIT_FILE
         try:
             split_data = json.loads(file_path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
@@ -256,9 +256,9 @@ def base_candidates(paths):
     (base_path kiểm lại, không nhận đường dẫn; khóa MAIN_SOURCE không có đường dẫn — nơi gọi dùng dòng bảng chính)."""
     result = [{'khoa': MAIN_SOURCE, 'nhan': 'Bảng chính hiện tại (so thẳng hai bảng)'}]
     for split in list_splits(paths):
-        if (paths['DOT'] / SPLIT_DIR / split['id'] / BASE_FILE).is_file():
+        if (paths['BATCH'] / SPLIT_DIR / split['id'] / BASE_FILE).is_file():
             result.append({'khoa': f'chia:{split["id"]}', 'nhan': f'Bảng lúc chia {display_time(split.get("luc"))}'})
-    backup_dir = paths['RA_SOAT_BACKUP']
+    backup_dir = paths['REVIEW_BACKUP']
     for file_path in sorted(backup_dir.glob('*.xlsx'), key=lambda candidate_path: candidate_path.stat().st_mtime, reverse=True) if backup_dir.is_dir() else []:
         result.append({'khoa': f'sao_luu:{file_path.name}', 'nhan': f'Bản sao lưu {datetime.fromtimestamp(file_path.stat().st_mtime):%d/%m/%Y %H:%M:%S}'})
     return result
@@ -277,7 +277,7 @@ def base_path(paths, key):
     if key == MAIN_SOURCE or key not in {candidate['khoa'] for candidate in base_candidates(paths)}:
         return None
     kind, _, name = key.partition(':')
-    return paths['DOT'] / SPLIT_DIR / name / BASE_FILE if kind == 'chia' else paths['RA_SOAT_BACKUP'] / name
+    return paths['BATCH'] / SPLIT_DIR / name / BASE_FILE if kind == 'chia' else paths['REVIEW_BACKUP'] / name
 
 
 # ------------------------------------------------------------------------------------------------ so ba chiều

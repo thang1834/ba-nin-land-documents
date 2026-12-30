@@ -44,7 +44,7 @@ SA = {k: hashlib.sha256(v).hexdigest() for k, v in ANH.items()}
 
 
 def _phien_json(m, id_, anh=None, cccd=None):
-    """phien.json của KhoDon cho đơn đang mở `id_` (cùng dạng KhoDon._ghi_json)."""
+    """phien.json của KhoDon cho đơn đang mở `id_` (cùng dạng KhoDon._write_json)."""
     tm = m.kho.parent / 'don_web' / '_don' / f'{id_:016x}'
     tm.mkdir(parents=True, exist_ok=True)
     p = {'id': f'{id_:016x}', 'tao_luc': '2026-11-20T08:00:00', 'rev': 2, 'anh': anh or {}, 'cccd': cccd or {}}
@@ -135,7 +135,7 @@ def _gieo_wp(m):
     _phien_json(m, c['mo_thieu_id'])
     (m.kho.parent / 'don_web' / '_don' / f"{c['mo_thieu_id']:016x}" / 'phien.json').write_text(
         json.dumps({'rev': 0, 'anh': {}, 'cccd': {}}), encoding='utf-8')
-    # phiên cũ hơn 24 giờ (don_dep của lượt mở đơn mới xóa) và một phiên mới (giữ)
+    # phiên cũ hơn 24 giờ (clean_up của lượt mở đơn mới xóa) và một phiên mới (giữ)
     for ten, tuoi in (('00000000000abcde', 3 * 86400), ('00000000000abcdf', 60)):
         (cu := m.kho.parent / 'don_web' / '_don' / ten).mkdir(parents=True)
         (cu / 'truoc.jpg').write_bytes(b'x')

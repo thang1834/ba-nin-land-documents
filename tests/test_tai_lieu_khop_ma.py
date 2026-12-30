@@ -539,7 +539,7 @@ def test_phim_tat_ban_do_khop_tai_lieu():
 
 
 MAU_TEN = {'xanh dương': '#2962ff', 'xanh lá': '#00c853', 'cam': '#ff9100', 'tím': '#aa00ff', 'hồng': '#e91e63', 'nâu': '#8d6e63',
-           'xám': '#9e9e9e', 'xám nhạt': '#cfd8dc'}   # tên màu HUONG_DAN dùng ↔ mã màu TRANG_THAI: đổi màu trong code thì sửa cả đây và HUONG_DAN
+           'xám': '#9e9e9e', 'xám nhạt': '#cfd8dc'}   # tên màu HUONG_DAN dùng ↔ mã màu STATUS: đổi màu trong code thì sửa cả đây và HUONG_DAN
 
 
 def test_mau_trang_thai_ban_do_khop_huong_dan():
@@ -685,7 +685,7 @@ def test_chu_thich_gitignore_khong_nhac_thu_da_bo():
     """.gitignore không tả .secrets/ là 'khóa API giao diện web ghi' — giao diện bỏ ô nhập khóa từ 23/10/2026 (docs/cai-dat.md); nay
     .secrets/ chứa khoa_api.env do quản trị tạo tay và file Google (T10-208). Chú thích nêu được tên mọi file .secrets/ trong
     scripts/config.py (google_client.json, token google_token_*.dpapi — trước ghi 'google_*.json', sót token .dpapi; rà soát C3).
-    Đọc mã nguồn config.py, không đọc config đã nạp: conftest đổi KHO_TOKEN_FILE sang thư mục tạm."""
+    Đọc mã nguồn config.py, không đọc config đã nạp: conftest đổi STORE_TOKEN_FILE sang thư mục tạm."""
     from fnmatch import fnmatch
     gi = (ROOT / '.gitignore').read_text(encoding='utf-8')
     assert 'giao diện web ghi' not in gi

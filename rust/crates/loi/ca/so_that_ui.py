@@ -62,7 +62,7 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
     import config
     from ocr import review
     import quy_chu
-    dd = config.duong_dan(Path(goc).parent, dia_ban, root_mau=config.MAU_ROOT)
+    dd = config.paths(Path(goc).parent, dia_ban, root_template=config.TEMPLATE_ROOT)
     RS = C._module('core.ra_soat')
     TD = C._module('core.tien_do')
     BD = C._module('core.ban_do')
@@ -71,11 +71,11 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
 
     # ---- bảng rà soát của mọi phiên
     tong_dong = 0
-    for d in sorted(Path(dd['DOT_DIR']).iterdir()) if 'ra_soat' in phan else ():
-        for bang in config.cac_bang_ra_soat(d) if d.is_dir() else []:
+    for d in sorted(Path(dd['BATCH_DIR']).iterdir()) if 'ra_soat' in phan else ():
+        for bang in config.review_tables(d) if d.is_dir() else []:
             rows = review.read_review(bang, full=True)
             tong_dong += len(rows)
-            ten_thon = [t for t in config.doc_thon(dd['THON_PATH']) if t]
+            ten_thon = [t for t in config.read_villages(dd['VILLAGE_PATH']) if t]
             ds_dc = RS.addresses_for_hamlets(ten_thon, 'Xã Cẩm Lý', 'Thành phố Bắc Ninh')
             so(m, 'dem_loai_dat', rows)
             so(m, 'lua_chon_dia_chi', rows, [])
@@ -128,7 +128,7 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
     print(f'dòng rà soát: {tong_dong}', flush=True)
 
     # ---- sổ theo dõi
-    so_rows, _ = TT.load(dd['THEO_DOI_PATH']) if 'so' in phan else ([], 0)
+    so_rows, _ = TT.load(dd['TRACKING_PATH']) if 'so' in phan else ([], 0)
     for r in so_rows:
         for ten in ('khoa_tim', 'da_nop_gcn', 'da_nop_don', 'ma_mo_ho_so', 'check_rules'):
             so(m, ten, r)
@@ -144,9 +144,9 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
     print(f'dòng sổ: {len(so_rows)}')
 
     # ---- bản đồ: Bước 1, nhật ký quy chủ, tờ JSON của các bộ
-    gd1 = BD.load_step1_by_tdp([('', dd['DOT_DIR'] / 'phien_2026-10-28' / 'phan_loai' / config.PHAN_LOAI_FILE)])
-    nk = quy_chu.doc_nhat_ky(dd['BAN_DO_NHAT_KY'])
-    moi, ngoai = quy_chu.moi_nhat(nk), quy_chu.ngoai_danh_sach(nk)
+    gd1 = BD.load_step1_by_tdp([('', dd['BATCH_DIR'] / 'phien_2026-10-28' / 'phan_loai' / config.CLASSIFICATION_FILE)])
+    nk = quy_chu.read_journal(dd['MAP_JOURNAL'])
+    moi, ngoai = quy_chu.latest(nk), quy_chu.outside_list(nk)
     if 'ban_do' in phan:
         so(m, 'phu_nhat_ky', gd1, moi)
     gd1 = BD.overlay_journal(gd1, moi)
@@ -156,14 +156,14 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
     if 'ban_do' in phan:
         so(m, 'cap_nhat_may', moi, ngoai, gd1)
         so(m, 'danh_sach_quy_chu', gd1, cn, '', set(moi))
-    bo = json.loads((dd['BAN_DO_DIR'] / 'bo_ban_do.json').read_text(encoding='utf-8'))
-    qd = config.quy_doi_to(dia_ban, dd['DIA_BAN_PATH'])
-    theo_bo = {b: sorted(p.stem for p in (dd['BAN_DO_DIR'] / b).glob('*.json')) for b in bo['bo']}
+    bo = json.loads((dd['MAP_DIR'] / 'bo_ban_do.json').read_text(encoding='utf-8'))
+    qd = config.convert_sheet(dia_ban, dd['LOCALITY_PATH'])
+    theo_bo = {b: sorted(p.stem for p in (dd['MAP_DIR'] / b).glob('*.json')) for b in bo['bo']}
     so(m, 'xa_cu_cua_bo', bo, qd)
     so(m, 'to_hai_cap', bo, theo_bo, qd)
     so_to = 0
     for t in theo_bo.get(bo['chinh'], []) if 'ban_do' in phan else ():
-        tj = json.loads((dd['BAN_DO_DIR'] / bo['chinh'] / f'{t}.json').read_text(encoding='utf-8'))
+        tj = json.loads((dd['MAP_DIR'] / bo['chinh'] / f'{t}.json').read_text(encoding='utf-8'))
         so_to += 1
         so(m, 'ghep_thua', tj, gd1, cn, '')
         ghep = BD.merge_parcels(tj, gd1, cn, '')
@@ -172,7 +172,7 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
         so(m, 'nhan_to', t, bo, theo_bo, '', {})
         for b in bo['bo']:
             if b != bo['chinh'] and t in theo_bo[b]:
-                phu = BD.merge_parcels(json.loads((dd['BAN_DO_DIR'] / b / f'{t}.json').read_text(encoding='utf-8')), gd1, cn, '')
+                phu = BD.merge_parcels(json.loads((dd['MAP_DIR'] / b / f'{t}.json').read_text(encoding='utf-8')), gd1, cn, '')
                 so(m, 'ghep_hai_bo', ghep, phu)
                 BD.merge_two_sets(ghep, phu)
         so(m, 'geojson', ghep, bo['chinh'])
@@ -182,19 +182,19 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
     phien = TD.list_sessions(dd) if 'tien_do' in phan else []
     nguon = TD.source_record_counts(dd)
     so_bg, loi_bg = TD.handover_ledger(dd)
-    ten_thon = config.doc_thon(dd['THON_PATH'])
+    ten_thon = config.read_villages(dd['VILLAGE_PATH'])
     so(m, 'theo_thon_tu', ten_thon, nguon, phien, so_bg)
     thon = TD.hamlet_rows_from(ten_thon, nguon, phien, so_bg)
     for t in thon:
         so(m, 'viec_tiep_theo', {k: v for k, v in t.items() if k != 'viec'})
     thua_so, thua_b1 = {}, {}
-    so_dem = TD.tracker_counts(dd['THEO_DOI_PATH'], thua_so)
+    so_dem = TD.tracker_counts(dd['TRACKING_PATH'], thua_so)
     chi_tiet = TD.locality_classification(dd, phien, thua_b1)
-    to_thon, cu = config.doc_to_thon(dd['THON_PATH']), config.doc_thon_cu(dd['THON_PATH'])
+    to_thon, cu = config.read_sheet_villages(dd['VILLAGE_PATH']), config.read_old_villages(dd['VILLAGE_PATH'])
     so(m, 'theo_to_dia_ban', thua_b1, thua_so, to_thon, ten_thon, cu, qd)
     theo_to = TD.locality_by_sheet(thua_b1, thua_so, to_thon, ten_thon, cu, qd)
-    gom = TD._reports(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log')
-    vao = (dd['DIA_BAN'], 'Bắc Ninh › Cẩm Lý', phien, thon, so_dem, gom, chi_tiet, theo_to, so_bg, loi_bg)
+    gom = TD._reports(dd['OCR_REPORT_DIR'], Path(dd['OCR_REPORT_DIR']) / 'log')
+    vao = (dd['LOCALITY'], 'Bắc Ninh › Cẩm Lý', phien, thon, so_dem, gom, chi_tiet, theo_to, so_bg, loi_bg)
     so(m, 'tong_hop', *vao)
     so(m, 'su_kien', phien, gom)
     sk = TD.events(phien, gom)
@@ -211,7 +211,7 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
 
     # ---- đơn đã lưu: đối chiếu chủ, tự điền chủ, đơn điện thoại
     from core import so_don
-    sd = so_don.SavedFormStore(dd['DIA_BAN_DIR'] / 'nhap_don')
+    sd = so_don.SavedFormStore(dd['LOCALITY_DIR'] / 'nhap_don')
     don_ds = [(n, r) for n in sd.days() for r in sd.list_day(n)] if 'don' in phan else []
     bang_ma = {f'{x.get("to") or ""}|{x.get("thua") or ""}': BD.parcel_key(x.get('to') or '', x.get('thua') or '')
                for _, r in don_ds for x in r.get('thua') or []}

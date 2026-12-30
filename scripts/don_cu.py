@@ -8,7 +8,7 @@ bên cạnh, nên các thư mục này lớn dần và giữ dữ liệu cá nh�
 
 Hạn lưu mặc định 90 ngày kể từ lần cuối bản cũ được ghi (giờ sửa mới nhất của thư mục và mọi thứ bên trong — tức là lúc nó bị dời sang,
 không phải lúc file gốc được tạo). Chạy tay thì mặc định CHỈ LIỆT KÊ; thêm --xac-nhan mới xóa, và xóa là xóa hẳn (không vào Thùng rác).
-Không đụng thứ gì khác: sao lưu sổ / bảng rà soát đã có `config.don_sao_luu` lo.
+Không đụng thứ gì khác: sao lưu sổ / bảng rà soát đã có `config.clean_backups` lo.
 
 Cách chạy (địa bàn đang chọn, hoặc --dia-ban):
   python -X utf8 scripts/don_cu.py                          # liệt kê bản cũ quá 90 ngày
@@ -118,7 +118,7 @@ def clean(root, older_than_days, confirm):
 
 def read_auto_config(root=None):
     """(chế độ, địa chỉ ntfy) theo data/cau_hinh.json; chế độ lạ → (None, …)."""
-    f = Path(root or config.DATA_ROOT) / 'data' / config.CAU_HINH_FILE_NAME
+    f = Path(root or config.DATA_ROOT) / 'data' / config.CONFIG_FILE_NAME
     try:
         config_data = json.loads(f.read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -155,7 +155,7 @@ def run_auto(older_than_days=RETENTION_DAYS, sender=None):
         print('Tự dọn bản cũ đang tắt ("don_cu_tu_dong" trong data/cau_hinh.json) — không làm gì')
         return 0
     lines, errors = [], 0
-    for locality in config.liet_ke_dia_ban(config.DATA_ROOT):
+    for locality in config.list_localities(config.DATA_ROOT):
         print(f'— {locality}')
         done, count = clean(Path(config.DATA_ROOT) / 'data' / locality, older_than_days, mode == 'bat')
         lines += [f'{locality}: {t}' for t in done]
@@ -185,7 +185,7 @@ def start_when_available_command():
 def main(argv=None, run_command=subprocess.run):
     argv = sys.argv[1:] if argv is None else list(argv)
     import lenh_rust                    # BANIN_LENH_RUST có don-cu: `banin don-cu` (nhường mã 75 → bản này)
-    exit_code = lenh_rust.chay_lenh('don-cu', argv, Path(__file__).resolve().parents[1])
+    exit_code = lenh_rust.run_command('don-cu', argv, Path(__file__).resolve().parents[1])
     if exit_code is not None:
         return exit_code
     parser = argparse.ArgumentParser(description='Dọn bản cũ (_cu_<giờ>, _xoa, _thu_hoi) quá hạn lưu của địa bàn; mặc định chỉ liệt kê')
@@ -197,7 +197,7 @@ def main(argv=None, run_command=subprocess.run):
                    help='một lượt mọi địa bàn theo "don_cu_tu_dong" của data/cau_hinh.json (tat — mặc định / thu / bat), gửi ntfy; lịch gọi')
     g.add_argument('--dang-ky-lich', dest='register_schedule', action='store_true', help='đăng ký Task Scheduler chạy --tu-dong ngày 1 mỗi tháng lúc 02:00')
     g.add_argument('--go-lich', dest='remove_schedule', action='store_true', help='gỡ lịch đã đăng ký')
-    config.them_tham_so_dia_ban(parser)
+    config.add_locality_argument(parser)
     args = parser.parse_args(argv)
     if args.older_than_days < 1:
         parser.error('--cu-hon phải từ 1 ngày trở lên')
@@ -225,8 +225,8 @@ def main(argv=None, run_command=subprocess.run):
                 contextlib.redirect_stdout(f), contextlib.redirect_stderr(f):
             print(f'--- {datetime.now():%Y-%m-%d %H:%M:%S}')
             return run_auto(args.older_than_days)
-    config.ap_dung_dia_ban(args)
-    return 1 if clean(config.can_dia_ban()['DIA_BAN_DIR'], args.older_than_days, args.confirm)[1] else 0
+    config.apply_locality(args)
+    return 1 if clean(config.require_locality()['LOCALITY_DIR'], args.older_than_days, args.confirm)[1] else 0
 
 
 if __name__ == '__main__':

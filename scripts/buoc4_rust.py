@@ -1,7 +1,7 @@
 """
 Chọn bản Python hay bản Rust (module `banin_loi`: rust/crates/loi buoc4 + toa_do) cho phần trước / sau gọi LLM của Bước 4 — docs/ke-hoach-rust.md
 GĐ5:
-  - đọc trường một hồ sơ từ chữ đã OCR (`4_ocr_processor._doc_ho_so`: thẻ GT từng trang, ghép người, GCN từng file, dòng người–thửa, phân
+  - đọc trường một hồ sơ từ chữ đã OCR (`4_ocr_processor._read_dossier`: thẻ GT từng trang, ghép người, GCN từng file, dòng người–thửa, phân
     loại, ID dòng) — một lời gọi Rust mỗi hồ sơ ở lượt OCR; --phan-tich-lai giữ bản Python (dòng dùng chung dict nguồn với GCN, xem wrap_read);
   - khớp giá trị ô với khung dòng RapidOCR (`toa_do._assign_cells`, phần dòng của gan_khung: Bước 4, --toa-do, --phan-tich-lai, trang Rà soát tính
     lười) — Rust tìm hộp, ghi vào dòng theo các bước sửa tại chỗ của bản Python (_ap_gan_o).
@@ -32,7 +32,7 @@ _log = logging.getLogger('loi_rust')
 def _load(mode):
     if mode not in ('1', 'so'):
         return None
-    m = loi_rust.nap()
+    m = loi_rust.load()
     if m is None or not hasattr(m, 'buoc4_doc_ho_so'):
         if m is not None:
             _log.warning('module banin_loi bản cũ, chưa có Bước 4: dùng bản Python')
@@ -81,31 +81,31 @@ def wrap_read(f, m=None, mode=None):
         return f
     fallback = _fallback_errors(m)
 
-    def rust(ma, tai_lieu, files, id_dau=1, bao_gop=True):
+    def rust(code, document, files, id_first=1, report_merge=True):
         from ocr import dia_chi, validate
-        p, le, c, rows, issues = m.buoc4_doc_ho_so(ma, [tuple(t) for t in tai_lieu], files, id_dau, bao_gop, dia_chi.commune_code,
+        p, margin, c, rows, issues = m.buoc4_doc_ho_so(code, [tuple(t) for t in document], files, id_first, report_merge, dia_chi.commune_code,
                                                    dia_chi.two_levels, validate.sheet_conversion_table(), os.environ.get(validate.UNIT_ENV))
-        return p, le, c, rows, issues
+        return p, margin, c, rows, issues
 
     @wraps(f)
-    def run(ma, tai_lieu, files, id_dau=1, bao_gop=True):
-        if not bao_gop:
+    def run(code, document, files, id_first=1, report_merge=True):
+        if not report_merge:
             # --phan-tich-lai (reparse_batch, bao_gop=False): dòng đi thẳng vào toa_do.assign_frames trong cùng tiến trình, mà dòng của bản
             # Python dùng chung dict nguồn (_fields_src H / C / D / E / T / U / AA) giữa các dòng và với GCN — gan_khung ghi 'bbox' lên
             # chính dict đó (dòng sau đè hộp dòng trước, GCN nhận hộp). Bản Rust trả dict riêng → hộp H của chủ nhiều dòng và hộp trong
             # 'certificate' khác bản Python (kiểm chéo 24/11/2026: 1.191 / 1.258 JSON 4 phiên thật). Lượt OCR ghi JSON rồi mới nạp lại
             # tính hộp nên không dính.
-            return f(ma, tai_lieu, files, id_dau, bao_gop)
+            return f(code, document, files, id_first, report_merge)
         try:
-            return rust(ma, tai_lieu, files, id_dau, bao_gop)
+            return rust(code, document, files, id_first, report_merge)
         except fallback:
-            return f(ma, tai_lieu, files, id_dau, bao_gop)
+            return f(code, document, files, id_first, report_merge)
 
     @wraps(f)
-    def compare(ma, tai_lieu, files, id_dau=1, bao_gop=True):
-        result = f(ma, tai_lieu, files, id_dau, bao_gop)
+    def compare(code, document, files, id_first=1, report_merge=True):
+        result = f(code, document, files, id_first, report_merge)
         try:
-            rs = rust(ma, tai_lieu, files, id_dau, bao_gop)
+            rs = rust(code, document, files, id_first, report_merge)
         except fallback:
             return result
         except Exception as e:  # noqa: BLE001 — bản Rust lỗi khác (ValueError của hàm địa chỉ…): chỉ đếm
@@ -121,31 +121,31 @@ def wrap_read(f, m=None, mode=None):
     return run if mode == '1' else compare
 
 
-def _apply_assign(rows, trang, cot_bo, fresh):
+def _apply_assign(rows, page, column_set, fresh):
     """Ghi kết quả bản Rust (moi: _fields_src mới từng dòng, tính từ dòng gốc) vào `rows` theo đúng các bước sửa tại chỗ của `_assign_cells` bản
     Python: ô có trang nguồn → đặt 'bbox' lên CHÍNH dict nguồn — dict có thể dùng chung giữa các dòng
     (một chủ nhiều thửa) và với GCN khi --phan-tich-lai, bản Python để dòng sau đè hộp dòng trước; ô tìm ở trang khác → dict mới / bỏ.
     Chỉ lấy của Rust phần tốn thời gian (tim_khung); điều kiện xét trên dict hiện tại như bản Python."""
     from ocr import toa_do
-    valid_box, tim_khung, no_search = toa_do._valid, toa_do.find_frame, toa_do.NOT_FOUND_OTHER_PAGE
+    valid_box, find_frame, no_search = toa_do._valid, toa_do.find_frame, toa_do.NOT_FOUND_OTHER_PAGE
     for r, m in zip(rows, fresh):
         src = r.get('_fields_src')
         if not isinstance(src, dict):
             src = r['_fields_src'] = {}
-        for c, v in sorted(r.items(), key=lambda kv: kv[0] != 'I'):
-            if c.startswith('_') or c in cot_bo or v in ('', None):
+        for c, v in sorted(r.items(), key=lambda area: area[0] != 'I'):
+            if c.startswith('_') or c in column_set or v in ('', None):
                 continue
             s = src.get(c)
             if isinstance(s, dict) and s.get('hop') == 'llm' and valid_box(s.get('bbox')):
                 continue
             if isinstance(s, dict) and s.get('file') and s.get('page') and not s.get('tu_khung'):
                 k = (s['file'], s['page'])
-                if k not in trang:
+                if k not in page:
                     s['bbox'] = s.get('bbox') if valid_box(s.get('bbox')) else None
                 elif s.get('hop') != 'llm' and isinstance(m.get(c), dict):      # Rust cũng đi nhánh này (điều kiện chỉ khác qua 'hop')
                     s['bbox'] = m[c].get('bbox')
                 else:
-                    s['bbox'] = tim_khung(c, v, trang[k][1])
+                    s['bbox'] = find_frame(c, v, page[k][1])
                 continue
             if c in no_search:
                 continue
@@ -166,30 +166,30 @@ def wrap_assign_cells(f, m=None, mode=None):
         return f
     fallback = _fallback_errors(m)
 
-    def rust(rows, trang, cot_bo):
+    def rust(rows, page, column_set):
         if len({id(r.get('_fields_src')) for r in rows if isinstance(r.get('_fields_src'), dict)}) \
                 < sum(1 for r in rows if isinstance(r.get('_fields_src'), dict)):
             raise m.KhongChac('hai dòng chung một _fields_src')
-        fresh = m.buoc4_gan_o(rows, list(trang.items()), sorted(cot_bo))
-        return lambda rr: _apply_assign(rr, trang, cot_bo, fresh)
+        fresh = m.buoc4_gan_o(rows, list(page.items()), sorted(column_set))
+        return lambda rr: _apply_assign(rr, page, column_set, fresh)
 
     @wraps(f)
-    def run(rows, trang, cot_bo):
+    def run(rows, page, column_set):
         try:
-            apply_fn = rust(rows, trang, cot_bo)
+            apply_fn = rust(rows, page, column_set)
         except fallback:
-            return f(rows, trang, cot_bo)
+            return f(rows, page, column_set)
         apply_fn(rows)
         return None
 
     @wraps(f)
-    def compare(rows, trang, cot_bo):
+    def compare(rows, page, column_set):
         try:
-            apply_fn = rust(rows, trang, cot_bo)
+            apply_fn = rust(rows, page, column_set)
         except fallback:
             apply_fn = None
         rs = copy.deepcopy(rows)                  # giữ cả dict nguồn dùng chung giữa các dòng như bản gốc
-        f(rows, trang, cot_bo)
+        f(rows, page, column_set)
         if apply_fn is None:
             return None
         apply_fn(rs)

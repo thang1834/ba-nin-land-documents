@@ -73,7 +73,7 @@ def test_xu_ly_co_xu_dong(monkeypatch):
     for t in raw['texts']:
         t['x'] += 406503
         t['y'] += 2351807
-    kq = X.xu_ly(raw, 81, MA)
+    kq = X.process(raw, 81, MA)
     assert len(kq['thua']) == 1 and not kq['loi']
     assert [e['ten'] for e in kq['xu_dong']] == ['Khu Sau Làng']
     e = kq['xu_dong'][0]

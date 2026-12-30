@@ -12,7 +12,7 @@ use cau_hinh::json::{self as cj, J, Tu};
 use sqlx::{PgConnection, Row};
 
 use super::YeuCau;
-use crate::bang_py::CAU_HINH_APP_PHIEN_BAN;
+use crate::bang_py::APP_CONFIG_VERSION;
 use crate::loi_api::{Kq, Loi};
 use crate::sql_gio_vn;
 use crate::xac_thuc::dia_ban_duoc_xem;
@@ -177,7 +177,7 @@ pub async fn cau_hinh_app(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         .fetch_one(&mut *kn)
         .await?;
     let mut ra = Tu::default();
-    ra.dat("phien_ban", CAU_HINH_APP_PHIEN_BAN);
+    ra.dat("phien_ban", APP_CONFIG_VERSION);
     ra.dat("tao_luc", tao_luc);
     ra.dat("dang_lam", ch.lay("ma").cloned().unwrap_or_default());
     ra.dat("dia_ban", J::Ds(vec![J::Tu(ch)]));

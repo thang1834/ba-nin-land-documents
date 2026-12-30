@@ -190,9 +190,9 @@ def _listed(codes):
 
 
 def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
-    """Kiểm tra khô một file sheet TDP → báo cáo dict {ok, loi, canh_bao, tom_tat, thong_ke} (JSON được).
+    """Kiểm tra khô một file sheet TDP → báo cáo dict {ok, loi, canh_bao, summary, thong_ke} (JSON được).
 
-    `tom_tat` (thêm mới, tương thích ngược): tổng thửa nguồn/Chi tiết, số mục lỗi chặn, số cảnh báo,
+    `summary` (thêm mới, tương thích ngược): tổng thửa nguồn/Chi tiết, số mục lỗi chặn, số cảnh báo,
     số mục lỗi chặn theo nhóm, kết luận 'dat'/'chua_dat'. Mỗi mục lỗi/cảnh báo có thêm `giai_thich`
     + `goi_y` (tiếng Việt) và `con_lai` (số mã chưa liệt kê khi vượt giới hạn 100 mã mỗi mục).
 

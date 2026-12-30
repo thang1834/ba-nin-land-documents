@@ -105,7 +105,7 @@ CSP_WEB = '; '.join((
 # camera=(self) (19/11/2026): mục Tripod của trang Điện thoại (/lam-viec/chup — MucTripod.vue) mở camera trực tiếp bằng getUserMedia;
 # camera=() làm trình duyệt từ chối ngay (NotAllowedError) không hỏi người dùng. Chỉ trang của chính tên miền, không trang nhúng.
 PERMISSIONS_WEB = 'camera=(self), microphone=(), geolocation=()'
-# Ảnh hiện inline (#1033): sandbox như tệp đơn / PDF hồ sơ tự đặt ở tuyến của chúng (don_dkdd.tep_don, so_theo_doi.tep_ho_so);
+# Ảnh hiện inline (#1033): sandbox như tệp đơn / PDF hồ sơ tự đặt ở tuyến của chúng (don_dkdd.tep_don, so_theo_doi.file_dossier);
 # gắn ở lớp chung để tuyến ảnh mới không sót — cửa Rust tep/mod.rs::ra gắn cùng header cho trả lời image/*.
 CSP_IMAGE = 'sandbox'
 # Cách ly (BM-8, 28/11/2026): COOP — trang lạ mở trang ta (hay được trang ta mở) không giữ được tham chiếu cửa sổ; `allow-popups` vì nút

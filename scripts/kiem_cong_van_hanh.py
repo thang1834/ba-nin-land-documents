@@ -100,8 +100,8 @@ def check_gates(root, env=None, state=None, today=None):
     env = env or {}
     declared = state or {}
     today = today or date.today()
-    admin_doc = _read(root, "docs/quan-tri-may-chu.md")
-    privacy_doc = _read(root, "docs/bao-mat-luu-tru.md")
+    admin_read = _read(root, "docs/quan-tri-may-chu.md")
+    privacy_read = _read(root, "docs/bao-mat-luu-tru.md")
     runbook = _read(root, "docs/so-tay-su-co.md")
     install_script = _read(root, "trung_tam/trien_khai/cai_van_hanh.sh")
     config = _read(root, "scripts/config.py")
@@ -109,8 +109,8 @@ def check_gates(root, env=None, state=None, today=None):
 
     # PC-1 pg_stat_statements: hướng dẫn phải có trong sổ quản trị; bật thật là việc máy chủ.
     # Bật extension chưa đủ đạt (#1076): còn kiểm kiem-tra/truy-van-cham đọc top truy vấn + so_do_tuyen.
-    has_guide = ("CREATE EXTENSION" in admin_doc and "pg_stat_statements" in admin_doc
-                 and "so_do_tuyen" in admin_doc)
+    has_guide = ("CREATE EXTENSION" in admin_read and "pg_stat_statements" in admin_read
+                 and "so_do_tuyen" in admin_read)
     if not has_guide:
         out.append(_gate("PC-1", "chua_dat", "thiếu hướng dẫn bật pg_stat_statements / so_do_tuyen trong docs/quan-tri-may-chu.md"))
     elif declared.get("pg_stat_statements") is True and declared.get("pg_stat_kiem_tra") is True:
@@ -287,24 +287,24 @@ def check_gates(root, env=None, state=None, today=None):
     def _py_small_model():
         # nháy đơn hay nháy kép; khai lại dòng sau vẫn xét (bất kỳ dòng nào có tên)
         return any(v.strip() for v in re.findall(
-            r"""^LLM_MODEL_NHO\s*=\s*(?:'([^']*)'|"([^"]*)")""", config, re.M)
+            r"""^LLM_SMALL_MODEL\s*=\s*(?:'([^']*)'|"([^"]*)")""", config, re.M)
             for v in v)
 
     def _rs_small_model():
         return any(v.strip() for v in re.findall(
-            r"""\bconst\s+LLM_MODEL_NHO\s*:\s*&str\s*=\s*"([^"]*)\"""", page_rs))
+            r"""\bconst\s+LLM_SMALL_MODEL\s*:\s*&str\s*=\s*"([^"]*)\"""", page_rs))
 
     enabled_early = []
-    if _py_on("LLM_NHO_DEM_PROMPT") or _rs_on("LLM_NHO_DEM_PROMPT", page_rs):
-        enabled_early.append("LLM_NHO_DEM_PROMPT (a) — đo thật không trúng nhớ đệm, không bật")
-    if (_py_on("LLM_CAT_VUNG_VIET_TAY") or _rs_on("LLM_CAT_VUNG_VIET_TAY", page_rs))\
+    if _py_on("LLM_CACHE_PROMPT") or _rs_on("LLM_CACHE_PROMPT", page_rs):
+        enabled_early.append("LLM_CACHE_PROMPT (a) — đo thật không trúng nhớ đệm, không bật")
+    if (_py_on("LLM_CROP_HANDWRITING_REGION") or _rs_on("LLM_CROP_HANDWRITING_REGION", page_rs))\
             and declared.get("dai_cat_lap_lai") is not True:
-        enabled_early.append("LLM_CAT_VUNG_VIET_TAY (c) bật trước lượt lặp lại trên hồ sơ thật")
+        enabled_early.append("LLM_CROP_HANDWRITING_REGION (c) bật trước lượt lặp lại trên hồ sơ thật")
     if (_py_small_model() or _rs_small_model()) and declared.get("model_nho_9router") is not True:
-        enabled_early.append("LLM_MODEL_NHO (b) đặt trước khi đo model nhỏ cùng nhà cung cấp trong 9router")
+        enabled_early.append("LLM_SMALL_MODEL (b) đặt trước khi đo model nhỏ cùng nhà cung cấp trong 9router")
     # Thiếu hằng (file bị đổi tên / hằng bị xóa) không được báo "đang tắt":
     # không thấy cờ thì cổng chưa xét được, như BM-10 thiếu một bản (#1077).
-    missing_flags = [name for name in ("LLM_NHO_DEM_PROMPT", "LLM_CAT_VUNG_VIET_TAY", "LLM_MODEL_NHO")
+    missing_flags = [name for name in ("LLM_CACHE_PROMPT", "LLM_CROP_HANDWRITING_REGION", "LLM_SMALL_MODEL")
                 if not re.search(rf"^{name}\s*=", config, re.M)
                 or not re.search(rf"\bconst\s+{name}\s*:", page_rs)]
     if enabled_early:
@@ -320,17 +320,17 @@ def check_gates(root, env=None, state=None, today=None):
 
     # CN-8: số đo thật + ngưỡng chốt trước khi bật DOI_CHIEU_TRUONG / TO_O_CAN_XEM.
     frame_rs = _read(root, "rust/crates/banin/src/buoc_4/khung.rs")
-    can_xem_ts = _read(root, "ui/web/src/components/ra_soat_ocr/can-xem.ts")
+    need_view_ts = _read(root, "ui/web/src/components/ra_soat_ocr/can-xem.ts")
     cn8_on = []
     if _rs_on("DOI_CHIEU_TRUONG", frame_rs):
         cn8_on.append("DOI_CHIEU_TRUONG (buoc_4/khung.rs)")
-    if re.search(r"\bconst\s+TO_O_CAN_XEM\s*=\s*true\b", can_xem_ts):
+    if re.search(r"\bconst\s+TO_O_CAN_XEM\s*=\s*true\b", need_view_ts):
         cn8_on.append("TO_O_CAN_XEM (ra_soat_ocr/can-xem.ts)")
     measured_and_threshold = declared.get("so_do_ty_le_sua") is True and declared.get("nguong_cn8_chot") is True
-    missing_cn8 = [name for name, text, mau in (
+    missing_cn8 = [name for name, text, template in (
         ("DOI_CHIEU_TRUONG (buoc_4/khung.rs)", frame_rs, r"\bconst\s+DOI_CHIEU_TRUONG\s*:"),
-        ("TO_O_CAN_XEM (ra_soat_ocr/can-xem.ts)", can_xem_ts, r"\bconst\s+TO_O_CAN_XEM\s*="))
-        if not re.search(mau, text)]
+        ("TO_O_CAN_XEM (ra_soat_ocr/can-xem.ts)", need_view_ts, r"\bconst\s+TO_O_CAN_XEM\s*="))
+        if not re.search(template, text)]
     if cn8_on and not measured_and_threshold:
         out.append(_gate("CN-8", "loi",
                         "bật sớm " + " + ".join(cn8_on) + " trước khi khai đủ so_do_ty_le_sua + nguong_cn8_chot — tắt lại tới khi có số đo thật + ngưỡng chốt"))
@@ -347,32 +347,32 @@ def check_gates(root, env=None, state=None, today=None):
                         "chạy scripts/ty_le_sua.py (chỉ đọc) trên bản sao CSDL thật, chốt ngưỡng với Walter, rồi mới bật hai cờ"))
 
     # BM-10: bảng văn bản cho phép mục 7 + danh sách loại ảnh được gửi.
-    # Đối chiếu hai bản: config.LLM_DUOC_GUI (Python) với hằng Rust cùng tên
+    # Đối chiếu hai bản: config.LLM_SEND_ALLOWED (Python) với hằng Rust cùng tên
     # (rust/crates/llm_ocr/src/lib.rs) — lệch là lỗi cổng, thiếu một bản là chưa đạt.
-    send_match = re.search(r"^LLM_DUOC_GUI\s*=\s*[\(\[]([^\)\]]*)[\)\]]", config, re.M)
+    send_match = re.search(r"^LLM_SEND_ALLOWED\s*=\s*[\(\[]([^\)\]]*)[\)\]]", config, re.M)
     send_py = ([args or b for args, b in re.findall(r"'([^']*)'|\"([^\"]*)\"", send_match.group(1))]
               if send_match else None)
     llm_rs = _read(root, "rust/crates/llm_ocr/src/lib.rs")
-    send_rs_match = re.search(r"\bconst\s+LLM_DUOC_GUI\s*:\s*&\[&str\]\s*=\s*&\[([^\]]*)\]", llm_rs)
+    send_rs_match = re.search(r"\bconst\s+LLM_SEND_ALLOWED\s*:\s*&\[&str\]\s*=\s*&\[([^\]]*)\]", llm_rs)
     send_rs = (re.findall(r'"([^"]*)"', send_rs_match.group(1)) if send_rs_match else None)
-    unwritten = privacy_doc.count("*chưa ghi*")
+    unwritten = privacy_read.count("*chưa ghi*")
     if send_py is None or send_rs is None:
-        missing = [name for name, v in (("config.LLM_DUOC_GUI (Python)", send_py),
-                                    ("LLM_DUOC_GUI trong rust/crates/llm_ocr/src/lib.rs", send_rs))
+        missing = [name for name, v in (("config.LLM_SEND_ALLOWED (Python)", send_py),
+                                    ("LLM_SEND_ALLOWED trong rust/crates/llm_ocr/src/lib.rs", send_rs))
                  if v is None]
         out.append(_gate("BM-10", "chua_dat",
                         "thiếu hằng danh sách loại ảnh được gửi: " + " + ".join(missing),
                         "khai đủ hai bản cùng danh sách rồi mới xét văn bản cho phép"))
     elif set(send_py) != set(send_rs):
         out.append(_gate("BM-10", "loi",
-                        f"LLM_DUOC_GUI lệch hai bản: Python ({', '.join(send_py)}) vs Rust ({', '.join(send_rs)}) — sửa cho khớp trước khi gửi",
-                        "bớt loại ảnh văn bản không gồm khỏi cả config.LLM_DUOC_GUI lẫn hằng Rust llm_ocr cùng lúc"))
+                        f"LLM_SEND_ALLOWED lệch hai bản: Python ({', '.join(send_py)}) vs Rust ({', '.join(send_rs)}) — sửa cho khớp trước khi gửi",
+                        "bớt loại ảnh văn bản không gồm khỏi cả config.LLM_SEND_ALLOWED lẫn hằng Rust llm_ocr cùng lúc"))
     elif declared.get("van_ban_cho_phep_llm") is True and unwritten == 0:
-        out.append(_gate("BM-10", "dat", f"văn bản cho phép đã ghi; LLM_DUOC_GUI hai bản khớp ({', '.join(send_py)})"))
+        out.append(_gate("BM-10", "dat", f"văn bản cho phép đã ghi; LLM_SEND_ALLOWED hai bản khớp ({', '.join(send_py)})"))
     else:
         out.append(_gate("BM-10", "cho_nguoi",
-                        f"bảng văn bản cho phép còn {unwritten} ô chưa ghi; LLM_DUOC_GUI hai bản khớp ({', '.join(send_py)})",
-                        "quản trị điền số/ngày văn bản ở bao-mat-luu-tru.md mục 7; bớt loại ảnh văn bản không gồm khỏi cả hai bản LLM_DUOC_GUI"))
+                        f"bảng văn bản cho phép còn {unwritten} ô chưa ghi; LLM_SEND_ALLOWED hai bản khớp ({', '.join(send_py)})",
+                        "quản trị điền số/ngày văn bản ở bao-mat-luu-tru.md mục 7; bớt loại ảnh văn bản không gồm khỏi cả hai bản LLM_SEND_ALLOWED"))
 
     # 1072 deploy: Kiểm tổng phải xanh trên đúng commit deploy + Walter chốt.
     # Script không chạy Kiểm tổng/deploy; chỉ đối chiếu khai báo.
@@ -416,7 +416,7 @@ def check_gates(root, env=None, state=None, today=None):
                         "chưa duyệt đủ chủ thử/diff D2 (DB thắng khi xung đột, không ghi ô Chi tiết lookup, giữ autoFilter/filter views)",
                         "Walter duyệt TDP + chủ thử (3–10 thửa, không ghi chú Không biết, không đã thu hồi), dry-run ra diff từng ô, Walter duyệt diff rồi mới ghi"))
 
-    # 1074 GĐ5 máy thợ: khung anh_trang đã có trong mã; phần còn là C2–F, cài/đo
+    # 1074 GĐ5 máy thợ: khung image_page đã có trong mã; phần còn là C2–F, cài/đo
     # GĐ G và đo thật (QR điện thoại, nhãn mờ/tối) — không bật tuyến khi chưa đo.
     has_page_image = "anh_trang" in _read(root, "trung_tam/anh_so.py")
     gd5_raw = declared.get("gd5")
@@ -463,31 +463,31 @@ def check_gates(root, env=None, state=None, today=None):
     # 1078 kho Drive: timer phải giữ disabled tới khi dấu chết = 0 sau lượt xóa
     # đã duyệt + dong-bo sạch. Bật sớm là lỗi cổng, không phải việc tay.
     has_guard = "kho-drive-tat" in install_script and "banin-kho-drive.timer" in install_script
-    has_cleanup = "don-dau-chet" in _read(root, "trung_tam/kho_drive.py") or "don-dau-chet" in admin_doc
-    kho_timer = str(declared.get("kho_timer") or "").strip().lower()
+    has_cleanup = "don-dau-chet" in _read(root, "trung_tam/kho_drive.py") or "don-dau-chet" in admin_read
+    store_timer = str(declared.get("kho_timer") or "").strip().lower()
     dead_markers = declared.get("kho_dau_chet")
     dead_markers = dead_markers if isinstance(dead_markers, int) and not isinstance(dead_markers, bool) else None
     if not (has_guard and has_cleanup):
         out.append(_gate("1078", "chua_dat",
                         "thiếu guard kho-drive-tat trong cai_van_hanh.sh hoặc lệnh don-dau-chet — deploy có thể bật lại timer"))
-    elif kho_timer == "enabled" and dead_markers != 0:
+    elif store_timer == "enabled" and dead_markers != 0:
         out.append(_gate("1078", "loi",
                         "timer kho Drive đang enabled khi dấu chết chưa khai bằng 0 — tắt lại ngay (kho-drive-tat + disable --now), chưa xóa dấu khi Walter chưa duyệt"))
-    elif kho_timer == "enabled" and dead_markers == 0:
+    elif store_timer == "enabled" and dead_markers == 0:
         out.append(_gate("1078", "dat", "dấu chết = 0 và timer kho Drive đã bật lại sau dong-bo sạch"))
-    elif kho_timer in ("disabled", "masked", "masked-runtime"):
+    elif store_timer in ("disabled", "masked", "masked-runtime"):
         # masked/masked-runtime (cai_van_hanh.sh giữ nguyên qua deploy, lát 25/12): enable thẳng bị
         # systemctl từ chối — bước cuối phải unmask rồi chạy lại cai_van_hanh.sh để unit được ghi và bật.
-        bat_lai = ("systemctl unmask banin-kho-drive.timer + chạy lại cai_van_hanh.sh"
-                   if kho_timer.startswith("masked") else "rm kho-drive-tat + enable timer")
+        start_again = ("systemctl unmask banin-kho-drive.timer + chạy lại cai_van_hanh.sh"
+                   if store_timer.startswith("masked") else "rm kho-drive-tat + enable timer")
         step = ("liệt kê don-dau-chet, Walter duyệt số, xóa đúng câu xác nhận kèm sao lưu .drive/, "
-                f"liệt kê lại dau_chet=0, dong-bo tay sạch, mới {bat_lai}")
+                f"liệt kê lại dau_chet=0, dong-bo tay sạch, mới {start_again}")
         if dead_markers is not None:
             step = f"dấu chết khai {dead_markers}; " + step
         if declared.get("kho_xoa_da_duyet") is True:
             step = "Walter đã duyệt lượt xóa; " + step
         out.append(_gate("1078", "cho_nguoi",
-                        f"timer kho Drive {kho_timer} đúng chốt (deploy không tự bật lại nhờ guard kho-drive-tat)",
+                        f"timer kho Drive {store_timer} đúng chốt (deploy không tự bật lại nhờ guard kho-drive-tat)",
                         step))
     else:
         out.append(_gate("1078", "cho_nguoi",
@@ -521,7 +521,7 @@ def main(argv=None):
                     help="gốc kho mã (mặc định: thư mục cha của scripts/)")
     parser.add_argument("--tep-env", dest="env_file", metavar="TEP_ENV", action="append", default=[],
                     help="tệp env để xét công tắc + có SAO_LUU_VAN_TAY hay không (lặp lại được; không in bí mật)")
-    parser.add_argument("--trang-thai", dest="state", metavar="TRANG_THAI", help="tệp JSON khai trạng thái máy chủ thật / số đo (chỉ boolean, ngày, tên timer)")
+    parser.add_argument("--trang-thai", dest="state", metavar="STATUS", help="tệp JSON khai trạng thái máy chủ thật / số đo (chỉ boolean, ngày, tên timer)")
     parser.add_argument("--chi", dest="only", metavar="CHI", help="chỉ kiểm các mã này, cách nhau dấu phẩy (vd PC-1,BM-13)")
     parser.add_argument("--json", action="store_true", help="in JSON thay vì bảng chữ")
     parser.add_argument("--ngat", dest="strict", action="store_true",

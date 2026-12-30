@@ -58,7 +58,7 @@ COLUMN_SYNC = {'Trạng thái đơn': ('Trạng thái', FORM_STATUS), 'In lại'
 # Cột được kéo ngược sheet → CSDL: chỉ trạng thái đơn. Tên chủ không kéo (xem docstring đầu file).
 COLUMN_PULL = {cot: v for cot, v in COLUMN_SYNC.items() if cot != 'Tên chủ'}
 SHEET_SOURCE = ('Đất ở', 'Đất NN', 'Đất khác')
-OUTSIDE_LIST = 'Ngoài danh sách phân loại'   # = quy_chu.NGOAI_DS: thửa ngoài danh sách phân loại, TDP thường trống
+OUTSIDE_LIST = 'Ngoài danh sách phân loại'   # = quy_chu.OUTSIDE_LIST: thửa ngoài danh sách phân loại, TDP thường trống
 
 # Ánh xạ TDP → file Drive: trung_tam/sheet_tdp.py (dùng chung với nút "Mở Google Sheets" trên bản đồ).
 # Ghi đè/thêm bằng --cau-hinh (JSON cùng dạng).
@@ -113,7 +113,7 @@ def read_log(path):
 
 def read_server_json(path):
     """Bản xuất quy_chu_sua dạng ds_quy_chu_sua ([{'ma', 'gia_tri': {'TDP', 'Trạng thái đơn', 'In lại', …}}])
-    → cùng dạng doc_nhat_ky. Dùng khi muốn dry-run thẳng từ dữ liệu máy chủ mà chưa qua day_len."""
+    → cùng dạng read_journal. Dùng khi muốn dry-run thẳng từ dữ liệu máy chủ mà chưa qua day_len."""
     items = json.loads(Path(path).read_text(encoding='utf-8'))
     if isinstance(items, dict):
         items = items.get('ds') or items.get('quy_chu_sua') or []
@@ -178,7 +178,7 @@ def timestamp_lock(tdp, ma, column_sheet):
 def make_plan(side_db, sheet_by_tdp, timestamp=None, file_tdp=None):
     """Kế hoạch đồng bộ (không ghi gì) → báo cáo dict: 'se_ghi', 'bo_qua' (kèm 'loai' + 'ly_do'),
     'giong_nhau' (số ô), 'moc_de_xuat' (mốc sau khi ghi thành công — chỉ lưu mốc khi đã ghi + kiểm chứng
-    thật, dry-run không tự lưu). phia_csdl = doc_nhat_ky/doc_json_may_chu; sheet_theo_tdp = {tdp: doc_sheet_tdp};
+    thật, dry-run không tự lưu). phia_csdl = read_journal/doc_json_may_chu; sheet_theo_tdp = {tdp: doc_sheet_tdp};
     moc = {'o': {khoa_moc: giá trị sheet lần đồng bộ trước}} hoặc None."""
     timestamp_cell = dict((timestamp or {}).get('o') or {})
     file_tdp = DEFAULT_TDP_FILES if file_tdp is None else file_tdp

@@ -1,11 +1,11 @@
 """
 Chọn bản Python hay bản Rust (module `banin_loi`, rust/crates/anh) cho phần ảnh máy chủ trung tâm làm khi nhận trang — docs/ke-hoach-rust.md
-GĐ5: tự dò 4 góc (cat_giay.goc_tu_do), nắn theo góc (nan.nan), chiều thẻ (cccd.xoay_the), làm rõ thẻ (cccd.lam_ro_the). Gắn ở
+GĐ5: tự dò 4 góc (paper_cut.goc_tu_do), nắn theo góc (nan.nan), chiều thẻ (cccd.rotate_card), làm rõ thẻ (cccd.clarify_card). Gắn ở
 trung_tam/tiep_nhan.py (_goc_tu_do, _nhan_gt, _the_bgr, jpeg_trang — cả phần ảnh của đọc mã bìa).
 
 Biến môi trường BANIN_ANH_RUST, đọc một lần lúc nạp (module tìm như scripts/loi_rust.py):
   0 / không đặt   bản Python (mặc định; không nạp gì, hàm Python chạy như cũ)
-  1               bản Rust; không có module, bản Rust không chắc (KhongChac) hay lỗi → bản Python. Chiều thẻ (xoay_the) vẫn bản
+  1               bản Rust; không có module, bản Rust không chắc (KhongChac) hay lỗi → bản Python. Chiều thẻ (rotate_card) vẫn bản
                   Python: bản Rust không nhanh hơn (kiểm chéo 23/11/2026)
   so              chạy cả hai, trả bản Python, chỉ đếm lệch (MISMATCHES): góc khác kết luận (một bên có góc, một bên không), góc lệch quá
                   CORNER_TOLERANCE, chiều thẻ khác, ảnh làm rõ / nắn khác quá PIXEL_TOLERANCE ở quá PIXEL_RATIO điểm ảnh — không ghi ảnh, góc, giá trị
@@ -28,7 +28,7 @@ CORNER_TOLERANCE = 0.002                      # góc hai bên lệch quá mức 
 PIXEL_TOLERANCE = 3                         # ảnh làm rõ / nắn: điểm ảnh lệch quá ngần này đơn vị …
 PIXEL_RATIO = 1e-4                       # … ở quá 0,01 % số điểm ảnh: lệch
 _log = logging.getLogger('loi_rust')
-_MODULE = loi_rust.nap() if MODE in ('1', 'so') else None
+_MODULE = loi_rust.load() if MODE in ('1', 'so') else None
 if _MODULE is not None and not hasattr(_MODULE, 'anh_goc_tu_do'):
     _log.warning('module banin_loi bản cũ, chưa có phần ảnh: dùng bản Python')
     _MODULE = None
@@ -117,11 +117,11 @@ def _bgr(image):
 
 
 def detect_corners(jpeg, kind, py, module=None, mode=None):
-    """cat_giay.goc_tu_do(jpeg, loai) — py: hàm Python đó."""
+    """paper_cut.goc_tu_do(jpeg, loai) — py: hàm Python đó."""
     def rust():
         import cv2
         np = _np()
-        image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)     # như cccd._giai
+        image = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)     # như cccd._explain
         if image is None:
             return None
         data, width, height = _bgr(image)
@@ -130,7 +130,7 @@ def detect_corners(jpeg, kind, py, module=None, mode=None):
 
 
 def orient_card(bgr, py, module=None, mode=None):
-    """cccd.xoay_the(bgr). Chế độ 1 vẫn là bản Python (chế độ so vẫn đếm lệch): kiểm chéo 23/11/2026 trên 1.052 ảnh thẻ thật ×4 chiều,
+    """cccd.rotate_card(bgr). Chế độ 1 vẫn là bản Python (chế độ so vẫn đếm lệch): kiểm chéo 23/11/2026 trên 1.052 ảnh thẻ thật ×4 chiều,
     bản Rust nhường 618 lần (mặt trước không giải được mã QR) nên tính hai lần — chậm hơn bản Python ~55 % (bỏ hẳn phần mã QR, chỉ
     dựa ba dòng MRZ: vẫn chậm hơn ~45 %); một thẻ rxing giải được mã mà zxing-cpp không thấy → khác chiều bản Python."""
     if (mode or MODE) == '1':
@@ -140,7 +140,7 @@ def orient_card(bgr, py, module=None, mode=None):
 
 
 def enhance_card(bgr, py, module=None, mode=None):
-    """cccd.lam_ro_the(bgr) → mảng BGR cùng cỡ."""
+    """cccd.clarify_card(bgr) → mảng BGR cùng cỡ."""
     def rust():
         data, width, height = _bgr(bgr)
         return _np().frombuffer((module or _MODULE).anh_lam_ro_the(data, width, height), dtype='uint8').reshape(height, width, 3).copy()

@@ -1,6 +1,6 @@
 """Vòng nhận việc bản Rust (`banin-may-chu lam-viec`, rust/crates/may_chu/src/viec_nen/lam_viec.rs) so với bản Python
 (`python -m trung_tam.lam_viec`): cùng hàng đợi trên CSDL thử, chạy `--mot-lan` bản Python, dọn bảng + kho tệp, dựng lại, chạy bản Rust —
-bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân cả tám loại `bao_cao` / `buoc_1` / `buoc_2` / `cap_nhat_so` / `xoa_anh` / `sheet_bcn` / `do_gt` / `doc_bia` bản Rust tự làm (lát 5 gỡ
+bảng viec, sự kiện, nhật ký, sổ theo dõi và kho tệp sau khi chạy phải trùng. Thân cả tám loại `bao_cao` / `buoc_1` / `buoc_2` / `update_number` / `delete_image` / `sheet_bcn` / `do_gt` / `doc_bia` bản Rust tự làm (lát 5 gỡ
 Python; `bao_cao` xuất kèm hồ sơ / đánh dấu bàn giao khi xuất xong vẫn giao Python), dạng thân bản Rust nhường giao lại bản Python (`--viec <id> --lan <n>`); việc Bước 2 thật thân Rust dựng vùng tạm + áp sổ,
 bước tracker vẫn chạy scripts/2_gcn_tracker.py (BANIN_LENH_RUST không bật trong test) như khi bản Python tự nhận. Việc Bước 5 thật: một test so hai bản trên script thật. Riêng `sheet_bcn` có Drive: một test so hai bản trên máy chủ Google giả (google_gia.py), kể cả file đổi
 trong lúc đưa → xếp lượt mới; `doc_bia`: một test so hai bản với OCR giả (kết quả cố định theo nội dung ảnh), kể cả bìa
@@ -95,7 +95,7 @@ def _dung(phien, kho, tmp_path):
         'phieu_dang_doc_lau': M.Job(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[1]]}, trang_thai='dang_lam', so_lan_nhan=1,
                                      han_thue=text("now() + interval '5 minutes'"), tao_luc=text("now() - interval '2 hours'")),
         'phieu_moi': M.Job(dia_ban_id=db.id, loai='doc_phieu', tham_so={'tep': [PHIEU[2]]}),
-        # thân việc bản Rust (lát 5): xoa_anh xóa tệp '1…' (+ bản làm rõ .jpg), giữ tệp '2…' đã có lại dòng tep, sha lạ hỏng →
+        # thân việc bản Rust (lát 5): delete_image xóa tệp '1…' (+ bản làm rõ .jpg), giữ tệp '2…' đã có lại dòng tep, sha lạ hỏng →
         # báo lỗi thử lại đủ 3 lượt thành loi; sheet_bcn chưa nối Drive (env không có token) → xong, xóa việc, không xếp lượt mới
         'xoa_anh_hong': M.Job(dia_ban_id=db.id, loai='xoa_anh',
                                tham_so={'sha256': ['1' * 64, '2' * 64, 'khong-phai-sha']}),
@@ -676,7 +676,7 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         trang('LON', anh_the['lon_nguoc'])
         trang('DA_CHINH', anh_the['nghieng'], goc=[[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]])
         trang('THIEU_TEP', b'anh khong co trong kho', ghi_tep=False)
-        trang('DA_CHUYEN', anh_the['nghieng'], trang_thai='da_chuyen')
+        trang('CONVERTED', anh_the['nghieng'], trang_thai='da_chuyen')
         phien.add(M.Job(dia_ban_id=db.id, loai='do_gt', tham_so={'ho_so_id': 'x', 'trang_id': 1}))
         phien.commit()
         r = _chay(lenh, ['--mot-lan'], url_thu, kho)
@@ -699,7 +699,7 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     assert trang['NGHIENG'][0] == 0 and trang['NGHIENG'][1] is not None
     assert trang['LON'][0] == 180 and trang['LON'][1] is not None
     assert trang['DA_CHINH'][1] == [[0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]
-    assert trang['THIEU_TEP'] == (0, None) and trang['DA_CHUYEN'] == (0, None)
+    assert trang['THIEU_TEP'] == (0, None) and trang['CONVERTED'] == (0, None)
     assert sum(1 for f in py['kho'] if f.startswith('.lam_ro_gt/')) == 2, py['kho']   # nghiêng (+ đã chuyển cùng ảnh/góc), lộn ngược
 
     def gan(a, b):
@@ -715,7 +715,7 @@ def test_do_gt_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
 
 def test_doc_bia_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
     """doc_bia thân Rust (banin-ocr --bia tiến trình con, ở đây OCR giả trả kết quả cố định theo nội dung ảnh) so bản Python
-    (doc_ma giả cùng kết quả): đặt mã từ bìa, mã người đặt không bị đè, hồ sơ không bìa, tham_so lạ, biến thể lỗi, bìa đổi
+    (read_code giả cùng kết quả): đặt mã từ bìa, mã người đặt không bị đè, hồ sơ không bìa, tham_so lạ, biến thể lỗi, bìa đổi
     trong lúc đọc → bỏ kết quả + xếp lượt mới rồi lượt mới ghi. So tn_ho_so, viec, nhật ký, sự kiện, số dòng lịch sử."""
     import hashlib
     from datetime import date
@@ -823,7 +823,7 @@ def test_doc_bia_rust_trung_python(rust, phien, engine_thu, url_thu, tmp_path):
         kq.append(anh())
     py, rs = kq
     theo_thon = {h[0]: h for h in py['ho_so']}
-    assert theo_thon['A'][1:6] == ['AA 00305474', 'aa 00305474', 'rapidocr', False, '']  # khoa_ma casefold (config.khoa_ma_ho_so)
+    assert theo_thon['A'][1:6] == ['AA 00305474', 'aa 00305474', 'rapidocr', False, '']  # key_code casefold (config.dossier_code_key)
     assert theo_thon['B'][1:4] == ['XX 111111', 'XX 111111', 'tay'] and theo_thon['B'][7] == 'AA 00305474'
     assert theo_thon['C'][1] is None and theo_thon['C'][7] is None
     assert theo_thon['E'][4:8] == [True, 'bien_the_loi', 'dang_chup', None]

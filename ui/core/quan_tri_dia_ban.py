@@ -13,7 +13,7 @@ import config
 import da_lam
 from core import paths
 
-ARCHIVE_DIR = '_cu_'        # data/_cu_/<tỉnh>/<xã>_<ngày giờ>/ — thư mục cấp tỉnh bắt đầu bằng '_' nên config.liet_ke_dia_ban bỏ qua
+ARCHIVE_DIR = '_cu_'        # data/_cu_/<tỉnh>/<xã>_<ngày giờ>/ — thư mục cấp tỉnh bắt đầu bằng '_' nên config.list_localities bỏ qua
 
 
 def locality_stats(root, locality):
@@ -21,24 +21,24 @@ def locality_stats(root, locality):
     sơ quét (thư mục <Mã>/ trong dau_vao/ho_so_quet/<đơn vị>/), số phiên trong dot/, mã xã, file danh sách đã làm, đã có bảng quy đổi tờ /
     địa chỉ 2 cấp chưa, các xã cũ của địa chỉ 2 cấp (hộp Sửa xã).
     Địa bàn chưa có thư mục trên máy → các số bằng 0, 'tren_may' False."""
-    paths_map = config.duong_dan(root, locality)
-    records_dir, sessions_dir = paths_map['INPUT_HO_SO'], paths_map['DOT_DIR']
+    paths_map = config.paths(root, locality)
+    records_dir, sessions_dir = paths_map['INPUT_DOSSIER'], paths_map['BATCH_DIR']
     record_count = sum(sum(1 for sub in entry.iterdir() if sub.is_dir()) for entry in records_dir.iterdir() if entry.is_dir() and not entry.name.startswith('_')) if records_dir.is_dir() else 0
-    declaration = da_lam.doc_khai_bao(paths_map['DIA_BAN_PATH'])
-    address = config.dia_chi_2_cap(locality, paths_map['DIA_BAN_PATH']) or {}
-    return {'so_thon': len(config.doc_thon(paths_map['THON_PATH'])), 'so_ho_so': record_count,
-            'so_to': len({sheet for sheets in config.doc_to_thon(paths_map['THON_PATH']).values() for sheet in sheets}),
+    declaration = da_lam.read_declare_report(paths_map['LOCALITY_PATH'])
+    address = config.two_level_address(locality, paths_map['LOCALITY_PATH']) or {}
+    return {'so_thon': len(config.read_villages(paths_map['VILLAGE_PATH'])), 'so_ho_so': record_count,
+            'so_to': len({sheet for sheets in config.read_sheet_villages(paths_map['VILLAGE_PATH']).values() for sheet in sheets}),
             'so_phien': sum(1 for entry in sessions_dir.iterdir() if entry.is_dir()) if sessions_dir.is_dir() else 0,
-            'ma_xa': config.doc_ma_xa(paths_map['DIA_BAN_PATH'], locality), 'da_lam': (declaration or {}).get('file') or '',
-            'quy_doi_to': bool(config.quy_doi_to(locality, paths_map['DIA_BAN_PATH'])),
-            'dia_chi_2_cap': bool(address), 'xa_cu': list(address.get('xa_cu') or []), 'tren_may': paths_map['DIA_BAN_DIR'].is_dir()}
+            'ma_xa': config.read_commune_code(paths_map['LOCALITY_PATH'], locality), 'da_lam': (declaration or {}).get('file') or '',
+            'quy_doi_to': bool(config.convert_sheet(locality, paths_map['LOCALITY_PATH'])),
+            'dia_chi_2_cap': bool(address), 'xa_cu': list(address.get('xa_cu') or []), 'tren_may': paths_map['LOCALITY_DIR'].is_dir()}
 
 
 def archive_locality(root, locality, when=None):
     """Cất địa bàn không làm nữa: ĐỔI TÊN thư mục data/<tỉnh>/<xã> thành data/_cu_/<tỉnh>/<xã>_<YYYYMMDD_HHMMSS> — không xóa gì (quy ước
     29/10/2026), muốn dùng lại thì đổi tên về chỗ cũ. → đường dẫn mới. Chưa có thư mục → FileNotFoundError; thư mục / file đang mở ở
     chương trình khác (Windows) → OSError, chưa đổi gì."""
-    province, commune = config._tach_dia_ban(locality)
+    province, commune = config._split_locality(locality)
     source = Path(root) / 'data' / province / commune
     if not source.is_dir():
         raise FileNotFoundError(f'chưa có thư mục data/{province}/{commune}')
@@ -54,16 +54,16 @@ def sheet_notes(sheets_by_hamlet, read_sheets, hamlet_word='thôn'):
     by_sheet = {}
     for hamlet, sheets in sheets_by_hamlet.items():
         for sheet in sheets:
-            by_sheet.setdefault(config.chuan_to(sheet), []).append(hamlet)
+            by_sheet.setdefault(config.normalize_sheet(sheet), []).append(hamlet)
     shared = {sheet: sheets for sheet, sheets in by_sheet.items() if len(sheets) > 1}
-    unassigned = [sheet for sheet in dict.fromkeys([config.chuan_to(raw) for raw in read_sheets]) if sheet and sheet not in by_sheet]
+    unassigned = [sheet for sheet in dict.fromkeys([config.normalize_sheet(raw) for raw in read_sheets]) if sheet and sheet not in by_sheet]
     notes = []
     if shared:
         sorted_sheets = sorted(shared, key=lambda sheet: (not sheet.isdigit(), int(sheet) if sheet.isdigit() else 0, sheet))
         notes.append(f'{len(shared)} tờ gán cho nhiều {hamlet_word} (thửa của tờ tính cho mọi {hamlet_word} có tờ đó): '
                    + '; '.join(f'{sheet} ({", ".join(shared[sheet])})' for sheet in sorted_sheets))
     if unassigned:
-        notes.append(f'{len(unassigned)} tờ đã đọc bản đồ chưa gán {hamlet_word} nào (thửa của tờ không về {hamlet_word} nào): {config.chuoi_day_to(unassigned)}')
+        notes.append(f'{len(unassigned)} tờ đã đọc bản đồ chưa gán {hamlet_word} nào (thửa của tờ không về {hamlet_word} nào): {config.sheet_range_string(unassigned)}')
     return notes
 
 
@@ -89,30 +89,30 @@ def sheet_sources(conversion_table, sheet):
 def sheet_table(sheets_by_hamlet, sheets_by_set, conversion_table):
     """Bảng tờ bản đồ của địa bàn: mỗi tờ một dòng {'to', 'thon' [thôn có tờ — theo thứ tự thôn], 'bo' [tên bộ bản đồ đã đọc tờ — rỗng =
     chưa đọc], 'tu' [nguon_to]}, xếp theo số tờ. Tờ = mọi tờ đã đọc bản đồ + mọi tờ đã gán cho thôn.
-    sheets_by_hamlet {thôn: [tờ]} (config.doc_to_thon), sheets_by_set {tên bộ: [tờ]}."""
+    sheets_by_hamlet {thôn: [tờ]} (config.read_sheet_villages), sheets_by_set {tên bộ: [tờ]}."""
     by_sheet, by_set = {}, {}
     for hamlet, sheets in sheets_by_hamlet.items():
         for sheet in sheets:
-            by_sheet.setdefault(config.chuan_to(sheet), []).append(hamlet)
+            by_sheet.setdefault(config.normalize_sheet(sheet), []).append(hamlet)
     for set_name, sheets in sheets_by_set.items():
         for sheet in sheets:
-            by_set.setdefault(config.chuan_to(sheet), []).append(set_name)
+            by_set.setdefault(config.normalize_sheet(sheet), []).append(set_name)
     return [{'to': sheet, 'thon': by_sheet.get(sheet, []), 'bo': by_set.get(sheet, []), 'tu': sheet_sources(conversion_table, sheet)}
             for sheet in sorted({*by_sheet, *by_set} - {''}, key=_sheet_key)]
 
 
 def hamlet_sheets_from_table(rows, hamlets, hamlet_word='thôn'):
     """Bảng tờ người sửa [(tờ hoặc dãy "234-236", [thôn])] → ({thôn: [tờ xếp theo số]} để ghi thon.json "to_ban_do", [câu lỗi]). Thôn phải
-    có trong hamlets (so theo config.chuan_tdp); một tờ khai ở hai dòng thì gộp thôn của cả hai. Có lỗi → dict rỗng."""
-    by_key, errors, by_hamlet = {config.chuan_tdp(hamlet): hamlet for hamlet in hamlets}, [], {}
+    có trong hamlets (so theo config.normalize_tdp); một tờ khai ở hai dòng thì gộp thôn của cả hai. Có lỗi → dict rỗng."""
+    by_key, errors, by_hamlet = {config.normalize_tdp(hamlet): hamlet for hamlet in hamlets}, [], {}
     for sheet, row_hamlets in rows:
         try:
-            sheets = config.doc_day_to([sheet])
+            sheets = config.read_sheet_range([sheet])
         except ValueError as err:
             errors.append(f'Tờ "{sheet}": {err}')
             continue
         for raw_name in row_hamlets:
-            hamlet_name = by_key.get(config.chuan_tdp(config.ten_don_vi(str(raw_name))))
+            hamlet_name = by_key.get(config.normalize_tdp(config.unit_name(str(raw_name))))
             if hamlet_name is None:
                 errors.append(f'Tờ {sheet}: không có {hamlet_word} "{raw_name}" trong danh sách {hamlet_word}')
                 continue
@@ -124,28 +124,28 @@ def hamlet_sheets_from_table(rows, hamlets, hamlet_word='thôn'):
 # ---------------------------------------------------------------- mục Tỉnh / thành phố (13/11/2026)
 def rename_province(root, localities, name, level):
     """Đặt tên có dấu `name` và chữ cấp `level` ('Tỉnh' / 'Thành phố'; '' = không đụng tới) của một tỉnh cho MỌI xã của tỉnh đó trong
-    localities ['bac_ninh/cam_ly', …] — tỉnh không có file riêng: tên nằm ở dia_ban.json "ten"[0] của từng xã (config.luu_ten, tên xã giữ
-    như đang hiện), chữ cấp là chữ đầu 'tinh_moi' trong cấu hình địa chỉ 2 cấp của từng xã (config.cap_tinh). 'tinh_moi' (in trên báo cáo, đơn)
+    localities ['bac_ninh/cam_ly', …] — tỉnh không có file riêng: tên nằm ở dia_ban.json "ten"[0] của từng xã (config.save_name, tên xã giữ
+    như đang hiện), chữ cấp là chữ đầu 'tinh_moi' trong cấu hình địa chỉ 2 cấp của từng xã (config.province_level_name). 'tinh_moi' (in trên báo cáo, đơn)
     ghi lại thành "<cấp> <tên>" (14/11/2026 — trước giữ phần tên riêng, sửa ở khối Địa chỉ 2 cấp nay đã bỏ); xã chưa có cấu hình địa chỉ 2
     cấp thì không có chỗ ghi cấp → bỏ qua.
-    Chỉ ghi file của xã có đổi. → {'doi_ten': [địa bàn], 'doi_cap': [địa bàn]}. Tên rỗng / cấp lạ → ValueError, chưa ghi gì."""
-    name = config.ten_don_vi(name)
+    Chỉ ghi file của xã có đổi. → {'rename': [địa bàn], 'doi_cap': [địa bàn]}. Tên rỗng / cấp lạ → ValueError, chưa ghi gì."""
+    name = config.unit_name(name)
     if not name:
         raise ValueError('Tên tỉnh / thành phố không được để trống')
-    if level and level not in config.CAP_TINH:
-        raise ValueError(f'Cấp phải là một trong: {", ".join(config.CAP_TINH)}')
+    if level and level not in config.PROVINCE_LEVEL:
+        raise ValueError(f'Cấp phải là một trong: {", ".join(config.PROVINCE_LEVEL)}')
     result = {'doi_ten': [], 'doi_cap': []}
     for locality in localities:
-        locality_file = config.duong_dan(root, locality)['DIA_BAN_PATH']
-        old_province, commune_name = config.ten_co_dau(locality, root=root)
+        locality_file = config.paths(root, locality)['LOCALITY_PATH']
+        old_province, commune_name = config.accented_name(locality, root=root)
         if old_province != name:
-            config.luu_ten(name, commune_name, locality_file)
+            config.save_name(name, commune_name, locality_file)
             result['doi_ten'].append(locality)
-        address = config.dia_chi_2_cap(locality, locality_file) or {}
-        old_level = config._cap_dau(address.get('tinh_moi'), config.CAP_TINH)
+        address = config.two_level_address(locality, locality_file) or {}
+        old_level = config._first_level(address.get('tinh_moi'), config.PROVINCE_LEVEL)
         new_province = f'{level or old_level} {name}'
         if old_level and ' '.join(config.nfc(address['tinh_moi']).split()) != new_province:
-            config.luu_dia_chi_2_cap({**{key: address[key] for key in ('xa_moi', 'xa_cu', 'thon_doi') if key in address}, 'tinh_moi': new_province}, locality_file)
+            config.save_two_level_address({**{key: address[key] for key in ('xa_moi', 'xa_cu', 'thon_doi') if key in address}, 'tinh_moi': new_province}, locality_file)
             if level and level != old_level:
                 result['doi_cap'].append(locality)
     return result
@@ -171,18 +171,18 @@ def read_province(root, code):
         return {}
     if not isinstance(data, dict):
         return {}
-    name = config.ten_don_vi(data['ten']) if isinstance(data.get('ten'), str) else ''
-    return {'ten': name, 'cap': data.get('cap') if data.get('cap') in config.CAP_TINH else ''}
+    name = config.unit_name(data['ten']) if isinstance(data.get('ten'), str) else ''
+    return {'ten': name, 'cap': data.get('cap') if data.get('cap') in config.PROVINCE_LEVEL else ''}
 
 
 def own_province_codes(root):
     """Mã các tỉnh có bản ghi riêng (data/<mã>/tinh.json) — kể cả tỉnh chưa có xã nào — theo tên thư mục; bỏ thư mục hệ thống và thư
-    mục bắt đầu bằng '_' (như config.liet_ke_dia_ban)."""
+    mục bắt đầu bằng '_' (như config.list_localities)."""
     data_dir = Path(root) / 'data'
     if not data_dir.is_dir():
         return []
     return [entry.name for entry in sorted(data_dir.iterdir()) if entry.is_dir() and not entry.name.startswith('_')
-            and entry.name not in config._TEN_KHONG_DIA_BAN and (entry / PROVINCE_FILE).is_file()]
+            and entry.name not in config._NON_LOCALITY_NAMES and (entry / PROVINCE_FILE).is_file()]
 
 
 def write_province(root, code, name, level):
@@ -195,18 +195,18 @@ def write_province(root, code, name, level):
 
 
 def create_province(root, name, level, existing_codes):
-    """Thêm tỉnh / thành phố chưa có xã: mã thư mục = config.chuan_hoa_ten(tên) như lúc thêm địa bàn, ghi data/<mã>/tinh.json. → mã.
+    """Thêm tỉnh / thành phố chưa có xã: mã thư mục = config.normalize_name(tên) như lúc thêm địa bàn, ghi data/<mã>/tinh.json. → mã.
     Tên rỗng, cấp không phải Tỉnh / Thành phố, mã trùng thư mục hệ thống hay trùng tỉnh đã có (existing_codes — mã các tỉnh đang có) → ValueError,
     chưa ghi gì."""
-    name = config.ten_don_vi(name)
+    name = config.unit_name(name)
     if not name:
         raise ValueError('Gõ tên tỉnh / thành phố')
-    if level not in config.CAP_TINH:
-        raise ValueError(f'Cấp phải là một trong: {", ".join(config.CAP_TINH)}')
-    code = config.chuan_hoa_ten(name)
+    if level not in config.PROVINCE_LEVEL:
+        raise ValueError(f'Cấp phải là một trong: {", ".join(config.PROVINCE_LEVEL)}')
+    code = config.normalize_name(name)
     if not code:
         raise ValueError('Tên tỉnh / thành phố phải có chữ hoặc số')
-    if code in config._TEN_KHONG_DIA_BAN:
+    if code in config._NON_LOCALITY_NAMES:
         raise ValueError(f'Tên tỉnh "{name}" trùng thư mục hệ thống của chương trình — đặt tên khác')
     if code in existing_codes:
         raise ValueError(f'Đã có tỉnh / thành phố "{name}" trong danh sách')
@@ -216,21 +216,21 @@ def create_province(root, name, level, existing_codes):
 
 # ---------------------------------------------------------------- mục Thôn / TDP trên mọi xã (13/11/2026)
 # Người dùng: trang quản trị chung cho mọi địa bàn → bảng thôn của MỌI xã, hộp Thêm thôn chọn xã. core.paths đọc theo địa bàn ĐANG LÀM
-# (biến của cả tiến trình); ở đây là cùng phép tính cho địa bàn bất kỳ theo bộ đường dẫn locality_paths = config.duong_dan(root, địa bàn), chỉ đọc
+# (biến của cả tiến trình); ở đây là cùng phép tính cho địa bàn bất kỳ theo bộ đường dẫn locality_paths = config.paths(root, địa bàn), chỉ đọc
 # file trên máy.
 def hamlet_record_count(locality_paths, hamlet_name):
     """Số hồ sơ (thư mục <Mã>/) trong dau_vao/ho_so_quet/<thôn>/ của địa bàn locality_paths — như paths.hamlet_record_count; tên sai / chưa có → 0."""
-    if config.loi_don_vi(hamlet_name):
+    if config.unit_error(hamlet_name):
         return 0
-    records_dir = config.thu_muc_nguon_ocr(hamlet_name, input_ho_so=locality_paths['INPUT_HO_SO'])
+    records_dir = config.ocr_source_folder(hamlet_name, input_dossier=locality_paths['INPUT_DOSSIER'])
     return sum(1 for entry in records_dir.iterdir() if entry.is_dir()) if records_dir.is_dir() else 0
 
 
 def read_sheets(locality_paths):
     """Mọi số tờ đã đọc bản đồ (mọi bộ) của địa bàn locality_paths, tăng dần theo số — như paths.list_locality_sheets ở chế độ máy."""
     sheets = set()
-    for map_set in config.doc_bo_ban_do(ban_do_dir=locality_paths['BAN_DO_DIR'])['bo']:
-        json_dir = config.thu_muc_bo_ban_do(map_set, input_ban_do=locality_paths['INPUT_BAN_DO'], ban_do_dir=locality_paths['BAN_DO_DIR'])['JSON']
+    for map_set in config.read_map_set(map_dir=locality_paths['MAP_DIR'])['bo']:
+        json_dir = config.map_set_folder(map_set, input_map=locality_paths['INPUT_MAP'], map_dir=locality_paths['MAP_DIR'])['JSON']
         if json_dir.is_dir():
             sheets |= {entry.stem for entry in json_dir.glob('*.json')}
     return paths.sort_sheets(sheets)
@@ -238,20 +238,20 @@ def read_sheets(locality_paths):
 
 def step1_tdps(locality_paths):
     """TDP của các phiên Bước 1 trên máy của địa bàn locality_paths (dot/<phiên>/ đã có bảng phân loại), phiên chạy Bước 1 gần nhất trước, mỗi tên
-    một lần (config.chuan_tdp) — như các khóa của paths.list_tdp."""
-    sessions_dir, found = locality_paths['DOT_DIR'], []
+    một lần (config.normalize_tdp) — như các khóa của paths.list_tdp."""
+    sessions_dir, found = locality_paths['BATCH_DIR'], []
     for entry in (sessions_dir.iterdir() if sessions_dir and sessions_dir.is_dir() else []):
         if not entry.is_dir():
             continue
-        session_paths = config.thu_muc_dot(entry.name, sessions_dir)
-        classification_file = session_paths['PHAN_LOAI'] / config.PHAN_LOAI_FILE
+        session_paths = config.batch_folder(entry.name, sessions_dir)
+        classification_file = session_paths['CLASSIFICATION'] / config.CLASSIFICATION_FILE
         tdp_name = paths.batch_tdp(session_paths)[0] if classification_file.exists() else ''
         if tdp_name:
             found.append((classification_file.stat().st_mtime, tdp_name))
     result, seen = [], set()
     for _, found_name in sorted(found, key=lambda item: item[0], reverse=True):
-        if config.chuan_tdp(found_name) not in seen:
-            seen.add(config.chuan_tdp(found_name))
+        if config.normalize_tdp(found_name) not in seen:
+            seen.add(config.normalize_tdp(found_name))
             result.append(found_name)
     return result
 
@@ -260,14 +260,14 @@ def hamlet_suggestions(locality_paths, locality, hamlets):
     """Tên gợi ý cho hộp thêm thôn của địa bàn locality_paths — như paths.hamlet_suggestions: thư mục con của dau_vao/ho_so_quet/ đã chứa thư mục hồ sơ và TDP
     của các phiên Bước 1, bỏ tên đã có trong hamlets, tên trùng thư mục xã (thư mục cả xã), thư mục bắt đầu bằng '_' và tên không dùng được
     làm đơn vị OCR."""
-    records_base, commune_code = locality_paths['INPUT_HO_SO'], locality.split('/')[-1]
+    records_base, commune_code = locality_paths['INPUT_DOSSIER'], locality.split('/')[-1]
     candidates = [entry.name for entry in sorted(records_base.iterdir()) if entry.is_dir() and not entry.name.startswith('_')
            and any(child.is_dir() for child in entry.iterdir())] if records_base.is_dir() else []
-    seen, result = {config.chuan_tdp(candidate) for candidate in hamlets}, []
+    seen, result = {config.normalize_tdp(candidate) for candidate in hamlets}, []
     for candidate in candidates + step1_tdps(locality_paths):
-        candidate = config.ten_don_vi(candidate)
-        if candidate and not config.loi_don_vi(candidate) and config.chuan_hoa_ten(candidate) != commune_code and config.chuan_tdp(candidate) not in seen:
-            seen.add(config.chuan_tdp(candidate))
+        candidate = config.unit_name(candidate)
+        if candidate and not config.unit_error(candidate) and config.normalize_name(candidate) != commune_code and config.normalize_tdp(candidate) not in seen:
+            seen.add(config.normalize_tdp(candidate))
             result.append(candidate)
     return result
 
@@ -298,13 +298,13 @@ def new_hamlet_renames(body, existing_hamlets, address_config):
     gửi 'ten_cu' hoặc không đổi gì, lỗi [câu]). Xã chưa khai Địa chỉ 2 cấp mà có tên cũ → lỗi (chưa có xã / tỉnh mới để ghi)."""
     if not any(row.ten_cu is not None for row in body.dong):
         return None, []
-    existing = {config.chuan_tdp(hamlet_name) for hamlet_name in existing_hamlets}
-    pairs = [(old, new_hamlet) for old, new_hamlet in rename_pairs(address_config) if config.chuan_tdp(new_hamlet) not in existing]
+    existing = {config.normalize_tdp(hamlet_name) for hamlet_name in existing_hamlets}
+    pairs = [(old, new_hamlet) for old, new_hamlet in rename_pairs(address_config) if config.normalize_tdp(new_hamlet) not in existing]
     for row in body.dong:
-        hamlet_name = config.ten_don_vi(row.ten or '')
+        hamlet_name = config.unit_name(row.ten or '')
         if hamlet_name:
-            pairs += [(config.ten_don_vi(old), hamlet_name) for old in row.ten_cu or [] if config.ten_don_vi(old)]
-    key_set = lambda items: {(config.chuan_tdp(old), config.chuan_tdp(new_hamlet)) for old, new_hamlet in items}      # noqa: E731
+            pairs += [(config.unit_name(old), hamlet_name) for old in row.ten_cu or [] if config.unit_name(old)]
+    key_set = lambda items: {(config.normalize_tdp(old), config.normalize_tdp(new_hamlet)) for old, new_hamlet in items}      # noqa: E731
     if key_set(pairs) == key_set(rename_pairs(address_config)):
         return None, []
     if not address_config:
@@ -317,39 +317,39 @@ def new_hamlet_renames(body, existing_hamlets, address_config):
 
 def validate_hamlets(body, hamlets, record_counter, resolve_suggestion, hamlet_word='thôn'):
     """→ (tên, {tên: [tờ]}, lỗi [câu], trùng [tên], cảnh báo [câu], thôn cũ {tên: {thôn cũ: [tờ]}} | None) theo đúng câu của ui/app.py
-    _hop_sua_thon (01 mục 4.2). Thôn cũ None khi không dòng nào gửi 'thon_cu' (giữ phần đang có). hamlets, record_counter: thôn đang có và hàm
+    _hop_sua_thon (01 mục 4.2). Thôn cũ None khi không dòng nào gửi 'old_village' (giữ phần đang có). hamlets, record_counter: thôn đang có và hàm
     đếm hồ sơ của địa bàn của bảng — cảnh báo bỏ / đổi tên thôn đã có hồ sơ. resolve_suggestion(tên): tên trong `body.them` phải là một gợi ý của
-    máy chủ → tên máy chủ giữ (lạ thì hàm đó tự báo lỗi). `body`: .dong [.ten, .to_ban_do, .thon_cu [.ten, .to] | None, .ten_cu], .them."""
+    máy chủ → tên máy chủ giữ (lạ thì hàm đó tự báo lỗi). `body`: .dong [.ten, .to_ban_do, .old_village [.ten, .to] | None, .ten_cu], .them."""
     names, sheets_by_name, sheet_errors, old_by_name = [], {}, [], {}
-    has_old = any(row.thon_cu is not None for row in body.dong)
+    has_old = any(row.old_village is not None for row in body.dong)
     for row in body.dong:
         if not (row.ten or '').strip():
             continue
-        name = config.ten_don_vi(row.ten)
+        name = config.unit_name(row.ten)
         names.append(name)
         try:
-            sheets_by_name[name] = config.doc_day_to(list(row.to_ban_do))
+            sheets_by_name[name] = config.read_sheet_range(list(row.to_ban_do))
         except ValueError as err:
             sheet_errors.append(f'"{name}" — Tờ bản đồ: {err}')
-        for old_row in row.thon_cu or []:
-            old_name = config.ten_don_vi(old_row.ten)
+        for old_row in row.old_village or []:
+            old_name = config.unit_name(old_row.ten)
             if not old_name:
                 if old_row.to:
                     sheet_errors.append(f'"{name}" — Thôn cũ: có tờ mà chưa có tên thôn cũ')
                 continue
             try:
-                old_by_name.setdefault(name, {})[old_name] = config.doc_day_to(list(old_row.to))
+                old_by_name.setdefault(name, {})[old_name] = config.read_sheet_range(list(old_row.to))
             except ValueError as err:
                 sheet_errors.append(f'"{name}" — Thôn cũ "{old_name}": {err}')
     for candidate in body.them:
         names.append(resolve_suggestion(candidate))
-    errors = [f'"{name}": {err}' for name in names if (err := config.loi_don_vi(name))] + sheet_errors
-    remaining_keys = {config.chuan_tdp(name) for name in names}
-    duplicates = list(dict.fromkeys([name for index, name in enumerate(names) if config.chuan_tdp(name) in {config.chuan_tdp(candidate) for candidate in names[:index]}]))
+    errors = [f'"{name}": {err}' for name in names if (err := config.unit_error(name))] + sheet_errors
+    remaining_keys = {config.normalize_tdp(name) for name in names}
+    duplicates = list(dict.fromkeys([name for index, name in enumerate(names) if config.normalize_tdp(name) in {config.normalize_tdp(candidate) for candidate in names[:index]}]))
     warnings = (['Trùng tên (chỉ giữ một): ' + ', '.join(duplicates)] if duplicates else [])
     for name in hamlets:
         record_count = record_counter(name)
-        if config.chuan_tdp(name) not in remaining_keys and record_count:
+        if config.normalize_tdp(name) not in remaining_keys and record_count:
             warnings.append(f'Bỏ / đổi tên "{name}": {record_count} hồ sơ trong `dau_vao/ho_so_quet/{name}/` và phiên OCR của {hamlet_word} vẫn giữ nguyên, chỉ không '
                             'còn trong ô Thôn / TDP.')
     return names, sheets_by_name, errors, duplicates, warnings, (old_by_name if has_old else None)
@@ -360,18 +360,18 @@ def commune_address_config(current_config, name, province_name, level, old_commu
     hộp không chọn cấp (không có gì để ghi). current_config: cấu hình đang có ({} = chưa khai); name / province_name: tên xã trong hộp, tên chuẩn của tỉnh; level:
     cấp xã gõ ('' = giữ cấp đang khai); old_communes: các xã cũ (None = giữ). Tên xã mới = tên kèm chữ cấp; tỉnh mới = tên tỉnh kèm cấp của tỉnh
     (bản ghi riêng của tỉnh > cấp đang khai của xã > cấp tỉnh theo xã khác cùng tỉnh); thôn cũ → thôn mới giữ nguyên (khai ở mục Thôn /
-    TDP). Thiếu / sai cấp → ValueError (câu cho người dùng, ô cap_xa)."""
+    TDP). Thiếu / sai cấp → ValueError (câu cho người dùng, ô commune_level_name)."""
     level = (level or '').strip()
-    if level and level not in config.CAP_XA:
-        raise ValueError(f'Cấp xã phải là một trong: {", ".join(config.CAP_XA)}')
-    level = level or config._cap_dau(current_config.get('xa_moi'), config.CAP_XA)
+    if level and level not in config.COMMUNE_LEVEL:
+        raise ValueError(f'Cấp xã phải là một trong: {", ".join(config.COMMUNE_LEVEL)}')
+    level = level or config._first_level(current_config.get('xa_moi'), config.COMMUNE_LEVEL)
     old_communes = (current_config.get('xa_cu') or []) if old_communes is None else old_communes
     if not level:
         if old_communes:
             raise ValueError('Chọn cấp xã (Xã / Phường / Đặc khu) trước khi khai các xã cũ.')
         return None
-    province_level = own_province_level or config._cap_dau(current_config.get('tinh_moi'), config.CAP_TINH) or other_province_level
+    province_level = own_province_level or config._first_level(current_config.get('tinh_moi'), config.PROVINCE_LEVEL) or other_province_level
     if not province_level:
         raise ValueError('Tỉnh / thành phố của xã chưa có cấp — chọn cấp ở mục Tỉnh / thành phố (nút Sửa) trước.')
-    commune_name = name if config._cap_dau(name, config.CAP_XA) == level else f'{level} {name}'      # tên gõ kèm chữ cấp ("Phường P") thì không lặp
+    commune_name = name if config._first_level(name, config.COMMUNE_LEVEL) == level else f'{level} {name}'      # tên gõ kèm chữ cấp ("Phường P") thì không lặp
     return {'xa_moi': commune_name, 'tinh_moi': f'{province_level} {province_name}', 'xa_cu': old_communes, 'thon_doi': current_config.get('thon_doi') or {}}

@@ -31,7 +31,18 @@ from .test_cua_rust_ghi import _anh, _bo_dem, _gieo, _so_anh, _so_tra_loi, _tra_
 
 TUYEN = {('POST', '/api/v1/tiep-nhan/{id}/trang/{id}/doc-vung')}        # test_cua_rust_ghi.py: tuyến này phủ ở file này
 GOC_DU_AN = Path(__file__).resolve().parents[2]
-PHONG = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts' / 'arial.ttf'
+def _phong():
+    win = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts' / 'arial.ttf'
+    if win.exists():
+        return win
+    for du_phong in (Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
+                     Path('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf')):
+        if du_phong.exists():
+            return du_phong
+    return win
+
+
+PHONG = _phong()
 EXE = '.exe' if os.name == 'nt' else ''
 
 

@@ -22,32 +22,32 @@ def _phien(goc, ma, don_vi, bang='ra_soat.xlsx'):
 
 
 def test_ten_bang_va_ten_phien():
-    assert config.ten_bang_ra_soat('ocr_an_duc', 'An Đức') == 'Rà soát An Đức.xlsx'
-    assert config.ten_bang_ra_soat('ddk_an_duc', 'An Đức') == 'Đơn ĐKĐĐ An Đức.xlsx'
-    assert config.ten_bang_ra_soat('ocr_x', ' A/B:  c ') == 'Rà soát A B c.xlsx'       # ký tự cấm trong tên file → dấu cách
-    assert config.ten_bang_ra_soat('phien_2026', '') == 'ra_soat.xlsx'
-    assert config.ten_phien('ddk_vu_xa', 'Vũ Xá') == 'Đơn ĐKĐĐ Vũ Xá' and config.ten_phien('phien_2026', None) == 'phien_2026'
+    assert config.review_table_name('ocr_an_duc', 'An Đức') == 'Rà soát An Đức.xlsx'
+    assert config.review_table_name('ddk_an_duc', 'An Đức') == 'Đơn ĐKĐĐ An Đức.xlsx'
+    assert config.review_table_name('ocr_x', ' A/B:  c ') == 'Rà soát A B c.xlsx'       # ký tự cấm trong tên file → dấu cách
+    assert config.review_table_name('phien_2026', '') == 'ra_soat.xlsx'
+    assert config.session_name('ddk_vu_xa', 'Vũ Xá') == 'Đơn ĐKĐĐ Vũ Xá' and config.session_name('phien_2026', None) == 'phien_2026'
 
 
 def test_nhan_ra_bang_va_khoa_may_chu():
     for ten in ('ra_soat.xlsx', 'Rà soát An Đức.xlsx', 'Đơn ĐKĐĐ Chợ Sa.xlsx'):
-        assert config.la_bang_chinh(ten) and config.la_bang_ra_soat(ten) and config.khoa_bang(ten) == 'ra_soat.xlsx'
+        assert config.is_main_table(ten) and config.is_review_table(ten) and config.table_key(ten) == 'ra_soat.xlsx'
     phu = 'ra_soat_moi_20261118_101010.xlsx'
-    assert not config.la_bang_chinh(phu) and config.la_bang_ra_soat(phu) and config.khoa_bang(phu) == phu
+    assert not config.is_main_table(phu) and config.is_review_table(phu) and config.table_key(phu) == phu
     for ten in ('~$Rà soát An Đức.xlsx', 'Rà soát.xlsx', 'khac.xlsx', 'Rà soát An Đức.xlsx.1a2b.tmp'):
-        assert not config.la_bang_ra_soat(ten)
+        assert not config.is_review_table(ten)
 
 
 def test_bang_chinh_ten_cu_truoc_roi_ten_theo_thon(tmp_path):
     cu = _phien(tmp_path, 'ocr_an_duc', 'An Đức')
-    assert config.bang_ra_soat(cu) == cu / 'ra_soat.xlsx'                              # chưa đổi tên: dùng file cũ
+    assert config.review_table(cu) == cu / 'ra_soat.xlsx'                              # chưa đổi tên: dùng file cũ
     moi = _phien(tmp_path, 'ddk_an_duc', 'An Đức', bang='Đơn ĐKĐĐ An Đức.xlsx')
     (moi / 'ra_soat_moi_20261118_101010.xlsx').write_bytes(b'x')
-    assert config.bang_ra_soat(moi) == moi / 'Đơn ĐKĐĐ An Đức.xlsx'
-    assert [p.name for p in config.cac_bang_ra_soat(moi)] == ['Đơn ĐKĐĐ An Đức.xlsx', 'ra_soat_moi_20261118_101010.xlsx']
+    assert config.review_table(moi) == moi / 'Đơn ĐKĐĐ An Đức.xlsx'
+    assert [p.name for p in config.review_tables(moi)] == ['Đơn ĐKĐĐ An Đức.xlsx', 'ra_soat_moi_20261118_101010.xlsx']
     chua = _phien(tmp_path, 'ocr_cho_sa', 'Chợ Sa', bang='')
-    assert config.bang_ra_soat(chua).name == 'Rà soát Chợ Sa.xlsx' and config.cac_bang_ra_soat(chua) == []   # Bước 4 sẽ tạo tên mới
-    assert config.thu_muc_dot('ocr_cho_sa', dot_dir=tmp_path)['RA_SOAT'] == chua / 'Rà soát Chợ Sa.xlsx'
+    assert config.review_table(chua).name == 'Rà soát Chợ Sa.xlsx' and config.review_tables(chua) == []   # Bước 4 sẽ tạo tên mới
+    assert config.batch_folder('ocr_cho_sa', batch_dir=tmp_path)['REVIEW'] == chua / 'Rà soát Chợ Sa.xlsx'
 
 
 def test_lenh_doi_ten(tmp_path, capsys):

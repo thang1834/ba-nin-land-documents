@@ -66,7 +66,7 @@ def test_doc_bo_tu_choi_bo_la(tmp_path, sua):
          'duong_dan': k + b'a' * 64 + b'  ../x\n', 'lap': k + k.split(b'\n')[0] + b'\n', 'sai_ban': k,
          'ke_la_ke': k + b'a' * 64 + b'  SHA256SUMS\n'}[sua]
     (d / 'SHA256SUMS').write_bytes(k)
-    if sua != 'sai_ban':                # HIEN_TAI theo sha256 mới: chỉ còn lỗi dạng của bản kê
+    if sua != 'sai_ban':                # CURRENT theo sha256 mới: chỉ còn lỗi dạng của bản kê
         moi = hashlib.sha256(k).hexdigest()[:12]
         d.rename(d.with_name(moi))
         (tmp_path / ban_tho.BUNDLE_DIR / 'HIEN_TAI').write_text(moi, encoding='ascii')
@@ -190,7 +190,7 @@ def test_phat_chi_in_kiem_bo_roi_in_lenh(tmp_path, capsys, khoa_ky):
     assert sorted(p.name for p in bo.iterdir()) == sorted([*phat_hanh_tho.WORKER_BUNDLE, 'SHA256SUMS']), 'không ghi gì vào thư mục --bo'
     assert f'ubuntu@may:{phat_hanh_tho.PACKAGE}' in ra
     lenh = phat_hanh_tho.server_command(ban)
-    # kiểm lại sha256 trên máy chủ TRƯỚC khi đặt bộ và đổi HIEN_TAI; HIEN_TAI đổi bằng mv (một bước)
+    # kiểm lại sha256 trên máy chủ TRƯỚC khi đặt bộ và đổi CURRENT; CURRENT đổi bằng mv (một bước)
     assert lenh.index('sha256sum -c') < lenh.index(f'sudo mv {phat_hanh_tho.FOLDER}/ban_tho/{ban}.moi') < lenh.index('/HIEN_TAI.moi /')
     assert f"grep -v '/{ban}$'" in lenh
 

@@ -80,9 +80,9 @@ def run_step1(root, plan, send_log):
     config, _, _ = BOOKS.error()
     locality_dir = str(root / plan['thu_muc_dia_ban'])
     import lenh_rust as RUST_COMMAND                       # BANIN_LENH_RUST có buoc-1: lệnh Rust `banin buoc-1` (mặc định Python)
-    command = RUST_COMMAND.lenh(STEP_RUNNER.PROJECT_ROOT / 'scripts' / plan['script'], [argument.replace(WORKER.LOCALITY_PLACEHOLDER, locality_dir) for argument in plan['doi_so']])
+    command = RUST_COMMAND.command(STEP_RUNNER.PROJECT_ROOT / 'scripts' / plan['script'], [argument.replace(WORKER.LOCALITY_PLACEHOLDER, locality_dir) for argument in plan['doi_so']])
     env = {**os.environ, config.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': plan['ma_dia_ban'], 'PYTHONIOENCODING': 'utf-8',
-           config.KHO_BACKEND_ENV: 'local', 'PYTHONUNBUFFERED': '1'}
+           config.STORE_BACKEND_ENV: 'local', 'PYTHONUNBUFFERED': '1'}
     spawn_options = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP} if sys.platform == 'win32' else {'start_new_session': True}
     process = subprocess.Popen(command, env=env, cwd=str(STEP_RUNNER.PROJECT_ROOT), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                             encoding='utf-8', errors='replace', **spawn_options)

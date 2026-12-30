@@ -19,7 +19,7 @@ from .conftest import HTTP
 
 @pytest.fixture
 def goi_y(gia_lap, app_thu):
-    """RapidOCR giả: doc_ma trả mã đặt sẵn, đếm số lần gọi; bật máy chủ đọc mã bìa (conftest tắt sẵn)."""
+    """RapidOCR giả: read_code trả mã đặt sẵn, đếm số lần gọi; bật máy chủ đọc mã bìa (conftest tắt sẵn)."""
     if not HTTP:
         app_thu.state.read_cover_code = True
     gia_lap.dat('doc_ma', ma='AB 12345678', can_kiem=False, ung_vien=['AB 12345678'], ly_do='')
@@ -83,7 +83,7 @@ def test_nan_4_goc(may_khach, nv, dia_ban, goi_y):
     r = may_khach.post(f'{duong}/nan', headers=nv, json={'goc': goc})
     assert r.status_code == 200, r.text
     tr = r.json()['trang'][0]
-    assert tr['goc'] and tr['goc'] != goc and tr['goc_hien'] == goc     # lưu theo khung ảnh gốc (nan.doi_khung), trả lại cả khung đang hiện
+    assert tr['goc'] and tr['goc'] != goc and tr['goc_hien'] == goc     # lưu theo khung ảnh gốc (nan.change_frame), trả lại cả khung đang hiện
     assert r.json()['bia_rev'] == 2 and len(goi_y[0]) == 2          # bìa đổi hình → đọc lại
     from PIL import Image
     import io
@@ -281,7 +281,7 @@ def test_bia_doi_trong_luc_doc_thi_xep_them_luot(may_khach, nv, dia_ban, goi_y, 
     hs = _tao(may_khach, nv, dia_ban.id)
     t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001').json()['trang']
     gy = TN.mod('goi_y_ma')
-    doc_cu = gy.doc_ma
+    doc_cu = gy.read_code
 
     def doc_va_doi_bia(anh, *a, **k):
         if len(goi) == 0:                              # lần đọc đầu: người dùng thay bìa đúng lúc này
@@ -290,7 +290,7 @@ def test_bia_doi_trong_luc_doc_thi_xep_them_luot(may_khach, nv, dia_ban, goi_y, 
             assert r.status_code == 200, r.text
             assert [v.trang_thai for v in _viec_bia(phien, hs['id'])] == ['dang_lam']
         return doc_cu(anh, *a, **k)
-    monkeypatch.setattr(gy, 'doc_ma', doc_va_doi_bia)
+    monkeypatch.setattr(gy, 'read_code', doc_va_doi_bia)
     assert lam_viec.run_one_job(nm, kho, all_kind=lam_viec.SHORT_LANE) == 'xong'
     assert len(goi) == 1 and _hs(may_khach, nv, hs['id'])['ma'] is None        # kết quả của bìa cũ bị bỏ
     assert [v.trang_thai for v in _viec_bia(phien, hs['id'])] == ['cho']
@@ -426,7 +426,7 @@ def test_thu_hoi_ho_so_da_ocr_go_ket_qua(may_khach, nv, dia_ban, phien, goi_y):
     r = may_khach.post(f'/api/v1/tiep-nhan/{a["id"]}/thu-hoi', headers=nv, json={})
     assert r.status_code == 409 and r.json()['ma'] == 'dang_ocr'
     v.trang_thai = 'xong'
-    po = M.OcrSession(dia_ban_id=dia_ban.id, ma=config.phien_ocr_cua('Thôn Một'), manifest={
+    po = M.OcrSession(dia_ban_id=dia_ban.id, ma=config.ocr_session_of('Thôn Một'), manifest={
         'don_vi': 'Thôn Một', 'files': [{'duong_dan': 'AB 10000001/AB 10000001 - GCN.pdf', 'ten_file': 'AB 10000001 - GCN.pdf',
                                          'ma_ho_so': 'AB 10000001'},
                                         {'duong_dan': 'XY 9/XY 9 - GCN.pdf', 'ten_file': 'XY 9 - GCN.pdf', 'ma_ho_so': 'XY 9'}]})
@@ -553,13 +553,13 @@ def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, ap
     luc_doc, lenh_dang = [], {}
     if not HTTP:                                       # thứ tự trong máy chủ: chỉ xem được trong tiến trình
         gy = TN.mod('goi_y_ma')
-        doc_cu = gy.doc_ma
+        doc_cu = gy.read_code
         nha_may = app_thu.state.session_factory
 
         def con_cho():                                 # lệnh còn mà chưa báo xong
             with nha_may() as p:
                 return p.execute(select(M.Tripod.lenh_id).where(M.Tripod.lenh_id == lenh_dang['l'], M.Tripod.lenh_xong.is_(False))).first()
-        gy.doc_ma = lambda anh, *a, **k: luc_doc.append(con_cho()) or doc_cu(anh, *a, **k)     # monkeypatch của gia_lap hoàn lại
+        gy.read_code = lambda anh, *a, **k: luc_doc.append(con_cho()) or doc_cu(anh, *a, **k)     # monkeypatch của gia_lap hoàn lại
     for than, loai in (({'ho_so_id': hs['id'], 'loai': 'gcn'}, 'GCN'), ({'ho_so_id': hs['id'], 'loai': 'GT'}, 'GT')):
         th = threading.Thread(target=chup, args=(than,))
         th.start()

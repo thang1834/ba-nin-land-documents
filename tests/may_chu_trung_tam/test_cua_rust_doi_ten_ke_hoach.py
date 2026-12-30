@@ -1,5 +1,5 @@
 """Bảng kế hoạch đổi tên tính lại theo ô sửa qua cửa Rust (`POST /viec/{id}/doi-ten/ke-hoach` — rust/crates/may_chu/src/tuyen_ghi/
-doi_ten_ke_hoach.rs) trùng từng byte bản Python (may_tho.ke_hoach_doi_ten = doi_ten_gcn.tinh_lai + _xu_ly_trung + tom_tat_ke_hoach): chắc,
+doi_ten_ke_hoach.rs) trùng từng byte bản Python (may_tho.ke_hoach_doi_ten = doi_ten_gcn.recalculate + _process_duplicates + plan_summary): chắc,
 cần kiểm (tick / chưa tick), chưa có mã, chưa đọc, sửa tay, mã gõ sai dạng, đã đúng tên, trùng tên mới, trùng mã chuyển vào _trung (kể cả
 tên đã có trong _trung), GCN tách / đã tách, nối -GCN. Không ghi gì: so cả ảnh chụp mọi bảng. Bỏ qua khi chưa dựng nhị phân."""
 

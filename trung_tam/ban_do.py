@@ -51,14 +51,14 @@ PARCEL_COLUMN = ('so_thua', 'so_khac', 'ma_loai_dat', 'dien_tich', 'dien_tich_ti
             'tam')
 NO_SET_YET = 'Chưa có bộ bản đồ nào trên máy chủ trung tâm — quản trị viên đẩy bản đồ lên bằng lệnh day_len.'
 MAX_DATA_CACHE = 4                       # số (địa bàn, TDP) giữ dữ liệu ghép / bản gọn trong nhớ (Cẩm Lý một bản ~ vài chục MB)
-CELL_OWNER_ASSIGNMENT = {'chu': 'Tên chủ', 'ghi_chu': 'Ghi chú'}          # ô trên thẻ → cột (như ui/api/routers/ban_do.COT_MAY)
+CELL_OWNER_ASSIGNMENT = {'chu': 'Tên chủ', 'ghi_chu': 'Ghi chú'}          # ô trên thẻ → cột (như ui/api/routers/ban_do.COLUMN_MACHINE)
 CELL_FORM_STATUS = {'trang_thai': 'Trạng thái đơn', 'in_lai': 'In lại', 'ghi_chu_don': 'Ghi chú đơn'}  # ô tab Tiến độ đơn → cột (13/12/2026)
 FORM_STATUS = ('', 'đã thu đơn', 'đã thu hồi', 'đã scan gcn', 'đã kiểm, chưa ký', 'bán', 'đất đấu thầu')  # '' = chưa đánh dấu
 REPRINT = ('', 'đã in', 'chưa in')                                       # '' = chưa đánh dấu
 MAX_BATCH = 5000                   # số thửa tối đa một lần chuyển hàng loạt (D4: không giới hạn 200)
-COLUMN_OWNER_ASSIGNMENT = (*CELL_OWNER_ASSIGNMENT.values(), 'Thông tin chủ', *CELL_FORM_STATUS.values())  # cột giữ ở quy_chu_sua (= quy_chu.COT_SUA + ba cột trạng thái đơn)
+COLUMN_OWNER_ASSIGNMENT = (*CELL_OWNER_ASSIGNMENT.values(), 'Thông tin chủ', *CELL_FORM_STATUS.values())  # cột giữ ở quy_chu_sua (= quy_chu.COLUMN_EDIT + ba cột trạng thái đơn)
 LONG_OWNER_ASSIGNMENT_CELL = 2000                    # ký tự tối đa một ô
-OUTSIDE_LIST = 'Ngoài danh sách phân loại'   # = scripts/quy_chu.NGOAI_DS (test giữ khớp): 'Sheet' của quy chủ thửa ngoài danh sách phân loại
+OUTSIDE_LIST = 'Ngoài danh sách phân loại'   # = scripts/quy_chu.OUTSIDE_LIST (test giữ khớp): 'Sheet' của quy chủ thửa ngoài danh sách phân loại
 VN_TIME = timezone(timedelta(hours=7))   # lúc sửa ghi như cột Thời điểm của nhật ký quy chủ (giờ máy ở Việt Nam, không múi giờ)
 
 _KEY = threading.Lock()
@@ -150,14 +150,14 @@ def sets(session, db_id):
 
 
 def convert(db):
-    """Bảng quy đổi tờ của địa bàn như config.quy_doi_to: dia_ban.json "quy_doi_to" (cột cau_hinh) → QUY_DOI_TO[mã] → None."""
+    """Bảng quy đổi tờ của địa bàn như config.convert_sheet: dia_ban.json "convert_sheet" (cột cau_hinh) → SHEET_CONVERSION[mã] → None."""
     _, config, _ = error()
     v = (db.cau_hinh or {}).get('quy_doi_to')
-    return v if isinstance(v, dict) else config.QUY_DOI_TO.get(db.ma)
+    return v if isinstance(v, dict) else config.SHEET_CONVERSION.get(db.ma)
 
 
 def hamlet_sheet(session, db_id):
-    """[{'ten', 'to'}] — tờ 2 cấp của từng thôn có khai tờ (như config.doc_to_thon), theo thứ tự thôn."""
+    """[{'ten', 'to'}] — tờ 2 cấp của từng thôn có khai tờ (như config.read_sheet_villages), theo thứ tự thôn."""
     return [{'ten': t.ten, 'to': list(t.to_ban_do)} for t in session.execute(select(M.Hamlet).where(M.Hamlet.dia_ban_id == db_id)
                                                                               .order_by(M.Hamlet.thu_tu, M.Hamlet.id)).scalars() if t.to_ban_do]
 
@@ -229,14 +229,14 @@ def tdp_list(session, db_id):
 
 
 def choose_tdp(session, db, tdp):
-    """tdp gửi lên → tên TDP như trên máy chủ (so bằng config.chuan_tdp: hoa / thường, NFC); '' = cả xã; TDP không có phiên Bước 1 riêng
+    """tdp gửi lên → tên TDP như trên máy chủ (so bằng config.normalize_tdp: hoa / thường, NFC); '' = cả xã; TDP không có phiên Bước 1 riêng
     → 422 (ô Thôn / TDP chỉ liệt kê cac_tdp)."""
     tdp = str(tdp or '').strip()
     if not tdp:
         return ''
     _, config, _ = error()
     for t in tdp_list(session, db.id):
-        if config.chuan_tdp(t) == config.chuan_tdp(tdp):
+        if config.normalize_tdp(t) == config.normalize_tdp(tdp):
             return t
     raise wrong('tdp', 'Thôn / TDP này không có kết quả Bước 1 riêng trên máy chủ trung tâm — tải lại trang.')
 
@@ -244,7 +244,7 @@ def choose_tdp(session, db, tdp):
 def data(session, db_id, tdp='', cache=True):
     """{'gd1' (Bước 1 gộp theo TDP, đã phủ quy chủ), 'cap_nhat' (kèm tên của thửa ngoài danh sách), 'moi_nk', 'ngoai' (quy chủ của thửa
     ngoài danh sách phân loại), 'dot' ({TDP: phiên}), 'tdp', 'loi_gd1' (''), 'moc'} — như
-    du_lieu của máy chủ giao diện ở chế độ máy với TDP đang chọn `tdp` (đã qua chon_tdp). Nhớ theo (địa bàn, TDP) + mốc; bản nhớ chỉ đọc.
+    du_lieu của máy chủ giao diện ở chế độ máy với TDP đang chọn `tdp` (đã qua choose_tdp). Nhớ theo (địa bàn, TDP) + mốc; bản nhớ chỉ đọc.
     nho=False (lượt ghi, đọc phần chính giao dịch này vừa ghi — chưa commit): không cất vào nhớ."""
     timestamp = _timestamp(session, db_id)
     k = (db_id, tdp)
@@ -319,7 +319,7 @@ def overview(session, db):
         'tdp_ds': tdp_list(session, db.id),                       # ô Thôn / TDP (máy chủ trung tâm): TDP có phiên Bước 1 riêng
         # hộp Thêm bộ của trang Quản trị → Bộ bản đồ (như máy): tên = xã cũ chưa có bộ nào, màu kế tiếp trong bảng màu
         'goi_y_bo': {'ten': next((m['ten'] for m in (qd or {}).get('xa_cu', ()) if m['ten'] not in {x['ten'] for x in xa.values() if x}), ''),
-                     'mau': config.BAN_DO_BO_MAU[len(bo['bo']) % len(config.BAN_DO_BO_MAU)]},
+                     'mau': config.MAP_SET_COLORS[len(bo['bo']) % len(config.MAP_SET_COLORS)]},
         'su_kien_id': dong_bo.latest_event_id(session),     # con trỏ: trang nghe sự kiện 'ban_do' (quản trị viên vừa đẩy bản đồ mới)
     })
     return out
@@ -698,7 +698,7 @@ def _phone_format(session, db, way, ma_bo):
     return file, {'cach': '', 'bo': ma, 'ten': BD.set_name(bo, ma)}, {t: (ma, t, t) for t in by_remove[ma]}, ma == bo['chinh']
 
 
-DT_IN_PROGRESS = 2        # dạng tờ của app: tăng khi thêm / đổi trường (2 = thêm wgs84, mau, trang_thai — 16/11/2026) → mọi tờ đổi phien_ban, app tải lại
+DT_IN_PROGRESS = 2        # dạng tờ của app: tăng khi thêm / đổi trường (2 = thêm wgs84, mau, status — 16/11/2026) → mọi tờ đổi phien_ban, app tải lại
 
 
 def _phone_version(sha, timestamp, t):
@@ -801,12 +801,12 @@ def _card(session, db, data, tj, t):
         out['ly_do'] = 'tdp_khac'
     elif r is None:
         n = data['ngoai'].get(ma) or {}
-        out['o'] = {k: BD.T.chuan_so(n.get(c)) for k, c in CELL_OWNER_ASSIGNMENT.items()}
-        out['don'] = {k: BD.T.chuan_so(n.get(c)) for k, c in CELL_FORM_STATUS.items()}
+        out['o'] = {k: BD.T.normalize_register(n.get(c)) for k, c in CELL_OWNER_ASSIGNMENT.items()}
+        out['don'] = {k: BD.T.normalize_register(n.get(c)) for k, c in CELL_FORM_STATUS.items()}
     else:
         out['phien'] = data['dot'].get(r.get('TDP', ''), '')
-        out['o'] = {k: BD.T.chuan_so(r.get(c)) for k, c in CELL_OWNER_ASSIGNMENT.items()}
-        out['don'] = {k: BD.T.chuan_so(r.get(c)) for k, c in CELL_FORM_STATUS.items()}
+        out['o'] = {k: BD.T.normalize_register(r.get(c)) for k, c in CELL_OWNER_ASSIGNMENT.items()}
+        out['don'] = {k: BD.T.normalize_register(r.get(c)) for k, c in CELL_FORM_STATUS.items()}
     # người sửa trên máy chủ — chỉ khi giá trị đang hiện là của lần sửa đó (máy quản trị sửa muộn hơn thì không nêu tên)
     edit = session.execute(select(M.User.ho_ten, M.User.email, M.OwnerAssignmentEdit.gia_tri)
                         .join(M.OwnerAssignmentEdit, M.OwnerAssignmentEdit.nguoi_dung_id == M.User.id)
@@ -866,7 +866,7 @@ def write_owner_assignment_edit(session, user, db_id, ma, place, before, after):
 
 
 def save_owner_assignment(session, user, db, sheet_count, ma, value, root, way='', tdp=''):
-    """Như PUT /api/ban-do/quy-chu của máy (chế độ máy): chỉ ô đổi so với lúc mở thẻ (so bằng T.chuan_so); ô đổi mà giá trị hiện có khác
+    """Như PUT /api/ban-do/quy-chu của máy (chế độ máy): chỉ ô đổi so với lúc mở thẻ (so bằng T.normalize_register); ô đổi mà giá trị hiện có khác
     lúc mở thẻ (người khác vừa sửa) → 409 du_lieu_doi kèm `xung_dot` + `the` mới, không ghi. Khóa tư vấn theo thửa (pg_advisory_xact_lock,
     giữ tới hết giao dịch): hai người lưu cùng thửa thì người sau đọc giá trị của người trước rồi mới so. Ghi quy_chu_sua + nhật ký (trước
     / sau từng cột) + sự kiện 'quy_chu' (trang khác đang mở đọc lại thửa). Thửa không có trong danh sách phân loại (18/11/2026): ghi với
@@ -886,8 +886,8 @@ def save_owner_assignment(session, user, db, sheet_count, ma, value, root, way='
     if card['ly_do'] == 'tdp_khac':
         raise ApiError(422, 'khong_sua_duoc', f'Thửa thuộc TDP {card["tdp"]} — ngoài Thôn / TDP đang chọn. Đổi thôn ở ô Địa bàn làm việc đầu '
                      'trang để cập nhật.')
-    new = {k: BD.T.chuan_so(v) for k, v in value.items()}
-    root = {k: BD.T.chuan_so(root.get(k, '')) for k in CELL_OWNER_ASSIGNMENT}
+    new = {k: BD.T.normalize_register(v) for k, v in value.items()}
+    root = {k: BD.T.normalize_register(root.get(k, '')) for k in CELL_OWNER_ASSIGNMENT}
     change = [k for k in CELL_OWNER_ASSIGNMENT if k in new and new[k] != root[k]]
     if not change:
         return {'da_luu': [], 'cau': '', 'the': card, 'thua': None, 'xung_dot': []}
@@ -924,8 +924,8 @@ def save_form_status(session, user, db, sheet_count, ma, value, root, way='', td
     if card['ly_do'] == 'tdp_khac':
         raise ApiError(422, 'khong_sua_duoc', f'Thửa thuộc TDP {card["tdp"]} — ngoài Thôn / TDP đang chọn. Đổi thôn ở ô Địa bàn làm việc đầu '
                      'trang để cập nhật.')
-    new = {k: BD.T.chuan_so(v) for k, v in value.items()}
-    root = {k: BD.T.chuan_so(root.get(k, '')) for k in CELL_FORM_STATUS}
+    new = {k: BD.T.normalize_register(v) for k, v in value.items()}
+    root = {k: BD.T.normalize_register(root.get(k, '')) for k in CELL_FORM_STATUS}
     if new.get('trang_thai', '') not in FORM_STATUS:
         raise wrong('gia_tri', f'Trạng thái đơn phải là một trong: {", ".join(repr(x) for x in FORM_STATUS[1:])}.')
     if new.get('in_lai', '') not in REPRINT:
@@ -969,7 +969,7 @@ def change_status_form_batch(session, user, db, code_list, status=None, reprint=
         raise wrong('ma', 'Chưa chọn thửa nào.')
     if len(code_list) > MAX_BATCH:
         raise wrong('ma', f'Tối đa {MAX_BATCH} thửa một lần.')
-    code_list = sorted({BD.T.chuan_so(m) for m in code_list if BD.T.chuan_so(m)})
+    code_list = sorted({BD.T.normalize_register(m) for m in code_list if BD.T.normalize_register(m)})
     if any(len(m) > 80 for m in code_list):
         raise wrong('ma', 'Mã tờ-thửa tối đa 80 ký tự.')
     data_value = data(session, db.id, '', cache=False)
@@ -980,7 +980,7 @@ def change_status_form_batch(session, user, db, code_list, status=None, reprint=
         if rec is None:
             remove_through.append({'ma': ma, 'ly_do': 'Không có thửa này trong địa bàn.'})
             continue
-        before = {column: BD.T.chuan_so(rec.get(column)) for column in change}
+        before = {column: BD.T.normalize_register(rec.get(column)) for column in change}
         after = {column: v for column, v in change.items() if before[column] != v}
         if not after:
             remove_through.append({'ma': ma, 'ly_do': 'Đã đúng giá trị đã chọn — không cần đổi.'})
@@ -1009,10 +1009,10 @@ def apply_pull_sheet(session, user, db, tdp, will_pull):
     for ma in sorted(by_code):
         parcel_lock(session, db.id, ma)
         rec = data_value['gd1'].get(ma)
-        if rec is None or BD.T.chuan_so(rec.get('TDP')) != tdp:
+        if rec is None or BD.T.normalize_register(rec.get('TDP')) != tdp:
             remove_through.append({'ma': ma, 'ly_do': f'Thửa không thuộc TDP {tdp} trong danh sách phân loại — không kéo về.'})
             continue
-        before = {column: BD.T.chuan_so(rec.get(column)) for column in by_code[ma]}
+        before = {column: BD.T.normalize_register(rec.get(column)) for column in by_code[ma]}
         after = {column: x['tren_sheet'] for column, x in by_code[ma].items() if before[column] != x['tren_sheet']}
         if not after:
             continue
@@ -1034,13 +1034,13 @@ def owner_assignment_edit_list(session, db):
 
 
 def log_line_from_server(items, log):
-    """Chạy ở MÁY QUẢN TRỊ (day_len): ds = ds_quy_chu_sua của máy chủ, nhat_ky = dòng nhật ký quy chủ của máy (quy_chu.doc_nhat_ky) →
+    """Chạy ở MÁY QUẢN TRỊ (day_len): ds = ds_quy_chu_sua của máy chủ, nhat_ky = dòng nhật ký quy chủ của máy (quy_chu.read_journal) →
     các dòng nhật ký cần thêm: mỗi cột đã sửa trên máy chủ một dòng (Thời điểm = lúc sửa trên máy chủ, Máy = "Máy chủ trung tâm · <người>",
     Cũ = giá trị mới nhất của cột đó trong nhật ký máy lúc kéo). Dòng đã có (cùng mã, cột, giá trị, thời điểm) không thêm lại — kéo bao
     nhiêu lần cũng vậy. "Mới nhất" vẫn theo cột Thời điểm (quy_chu.moi_nhat): máy sửa cùng cột muộn hơn thì bản của máy vẫn thắng."""
     import quy_chu as QC
-    already_exists = {(d.get(QC.COT_MA), d.get('Cột'), d.get('Mới', ''), d.get('Thời điểm', '')) for d in log}
-    show, show_outside = QC.moi_nhat(log), QC.ngoai_danh_sach(log)
+    already_exists = {(d.get(QC.COLUMN_CODE), d.get('Cột'), d.get('Mới', ''), d.get('Thời điểm', '')) for d in log}
+    show, show_outside = QC.latest(log), QC.outside_list(log)
     out = []
     for r in items:
         g = r['gia_tri'] or {}
@@ -1049,7 +1049,7 @@ def log_line_from_server(items, log):
             if column not in COLUMN_OWNER_ASSIGNMENT or column not in g or (r['ma'], column, g[column], time) in already_exists:
                 continue
             out.append({'Thời điểm': time, 'Máy': f'Máy chủ trung tâm · {r["nguoi"]}' if r['nguoi'] else 'Máy chủ trung tâm',
-                        'TDP': g.get('TDP', ''), 'Phiên': g.get('Phiên', ''), 'Sheet': g.get('Sheet', ''), QC.COT_MA: r['ma'], 'Cột': column,
+                        'TDP': g.get('TDP', ''), 'Phiên': g.get('Phiên', ''), 'Sheet': g.get('Sheet', ''), QC.COLUMN_CODE: r['ma'], 'Cột': column,
                         'Cũ': old.get(column, ''), 'Mới': g[column]})
     return out
 
@@ -1058,21 +1058,21 @@ def log_line_from_server(items, log):
 def read_machine(root, ma):
     """Bản đồ của địa bàn `ma` trong thư mục dự án `goc` (chạy ở máy quản trị — lệnh day_len) → {'chinh', 'bo': [{'ma', 'ten', 'mau',
     'xa_cu'?, 'to': {tờ: đường dẫn JSON}}], 'phan_loai': [{'tdp', 'phien', 'luc', 'dong'}], 'quy_chu': {mã: …}, 'loi': [câu]}. Bộ theo
-    bo_ban_do.json (config.doc_bo_ban_do); Bước 1 = phiên mới nhất của từng TDP (paths.list_tdp, kể cả phiên chưa gắn TDP) đọc bằng
+    bo_ban_do.json (config.read_map_set); Bước 1 = phiên mới nhất của từng TDP (paths.list_tdp, kể cả phiên chưa gắn TDP) đọc bằng
     BD.load_step1, 'luc' = lúc Bước 1 của phiên đó chạy ('thoi_gian' của phan_loai.json, giờ máy 'YYYY-MM-DDTHH:MM:SS'; '' khi không có) —
     máy chủ so với lượt Bước 1 chạy ở máy thợ (giu_buoc_1_may_tho); quy chủ = giá trị mới nhất của nhật ký quy chủ (quy_chu.moi_nhat) —
     đúng những thứ trang Bản đồ trên máy ghép."""
     BD, config, paths = error()
     import quy_chu as QC
-    dd = config.duong_dan(root, ma)
-    cfg = config.doc_bo_ban_do(dd['BAN_DO_DIR'])
+    dd = config.paths(root, ma)
+    cfg = config.read_map_set(dd['MAP_DIR'])
     out = {'chinh': cfg['chinh'], 'bo': [], 'phan_loai': [], 'quy_chu': {}, 'loi': []}
     for m, b in cfg['bo'].items():
-        folder = config.thu_muc_bo_ban_do(m, dd['INPUT_BAN_DO'], dd['BAN_DO_DIR'])['JSON']
+        folder = config.map_set_folder(m, dd['INPUT_MAP'], dd['MAP_DIR'])['JSON']
         sheet = {f.stem: f for f in sorted(folder.glob('*.json'))} if folder.is_dir() else {}
         out['bo'].append({'ma': m, 'ten': b['ten'], 'mau': b['mau'], **({'xa_cu': b['xa_cu']} if 'xa_cu' in b else {}), 'to': sheet})
-    for tdp, sessions in paths.list_tdp(include_unassigned=True, dot_dir=dd['DOT_DIR']).items():
-        f = config.thu_muc_dot(sessions[0], dd['DOT_DIR'])['PHAN_LOAI'] / config.PHAN_LOAI_FILE
+    for tdp, sessions in paths.list_tdp(include_unassigned=True, dot_dir=dd['BATCH_DIR']).items():
+        f = config.batch_folder(sessions[0], dd['BATCH_DIR'])['CLASSIFICATION'] / config.CLASSIFICATION_FILE
         try:
             time = str(json.loads(f.with_name('phan_loai.json').read_text(encoding='utf-8')).get('thoi_gian') or '')
         except (OSError, ValueError, AttributeError):
@@ -1082,7 +1082,7 @@ def read_machine(root, ma):
         except (OSError, ValueError, KeyError) as e:
             out['loi'].append(f'Không đọc được kết quả Bước 1 phiên {sessions[0]}: {e}')
     try:
-        out['quy_chu'] = latest_by_column(QC.doc_nhat_ky(dd['BAN_DO_NHAT_KY']))
+        out['quy_chu'] = latest_by_column(QC.read_journal(dd['MAP_JOURNAL']))
     except (OSError, ValueError) as e:
         out['loi'].append(f'Không đọc được nhật ký quy chủ: {e}')
     return out
@@ -1091,14 +1091,14 @@ def read_machine(root, ma):
 def latest_by_column(log):
     """quy_chu.moi_nhat kèm 'luc' = {cột: Thời điểm của lần sửa cuối cột đó} — máy chủ ghép từng cột với phần sửa trên máy chủ theo lúc
     sửa (ghep_quy_chu); Thời điểm của thửa chỉ là lần sửa cuối của bất kỳ cột nào. Kèm tên của thửa ngoài danh sách phân loại
-    (quy_chu.ngoai_danh_sach, mang 'Sheet' = NGOAI_DS — thửa đã có trong moi_nhat thì bỏ): bản web cũng thấy tên gõ trên máy."""
+    (quy_chu.outside_list, mang 'Sheet' = NGOAI_DS — thửa đã có trong moi_nhat thì bỏ): bản web cũng thấy tên gõ trên máy."""
     import quy_chu as QC
-    out = QC.moi_nhat(log)
-    for ma, d in QC.ngoai_danh_sach(log).items():
+    out = QC.latest(log)
+    for ma, d in QC.outside_list(log).items():
         out.setdefault(ma, {**d, 'TDP': '', 'Phiên': '', 'Sheet': OUTSIDE_LIST})
     for d in QC._by_time(log):
-        ma, column = d.get(QC.COT_MA), d.get('Cột')
-        if ma in out and column in QC.COT_SUA and (d.get('Sheet') == OUTSIDE_LIST) == (out[ma].get('Sheet') == OUTSIDE_LIST):
+        ma, column = d.get(QC.COLUMN_CODE), d.get('Cột')
+        if ma in out and column in QC.COLUMN_EDIT and (d.get('Sheet') == OUTSIDE_LIST) == (out[ma].get('Sheet') == OUTSIDE_LIST):
             out[ma].setdefault('luc', {})[column] = d.get('Thời điểm', '')
     return out
 
@@ -1369,8 +1369,8 @@ def check_parcel_number_mismatch_machine(root, ma):
     bo = {'chinh': bd['chinh'], 'bo': {b['ma']: {k: v for k, v in b.items() if k not in ('ma', 'to')} for b in bd['bo']}}
     by_remove = {b['ma']: list(b['to']) for b in bd['bo']}
     file = {(b['ma'], str(t)): f for b in bd['bo'] for t, f in b['to'].items()}
-    dd = config.duong_dan(root, ma)
-    hc = BD.two_level_sheets(bo, by_remove, config.quy_doi_to(ma, dd['DIA_BAN_PATH']))
+    dd = config.paths(root, ma)
+    hc = BD.two_level_sheets(bo, by_remove, config.convert_sheet(ma, dd['LOCALITY_PATH']))
     if hc:
         layer_main = [(ng[0]['bo'], ng[0]['to_cu'], sheet_show) for sheet_show, ng in hc.items()]
     elif bd['chinh']:
@@ -1570,15 +1570,15 @@ def keep_step1_worker(session, db, tdp_list):
     cfg = error()[1]
     # cùng khóa với may_tho.ghi_phan_loai_sau_buoc_1: lượt đẩy và một việc Bước 1 báo xong cùng lúc thì lần lượt, không mất phần của nhau
     session.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'phan_loai:{db.id}'})
-    show = {cfg.chuan_tdp(t): (t, p) for t, p in session.execute(select(M.ParcelClassification.tdp, M.ParcelClassification.phien)
+    show = {cfg.normalize_tdp(t): (t, p) for t, p in session.execute(select(M.ParcelClassification.tdp, M.ParcelClassification.phien)
                                                                 .where(M.ParcelClassification.dia_ban_id == db.id).distinct())}
     worker = {}
     if show:
         for nk in session.execute(select(M.AuditLog).where(M.AuditLog.dia_ban_id == db.id, M.AuditLog.doi_tuong == 'ban_do',
                                                        M.AuditLog.hanh_dong == 'tho_buoc_1').order_by(M.AuditLog.id.desc())).scalars():
             pl = (nk.sau or {}).get('phan_loai') or {}
-            worker.setdefault(cfg.chuan_tdp(pl.get('tdp') or ''), (pl.get('phien'), nk.luc))
-    gui = {cfg.chuan_tdp(d['tdp']): d for d in tdp_list}
+            worker.setdefault(cfg.normalize_tdp(pl.get('tdp') or ''), (pl.get('phien'), nk.luc))
+    gui = {cfg.normalize_tdp(d['tdp']): d for d in tdp_list}
     keep = []
     for k, (t, p) in show.items():
         if k not in worker or worker[k][0] != p:
@@ -1589,13 +1589,13 @@ def keep_step1_worker(session, db, tdp_list):
         keep.append({'tdp': t, 'phien': p, 'luc': time})
     if not keep:
         return list(tdp_list), []
-    key_keep = {cfg.chuan_tdp(g['tdp']) for g in keep}
+    key_keep = {cfg.normalize_tdp(g['tdp']) for g in keep}
     row = {g['tdp']: {} for g in keep}
     for t, ma, gt in session.execute(select(M.ParcelClassification.tdp, M.ParcelClassification.ma_to_thua, M.ParcelClassification.gia_tri)
                                    .where(M.ParcelClassification.dia_ban_id == db.id, M.ParcelClassification.tdp.in_(list(row))).order_by(M.ParcelClassification.id)):
         row[t][ma] = gt
     return ([{'tdp': g['tdp'], 'phien': g['phien'], 'dong': row[g['tdp']]} for g in keep]
-            + [d for d in tdp_list if cfg.chuan_tdp(d['tdp']) not in key_keep]), keep
+            + [d for d in tdp_list if cfg.normalize_tdp(d['tdp']) not in key_keep]), keep
 
 
 def notify_change(session, user, db, action, summary):

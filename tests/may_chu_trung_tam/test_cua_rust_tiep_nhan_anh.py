@@ -35,7 +35,7 @@ def _jpeg(w, h, mau):
     return b.getvalue()
 
 
-ANH = [_jpeg(120 + i, 90 + i, (20 * i, 200 - 15 * i, 60)) for i in range(12)]      # nắn theo GOC còn cạnh ≥ 32 (nan.CANH_TOI_THIEU)
+ANH = [_jpeg(120 + i, 90 + i, (20 * i, 200 - 15 * i, 60)) for i in range(12)]      # nắn theo GOC còn cạnh ≥ 32 (nan.SIDE_TO_MISSING)
 LAM_RO = [_jpeg(50, 32, (1, 2, 3)), _jpeg(52, 33, (9, 8, 7)), _jpeg(30, 20, (5, 5, 5))]
 MAT = hashlib.sha256(b'tep khong con trong kho').hexdigest()
 GOC = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
@@ -366,14 +366,14 @@ def test_hang_so_khop_ban_python():
     assert f'NGAY_GIU_ANH: i32 = {TN.IMAGE_KEEP_DAYS};' in chu
     assert f'LECH_THE: f64 = {TN.CARD_MISMATCH};' in chu
     nan = TN.mod('nan')
-    for cau in (nan.CAU_THU_TU, 'Cần đủ 4 góc, mỗi góc hai số', 'Góc nằm ngoài ảnh — chấm lại trong ảnh',
+    for cau in (nan.SENTENCE_ORDER, 'Cần đủ 4 góc, mỗi góc hai số', 'Góc nằm ngoài ảnh — chấm lại trong ảnh',
                 'Vùng chọn quá nhỏ — chấm đúng 4 góc tờ giấy'):
         assert f'"{cau}"' in chu, cau
-    assert nan.DIEN_TICH_TOI_THIEU == 0.05 and '< 0.05' in chu
+    assert nan.AREA_TO_MISSING == 0.05 and '< 0.05' in chu
 
 
 def test_don_anh_nhuong_khi_viec_nen_qua_hang(may):
-    """Kiểm chéo #931: TRUNG_TAM_NEN_HANG_VIEC=1 (bản Python xếp việc xoa_anh thay vì xóa tệp sau commit) → tuyến Dọn ảnh cũ của cửa
+    """Kiểm chéo #931: TRUNG_TAM_NEN_HANG_VIEC=1 (bản Python xếp việc delete_image thay vì xóa tệp sau commit) → tuyến Dọn ảnh cũ của cửa
     nhường Python trước lần ghi đầu; không đặt thì cửa tự trả lời."""
     c = _gieo_anh(may)
     cua2 = Cua(may.cong_py, {**may.bien, 'BANIN_CUA_TAT': 'rust ghi *', 'TRUNG_TAM_NEN_HANG_VIEC': '1'}, may.tm / 'cua_nen.log')

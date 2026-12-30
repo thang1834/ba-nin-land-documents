@@ -65,26 +65,26 @@ def _dung_du_lieu(phien):
     phien.add(db)
     phien.flush()
     phien.add(M.Hamlet(dia_ban_id=db.id, ten='Thôn A', thu_tu=0, thon_cu={'Cũ B': ['1']}))
-    ocr = {'Sheet nguồn': T.SHEET_OCR, 'Tình trạng cấp GCN': 'Đã cấp', T.DA_THU: T.DA_THU}
+    ocr = {'Sheet nguồn': T.SHEET_OCR, 'Tình trạng cấp GCN': 'Đã cấp', T.COLLECTED_GCN: T.COLLECTED_GCN}
     TD.import_ledger(phien, db, {
         T.TRACKER_SHEET: [
             _dong_so('12_34', 'Nguyễn Văn Giả'), _dong_so('47_5', 'Trần Thị Giả', **{'Diện tích': '1182'}),
-            _dong_so('12_35', 'Nguyễn Văn Giả', **{T.HO_SO_GCN: 'KHÁC 1', T.PHIEN_GCN: 'ocr_b'}),
-            _dong_so('12_36', **{T.DA_THU: 'Không áp dụng'}),
+            _dong_so('12_35', 'Nguyễn Văn Giả', **{T.DOSSIER_GCN: 'KHÁC 1', T.SESSION_GCN: 'ocr_b'}),
+            _dong_so('12_36', **{T.COLLECTED_GCN: 'Không áp dụng'}),
             _dong_so('134_6', 'Lê Văn Khác', 'Xã Vũ Giả', **{'Ghi chú': 'ghi tay'}),
             _dong_so('181_7', 'Chủ Cũ', 'Xã Đan Giả'), _dong_so('12_37', 'Phạm Văn Giả'), _dong_so('12_38', 'Phạm Văn Giả'),
-            _dong_so('12_39', 'Phạm Thị Trùng', **{T.HO_SO_GCN: 'HS20', T.PHIEN_GCN: 'ocr_cu', T.DA_THU: T.DA_THU, T.TEN_FILE_GCN: 'tay.pdf'}),
-            _dong_so('12_40', 'Vũ Thị Giả'), _dong_so('12_41', **{T.DON_DKDD: 'CHUACOGIAY_01234_9_9', T.DA_THU_CCCD: T.DA_THU_CCCD}),
-            _dong_so('12_42', 'Nguyễn Văn Giả', 'Xã Vũ Giả'), _dong_so('12_43'), _dong_so('12_44'), _dong_so('12_45', **{T.DA_THU: ''})],
+            _dong_so('12_39', 'Phạm Thị Trùng', **{T.DOSSIER_GCN: 'HS20', T.SESSION_GCN: 'ocr_cu', T.COLLECTED_GCN: T.COLLECTED_GCN, T.FILENAME_GCN: 'tay.pdf'}),
+            _dong_so('12_40', 'Vũ Thị Giả'), _dong_so('12_41', **{T.DKDD_FORM: 'CHUACOGIAY_01234_9_9', T.COLLECTED_CCCD: T.COLLECTED_CCCD}),
+            _dong_so('12_42', 'Nguyễn Văn Giả', 'Xã Vũ Giả'), _dong_so('12_43'), _dong_so('12_44'), _dong_so('12_45', **{T.COLLECTED_GCN: ''})],
         T.OCR_SHEET: [
-            _dong_so('250_1', **ocr, **{T.HO_SO_GCN: 'HS12', T.PHIEN_GCN: 'ocr_cu', 'Ghi chú': 'Thêm từ hồ sơ'}),
-            _dong_so('250_2', **ocr, **{T.HO_SO_GCN: 'HS99', T.PHIEN_GCN: 'ocr_cu'})]})
+            _dong_so('250_1', **ocr, **{T.DOSSIER_GCN: 'HS12', T.SESSION_GCN: 'ocr_cu', 'Ghi chú': 'Thêm từ hồ sơ'}),
+            _dong_so('250_2', **ocr, **{T.DOSSIER_GCN: 'HS99', T.SESSION_GCN: 'ocr_cu'})]})
     dl = da_lam.DaLam('Bieu 1.xlsx', 'BIEU 01')
     for d in ({'dong': 5, 'ma': 'HS 09', 'to_thua': '12_43', 'chu': 'A', 'dia_chi': 'Thôn A'},
               {'dong': 6, 'ma': '', 'to_thua': '12_44', 'chu': None, 'dia_chi': None}):
         if d['ma']:
             dl.ma.setdefault(da_lam.khoa_ma(d['ma']), []).append(d)
-        dl.to_thua.setdefault(d['to_thua'], []).append(d)
+        dl.sheet_parcel.setdefault(d['to_thua'], []).append(d)
     SS.import_done(phien, db, dl)
 
     thua = {'T': '12', 'V': '12', 'AA': 86.3, 'Z': 'ONT', 'X': 'Thôn A, xã Cẩm Giả, huyện H'}
@@ -223,9 +223,9 @@ def test_hai_duong_cho_ra_cung_mot_so(phien, ket_noi, app_thu, kho, monkeypatch,
     dong = {(t, k): g for t, _, k, _, g, *_ in moi['so']}
     assert dong[(T.TRACKER_SHEET, '134_6')]['Ghi chú'].startswith('ghi tay; GCN HS07: ')
     assert 'đứng tên: 12_34' in dong[(T.OCR_SHEET, '300_1')]['Ghi chú'] and dong[(T.OCR_SHEET, '300_1')]['Diện tích'] == '86.3'
-    assert dong[(T.OCR_SHEET, '250_1')][T.PHIEN_GCN] == GCN and dong[(T.TRACKER_SHEET, '12_35')][T.HO_SO_GCN] == 'KHÁC 1'
-    assert (dong[(T.OCR_SHEET, '302_3')][T.HO_SO_GCN], dong[(T.OCR_SHEET, '302_3')][T.DON_DKDD]) == ('HS23', 'CHUACOGIAY_01234_302_3')
-    assert dong[(T.TRACKER_SHEET, '12_40')][T.DON_DKDD] == 'CHUACOGIAY_01234_12_40' and dong[(T.TRACKER_SHEET, '181_7')][T.HO_SO_GCN] == 'HS08'
+    assert dong[(T.OCR_SHEET, '250_1')][T.SESSION_GCN] == GCN and dong[(T.TRACKER_SHEET, '12_35')][T.DOSSIER_GCN] == 'KHÁC 1'
+    assert (dong[(T.OCR_SHEET, '302_3')][T.DOSSIER_GCN], dong[(T.OCR_SHEET, '302_3')][T.DKDD_FORM]) == ('HS23', 'CHUACOGIAY_01234_302_3')
+    assert dong[(T.TRACKER_SHEET, '12_40')][T.DKDD_FORM] == 'CHUACOGIAY_01234_12_40' and dong[(T.TRACKER_SHEET, '181_7')][T.DOSSIER_GCN] == 'HS08'
 
 
 def test_hai_duong_giu_o_nguoi_khac_vua_sua_va_ghi_them_luot(phien, ket_noi, app_thu, kho, monkeypatch, du_lieu):
@@ -237,7 +237,7 @@ def test_hai_duong_giu_o_nguoi_khac_vua_sua_va_ghi_them_luot(phien, ket_noi, app
     def giua_chung():
         with app_thu.state.session_factory.begin() as p:
             bg = p.execute(select(M.ParcelTracking).where(M.ParcelTracking.ma_to_thua == '12_34')).scalar_one()
-            for k, v in TD.value_after(bg, {T.HO_SO_GCN: 'NGƯỜI KHÁC', 'Ghi chú': 'vừa gõ'}).items():
+            for k, v in TD.value_after(bg, {T.DOSSIER_GCN: 'NGƯỜI KHÁC', 'Ghi chú': 'vừa gõ'}).items():
                 setattr(bg, k, v)
             p.add(M.ParcelTracking(dia_ban_id=db_id, tab=T.OCR_SHEET, ma_to_thua='300_1', thu_tu=2, **TD._row_values(_dong_so('300_1'))))
             assert so_nen.schedule_update(p, None, p.get(M.OcrSession, po_id), BANG) is True
@@ -261,8 +261,8 @@ def test_hai_duong_giu_o_nguoi_khac_vua_sua_va_ghi_them_luot(phien, ket_noi, app
     kq, cac_viec = moi['viec']
     assert kq['so']['giu_cua_nguoi_khac'] > 0 and [x[0] for x in cac_viec] == ['xong', 'cho'] and cac_viec[0][1] == {'bang': BANG, 'lai': True}
     dong = {(t, k): g for t, _, k, _, g, *_ in moi['so']}
-    assert dong[(T.TRACKER_SHEET, '12_34')][T.HO_SO_GCN] == 'NGƯỜI KHÁC' and dong[(T.TRACKER_SHEET, '12_34')]['Ghi chú'] == 'vừa gõ'
-    assert T.HO_SO_GCN not in dong[(T.OCR_SHEET, '300_1')]                                        # thửa lượt khác vừa thêm: không đè
+    assert dong[(T.TRACKER_SHEET, '12_34')][T.DOSSIER_GCN] == 'NGƯỜI KHÁC' and dong[(T.TRACKER_SHEET, '12_34')]['Ghi chú'] == 'vừa gõ'
+    assert T.DOSSIER_GCN not in dong[(T.OCR_SHEET, '300_1')]                                        # thửa lượt khác vừa thêm: không đè
 
 
 @pytest.mark.parametrize('hong', ['go_so', 'mat_tong_ket', 'mat_bang', 'json_hong'])
@@ -296,13 +296,13 @@ def test_duong_moi_loi_thi_viec_loi_kem_vet(phien, app_thu, kho, monkeypatch, du
     db, po = du_lieu
     _, T = TD.error()
     cfg, _, _ = SS.error()
-    truoc, so = (cfg.DIA_BAN, cfg.DATA_ROOT, cfg.DIA_BAN_PATH), _so(phien, db)
-    monkeypatch.setattr(T, '_o_tep', lambda *a: 1 / 0)
+    truoc, so = (cfg.LOCALITY, cfg.DATA_ROOT, cfg.LOCALITY_PATH), _so(phien, db)
+    monkeypatch.setattr(T, '_cell_file', lambda *a: 1 / 0)
     kq = _chay(phien, app_thu.state.session_factory, kho, po[GCN], BANG)
     assert kq['trang_thai'] == 'loi' and 'báo quản trị viên' in kq['loi'] and kq['cau'] == so_nen.ERROR_MESSAGE.split(': ', 1)[1]
     v = phien.execute(select(M.Job)).scalar_one()
     assert 'ZeroDivisionError' in v.ket_qua['nhat_ky']
-    assert (cfg.DIA_BAN, cfg.DATA_ROOT, cfg.DIA_BAN_PATH) == truoc and _so(phien, db) == so
+    assert (cfg.LOCALITY, cfg.DATA_ROOT, cfg.LOCALITY_PATH) == truoc and _so(phien, db) == so
 
 
 def test_duong_moi_chi_ghi_dong_that_su_doi(phien, app_thu, kho, monkeypatch, du_lieu):
@@ -323,7 +323,7 @@ def test_duong_moi_chi_ghi_dong_that_su_doi(phien, app_thu, kho, monkeypatch, du
 
 @pytest.mark.nhieu_ket_noi
 def test_rust_cap_nhat_so_trung_python(phien, engine_thu, url_thu, app_thu, kho, monkeypatch):
-    """Thân cap_nhat_so bản Rust (banin-may-chu lam-viec --mot-lan) trên cùng dữ liệu giả như hai đường Python: cùng chuỗi việc
+    """Thân update_number bản Rust (banin-may-chu lam-viec --mot-lan) trên cùng dữ liệu giả như hai đường Python: cùng chuỗi việc
     GCN/DDK/bảng mới, kết quả việc (tóm tắt, số sửa/thêm/giữ, nhật ký lượt, câu trang Rà soát), sổ theo_doi_thua, nhật ký máy chủ và
     sự kiện theo_doi phải trùng bản Python đường thẳng. Chưa bật BANIN_VIEC_RUST production — test gọi thẳng nhị phân."""
     exe = _nhi_phan()

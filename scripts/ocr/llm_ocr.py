@@ -14,15 +14,15 @@ kiem_ket_noi chỉ kiểm kết nối (GET /models — trang Chạy bước OCR 
 nhỏ — Bước 4 gọi trước khi chạy.
 
 Cách dùng: transcribe(image_path, loai_anh='gcn') → (text, 'tên-nhà-cung-cấp:model') hoặc (None, lý do). loai_anh: loại ảnh gửi đi
-(BM-10, 01/12/2026) — chỉ loại có trong config.LLM_DUOC_GUI mới gửi (bảng config.LLM_LOAI_ANH, docs/bao-mat-luu-tru.md mục 7); thiếu
+(BM-10, 01/12/2026) — chỉ loại có trong config.LLM_SEND_ALLOWED mới gửi (bảng config.LLM_IMAGE_KIND, docs/bao-mat-luu-tru.md mục 7); thiếu
 hay không được phép thì không gửi gì, ghi cảnh báo và trả (None, lý do).
 
 Số đếm lời gọi (28/11/2026, chỉ đo): mỗi yêu cầu gửi tới model được ghi_goi ghi lại — số token lấy từ khối usage của câu trả lời
 (doc_usage; không có thì "không rõ", không đoán), tên mô hình, thời gian, số ảnh — thành một dòng INFO (logger 'llm_ocr') và cộng vào
 các sổ đang mở (with dem_goi() as so: Bước 4 mở một sổ cho mỗi hồ sơ). Không ghi câu lệnh, ảnh hay chữ trả lời; không quy ra tiền.
 
-Giảm chi phí (PC-8 bước hai, 29/11/2026, tắt sẵn): config.LLM_NHO_DEM_PROMPT đặt câu lệnh thành tin system ở đầu yêu cầu (_nho_dem);
-transcribe(…, model=) đổi tên model cho mọi nhà cung cấp (config.LLM_MODEL_NHO — extract dùng cho câu hỏi hướng trang, trang GT).
+Giảm chi phí (PC-8 bước hai, 29/11/2026, tắt sẵn): config.LLM_CACHE_PROMPT đặt câu lệnh thành tin system ở đầu yêu cầu (_nho_dem);
+transcribe(…, model=) đổi tên model cho mọi nhà cung cấp (config.LLM_SMALL_MODEL — extract dùng cho câu hỏi hướng trang, trang GT).
 
 BANIN_LLM_RUST=1: transcribe / thu_model / kiem_ket_noi gửi và đọc trả lời bằng bản Rust (rust/crates/llm_ocr, scripts/llm_rust.py —
 bọc ở cuối file); tắt (mặc định) thì nguyên các hàm dưới.
@@ -59,7 +59,7 @@ PROMPT = (
 CORNER_PROMPT = ('Ảnh này là một trang giấy tờ. Chữ trên ảnh đang nằm theo hướng nào? Trả lời đúng MỘT số: 0 nếu chữ đọc được '
               'bình thường, 90 nếu phải xoay ảnh 90 độ ngược chiều kim đồng hồ để đọc, 270 nếu phải xoay 90 độ theo chiều kim '
               'đồng hồ, 180 nếu ảnh lộn ngược. Chỉ trả lời số.')
-# Lượt đọc lại dòng viết tay trên GCN (config.LLM_DOC_LAI_VIET_TAY): chỉ hai dòng, từng ký tự, không đoán
+# Lượt đọc lại dòng viết tay trên GCN (config.LLM_REREAD_HANDWRITING): chỉ hai dòng, từng ký tự, không đoán
 HANDWRITING_PROMPT = ('Ảnh là một trang Giấy chứng nhận quyền sử dụng đất. Chỉ chép lại đúng hai dòng sau nếu có trên ảnh, từng ký tự '
                    'kể cả phần viết tay, không đoán, không thêm gì khác: (1) dòng "<địa danh>, ngày ... tháng ... năm ..." (dòng ngày ký, '
                    'ngày/tháng/năm có thể viết tay); (2) dòng "Số vào sổ cấp GCN: ..." hoặc "Vào sổ cấp giấy chứng nhận ... Số ...". '
@@ -388,10 +388,10 @@ def record_call(prov, seconds, data=None, error='', image=1):
 
 
 def _remember_counter():
-    """config.LLM_NHO_DEM_PROMPT (PC-8 bước hai, tắt sẵn): câu lệnh cố định thành tin system đặt đầu yêu cầu, tin người dùng chỉ còn
+    """config.LLM_CACHE_PROMPT (PC-8 bước hai, tắt sẵn): câu lệnh cố định thành tin system đặt đầu yêu cầu, tin người dùng chỉ còn
     ảnh — phần đầu giống nhau ở mọi lời gọi cùng câu lệnh nên nhớ đệm được (9router → Claude: cache_control 1 giờ ở khối system cuối;
     OpenAI: tự nhớ đệm phần đầu ≥ 1.024 token). Tắt: câu lệnh và ảnh chung một tin người dùng như cũ."""
-    return bool(getattr(config, 'LLM_NHO_DEM_PROMPT', False))
+    return bool(getattr(config, 'LLM_CACHE_PROMPT', False))
 
 
 def _call_gemini(prov, b64, key, prompt=None):
@@ -459,12 +459,12 @@ CALLERS = {'gemini': _call_gemini, 'openai': _call_openai}
 
 
 def _send_image(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None):
-    """Phần gửi của transcribe (chỉ gọi qua transcribe — cổng loại ảnh LLM_DUOC_GUI ở cuối file).
+    """Phần gửi của transcribe (chỉ gọi qua transcribe — cổng loại ảnh LLM_SEND_ALLOWED ở cuối file).
     → (text, 'tên:model') hoặc (None, lý do). Thử lần lượt các nhà cung cấp có khóa.
     429/5xx: ngủ RETRY_WAIT rồi thử lại (tài khoản 9router mất đăng nhập — 'tai_khoan_9router' — thì không); hết giờ/lỗi mạng: thử lại đúng MỘT lần ngay với ảnh nhỏ hơn (config.LLM_RETRY_MAX_SIDE)
     rồi chuyển nhà cung cấp — không để một trang treo nhiều phút (đợt 22/10: 3 × 180 s + ngủ = 9,5 phút cho một trang).
     prompt: câu lệnh thay PROMPT (đọc lại dòng viết tay, hỏi hướng trang); max_side: cạnh dài ảnh gửi đi; model: tên model / combo
-    9router thay tên trong cấu hình (config.LLM_MODEL_NHO — model nhỏ cho việc dễ, PC-8 bước hai) — chỉ các nhà cung cấp kind 'openai'
+    9router thay tên trong cấu hình (config.LLM_SMALL_MODEL — model nhỏ cho việc dễ, PC-8 bước hai) — chỉ các nhà cung cấp kind 'openai'
     (9router); nhà cung cấp khác (Gemini gọi thẳng) bị bỏ qua ở lượt này, không còn nhà cung cấp nào → (None, lý do), nơi gọi dùng
     model chính."""
     providers = available_providers(providers)
@@ -514,18 +514,18 @@ def _send_image(image_path, providers=None, log=None, rotation=0, prompt=None, m
 
 try:                                              # BANIN_LLM_RUST=1: gửi / đọc trả lời bằng Rust (scripts/llm_rust.py); tắt (mặc định) thì nguyên hàm
     import llm_rust as _llm_rust
-    _send_image, test_model, check_connection = _llm_rust.chon(_send_image, test_model, check_connection)
+    _send_image, test_model, check_connection = _llm_rust.choose(_send_image, test_model, check_connection)
 except ImportError:
     pass
 
 
 def block_reason(image_type):
-    """Cổng loại ảnh (BM-10): '' khi loai_anh có trong config.LLM_DUOC_GUI, không thì câu lý do (không ghi loại / loại không được phép)."""
-    ok = tuple(getattr(config, 'LLM_DUOC_GUI', ()))
+    """Cổng loại ảnh (BM-10): '' khi loai_anh có trong config.LLM_SEND_ALLOWED, không thì câu lý do (không ghi loại / loại không được phép)."""
+    ok = tuple(getattr(config, 'LLM_SEND_ALLOWED', ()))
     if not image_type:
         return 'chặn gửi model: lời gọi không ghi loại ảnh (loai_anh=)'
     if image_type not in ok:
-        return f"chặn gửi model: loại ảnh '{image_type}' không có trong config.LLM_DUOC_GUI"
+        return f"chặn gửi model: loại ảnh '{image_type}' không có trong config.LLM_SEND_ALLOWED"
     return ''
 
 
@@ -538,7 +538,7 @@ def record_block(reason, log=None):
 
 def transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None, *, image_type=None):
     """→ (text, 'tên:model') hoặc (None, lý do). Như _gui_anh (bản Python hay cầu Rust), nhưng chỉ gửi khi loai_anh — loại ảnh, khóa của
-    config.LLM_LOAI_ANH ('gcn', 'gt', 'don', 'phieu_ke_thua') — có trong config.LLM_DUOC_GUI. Không ghi loai_anh hay loại không được phép:
+    config.LLM_IMAGE_KIND ('gcn', 'gt', 'don', 'phieu_ke_thua') — có trong config.LLM_SEND_ALLOWED. Không ghi loai_anh hay loại không được phép:
     không gửi gì, ghi một cảnh báo (logger 'llm_ocr': chỉ loại ảnh và lý do, không tên tệp / chữ) rồi trả (None, lý do) như khi model
     không đọc được. Bước 4 kiểm trước ở extract.read_pdf: file loại bị chặn không gọi tới đây, trang ghi trạng thái 'chan' (không tính là
     chưa OCR, OCR mới không gửi lại). Mọi nơi gọi trong mã nguồn ghi loai_anh= (test_llm_duoc_gui)."""

@@ -166,7 +166,7 @@ def merge_parcels(polygon, texts, land_type_code, sheet_number=None, total_parce
     frame = [hinh_hoc.bounding_box(p) for p in polygon]
     area = [abs(hinh_hoc.area(p)) for p in polygon]
     gom = [defaultdict(list) for _ in polygon]     # mỗi đa giác: loại → [(giá trị, level, là dòng đầu text node)]
-    position = [defaultdict(list) for _ in polygon]  # mỗi đa giác: 'so' / 'dien_tich' → [(giá trị, level, x, y)]
+    position = [defaultdict(list) for _ in polygon]  # mỗi đa giác: 'so' / 'area' → [(giá trị, level, x, y)]
     outside_label = Counter()
     number_label, area_label = [], []                      # mọi nhãn số thửa / diện tích của tờ, cả ngoài đa giác (_ghep_nhan_dat_nho)
     texts = nhan.decode_texts(texts)
@@ -300,7 +300,7 @@ def merge_parcels(polygon, texts, land_type_code, sheet_number=None, total_parce
 
 
 def _level_number(name):
-    """'Level 45' / '45' → '45'; tên level không phải số → tên đã strip (như xuat_ban_do.so_level)."""
+    """'Level 45' / '45' → '45'; tên level không phải số → tên đã strip (như xuat_ban_do.level_number)."""
     m = re.fullmatch(r'\s*(?:level\s*)?(\d+)\s*', name or '', re.I)
     return m.group(1) if m else (name or '').strip()
 

@@ -28,13 +28,13 @@ def test_file_luot_nhanh_con_ton_tai():
         'chon_shard_pytest', TESTS.parent / 'scripts' / 'ci' / 'chon_shard_pytest.py')
     shard_mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(shard_mod)
-    shards = shard_mod.chia_shard()
+    shards = shard_mod.split_shard()
     assert len(shards) == 3 and all(shards)
     flat = [f for s_ in shards for f in s_]
     assert len(flat) == len(set(flat)), 'file test nằm ở hai shard'
-    assert set(flat) == set(shard_mod.cac_file_test())
-    assert not (set(flat) & shard_mod.KHOA_DOCS_WORKFLOW)
-    loads = [sum(shard_mod._trong_so(TESTS.parent / f, f) for f in s_) for s_ in shards]
+    assert set(flat) == set(shard_mod.test_files())
+    assert not (set(flat) & shard_mod.DOCS_WORKFLOW_LOCK)
+    loads = [sum(shard_mod._weight(TESTS.parent / f, f) for f in s_) for s_ in shards]
     assert max(loads) <= min(loads) * 1.5, loads
     # #1671 durations Kiểm đầy đủ #807/#808 (30/12/2026): trọng số cũ cân
     # 1762/1762/1761 nhưng pytest 13m08s/21m52s/14m01s và
@@ -45,13 +45,13 @@ def test_file_luot_nhanh_con_ton_tai():
                  'tests/may_chu_trung_tam/test_trien_khai_rust.py',
                  'tests/may_chu_trung_tam/test_cua_rust_chia_gop_a5a6a7.py',
                  'tests/may_chu_trung_tam/test_day_len_rust_kiem_cheo.py'):
-        assert shard_mod.HE_SO_NANG[nang] > 1
+        assert shard_mod.HEAVY_WEIGHTS[nang] > 1
     shard_nang = {next(i for i, s_ in enumerate(shards) if f in s_) for f in (
         'tests/may_chu_trung_tam/test_van_hanh_rust.py',
         'tests/may_chu_trung_tam/test_trien_khai_rust.py',
         'tests/may_chu_trung_tam/test_cua_rust_chia_gop_a5a6a7.py')}
     assert len(shard_nang) == 3, shard_nang
-    ca_thuong = [sum(shard_mod._trong_so(TESTS.parent / f) for f in s_) for s_ in shards]
+    ca_thuong = [sum(shard_mod._weight(TESTS.parent / f) for f in s_) for s_ in shards]
     assert max(ca_thuong) <= min(ca_thuong) * 1.1, ca_thuong
     # Kiểm #782 startup failure: job.if không đọc được matrix — subset chỉ shard 1
     # phải bằng matrix động theo inputs, không điều kiện matrix ở job.if

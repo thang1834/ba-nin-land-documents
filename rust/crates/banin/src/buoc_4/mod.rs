@@ -29,7 +29,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use buoc_4_chung::{TRANG_KEYS, du};
+use buoc_4_chung::{PAGE_KEYS, du};
 use cau_hinh::duong_dan::thu_muc_dot;
 use cau_hinh::json::{self, J, Tu as JTu};
 use cau_hinh::nguon::tim_json_ho_so;
@@ -656,7 +656,7 @@ fn chu_trang<'a>(p: &'a JTu, k: &str) -> Kq<&'a str> {
 
 /// `dem_trang_json`
 fn dem_trang_json(hs_list: &[J]) -> Kq<Vec<(&'static str, i64)>> {
-    let mut st: Vec<(&'static str, i64)> = TRANG_KEYS.iter().map(|k| (*k, 0)).collect();
+    let mut st: Vec<(&'static str, i64)> = PAGE_KEYS.iter().map(|k| (*k, 0)).collect();
     let mut cong = |k: &str| {
         if let Some(x) = st.iter_mut().find(|x| x.0 == k) {
             x.1 += 1;

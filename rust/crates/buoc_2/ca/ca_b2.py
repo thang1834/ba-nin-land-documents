@@ -252,9 +252,9 @@ def o_cot(r, cot, la=0.05):
         return f'Thôn {r.choice(["Triệu", "Giếng", "Mỹ Sơn"])}, {r.choice(XA)}'
     if cot in T.DROPDOWNS:
         return r.choice(T.DROPDOWNS[cot] + [''])
-    if cot in (T.HO_SO_GCN, T.DON_DKDD):
+    if cot in (T.DOSSIER_GCN, T.DKDD_FORM):
         return r.choice(['AA 123456', 'CV 300012', 'CHUACOGIAY_07519_12_34', '00123', ''])
-    if cot in (T.PHIEN_GCN, T.PHIEN_DKDD):
+    if cot in (T.SESSION_GCN, T.SESSION_DKDD):
         return r.choice(['ocr_trieu', 'ddk_trieu', 'ocr_gieng', ''])
     if cot == 'Sheet nguồn':
         return r.choice(list(T.SOURCE_SHEETS) + [T.SHEET_OCR, f' {T.SHEET_OCR}'])
@@ -278,8 +278,8 @@ def bang_nguon(r, n_max=10, la=0.05):
     """Workbook nguồn Bước 1: {tên sheet: các dòng} (dòng 1 tiêu đề phụ, dòng 2 tiêu đề)."""
     cot_nguon = [c for c in T.SOURCE_COLUMNS if c not in ('Loại đất', 'Sheet nguồn')]
     if r.random() < 0.15:
-        cot_nguon = [c for c in cot_nguon if c not in r.sample(T.COT_DIEN, r.randint(1, 4))]
-    ten_sheet = [s for s in list(T.SOURCE_SHEETS) + list(T.SHEET_DIEN) + ['Cần rà soát'] if r.random() < 0.75]
+        cot_nguon = [c for c in cot_nguon if c not in r.sample(T.COLUMN_FILL, r.randint(1, 4))]
+    ten_sheet = [s for s in list(T.SOURCE_SHEETS) + list(T.SHEET_FILL) + ['Cần rà soát'] if r.random() < 0.75]
     so = {}
     for s in ten_sheet:
         x = r.random()
@@ -290,8 +290,8 @@ def bang_nguon(r, n_max=10, la=0.05):
             so[s] = [['tiêu đề']]
             continue
         td = tieu_de(r, cot_nguon) if r.random() < 0.5 else list(cot_nguon)
-        if s in T.SHEET_DIEN and r.random() < 0.5:
-            td = [c for c in td if c in ([KHOA] + T.COT_DIEN) or r.random() < 0.3]
+        if s in T.SHEET_FILL and r.random() < 0.5:
+            td = [c for c in td if c in ([KHOA] + T.COLUMN_FILL) or r.random() < 0.3]
         dong = [[r.choice([f'BẢNG {s}', None, 'x'])], td]
         for _ in range(r.randint(0, n_max)):
             if r.random() < 0.05:
@@ -365,7 +365,7 @@ def ca_read_source(r, tam, ten='read_source'):
     ghi_xlsx(so, d)
     bang = doc_lai(d)
     if ten == 'read_dien':
-        return ['read_dien', [bang]], ma_khung(T.read_dien(d))
+        return ['read_dien', [bang]], ma_khung(T.read_fill(d))
     src, in_, thoat = chay_in(T.read_source, d)
     if thoat is not None:
         return ['read_source', [bang]], {'thoat': str(thoat.code), 'in': dong_in(in_)}
@@ -386,12 +386,12 @@ def sua_so(r, duong):
     """Sửa sổ vừa ghi như người dùng sửa trong Excel (đổi tiêu đề sang cấu trúc cũ, xóa cột, đổi tên sheet, thêm dòng lạ)."""
     wb = openpyxl.load_workbook(duong)
     for ws in wb.worksheets:
-        if ws.title not in T.CAC_SHEET_THUA:
+        if ws.title not in T.SHEETS_PARCEL:
             continue
         x = r.random()
         if x < 0.15:
             for j in r.sample(range(1, ws.max_column + 1), r.randint(1, 3)):
-                ws.cell(1, j).value = r.choice(T.COT_DA_BO + ['Mã hồ sơ', 'Mã hồ sơ'])
+                ws.cell(1, j).value = r.choice(T.COLUMN_DONE_SET + ['Mã hồ sơ', 'Mã hồ sơ'])
         elif x < 0.25:
             ws.delete_cols(r.randint(1, ws.max_column))
         elif x < 0.3:
@@ -442,7 +442,7 @@ def nguon_va_so(r, tam):
             break
     else:
         return None
-    dien = T.read_dien(d)
+    dien = T.read_fill(d)
     existing = None
     if r.random() < 0.8:
         p = Path(tam) / 'THEO_DOI_GCN.xlsx'
@@ -511,7 +511,7 @@ def ca_ghi_dong(r, tam):
     return ['ghi_dong', [cot, [[[c, v] for c, v in d.items()] for d in dong]]], [ta_sheet(ws) for ws in da[-1].worksheets]
 
 
-# ---------------------------------------------------------------------------------------------------------------- danh_dau
+# ---------------------------------------------------------------------------------------------------------------- list_first
 def gia_tri_dong(r, k, la=0.05):
     d = {}
     for c in T.ALL_COLUMNS:
@@ -575,7 +575,7 @@ def ma_kq(kq):
 
 def ca_danh_dau_dong(r, tam=None, n_max=15):
     theo_tab = {}
-    for t in T.CAC_SHEET_THUA:
+    for t in T.SHEETS_PARCEL:
         if r.random() < (0.95 if t == T.TRACKER_SHEET else 0.4):
             theo_tab[t] = {}
             for _ in range(r.randint(0, n_max)):
@@ -588,15 +588,15 @@ def ca_danh_dau_dong(r, tam=None, n_max=15):
     khoa_co = [k for t in theo_tab.values() for k in t]
     cap, loai, thua, tep = tham_danh_dau(r, khoa_co, [])
     tham = [[[t, [[k, [[c, v] for c, v in d.items()]] for k, d in dong.items()]] for t, dong in theo_tab.items()], ma_tham_dd(cap, loai, thua, tep)]
-    so = T.SoDong(theo_tab)
+    so = T.RowRegister(theo_tab)
     try:
         kq, sua = T.danh_dau(so, cap, loai, thua, tep)
     except (KeyError, ValueError) as e:
         return ['danh_dau_dong', tham], {'loi': f'{type(e).__name__}: {e}'}
-    doi = [[t, [[k, [[c, v] for c, v in o.items()]] for k, o in so.doi[t].items()]] for t in T.CAC_SHEET_THUA]
+    doi = [[t, [[k, [[c, v] for c, v in o.items()]] for k, o in so.doi[t].items()]] for t in T.SHEETS_PARCEL]
     moi = [[k, [[c, v] for c, v in o.items()]] for k, o in so.moi.items()]
     o_doi = []
-    for t in T.CAC_SHEET_THUA:                         # như theo_doi.ap_so
+    for t in T.SHEETS_PARCEL:                         # như theo_doi.ap_so
         ds = []
         for k, o in so.doi[t].items():
             cu = so.goc[t][k]
@@ -626,14 +626,14 @@ def ca_danh_dau_bang(r, tam):
 
     def luu(wb, path, dau, backup_dir):
         giu['wb'] = wb
-    cu = T.luu_so
-    T.luu_so = luu
+    cu = T.save_register
+    T.save_register = luu
     try:
-        kq = T.danh_dau_da_thu(d, cap, Path(tam) / 'sao_luu', loai=loai, thua=thua, tep=tep)
+        kq = T.mark_collected(d, cap, Path(tam) / 'sao_luu', kind=loai, parcel=thua, file=tep)
     except (KeyError, ValueError) as e:
         return ['danh_dau_bang', tham], {'loi': f'{type(e).__name__}: {e}'}
     finally:
-        T.luu_so = cu
+        T.save_register = cu
     sua = 'wb' in giu
     so = xep_at(ta_so_nap(giu['wb'])) if sua else vao
     return ['danh_dau_bang', tham], {'kq': ma_kq(kq), 'sua': sua, 'so': so}
@@ -691,7 +691,7 @@ def ca_nho(r, tam=None):
                                                          '12.0', '١٢.0', '²', '0047', 12.0, -5.0, 1e16, float('nan'), '1 182,1'])
     if isinstance(v, dt.date) and not isinstance(v, dt.datetime):
         v = dt.datetime(v.year, v.month, v.day)
-    f = {'so_m2': T._so_m2, 'm2': T._m2, 'so': T._so, 'text': T.text, 'chuan_so': T.chuan_so, 's': T._s}[ten]
+    f = {'so_m2': T._number_m2, 'm2': T._m2, 'so': T._so, 'text': T.text, 'chuan_so': T.normalize_register, 's': T._s}[ten]
     try:
         kq = f(v)
     except ValueError:

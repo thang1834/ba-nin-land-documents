@@ -139,7 +139,7 @@ def _to(p):
 
 
 def _so(goc, kp, kr):
-    assert kr[0] != lenh_rust.MA_NHUONG, kr
+    assert kr[0] != lenh_rust.CODE_YIELD, kr
     assert kp[0] == kr[0] and _log(kp[1], goc / 'a') == _log(kr[1], goc / 'b'), (kp, kr)
     ten = sorted(p.name for p in (goc / 'a').glob('*.json'))
     assert ten == sorted(p.name for p in (goc / 'b').glob('*.json'))
@@ -211,7 +211,7 @@ def test_nhuong_khi_du_lieu_la(tmp_path, sua):
     if sua == 'raw_hong':
         (tmp_path / 'b' / 'raw' / '9.raw.json').write_bytes(b'{"doan": [')
     kr = _chay([nhi_phan(), 'xuat-ban-do', '--dgn', *files, '--out', str(tmp_path / 'b'), '--tu-raw'], BANIN_GOC=str(GOC))
-    assert kr == (lenh_rust.MA_NHUONG, '')
+    assert kr == (lenh_rust.CODE_YIELD, '')
     assert sorted(p.name for p in (tmp_path / 'b').iterdir()) == (['61.json', 'raw'] if sua == 'to_cu_hong' else ['raw'])
 
 

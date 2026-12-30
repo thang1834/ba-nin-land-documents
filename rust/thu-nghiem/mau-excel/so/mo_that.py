@@ -75,7 +75,7 @@ def pdf(a, b, thu):
         d.mkdir(parents=True)
         vao = d / f'vao{Path(f).suffix}'
         shutil.copy2(f, vao)
-        subprocess.run(excel_io.lenh_soffice('--convert-to', 'pdf', '--outdir', str(d), str(vao)), timeout=600, check=False, capture_output=True)
+        subprocess.run(excel_io.soffice_command('--convert-to', 'pdf', '--outdir', str(d), str(vao)), timeout=600, check=False, capture_output=True)
         p = pypdfium2.PdfDocument(d / 'vao.pdf')
         anh.append([np.asarray(t.render(scale=1.5, grayscale=True).to_pil()) for t in p])
     print('số trang:', len(anh[0]), len(anh[1]))

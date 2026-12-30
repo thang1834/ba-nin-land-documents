@@ -1,6 +1,6 @@
 """Chặn tiêm công thức (BM-9, docs/bao-mat-luu-tru.md mục "Chữ trong ô Excel / Sheet"): chữ tự do bắt đầu bằng = + - @ (OCR, người
 nhập, file nguồn) vào file Excel là Ô CHỮ nguyên văn — không thành công thức khi mở, đọc lại đúng từng ký tự; công thức cố ý của chương
-trình / của mẫu vẫn là công thức. Hàm dùng chung scripts/excel_io.py (chu_thuan, dat_chu, dong_chu, sheet_chu) và từng nơi ghi: báo cáo
+trình / của mẫu vẫn là công thức. Hàm dùng chung scripts/excel_io.py (as_text, set_text, text_row, text_sheet) và từng nơi ghi: báo cáo
 Bước 5, bảng rà soát, sổ bàn giao, danh sách phân loại Bước 1, sổ theo dõi Bước 2. So với bản Rust: test_bao_cao_5_rust.py,
 test_so_sach_rust.py, tests/so_buoc. Dữ liệu giả."""
 
@@ -43,15 +43,15 @@ def test_ham_ghi_chu_nguyen_van(tmp_path):
     wb = openpyxl.Workbook()
     ws = wb.active
     for i, s in enumerate(DOC, 1):
-        assert excel_io.dat_chu(ws.cell(i, 1), s) is ws.cell(i, 1)
+        assert excel_io.set_text(ws.cell(i, 1), s) is ws.cell(i, 1)
         ws.cell(i, 2).value = s                                        # gán thường: '=…' thành công thức
-        excel_io.chu_thuan(ws.cell(i, 2))                              # … sửa lại sau khi gán
-    ws.append(excel_io.dong_chu(ws, [*DOC, 5, None, 2.5, date(2026, 11, 28)]))
+        excel_io.as_text(ws.cell(i, 2))                              # … sửa lại sau khi gán
+    ws.append(excel_io.text_row(ws, [*DOC, 5, None, 2.5, date(2026, 11, 28)]))
     ws['A20'] = '=SUM(1,2)'                                            # công thức cố ý: không qua hàm nào
-    excel_io.dat_chu(ws['B20'], 7)
-    excel_io.dat_chu(ws['C20'], None)
-    excel_io.dat_chu(ws['D20'], '#N/A')                                # mã lỗi: như gán thường
-    excel_io.dat_chu(ws['E20'], '=')                                   # một dấu '=' vốn đã là chữ
+    excel_io.set_text(ws['B20'], 7)
+    excel_io.set_text(ws['C20'], None)
+    excel_io.set_text(ws['D20'], '#N/A')                                # mã lỗi: như gán thường
+    excel_io.set_text(ws['E20'], '=')                                   # một dấu '=' vốn đã là chữ
     f = tmp_path / 'a.xlsx'
     wb.save(f)
     for chi_gia_tri in (False, True):                                  # đọc như sửa file và đọc như Bước sau đọc (data_only)
@@ -73,9 +73,9 @@ def test_sheet_chu_khong_tao_o_moi():
     ws.append(['a', '=b'])
     ws.cell(5, 4).value = '=c'
     truoc = set(ws._cells)
-    excel_io.sheet_chu(ws)
+    excel_io.text_sheet(ws)
     assert set(ws._cells) == truoc and {ws['B1'].data_type, ws['D5'].data_type} == {'s'} and ws['D5'].value == '=c'
-    ws['A9'] = '=SUM(1)'                                               # công thức cố ý đặt SAU sheet_chu
+    ws['A9'] = '=SUM(1)'                                               # công thức cố ý đặt SAU text_sheet
     assert ws['A9'].data_type == 'f'
 
 
@@ -85,7 +85,7 @@ def test_libreoffice_khong_tinh_o_chu(tmp_path):
     wb = openpyxl.Workbook()
     ws = wb.active
     for i, s in enumerate(DOC, 1):
-        excel_io.dat_chu(ws.cell(i, 1), s)
+        excel_io.set_text(ws.cell(i, 1), s)
     ws['C1'] = '=1+1'
     f = tmp_path / 'vao.xlsx'
     wb.save(f)
@@ -224,7 +224,7 @@ def _tdp(path, dong):
     ws.append(HDR1)
     ws.append(HDR2)
     for i, (to, thua, chu, dia_chi) in enumerate(dong, 1):          # file nguồn: ô chữ '=…' (Excel lưu ô dạng Text như vậy)
-        ws.append(excel_io.dong_chu(ws, [f'{to}_{thua}', i, 'Phường Việt Yên', 'Phường Bích Động', to, thua, to, str(thua), chu, dia_chi,
+        ws.append(excel_io.text_row(ws, [f'{to}_{thua}', i, 'Phường Việt Yên', 'Phường Bích Động', to, thua, to, str(thua), chu, dia_chi,
                                          100.5, 'ODT', 'KH', 'nn']))
     wb.save(path)
 
@@ -242,7 +242,7 @@ def test_buoc_1_danh_sach_phan_loai_giu_nguyen_van(tmp_path, stage1):
     gt = {v for ws in wb.worksheets for hang in ws.iter_rows(values_only=True) for v in hang if isinstance(v, str)}
     assert {'=HYPERLINK("http://vi-du.invalid","Chủ")', '=1+1', '+84 912', '-x', '@chủ'} <= gt
     # Tách theo thôn đọc lại file này (data_only): chữ còn nguyên, file thôn cũng không có công thức
-    kq = stage1.tach_theo_thon(out, tmp_path / 'thon', {'Thôn A': ['1']}, {})
+    kq = stage1.split_by_village(out, tmp_path / 'thon', {'Thôn A': ['1']}, {})
     assert kq and all(_cong_thuc(f, ws.title) == [] for _, f, _, _ in kq for ws in openpyxl.load_workbook(f).worksheets)
     gt = {v for _, f, _, _ in kq for ws in openpyxl.load_workbook(f).worksheets for hang in ws.iter_rows(values_only=True) for v in hang}
     assert {'=HYPERLINK("http://vi-du.invalid","Chủ")', '=1+1', '+84 912', '-x', '@chủ'} <= gt
@@ -290,16 +290,16 @@ def test_bao_cao_ngay_ten_thon_va_sheet_phu_giu_nguyen_van(tmp_path):
     Bản Rust: bao_cao_ngay::bang::Sua::DatChu (cargo test -p bao_cao_ngay)."""
     import bao_cao_ngay as BCN
     thon = ['=Thôn A', 'Thôn B']
-    wb = BCN.tao_mau('Xã X', thon, 'Xã')
-    BCN.dung_sheet_dia_ban(wb, thon, {}, {}, None)
+    wb = BCN.create_template('Xã X', thon, 'Xã')
+    BCN.use_locality_sheet(wb, thon, {}, {}, None)
     f = tmp_path / 'BAO_CAO_CONG_VIEC.xlsx'
     wb.save(f)
-    tong = _o(f, BCN.SHEET_TONG)
-    assert tong[f'B{BCN.DONG_THON}'] == ('=Thôn A', 's') and tong[f'B{BCN.DONG_THON + 1}'] == ('Thôn B', 's')
-    assert tong[f'C{BCN.DONG_THON + 2}'][1] == 'f' and tong[f'E{BCN.DONG_THON}'][1] == 'f'          # dòng TỔNG CỘNG, ô lấy số từ sheet thôn
-    assert ('=Thôn A', 's') in _o(f, BCN.SHEET_THON_CU).values() and not _cong_thuc(f, BCN.SHEET_THON_CU)
+    tong = _o(f, BCN.SHEET_TOTAL)
+    assert tong[f'B{BCN.ROW_VILLAGE}'] == ('=Thôn A', 's') and tong[f'B{BCN.ROW_VILLAGE + 1}'] == ('Thôn B', 's')
+    assert tong[f'C{BCN.ROW_VILLAGE + 2}'][1] == 'f' and tong[f'E{BCN.ROW_VILLAGE}'][1] == 'f'          # dòng TỔNG CỘNG, ô lấy số từ sheet thôn
+    assert ('=Thôn A', 's') in _o(f, BCN.SHEET_OLD_VILLAGE).values() and not _cong_thuc(f, BCN.SHEET_OLD_VILLAGE)
     assert '=Thôn A' in openpyxl.load_workbook(f).sheetnames
-    assert BCN.khoa_tdp('=Thôn A') in BCN.dong_tong_hop(openpyxl.load_workbook(f, data_only=True)[BCN.SHEET_TONG])
+    assert BCN.tdp_key('=Thôn A') in BCN.row_total_box(openpyxl.load_workbook(f, data_only=True)[BCN.SHEET_TOTAL])
 
 
 def test_bieu_1_may_chu_dung_doc_lai_dung_chu(tmp_path):
@@ -311,8 +311,8 @@ def test_bieu_1_may_chu_dung_doc_lai_dung_chu(tmp_path):
     from trung_tam import bo_chay
     d = {'dong': 7, 'ma': '=AB 123456', 'to_thua': '12_34', 'chu': '=Nguyễn Văn Giả', 'dia_chi': '=HYPERLINK("http://x.invalid")'}
     f = tmp_path / 'BIEU_01.xlsx'
-    bo_chay.write_form1(f, SimpleNamespace(ma={'k': [d]}, to_thua={'12_34': [d]}, sheet='BIEU 01'))
+    bo_chay.write_form1(f, SimpleNamespace(code={'k': [d]}, sheet_parcel={'12_34': [d]}, sheet='BIEU 01'))
     assert not _cong_thuc(f)
-    dl = da_lam.doc_tu_wb(openpyxl.load_workbook(f, data_only=True), 'BIEU 01', f.name)
-    (r,), = dl.to_thua.values()
+    dl = da_lam.read_from_wb(openpyxl.load_workbook(f, data_only=True), 'BIEU 01', f.name)
+    (r,), = dl.sheet_parcel.values()
     assert (r['dong'], r['ma'], r['chu'], r['dia_chi']) == (7, '=AB 123456', '=Nguyễn Văn Giả', '=HYPERLINK("http://x.invalid")')

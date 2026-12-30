@@ -22,7 +22,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 
 import config
 import loi_rust
-from excel_io import dat_chu, dong_chu
+from excel_io import set_text, text_row
 from ocr.extract import fold
 from ocr.validate import REL_ID_DOC_OTHER_PERSON, TRANSFER_RE, required_columns, to_date
 
@@ -198,7 +198,7 @@ def warning_level(r):
     return ''
 
 
-@loi_rust.chon_sua('tao_ra_soat')
+@loi_rust.choose_edit('tao_ra_soat')
 def write_review(path, rows, skipped, dossier_counts):
     """rows: dict theo chữ cột + khóa '_...' (từ validate.build_rows, đã có '_id')."""
     wb = openpyxl.Workbook()
@@ -218,7 +218,7 @@ def write_review(path, rows, skipped, dossier_counts):
         values = [r.get('_id', ''), r.get('_ma_ho_so', ''), STATUS_PENDING, '', r.get('_phan_loai', ''), r.get('_rel', ''),
                   ' | '.join(dict.fromkeys(r.get('_issues', []))), r.get('_file_gcn', ''), r.get('_file_gt', ''), r.get('_so_trang', '')]
         values += [_cell_value(c, r.get(c)) for c, _ in DATA_COLUMNS]
-        ws.append(dong_chu(ws, [_clean(v) for v in values]))
+        ws.append(text_row(ws, [_clean(v) for v in values]))
         row_no = ws.max_row
         row_fill = {'do': ROW_RED, 'xanh': ROW_GREEN, 'vang': ROW_YELLOW}.get(warning_level(r))
         if row_fill:
@@ -247,11 +247,11 @@ def write_review(path, rows, skipped, dossier_counts):
     ws2 = wb.create_sheet(SKIPPED_TAB)
     ws2.append(SKIP_COLUMNS)
     for s in skipped:
-        ws2.append(dong_chu(ws2, [_clean(s.get(k, '')) for k in SKIP_KEY]))
+        ws2.append(text_row(ws2, [_clean(s.get(k, '')) for k in SKIP_KEY]))
     ws3 = wb.create_sheet(DOSSIER_TAB)
     ws3.append(['Mã hồ sơ', 'GCN', 'GT'])
     for code, (n_gcn, id_doc_count) in dossier_counts.items():
-        ws3.append(dong_chu(ws3, [code, n_gcn, id_doc_count]))
+        ws3.append(text_row(ws3, [code, n_gcn, id_doc_count]))
     ws4 = wb.create_sheet(GUIDE_TAB)
     for line in GUIDE:
         ws4.append([line])
@@ -274,7 +274,7 @@ def _open_for_write(path):
             v = id_doc_sheet[c.coordinate].value
             if v is None and (m := re.fullmatch(r'=\$?([A-Z]{1,3})\$?(\d+)', str(c.value).strip())):
                 v = id_doc_sheet[f'{m[1]}{m[2]}'].value
-            dat_chu(c, v)
+            set_text(c, v)
     return wb
 
 
@@ -336,7 +336,7 @@ def _number_format(c):
     return 'dd/mm/yyyy' if c in DATE_COLS else '@' if c in TEXT_COLS else '0.0' if c in NUM_COLS else None
 
 
-@loi_rust.chon_doc('doc_ra_soat')
+@loi_rust.choose_read('doc_ra_soat')
 def read_review(path, full=False):
     """→ danh sách dict: {'_id', '_ma_ho_so', '_trang_thai', '_ghi_chu_kiem', <cột dữ liệu>...} theo thứ tự bảng.
     full=True (giao diện web) thêm: '_row' (dòng Excel), '_phan_loai', '_rel', '_issues', '_file_gcn', '_file_gt',
@@ -407,7 +407,7 @@ def update_review(path, changes, new_rows=(), backup_dir=None, mtime=None):
         return _write_review(path, changes, new_rows, backup_dir)
 
 
-@loi_rust.chon_sua('sua_ra_soat')
+@loi_rust.choose_edit('sua_ra_soat')
 def _write_review(path, changes, new_rows, backup_dir):
     """Thân update_review (chạy trong khóa ghi)."""
     import os
@@ -446,7 +446,7 @@ def _write_review(path, changes, new_rows, backup_dir):
         if c is None:
             return
         cell = ws.cell(r, c)
-        dat_chu(cell, clean((None if value in ('', None) else str(value)) if key.startswith('_') else _cell_value(key, value)))
+        set_text(cell, clean((None if value in ('', None) else str(value)) if key.startswith('_') else _cell_value(key, value)))
         fmt = _number_format(key)
         if fmt:
             cell.number_format = fmt
@@ -464,13 +464,13 @@ def _write_review(path, changes, new_rows, backup_dir):
         n = max((int(m[1]) for k in rows_by_id if (m := re.fullmatch(re.escape(code) + r'#tay(\d+)', k))), default=0) + 1
         new_id = f'{code}#tay{n}'
         r = ws.max_row + 1
-        dat_chu(ws.cell(r, id_col), new_id)
-        dat_chu(ws.cell(r, hm['Mã hồ sơ']), code)
+        set_text(ws.cell(r, id_col), new_id)
+        set_text(ws.cell(r, hm['Mã hồ sơ']), code)
         if 'Quan hệ theo tài liệu' in hm:
             ws.cell(r, hm['Quan hệ theo tài liệu']).value = 'Dòng người kiểm thêm tay'
         for k in ('_file_gcn', '_file_gt'):            # ảnh hồ sơ của dòng tay (trang Rà soát hiện khung ảnh theo hai cột này)
             if nr.get(k) and _READ_META[k] in hm:
-                dat_chu(ws.cell(r, hm[_READ_META[k]]), clean(str(nr[k])))
+                set_text(ws.cell(r, hm[_READ_META[k]]), clean(str(nr[k])))
         put(r, '_trang_thai', nr.get('_trang_thai') or STATUS_DONE)
         put(r, '_ghi_chu', nr.get('_ghi_chu') or '')
         for c, _ in DATA_COLUMNS:
@@ -489,7 +489,7 @@ def _write_review(path, changes, new_rows, backup_dir):
     if backup_dir:
         Path(backup_dir).mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
-        config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
+        config.clean_backups(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')     # không trùng 'ra_soat*.xlsx' của list_ra_soat
     os.close(fd)
     try:
@@ -512,7 +512,7 @@ def delete_review_row(path, row_id, backup_dir=None, mtime=None):
         return _delete_row(path, row_id, backup_dir)
 
 
-@loi_rust.chon_sua('xoa_dong_ra_soat')
+@loi_rust.choose_edit('xoa_dong_ra_soat')
 def _delete_row(path, row_id, backup_dir):
     """Thân xoa_dong_review (trong khóa ghi, đã kiểm mtime)."""
     import shutil
@@ -531,14 +531,14 @@ def _delete_row(path, row_id, backup_dir):
     if backup_dir:
         Path(backup_dir).mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
-        config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
+        config.clean_backups(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
     _save_via_temp(wb, path)
     return old
 
 
 # ---------- OCR theo đơn vị (29/10/2026): nối dòng hồ sơ mới vào bảng đang rà soát ----------
 def id_for_error(code):
-    """ID dòng chờ của hồ sơ lỗi khi OCR ở phiên OCR theo đơn vị (4_ocr_processor._dong_ho_so_loi): '<Mã>#0' — không trùng dòng máy
+    """ID dòng chờ của hồ sơ lỗi khi OCR ở phiên OCR theo đơn vị (4_ocr_processor._row_dossier_error): '<Mã>#0' — không trùng dòng máy
     đọc '<Mã>#1…' khi hồ sơ được OCR lại vào cùng phiên (phiên theo ngày vẫn '<Mã>#1', OCR lại bằng mã phiên mới)."""
     return f'{code}#0'
 
@@ -565,7 +565,7 @@ def already_reviewed(status, note, value, machine=None):
     return False
 
 
-@loi_rust.chon_doc('cac_id_ra_soat')
+@loi_rust.choose_read('cac_id_ra_soat')
 def review_ids(path):
     """ID dòng của bảng rà soát xlsx (chỉ đọc)."""
     wb = openpyxl.load_workbook(path, read_only=True)
@@ -591,14 +591,14 @@ def _xlsx_row(ws, r, hm):
             _READ_META['_file_gt']: r.get('_file_gt', ''), _READ_META['_so_trang']: r.get('_so_trang', '')}
     for name_2, v in meta.items():
         if name_2 in hm:
-            dat_chu(ws.cell(row_no, hm[name_2]), _clean(v))
+            set_text(ws.cell(row_no, hm[name_2]), _clean(v))
     yellow = set(yellow_cell(r))
     for c, name in DATA_COLUMNS:
         j = hm.get(data_header(c, name))
         if j is None:
             continue
         cell = ws.cell(row_no, j)
-        dat_chu(cell, _clean(_cell_value(c, r.get(c))))
+        set_text(cell, _clean(_cell_value(c, r.get(c))))
         fmt = _number_format(c)
         if fmt:
             cell.number_format = fmt
@@ -624,7 +624,7 @@ def _replace_xlsx_tab(wb, name, title, row):
     else:
         ws = wb.create_sheet(name)
     for d in is_own_process:
-        ws.append(dong_chu(ws, d))
+        ws.append(text_row(ws, d))
     return True
 
 
@@ -642,7 +642,7 @@ def append_review(path, rows, skipped, dossier_counts, pending_removal=(), remov
         return _append(path, rows, skipped, dossier_counts, pending_removal, removal_note, backup_dir, attempt, old_rows)
 
 
-@loi_rust.chon_sua('noi_ra_soat')
+@loi_rust.choose_edit('noi_ra_soat')
 def _append(path, rows, skipped, dossier_counts, pending_removal, removal_note, backup_dir, attempt, old_rows):
     """Thân noi_review (trong khóa ghi)."""
     import os
@@ -666,7 +666,7 @@ def _append(path, rows, skipped, dossier_counts, pending_removal, removal_note, 
             if r and (_text(ws.cell(r, st_col).value) or STATUS_PENDING) == STATUS_PENDING:
                 ws.cell(r, st_col).value = STATUS_REJECTED
                 if not _text(ws.cell(r, gc_col).value):
-                    dat_chu(ws.cell(r, gc_col), _clean(removal_note))
+                    set_text(ws.cell(r, gc_col), _clean(removal_note))
                 type_count += 1
         giu = []
         for i, machine in (old_rows or {}).items():
@@ -677,7 +677,7 @@ def _append(path, rows, skipped, dossier_counts, pending_removal, removal_note, 
             id_doc = {c: _norm_read(c, ws.cell(r, hm[data_header(c, n)]).value) for c, n in DATA_COLUMNS if data_header(c, n) in hm}
             if not already_reviewed(tt, _text(ws.cell(r, gc_col).value), id_doc, machine):
                 ws.cell(r, st_col).value = STATUS_REJECTED
-                dat_chu(ws.cell(r, gc_col), _clean(removal_note))
+                set_text(ws.cell(r, gc_col), _clean(removal_note))
                 type_count += 1
             elif tt != STATUS_REJECTED:
                 giu.append(i)
@@ -702,7 +702,7 @@ def _append(path, rows, skipped, dossier_counts, pending_removal, removal_note, 
         if backup_dir:
             Path(backup_dir).mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, Path(backup_dir) / f'{path.parent.name}_{path.stem}_{_dt.now().strftime("%Y%m%d_%H%M%S_%f")}.xlsx')
-            config.don_sao_luu(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
+            config.clean_backups(backup_dir)                      # giữ 30 bản gần nhất + mỗi ngày một bản, không để sao lưu phình vài GB/ngày (11/11/2026)
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f'{path.stem}.', suffix='.tmp')
         os.close(fd)
         try:

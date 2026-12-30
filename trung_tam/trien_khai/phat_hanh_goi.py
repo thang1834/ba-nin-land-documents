@@ -73,12 +73,12 @@ def create_package_json(manifest, signatures, notes, released_at=None):
 
 def run_rust(argv):
     """BANIN_LENH_RUST có phat-hanh-goi và có nhị phân: chạy `banin phat-hanh-goi <argv>` → mã thoát; None khi tắt, lệnh Rust nhường
-    (scripts/lenh_rust.MA_NHUONG — tham số khác dạng đủ, gói ZIP bản Rust chưa chắc đọc trùng; chưa in / chép gì) hay nhị phân không chạy
+    (scripts/lenh_rust.CODE_YIELD — tham số khác dạng đủ, gói ZIP bản Rust chưa chắc đọc trùng; chưa in / chép gì) hay nhị phân không chạy
     được (một dòng cảnh báo) → bản Python chạy."""
     spec = importlib.util.spec_from_file_location('lenh_rust', PROJECT_ROOT / 'scripts' / 'lenh_rust.py')
     rust_runner = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rust_runner)
-    binary = rust_runner.nhi_phan('phat-hanh-goi')
+    binary = rust_runner.second_part('phat-hanh-goi')
     if not binary:
         return None
     try:
@@ -86,7 +86,7 @@ def run_rust(argv):
     except OSError as error:
         logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', binary, type(error).__name__)
         return None
-    return None if exit_code == rust_runner.MA_NHUONG else exit_code
+    return None if exit_code == rust_runner.CODE_YIELD else exit_code
 
 
 def main(argv=None):
@@ -101,7 +101,7 @@ def main(argv=None):
     parser.add_argument('--khoa', dest='key', metavar='KHOA', required=True, help='file khóa SSH riêng (ví dụ .secrets/oracle_vps)')
     parser.add_argument('--ghi-chu', dest='notes', metavar='GHI_CHU', default='', help='một hai câu về bản này — hiện cho người dùng cạnh nút Cập nhật')
     parser.add_argument('--khoa-ky', dest='signing_key', metavar='KHOA_KY', help='khóa riêng ký bản cập nhật (mặc định .secrets/cap_nhat_app.key)')
-    parser.add_argument('--loai', dest='package_type', metavar='LOAI', help='phát gói này cho một loại khác loại của nó — máy đang cài loại đó (vd BaNin_KhongOCR, gói cũ) nhận gói '
+    parser.add_argument('--loai', dest='package_type', metavar='KIND', help='phát gói này cho một loại khác loại của nó — máy đang cài loại đó (vd BaNin_KhongOCR, gói cũ) nhận gói '
                                   'này rồi từ đó theo loại của gói (16/11/2026: gói mặc định không kèm OCR thay cho BaNin_KhongOCR)')
     args = parser.parse_args(argv)
     if args.package_type and not goi_ma.KIND.fullmatch(args.package_type):

@@ -8,7 +8,7 @@ Bộ chuẩn là JSON {mã hồ sơ: {"gcn": {C, D, E, T, U, Z, AA, AE, AF}, "ng
   --dot <mã phiên> [--chuan <file.json>]    chấm phiên theo bộ chuẩn (mặc định data/chuan/bo_chuan.json)
 
 So sánh: trường GCN lấy ở dòng đầu của hồ sơ; người ghép theo số CCCD (I), không có thì theo tên; H so không phân biệt
-hoa/thường/dấu, L so sau khi bỏ dấu và ký tự không phải chữ số. Kết quả in ra màn hình và ghi data/<địa bàn>/dot/<mã phiên>/danh_gia/<mã phiên>.md.
+hoa/thường/dấu, L so sau khi bỏ dấu và ký tự không phải chữ số. Kết quả in ra màn hình và ghi data/<địa bàn>/dot/<mã phiên>/evaluate/<mã phiên>.md.
 
 Ví dụ:
   python -X utf8 scripts/danh_gia_ocr.py --tao-chuan-tu-dot dot_2026-10-22
@@ -31,7 +31,7 @@ from ocr.extract import norm_name, strip_accents  # noqa: E402
 
 GCN_FIELDS = ['C', 'D', 'E', 'T', 'U', 'Z', 'AA', 'AE', 'AF']
 PERSON_FIELDS = ['H', 'J', 'K', 'L']
-DEFAULT_BENCHMARK = config.BO_CHUAN_JSON
+DEFAULT_BENCHMARK = config.STANDARD_SET_JSON
 
 
 def _normalize(v):
@@ -81,7 +81,7 @@ def rows_to_benchmark(rows):
 
 def load_batch_rows(batch_id):
     from ocr import ingest
-    d = config.thu_muc_dot(batch_id)['HO_SO']
+    d = config.batch_folder(batch_id)['DOSSIER']
     if not d.exists():
         raise SystemExit(f'✗ Không có phiên {batch_id} ({d})')
     rows = []
@@ -178,12 +178,12 @@ def score(benchmark, rows):
 
 
 def render_report(batch_id, benchmark_path, scores, diffs, totals):
-    tot = sum(v['correct'] + v['wrong'] + v['missing'] for v in scores.values())
+    good = sum(v['correct'] + v['wrong'] + v['missing'] for v in scores.values())
     ok = sum(v['correct'] for v in scores.values())
     lines = [f'# Chấm điểm OCR phiên `{batch_id}` theo bộ chuẩn `{benchmark_path.name}`', '',
              f'Hồ sơ trong chuẩn: {totals["records"]}; thiếu hẳn: {totals["missing_records"]}; người thiếu dòng: {totals["missing_people"]}; '
              f'người thừa (không có trong chuẩn): {totals["extra_people"]}', '',
-             f'**Đúng {ok}/{tot} ô = {100 * ok / tot:.1f}%**' if tot else '**Không có ô nào để so**', '',
+             f'**Đúng {ok}/{good} ô = {100 * ok / good:.1f}%**' if good else '**Không có ô nào để so**', '',
              '| Trường | Đúng | Sai | Trống |', '|---|---|---|---|']
     for k, v in scores.items():
         if v['correct'] + v['wrong'] + v['missing']:
@@ -196,15 +196,15 @@ def render_report(batch_id, benchmark_path, scores, diffs, totals):
 
 def main():
     parser = argparse.ArgumentParser(description='Chấm điểm phiên OCR theo bộ chuẩn')
-    parser.add_argument('--dot', '--phien', dest='batch_id', metavar='DOT', help='mã phiên Bước 4 cần chấm')
+    parser.add_argument('--dot', '--phien', dest='batch_id', metavar='BATCH', help='mã phiên Bước 4 cần chấm')
     parser.add_argument('--chuan', dest='benchmark', metavar='CHUAN', default=str(DEFAULT_BENCHMARK),
                     help='file bộ chuẩn JSON (mặc định data/chuan/bo_chuan.json)')
     parser.add_argument('--tao-chuan-tu-ra-soat', dest='from_review', metavar='XLSX', help='tạo bộ chuẩn từ các dòng Đã kiểm của bảng rà soát')
     parser.add_argument('--tao-chuan-tu-dot', dest='from_batch', metavar='MA_PHIEN', help='tạo bộ chuẩn tạm từ kết quả một phiên đã đối chiếu ảnh')
-    config.them_tham_so_dia_ban(parser)
+    config.add_locality_argument(parser)
     args = parser.parse_args()
     if args.batch_id or args.from_batch:
-        config.ap_dung_dia_ban(args)
+        config.apply_locality(args)
     benchmark_path = Path(args.benchmark)
     if args.from_review or args.from_batch:
         if args.from_review:
@@ -236,7 +236,7 @@ def main():
                                                    '--tao-chuan-tu-dot <mã phiên>) rồi chấm lại'))
     scores, diffs, totals = score(benchmark, load_batch_rows(args.batch_id))
     md = render_report(args.batch_id, benchmark_path, scores, diffs, totals)
-    out = config.thu_muc_dot(args.batch_id)['DANH_GIA'] / f'{args.batch_id}.md'
+    out = config.batch_folder(args.batch_id)['EVALUATION'] / f'{args.batch_id}.md'
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(md, encoding='utf-8')
     print(md)

@@ -33,7 +33,7 @@ def gia(dia_ban_tam):
     """Địa bàn giả t/p trên máy (file dưới data/ tạm) — nguồn của giao diện trên máy. Thêm thư mục hồ sơ quét của hồ sơ đang OCR ở Tứ
     Sơn: trên máy chủ Tứ Sơn KHÔNG có dòng ho_so_quet nào (máy quản trị OCR tại chỗ, chỉ đẩy phiên) mà vẫn phải ra cùng số."""
     dd = _dia_ban_gia(dia_ban_tam, dia_ban_tam.DATA_ROOT)
-    (dd['INPUT_HO_SO'] / 'Tứ Sơn' / 'HS0').mkdir(parents=True)
+    (dd['INPUT_DOSSIER'] / 'Tứ Sơn' / 'HS0').mkdir(parents=True)
     return dd
 
 
@@ -46,7 +46,7 @@ def tren_may_chu(gia, phien):
     tep = M.FileRecord(sha256='0' * 64, co=1)
     phien.add_all([db, tep])
     phien.flush()
-    thon = json.loads(gia['THON_PATH'].read_text(encoding='utf-8'))
+    thon = json.loads(gia['VILLAGE_PATH'].read_text(encoding='utf-8'))
     for i, ten in enumerate(thon['thon']):
         phien.add(M.Hamlet(dia_ban_id=db.id, ten=ten, thu_tu=i, to_ban_do=thon['to_ban_do'].get(ten, []), thon_cu=thon['thon_cu'].get(ten, {})))
     for don_vi, n in (('An Đức', 4), ('Chợ Sa', 2), ('_cu_bo', 3)):
@@ -57,8 +57,8 @@ def tren_may_chu(gia, phien):
     phien.add(M.ScannedDossier(dia_ban_id=db.id, loai='ddk', don_vi='An Đức', duong='don_1/a.pdf', tep_id=tep.id))  # đơn ĐKĐĐ chờ: không tính
     po = {}
     for ma, n in SO_HO_SO.items():
-        td = cfg.thu_muc_dot(ma, gia['DOT_DIR'])
-        po[ma] = M.OcrSession(dia_ban_id=db.id, ma=ma, tong_ket=_json(td['TONG_KET']), manifest=_json(td['MANIFEST']))
+        td = cfg.batch_folder(ma, gia['BATCH_DIR'])
+        po[ma] = M.OcrSession(dia_ban_id=db.id, ma=ma, tong_ket=_json(td['SUMMARY']), manifest=_json(td['MANIFEST']))
         phien.add(po[ma])
         phien.flush()
         for i in range(n):
@@ -75,9 +75,9 @@ def tren_may_chu(gia, phien):
     for i, (tab, ma, thu, don, hs) in enumerate(so):
         gt = {'Mã tờ-thửa': ma, 'Đã thu GCN': thu, 'Đơn ĐKĐĐ': don, 'Hồ sơ GCN/GT': hs, 'Xã 3 cấp': 'Xã Cũ B', 'Số tờ bản đồ (3 cấp)': '99'}
         phien.add(M.ParcelTracking(dia_ban_id=db.id, tab=tab, ma_to_thua=ma, thu_tu=i, gia_tri={k: v for k, v in gt.items() if v}))
-    f1 = cfg.thu_muc_dot('phien_1', gia['DOT_DIR'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
+    f1 = cfg.batch_folder('phien_1', gia['BATCH_DIR'])['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE
     assert BDT.apply_classification(phien, db, [{'tdp': 'Cả xã', 'phien': 'phien_1', 'dong': BD.load_step1(f1)}],
-                            QC.moi_nhat(QC.doc_nhat_ky(gia['BAN_DO_NHAT_KY'])))['so_thua'] == 110
+                            QC.latest(QC.read_journal(gia['MAP_JOURNAL'])))['so_thua'] == 110
     phien.commit()
     return db
 
@@ -172,7 +172,7 @@ def test_quy_chu_sua_tren_may_chu_va_so_ban_giao(tren_may_chu, phien, may_khach,
     d = _doc(may_khach, h, tren_may_chu.id)
     assert 'da_ban_giao' not in d['thon']['bang'][0] and len(d['thanh']) == 4
     phien.add(M.OwnerAssignmentEdit(dia_ban_id=tren_may_chu.id, ma_to_thua='4_2', gia_tri={'Tên chủ': 'Chủ Giả Mới', 'luc': {'Tên chủ': '2026-11-17 09:00:00'}}))
-    phien.add(M.Handover(dia_ban_id=tren_may_chu.id, bao_cao='dot/ocr_an_duc/bao_cao/a.xlsx', ma_ho_so='HS0', khoa_ma=TD.config.khoa_ma_ho_so('HS0'),
+    phien.add(M.Handover(dia_ban_id=tren_may_chu.id, bao_cao='dot/ocr_an_duc/bao_cao/a.xlsx', ma_ho_so='HS0', khoa_ma=TD.config.dossier_code_key('HS0'),
                         phien='ocr_an_duc', thon='An Đức', ngay=date(2026, 11, 14)))
     phien.commit()
     d = _doc(may_khach, h, tren_may_chu.id)
@@ -187,9 +187,9 @@ def test_bao_cao_gom_ca_xa(gia, tren_may_chu, phien, may_khach, vao):
     """Báo cáo gom cả xã của Bước 5 trên máy chủ (bao_cao không gắn phiên) tính như thư mục bao_cao_ocr/ trên máy: cộng vào ô Báo cáo
     Bước 5, liệt kê dưới bảng Các phiên, là sự kiện "(cả xã)" của tab Theo thời gian — không tính cho thôn nào."""
     ten = 'BaoCao_ThuThap_OCR_p_06-11-2026_10h00.xlsx'
-    (gia['BAO_CAO_OCR_DIR'] / 'log').mkdir(parents=True)
-    (gia['BAO_CAO_OCR_DIR'] / ten).write_bytes(b'x')
-    (gia['BAO_CAO_OCR_DIR'] / 'log' / f'{ten[:-5]}_kiem.json').write_text(json.dumps({'thoi_gian': '2026-11-06T10:00:00', 'dong': 4}), encoding='utf-8')
+    (gia['OCR_REPORT_DIR'] / 'log').mkdir(parents=True)
+    (gia['OCR_REPORT_DIR'] / ten).write_bytes(b'x')
+    (gia['OCR_REPORT_DIR'] / 'log' / f'{ten[:-5]}_kiem.json').write_text(json.dumps({'thoi_gian': '2026-11-06T10:00:00', 'dong': 4}), encoding='utf-8')
     phien.add(M.Report(dia_ban_id=tren_may_chu.id, phien_ocr_id=None, cac_phien=['ocr_an_duc', 'ocr_cho_sa'], ten=ten,
                        duong_dan=f'bao_cao_ocr/{ten}', tep_id=phien.execute(M.FileRecord.__table__.select()).first().id,
                        kiem={'dong': 4, 'phien': ['ocr_an_duc', 'ocr_cho_sa']}, tao_luc=datetime(2026, 11, 6, 10, tzinfo=VN)))

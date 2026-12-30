@@ -1,5 +1,5 @@
 """Tiếp nhận hồ sơ quét (GĐ6), đơn ĐKĐĐ đã ký (GĐ7) và mã ghép điện thoại trên máy chủ trung tâm: tạo hồ sơ, gửi trang (op chống trùng,
-chụp lại thay chỗ), mã / thôn / Hoàn tất / Mở lại / hủy, kiểm lô dùng chung kiem_lo.py, chuyển (PDF vào kho tệp + việc OCR mỗi thôn, trùng
+chụp lại thay chỗ), mã / thôn / Hoàn tất / Mở lại / hủy, kiểm lô dùng chung batch_check.py, chuyển (PDF vào kho tệp + việc OCR mỗi thôn, trùng
 mã không chuyển), quyền theo địa bàn, gửi lại cùng Idempotency-Key; đơn: tệp theo sha256, lưu / lưu lại theo ma_khach, trùng mã, ký bù
 giữ ngày lưu, In cả ngày, chuyển; mã ghép một lần. Ảnh, tên, mã đều là dữ liệu giả."""
 

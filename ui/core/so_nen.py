@@ -5,7 +5,7 @@ DEBOUNCE_SECONDS giây sau LẦN LƯU CUỐI mới chạy
     python scripts/5_export_ocr_report.py --dot <phiên> --ra-soat <bảng> --chi-cap-nhat-so
 như một tiến trình con riêng — không qua core/runner (JobRunner một việc một lúc: nút Lưu không bị khóa, Bước 4/5 bấm tay vẫn chạy được).
 Script dùng đúng quy tắc bước [5] của Bước 5 trên bảng rà soát hiện tại (chỉ hồ sơ đã rà soát hết dòng) và ghi tóm tắt vào
-dot/<phiên>/log/cap_nhat_so.json; log tiến trình ở dot/<phiên>/log/cap_nhat_so.log. Đang chạy mà có lần lưu mới → chạy lại ngay sau
+dot/<phiên>/log/update_number.json; log tiến trình ở dot/<phiên>/log/update_number.log. Đang chạy mà có lần lưu mới → chạy lại ngay sau
 khi xong. Runner đang chạy Bước 4/5 trên cùng phiên (busy()) → hoãn thêm một nhịp. Sổ đang mở trong Excel → script báo trong tóm tắt, lần
 lưu sau thử lại.
 
@@ -32,7 +32,7 @@ from core import paths
 
 DEBOUNCE_SECONDS = 60                       # giây chờ kể từ lần lưu cuối rồi mới ghi sổ (nạp sổ 28 nghìn dòng ~7 s — không ghi theo từng lần lưu)
 RUN_TIMEOUT_SECONDS = 600                 # tiến trình con ghi sổ chạy quá ngần này giây → dừng (treo thì cờ đang chạy không bật mãi)
-SUMMARY_FILE = 'cap_nhat_so.json'        # khớp 5_export_ocr_report.TOM_TAT_SO
+SUMMARY_FILE = 'cap_nhat_so.json'        # khớp 5_export_ocr_report.SUMMARY_NUMBER
 LOG_FILE = 'cap_nhat_so.log'
 EXPORT_SCRIPT = '5_export_ocr_report.py'
 
@@ -45,9 +45,9 @@ def _config():
 def capture_snapshot(session_code):
     """Chốt lúc hẹn: {'dia_ban', 'root' (gốc data/), 'log' (dot/<phiên>/log/ của địa bàn đó)}; chưa chọn địa bàn → None."""
     config = _config()
-    if not config.DIA_BAN:
+    if not config.LOCALITY:
         return None
-    return {'dia_ban': config.DIA_BAN, 'root': str(config.DATA_ROOT), 'log': str(config.thu_muc_dot(session_code)['LOG'])}
+    return {'dia_ban': config.LOCALITY, 'root': str(config.DATA_ROOT), 'log': str(config.batch_folder(session_code)['LOG'])}
 
 
 def _run_export_script(session_code, review_table, snapshot=None):
@@ -147,7 +147,7 @@ class TrackerUpdateScheduler:
     def status(self, session_code, locality=None):
         """{'cho': đang chờ tới giờ, 'dang_chay', 'hen_luc', 'xong_luc', 'ma_thoat', 'loi'} của phiên thuộc locality (mặc định địa bàn
         đang chọn; chưa hẹn gì → mọi thứ trống)."""
-        key = (locality or _config().DIA_BAN, session_code)
+        key = (locality or _config().LOCALITY, session_code)
         with self._lock:
             state = self._jobs.get(key) or self._new_state()
             return {'cho': state['timer'] is not None, 'dang_chay': state['dang_chay'], 'hen_luc': state['hen_luc'], 'xong_luc': state['xong_luc'],
@@ -187,7 +187,7 @@ def scheduler():
 
 def read_summary(session_code):
     """Tóm tắt lần ghi sổ gần nhất của phiên (dot/<phiên>/log/SUMMARY_FILE, script ghi) hoặc None."""
-    path = Path(_config().thu_muc_dot(session_code)['LOG']) / SUMMARY_FILE
+    path = Path(_config().batch_folder(session_code)['LOG']) / SUMMARY_FILE
     try:
         return json.loads(path.read_text(encoding='utf-8'))
     except (OSError, ValueError):
@@ -195,8 +195,8 @@ def read_summary(session_code):
 
 
 _REASONS = {'PermissionError': 'sổ đang mở trong Excel — đóng Excel, lần lưu sau sẽ ghi',
-          'SoDaDoi': 'sổ đang được ghi ở nơi khác — lần lưu sau sẽ ghi',
-          'SoCauTrucCu': 'sổ còn cấu trúc cũ — chạy Bước 1 (Phân loại) một lần',
+          'RegisterChanged': 'sổ đang được ghi ở nơi khác — lần lưu sau sẽ ghi',
+          'OldRegisterStructure': 'sổ còn cấu trúc cũ — chạy Bước 1 (Phân loại) một lần',
           'chua_co_so': 'chưa có sổ theo dõi (Bước 1 phân loại tạo sổ)'}
 
 

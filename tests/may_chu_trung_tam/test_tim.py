@@ -24,7 +24,7 @@ def hai_dia_ban(phien):
 
 
 def _khoa(ma):
-    return TN.error()[0].khoa_ma_ho_so(ma)
+    return TN.error()[0].dossier_code_key(ma)
 
 
 def _tn(db, ma, trang_thai='cho_chuyen', ngay=NGAY):
@@ -178,11 +178,11 @@ def test_gioi_han_moi_nhom_va_con_nua(phien, may_khach, vao, hai_dia_ban):
 
 
 def test_lop_chu_khop_config_khong_dau():
-    """Mỗi chữ tiếng Việt có dấu (cả hoa) nằm đúng trong lớp của chữ không dấu mà config.khong_dau đổi nó ra; mẫu của một từ có chỗ cho
+    """Mỗi chữ tiếng Việt có dấu (cả hoa) nằm đúng trong lớp của chữ không dấu mà config.unaccented đổi nó ra; mẫu của một từ có chỗ cho
     dấu tổ hợp rời và thoát ký tự đặc biệt."""
     cfg = TN.error()[0]
     lop = TIM.unaccented_table()
     mau = 'ÀÁẢÃẠĂẰẮẲẴẶÂẦẤẨẪẬĐÈÉẺẼẸÊỀẾỂỄỆÌÍỈĨỊÒÓỎÕỌÔỒỐỔỖỘƠỜỚỞỠỢÙÚỦŨỤƯỪỨỬỮỰỲÝỶỸỴ'
     for c in mau + mau.lower():
-        assert c in lop[cfg.khong_dau(c)], c
+        assert c in lop[cfg.unaccented(c)], c
     assert TIM.word_pattern('d.') == f'[d{lop["d"]}]{TIM._COMBINING_MARKS}' + '\\.'

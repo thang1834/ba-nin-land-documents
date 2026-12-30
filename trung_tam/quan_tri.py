@@ -19,7 +19,7 @@ python -m trung_tam.quan_tri nhap-dia-ban <tỉnh>/<xã> [--goc <thư mục dự
     Đưa địa bàn đang làm trên máy (data/<tỉnh>/<xã>/thon.json + dia_ban.json, tên có dấu như giao diện) vào CSDL: thêm / cập nhật
     địa bàn (kèm nguyên nội dung dia_ban.json vào cột cau_hinh) và từng thôn (tên, thứ tự, tờ bản đồ, thôn cũ) theo tên. Chạy lại không tạo trùng, không đổi gì nếu file không đổi; thôn
     chỉ có trong CSDL (không còn trong file) giữ nguyên và được liệt kê — xóa thì làm trên app. Đọc file bằng chính hàm của
-    scripts/config.py (doc_thon, doc_to_thon, doc_thon_cu, doc_ma_xa, ten_co_dau). Mỗi thay đổi có nhật ký + sự kiện.
+    scripts/config.py (read_villages, read_sheet_villages, read_old_villages, read_commune_code, accented_name). Mỗi thay đổi có nhật ký + sự kiện.
 
 python -m trung_tam.quan_tri nhap-ra-soat <tỉnh>/<xã> <mã phiên> [--bang <tên file>] [--ghi-de] [--goc <thư mục dự án có data/>]
     Đưa bảng rà soát của một phiên Bước 4 trên máy (data/<tỉnh>/<xã>/dot/<mã phiên>/ra_soat*.xlsx — mọi bảng, hoặc chỉ --bang) vào
@@ -37,7 +37,7 @@ python -m trung_tam.quan_tri nhap-da-lam <tỉnh>/<xã> [--goc <thư mục dự 
     scripts/da_lam.py. Mỗi lần chạy thay cả danh sách (danh sách chỉ đọc, nguồn là file). Có TRUNG_TAM_KHO_TEP thì giữ cả bản gốc của file.
 
 python -m trung_tam.quan_tri nhap-ban-giao <tỉnh>/<xã> [--ghi-de] [--goc <thư mục dự án có data/>]
-    Đưa sổ bàn giao báo cáo Bước 5 (data/<tỉnh>/<xã>/ban_giao/so_ban_giao.xlsx, đọc bằng scripts/ban_giao.py) vào CSDL, giữ "Ghi lúc"
+    Đưa sổ bàn giao báo cáo Bước 5 (data/<tỉnh>/<xã>/ban_giao/handover_count.xlsx, đọc bằng scripts/ban_giao.py) vào CSDL, giữ "Ghi lúc"
     và tên máy từng dòng. Sổ trong CSDL đã có dòng thì dừng — không đè phần mọi người đã đánh dấu trên máy chủ; --ghi-de thay cả sổ.
 
 python -m trung_tam.quan_tri nhap-so-theo-doi <tỉnh>/<xã> [--ghi-de] [--goc <thư mục dự án có data/>]
@@ -164,20 +164,20 @@ def _config():
 
 
 def read_machine_locality(ma, root=PROJECT_ROOT):
-    """Địa bàn trên máy → ({ma, ten_tinh, ten_xa, ma_xa}, [{ten, thu_tu, to_ban_do, thon_cu}]) theo thứ tự của thon.json."""
+    """Địa bàn trên máy → ({ma, ten_tinh, ten_xa, ma_xa}, [{ten, thu_tu, to_ban_do, old_village}]) theo thứ tự của thon.json."""
     cfg = _config()
     if not re.fullmatch(r'[a-z0-9_]+/[a-z0-9_]+', ma):
         raise SystemExit(f'Mã địa bàn dạng <tỉnh>/<xã> không dấu như thư mục data/ (vd bac_ninh/cam_ly), nhận được: {ma}')
-    paths = cfg.duong_dan(root, ma)
-    if not Path(paths['THON_PATH']).parent.is_dir():
-        raise SystemExit(f'Không có thư mục địa bàn {Path(paths["THON_PATH"]).parent}')
-    province, commune = cfg.ten_co_dau(ma, root=root)
-    commune_code = cfg.doc_ma_xa(paths['DIA_BAN_PATH'], ma) or None
-    sheets, old_villages = cfg.doc_to_thon(paths['THON_PATH']), cfg.doc_thon_cu(paths['THON_PATH'])
+    paths = cfg.paths(root, ma)
+    if not Path(paths['VILLAGE_PATH']).parent.is_dir():
+        raise SystemExit(f'Không có thư mục địa bàn {Path(paths["VILLAGE_PATH"]).parent}')
+    province, commune = cfg.accented_name(ma, root=root)
+    commune_code = cfg.read_commune_code(paths['LOCALITY_PATH'], ma) or None
+    sheets, old_villages = cfg.read_sheet_villages(paths['VILLAGE_PATH']), cfg.read_old_villages(paths['VILLAGE_PATH'])
     villages = [{'ten': name, 'thu_tu': i, 'to_ban_do': sheets.get(name, []), 'thon_cu': old_villages.get(name, {})}
-            for i, name in enumerate(cfg.doc_thon(paths['THON_PATH']))]
+            for i, name in enumerate(cfg.read_villages(paths['VILLAGE_PATH']))]
     try:                                      # nguyên dia_ban.json (quy đổi tờ, địa chỉ 2 cấp, khai danh sách đã làm…): Bước 5 trên máy chủ cần
-        config_data = json.loads(Path(paths['DIA_BAN_PATH']).read_text(encoding='utf-8'))
+        config_data = json.loads(Path(paths['LOCALITY_PATH']).read_text(encoding='utf-8'))
     except (OSError, ValueError):
         config_data = {}
     return {'ma': ma, 'ten_tinh': province, 'ten_xa': commune, 'ma_xa': commune_code if commune_code and re.fullmatch(r'\d{5}', commune_code) else None,
@@ -293,13 +293,13 @@ def import_review(session, ma, session_code, root=PROJECT_ROOT, table=None, over
     locality = session.execute(select(MODELS.Locality).where(MODELS.Locality.ma == ma)).scalar()
     if locality is None:
         raise SystemExit(f'Địa bàn {ma} chưa có trong CSDL — chạy nhap-dia-ban {ma} trước.')
-    folder = cfg.thu_muc_dot(session_code, dot_dir=cfg.duong_dan(root, ma)['DOT_DIR'])['DOT']
-    tables = cfg.cac_bang_ra_soat(folder)
+    folder = cfg.batch_folder(session_code, batch_dir=cfg.paths(root, ma)['BATCH_DIR'])['BATCH']
+    tables = cfg.review_tables(folder)
     if table:
-        tables = [path for path in tables if table in (path.name, cfg.khoa_bang(path.name))]
+        tables = [path for path in tables if table in (path.name, cfg.table_key(path.name))]
     if not tables:
         raise SystemExit(f'Không thấy bảng rà soát {table or "ra_soat*.xlsx"} trong {folder}')
-    return {cfg.khoa_bang(path.name): REVIEW.import_table(session, locality, session_code, cfg.khoa_bang(path.name), review.read_review(path, full=True), overwrite=overwrite)
+    return {cfg.table_key(path.name): REVIEW.import_table(session, locality, session_code, cfg.table_key(path.name), review.read_review(path, full=True), overwrite=overwrite)
             for path in tables}
 
 
@@ -316,7 +316,7 @@ def import_dossier(session, ma, session_code, root=PROJECT_ROOT, store_folder=No
     locality = session.execute(select(MODELS.Locality).where(MODELS.Locality.ma == ma)).scalar()
     if locality is None:
         raise SystemExit(f'Địa bàn {ma} chưa có trong CSDL — chạy nhap-dia-ban {ma} trước.')
-    folder = cfg.thu_muc_dot(session_code, dot_dir=cfg.duong_dan(root, ma)['DOT_DIR'])['DOT']
+    folder = cfg.batch_folder(session_code, batch_dir=cfg.paths(root, ma)['BATCH_DIR'])['BATCH']
     if not (folder / 'ho_so').is_dir():
         raise SystemExit(f'Không thấy thư mục hồ sơ {folder / "ho_so"}')
     return RECORDS.import_session_dossier(session, FileStore(store_folder), locality, session_code, folder)
@@ -337,9 +337,9 @@ def import_done(session, ma, root=PROJECT_ROOT, store_folder=None):
     from trung_tam.kho_tep import FileStore
     cfg, _, already_work = BOOKS.error()
     locality = _locality_in_db(session, ma)
-    paths = cfg.duong_dan(root, ma)
+    paths = cfg.paths(root, ma)
     try:
-        done_list = already_work.doc(paths['DIA_BAN_PATH'], paths['INPUT_EXCEL'])
+        done_list = already_work.doc(paths['LOCALITY_PATH'], paths['INPUT_EXCEL'])
     except already_work.DaLamLoi as e:
         raise SystemExit(f'Không đọc được danh sách đã làm của {ma}: {e}') from None
     if done_list is None:
@@ -353,7 +353,7 @@ def import_handover(session, ma, root=PROJECT_ROOT, overwrite=False):
     from trung_tam import so_sach as BOOKS
     cfg, handover, _ = BOOKS.error()
     locality = _locality_in_db(session, ma)
-    file_path = handover.ledger_path(cfg.duong_dan(root, ma))
+    file_path = handover.ledger_path(cfg.paths(root, ma))
     if not file_path.is_file():
         raise SystemExit(f'Không thấy sổ bàn giao {file_path}')
     try:
@@ -370,7 +370,7 @@ def import_tracker(session, ma, root=PROJECT_ROOT, overwrite=False):
     cfg, _, _ = BOOKS.error()
     tracker_io, _ = TRACKING.error()
     locality = _locality_in_db(session, ma)
-    file_path = Path(cfg.duong_dan(root, ma)['THEO_DOI_PATH'])
+    file_path = Path(cfg.paths(root, ma)['TRACKING_PATH'])
     if not file_path.is_file():
         raise SystemExit(f'Không thấy sổ theo dõi {file_path}')
     by_tab, missing = {}, []

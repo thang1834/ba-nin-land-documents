@@ -57,7 +57,7 @@ class PageRead:
     height: int = 0
     rotation: int = 0             # Góc đã xoay để OCR
     engine: str = ''              # text-layer / tesseract / none
-    status: str = ''              # ok / loi / thieu_engine / chan (loại ảnh không được gửi model — config.LLM_DUOC_GUI)
+    status: str = ''              # ok / loi / thieu_engine / chan (loại ảnh không được gửi model — config.LLM_SEND_ALLOWED)
     error: str = ''
     text: str = ''
     words: list = field(default_factory=list)
@@ -107,14 +107,14 @@ def _tessdata_arg():
 
 def render_pdf(pdf_path, out_dir, scale=RENDER_SCALE, save=True):
     """Render mọi trang thành PNG; trả danh sách (trang, đường dẫn ảnh, w, h). Không sửa PDF nguồn. luu=False: chỉ cần kích cỡ trang
-    (Bước 4 đơn ĐKĐĐ _trang_moi, 11/11/2026) — không mã hóa / ghi PNG (chậm nhất ở trang độ phân giải cao), đường dẫn trả về không có
+    (Bước 4 đơn ĐKĐĐ _page_new, 11/11/2026) — không mã hóa / ghi PNG (chậm nhất ở trang độ phân giải cao), đường dẫn trả về không có
     file."""
     out_dir = Path(out_dir)
     if save:
         out_dir.mkdir(parents=True, exist_ok=True)
     pages = []
     stem = Path(pdf_path).stem
-    with config.KHOA_PDFIUM:                      # pypdfium2 không an toàn đa luồng (11/11/2026): luồng khung / trang Rà soát cùng tiến trình
+    with config.PDFIUM_LOCK:                      # pypdfium2 không an toàn đa luồng (11/11/2026): luồng khung / trang Rà soát cùng tiến trình
         read = pdfium.PdfDocument(str(pdf_path))
         try:
             for i in range(len(read)):
@@ -280,7 +280,7 @@ def frame_orientation(frame, w, h):
 
 def recognize_small_corner(corner, orientation):
     """Góc model nhỏ trả lời (None = không đọc được) chỉ được nhận khi cùng hướng với khung RapidOCR: 0 / 180 ↔ 'ngang', 90 / 270 ↔ 'doc'
-    (config.LLM_MODEL_NHO) — model nhỏ trả "0" cho trang quét nằm ngang thì bị bắt, model chính hỏi lại."""
+    (config.LLM_SMALL_MODEL) — model nhỏ trả "0" cho trang quét nằm ngang thì bị bắt, model chính hỏi lại."""
     return corner is not None and orientation is not None and orientation == ('ngang' if corner in (0, 180) else 'doc')
 
 
@@ -299,15 +299,15 @@ def _page_orientation(image_path):
 
 def _detect_rotation_llm(image_path, ask=None, image_type=None):
     """Hỏi model (ảnh nhỏ 600 px, câu PROMPT_GOC) chữ đang nằm hướng nào → góc PIL để dựng thẳng; không trả lời được → 0.
-    Thử 22/10/2026: trang chữ in quay 90° → trả '270' đúng, 6 s. config.LLM_MODEL_NHO (PC-8 bước hai, tắt sẵn): chỉ khi RapidOCR cho tín
+    Thử 22/10/2026: trang chữ in quay 90° → trả '270' đúng, 6 s. config.LLM_SMALL_MODEL (PC-8 bước hai, tắt sẵn): chỉ khi RapidOCR cho tín
     hiệu hướng dòng chữ (_huong_trang) mới hỏi model nhỏ, và chỉ nhận góc của nó khi cùng hướng đó (nhan_goc_nho); không có tín hiệu,
-    trả lời không có góc hay ngược hướng → model chính hỏi như cũ. loai_anh: loại ảnh gửi đi (llm_ocr.transcribe, config.LLM_DUOC_GUI)."""
+    trả lời không có góc hay ngược hướng → model chính hỏi như cũ. loai_anh: loại ảnh gửi đi (llm_ocr.transcribe, config.LLM_SEND_ALLOWED)."""
     try:
         if ask is None:
             from ocr import llm_ocr
 
             def ask(pth):
-                small = getattr(config, 'LLM_MODEL_NHO', '')
+                small = getattr(config, 'LLM_SMALL_MODEL', '')
                 if small and (orientation := _page_orientation(pth)):
                     t = llm_ocr.transcribe(pth, prompt=llm_ocr.CORNER_PROMPT, max_side=600, model=small, image_type=image_type)[0]
                     m = ROT_ANSWER_RE.search((t or '').strip())
@@ -323,7 +323,7 @@ def _detect_rotation_llm(image_path, ask=None, image_type=None):
 def detect_rotation(image_path, ask=None, image_type=None):
     """Góc PIL (ngược chiều kim đồng hồ) cần xoay để trang đứng thẳng, theo config.ROTATE_DETECT: 'llm' (mặc định, không cần
     Tesseract), 'tesseract' (chỉ khi TESSERACT_ENABLED), 'off' → 0. Lý do: trang quét xoay ngang là chỗ LLM bịa tên, ngày, số
-    nhiều nhất (đợt 22/10/2026) nên phải dựng thẳng trước khi gửi. loai_anh: loại ảnh khi hỏi model (config.LLM_DUOC_GUI)."""
+    nhiều nhất (đợt 22/10/2026) nên phải dựng thẳng trước khi gửi. loai_anh: loại ảnh khi hỏi model (config.LLM_SEND_ALLOWED)."""
     mode = getattr(config, 'ROTATE_DETECT', 'llm')
     if mode == 'tesseract' and getattr(config, 'TESSERACT_ENABLED', False):
         return _detect_rotation_tesseract(image_path)
@@ -343,7 +343,7 @@ def _has_handwriting_line(text):
 
 def split_card_qr(string):
     """Chuỗi mã QR của CCCD ('số|CMND cũ|họ tên|ngày sinh ddmmyyyy|giới tính|địa chỉ|…') → dict hoặc None (không phải QR CCCD) — như
-    may_chu.cccd.tach_qr."""
+    may_chu.cccd.parse_qr."""
     p = [x.strip() for x in str(string or '').split('|')]
     if len(p) < 3 or not re.fullmatch(r'[0-9]{12}', p[0]) or not p[2]:
         return None
@@ -368,7 +368,7 @@ def qr_text(q):
 def page_card_qr(image_path):
     """Trang GT (ảnh trang ~300 dpi) → văn bản thẻ dựng từ mã QR CCCD (van_ban_qr), hoặc None khi phải gửi model: chỉ khi trên trang
     giải được ĐÚNG MỘT mã QR CCCD (cùng số thì tính một), mã đó 7 trường (thẻ gắn chip 2021: mã in ở mặt trước, cùng địa chỉ thường
-    trú) và không có mã nào thấy mà không giải được (config.LLM_QR_THE, 28/11/2026). Mã 11 trường (thẻ căn cước 2024, mã ở mặt sau)
+    trú) và không có mã nào thấy mà không giải được (config.LLM_QR_CARD, 28/11/2026). Mã 11 trường (thẻ căn cước 2024, mã ở mặt sau)
     thì model vẫn đọc: dựng thành mặt trước làm thẻ lặp với mặt trước ở trang khác và mất địa chỉ mặt sau (đo trên hồ sơ thật, ô L).
     zxing-cpp chưa cài / ảnh lỗi → None."""
     try:
@@ -387,7 +387,7 @@ def page_card_qr(image_path):
 
 
 def certain_card(text, file='', page=0):
-    """Ngưỡng giữ văn bản trang GT do model nhỏ đọc (config.LLM_MODEL_NHO, PC-8 bước hai): không có chỗ "[không đọc được]", có ít nhất
+    """Ngưỡng giữ văn bản trang GT do model nhỏ đọc (config.LLM_SMALL_MODEL, PC-8 bước hai): không có chỗ "[không đọc được]", có ít nhất
     một mặt thẻ (parse_gt_page) và mặt nào cũng có số 12 chữ số tự kiểm được — mặt sau: MRZ qua số kiểm (mrz.so_kiem_hop_le); mặt trước:
     có họ tên, ngày sinh (đủ ngày) và giới tính, chữ số thứ 4 của số (giới tính + thế kỷ sinh: 0 / 1 = nam / nữ sinh 1900–1999, 2 / 3 =
     2000–2099…) và chữ số 5–6 (hai số cuối năm sinh) khớp hai ô đó. Không đạt → model chính đọc lại trang (thẻ CMND 9 số, mặt sau không
@@ -419,7 +419,7 @@ REGISTER_ENTRY_LINE_PATTERN = re.compile(r'\bs[o0]?\s*vao\s*s[o0]?\b|\bvao\s*s[o
 
 
 def handwriting_band(frame, text):
-    """Các dải ngang (y0, y1) 0–1 cần gửi cho lượt đọc lại dòng viết tay (config.LLM_CAT_VUNG_VIET_TAY, PC-8 bước hai): mỗi dòng
+    """Các dải ngang (y0, y1) 0–1 cần gửi cho lượt đọc lại dòng viết tay (config.LLM_CROP_HANDWRITING_REGION, PC-8 bước hai): mỗi dòng
     RapidOCR (khung = toa_do.row_frames: [[chữ, x0, y0, x1, y1, điểm], …]) mang nhãn dòng ngày ký (DONG_NGAY_KY_F) hay "vào sổ"
     (DONG_VAO_SO_F) thành một dải nới VIET_TAY_LE chiều cao dòng mỗi phía, dải chồng nhau gộp lại, xếp từ trên xuống. Nhãn nào lượt đọc
     cả trang (text: NGAY_KY_LABEL_F / "vao so") thấy mà khung không có dòng nào mang nó → None (gửi cả trang như cũ — không để model mất
@@ -473,7 +473,7 @@ def band_image(img, land):
 
 
 def _handwriting_region(image_path, rotation, text, max_side=None):
-    """Ảnh dải cắt cho lượt đọc lại dòng viết tay (config.LLM_CAT_VUNG_VIET_TAY): trang dựng thẳng theo rotation, thu về đúng tỉ lệ
+    """Ảnh dải cắt cho lượt đọc lại dòng viết tay (config.LLM_CROP_HANDWRITING_REGION): trang dựng thẳng theo rotation, thu về đúng tỉ lệ
     ảnh trang gửi model (cạnh dài ≤ max_side / config.LLM_MAX_SIDE — chữ không nhỏ hơn lượt đọc cả trang), RapidOCR tìm dòng
     (toa_do.row_frames), ghép dải (anh_dai) → đường dẫn PNG cạnh ảnh trang (`<tên>_viet_tay.png`, thư mục tạm của hồ sơ). Không có
     RapidOCR, không tìm thấy dòng (dai_viet_tay None), lỗi bất kỳ → None: gửi cả trang như cũ."""
@@ -502,7 +502,7 @@ def _handwriting_region(image_path, rotation, text, max_side=None):
 def llm_page(image_path, file_name, page_no, transcribe=None, reread_handwriting=True, max_side=None, read_small=False, image_type=None):
     """OCR một trang bằng LLM (ocr.llm_ocr). Trả PageRead không có tọa độ từ (rotation = góc đã xoay trước khi gửi);
     None nếu mọi nhà cung cấp lỗi. doc_lai_viet_tay=False: không gọi lượt đọc lại dòng viết tay (trang GT — xem read_pdf); max_side:
-    cạnh dài ảnh của lượt đọc trang (None = config.LLM_MAX_SIDE). doc_nho=True (trang GT của Bước 4) và có config.LLM_MODEL_NHO: model
+    cạnh dài ảnh của lượt đọc trang (None = config.LLM_MAX_SIDE). doc_nho=True (trang GT của Bước 4) và có config.LLM_SMALL_MODEL: model
     nhỏ đọc trước, văn bản không đạt the_chac → model chính đọc lại (log thêm "model nhỏ chưa chắc"). loai_anh: loại ảnh của trang cho mọi
     lượt gửi model của trang (hỏi hướng, đọc, đọc lại viết tay — kể cả dải cắt: một phần của cùng trang), xem llm_ocr.transcribe."""
     from ocr import llm_ocr   # import muộn: module này không cần khi chỉ dùng Tesseract
@@ -513,7 +513,7 @@ def llm_page(image_path, file_name, page_no, transcribe=None, reread_handwriting
         rot = detect_rotation(image_path, ask=None if transcribe is None else (lambda _p: None), image_type=image_type)
     fn = transcribe or partial(llm_ocr.transcribe, image_type=image_type)
     kw = {k: v for k, v in (('rotation', rot), ('max_side', max_side)) if v}
-    small = getattr(config, 'LLM_MODEL_NHO', '') if read_small else ''
+    small = getattr(config, 'LLM_SMALL_MODEL', '') if read_small else ''
     text, standalone = None, False
     if small:
         text, how = fn(image_path, model=small, **kw)
@@ -533,10 +533,10 @@ def llm_page(image_path, file_name, page_no, transcribe=None, reread_handwriting
                   text=text, mean_conf=0.0, rotation=rot)
     pr.offsets = []
     # Lượt đọc lại dòng viết tay (ngày ký, số vào sổ) bằng câu lệnh tập trung — chỉ trang GCN có các nhãn đó
-    # config.LLM_CAT_VUNG_VIET_TAY (PC-8 bước hai, tắt sẵn): chỉ gửi dải cắt quanh hai dòng đó (_vung_viet_tay), không được thì cả trang
+    # config.LLM_CROP_HANDWRITING_REGION (PC-8 bước hai, tắt sẵn): chỉ gửi dải cắt quanh hai dòng đó (_vung_viet_tay), không được thì cả trang
     region, cut = None, ''
-    if transcribe is None and reread_handwriting and getattr(config, 'LLM_DOC_LAI_VIET_TAY', False) and _has_handwriting_line(text):
-        if getattr(config, 'LLM_CAT_VUNG_VIET_TAY', False):
+    if transcribe is None and reread_handwriting and getattr(config, 'LLM_REREAD_HANDWRITING', False) and _has_handwriting_line(text):
+        if getattr(config, 'LLM_CROP_HANDWRITING_REGION', False):
             region = _handwriting_region(image_path, rot, text, max_side)
         t2 = None
         if region:
@@ -559,10 +559,10 @@ def read_pdf(pdf_path, image_dir, lang=None, alt_lang=None, engine=None, transcr
     'tesseract' → Tesseract). Trả danh sách PageRead theo trang. doc_lai_viet_tay=False (file GT của Bước 4, 28/11/2026): không gọi
     lượt đọc lại dòng viết tay — chỉ phần đọc GCN dùng text_focus, mà thẻ CCCD có nhãn "Ngày, tháng, năm sinh" nên trước đây trang
     GT nào cũng bị gửi thêm một lần ảnh đủ cỡ vô ích. max_side: cạnh dài ảnh gửi model (None = config.LLM_MAX_SIDE; Bước 4: file GT
-    config.LLM_MAX_SIDE_GT, file GCN config.LLM_MAX_SIDE_GCN). qr_the=True (file GT của Bước 4 khi bật config.LLM_QR_THE): trang có
+    config.LLM_MAX_SIDE_GT, file GCN config.LLM_MAX_SIDE_GCN). qr_the=True (file GT của Bước 4 khi bật config.LLM_QR_CARD): trang có
     đúng một mã QR CCCD đọc được trên máy thì lấy văn bản thẻ từ mã (engine 'qr'), không gửi model (qr_the_trang). doc_nho=True (file
-    GT của Bước 4): có config.LLM_MODEL_NHO thì model nhỏ đọc trang trước (llm_page). loai_anh: loại ảnh của file khi gửi model ('gcn', 'gt',
-    'don' — config.LLM_LOAI_ANH). Loại không có trong config.LLM_DUOC_GUI (hay không ghi): không gửi trang nào, một dòng log cho cả file,
+    GT của Bước 4): có config.LLM_SMALL_MODEL thì model nhỏ đọc trang trước (llm_page). loai_anh: loại ảnh của file khi gửi model ('gcn', 'gt',
+    'don' — config.LLM_IMAGE_KIND). Loại không có trong config.LLM_SEND_ALLOWED (hay không ghi): không gửi trang nào, một dòng log cho cả file,
     trang cần OCR ghi status 'chan' — không phải "chưa OCR": OCR mới không gửi lại, người kiểm đọc ảnh và nhập tay."""
     engine = engine or config.OCR_ENGINE
     name = Path(pdf_path).name
@@ -668,14 +668,14 @@ def empty_field(pr=None, note=''):
     return {'raw': '', 'value': '', 'src': src, 'status': 'trong', 'note': note}
 
 
-@loi_rust.chon('strip_accents')
+@loi_rust.choose('strip_accents')
 def strip_accents(s):
     s = unicodedata.normalize('NFD', s)
     s = ''.join(c for c in s if unicodedata.category(c) != 'Mn')
     return s.replace('Đ', 'D').replace('đ', 'd')
 
 
-@loi_rust.chon('fold')
+@loi_rust.choose('fold')
 def fold(s):
     """Bỏ dấu + chữ thường, GIỮ NGUYÊN độ dài ký tự để offset khớp text gốc (nhãn OCR hay mất dấu)."""
     out = []
@@ -685,7 +685,7 @@ def fold(s):
     return ''.join(out)
 
 
-@loi_rust.chon('norm_name')
+@loi_rust.choose('norm_name')
 def norm_name(s):
     return re.sub(r'\s+', ' ', strip_accents(s or '')).strip().upper()
 
@@ -765,7 +765,7 @@ def _clean_addr(s):
     return s.strip(' ,.:;-')
 
 
-@loi_rust.chon('clean_upper_name')
+@loi_rust.choose('clean_upper_name')
 def clean_upper_name(s):
     """Giữ các mảnh chữ HOA ≥2 ký tự có nguyên âm (bỏ nhiễu 'Ã', 'S', 'Boe')."""
     s = re.sub(r'[^A-Za-zĐđÀ-ỹ\s]', ' ', s or '')
@@ -829,7 +829,7 @@ def _mrz(seg):
     return out
 
 
-@loi_rust.chon('parse_gt_page')
+@loi_rust.choose('parse_gt_page')
 def parse_id_doc_page(pr):
     """→ danh sách thẻ (mặt trước/mặt sau) đọc được trên trang."""
     cards = []
@@ -1129,7 +1129,7 @@ OLD_SYMBOL = {'t': 'đất ở (thổ cư)', 'vuon': 'đất vườn (cây lâu 
 OLD_SYMBOL_CODE = {'t': 'ONT', 'vuon': 'CLN', 'lnk': 'CLN', 'rts': 'RSX', 'lua': 'LUC', 'mau': 'HNK', 'ao': 'NTS', 'drm': 'LUK'}  # ĐRM → LUK (skill OCR Việt Yên, 16/12/2026); T → ONT, riêng TDP Dục Quang → ODT ở validate
 
 
-@loi_rust.chon('khoa_ky_hieu_cu')
+@loi_rust.choose('khoa_ky_hieu_cu')
 def old_symbol_key(raw):
     """'RT.S' → 'rts', 'Vườn' → 'vuon': khóa tra KY_HIEU_CU / KY_HIEU_CU_MA."""
     return re.sub(r'[^a-z]', '', fold(raw or ''))
@@ -1412,14 +1412,14 @@ def _all_patterns(pr, ft, regex, group=1, conv=None, skip=()):
     return out
 
 
-@loi_rust.chon('chuan_serial')
+@loi_rust.choose('chuan_serial')
 def _normalize_serial(raw):
     """Số phát hành về dạng "CV 300012": chữ hoa + một dấu cách + số (LLM có lúc chép "Y900013", "cv 300012"); chữ Đ giữ ("Đ 700024")."""
     v = re.sub(r'\s+', ' ', (raw or '').strip().upper())
     return re.sub(r'^([A-ZĐ]{1,2})\s*(\d+)$', r'\1 \2', v)
 
 
-@loi_rust.chon('digits_close')
+@loi_rust.choose('digits_close')
 def _digits_close(a, b):
     polygon, db = re.sub(r'\D', '', a or ''), re.sub(r'\D', '', b or '')
     if not polygon or not db:
@@ -1556,7 +1556,7 @@ def _check_cadastral_map(pr, ft, cert):
                 cert['issues'].append(f'Sơ đồ trang {pr.page} ghi thửa {", ".join(sorted(near))}, mục II ghi {number} (lệch 1 chữ số): xem ảnh')
 
 
-@loi_rust.chon('parse_gcn_pages')
+@loi_rust.choose('parse_gcn_pages')
 def parse_gcn_pages(pages, dossier_code=''):
     """Đọc toàn bộ trang GCN; trả cấu trúc certificate với các ứng viên có nguồn."""
     cert = {

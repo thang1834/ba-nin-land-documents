@@ -6,7 +6,7 @@ CARD_RATIO_RANGE = (1.45, 1.75)          # rộng / cao của ảnh đã là t�
 
 
 def first_page_png(pdf):
-    """Trang đầu của PDF quét thẻ CCCD → bytes PNG để KhoDon.luu_anh xử lý như ảnh chụp — thẻ chọn từ file PDF ở hộp Lưu (8501 và máy
+    """Trang đầu của PDF quét thẻ CCCD → bytes PNG để KhoDon.save_image xử lý như ảnh chụp — thẻ chọn từ file PDF ở hộp Lưu (8501 và máy
     chủ trung tâm). Dựng như ocr/extract.render_pdf (pypdfium2, cùng tỉ lệ, cùng trần cạnh dài, PNG) nhưng CHỈ trang đầu, trong bộ nhớ
     (28/11/2026 — trước đó ghi PDF ra thư mục tạm rồi dựng mọi trang: PDF vài nghìn trang treo hàng phút). PDF hỏng / không có trang →
     ném lỗi (nơi gọi đổi thành câu 415)."""
@@ -16,7 +16,7 @@ def first_page_png(pdf):
 
     import config
     from ocr import extract
-    with config.KHOA_PDFIUM:
+    with config.PDFIUM_LOCK:
         document = pdfium.PdfDocument(pdf)
         try:
             if not len(document):
@@ -33,7 +33,7 @@ def first_page_png(pdf):
 def card_images_from_gt_pdf(pdf, max_pages=2):
     """"<Mã> - GT.pdf" app Bá Nin Quét gửi (mỗi trang A4 một mặt thẻ app ĐÃ cắt, đặt giữa trang — PdfExport.writePdf) → [(bytes JPEG,
     la_the)] cho tối đa `max_pages` trang đầu (mặt trước, mặt sau): ảnh lớn nhất nhúng trong trang; la_the = ảnh có tỉ lệ tấm thẻ (dùng
-    thẳng như ảnh đã xử lý, không cắt lại). Trang không có ảnh nhúng → render cả trang (la_the False: KhoDon.luu_anh cắt như ảnh chụp).
+    thẳng như ảnh đã xử lý, không cắt lại). Trang không có ảnh nhúng → render cả trang (la_the False: KhoDon.save_image cắt như ảnh chụp).
     PDF hỏng → ném lỗi (nơi gọi giữ GT.pdf như cũ)."""
     import io
 
@@ -65,7 +65,7 @@ def card_images_from_gt_pdf(pdf, max_pages=2):
 
         import config
         from ocr import extract
-        with config.KHOA_PDFIUM:
+        with config.PDFIUM_LOCK:
             document = pdfium.PdfDocument(pdf)
             try:
                 page = document[index]

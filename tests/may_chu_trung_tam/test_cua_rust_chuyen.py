@@ -59,7 +59,7 @@ def _gieo_chuyen(m, cac_ho_so=(), viec_mo=()):
     [(loai, rong, cao, xoay, goc, tuoi_trang_phut, co_tep)], ...). `co_tep=False` = có dòng Tep nhưng
     không có tệp trong kho (thiếu ảnh trang). Phần tử thứ 7 (không bắt buộc): ngày của hồ sơ, mặc định
     NGAY — để gieo hồ sơ đã chuyển ngày khác mà `_da_co_ma` vẫn thấy (trùng mã qua `da_co`), còn
-    `kiem_lo` chỉ xét trùng mã trong cùng ngày. `viec_mo`: [(khoa_trung, trang_thai, tham_so)]."""
+    `batch_check` chỉ xét trùng mã trong cùng ngày. `viec_mo`: [(khoa_trung, trang_thai, tham_so)]."""
     c = _gieo_nhap(m)
     luc = datetime.now(timezone.utc)
     with sessionmaker_(m) as p:
@@ -299,11 +299,11 @@ def test_chuyen_loc_ids_va_nguoi(may_nhap):
 
 
 def test_chuyen_trung_ma_va_thieu_ma(may_nhap):
-    """Trùng mã qua `_da_co_ma` → trung; trùng mã CÙNG NGÀY thì `kiem_lo` đã loại ở mức LOI nên hồ sơ
+    """Trùng mã qua `_da_co_ma` → trung; trùng mã CÙNG NGÀY thì `batch_check` đã loại ở mức LOI nên hồ sơ
     ở lại, không có trong `ket_qua` (cả hai hồ sơ trùng nhau trong lô cũng vậy); chưa có mã → loi_chuyen.
-    Hành vi thật của Python (`scripts/may_chu/kiem_lo.py`, `tiep_nhan._da_co_ma`): nhánh `da_co` trong
+    Hành vi thật của Python (`scripts/may_chu/batch_check.py`, `tiep_nhan._da_co_ma`): nhánh `da_co` trong
     `chuyen` chỉ bắt được mã đã chuyển NGÀY KHÁC (hoặc đã OCR ở phiên khác) — mã trùng cùng ngày thì
-    `kiem_lo` chặn trước, không tới được nhánh đó."""
+    `batch_check` chặn trước, không tới được nhánh đó."""
     m = may_nhap
     hom_qua = NGAY - timedelta(days=1)
     ho_so = (
@@ -323,7 +323,7 @@ def test_chuyen_trung_ma_va_thieu_ma(may_nhap):
         f"Trùng mã với hồ sơ đã chuyển ngày {hom_qua.strftime('%d/%m/%Y')}"
     assert [k for k in kq if k['ma'] == ''][0]['ket_qua'] == 'loi_chuyen'
     assert [k for k in kq if k['ma'] == ''][0]['ghi_chu'] == 'Chưa có mã hồ sơ hợp lệ — sửa mã rồi chuyển lại'
-    # trùng mã cùng ngày trong lô: cả hai đều LOI ở kiem_lo → ở lại, không có trong ket_qua
+    # trùng mã cùng ngày trong lô: cả hai đều ERROR ở batch_check → ở lại, không có trong ket_qua
     assert [k for k in kq if k['ma'] == 'FF 222222'] == []
     # không hồ sơ nào chuyển thật nên không xếp việc OCR
     assert ra.json()['viec'] == []

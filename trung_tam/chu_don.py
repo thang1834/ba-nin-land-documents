@@ -24,7 +24,7 @@ from trung_tam import nhat_ky
 from trung_tam.loi import ApiError
 
 OWNER_COLUMN = 'Thông tin chủ'
-PARCEL_CODE_KEY = 'Mã tờ-thửa'                       # quy_chu.COT_MA
+PARCEL_CODE_KEY = 'Mã tờ-thửa'                       # quy_chu.COLUMN_CODE
 NO_STEP1_MESSAGE = 'Địa bàn chưa có danh sách phân loại Bước 1 trên máy chủ trung tâm — chưa có gì để đối chiếu.'
 
 
@@ -177,7 +177,7 @@ def build_form_name(session, actor, locality_id, ids):
 
 def keep_original(session, actor, locality_id, ids):
     """Đánh dấu đã xem, giữ Thông tin chủ hiện tại: dòng không hiện lại cho tới khi tên trên đơn hay Thông tin chủ đổi.
-    → {'so_dong' (dòng mới giữ), 'bo_qua'}."""
+    → {'row_count' (dòng mới giữ), 'bo_qua'}."""
     compare_core = _core()[2]
     rows, _, _ = table_of(session, locality_id, actor)
     picked = _pick(rows, ids)

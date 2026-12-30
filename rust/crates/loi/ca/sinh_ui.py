@@ -214,8 +214,8 @@ def ca_so(them, rd):
     gia = {c: [*T.DROPDOWNS.get(c, []), '', None, ' '] for c in T.ALL_COLUMNS}
     for c in ('Thông tin chủ', 'Chủ sử dụng xác minh'):
         gia[c] = [*S.TEN[:6], '', None]
-    for c, ds in ((T.HO_SO_GCN, MA), (T.DON_DKDD, MA), ('Mã tờ-thửa', ['1_2', '12_5', '1_10', '2_1']), ('Diện tích', ['1,5', 10, 9.5, 'Tờ 2', 'Tờ 10', None, '']),
-                  (T.PHIEN_GCN, ['ocr_an_duc', '']), ('Lý do chưa thu', ['mất', '']), ('Số tờ bản đồ', ['2', '10', 'A1', '²', ' 3 '])):
+    for c, ds in ((T.DOSSIER_GCN, MA), (T.DKDD_FORM, MA), ('Mã tờ-thửa', ['1_2', '12_5', '1_10', '2_1']), ('Diện tích', ['1,5', 10, 9.5, 'Tờ 2', 'Tờ 10', None, '']),
+                  (T.SESSION_GCN, ['ocr_an_duc', '']), ('Lý do chưa thu', ['mất', '']), ('Số tờ bản đồ', ['2', '10', 'A1', '²', ' 3 '])):
         gia[c] = [*ds, *gia[c]]
 
     def d():
@@ -238,7 +238,7 @@ def ca_so(them, rd):
         them('sap_xep', view, 'x', rd.random() < .5)
     them('sap_xep', [{'x': '²'}, {'x': '1'}], 'x', False)
     them('cot_thieu', T.ALL_COLUMNS)
-    them('cot_thieu', [f' {T.HO_SO_GCN} ', None, unicodedata.normalize('NFD', 'Ghi chú'), 5])
+    them('cot_thieu', [f' {T.DOSSIER_GCN} ', None, unicodedata.normalize('NFD', 'Ghi chú'), 5])
     for _ in range(30):
         goc = [{**d(), 'Mã tờ-thửa': f'1_{i}'} for i in range(3)]
         sua = chep(goc) + [{**d(), 'Mã tờ-thửa': '9_9'}]

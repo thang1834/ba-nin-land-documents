@@ -27,7 +27,7 @@ N = TIM.PER_GROUP
 
 
 def _khoa(ma):
-    return TN.error()[0].khoa_ma_ho_so(ma)
+    return TN.error()[0].dossier_code_key(ma)
 
 
 def _gieo(p, a, b):

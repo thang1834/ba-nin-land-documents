@@ -208,7 +208,7 @@ def test_tripod_dien_thoai_o_tien_trinh_nay_may_tinh_o_tien_trinh_kia(may_khach,
 
 def test_tripod_lenh_va_dien_thoai_cua_tien_trinh_da_chet_tu_het(phien, engine_thu):
     """Tiến trình chờ ảnh chết giữa chừng: lệnh quá hạn không chặn lệnh sau, ảnh của nó không được nhận; tiến trình giữ lượt hỏi của điện
-    thoại chết: quá SONG giây không nhịp thì không còn sẵn sàng. Lệnh đang mở chỉ giao một lần dù hai lượt hỏi cùng lúc."""
+    thoại chết: quá ALIVE_SECONDS giây không nhịp thì không còn sẵn sàng. Lệnh đang mở chỉ giao một lần dù hai lượt hỏi cùng lúc."""
     P = sessionmaker(bind=engine_thu)
     TP, tb = KT.TP, {'id': 5, 'ten': 'ĐT'}
     with P.begin() as p:
@@ -219,7 +219,7 @@ def test_tripod_lenh_va_dien_thoai_cua_tien_trinh_da_chet_tu_het(phien, engine_t
         with P.begin() as p:
             return KT.ask(p, 1, 7, 5)
     assert sorted(l is not None for _, l in _song_song(hoi, hoi, hoi)) == [False, False, True]
-    with P() as p, pytest.raises(TP.DangChup):
+    with P() as p, pytest.raises(TP.Capturing):
         KT.command_out(p, 1, 7, 'ho_so', {}, 'y')
     with P.begin() as p:
         p.execute(text("UPDATE tripod SET lenh_luc = lenh_luc - interval '1 minute'"))
@@ -232,7 +232,7 @@ def test_tripod_lenh_va_dien_thoai_cua_tien_trinh_da_chet_tu_het(phien, engine_t
         KT.remove_command(p, moi)
         p.execute(text("UPDATE tripod SET lan_cuoi = lan_cuoi - interval '10 seconds'"))
         assert KT.summary(p, 1, 7)['san_sang'] is False
-        with pytest.raises(TP.ChuaSanSang):
+        with pytest.raises(TP.NotReady):
             KT.command_out(p, 1, 7, 'ho_so', {}, 'z')
         KT.disable(p, 1, 7, 5)
         assert KT.ask(p, 1, 7, 5) == (False, None) and KT.summary(p, 1, 7)['thiet_bi'] is None

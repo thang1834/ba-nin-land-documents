@@ -461,7 +461,7 @@ class Config:
 
 
 def markdown_table():
-    """Bảng biến của docs/may-chu-trung-tam.md mục 2 (giữa DAU_BANG và CUOI_BANG)."""
+    """Bảng biến của docs/may-chu-trung-tam.md mục 2 (giữa HEADER và CUOI_BANG)."""
     row = ['| Biến | Kiểu · mặc định · hợp lệ | Dùng cho |', '|---|---|---|']
     for b in ENV_TABLE:
         md = 'bắt buộc' if b.required else f'mặc định {b.default_text or f"`{b.default:g}`"}' if b.default_text or b.default != '' else 'không đặt'

@@ -16,7 +16,7 @@ use loi::gia::{Tu, V};
 use super::dia_ban::DiaBanOcr;
 use super::khung::MayKhung;
 use super::trang::{
-    Giam, LLM_CAT_VUNG_VIET_TAY, LLM_MAX_SIDE_GCN, LLM_MAX_SIDE_GT, LLM_MODEL_NHO, LLM_QR_THE, Llm, LoiHoSo, TrangDoc, in_dong, read_pdf,
+    Giam, LLM_CROP_HANDWRITING_REGION, LLM_MAX_SIDE_GCN, LLM_MAX_SIDE_GT, LLM_SMALL_MODEL, LLM_QR_CARD, Llm, LoiHoSo, TrangDoc, in_dong, read_pdf,
 };
 
 /// Thống kê trang của một hồ sơ (`stats` của process_ho_so).
@@ -28,7 +28,7 @@ pub struct Dem {
     pub nguyen_nhan: Vec<(String, i64)>,
 }
 
-/// Thứ tự của `TRANG_KEYS`
+/// Thứ tự của `PAGE_KEYS`
 pub const OK: usize = 0;
 pub const LOI: usize = 1;
 pub const THIEU: usize = 2;
@@ -37,7 +37,7 @@ pub const LLM: usize = 4;
 pub const TESS: usize = 5;
 pub const HET_HAN_MUC: usize = 6;
 pub const CHUA_OCR: usize = 7;
-/// trang 'chan': loại ảnh không có trong `llm_ocr::LLM_DUOC_GUI` — không gửi model, không tính là chưa OCR
+/// trang 'chan': loại ảnh không có trong `llm_ocr::LLM_SEND_ALLOWED` — không gửi model, không tính là chưa OCR
 pub const CHAN: usize = 8;
 
 /// Giá trị như `loi::gia::V` mà chuyển được giữa các luồng (V có `Rc` của đối tượng dùng chung): phần dùng chung chép thành bản riêng.
@@ -182,10 +182,10 @@ pub fn json_tu_v(v: &V) -> J {
 
 /// `_loi_note(documents, rows, issues, theo_don_vi)`
 fn loi_note(bad: &[(String, i64, String)], chan: &[String], rows: &mut [V], issues: &mut Vec<String>, theo_don_vi: bool) {
-    // loại ảnh không được gửi model (LLM_DUOC_GUI): không phải "Chưa OCR xong", OCR mới không gửi lại
+    // loại ảnh không được gửi model (LLM_SEND_ALLOWED): không phải "Chưa OCR xong", OCR mới không gửi lại
     if !chan.is_empty() {
         let msg = format!(
-            "KHÔNG GỬI MODEL (loại ảnh không có trong config.LLM_DUOC_GUI): {} — đọc ảnh và nhập tay",
+            "KHÔNG GỬI MODEL (loại ảnh không có trong config.LLM_SEND_ALLOWED): {} — đọc ảnh và nhập tay",
             chan.join(", ")
         );
         issues.push(msg.clone());
@@ -280,7 +280,7 @@ pub struct Chung<'a> {
     pub dia_ban: &'a DiaBanOcr,
     pub thu_muc_tam: &'a Path,
     pub nam_nay: i64,
-    /// máy đọc RapidOCR của lượt (dải cắt viết tay — `trang::LLM_CAT_VUNG_VIET_TAY`)
+    /// máy đọc RapidOCR của lượt (dải cắt viết tay — `trang::LLM_CROP_HANDWRITING_REGION`)
     pub may: Option<&'a MayKhung>,
 }
 
@@ -324,11 +324,11 @@ pub fn process_ho_so(
                 &tam.0,
                 loai == "GCN",
                 Some(if loai == "GT" { LLM_MAX_SIDE_GT } else { LLM_MAX_SIDE_GCN }).filter(|v| *v != 0),
-                loai == "GT" && LLM_QR_THE,
+                loai == "GT" && LLM_QR_CARD,
                 Giam {
                     doc_nho: loai == "GT",
-                    model_nho: LLM_MODEL_NHO,
-                    cat_vung: LLM_CAT_VUNG_VIET_TAY,
+                    model_nho: LLM_SMALL_MODEL,
+                    cat_vung: LLM_CROP_HANDWRITING_REGION,
                     nam_nay: ch.nam_nay,
                     may: ch.may,
                     loai_anh: if loai == "GT" { "gt" } else { "gcn" },
@@ -459,14 +459,14 @@ mod test {
             &mut d,
             "chan",
             "none",
-            "chặn gửi model: loại ảnh 'gcn' không có trong config.LLM_DUOC_GUI",
+            "chặn gửi model: loại ảnh 'gcn' không có trong config.LLM_SEND_ALLOWED",
         );
         assert_eq!(d, [0, 0, 0, 0, 0, 0, 0, 0, 1]);
         let mut issues = Vec::new();
         loi_note(&[], &["HS - GCN.pdf trang 1".to_string()], &mut [], &mut issues, true);
         assert_eq!(
             issues,
-            ["KHÔNG GỬI MODEL (loại ảnh không có trong config.LLM_DUOC_GUI): HS - GCN.pdf trang 1 — đọc ảnh và nhập tay"]
+            ["KHÔNG GỬI MODEL (loại ảnh không có trong config.LLM_SEND_ALLOWED): HS - GCN.pdf trang 1 — đọc ảnh và nhập tay"]
         );
     }
 }

@@ -29,7 +29,18 @@ from PIL import Image, ImageDraw, ImageFont
 from test_banin_lenh import nhi_phan
 
 GOC = Path(__file__).resolve().parents[1]
-PHONG = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts' / 'arial.ttf'
+def _phong():
+    win = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts' / 'arial.ttf'
+    if win.exists():
+        return win
+    for du_phong in (Path('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
+                     Path('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf')):
+        if du_phong.exists():
+            return du_phong
+    return win
+
+
+PHONG = _phong()
 
 try:
     import onnxruntime  # noqa: F401
@@ -83,13 +94,13 @@ def dung_mau(goc):
     pdf(q / '10.pdf', bia('CI 540241'), TRONG)
     pdf(q / 'CI540244.pdf', bia('CI 540244'), TRONG)
     trang_gop = []
-    for i in range(7):                                      # 14 trang > TRANG_MOT_DOAN: đọc song song thì chia đoạn
+    for i in range(7):                                      # 14 trang > PAGES_PER_SEGMENT: đọc song song thì chia đoạn
         trang_gop += [bia(f'CI 54025{i}'), TRONG]
     pdf(q / 'gop.pdf', *trang_gop)
     (q / 'hong.pdf').write_bytes(b'khong phai pdf')
     (q / 'ghi chu.txt').write_text('x', encoding='utf-8')
     (q / '_trung' / 'CI540241 (2).pdf').write_bytes(b'x')
-    wb = openpyxl.Workbook()                                # nhật ký đổi tên của một lần trước (doc_nhat_ky)
+    wb = openpyxl.Workbook()                                # nhật ký đổi tên của một lần trước (read_journal)
     ws = wb.active
     ws.title = 'NHAT KY'
     ws.append(['Thời điểm', 'Máy', 'Tên cũ', 'Trang', 'Tên mới', 'Mã GCN', 'Nguồn mã', 'Máy đọc', 'Kết quả'])

@@ -139,11 +139,11 @@ def _check_sample(sample):
 
 
 def _name(cfg, name, items, tru=None):
-    """Tên gọn (NFC, một khoảng trắng); không có chữ / số hoặc trùng tên bộ khác (so như config.chuan_tdp) → 422 — như máy."""
+    """Tên gọn (NFC, một khoảng trắng); không có chữ / số hoặc trùng tên bộ khác (so như config.normalize_tdp) → 422 — như máy."""
     name = ' '.join(cfg.nfc(str(name or '')).split())
     if not re.search(r'\w', name):
         raise wrong('ten', 'Tên bộ phải có ít nhất một chữ hoặc số')
-    if any(b is not tru and cfg.chuan_tdp(b.name) == cfg.chuan_tdp(name) for b in items):
+    if any(b is not tru and cfg.normalize_tdp(b.name) == cfg.normalize_tdp(name) for b in items):
         raise wrong('ten', f'Đã có bộ tên "{name}"')
     return name
 
@@ -164,7 +164,7 @@ def create_set(session, user, db, name, sample=''):
         ma = BD.set_code_from_name(name, {b.ma for b in items})
     except ValueError as e:
         raise wrong('ten', str(e)) from None
-    b = M.MapSet(dia_ban_id=db.id, ma=ma, ten=name, mau=sample or cfg.BAN_DO_BO_MAU[len(items) % len(cfg.BAN_DO_BO_MAU)],
+    b = M.MapSet(dia_ban_id=db.id, ma=ma, ten=name, mau=sample or cfg.MAP_SET_COLORS[len(items) % len(cfg.MAP_SET_COLORS)],
                   thu_tu=max([x.thu_tu for x in items], default=-1) + 1, chinh=not any(x.chinh for x in items), sua_web_luc=func.now())
     session.add(b)
     session.flush()

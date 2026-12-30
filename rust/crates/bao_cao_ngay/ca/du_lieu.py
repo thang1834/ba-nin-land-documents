@@ -1,5 +1,5 @@
 """Dữ liệu giả có cấu trúc cho bộ ca báo cáo ngày: địa bàn (thôn, tờ, thôn cũ, quy đổi tờ), thửa Bước 1, dòng rà soát, sổ bàn giao, và
-file báo cáo dựng bằng chính tao_mau / dung_sheet_dia_ban rồi SỬA TAY như người dùng (gõ số, gõ đè ô xám, xóa, đổi tên sheet, thêm sheet,
+file báo cáo dựng bằng chính create_template / use_locality_sheet rồi SỬA TAY như người dùng (gõ số, gõ đè ô xám, xóa, đổi tên sheet, thêm sheet,
 gộp ô, khung cũ trước 17/11/2026). Không có dữ liệu thật: tên thôn, mã hồ sơ, số tờ đều bịa."""
 
 import random
@@ -53,7 +53,7 @@ def ds_thon(rd, n=None):
 
 
 def dia_ban(rd, thon):
-    """(to_thon, thon_cu, quy_doi) cho danh sách thôn: tờ 1–30, có tờ chung hai thôn, thôn chưa khai tờ; thôn cũ (có thôn cũ tách
+    """(sheet_village, old_village, quy_doi) cho danh sách thôn: tờ 1–30, có tờ chung hai thôn, thôn chưa khai tờ; thôn cũ (có thôn cũ tách
     khai ở hai thôn); bảng quy đổi kiểu mac_dinh / xa_cu / không có."""
     to_thon, thon_cu = {}, {}
     to = list(range(1, 31))
@@ -155,12 +155,12 @@ def nguon_gia(rd, thon=None):
     thon = thon if thon is not None else ds_thon(rd)
     to_thon, thon_cu, quy_doi = dia_ban(rd, thon)
     b1 = thua_buoc1(rd, thon, to_thon, thon_cu)
-    ho_so = B.gop_ho_so(dong_ra_soat(rd, thon, to_thon, b1))
+    ho_so = B.merge_dossiers(dong_ra_soat(rd, thon, to_thon, b1))
     d = {'to_thon': to_thon, 'thon_cu': thon_cu, 'thua_buoc1': b1, 'ho_so': ho_so, 'thon': list(thon),
          'nhat_ky_loi': 'nhật ký quy chủ hỏng (file giả)' if rd.random() < .03 else None}
     x = rd.random()
     if x < .35:
-        d['so_ban_giao'] = {config.khoa_ma_ho_so(h['ho_so']) for h in ho_so if h['ho_so'] and rd.random() < .5}
+        d['so_ban_giao'] = {config.dossier_code_key(h['ho_so']) for h in ho_so if h['ho_so'] and rd.random() < .5}
     elif x < .45:
         d['so_ban_giao'] = None
     elif x < .5:
@@ -175,20 +175,20 @@ def thong_ke_ngau_nhien(rd):
           'chua_gan': rd.choice([0, rd.randint(1, 400)]), 'ngoai': rd.choice([0, rd.randint(1, 3000)]),
           'to_chua_gan': {str(t): rd.randint(1, 50) for t in rd.sample(range(1, 60), rd.randint(0, 3))},
           'khong_thon': rd.choice([0, rd.randint(1, 30)]),
-          'ly_do_chua_khop': {k: rd.choice([0, rd.randint(1, 900)]) for k in B.LY_DO_CHUA_KHOP},
+          'ly_do_chua_khop': {k: rd.choice([0, rd.randint(1, 900)]) for k in B.MISMATCH_REASON},
           'don_quy_doi': rd.choice([0, rd.randint(1, 20)])}
     return tk
 
 
 # ---------------------------------------------------------------- file báo cáo
 def tao_file(rd, thon=None):
-    """File báo cáo như lượt chạy đầu tạo ra (tao_mau + dung_sheet_dia_ban), đã ghi rồi mở lại. → (wb, thon, to_thon, thon_cu, quy_doi)."""
+    """File báo cáo như lượt chạy đầu tạo ra (create_template + use_locality_sheet), đã ghi rồi mở lại. → (wb, thon, sheet_village, old_village, quy_doi)."""
     thon = thon if thon is not None else ds_thon(rd)
     to_thon, thon_cu, quy_doi = dia_ban(rd, thon)
-    wb = B.tao_mau(rd.choice(['Cẩm Lý', 'Việt Yên', '', 'Hùng Lãm']), thon, rd.choice(['Xã', 'Phường', '', 'Đặc khu']),
+    wb = B.create_template(rd.choice(['Cẩm Lý', 'Việt Yên', '', 'Hùng Lãm']), thon, rd.choice(['Xã', 'Phường', '', 'Đặc khu']),
                    rd.choice(['', '', 'đến 01/11/2026', 'Tháng 11/2026']))
     if rd.random() < .8:
-        B.dung_sheet_dia_ban(wb, thon, to_thon, thon_cu, quy_doi)
+        B.use_locality_sheet(wb, thon, to_thon, thon_cu, quy_doi)
     if rd.random() < .2:
         ve_khung_cu(rd, wb)
     return luu_mo(wb), thon, to_thon, thon_cu, quy_doi
@@ -200,7 +200,7 @@ def _xoa_o(ws, r, c):
 
 def ve_khung_cu(rd, wb):
     """File tạo theo khung trước 17/11/2026: TỔNG HỢP chưa có khối O–T, E = C + D, H / I không ẩn; dòng 13 của sheet thôn trống."""
-    ws = wb[B.SHEET_TONG]
+    ws = wb[B.SHEET_TOTAL]
     for v in list(ws.merged_cells.ranges):
         if v.min_col >= 15:
             ws.unmerge_cells(v.coord)
@@ -209,16 +209,16 @@ def ve_khung_cu(rd, wb):
             _xoa_o(ws, r, c)
     for c in 'HI':
         ws.column_dimensions[c].hidden = False
-    for r in B.dong_tong_hop(ws).values():
+    for r in B.row_total_box(ws).values():
         ws.cell(r, 5).value = f'=C{r}+D{r}'
     if rd.random() < .5:
         ws['F3'].value = 'Triển khai thực hiện'
     for ws in wb.worksheets[1:]:
-        if ws.title in B.SHEET_PHU:
+        if ws.title in B.SHEET_AUX:
             continue
         for c in range(1, 12):
-            _xoa_o(ws, B.DONG_NGOAI, c)
-        ws.cell(B.DONG_TONG, 3).value = '=IF(\'TỔNG HỢP\'!E6>0,1,0)'
+            _xoa_o(ws, B.ROW_OUTSIDE, c)
+        ws.cell(B.ROW_TOTAL, 3).value = '=IF(\'TỔNG HỢP\'!E6>0,1,0)'
 
 
 def _go(ws, r, c, v):
@@ -230,38 +230,38 @@ def _go(ws, r, c, v):
 def sua_tay(rd, wb, ngay=None):
     """Người dùng mở file trong Excel và sửa: gõ số / chữ / ngày vào ô số, gõ đè ô tự đếm (nền xám), xóa ô, gõ kỳ theo dõi, ghi chú
     riêng, xóa chữ TỔNG CỘNG, đổi tên sheet, thêm / xóa sheet, gộp ô."""
-    ws_tong = wb[B.SHEET_TONG] if B.SHEET_TONG in wb.sheetnames else wb.worksheets[0]
-    thon = [ws for ws in wb.worksheets if ws.title not in (B.SHEET_TONG, *B.SHEET_PHU)]
+    ws_tong = wb[B.SHEET_TOTAL] if B.SHEET_TOTAL in wb.sheetnames else wb.worksheets[0]
+    thon = [ws for ws in wb.worksheets if ws.title not in (B.SHEET_TOTAL, *B.SHEET_AUX)]
     gia = [lambda: rd.randint(0, 40), lambda: float(rd.randint(0, 40)) + rd.choice([0, .5, .25]), lambda: str(rd.randint(0, 9)),
            lambda: 'abc', lambda: None, lambda: '=1+1', lambda: datetime(2026, 11, rd.randint(1, 20)), lambda: True, lambda: '',
            lambda: rd.choice([' 12 ', '1e3', 'nan', '1_000', '٣', '2.5', '-3.5']), lambda: time(8, 30), lambda: timedelta(0)]
     for ws in thon:
         for _ in range(rd.randint(0, 6)):
-            r, c = rd.randint(B.DONG_LOAI, B.DONG_TONG), rd.randint(3, 11)
+            r, c = rd.randint(B.ROW_KIND, B.ROW_TOTAL), rd.randint(3, 11)
             _go(ws, r, c, rd.choice(gia)())
         for _ in range(rd.randint(0, 3)):                              # ô H / I: số tay, hoặc gõ đè số tự đếm (nền xám giữ nguyên)
-            r, c = rd.randint(B.DONG_LOAI, B.DONG_NGOAI), rd.choice([8, 9])
+            r, c = rd.randint(B.ROW_KIND, B.ROW_OUTSIDE), rd.choice([8, 9])
             _go(ws, r, c, rd.choice([rd.randint(0, 9), None, 3]))
             if rd.random() < .5:
-                ws.cell(r, c).fill = PatternFill('solid', fgColor=rd.choice([B.MAU_TU, B.MAU_TU.lower(), 'FFEDEDED', B.MAU_NHAP]))
+                ws.cell(r, c).fill = PatternFill('solid', fgColor=rd.choice([B.FROM_TEMPLATE, B.FROM_TEMPLATE.lower(), 'FFEDEDED', B.IMPORT_TEMPLATE]))
         if rd.random() < .2:
-            r = rd.randint(B.DONG_LOAI, B.DONG_NGOAI)
+            r = rd.randint(B.ROW_KIND, B.ROW_OUTSIDE)
             _go(ws, r, 11, rd.choice(['20/11/2026', '2026-11-03', ' 3/1/2026 ', '31/02/2026', '١/٢/٢٠٢٦', 'hôm qua']))
         if rd.random() < .04:
-            ws.merge_cells(start_row=B.DONG_LOAI, start_column=8, end_row=B.DONG_LOAI, end_column=9)
+            ws.merge_cells(start_row=B.ROW_KIND, start_column=8, end_row=B.ROW_KIND, end_column=9)
         if rd.random() < .05:
-            _go(ws, B.DONG_NGOAI, 2, None)
+            _go(ws, B.ROW_OUTSIDE, 2, None)
         if rd.random() < .08:
             ws.title = rd.choice(['TDP ', 'Thôn ', '']) + ws.title.upper()[:20] + rd.choice(['', ' ', '_1'])
     if rd.random() < .3:
         ws_tong['A2'].value = rd.choice(['Kỳ theo dõi: Quý IV/2026', 'Kỳ theo dõi: đến 01/11/2026', '', None, 'Tháng 11',
                                          'Kỳ theo dõi:  đến 05/11/2026 ', 12])
-    dong = B.dong_tong_hop(ws_tong)
+    dong = B.row_total_box(ws_tong)
     for r in dong.values():
         for c in (3, 4):
             if rd.random() < .3:
                 _go(ws_tong, r, c, rd.choice([rd.randint(0, 300), None, 'x', 2.0]))
-    r_tong = B._dong_tong_cong(ws_tong)
+    r_tong = B._grand_total_row(ws_tong)
     if r_tong and rd.random() < .12:
         _go(ws_tong, r_tong + 2, 1, rd.choice(['Người lập: Nguyễn Văn A', 'Ghi chú: cũ', 0, '', '  ']))
     if r_tong and rd.random() < .04:
@@ -273,8 +273,8 @@ def sua_tay(rd, wb, ngay=None):
         x['A1'] = 'nháp'
     if thon and rd.random() < .05:
         del wb[rd.choice(thon).title]
-    if rd.random() < .03 and B.SHEET_LUU_Y in wb.sheetnames:
-        wb[B.SHEET_LUU_Y].title = 'lưu ý'
+    if rd.random() < .03 and B.NOTE_SHEET in wb.sheetnames:
+        wb[B.NOTE_SHEET].title = 'lưu ý'
     if rd.random() < .03:
         ws_tong.title = 'Tổng Hợp'
     return luu_mo(wb)
@@ -285,7 +285,7 @@ def ngay_ngau_nhien(rd):
 
 
 def ghi_cot(wb, rd):
-    """Bản "tính lại" giả của LibreOffice: ô công thức thành số / mã lỗi (đọc bằng data_only như kiem_tinh_lai)."""
+    """Bản "tính lại" giả của LibreOffice: ô công thức thành số / mã lỗi (đọc bằng data_only như check_recalculation)."""
     for ws in wb.worksheets:
         for row in ws.iter_rows():
             for c in row:

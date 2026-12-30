@@ -31,17 +31,17 @@ def la_nfc(s):
 def test_config_nfc_khong_dau_va_cau_hinh(tmp_path, monkeypatch):
     assert nfd('Phạm Văn Sắc') != 'Phạm Văn Sắc'
     assert config.nfc(nfd(' Phạm Văn Sắc ')) == 'Phạm Văn Sắc' and config.nfc(None) == '' and config.nfc(12) == '12'
-    assert config.nfc_o(12.0) == 12.0 and config.nfc_o(None) is None and config.nfc_o(nfd('Đã')) == 'Đã'
-    assert config.khong_dau(nfd('Phạm Văn Sắc')) == config.khong_dau('PHẠM VĂN SẮC') == 'pham van sac'
-    assert config.khong_dau('Bích Động') == 'bich dong' and config.khong_dau(None) == ''
-    assert config.chuan_tdp(nfd('TDP  Bích Động')) == 'tdp bích động'
+    assert config.nfc_cell(12.0) == 12.0 and config.nfc_cell(None) is None and config.nfc_cell(nfd('Đã')) == 'Đã'
+    assert config.unaccented(nfd('Phạm Văn Sắc')) == config.unaccented('PHẠM VĂN SẮC') == 'pham van sac'
+    assert config.unaccented('Bích Động') == 'bich dong' and config.unaccented(None) == ''
+    assert config.normalize_tdp(nfd('TDP  Bích Động')) == 'tdp bích động'
     monkeypatch.setenv('GTDD_TDP', nfd(' Bích Động '))
-    assert config.chon_tdp('t/p', root=tmp_path) == 'Bích Động'
+    assert config.choose_tdp('t/p', root=tmp_path) == 'Bích Động'
     monkeypatch.delenv('GTDD_TDP')
-    config.luu_tdp('t/p', nfd('Bích Động'), root=tmp_path)
+    config.save_tdp('t/p', nfd('Bích Động'), root=tmp_path)
     assert json.loads((tmp_path / 'data' / 'cau_hinh.json').read_text(encoding='utf-8'))['tdp']['t/p'] == 'Bích Động'
-    assert config.chon_tdp('t/p', root=tmp_path) == 'Bích Động'
-    assert config.thu_muc_dot(nfd(' phiên_1 '), tmp_path)['DOT'] == tmp_path / 'phiên_1'
+    assert config.choose_tdp('t/p', root=tmp_path) == 'Bích Động'
+    assert config.batch_folder(nfd(' phiên_1 '), tmp_path)['BATCH'] == tmp_path / 'phiên_1'
 
 
 # ---------------------------------------------------------------- Bước 0 / Bước 1
@@ -209,7 +209,7 @@ def test_tracker_io_so_nfd(tmp_path):
     assert tracker_io.apply_changes(p, ch, backup_dir=tmp_path / 'bk') == 1
     assert openpyxl.load_workbook(p)[T.TRACKER_SHEET].cell(2, hm['Ghi chú']).value == 'đã gọi'
     assert tracker_io.search_key(rows[0]).split() == ['1_1', 'nguyen', 'van', 'a']    # Mã tờ-thửa + Thông tin chủ (chưa có chủ xác minh, mã)
-    assert config.khong_dau(nfd('văn A')) in tracker_io.search_key(rows[0])
+    assert config.unaccented(nfd('văn A')) in tracker_io.search_key(rows[0])
 
 
 def test_ban_do_cap_nhat_tdp_bo_nfd(tmp_path, dia_ban_tam):
@@ -260,11 +260,11 @@ def test_ra_soat_core_va_commands_nfd(dia_ban_tam):
 
 def _gd1_xlsx(cfg, ma_dot='dot1'):
     """Kết quả Bước 1 giả cho trang Bản đồ: 81_1 có chủ, 81_2 NN chưa chủ."""
-    td = cfg.thu_muc_dot(ma_dot)
-    td['PHAN_LOAI'].mkdir(parents=True)
+    td = cfg.batch_folder(ma_dot)
+    td['CLASSIFICATION'].mkdir(parents=True)
     cot = ['STT', 'Mã tờ-thửa', 'Địa chỉ thửa đất', 'Tên chủ', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Thông tin chủ',
            'Địa chỉ thửa đất chi tiết', 'Diện tích', 'Mã loại đất', 'Tên loại đất']
-    with pd.ExcelWriter(td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE) as w:
+    with pd.ExcelWriter(td['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE) as w:
         pd.DataFrame([[''] * len(cot), cot, [1, '81_1', None, 'Anh A', 81, 1, 'A', '', 100.0, 'ODT', '']]).to_excel(
             w, sheet_name='Đất ở - Có chủ', index=False, header=False)
         pd.DataFrame([[''] * len(cot), cot, [1, '81_2', None, None, 81, 2, None, '', 80.0, 'LUC', '']]).to_excel(

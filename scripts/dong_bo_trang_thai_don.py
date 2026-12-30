@@ -38,7 +38,7 @@ def main(argv=None):
     parser.add_argument('--moc', dest='baseline', metavar='MOC', help='file mốc JSON của lần đồng bộ trước ({"o": {"TDP|mã|Cột": "giá trị"}})')
     parser.add_argument('--cau-hinh', dest='config', metavar='CAU_HINH', help='JSON ánh xạ TDP → {drive_id, ten_file} ghi đè/thêm vào ánh xạ mặc định')
     parser.add_argument('--tdp', action='append', default=[], help='chỉ xét TDP này (lặp lại được)')
-    parser.add_argument('--bao-cao', dest='report_path', metavar='BAO_CAO', help='ghi báo cáo kế hoạch đầy đủ (JSON) vào đường dẫn này')
+    parser.add_argument('--bao-cao', dest='report_path', metavar='REPORT', help='ghi báo cáo kế hoạch đầy đủ (JSON) vào đường dẫn này')
     parser.add_argument('--liet-ke-file', dest='list_files', action='store_true', help='in ánh xạ TDP → file Drive rồi thoát')
     parser.add_argument('--ma', dest='codes', action='append', default=[], metavar='MA', help='chỉ xét mã tờ-thửa này (lặp lại được; thử một chủ)')
     parser.add_argument('--ghi-that', dest='write', action='store_true',

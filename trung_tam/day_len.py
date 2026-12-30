@@ -326,8 +326,8 @@ def push_scanned_dossier(gui, db_id, root, ma, units, kind='gcn', remove_other=F
     """Đẩy thư mục hồ sơ quét chờ OCR của các đơn vị (dau_vao/ho_so_quet/<đơn vị>/, đơn ĐKĐĐ: dau_vao/bieu_mau_da_ky/<thôn>/) lên máy
     chủ → [(mục, câu lỗi)]."""
     cfg, _, _ = SS.error()
-    dd = cfg.duong_dan(root, ma)
-    root_source = Path(dd['INPUT_BIEU_MAU_DA_KY' if kind == 'ddk' else 'INPUT_HO_SO'])
+    dd = cfg.paths(root, ma)
+    root_source = Path(dd['INPUT_SIGNED_FORMS' if kind == 'ddk' else 'INPUT_DOSSIER'])
     broken = []
 
     def thu(item, function):
@@ -362,7 +362,7 @@ def push_file(gui, db_id, root, ma, all_path, in_ra=print, overwrite_report_day=
     lỗi)]. File bao_cao_ngay/ vừa được sửa ở tab Báo cáo ngày của bản web và khác bản của máy này → máy chủ giữ bản của nó (mục 'Báo cáo
     ngày' không đẩy được) trừ khi ghi_de_bao_cao_ngay. thieu_im: đường dẫn không có trên máy thì bỏ qua, không báo (phần tệp gốc)."""
     cfg, _, _ = SS.error()
-    folder = Path(cfg.duong_dan(root, ma)['DIA_BAN_PATH']).parent
+    folder = Path(cfg.paths(root, ma)['LOCALITY_PATH']).parent
     broken = []
 
     def thu(item, function):
@@ -422,14 +422,14 @@ def original_file(dd, root, ma, map=True, session_b1=()):
     """Đường dẫn (trong thư mục địa bàn) của phần tệp gốc mỗi lượt đẩy: Excel đầu vào; khi đẩy bản đồ thêm .dgn gốc, thư mục bản đồ, danh
     sách phân loại của các phiên Bước 1 `phien_b1`."""
     cfg, _, _ = SS.error()
-    folder = Path(cfg.duong_dan(root, ma)['DIA_BAN_PATH']).parent
+    folder = Path(cfg.paths(root, ma)['LOCALITY_PATH']).parent
 
     def tuong_doi(k):
         return Path(dd[k]).relative_to(folder).as_posix()
     out = [tuong_doi('INPUT_EXCEL')]
     if map:
-        out += [tuong_doi('INPUT_BAN_DO'), tuong_doi('BAN_DO_DIR')]
-        out += [Path(cfg.thu_muc_dot(p, dot_dir=dd['DOT_DIR'])['PHAN_LOAI']).relative_to(folder).as_posix() for p in dict.fromkeys(session_b1)]
+        out += [tuong_doi('INPUT_MAP'), tuong_doi('MAP_DIR')]
+        out += [Path(cfg.batch_folder(p, batch_dir=dd['BATCH_DIR'])['CLASSIFICATION']).relative_to(folder).as_posix() for p in dict.fromkeys(session_b1)]
     return out
 
 
@@ -438,7 +438,7 @@ def push_storage(gui, db_id, root, ma, in_ra=print):
     dẫn> → [(mục, câu lỗi)]. File máy chủ đã có (ở bất kỳ đâu) không ghi thêm."""
     from concurrent.futures import ThreadPoolExecutor
     cfg, _, _ = SS.error()
-    folder = Path(cfg.duong_dan(root, ma)['DIA_BAN_PATH']).parent
+    folder = Path(cfg.paths(root, ma)['LOCALITY_PATH']).parent
     broken, receive = [], 'lưu trữ'
 
     def thu(item, function):
@@ -482,7 +482,7 @@ def clean_machine(dd):
     from core import ky_bu as late_signature
     from core import so_don as SD
     from ocr import ingest
-    root = Path(dd['NHAP_DON_DIR'])
+    root = Path(dd['FORM_ENTRY_DIR'])
     number = SD.SavedFormStore(root)
     out = []
     for day in sorted(number.days()):
@@ -498,7 +498,7 @@ def clean_machine(dd):
             hash, file = {}, {}
             if not delete:
                 try:
-                    tm = cfg.thu_muc_nguon_ddk(hamlet, dd['INPUT_BIEU_MAU_DA_KY']) / ingest.dossier_folder_name(cfg.nfc(ma))
+                    tm = cfg.dkdd_source_folder(hamlet, dd['INPUT_SIGNED_FORMS']) / ingest.dossier_folder_name(cfg.nfc(ma))
                 except ValueError:
                     tm = None
                 name = ingest.dossier_folder_name(cfg.nfc(ma)) if tm else ''
@@ -563,7 +563,7 @@ def push_form_ledger(gui, db_id, dd, thu, broken, in_ra=print, overwrite=False):
 
 def units_with_source(root, ma, kind='gcn'):
     cfg, _, _ = SS.error()
-    folder = Path(cfg.duong_dan(root, ma)['INPUT_BIEU_MAU_DA_KY' if kind == 'ddk' else 'INPUT_HO_SO'])
+    folder = Path(cfg.paths(root, ma)['INPUT_SIGNED_FORMS' if kind == 'ddk' else 'INPUT_DOSSIER'])
     return sorted(d.name for d in folder.iterdir() if d.is_dir() and not d.name.startswith(('.', '_'))) if folder.is_dir() else []
 
 
@@ -578,12 +578,12 @@ def pull_owner_assignment(gui, root, ma, db_id, thu, broken, in_ra=print):
     items = thu('quy chủ trên máy chủ', lambda: gui('GET', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/quy-chu-sua'))
     if not items:
         return
-    dd = cfg.duong_dan(root, ma)
-    p_nk = Path(dd['BAN_DO_NHAT_KY'])
+    dd = cfg.paths(root, ma)
+    p_nk = Path(dd['MAP_JOURNAL'])
     try:
-        new = BDT.log_line_from_server(items, QC.doc_nhat_ky(p_nk))
+        new = BDT.log_line_from_server(items, QC.read_journal(p_nk))
         if new:
-            QC.ghi_nhat_ky(p_nk, new)
+            QC.write_journal(p_nk, new)
     except PermissionError:
         broken.append(('quy chủ trên máy chủ', f'{p_nk.name} đang mở trong Excel'))
         in_ra(f'✗ quy chủ trên máy chủ: {p_nk.name} đang mở trong Excel — đóng Excel rồi chạy lại')
@@ -595,16 +595,16 @@ def pull_owner_assignment(gui, root, ma, db_id, thu, broken, in_ra=print):
     if not new:
         in_ra(f'✓ quy chủ trên máy chủ: {len(items)} thửa, máy này đã có đủ')
         return
-    session_tdp = {cfg.chuan_tdp(t): (t, all[0]) for t, all in paths.list_tdp(include_unassigned=True, dot_dir=dd['DOT_DIR']).items()}
+    session_tdp = {cfg.normalize_tdp(t): (t, all[0]) for t, all in paths.list_tdp(include_unassigned=True, dot_dir=dd['BATCH_DIR']).items()}
     so_o, write, error = 0, 0, []
-    for k in sorted({cfg.chuan_tdp(d['TDP']) for d in new if d['Sheet'] != QC.NGOAI_DS}):     # thửa ngoài danh sách: chỉ nhật ký
+    for k in sorted({cfg.normalize_tdp(d['TDP']) for d in new if d['Sheet'] != QC.OUTSIDE_LIST}):     # thửa ngoài danh sách: chỉ nhật ký
         if k not in session_tdp:
             error.append(f'TDP {k or "(chưa gắn)"} không có phiên Bước 1 trên máy này')
             continue
         tdp, session = session_tdp[k]
-        f = cfg.thu_muc_dot(session, dd['DOT_DIR'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
+        f = cfg.batch_folder(session, dd['BATCH_DIR'])['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE
         try:
-            result = QC.ap_dung(f, p_nk, tdp)
+            result = QC.apply_use(f, p_nk, tdp)
         except PermissionError:
             error.append(f'{f.name} của phiên {session} đang mở trong Excel')
             continue
@@ -613,7 +613,7 @@ def pull_owner_assignment(gui, root, ma, db_id, thu, broken, in_ra=print):
             continue
         so_o += result['o']
         write += bool(result['o'])
-    in_ra(f'✓ quy chủ trên máy chủ: kéo về {len(new)} ô của {len({d[QC.COT_MA] for d in new})} thửa vào nhật ký quy chủ, '
+    in_ra(f'✓ quy chủ trên máy chủ: kéo về {len(new)} ô của {len({d[QC.COLUMN_CODE] for d in new})} thửa vào nhật ký quy chủ, '
           f'ghi {so_o} ô vào {write} file phân loại')
     for message in error:
         broken.append(('quy chủ trên máy chủ', message))
@@ -774,8 +774,8 @@ def pull_declaration(gui, root, ma, in_ra=print):
     from datetime import datetime
     cfg = SS.error()[0]
     kb = gui('GET', f'/api/v1/nhap/dia-ban?ma={ma}')
-    dd = cfg.duong_dan(root, ma)
-    f_db, f_hamlet = Path(dd['DIA_BAN_PATH']), Path(dd['THON_PATH'])
+    dd = cfg.paths(root, ma)
+    f_db, f_hamlet = Path(dd['LOCALITY_PATH']), Path(dd['VILLAGE_PATH'])
     has = [f for f in (f_db, f_hamlet) if f.is_file()]
     if has:
         save = Path(root) / 'data' / '_he_thong' / 'sao_luu_khai_bao' / f'{ma.replace("/", "_")}_{datetime.now():%Y%m%d_%H%M%S}'
@@ -784,17 +784,17 @@ def pull_declaration(gui, root, ma, in_ra=print):
             shutil.copy2(f, save / f.name)
         in_ra(f'  bản đang có của máy này đã chép sang {save}')
     ch = kb.get('cau_hinh') or {}
-    machine = cfg.doc_json_de_sua(f_db)                   # dia_ban.json hỏng → dừng ở đây, chưa ghi gì
-    cfg.luu_ten(kb['ten_tinh'], kb['ten_xa'], f_db)
+    machine = cfg.read_json_for_edit(f_db)                   # dia_ban.json hỏng → dừng ở đây, chưa ghi gì
+    cfg.save_name(kb['ten_tinh'], kb['ten_xa'], f_db)
     if kb.get('ma_xa'):
-        cfg.luu_ma_xa(kb['ma_xa'], f_db)
-    for key, save in (('dia_chi_2_cap', cfg.luu_dia_chi_2_cap), ('quy_doi_to', cfg.luu_quy_doi_to)):
+        cfg.save_commune_code(kb['ma_xa'], f_db)
+    for key, save in (('dia_chi_2_cap', cfg.save_two_level_address), ('quy_doi_to', cfg.save_sheet_conversion)):
         v = ch.get(key)
         if machine.get(key) != v:                        # chỉ ghi khóa khác máy chủ (khóa giống thì để nguyên như file đang ghi)
             save(v if isinstance(v, dict) else None, f_db)
     hamlet = sorted(kb['thon'], key=lambda t: t.get('thu_tu', 0))
-    items = cfg.luu_thon([t['ten'] for t in hamlet], thon_path=f_hamlet, input_ho_so=dd['INPUT_HO_SO'],
-                      to_ban_do={t['ten']: t.get('to_ban_do') or [] for t in hamlet}, thon_cu={t['ten']: t.get('thon_cu') or {} for t in hamlet})
+    items = cfg.save_villages([t['ten'] for t in hamlet], village_path=f_hamlet, input_dossier=dd['INPUT_DOSSIER'],
+                      sheet_map={t['ten']: t.get('to_ban_do') or [] for t in hamlet}, old_village={t['ten']: t.get('thon_cu') or {} for t in hamlet})
     in_ra(f'✓ khai báo địa bàn {ma}: đã lấy bản của máy chủ về máy này — {kb["ten_xa"]}, {kb["ten_tinh"]}; {len(items)} thôn')
 
 
@@ -819,7 +819,7 @@ def pull_review(gui, root, ma, sessions, in_ra=print):
         in_ra(f'✗ địa bàn {ma}: máy chủ chưa có địa bàn này')
         return [('địa bàn', 'máy chủ chưa có địa bàn này')]
     on_server = {p['ma']: p for p in gui('GET', f'/api/v1/dia-ban/{db_id}/phien-ocr')}
-    batch = Path(cfg.duong_dan(root, ma)['DOT_DIR'])
+    batch = Path(cfg.paths(root, ma)['BATCH_DIR'])
     time = f'{datetime.now():%Y%m%d_%H%M%S}'
     for session_code in sessions:
         receive = f'phiên {session_code}'
@@ -830,7 +830,7 @@ def pull_review(gui, root, ma, sessions, in_ra=print):
             broken.append((receive, error))
             in_ra(f'✗ {receive}: {error}')
             continue
-        in_progress_has = {cfg.khoa_bang(f.name): f for f in cfg.cac_bang_ra_soat(folder)}
+        in_progress_has = {cfg.table_key(f.name): f for f in cfg.review_tables(folder)}
         for b in ocr_session['bang']:
             item = f'{receive} — bảng {b["ten"]}'
             file = in_progress_has.get(b['ten']) or folder / b['ten']
@@ -867,7 +867,7 @@ def push(gui, root, ma, sessions=(), overwrite=False, remove_through_file=False,
     cfg, handover, already_work = SS.error()
     tio, _ = TD.error()
     _, review = RS.error()
-    dd = cfg.duong_dan(root, ma)
+    dd = cfg.paths(root, ma)
     broken = []
 
     def thu(item, function):
@@ -895,8 +895,8 @@ def push(gui, root, ma, sessions=(), overwrite=False, remove_through_file=False,
               f'sửa {len(result["sua"])}' + (f', xóa {len(result["xoa"])}' if result.get('xoa') else ''))
 
     try:
-        data = already_work.doc(dd['DIA_BAN_PATH'], dd['INPUT_EXCEL'])
-    except already_work.DaLamLoi as e:
+        data = already_work.read(dd['LOCALITY_PATH'], dd['INPUT_EXCEL'])
+    except already_work.DoneListError as e:
         data = None
         broken.append(('danh sách đã làm', str(e)))
         in_ra(f'✗ danh sách đã làm: {e}')
@@ -919,7 +919,7 @@ def push(gui, root, ma, sessions=(), overwrite=False, remove_through_file=False,
         if result:
             in_ra(f'✓ sổ bàn giao: {result["so_dong"]} dòng')
 
-    number_td = Path(dd['THEO_DOI_PATH'])
+    number_td = Path(dd['TRACKING_PATH'])
     if number_td.is_file():
         missing, by_tab = [], {}
         for tab in tio.parcel_sheets(number_td):
@@ -938,7 +938,7 @@ def push(gui, root, ma, sessions=(), overwrite=False, remove_through_file=False,
     broken += push_file(gui, db_id, root, ma, original_file(dd, root, ma, map, session_b1), in_ra, bo=ORIGINAL_SET, receive='tệp gốc', missing_im=True)
 
     for session_code in sessions:
-        batch = cfg.thu_muc_dot(session_code, dot_dir=dd['DOT_DIR'])['DOT']
+        batch = cfg.batch_folder(session_code, batch_dir=dd['BATCH_DIR'])['BATCH']
         receive = f'phiên {session_code}'
         if not batch.is_dir():
             broken.append((receive, 'không có thư mục phiên trên máy này'))
@@ -951,22 +951,22 @@ def push(gui, root, ma, sessions=(), overwrite=False, remove_through_file=False,
         # --- hồ sơ: băm PDF, hỏi máy chủ thiếu tệp nào, tải lên phần thiếu, rồi gửi JSON theo lô
         push_dossier(gui, ocr_session['id'], batch, receive, thu, remove_through_file=remove_through_file, in_ra=in_ra)
         # --- bảng rà soát
-        for file_table in cfg.cac_bang_ra_soat(batch):
+        for file_table in cfg.review_tables(batch):
             try:
                 row = [RS.row_to_json(d) for d in review.read_review(file_table, full=True)]
             except SystemExit as e:
                 broken.append((f'{receive} — bảng {file_table.name}', str(e)))
                 in_ra(f'✗ {receive} — bảng {file_table.name}: {e}')
                 continue
-            result = thu(f'{receive} — bảng {file_table.name}', lambda: gui('PUT', f'/api/v1/nhap/phien-ocr/{ocr_session["id"]}/bang/{cfg.khoa_bang(file_table.name)}',
+            result = thu(f'{receive} — bảng {file_table.name}', lambda: gui('PUT', f'/api/v1/nhap/phien-ocr/{ocr_session["id"]}/bang/{cfg.table_key(file_table.name)}',
                                                                    json={'dong': row, 'ghi_de': overwrite}))
             if result:
                 in_ra(f'✓ {receive} — bảng {file_table.name}: {result["so_dong"]} dòng')
         # --- báo cáo Bước 5 đã xuất của phiên (trang Tiến độ của bản web đếm như bản trên máy)
-        td = cfg.thu_muc_dot(session_code, dot_dir=dd['DOT_DIR'])
-        push_report(gui, db_id, report_machine(td['BAO_CAO'], td['LOG'], session_code), f'{receive} — báo cáo Bước 5', thu, in_ra)
+        td = cfg.batch_folder(session_code, batch_dir=dd['BATCH_DIR'])
+        push_report(gui, db_id, report_machine(td['REPORT'], td['LOG'], session_code), f'{receive} — báo cáo Bước 5', thu, in_ra)
 
-    push_report(gui, db_id, report_machine(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log'), 'báo cáo gom cả xã', thu, in_ra)
+    push_report(gui, db_id, report_machine(dd['OCR_REPORT_DIR'], Path(dd['OCR_REPORT_DIR']) / 'log'), 'báo cáo gom cả xã', thu, in_ra)
     from core import tien_do                          # ui/ đã trong sys.path (RS.loi ở trên)
     timestamp = tien_do.read_snapshots(dd)
     if timestamp:
@@ -979,19 +979,19 @@ def push(gui, root, ma, sessions=(), overwrite=False, remove_through_file=False,
 
 def sessions_with_table(root, ma):
     cfg, _, _ = SS.error()
-    batch = Path(cfg.duong_dan(root, ma)['DOT_DIR'])
-    return sorted(d.name for d in batch.iterdir() if d.is_dir() and cfg.cac_bang_ra_soat(d)) if batch.is_dir() else []
+    batch = Path(cfg.paths(root, ma)['BATCH_DIR'])
+    return sorted(d.name for d in batch.iterdir() if d.is_dir() and cfg.review_tables(d)) if batch.is_dir() else []
 
 
 def run_rust(argv):
     """BANIN_LENH_RUST có day-len và có nhị phân (scripts/lenh_rust.py): chạy `banin day-len <argv>` → mã thoát; None khi tắt hay lệnh
-    Rust nhường (lenh_rust.MA_NHUONG — chưa in / gửi gì, hoặc dừng giữa lượt khi kéo quy chủ về: đẩy lại không tạo trùng) → bản Python
+    Rust nhường (lenh_rust.CODE_YIELD — chưa in / gửi gì, hoặc dừng giữa lượt khi kéo quy chủ về: đẩy lại không tạo trùng) → bản Python
     chạy cả lượt; nhị phân không chạy được (OSError, như thong_bao_kq._export_rust) → một dòng cảnh báo, bản Python chạy."""
     import logging
     import subprocess
     RS.error()                                          # scripts/ vào sys.path
     import lenh_rust
-    file = lenh_rust.nhi_phan('day-len')
+    file = lenh_rust.second_part('day-len')
     if not file:
         return None
     try:
@@ -999,7 +999,7 @@ def run_rust(argv):
     except OSError as e:
         logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', file, type(e).__name__)
         return None
-    return None if ma == lenh_rust.MA_NHUONG else ma
+    return None if ma == lenh_rust.CODE_YIELD else ma
 
 
 def main(argv=None):

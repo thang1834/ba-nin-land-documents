@@ -108,7 +108,7 @@ def _locality_file_place(path, step1_sessions, config):
         if path[:2] == ['dau_vao', 'ban_do'] and len(path) > 2:
             return FIRST_IN, 'Bản đồ địa chính (.dgn)', *path[2:]
         if path[0] == 'dot' and len(path) > 3 and path[2] == 'phan_loai' and path[1] in step1_sessions and (
-                path[3].lower().endswith('.xlsx') if len(path) == 4 else path[3] in (config.PHAN_LOAI_THEO_THON, config.PHAN_LOAI_THEO_THON_CU)):
+                path[3].lower().endswith('.xlsx') if len(path) == 4 else path[3] in (config.CLASSIFICATION_BY_VILLAGE, config.CLASSIFICATION_BY_OLD_VILLAGE)):
             level = (step1_sessions[path[1]] or path[1],) if len(step1_sessions) > 1 else ()
             return CLASSIFICATION, *level, *path[3:]
         if path[0] == 'bao_cao_ngay' and len(path) == 2 and path[1].lower().endswith('.xlsx'):
@@ -132,18 +132,18 @@ def desired_tree(connection):
     def village_of(db_id, session, *units):
         """Thôn của phiên: đơn vị ghi trong manifest / tổng kết; không có thì thôn đã biết cho ra đúng mã phiên; không nữa thì mã phiên."""
         if (db_id, session) not in cache:
-            unit = next((config.ten_don_vi(d) for d in units if d and d.strip()), '')
+            unit = next((config.unit_name(d) for d in units if d and d.strip()), '')
             if not unit:
-                code_of = config.phien_ddk_cua if session.startswith(config.PHIEN_DDK_TIEN_TO) else config.phien_ocr_cua
-                unit = next((t for t in villages[db_id] if not config.loi_don_vi(t) and code_of(t) == session), session)
+                code_of = config.dkdd_session_of if session.startswith(config.DKDD_SESSION_PREFIX) else config.ocr_session_of
+                unit = next((t for t in villages[db_id] if not config.unit_error(t) and code_of(t) == session), session)
             cache[db_id, session] = unit
         return cache[db_id, session]
 
     seen, record_of, code_names = defaultdict(set), {}, {}      # đơn ĐKĐĐ: {(xã, khóa mã): {sha}}, {(xã, sha): (xã, khóa mã)}, tên thư mục
     for locality, db_id, session, unit, unit2, code, name, sha in connection.execute(text(_SQL['ho_so'])):
         village = village_of(db_id, session, unit, unit2)
-        if session.startswith(config.PHIEN_DDK_TIEN_TO):
-            key = (locality, config.khoa_ma_ho_so(code))
+        if session.startswith(config.DKDD_SESSION_PREFIX):
+            key = (locality, config.dossier_code_key(code))
             if sha in seen[key]:
                 continue
             seen[key].add(sha)
@@ -152,12 +152,12 @@ def desired_tree(connection):
         else:
             _add(tree, (locality, PROCESS, GCN, village, code, name), sha)
     for locality, village, code, form_file, id_card_file in connection.execute(text(_SQL['don'])):
-        key = (locality, config.khoa_ma_ho_so(code))
+        key = (locality, config.dossier_code_key(code))
         present = seen[key] | seen.get(record_of.get((locality, form_file)), set())      # hồ sơ cùng mã, hay hồ sơ mã khác mang đúng tệp đơn này
         for sha, suffix in ((form_file, 'GCN'), (id_card_file, 'GT')):
             if sha and sha not in present:
                 seen[key].add(sha)
-                _add(tree, (locality, PROCESS, FORM, village, code_names.setdefault((key, config.ten_don_vi(village)), code), f'{code} - {suffix}.pdf'), sha)
+                _add(tree, (locality, PROCESS, FORM, village, code_names.setdefault((key, config.unit_name(village)), code), f'{code} - {suffix}.pdf'), sha)
     for locality, kind, units, path, sha in connection.execute(text(_SQL['quet'])):
         _add(tree, (locality, FIRST_IN, 'Scan GCN-GT' if kind == 'gcn' else 'Scan đơn ĐKĐĐ', units, *path.split('/')), sha)
     for locality, db_id, session, unit, unit2, name, sha in connection.execute(text(_SQL['bao_cao'])):

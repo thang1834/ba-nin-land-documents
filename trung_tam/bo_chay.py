@@ -8,7 +8,7 @@ Vùng tạm <gốc>/data/<tỉnh>/<xã>/:
   thon.json               từ bảng thon (tên theo thứ tự, tờ bản đồ, thôn cũ)
   dau_vao/excel/<Biểu 1>  danh sách đã làm dựng lại từ bảng da_lam_dong: mỗi dòng đặt ĐÚNG số dòng của file gốc, không công thức
                           (khỏi chờ LibreOffice tính lại file gốc 10–20 giây)
-  ban_giao/so_ban_giao.xlsx   sổ bàn giao từ bảng ban_giao (ban_giao.ledger_bytes)
+  ban_giao/handover_count.xlsx   sổ bàn giao từ bảng ban_giao (ban_giao.ledger_bytes)
   dot/<phiên>/manifest.json, tong_ket.json, ho_so/<Mã>/<Mã>.json   từ phien_ocr + ho_so
   dot/<phiên>/<bảng rà soát>.xlsx   từ ra_soat_dong (review.write_review rồi update_review trạng thái + ghi chú người kiểm)
   theo_doi/THEO_DOI_GCN.xlsx        sổ theo dõi từ bảng theo_doi_thua (theo_doi.dung_file); Bước 5 đánh dấu lên file này, xong thì
@@ -21,8 +21,8 @@ Việc có `thong_bao` → Bước 5 --thong-bao; file Word thông báo cất kh
 GET /api/v1/bao-cao/{id}/thong-bao).
 
 Xuất kèm hồ sơ GCN / GT (17/11/2026): việc có `tham_so.xuat_ho_so` ('theo-ho-so' | 'chung') → Bước 5 chạy thêm `--xuat-ho-so <cách>`
-như ui/core/commands.py dựng. Bước 5 tìm file theo manifest của phiên (tep_ho_so) rồi chép vào <tên báo cáo>_ho_so/ cạnh báo cáo — đặt
-tên, xếp thư mục, đơn ĐKĐĐ theo cột C vẫn là mã của nó. Vùng tạm phải có sẵn các file đó: pdf_ho_so hỏi chính tep_ho_so xem Bước 5 sẽ
+như ui/core/commands.py dựng. Bước 5 tìm file theo manifest của phiên (file_dossier) rồi chép vào <tên báo cáo>_ho_so/ cạnh báo cáo — đặt
+tên, xếp thư mục, đơn ĐKĐĐ theo cột C vẫn là mã của nó. Vùng tạm phải có sẵn các file đó: pdf_ho_so hỏi chính file_dossier xem Bước 5 sẽ
 tìm đường dẫn nào, đối với ho_so_tep của máy chủ, rồi keo_pdf đặt tệp của kho vào đúng chỗ bằng LIÊN KẾT (cứng; khác ổ đĩa thì mềm;
 cuối cùng mới chép) — không tốn chỗ. Chỉ kéo hồ sơ có ít nhất một dòng Đã kiểm trong bảng (dòng khác không bao giờ đạt chuẩn nên không
 vào báo cáo); lọc tiếp theo Phạm vi / danh sách đã làm là việc của Bước 5. Tệp đã rời bộ đệm được tải về từ Drive SO_LUONG_KEO tệp một
@@ -118,7 +118,7 @@ def write_form1(path, data):
     _, _, already_work = SS.error()
     import excel_io                             # scripts/ (SS.loi đặt đường dẫn)
     by_row = {}
-    for group in (data.ma, data.to_thua):
+    for group in (data.code, data.sheet_parcel):
         for items in group.values():
             for d in items:
                 by_row[d['dong']] = d
@@ -132,7 +132,7 @@ def write_form1(path, data):
         sheet, _, parcel = (d['to_thua'] or '').partition('_')
         for key, v in (('ma', d['ma'] or None), ('chu', d.get('chu')), ('to', sheet or None), ('thua', parcel or None), ('dia_chi', d.get('dia_chi'))):
             if v not in (None, ''):                 # mã / chủ / địa chỉ '=…' là ô chữ: da_lam đọc lại đúng chữ, không ra ô trống
-                excel_io.dat_chu(ws.cell(row, COLUMN_FORM_1[key]), v)
+                excel_io.set_text(ws.cell(row, COLUMN_FORM_1[key]), v)
     path.parent.mkdir(parents=True, exist_ok=True)
     wb.save(path)
 
@@ -157,18 +157,18 @@ def _day_json(r):
 
 def build_locality(session, root, locality, form_1=True):
     """Phần địa bàn của vùng tạm (dùng chung Bước 5 và Bước 4 trên máy thợ): dia_ban.json (+ Biểu 1 dựng lại, "da_lam" trỏ về nó),
-    thon.json → bảng đường dẫn config.duong_dan của địa bàn trong vùng tạm. bieu_1=False: chỉ hai file json (ghi sổ nền đọc danh sách đã
+    thon.json → bảng đường dẫn config.paths của địa bàn trong vùng tạm. bieu_1=False: chỉ hai file json (ghi sổ nền đọc danh sách đã
     làm thẳng từ CSDL)."""
     cfg, _, _ = SS.error()
-    dd = cfg.duong_dan(root, locality.ma)
+    dd = cfg.paths(root, locality.ma)
     config = {k: v for k, v in (locality.cau_hinh or {}).items() if k != 'da_lam'}
     data, ng = SS.read_done(session, locality.id) if form_1 else (None, None)
     if data is not None:
         write_form1(Path(dd['INPUT_EXCEL']) / ng.ten, data)
         config['da_lam'] = {'file': ng.ten, 'sheet': data.sheet}
-    _write_json(Path(dd['DIA_BAN_PATH']), config)
+    _write_json(Path(dd['LOCALITY_PATH']), config)
     hamlet = session.execute(select(M.Hamlet).where(M.Hamlet.dia_ban_id == locality.id).order_by(M.Hamlet.thu_tu, M.Hamlet.id)).scalars().all()
-    _write_json(Path(dd['THON_PATH']), {'thon': [t.ten for t in hamlet], 'to_ban_do': {t.ten: t.to_ban_do for t in hamlet if t.to_ban_do},
+    _write_json(Path(dd['VILLAGE_PATH']), {'thon': [t.ten for t in hamlet], 'to_ban_do': {t.ten: t.to_ban_do for t in hamlet if t.to_ban_do},
                                       'thon_cu': {t.ten: t.thon_cu for t in hamlet if t.thon_cu}})
     return dd
 
@@ -264,14 +264,14 @@ def hamlet_session(session, locality_id):
     result = []
     for (name,) in session.execute(select(M.Hamlet.ten).where(M.Hamlet.dia_ban_id == locality_id).order_by(M.Hamlet.thu_tu, M.Hamlet.id)):
         try:
-            result.append((name, has.get(cfg.phien_ocr_cua(name)), has.get(cfg.phien_ddk_cua(name))))
+            result.append((name, has.get(cfg.ocr_session_of(name)), has.get(cfg.dkdd_session_of(name))))
         except ValueError:                                            # tên thôn không đặt được mã phiên: không có phiên nào của nó
             result.append((name, None, None))
     return result
 
 
 def dossier_pdf(session, ocr_session, all_code):
-    """File GCN / GT mà Bước 5 --xuat-ho-so sẽ tìm cho các hồ sơ `cac_ma` của phiên — chọn bằng chính hàm của Bước 5 (tep_ho_so: mục
+    """File GCN / GT mà Bước 5 --xuat-ho-so sẽ tìm cho các hồ sơ `cac_ma` của phiên — chọn bằng chính hàm của Bước 5 (file_dossier: mục
     manifest 'ok', loại GCN / GT, đường dẫn tính từ ho_so/ của phiên) — đối với tệp máy chủ đang giữ (ho_so_tep, theo thư mục hồ sơ +
     tên file) → [(mã hồ sơ, đường dẫn tính từ ho_so/, sha256, số byte)]. File manifest ghi mà máy chủ chưa từng nhận thì không có ở
     đây: Bước 5 không thấy nó trong vùng tạm và tự báo "không còn trên đĩa"."""
@@ -285,7 +285,7 @@ def dossier_pdf(session, ocr_session, all_code):
         select(M.Dossier.ma, M.DossierFile.ten, M.FileRecord.sha256, M.FileRecord.co).join(M.DossierFile, M.DossierFile.ho_so_id == M.Dossier.id)
         .join(M.FileRecord, M.FileRecord.id == M.DossierFile.tep_id).where(M.Dossier.phien_ocr_id == ocr_session.id))}
     has = []
-    for ma, items in step5.tep_ho_so(ocr_session.manifest or {}, Path(), all_code).items():
+    for ma, items in step5.file_dossier(ocr_session.manifest or {}, Path(), all_code).items():
         for path in items:
             # Bước 4 luôn ghi <thư mục hồ sơ>/<tên file>; đường dẫn dạng khác (tuyệt đối, có '..') không bao giờ thành đích trong vùng tạm
             build_in_progress = len(path.parts) == 2 and not path.anchor and '..' not in path.parts
@@ -380,7 +380,7 @@ def sessions_table(session, all_ocr_session, table):
 def build_temp_area(session, root, ocr_session, locality, table=TABLE_DEFAULT, store=None, report=None):
     """Dựng cây data/ của Bước 5 dưới thư mục `goc` cho phiên `po` — hoặc DANH SÁCH phiên (báo cáo gom: mỗi phiên bảng `bang`, Bước 5
     ghi báo cáo vào bao_cao_ocr/ của địa bàn) → {'dot': thư mục phiên (đầu tiên), 'bao_cao' / 'log': nơi Bước 5 ghi báo cáo / file kiểm,
-    'so_dong': số dòng bảng rà soát, 'so_ho_so': số JSON hồ sơ}. Thiếu thứ Bước 5 bắt buộc có → KhongChayDuoc (câu cho người dùng).
+    'row_count': số dòng bảng rà soát, 'so_ho_so': số JSON hồ sơ}. Thiếu thứ Bước 5 bắt buộc có → KhongChayDuoc (câu cho người dùng).
     `kho` (kho tệp — chỉ truyền khi việc xuất kèm hồ sơ GCN/GT): đặt thêm PDF của hồ sơ có dòng Đã kiểm vào ho_so/ của từng phiên;
     `bao`: hàm báo tiến độ của lúc kéo PDF (keo_pdf)."""
     cfg, handover, _ = SS.error()
@@ -389,10 +389,10 @@ def build_temp_area(session, root, ocr_session, locality, table=TABLE_DEFAULT, s
     table_of = sessions_table(session, all_ocr_session, table)
     # --- cấu hình địa bàn + hai sổ
     dd = build_locality(session, root, locality)
-    number_before = TD.build_file(session, locality.id, Path(dd['THEO_DOI_PATH']))      # None: địa bàn chưa có sổ theo dõi trong CSDL
+    number_before = TD.build_file(session, locality.id, Path(dd['TRACKING_PATH']))      # None: địa bàn chưa có sổ theo dõi trong CSDL
     if cap := notice_number(session, locality.id):
         import thong_bao_kq
-        _write_json(thong_bao_kq.duong_dan(dd), {'cap': cap})
+        _write_json(thong_bao_kq.paths(dd), {'cap': cap})
     row_bg = [SS.ledger_row(b) for b in SS.read_ledger(session, locality.id)]
     if row_bg:
         number = handover.ledger_path(dd)
@@ -401,12 +401,12 @@ def build_temp_area(session, root, ocr_session, locality, table=TABLE_DEFAULT, s
     # --- từng phiên: tổng kết, JSON hồ sơ, bảng rà soát
     all_td, row_count = [], 0
     for p in all_ocr_session:
-        td = cfg.thu_muc_dot(p.ma, dot_dir=dd['DOT_DIR'])
+        td = cfg.batch_folder(p.ma, batch_dir=dd['BATCH_DIR'])
         _write_json(td['MANIFEST'], p.manifest)
-        _write_json(td['TONG_KET'], p.tong_ket)
-        reader_machine = write_dossier_json(session, p, td['DOT'])
+        _write_json(td['SUMMARY'], p.tong_ket)
+        reader_machine = write_dossier_json(session, p, td['BATCH'])
         # Thứ tự dòng như bảng xlsx gốc: STT của BIEU 01 ra như bản Windows.
-        row_count += write_table(session, p, table, td['DOT'] / table, reader_machine, table_of[p.id])
+        row_count += write_table(session, p, table, td['BATCH'] / table, reader_machine, table_of[p.id])
         all_td.append(td)
     number_dossier = session.execute(select(func.count()).select_from(M.Dossier).where(M.Dossier.phien_ocr_id.in_([p.id for p in all_ocr_session]))).scalar_one()
     if store is not None:                                                        # xuất kèm hồ sơ GCN/GT: PDF của hồ sơ có dòng Đã kiểm
@@ -414,11 +414,11 @@ def build_temp_area(session, root, ocr_session, locality, table=TABLE_DEFAULT, s
         can = []
         for p, td in zip(all_ocr_session, all_td):
             already_check = list(dict.fromkeys(b.ma_ho_so for b in table_of[p.id] if b.trang_thai == review.STATUS_DONE))
-            can += [(td['HO_SO'] / path, sha256, has) for _, path, sha256, has in dossier_pdf(session, p, already_check)]
+            can += [(td['DOSSIER'] / path, sha256, has) for _, path, sha256, has in dossier_pdf(session, p, already_check)]
         pull_pdf(store, Path(root), can, report)
-    place = Path(dd['BAO_CAO_OCR_DIR']) if group else all_td[0]['BAO_CAO']         # báo cáo gom: Bước 5 ghi vào bao_cao_ocr/ của địa bàn
-    return {'dot': all_td[0]['DOT'], 'bao_cao': place, 'log': place / 'log' if group else all_td[0]['LOG'], 'so_dong': row_count,
-            'so_ho_so': number_dossier, 'so_theo_doi': Path(dd['THEO_DOI_PATH']), 'so_truoc': number_before}
+    place = Path(dd['OCR_REPORT_DIR']) if group else all_td[0]['REPORT']         # báo cáo gom: Bước 5 ghi vào bao_cao_ocr/ của địa bàn
+    return {'dot': all_td[0]['BATCH'], 'bao_cao': place, 'log': place / 'log' if group else all_td[0]['LOG'], 'so_dong': row_count,
+            'so_ho_so': number_dossier, 'so_theo_doi': Path(dd['TRACKING_PATH']), 'so_truoc': number_before}
 
 
 # ------------------------------------------------------------------------------------------------------------ chạy script
@@ -428,11 +428,11 @@ def run_step5(root, locality_code, session_code, table, participate_number):
     cfg, _, _ = SS.error()
     all = [session_code] if isinstance(session_code, str) else list(session_code)
     import lenh_rust
-    command = lenh_rust.lenh(PROJECT_ROOT / 'scripts' / '5_export_ocr_report.py', ['--dot', *all])
-    if not Path(cfg.duong_dan(root, locality_code)['THEO_DOI_PATH']).is_file():     # vùng tạm không có sổ (địa bàn chưa nhập sổ vào CSDL)
+    command = lenh_rust.command(PROJECT_ROOT / 'scripts' / '5_export_ocr_report.py', ['--dot', *all])
+    if not Path(cfg.paths(root, locality_code)['TRACKING_PATH']).is_file():     # vùng tạm không có sổ (địa bàn chưa nhập sổ vào CSDL)
         command.append('--khong-cap-nhat-so')
     if table != TABLE_DEFAULT and len(all) == 1:                                 # --ra-soat chỉ dùng với một phiên
-        command += ['--ra-soat', str(cfg.thu_muc_dot(all[0], dot_dir=cfg.duong_dan(root, locality_code)['DOT_DIR'])['DOT'] / table)]
+        command += ['--ra-soat', str(cfg.batch_folder(all[0], batch_dir=cfg.paths(root, locality_code)['BATCH_DIR'])['BATCH'] / table)]
     if participate_number.get('tach_chua_dat'):
         command.append('--tach-chua-dat')
     if participate_number.get('xuat_ho_so') in EXPORT_DOSSIER:                   # Xuất kèm hồ sơ GCN/GT (17/11/2026): PDF đã nằm sẵn trong vùng tạm
@@ -444,7 +444,7 @@ def run_step5(root, locality_code, session_code, table, participate_number):
             command += ['--tb-so-dau', str(participate_number['tb_so_dau'])]
         if participate_number.get('tb_ngay'):
             command += ['--tb-ngay', str(participate_number['tb_ngay'])]
-    env = {**os.environ, cfg.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': locality_code, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local'}
+    env = {**os.environ, cfg.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': locality_code, 'PYTHONIOENCODING': 'utf-8', cfg.STORE_BACKEND_ENV: 'local'}
     try:
         p = subprocess.run(command, env=env, cwd=str(PROJECT_ROOT), capture_output=True, text=True, encoding='utf-8', errors='replace',
                            timeout=DEADLINE_SCRIPT)
@@ -505,7 +505,7 @@ def save_report(session, store, place, all_ocr_session, job):
     bao_cao → BaoCao. cac_po một phiên → báo cáo của phiên đó; nhiều phiên → báo cáo gom của địa bàn (phien_ocr_id trống, cac_phien =
     mã các phiên, tên trong sổ bàn giao bao_cao_ocr/<tên> như giao diện trên máy)."""
     cfg, _, _ = SS.error()
-    items = sorted((p for p in cfg.file_bao_cao(place['bao_cao']) if p.name.startswith('BaoCao_ThuThap_OCR_')), key=lambda p: p.stat().st_mtime)
+    items = sorted((p for p in cfg.report_file(place['bao_cao']) if p.name.startswith('BaoCao_ThuThap_OCR_')), key=lambda p: p.stat().st_mtime)
     if not items:
         raise CannotRun('Bước 5 chạy xong nhưng không thấy file báo cáo — báo quản trị viên xem nhật ký của việc.')
     f = items[-1]
@@ -530,7 +530,7 @@ def save_report(session, store, place, all_ocr_session, job):
     tb = check.get('thong_bao')
     if isinstance(tb, dict) and tb.get('tep') and (f_tb := folder / Path(str(tb['tep'])).name).is_file():
         import thong_bao_kq                                       # file Word Thông báo kết quả đăng ký (Bước 5 --thong-bao)
-        check['thong_bao'] = {**tb, 'tep_id': _cut_file(session, store, f_tb), 'ten': thong_bao_kq.ten_file(name)}
+        check['thong_bao'] = {**tb, 'tep_id': _cut_file(session, store, f_tb), 'ten': thong_bao_kq.filename(name)}
     if isinstance(check.get('xuat_ho_so'), dict):                  # thư mục hồ sơ GCN / GT xuất kèm (Bước 5 --xuat-ho-so)
         check['xuat_ho_so'] = _cut_attached_dossier(session, store, folder / f'{f.stem}_ho_so', check['xuat_ho_so'], name)
     check['drive'] = {'trang_thai': 'cho'}                         # bàn giao tự động lên Drive (ban_giao_drive, timer banin-ban-giao)

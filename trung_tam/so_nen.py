@@ -2,19 +2,19 @@
 09/11/2026: sổ cập nhật ngay trong lúc rà soát, không chờ Bước 5).
 
 Mỗi lần lưu một dòng rà soát có trạng thái Đã kiểm / Loại bỏ (địa bàn đã có sổ theo dõi trong CSDL, phiên đã có tổng kết Bước 4),
-router gọi hen(): một VIỆC HẸN GIỜ `cap_nhat_so` của (phiên, bảng) trong hàng đợi (trung_tam/viec.py, cột `khong_truoc`):
+router gọi hen(): một VIỆC HẸN GIỜ `update_number` của (phiên, bảng) trong hàng đợi (trung_tam/viec.py, cột `khong_truoc`):
   - chưa có việc mở  → tạo việc, GOM_GIAY giây nữa mới được giao;
   - việc đang chờ    → dời giờ giao tới GOM_GIAY giây sau lần lưu này (gom các lần lưu liên tiếp thành một lượt ghi), nhưng không quá
                        GOM_TOI_DA giây kể từ lúc tạo — nhiều người lưu liên tục thì sổ vẫn được ghi;
   - việc đang chạy   → đánh dấu `lai`: lượt đang chạy đã đọc bảng trước lần lưu này, xong thì máy làm việc hẹn thêm một lượt.
 Máy làm việc của máy chủ (trung_tam/lam_viec.py) làm việc đó bằng lam(). Từ 22/11/2026 đi THẲNG TRÊN CSDL (_luot_thang): đọc bảng rà soát,
-dòng máy đọc, danh sách đã làm và sổ từ CSDL, gọi 5_export_ocr_report.cap_nhat_so_thang ngay trong tiến trình — cùng các hàm mà
+dòng máy đọc, danh sách đã làm và sổ từ CSDL, gọi 5_export_ocr_report.update_number_month ngay trong tiến trình — cùng các hàm mà
 `--chi-cap-nhat-so` dùng, nên quy tắc "chỉ hồ sơ đã rà soát hết dòng", đánh dấu Đã thu GCN / CCCD, mã + phiên hồ sơ, thêm thửa vào HỒ SƠ
 OCR vẫn là mã của Bước 5 / Bước 2 — rồi đưa đúng ô đã đổi vào CSDL (theo_doi.ap_so: ô người khác vừa sửa thì giữ của họ). Không file xlsx
 nào: sổ một xã ~30.000 dòng dựng thành file rồi nạp, ghi lại mất gần một phút mỗi lượt.
 Đường cũ (_luot_qua_file: vùng tạm của Bước 5 rồi chạy script trong tiến trình con) giữ làm đường lùi: đặt biến môi trường
 TRUNG_TAM_SO_NEN_CU=1 cho máy làm việc rồi khởi động lại nó.
-Tóm tắt (như script ghi cap_nhat_so.json) nằm ở ket_qua.tom_tat của việc; trang Rà soát hiện một câu từ đó (cau()), cùng chữ với bản trên
+Tóm tắt (như script ghi update_number.json) nằm ở ket_qua.summary của việc; trang Rà soát hiện một câu từ đó (cau()), cùng chữ với bản trên
 máy."""
 
 import importlib
@@ -47,7 +47,7 @@ JOB_KIND = 'cap_nhat_so'
 BATCH_SECONDS = 60                       # giây chờ kể từ lần lưu cuối rồi mới ghi sổ (như ui/core/so_nen.DEBOUNCE_SECONDS)
 BATCH_MAX_SECONDS = 300                    # việc đang chờ không bị dời quá ngần này giây kể từ lúc tạo
 SCRIPT_TIMEOUT = 600
-SUMMARY = 'cap_nhat_so.json'        # khớp 5_export_ocr_report.TOM_TAT_SO
+SUMMARY = 'cap_nhat_so.json'        # khớp 5_export_ocr_report.SUMMARY_NUMBER
 PATH_OLD = 'TRUNG_TAM_SO_NEN_CU'    # biến môi trường: 1 = chạy Bước 5 trên vùng tạm như trước 22/11/2026
 ERROR_MESSAGE = 'Sổ theo dõi: lần ghi nền không chạy được — báo quản trị viên'
 logger = logging.getLogger('trung_tam.so_nen')
@@ -119,10 +119,10 @@ def run_ledger_update(root, locality_code, session_code, table):
     `banin buoc-5` qua lớp bọc của scripts/lenh_rust.py (nhường mã 75 → script Python), như STEP_RUNNER.chay_buoc_5; mặc định Python."""
     config, _, _ = BOOKS.error()
     import lenh_rust
-    command = lenh_rust.lenh(STEP_RUNNER.PROJECT_ROOT / 'scripts' / '5_export_ocr_report.py', ['--dot', session_code, '--chi-cap-nhat-so'])
+    command = lenh_rust.command(STEP_RUNNER.PROJECT_ROOT / 'scripts' / '5_export_ocr_report.py', ['--dot', session_code, '--chi-cap-nhat-so'])
     if table != STEP_RUNNER.TABLE_DEFAULT:
-        command += ['--ra-soat', str(config.thu_muc_dot(session_code, dot_dir=config.duong_dan(root, locality_code)['DOT_DIR'])['DOT'] / table)]
-    env = {**os.environ, config.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': locality_code, 'PYTHONIOENCODING': 'utf-8', config.KHO_BACKEND_ENV: 'local'}
+        command += ['--ra-soat', str(config.batch_folder(session_code, batch_dir=config.paths(root, locality_code)['BATCH_DIR'])['BATCH'] / table)]
+    env = {**os.environ, config.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': locality_code, 'PYTHONIOENCODING': 'utf-8', config.STORE_BACKEND_ENV: 'local'}
     try:
         process = subprocess.run(command, env=env, cwd=str(STEP_RUNNER.PROJECT_ROOT), capture_output=True, text=True, encoding='utf-8', errors='replace',
                            timeout=SCRIPT_TIMEOUT)
@@ -170,8 +170,8 @@ def _locality_config(root, locality_code):
     thì trả lại như cũ. Hằng của module là chung cho cả tiến trình: chỉ dùng trong máy làm việc (một việc một lúc), không dùng trong tiến
     trình phục vụ yêu cầu."""
     config, _, _ = BOOKS.error()
-    previous = {key: getattr(config, key) for key in (*config.duong_dan(root, locality_code), 'DATA_ROOT', 'MAU_ROOT')}
-    config.dat_dia_ban(locality_code, root=root, root_mau=config.PROJECT_ROOT)
+    previous = {key: getattr(config, key) for key in (*config.paths(root, locality_code), 'DATA_ROOT', 'TEMPLATE_ROOT')}
+    config.set_locality(locality_code, root=root, root_template=config.PROJECT_ROOT)
     try:
         yield
     finally:
@@ -201,10 +201,10 @@ def _direct_round(session, root, ocr_session, locality, table):
 
     def compute():
         step5 = importlib.import_module('5_export_ocr_report')  # tên file bắt đầu bằng số: không import thường được
-        book, output = T.SoDong(previous_book), io.StringIO()
+        book, output = T.RowRegister(previous_book), io.StringIO()
         try:
             with _locality_config(root, locality_code), redirect_stdout(output):
-                summary = step5.cap_nhat_so_thang(session_code, manifest, profiles, Path(table), reviewed, done_list,
+                summary = step5.update_number_month(session_code, manifest, profiles, Path(table), reviewed, done_list,
                                                    lambda update, **kw: T.danh_dau(book, update, **kw)[0])
         except (Exception, SystemExit) as e:                     # noqa: BLE001 — như script dừng giữa chừng: việc báo lỗi kèm nhật ký
             log = output.getvalue() + (f'{e}' if isinstance(e, SystemExit) else traceback.format_exc())
@@ -215,7 +215,7 @@ def _direct_round(session, root, ocr_session, locality, table):
 
 
 def run(session_factory, store, job_id, claim, run_step=None):
-    """Thực hiện việc `cap_nhat_so` đã nhận (đúng lần nhận `lan_nhan`): đọc CSDL → áp quy tắc của Bước 5 → đưa ô đã đổi của sổ vào CSDL
+    """Thực hiện việc `update_number` đã nhận (đúng lần nhận `lan_nhan`): đọc CSDL → áp quy tắc của Bước 5 → đưa ô đã đổi của sổ vào CSDL
     → báo xong; có lần lưu trong lúc chạy (`lai`) thì hẹn thêm một lượt. Hỏng thì báo lỗi. chay: hàm chạy script thay cho bản thật — đi
     đường cũ qua file (test; DUONG_CU=1 cũng đi đường đó). → 'xong' | 'loi'."""
     if run_step is None and os.environ.get(PATH_OLD) == '1':

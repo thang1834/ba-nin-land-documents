@@ -268,7 +268,7 @@ def test_tripod(may):
 
 
 def test_tripod_het_gio_va_may_tinh_ngat(may):
-    """Lượt hỏi lệnh không có lệnh: hết 25 giây → {lenh: null}, trong lúc chờ máy chủ gửi nhịp hộ nên máy tính vẫn thấy sẵn sàng (SONG 6
+    """Lượt hỏi lệnh không có lệnh: hết 25 giây → {lenh: null}, trong lúc chờ máy chủ gửi nhịp hộ nên máy tính vẫn thấy sẵn sàng (ALIVE_SECONDS 6
     giây). Máy tính ngắt kết nối ngay sau khi bấm Chụp: bản Rust vẫn chờ đến hạn 30 giây rồi bỏ lệnh (như Python không bị hủy)."""
     kq = {}
     for ten in ('py', 'rs'):

@@ -151,12 +151,12 @@ def up_stable(machine, key):
 
 def run_rust(name, argv):
     """BANIN_LENH_RUST có lệnh `ten` (dua-len, phat-hanh-app, phat-hanh-android) và có nhị phân: chạy bản Rust `banin <ten> <argv>`
-    (scripts/lenh_rust.py chay_lenh; rust/README.md mục Đưa bản lên, phát hành app) → mã thoát; None (tắt — mặc định, hay bản Rust nhường
+    (scripts/lenh_rust.py run_command; rust/README.md mục Đưa bản lên, phát hành app) → mã thoát; None (tắt — mặc định, hay bản Rust nhường
     mã 75) → bản Python này chạy."""
     if str(ROOT / 'scripts') not in sys.path:
         sys.path.append(str(ROOT / 'scripts'))
     import lenh_rust
-    return lenh_rust.chay_lenh(name, argv, ROOT)
+    return lenh_rust.run_command(name, argv, ROOT)
 
 
 def main(argv=None):

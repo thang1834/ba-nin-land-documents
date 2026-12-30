@@ -240,7 +240,7 @@ def test_python_so_python_va_loi_chen_vao(bo):
     wb.save(so)
     (so.parent / 'thua.txt').write_text('x')
     next((so.parent / 'sao_luu').glob('*.xlsx')).unlink()
-    b.ra = b.ra.replace('HOÀN THÀNH'.encode(), 'XONG'.encode())
+    b.ra = b.ra.replace('HOÀN THÀNH'.encode(), 'DONE'.encode())
     b.ma = [3]
     assert {x.loai for x in S.so_ket_qua(kq.a, b).lech} == {'mã thoát', 'stdout: dòng khác', 'ô: giá trị', 'ô: font', 'cây: thừa', 'cây: thiếu'}
 

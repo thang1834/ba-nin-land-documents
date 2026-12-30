@@ -141,7 +141,7 @@ def _bao_cao_ngay(p, kho):
 
     def xlsx(thon, ky):
         buf = io.BytesIO()
-        BCN.tao_mau('Cẩm Lý', thon, 'Xã', ky).save(buf)
+        BCN.create_template('Cẩm Lý', thon, 'Xã', ky).save(buf)
         return buf.getvalue()
     tom = {'phien_ban': 3, 'luc': '2026-11-20T10:05:09', 'may': 'chủ trung tâm', 'email': 'nv@gmail.com', 'ngay': '2026-11-20', 'tdp': {},
            'bo_qua': ['Ấp'], 'canh_bao': ['thôn "x" chưa có sheet'], 'tinh_lai': {'engine': 'libreoffice', 'loi': ['A!C7 = #REF!'], 'tong': {}}}
@@ -596,7 +596,7 @@ def _phien_tam(p, db_id, ma='ocr_t', **kw):
     *[f'gio_iso_{i}' for i in range(9)],
     # tỷ lệ của thanh nhỏ hơn 1e-4: Python in số thực dạng mũ
     'ty_le_nho',
-    # số ở tong_ket: ho_so là bool / số lớn / âm, ho_so_moi số thực / bool / chữ
+    # số ở total_result: ho_so là bool / số lớn / âm, ho_so_moi số thực / bool / chữ
     'ho_so_bool', 'ho_so_lon', 'ho_so_am', 'ho_so_moi_la',
     # phiên OCR cùng mã với phiên Bước 1; hồ sơ quét đơn vị trống / đường lạ / tên thôn khác hoa thường
     'phien_trung_ma_b1', 'ho_so_quet_la',
@@ -1253,8 +1253,8 @@ def test_bang_dia_chi_2_cap_khop_config():
     import config
     rs = (GOC / 'rust/crates/may_chu/src/tuyen/dia_ban.rs').read_text('utf-8')
     hang = re.search(r'const DIA_CHI_2_CAP:[^=]*=\s*\[(.*?)\];', rs, re.S)[1]
-    assert re.findall(r'\("([^"]+)", "([^"]+)", "([^"]+)"\)', hang) == [(m, c['xa_moi'], c['tinh_moi']) for m, c in config.DIA_CHI_2_CAP.items()]
+    assert re.findall(r'\("([^"]+)", "([^"]+)", "([^"]+)"\)', hang) == [(m, c['xa_moi'], c['tinh_moi']) for m, c in config.ADDRESS_2_LEVEL.items()]
     # ban_do.rs: QUY_DOI_TO, BAN_DO_BO_MAU chép từ config.py
     rs = (GOC / 'rust/crates/may_chu/src/tuyen/ban_do.rs').read_text('utf-8')
-    assert json.loads(re.search(r'const QUY_DOI_TO: &str = r#"(.*?)"#;', rs)[1]) == config.QUY_DOI_TO
-    assert re.findall(r'"(#[0-9a-f]{6})"', re.search(r'const BAN_DO_BO_MAU:[^=]*=\s*\[(.*?)\];', rs, re.S)[1]) == config.BAN_DO_BO_MAU
+    assert json.loads(re.search(r'const QUY_DOI_TO: &str = r#"(.*?)"#;', rs)[1]) == config.SHEET_CONVERSION
+    assert re.findall(r'"(#[0-9a-f]{6})"', re.search(r'const BAN_DO_BO_MAU:[^=]*=\s*\[(.*?)\];', rs, re.S)[1]) == config.MAP_SET_COLORS

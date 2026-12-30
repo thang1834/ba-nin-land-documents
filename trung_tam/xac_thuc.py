@@ -195,7 +195,7 @@ def sign_in(session, config, claims, name_device, device_kind, device_id=None, a
     if not user.ho_ten and claims.get('name'):
         user.ho_ten = str(claims['name'])[:200]
     device = None
-    if device_id is not None and pairing_code != 'cai_may_tho':       # bộ cài: luôn thiết bị mới (routers/quan_tri_nguoi.thu_hoi dựa vào)
+    if device_id is not None and pairing_code != 'cai_may_tho':       # bộ cài: luôn thiết bị mới (routers/quan_tri_nguoi.revoke dựa vào)
         device = session.execute(select(MODELS.Device).where(MODELS.Device.id == device_id, MODELS.Device.nguoi_dung_id == user.id,
                                                     MODELS.Device.loai == device_kind, MODELS.Device.loai != 'tho',
                                                     MODELS.Device.thu_hoi_luc.is_(None))).scalar()

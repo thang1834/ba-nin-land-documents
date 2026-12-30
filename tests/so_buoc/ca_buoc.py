@@ -331,7 +331,7 @@ def ho_so_loi(phien, loi, ma='AA 100050'):
         d = db / 'dot' / phien
         mf = json.loads((d / 'manifest.json').read_text(encoding='utf-8'))
         for e in mf['files']:
-            e.setdefault('duong_dan', '')                   # mục bỏ qua của phiên giả thiếu duong_dan: bản Python chết (TypeError)
+            e.setdefault('duong_dan', '')                   # mục bỏ qua của phiên giả thiếu paths: bản Python chết (TypeError)
         mf['files'] += [{'ten_file': f'{ma}-GCN.pdf', 'ma_ho_so': ma, 'loai': 'GCN', 'trang_thai': 'ok', 'duong_dan': f'{ma}\\{ma}-GCN.pdf'},
                         {'ten_file': f'{ma}-GT.pdf', 'ma_ho_so': ma, 'loai': 'GT', 'trang_thai': 'ok', 'duong_dan': f'{ma}\\{ma}-GT.pdf',
                          'canh_bao': ['Có 2 file cùng mã', 'khác']}]
@@ -343,7 +343,7 @@ def ho_so_loi(phien, loi, ma='AA 100050'):
 
 
 def du_duong(phien):
-    """Mục manifest thiếu duong_dan (bản Python chết TypeError) → ''."""
+    """Mục manifest thiếu paths (bản Python chết TypeError) → ''."""
     def g(db):
         p = db / 'dot' / phien / 'manifest.json'
         mf = json.loads(p.read_text(encoding='utf-8'))
@@ -406,7 +406,7 @@ N = 'ngay'
 def co_bao_cao(sua=None, thon=('An Phú', 'Bình An', 'Cầu Đá', 'Đông Hải'), tom_tat=None, khung_cu=False):
     def f(db):
         import bao_cao_ngay as B
-        wb = B.tao_mau('Thử', list(thon), 'Xã')
+        wb = B.create_template('Thử', list(thon), 'Xã')
         if khung_cu:
             _ve_khung_cu(B, wb, thon)
         if sua:
@@ -419,13 +419,13 @@ def co_bao_cao(sua=None, thon=('An Phú', 'Bình An', 'Cầu Đá', 'Đông Hả
 
 def _ve_khung_cu(B, wb, thon):
     """Khung trước 17/11/2026: E = C + D, F–M lấy thẳng dòng TỔNG CỘNG của sheet thôn, không có khối O–T, dòng 13 trống."""
-    ws = wb[B.SHEET_TONG]
+    ws = wb[B.SHEET_TOTAL]
     for v in ('O3:T3', 'O4:P4', 'Q4:R4', 'S4:T4'):
         ws.unmerge_cells(v)
     ws.delete_cols(15, 6)
     ws['F3'] = 'Triển khai thực hiện'
     ws.column_dimensions['H'].hidden = ws.column_dimensions['I'].hidden = False
-    for r, t in enumerate(thon, B.DONG_THON):
+    for r, t in enumerate(thon, B.ROW_VILLAGE):
         ws[f'E{r}'], ws[f'N{r}'] = f'=SUM(C{r}:D{r})', f'=E{r}-L{r}-M{r}'
         for c, cot in zip('FGJKLM', 'DEFGHI'):
             ws[f'{c}{r}'] = f"='{t}'!{cot}14"
@@ -438,16 +438,16 @@ def _ve_khung_cu(B, wb, thon):
 
 def _sua_tay(B, wb):
     """Người dùng sửa trong Excel: số nhập tay, kỳ, ghi chú riêng, sheet lạ, sheet trùng thôn, ô xám gõ đè, chữ vào ô số."""
-    B.ghi_nhap_tay(wb, 'An Phú', (10, None), {'o_co': (3, None), 'nn_co': (None, 2)}, date(2026, 11, 1))
-    B.ghi_ky(wb, 'tháng 11/2026')
+    B.write_manual_entry(wb, 'An Phú', (10, None), {'o_co': (3, None), 'nn_co': (None, 2)}, date(2026, 11, 1))
+    B.write_sign(wb, 'tháng 11/2026')
     w = wb['An Phú']
     for o, v in (('H8', 1), ('I8', 4), ('H10', 'ba'), ('D7', '7'), ('E7', 2.6)):
         w[o].value = v
     for o in ('H8', 'I8', 'H11'):
-        w[o].fill = openpyxl.styles.PatternFill('solid', fgColor=B.MAU_TU)
+        w[o].fill = openpyxl.styles.PatternFill('solid', fgColor=B.FROM_TEMPLATE)
     wb['Bình An']['K7'].value = '01/11/2026'
-    ws = wb[B.SHEET_TONG]
-    r = B._dong_tong_cong(ws)
+    ws = wb[B.SHEET_TOTAL]
+    r = B._grand_total_row(ws)
     ws.cell(r + 2, 1).value = 'Ghi chú của tôi'
     ws['B8'].value = None
     wb.create_sheet('Thôn  an phú')['A1'] = 'trùng'
@@ -467,17 +467,17 @@ them('ngay_cap_nhat_tay', N + '|--khong-tinh-lai', chuan_bi=xa(noi(co_bao_cao(_s
 them('ngay_cap_nhat_tay_lo', N, lo=True, chuan_bi=xa(noi(co_bao_cao(_sua_tay), _bg_ngay)))
 them('ngay_khung_cu', N, chuan_bi=xa(co_bao_cao(lambda B, wb: setattr(wb['An Phú']['H7'], 'value', 5), khung_cu=True, tom_tat={'phien_ban': 2})))
 them('ngay_tom_tat_hong', N, chuan_bi=xa(noi(co_bao_cao(), hong('bao_cao_ngay/bao_cao_ngay.json'))))
-them('ngay_ban_giao_hong', N, chuan_bi=xa(noi(co_bao_cao(lambda B, wb: (setattr(wb['An Phú']['H7'], 'value', 2), B._nen(wb['An Phú']['H7'], B.MAU_TU))), hong('ban_giao/so_ban_giao.xlsx'))))
+them('ngay_ban_giao_hong', N, chuan_bi=xa(noi(co_bao_cao(lambda B, wb: (setattr(wb['An Phú']['H7'], 'value', 2), B._background(wb['An Phú']['H7'], B.FROM_TEMPLATE))), hong('ban_giao/so_ban_giao.xlsx'))))
 them('ngay_it_sheet', N, chuan_bi=xa(co_bao_cao(thon=('An Phú', 'Đông Hải'))))
 them('ngay_khong_thon_dung_sheet', N, chuan_bi=xa(noi(co_bao_cao(thon=('An Phú',)), thay_json('thon.json', thon=[]))))
-them('ngay_khong_tong_cong', N, chuan_bi=xa(co_bao_cao(lambda B, wb: setattr(wb[B.SHEET_TONG].cell(B._dong_tong_cong(wb[B.SHEET_TONG]), 2), 'value', 'CỘNG'))))
+them('ngay_khong_tong_cong', N, chuan_bi=xa(co_bao_cao(lambda B, wb: setattr(wb[B.SHEET_TOTAL].cell(B._grand_total_row(wb[B.SHEET_TOTAL]), 2), 'value', 'CỘNG'))))
 them('ngay_chua_thon', f'{N}|--dia-ban|{D.TRONG}')
 them('ngay_chua_so_lieu', N, chuan_bi=xa(noi(xoa('dot'), co_bao_cao(thon=('An Phú',)))))
 them('ngay_khong_co_dot_tao', N, chuan_bi=xa(xoa('dot')))
 them('ngay_khong_quy_doi', N, chuan_bi=xa(noi(thay_json('dia_ban.json', quy_doi_to={'xa_cu': [{'ten': 'Sai', 'to_tu': 'a', 'to_den': 2}]}), thay_json('thon.json', thon_cu=None))))
 them('ngay_quy_doi_hong_co_file', N, chuan_bi=xa(noi(co_bao_cao(), thay_json('dia_ban.json', quy_doi_to={'mac_dinh': [{'to_tu': 'a', 'to_den': 2}, {'to_tu': 1, 'to_den': 5}]}))))
 them('ngay_file_hong', N, chuan_bi=xa(hong(BC)))
-them('ngay_khong_tong_hop', N, chuan_bi=xa(co_bao_cao(lambda B, wb: setattr(wb[B.SHEET_TONG], 'title', 'Khác'))))
+them('ngay_khong_tong_hop', N, chuan_bi=xa(co_bao_cao(lambda B, wb: setattr(wb[B.SHEET_TOTAL], 'title', 'Khác'))))
 them('ngay_dang_mo', N, chuan_bi=xa(co_bao_cao()), khoa=f'tinh_gia/xa_thu/{BC}')
 them('ngay_nhat_ky_hong', N, chuan_bi=xa(hong('ban_do/nhat_ky_quy_chu.xlsx')))
 them('ngay_phuong', f'{N}|--dia-ban|{D.PHUONG}')
@@ -491,4 +491,4 @@ them('ngay_ra_soat_la', N, chuan_bi=xa(noi(hong('dot/loi_bang/Rà soát Đông H
 
 import ca_kiem_cheo_b12  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 1 / 2 (thêm vào CA khi nạp)
 import ca_kiem_cheo_b5  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 5 / báo cáo ngày (file đã qua Excel thật)
-import ca_kiem_cheo_b4  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 4 --chi-tao-ra-soat (kiểu ô lạ, tong_ket viết lại, tham số)
+import ca_kiem_cheo_b4  # noqa: E402,F401  — ca của lượt kiểm chéo Bước 4 --chi-tao-ra-soat (kiểu ô lạ, total_result viết lại, tham số)

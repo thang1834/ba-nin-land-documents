@@ -1,10 +1,10 @@
 """Tiếp nhận hồ sơ quét trên máy chủ trung tâm (GĐ6) — thay vùng chờ tiep_nhan/<ngày>/ của máy chủ tiếp nhận 8510 (scripts/may_chu/).
 Điện thoại Bá Nin Quét và app ở bất cứ đâu gửi hồ sơ GCN / GT vào đây, không cần máy quản trị bật.
 
-Một bộ quy tắc với máy chủ 8510 (không viết lại): chuẩn hóa ảnh + lời nhắc chất lượng (may_chu/anh.py: chuan_hoa_anh, cham_anh), mã dùng
-được làm thư mục (ocr/ingest.code_from_folder), phần còn thiếu theo số trang (may_chu/kho_tam.thieu), kiểm lô ba mức (may_chu/kiem_lo.py),
-ghép PDF lúc chuyển (ocr/ingest.merge_pdf), khóa so mã (config.khoa_ma_ho_so). JSON một hồ sơ (`ra_ho_so`) cùng tên trường với
-`GET /api/ho-so/{id}` của 8510 (`id`, `thon`, `ma`, `can_kiem`, `trang_thai`, `ten_trang_thai`, `rev`, `mo_lai`, `thieu`, `trang`…) để
+Một bộ quy tắc với máy chủ 8510 (không viết lại): chuẩn hóa ảnh + lời nhắc chất lượng (may_chu/anh.py: normalize_image, score_image), mã dùng
+được làm thư mục (ocr/ingest.code_from_folder), phần còn thiếu theo số trang (may_chu/kho_tam.thieu), kiểm lô ba mức (may_chu/batch_check.py),
+ghép PDF lúc chuyển (ocr/ingest.merge_pdf), khóa so mã (config.dossier_code_key). JSON một hồ sơ (`ra_ho_so`) cùng tên trường với
+`GET /api/ho-so/{id}` của 8510 (`id`, `thon`, `ma`, `can_kiem`, `trang_thai`, `ten_trang_thai`, `rev`, `open_again`, `thieu`, `trang`…) để
 hàng gửi của Bá Nin Quét (BaNinSync) dùng nguyên được — `rev` là `phien_ban` của bản ghi.
 
 Trạng thái: dang_chup → (Hoàn tất) cho_chuyen → (Chuyển) da_chuyen | trung | loi_chuyen; hủy được khi chưa chuyển. Sửa mã / đổi thôn đưa
@@ -51,7 +51,7 @@ ORIGINAL_CARD_MISMATCH = 0.25                              # trang GT có góc, 
 
 
 def error():
-    """→ (config, ingest, anh, kho_tam, kiem_lo) của scripts/ — mã dùng chung với máy chủ tiếp nhận 8510."""
+    """→ (config, ingest, anh, kho_tam, batch_check) của scripts/ — mã dùng chung với máy chủ tiếp nhận 8510."""
     path = str(PROJECT_ROOT / 'scripts')
     if path not in sys.path:
         sys.path.insert(0, path)
@@ -62,7 +62,7 @@ def error():
 
 
 def mod(name):
-    """Một mô-đun may_chu/<ten> của scripts/ (nan, goi_y_ma, tripod…) — nạp sys.path qua loi()."""
+    """Một mô-đun may_chu/<ten> của scripts/ (nan, code_suggestion, tripod…) — nạp sys.path qua loi()."""
     import importlib
     error()
     return importlib.import_module(f'may_chu.{name}')
@@ -86,13 +86,13 @@ def _hour(time):
 # ------------------------------------------------------------------------------------------------------------ đọc / JSON
 def page_out(t):
     """goc: góc nắn theo ảnh gốc (như lưu); goc_hien: cùng góc theo ảnh đang hiện (đã xoay) — khung Chỉnh 4 góc vẽ lại để chỉnh tiếp."""
-    root_show = mod('nan').doi_khung(t.goc, t.xoay, ve_goc=False) if t.goc else None
+    root_show = mod('nan').change_frame(t.goc, t.xoay, draw_root=False) if t.goc else None
     return {'id': t.id, 'loai': t.loai, 'stt': t.stt, 'rong': t.rong, 'cao': t.cao, 'xoay': t.xoay, 'goc': t.goc, 'goc_hien': root_show,
             'canh_bao': list(t.canh_bao or [])}
 
 
 def check_dict(h, page):
-    """Hồ sơ ở dạng ho_so.json mà may_chu/kiem_lo.py + kho_tam.thieu đọc."""
+    """Hồ sơ ở dạng ho_so.json mà may_chu/batch_check.py + kho_tam.thieu đọc."""
     return {'id': h.id, 'ma': h.ma or '', 'trang_thai': h.trang_thai, 'can_kiem': h.can_kiem, 'ly_do_kiem': h.ly_do_kiem,
             'thon': h.thon, 'tao_luc': h.tao_luc.astimezone(VN_TIME).isoformat() if h.tao_luc else '', 'chuyen': h.chuyen or {},
             'trang': [{'loai': t.loai, 'stt': t.stt, 'canh_bao': list(t.canh_bao or [])} for t in page]}
@@ -134,7 +134,7 @@ def dossier_out(h, page, user=None, check=None):
           'ma_ung_vien': list(h.ma_ung_vien or []), 'bia_rev': h.bia_rev,
           'can_kiem': h.can_kiem, 'ly_do_kiem': h.ly_do_kiem, 'ma_nguon': h.ma_nguon, 'trang_thai': h.trang_thai,
           'ten_trang_thai': STATUS_NAME.get(h.trang_thai, h.trang_thai), 'rev': h.phien_ban, 'phien_ban': h.phien_ban,
-          'mo_lai': h.mo_lai, 'thieu': KT.thieu(check_dict(h, page)), 'so_trang': number, 'gt_chep_tu': h.gt_chep_tu,
+          'mo_lai': h.open_again, 'thieu': KT.thieu(check_dict(h, page)), 'so_trang': number, 'gt_chep_tu': h.gt_chep_tu,
           'trang': [page_out(t) for t in page], 'thiet_bi': {'ten': h.ten_thiet_bi}, 'gio': _hour(h.tao_luc),
           'tao_luc': h.tao_luc.isoformat() if h.tao_luc else None, 'chuyen': h.chuyen}
     if user is not None:
@@ -182,8 +182,8 @@ def not_transferred(h):
 
 
 def check_date(all, page_of):
-    """{id: [(mức, câu)]} của kiem_lo cho các hồ sơ của MỘT ngày (hồ sơ chưa chuyển). Hồ sơ đang chụp kiểm như đã Hoàn tất (chưa có mã
-    thì cần kiểm, như hoan_tat)."""
+    """{id: [(mức, câu)]} của batch_check cho các hồ sơ của MỘT ngày (hồ sơ chưa chuyển). Hồ sơ đang chụp kiểm như đã Hoàn tất (chưa có mã
+    thì cần kiểm, như complete)."""
     _, _, _, _, KL = error()
     items = []
     for h in all:
@@ -191,7 +191,7 @@ def check_date(all, page_of):
         if h.trang_thai == 'dang_chup':
             d['trang_thai'], d['can_kiem'] = 'cho_chuyen', h.can_kiem or not h.ma
         items.append(d)
-    return KL.kiem_lo(items)
+    return KL.batch_check(items)
 
 
 def dossier_date(session, locality_id, day):
@@ -227,7 +227,7 @@ def emit(session, kind, h):
 def strange_hamlet_message(session, locality_id, hamlet):
     """'Thôn "X" không có trong danh sách thôn của địa bàn.' — phường: TDP (cap_dia_ban, 28/11/2026)."""
     cfg, cap = cap_dia_ban._config(), cap_dia_ban.commune_level_id(session, locality_id)
-    return f'{cfg.chu_thon_dau(cap)} "{hamlet}" không có trong danh sách {cfg.chu_thon(cap)} của địa bàn.'
+    return f'{cfg.first_village_owner(cap)} "{hamlet}" không có trong danh sách {cfg.village_owner(cap)} của địa bàn.'
 
 
 def create(session, user, locality_id, hamlet):
@@ -249,7 +249,7 @@ def file_lock(session, sha256):
     bên GHI ảnh (nhan_trang) lấy trước khi ghi tệp lên đĩa và giữ tới khi dòng `tep` commit; bên XÓA ảnh đã dọn (xoa_tep_neu_bo) lấy
     trước khi xét dòng `tep` và giữ tới khi xóa xong tệp. Hai bên loại trừ nhau: ảnh cùng nội dung gửi lại đúng lúc dọn không bị xóa mất.
     Phạm vi: chỉ đường gửi ảnh Tiếp nhận (nhan_trang) giữ khóa. Đường khác thêm dòng `tep` (đơn mở / ký chờ, chữ ký đơn, nhập đơn, nhập
-    tệp, hồ sơ quét, tệp địa bàn, báo cáo ngày — Python lẫn Rust) không giữ: tệp bị xóa ở đây là ảnh trang đã mã hóa lại (chuan_hoa_anh),
+    tệp, hồ sơ quét, tệp địa bàn, báo cáo ngày — Python lẫn Rust) không giữ: tệp bị xóa ở đây là ảnh trang đã mã hóa lại (normalize_image),
     trùng từng byte với tệp đường khác gần như không xảy ra."""
     session.execute(text('SELECT pg_advisory_xact_lock(:k)'), {'k': khoa_chung.lock_number('tep', sha256)})
 
@@ -273,7 +273,7 @@ def _numbering(session, dossier_id, kind):
 
 def _open_for_phone(session, user, h):
     """Điện thoại thêm / bớt trang (bỏ bước Hoàn tất 20/11/2026): hồ sơ chưa chuyển nào cũng nhận và về Đang chụp (chờ YEN_GIAY rồi
-    mới chuyển); hồ sơ đã chuyển thì tự Thu hồi trước — OCR lại ở lần Chuyển sau (thôn đang chạy OCR / ảnh đã dọn → 409 của thu_hoi);
+    mới chuyển); hồ sơ đã chuyển thì tự Thu hồi trước — OCR lại ở lần Chuyển sau (thôn đang chạy OCR / ảnh đã dọn → 409 của revoke);
     đã hủy → 409."""
     if h.trang_thai == 'huy':
         raise ApiError(409, 'khong_dang_chup', 'Hồ sơ đã hủy — chụp hồ sơ mới.')
@@ -339,10 +339,10 @@ def receive_page(session, store, user, h, kind, data, op=None, replace=None, com
         _open_for_phone(session, user, h)
     cover_before = _cover_image(session, h.id)
     try:
-        jpeg, empty, high = image.chuan_hoa_anh(data)
-    except (image.AnhKhongHopLe, image.AnhQuaLon, image.AnhHong) as e:
+        jpeg, empty, high = image.normalize_image(data)
+    except (image.InvalidImage, image.ImageTooLarge, image.BrokenImage) as e:
         raise ApiError(422, 'anh_sai', str(e), truong='anh') from None
-    warning = image.cham_anh(jpeg, kind, empty, high)
+    warning = image.score_image(jpeg, kind, empty, high)
     root = _quadrant(jpeg, kind) if kind == 'GCN' else None      # GT: dò thẻ / làm rõ / xoay chạy nền sau khi trả lời (xu_ly_gt_nen)
     sha = hashlib.sha256(jpeg).hexdigest()
     file_lock(session, sha)                               # giữ tới commit: việc xóa ảnh đã dọn cùng nội dung chờ (xoa_tep_neu_bo)
@@ -375,11 +375,11 @@ def receive_page(session, store, user, h, kind, data, op=None, replace=None, com
 
 
 def _quadrant(jpeg, kind):
-    """Góc tờ giấy (GCN) / tấm thẻ (GT) máy chủ tự dò trên ảnh vừa nhận (may_chu/cat_giay.goc_tu_do, 19/11/2026) — ghi vào tn_trang.goc
+    """Góc tờ giấy (GCN) / tấm thẻ (GT) máy chủ tự dò trên ảnh vừa nhận (may_chu/cat_giay.root_from_measure, 19/11/2026) — ghi vào tn_trang.goc
     như người kiểm bấm Chỉnh 4 góc: ảnh gốc giữ nguyên, trang hiện / ghép PDF đã nắn, "Lấy lại ảnh gốc" bỏ. Ảnh điện thoại đã cắt sẵn,
     không chắc, thiếu OpenCV hay lỗi bất ngờ → None (giữ toàn ảnh; lỗi chỉ ghi nhật ký máy chủ, không làm hỏng việc nhận trang)."""
     try:
-        return rust_image().detect_corners(jpeg, kind, mod('cat_giay').goc_tu_do)
+        return rust_image().detect_corners(jpeg, kind, mod('cat_giay').root_from_measure)
     except Exception as e:
         print(f'[tiếp nhận] không tự dò được góc trang: {e!r}', file=sys.stderr)
         return None
@@ -448,7 +448,7 @@ def _rearrange(session, h, new):
 
 
 def edit_page(session, user, h, page_id, job):
-    """Trang Tiếp nhận sửa một trang của hồ sơ chưa chuyển (như KhoTam.sua_trang của 8510): doi_loai (GCN ↔ GT, vào cuối loại kia),
+    """Trang Tiếp nhận sửa một trang của hồ sơ chưa chuyển (như KhoTam.edit_page của 8510): doi_loai (GCN ↔ GT, vào cuối loại kia),
     len / xuong (đổi chỗ với trang liền trước / sau cùng loại). Xoay là tuyến /xoay. → True khi bìa đổi."""
     _must_be_editable(h)
     t = _page_of(session, h, page_id)
@@ -491,15 +491,15 @@ def change_group(session, user, h):
 
 
 def straighten_page(session, user, h, page_id, root):
-    """Chỉnh 4 góc (như KhoTam.nan_trang của 8510): goc [[x, y] × 4] 0–1 trên ẢNH ĐANG HIỆN (đã xoay) → đổi về khung ảnh gốc
-    (nan.doi_khung) rồi ghi tn_trang.goc; ảnh gốc giữ nguyên, nắn lúc xem và lúc ghép PDF. goc None = Lấy lại ảnh gốc. Tứ giác sai →
+    """Chỉnh 4 góc (như KhoTam.straighten_page của 8510): goc [[x, y] × 4] 0–1 trên ẢNH ĐANG HIỆN (đã xoay) → đổi về khung ảnh gốc
+    (nan.change_frame) rồi ghi tn_trang.goc; ảnh gốc giữ nguyên, nắn lúc xem và lúc ghép PDF. goc None = Lấy lại ảnh gốc. Tứ giác sai →
     422 truong 'goc'. → True khi bìa đổi."""
     straighten = mod('nan')
     _must_be_editable(h)
     t = _page_of(session, h, page_id)
     if root is not None:
         try:
-            root = straighten.kiem_goc(straighten.doi_khung(straighten.kiem_goc(root), t.xoay, ve_goc=True))
+            root = straighten.check_root(straighten.change_frame(straighten.check_root(root), t.xoay, draw_root=True))
         except ValueError as e:
             raise ApiError(422, INVALID_DATA, str(e), truong='goc') from None
     cover_before = _cover_image(session, h.id)
@@ -518,11 +518,11 @@ def set_code(session, user, h, ma, by):
     config, ingest, _, KT, _ = error()
     clean = ingest.code_from_folder(ma or '')
     if not clean:
-        raise ApiError(422, INVALID_DATA, KT.LOI_MA, truong='ma')
+        raise ApiError(422, INVALID_DATA, KT.ERROR_CODE, truong='ma')
     if h.trang_thai in DONE:
         raise ApiError(409, 'da_chuyen', f'Hồ sơ đã {STATUS_NAME[h.trang_thai].lower()} — không đổi mã ở đây được.')
     before = {'ma': h.ma, 'trang_thai': h.trang_thai}
-    h.ma, h.khoa_ma, h.ma_nguon, h.can_kiem, h.ly_do_kiem = clean, config.khoa_ma_ho_so(clean), by, False, ''
+    h.ma, h.khoa_ma, h.ma_nguon, h.can_kiem, h.ly_do_kiem = clean, config.dossier_code_key(clean), by, False, ''
     if h.trang_thai in ('trung', 'loi_chuyen'):
         h.trang_thai = 'cho_chuyen'
     _edit(h)
@@ -535,7 +535,7 @@ def change_hamlet(session, user, h, hamlet):
         raise ApiError(422, INVALID_DATA, strange_hamlet_message(session, h.dia_ban_id, hamlet), truong='thon')
     if h.trang_thai in DONE:
         raise ApiError(409, 'da_chuyen', f'Hồ sơ đã {STATUS_NAME[h.trang_thai].lower()} — không đổi '
-                     f'{cap_dia_ban._config().chu_thon(cap_dia_ban.commune_level_id(session, h.dia_ban_id))} ở đây được.')
+                     f'{cap_dia_ban._config().village_owner(cap_dia_ban.commune_level_id(session, h.dia_ban_id))} ở đây được.')
     before = h.thon
     h.thon = hamlet
     if h.trang_thai in ('trung', 'loi_chuyen'):
@@ -553,7 +553,7 @@ def complete(session, user, h):
         raise ApiError(409, 'khong_dang_chup', 'Hồ sơ đã hủy.')
     if not session.execute(select(func.count()).where(M.IntakePage.ho_so_id == h.id, M.IntakePage.loai == 'GCN')).scalar_one():
         raise ApiError(422, 'can_gcn', 'Chưa có trang GCN — chụp bìa GCN trước khi Hoàn tất.')
-    h.trang_thai, h.hoan_tat_luc, h.mo_lai = 'cho_chuyen', func.now(), False
+    h.trang_thai, h.hoan_tat_luc, h.open_again = 'cho_chuyen', func.now(), False
     if not h.ma:
         h.can_kiem = True
     _edit(h)
@@ -565,7 +565,7 @@ def reopen(session, user, h):
     if h.trang_thai in DONE:
         raise ApiError(409, 'da_chuyen', f'Hồ sơ đã {STATUS_NAME[h.trang_thai].lower()} — không mở lại được.')
     before = h.trang_thai
-    h.trang_thai, h.mo_lai = 'dang_chup', True
+    h.trang_thai, h.open_again = 'dang_chup', True
     _edit(h)
     nhat_ky.write(session, user, 'mo_lai', OBJECT, h.id, before={'trang_thai': before}, locality_id=h.dia_ban_id)
     emit(session, 'sua', h)
@@ -594,7 +594,7 @@ def other_out(h, page, user):
 
 
 def gt_source(session, user, h):
-    """Hồ sơ lấy được GT cho h (như KhoTam.nguon_gt của 8510): cùng địa bàn, cùng ngày, chưa hủy, có trang GT, không phải chính nó —
+    """Hồ sơ lấy được GT cho h (như KhoTam.source_gt của 8510): cùng địa bàn, cùng ngày, chưa hủy, có trang GT, không phải chính nó —
     của mọi điện thoại, mới nhất trước."""
     all = session.execute(select(M.IntakeDossier).where(M.IntakeDossier.dia_ban_id == h.dia_ban_id, M.IntakeDossier.ngay == h.ngay, M.IntakeDossier.id != h.id,
                                                M.IntakeDossier.trang_thai != 'huy').order_by(M.IntakeDossier.tao_luc.desc(), M.IntakeDossier.id.desc())).scalars().all()
@@ -604,7 +604,7 @@ def gt_source(session, user, h):
 
 
 def copy_gt(session, user, h, source_id):
-    """Dùng GT của hồ sơ khác (một chủ nhiều GCN cùng một CCCD — như KhoTam.chep_gt của 8510): mọi trang GT của nguồn thành trang GT
+    """Dùng GT của hồ sơ khác (một chủ nhiều GCN cùng một CCCD — như KhoTam.copy_gt của 8510): mọi trang GT của nguồn thành trang GT
     của h, cùng tệp trong kho (kho tệp theo sha256 nên không chép byte), giữ thứ tự, độ xoay, lời nhắc; ghi gt_chep_tu. Gửi lại với cùng
     nguồn (mất mạng) → không chép lần hai. Từ chối khi h không đang chụp / đã có GT, nguồn là chính nó / khác ngày / khác địa bàn / đã
     hủy / không có GT."""
@@ -662,8 +662,8 @@ def _sharpen_path(store, sha, root):
 
 def _card_bgr(data, root):
     """Ảnh trang (nắn theo goc nếu có) → mảng BGR khi ra tỉ lệ tấm thẻ, không thì None. Có góc (khung là tấm thẻ) mà ảnh nắn lệch tỉ lệ
-    thẻ dưới LECH_THE_GOC (21/11/2026: PDF CamScanner kéo giãn thẻ cho vừa trang — cat_giay._the_kin_khung) thì co về đúng tỉ lệ thẻ,
-    giữ cạnh dài, để xét chiều (cccd.xoay_the) và làm rõ như thẻ chụp."""
+    thẻ dưới LECH_THE_GOC (21/11/2026: PDF CamScanner kéo giãn thẻ cho vừa trang — paper_cut._card_kin_frame) thì co về đúng tỉ lệ thẻ,
+    giữ cạnh dài, để xét chiều (cccd.rotate_card) và làm rõ như thẻ chụp."""
     import numpy as np
     from PIL import Image
     im = Image.open(io.BytesIO(data)).convert('RGB')
@@ -676,9 +676,9 @@ def _card_bgr(data, root):
 
 
 def _write_sharpened(store, sha, root, bgr):
-    """Làm rõ tấm thẻ như CCCD của đơn (cccd.lam_ro_the) → ghi vào _duong_lam_ro (tên tạm rồi đổi tên) → bytes JPEG."""
+    """Làm rõ tấm thẻ như CCCD của đơn (cccd.clarify_card) → ghi vào _duong_lam_ro (tên tạm rồi đổi tên) → bytes JPEG."""
     import cv2
-    ok, buf = cv2.imencode('.jpg', rust_image().enhance_card(bgr, mod('cccd').lam_ro_the), [cv2.IMWRITE_JPEG_QUALITY, 92])
+    ok, buf = cv2.imencode('.jpg', rust_image().enhance_card(bgr, mod('cccd').clarify_card), [cv2.IMWRITE_JPEG_QUALITY, 92])
     if not ok:
         return None
     target = _sharpen_path(store, sha, root)
@@ -692,14 +692,14 @@ def _write_sharpened(store, sha, root, bgr):
 
 def _gt_label(store, sha, jpeg, root):
     """Trang GT vừa nhận (19/11/2026 — xử lý như CCCD của đơn): ảnh (đã nắn theo góc tự dò) ra hình tấm thẻ → làm rõ sẵn vào
-    _duong_lam_ro (xem / ghép PDF không phải chờ ~0,5 giây mỗi trang) và trả số độ xoay đúng chiều (cccd.xoay_the: thẻ dọc quay ngang,
+    _duong_lam_ro (xem / ghép PDF không phải chờ ~0,5 giây mỗi trang) và trả số độ xoay đúng chiều (cccd.rotate_card: thẻ dọc quay ngang,
     lộn ngược theo MRZ / mã QR) cho tn_trang.xoay. Không ra thẻ / thiếu OpenCV / lỗi → 0, ảnh giữ như cũ."""
     try:
         bgr = _card_bgr(jpeg, root)
         if bgr is None:
             return 0
         _write_sharpened(store, sha, root, bgr)
-        return rust_image().orient_card(bgr, mod('cccd').xoay_the)
+        return rust_image().orient_card(bgr, mod('cccd').rotate_card)
     except Exception as e:
         print(f'[tiếp nhận] không xử lý được trang GT: {e!r}', file=sys.stderr)
         return 0
@@ -707,7 +707,7 @@ def _gt_label(store, sha, jpeg, root):
 
 def process_gt_background(factory, store, dossier_id, page_id):
     """Trang GT vừa nhận, chạy SAU khi tuyến đã trả lời (BackgroundTasks, phiên CSDL riêng — như doc_bia_nen): tự dò tấm thẻ trên ảnh
-    chụp nguyên khung (_goc_tu_do → cccd.tim_the, 1–5 giây trên máy chủ ARM), làm rõ sẵn + số độ xoay đúng chiều (_nhan_gt), rồi ghi
+    chụp nguyên khung (_goc_tu_do → cccd.find_card, 1–5 giây trên máy chủ ARM), làm rõ sẵn + số độ xoay đúng chiều (_nhan_gt), rồi ghi
     góc / xoay vào trang và báo các trang đang mở. 20/11/2026: chạy ngay trong tuyến thì điện thoại chờ 3–7 giây mỗi trang GT gửi từ
     trình duyệt iPhone (ảnh nguyên khung). Trang đã bị xóa / thay / chỉnh góc hay xoay trong lúc dò, hay hồ sơ đã chuyển → bỏ kết quả."""
     with factory() as session:
@@ -738,12 +738,12 @@ def process_gt_background(factory, store, dossier_id, page_id):
 
 # ------------------------------------------------------------------------------------------------------------ chạy song song trên máy thợ
 # GĐ B của *Đẩy xử lý ảnh / PDF / OCR sang máy thợ* (docs/ke-hoach-rust.md GĐ5, 01/12/2026): trước khi chuyển hẳn do_gt / doc_bia sang
-# máy thợ, chạy SONG SONG một tuần — máy làm việc của máy chủ vẫn làm và ghi như cũ, máy thợ (`banin-tho --loai anh_trang`) làm cùng ảnh
+# máy thợ, chạy SONG SONG một tuần — máy làm việc của máy chủ vẫn làm và ghi như cũ, máy thợ (`banin-tho --loai image_page`) làm cùng ảnh
 # bằng Rust và chỉ ghi kết quả vào việc của nó (tuyến chỉ-Rust POST /tho/viec/{id}/anh-so), không đổi hồ sơ; so hai bên bằng
 # `python -m trung_tam.anh_so` (góc lệch ≤ 0,5 % cạnh, mã bìa trùng). Bật: TRUNG_TAM_ANH_SO = các mục cách nhau dấu phẩy — `gt` (dò thẻ
 # trang GT; cần cả TRUNG_TAM_NEN_HANG_VIEC=1 để có việc do_gt), `bia` (đọc mã bìa — máy thợ đọc bằng RapidOCR Rust với onnxruntime +
 # mô hình của gói Python đang cài trên máy đó; chỉ đặt khi máy thợ có, không thì mỗi lần đổi bìa một việc so lỗi), `1` =
-# MUC_SO_MAC_DINH, `nhan` (so nhãn mờ / tối trên máy chủ, không cần máy thợ — so_nhan_nen) — và ít nhất một máy thợ chạy với --loai anh_trang: không thì việc so nằm chờ, kiem-tra báo sau 4 giờ. Việc so đã
+# MUC_SO_MAC_DINH, `nhan` (so nhãn mờ / tối trên máy chủ, không cần máy thợ — so_nhan_nen) — và ít nhất một máy thợ chạy với --loai image_page: không thì việc so nằm chờ, kiem-tra báo sau 4 giờ. Việc so đã
 # xong dọn bằng `python -m trung_tam.anh_so --don NGAY`.
 JOB_KIND_IMAGE = 'anh_trang'
 NUMBER_IMAGE_BOUNDARY = 'TRUNG_TAM_ANH_SO'
@@ -784,9 +784,9 @@ def schedule_gt(session, h, t):
 
 
 # So nhãn mờ / tối (GĐ C của *Đẩy xử lý ảnh sang máy thợ*, hướng A — 01/12/2026): tuyến gửi trang bản Rust sẽ giữ byte gốc (không
-# chuan_hoa_anh), nên nhãn của nó tính trên ảnh khác ảnh bản Python lưu. TRUNG_TAM_ANH_SO có `nhan` (không nằm trong `1`): mỗi trang
+# normalize_image), nên nhãn của nó tính trên ảnh khác ảnh bản Python lưu. TRUNG_TAM_ANH_SO có `nhan` (không nằm trong `1`): mỗi trang
 # vừa nhận, SAU khi tuyến đã trả lời (BackgroundTasks), tính số đo bằng bản Rust trên byte gốc (banin_loi.anh_do_anh_tep) cạnh bản
-# Python trên ảnh đã lưu, ghi một việc so `anh_trang` đã xong (muc `nhan`) — chỉ số đo, nhãn hai bên, cỡ ảnh, id trang. So:
+# Python trên ảnh đã lưu, ghi một việc so `image_page` đã xong (muc `nhan`) — chỉ số đo, nhãn hai bên, cỡ ảnh, id trang. So:
 # `python -m trung_tam.anh_so`. Lỗi của phần so chỉ ghi nhật ký máy chủ, không bao giờ đụng trang.
 _log_ledger = logging.getLogger('trung_tam.anh_so')
 
@@ -797,7 +797,7 @@ def receipt_ledger_background(factory, store, page_id, data):
     try:
         _, _, image, _, _ = error()
         import loi_rust
-        m = loi_rust.nap()
+        m = loi_rust.load()
         f = getattr(m, 'anh_do_anh_tep', None)
         if f is None:
             _log_ledger.warning('so nhãn: không có banin_loi.anh_do_anh_tep (module chưa dựng / bản cũ) — bỏ')
@@ -808,13 +808,13 @@ def receipt_ledger_background(factory, store, page_id, data):
                 return
             h = session.get(M.IntakeDossier, t.ho_so_id)
             kind, empty, high, sha, locality_id, dossier_id = t.loai, t.rong, t.cao, session.get(M.FileRecord, t.tep_id).sha256, h.dia_ban_id, h.id
-        py = image.do_anh(store.open_file(sha).read_bytes())
+        py = image.measure_image(store.open_file(sha).read_bytes())
         try:
             net, light, r_empty, r_high = f(data)
-            rust = {'net': net, 'sang': light, 'rong': r_empty, 'cao': r_high, 'nhan': image.nhan_anh({'net': net, 'sang': light}, kind, r_empty, r_high)}
+            rust = {'net': net, 'sang': light, 'rong': r_empty, 'cao': r_high, 'nhan': image.receive_image({'net': net, 'sang': light}, kind, r_empty, r_high)}
         except m.KhongChac:
             rust = None                                   # bản Rust không giải được ảnh mà Python giải được: tính là lệch
-        result = {'muc': 'nhan', 'may_chu': {**py, 'rong': empty, 'cao': high, 'nhan': image.nhan_anh(py, kind, empty, high)}, 'rust': rust}
+        result = {'muc': 'nhan', 'may_chu': {**py, 'rong': empty, 'cao': high, 'nhan': image.receive_image(py, kind, empty, high)}, 'rust': rust}
         with factory() as session, session.begin():
             session.add(M.Job(dia_ban_id=locality_id, loai=JOB_KIND_IMAGE, trang_thai='xong', xong_luc=func.now(), ket_qua=result,
                              tham_so={'so': True, 'muc': 'nhan', 'ho_so_id': dossier_id, 'trang_id': page_id, 'loai_trang': kind}))
@@ -1010,7 +1010,7 @@ def read_cover_background(factory, store, dossier_id, cover_rev):
         except (NoFile, OSError, ValueError):
             return
     try:
-        result = mod('goi_y_ma').doc_ma(jpeg)
+        result = mod('goi_y_ma').read_code(jpeg)
     except Exception:                                  # model lỗi: mã để người kiểm gõ
         result = {'ma': None, 'can_kiem': True, 'ung_vien': [], 'ly_do': 'bien_the_loi'}
     if result.get('ly_do') == 'khong_rapidocr':            # máy chủ chưa cài RapidOCR: không ghi gì (Hoàn tất không mã thì cần kiểm như cũ)
@@ -1024,7 +1024,7 @@ def read_cover_background(factory, store, dossier_id, cover_rev):
 
 
 def write_suggestion(session, h, result):
-    """Kết quả đọc bìa (như KhoTam.ghi_goi_y của 8510): luôn ghi ma_goi_y / ứng viên / lý do; đặt làm mã khi mã chưa do người /
+    """Kết quả đọc bìa (như KhoTam.write_suggestion của 8510): luôn ghi ma_goi_y / ứng viên / lý do; đặt làm mã khi mã chưa do người /
     điện thoại đặt và hồ sơ chưa chuyển (ma_nguon 'rapidocr', cần kiểm khi đọc không chắc)."""
     config, ingest, _, _, _ = error()
     ma = result.get('ma') or None
@@ -1033,7 +1033,7 @@ def write_suggestion(session, h, result):
     h.ly_do_kiem = result.get('ly_do') or ('khong_doc_duoc' if not ma else '')
     if h.ma_nguon not in ('dien_thoai', 'tay') and h.trang_thai in ('dang_chup', 'cho_chuyen'):
         clean = ingest.code_from_folder(ma) if ma else ''
-        h.ma, h.khoa_ma = clean or None, config.khoa_ma_ho_so(clean) if clean else None
+        h.ma, h.khoa_ma = clean or None, config.dossier_code_key(clean) if clean else None
         h.can_kiem = bool(result.get('can_kiem')) or not clean
         h.ma_nguon = 'rapidocr' if clean else ''
     if (h.ma_goi_y, list(h.ma_ung_vien or []), h.ly_do_kiem, h.ma, h.can_kiem, h.ma_nguon) == before:
@@ -1056,7 +1056,7 @@ def read_area(store, session, h, page_id, area):
     except NoFile:
         raise ApiError(404, 'chua_co_tep', 'Ảnh của trang này không còn trong kho tệp của máy chủ.') from None
     try:
-        result = mod('goi_y_ma').doc_ma_vung(jpeg, [x0, y0, x1, y1])
+        result = mod('goi_y_ma').read_code_region(jpeg, [x0, y0, x1, y1])
     except RuntimeError as e:
         raise ApiError(409, 'khong_rapidocr', str(e)) from None
     except (OSError, ValueError):
@@ -1071,7 +1071,7 @@ def _has_code(session, locality_id):
     out = {}
     for ma, name in session.execute(select(M.Dossier.ma, M.OcrSession.ma).join(M.OcrSession, M.OcrSession.id == M.Dossier.phien_ocr_id)
                                  .where(M.OcrSession.dia_ban_id == locality_id)):
-        out.setdefault(config.khoa_ma_ho_so(ma), f'Mã {ma} đã OCR ở phiên {name} — hồ sơ chụp trùng hoặc đọc sai mã')
+        out.setdefault(config.dossier_code_key(ma), f'Mã {ma} đã OCR ở phiên {name} — hồ sơ chụp trùng hoặc đọc sai mã')
     for key, ma, day in session.execute(select(M.IntakeDossier.khoa_ma, M.IntakeDossier.ma, M.IntakeDossier.ngay)
                                         .where(M.IntakeDossier.dia_ban_id == locality_id, M.IntakeDossier.trang_thai == 'da_chuyen',
                                                M.IntakeDossier.khoa_ma.is_not(None))):
@@ -1094,9 +1094,9 @@ def build_pdf(session, store, h, page):
                 p = temp / f'{t.id}.jpg'
                 p.write_bytes(page_jpeg(store, session, t))
                 image.append(p)
-            if config.MAY_CHU_LAM_RO_PDF and kind != 'GT':            # trang GT ra hình thẻ đã làm rõ trong jpeg_trang
+            if config.SERVER_CLARIFY_PDF and kind != 'GT':            # trang GT ra hình thẻ đã làm rõ trong jpeg_trang
                 from may_chu import lam_ro
-                image = lam_ro.lam_ro_vao(image, temp / f'_lam_ro_{kind}')
+                image = lam_ro.clarify_in(image, temp / f'_lam_ro_{kind}')
             name = f'{h.ma} - {kind}.pdf'
             target = temp / f'_{kind}.pdf'
             n = ingest.merge_pdf(image, target)
@@ -1113,7 +1113,7 @@ def ocr_lock(hamlet, dossier_kind):
     chỉ có một việc OCR mở. Tên thôn không dùng được làm mã phiên → None (không khóa)."""
     config = error()[0]
     try:
-        return 'ocr:' + (config.phien_ddk_cua if dossier_kind == 'ddk' else config.phien_ocr_cua)(hamlet)
+        return 'ocr:' + (config.dkdd_session_of if dossier_kind == 'ddk' else config.ocr_session_of)(hamlet)
     except ValueError:
         return None
 
@@ -1142,7 +1142,7 @@ def check_ocring(session, locality_id, all_hamlet, dossier_kind):
         if v and not _mergeable(v, dossier_kind):
             ban.append(hamlet)
     if ban:
-        t = cap_dia_ban._config().chu_thon_dau(cap_dia_ban.commune_level_id(session, locality_id))
+        t = cap_dia_ban._config().first_village_owner(cap_dia_ban.commune_level_id(session, locality_id))
         raise ApiError(409, 'dang_ocr', f'{t} {", ".join(ban)} đang chạy OCR (hoặc đã có việc OCR khác chờ chạy) — chờ xong rồi chuyển.',
                      thon=ban)
 
@@ -1154,7 +1154,7 @@ def queue_ocr_job(session, user, locality_id, hamlet, dossier_kind, source, doss
     v = key and _open_job(session, locality_id, key, key_row=True)
     if v:
         if not _mergeable(v, dossier_kind):
-            t = cap_dia_ban._config().chu_thon_dau(cap_dia_ban.commune_level_id(session, locality_id))
+            t = cap_dia_ban._config().first_village_owner(cap_dia_ban.commune_level_id(session, locality_id))
             raise ApiError(409, 'dang_ocr', f'{t} {hamlet} vừa bắt đầu chạy OCR — chờ xong rồi chuyển.', thon=[hamlet])
         ts = dict(v.tham_so)
         has = {h.get('id') for h in ts['ho_so']}
@@ -1177,7 +1177,7 @@ def transfer(session, store, user, locality_id, day, case_not_yet_check=False, o
     already_exists = _has_code(session, locality_id)
     now = datetime.now(timezone.utc)
     allowed = [h for h in all if (h.trang_thai == 'cho_chuyen' or h.trang_thai == 'dang_chup' and not receiving(h, page_of[h.id], now))
-            and (only_id is None or h.id in only_id) and visible(user, h, person) and KL.chuyen_duoc(check.get(h.id, []), case_not_yet_check)]
+            and (only_id is None or h.id in only_id) and visible(user, h, person) and KL.convert_can(check.get(h.id, []), case_not_yet_check)]
     check_ocring(session, locality_id, [h.thon for h in allowed if h.ma], 'gcn')
     result, by_hamlet = [], {}
     for h in allowed:
@@ -1193,7 +1193,7 @@ def transfer(session, store, user, locality_id, day, case_not_yet_check=False, o
                 ly_do, tt = f'Không dựng được hồ sơ: {getattr(e, "strerror", None) or "thiếu ảnh trang trong kho tệp"}', 'loi_chuyen'
         before = h.trang_thai
         if before == 'dang_chup':                    # không ai bấm Hoàn tất: chuyển là xong
-            h.hoan_tat_luc, h.mo_lai = func.now(), False
+            h.hoan_tat_luc, h.open_again = func.now(), False
         if ly_do:
             h.trang_thai, h.chuyen = tt, {'luc': datetime.now(VN_TIME).isoformat(timespec='seconds'), 'ly_do': ly_do}
         else:
@@ -1218,7 +1218,7 @@ def transfer(session, store, user, locality_id, day, case_not_yet_check=False, o
 
 # ------------------------------------------------------------------------------------------------------------ thu hồi
 def _b4():
-    """scripts/4_ocr_processor.py (gop_manifest / gop_tong_ket) — chỉ nạp khi thu hồi hồ sơ đã OCR."""
+    """scripts/4_ocr_processor.py (merge_manifest / merge_total_result) — chỉ nạp khi thu hồi hồ sơ đã OCR."""
     import importlib.util
     error()
     name = 'banin_buoc_4'
@@ -1234,11 +1234,11 @@ def remove_ocr_result(session, locality_id, ma, ocr_session, write_owner, time):
     """Gỡ kết quả OCR của mã khỏi một phiên OCR trong CSDL — như core/go_phien.remove_record_from_sessions của trang trên máy: mọi dòng rà soát của mã đặt
     "Loại bỏ" (dòng chưa có ghi chú người kiểm thì ghi lý do; ID dòng giữ nguyên nên lần OCR sau đánh số tiếp), bản ghi hồ sơ (JSON +
     PDF đã OCR) bỏ khỏi phiên để chuyển lại cùng mã không bị báo trùng và Bước 4 OCR lại như hồ sơ mới, manifest / tổng kết bỏ phần của
-    hồ sơ. → {'phien', 'so_dong'} | None khi phiên không có gì của mã."""
+    hồ sơ. → {'phien', 'row_count'} | None khi phiên không có gì của mã."""
     config = error()[0]
     from trung_tam.ra_soat import error as loi_rs
     review = loi_rs()[1]
-    key = config.khoa_ma_ho_so(ma)
+    key = config.dossier_code_key(ma)
     ocr_session = session.execute(select(M.OcrSession).where(M.OcrSession.dia_ban_id == locality_id, M.OcrSession.ma == ocr_session)
                        .with_for_update()).scalar()
     if ocr_session is None:
@@ -1246,14 +1246,14 @@ def remove_ocr_result(session, locality_id, ma, ocr_session, write_owner, time):
     row_count = 0
     with lich_su.with_source(session, 'thu_hoi'):              # chỉ đoạn này: gỡ thường là một phần của tuyến tay (sửa / hủy đơn, gửi lại trang)
         for bg in session.execute(select(M.ReviewRow).where(M.ReviewRow.phien_ocr_id == ocr_session.id).with_for_update()).scalars():
-            if config.khoa_ma_ho_so(bg.ma_ho_so) != key or bg.trang_thai == review.STATUS_REJECTED:
+            if config.dossier_code_key(bg.ma_ho_so) != key or bg.trang_thai == review.STATUS_REJECTED:
                 continue
             bg.trang_thai = review.STATUS_REJECTED
             if not bg.ghi_chu:
                 bg.ghi_chu = write_owner
             bg.phien_ban, bg.sua_luc = bg.phien_ban + 1, func.now()
             row_count += 1
-    dossier = [x for x in session.execute(select(M.Dossier).where(M.Dossier.phien_ocr_id == ocr_session.id)).scalars() if config.khoa_ma_ho_so(x.ma) == key]
+    dossier = [x for x in session.execute(select(M.Dossier).where(M.Dossier.phien_ocr_id == ocr_session.id)).scalars() if config.dossier_code_key(x.ma) == key]
     if not row_count and not dossier:
         return None
     result = dossier[0].ket_qua if dossier else None
@@ -1263,19 +1263,19 @@ def remove_ocr_result(session, locality_id, ma, ocr_session, write_owner, time):
         b4 = _b4()
         from ocr import ingest
         old = ocr_session.manifest
-        mf = b4.gop_manifest(old, [], [], ocr_session.ma, old.get('don_vi') or '', old.get('nguon') or '', old.get('moi_truong') or {}, lan=time,
-                             bo_ma={key})
+        mf = b4.merge_manifest(old, [], [], ocr_session.ma, old.get('don_vi') or '', old.get('nguon') or '', old.get('moi_truong') or {}, run_info=time,
+                             set_code={key})
         mf['thu_muc'], mf['dia_ban'] = old.get('thu_muc') or '', old.get('dia_ban') or mf.get('dia_ban')
         if old.get('loai'):
             mf['loai'] = old['loai']
         if isinstance(ocr_session.tong_ket, dict):
             tk_old = ocr_session.tong_ket
-            entries = b4._tu_dict(mf['files'])
+            entries = b4._from_dict(mf['files'])
             time = datetime.now()
             keep = {k: tk_old[k] for k in ('don_vi', 'loai', 'ma_xa') if k in tk_old}
-            ocr_session.tong_ket = b4.gop_tong_ket(tk_old, ocr_session.ma, entries, ingest.group_by_dossier(entries), [],
-                                          {'ho_so': 0, **{k: 0 for k in b4.TRANG_KEYS}}, tk_old.get('moi_truong') or {}, time, time, {}, set(),
-                                          time, keep, hs_lam_lai=[result] if isinstance(result, dict) else ())
+            ocr_session.tong_ket = b4.merge_total_result(tk_old, ocr_session.ma, entries, ingest.group_by_dossier(entries), [],
+                                          {'ho_so': 0, **{k: 0 for k in b4.PAGE_KEYS}}, tk_old.get('moi_truong') or {}, time, time, {}, set(),
+                                          time, keep, dossier_redo=[result] if isinstance(result, dict) else ())
         ocr_session.manifest = mf
     session.flush()
     dong_bo.emit(session, 'nhap', 'ra_soat_bang', ocr_session.id, locality_id, {'phien_ocr_id': ocr_session.id, 'phien': ocr_session.ma, 'go_ho_so': ma,
@@ -1299,7 +1299,7 @@ def revoke(session, user, h, automatic=False):
     key_v = ocr_lock(h.thon, 'gcn')
     in_progress = key_v and _open_job(session, h.dia_ban_id, key_v, key_row=True)
     if in_progress and in_progress.trang_thai == 'dang_lam':
-        t = cap_dia_ban._config().chu_thon(cap_dia_ban.commune_level_id(session, h.dia_ban_id))
+        t = cap_dia_ban._config().village_owner(cap_dia_ban.commune_level_id(session, h.dia_ban_id))
         raise ApiError(409, 'dang_ocr', f'Hồ sơ đã chuyển, {t} {h.thon} đang chạy OCR — chờ xong rồi '
                      + ('gửi lại phần sửa.' if automatic else 'thu hồi.'), thon=[h.thon])
     v = session.execute(select(M.Job).where(M.Job.id == old['viec_id']).with_for_update()).scalar() if old.get('viec_id') else None
@@ -1314,20 +1314,20 @@ def revoke(session, user, h, automatic=False):
             viec.cancel(session, v.id)
         result['bo_khoi_viec'] = True
     elif h.ma:
-        key = config.khoa_ma_ho_so(h.ma)
+        key = config.dossier_code_key(h.ma)
         try:
-            form_position = config.ten_don_vi(h.thon)
+            form_position = config.unit_name(h.thon)
         except ValueError:
             form_position = None
         if form_position:
             from trung_tam import ho_so_quet as HQ
             bo = [(d, sha) for d, (sha, _) in HQ.read(session, h.dia_ban_id, 'gcn', form_position).items()
-                  if '/' in d and config.khoa_ma_ho_so(d.split('/', 1)[0]) == key]
+                  if '/' in d and config.dossier_code_key(d.split('/', 1)[0]) == key]
             if bo:
                 result['ho_so_quet'] = HQ.apply_change(session, h.dia_ban_id, 'gcn', form_position, bo, [], user.user.id)
                 dong_bo.emit(session, 'sua', 'ho_so_quet', h.dia_ban_id, h.dia_ban_id, {'loai': 'gcn', 'don_vi': form_position, **result['ho_so_quet']})
         try:
-            name_session = config.phien_ocr_cua(h.thon)
+            name_session = config.ocr_session_of(h.thon)
         except ValueError:
             name_session = None
         if name_session:

@@ -1,9 +1,9 @@
 """Kiểm trùng xuyên trang (28/11/2026 — trung_tam/kiem_trung.py, docs/ke-hoach-cai-thien.md CN-5).
 
-POST /api/v1/dia-ban/{id}/kiem-trung  thân {ma, to_thua, cccd, bo_qua_don, bo_qua_tn}
-GET  /api/v1/dia-ban/{id}/kiem-trung?ma=&to_thua=&bo_qua_don=&bo_qua_tn=
+POST /api/v1/dia-ban/{id}/kiem-trung  thân {ma, sheet_parcel, cccd, bo_qua_don, bo_qua_tn}
+GET  /api/v1/dia-ban/{id}/kiem-trung?ma=&sheet_parcel=&bo_qua_don=&bo_qua_tn=
                                     quyền xem — {khoa, nhom: [{ma, ds, con_nua}]} theo thứ tự tiep_nhan, nhap_don, ra_soat_ocr, so_theo_doi, da_lam:
-                                    nơi cùng địa bàn đã có ĐÚNG mã GCN / tờ–thửa / số CCCD đó, mỗi kết quả {nhan, phu, khop: [ma | to_thua | cccd],
+                                    nơi cùng địa bàn đã có ĐÚNG mã GCN / tờ–thửa / số CCCD đó, mỗi kết quả {nhan, phu, khop: [ma | sheet_parcel | cccd],
                                     + khóa để mở bản kia}, tối đa tim.SO_MOI_NHOM mỗi nhóm. Phải cho ít nhất một khóa (422 du_lieu_sai kèm tên tham số);
                                     cccd đủ 9 / 12 số — hỏi theo cccd ghi một dòng nhật ký `tim_cccd` (chỉ bốn số cuối).
                                     Số CCCD CHỈ nhận ở thân POST (29/11/2026): số định danh không nằm trong địa chỉ (nhật ký Caddy / proxy, lịch

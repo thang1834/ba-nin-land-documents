@@ -1,5 +1,5 @@
 """Ghi sổ theo dõi nền trên máy chủ trung tâm (trung_tam/so_nen.py): lưu ở Rà soát với trạng thái Đã kiểm / Loại bỏ → việc hẹn giờ
-`cap_nhat_so` (gom các lần lưu, lưu trong lúc đang ghi thì ghi thêm một lượt) → máy làm việc ghi sổ → ô đã đổi của sổ vào CSDL; câu
+`update_number` (gom các lần lưu, lưu trong lúc đang ghi thì ghi thêm một lượt) → máy làm việc ghi sổ → ô đã đổi của sổ vào CSDL; câu
 trạng thái cho trang Rà soát; gợi ý địa chỉ theo thôn của bảng. Các test truyền `chay` giả đi đường cũ qua file; test cuối đi đường
 thật (thẳng trên CSDL). So hai đường: test_so_nen_thang.py."""
 
@@ -109,14 +109,14 @@ def _chay_gia(tom_tat=None, ma_thoat=0, log='BƯỚC 5 …\n✓ Tóm tắt', tru
         cfg, _, _ = SS.error()
         _, T = TD.error()
         goi.append((ma_dia_ban, ma_phien, bang))
-        dd = cfg.duong_dan(goc, ma_dia_ban)
-        td = cfg.thu_muc_dot(ma_phien, dot_dir=dd['DOT_DIR'])
-        assert dd['THEO_DOI_PATH'].is_file() and (td['DOT'] / bang).is_file() and td['TONG_KET'].is_file()
+        dd = cfg.paths(goc, ma_dia_ban)
+        td = cfg.batch_folder(ma_phien, batch_dir=dd['BATCH_DIR'])
+        assert dd['TRACKING_PATH'].is_file() and (td['BATCH'] / bang).is_file() and td['SUMMARY'].is_file()
         if truoc_khi_xong:
             truoc_khi_xong()
         if ma_thoat == 0:
-            T.danh_dau_da_thu(dd['THEO_DOI_PATH'], {'12_34': ('HS1', ma_phien)}, dd['THEO_DOI_BACKUP'],
-                              thua={'12_34': {'V': '12', 'W': '34', 'T': '12', 'U': '34', 'xa_cu': 'Xã Cũ', 'chu': ['Nguyễn Văn Giả'],
+            T.mark_collected(dd['TRACKING_PATH'], {'12_34': ('HS1', ma_phien)}, dd['TRACKING_BACKUP'],
+                              parcel={'12_34': {'V': '12', 'W': '34', 'T': '12', 'U': '34', 'xa_cu': 'Xã Cũ', 'chu': ['Nguyễn Văn Giả'],
                                               'dien_tich': 86.3, 'ma_loai': 'ONT', 'dia_chi': 'Thôn A'}})
             td['LOG'].mkdir(parents=True, exist_ok=True)
             (td['LOG'] / so_nen.SUMMARY).write_text(json.dumps(tom_tat or {
@@ -172,7 +172,7 @@ def test_luu_da_kiem_thi_hen_ghi_so_cac_lan_luu_gom_mot_viec(phien, may_khach, a
     assert v.trang_thai == 'xong' and v.ket_qua['so_theo_doi'] == {'sua': 1, 'them': 0, 'giu_cua_nguoi_khac': 0}
     assert v.ket_qua['tom_tat']['cap_nhat_so'] == {'danh_dau': 1, 'da_co': 0, 'them': 0} and 'goc' not in v.ket_qua['nhat_ky']
     bg = phien.execute(select(M.ParcelTracking).where(M.ParcelTracking.ma_to_thua == '12_34')).scalar_one()
-    assert bg.gia_tri[T.DA_THU] == T.DA_THU and bg.gia_tri[T.HO_SO_GCN] == 'HS1' and bg.phien_ban == 2
+    assert bg.gia_tri[T.COLLECTED_GCN] == T.COLLECTED_GCN and bg.gia_tri[T.DOSSIER_GCN] == 'HS1' and bg.phien_ban == 2
     # câu kết quả: giờ Việt Nam lúc ghi (không phải giờ script ghi trong tóm tắt), cùng chữ với bản trên máy
     cau = _bang(may_khach, h, po)['so_nen']
     gio = datetime.fromisoformat(v.ket_qua['tom_tat']['thoi_gian'])
@@ -273,11 +273,11 @@ def test_ca_vong_voi_quy_tac_buoc_5_that(phien, may_khach, app_thu, vao, du_lieu
     assert tt['ho_so'] == ['HS1'] and tt['ho_so_cho'] == ['HS2'] and tt['cap_nhat_so']['danh_dau'] == 1, v.ket_qua
     assert v.ket_qua['so_theo_doi'] == {'sua': 1, 'them': 0, 'giu_cua_nguoi_khac': 0}
     bg = phien.execute(select(M.ParcelTracking).where(M.ParcelTracking.ma_to_thua == '12_34')).scalar_one()
-    assert bg.gia_tri[T.DA_THU] == T.DA_THU and bg.gia_tri[T.HO_SO_GCN] == 'HS1' and bg.gia_tri[T.PHIEN_GCN] == PHIEN_MAY
+    assert bg.gia_tri[T.COLLECTED_GCN] == T.COLLECTED_GCN and bg.gia_tri[T.DOSSIER_GCN] == 'HS1' and bg.gia_tri[T.SESSION_GCN] == PHIEN_MAY
     ls = phien.execute(select(M.History).where(M.History.bang == 'theo_doi_thua')).scalars().all()
     assert [(x.viec, x.ma, x.nguon, x.email, x.thiet_bi_id) for x in ls] == [('sua', '12_34', 'tu_dong', 'a@gmail.com', None)]   # người đã lưu
     khac = phien.execute(select(M.ParcelTracking).where(M.ParcelTracking.ma_to_thua == '47_5')).scalar_one()
-    assert khac.phien_ban == 1 and T.HO_SO_GCN not in khac.gia_tri                                # hồ sơ chưa kiểm hết dòng: chưa ghi
+    assert khac.phien_ban == 1 and T.DOSSIER_GCN not in khac.gia_tri                                # hồ sơ chưa kiểm hết dòng: chưa ghi
     assert _bang(may_khach, h, po)['so_nen'].endswith(': 1 thửa đánh dấu · 1 hồ sơ chờ kiểm hết dòng')
 
 
@@ -311,13 +311,13 @@ def test_chay_cap_nhat_so_qua_lenh_rust(monkeypatch, tmp_path):
     assert da_chay[-1] == [sys.executable, '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), sys.executable, 'buoc-5', str(script),
                            *doi_so]
 
-    rust.write_text(f'import sys; sys.exit({lenh_rust.MA_NHUONG})', encoding='utf-8')     # nhường → script Python cùng tham số
+    rust.write_text(f'import sys; sys.exit({lenh_rust.CODE_YIELD})', encoding='utf-8')     # nhường → script Python cùng tham số
     assert so_nen.run_ledger_update(tmp_path / 'goc', 'tinh_t/xa_p', PHIEN_MAY, BANG) == (0, 'py ' + ' '.join(doi_so) + '\n')
 
     rust.write_text('import sys; print("rust loi"); sys.exit(3)', encoding='utf-8')       # lỗi khác 75: không chạy Python, giữ mã
     assert so_nen.run_ledger_update(tmp_path / 'goc', 'tinh_t/xa_p', PHIEN_MAY, BANG) == (3, 'rust loi\n')
 
-    rust.write_text(f'import sys; print("rust", *sys.argv[1:]); sys.exit({lenh_rust.MA_NHUONG})', encoding='utf-8')
+    rust.write_text(f'import sys; print("rust", *sys.argv[1:]); sys.exit({lenh_rust.CODE_YIELD})', encoding='utf-8')
     ma, ra = so_nen.run_ledger_update(tmp_path / 'goc', 'tinh_t/xa_p', PHIEN_MAY, 'ra_soat_2.xlsx')   # bảng khác: --ra-soat tới cả hai bản
     assert da_chay[-1][-2] == '--ra-soat' and da_chay[-1][-1].endswith('ra_soat_2.xlsx') and ma == 0
     assert ra.splitlines() == [' '.join(['rust', *doi_so, *da_chay[-1][-2:]]), ' '.join(['py', *doi_so, *da_chay[-1][-2:]])]

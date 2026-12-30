@@ -24,7 +24,7 @@ use sqlx::postgres::PgRow;
 
 use super::than::{CHU_TU_DO, Co, Than, mau};
 use super::{Ghi, NhatKy, TraLoi, tra};
-use crate::bang_py::{DIA_CHI_2_CAP, QUY_DOI_TO, TEN_TINH_CHUAN};
+use crate::bang_py::{ADDRESS_2_LEVEL, SHEET_CONVERSION, STANDARD_PROVINCE_NAME};
 use crate::csdl::thoat_like;
 use crate::json_py::J as Jp;
 use crate::loi_api::{Kq, Loi, api, khong_co};
@@ -98,26 +98,26 @@ pub(crate) fn cau_hinh_dict(ch: Option<&str>) -> Kq<Tu> {
     }
 }
 
-/// _dc: Địa chỉ 2 cấp — "dia_chi_2_cap" của cau_hinh (dict) → bảng có sẵn của chương trình (config.DIA_CHI_2_CAP) → {}.
+/// _dc: Địa chỉ 2 cấp — "dia_chi_2_cap" của cau_hinh (dict) → bảng có sẵn của chương trình (config.ADDRESS_2_LEVEL) → {}.
 pub(crate) fn dia_chi_2_cap(ma: &str, cau_hinh: &Tu) -> Kq<Tu> {
     if let Some(J::Tu(t)) = cau_hinh.lay("dia_chi_2_cap") {
         return Ok(t.clone());
     }
-    match DIA_CHI_2_CAP.iter().find(|x| x.0 == ma) {
+    match ADDRESS_2_LEVEL.iter().find(|x| x.0 == ma) {
         Some(x) => match doc_j(x.1)? {
             J::Tu(t) => Ok(t),
-            _ => Err(Loi::Nhuong("DIA_CHI_2_CAP dạng lạ")),
+            _ => Err(Loi::Nhuong("ADDRESS_2_LEVEL dạng lạ")),
         },
         None => Ok(Tu::default()),
     }
 }
 
-/// BD.quy_doi: "quy_doi_to" của cau_hinh (dict) → QUY_DOI_TO[mã] → None.
+/// BD.quy_doi: "quy_doi_to" của cau_hinh (dict) → SHEET_CONVERSION[mã] → None.
 pub(crate) fn quy_doi(ma: &str, cau_hinh: &Tu) -> Kq<Option<J>> {
     if let Some(v @ J::Tu(_)) = cau_hinh.lay("quy_doi_to") {
         return Ok(Some(v.clone()));
     }
-    QUY_DOI_TO.iter().find(|x| x.0 == ma).map(|x| doc_j(x.1)).transpose()
+    SHEET_CONVERSION.iter().find(|x| x.0 == ma).map(|x| doc_j(x.1)).transpose()
 }
 
 /// Bảng quy đổi → dạng `qt::nguon_to` tính, đúng phần `QT.nguon_to` đọc: danh sách `bang.get('xa_cu') or bang.get('mac_dinh')` (đặt
@@ -921,7 +921,7 @@ pub async fn luu_tinh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
             }
             doi_ten.push(d.ma.clone());
         }
-        // config.dia_chi_2_cap(db, f): "dia_chi_2_cap" trong file (dict) → DIA_CHI_2_CAP[db]
+        // config.dia_chi_2_cap(db, f): "dia_chi_2_cap" trong file (dict) → ADDRESS_2_LEVEL[db]
         let c = match kb::doc_dia_ban(&f.dia_ban).lay("dia_chi_2_cap") {
             Some(J::Tu(t)) => t.clone(),
             _ => DiaBan {
@@ -1021,7 +1021,7 @@ async fn kiem_ten(g: &mut Ghi<'_>, tinh_ma: &str, phuong: &str, ma_xa: &str) -> 
                 .fetch_optional(&mut *g.kn)
                 .await?;
             xa_dau.unwrap_or_else(|| {
-                TEN_TINH_CHUAN
+                STANDARD_PROVINCE_NAME
                     .iter()
                     .find(|x| x.0 == tinh_ma)
                     .map_or(tinh_ma.clone(), |x| x.1.to_string())
@@ -1691,7 +1691,7 @@ async fn ra_quy_doi(g: &mut Ghi<'_>, id: i64, ma: &str) -> Kq<TraLoi> {
         .fetch_one(&mut *g.kn)
         .await?;
     let khai = crate::csdl::json(&r, "bang")?.filter(|v| v.get().starts_with('{'));
-    let san = QUY_DOI_TO.iter().find(|x| x.0 == ma).map(|x| x.1);
+    let san = SHEET_CONVERSION.iter().find(|x| x.0 == ma).map(|x| x.1);
     let nguon = match (&khai, san) {
         (Some(_), _) => "file",
         (None, Some(_)) => "code",

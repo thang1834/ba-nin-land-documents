@@ -19,7 +19,7 @@ Phạm vi theo luồng (--luong, tùy chọn):
   --luong ocr (Bước 4 → 5): [1] công cụ + model OCR (máy không gọi được 9router chỉ ⚠ — OCR chỉ chạy ở máy có 9router), [3a]/[3] hồ sơ quét với --incoming bắt buộc, [4] mã phiên bị coi là trùng
      khi đã có kết quả OCR (ho_so/, ra_soat.xlsx, …; đúng tập Bước 4 từ chối khi không --ghi-de); --moi/--cu/--da-xu-ly bị bỏ qua.
   Không truyền --luong: kiểm cả hai luồng một lượt như trước.
-  --don-vi "<tổ | phường/xã>" (OCR theo đơn vị, 29/10/2026; kéo theo --luong ocr): --dot mặc định ocr_<tên> (config.phien_ocr_cua),
+  --don-vi "<tổ | phường/xã>" (OCR theo đơn vị, 29/10/2026; kéo theo --luong ocr): --dot mặc định ocr_<tên> (config.ocr_session_of),
      --incoming mặc định dau_vao/ho_so_quet/<tên>/; [3] báo số hồ sơ chưa OCR / đã OCR ở phiên nào; [4] phiên đã có kết quả KHÔNG là lỗi (Bước 4 chỉ OCR hồ sơ chưa OCR).
      File chỉ tên loại ("GCN.pdf") trong thư mục <Mã>/ được tính theo mã của thư mục.
 
@@ -49,7 +49,7 @@ from ocr import ingest  # noqa: E402
 OK, WARN, ERR = '✓', '⚠', '✗'
 
 # Phần nối vào tiêu đề khi kiểm cho một luồng
-TIEU_DE_LUONG = {
+TITLE_FLOW = {
     None: '',
     'excel': ' — LUỒNG EXCEL ĐẤT ĐAI (Bước 1 → 2)',
     'ocr': ' — LUỒNG HỒ SƠ QUÉT (Bước 4 → 5)',
@@ -67,11 +67,11 @@ def _size(path):
     return f'{total / 1e6:.1f} MB'
 
 
-def check_tools(report, luong=None):
+def check_tools(report, flow=None):
     """luong='excel': chỉ LibreOffice (đọc .xls), không kiểm Tesseract/khóa OCR vì Bước 1–3 không OCR; 'ocr'/None: đủ như cũ."""
-    if luong == 'excel':
-        lo = config.find_libreoffice()
-        report(OK if lo else WARN, f'LibreOffice: {lo or "chưa cài (không đọc được .xls)"}')
+    if flow == 'excel':
+        batch = config.find_libreoffice()
+        report(OK if batch else WARN, f'LibreOffice: {batch or "chưa cài (không đọc được .xls)"}')
         return
     if getattr(config, 'TESSERACT_ENABLED', False):
         tess = config.find_tesseract()
@@ -80,26 +80,26 @@ def check_tools(report, luong=None):
         report(OK if vie else WARN, f'tessdata vie: {"có" if vie else "THIẾU " + str(config.TESSDATA_DIR)}')
     else:
         report(OK, 'Tesseract: đang tắt (config.TESSERACT_ENABLED = False) — Bước 4 chỉ dùng LLM, trang lỗi ghi "chưa OCR"')
-    lo = config.find_libreoffice()
-    report(OK if lo else WARN, f'LibreOffice: {lo or "chưa cài (không tính lại được công thức báo cáo, không đọc .xls)"}')
+    batch = config.find_libreoffice()
+    report(OK if batch else WARN, f'LibreOffice: {batch or "chưa cài (không tính lại được công thức báo cáo, không đọc .xls)"}')
     from ocr import llm_ocr
     provs = llm_ocr.available_providers()
     if config.OCR_ENGINE == 'llm':
-        ok, ly_do = llm_ocr.check_connection(provs) if provs else (False, 'không có khóa NINE_ROUTER_API_KEY')
+        ok, reason = llm_ocr.check_connection(provs) if provs else (False, 'không có khóa NINE_ROUTER_API_KEY')
         if ok:
             report(OK, 'Khóa OCR LLM: ' + ', '.join(f"{p['name']} ({p['model']})" for p in provs) + ' — ảnh giấy tờ sẽ được gửi ra ngoài máy (mới kiểm kết nối; Bước 4 tự gửi một yêu cầu thử trước khi OCR)')
         else:                                # OCR chỉ chạy ở máy có 9router (28/10/2026): máy khác chỉ cảnh báo, Bước 4 tự từ chối
-            report(WARN, f'Máy này không gọi được model OCR ({ly_do}) → Bước 4 '
+            report(WARN, f'Máy này không gọi được model OCR ({reason}) → Bước 4 '
                    + ('dùng Tesseract' if getattr(config, 'TESSERACT_ENABLED', False) else
                       '"OCR mới" chỉ chạy ở máy có 9router; máy này vẫn tiếp nhận, tổng hợp, rà soát được'))
     else:
         report(OK, 'OCR_ENGINE = tesseract (cục bộ, không gửi dữ liệu ra ngoài)')
 
 
-def check_excel(report, label, path, required_sheet=None, bat_buoc=False):
+def check_excel(report, label, path, required_sheet=None, required=False):
     """bat_buoc=True (--moi của luồng Excel): thiếu file là lỗi chặn, không chỉ cảnh báo."""
     if not path:
-        if bat_buoc:
+        if required:
             report(ERR, f'{label}: bắt buộc cho luồng Excel (Bước 1 cần file TDP mới)')
         else:
             report(WARN, f'{label}: không truyền → bước tương ứng sẽ bị bỏ qua')
@@ -116,35 +116,35 @@ def check_excel(report, label, path, required_sheet=None, bat_buoc=False):
         report(ERR, f'{label}: không mở được ({type(e).__name__}: {e})')
         return
     if required_sheet:
-        ten_sheet = {stage1.chuan_hoa_ten_cot(s): s for s in wb.sheetnames}      # tên sheet / tiêu đề so sau NFC như Bước 1
-        required_sheet = stage1.chuan_hoa_ten_cot(required_sheet)
-        if required_sheet not in ten_sheet:
+        sheet_name = {stage1.normalize_name_column(s): s for s in wb.sheetnames}      # tên sheet / tiêu đề so sau NFC như Bước 1
+        required_sheet = stage1.normalize_name_column(required_sheet)
+        if required_sheet not in sheet_name:
             report(ERR, f'{label}: không có sheet "{required_sheet}" (có: {wb.sheetnames})')
             return
         import da_lam                                        # cùng cách đọc với Bước 1 (dòng tiêu đề tự tìm — mẫu BIEU 01 hiện hành ở dòng 2)
         try:
-            dl = da_lam.doc_tu_wb(wb, required_sheet, p.name)
-        except da_lam.DaLamLoi as e:
+            data = da_lam.read_from_wb(wb, required_sheet, p.name)
+        except da_lam.DoneListError as e:
             report(ERR, f'{label}: {e}')
             return
-        report(OK, f'{label}: sheet "{required_sheet}", {dl.so_dong_co_khoa} dòng có tờ/thửa bản đồ địa chính'
-               + (f', {len(dl)} mã GCN' if len(dl) else ''))
+        report(OK, f'{label}: sheet "{required_sheet}", {data.row_count_has_key} dòng có tờ/thửa bản đồ địa chính'
+               + (f', {len(data)} mã GCN' if len(data) else ''))
         return
     ws = wb.worksheets[0]
     df = stage1.read_two_row_header_sheet(ws)
-    dong = stage1.tim_dong_ten_cot(ws)
+    row = stage1.find_row_name_column(ws)
     missing = [c for c in stage1.REQUIRED_COLUMNS if c not in df.columns]
-    extra = [c for c in (stage1.COL_TEN_CHU, stage1.COL_THU_HOI) if c in df.columns]
+    extra = [c for c in (stage1.COL_NAME_OWNER, stage1.COL_REVOKE) if c in df.columns]
     report(ERR if missing else OK, f'{label}: sheet "{ws.title}", {len(df)} dòng, {len(df.columns)} cột'
-           + (f', tên cột ở dòng {dong}' if dong != 2 else '')
+           + (f', tên cột ở dòng {row}' if row != 2 else '')
            + (f', THIẾU cột bắt buộc {missing}; cột đọc được: {list(df.columns)[:14]}' if missing else '')
            + (f', có thêm {extra}' if extra else ''))
 
 
-def check_incoming(report, folder, bat_buoc=False):
+def check_incoming(report, folder, required=False):
     """bat_buoc=True (luồng hồ sơ quét): thiếu --incoming là lỗi chặn, không chỉ cảnh báo."""
     if not folder:
-        if bat_buoc:
+        if required:
             report(ERR, '--incoming: bắt buộc cho luồng hồ sơ quét (thư mục bộ hồ sơ hoặc file ZIP)')
         else:
             report(WARN, 'Hồ sơ quét: không truyền --incoming → bỏ qua kiểm tra')
@@ -155,35 +155,35 @@ def check_incoming(report, folder, bat_buoc=False):
         return
     pdfs = sorted(p for p in src.rglob('*.pdf'))
     zips = sorted(p for p in src.rglob('*.zip'))
-    bad, hong, groups, nham, pages = [], [], collections.defaultdict(set), [], 0
+    bad, broken, groups, mistake, pages = [], [], collections.defaultdict(set), [], 0
     for p in pdfs:
         # file chỉ tên loại ("GCN.pdf") trong thư mục <Mã>/ mang mã của thư mục (ingest.full_name) — sắp xếp / tiếp nhận đặt tên đầy đủ
-        ma, loai, ghichu, why = ingest.parse_name((ingest.full_name(p.name, p.parent.name) or p.name) if p.parent != src else p.name)
+        code, kind, ghichu, why = ingest.parse_name((ingest.full_name(p.name, p.parent.name) or p.name) if p.parent != src else p.name)
         if why:
             bad.append((p.name, why))
         else:
-            n, loi = ingest.inspect_pdf(p)           # cùng phép kiểm tiếp nhận Bước 4 (pypdf đếm trang + pdfium dựng ảnh trang)
-            if loi:
-                hong.append((p.name, loi))           # Bước 4 ghi lỗi, không OCR → không tính vào mã hồ sơ / số trang
+            n, error = ingest.inspect_pdf(p)           # cùng phép kiểm tiếp nhận Bước 4 (pypdf đếm trang + pdfium dựng ảnh trang)
+            if error:
+                broken.append((p.name, error))           # Bước 4 ghi lỗi, không OCR → không tính vào mã hồ sơ / số trang
             else:
-                groups[re.sub(r'\s+', ' ', ma)].add(loai)
+                groups[re.sub(r'\s+', ' ', code)].add(kind)
                 pages += n
-        if src.is_dir() and ingest.wrong_folder(p, src, ma):
-            nham.append(f'{p.parent.name}/{p.name}')
+        if src.is_dir() and ingest.wrong_folder(p, src, code):
+            mistake.append(f'{p.parent.name}/{p.name}')
     full = sum(1 for v in groups.values() if v == {'GCN', 'GT'})
     report(OK if pdfs or zips else ERR, f'Hồ sơ quét: {len(pdfs)} PDF, {len(zips)} ZIP, {len(groups)} mã hồ sơ ({full} đủ GCN+GT, {len(groups) - full} thiếu một loại)')
-    if nham:
-        report(WARN, f'{len(nham)} file nằm trong thư mục hồ sơ khác mã (Bước 4 vẫn ghép theo tên file): ' + ', '.join(nham[:8])
-               + (' …' if len(nham) > 8 else ''))
+    if mistake:
+        report(WARN, f'{len(mistake)} file nằm trong thư mục hồ sơ khác mã (Bước 4 vẫn ghép theo tên file): ' + ', '.join(mistake[:8])
+               + (' …' if len(mistake) > 8 else ''))
     if bad:
         report(WARN, f'{len(bad)} file tên sai cú pháp (sẽ bị bỏ qua): ' + ', '.join(n for n, _ in bad[:8]) + (' …' if len(bad) > 8 else ''))
-    if hong:
-        report(WARN, f'{len(hong)} PDF không mở được — Bước 4 ghi lỗi, không OCR; xin lại bản quét: '
-               + ', '.join(f'{n} ({loi[:80]})' for n, loi in hong[:8]) + (' …' if len(hong) > 8 else ''))
+    if broken:
+        report(WARN, f'{len(broken)} PDF không mở được — Bước 4 ghi lỗi, không OCR; xin lại bản quét: '
+               + ', '.join(f'{n} ({error[:80]})' for n, error in broken[:8]) + (' …' if len(broken) > 8 else ''))
     report(OK, f'Tổng {pages} trang → ước OCR LLM ~{pages * 12 / 60 / 16:.0f} phút với 4 hồ sơ × 4 trang song song (~12 s/trang kể cả dò hướng, đọc lại viết tay)')
 
 
-def sap_xep(report, folder):
+def sort(report, folder):
     """Chuyển PDF rời trong folder và các thư mục con (bộ hồ sơ, ZIP đã giải nén) vào <Mã>/ (ocr/ingest.sort_tree), in từng file."""
     src = Path(folder) if folder else None
     if not src or not src.is_dir():
@@ -200,71 +200,71 @@ def sap_xep(report, folder):
                 if moved else 'Không có PDF rời cần sắp xếp (hồ sơ đã nằm trong thư mục riêng)'))
 
 
-def check_don_vi(report, don_vi, dot, incoming):
+def check_unit(report, unit, batch, incoming):
     """Luồng OCR theo đơn vị (--don-vi): hồ sơ trong thư mục nguồn của đơn vị (hoặc --incoming), số hồ sơ đã OCR ở phiên nào đó của
     địa bàn (Bước 4 bỏ qua — trừ hồ sơ chưa OCR xong ở chính phiên này: Bước 4 OCR lại) và chưa OCR (Bước 4 sẽ làm); phiên ocr_<…> đã
     có kết quả là bình thường."""
     src = Path(incoming)
     files = [p.relative_to(src).as_posix() for p in src.rglob('*') if p.is_file()] if src.is_dir() else []
-    ho_so, sai, zips = ingest.analyze_source(files)
-    da = config.ho_so_da_ocr(chi_ma=list(ho_so)) if ho_so else {}
-    tt = {'ho_so': ho_so, 'sai': sai, 'zip': zips,
-          'da_ocr': {m: [x['phien'] for x in da[config.khoa_ma_ho_so(m)]] for m in ho_so if config.khoa_ma_ho_so(m) in da}}
-    tt['chua_ocr'] = [m for m in ho_so if m not in tt['da_ocr']]
-    try:                                      # chưa OCR xong ở chính phiên này (tong_ket.json của phiên — RV-4)
-        cx = json.loads(config.thu_muc_dot(dot)['TONG_KET'].read_text(encoding='utf-8')).get('ho_so_chua_xong') or {}
+    dossier, wrong, zips = ingest.analyze_source(files)
+    done = config.ocr_done_dossier(only_code=list(dossier)) if dossier else {}
+    status = {'ho_so': dossier, 'sai': wrong, 'zip': zips,
+          'da_ocr': {m: [x['phien'] for x in done[config.dossier_code_key(m)]] for m in dossier if config.dossier_code_key(m) in done}}
+    status['chua_ocr'] = [m for m in dossier if m not in status['da_ocr']]
+    try:                                      # chưa OCR xong ở chính phiên này (total_result.json của phiên — RV-4)
+        cx = json.loads(config.batch_folder(batch)['SUMMARY'].read_text(encoding='utf-8')).get('ho_so_chua_xong') or {}
     except (OSError, ValueError, AttributeError):
         cx = {}
-    cx = {config.khoa_ma_ho_so(m): n for m, n in cx.items()}
-    tt['chua_xong'] = {m: cx[config.khoa_ma_ho_so(m)] for m, ps in tt['da_ocr'].items() if dot in ps and config.khoa_ma_ho_so(m) in cx}
-    if not tt['ho_so']:                       # check_incoming đã báo thư mục trống / không có
+    cx = {config.dossier_code_key(m): n for m, n in cx.items()}
+    status['chua_xong'] = {m: cx[config.dossier_code_key(m)] for m, ps in status['da_ocr'].items() if batch in ps and config.dossier_code_key(m) in cx}
+    if not status['ho_so']:                       # check_incoming đã báo thư mục trống / không có
         return
-    trong_phien = sum(1 for ps in tt['da_ocr'].values() if dot in ps)
-    cx = len(tt.get('chua_xong') or {})                   # còn trang chưa OCR được ở chính phiên ocr_<đơn vị>: Bước 4 OCR lại (RV-4)
-    report(OK, f'Đơn vị "{don_vi}" → phiên {dot}: {len(tt["ho_so"])} hồ sơ trong nguồn; {len(tt["chua_ocr"])} hồ sơ chưa OCR (Bước 4 sẽ '
-               f'làm), {len(tt["da_ocr"])} đã OCR (bỏ qua{f"; {trong_phien} ở chính phiên này" if trong_phien else ""}'
+    inside_session = sum(1 for ps in status['da_ocr'].values() if batch in ps)
+    cx = len(status.get('chua_xong') or {})                   # còn trang chưa OCR được ở chính phiên ocr_<đơn vị>: Bước 4 OCR lại (RV-4)
+    report(OK, f'Đơn vị "{unit}" → phiên {batch}: {len(status["ho_so"])} hồ sơ trong nguồn; {len(status["chua_ocr"])} hồ sơ chưa OCR (Bước 4 sẽ '
+               f'làm), {len(status["da_ocr"])} đã OCR (bỏ qua{f"; {inside_session} ở chính phiên này" if inside_session else ""}'
                f'{f" — trừ {cx} chưa OCR xong (còn trang lỗi): Bước 4 OCR lại" if cx else ""})')
-    khac = sorted({p for ps in tt['da_ocr'].values() for p in ps if p != dot})
-    if khac:
-        report(OK, f'Hồ sơ đã OCR ở phiên cũ của địa bàn (Bước 4 bỏ qua, phiên cũ để nguyên): {", ".join(khac[:8])}'
-                   + (' …' if len(khac) > 8 else ''))
-    if tt['zip']:
-        report(WARN, f'{len(tt["zip"])} ZIP trong thư mục đơn vị không được đọc — tải ZIP qua giao diện (tự giải nén) hoặc giải nén vào '
-                     'đó: ' + ', '.join(tt['zip'][:5]))
+    other = sorted({p for ps in status['da_ocr'].values() for p in ps if p != batch})
+    if other:
+        report(OK, f'Hồ sơ đã OCR ở phiên cũ của địa bàn (Bước 4 bỏ qua, phiên cũ để nguyên): {", ".join(other[:8])}'
+                   + (' …' if len(other) > 8 else ''))
+    if status['zip']:
+        report(WARN, f'{len(status["zip"])} ZIP trong thư mục đơn vị không được đọc — tải ZIP qua giao diện (tự giải nén) hoặc giải nén vào '
+                     'đó: ' + ', '.join(status['zip'][:5]))
 
 
-def check_outputs(report, dot, luong=None, don_vi=None):
+def check_outputs(report, batch, flow=None, unit=None):
     """Mã phiên trùng xét theo luồng: 'excel' → phan_loai/ hoặc bieu_mau/ đã có dữ liệu; 'ocr' → đã có kết quả OCR
-    (config.ket_qua_ocr_cu, đúng tập Bước 4 từ chối); None → bất kỳ thư mục kết quả nào. Dòng sổ theo dõi chỉ có ý nghĩa với Bước 2.
-    don_vi (OCR theo đơn vị): phiên ocr_<…> đã có kết quả là bình thường — Bước 4 chỉ OCR hồ sơ chưa OCR (check_don_vi báo số)."""
-    if dot:
-        td = config.thu_muc_dot(dot)
-        if luong == 'ocr' and don_vi:
-            khac = config.don_vi_khac_cua_phien(td, don_vi)
-            if khac:                                  # tên chỉ khác dấu / ký tự → cùng mã phiên, hai thư mục nguồn: Bước 4 sẽ dừng
-                report(ERR, f'Phiên "{dot}" đang là phiên OCR của đơn vị "{khac}" — đơn vị "{don_vi}" ra cùng mã phiên nhưng hồ sơ ở '
-                            f'thư mục khác: Bước 4 sẽ dừng. Đổi tên một tổ cho khác chữ ({config.cau_khai_dia_ban("thon")})')
+    (config.old_ocr_result, đúng tập Bước 4 từ chối); None → bất kỳ thư mục kết quả nào. Dòng sổ theo dõi chỉ có ý nghĩa với Bước 2.
+    don_vi (OCR theo đơn vị): phiên ocr_<…> đã có kết quả là bình thường — Bước 4 chỉ OCR hồ sơ chưa OCR (check_unit báo số)."""
+    if batch:
+        td = config.batch_folder(batch)
+        if flow == 'ocr' and unit:
+            other = config.other_unit_of_session(td, unit)
+            if other:                                  # tên chỉ khác dấu / ký tự → cùng mã phiên, hai thư mục nguồn: Bước 4 sẽ dừng
+                report(ERR, f'Phiên "{batch}" đang là phiên OCR của đơn vị "{other}" — đơn vị "{unit}" ra cùng mã phiên nhưng hồ sơ ở '
+                            f'thư mục khác: Bước 4 sẽ dừng. Đổi tên một tổ cho khác chữ ({config.declared_locality_sentence("thon")})')
             else:
-                report(OK, f'Phiên OCR của đơn vị "{dot}": ' + ('đã có kết quả — OCR mới chỉ làm hồ sơ chưa OCR, nối dòng vào bảng rà '
+                report(OK, f'Phiên OCR của đơn vị "{batch}": ' + ('đã có kết quả — OCR mới chỉ làm hồ sơ chưa OCR, nối dòng vào bảng rà '
                                                                 'soát đang có ("Ép chạy lại" mới OCR lại cả đơn vị)'
-                                                                if config.ket_qua_ocr_cu(td) else 'chưa có kết quả'))
-        elif luong == 'ocr':
-            cu = config.ket_qua_ocr_cu(td)
-            report(ERR if cu else OK, f'Mã phiên "{dot}": '
-                   + (f'ĐÃ có kết quả OCR ({", ".join(x.name for x in cu)}) tại {td["DOT"]} — tích "Ép chạy lại" ở Bước 4 hoặc chọn mã khác'
-                      if cu else 'chưa có kết quả OCR'))
+                                                                if config.old_ocr_result(td) else 'chưa có kết quả'))
+        elif flow == 'ocr':
+            old = config.old_ocr_result(td)
+            report(ERR if old else OK, f'Mã phiên "{batch}": '
+                   + (f'ĐÃ có kết quả OCR ({", ".join(x.name for x in old)}) tại {td["BATCH"]} — tích "Ép chạy lại" ở Bước 4 hoặc chọn mã khác'
+                      if old else 'chưa có kết quả OCR'))
         else:
-            khoa = ('PHAN_LOAI', 'BIEU_MAU') if luong == 'excel' else ('PHAN_LOAI', 'HO_SO', 'BIEU_MAU', 'BAO_CAO')
+            key = ('CLASSIFICATION', 'FORM') if flow == 'excel' else ('CLASSIFICATION', 'DOSSIER', 'FORM', 'REPORT')
             # chỉ tính kết quả thật: bỏ file tạm .tmp sót và thư mục _cu_… (đơn cũ của Bước 3) — không chặn oan mã phiên (11/11/2026)
-            co = [k for k in khoa if td[k].exists()
+            has = [k for k in key if td[k].exists()
                   and any(not x.name.startswith('_') and not x.name.endswith('.tmp') for x in td[k].iterdir())]
-            report(ERR if co else OK, f'Mã phiên "{dot}": ' + (f'ĐÃ có kết quả ({", ".join(k.lower() for k in co)}) tại {td["DOT"]} — chọn mã khác'
-                                                         if co else 'chưa dùng'))
-    if luong != 'ocr':
-        tracker = config.THEO_DOI_PATH
+            report(ERR if has else OK, f'Mã phiên "{batch}": ' + (f'ĐÃ có kết quả ({", ".join(td[k].name for k in has)}) tại {td["BATCH"]} — chọn mã khác'
+                                                         if has else 'chưa dùng'))
+    if flow != 'ocr':
+        tracker = config.TRACKING_PATH
         report(OK, f'Sổ theo dõi: {"có, Bước 2 sẽ giữ dữ liệu nhập tay" if tracker.exists() else "chưa có, Bước 2 sẽ tạo mới"}')
-    report(OK, f'Dung lượng địa bàn {config.DIA_BAN}: đầu vào {_size(config.INPUT_DIR)}, các phiên {_size(config.DOT_DIR)}, bản đồ {_size(config.BAN_DO_DIR)}')
-    dots = sorted(p.name for p in config.DOT_DIR.iterdir() if p.is_dir()) if config.DOT_DIR.exists() else []
+    report(OK, f'Dung lượng địa bàn {config.LOCALITY}: đầu vào {_size(config.INPUT_DIR)}, các phiên {_size(config.BATCH_DIR)}, bản đồ {_size(config.MAP_DIR)}')
+    dots = sorted(p.name for p in config.BATCH_DIR.iterdir() if p.is_dir()) if config.BATCH_DIR.exists() else []
     report(OK, f'Phiên đã có: {dots or "không"}')
 
 
@@ -282,18 +282,18 @@ def main(argv=None):
     parser.add_argument('--don-vi', default=None, metavar='TÊN',
                         help='Luồng OCR theo đơn vị (tổ dân phố / xóm, hoặc tên phường/xã): --dot mặc định ocr_<tên>, hồ sơ trong '
                              'dau_vao/ho_so_quet/<tên>/ (hoặc --incoming); báo số hồ sơ đã / chưa OCR — phiên đã có kết quả là bình thường')
-    config.them_tham_so_dia_ban(parser)
+    config.add_locality_argument(parser)
     args = parser.parse_args(argv)
     if args.don_vi is not None:
-        if config.loi_don_vi(args.don_vi):
-            parser.error(f'--don-vi: {config.loi_don_vi(args.don_vi)}')
-        args.don_vi = config.ten_don_vi(args.don_vi)
-        args.dot = args.dot or config.phien_ocr_cua(args.don_vi)
+        if config.unit_error(args.don_vi):
+            parser.error(f'--don-vi: {config.unit_error(args.don_vi)}')
+        args.don_vi = config.unit_name(args.don_vi)
+        args.dot = args.dot or config.ocr_session_of(args.don_vi)
         args.luong = args.luong or 'ocr'
-    config.ap_dung_dia_ban(args)
-    luong = args.luong
+    config.apply_locality(args)
+    flow = args.luong
     if args.don_vi and not args.incoming:
-        args.incoming = str(config.thu_muc_nguon_ocr(args.don_vi))
+        args.incoming = str(config.ocr_source_folder(args.don_vi))
 
     errors = []
 
@@ -303,29 +303,29 @@ def main(argv=None):
             errors.append(msg)
 
     print('=' * 80)
-    print('BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY' + TIEU_DE_LUONG[luong])
+    print('BƯỚC 0: KIỂM TRA TRƯỚC KHI CHẠY' + TITLE_FLOW[flow])
     print('=' * 80)
     print(f'\n[1] Công cụ (Python {sys.version.split()[0]}, thư mục dự án {config.PROJECT_ROOT})')
-    check_tools(report, luong)
-    if luong != 'ocr':
+    check_tools(report, flow)
+    if flow != 'ocr':
         print('\n[2] Excel đầu vào Bước 1')
-        check_excel(report, '--moi', args.moi, bat_buoc=luong == 'excel')
+        check_excel(report, '--moi', args.moi, required=flow == 'excel')
         check_excel(report, '--cu', args.cu)
         check_excel(report, '--da-xu-ly', args.da_xu_ly, required_sheet=args.da_xu_ly_sheet)
-        if luong == 'excel' and (args.incoming or args.sap_xep):
+        if flow == 'excel' and (args.incoming or args.sap_xep):
             report(WARN, '--incoming/--sap-xep không thuộc luồng Excel → bỏ qua')
     elif args.moi or args.cu or args.da_xu_ly:
         report(WARN, '--moi/--cu/--da-xu-ly không thuộc luồng hồ sơ quét → bỏ qua')
-    if luong != 'excel':
+    if flow != 'excel':
         if args.sap_xep:
             print('\n[3a] Sắp xếp hồ sơ vào thư mục riêng')
-            sap_xep(report, args.incoming)
+            sort(report, args.incoming)
         print('\n[3] Hồ sơ quét đầu vào Bước 4' + (f' — đơn vị {args.don_vi}' if args.don_vi else ''))
-        check_incoming(report, args.incoming, bat_buoc=luong == 'ocr')
+        check_incoming(report, args.incoming, required=flow == 'ocr')
         if args.don_vi:
-            check_don_vi(report, args.don_vi, args.dot, args.incoming)
+            check_unit(report, args.don_vi, args.dot, args.incoming)
     print('\n[4] Đầu ra')
-    check_outputs(report, args.dot, luong, args.don_vi)
+    check_outputs(report, args.dot, flow, args.don_vi)
     print('\n' + '=' * 80)
     if errors:
         print(f'✗ {len(errors)} lỗi phải sửa trước khi chạy:')

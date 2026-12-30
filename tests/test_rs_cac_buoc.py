@@ -154,14 +154,14 @@ def _ocr_gia(b4, hong=()):
         r = _dong(ma)
         (d / f'{ingest.safe_stem(ma)}.json').write_text(
             json.dumps({'ma_ho_so': ma, 'documents': [], 'rows': [r], 'issues': []}, ensure_ascii=False), encoding='utf-8')
-        st = {k: 0 for k in b4.TRANG_KEYS}
+        st = {k: 0 for k in b4.PAGE_KEYS}
         st.update({'trang_ok': 1, 'trang_llm': 1, 'giay': 0.1})
         return [r], len(r['_issues']), st
     return ocr
 
 
 def _chuan_bi(b4, monkeypatch, hong=(), workers=1):
-    monkeypatch.setattr(b4, 'process_ho_so', _ocr_gia(b4, hong))
+    monkeypatch.setattr(b4, 'process_dossier', _ocr_gia(b4, hong))
     if workers > 1:
         monkeypatch.setattr(b4, 'ProcessPoolExecutor', concurrent.futures.ThreadPoolExecutor)   # hàm giả chạy trong luồng, vẫn qua fut.result()
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
@@ -238,7 +238,7 @@ class TestC2cBuoc4Ocr:
         --tham-gia khi có hồ sơ lỗi). Test của hunter đòi main() không ném gì — sửa thành: chỉ được ném SystemExit mã 1 SAU khi đã ghi đủ."""
         _chuan_bi(b4, monkeypatch, {'HS02'}, workers)
         src = _nguon_c2c_buoc4_ocr(tmp_path, ['HS01', 'HS02', 'HS03'])
-        td = dia_ban_tam.thu_muc_dot('p1')
+        td = dia_ban_tam.batch_folder('p1')
         loi = None
         try:
             _chay_c2c_buoc4_ocr(b4, monkeypatch, '--source', str(src), '--khong-sap-xep', '--workers', str(workers))
@@ -247,8 +247,8 @@ class TestC2cBuoc4Ocr:
         out = capsys.readouterr().out
         assert isinstance(loi, SystemExit) and loi.code not in (0, None), f'phải thoát mã 1 sau khi ghi đủ; lỗi lọt khỏi main(): {loi!r}'
         assert 'HS02' in str(loi.code), loi.code
-        assert td['RA_SOAT'].exists() and td['TONG_KET'].exists(), (td['RA_SOAT'].exists(), td['TONG_KET'].exists())
-        tk = json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
+        assert td['REVIEW'].exists() and td['SUMMARY'].exists(), (td['REVIEW'].exists(), td['SUMMARY'].exists())
+        tk = json.loads(td['SUMMARY'].read_text(encoding='utf-8'))
         assert list(tk['ho_so_loi']) == ['HS02'] and 'pdfium' in tk['ho_so_loi']['HS02'], tk.get('ho_so_loi')
         assert '✗' in out and 'HS02' in out
 
@@ -258,17 +258,17 @@ class TestC2cBuoc4Ocr:
         tong_ket.json, hồ sơ lỗi có một dòng 'Chưa OCR xong' trong bảng rà soát (như trang chưa OCR) để Bước 5 không lặng lẽ bỏ nó."""
         _chuan_bi(b4, monkeypatch, {'HS2'}, workers)
         src = _nguon_c2c_buoc4_ocr(tmp_path, ['HS1', 'HS2', 'HS3'])
-        td = dia_ban_tam.thu_muc_dot('p1')
+        td = dia_ban_tam.batch_folder('p1')
         loi = None
         try:
             _chay_c2c_buoc4_ocr(b4, monkeypatch, '--source', str(src), '--workers', str(workers))
         except BaseException as e:  # noqa: BLE001
             loi = e
         out = capsys.readouterr().out
-        assert td['TONG_KET'].exists() and td['RA_SOAT'].exists(), f'phiên không có tong_ket.json / ra_soat.xlsx; lỗi lọt khỏi main(): {loi!r}'
-        assert (td['HO_SO'] / 'HS3' / 'HS3.json').exists(), 'hồ sơ sau hồ sơ lỗi không được OCR'
+        assert td['SUMMARY'].exists() and td['REVIEW'].exists(), f'phiên không có tong_ket.json / ra_soat.xlsx; lỗi lọt khỏi main(): {loi!r}'
+        assert (td['DOSSIER'] / 'HS3' / 'HS3.json').exists(), 'hồ sơ sau hồ sơ lỗi không được OCR'
         assert '✗' in out and 'HS2' in out
-        dong = {d['ID dòng']: d for d in _dong_bang(td['RA_SOAT'])}
+        dong = {d['ID dòng']: d for d in _dong_bang(td['REVIEW'])}
         assert set(dong) == {'HS1#1', 'HS2#1', 'HS3#1'}, list(dong)
         assert dong['HS2#1']['Phân loại C,D,I,J (OCR)'] == 'Chưa OCR xong' and 'pdfium' in dong['HS2#1']['Vấn đề tự phát hiện']
         assert '1 HỒ SƠ LỖI' in out
@@ -279,31 +279,31 @@ class TestC2cBuoc4Ocr:
         tong_ket.ho_so_loi); hồ sơ lỗi chạy lại riêng bằng mã phiên mới mà không OCR lại hồ sơ đã xong."""
         _chuan_bi(b4, monkeypatch, {'HS2'})
         src = _nguon_c2c_buoc4_ocr(tmp_path, ['HS1', 'HS2', 'HS3'])
-        td = dia_ban_tam.thu_muc_dot('p1')
+        td = dia_ban_tam.batch_folder('p1')
         with pytest.raises(SystemExit):
             _chay_c2c_buoc4_ocr(b4, monkeypatch, '--source', str(src))
         with pytest.raises(SystemExit, match=r'Đã có kết quả OCR cho phiên p1'):
             _chay_c2c_buoc4_ocr(b4, monkeypatch, '--source', str(src))
         capsys.readouterr()
         _chay_c2c_buoc4_ocr(b4, monkeypatch, '--chi-tao-ra-soat')
-        moi = next(td['DOT'].glob('ra_soat_moi_*.xlsx'))
+        moi = next(td['BATCH'].glob('ra_soat_moi_*.xlsx'))
         dong = {d['ID dòng']: d for d in _dong_bang(moi)}
         assert set(dong) == {'HS1#1', 'HS2#1', 'HS3#1'} and dong['HS2#1']['Phân loại C,D,I,J (OCR)'] == 'Chưa OCR xong', list(dong)
         _chuan_bi(b4, monkeypatch)                                           # lần sau HS2 đọc được
-        goi, goc = [], b4.process_ho_so
-        monkeypatch.setattr(b4, 'process_ho_so', lambda ma, *a, **k: goi.append(ma) or goc(ma, *a, **k))
+        goi, goc = [], b4.process_dossier
+        monkeypatch.setattr(b4, 'process_dossier', lambda ma, *a, **k: goi.append(ma) or goc(ma, *a, **k))
         _chay_c2c_buoc4_ocr(b4, monkeypatch, '--source', str(_nguon_c2c_buoc4_ocr(tmp_path / 'lai', ['HS2'])), dot='p1_lai')
-        assert goi == ['HS2'] and dia_ban_tam.thu_muc_dot('p1_lai')['TONG_KET'].exists()
+        assert goi == ['HS2'] and dia_ban_tam.batch_folder('p1_lai')['SUMMARY'].exists()
 
     # ---------------------------------------------------------------- T8-902: --skip-ocr không báo gửi ảnh ra ngoài
     def test_t8_902_skip_ocr_khong_bao_gui_anh_ra_ngoai(self, dia_ban_tam, monkeypatch, capsys):
-        """main() gọi chon_engine(args.engine, env, kiem_mang=not args.skip_ocr): với --skip-ocr không trang nào được gửi đi."""
+        """main() gọi choose_engine(args.engine, env, kiem_mang=not args.skip_ocr): với --skip-ocr không trang nào được gửi đi."""
         b4 = load_script('4_ocr_processor.py')
         monkeypatch.setattr(b4.config, 'TESSERACT_ENABLED', False)
         monkeypatch.setattr(b4.llm_ocr, 'available_providers',
                             lambda: [{'name': 'combo-9router', 'model': 'bat-lin', 'base_url': 'http://localhost:20128/v1'}])
         monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: (False, 'không kết nối được'))
-        assert b4.chon_engine('llm', {'tesseract': None, 'tessdata': False}, kiem_mang=False) == 'llm'
+        assert b4.choose_engine('llm', {'tesseract': None, 'tessdata': False}, check_network=False) == 'llm'
         out = capsys.readouterr().out
         assert 'gửi ra ngoài máy' not in out and '--skip-ocr' in out, out
 
@@ -343,23 +343,23 @@ class TestC2rvBuoc4Pool:
         """HS1 xong; HS2, HS3 rơi vì pool vỡ. ĐÚNG: ✗ nêu tiến trình con bị ngắt; dòng Chưa OCR xong và câu cuối khuyên giảm "Hồ sơ xử lý
         song song" rồi chạy lại với mã phiên mới, không bảo sửa / xin lại file PDF; tong_ket.ho_so_loi vẫn ghi hai hồ sơ (để dựng lại bảng)."""
         _chuan_bi(b4, monkeypatch, workers=2)
-        monkeypatch.setattr(b4, 'process_ho_so', _ocr_vo_pool(b4, vo={'HS2', 'HS3'}))
-        td = dia_ban_tam.thu_muc_dot('p1')
+        monkeypatch.setattr(b4, 'process_dossier', _ocr_vo_pool(b4, vo={'HS2', 'HS3'}))
+        td = dia_ban_tam.batch_folder('p1')
         loi = _chay_bat(b4, monkeypatch, _nguon_c2c_buoc4_ocr(tmp_path, ['HS1', 'HS2', 'HS3']))
         out = capsys.readouterr().out
         assert loi is not None and loi.code not in (0, None), 'phải thoát mã 1 sau khi ghi đủ'
         assert 'tiến trình con bị ngắt' in out, out
         assert 'xin lại file PDF' not in str(loi.code) and 'Hồ sơ xử lý song song' in str(loi.code), loi.code
-        dong = {d['ID dòng']: d for d in _dong_bang(td['RA_SOAT'])}
+        dong = {d['ID dòng']: d for d in _dong_bang(td['REVIEW'])}
         for ma in ('HS2', 'HS3'):
             van_de = dong[f'{ma}#1']['Vấn đề tự phát hiện']
             assert dong[f'{ma}#1']['Phân loại C,D,I,J (OCR)'] == 'Chưa OCR xong' and 'xin lại file PDF' not in van_de, van_de
             assert 'tiến trình con bị ngắt' in van_de and 'song song' in van_de, van_de
-        tk = json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
+        tk = json.loads(td['SUMMARY'].read_text(encoding='utf-8'))
         assert sorted(tk['ho_so_loi']) == ['HS2', 'HS3'], tk.get('ho_so_loi')
         capsys.readouterr()
-        _chay_c2c_buoc4_ocr(b4, monkeypatch, '--chi-tao-ra-soat')                     # dựng lại bảng từ tong_ket: câu khuyên vẫn đúng nguyên nhân
-        moi = next(td['DOT'].glob('ra_soat_moi_*.xlsx'))
+        _chay_c2c_buoc4_ocr(b4, monkeypatch, '--chi-tao-ra-soat')                     # dựng lại bảng từ total_result: câu khuyên vẫn đúng nguyên nhân
+        moi = next(td['BATCH'].glob('ra_soat_moi_*.xlsx'))
         van_de = {d['ID dòng']: d for d in _dong_bang(moi)}['HS2#1']['Vấn đề tự phát hiện']
         assert 'xin lại file PDF' not in van_de and 'song song' in van_de, van_de
 
@@ -367,13 +367,13 @@ class TestC2rvBuoc4Pool:
         """HS2 lỗi file thật (RuntimeError), HS3 rơi vì pool vỡ: câu cuối nêu cả hai cách — giảm song song cho hồ sơ rơi, sửa / xin lại PDF
         cho hồ sơ lỗi file; dòng của HS2 vẫn bảo sửa / xin lại file PDF."""
         _chuan_bi(b4, monkeypatch, workers=2)
-        monkeypatch.setattr(b4, 'process_ho_so', _ocr_vo_pool(b4, vo={'HS3'}, hong={'HS2'}))
-        td = dia_ban_tam.thu_muc_dot('p1')
+        monkeypatch.setattr(b4, 'process_dossier', _ocr_vo_pool(b4, vo={'HS3'}, hong={'HS2'}))
+        td = dia_ban_tam.batch_folder('p1')
         loi = _chay_bat(b4, monkeypatch, _nguon_c2c_buoc4_ocr(tmp_path, ['HS1', 'HS2', 'HS3']))
         assert loi is not None
         cau = str(loi.code)
         assert 'Hồ sơ xử lý song song' in cau and 'xin lại file PDF' in cau and 'HS3' in cau, cau
-        dong = {d['ID dòng']: d for d in _dong_bang(td['RA_SOAT'])}
+        dong = {d['ID dòng']: d for d in _dong_bang(td['REVIEW'])}
         assert 'xin lại file PDF' in dong['HS2#1']['Vấn đề tự phát hiện'] and 'pdfium' in dong['HS2#1']['Vấn đề tự phát hiện']
         assert 'xin lại file PDF' not in dong['HS3#1']['Vấn đề tự phát hiện']
 
@@ -381,13 +381,13 @@ class TestC2rvBuoc4Pool:
     def test_control_rv2_loi_file_van_bao_sua_pdf(self, b4, dia_ban_tam, tmp_path, monkeypatch, capsys, workers):
         """Đối chứng: chỉ có lỗi file (không pool vỡ) → câu cuối và dòng Chưa OCR xong giữ nguyên lời khuyên sửa / xin lại file PDF."""
         _chuan_bi(b4, monkeypatch, {'HS2'}, workers)
-        td = dia_ban_tam.thu_muc_dot('p1')
+        td = dia_ban_tam.batch_folder('p1')
         try:
             _chay_c2c_buoc4_ocr(b4, monkeypatch, '--source', str(_nguon_c2c_buoc4_ocr(tmp_path, ['HS1', 'HS2'])), '--khong-sap-xep', '--workers', str(workers))
         except SystemExit as e:
             loi = e
         assert 'Sửa / xin lại file PDF rồi chạy Bước 4 riêng các hồ sơ đó' in str(loi.code) and 'song song' not in str(loi.code)
-        dong = {d['ID dòng']: d for d in _dong_bang(td['RA_SOAT'])}
+        dong = {d['ID dòng']: d for d in _dong_bang(td['REVIEW'])}
         assert 'xin lại file PDF' in dong['HS2#1']['Vấn đề tự phát hiện']
 
 
@@ -417,21 +417,21 @@ def _rec(ma, n=1, trang_thai=review.STATUS_DONE, **kw):
 def _phien(cfg, rows, ma_phien='p1', trang_thai=None, them_xlsx=()):
     """Phiên Bước 4 trên máy: ho_so/<Mã>/<Mã>.json, manifest.json, tong_ket.json, ra_soat.xlsx (trạng thái theo `trang_thai`[id],
     mặc định Đã kiểm); `them_xlsx` = dòng ghi thêm vào bảng (trùng ID…)."""
-    td = cfg.thu_muc_dot(ma_phien)
+    td = cfg.batch_folder(ma_phien)
     for r in rows:
-        d = td['HO_SO'] / r['_ma_ho_so']
+        d = td['DOSSIER'] / r['_ma_ho_so']
         d.mkdir(parents=True, exist_ok=True)
         (d / f'{r["_ma_ho_so"]}.json').write_text(json.dumps({'ma_ho_so': r['_ma_ho_so'], 'documents': [], 'rows': [r], 'issues': []},
                                                              ensure_ascii=False, default=str), encoding='utf-8')
     td['MANIFEST'].write_text(json.dumps({'files': [{'ten_file': f'{r["_ma_ho_so"]}-GCN.pdf', 'ma_ho_so': r['_ma_ho_so'], 'loai': 'GCN',
                                                      'trang_thai': 'ok', 'so_trang': 1} for r in rows]}), encoding='utf-8')
-    td['TONG_KET'].write_text(json.dumps({'ho_so': len(rows), 'pdf_hop_le': len(rows), 'pdf_bo_qua': 0, 'pdf_loi': 0}), encoding='utf-8')
-    review.write_review(td['RA_SOAT'], list(rows) + list(them_xlsx), [], {r['_ma_ho_so']: (1, 1) for r in rows})
-    wb = openpyxl.load_workbook(td['RA_SOAT'])
+    td['SUMMARY'].write_text(json.dumps({'ho_so': len(rows), 'pdf_hop_le': len(rows), 'pdf_bo_qua': 0, 'pdf_loi': 0}), encoding='utf-8')
+    review.write_review(td['REVIEW'], list(rows) + list(them_xlsx), [], {r['_ma_ho_so']: (1, 1) for r in rows})
+    wb = openpyxl.load_workbook(td['REVIEW'])
     ws = wb[review.SHEET]
     for r in range(2, ws.max_row + 1):
         ws.cell(r, 3).value = (trang_thai or {}).get(ws.cell(r, 1).value, review.STATUS_DONE)
-    wb.save(td['RA_SOAT'])
+    wb.save(td['REVIEW'])
     return td
 
 
@@ -457,7 +457,7 @@ class TestC2cBuoc5:
         """T8-204a: tong_ket.json cụt. ĐÚNG mong đợi: SystemExit '✗ … tong_ket.json … --chi-tao-ra-soat' (trước: traceback JSONDecodeError
         sau khi đã kiểm mẫu và ghép bảng)."""
         td = _phien(dia_ban_tam, [_dong_c2c_buoc5('HS1')])
-        td['TONG_KET'].write_text('{"ho_so": 1, "pdf_hop_le"', encoding='utf-8')
+        td['SUMMARY'].write_text('{"ho_so": 1, "pdf_hop_le"', encoding='utf-8')
         with pytest.raises(SystemExit, match=r'tong_ket\.json.*Chỉ tạo lại bảng rà soát'):
             _chay_b5(monkeypatch)
 
@@ -471,11 +471,11 @@ class TestC2cBuoc5:
     def test_t8_204_control_thieu_tong_ket_va_thieu_bang_bao_ro(self, dia_ban_tam, monkeypatch):
         """Control (xanh trước và sau): thiếu tong_ket → '✗ Chưa có kết quả Bước 4 …'; thiếu bảng → '✗ Không thấy bảng rà soát …'."""
         td = _phien(dia_ban_tam, [_dong_c2c_buoc5('HS1')])
-        td['TONG_KET'].unlink()
+        td['SUMMARY'].unlink()
         with pytest.raises(SystemExit, match='Chưa có kết quả Bước 4 cho batch p1'):
             _chay_b5(monkeypatch)
-        td['TONG_KET'].write_text('{}', encoding='utf-8')
-        td['RA_SOAT'].unlink()
+        td['SUMMARY'].write_text('{}', encoding='utf-8')
+        td['REVIEW'].unlink()
         with pytest.raises(SystemExit, match='Không thấy bảng rà soát .*--chi-tao-ra-soat'):
             _chay_b5(monkeypatch)
 
@@ -511,7 +511,7 @@ class TestC2cBuoc5:
 
     def test_t8_206_buoc5_canh_bao_mat_json(self, dia_ban_tam, monkeypatch, capsys):
         td = _phien(dia_ban_tam, [_dong_c2c_buoc5('HS1')])
-        (td['HO_SO'] / 'HS1' / 'HS1.json').unlink()
+        (td['DOSSIER'] / 'HS1' / 'HS1.json').unlink()
         _chay_b5(monkeypatch)
         out = capsys.readouterr().out
         assert 'không thấy JSON hồ sơ' in out and 'HS1#1' in out, out[-600:]

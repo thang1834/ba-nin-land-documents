@@ -1,10 +1,10 @@
-"""Kiểm trùng xuyên trang (28/11/2026 — docs/ke-hoach-cai-thien.md CN-5): POST /api/v1/dia-ban/{id}/kiem-trung (thân JSON; GET ?ma=&to_thua= không nhận cccd — routers/kiem_trung.py).
+"""Kiểm trùng xuyên trang (28/11/2026 — docs/ke-hoach-cai-thien.md CN-5): POST /api/v1/dia-ban/{id}/kiem-trung (thân JSON; GET ?ma=&sheet_parcel= không nhận cccd — routers/kiem_trung.py).
 Một mã GCN / một tờ–thửa / một số CCCD → những nơi CÙNG địa bàn đã có đúng khóa đó ở trang khác, kèm khóa để mở bản kia. Năm nhóm, mã nhóm là mã
 trang của giao diện: Tiếp nhận hồ sơ (`tiep_nhan`, chỉ theo mã), Nhập đơn đăng ký (`nhap_don`: mã, tờ–thửa, CCCD), Rà soát OCR (`ra_soat_ocr`: mã hồ sơ /
 ô C, tờ–thửa V/W hoặc T/U, ô I), Sổ theo dõi (`so_theo_doi`: mã hồ sơ GCN/GT / mã đơn, tờ–thửa; sổ không giữ số CCCD), danh sách đã làm / Biểu 1
 (`da_lam`: mã, tờ–thửa). Chỉ đọc; dựa trên cách của trung_tam/tim.py (tìm toàn cục) nhưng KHỚP ĐỦ khóa, không khớp một phần.
 
-- `ma`: chuẩn hóa như config.khoa_ma_ho_so, so bỏ khoảng trắng. `to_thua`: "12/45", "12-45", "tờ 12 thửa 45"… như tim.doan_kieu.
+- `ma`: chuẩn hóa như config.dossier_code_key, so bỏ khoảng trắng. `sheet_parcel`: "12/45", "12-45", "tờ 12 thửa 45"… như tim.doan_kieu.
 - `cccd`: chỉ khớp ĐỦ số (9 số CMND hoặc 12 số CCCD, bỏ khoảng trắng / dấu chấm / gạch), không khớp một phần. Mỗi lượt hỏi theo CCCD ghi MỘT dòng nhật ký
   (`tim_cccd`) — số chỉ ghi bốn số cuối, không lưu cả số vào nhật ký.
 - Hồ sơ / đơn đã hủy không tính. Mỗi nhóm tối đa SO_MOI_NHOM kết quả + cờ `con_nua`. `bo_qua_don` / `bo_qua_tn`: id đơn / hồ sơ tiếp nhận đang mở (khỏi
@@ -41,17 +41,17 @@ class WrongKey(ValueError):
 
 
 def normalize_key(code, map_parcel, id_number):
-    """(ma, to_thua, cccd) chuỗi gửi lên (trống = không hỏi) → {'ma': khóa bỏ khoảng trắng, 'to_thua': (tờ, thửa), 'cccd': đủ số}; không hỏi gì → KhoaSai."""
+    """(ma, sheet_parcel, cccd) chuỗi gửi lên (trống = không hỏi) → {'ma': khóa bỏ khoảng trắng, 'sheet_parcel': (tờ, thửa), 'cccd': đủ số}; không hỏi gì → KhoaSai."""
     keys = {}
     code = ' '.join((code or '').split())
     if code:
-        key = TIM._config().khoa_ma_ho_so(code).replace(' ', '')
+        key = TIM._config().dossier_code_key(code).replace(' ', '')
         if not key:
             raise WrongKey('ma', 'Mã hồ sơ không đọc được.')
         keys['ma'] = key
     parcel_text = ' '.join((map_parcel or '').split())
     if parcel_text:
-        match = TIM._SHEET_PARCEL_RE.fullmatch(' '.join(TIM._config().khong_dau(parcel_text).split()))
+        match = TIM._SHEET_PARCEL_RE.fullmatch(' '.join(TIM._config().unaccented(parcel_text).split()))
         if not match:
             raise WrongKey('to_thua', 'Tờ–thửa gõ dạng 12/45.')
         keys['to_thua'] = (match.group(1), match.group(2))
@@ -136,7 +136,7 @@ def _review(session, locality_id, keys, skip):
                                     P.manifest['don_vi'].astext.label('don_vi'))
                              .join(P, P.id == R.phien_ocr_id).where(P.dia_ban_id == locality_id, R.trang_thai != 'Loại bỏ', conds).order_by(P.id.desc(), R.id).limit(PER_GROUP + 1)).all()
         results_by_kind[kind] = [((r.phien, r.bang, r.ma_dong), {'phien': r.phien, 'bang': r.bang, 'dong': r.ma_dong, 'nhan': r.h or r.o or r.ma_ho_so,
-                                                    'phu': TIM._join_parts(r.ma_ho_so, config.ten_phien(r.phien, r.don_vi), r.trang_thai)}) for r in rows]
+                                                    'phu': TIM._join_parts(r.ma_ho_so, config.session_name(r.phien, r.don_vi), r.trang_thai)}) for r in rows]
     return results_by_kind
 
 

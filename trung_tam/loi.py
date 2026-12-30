@@ -39,7 +39,7 @@ _CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'   # không 0/O, 1/I/L: đọc
 
 
 class ApiError(Exception):
-    """Lỗi chủ động: ApiError(409, DATA_CHANGED, 'câu…', hien_tai={…}). Câu đã là câu cho người dùng; chi tiết thêm vào thân JSON."""
+    """Lỗi chủ động: ApiError(409, DATA_CHANGED, 'câu…', current={…}). Câu đã là câu cho người dùng; chi tiết thêm vào thân JSON."""
 
     def __init__(self, status, code, message, **detail):
         super().__init__(message)

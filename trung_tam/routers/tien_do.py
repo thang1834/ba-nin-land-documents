@@ -215,25 +215,25 @@ def _ocr_sessions(session, locality_id, TD, sessions, reports):
 def _scanned_record_counts(session, locality_id, config, ocr_sessions):
     """{đơn vị: số hồ sơ quét} thay TD.source_record_counts. Hồ sơ quét của một đơn vị = HỢP của (thư mục <Mã>/ của đơn vị trong bảng ho_so_quet
     loại gcn — bỏ đơn vị / thư mục _…, file rời không tính, như máy) và (mã hồ sơ đã có ở phiên OCR hồ sơ GCN của đơn vị đó — bảng
-    ho_so; ocr_sessions = kết quả _ocr_sessions; phiên đơn ĐKĐĐ không tính), so theo config.khoa_ma_ho_so. Máy quản trị OCR tại chỗ rồi chỉ
+    ho_so; ocr_sessions = kết quả _ocr_sessions; phiên đơn ĐKĐĐ không tính), so theo config.dossier_code_key. Máy quản trị OCR tại chỗ rồi chỉ
     đẩy phiên thì bảng ho_so_quet trống mà hồ sơ đã OCR vẫn là hồ sơ quét (17/11/2026); số này không nhỏ hơn số Đã OCR của đơn vị."""
     ten, ma, da_ocr = {}, {}, {}
     for don_vi, duong in session.execute(select(M.ScannedDossier.don_vi, M.ScannedDossier.duong).where(M.ScannedDossier.dia_ban_id == locality_id, M.ScannedDossier.loai == 'gcn').order_by(M.ScannedDossier.id)):
         dau, _, con = duong.partition('/')
         if con and not dau.startswith('_') and not don_vi.startswith('_'):
-            k = config.chuan_tdp(don_vi)
+            k = config.normalize_tdp(don_vi)
             ten.setdefault(k, don_vi)
-            ma.setdefault(k, set()).add(config.khoa_ma_ho_so(dau))
+            ma.setdefault(k, set()).add(config.dossier_code_key(dau))
     khoa_phien = {}
     for pid, p in ocr_sessions.items():
         if p['loai'] == 'ocr':
-            k = khoa_phien[pid] = config.chuan_tdp(p['don_vi'])
+            k = khoa_phien[pid] = config.normalize_tdp(p['don_vi'])
             ten.setdefault(k, p['don_vi'])
             ma.setdefault(k, set())
             da_ocr[k] = da_ocr.get(k, 0) + p['ho_so']
     if khoa_phien:
         for pid, m in session.execute(select(M.Dossier.phien_ocr_id, M.Dossier.ma).where(M.Dossier.phien_ocr_id.in_(list(khoa_phien)))):
-            ma[khoa_phien[pid]].add(config.khoa_ma_ho_so(m))
+            ma[khoa_phien[pid]].add(config.dossier_code_key(m))
     return {ten[k]: max(len(s), da_ocr.get(k, 0)) for k, s in ma.items()}
 
 

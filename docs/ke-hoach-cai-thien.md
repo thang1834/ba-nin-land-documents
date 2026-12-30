@@ -53,7 +53,7 @@
   bật trước số đo + ngưỡng). CN-8 sau PC-8 bước hai.
 - **BM-10** — còn việc tay: điền số/ngày văn bản cho phép ở
   [bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 7 và bớt loại ảnh văn bản
-  không gồm khỏi `config.LLM_DUOC_GUI`.
+  không gồm khỏi `config.LLM_SEND_ALLOWED`.
 - **BM-13** — hạn lưu mặc định tắt; còn chuyển `thu`, kiểm lượt chạy thử,
   rồi mới `bat` trên máy chủ + máy quản trị (Drive giữ tất cả, #1076).
 - **KT-5** — ba timer lịch nền + `TRUNG_TAM_NEN_HANG_VIEC=1` còn bật trên

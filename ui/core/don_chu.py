@@ -33,7 +33,7 @@ def plan_owner_fill(step1_rows, sessions, previous, parcels, name):
 
     def write_row(code, row, old, new):
         rows.append({'TDP': row.get('TDP', ''), 'Phiên': sessions.get(row.get('TDP', ''), ''), 'Sheet': row.get('Sheet nguồn', ''),
-                     QC.COT_MA: code, 'Cột': OWNER_COLUMN, 'Cũ': old, 'Mới': new})
+                     QC.COLUMN_CODE: code, 'Cột': OWNER_COLUMN, 'Cũ': old, 'Mới': new})
 
     for code, before in (previous.get('thua') or {}).items():       # ô đơn này đã điền
         row = step1_rows.get(code)
@@ -61,7 +61,7 @@ def apply_owner_fill(locality, step1_rows, sessions, previous, parcels, name):
     PermissionError khi nhật ký đang mở trong Excel; ValueError khi nhật ký hỏng."""
     result, rows = plan_owner_fill(step1_rows, sessions, previous, parcels, name)
     if rows:
-        QC.ghi_nhat_ky(locality['BAN_DO_NHAT_KY'], rows)
+        QC.write_journal(locality['MAP_JOURNAL'], rows)
         for tdp, session in {(entry['TDP'], entry['Phiên']) for entry in rows if entry['Phiên']}:
-            QC.xep_ghi(BD.step1_path(session), locality['BAN_DO_NHAT_KY'], tdp)
+            QC.arrange_write(BD.step1_path(session), locality['MAP_JOURNAL'], tdp)
     return result

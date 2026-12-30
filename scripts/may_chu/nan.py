@@ -3,20 +3,20 @@ máy nắn phẳng phối cảnh về hình chữ nhật. Ảnh gốc của tran
 xem (ảnh trang ở trang Tiếp nhận) và lúc ghép PDF (chuyen._page_image); bỏ góc ("Lấy lại ảnh gốc") là về ảnh gốc.
 
 Góc: [[x, y] × 4], 0–1 theo ẢNH GỐC (file trang, chưa xoay), thứ tự trái trên, phải trên, phải dưới, trái dưới theo chiều ảnh gốc.
-Ảnh hiện = ảnh gốc → nắn theo góc → xoay. Người chấm trên ảnh đã xoay: doi_khung(…, ve_goc=True) đổi về khung ảnh gốc (đổi toạ độ +
+Ảnh hiện = ảnh gốc → nắn theo góc → xoay. Người chấm trên ảnh đã xoay: change_frame(…, ve_goc=True) đổi về khung ảnh gốc (đổi toạ độ +
 xếp lại thứ tự góc), nên xoay thêm sau khi nắn vẫn đúng. Chỉ dùng PIL + numpy (không cần OpenCV)."""
 
 import io
 import math
 
-DIEN_TICH_TOI_THIEU = 0.05      # tứ giác nhỏ hơn 5 % diện tích ảnh: chấm nhầm, không phải tờ giấy
-CANH_TOI_THIEU = 32             # ảnh nắn ra có cạnh dưới ngần này điểm ảnh: vùng chọn quá hẹp
-CAU_THU_TU = 'Chấm 4 góc theo thứ tự trái trên, phải trên, phải dưới, trái dưới của tờ giấy'
+AREA_TO_MISSING = 0.05      # tứ giác nhỏ hơn 5 % diện tích ảnh: chấm nhầm, không phải tờ giấy
+SIDE_TO_MISSING = 32             # ảnh nắn ra có cạnh dưới ngần này điểm ảnh: vùng chọn quá hẹp
+SENTENCE_ORDER = 'Chấm 4 góc theo thứ tự trái trên, phải trên, phải dưới, trái dưới của tờ giấy'
 
 
-def kiem_goc(corners):
+def check_root(corners):
     """→ [[x, y] × 4] đã làm tròn 4 chữ số; sai → ValueError (câu tiếng Việt): không đủ 4 điểm số, ngoài ảnh, tứ giác không lồi / sai
-    thứ tự, diện tích dưới DIEN_TICH_TOI_THIEU."""
+    thứ tự, diện tích dưới AREA_TO_MISSING."""
     try:
         points = [[float(value) for value in point] for point in corners]
     except (TypeError, ValueError):
@@ -30,13 +30,13 @@ def kiem_goc(corners):
     for index in range(4):
         a, b, c = points[index], points[(index + 1) % 4], points[(index + 2) % 4]
         if (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) <= 0:
-            raise ValueError(CAU_THU_TU)
-    if dien_tich(points) < DIEN_TICH_TOI_THIEU:
+            raise ValueError(SENTENCE_ORDER)
+    if area(points) < AREA_TO_MISSING:
         raise ValueError('Vùng chọn quá nhỏ — chấm đúng 4 góc tờ giấy')
     return points
 
 
-def dien_tich(points):
+def area(points):
     """Diện tích tứ giác (công thức dây giày), theo phần của ảnh khi toạ độ 0–1."""
     return abs(sum(points[i][0] * points[(i + 1) % 4][1] - points[(i + 1) % 4][0] * points[i][1] for i in range(4))) / 2
 
@@ -53,12 +53,12 @@ def _rotate_point(point, turns, to_original):
     return [x, y]
 
 
-def doi_khung(corners, rotation, ve_goc=True):
+def change_frame(corners, rotation, draw_root=True):
     """Góc chấm trên ảnh đã xoay `xoay` độ (ve_goc=True) → góc theo ảnh gốc, hoặc ngược lại (ve_goc=False, để vẽ lại góc đã lưu lên
     ảnh đang hiện). Đổi toạ độ từng điểm và xếp lại thứ tự để góc thứ nhất luôn là trái trên của chính khung đó."""
     turns = int(rotation or 0) % 360 // 90
-    rotated = [[round(value, 4) for value in _rotate_point(point, turns, ve_goc)] for point in corners]
-    return [rotated[(i + turns) % 4] for i in range(4)] if ve_goc else [rotated[(i - turns) % 4] for i in range(4)]
+    rotated = [[round(value, 4) for value in _rotate_point(point, turns, draw_root)] for point in corners]
+    return [rotated[(i + turns) % 4] for i in range(4)] if draw_root else [rotated[(i - turns) % 4] for i in range(4)]
 
 
 def _coefficients(destination, source):
@@ -73,7 +73,7 @@ def _coefficients(destination, source):
     return [float(coefficient) for coefficient in np.linalg.solve(np.array(a, float), np.array(b, float))]
 
 
-def nan(image, corners):
+def straighten(image, corners):
     """Ảnh PIL → ảnh PIL đã nắn theo góc (0–1 theo chính ảnh này), cỡ theo cạnh dài nhất mỗi chiều."""
     from PIL import Image
     width, height = image.size
@@ -81,13 +81,13 @@ def nan(image, corners):
     distance = lambda a, b: math.hypot(a[0] - b[0], a[1] - b[1])
     output_width = int(round(max(distance(points[0], points[1]), distance(points[3], points[2])))) + 1        # điểm ảnh 0 … output_width − 1: góc ở mép ảnh thì ra đủ cỡ ảnh
     output_height = int(round(max(distance(points[0], points[3]), distance(points[1], points[2])))) + 1
-    if min(output_width, output_height) < CANH_TOI_THIEU:
+    if min(output_width, output_height) < SIDE_TO_MISSING:
         raise ValueError('Vùng chọn quá hẹp — chấm đúng 4 góc tờ giấy')
     coefficients = _coefficients([(0, 0), (output_width - 1, 0), (output_width - 1, output_height - 1), (0, output_height - 1)], points)
     return image.transform((output_width, output_height), Image.Transform.PERSPECTIVE, coefficients, Image.Resampling.BICUBIC)
 
 
-def anh_trang(data, page):
+def image_page(data, page):
     """bytes JPEG ảnh gốc (hoặc ảnh nhỏ) của một trang → JPEG như trang hiện ra: nắn theo trang['goc'] rồi xoay trang['xoay'] (chiều kim
     đồng hồ). Không có cả hai → trả nguyên byte."""
     corners = page.get('goc')
@@ -98,7 +98,7 @@ def anh_trang(data, page):
     with Image.open(io.BytesIO(data)) as image:
         output = image.convert('RGB')
         if corners:
-            output = nan(output, corners)
+            output = straighten(output, corners)
         if rotation:
             output = output.rotate(-rotation, expand=True)
         buffer = io.BytesIO()

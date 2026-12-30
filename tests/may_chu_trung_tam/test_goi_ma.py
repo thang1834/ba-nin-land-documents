@@ -33,8 +33,9 @@ def test_dau_trung_chu_config():
     from conftest import ROOT
     sys.path.insert(0, str(ROOT / 'scripts'))
     import config
-    for ten in ('DAU_CHI_RA_SOAT', 'DAU_CHI_DOI_TEN', 'DAU_KHONG_OCR'):
-        assert getattr(goi_ma, ten) == getattr(config, ten), ten
+    for ten_goi, ten_config in (('DAU_CHI_RA_SOAT', 'REVIEW_ONLY_MARKER'), ('DAU_CHI_DOI_TEN', 'RENAME_ONLY_MARKER'),
+                                ('DAU_KHONG_OCR', 'NO_OCR_MARKER')):
+        assert getattr(goi_ma, ten_goi) == getattr(config, ten_config), ten_config
 
 
 def test_dau_ghi_san_khi_dong_goi_khop_dau_khi_tach(tmp_path):

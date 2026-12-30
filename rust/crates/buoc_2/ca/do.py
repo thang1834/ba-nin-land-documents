@@ -1,9 +1,9 @@
-"""Đo quy tắc đánh dấu của Bước 5 (danh_dau trên SoDong — đường ghi sổ nền của máy chủ) trên sổ giả: bản Python và bản Rust, cùng đầu vào.
+"""Đo quy tắc đánh dấu của Bước 5 (danh_dau trên RowRegister — đường ghi sổ nền của máy chủ) trên sổ giả: bản Python và bản Rust, cùng đầu vào.
 
     python -X utf8 rust/crates/buoc_2/ca/do.py [--thua 30000] [--cap-nhat 5000] [--lan 5]
 
 Sổ giả: `--thua` dòng THEO DÕI (mọi cột có giá trị bịa), `--cap-nhat` hồ sơ: phần lớn thửa đã có trong sổ, 3 % thửa chưa có kèm thông tin
-GCN (thêm vào HỒ SƠ OCR — phải đọc tên chủ của cả sổ), 2 % thửa không có. Bản Python đo SoDong(...) + danh_dau + phần so của ap_so; bản Rust
+GCN (thêm vào HỒ SƠ OCR — phải đọc tên chủ của cả sổ), 2 % thửa không có. Bản Python đo RowRegister(...) + danh_dau + phần so của ap_so; bản Rust
 đo cùng việc qua ví dụ do_danh_dau (cargo build --release -p buoc_2 --example do_danh_dau).
 """
 
@@ -54,9 +54,9 @@ def main():
     tg = []
     for _ in range(a.lan):
         t = time.perf_counter()
-        so = T.SoDong(theo_tab)
+        so = T.RowRegister(theo_tab)
         kq, _ = T.danh_dau(so, cap, 'gcn', thua, tep)
-        for tab in T.CAC_SHEET_THUA:                     # phần so của theo_doi.ap_so
+        for tab in T.SHEETS_PARCEL:                     # phần so của theo_doi.ap_so
             for khoa, o in so.doi[tab].items():
                 cu = so.goc[tab][khoa]
                 {c: v for c, v in o.items() if v != cu.get(c, '')}

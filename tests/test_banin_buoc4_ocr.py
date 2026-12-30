@@ -67,7 +67,7 @@ GT_2024 = GT.replace('Ngày sinh / Date of birth', 'Ngày, tháng, năm sinh / D
 TRA = {DO: (GCN, '0'), XANH: (GT, '0'), LA: (unicodedata.normalize('NFD', GCN), '90'), TIM: (GCN, '0'), VANG: (GT_2024, '0'),
        DEN: ('loi', 503, '{"error": {"message": "[cx/gpt-thu] invalidated oauth token"}}'),
        XAM: ('loi', 400, '{"error": {"message": "bad request"}}')}
-# Số đếm lời gọi model (khóa 'llm' ở JSON hồ sơ / tong_ket.json / lan_chay, dòng "· Model OCR: …" — tests/test_llm_so_token.py): màu
+# Số đếm lời gọi model (khóa 'llm' ở JSON hồ sơ / total_result.json / lan_chay, dòng "· Model OCR: …" — tests/test_llm_so_token.py): màu
 # trang cũng chọn khối usage của câu trả lời — đỏ kiểu OpenAI có token nhớ đệm, lá kiểu Anthropic không có tổng, tím thêm tên mô
 # hình thật ('model'), xanh KHÔNG có usage ("không rõ"); đen / xám là lời gọi hỏng. Hai bản phải ghi trùng (chỉ 'giay' bỏ so).
 USAGE = {DO: {'usage': {'prompt_tokens': 1000, 'completion_tokens': 200, 'total_tokens': 1200, 'prompt_tokens_details': {'cached_tokens': 300}}},
@@ -164,7 +164,7 @@ def cay(root):
 
 
 def da_ocr_o_phien_khac(root, ma, khac=False):
-    """Hồ sơ đã OCR ở phiên khác của địa bàn (config.ho_so_da_ocr chỉ xét tên / cỡ file): PDF nguồn chép giữ giờ sửa (cùng bản) hay
+    """Hồ sơ đã OCR ở phiên khác của địa bàn (config.ocr_done_dossier chỉ xét tên / cỡ file): PDF nguồn chép giữ giờ sửa (cùng bản) hay
     PDF khác cỡ (nguồn có PDF khác bản đã OCR)."""
     d = root / 'data' / DB / 'dot' / 'ocr_khac' / 'ho_so' / ma
     d.mkdir(parents=True)
@@ -282,7 +282,7 @@ def dong(ra, xep=False):
 def so_hai_ben(tmp, kq, xep=False):
     lech = so_cay(tmp / 'py', tmp / 'rs')
     for n, ((ma_a, ra_a, loi_a), (ma_b, ra_b, loi_b)) in enumerate(zip(kq['py'], kq['rs']), 1):
-        assert ma_b != lenh_rust.MA_NHUONG, f'lượt {n}: bản Rust nhường'
+        assert ma_b != lenh_rust.CODE_YIELD, f'lượt {n}: bản Rust nhường'
         if ma_a != ma_b:
             lech.append(f'lượt {n}: mã thoát {ma_a} ≠ {ma_b}')
         if dong(ra_a, xep) != dong(ra_b, xep):
@@ -399,7 +399,7 @@ def test_so_token_model_ocr(tmp_path, llm):
 
 def test_ngung_som_khi_tai_khoan_mat_dang_nhap(tmp_path, llm):
     """Hồ sơ đầu 30 trang đều bị 9router từ chối xác thực → cảnh báo dồn dập, ngừng nhận hồ sơ mới: với --workers 1 bản Python không OCR
-    hồ sơ nào sau đó (dòng chờ DUNG_SOM, mã thoát 1). Trước kiểm chéo, luồng OCR bản Rust đã nhận hồ sơ kế tiếp trước khi luồng chính kịp
+    hồ sơ nào sau đó (dòng chờ USE_EARLY, mã thoát 1). Trước kiểm chéo, luồng OCR bản Rust đã nhận hồ sơ kế tiếp trước khi luồng chính kịp
     cộng cảnh báo — hồ sơ đó được OCR (gửi thêm yêu cầu, có JSON) thay vì thành dòng chờ."""
     goc, _ = llm
     vá = va_llm(tmp_path, goc)
@@ -468,7 +468,7 @@ def test_nhuong_truoc_khi_ghi(tmp_path, llm, ca):
     truoc = sorted(tmp_path.rglob('*'))
     n0 = dem['n']
     ma, ra, loi = chay(tmp_path, [*ARGV, *(['--workers', '62'] if ca == 'workers' else [])], moi_truong(tmp_path, goc, vá), vá, 'rs')
-    assert (ma, ra, loi) == (lenh_rust.MA_NHUONG, '', '')
+    assert (ma, ra, loi) == (lenh_rust.CODE_YIELD, '', '')
     assert sorted(tmp_path.rglob('*')) == truoc and dem['n'] == n0
     ma, ra, loi = chay(tmp_path, [*ARGV, *(['--workers', '62'] if ca == 'workers' else [])], moi_truong(tmp_path, goc, vá), vá, 'py')
     if ca == 'form':                  # bản Python đọc được PDF đó
@@ -494,5 +494,5 @@ def test_nhuong_id_chu_so_ngoai_ascii(tmp_path, llm):
     ho_so(tmp_path, 'AA 00100002')
     truoc = sorted((p, p.stat().st_mtime_ns) for p in tmp_path.rglob('*') if p.is_file())
     n0 = dem['n']
-    assert chay(tmp_path, ARGV, env, vá, 'rs') == (lenh_rust.MA_NHUONG, '', '')
+    assert chay(tmp_path, ARGV, env, vá, 'rs') == (lenh_rust.CODE_YIELD, '', '')
     assert sorted((p, p.stat().st_mtime_ns) for p in tmp_path.rglob('*') if p.is_file()) == truoc and dem['n'] == n0

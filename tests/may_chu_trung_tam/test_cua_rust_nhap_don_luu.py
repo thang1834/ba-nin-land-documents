@@ -26,7 +26,7 @@ O_NHAP = {'mau': 'dat_o', 'ho_ten': ' Nguyễn \t Văn  A ', 'cccd': ' 001090000
 
 
 def _khoa(ma):
-    return TN.error()[0].khoa_ma_ho_so(ma)
+    return TN.error()[0].dossier_code_key(ma)
 
 
 def _gieo_luu(m):

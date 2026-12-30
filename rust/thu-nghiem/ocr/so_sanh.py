@@ -56,7 +56,7 @@ def ben_python(ong, trang, may, luong, luot):
     import config
     from ocr import toa_do
     config.RAPIDOCR_GPU = may != 'cpu'
-    config.RAPIDOCR_LUONG_CPU = luong
+    config.RAPIDOCR_CPU_THREADS = luong
     t = time.perf_counter()
     engine = toa_do._get_engine(luong)
     ra, gio, buoc = [], [], []
@@ -111,7 +111,7 @@ def ghep(py, ru):
 
 
 def khung(dong, w, h):
-    """Dạng toa_do.row_frames (chữ, khung 0–1, điểm làm tròn) để đưa vào goi_y_ma / doi_ten_gcn."""
+    """Dạng toa_do.row_frames (chữ, khung 0–1, điểm làm tròn) để đưa vào code_suggestion / doi_ten_gcn."""
     ra = []
     for hop, x, d in dong:
         if x.strip() and d >= 0.5:
@@ -142,8 +142,8 @@ def bao(py, ru, trang):
         h, w = a.shape[:2]
         k = min(1, 1400 / max(h, w))
         kp, kr = khung(p, w * k, h * k), khung(r, w * k, h * k)
-        loai += doi_ten_gcn._loai_trang(kp) == doi_ten_gcn._loai_trang(kr)
-        mp_, mr = set(goi_y_ma._phieu_cua_bien_the(kp)), set(goi_y_ma._phieu_cua_bien_the(kr))
+        loai += doi_ten_gcn._page_kind(kp) == doi_ten_gcn._page_kind(kr)
+        mp_, mr = set(goi_y_ma._slip_of_variable_card(kp)), set(goi_y_ma._slip_of_variable_card(kr))
         ma += mp_ == mr
         co_ma += bool(mp_)
     print(f'trang: {len(py)}; cả trang trùng hệt chữ và thứ tự {trang_het}; loại trang (bìa / trong / khác) trùng {loai}/{len(py)}; '
@@ -177,13 +177,13 @@ def doc_ma(a):
     dem = dict.fromkeys(('trang', 'bia', 'loai_trung', 'tu_khoa_trung', 'co_ma', 'ma_trung', 'chac', 'ca_ket_qua_trung', 'khung_trung'), 0)
     gio = [0.0, 0.0]
     for p in tep[:a.so_trang]:
-        doc = doi_ten_gcn._mo_pdf(p)
+        doc = doi_ten_gcn._open_pdf(p)
         for i in range(min(2, len(doc)) if doc else 0):
             kq = []
             for k, ham in enumerate((goc, khung_rust)):
                 toa_do.row_frames = ham
                 t = time.perf_counter()
-                kq.append(doi_ten_gcn._doc_trang(doc, i, a.luong))
+                kq.append(doi_ten_gcn._read_page(doc, i, a.luong))
                 gio[k] += time.perf_counter() - t
             toa_do.row_frames = goc
             x, y = kq
@@ -285,7 +285,7 @@ def main():
     p.add_argument('--xen-ke', action='store_true', help='chạy Rust, Python, Rust, Python để thấy dao động của máy')
     p.add_argument('--doc-ma', action='store_true', help='so cả đường đọc mã GCN của trang Đổi tên trên --so-trang file GCN (cần --that)')
     a = p.parse_args()
-    if a.doc_ma:
+    if a.read_code:
         return doc_ma(a)
     trang = lay_trang(a)
     print(f'{len(trang)} trang, cỡ {min(t.shape[1] for t, _ in trang)}–{max(t.shape[1] for t, _ in trang)} × '

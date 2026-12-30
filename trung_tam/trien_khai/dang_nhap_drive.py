@@ -59,12 +59,12 @@ def store_gmail():
 
 
 def run_rust(argv):
-    """BANIN_LENH_RUST có `dang-nhap-drive` và có nhị phân: chạy bản Rust `banin dang-nhap-drive <argv>` (scripts/lenh_rust.py chay_lenh;
+    """BANIN_LENH_RUST có `dang-nhap-drive` và có nhị phân: chạy bản Rust `banin dang-nhap-drive <argv>` (scripts/lenh_rust.py run_command;
     rust/README.md mục Đưa bản lên, phát hành app) → mã thoát; None (tắt — mặc định, hay bản Rust nhường mã 75) → bản Python này chạy."""
     if str(PROJECT_ROOT / 'scripts') not in sys.path:
         sys.path.append(str(PROJECT_ROOT / 'scripts'))
     import lenh_rust as rust_command
-    return rust_command.chay_lenh('dang-nhap-drive', argv, PROJECT_ROOT)
+    return rust_command.run_command('dang-nhap-drive', argv, PROJECT_ROOT)
 
 
 def main(argv=None):

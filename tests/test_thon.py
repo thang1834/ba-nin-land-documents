@@ -1,4 +1,4 @@
-"""OCR theo thôn (người dùng chốt 02/11/2026): danh sách thôn thon.json (doc_thon / luu_thon), thanh bên Tỉnh › Phường / xã › Thôn,
+"""OCR theo thôn (người dùng chốt 02/11/2026): danh sách thôn thon.json (read_villages / save_villages), thanh bên Tỉnh › Phường / xã › Thôn,
 "(cả xã)" khóa Bước 4 và cảnh báo hồ sơ chưa chia, tdp_loc lọc thửa cả xã khi thôn không có phiên Bước 1; Bước 5 gom nhiều phiên
 (--dot nhiều mã, --ca-xa) và tự đánh dấu sổ theo dõi "Đã thu GCN" + Hồ sơ GCN/GT + Phiên GCN/GT theo tờ-thửa (--khong-cap-nhat-so để tắt)."""
 
@@ -26,87 +26,87 @@ T = load_script('2_gcn_tracker.py')
 
 # ---------------------------------------------------------------- thon.json
 def test_doc_luu_thon(dia_ban_tam):
-    assert config.doc_thon() == [] and paths.list_hamlets() == []
-    ds = config.luu_thon(['An Đức', '  Chợ  Sa ', '', 'an đức', 'Tứ Sơn'])
-    assert ds == ['An Đức', 'Chợ Sa', 'Tứ Sơn'] == config.doc_thon() == paths.list_hamlets()       # gộp dấu cách, bỏ trùng, bỏ dòng trống
-    assert all((config.INPUT_HO_SO / t).is_dir() for t in ds)
-    assert json.loads(config.THON_PATH.read_text(encoding='utf-8')) == {'thon': ds}
+    assert config.read_villages() == [] and paths.list_hamlets() == []
+    ds = config.save_villages(['An Đức', '  Chợ  Sa ', '', 'an đức', 'Tứ Sơn'])
+    assert ds == ['An Đức', 'Chợ Sa', 'Tứ Sơn'] == config.read_villages() == paths.list_hamlets()       # gộp dấu cách, bỏ trùng, bỏ dòng trống
+    assert all((config.INPUT_DOSSIER / t).is_dir() for t in ds)
+    assert json.loads(config.VILLAGE_PATH.read_text(encoding='utf-8')) == {'thon': ds}
     with pytest.raises(ValueError):
-        config.luu_thon(['Xóm 1/2'])
-    assert config.doc_thon() == ds                                                                # tên sai: không ghi gì
-    config.THON_PATH.write_text('{hỏng', encoding='utf-8')
-    assert config.doc_thon() == []
-    config.THON_PATH.write_text(json.dumps({'thon': ['A', 'Xóm 1/2', 3]}), encoding='utf-8')
-    assert config.doc_thon() == ['A']                                                             # sửa tay sai: bỏ tên sai
+        config.save_villages(['Xóm 1/2'])
+    assert config.read_villages() == ds                                                                # tên sai: không ghi gì
+    config.VILLAGE_PATH.write_text('{hỏng', encoding='utf-8')
+    assert config.read_villages() == []
+    config.VILLAGE_PATH.write_text(json.dumps({'thon': ['A', 'Xóm 1/2', 3]}), encoding='utf-8')
+    assert config.read_villages() == ['A']                                                             # sửa tay sai: bỏ tên sai
 
 
 def test_to_ban_do_cua_thon(dia_ban_tam):
-    """09/11/2026: thon.json "to_ban_do" {thôn: [tờ]} — doc_day_to đọc chuỗi người gõ (dãy, dấu phẩy / chấm phẩy, 0 đầu), chuoi_day_to
-    gộp lại; luu_thon(to_ban_do=) ghi, None giữ tờ cũ của thôn còn lại; doc_to_thon chỉ trả thôn có trong danh sách."""
-    assert config.doc_day_to(' 232, 234-236; 0240 12a ') == ['232', '234', '235', '236', '240', '12a'] and config.doc_day_to(None) == []
-    assert config.doc_day_to(['12', '14-15', 12]) == ['12', '14', '15'] and config.doc_day_to([]) == []      # ô chọn nhiều: danh sách
-    assert config.chuoi_day_to(['236', '232', '234', '235', '240', '12a', '232']) == '232, 234-236, 240, 12a' and config.chuoi_day_to([]) == ''
+    """09/11/2026: thon.json "to_ban_do" {thôn: [tờ]} — read_sheet_range đọc chuỗi người gõ (dãy, dấu phẩy / chấm phẩy, 0 đầu), sheet_range_string
+    gộp lại; save_villages(to_ban_do=) ghi, None giữ tờ cũ của thôn còn lại; read_sheet_villages chỉ trả thôn có trong danh sách."""
+    assert config.read_sheet_range(' 232, 234-236; 0240 12a ') == ['232', '234', '235', '236', '240', '12a'] and config.read_sheet_range(None) == []
+    assert config.read_sheet_range(['12', '14-15', 12]) == ['12', '14', '15'] and config.read_sheet_range([]) == []      # ô chọn nhiều: danh sách
+    assert config.sheet_range_string(['236', '232', '234', '235', '240', '12a', '232']) == '232, 234-236, 240, 12a' and config.sheet_range_string([]) == ''
     with pytest.raises(ValueError, match='không phải số tờ'):
-        config.doc_day_to('232, a-b')
+        config.read_sheet_range('232, a-b')
     with pytest.raises(ValueError, match='dãy'):
-        config.doc_day_to('240-232')
-    config.luu_thon(['An Đức', 'Chợ Sa'], to_ban_do={'An Đức': '232, 234-236', 'chợ sa': ['12', '012'], 'Lạ': ['1']})
-    assert config.doc_to_thon() == {'An Đức': ['232', '234', '235', '236'], 'Chợ Sa': ['12']}       # tên khớp theo chuan_tdp; "Lạ" bỏ
-    assert json.loads(config.THON_PATH.read_text(encoding='utf-8'))['to_ban_do'] == {'An Đức': ['232', '234', '235', '236'], 'Chợ Sa': ['12']}
-    config.luu_thon(['An Đức', 'Tứ Sơn'])                                           # không truyền: giữ tờ của thôn còn lại
-    assert config.doc_to_thon() == {'An Đức': ['232', '234', '235', '236']}
-    config.luu_thon(['An Đức'], to_ban_do={'An Đức': ''})                           # chuỗi trống: bỏ tờ
-    assert config.doc_to_thon() == {} and 'to_ban_do' not in json.loads(config.THON_PATH.read_text(encoding='utf-8'))
+        config.read_sheet_range('240-232')
+    config.save_villages(['An Đức', 'Chợ Sa'], sheet_map={'An Đức': '232, 234-236', 'chợ sa': ['12', '012'], 'Lạ': ['1']})
+    assert config.read_sheet_villages() == {'An Đức': ['232', '234', '235', '236'], 'Chợ Sa': ['12']}       # tên khớp theo normalize_tdp; "Lạ" bỏ
+    assert json.loads(config.VILLAGE_PATH.read_text(encoding='utf-8'))['to_ban_do'] == {'An Đức': ['232', '234', '235', '236'], 'Chợ Sa': ['12']}
+    config.save_villages(['An Đức', 'Tứ Sơn'])                                           # không truyền: giữ tờ của thôn còn lại
+    assert config.read_sheet_villages() == {'An Đức': ['232', '234', '235', '236']}
+    config.save_villages(['An Đức'], sheet_map={'An Đức': ''})                           # chuỗi trống: bỏ tờ
+    assert config.read_sheet_villages() == {} and 'to_ban_do' not in json.loads(config.VILLAGE_PATH.read_text(encoding='utf-8'))
     with pytest.raises(ValueError, match='không phải số tờ'):
-        config.luu_thon(['An Đức'], to_ban_do={'An Đức': 'x-y'})
+        config.save_villages(['An Đức'], sheet_map={'An Đức': 'x-y'})
 
 
 def test_thon_cu_gop_vao_thon(dia_ban_tam):
-    """11/11/2026: thon.json "thon_cu" {thôn: {thôn cũ: [tờ trước quy đổi]}} — doc_thon_cu chỉ trả thôn có trong danh sách (khớp theo
-    chuan_tdp), thôn cũ không khai tờ → []; luu_thon giữ "thon_cu" của thôn còn lại dù có truyền to_ban_do hay không."""
-    assert config.doc_thon_cu() == {}
-    config.THON_PATH.write_text(json.dumps({'thon': ['An Đức', 'Vũ Xá'], 'thon_cu': {
+    """11/11/2026: thon.json "old_village" {thôn: {thôn cũ: [tờ trước quy đổi]}} — read_old_villages chỉ trả thôn có trong danh sách (khớp theo
+    normalize_tdp), thôn cũ không khai tờ → []; save_villages giữ "old_village" của thôn còn lại dù có truyền to_ban_do hay không."""
+    assert config.read_old_villages() == {}
+    config.VILLAGE_PATH.write_text(json.dumps({'thon': ['An Đức', 'Vũ Xá'], 'thon_cu': {
         'an đức': {'Triệu': ['026', 27, '27'], ' Bưởi ': ['17']}, 'Vũ Xá': {'Dăm': ['5'], 'Hoàng Lạt (một phần)': []}, 'Lạ': {'X': ['1']},
         }}, ensure_ascii=False), encoding='utf-8')
     cu = {'An Đức': {'Triệu': ['26', '27'], 'Bưởi': ['17']}, 'Vũ Xá': {'Dăm': ['5'], 'Hoàng Lạt (một phần)': []}}
-    assert config.doc_thon_cu() == cu
-    config.luu_thon(['An Đức', 'Vũ Xá', 'Chợ Sa'], to_ban_do={'An Đức': '193'})
-    assert config.doc_thon_cu() == cu and config.doc_to_thon() == {'An Đức': ['193']}
-    config.luu_thon(['Chợ Sa', 'An Đức'])                                           # bỏ Vũ Xá: thôn cũ của Vũ Xá bỏ theo
-    assert config.doc_thon_cu() == {'An Đức': cu['An Đức']} and config.doc_to_thon() == {'An Đức': ['193']}
-    config.luu_thon(['Chợ Sa'])
-    assert 'thon_cu' not in json.loads(config.THON_PATH.read_text(encoding='utf-8'))
-    config.THON_PATH.write_text(json.dumps({'thon': ['A'], 'thon_cu': ['sai']}), encoding='utf-8')
-    assert config.doc_thon_cu() == {}
+    assert config.read_old_villages() == cu
+    config.save_villages(['An Đức', 'Vũ Xá', 'Chợ Sa'], sheet_map={'An Đức': '193'})
+    assert config.read_old_villages() == cu and config.read_sheet_villages() == {'An Đức': ['193']}
+    config.save_villages(['Chợ Sa', 'An Đức'])                                           # bỏ Vũ Xá: thôn cũ của Vũ Xá bỏ theo
+    assert config.read_old_villages() == {'An Đức': cu['An Đức']} and config.read_sheet_villages() == {'An Đức': ['193']}
+    config.save_villages(['Chợ Sa'])
+    assert 'thon_cu' not in json.loads(config.VILLAGE_PATH.read_text(encoding='utf-8'))
+    config.VILLAGE_PATH.write_text(json.dumps({'thon': ['A'], 'thon_cu': ['sai']}), encoding='utf-8')
+    assert config.read_old_villages() == {}
 
 
 def test_luu_thon_ghi_thon_cu(dia_ban_tam):
-    """12/11/2026: luu_thon(thon_cu=…) — trang Quản trị địa bàn sửa thôn cũ gộp vào từng thôn (trước đó sửa tay thon.json): ghi thay
+    """12/11/2026: save_villages(old_village=…) — trang Quản trị địa bàn sửa thôn cũ gộp vào từng thôn (trước đó sửa tay thon.json): ghi thay
     phần đang có, tờ nhận danh sách hoặc chuỗi "1, 3-5", thôn không có trong danh sách / không còn thôn cũ thì bỏ; chuỗi tờ sai →
     ValueError, không ghi."""
-    config.luu_thon(['An Đức', 'Vũ Xá'], to_ban_do={'An Đức': '193'},
-                    thon_cu={'an đức': {' Triệu ': '26, 27', 'Bưởi': ['017', 17]}, 'Vũ Xá': {'Dăm': []}, 'Lạ': {'X': ['1']}})
+    config.save_villages(['An Đức', 'Vũ Xá'], sheet_map={'An Đức': '193'},
+                    old_village={'an đức': {' Triệu ': '26, 27', 'Bưởi': ['017', 17]}, 'Vũ Xá': {'Dăm': []}, 'Lạ': {'X': ['1']}})
     cu = {'An Đức': {'Triệu': ['26', '27'], 'Bưởi': ['17']}, 'Vũ Xá': {'Dăm': []}}
-    assert config.doc_thon_cu() == cu and config.doc_to_thon() == {'An Đức': ['193']}
-    assert json.loads(config.THON_PATH.read_text(encoding='utf-8'))['thon_cu'] == cu
-    config.luu_thon(['An Đức', 'Vũ Xá'], thon_cu={'Vũ Xá': {'Dăm': '5'}, 'An Đức': {}})      # An Đức hết thôn cũ; tờ đã khai vẫn giữ
-    assert config.doc_thon_cu() == {'Vũ Xá': {'Dăm': ['5']}} and config.doc_to_thon() == {'An Đức': ['193']}
+    assert config.read_old_villages() == cu and config.read_sheet_villages() == {'An Đức': ['193']}
+    assert json.loads(config.VILLAGE_PATH.read_text(encoding='utf-8'))['thon_cu'] == cu
+    config.save_villages(['An Đức', 'Vũ Xá'], old_village={'Vũ Xá': {'Dăm': '5'}, 'An Đức': {}})      # An Đức hết thôn cũ; tờ đã khai vẫn giữ
+    assert config.read_old_villages() == {'Vũ Xá': {'Dăm': ['5']}} and config.read_sheet_villages() == {'An Đức': ['193']}
     with pytest.raises(ValueError, match='không phải số tờ'):
-        config.luu_thon(['An Đức', 'Vũ Xá'], thon_cu={'Vũ Xá': {'Dăm': 'x-y'}})
-    assert config.doc_thon_cu() == {'Vũ Xá': {'Dăm': ['5']}}
-    config.luu_thon(['An Đức', 'Vũ Xá'], thon_cu={})
-    assert 'thon_cu' not in json.loads(config.THON_PATH.read_text(encoding='utf-8'))
+        config.save_villages(['An Đức', 'Vũ Xá'], old_village={'Vũ Xá': {'Dăm': 'x-y'}})
+    assert config.read_old_villages() == {'Vũ Xá': {'Dăm': ['5']}}
+    config.save_villages(['An Đức', 'Vũ Xá'], old_village={})
+    assert 'thon_cu' not in json.loads(config.VILLAGE_PATH.read_text(encoding='utf-8'))
 
 
 def test_tdp_loc_ca_xa_khi_thon_khong_co_phien_buoc1(dia_ban_tam):
-    td = dia_ban_tam.thu_muc_dot('d1')                   # một phiên Bước 1 gắn TDP "Bích Động"
-    td['PHAN_LOAI'].mkdir(parents=True)
-    (td['PHAN_LOAI'] / dia_ban_tam.PHAN_LOAI_FILE).write_bytes(b'')
-    (td['PHAN_LOAI'] / 'phan_loai.json').write_text(json.dumps({'tdp': 'Bích Động'}), encoding='utf-8')
-    config.luu_thon(['An Đức', 'Bích Động'])
-    config.luu_tdp('t/p', 'Bích Động')
+    td = dia_ban_tam.batch_folder('d1')                   # một phiên Bước 1 gắn TDP "Bích Động"
+    td['CLASSIFICATION'].mkdir(parents=True)
+    (td['CLASSIFICATION'] / dia_ban_tam.CLASSIFICATION_FILE).write_bytes(b'')
+    (td['CLASSIFICATION'] / 'phan_loai.json').write_text(json.dumps({'tdp': 'Bích Động'}), encoding='utf-8')
+    config.save_villages(['An Đức', 'Bích Động'])
+    config.save_tdp('t/p', 'Bích Động')
     assert paths.filter_tdp() == 'Bích Động'
-    config.luu_tdp('t/p', 'An Đức')                       # thôn chỉ là đơn vị OCR → lọc thửa cả xã
+    config.save_tdp('t/p', 'An Đức')                       # thôn chỉ là đơn vị OCR → lọc thửa cả xã
     assert paths.selected_tdp() == 'An Đức' and paths.filter_tdp() == ''
     assert paths.ocr_unit() == 'An Đức'
 
@@ -115,16 +115,16 @@ def test_tdp_loc_ca_xa_khi_thon_khong_co_phien_buoc1(dia_ban_tam):
 
 
 def test_goi_y_va_so_ho_so_thon(dia_ban_tam):
-    td = dia_ban_tam.thu_muc_dot('d1')                   # một phiên Bước 1 gắn TDP "Bích Động"
-    td['PHAN_LOAI'].mkdir(parents=True)
-    (td['PHAN_LOAI'] / dia_ban_tam.PHAN_LOAI_FILE).write_bytes(b'')
-    (td['PHAN_LOAI'] / 'phan_loai.json').write_text(json.dumps({'tdp': 'Bích Động'}), encoding='utf-8')
-    base = config.INPUT_HO_SO
+    td = dia_ban_tam.batch_folder('d1')                   # một phiên Bước 1 gắn TDP "Bích Động"
+    td['CLASSIFICATION'].mkdir(parents=True)
+    (td['CLASSIFICATION'] / dia_ban_tam.CLASSIFICATION_FILE).write_bytes(b'')
+    (td['CLASSIFICATION'] / 'phan_loai.json').write_text(json.dumps({'tdp': 'Bích Động'}), encoding='utf-8')
+    base = config.INPUT_DOSSIER
     for d in ('An Đức/HS1', 'An Đức/HS2', 'P/HS3', '_cu_20261105/HS4', 'Rỗng', 'Chợ Sa/HS5'):
         (base / d).mkdir(parents=True)
     (base / 'HS9').mkdir()                                # thư mục hồ sơ để thẳng (chỉ có file) → không gợi ý
     (base / 'HS9' / 'GCN.pdf').write_bytes(b'%PDF')
-    config.luu_thon(['Chợ Sa'])
+    config.save_villages(['Chợ Sa'])
     assert paths.hamlet_record_count('An Đức') == 2 and paths.hamlet_record_count('Không Có') == 0 and paths.hamlet_record_count('Xóm 1/2') == 0
     # thư mục có hồ sơ con, rồi TDP của Bước 1; bỏ thôn đã có, thư mục cả xã (P → p), _cu_…, thư mục rỗng / chỉ có file
     assert paths.hamlet_suggestions() == ['An Đức', 'Bích Động']
@@ -139,16 +139,16 @@ def test_build_argv_buoc5_nhieu_phien(dia_ban_tam):
         commands.build_argv(5, {'batch_ids': []})
     with pytest.raises(ValueError, match='chọn một thôn để OCR'):
         commands.build_argv(4, {'engine': 'llm'})
-    assert commands.result_path(5, {'batch_ids': ['ocr_an_duc', 'ocr_cho_sa']}) == str(config.BAO_CAO_OCR_DIR)
-    assert commands.result_path(5, {'batch_ids': ['ocr_an_duc']}) == str(config.thu_muc_dot('ocr_an_duc')['BAO_CAO'])
+    assert commands.result_path(5, {'batch_ids': ['ocr_an_duc', 'ocr_cho_sa']}) == str(config.OCR_REPORT_DIR)
+    assert commands.result_path(5, {'batch_ids': ['ocr_an_duc']}) == str(config.batch_folder('ocr_an_duc')['REPORT'])
 
 
 # ---------------------------------------------------------------- sổ theo dõi
 def _so(cfg, *ma):
     df, cf, _, _ = T.merge(nguon(*[(m, 'X') for m in ma]), None)
-    cfg.THEO_DOI_DIR.mkdir(parents=True, exist_ok=True)
-    T.write_tracker(df, cf, cfg.THEO_DOI_PATH)
-    return cfg.THEO_DOI_PATH
+    cfg.TRACKING_DIR.mkdir(parents=True, exist_ok=True)
+    T.write_tracker(df, cf, cfg.TRACKING_PATH)
+    return cfg.TRACKING_PATH
 
 
 def _o(path, ma, cot):
@@ -172,8 +172,8 @@ def test_danh_dau_da_thu(dia_ban_tam):
     _sua_o(so, '1_3', 'Đã thu GCN', 'Không áp dụng')
     _sua_o(so, '1_4', 'Hồ sơ GCN/GT', 'HS 900')
     _sua_o(so, '1_4', 'Phiên GCN/GT', 'ocr_cu')
-    kq = T.danh_dau_da_thu(so, {'1_1': ('HS1', 'ocr_a'), '1_3': ('HS3', 'ocr_a'), '1_4': ('HS4', 'ocr_a'), '9_9': ('HS9', 'ocr_a')},
-                           dia_ban_tam.THEO_DOI_BACKUP)
+    kq = T.mark_collected(so, {'1_1': ('HS1', 'ocr_a'), '1_3': ('HS3', 'ocr_a'), '1_4': ('HS4', 'ocr_a'), '9_9': ('HS9', 'ocr_a')},
+                           dia_ban_tam.TRACKING_BACKUP)
     assert kq == {'danh_dau': ['1_1', '1_4'], 'da_co': [], 'khong_co': ['9_9'], 'xung_dot': [('1_4', 'HS 900', 'HS4')],
                   'khong_ap_dung': ['1_3'], 'them': [], 'ghi_chu': []}       # không có thông tin thửa (thua) → 9_9 chỉ báo, không thêm
     assert (_o(so, '1_1', 'Đã thu GCN'), _o(so, '1_1', 'Hồ sơ GCN/GT'), _o(so, '1_1', 'Phiên GCN/GT')) == ('Đã thu GCN', 'HS1', 'ocr_a')
@@ -181,13 +181,13 @@ def test_danh_dau_da_thu(dia_ban_tam):
     assert _o(so, '1_4', 'Phiên GCN/GT') == 'ocr_cu'                                                  # mã khác: phiên giữ nguyên
     assert _o(so, '1_2', 'Đã thu GCN') == 'Chưa' and not _o(so, '1_2', 'Hồ sơ GCN/GT')                # thửa khác để nguyên
     assert not _o(so, '1_1', 'Đơn ĐKĐĐ') and _o(so, '1_1', 'Đã thu CCCD') == 'Chưa'                   # cột đơn ĐKĐĐ không đụng
-    assert list(dia_ban_tam.THEO_DOI_BACKUP.glob('*.xlsx'))
-    n = len(list(dia_ban_tam.THEO_DOI_BACKUP.glob('*.xlsx')))
-    kq = T.danh_dau_da_thu(so, {'1_1': ('HS1', 'ocr_a')}, dia_ban_tam.THEO_DOI_BACKUP)               # lần sau: đã đánh dấu, không ghi
-    assert kq['da_co'] == ['1_1'] and not kq['danh_dau'] and len(list(dia_ban_tam.THEO_DOI_BACKUP.glob('*.xlsx'))) == n
-    T.danh_dau_da_thu(so, {'1_1': ('HS1', 'ocr_b')}, dia_ban_tam.THEO_DOI_BACKUP)                    # cùng mã, phiên mới → cập nhật phiên
+    assert list(dia_ban_tam.TRACKING_BACKUP.glob('*.xlsx'))
+    n = len(list(dia_ban_tam.TRACKING_BACKUP.glob('*.xlsx')))
+    kq = T.mark_collected(so, {'1_1': ('HS1', 'ocr_a')}, dia_ban_tam.TRACKING_BACKUP)               # lần sau: đã đánh dấu, không ghi
+    assert kq['da_co'] == ['1_1'] and not kq['danh_dau'] and len(list(dia_ban_tam.TRACKING_BACKUP.glob('*.xlsx'))) == n
+    T.mark_collected(so, {'1_1': ('HS1', 'ocr_b')}, dia_ban_tam.TRACKING_BACKUP)                    # cùng mã, phiên mới → cập nhật phiên
     assert (_o(so, '1_1', 'Hồ sơ GCN/GT'), _o(so, '1_1', 'Phiên GCN/GT')) == ('HS1', 'ocr_b')
-    kq = T.danh_dau_da_thu(so, {'1_2': ('CHUACOGIAY_01234_1_2', 'ddk_a')}, dia_ban_tam.THEO_DOI_BACKUP, loai='ddk')
+    kq = T.mark_collected(so, {'1_2': ('CHUACOGIAY_01234_1_2', 'ddk_a')}, dia_ban_tam.TRACKING_BACKUP, kind='ddk')
     assert kq['danh_dau'] == ['1_2']
     assert (_o(so, '1_2', 'Đã thu CCCD'), _o(so, '1_2', 'Đơn ĐKĐĐ'), _o(so, '1_2', 'Phiên ĐKĐĐ'), _o(so, '1_2', 'Đã thu GCN')) == \
         ('Đã thu CCCD', 'CHUACOGIAY_01234_1_2', 'ddk_a', 'Chưa')
@@ -205,7 +205,7 @@ def test_danh_dau_tep_ghi_ten_file_va_da_thu_cccd(dia_ban_tam):
            '1_4': ('HS4-GCN.pdf', 'HS4-GT.pdf'), '9_9': ('HS9-GCN.pdf', 'HS9-GT.pdf')}
     cap = {k: (f'HS{k[-1]}', 'ocr_a') for k in tep}
     thua = {'9_9': {'V': '9', 'W': '9', 'T': '9', 'U': '9', 'xa_cu': '', 'chu': ['A'], 'dien_tich': 1, 'ma_loai': 'ONT', 'dia_chi': ''}}
-    kq = T.danh_dau_da_thu(so, cap, dia_ban_tam.THEO_DOI_BACKUP, thua=thua, tep=tep)
+    kq = T.mark_collected(so, cap, dia_ban_tam.TRACKING_BACKUP, parcel=thua, file=tep)
     assert kq['danh_dau'] == ['1_1', '1_2', '1_3', '1_4'] and kq['them'] == ['9_9'] and kq['xung_dot'] == [('1_4', 'HS 900', 'HS4')]
     assert (_o(so, '1_1', 'Tên file GCN'), _o(so, '1_1', 'Tên file CCCD'), _o(so, '1_1', 'Đã thu CCCD')) ==         ('HS1-GCN.pdf', 'HS1-GT.pdf', 'Đã thu CCCD')
     assert (_o(so, '1_2', 'Tên file GCN'), _o(so, '1_2', 'Tên file CCCD')) == ('cu.pdf', 'HS2-GT.pdf')           # ô đã có: không đè
@@ -214,16 +214,16 @@ def test_danh_dau_tep_ghi_ten_file_va_da_thu_cccd(dia_ban_tam):
     assert (_o(so, '1_5', 'Tên file GCN'), _o(so, '1_5', 'Đã thu CCCD')) == (None, 'Chưa')
     rows, _ = tracker_io.load(so, sheet=T.OCR_SHEET)
     assert (rows[0]['Tên file GCN'], rows[0]['Tên file CCCD'], rows[0]['Đã thu CCCD']) == ('HS9-GCN.pdf', 'HS9-GT.pdf', 'Đã thu CCCD')
-    kq = T.danh_dau_da_thu(so, {'1_3': ('HS3', 'ocr_a')}, dia_ban_tam.THEO_DOI_BACKUP, tep={'1_3': ('HS3-GCN.pdf', 'HS3-GT.pdf')})
+    kq = T.mark_collected(so, {'1_3': ('HS3', 'ocr_a')}, dia_ban_tam.TRACKING_BACKUP, file={'1_3': ('HS3-GCN.pdf', 'HS3-GT.pdf')})
     assert kq['da_co'] == ['1_3'] and (_o(so, '1_3', 'Tên file CCCD'), _o(so, '1_3', 'Đã thu CCCD')) == ('HS3-GT.pdf', 'Đã thu CCCD')
-    kq = T.danh_dau_da_thu(so, {'1_5': ('CHUACOGIAY_01234_1_5', 'ddk_a')}, dia_ban_tam.THEO_DOI_BACKUP, loai='ddk',
-                           tep={'1_5': ('CHUACOGIAY_01234_1_5-GCN.pdf', 'CHUACOGIAY_01234_1_5-GT.pdf')})
+    kq = T.mark_collected(so, {'1_5': ('CHUACOGIAY_01234_1_5', 'ddk_a')}, dia_ban_tam.TRACKING_BACKUP, kind='ddk',
+                           file={'1_5': ('CHUACOGIAY_01234_1_5-GCN.pdf', 'CHUACOGIAY_01234_1_5-GT.pdf')})
     assert kq['danh_dau'] == ['1_5']
     assert (_o(so, '1_5', 'Tên file GCN'), _o(so, '1_5', 'Tên file CCCD'), _o(so, '1_5', 'Đã thu CCCD'), _o(so, '1_5', 'Đã thu GCN')) ==         (None, 'CHUACOGIAY_01234_1_5-GT.pdf', 'Đã thu CCCD', 'Chưa')
 
 
 def test_buoc5_cap_nhat_so_lay_ten_file_tu_dong_cung_ho_so(dia_ban_tam):
-    """cap_nhat_so gom '_file_gcn' / '_file_gt' theo hồ sơ của thửa: dòng thêm tay (file trống) đứng trước vẫn lấy tên file từ dòng máy
+    """update_number gom '_file_gcn' / '_file_gt' theo hồ sơ của thửa: dòng thêm tay (file trống) đứng trước vẫn lấy tên file từ dòng máy
     đọc cùng hồ sơ; dòng đơn ĐKĐĐ lấy file CCCD của đơn."""
     b5 = load_script('5_export_ocr_report.py')
     so = _so(dia_ban_tam, '1_1', '1_2')
@@ -231,7 +231,7 @@ def test_buoc5_cap_nhat_so_lay_ten_file_tu_dong_cung_ho_so(dia_ban_tam):
             {'V': '1', 'W': '1', '_ma_ho_so': 'HS1', '_phien': 'ocr_a', '_file_gcn': 'HS1-GCN.pdf', '_file_gt': 'HS1-GT.pdf', 'H': 'A'},
             {'T': '1', 'U': '2', 'C': 'CHUACOGIAY_01234_1_2', '_loai_ho_so': 'DDK', '_ma_ho_so': 'CHUACOGIAY_01234_1_2', '_phien': 'ddk_a',
              '_file_gcn': 'CHUACOGIAY_01234_1_2-GCN.pdf', '_file_gt': 'CHUACOGIAY_01234_1_2-GT.pdf'}]
-    kq, thieu = b5.cap_nhat_so(rows, so, dia_ban_tam.THEO_DOI_BACKUP)
+    kq, thieu = b5.update_number(rows, so, dia_ban_tam.TRACKING_BACKUP)
     assert kq['danh_dau'] == ['1_1', '1_2'] and not thieu
     assert (_o(so, '1_1', 'Tên file GCN'), _o(so, '1_1', 'Tên file CCCD'), _o(so, '1_1', 'Đã thu CCCD')) ==         ('HS1-GCN.pdf', 'HS1-GT.pdf', 'Đã thu CCCD')
     assert (_o(so, '1_2', 'Tên file GCN'), _o(so, '1_2', 'Tên file CCCD'), _o(so, '1_2', 'Đơn ĐKĐĐ')) ==         (None, 'CHUACOGIAY_01234_1_2-GT.pdf', 'CHUACOGIAY_01234_1_2')
@@ -249,7 +249,7 @@ def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
             '232_517': {'V': '232', 'W': '517', 'T': '56', 'U': '517', 'xa_cu': 'Y', 'chu': ['Vũ Văn Phao', 'Nguyễn Văn A'],
                         'dien_tich': 1182.1, 'ma_loai': 'ONT', 'dia_chi': 'Thôn Triệu, xã Đan Hội'}}
     cap = {'1_1': ('HS1', 'ocr_a'), '232_517': ('CP 775321', 'ocr_a')}
-    kq = T.danh_dau_da_thu(so, cap, dia_ban_tam.THEO_DOI_BACKUP, thua=thua)
+    kq = T.mark_collected(so, cap, dia_ban_tam.TRACKING_BACKUP, parcel=thua)
     assert kq['them'] == ['232_517'] and kq['ghi_chu'] == ['1_1'] and kq['danh_dau'] == ['1_1'] and not kq['khong_co'], kq
     wb = openpyxl.load_workbook(so)
     assert wb.sheetnames[:2] == [T.TRACKER_SHEET, T.OCR_SHEET] and wb[T.TRACKER_SHEET].max_row == 4    # dòng thêm: sheet riêng
@@ -268,7 +268,7 @@ def test_danh_dau_them_thua_gcn_chua_co_va_ghi_chu_khac_biet(dia_ban_tam):
     assert str(v['Kiểm tra']).startswith('=IF(')
     assert any(_phu(dv.sqref, hm['Xác minh chủ'], r) for dv in ws.data_validations.dataValidation)     # dropdown phủ dòng mới
     assert _o(so, '1_1', 'Ghi chú') == 'đã gọi; GCN HS1: chủ Trần Văn B, 120 m² — khác sổ (sổ ghi chủ Nguyễn Văn A; sổ ghi 100 m²).'
-    kq = T.danh_dau_da_thu(so, cap, dia_ban_tam.THEO_DOI_BACKUP, thua=thua)          # chạy lại: không thêm, không ghi chú trùng
+    kq = T.mark_collected(so, cap, dia_ban_tam.TRACKING_BACKUP, parcel=thua)          # chạy lại: không thêm, không ghi chú trùng
     assert not kq['them'] and not kq['ghi_chu'] and sorted(kq['da_co']) == ['1_1', '232_517']
     rows, _ = tracker_io.load(so)
     assert [x['Mã tờ-thửa'] for x in rows] == ['1_1', '1_2', '1_3'] and tracker_io.parcel_sheets(so) == [T.TRACKER_SHEET, T.OCR_SHEET]
@@ -312,19 +312,19 @@ def _phu(sqref, cot, r):
 
 
 def test_danh_dau_da_thu_so_cau_truc_cu(dia_ban_tam, tmp_path):
-    """Sổ còn cấu trúc cũ (chưa có cột Hồ sơ GCN/GT…) → SoCauTrucCu, không ghi; Bước 5 chỉ cảnh báo."""
+    """Sổ còn cấu trúc cũ (chưa có cột Hồ sơ GCN/GT…) → OldRegisterStructure, không ghi; Bước 5 chỉ cảnh báo."""
     from test_tracker_io import _so_cu
     so = _so_cu(tmp_path / 'cu.xlsx', [('1_1', 1, 1, 'Đất ở - Có chủ', '', '')])
     truoc = so.read_bytes()
-    with pytest.raises(T.SoCauTrucCu, match='chạy Bước 2 một lần'):
-        T.danh_dau_da_thu(so, {'1_1': ('HS1', 'ocr_a')}, tmp_path / 'sl')
+    with pytest.raises(T.OldRegisterStructure, match='chạy Bước 2 một lần'):
+        T.mark_collected(so, {'1_1': ('HS1', 'ocr_a')}, tmp_path / 'sl')
     assert so.read_bytes() == truoc and not (tmp_path / 'sl').exists()
 
 
 def test_khoa_to_thua():
     b5 = load_script('5_export_ocr_report.py')
-    assert b5.khoa_to_thua('047', 12.0) == '47_12' and b5.khoa_to_thua('5', '12.0') == '5_12'
-    assert b5.khoa_to_thua('', '12') == '' and b5.khoa_to_thua(None, '3') == ''
+    assert b5.key_sheet_parcel('047', 12.0) == '47_12' and b5.key_sheet_parcel('5', '12.0') == '5_12'
+    assert b5.key_sheet_parcel('', '12') == '' and b5.key_sheet_parcel(None, '3') == ''
 
 
 # ---------------------------------------------------------------- Bước 5 gom nhiều thôn
@@ -346,19 +346,19 @@ def test_buoc5_ca_xa_gom_thon_va_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsy
     from ocr import ingest
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
-    config.luu_thon(['An Đức', 'Chợ Sa', 'Tứ Sơn'])
+    config.save_villages(['An Đức', 'Chợ Sa', 'Tứ Sơn'])
     for thon, ma, vw in (('An Đức', 'HS1', ('5', '12')), ('Chợ Sa', 'HS2', ('', ''))):
-        ingest.save_upload([(f'{ma} - GCN.pdf', P(ma + 'g')), (f'{ma} - GT.pdf', P(ma + 't'))], config.thu_muc_nguon_ocr(thon))
+        ingest.save_upload([(f'{ma} - GCN.pdf', P(ma + 'g')), (f'{ma} - GT.pdf', P(ma + 't'))], config.ocr_source_folder(thon))
         _chay(b4, monkeypatch, capsys, '--don-vi', thon)
-        td = config.thu_muc_dot(config.phien_ocr_cua(thon))
-        review.update_review(td['RA_SOAT'], {i: {'_trang_thai': review.STATUS_DONE, 'V': vw[0], 'W': vw[1], **({} if vw[0] else {'T': '', 'U': ''})}
-                                             for i in _bang(td['RA_SOAT'])})        # Chợ Sa: không V/W, không T/U để suy
+        td = config.batch_folder(config.ocr_session_of(thon))
+        review.update_review(td['REVIEW'], {i: {'_trang_thai': review.STATUS_DONE, 'V': vw[0], 'W': vw[1], **({} if vw[0] else {'T': '', 'U': ''})}
+                                             for i in _bang(td['REVIEW'])})        # Chợ Sa: không V/W, không T/U để suy
     so = _so(dia_ban_tam, '5_12', '5_13')
     out = _b5(monkeypatch, capsys, '--ca-xa')
     assert 'Thôn chưa có phiên OCR xong, không có trong báo cáo: Tứ Sơn' in out and 'BIEU 01 2 dòng' in out, out[-2500:]
-    bc = list(config.thu_muc_ngay(config.BAO_CAO_OCR_DIR).glob('BaoCao_ThuThap_OCR_p_*.xlsx'))     # mỗi ngày một thư mục (18/11/2026)
-    assert len(bc) == 1 and config.file_bao_cao(config.BAO_CAO_OCR_DIR) == bc, list(config.BAO_CAO_OCR_DIR.rglob('*'))
-    kiem = json.loads(next((config.BAO_CAO_OCR_DIR / 'log').glob('*_kiem.json')).read_text(encoding='utf-8'))
+    bc = list(config.date_folder(config.OCR_REPORT_DIR).glob('BaoCao_ThuThap_OCR_p_*.xlsx'))     # mỗi ngày một thư mục (18/11/2026)
+    assert len(bc) == 1 and config.report_file(config.OCR_REPORT_DIR) == bc, list(config.OCR_REPORT_DIR.rglob('*'))
+    kiem = json.loads(next((config.OCR_REPORT_DIR / 'log').glob('*_kiem.json')).read_text(encoding='utf-8'))
     assert kiem['phien'] == ['ocr_an_duc', 'ocr_cho_sa'] and kiem['thon_chua_xong'] == ['Tứ Sơn']
     assert kiem['cap_nhat_so']['danh_dau'] == 1 and kiem['cap_nhat_so']['thieu_vw'] == 1, kiem['cap_nhat_so']
     assert 'Đánh dấu 1 thửa "Đã thu GCN"' in out and '1 dòng không có Số tờ / Số thửa BĐĐC (V/W)' in out and 'HS2' in out, out[-2500:]
@@ -372,7 +372,7 @@ def test_buoc5_ca_xa_gom_thon_va_cap_nhat_so(b4, dia_ban_tam, monkeypatch, capsy
     _sua_o(so, '5_12', 'Đã thu GCN', 'Chưa')                                        # --khong-cap-nhat-so: sổ không đổi
     out = _b5(monkeypatch, capsys, '--dot', 'ocr_an_duc', '--khong-cap-nhat-so')
     assert 'bỏ qua cập nhật sổ (--khong-cap-nhat-so)' in out and _o(so, '5_12', 'Đã thu GCN') == 'Chưa'
-    assert list(config.thu_muc_dot('ocr_an_duc')['BAO_CAO'].glob('BaoCao_ThuThap_OCR_an_duc_*.xlsx'))   # một phiên: báo cáo của thôn
+    assert list(config.batch_folder('ocr_an_duc')['REPORT'].glob('BaoCao_ThuThap_OCR_an_duc_*.xlsx'))   # một phiên: báo cáo của thôn
 
 
 def test_buoc5_cap_nhat_so_liet_ke_du(dia_ban_tam, capsys):
@@ -383,7 +383,7 @@ def test_buoc5_cap_nhat_so_liet_ke_du(dia_ban_tam, capsys):
     rows = [{'V': '1', 'W': '1', '_ma_ho_so': 'HS0'}] + [{'V': '246', 'W': str(n), '_ma_ho_so': f'HS{n}'} for n in range(20, 0, -1)]
     rows.append({'V': '246', 'W': '3', '_ma_ho_so': 'HS3b'})
     capsys.readouterr()
-    kq = b5._cap_nhat_so(rows, False)
+    kq = b5._update_number(rows, False)
     out = capsys.readouterr().out
     assert kq['them'] == 20 and kq['khong_co'] == 0 and '✓ Thêm 20 thửa có hồ sơ GCN/GT' in out and '…' not in out, out
     ds = [ln.strip() for ln in out.splitlines() if ln.strip().startswith('↳')]
@@ -393,21 +393,21 @@ def test_buoc5_cap_nhat_so_liet_ke_du(dia_ban_tam, capsys):
 def test_buoc5_ca_xa_khong_co_thon(dia_ban_tam, monkeypatch, capsys):
     with pytest.raises(SystemExit, match='chưa có danh sách thôn'):
         _b5(monkeypatch, capsys, '--ca-xa')
-    config.luu_thon(['An Đức'])
+    config.save_villages(['An Đức'])
     with pytest.raises(SystemExit, match='chưa thôn nào OCR xong'):
         _b5(monkeypatch, capsys, '--ca-xa')
 
 
 def test_buoc5_ca_xa_kem_ddk(dia_ban_tam, monkeypatch, capsys):
     """--kem-ddk (14/11/2026): --ca-xa gom thêm phiên đơn ĐKĐĐ ddk_<thôn> đã xong; chỉ đi với --ca-xa."""
-    config.luu_thon(['An Đức', 'Chợ Sa'])
+    config.save_villages(['An Đức', 'Chợ Sa'])
     for ph in ('ocr_an_duc', 'ocr_cho_sa', 'ddk_cho_sa'):
-        td = config.thu_muc_dot(ph)
-        td['DOT'].mkdir(parents=True)
-        td['TONG_KET'].write_text('{}', encoding='utf-8')
+        td = config.batch_folder(ph)
+        td['BATCH'].mkdir(parents=True)
+        td['SUMMARY'].write_text('{}', encoding='utf-8')
     b5 = load_script('5_export_ocr_report.py')
-    assert b5.phien_ca_xa() == (['ocr_an_duc', 'ocr_cho_sa'], [])
-    assert b5.phien_ca_xa(kem_ddk=True) == (['ocr_an_duc', 'ocr_cho_sa', 'ddk_cho_sa'], [])
+    assert b5.session_case_commune() == (['ocr_an_duc', 'ocr_cho_sa'], [])
+    assert b5.session_case_commune(attached_dkdd=True) == (['ocr_an_duc', 'ocr_cho_sa', 'ddk_cho_sa'], [])
     with pytest.raises(SystemExit):
         _b5(monkeypatch, capsys, '--dot', 'ocr_an_duc', '--kem-ddk')
     assert '--kem-ddk chỉ đi với --ca-xa' in capsys.readouterr().err

@@ -3,7 +3,7 @@
 GET    /api/v1/dia-ban/{id}/da-lam                quyền xem — đã nhập chưa, tên file, sheet, số mã GCN / số thửa / số dòng, lúc nhập
 PUT    /api/v1/dia-ban/{id}/da-lam                quyền sửa — {tep, sheet?}: file Excel dau_vao/excel/<tên> trong cây tệp của địa bàn thành
                                                   danh sách đã làm (ô Tổng hợp thửa đã xử lý của bản web — thay cả danh sách) → {ten, sheet,
-                                                  so_dong, so_ma, so_thua}; không đọc được file → 422, không ghi
+                                                  row_count, so_ma, so_thua}; không đọc được file → 422, không ghi
 GET    /api/v1/dia-ban/{id}/ban-giao              quyền xem — các báo cáo đã bàn giao (mới nhất trước) + số hồ sơ đã bàn giao
 GET    /api/v1/dia-ban/{id}/ban-giao/ho-so        quyền xem — dòng sổ (mọi dòng, hoặc ?bao_cao=<tên> của một báo cáo)
 POST   /api/v1/dia-ban/{id}/ban-giao              quyền sửa — đánh dấu một báo cáo đã bàn giao: {bao_cao, ngay?, ghi_chu?, ho_so: {mã:
@@ -57,7 +57,7 @@ def da_lam(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     done_list, source = SS.read_done(session, id_)
     if done_list is None:
         return {'co': False, 'ten': '', 'sheet': '', 'so_ma': 0, 'so_thua': 0, 'so_dong': 0, 'luc': None}
-    return {'co': True, 'ten': source.ten, 'sheet': source.sheet, 'so_ma': len(done_list.ma), 'so_thua': len(done_list.to_thua), 'so_dong': source.so_dong,
+    return {'co': True, 'ten': source.ten, 'sheet': source.sheet, 'so_ma': len(done_list.ma), 'so_thua': len(done_list.sheet_parcel), 'so_dong': source.row_count,
             'luc': source.tao_luc.isoformat(timespec='seconds')}
 
 

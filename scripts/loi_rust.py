@@ -6,7 +6,7 @@ Biến môi trường BANIN_LOI_RUST, đọc một lần lúc nạp:
   1               bản Rust; không có module thì bản Python
   so              chạy cả hai, trả bản Python, ghi chỗ lệch: tên hàm + số lần (hàm ghi file: số chỗ lệch), không ghi giá trị (họ tên, CCCD)
 
-Hàm đọc / ghi file xlsx (chon_doc, chon_ghi, chon_sua): báo cáo Bước 5, bảng rà soát (ocr/review.py), nhật ký quy chủ và áp vào file phân loại
+Hàm đọc / ghi file xlsx (choose_read, choose_write, choose_edit): báo cáo Bước 5, bảng rà soát (ocr/review.py), nhật ký quy chủ và áp vào file phân loại
 (quy_chu.py), chia bảng rà soát (ui/core/chia_gop_ra_soat.py) — danh sách ở rust/README.md.
 
 Module tìm ở: BANIN_LOI_RUST_TEP (đường dẫn file .pyd / .so / .dll đã dựng), rồi `import banin_loi`.
@@ -34,7 +34,7 @@ DIFFS = Counter()                        # chế độ so: hàm → số lời g
 _log = logging.getLogger('loi_rust')
 
 
-def nap(path=None):
+def load(path=None):
     """Module banin_loi (None khi không có / không nạp được). Một bản suốt tiến trình, kể cả khi giao diện nạp lại code."""
     if 'banin_loi' in sys.modules:
         return sys.modules['banin_loi']
@@ -53,10 +53,10 @@ def nap(path=None):
     return m
 
 
-_M = nap() if MODE in ('1', 'so') else None
+_M = load() if MODE in ('1', 'so') else None
 
 
-def chon(name, m=None, mode=None):
+def choose(name, m=None, mode=None):
     """Decorator đặt trên hàm Python đã có bản Rust cùng tên `name` trong banin_loi. Chế độ 0: trả nguyên hàm."""
     m = m or _M
     mode = mode or MODE
@@ -95,10 +95,10 @@ def chon(name, m=None, mode=None):
     return wrap
 
 
-chon_doc = chon         # cho hàm đọc file: không có ca JSON như hàm thuần, so ở tests/test_bao_cao_5_rust.py
+choose_read = choose         # cho hàm đọc file: không có ca JSON như hàm thuần, so ở tests/test_bao_cao_5_rust.py
 
 
-def chon_ghi(name, call, m=None, mode=None):
+def choose_write(name, call, m=None, mode=None):
     """Như `chon`, cho hàm GHI một file xlsx. call(hàm Rust, output, *tham số) gọi bản Rust ghi ra file `output` (None: đúng file của tham số) rồi trả
     kết quả cùng dạng (file output, phần còn lại) với hàm Python. Chế độ so: bản Python ghi thật và là bản trả về; bản Rust ghi file tạm, so từng
     ô (trung_tam/so_xlsx.py) rồi xóa, chỉ ghi số chỗ lệch."""
@@ -144,8 +144,8 @@ def _call_with_output(rust_fn, output, *args, **kwargs):
     return rust_fn(*args, **kwargs, ra=output)
 
 
-def chon_sua(name, call=_call_with_output, file_index=0, m=None, mode=None):
-    """Như `chon_ghi`, cho hàm ghi một file xlsx mà tham số thứ `file_index` là đường dẫn file đó (0: sửa tại chỗ file của tham số đầu).
+def choose_edit(name, call=_call_with_output, file_index=0, m=None, mode=None):
+    """Như `choose_write`, cho hàm ghi một file xlsx mà tham số thứ `file_index` là đường dẫn file đó (0: sửa tại chỗ file của tham số đầu).
     call(hàm Rust, output, *tham số): output None = làm đúng việc của hàm Python; output khác None = ghi kết quả ra `output` (không sao lưu, không kiểm giờ
     sửa). Chế độ so: chép file trước khi bản Python chạy; bản Python chạy thật và là bản trả về; bản Rust chạy trên bản chép (cùng tên file,
     cùng tên thư mục cha — câu lỗi, tên sao lưu như nhau) ghi ra file tạm; so kết quả trả về, có ghi / không ghi, và từng ô (trung_tam/

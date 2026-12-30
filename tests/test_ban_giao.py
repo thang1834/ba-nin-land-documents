@@ -73,17 +73,17 @@ def test_report_records_old_report_reads_reconciliation(tmp_path):
 
 
 def _chay5(td, monkeypatch, capsys, *them, thu_muc='bc'):
-    """Chạy Bước 5 → (log, báo cáo mới | None khi dừng). thu_muc: thư mục ra (hai báo cáo cùng tên trong cùng phút thì Bước 5 không đè)."""
+    """Chạy Bước 5 → (log, báo cáo mới | None khi dừng). folder: thư mục ra (hai báo cáo cùng tên trong cùng phút thì Bước 5 không đè)."""
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
     monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', 't/p', '--dot', PHIEN, '--khong-cap-nhat-so',
-                                      '--out-dir', str(td['DOT'] / thu_muc), *them])
+                                      '--out-dir', str(td['BATCH'] / thu_muc), *them])
     capsys.readouterr()
     try:
         load_script('5_export_ocr_report.py').main()
     except SystemExit as e:
         return capsys.readouterr().out + str(e), None
     out = capsys.readouterr().out
-    bc = max((td['DOT'] / thu_muc).glob('*.xlsx'), key=lambda f: f.stat().st_mtime_ns)
+    bc = max((td['BATCH'] / thu_muc).glob('*.xlsx'), key=lambda f: f.stat().st_mtime_ns)
     return out, bc
 
 
@@ -96,10 +96,10 @@ def _ma_trong(bc):
 
 def test_buoc5_khong_xuat_lai_ho_so_da_ban_giao(b4, dia_ban_tam, monkeypatch, capsys):
     _chuan_bi(b4, monkeypatch, [])
-    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g')), ('HS4 - GCN.pdf', P('4g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g')), ('HS4 - GCN.pdf', P('4g'))], dia_ban_tam.ocr_source_folder(DV))
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
-    td = dia_ban_tam.thu_muc_dot(PHIEN)
-    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DONE}, 'HS2#1': {'_trang_thai': review.STATUS_DONE}})
+    td = dia_ban_tam.batch_folder(PHIEN)
+    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DONE}, 'HS2#1': {'_trang_thai': review.STATUS_DONE}})
     out, bc1 = _chay5(td, monkeypatch, capsys, '--tach-chua-dat')
     assert bc1 is not None and '_dot' not in bc1.name and '2 hồ sơ trong báo cáo — mang đi bàn giao thì bấm' in out, out
     kiem = json.loads((td['LOG'] / f'{bc1.stem}_kiem.json').read_text(encoding='utf-8'))
@@ -107,12 +107,12 @@ def test_buoc5_khong_xuat_lai_ho_so_da_ban_giao(b4, dia_ban_tam, monkeypatch, ca
     assert kiem['ho_so']['HS1']['dau'] and kiem['pham_vi'] == 'chua-ban-giao' and kiem['da_ban_giao_bo'] == 0
     # đánh dấu đã bàn giao (như nút trên giao diện)
     so = ban_giao.ledger_path()
-    rel = bc1.relative_to(dia_ban_tam.DIA_BAN_DIR).as_posix()
+    rel = bc1.relative_to(dia_ban_tam.LOCALITY_DIR).as_posix()
     assert ban_giao.mark_report_handed_over(so, rel, ban_giao.report_records(bc1, kiem), date(2026, 11, 14), 'VPĐK') == 2
     # rà soát tiếp: HS4 đã kiểm, HS1 sửa sau bàn giao
-    review.update_review(td['RA_SOAT'], {'HS4#1': {'_trang_thai': review.STATUS_DONE}, 'HS1#1': {'H': 'NGUYỄN VĂN SỬA'}})
+    review.update_review(td['REVIEW'], {'HS4#1': {'_trang_thai': review.STATUS_DONE}, 'HS1#1': {'H': 'NGUYỄN VĂN SỬA'}})
     out, bc2 = _chay5(td, monkeypatch, capsys)
-    assert bc2.name.startswith(f'BaoCao_ThuThap_OCR_{config.chuan_hoa_ten(DV)}_dot2_'), bc2.name
+    assert bc2.name.startswith(f'BaoCao_ThuThap_OCR_{config.normalize_name(DV)}_dot2_'), bc2.name
     assert '2 hồ sơ đã bàn giao — không xuất lại' in out and '↳ 2 hồ sơ bàn giao ngày 14/11/2026 — ' + bc1.name in out, out
     assert '⚠ 1 hồ sơ đã bàn giao bị sửa sau đó trong bảng rà soát — xuất bản bổ sung: --chi-sua-sau-ban-giao' in out and '↳ HS1 (bàn giao 14/11/2026)' in out, out
     xuat, bo = _ma_trong(bc2)
@@ -128,7 +128,7 @@ def test_buoc5_khong_xuat_lai_ho_so_da_ban_giao(b4, dia_ban_tam, monkeypatch, ca
     out, bc4 = _chay5(td, monkeypatch, capsys, '--ke-ca-da-ban-giao', thu_muc='bc_tat_ca')
     assert '_dot' not in bc4.name and _ma_trong(bc4)[0] == ['HS1', 'HS2', 'HS4'] and 'không xuất lại' not in out, out
     # bàn giao cả HS4 + bản sửa HS1 → không còn gì: dừng, không tạo file
-    ban_giao.mark_report_handed_over(so, bc4.relative_to(dia_ban_tam.DIA_BAN_DIR).as_posix(),
+    ban_giao.mark_report_handed_over(so, bc4.relative_to(dia_ban_tam.LOCALITY_DIR).as_posix(),
                          ban_giao.report_records(bc4, json.loads((td['LOG'] / f'{bc4.stem}_kiem.json').read_text(encoding='utf-8'))),
                          date(2026, 11, 15))
     out, _ = _chay5(td, monkeypatch, capsys)
@@ -139,10 +139,10 @@ def test_buoc5_khong_xuat_lai_ho_so_da_ban_giao(b4, dia_ban_tam, monkeypatch, ca
 
 def test_buoc5_so_hong_dung_co_cach_sua(b4, dia_ban_tam, monkeypatch, capsys):
     _chuan_bi(b4, monkeypatch, [])
-    ingest.save_upload([('HS1 - GCN.pdf', P('1g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g'))], dia_ban_tam.ocr_source_folder(DV))
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
-    td = dia_ban_tam.thu_muc_dot(PHIEN)
-    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DONE}})
+    td = dia_ban_tam.batch_folder(PHIEN)
+    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DONE}})
     p = ban_giao.ledger_path()
     p.parent.mkdir(parents=True)
     p.write_bytes(b'hong')

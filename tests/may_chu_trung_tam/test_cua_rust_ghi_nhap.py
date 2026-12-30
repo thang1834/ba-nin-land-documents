@@ -374,7 +374,7 @@ def _lech_chuoi(ra_py, ra_rs):
 
 def test_chuoi_nhap_trung_ban_python(may_nhap):
     # Kiểm #730/#731 đỏ ở chuỗi này (một lượt lệch dạng {'ok': False, 'code': 'excel_com_ket'}
-    # có/không 'chi_tiet' — chuỗi đó không tồn tại nguyên văn trong repo, sinh từ trạng thái
+    # có/không 'only_detail' — chuỗi đó không tồn tại nguyên văn trong repo, sinh từ trạng thái
     # Excel COM kẹt lúc chạy; #731 huỷ giữa chừng không traceback). Lệch py/rs thì chạy lại
     # cả cặp một lần từ dữ liệu gieo mới: flake theo thời gian/trạng thái máy tự hết, lệch
     # parity thật lặp lại và assert dưới in nguyên bước lệch.

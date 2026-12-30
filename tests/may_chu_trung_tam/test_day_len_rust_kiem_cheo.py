@@ -41,7 +41,7 @@ def test_ma_phien_co_ngoac_vuong_ma_hoa_nhu_httpx(mau, tmp_path, may):
     _so(*_hai_luot(mau, tmp_path / 'chay', may, ['--phien', 'p[1] {x}', '--bo-qua-ban-do']))
     noi = _dung(mau, tmp_path / 'chay')
     may.lam_moi()
-    assert _chay('rs', [MA_DB, '--may-chu', may.url, '--goc', str(noi), '--phien', 'p^x']) == (lenh_rust.MA_NHUONG, '', '')
+    assert _chay('rs', [MA_DB, '--may-chu', may.url, '--goc', str(noi), '--phien', 'p^x']) == (lenh_rust.CODE_YIELD, '', '')
     assert may.yc == []
 
 
@@ -218,7 +218,7 @@ def test_nhi_phan_khong_chay_duoc_thi_ban_python(mau, tmp_path, may):
     ma, ra, loi = _chay('py', [MA_DB, '--may-chu', may.url, '--goc', str(noi), '--bo-qua-ban-do'],
                         {'GTDD_DATA_ROOT': str(noi), 'BANIN_LENH_RUST': 'day-len', 'BANIN_LENH_RUST_TEP': str(hong)})
     assert ma == 0 and 'Xong: đã đẩy hết.' in ra, (ra, loi)
-    assert lenh_rust.MA_NHUONG == 75
+    assert lenh_rust.CODE_YIELD == 75
 
 
 # ------------------------------------------------------------------------------------------------------------ chia lô, cờ riêng lẻ

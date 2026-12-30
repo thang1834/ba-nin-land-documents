@@ -37,7 +37,7 @@ def ca_nguon(tam, so, ten='read_source'):
     C.ghi_xlsx(so, d)
     bang = C.doc_lai(d)
     if ten == 'read_dien':
-        return ['read_dien', [bang]], C.ma_khung(T.read_dien(d))
+        return ['read_dien', [bang]], C.ma_khung(T.read_fill(d))
     src, in_, thoat = C.chay_in(T.read_source, d)
     if thoat is not None:
         return ['read_source', [bang]], {'thoat': str(thoat.code), 'in': C.dong_in(in_)}
@@ -77,12 +77,12 @@ def ca_existing(tam, d):
 def ca_dong(theo_tab, cap, loai='gcn', thua=None, tep=None):
     tham = [[[t, [[k, [[c, v] for c, v in d.items()]] for k, d in dong.items()]] for t, dong in theo_tab.items()],
             C.ma_tham_dd(cap, loai, thua, tep)]
-    so = T.SoDong(theo_tab)
+    so = T.RowRegister(theo_tab)
     kq, sua = T.danh_dau(so, cap, loai, thua, tep)
-    doi = [[t, [[k, [[c, v] for c, v in o.items()]] for k, o in so.doi[t].items()]] for t in T.CAC_SHEET_THUA]
+    doi = [[t, [[k, [[c, v] for c, v in o.items()]] for k, o in so.doi[t].items()]] for t in T.SHEETS_PARCEL]
     moi = [[k, [[c, v] for c, v in o.items()]] for k, o in so.moi.items()]
     o_doi = []
-    for t in T.CAC_SHEET_THUA:
+    for t in T.SHEETS_PARCEL:
         ds = []
         for k, o in so.doi[t].items():
             cu = so.goc[t][k]
@@ -99,28 +99,28 @@ def ca_bang(tam, d, cap, loai='gcn', thua=None, tep=None):
     wb.close()
     tham = [vao, Path(d).name, C.ma_tham_dd(cap, loai, thua, tep)]
     giu = {}
-    cu = T.luu_so
-    T.luu_so = lambda wb, *a: giu.setdefault('wb', wb)
+    cu = T.save_register
+    T.save_register = lambda wb, *a: giu.setdefault('wb', wb)
     try:
-        kq = T.danh_dau_da_thu(d, cap, Path(tam) / 'sao_luu', loai=loai, thua=thua, tep=tep)
+        kq = T.mark_collected(d, cap, Path(tam) / 'sao_luu', kind=loai, parcel=thua, file=tep)
     except (KeyError, ValueError) as e:
         return ['danh_dau_bang', tham], {'loi': f'{type(e).__name__}: {e}'}
     finally:
-        T.luu_so = cu
+        T.save_register = cu
     sua = 'wb' in giu
     return ['danh_dau_bang', tham], {'kq': C.ma_kq(kq), 'sua': sua, 'so': C.xep_at(C.ta_so_nap(giu['wb'])) if sua else vao}
 
 
 def ca_hang():
     """Hằng của script (tên sheet / cột, danh sách chọn, công thức, hướng dẫn)."""
-    kq = {'SOURCE_SHEETS': [list(x) for x in T.SOURCE_SHEETS.items()], 'SHEET_DIEN': list(T.SHEET_DIEN), 'SHEET_OCR': T.SHEET_OCR,
+    kq = {'SOURCE_SHEETS': [list(x) for x in T.SOURCE_SHEETS.items()], 'SHEET_FILL': list(T.SHEET_FILL), 'SHEET_OCR': T.SHEET_OCR,
           'TRACKER_SHEET': T.TRACKER_SHEET, 'OCR_SHEET': T.OCR_SHEET, 'CONFLICT_SHEET': T.CONFLICT_SHEET, 'SOURCE_COLUMNS': T.SOURCE_COLUMNS,
-          'COT_DIEN': T.COT_DIEN, 'MANUAL_COLUMNS': T.MANUAL_COLUMNS, 'COT_DA_BO': T.COT_DA_BO, 'CHECK_COLUMN': T.CHECK_COLUMN,
-          'KIEM_TRA_MAU': T.KIEM_TRA_MAU, 'ALL_COLUMNS': T.ALL_COLUMNS, 'COMPARE_SOURCE': T.COMPARE_SOURCE,
+          'COLUMN_FILL': T.COLUMN_FILL, 'MANUAL_COLUMNS': T.MANUAL_COLUMNS, 'COLUMN_DONE_SET': T.COLUMN_DONE_SET, 'CHECK_COLUMN': T.CHECK_COLUMN,
+          'CHECK_TEMPLATE': T.CHECK_TEMPLATE, 'ALL_COLUMNS': T.ALL_COLUMNS, 'COMPARE_SOURCE': T.COMPARE_SOURCE,
           'DROPDOWNS': [list(x) for x in T.DROPDOWNS.items()], 'DEFAULTS': [list(x) for x in T.DEFAULTS.items()],
           'CONFLICT_COLUMNS': T.CONFLICT_COLUMNS, 'GUIDE_SHEET': T.GUIDE_SHEET, 'GUIDE': T.GUIDE,
-          'TEXT_FORMAT_COLS': sorted(T.TEXT_FORMAT_COLS, key=[T.HO_SO_GCN, T.DON_DKDD].index), 'SO_COLUMNS': list(T.SO_COLUMNS),
-          'COT_HO_SO': {k: list(v) for k, v in T.COT_HO_SO.items()}}
+          'TEXT_FORMAT_COLS': sorted(T.TEXT_FORMAT_COLS, key=[T.DOSSIER_GCN, T.DKDD_FORM].index), 'REGISTER_COLUMNS': list(T.REGISTER_COLUMNS),
+          'COLUMN_DOSSIER': {k: list(v) for k, v in T.COLUMN_DOSSIER.items()}}
     return ['hang', []], kq
 
 
@@ -136,7 +136,7 @@ def ca_tay(tam):
         'NN - Chưa có chủ': [[], td],
         'Đất UBND': [[], [KHOA, 'Xã 2 cấp', 'Xã 3 cấp'], ['9_9', 'Cẩm Lý', 'Xã Đan Hội'], ['1_1', 'Cẩm Lý', '']],
         'Đất khác': [[], ['Số tờ bản đồ', 'Số thứ tự thửa đất'], [1, 2]]}))
-    ra.append(ca_nguon(tam, {'Đất ở - Có chủ': [[], [c for c in td if c not in T.COT_DIEN], [*dong_nguon('3_1')[:1], 3, 1, 'ONT', 10, 'A', 'x']]}))
+    ra.append(ca_nguon(tam, {'Đất ở - Có chủ': [[], [c for c in td if c not in T.COLUMN_FILL], [*dong_nguon('3_1')[:1], 3, 1, 'ONT', 10, 'A', 'x']]}))
     ra.append(ca_nguon(tam, {'Đất ở - Có chủ': [[], [c for c in td if c != 'Diện tích'], dong_nguon('3_1')[:-3] + ['A', 'x']]}))
     ra.append(ca_nguon(tam, {'Khác': [['x'], ['a']]}))
     ra.append(ca_nguon(tam, {'Đất UBND': [[], [KHOA, 'Xã 2 cấp'], ['5_5', 'X'], ['5_5', 'Y'], ['', 'Z']], 'Đất khác': [[], [KHOA], ['5_6']]},
@@ -144,20 +144,20 @@ def ca_tay(tam):
     # read_existing: sổ mới, sổ cấu trúc cũ (Mã hồ sơ → Hồ sơ GCN/GT / Đơn ĐKĐĐ), sổ không có THEO DÕI, sổ thiếu cột khóa, có HỒ SƠ OCR
     ra.append(ca_existing(tam, so_file(tam, [{KHOA: '1_1', 'Ghi chú': ' a '}, {KHOA: '1_2', 'Diện tích': 12.5}],
                                        ocr=[{KHOA: '7_7', 'Sheet nguồn': T.SHEET_OCR}])))
-    cu = ['STT', KHOA, 'TDP', 'Tên chủ', 'Số CCCD', 'Mã hồ sơ', T.HO_SO_GCN, 'Ghi chú']
+    cu = ['STT', KHOA, 'TDP', 'Tên chủ', 'Số CCCD', 'Mã hồ sơ', T.DOSSIER_GCN, 'Ghi chú']
     ra.append(ca_existing(tam, so_file(tam, [{KHOA: '1_1', 'Mã hồ sơ': 'CHUACOGIAY_07519_1_1', 'Tên chủ': 'A'},
-                                             {KHOA: '1_2', 'Mã hồ sơ': 'AA 123456', T.HO_SO_GCN: 'BB 1'},
+                                             {KHOA: '1_2', 'Mã hồ sơ': 'AA 123456', T.DOSSIER_GCN: 'BB 1'},
                                              {KHOA: '1_3', 'Mã hồ sơ': 'chuacogiay_x'}, {KHOA: '1_4'}], tieu_de=cu)))
     ra.append(ca_existing(tam, so_file(tam, [{KHOA: '1_1'}], tieu_de=['STT', KHOA, 'TDP'])))
     ra.append(ca_existing(tam, so_file(tam, [{KHOA: '1_1'}], ten_sheet='Sổ')))
     ra.append(ca_existing(tam, so_file(tam, [{'STT': 1}], tieu_de=['STT', 'Mã thửa'])))
-    # danh_dau trên sổ dòng: thêm thửa (cùng tên > 5 thửa, xã cũ), ghi chú lệch, xung đột mã, phiên mới, tên file, Không áp dụng, ddk
+    # list_first trên sổ dòng: thêm thửa (cùng tên > 5 thửa, xã cũ), ghi chú lệch, xung đột mã, phiên mới, tên file, Không áp dụng, ddk
     goc = {f'1_{i}': {KHOA: f'1_{i}', 'Thông tin chủ': 'Nguyễn Văn An', 'Diện tích': f'{100 + i}', 'Xã 3 cấp': 'Xã Đan Hội',
-                      'Xã 2 cấp': 'Cẩm Lý', T.DA_THU: 'Chưa'} for i in range(1, 8)}
-    goc['1_2'].update({T.DA_THU: 'Không áp dụng'})
-    goc['1_3'].update({T.HO_SO_GCN: 'CV 300012', T.PHIEN_GCN: 'ocr_cu'})
-    goc['1_4'].update({T.HO_SO_GCN: 'AA 123456', T.PHIEN_GCN: 'ocr_cu', 'Ghi chú': 'GCN AA 123456: đã ghi', T.DA_THU_CCCD: 'Chưa'})
-    goc['1_5'].update({'Sheet nguồn': T.SHEET_OCR, T.DA_THU: 'Đã thu GCN'})
+                      'Xã 2 cấp': 'Cẩm Lý', T.COLLECTED_GCN: 'Chưa'} for i in range(1, 8)}
+    goc['1_2'].update({T.COLLECTED_GCN: 'Không áp dụng'})
+    goc['1_3'].update({T.DOSSIER_GCN: 'CV 300012', T.SESSION_GCN: 'ocr_cu'})
+    goc['1_4'].update({T.DOSSIER_GCN: 'AA 123456', T.SESSION_GCN: 'ocr_cu', 'Ghi chú': 'GCN AA 123456: đã ghi', T.COLLECTED_CCCD: 'Chưa'})
+    goc['1_5'].update({'Sheet nguồn': T.SHEET_OCR, T.COLLECTED_GCN: 'Đã thu GCN'})
     cap = {'1_1': ('AA 1', 'ocr_trieu'), '1_2': ('AA 2', ''), '1_3': ('AA 3', 'ocr_trieu'), '1_4': ('AA 123456', 'ocr_moi'), '1_5': ('AA 5', None),
            '9_9': ('AA 9', 'ocr_trieu'), '8_8': ('AA 8', 'p'), ' 1_6 ': ('', 'x'), '7_7': ('AA 7', 'ocr_trieu')}
     t = {'V': '9', 'W': '009', 'T': '3', 'U': '', 'xa_cu': 'Đan Hội', 'chu': ['Nguyễn Văn An', 'Lê Thị B'], 'dien_tich': '1.182,1', 'ma_loai': 'ONT',
@@ -168,7 +168,7 @@ def ca_tay(tam):
     ra.append(ca_dong({T.TRACKER_SHEET: goc}, cap, 'gcn', thua, tep))
     ra.append(ca_dong({T.TRACKER_SHEET: goc, T.OCR_SHEET: {'7_7': {KHOA: '7_7'}}}, cap, 'ddk', thua, tep))
     ra.append(ca_dong({}, cap, 'gcn', thua, tep))
-    # danh_dau trên bảng ô của file: sổ đủ, sổ cấu trúc cũ, sổ chưa có HỒ SƠ OCR (tạo sheet), HỒ SƠ OCR thiếu cột khóa
+    # list_first trên bảng ô của file: sổ đủ, sổ cấu trúc cũ, sổ chưa có HỒ SƠ OCR (tạo sheet), HỒ SƠ OCR thiếu cột khóa
     dong = [{KHOA: k, **{c: v for c, v in d.items() if c != KHOA}} for k, d in goc.items()]
     d = Path(tam) / 'theo_doi' / 'THEO_DOI_GCN.xlsx'
     T.write_tracker(pd.DataFrame(dong, columns=T.ALL_COLUMNS), [], d)

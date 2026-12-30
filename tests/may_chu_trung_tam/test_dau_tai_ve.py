@@ -45,7 +45,7 @@ def test_dau_ten_file_zip_va_xem_tep_don_co_ban_ascii():
 def test_dau_ten_file_bao_cao_thong_bao_pdf_ho_so_co_ban_ascii():
     # Báo cáo (bao_cao.tai_bao_cao), thông báo (bao_cao.tai_thong_bao), bộ cài / gói mã
     # (ban_app.tep_ban_app, goi_ma.tep_goi_ma / tep_ban_rust) attachment và PDF hồ sơ sổ theo dõi
-    # (so_theo_doi.tep_ho_so) inline trước dùng filename= của FileResponse — tên có dấu chỉ có
+    # (so_theo_doi.file_dossier) inline trước dùng filename= của FileResponse — tên có dấu chỉ có
     # filename*, thiếu bản ASCII dự phòng; nay cùng mẫu dau_ten_file (#1041). Cùng kỳ vọng với
     # test Rust dau_ten_file_rfc5987_nhu_python (tep/tho.rs, qua file_response).
     assert file_name_prefix('Báo cáo Mỏ Thổ.xlsx') == (

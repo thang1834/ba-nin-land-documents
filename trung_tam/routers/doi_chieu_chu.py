@@ -6,7 +6,7 @@ loại (Bước 1 + quy chủ trên máy chủ). CÙNG KHUÔN với /api/nhap-do
 GET  /api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu                quyền sửa — {dong, dem, da_giu, kieu}
 POST /api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu/dung-ten-don   quyền sửa — {ids}: ghi tên trên đơn vào ô Thông tin chủ (một dòng hoặc áp
                                                                 hàng loạt) → {so_thua, bo_qua}; hai tên cho một thửa → 422
-POST /api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu/giu-nguyen     quyền sửa — {ids}: ẩn dòng tới khi một trong hai tên đổi → {so_dong, bo_qua}
+POST /api/v1/dia-ban/{id}/nhap-don/doi-chieu-chu/giu-nguyen     quyền sửa — {ids}: ẩn dòng tới khi một trong hai tên đổi → {row_count, bo_qua}
 
 Ghi qua ban_do.ghi_quy_chu_sua (bảng quy_chu_sua — nhật ký, sự kiện 'quy_chu'); hai tuyến ghi nhận Idempotency-Key. Họ tên là dữ liệu cá
 nhân: trả lời no-store, không ghi log."""

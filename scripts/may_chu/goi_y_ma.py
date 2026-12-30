@@ -17,7 +17,7 @@ from ocr import toa_do
 
 # 1–2 chữ cái + 6 hoặc 8 chữ số, có thể cách một khoảng trắng; không dính vào chữ/số khác ("CCCD 012345678901" không khớp). GCN cũ
 # (trước 2009) tiền tố một chữ ("Q 616685", "U 947134") — nhận nhưng không bao giờ chắc (Bá Nin Quét: mọi ca đọc sai đều ở nhóm này).
-MA_GCN_RE = re.compile(r'(?<![A-Z0-9])([A-Z]{1,2})\s?(\d{6}|\d{8})(?![0-9])')
+CODE_GCN_CHEAP = re.compile(r'(?<![A-Z0-9])([A-Z]{1,2})\s?(\d{6}|\d{8})(?![0-9])')
 _NUMBER_LABEL_RE = re.compile(r'(?<![A-Z0-9])S[OÔỐỔỒỖỘ0]\s*:?\s*(?=[A-Z]{1,2}\s?\d{6})')     # nhãn "Số" dính vào mã: "SOU 947134" → "U 947134"
 _LETTER_FIX = str.maketrans({'0': 'O', '1': 'I', '8': 'B', '5': 'S', '2': 'Z', '6': 'G'})   # số nhận nhầm chữ trong tiền tố ("B0 540157")
 CONFIDENT_SCORE = 0.9                     # điểm RapidOCR tốt nhất của mã phải ≥ mức này mới chắc (Vision của Bá Nin Quét dùng 0,99; RapidOCR hiếm khi tới)
@@ -26,7 +26,7 @@ CONTENT_KEYWORD_MIN = 3             # ≥ 3 từ khóa mục "Thửa đất" →
 CONTENT_KEYWORDS = ('thua dat so', 'to ban do so', 'dien tich', 'hinh thuc su dung', 'muc dich su dung', 'thoi han su dung',
                     'nguon goc su dung')
 _DIGIT_FIX = str.maketrans({'O': '0', 'Ô': '0', 'Q': '0', 'D': '0', 'I': '1', 'L': '1', 'B': '8', 'S': '5', 'Z': '2'})
-TEN_LY_DO = {'': '', 'trang_noi_dung': 'Trang GCN đầu là trang nội dung — chụp lại bìa trước',
+REASON_NAME = {'': '', 'trang_noi_dung': 'Trang GCN đầu là trang nội dung — chụp lại bìa trước',
              'khong_doc_duoc': 'Không đọc được mã trên ảnh bìa', 'nhieu_ung_vien': 'Đọc ra nhiều mã khác nhau',
              'mot_phieu': 'Chỉ một lần đọc ra mã', 'diem_thap': 'Chữ mờ, máy đọc không chắc',
              'sua_chu_so': 'Mã có chữ bị đoán thành số (O→0…)', 'tien_to_1_chu': 'Mã chỉ có một chữ cái đầu — kiểm lại',
@@ -39,7 +39,7 @@ def _candidates_in_line(text):
     """Các mã trong một dòng chữ OCR → [(mã, sửa)] — sửa=True khi phần số có chữ phải đoán thành số (O→0, I→1, B→8…)."""
     upper = _NUMBER_LABEL_RE.sub('', text.upper())
     found = {}
-    for m in MA_GCN_RE.finditer(upper):                                   # đọc sạch trước
+    for m in CODE_GCN_CHEAP.finditer(upper):                                   # đọc sạch trước
         if set(m[2]) != {'0'}:
             found[f'{m[1]} {m[2]}'] = False
     for m in re.finditer(r'(?<![A-Z0-9])([A-Z0-9]{1,2})\s?([A-Z0-9]{6}|[A-Z0-9]{8})(?![A-Z0-9])', upper):
@@ -52,13 +52,13 @@ def _candidates_in_line(text):
     return list(found.items())
 
 
-def _phieu_cua_bien_the(lines):
+def _slip_of_variable_card(lines):
     """Dòng khung_dong của một biến thể → {mã: (điểm tốt nhất, sửa)} — mỗi biến thể một phiếu cho mỗi mã."""
     votes = {}
     for text, x0, y0, x1, y1, conf in lines:
         if re.fullmatch(r'\D*\d{12}\D*', text.strip()):              # số CCCD 12 chữ số: không phải mã GCN
             continue
-        if 'vao so' in config.khong_dau(text):                          # "Số vào sổ cấp GCN: CH 012345" trên bìa cũ không phải số phát hành
+        if 'vao so' in config.unaccented(text):                          # "Số vào sổ cấp GCN: CH 012345" trên bìa cũ không phải số phát hành
             continue
         for code, fixed in _candidates_in_line(text):
             score = float(conf)
@@ -69,12 +69,12 @@ def _phieu_cua_bien_the(lines):
 
 
 def _is_content_page(all_lines):
-    text = config.khong_dau(' '.join(str(t[0]) for dong in all_lines for t in dong))
+    text = config.unaccented(' '.join(str(t[0]) for row in all_lines for t in row))
     text = ' '.join(text.split())
     return sum(1 for keyword in CONTENT_KEYWORDS if keyword in text) >= CONTENT_KEYWORD_MIN
 
 
-# Vùng (x0, y0, x1, y1 — 0–1 theo ảnh gốc) của từng biến thể đứng: _variants cắt theo đây, _khung_cua_ma đổi khung dòng về ảnh gốc
+# Vùng (x0, y0, x1, y1 — 0–1 theo ảnh gốc) của từng biến thể đứng: _variants cắt theo đây, _frame_of_code đổi khung dòng về ảnh gốc
 _REGIONS = {'toan': (0, 0, 1, 1), 'duoi': (0, 0.55, 1, 1), 'goc_phai': (0.5, 0.55, 1, 1), 'do': (0, 0, 1, 1), 'chan_trai': (0, 0.6, 0.55, 1)}
 
 
@@ -86,7 +86,7 @@ def _variants(img):
     return [('toan', img), ('duoi', crop('duoi')), ('goc_phai', crop('goc_phai')), ('do', red), ('chan_trai', crop('chan_trai'))]
 
 
-def _khung_cua_ma(code, lines_by_name):
+def _frame_of_code(code, lines_by_name):
     """Khung [x0, y0, x1, y1] (0–1 theo ảnh gốc) của dòng điểm cao nhất đọc ra `ma` trong các biến thể đứng ({tên: dòng khung_dong});
     chỉ ra mã ở biến thể xoay → None. Trang Đổi tên theo mã GCN cắt ảnh quanh khung này cho người so bằng mắt."""
     best = None
@@ -102,7 +102,7 @@ def _rotated_variants(img):
     return [('xoay_trai', img.transpose(2)), ('xoay_phai', img.transpose(4))]         # ROTATE_90, ROTATE_270
 
 
-def _quyet_dinh(votes, failed, all_lines):
+def _decision_fixed(votes, failed, all_lines):
     """phieu: {tên biến thể: {mã: (điểm, sửa)}} → dict kết quả."""
     if all_lines and _is_content_page(all_lines):
         return {'ma': None, 'can_kiem': True, 'ung_vien': [], 'ly_do': 'trang_noi_dung', 'phieu': {}}
@@ -134,45 +134,45 @@ def _quyet_dinh(votes, failed, all_lines):
             'phieu': {c: {'phieu': counts[c], 'diem': round(scores[c], 3), 'sach': clean[c]} for c in ranked[:3]}}
 
 
-def _doc_ma_mot_luot(anh, luong=2, *, dong=None):
-    """Một lượt đọc mã trên một ảnh (các biến thể đứng, rồi xoay) — doc_ma gọi một lần, hoặc hai lần khi tiền xử lý (CN-10)."""
-    if dong is not None:
-        entries = dong if isinstance(dong, dict) else {'toan': dong}
-        return _quyet_dinh({variant: _phieu_cua_bien_the(lines) for variant, lines in entries.items()}, False, list(entries.values()))
+def _read_code_one_pass(image_2, flow=2, *, row=None):
+    """Một lượt đọc mã trên một ảnh (các biến thể đứng, rồi xoay) — read_code gọi một lần, hoặc hai lần khi tiền xử lý (CN-10)."""
+    if row is not None:
+        entries = row if isinstance(row, dict) else {'toan': row}
+        return _decision_fixed({variant: _slip_of_variable_card(lines) for variant, lines in entries.items()}, False, list(entries.values()))
     if not toa_do.has_rapidocr():
         return {'ma': None, 'can_kiem': True, 'ung_vien': [], 'ly_do': 'khong_rapidocr', 'phieu': {}}
     try:
-        img = toa_do._image(anh)
+        img = toa_do._image(image_2)
     except Exception:
         return {'ma': None, 'can_kiem': True, 'ung_vien': [], 'ly_do': 'bien_the_loi', 'phieu': {}}
     votes, lines_by_name, failed = {}, {}, False
     for group in (_variants(img), _rotated_variants(img)):
         for name, image in group:
             try:
-                lines = toa_do.row_frames(image, luong)
+                lines = toa_do.row_frames(image, flow)
             except Exception:                      # model lỗi / ảnh lạ: không chặn tải lên, chỉ không chắc
                 failed = True
                 continue
             lines_by_name[name] = lines
-            votes[name] = _phieu_cua_bien_the(lines)
+            votes[name] = _slip_of_variable_card(lines)
         if any(votes.values()):                    # biến thể đứng đã ra mã → không cần xoay
             break
-    result = _quyet_dinh(votes, failed, list(lines_by_name.values()))
-    result['khung'] = _khung_cua_ma(result['ma'], lines_by_name) if result['ma'] else None
+    result = _decision_fixed(votes, failed, list(lines_by_name.values()))
+    result['khung'] = _frame_of_code(result['ma'], lines_by_name) if result['ma'] else None
     return result
 
 
 # Tiền xử lý có điều kiện (CN-10, 28/11/2026 — ocr/tien_xu_ly.py, số đo docs/cac-buoc.md mục Tiền xử lý ảnh điện thoại trước RapidOCR):
 # chỉ khi lượt thường CHƯA CHẮC (lý do dưới đây) mới đọc thêm một lượt trên ảnh đã tiền xử lý; lấy lượt đó khi nó chắc, hoặc khi lượt
-# thường không ra mã nào. config.TIEN_XU_LY_ANH_MA: '' = tắt (mặc định); 'theo_chi_so' = chỉ khi ảnh xấu theo chỉ số rẻ, áp phép ứng với
+# thường không ra mã nào. config.CODE_IMAGE_PREPROCESS: '' = tắt (mặc định); 'theo_chi_so' = chỉ khi ảnh xấu theo chỉ số rẻ, áp phép ứng với
 # lý do xấu; tên một phép của tien_xu_ly.OPERATIONS (vd 'khu_nhieu' — tốt nhất trên bộ chuẩn) = áp phép đó mỗi lần lượt thường chưa chắc.
 PREPROCESS_RETRY_REASONS = {'khong_doc_duoc', 'mot_phieu', 'diem_thap', 'sua_chu_so', 'nhieu_ung_vien', 'bien_the_loi'}
 
 
-def _reread_preprocessed(anh, result, luong, mode):
+def _reread_preprocessed(image, result, flow, mode):
     from ocr import tien_xu_ly
     try:
-        img = toa_do._image(anh)
+        img = toa_do._image(image)
         if mode == 'theo_chi_so':
             metrics = tien_xu_ly.image_metrics(img)
             reasons = tien_xu_ly.quality_reasons(metrics)
@@ -186,7 +186,7 @@ def _reread_preprocessed(anh, result, luong, mode):
             return result
     except Exception:                              # ảnh lạ: giữ lượt thường
         return result
-    retry = _doc_ma_mot_luot(fixed, luong)
+    retry = _read_code_one_pass(fixed, flow)
     if retry['can_kiem'] and (result['ma'] or not retry['ma']):
         return result
     if fixed.size != img.size or 'nghieng' in reasons:    # ảnh đã xoay / phóng: khung theo ảnh mới — trang Đổi tên lấy cả trang
@@ -195,14 +195,14 @@ def _reread_preprocessed(anh, result, luong, mode):
     return retry
 
 
-def doc_ma(anh, luong=2, *, dong=None):
-    """→ {'ma', 'can_kiem', 'ung_vien', 'ly_do', 'phieu'} (+ 'khung': vị trí mã trên ảnh, xem _khung_cua_ma — chỉ khi đọc ảnh thật;
+def read_code(image, flow=2, *, row=None):
+    """→ {'ma', 'can_kiem', 'ung_vien', 'ly_do', 'phieu'} (+ 'khung': vị trí mã trên ảnh, xem _frame_of_code — chỉ khi đọc ảnh thật;
     + 'tien_xu_ly': [lý do ảnh xấu | tên phép] khi kết quả lấy từ lượt đọc trên ảnh đã tiền xử lý). anh: bytes JPEG / ảnh PIL trang
     GCN đầu. dong (test): kết quả khung_dong sẵn — một danh sách dòng (coi là một biến thể) hoặc {tên biến thể: dòng}."""
-    result = _doc_ma_mot_luot(anh, luong, dong=dong)
-    mode = getattr(config, 'TIEN_XU_LY_ANH_MA', '')
-    if dong is None and mode and result['can_kiem'] and result['ly_do'] in PREPROCESS_RETRY_REASONS:
-        return _reread_preprocessed(anh, result, luong, mode)
+    result = _read_code_one_pass(image, flow, row=row)
+    mode = getattr(config, 'CODE_IMAGE_PREPROCESS', '')
+    if row is None and mode and result['can_kiem'] and result['ly_do'] in PREPROCESS_RETRY_REASONS:
+        return _reread_preprocessed(image, result, flow, mode)
     return result
 
 
@@ -212,10 +212,10 @@ def doc_ma(anh, luong=2, *, dong=None):
 MIN_REGION = (0.45, 0.26)
 
 
-def cua_so_vung(vung):
+def of_number_region(region):
     """vung [x0, y0, x1, y1] (0–1 theo ảnh) → (cửa sổ đọc [x0, y0, x1, y1] 0–1 theo ảnh, vùng khoanh 0–1 theo cửa sổ)."""
-    x0, x1 = sorted(min(max(float(v), 0.0), 1.0) for v in (vung[0], vung[2]))
-    y0, y1 = sorted(min(max(float(v), 0.0), 1.0) for v in (vung[1], vung[3]))
+    x0, x1 = sorted(min(max(float(v), 0.0), 1.0) for v in (region[0], region[2]))
+    y0, y1 = sorted(min(max(float(v), 0.0), 1.0) for v in (region[1], region[3]))
     width, height = max(x1 - x0, MIN_REGION[0]), max(y1 - y0, MIN_REGION[1])
     cx0 = min(max((x0 + x1 - width) / 2, 0.0), 1.0 - width)
     cy0 = min(max((y0 + y1 - height) / 2, 0.0), 1.0 - height)
@@ -227,43 +227,43 @@ def _inside_region(lines, region):
     return [line for line in lines if x0 <= (line[1] + line[3]) / 2 <= x1 and y0 <= (line[2] + line[4]) / 2 <= y1]
 
 
-def doc_ma_vung(anh, vung, luong=2, *, dong=None):
+def read_code_region(image_2, region, flow=2, *, row=None):
     """Đọc mã chỉ trong vùng người khoanh → {'ma': mã nhiều phiếu / điểm cao nhất | None, 'ung_vien': [≤ 3 mã]}. Hai biến thể của cửa
     sổ (ảnh thường, kênh đỏ). Kết quả là gợi ý để người kiểm bấm Xác nhận — không tự đặt chắc. anh: bytes JPEG / ảnh PIL đã như trang
     hiện ra (nắn + xoay); dong (test): {tên biến thể: dòng khung_dong theo cửa sổ} hoặc một danh sách dòng."""
-    window, marked = cua_so_vung(vung)
-    if dong is not None:
-        entries = dong if isinstance(dong, dict) else {'toan': dong}
+    window, marked = of_number_region(region)
+    if row is not None:
+        entries = row if isinstance(row, dict) else {'toan': row}
     else:
         if not toa_do.has_rapidocr():
             raise RuntimeError('Máy này chưa cài RapidOCR — không đọc mã trong vùng được; gõ mã theo ảnh bìa')
-        img = toa_do._image(anh)
+        img = toa_do._image(image_2)
         w, h = img.size
         cropped = img.crop(tuple(int(round(c * v)) for c, v in zip((w, h, w, h), window)))
         entries = {}
         for name, image in (('toan', cropped), ('do', cropped.getchannel('R').convert('RGB'))):
             try:
-                entries[name] = toa_do.row_frames(image, luong)
+                entries[name] = toa_do.row_frames(image, flow)
             except Exception:                      # model lỗi ở một biến thể: đọc tiếp biến thể kia
                 continue
     counts, scores = Counter(), {}
     for lines in entries.values():
-        for code, (score, _) in _phieu_cua_bien_the(_inside_region(lines, marked)).items():
+        for code, (score, _) in _slip_of_variable_card(_inside_region(lines, marked)).items():
             counts[code] += 1
             scores[code] = max(scores.get(code, 0.0), score)
     ranked = sorted(counts, key=lambda c: (counts[c], scores[c]), reverse=True)
     return {'ma': ranked[0] if ranked else None, 'ung_vien': ranked[:3]}
 
 
-def goi_y_ma(anh, luong=2, *, dong=None):
-    """→ (mã | None, can_kiem, [ứng viên theo phiếu / điểm giảm]) — dạng gọn của doc_ma."""
-    result = doc_ma(anh, luong, dong=dong)
+def code_suggestion(image, flow=2, *, row=None):
+    """→ (mã | None, can_kiem, [ứng viên theo phiếu / điểm giảm]) — dạng gọn của read_code."""
+    result = read_code(image, flow, row=row)
     return result['ma'], result['can_kiem'], result['ung_vien']
 
 
 try:                                              # BANIN_MA_RUST=1 / so: đọc mã bìa cả đường bằng Rust (scripts/ocr_rust.py); tắt (mặc định) thì nguyên hàm
     import ocr_rust as _OCR_RUST
-    _doc_ma_mot_luot = _OCR_RUST.chon_doc_ma(_doc_ma_mot_luot, namespace=vars(toa_do))   # cả lượt tiền xử lý (ảnh đã sửa) đi cùng đường
-    doc_ma_vung = _OCR_RUST.chon_doc_ma_vung(doc_ma_vung, namespace=vars(toa_do))
+    _read_code_one_pass = _OCR_RUST.choose_read_code(_read_code_one_pass, namespace=vars(toa_do))   # cả lượt tiền xử lý (ảnh đã sửa) đi cùng đường
+    read_code_region = _OCR_RUST.choose_read_code_region(read_code_region, namespace=vars(toa_do))
 except ImportError:
     pass

@@ -2,7 +2,7 @@
 Sổ bàn giao báo cáo Bước 5 (14/11/2026, người dùng: "sau mỗi lần tạo báo cáo … tôi sẽ mang đi bàn giao. Tất nhiên có những lần tôi sẽ
 chưa bàn giao nhưng vẫn tạo báo cáo … Những cái bàn giao rồi thì lần sau không bàn giao nữa").
 
-- Sổ: data/<địa bàn>/ban_giao/so_ban_giao.xlsx, sheet "Bàn giao", mỗi dòng một HỒ SƠ đã bàn giao (cột COLUMNS). Một hồ sơ bàn giao lại
+- Sổ: data/<địa bàn>/ban_giao/handover_count.xlsx, sheet "Bàn giao", mỗi dòng một HỒ SƠ đã bàn giao (cột COLUMNS). Một hồ sơ bàn giao lại
   (bản bổ sung) thì thêm dòng mới — dòng mới nhất theo "Ghi lúc" là lần bàn giao hiện hành của hồ sơ.
 - Xuất báo cáo KHÔNG tính là bàn giao: người dùng bấm "Đánh dấu đã bàn giao" cho từng báo cáo (giao diện, trang Chạy bước OCR) → mọi
   hồ sơ trong báo cáo vào sổ (mark_report_handed_over); "Bỏ đánh dấu" xóa các dòng của báo cáo đó (unmark_report).
@@ -27,7 +27,7 @@ from pathlib import Path
 import openpyxl
 
 import config
-from excel_io import dong_chu
+from excel_io import text_row
 from ocr import review
 
 SHEET_NAME = 'Bàn giao'
@@ -39,12 +39,12 @@ DATA_COLUMNS = [column for column, _ in review.DATA_COLUMNS]
 
 
 def ledger_path(locality=None):
-    """Đường dẫn sổ của địa bàn (dd: config.duong_dan / can_dia_ban; None = địa bàn đang chọn)."""
-    return Path((locality or config.can_dia_ban())['DIA_BAN_DIR']) / 'ban_giao' / FILE_NAME
+    """Đường dẫn sổ của địa bàn (dd: config.paths / require_locality; None = địa bàn đang chọn)."""
+    return Path((locality or config.require_locality())['LOCALITY_DIR']) / 'ban_giao' / FILE_NAME
 
 
 def record_key(record_id):
-    return config.khoa_ma_ho_so(record_id)
+    return config.dossier_code_key(record_id)
 
 
 def _text(value):
@@ -126,7 +126,7 @@ def ledger_bytes(entries):
     ws.title = SHEET_NAME
     ws.append(COLUMNS)
     for entry in entries:
-        ws.append(dong_chu(ws, [entry.get(FIELD_KEYS[column], '') for column in COLUMNS]))     # mã hồ sơ / ghi chú "=…" là chữ, không thành công thức
+        ws.append(text_row(ws, [entry.get(FIELD_KEYS[column], '') for column in COLUMNS]))     # mã hồ sơ / ghi chú "=…" là chữ, không thành công thức
     for column, width in zip('ABCDEFGHIJ', (20, 18, 16, 48, 14, 30, 9, 18, 20, 14)):
         ws.column_dimensions[column].width = width
     ws.freeze_panes = 'A2'

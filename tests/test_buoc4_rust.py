@@ -21,7 +21,7 @@ import loi_rust  # noqa: E402
 from ocr import extract, toa_do  # noqa: E402
 
 B4 = importlib.import_module('4_ocr_processor')
-PY_DOC = getattr(B4._doc_ho_so, '__wrapped__', B4._doc_ho_so)
+PY_DOC = getattr(B4._read_dossier, '__wrapped__', B4._read_dossier)
 PY_GAN = getattr(toa_do._assign_cells, '__wrapped__', toa_do._assign_cells)
 
 
@@ -117,7 +117,7 @@ def _tep_module():
 @pytest.fixture(scope='module')
 def M():
     tep = _tep_module()
-    mod = loi_rust.nap(tep) if tep else None
+    mod = loi_rust.load(tep) if tep else None
     if mod is None or not hasattr(mod, 'buoc4_doc_ho_so'):
         pytest.skip('chưa dựng module banin_loi có Bước 4 (cargo build --release -p banin_loi_py)')
     return mod

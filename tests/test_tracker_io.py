@@ -67,7 +67,7 @@ def test_load_diff_apply(tmp_path):
     ws = openpyxl.load_workbook(p)[T.TRACKER_SHEET]
     hm = {c.value: i for i, c in enumerate(ws[1], 1)}
     assert str(ws.cell(2, hm['Kiểm tra']).value).startswith('=IF(') and ws.cell(2, hm['Hồ sơ GCN/GT']).number_format == '@'
-    assert list(hm) == T.ALL_COLUMNS and not set(T.COT_DA_BO) & set(hm)
+    assert list(hm) == T.ALL_COLUMNS and not set(T.COLUMN_DONE_SET) & set(hm)
     assert len(ws.data_validations.dataValidation) == len(T.DROPDOWNS) and ws.freeze_panes == 'C2'
     assert T.CONFLICT_SHEET in openpyxl.load_workbook(p).sheetnames
     # đọc lại được dòng đủ điều kiện
@@ -100,7 +100,7 @@ def test_merge_so_nguon_bo_qua_dau_to_hop(tmp_path):
                               'Mã loại đất': 'ODT', 'Diện tích': 100.0, 'Thông tin chủ': chu, 'Địa chỉ thửa đất chi tiết': 'X', 'Sheet nguồn': 'Đất ở - Có chủ'}])
     nfc = 'Phạm Văn Sắc'
     nfd = unicodedata.normalize('NFD', nfc)
-    assert nfd != nfc and T.chuan_so(nfd) == nfc
+    assert nfd != nfc and T.normalize_register(nfd) == nfc
     p = tmp_path / 'THEO_DOI_GCN.xlsx'
     df, c, _, _ = T.merge(_src(nfc), None)
     T.write_tracker(df, c, p)
@@ -159,7 +159,7 @@ def test_so_cau_truc_cu_chuyen_tai_cho(tmp_path, capsys):
     nguon = _nguon_b1(tmp_path / 'PHAN_LOAI_DAT.xlsx', {
         'Đất ở - Có chủ': [_dong_b1('1_1', 1, 1, to3=21), _dong_b1('1_2', 1, 2, to3=21), _dong_b1('2_1', 2, 1)],
         'Đất UBND': [_dong_b1('9_9', 9, 9, chu='UBND xã', xa3='Xã Khác', to3=99)]})
-    src, dien = T.read_source(nguon), T.read_dien(nguon)
+    src, dien = T.read_source(nguon), T.read_fill(nguon)
     assert list(dien['Mã tờ-thửa']) == ['9_9']
     df, c, n_moi, n_cu = T.merge(src, T.read_existing(so), dien)
     out = capsys.readouterr().out
@@ -222,12 +222,12 @@ def test_trang_biet_cot_thieu_cua_so_cau_truc_cu(tmp_path):
     assert all(x in khoa for x in ('1_1', 'pham van sac', 'aa 000123', 'chuacogiay_01234_1_1'))
 
 
-# ---------- dong_nhanh: đọc thẳng XML của sheet, phải giống hệt iter_rows(values_only=True) ----------
+# ---------- row_nhanh: đọc thẳng XML của sheet, phải giống hệt iter_rows(values_only=True) ----------
 def _hai_cach(p, sheet=None):
-    """(dong_nhanh, iter_rows) của một sheet về cùng dạng [(kiểu, giá trị)…]: bỏ None cuối dòng, bỏ dòng trống."""
+    """(row_nhanh, iter_rows) của một sheet về cùng dạng [(kiểu, giá trị)…]: bỏ None cuối dòng, bỏ dòng trống."""
     wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
     ws = wb[sheet] if sheet else wb.worksheets[0]
-    nhanh, cham = tracker_io.dong_nhanh(wb, ws), [list(r) for r in ws.iter_rows(values_only=True)]
+    nhanh, cham = tracker_io.row_nhanh(wb, ws), [list(r) for r in ws.iter_rows(values_only=True)]
     wb.close()
 
     def gon(rows):
@@ -331,6 +331,6 @@ def test_load_lui_ve_iter_rows_khi_so_co_dang_la(tmp_path):
     mong, _ = tracker_io.load(p)
     _sua_zip(p, lambda x: x.replace('<is><t>1_1</t></is>', '<is><r><t>1_</t></r><r><t>1</t></r></is>', 1))
     wb = openpyxl.load_workbook(p, read_only=True, data_only=True)
-    assert tracker_io.dong_nhanh(wb, wb[T.TRACKER_SHEET]) is None
+    assert tracker_io.row_nhanh(wb, wb[T.TRACKER_SHEET]) is None
     wb.close()
     assert tracker_io.load(p)[0] == mong

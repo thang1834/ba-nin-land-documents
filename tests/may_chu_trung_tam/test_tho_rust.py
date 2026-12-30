@@ -57,7 +57,7 @@ if kb == 'ocr':
     goc = Path(goc)
     tho_ = json.loads((goc / '_tho.json').read_text(encoding='utf-8'))
     nguon = goc / tho_['thu_muc_nguon']
-    dot = cfg.thu_muc_dot(tho_['ma_phien'], dot_dir=cfg.duong_dan(goc, tho_['ma_dia_ban'])['DOT_DIR'])['DOT']
+    dot = cfg.batch_folder(tho_['ma_phien'], batch_dir=cfg.paths(goc, tho_['ma_dia_ban'])['BATCH_DIR'])['BATCH']
     (nguon / 'HS2').mkdir()
     shutil.move(nguon / 'HS2-GCN.pdf', nguon / 'HS2' / 'HS2-GCN.pdf')
     (dot / 'ho_so' / 'HS2').mkdir()
@@ -213,15 +213,15 @@ class Moi:
     """Môi trường chung của một lượt máy thợ: thư mục máy (%LOCALAPPDATA%), script giả, nơi ghi dòng lệnh."""
 
     def __init__(self, tmp, ten, kich_ban, khoa):
-        self.thu_muc = tmp / ten
-        self.thu_muc.mkdir()
+        self.folder = tmp / ten
+        self.folder.mkdir()
         self.script = tmp / 'script_gia.py'
         self.script.write_text(SCRIPT_GIA, encoding='utf-8')
-        self.lenh = self.thu_muc / 'lenh.jsonl'
-        tam = self.thu_muc / 'tam'                  # thư mục tạm riêng: banin-tho dọn thư mục tạm sót lúc khởi động — không đụng %TEMP% thật
+        self.lenh = self.folder / 'lenh.jsonl'
+        tam = self.folder / 'tam'                  # thư mục tạm riêng: banin-tho dọn thư mục tạm sót lúc khởi động — không đụng %TEMP% thật
         tam.mkdir()
-        self.bien = {'LOCALAPPDATA': str(self.thu_muc), 'TRUNG_TAM_KHOA_THO': khoa, 'BANIN_THO_KICH_BAN': kich_ban,
-                     'BANIN_THO_GHI_LENH': str(self.lenh), 'BANIN_THO_DAU': str(self.thu_muc / 'dau.txt'), 'BANIN_THO_TO': str(tmp / 'to.json'),
+        self.bien = {'LOCALAPPDATA': str(self.folder), 'TRUNG_TAM_KHOA_THO': khoa, 'BANIN_THO_KICH_BAN': kich_ban,
+                     'BANIN_THO_GHI_LENH': str(self.lenh), 'BANIN_THO_DAU': str(self.folder / 'dau.txt'), 'BANIN_THO_TO': str(tmp / 'to.json'),
                      'TEMP': str(tam), 'TMP': str(tam)}
 
     def cac_lenh(self):

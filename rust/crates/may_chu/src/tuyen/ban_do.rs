@@ -66,7 +66,7 @@ const TRANG_THAI: [(&str, &str); 8] = [
     ("Không có trong danh sách phân loại", "#9e9e9e"),
     ("TDP khác", "#cfd8dc"),
 ];
-/// config.QUY_DOI_TO — bảng quy đổi tờ dự phòng khi địa bàn chưa khai "quy_doi_to"; test_cua_rust.py giữ khớp config.py.
+/// config.SHEET_CONVERSION — bảng quy đổi tờ dự phòng khi địa bàn chưa khai "quy_doi_to"; test_cua_rust.py giữ khớp config.py.
 const QUY_DOI_TO: &str = r#"{"bac_ninh/viet_yen":{"mac_dinh":[{"to_tu":1,"to_den":54,"cong":100},{"to_tu":55,"to_den":9999,"cong":0}]},"bac_ninh/cam_ly":{"xa_moi":"Cẩm Lý","thon_xa_cu":{"An Đức":"Đan Hội"},"xa_cu":[{"ten":"Cẩm Lý","to_tu":1,"to_den":250,"cong":0},{"ten":"Vũ Xá","to_tu":1,"to_den":47,"cong":129,"to_doi_thua":[130,131,132,133,134,135,136,137,138,147]},{"ten":"Đan Hội","to_tu":1,"to_den":74,"cong":176,"to_doi_thua":[226,227,228,230,231,232,234]}]}}"#;
 /// dạng tờ của app điện thoại (trung_tam/ban_do.DT_DANG)
 const DT_DANG: i64 = 2;

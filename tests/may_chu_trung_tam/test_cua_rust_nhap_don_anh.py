@@ -1,7 +1,7 @@
 """Ảnh của trang Nhập đơn qua cửa Rust (rust/crates/may_chu/src/tuyen_ghi/nhap_don_anh.rs — GĐ5 F của docs/ke-hoach-rust.md, 02/12/2026):
-POST /dia-ban/{id}/nhap-don/anh với mặt thẻ trình duyệt đã cắt (JPEG 1012 × 638): bản Rust đọc QR (`anh::doc_qr`), giữ đúng byte thẻ trong
+POST /dia-ban/{id}/nhap-don/anh với mặt thẻ trình duyệt đã cắt (JPEG 1012 × 638): bản Rust đọc QR (`anh::read_qr`), giữ đúng byte thẻ trong
 phiên, mục ảnh mang `cho` và xếp việc nền `anh_don` cho máy thợ (làm rõ, đọc chữ in khi không có QR); chữ ký chuẩn hóa bằng Rust (điểm ảnh
-trùng `cccd.chuan_chu_ky` của Pillow). Ảnh chưa cắt / PDF nhường bản Python (OpenCV). Bản Python đọc lại phiên Rust ghi mà không xử lý lại
+trùng `cccd.normalize_signature` của Pillow). Ảnh chưa cắt / PDF nhường bản Python (OpenCV). Bản Python đọc lại phiên Rust ghi mà không xử lý lại
 (GET …/nhap-don/phien hai bản trả như nhau). Dữ liệu giả: thẻ vẽ bằng Pillow, mã QR segno với số / tên bịa. Bỏ qua khi chưa dựng nhị phân."""
 
 import hashlib
@@ -62,7 +62,7 @@ def _gui(m, c, kh, id_, loai, b, ten='anh.jpg', qr=()):
 
 def _the_goc(k=4):
     """Thẻ chụp gốc độ phân giải cao (k lần 1012 × 638) có mã QR ô 3 px — thu về thẻ 1012 px thì ô còn ~0,75 px, không đọc được —
-    → (thẻ 1012 px JPEG, vùng phải trên 55 % như cat_trang.ts vungQr, JPEG)."""
+    → (thẻ 1012 px JPEG, vùng phải trên 55 % như cut_page.ts vungQr, JPEG)."""
     segno = pytest.importorskip('segno')
     W, H = 1012 * k, 638 * k
     the = Image.new('RGB', (W, H), (236, 240, 246))
@@ -176,7 +176,7 @@ def test_chu_ky_rust_trung_diem_anh_pillow(may_nd, ten, ky):  # noqa: F811
     assert (r.status_code, r.headers.get('x-banin-cua')) == (200, 'rust'), r.text[:400]
     assert r.json()['anh'] == {'chu_ky': {'cat': False}}
     ra = _diem((_phien(m, id_) / 'chu_ky.png').read_bytes())
-    py = _diem(cccd.chuan_chu_ky(ky))
+    py = _diem(cccd.normalize_signature(ky))
     assert ra.size == py.size and ra.tobytes() == py.tobytes()
     assert _don(m, id_)[3] == []                               # chữ ký không có việc máy thợ
 

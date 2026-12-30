@@ -49,7 +49,7 @@ from trung_tam.loi import INVALID_DATA, ApiError
 KIND_OCR = 'ocr'
 LEASE_SECONDS_WORKER = 300                 # máy thợ gia hạn mỗi phút, thuê 5 phút: máy chết thì việc về hàng đợi sau tối đa 5 phút
 FILE_WORKER = '_tho.json'              # trong gói vùng tạm: thứ máy thợ cần biết (mã phiên, tệp cần kéo, bảng / nguồn lúc dựng)
-SOURCE_DIRS = {'gcn': 'INPUT_HO_SO', 'ddk': 'INPUT_BIEU_MAU_DA_KY'}
+SOURCE_DIRS = {'gcn': 'INPUT_DOSSIER', 'ddk': 'INPUT_SIGNED_FORMS'}
 logger = logging.getLogger('trung_tam.may_tho')
 
 
@@ -108,7 +108,7 @@ def held_job_file(session, device_id, sha256):
 # ------------------------------------------------------------------------------------------------------------ OCR qua 9router: chỉ quản trị viên
 # Người dùng chốt 18/11/2026 ("chạy ocr thì giao tiếp với 9router ở máy (chỉ admin thôi)"): việc gọi model OCR qua 9router — Bước 4 (`ocr`,
 # trừ Chỉ tạo lại bảng rà soát) và Đọc mã khi bật Đối chiếu bằng model OCR (`doi_ten_doc` llm) — chỉ quản trị viên xếp, và chạy ở MÁY THỢ
-# CỦA CHÍNH quản trị viên đó (thiết bị `tho` của tài khoản họ): tham_so.may_tho = id máy (trang gửi tên máy đang mở app — lệnh `ten_may`
+# CỦA CHÍNH quản trị viên đó (thiết bị `tho` của tài khoản họ): tham_so.may_tho = id máy (trang gửi tên máy đang mở app — lệnh `name_machine`
 # của app — khớp tên máy thợ báo lên), không thì tham_so.may_tho_cua = id người (máy thợ nào của họ cũng được, viec.nhan lọc). Máy thợ
 # báo tên máy + tình trạng 9router của nó (kiem_ket_noi) khi hỏi việc (luu_trang_thai); máy chủ không bao giờ tự gọi 9router.
 ONLY_ADMIN_LLM = 'chi_quan_tri_llm'       # 403
@@ -248,7 +248,7 @@ def save_status(session, user, machine):
 # ------------------------------------------------------------------------------------------------------------ xếp việc OCR
 def ocr_session_code(form_position, kind):
     cfg, _, _ = BOOKS.error()
-    return (cfg.phien_ddk_cua if kind == 'ddk' else cfg.phien_ocr_cua)(form_position)
+    return (cfg.dkdd_session_of if kind == 'ddk' else cfg.ocr_session_of)(form_position)
 
 
 def open_ocr_job(session, locality_id, session_code):
@@ -265,9 +265,9 @@ def group_lock(path):
     cfg, _, _ = BOOKS.error()
     from ocr import ingest
     if '/' in path:
-        return cfg.khoa_ma_ho_so(path.split('/', 1)[0])
+        return cfg.dossier_code_key(path.split('/', 1)[0])
     ma, _, _, reason = ingest.parse_name(path)
-    return cfg.khoa_ma_ho_so(ma) if ma and not reason else ''
+    return cfg.dossier_code_key(ma) if ma and not reason else ''
 
 
 def split_batch(all_path, da_ocr, so_lo):
@@ -286,15 +286,15 @@ def split_batch(all_path, da_ocr, so_lo):
 
 
 def _already_ocred(session, locality_id):
-    """Hàm như config.ho_so_da_ocr(chi_ma=…) cho bảng hồ sơ của máy chủ: [mã] → {khoa_ma_ho_so: [{'phien', 'thu_muc', 'json', 'pdf'}]}
+    """Hàm như config.ocr_done_dossier(chi_ma=…) cho bảng hồ sơ của máy chủ: [mã] → {dossier_code_key: [{'phien', 'folder', 'json', 'pdf'}]}
     theo tên phiên — hồ sơ đã có kết quả (bản ghi ho_so) ở mọi phiên OCR của địa bàn; 'pdf' {tên: (số byte, None)} theo ho_so_tep."""
     cfg, _, _ = BOOKS.error()
 
     def done_rows(all_code):
-        needed = {cfg.khoa_ma_ho_so(m) for m in all_code}
+        needed = {cfg.dossier_code_key(m) for m in all_code}
         records = [(i, ma, ph) for i, ma, ph in session.execute(
             select(MODELS.Dossier.id, MODELS.Dossier.ma, MODELS.OcrSession.ma).join(MODELS.OcrSession, MODELS.OcrSession.id == MODELS.Dossier.phien_ocr_id)
-            .where(MODELS.OcrSession.dia_ban_id == locality_id)) if cfg.khoa_ma_ho_so(ma) in needed]
+            .where(MODELS.OcrSession.dia_ban_id == locality_id)) if cfg.dossier_code_key(ma) in needed]
         pdf = {}
         if records:
             for i, name, present in session.execute(select(MODELS.DossierFile.ho_so_id, MODELS.DossierFile.ten, MODELS.FileRecord.co).join(MODELS.FileRecord, MODELS.FileRecord.id == MODELS.DossierFile.tep_id)
@@ -303,7 +303,7 @@ def _already_ocred(session, locality_id):
                     pdf.setdefault(i, {})[name] = (present, None)
         out = {}
         for i, ma, ph in sorted(records, key=lambda x: (x[2], x[1])):
-            out.setdefault(cfg.khoa_ma_ho_so(ma), []).append({'phien': ph, 'thu_muc': ma, 'json': [f'{ma}.json'], 'pdf': pdf.get(i, {})})
+            out.setdefault(cfg.dossier_code_key(ma), []).append({'phien': ph, 'thu_muc': ma, 'json': [f'{ma}.json'], 'pdf': pdf.get(i, {})})
         return out
     return done_rows
 
@@ -316,16 +316,16 @@ def _has_result(session, ocr_session):
 
 def ocr_status(session, locality, form_position, kind='gcn', overwrite=False, plan_case_already_work=False, ocr_again=(), attached_work=False):
     """Bước 4 của một đơn vị trên máy chủ, như /api/luong-ocr/ho-so-don-vi (gcn) và /don-dkdd (ddk) của giao diện trên máy, tính trên
-    hồ sơ quét của máy chủ (bảng ho_so_quet) + hồ sơ đã OCR (bảng ho_so) bằng cùng lõi config.tinh_trang_don_vi_tu_tep /
-    tinh_trang_ddk_tu_tep và core.commands.unit_summary / tom_tat_ddk. → gcn: {loai, don_vi, phien, co_ho_so, co_the_ep, da_lam {co,
+    hồ sơ quét của máy chủ (bảng ho_so_quet) + hồ sơ đã OCR (bảng ho_so) bằng cùng lõi config.unit_status_from_file /
+    dkdd_status_from_file và core.commands.unit_summary / tom_tat_ddk. → gcn: {loai, don_vi, phien, co_ho_so, co_the_ep, da_lam {co,
     ten, canh_bao}, ma_ocr_lai, ma_pdf_moi, o_so, cau}; ddk: {loai, don_vi, phien, co_ho_so, co_the_ep, ma_xa, so_roi, roi (≤ 5),
-    thu_muc, o_so, cau}. Không có ước thời gian (số hồ sơ song song do máy thợ chọn). kem_lam (gcn, dùng nội bộ — xep_ocr): thêm 'lam'
+    folder, o_so, cau}. Không có ước thời gian (số hồ sơ song song do máy thợ chọn). kem_lam (gcn, dùng nội bộ — xep_ocr): thêm 'lam'
     [mã hồ sơ lần này OCR] (ô Chờ OCR)."""
     cfg, _, _ = BOOKS.error()
     from core import commands
-    if cfg.loi_don_vi(form_position):
-        raise ApiError(422, INVALID_DATA, cfg.loi_don_vi(form_position), truong='don_vi')
-    form_position = cfg.ten_don_vi(form_position)
+    if cfg.unit_error(form_position):
+        raise ApiError(422, INVALID_DATA, cfg.unit_error(form_position), truong='don_vi')
+    form_position = cfg.unit_name(form_position)
     files = list(SCAN_RECORDS.read(session, locality.id, kind, form_position))
     session_code = ocr_session_code(form_position, kind)
     ocr_session = session.execute(select(MODELS.OcrSession).where(MODELS.OcrSession.dia_ban_id == locality.id, MODELS.OcrSession.ma == session_code)).scalar()
@@ -333,13 +333,13 @@ def ocr_status(session, locality, form_position, kind='gcn', overwrite=False, pl
     out = {'loai': kind, 'don_vi': form_position, 'phien': session_code}
     if kind == 'ddk':
         folder = f'dau_vao/bieu_mau_da_ky/{form_position}'
-        status = cfg.tinh_trang_ddk_tu_tep(form_position, folder, locality.ma_xa or '', files, done_rows)
+        status = cfg.dkdd_status_from_file(form_position, folder, locality.ma_xa or '', files, done_rows)
         has_force = bool(status['da_ocr']) or _has_result(session, ocr_session)
         out.update(co_ho_so=bool(status['ho_so']), co_the_ep=has_force, ma_xa=status['ma_xa'], so_roi=len(status['roi']), roi=status['roi'][:5], thu_muc=folder)
         if status['ho_so']:
             out.update(commands.ddk_summary(status, overwrite and has_force))
         return out
-    status = cfg.tinh_trang_don_vi_tu_tep(form_position, session_code, None, files, done_rows, lambda: (ocr_session.tong_ket if ocr_session is not None else None) or {})
+    status = cfg.unit_status_from_file(form_position, session_code, None, files, done_rows, lambda: (ocr_session.tong_ket if ocr_session is not None else None) or {})
     data, ng = BOOKS.read_done(session, locality.id)
     has_force = bool(status['da_ocr']) or _has_result(session, ocr_session)
     out.update(co_ho_so=bool(status['ho_so']), co_the_ep=has_force, da_lam={'co': data is not None, 'ten': ng.ten if ng else '', 'canh_bao': ''})
@@ -361,9 +361,9 @@ def queue_ocr(session, user, locality, form_position, kind='gcn', overwrite=Fals
     sap_xep=False: --khong-sap-xep (không tự xếp file rời vào <Mã>/)."""
     check_llm_permission(user)
     cfg, _, _ = BOOKS.error()
-    if cfg.loi_don_vi(form_position):
-        raise ApiError(422, INVALID_DATA, cfg.loi_don_vi(form_position), truong='don_vi')
-    form_position = cfg.ten_don_vi(form_position)
+    if cfg.unit_error(form_position):
+        raise ApiError(422, INVALID_DATA, cfg.unit_error(form_position), truong='don_vi')
+    form_position = cfg.unit_name(form_position)
     if overwrite and ocr_again:
         raise ApiError(422, INVALID_DATA, 'Chọn một trong hai: Ép chạy lại cả đơn vị hoặc OCR lại vài hồ sơ.', truong='ocr_lai')
     if ocr_again and kind != 'gcn':
@@ -375,20 +375,20 @@ def queue_ocr(session, user, locality, form_position, kind='gcn', overwrite=Fals
     if not source:
         raise ApiError(422, 'chua_co_ho_so_quet', f'Đơn vị "{form_position}" chưa có hồ sơ quét nào trên máy chủ — đưa hồ sơ lên trước.')
     if ocr_again:
-        ok_count = {cfg.khoa_ma_ho_so(m): m for m in ocr_status(session, locality, form_position).get('ma_ocr_lai') or ()}
-        wrong = [m for m in ocr_again if cfg.khoa_ma_ho_so(m) not in ok_count]
+        ok_count = {cfg.dossier_code_key(m): m for m in ocr_status(session, locality, form_position).get('ma_ocr_lai') or ()}
+        wrong = [m for m in ocr_again if cfg.dossier_code_key(m) not in ok_count]
         if wrong:
             raise ApiError(422, INVALID_DATA, f'Không OCR lại được {", ".join(wrong[:5])} — chỉ hồ sơ đã OCR ở phiên của đơn vị (tải lại trang rồi '
                          'chọn lại).', truong='ocr_lai')
-        ocr_again = list(dict.fromkeys(ok_count[cfg.khoa_ma_ho_so(m)] for m in ocr_again))
+        ocr_again = list(dict.fromkeys(ok_count[cfg.dossier_code_key(m)] for m in ocr_again))
     new_group = None
     if kind == 'gcn' and not overwrite and not ocr_again and number_machine <= 1:
         # OCR hồ sơ mới trên một máy: gói vùng tạm chỉ chứa nguồn của hồ sơ lần này OCR (ô Chờ OCR — chưa OCR / chưa OCR xong, trừ Biểu 1)
         # + file rời không mã, như một lô (19/11/2026: 16 hồ sơ mới Trung Tâm mà máy thợ kéo 2032 tệp). Hồ sơ đã OCR không kéo: Bước 4
-        # vốn bỏ qua chúng; manifest giữ mục cũ, tong_ket cộng dồn. Không có hồ sơ nào cần OCR (chỉ bù bảng) → giữ cả thư mục.
+        # vốn bỏ qua chúng; manifest giữ mục cũ, total_result cộng dồn. Không có hồ sơ nào cần OCR (chỉ bù bảng) → giữ cả thư mục.
         work = ocr_status(session, locality, form_position, plan_case_already_work=plan_case_already_work, attached_work=True).get('lam') or []
         if work:
-            new_group = sorted({cfg.khoa_ma_ho_so(m) for m in work} | ({''} if any(group_lock(d) == '' for d in source) else set()))
+            new_group = sorted({cfg.dossier_code_key(m) for m in work} | ({''} if any(group_lock(d) == '' for d in source) else set()))
     session_code = ocr_session_code(form_position, kind)
     session.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{locality.id}:{session_code}'})
     if open_jobs := open_ocr_job(session, locality.id, session_code):
@@ -400,7 +400,7 @@ def queue_ocr(session, user, locality, form_position, kind='gcn', overwrite=Fals
     participate_number.update(worker_machine_mismatch(session, user, machine_name, case_group=number_machine > 1))
     batch = [None]
     if number_machine > 1:
-        da_ocr = {cfg.khoa_ma_ho_so(m) for m in session.execute(
+        da_ocr = {cfg.dossier_code_key(m) for m in session.execute(
             select(MODELS.Dossier.ma).join(MODELS.OcrSession, MODELS.OcrSession.id == MODELS.Dossier.phien_ocr_id).where(MODELS.OcrSession.dia_ban_id == locality.id)).scalars()}
         batch = split_batch(source, da_ocr, number_machine)
     if len(batch) == 1:
@@ -429,7 +429,7 @@ def queue_recreate(session, user, locality, session_code):
     session.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{locality.id}:{session_code}'})
     if open_jobs := open_ocr_job(session, locality.id, session_code):
         raise ApiError(409, JOBS.DA_CO, 'Phiên này đang có việc OCR chờ hoặc đang chạy — chờ xong (hoặc hủy) rồi xếp lại.', hien_tai=JOBS.job_out(open_jobs[0]))
-    kind = 'ddk' if session_code.startswith(cfg.PHIEN_DDK_TIEN_TO) else 'gcn'
+    kind = 'ddk' if session_code.startswith(cfg.DKDD_SESSION_PREFIX) else 'gcn'
     participate_number = {'chi_tao_ra_soat': True, 'don_vi': str((ocr_session.manifest or {}).get('don_vi') or ''), 'loai': kind, 'ma_phien': session_code,
                'ghi_de': False, 'ocr_lai': [], 'ke_ca_da_lam': False}
     return JOBS.create(session, user.user.id, locality.id, KIND_OCR, participate_number, ocr_session.id, f'ocr:{session_code}')
@@ -473,7 +473,7 @@ def normalize_ocr_job(session, v):
         return False
     cfg, _, _ = BOOKS.error()
     kind = 'ddk' if ts.get('loai_ho_so') == 'ddk' else 'gcn'
-    form_position = cfg.ten_don_vi(ts['thon'])
+    form_position = cfg.unit_name(ts['thon'])
     present = dict(session.execute(select(MODELS.FileRecord.sha256, MODELS.FileRecord.co).where(MODELS.FileRecord.sha256.in_(
         [t['sha256'] for h in ts.get('ho_so') or () for t in h.get('tep') or ()] or ['']))).all())
     all_file = [(f'{h["ma"]}/{t["ten"]}', t['sha256'], present.get(t['sha256'], 0)) for h in ts.get('ho_so') or () for t in h.get('tep') or ()]
@@ -491,7 +491,7 @@ def normalize_ocr_job(session, v):
 
 # ------------------------------------------------------------------------------------------------------------ gói vùng tạm Bước 4
 def _candidate_code(path):
-    """Các mã hồ sơ một file nguồn có thể mang (tên thư mục, mã trong tên file) → tập khóa so (config.khoa_ma_ho_so)."""
+    """Các mã hồ sơ một file nguồn có thể mang (tên thư mục, mã trong tên file) → tập khóa so (config.dossier_code_key)."""
     cfg, _, _ = BOOKS.error()
     from ocr import ingest
     *parent, name = path.split('/')
@@ -499,7 +499,7 @@ def _candidate_code(path):
     ma, _, _, reason = ingest.parse_name(name)
     if ma and not reason:
         candidate.add(ma)
-    return {cfg.khoa_ma_ho_so(x) for x in candidate if x}
+    return {cfg.dossier_code_key(x) for x in candidate if x}
 
 
 def build_ocr_package(session, v, root):
@@ -524,25 +524,25 @@ def build_ocr_package(session, v, root):
     source_key = set().union(*(_candidate_code(d) for d in source)) if source else set()
     tables = []
     for ocr_session in session.execute(select(MODELS.OcrSession).where(MODELS.OcrSession.dia_ban_id == locality.id)).scalars():
-        td = cfg.thu_muc_dot(ocr_session.ma, dot_dir=dd['DOT_DIR'])
+        td = cfg.batch_folder(ocr_session.ma, batch_dir=dd['BATCH_DIR'])
         records = [(h.id, h.ma) for h in session.execute(select(MODELS.Dossier.id, MODELS.Dossier.ma).where(MODELS.Dossier.phien_ocr_id == ocr_session.id))]
-        needs_pdf = {i: ma for i, ma in records if cfg.khoa_ma_ho_so(ma) in source_key}       # bản đã OCR của hồ sơ nguồn: Bước 4 so PDF
+        needs_pdf = {i: ma for i, ma in records if cfg.dossier_code_key(ma) in source_key}       # bản đã OCR của hồ sơ nguồn: Bước 4 so PDF
         if ocr_session.ma == session_code:
             if ocr_session.manifest is not None:
                 STEP_RUNNER._write_json(td['MANIFEST'], ocr_session.manifest)
             if ocr_session.tong_ket is not None:
-                STEP_RUNNER._write_json(td['TONG_KET'], ocr_session.tong_ket)
-            reader = STEP_RUNNER.write_dossier_json(session, ocr_session, td['DOT'])
+                STEP_RUNNER._write_json(td['SUMMARY'], ocr_session.tong_ket)
+            reader = STEP_RUNNER.write_dossier_json(session, ocr_session, td['BATCH'])
             for table_name in [b['ten'] for b in REVIEW.tables(session, [ocr_session.id]).get(ocr_session.id, [])]:
-                STEP_RUNNER.write_table(session, ocr_session, table_name, td['DOT'] / table_name, reader)
+                STEP_RUNNER.write_table(session, ocr_session, table_name, td['BATCH'] / table_name, reader)
                 tables.append(table_name)
         elif needs_pdf:
-            STEP_RUNNER.write_dossier_json(session, ocr_session, td['DOT'], only_code=list(needs_pdf.values()))
+            STEP_RUNNER.write_dossier_json(session, ocr_session, td['BATCH'], only_code=list(needs_pdf.values()))
         if needs_pdf:
             for ma, name, sha256, present in session.execute(
                     select(MODELS.Dossier.ma, MODELS.DossierFile.ten, MODELS.FileRecord.sha256, MODELS.FileRecord.co).join(MODELS.DossierFile, MODELS.DossierFile.ho_so_id == MODELS.Dossier.id)
                     .join(MODELS.FileRecord, MODELS.FileRecord.id == MODELS.DossierFile.tep_id).where(MODELS.Dossier.id.in_(list(needs_pdf)))):
-                path = ingest.result_dossier_folder(td['DOT'], ma) / name
+                path = ingest.result_dossier_folder(td['BATCH'], ma) / name
                 file_entry.append({'duong': path.relative_to(root).as_posix(), 'sha256': sha256, 'co': present})
     worker = {'viec_id': v.id, 'tham_so': ts, 'ma_dia_ban': locality.ma, 'dia_ban_id': locality.id, 'ma_phien': session_code, 'don_vi': form_position, 'loai': kind,
            'thu_muc_nguon': source_dir.relative_to(root).as_posix(), 'nguon': {d: s for d, (s, _) in source.items()}, 'tep': file_entry,
@@ -657,7 +657,7 @@ def merge_three_way(root, of_batch, show):
     if isinstance(of_batch, count) and not isinstance(of_batch, bool) and all(x is None or (isinstance(x, count) and not isinstance(x, bool))
                                                                      for x in (root, show)):
         result = (show or 0) + of_batch - (root or 0)
-        # số thực của tong_ket chỉ có 'giay' của khối 'llm' (số đếm lời gọi model, Bước 4 ghi 1 chữ số lẻ — llm_ocr.add_counters): làm tròn
+        # số thực của total_result chỉ có 'giay' của khối 'llm' (số đếm lời gọi model, Bước 4 ghi 1 chữ số lẻ — llm_ocr.add_counters): làm tròn
         # như nơi ghi, không để nhiễu nhị phân (17.900000000000002)
         return round(result, 1) if isinstance(result, float) else result
     return of_batch
@@ -748,7 +748,7 @@ LOCALITY_PLACEHOLDER = '{dia_ban}'                       # trong đối số: th
 STEP1_KINDS = ('phan_loai', 'tach_thon', 'tach_thon_cu')
 
 
-STEP1_OWNER_FILTERS = {'co_chu': 'đã có chủ', 'can_quy_chu': 'cần quy chủ'}    # nhãn = hậu tố tên file của script (1_process_land_data.LOC_CHU)
+STEP1_OWNER_FILTERS = {'co_chu': 'đã có chủ', 'can_quy_chu': 'cần quy chủ'}    # nhãn = hậu tố tên file của script (1_process_land_data.FILTER_OWNER)
 OVERWRITE_STEP1 = 'ghi_de_buoc1'          # 409 — phiên đã có kết quả Bước 1 mà trang chưa cho người dùng thấy cảnh báo ghi đè
 
 
@@ -761,7 +761,7 @@ def _dash_error(value, name):
 def step1_session_code_error(batch):
     """Câu lỗi của một mã phiên Bước 1 ('' khi dùng được) — như ui/api/chay_buoc.phien_excel của giao diện trên máy."""
     cfg, _, _ = BOOKS.error()
-    return cfg.loi_ma_phien(batch) or _dash_error(batch, 'Mã phiên')
+    return cfg.session_code_error(batch) or _dash_error(batch, 'Mã phiên')
 
 
 def step1_sessions(session, store, locality_id):
@@ -776,7 +776,7 @@ def step1_sessions(session, store, locality_id):
         if not m:
             continue
         p = by_key.setdefault(m[1], {'tdp': '', 'moc': ''})
-        if m[2] == cfg.PHAN_LOAI_FILE:
+        if m[2] == cfg.CLASSIFICATION_FILE:
             p['moc'] = x['sua_luc']
         elif m[2] == 'phan_loai.json' and store is not None:
             try:
@@ -802,13 +802,13 @@ def step1_list(session, store, locality):
 
 def step1_tdp_list(session, store, locality_id):
     """TDP đã có Bước 1 trên máy chủ (như paths.list_tdp của máy): TDP của các phiên trong cây tệp (mới nhất trước) rồi TDP của bảng
-    phan_loai_thua (máy quản trị đẩy lên) — gom theo config.chuan_tdp, giữ tên gặp trước."""
+    phan_loai_thua (máy quản trị đẩy lên) — gom theo config.normalize_tdp, giữ tên gặp trước."""
     from trung_tam import ban_do as BDT
     cfg = BOOKS.error()[0]
     out = {}
     for t in [t for _, t in step1_sessions(session, store, locality_id)] + BDT.tdp_list(session, locality_id):
         if t:
-            out.setdefault(cfg.chuan_tdp(t), t)
+            out.setdefault(cfg.normalize_tdp(t), t)
     return list(out.values())
 
 
@@ -822,7 +822,7 @@ def step1_context(session, store, locality, new=''):
     data, ng = BOOKS.read_done(session, locality.id)
     return {'danh_sach': items, 'tdp_theo_file': commands.tdp_from_file(items, new),
             'da_lam': {'co': data is not None, 'ten': ng.ten if ng else '', 'sheet': ng.sheet if ng else '',
-                       'so_ma': len(data.ma) if data else 0, 'so_thua': len(data.to_thua) if data else 0}}
+                       'so_ma': len(data.ma) if data else 0, 'so_thua': len(data.sheet_parcel) if data else 0}}
 
 
 def step1_params(session, locality, store=None, type='phan_loai', batch='', new='', old='', already_process='', already_process_sheet='', tdp='',
@@ -866,9 +866,9 @@ def step1_params(session, locality, store=None, type='phan_loai', batch='', new=
             raise ApiError(422, INVALID_DATA, error, truong='da_xu_ly_sheet')
         tdp = ' '.join(cfg.nfc(tdp or '').split())
         if tdp:
-            if error := cfg.loi_don_vi(tdp) or _dash_error(tdp, 'Tên tổ dân phố'):
+            if error := cfg.unit_error(tdp) or _dash_error(tdp, 'Tên tổ dân phố'):
                 raise ApiError(422, INVALID_DATA, error.replace('đơn vị OCR', 'tổ dân phố'), truong='tdp')
-            tdp = next((t for t in step1_tdp_list(session, store, locality.id) if cfg.chuan_tdp(t) == cfg.chuan_tdp(tdp)), tdp)
+            tdp = next((t for t in step1_tdp_list(session, store, locality.id) if cfg.normalize_tdp(t) == cfg.normalize_tdp(tdp)), tdp)
         participate_number.update({'da_xu_ly_sheet': sheet, 'tdp': tdp})
         if already_work_locality:
             if BOOKS.read_done(session, locality.id)[1] is None:
@@ -876,7 +876,7 @@ def step1_params(session, locality, store=None, type='phan_loai', batch='', new=
                              'đưa danh sách đã làm của địa bàn lên.', truong='da_xu_ly')
             participate_number['da_lam_dia_ban'] = True
     else:
-        if TDB.one_file(session, locality.id, f'dot/{batch}/phan_loai/{cfg.PHAN_LOAI_FILE}') is None:
+        if TDB.one_file(session, locality.id, f'dot/{batch}/phan_loai/{cfg.CLASSIFICATION_FILE}') is None:
             raise ApiError(422, 'chua_co_tep', 'Địa bàn chưa có danh sách phân loại trên máy chủ — chạy Bước 1 chế độ Phân loại trước.', truong='dot')
         participate_number['loc_chu'] = filter_owner
     return participate_number
@@ -900,11 +900,11 @@ def step1_warning(session, locality, ts):
         if missing:
             warn.append(f'{cap_dia_ban.first_hamlet(locality)} chưa khai tờ bản đồ (không có file): {", ".join(missing)}')
         suffix = f' phân loại đất - {filtered}.xlsx' if filtered else ' phân loại đất.xlsx'
-        if any(d.endswith(suffix) for d in TDB.read(session, locality.id, pl + (cfg.PHAN_LOAI_THEO_THON_CU if old else cfg.PHAN_LOAI_THEO_THON) + '/')):
+        if any(d.endswith(suffix) for d in TDB.read(session, locality.id, pl + (cfg.CLASSIFICATION_BY_OLD_VILLAGE if old else cfg.CLASSIFICATION_BY_VILLAGE) + '/')):
             warn.append(f'Đã có file tách theo {name}' + (f' (chỉ thửa {filtered})' if filtered else '') + f' — chạy lại ghi đè file của từng {name}')
         return warn, False
     warn = ['Phân loại xong tự chạy Bước 2: thêm thửa mới vào sổ theo dõi — dữ liệu nhập tay trong sổ giữ nguyên']
-    overwrite = TDB.one_file(session, locality.id, pl + cfg.PHAN_LOAI_FILE) is not None
+    overwrite = TDB.one_file(session, locality.id, pl + cfg.CLASSIFICATION_FILE) is not None
     if overwrite:
         warn.append(f'{commands.STEP1_OVERWRITE_NOTE} — sẽ bị ghi đè')
         if mismatch := commands.tdp_mismatch_warning(ts['moi'], ts['tdp'], locality.ten_xa):
@@ -988,7 +988,7 @@ def build_step0_area(session, store, root, locality, ts):
     (dòng "Sổ theo dõi: có …") — không kéo nội dung nào không cần."""
     from trung_tam import tep_dia_ban as TDB
     dd = STEP_RUNNER.build_locality(session, root, locality)
-    folder = Path(dd['DIA_BAN_PATH']).parent
+    folder = Path(dd['LOCALITY_PATH']).parent
     change_number = ['--luong', 'excel', '--dot', ts['dot']]
     for name, present in (('moi', '--moi'), ('cu', '--cu'), ('da_xu_ly', '--da-xu-ly')):
         if ts.get(name):
@@ -1011,10 +1011,10 @@ def build_step0_area(session, store, root, locality, ts):
             (folder / path).parent.mkdir(parents=True, exist_ok=True)
             (folder / path).touch()
     for ma in sessions:
-        (Path(dd['DOT_DIR']) / ma).mkdir(parents=True, exist_ok=True)
+        (Path(dd['BATCH_DIR']) / ma).mkdir(parents=True, exist_ok=True)
     if session.execute(select(MODELS.ParcelTracking.id).where(MODELS.ParcelTracking.dia_ban_id == locality.id).limit(1)).first() is not None:
-        Path(dd['THEO_DOI_PATH']).parent.mkdir(parents=True, exist_ok=True)
-        Path(dd['THEO_DOI_PATH']).touch()
+        Path(dd['TRACKING_PATH']).parent.mkdir(parents=True, exist_ok=True)
+        Path(dd['TRACKING_PATH']).touch()
     return change_number, folder
 
 
@@ -1022,8 +1022,8 @@ def run_step0(root, locality_code, change_number):
     """Chạy scripts/0_kiem_tra.py trên vùng tạm → (mã thoát, toàn bộ chữ script in ra) — như bo_chay.chay_buoc_5."""
     cfg, _, _ = BOOKS.error()
     import lenh_rust
-    command = lenh_rust.lenh(STEP_RUNNER.PROJECT_ROOT / 'scripts' / '0_kiem_tra.py', change_number)
-    env = {**os.environ, cfg.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': locality_code, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local'}
+    command = lenh_rust.command(STEP_RUNNER.PROJECT_ROOT / 'scripts' / '0_kiem_tra.py', change_number)
+    env = {**os.environ, cfg.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': locality_code, 'PYTHONIOENCODING': 'utf-8', cfg.STORE_BACKEND_ENV: 'local'}
     try:
         p = subprocess.run(command, env=env, cwd=str(STEP_RUNNER.PROJECT_ROOT), capture_output=True, text=True, encoding='utf-8', errors='replace',
                            timeout=STEP0_TIMEOUT)
@@ -1182,7 +1182,7 @@ def plan(session, v):
             change_number += ['--da-xu-ly', f'{LOCALITY_PLACEHOLDER}/dau_vao/excel/{ng.ten}', '--da-xu-ly-sheet', ng.sheet]
         if ts.get('tdp'):
             change_number += ['--tdp', ts['tdp']]
-        pull += list(TDB.read(session, v.dia_ban_id, f'ban_do/{cfg.BAN_DO_NHAT_KY_FILE}'))     # quy chủ đã ghi: Bước 1 áp lại sau khi dựng file
+        pull += list(TDB.read(session, v.dia_ban_id, f'ban_do/{cfg.MAP_JOURNAL_FILE}'))     # quy chủ đã ghi: Bước 1 áp lại sau khi dựng file
     else:
         change_number += ['--tach-theo-thon-cu' if ts['kieu'] == 'tach_thon_cu' else '--tach-theo-thon']
         if ts.get('loc_chu', 'tat_ca') != 'tat_ca':
@@ -1198,7 +1198,7 @@ def build_step_package(session, v, root):
     root = Path(root)
     locality = session.get(MODELS.Locality, v.dia_ban_id)
     dd = STEP_RUNNER.build_locality(session, root, locality)
-    folder = Path(dd['DIA_BAN_PATH']).parent
+    folder = Path(dd['LOCALITY_PATH']).parent
     kh = plan(session, v)
     file_entry, before = [], {}
     for path in kh['keo']:
@@ -1267,7 +1267,7 @@ def write_classification_after_step1(session, user, v, store):
     BD, cfg, paths = BDT.error()
     batch = v.tham_so['dot']
     folder = f'dot/{batch}/phan_loai/'
-    file_entry = TDB.one_file(session, v.dia_ban_id, folder + cfg.PHAN_LOAI_FILE)
+    file_entry = TDB.one_file(session, v.dia_ban_id, folder + cfg.CLASSIFICATION_FILE)
     if file_entry is None or store is None:
         return {'loi': 'Máy chủ không có danh sách phân loại vừa chạy — số Bước 1 ở trang Tiến độ và Bản đồ chưa đổi.'}
     try:
@@ -1288,7 +1288,7 @@ def write_classification_after_step1(session, user, v, store):
     for t, session_code, ma, value in session.execute(
             select(MODELS.ParcelClassification.tdp, MODELS.ParcelClassification.phien, MODELS.ParcelClassification.ma_to_thua, MODELS.ParcelClassification.gia_tri)
             .where(MODELS.ParcelClassification.dia_ban_id == db.id).order_by(MODELS.ParcelClassification.thu_tu_tdp, MODELS.ParcelClassification.id)):
-        if cfg.chuan_tdp(t) != cfg.chuan_tdp(tdp):
+        if cfg.normalize_tdp(t) != cfg.normalize_tdp(tdp):
             other.setdefault(t, {'tdp': t, 'phien': session_code, 'dong': {}})['dong'][ma] = value
     owner_fix = dict(session.execute(select(MODELS.ParcelOwnerAssignment.ma_to_thua, MODELS.ParcelOwnerAssignment.gia_tri).where(MODELS.ParcelOwnerAssignment.dia_ban_id == db.id)).all())
     BDT.apply_classification(session, db, [{'tdp': tdp, 'phien': batch, 'dong': row}, *other.values()], owner_fix)
@@ -1391,7 +1391,7 @@ def save_info(session, user, info):
 
 
 def rename_worker_machines(session):
-    """Máy thợ còn hiệu lực có thư mục đổi tên → [{id, ten, dung_cuoi_luc, thu_muc: [{goc, con: [{ten, so_pdf}]}]}]."""
+    """Máy thợ còn hiệu lực có thư mục đổi tên → [{id, ten, dung_cuoi_luc, folder: [{goc, con: [{ten, so_pdf}]}]}]."""
     return [{'id': tb.id, 'ten': tb.ten, 'dung_cuoi_luc': tb.dung_cuoi_luc.isoformat(), 'thu_muc': (tb.thong_tin or {}).get('thu_muc_doi_ten') or []}
             for tb in session.execute(select(MODELS.Device).where(MODELS.Device.loai == 'tho', MODELS.Device.thu_hoi_luc.is_(None))
                                     .order_by(MODELS.Device.id)).scalars()
@@ -1409,10 +1409,10 @@ def _absolute_path(d):
 
 def queue_rename(session, user, locality, kind, worker_machine, root, folder='', llm=False, gcn=False, parallel=2, edit=None, read_again=False, path='',
                 machine_name=''):
-    """Xếp việc đọc mã (`doi_ten_doc`) / đổi tên (`doi_ten_doi`) cho thư mục `<goc>/<thu_muc>` ở máy thợ `may_tho`. Máy thợ không còn / không
+    """Xếp việc đọc mã (`doi_ten_doc`) / đổi tên (`doi_ten_doi`) cho thư mục `<goc>/<folder>` ở máy thợ `may_tho`. Máy thợ không còn / không
     khai thư mục đó → 422. Một thư mục một việc mở (khoa_trung theo máy + thư mục: không đổi tên khi đang đọc). doc_lai (chỉ việc đọc):
     Đọc lại từ đầu — máy thợ bỏ kết quả máy đọc đã nhớ của thư mục rồi đọc lại, mã đã duyệt được giữ.
-    18/11/2026: duong_dan — thư mục BẤT KỲ trên máy của quản trị viên (chỉ quản trị viên, 403): việc nhắm máy thợ của chính họ (may_tho
+    18/11/2026: paths — thư mục BẤT KỲ trên máy của quản trị viên (chỉ quản trị viên, 403): việc nhắm máy thợ của chính họ (may_tho
     của họ, không thì máy thợ cùng ten_may / đang chạy — chon_may_tho), máy thợ chỉ nhận khi chính chủ nó xếp. llm (Đối chiếu bằng model
     OCR — gọi 9router): chỉ quản trị viên, và chỉ trên máy thợ của chính họ (422 nếu máy thợ chọn là của người khác)."""
     if llm and kind == KIND_RENAME_READ:
@@ -1454,9 +1454,9 @@ def queue_rename(session, user, locality, kind, worker_machine, root, folder='',
 
 def rename_plan(v, gcn=False, edit=None):
     """Kế hoạch đổi tên của việc đọc mã / đổi tên đã xong `v`, tính lại theo ô sửa trên bảng (`sua` {khóa dòng: {ma?, doi?}}) và kiểu tên
-    (`gcn`) bằng đúng lõi scripts/doi_ten_gcn.py (tinh_lai: trùng tên mới, mã gõ sai dạng, file trùng mã chuyển vào _trung — như trang
+    (`gcn`) bằng đúng lõi scripts/doi_ten_gcn.py (recalculate: trùng tên mới, mã gõ sai dạng, file trùng mã chuyển vào _trung — như trang
     trên máy tính lại ở /api/doi-ten/ke-hoach). Thư mục nằm ở máy thợ, nên dựng từ các dòng kế hoạch máy thợ đã trả (chúng mang đủ khóa
-    NEN của lõi) + tên đang có trong _trung. → {bang: [dòng bảng], tom_tat, chu_thich, se_doi, so_tach, xem_truoc}. Việc chưa có kế
+    NEN của lõi) + tên đang có trong _trung. → {bang: [dòng bảng], summary, chu_thich, se_doi, so_tach, xem_truoc}. Việc chưa có kế
     hoạch → 409 chua_co_ke_hoach; kết quả của máy thợ bản trước 17/11/2026 (dòng thiếu khóa NEN) → 409 may_tho_cu."""
     from trung_tam import ra_soat as RS
     REVIEW.error()
@@ -1465,15 +1465,15 @@ def rename_plan(v, gcn=False, edit=None):
     base_rows = result.get('ke_hoach')
     if v.loai not in (KIND_RENAME_READ, KIND_RENAME_CHANGE) or v.trang_thai != 'xong' or not isinstance(base_rows, list):
         raise ApiError(409, 'chua_co_ke_hoach', 'Việc này chưa có kế hoạch đổi tên — bấm Đọc mã.')
-    if any(not isinstance(d, dict) or any(k not in d for k in dt.NEN) for d in base_rows):
+    if any(not isinstance(d, dict) or any(k not in d for k in dt.BASE_FIELDS) for d in base_rows):
         raise ApiError(409, 'may_tho_cu', 'Kế hoạch này do máy thợ bản cũ lập nên chưa kiểm được trùng tên mới — báo quản trị viên cập nhật máy '
                      'thợ rồi bấm Đọc mã lại.')
     key = {d['khoa'] for d in base_rows}
-    kh = dt.tinh_lai(base_rows, {k: s for k, s in (edit or {}).items() if k in key}, gcn, result.get('trung_da_co') or ())
+    kh = dt.recalculate(base_rows, {k: s for k, s in (edit or {}).items() if k in key}, gcn, result.get('trung_da_co') or ())
     table = [{'ten': d['ten'], 'khoa': d['khoa'], 'tach': d['tach'], 'trang': d['trang'], 'ma_may': d['ma_may'], 'anh': d['anh'], 'doi': d['doi'],
-             'ma': d['ma'], 'ten_moi': d['ten_moi'], 'tinh_trang': dt.TEN_TINH_TRANG[d['tinh_trang']], 'khoa_tt': d['tinh_trang'],
-             'ghi_chu': d['ghi_chu'], 'doi_duoc': d['tinh_trang'] in dt.DOI_DUOC} for d in kh]
-    return {'bang': table, **dt.tom_tat_ke_hoach(kh)}
+             'ma': d['ma'], 'ten_moi': d['ten_moi'], 'tinh_trang': dt.STATUS_NAME[d['tinh_trang']], 'khoa_tt': d['tinh_trang'],
+             'ghi_chu': d['ghi_chu'], 'doi_duoc': d['tinh_trang'] in dt.RENAMEABLE} for d in kh]
+    return {'bang': table, **dt.plan_summary(kh)}
 
 
 def apply_map_sheet(session, user, v, store, all_file):

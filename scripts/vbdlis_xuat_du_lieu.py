@@ -36,7 +36,7 @@ def main(argv=None):
                         help='file JSON danh sách TB (hình dạng skill)')
     parser.add_argument('--cau-hinh', dest='config_json', metavar='CAU_HINH', required=True,
                         help='file JSON cấu hình VBDLIS của địa bàn')
-    parser.add_argument('--dot', dest='batch_name', metavar='DOT', required=True,
+    parser.add_argument('--dot', dest='batch_name', metavar='BATCH', required=True,
                         help='tên đợt (ghép vào tên file sau khi làm sạch: bỏ dấu, khoảng trắng thành -, docs/quy-uoc-ten-file.md)')
     parser.add_argument('--phan', dest='part_count', metavar='PHAN', type=int, default=1,
                         help='số phần chia (cân theo số thửa)')

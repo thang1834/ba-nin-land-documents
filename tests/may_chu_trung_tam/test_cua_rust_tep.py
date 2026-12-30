@@ -89,7 +89,7 @@ def _thu_muc(tm):
         for t, nd in bo.items():
             _ghi(goi / 'ban_tho' / ban_tho / t, nd)
         _ghi(goi / 'ban_tho' / ban_tho / 'SHA256SUMS', _ke_tho(bo))
-    _ghi(goi / 'ban_tho' / 'HIEN_TAI', f'{BAN_THO}\n'.encode())
+    _ghi(goi / 'ban_tho' / 'CURRENT', f'{BAN_THO}\n'.encode())
     return dict(web_dist=str(dist), web_dist_cu=str(cu), kho_tep=str(kho), ban_app=str(ban), goi_ma=str(goi))
 
 
@@ -174,7 +174,7 @@ def _dang_nhap(m):
     ds = ['/api/v1/goi-ma/BaNin', '/api/v1/goi-ma/BaNin_RaSoat', '/api/v1/goi-ma/BaNin_Drive', '/api/v1/goi-ma/Khac', '/api/v1/goi-ma/BaNin/tep/ma-1.zip',
           '/api/v1/goi-ma/BaNin/tep/rs.zip', '/api/v1/goi-ma/BaNin/tep/khong.zip', '/api/v1/goi-ma/BaNin_Drive/tep/m.zip',
           *[f'/api/v1/tho/tep/{s}' for s in (SHA[1], SHA[6], SHA[9], 'A' * 64, 'x')]]
-    ds += ['/api/v1/tho/ban-rust', *[f'/api/v1/tho/ban-rust/{BAN_THO}/tep/{t}' for t in (*BO_THO, 'SHA256SUMS', 'HIEN_TAI', 'khac.exe', '.', 'NGUON.')],
+    ds += ['/api/v1/tho/ban-rust', *[f'/api/v1/tho/ban-rust/{BAN_THO}/tep/{t}' for t in (*BO_THO, 'SHA256SUMS', 'CURRENT', 'khac.exe', '.', 'NGUON.')],
            f'/api/v1/tho/ban-rust/{BAN_THO_CU}/tep/banin-tho.exe', f'/api/v1/tho/ban-rust/{BAN_THO_CU}/tep/banin.exe',
            f'/api/v1/tho/ban-rust/{"0" * 12}/tep/banin.exe', f'/api/v1/tho/ban-rust/{BAN_THO.upper()}/tep/banin.exe', '/api/v1/tho/ban-rust/x/tep/y']
     ds += [f'/api/v1/don/{i}/tep/{loai}' for i in [*don, 999999999] for loai in ('don', 'cccd', 'chu_ky', 'truoc', 'sau', 'chu_ky_cho', 'khac')]
@@ -291,7 +291,7 @@ def test_xem_giay_to_ghi_nhat_ky_nhu_python(may):
             ra_rs, dong_rs = _chay_xem(may, rs, ds)
             if time.localtime().tm_hour == gio_truoc:
                 break
-    # 500 cả hai phía mà cửa chuyển nguyên (Python lỗi với `anh` dạng lạ của dữ liệu gieo): mã lỗi ngẫu nhiên mỗi lần, như _so
+    # 500 cả hai phía mà cửa chuyển nguyên (Python lỗi với `anh` dạng lạ của dữ liệu gieo): mã lỗi ngẫu nhiên mỗi lần, như _number
     lech = [(d, kq) for (d, _), a, b in zip(ds, ra_py, ra_rs)
             if not (a.status_code == b.status_code == 500 and 'x-banin-cua' not in b.headers)
             and (kq := so_cua.so(a, b) or (['byte'] if a.content != b.content else []))]
