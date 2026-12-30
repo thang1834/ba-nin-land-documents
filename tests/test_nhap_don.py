@@ -271,7 +271,7 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
             'dia_chi': 'Thôn An Đức, Cẩm Lý, Bắc Ninh', 'nguon': 'qr'}
     ma = 'CHUACOGIAY_07519_23_67'
     DD.save_dossier(pdf, gt, ma, 'An Đức', dd)
-    kq = don_phien.ghi_phien(ma, 'An Đức', dd, 'dat_o', d, cccd)
+    kq = don_phien.write_session(ma, 'An Đức', dd, 'dat_o', d, cccd)
     td = cfg.thu_muc_dot('ddk_an_duc')
     assert kq == {'phien': 'ddk_an_duc', 'so_dong': 1, 'ra_soat': 'ra_soat.xlsx', 'json': f'dot/ddk_an_duc/ho_so/{ma}/{ma}.json'}
     hs = json.loads((td['HO_SO'] / ma / f'{ma}.json').read_text(encoding='utf-8'))
@@ -285,7 +285,7 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     mf = json.loads(td['MANIFEST'].read_text(encoding='utf-8'))
     assert mf['loai'] == 'DDK' and mf['don_vi'] == 'An Đức' and mf['lan_chay'][0]['nguon'] == 'nhap_don' and len(mf['files']) == 2
     bang = {x['_id']: x for x in review.read_review(td['RA_SOAT'], full=True)}
-    assert bang[f'{ma}#1']['_trang_thai'] == review.STATUS_DA and bang[f'{ma}#1']['_ghi_chu_kiem'] == don_phien.GHI_CHU_NHAP_DON
+    assert bang[f'{ma}#1']['_trang_thai'] == review.STATUS_DA and bang[f'{ma}#1']['_ghi_chu_kiem'] == don_phien.TYPED_FORM_NOTE
     assert hen and hen[0][0] == 'ddk_an_duc'
     tt = cfg.tinh_trang_ddk('An Đức')
     assert tt['da_ocr'] == {ma: ['ddk_an_duc']} and tt['chua_ocr'] == []
@@ -293,7 +293,7 @@ def test_ghi_phien_ddk_tu_du_lieu_go_khong_ocr(dia_ban_tam, monkeypatch, capsys,
     ma2 = 'CHUACOGIAY_07519_9_5'
     DD.save_dossier(pdf, None, ma2, 'An Đức', dd)
     d2 = _du(cac_thua=[{'thua': '5', 'to': '9', 'dien_tich': '300', 'loai_dat': 'LUC'}, {'thua': '6', 'to': '9', 'dien_tich': '200', 'loai_dat': 'BHK'}])
-    kq2 = don_phien.ghi_phien(ma2, 'An Đức', dd, 'nnN', d2, {})
+    kq2 = don_phien.write_session(ma2, 'An Đức', dd, 'nnN', d2, {})
     assert kq2['so_dong'] == 2
     bang = {x['_id']: x for x in review.read_review(td['RA_SOAT'], full=True)}
     assert sorted(bang) == [f'{ma}#1', f'{ma2}#1', f'{ma2}#2'] and all(x['_trang_thai'] == review.STATUS_DA for x in bang.values())

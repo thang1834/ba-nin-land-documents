@@ -5,7 +5,7 @@ Chỉ THÊM chữ ký vào đơn đã lưu, không lưu lại cả hồ sơ: d�
 không lấy ô đang sửa dở trên form) kèm chữ ký, GIỮ NGÀY TRÊN ĐƠN là ngày lưu đơn (người dùng chốt: đơn lưu 11/11 ký bù hôm sau vẫn ghi
 ngày 11 tháng 11; đơn đã sửa thì theo ngày Lưu thay đổi gần nhất — ngày in trên đơn hiện có), thay file trong
 dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ (bản chưa ký dời vào _cu_<giờ>/ của bản ghi sổ đơn — không xóa byte nào), thay bản sao trong
-dot/ddk_<thôn>/ho_so/<Mã>/ + sha trong manifest và JSON hồ sơ (don_phien.thay_don). Dòng báo cáo, bảng rà soát, sổ theo dõi, Thông tin
+dot/ddk_<thôn>/ho_so/<Mã>/ + sha trong manifest và JSON hồ sơ (don_phien.replace_form_pdf). Dòng báo cáo, bảng rà soát, sổ theo dõi, Thông tin
 chủ KHÔNG đổi (nội dung đơn không đổi) — khác Lưu thay đổi (gỡ dòng cũ, ghi dòng mới, đơn mang ngày hôm nay). "<Mã> - GT.pdf" không đụng.
 
 Hai nơi gọi: máy chủ giao diện (POST /api/nhap-don/da-luu/ky-bu — chữ ký của phiên đơn: ký trên điện thoại hoặc chọn file ảnh) và máy
@@ -38,7 +38,7 @@ class LateSignatureError(Exception):
 
 def unsigned_saved_forms(tracker):
     """Đơn đã lưu còn hiệu lực chưa có chữ ký, ngày mới trước (trong ngày: lưu sau trước) → [(ngày ISO, bản ghi)]."""
-    return [(day, record) for day in tracker.cac_ngay() for record in tracker.liet_ke_ngay(day)
+    return [(day, record) for day in tracker.days() for record in tracker.list_day(day)
             if 'chu_ky' not in (record.get('anh') or [])]
 
 
@@ -88,20 +88,20 @@ def _lock(folder):
 
 def add_late_signature(tracker, record_id, signature, locality, source=''):
     """Thêm chữ ký `signature` (bytes PNG nét đen nền trong suốt — may_chu/cccd.chuan_chu_ky) vào đơn đã lưu `record_id` của sổ
-    `tracker` (SoDon của địa bàn locality). source: ghi vào sự kiện của bản ghi ('máy tính' / tên điện thoại). → {'ma', 'thon',
+    `tracker` (SavedFormStore của địa bàn locality). source: ghi vào sự kiện của bản ghi ('máy tính' / tên điện thoại). → {'ma', 'thon',
     'ho_ten', 'ngay_don' (ISO), 'duong_dan', 'phien' (mã phiên có bản sao đã thay | ''), 'loi_phien' (câu khi chưa thay được bản
     sao trong phiên — đơn đã ký vẫn nằm đúng thư mục hồ sơ)}."""
     from core import don_phien
     try:
-        record_dir = tracker.thu_muc(record_id)
-        record = tracker.doc(record_id)
-    except form_ledger.KhongCo:
+        record_dir = tracker.folder(record_id)
+        record = tracker.read(record_id)
+    except form_ledger.SavedFormNotFound:
         record = None
-    if not record or record.get('trang_thai') != form_ledger.DA_LUU:
+    if not record or record.get('trang_thai') != form_ledger.SAVED:
         raise LateSignatureError('khong_co', 'Không còn đơn đã lưu này — tải lại danh sách.', 404)
     code, village, form_kind = record.get('ma') or '', record.get('thon') or '', record.get('mau') or ''
     with _lock(record_dir):
-        record = tracker.doc(record_id)                        # đọc lại trong khóa: nơi khác vừa ký bù xong
+        record = tracker.read(record_id)                        # đọc lại trong khóa: nơi khác vừa ký bù xong
         if 'chu_ky' in (record.get('anh') or []):
             raise LateSignatureError('da_ky', f'Đơn {code} đã có chữ ký — muốn ký lại thì mở đơn ở trang Nhập đơn đăng ký, ký lại rồi bấm Lưu vào hồ sơ.', 409)
         folder_name = ingest.ten_thu_muc_ho_so(config.nfc(code))
@@ -125,7 +125,7 @@ def add_late_signature(tracker, record_id, signature, locality, source=''):
             raise LateSignatureError('loi_pdf', str(error)) from None
         temp = cert_pdf.with_name(f'.{cert_pdf.name}.part')
         temp.write_bytes(pdf)
-        archive_dir = tracker.thu_muc_cu(record_id)
+        archive_dir = tracker.archive_folder(record_id)
         try:
             (archive_dir / folder_name).mkdir(parents=True)
             os.replace(cert_pdf, archive_dir / folder_name / cert_pdf.name)      # bản chưa ký (đang mở trong trình xem PDF → lỗi, chưa đổi gì)
@@ -139,11 +139,11 @@ def add_late_signature(tracker, record_id, signature, locality, source=''):
             raise
         os.replace(temp, cert_pdf)
         try:
-            session_code, session_error = don_phien.thay_don(code, village, locality), ''
-        except don_phien.LoiGhiPhien as error:
+            session_code, session_error = don_phien.replace_form_pdf(code, village, locality), ''
+        except don_phien.SessionWriteError as error:
             session_code, session_error = '', f'Đã ký bù nhưng chưa thay được bản sao đơn trong phiên đơn ĐKĐĐ: {error}'
-        images = {image_kind: tracker.anh(record_id, image_kind) for image_kind in record.get('anh') or []}
-        tracker.cap_nhat(record_id, {}, EVENT,
+        images = {image_kind: tracker.image(record_id, image_kind) for image_kind in record.get('anh') or []}
+        tracker.update(record_id, {}, EVENT,
                          {'ma': code, 'thon': village, 'cu': archive_dir.name, 'ngay_don': printed_date.isoformat(), 'nguon': source},
                          anh={**images, 'chu_ky': signature})
     locality_root = locality.get('DIA_BAN_DIR')

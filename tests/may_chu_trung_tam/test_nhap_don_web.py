@@ -889,7 +889,7 @@ def test_sua_don_da_chuyen_viec_con_cho_bo_khoi_viec_ve_da_luu(may_khach, nv, di
 
 def test_huy_va_ky_bu_don_da_chuyen_da_ocr(may_khach, nv, dia_ban, chua_the, phien):
     """Đơn đã chuyển và đã OCR: ký bù thay "<Mã> - GCN.pdf" ở hồ sơ quét + bản sao trong phiên, dòng rà soát giữ nguyên, đơn vẫn đã chuyển
-    (như core/don_phien.thay_don); Hủy gỡ phần của đơn ở OCR (như Xóa đơn trên máy) — file khỏi hồ sơ quét, hồ sơ khỏi phiên, dòng rà
+    (như core/don_phien.replace_form_pdf); Hủy gỡ phần của đơn ở OCR (như Xóa đơn trên máy) — file khỏi hồ sơ quét, hồ sơ khỏi phiên, dòng rà
     soát Loại bỏ kèm ghi chú — rồi hủy. Máy thợ đang OCR thôn đó → 409, chưa đổi gì."""
     import hashlib
     from sqlalchemy import select
@@ -966,7 +966,7 @@ def _phien_moi_du_anh(kh, h, db):
 
 
 def test_luu_vao_ho_so_ghi_thang_phien_ddk_da_kiem(may_khach, nv, xem, dia_ban, kho, the_gia, pdf_that, phien):
-    """Như hộp Lưu vào hồ sơ đơn ĐKĐĐ trên máy (core/don_phien.ghi_phien): đơn vừa Lưu lên máy chủ → hồ sơ (JSON nguon nhap_don + hai PDF)
+    """Như hộp Lưu vào hồ sơ đơn ĐKĐĐ trên máy (core/don_phien.write_session): đơn vừa Lưu lên máy chủ → hồ sơ (JSON nguon nhap_don + hai PDF)
     vào phiên ddk_<thôn>, một dòng Biểu 01 "Đã kiểm" (họ tên / số thẻ đọc từ mã QR của phiên đơn), hai PDF vào hồ sơ quét đơn ĐKĐĐ của
     thôn, manifest + tổng kết của phiên; đơn thành Đã chuyển (không việc máy thợ), cột Theo ngày không còn đơn chờ chuyển."""
     from sqlalchemy import select
@@ -987,11 +987,11 @@ def test_luu_vao_ho_so_ghi_thang_phien_ddk_da_kiem(may_khach, nv, xem, dia_ban, 
     po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == dia_ban.id, M.PhienOcr.ma == 'ddk_mot')).scalar_one()
     assert len(po.manifest['files']) == 2 and po.manifest['don_vi'] == 'Một' and po.tong_ket['loai'] == 'DDK'
     hs = phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalar_one()
-    assert hs.ma == don['ma'] and hs.ket_qua['nguon'] == DP.NGUON and hs.ket_qua['rows'][0]['_id'] == f'{don["ma"]}#1'
+    assert hs.ma == don['ma'] and hs.ket_qua['nguon'] == DP.SOURCE and hs.ket_qua['rows'][0]['_id'] == f'{don["ma"]}#1'
     assert sorted(t.ten for t in phien.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs.id)).scalars()) == [
         f'{don["ma"]} - GCN.pdf', f'{don["ma"]} - GT.pdf']
     dong = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalar_one()
-    assert (dong.bang, dong.ma_dong, dong.trang_thai, dong.ghi_chu) == ('ra_soat.xlsx', f'{don["ma"]}#1', 'Đã kiểm', DP.GHI_CHU_NHAP_DON)
+    assert (dong.bang, dong.ma_dong, dong.trang_thai, dong.ghi_chu) == ('ra_soat.xlsx', f'{don["ma"]}#1', 'Đã kiểm', DP.TYPED_FORM_NOTE)
     assert dong.gia_tri['C'] == don['ma'] and dong.gia_tri['I'] == SO_GIA
     ls = phien.execute(select(M.LichSu).where(M.LichSu.nguon == 'nhap_don')).scalars().all()
     assert {(x.bang, x.viec) for x in ls} >= {('ra_soat_dong', 'them'), ('don_dkdd', 'sua')} and len({x.luot for x in ls}) == 1

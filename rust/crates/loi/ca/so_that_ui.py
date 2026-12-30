@@ -211,8 +211,8 @@ def chay(goc, dia_ban, tep, phan=('ra_soat', 'so', 'ban_do', 'tien_do', 'don')):
 
     # ---- đơn đã lưu: đối chiếu chủ, tự điền chủ, đơn điện thoại
     from core import so_don
-    sd = so_don.SoDon(dd['DIA_BAN_DIR'] / 'nhap_don')
-    don_ds = [(n, r) for n in sd.cac_ngay() for r in sd.liet_ke_ngay(n)] if 'don' in phan else []
+    sd = so_don.SavedFormStore(dd['DIA_BAN_DIR'] / 'nhap_don')
+    don_ds = [(n, r) for n in sd.days() for r in sd.list_day(n)] if 'don' in phan else []
     bang_ma = {f'{x.get("to") or ""}|{x.get("thua") or ""}': BD.parcel_key(x.get('to') or '', x.get('thua') or '')
                for _, r in don_ds for x in r.get('thua') or []}
     so(m, 'lap_bang', don_ds, gd1, bang_ma, {})

@@ -483,18 +483,18 @@ def don_may(dd):
     from core import so_don as SD
     from ocr import ingest
     goc = Path(dd['NHAP_DON_DIR'])
-    so = SD.SoDon(goc)
+    so = SD.SavedFormStore(goc)
     out = []
-    for ngay in sorted(so.cac_ngay()):
+    for ngay in sorted(so.days()):
         for t in sorted(p for p in (goc / ngay).iterdir() if p.is_dir() and SD._ID.fullmatch(p.name)):
             try:
-                r = json.loads((t / SD.TEP).read_text(encoding='utf-8'))
+                r = json.loads((t / SD.RECORD_FILE).read_text(encoding='utf-8'))
             except (OSError, ValueError):
                 continue
-            if not isinstance(r, dict) or r.get('trang_thai') not in (SD.DA_LUU, SD.DA_XOA):
+            if not isinstance(r, dict) or r.get('trang_thai') not in (SD.SAVED, SD.DELETED):
                 continue
             ma, thon = str(r.get('ma') or ''), str(r.get('thon') or '')
-            xoa = r['trang_thai'] == SD.DA_XOA
+            xoa = r['trang_thai'] == SD.DELETED
             bam, tep = {}, {}
             if not xoa:
                 try:
@@ -503,7 +503,7 @@ def don_may(dd):
                     tm = None
                 ten = ingest.ten_thu_muc_ho_so(cfg.nfc(ma)) if tm else ''
                 cac = {'don': tm / f'{ten} - GCN.pdf', 'cccd': tm / f'{ten} - GT.pdf'} if tm else {}
-                cac.update({loai: t / f for loai, f in SD.TEP_ANH.items() if loai in (r.get('anh') or [])})
+                cac.update({loai: t / f for loai, f in SD.IMAGE_FILES.items() if loai in (r.get('anh') or [])})
                 for loai, f in cac.items():
                     if f.is_file():
                         tep[loai] = bam_file(f)[0]

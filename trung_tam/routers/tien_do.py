@@ -264,7 +264,7 @@ def dia_ban(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
         raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
     kiem_quyen(session, user, id_, 'xem')
     su_kien_id = dong_bo.id_su_kien_moi_nhat(session)    # đọc TRƯỚC khi tính: thay đổi xen giữa vẫn tới trang qua luồng sự kiện
-    body = _core_modules()[2].than_dia_ban(tinh(session, db), db.ma)
+    body = _core_modules()[2].locality_body(tinh(session, db), db.ma)
     for o in body.get('o_so', ()):
         o['goi_y'] = WEB_HINTS.get(o['nhan'], o['goi_y'])
     return {**theo_cap(body, cap_dia_ban.cap_xa(db)), 'su_kien_id': su_kien_id}
@@ -284,8 +284,8 @@ def theo_thoi_gian(id_: int, ky: str = Query('tuan'), user: NguoiHienTai = DANG_
         raise LoiApi(422, DU_LIEU_SAI, 'Kỳ phải là tuan hoặc thang.', truong='ky')
     moc = [tuple(r) for r in session.execute(select(M.TienDoMoc.ngay, M.TienDoMoc.du_lieu).where(M.TienDoMoc.dia_ban_id == id_)
                                            .order_by(M.TienDoMoc.ngay))]
-    out = hien.theo_thoi_gian(tinh(session, db), ky, len(moc), _now_vietnam().date())
-    hien.them_moc(out, moc, ky)
+    out = hien.by_period(tinh(session, db), ky, len(moc), _now_vietnam().date())
+    hien.add_snapshots(out, moc, ky)
     return theo_cap(out, cap_dia_ban.cap_xa(db))
 
 
@@ -305,7 +305,7 @@ def _visible_localities(session, user):
 @router.get('/tien-do/tong-quan')
 def tong_quan(user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     hien = _core_modules()[2]
-    return {'dong': [hien.dong_dia_ban(tinh(session, db)) for db in _visible_localities(session, user)], 'loi': []}
+    return {'dong': [hien.locality_row(tinh(session, db)) for db in _visible_localities(session, user)], 'loi': []}
 
 
 @router.post('/tien-do/moc')

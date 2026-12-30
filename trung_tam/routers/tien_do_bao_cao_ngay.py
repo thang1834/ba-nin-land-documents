@@ -466,13 +466,13 @@ def trang_thai(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, sessi
         out['loi_tom_tat'] = ('Không đọc được thông tin lần cập nhật gần nhất — bấm **▶ Cập nhật hôm nay** để ghi lại.')
         tt = None
     if tt:
-        out['tom_tat'] = _core_modules()[3].tom_tat_bao_cao_ngay(tt)
+        out['tom_tat'] = _core_modules()[3].daily_report_summary(tt)
     return out
 
 
 @router.get('/bao-cao')
 def bao_cao(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
-    """Nội dung file báo cáo cho trang — khuôn của core/tien_do_hien.bao_cao_ngay như GET /api/bao-cao-ngay/bao-cao của 8501."""
+    """Nội dung file báo cáo cho trang — khuôn của core/tien_do_hien.daily_report như GET /api/bao-cao-ngay/bao-cao của 8501."""
     source = _require_source(request, session, user, id_, 'xem')
     if not source.co_bao_cao():
         raise LoiApi(404, 'chua_co_file', NO_FILE_MESSAGE)
@@ -480,7 +480,7 @@ def bao_cao(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session:
         nd = source.BCN.doc_noi_dung(source.doc_bao_cao())
     except READ_ERRORS as e:
         raise LoiApi(422, CORRUPT_FILE_CODE, _corrupt_file_message(e)) from None
-    return _core_modules()[3].bao_cao_ngay(nd)
+    return _core_modules()[3].daily_report(nd)
 
 
 @router.get('/tai-file')

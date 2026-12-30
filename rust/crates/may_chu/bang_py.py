@@ -134,8 +134,8 @@ def noi_dung():
     # Lưu vào hồ sơ đơn ĐKĐĐ (routers/nhap_don.luu_ho_so, core/don_phien)
     from core import don_phien as DP
     hang('DON_CAU_DA_CHUYEN_HS', '&str', _chu(ND.ALREADY_IN_OCR_MESSAGE))
-    hang('DON_GHI_CHU_NHAP_DON', '&str', _chu(DP.GHI_CHU_NHAP_DON))
-    hang('DON_NGUON_NHAP_DON', '&str', _chu(DP.NGUON))
+    hang('DON_GHI_CHU_NHAP_DON', '&str', _chu(DP.TYPED_FORM_NOTE))
+    hang('DON_NGUON_NHAP_DON', '&str', _chu(DP.SOURCE))
     # in PDF của trang Nhập đơn bằng Chromium (core/don_dang_ky.pdf_from_html, routers/nhap_don._html_to_pdf)
     from core import don_dang_ky as DD
     chu('PDF_TRINH_DUYET', DD.BROWSER_PATHS)
