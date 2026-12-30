@@ -9,7 +9,6 @@
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import './ban-do.css'
-import type { DuLieuIn } from './in-to'
 import { dangToi } from '../../../sang-toi'
 import {
   MAU_BO_CHINH, MAU_BO_PHU_MAC_DINH, MAU_BO_PHU_THIEU, MAU_DEN, MAU_KHONG_HOP_LE, MAU_NEN_NHAN_TO,
@@ -44,6 +43,16 @@ export interface DuLieuTo {
 }
 /** Một tờ của lớp "tất cả tờ" (GET /api/ban-do/nhieu-to): chỉ lớp chính, thuộc tính gọn; xu_dong chỉ tên + tâm (ranh null, #1079). */
 export type ToTatCa = Pick<DuLieuTo, 'to' | 'dia_ban' | 'bo' | 'chinh' | 'cach' | 'xu_dong'>
+/** Bản đồ trang đưa sang in tờ (in-to.ts dựng trang in từ đây): tờ đang mở, nền đang chọn, thửa đang hiện
+ *  kèm kiểu vẽ + dòng nhãn (đã esc); xuDong: nhãn xứ đồng khi đang bật trên màn hình (#1079), rỗng khi tắt.
+ *  Kiểu khai ở đây — nơi sinh dữ liệu — để ban-do-leaflet không import in-to tạo vòng module (#1672). */
+export interface DuLieuIn {
+  d: DuLieuTo
+  nen: { ten: string; khoa?: KhoaChu; url: string; native: number; gui_goc?: boolean }
+  veTinh: boolean
+  thua: { f: any; kieu: L.PathOptions; dong: string[] }[]
+  xuDong?: XuDong[]
+}
 
 /** Nhãn xứ đồng không chồng nhau ở khung nhìn hiện tại (#1079 tờ rộng / cả xã): mỗi nhãn là hộp ước lượng theo cỡ chữ
  *  (rộng ≈ 0,6 × cỡ chữ × số ký tự, cao = cỡ chữ + 6 px) tại điểm màn hình (x, y); giữ nhãn đầu, bỏ nhãn chồng hộp đã giữ

@@ -96,15 +96,25 @@ def main(argv=None):
                         help='ghi báo cáo đầy đủ (JSON, chỉ mã tờ-thửa + số đếm) vào đường dẫn này')
     args = parser.parse_args(argv)
 
+    if args.expected_total is not None and args.expected_total < 0:
+        parser.error(f'--tong-ky-vong âm: {args.expected_total} (tổng thửa kỳ vọng không âm)')
     expected_per_sheet = {}
     if args.expected_per_sheet:
         for entry in args.expected_per_sheet.split(','):
             sheet, _, count = entry.partition('=')
-            if not sheet.strip().isdigit() or not count.strip().isdigit():
+            if not sheet.strip().isdigit() or not count.strip().isdigit() or int(sheet) < 1:
                 parser.error(f'--ky-vong-to sai dạng: {entry!r} (cần tờ=số, vd 328=112)')
+            if sheet.strip() in expected_per_sheet:
+                # Trùng tờ mà ghi đè lặng lẽ thì kỳ vọng kiểm thật khác kỳ vọng gõ vào.
+                parser.error(f'--ky-vong-to trùng tờ {sheet.strip()}: {entry!r} (mỗi tờ một dòng kỳ vọng)')
             expected_per_sheet[sheet.strip()] = int(count)
-    report = validate_sheet(args.path, tdp=args.tdp, expected_total=args.expected_total,
-                            expected_per_sheet=expected_per_sheet)
+    try:
+        report = validate_sheet(args.path, tdp=args.tdp, expected_total=args.expected_total,
+                                expected_per_sheet=expected_per_sheet)
+    except OSError as error:
+        print(f'Không đọc được file sheet TDP {args.path!r}: {error.strerror or error} — '
+              'kiểm tra đường dẫn/bản tải tươi từ Drive rồi chạy lại, chưa kiểm gì.', file=sys.stderr)
+        return 2
     stats = report['thong_ke']
     summary = report['tom_tat']
     print(f"DRY-RUN kiểm tra sheet TDP {stats['tep']} (sha256 {stats['sha256'][:12]}…): "

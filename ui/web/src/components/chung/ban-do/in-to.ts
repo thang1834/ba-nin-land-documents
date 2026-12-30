@@ -9,24 +9,15 @@ import { TRE_GIAI_MA_ANH_MS } from '../../../thoi-gian'
 import {
   BONG_CHU_NHAN, CAO_DONG_NHAN_THUA, CO_CHU_NHAN_THUA, CO_CHU_XU_DONG, DO_VIEN_RANH_XU_DONG,
   DO_VIEN_THUA, DUT_RANH_XU_DONG, esc, locNhanXuDong, O_NHAN_THUA, O_NHAN_XU_DONG, Z_TOI_DA,
-  type DuLieuTo, type XuDong,
+  type DuLieuIn,
 } from './ban-do-leaflet'
-import { chu, dinhDangSo, type KhoaChu } from '../../../ngon-ngu'
+import { chu, dinhDangSo } from '../../../ngon-ngu'
 import { MAU_DEN, MAU_RANH_XU_DONG, MAU_TRANG } from '../../../mau-du-lieu'
 
 export const KHO_GIAY = { A0: [841, 1189], A1: [594, 841], A2: [420, 594], A3: [297, 420], A4: [210, 297] } as const
 export type KhoGiay = keyof typeof KHO_GIAY
 export type HuongGiay = 'tu_dong' | 'ngang' | 'doc'
 
-/** Bản đồ trang đưa sang: tờ đang mở, nền đang chọn, thửa đang hiện kèm kiểu vẽ + dòng nhãn (đã esc);
- *  xuDong: nhãn xứ đồng khi đang bật trên màn hình (#1079 — trước đây bản in thiếu hẳn), rỗng khi tắt. */
-export interface DuLieuIn {
-  d: DuLieuTo
-  nen: { ten: string; khoa?: KhoaChu; url: string; native: number; gui_goc?: boolean }
-  veTinh: boolean
-  thua: { f: any; kieu: L.PathOptions; dong: string[] }[]
-  xuDong?: XuDong[]
-}
 export interface TuyChonIn { kho: KhoGiay; huong: HuongGiay; tieuDe: string; phuDe: string }
 
 const LE_MM = 8                 // lề giấy
