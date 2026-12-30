@@ -127,10 +127,7 @@ def cac_tuyen(dia_ban, viec, ids=None):
                                                         '?gioi_han=x', '?xep=tb', '?xep=x', '?gioi_han=2&gioi_han=3', '?xep=tong&xep=tb')]
     ds += ['/api/v1/quan-tri-dia-ban/to' + x for x in ('', '?dia_ban=bac_ninh/cam_ly', '?dia_ban=%20hue/d%20', '?dia_ban=ha_noi/c', '?dia_ban=khong',
                                                      '?dia_ban=hue/da_cat', '?dia_ban=a&dia_ban=b')]
-    ds += ['/api/v1/quan-tri-dia-ban/thon-moi-xa', '/api/v1/hoi-dap/huong-dan', '/api/v1/hoi-dap/huong-dan?x=1']
-    ds += ['/api/v1/hoi-dap/cau-hoi' + x for x in ('', '?tim=', '?tim=b%E1%BA%A3n+%C4%91%E1%BB%93', '?tim=BAN++DO', '?tim=%20%C4%90%E1%BB%92NG%20',
-                                                 '?tim=khongcocaunao', '?tim=bo%CC%81', '?tim=%C3%9F', '?tim=' + 'x' * 200, '?tim=' + 'x' * 201,
-                                                 '?tim=a&tim=b', '?tim=%25', '?tim=%00')]
+    ds += ['/api/v1/quan-tri-dia-ban/thon-moi-xa']
     ds += ['/api/v1/dia-ban/x/thon', '/api/v1/toi/', '/api/v1/khong-co', '/api/v1/suc-khoe']
     return ds
 

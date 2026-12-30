@@ -8,7 +8,6 @@ import ui from '@nuxt/ui/vue-plugin'
 import OverlayProvider from '@nuxt/ui/components/OverlayProvider.vue'
 import { TooltipProvider } from 'reka-ui'
 import { _datInvoke } from '../src/api/app-ba-nin'
-import { layHoiDap } from '../src/api/hoi-dap'
 import { datNguCanh, trangThai } from '../src/api/trang-thai'
 import { _datMoiTruong, layPhien, trungTam } from '../src/api/trung-tam'
 import {
@@ -120,16 +119,6 @@ describe('chế độ web', () => {
     w.unmount()
   })
 
-  it('trang Hỏi đáp lấy nội dung từ máy chủ trung tâm', async () => {
-    datPhienWeb('p-hd', 'a@gmail.com')
-    const goi: string[] = []
-    _datMoiTruong(async (url) => { goi.push(String(url)); return json({ muc: [], nhom: [] }) }, null)
-    await layPhien(true)
-    await layHoiDap('huong-dan')
-    await layHoiDap('cau-hoi', { tim: 'ep chay lai' })
-    expect(goi).toEqual([`${location.origin}/api/v1/hoi-dap/huong-dan`, `${location.origin}/api/v1/hoi-dap/cau-hoi?tim=ep+chay+lai`])
-  })
-
 })
 
 describe('trong app Bá Nin (app 0.7.0 trở đi — cửa sổ app mở thẳng /lam-viec/)', () => {
@@ -169,10 +158,10 @@ describe('khung trang của bản web', () => {
   it('danh sách trang cố định, không có trang chỉ chạy trên máy', () => {
     const kd = khoiDongWeb()
     expect(kd.trang.map(t => t.duong_dan)).toEqual(['/tien_do', '/', '/so_theo_doi', '/ban_do', '/nhap_don', '/tiep_nhan', '/doi_ten_gcn', '/luong_ocr',
-      '/ra_soat_ocr', '/huong_dan'])
+      '/ra_soat_ocr'])
     expect(kd.trang[0]).toMatchObject({ ma: 'tien_do', tieu_de: 'Tiến độ', nhom: 'Tổng quan', can_dia_ban: true })   // đứng đầu như bản trên máy
     expect(kd.trang.filter(t => t.mac_dinh).map(t => t.ma)).toEqual(['luong_excel'])
-    expect(kd.trang.filter(t => !t.can_dia_ban).map(t => t.ma)).toEqual(['huong_dan'])       // Hỏi đáp mở được khi chưa được cấp địa bàn
+    expect(kd.trang.filter(t => !t.can_dia_ban).map(t => t.ma)).toEqual([])
     for (const ma of ['cai_dat', 'quan_tri']) expect(kd.trang.some(t => t.ma === ma)).toBe(false)
     expect(kd.trang).not.toBe(TRANG_WEB)
   })

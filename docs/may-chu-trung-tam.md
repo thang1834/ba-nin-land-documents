@@ -1208,19 +1208,9 @@ Phần dựng giấy của trang Nhập đơn đăng ký chạy trên máy chủ
   - Hai tuyến ghi nhận `Idempotency-Key`. Migration `c4e8a1f5d073` (cột `don_dkdd.dien_chu`, bảng `doi_chieu_giu`). Test: `tests/may_chu_trung_tam/test_chu_don.py`; giao diện `ui/web/tests/nhap-don-doi-chieu.test.ts` (nguồn `doi-chieu-nguon.ts`).
 - Trang Nhập đơn trên web gọi các tuyến này ([giao-dien.md](giao-dien.md) mục 3c); bản xem trước trong khung `srcdoc` chịu `CSP_WEB` (mục 5o) — `bao_mat.SCRIPT_XEM_TRUOC` cho đúng hai biến thể script của `html_don`; ảnh trong bản xem trước là `data:` (đã có trong `img-src`).
 
-## 5r. Trang Hỏi đáp của bản web
+## 5r. Trang Hỏi đáp của bản web — đã xoá
 
-Trang **Hỏi đáp** (Hướng dẫn chi tiết + câu hỏi thường gặp) lấy nội dung từ máy chủ này (16/11/2026 — người dùng: "Chắc chắn rồi phải có"). `trung_tam/routers/hoi_dap.py` ([giao-dien.md](giao-dien.md) mục 8):
-
-| Tuyến | Quyền | Trả về |
-|---|---|---|
-| `GET /api/v1/hoi-dap/cau-hoi?tim=` | đã đăng nhập | `{tim, mo_dau, so_cau, nhom: [{ten, cau: [{cau_hoi, tra_loi}]}]}` — Markdown thô; `tim` (≤ 200 ký tự) lọc không dấu, mọi từ phải có trong câu hỏi hoặc trả lời |
-| `GET /api/v1/hoi-dap/huong-dan` | đã đăng nhập | `{muc: [{khoa, tieu_de, markdown}]}` — mục `ban_web` đứng đầu |
-
-- Nội dung và cách tìm là mã chung `ui/core/huong_dan.py` (`muc_ban_web`, `tim_hoi_dap_web`); không đọc CSDL, không có dữ liệu của ai. Vẫn cần đăng nhập: danh sách tuyến không cần đăng nhập ([bao-mat-luu-tru.md](bao-mat-luu-tru.md) mục 8) không đổi.
-- So với nội dung đầy đủ của `ui/core/huong_dan.py` (giao diện cục bộ cũ hiện cả): thêm mục **Bản web và app Bá Nin** (`BAN_WEB`, giống từng chữ mục 2d của HUONG_DAN_SU_DUNG.md); bỏ mục *Thư mục địa bàn và phiên*, *Kho dữ liệu chung* (`MUC_KHONG_CO_TREN_WEB`), nhóm câu hỏi *Kho dữ liệu chung (Google Drive)* (`NHOM_KHONG_CO_TREN_WEB`), các câu và đoạn chỉ cho máy quản trị (`include_admin=False`); câu mở đầu `HOI_DAP_MO_DAU_WEB`. Ví dụ đường dẫn trong các mục còn lại dùng địa bàn mẫu, không theo địa bàn đang chọn.
-- Sửa nội dung Hỏi đáp = sửa `ui/core/huong_dan.py` rồi đưa bản lên máy chủ (`dua_len.py`); không phải dựng lại giao diện.
-- Test: `tests/may_chu_trung_tam/test_hoi_dap.py`.
+- 29/12/2026 Walter chốt xoá bỏ trang Hướng dẫn/Hỏi đáp: gỡ tuyến `GET /api/v1/hoi-dap/cau-hoi` + `GET /api/v1/hoi-dap/huong-dan` (Python `trung_tam/routers/hoi_dap.py` + Rust `tuyen/hoi_dap.rs`) và nội dung `ui/core/huong_dan.py`. Hướng dẫn vận hành còn ở [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) trong repo.
 
 ## 5s. Trang Quản trị trên bản web: các mục địa bàn
 
@@ -1548,20 +1538,19 @@ Python vẫn nghe 8600 như trước; cửa nghe cổng riêng 8602 nên `cap_nh
 
 | Nhóm | Số tuyến |
 |---|---:|
-| Máy chủ Python (`trung_tam/routers/`) | 297 |
-| Cửa Rust — tuyến đọc (`tuyen::BANG`) | 85 |
+| Máy chủ Python (`trung_tam/routers/`) | 295 |
+| Cửa Rust — tuyến đọc (`tuyen::BANG`) | 83 |
 | Cửa Rust — tuyến ghi (`tuyen_ghi::BANG`) | 183 |
 | Cửa Rust — tuyến tệp (`tep::BANG`) | 25 |
 | Cửa Rust — tuyến chỉ có bản Rust (không có bản Python) | 3 |
 | Tuyến Python chưa có bản Rust | 4 |
 
-**Tuyến GET đã chuyển** — **85 tuyến đọc** (`GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`) và **25 tuyến tệp** (bảng `BANG` ở `src/tep/mod.rs` — hai dòng cuối bảng):
+**Tuyến GET đã chuyển** — **83 tuyến đọc** (`GET /api/v1…`, bảng `BANG` ở `rust/crates/may_chu/src/tuyen/mod.rs`) và **25 tuyến tệp** (bảng `BANG` ở `src/tep/mod.rs` — hai dòng cuối bảng):
 
 | Nhóm | Tuyến |
 |---|---|
 | Chung, người | `/web/ban`, `/web/cau-hinh`, `/toi`, `/suc-khoe` (`suc_khoe.rs`, 12/12/2026, đợt cắt Alembic→sqlx — đọc `_sqlx_migrations`, trả `"sqlx-NNNN"`; cửa chưa bật nên mặc định vẫn Python), `/quan-tri/nguoi-dung`, `/quan-tri/thiet-bi`, `/quan-tri/so-do` (`so_do.rs`, 07/12/2026 — số đo của cửa, ghi xuống PostgreSQL, mục 11a) |
 | Địa bàn | `/dia-ban`, `/dia-ban/{id}/thon`, `/dia-ban/{id}/vbdlis/cau-hinh` (`tuyen/dia_ban.rs::cau_hinh_vbdlis`, 09/12/2026 — cấu hình VBDLIS theo địa bàn, đọc cột `dia_ban.cau_hinh_vbdlis`), `/dia-ban/{id}/phien-ocr`, `/quan-tri-dia-ban/tong-quan`, `/quan-tri-dia-ban/quy-doi-to`, `/quan-tri-dia-ban/to`, `/quan-tri-dia-ban/thon-moi-xa` (`quan_tri_thon.rs`), `/dia-ban/{id}/quan-tri-ban-do/bo`, `/dia-ban/{id}/quan-tri-ban-do/bo/file` (`quan_tri.rs::bang_file`, 07/12/2026, nhóm D), `/dia-ban/{id}/cau-hinh-app` (`cau_hinh_app.rs`: dựng dia_ban.json + thon.json vào thư mục tạm rồi đọc bằng `crates/cau_hinh` như bản Python đọc bằng config.py) |
-| Hỏi đáp (`hoi_dap.rs`) | `/hoi-dap/cau-hoi`, `/hoi-dap/huong-dan` — nội dung ui/core/huong_dan.py chép vào `bang_py.rs` |
 | Việc, máy thợ | `/dia-ban/{id}/viec`, `/dia-ban/{id}/viec-ton` (`viec_ton.rs`, 07/12/2026, nhóm D), `/viec/{id}`, `/viec/{id}/nhat-ky-truc-tiep`, `/quan-tri/may-tho`, `/may-tho/doi-ten`, `/may-tho/cua-toi`, `/dia-ban/{id}/ho-so-quet`, `/dia-ban/{id}/tep`, `/dia-ban/{id}/buoc-1/ngu-canh` (`buoc_1.rs`) |
 | Nhật ký, lịch sử | `/nhat-ky` (không lọc giờ), `/nhat-ky/loc`, `/nhat-ky/{id}/chi-tiet`, `/phien-ocr/{id}/lich-su`, `/phien-ocr/{id}/o-da-sua`, `/phien-ocr/{id}/dong-da-xoa`, `/dia-ban/{id}/lich-su` |
 | Sổ sách, báo cáo | `/dia-ban/{id}/da-lam`, `/dia-ban/{id}/ban-giao`, `/dia-ban/{id}/ban-giao/ho-so`, `/phien-ocr/{id}/bao-cao`; Bước 5 (`ban_giao.rs`, 02/12/2026): `/phien-ocr/{id}/ban-giao`, `/dia-ban/{id}/bao-cao-gom` (dòng bảng như Bước 5 đọc — ô qua đường ghi / đọc xlsx của `crates/so_sach`, dấu nội dung hồ sơ và tệp GCN / GT theo manifest của `crates/buoc_5`; bảng cũ thiếu cột, manifest / đường dẫn tệp dạng lạ → Python), `/dia-ban/{id}/ban-giao-drive` (chỉ đọc `kiem.drive`, không gọi Drive) |
