@@ -20,6 +20,11 @@ scanned with definition patterns after comments and string literals are
 blanked out, so Vietnamese display text and comments never trigger it.
     python -X utf8 scripts/check_new_identifiers.py --strict --allow cac_thua file.py
 
+Exit codes: 0 = nothing flagged (or advisory findings without
+``--strict``), 1 = findings under ``--strict``, 2 = a file could not be
+checked (missing/unreadable, unsupported suffix, Python syntax error);
+the remaining files are still checked and reported.
+
 With ``--base <git-ref>`` only identifiers that did not exist in that
 revision of each file are checked, so touching a legacy file does not
 re-report every old name. User-facing strings and comments are not
@@ -98,6 +103,8 @@ def flag_reason(name: str) -> str | None:
             return f"Vietnamese phrase {'_'.join(phrase)!r}"
     return None
 
+
+SUPPORTED_SUFFIXES = frozenset({".py", ".rs", ".vue", ".ts", ".js", ".mts", ".mjs", ".tsx", ".jsx"})
 
 _IDENT = r"[A-Za-z_\u0080-\uffff][A-Za-z0-9_\u0080-\uffff]*"
 
@@ -245,19 +252,41 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     allow = frozenset(args.allow)
     total = 0
+    errors = 0
     for path in args.paths:
-        source = path.read_text(encoding="utf-8")
-        if args.base:
-            old = _source_at_ref(args.base, path)
-            flagged = (check_new_identifiers(old, source, allow, path.suffix)
-                       if old is not None else check_source(source, allow, path.suffix))
-        else:
-            flagged = check_source(source, allow, path.suffix)
+        # A missing/unreadable file, an unsupported suffix or a Python syntax
+        # error is an input error (exit 2), not a traceback -- and it must not
+        # hide the findings of the remaining files in the same run (#1045).
+        if path.suffix.lower() not in SUPPORTED_SUFFIXES:
+            print(f"{path}: unsupported file type {path.suffix or '(none)'!r} "
+                  f"(supported: {', '.join(sorted(SUPPORTED_SUFFIXES))})", file=sys.stderr)
+            errors += 1
+            continue
+        try:
+            source = path.read_text(encoding="utf-8")
+            if args.base:
+                old = _source_at_ref(args.base, path)
+                flagged = (check_new_identifiers(old, source, allow, path.suffix)
+                           if old is not None else check_source(source, allow, path.suffix))
+            else:
+                flagged = check_source(source, allow, path.suffix)
+        except OSError as error:
+            print(f"{path}: cannot read file: {error.strerror or error}", file=sys.stderr)
+            errors += 1
+            continue
+        except SyntaxError as error:
+            print(f"{path}: Python syntax error at line {error.lineno}: {error.msg}", file=sys.stderr)
+            errors += 1
+            continue
         for name, reason in flagged:
             print(f"{path}: {name}: {reason} -- rename to English or --allow {name}")
             total += 1
     if total:
         print(f"{total} identifier(s) flagged; see docs/quy-uoc-ten-tieng-anh.md")
+    if errors:
+        print(f"{errors} file(s) could not be checked", file=sys.stderr)
+        return 2
+    if total:
         return 1 if args.strict else 0
     print("no Vietnamese-looking identifiers found")
     return 0

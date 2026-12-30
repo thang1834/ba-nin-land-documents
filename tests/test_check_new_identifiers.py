@@ -86,8 +86,25 @@ def test_vue_ts_ten_viet_bi_bao_template_va_chuoi_khong():
     assert {t for t, _ in check.check_source(ts, suffix=".ts")} == {"HoSo"}
 
 
-def test_rust_vue_chi_bao_ten_moi_so_voi_ban_cu():
+def test_rust_vue_chi_bao_ten_moi_so_voi_ban_cu(tmp_path, capsys):
     cu = "fn xuat_thua() {}\n"
     moi = cu + "fn nhap_ho_so() {}\n"
     ten = {t for t, _ in check.check_new_identifiers(cu, moi, suffix=".rs")}
     assert ten == {"nhap_ho_so"}
+    # Tệp thiếu / đuôi lạ / lỗi cú pháp Python: mã thoát 2 + câu rõ, không traceback,
+    # và tệp tốt trong cùng lượt vẫn được kiểm + báo (#1045).
+    good = tmp_path / "good.py"
+    good.write_text("def xuat_danh_sach():\n    pass\n", encoding="utf-8")
+    broken = tmp_path / "broken.py"
+    broken.write_text("def broken(:\n", encoding="utf-8")
+    notes = tmp_path / "notes.md"
+    notes.write_text("# ghi chú\n", encoding="utf-8")
+    missing = tmp_path / "missing.py"
+    assert check.main([str(missing), str(notes), str(broken), str(good)]) == 2
+    captured = capsys.readouterr()
+    assert "xuat_danh_sach" in captured.out
+    assert "cannot read file" in captured.err
+    assert "unsupported file type" in captured.err
+    assert "syntax error" in captured.err
+    assert check.main([str(good)]) == 0          # advisory: có báo vẫn 0 khi không --strict
+    assert check.main(["--strict", str(good)]) == 1
