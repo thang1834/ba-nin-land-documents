@@ -78,10 +78,16 @@ tự sửa mã; mặc định thoát 0 (tư vấn), `--strict` mới thoát 1.
 # không báo lại toàn bộ tên cũ trong file legacy vừa chạm vào.
 python -X utf8 scripts/check_new_identifiers.py --base HEAD <file.py>...
 # Tên đã ghim bởi API/golden thì cho qua tường minh:
-python -X utf8 scripts/check_new_identifiers.py --allow vbdlis_id <file.py>
+python -X utf8 scripts/check_new_identifiers.py --allow cac_thua <file.py>
 ```
 
-Giới hạn đã biết: Rust/Vue quét bằng mẫu định nghĩa (không phải trình
+Viết tắt miền đất đai GCN/CCCD/ĐKĐĐ/VBDLIS không bị báo (31/12/2026,
+#1045): quy ước ở mục trên giữ nguyên các viết tắt này trong định danh
+mới (`gcn_number`, `vbdlis_batch_id`), checker trước đây vẫn báo chúng
+nên `--strict` trên vùng đã đổi tên (`scripts/` + `ui/core/`) ra 82 tên,
+72 tên chỉ vì bốn viết tắt này; sau sửa còn 10 tên là trường đã ghim
+khóa JSON/manifest (`cac_thua`, `ma_ho_so`, `trang_thai`…) qua bằng
+`--allow` tường minh khi chạy strict. Giới hạn đã biết: Rust/Vue quét bằng mẫu định nghĩa (không phải trình
 phân tích cú pháp đầy đủ — tham số hàm và tên destructure chưa quét).
 Danh sách token trong script là
 từ miền đất đai hay gặp, không phải từ điển đầy đủ — tên không bị báo
