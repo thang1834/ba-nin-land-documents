@@ -6,6 +6,13 @@
          (trung_tam/routers/web.py tìm đúng chuỗi này); npm run dev để nguyên '/' -->
     <base href="/">
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <!-- Chống nháy sáng khi tải trang (#1047): gắn .dark + nền đúng --gtdd-nen (sáng #ffffff / tối #212121) trước khi
+         CSS/JS của gói giao diện tải xong; src/sang-toi.ts nhận lại quyền quản khi main.ts chạy. Script nội tuyến này
+         chỉ chạy nhờ băm CSP SCRIPT_SANG_TOI (trung_tam/bao_mat.py + rust .../tep/web.rs) — sửa một ký tự là phải
+         tính lại băm ở cả hai nơi, test_bao_mat.py khóa. -->
+    <script>try{var c=localStorage.getItem('gtdd_che_do');var t=c==='toi'||(c!=='sang'&&matchMedia('(prefers-color-scheme: dark)').matches);var g=document.documentElement;g.classList.toggle('dark',t);g.style.colorScheme=t?'dark':'light';g.style.backgroundColor=t?'#212121':'#ffffff';var m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t?'#212121':'#ffffff'}catch(e){}</script>
     <title>GTDD</title>
     <link rel="icon" href="favicon.ico" sizes="any" />
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />

@@ -64,14 +64,14 @@ Mục này tả chương trình **trước khi** làm bản web — cơ sở c�
 **CSP của `/lam-viec/`:**
 
 ```
-default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client 'sha256-…' 'sha256-…';
+default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client 'sha256-…' 'sha256-…' 'sha256-…';
 style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;
 img-src 'self' data: blob: https://mt1.google.com https://server.arcgisonline.com https://tile.openstreetmap.org;
 connect-src 'self' https://accounts.google.com/gsi/; frame-src 'self' blob: https://accounts.google.com/gsi/;
 object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
 ```
 
-`style-src 'unsafe-inline'` phải giữ vì Nuxt UI / Reka đặt style trong thẻ. Script ngoài nguồn gốc chỉ có thư viện của Google. Ảnh ngoài: ảnh nền trang Bản đồ. Trong mã: `trung_tam/bao_mat.py` `CSP_WEB` (tuyến `/lam-viec/` dùng chính hằng này).
+`style-src 'unsafe-inline'` phải giữ vì Nuxt UI / Reka đặt style trong thẻ. Script ngoài nguồn gốc chỉ có thư viện của Google. Ba băm `sha256-…`: script chống nháy sáng trong `index.html` (#1047, 30/12/2026 — gắn lớp `.dark` + nền `#212121`/`#ffffff` theo lựa chọn đã lưu `gtdd_che_do`/hệ thống và meta `theme-color`/`color-scheme` trước khi gói giao diện tải xong; `src/sang-toi.ts` nhận lại quyền quản, đổi ở tab khác thì tab đang mở theo ngay qua sự kiện `storage`) và hai script bản xem trước đơn. Sửa script chống nháy là phải tính lại băm ở cả `trung_tam/bao_mat.py` (`SCRIPT_SANG_TOI`) lẫn cửa Rust (`rust/crates/may_chu/src/tep/web.rs` `CSP_WEB`) — test khóa băm khớp `index.html` và hai CSP bằng nhau. Trang đầu `/` không có script, chỉ meta `color-scheme`/`theme-color` theo hệ thống khớp nền sáng/tối của nó. Ảnh ngoài: ảnh nền trang Bản đồ. Trong mã: `trung_tam/bao_mat.py` `CSP_WEB` (tuyến `/lam-viec/` dùng chính hằng này).
 
 ## 3. Bảo mật khi mở ra Internet
 

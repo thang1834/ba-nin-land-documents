@@ -50,6 +50,7 @@ import { nhanBieuDoTienDo, nhanCanhBaoBanGiao, nhanCauMotMoc, nhanCauTienDo, nha
 const mainCss = readFileSync(join(process.cwd(), 'src/assets/main.css'), 'utf8')
 const banDoCss = readFileSync(join(process.cwd(), 'src/components/chung/ban-do/ban-do.css'), 'utf8')
 const bieuDoVue = readFileSync(join(process.cwd(), 'src/components/chung/BieuDo.vue'), 'utf8')
+const indexHtml = readFileSync(join(process.cwd(), 'index.html'), 'utf8')
 
 beforeEach(() => {
   localStorage.clear()
@@ -2707,6 +2708,51 @@ describe('sáng/tối (#1047)', () => {
     localStorage.setItem('gtdd_che_do', 'xanh')
     expect(ganCheDo()).toBe('he-thong')
     expect(dangToi.value).toBe(true)
+  })
+
+  it('tab khác đổi lựa chọn thì tab này theo ngay (storage), khóa khác bỏ qua, xóa sạch về theo hệ thống', () => {
+    heThongToi(false)
+    ganCheDo()
+    const ban = (key: string | null, newValue: string | null) => {
+      const e = new Event('storage')
+      Object.assign(e, { key, newValue })
+      window.dispatchEvent(e)
+    }
+    ban('gtdd_che_do', 'toi')
+    expect(cheDo.value).toBe('toi')
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    ban('khoa_khac', 'sang')
+    expect(cheDo.value).toBe('toi')
+    ban('gtdd_che_do', 'xanh')
+    expect(cheDo.value).toBe('he-thong')
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    ban('gtdd_che_do', 'toi')
+    ban(null, null)                       // tab kia xóa sạch localStorage
+    expect(cheDo.value).toBe('he-thong')
+  })
+
+  it('index.html chống nháy sáng trước khi gói tải xong + meta theme-color theo chế độ đang áp', () => {
+    expect(indexHtml).toContain('<meta name="color-scheme" content="light dark" />')
+    expect(indexHtml).toContain('<meta name="theme-color" content="#ffffff" />')
+    const script = /<script>([\s\S]*?)<\/script>/.exec(indexHtml)?.[1] ?? ''
+    expect(script).toContain("localStorage.getItem('gtdd_che_do')")
+    expect(script).toContain('#212121')
+    expect(indexHtml.indexOf(script)).toBeLessThan(indexHtml.indexOf('/src/main.ts'))
+    const meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    document.head.append(meta)
+    try {
+      heThongToi(false)
+      ganCheDo()
+      document.documentElement.style.backgroundColor = '#212121'   // nền script chống nháy đặt
+      datCheDo('toi')
+      expect(meta.content).toBe('#212121')
+      expect(document.documentElement.style.backgroundColor).toBe('')
+      datCheDo('sang')
+      expect(meta.content).toBe('#ffffff')
+    } finally {
+      meta.remove()
+    }
   })
 
   it('nút chuyển đi vòng theo hệ thống → sáng → tối → theo hệ thống', () => {
