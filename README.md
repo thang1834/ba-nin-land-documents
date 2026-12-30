@@ -106,6 +106,7 @@ Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.
 | Trang Bá Nin · Điện thoại (`/lam-viec/chup`) | Mới · 18/11/2026 |
 | Bản đồ không cần mạng trong app | Mới · 19/11/2026 |
 | Trang vỏ app Windows sáng/tối theo hệ thống + nút chọn tay (#1047) | Mới · 30/12/2026 |
+| Bản web chống nháy sáng khi tải trang + đồng bộ sáng/tối giữa các tab, meta trang đầu (#1047) | Mới · 30/12/2026 |
 | Đổi tên PDF hồ sơ quét theo mã GCN | Thí điểm · 10/11/2026 |
 | Đồng bộ hai chiều CSDL ↔ sheet TDP (D2, DB thắng; Mỏ Thổ gỡ ánh xạ 26/12, chờ file riêng hệ thống) | Thí điểm · 28/12/2026 |
 | Cửa Rust KT-1: 81/85 tuyến đọc + lệnh bước 1/2 chạy Rust thật, 4 tuyến giữ so | Ổn định · 24/12/2026 |
@@ -126,7 +127,7 @@ python -X utf8 -m pytest tests/ -q
 cd ui/web && npm ci && npm run check
 ```
 
-5422 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
+5423 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
 
 - Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU`; không có thì tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7).
 - Lớp `ui/core/` test thuần Python; thêm / bỏ test thì sửa số ở trên trong cùng PR.
