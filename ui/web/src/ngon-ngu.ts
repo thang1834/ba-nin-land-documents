@@ -116,6 +116,10 @@
 // nhanLyDoDiff thêm lý do kéo sheet TDP về, quan_tri_trung_tam/nhan-so-do.ts nhanLyDoTruyVanCham cho ly_do của
 // truy-van-cham thuộc so-do; tên TDP/file/cột/mã lỗi giữ nguyên, câu lạ giữ câu chung theo mã / nguyên văn.
 // KHÔNG dịch Hướng dẫn/Hỏi đáp theo đính chính của Walter 21:25 29/12/2026).
+// lát rà cuối 30/12/2026 (main 49b2987, Hướng dẫn/Hỏi đáp đã xoá ở #1823): bỏ 2 khóa chết không nơi nào dùng
+// (chup.chup_loai, td.goi_y_o_da_thu_gcn — bản chi tiết/chưa sổ vẫn giữ), test kiểm kê chặn khóa chết mới (trừ khóa
+// dựng động vo.trang_*/nut.ten_ngon_ngu_*), tham số {…} vi/en phải khớp từng khóa, khóa en trùng vi chỉ còn danh sách
+// tên riêng/định dạng đã rà. Câu lỗi phần Rust của vỏ app phủ ở vo_app/src/ngon-ngu.ts (nhanLoiVo) cùng đợt này.
 import { ref } from 'vue'
 
 // lát câu lỗi lệnh app Bá Nin trang Cài đặt + đăng nhập dùng chung (khóa app.loi_*, nhanLoiApp ở api/app-ba-nin.ts — #1046 đợt 142,
@@ -1848,7 +1852,6 @@ const CHU_VI = {
   'chup.ky_lai': 'Ký lại',
   'chup.ky': 'Ký',
   'chup.chup_lai': 'Chụp lại',
-  'chup.chup_loai': 'Chụp {loai}',
   'chup.chup_cccd_mat': 'Chụp CCCD · {mat}',
   'chup.chup_cccd_du': 'Chụp CCCD · đủ 2 mặt',
   'chup.chup_lai_loai': 'Chụp lại {loai}',
@@ -2950,7 +2953,6 @@ const CHU_VI = {
   'td.goi_y_o_dong_da_kiem': 'Trạng thái Đã kiểm + Loại bỏ trên tổng dòng của các bảng rà soát',
   'td.goi_y_o_bao_cao': 'Số file báo cáo đã xuất; {a}/{b} thôn đã có báo cáo',
   'td.goi_y_o_bao_cao_ban_giao': 'Số file báo cáo đã xuất; {a}/{b} thôn đã có báo cáo. Sổ bàn giao: {c} hồ sơ đã bàn giao, {d} hồ sơ đã kiểm chờ bàn giao',
-  'td.goi_y_o_da_thu_gcn': 'Dòng Đã thu GCN trong sheet THEO DÕI của sổ (danh sách phân loại ban đầu; Bước 5 tự đánh dấu)',
   'td.goi_y_o_da_thu_gcn_chi_tiet': 'Dòng Đã thu GCN trong sheet THEO DÕI của sổ (danh sách phân loại ban đầu; Bước 5 tự đánh dấu); sổ {so_thua} thửa, {don} đã nộp đơn ĐKĐĐ. Sheet HỒ SƠ OCR — thửa có hồ sơ mà không có trong danh sách phân loại, tính riêng: {ngoai_thua} thửa, {ngoai_gcn} đã thu GCN',
   'td.goi_y_o_da_thu_gcn_chua_so': 'Dòng Đã thu GCN trong sheet THEO DÕI của sổ (danh sách phân loại ban đầu; Bước 5 tự đánh dấu) — chưa có sổ theo dõi',
   'td.cau_chua_co_kq': 'Địa bàn chưa có kết quả bước nào — chạy Bước 1 ở trang Chạy bước Excel hoặc Bước 4 ở trang Chạy bước OCR rồi quay lại.',
@@ -6003,7 +6005,6 @@ const CHU_EN: Record<KhoaChu, string> = {
   'chup.ky_lai': 'Sign again',
   'chup.ky': 'Sign',
   'chup.chup_lai': 'Take again',
-  'chup.chup_loai': 'Take {loai}',
   'chup.chup_cccd_mat': 'Capture ID card · {mat}',
   'chup.chup_cccd_du': 'Capture ID card · both sides done',
   'chup.chup_lai_loai': 'Retake {loai}',
@@ -7087,7 +7088,6 @@ const CHU_EN: Record<KhoaChu, string> = {
   'td.goi_y_o_dong_da_kiem': 'Checked + Discarded status over the total rows of the review tables',
   'td.goi_y_o_bao_cao': 'Report files exported; {a}/{b} villages have a report',
   'td.goi_y_o_bao_cao_ban_giao': 'Report files exported; {a}/{b} villages have a report. Handover register: {c} records handed over, {d} checked records awaiting handover',
-  'td.goi_y_o_da_thu_gcn': 'Certificates-collected rows in the register THEO DÕI sheet (initial classification list; Step 5 marks them itself)',
   'td.goi_y_o_da_thu_gcn_chi_tiet': 'Certificates-collected rows in the register THEO DÕI sheet (initial classification list; Step 5 marks them itself); register of {so_thua} parcels, {don} registration applications submitted. HỒ SƠ OCR sheet — parcels with records but not in the classification list, counted separately: {ngoai_thua} parcels, {ngoai_gcn} certificates collected',
   'td.goi_y_o_da_thu_gcn_chua_so': 'Certificates-collected rows in the register THEO DÕI sheet (initial classification list; Step 5 marks them itself) — no tracking register yet',
   'td.cau_chua_co_kq': 'This area has no step results yet — run Step 1 on the Run Excel steps page or Step 4 on the Run OCR steps page, then come back.',
