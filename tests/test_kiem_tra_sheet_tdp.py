@@ -294,3 +294,58 @@ def test_half_broken_parcel_code_row_blocks(tmp_path):
     hong = [x for x in report['loi'] if x['loai'] == 'dong_ma_hong']
     assert [(x['sheet'], x['so']) for x in hong] == [('Đất NN', 1), ('Chi tiết', 1)]
     assert all(x['giai_thich'] and x['goi_y'] and x['dong'] for x in hong)
+
+
+def test_non_positive_parcel_code_row_blocks(tmp_path):
+    """Tờ/thửa 0 hoặc âm không thành mã hợp lệ — dòng hỏng chặn import như hỏng một nửa."""
+    zero_sheet = _row(0, 2)
+    zero_sheet[7] = 103                                   # tờ 3 cấp giữ hợp lệ, chỉ hỏng mã 2 cấp
+    p = _make_file(tmp_path, [_row(328, 1), zero_sheet])
+    report = validate_sheet(p)
+    assert not report['ok']
+    hong = [x for x in report['loi'] if x['loai'] == 'dong_ma_hong']
+    assert [(x['sheet'], x['so']) for x in hong] == [('Đất NN', 1), ('Chi tiết', 1)]
+
+
+def test_half_broken_3cap_pair_blocks_but_both_blank_passes(tmp_path):
+    """Cặp 3 cấp hỏng một nửa chặn; cả hai trống (chưa có số 3 cấp) không lỗi."""
+    broken = _row(328, 1)
+    broken[8] = ''                                        # có tờ 3 cấp, thiếu thửa 3 cấp
+    no_3cap = _row(328, 2)
+    no_3cap[7] = no_3cap[8] = ''
+    p = _make_file(tmp_path, [broken, no_3cap])
+    report = validate_sheet(p)
+    assert not report['ok']
+    hong = [x for x in report['loi'] if x['loai'] == 'ma_3_cap_hong']
+    assert [(x['sheet'], x['so'], x['ma']) for x in hong] == [('Đất NN', 1, ['328_1']),
+                                                              ('Chi tiết', 1, ['328_1'])]
+    assert all(x['giai_thich'] and x['goi_y'] for x in hong)
+
+
+def test_lookup_direct_ref_wrong_row_column_or_sheet_blocks(tmp_path):
+    """Lookup trỏ đúng sheet nguồn nhưng sai dòng/cột, hoặc sai sheet chứa thửa, đều chặn."""
+    p = _make_file(tmp_path, [_row(328, 1), _row(328, 2)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['C4'] = "='Đất NN'!C5"                 # Trạng thái 328_1 lấy dòng của 328_2
+    wb['Chi tiết']['P5'] = "='Đất NN'!Q5"                 # Ghi chú trỏ cột In lại
+    wb['Chi tiết']['Q4'] = "='Đất ở'!Q4"                  # thửa ở Đất NN nhưng trỏ Đất ở
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    sai = {x['cot']: x for x in report['loi'] if x['loai'] == 'lookup_sai_dong_cot'}
+    assert sai['Trạng thái']['ma'] == ['328_1']
+    assert sai['Ghi chú']['ma'] == ['328_2']
+    assert sai['In lại']['ma'] == ['328_1']
+    assert all(x['giai_thich'] and x['goi_y'] for x in sai.values())
+    assert not [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
+
+
+def test_lookup_complex_formula_and_absolute_ref_not_flagged(tmp_path):
+    """Công thức phức tạp không bị kết luận sai dòng/cột; tham chiếu tuyệt đối đúng ô vẫn đạt."""
+    p = _make_file(tmp_path, [_row(328, 1), _row(328, 2)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['C4'] = "=INDEX('Đất NN'!C:C,ROW())"
+    wb['Chi tiết']['P4'] = "='Đất NN'!$P$4"
+    wb.save(p)
+    report = validate_sheet(p)
+    assert report['ok'] and report['loi'] == []
