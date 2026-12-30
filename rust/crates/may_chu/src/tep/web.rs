@@ -25,7 +25,7 @@ const BASE_DUNG: &str = "<base href=\"/\">";
 const META_BAN: &str = "banin-ban-web";
 const CHUA_CO: &str = "Bản web chưa có trên máy chủ này.";
 const TEP_TRANG_DAU: &str = "trung_tam/trang_dau.html";
-/// trang_dau.DONG_WEB
+/// trang_dau.CHU['vi']['dong_web']
 const DONG_WEB: &str = "<li><b>Vào làm việc</b>: làm ngay trên trình duyệt, không cài gì. Đăng nhập bằng Gmail đã được quản trị viên cấp \
 quyền; máy nhớ đăng nhập, bỏ không dùng quá 7 ngày hoặc bấm Đăng xuất mới phải đăng nhập lại.</li>";
 const BO_DEM_LAU: &str = "public, max-age=31536000, immutable";

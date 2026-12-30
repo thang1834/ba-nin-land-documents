@@ -65,8 +65,6 @@ describe('token màu còn lại (#1047 đợt 2)', () => {
       'src/components/chung/PrintFrame.vue': ['#ececec'],
       'src/components/chung/SafeMarkdown.vue': ['#fde68a'],
       'src/components/chung/SplitPane.vue': ['#cbd5e1'],
-      'src/components/huong_dan/ChuTo.vue': ['#fde68a'],
-      'src/pages/huong_dan.vue': ['#fde68a'],
       'src/components/ra_soat_ocr/FormDong.vue': ['#dbe3ef', '#f3f6fb', '#3b82f6'],
       'src/components/ra_soat_ocr/ThanhTrangThai.vue': ['#dbe3ef', '#f3f6fb', '#15803d'],
       'src/components/ra_soat_ocr/OChonLuoi.vue': ['#0d0d0d', 'background: #fff'],

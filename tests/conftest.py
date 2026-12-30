@@ -31,7 +31,7 @@ LUOT_NHANH = frozenset({
     'test_ban_do_com.py', 'test_ban_do_mau_nut.py', 'test_bieu_tuong_app.py', 'test_bo_qua.py', 'test_buoc1_roi_buoc2.py',
     'test_cachnhap.py', 'test_chuyen_cau_truc.py', 'test_config_dia_ban.py', 'test_da_lam.py', 'test_dem_tuyen.py', 'test_dia_ban_app.py',
     'test_don_anh_trang.py', 'test_don_cu.py', 'test_don_dkdd.py', 'test_don_word.py', 'test_excel_io.py', 'test_ghep_anh.py',
-    'test_huong_dan.py', 'test_image_viewer.py', 'test_json_dia_ban.py', 'test_kho_drive_rest.py', 'test_kiem_tra.py',
+    'test_image_viewer.py', 'test_json_dia_ban.py', 'test_kho_drive_rest.py', 'test_kiem_tra.py',
     'test_loc_thong_tin.py', 'test_log_buoc4_gon.py', 'test_luot_nhanh.py', 'test_may_chu_goi_y_ma.py', 'test_may_chu_kiem_sua_don.py',
     'test_may_chu_nan_doc_vung.py', 'test_may_chu_tripod.py', 'test_nfc.py', 'test_nhap_don_bang_thua_ngang.py',
     'test_nhap_don_chung_quyen.py', 'test_nhap_don_form_dien_thoai.py', 'test_ocr_ddk.py', 'test_ocr_dot.py', 'test_ocr_theo_don_vi.py',
@@ -41,7 +41,7 @@ LUOT_NHANH = frozenset({
     'test_thong_bao_kq.py', 'test_tien_do.py', 'test_tien_trinh.py', 'test_tien_xu_ly.py', 'test_tinh_trang.py', 'test_toa_do.py',
     'test_tracker_io.py', 'test_ui_core.py',
     *(f'may_chu_trung_tam/{t}' for t in (
-        'test_cau_hinh.py', 'test_chu_don.py', 'test_danh_tinh.py', 'test_ho_so.py', 'test_hoi_dap.py', 'test_lich_su.py',
+        'test_cau_hinh.py', 'test_chu_don.py', 'test_danh_tinh.py', 'test_ho_so.py', 'test_lich_su.py',
         'test_lich_su_api.py', 'test_nen.py', 'test_phien_web.py', 'test_quan_tri_dia_ban.py', 'test_ra_soat.py', 'test_so_sach.py', 'test_song_song.py',
         'test_tai_len_truoc_quyen.py', 'test_theo_doi.py', 'test_tim.py', 'test_viec_ton.py', 'test_web.py')),
 })

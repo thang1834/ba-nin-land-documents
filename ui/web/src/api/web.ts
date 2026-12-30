@@ -197,7 +197,6 @@ export const TRANG_WEB: Trang[] = [
   trang('doi_ten_gcn', 'Đổi tên theo mã GCN', 'Luồng hồ sơ quét (OCR)', 'drive_file_rename_outline'),
   trang('luong_ocr', 'Chạy bước OCR', 'Luồng hồ sơ quét (OCR)', 'document_scanner'),
   trang('ra_soat_ocr', 'Rà soát OCR', 'Luồng hồ sơ quét (OCR)', 'fact_check'),
-  { ...trang('huong_dan', 'Hỏi đáp', 'Tài liệu', 'help'), can_dia_ban: false },
 ]
 
 /** Trang Cài đặt (khối App Bá Nin) — chỉ khi chạy trong app; trình duyệt thường đã có Gmail + Đăng xuất ở thanh bên. */

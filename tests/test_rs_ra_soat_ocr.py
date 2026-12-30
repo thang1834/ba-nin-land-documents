@@ -281,7 +281,7 @@ class TestC4aRaSoatSo:
         # 28/11/2026: ui/api/routers/{ra_soat_ocr,so_theo_doi}.py gỡ cùng giao diện 8501 (24/11/2026) — câu nhắc của hai trang nay nằm ở
         # trang Vue (ui/web/src/pages); router máy chủ trung tâm chỉ nói 'đọc lại bảng', không nêu tên nút
         trang = ('ui/web/src/pages/ra_soat_ocr.vue', 'ui/web/src/pages/so_theo_doi.vue')
-        for f in trang + ('ui/core/tracker_io.py', 'ui/core/huong_dan.py'):
+        for f in trang + ('ui/core/tracker_io.py',):
             nd = (ROOT / f).read_text(encoding='utf-8')
             assert 'Làm mới' not in nd, f
             assert NUT_DOC_LAI in nd, f
@@ -296,9 +296,8 @@ class TestC4aRaSoatSo:
         """Đổi nhãn nút thì sửa mọi chỗ tài liệu nhắc nhãn cũ: HUONG_DAN_SU_DUNG.md và trang Hướng dẫn trong app (ui/core/huong_dan.py) cùng
         nêu '↻ Đọc lại', '⏹ Dừng' + 'Xác nhận dừng'; không còn 'Làm mới', '■ Dừng',
         'Bản xem (Sheet)' (báo cáo ngày trên kho bỏ 09/11/2026), và không còn câu của khung Thêm dòng tay (bỏ 03/11/2026)."""
-        from core import huong_dan
         md = (ROOT / 'docs' / 'HUONG_DAN_SU_DUNG.md').read_text(encoding='utf-8')
-        for ten, nd in (('HUONG_DAN_SU_DUNG.md', md), ('ui/core/huong_dan.py', huong_dan.guide_markdown('t/p'))):
+        for ten, nd in (('HUONG_DAN_SU_DUNG.md', md),):
             for y in ('↻ Đọc lại', '⏹ Dừng', 'Xác nhận dừng'):
                 assert y in nd, (ten, y)
             for cu in ('Làm mới', '■ Dừng', 'Bản xem (Sheet)', 'Không thêm được dòng', 'Thêm dòng tay'):
