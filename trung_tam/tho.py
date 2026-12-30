@@ -468,7 +468,7 @@ def kiem_goi(goc, tho, ts=None):
 # ------------------------------------------------------------------------------------------------------------ việc OCR
 TRAN_GOI_MUC = 50000
 TRAN_GOI_GIAI_NEN = 2 * 1024 ** 3
-TRAN_GOI_TY_LE = 200
+TRAN_GOI_TY_LE = 20   # #1029 hạ 30/12/2026: gói thật ~256 MB nén, giải nén vài trăm MB (tỉ lệ thật <3x)
 TRAN_GOI_TY_LE_SAN = 50 * 1024 * 1024   # chỉ xét tỷ lệ khi tổng giải nén vượt sàn này (gói nhỏ nén tốt là thường)
 
 

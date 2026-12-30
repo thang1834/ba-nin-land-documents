@@ -37,8 +37,8 @@ const CO_ZIP_TOI_DA: u64 = 300 * 1024 * 1024;
 const CO_TEP_TRONG_ZIP: u64 = 60 * 1024 * 1024;
 /// ingest.ZIP_MAX_FILES / ZIP_MAX_TOTAL_BYTES / ZIP_MAX_RATIO (config.py)
 const ZIP_TOI_DA_MUC: usize = 5000;
-const ZIP_TOI_DA_TONG: u64 = 4 * 1024 * 1024 * 1024;
-const ZIP_TOI_DA_TY_LE: f64 = 200.0;
+const ZIP_TOI_DA_TONG: u64 = 1024 * 1024 * 1024;
+const ZIP_TOI_DA_TY_LE: f64 = 20.0;
 /// ho_so_quet.DUOI_HO_SO
 const DUOI_HO_SO: [&str; 6] = [".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff"];
 

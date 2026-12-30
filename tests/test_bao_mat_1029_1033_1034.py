@@ -72,7 +72,7 @@ def test_goi_tho_zip_bomb_so_muc_ty_le_va_header_noi_doi(tmp_path, monkeypatch):
     assert 'saturating_add(muc.size())' in viec_rs
     thay_bin_rs = (GOC / 'rust/crates/tho/src/thay_bin.rs').read_text(encoding='utf-8')
     assert 'muc: 50000' in thay_bin_rs and 'giai_nen: 2 * 1024 * 1024 * 1024' in thay_bin_rs
-    assert 'ty_le: 200' in thay_bin_rs and 'Read::take(&mut f, con_lai.saturating_add(1))' in thay_bin_rs
+    assert 'ty_le: 20' in thay_bin_rs and 'Read::take(&mut f, con_lai.saturating_add(1))' in thay_bin_rs
 
 
 def test_goi_tho_symlink_va_ten_trung_bi_tu_choi_truoc_khi_ghi(tmp_path):
@@ -335,11 +335,12 @@ def test_giai_nen_zip_muc_vuot_tran_thuc_bi_bo_khong_vao_ram(tmp_path, monkeypat
 def test_giai_nen_zip_tong_byte_thuc_vuot_tran_bi_bo_ca_muc_con_lai(tmp_path, monkeypatch):
     # #1029: trần tổng giải nén đếm byte THỰC cộng dồn vào kho (check_zip chỉ xét
     # header khai báo) — mục làm tổng vượt trần và mọi mục còn lại vào bo, không
-    # giải nén tiếp, không vào kho; trần giữ nguyên 4 GB như ZIP_MAX_TOTAL_BYTES.
+    # giải nén tiếp, không vào kho; trần 1 GiB như ZIP_MAX_TOTAL_BYTES (#1029 hạ
+    # 30/12/2026 từ 4 GiB: thân ZIP tối đa 300 MB, tỉ lệ thật hồ sơ ~1-2x).
     from trung_tam import ho_so_quet as HQ
     from trung_tam.kho_tep import KhoTep
 
-    assert HQ.CO_TONG_TRONG_ZIP == 4 * 1024 ** 3
+    assert HQ.CO_TONG_TRONG_ZIP == 1024 ** 3
     monkeypatch.setattr(HQ, 'CO_TONG_TRONG_ZIP', 15)
     goi = tmp_path / 'ho_so.zip'
     with zipfile.ZipFile(goi, 'w', zipfile.ZIP_DEFLATED) as z:
@@ -353,6 +354,8 @@ def test_giai_nen_zip_tong_byte_thuc_vuot_tran_bi_bo_ca_muc_con_lai(tmp_path, mo
     assert all('tổng dung lượng giải nén' in b['ly_do'] for b in kq['bo'])
     # bản Rust xét cùng trần tổng byte thực, cùng câu lý do
     zip_rs = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/zip_ho_so_quet.rs').read_text(encoding='utf-8')
+    assert 'const ZIP_TOI_DA_TONG: u64 = 1024 * 1024 * 1024;' in zip_rs
+    assert 'const ZIP_TOI_DA_TY_LE: f64 = 20.0;' in zip_rs
     assert 'vuot_tran_tong(tong_thuc, co as u64, ZIP_TOI_DA_TONG)' in zip_rs
     assert 'tổng dung lượng giải nén của ZIP vượt trần' in zip_rs
 
@@ -442,6 +445,7 @@ def test_tran_giai_nen_to_va_goi_phat_hanh(tmp_path, monkeypatch):
     tach = (GOC / 'rust/crates/banin/src/phat_hanh_goi/tach.rs').read_text(encoding='utf-8')
     assert '64 * 1024 * 1024' in nhap and 'JSON tờ giải nén quá lớn' in nhap
     assert 'TRAN_GOI_MUC: usize = 50000' in tach and '2 * 1024 * 1024 * 1024' in tach
+    assert 'const TRAN_GOI_TY_LE: u64 = 20;' in tach
     # #1029 (25/12/2026 tiếp): băm ZIP tách theo khúc hai bản — Python sha256_tep đọc
     # 1 MiB/lượt, Rust phan() không còn fs::read trọn tệp (python_*.zip vài trăm MB).
     assert 'file.read(1 << 20)' in (GOC / 'trung_tam/goi_ma.py').read_text(encoding='utf-8')

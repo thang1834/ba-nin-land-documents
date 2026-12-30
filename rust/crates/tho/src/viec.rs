@@ -302,7 +302,7 @@ fn giai_nen(zip_path: &Path, dich: &Path) -> Kq<()> {
         nen = nen.saturating_add(muc.compressed_size());
     }
     if z.len() > 50000 || tong > 2 * 1024 * 1024 * 1024
-        || (tong as f64 / nen.max(1) as f64 > 200.0 && tong > 50 * 1024 * 1024)
+        || (tong as f64 / nen.max(1) as f64 > 20.0 && tong > 50 * 1024 * 1024)
     {
         return Err(Loi::GoiLa("gói vùng tạm quá lớn hoặc nghi zip bomb".into()));
     }

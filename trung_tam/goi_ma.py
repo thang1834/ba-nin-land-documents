@@ -40,7 +40,7 @@ PHAN = ('ma', 'python')                 # phần luôn có; 'rust' thêm khi gó
 # python/ vài trăm MB giải nén; vượt trần/tỉ lệ nén bất thường thì từ chối trước khi ghi tệp tách.
 TRAN_GOI_MUC = 50000
 TRAN_GOI_GIAI_NEN = 2 * 1024 ** 3
-TRAN_GOI_TY_LE = 200
+TRAN_GOI_TY_LE = 20   # #1029 hạ 30/12/2026 như tho.TRAN_GOI_TY_LE (tỉ lệ thật của gói <3x)
 LOAI = re.compile(r'BaNin(_RaSoat|_DoiTen|_KhongOCR)?(_Drive)?')
 TEP = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\.zip')
 
