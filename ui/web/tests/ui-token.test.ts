@@ -3505,11 +3505,11 @@ describe('rà soát cuối điểm ngắt token Tailwind (#1049 đợt 64)', () 
         /(?<![\w-])((?:max-)?(?:sm|md|lg|xl|2xl)):/g) ?? [])
         dung.add(trung.slice(0, -1))
     })
-    // Biến thể trần 2xl và max-xl chưa dùng ở đâu; max-md dùng ở Chỉ in
-    // CCCD (#1767, danh sách người xếp dọc dưới màn vừa); các biến thể
-    // còn lại dùng mặc định 40/48/64/80/96rem của Tailwind 4.
+    // Biến thể trần 2xl, max-xl và max-md chưa dùng ở đâu (max-md hết
+    // dùng từ 30/12/2026 khi danh sách người Chỉ in CCCD vào thanh bên);
+    // các biến thể còn lại dùng mặc định 40/48/64/80/96rem của Tailwind 4.
     expect([...dung].sort()).toEqual([
-      'lg', 'max-2xl', 'max-lg', 'max-md', 'max-sm', 'md', 'sm', 'xl',
+      'lg', 'max-2xl', 'max-lg', 'max-sm', 'md', 'sm', 'xl',
     ])
   })
 

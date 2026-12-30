@@ -42,6 +42,9 @@ const ds = ref<NguoiIn[]>([])
 const chon = ref(0)
 const nguoi = computed(() => ds.value[chon.value] ?? null)
 const matTiep = computed(() => matChupTiep(nguoi.value?.anh))
+const NHAN_CHUP = computed(() => chu(
+  nguoi.value?.anh.truoc && nguoi.value?.anh.sau ? 'nd.chup_lai_cccd_mat' : 'nd.chup_cccd_mat',
+  { mat: TEN_MAT.value[matTiep.value] }))
 const rev = new Map<string, number>()
 const anhUrl = ref<Record<string, string>>({})          // `${donId}:${mat}` → URL blob ảnh đã cắt/nắn
 const oTep = ref<HTMLInputElement | null>(null)
@@ -266,13 +269,6 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
     <div class="flex min-h-9 flex-wrap items-center gap-1">
       <UTabs :model-value="'cccd'" :items="mucGiay" :content="false" variant="pill" size="xs" :aria-label="chu('nd.giay_dang_xem')"
              @update:model-value="(v: string | number) => { if (v === 'don' || v === 'tb') emit('doiGiay', v) }" />
-      <UTooltip :text="chu('nd.chup_tiep_mat', { mat: TEN_MAT[matTiep] })">
-        <UButton :label="NUT_CHUP" :icon="bieuTuong('photo_camera')" size="xs" color="primary"
-                 :loading="chup.dang.value || napTep.dang.value" :disabled="!nguoi" @click="chup.chay()" />
-      </UTooltip>
-      <span class="text-xs text-[var(--gtdd-chu-phu)]">
-        {{ NHAN_MAT.truoc }} {{ nguoi?.anh.truoc ? '✓' : '…' }} · {{ NHAN_MAT.sau }} {{ nguoi?.anh.sau ? '✓' : '…' }}
-      </span>
       <input ref="oTep" type="file" accept="image/jpeg,image/png,application/pdf" class="hidden"
              :aria-label="NUT_CHUP" @change="napTep.chay($event)">
       <span class="flex-1" />
@@ -294,10 +290,17 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
       </UTooltip>
     </div>
 
-    <div class="flex min-h-0 flex-1 gap-3 max-md:flex-col">
-      <!-- danh sách người: mỗi người một trang in -->
-      <div class="flex w-56 shrink-0 flex-col gap-1 overflow-auto max-md:w-full">
-        <p class="text-xs text-[var(--gtdd-chu-phu)]">{{ chu('nd.cccd_goi_y') }}</p>
+    <!-- nút chụp lớn, một nút chụp liên tiếp mặt trước → mặt sau, rõ trên web + điện thoại (Walter 30/12/2026) -->
+    <UTooltip :text="chu('nd.chup_tiep_mat', { mat: TEN_MAT[matTiep] })" class="mx-auto w-full max-w-xl">
+      <UButton :label="NHAN_CHUP" :icon="bieuTuong('photo_camera')" size="xl" color="primary"
+               class="min-h-14 w-full justify-center text-base"
+               :loading="chup.dang.value || napTep.dang.value" :disabled="!nguoi" @click="chup.chay()" />
+    </UTooltip>
+
+    <!-- danh sách người nằm trong thanh bên trái chung danh sách đơn (Teleport tới #nd-cccd-ds, Walter 30/12/2026);
+         v-if active vì nội dung Teleport không theo v-show của gốc component -->
+    <Teleport v-if="active" to="#nd-cccd-ds">
+      <div class="flex flex-col gap-1">
         <div v-for="(n, i) in ds" :key="n.donId" class="flex items-center gap-1">
           <UButton class="min-w-0 flex-1 justify-start" :color="i === chon ? 'primary' : 'neutral'"
                    :variant="i === chon ? 'soft' : 'ghost'" size="sm" @click="chonNguoi.chay(i)">
@@ -310,7 +313,9 @@ defineExpose({ chup: () => chup.chay(), inCccd: () => inCccd.chay() })
           </UTooltip>
         </div>
       </div>
+    </Teleport>
 
+    <div class="flex min-h-0 flex-1 gap-3">
       <!-- tờ A4 xem trước của người đang chọn: hai mặt đúng cỡ thẻ thật -->
       <div class="flex min-w-0 flex-1 items-start justify-center overflow-auto">
         <div v-if="nguoi" class="flex aspect-[var(--gtdd-ti-le-a4)] w-[var(--gtdd-to-cccd-rong)] flex-col items-center justify-center gap-8 border border-[var(--gtdd-vien-luoi-dam)] bg-[var(--gtdd-nen-giay)] p-4">
