@@ -26,6 +26,10 @@ def _mo_ta_muc(item):
         return f"sheet {item['sheet']} có {item['so']} mã trùng"
     if loai == 'dong_ma_hong':
         return f"sheet {item['sheet']} có {item['so']} dòng mã tờ-thửa hỏng (dòng {', '.join(map(str, item['dong']))})"
+    if loai == 'ma_3_cap_hong':
+        return f"sheet {item['sheet']} có {item['so']} thửa hỏng cặp tờ-thửa 3 cấp"
+    if loai == 'lookup_sai_dong_cot':
+        return f"{item['so']} công thức cột {item['cot']} ở Chi tiết trỏ sai sheet/cột/dòng nguồn"
     if loai == 'ma_trung_giua_sheet_nguon':
         return f"mã {', '.join(item['ma'])} trùng giữa các sheet nguồn (thấy ở sheet {item['sheet']})"
     if loai == 'thieu_o_chi_tiet':

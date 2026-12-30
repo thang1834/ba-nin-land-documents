@@ -96,11 +96,11 @@ Mới 19/11/2026 — mở app có mạng thì bản đồ của địa bàn tự
 
 - Kiểm bằng Vitest + `cargo test`; chưa thử trong app thật, chưa phát app 0.8.0
 
-### Trang vỏ app Windows sáng/tối theo hệ thống (#1047)
+### Trang vỏ app Windows sáng/tối theo hệ thống + nút chọn tay (#1047)
 
-Mới 28/12/2026 — trang của app (`vo_app/src`) theo sáng/tối hệ thống như bản web mặc định, lựa chọn đã lưu ở origin vỏ thắng hệ thống, hệ điều hành đổi thì trang đổi theo khi đang để theo hệ thống ([docs/app-windows.md](app-windows.md) mục 1); trước đây vỏ chỉ sáng.
+Mới 28/12/2026, nút chọn tay 30/12/2026 — trang của app (`vo_app/src`) theo sáng/tối hệ thống như bản web mặc định, nút ở đầu trang cho chọn tay theo hệ thống / sáng / tối và lưu ở origin vỏ (thắng hệ thống), hệ điều hành đổi thì trang đổi theo khi đang để theo hệ thống ([docs/app-windows.md](app-windows.md) mục 1); trước đây vỏ chỉ sáng, rồi chưa có nút chuyển riêng.
 
-- Kiểm bằng Vitest vỏ (`vo_app/tests/sang-toi.test.ts`) + dựng Vite; chưa kiểm thị giác app Windows thật, vỏ không đọc được lựa chọn tay sáng/tối trên bản web (khác origin)
+- Kiểm bằng Vitest vỏ (`vo_app/tests/sang-toi.test.ts`, `tests/ngon-ngu.test.ts`) + dựng Vite; chưa kiểm thị giác app Windows thật, vỏ vẫn không đọc được lựa chọn tay sáng/tối trên bản web (khác origin) nên hai nơi chọn riêng
 
 ### Tiếp nhận hồ sơ + đơn ĐKĐĐ qua máy chủ trung tâm
 
