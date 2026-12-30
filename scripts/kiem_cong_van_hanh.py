@@ -97,7 +97,6 @@ def check_gates(root, env=None, state=None, today=None):
     env = env or {}
     declared = state or {}
     today = today or date.today()
-    work_board = _read(root, "docs/bang-viec.md")
     admin_doc = _read(root, "docs/quan-tri-may-chu.md")
     privacy_doc = _read(root, "docs/bao-mat-luu-tru.md")
     runbook = _read(root, "docs/so-tay-su-co.md")
@@ -129,7 +128,7 @@ def check_gates(root, env=None, state=None, today=None):
     # (c) npm ci không chạy script cài đặt; (e) máy chạy tự quản không nhận PR từ
     # fork (workflow máy GitHub có pull_request thì không hở máy chính) và
     # pull_request_target không checkout mã của PR. (d) chặn đẩy bí mật là cài đặt
-    # GitHub của kho, không thấy được từ kho — việc tay, ghi ở docs/bang-viec.md.
+    # GitHub của kho, không thấy được từ kho — việc tay, ghi ở issue/Project #8.
     wf = Path(root) / ".github" / "workflows"
     workflow_files = {p.name: p.read_text(encoding="utf-8", errors="replace")
               for p in sorted(wf.glob("*.yml"))} if wf.is_dir() else {}
@@ -453,7 +452,7 @@ def check_gates(root, env=None, state=None, today=None):
 
 
     # PaddleOCR-VL-1.8: hoãn theo chốt — chỉ nhắc, không coi là chưa đạt.
-    if "PaddleOCR" in work_board or "PaddleOCR" in _read(root, "docs/ke-hoach-cai-thien.md"):
+    if "PaddleOCR" in _read(root, "docs/ke-hoach-cai-thien.md"):
         out.append(_gate("PADDLEOCR", "hoan", "PaddleOCR-VL-1.8 hoãn sau backlog theo chốt; chỉ thử Bước 4 / phiếu viết tay khi Walter đưa lên"))
     else:
         out.append(_gate("PADDLEOCR", "hoan", "PaddleOCR-VL-1.8 hoãn sau backlog theo chốt (#1077)"))

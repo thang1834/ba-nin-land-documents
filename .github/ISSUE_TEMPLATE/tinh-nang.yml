@@ -23,7 +23,7 @@ body:
     validations:
       required: true
   - type: input
-    id: bang-viec
+    id: ke-hoach
     attributes:
-      label: Mục bảng việc liên quan
-      placeholder: "docs/bang-viec.md — KT-1, VH-6…"
+      label: Mục kế hoạch / issue liên quan
+      placeholder: "docs/ke-hoach-cai-thien.md — CN-6, PC-2… / #…"

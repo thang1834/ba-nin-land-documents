@@ -180,7 +180,7 @@ def chon(files):
             continue
         if f.startswith("docs/") or f.endswith(".md"):
             # khoá docs không chạy ở Kiểm tổng (#1671): README + docs/*.md (đúng phạm vi
-            # test_tai_lieu_khop_ma đọc) phải qua test khớp mã ở Kiểm nhanh; CHANGELOG/docs con thì nhẹ
+            # test_tai_lieu_khop_ma đọc) phải qua test khớp mã ở Kiểm nhanh; docs con (docs/changelog/, docs/ci/) thì nhẹ
             if f == "README.md" or (f.startswith("docs/") and "/" not in f[5:] and f.endswith(".md")):
                 pytest.add("tests/test_tai_lieu_khop_ma.py")
             continue

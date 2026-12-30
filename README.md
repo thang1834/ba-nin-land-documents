@@ -117,7 +117,7 @@ Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.
 | Máy chủ tiếp nhận LAN cổng 8510 | Đã gỡ · 16/11/2026 |
 | Giao diện cục bộ 8501, gói đóng gói Nuitka | Đã gỡ · 24/11/2026 |
 
-Đã kiểm trên gì, số đo, chỗ chưa thử: [docs/trang-thai.md](docs/trang-thai.md).
+Trạng thái từng phần ở bảng trên; chi tiết kỹ thuật ở [docs/README.md](docs/README.md), thay đổi từng đợt ở issue/PR/comment (Project #8).
 
 ## Kiểm thử
 
@@ -143,9 +143,9 @@ Mục lục đầy đủ, mỗi file một dòng: [docs/README.md](docs/README.m
 |---|---|
 | Vận hành | [HUONG_DAN_SU_DUNG.md](docs/HUONG_DAN_SU_DUNG.md), [loi-thuong-gap.md](docs/loi-thuong-gap.md), [ban-web.md](docs/ban-web.md) |
 | Quản trị máy chủ | [quan-tri-may-chu.md](docs/quan-tri-may-chu.md), [so-tay-su-co.md](docs/so-tay-su-co.md), [app-windows.md](docs/app-windows.md) |
-| Kỹ thuật | [kien-truc.md](docs/kien-truc.md), [cac-buoc.md](docs/cac-buoc.md), [giao-dien.md](docs/giao-dien.md), [may-chu-trung-tam.md](docs/may-chu-trung-tam.md), [bao-tri.md](docs/bao-tri.md), [trang-thai.md](docs/trang-thai.md), [CHANGELOG.md](CHANGELOG.md) (thay đổi theo đợt), [nhat-ky-thay-doi.md](docs/nhat-ky-thay-doi.md) |
+| Kỹ thuật | [kien-truc.md](docs/kien-truc.md), [cac-buoc.md](docs/cac-buoc.md), [giao-dien.md](docs/giao-dien.md), [may-chu-trung-tam.md](docs/may-chu-trung-tam.md), [bao-tri.md](docs/bao-tri.md) |
 | Nghiệp vụ | [docs/nghiep-vu/](docs/nghiep-vu/README.md) — tài liệu nghiệp vụ (BA): tổng quan dự án, thuật ngữ, vai trò, quy trình, quy tắc nghiệp vụ… |
-| Kế hoạch | [bang-viec.md](docs/bang-viec.md) (bảng việc chung, đánh dấu khi xong), [ke-hoach-cai-thien.md](docs/ke-hoach-cai-thien.md), [ke-hoach-rust.md](docs/ke-hoach-rust.md) |
+| Kế hoạch | [ke-hoach-cai-thien.md](docs/ke-hoach-cai-thien.md), [ke-hoach-rust.md](docs/ke-hoach-rust.md), [ke-hoach-tich-hop-vbdlis.md](docs/ke-hoach-tich-hop-vbdlis.md) (chỉ phần còn lại; việc đang làm theo dõi ở issue/Project #8) |
 
 App **Bá Nin Quét** là app riêng (Swift, Kotlin, C#; không dùng chung mã, test hay bản dựng): [ba-nin-quet/README.md](ba-nin-quet/README.md).
 
