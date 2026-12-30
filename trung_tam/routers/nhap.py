@@ -321,9 +321,9 @@ def ban_giao(id_: int, payload: DongVao, user: NguoiHienTai = UPLOAD_USER, sessi
 def so_theo_doi(id_: int, payload: SoVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_so_theo_doi.rs (đổi ở đây thì đổi ở đó)."""
     _, T = TD.loi()
-    la = [t for t in payload.theo_tab if t not in T.CAC_SHEET_THUA]
+    la = [t for t in payload.theo_tab if t not in T.SHEETS_PARCEL]
     if la or not payload.theo_tab:
-        raise LoiApi(422, DU_LIEU_SAI, f'Sổ theo dõi chỉ có các sheet {", ".join(T.CAC_SHEET_THUA)}.', truong='theo_tab')
+        raise LoiApi(422, DU_LIEU_SAI, f'Sổ theo dõi chỉ có các sheet {", ".join(T.SHEETS_PARCEL)}.', truong='theo_tab')
     kq = _run_import(TD.nhap_so, session, _require_locality(session, id_), payload.theo_tab, ghi_de=payload.ghi_de)
     _log_upload(session, user, 'theo_doi', id_, {'so_dong': kq, 'ghi_de': payload.ghi_de})
     return {'so_dong': kq}
@@ -334,8 +334,8 @@ def so_theo_doi(id_: int, payload: SoVao, user: NguoiHienTai = UPLOAD_USER, sess
 def phien_ocr(id_: int, ma_phien: str, payload: PhienVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
     locality = _require_locality(session, id_)
     cfg, _, _ = SS.loi()
-    if cfg.loi_ma_phien(ma_phien) or len(ma_phien) > 120:
-        raise LoiApi(422, DU_LIEU_SAI, cfg.loi_ma_phien(ma_phien) or 'Mã phiên dài quá 120 ký tự.', truong='ma_phien')
+    if cfg.session_code_error(ma_phien) or len(ma_phien) > 120:
+        raise LoiApi(422, DU_LIEU_SAI, cfg.session_code_error(ma_phien) or 'Mã phiên dài quá 120 ký tự.', truong='ma_phien')
     ma_phien = cfg.nfc(ma_phien)
     moi = session.execute(select(M.PhienOcr.id).where(M.PhienOcr.dia_ban_id == locality.id, M.PhienOcr.ma == ma_phien)).scalar() is None
     ocr_session = HS.lay_phien_ocr(session, locality.id, ma_phien, payload.manifest, payload.tong_ket)
@@ -510,13 +510,13 @@ def ho_so_quet(id_: int, payload: HoSoQuetVao, request: Request, user: NguoiHien
     store = _file_store(request)
     _require_locality(session, id_)
     cfg, _, _ = SS.loi()
-    if cfg.loi_don_vi(payload.don_vi):
-        raise LoiApi(422, DU_LIEU_SAI, cfg.loi_don_vi(payload.don_vi), truong='don_vi')
+    if cfg.unit_error(payload.don_vi):
+        raise LoiApi(422, DU_LIEU_SAI, cfg.unit_error(payload.don_vi), truong='don_vi')
     thieu = sorted({t.sha256 for t in payload.tep if not store.co(t.sha256)})
     if thieu:
         raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
     try:
-        kq = HQ.ghi(session, id_, payload.loai, cfg.ten_don_vi(payload.don_vi), [(t.duong, t.sha256, store.mo(t.sha256).stat().st_size) for t in payload.tep],
+        kq = HQ.ghi(session, id_, payload.loai, cfg.unit_name(payload.don_vi), [(t.duong, t.sha256, store.mo(t.sha256).stat().st_size) for t in payload.tep],
                     user.nguoi.id, remove_others=payload.bo_khac)
     except ValueError as e:
         raise LoiApi(422, DU_LIEU_SAI, str(e), truong='tep') from None
@@ -607,7 +607,7 @@ def so_don(id_: int, payload: LoDonMay, request: Request, user: NguoiHienTai = U
         ma = ingest.code_from_folder(v.ma)
         thon = ' '.join(v.thon.split())
         if not ma:
-            kq['loi'].append({'ma': v.ma, 'cau': KT.LOI_MA})
+            kq['loi'].append({'ma': v.ma, 'cau': KT.ERROR_CODE})
             continue
         if thon not in thon_co:
             kq['loi'].append({'ma': ma, 'cau': f'{cap_dia_ban.thon(session.get(M.DiaBan, id_))} "{thon}" không có trong danh sách {cap_dia_ban.thon(session.get(M.DiaBan, id_))} của địa bàn trên máy chủ'})
@@ -631,7 +631,7 @@ def so_don(id_: int, payload: LoDonMay, request: Request, user: NguoiHienTai = U
                                           'ly_do': 'da_chuyen_web' if web_chuyen else 'sua_tren_may_chu'})
                 continue
         if v.trang_thai != 'huy':
-            trung = session.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.khoa_ma == config.khoa_ma_ho_so(ma),
+            trung = session.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.khoa_ma == config.dossier_code_key(ma),
                                                           M.DonDkdd.trang_thai != 'huy', M.DonDkdd.ma_khach != ma_khach).limit(1)).scalar()
             if trung is not None:
                 kq['trung_ma'].append({'ma': ma, 'ngay': trung.ngay_luu.isoformat(), 'nguon': trung.nguon, 'tu_may': DK.la_don_may(trung)})
@@ -654,7 +654,7 @@ def so_don(id_: int, payload: LoDonMay, request: Request, user: NguoiHienTai = U
         if v.trang_thai == 'huy':                                  # xóa trên máy: chỉ hủy, giữ nội dung + tệp của đơn trên máy chủ
             gia_tri = {'trang_thai': 'huy', 'form': {**(d.form or {}), **dau}}
         else:
-            gia_tri = {'ma': ma, 'khoa_ma': config.khoa_ma_ho_so(ma), 'thon': thon, 'ho_ten': ' '.join(v.ho_ten.split()), 'mau': v.mau,
+            gia_tri = {'ma': ma, 'khoa_ma': config.dossier_code_key(ma), 'thon': thon, 'ho_ten': ' '.join(v.ho_ten.split()), 'mau': v.mau,
                        'so_thua': v.so_thua, 'ngay_luu': v.ngay_luu, 'ky_bu_luc': _as_vietnam_time(v.ky_bu_luc), 'trang_thai': v.trang_thai,
                        'chuyen': chuyen, 'form': {**v.form, **dau}, **{c: tep.get(c) for c, _, _ in DK.FILE_KINDS.values()}}
         if d is None:

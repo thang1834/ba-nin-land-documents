@@ -39,7 +39,7 @@ _CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'   # không 0/O, 1/I/L: đọc
 
 
 class LoiApi(Exception):
-    """Lỗi chủ động: LoiApi(409, DU_LIEU_DOI, 'câu…', hien_tai={…}). Câu đã là câu cho người dùng; chi tiết thêm vào thân JSON."""
+    """Lỗi chủ động: LoiApi(409, DU_LIEU_DOI, 'câu…', current={…}). Câu đã là câu cho người dùng; chi tiết thêm vào thân JSON."""
 
     def __init__(self, status, ma, loi, **chi_tiet):
         super().__init__(loi)

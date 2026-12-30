@@ -50,7 +50,7 @@ SP = {k: hashlib.sha256(v).hexdigest() for k, v in PDF.items()}
 
 
 def _khoa(ma):
-    return TN.loi()[0].khoa_ma_ho_so(ma)
+    return TN.loi()[0].dossier_code_key(ma)
 
 
 def _gieo_hs(m, sua=None):
@@ -276,7 +276,7 @@ def test_ghi_dung_phien_ddk(may_nd):  # noqa: F811
 
 @pytest.mark.parametrize('kieu', ['bien', 'tep'])
 def test_may_chu_chon_dia_ban_thi_nhuong(may_nd, tmp_path, kieu):  # noqa: F811
-    """config.DIA_BAN của tiến trình Python (ghi vào tong_ket.dia_ban) khác None khi biến GTDD_DIA_BAN hay data/cau_hinh.json dưới
+    """config.LOCALITY của tiến trình Python (ghi vào tong_ket.dia_ban) khác None khi biến GTDD_DIA_BAN hay data/cau_hinh.json dưới
     GTDD_DATA_ROOT chọn một địa bàn: bản Rust không tự tính giá trị đó → nhường Python trước lệnh ghi đầu tiên (lỗi chưa tới bước ghi vẫn
     do bản Rust trả lời). Cửa thứ hai chạy với môi trường đó, trước cùng máy chủ Python."""
     m = may_nd

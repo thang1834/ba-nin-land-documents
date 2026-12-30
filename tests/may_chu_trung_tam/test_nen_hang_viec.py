@@ -221,7 +221,7 @@ def test_sheet_loi_bat_ngo_ve_hang(tren_may, db, phien, may_khach, vao, app_thu,
 
 # ------------------------------------------------------------------------------------------------------------ Dọn ảnh cũ
 def test_don_anh_xoa_tep(may_khach, nv, dia_ban, kho, app_thu, phien, bat):  # noqa: F811
-    """Dọn ảnh cũ xóa dòng `tep` trong yêu cầu; tệp trên đĩa: tắt — xóa ngay sau khi trả lời (BackgroundTasks); bật — việc xoa_anh, máy
+    """Dọn ảnh cũ xóa dòng `tep` trong yêu cầu; tệp trên đĩa: tắt — xóa ngay sau khi trả lời (BackgroundTasks); bật — việc delete_image, máy
     làm việc xóa, trừ tệp đã có lại dòng `tep` (ảnh cùng nội dung gửi lại sau lúc dọn) — tệp đó giữ."""
     from datetime import timedelta
 
@@ -296,7 +296,7 @@ def test_don_anh_tep_xoa_hong_ve_hang(may_khach, nv, dia_ban, kho, app_thu, phie
 
 def _don_mot(may_khach, nv, dia_ban, phien, anh, op):  # noqa: F811
     """Một hồ sơ đã hủy 40 ngày trước có một trang ảnh `anh` → Dọn ảnh cũ (TRUNG_TAM_NEN_HANG_VIEC=1): dòng `tep` đã xóa, tệp còn trên
-    đĩa chờ việc xoa_anh → sha256 của tệp."""
+    đĩa chờ việc delete_image → sha256 của tệp."""
     from datetime import timedelta
 
     from sqlalchemy import update
@@ -353,7 +353,7 @@ def _cho_khoa_tep(nm, sha, x, kq=()):
 @pytest.mark.nhieu_ket_noi                   # khóa advisory tái nhập trong cùng kết nối: cần kết nối riêng, commit thật
 def test_xoa_anh_cho_luot_gui_cung_noi_dung(may_khach, nv, dia_ban, kho, app_thu, phien, monkeypatch):  # noqa: F811
     """Kiểm chéo #931, khe TOCTOU phía xóa: lượt gửi ảnh cùng nội dung đang dở (giữ khoa_tep như nhan_trang, tệp đã có trên đĩa nên không
-    ghi lại, dòng `tep` chưa commit) → việc xoa_anh chờ khóa, rồi thấy dòng `tep` → giữ tệp. Trước đây việc xét "không còn dòng `tep`"
+    ghi lại, dòng `tep` chưa commit) → việc delete_image chờ khóa, rồi thấy dòng `tep` → giữ tệp. Trước đây việc xét "không còn dòng `tep`"
     ngay rồi xóa tệp mà lượt gửi vừa dùng."""
     monkeypatch.setenv(V.NEN_HANG_VIEC, '1')
     nm, anh = app_thu.state.nha_may_phien, _jpeg((31, 32, 33))

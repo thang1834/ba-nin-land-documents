@@ -272,7 +272,7 @@ def kho(app_thu, goc_may_chu):
 
 @pytest.fixture
 def the_gia(gia_lap):
-    """quet_the / doc_cccd giả → danh sách lần cắt thẻ (đếm xử lý)."""
+    """scan_card / read_cccd giả → danh sách lần cắt thẻ (đếm xử lý)."""
     gia_lap.dat('quet_the', anh=b64(_anh('JPEG')), cat=True, canh_bao=[])
     gia_lap.dat('doc_cccd', so=SO_GIA, ho_ten=TEN_GIA, ngay_sinh='15/10/1980', gioi_tinh='Nam', dia_chi='Thôn 1', nguon='qr')
     return gia_lap.cac_lan('quet_the')
@@ -317,7 +317,7 @@ def test_xu_ly_khoa_hang_don_truoc_khong_khoa_python(may_khach, nv, dia_ban, kho
             thu_tu.append('khoa_hang')
 
     KhoDon = ND.TN.mod('don').KhoDon
-    dam_bao = KhoDon.dam_bao
+    dam_bao = KhoDon.ensure
     monkeypatch.setattr(KhoDon, 'dam_bao', lambda self, kid: thu_tu.append('xu_ly') or dam_bao(self, kid))
     event.listen(ket_noi, 'before_cursor_execute', ghi_cau)
     try:
@@ -818,9 +818,9 @@ def _phien_ddk(phien, db, ma, tep_id=None, thon='Một'):
     """Kết quả OCR giả của một hồ sơ trong phiên ddk_<thôn> trên máy chủ: bản ghi hồ sơ (+ tệp GCN) và một dòng rà soát Đã kiểm."""
     cfg = ND.TN.loi()[0]
     from sqlalchemy import select
-    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == db.id, M.PhienOcr.ma == cfg.phien_ddk_cua(thon))).scalar()
+    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == db.id, M.PhienOcr.ma == cfg.dkdd_session_of(thon))).scalar()
     if po is None:
-        po = M.PhienOcr(dia_ban_id=db.id, ma=cfg.phien_ddk_cua(thon))
+        po = M.PhienOcr(dia_ban_id=db.id, ma=cfg.dkdd_session_of(thon))
         phien.add(po)
         phien.flush()
     hs = M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua={'documents': [{'file': f'{ma} - GCN.pdf', 'loai': 'GCN', 'sha256': 'cu'}]})
@@ -932,7 +932,7 @@ def test_huy_va_ky_bu_don_da_chuyen_da_ocr(may_khach, nv, dia_ban, chua_the, phi
     assert quet() == [] and phien.get(M.HoSo, hs_id) is None
     dong = phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po_id)).scalar_one()
     assert dong.trang_thai == 'Loại bỏ' and 'đã hủy ở trang Nhập đơn' in dong.ghi_chu
-    # gỡ khỏi OCR mang nguồn 'thu_hoi', phần của đơn trong cùng lượt vẫn là sửa tay
+    # gỡ khỏi OCR mang nguồn 'revoke', phần của đơn trong cùng lượt vẫn là sửa tay
     ls = {x.bang: x for x in phien.execute(select(M.LichSu).order_by(M.LichSu.id)).scalars()}
     assert ls['ra_soat_dong'].nguon == 'thu_hoi' and ls['ra_soat_dong'].sau['trang_thai'] == 'Loại bỏ'
     assert ls['don_dkdd'].nguon == 'tay' and ls['don_dkdd'].sau == {'trang_thai': 'huy'} and ls['don_dkdd'].luot == ls['ra_soat_dong'].luot

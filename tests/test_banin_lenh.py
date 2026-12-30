@@ -43,17 +43,17 @@ def test_chon_ban(monkeypatch, tmp_path, caplog):
     py = ['py', '-X', 'utf8', str(Path('scripts/0_kiem_tra.py')), '--dot', 'a b']
 
     def lenh(script='scripts/0_kiem_tra.py'):
-        return lenh_rust.lenh(Path(script), ['--dot', 'a b'], 'py')
+        return lenh_rust.command(Path(script), ['--dot', 'a b'], 'py')
     monkeypatch.delenv(lenh_rust.ENV_NAME, raising=False)
     monkeypatch.setenv(lenh_rust.ENV_FILE, str(tep))
-    assert lenh() == py and lenh_rust.lenh('x.py', [])[0] == sys.executable       # mặc định: Python
+    assert lenh() == py and lenh_rust.command('x.py', [])[0] == sys.executable       # mặc định: Python
     for bat in ('buoc-0', ' buoc-1, buoc-0', 'tinh-trang buoc-0'):
         monkeypatch.setenv(lenh_rust.ENV_NAME, bat)
         assert lenh() == [str(tep), 'buoc-0', '--dot', 'a b']
         assert lenh('scripts/5_export_ocr_report.py')[0] == 'py'                  # buoc-5 chưa bật
     monkeypatch.setenv(lenh_rust.ENV_NAME, 'buoc-1, buoc-0')                           # lệnh có thể nhường: qua lớp bọc
     b1 = Path('scripts/1_process_land_data.py')
-    assert lenh_rust.lenh(b1, ['--moi', 'a b'], 'py') == ['py', '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), str(tep), 'buoc-1',
+    assert lenh_rust.command(b1, ['--moi', 'a b'], 'py') == ['py', '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), str(tep), 'buoc-1',
                                                           str(b1), '--moi', 'a b']
     monkeypatch.setenv(lenh_rust.ENV_NAME, 'buoc-5 buoc')
     assert lenh() == py
@@ -70,18 +70,18 @@ def test_boc_nhuong(tmp_path):
     ra, script = tmp_path / 'ra.txt', tmp_path / 's.py'
     script.write_text(f'import os, sys\nopen({str(ra)!r}, "w", encoding="utf-8").write(" ".join(sys.argv[1:]) + "|" + os.environ.get("BANIN_PYTHON", ""))'
                       '\nsys.exit(3)\n', encoding='utf-8')
-    nhuong = f'import sys; sys.exit({lenh_rust.MA_NHUONG})'
-    assert lenh_rust.chay_boc([sys.executable, '-c', str(script), nhuong]) == 3
+    nhuong = f'import sys; sys.exit({lenh_rust.CODE_YIELD})'
+    assert lenh_rust.run_unwrap([sys.executable, '-c', str(script), nhuong]) == 3
     assert ra.read_text(encoding='utf-8') == nhuong + '|'                      # BANIN_PYTHON chỉ đặt cho nhị phân
     ra.unlink()
-    assert lenh_rust.chay_boc([sys.executable, '-c', str(script), 'import sys; sys.exit(4)']) == 4 and not ra.exists()
+    assert lenh_rust.run_unwrap([sys.executable, '-c', str(script), 'import sys; sys.exit(4)']) == 4 and not ra.exists()
 
 
 @can_nhi_phan
 def test_bang_lenh_khop_nhi_phan():
     r = subprocess.run([nhi_phan(), '--help'], capture_output=True, text=True, encoding='utf-8', timeout=60)
     assert r.returncode == 0
-    assert dict(re.findall(r'^  (\S+)\s+(?:scripts|trung_tam)/(?:\S+/)?(\S+)$', r.stdout, re.M)) == {v: k for k, v in lenh_rust.LENH.items()}
+    assert dict(re.findall(r'^  (\S+)\s+(?:scripts|trung_tam)/(?:\S+/)?(\S+)$', r.stdout, re.M)) == {v: k for k, v in lenh_rust.COMMAND.items()}
     assert subprocess.run([nhi_phan(), 'la'], capture_output=True, timeout=60).returncode == 2
 
 
@@ -314,11 +314,11 @@ def test_buoc_1_nhuong_chay_python(tmp_path, monkeypatch):
     def tham(ra):
         return ['--moi', str(tdp), '--out-dir', str(tmp_path / ra), '--log-dir', str(tmp_path / ra)]
     ma, dong, _ = chay([nhi_phan(), 'buoc-1'], tmp_path, tham('rs'), BANIN_LENH_NHUONG=str(nk))
-    assert (ma, dong) == (lenh_rust.MA_NHUONG, []) and not (tmp_path / 'rs/PHAN_LOAI_DAT.xlsx').exists()
+    assert (ma, dong) == (lenh_rust.CODE_YIELD, []) and not (tmp_path / 'rs/PHAN_LOAI_DAT.xlsx').exists()
     assert nk.read_text(encoding='utf-8').startswith('buoc-1' + chr(9))
     monkeypatch.setenv(lenh_rust.ENV_NAME, 'buoc-1')
     monkeypatch.setenv(lenh_rust.ENV_FILE, nhi_phan())
-    boc = chay(lenh_rust.lenh(GOC / 'scripts' / SCRIPT['buoc-1'], []), tmp_path, tham('boc'))
+    boc = chay(lenh_rust.command(GOC / 'scripts' / SCRIPT['buoc-1'], []), tmp_path, tham('boc'))
     py = chay(lenh_py('buoc-1'), tmp_path, tham('py'))
     assert boc[0] == py[0] == 0 and [x.replace('boc', 'py') for x in boc[1]] == py[1]
     assert (tmp_path / 'boc/PHAN_LOAI_DAT.xlsx').exists()
@@ -338,7 +338,7 @@ def test_buoc_1_nhuong_quy_chu_truoc_khi_ghi(tmp_path):
     (tmp_path / 'data' / DB / 'ban_do').mkdir(parents=True)
     wb.save(tmp_path / 'data' / DB / 'ban_do' / 'nhat_ky_quy_chu.xlsx')
     ma, dong, _ = chay([nhi_phan(), 'buoc-1'], tmp_path, ['--moi', str(tdp), '--dot', 'thu', '--dia-ban', DB])
-    assert (ma, dong) == (lenh_rust.MA_NHUONG, [])
+    assert (ma, dong) == (lenh_rust.CODE_YIELD, [])
     assert not (tmp_path / 'data' / DB / 'dot' / 'thu' / 'phan_loai').exists() or not list((tmp_path / 'data' / DB / 'dot' / 'thu' / 'phan_loai').iterdir())
 
 
@@ -355,7 +355,7 @@ def test_buoc_4_che_do_ocr_nhuong_truoc_khi_ghi(tmp_path, argv):
     truoc = sorted(tmp_path.rglob('*'))
     nk = tmp_path.parent / f'{tmp_path.name}_nhuong.txt'
     ma, dong, loi = chay([nhi_phan(), 'buoc-4'], tmp_path, argv, BANIN_LENH_NHUONG=str(nk))
-    assert (ma, dong, loi) == (lenh_rust.MA_NHUONG, [], '')
+    assert (ma, dong, loi) == (lenh_rust.CODE_YIELD, [], '')
     assert sorted(tmp_path.rglob('*')) == truoc
     assert nk.read_text(encoding='utf-8').startswith('buoc-4' + chr(9))
 
@@ -402,16 +402,16 @@ def test_chay_lenh_tu_pythonw_khong_bat_cua_so(monkeypatch, tmp_path):
     monkeypatch.setattr(lenh_rust.subprocess, 'run', lambda *a, **k: goi.append(k) or subprocess.CompletedProcess(a, 0))
     for exe, co in (('pythonw.exe', os.name == 'nt'), ('python.exe', False)):
         monkeypatch.setattr(lenh_rust.sys, 'executable', str(tmp_path / exe))
-        assert lenh_rust.chay_lenh('don-cu', ['--tu-dong']) == 0
+        assert lenh_rust.run_command('don-cu', ['--tu-dong']) == 0
         assert ('creationflags' in goi[-1]) == co, exe
 
 
 def test_kho_email_mac_dinh_khop_ban_rust():
-    """`banin kho-dang-nhap` chép Gmail kho mặc định từ config.KHO_EMAIL_MAC_DINH: sửa một bên thì sửa cả bên kia."""
+    """`banin kho-dang-nhap` chép Gmail kho mặc định từ config.STORE_EMAIL_DEFAULT: sửa một bên thì sửa cả bên kia."""
     rs = (GOC / 'rust' / 'crates' / 'banin' / 'src' / 'kho_dang_nhap.rs').read_text(encoding='utf-8')
-    # đọc từ mã nguồn: conftest đặt rỗng config.KHO_EMAIL_MAC_DINH trong lượt test
-    py = re.search(r"^KHO_EMAIL_MAC_DINH = '([^']*)'", (GOC / 'scripts' / 'config.py').read_text(encoding='utf-8'), re.M)
-    assert py and py.group(1) and f'const EMAIL_MAC_DINH: &str = "{py.group(1)}";' in rs
+    # đọc từ mã nguồn: conftest đặt rỗng config.STORE_EMAIL_DEFAULT trong lượt test
+    py = re.search(r"^STORE_EMAIL_DEFAULT = '([^']*)'", (GOC / 'scripts' / 'config.py').read_text(encoding='utf-8'), re.M)
+    assert py and py.group(1) and f'const DEFAULT_EMAIL: &str = "{py.group(1)}";' in rs
 
 
 def test_bang_loi_oauth_khop_oauthlib():

@@ -35,8 +35,8 @@ def _xam(img):
 
 def test_cung_anh_cung_byte_nen_khong_toi_do_khong_den():
     _, jpeg = _trang_toi()
-    ra = LR.lam_ro(jpeg)
-    assert ra and ra != jpeg and LR.lam_ro(jpeg) == ra                     # cùng đầu vào → cùng byte
+    ra = LR.clarify(jpeg)
+    assert ra and ra != jpeg and LR.clarify(jpeg) == ra                     # cùng đầu vào → cùng byte
     truoc = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
     sau = cv2.imdecode(np.frombuffer(ra, np.uint8), cv2.IMREAD_COLOR)
     assert sau.shape == truoc.shape
@@ -54,37 +54,37 @@ def test_lam_ro_vao_ghi_ban_tam_giu_thu_tu_va_anh_goc(tmp_path):
     _, jpeg = _trang_toi()
     (tmp_path / 'GCN 1.jpg').write_bytes(jpeg)
     (tmp_path / 'GCN 2.jpg').write_bytes(b'khong phai anh')                 # không làm rõ được: chép nguyên
-    ra = LR.lam_ro_vao([tmp_path / 'GCN 1.jpg', tmp_path / 'GCN 2.jpg'], tmp_path / 'tam')
+    ra = LR.clarify_in([tmp_path / 'GCN 1.jpg', tmp_path / 'GCN 2.jpg'], tmp_path / 'tam')
     assert [p.name for p in ra] == ['000 GCN 1.jpg', '001 GCN 2.jpg'] and all(p.parent == tmp_path / 'tam' for p in ra)
-    assert ra[0].read_bytes() == LR.lam_ro(jpeg) and ra[1].read_bytes() == b'khong phai anh'
+    assert ra[0].read_bytes() == LR.clarify(jpeg) and ra[1].read_bytes() == b'khong phai anh'
     assert (tmp_path / 'GCN 1.jpg').read_bytes() == jpeg
 
 
 @pytest.fixture
 def kho(dia_ban_tam):
-    dia_ban_tam.luu_thon(['An Đức'])
-    return kho_tam.KhoTam(dia_ban_tam.TIEP_NHAN_DIR)
+    dia_ban_tam.save_villages(['An Đức'])
+    return kho_tam.TempStore(dia_ban_tam.INTAKE_DIR)
 
 
 def _ho_so(kho, jpeg):
-    hid = kho.tao_ho_so('An Đức', TB, 't/p', luc=LUC)['id']
-    kho.them_trang(hid, 'GCN', jpeg, 1200, 1600, 'op-1', luc=LUC)
-    kho.them_trang(hid, 'GT', jpeg, 1200, 1600, 'op-2', luc=LUC)
-    kho.ghi_goi_y(hid, 'AA 00305474', False, ['AA 00305474'])
-    return kho.hoan_tat(hid)['id']
+    hid = kho.create_dossier('An Đức', TB, 't/p', time=LUC)['id']
+    kho.add_page(hid, 'GCN', jpeg, 1200, 1600, 'op-1', time=LUC)
+    kho.add_page(hid, 'GT', jpeg, 1200, 1600, 'op-2', time=LUC)
+    kho.write_suggestion(hid, 'AA 00305474', False, ['AA 00305474'])
+    return kho.complete(hid)['id']
 
 
 @pytest.mark.parametrize('bat', [False, True])
 def test_chuyen_lam_ro_khi_bat_anh_vung_cho_khong_doi(kho, dia_ban_tam, monkeypatch, bat):
     from pypdf import PdfReader
-    monkeypatch.setattr(config, 'MAY_CHU_LAM_RO_PDF', bat)
+    monkeypatch.setattr(config, 'SERVER_CLARIFY_PDF', bat)
     _, jpeg = _trang_toi()
     hid = _ho_so(kho, jpeg)
-    hs = chuyen.chuyen_vao_ho_so_quet(kho, hid, dia_ban_tam.can_dia_ban())
-    assert hs['trang_thai'] == kho_tam.DA_CHUYEN
-    assert (kho.thu_muc(hid) / 'GCN 1.jpg').read_bytes() == jpeg                  # ảnh vùng chờ không đổi
-    assert not (kho.goc / kho_tam.THU_MUC_CHUYEN / hid).exists()                  # thư mục tạm đã dọn
-    d = dia_ban_tam.thu_muc_nguon_ocr('An Đức') / 'AA 00305474'
+    hs = chuyen.convert_in_dossier_scan(kho, hid, dia_ban_tam.require_locality())
+    assert hs['trang_thai'] == kho_tam.CONVERTED
+    assert (kho.folder(hid) / 'GCN 1.jpg').read_bytes() == jpeg                  # ảnh vùng chờ không đổi
+    assert not (kho.root / kho_tam.CONVERT_DIR / hid).exists()                  # thư mục tạm đã dọn
+    d = dia_ban_tam.ocr_source_folder('An Đức') / 'AA 00305474'
     assert sorted(p.name for p in d.iterdir()) == ['AA 00305474 - GCN.pdf', 'AA 00305474 - GT.pdf']
     anh = PdfReader(d / 'AA 00305474 - GCN.pdf').pages[0].images[0].image
     sang = np.asarray(anh.convert('L'), dtype=np.float32)[TRANG].mean()
@@ -93,4 +93,4 @@ def test_chuyen_lam_ro_khi_bat_anh_vung_cho_khong_doi(kho, dia_ban_tam, monkeypa
 
 
 def test_mac_dinh_tat():
-    assert config.MAY_CHU_LAM_RO_PDF is False and config.MAY_CHU_CAT_GIAY is False
+    assert config.SERVER_CLARIFY_PDF is False and config.SERVER_PAPER_CUT is False

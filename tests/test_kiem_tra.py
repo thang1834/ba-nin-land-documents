@@ -79,7 +79,7 @@ def test_luong_excel_khong_can_khoa_ocr(kt, dia_ban_tam, tmp_path, capsys):
     assert '⚠ --cu: không truyền' in out and '⚠ --da-xu-ly: không truyền' in out
     assert '✓ Mã phiên "d1": chưa dùng' in out and 'Sổ theo dõi: chưa có' in out and 'Phiên đã có' in out
     assert '✅ Không có lỗi chặn' in out
-    assert dia_ban_tam.DIA_BAN == 't/p'
+    assert dia_ban_tam.LOCALITY == 't/p'
 
 
 def test_luong_excel_bo_qua_incoming_sap_xep(kt, tmp_path, capsys):
@@ -122,20 +122,20 @@ def test_luong_ocr_thieu_incoming_va_bo_qua_excel(kt, tmp_path, monkeypatch, cap
 def test_ma_phien_trung_xet_theo_luong(kt, dia_ban_tam, tmp_path, monkeypatch, capsys):
     co_khoa(monkeypatch)
     excel, src = excel_gia(tmp_path), ho_so_gia(tmp_path)
-    td = dia_ban_tam.thu_muc_dot('d1')
-    td['PHAN_LOAI'].mkdir(parents=True)
-    (td['PHAN_LOAI'] / 'PHAN_LOAI_DAT.xlsx').write_bytes(b'')
+    td = dia_ban_tam.batch_folder('d1')
+    td['CLASSIFICATION'].mkdir(parents=True)
+    (td['CLASSIFICATION'] / 'PHAN_LOAI_DAT.xlsx').write_bytes(b'')
     # kết quả Bước 1 không chặn luồng OCR nhưng chặn luồng Excel
     out = chay(kt, capsys, '--luong', 'ocr', '--incoming', str(src), '--dot', 'd1')
     assert '✓ Mã phiên "d1": chưa có kết quả OCR' in out and "Phiên đã có: ['d1']" in out
     out = chay_loi(kt, capsys, '--luong', 'excel', '--moi', str(excel), '--dot', 'd1')
-    assert f'✗ Mã phiên "d1": ĐÃ có kết quả (phan_loai) tại {td["DOT"]} — chọn mã khác' in out
+    assert f'✗ Mã phiên "d1": ĐÃ có kết quả (phan_loai) tại {td["BATCH"]} — chọn mã khác' in out
     # kết quả Bước 4 chặn luồng OCR (gợi ý Ép chạy lại), không chặn luồng Excel khi phan_loai/ bieu_mau/ trống
-    (td['HO_SO'] / 'x').mkdir(parents=True)
-    (td['HO_SO'] / 'x' / 'x.json').write_text('{}', encoding='utf-8')
+    (td['DOSSIER'] / 'x').mkdir(parents=True)
+    (td['DOSSIER'] / 'x' / 'x.json').write_text('{}', encoding='utf-8')
     out = chay_loi(kt, capsys, '--luong', 'ocr', '--incoming', str(src), '--dot', 'd1')
-    assert f'✗ Mã phiên "d1": ĐÃ có kết quả OCR (ho_so) tại {td["DOT"]} — tích "Ép chạy lại" ở Bước 4 hoặc chọn mã khác' in out
-    (td['PHAN_LOAI'] / 'PHAN_LOAI_DAT.xlsx').unlink()
+    assert f'✗ Mã phiên "d1": ĐÃ có kết quả OCR (ho_so) tại {td["BATCH"]} — tích "Ép chạy lại" ở Bước 4 hoặc chọn mã khác' in out
+    (td['CLASSIFICATION'] / 'PHAN_LOAI_DAT.xlsx').unlink()
     out = chay(kt, capsys, '--luong', 'excel', '--moi', str(excel), '--dot', 'd1')
     assert '✓ Mã phiên "d1": chưa dùng' in out
     # không --luong: bất kỳ thư mục kết quả nào cũng chặn (như trước)

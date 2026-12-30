@@ -39,8 +39,8 @@ from ban_do import doc_dgn  # noqa: E402
 
 
 def ten_raw(f):
-    so = X.so_to_tu_ten(f.name)
-    return f'{so[0]}.raw.json' if so else f'_tong_{config.chuan_hoa_ten(f.stem) or "file"}.raw.json'
+    so = X.sheet_number_from_name(f.name)
+    return f'{so[0]}.raw.json' if so else f'_tong_{config.normalize_name(f.stem) or "file"}.raw.json'
 
 
 def cac_bo(data):
@@ -191,7 +191,7 @@ def cong_microstation(a, tam):
         to_a = sorted(p.name for p in ra_a.glob('*.json'))
         to_b = {p.name for p in ra_b.glob('*.json')}
         tong['thieu_to'] += len(set(to_a) ^ to_b)
-        so = [(X.so_to_tu_ten(f.name) or [None])[0] for f in files]
+        so = [(X.sheet_number_from_name(f.name) or [None])[0] for f in files]
         nhieu = {f'{x}.json' for x in so if x is not None and so.count(x) > 1}
         tong['to_nhieu_file'] += len(nhieu)
         for t in to_a:
@@ -280,7 +280,7 @@ def main(argv=None):
             to_a = sorted(p.name for p in ra_a.glob('*.json'))
             to_b = {p.name for p in ra_b.glob('*.json')}
             tong['thieu_to'] += len(set(to_a) ^ to_b)
-            so = [(X.so_to_tu_ten(f.name) or [None])[0] for f in files]
+            so = [(X.sheet_number_from_name(f.name) or [None])[0] for f in files]
             nhieu = {f'{x}.json' for x in so if x is not None and so.count(x) > 1}
             tong['to_nhieu_file'] += len(nhieu)
             for t in to_a:

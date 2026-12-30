@@ -1,4 +1,4 @@
-"""Kiểm chéo 24/11/2026 phần quyết định đọc mã bìa bản Rust (rust/crates/loi ma_bia) với bản Python (`goi_y_ma`, `doi_ten_gcn._loai_trang`)
+"""Kiểm chéo 24/11/2026 phần quyết định đọc mã bìa bản Rust (rust/crates/loi ma_bia) với bản Python (`code_suggestion`, `doi_ten_gcn._page_kind`)
 trên dòng chữ dựng từng ký tự — khác bộ mẫu của tests/test_ma_rust.py: chữ NFD, chữ số mọi bộ (Ả Rập, toàn khổ, Devanagari), số mũ,
 khoảng trắng lạ, ký tự gấp chữ (ß, ﬁ, İ), dấu "<<", tọa độ âm / trùng / rất lớn / vô cực, điểm NaN, ứng viên hòa phiếu hòa điểm.
 Cần module banin_loi đã dựng (không thì bỏ qua); không chạy RapidOCR."""
@@ -31,7 +31,7 @@ def m():
     if not (GOC / 'rust').is_dir():
         pytest.skip('bản đóng gói không có rust/')
     tep = _tep()
-    mod = loi_rust.nap(tep) if tep else None
+    mod = loi_rust.load(tep) if tep else None
     if mod is None or not hasattr(mod, 'ma_tu_dong'):
         pytest.skip('chưa dựng module banin_loi (cargo build --release -p banin_loi_py trong rust/)')
     return mod
@@ -110,15 +110,15 @@ def test_ung_vien_phieu_quyet_dinh_khung_trung_ban_python_tren_chu_la(m):
     for _ in range(4000):
         cac = _cung_ma(r) if r.random() < 0.5 else {t: _dong(r) for t in r.sample(TEN, r.randint(0, 7))}
         loi = r.random() < 0.15
-        py = G._quyet_dinh({t: G._phieu_cua_bien_the(d) for t, d in cac.items()}, loi, list(cac.values()))
+        py = G._decision_fixed({t: G._slip_of_variable_card(d) for t, d in cac.items()}, loi, list(cac.values()))
         assert _gon(m.ma_tu_dong(list(cac.items()), loi)) == _gon(py), cac
         ly_do.add(py['ly_do'])
         if py['ma']:
-            assert _gon(m.ma_khung(py['ma'], list(cac.items()))) == _gon(G._khung_cua_ma(py['ma'], cac)), cac
+            assert _gon(m.ma_khung(py['ma'], list(cac.items()))) == _gon(G._frame_of_code(py['ma'], cac)), cac
         d = _dong(r)
-        assert tuple(m.ma_loai_trang(d)) == DT._loai_trang(d), d
-    # bộ sinh ra đủ mọi lý do của _quyet_dinh (không chỉ so hai kết quả rỗng)
-    assert ly_do == set(G.TEN_LY_DO) - {'trung_ngay', 'khong_rapidocr', 'bia_doi'}, ly_do
+        assert tuple(m.ma_loai_trang(d)) == DT._page_kind(d), d
+    # bộ sinh ra đủ mọi lý do của _decision_fixed (không chỉ so hai kết quả rỗng)
+    assert ly_do == set(G.REASON_NAME) - {'trung_ngay', 'khong_rapidocr', 'bia_doi'}, ly_do
 
 
 def test_hoa_phieu_hoa_diem_giu_thu_tu_gap_dau(m):
@@ -126,7 +126,7 @@ def test_hoa_phieu_hoa_diem_giu_thu_tu_gap_dau(m):
     def dong(*ma):
         return [[x, 0.1, 0.5, 0.9, 0.55, 0.95] for x in ma]
     cac = {'toan': dong('CI 540241', 'AB 123456'), 'duoi': dong('ZZ 999999', 'AB 123456'), 'do': dong('CI 540241', 'ZZ 999999')}
-    py = G._quyet_dinh({t: G._phieu_cua_bien_the(d) for t, d in cac.items()}, False, list(cac.values()))
+    py = G._decision_fixed({t: G._slip_of_variable_card(d) for t, d in cac.items()}, False, list(cac.values()))
     assert py['ung_vien'] == ['CI 540241', 'AB 123456', 'ZZ 999999'] and py['ly_do'] == 'nhieu_ung_vien'
     assert m.ma_tu_dong(list(cac.items()), False) == py
 
@@ -137,4 +137,4 @@ def test_khoanh_vung_trung_ban_python_vung_la(m):
         vung = [r.choice([-0.5, 0.0, 1.0, 2.0, math.inf, -math.inf, round(r.random(), 3), round(r.random(), 3)]) for _ in range(4)]
         dv = [_dong(r) for _ in range(r.randint(0, 2))]
         ma, ung = m.ma_vung(dv, vung)
-        assert {'ma': ma, 'ung_vien': list(ung)} == G.doc_ma_vung(b'', vung, dong=dict(zip(('toan', 'do'), dv))), (vung, dv)
+        assert {'ma': ma, 'ung_vien': list(ung)} == G.read_code_region(b'', vung, row=dict(zip(('toan', 'do'), dv))), (vung, dv)

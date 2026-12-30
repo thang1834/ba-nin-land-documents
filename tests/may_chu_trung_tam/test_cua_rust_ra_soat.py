@@ -67,9 +67,9 @@ def _gieo_ra_soat(m):
             M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='cho', khoa_trung='ocr:ocr_ep', tham_so={'ghi_de': True}),
         ])
         ng = them(M.DaLamNguon(dia_ban_id=db0, ten='Biểu 1.xlsx', sheet='Sheet1', so_dong=2))
-        p.add_all([M.DaLamDong(dia_ban_id=db0, dong=5, ma='AB 123456', khoa_ma=config.khoa_ma_ho_so('AB 123456'), to_thua='5_12', chu='Nguyễn Văn A',
+        p.add_all([M.DaLamDong(dia_ban_id=db0, dong=5, ma='AB 123456', khoa_ma=config.dossier_code_key('AB 123456'), to_thua='5_12', chu='Nguyễn Văn A',
                                dia_chi=None),
-                   M.DaLamDong(dia_ban_id=db0, dong=6, ma='EF 9', khoa_ma=config.khoa_ma_ho_so('EF 9'), to_thua='1_1', chu=None, dia_chi='Thôn Alpha')])
+                   M.DaLamDong(dia_ban_id=db0, dong=6, ma='EF 9', khoa_ma=config.dossier_code_key('EF 9'), to_thua='1_1', chu=None, dia_chi='Thôn Alpha')])
         assert ng.id
         p.commit()
     return c

@@ -323,7 +323,7 @@ def _(o, r, s):
 def _(o, r, s):
     a = anh_thu(r)
     q = np.clip(tu_giac(r, 1, 1), 0, 1)
-    s.mang(np.asarray(NAN.nan(Image.fromarray(a), q.tolist())), o.goi('pil_nan', a, so=q.ravel())['d'])
+    s.mang(np.asarray(NAN.straighten(Image.fromarray(a), q.tolist())), o.goi('pil_nan', a, so=q.ravel())['d'])
 
 
 @phep('Pillow: convert L; anh.do_anh (nét, sáng)')
@@ -332,7 +332,7 @@ def _(o, r, s):
     s.mang(np.asarray(Image.fromarray(a).convert('L')), o.goi('pil_xam', a)['d'])
     b = io.BytesIO()
     Image.fromarray(a).save(b, 'PNG')
-    d = ANH.do_anh(b.getvalue())
+    d = ANH.measure_image(b.getvalue())
     s.mang(np.float32([d['net'], d['sang']]), np.float32(o.goi('do_anh', a)['v']))
 
 
@@ -357,7 +357,7 @@ def _(o, r, s):
 @phep('cccd.lam_ro_the (cả hàm)')
 def _(o, r, s):
     a = anh_thu(r, 1012, 638)
-    s.mang(THE.lam_ro_the(a), o.goi('lam_ro', a)['d'])
+    s.mang(THE.clarify_card(a), o.goi('lam_ro', a)['d'])
 
 
 def main():

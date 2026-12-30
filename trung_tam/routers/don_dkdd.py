@@ -39,7 +39,7 @@ POST   /api/v1/don/{id}/chu-ky-cho             quyền sửa — multipart anh (
 DELETE /api/v1/don/{id}?phien_ban=             quyền sửa + người lưu / quản trị viên — hủy đơn (đơn đã chuyển: gỡ phần của đơn ở OCR trước — go_ocr); ô Thông tin chủ
                                                đơn đã tự điền trả về giá trị trước (tra_chu = số thửa). Máy thợ đang OCR thôn → 409 dang_ocr
 GET    /api/v1/dia-ban/{id}/cau-hinh-app       quyền xem — cấu hình địa bàn cho app điện thoại làm đơn (tỉnh, xã, mã xã, xã cũ, thôn,
-                                               thôn cũ, tờ bản đồ), đúng khuôn GET /api/dia-ban của máy chủ 8510 (config.cau_hinh_app)
+                                               thôn cũ, tờ bản đồ), đúng khuôn GET /api/dia-ban của máy chủ 8510 (config.app_config)
 
 Cùng địa bàn xem và sửa đơn của nhau (24/11/2026, người dùng: "Cùng địa bàn xem và sửa hồ sơ của nhau ở tiếp nhận và nhập đơn, không
 xoá" — trước đó, từ 17/11/2026, đơn của ai người đó thấy): ai có quyền ở địa bàn thấy / mở / in / sửa / ký bù / bổ sung CCCD / chuyển
@@ -297,11 +297,11 @@ CANCELLED_NOTE = 'Đơn đã hủy ở trang Nhập đơn đăng ký {luc}'
 
 
 def ma_da_ocr(session, dia_ban_id, khoa):
-    """Phiên OCR của địa bàn đã có hồ sơ cùng khóa mã (config.khoa_ma_ho_so) → [mã phiên] (rỗng: chưa OCR) — như ho_so_da_ocr mà
+    """Phiên OCR của địa bàn đã có hồ sơ cùng khóa mã (config.dossier_code_key) → [mã phiên] (rỗng: chưa OCR) — như ho_so_da_ocr mà
     chuyen.kiem_trung trên máy xét."""
     config = TN.loi()[0]
     return sorted({p for ma, p in session.execute(select(M.HoSo.ma, M.PhienOcr.ma).join(M.PhienOcr, M.PhienOcr.id == M.HoSo.phien_ocr_id)
-                                                 .where(M.PhienOcr.dia_ban_id == dia_ban_id)) if config.khoa_ma_ho_so(ma) == khoa})
+                                                 .where(M.PhienOcr.dia_ban_id == dia_ban_id)) if config.dossier_code_key(ma) == khoa})
 
 
 def cau_da_ocr(ma, cac_phien):
@@ -324,10 +324,10 @@ def _candidate_form_sessions(session, form):
     """Mã các phiên đơn ĐKĐĐ có thể đang giữ kết quả của đơn: phiên ddk_<thôn> của đơn + phiên ddk_ nào có hồ sơ cùng mã."""
     config = TN.loi()[0]
     try:
-        cac = {config.phien_ddk_cua(form.thon)}
+        cac = {config.dkdd_session_of(form.thon)}
     except ValueError:
         cac = set()
-    return sorted(cac | {p for p in ma_da_ocr(session, form.dia_ban_id, form.khoa_ma) if p.startswith(config.PHIEN_DDK_TIEN_TO)})
+    return sorted(cac | {p for p in ma_da_ocr(session, form.dia_ban_id, form.khoa_ma) if p.startswith(config.DKDD_SESSION_PREFIX)})
 
 
 def _detach_from_ocr(session, user, form, note):
@@ -350,12 +350,12 @@ def _detach_from_ocr(session, user, form, note):
         ket['bo_khoi_viec'] = True
         return ket
     try:
-        don_vi = config.ten_don_vi(form.thon)
+        don_vi = config.unit_name(form.thon)
     except ValueError:
         don_vi = None
     if don_vi:
         bo = [(duong, sha) for duong, (sha, _) in HQ.doc(session, form.dia_ban_id, 'ddk', don_vi).items()
-              if '/' in duong and config.khoa_ma_ho_so(duong.split('/', 1)[0]) == form.khoa_ma]
+              if '/' in duong and config.dossier_code_key(duong.split('/', 1)[0]) == form.khoa_ma]
         if bo:
             ket['ho_so_quet'] = HQ.ap_doi(session, form.dia_ban_id, 'ddk', don_vi, bo, [], user.nguoi.id)
             dong_bo.phat(session, 'sua', 'ho_so_quet', form.dia_ban_id, form.dia_ban_id, {'loai': 'ddk', 'don_vi': don_vi, **ket['ho_so_quet']})
@@ -398,12 +398,12 @@ def _replace_transferred_form(session, form, form_file_id):
         V._phat(session, v, 'sua')
         return
     try:
-        don_vi = config.ten_don_vi(form.thon)
+        don_vi = config.unit_name(form.thon)
     except ValueError:
         don_vi = None
     if don_vi:
         thay = [(duong, t.sha256, t.co) for duong in HQ.doc(session, form.dia_ban_id, 'ddk', don_vi)
-                if '/' in duong and config.khoa_ma_ho_so(duong.split('/', 1)[0]) == form.khoa_ma and duong.lower().endswith(' - gcn.pdf')]
+                if '/' in duong and config.dossier_code_key(duong.split('/', 1)[0]) == form.khoa_ma and duong.lower().endswith(' - gcn.pdf')]
         if thay:
             HQ.ghi(session, form.dia_ban_id, 'ddk', don_vi, thay)
     for p in _candidate_form_sessions(session, form):
@@ -412,7 +412,7 @@ def _replace_transferred_form(session, form, form_file_id):
             continue
         doi = set()
         for hs in session.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == ocr_session.id)).scalars():
-            if config.khoa_ma_ho_so(hs.ma) != form.khoa_ma:
+            if config.dossier_code_key(hs.ma) != form.khoa_ma:
                 continue
             for ht in session.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs.id)).scalars():
                 if ht.ten.lower().endswith(' - gcn.pdf'):
@@ -468,11 +468,11 @@ def luu(id_: int, payload: DonVao, request: Request, user: NguoiHienTai = DANG_N
     config, ingest, _, KT, _ = TN.loi()
     ma = ingest.code_from_folder(payload.ma)
     if not ma:
-        raise LoiApi(422, DU_LIEU_SAI, KT.LOI_MA, truong='ma')
+        raise LoiApi(422, DU_LIEU_SAI, KT.ERROR_CODE, truong='ma')
     thon = ' '.join(payload.thon.split())
     if session.execute(select(M.Thon.id).where(M.Thon.dia_ban_id == id_, M.Thon.ten == thon)).scalar() is None:
         raise LoiApi(422, DU_LIEU_SAI, f'{cap_dia_ban.thon_dau(session.get(M.DiaBan, id_))} "{thon}" không có trong danh sách {cap_dia_ban.thon(session.get(M.DiaBan, id_))} của địa bàn.', truong='thon')
-    khoa = config.khoa_ma_ho_so(ma)
+    khoa = config.dossier_code_key(ma)
     tep = _attached_file_ids(session, store, id_, payload.tep)
     session.execute(text('SELECT pg_advisory_xact_lock(:a, :b)'), {'a': FORM_LOCK_KEY, 'b': id_ % 2_000_000_000})   # lưu đơn một địa bàn đi lần lượt: so trùng mã đúng
     d = session.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ma_khach == payload.ma_khach)
@@ -594,18 +594,18 @@ def danh_sach(id_: int, ngay: str = Query('', max_length=10), nguoi: int | None 
 
 
 def cau_hinh_cua(session, locality):
-    """config.cau_hinh_app của địa bàn `db` trong CSDL: dựng dia_ban.json + thon.json vào thư mục tạm rồi đọc bằng chính mã đó; tên
+    """config.app_config của địa bàn `db` trong CSDL: dựng dia_ban.json + thon.json vào thư mục tạm rồi đọc bằng chính mã đó; tên
     tỉnh / xã lấy từ CSDL. Dùng chung với trang Nhập đơn trên bản web (routers/nhap_don.py: Kính gửi, địa danh, mã xã)."""
     thon = session.execute(select(M.Thon).where(M.Thon.dia_ban_id == locality.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
     cfg = TN.loi()[0]
     with tempfile.TemporaryDirectory(prefix='banin_cau_hinh_') as tam:
-        dd = cfg.duong_dan(Path(tam), locality.ma)
-        for duong, noi_dung in ((dd['DIA_BAN_PATH'], {k: v for k, v in (locality.cau_hinh or {}).items() if k != 'da_lam'}),
-                                (dd['THON_PATH'], {'thon': [t.ten for t in thon], 'to_ban_do': {t.ten: t.to_ban_do for t in thon if t.to_ban_do},
+        dd = cfg.paths(Path(tam), locality.ma)
+        for duong, noi_dung in ((dd['LOCALITY_PATH'], {k: v for k, v in (locality.cau_hinh or {}).items() if k != 'da_lam'}),
+                                (dd['VILLAGE_PATH'], {'thon': [t.ten for t in thon], 'to_ban_do': {t.ten: t.to_ban_do for t in thon if t.to_ban_do},
                                                    'thon_cu': {t.ten: t.thon_cu for t in thon if t.thon_cu}})):
             Path(duong).parent.mkdir(parents=True, exist_ok=True)
             Path(duong).write_text(json.dumps(noi_dung, ensure_ascii=False), encoding='utf-8')
-        ch = cfg.cau_hinh_app(locality.ma, tam)
+        ch = cfg.app_config(locality.ma, tam)
     ch.update(tinh=locality.ten_tinh, xa=locality.ten_xa)
     return ch
 
@@ -613,7 +613,7 @@ def cau_hinh_cua(session, locality):
 @router.get('/dia-ban/{id_}/cau-hinh-app')
 def cau_hinh_app(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
     """Cấu hình địa bàn cho app điện thoại làm đơn, đúng khuôn GET /api/dia-ban của máy chủ 8510 (một địa bàn): dựng dia_ban.json +
-    thon.json từ CSDL vào thư mục tạm rồi đọc bằng chính config.cau_hinh_app — app chỉ giữ một cách đọc. Tên tỉnh / xã lấy từ CSDL."""
+    thon.json từ CSDL vào thư mục tạm rồi đọc bằng chính config.app_config — app chỉ giữ một cách đọc. Tên tỉnh / xã lấy từ CSDL."""
     _require_locality(session, user, id_, 'xem')
     ch = cau_hinh_cua(session, session.get(M.DiaBan, id_))
     return {'phien_ban': TN.loi()[0].CAU_HINH_APP_PHIEN_BAN, 'tao_luc': datetime.now(TN.GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds'),

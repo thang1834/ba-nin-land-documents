@@ -58,8 +58,8 @@ JS = """
 NOISE = ('UserWarning', 'warn(msg)', 'Multiple definitions in dictionary', 'site-packages')
 
 PAGE_RE = re.compile(r'^\s*· (?P<file>.+?\.pdf) trang \d+: ')              # extract.llm_page: trang đọc được / "✗ LLM không đọc được"
-START_RE = re.compile(r'^\s*· (?P<ma>.+?): (?P<n>\d+) trang cần đọc')          # process_ho_so: tổng số trang của hồ sơ
-ERR_RE = re.compile(r'^\s*✗ (?P<ma>[^:\[]+?): (?P<k>\d+)/(?P<n>\d+) trang chưa OCR(?P<tail>.*)$')  # dong_loi_ho_so: một dòng / hồ sơ
+START_RE = re.compile(r'^\s*· (?P<ma>.+?): (?P<n>\d+) trang cần đọc')          # process_dossier: tổng số trang của hồ sơ
+ERR_RE = re.compile(r'^\s*✗ (?P<ma>[^:\[]+?): (?P<k>\d+)/(?P<n>\d+) trang chưa OCR(?P<tail>.*)$')  # row_error_dossier: một dòng / hồ sơ
 DONE_RE = re.compile(r'^\s*• \[\d+/\d+\] (?P<ma>.+?): GCN \d+ file')         # _done: hồ sơ xong
 
 

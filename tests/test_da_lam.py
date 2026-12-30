@@ -59,18 +59,18 @@ DONG = [('AA 000001', '7', '302', '136', '302', 'Nguyễn Văn A', 'Thôn X, xã
 def test_doc_file_mau_moi(tmp_path):
     for so_tt_bang_cot in (False, True):
         p = bieu1_moi(tmp_path / f'b{so_tt_bang_cot}.xlsx', DONG, ubnd=[(234.0, 133.0), ('234', '298')], so_tt_bang_cot=so_tt_bang_cot)
-        dl = da_lam.doc_file(p)
-        assert len(dl) == 2 and dl.so_dong == 6 and dl.so_dong_co_khoa == 6, (dl.ma, dl.to_thua)
-        assert '21_22' not in dl.to_thua and '22_23' not in dl.to_thua                      # dòng số thứ tự cột không thành thửa
-        assert not any(d['ma'].startswith('Số') for ds in dl.ma.values() for d in ds)        # tiêu đề lặp cuối file bị bỏ
-        assert dl.co_ma('AA 000001') and dl.co_ma('aa 000001') and dl.co_ma(' AA   000001 ') and not dl.co_ma('UBND xã')
-        assert not dl.co_ma('') and not dl.co_ma(None) and not dl.co_ma('AA 000002')
-        assert [d['dong'] for d in dl.dong_cua_ma('AA 000001')] == [5, 6] and dl.dong_cua_ma('AA 000001')[0]['to_thua'] == '136_302'
-        assert dl.dong_cua_ma('S 071087') == [{'dong': 7, 'ma': 'S 071087', 'to_thua': '5_5', 'chu': 'Trần B', 'dia_chi': 'Thôn Y'}]
-        assert dl.theo_to_thua('05', 5)[0]['ma'] == 'S 071087' and dl.theo_to_thua('136', '303.0')[0]['dong'] == 6
-        assert dl.theo_to_thua(234, '133')[0] == {'dong': 9, 'ma': '', 'to_thua': '234_133', 'chu': None, 'dia_chi': None}
-        assert dl.theo_to_thua('12', '3')[0]['chu'] == 'Lê C' and dl.theo_to_thua('', '3') == [] and dl.theo_to_thua('1', '1') == []
-        assert dl.ten == p.name and dl.sheet == 'BIEU 01' and 'b' in dl.tom_tat() and '2 hồ sơ GCN' in dl.tom_tat()
+        dl = da_lam.read_file(p)
+        assert len(dl) == 2 and dl.row_count == 6 and dl.row_count_has_key == 6, (dl.ma, dl.sheet_parcel)
+        assert '21_22' not in dl.sheet_parcel and '22_23' not in dl.sheet_parcel                      # dòng số thứ tự cột không thành thửa
+        assert not any(d['ma'].startswith('Số') for ds in dl.code.values() for d in ds)        # tiêu đề lặp cuối file bị bỏ
+        assert dl.has_code('AA 000001') and dl.has_code('aa 000001') and dl.has_code(' AA   000001 ') and not dl.has_code('UBND xã')
+        assert not dl.has_code('') and not dl.has_code(None) and not dl.has_code('AA 000002')
+        assert [d['dong'] for d in dl.row_of_code('AA 000001')] == [5, 6] and dl.row_of_code('AA 000001')[0]['to_thua'] == '136_302'
+        assert dl.row_of_code('S 071087') == [{'dong': 7, 'ma': 'S 071087', 'to_thua': '5_5', 'chu': 'Trần B', 'dia_chi': 'Thôn Y'}]
+        assert dl.by_sheet_parcel('05', 5)[0]['ma'] == 'S 071087' and dl.by_sheet_parcel('136', '303.0')[0]['dong'] == 6
+        assert dl.by_sheet_parcel(234, '133')[0] == {'dong': 9, 'ma': '', 'to_thua': '234_133', 'chu': None, 'dia_chi': None}
+        assert dl.by_sheet_parcel('12', '3')[0]['chu'] == 'Lê C' and dl.by_sheet_parcel('', '3') == [] and dl.by_sheet_parcel('1', '1') == []
+        assert dl.name == p.name and dl.sheet == 'BIEU 01' and 'b' in dl.summary() and '2 hồ sơ GCN' in dl.summary()
 
 
 def test_doc_file_mau_cu_va_loi(tmp_path):
@@ -87,60 +87,60 @@ def test_doc_file_mau_cu_va_loi(tmp_path):
     ws.append([1, 47, '05', 'TDP Đông Lương'])
     ws.append([2, '047', 5.0, 'TDP Đông Lương'])
     wb.save(p)
-    dl = da_lam.doc_file(p, 'BIỂU 01')
-    assert len(dl) == 0 and list(dl.to_thua) == ['47_5'] and len(dl.to_thua['47_5']) == 2 and dl.to_thua['47_5'][0]['dia_chi'] == 'TDP Đông Lương'
-    with pytest.raises(da_lam.KhongCoSheet, match='không có sheet "BIEU 01"'):
-        da_lam.doc_file(p, 'BIEU 01')
+    dl = da_lam.read_file(p, 'BIỂU 01')
+    assert len(dl) == 0 and list(dl.sheet_parcel) == ['47_5'] and len(dl.sheet_parcel['47_5']) == 2 and dl.sheet_parcel['47_5'][0]['dia_chi'] == 'TDP Đông Lương'
+    with pytest.raises(da_lam.MissingSheet, match='không có sheet "BIEU 01"'):
+        da_lam.read_file(p, 'BIEU 01')
     q = tmp_path / 'thieu.xlsx'
     wb = openpyxl.Workbook()
     wb.active.title = 'BIEU 01'
     wb.active.append(['Số TT', da_lam.MAP_SHEET_COLUMN, 'x'])
     wb.save(q)
-    with pytest.raises(da_lam.ThieuCot, match=f'thiếu cột "{da_lam.PARCEL_COLUMN}"'):
-        da_lam.doc_file(q)
-    with pytest.raises(da_lam.DaLamLoi, match='Không thấy file'):
-        da_lam.doc_file(tmp_path / 'khong_co.xlsx')
+    with pytest.raises(da_lam.MissingColumn, match=f'thiếu cột "{da_lam.PARCEL_COLUMN}"'):
+        da_lam.read_file(q)
+    with pytest.raises(da_lam.DoneListError, match='Không thấy file'):
+        da_lam.read_file(tmp_path / 'khong_co.xlsx')
 
 
 def test_dem_trong_tien_trinh_va_file_dem(dia_ban_tam, monkeypatch):
     """Lần đọc sau lấy từ đệm (tiến trình, rồi file data/_he_thong/da_lam/); file đổi (mtime / cỡ) thì đọc lại."""
     import excel_io
     p = bieu1_moi(dia_ban_tam.INPUT_EXCEL / 'b1.xlsx', DONG[:1])
-    dl = da_lam.doc_file(p)
+    dl = da_lam.read_file(p)
     dem = da_lam._cache_file(p)
     assert dem.is_file() and dem.parent == dia_ban_tam.DATA_ROOT / 'data' / '_he_thong' / 'da_lam'
     assert da_lam._cache_file(dia_ban_tam.DATA_ROOT / 'ngoai.xlsx') is None          # file ngoài data/ (file tạm của test) không ghi đệm
     da_lam._CACHE.clear()
     monkeypatch.setattr(excel_io, 'load_values', lambda *a, **k: (_ for _ in ()).throw(AssertionError('không được đọc lại Excel')))
-    dl2 = da_lam.doc_file(p)
-    assert dl2 is not dl and dl2.ma == dl.ma and dl2.to_thua == dl.to_thua and dl2.so_dong == 1 and dl2.ten == 'b1.xlsx'
+    dl2 = da_lam.read_file(p)
+    assert dl2 is not dl and dl2.code == dl.code and dl2.sheet_parcel == dl.sheet_parcel and dl2.row_count == 1 and dl2.name == 'b1.xlsx'
     monkeypatch.undo()
     bieu1_moi(p, DONG[:3])                                                        # file đổi → đọc lại, đệm ghi lại
-    assert len(da_lam.doc_file(p)) == 2 and json.loads(dem.read_text(encoding='utf-8'))['so_dong'] == 3
+    assert len(da_lam.read_file(p)) == 2 and json.loads(dem.read_text(encoding='utf-8'))['so_dong'] == 3
 
 
 def test_khai_bao_trong_dia_ban_json(dia_ban_tam):
     cfg = dia_ban_tam
-    assert da_lam.doc_khai_bao() is None and da_lam.doc() is None and da_lam.hay_none() == (None, '')
-    cfg.luu_ma_xa('07519')
-    assert da_lam.luu_khai_bao('b1.xlsx') == {'file': 'b1.xlsx', 'sheet': 'BIEU 01'}
-    d = json.loads(cfg.DIA_BAN_PATH.read_text(encoding='utf-8'))
+    assert da_lam.read_declare_report() is None and da_lam.read() is None and da_lam.hay_none() == (None, '')
+    cfg.save_commune_code('07519')
+    assert da_lam.save_declare_report('b1.xlsx') == {'file': 'b1.xlsx', 'sheet': 'BIEU 01'}
+    d = json.loads(cfg.LOCALITY_PATH.read_text(encoding='utf-8'))
     assert d == {'ma_xa': '07519', 'da_lam': {'file': 'b1.xlsx', 'sheet': 'BIEU 01'}}         # giữ khóa ma_xa
-    assert da_lam.doc_khai_bao() == {'file': 'b1.xlsx', 'sheet': 'BIEU 01'}
-    assert da_lam.duong_dan(da_lam.doc_khai_bao()) == cfg.INPUT_EXCEL / 'b1.xlsx'
-    with pytest.raises(da_lam.DaLamLoi):                                           # khai mà chưa có file
-        da_lam.doc()
+    assert da_lam.read_declare_report() == {'file': 'b1.xlsx', 'sheet': 'BIEU 01'}
+    assert da_lam.paths(da_lam.read_declare_report()) == cfg.INPUT_EXCEL / 'b1.xlsx'
+    with pytest.raises(da_lam.DoneListError):                                           # khai mà chưa có file
+        da_lam.read()
     dl, canh = da_lam.hay_none()
     assert dl is None and 'không đọc được' in canh and 'KHÔNG bỏ qua' in canh
     bieu1_moi(cfg.INPUT_EXCEL / 'b1.xlsx', DONG[:1])
-    assert da_lam.doc().co_ma('AA 000001') and da_lam.hay_none()[1] == ''
-    assert da_lam.luu_khai_bao('', 'x') is None and da_lam.doc_khai_bao() is None   # bỏ khai báo
-    assert json.loads(cfg.DIA_BAN_PATH.read_text(encoding='utf-8')) == {'ma_xa': '07519'} and cfg.doc_ma_xa() == '07519'
+    assert da_lam.read().has_code('AA 000001') and da_lam.hay_none()[1] == ''
+    assert da_lam.save_declare_report('', 'x') is None and da_lam.read_declare_report() is None   # bỏ khai báo
+    assert json.loads(cfg.LOCALITY_PATH.read_text(encoding='utf-8')) == {'ma_xa': '07519'} and cfg.read_commune_code() == '07519'
     tuyet_doi = bieu1_moi(cfg.DATA_ROOT / 'ngoai.xlsx', DONG[:3])
-    da_lam.luu_khai_bao(str(tuyet_doi), 'BIEU  01')
-    assert da_lam.doc_khai_bao()['sheet'] == 'BIEU 01' and len(da_lam.doc()) == 2 and da_lam.chia_theo_ma(da_lam.doc(), ['x', 'S 071087'])\
-        == {'S 071087': da_lam.doc().dong_cua_ma('S 071087')}
-    assert da_lam.cau_dong([{'dong': 5}, {'dong': 6}, {'dong': 7}, {'dong': 8}]) == 'dòng 5, 6, 7 …'
+    da_lam.save_declare_report(str(tuyet_doi), 'BIEU  01')
+    assert da_lam.read_declare_report()['sheet'] == 'BIEU 01' and len(da_lam.read()) == 2 and da_lam.split_by_code(da_lam.read(), ['x', 'S 071087'])\
+        == {'S 071087': da_lam.read().row_of_code('S 071087')}
+    assert da_lam.sentence_row([{'dong': 5}, {'dong': 6}, {'dong': 7}, {'dong': 8}]) == 'dòng 5, 6, 7 …'
 
 
 def test_buoc1_va_buoc0_doc_mau_moi(tmp_path):
@@ -168,7 +168,7 @@ def test_buoc1_va_buoc0_doc_mau_moi(tmp_path):
 
 def _khai_bieu1(cfg, dong, ten='b1.xlsx'):
     p = bieu1_moi(cfg.INPUT_EXCEL / ten, dong)
-    da_lam.luu_khai_bao(ten)
+    da_lam.save_declare_report(ten)
     return p
 
 
@@ -176,16 +176,16 @@ def test_buoc4_khong_ocr_ho_so_da_lam(b4, dia_ban_tam, monkeypatch, capsys):
     """Hồ sơ của nguồn có mã trong Biểu 1 không OCR (kể cả Ép chạy lại), log kể tên + dòng, tong_ket 'da_lam_bo_qua'; --ke-ca-da-lam OCR cả."""
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
-    nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
+    nguon = dia_ban_tam.ocr_source_folder(DV)
     ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g')), ('hs3 - GCN.pdf', P('3g'))], nguon)
     _khai_bieu1(dia_ban_tam, [('HS2', '1', '1', '1', '1', 'A', 'x'), ('HS 3', '1', '2', '1', '2', 'B', 'x'), ('HS3', '1', '3', '1', '3', 'B', 'x')])
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert goi == ['HS1'], (goi, out)
     assert '2 hồ sơ đã có trong b1.xlsx (đã làm) — không OCR: HS2 (dòng 5), hs3 (dòng 7); muốn OCR: --ke-ca-da-lam' in out, out
-    td = dia_ban_tam.thu_muc_dot(PHIEN)
-    tk = json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
+    td = dia_ban_tam.batch_folder(PHIEN)
+    tk = json.loads(td['SUMMARY'].read_text(encoding='utf-8'))
     assert tk['da_lam_bo_qua'] == {'file': 'b1.xlsx', 'ho_so': {'HS2': [5], 'hs3': [7]}}
-    assert set(_bang(td['RA_SOAT'])) == {'HS1#1'}
+    assert set(_bang(td['REVIEW'])) == {'HS1#1'}
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)                        # chạy lại: vẫn báo, vẫn không OCR
     assert goi == [] and '2 hồ sơ đã có trong b1.xlsx (đã làm) — không OCR' in out and '0 hồ sơ chưa OCR' in out, out
@@ -194,25 +194,25 @@ def test_buoc4_khong_ocr_ho_so_da_lam(b4, dia_ban_tam, monkeypatch, capsys):
     goi.clear()
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV, '--ke-ca-da-lam')
     assert sorted(goi) == ['HS2', 'hs3'] and '(đã làm) — không OCR' not in out, out
-    assert set(_bang(td['RA_SOAT'])) == {'HS1#1', 'HS2#1', 'hs3#1'}
-    assert 'da_lam_bo_qua' not in json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
+    assert set(_bang(td['REVIEW'])) == {'HS1#1', 'HS2#1', 'hs3#1'}
+    assert 'da_lam_bo_qua' not in json.loads(td['SUMMARY'].read_text(encoding='utf-8'))
 
 
 def test_buoc4_chi_toan_ho_so_da_lam_ket_som(b4, dia_ban_tam, monkeypatch, capsys):
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
-    ingest.save_upload([('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
+    ingest.save_upload([('HS2 - GCN.pdf', P('2g'))], dia_ban_tam.ocr_source_folder(DV))
     _khai_bieu1(dia_ban_tam, [('HS2', '1', '1', '1', '1', 'A', 'x')])
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert goi == [] and 'KHÔNG CÓ HỒ SƠ MỚI CẦN OCR' in out and '1 hồ sơ đã làm (b1.xlsx) không OCR' in out, out
-    assert not dia_ban_tam.thu_muc_dot(PHIEN)['DOT'].exists()                  # không tạo phiên chỉ để ghi 0 hồ sơ
+    assert not dia_ban_tam.batch_folder(PHIEN)['BATCH'].exists()                  # không tạo phiên chỉ để ghi 0 hồ sơ
 
 
 def test_buoc4_khai_ma_file_mat_chi_canh_bao(b4, dia_ban_tam, monkeypatch, capsys):
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
-    ingest.save_upload([('HS1 - GCN.pdf', P('1g'))], dia_ban_tam.thu_muc_nguon_ocr(DV))
-    da_lam.luu_khai_bao('mat.xlsx')
+    ingest.save_upload([('HS1 - GCN.pdf', P('1g'))], dia_ban_tam.ocr_source_folder(DV))
+    da_lam.save_declare_report('mat.xlsx')
     out = _chay(b4, monkeypatch, capsys, '--don-vi', DV)
     assert goi == ['HS1'] and '⚠ Danh sách đã làm (dia_ban.json "da_lam") không đọc được' in out and 'KHÔNG bỏ qua hồ sơ đã làm' in out, out
 
@@ -221,27 +221,27 @@ def test_buoc5_khong_xuat_ho_so_da_lam_va_bao_to_thua(b4, dia_ban_tam, monkeypat
     """Hồ sơ đã OCR trước khi có Biểu 1 (157 hồ sơ Cẩm Lý): Bước 5 bỏ dòng có C / mã trong Biểu 1 (DoiChieu "Bỏ qua / lỗi"), dòng có V/W
     trùng Biểu 1 dưới mã khác chỉ ghi chú, vẫn xuất; _kiem.json khóa 'da_lam'."""
     _chuan_bi(b4, monkeypatch, [])
-    nguon = dia_ban_tam.thu_muc_nguon_ocr(DV)
+    nguon = dia_ban_tam.ocr_source_folder(DV)
     ingest.save_upload([('HS1 - GCN.pdf', P('1g')), ('HS2 - GCN.pdf', P('2g')), ('HS4 - GCN.pdf', P('4g'))], nguon)
     _chay(b4, monkeypatch, capsys, '--don-vi', DV)
-    td = dia_ban_tam.thu_muc_dot(PHIEN)
-    bang = _bang(td['RA_SOAT'])
+    td = dia_ban_tam.batch_folder(PHIEN)
+    bang = _bang(td['REVIEW'])
     assert set(bang) == {'HS1#1', 'HS2#1', 'HS4#1'}
-    review.update_review(td['RA_SOAT'], {'HS1#1': {'_trang_thai': review.STATUS_DONE, 'V': '105', 'W': '12'},
+    review.update_review(td['REVIEW'], {'HS1#1': {'_trang_thai': review.STATUS_DONE, 'V': '105', 'W': '12'},
                                          'HS2#1': {'_trang_thai': review.STATUS_DONE},
                                          'HS4#1': {'_trang_thai': review.STATUS_DONE, 'C': 'AB 000004'}})   # C sửa tay trùng Biểu 1
     _khai_bieu1(dia_ban_tam, [('HS2', '1', '1', '1', '1', 'A', 'x'), ('ZZ 1', '5', '12', '105', '12', 'Chủ cũ', 'x'),
                               ('AB 000004', '2', '2', '2', '2', 'B', 'x')])
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
     monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', 't/p', '--dot', PHIEN, '--khong-cap-nhat-so',
-                                      '--out-dir', str(td['DOT'] / 'bc')])
+                                      '--out-dir', str(td['BATCH'] / 'bc')])
     capsys.readouterr()
     load_script('5_export_ocr_report.py').main()
     out = capsys.readouterr().out
     assert '2 hồ sơ đã có trong b1.xlsx (đã làm) — không xuất, không đánh dấu sổ' in out and '↳ HS2 (dòng 5)' in out\
         and '↳ HS4 (dòng 7)' in out, out
     assert '1 dòng có tờ/thửa V/W trùng b1.xlsx dưới mã khác' in out and '↳ HS1#1: thửa 105_12 — ZZ 1 (dòng 6)' in out, out
-    bc = next((td['DOT'] / 'bc').glob('*.xlsx'))
+    bc = next((td['BATCH'] / 'bc').glob('*.xlsx'))
     wb = openpyxl.load_workbook(bc)
     ws = wb['BIEU 01']
     ma_xuat = [ws.cell(r, 3).value for r in range(5, ws.max_row + 1) if ws.cell(r, 3).value]
@@ -270,7 +270,7 @@ def test_ra_soat_da_lam_cua_phien(dia_ban_tam):
               ubnd=[('234', '133')])
     kq = ra_soat.done_list_for_session(rows)
     assert kq == {'ten': 'b1.xlsx', 'canh_bao': '', 'ma': {'HS2': [5]}, 'to_thua': [('HS1#1', '105_12', 'ZZ 1', 6)]}
-    da_lam.luu_khai_bao('mat.xlsx')
+    da_lam.save_declare_report('mat.xlsx')
     kq = ra_soat.done_list_for_session(rows)
     assert kq['ma'] == {} and 'không đọc được' in kq['canh_bao']
 

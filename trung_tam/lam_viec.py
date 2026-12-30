@@ -1,10 +1,10 @@
 """python -m trung_tam.lam_viec [--mot-lan] [--nghi 5] — máy làm việc CỦA MÁY CHỦ: nhận việc trong hàng đợi (trung_tam/viec.py) mà máy
 chủ tự làm được rồi thực hiện: `bao_cao` (Bước 5 — trung_tam/bo_chay.py), `buoc_1` (Bước 1 phân loại / tách theo thôn mà trang Chạy
 bước Excel của bản web xếp — trung_tam/buoc_1.py, 18/11/2026: không qua máy thợ nữa), `buoc_2` (Bước 2: thêm thửa vào sổ theo dõi —
-trung_tam/buoc_2.py — tự xếp khi Bước 1 phân loại xong), `cap_nhat_so` (ghi sổ theo dõi nền sau khi lưu ở Rà soát — trung_tam/so_nen.py),
+trung_tam/buoc_2.py — tự xếp khi Bước 1 phân loại xong), `update_number` (ghi sổ theo dõi nền sau khi lưu ở Rà soát — trung_tam/so_nen.py),
 `doc_bia` (đọc mã từ bìa hồ sơ Tiếp nhận bằng RapidOCR — trung_tam/tiep_nhan.lam_doc_bia, KT-5 28/11/2026: trước đó chạy trong tiến
 trình API), `do_gt` (dò thẻ trang GT — tiep_nhan.lam_do_gt) và `sheet_bcn` (đưa file Báo cáo ngày lên Google Sheet —
-routers/tien_do_bao_cao_ngay.lam_dong_bo), `xoa_anh` (xóa khỏi đĩa ảnh Dọn ảnh cũ vừa bỏ — tiep_nhan.lam_xoa_anh) — ba loại sau chỉ có khi TRUNG_TAM_NEN_HANG_VIEC=1 (viec.nen_qua_hang, KT-5 phần 2). Việc cần
+routers/tien_do_bao_cao_ngay.lam_dong_bo), `delete_image` (xóa khỏi đĩa ảnh Dọn ảnh cũ vừa bỏ — tiep_nhan.lam_xoa_anh) — ba loại sau chỉ có khi TRUNG_TAM_NEN_HANG_VIEC=1 (viec.nen_qua_hang, KT-5 phần 2). Việc cần
 máy quản trị (OCR, đọc DGN) do máy "thợ" nhận qua API, không qua tiến trình này.
 
 HAI LÀN (KT-4, 28/11/2026): làn dài (LAN_DAI: Bước 5, Bước 1) chạy trong tiến trình này, làn ngắn (LAN_NGAN: Bước 2, ghi sổ nền, đọc bìa,

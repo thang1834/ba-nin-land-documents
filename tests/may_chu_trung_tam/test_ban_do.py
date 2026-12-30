@@ -34,7 +34,7 @@ def _thua(so, x0, ma='ODT', chu='A'):
 
 
 def _ghi_to(cfg, ma_bo, so, thua, loi='', xu_dong=None):
-    tm = cfg.thu_muc_bo_ban_do(ma_bo)
+    tm = cfg.map_set_folder(ma_bo)
     tm['JSON'].mkdir(parents=True, exist_ok=True)
     tj = {'to': so, 'nguon': f'DC{so}.dgn', 'xuat_luc': '2026-10-24T08:00:00', 'level_ranh': '10', 'loi': loi, 'to_ung_vien': [so],
           'thong_ke': {'so_da_giac': len(thua)}, 'thua': thua, **({'xu_dong': xu_dong} if xu_dong else {})}
@@ -46,7 +46,7 @@ def ban_do_gia(dia_ban_tam):
     """Địa bàn t/p như Cẩm Lý thật: bảng xã cũ (Xã Mới +0, Bắc Giả +10, Nam Giả +20), bộ Nam Giả-Ở / Nam giả-NN (cùng xã cũ, tờ 5 ở cả
     hai), Xã Mới, Bắc Giả, Sau quy hoạch (bộ chính); Bước 1 theo tờ 2 cấp; nhật ký quy chủ sửa tên chủ 25_3 và ghi chú 1_1; hai thôn."""
     cfg = dia_ban_tam
-    cfg.luu_quy_doi_to(QUY_DOI_GIA)
+    cfg.save_sheet_conversion(QUY_DOI_GIA)
     for ten in ('Nam Giả-Ở', 'Nam giả-NN', 'Xã Mới', 'Bắc Giả', 'Sau quy hoạch'):
         BD.create_set(ten)
     BD.set_main_set('xa_moi')
@@ -56,13 +56,13 @@ def ban_do_gia(dia_ban_tam):
     _ghi_to(cfg, 'nam_gia_o', 5, [_thua(1, 0), _thua(2, 20, chu=''), _thua(3, 40, chu='')])
     _ghi_to(cfg, 'nam_gia_nn', 5, [_thua(1, 0, 'CLN'), _thua(2, 20, chu='')])
     _ghi_to(cfg, 'nam_gia_nn', 6, [_thua(1, 0)], loi='thiếu ranh tờ')
-    _phan_loai_gia(cfg.thu_muc_dot('p1')['PHAN_LOAI'], '', [('1_1', 'Đất ở - Có chủ', 'Chủ Giả Một'), ('11_1', 'NN - Chưa có chủ', ''),
+    _phan_loai_gia(cfg.batch_folder('p1')['CLASSIFICATION'], '', [('1_1', 'Đất ở - Có chủ', 'Chủ Giả Một'), ('11_1', 'NN - Chưa có chủ', ''),
                                                              ('25_2', 'NN - Chưa có chủ', ''), ('25_3', 'Đất khác', '')])
-    QC.ghi_nhat_ky(cfg.BAN_DO_NHAT_KY, [{'TDP': '', 'Phiên': 'p1', 'Sheet': 'Đất khác', 'Mã tờ-thửa': '25_3', 'Cột': 'Tên chủ', 'Cũ': '',
+    QC.write_journal(cfg.MAP_JOURNAL, [{'TDP': '', 'Phiên': 'p1', 'Sheet': 'Đất khác', 'Mã tờ-thửa': '25_3', 'Cột': 'Tên chủ', 'Cũ': '',
                                          'Mới': 'Đồng Thêm Giả'},
                                         {'TDP': '', 'Phiên': 'p1', 'Sheet': 'Đất ở - Có chủ', 'Mã tờ-thửa': '1_1', 'Cột': 'Ghi chú', 'Cũ': '',
                                          'Mới': 'ghi chú giả'}])
-    cfg.luu_thon(['Thôn A', 'Thôn B'], to_ban_do={'Thôn A': '1, 25', 'Thôn B': ['11']})
+    cfg.save_villages(['Thôn A', 'Thôn B'], sheet_map={'Thôn A': '1, 25', 'Thôn B': ['11']})
     return cfg
 
 
@@ -379,7 +379,7 @@ def test_day_lai_chi_tai_to_doi_bo_va_to_bo_di_bi_xoa(tren_may_chu, ban_do_gia, 
     da_in = _day(may_khach, admin, tmp_path)
     assert any('tải 0 tờ' in s and '6 tờ không đổi' in s for s in da_in), da_in
     _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0, chu='Chủ Bản Vẽ Mới')])
-    (ban_do_gia.thu_muc_bo_ban_do('bac_gia')['JSON'] / '1.json').unlink()
+    (ban_do_gia.map_set_folder('bac_gia')['JSON'] / '1.json').unlink()
     BD.delete_set('nam_gia_nn')
     da_in = _day(may_khach, admin, tmp_path)
     assert any('tải 1 tờ' in s for s in da_in), da_in
@@ -707,21 +707,21 @@ def test_quy_chu_ngoai_danh_sach(tren_may_chu, ban_do_gia, tmp_path, may_khach, 
     qs = dict(phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri)).all())
     assert '1_2' not in BDT.ghep_quy_chu({}, qs) and BDT.ghep_quy_chu({}, qs, ngoai=True)['1_2']['Tên chủ'] == 'Tên Nhận Diện'
     # day_len kéo về: dòng nhật ký mang dấu, không áp file phân loại
-    f = ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'] / ban_do_gia.PHAN_LOAI_FILE
+    f = ban_do_gia.batch_folder('p1')['CLASSIFICATION'] / ban_do_gia.CLASSIFICATION_FILE
     truoc = f.read_bytes()
     da_in = _day(may_khach, admin, tmp_path)
     assert not any('không có phiên Bước 1' in x for x in da_in), da_in
-    nk = [d for d in QC.doc_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY) if d['Mã tờ-thửa'] == '1_2']
-    assert [(d['Sheet'], d['Mới']) for d in nk] == [(QC.NGOAI_DS, 'Tên Nhận Diện')] and f.read_bytes() == truoc
+    nk = [d for d in QC.read_journal(ban_do_gia.MAP_JOURNAL) if d['Mã tờ-thửa'] == '1_2']
+    assert [(d['Sheet'], d['Mới']) for d in nk] == [(QC.OUTSIDE_LIST, 'Tên Nhận Diện')] and f.read_bytes() == truoc
     # tên gõ trên máy (thửa 1_9 ngoài danh sách — tờ 1 thêm thửa) → đẩy lên, bản web thấy
     _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20), _thua(9, 40, chu='')])
-    QC.ghi_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY, [{'TDP': '', 'Phiên': '', 'Sheet': QC.NGOAI_DS, 'Mã tờ-thửa': '1_9', 'Cột': 'Tên chủ', 'Cũ': '',
+    QC.write_journal(ban_do_gia.MAP_JOURNAL, [{'TDP': '', 'Phiên': '', 'Sheet': QC.OUTSIDE_LIST, 'Mã tờ-thửa': '1_9', 'Cột': 'Tên chủ', 'Cũ': '',
                                                 'Mới': 'Tên Trên Máy'}])
     _day(may_khach, admin, tmp_path)
     the9 = _the_tt(may_khach, sua, db_id, so_to='1', ma='1_9')
     assert the9['ngoai_ds'] and the9['o']['chu'] == 'Tên Trên Máy' and get('can-quy-chu') == qc_truoc
     # thửa vào danh sách (Bước 1 chạy lại có 1_2): tên nhận diện không phủ lên Bước 1; quy chủ thật thì bỏ dấu và cột cũ
-    _phan_loai_gia(ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'], '', [('1_1', 'Đất ở - Có chủ', 'Chủ Giả Một'), ('1_2', 'NN - Chưa có chủ', ''),
+    _phan_loai_gia(ban_do_gia.batch_folder('p1')['CLASSIFICATION'], '', [('1_1', 'Đất ở - Có chủ', 'Chủ Giả Một'), ('1_2', 'NN - Chưa có chủ', ''),
                                                                    ('11_1', 'NN - Chưa có chủ', ''), ('25_2', 'NN - Chưa có chủ', ''),
                                                                    ('25_3', 'Đất khác', '')])
     _day(may_khach, admin, tmp_path)
@@ -742,13 +742,13 @@ def test_day_lai_giu_phan_sua_tren_may_chu_ghep_tung_cot(tren_may_chu, ban_do_gi
     _day(may_khach, admin, tmp_path)                                     # đẩy lại: quy_chu_thua thay cả bảng, phần sửa trên máy chủ còn
     assert _the_tt(may_khach, sua, db_id, so_to='1', ma='1_1')['o'] == {'chu': 'Tên Máy Chủ', 'ghi_chu': 'ghi chú giả'}
     # máy quản trị sửa sau (Ghi chú, rồi Tên chủ) → cột đó lấy của máy, cột kia vẫn của máy chủ
-    QC.ghi_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY, [{'Thời điểm': '2099-01-01 00:00:00', 'TDP': '', 'Phiên': 'p1', 'Sheet': 'Đất ở - Có chủ',
+    QC.write_journal(ban_do_gia.MAP_JOURNAL, [{'Thời điểm': '2099-01-01 00:00:00', 'TDP': '', 'Phiên': 'p1', 'Sheet': 'Đất ở - Có chủ',
                                                 'Mã tờ-thửa': '1_1', 'Cột': 'Ghi chú', 'Cũ': 'ghi chú giả', 'Mới': 'ghi chú máy'}])
     _day(may_khach, admin, tmp_path)
     the = _the_tt(may_khach, sua, db_id, so_to='1', ma='1_1')
     assert the['o'] == {'chu': 'Tên Máy Chủ', 'ghi_chu': 'ghi chú máy'} and the['sua_luc'] == '2099-01-01 00:00:00'
     assert the['sua_boi'] == 'sua'                                       # Tên chủ đang hiện vẫn là của lần sửa trên máy chủ
-    QC.ghi_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY, [{'Thời điểm': '2099-01-02 00:00:00', 'TDP': '', 'Phiên': 'p1', 'Sheet': 'Đất ở - Có chủ',
+    QC.write_journal(ban_do_gia.MAP_JOURNAL, [{'Thời điểm': '2099-01-02 00:00:00', 'TDP': '', 'Phiên': 'p1', 'Sheet': 'Đất ở - Có chủ',
                                                 'Mã tờ-thửa': '1_1', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'Tên Máy Quản Trị'}])
     _day(may_khach, admin, tmp_path)
     the = _the_tt(may_khach, sua, db_id, so_to='1', ma='1_1')
@@ -768,8 +768,8 @@ def test_ghep_quy_chu_theo_cot():
     assert kq['9_9'] == {'TDP': 'B', 'Phiên': 'q', 'Ghi chú': 'moi', 'luc': {'Ghi chú': '2026-11-12 09:00:00'},
                          'Thời điểm': '2026-11-12 09:00:00'}
     assert may['1_1']['Tên chủ'] == 'M'                                  # đầu vào giữ nguyên
-    # tên của thửa ngoài danh sách phân loại (Sheet = NGOAI_DS, cùng chữ với quy_chu): ghép riêng, không vào quy chủ của danh sách
-    assert BDT.NGOAI_DS == QC.NGOAI_DS
+    # tên của thửa ngoài danh sách phân loại (Sheet = OUTSIDE_LIST, cùng chữ với quy_chu): ghép riêng, không vào quy chủ của danh sách
+    assert BDT.NGOAI_DS == QC.OUTSIDE_LIST
     sv['5_5'] = {'Tên chủ': 'Nhận Diện', 'Sheet': BDT.NGOAI_DS, 'luc': {'Tên chủ': '2026-11-18 08:00:00'}}
     may['6_6'] = {'Tên chủ': 'Trên Máy', 'Sheet': BDT.NGOAI_DS, 'Thời điểm': '2026-11-18 07:00:00', 'luc': {'Tên chủ': '2026-11-18 07:00:00'}}
     assert '5_5' not in BDT.ghep_quy_chu(may, sv) and '6_6' not in BDT.ghep_quy_chu(may, sv)
@@ -781,9 +781,9 @@ def test_ghep_quy_chu_theo_cot():
 def ban_do_tdp(ban_do_gia):
     """Thêm hai phiên Bước 1 gắn TDP (Thôn A: 1_1, 1_2; Thôn B: 11_1, 1_2 — thửa 1_2 có ở cả hai) mới hơn phiên p1 chưa gắn TDP."""
     cfg = ban_do_gia
-    _phan_loai_gia(cfg.thu_muc_dot('pa')['PHAN_LOAI'], 'Thôn A', [('1_1', 'Đất ở - Có chủ', 'Chủ A'), ('1_2', 'NN - Chưa có chủ', '')],
+    _phan_loai_gia(cfg.batch_folder('pa')['CLASSIFICATION'], 'Thôn A', [('1_1', 'Đất ở - Có chủ', 'Chủ A'), ('1_2', 'NN - Chưa có chủ', '')],
                    luc='2026-10-28T10:00:00')
-    _phan_loai_gia(cfg.thu_muc_dot('pb')['PHAN_LOAI'], 'Thôn B', [('11_1', 'NN - Chưa có chủ', ''), ('1_2', 'Đất ở - Có chủ', 'Chủ B')],
+    _phan_loai_gia(cfg.batch_folder('pb')['CLASSIFICATION'], 'Thôn B', [('11_1', 'NN - Chưa có chủ', ''), ('1_2', 'Đất ở - Có chủ', 'Chủ B')],
                    luc='2026-10-29T10:00:00')
     return cfg
 
@@ -886,19 +886,19 @@ def test_day_len_keo_quy_chu_ve_nhat_ky_va_file_phan_loai(tren_may_chu, ban_do_g
     assert may_khach.get(f'/api/v1/nhap/dia-ban/{db_id}/ban-do/quy-chu-sua', headers=vao('xem@gmail.com', quyen={db_id: 'xem'})).status_code == 403
     da_in = _day(may_khach, admin, tmp_path)
     assert any('kéo về 2 ô của 2 thửa' in s and 'vào 1 file phân loại' in s for s in da_in), da_in      # ô: sheet của thửa + TỔNG HỢP
-    nk = QC.doc_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY)
+    nk = QC.read_journal(ban_do_gia.MAP_JOURNAL)
     moi = [d for d in nk if d['Máy'].startswith('Máy chủ trung tâm')]
     assert [(d['Mã tờ-thửa'], d['Cột'], d['Cũ'], d['Mới'], d['Máy'], d['Phiên']) for d in moi] == [
         ('1_1', 'Ghi chú', 'ghi chú giả', 'ghi chú máy chủ', 'Máy chủ trung tâm · sua', 'p1'),
         ('25_2', 'Tên chủ', '', 'Chủ Từ Máy Chủ', 'Máy chủ trung tâm · sua', 'p1')]
     assert all(d['Thời điểm'] for d in moi)
     # file phân loại Bước 1 (Bước 1/2/3 trên máy đọc file này) có tên vừa quy trên máy chủ
-    gd1 = BD.load_step1(ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'] / ban_do_gia.PHAN_LOAI_FILE)
+    gd1 = BD.load_step1(ban_do_gia.batch_folder('p1')['CLASSIFICATION'] / ban_do_gia.CLASSIFICATION_FILE)
     assert gd1['25_2']['Tên chủ'] == 'Chủ Từ Máy Chủ' and gd1['1_1']['Ghi chú'] == 'ghi chú máy chủ'
     # kéo lại: không thêm dòng; máy chủ vẫn hiện đúng sau lần đẩy kèm các dòng vừa kéo
     da_in = _day(may_khach, admin, tmp_path)
     assert any('2 thửa, máy này đã có đủ' in s for s in da_in), da_in
-    assert len(QC.doc_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY)) == len(nk)
+    assert len(QC.read_journal(ban_do_gia.MAP_JOURNAL)) == len(nk)
     assert _the_tt(may_khach, sua, db_id, so_to='25', ma='25_2', cach='hai_cap')['o']['chu'] == 'Chủ Từ Máy Chủ'
 
 
@@ -907,18 +907,18 @@ def test_day_len_keo_quy_chu_file_dang_mo(tren_may_chu, ban_do_gia, tmp_path, ma
     admin, db_id, _ = tren_may_chu
     the = _the_tt(may_khach, admin, db_id, so_to='25', ma='25_2', cach='hai_cap')
     assert _luu_tt(may_khach, admin, db_id, the, cach='hai_cap', chu='Tên Chờ Ghi').status_code == 200
-    ap = QC.ap_dung
+    ap = QC.apply_use
 
     def dang_mo(*a, **k):
         raise PermissionError('dang mo')
-    monkeypatch.setattr(QC, 'ap_dung', dang_mo)
+    monkeypatch.setattr(QC, 'apply_use', dang_mo)
     da_in = []
     hong = day_len.day(_gui(may_khach, admin), tmp_path, 't/p', in_ra=da_in.append)
     assert [m for m, _ in hong] == ['quy chủ trên máy chủ'] and 'đang mở trong Excel' in hong[0][1]
-    assert any(d['Mới'] == 'Tên Chờ Ghi' for d in QC.doc_nhat_ky(ban_do_gia.BAN_DO_NHAT_KY))
-    monkeypatch.setattr(QC, 'ap_dung', ap)
-    f = ban_do_gia.thu_muc_dot('p1')['PHAN_LOAI'] / ban_do_gia.PHAN_LOAI_FILE
-    assert QC.ap_dung(f, ban_do_gia.BAN_DO_NHAT_KY)['o'] and BD.load_step1(f)['25_2']['Tên chủ'] == 'Tên Chờ Ghi'
+    assert any(d['Mới'] == 'Tên Chờ Ghi' for d in QC.read_journal(ban_do_gia.MAP_JOURNAL))
+    monkeypatch.setattr(QC, 'apply_use', ap)
+    f = ban_do_gia.batch_folder('p1')['CLASSIFICATION'] / ban_do_gia.CLASSIFICATION_FILE
+    assert QC.apply_use(f, ban_do_gia.MAP_JOURNAL)['o'] and BD.load_step1(f)['25_2']['Tên chủ'] == 'Tên Chờ Ghi'
 
 
 def test_dong_nhat_ky_tu_may_chu():

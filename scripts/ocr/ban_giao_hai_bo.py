@@ -22,7 +22,7 @@ DISCREPANCY_LABEL = ('CHENH_SO_THUA', 'CHENH_DIEN_TICH')
 
 
 def _normalize_code(v):
-    return re.sub(r'[^A-Z0-9]', '', config.khong_dau(str(v or '')).upper())
+    return re.sub(r'[^A-Z0-9]', '', config.unaccented(str(v or '')).upper())
 
 
 def _count(v):
@@ -56,7 +56,7 @@ def read_cadastral_excel(path):
     title_row = None
     for i, h in enumerate(row[:10]):
         for j, v in enumerate(h or ()):
-            t = config.khong_dau(str(v or '')).lower()
+            t = config.unaccented(str(v or '')).lower()
             if 'phat hanh' in t or 'so gcn' in t or 'ma gcn' in t:
                 column.setdefault('ma', j)
             elif 'dien tich' in t:
@@ -145,7 +145,7 @@ def _zip_pdfs(files_by_code, codes, destination):
 
 
 def pack_two_sets(template, assigned_rows, unassigned_rows, files_by_code, folder, base_name, undetermined_pdfs=()):
-    """Hai bộ ĐẠT / CHƯA CHUẨN trong thu_muc: mỗi bộ <ten_goc>_DAT.xlsx (chỉ BIEU 01) +
+    """Hai bộ ĐẠT / CHƯA CHUẨN trong folder: mỗi bộ <ten_goc>_DAT.xlsx (chỉ BIEU 01) +
     <ten_goc>_DAT_PDF.zip + <ten_goc>_DAT_loi.txt (tương tự _CHUA_CHUAN); PDF chưa xác định →
     <ten_goc>_CHUA_XAC_DINH_PDF.zip. Không ghi đè file đã có. → tóm tắt dict."""
     folder = Path(folder)

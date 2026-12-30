@@ -5,7 +5,7 @@ Tiếp nhận, và sửa / xóa / chụp lại CCCD của đơn đã lưu).
 data/<địa bàn>/nhap_don/<YYYY-MM-DD>/<id>/ — mỗi lần Lưu vào hồ sơ một thư mục (ngày là ngày lưu lần đầu; sửa sau đó vẫn ở ngày đó):
   don.json          {'id', 'tao_luc', 'cap_nhat_luc', 'rev', 'trang_thai' (da_luu | da_xoa), 'ma', 'thon', 'mau', 'ho_ten', 'thua'
                     [{'to', 'thua'}], 'du_lieu' (thân du_lieu trang gửi lúc lưu), 'form' (trạng thái ô nhập của trình duyệt — nạp lại để sửa),
-                    'anh' [loại ảnh đang giữ], 'cccd' (kết quả đọc thẻ), 'duong_dan' (thư mục hồ sơ, tương đối địa bàn), 'phien', 'su_kien'}
+                    'anh' [loại ảnh đang giữ], 'cccd' (kết quả đọc thẻ), 'paths' (thư mục hồ sơ, tương đối địa bàn), 'phien', 'su_kien'}
   chu_ky.png, truoc.jpg, sau.jpg   ảnh của phiên đơn lúc lưu (phiên đơn điện thoại bị dọn sau 24 giờ) — sửa đơn dựng lại được PDF có chữ
                     ký và trang CCCD. Ảnh CCCD là dữ liệu cá nhân, cùng loại với "<Mã> - GT.pdf" đã nằm trong hồ sơ của địa bàn.
   _cu_<giờ>/<Mã>/   thư mục hồ sơ (PDF) của lần lưu trước khi sửa, hoặc của đơn đã xóa — không xóa byte nào.
@@ -54,7 +54,7 @@ def day_label(day):
 
 
 class SavedFormStore:
-    """Sổ đơn đã lưu của MỘT địa bàn (goc = dd['NHAP_DON_DIR'])."""
+    """Sổ đơn đã lưu của MỘT địa bàn (goc = dd['FORM_ENTRY_DIR'])."""
 
     def __init__(self, root):
         self.root = Path(root)
@@ -173,7 +173,7 @@ class SavedFormStore:
         return kept
 
     def create(self, fields, images=None, moment=None):
-        """Đơn mới (trang_thai da_luu) từ ban_ghi {'ma', 'thon', 'mau', 'ho_ten', 'thua', 'du_lieu', 'form', 'cccd', 'duong_dan', 'phien'}
+        """Đơn mới (trang_thai da_luu) từ ban_ghi {'ma', 'thon', 'mau', 'ho_ten', 'thua', 'du_lieu', 'form', 'cccd', 'paths', 'phien'}
         + ảnh {loại: bytes} → bản ghi đã lưu."""
         moment = moment or datetime.now()
         with _LOCK:

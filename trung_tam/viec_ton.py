@@ -22,13 +22,13 @@ from trung_tam import bo_chay as RUNNER
 from trung_tam import may_tho as WORKER
 from trung_tam import mo_hinh as MODELS
 from trung_tam import ra_soat as REVIEW
-from trung_tam import so_nen as BACKGROUND
+from trung_tam import so_nen as BASE_FIELDS
 from trung_tam import tiep_nhan as INTAKE
 from trung_tam import viec as JOBS
 from trung_tam.routers.tien_do_bao_cao_ngay import SHEET_JOB_KIND as SHEET_JOB_TYPE
 
 INTAKE_BACKLOG_DAYS = 3                  # hồ sơ Tiếp nhận nhận từ chừng này ngày trước mà chưa chuyển vào OCR: tính là tồn
-BACKGROUND_JOB_TYPES = (BACKGROUND.LOAI_VIEC, INTAKE.LOAI_VIEC_BIA, INTAKE.LOAI_VIEC_GT, SHEET_JOB_TYPE, INTAKE.LOAI_VIEC_XOA_ANH, *JOBS.LOAI_ANH)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
+BACKGROUND_JOB_TYPES = (BASE_FIELDS.LOAI_VIEC, INTAKE.LOAI_VIEC_BIA, INTAKE.LOAI_VIEC_GT, SHEET_JOB_TYPE, INTAKE.LOAI_VIEC_XOA_ANH, *JOBS.LOAI_ANH)     # việc nền máy chủ tự xếp — giao diện không hiện (api/hang-viec.ts BO_QUA)
 MAX_MY_JOBS = 5
 UNCONVERTED_STATUSES = ('dang_chup', *INTAKE.CHO)
 # Mã hồ sơ của các báo cáo chưa đánh dấu bàn giao (kiem.ho_so {mã: …}); chỉ lấy khóa, không kéo cả `kiem`
@@ -80,7 +80,7 @@ def _pending_reports(session, locality_id):
     REVIEW.loi()                                # nạp scripts/ vào sys.path
     import config
     handed_over = set(session.execute(select(MODELS.BanGiao.khoa_ma).where(MODELS.BanGiao.dia_ban_id == locality_id)).scalars())
-    return sum(1 for codes in codes_by_report.values() if any(config.khoa_ma_ho_so(item_code) not in handed_over for item_code in codes))
+    return sum(1 for codes in codes_by_report.values() if any(config.dossier_code_key(item_code) not in handed_over for item_code in codes))
 
 
 def tinh(session, locality_id, user_id):

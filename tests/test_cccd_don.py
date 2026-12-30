@@ -68,90 +68,90 @@ def co(du_lieu):
     return Image.open(io.BytesIO(du_lieu)).size
 
 
-# ---------------------------------------------------------------- cccd.tach_qr / doc_qr / cat_the
+# ---------------------------------------------------------------- cccd.parse_qr / read_qr / cut_card
 def test_tach_qr():
-    kq = cccd.tach_qr(QR)
+    kq = cccd.parse_qr(QR)
     assert kq == {'so': SO, 'ho_ten': 'Nguyễn Văn Thử', 'ngay_sinh': '01/01/1990', 'gioi_tinh': 'Nam',
                   'dia_chi': 'Thôn An Đức, Xã Cẩm Lý', 'nguon': 'qr'}
-    assert cccd.tach_qr(f' {SO} || Trần Thị B ')['ho_ten'] == 'Trần Thị B'          # thẻ không có CMND cũ, thiếu các trường sau
-    assert cccd.tach_qr(f'{SO}||Trần Thị B|1990')['ngay_sinh'] == '1990'            # ngày sinh không đủ 8 số: giữ nguyên
-    assert cccd.tach_qr(f'{SO}|123456789') is None                                  # thiếu trường
-    assert cccd.tach_qr(f'{SO}|123456789|') is None                                 # không có tên
-    assert cccd.tach_qr('12345678901|1|Tên') is None                                # 11 số
-    assert cccd.tach_qr('0012345678901|1|Tên') is None                              # 13 số
-    assert cccd.tach_qr('00123456789a|1|Tên') is None
-    assert cccd.tach_qr('https://vi.wikipedia.org/') is None
-    assert cccd.tach_qr('') is None and cccd.tach_qr(None) is None
+    assert cccd.parse_qr(f' {SO} || Trần Thị B ')['ho_ten'] == 'Trần Thị B'          # thẻ không có CMND cũ, thiếu các trường sau
+    assert cccd.parse_qr(f'{SO}||Trần Thị B|1990')['ngay_sinh'] == '1990'            # ngày sinh không đủ 8 số: giữ nguyên
+    assert cccd.parse_qr(f'{SO}|123456789') is None                                  # thiếu trường
+    assert cccd.parse_qr(f'{SO}|123456789|') is None                                 # không có tên
+    assert cccd.parse_qr('12345678901|1|Tên') is None                                # 11 số
+    assert cccd.parse_qr('0012345678901|1|Tên') is None                              # 13 số
+    assert cccd.parse_qr('00123456789a|1|Tên') is None
+    assert cccd.parse_qr('https://vi.wikipedia.org/') is None
+    assert cccd.parse_qr('') is None and cccd.parse_qr(None) is None
 
 
 def test_cat_the_va_doc_qr_tren_anh_chup():
     anh = the_gia()
-    ra, cat = cccd.cat_the(anh)
+    ra, cat = cccd.cut_card(anh)
     assert cat and co(ra) == cccd.THE_PX
     for a in (anh, ra):
-        kq = cccd.doc_qr(a)
+        kq = cccd.read_qr(a)
         assert kq['so'] == SO and kq['ho_ten'] == 'Nguyễn Văn Thử' and kq['nguon'] == 'qr'
-    assert cccd.doc_cccd(ra, None)['so'] == SO                       # QR mặt trước (thẻ gắn chip)
-    assert cccd.doc_cccd(None, ra)['so'] == SO                       # QR mặt sau (thẻ căn cước mới)
-    assert cccd.doc_qr(b'', None, jpeg(), ra)['so'] == SO            # bỏ qua ảnh rỗng / không có QR
+    assert cccd.read_cccd(ra, None)['so'] == SO                       # QR mặt trước (thẻ gắn chip)
+    assert cccd.read_cccd(None, ra)['so'] == SO                       # QR mặt sau (thẻ căn cước mới)
+    assert cccd.read_qr(b'', None, jpeg(), ra)['so'] == SO            # bỏ qua ảnh rỗng / không có QR
 
 
 def test_cat_the_nam_doc_xoay_ngang():
-    ra, cat = cccd.cat_the(the_gia(doc=True))
+    ra, cat = cccd.cut_card(the_gia(doc=True))
     assert cat and co(ra) == cccd.THE_PX
-    assert cccd.doc_qr(ra)['so'] == SO
+    assert cccd.read_qr(ra)['so'] == SO
 
 
 def test_cat_the_khong_thay_the_giu_nguyen():
     pytest.importorskip('cv2')
     trang = jpeg()
-    assert cccd.cat_the(trang) == (trang, False)                     # ảnh trơn: không có viền thẻ
-    assert cccd.cat_the(b'hong') == (b'hong', False)
-    assert cccd.doc_qr(trang) is None and cccd.doc_qr(b'hong') is None
+    assert cccd.cut_card(trang) == (trang, False)                     # ảnh trơn: không có viền thẻ
+    assert cccd.cut_card(b'hong') == (b'hong', False)
+    assert cccd.read_qr(trang) is None and cccd.read_qr(b'hong') is None
     q = io.BytesIO()
     pytest.importorskip('segno').make('https://vi.wikipedia.org/', error='m').save(q, kind='png', scale=8, border=4)
-    assert cccd.doc_qr(q.getvalue()) is None                         # QR không phải CCCD
+    assert cccd.read_qr(q.getvalue()) is None                         # QR không phải CCCD
 
 
-# ---------------------------------------------------------------- cccd.tach_chu / doc_chu
+# ---------------------------------------------------------------- cccd.parse_front_text / read_front_text
 def test_tach_chu_ten_dong_sau_cung_dong_va_khong_co():
-    kq = cccd.tach_chu(['CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 'CĂN CƯỚC CÔNG DÂN', 'Số / No.: 0012 3456 7890',
+    kq = cccd.parse_front_text(['CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM', 'CĂN CƯỚC CÔNG DÂN', 'Số / No.: 0012 3456 7890',
                         'Họ và tên / Full name:', 'NGUYỄN VĂN THỬ', 'Ngày sinh / Date of birth: 01/01/1990'])
     assert kq == {'so': SO, 'ho_ten': 'NGUYỄN VĂN THỬ', 'ngay_sinh': '01/01/1990', 'nguon': 'ocr'}
-    kq = cccd.tach_chu(['Số định danh cá nhân / Personal identification number', SO,
+    kq = cccd.parse_front_text(['Số định danh cá nhân / Personal identification number', SO,
                         'Họ, chữ đệm và tên khai sinh / Full name:  TRẦN   THỊ BÌNH', 'Ngày sinh / Date of birth', '5/3/1962'])
     assert kq == {'so': SO, 'ho_ten': 'TRẦN THỊ BÌNH', 'ngay_sinh': '05/03/1962', 'nguon': 'ocr'}      # ngày ở dòng sau nhãn
     # nhãn có nhưng dòng sau không giống họ tên (chữ thường / có số) → chỉ số
-    assert cccd.tach_chu(['Số: 001234567890', 'Họ và tên:', 'Ngày sinh / Date of birth: 01/01/1990']) == {
+    assert cccd.parse_front_text(['Số: 001234567890', 'Họ và tên:', 'Ngày sinh / Date of birth: 01/01/1990']) == {
         'so': SO, 'ho_ten': '', 'ngay_sinh': '01/01/1990', 'nguon': 'ocr'}
     # ngày không đứng cạnh nhãn ngày sinh (có giá trị đến …) không phải ngày sinh
-    assert cccd.tach_chu([SO, 'Có giá trị đến / Date of expiry: 01/01/2035'])['ngay_sinh'] == ''
-    assert cccd.tach_chu(['Full name', 'LÊ VĂN C'])['ho_ten'] == 'LÊ VĂN C'
-    assert cccd.tach_chu(['CĂN CƯỚC CÔNG DÂN', 'Ngày sinh: 01/01/1990', '123456789012', '0012345678901']) is None
-    assert cccd.tach_chu([]) is None
+    assert cccd.parse_front_text([SO, 'Có giá trị đến / Date of expiry: 01/01/2035'])['ngay_sinh'] == ''
+    assert cccd.parse_front_text(['Full name', 'LÊ VĂN C'])['ho_ten'] == 'LÊ VĂN C'
+    assert cccd.parse_front_text(['CĂN CƯỚC CÔNG DÂN', 'Ngày sinh: 01/01/1990', '123456789012', '0012345678901']) is None
+    assert cccd.parse_front_text([]) is None
 
 
 def test_tach_chu_so_bi_tach_ho_nguyen_va_ten_khong_nhan():
     """Học từ CamScan_v2 (14/11/2026): số bị OCR tách bằng chấm / gạch vẫn ghép; họ NGUYEN / NGUYÊN → NGUYỄN; nhãn họ tên đọc hỏng thì
     lấy dòng giống họ tên giữa dòng số và dòng ngày sinh; dòng MRZ (có '<') không phải số."""
-    kq = cccd.tach_chu(['CĂN CƯỚC CÔNG DÂN', 'Số: 001.234 567-890', 'H0 vA tEn', 'NGUYÊN VĂN AN', 'Ngày sinh: 01/01/1990'])
+    kq = cccd.parse_front_text(['CĂN CƯỚC CÔNG DÂN', 'Số: 001.234 567-890', 'H0 vA tEn', 'NGUYÊN VĂN AN', 'Ngày sinh: 01/01/1990'])
     assert kq == {'so': SO, 'ho_ten': 'NGUYỄN VĂN AN', 'ngay_sinh': '01/01/1990', 'nguon': 'ocr'}
-    assert cccd.tach_chu(['Họ và tên:', 'NGUYEN THI B'])['ho_ten'] == 'NGUYỄN THI B'
-    assert cccd.tach_chu(['Họ và tên:', 'TRẦN NGUYÊN C'])['ho_ten'] == 'TRẦN NGUYÊN C'          # chỉ sửa ở vị trí họ
-    assert cccd.tach_chu(['IDVNM0790123456001234567890<<8']) is None
+    assert cccd.parse_front_text(['Họ và tên:', 'NGUYEN THI B'])['ho_ten'] == 'NGUYỄN THI B'
+    assert cccd.parse_front_text(['Họ và tên:', 'TRẦN NGUYÊN C'])['ho_ten'] == 'TRẦN NGUYÊN C'          # chỉ sửa ở vị trí họ
+    assert cccd.parse_front_text(['IDVNM0790123456001234567890<<8']) is None
     # ngày sinh đứng trước dòng tên → không lấy dòng sau ngày
-    assert cccd.tach_chu([SO, 'Ngày sinh: 01/01/1990', 'LÊ VĂN D'])['ho_ten'] == ''
+    assert cccd.parse_front_text([SO, 'Ngày sinh: 01/01/1990', 'LÊ VĂN D'])['ho_ten'] == ''
 
 
 def test_tach_mrz_va_chon_ten_theo_mrz():
-    mrz = cccd.tach_mrz(['IDVNM 2340O567 8 9 001234567890 <<3', '9001017M3501017VNM<<<<<<<<<<<6', 'PHAM<<THI<HONG<<<<<<<<<<<<<<'])
+    mrz = cccd.parse_mrz(['IDVNM 2340O567 8 9 001234567890 <<3', '9001017M3501017VNM<<<<<<<<<<<6', 'PHAM<<THI<HONG<<<<<<<<<<<<<<'])
     assert mrz == {'so': SO, 'ten': 'PHAMTHIHONG', 'ngay_sinh': '01/01/1990'}      # dòng 2: 900101 → 01/01/1990
-    assert cccd.tach_mrz(['O5O3O7 8F35010 17VNM<<<<<<<<<<<6'])['ngay_sinh'] == '07/03/2005'   # O đọc nhầm số 0, năm 05 → 2005
-    assert cccd.tach_mrz(['9013017M3501017VNM<<<<<<<<<<<6']) is None                       # tháng 13: không phải ngày
-    assert cccd.tach_mrz(['CĂN CƯỚC', 'Họ và tên']) is None
-    assert cccd.tach_mrz(['IDVNM 234056789 1234567890123<<3'])is None                # số không bắt đầu bằng 0: bỏ
+    assert cccd.parse_mrz(['O5O3O7 8F35010 17VNM<<<<<<<<<<<6'])['ngay_sinh'] == '07/03/2005'   # O đọc nhầm số 0, năm 05 → 2005
+    assert cccd.parse_mrz(['9013017M3501017VNM<<<<<<<<<<<6']) is None                       # tháng 13: không phải ngày
+    assert cccd.parse_mrz(['CĂN CƯỚC', 'Họ và tên']) is None
+    assert cccd.parse_mrz(['IDVNM 234056789 1234567890123<<3'])is None                # số không bắt đầu bằng 0: bỏ
     # dòng khớp tên MRZ thắng dòng sau nhãn đọc nhầm
-    kq = cccd.tach_chu(['Họ và tên / Full name:', 'CỤC TRƯỞNG CỤC CẢNH SÁT', 'PHẠM THỊ HỒNG'], ten_mrz='PHAMTHIHONG')
+    kq = cccd.parse_front_text(['Họ và tên / Full name:', 'CỤC TRƯỞNG CỤC CẢNH SÁT', 'PHẠM THỊ HỒNG'], name_mrz='PHAMTHIHONG')
     assert kq['ho_ten'] == 'PHẠM THỊ HỒNG'
 
 
@@ -162,30 +162,30 @@ def test_doc_cccd_hai_mat_lay_so_mrz_khi_mat_truoc_khong_co(monkeypatch):
     dong = {truoc: ['CĂN CƯỚC CÔNG DÂN', 'Họ và tên', 'PHẠM THỊ HỒNG'],
             sau: ['IDVNM2340056789001234567890<<3', 'PHAM<<THI<HONG<<<<<<<<<<<<<<']}
     monkeypatch.setattr(toa_do, 'row_frames', lambda a, luong=None: [[t, 0, 0, 1, 1, 0.9] for t in dong[a]])
-    assert cccd.doc_cccd(truoc, sau) == {'so': SO, 'ho_ten': 'PHẠM THỊ HỒNG', 'ngay_sinh': '', 'nguon': 'ocr'}
-    assert cccd.doc_cccd(None, sau) == {'so': SO, 'ho_ten': '', 'ngay_sinh': '', 'nguon': 'ocr'}   # chỉ mặt sau: số từ MRZ
+    assert cccd.read_cccd(truoc, sau) == {'so': SO, 'ho_ten': 'PHẠM THỊ HỒNG', 'ngay_sinh': '', 'nguon': 'ocr'}
+    assert cccd.read_cccd(None, sau) == {'so': SO, 'ho_ten': '', 'ngay_sinh': '', 'nguon': 'ocr'}   # chỉ mặt sau: số từ MRZ
     # ngày sinh: mặt trước không có thì lấy dòng 2 MRZ mặt sau (20/11/2026 — ô Năm sinh của đơn)
     dong[sau].insert(1, '6205038F3501017VNM<<<<<<<<<<<6')
-    assert cccd.doc_cccd(truoc, sau)['ngay_sinh'] == '03/05/1962'
+    assert cccd.read_cccd(truoc, sau)['ngay_sinh'] == '03/05/1962'
     dong[truoc].append('Ngày sinh / Date of birth: 04/05/1963')
-    assert cccd.doc_cccd(truoc, sau)['ngay_sinh'] == '04/05/1963'
+    assert cccd.read_cccd(truoc, sau)['ngay_sinh'] == '04/05/1963'
 
 
 def test_doc_chu_rapidocr_gia(monkeypatch):
     from ocr import toa_do
     trang = jpeg()
-    assert cccd.doc_chu(trang) is None                               # conftest: không có RapidOCR
+    assert cccd.read_front_text(trang) is None                               # conftest: không có RapidOCR
     monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: True)
     monkeypatch.setattr(toa_do, 'row_frames', lambda a, luong=None: [
         [t, 0, 0, 1, 1, 0.9] for t in ('Số / No.: 001234567890', 'Họ và tên / Full name:', 'PHẠM THỊ D')])
-    assert cccd.doc_cccd(trang, None) == {'so': SO, 'ho_ten': 'PHẠM THỊ D', 'ngay_sinh': '', 'nguon': 'ocr'}
-    assert cccd.doc_cccd(None, trang) is None                        # chữ in chỉ đọc mặt trước
-    assert cccd.doc_chu(None) is None
+    assert cccd.read_cccd(trang, None) == {'so': SO, 'ho_ten': 'PHẠM THỊ D', 'ngay_sinh': '', 'nguon': 'ocr'}
+    assert cccd.read_cccd(None, trang) is None                        # chữ in chỉ đọc mặt trước
+    assert cccd.read_front_text(None) is None
     monkeypatch.setattr(toa_do, 'row_frames', lambda a, luong=None: (_ for _ in ()).throw(RuntimeError('hỏng')))
-    assert cccd.doc_chu(trang) is None                               # OCR hỏng: không điền, không vỡ
+    assert cccd.read_front_text(trang) is None                               # OCR hỏng: không điền, không vỡ
 
 
-# ---------------------------------------------------------------- cccd.chuan_chu_ky
+# ---------------------------------------------------------------- cccd.normalize_signature
 def _diem(im, xy):
     return im.getpixel(xy)
 
@@ -196,167 +196,167 @@ def _den_het(im):
 
 
 def test_chuan_chu_ky_net_den_nen_trong_cat_sat():
-    ra = Image.open(io.BytesIO(cccd.chuan_chu_ky(chu_ky())))
+    ra = Image.open(io.BytesIO(cccd.normalize_signature(chu_ky())))
     assert ra.format == 'PNG' and ra.mode == 'RGBA'
     assert 320 <= ra.width <= 345 and 60 <= ra.height <= 90          # nét 100–420 × 120–180 (+ bề dày) + lề 8 px
     assert _diem(ra, (0, 0))[3] == 0                                 # góc: trong suốt
     assert _den_het(ra) and ra.getchannel('A').getextrema()[1] == 255
     # canvas nền trắng đặc (không có kênh alpha): nền thành trong suốt, nét đen giữ lại
-    ra = Image.open(io.BytesIO(cccd.chuan_chu_ky(chu_ky(nen='white', mode='RGB'))))
+    ra = Image.open(io.BytesIO(cccd.normalize_signature(chu_ky(nen='white', mode='RGB'))))
     assert ra.mode == 'RGBA' and _diem(ra, (0, 0))[3] == 0 and 320 <= ra.width <= 345
     assert _den_het(ra) and ra.getchannel('A').getextrema()[1] == 255
     # chữ ký quá rộng → thu nhỏ
     rong = Image.new('RGBA', (3000, 400), (0, 0, 0, 0))
     ImageDraw.Draw(rong).line((50, 200, 2950, 210), fill=(0, 0, 0, 255), width=8)
-    assert Image.open(io.BytesIO(cccd.chuan_chu_ky(png(rong), rong_toi_da=1200))).width == 1200
+    assert Image.open(io.BytesIO(cccd.normalize_signature(png(rong), width_maximum=1200))).width == 1200
 
 
 def test_chuan_chu_ky_trong_va_hong():
     for rong in (chu_ky(net=False), chu_ky(nen='white', mode='RGB', net=False)):
-        with pytest.raises(cccd.ChuaKy, match='Chưa có nét ký'):
-            cccd.chuan_chu_ky(rong)
+        with pytest.raises(cccd.Unsigned, match='Chưa có nét ký'):
+            cccd.normalize_signature(rong)
     with pytest.raises(ValueError, match='hỏng') as e:
-        cccd.chuan_chu_ky(b'khong phai anh')
-    assert not isinstance(e.value, cccd.ChuaKy)
+        cccd.normalize_signature(b'khong phai anh')
+    assert not isinstance(e.value, cccd.Unsigned)
     with pytest.raises(ValueError):
-        cccd.chuan_chu_ky(chu_ky()[:60])                             # PNG cụt
+        cccd.normalize_signature(chu_ky()[:60])                             # PNG cụt
 
 
 # ---------------------------------------------------------------- don.KhoDon
 @pytest.fixture
 def doc_gia(monkeypatch):
-    """cccd.doc_cccd giả: ghi lại mặt nào có ảnh; có mặt sau → kết quả QR, chỉ mặt trước → kết quả chữ in."""
+    """cccd.read_cccd giả: ghi lại mặt nào có ảnh; có mặt sau → kết quả QR, chỉ mặt trước → kết quả chữ in."""
     goi = []
 
-    def doc(truoc=None, sau=None, anh_goc=()):
+    def doc(truoc=None, sau=None, original_images=()):
         goi.append((truoc is not None, sau is not None))
         if sau:
             return {'so': SO, 'ho_ten': 'Nguyễn Văn Thử', 'ngay_sinh': '01/01/1990', 'nguon': 'qr'}
         return {'so': SO, 'ho_ten': '', 'nguon': 'ocr'} if truoc else None
-    monkeypatch.setattr(cccd, 'doc_cccd', doc)
+    monkeypatch.setattr(cccd, 'read_cccd', doc)
     return goi
 
 
 def test_kho_don_vong_doi(tmp_path, doc_gia):
-    kd = DON.KhoDon(tmp_path)
-    assert kd.hien_tai() is None
-    kd.don_dep()                                                     # chưa có thư mục: không lỗi
-    a = kd.tao_phien()
-    assert DON._hop_le(a) and kd.hien_tai() == a
-    assert kd.doc(a) | {'tao_luc': ''} == {'id': a, 'tao_luc': '', 'rev': 0, 'anh': {}, 'cccd': {}}
-    assert DON.gon(kd.doc(a)) == {'id': a, 'rev': 0, 'anh': {}, 'cccd': {'so': '', 'ho_ten': '', 'ngay_sinh': '', 'nguon': ''}}
+    kd = DON.FormStore(tmp_path)
+    assert kd.current() is None
+    kd.clean_up()                                                     # chưa có thư mục: không lỗi
+    a = kd.create_session()
+    assert DON._valid(a) and kd.current() == a
+    assert kd.read(a) | {'tao_luc': ''} == {'id': a, 'tao_luc': '', 'rev': 0, 'anh': {}, 'cccd': {}}
+    assert DON.gon(kd.read(a)) == {'id': a, 'rev': 0, 'anh': {}, 'cccd': {'so': '', 'ho_ten': '', 'ngay_sinh': '', 'nguon': ''}}
     assert DON.gon(None) == {'id': None}
-    b = kd.tao_phien()
-    assert b != a and kd.hien_tai() == b
-    kd.dat_hien_tai(a)                                               # tab của đơn a lấy lại quyền
-    assert kd.hien_tai() == a
+    b = kd.create_session()
+    assert b != a and kd.current() == b
+    kd.set_current(a)                                               # tab của đơn a lấy lại quyền
+    assert kd.current() == a
     for la in ('0' * 16, '../../etc', 'ABCDEF0123456789', None):
-        with pytest.raises(DON.KhongCoPhien):
-            kd.dat_hien_tai(la)
-    assert kd.hien_tai() == a
+        with pytest.raises(DON.MissingSession):
+            kd.set_current(la)
+    assert kd.current() == a
 
     # mặt trước: chuẩn hóa + (không thấy viền) giữ nguyên, đọc chữ in mặt trước
-    p = kd.luu_anh(a, 'truoc', jpeg(size=(1600, 1200)))
+    p = kd.save_image(a, 'truoc', jpeg(size=(1600, 1200)))
     assert p['rev'] == 1 and p['cccd']['nguon'] == 'ocr' and doc_gia[-1] == (True, False)
     assert {k: p['anh']['truoc'][k] for k in ('tep', 'rong', 'cao', 'cat')} == {'tep': 'truoc.jpg', 'rong': 1600, 'cao': 1200, 'cat': False}
-    assert kd.anh(a, 'truoc')[:2] == b'\xff\xd8' and kd.anh(a, 'sau') is None
+    assert kd.image(a, 'truoc')[:2] == b'\xff\xd8' and kd.image(a, 'sau') is None
     # mặt sau tới: đọc lại với cả hai mặt
-    p = kd.luu_anh(a, 'sau', jpeg())
+    p = kd.save_image(a, 'sau', jpeg())
     assert p['rev'] == 2 and doc_gia[-1] == (True, True) and p['cccd']['nguon'] == 'qr' and p['cccd']['ho_ten'] == 'Nguyễn Văn Thử'
     # chữ ký: không đọc lại CCCD
     n = len(doc_gia)
-    p = kd.luu_anh(a, 'chu_ky', chu_ky())
+    p = kd.save_image(a, 'chu_ky', chu_ky())
     assert p['rev'] == 3 and len(doc_gia) == n and p['cccd']['nguon'] == 'qr'
     assert p['anh']['chu_ky']['tep'] == 'chu_ky.png' and p['anh']['chu_ky']['cat'] is False
-    assert kd.anh(a, 'chu_ky')[:8] == b'\x89PNG\r\n\x1a\n'
+    assert kd.image(a, 'chu_ky')[:8] == b'\x89PNG\r\n\x1a\n'
     assert sorted(f.name for f in (tmp_path / '_don' / a).iterdir()) == ['chu_ky.png', 'phien.json', 'sau.jpg', 'truoc.jpg']
-    assert kd.doc(a) == p                                            # đã ghi xuống phien.json
+    assert kd.read(a) == p                                            # đã ghi xuống phien.json
     assert DON.gon(p) == {'id': a, 'rev': 3, 'anh': {'truoc': {'cat': False}, 'sau': {'cat': False}, 'chu_ky': {'cat': False}},
                           'cccd': {'so': SO, 'ho_ten': 'Nguyễn Văn Thử', 'ngay_sinh': '01/01/1990', 'nguon': 'qr'}}
     assert str(tmp_path) not in str(DON.gon(p))
 
     # ảnh không dùng được: không đổi gì
-    with pytest.raises(ANH.AnhKhongHopLe):
-        kd.luu_anh(a, 'truoc', HEIC)
-    with pytest.raises(ANH.AnhHong):
-        kd.luu_anh(a, 'sau', b'hong')
-    with pytest.raises(cccd.ChuaKy):
-        kd.luu_anh(a, 'chu_ky', chu_ky(net=False))
+    with pytest.raises(ANH.InvalidImage):
+        kd.save_image(a, 'truoc', HEIC)
+    with pytest.raises(ANH.BrokenImage):
+        kd.save_image(a, 'sau', b'hong')
+    with pytest.raises(cccd.Unsigned):
+        kd.save_image(a, 'chu_ky', chu_ky(net=False))
     with pytest.raises(ValueError, match='Loại ảnh'):
-        kd.luu_anh(a, 'chan_dung', jpeg())
-    assert kd.doc(a)['rev'] == 3
+        kd.save_image(a, 'chan_dung', jpeg())
+    assert kd.read(a)['rev'] == 3
     for la in ('xyz', '0' * 16):
-        with pytest.raises(DON.KhongCoPhien):
-            kd.luu_anh(la, 'truoc', jpeg())
+        with pytest.raises(DON.MissingSession):
+            kd.save_image(la, 'truoc', jpeg())
 
     # xóa: chữ ký giữ kết quả đọc; mặt thẻ xóa kết quả đọc; xóa lần hai không đổi rev
-    p = kd.xoa_anh(a, 'chu_ky')
-    assert p['rev'] == 4 and 'chu_ky' not in p['anh'] and p['cccd']['so'] == SO and kd.anh(a, 'chu_ky') is None
-    p = kd.xoa_anh(a, 'sau')
+    p = kd.delete_image(a, 'chu_ky')
+    assert p['rev'] == 4 and 'chu_ky' not in p['anh'] and p['cccd']['so'] == SO and kd.image(a, 'chu_ky') is None
+    p = kd.delete_image(a, 'sau')
     assert p['rev'] == 5 and p['cccd'] == {} and not (tmp_path / '_don' / a / 'sau.jpg').exists()
-    assert kd.xoa_anh(a, 'sau')['rev'] == 5
+    assert kd.delete_image(a, 'sau')['rev'] == 5
     with pytest.raises(ValueError, match='Loại ảnh'):
-        kd.xoa_anh(a, 'xyz')
-    with pytest.raises(DON.KhongCoPhien):
-        kd.xoa_anh('0' * 16, 'truoc')
-    with pytest.raises(DON.KhongCoPhien):
-        kd.doc('0' * 16)
+        kd.delete_image(a, 'xyz')
+    with pytest.raises(DON.MissingSession):
+        kd.delete_image('0' * 16, 'truoc')
+    with pytest.raises(DON.MissingSession):
+        kd.read('0' * 16)
 
 
 def test_hai_mat_gui_cung_luc_doc_lai_ca_hai(tmp_path, monkeypatch):
     """Mặt trước đang đọc (chậm, OCR) thì mặt sau tới: kết quả cuối phải đọc từ cả hai mặt, không bị mặt trước (đọc khi chưa có mặt
     sau) ghi đè."""
-    kd = DON.KhoDon(tmp_path)
-    a = kd.tao_phien()
+    kd = DON.FormStore(tmp_path)
+    a = kd.create_session()
     dang_doc = threading.Event()
     goi = []
 
-    def doc(truoc=None, sau=None, anh_goc=()):
+    def doc(truoc=None, sau=None, original_images=()):
         goi.append((truoc is not None, sau is not None))
         if truoc and not sau:
             dang_doc.set()
             time.sleep(0.3)
         return {'so': SO, 'ho_ten': '', 'nguon': 'qr' if (truoc and sau) else 'ocr'}
-    monkeypatch.setattr(cccd, 'doc_cccd', doc)
-    t = threading.Thread(target=kd.luu_anh, args=(a, 'truoc', jpeg()))
+    monkeypatch.setattr(cccd, 'read_cccd', doc)
+    t = threading.Thread(target=kd.save_image, args=(a, 'truoc', jpeg()))
     t.start()
     assert dang_doc.wait(5)
-    kd.luu_anh(a, 'sau', jpeg((90, 90, 90)))
+    kd.save_image(a, 'sau', jpeg((90, 90, 90)))
     t.join(5)
-    p = kd.doc(a)
+    p = kd.read(a)
     assert p['rev'] == 2 and goi[-1] == (True, True) and p['cccd']['nguon'] == 'qr'
 
 
 def test_don_dep_xoa_phien_cu_giu_dang_mo(tmp_path):
-    kd = DON.KhoDon(tmp_path)
-    a, b, c = kd.tao_phien(), kd.tao_phien(), kd.tao_phien()
+    kd = DON.FormStore(tmp_path)
+    a, b, c = kd.create_session(), kd.create_session(), kd.create_session()
     la = tmp_path / '_don' / 'khong_phai_phien'
     la.mkdir()
-    cu = time.time() - (DON.GIU_GIO + 1) * 3600
+    cu = time.time() - (DON.KEEP_HOUR + 1) * 3600
     for d in (a, b, c, la.name):
         os.utime(tmp_path / '_don' / d, (cu, cu))
-    kd.dat_hien_tai(b)
-    kd.don_dep(giu=c)
+    kd.set_current(b)
+    kd.clean_up(keep=c)
     con = {d.name for d in (tmp_path / '_don').iterdir()}
-    assert con == {b, c, la.name, DON.HIEN_TAI}                      # a cũ và không đang mở → xóa; thư mục lạ không đụng
-    kd.don_dep(giu=c, gio=DON.GIU_GIO + 2)                           # chưa quá hạn → giữ
+    assert con == {b, c, la.name, DON.CURRENT}                      # a cũ và không đang mở → xóa; thư mục lạ không đụng
+    kd.clean_up(keep=c, hour=DON.KEEP_HOUR + 2)                           # chưa quá hạn → giữ
     assert (tmp_path / '_don' / b).is_dir()
     os.utime(tmp_path / '_don' / c, (cu, cu))
-    d = kd.tao_phien()                                               # phiên mới tự dọn: b, c cũ không còn đang mở
-    assert {x.name for x in (tmp_path / '_don').iterdir()} == {d, la.name, DON.HIEN_TAI} and kd.hien_tai() == d
+    d = kd.create_session()                                               # phiên mới tự dọn: b, c cũ không còn đang mở
+    assert {x.name for x in (tmp_path / '_don').iterdir()} == {d, la.name, DON.CURRENT} and kd.current() == d
 
 
 def test_kho_don_doc_cccd_tu_qr(tmp_path):
     """Ảnh mặt trước có mã QR (như ảnh chọn từ file / kéo về từ máy chủ trung tâm) → cắt thẻ, đọc số + họ tên từ QR; mặt sau không có
     QR vẫn giữ kết quả QR mặt trước."""
-    kd = DON.KhoDon(tmp_path)
-    a = kd.tao_phien()
-    p = kd.luu_anh(a, 'truoc', the_gia())
+    kd = DON.FormStore(tmp_path)
+    a = kd.create_session()
+    p = kd.save_image(a, 'truoc', the_gia())
     g = DON.gon(p)
     assert g['anh'] == {'truoc': {'cat': True}} and g['cccd'] == {'so': SO, 'ho_ten': 'Nguyễn Văn Thử', 'ngay_sinh': '01/01/1990', 'nguon': 'qr'}
-    assert co(kd.anh(a, 'truoc')) == cccd.THE_PX
+    assert co(kd.image(a, 'truoc')) == cccd.THE_PX
     assert p['cccd']['ngay_sinh'] == '01/01/1990' and p['anh']['truoc']['rong'] == cccd.THE_PX[0]
-    p = kd.luu_anh(a, 'sau', jpeg())
+    p = kd.save_image(a, 'sau', jpeg())
     assert p['cccd']['so'] == SO and p['rev'] == 2
 
 
@@ -377,13 +377,13 @@ def test_cat_the_tren_nen_sang_co_hoa_van():
                                     np.float32([[230, 760], [1290, 720], [1310, 1400], [210, 1420]]))
     anh = cv2.warpPerspective(the, M, (w, h), dst=nen, borderMode=cv2.BORDER_TRANSPARENT)
     jpg = cv2.imencode('.jpg', anh, [cv2.IMWRITE_JPEG_QUALITY, 90])[1].tobytes()
-    ra, cat = cccd.cat_the(jpg, lam_ro=False)                                # giữ màu chụp để so với màu thẻ
+    ra, cat = cccd.cut_card(jpg, clarify=False)                                # giữ màu chụp để so với màu thẻ
     assert cat
     img = cv2.imdecode(np.frombuffer(ra, np.uint8), cv2.IMREAD_COLOR)
     assert img.shape[:2] == (638, 1012)
     vien = np.concatenate([img[:12].reshape(-1, 3), img[-12:].reshape(-1, 3), img[:, :12].reshape(-1, 3), img[:, -12:].reshape(-1, 3)])
     assert np.abs(np.median(vien, axis=0) - np.array([215, 225, 190])).max() < 25     # mép ảnh cắt là mặt thẻ, không còn vải
-    sang, _ = cccd.cat_the(jpg)                                              # mặc định: làm rõ như bản quét — sáng hơn ảnh chụp
+    sang, _ = cccd.cut_card(jpg)                                              # mặc định: làm rõ như bản quét — sáng hơn ảnh chụp
     assert cv2.imdecode(np.frombuffer(sang, np.uint8), cv2.IMREAD_COLOR).mean() > img.mean() + 5
 
 
@@ -398,11 +398,11 @@ def test_bu_canh_hut_theo_ti_le_the():
     for y in range(200, 600, 22):                                            # nội dung in, chừa lề trên / dưới ~45 px
         cv2.putText(img, 'DU LIEU GIA ' * 4, (130, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (40, 40, 40), 1)
     hut = np.float32([[100, 200], [900, 200], [900, 655], [100, 655]])       # khung bị hụt 50 px: cạnh trên cắt ngang dòng chữ đầu
-    tl, tr, br, bl = cccd._bu_ti_le(img, hut)
+    tl, tr, br, bl = cccd._fill_ti_margin(img, hut)
     assert abs(tl[1] - 150) < 6 and abs(tr[1] - 150) < 6                     # kéo cạnh trên về viền thật
     assert abs(bl[1] - 655) < 1 and abs(br[1] - 655) < 1                     # cạnh dưới (có lề trống) giữ nguyên
     dung = np.float32([[100, 150], [900, 150], [900, 655], [100, 655]])
-    assert np.allclose(cccd._bu_ti_le(img, dung), dung, atol=1)              # đúng tỉ lệ: không đổi
+    assert np.allclose(cccd._fill_ti_margin(img, dung), dung, atol=1)              # đúng tỉ lệ: không đổi
 
 
 # ---------------------------------------------------------------- cắt kiểu bản quét (học CamScanner / Bá Nin Quét, 11/11/2026)
@@ -476,11 +476,11 @@ def test_tim_the_bam_mep_duoi_nua_mm_va_ty_le_that():
     import numpy as np
     jpg, that = _chup(_the_ve('truoc'), nghieng=(30, 0, 6))                      # nghiêng 30°: hai cạnh bên hội tụ ~15°
     img = cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR)
-    q, bam = cccd.tim_the(img)
+    q, bam = cccd.find_card(img)
     assert bam and _lech_mm(q, that) < 0.5
     bieu_kien = (np.linalg.norm(that[1] - that[0]) + np.linalg.norm(that[2] - that[3])) / (np.linalg.norm(that[3] - that[0]) + np.linalg.norm(that[2] - that[1]))
-    assert abs(bieu_kien / cccd.TY_LE_THE - 1) > 0.05
-    assert abs(cccd._ty_le_that(that, img.shape[1], img.shape[0]) / cccd.TY_LE_THE - 1) < 0.01
+    assert abs(bieu_kien / cccd.RATIO_CARD - 1) > 0.05
+    assert abs(cccd._ratio_that(that, img.shape[1], img.shape[0]) / cccd.RATIO_CARD - 1) < 0.01
 
 
 def test_tim_the_khong_bat_o_anh_ben_trong_the():
@@ -488,7 +488,7 @@ def test_tim_the_khong_bat_o_anh_ben_trong_the():
     cv2 = pytest.importorskip('cv2')
     import numpy as np
     jpg, that = _chup(_the_ve('truoc', ty_le_anh=True), nen=(205, 210, 205), nghieng=(8, 6, -5), van=False)
-    q, _ = cccd.tim_the(cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR))
+    q, _ = cccd.find_card(cv2.imdecode(np.frombuffer(jpg, np.uint8), cv2.IMREAD_COLOR))
     assert _lech_mm(q, that) < 1.0
 
 
@@ -498,32 +498,32 @@ def test_xoay_dung_theo_mrz_va_qr():
     import numpy as np
     for mat in ('sau', 'truoc'):
         the = _the_ve(mat)
-        assert np.array_equal(cccd._xoay_dung(the), the)
-        assert np.array_equal(cccd._xoay_dung(cv2.rotate(the, cv2.ROTATE_180)), the)
+        assert np.array_equal(cccd._rotate_use(the), the)
+        assert np.array_equal(cccd._rotate_use(cv2.rotate(the, cv2.ROTATE_180)), the)
 
 
 def test_xoay_the_so_do_theo_chieu_kim_dong_ho():
-    """xoay_the (trang GT của hồ sơ tiếp nhận): số độ xoay theo chiều kim đồng hồ cho thẻ nằm ngang, đúng chiều."""
+    """rotate_card (trang GT của hồ sơ tiếp nhận): số độ xoay theo chiều kim đồng hồ cho thẻ nằm ngang, đúng chiều."""
     cv2 = pytest.importorskip('cv2')
     the = _the_ve('sau')
-    assert cccd.xoay_the(the) == 0
-    assert cccd.xoay_the(cv2.rotate(the, cv2.ROTATE_180)) == 180
-    assert cccd.xoay_the(cv2.rotate(the, cv2.ROTATE_90_CLOCKWISE)) == 270
-    assert cccd.xoay_the(cv2.rotate(the, cv2.ROTATE_90_COUNTERCLOCKWISE)) == 90
+    assert cccd.rotate_card(the) == 0
+    assert cccd.rotate_card(cv2.rotate(the, cv2.ROTATE_180)) == 180
+    assert cccd.rotate_card(cv2.rotate(the, cv2.ROTATE_90_CLOCKWISE)) == 270
+    assert cccd.rotate_card(cv2.rotate(the, cv2.ROTATE_90_COUNTERCLOCKWISE)) == 90
 
 
 def test_lam_ro_the_va_bo_goc():
-    """lam_ro_the: ảnh chụp thiếu sáng → sáng hơn, giữ cỡ; _can_trang: ngả vàng (đèn trong nhà) → bớt vàng; _bo_goc: ngoài bốn góc bo
+    """clarify_card: ảnh chụp thiếu sáng → sáng hơn, giữ cỡ; _need_page: ngả vàng (đèn trong nhà) → bớt vàng; _set_root: ngoài bốn góc bo
     trắng hẳn, giữa giữ nguyên."""
     pytest.importorskip('cv2')
     import numpy as np
     the = _the_ve('truoc').astype('float32') * np.array([0.62, 0.72, 0.78])            # tối và ngả vàng (BGR: xanh lam thấp)
     the = the.astype(np.uint8)
-    ro = cccd.lam_ro_the(the)
+    ro = cccd.clarify_card(the)
     assert ro.shape == the.shape and ro.mean() > the.mean() + 20
     lech = lambda a: float(a[..., 2].mean() - a[..., 0].mean())                         # đỏ − lam: độ ngả vàng
-    assert lech(cccd._can_trang(the)) < lech(the) - 5
-    bo = cccd._bo_goc(the)
+    assert lech(cccd._need_page(the)) < lech(the) - 5
+    bo = cccd._set_root(the)
     assert (bo[0, 0] == 255).all() and (bo[-1, -1] == 255).all() and np.array_equal(bo[300, 500], the[300, 500])
 
 
@@ -535,42 +535,42 @@ def test_danh_gia_canh_bao_chup_lai():
     the = _the_ve('truoc')
     img = np.zeros((2000, 1500, 3), np.uint8)
     q = np.float32([[200, 600], [1300, 600], [1300, 1294], [200, 1294]])
-    assert cccd.danh_gia(img, q, the) == []
-    assert 'ảnh mờ' in cccd.danh_gia(img, q, cv2.GaussianBlur(the, (0, 0), 5))
+    assert cccd.evaluate(img, q, the) == []
+    assert 'ảnh mờ' in cccd.evaluate(img, q, cv2.GaussianBlur(the, (0, 0), 5))
     choi = the.copy()
     cv2.circle(choi, (500, 320), 90, (255, 255, 255), -1)
-    assert 'lóa đèn trên thẻ' in cccd.danh_gia(img, q, choi)
-    assert any(x.startswith('thẻ nhỏ') for x in cccd.danh_gia(img, q * 0.5, the))
-    assert any(x.startswith('thẻ chạm mép ảnh') for x in cccd.danh_gia(img, q + np.float32([400, 0]), the))
-    assert 'ảnh tối' in cccd.danh_gia(img, q, (the * 0.25).astype(np.uint8))
+    assert 'lóa đèn trên thẻ' in cccd.evaluate(img, q, choi)
+    assert any(x.startswith('thẻ nhỏ') for x in cccd.evaluate(img, q * 0.5, the))
+    assert any(x.startswith('thẻ chạm mép ảnh') for x in cccd.evaluate(img, q + np.float32([400, 0]), the))
+    assert 'ảnh tối' in cccd.evaluate(img, q, (the * 0.25).astype(np.uint8))
 
 
 def test_canh_bao_qua_api_don(tmp_path, monkeypatch):
-    """quet_the trả lời hướng dẫn chụp lại → phien.json giữ, DON.gon gửi cho điện thoại (chỉ khi có)."""
-    monkeypatch.setattr(cccd, 'quet_the', lambda jpg, lam_ro=True: {'anh': jpg, 'cat': True, 'canh_bao': ['ảnh mờ']})
-    monkeypatch.setattr(cccd, 'doc_cccd', lambda *a, **k: None)
-    kd = DON.KhoDon(tmp_path)
-    a = kd.tao_phien()
-    p = kd.luu_anh(a, 'truoc', jpeg())
+    """scan_card trả lời hướng dẫn chụp lại → phien.json giữ, DON.gon gửi cho điện thoại (chỉ khi có)."""
+    monkeypatch.setattr(cccd, 'scan_card', lambda jpg, lam_ro=True: {'anh': jpg, 'cat': True, 'canh_bao': ['ảnh mờ']})
+    monkeypatch.setattr(cccd, 'read_cccd', lambda *a, **k: None)
+    kd = DON.FormStore(tmp_path)
+    a = kd.create_session()
+    p = kd.save_image(a, 'truoc', jpeg())
     assert p['anh']['truoc']['canh_bao'] == ['ảnh mờ'] and DON.gon(p)['anh']['truoc'] == {'cat': True, 'canh_bao': ['ảnh mờ']}
-    monkeypatch.setattr(cccd, 'quet_the', lambda jpg, lam_ro=True: {'anh': jpg, 'cat': True, 'canh_bao': []})
-    p = kd.luu_anh(a, 'sau', jpeg())
+    monkeypatch.setattr(cccd, 'scan_card', lambda jpg, lam_ro=True: {'anh': jpg, 'cat': True, 'canh_bao': []})
+    p = kd.save_image(a, 'sau', jpeg())
     assert 'canh_bao' not in p['anh']['sau'] and DON.gon(p)['anh']['sau'] == {'cat': True}
 
 
 def test_gui_mat_sau_giu_ket_qua_ma_qr(tmp_path, monkeypatch):
     """Mặt trước đọc được mã QR (ảnh gốc) → gửi mặt sau mà lượt đọc lại chỉ ra chữ in thì giữ kết quả mã QR (ảnh thật 11/11/2026: QR trên
     ảnh đã cắt ở ngưỡng giải được); lượt đọc lại ra QR thì lấy kết quả mới."""
-    monkeypatch.setattr(cccd, 'quet_the', lambda jpg, lam_ro=True: {'anh': jpg, 'cat': True, 'canh_bao': []})
+    monkeypatch.setattr(cccd, 'scan_card', lambda jpg, lam_ro=True: {'anh': jpg, 'cat': True, 'canh_bao': []})
     qr = {'so': SO, 'ho_ten': 'Nguyễn Văn Thử', 'nguon': 'qr'}
-    monkeypatch.setattr(cccd, 'doc_cccd', lambda truoc=None, sau=None, anh_goc=(): qr if sau is None else {'so': SO, 'ho_ten': 'NGUYEN VAN', 'nguon': 'ocr'})
-    kd = DON.KhoDon(tmp_path)
-    a = kd.tao_phien()
-    assert kd.luu_anh(a, 'truoc', jpeg())['cccd'] == qr
-    assert kd.luu_anh(a, 'sau', jpeg())['cccd'] == qr
+    monkeypatch.setattr(cccd, 'read_cccd', lambda truoc=None, sau=None, original_images=(): qr if sau is None else {'so': SO, 'ho_ten': 'NGUYEN VAN', 'nguon': 'ocr'})
+    kd = DON.FormStore(tmp_path)
+    a = kd.create_session()
+    assert kd.save_image(a, 'truoc', jpeg())['cccd'] == qr
+    assert kd.save_image(a, 'sau', jpeg())['cccd'] == qr
     moi = {'so': '009876543210', 'ho_ten': 'Trần Thị B', 'nguon': 'qr'}
-    monkeypatch.setattr(cccd, 'doc_cccd', lambda truoc=None, sau=None, anh_goc=(): moi)
-    assert kd.luu_anh(a, 'sau', jpeg())['cccd'] == moi
+    monkeypatch.setattr(cccd, 'read_cccd', lambda truoc=None, sau=None, original_images=(): moi)
+    assert kd.save_image(a, 'sau', jpeg())['cccd'] == moi
 
 
 def test_quet_the_xoay_dung_chieu_tu_anh_chup():
@@ -581,7 +581,7 @@ def test_quet_the_xoay_dung_chieu_tu_anh_chup():
     for mat, goc in (('truoc', 90), ('truoc', 270), ('sau', 180)):
         the = _the_ve(mat)
         jpg, _ = _chup(the, nghieng=(12, -8, goc + 4))
-        kq = cccd.quet_the(jpg, lam_ro=False)
+        kq = cccd.scan_card(jpg, clarify=False)
         ra = cv2.cvtColor(cv2.imdecode(np.frombuffer(kq['anh'], np.uint8), cv2.IMREAD_COLOR), cv2.COLOR_BGR2GRAY).astype('float32')
         goc_the = cv2.cvtColor(the, cv2.COLOR_BGR2GRAY).astype('float32')
         tuong_quan = lambda b: float(np.corrcoef(ra.ravel(), b.ravel())[0, 1])
@@ -593,22 +593,22 @@ def test_quet_the_xoay_dung_chieu_tu_anh_chup():
 # KhoDon chỉ rẽ nhánh khi ảnh đúng cỡ thẻ ra — ảnh chụp gốc (cờ tắt) đi đúng đường cũ.
 def test_anh_chup_goc_van_cat_bang_quet_the(tmp_path):
     jpeg = the_gia()
-    assert not cccd.la_the_cat_san(jpeg)
-    kd = DON.KhoDon(tmp_path)
-    id_ = kd.tao_phien()
-    p = kd.luu_anh(id_, 'truoc', jpeg)
-    goc = ANH.chuan_hoa_anh(jpeg)[0]
-    assert kd.anh(id_, 'truoc') == cccd.quet_the(goc)['anh']                 # cùng byte đường cũ
+    assert not cccd.invalid_card_cut_ready(jpeg)
+    kd = DON.FormStore(tmp_path)
+    id_ = kd.create_session()
+    p = kd.save_image(id_, 'truoc', jpeg)
+    goc = ANH.normalize_image(jpeg)[0]
+    assert kd.image(id_, 'truoc') == cccd.scan_card(goc)['anh']                 # cùng byte đường cũ
     assert set(p['anh']['truoc']) <= {'tep', 'rong', 'cao', 'luc', 'cat', 'canh_bao'} and p['cccd']['nguon'] == 'qr'
-    id2 = kd.tao_phien()
-    assert kd.luu_anh(id2, 'truoc', jpeg, anh_qr=())['cccd'] == p['cccd']    # anh_qr mặc định rỗng: như trước
+    id2 = kd.create_session()
+    assert kd.save_image(id2, 'truoc', jpeg, image_qr=())['cccd'] == p['cccd']    # anh_qr mặc định rỗng: như trước
 
 
 def test_the_cat_san_khong_tim_khung_lai():
     the = Image.new('RGB', cccd.THE_PX, (236, 240, 246))
     b = io.BytesIO()
     the.save(b, 'JPEG', quality=92)
-    assert cccd.la_the_cat_san(b.getvalue())
-    kq = cccd.the_cat_san(b.getvalue())
+    assert cccd.invalid_card_cut_ready(b.getvalue())
+    kq = cccd.card_cut_ready(b.getvalue())
     assert kq['cat'] is True and Image.open(io.BytesIO(kq['anh'])).size == cccd.THE_PX
     assert 'thẻ nhỏ quá, đưa máy lại gần' not in kq['canh_bao'] and 'thẻ chạm mép ảnh, chụp lùi ra' not in kq['canh_bao']

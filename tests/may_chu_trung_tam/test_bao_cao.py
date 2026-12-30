@@ -56,7 +56,7 @@ def du_lieu(phien):
         d = {'dong': dong, 'ma': ma, 'to_thua': tt, 'chu': chu, 'dia_chi': 'Thôn A' if chu else None}
         if ma:
             dl.ma.setdefault(da_lam.khoa_ma(ma), []).append(d)
-        dl.to_thua.setdefault(tt, []).append(d)
+        dl.sheet_parcel.setdefault(tt, []).append(d)
     SS.nhap_da_lam(phien, db, dl)
     SS.danh_dau(phien, None, db.id, 'dot/ocr_thon_a/bao_cao/Cu.xlsx', {'HS0': {'phien': PHIEN_MAY, 'thon': 'Thôn A', 'dong': 1, 'dau': 'aaaa'}},
                 date(2026, 11, 10), 'đợt 1')
@@ -92,20 +92,20 @@ def _chay_gia(ma_thoat=0, log='BƯỚC 5 …\n📁 xong', ho_so=None, dat_kiem=T
         _, review = RS.loi()
         goi.append((ma_dia_ban, ma_phien, bang, dict(tham_so)))
         cac = [ma_phien] if isinstance(ma_phien, str) else list(ma_phien)
-        dd = cfg.duong_dan(goc, ma_dia_ban)
-        cac_td = [cfg.thu_muc_dot(m, dot_dir=dd['DOT_DIR']) for m in cac]
-        dong.update({m: len(review.read_review(td['DOT'] / bang)) for m, td in zip(cac, cac_td)})
+        dd = cfg.paths(goc, ma_dia_ban)
+        cac_td = [cfg.batch_folder(m, batch_dir=dd['BATCH_DIR']) for m in cac]
+        dong.update({m: len(review.read_review(td['BATCH'] / bang)) for m, td in zip(cac, cac_td)})
         if ma_thoat == 0:
-            bc, nk = (cac_td[0]['BAO_CAO'], cac_td[0]['LOG']) if len(cac) == 1 else (cfg.thu_muc_ngay(dd['BAO_CAO_OCR_DIR']), dd['BAO_CAO_OCR_DIR'] / 'log')   # gom: thư mục ngày (18/11/2026)
+            bc, nk = (cac_td[0]['REPORT'], cac_td[0]['LOG']) if len(cac) == 1 else (cfg.date_folder(dd['OCR_REPORT_DIR']), dd['OCR_REPORT_DIR'] / 'log')   # gom: thư mục ngày (18/11/2026)
             bc.mkdir(parents=True, exist_ok=True)
             nk.mkdir(parents=True, exist_ok=True)
             (bc / TEN_BC).write_bytes(b'PK-bao-cao-gia')
-            kiem = {'bao_cao': str(bc / TEN_BC), 'mau': 'C:/x/mau.xlsx', 'ra_soat': str(cac_td[0]['DOT'] / bang), 'dong': 3, 'chua_dat_chuan': 1,
+            kiem = {'bao_cao': str(bc / TEN_BC), 'mau': 'C:/x/mau.xlsx', 'ra_soat': str(cac_td[0]['BATCH'] / bang), 'dong': 3, 'chua_dat_chuan': 1,
                     'kiem_cong_thuc': {'dat': dat_kiem}, 'pham_vi': tham_so.get('pham_vi'),
                     'ho_so': ho_so if ho_so is not None else {'HS1': {'phien': cac[0], 'thon': 'Thôn A', 'dong': 2, 'dau': 'bbbb'},
                                                               'HS2': {'phien': cac[-1], 'thon': 'Thôn A', 'dong': 1, 'dau': 'cccc'}}}
             if len(cac) > 1:
-                kiem.update({'ra_soat': [str(td['DOT'] / bang) for td in cac_td], 'phien': cac, 'thon_chua_xong': []})
+                kiem.update({'ra_soat': [str(td['BATCH'] / bang) for td in cac_td], 'phien': cac, 'thon_chua_xong': []})
             (nk / (TEN_BC[:-5] + '_kiem.json')).write_text(json.dumps(kiem), encoding='utf-8')
         return ma_thoat, log
     chay.goi, chay.dong = goi, dong
@@ -121,8 +121,8 @@ def test_vung_tam_doc_lai_ra_dung_du_lieu(phien, du_lieu, tmp_path):
     from ocr import ingest
     goc = tmp_path / 'vung_tam'
     tt = bo_chay.dung_vung_tam(phien, goc, po, db)
-    dd = cfg.duong_dan(goc, db.ma)
-    assert tt['so_dong'] == 4 and tt['so_ho_so'] == 2 and tt['dot'] == cfg.thu_muc_dot(PHIEN_MAY, dot_dir=dd['DOT_DIR'])['DOT']
+    dd = cfg.paths(goc, db.ma)
+    assert tt['so_dong'] == 4 and tt['so_ho_so'] == 2 and tt['dot'] == cfg.batch_folder(PHIEN_MAY, batch_dir=dd['BATCH_DIR'])['BATCH']
     # bảng rà soát: đọc lại bằng review.read_review như Bước 5 → từng ô đúng kiểu (ngày, năm trơn, chữ tự do, số, trạng thái, ghi chú)
     doc = {r['_id']: r for r in review.read_review(tt['dot'] / 'ra_soat.xlsx')}
     csdl = {b.ma_dong: RS.dong_tu_ban_ghi(b) for b in RS.doc_bang(phien, po.id, 'ra_soat.xlsx')}
@@ -134,21 +134,21 @@ def test_vung_tam_doc_lai_ra_dung_du_lieu(phien, du_lieu, tmp_path):
     assert doc['HS2#1']['T'] == '012'                                                           # số tờ dạng chữ giữ số 0 đầu
     # danh sách đã làm: file dựng lại đọc ra đúng danh sách trong CSDL, kể cả số dòng của file gốc
     tu_csdl, _ = SS.doc_da_lam(phien, db.id)
-    tu_file = da_lam.doc(dd['DIA_BAN_PATH'], dd['INPUT_EXCEL'])
-    assert tu_file.ma == tu_csdl.ma and tu_file.to_thua == tu_csdl.to_thua and tu_file.ten == 'Bieu 1.xlsx'
-    assert [d['dong'] for d in tu_file.dong_cua_ma('CD 000001')] == [6]
+    tu_file = da_lam.doc(dd['LOCALITY_PATH'], dd['INPUT_EXCEL'])
+    assert tu_file.ma == tu_csdl.ma and tu_file.sheet_parcel == tu_csdl.sheet_parcel and tu_file.ten == 'Bieu 1.xlsx'
+    assert [d['dong'] for d in tu_file.row_of_code('CD 000001')] == [6]
     # cấu hình địa bàn: giữ khóa đã nhập, "da_lam" trỏ về file trong vùng tạm (không còn đường dẫn máy quản trị); thôn từ bảng thon
-    cau_hinh = json.loads(dd['DIA_BAN_PATH'].read_text(encoding='utf-8'))
+    cau_hinh = json.loads(dd['LOCALITY_PATH'].read_text(encoding='utf-8'))
     assert cau_hinh == {'ma_xa': '01234', 'quy_doi_to': {'cu': {'12': '5'}}, 'da_lam': {'file': 'Bieu 1.xlsx', 'sheet': 'BIEU 01'}}
-    assert json.loads(dd['THON_PATH'].read_text(encoding='utf-8')) == {'thon': ['Thôn A', 'Thôn B'], 'to_ban_do': {'Thôn A': ['5', '6']},
+    assert json.loads(dd['VILLAGE_PATH'].read_text(encoding='utf-8')) == {'thon': ['Thôn A', 'Thôn B'], 'to_ban_do': {'Thôn A': ['5', '6']},
                                                                       'thon_cu': {'Thôn A': {'Cũ Một': ['3']}}}
-    assert cfg.doc_thon(dd['THON_PATH']) == ['Thôn A', 'Thôn B'] and cfg.doc_ma_xa(dd['DIA_BAN_PATH'], db.ma) == '01234'
+    assert cfg.read_villages(dd['VILLAGE_PATH']) == ['Thôn A', 'Thôn B'] and cfg.read_commune_code(dd['LOCALITY_PATH'], db.ma) == '01234'
     # sổ bàn giao + tổng kết phiên + JSON hồ sơ (tên thư mục / file như Bước 4 đặt, mã có ký tự cấm vẫn ghi được)
     so = ban_giao.read_entries(ban_giao.ledger_path(dd))
     assert [(d['ma'], d['bao_cao'], d['ngay'], d['dau']) for d in so] == [('HS0', 'dot/ocr_thon_a/bao_cao/Cu.xlsx', '2026-11-10', 'aaaa')]
-    td = cfg.thu_muc_dot(PHIEN_MAY, dot_dir=dd['DOT_DIR'])
-    assert json.loads(td['MANIFEST'].read_text(encoding='utf-8'))['don_vi'] == 'Thôn A' and json.loads(td['TONG_KET'].read_text(encoding='utf-8'))['ho_so'] == 2
-    js = ingest.find_dossier_json(td['DOT'])
+    td = cfg.batch_folder(PHIEN_MAY, batch_dir=dd['BATCH_DIR'])
+    assert json.loads(td['MANIFEST'].read_text(encoding='utf-8'))['don_vi'] == 'Thôn A' and json.loads(td['SUMMARY'].read_text(encoding='utf-8'))['ho_so'] == 2
+    js = ingest.find_dossier_json(td['BATCH'])
     assert sorted(json.loads(p.read_text(encoding='utf-8'))['ma_ho_so'] for p in js) == ['HS 2/x', 'HS1']
 
 
@@ -172,9 +172,9 @@ def test_dia_ban_khong_co_hai_so_van_dung_duoc(phien, tmp_path):
     po.manifest, po.tong_ket = {}, {}
     phien.commit()
     bo_chay.dung_vung_tam(phien, tmp_path / 'vt', po, db)
-    dd = cfg.duong_dan(tmp_path / 'vt', db.ma)
-    assert json.loads(dd['DIA_BAN_PATH'].read_text(encoding='utf-8')) == {}                     # chưa nhập danh sách: bỏ khai báo cũ
-    assert da_lam.doc(dd['DIA_BAN_PATH'], dd['INPUT_EXCEL']) is None and not ban_giao.ledger_path(dd).exists()
+    dd = cfg.paths(tmp_path / 'vt', db.ma)
+    assert json.loads(dd['LOCALITY_PATH'].read_text(encoding='utf-8')) == {}                     # chưa nhập danh sách: bỏ khai báo cũ
+    assert da_lam.doc(dd['LOCALITY_PATH'], dd['INPUT_EXCEL']) is None and not ban_giao.ledger_path(dd).exists()
 
 
 def test_cau_loi_tu_nhat_ky(tmp_path):
@@ -294,10 +294,10 @@ def test_danh_dau_khi_xuat_xong_het_quyen_loi_va_chay_lai(phien, may_khach, app_
     assert kq['ban_giao'] == {'bo_qua': bo_chay.CAU_BO_BG_HET_QUYEN} and may_khach.get(duong, headers=xem).json()[0]['ban_giao'] is None
     q.vai = 'sua'
     phien.commit()
-    # danh_dau hỏng: báo cáo vẫn lưu, sổ không đổi
+    # list_first hỏng: báo cáo vẫn lưu, sổ không đổi
     def hong(*a, **k):
         raise RuntimeError('giả')
-    monkeypatch.setattr(SS, 'danh_dau', hong)
+    monkeypatch.setattr(SS, 'list_first', hong)
     r = may_khach.post(duong, headers=sua, json={'pham_vi': 'tat-ca', 'ban_giao': {}})
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, _chay_gia()) == 'xong'
     kq = may_khach.get(f'/api/v1/viec/{r.json()["id"]}', headers=xem).json()['ket_qua']
@@ -501,15 +501,15 @@ def test_thong_bao_ket_qua_kem_bao_cao_va_so_da_cap(phien, may_khach, app_thu, v
 
     def chay(goc, ma_dia_ban, ma_phien, bang, tham_so):
         cfg, _, _ = SS.loi()
-        p = thong_bao_kq.duong_dan(cfg.duong_dan(goc, ma_dia_ban))
+        p = thong_bao_kq.paths(cfg.paths(goc, ma_dia_ban))
         so_thay.append(json.loads(p.read_text(encoding='utf-8'))['cap'] if p.exists() else None)
         ma, log = _chay_gia()(goc, ma_dia_ban, ma_phien, bang, tham_so)
-        td = cfg.thu_muc_dot(ma_phien, dot_dir=cfg.duong_dan(goc, ma_dia_ban)['DOT_DIR'])
-        (td['BAO_CAO'] / thong_bao_kq.ten_file(TEN_BC)).write_bytes(b'PK-thong-bao-gia')
+        td = cfg.batch_folder(ma_phien, batch_dir=cfg.paths(goc, ma_dia_ban)['BATCH_DIR'])
+        (td['REPORT'] / thong_bao_kq.filename(TEN_BC)).write_bytes(b'PK-thong-bao-gia')
         f = td['LOG'] / (TEN_BC[:-5] + '_kiem.json')
         k = json.loads(f.read_text(encoding='utf-8'))
         so = len(so_thay)
-        k['thong_bao'] = {'tep': thong_bao_kq.ten_file(TEN_BC), 'ho_so': 1, 'cap': [{'nam': 2026, 'so': so, 'ma': f'HS{so}', 'ngay': '2026-11-20'}]}
+        k['thong_bao'] = {'tep': thong_bao_kq.filename(TEN_BC), 'ho_so': 1, 'cap': [{'nam': 2026, 'so': so, 'ma': f'HS{so}', 'ngay': '2026-11-20'}]}
         f.write_text(json.dumps(k), encoding='utf-8')
         return ma, log
 
@@ -518,7 +518,7 @@ def test_thong_bao_ket_qua_kem_bao_cao_va_so_da_cap(phien, may_khach, app_thu, v
                                                             'thong_bao': True, 'tb_so_dau': 5, 'tb_ngay': '2026-11-20'}
     assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong'
     bc = may_khach.get(duong, headers=sua).json()[0]
-    assert bc['thong_bao'] == {'ten': thong_bao_kq.ten_file(TEN_BC), 'so_ho_so': 1, 'so': [1]}
+    assert bc['thong_bao'] == {'ten': thong_bao_kq.filename(TEN_BC), 'so_ho_so': 1, 'so': [1]}
     t = may_khach.get(f'/api/v1/bao-cao/{bc["id"]}/thong-bao', headers=sua)
     assert t.status_code == 200 and t.content == b'PK-thong-bao-gia' and 'ThongBao_KetQua_' in t.headers['content-disposition']
     may_khach.post(duong, headers=sua, json={'thong_bao': True})
@@ -728,11 +728,11 @@ def test_gom_chay_buoc_5_that_so_dong_bao_cao(phien, may_khach, app_thu, vao, ca
     monkeypatch.setattr(config, 'find_libreoffice', lambda: None)
 
     def chay(goc, ma_dia_ban, ma_phien, bang, tham_so):
-        cu = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
+        cu = config.DATA_ROOT, config.TEMPLATE_ROOT, config.LOCALITY
         cac = [ma_phien] if isinstance(ma_phien, str) else list(ma_phien)
         monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', ma_dia_ban, '--dot', *cac, '--khong-cap-nhat-so',
                                           *(['--tach-chua-dat'] if tham_so.get('tach_chua_dat') else []), *bo_chay.PHAM_VI[tham_so['pham_vi']]])
-        config.dat_dia_ban(ma_dia_ban, root=goc, root_mau=config.PROJECT_ROOT)
+        config.set_locality(ma_dia_ban, root=goc, root_template=config.PROJECT_ROOT)
         capsys.readouterr()
         try:
             b5.main()
@@ -741,7 +741,7 @@ def test_gom_chay_buoc_5_that_so_dong_bao_cao(phien, may_khach, app_thu, vao, ca
             ma = 1
             print(e)
         finally:
-            config.dat_dia_ban(cu[2], root=cu[0], root_mau=cu[1])
+            config.set_locality(cu[2], root=cu[0], root_template=cu[1])
         return ma, capsys.readouterr().out
 
     v = may_khach.post(f'/api/v1/dia-ban/{db.id}/bao-cao-gom', headers=sua, json={'kem_ddk': True, 'tach_chua_dat': True}).json()
@@ -846,13 +846,13 @@ def test_xuat_kem_ho_so_keo_pdf_cat_danh_sach_tai_zip(phien, may_khach, app_thu,
 
     def chay(goc, ma_dia_ban, ma_phien, bang, tham_so, chep=True, ma_thoat=0):
         """Bước 5 giả: xem PDF nào đang có trong ho_so/ của vùng tạm, chép chúng vào <tên báo cáo>_ho_so/ (cách 'chung')."""
-        td = cfg.thu_muc_dot(ma_phien, dot_dir=cfg.duong_dan(goc, ma_dia_ban)['DOT_DIR'])
-        co = sorted(p for p in td['HO_SO'].rglob('*.pdf'))
-        thay.append({p.relative_to(td['HO_SO']).as_posix(): p.read_bytes() for p in co})
+        td = cfg.batch_folder(ma_phien, batch_dir=cfg.paths(goc, ma_dia_ban)['BATCH_DIR'])
+        co = sorted(p for p in td['DOSSIER'].rglob('*.pdf'))
+        thay.append({p.relative_to(td['DOSSIER']).as_posix(): p.read_bytes() for p in co})
         if ma_thoat:
             return ma_thoat, '✗ Bước 5 dừng'
         ma, log = _chay_gia()(goc, ma_dia_ban, ma_phien, bang, tham_so)
-        dich = td['BAO_CAO'] / (TEN_BC[:-5] + '_ho_so')
+        dich = td['REPORT'] / (TEN_BC[:-5] + '_ho_so')
         if chep:
             dich.mkdir()
             for p in co:
@@ -1151,9 +1151,9 @@ def buoc_5_that(monkeypatch, capsys):
 
     def run(lenh, env, **kw):
         goi.append(lenh[4:])
-        cu = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
+        cu = config.DATA_ROOT, config.TEMPLATE_ROOT, config.LOCALITY
         monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dia-ban', env['GTDD_DIA_BAN'], *lenh[4:]])
-        config.dat_dia_ban(env['GTDD_DIA_BAN'], root=Path(env[config.DATA_ROOT_ENV]), root_mau=config.PROJECT_ROOT)
+        config.set_locality(env['GTDD_DIA_BAN'], root=Path(env[config.DATA_ROOT_ENV]), root_template=config.PROJECT_ROOT)
         capsys.readouterr()
         try:
             b5.main()
@@ -1162,7 +1162,7 @@ def buoc_5_that(monkeypatch, capsys):
             ma = 1
             print(e)
         finally:
-            config.dat_dia_ban(cu[2], root=cu[0], root_mau=cu[1])
+            config.set_locality(cu[2], root=cu[0], root_template=cu[1])
         return types.SimpleNamespace(returncode=ma, stdout=capsys.readouterr().out, stderr='')
     monkeypatch.setattr(bo_chay.subprocess, 'run', run)
     return goi

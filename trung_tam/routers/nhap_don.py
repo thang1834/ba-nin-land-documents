@@ -363,8 +363,8 @@ def mac_dinh(id_: int, thon: str = Query('', max_length=120), user: NguoiHienTai
     cfg = TN.loi()[0]
     _, _, ch = _addressee_and_place(session, locality)
     ds_thon, dia_chi = _village_names(session, locality), RS.dia_chi_thon(session, locality)
-    khoa = cfg.chuan_tdp(thon or '')
-    mac = next((dc for t, dc in zip(ds_thon, dia_chi) if khoa and cfg.chuan_tdp(t) == khoa), '') if len(ds_thon) == len(dia_chi) else ''
+    khoa = cfg.normalize_tdp(thon or '')
+    mac = next((dc for t, dc in zip(ds_thon, dia_chi) if khoa and cfg.normalize_tdp(t) == khoa), '') if len(ds_thon) == len(dia_chi) else ''
     xa_moi = ch.get('xa_moi') or ''
     return JSONResponse({
         'dia_ban': locality.ma, 'mau': [{'ma': m, 'nhan': DD.form_label(m)} for m in DD.FORM_TYPES], 'hom_nay': TN.hom_nay().isoformat(),  # ngày Việt Nam, không theo múi giờ máy chủ (hosted UTC lệch 00–07h — Kiểm tổng #761)
@@ -465,7 +465,7 @@ def dung_don(id_: int, payload: DungDonWeb, request: Request, user: NguoiHienTai
     if thieu:
         raise _field_error('ma', 'Chưa lưu được: ' + '; '.join(thieu) + '.')
     chon = cfg.nfc(payload.thon or thon0)
-    thon = next((t for t in thon_ds if cfg.chuan_tdp(t) == cfg.chuan_tdp(chon)), None) if chon else ''
+    thon = next((t for t in thon_ds if cfg.normalize_tdp(t) == cfg.normalize_tdp(chon)), None) if chon else ''
     if thon is None:
         raise _field_error('thon', f'{cap_dia_ban.thon_dau(locality)} "{chon}" không có trong danh sách {cap_dia_ban.thon(locality)} của địa bàn.')
     anh = _processed_images(session, request, user, locality, payload.don_id)
@@ -520,7 +520,7 @@ def _existing_form(session, user, locality_id, code, edit_id):
     đã OCR ở phiên nào của địa bàn (18/11/2026 — như chuyen.kiem_trung ddk=True trên máy)
     → {'id': 0, …, 'trang_thai': 'da_ocr', 'phien_ocr': [mã phiên]} — Lưu sẽ bị từ chối; đơn đang sửa giữ mã cũ thì không tính."""
     config, ingest = TN.loi()[:2]
-    khoa = config.khoa_ma_ho_so(ingest.code_from_folder(code) or code)
+    khoa = config.dossier_code_key(ingest.code_from_folder(code) or code)
     cau = select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == locality_id, M.DonDkdd.khoa_ma == khoa, M.DonDkdd.trang_thai != 'huy')
     sua = _parse_form_id(edit_id, 'sua_id') if edit_id else None
     if sua:

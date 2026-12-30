@@ -1502,7 +1502,7 @@ fn dia_ban_ghep_so(ma: &str, cau_hinh: &CJ) -> KqSo<(String, Option<loi::quy_doi
     let ma_xa = if !s.is_empty() && loi::ma::loi_ma_xa(s).is_empty() {
         s.to_string()
     } else {
-        let trong_ma = crate::bang_py::DIA_CHI_2_CAP
+        let trong_ma = crate::bang_py::ADDRESS_2_LEVEL
             .iter()
             .find(|x| x.0 == ma)
             .and_then(|x| cj::doc(x.1).ok());
@@ -1515,7 +1515,7 @@ fn dia_ban_ghep_so(ma: &str, cau_hinh: &CJ) -> KqSo<(String, Option<loi::quy_doi
     };
     let quy_doi = match lay("quy_doi_to") {
         Some(v @ CJ::Tu(_)) => Some(v.clone()),
-        _ => crate::bang_py::QUY_DOI_TO
+        _ => crate::bang_py::SHEET_CONVERSION
             .iter()
             .find(|x| x.0 == ma)
             .map(|x| cj::doc(x.1))

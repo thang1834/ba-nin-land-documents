@@ -5,7 +5,7 @@ Chuyển cây dữ liệu cũ (data/input, data/processed, data/output — chia 
 Giữ (di chuyển):  input/excel, input/ho_so_quet, input/bieu_mau_da_ky → <địa bàn>/dau_vao/…; input/ban_do → dau_vao/ban_do/<bộ mặc định>/;
                   processed/ban_do/<tờ>.json (kết quả đọc DGN, không kể raw/) → <địa bàn>/ban_do/<bộ mặc định>/; README.md đi theo thư mục.
 Bộ bản đồ (24/10/2026): --bo-ban-do chuyển bố cục PHẲNG (dau_vao/ban_do/*.dgn, ban_do/*.json + raw/) vào bộ mặc định
-                  (bộ mang tên xã của địa bàn — config.bo_ban_do_mac_dinh) và ghi ban_do/bo_ban_do.json (mục Bộ bản đồ của trang Quản trị cũng có nút làm việc này).
+                  (bộ mang tên xã của địa bàn — config.default_map_set) và ghi ban_do/bo_ban_do.json (mục Bộ bản đồ của trang Quản trị cũng có nút làm việc này).
 Xóa (tạo lại được bằng cách chạy lại bước): processed/extracted, processed/ban_do/raw, processed/phan_loai, processed/ocr,
                   processed/theo_doi (sổ theo dõi — CẢNH BÁO: có thể chứa cột vàng nhập tay), output/ (báo cáo, biểu mẫu, log);
                   rồi input/, processed/, output/ khi đã rỗng. templates/ và chuan/ đứng yên.
@@ -28,11 +28,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
 
-# (đường dẫn cũ tính từ gốc dự án, khóa đích trong config.duong_dan(root, dia_ban))
+# (đường dẫn cũ tính từ gốc dự án, khóa đích trong config.paths(root, dia_ban))
 MOVE_DIRS = [
     ('data/input/excel', 'INPUT_EXCEL'),
-    ('data/input/ho_so_quet', 'INPUT_HO_SO'),
-    ('data/input/bieu_mau_da_ky', 'INPUT_BIEU_MAU_DA_KY'),
+    ('data/input/ho_so_quet', 'INPUT_DOSSIER'),
+    ('data/input/bieu_mau_da_ky', 'INPUT_SIGNED_FORMS'),
 ]
 MOVE_FILES = [('data/input/README.md', 'INPUT_DIR')]           # README đi theo thư mục dau_vao
 OLD_MAP_DGN = 'data/input/ban_do'                               # *.dgn → dau_vao/ban_do/<bộ mặc định>/
@@ -63,7 +63,7 @@ def _has_data(p):
 def plan(root, locality):
     """Danh sách việc [(kind, source, destination, bytes, note)]: kind in move / move_file / delete / create. Không làm gì."""
     root = Path(root)
-    paths = config.duong_dan(root, locality)
+    paths = config.paths(root, locality)
     jobs = []
     for old, key in MOVE_DIRS:
         src, dst = root / old, paths[key]
@@ -76,8 +76,8 @@ def plan(root, locality):
         src = root / old
         if src.exists():
             jobs.append(('move_file', src, paths[key] / src.name, src.stat().st_size, ''))
-    set_id = config.bo_ban_do_mac_dinh(locality, root=root)[0]
-    set_dirs = config.thu_muc_bo_ban_do(set_id, paths['INPUT_BAN_DO'], paths['BAN_DO_DIR'])
+    set_id = config.default_map_set(locality, root=root)[0]
+    set_dirs = config.map_set_folder(set_id, paths['INPUT_MAP'], paths['MAP_DIR'])
     src = root / OLD_MAP_DGN
     if _has_data(src):
         if _has_data(set_dirs['DGN']):
@@ -95,10 +95,10 @@ def plan(root, locality):
         p = root / old
         if p.exists():
             jobs.append(('delete', p, None, p.stat().st_size, 'README của cấu trúc cũ'))
-    if not paths['CAU_HINH_FILE'].exists() or config.chon_dia_ban(root) != locality:
-        jobs.append(('create', None, paths['CAU_HINH_FILE'], 0, f'dia_ban = {locality}'))
-    for key in ('INPUT_EXCEL', 'INPUT_HO_SO', 'INPUT_BAN_DO', 'INPUT_BIEU_MAU_DA_KY', 'BAN_DO_DIR', 'THEO_DOI_DIR', 'DOT_DIR',
-                 'HE_THONG_LOG_UI', 'HE_THONG_TINH_TRANG'):
+    if not paths['CONFIG_FILE'].exists() or config.choose_locality(root) != locality:
+        jobs.append(('create', None, paths['CONFIG_FILE'], 0, f'dia_ban = {locality}'))
+    for key in ('INPUT_EXCEL', 'INPUT_DOSSIER', 'INPUT_MAP', 'INPUT_SIGNED_FORMS', 'MAP_DIR', 'TRACKING_DIR', 'BATCH_DIR',
+                 'SYSTEM_LOG_UI', 'SYSTEM_STATUS'):
         if not paths[key].exists() and not any(v[2] == paths[key] for v in jobs):
             jobs.append(('create', None, paths[key], 0, 'thư mục rỗng'))
     return jobs
@@ -107,7 +107,7 @@ def plan(root, locality):
 def execute(root, locality, jobs):
     """Thực hiện kế hoạch (đã kiểm trước ở plan): di chuyển, xóa, tạo; cuối cùng xóa thư mục cũ đã rỗng."""
     root = Path(root)
-    paths = config.duong_dan(root, locality)
+    paths = config.paths(root, locality)
     for kind, src, dst, _, _ in jobs:
         if kind == 'move':
             if dst.exists():
@@ -125,12 +125,12 @@ def execute(root, locality, jobs):
                 src.unlink()
     for kind, src, dst, _, note in jobs:
         if kind == 'create':
-            if dst == paths['CAU_HINH_FILE']:
-                config.luu_dia_ban(locality, root)
+            if dst == paths['CONFIG_FILE']:
+                config.save_locality(locality, root)
             else:
                 dst.mkdir(parents=True, exist_ok=True)
     province, ward = locality.split('/')
-    config.tao_dia_ban(province, ward, root=root)      # README địa bàn + dau_vao/ đủ thư mục con
+    config.create_locality(province, ward, root=root)      # README địa bàn + dau_vao/ đủ thư mục con
     for old in DELETE_IF_EMPTY:
         p = root / old
         if p.is_dir() and not any(p.iterdir()):
@@ -140,10 +140,10 @@ def execute(root, locality, jobs):
 # ---------------------------------------------------------------- bố cục phẳng → bộ bản đồ (một lần, mục Bộ bản đồ của trang Quản trị gọi lại hàm này)
 def flat_map_layout(paths):
     """Phát hiện dữ liệu bản đồ còn nằm phẳng (chưa chia bộ): → {'dgn': [...], 'json': [...], 'raw': Path|None, 'pid': Path|None}
-    hoặc None nếu không có gì phẳng. dd = config.duong_dan(...) hoặc config hiện hành (dict có INPUT_BAN_DO, BAN_DO_DIR)."""
-    inp, out = Path(paths['INPUT_BAN_DO']), Path(paths['BAN_DO_DIR'])
+    hoặc None nếu không có gì phẳng. dd = config.paths(...) hoặc config hiện hành (dict có INPUT_MAP, MAP_DIR)."""
+    inp, out = Path(paths['INPUT_MAP']), Path(paths['MAP_DIR'])
     dgn = sorted(inp.glob('*.dgn')) if inp.exists() else []
-    js = sorted(p for p in out.glob('*.json') if p.name != config.BAN_DO_BO_FILE) if out.exists() else []
+    js = sorted(p for p in out.glob('*.json') if p.name != config.MAP_SET_FILE) if out.exists() else []
     raw = out / 'raw' if (out / 'raw').is_dir() else None
     pid = out / 'microstation.pid' if (out / 'microstation.pid').exists() else None
     if not (dgn or js or raw):
@@ -152,14 +152,14 @@ def flat_map_layout(paths):
 
 
 def move_flat_map_layout(paths, set_id=None, set_name=None):
-    """Chuyển bố cục phẳng vào bộ ma_bo (mặc định: tên thư mục xã của địa bàn — thư mục cha của BAN_DO_DIR, như
-    config.bo_ban_do_mac_dinh; ten_bo = tên hiển thị, mặc định là mã): đổi chỗ file, không chép; ghi bo_ban_do.json nếu chưa có.
+    """Chuyển bố cục phẳng vào bộ ma_bo (mặc định: tên thư mục xã của địa bàn — thư mục cha của MAP_DIR, như
+    config.default_map_set; ten_bo = tên hiển thị, mặc định là mã): đổi chỗ file, không chép; ghi bo_ban_do.json nếu chưa có.
     → (số .dgn, số JSON) đã chuyển; (0, 0) nếu không có gì phẳng."""
-    set_id = set_id or Path(paths['BAN_DO_DIR']).parent.name
+    set_id = set_id or Path(paths['MAP_DIR']).parent.name
     flat = flat_map_layout(paths)
     if not flat:
         return 0, 0
-    set_dirs = config.thu_muc_bo_ban_do(set_id, paths['INPUT_BAN_DO'], paths['BAN_DO_DIR'])
+    set_dirs = config.map_set_folder(set_id, paths['INPUT_MAP'], paths['MAP_DIR'])
     set_dirs['DGN'].mkdir(parents=True, exist_ok=True)
     set_dirs['JSON'].mkdir(parents=True, exist_ok=True)
     for f in flat['dgn']:
@@ -176,12 +176,12 @@ def move_flat_map_layout(paths, set_id=None, set_name=None):
     if flat['pid']:
         shutil.move(str(flat['pid']), str(set_dirs['JSON'] / flat['pid'].name))
     def edit(cfg):
-        cfg['bo'].setdefault(set_id, {'ten': set_id, 'mau': config.BAN_DO_BO_MAU[0]})
-        if set_name and cfg['bo'][set_id]['ten'] == set_id:      # bộ vừa suy từ thư mục có tờ (bo_ban_do_tu): tên còn là mã thư mục
+        cfg['bo'].setdefault(set_id, {'ten': set_id, 'mau': config.MAP_SET_COLORS[0]})
+        if set_name and cfg['bo'][set_id]['ten'] == set_id:      # bộ vừa suy từ thư mục có tờ (map_set_from): tên còn là mã thư mục
             cfg['bo'][set_id]['ten'] = set_name
         if not cfg['chinh']:
             cfg['chinh'] = set_id
-    config.sua_bo_ban_do(edit, paths['BAN_DO_DIR'])
+    config.edit_map_set(edit, paths['MAP_DIR'])
     return len(flat['dgn']), len(flat['json'])
 
 
@@ -232,17 +232,17 @@ def main():
     args = parser.parse_args()
     root = Path(args.root).resolve() if args.root else config.PROJECT_ROOT
     if args.map_set:
-        paths = config.duong_dan(root, args.locality)
+        paths = config.paths(root, args.locality)
         flat = flat_map_layout(paths)
         if not flat:
             print('✅ Không có dữ liệu bản đồ nằm phẳng (đã chia bộ)')
             return
-        set_id, set_name = config.bo_ban_do_mac_dinh(args.locality, root=root)
+        set_id, set_name = config.default_map_set(args.locality, root=root)
         print(f'Bố cục phẳng: {len(flat["dgn"])} file .dgn, {len(flat["json"])} JSON tờ' + (', raw/' if flat['raw'] else '')
               + f' → bộ "{set_name}" ({set_id})' + ('' if args.confirm else '  (CHẠY THỬ — thêm --xac-nhan để thực hiện)'))
         if args.confirm:
             n1, n2 = move_flat_map_layout(paths, set_id, set_name)
-            print(f'✅ Đã chuyển {n1} .dgn, {n2} JSON; ghi {paths["BAN_DO_BO"]}')
+            print(f'✅ Đã chuyển {n1} .dgn, {n2} JSON; ghi {paths["MAP_SET"]}')
         return
     jobs = plan(root, args.locality)
     print(f'Chuyển cấu trúc dữ liệu tại {root} → địa bàn {args.locality}' + ('' if args.confirm else '  (CHẠY THỬ — chưa làm gì)'))
@@ -255,7 +255,7 @@ def main():
         return
     execute(root, args.locality, jobs)
     print(f'✅ Xong: {sum(1 for v in jobs if v[0].startswith('move'))} mục giữ, {sum(1 for v in jobs if v[0] == "delete")} mục xóa. '
-          f'Địa bàn hiện hành: {config.chon_dia_ban(root)}')
+          f'Địa bàn hiện hành: {config.choose_locality(root)}')
 
 
 if __name__ == '__main__':

@@ -80,14 +80,14 @@ def _so_doc(thu, f):
     for s, ws, wsv, wr in zip(ra, wb.worksheets, wv.worksheets, ro.worksheets):
         assert s['trang_thai'] == ws.sheet_state
         assert (s['dong'], s['cot']) == (ws.max_row, ws.max_column), ws.title
-        assert tuple(s['pham_vi']) == excel_io.pham_vi_du_lieu(wsv)
+        assert tuple(s['pham_vi']) == excel_io.data_bounds(wsv)
         py = {(r, c): (_o(o.value, o.data_type), _o(wsv._cells[r, c].value, wsv._cells[r, c].data_type)) for (r, c), o in ws._cells.items()
               if o.value is not None or wsv._cells[r, c].value is not None}
         rs = {(r, c): (v, n) for r, c, v, n in s['o'] if v is not None or n is not None}
         assert rs == py, ws.title
         for k, tu in (('ro', 1), ('ro3', 3)):
             assert [[_loi_thanh_chu(v) for v in d] for d in s[k]] == [[_o(v) for v in d] for d in wr.iter_rows(min_row=tu, values_only=True)], k
-        nhanh = excel_io.dong_nhanh(ro, wr)
+        nhanh = excel_io.row_nhanh(ro, wr)
         if nhanh is not None:
             assert [[_loi_thanh_chu(v) for v in d] for d in s['nhanh']] == [[_o(v) for v in d] for d in nhanh]
     assert sum(s['chua_tinh'] for s in ra) == excel_io._uncached_formulas(f)

@@ -6,7 +6,7 @@ GET    /api/v1/phien-ocr/{id}/ra-soat?bang=    quyền xem — dòng của bản
                                                gợi ý ô chọn (địa chỉ: đã có trong bảng rồi địa chỉ 2 cấp của từng thôn), bố cục form,
                                                `so_nen` (câu ghi sổ theo dõi nền), `su_kien_id` (con trỏ để nối SSE /api/v1/su-kien?tu=…)
 GET    /api/v1/phien-ocr/{id}/so-nen?bang=     quyền xem — {cau}: câu ghi sổ theo dõi nền của bảng lúc này (trang hỏi lại khi việc
-                                               `cap_nhat_so` của phiên đổi trạng thái)
+                                               `update_number` của phiên đổi trạng thái)
 PATCH  /api/v1/ra-soat-dong/{id}               quyền sửa — {phien_ban, form, trang_thai, ghi_chu}: lưu ô đã sửa của một dòng
 POST   /api/v1/ra-soat-dong/{id}/chep          quyền sửa — như PATCH, rồi thêm dòng mới chép mọi ô đang có trên form → 201
 DELETE /api/v1/ra-soat-dong/{id}?phien_ban=…   quyền sửa — xóa dòng thừa (dòng máy đọc cuối cùng của hồ sơ, dòng chờ #0: 422)
@@ -16,7 +16,7 @@ PUT    /api/v1/dia-ban/{id}/dang-lam           quyền xem — {tab, phien_ocr_i
 DELETE /api/v1/dia-ban/{id}/dang-lam?tab=…      quyền xem — tab rời trang (204). Chỉ để biết, không khóa (trung_tam/dang_lam.py)
 
 Giá trị form là chữ thô của ô; máy chủ đổi kiểu và tính thay đổi bằng đúng quy tắc của giao diện trên máy (ui/core/ra_soat.py).
-Lưu / thêm dòng chép với trạng thái Đã kiểm / Loại bỏ thì hẹn ghi sổ theo dõi nền (trung_tam/so_nen.py — việc `cap_nhat_so` hẹn giờ);
+Lưu / thêm dòng chép với trạng thái Đã kiểm / Loại bỏ thì hẹn ghi sổ theo dõi nền (trung_tam/so_nen.py — việc `update_number` hẹn giờ);
 trả lời kèm `so_nen` (câu trạng thái) như giao diện trên máy.
 Chia / gộp bảng: routers/ra_soat_chia_gop.py. Phiên đang có việc OCR *Ép chạy lại* (chờ / đang chạy) thì mọi lệnh ghi vào bảng trả
 423 `dang_ep_chay_lai` và bảng trả kèm `canh_bao_phien` (may_tho.chan_khi_ep_chay_lai — trường hợp duy nhất cần chặn; OCR thường, Bước 5
@@ -85,8 +85,8 @@ def danh_sach_phien(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session =
     ds = session.execute(select(M.PhienOcr).where(M.PhienOcr.dia_ban_id == id_).order_by(M.PhienOcr.id.desc())).scalars().all()
     bang = RS.cac_bang(session, [p.id for p in ds])
     RS.loi()                                            # nạp scripts/ vào sys.path
-    import config                                       # tên phiên có dấu theo thôn như 8501 (config.ten_phien)
-    return [{'id': p.id, 'ma': p.ma, 'ten': config.ten_phien(p.ma, (p.manifest or {}).get('don_vi')), 'bang': bang.get(p.id, [])} for p in ds]
+    import config                                       # tên phiên có dấu theo thôn như 8501 (config.session_name)
+    return [{'id': p.id, 'ma': p.ma, 'ten': config.session_name(p.ma, (p.manifest or {}).get('don_vi')), 'bang': bang.get(p.id, [])} for p in ds]
 
 
 @router.get('/phien-ocr/{id_}/ra-soat')

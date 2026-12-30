@@ -137,8 +137,8 @@ def main():
     p.add_argument('--thu-muc', default=None, help='đã có số đo ở thư mục này: chỉ in lại')
     p.add_argument('--ghi', default=None, help='giữ số đo ở thư mục này (chạy nhiều lượt thì cộng dồn)')
     a = p.parse_args()
-    if a.thu_muc:
-        bao_cao(a.thu_muc, a.in_het)
+    if a.folder:
+        bao_cao(a.folder, a.in_het)
         return 0
     with tempfile.TemporaryDirectory(prefix='sb_phu_') as t:
         ds = ca_buoc.chon(a.buoc, a.ca, nhanh=a.nhanh)

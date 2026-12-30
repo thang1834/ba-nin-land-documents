@@ -108,16 +108,16 @@ def _gia_run(goi):
 
 def _dung_sau_khi_chuyen(cfg, monkeypatch, tmp_path, doi_dia_ban):
     root, mau = cfg.DATA_ROOT, cfg.PROJECT_ROOT
-    cfg.tao_dia_ban('a', 'x', root=root)
-    cfg.dat_dia_ban('a/x', root=root, root_mau=mau)                       # lần chạy ngầm được khởi chạy khi đang ở địa bàn A
-    tm = cfg.thu_muc_bo_ban_do('sau_quy_hoach')
+    cfg.create_locality('a', 'x', root=root)
+    cfg.set_locality('a/x', root=root, root_template=mau)                       # lần chạy ngầm được khởi chạy khi đang ở địa bàn A
+    tm = cfg.map_set_folder('sau_quy_hoach')
     tm['JSON'].mkdir(parents=True)
     (tm['JSON'] / 'microstation.pid').write_text('424242\n', encoding='utf-8')   # PhienMicroStation ghi PID ustation.exe ở đây
     ngam = load_script('xuat_ban_do_ngam.py')
     monkeypatch.setattr(ngam, 'PID_FILE', tmp_path / 'dang_chay.pid')
     ngam.PID_FILE.write_text('515151\tlog\n', encoding='utf-8')
     if doi_dia_ban:
-        cfg.dat_dia_ban('t/p', root=root, root_mau=mau)                   # người dùng đổi địa bàn ở thanh bên
+        cfg.set_locality('t/p', root=root, root_template=mau)                   # người dùng đổi địa bàn ở thanh bên
     goi = []
     monkeypatch.setattr(subprocess, 'run', _gia_run(goi))
     ngam.stop()
@@ -127,7 +127,7 @@ def _dung_sau_khi_chuyen(cfg, monkeypatch, tmp_path, doi_dia_ban):
 class TestC5bMicrostation:
     """Rà soát C5b — MicroStation COM và tiến trình ngoài JobRunner (T9-901, T9-903, T4-203, T9-103).
 
-    Không có MicroStation thật: COM giả lập đúng tính chất V8i đã ghi nhận (config.BAN_DO_PHIEN_MS, docs/cac-buoc.md) — COM đơn thể
+    Không có MicroStation thật: COM giả lập đúng tính chất V8i đã ghi nhận (config.MAP_SESSION_MS, docs/cac-buoc.md) — COM đơn thể
     hiện: DispatchEx khi đã có ustation.exe chạy thì trả về đúng tiến trình đó, không sinh tiến trình mới. Danh sách ustation.exe
     (doc_dgn._ustation_pid) lấy từ máy giả. Không gọi taskkill thật: subprocess.run bị chặn (ghi lại lệnh); tasklist chạy thật ở các test
     cần (chỉ đọc). Bối cảnh sống (MicroStation thật): kịch bản kich_ban_T9_microstation.py của hunter, cần người dùng kiểm lại trên máy."""
@@ -160,7 +160,7 @@ class TestC5bMicrostation:
         assert not list(tmp_path.glob(doc_dgn.PID_PATTERN))             # PID người dùng không vào file PID (Hủy không tắt nó)
 
     def test_t9_901_xuat_ban_do_tuan_tu_bao_tung_file_va_ma_1(self, may, tmp_path, monkeypatch, capsys):
-        """T9-901, đường trang Bản đồ: xuat_ban_do.py --bo … (không --phien-ms → BAN_DO_PHIEN_MS = 1, nhánh tuần tự). MONG ĐỢI: mỗi file báo
+        """T9-901, đường trang Bản đồ: xuat_ban_do.py --bo … (không --phien-ms → MAP_SESSION_MS = 1, nhánh tuần tự). MONG ĐỢI: mỗi file báo
         '✗ MicroStation đang mở…', mã 1, MicroStation người dùng còn nguyên."""
         from ban_do import doc_dgn
         XB = load_script('xuat_ban_do.py')

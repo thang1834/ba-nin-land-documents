@@ -10,7 +10,7 @@ use sqlx::Row;
 use super::YeuCau;
 use super::chung::{Cap, tra};
 use super::dia_ban::cac_cap;
-use crate::bang_py::{DIA_CHI_XA_CU, QUY_DOI_TO, TEN_TINH_CHUAN};
+use crate::bang_py::{DIA_CHI_XA_CU, SHEET_CONVERSION, STANDARD_PROVINCE_NAME};
 use crate::csdl::{json, khoa_py};
 use crate::json_py::{J, chu_so};
 use crate::loi_api::{Kq, Loi, khong_co};
@@ -134,7 +134,7 @@ pub async fn tong_quan(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             da_lam: da_lam.unwrap_or_else(|| khai.into()),
             quy_doi_to: match ch.lay("quy_doi_to") {
                 J::Dict(ds) => !ds.is_empty(),
-                _ => tra(QUY_DOI_TO, &ma).is_some(),
+                _ => tra(SHEET_CONVERSION, &ma).is_some(),
             },
             dia_chi_2_cap,
             xa_cu,
@@ -177,7 +177,7 @@ pub async fn tong_quan(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         let ten = if ten.is_empty() {
             ds.iter()
                 .find(cua)
-                .map_or_else(|| tra(TEN_TINH_CHUAN, &ma).unwrap_or(&ma).to_string(), |d| d.ten_tinh.clone())
+                .map_or_else(|| tra(STANDARD_PROVINCE_NAME, &ma).unwrap_or(&ma).to_string(), |d| d.ten_tinh.clone())
         } else {
             ten
         };
@@ -218,7 +218,7 @@ pub async fn quy_doi_to(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     };
     let id: i64 = r.try_get("id")?;
     let khai = json(&r, "bang")?.filter(|v| v.get().starts_with('{'));
-    let san = tra(QUY_DOI_TO, ma);
+    let san = tra(SHEET_CONVERSION, ma);
     let nguon = match (&khai, san) {
         (Some(_), _) => "file",
         (None, Some(_)) => "code",

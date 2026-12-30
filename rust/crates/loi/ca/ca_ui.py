@@ -69,12 +69,12 @@ def du_tham_so(ten, f, a, k):
         ds[2] = dict(t['counts'] or {})
     if ten == 'dia_chi_cua_thon':
         R = importlib.import_module(RS)
-        return [t['hamlet'], list(_paths().config.doc_thon()), R.hamlet_addresses() if t['addresses'] is None else t['addresses']]
+        return [t['hamlet'], list(_paths().config.read_villages()), R.hamlet_addresses() if t['addresses'] is None else t['addresses']]
     if ten == 'da_lam_cua_phien':
         if t['source'] is None:
             return None
         dl, canh = t['source']
-        return [t['rows'], None if dl is None else {'ten': dl.ten, 'ma': dl.ma, 'to_thua': dl.to_thua}, canh]
+        return [t['rows'], None if dl is None else {'ten': dl.ten, 'ma': dl.ma, 'to_thua': dl.sheet_parcel}, canh]
     if ten == 'lap_bang':
         thua = [(x.get('to') or '', x.get('thua') or '') for _, r in t['don_ds'] for x in r.get('thua') or []]
         ds[2] = {f'{a}|{b}': t['ma_cua'](a, b) for a, b in thua}
@@ -119,18 +119,18 @@ def _thay(doi_tuong, ten, gia):
 
 
 class _DaLam:
-    """da_lam.DaLam từ dict của ca."""
+    """da_lam.DoneList từ dict của ca."""
 
     def __init__(self, d):
         DL = importlib.import_module('da_lam')
-        self.ten = d['ten']
-        self.dong_cua_ma = lambda ma: d['ma'].get(DL.khoa_ma(ma), [])
-        self.theo_to_thua = lambda to, thua: d['to_thua'].get(DL.parcel_key(to, thua), [])
+        self.name = d['ten']
+        self.row_of_code = lambda ma: d['ma'].get(DL.key_code(ma), [])
+        self.by_sheet_parcel = lambda to, thua: d['to_thua'].get(DL.parcel_key(to, thua), [])
 
 
 def goi_goc(ten, f, vao):
     if ten == 'dia_chi_cua_thon':
-        with _thay(_paths().config, 'doc_thon', lambda: vao[1]):
+        with _thay(_paths().config, 'read_villages', lambda: vao[1]):
             return f(vao[0], vao[2])
     if ten == 'da_lam_cua_phien':
         rows, dl, canh = vao

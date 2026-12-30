@@ -100,7 +100,7 @@ fn doc_duoc_va_yeu_cau() {
     assert_eq!(than["messages"][0]["content"][1]["image_url"]["url"], "data:image/jpeg;base64,ANH0");
 }
 
-/// `config.LLM_NHO_DEM_PROMPT` (PC-8 bước hai): câu lệnh thành tin system đặt đầu, tin người dùng chỉ còn ảnh — như
+/// `config.LLM_CACHE_PROMPT` (PC-8 bước hai): câu lệnh thành tin system đặt đầu, tin người dùng chỉ còn ảnh — như
 /// `test_nho_dem_prompt_tin_system` (tests/test_llm_so_token.py); tắt thì thân như cũ.
 #[test]
 fn nho_dem_cau_lenh_thanh_tin_system() {
@@ -499,10 +499,10 @@ fn dem_loi_goi_nhu_ghi_goi() {
     );
 }
 
-/// Cổng loại ảnh (BM-10): loại trong LLM_DUOC_GUI qua; thiếu / lạ → câu lý do trùng bản Python (tests/test_llm_duoc_gui.py)
+/// Cổng loại ảnh (BM-10): loại trong LLM_SEND_ALLOWED qua; thiếu / lạ → câu lý do trùng bản Python (tests/test_llm_duoc_gui.py)
 #[test]
 fn cong_loai_anh() {
-    for l in LLM_DUOC_GUI {
+    for l in LLM_SEND_ALLOWED {
         assert_eq!(ly_do_chan(Some(l)), None);
     }
     assert_eq!(
@@ -512,6 +512,6 @@ fn cong_loai_anh() {
     assert_eq!(ly_do_chan(Some("")), ly_do_chan(None));
     assert_eq!(
         ly_do_chan(Some("so_do")).as_deref(),
-        Some("chặn gửi model: loại ảnh 'so_do' không có trong config.LLM_DUOC_GUI")
+        Some("chặn gửi model: loại ảnh 'so_do' không có trong config.LLM_SEND_ALLOWED")
     );
 }

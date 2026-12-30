@@ -1,7 +1,7 @@
 """Hai sổ của địa bàn trong CSDL: danh sách hồ sơ ĐÃ LÀM (Biểu 1) và sổ BÀN GIAO báo cáo Bước 5 — thay hai file Excel trên máy quản trị
-(dau_vao/excel/<Biểu 1>.xlsx khai ở dia_ban.json "da_lam"; ban_giao/so_ban_giao.xlsx), để mọi người xem và đánh dấu bàn giao từ app.
+(dau_vao/excel/<Biểu 1>.xlsx khai ở dia_ban.json "da_lam"; ban_giao/handover_count.xlsx), để mọi người xem và đánh dấu bàn giao từ app.
 
-Quy tắc không viết lại: khóa so mã (config.khoa_ma_ho_so), cách đọc file và tra cứu (scripts/da_lam.py — lớp DaLam), tóm tắt sổ bàn giao
+Quy tắc không viết lại: khóa so mã (config.dossier_code_key), cách đọc file và tra cứu (scripts/da_lam.py — lớp DaLam), tóm tắt sổ bàn giao
 theo báo cáo / theo hồ sơ (scripts/ban_giao.py — report_summaries, latest_by_record) đều gọi mã dùng chung với giao diện trên máy. Dòng sổ bàn giao
 đưa ra ngoài ở đúng dạng dict của ban_giao.py (khóa ma, phien, thon, bao_cao, ngay, ghi_chu, dong, dau, luc, may) nên các hàm đó — và
 ban_giao.ledger_bytes() khi Bước 5 trên máy chủ cần lại file xlsx — dùng thẳng được."""
@@ -34,17 +34,17 @@ def nhap_da_lam(phien, dia_ban, dl, kho=None, ai=None):
     luu_da_lam_tu_tep); máy quản trị đẩy lên / lệnh nhap-da-lam thì không có (dòng nhật ký không người làm — nguoi_luu_da_lam)."""
     _, _, da_lam = loi()
     theo_dong = {}
-    for nhom in (dl.ma, dl.to_thua):
+    for nhom in (dl.ma, dl.sheet_parcel):
         for ds in nhom.values():
             for d in ds:
                 theo_dong[d['dong']] = d
     cu = phien.execute(select(M.DaLamNguon).where(M.DaLamNguon.dia_ban_id == dia_ban.id)).scalar()
-    truoc = None if cu is None else {'ten': cu.ten, 'sheet': cu.sheet, 'so_dong': cu.so_dong}
+    truoc = None if cu is None else {'ten': cu.ten, 'sheet': cu.sheet, 'so_dong': cu.row_count}
     phien.execute(delete(M.DaLamDong).where(M.DaLamDong.dia_ban_id == dia_ban.id))
     phien.execute(delete(M.DaLamNguon).where(M.DaLamNguon.dia_ban_id == dia_ban.id))
     if theo_dong:
         phien.execute(insert(M.DaLamDong), [{'dia_ban_id': dia_ban.id, 'dong': d['dong'], 'ma': d['ma'] or '',
-                                             'khoa_ma': da_lam.khoa_ma(d['ma']) or None, 'to_thua': d['to_thua'] or None,
+                                             'khoa_ma': da_lam.key_code(d['ma']) or None, 'to_thua': d['to_thua'] or None,
                                              'chu': d.get('chu'), 'dia_chi': d.get('dia_chi')}
                                             for _, d in sorted(theo_dong.items())])
     tep_id = None
@@ -58,7 +58,7 @@ def nhap_da_lam(phien, dia_ban, dl, kho=None, ai=None):
             tep_id = tep.id
     phien.add(M.DaLamNguon(dia_ban_id=dia_ban.id, ten=dl.ten, sheet=dl.sheet, tep_id=tep_id, so_dong=len(theo_dong)))
     phien.flush()
-    sau = {'ten': dl.ten, 'sheet': dl.sheet, 'so_dong': len(theo_dong), 'so_ma': len(dl.ma), 'so_thua': len(dl.to_thua)}
+    sau = {'ten': dl.ten, 'sheet': dl.sheet, 'so_dong': len(theo_dong), 'so_ma': len(dl.ma), 'so_thua': len(dl.sheet_parcel)}
     nhat_ky.ghi(phien, ai, 'nhap', 'da_lam', dia_ban.id, truoc=truoc, sau=sau, dia_ban_id=dia_ban.id)
     dong_bo.phat(phien, 'nhap', 'da_lam', dia_ban.id, dia_ban.id, sau)
     return len(theo_dong)
@@ -93,7 +93,7 @@ def da_lam_giong(phien, dia_ban_id, dl):
 def luu_da_lam_tu_tep(phien, kho, ai, dia_ban, duong, sheet=''):
     """Ô Tổng hợp thửa đã xử lý của bản web (như PUT /api/luong-excel/da-lam của giao diện trên máy — "chọn là lưu"): file Excel `duong`
     (dau_vao/excel/<tên> trong cây tệp của địa bàn) thành danh sách đã làm của địa bàn — đọc bằng da_lam.doc_file, ghi bằng nhap_da_lam
-    (thay cả danh sách; dùng chung cho Bước 1, Bước 4, Bước 5, trang Rà soát OCR). → {'ten', 'sheet', 'so_dong', 'so_ma', 'so_thua'}.
+    (thay cả danh sách; dùng chung cho Bước 1, Bước 4, Bước 5, trang Rà soát OCR). → {'ten', 'sheet', 'row_count', 'so_ma', 'so_thua'}.
     Đường dẫn sai / file không có / không đọc được (thiếu sheet, thiếu cột tờ - thửa BĐĐC, file hỏng) → LoiApi 422, không ghi gì."""
     import shutil
     import tempfile
@@ -118,20 +118,20 @@ def luu_da_lam_tu_tep(phien, kho, ai, dia_ban, duong, sheet=''):
         ban = Path(tam) / Path(duong).name               # chép ra đúng tên file: danh sách mang tên file, kho tệp không được phép đổi
         shutil.copyfile(kho.mo(tep[1]), ban)
         try:
-            dl = da_lam.doc_file(ban, sheet)
+            dl = da_lam.read_file(ban, sheet)
         except zipfile.BadZipFile:
             raise LoiApi(422, DU_LIEU_SAI, 'File Excel hỏng hoặc không phải file Excel (.xlsx) — mở thử bằng Excel; hỏng thì tải lại file.',
                          truong='tep') from None
-        except (da_lam.DaLamLoi, ValueError, KeyError, OSError) as e:
+        except (da_lam.DoneListError, ValueError, KeyError, OSError) as e:
             raise LoiApi(422, DU_LIEU_SAI, str(e).replace(str(ban), ban.name), truong='tep') from None
         n = nhap_da_lam(phien, dia_ban, dl, kho, ai)
-    return {'ten': dl.ten, 'sheet': dl.sheet, 'so_dong': n, 'so_ma': len(dl.ma), 'so_thua': len(dl.to_thua)}
+    return {'ten': dl.ten, 'sheet': dl.sheet, 'so_dong': n, 'so_ma': len(dl.ma), 'so_thua': len(dl.sheet_parcel)}
 
 
 def da_lam_ra_json(dl):
-    """DaLam đọc từ file → {'ten', 'sheet', 'dong': [{dong, ma, to_thua, chu, dia_chi}]} gửi được qua JSON (máy quản trị đẩy lên)."""
+    """DaLam đọc từ file → {'ten', 'sheet', 'dong': [{dong, ma, sheet_parcel, chu, dia_chi}]} gửi được qua JSON (máy quản trị đẩy lên)."""
     theo_dong = {}
-    for nhom in (dl.ma, dl.to_thua):
+    for nhom in (dl.ma, dl.sheet_parcel):
         for ds in nhom.values():
             for d in ds:
                 theo_dong[d['dong']] = d
@@ -141,39 +141,39 @@ def da_lam_ra_json(dl):
 def da_lam_tu_json(ten, sheet, dong):
     """Ngược của da_lam_ra_json → da_lam.DaLam (không có file trên máy chủ: nhap_da_lam không giữ bản gốc)."""
     _, _, da_lam = loi()
-    dl = da_lam.DaLam(ten, sheet)
+    dl = da_lam.DoneList(ten, sheet)
     for d in dong:
         d = {'dong': int(d['dong']), 'ma': d.get('ma') or '', 'to_thua': d.get('to_thua') or '', 'chu': d.get('chu'), 'dia_chi': d.get('dia_chi')}
-        khoa = da_lam.khoa_ma(d['ma'])
+        khoa = da_lam.key_code(d['ma'])
         if not khoa and not d['to_thua']:
             continue
-        dl.so_dong += 1
+        dl.row_count += 1
         if khoa:
             dl.ma.setdefault(khoa, []).append(d)
         if d['to_thua']:
-            dl.so_dong_co_khoa += 1
-            dl.to_thua.setdefault(d['to_thua'], []).append(d)
+            dl.row_count_has_key += 1
+            dl.sheet_parcel.setdefault(d['to_thua'], []).append(d)
     return dl
 
 
 def doc_da_lam(phien, dia_ban_id):
     """Danh sách đã làm của địa bàn → (da_lam.DaLam dựng từ CSDL, bản ghi nguồn), hoặc (None, None) khi chưa nhập. Cùng lớp với bản
-    đọc từ file nên mọi chỗ tra cứu (dong_cua_ma, theo_to_thua…) dùng chung."""
+    đọc từ file nên mọi chỗ tra cứu (row_of_code, by_sheet_parcel…) dùng chung."""
     _, _, da_lam = loi()
     ng = phien.execute(select(M.DaLamNguon).where(M.DaLamNguon.dia_ban_id == dia_ban_id)).scalar()
     if ng is None:
         return None, None
-    dl = da_lam.DaLam(ng.ten, ng.sheet)
+    dl = da_lam.DoneList(ng.ten, ng.sheet)
     cot = (M.DaLamDong.dong, M.DaLamDong.ma, M.DaLamDong.khoa_ma, M.DaLamDong.to_thua, M.DaLamDong.chu, M.DaLamDong.dia_chi)
     for dong, ma, khoa_ma, to_thua, chu, dia_chi in phien.execute(select(*cot).where(M.DaLamDong.dia_ban_id == dia_ban_id)
                                                                    .order_by(M.DaLamDong.dong)):
         d = {'dong': dong, 'ma': ma, 'to_thua': to_thua or '', 'chu': chu, 'dia_chi': dia_chi}
-        dl.so_dong += 1
+        dl.row_count += 1
         if khoa_ma:
             dl.ma.setdefault(khoa_ma, []).append(d)
         if to_thua:
-            dl.so_dong_co_khoa += 1
-            dl.to_thua.setdefault(to_thua, []).append(d)
+            dl.row_count_has_key += 1
+            dl.sheet_parcel.setdefault(to_thua, []).append(d)
     return dl, ng
 
 
@@ -181,7 +181,7 @@ def doc_da_lam(phien, dia_ban_id):
 def dong_so(b):
     """Bản ghi → dòng sổ dạng dict của scripts/ban_giao.py."""
     return {'ma': b.ma_ho_so, 'phien': b.phien, 'thon': b.thon, 'bao_cao': b.bao_cao, 'ngay': b.ngay.isoformat(), 'ghi_chu': b.ghi_chu,
-            'dong': '' if b.so_dong is None else str(b.so_dong), 'dau': b.dau,
+            'dong': '' if b.row_count is None else str(b.row_count), 'dau': b.dau,
             'luc': b.tao_luc.astimezone(GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds'), 'may': b.may}
 
 
@@ -213,7 +213,7 @@ def danh_dau(phien, ai, dia_ban_id, bao_cao, ho_so, ngay, ghi_chu=''):
     ghi_chu = ' '.join(str(ghi_chu or '').split())
     da_co, moi = set(), []
     for ma, h in sorted(ho_so.items(), key=lambda x: x[0].casefold()):
-        khoa = config.khoa_ma_ho_so(ma)
+        khoa = config.dossier_code_key(ma)
         if not khoa or khoa in da_co:
             continue
         da_co.add(khoa)
@@ -251,7 +251,7 @@ def nhap_so(phien, dia_ban, dong, ghi_de=False):
         phien.execute(delete(M.BanGiao).where(M.BanGiao.dia_ban_id == dia_ban.id))
     theo = {}
     for i, d in enumerate(sorted(dong, key=lambda d: d.get('luc') or ''), 1):
-        khoa = config.khoa_ma_ho_so(d.get('ma') or '')
+        khoa = config.dossier_code_key(d.get('ma') or '')
         if not khoa or not d.get('bao_cao'):
             continue
         try:

@@ -13,7 +13,7 @@ import openpyxl
 
 from core import paths
 import loi_rust
-from excel_io import dong_nhanh  # noqa: E402 — core.paths đưa scripts/ vào sys.path
+from excel_io import row_nhanh  # noqa: E402 — core.paths đưa scripts/ vào sys.path
 
 T = paths.load_script('2_gcn_tracker.py')
 KEY = 'Mã tờ-thửa'
@@ -24,31 +24,31 @@ def _text(value):
     return '' if value is None else unicodedata.normalize('NFC', str(value)).strip()
 
 
-SEARCH_COLUMNS = (KEY, 'Thông tin chủ', 'Chủ sử dụng xác minh', T.HO_SO_GCN, T.DON_DKDD)     # ô Tìm của trang Sổ theo dõi
+SEARCH_COLUMNS = (KEY, 'Thông tin chủ', 'Chủ sử dụng xác minh', T.DOSSIER_GCN, T.DKDD_FORM)     # ô Tìm của trang Sổ theo dõi
 
 
 def search_key(record):
     """Khóa cho ô Tìm của trang Sổ theo dõi: COT_TIM (mã tờ-thửa, chủ BĐĐC, chủ xác minh, mã hồ sơ GCN/GT, mã đơn ĐKĐĐ) gấp dấu
-    (config.khong_dau) — gõ có dấu hay không, dấu gộp hay dấu rời đều khớp; tính một lần lúc nạp (loader có cache)."""
-    return paths.config.khong_dau(' '.join(str(record.get(column, '') or '') for column in SEARCH_COLUMNS))
+    (config.unaccented) — gõ có dấu hay không, dấu gộp hay dấu rời đều khớp; tính một lần lúc nạp (loader có cache)."""
+    return paths.config.unaccented(' '.join(str(record.get(column, '') or '') for column in SEARCH_COLUMNS))
 
 
 # Nhãn sheet và các cột ẩn sẵn của trang Sổ theo dõi — dùng chung cho máy chủ giao diện trên máy (ui/api/routers/so_theo_doi.py) và máy chủ
 # trung tâm (trung_tam/routers/so_theo_doi.py trả kèm để trang không chép lại hằng)
 SHEET_LABELS = {T.TRACKER_SHEET: 'Thửa phân loại', T.OCR_SHEET: 'Hồ sơ OCR'}
-DEFAULT_HIDDEN_COLUMNS = ('Loại đất', 'Sheet nguồn', 'Chủ sử dụng xác minh', 'Tình trạng cấp GCN', T.PHIEN_GCN, T.PHIEN_DKDD)
+DEFAULT_HIDDEN_COLUMNS = ('Loại đất', 'Sheet nguồn', 'Chủ sử dụng xác minh', 'Tình trạng cấp GCN', T.SESSION_GCN, T.SESSION_DKDD)
 SUBMISSION_FILTERS = ['(tất cả)', 'Đã nộp', 'Chưa nộp']     # hai ô lọc của trang Sổ theo dõi (06/11/2026, thay Xác minh chủ / Tình trạng cấp GCN)
 
 
 def certificate_submitted(record):
     """Thửa đã nộp hồ sơ GCN/GT: có mã ở "Hồ sơ GCN/GT" hoặc "Đã thu GCN" = Đã thu GCN (Bước 5 ghi cả hai; người nhập tay có thể chỉ
     đánh một ô)."""
-    return bool(_text(record.get(T.HO_SO_GCN))) or _text(record.get(T.DA_THU)) == T.DA_THU
+    return bool(_text(record.get(T.DOSSIER_GCN))) or _text(record.get(T.COLLECTED_GCN)) == T.COLLECTED_GCN
 
 
 def form_submitted(record):
     """Thửa đã nộp đơn ĐKĐĐ (chưa có GCN): có mã ở "Đơn ĐKĐĐ" hoặc "Đã thu CCCD" = Đã thu CCCD (Bước 5 ghi cả hai cho dòng đơn)."""
-    return bool(_text(record.get(T.DON_DKDD))) or _text(record.get(T.DA_THU_CCCD)) == T.DA_THU_CCCD
+    return bool(_text(record.get(T.DKDD_FORM))) or _text(record.get(T.COLLECTED_CCCD)) == T.COLLECTED_CCCD
 
 
 def matches_submission_filters(record, certificate_filter, form_filter, either=False):
@@ -65,13 +65,13 @@ def matches_submission_filters(record, certificate_filter, form_filter, either=F
 
 
 # Cột Mở hồ sơ (máy) / Xem hồ sơ (máy chủ trung tâm) của trang Sổ theo dõi đọc các cột này — một quy tắc cho cả hai nơi (17/11/2026)
-OPEN_RECORD_COLUMNS = (T.HO_SO_GCN, T.PHIEN_GCN, T.DON_DKDD, T.PHIEN_DKDD)
+OPEN_RECORD_COLUMNS = (T.DOSSIER_GCN, T.SESSION_GCN, T.DKDD_FORM, T.SESSION_DKDD)
 
 
 def open_record_target(record):
     """(mã, phiên) để mở bộ hồ sơ của dòng: Hồ sơ GCN/GT + Phiên GCN/GT, không có thì Đơn ĐKĐĐ + Phiên ĐKĐĐ; không mã → None (D.198).
     Tính trên giá trị ĐÃ LƯU (B29)."""
-    for code_column, session_column in ((T.HO_SO_GCN, T.PHIEN_GCN), (T.DON_DKDD, T.PHIEN_DKDD)):
+    for code_column, session_column in ((T.DOSSIER_GCN, T.SESSION_GCN), (T.DKDD_FORM, T.SESSION_DKDD)):
         code, session = str(record.get(code_column) or '').strip(), str(record.get(session_column) or '').strip()
         if code:
             return code, session
@@ -83,7 +83,7 @@ _NUMBER_RE = re.compile(r'^-?\d+(?:[.,]\d+)?$')
 _DIGITS_RE = re.compile(r'(\d+)')
 
 
-@loi_rust.chon('khoa_sap')
+@loi_rust.choose('khoa_sap')
 def sort_key(value):
     """Khóa sắp một ô (13/11/2026, bảng dùng chung — sắp xếp như BangDuLieu): ô trống → None (luôn xuống cuối, kể cả khi giảm dần);
     số (kể cả "1,5") → (0, số); chữ → (1, chữ không dấu, chữ thường, các đoạn số so theo giá trị: "Tờ 2" trước "Tờ 10")."""
@@ -93,7 +93,7 @@ def sort_key(value):
     if _NUMBER_RE.match(text):
         return (0, float(text.replace(',', '.')), ())
     return (1, 0.0, tuple((0, int(part), '') if part.isdigit() else (1, 0, part)
-                          for part in _DIGITS_RE.split(paths.config.khong_dau(text)) if part))
+                          for part in _DIGITS_RE.split(paths.config.unaccented(text)) if part))
 
 
 def sort_records(records, column, descending):
@@ -127,17 +127,17 @@ def check_rules(row):
 
 
 def parcel_sheets(path):
-    """Các sheet thửa có trong sổ .xlsx, theo thứ tự T.CAC_SHEET_THUA (THEO DÕI, HỒ SƠ OCR) — ô chọn sheet của trang Sổ theo dõi."""
+    """Các sheet thửa có trong sổ .xlsx, theo thứ tự T.SHEETS_PARCEL (THEO DÕI, HỒ SƠ OCR) — ô chọn sheet của trang Sổ theo dõi."""
     workbook = openpyxl.load_workbook(path, read_only=True)
     try:
-        return [sheet_name for sheet_name in T.CAC_SHEET_THUA if sheet_name in workbook.sheetnames]
+        return [sheet_name for sheet_name in T.SHEETS_PARCEL if sheet_name in workbook.sheetnames]
     finally:
         workbook.close()
 
 
 def load(path, missing=None, sheet=None):
     """→ (danh sách dict theo ALL_COLUMNS, mtime) của sheet thửa `sheet` (mặc định THEO DÕI; HỒ SƠ OCR — 06/11/2026). Giá trị chuỗi NFC
-    (T.chuan_so, như load_kho đọc Sheet đã NFC); Kiểm tra tính lại bằng check_rules. missing (list): nhận thêm các cột sổ chưa có
+    (T.normalize_register, như load_kho đọc Sheet đã NFC); Kiểm tra tính lại bằng check_rules. missing (list): nhận thêm các cột sổ chưa có
     (cot_thieu — sổ cấu trúc cũ; ô của chúng để trống). Sổ không có sheet THEO DÕI (đổi tên / xóa trong Excel) → ValueError có câu
     cách xử lý; không có sheet HỒ SƠ OCR → danh sách rỗng."""
     path = Path(path)
@@ -150,7 +150,7 @@ def load(path, missing=None, sheet=None):
         raise ValueError(f'Sổ {path.name} không có sheet "{T.TRACKER_SHEET}" (đã đổi tên hoặc xóa trong Excel?) — mở bằng Excel đặt lại '
                          f'tên sheet "{T.TRACKER_SHEET}" (hoặc lấy bản trong theo_doi/sao_luu/) rồi tải lại trang (F5).')
     worksheet = workbook[sheet]
-    rows = dong_nhanh(workbook, worksheet)
+    rows = row_nhanh(workbook, worksheet)
     if rows is None:
         rows = list(worksheet.iter_rows(values_only=True))
     workbook.close()          # read_only giữ file mở → Windows không cho ghi đè sau đó
@@ -164,7 +164,7 @@ def load(path, missing=None, sheet=None):
         if all(value in (None, '') for value in row):
             continue
         row_by_column = dict(zip(header, row))
-        record = {column: T.chuan_so(row_by_column.get(column)) for column in T.ALL_COLUMNS if column != T.CHECK_COLUMN}
+        record = {column: T.normalize_register(row_by_column.get(column)) for column in T.ALL_COLUMNS if column != T.CHECK_COLUMN}
         record[T.CHECK_COLUMN] = check_rules(record)
         records.append(record)
     return records, path.stat().st_mtime
@@ -200,7 +200,7 @@ def validate(changes):
 _WRITE_LOCK = threading.Lock()       # hai tab (hai yêu cầu cùng tiến trình máy chủ) lưu cùng lúc: nạp-sửa-ghi lần lượt, không mất sửa
 
 
-TrackerChanged = T.SoDaDoi        # apply_changes: sổ bị ghi ở nơi khác (Bước 2 / Bước 5 chạy ngoài app, Excel) trong lúc đang lưu — không ghi
+TrackerChanged = T.RegisterChanged        # apply_changes: sổ bị ghi ở nơi khác (Bước 2 / Bước 5 chạy ngoài app, Excel) trong lúc đang lưu — không ghi
 
 
 class ExternalChange(RuntimeError):
@@ -214,7 +214,7 @@ class ExternalChange(RuntimeError):
 
 def apply_changes(path, changes, backup_dir=None, sheet=None, original_values=None):
     """Ghi thay đổi vào sheet thửa `sheet` của file (mặc định THEO DÕI; chỉ cột vàng). Mọi lần ghi trong tiến trình đi lần lượt (khóa),
-    áp lên bản vừa nạp trong khóa, qua tên tạm riêng mỗi lần rồi os.replace. Sao lưu trước; ném SoDaDoi khi sổ bị ghi ở nơi khác giữa
+    áp lên bản vừa nạp trong khóa, qua tên tạm riêng mỗi lần rồi os.replace. Sao lưu trước; ném RegisterChanged khi sổ bị ghi ở nơi khác giữa
     lúc nạp và lúc ghi (không đè), PermissionError khi file đang mở; KeyError khi khóa lạ. original_values = {khóa: {cột: giá trị lúc bắt đầu sửa}}
     (giao diện mới, 10/11/2026): so ngay trên bản nạp trong khóa — ô đã khác cả giá trị gốc lẫn giá trị mới → DoiNgoai, không ghi gì
     (05 "Bổ sung sau soát" A10; nơi khác đã ghi đúng giá trị mình gõ thì không coi là xung đột — D.161, B32)."""
@@ -226,9 +226,9 @@ def apply_changes(path, changes, backup_dir=None, sheet=None, original_values=No
 
 
 def _write_tracker(path, changes, backup_dir, sheet=None, original_values=None):
-    """Thân apply_changes (chạy trong khóa ghi). Nạp / ghi ô / lưu dùng chung với Bước 5 (2_gcn_tracker.mo_so, dat_o, luu_so)."""
-    backup_dir = Path(backup_dir) if backup_dir else paths.config.THEO_DOI_BACKUP
-    workbook, worksheet, header_map, row_by_key, stamp = T.mo_so(path, sheet or T.TRACKER_SHEET)
+    """Thân apply_changes (chạy trong khóa ghi). Nạp / ghi ô / lưu dùng chung với Bước 5 (2_gcn_tracker.open_register, set_cell, save_register)."""
+    backup_dir = Path(backup_dir) if backup_dir else paths.config.TRACKING_BACKUP
+    workbook, worksheet, header_map, row_by_key, stamp = T.open_register(path, sheet or T.TRACKER_SHEET)
     for key in changes:
         if key == '':                              # dòng gõ tay dưới bảng trong Excel: không có khóa để ghi theo
             raise KeyError('Dòng có Mã tờ-thửa trống trong sổ (gõ tay dưới bảng trong Excel?) không lưu được — điền Mã tờ-thửa cho '
@@ -238,12 +238,12 @@ def _write_tracker(path, changes, backup_dir, sheet=None, original_values=None):
     if original_values is not None:
         changed = [(key, column) for key, column_changes in changes.items() for column, value in column_changes.items()
                    if column in header_map
-                   and _text(T.chuan_so(worksheet.cell(row_by_key[key], header_map[column]).value))
+                   and _text(T.normalize_register(worksheet.cell(row_by_key[key], header_map[column]).value))
                    not in (_text(original_values.get(key, {}).get(column)), _text(value))]
         if changed:
             raise ExternalChange(changed)
     for key, column_changes in changes.items():
         for column, value in column_changes.items():
-            T.dat_o(worksheet, header_map, row_by_key[key], column, value)
-    T.luu_so(workbook, path, stamp, backup_dir)
+            T.set_cell(worksheet, header_map, row_by_key[key], column, value)
+    T.save_register(workbook, path, stamp, backup_dir)
     return len(changes)

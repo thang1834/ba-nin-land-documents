@@ -139,11 +139,11 @@ def _kiem_mau(mau):
 
 
 def _ten(cfg, ten, ds, tru=None):
-    """Tên gọn (NFC, một khoảng trắng); không có chữ / số hoặc trùng tên bộ khác (so như config.chuan_tdp) → 422 — như máy."""
+    """Tên gọn (NFC, một khoảng trắng); không có chữ / số hoặc trùng tên bộ khác (so như config.normalize_tdp) → 422 — như máy."""
     ten = ' '.join(cfg.nfc(str(ten or '')).split())
     if not re.search(r'\w', ten):
         raise sai('ten', 'Tên bộ phải có ít nhất một chữ hoặc số')
-    if any(b is not tru and cfg.chuan_tdp(b.ten) == cfg.chuan_tdp(ten) for b in ds):
+    if any(b is not tru and cfg.normalize_tdp(b.ten) == cfg.normalize_tdp(ten) for b in ds):
         raise sai('ten', f'Đã có bộ tên "{ten}"')
     return ten
 
@@ -164,7 +164,7 @@ def tao_bo(phien, ai, db, ten, mau=''):
         ma = BD.set_code_from_name(ten, {b.ma for b in ds})
     except ValueError as e:
         raise sai('ten', str(e)) from None
-    b = M.BoBanDo(dia_ban_id=db.id, ma=ma, ten=ten, mau=mau or cfg.BAN_DO_BO_MAU[len(ds) % len(cfg.BAN_DO_BO_MAU)],
+    b = M.BoBanDo(dia_ban_id=db.id, ma=ma, ten=ten, mau=mau or cfg.MAP_SET_COLORS[len(ds) % len(cfg.MAP_SET_COLORS)],
                   thu_tu=max([x.thu_tu for x in ds], default=-1) + 1, chinh=not any(x.chinh for x in ds), sua_web_luc=func.now())
     phien.add(b)
     phien.flush()

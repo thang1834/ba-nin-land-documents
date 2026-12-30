@@ -33,8 +33,8 @@ def _fake_root(tmp_path, *, install_extra="", config_extra="", wf="uses: actions
         "systemctl enable -q --now banin-sao-luu.timer banin-han-luu.timer\n" + install_extra,
         encoding="utf-8")
     (tmp_path / "scripts/config.py").write_text(
-        "LLM_DUOC_GUI = ('gcn', 'gt', 'don', 'phieu_ke_thua')\n"
-        "LLM_NHO_DEM_PROMPT = False\nLLM_MODEL_NHO = ''\nLLM_CAT_VUNG_VIET_TAY = False\n"
+        "LLM_SEND_ALLOWED = ('gcn', 'gt', 'don', 'phieu_ke_thua')\n"
+        "LLM_CACHE_PROMPT = False\nLLM_SMALL_MODEL = ''\nLLM_CROP_HANDWRITING_REGION = False\n"
         + config_extra, encoding="utf-8")
     (tmp_path / "scripts/ty_le_sua.py").write_text("# chỉ đọc\n", encoding="utf-8")
     (tmp_path / "trung_tam/kho_drive.py").write_text("# don-dau-chet\n", encoding="utf-8")
@@ -46,9 +46,9 @@ def _fake_root(tmp_path, *, install_extra="", config_extra="", wf="uses: actions
     step4_dir = tmp_path / "rust/crates/banin/src/buoc_4"
     step4_dir.mkdir(parents=True)
     (step4_dir / "trang.rs").write_text(page_rs if page_rs is not None else
-        "pub const LLM_NHO_DEM_PROMPT: bool = false;\n"
-        'pub const LLM_MODEL_NHO: &str = "";\n'
-        "pub const LLM_CAT_VUNG_VIET_TAY: bool = false;\n", encoding="utf-8")
+        "pub const LLM_CACHE_PROMPT: bool = false;\n"
+        'pub const LLM_SMALL_MODEL: &str = "";\n'
+        "pub const LLM_CROP_HANDWRITING_REGION: bool = false;\n", encoding="utf-8")
     (step4_dir / "khung.rs").write_text(frame_rs if frame_rs is not None else
         "pub const DOI_CHIEU_TRUONG: bool = false;\n", encoding="utf-8")
     review_dir = tmp_path / "ui/web/src/components/ra_soat_ocr"
@@ -58,7 +58,7 @@ def _fake_root(tmp_path, *, install_extra="", config_extra="", wf="uses: actions
     llm_ocr_dir = tmp_path / "rust/crates/llm_ocr/src"
     llm_ocr_dir.mkdir(parents=True)
     (llm_ocr_dir / "lib.rs").write_text(llm_rs if llm_rs is not None else
-        'pub const LLM_DUOC_GUI: &[&str] = &["gcn", "gt", "don", "phieu_ke_thua"];\n',
+        'pub const LLM_SEND_ALLOWED: &[&str] = &["gcn", "gt", "don", "phieu_ke_thua"];\n',
         encoding="utf-8")
     return tmp_path
 
@@ -148,7 +148,7 @@ def test_kt5_pass_when_declared_full_timer_and_queue_manual(tmp_path):
 
 
 def test_pc8_on_flag_before_measure_is_error(tmp_path):
-    root = _fake_root(tmp_path, config_extra="LLM_NHO_DEM_PROMPT = True\n")
+    root = _fake_root(tmp_path, config_extra="LLM_CACHE_PROMPT = True\n")
     # dòng True sau dòng False: regex tìm thấy dòng bật (khai lại) — vẫn phải báo
     assert _by_code(K.check_gates(root, {}, {}, TODAY))["PC-8"]["trang_thai"] == "loi"
 
@@ -171,26 +171,26 @@ def test_cn8_and_bm10_pass_when_declared_full(tmp_path):
 def test_pc8_queue_rust_on_early_is_error(tmp_path):
     # bật ở bản Rust (trang.rs) dù Python vẫn tắt vẫn là bật sớm
     for page_rs, flag_name in (
-            ("pub const LLM_NHO_DEM_PROMPT: bool = true;\n", "LLM_NHO_DEM_PROMPT"),
-            ("pub const LLM_CAT_VUNG_VIET_TAY: bool = true;\n", "LLM_CAT_VUNG_VIET_TAY"),
-            ('pub const LLM_MODEL_NHO: &str = "model-nho";\n', "LLM_MODEL_NHO")):
+            ("pub const LLM_CACHE_PROMPT: bool = true;\n", "LLM_CACHE_PROMPT"),
+            ("pub const LLM_CROP_HANDWRITING_REGION: bool = true;\n", "LLM_CROP_HANDWRITING_REGION"),
+            ('pub const LLM_SMALL_MODEL: &str = "model-nho";\n', "LLM_SMALL_MODEL")):
         root = _fake_root(tmp_path / flag_name, page_rs=page_rs)
         pc8 = _by_code(K.check_gates(root, {}, {}, TODAY))["PC-8"]
         assert pc8["trang_thai"] == "loi" and flag_name in pc8["chi_tiet"], flag_name
 
 
 def test_pc8_model_small_quote_double_and_declared_full_then_not_error(tmp_path):
-    # LLM_MODEL_NHO nháy kép ở Python cũng phải bắt (trước chỉ xét nháy đơn)
-    root = _fake_root(tmp_path / "kep", config_extra='LLM_MODEL_NHO = "model-nho"\n')
+    # LLM_SMALL_MODEL nháy kép ở Python cũng phải bắt (trước chỉ xét nháy đơn)
+    root = _fake_root(tmp_path / "kep", config_extra='LLM_SMALL_MODEL = "model-nho"\n')
     assert _by_code(K.check_gates(root, {}, {}, TODAY))["PC-8"]["trang_thai"] == "loi"
     # khai đủ số đo thì (b)/(c) bật không còn lỗi; (a) vẫn lỗi kể cả khi khai đủ
     root2 = _fake_root(tmp_path / "du",
-                    page_rs="pub const LLM_NHO_DEM_PROMPT: bool = false;\n"
-                             'pub const LLM_MODEL_NHO: &str = "model-nho";\n'
-                             "pub const LLM_CAT_VUNG_VIET_TAY: bool = true;\n")
+                    page_rs="pub const LLM_CACHE_PROMPT: bool = false;\n"
+                             'pub const LLM_SMALL_MODEL: &str = "model-nho";\n'
+                             "pub const LLM_CROP_HANDWRITING_REGION: bool = true;\n")
     declared = {"model_nho_9router": True, "dai_cat_lap_lai": True}
     assert _by_code(K.check_gates(root2, {}, declared, TODAY))["PC-8"]["trang_thai"] == "cho_nguoi"
-    root3 = _fake_root(tmp_path / "a", page_rs="pub const LLM_NHO_DEM_PROMPT: bool = true;\n")
+    root3 = _fake_root(tmp_path / "a", page_rs="pub const LLM_CACHE_PROMPT: bool = true;\n")
     assert _by_code(K.check_gates(root3, {}, declared, TODAY))["PC-8"]["trang_thai"] == "loi"
 
 
@@ -209,13 +209,13 @@ def test_cn8_on_flag_early_is_error_on_after_declared_full_then_pass(tmp_path):
 
 def test_bm10_mismatch_two_side_is_error_missing_one_side_not_yet_pass(tmp_path):
     mismatched = _fake_root(tmp_path / "lech",
-                    llm_rs='pub const LLM_DUOC_GUI: &[&str] = &["gcn", "gt", "don"];\n')
+                    llm_rs='pub const LLM_SEND_ALLOWED: &[&str] = &["gcn", "gt", "don"];\n')
     bm10 = _by_code(K.check_gates(mismatched, {}, {"van_ban_cho_phep_llm": True}, TODAY))["BM-10"]
     assert bm10["trang_thai"] == "loi" and "phieu_ke_thua" in bm10["chi_tiet"]
     missing_rs = _fake_root(tmp_path / "thieu-rs", llm_rs="// chưa khai hằng\n")
     assert _by_code(K.check_gates(missing_rs, {}, {}, TODAY))["BM-10"]["trang_thai"] == "chua_dat"
     missing_py = _fake_root(tmp_path / "thieu-py")
-    (missing_py / "scripts/config.py").write_text("LLM_NHO_DEM_PROMPT = False\n", encoding="utf-8")
+    (missing_py / "scripts/config.py").write_text("LLM_CACHE_PROMPT = False\n", encoding="utf-8")
     assert _by_code(K.check_gates(missing_py, {}, {}, TODAY))["BM-10"]["trang_thai"] == "chua_dat"
     # khớp hai bản nhưng văn bản chưa ghi vẫn chờ người, chi tiết nói rõ khớp
     matching = _by_code(K.check_gates(_fake_root(tmp_path / "khop"), {}, {}, TODAY))["BM-10"]
@@ -337,16 +337,16 @@ def test_pc8_cn8_missing_queue_flag_not_yet_pass_not_report_format_off(tmp_path)
     # #1077: hằng cờ bị xóa/đổi tên thì cổng chưa xét được — không báo "đang tắt".
     missing_rs = _fake_root(tmp_path / "thieu-rs", page_rs="// chưa khai hằng\n")
     pc8 = _by_code(K.check_gates(missing_rs, {}, {}, TODAY))["PC-8"]
-    assert pc8["trang_thai"] == "chua_dat" and "LLM_NHO_DEM_PROMPT" in pc8["chi_tiet"]
+    assert pc8["trang_thai"] == "chua_dat" and "LLM_CACHE_PROMPT" in pc8["chi_tiet"]
     missing_py = _fake_root(tmp_path / "thieu-py")
-    (missing_py / "scripts/config.py").write_text("LLM_DUOC_GUI = ('gcn',)\n", encoding="utf-8")
+    (missing_py / "scripts/config.py").write_text("LLM_SEND_ALLOWED = ('gcn',)\n", encoding="utf-8")
     assert _by_code(K.check_gates(missing_py, {}, {}, TODAY))["PC-8"]["trang_thai"] == "chua_dat"
     missing_cn8 = _fake_root(tmp_path / "thieu-cn8", frame_rs="// chưa khai hằng\n",
                          can_xem_ts="// chưa khai hằng\n")
     cn8 = _by_code(K.check_gates(missing_cn8, {}, {}, TODAY))["CN-8"]
     assert cn8["trang_thai"] == "chua_dat" and "DOI_CHIEU_TRUONG" in cn8["chi_tiet"]
     # cờ bật sớm vẫn là lỗi kể cả khi hằng còn lại thiếu
-    enabled = _fake_root(tmp_path / "bat", page_rs="pub const LLM_NHO_DEM_PROMPT: bool = true;\n")
+    enabled = _fake_root(tmp_path / "bat", page_rs="pub const LLM_CACHE_PROMPT: bool = true;\n")
     assert _by_code(K.check_gates(enabled, {}, {}, TODAY))["PC-8"]["trang_thai"] == "loi"
 
 

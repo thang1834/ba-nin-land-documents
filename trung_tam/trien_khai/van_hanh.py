@@ -45,8 +45,8 @@ Chạy TRÊN MÁY CHỦ bằng root qua lệnh `sudo banin-van-hanh <lệnh>` (c
   rust kiem [--thu-muc …]       chạy thử nhị phân của bản đang dùng (hay thư mục đó): sha256, banin --help / buoc-0 --help,
                                 thu_rust.py, nạp module bằng Python của máy + ca.py so, cửa ở cổng trống
   rust lui                      đổi về bản Rust trước (/opt/banin/rust/truoc)
-  rust cai <thư mục> [--sha256] cap_nhat.sh gọi: kiểm, chạy thử rồi mới đổi /opt/banin/rust/hien_tai
-  rust chuan-bi                 cap_nhat.sh gọi: rust.env (đường dẫn trỏ hien_tai, công tắc giữ nguyên), chuyển bố cục cũ
+  rust cai <thư mục> [--sha256] cap_nhat.sh gọi: kiểm, chạy thử rồi mới đổi /opt/banin/rust/current
+  rust chuan-bi                 cap_nhat.sh gọi: rust.env (đường dẫn trỏ current, công tắc giữ nguyên), chuyển bố cục cũ
 
 Cấu hình /etc/banin/van_hanh.env (root, 600): TEN_MIEN, NTFY_URL, HC_URL, SAO_LUU_KHOA (đường dẫn tệp khóa, mặc định
 /etc/banin/sao_luu_khoa), SAO_LUU_VAN_TAY (dấu vân tay khóa đã cất bản sao ở máy quản trị — kiem-tra so; có mà tệp khóa mất thì
@@ -483,7 +483,7 @@ def giai_ma_tep(nguon, dich, khoa, ten, fd=None):
 
 
 def ban_de_khoi_phuc(dump, ten, env, thu_muc=None):
-    """Bản dump đưa vào pg_restore: bản mã hóa (nhận theo đầu tệp) → giải mã ra <thu_muc | thư mục của dump>/<tên dump>.ro (thư mục
+    """Bản dump đưa vào pg_restore: bản mã hóa (nhận theo đầu tệp) → giải mã ra <folder | thư mục của dump>/<tên dump>.ro (thư mục
     tạm của root); bản thô cũ (trước 29/11/2026, chưa mã hóa) → chính nó, không cần khóa. Tên đuôi .enc mà đầu tệp không phải bản mã
     hóa → dừng."""
     dump = Path(dump)
@@ -1304,8 +1304,8 @@ def dang_chay():
 
 # ---------- phần Rust (docs/quan-tri-may-chu.md mục 7) ----------
 # /opt/banin/rust/<bản>/  mỗi bản một thư mục (tên = 12 ký tự đầu commit nguồn; phu-<sha256> cho một nhị phân gửi bằng dua_len --rust)
-#                 hien_tai → bản đang dùng, truoc → bản trước (rust lui); banin-phu-phan-loai → hien_tai/… (đường cũ trung_tam/phan_loai_sheet)
-# /etc/banin/rust.env      biến của banin-api / banin-tho (EnvironmentFile đọc sau trung_tam.env): đường dẫn trỏ hien_tai, công tắc trống
+#                 current → bản đang dùng, truoc → bản trước (rust lui); banin-phu-phan-loai → current/… (đường cũ trung_tam/phan_loai_sheet)
+# /etc/banin/rust.env      biến của banin-api / banin-tho (EnvironmentFile đọc sau trung_tam.env): đường dẫn trỏ current, công tắc trống
 RUST_GOC = Path('/opt/banin/rust')
 TEP_RUST_ENV = Path('/etc/banin/rust.env')
 TEP_CUA_TUYEN = Path('/etc/banin/cua_tuyen.txt')
@@ -1391,7 +1391,7 @@ def _dat_lien_ket(p, dich):
 
 
 def ban_rust(ten=HIEN_TAI):
-    """Thư mục thật của bản Rust mà liên kết `ten` (hien_tai | truoc) trỏ tới; None khi chưa có."""
+    """Thư mục thật của bản Rust mà liên kết `ten` (current | truoc) trỏ tới; None khi chưa có."""
     dich = _doc_lien_ket(RUST_GOC / ten)
     return RUST_GOC / dich if dich and (RUST_GOC / dich).is_dir() else None
 
@@ -1452,7 +1452,7 @@ def _dat_quyen_ban(d):
 
 
 def env_rust(cu):
-    """Nội dung rust.env: đường dẫn luôn trỏ bản hien_tai; công tắc giữ như cu. Phủ danh sách phân loại bật như trước nay (có nhị phân
+    """Nội dung rust.env: đường dẫn luôn trỏ bản current; công tắc giữ như cu. Phủ danh sách phân loại bật như trước nay (có nhị phân
     thì dùng) trừ khi cu đặt TRUNG_TAM_PHU_RUST=0; công tắc khác mặc định trống (bản Python)."""
     def ht(tep):
         return (RUST_GOC / HIEN_TAI / tep).as_posix()
@@ -1505,7 +1505,7 @@ def chuan_bi_rust(in_ra=print):
 
 
 def doi_ban(ten):
-    """hien_tai → ten, truoc → bản vừa thôi dùng; bỏ các bản khác."""
+    """current → ten, truoc → bản vừa thôi dùng; bỏ các bản khác."""
     cu = _doc_lien_ket(RUST_GOC / HIEN_TAI)
     if cu and cu != ten and (RUST_GOC / cu).is_dir():
         _dat_lien_ket(RUST_GOC / TRUOC, cu)
@@ -1639,7 +1639,7 @@ def kiem_rust(d, ma=APP, chi=None, in_ra=print):
 
 def cai_rust(nguon, sha256=None, ma=APP, in_ra=print):
     """Cài bộ Rust gửi kèm (cap_nhat.sh): kiểm sha256 → dựng bản ở .moi (gửi một nhị phân: mượn phần còn lại của bản đang dùng) →
-    chạy thử bằng người dùng banin → hien_tai trỏ bản mới, truoc trỏ bản cũ. Hỏng ở bước nào thì dừng (SystemExit), bản đang dùng còn
+    chạy thử bằng người dùng banin → current trỏ bản mới, truoc trỏ bản cũ. Hỏng ở bước nào thì dừng (SystemExit), bản đang dùng còn
     nguyên. → tên bản."""
     nguon = Path(nguon)
     if (nguon / 'SHA256SUMS').is_file():
@@ -1831,7 +1831,7 @@ def doi_phan(phan, bat, gia_tri=None, bat_chap_viec=False, ma=APP, in_ra=print):
 
 
 def lui_rust(bat_chap_viec=False, in_ra=print):
-    """hien_tai ↔ truoc; khởi động lại dịch vụ đang nạp phần Rust (module trong banin-api / banin-tho, cửa)."""
+    """current ↔ truoc; khởi động lại dịch vụ đang nạp phần Rust (module trong banin-api / banin-tho, cửa)."""
     ht, truoc = _doc_lien_ket(RUST_GOC / HIEN_TAI), _doc_lien_ket(RUST_GOC / TRUOC)
     if not truoc or not (RUST_GOC / truoc).is_dir():
         raise SystemExit('rust lui: không có bản trước')

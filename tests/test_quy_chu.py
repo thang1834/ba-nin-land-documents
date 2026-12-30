@@ -43,7 +43,7 @@ def _ban_python(monkeypatch, *ten):
 
 
 def _sua(nk, ma, cot, cu, moi, tdp='Bích Động', sheet='Đất ở - Chưa có chủ'):
-    QC.ghi_nhat_ky(nk, [{'TDP': tdp, 'Phiên': 'p1', 'Sheet': sheet, 'Mã tờ-thửa': ma, 'Cột': cot, 'Cũ': cu, 'Mới': moi}])
+    QC.write_journal(nk, [{'TDP': tdp, 'Phiên': 'p1', 'Sheet': sheet, 'Mã tờ-thửa': ma, 'Cột': cot, 'Cũ': cu, 'Mới': moi}])
 
 
 def test_nhat_ky_ghi_ngay_doc_lai_va_lay_gia_tri_moi_nhat(tmp_path, monkeypatch):
@@ -55,13 +55,13 @@ def test_nhat_ky_ghi_ngay_doc_lai_va_lay_gia_tri_moi_nhat(tmp_path, monkeypatch)
     _sua(nk, '1_2', 'Tên chủ', 'Nguyễn Văn A', 'Nguyễn Văn B')
     _sua(nk, '1_3', 'Ghi chú', '', '=> hẹn lại', tdp='Tổ 3')
     _sua(nk, '1_4', 'Tên chủ', '', 'Bà C', tdp='')
-    dong = QC.doc_nhat_ky(nk)
+    dong = QC.read_journal(nk)
     assert [d['Mới'] for d in dong] == ['Nguyễn Văn A', 'Nguyễn Văn B', '=> hẹn lại', 'Bà C']
     assert all(d['Máy'] == 'MAY_THU' and d['Thời điểm'] for d in dong) and dong[1]['Cũ'] == 'Nguyễn Văn A'
     assert openpyxl.load_workbook(nk)[QC.SHEET].cell(4, 9).data_type == 's'
-    moi = QC.moi_nhat(dong)
+    moi = QC.latest(dong)
     assert moi['1_2']['Tên chủ'] == 'Nguyễn Văn B' and 'Ghi chú' not in moi['1_2'] and moi['1_3']['Ghi chú'] == '=> hẹn lại'
-    assert set(QC.moi_nhat(dong, 'Bích Động')) == {'1_2', '1_4'}            # 1_3 của Tổ 3; 1_4 chưa gắn TDP vẫn khớp
+    assert set(QC.latest(dong, 'Bích Động')) == {'1_2', '1_4'}            # 1_3 của Tổ 3; 1_4 chưa gắn TDP vẫn khớp
 
 
 def test_ap_dung_ghi_vao_sheet_cua_thua_va_tong_hop_goi_lai_khong_doi(tmp_path):
@@ -74,7 +74,7 @@ def test_ap_dung_ghi_vao_sheet_cua_thua_va_tong_hop_goi_lai_khong_doi(tmp_path):
     _sua(nk, '1_2', 'Tên chủ', '', 'Nguyễn Văn A')
     _sua(nk, '1_2', 'Ghi chú', 'ghi chú Bước 1', 'đi vắng')
     _sua(nk, '9_9', 'Tên chủ', '', 'X')
-    kq = QC.ap_dung(pl, nk, 'Bích Động')
+    kq = QC.apply_use(pl, nk, 'Bích Động')
     assert kq == {'o': 4, 'thua': 1, 'thieu': ['9_9']}
     for sheet in ('TỔNG HỢP', 'Đất ở - Chưa có chủ'):
         assert _o(pl, sheet, '1_2', 'Tên chủ') == ['Nguyễn Văn A'] and _o(pl, sheet, '1_2', 'Ghi chú') == ['đi vắng']
@@ -82,25 +82,25 @@ def test_ap_dung_ghi_vao_sheet_cua_thua_va_tong_hop_goi_lai_khong_doi(tmp_path):
     sl = list((pl.parent / 'sao_luu').glob('*.xlsx'))
     assert len(sl) == 1 and _o(sl[0], 'TỔNG HỢP', '1_2', 'Tên chủ') == ['']           # bản trước khi ghi
     mt = pl.stat().st_mtime_ns
-    assert QC.ap_dung(pl, nk, 'Bích Động') == {'o': 0, 'thua': 0, 'thieu': ['9_9']} and pl.stat().st_mtime_ns == mt
+    assert QC.apply_use(pl, nk, 'Bích Động') == {'o': 0, 'thua': 0, 'thieu': ['9_9']} and pl.stat().st_mtime_ns == mt
     _sua(nk, '1_2', 'Tên chủ', 'Nguyễn Văn A', '')                                      # xóa tên → ô trống
-    QC.ap_dung(pl, nk, 'Bích Động')
+    QC.apply_use(pl, nk, 'Bích Động')
     assert _o(pl, 'TỔNG HỢP', '1_2', 'Tên chủ') == [''] and len(list((pl.parent / 'sao_luu').glob('*.xlsx'))) == 1
-    assert QC.ap_dung(pl, nk, 'Tổ 3')['o'] == 0                                         # nhật ký của TDP khác không áp
+    assert QC.apply_use(pl, nk, 'Tổ 3')['o'] == 0                                         # nhật ký của TDP khác không áp
 
 
 def test_moc_doc_khoi_doc_lai_file_vua_do_luong_quy_chu_ghi(tmp_path):
-    """File vừa do ap_dung ghi → moc_doc trả mtime trước lần ghi (trang Bản đồ giữ dữ liệu đã đọc, phủ nhật ký); file đổi vì việc
+    """File vừa do ap_dung ghi → marker_read trả mtime trước lần ghi (trang Bản đồ giữ dữ liệu đã đọc, phủ nhật ký); file đổi vì việc
     khác (Bước 1 chạy lại) → mtime mới."""
     pl, nk = tmp_path / 'PHAN_LOAI_DAT.xlsx', tmp_path / 'nk.xlsx'
     _phan_loai(pl, {'TỔNG HỢP': [{'Mã tờ-thửa': '1_2', 'TDP': 'Bích Động'}]})
     goc = pl.stat().st_mtime
     _sua(nk, '1_2', 'Tên chủ', '', 'A')
-    QC.ap_dung(pl, nk, 'Bích Động')
+    QC.apply_use(pl, nk, 'Bích Động')
     _sua(nk, '1_2', 'Tên chủ', 'A', 'B')
-    QC.ap_dung(pl, nk, 'Bích Động')
-    assert pl.stat().st_mtime != goc and QC.moc_doc(pl, pl.stat().st_mtime) == goc
-    assert QC.moc_doc(pl, 12345.0) == 12345.0
+    QC.apply_use(pl, nk, 'Bích Động')
+    assert pl.stat().st_mtime != goc and QC.marker_read(pl, pl.stat().st_mtime) == goc
+    assert QC.marker_read(pl, 12345.0) == 12345.0
 
 
 def test_ap_dung_khong_de_file_vua_bi_ghi_lai(tmp_path, monkeypatch):
@@ -117,7 +117,7 @@ def test_ap_dung_khong_de_file_vua_bi_ghi_lai(tmp_path, monkeypatch):
     _ban_python(monkeypatch, '_apply_file')
     monkeypatch.setattr(QC.openpyxl, 'load_workbook', tai_roi_ghi_lai)
     with pytest.raises(RuntimeError):
-        QC.ap_dung(pl, nk, 'Bích Động')
+        QC.apply_use(pl, nk, 'Bích Động')
     monkeypatch.undo()
     assert _o(pl, 'TỔNG HỢP', '1_2', 'Ghi chú') == ['bản Bước 1 mới'] and _o(pl, 'TỔNG HỢP', '1_3', 'Mã tờ-thửa') == ['1_3']
 
@@ -129,8 +129,8 @@ def test_buoc1_chay_lai_ap_lai_nhat_ky(dia_ban_tam, tmp_path, monkeypatch):
     cfg = dia_ban_tam
     moi = tmp_path / 'TDP Bích Động_1.xlsx'
     make_tdp(moi, [('1_1', 1, 1, 1, 'Nguyễn Văn A', 'Bích Động', 100, 'ODT', None), ('1_2', 2, 1, 2, '', 'Bích Động', 50, 'ODT', None)])
-    _sua(cfg.BAN_DO_NHAT_KY, '1_2', 'Tên chủ', '', 'Trần Thị B')
-    _sua(cfg.BAN_DO_NHAT_KY, '7_7', 'Tên chủ', '', 'Không còn')
+    _sua(cfg.MAP_JOURNAL, '1_2', 'Tên chủ', '', 'Trần Thị B')
+    _sua(cfg.MAP_JOURNAL, '7_7', 'Tên chủ', '', 'Không còn')
     out = tmp_path / 'out'
     s1 = load_script('1_process_land_data.py')
     monkeypatch.setattr(sys, 'argv', ['1_process_land_data.py', '--moi', str(moi), '--run-id', 'p1', '--tdp', 'Bích Động',
@@ -158,7 +158,7 @@ def test_ban_do_phu_nhat_ky_va_danh_sach_quy_chu():
     # 12/11/2026: lưu đơn ở trang Nhập đơn tự điền Thông tin chủ qua cùng nhật ký — phủ lên Bước 1, không tính là sửa trên bản đồ
     don = {'1_2': {'Thông tin chủ': 'Đ', 'Thời điểm': 't4', 'TDP': 'Bích Động'}}
     assert BD.overlay_journal(gd1, don)['1_2']['Thông tin chủ'] == 'Đ' and BD.updates_from_journal(don) == {}
-    assert 'Thông tin chủ' in QC.COT_SUA and QC.moi_nhat([{'Mã tờ-thửa': '1_2', 'Cột': 'Thông tin chủ', 'Mới': 'Đ'}])['1_2']['Thông tin chủ'] == 'Đ'
+    assert 'Thông tin chủ' in QC.COLUMN_EDIT and QC.latest([{'Mã tờ-thửa': '1_2', 'Cột': 'Thông tin chủ', 'Mới': 'Đ'}])['1_2']['Thông tin chủ'] == 'Đ'
 
 
 def test_luong_ghi_nen_khong_chet_voi_loi_la(tmp_path, monkeypatch, capsys):
@@ -176,7 +176,7 @@ def test_luong_ghi_nen_khong_chet_voi_loi_la(tmp_path, monkeypatch, capsys):
         if len(lan) == 2:
             raise KeyError('Tên chủ')
         return {'o': 1, 'thua': 1, 'thieu': []}
-    monkeypatch.setattr(QC, 'ap_dung', ap_dung)
+    monkeypatch.setattr(QC, 'apply_use', ap_dung)
 
     def cho(dk):
         het = time.monotonic() + 5
@@ -184,17 +184,17 @@ def test_luong_ghi_nen_khong_chet_voi_loi_la(tmp_path, monkeypatch, capsys):
             time.sleep(0.01)
         assert dk()
     f = str(tmp_path / 'PHAN_LOAI_DAT.xlsx')
-    QC.xep_ghi(f, tmp_path / 'nk.xlsx')
-    cho(lambda: len(lan) == 1 and not QC.trang_thai()['dang'])
-    tt = QC.trang_thai()
+    QC.arrange_write(f, tmp_path / 'nk.xlsx')
+    cho(lambda: len(lan) == 1 and not QC.status()['dang'])
+    tt = QC.status()
     assert tt['loi'].startswith('Chưa ghi được vào PHAN_LOAI_DAT.xlsx: nhat_ky_quy_chu.xlsx hỏng') and tt['cho'] == 0
     assert QC._THREAD[0].is_alive()
-    QC.xep_ghi(f, tmp_path / 'nk.xlsx')
-    cho(lambda: len(lan) == 2 and not QC.trang_thai()['dang'])
-    assert 'lỗi không lường trước' in QC.trang_thai()['loi'] and QC._THREAD[0].is_alive()
+    QC.arrange_write(f, tmp_path / 'nk.xlsx')
+    cho(lambda: len(lan) == 2 and not QC.status()['dang'])
+    assert 'lỗi không lường trước' in QC.status()['loi'] and QC._THREAD[0].is_alive()
     assert 'KeyError' in capsys.readouterr().err
-    QC.xep_ghi(f, tmp_path / 'nk.xlsx')
-    cho(lambda: len(lan) == 3 and QC.trang_thai()['xong_luc'] and not QC.trang_thai()['loi'])
+    QC.arrange_write(f, tmp_path / 'nk.xlsx')
+    cho(lambda: len(lan) == 3 and QC.status()['xong_luc'] and not QC.status()['loi'])
 
 
 def test_ap_dung_khong_de_file_bi_thay_trong_luc_save(tmp_path, monkeypatch):
@@ -215,11 +215,11 @@ def test_ap_dung_khong_de_file_bi_thay_trong_luc_save(tmp_path, monkeypatch):
     _ban_python(monkeypatch, '_apply_file')
     monkeypatch.setattr(openpyxl.Workbook, 'save', luu_roi_buoc1_thay_file)
     with pytest.raises(RuntimeError, match='thử lại'):
-        QC.ap_dung(pl, nk, 'Bích Động')
+        QC.apply_use(pl, nk, 'Bích Động')
     monkeypatch.undo()
     assert _o(pl, 'TỔNG HỢP', '1_2', 'Ghi chú') == ['bản Bước 1 mới'] and _o(pl, 'TỔNG HỢP', '1_3', 'Mã tờ-thửa') == ['1_3']
     assert not list(tmp_path.glob('*.tmp')) and str(pl) not in QC._MARKS
-    assert QC.ap_dung(pl, nk, 'Bích Động')['o'] == 1                       # luồng nền thử lại: áp lên bản Bước 1 mới
+    assert QC.apply_use(pl, nk, 'Bích Động')['o'] == 1                       # luồng nền thử lại: áp lên bản Bước 1 mới
     assert _o(pl, 'TỔNG HỢP', '1_2', 'Tên chủ') == ['A'] and _o(pl, 'TỔNG HỢP', '1_2', 'Ghi chú') == ['bản Bước 1 mới']
 
 
@@ -230,24 +230,24 @@ def test_moi_nhat_theo_thoi_diem_khong_theo_thu_tu_dong(tmp_path):
 
     def d(luc, moi, cot='Tên chủ', ma='1_2'):
         return {'Thời điểm': luc, 'Mã tờ-thửa': ma, 'Cột': cot, 'Mới': moi, 'TDP': '', 'Phiên': moi}
-    moi = QC.moi_nhat([d('2026-11-12 09:00:00', 'B'), d('2026-11-11 10:00:00', 'hẹn lại', 'Ghi chú'), d('2026-11-10 08:00:00', 'A')])
+    moi = QC.latest([d('2026-11-12 09:00:00', 'B'), d('2026-11-11 10:00:00', 'hẹn lại', 'Ghi chú'), d('2026-11-10 08:00:00', 'A')])
     assert moi['1_2'] == {'Tên chủ': 'B', 'Ghi chú': 'hẹn lại', 'Thời điểm': '2026-11-12 09:00:00', 'TDP': '', 'Phiên': 'B'}
-    assert QC.moi_nhat([d('2026-11-10 08:00:00', 'A'), d('2026-11-10 08:00:00', 'B')])['1_2']['Tên chủ'] == 'B'      # cùng giây: thứ tự file
-    assert QC.moi_nhat([d('2026-11-10 08:00:00', 'A'), d('', 'B'), d('hôm qua', 'C')])['1_2']['Tên chủ'] == 'C'      # không đọc được: thứ tự file
-    assert QC.moi_nhat([d('', 'C'), d('2026-11-12 09:00:00', 'B'), d('', 'B2'), d('2026-11-10 08:00:00', 'A')])['1_2']['Tên chủ'] == 'B2'
+    assert QC.latest([d('2026-11-10 08:00:00', 'A'), d('2026-11-10 08:00:00', 'B')])['1_2']['Tên chủ'] == 'B'      # cùng giây: thứ tự file
+    assert QC.latest([d('2026-11-10 08:00:00', 'A'), d('', 'B'), d('hôm qua', 'C')])['1_2']['Tên chủ'] == 'C'      # không đọc được: thứ tự file
+    assert QC.latest([d('', 'C'), d('2026-11-12 09:00:00', 'B'), d('', 'B2'), d('2026-11-10 08:00:00', 'A')])['1_2']['Tên chủ'] == 'B2'
     # qua file thật: người dùng sắp xếp mới → cũ trong Excel rồi lưu; ô Thời điểm Excel đổi thành kiểu ngày giờ vẫn đọc được
     nk = tmp_path / 'nk.xlsx'
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.title = QC.SHEET
-    ws.append(QC.COT)
+    ws.append(QC.COLUMN)
     ws.append([datetime(2026, 11, 12, 9, 0, 0), 'MAY', 'Bích Động', 'p1', 's', '1_2', 'Tên chủ', 'Nguyễn Văn A', 'Nguyễn Văn B'])
     ws.append(['2026-11-10 08:00:00', 'MAY', 'Bích Động', 'p1', 's', '1_2', 'Tên chủ', '', 'Nguyễn Văn A'])
     wb.save(nk)
-    assert QC.moi_nhat(QC.doc_nhat_ky(nk), 'Bích Động')['1_2']['Tên chủ'] == 'Nguyễn Văn B'
+    assert QC.latest(QC.read_journal(nk), 'Bích Động')['1_2']['Tên chủ'] == 'Nguyễn Văn B'
     pl = tmp_path / 'PHAN_LOAI_DAT.xlsx'
     _phan_loai(pl, {'TỔNG HỢP': [{'Mã tờ-thửa': '1_2', 'TDP': 'Bích Động'}]})
-    QC.ap_dung(pl, nk, 'Bích Động')
+    QC.apply_use(pl, nk, 'Bích Động')
     assert _o(pl, 'TỔNG HỢP', '1_2', 'Tên chủ') == ['Nguyễn Văn B']
 
 
@@ -270,10 +270,10 @@ def test_nhat_ky_sao_luu_truoc_lan_ghi_dau_moi_ngay(tmp_path, monkeypatch):
     _sua(nk, '1_2', 'Tên chủ', 'A', 'B')
     _sua(nk, '1_2', 'Tên chủ', 'B', 'C')
     assert [p.name for p in sl.iterdir()] == ['nhat_ky_quy_chu_20261112.xlsx']
-    assert [d['Mới'] for d in QC.doc_nhat_ky(sl / 'nhat_ky_quy_chu_20261112.xlsx')] == ['A']       # bản trước lần ghi đầu, không bị chép đè
+    assert [d['Mới'] for d in QC.read_journal(sl / 'nhat_ky_quy_chu_20261112.xlsx')] == ['A']       # bản trước lần ghi đầu, không bị chép đè
     hom[0] = 13
     _sua(nk, '1_3', 'Ghi chú', '', 'đi vắng')
     _sua(nk, '1_3', 'Ghi chú', 'đi vắng', '')
     assert sorted(p.name for p in sl.iterdir()) == ['nhat_ky_quy_chu_20261112.xlsx', 'nhat_ky_quy_chu_20261113.xlsx']
-    assert [d['Mới'] for d in QC.doc_nhat_ky(sl / 'nhat_ky_quy_chu_20261113.xlsx')] == ['A', 'B', 'C']
-    assert len(QC.doc_nhat_ky(nk)) == 5
+    assert [d['Mới'] for d in QC.read_journal(sl / 'nhat_ky_quy_chu_20261113.xlsx')] == ['A', 'B', 'C']
+    assert len(QC.read_journal(nk)) == 5

@@ -71,8 +71,8 @@ def test_norm_and_key(stage1):
     assert stage1.norm_number_text(47) == stage1.norm_number_text('47.0') == stage1.norm_number_text(' 047 ') == '47'
     assert stage1.make_key(47, '238') == '47_238'
     assert stage1.make_key(None, 5) == ''
-    assert stage1.is_thu_hoi(1) and stage1.is_thu_hoi(' 1 ') and stage1.is_thu_hoi(1.0)
-    assert not stage1.is_thu_hoi('x') and not stage1.is_thu_hoi(None)
+    assert stage1.is_revoke(1) and stage1.is_revoke(' 1 ') and stage1.is_revoke(1.0)
+    assert not stage1.is_revoke('x') and not stage1.is_revoke(None)
 
 
 def test_land_category_no_ubnd_from_code(stage1):
@@ -224,7 +224,7 @@ def test_pham_vi_du_lieu_bo_qua_o_chi_dinh_dang(stage1, tmp_path):
     wb.save(p)
     ws = openpyxl.load_workbook(p, data_only=True).active
     assert (ws.max_row, ws.max_column) == (60000, 40)
-    assert stage1.pham_vi_du_lieu(ws) == (4, len(HDR1))
+    assert stage1.data_bounds(ws) == (4, len(HDR1))
     df = stage1.read_two_row_header_sheet(ws)
     # cột khóa đầu tiên của file mẫu không có tên ở cả hai dòng header → 'Cột A' (đúng thiết kế); không có cột rác AN… từ ô định dạng
     assert len(df) == 2 and len(df.columns) == len(HDR1) and [c for c in df.columns if c.startswith('Cột ')] == ['Cột A']
@@ -258,12 +258,12 @@ def test_tim_dong_ten_cot_va_chuan_hoa_ten(stage1, tmp_path):
     ws.append([2, 'Phường Cẩm Lý', 'Xã Cẩm Lý', 5, 13, 5, '13', '', 'Thôn 1', 300, 'LUC', 2026])
     wb.save(p)
     ws = openpyxl.load_workbook(p, data_only=True).active
-    assert stage1.tim_dong_ten_cot(ws) == 4
+    assert stage1.find_row_name_column(ws) == 4
     df = stage1.read_two_row_header_sheet(ws)
     assert [c for c in stage1.REQUIRED_COLUMNS if c not in df.columns] == []
     assert list(df.columns)[:7] == ['STT', 'Xã 2 cấp', 'Xã 3 cấp', 'Số tờ bản đồ', 'Số thứ tự thửa đất', 'Số tờ bản đồ (3 cấp)', 'Số thứ tự thửa đất (3 cấp)']
     assert len(df) == 2 and df['Diện tích'].tolist() == [120.5, 300] and 'Năm thực hiện' in df.columns
-    assert stage1.chuan_hoa_ten_cot(' Số  tờ\nbản đồ ') == 'Số tờ bản đồ' and stage1.chuan_hoa_ten_cot(None) == ''
+    assert stage1.normalize_name_column(' Số  tờ\nbản đồ ') == 'Số tờ bản đồ' and stage1.normalize_name_column(None) == ''
     q = tmp_path / 'chuan.xlsx'                                       # bố cục chuẩn (dòng 1 nhóm, dòng 2 tên): vẫn dòng 2
     make_tdp(q, [('1_1', 1, 1, 1, 'A', 'x', 100, 'ODT', None)])
-    assert stage1.tim_dong_ten_cot(openpyxl.load_workbook(q, data_only=True).active) == 2
+    assert stage1.find_row_name_column(openpyxl.load_workbook(q, data_only=True).active) == 2

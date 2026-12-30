@@ -46,7 +46,7 @@ pub const LLM: NhaCungCap = NhaCungCap {
     model: "bat-lin",
 };
 
-/// Bảng trong mã, dùng khi dia_ban.json chưa khai (config.QUY_DOI_TO, DIA_CHI_2_CAP).
+/// Bảng trong mã, dùng khi dia_ban.json chưa khai (config.SHEET_CONVERSION, DIA_CHI_2_CAP).
 const QUY_DOI_TO: [(&str, &str); 2] = [
     (
         "bac_ninh/viet_yen",

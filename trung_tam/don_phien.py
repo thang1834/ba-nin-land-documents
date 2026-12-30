@@ -7,7 +7,7 @@ Không viết lại quy tắc: làm đúng những gì ui/core/don_phien.write_s
   - tiếp nhận hai PDF bằng ingest.ingest_supplement trong một thư mục tạm (tên file, mã, loại, sha256 như Bước 4 tiếp nhận);
   - JSON hồ sơ + dòng bằng core/don_phien.build_record (form_from_input, persons_from_id_card, don_dkdd.build_application_rows, doi_chieu_so với sổ theo
     dõi trong CSDL — theo_doi.dung_file chỉ các thửa của đơn), ID dòng đánh tiếp sau số lớn nhất phiên đã dùng cho mã đó;
-  - manifest / tổng kết của phiên gộp bằng gop_manifest / gop_tong_ket của 4_ocr_processor (như Bước 4 và core/don_phien);
+  - manifest / tổng kết của phiên gộp bằng merge_manifest / merge_total_result của 4_ocr_processor (như Bước 4 và core/don_phien);
   - dòng bảng: review.write_review rồi read_review(full=True) — đúng dạng máy thợ gửi lên — nối vào các bảng rà soát của phiên bằng
     may_tho.ap_bang (cách máy chủ áp dòng mới của Bước 4), trạng thái "Đã kiểm" + ghi chú GHI_CHU_NHAP_DON;
   - hồ sơ (JSON + PDF) vào bảng ho_so bằng ho_so.ap_ho_so; hai PDF vào hồ sơ quét đơn ĐKĐĐ của thôn (ho_so_quet.ghi, '<Mã>/<tên>') như
@@ -18,7 +18,7 @@ Kiểm trước khi ghi (như chuyen.kiem_trung ddk=True trên máy): mã đã O
 → 409 trung_ma; máy thợ đang OCR phiên đó → 409 dang_ocr; phiên đang chờ Ép chạy lại → 423. Mọi thứ trong giao dịch của bên gọi.
 
 Bản Rust (cửa máy chủ): rust/crates/may_chu/src/tuyen_ghi/nhap_don_ho_so.rs — cùng các bước, kiểm PDF / đếm trang bằng lopdf thay pdfium,
-đối chiếu sổ đọc thẳng theo_doi_thua thay file sổ tạm; tong_ket.dia_ban (config.DIA_BAN) chỉ ghi null — tiến trình chọn địa bàn
+đối chiếu sổ đọc thẳng theo_doi_thua thay file sổ tạm; tong_ket.dia_ban (config.LOCALITY) chỉ ghi null — tiến trình chọn địa bàn
 (GTDD_DIA_BAN / data/cau_hinh.json) thì bản Rust nhường. Đổi ở đây thì đổi ở đó."""
 
 import shutil
@@ -38,7 +38,7 @@ from trung_tam import theo_doi as TRACKING
 from trung_tam import tiep_nhan as INTAKE
 from trung_tam.loi import LoiApi
 
-MAIN_TABLE = 'ra_soat.xlsx'          # tên bảng chính của phiên trên máy chủ (config.khoa_bang)
+MAIN_TABLE = 'ra_soat.xlsx'          # tên bảng chính của phiên trên máy chủ (config.table_key)
 
 
 def _core():
@@ -59,12 +59,12 @@ def khoa_thua(form_kind, data):
 
 
 def so_dong_lon_nhat(session, ocr_session, code_key):
-    """Số n lớn nhất của ID dòng '<Mã>#n' của mã (khóa config.khoa_ma_ho_so) trong mọi bảng của phiên — như go_phien.largest_row_number."""
+    """Số n lớn nhất của ID dòng '<Mã>#n' của mã (khóa config.dossier_code_key) trong mọi bảng của phiên — như go_phien.largest_row_number."""
     config = INTAKE.loi()[0]
     largest = 0
     for row_id, code in session.execute(select(MODELS.RaSoatDong.ma_dong, MODELS.RaSoatDong.ma_ho_so).where(MODELS.RaSoatDong.phien_ocr_id == ocr_session.id)):
         n = str(row_id).rsplit('#', 1)[-1]
-        if '#' in str(row_id) and n.isdigit() and config.khoa_ma_ho_so(code) == code_key:
+        if '#' in str(row_id) and n.isdigit() and config.dossier_code_key(code) == code_key:
             largest = max(largest, int(n))
     return largest
 
@@ -73,7 +73,7 @@ def cac_bang_ghi(session, ocr_session):
     """Bảng nhận dòng mới — như core/don_phien: mọi bảng rà soát đang dùng của phiên (bảng chính + bảng phụ ra_soat_moi_*; bảng đã cất
     `…_cu_…` thì không); phiên chưa có bảng → bảng chính."""
     config = INTAKE.loi()[0]
-    items = [table_name['ten'] for table_name in REVIEW.cac_bang(session, [ocr_session.id]).get(ocr_session.id, []) if '_cu_' not in table_name['ten'] and config.la_bang_ra_soat(table_name['ten'])]
+    items = [table_name['ten'] for table_name in REVIEW.cac_bang(session, [ocr_session.id]).get(ocr_session.id, []) if '_cu_' not in table_name['ten'] and config.is_review_table(table_name['ten'])]
     return items or [MAIN_TABLE]
 
 
@@ -84,9 +84,9 @@ def kiem_truoc(session, locality_id, code, village):
     from trung_tam.routers.don_dkdd import cau_da_ocr, ma_da_ocr
     from trung_tam import cap_dia_ban
     config = INTAKE.loi()[0]
-    unit_label = config.chu_thon(cap_dia_ban.cap_xa_id(session, locality_id))          # phường: TDP (28/11/2026)
+    unit_label = config.village_owner(cap_dia_ban.cap_xa_id(session, locality_id))          # phường: TDP (28/11/2026)
     try:
-        session_code, unit_name = config.phien_ddk_cua(village), config.ten_don_vi(village)
+        session_code, unit_name = config.dkdd_session_of(village), config.unit_name(village)
     except ValueError:
         raise LoiApi(422, 'du_lieu_sai', f'Tên {unit_label} "{village}" không dùng được làm phiên OCR đơn ĐKĐĐ — nhờ quản trị viên sửa tên {unit_label}.',
                      truong='thon') from None
@@ -94,13 +94,13 @@ def kiem_truoc(session, locality_id, code, village):
     open_job = INTAKE._viec_mo(session, locality_id, f'ocr:{session_code}', khoa_hang=True)
     if open_job is not None and open_job.trang_thai == 'dang_lam':
         raise LoiApi(409, 'dang_ocr', f'Máy thợ đang chạy OCR đơn ĐKĐĐ của {unit_label} {village} — chờ xong rồi lưu lại.', thon=[village])
-    code_key = config.khoa_ma_ho_so(code)
+    code_key = config.dossier_code_key(code)
     already_ocr = ma_da_ocr(session, locality_id, code_key)
     if already_ocr:
         raise LoiApi(409, 'trung_ma', cau_da_ocr(code, already_ocr), phien=already_ocr)
     for unit, path in session.execute(select(MODELS.HoSoQuet.don_vi, MODELS.HoSoQuet.duong).where(MODELS.HoSoQuet.dia_ban_id == locality_id,
                                                                                        MODELS.HoSoQuet.loai == 'ddk')):
-        if '/' in path and config.khoa_ma_ho_so(path.split('/', 1)[0]) == code_key:
+        if '/' in path and config.dossier_code_key(path.split('/', 1)[0]) == code_key:
             raise LoiApi(409, 'trung_ma', f'Mã {code} đã có trong hồ sơ đơn ĐKĐĐ chờ OCR của {unit_label} {unit} — không lưu trùng.')
     ocr_session = session.execute(select(MODELS.PhienOcr).where(MODELS.PhienOcr.dia_ban_id == locality_id, MODELS.PhienOcr.ma == session_code)).scalar()
     if ocr_session is not None:
@@ -111,7 +111,7 @@ def kiem_truoc(session, locality_id, code, village):
 def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_card, commune_code):
     """Ghi đơn đã lưu `form_record` (DonDkdd, có tệp đơn) vào phiên ddk_<thôn> của địa bàn `locality`. form_kind, data: ô nhập đã chuẩn hóa
     (nhap_don_form.prepare); id_card: kết quả đọc thẻ của phiên đơn (so, ho_ten, ngay_sinh, gioi_tinh, dia_chi, nguon — {} khi không có).
-    → {'phien', 'so_dong', 'bang': [tên], 'tep': [{ten, sha256}]}. Lỗi → LoiApi (chưa ghi gì — bên gọi bỏ giao dịch)."""
+    → {'phien', 'row_count', 'bang': [tên], 'tep': [{ten, sha256}]}. Lỗi → LoiApi (chưa ghi gì — bên gọi bỏ giao dịch)."""
     config, ingest, review, FORM_SESSION, don_dkdd = _core()
     from ocr import extract
     _, images = RECORDS._image_core()
@@ -121,7 +121,7 @@ def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_
     form_files = [(f'{code} - GCN.pdf', form_record.tep_don_id)] + ([(f'{code} - GT.pdf', form_record.tep_cccd_id)] if form_record.tep_cccd_id else [])
     sha_by_id = dict(session.execute(select(MODELS.Tep.id, MODELS.Tep.sha256).where(MODELS.Tep.id.in_([t for _, t in form_files]))).all())
     ocr_session = RECORDS.lay_phien_ocr(session, locality.id, session_code)
-    code_key = config.khoa_ma_ho_so(code)
+    code_key = config.dossier_code_key(code)
     with tempfile.TemporaryDirectory(prefix='banin_luu_ho_so_') as temp_dir:
         temp_dir = Path(temp_dir)
         source_dir = temp_dir / 'nguon'
@@ -162,12 +162,12 @@ def ghi_phien(session, store, actor, locality, form_record, form_kind, data, id_
         old_manifest, old_summary = ocr_session.manifest, ocr_session.tong_ket
         env = (old_manifest or {}).get('moi_truong') or {'nguon': FORM_SESSION.SOURCE}
         source_name = (old_manifest or {}).get('nguon') or f'dau_vao/bieu_mau_da_ky/{unit_name}'
-        manifest = STEP4.gop_manifest(old_manifest, entries, [], session_code, unit_name, source_name, env, lan=run_info)
+        manifest = STEP4.merge_manifest(old_manifest, entries, [], session_code, unit_name, source_name, env, run_info=run_info)
         manifest['loai'], manifest['dia_ban'] = don_dkdd.DOSSIER_TYPE, (old_manifest or {}).get('dia_ban') or locality.ma
-        all_entries = STEP4._tu_dict(manifest['files'])
+        all_entries = STEP4._from_dict(manifest['files'])
         all_groups = ingest.group_by_dossier(all_entries)
-        stats = {'ho_so': 1, **{k: 0 for k in STEP4.TRANG_KEYS}}
-        summary = STEP4.gop_tong_ket(old_summary, session_code, all_entries, all_groups, rows, stats, env, now, now, {}, {code}, run_info,
+        stats = {'ho_so': 1, **{k: 0 for k in STEP4.PAGE_KEYS}}
+        summary = STEP4.merge_total_result(old_summary, session_code, all_entries, all_groups, rows, stats, env, now, now, {}, {code}, run_info,
                              {'don_vi': unit_name, 'loai': don_dkdd.DOSSIER_TYPE, 'ma_xa': commune_code})
         RECORDS.lay_phien_ocr(session, locality.id, session_code, manifest, summary)
         # dòng bảng đúng dạng máy thợ đọc từ bảng xlsx Bước 4 ghi (read_review full) → Đã kiểm ngay

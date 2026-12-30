@@ -47,7 +47,7 @@ Mục lục
 | 13 | Hồ sơ tiếp nhận | Một hồ sơ chụp từ điện thoại / app, trước khi chuyển thành hồ sơ quét. | `id`; so trùng theo `khoa_ma` | bảng `tn_ho_so` |
 | 14 | Trang | Một trang ảnh của hồ sơ tiếp nhận (GCN hoặc GT); hoặc một trang PDF đã OCR (nằm trong kết quả hồ sơ OCR). | (`ho_so_id`, `loai`, `stt`) | bảng `tn_trang`; trang OCR trong `ho_so.ket_qua.pages[]` |
 | 15 | Hồ sơ OCR | Kết quả Bước 4 của một hồ sơ trong một phiên: chữ từng trang, góc xoay, dòng máy đọc. | (`phien_ocr_id`, `ma`) | bảng `ho_so` + `ho_so_tep`; trên máy: `dot/<phiên>/ho_so/<Mã>/<Mã>.json` |
-| 16 | GCN | Giấy chứng nhận quyền sử dụng đất. **Không có bảng riêng** — nhận theo mã hồ sơ (số phát hành) và các cột C, D, E của dòng rà soát. | mã đã chuẩn hóa (`config.khoa_ma_ho_so`) | `ra_soat_dong`, `da_lam_dong.khoa_ma`, `ban_giao.khoa_ma` |
+| 16 | GCN | Giấy chứng nhận quyền sử dụng đất. **Không có bảng riêng** — nhận theo mã hồ sơ (số phát hành) và các cột C, D, E của dòng rà soát. | mã đã chuẩn hóa (`config.dossier_code_key`) | `ra_soat_dong`, `da_lam_dong.khoa_ma`, `ban_giao.khoa_ma` |
 | 17 | CCCD / giấy tờ tùy thân (GT) | Thẻ căn cước / CMND của chủ sử dụng. **Không có bảng riêng** — các cột I, J, K, L của dòng rà soát; ảnh trong kho tệp. | số định danh | `ra_soat_dong.gia_tri`, `don_mo.ket_qua.cccd`, file `<Mã> - GT.pdf` |
 | 18 | Đơn ĐKĐĐ | Đơn đăng ký đất đai đã lưu ở trang Nhập đơn (thửa chưa có GCN), kèm PDF đơn đã ký và PDF căn cước. | (`dia_ban_id`, `ma_khach`); mã đơn `ma` | bảng `don_dkdd`; đơn đang nhập: `don_mo` |
 | 19 | Dòng rà soát | Một dòng người–thửa của bảng rà soát sau OCR; người kiểm sửa và đặt trạng thái. | (`phien_ocr_id`, `bang`, `ma_dong`) | bảng `ra_soat_dong` (`bang` = `ra_soat.xlsx` cho bảng chính); trên máy: file `Rà soát <thôn>.xlsx` |
@@ -241,7 +241,7 @@ Chỉ liệt kê trường chính. Đủ cột và chú thích: `trung_tam/mo_hi
 
 | Trường | Kiểu | Bắt buộc | Ví dụ giả | Nguồn | DLCN |
 |---|---|---|---|---|---|
-| `bang` | chữ | Có | `ra_soat.xlsx` (bảng chính), `ra_soat_moi_20261120_093000.xlsx` (bảng phụ) | khóa bảng trên máy chủ (`config.khoa_bang`): bảng chính luôn `ra_soat.xlsx`, bảng phụ giữ tên `ra_soat_moi_<giờ>.xlsx`; `Rà soát <thôn>.xlsx` chỉ là tên file trên máy | |
+| `bang` | chữ | Có | `ra_soat.xlsx` (bảng chính), `ra_soat_moi_20261120_093000.xlsx` (bảng phụ) | khóa bảng trên máy chủ (`config.table_key`): bảng chính luôn `ra_soat.xlsx`, bảng phụ giữ tên `ra_soat_moi_<giờ>.xlsx`; `Rà soát <thôn>.xlsx` chỉ là tên file trên máy | |
 | `ma_dong` | chữ ≤ 300 | Có | `AA 123456#1`, `AA 123456#tay1`, `AA 123456#0` (chờ OCR lại) | máy đọc / thêm tay | Gián tiếp |
 | `ma_ho_so` | chữ | Có | `AA 123456` | | Gián tiếp |
 | `trang_thai` | `Chưa kiểm` / `Đã kiểm` / `Loại bỏ` | Có | `Chưa kiểm` | người kiểm | |

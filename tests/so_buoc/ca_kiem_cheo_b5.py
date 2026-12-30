@@ -193,7 +193,7 @@ def nhu_excel(ten):
     return f
 
 
-# sổ đã ghi (kèm sao lưu) rồi mới hỏng ở cap_nhat_so.json: Rust nhường → hoàn tác sổ + sao lưu → Python ghi lại đúng một lần rồi chết
+# sổ đã ghi (kèm sao lưu) rồi mới hỏng ở update_number.json: Rust nhường → hoàn tác sổ + sao lưu → Python ghi lại đúng một lần rồi chết
 them('kc5_b5_nhuong_sau_ghi_so', BA + '|--chi-cap-nhat-so', chuan_bi=xa(thu_muc('dot/ocr_binh_an/log/cap_nhat_so.json')))
 them('kc5_b5_nhuong_sau_ghi_so_ap', AP + '|--chi-cap-nhat-so', chuan_bi=xa(thu_muc('dot/ocr_an_phu/log/cap_nhat_so.json')))
 # báo cáo ngày đã ghi rồi mới hỏng ở bao_cao_ngay.json (đổi tên đè lên thư mục: PermissionError như bản Python)

@@ -121,14 +121,14 @@ def classification_block(progress):
 
 def by_hamlet_sheet(progress):
     """Khối Theo thôn và tờ bản đồ (07 D.63–D.64): một dòng mỗi thôn, dòng (chưa gán thôn) cuối; tờ 2 cấp '1, 3' / '4-6', tờ 3 cấp
-    '<xã cũ>: 11, 13'; biểu đồ B. 'thon_cu' (11/11/2026): thôn cũ gộp vào thôn kèm tờ trước quy đổi, mỗi thôn cũ một dòng — theo
-    thon.json "thon_cu"; 'co_thon_cu' = địa bàn có khai (SPA chỉ hiện cột khi có)."""
+    '<xã cũ>: 11, 13'; biểu đồ B. 'old_village' (11/11/2026): thôn cũ gộp vào thôn kèm tờ trước quy đổi, mỗi thôn cũ một dòng — theo
+    thon.json "old_village"; 'co_thon_cu' = địa bàn có khai (SPA chỉ hiện cột khi có)."""
     by_sheet = progress['theo_to']
     if not by_sheet:
         return None
     old_hamlets = by_sheet.get('thon_cu') or {}
     table = [{'thon': row['thon'] or UNASSIGNED_HAMLET, 'so_thua': row['so_thua'], 'con_quy_chu': row['con_quy_chu'], 'da_thu_gcn': row['da_thu_gcn'],
-             'da_nop_don': row['da_nop_don'], 'con_ho_so': row['con_ho_so'], 'to_2_cap': config.chuoi_day_to(row['to']),
+             'da_nop_don': row['da_nop_don'], 'con_ho_so': row['con_ho_so'], 'to_2_cap': config.sheet_range_string(row['to']),
              'to_3_cap': TD.sheet3_text(row['to3']), 'thon_cu': TD.old_hamlets_text(old_hamlets.get(row['thon'], {}))} for row in by_sheet['thon']]
     chart = chart_data([(row['thon'] or UNASSIGNED_HAMLET, status, count) for row in by_sheet['thon']
                   for status, count in (('Đã thu GCN', row['da_thu_gcn']), ('Đã nộp đơn ĐKĐĐ', row['da_nop_don']),
@@ -223,11 +223,11 @@ def add_snapshots(body, snapshots, period):
 
 # ---------------------------------------------------------------------------------------------- tab Báo cáo ngày
 DAILY_REPORT_COUNT_COLUMNS = ('tong', 'thu_gcn', 'hoan_gcn', 'thu_don', 'hoan_don', 'giao_gcn', 'giao_don')
-OUTSIDE_CODE = 'ngoai'                       # dòng Chưa khớp danh sách phân khai của sheet thôn (scripts/bao_cao_ngay.MA_NGOAI)
+OUTSIDE_CODE = 'ngoai'                       # dòng Chưa khớp danh sách phân khai của sheet thôn (scripts/bao_cao_ngay.CODE_OUTSIDE)
 
 
 def daily_report(content):
-    """Nội dung file BÁO CÁO CÔNG VIỆC (scripts/bao_cao_ngay.doc_noi_dung) → khuôn của tab Báo cáo ngày, các ô công thức tính lại ở đây
+    """Nội dung file BÁO CÁO CÔNG VIỆC (scripts/bao_cao_ngay.read_content) → khuôn của tab Báo cáo ngày, các ô công thức tính lại ở đây
     như trong file (openpyxl không tính công thức): 'tong_hop' mỗi thôn một dòng + 'tong_cong'; 'thon' mỗi thôn sáu dòng loại đất + dòng
     tổng. Số là số nguyên (None = ô nhập tay còn trống), ngày dd/mm/yyyy. 'tong_phan_khai' của thôn = cộng Tổng phải làm sáu dòng loại
     đất (17/11/2026: tự tính từ danh sách phân loại theo thôn — Phân khai 2026 / 2027 nhập tay không còn cộng vào); 'ghi_chu' = dòng
@@ -266,7 +266,7 @@ def daily_report(content):
 
 
 def daily_report_summary(summary_status):
-    """bao_cao_ngay.json của lần cập nhật gần nhất → phần 'tom_tat' của trạng thái tab Báo cáo ngày. LibreOffice không chạy được (engine
+    """bao_cao_ngay.json của lần cập nhật gần nhất → phần 'summary' của trạng thái tab Báo cáo ngày. LibreOffice không chạy được (engine
     None) không phải "công thức lỗi" (07 B.19): tách thành cảnh báo riêng."""
     recalc = summary_status.get('tinh_lai') or {}
     formula_errors = list(recalc.get('loi') or [])[:5]

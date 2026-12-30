@@ -1,7 +1,7 @@
 """Cấp xã của một địa bàn trên máy chủ trung tâm ('Xã' / 'Phường' / 'Đặc khu' / '') và chữ thôn theo cấp cho câu máy chủ trả
 (28/11/2026, người dùng: "đổi những chỗ như vậy sang tdp, cả phường đối với phường, đối với xã thì để là thôn, cả xã"). Cấp lấy như
-config.cap_xa: Địa chỉ 2 cấp ở cột cau_hinh của địa bàn → bảng có sẵn trong chương trình (config.DIA_CHI_2_CAP) → ''. Chữ: config.chu_thon
-/ chu_thon_dau / chu_ca_xa (xã và chưa biết cấp giữ câu cũ). Bản Rust: may_chu tuyen::bao_cao_ngay::cap_xa + loi::thon::chu_thon."""
+config.commune_level_name: Địa chỉ 2 cấp ở cột cau_hinh của địa bàn → bảng có sẵn trong chương trình (config.ADDRESS_2_LEVEL) → ''. Chữ: config.village_owner
+/ first_village_owner / whole_commune_owner (xã và chưa biết cấp giữ câu cũ). Bản Rust: may_chu tuyen::bao_cao_ngay::commune_level_name + loi::thon::village_owner."""
 import sys
 from pathlib import Path
 
@@ -22,8 +22,8 @@ def cap_xa(locality):
         return ''
     config = _config()
     address = (locality.cau_hinh or {}).get('dia_chi_2_cap')
-    address = address if isinstance(address, dict) else (config.DIA_CHI_2_CAP.get(locality.ma) or {})
-    return config._cap_dau(address.get('xa_moi'), config.CAP_XA)
+    address = address if isinstance(address, dict) else (config.ADDRESS_2_LEVEL.get(locality.ma) or {})
+    return config._first_level(address.get('xa_moi'), config.COMMUNE_LEVEL)
 
 
 def cap_xa_id(session, dia_ban_id):
@@ -33,9 +33,9 @@ def cap_xa_id(session, dia_ban_id):
 
 def thon(locality):
     """'thôn' / 'TDP' / 'thôn / TDP' — giữa câu."""
-    return _config().chu_thon(cap_xa(locality))
+    return _config().village_owner(cap_xa(locality))
 
 
 def thon_dau(locality):
     """'Thôn' / 'TDP' / 'Thôn / TDP' — đầu câu."""
-    return _config().chu_thon_dau(cap_xa(locality))
+    return _config().first_village_owner(cap_xa(locality))

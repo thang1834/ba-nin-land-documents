@@ -328,7 +328,7 @@ def chay_script(lenh, goc, ma_dia_ban, giu, moi_dong=None):
     thoát, nhật ký). Mất việc giữa chừng → dừng cả cây."""
     from trung_tam import so_sach as SS
     cfg, _, _ = SS.loi()
-    env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local', 'PYTHONUNBUFFERED': '1'}
+    env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', cfg.STORE_BACKEND_ENV: 'local', 'PYTHONUNBUFFERED': '1'}
     if goc is not None:                                 # vùng tạm (Bước 1, 4); goc None: dữ liệu của chính máy thợ (đổi tên — bộ nhớ đọc mã)
         env.update({cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban})
     co = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == 'win32' else 0
@@ -395,9 +395,9 @@ def chay_buoc_4(goc, tho, ts, giu, workers):
 # ------------------------------------------------------------------------------------------------------------ kiểm thứ máy chủ gửi
 # Máy thợ là máy giữ dữ liệu thật: máy chủ bị chiếm không được mượn máy thợ chạy lệnh lạ hay đọc / ghi tệp ngoài vùng tạm (28/11/2026).
 # Mọi thứ trong _tho.json qua kiem_goi TRƯỚC khi kéo tệp / chạy gì; bản Rust: rust/crates/tho/src/viec.rs (cùng thứ tự kiểm, cùng câu).
-SCRIPT_CHO_PHEP = {'xuat_ban_do.py': ('--bo', '--dgn', '--ghi-de', '--to')}     # script của kế hoạch (may_tho.ke_hoach) máy thợ chạy → cờ nhận
+SCRIPT_CHO_PHEP = {'xuat_ban_do.py': ('--bo', '--dgn', '--ghi-de', '--to')}     # script của kế hoạch (may_tho.plan) máy thợ chạy → cờ nhận
 SHA256_RE = re.compile(r'[0-9a-f]{64}')
-TEN_WINDOWS_CAM = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}   # = config._TEN_WINDOWS_CAM
+TEN_WINDOWS_CAM = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}   # = config._WINDOWS_FORBIDDEN_NAMES
 
 
 def thanh_phan_la(x):
@@ -529,8 +529,8 @@ def doc_cac_bang(dot):
     _, review = RS.loi()
     import config
     out = {}
-    for f in config.cac_bang_ra_soat(dot):
-        out[config.khoa_bang(f.name)] = {str(d.get('_id') or ''): d for d in review.read_review(f, full=True)}
+    for f in config.review_tables(dot):
+        out[config.table_key(f.name)] = {str(d.get('_id') or ''): d for d in review.read_review(f, full=True)}
     return out
 
 
@@ -588,8 +588,8 @@ def lam_ocr(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_buoc_4):
                 giu.bao(1 + 8 * i / len(tho['tep']), f'Đang kéo hồ sơ quét {i}/{len(tho["tep"])}')
         nguon = trong_vung(goc, tho['thu_muc_nguon'])
         anh_nguon = anh_thu_muc(nguon)
-        dd = cfg.duong_dan(goc, tho['ma_dia_ban'])
-        dot = cfg.thu_muc_dot(tho['ma_phien'], dot_dir=dd['DOT_DIR'])['DOT']
+        dd = cfg.paths(goc, tho['ma_dia_ban'])
+        dot = cfg.batch_folder(tho['ma_phien'], batch_dir=dd['BATCH_DIR'])['BATCH']
         bang_truoc = doc_cac_bang(dot)
         json_truoc = {p.relative_to(dot).as_posix(): bam(p) for p in dot.glob('ho_so/*/*.json')} if dot.is_dir() else {}
         tk = dot / 'tong_ket.json'
@@ -794,7 +794,7 @@ def bao_thong_tin(mc, cac_loai):
 
 def thu_muc_viec(ts, v=None):
     """Thư mục của việc đổi tên trên máy này; ngoài thư mục gốc đã khai / không có → ValueError (câu cho người dùng).
-    Việc mang `duong_dan` (thư mục BẤT KỲ trên máy — 18/11/2026, chỉ quản trị viên xếp): máy thợ tự kiểm, không tin máy chủ — chỉ nhận khi
+    Việc mang `paths` (thư mục BẤT KỲ trên máy — 18/11/2026, chỉ quản trị viên xếp): máy thợ tự kiểm, không tin máy chủ — chỉ nhận khi
     việc nhắm đúng máy này và do CHÍNH chủ máy thợ xếp (v.nguoi_tao_id = người sở hữu khóa thợ, GET /toi lúc chạy), đường dẫn tuyệt đối,
     là thư mục có thật."""
     if ts.get('duong_dan'):

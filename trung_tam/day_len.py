@@ -326,8 +326,8 @@ def day_ho_so_quet(gui, db_id, goc, ma, cac_don_vi, loai='gcn', bo_khac=False, i
     """Đẩy thư mục hồ sơ quét chờ OCR của các đơn vị (dau_vao/ho_so_quet/<đơn vị>/, đơn ĐKĐĐ: dau_vao/bieu_mau_da_ky/<thôn>/) lên máy
     chủ → [(mục, câu lỗi)]."""
     cfg, _, _ = SS.loi()
-    dd = cfg.duong_dan(goc, ma)
-    goc_nguon = Path(dd['INPUT_BIEU_MAU_DA_KY' if loai == 'ddk' else 'INPUT_HO_SO'])
+    dd = cfg.paths(goc, ma)
+    goc_nguon = Path(dd['INPUT_SIGNED_FORMS' if loai == 'ddk' else 'INPUT_DOSSIER'])
     hong = []
 
     def thu(muc, ham):
@@ -362,7 +362,7 @@ def day_tep(gui, db_id, goc, ma, cac_duong, in_ra=print, ghi_de_bao_cao_ngay=Fal
     lỗi)]. File bao_cao_ngay/ vừa được sửa ở tab Báo cáo ngày của bản web và khác bản của máy này → máy chủ giữ bản của nó (mục 'Báo cáo
     ngày' không đẩy được) trừ khi ghi_de_bao_cao_ngay. thieu_im: đường dẫn không có trên máy thì bỏ qua, không báo (phần tệp gốc)."""
     cfg, _, _ = SS.loi()
-    thu_muc = Path(cfg.duong_dan(goc, ma)['DIA_BAN_PATH']).parent
+    thu_muc = Path(cfg.paths(goc, ma)['LOCALITY_PATH']).parent
     hong = []
 
     def thu(muc, ham):
@@ -422,14 +422,14 @@ def tep_goc(dd, goc, ma, ban_do=True, phien_b1=()):
     """Đường dẫn (trong thư mục địa bàn) của phần tệp gốc mỗi lượt đẩy: Excel đầu vào; khi đẩy bản đồ thêm .dgn gốc, thư mục bản đồ, danh
     sách phân loại của các phiên Bước 1 `phien_b1`."""
     cfg, _, _ = SS.loi()
-    thu_muc = Path(cfg.duong_dan(goc, ma)['DIA_BAN_PATH']).parent
+    thu_muc = Path(cfg.paths(goc, ma)['LOCALITY_PATH']).parent
 
     def tuong_doi(k):
         return Path(dd[k]).relative_to(thu_muc).as_posix()
     out = [tuong_doi('INPUT_EXCEL')]
     if ban_do:
-        out += [tuong_doi('INPUT_BAN_DO'), tuong_doi('BAN_DO_DIR')]
-        out += [Path(cfg.thu_muc_dot(p, dot_dir=dd['DOT_DIR'])['PHAN_LOAI']).relative_to(thu_muc).as_posix() for p in dict.fromkeys(phien_b1)]
+        out += [tuong_doi('INPUT_MAP'), tuong_doi('MAP_DIR')]
+        out += [Path(cfg.batch_folder(p, batch_dir=dd['BATCH_DIR'])['CLASSIFICATION']).relative_to(thu_muc).as_posix() for p in dict.fromkeys(phien_b1)]
     return out
 
 
@@ -438,7 +438,7 @@ def day_luu_tru(gui, db_id, goc, ma, in_ra=print):
     dẫn> → [(mục, câu lỗi)]. File máy chủ đã có (ở bất kỳ đâu) không ghi thêm."""
     from concurrent.futures import ThreadPoolExecutor
     cfg, _, _ = SS.loi()
-    thu_muc = Path(cfg.duong_dan(goc, ma)['DIA_BAN_PATH']).parent
+    thu_muc = Path(cfg.paths(goc, ma)['LOCALITY_PATH']).parent
     hong, nhan = [], 'lưu trữ'
 
     def thu(muc, ham):
@@ -482,7 +482,7 @@ def don_may(dd):
     from core import ky_bu as late_signature
     from core import so_don as SD
     from ocr import ingest
-    goc = Path(dd['NHAP_DON_DIR'])
+    goc = Path(dd['FORM_ENTRY_DIR'])
     so = SD.SavedFormStore(goc)
     out = []
     for ngay in sorted(so.days()):
@@ -498,7 +498,7 @@ def don_may(dd):
             bam, tep = {}, {}
             if not xoa:
                 try:
-                    tm = cfg.thu_muc_nguon_ddk(thon, dd['INPUT_BIEU_MAU_DA_KY']) / ingest.dossier_folder_name(cfg.nfc(ma))
+                    tm = cfg.dkdd_source_folder(thon, dd['INPUT_SIGNED_FORMS']) / ingest.dossier_folder_name(cfg.nfc(ma))
                 except ValueError:
                     tm = None
                 ten = ingest.dossier_folder_name(cfg.nfc(ma)) if tm else ''
@@ -563,7 +563,7 @@ def day_so_don(gui, db_id, dd, thu, hong, in_ra=print, ghi_de=False):
 
 def cac_don_vi_co_nguon(goc, ma, loai='gcn'):
     cfg, _, _ = SS.loi()
-    thu_muc = Path(cfg.duong_dan(goc, ma)['INPUT_BIEU_MAU_DA_KY' if loai == 'ddk' else 'INPUT_HO_SO'])
+    thu_muc = Path(cfg.paths(goc, ma)['INPUT_SIGNED_FORMS' if loai == 'ddk' else 'INPUT_DOSSIER'])
     return sorted(d.name for d in thu_muc.iterdir() if d.is_dir() and not d.name.startswith(('.', '_'))) if thu_muc.is_dir() else []
 
 
@@ -578,12 +578,12 @@ def keo_quy_chu(gui, goc, ma, db_id, thu, hong, in_ra=print):
     ds = thu('quy chủ trên máy chủ', lambda: gui('GET', f'/api/v1/nhap/dia-ban/{db_id}/ban-do/quy-chu-sua'))
     if not ds:
         return
-    dd = cfg.duong_dan(goc, ma)
-    p_nk = Path(dd['BAN_DO_NHAT_KY'])
+    dd = cfg.paths(goc, ma)
+    p_nk = Path(dd['MAP_JOURNAL'])
     try:
-        moi = BDT.dong_nhat_ky_tu_may_chu(ds, QC.doc_nhat_ky(p_nk))
+        moi = BDT.dong_nhat_ky_tu_may_chu(ds, QC.read_journal(p_nk))
         if moi:
-            QC.ghi_nhat_ky(p_nk, moi)
+            QC.write_journal(p_nk, moi)
     except PermissionError:
         hong.append(('quy chủ trên máy chủ', f'{p_nk.name} đang mở trong Excel'))
         in_ra(f'✗ quy chủ trên máy chủ: {p_nk.name} đang mở trong Excel — đóng Excel rồi chạy lại')
@@ -595,16 +595,16 @@ def keo_quy_chu(gui, goc, ma, db_id, thu, hong, in_ra=print):
     if not moi:
         in_ra(f'✓ quy chủ trên máy chủ: {len(ds)} thửa, máy này đã có đủ')
         return
-    phien_tdp = {cfg.chuan_tdp(t): (t, cac[0]) for t, cac in paths.list_tdp(include_unassigned=True, dot_dir=dd['DOT_DIR']).items()}
+    phien_tdp = {cfg.normalize_tdp(t): (t, cac[0]) for t, cac in paths.list_tdp(include_unassigned=True, dot_dir=dd['BATCH_DIR']).items()}
     so_o, ghi, loi = 0, 0, []
-    for k in sorted({cfg.chuan_tdp(d['TDP']) for d in moi if d['Sheet'] != QC.NGOAI_DS}):     # thửa ngoài danh sách: chỉ nhật ký
+    for k in sorted({cfg.normalize_tdp(d['TDP']) for d in moi if d['Sheet'] != QC.OUTSIDE_LIST}):     # thửa ngoài danh sách: chỉ nhật ký
         if k not in phien_tdp:
             loi.append(f'TDP {k or "(chưa gắn)"} không có phiên Bước 1 trên máy này')
             continue
         tdp, phien = phien_tdp[k]
-        f = cfg.thu_muc_dot(phien, dd['DOT_DIR'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
+        f = cfg.batch_folder(phien, dd['BATCH_DIR'])['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE
         try:
-            kq = QC.ap_dung(f, p_nk, tdp)
+            kq = QC.apply_use(f, p_nk, tdp)
         except PermissionError:
             loi.append(f'{f.name} của phiên {phien} đang mở trong Excel')
             continue
@@ -613,7 +613,7 @@ def keo_quy_chu(gui, goc, ma, db_id, thu, hong, in_ra=print):
             continue
         so_o += kq['o']
         ghi += bool(kq['o'])
-    in_ra(f'✓ quy chủ trên máy chủ: kéo về {len(moi)} ô của {len({d[QC.COT_MA] for d in moi})} thửa vào nhật ký quy chủ, '
+    in_ra(f'✓ quy chủ trên máy chủ: kéo về {len(moi)} ô của {len({d[QC.COLUMN_CODE] for d in moi})} thửa vào nhật ký quy chủ, '
           f'ghi {so_o} ô vào {ghi} file phân loại')
     for cau in loi:
         hong.append(('quy chủ trên máy chủ', cau))
@@ -774,8 +774,8 @@ def keo_khai_bao(gui, goc, ma, in_ra=print):
     from datetime import datetime
     cfg = SS.loi()[0]
     kb = gui('GET', f'/api/v1/nhap/dia-ban?ma={ma}')
-    dd = cfg.duong_dan(goc, ma)
-    f_db, f_thon = Path(dd['DIA_BAN_PATH']), Path(dd['THON_PATH'])
+    dd = cfg.paths(goc, ma)
+    f_db, f_thon = Path(dd['LOCALITY_PATH']), Path(dd['VILLAGE_PATH'])
     co = [f for f in (f_db, f_thon) if f.is_file()]
     if co:
         luu = Path(goc) / 'data' / '_he_thong' / 'sao_luu_khai_bao' / f'{ma.replace("/", "_")}_{datetime.now():%Y%m%d_%H%M%S}'
@@ -784,17 +784,17 @@ def keo_khai_bao(gui, goc, ma, in_ra=print):
             shutil.copy2(f, luu / f.name)
         in_ra(f'  bản đang có của máy này đã chép sang {luu}')
     ch = kb.get('cau_hinh') or {}
-    may = cfg.doc_json_de_sua(f_db)                   # dia_ban.json hỏng → dừng ở đây, chưa ghi gì
-    cfg.luu_ten(kb['ten_tinh'], kb['ten_xa'], f_db)
+    may = cfg.read_json_for_edit(f_db)                   # dia_ban.json hỏng → dừng ở đây, chưa ghi gì
+    cfg.save_name(kb['ten_tinh'], kb['ten_xa'], f_db)
     if kb.get('ma_xa'):
-        cfg.luu_ma_xa(kb['ma_xa'], f_db)
-    for khoa, luu in (('dia_chi_2_cap', cfg.luu_dia_chi_2_cap), ('quy_doi_to', cfg.luu_quy_doi_to)):
+        cfg.save_commune_code(kb['ma_xa'], f_db)
+    for khoa, luu in (('dia_chi_2_cap', cfg.save_two_level_address), ('quy_doi_to', cfg.save_sheet_conversion)):
         v = ch.get(khoa)
         if may.get(khoa) != v:                        # chỉ ghi khóa khác máy chủ (khóa giống thì để nguyên như file đang ghi)
             luu(v if isinstance(v, dict) else None, f_db)
     thon = sorted(kb['thon'], key=lambda t: t.get('thu_tu', 0))
-    ds = cfg.luu_thon([t['ten'] for t in thon], thon_path=f_thon, input_ho_so=dd['INPUT_HO_SO'],
-                      to_ban_do={t['ten']: t.get('to_ban_do') or [] for t in thon}, thon_cu={t['ten']: t.get('thon_cu') or {} for t in thon})
+    ds = cfg.save_villages([t['ten'] for t in thon], village_path=f_thon, input_dossier=dd['INPUT_DOSSIER'],
+                      sheet_map={t['ten']: t.get('to_ban_do') or [] for t in thon}, old_village={t['ten']: t.get('thon_cu') or {} for t in thon})
     in_ra(f'✓ khai báo địa bàn {ma}: đã lấy bản của máy chủ về máy này — {kb["ten_xa"]}, {kb["ten_tinh"]}; {len(ds)} thôn')
 
 
@@ -819,7 +819,7 @@ def keo_ra_soat(gui, goc, ma, cac_phien, in_ra=print):
         in_ra(f'✗ địa bàn {ma}: máy chủ chưa có địa bàn này')
         return [('địa bàn', 'máy chủ chưa có địa bàn này')]
     tren_may_chu = {p['ma']: p for p in gui('GET', f'/api/v1/dia-ban/{db_id}/phien-ocr')}
-    dot = Path(cfg.duong_dan(goc, ma)['DOT_DIR'])
+    dot = Path(cfg.paths(goc, ma)['BATCH_DIR'])
     luc = f'{datetime.now():%Y%m%d_%H%M%S}'
     for ma_phien in cac_phien:
         nhan = f'phiên {ma_phien}'
@@ -830,7 +830,7 @@ def keo_ra_soat(gui, goc, ma, cac_phien, in_ra=print):
             hong.append((nhan, loi))
             in_ra(f'✗ {nhan}: {loi}')
             continue
-        dang_co = {cfg.khoa_bang(f.name): f for f in cfg.cac_bang_ra_soat(thu_muc)}
+        dang_co = {cfg.table_key(f.name): f for f in cfg.review_tables(thu_muc)}
         for b in po['bang']:
             muc = f'{nhan} — bảng {b["ten"]}'
             tep = dang_co.get(b['ten']) or thu_muc / b['ten']
@@ -867,7 +867,7 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
     cfg, ban_giao, da_lam = SS.loi()
     tio, _ = TD.loi()
     _, review = RS.loi()
-    dd = cfg.duong_dan(goc, ma)
+    dd = cfg.paths(goc, ma)
     hong = []
 
     def thu(muc, ham):
@@ -895,7 +895,7 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
               f'sửa {len(kq["sua"])}' + (f', xóa {len(kq["xoa"])}' if kq.get('xoa') else ''))
 
     try:
-        dl = da_lam.doc(dd['DIA_BAN_PATH'], dd['INPUT_EXCEL'])
+        dl = da_lam.read(dd['LOCALITY_PATH'], dd['INPUT_EXCEL'])
     except da_lam.DaLamLoi as e:
         dl = None
         hong.append(('danh sách đã làm', str(e)))
@@ -919,7 +919,7 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
         if kq:
             in_ra(f'✓ sổ bàn giao: {kq["so_dong"]} dòng')
 
-    so_td = Path(dd['THEO_DOI_PATH'])
+    so_td = Path(dd['TRACKING_PATH'])
     if so_td.is_file():
         thieu, theo_tab = [], {}
         for tab in tio.parcel_sheets(so_td):
@@ -938,7 +938,7 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
     hong += day_tep(gui, db_id, goc, ma, tep_goc(dd, goc, ma, ban_do, phien_b1), in_ra, bo=BO_GOC, nhan='tệp gốc', thieu_im=True)
 
     for ma_phien in cac_phien:
-        dot = cfg.thu_muc_dot(ma_phien, dot_dir=dd['DOT_DIR'])['DOT']
+        dot = cfg.batch_folder(ma_phien, batch_dir=dd['BATCH_DIR'])['BATCH']
         nhan = f'phiên {ma_phien}'
         if not dot.is_dir():
             hong.append((nhan, 'không có thư mục phiên trên máy này'))
@@ -951,22 +951,22 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
         # --- hồ sơ: băm PDF, hỏi máy chủ thiếu tệp nào, tải lên phần thiếu, rồi gửi JSON theo lô
         day_ho_so(gui, po['id'], dot, nhan, thu, bo_qua_tep=bo_qua_tep, in_ra=in_ra)
         # --- bảng rà soát
-        for tep_bang in cfg.cac_bang_ra_soat(dot):
+        for tep_bang in cfg.review_tables(dot):
             try:
                 dong = [RS.dong_ra_json(d) for d in review.read_review(tep_bang, full=True)]
             except SystemExit as e:
                 hong.append((f'{nhan} — bảng {tep_bang.name}', str(e)))
                 in_ra(f'✗ {nhan} — bảng {tep_bang.name}: {e}')
                 continue
-            kq = thu(f'{nhan} — bảng {tep_bang.name}', lambda: gui('PUT', f'/api/v1/nhap/phien-ocr/{po["id"]}/bang/{cfg.khoa_bang(tep_bang.name)}',
+            kq = thu(f'{nhan} — bảng {tep_bang.name}', lambda: gui('PUT', f'/api/v1/nhap/phien-ocr/{po["id"]}/bang/{cfg.table_key(tep_bang.name)}',
                                                                    json={'dong': dong, 'ghi_de': ghi_de}))
             if kq:
                 in_ra(f'✓ {nhan} — bảng {tep_bang.name}: {kq["so_dong"]} dòng')
         # --- báo cáo Bước 5 đã xuất của phiên (trang Tiến độ của bản web đếm như bản trên máy)
-        td = cfg.thu_muc_dot(ma_phien, dot_dir=dd['DOT_DIR'])
-        day_bao_cao(gui, db_id, bao_cao_may(td['BAO_CAO'], td['LOG'], ma_phien), f'{nhan} — báo cáo Bước 5', thu, in_ra)
+        td = cfg.batch_folder(ma_phien, batch_dir=dd['BATCH_DIR'])
+        day_bao_cao(gui, db_id, bao_cao_may(td['REPORT'], td['LOG'], ma_phien), f'{nhan} — báo cáo Bước 5', thu, in_ra)
 
-    day_bao_cao(gui, db_id, bao_cao_may(dd['BAO_CAO_OCR_DIR'], Path(dd['BAO_CAO_OCR_DIR']) / 'log'), 'báo cáo gom cả xã', thu, in_ra)
+    day_bao_cao(gui, db_id, bao_cao_may(dd['OCR_REPORT_DIR'], Path(dd['OCR_REPORT_DIR']) / 'log'), 'báo cáo gom cả xã', thu, in_ra)
     from core import tien_do                          # ui/ đã trong sys.path (RS.loi ở trên)
     moc = tien_do.read_snapshots(dd)
     if moc:
@@ -979,19 +979,19 @@ def day(gui, goc, ma, cac_phien=(), ghi_de=False, bo_qua_tep=False, in_ra=print,
 
 def cac_phien_co_bang(goc, ma):
     cfg, _, _ = SS.loi()
-    dot = Path(cfg.duong_dan(goc, ma)['DOT_DIR'])
-    return sorted(d.name for d in dot.iterdir() if d.is_dir() and cfg.cac_bang_ra_soat(d)) if dot.is_dir() else []
+    dot = Path(cfg.paths(goc, ma)['BATCH_DIR'])
+    return sorted(d.name for d in dot.iterdir() if d.is_dir() and cfg.review_tables(d)) if dot.is_dir() else []
 
 
 def chay_rust(argv):
     """BANIN_LENH_RUST có day-len và có nhị phân (scripts/lenh_rust.py): chạy `banin day-len <argv>` → mã thoát; None khi tắt hay lệnh
-    Rust nhường (lenh_rust.MA_NHUONG — chưa in / gửi gì, hoặc dừng giữa lượt khi kéo quy chủ về: đẩy lại không tạo trùng) → bản Python
+    Rust nhường (lenh_rust.CODE_YIELD — chưa in / gửi gì, hoặc dừng giữa lượt khi kéo quy chủ về: đẩy lại không tạo trùng) → bản Python
     chạy cả lượt; nhị phân không chạy được (OSError, như thong_bao_kq._export_rust) → một dòng cảnh báo, bản Python chạy."""
     import logging
     import subprocess
     RS.loi()                                          # scripts/ vào sys.path
     import lenh_rust
-    tep = lenh_rust.nhi_phan('day-len')
+    tep = lenh_rust.second_part('day-len')
     if not tep:
         return None
     try:
@@ -999,7 +999,7 @@ def chay_rust(argv):
     except OSError as e:
         logging.getLogger('lenh_rust').warning('không chạy được %s (%s) — chạy bản Python', tep, type(e).__name__)
         return None
-    return None if ma == lenh_rust.MA_NHUONG else ma
+    return None if ma == lenh_rust.CODE_YIELD else ma
 
 
 def main(argv=None):

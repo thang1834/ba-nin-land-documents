@@ -15,7 +15,7 @@ use sqlx::postgres::PgRow;
 
 use super::than::{Chu, Co, Than, mau};
 use super::{Ghi, NhatKy, TraLoi, tra};
-use crate::bang_py::QUY_DOI_TO;
+use crate::bang_py::SHEET_CONVERSION;
 use crate::loi_api::{Kq, Loi, api, khong_co};
 use crate::tuyen::ra_soat_dong::viec_json;
 
@@ -305,7 +305,7 @@ fn ten_xa_cu(qd: Option<&Value>, ma: &str) -> Kq<Vec<String>> {
     let san;
     let bang = match qd {
         Some(v @ Value::Object(_)) => v,
-        _ => match QUY_DOI_TO.iter().find(|x| x.0 == ma) {
+        _ => match SHEET_CONVERSION.iter().find(|x| x.0 == ma) {
             Some(x) => {
                 san = serde_json::from_str::<Value>(x.1).map_err(|_| Loi::Nhuong("bảng quy đổi dạng lạ"))?;
                 &san

@@ -29,9 +29,9 @@ def _rows(text, gt=(), files=None):
 @pytest.fixture
 def cam_ly(monkeypatch, tmp_path):
     """Địa bàn Cẩm Lý (bảng quy đổi tờ, địa chỉ 2 cấp) với danh sách thôn giả."""
-    monkeypatch.setattr(config, 'DIA_BAN', 'bac_ninh/cam_ly')
-    monkeypatch.setattr(config, 'doc_thon', lambda *a, **k: ['An Đức', 'Chợ Sa', 'Vũ Xá', 'Đan Hội'])
-    monkeypatch.setattr(config, 'doc_thon_cu', lambda *a, **k: {})
+    monkeypatch.setattr(config, 'LOCALITY', 'bac_ninh/cam_ly')
+    monkeypatch.setattr(config, 'read_villages', lambda *a, **k: ['An Đức', 'Chợ Sa', 'Vũ Xá', 'Đan Hội'])
+    monkeypatch.setattr(config, 'read_old_villages', lambda *a, **k: {})
 
 
 # ---------------------------------------------------------------- THÔNG TIN GCN: C, D, E
@@ -241,9 +241,9 @@ def test_gt_nguoi_khac_q_khong_doi_duoc_2_cap_giu_nhu_the(cam_ly):
 
 
 def test_q_thon_cu_gop_theo_thon_json(cam_ly, monkeypatch):
-    """14/11/2026: thôn cũ đã gộp ghi ở khóa "thon_cu" của thon.json (Mỹ Sơn → Liên Phong) cũng đổi sang 2 cấp; thôn cũ "(một phần)"
+    """14/11/2026: thôn cũ đã gộp ghi ở khóa "old_village" của thon.json (Mỹ Sơn → Liên Phong) cũng đổi sang 2 cấp; thôn cũ "(một phần)"
     ở hai thôn mới thì không tự đổi."""
-    monkeypatch.setattr(config, 'doc_thon_cu', lambda *a, **k: {
+    monkeypatch.setattr(config, 'read_old_villages', lambda *a, **k: {
         'Liên Phong': {'Liên Phong': [], 'Mỹ Sơn': ['1']}, 'Vũ Xá': {'Hoàng Lạt (một phần)': []}, 'Hoàng Lạt': {'Hoàng Lạt (một phần)': []}})
     assert dia_chi.two_levels('Mỹ Sơn, Cẩm Lý, Lục Nam, Bắc Giang')['X'] == 'Thôn Liên Phong, Xã Cẩm Lý, Thành phố Bắc Ninh'
     tach = dia_chi.two_levels('Thôn Hoàng Lạt, xã Vũ Xá, huyện Lục Nam')
@@ -463,7 +463,7 @@ def test_q_dia_chi_2_cap(cam_ly):
 def test_q_thon_cu_tach_khong_tu_doi(cam_ly, monkeypatch):
     """Thôn cũ tách về nhiều thôn mới ('thon_doi' ghi danh sách — Hoàng Lạt cũ → Vũ Xá + Hoàng Lạt, 13/11/2026): địa chỉ không nói phần
     nào nên không tự đổi dù tên trùng một thôn mới; danh sách một phần tử thì đổi như chuỗi."""
-    cfg = {**config.DIA_CHI_2_CAP['bac_ninh/cam_ly'], 'thon_doi': {'Hoàng Lạt': ['Vũ Xá', 'Hoàng Lạt'], 'Dăm': ['Vũ Xá']}}
+    cfg = {**config.ADDRESS_2_LEVEL['bac_ninh/cam_ly'], 'thon_doi': {'Hoàng Lạt': ['Vũ Xá', 'Hoàng Lạt'], 'Dăm': ['Vũ Xá']}}
     monkeypatch.setattr(dia_chi, '_config', lambda: cfg)
     tach = dia_chi.two_levels('Thôn Hoàng Lạt, xã Vũ Xá, huyện Lục Nam')
     assert tach == {'X': 'Thôn Hoàng Lạt, xã Vũ Xá, huyện Lục Nam', 'ok': False,
@@ -637,5 +637,5 @@ def test_chu_da_mat_thua_ke_can_xac_minh():
 
 
 def test_ma_xa_viet_yen_07777():
-    assert config.MA_XA_MAC_DINH['bac_ninh/viet_yen'] == '07777'
-    assert config.doc_ma_xa(dia_ban='bac_ninh/viet_yen') == '07777'
+    assert config.DEFAULT_COMMUNE_CODE['bac_ninh/viet_yen'] == '07777'
+    assert config.read_commune_code(locality='bac_ninh/viet_yen') == '07777'

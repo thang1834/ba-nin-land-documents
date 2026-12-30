@@ -29,7 +29,7 @@ from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 COT_MA = 'Mã tờ-thửa'
-COT_SUA = ('Tên chủ', 'Ghi chú', 'Thông tin chủ')           # = scripts/quy_chu.COT_SUA = trung_tam/ban_do.COT_QUY_CHU
+COT_SUA = ('Tên chủ', 'Ghi chú', 'Thông tin chủ')           # = scripts/quy_chu.COLUMN_EDIT = trung_tam/ban_do.COT_QUY_CHU
 COT_HO_SO = 'Tên hồ sơ'
 TO_VANG = PatternFill('solid', fgColor='FFF2CC')            # cả dòng thửa đã có hồ sơ
 CHU_QUY_CHU = Font(color='C00000', bold=True)               # ô đã quy chủ

@@ -576,7 +576,7 @@ def test_chuoi_yeu_cau_ghi_trung_ban_python(may):
     from .test_cua_rust_tho_buoc_1 import TUYEN as THO_BUOC_1      # Bước 1 trên máy chủ (cây tệp, phan_loai.json trong kho): file đó
     from .test_cua_rust_tho_xep_ocr import TUYEN as THO_XEP_OCR      # xếp việc Bước 4 (hồ sơ quét, máy thợ, chia lô): file đó
     from .test_cua_rust_dang_nhap import TUYEN as DANG_NHAP      # đăng nhập Google / mã ghép (khóa ký giả, Google giả): file đó
-    from .test_cua_rust_doi_ten_ke_hoach import TUYEN as KE_HOACH_DOI_TEN      # bảng kế hoạch đổi tên (việc đã xong có ket_qua.ke_hoach): file đó
+    from .test_cua_rust_doi_ten_ke_hoach import TUYEN as KE_HOACH_DOI_TEN      # bảng kế hoạch đổi tên (việc đã xong có ket_qua.plan): file đó
     from .test_cua_rust_nhap_dia_ban_don import TUYEN as DB_DON      # khai báo địa bàn, sổ đơn máy quản trị, ô Tổng hợp thửa: file đó
     from .test_cua_rust_nhap_don_word_phien import TUYEN as WORD_PHIEN      # Word đơn đã lưu, phiên đơn, phiếu kê thửa: file đó
     from .test_cua_rust_nhap_don_luu import TUYEN as DON_LUU      # mở đơn đã lưu, dựng đơn chi_kiem: file đó
@@ -906,7 +906,7 @@ def test_ket_noi_cua_sach_sau_chuoi_yeu_cau(may):
 
 @pytest.mark.parametrize('dau, sau', [('rs', 'py'), ('py', 'rs')])
 def test_hai_nguoi_sua_cung_ban_mot_thang_mot_409(may, dau, sau):
-    """Khóa lạc quan khi Python và cửa cùng sửa một thôn từ cùng phien_ban: đúng một lần ghi (200), lần kia 409 kèm `hien_tai` = bản vừa ghi."""
+    """Khóa lạc quan khi Python và cửa cùng sửa một thôn từ cùng phien_ban: đúng một lần ghi (200), lần kia 409 kèm `current` = bản vừa ghi."""
     c = _gieo(may)
     id_ = _dem(may, "SELECT id FROM thon WHERE ten = 'Alpha'")
     cho = "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"

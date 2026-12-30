@@ -2,7 +2,7 @@
 
 1. Khóa lạc quan (bảng có mixin CoPhienBan):
    cap_nhat — UPDATE … WHERE id = … AND phien_ban = <bản app đã đọc>, tăng phien_ban, sua_luc = now(); xoa — DELETE … WHERE cùng điều
-   kiện. Không dòng nào khớp (người khác vừa sửa) → 409 du_lieu_doi kèm `hien_tai` (bản mới nhất) để app cho người dùng so và chọn;
+   kiện. Không dòng nào khớp (người khác vừa sửa) → 409 du_lieu_doi kèm `current` (bản mới nhất) để app cho người dùng so và chọn;
    không bao giờ đè mất sửa của người khác. Bản ghi không có → 404.
 
 2. Chống gửi trùng (header Idempotency-Key, bảng khoa_lap): app sinh một khóa (UUID) cho mỗi thao tác ghi và gửi lại đúng khóa đó khi
@@ -43,7 +43,7 @@ def _raise_conflict(session, model, id_, to_json):
 
 
 def cap_nhat(session, model, id_, read_version, changes, to_json):
-    """→ bản ghi sau khi sửa. to_json(bản ghi) → dict gửi app (dùng cho `hien_tai` của 409)."""
+    """→ bản ghi sau khi sửa. to_json(bản ghi) → dict gửi app (dùng cho `current` của 409)."""
     result = session.execute(update(model).where(model.id == id_, model.phien_ban == read_version)
                        .values(**changes, phien_ban=model.phien_ban + 1, sua_luc=func.now())
                        .returning(model.id))

@@ -31,7 +31,7 @@ def area(pts):
     return s / 2.0
 
 
-@loi_rust.chon('tam')
+@loi_rust.choose('tam')
 def center(pts):
     """Tâm hình học (centroid) của đa giác; suy biến thì trả trung bình các đỉnh."""
     a = area(pts)
@@ -209,7 +209,7 @@ def split_intersections(segment, tolerance=TOLERANCE, o=GRID_CELL):
     return result
 
 
-@loi_rust.chon('dung_da_giac')
+@loi_rust.choose('dung_da_giac')
 def build_polygons(segment, tolerance=TOLERANCE, join_tolerance=JOIN_TOLERANCE, split_cut=False):
     """
     doan: danh sách đường gấp khúc [[(x, y), ...], ...] (đoạn thẳng, linestring, hoặc shape đã khép kín).

@@ -164,11 +164,11 @@ def cac_bang(session, ocr_session_ids):
 # ------------------------------------------------------------------------------------------------------------ nhập bảng xlsx
 def dia_chi_thon(session, locality):
     """Địa chỉ 2 cấp của từng thôn của địa bàn trong CSDL — gợi ý ô Địa chỉ của form rà soát, đúng như ra_soat.hamlet_addresses() của giao
-    diện trên máy: xã / tỉnh mới theo "dia_chi_2_cap" của dia_ban.json (cột cau_hinh) → config.DIA_CHI_2_CAP → tên có dấu của địa bàn."""
+    diện trên máy: xã / tỉnh mới theo "two_level_address" của dia_ban.json (cột cau_hinh) → config.ADDRESS_2_LEVEL → tên có dấu của địa bàn."""
     core, _ = loi()
     config = (locality.cau_hinh or {}).get('dia_chi_2_cap')
     if not isinstance(config, dict):
-        config = core.paths.config.DIA_CHI_2_CAP.get(locality.ma)
+        config = core.paths.config.ADDRESS_2_LEVEL.get(locality.ma)
     commune, province = (config.get('xa_moi'), config.get('tinh_moi')) if config else (locality.ten_xa, locality.ten_tinh)
     villages = session.execute(select(MODELS.Thon.ten).where(MODELS.Thon.dia_ban_id == locality.id)
                                .order_by(MODELS.Thon.thu_tu, MODELS.Thon.id)).scalars().all()

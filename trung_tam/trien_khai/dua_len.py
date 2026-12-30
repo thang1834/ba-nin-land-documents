@@ -87,7 +87,7 @@ def doc_nguon(tep):
 
 
 def kiem_bo(thu_muc, cay, can=BO_RUST, khoa_cay='cay_rust', nhan='bộ Rust', cay_ten='rust/'):
-    """Kiểm bộ Rust trong thu_muc (dạng artifact của rust.yml): đủ nhị phân `can` (mặc định bộ Oracle; bộ máy thợ Windows:
+    """Kiểm bộ Rust trong folder (dạng artifact của rust.yml): đủ nhị phân `can` (mặc định bộ Oracle; bộ máy thợ Windows:
     phat_hanh_tho.BO_THO), SHA256SUMS khớp từng file, NGUON ghi cùng mã cây rust/ với bản đưa lên. → dict NGUON; hỏng → BoHong.
     Bản dựng giao diện (#1676) dùng lại với can=('dist/index.html',), khoa_cay='cay_web', nhan='bản web', cay_ten='ui/web/'."""
     d = Path(thu_muc)
@@ -115,7 +115,7 @@ def kiem_bo(thu_muc, cay, can=BO_RUST, khoa_cay='cay_rust', nhan='bộ Rust', ca
 
 
 def kiem_dist(thu_muc, cay):
-    """Kiểm bản dựng giao diện trong thu_muc (dạng artifact của dung-dist.yml: dist/ + NGUON + SHA256SUMS) theo mã cây ui/web/."""
+    """Kiểm bản dựng giao diện trong folder (dạng artifact của dung-dist.yml: dist/ + NGUON + SHA256SUMS) theo mã cây ui/web/."""
     return kiem_bo(thu_muc, cay, can=('dist/index.html',), khoa_cay='cay_web', nhan='bản web', cay_ten='ui/web/')
 
 
@@ -183,12 +183,12 @@ def goi_bo(thu_muc, dich, tien_to=''):
 
 def chay_rust(ten, argv):
     """BANIN_LENH_RUST có lệnh `ten` (dua-len, phat-hanh-app, phat-hanh-android) và có nhị phân: chạy bản Rust `banin <ten> <argv>`
-    (scripts/lenh_rust.py chay_lenh; rust/README.md mục Đưa bản lên, phát hành app) → mã thoát; None (tắt — mặc định, hay bản Rust nhường
+    (scripts/lenh_rust.py run_command; rust/README.md mục Đưa bản lên, phát hành app) → mã thoát; None (tắt — mặc định, hay bản Rust nhường
     mã 75) → bản Python này chạy."""
     if str(GOC / 'scripts') not in sys.path:
         sys.path.append(str(GOC / 'scripts'))
     import lenh_rust
-    return lenh_rust.chay_lenh(ten, argv, GOC)
+    return lenh_rust.run_command(ten, argv, GOC)
 
 
 def main(argv=None):

@@ -1,6 +1,6 @@
 """Ghép ảnh chụp thành PDF (người dùng chốt 02/11/2026, chỉ trên máy): ảnh trong thư mục <Mã>/ hoặc tên "<Mã> - GCN 1.jpg" → "<Mã> - GCN.pdf"
 / "<Mã> - GT.pdf", trang theo tên (số tự nhiên), ảnh không ghi loại vào GCN, ảnh gốc vào <Mã>/_anh_da_ghep/, PDF trùng tên như _dat_file;
-tải lên qua luu_tai_len ghép ngay; phan_tich_nguon / tinh_trang_don_vi / Bước 4. Ảnh PIL giả, không OCR thật."""
+tải lên qua luu_tai_len ghép ngay; phan_tich_nguon / unit_status / Bước 4. Ảnh PIL giả, không OCR thật."""
 
 import io
 
@@ -106,17 +106,17 @@ def test_tai_len_anh_ghep_ngay(tmp_path):
 
 
 def test_tinh_trang_va_buoc4_ghep_truoc_khi_ocr(dia_ban_tam, monkeypatch, capsys):
-    """Ảnh chép thẳng vào thư mục thôn: tinh_trang_don_vi tính hồ sơ (khóa 'anh'), Bước 4 ghép rồi OCR PDF ghép."""
+    """Ảnh chép thẳng vào thư mục thôn: unit_status tính hồ sơ (khóa 'anh'), Bước 4 ghép rồi OCR PDF ghép."""
     from test_ocr_theo_don_vi import _chay, _chuan_bi
     b4 = load_script('4_ocr_processor.py')
     goi = []
     _chuan_bi(b4, monkeypatch, goi)
-    nguon = dia_ban_tam.thu_muc_nguon_ocr('Thôn A')
+    nguon = dia_ban_tam.ocr_source_folder('Thôn A')
     (nguon / 'HS1').mkdir(parents=True)
     (nguon / 'HS1' / 'GCN 1.jpg').write_bytes(anh((255, 0, 0)))
     (nguon / 'HS1' / 'GT 1.jpg').write_bytes(anh((0, 255, 0)))
-    tt = config.tinh_trang_don_vi('Thôn A')
+    tt = config.unit_status('Thôn A')
     assert tt['anh'] == {'HS1': 2} and tt['chua_ocr'] == ['HS1'] and tt['sai'] == []
     out = _chay(b4, monkeypatch, capsys, '--don-vi', 'Thôn A')
     assert goi == ['HS1'] and 'ghép 1 ảnh → HS1/HS1 - GCN.pdf (1 trang)' in out and 'Nguồn có 1 hồ sơ (2 PDF)' in out, out
-    assert config.tinh_trang_don_vi('Thôn A')['anh'] == {}
+    assert config.unit_status('Thôn A')['anh'] == {}

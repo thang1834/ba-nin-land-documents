@@ -105,14 +105,14 @@ def test_transcribe_cong_usage_vao_so_va_mot_dong_info(llm_gia, anh, caplog):
 
 
 def test_nho_dem_prompt_tin_system(llm_gia, anh, monkeypatch):
-    """PC-8 bước hai (29/11/2026, cờ tắt sẵn): config.LLM_NHO_DEM_PROMPT — câu lệnh thành tin system đặt đầu yêu cầu, tin người dùng chỉ
+    """PC-8 bước hai (29/11/2026, cờ tắt sẵn): config.LLM_CACHE_PROMPT — câu lệnh thành tin system đặt đầu yêu cầu, tin người dùng chỉ
     còn ảnh (9router gắn nhớ đệm vào khối system khi chuyển sang Claude); tắt → câu lệnh và ảnh chung một tin như cũ. model= đổi tên
-    model trong yêu cầu (config.LLM_MODEL_NHO). Cùng dạng với bản Rust (llm_ocr `nho_dem_cau_lenh_thanh_tin_system`)."""
+    model trong yêu cầu (config.LLM_SMALL_MODEL). Cùng dạng với bản Rust (llm_ocr `nho_dem_cau_lenh_thanh_tin_system`)."""
     llm_gia.tra('chữ')
     assert llm_ocr.transcribe(anh, prompt='P', image_type='gcn')[0] == 'chữ'
     tin = llm_gia.lan[-1]['messages']
     assert [t['role'] for t in tin] == ['user'] and tin[0]['content'][0] == {'type': 'text', 'text': 'P'}
-    monkeypatch.setattr(config, 'LLM_NHO_DEM_PROMPT', True)
+    monkeypatch.setattr(config, 'LLM_CACHE_PROMPT', True)
     assert llm_ocr.transcribe(anh, prompt='P', model='nho', image_type='gcn') == ('chữ', 'gia:nho')
     than = llm_gia.lan[-1]
     assert than['model'] == 'nho' and than['messages'][0] == {'role': 'system', 'content': 'P'}
@@ -128,7 +128,7 @@ def test_nho_dem_prompt_tin_system(llm_gia, anh, monkeypatch):
 def test_co_tat_than_yeu_cau_nhu_cu(anh, monkeypatch):
     """Ba cờ PC-8 bước hai tắt (mặc định): thân yêu cầu gửi model trùng TỪNG BYTE (json.dumps như requests) với cách dựng trước PC-8 bước
     hai — OpenAI lẫn Gemini (mỗi nhà cung cấp: lần đầu ảnh đủ cỡ, lần thử lại sau lỗi mạng ảnh nhỏ)."""
-    assert (config.LLM_NHO_DEM_PROMPT, config.LLM_MODEL_NHO, config.LLM_CAT_VUNG_VIET_TAY) == (False, '', False)
+    assert (config.LLM_CACHE_PROMPT, config.LLM_SMALL_MODEL, config.LLM_CROP_HANDWRITING_REGION) == (False, '', False)
     gui = []
 
     def post(url, **kw):
@@ -245,7 +245,7 @@ def test_ban_rust_khong_tra_usage_ghi_khong_ro(monkeypatch, anh):
     p = {'name': 'thu', 'kind': 'openai', 'base_url': 'http://127.0.0.1:9/v1', 'key_env': [KHOA_ENV], 'model': 'mo-hinh'}
     goc = [getattr(f, '__wrapped__', f) for f in (llm_ocr.transcribe, llm_ocr.test_model, llm_ocr.check_connection)]
     m = Gia()
-    tr, _, _ = llm_rust.chon(*goc, m=m, mode='1')
+    tr, _, _ = llm_rust.choose(*goc, m=m, mode='1')
     with llm_ocr.call_counter() as so:
         assert tr(anh, [p]) == ('chữ', 'thu:mo-hinh')
         m.tra = (None, 'thu: loi_khac HTTP 418', ['thu: loi_khac HTTP 418'])
@@ -257,7 +257,7 @@ def test_ban_rust_khong_tra_usage_ghi_khong_ro(monkeypatch, anh):
 def test_process_ho_so_ghi_so_token_vao_json_va_thong_ke(b4, llm_gia, tmp_path):
     llm_gia.tra('chữ giả')
     llm_gia.them = {'usage': USAGE, 'model': 'mo-hinh-that'}
-    rows, _, st = b4.process_ho_so('HS1', _docs(tmp_path / 'nguon', 'HS1'), tmp_path / 'nguon', tmp_path / 'ra', False, 'llm')
+    rows, _, st = b4.process_dossier('HS1', _docs(tmp_path / 'nguon', 'HS1'), tmp_path / 'nguon', tmp_path / 'ra', False, 'llm')
     goi = len(llm_gia.lan)                                             # mỗi trang: hỏi hướng + đọc (config.LLM_AUTO_ROTATE)
     assert goi >= 2 and st['trang_llm'] == 2
     _so_sanh(st['llm'], _nhan(goi), 'mo-hinh-that')
@@ -269,25 +269,25 @@ def test_process_ho_so_ghi_so_token_vao_json_va_thong_ke(b4, llm_gia, tmp_path):
 
 def test_process_ho_so_het_han_muc_giua_chung_van_co_so_dem(b4, llm_gia, tmp_path):
     llm_gia.tra_loi(429, 'quota exceeded')
-    rows, _, st = b4.process_ho_so('HS1', _docs(tmp_path / 'nguon', 'HS1'), tmp_path / 'nguon', tmp_path / 'ra', False, 'llm')
+    rows, _, st = b4.process_dossier('HS1', _docs(tmp_path / 'nguon', 'HS1'), tmp_path / 'nguon', tmp_path / 'ra', False, 'llm')
     goi = len(llm_gia.lan)
     assert st['trang_het_han_muc'] == 2 and goi >= 2
     _so_sanh(st['llm'], _nhan(0, goi=goi, loi=goi, anh=goi), 'gia')
     assert json.loads((tmp_path / 'ra' / 'ho_so' / 'HS1' / 'HS1.json').read_text(encoding='utf-8'))['llm']['loi'] == goi
-    assert b4.dong_tong_llm(st['llm'], 1, 0) == f'   · Model OCR: {goi} lời gọi ({goi} lỗi) cho 0 trang LLM đọc được; không có số token'
+    assert b4.row_total_llm(st['llm'], 1, 0) == f'   · Model OCR: {goi} lời gọi ({goi} lỗi) cho 0 trang LLM đọc được; không có số token'
 
 
 def test_khong_goi_model_thi_khong_them_truong(b4, tmp_path):
-    rows, _, st = b4.process_ho_so('HS1', _docs(tmp_path / 'nguon', 'HS1'), tmp_path / 'nguon', tmp_path / 'ra', True, 'llm')   # --skip-ocr
+    rows, _, st = b4.process_dossier('HS1', _docs(tmp_path / 'nguon', 'HS1'), tmp_path / 'nguon', tmp_path / 'ra', True, 'llm')   # --skip-ocr
     assert 'llm' not in st and 'llm' not in json.loads((tmp_path / 'ra' / 'ho_so' / 'HS1' / 'HS1.json').read_text(encoding='utf-8'))
-    assert 'llm' not in b4.tong_ket('p', [], {}, [], st)
+    assert 'llm' not in b4.total_result('p', [], {}, [], st)
 
 
 def test_tong_luot_gom_ho_so_loi_giua_chung_va_ho_so_thieu_usage(b4, llm_gia, tmp_path, monkeypatch, capsys):
     """Một lượt ba hồ sơ: HS1 đủ usage; HS2 ném lỗi SAU khi đã gọi model (số token đi theo lỗi); HS3 model không trả usage."""
     llm_gia.tra('chữ giả')
     llm_gia.them = {'usage': USAGE}
-    goc_doc, goc_ocr = b4._doc_ho_so, b4.process_ho_so
+    goc_doc, goc_ocr = b4._read_dossier, b4.process_dossier
 
     def doc(ma, *a, **k):
         if ma == 'HS2':
@@ -298,11 +298,11 @@ def test_tong_luot_gom_ho_so_loi_giua_chung_va_ho_so_thieu_usage(b4, llm_gia, tm
         if ma == 'HS3':
             llm_gia.them = {}
         return goc_ocr(ma, *a, **k)
-    monkeypatch.setattr(b4, '_doc_ho_so', doc)
-    monkeypatch.setattr(b4, 'process_ho_so', ocr)
+    monkeypatch.setattr(b4, '_read_dossier', doc)
+    monkeypatch.setattr(b4, 'process_dossier', ocr)
     groups = {ma: _docs(tmp_path / 'nguon', ma) for ma in ('HS1', 'HS2', 'HS3')}
     capsys.readouterr()
-    rows, stats, loi, t0, t1 = b4.ocr_cac_ho_so(groups, tmp_path / 'nguon', tmp_path / 'ra', False, 'llm', 1)
+    rows, stats, loi, t0, t1 = b4.ocr_dossiers(groups, tmp_path / 'nguon', tmp_path / 'ra', False, 'llm', 1)
     out = capsys.readouterr().out
     n = len(llm_gia.lan) // 3                                          # lời gọi mỗi hồ sơ (2 trang × (hỏi hướng + đọc))
     assert set(loi) == {'HS2'} and stats['trang_llm'] == 4 and len(llm_gia.lan) == 3 * n
@@ -312,7 +312,7 @@ def test_tong_luot_gom_ho_so_loi_giua_chung_va_ho_so_thieu_usage(b4, llm_gia, tm
     assert (f'   · Model OCR: {3 * n} lời gọi cho 4 trang LLM đọc được; token vào {c(2000 * n)} (nhớ đệm {c(600 * n)}), ra {c(400 * n)}, '
             f'tổng {c(2400 * n)} — trung bình {c(800 * n)} token/hồ sơ; {n} câu trả lời không kèm số token (usage) — tổng trên là mức '
             'tối thiểu') in out.splitlines(), out
-    tk = b4.tong_ket('p', [], groups, rows, stats, None, t0, t1, ho_so_loi=loi)
+    tk = b4.total_result('p', [], groups, rows, stats, None, t0, t1, dossier_error=loi)
     assert tk['llm'] == stats['llm'] and tk['trang_llm'] == 4
     co = {ma: 'llm' in json.loads(p.read_text(encoding='utf-8')) for ma in groups
           if (p := tmp_path / 'ra' / 'ho_so' / ma / f'{ma}.json').exists()}
@@ -323,8 +323,8 @@ def test_nhieu_tien_trinh_so_dem_ve_cha_ca_khi_ho_so_loi(b4, tmp_path, monkeypat
     """--workers > 1: số đếm của tiến trình con về cha trong thống kê trả về; hồ sơ ném lỗi thì đi theo lỗi (e.llm — sống qua pickle)."""
     p = {'name': 'gia', 'model': 'gia'}
 
-    @b4._dem_llm
-    def hong(ma, so_llm=None):
+    @b4._count_llm
+    def hong(ma, llm_counter=None):
         llm_ocr.record_call(p, 0.5, {'usage': USAGE})
         raise ValueError(f'{ma} hỏng')
     with pytest.raises(ValueError) as e:
@@ -335,11 +335,11 @@ def test_nhieu_tien_trinh_so_dem_ve_cha_ca_khi_ho_so_loi(b4, tmp_path, monkeypat
     def ocr(ma, docs, *a, **kw):
         if ma == 'HS2':
             raise qua
-        return [], 0, {**{k: 0 for k in b4.TRANG_KEYS}, 'trang_ok': 1, 'trang_llm': 1, 'giay': 0.1, 'llm': {**MOT, 'giay': 0.5}}
-    monkeypatch.setattr(b4, 'process_ho_so', ocr)
+        return [], 0, {**{k: 0 for k in b4.PAGE_KEYS}, 'trang_ok': 1, 'trang_llm': 1, 'giay': 0.1, 'llm': {**MOT, 'giay': 0.5}}
+    monkeypatch.setattr(b4, 'process_dossier', ocr)
     monkeypatch.setattr(b4, 'ProcessPoolExecutor', concurrent.futures.ThreadPoolExecutor)   # hàm giả chạy trong luồng, vẫn qua fut.result()
     groups = {f'HS{i}': {'GCN': [ingest.ManifestEntry(ten_file=f'HS{i}-GCN.pdf', duong_dan='x')], 'GT': []} for i in range(1, 5)}
-    rows, stats, loi, *_ = b4.ocr_cac_ho_so(groups, tmp_path, tmp_path, False, 'llm', 2)
+    rows, stats, loi, *_ = b4.ocr_dossiers(groups, tmp_path, tmp_path, False, 'llm', 2)
     assert set(loi) == {'HS2'} and stats['trang_llm'] == 3
     assert {k: v for k, v in stats['llm'].items() if k != 'theo_model'} == {**_nhan(4), 'giay': 2.0}
     assert 'Model OCR: 4 lời gọi cho 3 trang LLM đọc được; token vào 4.000 (nhớ đệm 1.200), ra 800, tổng 4.800 — trung bình 1.200 token/hồ sơ' \
@@ -352,11 +352,11 @@ def test_gop_tong_ket_cong_don_ca_phien(b4):
     t = datetime(2026, 11, 28, 10, 0, 0)
     cu = {'llm': {**MOT, 'giay': 1.5, 'theo_model': {'a': {**MOT, 'giay': 1.5}}}}
     moi = {**MOT, 'giay': 2.0, 'theo_model': {'b': {**MOT, 'giay': 2.0}}}
-    tk = b4.gop_tong_ket(cu, 'p', [], {}, [], {'llm': moi}, {}, t, t, {}, set(), lan={'thoi_gian': 'x', 'llm': moi})
+    tk = b4.merge_total_result(cu, 'p', [], {}, [], {'llm': moi}, {}, t, t, {}, set(), run_info={'thoi_gian': 'x', 'llm': moi})
     assert {k: v for k, v in tk['llm'].items() if k != 'theo_model'} == {**_nhan(2), 'giay': 3.5}
     assert set(tk['llm']['theo_model']) == {'a', 'b'} and tk['lan_chay'][-1]['llm'] == moi and cu['llm']['goi'] == 1
-    assert b4.gop_tong_ket(cu, 'p', [], {}, [], {}, {}, t, t, {}, set())['llm'] == cu['llm']         # lần chạy không gọi model: giữ số cũ
-    assert 'llm' not in b4.gop_tong_ket({}, 'p', [], {}, [], {}, {}, t, t, {}, set())
+    assert b4.merge_total_result(cu, 'p', [], {}, [], {}, {}, t, t, {}, set())['llm'] == cu['llm']         # lần chạy không gọi model: giữ số cũ
+    assert 'llm' not in b4.merge_total_result({}, 'p', [], {}, [], {}, {}, t, t, {}, set())
 
 
 # ================================================================ việc đếm không được làm hỏng lời gọi / lượt OCR (kiểm chéo 28/11/2026)
@@ -397,9 +397,9 @@ def test_cong_dem_bo_qua_phan_hong_kieu(b4):
     assert a == {'theo_model': 5, 'goi': 'x', 'loi': 3}
     t = datetime(2026, 11, 28, 10, 0, 0)
     moi = {**MOT, 'giay': 2.0, 'theo_model': {'b': {**MOT, 'giay': 2.0}}}
-    tk = b4.gop_tong_ket({'llm': {'goi': 4, 'theo_model': 3, 'giay': 'lâu'}}, 'p', [], {}, [], {'llm': moi}, {}, t, t, {}, set())
+    tk = b4.merge_total_result({'llm': {'goi': 4, 'theo_model': 3, 'giay': 'lâu'}}, 'p', [], {}, [], {'llm': moi}, {}, t, t, {}, set())
     assert tk['llm']['goi'] == 5 and tk['llm']['theo_model'] == 3 and tk['llm']['giay'] == 2.0 and tk['llm']['token_tong'] == 1200
-    assert b4.gop_tong_ket({'llm': 'hỏng'}, 'p', [], {}, [], {}, {}, t, t, {}, set())['llm'] == {}
+    assert b4.merge_total_result({'llm': 'hỏng'}, 'p', [], {}, [], {}, {}, t, t, {}, set())['llm'] == {}
 
 
 def test_gop_ba_chieu_may_chu_lam_tron_giay():
@@ -418,7 +418,7 @@ def test_gop_ba_chieu_may_chu_lam_tron_giay():
 def test_ddk_moi_ho_so_loi_van_ghi_lan_chay_khi_da_goi_model(b4, dia_ban_ddk, monkeypatch, capsys, goi_model):
     """Lượt đơn ĐKĐĐ mà mọi hồ sơ đều lỗi SAU khi đã gọi model: tong_ket 'llm' cộng và CÓ mục lan_chay mang 'llm' (cộng theo ngày từ
     lan_chay không thiếu); không gọi model thì như cũ — không thêm mục lan_chay."""
-    d = config.thu_muc_nguon_ddk(THON_DDK) / 'hs1'
+    d = config.dkdd_source_folder(THON_DDK) / 'hs1'
     d.mkdir(parents=True)
     _pdf_ddk(d / 'q.pdf', 1)
 
@@ -430,14 +430,14 @@ def test_ddk_moi_ho_so_loi_van_ghi_lan_chay_khi_da_goi_model(b4, dia_ban_ddk, mo
     def hong(*a, **k):
         raise ValueError('tách PDF hỏng (giả)')
     monkeypatch.setattr(b4.extract, 'read_pdf', read_pdf)
-    monkeypatch.setattr(b4, '_hoan_tat_ho_so_ddk', hong)
+    monkeypatch.setattr(b4, '_complete_dossier_dkdd', hong)
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
     monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: (True, 'giả'))
     with pytest.raises(SystemExit) as e:
         _chay_ddk(b4, monkeypatch, capsys)
     assert '1 hồ sơ lỗi khi OCR (hs1)' in str(e.value)
-    td = config.thu_muc_dot(PHIEN_DDK)
-    tk, mf = (json.loads(td[k].read_text(encoding='utf-8')) for k in ('TONG_KET', 'MANIFEST'))
+    td = config.batch_folder(PHIEN_DDK)
+    tk, mf = (json.loads(td[k].read_text(encoding='utf-8')) for k in ('SUMMARY', 'MANIFEST'))
     if not goi_model:
         assert 'llm' not in tk and tk['lan_chay'] == [] and mf['lan_chay'] == []
         return

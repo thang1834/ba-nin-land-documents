@@ -115,7 +115,7 @@ def _pick_register_number(cert):
     return _pick(cands)
 
 
-@loi_rust.chon('names_close')
+@loi_rust.choose('names_close')
 def _names_close(a, b):
     """Hai tên chuẩn hóa khác nhau đúng 1 ký tự (Võ/Vũ, Lỹ/Lý sau khi bỏ dấu: cùng chữ) hoặc hơn kém 1 ký tự:
     OCR đọc sai một chữ ở một trong hai giấy, vẫn ghép nhưng ghi chú xem ảnh."""
@@ -130,7 +130,7 @@ def _names_close(a, b):
     return False
 
 
-@loi_rust.chon('ten_cut')
+@loi_rust.choose('ten_cut')
 def _truncated_name(a, b):
     """Một tên (từ 2 chữ) là phần đầu của tên kia: máy đọc tên GCN cụt ("Nguyễn Hữu" ↔ thẻ "Nguyễn Hữu Chào" — chữ viết tay không đọc
     được, tên vắt dòng) hoặc thừa chữ. Cha con thường chung họ và đệm nên KHÔNG ghép thẻ theo dấu hiệu này — chỉ để không coi thẻ là
@@ -147,7 +147,7 @@ def _current_owner_names(cert):
     return set()
 
 
-@loi_rust.chon('la_cccd')
+@loi_rust.choose('la_cccd')
 def is_cccd(v):
     """Số CCCD / định danh 12 chữ số."""
     return bool(re.fullmatch(r'\d{12}', str(v or '').strip()))
@@ -176,7 +176,7 @@ def assign_error_label(row):
     return recipient
 
 
-@loi_rust.chon('la_cmnd')
+@loi_rust.choose('la_cmnd')
 def is_id_card(v):
     """Số CMND 9 chữ số."""
     return bool(re.fullmatch(r'\d{9}', str(v or '').strip()))
@@ -200,7 +200,7 @@ def to_date(v):
     return None
 
 
-@loi_rust.chon('so_to_thua')
+@loi_rust.choose('so_to_thua')
 def sheet_parcel_number(v):
     """T/U theo GCN (cachnhap 05/11/2026): chỉ nhận số ("70", "02", "152a"); "—", "0", "00", "Triệu", "Thôn Bưởi"… → ''."""
     s = str(v or '').strip()
@@ -208,7 +208,7 @@ def sheet_parcel_number(v):
     return s if m and int(m.group(1)) else ''
 
 
-@loi_rust.chon('chuan_so_vao_so')
+@loi_rust.choose('chuan_so_vao_so')
 def normalize_register_number(v):
     """E: chữ cái đầu (nếu có) + dấu cách + số, bỏ từ "QS" trở đi (cachnhap 05/11/2026): "CH00010" → "CH 00010", "00006 QSDĐ" → "00006",
     "H00011 / 4654 / QĐ-UBND" → "H 00011". Không có chữ số → giữ nguyên (người kiểm sửa)."""
@@ -797,10 +797,10 @@ def _apply_viet_yen_skill(rows, owners, id_doc_of, cert, recipient, issues):
 
 
 def sheet_conversion_table():
-    """Bảng quy đổi tờ GCN → tờ BĐĐC của địa bàn đang chọn (config.quy_doi_to: dia_ban.json → config.QUY_DOI_TO; người dùng chốt 02/11/2026: "tờ < 55 cộng 100" chỉ
+    """Bảng quy đổi tờ GCN → tờ BĐĐC của địa bàn đang chọn (config.convert_sheet: dia_ban.json → config.SHEET_CONVERSION; người dùng chốt 02/11/2026: "tờ < 55 cộng 100" chỉ
     của Việt Yên, mỗi địa bàn một bảng). Địa bàn chưa có bảng → None (V/W để người kiểm điền)."""
     import config
-    return config.quy_doi_to()
+    return config.convert_sheet()
 
 UNIT_ENV = 'GTDD_DON_VI'   # thôn / tổ của phiên đang xử lý (Bước 4 --don-vi, Bước 5 theo manifest 'don_vi') — xã cũ mặc định khi
                              # quy đổi tờ; để ở biến môi trường vì Bước 4 dựng dòng trong tiến trình con (ProcessPoolExecutor)
@@ -818,7 +818,7 @@ def set_unit(name):
     return old
 
 
-@loi_rust.chon('khoa_dia_danh')
+@loi_rust.choose('khoa_dia_danh')
 def _k(s):
     """Chuỗi so tên địa danh: NFC → bỏ dấu, chữ thường (fold), mọi ký tự khác chữ / số thành một khoảng trắng."""
     return re.sub(r'[^a-z0-9]+', ' ', fold(unicodedata.normalize('NFC', str(s or '')))).strip()
@@ -844,7 +844,7 @@ def _entry_for_name(table, name, number):
     return next((m for m in ds if int(m['to_tu']) <= number <= int(m['to_den'])), ds[0] if ds else None)
 
 
-@loi_rust.chon('xa_ngoai')
+@loi_rust.choose('xa_ngoai')
 def _outside_commune(original_address, table):
     """Phần "xã / thị trấn / phường <tên>" của địa chỉ thửa mà tên không phải xã cũ nào của bảng, cũng không phải xã mới (bang
     "xa_moi") — thửa ở địa phương khác (BB 100023: "Thôn Giếng, xã Khám Lạng"). Tên gần giống một xã của bảng (OCR đọc nhầm một chữ:

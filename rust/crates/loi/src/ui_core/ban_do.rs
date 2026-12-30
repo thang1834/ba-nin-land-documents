@@ -33,7 +33,7 @@ fn mau_trang_thai(tt: &str) -> &'static str {
     }
 }
 
-/// `config.chuan_tdp(v)`
+/// `config.normalize_tdp(v)`
 fn tdp(v: &V) -> Kq<String> {
     Ok(chuan_tdp(&o::chu_none(v)?))
 }

@@ -4,7 +4,7 @@
 //!   `ingest_bo_sung` + `build_manifest(chi=…)`);
 //! - [`gop`]: gộp `manifest.json` / `tong_ket.json` của phiên sau một lần chạy (`gop_manifest`, `gop_tong_ket`, `tong_ket`), cộng sổ
 //!   đếm lời gọi model (`llm_ocr.add_counters`);
-//! - mục manifest ↔ JSON, nhóm theo hồ sơ (`group_by_ho_so`), `TRANG_KEYS`.
+//! - mục manifest ↔ JSON, nhóm theo hồ sơ (`group_by_ho_so`), `PAGE_KEYS`.
 //!
 //! Dùng bởi `banin buoc-4` (crate `banin`); sau này cả tuyến `luu-ho-so` của cửa máy chủ (crate `may_chu`).
 
@@ -24,8 +24,8 @@ pub enum Hong {
     Loi(cau_hinh::Loi),
 }
 
-/// `TRANG_KEYS`
-pub const TRANG_KEYS: [&str; 9] = [
+/// `PAGE_KEYS`
+pub const PAGE_KEYS: [&str; 9] = [
     "trang_ok",
     "trang_loi",
     "trang_thieu_engine",

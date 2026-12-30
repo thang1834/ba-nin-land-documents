@@ -90,7 +90,7 @@ class ThonSua(BaseModel):
 
 
 def _clean_sheet_numbers(values):
-    """Số tờ: bỏ trống, bỏ 0 đầu, giữ thứ tự, không trùng (như config.chuan_to của data/)."""
+    """Số tờ: bỏ trống, bỏ 0 đầu, giữ thứ tự, không trùng (như config.normalize_sheet của data/)."""
     out = []
     for x in values:
         s = str(x).strip()

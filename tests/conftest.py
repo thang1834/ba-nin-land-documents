@@ -18,7 +18,7 @@ SCRIPTS = ROOT / 'scripts'
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(ROOT / 'ui'))           # `from core import …` (ui/core) ở mức module của test — trước 24/11/2026 do tests/co_dinh_api.py thêm
 
-# Bộ test chạy cả trên bản đóng gói (dong_goi, thư mục thu_test/ có PHIEN_BAN.txt): ở đó không có phần quản trị
+# Bộ test chạy cả trên bản đóng gói (dong_goi, thư mục thu_test/ có VERSION.txt): ở đó không có phần quản trị
 # nên bỏ các file test chỉ thử phần đó và mọi test gắn nhãn `ngoai_goi`; cũng không có mã nguồn (.py chỉ còn vỏ) nên bỏ test gắn
 # nhãn `ma_nguon` (đọc chữ trong file .py, inspect.getsource, nạp lại code)
 BAN_PHAT_HANH = (ROOT / 'PHIEN_BAN.txt').is_file()
@@ -68,7 +68,7 @@ def pytest_ignore_collect(collection_path, config):
 def pytest_configure(config):
     config.addinivalue_line('markers', 'ngoai_goi: thử phần không có trong gói phát hành (quản trị) — bỏ qua trên bản đóng gói')
     config.addinivalue_line('markers', 'ma_nguon: kiểm trên mã nguồn (đọc file .py, inspect.getsource, nạp lại code) — bỏ qua trên bản đóng gói')
-    config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.thu_muc_ho_so_lo() thật (không thay bằng hồ sơ LibreOffice của lần test)')
+    config.addinivalue_line('markers', 'ho_so_lo_that: dùng excel_io.folder_dossier_batch() thật (không thay bằng hồ sơ LibreOffice của lần test)')
     config.addinivalue_line('markers', 'thu_model_that: dùng llm_ocr.test_model thật (test tự thay requests) thay vì bản giả "đạt"')
     config.addinivalue_line('markers', 'nhieu_ket_noi: test máy chủ trung tâm cần nhiều kết nối CSDL cùng lúc — trong tiến trình cũng commit thật'
                                        ' (tests/may_chu_trung_tam/conftest.py)')
@@ -260,13 +260,13 @@ def _kho_tach_biet(monkeypatch, tmp_path_factory):
     đặt lại."""
     import config
     goc = tmp_path_factory.getbasetemp() / '_khong_co_token'
-    monkeypatch.setattr(config, 'KHO_TOKEN_FILE', goc / 'kho.dpapi')
-    monkeypatch.setenv(config.KHO_BACKEND_ENV, 'local')
+    monkeypatch.setattr(config, 'STORE_TOKEN_FILE', goc / 'kho.dpapi')
+    monkeypatch.setenv(config.STORE_BACKEND_ENV, 'local')
     monkeypatch.delenv(config.DATA_ROOT_ENV, raising=False)
-    monkeypatch.delenv(config.KHO_EMAIL_ENV, raising=False)
+    monkeypatch.delenv(config.STORE_EMAIL_ENV, raising=False)
     monkeypatch.setenv('GTDD_DON_VI', '')        # thôn của phiên (ocr/validate.set_unit — Bước 4 đặt cho cả tiến trình): không lọt
     monkeypatch.delenv('GTDD_DON_VI')            # sang test sau — setenv trước để monkeypatch xóa lại khi test xong
-    monkeypatch.setattr(config, 'KHO_EMAIL_MAC_DINH', '')       # kho thật ghi trong config không lọt vào test
+    monkeypatch.setattr(config, 'STORE_EMAIL_DEFAULT', '')       # kho thật ghi trong config không lọt vào test
     from ocr import toa_do                       # tọa độ ô (RapidOCR, 08/11/2026): test không chạy model thật dù máy có cài —
     monkeypatch.setattr(toa_do, 'has_rapidocr', lambda: False)    # test_toa_do.py đặt lại bằng RapidOCR giả
     monkeypatch.setattr(toa_do, 'rapidocr_reason', lambda: toa_do.MISSING_RAPIDOCR)    # câu ⚠ của Bước 4 không tùy máy cài gì (28/11/2026)
@@ -292,11 +292,11 @@ def _ho_so_lo_phien(tmp_path_factory):
 
 @pytest.fixture(autouse=True)
 def _ho_so_lo_rieng(request, monkeypatch, _ho_so_lo_phien):
-    """Mọi lệnh soffice của test dùng hồ sơ của lần pytest (test gắn `ho_so_lo_that` thử chính thu_muc_ho_so_lo thì giữ hàm thật)."""
+    """Mọi lệnh soffice của test dùng hồ sơ của lần pytest (test gắn `ho_so_lo_that` thử chính folder_dossier_batch thì giữ hàm thật)."""
     if request.node.get_closest_marker('ho_so_lo_that'):
         return
     import excel_io
-    monkeypatch.setattr(excel_io, 'thu_muc_ho_so_lo', lambda: _ho_so_lo_phien)
+    monkeypatch.setattr(excel_io, 'folder_dossier_batch', lambda: _ho_so_lo_phien)
 
 
 @pytest.fixture(autouse=True)
@@ -328,7 +328,7 @@ def _xoa_nho_tien_trinh():
     def xoa():
         quy_chu = sys.modules.get('quy_chu')
         if quy_chu is not None:
-            quy_chu.dung_ghi_nen()
+            quy_chu.use_write_background()
     xoa()
     yield
     xoa()
@@ -344,11 +344,11 @@ def dia_ban_tam(tmp_path):
     """Cây dữ liệu tạm theo địa bàn giả 't/p' dưới tmp_path (mẫu vẫn lấy từ dự án thật; bộ chuẩn data/chuan/ theo cây tạm); trả
     về module config đã trỏ sang đó. Sau test trả lại địa bàn cũ của tiến trình."""
     import config
-    cu_root, cu_mau, cu_db = config.DATA_ROOT, config.MAU_ROOT, config.DIA_BAN
-    config.tao_dia_ban('t', 'p', root=tmp_path)
-    config.dat_dia_ban('t/p', root=tmp_path, root_mau=config.PROJECT_ROOT)
+    cu_root, cu_mau, cu_db = config.DATA_ROOT, config.TEMPLATE_ROOT, config.LOCALITY
+    config.create_locality('t', 'p', root=tmp_path)
+    config.set_locality('t/p', root=tmp_path, root_template=config.PROJECT_ROOT)
     yield config
-    config.dat_dia_ban(cu_db, root=cu_root, root_mau=cu_mau)
+    config.set_locality(cu_db, root=cu_root, root_template=cu_mau)
 
 
 def pdf_gia(path, pages=1, size=(60, 40)):

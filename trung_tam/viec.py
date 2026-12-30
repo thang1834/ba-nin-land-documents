@@ -44,7 +44,7 @@ TRA_SAU_GIAY = 1800                         # quét: quá hạn thuê chừng n�
 CAU_VE_HANG = 'Máy đang làm việc này mất liên lạc quá lâu — việc đã về hàng đợi, sẽ làm lại từ đầu.'
 CAU_DUNG = 'Máy làm việc dừng giữa chừng (khởi động lại dịch vụ) — việc đã về hàng đợi, sẽ làm lại từ đầu.'
 NEN_HANG_VIEC = 'TRUNG_TAM_NEN_HANG_VIEC'   # công tắc KT-5 phần 2 (nen_qua_hang)
-# Việc ảnh / PDF / OCR cho máy thợ (docs/ke-hoach-rust.md GĐ5 — Đẩy xử lý ảnh / PDF / OCR sang máy thợ; khung GĐ A 01/12/2026): `anh_trang`
+# Việc ảnh / PDF / OCR cho máy thợ (docs/ke-hoach-rust.md GĐ5 — Đẩy xử lý ảnh / PDF / OCR sang máy thợ; khung GĐ A 01/12/2026): `image_page`
 # (thay do_gt — chuẩn hóa / góc / thẻ GT / ảnh hiện của một trang Tiếp nhận, báo xong bằng tuyến chỉ-Rust POST /tho/viec/{id}/anh-xong),
 # `doc_bia` (cùng tên việc nền đọc bìa của máy chủ — GĐ B mới chuyển), `anh_ra_soat`, `doc_phieu`, `anh_don`. tham_so.tep = [sha256 …] các
 # tệp máy thợ cần tải: ghi vào viec_tep lúc giao việc (nhan) để GET /tho/tep/{sha256} cho tải (BM-6) — cửa Rust làm như vậy
@@ -85,7 +85,7 @@ def _phat(session, job, loai='sua'):
 
 
 def tao(session, creator_id, dia_ban_id, loai, tham_so=None, phien_ocr_id=None, khoa_trung=None, khong_truoc=None):
-    """Xếp một việc vào hàng đợi. Đã có việc cùng `khoa_trung` đang mở ở địa bàn → 409 da_co kèm việc đó (`hien_tai`). khong_truoc:
+    """Xếp một việc vào hàng đợi. Đã có việc cùng `khoa_trung` đang mở ở địa bàn → 409 da_co kèm việc đó (`current`). khong_truoc:
     thời điểm (biểu thức SQL hoặc datetime) sớm nhất được giao việc."""
     job = MODELS.Viec(dia_ban_id=dia_ban_id, loai=loai, tham_so=tham_so or {}, phien_ocr_id=phien_ocr_id, khoa_trung=khoa_trung or None,
                nguoi_tao_id=creator_id, khong_truoc=khong_truoc)

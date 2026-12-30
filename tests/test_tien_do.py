@@ -44,22 +44,22 @@ def _so(path, dong, ocr=()):
 
 def _phien_ocr(dd, ma, don_vi, lan_chay, trang_thai, bao_cao=(), tong_ket=True):
     """Phiên Bước 4 giả: tong_ket.json (lan_chay, ho_so, don_vi), ho_so/<Mã>/, ra_soat.xlsx, báo cáo Bước 5 + _kiem.json."""
-    td = TD.config.thu_muc_dot(ma, dd['DOT_DIR'])
+    td = TD.config.batch_folder(ma, dd['BATCH_DIR'])
     n = sum(h for _, h in lan_chay)
     for i in range(n):
-        (td['HO_SO'] / f'HS{i}').mkdir(parents=True, exist_ok=True)
+        (td['DOSSIER'] / f'HS{i}').mkdir(parents=True, exist_ok=True)
     if tong_ket:
-        td['TONG_KET'].write_text(json.dumps({'batch_id': ma, 'don_vi': don_vi, 'ho_so': n, 'ocr_ket_thuc': lan_chay[-1][0],
+        td['SUMMARY'].write_text(json.dumps({'batch_id': ma, 'don_vi': don_vi, 'ho_so': n, 'ocr_ket_thuc': lan_chay[-1][0],
                                               'lan_chay': [{'thoi_gian': g, 'ho_so_moi': h} for g, h in lan_chay]}), encoding='utf-8')
     else:                                       # đang chạy: mới có manifest (Bước 4 ghi lan_chay vào đó trước khi tổng kết)
         td['MANIFEST'].write_text(json.dumps({'batch_id': ma, 'don_vi': don_vi,
                                               'lan_chay': [{'thoi_gian': g, 'ho_so_moi': h} for g, h in lan_chay]}), encoding='utf-8')
     if trang_thai is not None:
-        _ra_soat(td['RA_SOAT'], trang_thai)
+        _ra_soat(td['REVIEW'], trang_thai)
     for ten, gio, dong, dat in bao_cao:
-        td['BAO_CAO'].mkdir(parents=True, exist_ok=True)
-        (td['BAO_CAO'] / f'{ten}.xlsx').write_bytes(b'x')
-        (td['BAO_CAO'] / f'{ten}_recalc_check.xlsx').write_bytes(b'x')         # bản kiểm công thức: không phải báo cáo
+        td['REPORT'].mkdir(parents=True, exist_ok=True)
+        (td['REPORT'] / f'{ten}.xlsx').write_bytes(b'x')
+        (td['REPORT'] / f'{ten}_recalc_check.xlsx').write_bytes(b'x')         # bản kiểm công thức: không phải báo cáo
         if gio is not None:
             td['LOG'].mkdir(parents=True, exist_ok=True)
             (td['LOG'] / f'{ten}_kiem.json').write_text(json.dumps({'thoi_gian': gio, 'dong': dong, 'kiem_cong_thuc': {'dat': dat}}),
@@ -94,32 +94,32 @@ def _phan_loai_xlsx(path):
 
 def _dia_ban_gia(cfg, root):
     dd = TD.locality_paths('t/p', root)
-    (dd['THON_PATH']).write_text(json.dumps({'thon': ['An Đức', 'Chợ Sa', 'Tứ Sơn'], 'to_ban_do': {'An Đức': ['1', '3'], 'Chợ Sa': ['2']},
+    (dd['VILLAGE_PATH']).write_text(json.dumps({'thon': ['An Đức', 'Chợ Sa', 'Tứ Sơn'], 'to_ban_do': {'An Đức': ['1', '3'], 'Chợ Sa': ['2']},
                                              'thon_cu': {'An Đức': {'Triệu': ['27', '26', '34'], 'Bưởi': []}}},
                                             ensure_ascii=False), encoding='utf-8')    # tờ của thôn (09/11/2026): tờ 4, 5, 6 chưa gán; thôn cũ (11/11)
     for thon, so in (('An Đức', 4), ('Chợ Sa', 2), ('_cu_bo', 3)):
         for i in range(so):
-            (dd['INPUT_HO_SO'] / thon / f'HS{i}').mkdir(parents=True, exist_ok=True)
-    (dd['INPUT_HO_SO'] / 'An Đức' / 'roi.pdf').write_bytes(b'%PDF')                       # PDF rời: không tính là hồ sơ
+            (dd['INPUT_DOSSIER'] / thon / f'HS{i}').mkdir(parents=True, exist_ok=True)
+    (dd['INPUT_DOSSIER'] / 'An Đức' / 'roi.pdf').write_bytes(b'%PDF')                       # PDF rời: không tính là hồ sơ
     _phien_ocr(dd, 'ocr_an_duc', 'An Đức', [('2026-10-28T10:00:00', 2), ('2026-11-03T09:00:00', 1)],
                [TD.CHECKED, TD.CHECKED, TD.UNCHECKED, TD.EXCLUDED, None],
                bao_cao=[('BaoCao_ThuThap_OCR_an_duc_30-10-2026_08h00', '2026-10-30T08:00:00', 2, True)])
     _phien_ocr(dd, 'ocr_cho_sa', 'Chợ Sa', [('2026-11-04T09:00:00', 2)], [TD.CHECKED, TD.CHECKED],
                bao_cao=[('BaoCao_ThuThap_OCR_cho_sa_05-11-2026_07h30', None, None, None)])      # không có file kiểm: giờ theo tên file
     _phien_ocr(dd, 'ddk_an_duc', 'An Đức', [('2026-11-05T20:00:00', 1)], [TD.UNCHECKED])
-    _phien_ocr(dd, 'ocr_dang_chay', 'Tứ Sơn', [('2026-11-06T08:00:00', 1)], None, tong_ket=False)   # chưa có tong_ket: đang chạy
-    pl = TD.config.thu_muc_dot('phien_1', dd['DOT_DIR'])['PHAN_LOAI']
+    _phien_ocr(dd, 'ocr_dang_chay', 'Tứ Sơn', [('2026-11-06T08:00:00', 1)], None, tong_ket=False)   # chưa có total_result: đang chạy
+    pl = TD.config.batch_folder('phien_1', dd['BATCH_DIR'])['CLASSIFICATION']
     pl.mkdir(parents=True)
-    _phan_loai_xlsx(pl / cfg.PHAN_LOAI_FILE)
+    _phan_loai_xlsx(pl / cfg.CLASSIFICATION_FILE)
     import quy_chu                                                       # quy chủ trên bản đồ chưa ghi file: nhật ký phủ lên
-    quy_chu.ghi_nhat_ky(dd['BAN_DO_NHAT_KY'], [{'Mã tờ-thửa': '4_1', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'Lê Văn C'},
+    quy_chu.write_journal(dd['MAP_JOURNAL'], [{'Mã tờ-thửa': '4_1', 'Cột': 'Tên chủ', 'Cũ': '', 'Mới': 'Lê Văn C'},
                                                {'Mã tờ-thửa': '3_2', 'Cột': 'Tên chủ', 'Cũ': 'Trần B', 'Mới': ''}])
     (pl / 'phan_loai.json').write_text(json.dumps({'tdp': 'Cả xã', 'thoi_gian': '2026-10-20T15:00:00', 'ket_qua': {'tong_hop': 100, 'ubnd': 10},
                                                    'buoc': {'phan_loai': {'Đất ở': {'tong': 30, 'co_chu': 20, 'chua_co_chu': 10},
                                                                           'Đất nông nghiệp': {'tong': 60, 'co_chu': 50, 'chua_co_chu': 10},
                                                                           'Đất khác': {'tong': 10, 'co_chu': 6, 'chua_co_chu': 4}}}}),
                                        encoding='utf-8')
-    _so(dd['THEO_DOI_PATH'], [('Đã thu GCN', '', 'HS0'), ('Chưa', 'CHUACOGIAY_1', ''), ('Chưa', '', '')], ocr=[('Đã thu GCN', '', 'HS1')])
+    _so(dd['TRACKING_PATH'], [('Đã thu GCN', '', 'HS0'), ('Chưa', 'CHUACOGIAY_1', ''), ('Chưa', '', '')], ocr=[('Đã thu GCN', '', 'HS1')])
     return dd
 
 
@@ -130,13 +130,13 @@ def dia_ban_gia(dia_ban_tam, tmp_path):
 
 def test_dem_trang_thai_va_so(dia_ban_gia):
     cfg, dd = dia_ban_gia
-    rs = TD.review_status_counts(dd['DOT_DIR'] / 'ocr_an_duc' / 'ra_soat.xlsx')
+    rs = TD.review_status_counts(dd['BATCH_DIR'] / 'ocr_an_duc' / 'ra_soat.xlsx')
     assert rs == {TD.CHECKED: 2, TD.UNCHECKED: 2, TD.EXCLUDED: 1, 'dong': 5}         # ô trống = Chưa kiểm, dòng trống bỏ
-    assert TD.review_status_counts(dd['DOT_DIR'] / 'khong_co.xlsx')['dong'] == 0
-    so = TD.tracker_counts(dd['THEO_DOI_PATH'])
+    assert TD.review_status_counts(dd['BATCH_DIR'] / 'khong_co.xlsx')['dong'] == 0
+    so = TD.tracker_counts(dd['TRACKING_PATH'])
     assert (so['so_thua'], so['da_thu_gcn'], so['don_da_nop'], so['ho_so_gcn']) == (3, 1, 1, 1) and so['luc']   # chỉ sheet THEO DÕI
     assert so['ngoai'] == {'so_thua': 1, 'da_thu_gcn': 1}                      # sheet HỒ SƠ OCR: ngoài danh sách phân loại, tính riêng
-    assert TD.tracker_counts(dd['THEO_DOI_DIR'] / 'khong.xlsx') is None
+    assert TD.tracker_counts(dd['TRACKING_DIR'] / 'khong.xlsx') is None
 
 
 def test_cac_phien_va_theo_thon(dia_ban_gia):
@@ -217,7 +217,7 @@ def test_tinh_va_tong_quan(dia_ban_gia, tmp_path):
     assert tt['thon'][0]['to3'] == {'': ['26', '27', '34'], 'Cũ A': ['11', '13']} and tt['thon'][3]['to3'] == {'Cũ A': ['14', '15', '16']}
     assert TD.sheet3_text(tt['thon'][0]['to3']) == '26-27, 34; Cũ A: 11, 13' and to['1']['to3'] == {'Cũ A': ['11']}      # dòng tờ giữ nguyên
     # xã cũ của thôn cũ = mục quy đổi đưa nhiều tờ nhất vào tờ 2 cấp của thôn: Chiền (Đan Hội cũ, +176), Hòn Tròn (Cẩm Lý cũ, giữ số)
-    qd = TD.config.QUY_DOI_TO['bac_ninh/cam_ly']
+    qd = TD.config.SHEET_CONVERSION['bac_ninh/cam_ly']
     assert TD.add_old_hamlet_sheet3({'Đan Hội': ['59', '13']}, {'Hòn Tròn': ['70', '71'], 'Chiền': ['13', '14', '49'], 'Trống': []},
                                ['70', '71', '189', '190', '225', '235'], qd) == {'Cẩm Lý': ['70', '71'], 'Đan Hội': ['13', '14', '49', '59']}
     assert TD.add_old_hamlet_sheet3({}, {'Dăm': ['5', '6']}, ['134', '135'], qd) == {'Vũ Xá': ['5', '6']}
@@ -235,7 +235,7 @@ def test_tinh_va_tong_quan(dia_ban_gia, tmp_path):
     assert (t['so_bao_cao'], t['thon_co_bao_cao'], t['so_thon'], t['don_ho_so'], t['don_chua_kiem']) == (2, 2, 3, 1, 1)
     assert (t['so_thua'], t['da_thu_gcn'], t['don_da_nop'], t['ngoai_so_thua'], t['ngoai_da_thu_gcn']) == (3, 1, 1, 1, 1)
     assert kq['cap_nhat'] >= datetime(2026, 11, 6, 8)
-    cfg.tao_dia_ban('t', 'q', root=tmp_path)                                  # địa bàn trống: vẫn có dòng, không dữ liệu
+    cfg.create_locality('t', 'q', root=tmp_path)                                  # địa bàn trống: vẫn có dòng, không dữ liệu
     tq = {k['dia_ban']: k for k in TD.all_localities_progress(tmp_path)}
     assert set(tq) == {'t/p', 't/q'} and not tq['t/q']['co_du_lieu'] and tq['t/q']['so'] is None and tq['t/q']['cap_nhat'] is None
     assert tq['t/q']['tong']['da_thu_gcn'] is None and tq['t/q']['thon'] == []
@@ -317,15 +317,15 @@ def test_xlsx_hong_0_byte_khong_lam_vo_tinh(dia_ban_gia, tmp_path):
     """Lỗi 10/11/2026: xlsx 0 byte / hỏng → openpyxl ném zipfile.BadZipFile (không phải OSError / ValueError) — lọt qua mọi except,
     trang Tiến độ (và Báo cáo ngày, dùng chung các hàm đếm) vỡ cho MỌI địa bàn. Nay coi như file hỏng theo đúng docstring: đếm 0 / None."""
     cfg, dd = dia_ban_gia
-    rs = dd['DOT_DIR'] / 'ocr_an_duc' / 'ra_soat.xlsx'
+    rs = dd['BATCH_DIR'] / 'ocr_an_duc' / 'ra_soat.xlsx'
     rs.write_bytes(b'')
     assert TD.review_status_counts(rs) == {TD.CHECKED: 0, TD.UNCHECKED: 0, TD.EXCLUDED: 0, 'dong': 0}
-    dd['THEO_DOI_PATH'].write_bytes(b'PK\x03\x04 hong')
-    assert TD.tracker_counts(dd['THEO_DOI_PATH'])['so_thua'] == 0
-    pl = TD.config.thu_muc_dot('phien_1', dd['DOT_DIR'])['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE
+    dd['TRACKING_PATH'].write_bytes(b'PK\x03\x04 hong')
+    assert TD.tracker_counts(dd['TRACKING_PATH'])['so_thua'] == 0
+    pl = TD.config.batch_folder('phien_1', dd['BATCH_DIR'])['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE
     pl.write_bytes(b'')
     assert TD.classification_counts(pl) is None
-    dd['BAN_DO_NHAT_KY'].write_bytes(b'')                                # nhật ký quy chủ hỏng: phân loại tính không có nhật ký
+    dd['MAP_JOURNAL'].write_bytes(b'')                                # nhật ký quy chủ hỏng: phân loại tính không có nhật ký
     kq = TD.compute_progress('t/p', tmp_path)
     assert kq['co_du_lieu']
 
@@ -363,5 +363,5 @@ def test_ban_giao_theo_thon_viec_va_tong(dia_ban_gia, tmp_path):
 def test_dem_trang_thai_thu_ho_so_da_kiem(dia_ban_gia):
     cfg, dd = dia_ban_gia
     ma = set()
-    rs = TD.review_status_counts(dd['DOT_DIR'] / 'ocr_an_duc' / 'ra_soat.xlsx', ma)
+    rs = TD.review_status_counts(dd['BATCH_DIR'] / 'ocr_an_duc' / 'ra_soat.xlsx', ma)
     assert rs['dong'] == 5 and ma == {'HS0', 'HS1'}

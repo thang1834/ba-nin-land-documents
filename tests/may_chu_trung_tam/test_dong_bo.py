@@ -294,7 +294,7 @@ def test_nhap_dia_ban_tu_data_chay_lai_khong_trung(phien, tmp_path):
     db = phien.execute(select(M.DiaBan)).scalar_one()
     assert (db.ten_tinh, db.ten_xa, db.ma_xa) == ('Tỉnh T', 'Xã P', '01234')
     a, b = phien.execute(select(M.Thon).order_by(M.Thon.thu_tu)).scalars().all()
-    assert a.to_ban_do == ['1', '2'] and b.thon_cu == {'Cũ Một': ['3']} and b.thu_tu == 1
+    assert a.to_ban_do == ['1', '2'] and b.old_village == {'Cũ Một': ['3']} and b.thu_tu == 1
     assert nhap_dia_ban(phien, 'tinh_t/xa_p', goc) == {'dia_ban': None, 'them': [], 'sua': [], 'chi_trong_csdl': []}
     thon['thon'] = ['Thôn A']
     thon['to_ban_do']['Thôn A'] = ['1', '2', '7']

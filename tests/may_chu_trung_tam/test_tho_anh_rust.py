@@ -140,7 +140,7 @@ def _the_gia(goc_xoay, nen=(70, 72, 75), co=(1600, 1200), qr=None, quay=0, mrz=T
     return b.getvalue()
 
 
-# (nghiêng, mã QR, quay, có ba dòng MRZ): ba thẻ không mã QR, mã rõ / hỏng ở các chiều; ba thẻ cuối mã hỏng và không MRZ — anh::xoay_the
+# (nghiêng, mã QR, quay, có ba dòng MRZ): ba thẻ không mã QR, mã rõ / hỏng ở các chiều; ba thẻ cuối mã hỏng và không MRZ — anh::rotate_card
 # của Rust không quyết được, máy thợ xét theo vị trí mã dò được mà không giải (anh::qr::vi_tri) như _vi_tri_qr của Python
 CA_THE = [(0, None, 0, True), (7, None, 0, True), (-12, None, 0, True), (7, 'sach', 0, True), (0, 'sach', 180, True), (5, 'sach', 90, True),
           (-4, 'sach', 270, True), (0, 'hong', 0, True), (6, 'hong', 180, True), (0, 'hong', 90, True), (0, 'hong', 0, False),

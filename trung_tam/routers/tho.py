@@ -332,10 +332,10 @@ def tai_len_ho_so_quet(id_: int, payload: HoSoQuetTaiLen, request: Request, user
     _require_locality(session, id_)
     kiem_quyen(session, user, id_, 'sua')
     cfg, _, _ = SS.loi()
-    if cau := cfg.loi_don_vi(payload.don_vi):
+    if cau := cfg.unit_error(payload.don_vi):
         raise LoiApi(422, DU_LIEU_SAI, cau, truong='don_vi')
     co = _require_uploaded_files(session, _file_store(request), id_, {t.sha256 for t in payload.tep})
-    don_vi = cfg.ten_don_vi(payload.don_vi)
+    don_vi = cfg.unit_name(payload.don_vi)
     try:
         kq = HQ.ghi(session, id_, payload.loai, don_vi, [(t.duong, t.sha256, co[t.sha256]) for t in payload.tep], user.nguoi.id)
     except ValueError as e:
@@ -358,7 +358,7 @@ async def tai_len_zip_ho_so_quet(id_: int, don_vi: str, request: Request, loai: 
     if loai not in ('gcn', 'ddk'):
         raise LoiApi(422, DU_LIEU_SAI, 'Loại phải là gcn hoặc ddk.', truong='loai')
     cfg, _, _ = SS.loi()
-    if cau := cfg.loi_don_vi(don_vi[:200]):
+    if cau := cfg.unit_error(don_vi[:200]):
         raise LoiApi(422, DU_LIEU_SAI, cau, truong='don_vi')
     store = _file_store(request)
     qua_lon = LoiApi(413, 'tep_qua_lon', f'File ZIP lớn hơn {HQ.CO_ZIP_TOI_DA // (1024 * 1024)} MB — chia nhỏ hoặc đưa cả thư mục lên.')
@@ -376,7 +376,7 @@ async def tai_len_zip_ho_so_quet(id_: int, don_vi: str, request: Request, loai: 
                 fd.write(khuc)
         if not co:
             raise LoiApi(422, DU_LIEU_SAI, 'File rỗng.')
-        return await run_in_threadpool(_extract_zip, session, user, store, id_, loai, cfg.ten_don_vi(don_vi[:200]), Path(fd.name), ten[:200])
+        return await run_in_threadpool(_extract_zip, session, user, store, id_, loai, cfg.unit_name(don_vi[:200]), Path(fd.name), ten[:200])
     finally:
         Path(fd.name).unlink(missing_ok=True)
 

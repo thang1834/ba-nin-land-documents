@@ -4,8 +4,8 @@ soát an đức", "đơn DKDD an đức""; chốt đổi tên file thật).
   data/<tỉnh>/<xã>/dot/<mã phiên>/ra_soat.xlsx  →  "Rà soát <thôn>.xlsx" (phiên ocr_…) / "Đơn ĐKĐĐ <thôn>.xlsx" (phiên ddk_…)
 
 Thôn lấy từ manifest.json ("don_vi") của phiên; phiên không theo thôn (không có don_vi) giữ tên cũ. Bảng phụ ra_soat_moi_<giờ>.xlsx,
-sao lưu trong log/ giữ nguyên. Mọi nơi khác đọc bảng chính qua config.bang_ra_soat (còn ra_soat.xlsx thì dùng nó) nên đổi hay chưa đổi
-đều chạy; máy chủ trung tâm giữ tên ra_soat.xlsx (config.khoa_bang).
+sao lưu trong log/ giữ nguyên. Mọi nơi khác đọc bảng chính qua config.review_table (còn ra_soat.xlsx thì dùng nó) nên đổi hay chưa đổi
+đều chạy; máy chủ trung tâm giữ tên ra_soat.xlsx (config.table_key).
 
 Bỏ qua phiên: đã có file tên mới, hoặc bảng đang mở trong Excel (có file khóa "~$ra_soat.xlsx") — đóng Excel rồi chạy lại.
 
@@ -30,15 +30,15 @@ def rename_jobs(batch_dir):
     jobs = []
     sessions = sorted(p for p in Path(batch_dir).iterdir() if p.is_dir()) if Path(batch_dir).is_dir() else []
     for session_dir in sessions:
-        old_path = session_dir / config.TEN_BANG_CU
+        old_path = session_dir / config.OLD_TABLE_NAME
         if not old_path.is_file():
             continue
-        new_name = config.ten_bang_ra_soat(session_dir.name, config.don_vi_phien(session_dir))
-        if new_name == config.TEN_BANG_CU:
+        new_name = config.review_table_name(session_dir.name, config.session_unit(session_dir))
+        if new_name == config.OLD_TABLE_NAME:
             jobs.append((old_path, None, 'phiên không theo thôn (manifest không có don_vi)'))
         elif (session_dir / new_name).exists():
             jobs.append((old_path, None, f'đã có "{new_name}"'))
-        elif (session_dir / f'~${config.TEN_BANG_CU}').exists():
+        elif (session_dir / f'~${config.OLD_TABLE_NAME}').exists():
             jobs.append((old_path, None, 'bảng đang mở trong Excel — đóng rồi chạy lại'))
         else:
             jobs.append((old_path, session_dir / new_name, ''))
@@ -48,11 +48,11 @@ def rename_jobs(batch_dir):
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     import lenh_rust                    # BANIN_LENH_RUST has doi-ten-bang-ra-soat: `banin doi-ten-bang-ra-soat` (yields code 75 -> this script)
-    rust_exit = lenh_rust.chay_lenh('doi-ten-bang-ra-soat', argv, Path(__file__).resolve().parents[1])
+    rust_exit = lenh_rust.run_command('doi-ten-bang-ra-soat', argv, Path(__file__).resolve().parents[1])
     if rust_exit is not None:
         return rust_exit
     parser = argparse.ArgumentParser(description='Đổi tên ra_soat.xlsx của các phiên sang "Rà soát <thôn>.xlsx" / "Đơn ĐKĐĐ <thôn>.xlsx".')
-    parser.add_argument('--dia-ban', dest='locality', metavar='DIA_BAN', default='', help='mã địa bàn <tỉnh>/<xã> (mặc định mọi địa bàn trong data/)')
+    parser.add_argument('--dia-ban', dest='locality', metavar='LOCALITY', default='', help='mã địa bàn <tỉnh>/<xã> (mặc định mọi địa bàn trong data/)')
     parser.add_argument('--data-root', default='', help='thư mục data/ (mặc định của dự án)')
     parser.add_argument('--chay', dest='run', action='store_true', help='đổi tên thật (không có: chỉ in việc sẽ làm)')
     args = parser.parse_args(argv)

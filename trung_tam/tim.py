@@ -5,15 +5,15 @@ kết quả + cờ `con_nua`; mỗi kết quả có nhãn chính / nhãn phụ n
 mục mới — mỗi nhóm một câu SQL có LIMIT, lọc theo địa bàn trước (chỉ mục sẵn có có cột dia_ban_id / phien_ocr_id).
 
 Kiểu truy vấn (doan_kieu), xét lần lượt:
-- `to_thua`: "12/45", "12-45", "12_45", "tờ 12 thửa 45" (có dấu hay không) → Nhập đơn (tờ / thửa trên đơn), Rà soát (V/W — tờ / thửa
+- `sheet_parcel`: "12/45", "12-45", "12_45", "tờ 12 thửa 45" (có dấu hay không) → Nhập đơn (tờ / thửa trên đơn), Rà soát (V/W — tờ / thửa
   BĐĐC, hoặc T/U — ghi trên GCN), Sổ theo dõi (Mã tờ-thửa đúng khóa của Bước 1); Tiếp nhận không có tờ / thửa → nhóm rỗng.
-- `ma`: chuỗi có chữ số → mã hồ sơ (số phát hành GCN, mã đơn) chuẩn hóa bằng config.khoa_ma_ho_so, so bỏ khoảng trắng, khớp một phần
+- `ma`: chuỗi có chữ số → mã hồ sơ (số phát hành GCN, mã đơn) chuẩn hóa bằng config.dossier_code_key, so bỏ khoảng trắng, khớp một phần
   ("300012" ra "CS 300012"); mã trùng hẳn đứng trước. Sổ theo dõi so trên khóa tìm của ô Tìm (tracker_io.search_key — mã hồ sơ GCN/GT, mã đơn).
 - `ten`: còn lại → tên chủ, mọi từ đã gõ đều phải có (như tìm theo tên của trang Bản đồ), không phân biệt hoa thường / dấu: Nhập đơn
   (họ tên người kê khai), Rà soát (H họ tên, O người sử dụng hiện tại), Sổ theo dõi (khóa tìm: Thông tin chủ, chủ xác minh); Tiếp nhận
   không có tên → nhóm rỗng.
 So tên không dấu trong SQL bằng biểu thức chính quy: mỗi chữ của từ đã gõ thành lớp mọi chữ có dấu / hoa của nó (dựng từ chính
-config.khong_dau — bang_bo_dau), sau mỗi chữ cho phép dấu tổ hợp rời (tên lưu dạng NFD) — không cần tiện ích unaccent của PostgreSQL,
+config.unaccented — bang_bo_dau), sau mỗi chữ cho phép dấu tổ hợp rời (tên lưu dạng NFD) — không cần tiện ích unaccent của PostgreSQL,
 không biến đổi cột từng dòng (đo 28/11/2026 trên 24.000 dòng rà soát: translate() với bảng ~600 chữ ~2,4 giây; biểu thức chính quy
 40–75 ms).
 KHÔNG tìm theo số CCCD (cần nhật ký lượt tìm trước — việc sau). Hồ sơ / đơn đã hủy không ra."""
@@ -46,8 +46,8 @@ def _config():
 
 @lru_cache(maxsize=1)
 def bang_bo_dau():
-    """{chữ thường không dấu: mọi chữ Latin có dấu / hoa đổi ra nó} đúng như config.khong_dau ('a' → 'AÀÁ…àá…', 'd' → 'DĐđ')."""
-    strip_diacritics = _config().khong_dau
+    """{chữ thường không dấu: mọi chữ Latin có dấu / hoa đổi ra nó} đúng như config.unaccented ('a' → 'AÀÁ…àá…', 'd' → 'DĐđ')."""
+    strip_diacritics = _config().unaccented
     classes = {char: char.upper() for char in 'abcdefghijklmnopqrstuvwxyz'}
     for codepoint in [*range(0xC0, 0x250), *range(0x1E00, 0x1F00)]:
         char = chr(codepoint)
@@ -76,15 +76,15 @@ def _strip_spaces(column):
 
 
 def doan_kieu(query):
-    """Chuỗi gõ (đã gộp khoảng trắng, ≥ 2 ký tự) → (kiểu, tham số): ('to_thua', (tờ, thửa)) | ('ma', (khóa mã bỏ khoảng trắng, mã không
+    """Chuỗi gõ (đã gộp khoảng trắng, ≥ 2 ký tự) → (kiểu, tham số): ('sheet_parcel', (tờ, thửa)) | ('ma', (khóa mã bỏ khoảng trắng, mã không
     dấu bỏ khoảng trắng)) | ('ten', [từ không dấu])."""
     config = _config()
-    normalized = ' '.join(config.khong_dau(query).split())
+    normalized = ' '.join(config.unaccented(query).split())
     match = _SHEET_PARCEL_RE.fullmatch(normalized)
     if match:
         return 'to_thua', (match.group(1), match.group(2))
     if any(char.isdigit() for char in query):
-        return 'ma', (config.khoa_ma_ho_so(query).replace(' ', ''), normalized.replace(' ', ''))
+        return 'ma', (config.dossier_code_key(query).replace(' ', ''), normalized.replace(' ', ''))
     return 'ten', normalized.split()
 
 
@@ -164,7 +164,7 @@ def _review_group(session, locality_id, kind, params):
     items, has_more = _trim(rows)
     config = _config()
     return [{'phien': row.phien, 'bang': row.bang, 'dong': row.ma_dong, 'nhan': row.h or row.o or row.ma_ho_so,
-             'phu': _join_parts(row.ma_ho_so, config.ten_phien(row.phien, row.don_vi), row.trang_thai)} for row in items], has_more
+             'phu': _join_parts(row.ma_ho_so, config.session_name(row.phien, row.don_vi), row.trang_thai)} for row in items], has_more
 
 
 def _tracking_group(session, locality_id, kind, params):

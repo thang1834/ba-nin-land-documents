@@ -48,8 +48,8 @@ RONG = {'Mã tờ-thửa': 12, 'Xã 3 cấp': 16, 'Thôn cũ': 18, 'Tờ chung v
 
 
 def ten(commune_name, commune_level=''):
-    """Tên Sheet lúc tạo mới; phường: "Sổ theo dõi theo TDP — …" (config.chu_thon, 28/11/2026). Sheet đã có giữ tên."""
-    return f'Sổ theo dõi theo {LOCALITY_LEVEL._config().chu_thon(commune_level)} — {commune_name}'
+    """Tên Sheet lúc tạo mới; phường: "Sổ theo dõi theo TDP — …" (config.village_owner, 28/11/2026). Sheet đã có giữ tên."""
+    return f'Sổ theo dõi theo {LOCALITY_LEVEL._config().village_owner(commune_level)} — {commune_name}'
 
 
 def dau(session, locality):
@@ -58,10 +58,10 @@ def dau(session, locality):
     stats = session.execute(select(func.count(), func.max(MODELS.TheoDoiThua.id), func.max(MODELS.TheoDoiThua.sua_luc),
                               func.coalesce(func.sum(MODELS.TheoDoiThua.phien_ban), 0))
                        .where(MODELS.TheoDoiThua.dia_ban_id == locality.id, MODELS.TheoDoiThua.tab == T.TRACKER_SHEET)).one()
-    villages = session.execute(select(MODELS.Thon.ten, MODELS.Thon.thu_tu, MODELS.Thon.to_ban_do, MODELS.Thon.thon_cu).where(MODELS.Thon.dia_ban_id == locality.id)
+    villages = session.execute(select(MODELS.Thon.ten, MODELS.Thon.thu_tu, MODELS.Thon.to_ban_do, MODELS.Thon.old_village).where(MODELS.Thon.dia_ban_id == locality.id)
                          .order_by(MODELS.Thon.thu_tu, MODELS.Thon.id)).all()
     # cấp xã ('Xã' / 'Phường' / 'Đặc khu' / '') luôn vào dấu: chữ của Sheet theo cấp (cột "Thôn" / "TDP" / "Thôn / TDP"…) — khai / đổi
-    # cấp thì Sheet dựng lại (28/11/2026; cùng lần PHIEN_BAN 2 nên xã đã có cấp không dựng lại thêm lần nào)
+    # cấp thì Sheet dựng lại (28/11/2026; cùng lần VERSION 2 nên xã đã có cấp không dựng lại thêm lần nào)
     payload = [PHIEN_BAN, locality.ten_xa, [str(value) for value in stats], [list(title) for title in villages], LOCALITY_LEVEL.cap_xa(locality)]
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False, default=str).encode('utf-8')).hexdigest()
 
@@ -77,7 +77,7 @@ def _number_cell(value):
     """Ô số (tờ, thửa, diện tích) ghi thành số để Sheets sắp / lọc đúng; '047', chữ → giữ chữ."""
     _, T = TRACKING.loi()
     text = str(value or '').strip()
-    if not T.SO_RE.match(text):
+    if not T.REGISTER_RE.match(text):
         return text or None
     return float(text) if '.' in text else int(text)
 
@@ -110,7 +110,7 @@ def dung_xlsx(session, locality, now=None):
     now = now or datetime.now(BOOKS.GIO_VN)
     village_split = VILLAGE_TRACKING.PhanThon(session, locality.id)
     config = LOCALITY_LEVEL._config()
-    village_word, whole_word = config.chu_thon(village_split.cap_xa), config.chu_ca_xa(village_split.cap_xa)      # phường: TDP, cả phường
+    village_word, whole_word = config.village_owner(village_split.commune_level_name), config.whole_commune_owner(village_split.commune_level_name)      # phường: TDP, cả phường
     # chỉ đọc đúng các ô cần (sổ một xã ~30.000 dòng): tờ + hai cờ của mọi dòng; đủ cột của tab thôn chỉ cho dòng còn thiếu
     values, conditions = MODELS.TheoDoiThua.gia_tri, (MODELS.TheoDoiThua.dia_ban_id == locality.id, MODELS.TheoDoiThua.tab == T.TRACKER_SHEET)
     rows = [(map_no, map3_no, bool(has_gcn), bool(has_form)) for map_no, map3_no, has_gcn, has_form in session.execute(
@@ -135,7 +135,7 @@ def dung_xlsx(session, locality, now=None):
         for cell in sheet[sheet.max_row]:
             cell.font, cell.fill = bold, fill
         for group in groups + ([whole_commune] if whole_commune else []):
-            sheet.append(EXCEL_IO.dong_chu(sheet, [group['ten'], group['tong'], group['gcn'], group['don'], group['thieu'],
+            sheet.append(EXCEL_IO.text_row(sheet, [group['ten'], group['tong'], group['gcn'], group['don'], group['thieu'],
                                              (group['tong'] - group['thieu']) / group['tong'] if group['tong'] else None]))
             sheet.cell(sheet.max_row, 6).number_format = '0.0%'
         if whole_commune:
@@ -146,7 +146,7 @@ def dung_xlsx(session, locality, now=None):
     gcn_count, form_count = sum(row[2] for row in rows), sum(row[3] for row in rows)
     whole_commune = {'ten': f'{whole_word[:1].upper()}{whole_word[1:]} (mỗi thửa một lần)', 'tong': total, 'gcn': gcn_count, 'don': form_count, 'thieu': sum(not row[2] and not row[3] for row in rows)}
     by_village = village_split.dem(rows, 'thon') if village_split.co() else []
-    table({'Xã': 'Thôn', 'Phường': 'TDP'}.get(village_split.cap_xa, 'Thôn / TDP'), by_village, whole_commune)
+    table({'Xã': 'Thôn', 'Phường': 'TDP'}.get(village_split.commune_level_name, 'Thôn / TDP'), by_village, whole_commune)
     if village_split.co('thon_cu'):
         table('Thôn cũ', village_split.dem(rows, 'thon_cu'))
     sheet.column_dimensions['A'].width = 30
@@ -169,7 +169,7 @@ def dung_xlsx(session, locality, now=None):
             cell.font, cell.fill = bold, fill
             cell.alignment = Alignment(wrap_text=True, vertical='center')
         for index, row in enumerate(sorted(tab_rows, key=_sort_key), 1):
-            tab_sheet.append(EXCEL_IO.dong_chu(tab_sheet, [index, *[_number_cell(row.get(cell)) if cell in COT_SO else (str(row.get(cell) or '') or None) for cell in COT_THUA]]))
+            tab_sheet.append(EXCEL_IO.text_row(tab_sheet, [index, *[_number_cell(row.get(cell)) if cell in COT_SO else (str(row.get(cell) or '') or None) for cell in COT_THUA]]))
         tab_sheet.freeze_panes = 'C2'
         tab_sheet.auto_filter.ref = f'A1:{get_column_letter(1 + len(COT_THUA))}{max(1, tab_sheet.max_row)}'
         tab_sheet.column_dimensions['A'].width = 6

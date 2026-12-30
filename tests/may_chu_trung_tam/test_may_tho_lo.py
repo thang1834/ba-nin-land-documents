@@ -57,7 +57,7 @@ def _buoc_4_lo(nhan, chen=None):
         _, review = RS.loi()
         nguon = goc_ / tho_['thu_muc_nguon']
         nhan[ts['lo']] = sorted(p.relative_to(nguon).as_posix() for p in nguon.rglob('*.pdf'))
-        dot = cfg.thu_muc_dot(tho_['ma_phien'], dot_dir=cfg.duong_dan(goc_, tho_['ma_dia_ban'])['DOT_DIR'])['DOT']
+        dot = cfg.batch_folder(tho_['ma_phien'], batch_dir=cfg.paths(goc_, tho_['ma_dia_ban'])['BATCH_DIR'])['BATCH']
         mf = json.loads((dot / 'manifest.json').read_text(encoding='utf-8')) if (dot / 'manifest.json').is_file() else {'files': []}
         tk = json.loads((dot / 'tong_ket.json').read_text(encoding='utf-8')) if (dot / 'tong_ket.json').is_file() else {}
         if chen:

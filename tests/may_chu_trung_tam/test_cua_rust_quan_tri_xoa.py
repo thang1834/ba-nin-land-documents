@@ -81,7 +81,7 @@ def may_x(engine_thu, url_thu, tmp_path_factory):
 
 
 def _khoa(ma):
-    return TN.loi()[0].khoa_ma_ho_so(ma)
+    return TN.loi()[0].dossier_code_key(ma)
 
 
 def _gieo_xoa(m, sua=None):
@@ -251,7 +251,7 @@ def test_xoa_anh_ban_giao_qua_cua_dung_nghiep_vu(may_x):
 
 
 def test_nen_hang_viec_thi_nhuong(may_x):
-    """TRUNG_TAM_NEN_HANG_VIEC=1 (bản Python xếp việc xoa_anh thay vì xóa tệp sau commit): xóa thật nhường Python; xem trước vẫn Rust."""
+    """TRUNG_TAM_NEN_HANG_VIEC=1 (bản Python xếp việc delete_image thay vì xóa tệp sau commit): xóa thật nhường Python; xem trước vẫn Rust."""
     m = may_x
     c = _gieo_xoa(m)
     r = m.rs_nen.post(BG.format(**c), headers=c['h']['admin'], json={})

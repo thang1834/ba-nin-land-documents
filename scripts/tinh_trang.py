@@ -48,7 +48,7 @@ def _rows_to_dicts(rows):
     if not rows:
         return [], []
     headers = [config.nfc(header) for header in rows[0]]
-    return headers, [dict(zip(headers, (config.nfc_o(value) for value in row)))
+    return headers, [dict(zip(headers, (config.nfc_cell(value) for value in row)))
                      for row in rows[1:] if any(value not in (None, '') for value in row)]
 
 
@@ -70,7 +70,7 @@ def _blank(value):
 
 # ----------------------------------------------------------------------------
 # Read source: the data/ tree on this machine — the stages below only call through here. Paths are always Path objects
-# inside data/ (config.duong_dan / thu_muc_dot).
+# inside data/ (config.paths / batch_folder).
 # ----------------------------------------------------------------------------
 class LocalSource:
 
@@ -111,7 +111,7 @@ class LocalSource:
         return f'Thư mục dự án: `{root}`'
 
     def localities(self, root):
-        return config.liet_ke_dia_ban(root)
+        return config.list_localities(root)
 
 
 LOCAL = LocalSource()
@@ -122,21 +122,21 @@ LOCAL = LocalSource()
 # ----------------------------------------------------------------------------
 def inputs(paths, source=LOCAL):
     excel_names = sorted(path.name for path in source.files(paths['INPUT_EXCEL'], '*.xls*'))
-    scanned = paths['INPUT_HO_SO']
+    scanned = paths['INPUT_DOSSIER']
     return {'excel': excel_names, 'pdf': source.count_suffix(scanned, '.pdf'), 'zip': source.count_suffix(scanned, '.zip')}
 
 
 def _runs(paths, source=LOCAL):
     """[(run id, run paths)] under the locality's dot/, by name."""
-    runs_dir = paths['DOT_DIR']
-    return [(name, config.thu_muc_dot(name, runs_dir)) for name in source.subdirectories(runs_dir)] if runs_dir else []
+    runs_dir = paths['BATCH_DIR']
+    return [(name, config.batch_folder(name, runs_dir)) for name in source.subdirectories(runs_dir)] if runs_dir else []
 
 
 def stage1(paths, source=LOCAL):
     result = []
     for run_id, run_paths in _runs(paths, source):
-        stage_dir = run_paths['PHAN_LOAI']
-        classification_file = stage_dir / config.PHAN_LOAI_FILE
+        stage_dir = run_paths['CLASSIFICATION']
+        classification_file = stage_dir / config.CLASSIFICATION_FILE
         if not source.exists(classification_file):
             continue
         log = source.load_json(stage_dir / 'phan_loai.json') or {}
@@ -155,7 +155,7 @@ def stage1(paths, source=LOCAL):
 
 
 def stage2(paths, source=LOCAL):
-    tracker_file = paths['THEO_DOI_PATH']
+    tracker_file = paths['TRACKING_PATH']
     if not source.exists(tracker_file):
         return None
     _headers, rows = source.sheet_rows(tracker_file, 'THEO DÕI')
@@ -174,12 +174,12 @@ def stage2(paths, source=LOCAL):
 def stage4(paths, source=LOCAL):
     result = []
     for _run_id, run_paths in _runs(paths, source):
-        run_dir = run_paths['DOT']
-        if not (source.exists(run_paths['MANIFEST']) or source.exists(run_paths['TONG_KET'])
-                or source.exists(run_paths['HO_SO'])):
+        run_dir = run_paths['BATCH']
+        if not (source.exists(run_paths['MANIFEST']) or source.exists(run_paths['SUMMARY'])
+                or source.exists(run_paths['DOSSIER'])):
             continue                      # this run has not reached stage 4 yet
         summary = source.load_json(run_dir / 'tong_ket.json')
-        sheets = sorted((path for path in source.files(run_dir, '*.xlsx') if config.la_bang_ra_soat(path.name)),
+        sheets = sorted((path for path in source.files(run_dir, '*.xlsx') if config.is_review_table(path.name)),
                         key=source.modified_at)
         item = {'batch_id': run_dir.name, 'running': summary is None, 'summary': summary or {},
                 'review_sheet': sheets[-1] if sheets else None,
@@ -197,7 +197,7 @@ def stage4(paths, source=LOCAL):
                                         if str(row.get('Phân loại C,D,I,J (OCR)') or '').startswith('Đủ'))
             manifest = source.load_json(run_dir / 'manifest.json') or {}
             item['skipped'] = sum(1 for entry in manifest.get('files', []) if entry.get('trang_thai') != 'ok')
-        benchmark_text = source.read_text(run_paths['DANH_GIA'] / f'{run_dir.name}.md')
+        benchmark_text = source.read_text(run_paths['EVALUATION'] / f'{run_dir.name}.md')
         if benchmark_text is not None:                   # score against the benchmark set (scripts/danh_gia_ocr.py)
             match = re.search(r'\*\*Đúng (\d+)/(\d+) ô = ([\d.,]+)%\*\*', benchmark_text)
             item['benchmark'] = f'{match.group(1)}/{match.group(2)} ô ({match.group(3)}%)' if match else 'có file'
@@ -208,7 +208,7 @@ def stage4(paths, source=LOCAL):
 def stage5(paths, source=LOCAL):
     result = []
     for run_id, run_paths in _runs(paths, source):
-        report_dir = run_paths['BAO_CAO']
+        report_dir = run_paths['REPORT']
         files = sorted(source.files(report_dir, '*.xlsx', files_only=True), key=source.modified_at)
         if not files:
             continue
@@ -229,7 +229,7 @@ def build(root, locality=None, source=LOCAL):
     """Markdown report for one locality (default: the locality in root's data/cau_hinh.json). source: LocalSource
     (data/ under root)."""
     root = Path(root)
-    locality = locality or config.chon_dia_ban(root)
+    locality = locality or config.choose_locality(root)
     lines = []
     add = lines.append
     add(f'# Tình trạng xử lý — {datetime.now().strftime("%d/%m/%Y %H:%M")}')
@@ -239,13 +239,13 @@ def build(root, locality=None, source=LOCAL):
             else 'Chưa có địa bàn nào: tạo ở trang Quản trị của giao diện — nút "Thêm xã / phường" ở mục Xã / phường '
                  '(data/<tinh>/<phuong>/dau_vao/).'))
         return '\n'.join(lines)
-    paths = config.duong_dan(root, locality)
+    paths = config.paths(root, locality)
     input_counts = inputs(paths, source)
     stage1_result = stage1(paths, source)
     stage2_result = stage2(paths, source)
     stage4_result = stage4(paths, source)
     stage5_result = stage5(paths, source)
-    add(f'{source.describe_root(root)} — địa bàn `{locality}` (`{paths["DIA_BAN_DIR"].relative_to(root)}`)')
+    add(f'{source.describe_root(root)} — địa bàn `{locality}` (`{paths["LOCALITY_DIR"].relative_to(root)}`)')
     add('')
     add('## Đầu vào')
     add(f'- Excel trong `dau_vao/excel`: {len(input_counts["excel"])} file' + (' — ' + ', '.join(input_counts['excel']) if input_counts['excel'] else ' — **chưa có**'))
@@ -357,7 +357,7 @@ def next_ocr(input_counts, stage4_result, stage5_result, source=LOCAL):
             missing = ', '.join(f'{key} {count}' for key, count in batch['missing'].items() if count and key in ('C', 'D', 'I', 'J')) or 'không'
             todo.append(f'`{batch["batch_id"]}`: rà soát {unchecked} dòng "Chưa kiểm" trong `{batch["review_sheet"].name}` (thiếu C/D/I/J: {missing}), '
                         f'rồi `python -X utf8 scripts/5_export_ocr_report.py --dot {batch["batch_id"]}'
-                        + (f' --ra-soat "{source.command_path(batch["review_sheet"])}"' if not config.la_bang_chinh(batch['review_sheet'].name) else '') + '`.')
+                        + (f' --ra-soat "{source.command_path(batch["review_sheet"])}"' if not config.is_main_table(batch['review_sheet'].name) else '') + '`.')
         elif not report:
             todo.append(f'`{batch["batch_id"]}`: đã rà soát xong — chạy Bước 5: `python -X utf8 scripts/5_export_ocr_report.py --dot {batch["batch_id"]}`.')
         elif not report['passed']:
@@ -371,14 +371,14 @@ def main():
     parser = argparse.ArgumentParser(description='Tổng hợp tình trạng toàn trình')
     parser.add_argument('--khong-ghi', dest='no_write', action='store_true', help='Chỉ in, không ghi file')
     parser.add_argument('--root', default=None, help='Thư mục dự án khác (mặc định thư mục chứa scripts/)')
-    config.them_tham_so_dia_ban(parser)
+    config.add_locality_argument(parser)
     args = parser.parse_args()
     root = Path(args.root).resolve() if args.root else config.PROJECT_ROOT
-    config.chan_kho_drive_da_go()
+    config.block_removed_drive_store()
     text = build(root, args.dia_ban)
     print(text)
     if not args.no_write:
-        output = config.duong_dan(root)['HE_THONG_TINH_TRANG'] / f'TINH_TRANG_{datetime.now().strftime("%Y-%m-%d_%H%M")}.md'
+        output = config.paths(root)['SYSTEM_STATUS'] / f'TINH_TRANG_{datetime.now().strftime("%Y-%m-%d_%H%M")}.md'
         output.parent.mkdir(parents=True, exist_ok=True)
         output.write_text(text, encoding='utf-8')
         print(f'\n📄 Đã ghi: {output}')

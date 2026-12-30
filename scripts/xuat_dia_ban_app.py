@@ -22,14 +22,14 @@ import config  # noqa: E402
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     import lenh_rust                    # BANIN_LENH_RUST có xuat-dia-ban-app: `banin xuat-dia-ban-app` (mặc định bản này)
-    exit_code = lenh_rust.chay_lenh('xuat-dia-ban-app', argv, Path(__file__).resolve().parents[1])
+    exit_code = lenh_rust.run_command('xuat-dia-ban-app', argv, Path(__file__).resolve().parents[1])
     if exit_code is not None:
         return exit_code
     parser = argparse.ArgumentParser(description='Xuất cấu hình địa bàn cho app điện thoại Bá Nin Quét (đóng vào APK lúc dựng).')
     parser.add_argument('--ra', dest='output', metavar='RA', required=True, help='file JSON ghi ra')
     parser.add_argument('--goc', dest='root', metavar='GOC', help='thư mục chứa data/ (mặc định: thư mục dự án, hoặc GTDD_DATA_ROOT)')
     args = parser.parse_args(argv)
-    config_data = config.cau_hinh_app_tat_ca(Path(args.root) if args.root else None)
+    config_data = config.all_app_config(Path(args.root) if args.root else None)
     if not config_data['dia_ban']:
         print('Chưa có địa bàn nào trong data/ — tạo địa bàn ở trang Quản trị trước', file=sys.stderr)
         return 1

@@ -2,7 +2,7 @@
 liệu thô giả (--tu-raw): nhật ký, mã thoát, JSON từng tờ trùng (trừ giờ xuất `xuat_luc`; khóa `bo_level` bản Python thêm theo thứ tự
 duyệt set chuỗi — đổi theo PYTHONHASHSEED — nên so không theo thứ tự). Phải đọc .dgn: bản Rust tự mở MicroStation (crate microstation; test
 dùng ProgID giả, không mở MicroStation thật — đọc thật so ở rust/so_ban_do.py --microstation), cả --phien-ms > 1 (chia file cho các
-phiên như _doc_song_song) và --cach com (quét từng phần tử — phần duyệt phần tử so trên cây giả ở test_ban_do_com.py); nhường bản
+phiên như _read_parallel) và --cach com (quét từng phần tử — phần duyệt phần tử so trên cây giả ở test_ban_do_com.py); nhường bản
 Python khi dữ liệu thô có kiểu lạ. Phần cần nhị phân bỏ qua khi chưa dựng (`cargo build --release -p banin` trong rust/)."""
 
 import json
@@ -118,7 +118,7 @@ def file_tong():
 
 def to_167_quy_hoach():
     """#1079: level quy hoạch HTKT_GT_DUONG khung bao 15×12,5 km dán kèm tờ thật 2 thửa — tự chọn level phải bỏ
-    level khổng lồ (guard khung_bao_level) ở cả hai bản, không dựng tờ phủ cả xã như sự cố tờ 167."""
+    level khổng lồ (guard level_bboxes) ở cả hai bản, không dựng tờ phủ cả xã như sự cố tờ 167."""
     def o(x, y, canh=100):
         return [[(x, y), (x + canh, y)], [(x + canh, y), (x + canh, y + canh)],
                 [(x + canh, y + canh), (x, y + canh)], [(x, y + canh), (x, y)]]
@@ -277,7 +277,7 @@ def com_gia(goc):
 @pytest.mark.parametrize('phien, them', [('2', []), ('3', []), ('2', ['--doc-lai']), ('9', ['--doc-lai']), ('1', ['--cach', 'com']),
                                          ('3', ['--doc-lai', '--cach', 'com'])])
 def test_nhieu_phien_ms_khong_khoi_dong_duoc(tmp_path, phien, them):
-    """`--phien-ms` > 1 và hơn một file cần MicroStation: bản Rust làm như `_doc_song_song` (không nhường) — chia file vòng tròn cho
+    """`--phien-ms` > 1 và hơn một file cần MicroStation: bản Rust làm như `_read_parallel` (không nhường) — chia file vòng tròn cho
     min(K, số file) phiên ("K phiên MicroStation ngầm, mỗi phiên … file"), phiên không khởi động được rút lui, file của nó đọc tuần tự sau
     bằng một phiên theo thứ tự phiên rút lui (mỗi file lại "khởi động…" và "✗"); file có raw còn mới dùng lại ngay. MicroStation giả không
     khởi động được ở cả hai bản: nhật ký, mã thoát, raw, tờ trùng. `--cach com` (một / nhiều phiên) đi cùng đường phiên."""
@@ -318,7 +318,7 @@ def test_nhuong_khi_raw_la(tmp_path):
                                                                      [406503, 2351817], [406503, 2351807]]}], 'texts': []}
     (b / 'raw' / '9.raw.json').write_text(json.dumps(nguyen), encoding='utf-8')
     (tmp_path / 'a' / 'raw' / '9.raw.json').write_text(json.dumps(nguyen), encoding='utf-8')
-    assert rs('--dgn', *files, '--out', str(b), '--tu-raw')[:2] == (lenh_rust.MA_NHUONG, '')
+    assert rs('--dgn', *files, '--out', str(b), '--tu-raw')[:2] == (lenh_rust.CODE_YIELD, '')
     boc = [sys.executable, '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), nhi_phan(), 'xuat-ban-do', str(SCRIPT)]
     kb = chay(boc, '--dgn', *files, '--out', str(b), '--tu-raw')
     kp = py('--dgn', *files, '--out', str(tmp_path / 'a'), '--tu-raw')
@@ -340,7 +340,7 @@ def test_chon_ban_xuat_ban_do(monkeypatch, tmp_path):
     tep.write_bytes(b'')
     monkeypatch.setenv(lenh_rust.ENV_FILE, str(tep))
     monkeypatch.setenv(lenh_rust.ENV_NAME, 'xuat-ban-do')
-    assert lenh_rust.lenh(SCRIPT, ['--bo', 'a'], 'py') == ['py', '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), str(tep),
+    assert lenh_rust.command(SCRIPT, ['--bo', 'a'], 'py') == ['py', '-X', 'utf8', str(Path(lenh_rust.__file__).resolve()), str(tep),
                                                             'xuat-ban-do', str(SCRIPT), '--bo', 'a']
     monkeypatch.delenv(lenh_rust.ENV_NAME)
-    assert lenh_rust.lenh(SCRIPT, ['--bo', 'a'], 'py') == ['py', '-X', 'utf8', str(SCRIPT), '--bo', 'a']
+    assert lenh_rust.command(SCRIPT, ['--bo', 'a'], 'py') == ['py', '-X', 'utf8', str(SCRIPT), '--bo', 'a']

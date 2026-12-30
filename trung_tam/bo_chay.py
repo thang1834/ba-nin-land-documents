@@ -8,7 +8,7 @@ Vùng tạm <gốc>/data/<tỉnh>/<xã>/:
   thon.json               từ bảng thon (tên theo thứ tự, tờ bản đồ, thôn cũ)
   dau_vao/excel/<Biểu 1>  danh sách đã làm dựng lại từ bảng da_lam_dong: mỗi dòng đặt ĐÚNG số dòng của file gốc, không công thức
                           (khỏi chờ LibreOffice tính lại file gốc 10–20 giây)
-  ban_giao/so_ban_giao.xlsx   sổ bàn giao từ bảng ban_giao (ban_giao.ledger_bytes)
+  ban_giao/handover_count.xlsx   sổ bàn giao từ bảng ban_giao (ban_giao.ledger_bytes)
   dot/<phiên>/manifest.json, tong_ket.json, ho_so/<Mã>/<Mã>.json   từ phien_ocr + ho_so
   dot/<phiên>/<bảng rà soát>.xlsx   từ ra_soat_dong (review.write_review rồi update_review trạng thái + ghi chú người kiểm)
   theo_doi/THEO_DOI_GCN.xlsx        sổ theo dõi từ bảng theo_doi_thua (theo_doi.dung_file); Bước 5 đánh dấu lên file này, xong thì
@@ -21,8 +21,8 @@ Việc có `thong_bao` → Bước 5 --thong-bao; file Word thông báo cất kh
 GET /api/v1/bao-cao/{id}/thong-bao).
 
 Xuất kèm hồ sơ GCN / GT (17/11/2026): việc có `tham_so.xuat_ho_so` ('theo-ho-so' | 'chung') → Bước 5 chạy thêm `--xuat-ho-so <cách>`
-như ui/core/commands.py dựng. Bước 5 tìm file theo manifest của phiên (tep_ho_so) rồi chép vào <tên báo cáo>_ho_so/ cạnh báo cáo — đặt
-tên, xếp thư mục, đơn ĐKĐĐ theo cột C vẫn là mã của nó. Vùng tạm phải có sẵn các file đó: pdf_ho_so hỏi chính tep_ho_so xem Bước 5 sẽ
+như ui/core/commands.py dựng. Bước 5 tìm file theo manifest của phiên (file_dossier) rồi chép vào <tên báo cáo>_ho_so/ cạnh báo cáo — đặt
+tên, xếp thư mục, đơn ĐKĐĐ theo cột C vẫn là mã của nó. Vùng tạm phải có sẵn các file đó: pdf_ho_so hỏi chính file_dossier xem Bước 5 sẽ
 tìm đường dẫn nào, đối với ho_so_tep của máy chủ, rồi keo_pdf đặt tệp của kho vào đúng chỗ bằng LIÊN KẾT (cứng; khác ổ đĩa thì mềm;
 cuối cùng mới chép) — không tốn chỗ. Chỉ kéo hồ sơ có ít nhất một dòng Đã kiểm trong bảng (dòng khác không bao giờ đạt chuẩn nên không
 vào báo cáo); lọc tiếp theo Phạm vi / danh sách đã làm là việc của Bước 5. Tệp đã rời bộ đệm được tải về từ Drive SO_LUONG_KEO tệp một
@@ -118,7 +118,7 @@ def ghi_bieu_1(duong, dl):
     _, _, da_lam = SS.loi()
     import excel_io                             # scripts/ (SS.loi đặt đường dẫn)
     theo_dong = {}
-    for nhom in (dl.ma, dl.to_thua):
+    for nhom in (dl.code, dl.sheet_parcel):
         for ds in nhom.values():
             for d in ds:
                 theo_dong[d['dong']] = d
@@ -132,7 +132,7 @@ def ghi_bieu_1(duong, dl):
         to, _, thua = (d['to_thua'] or '').partition('_')
         for khoa, v in (('ma', d['ma'] or None), ('chu', d.get('chu')), ('to', to or None), ('thua', thua or None), ('dia_chi', d.get('dia_chi'))):
             if v not in (None, ''):                 # mã / chủ / địa chỉ '=…' là ô chữ: da_lam đọc lại đúng chữ, không ra ô trống
-                excel_io.dat_chu(ws.cell(dong, COT_BIEU_1[khoa]), v)
+                excel_io.set_text(ws.cell(dong, COT_BIEU_1[khoa]), v)
     duong.parent.mkdir(parents=True, exist_ok=True)
     wb.save(duong)
 
@@ -157,19 +157,19 @@ def _ngay_json(r):
 
 def dung_dia_ban(phien, goc, dia_ban, bieu_1=True):
     """Phần địa bàn của vùng tạm (dùng chung Bước 5 và Bước 4 trên máy thợ): dia_ban.json (+ Biểu 1 dựng lại, "da_lam" trỏ về nó),
-    thon.json → bảng đường dẫn config.duong_dan của địa bàn trong vùng tạm. bieu_1=False: chỉ hai file json (ghi sổ nền đọc danh sách đã
+    thon.json → bảng đường dẫn config.paths của địa bàn trong vùng tạm. bieu_1=False: chỉ hai file json (ghi sổ nền đọc danh sách đã
     làm thẳng từ CSDL)."""
     cfg, _, _ = SS.loi()
-    dd = cfg.duong_dan(goc, dia_ban.ma)
+    dd = cfg.paths(goc, dia_ban.ma)
     cau_hinh = {k: v for k, v in (dia_ban.cau_hinh or {}).items() if k != 'da_lam'}
     dl, ng = SS.doc_da_lam(phien, dia_ban.id) if bieu_1 else (None, None)
     if dl is not None:
         ghi_bieu_1(Path(dd['INPUT_EXCEL']) / ng.ten, dl)
         cau_hinh['da_lam'] = {'file': ng.ten, 'sheet': dl.sheet}
-    _ghi_json(Path(dd['DIA_BAN_PATH']), cau_hinh)
+    _ghi_json(Path(dd['LOCALITY_PATH']), cau_hinh)
     thon = phien.execute(select(M.Thon).where(M.Thon.dia_ban_id == dia_ban.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
-    _ghi_json(Path(dd['THON_PATH']), {'thon': [t.ten for t in thon], 'to_ban_do': {t.ten: t.to_ban_do for t in thon if t.to_ban_do},
-                                      'thon_cu': {t.ten: t.thon_cu for t in thon if t.thon_cu}})
+    _ghi_json(Path(dd['VILLAGE_PATH']), {'thon': [t.ten for t in thon], 'to_ban_do': {t.ten: t.to_ban_do for t in thon if t.to_ban_do},
+                                      'thon_cu': {t.ten: t.old_village for t in thon if t.old_village}})
     return dd
 
 
@@ -264,14 +264,14 @@ def phien_cua_thon(phien, dia_ban_id):
     kq = []
     for (ten,) in phien.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == dia_ban_id).order_by(M.Thon.thu_tu, M.Thon.id)):
         try:
-            kq.append((ten, co.get(cfg.phien_ocr_cua(ten)), co.get(cfg.phien_ddk_cua(ten))))
+            kq.append((ten, co.get(cfg.ocr_session_of(ten)), co.get(cfg.dkdd_session_of(ten))))
         except ValueError:                                            # tên thôn không đặt được mã phiên: không có phiên nào của nó
             kq.append((ten, None, None))
     return kq
 
 
 def pdf_ho_so(phien, po, cac_ma):
-    """File GCN / GT mà Bước 5 --xuat-ho-so sẽ tìm cho các hồ sơ `cac_ma` của phiên — chọn bằng chính hàm của Bước 5 (tep_ho_so: mục
+    """File GCN / GT mà Bước 5 --xuat-ho-so sẽ tìm cho các hồ sơ `cac_ma` của phiên — chọn bằng chính hàm của Bước 5 (file_dossier: mục
     manifest 'ok', loại GCN / GT, đường dẫn tính từ ho_so/ của phiên) — đối với tệp máy chủ đang giữ (ho_so_tep, theo thư mục hồ sơ +
     tên file) → [(mã hồ sơ, đường dẫn tính từ ho_so/, sha256, số byte)]. File manifest ghi mà máy chủ chưa từng nhận thì không có ở
     đây: Bước 5 không thấy nó trong vùng tạm và tự báo "không còn trên đĩa"."""
@@ -285,7 +285,7 @@ def pdf_ho_so(phien, po, cac_ma):
         select(M.HoSo.ma, M.HoSoTep.ten, M.Tep.sha256, M.Tep.co).join(M.HoSoTep, M.HoSoTep.ho_so_id == M.HoSo.id)
         .join(M.Tep, M.Tep.id == M.HoSoTep.tep_id).where(M.HoSo.phien_ocr_id == po.id))}
     co = []
-    for ma, ds in buoc_5.tep_ho_so(po.manifest or {}, Path(), cac_ma).items():
+    for ma, ds in buoc_5.file_dossier(po.manifest or {}, Path(), cac_ma).items():
         for duong in ds:
             # Bước 4 luôn ghi <thư mục hồ sơ>/<tên file>; đường dẫn dạng khác (tuyệt đối, có '..') không bao giờ thành đích trong vùng tạm
             dung_dang = len(duong.parts) == 2 and not duong.anchor and '..' not in duong.parts
@@ -380,7 +380,7 @@ def bang_cac_phien(phien, cac_po, bang):
 def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None, bao=None):
     """Dựng cây data/ của Bước 5 dưới thư mục `goc` cho phiên `po` — hoặc DANH SÁCH phiên (báo cáo gom: mỗi phiên bảng `bang`, Bước 5
     ghi báo cáo vào bao_cao_ocr/ của địa bàn) → {'dot': thư mục phiên (đầu tiên), 'bao_cao' / 'log': nơi Bước 5 ghi báo cáo / file kiểm,
-    'so_dong': số dòng bảng rà soát, 'so_ho_so': số JSON hồ sơ}. Thiếu thứ Bước 5 bắt buộc có → KhongChayDuoc (câu cho người dùng).
+    'row_count': số dòng bảng rà soát, 'so_ho_so': số JSON hồ sơ}. Thiếu thứ Bước 5 bắt buộc có → KhongChayDuoc (câu cho người dùng).
     `kho` (kho tệp — chỉ truyền khi việc xuất kèm hồ sơ GCN/GT): đặt thêm PDF của hồ sơ có dòng Đã kiểm vào ho_so/ của từng phiên;
     `bao`: hàm báo tiến độ của lúc kéo PDF (keo_pdf)."""
     cfg, ban_giao, _ = SS.loi()
@@ -389,10 +389,10 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None, bao=Non
     bang_cua = bang_cac_phien(phien, cac_po, bang)
     # --- cấu hình địa bàn + hai sổ
     dd = dung_dia_ban(phien, goc, dia_ban)
-    so_truoc = TD.dung_file(phien, dia_ban.id, Path(dd['THEO_DOI_PATH']))      # None: địa bàn chưa có sổ theo dõi trong CSDL
+    so_truoc = TD.dung_file(phien, dia_ban.id, Path(dd['TRACKING_PATH']))      # None: địa bàn chưa có sổ theo dõi trong CSDL
     if cap := so_thong_bao(phien, dia_ban.id):
         import thong_bao_kq
-        _ghi_json(thong_bao_kq.duong_dan(dd), {'cap': cap})
+        _ghi_json(thong_bao_kq.paths(dd), {'cap': cap})
     dong_bg = [SS.dong_so(b) for b in SS.doc_so(phien, dia_ban.id)]
     if dong_bg:
         so = ban_giao.ledger_path(dd)
@@ -401,12 +401,12 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None, bao=Non
     # --- từng phiên: tổng kết, JSON hồ sơ, bảng rà soát
     cac_td, so_dong = [], 0
     for p in cac_po:
-        td = cfg.thu_muc_dot(p.ma, dot_dir=dd['DOT_DIR'])
+        td = cfg.batch_folder(p.ma, batch_dir=dd['BATCH_DIR'])
         _ghi_json(td['MANIFEST'], p.manifest)
-        _ghi_json(td['TONG_KET'], p.tong_ket)
-        may_doc = ghi_ho_so_json(phien, p, td['DOT'])
+        _ghi_json(td['SUMMARY'], p.tong_ket)
+        may_doc = ghi_ho_so_json(phien, p, td['BATCH'])
         # Thứ tự dòng như bảng xlsx gốc: STT của BIEU 01 ra như bản Windows.
-        so_dong += ghi_bang(phien, p, bang, td['DOT'] / bang, may_doc, bang_cua[p.id])
+        so_dong += ghi_bang(phien, p, bang, td['BATCH'] / bang, may_doc, bang_cua[p.id])
         cac_td.append(td)
     so_ho_so = phien.execute(select(func.count()).select_from(M.HoSo).where(M.HoSo.phien_ocr_id.in_([p.id for p in cac_po]))).scalar_one()
     if kho is not None:                                                        # xuất kèm hồ sơ GCN/GT: PDF của hồ sơ có dòng Đã kiểm
@@ -414,11 +414,11 @@ def dung_vung_tam(phien, goc, po, dia_ban, bang=BANG_MAC_DINH, kho=None, bao=Non
         can = []
         for p, td in zip(cac_po, cac_td):
             da_kiem = list(dict.fromkeys(b.ma_ho_so for b in bang_cua[p.id] if b.trang_thai == review.STATUS_DONE))
-            can += [(td['HO_SO'] / duong, sha256, co) for _, duong, sha256, co in pdf_ho_so(phien, p, da_kiem)]
+            can += [(td['DOSSIER'] / duong, sha256, co) for _, duong, sha256, co in pdf_ho_so(phien, p, da_kiem)]
         keo_pdf(kho, Path(goc), can, bao)
-    noi = Path(dd['BAO_CAO_OCR_DIR']) if gom else cac_td[0]['BAO_CAO']         # báo cáo gom: Bước 5 ghi vào bao_cao_ocr/ của địa bàn
-    return {'dot': cac_td[0]['DOT'], 'bao_cao': noi, 'log': noi / 'log' if gom else cac_td[0]['LOG'], 'so_dong': so_dong,
-            'so_ho_so': so_ho_so, 'so_theo_doi': Path(dd['THEO_DOI_PATH']), 'so_truoc': so_truoc}
+    noi = Path(dd['OCR_REPORT_DIR']) if gom else cac_td[0]['REPORT']         # báo cáo gom: Bước 5 ghi vào bao_cao_ocr/ của địa bàn
+    return {'dot': cac_td[0]['BATCH'], 'bao_cao': noi, 'log': noi / 'log' if gom else cac_td[0]['LOG'], 'so_dong': so_dong,
+            'so_ho_so': so_ho_so, 'so_theo_doi': Path(dd['TRACKING_PATH']), 'so_truoc': so_truoc}
 
 
 # ------------------------------------------------------------------------------------------------------------ chạy script
@@ -428,11 +428,11 @@ def chay_buoc_5(goc, ma_dia_ban, ma_phien, bang, tham_so):
     cfg, _, _ = SS.loi()
     cac = [ma_phien] if isinstance(ma_phien, str) else list(ma_phien)
     import lenh_rust
-    lenh = lenh_rust.lenh(GOC_DU_AN / 'scripts' / '5_export_ocr_report.py', ['--dot', *cac])
-    if not Path(cfg.duong_dan(goc, ma_dia_ban)['THEO_DOI_PATH']).is_file():     # vùng tạm không có sổ (địa bàn chưa nhập sổ vào CSDL)
+    lenh = lenh_rust.command(GOC_DU_AN / 'scripts' / '5_export_ocr_report.py', ['--dot', *cac])
+    if not Path(cfg.paths(goc, ma_dia_ban)['TRACKING_PATH']).is_file():     # vùng tạm không có sổ (địa bàn chưa nhập sổ vào CSDL)
         lenh.append('--khong-cap-nhat-so')
     if bang != BANG_MAC_DINH and len(cac) == 1:                                 # --ra-soat chỉ dùng với một phiên
-        lenh += ['--ra-soat', str(cfg.thu_muc_dot(cac[0], dot_dir=cfg.duong_dan(goc, ma_dia_ban)['DOT_DIR'])['DOT'] / bang)]
+        lenh += ['--ra-soat', str(cfg.batch_folder(cac[0], batch_dir=cfg.paths(goc, ma_dia_ban)['BATCH_DIR'])['BATCH'] / bang)]
     if tham_so.get('tach_chua_dat'):
         lenh.append('--tach-chua-dat')
     if tham_so.get('xuat_ho_so') in XUAT_HO_SO:                   # Xuất kèm hồ sơ GCN/GT (17/11/2026): PDF đã nằm sẵn trong vùng tạm
@@ -444,7 +444,7 @@ def chay_buoc_5(goc, ma_dia_ban, ma_phien, bang, tham_so):
             lenh += ['--tb-so-dau', str(tham_so['tb_so_dau'])]
         if tham_so.get('tb_ngay'):
             lenh += ['--tb-ngay', str(tham_so['tb_ngay'])]
-    env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban, 'PYTHONIOENCODING': 'utf-8', cfg.KHO_BACKEND_ENV: 'local'}
+    env = {**os.environ, cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban, 'PYTHONIOENCODING': 'utf-8', cfg.STORE_BACKEND_ENV: 'local'}
     try:
         p = subprocess.run(lenh, env=env, cwd=str(GOC_DU_AN), capture_output=True, text=True, encoding='utf-8', errors='replace',
                            timeout=HAN_SCRIPT)
@@ -505,7 +505,7 @@ def luu_bao_cao(phien, kho, noi, cac_po, viec):
     bao_cao → BaoCao. cac_po một phiên → báo cáo của phiên đó; nhiều phiên → báo cáo gom của địa bàn (phien_ocr_id trống, cac_phien =
     mã các phiên, tên trong sổ bàn giao bao_cao_ocr/<tên> như giao diện trên máy)."""
     cfg, _, _ = SS.loi()
-    ds = sorted((p for p in cfg.file_bao_cao(noi['bao_cao']) if p.name.startswith('BaoCao_ThuThap_OCR_')), key=lambda p: p.stat().st_mtime)
+    ds = sorted((p for p in cfg.report_file(noi['bao_cao']) if p.name.startswith('BaoCao_ThuThap_OCR_')), key=lambda p: p.stat().st_mtime)
     if not ds:
         raise KhongChayDuoc('Bước 5 chạy xong nhưng không thấy file báo cáo — báo quản trị viên xem nhật ký của việc.')
     f = ds[-1]
@@ -530,7 +530,7 @@ def luu_bao_cao(phien, kho, noi, cac_po, viec):
     tb = kiem.get('thong_bao')
     if isinstance(tb, dict) and tb.get('tep') and (f_tb := thu_muc / Path(str(tb['tep'])).name).is_file():
         import thong_bao_kq                                       # file Word Thông báo kết quả đăng ký (Bước 5 --thong-bao)
-        kiem['thong_bao'] = {**tb, 'tep_id': _cat_tep(phien, kho, f_tb), 'ten': thong_bao_kq.ten_file(ten)}
+        kiem['thong_bao'] = {**tb, 'tep_id': _cat_tep(phien, kho, f_tb), 'ten': thong_bao_kq.filename(ten)}
     if isinstance(kiem.get('xuat_ho_so'), dict):                  # thư mục hồ sơ GCN / GT xuất kèm (Bước 5 --xuat-ho-so)
         kiem['xuat_ho_so'] = _cat_ho_so_kem(phien, kho, thu_muc / f'{f.stem}_ho_so', kiem['xuat_ho_so'], ten)
     kiem['drive'] = {'trang_thai': 'cho'}                         # bàn giao tự động lên Drive (ban_giao_drive, timer banin-ban-giao)

@@ -31,20 +31,20 @@ def batch_stage_status(batch_code):
     Bước 2 là sổ theo dõi dùng chung của địa bàn; Bước 5 'cu' = có báo cáo nhưng bảng rà soát đổi sau báo cáo mới nhất (REPORT_STALE_SECONDS)."""
     config = paths.config
     out = {0: None, 1: 'chua', 2: 'chua', 4: 'chua', 5: 'chua'}
-    if not config.DIA_BAN or not batch_code:
+    if not config.LOCALITY or not batch_code:
         return out
-    batch = config.thu_muc_dot(batch_code)
-    if (batch['PHAN_LOAI'] / config.PHAN_LOAI_FILE).exists():
+    batch = config.batch_folder(batch_code)
+    if (batch['CLASSIFICATION'] / config.CLASSIFICATION_FILE).exists():
         out[1] = 'xong'
-    if config.THEO_DOI_PATH and config.THEO_DOI_PATH.exists():
+    if config.TRACKING_PATH and config.TRACKING_PATH.exists():
         out[2] = 'xong'
-    if batch['TONG_KET'].exists():
+    if batch['SUMMARY'].exists():
         out[4] = 'xong'
-    elif batch['MANIFEST'].exists() or batch['HO_SO'].exists():
+    elif batch['MANIFEST'].exists() or batch['DOSSIER'].exists():
         out[4] = 'dang'
-    reports = [path.stat().st_mtime for path in batch['BAO_CAO'].glob('*.xlsx') if not path.name.startswith(('~$', '_'))] if batch['BAO_CAO'].is_dir() else []
+    reports = [path.stat().st_mtime for path in batch['REPORT'].glob('*.xlsx') if not path.name.startswith(('~$', '_'))] if batch['REPORT'].is_dir() else []
     if reports:
-        reviews = [path.stat().st_mtime for path in config.cac_bang_ra_soat(batch['DOT'])]
+        reviews = [path.stat().st_mtime for path in config.review_tables(batch['BATCH'])]
         out[5] = 'cu' if reviews and max(reviews) > max(reports) + REPORT_STALE_SECONDS else 'xong'
     return out
 
@@ -52,7 +52,7 @@ def batch_stage_status(batch_code):
 # Bước 5 'cu' (14/11/2026): phiên OCR dùng lâu dài (ocr_<thôn>), OCR thêm / rà soát tiếp sau khi xuất thì báo cáo cũ không còn đủ — trước
 # thanh bước vẫn "Đã có kết quả" chỉ vì có file. Cũ = bảng rà soát (mọi ra_soat*: OCR mới nối dòng, trang Rà soát / Excel lưu) đổi sau báo
 # cáo mới nhất quá REPORT_STALE_SECONDS giây — cùng quy tắc câu "việc tiếp theo" của trang Tiến độ (tien_do.next_action). Không xét
-# tong_ket.json: Bước 4 ghi lại nó cả khi không có hồ sơ mới; bảng rà soát thì "không có gì đổi thì không ghi" (review.append_review).
+# total_result.json: Bước 4 ghi lại nó cả khi không có hồ sơ mới; bảng rà soát thì "không có gì đổi thì không ghi" (review.append_review).
 REPORT_STALE_SECONDS = 60
 
 

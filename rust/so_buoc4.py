@@ -11,7 +11,7 @@ tên file, mã hồ sơ, chữ, số CCCD. Không gọi LLM: chữ OCR lấy t�
 Phần:
   doc    đọc trường từ chữ đã OCR (`_doc_ho_so`: thẻ, GCN, ghép người, dòng, phân loại) mọi hồ sơ có dòng Đã kiểm: tỷ lệ đúng từng trường
          Python / Rust (Rust nhường → bản Python, như BANIN_BUOC4_RUST=1), số ô khác nhau giữa hai bản, ms mỗi trang.
-  khung  tọa độ ô (Bước 4 `_tinh_khung`): dựng ảnh trang từ bản sao PDF (pypdfium2, chung), RapidOCR Python / Rust (`khung_dong`), khớp ô
+  khung  tọa độ ô (Bước 4 `_province_frame`): dựng ảnh trang từ bản sao PDF (pypdfium2, chung), RapidOCR Python / Rust (`khung_dong`), khớp ô
          Python / Rust (`_gan_o`) với giá trị ĐÃ KIỂM của dòng: số ô có hộp, hộp trùng giữa hai bản, ms mỗi trang. --may cpu|cuda: một
          máy đọc mỗi tiến trình nên mỗi máy một lần chạy.
 """
@@ -55,7 +55,7 @@ import danh_gia_ocr as DG  # noqa: E402
 from ocr import extract, ingest, review, toa_do, validate  # noqa: E402
 
 B4 = importlib.import_module('4_ocr_processor')
-M = loi_rust.nap()
+M = loi_rust.load()
 if M is None or not hasattr(M, 'buoc4_doc_ho_so'):
     sys.exit('cần BANIN_LOI_RUST_TEP trỏ tới banin_loi đã dựng (cargo build --release -p banin_loi_py)')
 NHUONG = (TypeError, UnicodeEncodeError, M.KhongChac, M.PanicException)
@@ -96,8 +96,8 @@ def json_doc(p):
 def bo_chuan():
     """[(thư mục phiên, đơn vị, {mã: chuẩn}, {mã: JSON}, {_id: dòng Đã kiểm})] — chỉ phiên có dòng Đã kiểm."""
     ra = []
-    for d in sorted(Path(config.DOT_DIR).iterdir()):
-        bang = config.bang_ra_soat(d)
+    for d in sorted(Path(config.BATCH_DIR).iterdir()):
+        bang = config.review_table(d)
         if not d.is_dir() or not bang.exists():
             continue
         try:
@@ -118,7 +118,7 @@ def dong_cham(diem):
 
 # ---------------------------------------------------------------- đọc trường
 def phan_doc(phien):
-    py_fn = B4._doc_ho_so
+    py_fn = B4._read_dossier
     tong_py, tong_rs = Counter(), Counter()
     so_trang = nhuong = so_hs = 0
     t_py = t_rs = 0.0
@@ -187,7 +187,7 @@ def phan_khung(phien):
     random.Random(7).shuffle(ds)
     ds = ds[:A.so_ho_so]
     py_khung = getattr(toa_do.row_frames, '__wrapped__', toa_do.row_frames)
-    rs_khung = ocr_rust.chon_khung_dong(py_khung, m=M, mode='1', namespace=toa_do.row_frames.__globals__)
+    rs_khung = ocr_rust.choose_frame_row(py_khung, m=M, mode='1', namespace=toa_do.row_frames.__globals__)
     py_gan = getattr(toa_do._assign_cells, '__wrapped__', toa_do._assign_cells)
     t = Counter()
     hop = Counter()
@@ -216,7 +216,7 @@ def phan_khung(phien):
                 k = f(img)
                 t[ten] += time.perf_counter() - tt
                 tr[(doc['file'], pg['page'])] = (doc.get('loai'), k)
-            dl = ocr_rust.so_dong(trang_py[(doc['file'], pg['page'])][1], trang_rs[(doc['file'], pg['page'])][1])
+            dl = ocr_rust.row_count(trang_py[(doc['file'], pg['page'])][1], trang_rs[(doc['file'], pg['page'])][1])
             lech_dong += dl
             so_trang += 1
         rows = []
@@ -270,8 +270,8 @@ def phan_khung(phien):
 
 
 def main():
-    db = A.dia_ban or config.chon_dia_ban(config.DATA_ROOT)
-    config.dat_dia_ban(db, root=config.DATA_ROOT, root_mau=GOC)
+    db = A.dia_ban or config.choose_locality(config.DATA_ROOT)
+    config.set_locality(db, root=config.DATA_ROOT, root_template=GOC)
     phien = bo_chuan()
     print(f'Bộ chuẩn: {len(phien)} phiên, {sum(len(c) for _, _, c, _, _ in phien)} hồ sơ, '
           f'{sum(len(da) for *_, da in phien)} dòng Đã kiểm')

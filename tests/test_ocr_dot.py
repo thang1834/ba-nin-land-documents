@@ -19,25 +19,25 @@ def b4():
 
 
 def test_chuyen_ket_qua_cu(b4, tmp_path):
-    td = config.thu_muc_dot('x', dot_dir=tmp_path)
-    (td['HO_SO'] / 'HS1').mkdir(parents=True)
-    (td['HO_SO'] / 'HS1' / 'HS1.json').write_text('{}', encoding='utf-8')
-    td['RA_SOAT'].write_bytes(b'x')
-    td['RA_SOAT_BACKUP'].mkdir(parents=True)
-    (td['DOT'] / 'ra_soat_moi_20261024_101010.xlsx').write_bytes(b'y')
-    td['PHAN_LOAI'].mkdir()
-    cu = config.ket_qua_ocr_cu(td)
+    td = config.batch_folder('x', batch_dir=tmp_path)
+    (td['DOSSIER'] / 'HS1').mkdir(parents=True)
+    (td['DOSSIER'] / 'HS1' / 'HS1.json').write_text('{}', encoding='utf-8')
+    td['REVIEW'].write_bytes(b'x')
+    td['REVIEW_BACKUP'].mkdir(parents=True)
+    (td['BATCH'] / 'ra_soat_moi_20261024_101010.xlsx').write_bytes(b'y')
+    td['CLASSIFICATION'].mkdir()
+    cu = config.old_ocr_result(td)
     assert {p.name for p in cu} == {'ho_so', 'ra_soat.xlsx', 'log', 'ra_soat_moi_20261024_101010.xlsx'}
-    cu_dir = b4.chuyen_ket_qua_cu(td, cu)
-    assert cu_dir.parent == td['DOT'] and cu_dir.name.startswith('_cu_')
+    cu_dir = b4.convert_result_old(td, cu)
+    assert cu_dir.parent == td['BATCH'] and cu_dir.name.startswith('_cu_')
     assert (cu_dir / 'ho_so' / 'HS1' / 'HS1.json').exists() and (cu_dir / 'ra_soat.xlsx').exists() and (cu_dir / 'log' / 'sao_luu_ra_soat').exists()
-    assert not td['HO_SO'].exists() and not td['RA_SOAT'].exists() and td['PHAN_LOAI'].exists()   # Bước 1 giữ nguyên
-    assert config.ket_qua_ocr_cu(td) == []
+    assert not td['DOSSIER'].exists() and not td['REVIEW'].exists() and td['CLASSIFICATION'].exists()   # Bước 1 giữ nguyên
+    assert config.old_ocr_result(td) == []
     # chuyển dở (một mục không tồn tại → OSError) → trả lại mọi thứ đã chuyển, không để lại thư mục _cu_ rỗng
-    td['RA_SOAT'].write_bytes(b'z')
+    td['REVIEW'].write_bytes(b'z')
     with pytest.raises(OSError):
-        b4.chuyen_ket_qua_cu(td, [td['RA_SOAT'], td['DOT'] / 'khong_co'])
-    assert td['RA_SOAT'].exists() and len([p for p in td['DOT'].iterdir() if p.name.startswith('_cu_')]) == 1
+        b4.convert_result_old(td, [td['REVIEW'], td['BATCH'] / 'khong_co'])
+    assert td['REVIEW'].exists() and len([p for p in td['BATCH'].iterdir() if p.name.startswith('_cu_')]) == 1
 
 
 def _manifest(b4, batch, mas):
@@ -62,15 +62,15 @@ def _json_ho_so(batch, ma):
 
 
 def test_rebuild_chi_dung_tong_ket_khi_du_ho_so(b4, tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'DIA_BAN', 't/p')
+    monkeypatch.setattr(config, 'LOCALITY', 't/p')
     batch = tmp_path / 'dot' / 'd1'
     _manifest(b4, batch, ['HS1', 'HS2'])
     _json_ho_so(batch, 'HS1')
-    target, n = b4.rebuild_ra_soat(batch)
+    target, n = b4.rebuild_review(batch)
     assert target.name == 'ra_soat.xlsx' and n == 1
     assert not (batch / 'tong_ket.json').exists()                        # còn HS2 chưa OCR → đợt vẫn dở dang
     _json_ho_so(batch, 'HS2')
-    target, n = b4.rebuild_ra_soat(batch)
+    target, n = b4.rebuild_review(batch)
     assert target.name.startswith('ra_soat_moi_') and n == 2
     tk = json.loads((batch / 'tong_ket.json').read_text(encoding='utf-8'))
     assert tk['ho_so'] == 2 and tk['pdf_hop_le'] == 2 and tk['trang_ok'] == 2 and tk['trang_chua_ocr'] == 2 and tk['trang_llm'] == 2
@@ -99,11 +99,11 @@ def test_main_chay_tron_den_dong_tong_ket(b4, dia_ban_tam, tmp_path, monkeypatch
         r.update({'_id': f'{ma}#1', '_ma_ho_so': ma, '_file_gcn': f'{ma}-GCN.pdf', '_file_gt': '', '_rel': 'Chủ trên GCN', '_so_trang': '1 / 0',
                   '_phan_loai': 'Đủ C, D, I, J' if ma == 'HS1' else 'Thiếu D', '_issues': [] if ma == 'HS1' else ['Cột D trống'],
                   '_fields_src': {}, 'H': 'A'})
-        st = {k: 0 for k in b4.TRANG_KEYS}
+        st = {k: 0 for k in b4.PAGE_KEYS}
         st.update({'trang_ok': len(docs['GCN']) + len(docs['GT']), 'trang_llm': len(docs['GCN']) + len(docs['GT']), 'giay': 1.0})
         return [r], len(r['_issues']), st
 
-    monkeypatch.setattr(b4, 'process_ho_so', ocr_gia)
+    monkeypatch.setattr(b4, 'process_dossier', ocr_gia)
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'local'}])
     monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: (True, 'giả'))   # không gọi mạng
     monkeypatch.setattr(sys, 'argv', ['4_ocr_processor.py', '--dot', 'p1', '--dia-ban', 't/p', '--source', str(src), '--engine', 'llm'])
@@ -111,9 +111,9 @@ def test_main_chay_tron_den_dong_tong_ket(b4, dia_ban_tam, tmp_path, monkeypatch
     out = capsys.readouterr().out
     assert 'HOÀN THÀNH OCR' in out
     assert 'Dòng người–thửa: 2; đủ C/D/I/J: 1; cần bổ sung: 1; có vấn đề phải kiểm: 1' in out
-    td = dia_ban_tam.thu_muc_dot('p1')
-    assert td['RA_SOAT'].exists()
-    tk = json.loads(td['TONG_KET'].read_text(encoding='utf-8'))
+    td = dia_ban_tam.batch_folder('p1')
+    assert td['REVIEW'].exists()
+    tk = json.loads(td['SUMMARY'].read_text(encoding='utf-8'))
     assert tk['ho_so'] == 2 and tk['pdf_hop_le'] == 3 and tk['dong_sau_tach'] == 2 and tk['du_CDIJ'] == 1 and tk['trang_ok'] == 3
 
 
@@ -145,7 +145,7 @@ def test_kiem_ket_noi_model_ocr(monkeypatch):
 
 
 def test_buoc4_may_khong_goi_duoc_model_dung_truoc_khi_nhan_ho_so(b4, monkeypatch, capsys):
-    """Máy không chạy 9router: chon_engine dừng với lời giải thích (OCR chỉ chạy ở máy có 9router) TRƯỚC khi nhận hồ sơ nào — không
+    """Máy không chạy 9router: choose_engine dừng với lời giải thích (OCR chỉ chạy ở máy có 9router) TRƯỚC khi nhận hồ sơ nào — không
     ghi trang "chưa OCR" vào phiên chung; --skip-ocr (kiem_mang=False) không gọi mạng."""
     monkeypatch.setattr(b4.config, 'TESSERACT_ENABLED', False)
     monkeypatch.setattr(b4.llm_ocr, 'available_providers', lambda: [{'name': 'giả', 'model': 'm', 'base_url': 'http://localhost:20128/v1'}])
@@ -153,9 +153,9 @@ def test_buoc4_may_khong_goi_duoc_model_dung_truoc_khi_nhan_ho_so(b4, monkeypatc
     monkeypatch.setattr(b4.llm_ocr, 'check_connection', lambda provs=None, timeout=3: goi.append(provs) or (False, 'không kết nối được http://localhost:20128/v1'))
     env = {'tesseract': None, 'tessdata': False}
     with pytest.raises(SystemExit, match='không gọi được model OCR .*OCR chỉ chạy ở máy có 9router'):
-        b4.chon_engine('llm', env)
+        b4.choose_engine('llm', env)
     assert len(goi) == 1
-    assert b4.chon_engine('llm', env, kiem_mang=False) == 'llm' and len(goi) == 1 and env['ocr_engine'] == 'llm'
+    assert b4.choose_engine('llm', env, check_network=False) == 'llm' and len(goi) == 1 and env['ocr_engine'] == 'llm'
 
 
 def test_9router_goi_bang_ipv4_khong_localhost():

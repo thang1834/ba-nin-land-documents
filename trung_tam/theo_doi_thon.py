@@ -1,8 +1,8 @@
 """Sổ theo dõi xem theo thôn / thôn cũ trên máy chủ trung tâm (20/11/2026 — người dùng: "xem theo thôn, thôn cũ (như bước tách của
 Bước 1) để coi thôn nào còn thiếu nhà nào, thửa nào chưa thu GCN hoặc đơn ĐKĐĐ").
 
-Thửa thuộc thôn nào: ĐÚNG quy tắc Bước 1 chế độ Tách theo thôn / Tách theo thôn cũ (scripts/config.thon_theo_to, thon_cu_theo_thon_moi,
-thon_cua_thua — báo cáo ngày đếm Tổng phân khai bằng chính các hàm đó), thôn lấy từ bảng thon (tên theo thứ tự, to_ban_do, thon_cu —
+Thửa thuộc thôn nào: ĐÚNG quy tắc Bước 1 chế độ Tách theo thôn / Tách theo thôn cũ (scripts/config.village_by_sheet, old_village_by_new_village,
+village_of_parcel — báo cáo ngày đếm Tổng phân khai bằng chính các hàm đó), thôn lấy từ bảng thon (tên theo thứ tự, to_ban_do, old_village —
 như thon.json). Tờ 2 cấp = cột "Số tờ bản đồ" của sổ, tờ 3 cấp = "Số tờ bản đồ (3 cấp)". Thửa ở tờ chung của nhiều thôn tính cho mọi
 thôn có tờ đó; thôn cũ tách (khai ở nhiều thôn mới) tính cho mọi thôn mới khai nó; thửa không về thôn nào → nhóm "Chưa gán thôn" /
 "Chưa gán thôn cũ" (tên file chưa gán của Bước 1).
@@ -30,11 +30,11 @@ def _modules():
 
 def chua_gan(mode, cap_xa=''):
     """Tên nhóm thửa không về thôn nào: 'Chưa gán thôn' / 'Chưa gán thôn cũ' (tên file chưa gán của Bước 1); phường: 'Chưa gán TDP'
-    (cap_xa — config.chu_thon, 28/11/2026)."""
+    (commune_level_name — config.village_owner, 28/11/2026)."""
     cfg, step1 = _modules()
     if mode == 'thon_cu':
-        return step1.CHUA_GAN_THON_CU
-    return step1.CHUA_GAN_THON.replace('thôn', cfg.chu_thon(cap_xa))
+        return step1.PENDING_ASSIGN_OLD_VILLAGE
+    return step1.PENDING_ASSIGN_VILLAGE.replace('thôn', cfg.village_owner(cap_xa))
 
 
 class PhanThon:
@@ -44,36 +44,36 @@ class PhanThon:
         from trung_tam import cap_dia_ban
         cfg, _ = _modules()
         self._cfg = cfg
-        self.cap_xa = cap_dia_ban.cap_xa_id(session, dia_ban_id)
-        rows = session.execute(select(M.Thon.ten, M.Thon.to_ban_do, M.Thon.thon_cu).where(M.Thon.dia_ban_id == dia_ban_id)
+        self.commune_level_name = cap_dia_ban.cap_xa_id(session, dia_ban_id)
+        rows = session.execute(select(M.Thon.ten, M.Thon.to_ban_do, M.Thon.old_village).where(M.Thon.dia_ban_id == dia_ban_id)
                            .order_by(M.Thon.thu_tu, M.Thon.id)).all()
-        sheet = {t: list(dict.fromkeys(x for x in map(cfg.chuan_to, sheets or []) if x)) for t, sheets, _ in rows}
-        self.to_thon = {t: v for t, v in sheet.items() if v}
-        self.thon_cu = {t: {c: [x for x in map(cfg.chuan_to, v or []) if x] for c, v in old.items()} for t, _, old in rows if old}
-        self._by_sheet = cfg.thon_theo_to(self.to_thon)
-        self._old_to_new = cfg.thon_cu_theo_thon_moi(self.to_thon, self.thon_cu)
+        sheet = {t: list(dict.fromkeys(x for x in map(cfg.normalize_sheet, sheets or []) if x)) for t, sheets, _ in rows}
+        self.sheet_village = {t: v for t, v in sheet.items() if v}
+        self.old_village = {t: {c: [x for x in map(cfg.normalize_sheet, v or []) if x] for c, v in old.items()} for t, _, old in rows if old}
+        self._by_sheet = cfg.village_by_sheet(self.sheet_village)
+        self._old_to_new = cfg.old_village_by_new_village(self.sheet_village, self.old_village)
         self._cache = {}
 
     def chua_gan(self, mode):
-        return chua_gan(mode, self.cap_xa)
+        return chua_gan(mode, self.commune_level_name)
 
     def co(self, mode='thon'):
-        """Địa bàn có khai tờ của thôn (mode='thon') / có thôn cũ ở thôn đã khai tờ (mode='thon_cu') không."""
-        return bool(self._old_to_new) if mode == 'thon_cu' else bool(self.to_thon)
+        """Địa bàn có khai tờ của thôn (mode='thon') / có thôn cũ ở thôn đã khai tờ (mode='old_village') không."""
+        return bool(self._old_to_new) if mode == 'thon_cu' else bool(self.sheet_village)
 
     def ten_nhom(self, mode):
         """Tên các nhóm theo thứ tự (thôn: thứ tự bảng thon; thôn cũ: theo thôn mới rồi thứ tự khai) — chưa kể nhóm chưa gán."""
         if mode == 'thon_cu':
-            return list(dict.fromkeys(c for th in self.to_thon for c in self.thon_cu.get(th, {})))
-        return list(self.to_thon)
+            return list(dict.fromkeys(c for th in self.sheet_village for c in self.old_village.get(th, {})))
+        return list(self.sheet_village)
 
     def nhom(self, sheet, sheet3, mode):
         """{nhóm: [kèm]} của một thửa — kèm là thôn cũ (theo thôn) / thôn mới (theo thôn cũ) như cột cuối của file tách Bước 1."""
         key = (sheet or '', sheet3 or '', mode)
         if key not in self._cache:
             c = self._cfg
-            villages = self._by_sheet.get(c.chuan_to(sheet or '')) or []
-            self._cache[key] = (c.thon_cua_thua(villages, c.chuan_to(sheet3 or ''), self.thon_cu, self._old_to_new, mode == 'thon_cu')
+            villages = self._by_sheet.get(c.normalize_sheet(sheet or '')) or []
+            self._cache[key] = (c.village_of_parcel(villages, c.normalize_sheet(sheet3 or ''), self.old_village, self._old_to_new, mode == 'thon_cu')
                             or {self.chua_gan(mode): list(villages)})
         return self._cache[key]
 

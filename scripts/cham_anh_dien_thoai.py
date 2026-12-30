@@ -66,12 +66,12 @@ def _embedded_image_long_edge(pdf, page_number):
     import pypdfium2 as pdfium
     import pypdfium2.raw as pdfium_c
     import config
-    with config.KHOA_PDFIUM:
-        doc = pdfium.PdfDocument(str(pdf))
+    with config.PDFIUM_LOCK:
+        read = pdfium.PdfDocument(str(pdf))
         try:
-            largest = max((max(obj.get_px_size()) for obj in doc[page_number - 1].get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,))), default=0)
+            largest = max((max(obj.get_px_size()) for obj in read[page_number - 1].get_objects(filter=(pdfium_c.FPDF_PAGEOBJ_IMAGE,))), default=0)
         finally:
-            doc.close()
+            read.close()
     return largest or None
 
 
@@ -86,7 +86,7 @@ def _normalize_certificate_number(value):
     """Issued certificate number -> 'AA 01234567' form for comparison; not that shape -> ''."""
     from may_chu import goi_y_ma
     normalized = ' '.join(str(value or '').upper().split())
-    match = goi_y_ma.MA_GCN_RE.fullmatch(normalized) or goi_y_ma.MA_GCN_RE.fullmatch(normalized.replace(' ', ''))
+    match = goi_y_ma.CODE_GCN_CHEAP.fullmatch(normalized) or goi_y_ma.CODE_GCN_CHEAP.fullmatch(normalized.replace(' ', ''))
     return f'{match[1]} {match[2]}' if match else ''
 
 
@@ -199,7 +199,7 @@ def _score_page(page, methods, previous, include_good_pages):
             result['giay'] = round(time.time() - method_started_at, 3)
         if 'C' in page['truong'] and (method == 'goc' or not results['goc']['ma']['chac']):   # cover: read the code as intake / rename does (image not LLM-rotated)
             method_started_at = time.time()
-            code_result = goi_y_ma.doc_ma(_method_image(unrotated, method, page), 2)
+            code_result = goi_y_ma.read_code(_method_image(unrotated, method, page), 2)
             result['ma'] = {'dung': code_result['ma'] == page['truong']['C'], 'chac': not code_result['can_kiem'],
                             'co': bool(code_result['ma']), 'ly_do': code_result['ly_do']}
             result['giay_ma'] = round(time.time() - method_started_at, 3)

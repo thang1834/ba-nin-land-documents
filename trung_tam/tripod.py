@@ -3,7 +3,7 @@ mở của nó — điện thoại hỏi lệnh ở tiến trình này, máy tí
 Tripod trong scripts/may_chu/tripod.py (TP); ở đây mỗi bước là MỘT câu SQL có điều kiện, nên hai tiến trình cùng làm chỉ một bên được:
 ra lệnh (một lệnh một lúc), nhận lệnh (một lượt hỏi), báo xong (lần đầu).
 
-Giờ là giờ của CSDL. Điện thoại còn sống = gửi nhịp (lan_cuoi) trong SONG giây; đang giữ lượt hỏi lệnh thì máy chủ gửi nhịp hộ mỗi
+Giờ là giờ của CSDL. Điện thoại còn sống = gửi nhịp (lan_cuoi) trong ALIVE_SECONDS giây; đang giữ lượt hỏi lệnh thì máy chủ gửi nhịp hộ mỗi
 HEARTBEAT_SECONDS. Lệnh quá COMMAND_TTL_SECONDS giây coi như đã bỏ: tiến trình chờ ảnh chết giữa chừng không khóa nút Chụp."""
 
 import secrets
@@ -19,12 +19,12 @@ from trung_tam import tiep_nhan as TN
 TP = TN.mod('tripod')
 STEP_SECONDS = 0.1                      # giây giữa hai lần hỏi CSDL của một lượt chờ
 HEARTBEAT_SECONDS = 2.0
-COMMAND_TTL_SECONDS = TP.CHO_ANH + 5
+COMMAND_TTL_SECONDS = TP.IMAGE_WAIT_SECONDS + 5
 T = M.Tripod
 _NOW = func.clock_timestamp()
 _COMMAND_OPEN = and_(T.lenh_id.is_not(None), T.lenh_luc > _NOW - timedelta(seconds=COMMAND_TTL_SECONDS))
 _CAPTURING = and_(_COMMAND_OPEN, T.lenh_xong.is_(False))
-_READY = and_(T.thiet_bi_id.is_not(None), T.lan_cuoi > _NOW - timedelta(seconds=TP.SONG))
+_READY = and_(T.thiet_bi_id.is_not(None), T.lan_cuoi > _NOW - timedelta(seconds=TP.ALIVE_SECONDS))
 _CLEAR_COMMAND = {'lenh_id': None, 'lenh_thiet_bi_id': None, 'lenh': null(), 'lenh_luc': None, 'lenh_ket_qua': null(), 'lenh_loi': ''}
 
 
@@ -38,7 +38,7 @@ def _update(session, *conditions, returning=T.dia_ban_id, **values):
 
 # ------------------------------------------------------------------------------------------------------------ điện thoại
 def _insert(session, locality_id, user_id, device, specs, only_if_empty):
-    values = {'thiet_bi_id': device['id'], 'ten': device.get('ten', ''), 'thong_so': TP._thong_so(specs), 'lan_cuoi': _NOW}
+    values = {'thiet_bi_id': device['id'], 'ten': device.get('ten', ''), 'thong_so': TP._specs(specs), 'lan_cuoi': _NOW}
     session.execute(pg_insert(T).values(dia_ban_id=locality_id, nguoi_dung_id=user_id, **values)
                   .on_conflict_do_update(index_elements=['dia_ban_id', 'nguoi_dung_id'], set_=values,
                                          where=T.thiet_bi_id.is_(None) if only_if_empty else None))
@@ -108,14 +108,14 @@ def tom_tat(session, locality_id, user_id):
 
 
 def ra_lenh(session, locality_id, user_id, kind, target, label):
-    """Lệnh chụp mới cho điện thoại tripod → id lệnh. TP.ChuaSanSang / TP.DangChup."""
+    """Lệnh chụp mới cho điện thoại tripod → id lệnh. TP.NotReady / TP.Capturing."""
     id_ = secrets.token_hex(8)
     if _update(session, *_scope(locality_id, user_id), _READY, or_(T.lenh_id.is_(None), ~_CAPTURING), returning=T.lenh_id,
             **{**_CLEAR_COMMAND, 'lenh_id': id_, 'lenh_thiet_bi_id': T.thiet_bi_id, 'lenh': {'kieu': kind, 'dich': target, 'nhan': label},
                'lenh_luc': _NOW, 'lenh_giao': False, 'lenh_xong': False}):
         return id_
     ready = session.execute(select(_READY).where(*_scope(locality_id, user_id))).scalar()
-    raise TP.DangChup(TP.CAU_DANG_CHUP) if ready else TP.ChuaSanSang(TP.CAU_CHUA_CO)
+    raise TP.Capturing(TP.SENTENCE_CAPTURING) if ready else TP.NotReady(TP.SENTENCE_MISSING)
 
 
 def ket_qua(session, locality_id, user_id, command_id):

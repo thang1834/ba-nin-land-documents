@@ -7,25 +7,25 @@ from may_chu import tripod as TP
 
 
 def test_san_sang_theo_luot_cho_lenh():
-    """Sẵn sàng = đang giữ một lượt chờ lệnh, hoặc vừa hỏi trong SONG giây; quá hạn thì máy tính không ra lệnh được."""
+    """Sẵn sàng = đang giữ một lượt chờ lệnh, hoặc vừa hỏi trong ALIVE_SECONDS giây; quá hạn thì máy tính không ra lệnh được."""
     gio = {'v': 1000.0}
     tp = TP.Tripod(clock=lambda: gio['v'])
-    assert tp.bat({'id': 'a', 'ten': 'A'}, {'rong': 'x', 'cao': -5, 'kieu': 'la'}) == ''
-    assert tp.san_sang() and tp.thong_so == {'rong': 0, 'cao': 0, 'kieu': 'khung'}  # thông số lạ không làm hỏng
-    gio['v'] += TP.SONG + 1
-    assert not tp.san_sang()
-    with pytest.raises(TP.ChuaSanSang):
-        tp.ra_lenh('ho_so', {}, 'x')
-    tp.vao_cho()                                                                    # đang giữ lượt chờ: sẵn sàng dù lâu
+    assert tp.start({'id': 'a', 'ten': 'A'}, {'rong': 'x', 'cao': -5, 'kieu': 'la'}) == ''
+    assert tp.ready() and tp.specs == {'rong': 0, 'cao': 0, 'kieu': 'khung'}  # thông số lạ không làm hỏng
+    gio['v'] += TP.ALIVE_SECONDS + 1
+    assert not tp.ready()
+    with pytest.raises(TP.NotReady):
+        tp.issue_command('ho_so', {}, 'x')
+    tp.enter_poll()                                                                    # đang giữ lượt chờ: sẵn sàng dù lâu
     gio['v'] += 100
-    assert tp.san_sang()
-    l = tp.ra_lenh('ho_so', {'ho_so_id': 'h'}, 'nhãn')
-    with pytest.raises(TP.DangChup):
-        tp.ra_lenh('ho_so', {}, 'x')
-    with pytest.raises(TP.HetHan):
-        tp.lenh_cua(l['id'], 'may-khac')                                            # lệnh của điện thoại tripod, máy khác không gửi ảnh vào được
-    assert tp.nhan_lenh('a') == {'id': l['id'], 'kieu': 'ho_so', 'nhan': 'nhãn'} and tp.nhan_lenh('a') is None
-    tp.xong(l['id'], result={'ok': 1})
+    assert tp.ready()
+    l = tp.issue_command('ho_so', {'ho_so_id': 'h'}, 'nhãn')
+    with pytest.raises(TP.Capturing):
+        tp.issue_command('ho_so', {}, 'x')
+    with pytest.raises(TP.Expired):
+        tp.command_of(l['id'], 'may-khac')                                            # lệnh của điện thoại tripod, máy khác không gửi ảnh vào được
+    assert tp.take_command('a') == {'id': l['id'], 'kieu': 'ho_so', 'nhan': 'nhãn'} and tp.take_command('a') is None
+    tp.done(l['id'], result={'ok': 1})
     assert l['xong'] and l['ket_qua'] == {'ok': 1}
-    with pytest.raises(TP.HetHan):
-        tp.lenh_cua(l['id'], 'a')
+    with pytest.raises(TP.Expired):
+        tp.command_of(l['id'], 'a')

@@ -52,14 +52,14 @@ def test_dinh_dang_giay_va_uoc():
 def test_trang_thai_dot(dia_ban_tam, tmp_path):
     cfg = dia_ban_tam
     assert tien_trinh.batch_stage_status('d1') == {0: None, 1: 'chua', 2: 'chua', 4: 'chua', 5: 'chua'}     # Bước 3 gỡ 16/11/2026
-    td = cfg.thu_muc_dot('d1')
-    td['PHAN_LOAI'].mkdir(parents=True); (td['PHAN_LOAI'] / cfg.PHAN_LOAI_FILE).write_bytes(b'')
-    td['HO_SO'].mkdir(parents=True)
-    (td['BAO_CAO']).mkdir(parents=True); (td['BAO_CAO'] / 'bc.xlsx').write_bytes(b'')
-    cfg.THEO_DOI_DIR.mkdir(parents=True); cfg.THEO_DOI_PATH.write_bytes(b'')
+    td = cfg.batch_folder('d1')
+    td['CLASSIFICATION'].mkdir(parents=True); (td['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE).write_bytes(b'')
+    td['DOSSIER'].mkdir(parents=True)
+    (td['REPORT']).mkdir(parents=True); (td['REPORT'] / 'bc.xlsx').write_bytes(b'')
+    cfg.TRACKING_DIR.mkdir(parents=True); cfg.TRACKING_PATH.write_bytes(b'')
     tt = tien_trinh.batch_stage_status('d1')
     assert tt[1] == 'xong' and tt[2] == 'xong' and 3 not in tt and tt[4] == 'dang' and tt[5] == 'xong'
-    td['TONG_KET'].write_text('{}')
+    td['SUMMARY'].write_text('{}')
     assert tien_trinh.batch_stage_status('d1')[4] == 'xong' and tien_trinh.status_symbol('xong') == '✓'
 
 
@@ -68,19 +68,19 @@ def test_trang_thai_bao_cao_cu(dia_ban_tam):
     trong 60 giây hay báo cáo mới hơn → 'xong'; file khóa Excel ~$ không tính là báo cáo; tong_ket.json mới hơn không làm báo cáo cũ."""
     import os
     cfg = dia_ban_tam
-    td = cfg.thu_muc_dot('ocr_x')
-    td['BAO_CAO'].mkdir(parents=True)
-    bc, rs, moi = td['BAO_CAO'] / 'BaoCao.xlsx', td['DOT'] / 'ra_soat.xlsx', td['DOT'] / 'ra_soat_moi_20261114_090000.xlsx'
-    for f in (bc, rs, td['TONG_KET']):
+    td = cfg.batch_folder('ocr_x')
+    td['REPORT'].mkdir(parents=True)
+    bc, rs, moi = td['REPORT'] / 'BaoCao.xlsx', td['BATCH'] / 'ra_soat.xlsx', td['BATCH'] / 'ra_soat_moi_20261114_090000.xlsx'
+    for f in (bc, rs, td['SUMMARY']):
         f.write_bytes(b'x')
     t = 1_800_000_000
-    os.utime(bc, (t, t)); os.utime(rs, (t + 30, t + 30)); os.utime(td['TONG_KET'], (t + 999, t + 999))
+    os.utime(bc, (t, t)); os.utime(rs, (t + 30, t + 30)); os.utime(td['SUMMARY'], (t + 999, t + 999))
     assert tien_trinh.batch_stage_status('ocr_x')[5] == 'xong'
     moi.write_bytes(b'x'); os.utime(moi, (t + 61, t + 61))
     assert tien_trinh.batch_stage_status('ocr_x')[5] == 'cu'
-    (td['BAO_CAO'] / '~$BaoCao2.xlsx').write_bytes(b'x'); os.utime(td['BAO_CAO'] / '~$BaoCao2.xlsx', (t + 500, t + 500))
+    (td['REPORT'] / '~$BaoCao2.xlsx').write_bytes(b'x'); os.utime(td['REPORT'] / '~$BaoCao2.xlsx', (t + 500, t + 500))
     assert tien_trinh.batch_stage_status('ocr_x')[5] == 'cu'
-    bc2 = td['BAO_CAO'] / 'BaoCao2.xlsx'
+    bc2 = td['REPORT'] / 'BaoCao2.xlsx'
     bc2.write_bytes(b'x'); os.utime(bc2, (t + 100, t + 100))
     assert tien_trinh.batch_stage_status('ocr_x')[5] == 'xong'
     mau, bt, chu = tien_trinh.STAGE_STATUS_STYLES['cu']

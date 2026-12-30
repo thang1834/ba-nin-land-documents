@@ -5,7 +5,7 @@ ke-hoach-rust.md GĐ5.
 
 Biến môi trường BANIN_LLM_RUST, đọc một lần lúc nạp (module tìm như scripts/loi_rust.py):
   0 / không đặt   bản Python (mặc định; hàm không bị bọc, không nạp gì)
-  1               bản Rust. Bản Python làm khi: không có module / module cũ; không nhà cung cấp nào có khóa; config.LLM_NHO_DEM_PROMPT
+  1               bản Rust. Bản Python làm khi: không có module / module cũ; không nhà cung cấp nào có khóa; config.LLM_CACHE_PROMPT
                   bật (transcribe — cầu chưa đưa cờ câu lệnh thành tin system); base_url không phải http://
                   (bản Rust không có TLS — 9router ở http://127.0.0.1); kind / tên / tham số lạ; bản Rust báo KhongChac (phản hồi dạng
                   bản Python ném lỗi không bắt, bảng mã lạ / thân không Content-Type, thân nén, JSON có NaN… — yêu cầu khi đó được gửi
@@ -48,13 +48,13 @@ def _rust_providers(provider_list, namespace, for_transcribe):
     return rows
 
 
-def chon(transcribe, test_model, check_connection, m=None, mode=None):
+def choose(transcribe, test_model, check_connection, m=None, mode=None):
     """Bọc ba hàm của llm_ocr. Chế độ 0 / không có module: trả nguyên hàm. Tên trong module llm_ocr (available_providers, api_key,
     _image_payload, config, RETRY_WAIT, time…) tra lúc gọi nên thấy cả chỗ vá của test."""
     mode = mode or MODE
     if mode != '1':
         return transcribe, test_model, check_connection
-    m = m or loi_rust.nap()
+    m = m or loi_rust.load()
     if m is None or not hasattr(m, 'llm_doc_trang'):
         if m is not None:
             _log.warning('module banin_loi bản cũ, chưa có OCR bằng LLM: dùng bản Python')
@@ -69,10 +69,10 @@ def chon(transcribe, test_model, check_connection, m=None, mode=None):
     @wraps(transcribe)
     def wrapped_transcribe(image_path, providers=None, log=None, rotation=0, prompt=None, max_side=None, model=None):
         provider_list = namespace['available_providers'](providers)
-        if model:                                   # config.LLM_MODEL_NHO: như transcribe, chỉ nhà cung cấp kind 'openai' (9router), đổi tên model
+        if model:                                   # config.LLM_SMALL_MODEL: như transcribe, chỉ nhà cung cấp kind 'openai' (9router), đổi tên model
             provider_list = [{**p, 'model': model} for p in provider_list if isinstance(p, dict) and p.get('kind') == 'openai']
-        # config.LLM_NHO_DEM_PROMPT (câu lệnh thành tin system): cầu Rust chưa đưa cờ này → bản Python làm
-        rust_providers = _rust_providers(provider_list, namespace, True) if provider_list and not getattr(namespace['config'], 'LLM_NHO_DEM_PROMPT', False) else None
+        # config.LLM_CACHE_PROMPT (câu lệnh thành tin system): cầu Rust chưa đưa cờ này → bản Python làm
+        rust_providers = _rust_providers(provider_list, namespace, True) if provider_list and not getattr(namespace['config'], 'LLM_CACHE_PROMPT', False) else None
         if not rust_providers:
             return transcribe(image_path, providers, log, rotation, prompt, max_side, model)
         t0 = monotonic()

@@ -196,9 +196,9 @@ def _chan(ca, da_luu):
     def doc_file(path, sheet='BIEU 01', log=None):
         d = ca['da_xu_ly']
         if 'loi_sheet' in d:
-            raise da_lam.KhongCoSheet(d['loi_sheet'])
+            raise da_lam.MissingSheet(d['loi_sheet'])
         if 'loi' in d:
-            raise da_lam.DaLamLoi(d['loi'])
+            raise da_lam.DoneListError(d['loi'])
         for dong in d.get('in_doc', []):
             print(dong, flush=True)
         if log is not None:
@@ -238,8 +238,8 @@ def _chan(ca, da_luu):
     thay(Workbook, 'save', save)
     _Gio.GIO = _dt.datetime.fromisoformat(ca.get('thoi_gian', '2026-11-23T08:00:00'))
     thay(b1, 'datetime', _Gio)
-    thay(config, 'BAN_DO_NHAT_KY', ca.get('nhat_ky_quy_chu'))
-    thay(config, 'BAN_PHAT_HANH', bool(ca.get('ban_phat_hanh')))
+    thay(config, 'MAP_JOURNAL', ca.get('nhat_ky_quy_chu'))
+    thay(config, 'RELEASE', bool(ca.get('ban_phat_hanh')))
     thay(config, 'doc_to_thon', lambda *a, **k: ca['to_thon'])
     thay(config, 'doc_thon_cu', lambda *a, **k: ca['thon_cu'])
     thay(config, 'doc_thon', lambda *a, **k: ca['thon'])
@@ -304,7 +304,7 @@ def chay_phan_loai(ca):
 
 
 def doc_nhu_read_only(path):
-    """Sheet của file như tach_theo_thon đọc: [{"ten", "an", "dong": iter_rows(values_only) của sổ read_only, từ dòng 1}]."""
+    """Sheet của file như split_by_village đọc: [{"ten", "an", "dong": iter_rows(values_only) của sổ read_only, từ dòng 1}]."""
     wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
     try:
         return [{'ten': ws.title, 'an': ws.sheet_state != 'visible',
@@ -314,7 +314,7 @@ def doc_nhu_read_only(path):
 
 
 def chay_tach(ca):
-    """ca: nguon (sheets — sổ PHAN_LOAI_DAT dựng rồi ghi ra file thật) hoặc null, to_thon, thon_cu, thon, theo_cu, loc_chu, ban_phat_hanh.
+    """ca: nguon (sheets — sổ PHAN_LOAI_DAT dựng rồi ghi ra file thật) hoặc null, sheet_village, old_village, thon, theo_cu, loc_chu, ban_phat_hanh.
     Ghi thêm vào ca['nguon_doc'] các sheet như bản Rust nhận (đọc lại bằng read_only)."""
     tam = Path(tempfile.mkdtemp(prefix='b1t_'))
     cwd = os.getcwd()
@@ -328,7 +328,7 @@ def chay_tach(ca):
         else:
             ca['nguon_doc'] = None
         da_luu = []
-        kq = _ket_qua(lambda: b1.chay_tach_theo_thon(nguon, theo_cu=bool(ca.get('theo_cu')), loc_chu=ca.get('loc_chu')),
+        kq = _ket_qua(lambda: b1.run_split_by_village(nguon, by_old=bool(ca.get('theo_cu')), filter_owner=ca.get('loc_chu')),
                       ca, da_luu)
         kq['tep'] = [{'ten': ten.rsplit('.', 2)[0] + '.xlsx' if ten.endswith('.tmp') else ten, 'so': mo_ta_so(wb)}
                      for ten, wb in da_luu]

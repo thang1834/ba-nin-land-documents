@@ -24,7 +24,7 @@ ENV_NAME = 'BANIN_DON_RUST'
 MODE = os.environ.get(ENV_NAME, '').strip().lower()
 DIFFS = Counter()                        # chế độ so: hàm → số lời gọi lệch
 _log = logging.getLogger('loi_rust')
-_M = loi_rust.nap() if MODE in ('1', 'so') else None
+_M = loi_rust.load() if MODE in ('1', 'so') else None
 if _M is not None and not hasattr(_M, 'don_tao'):
     _log.warning('module banin_loi bản cũ, chưa có phần đơn: dùng bản Python')
     _M = None
@@ -34,23 +34,23 @@ class RustDocument:
     """File Word bản Rust dựng. Ghi ra thì dùng thẳng; hỏi thứ khác (paragraphs, element…) thì mở bằng python-docx rồi trả của nó."""
 
     def __init__(self, rust):
-        self.rust, self.doc = rust, None
+        self.rust, self.read = rust, None
 
     def __getattr__(self, name):
         if name in ('rust', 'doc') or name.startswith('__'):      # copy / pickle hỏi lúc chưa chạy __init__
             raise AttributeError(name)
-        if self.doc is None:
+        if self.read is None:
             from docx import Document
-            self.doc = Document(io.BytesIO(self.rust.ghi()))
-        return getattr(self.doc, name)
+            self.read = Document(io.BytesIO(self.rust.ghi()))
+        return getattr(self.read, name)
 
     def is_pristine(self):
         """Chưa mở bằng python-docx (mở rồi thì có thể đã bị sửa)."""
-        return self.doc is None
+        return self.read is None
 
     def save(self, f):
-        if self.doc is not None:
-            return self.doc.save(f)
+        if self.read is not None:
+            return self.read.save(f)
         b = self.rust.ghi()
         if hasattr(f, 'write'):
             f.write(b)
@@ -59,9 +59,9 @@ class RustDocument:
                 g.write(b)
 
 
-def _bytes(doc):
+def _bytes(read):
     b = io.BytesIO()
-    doc.save(b)
+    read.save(b)
     return b.getvalue()
 
 
@@ -112,26 +112,26 @@ def _wrap(call, diff_count, wrap_result, m, mode):
     return decorate
 
 
-def chon(call, m=None, mode=None):
+def choose(call, m=None, mode=None):
     """Decorator cho hàm Python trả Document."""
-    return _wrap(call, lambda result, r: len(so_docx(_bytes(result), r.ghi())), RustDocument, m, mode)
+    return _wrap(call, lambda result, r: len(number_docx(_bytes(result), r.ghi())), RustDocument, m, mode)
 
 
-def chon_html(m=None, mode=None):
+def choose_html(m=None, mode=None):
     """Decorator cho form_html(doc, …): file do bản Rust dựng (chế độ so: mọi file) thì bản Rust dựng HTML.
     Tham số Python title/auto_print/font (đợt 188, #1045) dịch sang tên phía Rust tieu_de/tu_in/phong khi gọi html()."""
     mode_value = mode or MODE
 
-    def call(m, doc, *a, **k):
+    def call(m, read, *a, **k):
         rust_kwargs = {{'title': 'tieu_de', 'auto_print': 'tu_in', 'font': 'phong'}.get(name, name): value
                        for name, value in k.items()}
-        if isinstance(doc, RustDocument) and doc.is_pristine():
-            return doc.rust.html(*a, **rust_kwargs)
-        return m.docx_mo(_bytes(doc)).html(*a, **rust_kwargs) if mode_value == 'so' else None
+        if isinstance(read, RustDocument) and read.is_pristine():
+            return read.rust.html(*a, **rust_kwargs)
+        return m.docx_mo(_bytes(read)).html(*a, **rust_kwargs) if mode_value == 'so' else None
     return _wrap(call, lambda result, r: int(result != r), str, m, mode)
 
 
-def chon_gop(m=None, mode=None):
+def choose_merge(m=None, mode=None):
     """Decorator cho gop(docs)."""
     mode_value = mode or MODE
 
@@ -139,7 +139,7 @@ def chon_gop(m=None, mode=None):
         if mode_value == 'so':
             return m.tb_gop([m.docx_mo(_bytes(d)) for d in documents])
         return m.tb_gop([d.rust for d in documents]) if all(isinstance(d, RustDocument) and d.is_pristine() for d in documents) else None
-    return chon(call, m, mode)
+    return choose(call, m, mode)
 
 
 def _record_diff(name, parts):
@@ -185,7 +185,7 @@ def _content_types(b, part_names):
     return {p: by_part.get('/' + p.lower(), by_extension.get(p.rsplit('.', 1)[-1].lower())) for p in part_names}
 
 
-def so_docx(a, b):
+def number_docx(a, b):
     """Hai file Word (bytes) → [tên phần khác nhau]: XML so C14N, quan hệ / loại nội dung so theo tập, phần khác so từng byte."""
     za, zb = zipfile.ZipFile(io.BytesIO(a)), zipfile.ZipFile(io.BytesIO(b))
     pa, pb = set(za.namelist()), set(zb.namelist())

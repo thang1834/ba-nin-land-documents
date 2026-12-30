@@ -35,11 +35,11 @@ T = tracker_io.T
 
 # ---------------------------------------------------------------- tiện ích
 def _so_may(cfg, *ma):
-    """Sổ theo dõi xlsx trên máy (chế độ local) tại THEO_DOI_PATH của địa bàn tạm, các thửa `ma` (TDP 'X')."""
+    """Sổ theo dõi xlsx trên máy (chế độ local) tại TRACKING_PATH của địa bàn tạm, các thửa `ma` (TDP 'X')."""
     df, cf, _, _ = T.merge(nguon(*[(m, 'X') for m in ma]), None)
-    cfg.THEO_DOI_DIR.mkdir(parents=True, exist_ok=True)
-    T.write_tracker(df, cf, cfg.THEO_DOI_PATH)
-    return cfg.THEO_DOI_PATH
+    cfg.TRACKING_DIR.mkdir(parents=True, exist_ok=True)
+    T.write_tracker(df, cf, cfg.TRACKING_PATH)
+    return cfg.TRACKING_PATH
 
 
 # ======================================================================== từ test_rs_c1b_so_theo_doi.py
@@ -176,7 +176,7 @@ T.main()
 
 def _env(root, may):
     env = {k: v for k, v in os.environ.items() if k not in ('GTDD_DIA_BAN', 'GTDD_TDP')}
-    env.update({config.KHO_BACKEND_ENV: 'local', config.DATA_ROOT_ENV: str(root), 'GTDD_MAY': may,
+    env.update({config.STORE_BACKEND_ENV: 'local', config.DATA_ROOT_ENV: str(root), 'GTDD_MAY': may,
                 'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8', 'PYTHONUNBUFFERED': '1'})
     return env
 
@@ -320,7 +320,7 @@ class TestC1bSoTheoDoi:
         """T4-103: apply_changes nạp cả sổ → sửa → wb.save(<sổ>.tmp.xlsx) → os.replace; tên .tmp cố định, không khóa. Hai tab cùng bấm
         'Lưu vào sổ theo dõi': B save đè .tmp của A; A đổi tên → sổ = bản của B; B đổi tên → FileNotFoundError. Sửa của A không nằm ở bản
         sao lưu nào. MONG ĐỢI: cả hai sửa đều có trong sổ, không traceback."""
-        p = _so_theo_doi(tmp_path / 'theo_doi' / config.THEO_DOI_FILE, DONG)
+        p = _so_theo_doi(tmp_path / 'theo_doi' / config.TRACKING_FILE, DONG)
         bk = tmp_path / 'sao_luu'
         cong = _CongDoiTen(monkeypatch, p.name)
         loi = cong.chay(lambda: tracker_io.apply_changes(p, {'1_1': {'Ghi chú': 'tab A'}}, backup_dir=bk),
@@ -332,8 +332,8 @@ class TestC1bSoTheoDoi:
 
     def test_t1_108_so_bi_ghi_ngoai_trong_luc_luu_thi_khong_de(self, tmp_path, monkeypatch):
         """T1-108 / T4-103 (bổ sung): tiến trình khác (Bước 2 dòng lệnh, Excel) ghi sổ trong lúc apply_changes đang nạp-sửa-ghi → ném
-        SoDaDoi, không đè bản vừa ghi, không để file tạm; trang bấm Lưu lại là áp sửa lên bản mới."""
-        p = _so_theo_doi(tmp_path / 'theo_doi' / config.THEO_DOI_FILE, DONG)
+        RegisterChanged, không đè bản vừa ghi, không để file tạm; trang bấm Lưu lại là áp sửa lên bản mới."""
+        p = _so_theo_doi(tmp_path / 'theo_doi' / config.TRACKING_FILE, DONG)
         goc_load = openpyxl.load_workbook
 
         def load_roi_ghi_ngoai(path, *a, **k):
@@ -415,7 +415,7 @@ class TestC1bSoTheoDoi:
         assert r['1_2']['Tình trạng cấp GCN'] == 'Đã cấp' and r['1_3']['Xác minh chủ'] == 'Chưa xác minh'
         xd = pd.read_excel(trk, sheet_name=T.CONFLICT_SHEET, dtype=str)
         assert sorted(zip(xd['Mã tờ-thửa'], xd['Cột'])) == [('1_1', 'Diện tích'), ('1_2', '(dòng)')]
-        assert list(cfg.THEO_DOI_BACKUP.glob('THEO_DOI_GCN_*.xlsx'))
+        assert list(cfg.TRACKING_BACKUP.glob('THEO_DOI_GCN_*.xlsx'))
 
     @pytest.mark.ma_nguon
     def test_T4_108_luu_so_tren_trang_dung_luc_buoc2_cli_ghi_de_TOCTOU_hai_tien_trinh(self, tmp_path):
@@ -424,22 +424,22 @@ class TestC1bSoTheoDoi:
         Hai tiến trình THẬT: Bước 2 CLI (cổng ngay trước write_tracker) và trang (tiến trình test) gọi tracker_io.apply_changes.
         MONG ĐỢI: sửa tay trên trang còn trong sổ sau khi Bước 2 xong."""
         root = tmp_path / 'root'
-        config.tao_dia_ban('t', 'p', root=root)
-        d = config.duong_dan(root, 't/p', root_mau=config.PROJECT_ROOT)
-        so = _so_theo_doi(d['THEO_DOI_PATH'], DONG)
-        nguon_b1 = _nguon_buoc1(config.thu_muc_dot('p1', d['DOT_DIR'])['PHAN_LOAI'] / config.PHAN_LOAI_FILE, DONG_MOI)
+        config.create_locality('t', 'p', root=root)
+        d = config.paths(root, 't/p', root_template=config.PROJECT_ROOT)
+        so = _so_theo_doi(d['TRACKING_PATH'], DONG)
+        nguon_b1 = _nguon_buoc1(config.batch_folder('p1', d['BATCH_DIR'])['CLASSIFICATION'] / config.CLASSIFICATION_FILE, DONG_MOI)
         driver = tmp_path / 'driver_b2.py'
         driver.write_text(DRIVER_BUOC2, encoding='utf-8')
         co, go = tmp_path / 'co', tmp_path / 'go'
         p = _tien_trinh(driver, root, 'MAY_T1', co, go, '--input', str(nguon_b1), '--dia-ban', 't/p')     # Bước 2 từ terminal
         _cho_co([p], co)                                                                                 # Bước 2 đã đọc sổ, chưa ghi
-        assert tracker_io.apply_changes(so, {'1_1': {'Ghi chú': 'ghi tay trên trang'}}, backup_dir=d['THEO_DOI_BACKUP']) == 1
+        assert tracker_io.apply_changes(so, {'1_1': {'Ghi chú': 'ghi tay trên trang'}}, backup_dir=d['TRACKING_BACKUP']) == 1
         assert _ghi_chu(so)['1_1'] == 'ghi tay trên trang'                                                # trang báo 'Đã lưu 1 thửa'
         go.touch()
         out, err = p.communicate(timeout=120)
         assert p.returncode == 0, f'Bước 2 mã {p.returncode}:\n{out[-800:]}\n{err[-1200:]}'
         ghi = _ghi_chu(so)
-        sao_luu = {b.name: _ghi_chu(b).get('1_1') for b in d['THEO_DOI_BACKUP'].glob('*.xlsx')}
+        sao_luu = {b.name: _ghi_chu(b).get('1_1') for b in d['TRACKING_BACKUP'].glob('*.xlsx')}
         assert '1_3' in ghi, 'Bước 2 chưa ghi thửa mới — kịch bản không đúng'
         assert ghi['1_1'] == 'ghi tay trên trang', f'sổ sau Bước 2: Ghi chú 1_1 = {ghi["1_1"]!r}; sao lưu: {sao_luu}'
 
@@ -484,5 +484,5 @@ class TestC2aSoTheoDoi:
         báo như T1-105."""
         p = _so_may(dia_ban_tam, '1_1')
         with pytest.raises(KeyError) as e:
-            tracker_io.apply_changes(p, {'9_9': {'Ghi chú': 'x'}}, backup_dir=dia_ban_tam.THEO_DOI_BACKUP)
+            tracker_io.apply_changes(p, {'9_9': {'Ghi chú': 'x'}}, backup_dir=dia_ban_tam.TRACKING_BACKUP)
         assert 'Không có thửa "9_9"' in e.value.args[0] and '"↻ Đọc lại"' in e.value.args[0]

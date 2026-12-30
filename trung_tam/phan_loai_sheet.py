@@ -97,12 +97,12 @@ def owner_overrides(session, locality_id, tdp=''):
     _, config, _ = MAP.loi()
     uploaded = dict(session.execute(select(MODELS.QuyChuThua.ma_to_thua, MODELS.QuyChuThua.gia_tri).where(MODELS.QuyChuThua.dia_ban_id == locality_id)).all())
     edited = dict(session.execute(select(MODELS.QuyChuSua.ma_to_thua, MODELS.QuyChuSua.gia_tri).where(MODELS.QuyChuSua.dia_ban_id == locality_id)).all())
-    k = config.chuan_tdp(tdp) if tdp else ''
+    k = config.normalize_tdp(tdp) if tdp else ''
 
     def compact(d):
         return {**{c: str(d[c] or '') for c in MAP.COT_QUY_CHU if c in d}, 'Thời điểm': str(d.get('Thời điểm') or '')}
     inside = {parcel_code: compact(d) for parcel_code, d in MAP.ghep_quy_chu(uploaded, edited).items()
-           if not k or not d.get('TDP') or config.chuan_tdp(d['TDP']) == k}
+           if not k or not d.get('TDP') or config.normalize_tdp(d['TDP']) == k}
     return inside, {parcel_code: compact(d) for parcel_code, d in MAP.ghep_quy_chu(uploaded, edited, ngoai=True).items()}
 
 
@@ -114,7 +114,7 @@ def dossier_records(session, locality_id):
     for parcel_code, row_values in session.execute(select(MODELS.TheoDoiThua.ma_to_thua, MODELS.TheoDoiThua.gia_tri).where(
             MODELS.TheoDoiThua.dia_ban_id == locality_id, MODELS.TheoDoiThua.tab == tracker.TRACKER_SHEET,
             MODELS.TheoDoiThua.da_nop_gcn | MODELS.TheoDoiThua.da_nop_don)):
-        results[parcel_code] = '; '.join(dict.fromkeys(m for m in (str(row_values.get(tracker.HO_SO_GCN) or '').strip(), str(row_values.get(tracker.DON_DKDD) or '').strip()) if m))
+        results[parcel_code] = '; '.join(dict.fromkeys(m for m in (str(row_values.get(tracker.DOSSIER_GCN) or '').strip(), str(row_values.get(tracker.DKDD_FORM) or '').strip()) if m))
     return results
 
 

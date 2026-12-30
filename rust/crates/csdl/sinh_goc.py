@@ -1,6 +1,6 @@
 """Sinh migration gốc của sqlx (migrations/0001_goc.sql) từ lược đồ Alembic head — chạy MỘT lần khi lập crate (29/11/2026); migration
 đã đưa lên máy chủ thì không sinh lại (sqlx kiểm checksum từng migration đã chạy). Thêm migration mới: viết tay
-migrations/<NNNN>_<mo_ta>.sql (xem rust/README.md mục *CSDL: migration sqlx*), không chạy lại script này.
+migrations/<NNNN>_<describe>.sql (xem rust/README.md mục *CSDL: migration sqlx*), không chạy lại script này.
 
     python -X utf8 rust/crates/csdl/sinh_goc.py <CSDL thử>      # tên CSDL có khúc "thu"; XÓA SẠCH schema public của CSDL đó
 

@@ -1,5 +1,5 @@
 """Hai sổ của địa bàn trên máy chủ trung tâm: danh sách đã làm (Biểu 1) nhập từ file → tra cứu như bản đọc từ file, bảng rà soát báo
-hồ sơ đã làm; sổ bàn giao nhập từ so_ban_giao.xlsx, đánh dấu / bỏ đánh dấu báo cáo từ app, quyền, gửi lại, sự kiện, nhật ký."""
+hồ sơ đã làm; sổ bàn giao nhập từ handover_count.xlsx, đánh dấu / bỏ đánh dấu báo cáo từ app, quyền, gửi lại, sự kiện, nhật ký."""
 
 import json
 from datetime import date, datetime, timedelta, timezone
@@ -89,11 +89,11 @@ def test_nhap_da_lam_tra_cuu_nhu_ban_doc_tu_file(phien, may_khach, vao, dia_ban,
     assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/da-lam', headers=h).json()['co'] is False
     assert nhap_da_lam(phien, MA_DB, goc, thu_muc_kho=tmp_path / 'kho') == ('Bieu 1.xlsx', 4)
     phien.commit()
-    tu_file = da_lam.doc(cfg.duong_dan(goc, MA_DB)['DIA_BAN_PATH'], cfg.duong_dan(goc, MA_DB)['INPUT_EXCEL'])
+    tu_file = da_lam.doc(cfg.paths(goc, MA_DB)['LOCALITY_PATH'], cfg.paths(goc, MA_DB)['INPUT_EXCEL'])
     dl, ng = SS.doc_da_lam(phien, dia_ban.id)
-    assert dl.ma == tu_file.ma and dl.to_thua == tu_file.to_thua and (dl.so_dong, dl.so_dong_co_khoa) == (tu_file.so_dong, tu_file.so_dong_co_khoa)
-    assert dl.co_ma('ab  400400') and dl.co_ma('CD 000001') and not dl.co_ma('ZZ 1')            # khóa mã: gộp trắng, không phân hoa thường
-    assert [d['ma'] for d in dl.theo_to_thua('47', 5)] == ['cd 000001'] and dl.theo_to_thua(7, 8)[0]['ma'] == ''
+    assert dl.ma == tu_file.ma and dl.sheet_parcel == tu_file.sheet_parcel and (dl.row_count, dl.row_count_has_key) == (tu_file.row_count, tu_file.row_count_has_key)
+    assert dl.has_code('ab  400400') and dl.has_code('CD 000001') and not dl.has_code('ZZ 1')            # khóa mã: gộp trắng, không phân hoa thường
+    assert [d['ma'] for d in dl.by_sheet_parcel('47', 5)] == ['cd 000001'] and dl.by_sheet_parcel(7, 8)[0]['ma'] == ''
     assert ng.tep_id is not None and len([p for p in (tmp_path / 'kho').rglob('*') if p.is_file()]) == 1   # bản gốc vào kho tệp
     tt = may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/da-lam', headers=h).json()
     assert (tt['co'], tt['ten'], tt['sheet'], tt['so_ma'], tt['so_thua'], tt['so_dong']) == (True, 'Bieu 1.xlsx', 'BIEU 01', 3, 4, 4)

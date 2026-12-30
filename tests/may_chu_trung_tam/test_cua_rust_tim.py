@@ -27,7 +27,7 @@ N = TIM.SO_MOI_NHOM
 
 
 def _khoa(ma):
-    return TN.loi()[0].khoa_ma_ho_so(ma)
+    return TN.loi()[0].dossier_code_key(ma)
 
 
 def _gieo(p, a, b):

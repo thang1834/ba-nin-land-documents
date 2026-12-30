@@ -221,14 +221,14 @@ def _dong_b4(ma):
 
 def _phien_bang_cut(cfg, ma='dot1'):
     """Phiên có ho_so/HS1/HS1.json, manifest và ra_soat.xlsx bị cụt — như Bước 4 bị giết giữa wb.save."""
-    td = cfg.thu_muc_dot(ma)
-    (td['HO_SO'] / 'HS1').mkdir(parents=True)
-    (td['HO_SO'] / 'HS1' / 'HS1.json').write_text(json.dumps({'ma_ho_so': 'HS1', 'documents': [], 'rows': [_dong_b4('HS1')], 'issues': []}),
+    td = cfg.batch_folder(ma)
+    (td['DOSSIER'] / 'HS1').mkdir(parents=True)
+    (td['DOSSIER'] / 'HS1' / 'HS1.json').write_text(json.dumps({'ma_ho_so': 'HS1', 'documents': [], 'rows': [_dong_b4('HS1')], 'issues': []}),
                                                    encoding='utf-8')
     td['MANIFEST'].write_text('{"files": []}', encoding='utf-8')
-    review.write_review(td['RA_SOAT'], [_dong_b4('HS1')], [], {'HS1': (1, 0)})
-    nd = td['RA_SOAT'].read_bytes()
-    td['RA_SOAT'].write_bytes(nd[: len(nd) // 2])
+    review.write_review(td['REVIEW'], [_dong_b4('HS1')], [], {'HS1': (1, 0)})
+    nd = td['REVIEW'].read_bytes()
+    td['REVIEW'].write_bytes(nd[: len(nd) // 2])
     return td
 
 
@@ -240,7 +240,7 @@ class TestC2aRaSoatOcr:
     def test_buoc5_bang_cut_bao_ro_khong_traceback(self, dia_ban_tam, monkeypatch):
         """T8-203b: Bước 5 đọc ra_soat.xlsx cụt. ĐÚNG: SystemExit '✗ Không đọc được bảng rà soát …'. Hiện: traceback BadZipFile."""
         td = _phien_bang_cut(dia_ban_tam)
-        td['TONG_KET'].write_text('{}', encoding='utf-8')
+        td['SUMMARY'].write_text('{}', encoding='utf-8')
         b5 = load_script('5_export_ocr_report.py')
         monkeypatch.setattr(sys, 'argv', ['5_export_ocr_report.py', '--dot', 'dot1', '--dia-ban', 't/p'])
         with pytest.raises(SystemExit, match='bảng rà soát'):

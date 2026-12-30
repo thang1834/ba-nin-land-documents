@@ -15,7 +15,7 @@ GET  /api/v1/dia-ban/{id}/tripod/lenh        long-poll ≤ 25 s → {lenh: {id, 
 POST /api/v1/tripod/lenh/{lenh_id}/anh        multipart anh (+ kieu: anh | khung) → {ok, nhan, anh_goc}; lệnh hết hạn → 409
 POST /api/v1/tripod/lenh/{lenh_id}/loi        {loi} — điện thoại không chụp được, báo ngay cho máy tính đang chờ
 Máy tính:
-GET  /api/v1/dia-ban/{id}/tripod             → {san_sang, thiet_bi, anh, dang_chup}
+GET  /api/v1/dia-ban/{id}/tripod             → {ready, thiet_bi, anh, dang_chup}
 POST /api/v1/dia-ban/{id}/tripod/chup        {kieu: ho_so, ho_so_id, loai: GCN | GT, thay?} | {kieu: don, don_mo_id, loai: truoc | sau}
                                              → chờ ảnh về ≤ 30 s: {anh_goc, thiet_bi, trang + ho_so | don}; chưa có điện thoại tripod / đang
                                              chụp ảnh trước → 409; điện thoại không trả lời → 504; điện thoại / ảnh lỗi → 502.
@@ -122,7 +122,7 @@ async def lenh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: 
     await run_in_threadpool(_vao_cho, phien, ai, id_)
     nha_may = request.app.state.nha_may_phien
     luc = time.monotonic()
-    han, nhip, nghe = luc + TP.CHO_LENH, luc + KT.HEARTBEAT_SECONDS, luc + NGHE_NGAT_GIAY
+    han, nhip, nghe = luc + TP.COMMAND_WAIT_SECONDS, luc + KT.HEARTBEAT_SECONDS, luc + NGHE_NGAT_GIAY
     while True:
         la, l = await _o_luong(nha_may, KT.hoi, *cua)
         luc = time.monotonic()
@@ -138,7 +138,7 @@ async def lenh(id_: int, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: 
         await asyncio.sleep(KT.STEP_SECONDS)
     await _o_luong(nha_may, KT.nhip, *cua)
     if not la:
-        raise LoiApi(409, 'bi_thay', TP.CAU_BI_THAY)
+        raise LoiApi(409, 'bi_thay', TP.SENTENCE_PASSIVE_REPLACE)
     return {'lenh': l}
 
 
@@ -264,8 +264,8 @@ def _ra_lenh(phien, ai, id_, vao):
         dich, nhan = {'ho_so_id': h.id, 'loai': loai, 'thay': vao.thay}, f'{h.ma or "Hồ sơ chưa có mã"} · {viec}'
     try:
         lenh_id = KT.ra_lenh(phien, id_, ai.nguoi.id, vao.kieu, dich, nhan)
-    except (TP.ChuaSanSang, TP.DangChup) as e:
-        raise LoiApi(409, 'tripod_chua_san_sang' if isinstance(e, TP.ChuaSanSang) else 'dang_chup', str(e)) from None
+    except (TP.NotReady, TP.Capturing) as e:
+        raise LoiApi(409, 'tripod_chua_san_sang' if isinstance(e, TP.NotReady) else 'dang_chup', str(e)) from None
     NK.ghi(phien, ai, 'ra_lenh_chup', DOI_TUONG, sau={'chup': nhan}, dia_ban_id=id_)
     nha(phien)
     return lenh_id
@@ -275,14 +275,14 @@ def _ra_lenh(phien, ai, id_, vao):
 async def chup(id_: int, vao: ChupVao, request: Request, ai: NguoiHienTai = DANG_NHAP, phien: Session = PHIEN):
     nguoi_id, nha_may = ai.nguoi.id, request.app.state.nha_may_phien
     lenh_id = await run_in_threadpool(_ra_lenh, phien, ai, id_, vao)
-    han = time.monotonic() + TP.CHO_ANH
+    han = time.monotonic() + TP.IMAGE_WAIT_SECONDS
     try:
         while True:
             xong, ket_qua, loi, ten = await _o_luong(nha_may, KT.ket_qua, id_, nguoi_id, lenh_id)
             if xong:
                 break
             if time.monotonic() >= han:
-                raise LoiApi(504, 'khong_tra_loi', TP.CAU_KHONG_TRA_LOI)
+                raise LoiApi(504, 'khong_tra_loi', TP.SENTENCE_NO_CHECK_ERROR)
             await asyncio.sleep(KT.STEP_SECONDS)
     finally:
         await _o_luong(nha_may, KT.bo, lenh_id)
