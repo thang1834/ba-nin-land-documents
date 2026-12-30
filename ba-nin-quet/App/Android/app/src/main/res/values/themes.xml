@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Nền cửa sổ trước khi Compose vẽ = nền nhóm sáng của SmartDocTheme (#F2F2F7, Common.kt) để mở app
+         không nháy trắng khác nền; bản tối ở values-night/themes.xml (#1047). -->
     <style name="Theme.SmartDoc" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F2F2F7</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
