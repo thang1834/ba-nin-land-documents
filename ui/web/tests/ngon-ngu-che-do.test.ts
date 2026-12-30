@@ -2764,6 +2764,15 @@ describe('sáng/tối (#1047)', () => {
     }
   })
 
+  it('bôi đen chọn chữ theo token vùng chọn + chữ chính của chế độ đang dùng (#1047)', () => {
+    const khoi = /::selection\s*\{([\s\S]*?)\}/.exec(mainCss)?.[1] ?? ''
+    expect(khoi).toContain('background: var(--gtdd-nen-vung-chon)')
+    expect(khoi).toContain('color: var(--gtdd-chu)')
+    // Token nền vùng chọn có cả hai bản: sáng ở :root, tối ở .dark (mau-toi-luoi-anh-1047 khóa giá trị).
+    expect(mainCss).toContain('--gtdd-nen-vung-chon: #d3e3fd')
+    expect(/\.dark\s*\{[\s\S]*?--gtdd-nen-vung-chon: #24466e/.test(mainCss)).toBe(true)
+  })
+
   it('nút chuyển đi vòng theo hệ thống → sáng → tối → theo hệ thống', () => {
     expect(cheDoKeTiep('he-thong')).toBe('sang')
     expect(cheDoKeTiep('sang')).toBe('toi')
