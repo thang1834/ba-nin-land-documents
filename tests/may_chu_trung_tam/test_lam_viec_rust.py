@@ -66,7 +66,7 @@ def _dung(phien, kho, tmp_path):
     nguon = tmp_path / 'p1.xlsx'                                # một file cho mọi lượt (openpyxl ghi giờ tạo vào file)
     if not nguon.is_file():
         _ghi_nguon(nguon, {'Đất ở - Có chủ': [_thua('1_2', 'Người Một')], 'NN - Có chủ': [_thua('3_4', 'Người Hai')]})
-    sha256, co, _ = FileStore(kho).nhap(nguon)
+    sha256, co, _ = FileStore(kho).import_file(nguon)
     TDB.write(phien, db.id, [(B2.source_path('p1'), sha256, co)])
     qua = text("now() - interval '1 hour'")
     viec = {

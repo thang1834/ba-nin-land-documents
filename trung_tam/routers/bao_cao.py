@@ -318,7 +318,7 @@ def xuat_bao_cao_gom(id_: int, payload: XuatGomVao, request: Request, user: Curr
 def tai_bao_cao(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     report = _require_report(session, user, id_, 'xem')
     try:
-        duong = _file_store(request).mo(session.get(M.FileRecord, report.tep_id).sha256)
+        duong = _file_store(request).open_file(session.get(M.FileRecord, report.tep_id).sha256)
     except NoFile:
         raise ApiError(404, 'chua_co_tep', 'File báo cáo này không còn trên máy chủ — xuất lại báo cáo.') from None
     nhat_ky.write(session, user, 'tai_ve', 'bao_cao', report.id, after={'bao_cao': report.ten}, locality_id=report.dia_ban_id)
@@ -336,7 +336,7 @@ def tai_thong_bao(id_: int, request: Request, user: CurrentUser = SIGN_IN, sessi
     if not tb.get('tep_id'):
         raise ApiError(404, NOT_FOUND, 'Báo cáo này không xuất kèm Thông báo kết quả đăng ký.')
     try:
-        duong = _file_store(request).mo(session.get(M.FileRecord, tb['tep_id']).sha256)
+        duong = _file_store(request).open_file(session.get(M.FileRecord, tb['tep_id']).sha256)
     except NoFile:
         raise ApiError(404, 'chua_co_tep', 'File thông báo này không còn trên máy chủ — xuất lại báo cáo.') from None
     ten = tb.get('ten') or 'ThongBao_KetQua.docx'
@@ -368,7 +368,7 @@ def _serve_record_package(request, session, user_id, report, filename, package):
     khoang, ip = GZ.choose_range(request.headers, package), bao_mat.real_ip(request.scope)
     if khoang is not None and VT.new_download_pass(session, khoang[0], ip, TICKET_TTL_SECONDS, report.dia_ban_id, 'bao_cao', str(report.id), user_id):
         session.add(M.AuditLog(nguoi_dung_id=user_id, hanh_dong='tai_zip', doi_tuong='bao_cao', doi_tuong_id=str(report.id), dia_ban_id=report.dia_ban_id,
-                           sau={'bao_cao': report.ten, 'goi': filename, 'so_tep': package.file_count, 'byte': package.co, 'tu_byte': khoang[0], 'ip': ip}))
+                           sau={'bao_cao': report.ten, 'goi': filename, 'so_tep': package.file_count, 'byte': package.size, 'tu_byte': khoang[0], 'ip': ip}))
     # phiên CSDL của yêu cầu đóng (và commit dòng nhật ký) ngay khi hàm này trả về; luồng phát sau đó chỉ đọc kho tệp
     return GZ.reply(package, khoang, filename)
 
@@ -387,7 +387,7 @@ def cap_ve_tai_ho_so(id_: int, request: Request, user: CurrentUser = SIGN_IN, se
     report = _require_report(session, user, id_, 'xem')
     ten, goi = _record_package(session, _file_store(request), report)
     ve = VT.issue_ticket(session, TICKET_KIND, {'nguoi_id': user.user.id, 'bao_cao_id': report.id, 'ten': ten, 'goi': goi.to_json()}, TICKET_TTL_SECONDS)
-    return {'duong': f'/api/v1/tai-zip-ho-so/{ve}', 'ten': ten, 'co': goi.co, 'het_han_giay': TICKET_TTL_SECONDS}
+    return {'duong': f'/api/v1/tai-zip-ho-so/{ve}', 'ten': ten, 'co': goi.size, 'het_han_giay': TICKET_TTL_SECONDS}
 
 
 @router.get('/tai-zip-ho-so/{ve}')

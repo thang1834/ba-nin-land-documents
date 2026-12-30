@@ -206,8 +206,8 @@ def test_file_trien_khai_luon_lf_va_goi_du_phan_may_chu_can():
     spec = importlib.util.spec_from_file_location('dua_len_thu', tk / 'dua_len.py')
     dl = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(dl)
-    thieu = [p for p in dl.PHAN_MA if not p.startswith(':') and not (ROOT / p).exists()]
-    assert not thieu, f'dua_len.PHAN_MA có đường dẫn không còn trong kho: {thieu}'
+    thieu = [p for p in dl.CODE_PART if not p.startswith(':') and not (ROOT / p).exists()]
+    assert not thieu, f'dua_len.CODE_PART có đường dẫn không còn trong kho: {thieu}'
 
 
 def test_cors_chi_cho_nguon_goc_cua_app(may_khach, monkeypatch):
@@ -252,11 +252,11 @@ def test_luong_su_kien_khong_bi_nen_va_may_chu_dung_nhanh(monkeypatch):
     goi = {}
     monkeypatch.setattr(chay, 'create_app', lambda: 'app')
     monkeypatch.setattr(uvicorn, 'run', lambda app, **kw: goi.update(kw, app=app))
-    monkeypatch.setattr(chay.daily_report_schedule, 'bat_dau', lambda app: goi.update(lich=app))   # lịch Báo cáo ngày 23:00 bật cùng app
+    monkeypatch.setattr(chay.daily_report_schedule, 'start', lambda app: goi.update(lich=app))   # lịch Báo cáo ngày 23:00 bật cùng app
     # hai luồng nền đồng bộ Sheet cũng bật cùng app: phải mock cả hai, không thì luồng thật chạy với app='app' (str), ngủ 300 giây
     # rồi log traceback AttributeError 'str' object has no attribute 'state' mỗi 5 phút suốt lượt Kiểm (nhiễu log, Kiểm #717)
-    monkeypatch.setattr(chay.tracking_sheet, 'bat_dau', lambda app: goi.update(so_theo_doi=app))
-    monkeypatch.setattr(chay.classification_sheet, 'bat_dau', lambda app: goi.update(phan_loai=app))
+    monkeypatch.setattr(chay.tracking_sheet, 'start', lambda app: goi.update(so_theo_doi=app))
+    monkeypatch.setattr(chay.classification_sheet, 'start', lambda app: goi.update(phan_loai=app))
     truoc = {luong.ident for luong in threading.enumerate()}
     chay.main(['--cong', '8699'])
     # khóa hồi quy #1145: main() không được để lại luồng nền thật nào (luồng nền mới thêm sau này mà quên mock sẽ đỏ ngay ở đây,

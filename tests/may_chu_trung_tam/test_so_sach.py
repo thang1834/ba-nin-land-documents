@@ -241,8 +241,8 @@ def test_lenh_nhap_hai_so(monkeypatch, phien, dia_ban, goc, capsys):
         def __exit__(self, *a):
             phien.flush()
 
-    monkeypatch.setattr(QT, 'tao_engine', lambda url: type('E', (), {'dispose': lambda self: None})())
-    monkeypatch.setattr(QT, 'tao_nha_may', lambda e: NhaMay())
+    monkeypatch.setattr(QT, 'create_db_engine', lambda url: type('E', (), {'dispose': lambda self: None})())
+    monkeypatch.setattr(QT, 'create_factory', lambda e: NhaMay())
     monkeypatch.delenv('TRUNG_TAM_KHO_TEP', raising=False)
     assert lenh_quan_tri(['nhap-da-lam', MA_DB, '--goc', str(goc)]) == 0
     assert lenh_quan_tri(['nhap-ban-giao', MA_DB, '--goc', str(goc)]) == 0

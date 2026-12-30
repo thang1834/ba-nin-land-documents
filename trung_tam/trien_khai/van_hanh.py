@@ -298,12 +298,12 @@ def store_file(root=FILE_STORE):
     return out
 
 
-def not_on_drive(root=FILE_STORE, hourly_touch=DRIVE_TOUCH_HOURS, time=None):
+def not_on_drive(root=FILE_STORE, hourly_touch=DRIVE_TOUCH_HOURS, moment=None):
     """Số tệp kho nằm trên đĩa quá cham_gio giờ mà chưa có dấu đã lên Drive (timer banin-kho-drive hỏng / Drive từ chối)."""
-    time = time.time() if time is None else time
+    moment = time.time() if moment is None else moment
     n = 0
     for sha, p in store_file(root).items():
-        if time - p.stat().st_mtime > hourly_touch * 3600 and not (Path(root) / STAMP_FOLDER / sha[:2] / sha[2:4] / sha).is_file():
+        if moment - p.stat().st_mtime > hourly_touch * 3600 and not (Path(root) / STAMP_FOLDER / sha[:2] / sha[2:4] / sha).is_file():
             n += 1
     return n
 

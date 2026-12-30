@@ -36,7 +36,7 @@ def test_dau_ten_file_zip_va_xem_tep_don_co_ban_ascii():
         "filename*=UTF-8''%C4%90%C6%A1n%20%C4%90K%C4%90%C4%90%20-%20GCN.pdf")
     # Header thật của trả lời gói ZIP: cả gói (200), một khoảng (206) và khoảng ngoài gói (416) đều đủ hai bản tên.
     goi = GZ.ZipPackage([('a.txt', b'x')])
-    for khoang, ma in [((0, goi.co - 1), 200), ((0, 0), 206), (None, 416)]:
+    for khoang, ma in [((0, goi.size - 1), 200), ((0, 0), 206), (None, 416)]:
         tl = GZ.reply(goi, khoang, 'Gói hồ sơ Mỏ Thổ.zip')
         assert tl.status_code == ma
         assert tl.headers['content-disposition'] == file_name_prefix('Gói hồ sơ Mỏ Thổ.zip')

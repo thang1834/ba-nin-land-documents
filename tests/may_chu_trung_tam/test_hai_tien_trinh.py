@@ -366,7 +366,7 @@ def test_vong_nen_chi_chay_khi_giu_khoa(app_thu, monkeypatch):
             assert giu.is_alone()
         for mod in cac:
             lan, ngu = [], []
-            monkeypatch.setattr(mod, 'chay_mot_luot', lan.append)
+            monkeypatch.setattr(mod, 'run_one_pass', lan.append)
 
             def nghi(_, ngu=ngu):
                 ngu.append(1)
@@ -374,7 +374,7 @@ def test_vong_nen_chi_chay_khi_giu_khoa(app_thu, monkeypatch):
                     raise Dung
             monkeypatch.setattr(mod.time, 'sleep', nghi)
             with pytest.raises(Dung):
-                (mod._vong if mod is so_theo_doi_sheet else mod._loop)(app_thu)
+                (mod._loop if mod is so_theo_doi_sheet else mod._loop)(app_thu)
             monkeypatch.undo()
             assert len(lan) == mong, mod.__name__
         khac.release()

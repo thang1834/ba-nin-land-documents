@@ -32,7 +32,7 @@ def test_da_bat_timer(thu_muc_bat):
 
 
 def _chay_vong(mod, monkeypatch, nhip):
-    """Chạy mod._vong tới nhịp ngủ thứ `nhip` (time.sleep giả) → số lượt nó đã làm."""
+    """Chạy mod._loop tới nhịp ngủ thứ `nhip` (time.sleep giả) → số lượt nó đã làm."""
     lam, ngu = [], []
 
     def sleep(_giay):
@@ -40,11 +40,11 @@ def _chay_vong(mod, monkeypatch, nhip):
         if len(ngu) >= nhip:
             raise Thoi()
     monkeypatch.setattr(mod.time, 'sleep', sleep)
-    app = SimpleNamespace(state=SimpleNamespace(nen=SimpleNamespace(la_minh=lambda: True)))
-    ten = 'chay_luot' if mod is LBN else 'luot'
+    app = SimpleNamespace(state=SimpleNamespace(background_lock=SimpleNamespace(is_alone=lambda: True)))
+    ten = 'run_pass' if mod is LBN else 'run_pass'
     monkeypatch.setattr(mod, ten, lambda a: lam.append(a))
     with pytest.raises(Thoi):
-        (mod._vong if mod is STS else mod._loop)(app)
+        (mod._loop if mod is STS else mod._loop)(app)
     return len(lam)
 
 
@@ -56,18 +56,18 @@ def test_luong_nen_thoi_khi_timer_da_bat(thu_muc_bat, monkeypatch, mod, viec, nh
 
 
 def test_luot_sheet_ban_rust_lam_duoc_thi_thoi(monkeypatch):
-    for mod, ten_rust in ((STS, 'chay_rust'), (PLS, 'run_rust')):
+    for mod, ten_rust in ((STS, 'run_rust'), (PLS, 'run_rust')):
         lam = []
-        monkeypatch.setattr(mod, 'chay_mot_luot', lambda a, lam=lam: lam.append(a))
+        monkeypatch.setattr(mod, 'run_one_pass', lambda a, lam=lam: lam.append(a))
         monkeypatch.setattr(mod, ten_rust, lambda: 0)
-        mod.luot('app')
+        mod.run_pass('app')
         monkeypatch.setattr(mod, ten_rust, lambda: None)                 # tắt / nhường → bản Python
-        mod.luot('app')
+        mod.run_pass('app')
         assert lam == ['app']
 
 
-@pytest.mark.parametrize('viec, mod, ten', [('bao-cao-ngay', LBN, 'chay_luot'), ('so-theo-doi-sheet', STS, 'luot'),
-                                            ('phan-loai-sheet', PLS, 'luot')])
+@pytest.mark.parametrize('viec, mod, ten', [('bao-cao-ngay', LBN, 'run_pass'), ('so-theo-doi-sheet', STS, 'run_pass'),
+                                            ('phan-loai-sheet', PLS, 'run_pass')])
 def test_lenh_mot_luot(monkeypatch, viec, mod, ten):
     from trung_tam import ung_dung
     dong, lam = [], []

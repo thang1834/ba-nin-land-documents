@@ -305,7 +305,7 @@ class SecurityLayer:
             return True
 
         if length is not None and length.strip().isdigit() and int(length) > CAP_NO_SIGN_IN and not claim_slot():
-            return await _send_json(send, 503, overloaded().than(), [(b'retry-after', str(RETRY_AFTER_SECONDS).encode())])
+            return await _send_json(send, 503, overloaded().body(), [(b'retry-after', str(RETRY_AFTER_SECONDS).encode())])
 
         read_bytes, too_big, sent, no_slot = 0, False, False, False
         new_session = scope[NEW_SESSION_KEY] = []
@@ -331,7 +331,7 @@ class SecurityLayer:
                     if too_big:
                         await _send_json(send, 413, _too_large(limit))
                     else:
-                        await _send_json(send, 503, overloaded().than(), [(b'retry-after', str(RETRY_AFTER_SECONDS).encode())])
+                        await _send_json(send, 503, overloaded().body(), [(b'retry-after', str(RETRY_AFTER_SECONDS).encode())])
                 return
             if message['type'] == 'http.response.start':
                 sent = True
@@ -367,4 +367,4 @@ class SecurityLayer:
             if too_big:
                 await _send_json(send, 413, _too_large(limit))
             else:
-                await _send_json(send, 503, overloaded().than(), [(b'retry-after', str(RETRY_AFTER_SECONDS).encode())])
+                await _send_json(send, 503, overloaded().body(), [(b'retry-after', str(RETRY_AFTER_SECONDS).encode())])

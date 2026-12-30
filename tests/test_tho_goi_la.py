@@ -86,7 +86,7 @@ class MayChuGia:
     def __init__(self, goi, muc_zip=()):
         self.goi_, self.muc_zip, self.vet = goi, muc_zip, []
 
-    def tai_ve(self, duong, dich):
+    def download(self, duong, dich):
         self.vet.append(('tai_ve', duong))
         b = io.BytesIO()
         with zipfile.ZipFile(b, 'w') as z:
@@ -96,19 +96,20 @@ class MayChuGia:
         with open(dich, 'wb') as f:
             f.write(b.getvalue() if '/goi' in duong else b'x')
 
-    def gia_han(self, *a, **kw):
+    def extend_lease(self, *a, **kw):
         return {}
 
-    nhat_ky = gia_han
+    log = extend_lease
+    done = extend_lease
 
-    def bao_loi(self, v, cau, ket_qua=None, thu_lai=False):
-        self.vet.append(('loi', cau, ket_qua, thu_lai))
+    def report_error(self, v, cau, result=None, retry=False):
+        self.vet.append(('loi', cau, result, retry))
 
-    def goi(self, method, duong, **kw):
+    def call(self, method, duong, **kw):
         self.vet.append((method, duong))
         return {}
 
-    def gui(self, method, duong, **kw):
+    def send(self, method, duong, **kw):
         self.vet.append((method, duong))
         return {'thieu': []}
 
@@ -124,7 +125,7 @@ def _lam(tmp_path, loai, goi, muc_zip=()):
     tam.mkdir()
     lam = tho.run_ocr if loai == 'ocr' else tho.run_step
     kq = tho.run_one_job(mc, {**VIEC, 'loai': loai}, tho.CountStore(tmp_path / 'dem'), folder_temp=tam,
-                          work=lambda *a, **kw: lam(*a, **kw, chay=chay), pause_extend_lease=3600)
+                          work=lambda *a, **kw: lam(*a, **kw, run=chay), pause_extend_lease=3600)
     return kq, mc.vet, len(da_chay), sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob('*'))
 
 
@@ -184,7 +185,7 @@ def test_kho_dem_khong_nhan_sha256_la_duong_dan(tmp_path):
     mc = MayChuGia({})
     for sha in (str(tmp_path / 'bi_mat.txt'), '../bi_mat.txt', 'AB' * 32, SHA + '0'):
         with pytest.raises(tho.StrangePackage):
-            tho.CountStore(tmp_path / 'dem').lay(mc, sha, 1)
+            tho.CountStore(tmp_path / 'dem').get(mc, sha, 1)
     assert mc.vet == []
 
 

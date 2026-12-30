@@ -392,7 +392,7 @@ def queue_ocr(session, user, locality, form_position, kind='gcn', overwrite=Fals
     session_code = ocr_session_code(form_position, kind)
     session.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{locality.id}:{session_code}'})
     if open_jobs := open_ocr_job(session, locality.id, session_code):
-        raise ApiError(409, JOBS.DA_CO, 'Phiên này đang có việc OCR chờ hoặc đang chạy — chờ xong (hoặc hủy) rồi xếp lại.', hien_tai=JOBS.job_out(open_jobs[0]))
+        raise ApiError(409, JOBS.ALREADY_EXISTS, 'Phiên này đang có việc OCR chờ hoặc đang chạy — chờ xong (hoặc hủy) rồi xếp lại.', hien_tai=JOBS.job_out(open_jobs[0]))
     ocr_session = session.execute(select(MODELS.OcrSession).where(MODELS.OcrSession.dia_ban_id == locality.id, MODELS.OcrSession.ma == session_code)).scalar()
     participate_number = {'don_vi': form_position, 'loai': kind, 'ma_phien': session_code, 'ghi_de': bool(overwrite), 'ocr_lai': list(ocr_again or ()),
                'ke_ca_da_lam': bool(plan_case_already_work), **({'workers': max(1, min(int(workers), CAP_WORKERS))} if workers else {}),
@@ -428,7 +428,7 @@ def queue_recreate(session, user, locality, session_code):
         raise ApiError(422, INVALID_DATA, f'Phiên "{session_code}" thiếu manifest trên máy chủ — không dựng lại bảng được.', truong='phien')
     session.execute(text('SELECT pg_advisory_xact_lock(hashtext(:k))'), {'k': f'ocr:{locality.id}:{session_code}'})
     if open_jobs := open_ocr_job(session, locality.id, session_code):
-        raise ApiError(409, JOBS.DA_CO, 'Phiên này đang có việc OCR chờ hoặc đang chạy — chờ xong (hoặc hủy) rồi xếp lại.', hien_tai=JOBS.job_out(open_jobs[0]))
+        raise ApiError(409, JOBS.ALREADY_EXISTS, 'Phiên này đang có việc OCR chờ hoặc đang chạy — chờ xong (hoặc hủy) rồi xếp lại.', hien_tai=JOBS.job_out(open_jobs[0]))
     kind = 'ddk' if session_code.startswith(cfg.DKDD_SESSION_PREFIX) else 'gcn'
     participate_number = {'chi_tao_ra_soat': True, 'don_vi': str((ocr_session.manifest or {}).get('don_vi') or ''), 'loai': kind, 'ma_phien': session_code,
                'ghi_de': False, 'ocr_lai': [], 'ke_ca_da_lam': False}

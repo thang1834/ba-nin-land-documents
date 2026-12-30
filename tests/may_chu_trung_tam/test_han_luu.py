@@ -42,7 +42,7 @@ def kho(app_thu, goc_may_chu, drive_cam):
 
 
 def _che_do(app, gia_tri):
-    app.state.config = dataclasses.replace(app.state.config, han_luu=gia_tri)
+    app.state.config = dataclasses.replace(app.state.config, retention=gia_tri)
 
 
 def _tep(phien, kho, goc, noi_dung):
@@ -190,11 +190,11 @@ def test_bien_cau_hinh_kiem_luc_khoi_dong(monkeypatch):
         monkeypatch.delenv(ten)
     monkeypatch.setattr(CH, 'read_env', lambda tep=None: {})
     monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://a:b@127.0.0.1:1/c')
-    assert CH.read_table()[0]['han_luu'] == 'tat'
+    assert CH.read_table()[0]['retention'] == 'tat'
     for gt in ('tat', 'thu', 'bat'):
         monkeypatch.setenv('TRUNG_TAM_HAN_LUU', gt)
         gia_tri, _, loi, dang_ngo, _ = CH.read_table()
-        assert gia_tri['han_luu'] == gt and not loi and not dang_ngo
+        assert gia_tri['retention'] == gt and not loi and not dang_ngo
     monkeypatch.setenv('TRUNG_TAM_HAN_LUU', 'on')
     gia_tri, _, loi, dang_ngo, _ = CH.read_table()
     assert not loi and [(b.name, vi_sao) for b, _, vi_sao in dang_ngo] == [

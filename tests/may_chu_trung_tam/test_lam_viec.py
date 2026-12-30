@@ -54,13 +54,13 @@ def test_vong_quet_truoc_khi_nhan(phien, app_thu, monkeypatch):
 
     def hong(_p):
         raise RuntimeError('CSDL bận')
-    monkeypatch.setattr(lam_viec.V, 'tra_qua_han', hong)
+    monkeypatch.setattr(lam_viec.V, 'return_overdue', hong)
     assert lam_viec.scan(app_thu.state.session_factory) == 0
 
 
 def test_lan_ngan_tu_mo_lai_va_dung(monkeypatch):
     """Tiến trình con của làn ngắn chết (CSDL vừa khởi động lại…) thì mở lại — kể cả lúc làn dài đang bận; thoi() dừng nó và thôi mở lại."""
-    monkeypatch.setattr(lam_viec.ShortLane, 'NGHI_MO_LAI', 0.1)
+    monkeypatch.setattr(lam_viec.ShortLane, 'PAUSE_REOPEN', 0.1)
     mo = []
     goc = subprocess.Popen
 
@@ -72,12 +72,12 @@ def test_lan_ngan_tu_mo_lai_va_dung(monkeypatch):
     het = time.monotonic() + 20
     while len(mo) < 3 and time.monotonic() < het:
         time.sleep(0.05)
-    chet.thoi(wait_seconds=10)
+    chet.stop(wait_seconds=10)
     assert len(mo) >= 3
     da_mo = len(mo)
     time.sleep(0.5)
     assert len(mo) == da_mo                                                                    # dừng rồi: không mở lại nữa
     song = lam_viec.ShortLane(5, command=[sys.executable, '-c', 'import time; time.sleep(60)'])
     bat_dau = time.monotonic()
-    song.thoi(wait_seconds=10)
-    assert song.con.poll() is not None and time.monotonic() - bat_dau < 15
+    song.stop(wait_seconds=10)
+    assert song.remaining.poll() is not None and time.monotonic() - bat_dau < 15

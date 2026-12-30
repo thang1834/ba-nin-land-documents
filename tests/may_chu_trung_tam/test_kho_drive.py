@@ -171,9 +171,9 @@ def test_drive_hong_luc_mo_tep_da_don_bao_khong_co_tep(tmp_path):
     assert isinstance(e.value, KT.CannotDownloadFile)
     # kho không có Drive (máy dev, lệnh trên máy chủ): dấu không làm tệp "có"
     kho_tron = KT.FileStore(tmp_path / 'kho')
-    assert not kho_tron.co(a)
+    assert not kho_tron.has_file(a)
     with pytest.raises(KT.NoFile):
-        kho_tron.mo(a)
+        kho_tron.open_file(a)
 
 
 def test_mo_dat_lai_gio_sua_cho_thu_tu_don(tmp_path):
@@ -191,9 +191,9 @@ def test_danh_dau_lai_tu_drive(tmp_path):
     a = _nap(cu, b'noi dung', tmp_path)
     KD.sync(cu, lambda: dr, cap_byte=0)
     moi = KT.FileStore(tmp_path / 'moi', drive=lambda: dr)
-    assert not moi.co(a)
+    assert not moi.has_file(a)
     assert KD.remark(moi, lambda: dr) == (1, 1)
-    assert moi.co(a) and moi.mo(a).read_bytes() == b'noi dung'
+    assert moi.has_file(a) and moi.open_file(a).read_bytes() == b'noi dung'
 
 
 def test_tep_tren_dia_bo_dau_va_tep_tam(tmp_path):
@@ -223,17 +223,17 @@ def test_cau_hinh_va_tao_kho(monkeypatch, tmp_path):
 def test_van_hanh_cung_ten_thu_muc_va_dau(tmp_path):
     """van_hanh.py chạy riêng (không import trung_tam) — tên thư mục Drive và chỗ đặt dấu phải khớp hai bên."""
     vh = _vh()
-    assert (vh.TEN_GOC, vh.THU_MUC_DAU, vh.CHAM_DRIVE_GIO, vh.CON_HE_THONG) == (KD.ROOT_NAME, KT.STAMP_FOLDER, KD.HOURLY_TOUCH, KD.SYSTEM_CHILD)
+    assert (vh.ROOT_NAME, vh.STAMP_FOLDER, vh.DRIVE_TOUCH_HOURS, vh.SYSTEM_CHILD) == (KD.ROOT_NAME, KT.STAMP_FOLDER, KD.HOURLY_TOUCH, KD.SYSTEM_CHILD)
     dr = GiaDrive()
     kho = KT.FileStore(tmp_path / 'kho', drive=lambda: dr)
     a = _nap(kho, b'A', tmp_path, 'a')
     b = _nap(kho, b'B', tmp_path, 'b')
     _cu_di(kho, a, 2 * 3600)
     _cu_di(kho, b, 2 * 3600)
-    assert vh.chua_len_drive(kho.root) == 2
+    assert vh.not_on_drive(kho.root) == 2
     KD.sync(kho, lambda: dr, cap_byte=0)
-    assert vh.chua_len_drive(kho.root) == 0
-    assert sorted(vh.tep_kho(kho.root)) == sorted([a, b])                      # sao lưu đêm không lẫn dấu vào kho
+    assert vh.not_on_drive(kho.root) == 0
+    assert sorted(vh.store_file(kho.root)) == sorted([a, b])                      # sao lưu đêm không lẫn dấu vào kho
 
 
 # ------------------------------------------------------------------------------------------------------------ thư mục hệ thống (22/11/2026)
@@ -244,24 +244,24 @@ def test_thu_muc_he_thong_ten_nao_cung_tim_thay_khong_tao_cai_thu_hai(ten):
     goc, kho = _he_thong(dr, ten)
     truoc = dr.thu_muc()
     assert KD.store_folder(dr) == kho
-    assert vh.cac_thu_muc(dr) == vh.cac_thu_muc(dr, tao=False) == (goc, 'id2', kho)
+    assert vh.folders(dr) == vh.folders(dr, create=False) == (goc, 'id2', kho)
     assert dr.thu_muc() == truoc
     # đổi tên bằng lệnh: tại chỗ, giữ ID, thư mục con nguyên vẹn; --thu không đổi; chạy lại không đổi gì
     assert KD.rename_system(dr, thu=True) == {'id': goc, 'ten_cu': ten, 'ten_moi': TEN_MOI, 'da_doi': False} and dr.thu_muc() == truoc
     assert KD.rename_system(dr)['da_doi'] is (ten != TEN_MOI)
     assert dr.thu_muc() == {**truoc, goc: TEN_MOI}
     assert KD.rename_system(dr)['da_doi'] is False
-    assert KD.store_folder(dr) == kho and vh.cac_thu_muc(dr) == (goc, 'id2', kho)
+    assert KD.store_folder(dr) == kho and vh.folders(dr) == (goc, 'id2', kho)
 
 
 def test_chua_co_thu_muc_he_thong_thi_tao_mot_lan_dung_chung():
     dr, vh = GiaDrive(), _vh()
-    assert vh.cac_thu_muc(dr, tao=False) == (None, None, None) and dr.thu_muc() == {}
+    assert vh.folders(dr, create=False) == (None, None, None) and dr.thu_muc() == {}
     kho = KD.store_folder(dr)
-    goc, csdl, kho2 = vh.cac_thu_muc(dr)
+    goc, csdl, kho2 = vh.folders(dr)
     assert kho2 == kho and dr.thu_muc() == {goc: TEN_MOI, kho: 'kho_tep', csdl: 'csdl'}
     dr = GiaDrive()
-    _, _, kho = vh.cac_thu_muc(dr)
+    _, _, kho = vh.folders(dr)
     assert KD.store_folder(dr) == kho and len(dr.thu_muc()) == 3
 
 
@@ -271,7 +271,7 @@ def test_hai_thu_muc_he_thong_thi_dung_bao_khong_chon_bua(ten, tmp_path):
     for t in ten:
         _he_thong(dr, t)
     truoc = dr.thu_muc()
-    for goi in (lambda: KD.store_folder(dr), lambda: KD.rename_system(dr), lambda: vh.cac_thu_muc(dr), lambda: vh.cac_thu_muc(dr, tao=False)):
+    for goi in (lambda: KD.store_folder(dr), lambda: KD.rename_system(dr), lambda: vh.folders(dr), lambda: vh.folders(dr, create=False)):
         with pytest.raises(Exception, match='2 thư mục hệ thống'):
             goi()
     kho = KT.FileStore(tmp_path / 'kho', drive=lambda: dr)
@@ -285,7 +285,7 @@ def test_thu_muc_con_he_thong_bi_doi_ten_thi_dung_khong_tao_kho_moi():
     dr, vh = GiaDrive(), _vh()
     _, kho = _he_thong(dr)
     dr.tep[kho]['name'] = 'kho cũ'
-    for goi in (lambda: KD.store_folder(dr), lambda: vh.cac_thu_muc(dr)):
+    for goi in (lambda: KD.store_folder(dr), lambda: vh.folders(dr)):
         with pytest.raises(Exception, match='thư mục lạ'):
             goi()
     with pytest.raises(KD.SystemFolderError, match='không có thư mục con'):
@@ -303,7 +303,7 @@ def test_lenh_doi_ten_he_thong_chan_khi_INSTALLED_OPS_SCRIPT_la_ban_cu(monkeypat
     monkeypatch.setattr('trung_tam.cau_hinh.read_env', lambda tep=None: {})
     monkeypatch.setattr(KD, 'create_drive', lambda tep: lambda: dr)
     vh = tmp_path / 'van_hanh.py'
-    vh.write_text(f"TEN_GOC = '{TEN_CU}'", encoding='utf-8')
+    vh.write_text(f"ROOT_NAME = '{TEN_CU}'", encoding='utf-8')
     monkeypatch.setattr(KD, 'INSTALLED_OPS_SCRIPT', vh)
     with pytest.raises(SystemExit, match='bản cũ'):
         KD.main(['doi-ten-he-thong'])

@@ -18,7 +18,7 @@ TEP = 'BaNin_0.2.0_x64-setup.exe'
 @pytest.fixture
 def kho_ban(app_thu, goc_may_chu):
     """Thư mục bản app của máy chủ thử, đã phát hành bản 0.2.0 → trả thư mục của nền Windows."""
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, ban_app=str(goc_may_chu))
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, app_version_dir=str(goc_may_chu))
     thu_muc = goc_may_chu / NEN
     thu_muc.mkdir()
     (thu_muc / TEP).write_bytes(b'bo cai gia')
@@ -49,7 +49,7 @@ def test_dang_dung_ban_do_hoac_moi_hon_thi_204(may_khach, kho_ban, ban):
 
 def test_khong_can_dang_nhap_ke_ca_khi_may_chu_dang_chan_ban_cu(app_thu, may_khach, kho_ban):
     """App cũ hơn bản tối thiểu bị mọi tuyến khác trả 426 — riêng tuyến lấy bản mới vẫn phải dùng được."""
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, ban_toi_thieu=200)
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, min_app_version=200)
     assert may_khach.get('/api/v1/toi', headers={'X-BaNin-Ban': '100'}).status_code in (401, 426)
     r = may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.1.0'}, headers={'X-BaNin-Ban': '100'})
     assert r.status_code == 200 and may_khach.get(r.json()['url']).status_code == 200
@@ -61,7 +61,7 @@ def test_chua_cau_hinh_chua_phat_hanh_hay_ban_json_hong_deu_la_khong_co_ban_moi(
     assert may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.1.0'}).status_code == 204              # bộ cài không còn
     (kho_ban / 'ban.json').write_text('không phải json', encoding='utf-8')
     assert may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.1.0'}).status_code == 204
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, ban_app='')
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, app_version_dir='')
     assert may_khach.get(f'/api/v1/ban-app/{NEN}', params={'ban': '0.1.0'}).status_code == 204              # máy chủ chưa đặt thư mục
 
 

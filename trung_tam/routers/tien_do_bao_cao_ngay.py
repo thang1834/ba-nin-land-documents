@@ -255,13 +255,13 @@ class DatabaseSource:
     def create_report(self, thon):
         wb = self.BCN.tao_mau(self.ten(), thon, self.commune_level_name())
         self.BCN.dung_sheet_dia_ban(wb, thon, self.sheet_village(), self.old_village(), self.convert_sheet())
-        self.luu(wb)
+        self.save(wb)
         return thon
 
     def edit(self, ham):
         wb = self.BCN._mo_bao_cao(io.BytesIO(self.read_report()))
         ham(wb)
-        self.luu(wb)
+        self.save(wb)
 
     def save(self, wb):
         buf = io.BytesIO()

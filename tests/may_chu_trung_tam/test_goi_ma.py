@@ -33,8 +33,8 @@ def test_dau_trung_chu_config():
     from conftest import ROOT
     sys.path.insert(0, str(ROOT / 'scripts'))
     import config
-    for ten_goi, ten_config in (('DAU_CHI_RA_SOAT', 'REVIEW_ONLY_MARKER'), ('DAU_CHI_DOI_TEN', 'RENAME_ONLY_MARKER'),
-                                ('DAU_KHONG_OCR', 'NO_OCR_MARKER')):
+    for ten_goi, ten_config in (('REVIEW_ONLY_STAMP', 'REVIEW_ONLY_MARKER'), ('RENAME_ONLY_STAMP', 'RENAME_ONLY_MARKER'),
+                                ('NO_OCR_STAMP', 'NO_OCR_MARKER')):
         assert getattr(goi_ma, ten_goi) == getattr(config, ten_config), ten_config
 
 
@@ -169,7 +169,7 @@ def test_doc_goi_chi_khi_du_tep(tmp_path):
 @pytest.fixture
 def kho_goi(app_thu, tmp_path, goc_may_chu):
     goc = goc_may_chu / 'phat'
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, goi_ma=str(goc))
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, package_dir=str(goc))
     return phat(goc, tmp_path)
 
 
@@ -195,7 +195,7 @@ def test_dang_nhap_thi_nhan_mo_ta_va_tai_duoc(may_khach, vao, kho_goi, tmp_path)
 
 def test_app_cu_bi_chan_o_tuyen_khac_van_lay_duoc_goi(app_thu, may_khach, vao, kho_goi):
     h = vao('tho@example.com')
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, ban_toi_thieu=200)
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, min_app_version=200)
     cu = {**h, 'X-BaNin-Ban': '100'}
     assert may_khach.get('/api/v1/toi', headers=cu).status_code == 426
     assert may_khach.get('/api/v1/goi-ma/BaNin', headers=cu).status_code == 200
@@ -245,7 +245,7 @@ def test_tach_goi_tu_choi_nhi_phan_rust_sai(tmp_path, sua, cau):
 
 def test_doc_goi_va_tuyen_co_phan_rust(tmp_path, app_thu, may_khach, vao, goc_may_chu):
     goc = goc_may_chu / 'phat'
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, goi_ma=str(goc))
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, package_dir=str(goc))
     tt = phat(goc, tmp_path, them=nhi_phan_gia())
     doc, tep = goi_ma.read_package(str(goc), 'BaNin')
     assert set(tep) == {tt[p]['tep'] for p in ('ma', 'python', 'rust')}

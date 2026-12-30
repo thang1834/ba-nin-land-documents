@@ -274,7 +274,7 @@ class _Kho:
     def __init__(self, f):
         self.f = f
 
-    def mo(self, sha256):
+    def open_file(self, sha256):
         return self.f
 
 
@@ -375,7 +375,7 @@ def test_dua_len_kem_nhi_phan_rust(tmp_path, monkeypatch, capsys):
         if ds[0] == 'git' and 'archive' in ds:
             Path(ds[ds.index('-o') + 1]).write_bytes(b'x')
         return subprocess.CompletedProcess(ds, 0, 'abc1234\n', '')
-    monkeypatch.setattr(dl, 'chay', chay)
+    monkeypatch.setattr(dl, 'run', chay)
     f = tmp_path / 'np'
     f.write_bytes(b'nhi phan')
     chung = ['ubuntu@may', '--khoa', 'k', '--cai-dat', 'a.vn']

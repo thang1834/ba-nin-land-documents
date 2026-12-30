@@ -91,15 +91,15 @@ def test_kho_tep_theo_sha256(tmp_path):
     k = FileStore(tmp_path / 'kho')
     a = _pdf(tmp_path / 'a.pdf')
     sha, co, moi = k.import_file(a)
-    assert moi and co == a.stat().st_size and len(sha) == 64 and k.co(sha) and k.open_file(sha).read_bytes() == a.read_bytes()
-    assert k.open_file(sha).relative_to(k.goc).parts == (sha[:2], sha[2:4], sha)
+    assert moi and co == a.stat().st_size and len(sha) == 64 and k.has_file(sha) and k.open_file(sha).read_bytes() == a.read_bytes()
+    assert k.open_file(sha).relative_to(k.root).parts == (sha[:2], sha[2:4], sha)
     assert k.import_file(a) == (sha, co, False)                                            # đã có: không chép lại
-    assert not [p for p in k.goc.rglob('*') if p.suffix == '.tam']
+    assert not [p for p in k.root.rglob('*') if p.suffix == '.tam']
     with pytest.raises(NoFile):
         k.open_file('0' * 64)
     for sai in ('', '../x', 'A' * 64, sha + '/..'):
         with pytest.raises(ValueError):
-            k.duong(sai)
+            k.path_of(sai)
 
 
 # ------------------------------------------------------------------------------------------------------------ nhập hồ sơ
@@ -151,8 +151,8 @@ def test_lenh_nhap_ho_so(monkeypatch, phien, dia_ban, goc, tmp_path, capsys):
         def __exit__(self, *a):
             phien.flush()
 
-    monkeypatch.setattr(QT, 'tao_engine', lambda url: type('E', (), {'dispose': lambda self: None})())
-    monkeypatch.setattr(QT, 'tao_nha_may', lambda e: NhaMay())
+    monkeypatch.setattr(QT, 'create_db_engine', lambda url: type('E', (), {'dispose': lambda self: None})())
+    monkeypatch.setattr(QT, 'create_factory', lambda e: NhaMay())
     monkeypatch.setenv('TRUNG_TAM_KHO_TEP', str(tmp_path / 'kho_lenh'))
     assert lenh_quan_tri(['nhap-ho-so', 'tinh_t/xa_p', PHIEN_MAY, '--goc', str(goc)]) == 0
     ra = capsys.readouterr().out

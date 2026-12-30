@@ -123,7 +123,7 @@ def test_dang_nhap_web_phien_7_ngay_tu_gia_han(phien, may_khach, vao):
 def test_ten_cua_app_chuyen_sang_ten_cua_ban_web(app_thu, may_khach, ban_dung):
     """Đặt TRUNG_TAM_WEB_GOC (https://banin.id.vn): mở / hay /lam-viec/… bằng tên khác của cùng máy chủ (app.banin.id.vn) → 307 sang tên
     của bản web, giữ đường dẫn + truy vấn; API và liên kết ghép /?ghep= không chuyển."""
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_goc='https://banin.id.vn')
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_origin='https://banin.id.vn')
     for duong, dich in (('/', 'https://banin.id.vn/'), ('/lam-viec', 'https://banin.id.vn/lam-viec'),
                         ('/lam-viec/ra_soat_ocr?a=1', 'https://banin.id.vn/lam-viec/ra_soat_ocr?a=1'),
                         ('/lam-viec/chup?ghep=ma-ghep', 'https://banin.id.vn/lam-viec/chup?ghep=ma-ghep')):
@@ -131,7 +131,7 @@ def test_ten_cua_app_chuyen_sang_ten_cua_ban_web(app_thu, may_khach, ban_dung):
         assert r.status_code == 307 and r.headers['location'] == dich, duong
     assert may_khach.get('/?ghep=ma-ghep', follow_redirects=False).status_code == 200
     assert may_khach.get('/api/v1/web/cau-hinh', follow_redirects=False).status_code == 200
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_goc='http://testserver')     # đang ở đúng tên
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_origin='http://testserver')     # đang ở đúng tên
     assert may_khach.get('/', follow_redirects=False).status_code == 200
     r = may_khach.get('/lam-viec/', follow_redirects=False)
     assert r.status_code == 200 and '<base href="/lam-viec/">' in r.text
@@ -149,7 +149,7 @@ def test_tep_cua_ban_truoc_van_tai_duoc(app_thu, may_khach, ban_dung, goc_may_ch
     (cu / 'assets' / 'nhap_don-cu.js').write_text('console.log("cu")', encoding='utf-8')
     (cu / 'index.html').write_text('BAN CU', encoding='utf-8')
     (cu / 'bi_mat.txt').write_text('BI MAT CU', encoding='utf-8')
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_dist_cu=str(cu))
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, old_web_dist=str(cu))
     r = may_khach.get('/lam-viec/assets/nhap_don-cu.js')
     assert r.status_code == 200 and r.text == 'console.log("cu")' and 'immutable' in r.headers['cache-control']
     assert may_khach.get('/lam-viec/assets/a.js').text == 'console.log(1)'                 # bản đang chạy vẫn đứng trước
@@ -159,7 +159,7 @@ def test_tep_cua_ban_truoc_van_tai_duoc(app_thu, may_khach, ban_dung, goc_may_ch
     assert 'BAN CU' not in may_khach.get('/lam-viec/assets/..%2Findex.html').text          # ra ngoài assets/ của bản trước: không lấy
     r = may_khach.get('/lam-viec/index.html')
     assert 'BAN CU' not in r.text                                                            # trang luôn là bản đang chạy
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_dist_cu='')
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, old_web_dist='')
     assert may_khach.get('/lam-viec/assets/nhap_don-cu.js').status_code == 404
 
 

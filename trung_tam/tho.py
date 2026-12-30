@@ -939,7 +939,7 @@ def run_one_job(server, job, count_store, workers=4, folder_temp=None, work=None
     log.info('nhận việc %s (%s, lần %s): %s', job['id'], job['loai'], job['lan_nhan'], job.get('tham_so'))
     with HeldJob(server, job, pause_extend_lease) as keep:
         try:
-            result = work(server, job, keep, count_store, workers=workers, thu_muc_tam=folder_temp)
+            result = work(server, job, keep, count_store, workers=workers, folder_temp=folder_temp)
         except LostJob as e:
             log.warning('việc %s: mất việc (%s) — bỏ kết quả', job['id'], e)
             return 'mat_viec'

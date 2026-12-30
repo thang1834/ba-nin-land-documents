@@ -126,7 +126,7 @@ def test_mot_sheet_moi_dia_ban_thay_noi_dung_khi_file_doi(db, phien, may_khach, 
     assert f['name'] == 'Báo cáo công việc — p' and f['properties'][BCD.LOCALITY_LOCK] == str(db.id)
     assert drive.duong(id_s)[:-1] == [ML.ROOT_NAME, 'p', ML.TABLE]
     sha = _ban_hien(phien, db)
-    assert f['properties'][BCD.KEY_SHA] == sha and f['du_lieu'] == app_thu.state.file_store.mo(sha).read_bytes()
+    assert f['properties'][BCD.KEY_SHA] == sha and f['du_lieu'] == app_thu.state.file_store.open_file(sha).read_bytes()
     # sửa số nhập tay: CHÍNH Sheet đó đổi nội dung, không thêm Sheet
     assert may_khach.put(f'{u}/ky-theo-doi', headers=sua, json={'ky': '01/11–30/11/2026'}).status_code == 200
     assert [i for i, _ in drive.sheet()] == [id_s] and drive.tep[id_s]['properties'][BCD.KEY_SHA] == _ban_hien(phien, db) != sha

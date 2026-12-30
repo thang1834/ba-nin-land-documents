@@ -90,7 +90,7 @@ def _thu_muc(tm):
             _ghi(goi / 'ban_tho' / ban_tho / t, nd)
         _ghi(goi / 'ban_tho' / ban_tho / 'SHA256SUMS', _ke_tho(bo))
     _ghi(goi / 'ban_tho' / 'CURRENT', f'{BAN_THO}\n'.encode())
-    return dict(web_dist=str(dist), web_dist_cu=str(cu), kho_tep=str(kho), ban_app=str(ban), goi_ma=str(goi))
+    return dict(web_dist=str(dist), old_web_dist=str(cu), file_store=str(kho), app_version_dir=str(ban), package_dir=str(goi))
 
 
 class May:
@@ -383,7 +383,7 @@ def test_lien_ket_ra_ngoai_ban_dung(may):
 
 def test_ten_mien_web_goc(may):
     """TRUNG_TAM_WEB_GOC: mở / hay /lam-viec bằng tên khác → 307 sang tên gốc cùng đường dẫn + truy vấn."""
-    py, rs = may.bat(dataclasses.replace(may.cau_hinh, web_goc='https://so-cua.test'))
+    py, rs = may.bat(dataclasses.replace(may.cau_hinh, web_origin='https://so-cua.test'))
     lech = []
     for dau in ({}, {'X-Forwarded-Proto': 'https'}, {'X-Forwarded-Proto': 'https', 'Host': 'app.test'}, {'Host': 'App.Test:0443'},
                 {'Host': 'a_b.test'}, {'X-Forwarded-Proto': 'https', 'Host': 'so-cua.test:443'}):
@@ -398,7 +398,7 @@ def test_ten_mien_web_goc(may):
 
 
 def test_ban_dung_doi_va_trang_dau_khong_ban_web(may):
-    py, rs = may.bat(dataclasses.replace(may.cau_hinh, google_web_client_id='', ban_app=''))
+    py, rs = may.bat(dataclasses.replace(may.cau_hinh, google_web_client_id='', app_version_dir=''))
     for d in ('/', '/lam-viec/', '/api/v1/ban-app/windows-x86_64'):
         b, kq = _so(may, d, {}, py, rs)
         assert kq == [] and b.headers['x-banin-cua'] == 'rust', d
@@ -434,7 +434,7 @@ def test_tep_da_roi_dia_drive_hong_cung_cau_hai_ban(may):
     dau = kho / '.drive' / sha[:2] / sha[2:4] / sha
     _ghi(dau, b'id_drive_x')
     try:
-        py, rs = may.bat(dataclasses.replace(may.cau_hinh, kho_drive_token=str(may.tm / 'token_hong.json')))
+        py, rs = may.bat(dataclasses.replace(may.cau_hinh, drive_token=str(may.tm / 'token_hong.json')))
         b, kq = _so(may, f'/api/v1/tho/tep/{sha}', _h(may.nguoi['admin']), py, rs)
         assert kq == [] and 'x-banin-cua' not in b.headers, kq
         assert b.status_code == 503 and b.headers['retry-after'] == '3', b.text

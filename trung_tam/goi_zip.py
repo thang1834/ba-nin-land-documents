@@ -138,7 +138,7 @@ class ZipPackage:
 
     def _read_whole(self, entry):
         try:
-            with open(self._store.mo(entry.sha), 'rb') as file:
+            with open(self._store.open_file(entry.sha), 'rb') as file:
                 content = file.read(entry.size + 1)
         except Exception as error:                               # noqa: BLE001 — tệp rời kho / Drive không tải về được
             raise MissingFile(entry.name) from error
@@ -184,7 +184,7 @@ class ZipPackage:
                 self._ready = None
             return
         try:
-            file = open(self._store.mo(entry.sha), 'rb')
+            file = open(self._store.open_file(entry.sha), 'rb')
         except Exception as error:                               # noqa: BLE001
             raise MissingFile(entry.name) from error
         with file:
@@ -228,7 +228,7 @@ class ZipPackage:
 def choose_range(headers, package):
     """Header của yêu cầu → (byte đầu, byte cuối) phải phát; None = Range ngoài gói (416). Không có Range, If-Range không khớp ETag (kể cả
     If-Range kiểu ngày — gói không gửi Last-Modified), Range lạ hay nhiều khoảng → cả gói."""
-    whole = (0, package.co - 1)
+    whole = (0, package.size - 1)
     range_header = headers.get('range')
     if not range_header or ((if_range := headers.get('if-range')) is not None and if_range.strip() != package.etag):
         return whole
@@ -237,11 +237,11 @@ def choose_range(headers, package):
         return whole
     if not match[1]:
         suffix = int(match[2])
-        return (max(0, package.co - suffix), package.co - 1) if suffix else None
+        return (max(0, package.size - suffix), package.size - 1) if suffix else None
     start, end = int(match[1]), int(match[2]) if match[2] else None
     if end is not None and end < start:
         return whole
-    return (start, package.co - 1 if end is None else min(end, package.co - 1)) if start < package.co else None
+    return (start, package.size - 1 if end is None else min(end, package.size - 1)) if start < package.size else None
 
 
 class _PackageStream(StreamingResponse):
@@ -271,12 +271,12 @@ def reply(package, byte_range, name, load_next=True):
     if load_next:
         headers.update({'Accept-Ranges': 'bytes', 'ETag': package.etag})
     else:
-        headers['Accept-Ranges'], byte_range = 'none', (0, package.co - 1)
+        headers['Accept-Ranges'], byte_range = 'none', (0, package.size - 1)
     if byte_range is None:
-        return Response(status_code=416, headers={**headers, 'Content-Range': f'bytes */{package.co}'})
+        return Response(status_code=416, headers={**headers, 'Content-Range': f'bytes */{package.size}'})
     start, end = byte_range
     headers['Content-Length'] = str(end - start + 1)
-    if (start, end) == (0, package.co - 1):
+    if (start, end) == (0, package.size - 1):
         return _PackageStream(package.emit(start, end), media_type='application/zip', headers=headers)
-    headers['Content-Range'] = f'bytes {start}-{end}/{package.co}'
+    headers['Content-Range'] = f'bytes {start}-{end}/{package.size}'
     return _PackageStream(package.emit(start, end), status_code=206, media_type='application/zip', headers=headers)

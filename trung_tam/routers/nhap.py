@@ -407,7 +407,7 @@ def bao_cao(id_: int, payload: CacBaoCaoVao, request: Request, user: CurrentUser
             raise ApiError(422, INVALID_DATA, f'Giờ xuất của báo cáo {b.name} sai dạng.', truong='bao_cao') from None
         ma_phien = cfg.nfc(b.phien)
         gia_tri = {'phien_ocr_id': cua_phien[ma_phien] if ma_phien else None, 'cac_phien': [] if ma_phien else b.cac_phien,
-                   'tep_id': TDB.tep_id(session, b.sha256, store.open_file(b.sha256).stat().st_size),
+                   'tep_id': TDB.file_id(session, b.sha256, store.open_file(b.sha256).stat().st_size),
                    'kiem': {k: {a: x for a, x in v.items() if a != 'tep_id'} if k in ('thong_bao', 'xuat_ho_so') and isinstance(v, dict) else v
                             for k, v in b.check_exists.items()},
                    'tao_luc': luc.replace(tzinfo=SS.VN_TIME) if luc.tzinfo is None else luc}
@@ -707,7 +707,7 @@ def tep_dia_ban(id_: int, payload: TepDiaBanVao, request: Request, nen: Backgrou
     if thieu:
         raise ApiError(409, 'thieu_tep', f'{len(thieu)} tệp chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
     try:
-        tep = [(TDB.chuan_duong(t.duong), t.sha256) for t in payload.tep]
+        tep = [(TDB.normalize_path(t.duong), t.sha256) for t in payload.tep]
     except ValueError as e:
         raise ApiError(422, INVALID_DATA, str(e), truong='tep') from None
     bcn = [(d, s) for d, s in tep if d.startswith(DAILY_REPORT_DIR + '/')]

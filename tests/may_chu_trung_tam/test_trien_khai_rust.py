@@ -58,7 +58,7 @@ def dl(monkeypatch):
             return m.gia_gh(ds)
         return subprocess.CompletedProcess(ds, 0, 'abc1234\n', '')
     m.gia_gh = None
-    monkeypatch.setattr(m, 'chay', chay)
+    monkeypatch.setattr(m, 'run', chay)
     m.lenh, m.tar = lenh, tar
     return m
 
@@ -237,145 +237,145 @@ def vh(tmp_path, monkeypatch):
     m = _nap('van_hanh')
     etc = tmp_path / 'etc'
     etc.mkdir()
-    monkeypatch.setattr(m, 'RUST_GOC', tmp_path / 'rust')
-    monkeypatch.setattr(m, 'TEP_RUST_ENV', etc / 'rust.env')
-    monkeypatch.setattr(m, 'TEP_ENV_TT', etc / 'trung_tam.env')
-    monkeypatch.setattr(m, 'TEP_CUA_TUYEN', etc / 'cua_tuyen.txt')
+    monkeypatch.setattr(m, 'RUST_ROOT', tmp_path / 'rust')
+    monkeypatch.setattr(m, 'RUST_ENV_FILE', etc / 'rust.env')
+    monkeypatch.setattr(m, 'TT_ENV_FILE', etc / 'trung_tam.env')
+    monkeypatch.setattr(m, 'ROUTE_GATE_FILE', etc / 'cua_tuyen.txt')
     monkeypatch.setattr(m, 'CADDYFILE', etc / 'Caddyfile')
     if not _co_lien_ket_mem(tmp_path):
         bang = {}
-        monkeypatch.setattr(m, '_doc_lien_ket', lambda p: bang.get(str(p)))
-        monkeypatch.setattr(m, '_dat_lien_ket', lambda p, dich: bang.__setitem__(str(p), dich))
+        monkeypatch.setattr(m, '_read_link', lambda p: bang.get(str(p)))
+        monkeypatch.setattr(m, '_set_link', lambda p, dich: bang.__setitem__(str(p), dich))
     m.goi = []                                                          # systemctl / runuser giả
-    monkeypatch.setattr(m, 'chay', lambda lenh, **kw: m.goi.append(list(lenh)) or subprocess.CompletedProcess(lenh, 0, '', ''))
-    monkeypatch.setattr(m, 'kiem_rust', lambda d, ma=None, chi=None, in_ra=print: m.goi.append(['kiem', Path(d).name, chi]) or [])
-    monkeypatch.setattr(m, 'con_viec', lambda: False)
-    monkeypatch.setattr(m, '_hoat_dong', lambda dv: False)
+    monkeypatch.setattr(m, 'run', lambda lenh, **kw: m.goi.append(list(lenh)) or subprocess.CompletedProcess(lenh, 0, '', ''))
+    monkeypatch.setattr(m, 'check_rust', lambda d, ma=None, chi=None, in_ra=print: m.goi.append(['check_all', Path(d).name, chi]) or [])
+    monkeypatch.setattr(m, 'remaining_work', lambda: False)
+    monkeypatch.setattr(m, '_activity', lambda dv: False)
     return m
 
 
 def _lk(vh, ten):
-    return vh._doc_lien_ket(vh.RUST_GOC / ten)
+    return vh._read_link(vh.RUST_ROOT / ten)
 
 
 def test_chuan_bi_chuyen_bo_cuc_cu_va_ghi_rust_env_tat_san(vh):
-    vh.RUST_GOC.mkdir()
-    (vh.RUST_GOC / 'banin-phu-phan-loai').write_bytes(b'phu moi')
-    (vh.RUST_GOC / 'banin-phu-phan-loai.cu').write_bytes(b'phu cu')
-    vh.chuan_bi_rust()
+    vh.RUST_ROOT.mkdir()
+    (vh.RUST_ROOT / 'banin-phu-phan-loai').write_bytes(b'phu moi')
+    (vh.RUST_ROOT / 'banin-phu-phan-loai.cu').write_bytes(b'phu cu')
+    vh.prepare_rust()
     sha = hashlib.sha256(b'phu moi').hexdigest()
     assert _lk(vh, 'hien_tai') == f'phu-{sha[:12]}' and _lk(vh, 'truoc') == f'phu-{hashlib.sha256(b"phu cu").hexdigest()[:12]}'
-    assert (vh.ban_rust() / 'banin-phu-phan-loai').read_bytes() == b'phu moi' and not vh.kiem_sha(vh.ban_rust())
+    assert (vh.rust_version() / 'banin-phu-phan-loai').read_bytes() == b'phu moi' and not vh.check_sha(vh.rust_version())
     assert _lk(vh, 'banin-phu-phan-loai') == 'hien_tai/banin-phu-phan-loai'          # đường cũ trung_tam/phan_loai_sheet.PHU_RUST
-    env = vh.doc_env(vh.TEP_RUST_ENV)
-    ht = (vh.RUST_GOC / 'hien_tai').as_posix()
+    env = vh.read_env(vh.RUST_ENV_FILE)
+    ht = (vh.RUST_ROOT / 'hien_tai').as_posix()
     assert env == {'TRUNG_TAM_PHU_RUST': f'{ht}/banin-phu-phan-loai', 'BANIN_LENH_RUST_TEP': f'{ht}/banin', 'BANIN_LENH_RUST': '',
                    'BANIN_LOI_RUST_TEP': f'{ht}/libbanin_loi.so', 'BANIN_LOI_RUST': '', 'BANIN_DON_RUST': '', 'BANIN_QUAN_TRI_RUST': '',
                    'BANIN_VIEC_RUST': '', 'BANIN_LICH_RUST': ''}
-    truoc = vh.TEP_RUST_ENV.read_bytes()
-    vh.chuan_bi_rust()                                                  # chạy lại: không đổi gì
-    assert vh.TEP_RUST_ENV.read_bytes() == truoc and _lk(vh, 'hien_tai') == f'phu-{sha[:12]}'
+    truoc = vh.RUST_ENV_FILE.read_bytes()
+    vh.prepare_rust()                                                  # chạy lại: không đổi gì
+    assert vh.RUST_ENV_FILE.read_bytes() == truoc and _lk(vh, 'hien_tai') == f'phu-{sha[:12]}'
 
 
 def test_chuan_bi_lan_dau_lay_cong_tac_trong_trung_tam_env_roi_giu_rust_env(vh):
-    vh.TEP_ENV_TT.write_text('TRUNG_TAM_DB_URL=x\nTRUNG_TAM_PHU_RUST=0\nBANIN_LOI_RUST=so\n', encoding='utf-8')
-    vh.chuan_bi_rust()
-    env = vh.doc_env(vh.TEP_RUST_ENV)
+    vh.TT_ENV_FILE.write_text('TRUNG_TAM_DB_URL=x\nTRUNG_TAM_PHU_RUST=0\nBANIN_LOI_RUST=so\n', encoding='utf-8')
+    vh.prepare_rust()
+    env = vh.read_env(vh.RUST_ENV_FILE)
     assert env['TRUNG_TAM_PHU_RUST'] == '0' and env['BANIN_LOI_RUST'] == 'so' and 'TRUNG_TAM_DB_URL' not in env
-    vh.TEP_ENV_TT.write_text('TRUNG_TAM_DB_URL=x\n', encoding='utf-8')
-    vh.chuan_bi_rust()
-    assert vh.doc_env(vh.TEP_RUST_ENV)['BANIN_LOI_RUST'] == 'so'
+    vh.TT_ENV_FILE.write_text('TRUNG_TAM_DB_URL=x\n', encoding='utf-8')
+    vh.prepare_rust()
+    assert vh.read_env(vh.RUST_ENV_FILE)['BANIN_LOI_RUST'] == 'so'
 
 
 def test_cai_rust_ca_bo_doi_hien_tai_giu_ban_truoc_bo_ban_cu_hon(vh, tmp_path):
     ten = []
     for i, c in enumerate(('1' * 40, '2' * 40, '3' * 40)):
-        ten.append(vh.cai_rust(_bo(tmp_path / f'gui{i}', commit=c), in_ra=lambda *_: None))
-        assert ['kiem', '.moi', None] in vh.goi                    # chạy thử bản dựng ở .moi trước khi đổi
+        ten.append(vh.install_rust(_bo(tmp_path / f'gui{i}', commit=c), in_ra=lambda *_: None))
+        assert ['check_all', '.moi', None] in vh.goi                    # chạy thử bản dựng ở .moi trước khi đổi
         vh.goi.clear()
     assert ten == ['1' * 12, '2' * 12, '3' * 12]
     assert _lk(vh, 'hien_tai') == '3' * 12 and _lk(vh, 'truoc') == '2' * 12
-    assert sorted(p.name for p in vh.RUST_GOC.iterdir() if p.is_dir() and not os.path.islink(p)) == ['2' * 12, '3' * 12]
-    d = vh.ban_rust()
-    assert not vh.kiem_sha(d) and (d / 'ca' / 'ca.py').is_file() and vh.doc_env(d / 'NGUON')['commit'] == '3' * 40
+    assert sorted(p.name for p in vh.RUST_ROOT.iterdir() if p.is_dir() and not os.path.islink(p)) == ['2' * 12, '3' * 12]
+    d = vh.rust_version()
+    assert not vh.check_sha(d) and (d / 'ca' / 'ca.py').is_file() and vh.read_env(d / 'NGUON')['commit'] == '3' * 40
     if os.name != 'nt':
         assert os.stat(d / 'banin').st_mode & 0o777 == 0o755 and os.stat(d / 'libbanin_loi.so').st_mode & 0o777 == 0o644
-    assert vh.cai_rust(_bo(tmp_path / 'lai', commit='3' * 40), in_ra=lambda *_: None) == '3' * 12
+    assert vh.install_rust(_bo(tmp_path / 'lai', commit='3' * 40), in_ra=lambda *_: None) == '3' * 12
     assert not vh.goi and _lk(vh, 'truoc') == '2' * 12               # cùng bản: giữ nguyên, không chạy thử lại
 
 
 def test_cai_rust_hong_thi_giu_ban_dang_dung(vh, tmp_path, monkeypatch):
-    vh.cai_rust(_bo(tmp_path / 'a', commit='a' * 40), in_ra=lambda *_: None)
+    vh.install_rust(_bo(tmp_path / 'a', commit='a' * 40), in_ra=lambda *_: None)
     bo = _bo(tmp_path / 'b', commit='b' * 40)
     (bo / 'banin').write_bytes(b'hong')
     with pytest.raises(SystemExit, match='lệch sha256'):
-        vh.cai_rust(bo, in_ra=lambda *_: None)
-    monkeypatch.setattr(vh, 'kiem_rust', lambda d, ma=None, chi=None, in_ra=print: ['banin --help: thoát mã 1'])
+        vh.install_rust(bo, in_ra=lambda *_: None)
+    monkeypatch.setattr(vh, 'check_rust', lambda d, ma=None, chi=None, in_ra=print: ['banin --help: thoát mã 1'])
     with pytest.raises(SystemExit, match='chạy thử hỏng'):
-        vh.cai_rust(_bo(tmp_path / 'c', commit='c' * 40), in_ra=lambda *_: None)
+        vh.install_rust(_bo(tmp_path / 'c', commit='c' * 40), in_ra=lambda *_: None)
     with pytest.raises(SystemExit, match='thiếu'):
-        vh.cai_rust(_bo(tmp_path / 'd', commit='d' * 40, tep=('banin',)), in_ra=lambda *_: None)
-    assert _lk(vh, 'hien_tai') == 'a' * 12 and not (vh.RUST_GOC / '.moi').exists() and not (vh.RUST_GOC / ('c' * 12)).exists()
+        vh.install_rust(_bo(tmp_path / 'd', commit='d' * 40, tep=('banin',)), in_ra=lambda *_: None)
+    assert _lk(vh, 'hien_tai') == 'a' * 12 and not (vh.RUST_ROOT / '.moi').exists() and not (vh.RUST_ROOT / ('c' * 12)).exists()
 
 
 def test_cai_rust_mot_nhi_phan_muon_phan_con_lai_cua_ban_dang_dung(vh, tmp_path):
-    vh.cai_rust(_bo(tmp_path / 'a', commit='a' * 40), in_ra=lambda *_: None)
+    vh.install_rust(_bo(tmp_path / 'a', commit='a' * 40), in_ra=lambda *_: None)
     g = tmp_path / 'mot'
     g.mkdir()
     (g / 'banin-phu-phan-loai').write_bytes(b'phu rieng')
     sha = hashlib.sha256(b'phu rieng').hexdigest()
     with pytest.raises(SystemExit, match='sha256'):
-        vh.cai_rust(g, sha256='0' * 64, in_ra=lambda *_: None)
-    assert vh.cai_rust(g, sha256=sha, in_ra=lambda *_: None) == f'phu-{sha[:12]}'
-    d = vh.ban_rust()
+        vh.install_rust(g, sha256='0' * 64, in_ra=lambda *_: None)
+    assert vh.install_rust(g, sha256=sha, in_ra=lambda *_: None) == f'phu-{sha[:12]}'
+    d = vh.rust_version()
     assert (d / 'banin-phu-phan-loai').read_bytes() == b'phu rieng' and (d / 'banin-may-chu').read_bytes() == b'nhi phan banin-may-chu aaaa'
-    assert f'phu={sha}' in (d / 'NGUON').read_text() and not vh.kiem_sha(d) and _lk(vh, 'truoc') == 'a' * 12
+    assert f'phu={sha}' in (d / 'NGUON').read_text() and not vh.check_sha(d) and _lk(vh, 'truoc') == 'a' * 12
 
 
 def test_lui_doi_ban_va_khoi_dong_lai_dich_vu_dang_nap_rust(vh, tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match='không có bản trước'):
-        vh.lui_rust()
+        vh.rollback_rust()
     for c in ('a', 'b'):
-        vh.cai_rust(_bo(tmp_path / c, commit=c * 40), in_ra=lambda *_: None)
+        vh.install_rust(_bo(tmp_path / c, commit=c * 40), in_ra=lambda *_: None)
     vh.goi.clear()
-    vh.lui_rust(in_ra=lambda *_: None)
+    vh.rollback_rust(in_ra=lambda *_: None)
     assert (_lk(vh, 'hien_tai'), _lk(vh, 'truoc')) == ('a' * 12, 'b' * 12) and not vh.goi       # mọi công tắc tắt: không khởi động lại gì
-    env = vh.env_rust({'BANIN_LOI_RUST': 'so'})
-    vh.ghi_env_rust(env)
-    monkeypatch.setattr(vh, '_hoat_dong', lambda dv: dv == 'banin-cua')
-    monkeypatch.setattr(vh, 'con_viec', lambda: True)
+    env = vh.rust_env({'BANIN_LOI_RUST': 'so'})
+    vh.write_rust_env(env)
+    monkeypatch.setattr(vh, '_activity', lambda dv: dv == 'banin-cua')
+    monkeypatch.setattr(vh, 'remaining_work', lambda: True)
     with pytest.raises(SystemExit, match='còn việc'):
-        vh.lui_rust(in_ra=lambda *_: None)
+        vh.rollback_rust(in_ra=lambda *_: None)
     assert _lk(vh, 'hien_tai') == 'a' * 12                            # dừng trước khi đổi
-    vh.lui_rust(bat_chap_viec=True, in_ra=lambda *_: None)
+    vh.rollback_rust(bat_chap_viec=True, in_ra=lambda *_: None)
     assert _lk(vh, 'hien_tai') == 'b' * 12 and vh.goi == [['systemctl', 'restart', 'banin-api', 'banin-tho', 'banin-cua']]
 
 
 def test_lui_khoi_dong_lai_banin_tho_khi_bat_viec(vh, tmp_path, monkeypatch):
     """Kiểm chéo #745: vòng nhận việc bản Rust chạy suốt trong banin-tho — lùi bản mà không khởi động lại thì nó chạy tiếp bản vừa bỏ."""
     for c in ('a', 'b'):
-        vh.cai_rust(_bo(tmp_path / c, commit=c * 40), in_ra=lambda *_: None)
-    vh.ghi_env_rust(vh.env_rust({'BANIN_VIEC_RUST': '1'}))
-    monkeypatch.setattr(vh, '_hoat_dong', lambda dv: False)
-    monkeypatch.setattr(vh, 'con_viec', lambda: True)
+        vh.install_rust(_bo(tmp_path / c, commit=c * 40), in_ra=lambda *_: None)
+    vh.write_rust_env(vh.rust_env({'BANIN_VIEC_RUST': '1'}))
+    monkeypatch.setattr(vh, '_activity', lambda dv: False)
+    monkeypatch.setattr(vh, 'remaining_work', lambda: True)
     vh.goi.clear()
     with pytest.raises(SystemExit, match='còn việc'):                  # còn việc đang làm: dừng như khi loi / don bật
-        vh.lui_rust(in_ra=lambda *_: None)
+        vh.rollback_rust(in_ra=lambda *_: None)
     assert _lk(vh, 'hien_tai') == 'b' * 12 and not vh.goi
-    vh.lui_rust(bat_chap_viec=True, in_ra=lambda *_: None)
+    vh.rollback_rust(bat_chap_viec=True, in_ra=lambda *_: None)
     assert _lk(vh, 'hien_tai') == 'a' * 12 and vh.goi == [['systemctl', 'restart', 'banin-tho']]
-    vh.ghi_env_rust(vh.env_rust({'BANIN_VIEC_RUST': '1', 'BANIN_DON_RUST': 'so'}))
+    vh.write_rust_env(vh.rust_env({'BANIN_VIEC_RUST': '1', 'BANIN_DON_RUST': 'so'}))
     vh.goi.clear()
-    vh.lui_rust(bat_chap_viec=True, in_ra=lambda *_: None)            # banin-tho không lặp
+    vh.rollback_rust(bat_chap_viec=True, in_ra=lambda *_: None)            # banin-tho không lặp
     assert vh.goi == [['systemctl', 'restart', 'banin-api', 'banin-tho']]
 
 
 def test_bat_tat_tung_phan_ghi_rust_env_khoi_dong_lai_dung_dich_vu(vh, tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match='không có libbanin_loi.so'):
-        vh.doi_phan('loi', True, in_ra=lambda *_: None)
-    vh.cai_rust(_bo(tmp_path / 'a', commit='a' * 40), in_ra=lambda *_: None)
+        vh.change_part('loi', True, in_ra=lambda *_: None)
+    vh.install_rust(_bo(tmp_path / 'a', commit='a' * 40), in_ra=lambda *_: None)
     vh.goi.clear()
-    ht = (vh.RUST_GOC / 'hien_tai').as_posix()
+    ht = (vh.RUST_ROOT / 'hien_tai').as_posix()
     for phan, bat, gt, bien, mong, dv in (
             ('loi', True, None, 'BANIN_LOI_RUST', 'so', ['banin-api', 'banin-tho']),
             ('don', True, '1', 'BANIN_DON_RUST', '1', ['banin-api', 'banin-tho']),
@@ -391,38 +391,38 @@ def test_bat_tat_tung_phan_ghi_rust_env_khoi_dong_lai_dung_dich_vu(vh, tmp_path,
             ('lich', True, None, 'BANIN_LICH_RUST', '1', []),
             ('lich', False, None, 'BANIN_LICH_RUST', '', [])):
         vh.goi.clear()
-        vh.doi_phan(phan, bat, gt, in_ra=lambda *_: None)
-        assert vh.doc_env(vh.TEP_RUST_ENV)[bien] == mong
+        vh.change_part(phan, bat, gt, in_ra=lambda *_: None)
+        assert vh.read_env(vh.RUST_ENV_FILE)[bien] == mong
         if dv:
             assert vh.goi[-1] == ['systemctl', 'restart', *dv]
         else:                                                           # quan-tri: vỏ đọc công tắc mỗi lần chạy, không khởi động lại gì
             assert not [g for g in vh.goi if g[0] == 'systemctl']
         if bat:
-            assert vh.goi[0] == ['kiem', 'a' * 12, {vh.PHAN_RUST[phan][0]}]               # chạy thử đúng phần đó trước khi bật
-    env = vh.doc_env(vh.TEP_RUST_ENV)
+            assert vh.goi[0] == ['check_all', 'a' * 12, {vh.RUST_PART[phan][0]}]               # chạy thử đúng phần đó trước khi bật
+    env = vh.read_env(vh.RUST_ENV_FILE)
     assert env['BANIN_DON_RUST'] == '1' and env['BANIN_LENH_RUST'] == 'buoc-0,tinh-trang'     # đổi phần này không đụng phần khác
     for phan, gt in (('loi', 'co'), ('lenh', 'buoc-0;ls'), ('phu', 'x'), ('cua', 'x'), ('quan-tri', 'so'), ('viec', 'buoc_2')):
         with pytest.raises(SystemExit):
-            vh.doi_phan(phan, True, gt, in_ra=lambda *_: None)
-    monkeypatch.setattr(vh, 'kiem_rust', lambda d, ma=None, chi=None, in_ra=print: ['hỏng'])
+            vh.change_part(phan, True, gt, in_ra=lambda *_: None)
+    monkeypatch.setattr(vh, 'check_rust', lambda d, ma=None, chi=None, in_ra=print: ['hỏng'])
     with pytest.raises(SystemExit, match='chưa bật'):
-        vh.doi_phan('loi', True, in_ra=lambda *_: None)
-    monkeypatch.setattr(vh, 'con_viec', lambda: True)
+        vh.change_part('loi', True, in_ra=lambda *_: None)
+    monkeypatch.setattr(vh, 'remaining_work', lambda: True)
     with pytest.raises(SystemExit, match='còn việc'):
-        vh.doi_phan('lenh', False, in_ra=lambda *_: None)
-    vh.doi_phan('phu', False, in_ra=lambda *_: None)                  # chỉ banin-api: không hỏi hàng đợi
-    assert vh.doc_env(vh.TEP_RUST_ENV)['BANIN_LENH_RUST'] == 'buoc-0,tinh-trang'
+        vh.change_part('lenh', False, in_ra=lambda *_: None)
+    vh.change_part('phu', False, in_ra=lambda *_: None)                  # chỉ banin-api: không hỏi hàng đợi
+    assert vh.read_env(vh.RUST_ENV_FILE)['BANIN_LENH_RUST'] == 'buoc-0,tinh-trang'
 
 
 def test_rust_env_giu_dong_them_tay_va_chua_co_thi_lay_cong_tac_trung_tam_env(vh):
-    vh.TEP_ENV_TT.write_text('TRUNG_TAM_DB_URL=x\nTRUNG_TAM_PHU_RUST=0\nBANIN_LOI_RUST=so\n', encoding='utf-8')
-    vh.doi_phan('lenh', False, in_ra=lambda *_: None)                 # chưa có rust.env (chuan-bi chưa chạy): không âm thầm bật phủ
-    env = vh.doc_env(vh.TEP_RUST_ENV)
+    vh.TT_ENV_FILE.write_text('TRUNG_TAM_DB_URL=x\nTRUNG_TAM_PHU_RUST=0\nBANIN_LOI_RUST=so\n', encoding='utf-8')
+    vh.change_part('lenh', False, in_ra=lambda *_: None)                 # chưa có rust.env (chuan-bi chưa chạy): không âm thầm bật phủ
+    env = vh.read_env(vh.RUST_ENV_FILE)
     assert env['TRUNG_TAM_PHU_RUST'] == '0' and env['BANIN_LOI_RUST'] == 'so' and 'TRUNG_TAM_DB_URL' not in env
-    vh.TEP_RUST_ENV.write_text(vh.TEP_RUST_ENV.read_text(encoding='utf-8') + 'RUST_BACKTRACE=1\n', encoding='utf-8')
-    vh.doi_phan('loi', False, in_ra=lambda *_: None)
-    vh.chuan_bi_rust(in_ra=lambda *_: None)
-    dong = vh.TEP_RUST_ENV.read_text(encoding='utf-8').splitlines()
+    vh.RUST_ENV_FILE.write_text(vh.RUST_ENV_FILE.read_text(encoding='utf-8') + 'RUST_BACKTRACE=1\n', encoding='utf-8')
+    vh.change_part('loi', False, in_ra=lambda *_: None)
+    vh.prepare_rust(in_ra=lambda *_: None)
+    dong = vh.RUST_ENV_FILE.read_text(encoding='utf-8').splitlines()
     assert dong.count('RUST_BACKTRACE=1') == 1 and dong.count('BANIN_LOI_RUST=') == 1     # giữ dòng thêm tay, không nhân đôi dòng
 
 
@@ -434,45 +434,45 @@ def _caddyfile():
 
 def test_caddy_bat_tat_cua_tra_dung_ban_cu(vh):
     goc = _caddyfile()
-    assert vh.DONG_CADDY_PY in goc.splitlines() and not vh.cua_dang_bat(goc)
-    bat = vh.caddy_bat_cua(goc)
-    assert vh.cua_dang_bat(bat) and vh.caddy_bat_cua(bat) == bat
+    assert vh.CADDY_PY_LINE in goc.splitlines() and not vh.gate_is_on(goc)
+    bat = vh.caddy_open_gate(goc)
+    assert vh.gate_is_on(bat) and vh.caddy_open_gate(bat) == bat
     assert 'reverse_proxy 127.0.0.1:8602 127.0.0.1:8600 {' in bat and 'lb_policy first' in bat and 'health_uri /api/v1/suc-khoe' in bat
     assert 'request_body' in bat and '@nen not path /api/v1/su-kien' in bat                  # phần khác của Caddyfile giữ nguyên
-    assert vh.caddy_tat_cua(bat) == goc and vh.caddy_tat_cua(goc) == goc
+    assert vh.caddy_close_gate(bat) == goc and vh.caddy_close_gate(goc) == goc
     with pytest.raises(SystemExit, match='đúng một dòng'):
-        vh.caddy_bat_cua(goc + 'b {\n\treverse_proxy 127.0.0.1:8600\n}\n')
+        vh.caddy_open_gate(goc + 'b {\n\treverse_proxy 127.0.0.1:8600\n}\n')
 
 
 def test_bat_cua_chay_cua_truoc_roi_moi_doi_caddy_tat_cua_tra_caddy_truoc(vh, tmp_path, monkeypatch):
     vh.CADDYFILE.write_text(_caddyfile(), encoding='utf-8')
     with pytest.raises(SystemExit, match='không có banin-may-chu'):
-        vh.bat_cua(in_ra=lambda *_: None)
-    vh.cai_rust(_bo(tmp_path / 'a', commit='a' * 40), in_ra=lambda *_: None)
+        vh.open_gate(in_ra=lambda *_: None)
+    vh.install_rust(_bo(tmp_path / 'a', commit='a' * 40), in_ra=lambda *_: None)
     vh.goi.clear()
     run, ghi = [], []
     monkeypatch.setattr(vh.subprocess, 'run', lambda lenh, **kw: run.append(list(lenh)) or subprocess.CompletedProcess(lenh, 0))
-    monkeypatch.setattr(vh, 'ghi_caddy', lambda txt: ghi.append(txt) or vh.CADDYFILE.write_text(txt, encoding='utf-8'))
-    monkeypatch.setattr(vh, 'cho_suc_khoe', lambda cong, giay=20: False)
+    monkeypatch.setattr(vh, 'write_caddy', lambda txt: ghi.append(txt) or vh.CADDYFILE.write_text(txt, encoding='utf-8'))
+    monkeypatch.setattr(vh, 'wait_health', lambda cong, giay=20: False)
     with pytest.raises(SystemExit, match='Caddy chưa đổi'):
-        vh.doi_phan('cua', True, in_ra=lambda *_: None)
+        vh.change_part('cua', True, in_ra=lambda *_: None)
     assert not ghi and run == [['systemctl', 'disable', '-q', '--now', 'banin-cua']]
-    assert vh.TEP_CUA_TUYEN.read_text(encoding='utf-8').splitlines()[-1] == 'so *'           # mặc định: Python trả lời mọi tuyến
-    monkeypatch.setattr(vh, 'cho_suc_khoe', lambda cong, giay=20: cong == 8602)
-    vh.TEP_CUA_TUYEN.write_text('rust *\n', encoding='utf-8')
-    vh.doi_phan('cua', True, in_ra=lambda *_: None)
+    assert vh.ROUTE_GATE_FILE.read_text(encoding='utf-8').splitlines()[-1] == 'so *'           # mặc định: Python trả lời mọi tuyến
+    monkeypatch.setattr(vh, 'wait_health', lambda cong, giay=20: cong == 8602)
+    vh.ROUTE_GATE_FILE.write_text('rust *\n', encoding='utf-8')
+    vh.change_part('cua', True, in_ra=lambda *_: None)
     assert vh.goi[-2:] == [['systemctl', 'enable', '-q', 'banin-cua'], ['systemctl', 'restart', 'banin-cua']]
-    assert len(ghi) == 1 and vh.cua_dang_bat() and vh.TEP_CUA_TUYEN.read_text() == 'rust *\n'   # file công tắc đã có: không đè
+    assert len(ghi) == 1 and vh.gate_is_on() and vh.ROUTE_GATE_FILE.read_text() == 'rust *\n'   # file công tắc đã có: không đè
     run.clear()
-    vh.doi_phan('cua', False, in_ra=lambda *_: None)
-    assert len(ghi) == 2 and not vh.cua_dang_bat() and run == [['systemctl', 'disable', '-q', '--now', 'banin-cua']]
+    vh.change_part('cua', False, in_ra=lambda *_: None)
+    assert len(ghi) == 2 and not vh.gate_is_on() and run == [['systemctl', 'disable', '-q', '--now', 'banin-cua']]
     assert vh.CADDYFILE.read_text(encoding='utf-8') == _caddyfile()
     # Caddy không nhận cấu hình mới (caddy validate / nạp lại hỏng, Caddyfile sửa tay): tắt lại cửa, không để banin-cua bật không ai dùng
     run.clear()
-    monkeypatch.setattr(vh, 'ghi_caddy', lambda txt: (_ for _ in ()).throw(SystemExit('Caddyfile mới không hợp lệ')))
+    monkeypatch.setattr(vh, 'write_caddy', lambda txt: (_ for _ in ()).throw(SystemExit('Caddyfile mới không hợp lệ')))
     with pytest.raises(SystemExit, match='không hợp lệ'):
-        vh.doi_phan('cua', True, in_ra=lambda *_: None)
-    assert run == [['systemctl', 'disable', '-q', '--now', 'banin-cua']] and not vh.cua_dang_bat()
+        vh.change_part('cua', True, in_ra=lambda *_: None)
+    assert run == [['systemctl', 'disable', '-q', '--now', 'banin-cua']] and not vh.gate_is_on()
 
 
 def test_thu_cua_bang_root_khong_dua_bien_len_dong_lenh(tmp_path, monkeypatch):
@@ -480,9 +480,9 @@ def test_thu_cua_bang_root_khong_dua_bien_len_dong_lenh(tmp_path, monkeypatch):
     vh = _nap('van_hanh')
     tt = tmp_path / 'trung_tam.env'
     tt.write_text('TRUNG_TAM_DB_URL=postgresql:///banin\nTRUNG_TAM_KHOA_THO=bi-mat\n', encoding='utf-8')
-    monkeypatch.setattr(vh, 'TEP_ENV_TT', tt)
-    monkeypatch.setattr(vh, '_la_root', lambda: True)
-    monkeypatch.setattr(vh, '_lay', lambda url, gioi_han=2: (200, {'X-Banin-Cua': 'rust'}))
+    monkeypatch.setattr(vh, 'TT_ENV_FILE', tt)
+    monkeypatch.setattr(vh, '_is_root', lambda: True)
+    monkeypatch.setattr(vh, '_get', lambda url, gioi_han=2: (200, {'X-Banin-Cua': 'rust'}))
     monkeypatch.setattr(vh.os, 'killpg', lambda *a: None, raising=False)
     goi = {}
 
@@ -495,7 +495,7 @@ def test_thu_cua_bang_root_khong_dua_bien_len_dong_lenh(tmp_path, monkeypatch):
         def wait(self, *_):
             return 0
     monkeypatch.setattr(vh.subprocess, 'Popen', Gia)
-    dat, chi_tiet = vh.thu_cua(tmp_path / 'banin-may-chu', tmp_path)
+    dat, chi_tiet = vh.try_gate(tmp_path / 'banin-may-chu', tmp_path)
     assert dat and 'rust trả lời' in chi_tiet
     assert goi['lenh'][:4] == ['runuser', '-u', 'banin', '--'] and goi['lenh'][4] == str(tmp_path / 'banin-may-chu')
     assert not any('bi-mat' in x or '=' in x for x in goi['lenh'])
@@ -510,30 +510,30 @@ def test_kiem_rust_chay_thu_tung_nhi_phan_bang_nguoi_dung_banin(tmp_path, monkey
     def gia(lenh, env_them=None, cwd=None, timeout=120):
         goi.append((lenh, env_them))
         return subprocess.CompletedProcess(lenh, 1 if 'buoc-0' in lenh and hong else 0, 'Python 3.12.3 120 hàm\n', 'lỗi giả')
-    monkeypatch.setattr(vh, '_chay_banin', gia)
-    monkeypatch.setattr(vh, 'thu_cua', lambda f, ma=None: (True, 'suc-khoe 200 qua cửa'))
+    monkeypatch.setattr(vh, '_run_banin', gia)
+    monkeypatch.setattr(vh, 'try_gate', lambda f, ma=None: (True, 'suc-khoe 200 qua cửa'))
     hong = False
     ra = []
-    assert vh.kiem_rust(d, tmp_path / 'app', in_ra=ra.append) == []
+    assert vh.check_rust(d, tmp_path / 'app', in_ra=ra.append) == []
     lenh = [g[0] for g in goi]
     assert [str(d / 'banin'), '--help'] in lenh and [str(d / 'banin'), 'buoc-0', '--help'] in lenh
     assert goi[1][1] == {'BANIN_GOC': str(tmp_path / 'app')}
     assert any(x[-2:] == [str(tmp_path / 'app' / 'trung_tam' / 'trien_khai' / 'thu_rust.py'), str(d / 'banin-phu-phan-loai')] for x in lenh)
-    assert any(x[0] == vh.PY_MAY and x[1:3] == ['-I', '-c'] and x[-1] == str(d / 'libbanin_loi.so') for x in lenh)
+    assert any(x[0] == vh.PY_MACHINE and x[1:3] == ['-I', '-c'] and x[-1] == str(d / 'libbanin_loi.so') for x in lenh)
     assert any(x[-3:] == [str(d / 'ca' / 'ca.py'), 'so', str(d / 'libbanin_loi.so')] for x in lenh)
     assert any('banin-may-chu' in x and 'đạt' in x for x in ra) and any('sha256' in x and 'đạt' in x for x in ra)
     hong = True
     goi.clear()
-    loi = vh.kiem_rust(d, tmp_path / 'app', chi={'banin'}, in_ra=lambda *_: None)
+    loi = vh.check_rust(d, tmp_path / 'app', only={'banin'}, in_ra=lambda *_: None)
     assert len(loi) == 1 and 'buoc-0' in loi[0] and 'lỗi giả' in loi[0]
     assert {Path(g[0][0]).name for g in goi} == {'banin'}                                    # chi: chỉ phần đó
     (d / 'libbanin_loi.so').write_bytes(b'sua')
-    assert any('sha256' in x for x in vh.kiem_rust(d, tmp_path / 'app', chi=set(), in_ra=lambda *_: None))
+    assert any('sha256' in x for x in vh.check_rust(d, tmp_path / 'app', only=set(), in_ra=lambda *_: None))
 
 
 def test_ma_nap_module_nap_duoc_extension_va_bao_python_cu(tmp_path):
     vh = _nap('van_hanh')
-    r = subprocess.run([sys.executable, '-I', '-c', vh.MA_NAP_MODULE, str(tmp_path / 'khong_co.so')], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, '-I', '-c', vh.MODULE_LOAD_CODE, str(tmp_path / 'khong_co.so')], capture_output=True, text=True)
     assert r.returncode != 0 and ('ImportError' in r.stderr or 'FileNotFoundError' in r.stderr or 'cần Python' in r.stderr)
 
 
@@ -541,11 +541,11 @@ def test_cli_rust(monkeypatch, tmp_path):
     vh = _nap('van_hanh')
     goi = []
     monkeypatch.setattr(vh.os, 'geteuid', lambda: 0, raising=False)
-    monkeypatch.setattr(vh, 'THU_MUC_TT', tmp_path)
-    monkeypatch.setattr(vh, 'doi_phan', lambda *a: goi.append(('doi', *a)))
-    monkeypatch.setattr(vh, 'lui_rust', lambda *a: goi.append(('lui', *a)))
-    monkeypatch.setattr(vh, 'cai_rust', lambda *a: goi.append(('cai', *a)))
-    monkeypatch.setattr(vh, 'chuan_bi_rust', lambda *a: goi.append(('chuan_bi',)))
+    monkeypatch.setattr(vh, 'TT_FOLDER', tmp_path)
+    monkeypatch.setattr(vh, 'change_part', lambda *a: goi.append(('doi', *a)))
+    monkeypatch.setattr(vh, 'rollback_rust', lambda *a: goi.append(('lui', *a)))
+    monkeypatch.setattr(vh, 'install_rust', lambda *a: goi.append(('cai', *a)))
+    monkeypatch.setattr(vh, 'prepare_rust', lambda *a: goi.append(('chuan_bi',)))
     vh.main(['rust', 'bat', 'loi', '1'])
     vh.main(['rust', 'tat', 'cua', '--bat-chap-viec'])
     vh.main(['rust', 'lui'])
@@ -564,8 +564,8 @@ def test_dich_vu_doc_rust_env_cua_khong_tu_bat():
         assert s.index('EnvironmentFile=/etc/banin/trung_tam.env') < s.index('EnvironmentFile=-/etc/banin/rust.env')
     vh = _nap('van_hanh')
     cua = (TK / 'banin-cua.service').read_text(encoding='utf-8')
-    assert f'--cong {vh.CONG_CUA} --python http://127.0.0.1:{vh.CONG_API}' in cua
-    assert f'ExecStart={vh.RUST_GOC.as_posix()}/hien_tai/banin-may-chu' in cua and f'BANIN_CUA_TUYEN={vh.TEP_CUA_TUYEN.as_posix()}' in cua
+    assert f'--cong {vh.PORT_OF} --python http://127.0.0.1:{vh.PORT_API}' in cua
+    assert f'ExecStart={vh.RUST_ROOT.as_posix()}/hien_tai/banin-may-chu' in cua and f'BANIN_CUA_TUYEN={vh.ROUTE_GATE_FILE.as_posix()}' in cua
     cn = (TK / 'cap_nhat.sh').read_text(encoding='utf-8')
     assert 'banin-cua.service /etc/systemd/system/' in cn and 'systemctl try-restart banin-cua' in cn
     assert 'enable -q banin-api banin-tho\n' in cn and 'enable banin-cua' not in cn and 'start banin-cua' not in cn.replace('try-restart', '')
@@ -666,7 +666,7 @@ def _wf(ten):
 
 def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
     vh, dl = _nap('van_hanh'), _nap('dua_len')
-    assert tuple(vh.NHI_PHAN) == dl.BO_RUST
+    assert tuple(vh.BINARY) == dl.RUST_BUNDLE
     wf = _wf('rust.yml')
     tren = wf.get('on') or wf[True]
     assert 'workflow_dispatch' in tren
@@ -691,13 +691,13 @@ def test_ci_dung_bo_oracle_khi_chay_tay_va_danh_sach_tep_khop():
     tai_dd = next(b for b in buoc_dd if b.get('with', {}).get('name') == '${{ steps.goi.outputs.ten }}')
     assert tai_dd['with']['retention-days'] == 90
     assert dl.WORKFLOW_DIST == '.github/workflows/dung-dist.yml'
-    assert dl.TEN_DIST.format('x') == 'banin-dist-x'
+    assert dl.DIST_NAME.format('x') == 'banin-dist-x'
     buoc = a64['jobs']['python-arm64']['steps']
     goi = next(b for b in buoc if b.get('id') == 'goi')['run']
-    for t in dl.BO_RUST:
+    for t in dl.RUST_BUNDLE:
         assert t in goi
     assert 'cay_rust=' in goi and 'SHA256SUMS' in goi and 'banin-rust-oracle-${CAY:0:12}' in goi
-    assert dl.TEN_BO.format('x') == 'banin-rust-oracle-x'
+    assert dl.BUNDLE_NAME.format('x') == 'banin-rust-oracle-x'
     tai = next(b for b in buoc if b.get('with', {}).get('name') == '${{ steps.goi.outputs.ten }}')
     assert tai['if'] == "github.event_name != 'pull_request'" and tai['with']['retention-days'] == 90
     # 16/12/2026 Walter chốt: main chạm rust/** thì tự dựng bộ Oracle (vẫn bấm tay được), concurrency hủy lượt cũ
@@ -763,7 +763,7 @@ def test_ci_bo_oracle_chep_du_mo_dun_ca_py_nap(tmp_path):
 def test_goi_bo_tar_duong_dan_tuong_doi_chu_root(tmp_path):
     dl = _nap('dua_len')
     bo = _bo(tmp_path / 'bo')
-    dl.goi_bo(bo, tmp_path / 'b.tar.gz')
+    dl.package_bundle(bo, tmp_path / 'b.tar.gz')
     with tarfile.open(tmp_path / 'b.tar.gz') as t:
         ti = {x.name: x for x in t.getmembers()}
     assert 'ca/ca.py' in ti and all(x.uid == 0 and not x.name.startswith('/') for x in ti.values())
@@ -782,13 +782,13 @@ def test_kiem_dist_va_goi_dist_tien_to(tmp_path):
     dong = [f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(bo).as_posix()}'
             for p in sorted(bo.rglob('*')) if p.is_file() and p.name != 'SHA256SUMS']
     (bo / 'SHA256SUMS').write_text('\n'.join(dong) + '\n', encoding='utf-8')
-    assert dl.kiem_dist(bo, cay)['chay'] == '7'
-    with pytest.raises(dl.BoHong, match='bản web dựng từ cây ui/web/'):
-        dl.kiem_dist(bo, 'c' * 40)
+    assert dl.check_dist(bo, cay)['chay'] == '7'
+    with pytest.raises(dl.BrokenBundle, match='bản web dựng từ cây ui/web/'):
+        dl.check_dist(bo, 'c' * 40)
     (bo / 'dist' / 'index.html').write_text('<html>khac', encoding='utf-8')
-    with pytest.raises(dl.BoHong, match='lệch sha256'):
-        dl.kiem_dist(bo, cay)
-    dl.goi_bo(bo / 'dist', tmp_path / 'd.tar.gz', tien_to='ui/web/dist/')
+    with pytest.raises(dl.BrokenBundle, match='lệch sha256'):
+        dl.check_dist(bo, cay)
+    dl.package_bundle(bo / 'dist', tmp_path / 'd.tar.gz', tien_to='ui/web/dist/')
     with tarfile.open(tmp_path / 'd.tar.gz') as t:
         ten = {x.name for x in t.getmembers()}
     assert ten == {'ui/web/dist/index.html', 'ui/web/dist/assets/a.js'}

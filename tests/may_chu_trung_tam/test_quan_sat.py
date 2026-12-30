@@ -162,7 +162,7 @@ def test_nhat_ky_truy_cap_khong_ghi_chuoi_truy_van(monkeypatch):
     import trung_tam.__main__ as chinh
     monkeypatch.setattr(chinh, 'create_app', lambda: None)
     for m in (chinh.daily_report_schedule, chinh.tracking_sheet, chinh.classification_sheet):
-        monkeypatch.setattr(m, 'bat_dau', lambda _app: None)
+        monkeypatch.setattr(m, 'start', lambda _app: None)
     goi = {}
     monkeypatch.setattr(uvicorn, 'run', lambda _app, **kw: goi.update(kw))
     log = logging.getLogger('uvicorn.access')
@@ -218,7 +218,7 @@ def test_mau_ma_hop_le_trung_bo_so_va_cua_rust():
 def test_bien_cham_ms_khai_trong_bang():
     from trung_tam import cau_hinh as CH
     b = next(b for b in CH.ENV_TABLE if b.name == 'TRUNG_TAM_CHAM_MS')
-    assert (b.attribute, b.default, Config(db_url='x').slow_ms) == ('cham_ms', 500, 500)
+    assert (b.attribute, b.default, Config(db_url='x').slow_ms) == ('slow_ms', 500, 500)
 
 
 def test_so_do_ghi_tep_cho_kiem_tra(tmp_path, monkeypatch):

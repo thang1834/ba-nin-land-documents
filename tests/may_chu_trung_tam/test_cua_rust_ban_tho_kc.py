@@ -216,7 +216,7 @@ def test_ban_ke_dang_la_nhu_python(may):
 def test_chua_dat_goi_ma(may):
     import dataclasses
     for goi in ('', str(may.tm / 'khong_co')):
-        py, rs = may.bat(dataclasses.replace(may.cau_hinh, goi_ma=goi))
+        py, rs = may.bat(dataclasses.replace(may.cau_hinh, package_dir=goi))
         for d in ('/api/v1/tho/ban-rust', f'/api/v1/tho/ban-rust/{BAN_THO}/tep/banin.exe'):
             b, kq = _so(may, d, _h(may.nguoi['tho']), py, rs)
             assert kq == [] and (b.status_code, b.json()['ma'], b.headers.get('x-banin-cua')) == (404, 'khong_co', 'rust'), (goi, d)

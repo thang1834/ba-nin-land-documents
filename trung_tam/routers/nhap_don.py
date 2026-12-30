@@ -208,7 +208,7 @@ def _form_store(request):
     store = request.app.state.file_store
     if store is None:
         raise ApiError(503, 'chua_cau_hinh', 'Máy chủ chưa cấu hình kho tệp — báo quản trị viên.')
-    return store, TN.mod('don').FormStore(Path(store.goc).parent / WEB_FORM_DIR)
+    return store, TN.mod('don').FormStore(Path(store.root).parent / WEB_FORM_DIR)
 
 
 def _open_form_key(form):

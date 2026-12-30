@@ -65,7 +65,7 @@ def test_phien_web_tao_truoc_khi_co_tran_qua_30_ngay_thi_het(phien, may_khach, v
 
 
 def test_dang_nhap_web_hen_qua_30_ngay_thi_cat_o_tran(app_thu, phien, may_khach, vao):
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, han_phien_web_gio=2000)
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_session_hours=2000)
     h = vao('a@gmail.com', thiet_bi=WEB)
     assert timedelta(days=30) - timedelta(minutes=1) < timedelta(seconds=_dong(phien, _id(phien, h))[0]) <= timedelta(days=30)
 

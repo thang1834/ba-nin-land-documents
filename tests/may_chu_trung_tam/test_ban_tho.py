@@ -78,7 +78,7 @@ def test_doc_bo_tu_choi_bo_la(tmp_path, sua):
 @pytest.fixture
 def kho_bo(app_thu, goc_may_chu):
     goc = goc_may_chu / 'phat'
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, goi_ma=str(goc))
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, package_dir=str(goc))
     return goc
 
 

@@ -182,8 +182,8 @@ class _AppGia:
                 return list(ds)
 
         class state:
-            kho_tep = object()
-            nha_may_phien = Phien
+            file_store = object()
+            session_factory = Phien
         self.state = state
 
 
@@ -278,12 +278,12 @@ def test_luong_gio_gia_chi_23_gio_khong_chay_bu(monkeypatch):
 
     class Nen:
         @staticmethod
-        def la_minh():
+        def is_alone():
             return next(giu)
 
     class App:
         class state:
-            nen = Nen
+            background_lock = Nen
 
     monkeypatch.setattr(LBC, 'datetime', Dong)
     monkeypatch.setattr(LBC, 'time', Ngu)

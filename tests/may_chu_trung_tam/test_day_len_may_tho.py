@@ -139,7 +139,7 @@ def test_bao_thong_tin_kem_dia_ban_khi_nhan_day_len(tmp_path, monkeypatch):
     gui = []
 
     class Mc:
-        def goi(self, pt, duong, json=None):
+        def call(self, pt, duong, json=None):
             gui.append((pt, duong, json))
     tho.report_info(Mc(), ['ocr', 'day_len'])
     tho.report_info(Mc(), ['ocr'])

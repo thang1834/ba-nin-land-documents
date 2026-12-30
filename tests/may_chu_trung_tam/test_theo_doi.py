@@ -225,8 +225,8 @@ def test_lenh_nhap_so_theo_doi(monkeypatch, phien, dia_ban, goc, capsys):
         def __exit__(self, *a):
             phien.flush()
 
-    monkeypatch.setattr(QT, 'tao_engine', lambda url: type('E', (), {'dispose': lambda self: None})())
-    monkeypatch.setattr(QT, 'tao_nha_may', lambda e: NhaMay())
+    monkeypatch.setattr(QT, 'create_db_engine', lambda url: type('E', (), {'dispose': lambda self: None})())
+    monkeypatch.setattr(QT, 'create_factory', lambda e: NhaMay())
     assert lenh_quan_tri(['nhap-so-theo-doi', MA_DB, '--goc', str(goc)]) == 0
     assert 'đã nhập 4 dòng sheet THEO DÕI, 1 dòng sheet HỒ SƠ OCR' in capsys.readouterr().out
 

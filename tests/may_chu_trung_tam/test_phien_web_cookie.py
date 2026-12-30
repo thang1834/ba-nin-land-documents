@@ -51,7 +51,7 @@ def test_dang_nhap_cookie_dat_cookie_httponly_than_khong_co_chuoi(phien, may_kha
     assert {k: c.get(k) for k in ('path', 'secure', 'httponly', 'samesite', 'max-age', 'domain')} == \
         {'path': '/', 'secure': '', 'httponly': '', 'samesite': 'Strict', 'max-age': str(30 * 86400), 'domain': None}
     assert r.headers['cache-control'] == 'no-store' and len(c['']) >= 40
-    assert not _pdn(phien, c['']).phone_only
+    assert not _pdn(phien, c['']).chi_dien_thoai
     r = may_khach.get('/api/v1/toi', headers=_ck(c['']))
     assert r.status_code == 200 and r.json()['thiet_bi']['loai'] == 'web'
 
@@ -75,7 +75,7 @@ def test_dang_nhap_ma_ghep_cookie_la_cookie_phien_trinh_duyet(phien, may_khach, 
     assert r.status_code == 200 and 'phien' not in r.json()
     c = _set_cookie(r)
     assert 'max-age' not in c and c['samesite'] == 'Strict' and 'httponly' in c       # đóng trình duyệt là hết, như sessionStorage trước đây
-    assert _pdn(phien, c['']).phone_only
+    assert _pdn(phien, c['']).chi_dien_thoai
     assert may_khach.get('/api/v1/dia-ban', headers=_ck(c[''])).status_code == 200
     assert may_khach.get('/api/v1/toi', headers=_ck(c[''])).status_code == 403           # phiên điện thoại: vẫn chỉ tuyến của nó
 

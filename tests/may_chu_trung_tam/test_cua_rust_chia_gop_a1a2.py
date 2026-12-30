@@ -337,7 +337,7 @@ def test_chia_201_nhat_ky_va_goc(may):
 
 # ------------------------------------------------------------------------------------------------------------ test 3: 503 chưa đặt kho
 def test_chia_503_khi_chua_dat_kho(may):
-    ch2 = dataclasses.replace(may.cau_hinh, kho_tep='')
+    ch2 = dataclasses.replace(may.cau_hinh, file_store='')
     cong2 = may.cum.cong(ch2)
     cua2 = Cua(cong2, {**may.bien, 'TRUNG_TAM_KHO_TEP': '', 'BANIN_CUA_TAT': 'rust ghi *'},
                may.tm / 'cua_khong_kho.log')

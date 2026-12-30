@@ -275,20 +275,20 @@ class TrangThaiXa:
     """app_thu.state khi app ở tiến trình khác: chỉ có phần nói chuyện được bằng cấu hình và CSDL."""
 
     def __init__(self, cum, cau_hinh, nha_may):
-        self.__dict__.update(cum=cum, cau_hinh=cau_hinh, nha_may_phien=nha_may)
+        self.__dict__.update(cum=cum, config=cau_hinh, nha_may_phien=nha_may)
 
     def __setattr__(self, ten, gia_tri):
-        if ten == 'cau_hinh':
-            self.__dict__['cau_hinh'] = gia_tri
-        elif ten == 'kho_tep':
-            self.cau_hinh = dataclasses.replace(self.cau_hinh, kho_tep=str(gia_tri.goc) if gia_tri is not None else '')
+        if ten == 'config':
+            self.__dict__['config'] = gia_tri
+        elif ten == 'file_store':
+            self.config = dataclasses.replace(self.config, file_store=str(gia_tri.root) if gia_tri is not None else '')
         else:
             getattr(self, ten)
 
     def __getattr__(self, ten):
-        if ten == 'kho_tep':
+        if ten == 'file_store':
             from trung_tam.kho_tep import FileStore
-            return FileStore(self.cau_hinh.file_store) if self.cau_hinh.file_store else None
+            return FileStore(self.config.file_store) if self.config.file_store else None
         raise AttributeError(f'app.state.{ten} ở trong tiến trình máy chủ, chế độ HTTP thật không với tới — test cần nó thì '
                              'đánh dấu chi_python')
 

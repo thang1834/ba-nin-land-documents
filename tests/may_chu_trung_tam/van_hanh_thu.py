@@ -4,7 +4,7 @@ rust/crates/van_hanh/src/moi.rs) — để test_van_hanh_rust.py so hai bản tr
 - mọi đường dẫn tuyệt đối của máy chủ đặt dưới `goc`; gói cấu hình giữ tên trong gói như máy thật;
 - gọi Google (https://www.googleapis.com, https://oauth2.googleapis.com) và API 127.0.0.1:8600 sang máy chủ giả;
 - liên kết mềm ghi vào `<goc>/.lien_ket.json` khi `lien_ket_gia` (Windows không tạo được liên kết mềm);
-- `os.geteuid() == 0`; `_la_root()` theo `root`; phần trăm đĩa qua `stat -f` (lệnh giả) như bản Rust.
+- `os.geteuid() == 0`; `_is_root()` theo `root`; phần trăm đĩa qua `stat -f` (lệnh giả) như bản Rust.
 
 Không phải test (pytest không gom). Dùng: python -X utf8 van_hanh_thu.py <tham số của banin-van-hanh>."""
 
@@ -31,32 +31,32 @@ def nap():
     vh = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(vh)
     doi = {}
-    for ten in ('TEP_ENV', 'TEP_TOKEN', 'THU_MUC_TT', 'KHO_TEP', 'TEP_SO_DO', 'MA_SCRIPTS', 'TEP_ENV_TT', 'RUST_GOC', 'TEP_RUST_ENV', 'TEP_CUA_TUYEN', 'TEP_KHOA',
+    for ten in ('ENV_FILE', 'TOKEN_FILE', 'TT_FOLDER', 'FILE_STORE', 'METRICS_FILE', 'SCRIPTS_CODE', 'TT_ENV_FILE', 'RUST_ROOT', 'RUST_ENV_FILE', 'ROUTE_GATE_FILE', 'KEY_FILE',
                 'CADDYFILE', 'APP'):
         doi[id(getattr(vh, ten))] = g(getattr(vh, ten))
         setattr(vh, ten, doi[id(getattr(vh, ten))])
-    # giá trị mặc định của hàm (doc_env(tep=TEP_ENV), tep_kho(goc=KHO_TEP), kiem_rust(ma=APP)…) gắn lúc định nghĩa: đổi theo
+    # giá trị mặc định của hàm (read_env(tep=ENV_FILE), store_file(root=FILE_STORE), check_rust(ma=APP)…) gắn lúc định nghĩa: đổi theo
     for f in list(vars(vh).values()):
         if callable(f) and getattr(f, '__defaults__', None):
             f.__defaults__ = tuple(doi.get(id(x), x) for x in f.__defaults__)
-    vh.PY_MAY = str(g(vh.PY_MAY))
-    vh.CONG_API, vh.CONG_CUA = CFG['cong_api'], CFG['cong_cua']
-    goi_cu = vh.GOI_HE_THONG
+    vh.PY_MACHINE = str(g(vh.PY_MACHINE))
+    vh.PORT_API, vh.PORT_OF = CFG['cong_api'], CFG['cong_cua']
+    goi_cu = vh.SYSTEM_PACKAGE
 
-    def goi_he_thong(dich, cac_duong=goi_cu):
+    def system_package(dich, cac_duong=goi_cu):
         with tarfile.open(dich, 'w:gz') as tar:
             for d in cac_duong:
                 if g(d).exists():
                     tar.add(g(d), arcname=d.lstrip('/'))
-    vh.goi_he_thong = goi_he_thong
+    vh.system_package = system_package
 
-    def phan_tram_dia(duong='/'):
+    def disk_percent(duong='/'):
         r = subprocess.run(['stat', '-f', '-c', '%b %f %S', duong], capture_output=True, text=True, check=True)
         b, f, s = map(int, r.stdout.split())
         return round((b - f) * s * 100 / (b * s), 1)
-    vh.phan_tram_dia = phan_tram_dia
+    vh.disk_percent = disk_percent
     vh.os.geteuid = lambda: 0
-    vh._la_root = lambda: bool(CFG.get('root'))
+    vh._is_root = lambda: bool(CFG.get('root'))
 
     if CFG.get('lien_ket_gia'):
         tep = GOC / '.lien_ket.json'
@@ -75,8 +75,8 @@ def nap():
             b[khoa(p)] = dich
             tep.write_text(json.dumps(b, ensure_ascii=False, indent=1), encoding='utf-8')
         islink, lexists = os.path.islink, os.path.lexists
-        vh._doc_lien_ket = lambda p: bang().get(khoa(p))
-        vh._dat_lien_ket = dat
+        vh._read_link = lambda p: bang().get(khoa(p))
+        vh._set_link = dat
         os.path.islink = lambda p: khoa(p) in bang() or islink(p)
         os.path.lexists = lambda p: khoa(p) in bang() or lexists(p)
 

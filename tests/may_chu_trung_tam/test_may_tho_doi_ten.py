@@ -303,7 +303,7 @@ def test_thu_muc_bat_ky_tren_may_quan_tri_chi_chinh_chu_may_tho(phien, may_khach
     thu.mkdir()
     (thu / '061.pdf').write_bytes(b'%PDF')
     monkeypatch.setattr(tho, 'machine_name', lambda: {'ten_may': 'MAY-A', 'ten_may_nb': 'MAY-A'})
-    assert tho.Server(kh).nhan(['doi_ten_doi'], may=tho.machine_status(['doi_ten_doi'])) is None      # máy thợ báo tên máy
+    assert tho.Server(kh).receive(['doi_ten_doi'], machine=tho.machine_status(['doi_ten_doi'])) is None      # máy thợ báo tên máy
     url = f'/api/v1/dia-ban/{db.id}/doi-ten/doc'
     nv = vao('nv@gmail.com', quyen={db.id: 'sua'})
     assert may_khach.post(url, json={'duong_dan': str(thu)}, headers=nv).json()['ma'] == 'chi_quan_tri_llm'

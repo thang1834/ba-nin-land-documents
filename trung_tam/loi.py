@@ -88,7 +88,7 @@ def attach_error_handler(app):
         # lưới thứ hai sau cổng (csdl.Gate): bể kết nối hết chỗ quá csdl.HAN_CHO_BE_GIAY — trước 28/11/2026 là 500 sau 30 giây
         logger.warning('bể kết nối CSDL hết chỗ · %s %s · mã %s', req.method, getattr(req.scope.get('route'), 'path', '?'),
                         req.scope.get(quan_sat.SCOPE_KEY, '-'))
-        return _json(503, overloaded().than())
+        return _json(503, overloaded().body())
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_req, exc):

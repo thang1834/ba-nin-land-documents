@@ -307,7 +307,7 @@ def test_chu():
 
 
 def test_moi_viec_trong_ma_deu_co_ten():
-    """Việc / loại viết thẳng trong mã (nhat_ky.ghi, bao_doi, nhap._write, viec._write, M.NhatKy) có tên tiếng Việt; nhãn nguồn khớp trang web."""
+    """Việc / loại viết thẳng trong mã (nhat_ky.write, notify_change, nhap._log_upload, viec._log_job, M.NhatKy) có tên tiếng Việt; nhãn nguồn khớp trang web."""
     hd, dt = set(), set()
 
     def them(tap, nut):
@@ -325,15 +325,15 @@ def test_moi_viec_trong_ma_deu_co_ten():
             if not isinstance(n, ast.Call):
                 continue
             ten, doi = ast.unparse(n.func), n.args
-            if ten == 'nhat_ky.ghi' or ten == 'NK.ghi':
+            if ten == 'nhat_ky.write' or ten == 'NK.write':
                 them(hd, doi[2])
                 them(dt, doi[3])
-            elif ten in ('nhat_ky.ghi_xem', 'NK.ghi_xem'):                # lượt xem giấy tờ (BM-7): việc xem_giay_to
+            elif ten in ('nhat_ky.write_view', 'NK.write_view'):                # lượt xem giấy tờ (BM-7): việc xem_giay_to
                 hd.add('xem_giay_to')
                 them(dt, doi[2])
-            elif ten == 'BDT.bao_doi':
+            elif ten == 'BDT.notify_change':
                 them(hd, doi[3])
-            elif ten == '_ghi' and f.name in ('nhap.py', 'viec.py'):
+            elif ten in ('_log_upload', '_log_job') and f.name in ('nhap.py', 'viec.py'):
                 them(dt if f.name == 'nhap.py' else hd, doi[2])
             elif ten == 'M.NhatKy':
                 for k in n.keywords:

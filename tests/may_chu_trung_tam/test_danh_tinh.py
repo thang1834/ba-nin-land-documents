@@ -108,7 +108,7 @@ def test_kiem_google_that_chua_cau_hinh_client_bao_ro():
     """Máy chủ chưa có client ID nào (không biến môi trường, không .secrets/google_client.json) → 503 câu rõ, không gọi Google."""
     with pytest.raises(ApiError) as loi:
         KIEM_GOOGLE_THAT('bat-ky', ())
-    assert loi.value.status == 503 and loi.value.ma == 'chua_cau_hinh'
+    assert loi.value.status == 503 and loi.value.code == 'chua_cau_hinh'
 
 
 # ---------------------------------------------------------------------------------------------------------------- thiết bị, bản app
@@ -128,7 +128,7 @@ def test_app_cu_bi_chan_426(phien, may_khach, app_thu):
     _nguoi(phien, 'a@gmail.com')
     phien.commit()
     dn = _dang_nhap(may_khach, 'a@gmail.com')
-    app_thu.state.config = dataclasses.replace(app_thu.state.config, ban_toi_thieu=5)
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, min_app_version=5)
     for h in ({'X-BaNin-Ban': '4'}, {'X-BaNin-Ban': 'abc'}, {'X-BaNin-Ban': ''}):
         r = may_khach.get('/api/v1/toi', headers={**_h(dn), **h})
         assert r.status_code == 426 and r.json() == {**r.json(), 'ma': 'can_cap_nhat', 'ban_toi_thieu': 5}

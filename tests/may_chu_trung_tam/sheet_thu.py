@@ -21,8 +21,8 @@ from trung_tam.cau_hinh import Config  # noqa: E402
 if __name__ == '__main__':
     ch = Config.from_env()
     engine = csdl.create_db_engine(ch.db_url)
-    app = SimpleNamespace(state=SimpleNamespace(engine=engine, nha_may_phien=csdl.create_factory(engine), kho_tep=kho_drive.create_store(ch),
-                                                drive_kho=kho_drive.create_drive(ch.drive_token)))
+    app = SimpleNamespace(state=SimpleNamespace(engine=engine, session_factory=csdl.create_factory(engine), file_store=kho_drive.create_store(ch),
+                                                drive_store=kho_drive.create_drive(ch.drive_token)))
     if sys.argv[1] == 'so-theo-doi':
         kq = [[k, v] for k, v in STS.run_one_pass(app).items()]
     else:

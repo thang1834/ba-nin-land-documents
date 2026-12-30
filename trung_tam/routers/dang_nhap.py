@@ -94,7 +94,7 @@ def _login_response(response, payload, token, login_session, account, device, **
     """Thân trả lời của hai tuyến đăng nhập; `cookie`: chuỗi vào Set-Cookie, thân không mang chuỗi."""
     result = {'phien': token, 'het_han_luc': login_session.het_han_luc.isoformat(), 'thiet_bi_id': device.id, 'nguoi': ra_nguoi(account), **extra}
     if payload.cookie:
-        xac_thuc.set_cookie(response, result.pop('phien'), login_session.phone_only)
+        xac_thuc.set_cookie(response, result.pop('phien'), login_session.chi_dien_thoai)
     return result
 
 

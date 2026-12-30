@@ -496,7 +496,7 @@ def tai_tep(sha256: str, request: Request, user: CurrentUser = ADMIN, session: S
         raise ApiError(403, INSUFFICIENT_PERMISSION, MT.MESSAGE_FILE_NO_OF_JOB)       # không nói tệp có trong kho hay không
     if user.device.loai == 'tho' and viec_tam.only_via_form(session, user.device.id, sha256):
         # việc đọc phiếu chỉ lấy ảnh người dùng vừa gửi (thư mục tạm), không bao giờ một tệp của kho tệp thường
-        p = viec_tam.path(store.goc, sha256)
+        p = viec_tam.path(store.root, sha256)
         if p is None or p.is_symlink() or not p.is_file():
             raise ApiError(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.')
         return FileResponse(p, media_type='application/octet-stream',
@@ -507,7 +507,7 @@ def tai_tep(sha256: str, request: Request, user: CurrentUser = ADMIN, session: S
         raise ApiError(422, INVALID_DATA, 'sha256 sai dạng.', truong='sha256') from None
     except NoFile:
         # tệp của việc đọc phiếu đang làm nằm ở thư mục tạm <kho>/.viec_tam/ (trung_tam/viec_tam.py — không vào kho tệp thường)
-        if (duong := viec_tam.job_file(session, store.goc, sha256)) is None:
+        if (duong := viec_tam.job_file(session, store.root, sha256)) is None:
             raise ApiError(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
     return FileResponse(duong, media_type='application/octet-stream',
                         headers={'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
@@ -591,7 +591,7 @@ def tai_tep_dia_ban(id_: int, duong: str, request: Request, phu_quy_chu: bool = 
             return Response(b, media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                             headers={'Content-Disposition': _download_header(Path(r[0]).name),
                                      'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})
-        f = _file_store(request).mo(r[1])
+        f = _file_store(request).open_file(r[1])
     except NoFile:
         raise ApiError(404, 'chua_co_tep', 'Kho tệp của máy chủ không có tệp này.') from None
     # Không dùng filename= của FileResponse (chỉ filename* khi tên có dấu, thiếu bản ASCII dự phòng
@@ -831,7 +831,7 @@ def anh_ke_hoach(id_: int, sha256: str, request: Request, user: CurrentUser = SI
     if sha256 not in {d.get('anh') for d in (v.ket_qua or {}).get('ke_hoach') or ()}:
         raise ApiError(404, NOT_FOUND, 'Kế hoạch của việc này không có ảnh đó.')
     try:
-        f = _file_store(request).mo(sha256)
+        f = _file_store(request).open_file(sha256)
     except NoFile:
         raise ApiError(404, 'chua_co_tep', 'Kho tệp của máy chủ không có ảnh này.') from None
     return FileResponse(f, media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400',

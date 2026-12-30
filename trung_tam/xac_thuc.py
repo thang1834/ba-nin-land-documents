@@ -325,7 +325,7 @@ def _rotate(request, session, session_row, token, from_cookie):
     if result.rowcount:
         session.commit()
         if from_cookie:
-            new_headers.append([('set-cookie', SECURITY.session_cookie(new_token, None if session_row.phone_only else SECONDS_COOKIE_WEB))])
+            new_headers.append([('set-cookie', SECURITY.session_cookie(new_token, None if session_row.chi_dien_thoai else SECONDS_COOKIE_WEB))])
         else:
             new_headers.append([(NEW_SESSION_HEADER, new_token), (OLD_SESSION_HEADER, hash_token(token)[:16])])
 
@@ -355,24 +355,24 @@ def _current_user(request, session, version):
         raise ApiError(403, NOT_GRANTED, 'Tài khoản đã bị khóa — liên hệ quản trị.')
     if device.loai == 'tho' and not worker_route(request):
         raise ApiError(403, INSUFFICIENT_PERMISSION, 'Khóa máy thợ chỉ dùng để nhận và làm việc trong hàng đợi.')
-    if session_row.phone_only and not phone_route(request):
+    if session_row.chi_dien_thoai and not phone_route(request):
         raise ApiError(403, INSUFFICIENT_PERMISSION, PHONE_MESSAGE)
-    if session_row.worker_install_only and not worker_install_route(request):
+    if session_row.chi_cai_may_tho and not worker_install_route(request):
         raise ApiError(403, INSUFFICIENT_PERMISSION, WORKER_INSTALL_MESSAGE)
     # dòng đang bị yêu cầu khác của cùng máy giữ (vd Mở trên Google Sheets, hàng chục giây) thì bỏ qua: chỉ là mốc giờ, không đáng chờ
     session.execute(update(MODELS.Device).where(MODELS.Device.id == select(MODELS.Device.id)
                                           .where(MODELS.Device.id == device.id, MODELS.Device.dung_cuoi_luc < func.now() - LAST_USE_TOUCH)
                                           .with_for_update(key_share=True, skip_locked=True).scalar_subquery())
                   .values(dung_cuoi_luc=func.now(), **({'ban_app': version} if version is not None else {})))
-    if (device.loai == 'web' or session_row.phone_only) and not session_row.worker_install_only:     # phiên tạm của bộ cài: không gia hạn
-        lifetime = PHONE_SESSION_EXPIRY if session_row.phone_only else timedelta(hours=request.app.state.config.web_session_hours)
+    if (device.loai == 'web' or session_row.chi_dien_thoai) and not session_row.chi_cai_may_tho:     # phiên tạm của bộ cài: không gia hạn
+        lifetime = PHONE_SESSION_EXPIRY if session_row.chi_dien_thoai else timedelta(hours=request.app.state.config.web_session_hours)
         new_deadline = func.least(func.now() + lifetime, MODELS.LoginSession.tao_luc + WEB_SESSION_CAP, type_=DateTime(timezone=True))
         session.execute(update(MODELS.LoginSession).where(MODELS.LoginSession.id == select(MODELS.LoginSession.id)
                                                     .where(MODELS.LoginSession.id == session_row.id,
                                                            MODELS.LoginSession.het_han_luc < new_deadline - LEASE_EXTEND_TOUCH)
                                                     .with_for_update(key_share=True, skip_locked=True).scalar_subquery())
                       .values(het_han_luc=new_deadline))
-    elif device.loai == 'tho' and not session_row.worker_install_only:
+    elif device.loai == 'tho' and not session_row.chi_cai_may_tho:
         # khóa máy thợ: đẩy hạn ra lại tối đa mỗi giờ một lần; khóa cũ hạn dài hơn HAN_KHOA_THO thì rút về hạn này
         new_deadline = func.now() + WORKER_KEY_EXPIRY
         session.execute(update(MODELS.LoginSession).where(MODELS.LoginSession.id == select(MODELS.LoginSession.id)
@@ -383,7 +383,7 @@ def _current_user(request, session, version):
                       .values(het_han_luc=new_deadline))
     if device.loai == 'web':
         _rotate(request, session, session_row, token, from_cookie)
-    user = CurrentUser(user, device, session_row.id, session_row.phone_only, session_row.worker_install_only, from_cookie)
+    user = CurrentUser(user, device, session_row.id, session_row.chi_dien_thoai, session_row.chi_cai_may_tho, from_cookie)
     if request.method not in ('GET', 'HEAD', 'OPTIONS'):
         HISTORY.set(session, user, source='ocr' if device.loai == 'tho' else 'tay')
     return user

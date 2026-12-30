@@ -93,7 +93,7 @@ def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', 
         raise ApiError(422, INVALID_DATA, f'Không có cột "{sap}" để sắp xếp.', truong='sap')
     pt = TT.HamletAssignment(session, id_)
     t = TT._modules()[0].chu_thon(pt.commune_level)                              # phường: TDP (28/11/2026)
-    if theo and (theo not in TT.FIELDS or not pt.co(theo)):
+    if theo and (theo not in TT.FIELDS or not pt.has_hamlet(theo)):
         raise ApiError(422, INVALID_DATA, 'Địa bàn chưa khai ' + ('thôn cũ' if theo == 'thon_cu' else f'tờ bản đồ của {t}') + ' để xem theo đó.',
                      truong='theo')
     if thon and not theo:
@@ -102,7 +102,7 @@ def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', 
     cac_tab = TD.tabs(session, id_)
     chung = {'cot': T.ALL_COLUMNS, 'cot_vang': T.MANUAL_COLUMNS, 'lua_chon': T.DROPDOWNS, 'an_san': list(tio.DEFAULT_HIDDEN_COLUMNS), 'loc': tio.SUBMISSION_FILTERS,
              'cot_mo': list(tio.OPEN_RECORD_COLUMNS), 'cac_tab': cac_tab, 'su_kien_id': su_kien_id, 'sap': sap, 'giam': bool(sap and giam),
-             'theo': theo, 'thon': thon, 'nhom_thon': None, 'co_thon': pt.co(), 'co_thon_cu': pt.co('thon_cu'),
+             'theo': theo, 'thon': thon, 'nhom_thon': None, 'co_thon': pt.has_hamlet(), 'co_thon_cu': pt.has_hamlet('thon_cu'),
              'google_sheet': _has_drive(request), 'duoc_sua': _can_edit(session, user, id_)}
     if not cac_tab:
         return {**chung, 'tab': '', 'tong': 0, 'dong': []}

@@ -263,7 +263,7 @@ def test_ocr_chi_quan_tri_vien_va_chi_may_tho_cua_ho(phien, khach_moi, may_khach
     db_id = _day_nguon(may_khach, admin, goc, kho, {'HS1/HS1-GCN.pdf': (1, 'white')})
     monkeypatch.setattr(tho, 'machine_name', lambda: {'ten_may': 'May-A.lan', 'ten_may_nb': 'MAY-A'})
     monkeypatch.setattr(tho, 'check_9router', lambda: {'ok': False, 'ly_do': 'không kết nối được 127.0.0.1:20128'})
-    assert tho.Server(kh).nhan(['ocr'], may=tho.machine_status(['ocr'])) is None
+    assert tho.Server(kh).receive(['ocr'], machine=tho.machine_status(['ocr'])) is None
     d = may_khach.get('/api/v1/may-tho/cua-toi', params={'ten_may': 'may-a'}, headers=admin).json()
     assert (d['quan_tri'], d['dich']['id'], d['dich']['may_nay'], d['dich']['ten_may'], d['dich']['hoat_dong']) == (True, tb_id, True, 'May-A.lan', True)
     assert d['dich']['llm'] == {'ok': False, 'ly_do': 'không kết nối được 127.0.0.1:20128'} and [m['id'] for m in d['may']] == [tb_id]

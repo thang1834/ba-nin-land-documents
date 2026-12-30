@@ -240,7 +240,7 @@ def may_hai(request, app_thu, url_thu):
     def tao():
         if HTTP:                            # cấu hình khác một số không dùng tới trong test → CumMayChu bật tiến trình khác
             cfg = app_thu.state.config
-            app = http_that.UngDungXa(app_thu.state.cum, dataclasses.replace(cfg, han_phien_ngay=cfg.session_days + 1), app_thu.state.session_factory)
+            app = http_that.UngDungXa(app_thu.state.cum, dataclasses.replace(cfg, session_days=cfg.session_days + 1), app_thu.state.session_factory)
         else:
             from trung_tam.csdl import create_db_engine
             from trung_tam.ung_dung import create_app

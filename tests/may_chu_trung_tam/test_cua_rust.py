@@ -1059,7 +1059,7 @@ def test_ma_yeu_cau_cua_chuyen_sang_python(may):
             b, kq = _hai(may, d, {**dau, **({'X-Request-Id': gui} if gui else {})})
             assert kq == [] and (b.headers.get('x-banin-cua') == 'rust') == rust, (d, gui, kq)
             assert (b.headers['x-request-id'] == gui) == (gui == 'so-cua.1_A'), (d, gui)
-    ch = dataclasses.replace(may.cau_hinh, cham_ms=1)
+    ch = dataclasses.replace(may.cau_hinh, slow_ms=1)
     cua = Cua(may.cum.cong(ch), {**http_that.bien_may_chu(ch, may.tm), 'BANIN_CUA_TAT': 'python *'}, may.tm / 'cua_ma_yeu_cau.log')
     may.ds_cua.append(cua)
     r = http_that.goi('GET', cua.goc + '/api/v1/toi?bi_mat=Nguyen', headers={**dau, **so_cua.CUNG_HOST}, timeout=60)
@@ -1243,7 +1243,7 @@ def test_hang_so_chep_tay_khop_ban_python():
     mau = escape_like(don_dkdd.ADMIN_MACHINE_CLIENT_PREFIX).replace('\\', '\\\\')   # trong chuỗi Rust, mỗi dấu chéo viết gấp đôi
     assert f"LIKE '{mau}%' ESCAPE '\\\\'" in (tuyen / 'don.rs').read_text('utf-8')
     assert re.findall(r'"([^"]+)"', re.search(r'contains\(&trang_thai\.as_str\(\)\)', (tuyen / 'tho.rs').read_text('utf-8')) and
-                      re.search(r'\[("cho", "dang_lam")\]', (tuyen / 'tho.rs').read_text('utf-8'))[1]) == list(__import__('trung_tam.viec').viec.DANG_MO)
+                      re.search(r'\[("cho", "dang_lam")\]', (tuyen / 'tho.rs').read_text('utf-8'))[1]) == list(__import__('trung_tam.viec').viec.OPEN)
 
 
 def test_bang_dia_chi_2_cap_khop_config():

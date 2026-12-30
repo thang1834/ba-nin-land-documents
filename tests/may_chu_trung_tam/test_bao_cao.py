@@ -352,32 +352,32 @@ def test_buoc_5_loi_thi_viec_loi_kem_cau_cua_buoc_5(phien, may_khach, app_thu, v
 
 
 def test_buoc_5_khoa_dong_so_truoc_khi_phat_su_kien(phien, may_khach, app_thu, vao, du_lieu, kho, monkeypatch):
-    """Giao dịch cuối của Bước 5 khóa dòng sổ (theo_doi.ap_tu_file) TRƯỚC khóa sự kiện (dong_bo.phat của báo cáo) — cùng thứ tự tuyến
+    """Giao dịch cuối của Bước 5 khóa dòng sổ (theo_doi.apply_from_file) TRƯỚC khóa sự kiện (dong_bo.emit của báo cáo) — cùng thứ tự tuyến
     sửa Sổ theo dõi (dong_bo.cap_nhat khóa dòng rồi mới phát); ngược lại thì hai bên giữ khóa ngược chiều nhau → khóa chết."""
     db, po = du_lieu
     sua = vao('a@gmail.com', quyen={db.id: 'sua'})
     thu_tu = []
 
-    def dung_file(_p, _db_id, duong):                     # giả: địa bàn có sổ — Bước 5 (giả) để nguyên file sổ của vùng tạm
+    def build_file(_p, _db_id, duong):                     # giả: địa bàn có sổ — Bước 5 (giả) để nguyên file sổ của vùng tạm
         duong.parent.mkdir(parents=True, exist_ok=True)
         duong.write_bytes(b'so-gia')
         return {}
 
-    def ap_tu_file(*_a, **_kw):
-        thu_tu.append('ap_tu_file')
+    def apply_from_file(*_a, **_kw):
+        thu_tu.append('apply_from_file')
         return {'sua': 1, 'them': 0, 'giu_cua_nguoi_khac': 0}
-    goc_phat = bo_chay.dong_bo.phat
+    goc_phat = bo_chay.dong_bo.emit
 
     def phat(p, loai, doi_tuong, *a, **kw):
         thu_tu.append(doi_tuong)
         return goc_phat(p, loai, doi_tuong, *a, **kw)
-    monkeypatch.setattr(bo_chay.TD, 'dung_file', dung_file)
-    monkeypatch.setattr(bo_chay.TD, 'ap_tu_file', ap_tu_file)
-    monkeypatch.setattr(bo_chay.dong_bo, 'phat', phat)
+    monkeypatch.setattr(bo_chay.TD, 'build_file', build_file)
+    monkeypatch.setattr(bo_chay.TD, 'apply_from_file', apply_from_file)
+    monkeypatch.setattr(bo_chay.dong_bo, 'emit', phat)
     may_khach.post(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=sua, json={})
     assert lam_viec.run_one_job(app_thu.state.session_factory, kho, _chay_gia()) == 'xong'
-    cuoi = thu_tu[thu_tu.index('ap_tu_file'):]
-    assert 'bao_cao' not in thu_tu[:thu_tu.index('ap_tu_file')] and cuoi[:3] == ['ap_tu_file', 'bao_cao', 'theo_doi'], thu_tu
+    cuoi = thu_tu[thu_tu.index('apply_from_file'):]
+    assert 'bao_cao' not in thu_tu[:thu_tu.index('apply_from_file')] and cuoi[:3] == ['apply_from_file', 'bao_cao', 'theo_doi'], thu_tu
 
 
 def test_bao_cao_quyen_va_du_lieu_sai(may_khach, app_thu, vao, du_lieu, kho):
@@ -1054,12 +1054,12 @@ def test_lam_bao_cao_kem_ho_so_bao_tien_do_gia_han_dung_khi_huy(phien, may_khach
     db, po = du_lieu
     sua = vao('a@gmail.com', quyen={db.id: 'sua'})
     _them_pdf(phien, kho, tmp_path, po, {'HS1': ['HS1 - GCN.pdf', 'HS1 - GT.pdf']})
-    nha_may, goc_gia_han, gia_han, trong_buoc_5 = app_thu.state.session_factory, bo_chay.V.gia_han, [], []
+    nha_may, goc_gia_han, gia_han, trong_buoc_5 = app_thu.state.session_factory, bo_chay.V.extend_lease, [], []
 
     def ghi_gia_han(p, thiet_bi_id, id_, lan_nhan, **kw):
-        gia_han.append((kw['thong_bao'], kw['giay_thue']))
+        gia_han.append((kw['notice'], kw['lease_seconds']))
         return goc_gia_han(p, thiet_bi_id, id_, lan_nhan, **kw)
-    monkeypatch.setattr(bo_chay.V, 'gia_han', ghi_gia_han)
+    monkeypatch.setattr(bo_chay.V, 'extend_lease', ghi_gia_han)
     gia = _chay_gia()
 
     def chay(goc, ma_dia_ban, ma_phien, bang, tham_so):
@@ -1079,7 +1079,7 @@ def test_lam_bao_cao_kem_ho_so_bao_tien_do_gia_han_dung_khi_huy(phien, may_khach
     def huy_roi_gia_han(p, thiet_bi_id, id_, lan_nhan, **kw):
         assert may_khach.post(f'/api/v1/viec/{id_}/huy', headers=sua).status_code == 200
         return ghi_gia_han(p, thiet_bi_id, id_, lan_nhan, **kw)
-    monkeypatch.setattr(bo_chay.V, 'gia_han', huy_roi_gia_han)
+    monkeypatch.setattr(bo_chay.V, 'extend_lease', huy_roi_gia_han)
     v2 = may_khach.post(f'/api/v1/phien-ocr/{po.id}/bao-cao', headers=sua, json={'xuat_ho_so': 'chung'}).json()
     assert lam_viec.run_one_job(nha_may, kho, chay) == 'mat_viec'
     assert len(trong_buoc_5) == 1 and list(thu_muc_tam.iterdir()) == []

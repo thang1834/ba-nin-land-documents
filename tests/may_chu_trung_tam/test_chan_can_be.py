@@ -69,7 +69,7 @@ def test_cong_xep_hang_vao_truoc_ra_truoc_het_gio_thi_503(caplog, monkeypatch):
         tra = await cong.enter()
         with pytest.raises(ApiError) as e:
             await cong.enter('GET /a')
-        assert (e.value.status, e.value.than()) == (503, QUA_TAI)
+        assert (e.value.status, e.value.body()) == (503, QUA_TAI)
         with pytest.raises(ApiError):
             await cong.enter('GET /b')                        # liền sau dòng trước: không ghi thêm dòng nhật ký
         assert _dong_cong_day(caplog) == ['cổng phiên CSDL đầy · GET /a chờ quá 0.1 giây → 503 · đang giữ 1 / 1 chỗ, đang chờ 0 · '

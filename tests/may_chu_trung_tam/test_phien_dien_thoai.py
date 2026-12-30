@@ -119,7 +119,7 @@ def test_phien_ma_ghep_chi_goi_duoc_tuyen_dien_thoai(phien, may_khach, vao, db_t
     nv = vao('nv@thu.vn', quyen={db_thu: 'sua'})
     for loai in ('web', 'android'):
         dt, tl = _ghep(may_khach, nv, loai, db_thu)
-        assert tl['dia_ban_id'] == db_thu and 71.9 < _con_gio(phien, dt) <= 72 and _pdn(phien, dt).phone_only
+        assert tl['dia_ban_id'] == db_thu and 71.9 < _con_gio(phien, dt) <= 72 and _pdn(phien, dt).chi_dien_thoai
         assert may_khach.get('/api/v1/dia-ban', headers=dt).status_code == 200
         assert may_khach.get(f'/api/v1/dia-ban/{db_thu}/tiep-nhan', headers=dt, params={'cua_toi': 1}).status_code == 200
         r = may_khach.post(f'/api/v1/dia-ban/{db_thu}/tiep-nhan', headers=dt, json={'thon': 'Thôn Một'})
@@ -144,7 +144,7 @@ def test_ma_dien_thoai_cua_quan_tri_vien_khai_may_tinh_van_chi_la_dien_thoai(phi
     for loai in ('web', 'windows', 'mac', 'khac'):
         dt, _ = _ghep(may_khach, admin, loai)
         pdn = _pdn(phien, dt)
-        assert pdn.phone_only and not pdn.worker_install_only and 71.9 < _con_gio(phien, dt) <= 72, loai
+        assert pdn.chi_dien_thoai and not pdn.chi_cai_may_tho and 71.9 < _con_gio(phien, dt) <= 72, loai
         _bi_chan(may_khach.post('/api/v1/quan-tri/may-tho', headers=dt, json={'ten': 'Máy thợ'}))
         for duong in ('/api/v1/quan-tri/nguoi-dung', '/api/v1/quan-tri/may-tho', '/api/v1/quan-tri/thiet-bi', '/api/v1/toi'):
             _bi_chan(may_khach.get(duong, headers=dt))
@@ -165,7 +165,7 @@ def test_ma_cai_may_tho_chi_quan_tri_vien_tao_chi_cap_khoa_tho(phien, may_khach,
     for loai in ('windows', 'android', 'web'):
         cai, _ = _ghep(may_khach, admin, loai, muc_dich='cai_may_tho')
         pdn = _pdn(phien, cai)
-        assert pdn.worker_install_only and not pdn.phone_only and 0.9 < _con_gio(phien, cai) <= 1, loai
+        assert pdn.chi_cai_may_tho and not pdn.chi_dien_thoai and 0.9 < _con_gio(phien, cai) <= 1, loai
         r = may_khach.post('/api/v1/quan-tri/may-tho', headers=cai, json={'ten': f'Máy thợ {loai}'})
         assert r.status_code == 200, r.text
         # chỉ thu hồi được máy thợ chính phiên này vừa cấp: máy thợ có sẵn, máy của quản trị viên, chính thiết bị bộ cài → 403
@@ -195,7 +195,7 @@ def test_muc_dich_la_trong_csdl_thi_van_la_phien_dien_thoai(phien, may_khach, va
     r = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma, 'thiet_bi': {'ten': 'Máy', 'loai': 'windows'}})
     assert r.status_code == 200, r.text
     dt = {'Authorization': f'Bearer {r.json()["phien"]}'}
-    assert _pdn(phien, dt).phone_only
+    assert _pdn(phien, dt).chi_dien_thoai
     _bi_chan(may_khach.get('/api/v1/toi', headers=dt))
 
 

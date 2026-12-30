@@ -246,7 +246,7 @@ def cap_ve_tai(id_: int, ma_chia: str, payload: VeTaiVao, request: Request, user
     package, thieu = _split_zip(session, store, ocr_session, split, person)
     ve = VT.issue_ticket(session, TICKET_KIND, {'nguoi_id': user.user.id, 'phien_ocr_id': ocr_session.id, 'ma_chia': ma_chia, 'phan': person['ten'], 'goi': package.to_json(),
                                  'thieu': thieu[:50]}, TICKET_TTL_SECONDS)
-    return {'duong': f'/api/v1/tai-zip-chia/{ve}', 'ten': person.get('zip') or f'{ocr_session.ma}.zip', 'co': package.co, 'het_han_giay': TICKET_TTL_SECONDS}
+    return {'duong': f'/api/v1/tai-zip-chia/{ve}', 'ten': person.get('zip') or f'{ocr_session.ma}.zip', 'co': package.size, 'het_han_giay': TICKET_TTL_SECONDS}
 
 
 @router.get('/tai-zip-chia/{ve}')
