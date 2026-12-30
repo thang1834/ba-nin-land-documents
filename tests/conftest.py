@@ -3,6 +3,7 @@
 import faulthandler
 import io
 import importlib
+import math
 import os
 import shutil
 import sys
@@ -170,9 +171,12 @@ def _fd2():
 
 def _doc_giay(ten, mac_dinh):
     try:
-        return float(os.environ.get(ten, str(mac_dinh)))
+        giay = float(os.environ.get(ten, str(mac_dinh)))
     except ValueError:
         return float(mac_dinh)
+    # 'nan'/'inf' qua được float() nhưng không phải hạn giờ: Timer(inf) ném OverflowError,
+    # dump_traceback_later(nan) không bao giờ bắn — cả hai làm chó canh chết lặng (#1155).
+    return giay if math.isfinite(giay) else float(mac_dinh)
 
 
 def _giet_treo(nodeid, giay, thoat=os._exit):
@@ -187,12 +191,43 @@ def _giet_treo(nodeid, giay, thoat=os._exit):
     thoat(3)
 
 
+class _HenGiet:
+    """Hẹn trần cứng có khóa quyết định giết/hủy (#1155): Timer.cancel() không rút lại được
+    callback đã bắt đầu chạy — test xong đúng lúc timer bắn thì worker bị os._exit(3) giết
+    oan ở test kế tiếp, log còn ghi nodeid của test đã xong. Khóa này serial hoá hai phía:
+    hủy thắng khóa trước thì callback thấy đã hủy và không giết; callback thắng trước thì
+    test thật sự chưa xong quá trần, giết là đúng."""
+
+    def __init__(self, nodeid, giay, hen, thoat):
+        self._khoa = threading.Lock()
+        self._da_huy = False
+        self._t = hen(giay, self._ban, args=(nodeid, giay), kwargs={'thoat': thoat})
+
+    @property
+    def daemon(self):
+        return self._t.daemon
+
+    @daemon.setter
+    def daemon(self, gia_tri):
+        self._t.daemon = gia_tri
+
+    def _ban(self, nodeid, giay, thoat=os._exit):
+        with self._khoa:
+            if not self._da_huy:
+                _giet_treo(nodeid, giay, thoat=thoat)
+
+    def cancel(self):
+        with self._khoa:
+            self._da_huy = True
+        self._t.cancel()
+
+
 def _hen_giet(nodeid, giay, hen=threading.Timer, thoat=os._exit):
-    if giay <= 0:
+    if giay <= 0 or not math.isfinite(giay):
         return None
-    t = hen(giay, _giet_treo, args=(nodeid, giay), kwargs={'thoat': thoat})
+    t = _HenGiet(nodeid, giay, hen, thoat)
     t.daemon = True
-    t.start()
+    t._t.start()
     return t
 
 
