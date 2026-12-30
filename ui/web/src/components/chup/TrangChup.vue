@@ -6,8 +6,9 @@
 // - Mã trên địa chỉ → POST /api/v1/dang-nhap/ma-ghep (web.ts dangNhapMaGhep): phiên của CÙNG người tạo mã, trong cookie HttpOnly của
 //   phiên trình duyệt (01/12/2026 — F5 còn, đóng trình duyệt là hết; trước đó sessionStorage của thẻ) + địa bàn của mã; bỏ mã khỏi địa
 //   chỉ ngay (mã một lần).
-// - Bốn mục (UTabs, nhớ mục đang mở trong thẻ): Hồ sơ (MucHoSo — chụp GCN / GT cho trang Tiếp nhận), CCCD, ký (MucDon — vào đơn đang
-//   mở của trang Nhập đơn), Ký bù (MucKyBu — đơn đã lưu chưa ký), Tripod (MucTripod — máy tính bấm chụp). Mã của trang Tiếp nhận mở sẵn
+// - Năm mục (UTabs, nhớ mục đang mở trong thẻ): Hồ sơ (MucHoSo — chụp GCN / GT cho trang Tiếp nhận), CCCD, ký (MucDon — vào đơn đang
+//   mở của trang Nhập đơn), Chỉ in CCCD (ChiInCccd — chụp hai mặt in A4, không cần đơn, 30/12/2026 #1767), Ký bù (MucKyBu — đơn đã lưu
+//   chưa ký), Tripod (MucTripod — máy tính bấm chụp). Mã của trang Tiếp nhận mở sẵn
 //   mục Hồ sơ (?muc=ho_so), của trang Nhập đơn mục CCCD, ký.
 // Ảnh CCCD / hồ sơ là dữ liệu cá nhân: không ghi log. CCCD, ký, Ký bù, Tripod không nhớ ảnh ở trình duyệt (ảnh xem lại chỉ là URL blob
 // trong bộ nhớ của trang). Riêng ảnh mục Hồ sơ CHƯA GỬI ĐƯỢC (mất mạng) nằm trong IndexedDB của trình duyệt này tới khi gửi xong
@@ -27,6 +28,7 @@ import MucDon from './MucDon.vue'
 import MucHoSo from './MucHoSo.vue'
 import MucKyBu from './MucKyBu.vue'
 import MucTripod from './MucTripod.vue'
+import ChiInCccd from '../nhap_don/ChiInCccd.vue'
 
 ganToast(useToast())
 // logo tương đối theo <base href> như DangNhapWeb (viết qua biến để trình dịch không coi là import)
@@ -102,8 +104,12 @@ watch(ngonNgu, () => { document.title = chu('chup.tieu_de') })
       <UTabs v-model="muc" :items="cacMuc" :content="false" class="w-full" />
       <MucHoSo v-if="muc === 'ho_so'" :dia-ban="diaBan" />
       <MucDon v-else-if="muc === 'don'" :dia-ban="diaBan" />
-      <MucKyBu v-else-if="muc === 'ky_bu'" :dia-ban="diaBan" />
-      <MucTripod v-else :dia-ban="diaBan" />
+      <!-- Chỉ in CCCD giữ sống bằng v-show để danh sách người không mất khi chuyển mục đi/về;
+           chưa vào mục thì active=false nên chưa mở phiên người nào -->
+      <ChiInCccd v-show="muc === 'chi_in'" :active="muc === 'chi_in'" :dia-ban-id="diaBan" :tripod="false"
+                 don-form-id="" :muc-giay="[]" dien-thoai />
+      <MucKyBu v-if="muc === 'ky_bu'" :dia-ban="diaBan" />
+      <MucTripod v-else-if="muc === 'tripod'" :dia-ban="diaBan" />
     </template>
   </div>
 </template>

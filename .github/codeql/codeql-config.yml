@@ -11,3 +11,10 @@ paths-ignore:
   - "**/*.test.ts"
   - "**/*.test.js"
   - "**/fixtures/**"
+  # Bổ sung 30/12/2026 (#1347): đường test/fixture chưa khớp mẫu trên
+  # (phân biệt hoa/thường) — dự án test C#, Fixtures viết hoa,
+  # review-tests của máy quét, mã sinh ca kiểm chéo Rust.
+  - "**/*.Tests/**"
+  - "**/Fixtures/**"
+  - "ba-nin-quet/review-tests/**"
+  - "rust/crates/*/ca/**"
