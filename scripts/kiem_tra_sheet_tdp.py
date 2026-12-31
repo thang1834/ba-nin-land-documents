@@ -1,7 +1,8 @@
 """Dry-run check of a Viet Yen TDP sheet file before import / Drive mapping — admin CLI (#1079).
 
 Reads the local .xlsx only; writes nothing to the DB, sheet or Drive.
-Exit code 0 = pass (warnings only), 1 = blocking errors present.
+Exit code 0 = pass (warnings only), 1 = blocking errors present,
+2 = could not read the file / write the JSON report (nothing checked).
 Example (Thiet Son): python -X utf8 scripts/kiem_tra_sheet_tdp.py TDP_Thiet_Son.xlsx --tdp "Thiết Sơn"
 --tong-ky-vong 227 --ky-vong-to 328=112,329=10,330=81,331=24
 """
@@ -9,7 +10,10 @@ Example (Thiet Son): python -X utf8 scripts/kiem_tra_sheet_tdp.py TDP_Thiet_Son.
 import argparse
 import json
 import sys
+import zipfile
 from pathlib import Path
+
+from openpyxl.utils.exceptions import InvalidFileException
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # repo root
 from trung_tam.kiem_tra_sheet_tdp import LIST_LIMIT, validate_sheet  # noqa: E402
@@ -111,8 +115,11 @@ def main(argv=None):
     try:
         report = validate_sheet(args.path, tdp=args.tdp, expected_total=args.expected_total,
                                 expected_per_sheet=expected_per_sheet)
-    except OSError as error:
-        print(f'Không đọc được file sheet TDP {args.path!r}: {error.strerror or error} — '
+    except (OSError, zipfile.BadZipFile, InvalidFileException) as error:
+        # File tải hỏng / không phải .xlsx (BadZipFile, InvalidFileException)
+        # cũng là chưa kiểm được gì, không phải lỗi chặn của sheet (mã 1).
+        detail = getattr(error, 'strerror', None) or error
+        print(f'Không đọc được file sheet TDP {args.path!r}: {detail} — '
               'kiểm tra đường dẫn/bản tải tươi từ Drive rồi chạy lại, chưa kiểm gì.', file=sys.stderr)
         return 2
     stats = report['thong_ke']
@@ -141,7 +148,12 @@ def main(argv=None):
         print(f"CHƯA ĐẠT — {len(report['loi'])} mục lỗi chặn, {len(report['canh_bao'])} cảnh báo (không chặn); "
               'sửa file rồi kiểm lại, chưa import/ánh xạ.')
     if args.report_path:
-        Path(args.report_path).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
+        try:
+            Path(args.report_path).write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding='utf-8')
+        except OSError as error:
+            print(f'Không ghi được báo cáo {args.report_path!r}: {error.strerror or error} — '
+                  'kết quả kiểm ở trên vẫn đúng, chỉ thiếu file JSON.', file=sys.stderr)
+            return 2
     return 0 if report['ok'] else 1
 
 
