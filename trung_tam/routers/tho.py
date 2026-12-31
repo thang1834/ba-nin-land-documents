@@ -621,7 +621,7 @@ async def tai_len_excel(id_: int, ten: str, request: Request, user: CurrentUser 
     async with TL.temp_body(request, MAX_EXCEL_BYTES, qua_lon) as (tam, co_than, sha):   # #1029: theo khúc, băm trong lúc nhận
         if not co_than:
             raise ApiError(422, INVALID_DATA, 'File rỗng.')
-        co, _ = await run_in_threadpool(lambda: _file_store(request).nhan(sha, TL.chunks(tam)))
+        co, _ = await run_in_threadpool(lambda: _file_store(request).receive_file(sha, TL.chunks(tam)))
     return await run_in_threadpool(_record_excel, session, user, id_, f'dau_vao/excel/{ten}', sha, co)
 
 

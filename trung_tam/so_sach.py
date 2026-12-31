@@ -39,7 +39,7 @@ def import_done(session, locality, data, store=None, user=None):
             for d in items:
                 by_row[d['dong']] = d
     old = session.execute(select(M.DoneSource).where(M.DoneSource.dia_ban_id == locality.id)).scalar()
-    before = None if old is None else {'ten': old.ten, 'sheet': old.sheet, 'so_dong': old.row_count}
+    before = None if old is None else {'ten': old.ten, 'sheet': old.sheet, 'so_dong': old.so_dong}
     session.execute(delete(M.DoneRow).where(M.DoneRow.dia_ban_id == locality.id))
     session.execute(delete(M.DoneSource).where(M.DoneSource.dia_ban_id == locality.id))
     if by_row:
@@ -181,7 +181,7 @@ def read_done(session, locality_id):
 def ledger_row(b):
     """Bản ghi → dòng sổ dạng dict của scripts/ban_giao.py."""
     return {'ma': b.ma_ho_so, 'phien': b.phien, 'thon': b.thon, 'bao_cao': b.bao_cao, 'ngay': b.ngay.isoformat(), 'ghi_chu': b.ghi_chu,
-            'dong': '' if b.row_count is None else str(b.row_count), 'dau': b.dau,
+            'dong': '' if b.so_dong is None else str(b.so_dong), 'dau': b.dau,
             'luc': b.tao_luc.astimezone(VN_TIME).replace(tzinfo=None).isoformat(timespec='seconds'), 'may': b.may}
 
 

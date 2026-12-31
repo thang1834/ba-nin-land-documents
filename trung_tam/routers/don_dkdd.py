@@ -616,7 +616,7 @@ def cau_hinh_app(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSI
     thon.json từ CSDL vào thư mục tạm rồi đọc bằng chính config.app_config — app chỉ giữ một cách đọc. Tên tỉnh / xã lấy từ CSDL."""
     _require_locality(session, user, id_, 'xem')
     ch = cau_hinh_cua(session, session.get(M.Locality, id_))
-    return {'phien_ban': TN.error()[0].CAU_HINH_APP_PHIEN_BAN, 'tao_luc': datetime.now(TN.VN_TIME).replace(tzinfo=None).isoformat(timespec='seconds'),
+    return {'phien_ban': TN.error()[0].APP_CONFIG_VERSION, 'tao_luc': datetime.now(TN.VN_TIME).replace(tzinfo=None).isoformat(timespec='seconds'),
             'dang_lam': ch['ma'], 'dia_ban': [ch]}
 
 

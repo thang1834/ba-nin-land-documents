@@ -984,7 +984,7 @@ def loop(server, all_kind, count_store, workers=4, one_time=False, paused=10, fo
             report_info(server, all_kind)
             time_report = time.monotonic()
         try:
-            job = server.nhan(all_kind, may=machine_status(all_kind))
+            job = server.receive(all_kind, machine=machine_status(all_kind))
         except ServerError as e:
             log.warning('hỏi việc không được: %s', e)
             if one_time:
@@ -1204,7 +1204,7 @@ def main(argv=None):
                              f'Manager rồi chạy lại dang-ky; hoặc chạy lại dang-ky kèm --in-khoa để in khóa ra màn hình một lần rồi tự '
                              f'đặt vào biến môi trường {BOUNDARY_KEY}.')
         try:
-            result = create_server(server, string).goi('POST', '/api/v1/quan-tri/may-tho', json={'ten': name})
+            result = create_server(server, string).call('POST', '/api/v1/quan-tri/may-tho', json={'ten': name})
         except ServerError as e:
             raise SystemExit(f'✗ Không cấp được khóa thợ: {e}') from None
         if a.in_khoa:

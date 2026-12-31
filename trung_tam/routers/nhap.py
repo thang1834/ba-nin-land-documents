@@ -312,7 +312,7 @@ def da_lam(id_: int, payload: DaLamVao, user: CurrentUser = UPLOAD_USER, session
 @router.put('/dia-ban/{id_}/ban-giao')
 def ban_giao(id_: int, payload: DongVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_ban_giao.rs (đổi ở đây thì đổi ở đó)."""
-    n = _run_import(SS.import_ledger, session, _require_locality(session, id_), payload.dong, ghi_de=payload.ghi_de)
+    n = _run_import(SS.import_ledger, session, _require_locality(session, id_), payload.dong, overwrite=payload.ghi_de)
     _log_upload(session, user, 'ban_giao', id_, {'so_dong': n, 'ghi_de': payload.ghi_de})
     return {'so_dong': n}
 
@@ -324,7 +324,7 @@ def so_theo_doi(id_: int, payload: SoVao, user: CurrentUser = UPLOAD_USER, sessi
     la = [t for t in payload.theo_tab if t not in T.SHEETS_PARCEL]
     if la or not payload.theo_tab:
         raise ApiError(422, INVALID_DATA, f'Sổ theo dõi chỉ có các sheet {", ".join(T.SHEETS_PARCEL)}.', truong='theo_tab')
-    kq = _run_import(TD.import_ledger, session, _require_locality(session, id_), payload.theo_tab, ghi_de=payload.ghi_de)
+    kq = _run_import(TD.import_ledger, session, _require_locality(session, id_), payload.theo_tab, overwrite=payload.ghi_de)
     _log_upload(session, user, 'theo_doi', id_, {'so_dong': kq, 'ghi_de': payload.ghi_de})
     return {'so_dong': kq}
 
@@ -358,7 +358,7 @@ def bang_ra_soat(id_: int, ten: str, payload: DongVao, user: CurrentUser = UPLOA
             d.setdefault('_trang_thai', '')
     except (KeyError, TypeError, ValueError):
         raise ApiError(422, INVALID_DATA, 'Dòng bảng rà soát gửi lên sai dạng.', truong='dong') from None
-    n = _run_import(RS.import_table, session, _require_locality(session, ocr_session.dia_ban_id), ocr_session.ma, ten, dong, ghi_de=payload.ghi_de)
+    n = _run_import(RS.import_table, session, _require_locality(session, ocr_session.dia_ban_id), ocr_session.ma, ten, dong, overwrite=payload.ghi_de)
     _log_upload(session, user, 'ra_soat_bang', ocr_session.dia_ban_id, {'phien': ocr_session.ma, 'bang': ten, 'so_dong': n, 'ghi_de': payload.ghi_de})
     return {'so_dong': n}
 

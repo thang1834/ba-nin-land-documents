@@ -322,7 +322,7 @@ def _receive_page(session, user, store, request, background, id_, payload):
     du_lieu = anh.file.read(MAX_IMAGE_BYTES + 1)
     if len(du_lieu) > MAX_IMAGE_BYTES:
         raise ApiError(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
-    record = _require_record(session, user, id_, 'sua', khoa=True)
+    record = _require_record(session, user, id_, 'sua', lock=True)
     page, da_co, doi_bia = TN.receive_page(session, store, user, record, loai, du_lieu, op, thay, computer=may_tinh)
     if loai == 'GT' and not da_co:
         _schedule_id_card(request, background, record, page, session)
@@ -336,7 +336,7 @@ def _receive_page(session, user, store, request, background, id_, payload):
 
 @router.delete('/tiep-nhan/{id_}/trang/{trang_id}')
 def xoa_trang(id_: int, trang_id: int, request: Request, background: BackgroundTasks, user: CurrentUser = SIGN_IN, session: Session = SESSION):
-    h = _require_record(session, user, id_, 'sua', khoa=True)
+    h = _require_record(session, user, id_, 'sua', lock=True)
     if TN.delete_page(session, user, h, trang_id):
         _schedule_cover_read(request, background, session, h)
     return {'rev': h.phien_ban, 'ho_so': _record_json(session, h, user)}
