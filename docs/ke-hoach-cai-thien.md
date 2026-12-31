@@ -47,6 +47,7 @@
   bản mã hoá.
 - **BM-3** — phần mã (b)(c)(e) xong (cổng khô còn kiểm mọi lệnh cài gói
   trong workflow — `npm install/i/add -g`, `pip/pip3 install`,
+  `pipx install/run` (phải `==`, kể cả qua `--spec`),
   `cargo install` (phải `--version`), `npx` — phải ghim đúng bản hoặc qua
   constraints, 31/12/2026 #1076); còn (a) Walter chạy
   `scripts/ci/cach_ly_may_chay.ps1` quyền quản trị (xem trước `-WhatIf`) rồi

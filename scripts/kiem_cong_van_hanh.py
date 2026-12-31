@@ -145,7 +145,7 @@ def check_gates(root, env=None, state=None, today=None):
 
     # BM-3 cách ly CI: (a) script tài khoản riêng; (b) action ghim SHA hay thẻ;
     # (c) npm ci không chạy script cài đặt + mọi lệnh cài gói trong workflow
-    # (npm install/i/add -g, pip/pip3 install, cargo install, npx) ghim đúng
+    # (npm install/i/add -g, pip/pip3 install, pipx install/run, cargo install, npx) ghim đúng
     # bản hoặc qua constraints;
     # (e) máy chạy tự quản không nhận PR từ
     # fork (workflow máy GitHub có pull_request thì không hở máy chính) và
@@ -164,9 +164,11 @@ def check_gates(root, env=None, state=None, today=None):
     npm_unblocked = [d for d in npm_ci if "ignore-scripts" not in d]
     # Cài gói không ghim bản = mã ngoài chạy trên máy CI theo bản mới nhất hôm đó
     # (31/12/2026 #1076): npm install/i/add -g phải có @x.y.z đúng bản; pip/pip3
-    # install phải ghim == từng gói hoặc đi qua -r + -c constraints; cargo install
-    # phải có --version x.y.z (--locked một mình vẫn lấy bản mới nhất); npx gói
-    # phải có @x.y.z. Tên viết tắt (npm i, pip3) là cùng một lỗ như tên đầy đủ.
+    # install phải ghim == từng gói hoặc đi qua -r + -c constraints; pipx
+    # install/run phải ghim == (kể cả qua --spec, pipx run tải + chạy ngay như
+    # npx); cargo install phải có --version x.y.z (--locked một mình vẫn lấy
+    # bản mới nhất); npx gói phải có @x.y.z. Tên viết tắt (npm i, pip3) là
+    # cùng một lỗ như tên đầy đủ.
     # Dòng comment bỏ qua.
     unpinned_installs = []
     for line in workflows_text.splitlines():
@@ -187,6 +189,14 @@ def check_gates(root, env=None, state=None, today=None):
             packages = [t for t in packages if not t.endswith((".txt", ".in"))]
             if not via_constraints and not (packages and all("==" in t for t in packages)):
                 unpinned_installs.append(f"{m.group(1)} install " + rest.strip())
+        if m := re.search(r"\bpipx (install|run)\b(.*)$", text):
+            rest = m.group(2)
+            spec = re.search(r"--spec[= ](\S+)", rest)
+            tokens = [t.strip('\"\')') for t in rest.split()
+                      if not t.startswith("-") and t not in ("&&", "||")]
+            package = spec.group(1).strip('\"\')') if spec else (tokens[0] if tokens else "")
+            if "==" not in package:
+                unpinned_installs.append(f"pipx {m.group(1)} " + rest.strip())
         if m := re.search(r"\bcargo install\b(.*)$", text):
             rest = m.group(1)
             if not re.search(r"--version[= ]\d+\.\d+\.\d+", rest):
