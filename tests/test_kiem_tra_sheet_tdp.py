@@ -236,6 +236,15 @@ def test_cli_exit_codes_and_json_report(tmp_path, capsys):
     # File không tồn tại: mã thoát 2 + thông báo rõ, không traceback.
     assert main([str(tmp_path / 'khong-co.xlsx')]) == 2
     assert 'Không đọc được file sheet TDP' in capsys.readouterr().err
+    # File hỏng / không phải .xlsx: cũng mã 2 (chưa kiểm gì), không traceback BadZipFile.
+    hong = tmp_path / 'hong.xlsx'
+    hong.write_text('khong phai xlsx', encoding='utf-8')
+    assert main([str(hong)]) == 2
+    assert 'Không đọc được file sheet TDP' in capsys.readouterr().err
+    # Đường dẫn báo cáo không ghi được: mã 2 + thông báo, kết quả kiểm vẫn in.
+    assert main([str(p), '--bao-cao', str(tmp_path / 'khong-co-thu-muc' / 'bao.json')]) == 2
+    captured = capsys.readouterr()
+    assert 'Không ghi được báo cáo' in captured.err and 'ĐẠT' in captured.out
 
 
 def test_locks_exact_known_thiet_son_errors(tmp_path):

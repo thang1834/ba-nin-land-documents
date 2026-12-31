@@ -128,6 +128,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--ignore-scripts': 'tham số của npm ci (không chạy script cài đặt, BM-3/PR #1113) trong docs/ke-hoach-cai-thien.md (BM-3)',
     '--release': 'cờ của cargo (cargo build --release …) trong docs/may-chu-trung-tam.md',
     '--version': 'tham số của cargo install (ghim đúng bản gói cài trong workflow, BM-3/#1076) trong docs/ke-hoach-cai-thien.md (BM-3)',
+    '--spec': 'tham số của pipx run (ghim == gói chạy ngay trong workflow, BM-3/#1076) trong docs/ke-hoach-cai-thien.md (BM-3)',
     '--force-reinstall': 'tham số của pip (cài lại opencv-python-headless khi mất thư mục cv2) trong cai-dat / loi-thuong-gap',
     '--no-deps': 'tham số của pip (cài lại opencv-python-headless khi mất thư mục cv2) trong cai-dat / loi-thuong-gap',
     '--basetemp': 'tham số của pytest trong docs/bao-tri.md',
@@ -731,3 +732,20 @@ def test_muc_luc_docs_neu_du_file():
         elif rel not in muc_luc:
             thieu.append(rel)
     assert not thieu, f'mục lục docs thiếu: {thieu} (thêm dòng vào docs/README.md hoặc docs/nghiep-vu/README.md)'
+
+
+def test_lien_ket_tai_lieu_tro_file_co_that():
+    """Mọi liên kết markdown tương đối trong README/ACCESSIBILITY/docs/** trỏ tới file/thư mục có thật.
+    Đỏ 31/12/2026 (#1674): changelog/lưu trữ còn link CHANGELOG.md + nhat-ky-thay-doi.md đã bỏ
+    30/12/2026 và hai link ke-hoach-* sai cấp thư mục. Ví dụ cú pháp trong `code` không tính."""
+    chet = []
+    tep = [ROOT / 'README.md', ROOT / 'ACCESSIBILITY.md'] + sorted((ROOT / 'docs').rglob('*.md'))
+    for p in tep:
+        text = re.sub(r'`[^`]*`', '', _doc(p))
+        for m in re.finditer(r'\[[^\]]*\]\(([^)]+)\)', text):
+            url = m.group(1).strip().split('#')[0].split(' ')[0].strip('<>')
+            if not url or url.startswith(('http://', 'https://', 'mailto:')):
+                continue
+            if not (p.parent / url).exists():
+                chet.append(f'{_rel(p)} -> {url}')
+    assert not chet, 'liên kết tài liệu chết:\n  ' + '\n  '.join(chet)
