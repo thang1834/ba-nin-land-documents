@@ -56,7 +56,7 @@ def _khai(f):
 
 def _da_lam(f, inp):
     d = da_lam.read(Path(f), Path(inp))
-    return d and {'ten': d.ten, 'sheet': d.sheet, 'ma': d.ma, 'to_thua': d.sheet_parcel, 'so_dong': d.row_count,
+    return d and {'ten': d.name, 'sheet': d.sheet, 'ma': d.code, 'to_thua': d.sheet_parcel, 'so_dong': d.row_count,
                   'so_dong_co_khoa': d.row_count_has_key, 'tom_tat': d.summary()}
 
 

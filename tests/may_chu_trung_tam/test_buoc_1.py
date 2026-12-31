@@ -484,10 +484,10 @@ def test_nhat_ky_truc_tiep_tu_may_tho(phien, may_khach, vao, goc, kho, tho_khach
         def __init__(self):
             self.gia_han_goi = 0
 
-        def nhat_ky(self, *a, **kw):
+        def log(self, *a, **kw):
             raise tho.ServerError('Not Found', 404)
 
-        def gia_han(self, *a, **kw):
+        def extend_lease(self, *a, **kw):
             self.gia_han_goi += 1
     cu = MayChuCu()
     g = tho.HeldJob(cu, v, paused=3600, interval_log=3600)
@@ -506,7 +506,7 @@ def test_chay_script_dua_tung_dong_vao_nhat_ky_bo_duong_dan_vung_tam(tmp_path):
         def __init__(self):
             self.on_lost, self.dong = [], []
 
-        def ghi(self, d):
+        def write(self, d):
             self.dong.append(d.rstrip('\r\n'))
     g = Giu()
     ma, log = tho.run_script([str(script)], tmp_path, 'tinh_t/xa_p', g)

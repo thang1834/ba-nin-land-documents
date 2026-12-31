@@ -326,7 +326,7 @@ def test_bao_cao_ngay_sua_tren_ban_web_khong_bi_day_tep_ghi_de(phien, may_khach,
     assert 'nv@gmail.com' in cau and f_bc in cau and '--ghi-de-bao-cao-ngay' in cau
     assert any(s.startswith('✓ tệp địa bàn: 1 file') for s in da_in)
     assert day_tep() == ['Báo cáo ngày'] and tren_may_chu(f_bc) == b'ban web'        # đẩy lại vẫn giữ
-    assert day_tep(ghi_de_bao_cao_ngay=True) == [] and (tren_may_chu(f_bc), tren_may_chu(f_tt)) == (b'ban may 3', b'{"a": 1}')
+    assert day_tep(overwrite_report_day=True) == [] and (tren_may_chu(f_bc), tren_may_chu(f_tt)) == (b'ban may 3', b'{"a": 1}')
     may(**{f_bc: b'ban may 4'})
     assert day_tep() == [] and tren_may_chu(f_bc) == b'ban may 4'                    # sau khi ghi đè, mốc gần nhất lại là lượt đẩy
     # bản web sửa ra đúng nội dung máy quản trị đang có: không có gì để giữ

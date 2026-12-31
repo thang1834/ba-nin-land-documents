@@ -78,7 +78,7 @@ def test_nhap_roi_doc_ra_dung_dong_cua_trang_so_theo_doi_tren_may(may_khach, vao
     assert d['tab'] == T.TRACKER_SHEET and d['tong'] == 4 and d['cac_tab'] == [
         {'ten': T.TRACKER_SHEET, 'nhan': 'Thửa phân loại', 'tong': 4}, {'ten': T.OCR_SHEET, 'nhan': 'Hồ sơ OCR', 'tong': 1}]
     assert d['cot'] == T.ALL_COLUMNS and d['cot_vang'] == T.MANUAL_COLUMNS and d['lua_chon'] == T.DROPDOWNS and d['loc'] == tio.SUBMISSION_FILTERS
-    assert d['an_san'] == list(tio.AN_MAC_DINH) and set(d['an_san']) <= set(T.ALL_COLUMNS)      # cột ẩn sẵn như trang trên máy
+    assert d['an_san'] == list(tio.DEFAULT_HIDDEN_COLUMNS) and set(d['an_san']) <= set(T.ALL_COLUMNS)      # cột ẩn sẵn như trang trên máy
     tu_file, _ = tio.load(so)
     for x, f in zip(d['dong'], tu_file):
         assert {k: v for k, v in x.items() if k not in ('id', 'tab', 'phien_ban', '_mo')} == f and x['phien_ban'] == 1 and x['tab'] == T.TRACKER_SHEET

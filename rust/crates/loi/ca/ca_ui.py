@@ -74,7 +74,7 @@ def du_tham_so(ten, f, a, k):
         if t['source'] is None:
             return None
         dl, canh = t['source']
-        return [t['rows'], None if dl is None else {'ten': dl.ten, 'ma': dl.ma, 'to_thua': dl.sheet_parcel}, canh]
+        return [t['rows'], None if dl is None else {'ten': dl.name, 'ma': dl.code, 'to_thua': dl.sheet_parcel}, canh]
     if ten == 'lap_bang':
         thua = [(x.get('to') or '', x.get('thua') or '') for _, r in t['don_ds'] for x in r.get('thua') or []]
         ds[2] = {f'{a}|{b}': t['ma_cua'](a, b) for a, b in thua}

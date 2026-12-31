@@ -133,7 +133,7 @@ def scan(session_factory, store=None):
     try:
         with session_factory.begin() as session:
             changed = V.return_overdue(session)
-        changed += viec_tam.clean(session_factory, getattr(store, 'goc', None))
+        changed += viec_tam.clean(session_factory, getattr(store, 'root', None))
     except Exception:                                   # noqa: BLE001 — quét hỏng không được làm chết vòng nhận việc
         logger.exception('quét hàng đợi hỏng')
         return 0

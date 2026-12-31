@@ -335,7 +335,7 @@ def run_script(command, root, locality_code, keep, new_row=None):
     proc = subprocess.Popen([sys.executable, '-X', 'utf8', *command], cwd=str(PROJECT_ROOT), env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=has)
     keep.on_lost.append(lambda: build_tree(proc))
-    write = getattr(keep, 'ghi', None)                    # nhật ký chạy trực tiếp (GiuViec gửi dần lên máy chủ), bỏ đường dẫn vùng tạm như log_gon
+    write = getattr(keep, 'write', None)                    # nhật ký chạy trực tiếp (GiuViec gửi dần lên máy chủ), bỏ đường dẫn vùng tạm như log_gon
     bo = [x for x in dict.fromkeys((str(root), str(root).replace('\\', '/')))] if root is not None else []
     row = []
     for d in proc.stdout:
