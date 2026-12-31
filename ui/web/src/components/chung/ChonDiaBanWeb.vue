@@ -44,8 +44,8 @@ const capXa = computed(() => dangChon.value?.cap_xa ?? '')
 const tdp = computed(() => nc.value?.tdp ?? '')
 // thôn đang chọn mà danh sách chưa có (chưa đọc xong / mất mạng lúc đọc): vẫn có trong ô để thấy đang ở thôn nào và đổi về cả xã được
 const dsThon = computed(() => (tdp.value && !web.dsThon.includes(tdp.value) ? [...web.dsThon, tdp.value] : web.dsThon))
-// "(cả xã)" / "(cả phường)" theo cấp của địa bàn (27/11/2026 — phường không có thôn); cấp khác / chưa biết giữ "(cả xã)"
-const caXa = computed(() => chu(capXa.value === 'Phường' ? 'chung.ca_phuong' : 'chung.ca_xa'))
+// "(cả xã)" / "(cả phường)" / "(cả đặc khu)" theo cấp thật của địa bàn (#1677); chưa biết cấp giữ "(cả xã)"
+const caXa = computed(() => chu(capXa.value === 'Phường' ? 'chung.ca_phuong' : capXa.value === 'Đặc khu' ? 'chung.ca_dac_khu' : 'chung.ca_xa'))
 const luaChonThon = computed(() => [{ label: caXa.value, value: GIA_TRI_CA_XA }, ...dsThon.value.map(t => ({ label: t, value: t }))])
 const nhan = computed(() => (dangChon.value ? [dangChon.value.ten_xa, tdp.value].filter(Boolean).join(' · ') : chu('chung.chua_co_dia_ban')))
 

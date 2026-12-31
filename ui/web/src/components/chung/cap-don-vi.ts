@@ -31,8 +31,10 @@ export const chuThon = (capXa?: string | null): string =>
 export const chuThonNho = (capXa?: string | null): string =>
   ngonNgu.value === 'vi' ? chuThon(capXa).toLowerCase().replace('tdp', 'TDP') : chuThon(capXa).toLowerCase()
 
-/** "cả phường" khi địa bàn là phường, còn lại "cả xã" (28/11/2026 — như config.chu_ca_xa); ô Báo cáo của, ô Xem theo. */
-export const chuCaXa = (capXa?: string | null): string => chu(capXa === 'Phường' ? 'cap.ca_phuong' : 'cap.ca_xa')
+/** "cả phường" / "cả đặc khu" theo cấp thật của địa bàn, còn lại "cả xã" (#1677 — đặc khu không gọi là xã);
+ *  ô Báo cáo của, ô Xem theo, ô Phạm vi bản đồ. */
+export const chuCaXa = (capXa?: string | null): string =>
+  chu(capXa === 'Phường' ? 'cap.ca_phuong' : capXa === 'Đặc khu' ? 'cap.ca_dac_khu' : 'cap.ca_xa')
 
 /** Bảng nhiều địa bàn (trang Quản trị, Tiến độ): mọi dòng cùng cấp → cấp đó; lẫn xã với phường / không dòng nào → '' (chữ chung
  *  'Thôn / TDP' khi đưa vào `chuThon`). */
