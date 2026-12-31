@@ -116,4 +116,10 @@ describe('khả năng truy cập: forced-colors (Windows High Contrast)', () => 
     expect(khoi).toContain('[aria-selected="true"]')
     expect(khoi).toContain('forced-color-adjust: none')
   })
+
+  it('điều khiển gốc + con trỏ nhập chữ theo token chính sáng/tối, không xanh mặc định (#1047)', () => {
+    const khoi = /html, body \{([\s\S]*?)\n\}/.exec(mainCss)?.[1] ?? ''
+    expect(khoi).toContain('accent-color: var(--gtdd-chinh)')
+    expect(khoi).toContain('caret-color: var(--gtdd-chinh)')
+  })
 })
