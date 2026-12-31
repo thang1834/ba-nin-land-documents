@@ -126,7 +126,7 @@ def _bang_kho(tmp_path):
 
 
 def _so_tep(a, b):
-    assert so_xlsx.so(a, b) == []
+    assert so_xlsx.number_of(a, b) == []
 
 
 # ---------------------------------------------------------------- đọc

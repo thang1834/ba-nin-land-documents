@@ -362,12 +362,12 @@ def apply_ledger(session, locality_id, number):
     result = {'sua': 0, 'them': 0, 'giu_cua_nguoi_khac': 0}
     for tab in T.SHEETS_PARCEL:
         change = {}
-        for key, cell in number.doi[tab].items():
-            old = number.goc[tab][key]
+        for key, cell in number.change[tab].items():
+            old = number.root[tab][key]
             other = {c: v for c, v in cell.items() if v != old.get(c, '')}
             if other:
                 change[key] = (old, other)
-        _apply_tab(session, locality_id, tab, change, list(number.moi.values()) if tab == T.OCR_SHEET else [], result)
+        _apply_tab(session, locality_id, tab, change, list(number.new.values()) if tab == T.OCR_SHEET else [], result)
     session.flush()
     return result
 

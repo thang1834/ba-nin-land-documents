@@ -140,7 +140,7 @@ def test_chung_quyen_kem_trang_15a(may_khach, xem, dia_ban):
 
 @pytest.mark.chi_python('monkeypatch create_form cho hỏng')
 def test_mau_hong_422_khong_lo_loi(may_khach, xem, dia_ban, monkeypatch):
-    DD = ND.loi()[0]
+    DD = ND.error()[0]
     monkeypatch.setattr(DD, 'create_form', lambda *a, **k: (_ for _ in ()).throw(KeyError('word/document.xml')))
     r = may_khach.post(_url(dia_ban, 'xem-truoc'), headers=xem, json=_don())
     assert r.status_code == 422 and r.json()['ma'] == 'mau_loi' and 'KeyError' not in r.text
@@ -169,7 +169,7 @@ def test_pdf_loi_trinh_duyet_422(may_khach, xem, dia_ban, gia_lap):
 
 def test_pdf_that_mot_trang(may_khach, xem, dia_ban):
     """Trình duyệt thật của máy (Edge trên Windows, Chromium trên máy chủ Linux): đơn đất ở một thửa ra đúng một trang A4."""
-    if not ND.loi()[0].find_browser():
+    if not ND.error()[0].find_browser():
         pytest.skip('máy không có Edge / Chrome / Chromium')
     from pypdf import PdfReader
     r = may_khach.post(_url(dia_ban, 'pdf'), headers=xem, json=_don())
@@ -230,7 +230,7 @@ def test_csp_web_cho_dung_script_ban_xem_truoc():
     import hashlib
 
     from trung_tam import bao_mat
-    DD = ND.loi()[0]
+    DD = ND.error()[0]
     doc = DD.create_form('dat_o', {'kinh_gui': 'Ủy ban nhân dân xã Thử', 'dia_danh': 'Thử'})
     bam = set()
     for tu_in in (False, True):
@@ -587,7 +587,7 @@ def test_sua_don_dien_thoai_gui_tren_web(may_khach, nv, dia_ban, kho, pdf_gia):
     assert mo['phien']['anh'] == {'chu_ky': {'cat': False}} and mo['phien']['cccd']['ho_ten'] == 'Trần Thị Điện'
     # hộp Lưu khi sửa: đơn đã có GT.pdf → không nhắc "chưa có ảnh CCCD" (lưu không gửi GT mới thì GT cũ giữ nguyên)
     than = {**_don(ho_ten='Trần Thị Sửa'), 'don_id': mo['phien']['id'], 'thon': 'Một', 'chi_kiem': True}
-    the = ND.loi()[1].NO_ID_CARD_WARNING
+    the = ND.error()[1].NO_ID_CARD_WARNING
     assert the in may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json=than).json()['canh_bao']
     k = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json={**than, 'sua_id': mo['id']}).json()
     assert the not in k['canh_bao'] and k['da_co'] is None and k['ma'] == MA_DT
@@ -654,7 +654,7 @@ def test_sua_don_dien_thoai_tach_gt_thanh_hai_mat_the(may_khach, nv, dia_ban, kh
     gia_lap.dat('split_pdf', don=b64(b'%PDF don moi'), gt=b64(b'%PDF gt moi'))
     than = {**_don(), 'don_id': mo['phien']['id'], 'thon': 'Một', 'sua_id': mo['id']}
     k = may_khach.post(_url(dia_ban, 'dung-don'), headers=nv, json=than).json()
-    assert ND.loi()[1].NO_ID_CARD_WARNING not in k['canh_bao'] and k['tep']['truoc'] and k['tep']['sau'] and k['tep']['cccd']
+    assert ND.error()[1].NO_ID_CARD_WARNING not in k['canh_bao'] and k['tep']['truoc'] and k['tep']['sau'] and k['tep']['cccd']
     r = _luu_don(may_khach, nv, dia_ban, mo['phien']['id'], ma_khach=mo['ma_khach'], o_nhap=mo['form'], phien_ban=mo['phien_ban'])
     assert r.status_code == 200, r.text
     j = r.json()
@@ -673,7 +673,7 @@ def test_tach_gt_trang_khong_phai_the_thi_cat_nhu_anh_chup(may_khach, nv, dia_ba
 
 
 def test_card_images_from_gt_pdf_lay_anh_nhung_va_ti_le_the():
-    F = ND.loi()[1]
+    F = ND.error()[1]
     from PIL import Image
     ra = F.card_images_from_gt_pdf(_gt_anh((1012, 638), (1012, 638), (1012, 638)))
     assert [(Image.open(io.BytesIO(b)).size, la) for b, la in ra] == [((1012, 638), True)] * 2      # chỉ hai trang đầu
@@ -816,7 +816,7 @@ def test_bo_sung_cccd_don_da_chuyen_ve_da_luu_va_tu_choi_don_da_huy(may_khach, n
 # ------------------------------------------------------------------------------------------------------------ đơn và phiên OCR (18/11/2026)
 def _phien_ddk(phien, db, ma, tep_id=None, thon='Một'):
     """Kết quả OCR giả của một hồ sơ trong phiên ddk_<thôn> trên máy chủ: bản ghi hồ sơ (+ tệp GCN) và một dòng rà soát Đã kiểm."""
-    cfg = ND.TN.loi()[0]
+    cfg = ND.TN.error()[0]
     from sqlalchemy import select
     po = phien.execute(select(M.OcrSession).where(M.OcrSession.dia_ban_id == db.id, M.OcrSession.ma == cfg.dkdd_session_of(thon))).scalar()
     if po is None:

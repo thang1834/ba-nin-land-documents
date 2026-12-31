@@ -107,14 +107,14 @@ NO_BROWSER_MESSAGE = ('Máy chủ chưa cài trình duyệt để tạo PDF — 
                          'rồi chọn máy in "Lưu dưới dạng PDF".')
 
 
-def loi():
-    """→ (core.don_dang_ky, core.nhap_don_form, core.thong_bao) — mã dùng chung với giao diện trên máy (RS.loi nạp sys.path ui/ + scripts/)."""
+def error():
+    """→ (core.don_dang_ky, core.nhap_don_form, core.thong_bao) — mã dùng chung với giao diện trên máy (RS.error nạp sys.path ui/ + scripts/)."""
     RS.error()
     from core import don_dang_ky, nhap_don_form, thong_bao
     return don_dang_ky, nhap_don_form, thong_bao
 
 
-_, _F, _ = loi()
+_, _F, _ = error()
 
 
 class DonWeb(_F.FormBody):

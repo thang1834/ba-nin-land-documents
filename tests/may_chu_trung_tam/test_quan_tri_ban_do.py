@@ -144,7 +144,7 @@ def test_day_len_giu_bo_lam_tren_web(tren_may_chu, ban_do_gia, tmp_path, may_kha
     # đẩy lại không cờ: vẫn giữ (dấu web còn), không lỗi
     assert len([s for s in _day(may_khach, admin, tmp_path) if s.startswith('• bản đồ — bộ')]) == 4
 
-    da_in = _day(may_khach, admin, tmp_path, ghi_de_bo_ban_do=True)
+    da_in = _day(may_khach, admin, tmp_path, overwrite_remove_map=True)
     assert not [s for s in da_in if s.startswith('• bản đồ — bộ')], da_in
     tq = get('tong-quan')
     assert tq['bo']['chinh'] == 'xa_moi'

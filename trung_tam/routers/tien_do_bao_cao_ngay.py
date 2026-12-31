@@ -241,7 +241,7 @@ class DatabaseSource:
 
     def modified_at(self):
         """Lúc file báo cáo đổi lần cuối (giờ Việt Nam, không múi); chưa có file → None."""
-        return TDR._as_vietnam_time(self.gd.execute(select(M.LocalityFile.modified_at).where(M.LocalityFile.dia_ban_id == self.db.id,
+        return TDR._as_vietnam_time(self.gd.execute(select(M.LocalityFile.sua_luc).where(M.LocalityFile.dia_ban_id == self.db.id,
                                                                          M.LocalityFile.duong == self.duong)).scalar())
 
     def read_report(self):
@@ -356,7 +356,7 @@ def hen_dong_bo(session, id_):
 
 
 def _report_sha(session, id_):
-    dong = TDB.one_file(session, id_, f'{REPORT_DIR}/{_core_modules()[0].BAO_CAO_NGAY_FILE}')
+    dong = TDB.one_file(session, id_, f'{REPORT_DIR}/{_core_modules()[0].DAILY_REPORT_FILE}')
     return dong[1] if dong is not None else None
 
 
@@ -405,12 +405,12 @@ def dong_bo_nen(app, id_):
     try:
         with app.state.session_factory() as session:
             db = session.get(M.Locality, id_)
-            dong = TDB.one_file(session, id_, f'{REPORT_DIR}/{_core_modules()[0].BAO_CAO_NGAY_FILE}')
+            dong = TDB.one_file(session, id_, f'{REPORT_DIR}/{_core_modules()[0].DAILY_REPORT_FILE}')
             ten = db.ten_xa if db else ''
 
         def sha256():                           # đọc lại khi tới lượt: hai lần sửa gần nhau thì lượt sau không đưa bản cũ
             with app.state.session_factory() as session:
-                return (TDB.one_file(session, id_, f'{REPORT_DIR}/{_core_modules()[0].BAO_CAO_NGAY_FILE}') or dong)[1]
+                return (TDB.one_file(session, id_, f'{REPORT_DIR}/{_core_modules()[0].DAILY_REPORT_FILE}') or dong)[1]
         if dong is not None:
             BCD.sync(app.state.engine, app.state.drive_store(), app.state.file_store, id_, ten, sha256)
     except Exception:                           # Drive chậm / hết hạn mức / token hết hiệu lực: không làm hỏng gì, chỉ ghi log

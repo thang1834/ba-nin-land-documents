@@ -270,7 +270,7 @@ def _so_lam(thu, tmp_path, vao, viec):
     wb.save(f_py)
     f_v.write_text(json.dumps(viec, ensure_ascii=False), encoding='utf-8')
     thu('lam', vao or '-', f_v, f_rs)
-    assert so_xlsx.so(f_py, f_rs) == []
+    assert so_xlsx.number_of(f_py, f_rs) == []
     _so_doc(thu, f_rs)
     for a, b in zip(openpyxl.load_workbook(f_py, read_only=True).worksheets, openpyxl.load_workbook(f_rs, read_only=True).worksheets):
         assert a.calculate_dimension() == b.calculate_dimension(), a.title      # read_only đệm dòng theo <dimension>

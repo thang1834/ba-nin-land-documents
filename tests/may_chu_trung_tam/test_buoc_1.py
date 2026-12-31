@@ -602,7 +602,7 @@ def test_nhat_ky_buoc_1_tren_may_chu_va_huy(phien, may_khach, vao, goc, kho, tho
         return 0, 'xong'
     with pytest.raises(ApiError) as e:
         _lam(app_thu, kho, chay)
-    assert e.value.ma == V.LOST_JOB
+    assert e.value.code == V.LOST_JOB
     r = thay['dang']
     assert (r['nguon'], r['trang_thai'], r['thong_bao']) == ('truc_tiep', 'dang_lam', buoc_1.RUNNING_MESSAGE)
     assert [(d['so'], d['chu'], d['lop']) for d in r['dong']] == [(1, '[BƯỚC 1] Đọc file', 'step'),

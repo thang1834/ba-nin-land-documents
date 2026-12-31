@@ -822,7 +822,7 @@ def step1_context(session, store, locality, new=''):
     data, ng = BOOKS.read_done(session, locality.id)
     return {'danh_sach': items, 'tdp_theo_file': commands.tdp_from_file(items, new),
             'da_lam': {'co': data is not None, 'ten': ng.ten if ng else '', 'sheet': ng.sheet if ng else '',
-                       'so_ma': len(data.ma) if data else 0, 'so_thua': len(data.sheet_parcel) if data else 0}}
+                       'so_ma': len(data.code) if data else 0, 'so_thua': len(data.sheet_parcel) if data else 0}}
 
 
 def step1_params(session, locality, store=None, type='phan_loai', batch='', new='', old='', already_process='', already_process_sheet='', tdp='',

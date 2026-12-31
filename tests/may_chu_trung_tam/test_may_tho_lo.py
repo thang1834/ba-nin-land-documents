@@ -106,7 +106,7 @@ def test_hai_lo_chay_chong_nhau_bao_xong_lan_luot_giu_phan_cua_ca_hai(phien, may
         assert (r.status_code, r.json()['ma'], r.json()['hien_tai']['id']) == (409, 'da_co', cac[0]['id'])
     with pytest.raises(ApiError) as e:
         TN.check_ocring(phien, db_id, ['Thôn A'], 'gcn')
-    assert e.value.ma == 'dang_ocr'
+    assert e.value.code == 'dang_ocr'
 
     v1 = kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']
     v2 = kh.post('/api/v1/viec/nhan', json={'loai': ['ocr']}).json()['viec']

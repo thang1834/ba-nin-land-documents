@@ -122,7 +122,7 @@ def cai(gl, dat):
     from trung_tam import tiep_nhan as TN
     from trung_tam import xac_thuc
     from trung_tam.routers import nhap_don as ND
-    DD, cccd, goi_y_ma, anh = ND.loi()[0], TN.mod('cccd'), TN.mod('goi_y_ma'), TN.mod('anh')
+    DD, cccd, goi_y_ma, anh = ND.error()[0], TN.mod('cccd'), TN.mod('goi_y_ma'), TN.mod('anh')
     b = base64.b64decode
 
     def gia(mod, ten, tra, ghi):

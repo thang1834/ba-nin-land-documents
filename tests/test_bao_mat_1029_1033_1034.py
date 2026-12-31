@@ -297,7 +297,7 @@ def test_than_tam_ghi_theo_khuc_dem_byte_thuc_va_don_dep():
         with pytest.raises(ApiError) as loi:
             async with TL.temp_body(YeuCauGia([b'abc', b'def']), 5, qua_lon) as (tam, _co, _sha):
                 pass
-        assert loi.value.status == 413 and loi.value.ma == 'tep_qua_lon'
+        assert loi.value.status == 413 and loi.value.code == 'tep_qua_lon'
         # ngắt giữa chừng: lỗi nổi lên, tệp tạm bị xóa (kiểm qua thư mục tạm không còn banin_than_ mới)
         import glob
         import tempfile

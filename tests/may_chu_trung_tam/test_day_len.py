@@ -414,7 +414,7 @@ def test_day_bao_cao_da_xuat_va_moc_de_tien_do_ban_web_du_so(phien, may_khach, v
     assert any('mốc chụp trang Tiến độ: 1 ngày trên máy này — thêm 1, máy chủ đã có 0' in s for s in da_in)
     db = phien.execute(select(M.Locality)).scalar_one()
     po = phien.execute(select(M.OcrSession)).scalar_one()
-    bc = {b.name: b for b in phien.execute(select(M.Report)).scalars()}
+    bc = {b.ten: b for b in phien.execute(select(M.Report)).scalars()}
     assert set(bc) == {f'{BC_A}.xlsx', f'{BC_B}.xlsx', f'{BC_GOM}.xlsx'}                         # _recalc_check không phải báo cáo
     a, b, gom = bc[f'{BC_A}.xlsx'], bc[f'{BC_B}.xlsx'], bc[f'{BC_GOM}.xlsx']
     assert (a.duong_dan, a.phien_ocr_id, a.cac_phien, a.viec_id) == (f'dot/{PHIEN_MAY}/bao_cao/{BC_A}.xlsx', po.id, [], None)
@@ -426,7 +426,7 @@ def test_day_bao_cao_da_xuat_va_moc_de_tien_do_ban_web_du_so(phien, may_khach, v
     assert (a.kiem['bao_cao'], a.kiem['mau'], a.kiem['ra_soat'], a.kiem['kiem_cong_thuc']) == \
         ('a.xlsx', 'mau.xlsx', 'ra_soat.xlsx', {'dat': True, 'engine': 'soffice.exe', 'loi': []})
     assert a.kiem['thong_bao'] == {'tep': 'tb.docx', 'cap': [{'nam': 2026, 'so': 7, 'ma': 'HS1'}]} and a.kiem['xuat_ho_so'] == {'cach': 'chung'}
-    assert gom.kiem['ra_soat'] == [f'{PHIEN_MAY}/ra_soat.xlsx'] and b.check_exists == {} and a.tham_so == {'nguon': 'may_quan_tri'}
+    assert gom.kiem['ra_soat'] == [f'{PHIEN_MAY}/ra_soat.xlsx'] and b.kiem == {} and a.tham_so == {'nguon': 'may_quan_tri'}
     assert phien.execute(select(M.ProgressMilestone.ngay, M.ProgressMilestone.du_lieu)).all() == \
         [(date(2026, 11, 10), {'luc': '2026-11-10T17:00:00', 'tong': {'da_kiem': 1, 'da_ocr': 1}, 'thon': {}})]
 

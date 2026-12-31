@@ -404,17 +404,17 @@ def bao_cao(id_: int, payload: CacBaoCaoVao, request: Request, user: CurrentUser
         try:
             luc = datetime.fromisoformat(b.luc)
         except ValueError:
-            raise ApiError(422, INVALID_DATA, f'Giờ xuất của báo cáo {b.name} sai dạng.', truong='bao_cao') from None
+            raise ApiError(422, INVALID_DATA, f'Giờ xuất của báo cáo {b.ten} sai dạng.', truong='bao_cao') from None
         ma_phien = cfg.nfc(b.phien)
         gia_tri = {'phien_ocr_id': cua_phien[ma_phien] if ma_phien else None, 'cac_phien': [] if ma_phien else b.cac_phien,
                    'tep_id': TDB.file_id(session, b.sha256, store.open_file(b.sha256).stat().st_size),
                    'kiem': {k: {a: x for a, x in v.items() if a != 'tep_id'} if k in ('thong_bao', 'xuat_ho_so') and isinstance(v, dict) else v
-                            for k, v in b.check_exists.items()},
+                            for k, v in b.kiem.items()},
                    'tao_luc': luc.replace(tzinfo=SS.VN_TIME) if luc.tzinfo is None else luc}
-        duong = f'dot/{ma_phien}/bao_cao/{b.name}' if ma_phien else f'bao_cao_ocr/{b.name}'
+        duong = f'dot/{ma_phien}/bao_cao/{b.ten}' if ma_phien else f'bao_cao_ocr/{b.ten}'
         report = session.execute(select(M.Report).where(M.Report.dia_ban_id == id_, M.Report.duong_dan == duong).with_for_update()).scalar()
         if report is None:
-            session.add(M.Report(dia_ban_id=id_, ten=b.name, duong_dan=duong, tham_so={'nguon': ADMIN_MACHINE_SOURCE}, **gia_tri))
+            session.add(M.Report(dia_ban_id=id_, ten=b.ten, duong_dan=duong, tham_so={'nguon': ADMIN_MACHINE_SOURCE}, **gia_tri))
             kq['them'] += 1
         elif (report.tham_so or {}).get('nguon') != ADMIN_MACHINE_SOURCE:
             kq['giu_may_chu'].append(duong)
@@ -426,7 +426,7 @@ def bao_cao(id_: int, payload: CacBaoCaoVao, request: Request, user: CurrentUser
             kq['khong_doi'] += 1
         session.flush()
     if kq['them'] or kq['sua']:
-        _log_upload(session, user, 'bao_cao', id_, {**kq, 'bao_cao': [b.name for b in payload.bao_cao][:50]})
+        _log_upload(session, user, 'bao_cao', id_, {**kq, 'bao_cao': [b.ten for b in payload.bao_cao][:50]})
         dong_bo.emit(session, 'sua', 'bao_cao', id_, id_, {'them': kq['them'], 'sua': kq['sua']})
     return kq
 

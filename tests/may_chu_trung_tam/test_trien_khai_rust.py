@@ -507,8 +507,8 @@ def test_kiem_rust_chay_thu_tung_nhi_phan_bang_nguoi_dung_banin(tmp_path, monkey
     d = _bo(tmp_path / 'ban')
     goi = []
 
-    def gia(lenh, env_them=None, cwd=None, timeout=120):
-        goi.append((lenh, env_them))
+    def gia(lenh, env_add=None, cwd=None, timeout=120):
+        goi.append((lenh, env_add))
         return subprocess.CompletedProcess(lenh, 1 if 'buoc-0' in lenh and hong else 0, 'Python 3.12.3 120 hàm\n', 'lỗi giả')
     monkeypatch.setattr(vh, '_run_banin', gia)
     monkeypatch.setattr(vh, 'try_gate', lambda f, ma=None: (True, 'suc-khoe 200 qua cửa'))

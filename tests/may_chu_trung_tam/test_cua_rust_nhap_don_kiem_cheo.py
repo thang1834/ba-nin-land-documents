@@ -238,7 +238,7 @@ def test_hang_chep_tay_khop_ban_python():
 
     from trung_tam import nhat_ky_xem as X
     from trung_tam.routers import nhap_don as ND
-    DD, F, _ = ND.loi()
+    DD, F, _ = ND.error()
     import config
     src = Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src'
     xuat = (src / 'tuyen_ghi/nhat_ky_xuat.rs').read_text('utf-8')

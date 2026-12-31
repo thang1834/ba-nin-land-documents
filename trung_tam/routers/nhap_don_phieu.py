@@ -58,7 +58,7 @@ def _render_form(payload):
 
 
 def _form_html(document, name):
-    return ND.loi()[0].form_html(document, name.removesuffix('.docx'), font='Times New Roman')
+    return ND.error()[0].form_html(document, name.removesuffix('.docx'), font='Times New Roman')
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua')
@@ -72,7 +72,7 @@ def phieu(id_: int, payload: Phieu, user: CurrentUser = SIGN_IN, session: Sessio
 def word(id_: int, payload: Phieu, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     ND._require_locality(session, user, id_, 'xem')
     document, name = _render_form(payload)
-    core = ND.loi()[0]
+    core = ND.error()[0]
     return ND._download_response(core.docx_bytes(document), core.MIME_DOCX, name, 'Phieu_ke_thua.docx')
 
 
@@ -110,7 +110,7 @@ def _read_form(session, user, id_, files):
     except ApiError:                                      # 503 qua_tai: đủ tiến trình con giải mã PDF đang chạy
         raise
     except Exception as error:  # noqa: BLE001 — lỗi lạ khi đọc: câu tiếng Việt, không 500
-        raise ApiError(422, 'khong_doc_duoc', f'Không đọc được phiếu: {ND.loi()[2].message_from_error(error)}') from None
+        raise ApiError(422, 'khong_doc_duoc', f'Không đọc được phiếu: {ND.error()[2].message_from_error(error)}') from None
     finally:
         _READ_SEMAPHORE.release()
     NK.write(session, user, 'doc', 'phieu_ke_thua', after={'so_trang': result.get('so_trang'), 'so_dong': len(result.get('dong') or [])}, locality_id=id_)

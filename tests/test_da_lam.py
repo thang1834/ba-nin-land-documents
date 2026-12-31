@@ -60,7 +60,7 @@ def test_doc_file_mau_moi(tmp_path):
     for so_tt_bang_cot in (False, True):
         p = bieu1_moi(tmp_path / f'b{so_tt_bang_cot}.xlsx', DONG, ubnd=[(234.0, 133.0), ('234', '298')], so_tt_bang_cot=so_tt_bang_cot)
         dl = da_lam.read_file(p)
-        assert len(dl) == 2 and dl.row_count == 6 and dl.row_count_has_key == 6, (dl.ma, dl.sheet_parcel)
+        assert len(dl) == 2 and dl.row_count == 6 and dl.row_count_has_key == 6, (dl.code, dl.sheet_parcel)
         assert '21_22' not in dl.sheet_parcel and '22_23' not in dl.sheet_parcel                      # dòng số thứ tự cột không thành thửa
         assert not any(d['ma'].startswith('Số') for ds in dl.code.values() for d in ds)        # tiêu đề lặp cuối file bị bỏ
         assert dl.has_code('AA 000001') and dl.has_code('aa 000001') and dl.has_code(' AA   000001 ') and not dl.has_code('UBND xã')

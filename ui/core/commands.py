@@ -204,7 +204,7 @@ def unit_summary(unit_status, session_code, force=False, done_list=None, retry_i
         stat_boxes.append({'nhan': 'Chưa OCR xong', 'gia_tri': unfinished_count, 'goi_y': 'Còn trang chưa OCR được — OCR mới OCR lại cả hồ sơ'})
     if done_map:
         stat_boxes.append({'nhan': 'Đã làm (Biểu 1)', 'gia_tri': len(done_map),
-                     'goi_y': f'Hồ sơ có mã trong {done_list.ten} — không OCR (Tùy chọn → Kể cả hồ sơ đã làm để OCR)'})
+                     'goi_y': f'Hồ sơ có mã trong {done_list.name} — không OCR (Tùy chọn → Kể cả hồ sơ đã làm để OCR)'})
     if unit_status.get('thay'):
         stat_boxes.append({'nhan': 'Có PDF mới', 'gia_tri': len(unit_status['thay']),
                      'goi_y': 'Hồ sơ đã OCR mà thư mục nguồn có PDF bản đã OCR không có (ví dụ GT bổ sung sau) — OCR mới bỏ qua; '
