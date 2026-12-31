@@ -92,17 +92,17 @@ bang_duong!(
 bang_duong!(
     /// Đường dẫn của một phiên (dot/<mã phiên>/…).
     Phien {
-        dot = "DOT",
-        phan_loai = "PHAN_LOAI",
-        bieu_mau = "BIEU_MAU",
-        ho_so = "HO_SO",
+        dot = "BATCH",
+        phan_loai = "CLASSIFICATION",
+        bieu_mau = "FORM",
+        ho_so = "DOSSIER",
         manifest = "MANIFEST",
-        tong_ket = "TONG_KET",
-        ra_soat = "RA_SOAT",
-        bao_cao = "BAO_CAO",
-        danh_gia = "DANH_GIA",
+        tong_ket = "SUMMARY",
+        ra_soat = "REVIEW",
+        bao_cao = "REPORT",
+        danh_gia = "EVALUATION",
         log = "LOG",
-        ra_soat_backup = "RA_SOAT_BACKUP",
+        ra_soat_backup = "REVIEW_BACKUP",
     }
 );
 
