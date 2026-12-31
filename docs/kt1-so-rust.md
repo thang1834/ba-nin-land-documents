@@ -52,9 +52,9 @@ sudo journalctl -u banin-cua --no-pager -o short-iso > cua.log
 python3 scripts/kt1_so.py --nhat-ky cua.log --kt1-csv kt1.csv
 # Checking đọc máy: cùng kết luận gate dạng JSON (đủ 5 tuyến ứng viên, tuyến chưa có hàng đếm hiện 0)
 python3 scripts/kt1_so.py --kt1-csv kt1.csv --json
-
-Ô đếm trống/thiếu cột trong CSV bị từ chối (mã thoát 2, 31/12/2026 #1073): ô trống không phải 0 — hàng xuất cụt cột `so_lech`/`so_5xx` mà tính 0 thì gate trông sạch giả. Tệp đầu vào không đọc được cũng mã 2 kèm đường dẫn, `--dia-ban` phải ≥ 1.
 ```
+
+Ô đếm trống/thiếu cột trong CSV bị từ chối (mã thoát 2, 31/12/2026 #1073): ô trống không phải 0 — hàng xuất cụt cột `so_lech`/`so_5xx` mà tính 0 thì gate trông sạch giả. Hàng trùng khóa chính `(tuyen, ngay, nguon)` của `kt1_so_ngay` cũng bị từ chối cùng mã 2: một lần xuất đúng không thể có hai hàng cùng khóa, nên trùng là xuất/gộp hai lượt chồng nhau — cộng dồn sẽ thổi phồng `so_khop` (12 lượt xuất trùng thành 24, gate ĐẠT giả); hai nguồn `that` + `kiem_soat` cùng ngày vẫn gộp bình thường. Tệp đầu vào không đọc được cũng mã 2 kèm đường dẫn, `--dia-ban` phải ≥ 1.
 
 Thêm `--so-do-csv <file>` (CSV xuất từ bảng `so_do_tuyen`: tuyen,so_yeu_cau,loi_5xx) để đối chiếu số yêu cầu từ lần cửa khởi động gần nhất — đó không phải số lượt so khớp, chỉ để kiểm chéo.
 
