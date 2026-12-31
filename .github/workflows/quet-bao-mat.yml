@@ -21,6 +21,13 @@ concurrency:
 jobs:
   quet:
     name: gitleaks + cargo/pip/npm audit (gồm vo_app) + Semgrep
+    # rustsec/audit-check tạo check-run kết quả nên job cần checks: write;
+    # thiếu quyền này cargo audit vo_app đỏ "Resource not accessible by
+    # integration" dù không có lỗ hổng (Quét bảo mật #5/#6, #1720).
+    permissions:
+      contents: read
+      issues: write
+      checks: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
