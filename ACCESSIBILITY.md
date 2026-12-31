@@ -19,6 +19,9 @@ We aim for **WCAG 2.2 level AA** on the web interface (`ui/web`):
 - Layouts reflow without horizontal scrolling at 200% zoom on common screen
   sizes; tables page at 15 rows by default to keep scanning manageable.
 - Motion respects `prefers-reduced-motion` where animation is decorative.
+- Windows High Contrast (`forced-colors: active`) keeps a system-color focus
+  outline, selection and selected-item marker; scanned images and the map
+  canvas keep their real colors because status color there is data.
 
 ## Known limitations
 
