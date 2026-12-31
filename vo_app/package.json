@@ -48,7 +48,8 @@
     "vue-demi@0.14.10": true
   },
   "overrides": {
-    "esbuild": "^0.28.2"
+    "esbuild": "^0.28.2",
+    "ws": "8.23.4"
   },
   "license": "SEE LICENSE IN LICENSE"
 }

@@ -158,9 +158,9 @@ pub struct KeHoachChep {
 /// Đĩa nhìn từ kế hoạch: file có sẵn (`la_tep`, `da_co`) cộng file đã định chép
 pub struct Dia<'a> {
     /// `p.is_file()`
-    pub la_tep: &'a dyn Fn(&Path) -> bool,
+    la_tep: &'a dyn Fn(&Path) -> bool,
     /// `p.exists()`
-    pub da_co: &'a dyn Fn(&Path) -> bool,
+    da_co: &'a dyn Fn(&Path) -> bool,
     se_co: HashSet<String>,
 }
 
@@ -171,6 +171,11 @@ impl<'a> Dia<'a> {
             da_co,
             se_co: HashSet::new(),
         }
+    }
+
+    /// File nguồn có thật trên đĩa không (`p.is_file()` của bản Python).
+    pub fn la_tep(&self, p: &Path) -> bool {
+        (self.la_tep)(p)
     }
 
     fn co(&self, p: &Path) -> bool {
@@ -195,7 +200,7 @@ pub fn ke_hoach_thu_muc_ho_so(tep: &TepHoSo, dich: &Path, cach: &str, dia: &mut 
         let ten_ma = ten_an_toan(ma);
         let mut co = false;
         for p in ds {
-            if !(dia.la_tep)(p) {
+            if !dia.la_tep(p) {
                 kh.thieu.push(p.clone());
                 continue;
             }
@@ -238,7 +243,7 @@ pub fn ke_hoach_theo_c(tep_c: &TepTheoC, dich: &Path, cach: &str, dia: &mut Dia)
         let mut ds: Vec<&(String, PathBuf)> = theo_loai.iter().collect();
         ds.sort_by(|a, b| a.0.cmp(&b.0));
         for (loai, p) in ds {
-            if !(dia.la_tep)(p) {
+            if !dia.la_tep(p) {
                 kh.thieu.push(p.clone());
                 continue;
             }

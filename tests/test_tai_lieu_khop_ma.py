@@ -128,6 +128,7 @@ CO_TAI_LIEU_KHONG_PHAI_ARGPARSE = {
     '--ignore-scripts': 'tham số của npm ci (không chạy script cài đặt, BM-3/PR #1113) trong docs/ke-hoach-cai-thien.md (BM-3)',
     '--release': 'cờ của cargo (cargo build --release …) trong docs/may-chu-trung-tam.md',
     '--version': 'tham số của cargo install (ghim đúng bản gói cài trong workflow, BM-3/#1076) trong docs/ke-hoach-cai-thien.md (BM-3)',
+    '--spec': 'tham số của pipx run (ghim == gói chạy ngay trong workflow, BM-3/#1076) trong docs/ke-hoach-cai-thien.md (BM-3)',
     '--force-reinstall': 'tham số của pip (cài lại opencv-python-headless khi mất thư mục cv2) trong cai-dat / loi-thuong-gap',
     '--no-deps': 'tham số của pip (cài lại opencv-python-headless khi mất thư mục cv2) trong cai-dat / loi-thuong-gap',
     '--basetemp': 'tham số của pytest trong docs/bao-tri.md',
