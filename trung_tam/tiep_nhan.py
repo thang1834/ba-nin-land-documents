@@ -134,7 +134,7 @@ def dossier_out(h, page, user=None, check=None):
           'ma_ung_vien': list(h.ma_ung_vien or []), 'bia_rev': h.bia_rev,
           'can_kiem': h.can_kiem, 'ly_do_kiem': h.ly_do_kiem, 'ma_nguon': h.ma_nguon, 'trang_thai': h.trang_thai,
           'ten_trang_thai': STATUS_NAME.get(h.trang_thai, h.trang_thai), 'rev': h.phien_ban, 'phien_ban': h.phien_ban,
-          'mo_lai': h.open_again, 'thieu': KT.missing(check_dict(h, page)), 'so_trang': number, 'gt_chep_tu': h.gt_chep_tu,
+          'mo_lai': h.mo_lai, 'thieu': KT.missing(check_dict(h, page)), 'so_trang': number, 'gt_chep_tu': h.gt_chep_tu,
           'trang': [page_out(t) for t in page], 'thiet_bi': {'ten': h.ten_thiet_bi}, 'gio': _hour(h.tao_luc),
           'tao_luc': h.tao_luc.isoformat() if h.tao_luc else None, 'chuyen': h.chuyen}
     if user is not None:
@@ -553,7 +553,7 @@ def complete(session, user, h):
         raise ApiError(409, 'khong_dang_chup', 'Hồ sơ đã hủy.')
     if not session.execute(select(func.count()).where(M.IntakePage.ho_so_id == h.id, M.IntakePage.loai == 'GCN')).scalar_one():
         raise ApiError(422, 'can_gcn', 'Chưa có trang GCN — chụp bìa GCN trước khi Hoàn tất.')
-    h.trang_thai, h.hoan_tat_luc, h.open_again = 'cho_chuyen', func.now(), False
+    h.trang_thai, h.hoan_tat_luc, h.mo_lai = 'cho_chuyen', func.now(), False
     if not h.ma:
         h.can_kiem = True
     _edit(h)
@@ -565,7 +565,7 @@ def reopen(session, user, h):
     if h.trang_thai in DONE:
         raise ApiError(409, 'da_chuyen', f'Hồ sơ đã {STATUS_NAME[h.trang_thai].lower()} — không mở lại được.')
     before = h.trang_thai
-    h.trang_thai, h.open_again = 'dang_chup', True
+    h.trang_thai, h.mo_lai = 'dang_chup', True
     _edit(h)
     nhat_ky.write(session, user, 'mo_lai', OBJECT, h.id, before={'trang_thai': before}, locality_id=h.dia_ban_id)
     emit(session, 'sua', h)
@@ -1193,7 +1193,7 @@ def transfer(session, store, user, locality_id, day, case_not_yet_check=False, o
                 ly_do, tt = f'Không dựng được hồ sơ: {getattr(e, "strerror", None) or "thiếu ảnh trang trong kho tệp"}', 'loi_chuyen'
         before = h.trang_thai
         if before == 'dang_chup':                    # không ai bấm Hoàn tất: chuyển là xong
-            h.hoan_tat_luc, h.open_again = func.now(), False
+            h.hoan_tat_luc, h.mo_lai = func.now(), False
         if ly_do:
             h.trang_thai, h.chuyen = tt, {'luc': datetime.now(VN_TIME).isoformat(timespec='seconds'), 'ly_do': ly_do}
         else:
