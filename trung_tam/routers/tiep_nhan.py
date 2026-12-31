@@ -196,7 +196,7 @@ def _update_record(session, user, id_, replay, action, rev=None, background=None
     if cu is not None:
         return cu
     record = TN.read(session, id_, key=True)
-    TN.check_rev(record, rev, lambda x: _record_json(session, x, user, kiem=False))
+    TN.check_rev(record, rev, lambda x: _record_json(session, x, user, with_checks=False))
     if action(record) is True and background is not None:
         _schedule_cover_read(request, background, session, record)
     return dong_bo.reply(session, replay, 200, _record_json(session, record, user))
@@ -274,7 +274,7 @@ def tim(id_: int, tu: str = Query(min_length=1, max_length=60), nguoi: int | Non
                         .order_by(M.IntakeDossier.ngay.desc(), M.IntakeDossier.id.desc()).limit(100)).scalars().all()
     trang_cua = TN.pages(session, [h.id for h in cac])
     ten = _author_names(session, cac)
-    return {'ho_so': [_record_payload(h, trang_cua[h.id], user, ten=ten) for h in cac]}
+    return {'ho_so': [_record_payload(h, trang_cua[h.id], user, names=ten) for h in cac]}
 
 
 @router.get('/dia-ban/{id_}/tiep-nhan/bo-sung')

@@ -52,7 +52,7 @@ pub async fn anh(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     .fetch_optional(&mut *g.kn)
     .await?;
     let Some(Json(lenh)) = lenh else {
-        let cau = TRIPOD_CAU.iter().find(|(k, _)| *k == "CAU_HET_HAN").map_or("", |(_, v)| v);
+        let cau = TRIPOD_CAU.iter().find(|(k, _)| *k == "SENTENCE_EXPIRED").map_or("", |(_, v)| v);
         return Err(api(StatusCode::CONFLICT, "het_han", cau, None));
     };
     if lenh.get("kieu").and_then(Value::as_str) != Some("don") {

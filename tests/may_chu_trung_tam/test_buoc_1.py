@@ -491,9 +491,9 @@ def test_nhat_ky_truc_tiep_tu_may_tho(phien, may_khach, vao, goc, kho, tho_khach
             self.gia_han_goi += 1
     cu = MayChuCu()
     g = tho.HeldJob(cu, v, paused=3600, interval_log=3600)
-    g.ghi('a\n')
+    g.write('a\n')
     g.extend_lease_now()
-    g.ghi('b\n')
+    g.write('b\n')
     assert (cu.gia_han_goi, g.send_log, g.has_pending_log()) == (1, False, False)
 
 

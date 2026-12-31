@@ -916,11 +916,19 @@ def step1_warning(session, locality, ts):
     return warn, overwrite
 
 
+_STEP1_ENTER = {'kieu': 'type', 'dot': 'batch', 'moi': 'new', 'cu': 'old', 'da_xu_ly': 'already_process',
+                'da_xu_ly_sheet': 'already_process_sheet', 'loc_chu': 'filter_owner', 'da_lam_dia_ban': 'already_work_locality'}
+
+
+def _step1_kwargs(enter):
+    return {_STEP1_ENTER.get(k, k): v for k, v in enter.items()}
+
+
 def check_step1(session, locality, store=None, **enter):
     """Kiểm lựa chọn trước khi bấm chạy (như POST /api/luong-excel/kiem-lenh của giao diện trên máy) → {'loi' (câu, '' khi chạy được),
     'truong', 'canh_bao': [câu], 'ghi_de' (phiên đã có kết quả Bước 1 — sẽ bị ghi đè)}. Không ghi gì, không xếp việc."""
     try:
-        ts = step1_params(session, locality, store, **enter)
+        ts = step1_params(session, locality, store, **_step1_kwargs(enter))
     except ApiError as e:
         return {'loi': e.message, 'truong': e.detail.get('truong', ''), 'canh_bao': [], 'ghi_de': False}
     warn, overwrite = step1_warning(session, locality, ts)
@@ -933,7 +941,8 @@ def queue_step1(session, user, locality, store=None, already_replace_overwrite=N
     da_co). da_thay_ghi_de (trang gửi mã phiên mà người dùng đã thấy câu "sẽ bị ghi đè", '' = chưa thấy; None = không kiểm — lời gọi
     cũ): phiên đã có kết quả Bước 1 mà chưa thấy cảnh báo (người khác vừa chạy Bước 1 phiên này) → 409 ghi_de_buoc1 kèm `canh_bao`, chưa
     xếp."""
-    ts = step1_params(session, locality, store, **enter)
+    already_replace_overwrite = enter.pop('da_thay_ghi_de', already_replace_overwrite)
+    ts = step1_params(session, locality, store, **_step1_kwargs(enter))
     if already_replace_overwrite is not None:
         warn, overwrite = step1_warning(session, locality, ts)
         if overwrite and already_replace_overwrite != ts['dot']:
@@ -1040,7 +1049,7 @@ def check_step0(session, locality, store, run=run_step0, **enter):
     Đường dẫn vùng tạm bỏ khỏi nhật ký; dòng "Dung lượng địa bàn" thay bằng số của máy chủ (_dung_luong)."""
     if store is None:
         raise ApiError(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp — đặt TRUNG_TAM_KHO_TEP.')
-    ts = step1_params(session, locality, store, type='phan_loai', **{k: enter.get(k, '') for k in ('dot', 'moi', 'cu', 'da_xu_ly', 'da_xu_ly_sheet')},
+    ts = step1_params(session, locality, store, type='phan_loai', **{_STEP1_ENTER[k]: enter.get(k, '') for k in ('dot', 'moi', 'cu', 'da_xu_ly', 'da_xu_ly_sheet')},
                         already_work_locality=bool(enter.get('da_lam_dia_ban')))
     if not _STEP0_SLOTS.acquire(timeout=60):
         raise ApiError(503, 'ban', 'Máy chủ đang chạy Bước 0 cho người khác — bấm lại sau ít phút.')

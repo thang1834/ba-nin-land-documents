@@ -241,7 +241,7 @@ async fn cho_lenh(be: PgPool, cua: (i64, i64, i64)) -> Kq<(StatusCode, Vec<u8>)>
     gac.xong = true;
     nhip(&mut *be.acquire().await?, cua).await?;
     if !la {
-        return Err(api(StatusCode::CONFLICT, "bi_thay", cau("CAU_BI_THAY"), None));
+        return Err(api(StatusCode::CONFLICT, "bi_thay", cau("SENTENCE_PASSIVE_REPLACE"), None));
     }
     #[derive(Serialize)]
     struct Ra {
@@ -449,9 +449,9 @@ pub async fn chup(g: &mut Ghi<'_>) -> Kq<TraLoi> {
         .await?
         .flatten();
         return Err(if san == Some(true) {
-            api(StatusCode::CONFLICT, "dang_chup", cau("CAU_DANG_CHUP"), None)
+            api(StatusCode::CONFLICT, "dang_chup", cau("SENTENCE_CAPTURING"), None)
         } else {
-            api(StatusCode::CONFLICT, "tripod_chua_san_sang", cau("CAU_CHUA_CO"), None)
+            api(StatusCode::CONFLICT, "tripod_chua_san_sang", cau("SENTENCE_MISSING"), None)
         });
     }
     g.nhat_ky_v(
@@ -480,7 +480,7 @@ async fn cho_anh(be: PgPool, cua: (i64, i64), lenh_id: String) -> Kq<(StatusCode
         match ket_qua(&be, cua, &lenh_id).await {
             Ok(Some(r)) => break Ok(r),
             Ok(None) if Instant::now() >= han => {
-                break Err(api(StatusCode::GATEWAY_TIMEOUT, "khong_tra_loi", cau("CAU_KHONG_TRA_LOI"), None));
+                break Err(api(StatusCode::GATEWAY_TIMEOUT, "khong_tra_loi", cau("SENTENCE_NO_CHECK_ERROR"), None));
             }
             Ok(None) => tokio::time::sleep(BUOC).await,
             Err(e) => break Err(e),

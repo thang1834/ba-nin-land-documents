@@ -159,13 +159,13 @@ def _village_names(session, locality):
 def _addressee_and_place(session, locality):
     """(Kính gửi, địa danh dòng ký, cấu hình app) theo địa bàn trong CSDL — thay địa bàn đang chọn của máy (default_addressee,
     default_place); xã chưa có địa chỉ 2 cấp → Kính gửi giữ chữ sẵn trong mẫu (như app)."""
-    DD = loi()[0]
+    DD = error()[0]
     ch = cau_hinh_cua(session, locality)
     return DD.default_addressee(new_locality=ch.get('xa_moi') or ''), ch.get('xa') or locality.ten_xa, ch
 
 
 def _prepare_form(payload, addressee, place):
-    _, F, _ = loi()
+    _, F, _ = error()
     try:
         mau, d = F.prepare(payload)
     except F.FormError as e:
@@ -176,7 +176,7 @@ def _prepare_form(payload, addressee, place):
 
 def _fill_form(template, values):
     """create_form; mọi lỗi của mẫu → 422 mau_loi (như dien() của 8501), không 500."""
-    DD, _, TB = loi()
+    DD, _, TB = error()
     try:
         return DD.create_form(template, values)
     except Exception as e:  # noqa: BLE001 — mẫu hỏng / thiếu ô: câu tiếng Việt, không lộ lỗi thư viện
@@ -186,7 +186,7 @@ def _fill_form(template, values):
 def _paper_document(session, locality, payload, images=None):
     """(Document, tên file .docx, có phải thông báo) của giấy đang xem — đơn (kèm chữ ký + trang CCCD của phiên `anh`), hoặc Thông báo
     kết quả đăng ký dựng từ cùng các ô (không ảnh)."""
-    DD, F, TB = loi()
+    DD, F, TB = error()
     kinh_gui, dia_danh, _ = _addressee_and_place(session, locality)
     mau, d = _prepare_form(payload, kinh_gui, dia_danh)
     if payload.documents == 'tb':
@@ -234,7 +234,7 @@ def _process_images(session, store, form_store, form, qr_regions=None):
     điện thoại gửi ảnh) khóa hàng trước rồi mới tới đây — khóa Python lấy sau khóa hàng ở lối này mà trước khóa hàng ở lối kia thì
     kẹt chéo PostgreSQL không thấy, giữ luôn khóa sự kiện chung → cả máy chủ treo (20/11/2026)."""
     DON, ANH, cccd = TN.mod('don'), TN.mod('anh'), TN.mod('cccd')
-    TB = loi()[2]
+    TB = error()[2]
     kid = _open_form_key(form)
     session.execute(select(M.OpenForm).where(M.OpenForm.id == form.id).with_for_update().execution_options(populate_existing=True))
     form_store.ensure(kid)
@@ -287,7 +287,7 @@ def _session_status(session, user, form, processed):
     moi_nhat = session.execute(select(M.OpenForm.id).where(M.OpenForm.dia_ban_id == form.dia_ban_id, M.OpenForm.nguoi_dung_id == form.nguoi_dung_id,
                                                       M.OpenForm.dong_luc.is_(None))
                              .order_by(M.OpenForm.mo_luc.desc(), M.OpenForm.id.desc()).limit(1)).scalar()
-    tt = loi()[1].session_status(g, moi_nhat == form.id)
+    tt = error()[1].session_status(g, moi_nhat == form.id)
     if any(v.get('cho') for v in g['anh'].values()):
         # mặt thẻ chờ việc anh_don: có máy thợ nào sẽ đọc chữ in không (câu nhắc của trang khác nhau) — như cửa Rust
         from trung_tam import may_tho as MT
@@ -324,12 +324,12 @@ def kiem_quyen_sua(session, user, locality_id):
 
 
 def _form_html(doc, title, is_notice):
-    return loi()[0].form_html(doc, title, font='Times New Roman' if is_notice else None)
+    return error()[0].form_html(doc, title, font='Times New Roman' if is_notice else None)
 
 
 def _html_to_pdf(html):
     """HTML → PDF bằng Chromium không giao diện (DD.pdf_from_html), tối đa PDF_CUNG_LUC lần cùng lúc."""
-    DD, _, TB = loi()
+    DD, _, TB = error()
     if not DD.find_browser():
         raise ApiError(503, 'thieu_trinh_duyet', NO_BROWSER_MESSAGE)
     if not _PDF.acquire(timeout=PDF_WAIT_SECONDS):
@@ -359,7 +359,7 @@ def mac_dinh(id_: int, thon: str = Query('', max_length=120), user: CurrentUser 
     """Danh sách chọn của form theo địa bàn — khuôn GET /api/nhap-don/mac-dinh của 8501. dien_thoai False: bản web chưa nhận ảnh điện
     thoại vào bản dựng; dia_chi_mac_dinh: địa chỉ 2 cấp của `thon` (thôn đang chọn ở thanh bên), '' khi cả xã / thôn lạ."""
     locality = _require_locality(session, user, id_, 'xem')
-    DD, _, _ = loi()
+    DD, _, _ = error()
     cfg = TN.error()[0]
     _, _, ch = _addressee_and_place(session, locality)
     ds_thon, dia_chi = _village_names(session, locality), RS.hamlet_address(session, locality)
@@ -388,7 +388,7 @@ def xem_truoc(id_: int, payload: DonWeb, request: Request, user: CurrentUser = S
 def word(id_: int, payload: DonWeb, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     locality = _require_locality(session, user, id_, 'xem')
     doc, ten, la_tb = _paper_document(session, locality, payload, _processed_images(session, request, user, locality, payload.don_id))
-    return _download_response(loi()[0].docx_bytes(doc), loi()[0].MIME_DOCX, ten, 'Thong_bao.docx' if la_tb else 'Don_dang_ky.docx')
+    return _download_response(error()[0].docx_bytes(doc), error()[0].MIME_DOCX, ten, 'Thong_bao.docx' if la_tb else 'Don_dang_ky.docx')
 
 
 @router.get('/dia-ban/{id_}/nhap-don/da-luu/{don_id}/word')
@@ -405,7 +405,7 @@ def word_da_luu(id_: int, don_id: int, request: Request, user: CurrentUser = SIG
     if not isinstance(luu, dict) or not luu.get('mau'):
         raise ApiError(422, 'khong_co_form', 'Đơn này lưu không kèm nội dung form (đơn điện thoại gửi) — không dựng được Word; xem PDF đơn, '
                                           'hoặc sửa đơn rồi lưu lại để có nội dung form.')
-    DD, F, _ = loi()
+    DD, F, _ = error()
     try:
         payload = DonWeb(mau=luu['mau'], du_lieu=luu.get('du_lieu') or {})
     except ValueError:
@@ -446,7 +446,7 @@ def dung_don(id_: int, payload: DungDonWeb, request: Request, user: CurrentUser 
     khi không chọn), PDF đơn tách "<Mã> - GCN.pdf" / "<Mã> - GT.pdf" (trang CCCD, khi phiên có thẻ); ảnh chữ ký / hai mặt thẻ đã xử lý của
     phiên để trang tải lên theo sha256. Thiếu mã xã / tờ / thửa / thôn → 422. Không ghi gì."""
     locality = _require_locality(session, user, id_, 'sua')
-    DD, _, TB = loi()
+    DD, _, TB = error()
     from ocr import don_dkdd
     kinh_gui, dia_danh, ch = _addressee_and_place(session, locality)
     mau, d = _prepare_form(payload, kinh_gui, dia_danh)
@@ -478,12 +478,12 @@ def dung_don(id_: int, payload: DungDonWeb, request: Request, user: CurrentUser 
         except (cccd.Unsigned, ValueError, ANH.BrokenImage, ANH.InvalidImage) as e:
             raise ApiError(422, 'anh_hong', TB.message_from_error(e)) from None
     co = {k: bool(anh.get(k)) for k in ('chu_ky', 'truoc', 'sau')}
-    canh_bao = loi()[1].image_warnings(co)
+    canh_bao = error()[1].image_warnings(co)
     if payload.sua_id and not (co['truoc'] or co['sau']):
         # sửa đơn đã lưu đã có "GT.pdf" (đơn điện thoại gửi: không có ảnh thẻ để nạp lại): lưu không gửi GT mới nên GT cũ giữ nguyên
         sd = session.execute(select(M.RegistrationForm).where(M.RegistrationForm.id == _parse_form_id(payload.sua_id, 'sua_id'), M.RegistrationForm.dia_ban_id == locality.id)).scalar()
         if sd is not None and co_gt(sd):
-            canh_bao = [c for c in canh_bao if c != loi()[1].NO_ID_CARD_WARNING]
+            canh_bao = [c for c in canh_bao if c != error()[1].NO_ID_CARD_WARNING]
     if payload.chi_kiem:
         return JSONResponse({'ma': ma, 'thon': thon, 'thon_ds': thon_ds, 'canh_bao': canh_bao,
                              'da_co': _existing_form(session, user, locality.id, ma, payload.sua_id)}, headers=NO_STORE_HEADERS)
@@ -494,7 +494,7 @@ def dung_don(id_: int, payload: DungDonWeb, request: Request, user: CurrentUser 
             d['ngay'] = date.fromisoformat(payload.ngay)
         except ValueError:
             raise _field_error('ngay', 'Ngày trên đơn không hợp lệ.') from None
-    pdf_ = _html_to_pdf(DD.form_html(_fill_form(mau, loi()[1].attach_images(d, anh)), ma))
+    pdf_ = _html_to_pdf(DD.form_html(_fill_form(mau, error()[1].attach_images(d, anh)), ma))
     if co['truoc'] or co['sau']:
         don_pdf, gt_pdf = _split_pdf(pdf_)
         if not gt_pdf:
@@ -539,7 +539,7 @@ def _existing_form(session, user, locality_id, code, edit_id):
 def _split_pdf(pdf_bytes):
     """DD.split_pdf: trang đơn / trang CCCD; PDF trình duyệt tạo ra mà không đọc được → 422 loi_pdf (như tach của 8501)."""
     from pypdf.errors import PyPdfError
-    DD, _, TB = loi()
+    DD, _, TB = error()
     try:
         return DD.split_pdf(pdf_bytes)
     except (PyPdfError, ValueError, KeyError, TypeError, AttributeError) as e:
@@ -555,7 +555,7 @@ def tra_thua(id_: int, payload: _F.ParcelLookup, user: CurrentUser = SIGN_IN, se
     locality = _require_locality(session, user, id_, 'xem')
     dl = BDT.data(session, locality.id, '')
     co = bool(dl['dot'])
-    return JSONResponse({'co_buoc1': co, 'loi': '', 'thua': loi()[1].parcel_lookup(dl['gd1'], co, payload.thua)}, headers=NO_STORE_HEADERS)
+    return JSONResponse({'co_buoc1': co, 'loi': '', 'thua': error()[1].parcel_lookup(dl['gd1'], co, payload.thua)}, headers=NO_STORE_HEADERS)
 
 
 # ------------------------------------------------------------------------------------------------------------ phiên đơn (tuyến)
@@ -633,7 +633,7 @@ def _save_uploaded_image(session, user, request, id_, form_id, kind, file, qr_re
         except ApiError:                                  # 503 qua_tai: đủ tiến trình con giải mã đang chạy
             raise
         except Exception as e:  # noqa: BLE001 — PDF hỏng / không render được: báo câu, không 500
-            raise ApiError(415, 'anh_sai', f'Không đọc được trang đầu của PDF: {loi()[2].message_from_error(e)}', truong='tep') from None
+            raise ApiError(415, 'anh_sai', f'Không đọc được trang đầu của PDF: {error()[2].message_from_error(e)}', truong='tep') from None
     elif not (du_lieu[:3] == b'\xff\xd8\xff' or du_lieu[:8] == b'\x89PNG\r\n\x1a\n'):
         raise ApiError(415, 'anh_sai', 'Chỉ nhận ảnh JPEG / PNG, hoặc file PDF quét thẻ CCCD.', truong='tep')
     d = _open_form(session, id_, _parse_form_id(form_id), lock=True)
