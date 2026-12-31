@@ -50,8 +50,8 @@ const LOG_SO_NEN: &str = "cap_nhat_so.log";
 /// ui/core/so_nen._REASONS
 const LY_DO: [(&str, &str); 4] = [
     ("PermissionError", "sổ đang mở trong Excel — đóng Excel, lần lưu sau sẽ ghi"),
-    ("SoDaDoi", "sổ đang được ghi ở nơi khác — lần lưu sau sẽ ghi"),
-    ("SoCauTrucCu", "sổ còn cấu trúc cũ — chạy Bước 1 (Phân loại) một lần"),
+    ("RegisterChanged", "sổ đang được ghi ở nơi khác — lần lưu sau sẽ ghi"),
+    ("OldRegisterStructure", "sổ còn cấu trúc cũ — chạy Bước 1 (Phân loại) một lần"),
     ("chua_co_so", "chưa có sổ theo dõi (Bước 1 phân loại tạo sổ)"),
 ];
 /// Mã loại đất của mẫu (ra_soat.ma_loai_dat_mau): đường dẫn tính từ thư mục đang chạy — cửa chạy ở gốc dự án như máy chủ Python.
@@ -1254,7 +1254,7 @@ mod test {
             c("xong", Some(kq)).as_deref(),
             Some("Sổ theo dõi 08:09: 3 thửa đánh dấu, 2 thêm vào HỒ SƠ OCR · 2 hồ sơ chờ kiểm hết dòng")
         );
-        let kq = r#"{"tom_tat": {"cap_nhat_so": {"loi": "SoDaDoi: x"}}}"#;
+        let kq = r#"{"tom_tat": {"cap_nhat_so": {"loi": "RegisterChanged: x"}}}"#;
         assert_eq!(
             c("xong", Some(kq)).as_deref(),
             Some("Sổ theo dõi : không ghi được, sổ đang được ghi ở nơi khác — lần lưu sau sẽ ghi")

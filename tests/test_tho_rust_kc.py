@@ -3,7 +3,7 @@ một máy chủ giả trong tiến trình test trả lời theo kịch bản (l
 ký, /toi thiếu trường) và ghi mọi yêu cầu; bản Python (`python -m trung_tam.tho`, tiến trình riêng, không thay hàm nào) và bản Rust chạy
 cùng kịch bản, phải ra cùng mã thoát, cùng thứ tự yêu cầu / đường / thân / có Idempotency-Key (thử lại giữ đúng khóa), cùng dòng nhật
 ký trực tiếp, dừng cả cây tiến trình khi mất việc, không để lại thư mục tạm. Script của việc là file giả mang tên script được phép
-(`scripts/xuat_ban_do.py` của một gốc dự án giả: bản Rust qua BANIN_GOC, bản Python đổi hằng GOC_DU_AN lúc khởi động); vùng tạm nằm
+(`scripts/xuat_ban_do.py` của một gốc dự án giả: bản Rust qua BANIN_GOC, bản Python đổi hằng PROJECT_ROOT lúc khởi động); vùng tạm nằm
 trong thư mục có dấu và khoảng trắng ("Bá Nin tạm"), thư mục kết quả / tên file có chữ NFD. Gói `_tho.json` độc (GOI_DOC: script
 ngoài danh sách, đối số / đường dẫn ra ngoài vùng tạm): hai bản cùng từ chối bằng cùng câu, không kéo tệp, không chạy script. Cần nhị
 phân: BANIN_THO_RUST=<banin-tho.exe> (không có thì bỏ qua)."""
@@ -127,8 +127,8 @@ GOI_DOC = {
     'goi_doi_so_khong_mang': ({'doi_so': '--bo'}, 'gói vùng tạm có tham số lạ: doi_so'),
     'goi_zip_nul': ({}, 'gói vùng tạm có đường dẫn lạ: data/NUL', ['data/NUL']),
 }
-# bản Python: `python -m trung_tam.tho` với gốc dự án giả (chỉ đổi hằng GOC_DU_AN, không thay hàm nào)
-CHAY_PY = 'import sys; from pathlib import Path; from trung_tam import tho; tho.GOC_DU_AN = Path(sys.argv[1]); sys.exit(tho.main(sys.argv[2:]))'
+# bản Python: `python -m trung_tam.tho` với gốc dự án giả (chỉ đổi hằng PROJECT_ROOT, không thay hàm nào)
+CHAY_PY = 'import sys; from pathlib import Path; from trung_tam import tho; tho.PROJECT_ROOT = Path(sys.argv[1]); sys.exit(tho.main(sys.argv[2:]))'
 
 
 @pytest.fixture(scope='module')

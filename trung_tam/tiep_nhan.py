@@ -1230,7 +1230,7 @@ def _b4():
     return sys.modules[name]
 
 
-def remove_ocr_result(session, locality_id, ma, ocr_session, write_owner, time):
+def remove_ocr_result(session, locality_id, ma, ocr_session, write_owner, run_info):
     """Gỡ kết quả OCR của mã khỏi một phiên OCR trong CSDL — như core/go_phien.remove_record_from_sessions của trang trên máy: mọi dòng rà soát của mã đặt
     "Loại bỏ" (dòng chưa có ghi chú người kiểm thì ghi lý do; ID dòng giữ nguyên nên lần OCR sau đánh số tiếp), bản ghi hồ sơ (JSON +
     PDF đã OCR) bỏ khỏi phiên để chuyển lại cùng mã không bị báo trùng và Bước 4 OCR lại như hồ sơ mới, manifest / tổng kết bỏ phần của
@@ -1263,7 +1263,7 @@ def remove_ocr_result(session, locality_id, ma, ocr_session, write_owner, time):
         b4 = _b4()
         from ocr import ingest
         old = ocr_session.manifest
-        mf = b4.merge_manifest(old, [], [], ocr_session.ma, old.get('don_vi') or '', old.get('nguon') or '', old.get('moi_truong') or {}, run_info=time,
+        mf = b4.merge_manifest(old, [], [], ocr_session.ma, old.get('don_vi') or '', old.get('nguon') or '', old.get('moi_truong') or {}, run_info=run_info,
                              set_code={key})
         mf['thu_muc'], mf['dia_ban'] = old.get('thu_muc') or '', old.get('dia_ban') or mf.get('dia_ban')
         if old.get('loai'):
@@ -1271,11 +1271,11 @@ def remove_ocr_result(session, locality_id, ma, ocr_session, write_owner, time):
         if isinstance(ocr_session.tong_ket, dict):
             tk_old = ocr_session.tong_ket
             entries = b4._from_dict(mf['files'])
-            time = datetime.now()
+            now = datetime.now()
             keep = {k: tk_old[k] for k in ('don_vi', 'loai', 'ma_xa') if k in tk_old}
             ocr_session.tong_ket = b4.merge_total_result(tk_old, ocr_session.ma, entries, ingest.group_by_dossier(entries), [],
-                                          {'ho_so': 0, **{k: 0 for k in b4.PAGE_KEYS}}, tk_old.get('moi_truong') or {}, time, time, {}, set(),
-                                          time, keep, dossier_redo=[result] if isinstance(result, dict) else ())
+                                          {'ho_so': 0, **{k: 0 for k in b4.PAGE_KEYS}}, tk_old.get('moi_truong') or {}, now, now, {}, set(),
+                                          run_info, keep, dossier_redo=[result] if isinstance(result, dict) else ())
         ocr_session.manifest = mf
     session.flush()
     dong_bo.emit(session, 'nhap', 'ra_soat_bang', ocr_session.id, locality_id, {'phien_ocr_id': ocr_session.id, 'phien': ocr_session.ma, 'go_ho_so': ma,

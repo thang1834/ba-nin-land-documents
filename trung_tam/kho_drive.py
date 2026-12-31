@@ -111,7 +111,7 @@ def _create_folder(drive, name, parent_id=None):
 def system_root(drive):
     """(thư mục hệ thống {id, name} | None, các thư mục con của nó) — cùng cách tìm với van_hanh.goc_he_thong: thư mục mang thuộc tính
     banin_sao_luu không nằm trong thư mục banin_sao_luu nào khác, tên gì cũng được (tên cũ, tên mới, người dùng tự đổi). Có hai →
-    LoiThuMucHeThong: không chọn bừa, không tạo thêm."""
+    SystemFolderError: không chọn bừa, không tạo thêm."""
     folders = drive.files_list("mimeType = 'application/vnd.google-apps.folder' and trashed = false"
                        " and properties has { key='banin_sao_luu' and value='1' }", fields='id,name,parents', order_by='createdTime')
     folder_ids = {entry['id'] for entry in folders}

@@ -157,13 +157,13 @@ def test_hien_tai_va_nguon_la_nhu_python(may):
         for nd, ma in ((b' \t' + ban + b'\x0b\x0c\r\n', 200), (b'\x1c\x1d\x1e\x1f' + ban + b'\x1f', 200), (ban, 200), (ban + b'\n\n', 200),
                        (ban.upper(), 404), (b'\xff' + ban, 404), (ban + b'\xc2\xa0', 404), (ban + b'\x00', 404), (b'', 404), (b'\n', 404),
                        (b'../' + ban, 404), (ban + b'\n' + ban, 404), (b'0' * 12, 404), (BAN_THO_CU.encode() + b'\n', 200)):
-            _ghi(goc / 'CURRENT', nd)
+            _ghi(goc / 'HIEN_TAI', nd)
             b, kq = _so(may, '/api/v1/tho/ban-rust', dau)
-            lech += [('CURRENT', nd, kq, b.status_code)] if kq or b.status_code != ma else []
-        (goc / 'CURRENT').unlink()
+            lech += [('HIEN_TAI', nd, kq, b.status_code)] if kq or b.status_code != ma else []
+        (goc / 'HIEN_TAI').unlink()
         b, kq = _so(may, '/api/v1/tho/ban-rust', dau)
         lech += [('không HIEN_TAI', kq, b.status_code)] if kq or b.status_code != 404 else []
-        _ghi(goc / 'CURRENT', ban + b'\n')
+        _ghi(goc / 'HIEN_TAI', ban + b'\n')
         for nd, rust in ((b'commit=c1\ncay_rust=r1\n', True), (b'', True), (b'=x\n = \ncommit\n', True), (b'commit=a"b\\c\td \n', True),
                          (b'commit=c1\ncommit=c2\r\ncay_rust = r = 2 \n', True), (b'\xff\xfe', True), (b'commit=\xc3\xa1\n', False),
                          (b'commit=c\x01\n', False), (b'commit=c\x1f\n', False), (b'commit=c\x7f\n', False), (b'commit=c\n\x0c', False)):
@@ -175,7 +175,7 @@ def test_hien_tai_va_nguon_la_nhu_python(may):
         b, kq = _so(may, '/api/v1/tho/ban-rust', dau)
         lech += [('không NGUON', kq, b.status_code)] if kq or b.status_code != 404 else []
     finally:
-        _ghi(goc / 'CURRENT', ban + b'\n')
+        _ghi(goc / 'HIEN_TAI', ban + b'\n')
         _ghi(goc / BAN_THO / 'NGUON', BO_THO['NGUON'])
     assert not lech, lech
 

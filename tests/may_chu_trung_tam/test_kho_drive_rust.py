@@ -211,7 +211,7 @@ def test_dong_bo_loi_tung_tep_va_thu_muc_he_thong(cua, tmp_path, phien, url_thu)
             assert ra['tai_len'] == 4 and ['Bá Nin — hệ thống (không sửa)', 'kho_tep'] == [
                 x[0].rsplit('/', 1)[-1] for x in kq['rs']['drive'] if x[1] == GG.THU_MUC]
         else:
-            assert list(ra) == ['loi'] and ra['loi'][0].startswith('LoiThuMucHeThong: ')
+            assert list(ra) == ['loi'] and ra['loi'][0].startswith('SystemFolderError: ')
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ muc-luc

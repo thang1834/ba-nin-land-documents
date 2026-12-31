@@ -89,7 +89,7 @@ def _thu_muc(tm):
         for t, nd in bo.items():
             _ghi(goi / 'ban_tho' / ban_tho / t, nd)
         _ghi(goi / 'ban_tho' / ban_tho / 'SHA256SUMS', _ke_tho(bo))
-    _ghi(goi / 'ban_tho' / 'CURRENT', f'{BAN_THO}\n'.encode())
+    _ghi(goi / 'ban_tho' / 'HIEN_TAI', f'{BAN_THO}\n'.encode())
     return dict(web_dist=str(dist), old_web_dist=str(cu), file_store=str(kho), app_version_dir=str(ban), package_dir=str(goi))
 
 

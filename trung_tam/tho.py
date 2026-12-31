@@ -909,10 +909,10 @@ def run_push_up(server, job, keep, count_store, workers=4, folder_temp=None, run
         server.report_error(job, f'Máy thợ này ({socket.gethostname()}) không có dữ liệu của địa bàn {ma} (data/{ma}/) — chạy lệnh đẩy ở máy quản trị '
                       'có dữ liệu đó.')
         return 'loi'
-    server = OWNER_INFO.get('may_chu') or str(server.http.base_url).rstrip('/')
+    server_url = OWNER_INFO.get('may_chu') or str(server.http.base_url).rstrip('/')
     keep.report(5, 'Đang đẩy dữ liệu lên máy chủ')
     keep.extend_lease_now()
-    command = ['-m', 'trung_tam.day_len', ma, '--may-chu', server, '--keo-khai-bao', *(['--bo-qua-ban-do'] if ts.get('bo_qua_ban_do') else [])]
+    command = ['-m', 'trung_tam.day_len', ma, '--may-chu', server_url, '--keo-khai-bao', *(['--bo-qua-ban-do'] if ts.get('bo_qua_ban_do') else [])]
     code_exit, log_value = (run or run_script)(command, None, ma, keep)
     if keep.lost.is_set():
         raise LostJob('mất việc lúc đẩy dữ liệu')

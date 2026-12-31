@@ -195,7 +195,7 @@ def dang_ky(monkeypatch, capsys):
     da_cap, da_ghi = [], []
 
     class Mc:
-        def goi(self, *a, **kw):
+        def call(self, *a, **kw):
             da_cap.append(a)
             return {'khoa': 'KHOA-BI-MAT-123', 'thiet_bi': {'id': 9}}
 

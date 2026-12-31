@@ -7,7 +7,7 @@ pub enum Loi {
     Thoat(String),
     /// `KeyError(câu)`; `str(e)` của Python là `repr` của câu — [`Loi::cau_py`].
     KeyError(String),
-    /// `SoCauTrucCu` (ValueError) của `danh_dau_da_thu`.
+    /// `OldRegisterStructure` (ValueError) của `danh_dau_da_thu`.
     CauTrucCu(String),
     /// Đầu vào ngoài phạm vi bản Rust làm trùng: dùng bản Python. Không mang giá trị.
     KhongChac(&'static str),
@@ -21,7 +21,7 @@ impl Loi {
         match self {
             Loi::Thoat(c) => c.clone(),
             Loi::KeyError(c) => format!("KeyError: {}", loi::py::repr_ds(&[c]).trim_start_matches('[').trim_end_matches(']')),
-            Loi::CauTrucCu(c) => format!("SoCauTrucCu: {c}"),
+            Loi::CauTrucCu(c) => format!("OldRegisterStructure: {c}"),
             Loi::KhongChac(c) => (*c).to_string(),
         }
     }

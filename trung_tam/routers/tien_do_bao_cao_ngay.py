@@ -361,7 +361,7 @@ def _report_sha(session, id_):
 
 
 def _worker_drive():
-    """drive_kho của máy làm việc (như app.state.drive_store của API): token Drive của cấu hình máy chủ; chưa đặt → None."""
+    """drive_store của máy làm việc (như app.state.drive_store của API): token Drive của cấu hình máy chủ; chưa đặt → None."""
     from trung_tam import kho_drive
     from trung_tam.cau_hinh import Config
     token = Config.from_env().drive_token
@@ -379,8 +379,8 @@ def lam_dong_bo(nha_may, kho, viec_id, lan_nhan):
             v = p.get(M.Job, viec_id)
             id_ = v.dia_ban_id if v is not None else None
             sha = _report_sha(p, id_) if id_ is not None else None
-        app = SimpleNamespace(state=SimpleNamespace(engine=nha_may.kw['bind'], nha_may_phien=nha_may, kho_tep=kho,
-                                                    drive_kho=_worker_drive()))
+        app = SimpleNamespace(state=SimpleNamespace(engine=nha_may.kw['bind'], session_factory=nha_may, file_store=kho,
+                                                    drive_store=_worker_drive()))
         if id_ is not None and _has_drive(app):
             dong_bo_nen(app, id_)
     except Exception:                           # noqa: BLE001 — lỗi không lường (CSDL, cấu hình…): việc không được treo ở "đang làm"

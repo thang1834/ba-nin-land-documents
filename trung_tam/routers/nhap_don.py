@@ -823,7 +823,7 @@ def save_dossier(id_: int, payload: LuuHoSoVao, request: Request, user: CurrentU
         raise ApiError(422, 'khong_co_form', 'Đơn này lưu không kèm nội dung form (đơn điện thoại gửi) — sửa đơn rồi lưu lại, hoặc bấm Chuyển '
                                           'vào OCR.')
     try:
-        payload = DonWeb(mau=luu['mau'], du_lieu=luu.get('du_lieu') or {})
+        payload = DonWeb(mau=luu['mau'], du_lieu=luu.get('du_lieu') or {}, don_id=payload.don_id)
     except ValueError:
         raise ApiError(422, 'khong_co_form', 'Nội dung form đã lưu của đơn này không đọc được — bấm Chuyển vào OCR.') from None
     kinh_gui, dia_danh, ch = _addressee_and_place(session, locality)
