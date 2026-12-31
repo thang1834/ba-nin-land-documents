@@ -48,12 +48,12 @@ impl Loi {
     pub fn ten(&self) -> &'static str {
         match self {
             Loi::GiaTri(_) => "ValueError",
-            Loi::JsonHong(_) => "JsonHong",
+            Loi::JsonHong(_) => "BrokenJson",
             Loi::Dung(_) => "SystemExit",
             Loi::Chay(_) => "RuntimeError",
-            Loi::KhongCoSheet(_) => "KhongCoSheet",
-            Loi::ThieuCot(_) => "ThieuCot",
-            Loi::DaLam(_) => "DaLamLoi",
+            Loi::KhongCoSheet(_) => "MissingSheet",
+            Loi::ThieuCot(_) => "MissingColumn",
+            Loi::DaLam(_) => "DoneListError",
             Loi::Tep(_, e) => os_error(e).0,
             Loi::Khac(ten, _) => ten,
         }

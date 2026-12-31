@@ -716,7 +716,7 @@ fn loi_ghi(e: so_sach::Loi, bat_runtime: bool) -> Kq<(bool, String)> {
             let ten = e.ten();
             let bat = matches!(
                 ten,
-                "ValueError" | "JsonHong" | "OSError" | "FileNotFoundError" | "PermissionError" | "IsADirectoryError" | "FileExistsError"
+                "ValueError" | "BrokenJson" | "OSError" | "FileNotFoundError" | "PermissionError" | "IsADirectoryError" | "FileExistsError"
             ) || (bat_runtime && ten == "RuntimeError");
             if bat { Ok((dang_mo, e.to_string())) } else { Err(doc::vo(&e)) }
         }

@@ -113,7 +113,7 @@ def test_header_inline_va_loi_500():
 def test_cors_sao_canh_bao_va_gitignore_bi_mat():
     # #1034 bảo mật chặt: nguồn gốc CORS ngoài tên miền Bá Nin / localhost dev / Tauri (kể cả "*") bị lọc bỏ cả hai bản
     cau_hinh = (GOC / 'trung_tam/cau_hinh.py').read_text(encoding='utf-8')
-    assert 'nguon_goc_duoc_phep' in cau_hinh and 'https://banin.id.vn' in cau_hinh
+    assert 'allowed_origin' in cau_hinh and 'https://banin.id.vn' in cau_hinh
     rs = (GOC / 'rust/crates/may_chu/src/cau_hinh.rs').read_text(encoding='utf-8')
     assert 'fn nguon_goc_duoc_phep' in rs and '"https://banin.id.vn"' in rs
     assert 'filter(|x| nguon_goc_duoc_phep(x))' in rs
@@ -366,7 +366,7 @@ def test_tuyen_than_lon_khong_gom_vao_ram_hai_ban():
     for tep in ('trung_tam/routers/nhap.py', 'trung_tam/routers/don_dkdd.py',
                 'trung_tam/routers/tho.py', 'trung_tam/routers/ra_soat_chia_gop.py'):
         ma = (GOC / tep).read_text(encoding='utf-8')
-        assert 'TL.than_tam(request' in ma, tep
+        assert 'TL.temp_body(request' in ma, tep
         assert 'await request.body()' not in ma, tep
     excel = (GOC / 'rust/crates/may_chu/src/tuyen_ghi/tep_excel.rs').read_text(encoding='utf-8')
     assert 'to_bytes(than' not in excel and 'nhan_than_excel' in excel and 'kho::nhan_tu_tep' in excel
@@ -465,7 +465,7 @@ def test_filename_quote_va_nosniff_csp_tep_inline_1033():
         'attachment; filename="bao cao x.xlsx"; filename*=UTF-8\'\'b%C3%A1o%20c%C3%A1o%20%22x%22.xlsx'
     for tep in ('dia_ban.py', 'nhat_ky.py', 'tien_do_bao_cao_ngay.py'):
         ma = (GOC / 'trung_tam' / 'routers' / tep).read_text('utf-8')
-        assert 'dau_ten_file(' in ma, tep
+        assert 'file_name_prefix(' in ma, tep
         assert 'filename=\\"' not in ma, tep
     for tep in ('nhat_ky.py', 'tien_do_bao_cao_ngay.py'):
         ma = (GOC / 'trung_tam' / 'routers' / tep).read_text('utf-8')
