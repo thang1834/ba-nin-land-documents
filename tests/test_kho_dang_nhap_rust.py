@@ -53,8 +53,8 @@ from pathlib import Path
 sys.path.insert(0, {scripts!r})
 import config
 goc = Path(os.environ['KHO_GOC_GIA'])
-config.KHO_CLIENT_FILE = goc / '.secrets' / 'google_client.json'
-config.KHO_TOKEN_FILE = goc / '.secrets' / 'google_token_kho.dpapi'
+config.STORE_CLIENT_FILE = goc / '.secrets' / 'google_client.json'
+config.STORE_TOKEN_FILE = goc / '.secrets' / 'google_token_kho.dpapi'
 from kho import drive_rest, xac_thuc
 drive_rest.ROOT_URL = os.environ['BANIN_GOOGLE_GOC_THU'] + '/drive/v3'
 xac_thuc.REVOKE_URL = os.environ['BANIN_GOOGLE_GOC_THU'] + '/revoke'

@@ -142,8 +142,8 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 co, go, token = Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
 import config
-config.KHO_TOKEN_FILE = token / 'kho.dpapi'       # không bao giờ đụng token thật
-config.KHO_EMAIL_MAC_DINH = ''
+config.STORE_TOKEN_FILE = token / 'kho.dpapi'       # không bao giờ đụng token thật
+config.STORE_EMAIL_DEFAULT = ''
 
 
 def cho_cong():

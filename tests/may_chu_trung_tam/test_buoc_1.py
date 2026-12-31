@@ -419,7 +419,7 @@ def test_buoc_0_tra_cho_cua_cong_trong_luc_script_chay(may_khach, vao, goc, kho,
     def chay(*_):
         trong.append(may_khach.get('/api/v1/dia-ban', headers=nv).status_code)
         return 0, ''
-    monkeypatch.setattr(MT, 'check_step0', lambda *a, **k: that(*a, chay=chay, **k))
+    monkeypatch.setattr(MT, 'check_step0', lambda *a, **k: that(*a, run=chay, **k))
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-0', json={'dot': 'p2', 'moi': 'dau_vao/excel/TDP Mới.xlsx'}, headers=nv)
     assert r.status_code == 200 and trong == [200], r.text
 
