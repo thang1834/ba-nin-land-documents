@@ -89,9 +89,9 @@ def test_nhap_da_lam_tra_cuu_nhu_ban_doc_tu_file(phien, may_khach, vao, dia_ban,
     assert may_khach.get(f'/api/v1/dia-ban/{dia_ban.id}/da-lam', headers=h).json()['co'] is False
     assert import_done(phien, MA_DB, goc, store_folder=tmp_path / 'kho') == ('Bieu 1.xlsx', 4)
     phien.commit()
-    tu_file = da_lam.doc(cfg.paths(goc, MA_DB)['LOCALITY_PATH'], cfg.paths(goc, MA_DB)['INPUT_EXCEL'])
+    tu_file = da_lam.read(cfg.paths(goc, MA_DB)['LOCALITY_PATH'], cfg.paths(goc, MA_DB)['INPUT_EXCEL'])
     dl, ng = SS.read_done(phien, dia_ban.id)
-    assert dl.ma == tu_file.ma and dl.sheet_parcel == tu_file.sheet_parcel and (dl.row_count, dl.row_count_has_key) == (tu_file.row_count, tu_file.row_count_has_key)
+    assert dl.code == tu_file.code and dl.sheet_parcel == tu_file.sheet_parcel and (dl.row_count, dl.row_count_has_key) == (tu_file.row_count, tu_file.row_count_has_key)
     assert dl.has_code('ab  400400') and dl.has_code('CD 000001') and not dl.has_code('ZZ 1')            # khóa mã: gộp trắng, không phân hoa thường
     assert [d['ma'] for d in dl.by_sheet_parcel('47', 5)] == ['cd 000001'] and dl.by_sheet_parcel(7, 8)[0]['ma'] == ''
     assert ng.tep_id is not None and len([p for p in (tmp_path / 'kho').rglob('*') if p.is_file()]) == 1   # bản gốc vào kho tệp

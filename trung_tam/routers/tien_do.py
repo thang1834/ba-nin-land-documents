@@ -76,10 +76,10 @@ def theo_cap(than, cap_xa):
     trục Thôn của biểu đồ, thôn "(cả xã)" của sự kiện, gợi ý của ô số) — tên thôn / TDP là dữ liệu, không đụng. Bản Rust nhường Python
     khi địa bàn không phải xã (tuyen/tien_do.rs)."""
     cfg = _core_modules()[0]
-    t, t_dau = cfg.chu_thon(cap_xa), cfg.chu_thon_dau(cap_xa)
+    t, t_dau = cfg.village_owner(cap_xa), cfg.first_village_owner(cap_xa)
     if t == 'thôn':
         return than
-    doi = {'(chưa gán thôn)': f'(chưa gán {t})', '(cả xã)': f'({cfg.chu_ca_xa(cap_xa)})'}
+    doi = {'(chưa gán thôn)': f'(chưa gán {t})', '(cả xã)': f'({cfg.whole_commune_owner(cap_xa)})'}
 
     def di(v, khoa=None):
         if isinstance(v, dict):
@@ -242,7 +242,7 @@ def tinh(gd, db):
     cfg, TD, _, ban_giao = _core_modules()
     thon = gd.execute(select(M.Hamlet).where(M.Hamlet.dia_ban_id == db.id).order_by(M.Hamlet.thu_tu, M.Hamlet.id)).scalars().all()
     ds_thon = [t.ten for t in thon]
-    to_thon = {t.ten: ds for t in thon if (ds := list(dict.fromkeys(cfg.chuan_to(x) for x in t.to_ban_do or [] if cfg.chuan_to(x))))}
+    to_thon = {t.ten: ds for t in thon if (ds := list(dict.fromkeys(cfg.normalize_sheet(x) for x in t.to_ban_do or [] if cfg.normalize_sheet(x))))}
     sessions, thua_so, thua_b1 = {}, {}, {}
     so = _tracking_ledger(gd, db.id, TD, thua_so)
     chi_tiet = _classification(gd, db.id, TD, sessions, thua_so, thua_b1)

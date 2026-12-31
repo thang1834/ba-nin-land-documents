@@ -568,7 +568,7 @@ def mo_phien(id_: int, payload: PhienVao, request: Request, user: CurrentUser = 
     d = session.get(M.OpenForm, r['id'])
     store, kd = _form_store(request)
     if cu is None or cu != d.id:
-        kd.don_dep()                                    # ảnh đã xử lý của đơn cũ hơn 24 giờ
+        kd.clean_up()                                    # ảnh đã xử lý của đơn cũ hơn 24 giờ
     return _session_status_response(session, user, d, _process_images(session, store, kd, d))
 
 
@@ -732,7 +732,7 @@ def mo_da_luu(id_: int, payload: MoDaLuuVao, request: Request, user: CurrentUser
     session.refresh(d)
     dong_bo.emit(session, 'them', DM.EVENT_OBJECT, d.id, id_, {'phien_ban': d.phien_ban})
     nhat_ky.write(session, user, 'them', DM.EVENT_OBJECT, d.id, after={'tu_don': don.ma}, locality_id=id_)
-    kd.don_dep()                                        # ảnh đã xử lý của đơn cũ hơn 24 giờ
+    kd.clean_up()                                        # ảnh đã xử lý của đơn cũ hơn 24 giờ
     p = _process_images(session, store, kd, d)
     try:                                                # ngày in trên đơn: trang giữ kèm lúc lưu (form.ngay_don — lần sửa gần nhất), không có → ngày lưu
         ngay_don = ngay_dt or date.fromisoformat(str(don.form.get('ngay_don') or ''))

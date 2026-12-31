@@ -122,8 +122,8 @@ class DatabaseSource:
     def __init__(self, gd, db, kho=None, nguoi_id=None):
         self.gd, self.db, self.kho, self.nguoi_id = gd, db, kho, nguoi_id
         self.cfg, self.BCN, self.TD, _, self.ban_giao = _core_modules()
-        self.duong = f'{REPORT_DIR}/{self.cfg.BAO_CAO_NGAY_FILE}'
-        self.duong_tom_tat = f'{REPORT_DIR}/{self.BCN.TEN_TOM_TAT}'
+        self.duong = f'{REPORT_DIR}/{self.cfg.DAILY_REPORT_FILE}'
+        self.duong_tom_tat = f'{REPORT_DIR}/{self.BCN.SUMMARY_NAME}'
         self._cache = {}                                   # đường dẫn → bytes đã đọc trong yêu cầu này
 
     # ---- tên, thôn
@@ -137,7 +137,7 @@ class DatabaseSource:
         """'Xã' / 'Phường' / … của địa bàn như config.commune_level_name: Địa chỉ 2 cấp ở cột cau_hinh → bảng có sẵn trong chương trình → ''."""
         dc = (self.db.cau_hinh or {}).get('dia_chi_2_cap')
         dc = dc if isinstance(dc, dict) else (self.cfg.ADDRESS_2_LEVEL.get(self.db.ma) or {})
-        return self.cfg._cap_dau(dc.get('xa_moi'), self.cfg.CAP_XA)
+        return self.cfg._first_level(dc.get('xa_moi'), self.cfg.COMMUNE_LEVEL)
 
     def _village_rows(self):
         return self.gd.execute(select(M.Hamlet.ten, M.Hamlet.to_ban_do, M.Hamlet.thon_cu).where(M.Hamlet.dia_ban_id == self.db.id)
@@ -147,9 +147,9 @@ class DatabaseSource:
         """Thôn / TDP của địa bàn; chưa khai thì tên các sheet của file báo cáo đã có."""
         thon = [t for t, _, _ in self._village_rows()]
         if not thon and self.has_report():
-            wb = self.BCN._mo_bao_cao(self.tep, read_only=True)
+            wb = self.BCN._open_report(self.file, read_only=True)
             try:
-                thon = list(self.BCN.khop_sheet_tdp(wb.sheetnames)[0].values())
+                thon = list(self.BCN.match_tdp_sheet(wb.sheetnames)[0].values())
             finally:
                 wb.close()
         return thon
@@ -209,7 +209,7 @@ class DatabaseSource:
                     .where(M.ReviewRow.phien_ocr_id.in_([po.id for po in ds]), M.ReviewRow.bang == TDR.REVIEW_TABLE_NAME)
                     .order_by(M.ReviewRow.id)):
                 dong.setdefault(pid, []).append({'ma': ma, 'tt': tt, **dict(zip(cot, gt))})
-        return self.BCN.gop_ho_so((po.ma, self.TD._session_unit(po.ma, po.tong_ket or {}, po.manifest or {}), d)
+        return self.BCN.merge_dossiers((po.ma, self.TD._session_unit(po.ma, po.tong_ket or {}, po.manifest or {}), d)
                                   for po in ds for d in dong.get(po.id, ()))
 
     def handover_count(self):
@@ -253,13 +253,13 @@ class DatabaseSource:
         return io.BytesIO(self.read_report())
 
     def create_report(self, thon):
-        wb = self.BCN.tao_mau(self.ten(), thon, self.commune_level_name())
-        self.BCN.dung_sheet_dia_ban(wb, thon, self.sheet_village(), self.old_village(), self.convert_sheet())
+        wb = self.BCN.create_template(self.name(), thon, self.commune_level_name())
+        self.BCN.use_locality_sheet(wb, thon, self.sheet_village(), self.old_village(), self.convert_sheet())
         self.save(wb)
         return thon
 
     def edit(self, ham):
-        wb = self.BCN._mo_bao_cao(io.BytesIO(self.read_report()))
+        wb = self.BCN._open_report(io.BytesIO(self.read_report()))
         ham(wb)
         self.save(wb)
 
@@ -281,8 +281,8 @@ class DatabaseSource:
         try:
             tt = json.loads(nd.decode('utf-8'))
         except ValueError as e:
-            raise ValueError(f'không đọc được {self.BCN.TEN_TOM_TAT}') from e
-        return tt if isinstance(tt, dict) and tt.get('phien_ban') == self.BCN.PHIEN_BAN else None
+            raise ValueError(f'không đọc được {self.BCN.SUMMARY_NAME}') from e
+        return tt if isinstance(tt, dict) and tt.get('phien_ban') == self.BCN.VERSION else None
 
 
 # ------------------------------------------------------------------------------------------------------------ dùng chung của tuyến
@@ -450,9 +450,9 @@ def trang_thai(id_: int, request: Request, user: CurrentUser = SIGN_IN, session:
     """Mở tab: như GET /api/bao-cao-ngay/trang-thai của 8501, thêm `duoc_sua` (tài khoản có quyền sửa địa bàn — trang khóa các nút ghi
     khi không). Không ghi gì: file chưa có thì trang gọi POST tao-file."""
     source = _require_source(request, session, user, id_, 'xem')
-    out = {'dia_ban': source.db.ma, 'thon': [], 'loi_thon': '', 'co_file': source.has_report(), 'tep': source.cfg.BAO_CAO_NGAY_FILE,
-           'ten_file': source.cfg.BAO_CAO_NGAY_FILE, 'sua_luc': '', 'tom_tat': None, 'loi_tom_tat': '',
-           'chu_thon': source.BCN.chu_thon(source.commune_level_name()) or 'Thôn / TDP', 'duoc_sua': _can_edit(session, user, id_),
+    out = {'dia_ban': source.db.ma, 'thon': [], 'loi_thon': '', 'co_file': source.has_report(), 'tep': source.cfg.DAILY_REPORT_FILE,
+           'ten_file': source.cfg.DAILY_REPORT_FILE, 'sua_luc': '', 'tom_tat': None, 'loi_tom_tat': '',
+           'chu_thon': source.BCN.village_owner(source.commune_level_name()) or 'Thôn / TDP', 'duoc_sua': _can_edit(session, user, id_),
            'google_sheet': _has_drive(request.app)}
     try:
         out['thon'] = source.list_village()
@@ -477,7 +477,7 @@ def bao_cao(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Se
     if not source.has_report():
         raise ApiError(404, 'chua_co_file', NO_FILE_MESSAGE)
     try:
-        nd = source.BCN.doc_noi_dung(source.read_report())
+        nd = source.BCN.read_content(source.read_report())
     except READ_ERRORS as e:
         raise ApiError(422, CORRUPT_FILE_CODE, _corrupt_file_message(e)) from None
     return _core_modules()[3].daily_report(nd)
@@ -493,8 +493,8 @@ def tai_file(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: S
         nd = source.read_report()
     except ValueError:
         raise ApiError(404, 'chua_co_tep', 'File báo cáo không còn trong kho tệp của máy chủ — báo quản trị viên.') from None
-    nhat_ky.write(session, user, 'tai_ve', 'bao_cao_ngay', id_, after={'tep': source.cfg.BAO_CAO_NGAY_FILE}, locality_id=id_)
-    return Response(nd, media_type=MIME_XLSX, headers={'Content-Disposition': file_name_prefix(source.cfg.BAO_CAO_NGAY_FILE),
+    nhat_ky.write(session, user, 'tai_ve', 'bao_cao_ngay', id_, after={'tep': source.cfg.DAILY_REPORT_FILE}, locality_id=id_)
+    return Response(nd, media_type=MIME_XLSX, headers={'Content-Disposition': file_name_prefix(source.cfg.DAILY_REPORT_FILE),
                                                         'Cache-Control': 'private, no-store',  # #1034: dữ liệu báo cáo không đệm
                                                         'X-Content-Type-Options': 'nosniff'})  # #1033
 
@@ -513,7 +513,7 @@ def tao_file(id_: int, request: Request, background: BackgroundTasks, user: Curr
         raise ApiError(409, ALREADY_EXISTS, 'File báo cáo đã có.')
     thon = source.list_village()
     if not thon:
-        raise ApiError(422, 'chua_co_thon', f'Chưa có {_village_word(source)} nào — {source.cfg.cau_khai_dia_ban("thon", source.commune_level_name())} rồi mở lại trang.')
+        raise ApiError(422, 'chua_co_thon', f'Chưa có {_village_word(source)} nào — {source.cfg.declared_locality_sentence("thon", source.commune_level_name())} rồi mở lại trang.')
     source.create_report(thon)
     nhat_ky.write(session, user, 'them', 'bao_cao_ngay', id_, after={'thon': thon}, locality_id=id_)
     _schedule_sheet_sync(background, request, id_, session)
@@ -535,7 +535,7 @@ def _edit_report_file(request, session, user, id_, edit):
     if not source.has_report():
         raise ApiError(404, 'chua_co_file', NO_FILE_MESSAGE)
     try:
-        source.sua(lambda wb: edit(source, wb))
+        source.edit(lambda wb: edit(source, wb))
     except READ_ERRORS as e:
         raise ApiError(422, CORRUPT_FILE_CODE if isinstance(e, zipfile.BadZipFile) else INVALID_DATA, f'Không lưu được: {_read_error_text(e)}') from None
 
@@ -549,7 +549,7 @@ def nhap_tay(id_: int, payload: NhapTay, request: Request, background: Backgroun
     if la:
         raise ApiError(422, INVALID_DATA, f'Loại đất không có trong mẫu: {", ".join(la)}', truong='ban_giao')
     ban_giao = {ma: (b.giao_gcn, b.giao_don) for ma, b in payload.ban_giao.items()}
-    _edit_report_file(request, session, user, id_, lambda source, wb: source.BCN.ghi_nhap_tay(wb, payload.thon, (payload.phan_khai_2026, payload.phan_khai_2027),
+    _edit_report_file(request, session, user, id_, lambda source, wb: source.BCN.write_manual_entry(wb, payload.thon, (payload.phan_khai_2026, payload.phan_khai_2027),
                                                                          ban_giao, TDR._now_vietnam().date()))
     nhat_ky.write(session, user, 'sua', 'bao_cao_ngay', id_, after=payload.model_dump(), locality_id=id_)
     _schedule_sheet_sync(background, request, id_, session)
@@ -559,7 +559,7 @@ def nhap_tay(id_: int, payload: NhapTay, request: Request, background: Backgroun
 @router.put('/ky-theo-doi')
 def ky_theo_doi(id_: int, payload: Ky, request: Request, background: BackgroundTasks, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Lưu dòng "Kỳ theo dõi: …" (ô A2 của sheet TỔNG HỢP)."""
-    _edit_report_file(request, session, user, id_, lambda ng, wb: ng.BCN.ghi_ky(wb, payload.ky))
+    _edit_report_file(request, session, user, id_, lambda ng, wb: ng.BCN.write_sign(wb, payload.ky))
     nhat_ky.write(session, user, 'sua', 'bao_cao_ngay', id_, after={'ky': payload.ky}, locality_id=id_)
     _schedule_sheet_sync(background, request, id_, session)
     return {'cau': 'Đã lưu kỳ theo dõi.'}

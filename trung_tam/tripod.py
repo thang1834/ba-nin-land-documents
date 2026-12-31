@@ -79,10 +79,10 @@ def ask(session, locality_id, user_id, device_id):
 
 
 def command_of(session, command_id, device_id):
-    """Lệnh đang mở của điện thoại này {kieu, dich, nhan} (để nhận ảnh / lỗi) — không còn → TP.HetHan."""
+    """Lệnh đang mở của điện thoại này {kieu, dich, nhan} (để nhận ảnh / lỗi) — không còn → TP.Expired."""
     command = session.execute(select(T.lenh).where(T.lenh_id == command_id, T.lenh_thiet_bi_id == device_id, _CAPTURING)).scalar()
     if command is None:
-        raise TP.HetHan(TP.CAU_HET_HAN)
+        raise TP.Expired(TP.SENTENCE_EXPIRED)
     return command
 
 

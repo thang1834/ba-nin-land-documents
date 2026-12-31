@@ -92,7 +92,7 @@ def so_theo_doi(id_: int, request: Request, tab: str = '', tim: str = Query('', 
     if sap and sap not in T.ALL_COLUMNS:
         raise ApiError(422, INVALID_DATA, f'Không có cột "{sap}" để sắp xếp.', truong='sap')
     pt = TT.HamletAssignment(session, id_)
-    t = TT._modules()[0].chu_thon(pt.commune_level)                              # phường: TDP (28/11/2026)
+    t = TT._modules()[0].village_owner(pt.commune_level)                              # phường: TDP (28/11/2026)
     if theo and (theo not in TT.FIELDS or not pt.has_hamlet(theo)):
         raise ApiError(422, INVALID_DATA, 'Địa bàn chưa khai ' + ('thôn cũ' if theo == 'thon_cu' else f'tờ bản đồ của {t}') + ' để xem theo đó.',
                      truong='theo')

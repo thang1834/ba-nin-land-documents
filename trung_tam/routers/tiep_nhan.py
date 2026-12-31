@@ -254,9 +254,9 @@ def danh_sach(id_: int, ngay: str = Query('hom-nay', max_length=10), cua_toi: bo
                        key=lambda x: (x['ten'].lower(), x['id']))
     return {'hom_nay': hom_nay.isoformat(), 'ngay': ngay_d.isoformat(), 'cac_ngay': cac_ngay, 'ho_so': TN.sort(ds),
             'xem_tat_ca': True, 'nguoi_lam': nguoi_lam,
-            'kiem': KL.tong({h.id: kiem.get(h.id, []) for h in thay if TN.not_transferred(h)}),
-            'chuyen_ngay': sum(1 for h in cho if KL.chuyen_duoc(kiem.get(h['id'], []), False)),
-            'chuyen_khi_tich': sum(1 for h in cho if KL.chuyen_duoc(kiem.get(h['id'], []), True)),
+            'kiem': KL.total({h.id: kiem.get(h.id, []) for h in thay if TN.not_transferred(h)}),
+            'chuyen_ngay': sum(1 for h in cho if KL.convert_can(kiem.get(h['id'], []), False)),
+            'chuyen_khi_tich': sum(1 for h in cho if KL.convert_can(kiem.get(h['id'], []), True)),
             'tong': {'ho_so': sum(1 for h in ds if h['trang_thai'] != 'huy'),
                      'trang': sum(len(h['trang']) for h in ds if h['trang_thai'] != 'huy'),
                      'dang_chup': sum(1 for h in ds if h['dang_nhan'])},

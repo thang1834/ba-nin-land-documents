@@ -339,13 +339,13 @@ def import_done(session, ma, root=PROJECT_ROOT, store_folder=None):
     locality = _locality_in_db(session, ma)
     paths = cfg.paths(root, ma)
     try:
-        done_list = already_work.doc(paths['LOCALITY_PATH'], paths['INPUT_EXCEL'])
-    except already_work.DaLamLoi as e:
+        done_list = already_work.read(paths['LOCALITY_PATH'], paths['INPUT_EXCEL'])
+    except already_work.DoneListError as e:
         raise SystemExit(f'Không đọc được danh sách đã làm của {ma}: {e}') from None
     if done_list is None:
         raise SystemExit(f'Địa bàn {ma} chưa khai danh sách đã làm (dia_ban.json "da_lam") — khai ở trang Quản trị địa bàn trên máy rồi chạy lại.')
     store_folder = store_folder or Config.from_env().file_store
-    return done_list.ten, BOOKS.import_done(session, locality, done_list, FileStore(store_folder) if store_folder else None)
+    return done_list.name, BOOKS.import_done(session, locality, done_list, FileStore(store_folder) if store_folder else None)
 
 
 def import_handover(session, ma, root=PROJECT_ROOT, overwrite=False):

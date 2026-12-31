@@ -57,7 +57,7 @@ def da_lam(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     done_list, source = SS.read_done(session, id_)
     if done_list is None:
         return {'co': False, 'ten': '', 'sheet': '', 'so_ma': 0, 'so_thua': 0, 'so_dong': 0, 'luc': None}
-    return {'co': True, 'ten': source.ten, 'sheet': source.sheet, 'so_ma': len(done_list.ma), 'so_thua': len(done_list.sheet_parcel), 'so_dong': source.row_count,
+    return {'co': True, 'ten': source.ten, 'sheet': source.sheet, 'so_ma': len(done_list.code), 'so_thua': len(done_list.sheet_parcel), 'so_dong': source.row_count,
             'luc': source.tao_luc.isoformat(timespec='seconds')}
 
 

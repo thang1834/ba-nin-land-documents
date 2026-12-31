@@ -202,15 +202,15 @@ class BoSo:
 
     def chay_mot(self, ca, tao_lenh=lenh_py, ten='a', phu=None, hat_giong='0'):
         self._dung_ca(ca)
-        return self._run(ca, tao_lenh, ten, hat_giong, phu)
+        return self._chay(ca, tao_lenh, ten, hat_giong, phu)
 
     def so(self, ca, lenh_a=lenh_py, lenh_b=lenh_rust, noi_loi=None, hat_giong_b='1'):
         """→ SoSanh."""
         noi_loi = os.environ.get(BIEN_NOI_LOI) == '1' if noi_loi is None else noi_loi
         for _ in range(3):
             self._dung_ca(ca)
-            a = self._run(ca, lenh_a, 'a', cuoi=False)
-            b = self._run(ca, lenh_b, 'b', hat_giong_b)
+            a = self._chay(ca, lenh_a, 'a', cuoi=False)
+            b = self._chay(ca, lenh_b, 'b', hat_giong_b)
             if a.tu.date() == b.den.date():
                 break                         # hai lượt vắt qua nửa đêm: ngày trong báo cáo khác nhau → chạy lại
         return so_ket_qua(a, b, noi_loi)

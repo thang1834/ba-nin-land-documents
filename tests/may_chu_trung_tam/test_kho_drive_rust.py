@@ -64,9 +64,9 @@ def ghi_tep(kho, noi, gio_truoc=0.0, id_drive=None):
 
 
 def he_thong(dr, kho=True, ten='Bá Nin — hệ thống (không sửa)'):
-    goc = dr.folder(ten, banin_sao_luu='1')
-    dr.folder('csdl', goc, banin_sao_luu='1')
-    return goc, (dr.folder('kho_tep', goc, banin_sao_luu='1') if kho else None)
+    goc = dr.thu_muc(ten, banin_sao_luu='1')
+    dr.thu_muc('csdl', goc, banin_sao_luu='1')
+    return goc, (dr.thu_muc('kho_tep', goc, banin_sao_luu='1') if kho else None)
 
 
 def _cay_kho(kho, dr):
@@ -152,7 +152,7 @@ def _the_gioi_dong_bo(loi_tai=False, he_thong_kieu='mot'):
             he_thong(dr, ten='Bá Nin — sao lưu máy chủ')
         elif he_thong_kieu == 'la':
             goc_ht, _ = he_thong(dr, kho=False)
-            dr.folder('kho cũ', goc_ht, banin_sao_luu='1')
+            dr.thu_muc('kho cũ', goc_ht, banin_sao_luu='1')
         f_drive = dr.them('cu', 'my_drive', b'cu')
         for k, gio in (('A', 1), ('B', 1), ('C', 1), ('G', 48)):
             ghi_tep(kho, NOI[k], gio)
@@ -277,14 +277,14 @@ def _the_gioi_muc_luc(sha, db_id, cu=True):
         if not cu:
             return
         # cây cũ: gốc tên cũ, thư mục xã kiểu cũ (khoa), lối tắt đúng đích sai chỗ, lối tắt thừa, Sheet ở thư mục báo cáo cũ
-        goc_ml = dr.folder('Bá Nin — xem theo hồ sơ', banin_muc_luc='goc')
-        xa = dr.folder('Xã Mục Lục (cũ)', goc_ml, banin_muc_luc='1', khoa=H.sha1('Xã Mục Lục'.encode()).hexdigest())
-        lac = dr.folder('Lạc', xa, banin_muc_luc='1')
+        goc_ml = dr.thu_muc('Bá Nin — xem theo hồ sơ', banin_muc_luc='goc')
+        xa = dr.thu_muc('Xã Mục Lục (cũ)', goc_ml, banin_muc_luc='1', khoa=H.sha1('Xã Mục Lục'.encode()).hexdigest())
+        lac = dr.thu_muc('Lạc', xa, banin_muc_luc='1')
         dich = next(i for i, f in dr.tep.items() if f['name'] == sha['gcn'])
         dr.them('CQ 1 - GCN.pdf', lac, loai=GG.LOI_TAT, thuoc_tinh={'banin_muc_luc': '1'}, dich=dich)
         dr.them('thừa.pdf', lac, loai=GG.LOI_TAT, thuoc_tinh={'banin_muc_luc': '1'}, dich=dr.them('không còn trong CSDL', tm))
-        dr.folder('Trống', xa, banin_muc_luc='1')
-        bc = dr.folder('Bá Nin — báo cáo công việc', banin_bao_cao='1')
+        dr.thu_muc('Trống', xa, banin_muc_luc='1')
+        bc = dr.thu_muc('Bá Nin — báo cáo công việc', banin_bao_cao='1')
         dr.them('Sổ theo dõi — Xã Mục Lục', bc, loai=GG.SHEET, thuoc_tinh={'banin_so_theo_doi': str(db_id)})
         khoa_pl = 'banin_pl_' + H.sha1(b'p_a').hexdigest()[:16]
         dr.them('Danh sách phân loại — Xã Mục Lục', bc, loai=GG.SHEET, thuoc_tinh={khoa_pl: str(db_id)})

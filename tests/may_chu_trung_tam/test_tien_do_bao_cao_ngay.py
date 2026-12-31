@@ -60,8 +60,8 @@ def db(tren_may, phien, app_thu, goc_may_chu):
     phien.flush()
     for i, (ten, to) in enumerate(THON.items()):
         phien.add(M.Hamlet(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to, thon_cu=THON_CU.get(ten, {})))
-    BDT.apply_classification(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()],
-                     tren_may.doc_nhat_ky())
+    BDT.apply_classification(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.session_step1()],
+                     tren_may.read_journal())
     for ma, don_vi, dong in RA_SOAT:
         po = M.OcrSession(dia_ban_id=d.id, ma=ma, tong_ket={'don_vi': don_vi} if don_vi else None)
         phien.add(po)
@@ -85,12 +85,12 @@ def test_nguon_csdl_cho_dung_so_cua_nguon_may(tren_may, db, phien):
     """Cùng địa bàn giả: thửa Bước 1, thửa trên hồ sơ, số theo thôn + loại đất và cảnh báo từ CSDL bằng đúng từ file — cả khi có sổ bàn giao."""
     import ban_giao
     ng = DatabaseSource(phien, db)
-    assert ng.danh_sach_thon() == tren_may.danh_sach_thon() == list(THON) and ng.sheet_village() == tren_may.sheet_village()
-    assert ng.thon_cu() == tren_may.thon_cu() == THON_CU and ng.quy_doi_to() is tren_may.quy_doi_to() is None
-    assert ng.doc_nhat_ky()['1_5']['Tên chủ'] == 'TRAN B'
-    assert ng.thua_buoc1(ng.doc_nhat_ky()) == tren_may.thua_buoc1(tren_may.doc_nhat_ky())
-    assert ng.ho_so_ra_soat() == tren_may.ho_so_ra_soat() and len(ng.ho_so_ra_soat()) == 10
-    assert ng.so_ban_giao() is None and tren_may.so_ban_giao() is None
+    assert ng.list_village() == tren_may.list_village() == list(THON) and ng.sheet_village() == tren_may.sheet_village()
+    assert ng.old_village() == tren_may.old_village() == THON_CU and ng.convert_sheet() is tren_may.convert_sheet() is None
+    assert ng.read_journal()['1_5']['Tên chủ'] == 'TRAN B'
+    assert ng.parcel_step1(ng.read_journal()) == tren_may.parcel_step1(tren_may.read_journal())
+    assert ng.dossier_review() == tren_may.dossier_review() and len(ng.dossier_review()) == 10
+    assert ng.handover_count() is None and tren_may.handover_count() is None
     a, b = BCN.village_figures(ng, list(THON)), BCN.village_figures(tren_may, list(THON))
     assert a == b and a[0]['an đức']['thua'] == 5 and a[0]['chợ sa']['ho_so'] == 8 and len(a[1]) == 2
     # 18/11/2026: thửa trên hồ sơ tính cho thôn của phiên OCR (ocr_cho_sa) — sáu thửa chưa khớp đều về Chợ Sa, An Đức không có phiên OCR
@@ -240,9 +240,9 @@ def test_file_dua_len_tu_may_quan_tri(tren_may, db, phien, may_khach, vao, app_t
     """File báo cáo đang dùng ở máy quản trị đưa vào cây tệp của địa bàn (như `day_len --tep bao_cao_ngay`) → bản web đọc đúng số nhập tay
     đã có và ghi tiếp lên chính file đó; file hỏng → câu báo, không 500."""
     import hashlib
-    tren_may.tao_bao_cao(list(THON))
-    tren_may.sua(lambda wb: BCN.write_manual_entry(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10)))
-    nd = tren_may.doc_bao_cao()
+    tren_may.create_report(list(THON))
+    tren_may.edit(lambda wb: BCN.write_manual_entry(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10)))
+    nd = tren_may.read_report()
     sha = hashlib.sha256(nd).hexdigest()
     app_thu.state.file_store.receive_file(sha, [nd])
     TDB.write(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', sha, len(nd))])
@@ -320,7 +320,7 @@ def test_thon_cu_tach_va_to_chung_cho_dung_so_cua_may(dia_ban_tam, phien):
     phien.flush()
     for i, ten in enumerate(to):
         phien.add(M.Hamlet(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to[ten], thon_cu=cu.get(ten, {})))
-    BDT.apply_classification(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()], {})
+    BDT.apply_classification(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.session_step1()], {})
     po = M.OcrSession(dia_ban_id=d.id, ma='ocr_b', tong_ket={'don_vi': 'B'})
     phien.add(po)
     phien.flush()

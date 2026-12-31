@@ -66,7 +66,7 @@ def _lenh(phien, lenh_id, tb_id):
     """Lệnh đang mở của điện thoại này — không còn → 409."""
     try:
         return KT.command_of(phien, lenh_id, tb_id)
-    except TP.HetHan as e:
+    except TP.Expired as e:
         raise ApiError(409, 'het_han', str(e)) from None
 
 
@@ -168,7 +168,7 @@ def _anh(phien, ai, request, bg, lenh_id, anh, kieu):
         du_lieu = anh.file.read(MAX_IMAGE_BYTES + 1)
         if len(du_lieu) > MAX_IMAGE_BYTES:
             raise ApiError(413, 'qua_lon', 'Ảnh quá lớn (tối đa 25 MB).')
-        kq = {'anh_goc': {**anh_mod.kich_thuoc(du_lieu), 'kieu': 'anh' if kieu == 'anh' else 'khung', 'kb': len(du_lieu) // 1024}}
+        kq = {'anh_goc': {**anh_mod.size(du_lieu), 'kieu': 'anh' if kieu == 'anh' else 'khung', 'kb': len(du_lieu) // 1024}}
         d = l['dich']
         if l['kieu'] == 'don':
             don = DM._require_open_form(phien, ai, d['don_mo_id'], lock=True)

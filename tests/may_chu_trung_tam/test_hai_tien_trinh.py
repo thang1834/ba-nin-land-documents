@@ -223,7 +223,7 @@ def test_tripod_lenh_va_dien_thoai_cua_tien_trinh_da_chet_tu_het(phien, engine_t
         KT.command_out(p, 1, 7, 'ho_so', {}, 'y')
     with P.begin() as p:
         p.execute(text("UPDATE tripod SET lenh_luc = lenh_luc - interval '1 minute'"))
-        with pytest.raises(TP.HetHan):
+        with pytest.raises(TP.Expired):
             KT.command_of(p, cu, 5)
         moi = KT.command_out(p, 1, 7, 'ho_so', {}, 'y')
     KT.done(P, cu, {'muon': 1})                               # kết quả muộn của lệnh cũ không vào lệnh mới

@@ -196,8 +196,8 @@ def m():
 def test_hang_trung_python(m):
     import config
     h = m.llm_hang()
-    for k in ('PROMPT', 'PROMPT_GOC', 'PROMPT_VIET_TAY', 'PROMPT_THU'):
-        assert h[k] == getattr(LO, k), k
+    for k, attr in (('PROMPT','PROMPT'), ('PROMPT_GOC','CORNER_PROMPT'), ('PROMPT_VIET_TAY','HANDWRITING_PROMPT'), ('PROMPT_THU','TEST_PROMPT')):
+        assert h[k] == getattr(LO, attr), k
     assert dict(h['NGUYEN_NHAN']) == LO.CAUSE and [k for k, _ in h['NGUYEN_NHAN']] == list(LO.CAUSE)
     assert tuple(h['QUA_TAI']) == LO.OVERLOADED and tuple(h['LOI_DUNG_SOM']) == LO.EARLY_STOP_ERROR
     assert tuple(h['RETRY_WAIT']) == LO.RETRY_WAIT

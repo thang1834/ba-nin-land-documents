@@ -34,7 +34,7 @@ def import_done(session, locality, data, store=None, user=None):
     luu_da_lam_tu_tep); máy quản trị đẩy lên / lệnh nhap-da-lam thì không có (dòng nhật ký không người làm — nguoi_luu_da_lam)."""
     _, _, already_work = error()
     by_row = {}
-    for group in (data.ma, data.sheet_parcel):
+    for group in (data.code, data.sheet_parcel):
         for items in group.values():
             for d in items:
                 by_row[d['dong']] = d
@@ -56,9 +56,9 @@ def import_done(session, locality, data, store=None, user=None):
             session.add(file)
             session.flush()
             file_id = file.id
-    session.add(M.DoneSource(dia_ban_id=locality.id, ten=data.ten, sheet=data.sheet, tep_id=file_id, so_dong=len(by_row)))
+    session.add(M.DoneSource(dia_ban_id=locality.id, ten=data.name, sheet=data.sheet, tep_id=file_id, so_dong=len(by_row)))
     session.flush()
-    after = {'ten': data.ten, 'sheet': data.sheet, 'so_dong': len(by_row), 'so_ma': len(data.ma), 'so_thua': len(data.sheet_parcel)}
+    after = {'ten': data.name, 'sheet': data.sheet, 'so_dong': len(by_row), 'so_ma': len(data.code), 'so_thua': len(data.sheet_parcel)}
     nhat_ky.write(session, user, 'nhap', 'da_lam', locality.id, before=before, after=after, locality_id=locality.id)
     dong_bo.emit(session, 'nhap', 'da_lam', locality.id, locality.id, after)
     return len(by_row)
@@ -125,17 +125,17 @@ def save_done_from_file(session, store, user, locality, path, sheet=''):
         except (already_work.DoneListError, ValueError, KeyError, OSError) as e:
             raise ApiError(422, INVALID_DATA, str(e).replace(str(ban), ban.name), truong='tep') from None
         n = import_done(session, locality, data, store, user)
-    return {'ten': data.ten, 'sheet': data.sheet, 'so_dong': n, 'so_ma': len(data.ma), 'so_thua': len(data.sheet_parcel)}
+    return {'ten': data.name, 'sheet': data.sheet, 'so_dong': n, 'so_ma': len(data.code), 'so_thua': len(data.sheet_parcel)}
 
 
 def done_to_json(data):
     """DaLam đọc từ file → {'ten', 'sheet', 'dong': [{dong, ma, sheet_parcel, chu, dia_chi}]} gửi được qua JSON (máy quản trị đẩy lên)."""
     by_row = {}
-    for group in (data.ma, data.sheet_parcel):
+    for group in (data.code, data.sheet_parcel):
         for items in group.values():
             for d in items:
                 by_row[d['dong']] = d
-    return {'ten': data.ten, 'sheet': data.sheet, 'dong': [by_row[k] for k in sorted(by_row)]}
+    return {'ten': data.name, 'sheet': data.sheet, 'dong': [by_row[k] for k in sorted(by_row)]}
 
 
 def done_from_json(name, sheet, row):
@@ -149,7 +149,7 @@ def done_from_json(name, sheet, row):
             continue
         data.row_count += 1
         if key:
-            data.ma.setdefault(key, []).append(d)
+            data.code.setdefault(key, []).append(d)
         if d['to_thua']:
             data.row_count_has_key += 1
             data.sheet_parcel.setdefault(d['to_thua'], []).append(d)
@@ -170,7 +170,7 @@ def read_done(session, locality_id):
         d = {'dong': row, 'ma': ma, 'to_thua': sheet_parcel or '', 'chu': chu, 'dia_chi': land_only}
         data.row_count += 1
         if code_key:
-            data.ma.setdefault(code_key, []).append(d)
+            data.code.setdefault(code_key, []).append(d)
         if sheet_parcel:
             data.row_count_has_key += 1
             data.sheet_parcel.setdefault(sheet_parcel, []).append(d)

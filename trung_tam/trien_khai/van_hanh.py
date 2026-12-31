@@ -1623,7 +1623,7 @@ def check_rust(d, ma=APP, only=None, in_ra=print):
         ket('sha256', (not wrong, '; '.join(wrong[:3])))
     if co('banin'):
         for ts in (['--help'], ['buoc-0', '--help']):
-            ket('banin ' + ' '.join(ts), _result([str(d / 'banin'), *ts], env_them={'BANIN_GOC': str(ma)}, cwd=ma))
+            ket('banin ' + ' '.join(ts), _result([str(d / 'banin'), *ts], env_add={'BANIN_GOC': str(ma)}, cwd=ma))
     if co('banin-phu-phan-loai'):
         ket('banin-phu-phan-loai (thu_rust)', _result([PY_MACHINE, '-X', 'utf8', str(ma / 'trung_tam' / 'trien_khai' / 'thu_rust.py'),
                                                         str(d / 'banin-phu-phan-loai')], cwd=ma))

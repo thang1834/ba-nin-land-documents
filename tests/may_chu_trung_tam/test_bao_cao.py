@@ -51,11 +51,11 @@ def du_lieu(phien):
     phien.flush()
     phien.add_all([M.Hamlet(dia_ban_id=db.id, ten='Thôn A', thu_tu=0, to_ban_do=['5', '6'], thon_cu={'Cũ Một': ['3']}),
                    M.Hamlet(dia_ban_id=db.id, ten='Thôn B', thu_tu=1)])
-    dl = da_lam.DaLam('Bieu 1.xlsx', 'BIEU 01')
+    dl = da_lam.DoneList('Bieu 1.xlsx', 'BIEU 01')
     for dong, ma, tt, chu in ((5, 'AB 400400', '12_34', 'NGUYỄN VĂN GIẢ'), (6, 'cd 000001', '47_5', 'TRẦN THỊ GIẢ'), (9, '', '7_8', None)):
         d = {'dong': dong, 'ma': ma, 'to_thua': tt, 'chu': chu, 'dia_chi': 'Thôn A' if chu else None}
         if ma:
-            dl.ma.setdefault(da_lam.khoa_ma(ma), []).append(d)
+            dl.code.setdefault(da_lam.key_code(ma), []).append(d)
         dl.sheet_parcel.setdefault(tt, []).append(d)
     SS.import_done(phien, db, dl)
     SS.mark(phien, None, db.id, 'dot/ocr_thon_a/bao_cao/Cu.xlsx', {'HS0': {'phien': PHIEN_MAY, 'thon': 'Thôn A', 'dong': 1, 'dau': 'aaaa'}},
@@ -134,8 +134,8 @@ def test_vung_tam_doc_lai_ra_dung_du_lieu(phien, du_lieu, tmp_path):
     assert doc['HS2#1']['T'] == '012'                                                           # số tờ dạng chữ giữ số 0 đầu
     # danh sách đã làm: file dựng lại đọc ra đúng danh sách trong CSDL, kể cả số dòng của file gốc
     tu_csdl, _ = SS.read_done(phien, db.id)
-    tu_file = da_lam.doc(dd['LOCALITY_PATH'], dd['INPUT_EXCEL'])
-    assert tu_file.ma == tu_csdl.ma and tu_file.sheet_parcel == tu_csdl.sheet_parcel and tu_file.ten == 'Bieu 1.xlsx'
+    tu_file = da_lam.read(dd['LOCALITY_PATH'], dd['INPUT_EXCEL'])
+    assert tu_file.code == tu_csdl.code and tu_file.sheet_parcel == tu_csdl.sheet_parcel and tu_file.name == 'Bieu 1.xlsx'
     assert [d['dong'] for d in tu_file.row_of_code('CD 000001')] == [6]
     # cấu hình địa bàn: giữ khóa đã nhập, "da_lam" trỏ về file trong vùng tạm (không còn đường dẫn máy quản trị); thôn từ bảng thon
     cau_hinh = json.loads(dd['LOCALITY_PATH'].read_text(encoding='utf-8'))
@@ -174,7 +174,7 @@ def test_dia_ban_khong_co_hai_so_van_dung_duoc(phien, tmp_path):
     bo_chay.build_temp_area(phien, tmp_path / 'vt', po, db)
     dd = cfg.paths(tmp_path / 'vt', db.ma)
     assert json.loads(dd['LOCALITY_PATH'].read_text(encoding='utf-8')) == {}                     # chưa nhập danh sách: bỏ khai báo cũ
-    assert da_lam.doc(dd['LOCALITY_PATH'], dd['INPUT_EXCEL']) is None and not ban_giao.ledger_path(dd).exists()
+    assert da_lam.read(dd['LOCALITY_PATH'], dd['INPUT_EXCEL']) is None and not ban_giao.ledger_path(dd).exists()
 
 
 def test_cau_loi_tu_nhat_ky(tmp_path):

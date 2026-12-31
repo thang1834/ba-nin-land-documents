@@ -248,7 +248,7 @@ def vh(tmp_path, monkeypatch):
         monkeypatch.setattr(m, '_set_link', lambda p, dich: bang.__setitem__(str(p), dich))
     m.goi = []                                                          # systemctl / runuser giả
     monkeypatch.setattr(m, 'run', lambda lenh, **kw: m.goi.append(list(lenh)) or subprocess.CompletedProcess(lenh, 0, '', ''))
-    monkeypatch.setattr(m, 'check_rust', lambda d, ma=None, chi=None, in_ra=print: m.goi.append(['check_all', Path(d).name, chi]) or [])
+    monkeypatch.setattr(m, 'check_rust', lambda d, ma=None, only=None, in_ra=print: m.goi.append(['check_all', Path(d).name, only]) or [])
     monkeypatch.setattr(m, 'remaining_work', lambda: False)
     monkeypatch.setattr(m, '_activity', lambda dv: False)
     return m
@@ -310,7 +310,7 @@ def test_cai_rust_hong_thi_giu_ban_dang_dung(vh, tmp_path, monkeypatch):
     (bo / 'banin').write_bytes(b'hong')
     with pytest.raises(SystemExit, match='lệch sha256'):
         vh.install_rust(bo, in_ra=lambda *_: None)
-    monkeypatch.setattr(vh, 'check_rust', lambda d, ma=None, chi=None, in_ra=print: ['banin --help: thoát mã 1'])
+    monkeypatch.setattr(vh, 'check_rust', lambda d, ma=None, only=None, in_ra=print: ['banin --help: thoát mã 1'])
     with pytest.raises(SystemExit, match='chạy thử hỏng'):
         vh.install_rust(_bo(tmp_path / 'c', commit='c' * 40), in_ra=lambda *_: None)
     with pytest.raises(SystemExit, match='thiếu'):
@@ -347,7 +347,7 @@ def test_lui_doi_ban_va_khoi_dong_lai_dich_vu_dang_nap_rust(vh, tmp_path, monkey
     with pytest.raises(SystemExit, match='còn việc'):
         vh.rollback_rust(in_ra=lambda *_: None)
     assert _lk(vh, 'hien_tai') == 'a' * 12                            # dừng trước khi đổi
-    vh.rollback_rust(bat_chap_viec=True, in_ra=lambda *_: None)
+    vh.rollback_rust(start_chap_job=True, in_ra=lambda *_: None)
     assert _lk(vh, 'hien_tai') == 'b' * 12 and vh.goi == [['systemctl', 'restart', 'banin-api', 'banin-tho', 'banin-cua']]
 
 
@@ -362,11 +362,11 @@ def test_lui_khoi_dong_lai_banin_tho_khi_bat_viec(vh, tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match='còn việc'):                  # còn việc đang làm: dừng như khi loi / don bật
         vh.rollback_rust(in_ra=lambda *_: None)
     assert _lk(vh, 'hien_tai') == 'b' * 12 and not vh.goi
-    vh.rollback_rust(bat_chap_viec=True, in_ra=lambda *_: None)
+    vh.rollback_rust(start_chap_job=True, in_ra=lambda *_: None)
     assert _lk(vh, 'hien_tai') == 'a' * 12 and vh.goi == [['systemctl', 'restart', 'banin-tho']]
     vh.write_rust_env(vh.rust_env({'BANIN_VIEC_RUST': '1', 'BANIN_DON_RUST': 'so'}))
     vh.goi.clear()
-    vh.rollback_rust(bat_chap_viec=True, in_ra=lambda *_: None)            # banin-tho không lặp
+    vh.rollback_rust(start_chap_job=True, in_ra=lambda *_: None)            # banin-tho không lặp
     assert vh.goi == [['systemctl', 'restart', 'banin-api', 'banin-tho']]
 
 
@@ -404,7 +404,7 @@ def test_bat_tat_tung_phan_ghi_rust_env_khoi_dong_lai_dung_dich_vu(vh, tmp_path,
     for phan, gt in (('loi', 'co'), ('lenh', 'buoc-0;ls'), ('phu', 'x'), ('cua', 'x'), ('quan-tri', 'so'), ('viec', 'buoc_2')):
         with pytest.raises(SystemExit):
             vh.change_part(phan, True, gt, in_ra=lambda *_: None)
-    monkeypatch.setattr(vh, 'check_rust', lambda d, ma=None, chi=None, in_ra=print: ['hỏng'])
+    monkeypatch.setattr(vh, 'check_rust', lambda d, ma=None, only=None, in_ra=print: ['hỏng'])
     with pytest.raises(SystemExit, match='chưa bật'):
         vh.change_part('loi', True, in_ra=lambda *_: None)
     monkeypatch.setattr(vh, 'remaining_work', lambda: True)

@@ -79,11 +79,11 @@ def _dung_du_lieu(phien):
         T.OCR_SHEET: [
             _dong_so('250_1', **ocr, **{T.DOSSIER_GCN: 'HS12', T.SESSION_GCN: 'ocr_cu', 'Ghi chú': 'Thêm từ hồ sơ'}),
             _dong_so('250_2', **ocr, **{T.DOSSIER_GCN: 'HS99', T.SESSION_GCN: 'ocr_cu'})]})
-    dl = da_lam.DaLam('Bieu 1.xlsx', 'BIEU 01')
+    dl = da_lam.DoneList('Bieu 1.xlsx', 'BIEU 01')
     for d in ({'dong': 5, 'ma': 'HS 09', 'to_thua': '12_43', 'chu': 'A', 'dia_chi': 'Thôn A'},
               {'dong': 6, 'ma': '', 'to_thua': '12_44', 'chu': None, 'dia_chi': None}):
         if d['ma']:
-            dl.ma.setdefault(da_lam.khoa_ma(d['ma']), []).append(d)
+            dl.code.setdefault(da_lam.key_code(d['ma']), []).append(d)
         dl.sheet_parcel.setdefault(d['to_thua'], []).append(d)
     SS.import_done(phien, db, dl)
 

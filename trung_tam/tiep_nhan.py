@@ -134,7 +134,7 @@ def dossier_out(h, page, user=None, check=None):
           'ma_ung_vien': list(h.ma_ung_vien or []), 'bia_rev': h.bia_rev,
           'can_kiem': h.can_kiem, 'ly_do_kiem': h.ly_do_kiem, 'ma_nguon': h.ma_nguon, 'trang_thai': h.trang_thai,
           'ten_trang_thai': STATUS_NAME.get(h.trang_thai, h.trang_thai), 'rev': h.phien_ban, 'phien_ban': h.phien_ban,
-          'mo_lai': h.open_again, 'thieu': KT.thieu(check_dict(h, page)), 'so_trang': number, 'gt_chep_tu': h.gt_chep_tu,
+          'mo_lai': h.open_again, 'thieu': KT.missing(check_dict(h, page)), 'so_trang': number, 'gt_chep_tu': h.gt_chep_tu,
           'trang': [page_out(t) for t in page], 'thiet_bi': {'ten': h.ten_thiet_bi}, 'gio': _hour(h.tao_luc),
           'tao_luc': h.tao_luc.isoformat() if h.tao_luc else None, 'chuyen': h.chuyen}
     if user is not None:
@@ -142,7 +142,7 @@ def dossier_out(h, page, user=None, check=None):
         result['xoa_duoc'] = deletable(user, h)               # nút Hủy / Thu hồi của trang Tiếp nhận (24/11/2026)
     if check is not None:
         result['kiem'] = [{'muc': m, 'cau': c} for m, c in check]
-        result['muc'] = KL.muc(check)
+        result['muc'] = KL.item(check)
     return result
 
 
@@ -668,7 +668,7 @@ def _card_bgr(data, root):
     from PIL import Image
     im = Image.open(io.BytesIO(data)).convert('RGB')
     if root:
-        im = rust_image().flatten_page(im, root, mod('nan').nan)
+        im = rust_image().flatten_page(im, root, mod('nan').straighten)
         w, h = im.size
         if not _is_card(w, h) and abs(max(w, h) / min(w, h) / (85.6 / 54) - 1) < ORIGINAL_CARD_MISMATCH:
             im = im.resize((w, round(w * 54 / 85.6)) if w >= h else (round(h * 54 / 85.6), h), Image.LANCZOS)
@@ -939,7 +939,7 @@ def page_jpeg(store, session, t, side=None, straighten=True):
         return data
     im = Image.open(io.BytesIO(data))
     if root:
-        im = rust_image().flatten_page(im.convert('RGB'), root, mod('nan').nan)
+        im = rust_image().flatten_page(im.convert('RGB'), root, mod('nan').straighten)
     if t.xoay:
         im = im.rotate(-t.xoay, expand=True)          # xoay theo chiều kim đồng hồ
     if side:

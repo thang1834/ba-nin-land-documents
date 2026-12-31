@@ -205,7 +205,7 @@ def _direct_round(session, root, ocr_session, locality, table):
         try:
             with _locality_config(root, locality_code), redirect_stdout(output):
                 summary = step5.update_number_month(session_code, manifest, profiles, Path(table), reviewed, done_list,
-                                                   lambda update, **kw: T.danh_dau(book, update, **kw)[0])
+                                                   lambda update, **kw: T.mark(book, update, **kw)[0])
         except (Exception, SystemExit) as e:                     # noqa: BLE001 — như script dừng giữa chừng: việc báo lỗi kèm nhật ký
             log = output.getvalue() + (f'{e}' if isinstance(e, SystemExit) else traceback.format_exc())
             raise CannotRun(STEP_RUNNER.error_message(log, root, 'Ghi sổ theo dõi'), log.replace(str(root), '')[-6000:]) from e

@@ -53,8 +53,8 @@ def test_so_theo_doi_bien(cua, tmp_path, phien, url_thu):  # noqa: F811
 
     def dung(goc, dr):
         he_thong(dr)
-        g = dr.folder('Bá Nin — Dữ liệu', banin_muc_luc='goc')
-        dr.folder('Người dùng đổi tên', g, banin_muc_luc='1', khoa=hashlib.sha1(ten_nfc.encode()).hexdigest())
+        g = dr.thu_muc('Bá Nin — Dữ liệu', banin_muc_luc='goc')
+        dr.thu_muc('Người dùng đổi tên', g, banin_muc_luc='1', khoa=hashlib.sha1(ten_nfc.encode()).hexdigest())
         dr.them('Sổ theo dõi theo thôn — Xã Không Thôn', 'my_drive', loai=GG.SHEET,
                 thuoc_tinh={'banin_so_theo_doi': str(b.id), 'banin_sha256': 'cu'})
     kq = hai_ban(cua, tmp_path, url_thu, phien, dung, 'so-theo-doi', nho=[('banin_so_theo_doi', a.id, 'xoa_roi', 'cu')])
