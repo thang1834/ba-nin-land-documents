@@ -125,7 +125,7 @@ def test_sua_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_khach, vao, goc, k
     assert 'xem@gmail.com' not in hong[0]
     phien.expire_all()
     assert phien.get(M.RegistrationForm, d.id).trang_thai == 'huy'
-    hong, da_in = _day(may_khach, admin, goc, ghi_de_so_don=True)
+    hong, da_in = _day(may_khach, admin, goc, overwrite_number_form=True)
     assert hong == [] and any('cập nhật 1' in x for x in da_in), da_in
     phien.expire_all()
     assert (phien.get(M.RegistrationForm, d.id).trang_thai, phien.get(M.RegistrationForm, d.id).ho_ten) == ('da_luu', 'Trần Thị Sửa')
@@ -134,7 +134,7 @@ def test_sua_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_khach, vao, goc, k
 def test_ma_trung_don_tren_may_chu_va_thon_la_bao_khong_gop(phien, may_khach, vao, goc, kho, so):  # noqa: F811
     s, dd, id_ = so
     admin = vao('admin@gmail.com', 'admin')
-    _day(may_khach, admin, goc, ghi_de_so_don=False)
+    _day(may_khach, admin, goc, overwrite_number_form=False)
     db = phien.execute(select(M.Locality)).scalar_one()
     # một đơn điện thoại gửi lên máy chủ mã CL 000444, rồi máy quản trị cũng lưu đơn mã đó; thêm một đơn thôn máy chủ không có
     r =may_khach.post(f'/api/v1/dia-ban/{db.id}/don', headers=admin, json={'ma_khach': 'app-don-9', 'ma': 'CL 000444', 'thon': 'Thôn A',

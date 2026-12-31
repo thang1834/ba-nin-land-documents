@@ -311,7 +311,7 @@ def _processed_images(session, request, user, locality, form_id):
         return {}
     store, kd = _form_store(request)
     p = _process_images(session, store, kd, d)
-    return {loai: b for loai in p['anh'] if (b := kd.anh(_open_form_key(d), loai))}
+    return {loai: b for loai in p['anh'] if (b := kd.image(_open_form_key(d), loai))}
 
 
 def kiem_quyen_sua(session, user, locality_id):
@@ -922,7 +922,7 @@ def _card_side_image(session, request, locality, form_id, kind):
         raise ApiError(404, NOT_FOUND, 'Phiên chụp này đã đóng — tải lại trang (F5).')
     store, kd = _form_store(request)
     _process_images(session, store, kd, d)
-    return kd.anh(_open_form_key(d), kind)
+    return kd.image(_open_form_key(d), kind)
 
 
 @router.get('/dia-ban/{id_}/nhap-don/anh-the/{loai}')

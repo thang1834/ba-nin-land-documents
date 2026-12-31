@@ -104,7 +104,7 @@ def replay(session, actor, replay):
     existing = session.execute(select(M.ReplayLock).where(M.ReplayLock.nguoi_dung_id == actor.user.id, M.ReplayLock.khoa == replay.key)).scalar_one()
     if existing.bam_than != replay.hash:
         raise ApiError(422, 'khoa_lap_khac', 'Khóa gửi lại này đã dùng cho một thao tác khác — app phải sinh khóa mới cho mỗi thao tác.')
-    return JSONResponse(existing.than_phan_hoi, status_code=existing.http_code, headers={'Idempotent-Replayed': 'true'})
+    return JSONResponse(existing.than_phan_hoi, status_code=existing.ma_http, headers={'Idempotent-Replayed': 'true'})
 
 
 def reply(session, replay, status_code, body):

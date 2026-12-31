@@ -220,7 +220,7 @@ class HeldJob:
                 try:
                     self.server.log(self.job, batch[0][0], [d for _, d in batch], progress, notice)
                 except ServerError as e:
-                    if e.http_code not in (404, 405):
+                    if e.ma_http not in (404, 405):
                         raise
                     log.info('việc %s: máy chủ chưa nhận nhật ký trực tiếp — chỉ gia hạn', self.job['id'])
                     with self._key_nk:

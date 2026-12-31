@@ -906,12 +906,12 @@ def push(gui, root, ma, sessions=(), overwrite=False, remove_through_file=False,
         keep = (result or {}).get('giu_may_chu')
         if keep:
             message = (f'danh sách trên máy chủ ({keep["ten"]}) vừa được {keep["nguoi"] or "một người"} lưu ở bản web và khác bản của máy này '
-                   f'({data.ten}) — máy chủ GIỮ bản đang có. Muốn máy này dùng bản đó: tải file ở trang Chạy bước Excel của bản web về '
+                   f'({data.name}) — máy chủ GIỮ bản đang có. Muốn máy này dùng bản đó: tải file ở trang Chạy bước Excel của bản web về '
                    'dau_vao/excel/ rồi chọn ở ô Tổng hợp thửa đã xử lý; chạy lại với --ghi-de-da-lam để thay bằng bản của máy này')
             broken.append(('danh sách đã làm', message))
             in_ra(f'✗ danh sách đã làm: {message}')
         elif result:
-            in_ra(f'✓ danh sách đã làm ({data.ten}): {result["so_dong"]} dòng')
+            in_ra(f'✓ danh sách đã làm ({data.name}): {result["so_dong"]} dòng')
 
     so_bg = handover.ledger_path(dd)
     if so_bg.is_file():
