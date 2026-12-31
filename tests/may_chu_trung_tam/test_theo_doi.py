@@ -77,7 +77,7 @@ def test_nhap_roi_doc_ra_dung_dong_cua_trang_so_theo_doi_tren_may(may_khach, vao
     d = _doc(may_khach, h, dia_ban.id)
     assert d['tab'] == T.TRACKER_SHEET and d['tong'] == 4 and d['cac_tab'] == [
         {'ten': T.TRACKER_SHEET, 'nhan': 'Thửa phân loại', 'tong': 4}, {'ten': T.OCR_SHEET, 'nhan': 'Hồ sơ OCR', 'tong': 1}]
-    assert d['cot'] == T.ALL_COLUMNS and d['cot_vang'] == T.MANUAL_COLUMNS and d['lua_chon'] == T.DROPDOWNS and d['loc'] == tio.LOC_NOP
+    assert d['cot'] == T.ALL_COLUMNS and d['cot_vang'] == T.MANUAL_COLUMNS and d['lua_chon'] == T.DROPDOWNS and d['loc'] == tio.SUBMISSION_FILTERS
     assert d['an_san'] == list(tio.AN_MAC_DINH) and set(d['an_san']) <= set(T.ALL_COLUMNS)      # cột ẩn sẵn như trang trên máy
     tu_file, _ = tio.load(so)
     for x, f in zip(d['dong'], tu_file):
@@ -184,9 +184,9 @@ def test_sap_theo_cot_va_chi_dong_co_canh_bao(may_khach, vao, dia_ban, so):
     assert ma(canh_bao=True, tim='tran') == ['47_5'] and ma(canh_bao=True, sap='Thông tin chủ', giam=True) == ['47_5', '12_34', '9_9']
     theo_kiem = ma(sap=T.CHECK_COLUMN)                                                             # sắp theo cột tính lại: dòng không cảnh báo cuối
     assert theo_kiem[-1] == '7_8' and set(theo_kiem[:3]) == {'12_34', '47_5', '9_9'}
-    # cột mà quy tắc Kiểm tra đọc phải nằm đủ trong COT_KIEM_TRA (máy chủ chỉ lấy các ô này của cả sổ)
+    # cột mà quy tắc Kiểm tra đọc phải nằm đủ trong CHECK_COLUMNS (máy chủ chỉ lấy các ô này của cả sổ)
     day_du = _doc(may_khach, a, dia_ban.id)['dong']
-    assert [tio.check_rules({c: x[c] for c in tio.COT_KIEM_TRA}) for x in day_du] == [x[T.CHECK_COLUMN] for x in day_du]
+    assert [tio.check_rules({c: x[c] for c in tio.CHECK_COLUMNS}) for x in day_du] == [x[T.CHECK_COLUMN] for x in day_du]
 
 
 def test_nhap_khong_de_cau_truc_cu_ma_trung(phien, dia_ban, goc, so, capsys, monkeypatch):

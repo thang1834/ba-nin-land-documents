@@ -66,7 +66,7 @@ def so_do(request: Request, user: CurrentUser = ADMIN, session: Session = SESSIO
     return {'tien_trinh': {'tu_luc': datetime.fromtimestamp(state.metrics.started_at, UTC).isoformat(), 'giay_chay': int(time.time() - state.metrics.started_at)},
             'yeu_cau': {'tong': sum(route['so'] for route in routes), 'loi_5xx': sum(route['loi_5xx'] for route in routes), 'cham': sum(route['cham'] for route in routes),
                         'nguong_cham_ms': state.config.slow_ms},
-            'tuyen': routes, 'be_ket_noi': _pool_stats(state.engine), 'cong': state.gate.trang_thai(),
+            'tuyen': routes, 'be_ket_noi': _pool_stats(state.engine), 'cong': state.gate.status(),
             'viec': {'cho': waiting, 'cho_lau_nhat_phut': int(oldest_wait_minutes), 'dang_lam': running, 'qua_han_thue': lease_expired}}
 
 

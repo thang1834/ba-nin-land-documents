@@ -51,7 +51,7 @@ def giai(v):
     return [giai(x) for x in v] if isinstance(v, list) else v
 
 a = json.load(open(sys.argv[1], encoding='utf-8'))
-out, tom = TK.xuat(giai(a['rows']), a['bao_cao'], date.fromisoformat(a['ngay']) if a['ngay'] else None, a['so_dau'])
+out, tom = TK.export(giai(a['rows']), a['bao_cao'], date.fromisoformat(a['ngay']) if a['ngay'] else None, a['so_dau'])
 json.dump({'out': str(out) if out else None, 'tom': tom}, open(sys.argv[2], 'w', encoding='utf-8'), ensure_ascii=False)
 '''
 

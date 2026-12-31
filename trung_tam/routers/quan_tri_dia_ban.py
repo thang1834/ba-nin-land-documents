@@ -169,7 +169,7 @@ def _sync_workspace_to_db(session, user, locality, paths):
     """Đưa dia_ban.json + thon.json của vùng tạm về CSDL: cột tên / mã xã theo file, cau_hinh = nguyên file, bảng thôn thay cả bảng (thôn
     không còn trong file thì xóa). → kết quả của quan_tri.ap_dia_ban."""
     cfg = _core_modules()[0]
-    ch = json.loads(Path(paths['DIA_BAN_PATH']).read_text(encoding='utf-8'))
+    ch = json.loads(Path(paths['LOCALITY_PATH']).read_text(encoding='utf-8'))
     ten = ch.get('ten')
     ten_tinh, ten_xa = ten if isinstance(ten, list) and len(ten) == 2 and all(isinstance(x, str) and x for x in ten) else (locality.ten_tinh, locality.ten_xa)
     ma_xa = str(ch.get('ma_xa') or '')

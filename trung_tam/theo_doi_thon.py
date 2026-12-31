@@ -101,4 +101,4 @@ class HamletAssignment:
 
     def filter_hamlets(self, mode, name):
         """Bộ lọc cho theo_doi.doc: (cột cần đọc, hàm dòng → thửa thuộc nhóm `name` không)."""
-        return [COLUMN_SHEET, COLUMN_TO3], lambda row: name in self.nhom(row.get(COLUMN_SHEET), row.get(COLUMN_TO3), mode)
+        return [COLUMN_SHEET, COLUMN_TO3], lambda row: name in self.group_of(row.get(COLUMN_SHEET), row.get(COLUMN_TO3), mode)

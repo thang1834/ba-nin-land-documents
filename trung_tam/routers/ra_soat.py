@@ -137,7 +137,7 @@ def _session_warning(session, ocr_session, table_name):
 def so_nen(id_: int, bang: str = '', user: CurrentUser = SIGN_IN, session: Session = SESSION):
     ocr_session = _require_ocr_session(session, id_)
     check_permission(session, user, ocr_session.dia_ban_id, 'xem')
-    return {'cau': SN.message_of(session, ocr_session, bang or SN.STEP_RUNNER.BANG_MAC_DINH)}
+    return {'cau': SN.message_of(session, ocr_session, bang or SN.STEP_RUNNER.TABLE_DEFAULT)}
 
 
 def _schedule_ledger_update(session, user, ocr_session, table_name, status):

@@ -39,11 +39,18 @@ def _filters(nguoi_dung_id: int | None = None, thiet_bi_id: int | None = None, d
 
 Filters = Annotated[dict, Depends(_filters)]
 
+_FILTER_KEY = {'nguoi_dung_id': 'user_id', 'thiet_bi_id': 'device_id', 'dia_ban_id': 'locality_id', 'doi_tuong': 'object',
+               'hanh_dong': 'action', 'nguon': 'source', 'luot': 'turn', 'tim': 'find', 'tu_luc': 'from_time', 'den_luc': 'to_time'}
+
+
+def _condition(filters, **extra):
+    return X.condition(**{_FILTER_KEY[k]: v for k, v in filters.items()}, **extra)
+
 
 @router.get('/nhat-ky')
 def nhat_ky(filters: Filters, truoc_id: int | None = None, trang: int | None = Query(None, ge=1, le=X.PAGE_MAXIMUM),
             gioi_han: int = Query(100, ge=1, le=500), user: CurrentUser = ADMIN, session: Session = SESSION):
-    conditions = X.condition(**filters, before_id=truoc_id)
+    conditions = _condition(filters, before_id=truoc_id)
     query = select(M.AuditLog).where(*conditions).order_by(M.AuditLog.id.desc()).limit(gioi_han)
     if trang is None:
         return [X.row(row) for row in session.execute(query).scalars()]
@@ -59,7 +66,7 @@ def o_loc(user: CurrentUser = ADMIN):
 @router.get('/nhat-ky/xuat')
 def xuat(filters: Filters, user: CurrentUser = ADMIN, session: Session = SESSION):
     try:
-        content, row_count = X.export_excel(session, X.condition(**filters))
+        content, row_count = X.export_excel(session, _condition(filters))
     except X.TooMany:
         raise ApiError(422, INVALID_DATA, f'Bộ lọc đang chọn ra hơn {X.CAP_EXCEL:,} dòng — thu hẹp khoảng ngày rồi xuất lại.'.replace(',', '.')) from None
     NK.write(session, user, 'xuat_excel', 'nhat_ky', after={'so_dong': row_count, 'loc': {key: X.text(value) if not isinstance(value, datetime) else value.isoformat()

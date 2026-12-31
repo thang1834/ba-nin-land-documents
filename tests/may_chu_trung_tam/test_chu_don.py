@@ -123,8 +123,8 @@ def test_o_da_sua_o_noi_khac_khong_bi_tra_va_don_dien_thoai(may_khach, nv, dia_b
     assert dt.status_code == 201 and dt.json()['dien_chu'] == 1, dt.text
     assert _ttc(phien, dia_ban)['68'] == 'Trần Thị Điện'
     # người khác ghi tên khác vào ô 67 (Đối chiếu chủ của đơn khác…): hủy đơn không trả ô đó nữa
-    ai = type('Ai', (), {'nguoi': phien.execute(select(M.User).where(M.User.email == 'nv@gmail.com')).scalar_one(),
-                         'thiet_bi': type('ThietBi', (), {'id': None})()})()
+    ai = type('Ai', (), {'user': phien.execute(select(M.User).where(M.User.email == 'nv@gmail.com')).scalar_one(),
+                         'device': type('ThietBi', (), {'id': None})()})()
     BDT.write_owner_assignment_edit(phien, ai, dia_ban.id, ma('67'), {'TDP': 'Một', 'Phiên': 'b1', 'Sheet': 'Đất khác'}, before={COT: 'Nguyễn Văn Thử'},
                         after={COT: 'Người Khác'})
     phien.commit()

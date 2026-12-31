@@ -37,14 +37,14 @@ class DriveGia:
     def __init__(self, noi_dung, can_edit=True):
         self.noi_dung, self.can_edit, self.da_upload = noi_dung, can_edit, 0
 
-    def thong_tin(self, drive_id):
+    def info(self, drive_id):
         return {'modifiedTime': '2026-12-15T14:00:00Z', 'md5Checksum': hashlib.md5(self.noi_dung).hexdigest(),
                 'capabilities': {'canEdit': self.can_edit}}
 
-    def tai(self, drive_id):
+    def download(self, drive_id):
         return self.noi_dung
 
-    def cap_nhat(self, drive_id, noi_dung):
+    def update(self, drive_id, noi_dung):
         self.da_upload += 1
         self.noi_dung = noi_dung
         return {'modifiedTime': '2026-12-15T14:05:00Z', 'md5Checksum': hashlib.md5(noi_dung).hexdigest()}
@@ -209,7 +209,7 @@ def test_cap_nhat_drive_gop_header_content_type_va_authorization():
 
     http = HttpGia()
     drive = DB.DriveServiceAccount(http=http)
-    drive._token, drive._expires = 'token-gia', time.time() + 3600
+    drive._token, drive._expired = 'token-gia', time.time() + 3600
     kq = drive.update('file-gia', b'noi-dung-xlsx')
     method, url, kw = http.loi_goi
     assert kq['md5Checksum'] == 'abc'

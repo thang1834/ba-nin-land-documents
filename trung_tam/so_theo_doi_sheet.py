@@ -145,9 +145,9 @@ def build_xlsx(session, locality, now=None):
     total = len(rows)
     gcn_count, form_count = sum(row[2] for row in rows), sum(row[3] for row in rows)
     whole_commune = {'ten': f'{whole_word[:1].upper()}{whole_word[1:]} (mỗi thửa một lần)', 'tong': total, 'gcn': gcn_count, 'don': form_count, 'thieu': sum(not row[2] and not row[3] for row in rows)}
-    by_village = village_split.count_hamlets(rows, 'thon') if village_split.co() else []
+    by_village = village_split.count_hamlets(rows, 'thon') if village_split.has_hamlet() else []
     table({'Xã': 'Thôn', 'Phường': 'TDP'}.get(village_split.commune_level, 'Thôn / TDP'), by_village, whole_commune)
-    if village_split.co('thon_cu'):
+    if village_split.has_hamlet('thon_cu'):
         table('Thôn cũ', village_split.count_hamlets(rows, 'thon_cu'))
     sheet.column_dimensions['A'].width = 30
     for index in range(2, 2 + len(SUMMARY_COLUMN)):
@@ -156,7 +156,7 @@ def build_xlsx(session, locality, now=None):
     # mỗi thôn một tab: thửa còn thiếu của thôn đó
     by_tab = {group['ten']: [] for group in by_village}
     for row in missing_rows:                                # chỉ dòng còn thiếu (chưa nộp GCN, chưa nộp đơn)
-        groups = village_split.group_of(row.get(VILLAGE_TRACKING.COLUMN_SHEET), row.get(VILLAGE_TRACKING.COLUMN_TO3), 'thon') if village_split.co() else {village_split.unassigned('thon'): []}
+        groups = village_split.group_of(row.get(VILLAGE_TRACKING.COLUMN_SHEET), row.get(VILLAGE_TRACKING.COLUMN_TO3), 'thon') if village_split.has_hamlet() else {village_split.unassigned('thon'): []}
         for title, old_villages in groups.items():
             by_tab.setdefault(title, []).append({**row, 'Thôn cũ': ', '.join(old_villages), 'Tờ chung với': ', '.join(value for value in groups if value != title)})
     used = {SUMMARY_TAB.casefold()}

@@ -271,11 +271,10 @@ def _sheet_path_in_zip(zf):
     ET.register_namespace('r', _R_NS)
     wb = ET.fromstring(zf.read('xl/workbook.xml'))
     rels = ET.fromstring(zf.read('xl/_rels/workbook.xml.rels'))
-    target = {r.get('Id'): r.get('Target') for r in rels}
+    targets = {r.get('Id'): r.get('Target') for r in rels}
     out = {}
     for sh in wb.iter(f'{{{_NS}}}sheet'):
-        target = target.get(sh.get(f'{{{_R_NS}}}id'), '')
-        target = target.lstrip('/')
+        target = targets.get(sh.get(f'{{{_R_NS}}}id'), '').lstrip('/')
         out[sh.get('name')] = target if target.startswith('xl/') else 'xl/' + target
     return out
 

@@ -94,7 +94,7 @@ def message_from_error(error):
         if _has_vietnamese(_strip_file_names(error)):           # OSError script tự ném kèm câu tiếng Việt (không tính tên file: thư mục cài có dấu)
             return message_from_text(str(error))
         _log_detail(error)
-        name = Path(str(error.filename)).name if getattr(error, 'filename', None) else ''
+        name = Path(str(error.filename).replace('\\', '/')).name if getattr(error, 'filename', None) else ''
         if isinstance(error, PermissionError) or getattr(error, 'winerror', None) in (32, 33):
             return f'{name + ": " if name else ""}file đang mở ở chương trình khác, đóng file rồi làm lại'
         if isinstance(error, FileNotFoundError):

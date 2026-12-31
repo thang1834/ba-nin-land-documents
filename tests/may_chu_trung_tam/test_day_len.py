@@ -157,7 +157,7 @@ def test_khai_bao_sua_tren_may_chu_khong_bi_luot_day_ghi_de(phien, may_khach, va
     assert may_khach.put(f'{qt}/xa', headers=admin, json={'dia_ban': MA_DB, 'ten': 'Xã P Mới', 'ma_xa': '', 'cap_xa': '', 'xa_cu': []}).status_code == 200
     assert may_khach.put(f'{qt}/thon', headers=admin, json={'dia_ban': MA_DB, 'dong': [dong('Thôn A', '5'), dong('Thôn C'), dong('Thôn D')]}).status_code == 200
     assert 'khai báo địa bàn' in day() and 'tên' in next(s for s in da_in if 'khai báo địa bàn' in s)
-    assert 'khai báo địa bàn' not in day(ghi_de_khai_bao=True) and any('đã cập nhật' in s and 'xóa 1' in s for s in da_in)
+    assert 'khai báo địa bàn' not in day(overwrite_declare_report=True) and any('đã cập nhật' in s and 'xóa 1' in s for s in da_in)
     assert thon_may_chu() == [('Thôn A', ['5']), ('Thôn C', [])] and phien.execute(select(M.Locality)).scalar_one().ten_xa == 'Xã P'
     assert 'khai báo địa bàn' not in day() and any('địa bàn tinh_t/xa_p: không đổi' in s for s in da_in)   # lần đổi gần nhất là lượt đẩy
     # chỉ quản trị viên đọc được khai báo; mã lạ → 404
@@ -266,7 +266,7 @@ def test_danh_sach_da_lam_luu_tren_ban_web_khong_bi_luot_day_ghi_de(phien, may_k
     assert 'nv@gmail.com' in cau and 'Bieu moi.xlsx' in cau and 'Bieu 1.xlsx' in cau and '--ghi-de-da-lam' in cau
     assert any(s.startswith('✓ sổ bàn giao') or s.startswith('✗ sổ bàn giao') for s in da_in)
     # --ghi-de-da-lam: thay bằng bản của máy quản trị; lần đổi gần nhất là lượt đẩy → lượt sau đẩy như thường
-    assert 'danh sách đã làm' not in day(ghi_de_da_lam=True) and may_chu() == ('Bieu 1.xlsx', 2, 2)
+    assert 'danh sách đã làm' not in day(overwrite_already_work=True) and may_chu() == ('Bieu 1.xlsx', 2, 2)
     assert SS.done_saver(phien, db_id) is None and 'danh sách đã làm' not in day()
     # lưu trên bản web đúng file máy quản trị đang dùng: hai bản giống nhau → lượt đẩy không báo gì
     assert may_khach.put(f'{u}/tep-excel', params={'ten': 'Bieu 1.xlsx'}, headers=nv,

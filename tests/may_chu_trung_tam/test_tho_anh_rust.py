@@ -223,9 +223,9 @@ def test_chay_song_song_doc_bia_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_pat
     from ocr import toa_do
     goc_td = importlib.util.module_from_spec(spec := importlib.util.find_spec('ocr.toa_do'))
     spec.loader.exec_module(goc_td)                   # conftest tắt RapidOCR thật cho mọi test — lấy lại bản gốc (như test_phieu_ke_thua)
-    if not goc_td.co_rapidocr():
+    if not goc_td.has_rapidocr():
         pytest.skip('máy chưa cài RapidOCR')
-    for ten in ('co_rapidocr', 'ly_do_rapidocr', '_lay_engine'):
+    for ten in ('has_rapidocr', 'rapidocr_reason', '_get_engine'):
         monkeypatch.setattr(toa_do, ten, getattr(goc_td, ten))
 
     from trung_tam import anh_so

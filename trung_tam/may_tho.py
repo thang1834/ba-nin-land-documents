@@ -1235,8 +1235,8 @@ def apply_file_result(session, user, job_id, time_receive, all_file, result, sto
     for path, *_ in all_file:
         if not any(SCAN_RECORDS.normalize_path(path).startswith(p) for p in push):
             raise ApiError(422, INVALID_DATA, f'File {path} nằm ngoài phạm vi kết quả của việc này.', truong='tep')
-    result = TDB.write_result(session, v.dia_ban_id, all_file, user.user.id if user else None, v.id)
-    summary = {**result, 'tep': sorted(SCAN_RECORDS.normalize_path(d) for d, *_ in all_file)}
+    written = TDB.write_result(session, v.dia_ban_id, all_file, user.user.id if user else None, v.id)
+    summary = {**written, 'tep': sorted(SCAN_RECORDS.normalize_path(d) for d, *_ in all_file)}
     if v.loai == KIND_MAP:
         summary['to'] = apply_map_sheet(session, user, v, store, all_file)
     if all_file:

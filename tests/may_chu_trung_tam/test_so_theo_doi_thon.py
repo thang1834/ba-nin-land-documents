@@ -271,7 +271,7 @@ def test_phuong_nhom_chua_gan_tdp_va_cau_loi(may_khach, vao, db, phien):
     assert _doc(may_khach, h, db.id, theo='thon_cu')['nhom_thon'][-1]['ten'] == 'Chưa gán thôn cũ'
     assert _doc(may_khach, h, db.id, 422, thon='Thôn A')['loi'] == 'Chọn Xem theo TDP / thôn cũ trước khi chọn TDP.'
     assert _doc(may_khach, h, db.id, 422, theo='thon', thon='Thôn C')['loi'] == 'Không có "Thôn C" trong danh sách TDP.'
-    assert TT.HamletAssignment(phien, db.id).nhom('', '', 'thon') == {'Chưa gán TDP': []}
+    assert TT.HamletAssignment(phien, db.id).group_of('', '', 'thon') == {'Chưa gán TDP': []}
 
 
 @pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_store)')
