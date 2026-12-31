@@ -18,7 +18,7 @@ from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _ban_do, _nhi_phan, _phien
-from .test_cua_rust_ghi import GIO, B, _anh, _bo_dem, _dien, _gieo, _so_anh, _so_tra_loi, _tra_bo_dem, sessionmaker_
+from .test_cua_rust_ghi import GIO, GIO_PHUT, B, _anh, _bo_dem, _dien, _gieo, _so_anh, _so_tra_loi, _tra_bo_dem, sessionmaker_
 
 
 class May:
@@ -287,8 +287,10 @@ def test_chuoi_nhap_don_trung_ban_python(may_nd):
     for b, a, r in zip(BUOC, ra_py, ra_rs):
         if kq := _so_tra_loi(a, r, b['bo']):
             lech.append(f'{b["ten"]}: {", ".join(kq[:6])}')
-        # trùng từng byte (giờ thay dấu); lần gửi lại trả phản hồi đã lưu dạng chữ của JSONB ở cả hai bản — chỉ so nội dung
-        if not kq and 'idempotent-replayed' not in r.headers and GIO.sub('GIỜ', a.text) != GIO.sub('GIỜ', r.text):
+        # trùng từng byte (giờ thay dấu, gồm `gio` HH:MM của đơn tạo trong chuỗi — hai lượt py/rs qua ranh giới phút
+        # thì lệch đúng một phút, như test_cua_rust_ghi_nhap_don_kiem); lần gửi lại trả phản hồi đã lưu dạng chữ của
+        # JSONB ở cả hai bản — chỉ so nội dung
+        if not kq and 'idempotent-replayed' not in r.headers and GIO_PHUT.sub('GIỜ', GIO.sub('GIỜ', a.text)) != GIO_PHUT.sub('GIỜ', GIO.sub('GIỜ', r.text)):
             lech.append(f'{b["ten"]}: thân khác byte')
         ai = r.headers.get('x-banin-cua', 'python')
         if ai != b['mong']:
