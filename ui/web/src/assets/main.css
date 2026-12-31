@@ -1808,6 +1808,11 @@ html, body {
   background: var(--gtdd-nen);
   color: var(--gtdd-chu);
   font-family: var(--gtdd-phong-giao-dien);
+  /* Điều khiển gốc của trình duyệt (ô đánh dấu/chọn một/thanh trượt/tiến độ) + con trỏ nhập
+     chữ theo token chính của chế độ đang dùng (#1047): mặc định trình duyệt là xanh dương
+     hệ thống, không theo sáng/tối chọn tay của trang. */
+  accent-color: var(--gtdd-chinh);
+  caret-color: var(--gtdd-chinh);
 }
 
 /* Bôi đen chọn chữ (#1047): nền vùng chọn của lưới (--gtdd-nen-vung-chon, có bản tối ở khối .dark)
