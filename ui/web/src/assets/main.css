@@ -1874,3 +1874,25 @@ html, body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Windows High Contrast / forced-colors (#1047): trình duyệt ép mọi màu về bảng màu hệ thống,
+   bóng đổ và nền trang trí bị bỏ — phần tử chỉ phân biệt bằng nền (dòng đang chọn, mục đang mở)
+   sẽ mất dấu, vòng tiêu điểm theo token --gtdd-chinh không còn tương phản với nền ép. Trả các
+   dấu đó về màu hệ thống (Highlight/HighlightText), và giữ nguyên màu ảnh quét + canvas bản đồ
+   (màu trạng thái thửa / ảnh CCCD là dữ liệu, ép màu là mất nghĩa). */
+@media (forced-colors: active) {
+  :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+    outline-color: Highlight;
+  }
+  ::selection {
+    background: Highlight;
+    color: HighlightText;
+  }
+  [aria-selected="true"], [aria-current="page"], [aria-current="true"] {
+    outline: var(--gtdd-khoang-2) solid Highlight;
+    outline-offset: calc(-1 * var(--gtdd-khoang-2));
+  }
+  img, canvas, video {
+    forced-color-adjust: none;
+  }
+}

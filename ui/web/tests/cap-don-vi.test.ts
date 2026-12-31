@@ -15,7 +15,7 @@ describe('chữ cấp đơn vị (cap-don-vi)', () => {
     expect([capXaChung(['Xã', 'Xã']), capXaChung(['Phường']), capXaChung(['Xã', 'Phường']), capXaChung(['Xã', '']), capXaChung([])])
       .toEqual(['Xã', 'Phường', '', '', ''])
     expect(chuThon(capXaChung(['Xã', 'Phường']))).toBe('Thôn / TDP')
-    expect([chuCaXa('Phường'), chuCaXa('Xã'), chuCaXa('Đặc khu'), chuCaXa('')]).toEqual(['cả phường', 'cả xã', 'cả xã', 'cả xã'])
+    expect([chuCaXa('Phường'), chuCaXa('Xã'), chuCaXa('Đặc khu'), chuCaXa('')]).toEqual(['cả phường', 'cả xã', 'cả đặc khu', 'cả xã'])
   })
   it('English (#1046): cấp đã biết dịch đủ, cấp lạ giữ chữ máy chủ, giữa câu viết thường', () => {
     datNgonNgu('en')
@@ -23,6 +23,6 @@ describe('chữ cấp đơn vị (cap-don-vi)', () => {
     expect([chuXa('Xã'), chuXa('Phường'), chuXa('Đặc khu'), chuXa('')]).toEqual(['Commune', 'Ward', 'Special zone', 'Ward / commune'])
     expect([chuThon('Xã'), chuThon('Phường'), chuThon('')]).toEqual(['Village', 'Residential group', 'Village / residential group'])
     expect([chuThonNho('Xã'), chuThonNho('Phường'), chuThonNho('')]).toEqual(['village', 'residential group', 'village / residential group'])
-    expect([chuCaXa('Phường'), chuCaXa('Xã')]).toEqual(['whole ward', 'whole commune'])
+    expect([chuCaXa('Phường'), chuCaXa('Xã'), chuCaXa('Đặc khu')]).toEqual(['whole ward', 'whole commune', 'whole special zone'])
   })
 })
