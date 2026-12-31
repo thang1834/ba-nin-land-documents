@@ -193,13 +193,13 @@ class _PhienGia:
 def dem_sql_tim_chu():
     """Đếm SQL của một lượt GET tim-chu phía Python bằng _PhienGia chạy qua mã thật (xác thực phiên + _db/kiem_quyen
     + BDT.tim_chu): ấm (nhớ đệm dữ liệu ghép/chỉ mục/xứ đồng đã có) cho admin và người thường, phần thêm khi lạnh
-    dữ liệu ghép, và số lần doc_to khi lạnh xứ đồng (mỗi tờ chưa nhớ = 1 SQL đọc noi_dung, nhớ tờ giữ NHO_TO tờ).
+    dữ liệu ghép, và số lần doc_to khi lạnh xứ đồng (mỗi tờ chưa nhớ = 1 SQL đọc noi_dung, nhớ tờ giữ _CACHE_SHEET tờ).
     Khôi phục mọi nhớ đệm sau khi đếm. → dict số câu lệnh."""
     from trung_tam import mo_hinh as M
     from trung_tam import xac_thuc
     db = SimpleNamespace(id=9, ma='do', cau_hinh={})
     dl, _ = _du_lieu('S')
-    luu = {ten: dict(getattr(BDT, ten)) for ten in ('_NHO_DL', '_NHO_XD', '_NHO_TIM', '_NHO_TO')}
+    luu = {ten: dict(getattr(BDT, ten)) for ten in ('_CACHE_DL', '_CACHE_XD', '_CACHE_FIND', '_CACHE_SHEET')}
     doc_to_that, dem_doc = BDT.read_sheet, []
     try:
         BDT._CACHE_DL.clear(); BDT._CACHE_XD.clear(); BDT._CACHE_FIND.clear(); BDT._CACHE_SHEET.clear()
@@ -212,7 +212,7 @@ def dem_sql_tim_chu():
         for ten, vai in (('am_admin', 'admin'), ('am_thuong', 'nhan_vien')):
             phien = _PhienGia(db)
             xac_thuc.find_session(phien, 'chuoi-gia')          # xác thực: 1 SQL join phiên/thiết bị/người
-            ai = SimpleNamespace(nguoi=SimpleNamespace(id=1, vai=vai), la_admin=(vai == 'admin'))
+            ai = SimpleNamespace(user=SimpleNamespace(id=1, vai=vai), is_admin=(vai == 'admin'))
             phien.get(M.Locality, 9)                          # _db: 1 GET địa bàn
             xac_thuc.check_permission(phien, ai, 9, 'xem')        # admin 0 SQL, người thường 1 SQL quyền địa bàn
             BDT.find_owner(phien, db, 'nguyen van')
@@ -241,16 +241,16 @@ def test_do_tim_chu_dem_sql():
 
 
 def dem_duoi_nho():
-    """Đuổi nhớ đệm tim-chu (giả thuyết 5 của #1340): _NHO_DL/_NHO_TIM/_NHO_XD đều giữ NHO_DL_TOI_DA=4 mục LRU,
+    """Đuổi nhớ đệm tim-chu (giả thuyết 5 của #1340): _CACHE_DL/_CACHE_FIND/_CACHE_XD đều giữ NHO_DL_TOI_DA=4 mục LRU,
     khóa theo địa bàn (+ mốc dữ liệu ghép / dấu vân tay tờ), không TTL — mốc/dấu đổi là khóa đổi. Chạy mã thật
     BDT.tim_chu qua _PhienGia cho nhiều địa bàn giả (mỗi địa bàn 1 bộ 3 tờ như dem_sql_tim_chu) và đếm mỗi lượt:
     SQL (ấm 3 = _moc 1 + cac_bo 2; lạnh dữ liệu ghép 6), doc_to (lạnh xứ đồng 3 tờ), lạnh chỉ mục tên chủ (khóa
-    (địa bàn, mốc) chưa có trong _NHO_TIM trước lượt). Kịch bản: vòng tròn 4/5/8 địa bàn × 3 vòng; địa bàn nóng 1
+    (địa bàn, mốc) chưa có trong _CACHE_FIND trước lượt). Kịch bản: vòng tròn 4/5/8 địa bàn × 3 vòng; địa bàn nóng 1
     xen kẽ 2–5 (trúng nhớ phải làm mới LRU, không bị đuổi trước địa bàn nguội); một địa bàn sửa quy chủ 4 lần
-    liên tiếp (mốc đổi → 4 bản chỉ mục cùng địa bàn chiếm hết chỗ, địa bàn khác bị đuổi khỏi _NHO_TIM dù dữ liệu
+    liên tiếp (mốc đổi → 4 bản chỉ mục cùng địa bàn chiếm hết chỗ, địa bàn khác bị đuổi khỏi _CACHE_FIND dù dữ liệu
     ghép/xứ đồng còn ấm). Số đếm xác định, không đo thời gian — chi phí dựng lại một chỉ mục cỡ L xem
     docs/benchmark-tim-chu.md. Khôi phục mọi nhớ đệm sau khi đếm. → dict kịch bản → số đếm."""
-    luu = {ten: dict(getattr(BDT, ten)) for ten in ('_NHO_DL', '_NHO_XD', '_NHO_TIM', '_NHO_TO')}
+    luu = {ten: dict(getattr(BDT, ten)) for ten in ('_CACHE_DL', '_CACHE_XD', '_CACHE_FIND', '_CACHE_SHEET')}
     doc_to_that, dem_doc = BDT.read_sheet, []
 
     def xoa():

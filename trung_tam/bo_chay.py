@@ -567,7 +567,7 @@ def self_handover(session, report, job, bg):
         check_permission(session, CurrentUser(nd, None, 0), report.dia_ban_id, 'sua')
     except ApiError:
         return {'bo_qua': MESSAGE_REMOVE_BG_EXPIRED_PERMISSION}
-    user = SimpleNamespace(nguoi=nd, thiet_bi=SimpleNamespace(id=None, ten='Máy chủ'))
+    user = SimpleNamespace(user=nd, device=SimpleNamespace(id=None, ten='Máy chủ'))
     day = date.fromisoformat(bg['ngay']) if bg.get('ngay') else datetime.now(timezone(timedelta(hours=7))).date()
     layer = session.begin_nested()
     try:

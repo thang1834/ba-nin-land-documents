@@ -13,7 +13,7 @@ from trung_tam import nhat_ky
 from .test_tiep_nhan import _jpeg, _tao, _trang, dia_ban, kho, nv  # noqa: F401 — fixture dùng chung
 
 NGUOI_GIA = 987_654_321                 # người không có trong bảng (nhat_ky không khóa ngoại)
-AI_GIA = SimpleNamespace(nguoi=SimpleNamespace(id=NGUOI_GIA), thiet_bi=SimpleNamespace(id=1))
+AI_GIA = SimpleNamespace(user=SimpleNamespace(id=NGUOI_GIA), device=SimpleNamespace(id=1))
 
 
 def _xem(phien):

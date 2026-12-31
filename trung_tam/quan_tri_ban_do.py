@@ -127,7 +127,7 @@ def file_table(session, db, ma):
              'so_to': len(f['to']), 'thua': f['so_thua'] or None,
              'doc_luc': f['doc_luc'].replace('T', ' ')[:16] if f['doc_luc'] else '', 'dung_luong': _kb(f['kich_thuoc']),
              'sua_luc': f['sua_luc'].strftime('%Y-%m-%d %H:%M'), 'loi': '; '.join(f['loi'])} for f in items]
-    return {'ma': b.ma, 'ten': b.name, 'file': row, 'can_doc': [f['ten'] for f in items if f['trang_thai'] in READABLE_EXTENSIONS],
+    return {'ma': b.ma, 'ten': b.ten, 'file': row, 'can_doc': [f['ten'] for f in items if f['trang_thai'] in READABLE_EXTENSIONS],
             'khong_ro': [{'to': str(t['to']), 'nguon': t['nguon'] or '?'} for t in no_clear], 'thu_muc': ''}
 
 
@@ -143,13 +143,13 @@ def _name(cfg, name, items, tru=None):
     name = ' '.join(cfg.nfc(str(name or '')).split())
     if not re.search(r'\w', name):
         raise wrong('ten', 'Tên bộ phải có ít nhất một chữ hoặc số')
-    if any(b is not tru and cfg.normalize_tdp(b.name) == cfg.normalize_tdp(name) for b in items):
+    if any(b is not tru and cfg.normalize_tdp(b.ten) == cfg.normalize_tdp(name) for b in items):
         raise wrong('ten', f'Đã có bộ tên "{name}"')
     return name
 
 
 def _snapshot(b):
-    return {'ma': b.ma, 'ten': b.name, 'mau': b.mau, 'xa_cu': b.xa_cu, 'chinh': b.chinh}
+    return {'ma': b.ma, 'ten': b.ten, 'mau': b.mau, 'xa_cu': b.xa_cu, 'chinh': b.chinh}
 
 
 def create_set(session, user, db, name, sample=''):
@@ -184,7 +184,7 @@ def edit_set(session, user, db, ma, name=None, sample=None, commune_old=None):
     b = _set(items, ma)
     before = _snapshot(b)
     if name is not None:
-        b.name = _name(cfg, name, items, tru=b)
+        b.ten = _name(cfg, name, items, tru=b)
     if sample:
         b.mau = sample
     if commune_old is not None:
@@ -274,7 +274,7 @@ def read(session, user, db, ma, type, name=(), sheet_count=''):
     elif type == 'tat_ca':
         choose, sheet_count = [], ''
         if not items:
-            raise ApiError(422, 'khong_co_file', f'Bộ "{b.name}" chưa có file .dgn nào.')
+            raise ApiError(422, 'khong_co_file', f'Bộ "{b.ten}" chưa có file .dgn nào.')
     else:
         raise wrong('kieu', 'Kiểu đọc không hợp lệ.')
     v = MT.queue_read_map(session, user, db, b.ma, [f'{DGN}{b.ma}/{t}' for t in choose], overwrite=True, sheet_count=sheet_count)

@@ -240,11 +240,11 @@ def test_do_tim_chu_dem_sql_khoa():
 
 def test_tim_chu_duoi_nho_dem_khoa():
     """Đuổi nhớ đệm tim-chu (#1340 giả thuyết 5) khóa bằng đếm xác định qua mã thật + phiên giả (dem_duoi_nho):
-    _NHO_DL/_NHO_TIM/_NHO_XD giữ 4 mục LRU khóa theo địa bàn, không TTL. Vòng tròn đúng 4 địa bàn thì ấm hẳn từ
+    _CACHE_DL/_CACHE_FIND/_CACHE_XD giữ 4 mục LRU khóa theo địa bàn, không TTL. Vòng tròn đúng 4 địa bàn thì ấm hẳn từ
     vòng hai (SQL/lượt 6→3, không đọc tờ); 5–8 địa bàn vòng tròn thì mọi lượt lạnh cả ba nhớ (LRU vòng > sức chứa
     không trúng lần nào) — máy chủ nhiều xã đang gõ cùng lúc trả giá dựng lại mỗi lượt, đổi sức chứa là quyết định
     riêng có số này làm căn cứ. Địa bàn nóng xen kẽ địa bàn nguội không bị đuổi (trúng nhớ làm mới LRU cả ba nhớ).
-    Một địa bàn sửa quy chủ 4 lần liên tiếp: 4 bản chỉ mục theo mốc của riêng nó chiếm hết _NHO_TIM, địa bàn khác
+    Một địa bàn sửa quy chủ 4 lần liên tiếp: 4 bản chỉ mục theo mốc của riêng nó chiếm hết _CACHE_FIND, địa bàn khác
     dựng lại chỉ mục dù dữ liệu ghép + xứ đồng còn ấm (SQL 3, không đọc tờ)."""
     from .do_tim_chu import dem_duoi_nho
     kq = dem_duoi_nho()

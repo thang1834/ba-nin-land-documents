@@ -72,7 +72,7 @@ def _gieo_chia(m):
             tep = p.execute(select(M.FileRecord).where(M.FileRecord.sha256 == S[k])).scalar_one()
             p.add(M.DossierFile(ho_so_id=hs.id, ten=f'{ma}-GCN.pdf', tep_id=tep.id, so_trang=1))
         p.commit()
-        lan = CG.split(p, kho, SimpleNamespace(nguoi=SimpleNamespace(id=c['id_nv'])), po, BANG,
+        lan = CG.split(p, kho, SimpleNamespace(user=SimpleNamespace(id=c['id_nv'])), po, BANG,
                       [('Phần 1', ['HS1']), ('Phần 2', ['HS2', 'HS3'])])
         p.commit()
     c.update({'po_chia': po.id, 'lan': lan})

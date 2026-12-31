@@ -134,7 +134,7 @@ def sets(session, db_id):
     bo, code_by_id = {'chinh': None, 'bo': {}}, {}
     for b in session.execute(select(M.MapSet).where(M.MapSet.dia_ban_id == db_id, M.MapSet.bo_luc.is_(None))
                            .order_by(M.MapSet.thu_tu, M.MapSet.id)).scalars():
-        bo['bo'][b.ma] = {'ten': b.name, 'mau': b.mau, **({'xa_cu': b.xa_cu} if b.xa_cu is not None else {})}
+        bo['bo'][b.ma] = {'ten': b.ten, 'mau': b.mau, **({'xa_cu': b.xa_cu} if b.xa_cu is not None else {})}
         code_by_id[b.id] = b.ma
         if b.chinh:
             bo['chinh'] = b.ma
@@ -550,7 +550,7 @@ def _index_from(list_root):
 def _position_match(only_from, from_):
     """Tập vị trí mục mà chuỗi bỏ dấu chứa mọi từ của truy vấn, qua chỉ mục _chi_muc_tu; rỗng khi một từ không khớp từ
     riêng nào. Giao bắt đầu từ tập ứng viên nhỏ nhất."""
-    all = []
+    sets = []
     for t in from_:
         s = set()
         for w, position in only_from.items():
@@ -558,9 +558,9 @@ def _position_match(only_from, from_):
                 s.update(position)
         if not s:
             return set()
-        all.append(s)
-    cache = min(all, key=len)
-    return {i for i in cache if all(i in s for s in all)}
+        sets.append(s)
+    cache = min(sets, key=len)
+    return {i for i in cache if all(i in s for s in sets)}
 
 
 def _index_find(db_id, data):
@@ -591,7 +591,7 @@ def _index_find(db_id, data):
     item = (items, _index_from([root for root, _ in items]))
     with _KEY:
         _CACHE_FIND[key] = item
-        _CACHE_FIND.move_to_end(key)      # như _NHO_TO: bản vừa dựng là mới nhất dù lượt khác đã cất cùng khóa trước
+        _CACHE_FIND.move_to_end(key)      # như _CACHE_SHEET: bản vừa dựng là mới nhất dù lượt khác đã cất cùng khóa trước
         while len(_CACHE_FIND) > MAX_DATA_CACHE:
             _CACHE_FIND.popitem(last=False)
     return item
@@ -1125,7 +1125,7 @@ def apply_set(session, db, main, list_remove, overwrite=False):
     keep_web = (lambda b: b is not None and b.sua_web_luc is not None and not overwrite)
 
     def giu(b, ly_do):
-        result['giu_may_chu'].append({'ma': b.ma, 'ten': b.name, 'ly_do': ly_do})
+        result['giu_may_chu'].append({'ma': b.ma, 'ten': b.ten, 'ly_do': ly_do})
     new = {b['ma'] for b in list_remove}
     for ma, b in available.items():
         if ma not in new:

@@ -607,7 +607,7 @@ def _tuyen_cua_app():
     for mod in ROUTERS:
         for r in mod.router.routes:
             pt = phu_thuoc(r.dependant)
-            kieu = 'quan_tri' if 'chi_admin' in pt else 'dang_nhap' if pt & {'nguoi_hien_tai', 'nguoi_moi_ban'} else 'khong'
+            kieu = 'quan_tri' if 'admin_only' in pt else 'dang_nhap' if pt & {'current_user', 'new_version_user'} else 'khong'
             for m in set(r.methods) - {'HEAD'}:
                 ra[f'{m} {r.path}'] = kieu
     return ra
