@@ -187,6 +187,26 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
             kt1.read_kt1_csv(header + broken)
     with pytest.raises(ValueError):
         kt1.read_request_counts_csv("tuyen,so_yeu_cau\nGET /api/v1/suc-khoe,\n")
+    # Hàng trùng khóa chính (tuyen, ngay, nguon) của kt1_so_ngay (migration
+    # 0010) không thể từ một lần xuất: xuất/gộp chồng nhau mà cộng dồn thì
+    # 12 lượt khớp thành 24 và gate ĐẠT giả — từ chối cả CSV. Hai nguồn
+    # that + kiem_soat cùng ngày là hai khóa khác nhau, vẫn gộp (test trên).
+    rows = "".join(
+        f"GET /api/v1/suc-khoe,2026-12-{day},kiem_soat,4,0,0\n" for day in (15, 16, 17)
+    )
+    assert kt1.kt1_csv_verdict(kt1.read_kt1_csv(header + rows)["GET /api/v1/suc-khoe"]).startswith(
+        "CHƯA ĐỦ — chuỗi sạch hiện tại 12/20"
+    )
+    with pytest.raises(ValueError, match="trùng khóa"):
+        kt1.read_kt1_csv(header + rows + rows)
+    # Trùng khóa ở hàng that của suc-khoe (hàng bị bỏ khỏi gate) cũng từ chối:
+    # CSV đã hỏng thì không kết luận gate từ phần còn lại.
+    with pytest.raises(ValueError, match="trùng khóa"):
+        kt1.read_kt1_csv(
+            header
+            + "GET /api/v1/suc-khoe,2026-12-17,that,17280,0,0\n"
+            + "GET /api/v1/suc-khoe,2026-12-17,that,17280,0,0\n"
+        )
 
 
 def test_report_kt1_csv_no_contradictory_verdict_and_lists_missing_route():

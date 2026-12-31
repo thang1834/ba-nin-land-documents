@@ -208,6 +208,7 @@ def read_kt1_csv(content: str) -> dict:
     (suc-khoe bỏ hàng `that` — health-check; tuyến khác gộp cả hai nguồn).
     """
     by_route: dict = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
+    seen_keys = set()
     for row in csv.DictReader(io.StringIO(content)):
         route = (row.get("tuyen") or "").strip()
         day = (row.get("ngay") or "").strip()
@@ -224,6 +225,18 @@ def read_kt1_csv(content: str) -> dict:
             date.fromisoformat(day)
         except ValueError:
             raise ValueError(f"Cột ngay không phải ngày ISO (YYYY-MM-DD): {day!r}") from None
+        # Khóa chính của kt1_so_ngay là (tuyen, ngay, nguon) (migration 0010):
+        # một CSV xuất đúng không thể có hai hàng cùng khóa. Hàng trùng là
+        # xuất/gộp hai lượt chồng nhau — cộng dồn sẽ thổi phồng so_khop
+        # (12 lượt xuất trùng thành 24, gate ĐẠT giả) nên từ chối cả CSV.
+        # Hai nguồn that + kiem_soat cùng ngày vẫn là hai khóa khác nhau.
+        key = (route, day, source)
+        if key in seen_keys:
+            raise ValueError(
+                f"Hàng kt1_so_ngay trùng khóa (tuyen, ngay, nguon): {key!r} — "
+                "CSV xuất/gộp chồng nhau, không cộng dồn để kết luận gate."
+            )
+        seen_keys.add(key)
         if route in CONTROLLED_ONLY_ROUTES and source != "kiem_soat":
             continue
         cell = by_route[route][day]
