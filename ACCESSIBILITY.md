@@ -22,6 +22,9 @@ We aim for **WCAG 2.2 level AA** on the web interface (`ui/web`):
 - Windows High Contrast (`forced-colors: active`) keeps a system-color focus
   outline, selection and selected-item marker; scanned images and the map
   canvas keep their real colors because status color there is data.
+- Native controls (checkbox/radio/range/progress) and the text caret follow
+  the active light/dark theme token (`accent-color`/`caret-color`), not the
+  browser's default blue.
 
 ## Known limitations
 
