@@ -317,11 +317,11 @@ def new_hamlet_renames(body, existing_hamlets, address_config):
 
 def validate_hamlets(body, hamlets, record_counter, resolve_suggestion, hamlet_word='thôn'):
     """→ (tên, {tên: [tờ]}, lỗi [câu], trùng [tên], cảnh báo [câu], thôn cũ {tên: {thôn cũ: [tờ]}} | None) theo đúng câu của ui/app.py
-    _hop_sua_thon (01 mục 4.2). Thôn cũ None khi không dòng nào gửi 'old_village' (giữ phần đang có). hamlets, record_counter: thôn đang có và hàm
+    _hop_sua_thon (01 mục 4.2). Thôn cũ None khi không dòng nào gửi 'thon_cu' (giữ phần đang có). hamlets, record_counter: thôn đang có và hàm
     đếm hồ sơ của địa bàn của bảng — cảnh báo bỏ / đổi tên thôn đã có hồ sơ. resolve_suggestion(tên): tên trong `body.them` phải là một gợi ý của
-    máy chủ → tên máy chủ giữ (lạ thì hàm đó tự báo lỗi). `body`: .dong [.ten, .to_ban_do, .old_village [.ten, .to] | None, .ten_cu], .them."""
+    máy chủ → tên máy chủ giữ (lạ thì hàm đó tự báo lỗi). `body`: .dong [.ten, .to_ban_do, .thon_cu [.ten, .to] | None, .ten_cu], .them."""
     names, sheets_by_name, sheet_errors, old_by_name = [], {}, [], {}
-    has_old = any(row.old_village is not None for row in body.dong)
+    has_old = any(row.thon_cu is not None for row in body.dong)
     for row in body.dong:
         if not (row.ten or '').strip():
             continue
@@ -331,7 +331,7 @@ def validate_hamlets(body, hamlets, record_counter, resolve_suggestion, hamlet_w
             sheets_by_name[name] = config.read_sheet_range(list(row.to_ban_do))
         except ValueError as err:
             sheet_errors.append(f'"{name}" — Tờ bản đồ: {err}')
-        for old_row in row.old_village or []:
+        for old_row in row.thon_cu or []:
             old_name = config.unit_name(old_row.ten)
             if not old_name:
                 if old_row.to:

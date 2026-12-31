@@ -27,8 +27,8 @@ from trung_tam import ban_do as BDT
 from trung_tam import bao_mat
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
-from trung_tam.cau_hinh import CauHinh
-from trung_tam.quan_tri import nhap_ra_soat, nhap_so_theo_doi
+from trung_tam.cau_hinh import Config
+from trung_tam.quan_tri import import_review, import_tracker
 
 from . import http_that
 from .test_cua_rust import Cua, _nhi_phan
@@ -67,14 +67,14 @@ def _jpeg(mau=(200, 200, 200), co=(1200, 900)):
 
 def _du_lieu(p):
     """Một địa bàn hai thôn, một nhân viên quyền sửa."""
-    db = M.DiaBan(ma=MA_DB, ten_tinh=TINH, ten_xa=XA, ma_xa='01234')
+    db = M.Locality(ma=MA_DB, ten_tinh=TINH, ten_xa=XA, ma_xa='01234')
     p.add(db)
     p.flush()
-    p.add_all([M.Thon(dia_ban_id=db.id, ten='Thôn Một', thu_tu=1), M.Thon(dia_ban_id=db.id, ten='Thôn Hai', thu_tu=2)])
-    nd = M.NguoiDung(email=EMAIL, ho_ten='Người Thử')
+    p.add_all([M.Hamlet(dia_ban_id=db.id, ten='Thôn Một', thu_tu=1), M.Hamlet(dia_ban_id=db.id, ten='Thôn Hai', thu_tu=2)])
+    nd = M.User(email=EMAIL, ho_ten='Người Thử')
     p.add(nd)
     p.flush()
-    p.add(M.QuyenDiaBan(nguoi_dung_id=nd.id, dia_ban_id=db.id, vai='sua'))
+    p.add(M.LocalityPermission(nguoi_dung_id=nd.id, dia_ban_id=db.id, vai='sua'))
     return db.id
 
 
@@ -102,7 +102,7 @@ def may(request, tmp_path_factory):
         pytest.skip('chế độ HTTP thật dùng máy chủ khác')
     tm = tmp_path_factory.mktemp('dau_cuoi')
     m = May()
-    m.cau_hinh = CauHinh(db_url=url_thu, google_web_client_id='thu-web', web_dist=str(DIST), web_dist_cu=str(DIST), kho_tep=str(tm / 'kho'))
+    m.cau_hinh = Config(db_url=url_thu, google_web_client_id='thu-web', web_dist=str(DIST), old_web_dist=str(DIST), file_store=str(tm / 'kho'))
     m.bien = {**http_that.bien_may_chu(m.cau_hinh, tm), 'BANIN_CUA_TAT': os.environ.get('BANIN_E2E_CONG_TAC', '')}
     ten = http_that.kiem_csdl_thu(url_thu)
     http_that.don_bang(engine_thu, ten)
@@ -258,12 +258,12 @@ def test_ra_soat_sua_o_roi_luu(may, trang, tmp_path):
     goc = tmp_path / 'du_an'
     d = goc / 'data' / 'tinh_t' / 'xa_p' / 'dot' / PHIEN_RS
     d.mkdir(parents=True)
-    _, review = RS.loi()
+    _, review = RS.error()
     review.write_review(d / 'ra_soat.xlsx', [_dong_rs('HS1#1', 'HS1', C='AB 400400', D=date(2003, 10, 6), H='NGUYỄN VĂN GIẢ', T='12', U='34')],
                         [], {'HS1': (1, 1)})
     with may.nha_may.begin() as p:
-        assert nhap_ra_soat(p, MA_DB, PHIEN_RS, goc) == {'ra_soat.xlsx': 1}
-        po = p.execute(select(M.PhienOcr.id).where(M.PhienOcr.ma == PHIEN_RS)).scalar_one()
+        assert import_review(p, MA_DB, PHIEN_RS, goc) == {'ra_soat.xlsx': 1}
+        po = p.execute(select(M.OcrSession.id).where(M.OcrSession.ma == PHIEN_RS)).scalar_one()
     t = trang()
     p = t.mo(f'ra_soat_ocr?phien={PHIEN_RS}&bang=ra_soat.xlsx&dong=HS1%231')
     o = p.get_by_label('H · Họ và tên', exact=True)
@@ -284,7 +284,7 @@ def test_so_theo_doi_sua_o_roi_luu(may, trang, tmp_path):
     goc = tmp_path / 'du_an'
     _ghi_so(goc / 'data' / 'tinh_t' / 'xa_p' / 'theo_doi' / 'THEO_DOI_GCN.xlsx', [_dong_so('12_34', 'Nguyễn Văn Giả'), _dong_so('47_5', 'Trần Thị Giả')])
     with may.nha_may.begin() as p:
-        nhap_so_theo_doi(p, MA_DB, goc)
+        import_tracker(p, MA_DB, goc)
     t = trang()
     p = t.mo('so_theo_doi')
     o = p.locator('tr', has_text='12_34').get_by_label('Ghi chú', exact=True)
@@ -315,7 +315,7 @@ def test_nhap_don_in_trong_khung_xem_truoc(may, trang):
 # ------------------------------------------------------------------------------------------------------------ 6. Bản đồ mất mạng
 def _ban_do_gia(p, db_id):
     """Một bộ chính, một tờ ba thửa (tờ JSON gọn — BDT.dong_goi_to)."""
-    bo = M.BoBanDo(dia_ban_id=db_id, ma='bo_e2e', ten='Bộ thử', mau='#1e88e5', thu_tu=0, chinh=True)
+    bo = M.MapSet(dia_ban_id=db_id, ma='bo_e2e', ten='Bộ thử', mau='#1e88e5', thu_tu=0, chinh=True)
     p.add(bo)
     p.flush()
     thua = []
@@ -324,8 +324,8 @@ def _ban_do_gia(p, db_id):
         thua.append({'so_thua': i + 1, 'so_khac': [], 'ma_loai_dat': 'ONT', 'dien_tich': 100.0, 'dien_tich_tinh': 100.0, 'chu': f'Chủ {i + 1}',
                      'dia_chi': '', 'ghi_chu': '', 'canh_bao': '', 'vn2000': [[x, 0], [x + 10, 0], [x + 10, 10], [x, 10]],
                      'wgs84': [[lon, 21.2], [lon + 1e-4, 21.2], [lon + 1e-4, 21.2001], [lon, 21.2001]], 'tam': [lon + 5e-5, 21.20005]})
-    sha, nd = BDT.dong_goi_to({'to': 1, 'loi': '', 'thua': thua})
-    p.add(M.ToBanDo(bo_id=bo.id, so_to='1', sha256=sha, noi_dung=nd, so_thua=len(thua)))
+    sha, nd = BDT.pack_sheet({'to': 1, 'loi': '', 'thua': thua})
+    p.add(M.MapSheet(bo_id=bo.id, so_to='1', sha256=sha, noi_dung=nd, so_thua=len(thua)))
 
 
 def test_ban_do_mat_mang_van_mo_trong_app(may, trang):

@@ -27,7 +27,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from trung_tam.vbdlis_xuat_du_lieu import xuat_dot
+from trung_tam.vbdlis_xuat_du_lieu import export_batch
 
 
 def main(argv=None):
@@ -52,7 +52,7 @@ def main(argv=None):
     already_exported = (json.loads(Path(args.exported_json).read_text(encoding='utf-8'))
                         if args.exported_json else None)
     try:
-        report = xuat_dot(notices, config, args.batch_name, args.part_count, args.output_dir,
+        report = export_batch(notices, config, args.batch_name, args.part_count, args.output_dir,
                           already_exported)
     except ValueError as error:
         print(f'Lỗi: {error}', file=sys.stderr)

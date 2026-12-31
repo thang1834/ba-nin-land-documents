@@ -11,7 +11,7 @@ MAX_ENTRY_BYTES = 100 * 1024 * 1024           # một mục (vd xl/sharedStrings
 MAX_ENTRIES = 10_000
 
 
-def kiem_office_zip(source):
+def check_office_zip(source):
     """source: bytes | đường dẫn. Vượt trần → ValueError (câu cho người dùng)."""
     if isinstance(source, (bytes, bytearray)):
         if source[:2] != b'PK':

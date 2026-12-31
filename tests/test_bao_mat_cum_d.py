@@ -23,7 +23,7 @@ def _chay(lop, duong='/api/v1/thu', dau=(), than=b'{}'):
 
 
 def _lop():
-    from trung_tam.bao_mat import LopBaoMat
+    from trung_tam.bao_mat import SecurityLayer
 
     async def app(scope, receive, send):
         await receive()
@@ -32,15 +32,15 @@ def _lop():
                     'headers': [(b'content-type', b'application/json'), (b'content-length', str(len(than)).encode())]})
         await send({'type': 'http.response.body', 'body': than})
 
-    return LopBaoMat(app)
+    return SecurityLayer(app)
 
 
 def test_than_lon_het_cho_503_va_header_loi_du():
     from trung_tam import bao_mat
     lop = _lop()
-    lon = str(bao_mat.TRAN_KHONG_DANG_NHAP + 1)
+    lon = str(bao_mat.CAP_NO_SIGN_IN + 1)
     # Authorization giả nâng trần nhưng không qua được trần chỗ đồng thời
-    lop._large_bodies = bao_mat.SO_THAN_LON
+    lop._large_bodies = bao_mat.NUMBER_BODY_BIG
     status, dau, than = _chay(lop, dau=[('Authorization', 'Bearer gia'), ('Content-Length', lon)])
     assert status == 503 and than['ma'] == 'qua_tai' and 'retry-after' in dau
     for ten, gt in [('x-content-type-options', 'nosniff'), ('referrer-policy', 'same-origin'),
@@ -59,9 +59,9 @@ def test_than_lon_het_cho_503_va_header_loi_du():
     # Cửa Rust đếm cùng trần đồng thời ở cửa vào (#1029): tuyến Rust xử lý trực tiếp không qua LopBaoMat,
     # hằng hai bản phải khớp nhau — đổi một phía thì test này báo.
     than_lon = (GOC / 'rust/crates/may_chu/src/than_lon.rs').read_text(encoding='utf-8')
-    assert f'SO_THAN_LON: usize = {bao_mat.SO_THAN_LON};' in than_lon
-    assert f'TRAN_THAN: u64 = {bao_mat.TRAN_THAN // (1024 * 1024)} * 1024 * 1024;' in than_lon
-    assert bao_mat.TRAN_KHONG_DANG_NHAP == 1024 * 1024
+    assert f'SO_THAN_LON: usize = {bao_mat.NUMBER_BODY_BIG};' in than_lon
+    assert f'TRAN_THAN: u64 = {bao_mat.CAP_BODY // (1024 * 1024)} * 1024 * 1024;' in than_lon
+    assert bao_mat.CAP_NO_SIGN_IN == 1024 * 1024
     assert 'TRAN_KHONG_DANG_NHAP: u64 = 1024 * 1024;' in than_lon
     lib = (GOC / 'rust/crates/may_chu/src/lib.rs').read_text(encoding='utf-8')
     assert 'than_lon::vao(&app, yeu_cau)' in lib and 'boc_tra_loi(&app, &dau, tl)' in lib

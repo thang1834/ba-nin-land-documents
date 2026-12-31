@@ -255,9 +255,9 @@ fn sap_to_thua(ds: &[String]) -> Kq<Vec<String>> {
 pub enum LoiSo {
     /// PermissionError: sổ đang mở trong Excel
     Quyen,
-    /// 2_gcn_tracker.SoDaDoi
+    /// 2_gcn_tracker.RegisterChanged
     DaDoi,
-    /// 2_gcn_tracker.SoCauTrucCu(câu)
+    /// 2_gcn_tracker.OldRegisterStructure(câu)
     CauTrucCu(String),
     /// OSError / KeyError / ValueError: (tên loại, `str(e)`)
     Khac(String, String),
@@ -305,11 +305,11 @@ pub fn buoc_cap_nhat_so(
             nk.in_ra(format!(
                 "   ⚠ Sổ {ten} liên tục bị ghi ở nơi khác — chạy lại Bước 5 sau; báo cáo vẫn đã ghi"
             ));
-            Ok(vec![("loi", V::from("SoDaDoi"))])
+            Ok(vec![("loi", V::from("RegisterChanged"))])
         }
         Err(LoiSo::CauTrucCu(cau)) => {
             nk.in_ra(format!("   ⚠ {cau}; báo cáo vẫn đã ghi"));
-            Ok(vec![("loi", V::from("SoCauTrucCu"))])
+            Ok(vec![("loi", V::from("OldRegisterStructure"))])
         }
         Err(LoiSo::Khac(loai, cau)) => {
             nk.in_ra(format!("   ⚠ Không cập nhật được sổ ({loai}: {cau}); báo cáo vẫn đã ghi"));

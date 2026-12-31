@@ -9,7 +9,7 @@ import unicodedata
 from urllib.parse import quote
 
 
-def dau_ten_file(name: str, disposition: str = 'attachment', fallback: str = 'tai_ve') -> str:
+def file_name_prefix(name: str, disposition: str = 'attachment', fallback: str = 'tai_ve') -> str:
     """Content-Disposition chuẩn RFC 5987: `filename` ASCII bỏ dấu đúng cho trình duyệt cũ,
     `filename*` UTF-8 giữ nguyên tên hiển thị có dấu. Không đặt tên có dấu thẳng vào `filename=`.
     Bản ASCII bỏ thêm dấu nháy / gạch chéo ngược / ký tự điều khiển (tên file có thể do người dùng

@@ -38,7 +38,7 @@ LOCALITY_PROPERTY = 'banin_ban_giao_xa'
 REPORT_PROPERTY = 'banin_ban_giao_bc'
 PATH_PROPERTY = 'banin_khuc'
 FOLDER_MIME = 'application/vnd.google-apps.folder'
-CHO, XONG = 'cho', 'xong'
+WAIT, DONE = 'cho', 'xong'
 WORKERS = 6
 MAX_MISSING_KEPT = 20
 
@@ -51,25 +51,25 @@ def _path_key(path):
     return hashlib.sha1(path.encode('utf-8'), usedforsecurity=False).hexdigest()  # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- khóa/dấu định danh tương thích dữ liệu cũ (Drive/appProperties), không dùng cho bảo mật
 
 
-def danh_sach(session, store, report):
+def list_items(session, store, report):
     """[(path inside the report folder, sha256, byte count)]: the report, the notice, the GCN / GT dossier bundle (the list stored by
     bo_chay._cat_ho_so_kem — paths as in the dossier-button ZIP, minus the ZIP folder segment)."""
     check = report.kiem or {}
-    file = session.get(M.Tep, report.tep_id)
+    file = session.get(M.FileRecord, report.tep_id)
     items = [(report.ten, file.sha256, file.co)]
     notice = check.get('thong_bao') or {}
-    if notice.get('tep_id') and (t := session.get(M.Tep, notice['tep_id'])) is not None:
+    if notice.get('tep_id') and (t := session.get(M.FileRecord, notice['tep_id'])) is not None:
         items.append((notice.get('ten') or 'ThongBao_KetQua.docx', t.sha256, t.co))
     dossier = check.get('xuat_ho_so') or {}
-    if dossier.get('tep_id') and (t := session.get(M.Tep, dossier['tep_id'])) is not None:
+    if dossier.get('tep_id') and (t := session.get(M.FileRecord, dossier['tep_id'])) is not None:
         root_name = dossier.get('ten') or f'{PurePosixPath(report.ten).stem}_ho_so'
-        items += [(f'{root_name}/{d}', s, c) for d, s, c in json.loads(Path(store.mo(t.sha256)).read_text(encoding='utf-8'))]
+        items += [(f'{root_name}/{d}', s, c) for d, s, c in json.loads(Path(store.open_file(t.sha256)).read_text(encoding='utf-8'))]
     return items
 
 
-def ra(drive):
+def emit(drive):
     """kiem["drive"] → the part returned to the page (GET /dia-ban/{id}/ban-giao-drive), or None (report not delivered to Drive)."""
-    if not isinstance(drive, dict) or drive.get('trang_thai') not in (CHO, XONG):
+    if not isinstance(drive, dict) or drive.get('trang_thai') not in (WAIT, DONE):
         return None
     return {'trang_thai': drive['trang_thai'], 'url': url(drive['id']) if drive.get('id') else None, 'so_tep': drive.get('so_tep'),
             'tong': drive.get('tong'), 'so_thieu': len(drive.get('thieu') or []), 'loi': drive.get('loi') or ''}
@@ -112,9 +112,9 @@ def _deliver_one(make_drive, store, report_id, locality_id, locality_name, name,
     for path, sha, _ in items:
         if _path_key(path) in existing:
             continue
-        source = store.id_drive(sha)
+        source = store.drive_id(sha)
         if source is None:
-            if store.co(sha):
+            if store.has_file(sha):
                 waiting += 1                     # still on disk, the banin-kho-drive timer has not uploaded it: next run
             else:
                 missing.append(path)
@@ -141,35 +141,35 @@ def _deliver_one(make_drive, store, report_id, locality_id, locality_name, name,
                 errors.append(error)
     copied = sum(1 for path, _, _ in items if _path_key(path) in existing)
     if waiting or errors:
-        return {'trang_thai': CHO, 'id': report_root, 'so_tep': copied, 'tong': len(items), 'loi': errors[0] if errors else ''}
-    return {'trang_thai': XONG, 'id': report_root, 'so_tep': copied, 'tong': len(items),
+        return {'trang_thai': WAIT, 'id': report_root, 'so_tep': copied, 'tong': len(items), 'loi': errors[0] if errors else ''}
+    return {'trang_thai': DONE, 'id': report_root, 'so_tep': copied, 'tong': len(items),
             'co': sum(c for d, _, c in items if _path_key(d) in existing),
             'thieu': missing[:MAX_MISSING_KEPT], 'xong_luc': datetime.now(timezone.utc).isoformat(timespec='seconds')}
 
 
-def dong_bo(session_factory, make_drive, store, in_ra=print):
+def sync(session_factory, make_drive, store, in_ra=print):
     """Deliver every report still "cho" to Drive → {'xong': [id], 'cho': [id], 'loi': [message]}. Reading the database, working with Drive
     and writing the result are three separate stages: no transaction is held while copying (a dossier bundle can be thousands of files)."""
     result = {'xong': [], 'cho': [], 'loi': []}
     with session_factory() as session:
-        report_ids = session.execute(select(M.BaoCao.id).where(M.BaoCao.kiem['drive']['trang_thai'].astext == CHO)
-                                     .order_by(M.BaoCao.id)).scalars().all()
+        report_ids = session.execute(select(M.Report.id).where(M.Report.kiem['drive']['trang_thai'].astext == WAIT)
+                                     .order_by(M.Report.id)).scalars().all()
     for report_id in report_ids:
         try:
             with session_factory() as session:
-                report = session.get(M.BaoCao, report_id)
-                locality = session.get(M.DiaBan, report.dia_ban_id)
-                job = (report.dia_ban_id, locality.ten_xa, PurePosixPath(report.ten).stem, danh_sach(session, store, report))
+                report = session.get(M.Report, report_id)
+                locality = session.get(M.Locality, report.dia_ban_id)
+                job = (report.dia_ban_id, locality.ten_xa, PurePosixPath(report.ten).stem, list_items(session, store, report))
             updated, error = _deliver_one(make_drive, store, report_id, *job), None
         except Exception as e:                   # Drive not answering, dossier bundle gone from the vault…: keep "cho", record the error, retry next run
             error = f'{type(e).__name__}: {e}'
             result['loi'].append(f'báo cáo {report_id}: {error}')
         with session_factory.begin() as session:
-            report = session.get(M.BaoCao, report_id)
+            report = session.get(M.Report, report_id)
             if error is not None:                # keep what the previous run already knew (folder, copied count)
-                updated = {**((report.kiem or {}).get('drive') or {}), 'trang_thai': CHO, 'loi': error}
+                updated = {**((report.kiem or {}).get('drive') or {}), 'trang_thai': WAIT, 'loi': error}
             report.kiem = {**(report.kiem or {}), 'drive': updated}
         result[updated['trang_thai']].append(report_id)
-        if updated['trang_thai'] == XONG:
+        if updated['trang_thai'] == DONE:
             in_ra(f'ban giao Drive: báo cáo {report_id} xong, {updated["so_tep"]} tệp')
     return result

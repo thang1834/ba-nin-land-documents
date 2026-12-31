@@ -138,7 +138,7 @@ def _ghi_hai(m, tmp_path, mau, rows, cd, stats):
     _, py = E.write_report(mau, rows, f_py, 'phien_gia', stats, cd)
     ra, rs = E._rust_version(m.ghi_bao_cao_5, None, mau, rows, f_rs, 'phien_gia', stats, cd)
     assert (ra, rs) == (f_rs, py)
-    assert so_xlsx.so(f_py, f_rs) == []
+    assert so_xlsx.number_of(f_py, f_rs) == []
     return f_py, f_rs
 
 

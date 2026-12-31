@@ -11,7 +11,7 @@ from trung_tam import mo_hinh as M
 
 WEB = {'ten': 'Trình duyệt', 'loai': 'web'}
 CUNG = {'Sec-Fetch-Site': 'same-origin'}
-TEN = bao_mat.TEN_COOKIE
+TEN = bao_mat.NAME_COOKIE
 
 
 def _ck(chuoi, **them):
@@ -40,7 +40,7 @@ def _dang_nhap(may_khach, vao, email='a@gmail.com', **them):
 
 def _pdn(phien, chuoi):
     phien.expire_all()
-    return phien.execute(select(M.PhienDangNhap).where(M.PhienDangNhap.bam == xac_thuc.bam(chuoi))).scalar_one()
+    return phien.execute(select(M.LoginSession).where(M.LoginSession.bam == xac_thuc.hash_token(chuoi))).scalar_one()
 
 
 # ------------------------------------------------------------------------------------------------------------ đăng nhập
@@ -90,7 +90,7 @@ def test_yeu_cau_ghi_bang_cookie_phai_tu_chinh_trang(may_khach, vao):
         r = may_khach.post('/api/v1/ma-ghep', json={}, headers=_ck(chuoi, **dau))
         assert r.status_code == ma, (dau, r.text)
         if ma == 403:
-            assert r.json() == {'loi': xac_thuc.CAU_KHAC_NGUON, 'ma': 'khac_nguon'}
+            assert r.json() == {'loi': xac_thuc.CROSS_ORIGIN_MESSAGE, 'ma': 'khac_nguon'}
     assert may_khach.get('/api/v1/toi', headers=_ck(chuoi, **{'Sec-Fetch-Site': 'cross-site'})).status_code == 200   # đọc: SameSite lo
 
 
@@ -112,7 +112,7 @@ def test_doi_chuoi_bang_set_cookie_khong_header(phien, may_khach, vao):
     p = _pdn(phien, cu)
     phien.execute(text("UPDATE phien_dang_nhap SET tao_luc = now() - interval '25 hours' WHERE id = :i"), {'i': p.id})
     phien.commit()
-    r = may_khach.get(xac_thuc.TUYEN_XOAY, headers=_ck(cu))
+    r = may_khach.get(xac_thuc.ROTATION_ROUTE, headers=_ck(cu))
     c = _set_cookie(r)
     assert r.status_code == 200 and c[''] not in ('', cu) and c['max-age'] == str(30 * 86400)
     assert 'x-banin-phien-moi' not in r.headers and r.headers['cache-control'] == 'no-store'
@@ -142,12 +142,12 @@ def test_phien_header_cu_doi_sang_cookie(phien, may_khach, vao):
     c = _set_cookie(r)
     assert r.status_code == 200 and r.json()['nguoi']['email'] == 'a@gmail.com' and c['max-age'] == str(30 * 86400)
     p = _pdn(phien, c[''])
-    assert p.bam_cu == xac_thuc.bam(cu)
+    assert p.bam_cu == xac_thuc.hash_token(cu)
     assert may_khach.get('/api/v1/toi', headers=_ck(c[''])).status_code == 200
     assert may_khach.get('/api/v1/toi', headers=h).status_code == 200            # chuỗi cũ còn 10 phút
     r = may_khach.post('/api/v1/phien-web/cookie', headers=h)                    # thẻ thứ hai gửi cùng chuỗi cũ: đã đổi rồi, không đổi nữa
     assert (r.status_code, r.json()['ma'], _set_cookie(r)) == (409, 'da_chuyen_cookie', None)
-    assert _pdn(phien, c['']).bam_cu == xac_thuc.bam(cu)
+    assert _pdn(phien, c['']).bam_cu == xac_thuc.hash_token(cu)
     assert may_khach.get('/api/v1/toi', headers=_ck(c[''])).status_code == 200
     phien.execute(text("UPDATE phien_dang_nhap SET xoay_luc = now() - interval '11 minutes' WHERE id = :i"), {'i': p.id})
     phien.commit()
@@ -167,11 +167,11 @@ def test_chuyen_cookie_chi_phien_web(phien, may_khach, vao):
 
 def test_than_lon_bang_cookie_tinh_la_da_dang_nhap():
     from starlette.datastructures import Headers
-    assert bao_mat.cookie_cua(Headers({'cookie': f'a=1; {TEN}=x; {TEN}=y'})) == 'y'
-    assert bao_mat.cookie_cua(Headers({'cookie': 'a=1'})) is None
-    assert bao_mat.cung_nguon(Headers({'origin': 'https://Banin.id.vn', 'host': 'banin.id.vn'}))
-    assert not bao_mat.cung_nguon(Headers({'origin': 'https://banin.id.vn'}))
-    assert not bao_mat.cung_nguon(Headers({'sec-fetch-site': 'same-site', 'origin': 'https://banin.id.vn', 'host': 'banin.id.vn'}))
+    assert bao_mat.cookie_of(Headers({'cookie': f'a=1; {TEN}=x; {TEN}=y'})) == 'y'
+    assert bao_mat.cookie_of(Headers({'cookie': 'a=1'})) is None
+    assert bao_mat.same_origin(Headers({'origin': 'https://Banin.id.vn', 'host': 'banin.id.vn'}))
+    assert not bao_mat.same_origin(Headers({'origin': 'https://banin.id.vn'}))
+    assert not bao_mat.same_origin(Headers({'sec-fetch-site': 'same-site', 'origin': 'https://banin.id.vn', 'host': 'banin.id.vn'}))
 
 
 def test_csrf_moi_phuong_thuc_ghi_va_multipart(may_khach, vao):

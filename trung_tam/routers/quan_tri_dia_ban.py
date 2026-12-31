@@ -46,16 +46,16 @@ from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky
 from trung_tam import quan_tri as QTT
 from trung_tam import vbdlis_cau_hinh as VBDLIS
-from trung_tam.csdl import PHIEN, thoat_like
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
-from trung_tam.xac_thuc import ADMIN, NguoiHienTai
+from trung_tam.csdl import SESSION, escape_like
+from trung_tam.loi import INVALID_DATA, NOT_FOUND, ApiError
+from trung_tam.xac_thuc import ADMIN, CurrentUser
 
 router = APIRouter(prefix='/api/v1/quan-tri-dia-ban')
 
 
 def _core_modules():
     """→ (config, core.quan_tri_dia_ban, core.paths) — mã dùng chung với giao diện trên máy (BD.loi nạp sys.path ui/ + scripts/)."""
-    _, config, paths = BD.loi()
+    _, config, paths = BD.error()
     from core import quan_tri_dia_ban as QT
     return config, QT, paths
 
@@ -66,21 +66,21 @@ def _village_word(config, locality):
 
 
 def _field_error(message, field, **extra):
-    return LoiApi(422, DU_LIEU_SAI, message, truong=field, **extra)
+    return ApiError(422, INVALID_DATA, message, truong=field, **extra)
 
 
 # ------------------------------------------------------------------------------------------------------------ đọc CSDL
 def _locality_by_code(session, code, lock=False):
     """Địa bàn theo mã `tinh/xa` (khoa=True: FOR UPDATE — lệnh ghi); không có → 404."""
-    query = select(M.DiaBan).where(M.DiaBan.ma == (code or '').strip())
+    query = select(M.Locality).where(M.Locality.ma == (code or '').strip())
     locality = session.execute(query.with_for_update() if lock else query).scalar()
     if locality is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này trên máy chủ — tải lại trang rồi chọn lại.')
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này trên máy chủ — tải lại trang rồi chọn lại.')
     return locality
 
 
 def _villages(session, locality_id):
-    return session.execute(select(M.Thon).where(M.Thon.dia_ban_id == locality_id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
+    return session.execute(select(M.Hamlet).where(M.Hamlet.dia_ban_id == locality_id).order_by(M.Hamlet.thu_tu, M.Hamlet.id)).scalars().all()
 
 
 def _two_level_address(config, locality):
@@ -91,9 +91,9 @@ def _two_level_address(config, locality):
 
 def _record_counts(session, locality_id=None):
     """{id địa bàn: {đơn vị: số hồ sơ}} — hồ sơ = thư mục <Mã>/ (đoạn đầu của `duong`) trong đơn vị, chỉ hồ sơ GCN."""
-    cau = select(M.HoSoQuet.dia_ban_id, M.HoSoQuet.don_vi, M.HoSoQuet.duong).where(M.HoSoQuet.loai == 'gcn')
+    cau = select(M.ScannedDossier.dia_ban_id, M.ScannedDossier.don_vi, M.ScannedDossier.duong).where(M.ScannedDossier.loai == 'gcn')
     if locality_id is not None:
-        cau = cau.where(M.HoSoQuet.dia_ban_id == locality_id)
+        cau = cau.where(M.ScannedDossier.dia_ban_id == locality_id)
     thu_muc = {}
     for id_, don_vi, duong in session.execute(cau):
         if '/' in duong:
@@ -123,20 +123,20 @@ def _village_suggestions(config, locality, by_unit, villages):
 def _sheets_by_set(session, locality_id):
     """({tên bộ: [tờ]}, mọi tờ đã đọc xếp theo số) của địa bàn."""
     _, _, paths = _core_modules()
-    bo, theo_bo, _ = BD.cac_bo(session, locality_id)
+    bo, theo_bo, _ = BD.sets(session, locality_id)
     return {b['ten']: theo_bo[m] for m, b in bo['bo'].items()}, paths.sort_sheets({t for ds in theo_bo.values() for t in ds})
 
 
 def _province_records(session):
     """({mã tỉnh: bản ghi riêng}, mã các tỉnh đang có: tỉnh của các địa bàn + tỉnh có bản ghi riêng)."""
-    rieng = {t.ma: t for t in session.execute(select(M.Tinh).order_by(M.Tinh.ma)).scalars()}
-    cua_xa = [m.split('/')[0] for m in session.execute(select(M.DiaBan.ma).order_by(M.DiaBan.ma)).scalars()]
+    rieng = {t.ma: t for t in session.execute(select(M.Province).order_by(M.Province.ma)).scalars()}
+    cua_xa = [m.split('/')[0] for m in session.execute(select(M.Locality.ma).order_by(M.Locality.ma)).scalars()]
     return rieng, list(dict.fromkeys([*cua_xa, *rieng]))
 
 
 def _province_level(config, session, province_code):
     """Cấp của tỉnh theo một xã cùng tỉnh đã khai Địa chỉ 2 cấp (như config.province_level_name) → '' khi chưa xã nào khai."""
-    for locality in session.execute(select(M.DiaBan).where(M.DiaBan.ma.like(f'{thoat_like(province_code)}/%', escape='\\')).order_by(M.DiaBan.ma)).scalars():
+    for locality in session.execute(select(M.Locality).where(M.Locality.ma.like(f'{escape_like(province_code)}/%', escape='\\')).order_by(M.Locality.ma)).scalars():
         cap = config._first_level(_two_level_address(config, locality).get('tinh_moi'), config.PROVINCE_LEVEL)
         if cap:
             return cap
@@ -169,15 +169,15 @@ def _sync_workspace_to_db(session, user, locality, paths):
     """Đưa dia_ban.json + thon.json của vùng tạm về CSDL: cột tên / mã xã theo file, cau_hinh = nguyên file, bảng thôn thay cả bảng (thôn
     không còn trong file thì xóa). → kết quả của quan_tri.ap_dia_ban."""
     cfg = _core_modules()[0]
-    ch = json.loads(Path(paths['DIA_BAN_PATH']).read_text(encoding='utf-8'))
+    ch = json.loads(Path(paths['LOCALITY_PATH']).read_text(encoding='utf-8'))
     ten = ch.get('ten')
     ten_tinh, ten_xa = ten if isinstance(ten, list) and len(ten) == 2 and all(isinstance(x, str) and x for x in ten) else (locality.ten_tinh, locality.ten_xa)
     ma_xa = str(ch.get('ma_xa') or '')
     f = paths['VILLAGE_PATH']
     to, cu = cfg.read_sheet_villages(f), cfg.read_old_villages(f)
     thon = [{'ten': t, 'thu_tu': i, 'to_ban_do': to.get(t, []), 'thon_cu': cu.get(t, {})} for i, t in enumerate(cfg.read_villages(f))]
-    return QTT.ap_dia_ban(session, {'ma': locality.ma, 'ten_tinh': ten_tinh, 'ten_xa': ten_xa, 'ma_xa': ma_xa if re.fullmatch(r'\d{5}', ma_xa) else locality.ma_xa,
-                                  'cau_hinh': ch}, thon, ai=user, xoa_thua=True)
+    return QTT.apply_locality(session, {'ma': locality.ma, 'ten_tinh': ten_tinh, 'ten_xa': ten_xa, 'ma_xa': ma_xa if re.fullmatch(r'\d{5}', ma_xa) else locality.ma_xa,
+                                  'cau_hinh': ch}, thon, user=user, delete_parcel=True)
 
 
 def cap_dia_ban(session, ds):
@@ -187,7 +187,7 @@ def cap_dia_ban(session, ds):
     if not ds:
         return {}
     cfg = _core_modules()[0]
-    rieng = {t.ma: t.cap for t in session.execute(select(M.Tinh)).scalars()}
+    rieng = {t.ma: t.cap for t in session.execute(select(M.Province)).scalars()}
     cap = {}
     for locality in ds:
         dc = _two_level_address(cfg, locality)
@@ -205,16 +205,16 @@ def cap_dia_ban(session, ds):
 
 # ------------------------------------------------------------------------------------------------------------ Tổng quan
 @router.get('/tong-quan')
-def tong_quan(user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def tong_quan(user: CurrentUser = ADMIN, session: Session = SESSION):
     cfg = _core_modules()[0]
-    ds = session.execute(select(M.DiaBan).where(M.DiaBan.cat_luc.is_(None)).order_by(M.DiaBan.ma)).scalars().all()
+    ds = session.execute(select(M.Locality).where(M.Locality.cat_luc.is_(None)).order_by(M.Locality.ma)).scalars().all()
     thon = {}
-    for id_, to in session.execute(select(M.Thon.dia_ban_id, M.Thon.to_ban_do)):
+    for id_, to in session.execute(select(M.Hamlet.dia_ban_id, M.Hamlet.to_ban_do)):
         n, s = thon.get(id_, (0, set()))
         thon[id_] = (n + 1, s | {str(t) for t in to or []})
     ho_so = _record_counts(session)
-    so_phien = dict(session.execute(select(M.PhienOcr.dia_ban_id, func.count()).group_by(M.PhienOcr.dia_ban_id)).all())
-    da_lam = dict(session.execute(select(M.DaLamNguon.dia_ban_id, M.DaLamNguon.ten)).all())
+    so_phien = dict(session.execute(select(M.OcrSession.dia_ban_id, func.count()).group_by(M.OcrSession.dia_ban_id)).all())
+    da_lam = dict(session.execute(select(M.DoneSource.dia_ban_id, M.DoneSource.ten)).all())
     out = []
     for locality in ds:
         dc = _two_level_address(cfg, locality)
@@ -224,7 +224,7 @@ def tong_quan(user: NguoiHienTai = ADMIN, session: Session = PHIEN):
                     'cap_tinh': cfg._first_level(dc.get('tinh_moi'), cfg.PROVINCE_LEVEL), 'cap_xa': cfg._first_level(dc.get('xa_moi'), cfg.COMMUNE_LEVEL),
                     'so_thon': so_thon, 'so_to': len(to), 'so_ho_so': sum(ho_so.get(locality.id, {}).values()), 'so_phien': so_phien.get(locality.id, 0),
                     'ma_xa': locality.ma_xa or '', 'da_lam': da_lam.get(locality.id) or (kb.get('file') if isinstance(kb, dict) else '') or '',
-                    'quy_doi_to': bool(BD.quy_doi(locality)), 'dia_chi_2_cap': bool(dc), 'xa_cu': list(dc.get('xa_cu') or []), 'tren_may': True})
+                    'quy_doi_to': bool(BD.convert(locality)), 'dia_chi_2_cap': bool(dc), 'xa_cu': list(dc.get('xa_cu') or []), 'tren_may': True})
     rieng, ma_tinh = _province_records(session)
     ds_tinh = []
     for m in ma_tinh:
@@ -249,22 +249,22 @@ def _set_archived(session, user, locality, moment):
     locality.phien_ban += 1
     session.flush()
     session.refresh(locality)
-    nhat_ky.ghi(session, user, 'cat' if moment is not None else 'dua_lai', 'dia_ban', locality.id, truoc=truoc,
-                sau={'cat_luc': locality.cat_luc.isoformat() if locality.cat_luc else None}, dia_ban_id=locality.id)
-    dong_bo.phat(session, 'sua', 'dia_ban', locality.id, locality.id, {**ra_dia_ban(locality), 'cat': locality.cat_luc is not None})
+    nhat_ky.write(session, user, 'cat' if moment is not None else 'dua_lai', 'dia_ban', locality.id, before=truoc,
+                after={'cat_luc': locality.cat_luc.isoformat() if locality.cat_luc else None}, locality_id=locality.id)
+    dong_bo.emit(session, 'sua', 'dia_ban', locality.id, locality.id, {**ra_dia_ban(locality), 'cat': locality.cat_luc is not None})
 
 
 @router.post('/cat')
-def cat(payload: Cat, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def cat(payload: Cat, user: CurrentUser = ADMIN, session: Session = SESSION):
     """Nút Cất của dòng xã (như POST /api/quan-tri-dia-ban/cat của máy — đổi tên thư mục sang data/_cu_/): cất MỀM — địa bàn không còn
     trong danh sách địa bàn, ô Địa bàn, Tiến độ, trang Quản trị; mọi dữ liệu (hồ sơ, phiên, sổ, bản đồ, quyền) giữ nguyên. Đưa lại: Thêm
     xã / phường cùng tên (POST /tao). Đang có việc chờ / chạy ở địa bàn → 423. → {dia_ban}."""
     from trung_tam import viec as V
     locality = _locality_by_code(session, payload.dia_ban, lock=True)
     if locality.cat_luc is not None:
-        raise LoiApi(404, KHONG_CO, 'Địa bàn này đã cất — tải lại trang.')
-    if session.execute(select(M.Viec.id).where(M.Viec.dia_ban_id == locality.id, M.Viec.trang_thai.in_(V.DANG_MO)).limit(1)).scalar() is not None:
-        raise LoiApi(423, 'dang_chay_viec', 'Địa bàn đang có việc chờ / đang chạy (máy thợ, máy chủ) — chờ xong hoặc hủy việc rồi cất.')
+        raise ApiError(404, NOT_FOUND, 'Địa bàn này đã cất — tải lại trang.')
+    if session.execute(select(M.Job.id).where(M.Job.dia_ban_id == locality.id, M.Job.trang_thai.in_(V.OPEN)).limit(1)).scalar() is not None:
+        raise ApiError(423, 'dang_chay_viec', 'Địa bàn đang có việc chờ / đang chạy (máy thợ, máy chủ) — chờ xong hoặc hủy việc rồi cất.')
     _set_archived(session, user, locality, func.now())
     return {'dia_ban': locality.ma}
 
@@ -282,19 +282,19 @@ class TinhSua(BaseModel):
 
 
 def _save_province(session, user, code, name, level):
-    cu = session.get(M.Tinh, code)
+    cu = session.get(M.Province, code)
     truoc = {'ten': cu.ten, 'cap': cu.cap} if cu else None
     if cu is None:
-        cu = M.Tinh(ma=code)
+        cu = M.Province(ma=code)
         session.add(cu)
     cu.ten, cu.cap, cu.sua_luc = name, level, datetime.now(timezone.utc)
     session.flush()
     if truoc != {'ten': name, 'cap': level}:
-        nhat_ky.ghi(session, user, 'sua' if truoc else 'them', 'tinh', code, truoc=truoc, sau={'ten': name, 'cap': level})
+        nhat_ky.write(session, user, 'sua' if truoc else 'them', 'tinh', code, before=truoc, after={'ten': name, 'cap': level})
 
 
 @router.post('/tinh')
-def them_tinh(payload: TinhMoi, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def them_tinh(payload: TinhMoi, user: CurrentUser = ADMIN, session: Session = SESSION):
     """Như QT.create_province: mã = config.normalize_name(tên); tên sai, cấp lạ, trùng tỉnh đã có → 422 không ghi gì. → {ma, ten, cap}."""
     cfg, QT, _ = _core_modules()
     ten, ok = QT.typed_name(payload.ten)
@@ -317,7 +317,7 @@ def them_tinh(payload: TinhMoi, user: NguoiHienTai = ADMIN, session: Session = P
 
 
 @router.put('/tinh')
-def luu_tinh(payload: TinhSua, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def luu_tinh(payload: TinhSua, user: CurrentUser = ADMIN, session: Session = SESSION):
     """Tên có dấu + chữ cấp ('' = giữ) của tỉnh `tinh` cho bản ghi riêng và MỌI xã của tỉnh (QT.rename_province trên vùng tạm: tên tỉnh của từng
     xã, 'tinh_moi' của Địa chỉ 2 cấp ở xã đã khai). → {doi_ten, doi_cap} (mã các xã đã ghi)."""
     cfg, QT, _ = _core_modules()
@@ -329,7 +329,7 @@ def luu_tinh(payload: TinhSua, user: NguoiHienTai = ADMIN, session: Session = PH
     if not ok:
         raise _field_error(QT.INVALID_NAME_MESSAGE, 'ten')
     cap = (payload.cap or '').strip()
-    cua = session.execute(select(M.DiaBan).where(M.DiaBan.ma.like(f'{thoat_like(tinh)}/%', escape='\\')).order_by(M.DiaBan.ma).with_for_update()).scalars().all()
+    cua = session.execute(select(M.Locality).where(M.Locality.ma.like(f'{escape_like(tinh)}/%', escape='\\')).order_by(M.Locality.ma).with_for_update()).scalars().all()
     with _temp_workspace(session, cua) as (tam, dd):
         try:
             kq = QT.rename_province(tam, [d.ma for d in cua], ten, cap)
@@ -362,7 +362,7 @@ def _check_names(session, payload):
     rieng, ma_tinh = _province_records(session)
     tinh_ma = (payload.tinh_ma or '').strip()
     co_tinh = tinh_ma in ma_tinh
-    xa_dau = session.execute(select(M.DiaBan).where(M.DiaBan.ma.like(f'{thoat_like(tinh_ma)}/%', escape='\\')).order_by(M.DiaBan.ma)).scalars().first() if co_tinh else None
+    xa_dau = session.execute(select(M.Locality).where(M.Locality.ma.like(f'{escape_like(tinh_ma)}/%', escape='\\')).order_by(M.Locality.ma)).scalars().first() if co_tinh else None
     tinh = ((rieng[tinh_ma].ten if tinh_ma in rieng else '') or (xa_dau.ten_tinh if xa_dau else cfg.STANDARD_PROVINCE_NAME.get(tinh_ma, tinh_ma))) if co_tinh else ''
     phuong, ok = QT.typed_name(payload.phuong)
     ma_xa = (payload.ma_xa or '').strip()
@@ -376,13 +376,13 @@ def _check_names(session, payload):
         loi.append(f'Tên "{phuong}" trùng tên thiết bị của Windows — đặt tên khác.')
     du = not loi and bool(co_tinh and cp)
     ma = f'{tinh_ma}/{cp}'
-    co = session.execute(select(M.DiaBan).where(M.DiaBan.ma == ma)).scalar() if du else None
+    co = session.execute(select(M.Locality).where(M.Locality.ma == ma)).scalar() if du else None
     return {'tinh': tinh, 'phuong': phuong, 'ma_xa': ma_xa, 'loi': loi, 'ma': ma, 'du': du, 'da_co': co is not None, 'ma_tinh': tinh_ma,
             'da_cat': bool(co is not None and co.cat_luc is not None)}
 
 
 @router.post('/kiem-ten')
-def kiem(payload: TenDiaBan, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def kiem(payload: TenDiaBan, user: CurrentUser = ADMIN, session: Session = SESSION):
     k = _check_names(session, payload)
     cau = ''
     if k['du']:
@@ -394,7 +394,7 @@ def kiem(payload: TenDiaBan, user: NguoiHienTai = ADMIN, session: Session = PHIE
 
 
 @router.post('/tao')
-def tao(payload: TenDiaBan, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def tao(payload: TenDiaBan, user: CurrentUser = ADMIN, session: Session = SESSION):
     """Tạo địa bàn (tên tỉnh theo tỉnh đã chọn). Đã có → không ghi gì, chỉ trả mã (trang chuyển sang địa bàn đó); đã cất → đưa lại
     (bỏ dấu cất, dữ liệu như lúc cất). → {dia_ban, ghi_de}."""
     k = _check_names(session, payload)
@@ -406,13 +406,13 @@ def tao(payload: TenDiaBan, user: NguoiHienTai = ADMIN, session: Session = PHIEN
     elif not k['da_co']:
         cfg = _core_modules()[0]
         ten = [k['tinh'], cfg.unit_name(k['phuong'])]
-        QTT.ap_dia_ban(session, {'ma': k['ma'], 'ten_tinh': ten[0], 'ten_xa': ten[1], 'ma_xa': k['ma_xa'] or None,
-                               'cau_hinh': {'ten': ten, **({'ma_xa': k['ma_xa']} if k['ma_xa'] else {})}}, [], ai=user)
+        QTT.apply_locality(session, {'ma': k['ma'], 'ten_tinh': ten[0], 'ten_xa': ten[1], 'ma_xa': k['ma_xa'] or None,
+                               'cau_hinh': {'ten': ten, **({'ma_xa': k['ma_xa']} if k['ma_xa'] else {})}}, [], user=user)
     return {'dia_ban': k['ma'], 'ghi_de': []}
 
 
 @router.put('/xa')
-def sua_xa(payload: SuaXa, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def sua_xa(payload: SuaXa, user: CurrentUser = ADMIN, session: Session = SESSION):
     """Hộp Sửa của dòng xã: tên có dấu + mã xã (trống = giữ) + cấp xã và các xã cũ của Địa chỉ 2 cấp (QT.commune_address_config). Kiểm hết rồi mới ghi."""
     cfg, QT, _ = _core_modules()
     locality = _locality_by_code(session, payload.dia_ban, lock=True)
@@ -425,7 +425,7 @@ def sua_xa(payload: SuaXa, user: NguoiHienTai = ADMIN, session: Session = PHIEN)
     if ma and cfg.commune_code_error(ma):
         raise _field_error(cfg.commune_code_error(ma), 'ma_xa')
     ma_tinh = locality.ma.split('/')[0]
-    rieng = session.get(M.Tinh, ma_tinh)
+    rieng = session.get(M.Province, ma_tinh)
     tinh = (rieng.ten if rieng else '') or locality.ten_tinh
     try:
         dc = QT.commune_address_config(_two_level_address(cfg, locality), ten, tinh, payload.cap_xa, payload.xa_cu, rieng.cap if rieng else '', _province_level(cfg, session, ma_tinh))
@@ -483,12 +483,12 @@ def _village_table(session, locality, record_counts):
 
 
 @router.get('/thon-moi-xa')
-def thon_moi_xa(user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def thon_moi_xa(user: CurrentUser = ADMIN, session: Session = SESSION):
     cfg = _core_modules()[0]
     ho_so = _record_counts(session)
     return {'xa': [{'ma': locality.ma, 'ten_xa': locality.ten_xa, 'cap_xa': cfg._first_level(_two_level_address(cfg, locality).get('xa_moi'), cfg.COMMUNE_LEVEL), 'ten_tinh': locality.ten_tinh,
                     'loi': '', **_village_table(session, locality, ho_so.get(locality.id, {}))}
-                   for locality in session.execute(select(M.DiaBan).where(M.DiaBan.cat_luc.is_(None)).order_by(M.DiaBan.ma)).scalars().all()]}
+                   for locality in session.execute(select(M.Locality).where(M.Locality.cat_luc.is_(None)).order_by(M.Locality.ma)).scalars().all()]}
 
 
 def _check_villages(session, payload, locality):
@@ -510,7 +510,7 @@ def _check_villages(session, payload, locality):
 
 
 @router.post('/thon/kiem')
-def thon_kiem(payload: BangThon, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def thon_kiem(payload: BangThon, user: CurrentUser = ADMIN, session: Session = SESSION):
     QT = _core_modules()[1]
     locality = _locality_by_code(session, payload.dia_ban)
     _, _, to_moi, loi, trung, canh_bao, _, _, _ = _check_villages(session, payload, locality)
@@ -519,7 +519,7 @@ def thon_kiem(payload: BangThon, user: NguoiHienTai = ADMIN, session: Session = 
 
 
 @router.put('/thon')
-def thon_luu(payload: BangThon, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def thon_luu(payload: BangThon, user: CurrentUser = ADMIN, session: Session = SESSION):
     """Lưu CẢ bảng thôn của xã `dia_ban` (config.save_villages trên vùng tạm: bỏ trùng, giữ thứ tự; thôn bỏ khỏi bảng thì xóa khỏi CSDL — hồ sơ
     quét và phiên OCR của thôn giữ nguyên) và, khi các dòng gửi 'ten_cu', "thon_doi" của Địa chỉ 2 cấp. Lỗi → 422, không ghi gì."""
     cfg = _core_modules()[0]
@@ -555,17 +555,17 @@ class BangTo(BaseModel):
 def _sheet_table(session, locality):
     QT = _core_modules()[1]
     thon = _villages(session, locality.id)
-    return {'dong': QT.sheet_table({t.ten: list(t.to_ban_do) for t in thon if t.to_ban_do}, _sheets_by_set(session, locality.id)[0], BD.quy_doi(locality)),
+    return {'dong': QT.sheet_table({t.ten: list(t.to_ban_do) for t in thon if t.to_ban_do}, _sheets_by_set(session, locality.id)[0], BD.convert(locality)),
             'thon': [t.ten for t in thon]}
 
 
 @router.get('/to')
-def to_bang(dia_ban: str = '', user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def to_bang(dia_ban: str = '', user: CurrentUser = ADMIN, session: Session = SESSION):
     return _sheet_table(session, _locality_by_code(session, dia_ban))
 
 
 @router.put('/to')
-def to_luu(payload: BangTo, dia_ban: str = '', user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def to_luu(payload: BangTo, dia_ban: str = '', user: CurrentUser = ADMIN, session: Session = SESSION):
     """Lưu bảng tờ: ghi lại tờ của MỌI thôn theo bảng gửi lên (tờ không có trong bảng → không còn gán cho thôn nào); danh sách thôn và thôn
     cũ giữ nguyên. Thôn lạ, số tờ sai → 422, không ghi gì. → bảng mới."""
     cfg, QT, _ = _core_modules()
@@ -599,16 +599,16 @@ class ThuQuyDoi(BaseModel):
 def _sheet_conversion(session, locality):
     cfg = _core_modules()[0]
     co = isinstance((locality.cau_hinh or {}).get('quy_doi_to'), dict)
-    return {'bang': BD.quy_doi(locality) or {}, 'nguon': 'file' if co else 'code' if locality.ma in cfg.SHEET_CONVERSION else '', 'thon': [t.ten for t in _villages(session, locality.id)]}
+    return {'bang': BD.convert(locality) or {}, 'nguon': 'file' if co else 'code' if locality.ma in cfg.SHEET_CONVERSION else '', 'thon': [t.ten for t in _villages(session, locality.id)]}
 
 
 @router.get('/quy-doi-to')
-def quy_doi_to(dia_ban: str = '', user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def quy_doi_to(dia_ban: str = '', user: CurrentUser = ADMIN, session: Session = SESSION):
     return _sheet_conversion(session, _locality_by_code(session, dia_ban))
 
 
 @router.put('/quy-doi-to')
-def luu_quy_doi_to(payload: QuyDoiTo, dia_ban: str = '', user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def luu_quy_doi_to(payload: QuyDoiTo, dia_ban: str = '', user: CurrentUser = ADMIN, session: Session = SESSION):
     """Lưu bảng (config.save_sheet_conversion trên vùng tạm); bang null = bỏ khai báo của địa bàn (về bảng có sẵn trong chương trình nếu có)."""
     cfg = _core_modules()[0]
     locality = _locality_by_code(session, dia_ban, lock=True)
@@ -623,13 +623,13 @@ def luu_quy_doi_to(payload: QuyDoiTo, dia_ban: str = '', user: NguoiHienTai = AD
 
 
 @router.post('/quy-doi-to/thu')
-def thu_quy_doi_to(payload: ThuQuyDoi, dia_ban: str = '', user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def thu_quy_doi_to(payload: ThuQuyDoi, dia_ban: str = '', user: CurrentUser = ADMIN, session: Session = SESSION):
     """Tính thử bằng đúng hàm của Bước 4 (validate.sheet_parcel_bddc): không gửi `bang` thì theo bảng đang có hiệu lực của địa bàn."""
     cfg = _core_modules()[0]
     from ocr import validate
     locality = _locality_by_code(session, dia_ban)
     try:
-        bang = (BD.quy_doi(locality) or {}) if payload.bang is None else (cfg.normalize_sheet_conversion(payload.bang) or {})
+        bang = (BD.convert(locality) or {}) if payload.bang is None else (cfg.normalize_sheet_conversion(payload.bang) or {})
     except ValueError as e:
         raise _field_error(str(e), 'bang') from None
     to = (payload.to or '').strip()
@@ -647,13 +647,13 @@ class SuaVbdlis(BaseModel):
 
 
 @router.put('/vbdlis/cau-hinh')
-def sua_vbdlis(payload: SuaVbdlis, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def sua_vbdlis(payload: SuaVbdlis, user: CurrentUser = ADMIN, session: Session = SESSION):
     """Sửa cấu hình VBDLIS của một địa bàn (chỉ quản trị viên): ghi đè toàn bộ cột `dia_ban.cau_hinh_vbdlis` bằng khuôn
     `trung_tam/vbdlis_cau_hinh.py` (khóa lạ, mã xã sai, ngày kiểm sai → 422, không ghi gì); `phien_ban_cau_hinh` tự tăng 1;
     ghi nhật ký trước / sau (test_nhat_ky_du soát). Khóa dòng địa bàn (FOR UPDATE) như các lệnh ghi khác của file này."""
     locality = _locality_by_code(session, payload.dia_ban, lock=True)
     try:
-        moi = VBDLIS.CauHinhVbdlis.model_validate(payload.cau_hinh or {})
+        moi = VBDLIS.VbdlisConfig.model_validate(payload.cau_hinh or {})
     except ValidationError as e:
         loi = '; '.join(f"{'.'.join(str(x) for x in err['loc'])}: {err['msg']}" for err in e.errors())
         raise _field_error(f'Cấu hình VBDLIS không đúng khuôn: {loi}', 'cau_hinh') from None
@@ -661,8 +661,8 @@ def sua_vbdlis(payload: SuaVbdlis, user: NguoiHienTai = ADMIN, session: Session 
         raise _field_error(f"Mã ĐVHC trong cấu hình ({moi.ma_dvhc}) khác mã xã của địa bàn ({locality.ma_xa}).", 'cau_hinh')
     cu = locality.cau_hinh_vbdlis or {}
     moi.phien_ban_cau_hinh = (cu.get('phien_ban_cau_hinh') or 0) + 1
-    truoc = nhat_ky.anh(locality, ('cau_hinh_vbdlis',))
+    truoc = nhat_ky.snapshot(locality, ('cau_hinh_vbdlis',))
     locality.cau_hinh_vbdlis = moi.model_dump()
     locality.phien_ban = (locality.phien_ban or 1) + 1
-    nhat_ky.ghi(session, user, 'sua', 'dia_ban', locality.id, truoc=truoc, sau=nhat_ky.anh(locality, ('cau_hinh_vbdlis',)), dia_ban_id=locality.id)
+    nhat_ky.write(session, user, 'sua', 'dia_ban', locality.id, before=truoc, after=nhat_ky.snapshot(locality, ('cau_hinh_vbdlis',)), locality_id=locality.id)
     return {'ok': True, 'dia_ban': locality.ma, 'phien_ban_cau_hinh': moi.phien_ban_cau_hinh}

@@ -108,7 +108,7 @@ def test_T3_307_tien_trinh_khac_doc_cau_hinh_luc_dang_ghi(tmp_path, monkeypatch)
     f.write_text(json.dumps({'kho': 'drive', 'dia_ban': 't/p', 'tdp': {'t/p': 'Bích Động'}}), encoding='utf-8')
     goc_open = pathlib.Path.open
     con = {}
-    ma = (f'import config, json; from pathlib import Path; config.CAU_HINH_FILE = Path({str(f)!r}); '
+    ma = (f'import config, json; from pathlib import Path; config.CONFIG_FILE = Path({str(f)!r}); '
           'print(json.dumps({"kho": bool(config.removed_drive_store_error()), "dia_ban": config.LOCALITY}))')
 
     def open_xen(self, mode='r', *a, **kw):

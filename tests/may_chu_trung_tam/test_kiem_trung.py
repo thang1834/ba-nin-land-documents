@@ -18,43 +18,43 @@ CCCD = '001234567890'
 
 @pytest.fixture
 def hai_dia_ban(phien):
-    a, b = M.DiaBan(ma='tinh_t/xa_a', ten_tinh='Tỉnh T', ten_xa='Xã A'), M.DiaBan(ma='tinh_t/xa_b', ten_tinh='Tỉnh T', ten_xa='Xã B')
+    a, b = M.Locality(ma='tinh_t/xa_a', ten_tinh='Tỉnh T', ten_xa='Xã A'), M.Locality(ma='tinh_t/xa_b', ten_tinh='Tỉnh T', ten_xa='Xã B')
     phien.add_all([a, b])
     phien.commit()
     return a, b
 
 
 def _tn(db, ma, trang_thai='cho_chuyen'):
-    return M.TnHoSo(dia_ban_id=db.id, ngay=NGAY, thon='Thôn Một', ma=ma, khoa_ma=TN.loi()[0].dossier_code_key(ma), trang_thai=trang_thai)
+    return M.IntakeDossier(dia_ban_id=db.id, ngay=NGAY, thon='Thôn Một', ma=ma, khoa_ma=TN.error()[0].dossier_code_key(ma), trang_thai=trang_thai)
 
 
 def _don(db, ma, ho_ten, form=None, trang_thai='da_luu'):
-    return M.DonDkdd(dia_ban_id=db.id, ma_khach=f'k-{ma}-{ho_ten}', ma=ma, khoa_ma=TN.loi()[0].dossier_code_key(ma), thon='Thôn Một', ho_ten=ho_ten, mau='nn1',
+    return M.RegistrationForm(dia_ban_id=db.id, ma_khach=f'k-{ma}-{ho_ten}', ma=ma, khoa_ma=TN.error()[0].dossier_code_key(ma), thon='Thôn Một', ho_ten=ho_ten, mau='nn1',
                      form=form or {}, ngay_luu=NGAY, trang_thai=trang_thai, nguon='may_tinh')
 
 
 def _so(db, ma_to_thua, thu_tu, **cot):
     to, _, thua = ma_to_thua.partition('_')
     dong = {'Mã tờ-thửa': ma_to_thua, 'Số tờ bản đồ': to, 'Số thứ tự thửa đất': thua, **cot}
-    return M.TheoDoiThua(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._row_values(dong))
+    return M.ParcelTracking(dia_ban_id=db.id, tab='THEO DÕI', ma_to_thua=ma_to_thua, thu_tu=thu_tu, **TD._row_values(dong))
 
 
 def _phien_ocr(phien, db, ma='ocr_thon_mot'):
-    po = M.PhienOcr(dia_ban_id=db.id, ma=ma, manifest={'don_vi': 'Thôn Một'})
+    po = M.OcrSession(dia_ban_id=db.id, ma=ma, manifest={'don_vi': 'Thôn Một'})
     phien.add(po)
     phien.flush()
     return po
 
 
 def _rs(po, ma_ho_so, n, **gia_tri):
-    return M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{ma_ho_so}#{n}', ma_ho_so=ma_ho_so, gia_tri=gia_tri)
+    return M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{ma_ho_so}#{n}', ma_ho_so=ma_ho_so, gia_tri=gia_tri)
 
 
 def _hoi(kh, h, db_id, **tham_so):
     r = kh.post(f'/api/v1/dia-ban/{db_id}/kiem-trung', json=tham_so, headers=h)
     assert r.status_code == 200, r.text
     kq = r.json()
-    assert [n['ma'] for n in kq['nhom']] == list(KT.NHOM)
+    assert [n['ma'] for n in kq['nhom']] == list(KT.GROUP)
     return kq['khoa'], {n['ma']: n for n in kq['nhom']}
 
 
@@ -77,7 +77,7 @@ def test_quyen_va_khoa_sai(may_khach, vao, hai_dia_ban):
         assert (r.status_code, r.json()['ma'], r.json().get('truong')) == (422, 'du_lieu_sai', truong), tham_so
     # GET giữ mã / tờ–thửa (cùng kết quả như POST); số CCCD không được nằm trong địa chỉ: GET có cccd → 422, không tra
     r = may_khach.get(f'/api/v1/dia-ban/{a.id}/kiem-trung', params={'ma': 'AB 111111', 'to_thua': '1/1'}, headers=xem)
-    assert r.status_code == 200 and [n['ma'] for n in r.json()['nhom']] == list(KT.NHOM)
+    assert r.status_code == 200 and [n['ma'] for n in r.json()['nhom']] == list(KT.GROUP)
     for tham_so in ({'cccd': CCCD}, {'ma': 'AB 111111', 'cccd': CCCD}, {'cccd': ''}):
         r = may_khach.get(f'/api/v1/dia-ban/{a.id}/kiem-trung', params=tham_so, headers=xem)
         assert (r.status_code, r.json()['ma'], r.json().get('truong')) == (422, 'du_lieu_sai', 'cccd'), tham_so
@@ -93,9 +93,9 @@ def test_theo_ma_gcn_moi_trang(phien, may_khach, vao, hai_dia_ban):
                    _don(b, 'CS 300012', 'Người xã B'),
                    _so(a, '12_45', 0, **{'Hồ sơ GCN/GT': 'CS 300012'}), _so(a, '12_46', 1, **{'Đơn ĐKĐĐ': 'cs300012'}), _so(a, '12_47', 2, **{'Hồ sơ GCN/GT': 'CS 3000123'}),
                    _so(b, '12_45', 0, **{'Hồ sơ GCN/GT': 'CS 300012'}),
-                   M.DaLamDong(dia_ban_id=a.id, dong=5, ma='CS 300012', khoa_ma=TN.loi()[0].dossier_code_key('CS 300012'), chu='Nguyễn Văn Đức'),
-                   M.DaLamDong(dia_ban_id=a.id, dong=6, ma='CS 3000123', khoa_ma=TN.loi()[0].dossier_code_key('CS 3000123')),
-                   M.DaLamDong(dia_ban_id=b.id, dong=5, ma='CS 300012', khoa_ma=TN.loi()[0].dossier_code_key('CS 300012'))])
+                   M.DoneRow(dia_ban_id=a.id, dong=5, ma='CS 300012', khoa_ma=TN.error()[0].dossier_code_key('CS 300012'), chu='Nguyễn Văn Đức'),
+                   M.DoneRow(dia_ban_id=a.id, dong=6, ma='CS 3000123', khoa_ma=TN.error()[0].dossier_code_key('CS 3000123')),
+                   M.DoneRow(dia_ban_id=b.id, dong=5, ma='CS 300012', khoa_ma=TN.error()[0].dossier_code_key('CS 300012'))])
     po, po_b = _phien_ocr(phien, a), _phien_ocr(phien, b)
     phien.add_all([_rs(po, 'CS 300012', 1, C='CS 300012', H='Nguyễn Văn Đức'), _rs(po, 'HS khac', 1, C='cs300012', H='Trần Thị B'),
                    _rs(po, 'CS 3000123', 1, C='CS 3000123', H='Mã dài hơn'), _rs(po_b, 'CS 300012', 1, C='CS 300012', H='Người xã B')])
@@ -124,8 +124,8 @@ def test_theo_to_thua_moi_trang(phien, may_khach, vao, hai_dia_ban):
                    _don(a, 'M3', 'Đơn điện thoại', {'form': {'parcel': {'sheet': 12, 'number': 45}}}), _don(a, 'M4', 'Thửa khác', thua('12', '456')),
                    _don(a, 'M5', 'Đã hủy', thua('12', '45'), trang_thai='huy'), _don(b, 'M1', 'Xã B', thua('12', '45')),
                    _so(a, '12_45', 0), _so(a, '12_456', 1), _so(b, '12_45', 0),
-                   M.DaLamDong(dia_ban_id=a.id, dong=3, ma='', to_thua='12_45'), M.DaLamDong(dia_ban_id=a.id, dong=4, ma='', to_thua='12_456'),
-                   M.DaLamDong(dia_ban_id=b.id, dong=3, ma='', to_thua='12_45')])
+                   M.DoneRow(dia_ban_id=a.id, dong=3, ma='', to_thua='12_45'), M.DoneRow(dia_ban_id=a.id, dong=4, ma='', to_thua='12_456'),
+                   M.DoneRow(dia_ban_id=b.id, dong=3, ma='', to_thua='12_45')])
     po = _phien_ocr(phien, a)
     phien.add_all([_rs(po, 'HS1', 1, H='Theo BĐĐC', V='12', W='45'), _rs(po, 'HS2', 1, H='Theo GCN', T='012', U='45'), _rs(po, 'HS4', 1, H='Lệch', V='12', W='46')])
     phien.commit()
@@ -154,7 +154,7 @@ def test_cccd_khop_du_so_va_ghi_nhat_ky(phien, may_khach, vao, hai_dia_ban):
                    _rs(po, 'HS3', 1, H='Dòng I Chết', I='Chết'), _rs(po_b, 'HS1', 1, H='Xã B', I=CCCD)])
     phien.commit()
     h = vao('xem@gmail.com', quyen={a.id: 'xem'})
-    n_truoc = len(phien.scalars(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tim_cccd')).all())
+    n_truoc = len(phien.scalars(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'tim_cccd')).all())
     khoa, nhom = _hoi(may_khach, h, a.id, cccd='001 234.567-890')      # bỏ khoảng trắng / chấm / gạch
     assert khoa == {'cccd': '********7890'}                            # trả lại số đã che
     assert set(_nhan(nhom, 'nhap_don')) == {'Chủ ở form', 'Chủ ở thẻ đọc', 'Chủ điện thoại'}
@@ -162,25 +162,25 @@ def test_cccd_khop_du_so_va_ghi_nhat_ky(phien, may_khach, vao, hai_dia_ban):
     assert all(nhom[m]['ds'] == [] for m in ('tiep_nhan', 'so_theo_doi', 'da_lam'))
     assert all(x['khop'] == ['cccd'] for x in nhom['nhap_don']['ds'])
     phien.expire_all()
-    nk = phien.scalars(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tim_cccd').order_by(M.NhatKy.id)).all()
+    nk = phien.scalars(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'tim_cccd').order_by(M.AuditLog.id)).all()
     assert len(nk) == n_truoc + 1                                      # đúng MỘT dòng cho một lượt hỏi
     d = nk[-1]
     assert (d.doi_tuong, d.dia_ban_id, d.nguoi_dung_id is not None) == ('kiem_trung', a.id, True)
     assert d.sau == {'so_cccd': '********7890', 'so_ket_qua': 4} and CCCD not in str(d.sau) and CCCD not in str(d.doi_tuong_id)
     _hoi(may_khach, h, a.id, ma='AB 111111')                           # hỏi theo mã / tờ–thửa không ghi dòng CCCD
     phien.expire_all()
-    assert len(phien.scalars(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tim_cccd')).all()) == n_truoc + 1
+    assert len(phien.scalars(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'tim_cccd')).all()) == n_truoc + 1
     r = may_khach.post(f'/api/v1/dia-ban/{a.id}/kiem-trung', json={'cccd': '123'}, headers=h)    # khóa sai: không ghi
     assert r.status_code == 422
     r = may_khach.get(f'/api/v1/dia-ban/{a.id}/kiem-trung', params={'cccd': CCCD}, headers=h)     # CCCD trong địa chỉ: từ chối, không ghi
     assert r.status_code == 422
     phien.expire_all()
-    assert len(phien.scalars(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tim_cccd')).all()) == n_truoc + 1
+    assert len(phien.scalars(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'tim_cccd')).all()) == n_truoc + 1
 
 
 def test_ket_hop_bo_qua_va_gioi_han(phien, may_khach, vao, hai_dia_ban):
     a, _ = hai_dia_ban
-    n = KT.SO_MOI_NHOM
+    n = KT.PER_GROUP
     don = _don(a, 'CS 700001', 'Đơn đang mở')
     phien.add_all([don] + [_tn(a, 'CS 700001') for _ in range(n + 1)])
     phien.commit()
@@ -196,17 +196,17 @@ def test_ket_hop_bo_qua_va_gioi_han(phien, may_khach, vao, hai_dia_ban):
 
 def test_dong_loai_bo_o_nhieu_ma_va_so_cccd_co_dau_ngan(phien, may_khach, vao, hai_dia_ban):
     a, _ = hai_dia_ban
-    ma = TN.loi()[0].dossier_code_key('CS 300012')
+    ma = TN.error()[0].dossier_code_key('CS 300012')
     phien.add_all([_so(a, '3_1', 0, **{'Hồ sơ GCN/GT': 'AB 111111, CS 300012'}), _so(a, '3_2', 1, **{'Đơn ĐKĐĐ': 'AB 2222;\nCS 300012 '}),
                    _so(a, '3_3', 2, **{'Hồ sơ GCN/GT': 'CS 3000123'}),
                    _don(a, 'D1', 'Số có cách', {'than': {'mau': 'nn1', 'du_lieu': {'cccd': '001 234.567-890'}}}),
                    _don(a, 'D2', 'Số khác', {'than': {'mau': 'nn1', 'du_lieu': {'cccd': '001 234 567 891'}}}),
-                   M.DaLamDong(dia_ban_id=a.id, dong=1, ma='CS 300012', khoa_ma=ma)])
+                   M.DoneRow(dia_ban_id=a.id, dong=1, ma='CS 300012', khoa_ma=ma)])
     po = _phien_ocr(phien, a)
     phien.add_all([_rs(po, 'HS1', 1, H='Còn hiệu lực', C='CS 300012'), _rs(po, 'HS2', 1, H='Đã loại', C='CS 300012'),
                    _rs(po, 'HS3', 1, H='Hai số', I=f'{CCCD} / 009999999999'), _rs(po, 'HS4', 1, H='Số dính', I='9' + CCCD)])
     phien.flush()
-    phien.scalars(select(M.RaSoatDong).where(M.RaSoatDong.ma_ho_so == 'HS2')).one().trang_thai = 'Loại bỏ'
+    phien.scalars(select(M.ReviewRow).where(M.ReviewRow.ma_ho_so == 'HS2')).one().trang_thai = 'Loại bỏ'
     phien.commit()
     h = vao('xem@gmail.com', quyen={a.id: 'xem'})
     _, nhom = _hoi(may_khach, h, a.id, ma='CS 300012')
@@ -221,9 +221,9 @@ def test_truy_van_qua_han_tra_503_qua_tai(phien, may_khach, vao, hai_dia_ban, mo
     from sqlalchemy import text
     a, _ = hai_dia_ban
     h = vao('xem@gmail.com', quyen={a.id: 'xem'})
-    monkeypatch.setattr(KT, 'HAN_TRUY_VAN', '200ms')
+    monkeypatch.setattr(KT, 'QUERY_LIMIT', '200ms')
     monkeypatch.setitem(KT._HANDLERS, 'ra_soat_ocr', lambda phien, *_: phien.execute(text('select pg_sleep(3)')) and {})
     r = may_khach.post(f'/api/v1/dia-ban/{a.id}/kiem-trung', json={'cccd': CCCD}, headers=h)
     assert (r.status_code, r.json()['ma'], r.headers.get('Retry-After')) == (503, 'qua_tai', '3')
     phien.expire_all()
-    assert phien.scalars(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tim_cccd')).all() == []     # lượt không xong thì không ghi nhật ký
+    assert phien.scalars(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'tim_cccd')).all() == []     # lượt không xong thì không ghi nhật ký

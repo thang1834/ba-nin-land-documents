@@ -69,13 +69,13 @@ def ban_do_gia(dia_ban_tam):
 def _gui(may_khach, h):
     def gui(method, duong, json=None, content=None):
         r = may_khach.request(method, duong, json=json, content=content, headers=h)
-        return day_len.tra_loi(r.status_code, r)
+        return day_len.reply(r.status_code, r)
     return gui
 
 
 def _day(may_khach, h, goc, **kw):
     da_in = []
-    hong = day_len.day(_gui(may_khach, h), goc, 't/p', in_ra=da_in.append, **kw)
+    hong = day_len.push(_gui(may_khach, h), goc, 't/p', in_ra=da_in.append, **kw)
     assert not [m for m, _ in hong if m.startswith('bản đồ') or m == 'địa bàn'], hong
     return da_in
 
@@ -85,7 +85,7 @@ def tren_may_chu(ban_do_gia, tmp_path, phien, may_khach, vao):
     """Đẩy ban_do_gia lên → (header admin, id địa bàn, hàm get(đường, tham) của máy chủ trung tâm)."""
     admin = vao('admin@gmail.com', 'admin')
     _day(may_khach, admin, tmp_path)
-    db_id = phien.execute(select(M.DiaBan.id).where(M.DiaBan.ma == 't/p')).scalar_one()
+    db_id = phien.execute(select(M.Locality.id).where(M.Locality.ma == 't/p')).scalar_one()
 
     def get(duong, **tham):
         r = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/{duong}', params=tham, headers=admin)
@@ -135,9 +135,9 @@ def test_tim_chu_nho_xu_dong(tren_may_chu, monkeypatch):
     """tim-chu nhớ xứ đồng mọi tờ theo dấu vân tay danh sách tờ: lượt tìm thứ hai không đọc lại tờ nào (trước đây mỗi lượt
     đọc + giải nén + phân tích JSON cả ~313 tờ nên ô tìm bản đồ chậm vài giây)."""
     _, _, get = tren_may_chu
-    BDT._NHO_XD.clear()
-    doc_that, dem = BDT.doc_to, []
-    monkeypatch.setattr(BDT, 'doc_to', lambda *a: dem.append(a) or doc_that(*a))
+    BDT._CACHE_XD.clear()
+    doc_that, dem = BDT.read_sheet, []
+    monkeypatch.setattr(BDT, 'read_sheet', lambda *a: dem.append(a) or doc_that(*a))
     assert get('tim-chu', q='dong cua')['xu_dong'] == [{'ten': 'Đồng Cửa Giả', 'to': '25', 'tam': [106.1, 21.23]}]
     assert dem
     dem.clear()
@@ -149,13 +149,13 @@ def test_can_quy_chu_dien_thoai_nho_than_dong_goi(tren_may_chu, monkeypatch):
     """can-quy-chu + dien-thoai/to nhớ thân JSON đã đóng gói theo mốc dữ liệu ghép (21/12/2026): lượt hai cùng
     dữ liệu không đọc lại tờ (dien-thoai/to) và trả đúng nội dung lượt một; nhieu-to giữ nguyên kết quả."""
     _, _, get = tren_may_chu
-    BDT._NHO_CQC.clear(); BDT._NHO_DT.clear()
+    BDT._CACHE_CQC.clear(); BDT._CACHE_DT.clear()
     qc = get('can-quy-chu')
-    assert BDT._NHO_CQC and get('can-quy-chu') == qc
+    assert BDT._CACHE_CQC and get('can-quy-chu') == qc
     dt = get('dien-thoai/to', so_to='1,25')
-    assert BDT._NHO_DT
-    doc_that, dem = BDT.doc_to, []
-    monkeypatch.setattr(BDT, 'doc_to', lambda *a: dem.append(a) or doc_that(*a))
+    assert BDT._CACHE_DT
+    doc_that, dem = BDT.read_sheet, []
+    monkeypatch.setattr(BDT, 'read_sheet', lambda *a: dem.append(a) or doc_that(*a))
     assert get('dien-thoai/to', so_to='1,25') == dt and not dem
     assert get('nhieu-to', so_to='1,25') == get('nhieu-to', so_to='1,25')
 
@@ -168,16 +168,16 @@ def test_tim_chu_chi_muc_khop_ban_goc():
                                               'Diện tích': 500, 'TDP': 'Mỏ Thổ'} for i in range(300)}
     cn = {'999_1': {'Chủ sử dụng xác minh': 'Ngoài Danh Sách'}, '200_1': {'Chủ sử dụng xác minh': 'Chủ Xác Minh'}}
     dl = {'gd1': gd1, 'cap_nhat': cn, 'moc': ((1, 1), (0, None), (0, None, 0)), 'tdp': ''}
-    BDT._NHO_TIM.clear()
-    muc = BDT._chi_muc_tim(9, dl)
-    assert BDT._chi_muc_tim(9, dl) is muc                       # nhớ theo mốc: lượt hai không dựng lại
+    BDT._CACHE_FIND.clear()
+    muc = BDT._index_find(9, dl)
+    assert BDT._index_find(9, dl) is muc                       # nhớ theo mốc: lượt hai không dựng lại
     for q in ('nguyen van 12', 'nguyen', '', 'chu xac minh', 'ngoai danh sach', 'khong co ai nay'):
-        assert BDT._tim_trong_chi_muc(muc, q) == BD.search_by_owner(gd1, cn, q, BDT.TIM_CHU_TOI_DA), q
+        assert BDT._find_in_index(muc, q) == BD.search_by_owner(gd1, cn, q, BDT.MAX_OWNER_SEARCH), q
     cac_to = [('25', [{'ten': 'Đồng Cửa', 'tam': [1, 2]}, {'ten': 'Xứ Cửa', 'tam': [3, 4]}]),
               ('1', [{'ten': 'Xứ đồng Bãi Cháy', 'tam': [5, 6]}])]
-    muc_xd = BDT._chi_muc_xu_dong(cac_to)
+    muc_xd = BDT._index_process_row(cac_to)
     for q in ('dong cua', 'xu cua', 'cua', 'bai chay', ''):
-        assert BDT._tim_xu_dong_chi_muc(muc_xd, q) == BD.search_field_names(cac_to, q), q
+        assert BDT._find_process_row_index(muc_xd, q) == BD.search_field_names(cac_to, q), q
 
 
 def test_tim_chu_chi_muc_tu_khop_ban_goc_va_fallback():
@@ -189,26 +189,26 @@ def test_tim_chu_chi_muc_tu_khop_ban_goc_va_fallback():
            '1_3': {'Tên chủ': 'Trần Thị (Năm) 2', 'Thông tin chủ': '', 'Mã loại đất': 'CLN', 'Diện tích': 2},
            '2_1': {'Tên chủ': 'Nguyễn Văn An', 'Thông tin chủ': '', 'Mã loại đất': 'ONT', 'Diện tích': 3}}
     dl = {'gd1': gd1, 'cap_nhat': {}, 'moc': ((3, 3), (0, None), (0, None, 0)), 'tdp': ''}
-    BDT._NHO_TIM.clear()
-    ds, chi_tu = BDT._chi_muc_tim(9, dl)
+    BDT._CACHE_FIND.clear()
+    ds, chi_tu = BDT._index_find(9, dl)
     assert chi_tu is not None and chi_tu['nguyen'] == [0, 3]        # tên lặp từ: mục chỉ vào danh sách vị trí một lần
     for q in ('nguyen', 'nguyen nguyen', 'guy', 'van an', '(nam)', '2', 'khong co', ''):
-        assert BDT._tim_trong_chi_muc((ds, chi_tu), q) == BD.search_by_owner(gd1, {}, q, BDT.TIM_CHU_TOI_DA), q
+        assert BDT._find_in_index((ds, chi_tu), q) == BD.search_by_owner(gd1, {}, q, BDT.MAX_OWNER_SEARCH), q
     cac_to = [('1', [{'ten': 'Đồng Đồng Cửa', 'tam': [1, 2]}, {'ten': 'Đồng Cửa', 'tam': [3, 4]}]),
               ('2', [{'ten': 'Bãi Cửa Cửa', 'tam': [5, 6]}])]
-    muc_xd = BDT._chi_muc_xu_dong(cac_to)
+    muc_xd = BDT._index_process_row(cac_to)
     assert muc_xd[1] is not None
     for q in ('dong cua', 'cua cua', 'ua', 'bai', 'khong co', ''):
-        assert BDT._tim_xu_dong_chi_muc(muc_xd, q) == BD.search_field_names(cac_to, q), q
+        assert BDT._find_process_row_index(muc_xd, q) == BD.search_field_names(cac_to, q), q
     # fallback: 400 thửa × 3 từ riêng không lặp = 1.200 từ riêng > trần max(1024, 400//2) → quét thẳng
     gd1_la = {f'{i // 50 + 1}_{i % 50 + 1}': {'Tên chủ': f'Ten{i} Dem{i} Ho{i}', 'Thông tin chủ': '',
                                                'Mã loại đất': '', 'Diện tích': ''} for i in range(400)}
     dl_la = {'gd1': gd1_la, 'cap_nhat': {}, 'moc': ((4, 4), (0, None), (0, None, 0)), 'tdp': ''}
-    BDT._NHO_TIM.clear()
-    ds_la, chi_tu_la = BDT._chi_muc_tim(9, dl_la)
+    BDT._CACHE_FIND.clear()
+    ds_la, chi_tu_la = BDT._index_find(9, dl_la)
     assert chi_tu_la is None
     for q in ('ten12', 'dem7 ho7', 'khong co', ''):
-        assert BDT._tim_trong_chi_muc((ds_la, chi_tu_la), q) == BD.search_by_owner(gd1_la, {}, q, BDT.TIM_CHU_TOI_DA), q
+        assert BDT._find_in_index((ds_la, chi_tu_la), q) == BD.search_by_owner(gd1_la, {}, q, BDT.MAX_OWNER_SEARCH), q
 
 
 def test_do_tim_chu_duong_do_khop_ban_goc(monkeypatch):
@@ -221,11 +221,11 @@ def test_do_tim_chu_duong_do_khop_ban_goc(monkeypatch):
     assert kq['truy_van']['nguyen van']['tong'] == kq['truy_van']['nguyen van an']['tong']   # ngữ nghĩa chuỗi con
     assert kq['truy_van']['']['tong'] == 0
     dl, _ = _du_lieu('S')
-    BDT._NHO_TIM.clear()
-    muc = BDT._chi_muc_tim(9, dl)
-    doc_that, dem = BDT.doc_to, []
-    monkeypatch.setattr(BDT, 'doc_to', lambda *a: dem.append(a) or doc_that(*a))
-    assert BDT._chi_muc_tim(9, dl) is muc and not dem
+    BDT._CACHE_FIND.clear()
+    muc = BDT._index_find(9, dl)
+    doc_that, dem = BDT.read_sheet, []
+    monkeypatch.setattr(BDT, 'read_sheet', lambda *a: dem.append(a) or doc_that(*a))
+    assert BDT._index_find(9, dl) is muc and not dem
 
 
 def test_do_tim_chu_dem_sql_khoa():
@@ -240,11 +240,11 @@ def test_do_tim_chu_dem_sql_khoa():
 
 def test_tim_chu_duoi_nho_dem_khoa():
     """Đuổi nhớ đệm tim-chu (#1340 giả thuyết 5) khóa bằng đếm xác định qua mã thật + phiên giả (dem_duoi_nho):
-    _NHO_DL/_NHO_TIM/_NHO_XD giữ 4 mục LRU khóa theo địa bàn, không TTL. Vòng tròn đúng 4 địa bàn thì ấm hẳn từ
+    _CACHE_DL/_CACHE_FIND/_CACHE_XD giữ 4 mục LRU khóa theo địa bàn, không TTL. Vòng tròn đúng 4 địa bàn thì ấm hẳn từ
     vòng hai (SQL/lượt 6→3, không đọc tờ); 5–8 địa bàn vòng tròn thì mọi lượt lạnh cả ba nhớ (LRU vòng > sức chứa
     không trúng lần nào) — máy chủ nhiều xã đang gõ cùng lúc trả giá dựng lại mỗi lượt, đổi sức chứa là quyết định
     riêng có số này làm căn cứ. Địa bàn nóng xen kẽ địa bàn nguội không bị đuổi (trúng nhớ làm mới LRU cả ba nhớ).
-    Một địa bàn sửa quy chủ 4 lần liên tiếp: 4 bản chỉ mục theo mốc của riêng nó chiếm hết _NHO_TIM, địa bàn khác
+    Một địa bàn sửa quy chủ 4 lần liên tiếp: 4 bản chỉ mục theo mốc của riêng nó chiếm hết _CACHE_FIND, địa bàn khác
     dựng lại chỉ mục dù dữ liệu ghép + xứ đồng còn ấm (SQL 3, không đọc tờ)."""
     from .do_tim_chu import dem_duoi_nho
     kq = dem_duoi_nho()
@@ -266,21 +266,21 @@ def test_du_lieu_nho_lru_khong_duoi_dia_ban_nong():
     from types import SimpleNamespace
 
     from .do_tim_chu import _PhienGia
-    cu = dict(BDT._NHO_DL)
+    cu = dict(BDT._CACHE_DL)
     try:
-        BDT._NHO_DL.clear()
+        BDT._CACHE_DL.clear()
 
         def goi(db_id):
             phien = _PhienGia(SimpleNamespace(id=db_id, ma=f'do{db_id}', cau_hinh={}))
-            BDT.du_lieu(phien, db_id)
+            BDT.data(phien, db_id)
             return len(phien.ghi)
 
         assert [goi(db) for db in (1, 2, 3, 4)] == [4, 4, 4, 4]
         assert goi(1) == 1 and goi(5) == 4
         assert goi(1) == 1 and goi(2) == 4
-        assert len(BDT._NHO_DL) == BDT.NHO_DL_TOI_DA
+        assert len(BDT._CACHE_DL) == BDT.MAX_DATA_CACHE
     finally:
-        BDT._NHO_DL.clear(); BDT._NHO_DL.update(cu)
+        BDT._CACHE_DL.clear(); BDT._CACHE_DL.update(cu)
 
 
 def test_sheet_drive_theo_tdp(tren_may_chu, may_khach, vao):
@@ -342,9 +342,9 @@ def test_nhieu_to_co_xu_dong_gon(tren_may_chu):
     # _xu_dong_gon: bỏ đa giác ranh của lớp đã xuất lại; tờ cũ tính nhãn từ tên trong thửa; mục lạ bị bỏ
     from core import ban_do as BD2
     tj = {'xu_dong': [{'ten': 'Đồng Cửa', 'tam': [106.1, 21.23], 'ranh': [[106.0, 21.2], [106.2, 21.2], [106.2, 21.3]]}, {'la': 1}, 'x']}
-    assert BDT._xu_dong_gon(BD2, tj) == [{'ten': 'Đồng Cửa', 'tam': [106.1, 21.23], 'ranh': None}]
+    assert BDT._process_compact_row(BD2, tj) == [{'ten': 'Đồng Cửa', 'tam': [106.1, 21.23], 'ranh': None}]
     tj_cu = {'thua': [{'tam': (106.05, 21.25), 'dien_tich_tinh': 100, 'ghi_chu': 'xứ đồng Năm Sống', 'chu': '', 'dia_chi': ''}]}
-    assert BDT._xu_dong_gon(BD2, tj_cu) == [{'ten': 'xứ đồng Năm Sống', 'tam': (106.05, 21.25), 'ranh': None}]
+    assert BDT._process_compact_row(BD2, tj_cu) == [{'ten': 'xứ đồng Năm Sống', 'tam': (106.05, 21.25), 'ranh': None}]
 
 
 @pytest.mark.parametrize('duong, tham', [('to', {'so_to': '99'}), ('to', {'so_to': '1', 'bo_phu': 'xa_moi'}), ('to', {'so_to': '1', 'bo_phu': '..'}),
@@ -371,7 +371,7 @@ def test_quyen_doc_va_ghi(tren_may_chu, may_khach, vao, phien):
     for method, duong, than in (('PUT', 'bo', {'chinh': None, 'bo': []}), ('POST', 'to-khac', {'theo_bo': {}}),
                                 ('PUT', 'phan-loai', {'tdp': [], 'quy_chu': {}})):
         assert may_khach.request(method, f'/api/v1/nhap/dia-ban/{db_id}/ban-do/{duong}', json=than, headers=xem).status_code == 403, duong
-    assert phien.execute(select(func.count()).select_from(M.BoBanDo)).scalar() == 5
+    assert phien.execute(select(func.count()).select_from(M.MapSet)).scalar() == 5
 
 
 def test_day_lai_chi_tai_to_doi_bo_va_to_bo_di_bi_xoa(tren_may_chu, ban_do_gia, tmp_path, may_khach, phien):
@@ -386,17 +386,17 @@ def test_day_lai_chi_tai_to_doi_bo_va_to_bo_di_bi_xoa(tren_may_chu, ban_do_gia, 
     tq = get('tong-quan')
     assert [(b['ma'], b['so_to']) for b in tq['bo']['ds']] == [('nam_gia_o', 1), ('xa_moi', 2), ('bac_gia', 0), ('sau_quy_hoach', 0)]
     assert [f['properties']['chu'] for f in get('to', so_to='1')['chinh']['features']] == ['Chủ Giả Một']        # Bước 1 trước bản vẽ
-    assert phien.execute(select(func.count()).select_from(M.ToBanDo)).scalar() == 3
+    assert phien.execute(select(func.count()).select_from(M.MapSheet)).scalar() == 3
     # nguồn tờ (.dgn, lúc đọc) đi kèm tờ tải lên — bảng file .dgn của trang Quản trị → Bộ bản đồ trên máy chủ dùng
-    goc = dict(phien.execute(select(M.ToBanDo.so_to, M.ToBanDo.goc)).all())
+    goc = dict(phien.execute(select(M.MapSheet.so_to, M.MapSheet.goc)).all())
     assert goc['1'] == {'nguon': 'DC1.dgn', 'xuat_luc': '2026-10-24T08:00:00', 'sha_nguon': '', 'loi': ''}
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ban_do')).scalars().all()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'ban_do')).scalars().all()
     assert nk and all(n.nguoi_dung_id for n in nk)
 
 
 def test_to_sai_bi_tu_choi(tren_may_chu, may_khach):
     admin, db_id, _ = tren_may_chu
-    sha, nen = BDT.dong_goi_to({'to': 1, 'thua': []})
+    sha, nen = BDT.pack_sheet({'to': 1, 'thua': []})
     duong = f'/api/v1/nhap/dia-ban/{db_id}/ban-do/to'
 
     def gui(**kw):
@@ -415,12 +415,12 @@ def test_to_sai_bi_tu_choi(tren_may_chu, may_khach):
 def test_dong_goi_to_gon_va_on_dinh():
     """Không cần CSDL: tờ gọn bỏ khóa trang không dùng, cùng tờ cùng bytes / sha256, mở lại đúng."""
     tj = {'to': 81, 'nguon': 'DC81.dgn', 'xuat_luc': 'x', 'thong_ke': {'a': 1}, 'loi': '', 'thua': [{**_thua(1, 0), 'la': 1}]}
-    sha, nen = BDT.dong_goi_to(tj)
-    assert (sha, nen) == BDT.dong_goi_to(json.loads(json.dumps(tj)))
-    sha2, gon = BDT.mo_goi_to(nen)
+    sha, nen = BDT.pack_sheet(tj)
+    assert (sha, nen) == BDT.pack_sheet(json.loads(json.dumps(tj)))
+    sha2, gon = BDT.unpack_sheet(nen)
     assert sha2 == sha and set(gon) == {'to', 'loi', 'thua', 'xu_dong'} and 'la' not in gon['thua'][0] and gon['thua'][0]['so_thua'] == 1
     with pytest.raises(ValueError):
-        BDT.mo_goi_to(b'abc')
+        BDT.unpack_sheet(b'abc')
 
 
 def test_hau_kiem_nham_so_thua_trong_to():
@@ -428,47 +428,47 @@ def test_hau_kiem_nham_so_thua_trong_to():
     (cột Diện tích dấu phẩy) → cảnh báo; so_thua đã khớp phân loại / diện tích lệch / so_khac không có trong phân loại → không."""
     pl = {'345_249': {'Diện tích': '473,5'}}
     thua = [{**_thua(246, 0), 'so_khac': [249], 'dien_tich': 473.5}]
-    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', thua, pl) == [
+    assert BDT.parcel_number_mismatch_inside_sheet('hong_thai', '345', '27', thua, pl) == [
         {'bo': 'hong_thai', 'to': '345', 'to_bo': '27', 'so_thua': 246, 'so_khac': 249, 'dien_tich': 473.5}]
-    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', thua, {**pl, '345_246': {'Diện tích': '100'}}) == []
-    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**thua[0], 'dien_tich': 200.0}], pl) == []
-    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**thua[0], 'so_khac': [250]}], pl) == []
+    assert BDT.parcel_number_mismatch_inside_sheet('hong_thai', '345', '27', thua, {**pl, '345_246': {'Diện tích': '100'}}) == []
+    assert BDT.parcel_number_mismatch_inside_sheet('hong_thai', '345', '27', [{**thua[0], 'dien_tich': 200.0}], pl) == []
+    assert BDT.parcel_number_mismatch_inside_sheet('hong_thai', '345', '27', [{**thua[0], 'so_khac': [250]}], pl) == []
     # lệch trong ngưỡng 1 m² vẫn khớp; so_khac lặp / bằng so_thua không nhân đôi cảnh báo
-    assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_khac': [246, 249, 249], 'dien_tich': 474.4}], pl)) == 1
+    assert len(BDT.parcel_number_mismatch_inside_sheet('b', '345', '27', [{**thua[0], 'so_khac': [246, 249, 249], 'dien_tich': 474.4}], pl)) == 1
     # không diện tích nhãn: đối chiếu diện tích tính từ hình học; cả hai cùng thiếu/lệch thì không cảnh báo
     khong_nhan = {**thua[0], 'dien_tich': None, 'dien_tich_tinh': 473.5}
-    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [khong_nhan], pl)[0]['dien_tich'] == 473.5
-    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich_tinh': 200.0}], pl) == []
-    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich_tinh': None}], pl) == []
+    assert BDT.parcel_number_mismatch_inside_sheet('hong_thai', '345', '27', [khong_nhan], pl)[0]['dien_tich'] == 473.5
+    assert BDT.parcel_number_mismatch_inside_sheet('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich_tinh': 200.0}], pl) == []
+    assert BDT.parcel_number_mismatch_inside_sheet('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich_tinh': None}], pl) == []
     # diện tích nhãn không hợp lệ (0) cũng coi như không có nhãn → đối chiếu dien_tich_tinh;
     # nhãn hợp lệ thì nhãn thắng: nhãn lệch mà diện tích tính khớp vẫn không cảnh báo
-    assert len(BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich': 0}], pl)) == 1
-    assert BDT.nham_so_thua_trong_to('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich': 200.0}], pl) == []
+    assert len(BDT.parcel_number_mismatch_inside_sheet('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich': 0}], pl)) == 1
+    assert BDT.parcel_number_mismatch_inside_sheet('hong_thai', '345', '27', [{**khong_nhan, 'dien_tich': 200.0}], pl) == []
     # biên ngưỡng (parity bản Rust nhap_hau_kiem.rs::bien_nguong_va_dang_so): lệch đúng 1 m² khớp, lệch 1,1 m² ở thửa nhỏ
     # (1 % chỉ 0,5 m²) không; lệch đúng 1 % của diện tích lớn hơn khớp, quá 1 % không
-    assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 474.5}], pl)) == 1
-    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 50.0}], {'345_249': {'Diện tích': '48,9'}}) == []
-    assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 990.0}], {'345_249': {'Diện tích': '1000'}})) == 1
-    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': 989.0}], {'345_249': {'Diện tích': '1000'}}) == []
+    assert len(BDT.parcel_number_mismatch_inside_sheet('b', '345', '27', [{**thua[0], 'dien_tich': 474.5}], pl)) == 1
+    assert BDT.parcel_number_mismatch_inside_sheet('b', '345', '27', [{**thua[0], 'dien_tich': 50.0}], {'345_249': {'Diện tích': '48,9'}}) == []
+    assert len(BDT.parcel_number_mismatch_inside_sheet('b', '345', '27', [{**thua[0], 'dien_tich': 990.0}], {'345_249': {'Diện tích': '1000'}})) == 1
+    assert BDT.parcel_number_mismatch_inside_sheet('b', '345', '27', [{**thua[0], 'dien_tich': 989.0}], {'345_249': {'Diện tích': '1000'}}) == []
     # nhãn "0" không phải số thửa thật (Minh Đức 278_0 → 276): so_thua 0 không có trong phân loại vẫn cảnh báo theo so_khac
-    assert BDT.nham_so_thua_trong_to('minh_duc', '278', '48', [{**_thua(0, 0), 'so_khac': [276], 'dien_tich': 212.0}],
+    assert BDT.parcel_number_mismatch_inside_sheet('minh_duc', '278', '48', [{**_thua(0, 0), 'so_khac': [276], 'dien_tich': 212.0}],
                                      {'278_276': {'Diện tích': '212'}})[0]['so_thua'] == 0
     # dạng số: so_thua/so_khac chữ số / float nguyên đọc được và khử trùng; bool / float lẻ thì bỏ qua đa giác / số đó
-    assert len(BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_thua': '246', 'so_khac': ['249', 249.0, True]}], pl)) == 1
-    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_thua': True}], pl) == []
-    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_thua': 246.5}], pl) == []
+    assert len(BDT.parcel_number_mismatch_inside_sheet('b', '345', '27', [{**thua[0], 'so_thua': '246', 'so_khac': ['249', 249.0, True]}], pl)) == 1
+    assert BDT.parcel_number_mismatch_inside_sheet('b', '345', '27', [{**thua[0], 'so_thua': True}], pl) == []
+    assert BDT.parcel_number_mismatch_inside_sheet('b', '345', '27', [{**thua[0], 'so_thua': 246.5}], pl) == []
     # hai so_khac cùng khớp phân loại + diện tích → hai dòng (không gộp mất một số đúng ứng viên)
-    hai = BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'so_khac': [249, 250]}],
+    hai = BDT.parcel_number_mismatch_inside_sheet('b', '345', '27', [{**thua[0], 'so_khac': [249, 250]}],
                                     {**pl, '345_250': {'Diện tích': '473,5'}})
     assert [d['so_khac'] for d in hai] == [249, 250]
     # diện tích chữ kiểu Việt có dấu chấm nghìn; gạch dưới không phải số hợp lệ (không lặng lẽ đọc thành 1234,5)
-    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': '1.234,5', 'dien_tich_tinh': None}],
+    assert BDT.parcel_number_mismatch_inside_sheet('b', '345', '27', [{**thua[0], 'dien_tich': '1.234,5', 'dien_tich_tinh': None}],
                                      {'345_249': {'Diện tích': '1234,5'}})[0]['dien_tich'] == 1234.5
-    assert BDT.nham_so_thua_trong_to('b', '345', '27', [{**thua[0], 'dien_tich': '1_234,5', 'dien_tich_tinh': None}],
+    assert BDT.parcel_number_mismatch_inside_sheet('b', '345', '27', [{**thua[0], 'dien_tich': '1_234,5', 'dien_tich_tinh': None}],
                                      {'345_249': {'Diện tích': '1234,5'}}) == []
     # số tờ có số 0 đầu / đuôi .0 chuẩn hóa như mã tờ-thửa của Bước 1
-    assert len(BDT.nham_so_thua_trong_to('b', '0345', '27', thua, pl)) == 1
-    assert len(BDT.nham_so_thua_trong_to('b', '345.0', '27', thua, pl)) == 1
+    assert len(BDT.parcel_number_mismatch_inside_sheet('b', '0345', '27', thua, pl)) == 1
+    assert len(BDT.parcel_number_mismatch_inside_sheet('b', '345.0', '27', thua, pl)) == 1
 
 
 def test_day_len_hau_kiem_nham_so_thua_canh_bao(tren_may_chu, ban_do_gia, tmp_path, may_khach, phien):
@@ -479,7 +479,7 @@ def test_day_len_hau_kiem_nham_so_thua_canh_bao(tren_may_chu, ban_do_gia, tmp_pa
     da_in = _day(may_khach, admin, tmp_path)
     assert any('hậu kiểm nhầm số thửa: 1 đa giác' in s for s in da_in), da_in
     assert any('tờ 25 (bộ nam_gia_o tờ 5): đang gán thửa 99, số khớp phân loại + diện tích 2 (100.0 m²)' in s for s in da_in), da_in
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ban_do', M.NhatKy.hanh_dong == 'day_len')).scalars().all()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'ban_do', M.AuditLog.hanh_dong == 'day_len')).scalars().all()
     assert any((n.sau or {}).get('canh_bao_nham_so_thua', {}).get('so') == 1 for n in nk), [n.sau for n in nk]
 
 
@@ -489,7 +489,7 @@ def test_day_len_kiem_nham_so_thua_dry_run_chi_doc_may(ban_do_gia, tmp_path, cap
     (kiểu Bích Động tờ 100) cũng vào checklist dù không mẫu khớp; đọc lại .dgn xong (tờ sạch) → mã thoát 0."""
     _ghi_to(ban_do_gia, 'nam_gia_o', 5, [{**_thua(99, 0), 'so_khac': [2]}, _thua(3, 40, chu='')])
     _ghi_to(ban_do_gia, 'xa_moi', 1, [_thua(1, 0), _thua(2, 20)], loi='183/194 đa giác cùng số thửa 19')
-    kq = BDT.kiem_nham_so_thua_may(tmp_path, 't/p')
+    kq = BDT.check_parcel_number_mismatch_machine(tmp_path, 't/p')
     assert kq['so'] == 1 and kq['so_phan_loai'] == 4 and kq['loi'] == []
     assert [(t['bo'], t['to'], t['to_bo'], t['nguon'], len(t['ds'])) for t in kq['theo_to']] == [
         ('xa_moi', '1', '1', 'DC1.dgn', 0), ('nam_gia_o', '25', '5', 'DC5.dgn', 1), ('nam_gia_nn', '26', '6', 'DC6.dgn', 0)]
@@ -514,8 +514,8 @@ def test_checklist_nham_so_thua_csv_bien():
     """#1115: CSV checklist từ kết quả dry-run — cột tờ/thửa/cảnh báo/hành động rõ ràng; rỗng chỉ tiêu đề; trùng hệt gộp một dòng
     (Số mẫu gộp đếm đủ, khác diện tích vẫn dòng riêng); thứ tự ổn định bất kể đầu vào xáo trộn; nguồn/lỗi chứa dấu phẩy, ngoặc
     kép, xuống dòng được quote đúng, ô bắt đầu bằng = bị trung hòa công thức; tờ mang lỗi không mẫu vẫn một dòng đọc lại toàn bộ."""
-    tieu_de = [nhan for _, nhan in BDT.COT_CHECKLIST_NHAM_SO_THUA]
-    assert BDT.checklist_nham_so_thua_csv({'so': 0, 'ds': [], 'theo_to': [], 'loi': []}, 'bac_ninh/viet_yen') == \
+    tieu_de = [nhan for _, nhan in BDT.COLUMN_CHECKLIST_PARCEL_NUMBER_MISMATCH]
+    assert BDT.checklist_parcel_number_mismatch_csv({'so': 0, 'ds': [], 'theo_to': [], 'loi': []}, 'bac_ninh/viet_yen') == \
         '\ufeff' + ','.join(tieu_de) + '\r\n'
     mau = {'bo': 'hong_thai', 'to': '345', 'to_bo': '27', 'so_thua': 246, 'so_khac': 249, 'dien_tich': 473.5}
     kq = {'so': 4, 'loi': ['tờ 9 hỏng: "x", y', 'tờ 9 hỏng: "x", y'],
@@ -525,7 +525,7 @@ def test_checklist_nham_so_thua_csv_bien():
               {'bo': 'hong_thai', 'to': '345', 'to_bo': '27', 'nguon': 'DC27, "345".DGN\nbản sao', 'loi_to': '',
                'ds': [{**mau, 'so_thua': 419, 'so_khac': 475, 'dien_tich': 117.5}, mau, dict(mau),
                       {**mau, 'dien_tich': 474.0}]}]}
-    van_ban = BDT.checklist_nham_so_thua_csv(kq, 'bac_ninh/viet_yen')
+    van_ban = BDT.checklist_parcel_number_mismatch_csv(kq, 'bac_ninh/viet_yen')
     assert van_ban.startswith('\ufeff') and '\r\n' in van_ban
     dong = list(csv.DictReader(io.StringIO(van_ban.lstrip('\ufeff'))))
     assert list(dong[0]) == tieu_de
@@ -547,7 +547,7 @@ def test_checklist_nham_so_thua_csv_bien():
     # đầu vào đảo thứ tự vẫn ra đúng một văn bản (thứ tự ổn định)
     kq_dao = {**kq, 'loi': list(reversed(kq['loi'])),
               'theo_to': [{**t, 'ds': list(reversed(t['ds']))} for t in reversed(kq['theo_to'])]}
-    assert BDT.checklist_nham_so_thua_csv(kq_dao, 'bac_ninh/viet_yen') == van_ban
+    assert BDT.checklist_parcel_number_mismatch_csv(kq_dao, 'bac_ninh/viet_yen') == van_ban
 
 
 def test_day_len_kiem_nham_so_thua_xuat_csv(ban_do_gia, tmp_path, capsys):
@@ -584,18 +584,18 @@ def test_so_sanh_checklist_nham_so_thua_truoc_sau():
     kq_cu = {'so': 3, 'loi': [], 'theo_to': [
         {'bo': 'bo_gia', 'to': '900', 'to_bo': '9', 'nguon': '=nguon.dgn', 'loi_to': '', 'ds': [mau, dict(mau),
          {**mau, 'so_thua': 13, 'so_khac': 14}]}]}
-    cu = BDT.doc_checklist_nham_so_thua_csv(BDT.checklist_nham_so_thua_csv(kq_cu, 't/p'))
+    cu = BDT.read_checklist_parcel_number_mismatch_csv(BDT.checklist_parcel_number_mismatch_csv(kq_cu, 't/p'))
     for d in cu:
         d['da_doc_lai'] = 'x'          # cột điền tay không tính vào khóa so sánh
     kq_moi = {'so': 2, 'loi': [], 'theo_to': [
         {'bo': 'bo_gia', 'to': '900', 'to_bo': '9', 'nguon': '=nguon.dgn', 'loi_to': '', 'ds': [mau,
          {**mau, 'so_thua': 15, 'so_khac': 16}]}]}
-    ss = BDT.so_sanh_checklist_nham_so_thua(cu, BDT.dong_checklist_nham_so_thua(kq_moi, 't/p'))
+    ss = BDT.compare_checklist_parcel_number_mismatch(cu, BDT.mismatch_checklist_row_parcel_number(kq_moi, 't/p'))
     assert [(d['so_thua_dang_gan'], n) for d, n in ss['het']] == [('11', 1), ('13', 1)]
     assert [(d['so_thua_dang_gan'], n) for d, n in ss['con']] == [('11', 1)]
     assert [(d['so_thua_dang_gan'], n) for d, n in ss['moi']] == [('15', 1)]
     with pytest.raises(ValueError):
-        BDT.doc_checklist_nham_so_thua_csv('a,b\r\n1,2\r\n')
+        BDT.read_checklist_parcel_number_mismatch_csv('a,b\r\n1,2\r\n')
 
 
 def test_day_len_kiem_nham_so_thua_so_sanh_csv(ban_do_gia, tmp_path, capsys):
@@ -650,9 +650,9 @@ def test_the_thua_va_quy_chu_ghi_nhat_ky_su_kien(tren_may_chu, may_khach, vao, p
     assert p['25_2']['chu'] == 'Chủ Máy Chủ'
     assert [x for x in get('can-quy-chu', cach='hai_cap')['ds'] if x['ma'] == '25_2'][0]['da_quy_chu']
     assert [x['ma'] for x in get('tim-chu', q='chu may chu')['ds']] == ['25_2']
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'quy_chu')).scalars().all()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'quy_chu')).scalars().all()
     assert [(n.doi_tuong_id, n.truoc, n.sau) for n in nk] == [('25_2', {'Tên chủ': ''}, {'Tên chủ': 'Chủ Máy Chủ'})]
-    sk = phien.execute(select(M.SuKien).where(M.SuKien.doi_tuong == 'quy_chu')).scalars().all()
+    sk = phien.execute(select(M.Event).where(M.Event.doi_tuong == 'quy_chu')).scalars().all()
     assert [(s.dia_ban_id, s.du_lieu) for s in sk] == [(db_id, {'ma': '25_2', 'cot': ['Tên chủ']})]
     # không đổi ô nào: không ghi
     assert _luu_tt(may_khach, sua, db_id, kq['the'], cach='hai_cap').json()['da_luu'] == []
@@ -673,8 +673,8 @@ def test_quy_chu_xung_dot_gui_trung_va_quyen(tren_may_chu, may_khach, vao, phien
     the = _the_tt(may_khach, a, db_id, so_to='11', ma='11_1', cach='hai_cap')
     r1, r2 = (_luu_tt(may_khach, a, db_id, the, khoa='k-quy-chu-1', cach='hai_cap', chu='Lặp Lại') for _ in range(2))
     assert r1.status_code == r2.status_code == 200 and r2.headers.get('Idempotent-Replayed') == 'true' and r1.json() == r2.json()
-    assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.doi_tuong_id == '11_1')).scalar() == 1
-    dong = phien.execute(select(M.QuyChuSua).where(M.QuyChuSua.ma_to_thua == '1_1')).scalar_one()
+    assert phien.execute(select(func.count()).select_from(M.AuditLog).where(M.AuditLog.doi_tuong_id == '11_1')).scalar() == 1
+    dong = phien.execute(select(M.OwnerAssignmentEdit).where(M.OwnerAssignmentEdit.ma_to_thua == '1_1')).scalar_one()
     assert dong.phien_ban == 2 and dong.gia_tri['Tên chủ'] == 'Tên Của B' and dong.gia_tri['Ghi chú'] == 'ghi chú A'
     # quyền xem: đọc thẻ được, lưu thì 403; ô lạ / thửa không có trên tờ → 422
     assert _luu_tt(may_khach, xem, db_id, _the_tt(may_khach, xem, db_id, so_to='1', ma='1_1'), chu='x').status_code == 403
@@ -698,14 +698,14 @@ def test_quy_chu_ngoai_danh_sach(tren_may_chu, ban_do_gia, tmp_path, may_khach, 
     kq = r.json()
     assert kq['the']['o']['chu'] == 'Tên Nhận Diện' and kq['the']['sua_boi'] == 'sua' and kq['the']['ngoai_ds']
     assert kq['thua']['chu'] == 'Tên Nhận Diện' and kq['thua']['trang_thai'] == 'Không có trong danh sách phân loại'
-    dong = phien.execute(select(M.QuyChuSua).where(M.QuyChuSua.ma_to_thua == '1_2')).scalar_one()
-    assert (dong.gia_tri['Sheet'], dong.gia_tri['TDP'], dong.gia_tri['Phiên']) == (BDT.NGOAI_DS, '', '')
+    dong = phien.execute(select(M.OwnerAssignmentEdit).where(M.OwnerAssignmentEdit.ma_to_thua == '1_2')).scalar_one()
+    assert (dong.gia_tri['Sheet'], dong.gia_tri['TDP'], dong.gia_tri['Phiên']) == (BDT.OUTSIDE_LIST, '', '')
     p = {f['properties']['ma_to_thua']: f['properties'] for f in get('to', so_to='1')['chinh']['features']}
     assert p['1_2']['chu'] == 'Tên Nhận Diện' and p['1_2']['trang_thai'] == 'Không có trong danh sách phân loại'
     assert get('can-quy-chu') == qc_truoc
     assert [x['ma'] for x in get('tim-chu', q='nhan dien')['ds']] == ['1_2']
-    qs = dict(phien.execute(select(M.QuyChuSua.ma_to_thua, M.QuyChuSua.gia_tri)).all())
-    assert '1_2' not in BDT.ghep_quy_chu({}, qs) and BDT.ghep_quy_chu({}, qs, ngoai=True)['1_2']['Tên chủ'] == 'Tên Nhận Diện'
+    qs = dict(phien.execute(select(M.OwnerAssignmentEdit.ma_to_thua, M.OwnerAssignmentEdit.gia_tri)).all())
+    assert '1_2' not in BDT.join_owner_assignment({}, qs) and BDT.join_owner_assignment({}, qs, outside=True)['1_2']['Tên chủ'] == 'Tên Nhận Diện'
     # day_len kéo về: dòng nhật ký mang dấu, không áp file phân loại
     f = ban_do_gia.batch_folder('p1')['CLASSIFICATION'] / ban_do_gia.CLASSIFICATION_FILE
     truoc = f.read_bytes()
@@ -728,7 +728,7 @@ def test_quy_chu_ngoai_danh_sach(tren_may_chu, ban_do_gia, tmp_path, may_khach, 
     the = _the_tt(may_khach, sua, db_id, so_to='1', ma='1_2')
     assert not the['ngoai_ds'] and the['o'] == {'chu': '', 'ghi_chu': ''}
     assert _luu_tt(may_khach, sua, db_id, the, ghi_chu='đã vào danh sách').status_code == 200
-    dong = phien.execute(select(M.QuyChuSua).where(M.QuyChuSua.ma_to_thua == '1_2')).scalar_one()
+    dong = phien.execute(select(M.OwnerAssignmentEdit).where(M.OwnerAssignmentEdit.ma_to_thua == '1_2')).scalar_one()
     phien.refresh(dong)
     assert dong.gia_tri['Sheet'] == 'NN - Chưa có chủ' and 'Tên chủ' not in dong.gia_tri and dong.gia_tri['Ghi chú'] == 'đã vào danh sách'
 
@@ -762,18 +762,18 @@ def test_ghep_quy_chu_theo_cot():
     sv = {'1_1': {'Tên chủ': 'S', 'luc': {'Tên chủ': '2026-11-12 08:00:00'}},
           '1_2': {'Tên chủ': 'S2', 'luc': {'Tên chủ': '2026-11-09 08:00:00'}},
           '9_9': {'Ghi chú': 'moi', 'luc': {'Ghi chú': '2026-11-12 09:00:00'}, 'TDP': 'B', 'Phiên': 'q'}}
-    kq = BDT.ghep_quy_chu(may, sv)
+    kq = BDT.join_owner_assignment(may, sv)
     assert kq['1_1']['Tên chủ'] == 'S' and kq['1_1']['Ghi chú'] == 'mg' and kq['1_1']['Thông tin chủ'] == 'tt'
     assert kq['1_1']['Thời điểm'] == '2026-11-12 08:00:00' and kq['1_2']['Tên chủ'] == 'M2'
     assert kq['9_9'] == {'TDP': 'B', 'Phiên': 'q', 'Ghi chú': 'moi', 'luc': {'Ghi chú': '2026-11-12 09:00:00'},
                          'Thời điểm': '2026-11-12 09:00:00'}
     assert may['1_1']['Tên chủ'] == 'M'                                  # đầu vào giữ nguyên
     # tên của thửa ngoài danh sách phân loại (Sheet = OUTSIDE_LIST, cùng chữ với quy_chu): ghép riêng, không vào quy chủ của danh sách
-    assert BDT.NGOAI_DS == QC.OUTSIDE_LIST
-    sv['5_5'] = {'Tên chủ': 'Nhận Diện', 'Sheet': BDT.NGOAI_DS, 'luc': {'Tên chủ': '2026-11-18 08:00:00'}}
-    may['6_6'] = {'Tên chủ': 'Trên Máy', 'Sheet': BDT.NGOAI_DS, 'Thời điểm': '2026-11-18 07:00:00', 'luc': {'Tên chủ': '2026-11-18 07:00:00'}}
-    assert '5_5' not in BDT.ghep_quy_chu(may, sv) and '6_6' not in BDT.ghep_quy_chu(may, sv)
-    assert {m: d['Tên chủ'] for m, d in BDT.ghep_quy_chu(may, sv, ngoai=True).items()} == {'5_5': 'Nhận Diện', '6_6': 'Trên Máy'}
+    assert BDT.OUTSIDE_LIST == QC.OUTSIDE_LIST
+    sv['5_5'] = {'Tên chủ': 'Nhận Diện', 'Sheet': BDT.OUTSIDE_LIST, 'luc': {'Tên chủ': '2026-11-18 08:00:00'}}
+    may['6_6'] = {'Tên chủ': 'Trên Máy', 'Sheet': BDT.OUTSIDE_LIST, 'Thời điểm': '2026-11-18 07:00:00', 'luc': {'Tên chủ': '2026-11-18 07:00:00'}}
+    assert '5_5' not in BDT.join_owner_assignment(may, sv) and '6_6' not in BDT.join_owner_assignment(may, sv)
+    assert {m: d['Tên chủ'] for m, d in BDT.join_owner_assignment(may, sv, outside=True).items()} == {'5_5': 'Nhận Diện', '6_6': 'Trên Máy'}
 
 
 # ------------------------------------------------------------------------------------------------ lọc theo Thôn / TDP (16/11/2026)
@@ -791,7 +791,7 @@ def ban_do_tdp(ban_do_gia):
 def test_loc_tdp(ban_do_tdp, tmp_path, phien, may_khach, vao):
     admin = vao('admin@gmail.com', 'admin')
     _day(may_khach, admin, tmp_path)
-    db_id = phien.execute(select(M.DiaBan.id).where(M.DiaBan.ma == 't/p')).scalar_one()
+    db_id = phien.execute(select(M.Locality.id).where(M.Locality.ma == 't/p')).scalar_one()
 
     def get(duong, **tham):
         r = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/{duong}', params=tham, headers=admin)
@@ -913,7 +913,7 @@ def test_day_len_keo_quy_chu_file_dang_mo(tren_may_chu, ban_do_gia, tmp_path, ma
         raise PermissionError('dang mo')
     monkeypatch.setattr(QC, 'apply_use', dang_mo)
     da_in = []
-    hong = day_len.day(_gui(may_khach, admin), tmp_path, 't/p', in_ra=da_in.append)
+    hong = day_len.push(_gui(may_khach, admin), tmp_path, 't/p', in_ra=da_in.append)
     assert [m for m, _ in hong] == ['quy chủ trên máy chủ'] and 'đang mở trong Excel' in hong[0][1]
     assert any(d['Mới'] == 'Tên Chờ Ghi' for d in QC.read_journal(ban_do_gia.MAP_JOURNAL))
     monkeypatch.setattr(QC, 'apply_use', ap)
@@ -930,7 +930,7 @@ def test_dong_nhat_ky_tu_may_chu():
     ds = [{'ma': '1_1', 'nguoi': 'a', 'gia_tri': {'Tên chủ': 'Tên Sv', 'Ghi chú': 'gc', 'TDP': '', 'Phiên': 'p', 'Sheet': 'S',
                                                   'luc': {'Tên chủ': '2026-11-12 09:00:00', 'Ghi chú': '2026-11-12 07:00:00'}}},
           {'ma': '2_2', 'nguoi': '', 'gia_tri': {'Tên chủ': 'Đã Kéo', 'luc': {'Tên chủ': '2026-11-12 08:00:00'}}}]
-    out = BDT.dong_nhat_ky_tu_may_chu(ds, nk)
+    out = BDT.log_line_from_server(ds, nk)
     assert [(d['Mã tờ-thửa'], d['Cột'], d['Cũ'], d['Mới'], d['Thời điểm'], d['Máy']) for d in out] == [
         ('1_1', 'Ghi chú', '', 'gc', '2026-11-12 07:00:00', 'Máy chủ trung tâm · a'),
         ('1_1', 'Tên chủ', 'Tên Máy', 'Tên Sv', '2026-11-12 09:00:00', 'Máy chủ trung tâm · a')]

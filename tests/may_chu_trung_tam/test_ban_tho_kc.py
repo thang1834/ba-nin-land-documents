@@ -16,7 +16,7 @@ from sqlalchemy import func, select, update
 
 from trung_tam import ban_tho
 from trung_tam import mo_hinh as M
-from trung_tam.xac_thuc import TUYEN_CUA_THO
+from trung_tam.xac_thuc import WORKER_ROUTE
 
 from .test_ban_tho import TEP, ke, kho_bo, phat  # noqa: F401 — kho_bo là fixture
 
@@ -40,10 +40,10 @@ def _mau(duong):
 
 
 def test_bang_tuyen_cua_tho_chi_them_dung_hai_tuyen():
-    assert TUYEN_CUA_THO == TUYEN_THO_CHOT, (TUYEN_CUA_THO ^ TUYEN_THO_CHOT)
-    assert len(TUYEN_CUA_THO) == 17
+    assert WORKER_ROUTE == TUYEN_THO_CHOT, (WORKER_ROUTE ^ TUYEN_THO_CHOT)
+    assert len(WORKER_ROUTE) == 17
     # không tuyến nào của khóa thợ chạm gói mã / quản trị / đăng nhập / mã ghép
-    assert not [d for _, d in TUYEN_CUA_THO if re.search(r'goi-ma|quan-tri|dang-nhap|ma-ghep|nguoi-dung|thiet-bi', d)]
+    assert not [d for _, d in WORKER_ROUTE if re.search(r'goi-ma|quan-tri|dang-nhap|ma-ghep|nguoi-dung|thiet-bi', d)]
 
 
 def test_cua_rust_khong_mo_cho_tho_tuyen_nao_ngoai_bang_python():
@@ -53,7 +53,7 @@ def test_cua_rust_khong_mo_cho_tho_tuyen_nao_ngoai_bang_python():
     tep = re.findall(r'tuyen_tep!\(\s*"([^"]+)",\s*[\w:]+,\s*true\s*\)', (RUST / 'tep' / 'mod.rs').read_text('utf-8'))
     cua = {('GET', _mau(d)) for d in [*doc, *tep]} | {(pt, _mau(d)) for pt, d in ghi}
     assert ('GET', '/api/v1/toi') in cua and ('POST', '/api/v1/viec/nhan') in cua, 'mẫu đọc bảng tuyến Rust không còn khớp'
-    python = {(pt, _mau(d)) for pt, d in TUYEN_CUA_THO}
+    python = {(pt, _mau(d)) for pt, d in WORKER_ROUTE}
     assert cua <= python, cua - python
     assert {('GET', '/api/v1/tho/ban-rust'), ('GET', '/api/v1/tho/ban-rust/{}/tep/{}')} <= cua
     # không còn cách nào khác đặt cho_tho = true (gán thẳng trong struct, macro mới)
@@ -106,7 +106,7 @@ def test_khoa_tho_bi_chan_o_moi_tuyen_can_dang_nhap_khac(app_thu, may_khach, tho
     for route in _moi_tuyen(app_thu.routes):
         duong = re.sub(r'\{[^}]*\}', '1', route.path)
         for pt in sorted(route.methods - {'HEAD', 'OPTIONS'}):
-            if may_khach.request(pt, duong).status_code != 401 or (pt, route.path) in TUYEN_CUA_THO:
+            if may_khach.request(pt, duong).status_code != 401 or (pt, route.path) in WORKER_ROUTE:
                 continue
             r = tho.request(pt, duong)
             da_kiem += 1
@@ -128,7 +128,7 @@ def test_thu_hoi_khoa_nguoi_ha_quyen_het_han_thi_het_tai(phien, tho_kc, kho_bo):
     def ma():
         return [(r.status_code, r.json().get('ma') if r.status_code != 200 else None) for r in map(tho.get, hai)]
     assert ma() == [(200, None)] * 2
-    nd = phien.get(M.NguoiDung, phien.get(M.ThietBi, tb_id).nguoi_dung_id)
+    nd = phien.get(M.User, phien.get(M.Device, tb_id).nguoi_dung_id)
     # người cấp khóa bị hạ xuống nhân viên: khóa thợ của họ không còn tải được bộ (tuyến chỉ quản trị viên + máy thợ)
     nd.vai = 'nhan_vien'
     phien.commit()
@@ -139,13 +139,13 @@ def test_thu_hoi_khoa_nguoi_ha_quyen_het_han_thi_het_tai(phien, tho_kc, kho_bo):
     nd.khoa = False
     phien.commit()
     assert ma() == [(200, None)] * 2
-    phien.execute(update(M.PhienDangNhap).where(M.PhienDangNhap.thiet_bi_id == tb_id).values(het_han_luc=func.now()))
+    phien.execute(update(M.LoginSession).where(M.LoginSession.thiet_bi_id == tb_id).values(het_han_luc=func.now()))
     phien.commit()
     assert ma() == [(401, 'chua_dang_nhap')] * 2
-    phien.execute(update(M.PhienDangNhap).where(M.PhienDangNhap.thiet_bi_id == tb_id).values(het_han_luc=func.now() + func.make_interval(0, 0, 0, 1)))
+    phien.execute(update(M.LoginSession).where(M.LoginSession.thiet_bi_id == tb_id).values(het_han_luc=func.now() + func.make_interval(0, 0, 0, 1)))
     phien.commit()
     assert ma() == [(200, None)] * 2
-    phien.execute(update(M.ThietBi).where(M.ThietBi.id == tb_id).values(thu_hoi_luc=func.now()))
+    phien.execute(update(M.Device).where(M.Device.id == tb_id).values(thu_hoi_luc=func.now()))
     phien.commit()
     assert ma() == [(401, 'chua_dang_nhap')] * 2
 
@@ -202,19 +202,19 @@ def test_doc_bo_dau_vao_la(tmp_path):
                      (ban.upper().encode(), False), (b'\xff' + ban.encode(), False), (ban.encode() + b'\n' + ban.encode(), False),
                      (ban.encode() + b'/', False), ('１２３４５６７８９０１２'.encode(), False)):
         hien_tai.write_bytes(nd)
-        assert (ban_tho.doc_bo(str(tmp_path)) is not None) == duoc, nd
+        assert (ban_tho.read_bundle(str(tmp_path)) is not None) == duoc, nd
     hien_tai.unlink()
-    assert ban_tho.doc_bo(str(tmp_path)) is None and ban_tho.doc_bo(str(tmp_path), ban)[0]['ban'] == ban
+    assert ban_tho.read_bundle(str(tmp_path)) is None and ban_tho.read_bundle(str(tmp_path), ban)[0]['ban'] == ban
     for la in (ban + '\n', '\n' + ban, ban + '\x00', ban + ' ', '', '.', '..', 'CURRENT'):
-        assert ban_tho.doc_bo(str(tmp_path), la) is None, la
+        assert ban_tho.read_bundle(str(tmp_path), la) is None, la
     # NGUON không phải UTF-8 / không có: commit rỗng, bộ vẫn phát (NGUON nằm trong SHA256SUMS thì phải có tệp)
     tep = {k: v for k, v in TEP.items() if k != 'NGUON'}
     b2 = phat(tmp_path, tep)
-    assert ban_tho.doc_bo(str(tmp_path), b2)[0]['commit'] == ''
+    assert ban_tho.read_bundle(str(tmp_path), b2)[0]['commit'] == ''
     (d / b2 / 'NGUON').write_bytes(b'commit=\xff\n')
-    assert ban_tho.doc_bo(str(tmp_path), b2)[0]['commit'] == ''
+    assert ban_tho.read_bundle(str(tmp_path), b2)[0]['commit'] == ''
     (d / b2 / 'NGUON').write_bytes(b'x\n = a\ncommit = c1 = c2 \ncommit=c3\r\n')
-    assert ban_tho.doc_bo(str(tmp_path), b2)[0]['commit'] == 'c3'
+    assert ban_tho.read_bundle(str(tmp_path), b2)[0]['commit'] == 'c3'
 
 
 @pytest.mark.parametrize('dong', ['﻿{a}  x.exe\n', '{a}  x.exe \n', '{a}\tx.exe\n', '{a}  x/y.exe\n', '{a}  x\\y.exe\n', '{a}  ..\n', '{a}  .x\n',
@@ -222,7 +222,7 @@ def test_doc_bo_dau_vao_la(tmp_path):
                                   '{a} *x.exe\n', '{a}  x:y\n', '{a}  x y\n', '{a}0  x.exe\n', '{a}  tên.exe\n', '{a}  x.exe\r'])
 def test_doc_ke_tu_choi_dong_la(dong):
     a = 'a' * 64
-    assert ban_tho.doc_ke(dong.format(a=a, A=a.upper()).encode()) is None
+    assert ban_tho.read_plan(dong.format(a=a, A=a.upper()).encode()) is None
 
 
 def test_ten_trong_ke_la_thu_muc_hay_lien_ket_thi_khong_phat(tmp_path, monkeypatch):
@@ -233,25 +233,25 @@ def test_ten_trong_ke_la_thu_muc_hay_lien_ket_thi_khong_phat(tmp_path, monkeypat
     tep = {**TEP, 'lk.txt': b'BI MAT'}
     ban = phat(tmp_path, tep)
     bo = tmp_path / ban_tho.BUNDLE_DIR / ban
-    assert ban_tho.doc_bo(str(tmp_path), ban) is not None
+    assert ban_tho.read_bundle(str(tmp_path), ban) is not None
     (bo / 'lk.txt').unlink()
     (bo / 'lk.txt').mkdir()
-    assert ban_tho.doc_bo(str(tmp_path), ban) is None
+    assert ban_tho.read_bundle(str(tmp_path), ban) is None
     (bo / 'lk.txt').rmdir()
     # giả lập (máy Windows không Developer Mode không tạo được liên kết thật): tệp thường mà is_symlink() đúng → không phát
     (bo / 'lk.txt').write_bytes(b'BI MAT')
     that = Path.is_symlink
     with monkeypatch.context() as m:
         m.setattr(Path, 'is_symlink', lambda p: p.name == 'lk.txt' or that(p))
-        assert ban_tho.doc_bo(str(tmp_path), ban) is None
-    assert ban_tho.doc_bo(str(tmp_path), ban) is not None
+        assert ban_tho.read_bundle(str(tmp_path), ban) is None
+    assert ban_tho.read_bundle(str(tmp_path), ban) is not None
     (bo / 'lk.txt').unlink()
     try:
         os.symlink(bi_mat, bo / 'lk.txt')
     except OSError:
         pytest.skip('máy này không tạo được liên kết tượng trưng (Windows cần Developer Mode) — chỉ chạy được ca giả lập ở trên')
     assert (bo / 'lk.txt').read_bytes() == b'BI MAT'
-    assert ban_tho.doc_bo(str(tmp_path), ban) is None
+    assert ban_tho.read_bundle(str(tmp_path), ban) is None
 
 
 # ------------------------------------------------------------------------------------------------ banin-cai với máy chủ Python thật
@@ -274,7 +274,7 @@ def bo_cai(tmp_path):
     env = {k: v for k, v in os.environ.items() if k not in ('TRUNG_TAM_KHOA_THO', 'TRUNG_TAM_PHIEN', 'BANIN_GOC', 'BANIN_THO_VO')}
     env.update(LOCALAPPDATA=str(tmp_path / 'may'), BANIN_THO_TAC_VU=tac_vu, PYTHONIOENCODING='utf-8')
     from trung_tam.trien_khai import phat_hanh_tho
-    env.update(BANIN_THO_KHOA_KY_THU=phat_hanh_tho.cong_khai(_khoa_ky()).hex())
+    env.update(BANIN_THO_KHOA_KY_THU=phat_hanh_tho.public(_khoa_ky()).hex())
     (tmp_path / 'tam').mkdir()
     env.update(TEMP=str(tmp_path / 'tam'), TMP=str(tmp_path / 'tam'))
     may_chu = []
@@ -297,8 +297,8 @@ def test_banin_cai_voi_may_chu_python_that(phien, app_thu, may_khach, vao, dia_c
     bin_dir, chay, may_chu = bo_cai
     from trung_tam.trien_khai import phat_hanh_tho
     tep = {t: (bin_dir / t).read_bytes() for t in ('banin-tho.exe', 'banin-tho-nen.exe', 'banin-cai.exe')} | {'NGUON': b'commit=c\ncay_rust=r\n'}
-    tep |= phat_hanh_tho.ky_ke({t: hashlib.sha256(b).hexdigest() for t, b in tep.items()}, _khoa_ky(),
-                               phat_hanh_tho.kieu_may(tep['banin-tho.exe']), 1764400000)
+    tep |= phat_hanh_tho.sign_manifest({t: hashlib.sha256(b).hexdigest() for t, b in tep.items()}, _khoa_ky(),
+                               phat_hanh_tho.machine_type(tep['banin-tho.exe']), 1764400000)
     ban = phat(kho_bo, tep)
     url = 'http://%s:%s' % dia_chi(app_thu)
     may_chu.append(url)
@@ -313,11 +313,11 @@ def test_banin_cai_voi_may_chu_python_that(phien, app_thu, may_khach, vao, dia_c
 
     def thiet_bi(loai):
         phien.expire_all()
-        return phien.execute(select(M.ThietBi).where(M.ThietBi.loai == loai).order_by(M.ThietBi.id)).scalars().all()
+        return phien.execute(select(M.Device).where(M.Device.loai == loai).order_by(M.Device.id)).scalars().all()
 
     def phien_mo(tb_id):
-        return phien.execute(select(func.count()).select_from(M.PhienDangNhap).where(M.PhienDangNhap.thiet_bi_id == tb_id,
-                                                                                     M.PhienDangNhap.ket_thuc_luc.is_(None))).scalar()
+        return phien.execute(select(func.count()).select_from(M.LoginSession).where(M.LoginSession.thiet_bi_id == tb_id,
+                                                                                     M.LoginSession.ket_thuc_luc.is_(None))).scalar()
     # mã ghép của nhân viên: không cấp được khóa thợ, không cài gì, phiên tạm của bộ cài đã đăng xuất
     nv = vao('nv@gmail.com')
     mg = ma_ghep(nv, 'dien_thoai')
@@ -342,7 +342,7 @@ def test_banin_cai_voi_may_chu_python_that(phien, app_thu, may_khach, vao, dia_c
     assert ma == 1 and 'không in ra màn hình và đã thu hồi trên máy chủ' in ra, ra
     hong = thiet_bi('tho')
     assert [(tb.ten, tb.thu_hoi_luc is not None) for tb in hong] == [('Máy thợ hỏng lưu', True)] and not thu_muc.exists()
-    bam = set(phien.execute(select(M.PhienDangNhap.bam)).scalars())
+    bam = set(phien.execute(select(M.LoginSession.bam)).scalars())
     assert mg['ma'] not in ra and not [x for x in re.findall(r'[A-Za-z0-9_-]{30,}', ra) if hashlib.sha256(x.encode()).hexdigest() in bam]
     tam = [tb for tb in thiet_bi('windows') if tb.ten.startswith('Bộ cài máy thợ')]
     assert len(tam) == 3 and all(phien_mo(tb.id) == 0 for tb in tam)
@@ -363,7 +363,7 @@ def test_banin_cai_voi_may_chu_python_that(phien, app_thu, may_khach, vao, dia_c
     cd = (thu_muc / 'cai_dat.json').read_text('utf-8')
     assert json.loads(cd)['ban'] == ban and json.loads(cd)['may_chu'] == url
     # bí mật không lọt ra đầu ra / tệp cài: mã ghép, và mọi chuỗi phiên / khóa (băm của nó nằm trong CSDL)
-    bam = set(phien.execute(select(M.PhienDangNhap.bam)).scalars())
+    bam = set(phien.execute(select(M.LoginSession.bam)).scalars())
     for chu in (ra, cd):
         assert mg['ma'] not in chu
         assert not [x for x in re.findall(r'[A-Za-z0-9_-]{30,}', chu) if hashlib.sha256(x.encode()).hexdigest() in bam]

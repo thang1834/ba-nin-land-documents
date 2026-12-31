@@ -12,13 +12,13 @@ from sqlalchemy.orm import aliased
 
 from trung_tam import mo_hinh as MODELS
 from trung_tam import ra_soat as REVIEW
-from trung_tam.so_sach import GIO_VN as VN_TZ
+from trung_tam.so_sach import VN_TIME as VN_TZ
 
-SO_DONG_TRANG = 100                     # số dòng lich_su mỗi trang (lượt dài hơn thì trang sau nối tiếp cùng mã lượt)
-CHU_TOI_DA = 300                        # số chữ hiện của một ô
-DONG_DA_XOA_TOI_DA = 500
-BANG_CUA = {'theo_doi': 'theo_doi_thua', 'quy_chu': 'quy_chu_sua', 'don': 'don_dkdd'}
-TEN_RA_SOAT = {'trang_thai': 'Trạng thái', 'ghi_chu': 'Ghi chú người kiểm'}
+ROW_COUNT_PAGE = 100                     # số dòng lich_su mỗi trang (lượt dài hơn thì trang sau nối tiếp cùng mã lượt)
+MAX_CHARS = 300                        # số chữ hiện của một ô
+DELETED_ROW_MAXIMUM = 500
+TABLE_OF = {'theo_doi': 'theo_doi_thua', 'quy_chu': 'quy_chu_sua', 'don': 'don_dkdd'}
+NAME_REVIEW = {'trang_thai': 'Trạng thái', 'ghi_chu': 'Ghi chú người kiểm'}
 # ô không hiện: khóa của dòng, phần phụ; của đơn: bản sao ô nhập / bản ghi gốc điện thoại (nội dung đã có ở form.than), dấu nội bộ
 HIDDEN_CELLS = {'ra_soat_dong': {'bang', 'ma_dong', 'ma_ho_so', 'phien_ocr_id'}, 'theo_doi_thua': {'tab', 'ma_to_thua'},
       'quy_chu_sua': {'ma_to_thua', 'luc', 'TDP', 'Phiên', 'Sheet'}, 'don_dkdd': {'form.o_nhap', 'form.dien_thoai', 'form.may_quan_tri'}}
@@ -44,10 +44,10 @@ DATETIME_RE = re.compile(r'\d{4}-\d\d-\d\d[T ]\d\d:\d\d.*')
 
 
 # ------------------------------------------------------------------------------------------------------------ giá trị, tên cột
-def cot_ra_soat():
+def review_column():
     """{cột: tên} của ô rà soát người sửa được — cột dữ liệu của bảng (trừ cột '_…' của máy), Trạng thái, Ghi chú người kiểm."""
-    _, review = REVIEW.loi()
-    return {**{c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')}, **TEN_RA_SOAT}
+    _, review = REVIEW.error()
+    return {**{c: t for c, t in review.DATA_COLUMNS if not c.startswith('_')}, **NAME_REVIEW}
 
 
 def _text(v):
@@ -61,13 +61,13 @@ def _text(v):
         return date.fromisoformat(v['ngay']).strftime('%d/%m/%Y')
     if isinstance(v, (dict, list)):
         v = ', '.join(s for x in (v.values() if isinstance(v, dict) else v) if (s := _text(x)))
-    return v if len(v) <= CHU_TOI_DA else v[:CHU_TOI_DA] + '…'
+    return v if len(v) <= MAX_CHARS else v[:MAX_CHARS] + '…'
 
 
-def hien_o(column, v):
+def show_cell(column, v):
     """Giá trị thô của một ô rà soát (dạng JSONB) → chữ như trên form."""
-    review_module, _ = REVIEW.loi()
-    return v if isinstance(v, str) else _text(v) if column in TEN_RA_SOAT or v is None else review_module.widget_value(column, REVIEW.giai_ma(v)) or _text(v)
+    review_module, _ = REVIEW.error()
+    return v if isinstance(v, str) else _text(v) if column in NAME_REVIEW or v is None else review_module.widget_value(column, REVIEW.decode(v)) or _text(v)
 
 
 def _application_text(column, v):
@@ -136,13 +136,13 @@ def _application_cells(before, after):
     return result
 
 
-def cac_o(table, before, after):
+def cells(table, before, after):
     """[{cot, ten, cu, moi}] của một dòng lich_su — chỉ ô người xem cần."""
     before, after = before or {}, after or {}
     if table == 'don_dkdd':
         return _application_cells(before, after)
     if table == 'ra_soat_dong':
-        columns, formatter = cot_ra_soat(), hien_o
+        columns, formatter = review_column(), show_cell
     else:
         columns, formatter = {c: c for c in {**before, **after} if c not in HIDDEN_CELLS[table] and not c.startswith('_')}, lambda _c, v: _text(v)
     pairs = [(c, t, formatter(c, before.get(c)), formatter(c, after.get(c))) for c, t in columns.items() if c in before or c in after]
@@ -163,35 +163,35 @@ _HAS_VISIBLE_CELL_SQL = ("(lich_su.viec <> 'sua' OR EXISTS (SELECT 1 FROM jsonb_
              "WHERE left(k.cot, 1) <> '_' AND k.cot <> ALL (:an)))")
 
 
-def cac_luot(session, conditions, before_id=None, limit=SO_DONG_TRANG):
+def passes(session, conditions, before_id=None, limit=ROW_COUNT_PAGE):
     """→ {luot: [mới nhất trước], truoc_id: con trỏ trang sau (None: hết)}. conditions: danh sách điều kiện trên LichSu (người gọi đã giới
     hạn theo địa bàn / phiên được xem)."""
-    query = (select(MODELS.LichSu, MODELS.NguoiDung.ho_ten, MODELS.ThietBi.ten).outerjoin(MODELS.NguoiDung, MODELS.NguoiDung.id == MODELS.LichSu.nguoi_dung_id)
-           .outerjoin(MODELS.ThietBi, MODELS.ThietBi.id == MODELS.LichSu.thiet_bi_id)
+    query = (select(MODELS.History, MODELS.User.ho_ten, MODELS.Device.ten).outerjoin(MODELS.User, MODELS.User.id == MODELS.History.nguoi_dung_id)
+           .outerjoin(MODELS.Device, MODELS.Device.id == MODELS.History.thiet_bi_id)
            .where(*conditions, text(_HAS_VISIBLE_CELL_SQL).bindparams(an=sorted(set().union(*HIDDEN_CELLS.values())))))
     if before_id is not None:
-        query = query.where(MODELS.LichSu.id < before_id)
-    ds = session.execute(query.order_by(MODELS.LichSu.id.desc()).limit(limit + 1)).all()
-    has_more, ds = len(ds) > limit, ds[:limit]
+        query = query.where(MODELS.History.id < before_id)
+    items = session.execute(query.order_by(MODELS.History.id.desc()).limit(limit + 1)).all()
+    has_more, items = len(items) > limit, items[:limit]
     batches = {}
-    for entry, full_name, device_name in ds:
-        o = cac_o(entry.bang, entry.truoc, entry.sau)
-        if entry.viec == 'sua' and not o:
+    for entry, full_name, device_name in items:
+        cell = cells(entry.bang, entry.truoc, entry.sau)
+        if entry.viec == 'sua' and not cell:
             continue
         batch = batches.setdefault(entry.luot, {'luot': entry.luot, 'luc': _timestamp(entry.luc), 'email': entry.email or '', 'ten': _person_name(full_name, entry.email),
                                       'nguon': entry.nguon, 'thiet_bi': device_name or '', 'cac_dong': []})
         batch['cac_dong'].append({'lich_su_id': entry.id, 'viec': entry.viec, 'ma_dong': entry.ma or '', 'ma_ho_so': entry.ma_ho_so or '',
-                              'ban_ghi_id': entry.ban_ghi_id, 'nhom': entry.nhom or '', 'phien_ocr_id': entry.phien_ocr_id, 'o': o})
-    return {'luot': list(batches.values()), 'truoc_id': ds[-1][0].id if has_more else None}
+                              'ban_ghi_id': entry.ban_ghi_id, 'nhom': entry.nhom or '', 'phien_ocr_id': entry.phien_ocr_id, 'o': cell})
+    return {'luot': list(batches.values()), 'truoc_id': items[-1][0].id if has_more else None}
 
 
 # ------------------------------------------------------------------------------------------------------------ rà soát
-def dieu_kien_ra_soat(ocr_session, table='', record_code='', row_code=''):
+def review_condition(ocr_session, table='', record_code='', row_code=''):
     """Điều kiện trên LichSu của một phiên OCR (bảng / hồ sơ / dòng), gồm cả dòng đã xóa."""
-    L = MODELS.LichSu
+    L = MODELS.History
     scope = L.phien_ocr_id == ocr_session.id
     if table:
-        aliased_row = aliased(MODELS.RaSoatDong)
+        aliased_row = aliased(MODELS.ReviewRow)
         scope = and_(scope, func.coalesce(select(aliased_row.bang).where(aliased_row.id == L.ban_ghi_id).scalar_subquery(), L.nhom) == table)
     if record_code or row_code:                                     # lần sửa cũ không rõ phiên: cùng địa bàn, cùng hồ sơ / dòng
         scope = or_(scope, and_(L.phien_ocr_id.is_(None), L.dia_ban_id == ocr_session.dia_ban_id))
@@ -209,46 +209,46 @@ WHERE l.phien_ocr_id = :po AND l.bang = 'ra_soat_dong' AND l.viec = 'sua' AND l.
 ORDER BY d.ma_dong, k.cot, l.id DESC""")
 
 
-def o_da_sua(session, ocr_session, table):
+def edited_cell(session, ocr_session, table):
     """{mã dòng: {cột: {luc, ai, nguon, cu}}} — lần sửa cuối (không phải máy đọc) của từng ô các dòng đang có trong bảng."""
     result = {}
-    for r in session.execute(_EDITED_CELLS_SQL, {'po': ocr_session.id, 'bang': table, 'cot': list(cot_ra_soat())}):
-        result.setdefault(r.ma_dong, {})[r.cot] = {'luc': _timestamp(r.luc), 'ai': _person_name(r.ho_ten, r.email), 'nguon': r.nguon, 'cu': hien_o(r.cot, r.cu)}
+    for r in session.execute(_EDITED_CELLS_SQL, {'po': ocr_session.id, 'bang': table, 'cot': list(review_column())}):
+        result.setdefault(r.ma_dong, {})[r.cot] = {'luc': _timestamp(r.luc), 'ai': _person_name(r.ho_ten, r.email), 'nguon': r.nguon, 'cu': show_cell(r.cot, r.cu)}
     return result
 
 
-def dong_da_xoa(session, ocr_session, table):
+def deleted_row(session, ocr_session, table):
     """Dòng đã xóa khỏi bảng mà mã dòng đó nay không có trong bảng — mỗi mã lần xóa cuối, mới xóa trước."""
-    L, D = MODELS.LichSu, MODELS.RaSoatDong
+    L, D = MODELS.History, MODELS.ReviewRow
     still_present = select(literal(1)).where(D.phien_ocr_id == ocr_session.id, D.bang == table, D.ma_dong == L.ma).exists()
     latest_ids = select(func.max(L.id)).where(L.phien_ocr_id == ocr_session.id, L.bang == 'ra_soat_dong', L.viec == 'xoa', L.nhom == table, ~still_present).group_by(L.ma)
-    ds = session.execute(select(L, MODELS.NguoiDung.ho_ten).outerjoin(MODELS.NguoiDung, MODELS.NguoiDung.id == L.nguoi_dung_id).where(L.id.in_(latest_ids))
-                       .order_by(L.id.desc()).limit(DONG_DA_XOA_TOI_DA)).all()
+    items = session.execute(select(L, MODELS.User.ho_ten).outerjoin(MODELS.User, MODELS.User.id == L.nguoi_dung_id).where(L.id.in_(latest_ids))
+                       .order_by(L.id.desc()).limit(DELETED_ROW_MAXIMUM)).all()
     return [{'lich_su_id': entry.id, 'luc': _timestamp(entry.luc), 'email': entry.email or '', 'ten': _person_name(full_name, entry.email), 'nguon': entry.nguon,
              'ma_dong': entry.ma or '', 'ma_ho_so': entry.ma_ho_so or '', 'ho_ten': _text((entry.truoc or {}).get('H')),
-             'o': cac_o(entry.bang, entry.truoc, None)} for entry, full_name in ds]
+             'o': cells(entry.bang, entry.truoc, None)} for entry, full_name in items]
 
 
 # ------------------------------------------------------------------------------------------------------------ khôi phục
-def gia_tri_tho(bg):
+def raw_value(bg):
     """Ô người sửa được của một dòng rà soát, dạng như truoc / sau của lich_su."""
     return {**bg.gia_tri, 'trang_thai': bg.trang_thai, 'ghi_chu': bg.ghi_chu}
 
 
-def bang_nhau(a, b):
+def equal(a, b):
     return a == b or (a in (None, '') and b in (None, ''))
 
 
-def o_cua_lan(entry):
+def cell_of_pass(entry):
     """Cột người sửa được mà lần sửa `entry` đã đổi."""
-    return [c for c in cot_ra_soat() if c in (entry.truoc or {}) or c in (entry.sau or {})]
+    return [c for c in review_column() if c in (entry.truoc or {}) or c in (entry.sau or {})]
 
 
-def phan_dong(entry):
+def row_part(entry):
     """before của lần xóa → các cột của dòng để thêm lại đúng như lúc xóa (gia_tri, may, trang_thai, ghi_chu)."""
-    _, review = REVIEW.loi()
+    _, review = REVIEW.error()
     columns, t = {c for c, _ in review.DATA_COLUMNS}, dict(entry.truoc or {})
     status, note = t.pop('trang_thai', None) or review.STATUS_PENDING, t.pop('ghi_chu', None) or ''
-    o = {k: v for k, v in t.items() if k not in HIDDEN_CELLS['ra_soat_dong']}
-    return {'gia_tri': {k: v for k, v in o.items() if k in columns}, 'may': {k: v for k, v in o.items() if k not in columns},
+    cell = {k: v for k, v in t.items() if k not in HIDDEN_CELLS['ra_soat_dong']}
+    return {'gia_tri': {k: v for k, v in cell.items() if k in columns}, 'may': {k: v for k, v in cell.items() if k not in columns},
             'trang_thai': status, 'ghi_chu': note}

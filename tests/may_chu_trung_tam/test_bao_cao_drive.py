@@ -97,24 +97,24 @@ class GiaDrive:
 
 def quen(app, **doi):
     """Bỏ (doi: sửa) mọi id Sheet đã nhớ."""
-    with KC.ket_noi_rieng(app.state.engine) as kn:
-        kn.execute(M.SheetNho.__table__.update().values(**doi) if doi else M.SheetNho.__table__.delete())
+    with KC.private_connection(app.state.engine) as kn:
+        kn.execute(M.SheetCache.__table__.update().values(**doi) if doi else M.SheetCache.__table__.delete())
 
 
 @pytest.fixture
 def drive(app_thu):
     quen(app_thu)
     gia = GiaDrive()
-    app_thu.state.drive_kho = lambda: gia
+    app_thu.state.drive_store = lambda: gia
     yield gia
     quen(app_thu)
 
 
 def _ban_hien(phien, d):
-    return TDB.mot(phien, d.id, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx')[1]
+    return TDB.one_file(phien, d.id, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx')[1]
 
 
-@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_store)')
 def test_mot_sheet_moi_dia_ban_thay_noi_dung_khi_file_doi(db, phien, may_khach, vao, drive, app_thu):  # noqa: F811
     u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
     sua = vao('sua@gmail.com', quyen={db.id: 'sua'})
@@ -123,13 +123,13 @@ def test_mot_sheet_moi_dia_ban_thay_noi_dung_khi_file_doi(db, phien, may_khach, 
     assert may_khach.post(f'{u}/tao-file', headers=sua).status_code == 200
     assert may_khach.post(f'{u}/cap-nhat', headers=sua).status_code == 200
     (id_s, f), = drive.sheet()
-    assert f['name'] == 'Báo cáo công việc — p' and f['properties'][BCD.KHOA_DIA_BAN] == str(db.id)
-    assert drive.duong(id_s)[:-1] == [ML.TEN_GOC, 'p', ML.BANG]
+    assert f['name'] == 'Báo cáo công việc — p' and f['properties'][BCD.LOCALITY_LOCK] == str(db.id)
+    assert drive.duong(id_s)[:-1] == [ML.ROOT_NAME, 'p', ML.TABLE]
     sha = _ban_hien(phien, db)
-    assert f['properties'][BCD.KHOA_SHA] == sha and f['du_lieu'] == app_thu.state.kho_tep.mo(sha).read_bytes()
+    assert f['properties'][BCD.KEY_SHA] == sha and f['du_lieu'] == app_thu.state.file_store.open_file(sha).read_bytes()
     # sửa số nhập tay: CHÍNH Sheet đó đổi nội dung, không thêm Sheet
     assert may_khach.put(f'{u}/ky-theo-doi', headers=sua, json={'ky': '01/11–30/11/2026'}).status_code == 200
-    assert [i for i, _ in drive.sheet()] == [id_s] and drive.tep[id_s]['properties'][BCD.KHOA_SHA] == _ban_hien(phien, db) != sha
+    assert [i for i, _ in drive.sheet()] == [id_s] and drive.tep[id_s]['properties'][BCD.KEY_SHA] == _ban_hien(phien, db) != sha
     # mở trên Google Sheets: bản đã đúng thì không tải lại; Gmail người bấm được quyền xem (không gửi thư); bấm lại không thêm quyền
     n = drive.so_tai_len
     xem = vao('xem@gmail.com', quyen={db.id: 'xem'})
@@ -149,7 +149,7 @@ def test_mot_sheet_moi_dia_ban_thay_noi_dung_khi_file_doi(db, phien, may_khach, 
     assert id_moi != id_s and id_moi in url
 
 
-@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_store)')
 def test_chia_se_theo_gmail_va_quyen(db, phien, may_khach, vao, drive, app_thu):  # noqa: F811
     u = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay'
     sua = vao('sua@gmail.com', quyen={db.id: 'sua'})
@@ -184,7 +184,7 @@ def test_chia_se_theo_gmail_va_quyen(db, phien, may_khach, vao, drive, app_thu):
         assert may_khach.delete(f'{u}/chia-se', headers=sua, params={'email': rong}).status_code == 404
     assert [p['id'] for p in drive.tep[id_s]['quyen']][-1] == 'p_link'
     drive.tep[id_s]['quyen'].pop()
-    nk = phien.query(M.NhatKy).filter_by(doi_tuong='bao_cao_ngay_chia_se').order_by(M.NhatKy.id).all()
+    nk = phien.query(M.AuditLog).filter_by(doi_tuong='bao_cao_ngay_chia_se').order_by(M.AuditLog.id).all()
     assert [(n.hanh_dong, (n.sau or n.truoc)['email']) for n in nk] == [('them', 'sep@gmail.com'), ('xoa', 'sep@gmail.com')]
     # Drive không trả lời: lệnh ghi file vẫn xong (việc nền chỉ ghi log), nút mở báo câu, không 500
     drive.hong = True
@@ -192,26 +192,26 @@ def test_chia_se_theo_gmail_va_quyen(db, phien, may_khach, vao, drive, app_thu):
     r = may_khach.post(f'{u}/google-sheet', headers=sua)
     assert r.status_code == 502 and r.json()['ma'] == 'loi_drive'
     # máy chủ không nối Drive: trang không hiện nút, các tuyến 503
-    app_thu.state.drive_kho = None
+    app_thu.state.drive_store = None
     assert may_khach.get(f'{u}/trang-thai', headers=sua).json()['google_sheet'] is False
     assert may_khach.post(f'{u}/google-sheet', headers=sua).json()['ma'] == 'chua_co_drive'
 
 
-@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_kho)')
+@pytest.mark.chi_python('Drive giả trong tiến trình (app.state.drive_store)')
 def test_day_len_file_bao_cao_cung_dua_len_sheet(tren_may, db, phien, may_khach, vao, drive, app_thu):  # noqa: F811
     """Lượt `day_len --tep bao_cao_ngay` thay file của máy chủ → Sheet theo bản vừa đẩy."""
-    kho = app_thu.state.kho_tep
+    kho = app_thu.state.file_store
     ad = vao('admin@gmail.com', 'admin')
     sua = vao('sua@gmail.com', quyen={db.id: 'sua'})
     assert may_khach.post(f'/api/v1/dia-ban/{db.id}/bao-cao-ngay/cap-nhat', headers=sua).status_code == 200
     moi = b'PK-gia-ban-may-quan-tri'
     sha = hashlib.sha256(moi).hexdigest()
-    kho.nhan(sha, [moi])
+    kho.receive_file(sha, [moi])
     r = may_khach.put(f'/api/v1/nhap/dia-ban/{db.id}/tep', headers=ad,
                       json={'tep': [{'duong': 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', 'sha256': sha}], 'ghi_de_bao_cao_ngay': True})
     assert r.status_code == 200
     (_, f), = drive.sheet()
-    assert f['du_lieu'] == moi and f['properties'][BCD.KHOA_SHA] == sha
+    assert f['du_lieu'] == moi and f['properties'][BCD.KEY_SHA] == sha
 
 
 def test_email_regex_khong_redos_va_giu_nghia_cu():

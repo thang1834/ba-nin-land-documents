@@ -88,27 +88,27 @@ GIO_THEO_LUC_CHAY = ('han_thue', 'bat_dau_luc', 'xong_luc')
 
 
 def _hang_doi(phien):
-    db = M.DiaBan(ma='tinh_k/xa_c', ten_tinh='Tỉnh K', ten_xa='Xã C')
+    db = M.Locality(ma='tinh_k/xa_c', ten_tinh='Tỉnh K', ten_xa='Xã C')
     phien.add(db)
     phien.flush()
     qua = text("now() - interval '2 hours'")
     viec = {
         # giờ cố định: một có phần giây lẻ, một không; một giữa mùa hè, một mùa đông — kỳ vọng tính theo múi giờ phiên CSDL thử (đổi 14/12/2026 sang Asia/Ho_Chi_Minh, #1037)
-        'cho_qua_gio': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', tham_so={'bang': 'ra_soat.xlsx', 'lon': 12345678901234567890,
+        'cho_qua_gio': M.Job(dia_ban_id=db.id, loai='cap_nhat_so', tham_so={'bang': 'ra_soat.xlsx', 'lon': 12345678901234567890,
                                                                              'rong': None, 'chu': 'Tên có dấu'},
                               tao_luc=text("'2026-07-01 12:00:00+00'::timestamptz"),
                               khong_truoc=text("'2026-01-02 03:04:05.123456+00'::timestamptz")),
-        'may_tho_null': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', tham_so={'may_tho': None, 'may_tho_cua': None},
+        'may_tho_null': M.Job(dia_ban_id=db.id, loai='cap_nhat_so', tham_so={'may_tho': None, 'may_tho_cua': None},
                                tao_luc=text("'2026-01-15 00:00:00.5+00'::timestamptz")),
-        'may_tho_rong': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', tham_so={'may_tho': ''}),
-        'dang_lam_khong_han': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', trang_thai='dang_lam', so_lan_nhan=1),
-        'da_huy': M.Viec(dia_ban_id=db.id, loai='bao_cao', trang_thai='huy'),
-        'qua_han_lan_2': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', trang_thai='dang_lam', so_lan_nhan=2, han_thue=qua,
+        'may_tho_rong': M.Job(dia_ban_id=db.id, loai='cap_nhat_so', tham_so={'may_tho': ''}),
+        'dang_lam_khong_han': M.Job(dia_ban_id=db.id, loai='cap_nhat_so', trang_thai='dang_lam', so_lan_nhan=1),
+        'da_huy': M.Job(dia_ban_id=db.id, loai='bao_cao', trang_thai='huy'),
+        'qua_han_lan_2': M.Job(dia_ban_id=db.id, loai='cap_nhat_so', trang_thai='dang_lam', so_lan_nhan=2, han_thue=qua,
                                 bat_dau_luc=qua, tien_do=90, thong_bao='sắp xong', nhat_ky_truc_tiep=None),
-        'qua_han_4_lan': M.Viec(dia_ban_id=db.id, loai='buoc_2', trang_thai='dang_lam', so_lan_nhan=4, han_thue=qua),
-        'qua_han_5_lan': M.Viec(dia_ban_id=db.id, loai='cap_nhat_so', trang_thai='dang_lam', so_lan_nhan=5, han_thue=qua,
+        'qua_han_4_lan': M.Job(dia_ban_id=db.id, loai='buoc_2', trang_thai='dang_lam', so_lan_nhan=4, han_thue=qua),
+        'qua_han_5_lan': M.Job(dia_ban_id=db.id, loai='cap_nhat_so', trang_thai='dang_lam', so_lan_nhan=5, han_thue=qua,
                                 ket_qua={'cu': [1, 2.5, 'x']}),
-        'buoc_1_thieu': M.Viec(dia_ban_id=db.id, loai='buoc_1', tham_so={}),
+        'buoc_1_thieu': M.Job(dia_ban_id=db.id, loai='buoc_1', tham_so={}),
     }
     for v in viec.values():
         if v.tao_luc is None:                                       # tao_luc so từng chữ: hai lượt phải cùng giá trị
@@ -134,7 +134,7 @@ def _anh_viec(phien, nhan, db_id):
         if d.get('dia_ban_id') == db_id:
             d['dia_ban_id'] = 'db'
         return json.dumps(d, ensure_ascii=False, sort_keys=True)
-    cot = [c.name for c in M.Viec.__table__.columns]
+    cot = [c.name for c in M.Job.__table__.columns]
     viec = sorted(gon({c: (v.isoformat() if hasattr(v, 'isoformat') and c in GIO_CO_DINH else
                            (v is not None if hasattr(v, 'isoformat') else v)) for c, v in zip(cot, r)})
                   for r in q(f'SELECT {", ".join(cot)} FROM viec'))

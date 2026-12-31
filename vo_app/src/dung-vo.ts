@@ -3,176 +3,176 @@
 // App 0.7.0 là cửa sổ của BẢN WEB (16/11/2026, người dùng chọn "Chỉ mở bản web" — không còn máy chủ giao diện 8501, Thư mục Bá Nin, gói
 // BaNin trên máy): mở app còn phiên, hay vừa đăng nhập xong, là cửa sổ chuyển thẳng sang bản web của máy chủ trung tâm
 // (`<máy chủ>/lam-viec/` — src-tauri/src/vao.rs). Trang này chỉ hiện khi phải đăng nhập, có lỗi, đang cập nhật app, hoặc bản web xin làm
-// việc (`lamYeuCau`: đăng nhập lại, đăng xuất, cập nhật, đổi máy chủ). Tài khoản, bản app, quản trị nằm ở bản web.
+// việc (`handleRequest`: đăng nhập lại, đăng xuất, cập nhật, đổi máy chủ). Tài khoản, bản app, quản trị nằm ở bản web.
 import { reactive } from 'vue'
 import * as tauri from './tauri'
-import { chu } from './ngon-ngu'
+import { text } from './ngon-ngu'
 
 /** Máy chủ trung tâm gắn sẵn trong app (người dùng chốt 15/11/2026: "Địa chỉ máy chủ trung tâm luôn là https://129-221-140-229.sslip.io";
  *  16/11/2026 có tên miền riêng banin.id.vn → app.banin.id.vn, cùng máy chủ). Máy chưa có cài đặt (hoặc xóa trống ô địa chỉ) dùng địa chỉ
  *  này. Bản web của nó ở `/lam-viec/` (máy chủ chuyển sang banin.id.vn). */
-export const MAY_CHU_MAC_DINH = 'https://app.banin.id.vn'
-/** Địa chỉ mặc định cũ của cùng máy chủ: máy đang lưu địa chỉ này tự chuyển sang MAY_CHU_MAC_DINH lúc mở app — không phải đăng nhập lại,
- *  phần Rust chép phiên đã lưu sang địa chỉ mới (src-tauri/src/phien.rs BI_DANH). Máy đã tự đặt địa chỉ khác thì giữ nguyên. */
-export const MAY_CHU_CU = ['https://129-221-140-229.sslip.io']
+export const DEFAULT_SERVER = 'https://app.banin.id.vn'
+/** Địa chỉ mặc định cũ của cùng máy chủ: máy đang lưu địa chỉ này tự chuyển sang DEFAULT_SERVER lúc mở app — không phải đăng nhập lại,
+ *  phần Rust chép phiên đã lưu sang địa chỉ mới (src-tauri/src/phien.rs ALIASES). Máy đã tự đặt địa chỉ khác thì giữ nguyên. */
+export const OLD_SERVERS = ['https://129-221-140-229.sslip.io']
 
 /** Màn đang hiện ở trang của app. da_vao: đã chuyển sang bản web. */
-export type Man = 'dang_mo' | 'dang_nhap' | 'loi' | 'cap_nhat' | 'da_vao'
+export type Screen = 'dang_mo' | 'dang_nhap' | 'loi' | 'cap_nhat' | 'da_vao'
 
-export function taoVo() {
-  const tt = reactive({
-    man: 'dang_mo' as Man,
-    mayChu: '',
-    thietBiId: null as number | null,
+export function createShell() {
+  const state = reactive({
+    screen: 'dang_mo' as Screen,
+    server: '',
+    deviceId: null as number | null,
     /** Câu lỗi của màn loi. */
-    loi: '',
+    error: '',
     /** null: chưa đăng nhập (hoặc chưa hỏi được máy chủ). */
-    toi: null as tauri.Toi | null,
-    dangDangNhap: false,
-    loiTaiKhoan: '',
-    banNay: '',
+    currentUser: null as tauri.CurrentUser | null,
+    signingIn: false,
+    accountError: '',
+    currentVersion: '',
     /** Bản app mới hơn đang có trên máy chủ trung tâm; null = không có. */
-    banMoi: null as string | null,
-    dangCapNhat: false,
-    loiCapNhat: '',
+    newVersion: null as string | null,
+    updating: false,
+    updateError: '',
     /** Câu tiến độ lúc đang cập nhật. */
-    tienDo: '',
+    progress: '',
   })
 
-  const cau = (e: unknown) => (typeof e === 'string' ? e : chu('vo.loi_khong_luong_truoc'))
-  const caiDat = () => ({ mayChu: tt.mayChu, thietBiId: tt.thietBiId })
+  const errorMessage = (e: unknown) => (typeof e === 'string' ? e : text('vo.loi_khong_luong_truoc'))
+  const settingsSnapshot = () => ({ server: state.server, deviceId: state.deviceId })
 
   /** Mở trang: đọc cài đặt; bản web xin việc (`yeuCau` — cửa sổ vừa chuyển về đây) thì làm việc đó; không thì còn phiên → vào thẳng bản
    *  web, hết phiên → màn đăng nhập. Máy lên từ 0.6.x giữ phiên và mã thiết bị (cùng máy chủ), Thư mục Bá Nin cũ để yên. */
-  async function nap(yeuCau: tauri.YeuCauVo | null = null) {
-    const c = await tauri.docCaiDat()
-    const doi = !c.mayChu || MAY_CHU_CU.includes(c.mayChu)          // chưa có / địa chỉ mặc định cũ → địa chỉ mặc định hiện hành
-    tt.mayChu = doi ? MAY_CHU_MAC_DINH : c.mayChu
-    tt.thietBiId = c.thietBiId                                       // cùng máy chủ nên mã thiết bị vẫn dùng được
+  async function load(request: tauri.ShellRequest | null = null) {
+    const c = await tauri.readSettings()
+    const useDefault = !c.server || OLD_SERVERS.includes(c.server)          // chưa có / địa chỉ mặc định cũ → địa chỉ mặc định hiện hành
+    state.server = useDefault ? DEFAULT_SERVER : c.server
+    state.deviceId = c.deviceId                                       // cùng máy chủ nên mã thiết bị vẫn dùng được
     // ghi lại để phần Rust (vao_giao_dien, phien_trung_tam, thong_tin_app, kiem_ban_moi đọc cai_dat.json) cũng thấy địa chỉ mặc định
-    if (doi) await tauri.ghiCaiDat(caiDat())
-    tt.banNay = await tauri.banApp().catch(() => '')
-    if (yeuCau) return lamYeuCau(yeuCau)
-    await napToi()
-    if (tt.toi) await vao()
+    if (useDefault) await tauri.writeSettings(settingsSnapshot())
+    state.currentVersion = await tauri.appVersion().catch(() => '')
+    if (request) return handleRequest(request)
+    await loadCurrentUser()
+    if (state.currentUser) await enterWeb()
     // mất mạng (còn phiên trên máy — lệnh toi chỉ báo câu này khi có phiên) mà bản web đã tải sẵn bản đồ: mở thẳng trang Bản đồ đã lưu
     // (app 0.8.0 — src-tauri/src/ngoai_tuyen.rs). Chưa tải sẵn lần nào thì giữ màn đăng nhập kèm câu lỗi như cũ.
-    else if (tt.loiTaiKhoan === tauri.MAT_KET_NOI && c.banDoNgoaiTuyen) await moWeb('ban_do')
-    else tt.man = 'dang_nhap'
+    else if (state.accountError === tauri.CONNECTION_ERROR && c.offlineMapAt) await openWeb('ban_do')
+    else state.screen = 'dang_nhap'
   }
 
   /** Hỏi máy chủ trung tâm "tôi là ai" bằng phiên đã lưu; phiên hết / thiết bị bị thu hồi thì về chưa đăng nhập. */
-  async function napToi() {
-    tt.loiTaiKhoan = ''
+  async function loadCurrentUser() {
+    state.accountError = ''
     try {
-      tt.toi = await tauri.toi(tt.mayChu)
+      state.currentUser = await tauri.currentUser(state.server)
     } catch (e) {
-      tt.toi = null
-      tt.loiTaiKhoan = cau(e)
+      state.currentUser = null
+      state.accountError = errorMessage(e)
     }
   }
 
   /** Cửa sổ chuyển sang bản web của máy chủ trung tâm (`trang` 'ban_do': thẳng trang Bản đồ). */
-  async function moWeb(trang?: 'ban_do') {
-    tt.loi = ''
+  async function openWeb(page?: 'ban_do') {
+    state.error = ''
     try {
-      await (trang ? tauri.vaoGiaoDien(trang) : tauri.vaoGiaoDien())
-      tt.man = 'da_vao'
+      await (page ? tauri.openWebApp(page) : tauri.openWebApp())
+      state.screen = 'da_vao'
     } catch (e) {
-      tt.loi = cau(e)
-      tt.man = 'loi'
+      state.error = errorMessage(e)
+      state.screen = 'loi'
     }
   }
   /** Gốc bản web (App.vue gắn thẳng vào nút — tham số sự kiện chuột bỏ qua). */
-  const vao = () => moWeb()
+  const enterWeb = () => openWeb()
 
-  async function dangNhap() {
-    tt.loiTaiKhoan = ''
-    tt.dangDangNhap = true
+  async function signIn() {
+    state.accountError = ''
+    state.signingIn = true
     try {
-      const kq = await tauri.dangNhap(tt.mayChu, tt.thietBiId)
-      tt.thietBiId = kq.thiet_bi_id
-      await tauri.ghiCaiDat(caiDat())
-      await napToi()
+      const result = await tauri.signIn(state.server, state.deviceId)
+      state.deviceId = result.thiet_bi_id
+      await tauri.writeSettings(settingsSnapshot())
+      await loadCurrentUser()
     } catch (e) {
-      tt.loiTaiKhoan = cau(e)
+      state.accountError = errorMessage(e)
     } finally {
-      tt.dangDangNhap = false
+      state.signingIn = false
     }
-    if (tt.toi) await vao()
+    if (state.currentUser) await enterWeb()
   }
 
-  const huyDangNhap = () => tauri.huyDangNhap()
+  const cancelSignIn = () => tauri.cancelSignIn()
 
-  async function dangXuat() {
-    tt.loiTaiKhoan = ''
+  async function signOut() {
+    state.accountError = ''
     try {
-      await tauri.dangXuat(tt.mayChu)
+      await tauri.signOut(state.server)
     } catch (e) {
-      tt.loiTaiKhoan = cau(e)
+      state.accountError = errorMessage(e)
     }
-    await tauri.xoaBanDoNgoaiTuyen().catch(() => {})    // bản đồ đã lưu là của phiên này (bản web đã xóa dữ liệu trước khi xin)
-    tt.toi = null
-    tt.man = 'dang_nhap'
+    await tauri.clearOfflineMap().catch(() => {})    // bản đồ đã lưu là của phiên này (bản web đã xóa dữ liệu trước khi xin)
+    state.currentUser = null
+    state.screen = 'dang_nhap'
   }
 
   /** Cập nhật app (bản web xin — trang Cài đặt): cài xong app tự đóng rồi mở lại (lệnh không trả về); không có bản mới thì vào lại bản
    *  web. App 0.7.0 không còn gói mã của Thư mục Bá Nin để cập nhật. */
-  async function capNhat() {
-    tt.man = 'cap_nhat'
-    tt.loiCapNhat = ''
-    tt.dangCapNhat = true
-    tt.tienDo = chu('vo.hoi_ban_moi')
+  async function updateApp() {
+    state.screen = 'cap_nhat'
+    state.updateError = ''
+    state.updating = true
+    state.progress = text('vo.hoi_ban_moi')
     try {
-      tt.banMoi = (await tauri.kiemCapNhat(tt.mayChu)).ban_moi
-      if (tt.banMoi) {
-        tt.tienDo = chu('vo.tai_ban_moi')
-        await tauri.caiCapNhat(tt.mayChu)
+      state.newVersion = (await tauri.checkForUpdate(state.server)).ban_moi
+      if (state.newVersion) {
+        state.progress = text('vo.tai_ban_moi')
+        await tauri.installUpdate(state.server)
       }
     } catch (e) {
-      tt.loiCapNhat = cau(e)
-      tt.tienDo = ''
-      tt.dangCapNhat = false
+      state.updateError = errorMessage(e)
+      state.progress = ''
+      state.updating = false
       return
     }
-    tt.tienDo = ''
-    tt.dangCapNhat = false
-    await vao()
+    state.progress = ''
+    state.updating = false
+    await enterWeb()
   }
 
   /** Đổi địa chỉ máy chủ trung tâm (bản web xin). Rỗng = về máy chủ gắn sẵn. Có phiên ở máy chủ mới thì vào lại
    *  bản web, không thì màn đăng nhập. */
-  async function doiMayChu(diaChi: string) {
-    let moi: string
+  async function changeServer(address: string) {
+    let normalized: string
     try {
-      moi = (await tauri.kiemDiaChiMayChu(diaChi)) || MAY_CHU_MAC_DINH
+      normalized = (await tauri.validateServerAddress(address)) || DEFAULT_SERVER
     } catch (e) {
-      tt.loi = cau(e)
-      tt.man = 'loi'
+      state.error = errorMessage(e)
+      state.screen = 'loi'
       return
     }
-    if (moi !== tt.mayChu) tt.thietBiId = null          // mã thiết bị là của máy chủ cũ
-    tt.mayChu = moi
-    await tauri.ghiCaiDat(caiDat())
-    await napToi()
-    if (tt.toi) await vao()
-    else tt.man = 'dang_nhap'
+    if (normalized !== state.server) state.deviceId = null          // mã thiết bị là của máy chủ cũ
+    state.server = normalized
+    await tauri.writeSettings(settingsSnapshot())
+    await loadCurrentUser()
+    if (state.currentUser) await enterWeb()
+    else state.screen = 'dang_nhap'
   }
 
   /** Về máy chủ gắn sẵn trong app (màn đăng nhập của máy đang trỏ máy chủ khác — để không kẹt khi địa chỉ đã đổi bị sai). */
-  const veMayChuMacDinh = () => doiMayChu(MAY_CHU_MAC_DINH)
+  const useDefaultServer = () => changeServer(DEFAULT_SERVER)
 
   /** Việc bản web xin (lệnh ve_vo — cửa sổ đã chuyển về trang của app kèm ?viec=…). */
-  async function lamYeuCau(y: tauri.YeuCauVo) {
-    tt.loi = ''
-    if (y.viec === 'dang_nhap') {
-      await napToi()
-      if (tt.toi) await vao()
-      else tt.man = 'dang_nhap'
-    } else if (y.viec === 'dang_xuat') await dangXuat()
-    else if (y.viec === 'cap_nhat') await capNhat()
-    else if (y.viec === 'doi_may_chu') await doiMayChu(y.du_lieu)
+  async function handleRequest(request: tauri.ShellRequest) {
+    state.error = ''
+    if (request.task === 'dang_nhap') {
+      await loadCurrentUser()
+      if (state.currentUser) await enterWeb()
+      else state.screen = 'dang_nhap'
+    } else if (request.task === 'dang_xuat') await signOut()
+    else if (request.task === 'cap_nhat') await updateApp()
+    else if (request.task === 'doi_may_chu') await changeServer(request.data)
   }
 
-  return { tt, nap, napToi, vao, dangNhap, huyDangNhap, dangXuat, capNhat, doiMayChu, veMayChuMacDinh, lamYeuCau }
+  return { state, load, loadCurrentUser, enterWeb, signIn, cancelSignIn, signOut, updateApp, changeServer, useDefaultServer, handleRequest }
 }

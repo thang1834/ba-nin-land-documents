@@ -27,7 +27,7 @@ TIMER = {'bao-cao-ngay': 'banin-bao-cao-ngay', 'so-theo-doi-sheet': 'banin-so-th
 ENABLED_DIR = Path('/etc/systemd/system/timers.target.wants')     # `systemctl enable` đặt liên kết của timer ở đây (WantedBy=timers.target)
 
 
-def da_bat_timer(job):
+def timer_enabled(job):
     """Timer của `job` (khóa của TIMER) đã bật trên máy này — luồng nền cùng việc trong API thì thôi. Máy không có systemd: False."""
     link = ENABLED_DIR / f'{TIMER[job]}.timer'
     return link.is_symlink() or link.exists()
@@ -37,13 +37,13 @@ def _run_job(app, job):
     """Một lượt của `job` trên app đã dựng (cùng trạng thái như tiến trình API: CSDL, kho tệp, Drive)."""
     if job == 'bao-cao-ngay':
         from trung_tam import lich_bao_cao_ngay
-        lich_bao_cao_ngay.chay_luot(app)
+        lich_bao_cao_ngay.run_pass(app)
     elif job == 'so-theo-doi-sheet':
         from trung_tam import so_theo_doi_sheet
-        so_theo_doi_sheet.luot(app)
+        so_theo_doi_sheet.run_pass(app)
     else:
         from trung_tam import phan_loai_sheet
-        phan_loai_sheet.luot(app)
+        phan_loai_sheet.run_pass(app)
 
 
 def main(argv=None):
@@ -60,12 +60,12 @@ def main(argv=None):
     if (args.locality_id is not None or args.sheet is not None) and args.job != 'bao-cao-ngay':
         parser.error('--dia-ban / --sheet chỉ đi với bao-cao-ngay')
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
-    from trung_tam.ung_dung import tao_ung_dung
-    app = tao_ung_dung()
+    from trung_tam.ung_dung import create_app
+    app = create_app()
     try:
         if args.locality_id is not None:
             from trung_tam import lich_bao_cao_ngay
-            village_count = lich_bao_cao_ngay.mot_dia_ban(app, args.locality_id)
+            village_count = lich_bao_cao_ngay.one_locality(app, args.locality_id)
             print(json.dumps({'dia_ban_id': args.locality_id, 'so_thon': village_count}), flush=True)
         elif args.sheet is not None:
             from trung_tam.routers import tien_do_bao_cao_ngay as progress_router

@@ -3,7 +3,7 @@ một máy chủ giả trong tiến trình test trả lời theo kịch bản (l
 ký, /toi thiếu trường) và ghi mọi yêu cầu; bản Python (`python -m trung_tam.tho`, tiến trình riêng, không thay hàm nào) và bản Rust chạy
 cùng kịch bản, phải ra cùng mã thoát, cùng thứ tự yêu cầu / đường / thân / có Idempotency-Key (thử lại giữ đúng khóa), cùng dòng nhật
 ký trực tiếp, dừng cả cây tiến trình khi mất việc, không để lại thư mục tạm. Script của việc là file giả mang tên script được phép
-(`scripts/xuat_ban_do.py` của một gốc dự án giả: bản Rust qua BANIN_GOC, bản Python đổi hằng GOC_DU_AN lúc khởi động); vùng tạm nằm
+(`scripts/xuat_ban_do.py` của một gốc dự án giả: bản Rust qua BANIN_GOC, bản Python đổi hằng PROJECT_ROOT lúc khởi động); vùng tạm nằm
 trong thư mục có dấu và khoảng trắng ("Bá Nin tạm"), thư mục kết quả / tên file có chữ NFD. Gói `_tho.json` độc (GOI_DOC: script
 ngoài danh sách, đối số / đường dẫn ra ngoài vùng tạm): hai bản cùng từ chối bằng cùng câu, không kéo tệp, không chạy script. Cần nhị
 phân: BANIN_THO_RUST=<banin-tho.exe> (không có thì bỏ qua)."""
@@ -127,8 +127,8 @@ GOI_DOC = {
     'goi_doi_so_khong_mang': ({'doi_so': '--bo'}, 'gói vùng tạm có tham số lạ: doi_so'),
     'goi_zip_nul': ({}, 'gói vùng tạm có đường dẫn lạ: data/NUL', ['data/NUL']),
 }
-# bản Python: `python -m trung_tam.tho` với gốc dự án giả (chỉ đổi hằng GOC_DU_AN, không thay hàm nào)
-CHAY_PY = 'import sys; from pathlib import Path; from trung_tam import tho; tho.GOC_DU_AN = Path(sys.argv[1]); sys.exit(tho.main(sys.argv[2:]))'
+# bản Python: `python -m trung_tam.tho` với gốc dự án giả (chỉ đổi hằng PROJECT_ROOT, không thay hàm nào)
+CHAY_PY = 'import sys; from pathlib import Path; from trung_tam import tho; tho.PROJECT_ROOT = Path(sys.argv[1]); sys.exit(tho.main(sys.argv[2:]))'
 
 
 @pytest.fixture(scope='module')
@@ -360,11 +360,11 @@ def _hang_rust(ten, tep):
 def test_hang_so_rust_bang_python():
     """Thời gian thuê / gia hạn, nhịp và trần lô nhật ký, mã thoát đổi mã của bản Rust = trung_tam/tho.py."""
     from trung_tam import tho
-    assert _hang_rust('GIAY_THUE', 'may_chu.rs') == tho.GIAY_THUE
-    assert _hang_rust('NGHI_GIA_HAN', 'giu_viec.rs') == tho.NGHI_GIA_HAN
-    assert _hang_rust('NHIP_NHAT_KY', 'giu_viec.rs') == tho.NHIP_NHAT_KY
-    assert _hang_rust('TRAN_LO_NHAT_KY', 'giu_viec.rs') == tho.TRAN_LO_NHAT_KY
-    assert _hang_rust('TRAN_KY_TU_DONG', 'giu_viec.rs') == tho.TRAN_KY_TU_DONG
-    assert _hang_rust('GIU_NHAT_KY', 'viec.rs') == tho.GIU_NHAT_KY
-    assert _hang_rust('TRAN_WORKERS', 'viec.rs') == tho.TRAN_WORKERS
-    assert _hang_rust('MA_THOAT_DOI_MA', 'vong.rs') == tho.MA_THOAT_DOI_MA
+    assert _hang_rust('GIAY_THUE', 'may_chu.rs') == tho.LEASE_SECONDS
+    assert _hang_rust('NGHI_GIA_HAN', 'giu_viec.rs') == tho.PAUSE_EXTEND_LEASE
+    assert _hang_rust('NHIP_NHAT_KY', 'giu_viec.rs') == tho.INTERVAL_LOG
+    assert _hang_rust('TRAN_LO_NHAT_KY', 'giu_viec.rs') == tho.CAP_BATCH_LOG
+    assert _hang_rust('TRAN_KY_TU_DONG', 'giu_viec.rs') == tho.CAP_SIGN_AUTOMATIC
+    assert _hang_rust('GIU_NHAT_KY', 'viec.rs') == tho.KEEP_LOG
+    assert _hang_rust('TRAN_WORKERS', 'viec.rs') == tho.CAP_WORKERS
+    assert _hang_rust('MA_THOAT_DOI_MA', 'vong.rs') == tho.CODE_EXIT_CHANGE_CODE

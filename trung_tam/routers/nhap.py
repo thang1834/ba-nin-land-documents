@@ -76,9 +76,9 @@ from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
 from trung_tam import theo_doi as TD
 from trung_tam import tiep_nhan as TN
-from trung_tam.csdl import PHIEN, nha
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
-from trung_tam.xac_thuc import ADMIN, NguoiHienTai
+from trung_tam.csdl import SESSION, release
+from trung_tam.loi import INVALID_DATA, NOT_FOUND, ApiError
+from trung_tam.xac_thuc import ADMIN, CurrentUser
 
 router = APIRouter(prefix='/api/v1/nhap')
 IMPORT_FAILED_CODE = 'khong_nhap_duoc'
@@ -203,7 +203,7 @@ class ToVao(BaseModel):
 
 
 class LoToVao(BaseModel):
-    to: list[ToVao] = Field(min_length=1, max_length=BDT.NHIEU_TO_TOI_DA)
+    to: list[ToVao] = Field(min_length=1, max_length=BDT.MAX_MANY_SHEETS)
 
 
 class TdpVao(BaseModel):
@@ -223,38 +223,38 @@ def _run_import(func, *args, **kwargs):
     try:
         return func(*args, **kwargs)
     except SystemExit as e:
-        raise LoiApi(422, IMPORT_FAILED_CODE, str(e)) from None
+        raise ApiError(422, IMPORT_FAILED_CODE, str(e)) from None
 
 
 def _require_locality(session, id_):
-    locality = session.get(M.DiaBan, id_)
+    locality = session.get(M.Locality, id_)
     if locality is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
     return locality
 
 
 def _require_ocr_session(session, id_):
-    ocr_session = session.get(M.PhienOcr, id_)
+    ocr_session = session.get(M.OcrSession, id_)
     if ocr_session is None:
-        raise LoiApi(404, KHONG_CO, 'Không có phiên OCR này.')
+        raise ApiError(404, NOT_FOUND, 'Không có phiên OCR này.')
     return ocr_session
 
 
 def _file_store(request):
-    store = request.app.state.kho_tep
+    store = request.app.state.file_store
     if store is None:
-        raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa nhận được tệp — đặt TRUNG_TAM_KHO_TEP.')
+        raise ApiError(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa nhận được tệp — đặt TRUNG_TAM_KHO_TEP.')
     return store
 
 
 def _log_upload(session, user, object_type, locality_id, summary):
-    nhat_ky.ghi(session, user, 'day_len', object_type, locality_id, sau=summary, dia_ban_id=locality_id)
+    nhat_ky.write(session, user, 'day_len', object_type, locality_id, after=summary, locality_id=locality_id)
 
 
-def _upload_user(user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def _upload_user(user: CurrentUser = ADMIN, session: Session = SESSION):
     """Quản trị viên của tuyến ghi; lịch sử từng ô mang nguồn 'day_len' (máy thợ gọi cùng tuyến thì giữ 'ocr')."""
-    if user.thiet_bi.loai != 'tho':
-        lich_su.dat(session, nguon='day_len')
+    if user.device.loai != 'tho':
+        lich_su.set(session, source='day_len')
     return user
 
 
@@ -263,82 +263,82 @@ UPLOAD_USER = Depends(_upload_user)
 
 # ------------------------------------------------------------------------------------------------------------ địa bàn + các sổ
 @router.get('/dia-ban')
-def khai_bao(ma: str = '', user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def khai_bao(ma: str = '', user: CurrentUser = ADMIN, session: Session = SESSION):
     """Khai báo đang có của địa bàn `ma` — cùng dạng thân PUT /dia-ban nhận, để day_len --keo-khai-bao ghi về file của máy quản trị."""
-    locality = session.execute(select(M.DiaBan).where(M.DiaBan.ma == ma.strip())).scalar()
+    locality = session.execute(select(M.Locality).where(M.Locality.ma == ma.strip())).scalar()
     if locality is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    thon = session.execute(select(M.Thon).where(M.Thon.dia_ban_id == locality.id).order_by(M.Thon.thu_tu, M.Thon.id)).scalars().all()
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
+    thon = session.execute(select(M.Hamlet).where(M.Hamlet.dia_ban_id == locality.id).order_by(M.Hamlet.thu_tu, M.Hamlet.id)).scalars().all()
     return {'id': locality.id, 'ma': locality.ma, 'ten_tinh': locality.ten_tinh, 'ten_xa': locality.ten_xa, 'ma_xa': locality.ma_xa, 'cau_hinh': locality.cau_hinh or {},
             'thon': [{'ten': t.ten, 'thu_tu': t.thu_tu, 'to_ban_do': list(t.to_ban_do or []), 'thon_cu': dict(t.thon_cu or {})} for t in thon]}
 
 
 @router.put('/dia-ban')
-def dia_ban(payload: DiaBanVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def dia_ban(payload: DiaBanVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_dia_ban.rs (đổi ở đây thì đổi ở đó). Địa bàn + thôn theo file của máy quản trị. Khai báo vừa được MỘT NGƯỜI sửa trên máy chủ (trang Quản trị của bản web, app) mà bản
     gửi lên khác chỗ đó → KHÔNG ghi gì, trả thêm 'giu_may_chu' {khac, nguoi, luc} (vẫn có 'id' để lượt đẩy làm tiếp các mục khác) — trừ khi
     gửi ghi_de_khai_bao (thay bằng bản của máy quản trị, thôn chỉ có trên máy chủ bị xóa). 17/11/2026."""
     gia_tri = payload.model_dump(exclude={'thon', 'ghi_de_khai_bao'})
     ds_thon = [t.model_dump() for t in payload.thon]
-    cu = session.execute(select(M.DiaBan).where(M.DiaBan.ma == payload.ma).with_for_update()).scalar()
-    nguoi = quan_tri.nguoi_sua_khai_bao(session, cu.id) if cu is not None and not payload.ghi_de_khai_bao else None
-    khac = quan_tri.khac_khai_bao(session, cu, gia_tri, ds_thon) if nguoi else []
+    cu = session.execute(select(M.Locality).where(M.Locality.ma == payload.ma).with_for_update()).scalar()
+    nguoi = quan_tri.declaration_editor(session, cu.id) if cu is not None and not payload.ghi_de_khai_bao else None
+    khac = quan_tri.declaration_differs(session, cu, gia_tri, ds_thon) if nguoi else []
     if khac:
         return {'id': cu.id, 'dia_ban': None, 'them': [], 'sua': [], 'chi_trong_csdl': [],
                 'giu_may_chu': {'khac': khac, 'nguoi': nguoi[0], 'luc': nguoi[1].isoformat()}}
-    kq = quan_tri.ap_dia_ban(session, gia_tri, ds_thon, xoa_thua=payload.ghi_de_khai_bao)
+    kq = quan_tri.apply_locality(session, gia_tri, ds_thon, delete_parcel=payload.ghi_de_khai_bao)
     _log_upload(session, user, 'dia_ban', kq['id'], {k: kq[k] for k in ('dia_ban', 'them', 'sua', 'xoa') if k in kq})
     return kq
 
 
 @router.put('/dia-ban/{id_}/da-lam')
-def da_lam(id_: int, payload: DaLamVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def da_lam(id_: int, payload: DaLamVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_da_lam.rs (đổi ở đây thì đổi ở đó). Danh sách đã làm theo file của máy quản trị. Danh sách đang có là bản MỘT NGƯỜI vừa lưu trên máy chủ (ô Tổng hợp thửa đã xử lý của
     bản web) mà bản gửi lên khác → KHÔNG ghi, trả 'giu_may_chu' {ten, nguoi, luc} — trừ khi gửi ghi_de. 17/11/2026."""
     locality = _require_locality(session, id_)
     try:
-        dl = SS.da_lam_tu_json(payload.ten, payload.sheet, payload.dong)
+        dl = SS.done_from_json(payload.ten, payload.sheet, payload.dong)
     except (KeyError, TypeError, ValueError):
-        raise LoiApi(422, DU_LIEU_SAI, 'Danh sách đã làm gửi lên sai dạng (mỗi dòng cần số dòng, mã hoặc tờ_thửa).', truong='dong') from None
-    nguoi = None if payload.ghi_de else SS.nguoi_luu_da_lam(session, id_)
-    if nguoi and not SS.da_lam_giong(session, id_, dl):
-        ng = SS.doc_da_lam(session, id_)[1]
+        raise ApiError(422, INVALID_DATA, 'Danh sách đã làm gửi lên sai dạng (mỗi dòng cần số dòng, mã hoặc tờ_thửa).', truong='dong') from None
+    nguoi = None if payload.ghi_de else SS.done_saver(session, id_)
+    if nguoi and not SS.done_same(session, id_, dl):
+        ng = SS.read_done(session, id_)[1]
         return {'so_dong': ng.so_dong, 'giu_may_chu': {'ten': ng.ten, 'nguoi': nguoi[0], 'luc': nguoi[1].isoformat()}}
-    n = _run_import(SS.nhap_da_lam, session, locality, dl)
+    n = _run_import(SS.import_done, session, locality, dl)
     _log_upload(session, user, 'da_lam', id_, {'ten': payload.ten, 'so_dong': n})
     return {'so_dong': n}
 
 
 @router.put('/dia-ban/{id_}/ban-giao')
-def ban_giao(id_: int, payload: DongVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def ban_giao(id_: int, payload: DongVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_ban_giao.rs (đổi ở đây thì đổi ở đó)."""
-    n = _run_import(SS.nhap_so, session, _require_locality(session, id_), payload.dong, ghi_de=payload.ghi_de)
+    n = _run_import(SS.import_ledger, session, _require_locality(session, id_), payload.dong, overwrite=payload.ghi_de)
     _log_upload(session, user, 'ban_giao', id_, {'so_dong': n, 'ghi_de': payload.ghi_de})
     return {'so_dong': n}
 
 
 @router.put('/dia-ban/{id_}/so-theo-doi')
-def so_theo_doi(id_: int, payload: SoVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def so_theo_doi(id_: int, payload: SoVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_so_theo_doi.rs (đổi ở đây thì đổi ở đó)."""
-    _, T = TD.loi()
+    _, T = TD.error()
     la = [t for t in payload.theo_tab if t not in T.SHEETS_PARCEL]
     if la or not payload.theo_tab:
-        raise LoiApi(422, DU_LIEU_SAI, f'Sổ theo dõi chỉ có các sheet {", ".join(T.SHEETS_PARCEL)}.', truong='theo_tab')
-    kq = _run_import(TD.nhap_so, session, _require_locality(session, id_), payload.theo_tab, ghi_de=payload.ghi_de)
+        raise ApiError(422, INVALID_DATA, f'Sổ theo dõi chỉ có các sheet {", ".join(T.SHEETS_PARCEL)}.', truong='theo_tab')
+    kq = _run_import(TD.import_ledger, session, _require_locality(session, id_), payload.theo_tab, overwrite=payload.ghi_de)
     _log_upload(session, user, 'theo_doi', id_, {'so_dong': kq, 'ghi_de': payload.ghi_de})
     return {'so_dong': kq}
 
 
 # ------------------------------------------------------------------------------------------------------------ phiên, bảng rà soát
 @router.put('/dia-ban/{id_}/phien-ocr/{ma_phien}')
-def phien_ocr(id_: int, ma_phien: str, payload: PhienVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def phien_ocr(id_: int, ma_phien: str, payload: PhienVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     locality = _require_locality(session, id_)
-    cfg, _, _ = SS.loi()
+    cfg, _, _ = SS.error()
     if cfg.session_code_error(ma_phien) or len(ma_phien) > 120:
-        raise LoiApi(422, DU_LIEU_SAI, cfg.session_code_error(ma_phien) or 'Mã phiên dài quá 120 ký tự.', truong='ma_phien')
+        raise ApiError(422, INVALID_DATA, cfg.session_code_error(ma_phien) or 'Mã phiên dài quá 120 ký tự.', truong='ma_phien')
     ma_phien = cfg.nfc(ma_phien)
-    moi = session.execute(select(M.PhienOcr.id).where(M.PhienOcr.dia_ban_id == locality.id, M.PhienOcr.ma == ma_phien)).scalar() is None
-    ocr_session = HS.lay_phien_ocr(session, locality.id, ma_phien, payload.manifest, payload.tong_ket)
+    moi = session.execute(select(M.OcrSession.id).where(M.OcrSession.dia_ban_id == locality.id, M.OcrSession.ma == ma_phien)).scalar() is None
+    ocr_session = HS.get_ocr_session(session, locality.id, ma_phien, payload.manifest, payload.tong_ket)
     if moi or session.is_modified(ocr_session):
         _log_upload(session, user, 'phien_ocr', locality.id, {'phien': ocr_session.ma, 'moi': moi})
     session.flush()
@@ -346,40 +346,40 @@ def phien_ocr(id_: int, ma_phien: str, payload: PhienVao, user: NguoiHienTai = U
 
 
 @router.put('/phien-ocr/{id_}/bang/{ten}')
-def bang_ra_soat(id_: int, ten: str, payload: DongVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def bang_ra_soat(id_: int, ten: str, payload: DongVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_bang_ra_soat.rs (đổi ở đây thì đổi ở đó)."""
     ocr_session = _require_ocr_session(session, id_)
     if not re.fullmatch(REVIEW_TABLE_RE, ten) or len(ten) > 200:
-        raise LoiApi(422, DU_LIEU_SAI, 'Tên bảng rà soát phải dạng ra_soat….xlsx.', truong='ten')
+        raise ApiError(422, INVALID_DATA, 'Tên bảng rà soát phải dạng ra_soat….xlsx.', truong='ten')
     try:
-        dong = [RS.dong_tu_json(d) for d in payload.dong]
+        dong = [RS.row_from_json(d) for d in payload.dong]
         for d in dong:
             d['_id'], d['_ma_ho_so'] = str(d.get('_id') or ''), str(d.get('_ma_ho_so') or '')
             d.setdefault('_trang_thai', '')
     except (KeyError, TypeError, ValueError):
-        raise LoiApi(422, DU_LIEU_SAI, 'Dòng bảng rà soát gửi lên sai dạng.', truong='dong') from None
-    n = _run_import(RS.nhap_bang, session, _require_locality(session, ocr_session.dia_ban_id), ocr_session.ma, ten, dong, ghi_de=payload.ghi_de)
+        raise ApiError(422, INVALID_DATA, 'Dòng bảng rà soát gửi lên sai dạng.', truong='dong') from None
+    n = _run_import(RS.import_table, session, _require_locality(session, ocr_session.dia_ban_id), ocr_session.ma, ten, dong, overwrite=payload.ghi_de)
     _log_upload(session, user, 'ra_soat_bang', ocr_session.dia_ban_id, {'phien': ocr_session.ma, 'bang': ten, 'so_dong': n, 'ghi_de': payload.ghi_de})
     return {'so_dong': n}
 
 
 @router.get('/phien-ocr/{id_}/bang/{ten}')
-def keo_bang_ra_soat(id_: int, ten: str, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def keo_bang_ra_soat(id_: int, ten: str, user: CurrentUser = ADMIN, session: Session = SESSION):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_keo_bang.rs (đổi ở đây thì đổi ở đó).
 
     Bảng rà soát đang có trên máy chủ (người kiểm sửa ở bản web) để day_len --keo-ra-soat ghi về máy quản trị: dòng đủ cột như file
     Bước 5 đọc (bo_chay.dong_de_keo), dạng RS.dong_ra_json (18/11/2026)."""
     ocr_session = _require_ocr_session(session, id_)
-    dong = bo_chay.dong_de_keo(session, ocr_session, ten)
+    dong = bo_chay.row_to_pull(session, ocr_session, ten)
     if not dong:
-        raise LoiApi(404, KHONG_CO, f'Phiên {ocr_session.ma} chưa có bảng rà soát {ten} trên máy chủ.')
-    nhat_ky.ghi(session, user, 'tai_ve', 'ra_soat_bang', ocr_session.id, sau={'phien': ocr_session.ma, 'bang': ten, 'so_dong': len(dong)}, dia_ban_id=ocr_session.dia_ban_id)
-    return {'so_dong': len(dong), 'dong': [RS.dong_ra_json(d) for d in dong]}
+        raise ApiError(404, NOT_FOUND, f'Phiên {ocr_session.ma} chưa có bảng rà soát {ten} trên máy chủ.')
+    nhat_ky.write(session, user, 'tai_ve', 'ra_soat_bang', ocr_session.id, after={'phien': ocr_session.ma, 'bang': ten, 'so_dong': len(dong)}, locality_id=ocr_session.dia_ban_id)
+    return {'so_dong': len(dong), 'dong': [RS.row_to_json(d) for d in dong]}
 
 
 # ------------------------------------------------------------------------------------------------------------ trang Tiến độ: báo cáo, mốc
 @router.put('/dia-ban/{id_}/bao-cao')
-def bao_cao(id_: int, payload: CacBaoCaoVao, request: Request, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def bao_cao(id_: int, payload: CacBaoCaoVao, request: Request, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_bao_cao.rs (đổi ở đây thì đổi ở đó).
 
     Báo cáo Bước 5 ĐÃ XUẤT ở máy quản trị (dot/<phiên>/bao_cao/*.xlsx, báo cáo gom bao_cao_ocr/*.xlsx — day_len.bao_cao_may) → bảng
@@ -391,30 +391,30 @@ def bao_cao(id_: int, payload: CacBaoCaoVao, request: Request, user: NguoiHienTa
     from trung_tam import tep_dia_ban as TDB
     store = _file_store(request)
     _require_locality(session, id_)
-    cfg, _, _ = SS.loi()
-    thieu = sorted({b.sha256 for b in payload.bao_cao if not store.co(b.sha256)})
+    cfg, _, _ = SS.error()
+    thieu = sorted({b.sha256 for b in payload.bao_cao if not store.has_file(b.sha256)})
     if thieu:
-        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp báo cáo chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
-    cua_phien = dict(session.execute(select(M.PhienOcr.ma, M.PhienOcr.id).where(M.PhienOcr.dia_ban_id == id_)).all())
+        raise ApiError(409, 'thieu_tep', f'{len(thieu)} tệp báo cáo chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
+    cua_phien = dict(session.execute(select(M.OcrSession.ma, M.OcrSession.id).where(M.OcrSession.dia_ban_id == id_)).all())
     la = sorted({b.phien for b in payload.bao_cao if b.phien and cfg.nfc(b.phien) not in cua_phien})
     if la:
-        raise LoiApi(422, DU_LIEU_SAI, f'Chưa có phiên {", ".join(la)} trên máy chủ — đẩy phiên trước rồi mới đẩy báo cáo của nó.', truong='bao_cao')
+        raise ApiError(422, INVALID_DATA, f'Chưa có phiên {", ".join(la)} trên máy chủ — đẩy phiên trước rồi mới đẩy báo cáo của nó.', truong='bao_cao')
     kq = {'them': 0, 'sua': 0, 'khong_doi': 0, 'giu_may_chu': []}
     for b in payload.bao_cao:
         try:
             luc = datetime.fromisoformat(b.luc)
         except ValueError:
-            raise LoiApi(422, DU_LIEU_SAI, f'Giờ xuất của báo cáo {b.ten} sai dạng.', truong='bao_cao') from None
+            raise ApiError(422, INVALID_DATA, f'Giờ xuất của báo cáo {b.ten} sai dạng.', truong='bao_cao') from None
         ma_phien = cfg.nfc(b.phien)
         gia_tri = {'phien_ocr_id': cua_phien[ma_phien] if ma_phien else None, 'cac_phien': [] if ma_phien else b.cac_phien,
-                   'tep_id': TDB.tep_id(session, b.sha256, store.mo(b.sha256).stat().st_size),
+                   'tep_id': TDB.file_id(session, b.sha256, store.open_file(b.sha256).stat().st_size),
                    'kiem': {k: {a: x for a, x in v.items() if a != 'tep_id'} if k in ('thong_bao', 'xuat_ho_so') and isinstance(v, dict) else v
                             for k, v in b.kiem.items()},
-                   'tao_luc': luc.replace(tzinfo=SS.GIO_VN) if luc.tzinfo is None else luc}
+                   'tao_luc': luc.replace(tzinfo=SS.VN_TIME) if luc.tzinfo is None else luc}
         duong = f'dot/{ma_phien}/bao_cao/{b.ten}' if ma_phien else f'bao_cao_ocr/{b.ten}'
-        report = session.execute(select(M.BaoCao).where(M.BaoCao.dia_ban_id == id_, M.BaoCao.duong_dan == duong).with_for_update()).scalar()
+        report = session.execute(select(M.Report).where(M.Report.dia_ban_id == id_, M.Report.duong_dan == duong).with_for_update()).scalar()
         if report is None:
-            session.add(M.BaoCao(dia_ban_id=id_, ten=b.ten, duong_dan=duong, tham_so={'nguon': ADMIN_MACHINE_SOURCE}, **gia_tri))
+            session.add(M.Report(dia_ban_id=id_, ten=b.ten, duong_dan=duong, tham_so={'nguon': ADMIN_MACHINE_SOURCE}, **gia_tri))
             kq['them'] += 1
         elif (report.tham_so or {}).get('nguon') != ADMIN_MACHINE_SOURCE:
             kq['giu_may_chu'].append(duong)
@@ -427,12 +427,12 @@ def bao_cao(id_: int, payload: CacBaoCaoVao, request: Request, user: NguoiHienTa
         session.flush()
     if kq['them'] or kq['sua']:
         _log_upload(session, user, 'bao_cao', id_, {**kq, 'bao_cao': [b.ten for b in payload.bao_cao][:50]})
-        dong_bo.phat(session, 'sua', 'bao_cao', id_, id_, {'them': kq['them'], 'sua': kq['sua']})
+        dong_bo.emit(session, 'sua', 'bao_cao', id_, id_, {'them': kq['them'], 'sua': kq['sua']})
     return kq
 
 
 @router.put('/dia-ban/{id_}/tien-do-moc')
-def tien_do_moc(id_: int, payload: MocVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def tien_do_moc(id_: int, payload: MocVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     """Mốc chụp hàng ngày của trang Tiến độ đã chụp ở máy quản trị (file tien_do/moc_<ngày>.json — cùng nội dung core/tien_do.snapshot_content
     mà máy chủ tự chụp) → bảng tien_do_moc, để đường theo ngày của tab Theo thời gian có cả những ngày trước khi máy chủ bắt đầu chụp
     (17/11/2026). Chỉ THÊM ngày máy chủ chưa có: ngày đã có mốc trên máy chủ giữ bản máy chủ. → {'them', 'giu'}."""
@@ -442,12 +442,12 @@ def tien_do_moc(id_: int, payload: MocVao, user: NguoiHienTai = UPLOAD_USER, ses
         try:
             ngay = date.fromisoformat(ngay)
         except ValueError:
-            raise LoiApi(422, DU_LIEU_SAI, f'Ngày của mốc "{ngay}" sai dạng (yyyy-mm-dd).', truong='moc') from None
+            raise ApiError(422, INVALID_DATA, f'Ngày của mốc "{ngay}" sai dạng (yyyy-mm-dd).', truong='moc') from None
         if not isinstance(d.get('tong'), dict):
-            raise LoiApi(422, DU_LIEU_SAI, f'Mốc ngày {ngay} thiếu phần "tong".', truong='moc')
+            raise ApiError(422, INVALID_DATA, f'Mốc ngày {ngay} thiếu phần "tong".', truong='moc')
         dong.append({'dia_ban_id': id_, 'ngay': ngay, 'du_lieu': d})
-    them = len(session.execute(pg_insert(M.TienDoMoc).values(dong).on_conflict_do_nothing(index_elements=['dia_ban_id', 'ngay'])
-                             .returning(M.TienDoMoc.ngay)).all()) if dong else 0
+    them = len(session.execute(pg_insert(M.ProgressMilestone).values(dong).on_conflict_do_nothing(index_elements=['dia_ban_id', 'ngay'])
+                             .returning(M.ProgressMilestone.ngay)).all()) if dong else 0
     if them:
         _log_upload(session, user, 'tien_do_moc', id_, {'them': them, 'giu': len(dong) - them})
     return {'them': them, 'giu': len(dong) - them}
@@ -455,74 +455,74 @@ def tien_do_moc(id_: int, payload: MocVao, user: NguoiHienTai = UPLOAD_USER, ses
 
 # ------------------------------------------------------------------------------------------------------------ tệp + hồ sơ
 @router.post('/tep/thieu')
-def tep_thieu(payload: DanhSachBam, request: Request, user: NguoiHienTai = ADMIN):
+def tep_thieu(payload: DanhSachBam, request: Request, user: CurrentUser = ADMIN):
     store = _file_store(request)
     try:
-        return {'thieu': [s for s in dict.fromkeys(payload.sha256) if not store.co(s)]}
+        return {'thieu': [s for s in dict.fromkeys(payload.sha256) if not store.has_file(s)]}
     except ValueError:
-        raise LoiApi(422, DU_LIEU_SAI, 'Có sha256 sai dạng trong danh sách.', truong='sha256') from None
+        raise ApiError(422, INVALID_DATA, 'Có sha256 sai dạng trong danh sách.', truong='sha256') from None
 
 
 @router.put('/tep/{sha256}')
-async def tai_tep(sha256: str, request: Request, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+async def tai_tep(sha256: str, request: Request, user: CurrentUser = ADMIN, session: Session = SESSION):
     store = _file_store(request)
     if not re.fullmatch(r'[0-9a-f]{64}', sha256):
-        raise LoiApi(422, DU_LIEU_SAI, 'sha256 sai dạng.', truong='sha256')
-    qua_lon = LoiApi(413, 'tep_qua_lon', f'Tệp lớn hơn {MAX_FILE_BYTES // (1024 * 1024)} MB.')
+        raise ApiError(422, INVALID_DATA, 'sha256 sai dạng.', truong='sha256')
+    qua_lon = ApiError(413, 'tep_qua_lon', f'Tệp lớn hơn {MAX_FILE_BYTES // (1024 * 1024)} MB.')
     if int(request.headers.get('content-length') or 0) > MAX_FILE_BYTES:
         raise qua_lon
-    await run_in_threadpool(nha, session)                     # tệp tới 300 MB: không giữ kết nối CSDL trong lúc nhận
-    async with TL.than_tam(request, MAX_FILE_BYTES, qua_lon) as (tam, _co, _sha):   # #1029: ghi theo khúc ra tệp tạm, không gom 300 MB vào RAM
+    await run_in_threadpool(release, session)                     # tệp tới 300 MB: không giữ kết nối CSDL trong lúc nhận
+    async with TL.temp_body(request, MAX_FILE_BYTES, qua_lon) as (tam, _co, _sha):   # #1029: ghi theo khúc ra tệp tạm, không gom 300 MB vào RAM
         try:
-            co, moi = await run_in_threadpool(lambda: store.nhan(sha256, TL.cac_khuc(tam)))
+            co, moi = await run_in_threadpool(lambda: store.receive_file(sha256, TL.chunks(tam)))
         except ValueError:
-            raise LoiApi(422, 'sai_sha256', 'Nội dung tệp không khớp sha256 — tải lại tệp này.') from None
+            raise ApiError(422, 'sai_sha256', 'Nội dung tệp không khớp sha256 — tải lại tệp này.') from None
     return {'sha256': sha256, 'co': co, 'moi': moi}
 
 
 @router.put('/phien-ocr/{id_}/ho-so')
-def ho_so(id_: int, payload: LoHoSo, request: Request, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def ho_so(id_: int, payload: LoHoSo, request: Request, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     store = _file_store(request)
     ocr_session = _require_ocr_session(session, id_)
-    thieu = sorted({t.sha256 for h in payload.ho_so for t in h.tep if not store.co(t.sha256)})
+    thieu = sorted({t.sha256 for h in payload.ho_so for t in h.tep if not store.has_file(t.sha256)})
     if thieu:
-        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp của lô hồ sơ này chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
-    co_san = {h.ma: h for h in session.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == ocr_session.id,
-                                                                 M.HoSo.ma.in_([h.ma for h in payload.ho_so]))).scalars()}
+        raise ApiError(409, 'thieu_tep', f'{len(thieu)} tệp của lô hồ sơ này chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
+    co_san = {h.ma: h for h in session.execute(select(M.Dossier).where(M.Dossier.phien_ocr_id == ocr_session.id,
+                                                                 M.Dossier.ma.in_([h.ma for h in payload.ho_so]))).scalars()}
     kq = {'them': 0, 'sua': 0, 'khong_doi': 0}
     da_gap = set()
     for h in payload.ho_so:
         if h.ma in da_gap:
-            raise LoiApi(422, DU_LIEU_SAI, f'Mã hồ sơ {h.ma} có hai lần trong một lô.', truong='ho_so')
+            raise ApiError(422, INVALID_DATA, f'Mã hồ sơ {h.ma} có hai lần trong một lô.', truong='ho_so')
         da_gap.add(h.ma)
-        cac_tep = [(t.ten, t.sha256, store.mo(t.sha256).stat().st_size, t.so_trang) for t in h.tep]
-        kq[HS.ap_ho_so(session, ocr_session, co_san.get(h.ma), h.ma, h.ket_qua, cac_tep)] += 1
+        cac_tep = [(t.ten, t.sha256, store.open_file(t.sha256).stat().st_size, t.so_trang) for t in h.tep]
+        kq[HS.apply_dossier(session, ocr_session, co_san.get(h.ma), h.ma, h.ket_qua, cac_tep)] += 1
     session.flush()
-    HS.ghi_tom_tat(session, ocr_session, kq)
+    HS.write_summary(session, ocr_session, kq)
     if kq['them'] or kq['sua']:
         _log_upload(session, user, 'ho_so_phien', ocr_session.dia_ban_id, {'phien': ocr_session.ma, **kq})
     return kq
 
 
 @router.put('/dia-ban/{id_}/ho-so-quet')
-def ho_so_quet(id_: int, payload: HoSoQuetVao, request: Request, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def ho_so_quet(id_: int, payload: HoSoQuetVao, request: Request, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     from trung_tam import ho_so_quet as HQ
     store = _file_store(request)
     _require_locality(session, id_)
-    cfg, _, _ = SS.loi()
+    cfg, _, _ = SS.error()
     if cfg.unit_error(payload.don_vi):
-        raise LoiApi(422, DU_LIEU_SAI, cfg.unit_error(payload.don_vi), truong='don_vi')
-    thieu = sorted({t.sha256 for t in payload.tep if not store.co(t.sha256)})
+        raise ApiError(422, INVALID_DATA, cfg.unit_error(payload.don_vi), truong='don_vi')
+    thieu = sorted({t.sha256 for t in payload.tep if not store.has_file(t.sha256)})
     if thieu:
-        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
+        raise ApiError(409, 'thieu_tep', f'{len(thieu)} tệp chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
     try:
-        kq = HQ.ghi(session, id_, payload.loai, cfg.unit_name(payload.don_vi), [(t.duong, t.sha256, store.mo(t.sha256).stat().st_size) for t in payload.tep],
-                    user.nguoi.id, remove_others=payload.bo_khac)
+        kq = HQ.write(session, id_, payload.loai, cfg.unit_name(payload.don_vi), [(t.duong, t.sha256, store.open_file(t.sha256).stat().st_size) for t in payload.tep],
+                    user.user.id, remove_others=payload.bo_khac)
     except ValueError as e:
-        raise LoiApi(422, DU_LIEU_SAI, str(e), truong='tep') from None
+        raise ApiError(422, INVALID_DATA, str(e), truong='tep') from None
     if kq['them'] or kq['thay'] or kq['bo']:
         _log_upload(session, user, 'ho_so_quet', id_, {'loai': payload.loai, 'don_vi': payload.don_vi, **kq})
-        dong_bo.phat(session, 'sua', 'ho_so_quet', id_, id_, {'loai': payload.loai, 'don_vi': payload.don_vi, **kq})
+        dong_bo.emit(session, 'sua', 'ho_so_quet', id_, id_, {'loai': payload.loai, 'don_vi': payload.don_vi, **kq})
     return kq
 
 
@@ -558,21 +558,21 @@ class LoDonMay(BaseModel):
 
 
 def _as_vietnam_time(moment):
-    return moment.replace(tzinfo=SS.GIO_VN) if moment is not None and moment.tzinfo is None else moment
+    return moment.replace(tzinfo=SS.VN_TIME) if moment is not None and moment.tzinfo is None else moment
 
 
 def _last_form_editor(session, form):
     """(Gmail, lúc) của lần đổi đơn `d` gần nhất ngay trên máy chủ (không phải một lượt đẩy, lượt tải Word hay lượt xem tệp — BM-7) —
     câu báo giữ bản máy chủ."""
-    nk = session.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'don_dkdd', M.NhatKy.doi_tuong_id == str(form.id),
-                                              M.NhatKy.hanh_dong.notin_(('day_len', 'tai_ve', 'xem_giay_to')))
-                       .order_by(M.NhatKy.id.desc()).limit(1)).scalar()
-    nd = session.get(M.NguoiDung, nk.nguoi_dung_id) if nk is not None and nk.nguoi_dung_id else None
+    nk = session.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'don_dkdd', M.AuditLog.doi_tuong_id == str(form.id),
+                                              M.AuditLog.hanh_dong.notin_(('day_len', 'tai_ve', 'xem_giay_to')))
+                       .order_by(M.AuditLog.id.desc()).limit(1)).scalar()
+    nd = session.get(M.User, nk.nguoi_dung_id) if nk is not None and nk.nguoi_dung_id else None
     return (nd.email if nd else ''), (nk.luc if nk is not None else form.sua_luc)
 
 
 @router.put('/dia-ban/{id_}/don')
-def so_don(id_: int, payload: LoDonMay, request: Request, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def so_don(id_: int, payload: LoDonMay, request: Request, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_don_may.rs (đổi ở đây thì đổi ở đó). Sổ đơn của trang Nhập đơn trên máy quản trị (data/<địa bàn>/nhap_don/ — core/so_don; day_len.day_so_don) → bảng don_dkdd, để
     cột Theo ngày của bản web có đủ các ngày như trên máy (18/11/2026). Mỗi đơn trên máy một đơn: ma_khach = 'may_quan_tri:<id trên máy>'
     (đẩy lại không tạo trùng), GIỮ ngày lưu, giờ lưu, thôn, mã, form ({than, o_nhap, ngay_don} như bản web lưu), ký bù, tệp (PDF đơn +
@@ -595,11 +595,11 @@ def so_don(id_: int, payload: LoDonMay, request: Request, user: NguoiHienTai = U
     store = _file_store(request)
     _require_locality(session, id_)
     tep_gui = {s for v in payload.don for s in v.tep.model_dump().values() if s}
-    thieu = sorted(s for s in tep_gui if not store.co(s))
+    thieu = sorted(s for s in tep_gui if not store.has_file(s))
     if thieu:
-        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp của đơn chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
-    config, ingest, _, KT, _ = TN.loi()
-    thon_co = set(session.execute(select(M.Thon.ten).where(M.Thon.dia_ban_id == id_)).scalars())
+        raise ApiError(409, 'thieu_tep', f'{len(thieu)} tệp của đơn chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
+    config, ingest, _, KT, _ = TN.error()
+    thon_co = set(session.execute(select(M.Hamlet.ten).where(M.Hamlet.dia_ban_id == id_)).scalars())
     session.execute(text('SELECT pg_advisory_xact_lock(:a, :b)'), {'a': DK.FORM_LOCK_KEY, 'b': id_ % 2_000_000_000})   # như POST /don: so trùng mã đúng
     kq = {'them': 0, 'sua': 0, 'huy': 0, 'khong_doi': 0, 'bo_qua': 0, 'giu_may_chu': [], 'trung_ma': [], 'loi': []}
     tep_id = {}
@@ -610,10 +610,10 @@ def so_don(id_: int, payload: LoDonMay, request: Request, user: NguoiHienTai = U
             kq['loi'].append({'ma': v.ma, 'cau': KT.ERROR_CODE})
             continue
         if thon not in thon_co:
-            kq['loi'].append({'ma': ma, 'cau': f'{cap_dia_ban.thon(session.get(M.DiaBan, id_))} "{thon}" không có trong danh sách {cap_dia_ban.thon(session.get(M.DiaBan, id_))} của địa bàn trên máy chủ'})
+            kq['loi'].append({'ma': ma, 'cau': f'{cap_dia_ban.hamlet(session.get(M.Locality, id_))} "{thon}" không có trong danh sách {cap_dia_ban.hamlet(session.get(M.Locality, id_))} của địa bàn trên máy chủ'})
             continue
         ma_khach = DK.ADMIN_MACHINE_CLIENT_PREFIX + v.id
-        d = session.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.ma_khach == ma_khach).with_for_update()).scalar()
+        d = session.execute(select(M.RegistrationForm).where(M.RegistrationForm.dia_ban_id == id_, M.RegistrationForm.ma_khach == ma_khach).with_for_update()).scalar()
         may = dict((d.form or {}).get('may_quan_tri') or {}) if d is not None else {}
         if d is None and v.trang_thai == 'huy':
             kq['bo_qua'] += 1
@@ -631,8 +631,8 @@ def so_don(id_: int, payload: LoDonMay, request: Request, user: NguoiHienTai = U
                                           'ly_do': 'da_chuyen_web' if web_chuyen else 'sua_tren_may_chu'})
                 continue
         if v.trang_thai != 'huy':
-            trung = session.execute(select(M.DonDkdd).where(M.DonDkdd.dia_ban_id == id_, M.DonDkdd.khoa_ma == config.dossier_code_key(ma),
-                                                          M.DonDkdd.trang_thai != 'huy', M.DonDkdd.ma_khach != ma_khach).limit(1)).scalar()
+            trung = session.execute(select(M.RegistrationForm).where(M.RegistrationForm.dia_ban_id == id_, M.RegistrationForm.khoa_ma == config.dossier_code_key(ma),
+                                                          M.RegistrationForm.trang_thai != 'huy', M.RegistrationForm.ma_khach != ma_khach).limit(1)).scalar()
             if trung is not None:
                 kq['trung_ma'].append({'ma': ma, 'ngay': trung.ngay_luu.isoformat(), 'nguon': trung.nguon, 'tu_may': DK.la_don_may(trung)})
                 continue
@@ -640,9 +640,9 @@ def so_don(id_: int, payload: LoDonMay, request: Request, user: NguoiHienTai = U
         for loai, sha in v.tep.model_dump().items():
             if sha:
                 if sha not in tep_id:
-                    co = store.mo(sha).stat().st_size
+                    co = store.open_file(sha).stat().st_size
                     DK._record_upload(session, user, id_, sha, co)
-                    tep_id[sha] = TN.tep_id(session, sha, co)
+                    tep_id[sha] = TN.file_id(session, sha, co)
                 tep[DK.FILE_KINDS[loai][0]] = tep_id[sha]
         chuyen = None
         if v.trang_thai == 'da_chuyen':
@@ -658,7 +658,7 @@ def so_don(id_: int, payload: LoDonMay, request: Request, user: NguoiHienTai = U
                        'so_thua': v.so_thua, 'ngay_luu': v.ngay_luu, 'ky_bu_luc': _as_vietnam_time(v.ky_bu_luc), 'trang_thai': v.trang_thai,
                        'chuyen': chuyen, 'form': {**v.form, **dau}, **{c: tep.get(c) for c, _, _ in DK.FILE_KINDS.values()}}
         if d is None:
-            d = M.DonDkdd(dia_ban_id=id_, ma_khach=ma_khach, nguon='may_tinh', nguoi_dung_id=None, thiet_bi_id=user.thiet_bi.id,
+            d = M.RegistrationForm(dia_ban_id=id_, ma_khach=ma_khach, nguon='may_tinh', nguoi_dung_id=None, thiet_bi_id=user.device.id,
                           tao_luc=_as_vietnam_time(v.tao_luc), **gia_tri)
             session.add(d)
             session.flush()
@@ -671,8 +671,8 @@ def so_don(id_: int, payload: LoDonMay, request: Request, user: NguoiHienTai = U
             d.phien_ban, d.sua_luc = phien_ban, func.now()
             session.flush()
             loai_su_kien = 'sua'
-        nhat_ky.ghi(session, user, 'day_len', DK.EVENT_OBJECT, d.id, sau={'ma': ma, 'thon': thon, 'trang_thai': v.trang_thai, 'may': v.id},
-                    dia_ban_id=id_)
+        nhat_ky.write(session, user, 'day_len', DK.EVENT_OBJECT, d.id, after={'ma': ma, 'thon': thon, 'trang_thai': v.trang_thai, 'may': v.id},
+                    locality_id=id_)
         DK._publish_form_event(session, loai_su_kien, d)
     return kq
 
@@ -687,37 +687,37 @@ def _daily_report_conflict(session, id_, files):
     (17/11/2026): lần ghi gần nhất vào Báo cáo ngày của địa bàn (nhật ký 'bao_cao_ngay') là do trang web (them / sua), không phải một
     lượt đẩy ('day_len'), và file đang có khác file gửi lên → {'tep': [đường dẫn], 'nguoi', 'luc'}; không thì None."""
     from trung_tam import tep_dia_ban as TDB
-    nk = session.execute(select(M.NhatKy).where(M.NhatKy.dia_ban_id == id_, M.NhatKy.doi_tuong == 'bao_cao_ngay', M.NhatKy.hanh_dong != 'tai_ve')
-                       .order_by(M.NhatKy.id.desc()).limit(1)).scalar()
+    nk = session.execute(select(M.AuditLog).where(M.AuditLog.dia_ban_id == id_, M.AuditLog.doi_tuong == 'bao_cao_ngay', M.AuditLog.hanh_dong != 'tai_ve')
+                       .order_by(M.AuditLog.id.desc()).limit(1)).scalar()
     if nk is None or nk.hanh_dong == 'day_len':
         return None
-    khac = [d for d, sha in files if (hien := TDB.mot(session, id_, d)) is not None and hien[1] != sha]
+    khac = [d for d, sha in files if (hien := TDB.one_file(session, id_, d)) is not None and hien[1] != sha]
     if not khac:
         return None
-    nd = session.get(M.NguoiDung, nk.nguoi_dung_id) if nk.nguoi_dung_id else None
+    nd = session.get(M.User, nk.nguoi_dung_id) if nk.nguoi_dung_id else None
     return {'tep': khac, 'nguoi': nd.email if nd else '', 'luc': nk.luc.isoformat()}
 
 
 @router.put('/dia-ban/{id_}/tep')
-def tep_dia_ban(id_: int, payload: TepDiaBanVao, request: Request, nen: BackgroundTasks, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def tep_dia_ban(id_: int, payload: TepDiaBanVao, request: Request, nen: BackgroundTasks, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     from trung_tam import tep_dia_ban as TDB
     store = _file_store(request)
     _require_locality(session, id_)
-    thieu = sorted({t.sha256 for t in payload.tep if not store.co(t.sha256)})
+    thieu = sorted({t.sha256 for t in payload.tep if not store.has_file(t.sha256)})
     if thieu:
-        raise LoiApi(409, 'thieu_tep', f'{len(thieu)} tệp chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
+        raise ApiError(409, 'thieu_tep', f'{len(thieu)} tệp chưa có trong kho tệp — tải tệp lên trước.', thieu=thieu)
     try:
-        tep = [(TDB.chuan_duong(t.duong), t.sha256) for t in payload.tep]
+        tep = [(TDB.normalize_path(t.duong), t.sha256) for t in payload.tep]
     except ValueError as e:
-        raise LoiApi(422, DU_LIEU_SAI, str(e), truong='tep') from None
+        raise ApiError(422, INVALID_DATA, str(e), truong='tep') from None
     bcn = [(d, s) for d, s in tep if d.startswith(DAILY_REPORT_DIR + '/')]
     giu = None if payload.ghi_de_bao_cao_ngay else _daily_report_conflict(session, id_, bcn)
     if giu:
         tep = [x for x in tep if x not in bcn]         # giữ cả bộ file báo cáo của máy chủ (file chính + tóm tắt đi với nhau)
-    kq = TDB.ghi(session, id_, [(d, s, store.mo(s).stat().st_size) for d, s in tep], user.nguoi.id)
+    kq = TDB.write(session, id_, [(d, s, store.open_file(s).stat().st_size) for d, s in tep], user.user.id)
     if kq['them'] or kq['thay']:
         _log_upload(session, user, 'tep_dia_ban', id_, {**kq, 'tep': [d for d, _ in tep][:50]})
-        dong_bo.phat(session, 'sua', 'tep_dia_ban', id_, id_, kq)
+        dong_bo.emit(session, 'sua', 'tep_dia_ban', id_, id_, kq)
     if bcn and not giu:
         _log_upload(session, user, 'bao_cao_ngay', id_, {'tep': [d for d, _ in bcn]})    # mốc: bản đang có là bản máy quản trị đẩy lên
         from trung_tam.routers import tien_do_bao_cao_ngay as BCN_R
@@ -727,62 +727,62 @@ def tep_dia_ban(id_: int, payload: TepDiaBanVao, request: Request, nen: Backgrou
 
 # ------------------------------------------------------------------------------------------------------------ bản đồ (GĐ4)
 @router.put('/dia-ban/{id_}/ban-do/bo')
-def ban_do_bo(id_: int, payload: CacBoVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def ban_do_bo(id_: int, payload: CacBoVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     locality = _require_locality(session, id_)
     ma = [b.ma for b in payload.bo]
     if len(set(ma)) != len(ma):
-        raise LoiApi(422, DU_LIEU_SAI, 'Danh sách bộ có mã trùng.', truong='bo')
+        raise ApiError(422, INVALID_DATA, 'Danh sách bộ có mã trùng.', truong='bo')
     if payload.chinh is not None and payload.chinh not in ma:
-        raise LoiApi(422, DU_LIEU_SAI, 'Bộ chính không có trong danh sách bộ.', truong='chinh')
-    kq = BDT.ap_bo(session, locality, payload.chinh, [b.model_dump() for b in payload.bo], ghi_de=payload.ghi_de)
+        raise ApiError(422, INVALID_DATA, 'Bộ chính không có trong danh sách bộ.', truong='chinh')
+    kq = BDT.apply_set(session, locality, payload.chinh, [b.model_dump() for b in payload.bo], overwrite=payload.ghi_de)
     if kq['them'] or kq['sua'] or kq['xoa'] or kq['xoa_to']:
-        BDT.bao_doi(session, user, locality, 'day_len', {'bo': kq})
+        BDT.notify_change(session, user, locality, 'day_len', {'bo': kq})
     return kq
 
 
 @router.post('/dia-ban/{id_}/ban-do/to-khac')
-def ban_do_to_khac(id_: int, payload: ToKhacVao, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
-    return {'khac': BDT.to_khac(session, _require_locality(session, id_), payload.theo_bo)}
+def ban_do_to_khac(id_: int, payload: ToKhacVao, user: CurrentUser = ADMIN, session: Session = SESSION):
+    return {'khac': BDT.other_sheet(session, _require_locality(session, id_), payload.theo_bo)}
 
 
 @router.put('/dia-ban/{id_}/ban-do/to')
-def ban_do_to(id_: int, payload: LoToVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def ban_do_to(id_: int, payload: LoToVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     locality = _require_locality(session, id_)
     kq = {'them': 0, 'sua': 0, 'khong_doi': 0}
     for t in payload.to:
         try:
             noi_dung = base64.b64decode(t.noi_dung, validate=True)
         except (binascii.Error, ValueError):
-            raise LoiApi(422, DU_LIEU_SAI, f'Tờ {t.so_to}: nội dung không phải base64.', truong='to') from None
+            raise ApiError(422, INVALID_DATA, f'Tờ {t.so_to}: nội dung không phải base64.', truong='to') from None
         goc = {k: str((t.goc or {}).get(k) or '')[:300] for k in ('nguon', 'xuat_luc', 'sha_nguon', 'loi')} if t.goc is not None else None
-        kq[BDT.ap_to(session, locality, t.bo, t.so_to, t.sha256, noi_dung, goc)] += 1
+        kq[BDT.apply_sheet(session, locality, t.bo, t.so_to, t.sha256, noi_dung, goc)] += 1
     session.flush()
     # hậu kiểm nhầm số thửa (#1115) trên các tờ vừa đẩy, đối chiếu phân loại đang có — chỉ cảnh báo, không chặn import
-    canh_bao = BDT.canh_bao_nham_so_thua(session, locality, [(t.bo, t.so_to) for t in payload.to])
+    canh_bao = BDT.mismatch_warning_parcel_number(session, locality, [(t.bo, t.so_to) for t in payload.to])
     if kq['them'] or kq['sua']:
-        BDT.bao_doi(session, user, locality, 'day_len', {'to': kq, **({'canh_bao_nham_so_thua': canh_bao} if canh_bao['so'] else {})})
+        BDT.notify_change(session, user, locality, 'day_len', {'to': kq, **({'canh_bao_nham_so_thua': canh_bao} if canh_bao['so'] else {})})
     return {**kq, 'canh_bao_nham_so_thua': canh_bao}
 
 
 @router.put('/dia-ban/{id_}/ban-do/phan-loai')
-def ban_do_phan_loai(id_: int, payload: PhanLoaiVao, user: NguoiHienTai = UPLOAD_USER, session: Session = PHIEN):
+def ban_do_phan_loai(id_: int, payload: PhanLoaiVao, user: CurrentUser = UPLOAD_USER, session: Session = SESSION):
     """Bản Rust: rust/crates/may_chu/src/tuyen_ghi/nhap_phan_loai.rs (đổi ở đây thì đổi ở đó)."""
     locality = _require_locality(session, id_)
     tdp = [t.tdp for t in payload.tdp]
     if len(set(tdp)) != len(tdp):
-        raise LoiApi(422, DU_LIEU_SAI, 'Một TDP có hai lần trong danh sách.', truong='tdp')
-    cac_tdp, giu = BDT.giu_buoc_1_may_tho(session, locality, [t.model_dump() for t in payload.tdp])
-    kq = BDT.ap_phan_loai(session, locality, cac_tdp, payload.quy_chu)
+        raise ApiError(422, INVALID_DATA, 'Một TDP có hai lần trong danh sách.', truong='tdp')
+    cac_tdp, giu = BDT.keep_step1_worker(session, locality, [t.model_dump() for t in payload.tdp])
+    kq = BDT.apply_classification(session, locality, cac_tdp, payload.quy_chu)
     # hậu kiểm nhầm số thửa (#1115) toàn bộ tờ lớp chính với phân loại vừa thay — lượt cuối của day_len, trạng thái chốt để báo
-    canh_bao = BDT.canh_bao_nham_so_thua(session, locality)
+    canh_bao = BDT.mismatch_warning_parcel_number(session, locality)
     # 'luc' {phiên: lúc Bước 1 chạy trên máy quản trị} của các phiên vừa ghi (TDP giữ bản máy thợ không có khóa 'luc'): bảng không có
     # cột giờ — cột Xong lúc của trang Tiến độ đọc ở dòng nhật ký này (routers/tien_do._step1_times)
-    BDT.bao_doi(session, user, locality, 'day_len', {'phan_loai': kq, 'luc': {d['phien']: d['luc'] for d in cac_tdp if d.get('luc')},
+    BDT.notify_change(session, user, locality, 'day_len', {'phan_loai': kq, 'luc': {d['phien']: d['luc'] for d in cac_tdp if d.get('luc')},
                                            **({'giu_may_chu': giu} if giu else {}),
                                            **({'canh_bao_nham_so_thua': canh_bao} if canh_bao['so'] else {})})
     return {**kq, 'giu_may_chu': giu, 'canh_bao_nham_so_thua': canh_bao}
 
 
 @router.get('/dia-ban/{id_}/ban-do/quy-chu-sua')
-def ban_do_quy_chu_sua(id_: int, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
-    return BDT.ds_quy_chu_sua(session, _require_locality(session, id_))
+def ban_do_quy_chu_sua(id_: int, user: CurrentUser = ADMIN, session: Session = SESSION):
+    return BDT.owner_assignment_edit_list(session, _require_locality(session, id_))

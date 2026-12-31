@@ -9,13 +9,13 @@ from sqlalchemy import func, select, text
 
 from trung_tam import dong_bo
 from trung_tam import mo_hinh as M
-from trung_tam.quan_tri import nhap_dia_ban
+from trung_tam.quan_tri import import_locality
 from trung_tam.routers import su_kien as RSK
 
 
 @pytest.fixture
 def dia_ban(phien):
-    db = M.DiaBan(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý', ma_xa='07519')
+    db = M.Locality(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý', ma_xa='07519')
     phien.add(db)
     phien.commit()
     return db
@@ -55,7 +55,7 @@ def test_xoa_thon_dung_phien_ban_va_con_trong_nhat_ky(phien, may_khach, vao, dia
     assert may_khach.delete(f'/api/v1/thon/{t["id"]}?phien_ban=1', headers=h).status_code == 409
     assert may_khach.delete(f'/api/v1/thon/{t["id"]}?phien_ban=2', headers=h).json() == {'ok': True, 'id': t['id']}
     assert may_khach.delete(f'/api/v1/thon/{t["id"]}?phien_ban=2', headers=h).status_code == 404
-    xoa = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'xoa')).scalar_one()
+    xoa = phien.execute(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'xoa')).scalar_one()
     assert xoa.truoc == {'ten': 'Trung Tâm', 'thu_tu': 3, 'to_ban_do': [], 'thon_cu': {'Chợ Sa': ['5']}}
 
 
@@ -87,9 +87,9 @@ def test_gui_lai_cung_khoa_khong_tao_trung(phien, may_khach, vao, dia_ban):
     r2 = _them_thon(may_khach, h, dia_ban.id)
     assert r1.status_code == r2.status_code == 201 and r1.json() == r2.json()
     assert r2.headers.get('Idempotent-Replayed') == 'true' and 'Idempotent-Replayed' not in r1.headers
-    assert phien.execute(select(func.count()).select_from(M.Thon)).scalar() == 1
-    assert phien.execute(select(func.count()).select_from(M.NhatKy).where(M.NhatKy.doi_tuong == 'thon')).scalar() == 1
-    assert phien.execute(select(func.count()).select_from(M.SuKien).where(M.SuKien.doi_tuong == 'thon')).scalar() == 1
+    assert phien.execute(select(func.count()).select_from(M.Hamlet)).scalar() == 1
+    assert phien.execute(select(func.count()).select_from(M.AuditLog).where(M.AuditLog.doi_tuong == 'thon')).scalar() == 1
+    assert phien.execute(select(func.count()).select_from(M.Event).where(M.Event.doi_tuong == 'thon')).scalar() == 1
     r3 = _them_thon(may_khach, h, dia_ban.id, ten='Khác')
     assert r3.status_code == 422 and r3.json()['ma'] == 'khoa_lap_khac'
 
@@ -99,8 +99,8 @@ def test_lan_dau_loi_thi_gui_lai_duoc_lam_lai(phien, may_khach, vao, dia_ban):
     _them_thon(may_khach, h, dia_ban.id)
     hk = {**h, 'Idempotency-Key': 'k-loi'}
     assert _them_thon(may_khach, hk, dia_ban.id).status_code == 409            # trùng tên: lỗi, chỗ giữ khóa rollback theo
-    assert phien.execute(select(func.count()).select_from(M.KhoaLap).where(M.KhoaLap.khoa == 'k-loi')).scalar() == 0
-    may_khach.delete(f'/api/v1/thon/{phien.execute(select(M.Thon.id)).scalar()}?phien_ban=1', headers=h)
+    assert phien.execute(select(func.count()).select_from(M.ReplayLock).where(M.ReplayLock.khoa == 'k-loi')).scalar() == 0
+    may_khach.delete(f'/api/v1/thon/{phien.execute(select(M.Hamlet.id)).scalar()}?phien_ban=1', headers=h)
     assert _them_thon(may_khach, hk, dia_ban.id).status_code == 201
 
 
@@ -138,7 +138,7 @@ def test_su_kien_theo_quyen_va_con_tro(phien, may_khach, vao, dia_ban):
     assert ds[1]['du_lieu']['thu_tu'] == 2 and ds[1]['dia_ban_id'] == dia_ban.id and ds[0]['id'] < ds[1]['id']
     assert _su_kien(may_khach, admin, ds[0]['id'])[0]['id'] == ds[1]['id']                  # kết nối lại từ con trỏ
     assert _su_kien(may_khach, nv) == []                                                       # chưa có quyền địa bàn
-    phien.add(M.QuyenDiaBan(nguoi_dung_id=phien.execute(select(M.NguoiDung.id).where(M.NguoiDung.email == 'nv@gmail.com'))
+    phien.add(M.LocalityPermission(nguoi_dung_id=phien.execute(select(M.User.id).where(M.User.email == 'nv@gmail.com'))
                             .scalar(), dia_ban_id=dia_ban.id, vai='xem'))
     phien.commit()
     assert len(_su_kien(may_khach, nv)) == 2
@@ -153,15 +153,15 @@ def test_luong_su_kien_ping_danh_thuc_va_het_phien(phien, app_thu, vao, dia_ban,
     """Bộ sinh bất đồng bộ: im lặng → ping; sự kiện mới đánh thức ngay ở nhịp sau, sự kiện của địa bàn khác thì không tới; thiết bị bị thu
     hồi giữa chừng → het_phien rồi đóng; đóng xong không còn ai thì luồng canh tự dừng."""
     monkeypatch.setattr(RSK, 'POLL_INTERVAL_SECONDS', 0.05)
-    khac = M.DiaBan(ma='t/khac', ten_tinh='T', ten_xa='Khác')
+    khac = M.Locality(ma='t/khac', ten_tinh='T', ten_xa='Khác')
     phien.add(khac)
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
-    chuong, nha_may = app_thu.state.chuong_su_kien, app_thu.state.nha_may_phien
+    chuong, nha_may = app_thu.state.event_hub, app_thu.state.session_factory
 
     def phat(*ds):
         for i, db_id in ds:
             with nha_may.begin() as p:
-                dong_bo.phat(p, 'them', 'thu', i, db_id)
+                dong_bo.emit(p, 'them', 'thu', i, db_id)
 
     async def chay():
         luong = RSK.luong_su_kien(nha_may, chuong, h['Authorization'].split(' ', 1)[1], 0, False, ping=0.4)
@@ -189,20 +189,20 @@ def test_luong_su_kien_khong_ngu_quen_khi_su_kien_den_giua_luc_doc(phien, app_th
     """Sự kiện commit ngay SAU lần đọc mà trước khi luồng ngủ: vẫn tới ở nhịp sau."""
     monkeypatch.setattr(RSK, 'POLL_INTERVAL_SECONDS', 0.05)
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
-    nha_may, doc_that, lan = app_thu.state.nha_may_phien, RSK._read_once, []
+    nha_may, doc_that, lan = app_thu.state.session_factory, RSK._read_once, []
 
     def doc(*a):
         kq = doc_that(*a)
         if len(lan) < 5:
             lan.append(1)
             with nha_may.begin() as p:
-                dong_bo.phat(p, 'them', 'thu', len(lan), dia_ban.id)
+                dong_bo.emit(p, 'them', 'thu', len(lan), dia_ban.id)
         return kq
 
     monkeypatch.setattr(RSK, '_read_once', doc)
 
     async def chay():
-        luong = RSK.luong_su_kien(nha_may, app_thu.state.chuong_su_kien, h['Authorization'].split(' ', 1)[1], 0, False, ping=30)
+        luong = RSK.luong_su_kien(nha_may, app_thu.state.event_hub, h['Authorization'].split(' ', 1)[1], 0, False, ping=30)
         ra = [await anext(luong) for _ in range(5)]
         await luong.aclose()
         return ra
@@ -219,7 +219,7 @@ def test_luong_vao_giua_luot_hoi_cua_luong_canh_khong_bo_lo_su_kien(phien, app_t
     import threading
     monkeypatch.setattr(RSK, 'POLL_INTERVAL_SECONDS', 0.05)
     h = vao('a@gmail.com', quyen={dia_ban.id: 'xem'})
-    chuoi, nha_may, chuong = h['Authorization'].split(' ', 1)[1], app_thu.state.nha_may_phien, app_thu.state.chuong_su_kien
+    chuoi, nha_may, chuong = h['Authorization'].split(' ', 1)[1], app_thu.state.session_factory, app_thu.state.event_hub
     chan, trong_hoi, tiep, hoi_that = threading.Event(), threading.Event(), threading.Event(), chuong._poll
 
     def hoi(cac_bam):
@@ -232,11 +232,11 @@ def test_luong_vao_giua_luot_hoi_cua_luong_canh_khong_bo_lo_su_kien(phien, app_t
 
     def phat():
         with nha_may.begin() as p:
-            dong_bo.phat(p, 'them', 'thu', 1, dia_ban.id)
+            dong_bo.emit(p, 'them', 'thu', 1, dia_ban.id)
 
     def moi_nhat():
         with nha_may() as p:
-            return dong_bo.id_su_kien_moi_nhat(p)
+            return dong_bo.latest_event_id(p)
 
     async def chay():
         tu = await asyncio.to_thread(moi_nhat)
@@ -265,7 +265,7 @@ def test_luong_vao_giua_luot_hoi_cua_luong_canh_khong_bo_lo_su_kien(phien, app_t
 
 
 def test_phat_su_kien_giu_khoa_tu_van_toi_commit(phien):
-    dong_bo.phat(phien, 'them', 'thu', 1)
+    dong_bo.emit(phien, 'them', 'thu', 1)
     assert phien.execute(text("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()")).scalar() == 1
 
 
@@ -289,18 +289,18 @@ def test_nhap_dia_ban_tu_data_chay_lai_khong_trung(phien, tmp_path):
     (db_dir / 'thon.json').write_text(json.dumps(thon, ensure_ascii=False), encoding='utf-8')
     (db_dir / 'dia_ban.json').write_text(json.dumps({'ma_xa': '01234', 'ten': ['Tỉnh T', 'Xã P']}, ensure_ascii=False),
                                          encoding='utf-8')
-    kq = nhap_dia_ban(phien, 'tinh_t/xa_p', goc)
+    kq = import_locality(phien, 'tinh_t/xa_p', goc)
     assert kq == {'dia_ban': 'them', 'them': ['Thôn A', 'Thôn B'], 'sua': [], 'chi_trong_csdl': []}
-    db = phien.execute(select(M.DiaBan)).scalar_one()
+    db = phien.execute(select(M.Locality)).scalar_one()
     assert (db.ten_tinh, db.ten_xa, db.ma_xa) == ('Tỉnh T', 'Xã P', '01234')
-    a, b = phien.execute(select(M.Thon).order_by(M.Thon.thu_tu)).scalars().all()
-    assert a.to_ban_do == ['1', '2'] and b.old_village == {'Cũ Một': ['3']} and b.thu_tu == 1
-    assert nhap_dia_ban(phien, 'tinh_t/xa_p', goc) == {'dia_ban': None, 'them': [], 'sua': [], 'chi_trong_csdl': []}
+    a, b = phien.execute(select(M.Hamlet).order_by(M.Hamlet.thu_tu)).scalars().all()
+    assert a.to_ban_do == ['1', '2'] and b.thon_cu == {'Cũ Một': ['3']} and b.thu_tu == 1
+    assert import_locality(phien, 'tinh_t/xa_p', goc) == {'dia_ban': None, 'them': [], 'sua': [], 'chi_trong_csdl': []}
     thon['thon'] = ['Thôn A']
     thon['to_ban_do']['Thôn A'] = ['1', '2', '7']
     (db_dir / 'thon.json').write_text(json.dumps(thon, ensure_ascii=False), encoding='utf-8')
-    assert nhap_dia_ban(phien, 'tinh_t/xa_p', goc) == {'dia_ban': None, 'them': [], 'sua': ['Thôn A'], 'chi_trong_csdl': ['Thôn B']}
-    assert phien.execute(select(M.Thon.phien_ban).where(M.Thon.ten == 'Thôn A')).scalar() == 2
-    assert phien.execute(select(func.count()).select_from(M.SuKien)).scalar() == 4             # địa bàn + 2 thôn + 1 lần sửa
+    assert import_locality(phien, 'tinh_t/xa_p', goc) == {'dia_ban': None, 'them': [], 'sua': ['Thôn A'], 'chi_trong_csdl': ['Thôn B']}
+    assert phien.execute(select(M.Hamlet.phien_ban).where(M.Hamlet.ten == 'Thôn A')).scalar() == 2
+    assert phien.execute(select(func.count()).select_from(M.Event)).scalar() == 4             # địa bàn + 2 thôn + 1 lần sửa
     with pytest.raises(SystemExit):
-        nhap_dia_ban(phien, 'Tinh T/xa', goc)
+        import_locality(phien, 'Tinh T/xa', goc)

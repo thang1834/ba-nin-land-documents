@@ -46,7 +46,7 @@ def _validate(form, model):
 
 
 @asynccontextmanager
-async def nhan(request, model):
+async def receive(request, model):
     """Đọc form của yêu cầu (gọi SAU khi đã kiểm quyền) → model đã kiểm; ra khỏi khối thì đóng các tệp tạm của form."""
     try:
         form = await request.form()
@@ -60,18 +60,18 @@ async def nhan(request, model):
         await form.close()
 
 
-def cac_khuc(path):
-    """Đọc một tệp theo khúc 1 MiB — đưa thẳng vào KhoTep.nhan(sha, cac_khuc(f)) không gom cả tệp vào RAM."""
+def chunks(path):
+    """Đọc một tệp theo khúc 1 MiB — đưa thẳng vào FileStore.receive_file(sha, cac_khuc(f)) không gom cả tệp vào RAM."""
     with open(path, 'rb') as stream:
         while chunk := stream.read(1024 * 1024):
             yield chunk
 
 
 @asynccontextmanager
-async def than_tam(request, limit, too_large, suffix=''):
+async def temp_body(request, limit, too_large, suffix=''):
     """Thân thô của yêu cầu → (đường dẫn tệp tạm, số byte, sha256) ghi theo khúc (#1029).
 
-    Đếm byte thực khi nhận (kể cả chunked không Content-Length): vượt `limit` → ném `too_large` (LoiApi 413 của tuyến) ngay
+    Đếm byte thực khi nhận (kể cả chunked không Content-Length): vượt `limit` → ném `too_large` (ApiError 413 của tuyến) ngay
     giữa chừng, không đọc/ghi tiếp. Ngắt giữa chừng / lỗi ghi → tệp tạm vẫn bị xóa ở finally. `suffix` cho tuyến cần đuôi
     tệp thật (vd '.xlsx' để openpyxl mở thẳng tệp tạm)."""
     handle = tempfile.NamedTemporaryFile(prefix='banin_than_', suffix=suffix, delete=False)

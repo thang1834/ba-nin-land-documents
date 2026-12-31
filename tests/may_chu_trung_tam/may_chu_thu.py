@@ -54,7 +54,7 @@ def main(argv=None):
     import gia_lap
     from http_that import kiem_csdl_thu
     from trung_tam import cau_hinh, tiep_nhan
-    from trung_tam.ung_dung import tao_ung_dung
+    from trung_tam.ung_dung import create_app
 
     kiem_csdl_thu(os.environ['TRUNG_TAM_DB_URL'])
     if os.environ.get('GOOGLE_GIA'):
@@ -64,8 +64,8 @@ def main(argv=None):
     ong = os.dup(0)
     os.dup2(os.open(os.devnull, os.O_RDONLY), 0)
     threading.Thread(target=lambda: (os.read(ong, 1), os._exit(0)), daemon=True).start()
-    cau_hinh.doc_env = lambda tep=None: {}                          # chỉ biến môi trường test đặt, không lẫn cấu hình máy dev
-    tiep_nhan.loi()                                                 # nạp sys.path của scripts/
+    cau_hinh.read_env = lambda tep=None: {}                          # chỉ biến môi trường test đặt, không lẫn cấu hình máy dev
+    tiep_nhan.error()                                                 # nạp sys.path của scripts/
     from ocr import toa_do
     if os.environ.get('BANIN_THU_RAPIDOCR') != '1':                 # test_cua_rust_doc_vung.py đặt 1: RapidOCR thật (so mã đọc với cửa Rust)
         toa_do.has_rapidocr = lambda: False                          # như tests/conftest.py: không chạy model thật dù máy có cài
@@ -73,9 +73,9 @@ def main(argv=None):
     gia_lap.cai(gl, setattr)
 
     class TrangThai(State):
-        doc_ma_bia = property(lambda _: gl.lay('doc_ma') is not None)
+        read_cover_code = property(lambda _: gl.get('read_code') is not None)
 
-    app = tao_ung_dung()
+    app = create_app()
     app.state = TrangThai(app.state._state)
     uvicorn.run(ChoViecNen(app), host='127.0.0.1', port=a.cong, workers=1, log_level='warning', timeout_graceful_shutdown=2)
 

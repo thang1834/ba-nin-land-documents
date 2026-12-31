@@ -8,11 +8,11 @@ from sqlalchemy import select, text
 
 from trung_tam import mo_hinh as M
 from trung_tam import xac_thuc
-from trung_tam.loi import LoiApi
-from trung_tam.quan_tri import them_nguoi
+from trung_tam.loi import ApiError
+from trung_tam.quan_tri import add_user
 
 TB = {'ten': 'Máy văn phòng', 'loai': 'windows'}
-KIEM_GOOGLE_THAT = xac_thuc.kiem_google          # trước khi fixture google_gia thay
+KIEM_GOOGLE_THAT = xac_thuc.check_google          # trước khi fixture google_gia thay
 
 
 @pytest.fixture(autouse=True)
@@ -22,7 +22,7 @@ def google_gia(gia_lap):
 
 
 def _nguoi(phien, email, vai='nhan_vien', **kw):
-    nd = M.NguoiDung(email=email, vai=vai, **kw)
+    nd = M.User(email=email, vai=vai, **kw)
     phien.add(nd)
     phien.flush()
     return nd
@@ -51,8 +51,8 @@ def test_dang_nhap_cap_phien_chi_luu_bam(phien, may_khach):
     phien.commit()
     dn = _dang_nhap(may_khach, 'A@Gmail.com')
     assert dn['nguoi']['email'] == 'a@gmail.com' and dn['nguoi']['ho_ten'] == 'Tên Google' and len(dn['phien']) >= 40
-    pdn = phien.execute(select(M.PhienDangNhap)).scalar_one()
-    assert pdn.bam == xac_thuc.bam(dn['phien']) and dn['phien'] not in pdn.bam
+    pdn = phien.execute(select(M.LoginSession)).scalar_one()
+    assert pdn.bam == xac_thuc.hash_token(dn['phien']) and dn['phien'] not in pdn.bam
     toi = may_khach.get('/api/v1/toi', headers=_h(dn)).json()
     assert toi['nguoi']['email'] == 'a@gmail.com' and toi['thiet_bi']['ten'] == 'Máy văn phòng' and toi['quyen'] == []
 
@@ -106,9 +106,9 @@ def test_dung_lai_thiet_bi_cu_chi_khi_cua_minh_va_chua_thu_hoi(phien, may_khach)
 
 def test_kiem_google_that_chua_cau_hinh_client_bao_ro():
     """Máy chủ chưa có client ID nào (không biến môi trường, không .secrets/google_client.json) → 503 câu rõ, không gọi Google."""
-    with pytest.raises(LoiApi) as loi:
+    with pytest.raises(ApiError) as loi:
         KIEM_GOOGLE_THAT('bat-ky', ())
-    assert loi.value.status == 503 and loi.value.ma == 'chua_cau_hinh'
+    assert loi.value.status == 503 and loi.value.code == 'chua_cau_hinh'
 
 
 # ---------------------------------------------------------------------------------------------------------------- thiết bị, bản app
@@ -128,7 +128,7 @@ def test_app_cu_bi_chan_426(phien, may_khach, app_thu):
     _nguoi(phien, 'a@gmail.com')
     phien.commit()
     dn = _dang_nhap(may_khach, 'a@gmail.com')
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, ban_toi_thieu=5)
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, min_app_version=5)
     for h in ({'X-BaNin-Ban': '4'}, {'X-BaNin-Ban': 'abc'}, {'X-BaNin-Ban': ''}):
         r = may_khach.get('/api/v1/toi', headers={**_h(dn), **h})
         assert r.status_code == 426 and r.json() == {**r.json(), 'ma': 'can_cap_nhat', 'ban_toi_thieu': 5}
@@ -138,7 +138,7 @@ def test_app_cu_bi_chan_426(phien, may_khach, app_thu):
     r = may_khach.post('/api/v1/dang-nhap/google', json={'id_token': 'gia-ten:a@gmail.com', 'thiet_bi': TB}, headers={'X-BaNin-Ban': '4'})
     assert r.status_code == 426
     assert may_khach.get('/api/v1/suc-khoe').status_code == 200          # kiểm sức khỏe không cần bản app
-    assert phien.execute(select(M.ThietBi.ban_app)).scalar() in (None, 5)
+    assert phien.execute(select(M.Device.ban_app)).scalar() in (None, 5)
 
 
 # ---------------------------------------------------------------------------------------------------------------- quản trị người dùng
@@ -171,7 +171,7 @@ def test_sua_nguoi_khoa_lac_quan_409(phien, may_khach, admin):
 
 
 def test_admin_khong_tu_khoa_minh(phien, may_khach, admin):
-    toi = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'admin@gmail.com')).scalar_one()
+    toi = phien.execute(select(M.User).where(M.User.email == 'admin@gmail.com')).scalar_one()
     for thay in ({'khoa': True}, {'vai': 'nhan_vien'}):
         r = may_khach.patch(f'/api/v1/quan-tri/nguoi-dung/{toi.id}', headers=admin, json={'phien_ban': toi.phien_ban, **thay})
         assert r.status_code == 422
@@ -179,7 +179,7 @@ def test_admin_khong_tu_khoa_minh(phien, may_khach, admin):
 
 def test_quyen_dia_ban_cap_bo_va_kiem(phien, may_khach, admin):
     nd = _nguoi(phien, 'a@gmail.com')
-    db = M.DiaBan(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý')
+    db = M.Locality(ma='bac_ninh/cam_ly', ten_tinh='Bắc Ninh', ten_xa='Cẩm Lý')
     phien.add(db)
     phien.commit()
     duong = f'/api/v1/quan-tri/nguoi-dung/{nd.id}/quyen/bac_ninh/cam_ly'
@@ -188,16 +188,16 @@ def test_quyen_dia_ban_cap_bo_va_kiem(phien, may_khach, admin):
     dn = _dang_nhap(may_khach, 'a@gmail.com')
     assert may_khach.get('/api/v1/toi', headers=_h(dn)).json()['quyen'] == [{'dia_ban': 'bac_ninh/cam_ly', 'ten_xa': 'Cẩm Lý',
                                                                             'vai': 'xem'}]
-    ai = xac_thuc.NguoiHienTai(nd, phien.execute(select(M.ThietBi)).scalars().first(), 0)
-    xac_thuc.kiem_quyen(phien, ai, db.id, 'xem')
-    with pytest.raises(LoiApi) as loi:
-        xac_thuc.kiem_quyen(phien, ai, db.id, 'sua')
+    ai = xac_thuc.CurrentUser(nd, phien.execute(select(M.Device)).scalars().first(), 0)
+    xac_thuc.check_permission(phien, ai, db.id, 'xem')
+    with pytest.raises(ApiError) as loi:
+        xac_thuc.check_permission(phien, ai, db.id, 'sua')
     assert loi.value.status == 403
     assert may_khach.put(duong, headers=admin, json={'vai': 'sua'}).status_code == 200
-    xac_thuc.kiem_quyen(phien, ai, db.id, 'sua')
+    xac_thuc.check_permission(phien, ai, db.id, 'sua')
     assert may_khach.delete(duong, headers=admin).status_code == 200
-    with pytest.raises(LoiApi):
-        xac_thuc.kiem_quyen(phien, ai, db.id, 'xem')
+    with pytest.raises(ApiError):
+        xac_thuc.check_permission(phien, ai, db.id, 'xem')
     assert may_khach.delete(duong, headers=admin).status_code == 404
     assert may_khach.put(f'/api/v1/quan-tri/nguoi-dung/{nd.id}/quyen/khong/co', headers=admin, json={'vai': 'xem'}).status_code == 404
 
@@ -206,7 +206,7 @@ def test_nhat_ky_ghi_dang_nhap_va_viec_quan_tri(phien, may_khach, admin):
     nd = _nguoi(phien, 'a@gmail.com')
     phien.commit()
     may_khach.patch(f'/api/v1/quan-tri/nguoi-dung/{nd.id}', headers=admin, json={'phien_ban': 1, 'vai': 'admin'})
-    dong = phien.execute(select(M.NhatKy).order_by(M.NhatKy.id)).scalars().all()
+    dong = phien.execute(select(M.AuditLog).order_by(M.AuditLog.id)).scalars().all()
     assert [(d.hanh_dong, d.doi_tuong) for d in dong] == [('dang_nhap', 'thiet_bi'), ('sua', 'nguoi_dung')]
     assert dong[1].truoc['vai'] == 'nhan_vien' and dong[1].sau['vai'] == 'admin' and dong[1].nguoi_dung_id is not None
     assert all('bam' not in (d.sau or {}) for d in dong)
@@ -228,7 +228,7 @@ def test_dang_nhap_hong_ghi_nhat_ky(phien, may_khach, admin):
     phien.expire_all()
 
     def hong():
-        return phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'dang_nhap_hong').order_by(M.NhatKy.id)).scalars().all()
+        return phien.execute(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'dang_nhap_hong').order_by(M.AuditLog.id)).scalars().all()
     nk = hong()
     assert [(n.email, n.sau['cach'], n.sau['ly_do']) for n in nk] == [
         ('la@gmail.com', 'google', 'chua_duoc_cap'), (None, 'google', 'token_sai'), (None, 'google', 'token_sai'),
@@ -244,49 +244,49 @@ def test_dang_nhap_hong_ghi_nhat_ky(phien, may_khach, admin):
 
 # ---------------------------------------------------------------------------------------------------------------- lệnh quản trị
 def test_lenh_them_admin_dau_tien(phien):
-    nd, da_co = them_nguoi(phien, ' Sep@Gmail.com ', 'Sếp', 'admin')
+    nd, da_co = add_user(phien, ' Sep@Gmail.com ', 'Sếp', 'admin')
     assert not da_co and nd.email == 'sep@gmail.com' and nd.vai == 'admin'
     nd.khoa = True
     phien.flush()
-    nd2, da_co = them_nguoi(phien, 'sep@gmail.com', vai='admin')
+    nd2, da_co = add_user(phien, 'sep@gmail.com', role='admin')
     assert da_co and nd2.id == nd.id and not nd2.khoa and nd2.ho_ten == 'Sếp' and nd2.phien_ban == 2
-    nk = phien.execute(select(M.NhatKy).order_by(M.NhatKy.id)).scalars().all()
+    nk = phien.execute(select(M.AuditLog).order_by(M.AuditLog.id)).scalars().all()
     assert [d.hanh_dong for d in nk] == ['them', 'sua'] and nk[0].nguoi_dung_id is None
     with pytest.raises(SystemExit):
-        them_nguoi(phien, 'x@gmail.com', vai='sep')
+        add_user(phien, 'x@gmail.com', role='sep')
 
 
 # ---------------------------------------------------------------------------------------------------------------- lệnh máy chủ
 def test_lenh_quyen_khoa_va_thu_hoi_thiet_bi_co_hieu_luc_ngay(phien, may_khach, admin):
     """Lệnh quản trị trên máy chủ (docs/quan-tri-may-chu.md mục 2): quyền địa bàn, khóa người, thu hồi thiết bị — như tuyến admin."""
     from trung_tam import quan_tri as QT
-    db = M.DiaBan(ma='tinh_thu/xa_thu', ten_tinh='Tỉnh', ten_xa='Xã')
+    db = M.Locality(ma='tinh_thu/xa_thu', ten_tinh='Tỉnh', ten_xa='Xã')
     phien.add(db)
     _nguoi(phien, 'nv@gmail.com')
     phien.commit()
     h = _h(_dang_nhap(may_khach, 'nv@gmail.com'))
     assert may_khach.get(f'/api/v1/dia-ban/{db.id}/thon', headers=h).status_code == 403
-    assert 'quyền xem' in QT.dat_quyen(phien, 'NV@gmail.com', 'tinh_thu/xa_thu', 'xem')
+    assert 'quyền xem' in QT.set_permission(phien, 'NV@gmail.com', 'tinh_thu/xa_thu', 'xem')
     phien.commit()
     assert may_khach.get(f'/api/v1/dia-ban/{db.id}/thon', headers=h).status_code == 200
-    assert 'Đã bỏ' in QT.dat_quyen(phien, 'nv@gmail.com', 'tinh_thu/xa_thu', 'bo')
+    assert 'Đã bỏ' in QT.set_permission(phien, 'nv@gmail.com', 'tinh_thu/xa_thu', 'bo')
     phien.commit()
     assert may_khach.get(f'/api/v1/dia-ban/{db.id}/thon', headers=h).status_code == 403
     with pytest.raises(SystemExit):
-        QT.dat_quyen(phien, 'khong@gmail.com', 'tinh_thu/xa_thu', 'xem')
+        QT.set_permission(phien, 'khong@gmail.com', 'tinh_thu/xa_thu', 'xem')
 
-    (tb, email), = [x for x in QT.ds_thiet_bi(phien) if x[1] == 'nv@gmail.com']
-    assert 'Đã thu hồi' in QT.thu_hoi_thiet_bi(phien, tb.id)
+    (tb, email), = [x for x in QT.device_list(phien) if x[1] == 'nv@gmail.com']
+    assert 'Đã thu hồi' in QT.revoke_device(phien, tb.id)
     phien.commit()
     assert may_khach.get('/api/v1/toi', headers=h).status_code == 401
-    assert not [x for x in QT.ds_thiet_bi(phien) if x[1] == 'nv@gmail.com']
-    assert [x for x in QT.ds_thiet_bi(phien, 'nv@gmail.com', ca_da_thu_hoi=True)]
+    assert not [x for x in QT.device_list(phien) if x[1] == 'nv@gmail.com']
+    assert [x for x in QT.device_list(phien, 'nv@gmail.com', case_already_revoke=True)]
 
     h2 = _h(_dang_nhap(may_khach, 'nv@gmail.com'))
-    assert 'Đã khóa' in QT.khoa_nguoi(phien, 'nv@gmail.com')
+    assert 'Đã khóa' in QT.lock_user(phien, 'nv@gmail.com')
     phien.commit()
     assert may_khach.get('/api/v1/toi', headers=h2).status_code == 403            # người bị khóa: chua_duoc_cap
     with pytest.raises(SystemExit, match='admin cuối cùng'):
-        QT.khoa_nguoi(phien, 'admin@gmail.com')
-    hanh_dong = [n.hanh_dong for n in phien.execute(select(M.NhatKy).where(M.NhatKy.nguoi_dung_id.is_(None))).scalars()]
+        QT.lock_user(phien, 'admin@gmail.com')
+    hanh_dong = [n.hanh_dong for n in phien.execute(select(M.AuditLog).where(M.AuditLog.nguoi_dung_id.is_(None))).scalars()]
     assert {'cap_quyen', 'bo_quyen', 'thu_hoi', 'sua'} <= set(hanh_dong)

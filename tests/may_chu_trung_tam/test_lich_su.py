@@ -15,17 +15,17 @@ from . import http_that
 
 @pytest.fixture
 def po(phien):
-    db = M.DiaBan(ma='bac_ninh/x', ten_tinh='Bắc Ninh', ten_xa='Xã X')
+    db = M.Locality(ma='bac_ninh/x', ten_tinh='Bắc Ninh', ten_xa='Xã X')
     phien.add(db)
     phien.flush()
-    po = M.PhienOcr(dia_ban_id=db.id, ma='p')
+    po = M.OcrSession(dia_ban_id=db.id, ma='p')
     phien.add(po)
     phien.flush()
     return po
 
 
 def _dong(phien, po, ma_dong='HS1#1', **kw):
-    d = M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=ma_dong, ma_ho_so=ma_dong.split('#')[0], gia_tri={'C': 'a', 'V': '1'},
+    d = M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=ma_dong, ma_ho_so=ma_dong.split('#')[0], gia_tri={'C': 'a', 'V': '1'},
                      may={'_rel': 'x'}, **kw)
     phien.add(d)
     phien.flush()
@@ -33,7 +33,7 @@ def _dong(phien, po, ma_dong='HS1#1', **kw):
 
 
 def _ls(phien, bang='ra_soat_dong'):
-    return phien.execute(select(M.LichSu).where(M.LichSu.bang == bang).order_by(M.LichSu.id)).scalars().all()
+    return phien.execute(select(M.History).where(M.History.bang == bang).order_by(M.History.id)).scalars().all()
 
 
 def _quen(phien):
@@ -45,9 +45,9 @@ def _quen(phien):
 def test_them_sua_xoa_dong_ra_soat(phien, po):
     _quen(phien)
     d = _dong(phien, po)
-    phien.execute(update(M.RaSoatDong).where(M.RaSoatDong.id == d.id).values(gia_tri={'C': 'b', 'W': '2'}, trang_thai='Đã kiểm', phien_ban=2))
-    phien.execute(update(M.RaSoatDong).where(M.RaSoatDong.id == d.id).values(phien_ban=3))              # không ô nào đổi: không ghi
-    phien.execute(delete(M.RaSoatDong).where(M.RaSoatDong.id == d.id))
+    phien.execute(update(M.ReviewRow).where(M.ReviewRow.id == d.id).values(gia_tri={'C': 'b', 'W': '2'}, trang_thai='Đã kiểm', phien_ban=2))
+    phien.execute(update(M.ReviewRow).where(M.ReviewRow.id == d.id).values(phien_ban=3))              # không ô nào đổi: không ghi
+    phien.execute(delete(M.ReviewRow).where(M.ReviewRow.id == d.id))
     them, sua, xoa = _ls(phien)
     assert (them.viec, them.truoc, them.ma, them.ma_ho_so, them.nhom, them.phien_ocr_id, them.dia_ban_id, them.ban_ghi_id) == (
         'them', None, 'HS1#1', 'HS1', 'ra_soat.xlsx', po.id, po.dia_ban_id, d.id)
@@ -62,27 +62,27 @@ def test_them_sua_xoa_dong_ra_soat(phien, po):
 @pytest.mark.chi_python('thử trung_tam.lich_su trên phiên của test')
 def test_ngu_canh_theo_phien_va_bo_them(phien, po, vao):
     vao('a@gmail.com', quyen={po.dia_ban_id: 'sua'})
-    nd = phien.execute(select(M.NguoiDung).where(M.NguoiDung.email == 'a@gmail.com')).scalar_one()
-    tb = phien.execute(select(M.ThietBi).where(M.ThietBi.nguoi_dung_id == nd.id)).scalars().first()
-    from trung_tam.xac_thuc import NguoiHienTai
+    nd = phien.execute(select(M.User).where(M.User.email == 'a@gmail.com')).scalar_one()
+    tb = phien.execute(select(M.Device).where(M.Device.nguoi_dung_id == nd.id)).scalars().first()
+    from trung_tam.xac_thuc import CurrentUser
     _quen(phien)
-    lich_su.dat(phien, NguoiHienTai(nd, tb, 0), nguon='gop')
+    lich_su.set(phien, CurrentUser(nd, tb, 0), source='gop')
     d = _dong(phien, po)
-    lich_su.dat(phien, nguon='tu_dong')
-    nhat_ky.ghi(phien, None, 'sua', 'ra_soat_dong', d.id, truoc={'ma_dong': 'HS1#1'}, sau={'C': 'x'}, dia_ban_id=po.dia_ban_id)
+    lich_su.set(phien, source='tu_dong')
+    nhat_ky.write(phien, None, 'sua', 'ra_soat_dong', d.id, before={'ma_dong': 'HS1#1'}, after={'C': 'x'}, locality_id=po.dia_ban_id)
     phien.flush()
     ls = _ls(phien)[-1]
     assert (ls.nguon, ls.email, ls.nguoi_dung_id, ls.thiet_bi_id) == ('gop', 'a@gmail.com', nd.id, tb.id)
-    nk = phien.execute(select(M.NhatKy).order_by(M.NhatKy.id.desc()).limit(1).execution_options(populate_existing=True)).scalar_one()
+    nk = phien.execute(select(M.AuditLog).order_by(M.AuditLog.id.desc()).limit(1).execution_options(populate_existing=True)).scalar_one()
     assert (nk.nguon, nk.email, nk.ma, nk.luot) == ('tu_dong', 'a@gmail.com', 'HS1#1', ls.luot)
-    lich_su.dat(phien, bo_them=True)
+    lich_su.set(phien, remove_add=True)
     n = len(_ls(phien))
     d2 = _dong(phien, po, 'HS2#1')
     assert len(_ls(phien)) == n
-    phien.execute(update(M.RaSoatDong).where(M.RaSoatDong.id == d2.id).values(ghi_chu='x'))        # chỉ bỏ dòng thêm, lần sửa vẫn ghi
+    phien.execute(update(M.ReviewRow).where(M.ReviewRow.id == d2.id).values(ghi_chu='x'))        # chỉ bỏ dòng thêm, lần sửa vẫn ghi
     assert [x.viec for x in _ls(phien)[n:]] == ['sua']
     with pytest.raises(ValueError):
-        lich_su.dat(phien, nguon='la')
+        lich_su.set(phien, source='la')
 
 
 def test_luu_o_ra_soat_mang_nguoi_va_cung_luot_voi_nhat_ky(phien, may_khach, vao, po):
@@ -96,16 +96,16 @@ def test_luu_o_ra_soat_mang_nguoi_va_cung_luot_voi_nhat_ky(phien, may_khach, vao
     phien.expire_all()
     ls = _ls(phien)[-1]
     assert (ls.viec, ls.email, ls.nguon, ls.sau['ghi_chu'], ls.truoc.get('ghi_chu')) == ('sua', 'b@gmail.com', 'tay', 'ghi', '')
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'ra_soat_dong')).scalar_one()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'ra_soat_dong')).scalar_one()
     assert (nk.luot, nk.email, nk.nguon, nk.ma) == (ls.luot, 'b@gmail.com', 'tay', 'HS1#1')
     assert len(ls.luot) == 32
 
 
 def test_ba_bang_khac(phien, po):
     db = po.dia_ban_id
-    t = M.TheoDoiThua(dia_ban_id=db, tab='THEO DÕI', ma_to_thua='1_2', thu_tu=0, gia_tri={'Tên chủ': 'x'})
-    q = M.QuyChuSua(dia_ban_id=db, ma_to_thua='1_2', gia_tri={'Tên chủ': 'x'})
-    don = M.DonDkdd(dia_ban_id=db, ma_khach='k', ma='D1', khoa_ma='d1', thon='T', ngay_luu=date(2026, 11, 23), nguon='may_tinh', form={'than': {'a': 1}})
+    t = M.ParcelTracking(dia_ban_id=db, tab='THEO DÕI', ma_to_thua='1_2', thu_tu=0, gia_tri={'Tên chủ': 'x'})
+    q = M.OwnerAssignmentEdit(dia_ban_id=db, ma_to_thua='1_2', gia_tri={'Tên chủ': 'x'})
+    don = M.RegistrationForm(dia_ban_id=db, ma_khach='k', ma='D1', khoa_ma='d1', thon='T', ngay_luu=date(2026, 11, 23), nguon='may_tinh', form={'than': {'a': 1}})
     phien.add_all([t, q, don])
     phien.flush()
     t.gia_tri, t.khoa_tim, q.gia_tri, don.form, don.trang_thai = {'Tên chủ': 'y'}, 'y', {'Tên chủ': 'x', 'Ghi chú': 'g'}, {'than': {'a': 2}}, 'huy'
@@ -121,7 +121,7 @@ def test_ba_bang_khac(phien, po):
 def test_chi_them(phien, po, cau):
     phien.execute(text("SELECT set_config('banin.don_nhat_ky', '', true)"))
     _dong(phien, po)
-    nhat_ky.ghi(phien, None, 'sua', 'x')
+    nhat_ky.write(phien, None, 'sua', 'x')
     phien.flush()
     with pytest.raises(DBAPIError) as e, phien.begin_nested():
         phien.execute(text(cau))
@@ -132,14 +132,14 @@ def test_chi_them(phien, po, cau):
 
 
 def test_xoa_nguoi_va_dia_ban_khong_mat_ten_trong_nhat_ky(phien, po):
-    nd = M.NguoiDung(email='mat@gmail.com')
+    nd = M.User(email='mat@gmail.com')
     phien.add(nd)
     phien.flush()
-    nk = M.NhatKy(nguoi_dung_id=nd.id, dia_ban_id=po.dia_ban_id, hanh_dong='sua', doi_tuong='x')
+    nk = M.AuditLog(nguoi_dung_id=nd.id, dia_ban_id=po.dia_ban_id, hanh_dong='sua', doi_tuong='x')
     phien.add(nk)
     phien.flush()
-    phien.execute(delete(M.NguoiDung).where(M.NguoiDung.id == nd.id))
-    phien.execute(delete(M.DiaBan).where(M.DiaBan.id == po.dia_ban_id))
+    phien.execute(delete(M.User).where(M.User.id == nd.id))
+    phien.execute(delete(M.Locality).where(M.Locality.id == po.dia_ban_id))
     phien.refresh(nk)
     assert (nk.email, nk.nguoi_dung_id, nk.dia_ban_id) == ('mat@gmail.com', nd.id, po.dia_ban_id)
 
@@ -186,7 +186,7 @@ def test_nang_cap_noi_lich_su_cu(phien, po, ket_noi):
     migration: email/nguon trùng, luot khác dạng 'nk'||id — test KHÔNG assert luot nên không ảnh hưởng). INSERT vào lich_su trực tiếp
     không chạm trigger lich_su_ghi (trigger đó chỉ gắn trên ra_soat_dong / theo_doi_thua / quy_chu_sua / don_dkdd)."""
     _quen(phien)
-    lich_su.dat(phien, bo_them=True)
+    lich_su.set(phien, remove_add=True)
     d = _dong(phien, po)
     phien.flush()
     phien.commit()

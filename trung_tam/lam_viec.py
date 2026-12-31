@@ -39,30 +39,30 @@ from trung_tam import bo_chay, buoc_1, buoc_2, so_nen, viec_tam
 from trung_tam import tiep_nhan as INTAKE
 from trung_tam import mo_hinh as MODELS
 from trung_tam import viec as V
-from trung_tam.cau_hinh import CauHinh
-from trung_tam.csdl import tao_engine, tao_nha_may
+from trung_tam.cau_hinh import Config
+from trung_tam.csdl import create_db_engine, create_factory
 from trung_tam import kho_drive
-from trung_tam.loi import LoiApi
+from trung_tam.loi import ApiError
 from trung_tam.routers import tien_do_bao_cao_ngay as DAILY_REPORT
 
-CAC_LOAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC, buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, INTAKE.LOAI_VIEC_BIA, INTAKE.LOAI_VIEC_GT, DAILY_REPORT.SHEET_JOB_KIND,
-            INTAKE.LOAI_VIEC_XOA_ANH)
-LAN_DAI = (bo_chay.LOAI_VIEC, buoc_1.LOAI_VIEC)
-LAN_NGAN = (buoc_2.LOAI_VIEC, so_nen.LOAI_VIEC, INTAKE.LOAI_VIEC_BIA, INTAKE.LOAI_VIEC_GT, DAILY_REPORT.SHEET_JOB_KIND, INTAKE.LOAI_VIEC_XOA_ANH)
+ALL_KIND = (bo_chay.JOB_KIND, buoc_1.JOB_KIND, buoc_2.JOB_KIND, so_nen.JOB_KIND, INTAKE.JOB_KIND_COVER, INTAKE.JOB_KIND_GT, DAILY_REPORT.SHEET_JOB_KIND,
+            INTAKE.JOB_KIND_DELETE_IMAGE)
+LONG_LANE = (bo_chay.JOB_KIND, buoc_1.JOB_KIND)
+SHORT_LANE = (buoc_2.JOB_KIND, so_nen.JOB_KIND, INTAKE.JOB_KIND_COVER, INTAKE.JOB_KIND_GT, DAILY_REPORT.SHEET_JOB_KIND, INTAKE.JOB_KIND_DELETE_IMAGE)
 SCAN_SECONDS = 60
 logger = logging.getLogger('trung_tam.lam_viec')
 
 
-class Dung(BaseException):
+class Stop(BaseException):
     """SIGTERM tới giữa chừng: thoát khỏi việc đang làm. BaseException để `except Exception` trong thân việc (báo lỗi việc) không bắt."""
 
 
 def _raise_stop(signum, _frame):
     signal.signal(signum, signal.SIG_IGN)            # tín hiệu thứ hai (systemd gửi lại, Ctrl+C lần nữa) không cắt ngang lúc đang trả việc
-    raise Dung()
+    raise Stop()
 
 
-def dat_tin_hieu():
+def set_signal():
     """SIGTERM (và SIGBREAK của Windows — Ctrl+Break, để thử trên máy) → ném Dung ở luồng chính."""
     for name in ('SIGTERM', 'SIGBREAK'):
         if hasattr(signal, name):
@@ -73,67 +73,67 @@ def _return_to_queue(session_factory, job_id, claim):
     """Trả việc đang giữ về hàng (viec.tra_lai). Hỏng thì chỉ ghi nhật ký: việc sẽ về hàng khi hết hạn thuê."""
     try:
         with session_factory.begin() as session:
-            if V.tra_lai(session, None, job_id, claim):
+            if V.return_back(session, None, job_id, claim):
                 logger.warning('việc %s: dừng giữa chừng — đã trả về hàng đợi', job_id)
     except Exception:                                   # noqa: BLE001 — đang thoát: không được che lỗi gốc
         logger.exception('việc %s: không trả được về hàng đợi', job_id)
 
 
-def lam_mot_viec(session_factory, store, run_step=None, cac_loai=CAC_LOAI):
+def run_one_job(session_factory, store, run_step=None, all_kind=ALL_KIND):
     """Nhận một việc thuộc `cac_loai` và làm xong nó → 'xong' | 'loi' | 'mat_viec', hoặc None khi hàng đợi không có gì cho máy chủ.
     run_step: hàm chạy script thay cho bản thật của loại việc nhận được (test)."""
     claimed = None
     try:
         with session_factory.begin() as session:
-            job = V.nhan(session, None, cac_loai, giay_thue=bo_chay.GIAY_THUE)
+            job = V.receive(session, None, all_kind, lease_seconds=bo_chay.LEASE_SECONDS)
             if job is None:
                 return None
             claimed = job.id, job.so_lan_nhan, job.loai
         logger.info('nhận việc %s loại %s (lần %s)', *claimed)
-        return lam_da_nhan(session_factory, store, *claimed, run_step)
-    except (Dung, KeyboardInterrupt):
+        return run_claimed(session_factory, store, *claimed, run_step)
+    except (Stop, KeyboardInterrupt):
         if claimed:
             _return_to_queue(session_factory, *claimed[:2])
         raise
 
 
-def lam_da_nhan(session_factory, store, job_id, claim, kind, run_step=None):
+def run_claimed(session_factory, store, job_id, claim, kind, run_step=None):
     """Làm việc `job_id` mà máy làm việc của máy chủ đã nhận (lần nhận `claim`) → 'xong' | 'loi' | 'mat_viec'. Dừng giữa chừng
     (Dung / Ctrl+C) → trả việc về hàng rồi ném tiếp."""
     try:
-        if kind == buoc_1.LOAI_VIEC:
-            result = buoc_1.lam(session_factory, store, job_id, claim, run_step)
-        elif kind == buoc_2.LOAI_VIEC:
-            result = buoc_2.lam(session_factory, store, job_id, claim, run_step)
-        elif kind == so_nen.LOAI_VIEC:
-            result = so_nen.lam(session_factory, store, job_id, claim, run_step)
-        elif kind == INTAKE.LOAI_VIEC_BIA:
-            result = INTAKE.lam_doc_bia(session_factory, store, job_id, claim)
-        elif kind == INTAKE.LOAI_VIEC_GT:
-            result = INTAKE.lam_do_gt(session_factory, store, job_id, claim)
-        elif kind == INTAKE.LOAI_VIEC_XOA_ANH:
-            result = INTAKE.lam_xoa_anh(session_factory, store, job_id, claim)
+        if kind == buoc_1.JOB_KIND:
+            result = buoc_1.run(session_factory, store, job_id, claim, run_step)
+        elif kind == buoc_2.JOB_KIND:
+            result = buoc_2.run(session_factory, store, job_id, claim, run_step)
+        elif kind == so_nen.JOB_KIND:
+            result = so_nen.run(session_factory, store, job_id, claim, run_step)
+        elif kind == INTAKE.JOB_KIND_COVER:
+            result = INTAKE.run_read_cover(session_factory, store, job_id, claim)
+        elif kind == INTAKE.JOB_KIND_GT:
+            result = INTAKE.run_gt_measure(session_factory, store, job_id, claim)
+        elif kind == INTAKE.JOB_KIND_DELETE_IMAGE:
+            result = INTAKE.run_delete_image(session_factory, store, job_id, claim)
         elif kind == DAILY_REPORT.SHEET_JOB_KIND:
             result = DAILY_REPORT.lam_dong_bo(session_factory, store, job_id, claim)
         else:
-            result = bo_chay.lam_bao_cao(session_factory, store, job_id, claim, run_step or bo_chay.chay_buoc_5)
-    except LoiApi as error:                         # việc bị hủy / máy khác đã nhận trong lúc làm: bỏ kết quả
-        logger.warning('việc %s: %s', job_id, error.loi)
+            result = bo_chay.make_report(session_factory, store, job_id, claim, run_step or bo_chay.run_step5)
+    except ApiError as error:                         # việc bị hủy / máy khác đã nhận trong lúc làm: bỏ kết quả
+        logger.warning('việc %s: %s', job_id, error.message)
         return 'mat_viec'
-    except (Dung, KeyboardInterrupt):
+    except (Stop, KeyboardInterrupt):
         _return_to_queue(session_factory, job_id, claim)
         raise
     logger.info('việc %s: %s', job_id, result)
     return result
 
 
-def quet(session_factory, store=None):
+def scan(session_factory, store=None):
     """Một lượt quét hàng đợi (viec.tra_qua_han) rồi dọn thư mục tạm của việc máy thợ (viec_tam.don: việc đọc phiếu chờ quá giờ → lỗi,
     tệp <kho>/.viec_tam/ không còn việc nào giữ thì xóa) → số việc đã đổi; hỏng (CSDL bận…) thì ghi nhật ký, lượt sau quét lại."""
     try:
         with session_factory.begin() as session:
-            changed = V.tra_qua_han(session)
-        changed += viec_tam.don(session_factory, getattr(store, 'goc', None))
+            changed = V.return_overdue(session)
+        changed += viec_tam.clean(session_factory, getattr(store, 'root', None))
     except Exception:                                   # noqa: BLE001 — quét hỏng không được làm chết vòng nhận việc
         logger.exception('quét hàng đợi hỏng')
         return 0
@@ -142,52 +142,52 @@ def quet(session_factory, store=None):
     return changed
 
 
-def vong(session_factory, store, cac_loai, mot_lan=False, idle_seconds=5):
+def loop(session_factory, store, all_kind, one_time=False, idle_seconds=5):
     """Vòng nhận việc của một làn: quét mỗi SCAN_SECONDS giây (lượt đầu quét ngay), nhận – làm lần lượt; hàng đợi trống → mot_lan thì
     thôi, không thì nghỉ `idle_seconds` giây."""
     last_scan = None
     while True:
         if last_scan is None or time.monotonic() - last_scan >= SCAN_SECONDS:
-            quet(session_factory, store)
+            scan(session_factory, store)
             last_scan = time.monotonic()
-        if lam_mot_viec(session_factory, store, cac_loai=cac_loai) is None:
-            if mot_lan:
+        if run_one_job(session_factory, store, all_kind=all_kind) is None:
+            if one_time:
                 return
             time.sleep(idle_seconds)
 
 
-class LanNgan:
+class ShortLane:
     """Tiến trình con làm làn ngắn (`--chi-viec-ngan`); một luồng trông nó: chết (CSDL vừa khởi động lại…) thì mở lại sau NGHI_MO_LAI
     giây — kể cả lúc làn dài đang bận một báo cáo Bước 5 dài."""
-    NGHI_MO_LAI = 5
+    PAUSE_REOPEN = 5
 
-    def __init__(self, idle_seconds, lenh=None):
-        self._command = lenh or [sys.executable, '-m', 'trung_tam.lam_viec', '--chi-viec-ngan', '--nghi', str(idle_seconds)]
+    def __init__(self, idle_seconds, command=None):
+        self._command = command or [sys.executable, '-m', 'trung_tam.lam_viec', '--chi-viec-ngan', '--nghi', str(idle_seconds)]
         self._stop_event, self._lock = threading.Event(), threading.Lock()
-        self.con = subprocess.Popen(self._command)
+        self.remaining = subprocess.Popen(self._command)
         threading.Thread(target=self._watch, name='lan_ngan', daemon=True).start()
 
     def _watch(self):
         while True:
-            exit_code = self.con.wait()
-            if self._stop_event.wait(self.NGHI_MO_LAI):
+            exit_code = self.remaining.wait()
+            if self._stop_event.wait(self.PAUSE_REOPEN):
                 return
             with self._lock:
                 if self._stop_event.is_set():
                     return
                 logger.warning('làn việc ngắn thoát (mã %s) — mở lại', exit_code)
-                self.con = subprocess.Popen(self._command)
+                self.remaining = subprocess.Popen(self._command)
 
-    def thoi(self, cho_giay=60):
+    def stop(self, wait_seconds=60):
         """Dừng tiến trình con (SIGTERM: nó tự trả việc đang làm về hàng), chờ nó thoát."""
         with self._lock:
             self._stop_event.set()
-        if self.con.poll() is None:             # systemd đã gửi SIGTERM cho cả tiến trình con; chạy tay thì gửi giúp
-            self.con.terminate()
+        if self.remaining.poll() is None:             # systemd đã gửi SIGTERM cho cả tiến trình con; chạy tay thì gửi giúp
+            self.remaining.terminate()
         try:
-            self.con.wait(timeout=cho_giay)
+            self.remaining.wait(timeout=wait_seconds)
         except subprocess.TimeoutExpired:
-            self.con.kill()
+            self.remaining.kill()
 
 
 def main(argv=None):
@@ -201,43 +201,43 @@ def main(argv=None):
     if (args.viec is None) != (args.lan is None):
         parser.error('--viec và --lan đi cùng nhau')
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
-    config = CauHinh.tu_moi_truong()
-    if not config.kho_tep:
+    config = Config.from_env()
+    if not config.file_store:
         raise SystemExit('Chưa đặt thư mục kho tệp (TRUNG_TAM_KHO_TEP) — báo cáo xuất ra không có chỗ cất, Bước 1 / Bước 2 không có file.')
-    dat_tin_hieu()
-    engine = tao_engine(config.db_url)
-    session_factory, store = tao_nha_may(engine), kho_drive.tao_kho(config)
+    set_signal()
+    engine = create_db_engine(config.db_url)
+    session_factory, store = create_factory(engine), kho_drive.create_store(config)
     if args.viec is not None:
         try:
             with session_factory() as session:
-                job = session.get(MODELS.Viec, args.viec)
-                held = (job is not None and job.loai in CAC_LOAI and job.trang_thai == 'dang_lam' and job.thiet_bi_nhan_id is None
+                job = session.get(MODELS.Job, args.viec)
+                held = (job is not None and job.loai in ALL_KIND and job.trang_thai == 'dang_lam' and job.thiet_bi_nhan_id is None
                        and job.so_lan_nhan == args.lan)
                 kind = job.loai if job is not None else None
             if not held:
                 logger.warning('việc %s: máy làm việc không còn giữ lần nhận %s — không làm', args.viec, args.lan)
                 return 0
-            lam_da_nhan(session_factory, store, args.viec, args.lan, kind)
+            run_claimed(session_factory, store, args.viec, args.lan, kind)
             return 0
-        except (Dung, KeyboardInterrupt):
+        except (Stop, KeyboardInterrupt):
             return 0
         finally:
             engine.dispose()
     short_lane = None
     try:
         if args.mot_lan:
-            vong(session_factory, store, CAC_LOAI, mot_lan=True)
+            loop(session_factory, store, ALL_KIND, one_time=True)
         elif args.chi_viec_ngan:
-            vong(session_factory, store, LAN_NGAN, idle_seconds=args.nghi)
+            loop(session_factory, store, SHORT_LANE, idle_seconds=args.nghi)
         else:
-            short_lane = LanNgan(args.nghi)
-            vong(session_factory, store, LAN_DAI, idle_seconds=args.nghi)
+            short_lane = ShortLane(args.nghi)
+            loop(session_factory, store, LONG_LANE, idle_seconds=args.nghi)
         return 0
-    except (Dung, KeyboardInterrupt):
+    except (Stop, KeyboardInterrupt):
         return 0
     finally:
         if short_lane is not None:
-            short_lane.thoi()
+            short_lane.stop()
         engine.dispose()
 
 

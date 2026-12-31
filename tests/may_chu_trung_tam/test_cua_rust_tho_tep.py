@@ -32,19 +32,19 @@ def _gieo_tho(m):
     c = _gieo_nhap(m)
     db0, db1 = c['db0'], c['db1']
     with sessionmaker_(m) as p:
-        tep = dict(p.execute(select(M.Tep.sha256, M.Tep.id)).all())
-        p.add_all([M.TepTaiLen(dia_ban_id=d, tep_id=tep[S[k]], nguoi_dung_id=c['id_nv']) for d, k in (
+        tep = dict(p.execute(select(M.FileRecord.sha256, M.FileRecord.id)).all())
+        p.add_all([M.UploadedFile(dia_ban_id=d, tep_id=tep[S[k]], nguoi_dung_id=c['id_nv']) for d, k in (
             (db0, 's1'), (db0, 's2'), (db0, 's3'), (db0, 'mat'), (db1, 's4'))])
-        p.add_all([M.TepDiaBan(dia_ban_id=db0, duong=d, tep_id=tep[S[k]]) for d, k in (
+        p.add_all([M.LocalityFile(dia_ban_id=db0, duong=d, tep_id=tep[S[k]]) for d, k in (
             ('dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', 's2'), ('dau_vao/excel/Tờ "a" b.xlsx', 's3'), ('dau_vao/excel/mat.xlsx', 'mat'),
             ('dau_vao/ban_do/nam/DC5.dgn', 's1'))])
         ke_hoach = {'ke_hoach': [{'anh': S['s3'], 'ten': 'a.pdf'}, {'anh': None}, {'x': 1}, {'anh': S['mat']}, {'anh': S['s1'].upper()}]}
-        v = [M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua=ke_hoach),
-             M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua=None),
-             M.Viec(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua={'ke_hoach': {'anh': S['s3']}}),
-             M.Viec(dia_ban_id=db1, loai='doi_ten_doi', trang_thai='xong', ket_qua=ke_hoach)]
+        v = [M.Job(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua=ke_hoach),
+             M.Job(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua=None),
+             M.Job(dia_ban_id=db0, loai='doi_ten_doc', trang_thai='xong', ket_qua={'ke_hoach': {'anh': S['s3']}}),
+             M.Job(dia_ban_id=db1, loai='doi_ten_doi', trang_thai='xong', ket_qua=ke_hoach)]
         p.add_all(v)
-        dt = _phien(p, p.get(M.NguoiDung, c['id_nv']), 'android', chi_dien_thoai=True)        # phiên chỉ điện thoại (BM-5)
+        dt = _phien(p, p.get(M.User, c['id_nv']), 'android', chi_dien_thoai=True)        # phiên chỉ điện thoại (BM-5)
         c['h']['dt'] = {'Authorization': f'Bearer {dt["chuoi"]}'}
         p.commit()
         c.update({f'viec{i}': x.id for i, x in enumerate(v)})
@@ -54,7 +54,7 @@ def _gieo_tho(m):
 
 
 def _goi(m, kh, ai, pt, duong, than, dau, luc):
-    """Gieo, đặt cùng giờ sửa `luc` cho mọi tệp kho (ETag / Last-Modified của hai lượt so được; trong vòng một giờ nên KhoTep.mo không
+    """Gieo, đặt cùng giờ sửa `luc` cho mọi tệp kho (ETag / Last-Modified của hai lượt so được; trong vòng một giờ nên FileStore.open_file không
     đặt lại), gọi một yêu cầu → (trả lời, ảnh chụp bảng)."""
     c = _gieo_tho(m)
     for f in m.kho.rglob('*'):

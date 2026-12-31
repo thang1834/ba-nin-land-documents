@@ -101,7 +101,7 @@ def _gieo_vbdlis(m):
     c = _gieo(m)
     with sessionmaker_(m) as p:
         # dữ liệu bẩn lọt thẳng vào CSDL (bỏ qua khuôn POST): CSV phải quote + trung hòa công thức như bản Python
-        p.add(M.VbdlisTienDo(dia_ban_id=c['db0'], dot='dot-ban', tb='7', so_bien_nhan='=1+1,"Người Thử"\ndòng hai',
+        p.add(M.VbdlisProgress(dia_ban_id=c['db0'], dot='dot-ban', tb='7', so_bien_nhan='=1+1,"Người Thử"\ndòng hai',
                              trang_thai='hoan', cap_nhat_luc=datetime(2026, 12, 20, 8, tzinfo=timezone.utc),
                              nguon='extension'))
         p.commit()

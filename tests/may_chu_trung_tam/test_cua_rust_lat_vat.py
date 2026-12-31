@@ -29,11 +29,11 @@ def _gieo(m):
         tb = p.execute(text('SELECT min(id) FROM thiet_bi')).scalar()
 
         def nk(**kw):
-            p.add(M.NhatKy(**{'luc': LUC, 'nguoi_dung_id': c['id_admin'], 'thiet_bi_id': tb, 'dia_ban_id': c['db0'], 'hanh_dong': 'sua',
+            p.add(M.AuditLog(**{'luc': LUC, 'nguoi_dung_id': c['id_admin'], 'thiet_bi_id': tb, 'dia_ban_id': c['db0'], 'hanh_dong': 'sua',
                               'doi_tuong': 'ra_soat_dong', 'nguon': 'tay', **kw}))
 
         def ls(**kw):
-            p.add(M.LichSu(**{'luc': LUC, 'bang': 'ra_soat_dong', 'viec': 'sua', 'dia_ban_id': c['db0'], 'nguon': 'tay', **kw}))
+            p.add(M.History(**{'luc': LUC, 'bang': 'ra_soat_dong', 'viec': 'sua', 'dia_ban_id': c['db0'], 'nguon': 'tay', **kw}))
         # lượt L1: dòng rà soát 7 (của chính nó), dòng 8 (không dòng nhật ký nào riêng → dưới dòng đầu của lượt), quy chủ x_1 (dòng riêng)
         nk(luot='L1', doi_tuong_id='7', truoc={'ma_dong': 'R7', 'C': 'a'}, sau={'C': 'b'})
         nk(luot='L1', doi_tuong='quy_chu', doi_tuong_id='x_1', ma='x_1', nguon='zzz', hanh_dong='la_lam')

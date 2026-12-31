@@ -120,13 +120,13 @@ impl Goi {
             "nap" => tu([
                 ("PROJECT_ROOT", tep::chu(&c.goc_du_an).into()),
                 ("DATA_ROOT", tep::chu(&root).into()),
-                ("MAU_ROOT", tep::chu(&c.goc_mau).into()),
-                ("DIA_BAN", c.dia_ban.clone().into()),
-                ("BAN_PHAT_HANH", c.ban.phat_hanh.into()),
-                ("CHI_RA_SOAT", c.ban.chi_ra_soat.into()),
-                ("CHI_DOI_TEN", c.ban.chi_doi_ten.into()),
-                ("KHONG_KEM_OCR", c.ban.khong_kem_ocr.into()),
-                ("KHONG_OCR", c.ban.khong_ocr.into()),
+                ("TEMPLATE_ROOT", tep::chu(&c.goc_mau).into()),
+                ("LOCALITY", c.dia_ban.clone().into()),
+                ("RELEASE", c.ban.phat_hanh.into()),
+                ("REVIEW_ONLY", c.ban.chi_ra_soat.into()),
+                ("RENAME_ONLY", c.ban.chi_doi_ten.into()),
+                ("NO_OCR_ATTACHMENT", c.ban.khong_kem_ocr.into()),
+                ("NO_OCR", c.ban.khong_ocr.into()),
                 ("NINE_ROUTER_API_KEY", c.bien("NINE_ROUTER_API_KEY").into()),
             ]),
             "dat_dia_ban" => {
@@ -332,11 +332,11 @@ impl Goi {
             "don_sao_luu" => cau_hinh::don_sao_luu(&t.p(0), t.n(1), ".xlsx", t.n(2)).into(),
             "don_thu_muc_tam_sot" => cau_hinh::don_thu_muc_tam_sot(&t.p(0), 3600).into(),
             "hang" => tu([
-                ("TU_KHOA_UBND", cau_hinh::TU_KHOA_UBND.into()),
-                ("DIA_DANH_KY", cau_hinh::DIA_DANH_KY.into()),
+                ("UBND_KEYWORDS", cau_hinh::TU_KHOA_UBND.into()),
+                ("LOCALITY_REGISTRY", cau_hinh::DIA_DANH_KY.into()),
                 ("TESSDATA_DIR", tep::chu(&c.tessdata()).into()),
-                ("CAP_XA", kb::CAP_XA.to_vec().into()),
-                ("CAP_TINH", kb::CAP_TINH.to_vec().into()),
+                ("COMMUNE_LEVEL", kb::CAP_XA.to_vec().into()),
+                ("PROVINCE_LEVEL", kb::CAP_TINH.to_vec().into()),
                 (
                     "LLM",
                     J::from(vec![

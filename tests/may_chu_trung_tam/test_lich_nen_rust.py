@@ -62,7 +62,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
 def _gieo(m):
     c = _gieo_bcn(m)
     with sessionmaker_(m) as p:                   # db3: file hỏng + tóm tắt không phải UTF-8; db4: tệp đã mất khỏi kho
-        p.add_all([M.Thon(dia_ban_id=c['db3'], ten='Một', thu_tu=0), M.Thon(dia_ban_id=c['db4'], ten='Một', thu_tu=0)])
+        p.add_all([M.Hamlet(dia_ban_id=c['db3'], ten='Một', thu_tu=0), M.Hamlet(dia_ban_id=c['db4'], ten='Một', thu_tu=0)])
         p.execute(text('DELETE FROM sheet_nho'))
         p.commit()
     return c
@@ -192,7 +192,7 @@ def test_khoa_luot_dang_giu_thi_bo_luot(may, ban):
     goc = may.tm / f'khoa_{ban}'
     goc.mkdir()
     GG.token(goc / 'token.json')
-    with KC.thu_giu(may.engine, LBC.KHOA_LUOT) as duoc:
+    with KC.try_hold(may.engine, LBC.KEY_TURN) as duoc:
         assert duoc
         r = subprocess.run(_lenh(may, ban), cwd=GOC, env=_env(may, goc, 'http://127.0.0.1:9'), capture_output=True, timeout=120)
     loi = r.stderr.decode('utf-8', 'replace')
@@ -207,14 +207,14 @@ def test_chay_luot_giu_khoa_tren_csdl_thu(may, monkeypatch):
     thay = []
 
     def luot(a):
-        with KC.thu_giu(may.engine, LBC.KHOA_LUOT) as duoc:
+        with KC.try_hold(may.engine, LBC.KEY_TURN) as duoc:
             thay.append(duoc)
         return {1: 2}
-    monkeypatch.setattr(LBC, 'chay_mot_luot', luot)
-    assert LBC.chay_luot(app) == {1: 2} and thay == [False]
-    assert LBC.chay_luot(app) == {1: 2} and thay == [False, False]
-    with KC.thu_giu(may.engine, LBC.KHOA_LUOT) as duoc:
-        assert duoc and LBC.chay_luot(app) is None and len(thay) == 2
+    monkeypatch.setattr(LBC, 'run_one_pass', luot)
+    assert LBC.run_pass(app) == {1: 2} and thay == [False]
+    assert LBC.run_pass(app) == {1: 2} and thay == [False, False]
+    with KC.try_hold(may.engine, LBC.KEY_TURN) as duoc:
+        assert duoc and LBC.run_pass(app) is None and len(thay) == 2
 
 
 # ------------------------------------------------------------------------------------------------------------ vỏ banin-lich-nen

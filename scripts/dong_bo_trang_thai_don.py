@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))   # repo root
 from trung_tam.dong_bo_tdp import *  # noqa: E402,F401,F403
-from trung_tam.dong_bo_tdp import DEFAULT_TDP_FILES, chuan, doc_json_may_chu, doc_nhat_ky, doc_sheet_tdp, ghi_that, lap_ke_hoach  # noqa: E402
+from trung_tam.dong_bo_tdp import DEFAULT_TDP_FILES, normalize, read_server_json, read_log, read_tdp_sheet, write_real, make_plan  # noqa: E402
 
 
 def print_report(report, limit=200):
@@ -59,36 +59,36 @@ def main(argv=None):
     if bool(args.journal) == bool(args.server_json):
         parser.error('cần đúng một trong --nhat-ky / --json-may-chu')
     try:
-        db_side = doc_nhat_ky(args.journal) if args.journal else doc_json_may_chu(args.server_json)
+        db_side = read_log(args.journal) if args.journal else read_server_json(args.server_json)
         sheets_by_tdp = {}
         for entry in args.files:
             tdp, sep, path = entry.partition('=')
             if not sep:
                 parser.error(f'--tep phải dạng TDP=DUONG_DAN, nhận được {entry!r}')
-            sheets_by_tdp[chuan(tdp)] = doc_sheet_tdp(path)
+            sheets_by_tdp[normalize(tdp)] = read_tdp_sheet(path)
         baseline = json.loads(Path(args.baseline).read_text(encoding='utf-8')) if args.baseline else None
     except (OSError, ValueError) as error:
         print(f'✗ {error}', file=sys.stderr)
         return 2
     if args.tdp:
-        selected = {chuan(t) for t in args.tdp}
+        selected = {normalize(t) for t in args.tdp}
         db_side = {k: v for k, v in db_side.items() if k[0] in selected}
     if args.codes:
-        selected_codes = {chuan(m) for m in args.codes}
+        selected_codes = {normalize(m) for m in args.codes}
         db_side = {k: v for k, v in db_side.items() if k[1] in selected_codes}
     # Local copy path per TDP for the real write (sheets_by_tdp only keeps the parsed data).
     paths_by_tdp = {}
     for entry in args.files:
         tdp, _, path = entry.partition('=')
-        paths_by_tdp[chuan(tdp)] = path
-    report = lap_ke_hoach(db_side, sheets_by_tdp, baseline, tdp_files)
+        paths_by_tdp[normalize(tdp)] = path
+    report = make_plan(db_side, sheets_by_tdp, baseline, tdp_files)
     print_report(report)
     if args.write:
         if not args.confirm_write or not args.backup_dir:
             parser.error('--ghi-that cần --xac-nhan-ghi-that (đã duyệt diff) và --thu-muc-sao-luu')
         try:
             for tdp in sorted({x['tdp'] for x in report['se_ghi']}):
-                result = ghi_that(paths_by_tdp[tdp], [x for x in report['se_ghi'] if x['tdp'] == tdp],
+                result = write_real(paths_by_tdp[tdp], [x for x in report['se_ghi'] if x['tdp'] == tdp],
                               args.backup_dir)
                 print(f'ĐÃ GHI {tdp}: {result["da_ghi"]} ô vào {paths_by_tdp[tdp]}; sao lưu {result["sao_luu"]}; '
                       f'đối chiếu sau ghi đạt. Chưa tải lên Drive — bước tay riêng.')

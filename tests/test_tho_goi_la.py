@@ -86,7 +86,7 @@ class MayChuGia:
     def __init__(self, goi, muc_zip=()):
         self.goi_, self.muc_zip, self.vet = goi, muc_zip, []
 
-    def tai_ve(self, duong, dich):
+    def download(self, duong, dich):
         self.vet.append(('tai_ve', duong))
         b = io.BytesIO()
         with zipfile.ZipFile(b, 'w') as z:
@@ -96,19 +96,20 @@ class MayChuGia:
         with open(dich, 'wb') as f:
             f.write(b.getvalue() if '/goi' in duong else b'x')
 
-    def gia_han(self, *a, **kw):
+    def extend_lease(self, *a, **kw):
         return {}
 
-    nhat_ky = gia_han
+    log = extend_lease
+    done = extend_lease
 
-    def bao_loi(self, v, cau, ket_qua=None, thu_lai=False):
-        self.vet.append(('loi', cau, ket_qua, thu_lai))
+    def report_error(self, v, cau, result=None, retry=False):
+        self.vet.append(('loi', cau, result, retry))
 
-    def goi(self, method, duong, **kw):
+    def call(self, method, duong, **kw):
         self.vet.append((method, duong))
         return {}
 
-    def gui(self, method, duong, **kw):
+    def send(self, method, duong, **kw):
         self.vet.append((method, duong))
         return {'thieu': []}
 
@@ -122,9 +123,9 @@ def _lam(tmp_path, loai, goi, muc_zip=()):
         return 0, 'xong'
     tam = tmp_path / 'tam'
     tam.mkdir()
-    lam = tho.lam_ocr if loai == 'ocr' else tho.lam_buoc
-    kq = tho.lam_mot_viec(mc, {**VIEC, 'loai': loai}, tho.KhoDem(tmp_path / 'dem'), thu_muc_tam=tam,
-                          lam=lambda *a, **kw: lam(*a, **kw, chay=chay), nghi_gia_han=3600)
+    lam = tho.run_ocr if loai == 'ocr' else tho.run_step
+    kq = tho.run_one_job(mc, {**VIEC, 'loai': loai}, tho.CountStore(tmp_path / 'dem'), folder_temp=tam,
+                          work=lambda *a, **kw: lam(*a, **kw, run=chay), pause_extend_lease=3600)
     return kq, mc.vet, len(da_chay), sorted(p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob('*'))
 
 
@@ -159,8 +160,8 @@ def test_goi_zip_co_ten_ra_ngoai_bi_tu_choi(ten, tmp_path):
 
 @pytest.mark.parametrize('duong', TEN_LANH)
 def test_ten_hop_le_khong_bi_tu_choi_nham(duong, tmp_path):
-    assert tho.trong_vung(tmp_path, duong) == tmp_path / duong
-    tho.kiem_goi(tmp_path, {**GOI_BUOC, 'thu_muc_dia_ban': duong, 'day': [duong], 'tep': [{'duong': duong, 'sha256': SHA, 'co': 1}]})
+    assert tho.in_area(tmp_path, duong) == tmp_path / duong
+    tho.check_package(tmp_path, {**GOI_BUOC, 'thu_muc_dia_ban': duong, 'day': [duong], 'tep': [{'duong': duong, 'sha256': SHA, 'co': 1}]})
 
 
 def test_goi_lanh_cua_ke_hoach_ban_do_van_chay(tmp_path):
@@ -170,12 +171,12 @@ def test_goi_lanh_cua_ke_hoach_ban_do_van_chay(tmp_path):
     assert [x[:2] for x in vet] == [('tai_ve', '/api/v1/tho/viec/41/goi?lan_nhan=1'), ('tai_ve', f'/api/v1/tho/tep/{SHA}'),
                                     ('POST', '/api/v1/tho/viec/41/tep-xong')]
     from trung_tam import may_tho as MT
-    assert MT.DAT == '{dia_ban}' and set(tho.SCRIPT_CHO_PHEP) == {'xuat_ban_do.py'}
+    assert MT.LOCALITY_PLACEHOLDER == '{dia_ban}' and set(tho.SCRIPT_ALLOW) == {'xuat_ban_do.py'}
 
 
 def test_kiem_goi_ocr_nhan_goi_lanh(tmp_path):
-    tho.kiem_goi(tmp_path, GOI_OCR, TS_OCR)
-    tho.kiem_goi(tmp_path, GOI_OCR, {'chi_tao_ra_soat': True, 'ma_phien': 'p1'})
+    tho.check_package(tmp_path, GOI_OCR, TS_OCR)
+    tho.check_package(tmp_path, GOI_OCR, {'chi_tao_ra_soat': True, 'ma_phien': 'p1'})
 
 
 def test_kho_dem_khong_nhan_sha256_la_duong_dan(tmp_path):
@@ -183,8 +184,8 @@ def test_kho_dem_khong_nhan_sha256_la_duong_dan(tmp_path):
     (tmp_path / 'bi_mat.txt').write_text('x', encoding='utf-8')
     mc = MayChuGia({})
     for sha in (str(tmp_path / 'bi_mat.txt'), '../bi_mat.txt', 'AB' * 32, SHA + '0'):
-        with pytest.raises(tho.GoiLa):
-            tho.KhoDem(tmp_path / 'dem').lay(mc, sha, 1)
+        with pytest.raises(tho.StrangePackage):
+            tho.CountStore(tmp_path / 'dem').get(mc, sha, 1)
     assert mc.vet == []
 
 
@@ -194,15 +195,15 @@ def dang_ky(monkeypatch, capsys):
     da_cap, da_ghi = [], []
 
     class Mc:
-        def goi(self, *a, **kw):
+        def call(self, *a, **kw):
             da_cap.append(a)
             return {'khoa': 'KHOA-BI-MAT-123', 'thiet_bi': {'id': 9}}
 
     def chay(*them, thu_ghi=True, ghi=True):
-        monkeypatch.setenv(day_len.BIEN_PHIEN, 'phien-quan-tri')
-        monkeypatch.setattr(tho, 'tao_may_chu', lambda *a: Mc())
-        monkeypatch.setattr(tho, 'thu_ghi_cred', lambda may_chu: thu_ghi)
-        monkeypatch.setattr(day_len, 'ghi_cred', lambda dich, *a, **kw: da_ghi.append(dich) or ghi)
+        monkeypatch.setenv(day_len.SESSION_BOUNDARY, 'phien-quan-tri')
+        monkeypatch.setattr(tho, 'create_server', lambda *a: Mc())
+        monkeypatch.setattr(tho, 'try_write_cred', lambda may_chu: thu_ghi)
+        monkeypatch.setattr(day_len, 'write_cred', lambda dich, *a, **kw: da_ghi.append(dich) or ghi)
         loi = None
         try:
             assert tho.main(['dang-ky', '--may-chu', 'http://may-chu.thu', '--ten', 'Máy thợ thử', *them]) == 0
@@ -217,14 +218,14 @@ def test_dang_ky_khong_ghi_duoc_credential_manager_thi_khong_xin_cap_khoa(dang_k
     """Thử ghi Credential Manager TRƯỚC khi gọi máy chủ: không ghi được thì dừng — không tạo thiết bị, câu lỗi nhắc --in-khoa."""
     loi, ra, so_lan_cap, da_ghi = dang_ky(thu_ghi=False)
     assert loi.startswith('✗ Tài khoản Windows này không ghi được Windows Credential Manager — chưa cấp khóa nào.')
-    assert '--in-khoa' in loi and tho.BIEN_KHOA in loi and (so_lan_cap, da_ghi, ra) == (0, [], '')
+    assert '--in-khoa' in loi and tho.BOUNDARY_KEY in loi and (so_lan_cap, da_ghi, ra) == (0, [], '')
 
 
 def test_dang_ky_in_khoa_chi_khi_them_co(dang_ky):
     """--in-khoa: không đụng Credential Manager, khóa hiện đúng một lần kèm câu dặn; mặc định khóa không bao giờ ra màn hình."""
     loi, ra, so_lan_cap, da_ghi = dang_ky('--in-khoa', thu_ghi=False)
     assert (loi, so_lan_cap, da_ghi) == (None, 1, []) and ra.count('KHOA-BI-MAT-123') == 1
-    assert tho.BIEN_KHOA in ra and 'xóa lịch sử màn hình' in ra
+    assert tho.BOUNDARY_KEY in ra and 'xóa lịch sử màn hình' in ra
     loi, ra, so_lan_cap, da_ghi = dang_ky()
     assert (loi, so_lan_cap, da_ghi) == (None, 2, ['khoa tho http://may-chu.thu.BaNin']) and 'KHOA-BI-MAT' not in ra
 
@@ -238,5 +239,5 @@ def test_dang_ky_khong_in_khoa_khi_luu_hong_sau_khi_thu_duoc(dang_ky):
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='Windows Credential Manager')
 def test_thu_ghi_cred_ghi_roi_xoa_muc_thu():
-    assert tho.thu_ghi_cred('http://may-chu.thu') is True
-    assert day_len.doc_cred('thu ghi http://may-chu.thu.BaNin') is None
+    assert tho.try_write_cred('http://may-chu.thu') is True
+    assert day_len.read_cred('thu ghi http://may-chu.thu.BaNin') is None

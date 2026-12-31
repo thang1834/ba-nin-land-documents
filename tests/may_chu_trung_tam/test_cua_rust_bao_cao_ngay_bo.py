@@ -60,38 +60,38 @@ def _gieo_bo(m, file_cu=None):
         if f.is_file():
             f.unlink()
     with sessionmaker_(m) as p:
-        db = [p.get(M.DiaBan, c[f'db{i}']) for i in range(5)]
+        db = [p.get(M.Locality, c[f'db{i}']) for i in range(5)]
         p.execute(text('DELETE FROM thon WHERE dia_ban_id = :d'), {'d': db[0].id})
         db[0].cau_hinh = {'quy_doi_to': QUY_DOI, 'dia_chi_2_cap': {'xa_moi': 'Phường Cẩm Lý', 'tinh_moi': 'Bắc Ninh'}}
         for i, (ten, to, cu) in enumerate(THON):
-            p.add(M.Thon(dia_ban_id=db[0].id, ten=ten, thu_tu=i, to_ban_do=to, thon_cu=cu))
+            p.add(M.Hamlet(dia_ban_id=db[0].id, ten=ten, thu_tu=i, to_ban_do=to, thon_cu=cu))
         for d, tdps in ((db[0], B1), (db[2], B1[:2])):
             for k, (tdp, phien, ds) in enumerate(tdps):
-                p.add_all([M.PhanLoaiThua(dia_ban_id=d.id, tdp=tdp, thu_tu_tdp=k, phien=phien, ma_to_thua=ma,
+                p.add_all([M.ParcelClassification(dia_ban_id=d.id, tdp=tdp, thu_tu_tdp=k, phien=phien, ma_to_thua=ma,
                                           gia_tri={'Sheet nguồn': sh, 'Tên chủ': chu, 'Thông tin chủ': '', 'Xã 3 cấp': x3,
                                                    'Số tờ bản đồ (3 cấp)': t3})
                            for ma, sh, chu, x3, t3 in ds])
-        p.add(M.QuyChuThua(dia_ban_id=db[0].id, ma_to_thua='3_9', gia_tri={'Tên chủ': 'UBND XA'}))
-        p.add(M.QuyChuSua(dia_ban_id=db[0].id, ma_to_thua='4_8', gia_tri={'Tên chủ': 'LE C', 'luc': {'Tên chủ': '2026-11-20 09:00:00'}}))
-        p.add(M.TheoDoiThua(dia_ban_id=db[0].id, tab='THEO DÕI', ma_to_thua='3_2', thu_tu=0, khoa_tim='', da_nop_gcn=False,
+        p.add(M.ParcelOwnerAssignment(dia_ban_id=db[0].id, ma_to_thua='3_9', gia_tri={'Tên chủ': 'UBND XA'}))
+        p.add(M.OwnerAssignmentEdit(dia_ban_id=db[0].id, ma_to_thua='4_8', gia_tri={'Tên chủ': 'LE C', 'luc': {'Tên chủ': '2026-11-20 09:00:00'}}))
+        p.add(M.ParcelTracking(dia_ban_id=db[0].id, tab='THEO DÕI', ma_to_thua='3_2', thu_tu=0, khoa_tim='', da_nop_gcn=False,
                             da_nop_don=False, gia_tri={'Mã tờ-thửa': '3_2', 'Xã 3 cấp': 'Xã Cũ A', 'Số tờ bản đồ (3 cấp)': '2'}))
         for ma, dv, dong in RA_SOAT:
-            po = M.PhienOcr(dia_ban_id=db[0].id, ma=ma, tong_ket={'don_vi': dv})
+            po = M.OcrSession(dia_ban_id=db[0].id, ma=ma, tong_ket={'don_vi': dv})
             p.add(po)
             p.flush()
             for i, (hs, tt, *o) in enumerate(dong):
-                p.add(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{hs}#{i}', ma_ho_so=hs, trang_thai=tt,
+                p.add(M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{hs}#{i}', ma_ho_so=hs, trang_thai=tt,
                                    gia_tri={k: v for k, v in zip('CTUVWZ', o) if v}))
         for hs, ph in BAN_GIAO:
-            p.add(M.BanGiao(dia_ban_id=db[0].id, bao_cao=f'dot/{ph}/bao_cao/a.xlsx', ma_ho_so=hs, khoa_ma=hs.lower(), phien=ph,
+            p.add(M.Handover(dia_ban_id=db[0].id, bao_cao=f'dot/{ph}/bao_cao/a.xlsx', ma_ho_so=hs, khoa_ma=hs.lower(), phien=ph,
                             ngay=datetime(2026, 11, 14).date()))
-        p.add_all([M.Thon(dia_ban_id=db[3].id, ten=nfd('Một Ấp'), thu_tu=0, to_ban_do=['5']),
-                   M.Thon(dia_ban_id=db[3].id, ten='Hai', thu_tu=1)])
+        p.add_all([M.Hamlet(dia_ban_id=db[3].id, ten=nfd('Một Ấp'), thu_tu=0, to_ban_do=['5']),
+                   M.Hamlet(dia_ban_id=db[3].id, ten='Hai', thu_tu=1)])
         for (i, duong), nd in (file_cu or {}).items():
-            t = M.Tep(sha256=_kho(m, nd), co=len(nd))
+            t = M.FileRecord(sha256=_kho(m, nd), co=len(nd))
             p.add(t)
             p.flush()
-            p.add(M.TepDiaBan(dia_ban_id=db[i].id, duong=duong, tep_id=t.id))
+            p.add(M.LocalityFile(dia_ban_id=db[i].id, duong=duong, tep_id=t.id))
         p.commit()
     return c
 
@@ -245,7 +245,7 @@ def _so_hai_ban(m, buoc, file_cu=None, kh_rs=None):
         h = [{k: v for k, v in t.headers.multi_items() if k not in so_cua.BO_HEADER} for t in (a, r)]
         lech += [f'{b["ten"]}: header {k}' for k in sorted(set(h[0]) | set(h[1])) if h[0].get(k) != h[1].get(k)]
         if a.content[:2] == b'PK':
-            lech += [f'{b["ten"]}: {x}' for x in so_xlsx.so(io.BytesIO(a.content), io.BytesIO(r.content))[:20]]
+            lech += [f'{b["ten"]}: {x}' for x in so_xlsx.number_of(io.BytesIO(a.content), io.BytesIO(r.content))[:20]]
         elif _than(a) != _than(r):
             lech.append(f'{b["ten"]}: thân khác byte\n  py {_than(a)[:600]}\n  rs {_than(r)[:600]}')
         if kh_rs is None and (ai := r.headers.get('x-banin-cua', 'python')) != b['mong']:
@@ -257,7 +257,7 @@ def _so_hai_ban(m, buoc, file_cu=None, kh_rs=None):
     for k in sorted(tep_py.keys() & tep_rs.keys()):
         a, r = tep_py[k], tep_rs[k]
         if a[:2] == b'PK':
-            lech += [f'tệp {k}: {x}' for x in so_xlsx.so(io.BytesIO(a), io.BytesIO(r))[:20]]
+            lech += [f'tệp {k}: {x}' for x in so_xlsx.number_of(io.BytesIO(a), io.BytesIO(r))[:20]]
         elif GIO.sub('GIỜ', a.decode('utf-8', 'replace')) != GIO.sub('GIỜ', r.decode('utf-8', 'replace')):
             lech.append(f'tệp {k}: khác byte')
     assert not lech, '\n'.join(lech)

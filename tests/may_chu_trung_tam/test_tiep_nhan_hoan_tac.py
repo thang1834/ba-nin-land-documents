@@ -63,7 +63,7 @@ def test_lui_tung_thao_tac_ve_dung_truoc_do(may_khach, nv, dia_ban):
         assert _anh(may_khach, nv, id_) == truoc
     assert _hs(may_khach, nv, id_)['trang'] == []
     ls = _ls(may_khach, nv, id_)
-    assert ls['hoan_tac'] is None and ls['ly_do'] == HT.KHONG_DUOC['them']          # còn lại chỉ lần tạo hồ sơ
+    assert ls['hoan_tac'] is None and ls['ly_do'] == HT.NOT_ALLOWED['them']          # còn lại chỉ lần tạo hồ sơ
     chu = [(x['viec'][0]['hanh_dong'], x['da_hoan_tac']) for x in ls['thao_tac']]
     assert chu.count(('hoan_tac', False)) == len(moc) and all(d for hd, d in chu if hd not in ('hoan_tac', 'them'))
     assert ls['thao_tac'][0]['viec'][0] == {'hanh_dong': 'hoan_tac', 'ten': 'Hoàn tác', 'chi_tiet': 'Thêm trang'}
@@ -75,12 +75,12 @@ def test_khong_hoan_tac_da_chuyen_thu_hoi(may_khach, nv, dia_ban):
     ngay = _hs(may_khach, nv, hs['id'])['ngay']
     assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/chuyen', headers=nv, json={'ngay': ngay}).status_code == 200
     ls = _ls(may_khach, nv, hs['id'])
-    assert ls['hoan_tac'] is None and ls['ly_do'] == HT.CAU_DA_CHUYEN
+    assert ls['hoan_tac'] is None and ls['ly_do'] == HT.MOVED_MESSAGE
     r = _hoan_tac(may_khach, nv, hs['id'], ls['thao_tac'][0]['luot'])
-    assert r.status_code == 409 and r.json()['ma'] == 'khong_hoan_tac_duoc' and r.json()['loi'] == HT.CAU_DA_CHUYEN
+    assert r.status_code == 409 and r.json()['ma'] == 'khong_hoan_tac_duoc' and r.json()['loi'] == HT.MOVED_MESSAGE
     assert may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/thu-hoi', headers=nv, json={}).status_code == 200
     ls = _ls(may_khach, nv, hs['id'])
-    assert ls['hoan_tac'] is None and ls['ly_do'] == HT.KHONG_DUOC['thu_hoi']
+    assert ls['hoan_tac'] is None and ls['ly_do'] == HT.NOT_ALLOWED['thu_hoi']
     assert _hs(may_khach, nv, hs['id'])['trang_thai'] == 'cho_chuyen'
 
 
@@ -123,9 +123,9 @@ def test_trang_da_xoa_mat_anh_khong_them_lai(may_khach, nv, dia_ban, kho, phien)
     hs = _tao(may_khach, nv, dia_ban.id)
     t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001', anh=_jpeg((10, 20, 30))).json()['trang']
     assert may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}', headers=nv).status_code == 200
-    sha = phien.execute(select(M.Tep.sha256).join(M.TnLichSu, M.TnLichSu.truoc['tep_id'].as_integer() == M.Tep.id)
-                        .where(M.TnLichSu.ban_ghi_id == t['id'], M.TnLichSu.viec == 'xoa')).scalar_one()
-    kho.duong(sha).unlink()
+    sha = phien.execute(select(M.FileRecord.sha256).join(M.IntakeHistory, M.IntakeHistory.truoc['tep_id'].as_integer() == M.FileRecord.id)
+                        .where(M.IntakeHistory.ban_ghi_id == t['id'], M.IntakeHistory.viec == 'xoa')).scalar_one()
+    kho.path_of(sha).unlink()
     r = _hoan_tac(may_khach, nv, hs['id'])
     assert r.status_code == 409 and r.json()['ma'] == 'mat_anh'
     assert _hs(may_khach, nv, hs['id'])['trang'] == []
@@ -179,7 +179,7 @@ def test_xep_lai_trang_mot_dong_lich_su_moi_trang_doi(may_khach, nv, dia_ban, ph
     hs = _tao(may_khach, nv, dia_ban.id)
     duong = f'/api/v1/tiep-nhan/{hs["id"]}'
     g = [_trang(may_khach, nv, hs['id'], 'GCN', op=f'op-g-{i:04d}', anh=_jpeg((200, 200, 190 + i))).json()['trang'] for i in range(3)]
-    L = M.TnLichSu
+    L = M.IntakeHistory
 
     def moi(truoc):
         return phien.execute(select(L).where(L.ho_so_id == hs['id'], L.id > truoc).order_by(L.id)).scalars().all()

@@ -53,7 +53,7 @@ DAU_FORM = {'Content-Type': f'multipart/form-data; boundary={RANH}'}
 
 @pytest.fixture
 def dia_ban(phien):
-    db = M.DiaBan(ma='tinh_t/xa_tl', ten_tinh='Tỉnh Thử', ten_xa='Tải Lên', ma_xa='99997')
+    db = M.Locality(ma='tinh_t/xa_tl', ten_tinh='Tỉnh Thử', ten_xa='Tải Lên', ma_xa='99997')
     phien.add(db)
     phien.commit()
     return db
@@ -61,9 +61,9 @@ def dia_ban(phien):
 
 @pytest.fixture
 def kho(app_thu, goc_may_chu):
-    from trung_tam.kho_tep import KhoTep
-    k = KhoTep(goc_may_chu / 'kho_tep')
-    app_thu.state.kho_tep = k
+    from trung_tam.kho_tep import FileStore
+    k = FileStore(goc_may_chu / 'kho_tep')
+    app_thu.state.file_store = k
     return k
 
 
@@ -80,10 +80,10 @@ def test_khong_quyen_thi_khong_doc_than(dem, vao, dia_ban, kho, may_khach, phien
     don_mo = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/don-mo', headers=nv, json={}).json()['id']
     db = dia_ban.id
     from datetime import date, datetime, timezone
-    id_nv = phien.query(M.NguoiDung.id).filter(M.NguoiDung.email == 'nv@gmail.com').scalar()
-    don = M.DonDkdd(dia_ban_id=db, ngay_luu=date(2026, 11, 28), nguoi_dung_id=id_nv, nguon='may_tinh', ma_khach='tl-1', ma='TL 001',
+    id_nv = phien.query(M.User.id).filter(M.User.email == 'nv@gmail.com').scalar()
+    don = M.RegistrationForm(dia_ban_id=db, ngay_luu=date(2026, 11, 28), nguoi_dung_id=id_nv, nguon='may_tinh', ma_khach='tl-1', ma='TL 001',
                     khoa_ma='tl 001', thon='Alpha', tao_luc=datetime(2026, 11, 28, tzinfo=timezone.utc))
-    ho_so = M.TnHoSo(dia_ban_id=db, ngay=date(2026, 11, 28), thon='Alpha', nguoi_dung_id=id_nv)
+    ho_so = M.IntakeDossier(dia_ban_id=db, ngay=date(2026, 11, 28), thon='Alpha', nguoi_dung_id=id_nv)
     phien.add_all([don, ho_so])
     phien.commit()
     ca = [

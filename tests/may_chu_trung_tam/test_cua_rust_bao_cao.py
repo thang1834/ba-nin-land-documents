@@ -21,7 +21,7 @@ import pytest
 from sqlalchemy import func, text
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -54,7 +54,7 @@ def may_bc(engine_thu, url_thu, tmp_path_factory):
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
     m = May()
     m.tm, m.engine, m.ten, m.kho = tm, engine_thu, http_that.kiem_csdl_thu(url_thu), tm / 'kho'
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     bo_dem_dau = _bo_dem(engine_thu)
@@ -116,20 +116,20 @@ def _gieo_bc(m):
             p.flush()
             return x
         db0, db1 = c['db0'], c['db1']
-        them(M.Thon(dia_ban_id=db0, ten='Gamma', thu_tu=2))
-        them(M.Thon(dia_ban_id=db0, ten='Chưa OCR', thu_tu=3))
-        po = {k: them(M.PhienOcr(dia_ban_id=d, ma=ma, manifest=mf, tong_ket=tk)) for k, d, ma, mf, tk in (
+        them(M.Hamlet(dia_ban_id=db0, ten='Gamma', thu_tu=2))
+        them(M.Hamlet(dia_ban_id=db0, ten='Chưa OCR', thu_tu=3))
+        po = {k: them(M.OcrSession(dia_ban_id=d, ma=ma, manifest=mf, tong_ket=tk)) for k, d, ma, mf, tk in (
             ('a', db0, 'ocr_alpha', {'don_vi': 'Alpha'}, {'ho_so': 2}), ('b', db0, 'ocr_beta', {}, {}), ('ddk', db0, 'ddk_alpha', {}, {}),
             ('g', db0, 'ocr_gamma', {}, {}), ('chua', db0, 'ocr_chua_ocr', None, None), ('x', db1, 'ocr_x', {}, {}))}
         c.update({f'po_{k}': v.id for k, v in po.items()})
         for k, bang, ma in (('a', 'ra_soat.xlsx', 'HS1'), ('a', 'ra_soat.xlsx', 'HS2'), ('a', 'ra_soat_cu.xlsx', 'HS1'), ('b', 'ra_soat.xlsx', 'B1'),
                             ('ddk', 'ra_soat.xlsx', 'CHUACOGIAY_1'), ('g', 'khac.xlsx', 'G1'), ('x', 'ra_soat.xlsx', 'X1')):
-            them(M.RaSoatDong(phien_ocr_id=po[k].id, bang=bang, ma_dong=f'{ma}#1', ma_ho_so=ma, trang_thai='Đã kiểm', ghi_chu='', gia_tri={},
+            them(M.ReviewRow(phien_ocr_id=po[k].id, bang=bang, ma_dong=f'{ma}#1', ma_ho_so=ma, trang_thai='Đã kiểm', ghi_chu='', gia_tri={},
                               may={}))
-        tep = {k: them(M.Tep(sha256=S[k], co=len(v))) for k, v in {**TEP, **DS}.items()}
+        tep = {k: them(M.FileRecord(sha256=S[k], co=len(v))) for k, v in {**TEP, **DS}.items()}
         ho_so = {'HS1': {'phien': 'ocr_alpha', 'thon': 'Alpha', 'dong': 2, 'dau': 'abc'}, 'hs1': {'phien': 'x', 'dong': 9},
                  'ĐĐ 1': {'thon': '', 'dong': None, 'dau': 0}, ' ': {'phien': 'y'}, 'HS2': {}}
-        bc = {k: them(M.BaoCao(dia_ban_id=d, phien_ocr_id=pid, ten=ten, duong_dan=dd, tep_id=tep[t].id, kiem=kiem, tao_luc=LUC_XUAT))
+        bc = {k: them(M.Report(dia_ban_id=d, phien_ocr_id=pid, ten=ten, duong_dan=dd, tep_id=tep[t].id, kiem=kiem, tao_luc=LUC_XUAT))
               for k, d, pid, ten, dd, t, kiem in (
             ('a', db0, po['a'].id, 'Báo cáo Alpha.xlsx', 'dot/ocr_alpha/bao_cao/Báo cáo Alpha.xlsx', 'xlsx',
              {'dong': 3, 'ho_so': ho_so, 'thong_bao': {'tep_id': tep['docx'].id, 'ten': 'Thông báo kết quả.docx'},
@@ -143,20 +143,20 @@ def _gieo_bc(m):
              {'ho_so': {'X1': {'dong': 1}}, 'xuat_ho_so': {'tep_id': tep['ds_hong'].id}}))}
         c.update({f'bc_{k}': v.id for k, v in bc.items()})
         for ma, bao_cao in (('A1', 'R0'), ('a2', 'R0'), ('HS1', 'dot/ocr_alpha/bao_cao/Báo cáo Alpha.xlsx')):
-            them(M.BanGiao(dia_ban_id=db0, bao_cao=bao_cao, ma_ho_so=ma, khoa_ma=ma.lower(), ngay=date(2026, 11, 1), so_dong=1, may='Máy cũ'))
+            them(M.Handover(dia_ban_id=db0, bao_cao=bao_cao, ma_ho_so=ma, khoa_ma=ma.lower(), ngay=date(2026, 11, 1), so_dong=1, may='Máy cũ'))
         # vé gieo sẵn: người bị khóa, người không còn quyền, hết hạn, khác loại, gói có mục dựng sẵn (bytes)
         for ve, nd_id, han, loai, goi in (
                 ('ve-khoa', c['id_khoa'], 1, 'ho_so', GOI_VE), ('ve-nv2', c['id_nv2'], 1, 'ho_so', GOI_VE), ('ve-het', c['id_nv'], -1, 'ho_so', GOI_VE),
                 ('ve-chia', c['id_nv'], 1, 'zip_chia', GOI_VE), ('ve-bytes', c['id_nv'], 1, 'ho_so', {'luc': None, 'muc': [['a.txt', None, 'YWJj']]})):
-            them(M.VeTai(bam=hashlib.sha256(ve.encode()).hexdigest(), loai=loai, het_han_luc=func.now() + timedelta(hours=han),
+            them(M.DownloadTicket(bam=hashlib.sha256(ve.encode()).hexdigest(), loai=loai, het_han_luc=func.now() + timedelta(hours=han),
                          du_lieu={'nguoi_id': nd_id, 'bao_cao_id': bc['a'].id, 'ten': 'Gói vé.zip', 'goi': goi}))
         chia = 'dot/ocr_alpha/chia/'
-        p.add_all([M.TepDiaBan(dia_ban_id=db0, duong=chia + d, tep_id=tep[k].id) for d, k in (
+        p.add_all([M.LocalityFile(dia_ban_id=db0, duong=chia + d, tep_id=tep[k].id) for d, k in (
             ('20261120_101010/chia.json', 'chia_a'), ('20261120_101010/goc.xlsx', 'goc'), ('20261121_090909/chia.json', 'chia_b'))])
         for ve, nd_id, ma_chia, phan in (('vc-ok', c['id_nv'], '20261120_101010', ' Lan '), ('vc-minh', c['id_admin'], '20261120_101010', 'Minh'),
                                          ('vc-xem', c['id_xem'], '20261120_101010', 'Lan'), ('vc-khong-goc', c['id_nv'], '20261121_090909', 'Lan'),
                                          ('vc-phan-sai', c['id_nv'], '20261120_101010', 'Khác')):
-            them(M.VeTai(bam=hashlib.sha256(ve.encode()).hexdigest(), loai='zip_chia', het_han_luc=func.now() + timedelta(hours=1),
+            them(M.DownloadTicket(bam=hashlib.sha256(ve.encode()).hexdigest(), loai='zip_chia', het_han_luc=func.now() + timedelta(hours=1),
                          du_lieu={'nguoi_id': nd_id, 'phien_ocr_id': po['a'].id, 'ma_chia': ma_chia, 'phan': phan, 'goi': GOI_CHIA,
                                   'thieu': ['HS9', 'HS10']}))
         p.commit()
@@ -392,14 +392,14 @@ def _gieo_kc(m):
     c = _gieo_bc(m)
     han = func.now() + timedelta(hours=1)
     with sessionmaker_(m) as p:
-        p.add(M.QuyenDiaBan(nguoi_dung_id=c['id_khoa'], dia_ban_id=c['db0'], vai='sua'))     # bị khóa mà còn quyền: vé vẫn hết dùng
+        p.add(M.LocalityPermission(nguoi_dung_id=c['id_khoa'], dia_ban_id=c['db0'], vai='sua'))     # bị khóa mà còn quyền: vé vẫn hết dùng
         for ve, nd_id, bc_id in (('kc-admin', c['id_admin'], c['bc_a']), ('kc-bc-mat', c['id_nv'], 999999), ('kc-khoa', c['id_khoa'], c['bc_a']),
                                  ('kc-xa-xem', c['id_nv'], c['bc_x'])):
-            p.add(M.VeTai(bam=_bam_ve(ve), loai='ho_so', het_han_luc=han,
+            p.add(M.DownloadTicket(bam=_bam_ve(ve), loai='ho_so', het_han_luc=han,
                           du_lieu={'nguoi_id': nd_id, 'bao_cao_id': bc_id, 'ten': 'Gói / ; "x" %.zip', 'goi': GOI_VE}))
         for ve, nd_id, po_id in (('kc-chia-thieu', c['id_nv'], c['po_a']), ('kc-chia-khoa', c['id_khoa'], c['po_a']),
                                  ('kc-chia-xa-xem', c['id_nv'], c['po_x'])):
-            p.add(M.VeTai(bam=_bam_ve(ve), loai='zip_chia', het_han_luc=han,
+            p.add(M.DownloadTicket(bam=_bam_ve(ve), loai='zip_chia', het_han_luc=han,
                           du_lieu={'nguoi_id': nd_id, 'phien_ocr_id': po_id, 'ma_chia': '20261120_101010', 'phan': 'Lan',
                                    'goi': GOI_CHIA, 'thieu': [f'T{i}' for i in range(60)]}))
         p.commit()

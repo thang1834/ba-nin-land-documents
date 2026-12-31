@@ -15,7 +15,7 @@ from trung_tam import may_tho as MT
 from trung_tam import mo_hinh as M
 from trung_tam import tep_dia_ban as TDB
 from trung_tam import viec as V
-from trung_tam.loi import LoiApi
+from trung_tam.loi import ApiError
 
 from .test_day_len import MA_DB, _gui, goc, kho  # noqa: F401 — fixture dùng chung
 from .test_may_tho import tho_khach  # noqa: F401
@@ -24,13 +24,13 @@ from .test_may_tho import tho_khach  # noqa: F401
 def _dua_dia_ban(may_khach, admin, goc, tep):
     """Địa bàn + các file {đường dẫn trong địa bàn: bytes} lên máy chủ → id địa bàn."""
     gui = _gui(may_khach, admin)
-    assert day_len.day(gui, goc, MA_DB, [], in_ra=lambda *_: None) == []
+    assert day_len.push(gui, goc, MA_DB, [], in_ra=lambda *_: None) == []
     thu_muc = goc / 'data' / 'tinh_t' / 'xa_p'
     for d, noi_dung in tep.items():
         (thu_muc / d).parent.mkdir(parents=True, exist_ok=True)
         (thu_muc / d).write_bytes(noi_dung)
     db_id = next(d['id'] for d in may_khach.get('/api/v1/dia-ban', headers=admin).json() if d['ma'] == MA_DB)
-    assert day_len.day_tep(gui, db_id, goc, MA_DB, list(tep), in_ra=lambda *_: None) == []
+    assert day_len.push_file(gui, db_id, goc, MA_DB, list(tep), in_ra=lambda *_: None) == []
     return db_id
 
 
@@ -43,13 +43,13 @@ def _nhan(kh, loai='buoc_1'):
 def _lam(app_thu, kho, chay):
     """Máy làm việc của máy chủ nhận việc Bước 1 cũ nhất đang chờ và làm với hàm chạy giả `chay(goc, tho, gui)` → 'xong' | 'loi'.
     Nhận riêng loại buoc_1 (lam_viec.lam_mot_viec nhận cả Bước 2 vừa tự xếp — hàm giả không dành cho nó)."""
-    nm = app_thu.state.nha_may_phien
+    nm = app_thu.state.session_factory
     with nm.begin() as p:
-        v = V.nhan(p, None, [buoc_1.LOAI_VIEC], giay_thue=600)
+        v = V.receive(p, None, [buoc_1.JOB_KIND], lease_seconds=600)
         assert v is not None
         vid, lan = v.id, v.so_lan_nhan
     _lam.viec_id = vid
-    return buoc_1.lam(nm, kho, vid, lan, chay)
+    return buoc_1.run(nm, kho, vid, lan, chay)
 
 
 def test_buoc_1_phan_loai_tren_may_chu(phien, may_khach, vao, goc, kho, tho_khach, app_thu, tmp_path):
@@ -96,7 +96,7 @@ def test_buoc_1_phan_loai_tren_may_chu(phien, may_khach, vao, goc, kho, tho_khac
     assert v['ket_qua']['tep'] == ['dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx', 'dot/p1/phan_loai/phan_loai.json']
     # file kết quả (giả) không đọc được: việc vẫn xong, bảng Bước 1 của máy chủ giữ như cũ, kết quả ghi câu
     assert v['ket_qua']['phan_loai']['loi'].startswith('Không đọc được danh sách phân loại vừa chạy')
-    assert phien.query(M.PhanLoaiThua).filter_by(dia_ban_id=db_id).count() == 0
+    assert phien.query(M.ParcelClassification).filter_by(dia_ban_id=db_id).count() == 0
     r = may_khach.get(f'/api/v1/dia-ban/{db_id}/tep/tai', params={'duong': 'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx'}, headers=nv)
     assert r.content == b'ket qua' and 'PHAN_LOAI_DAT.xlsx' in r.headers['content-disposition']
     # Bước 1 phân loại xong → máy chủ xếp luôn Bước 2 của phiên (người xếp = người xếp Bước 1), cùng giao dịch với báo xong
@@ -125,7 +125,7 @@ def test_buoc_1_phan_loai_tren_may_chu(phien, may_khach, vao, goc, kho, tho_khac
         return 0, 'xong'
     assert may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', headers=nv, json={'dot': 'p1', 'moi': 'dau_vao/excel/TDP Mới.xlsx'}).status_code == 201
     assert lam(chay_lai)['ket_qua']['buoc_2'] == {'viec_id': b2['id'], 'moi': False}
-    assert phien.query(M.Viec).filter_by(dia_ban_id=db_id, loai='buoc_2').count() == 1
+    assert phien.query(M.Job).filter_by(dia_ban_id=db_id, loai='buoc_2').count() == 1
 
 
 def test_ket_qua_xung_dot_va_ngoai_pham_vi(phien, may_khach, vao, goc, kho, tho_khach, app_thu, tmp_path):
@@ -144,15 +144,15 @@ def test_ket_qua_xung_dot_va_ngoai_pham_vi(phien, may_khach, vao, goc, kho, tho_
         (goc_ / tho_['thu_muc_dia_ban'] / 'dot' / 'p1' / 'phan_loai' / 'PHAN_LOAI_DAT.xlsx').write_bytes(b'ban moi')
         return 0, 'xong'
     assert _lam(app_thu, kho, chay) == 'xong'
-    tep = TDB.doc(phien, db_id, 'dot/p1/')
+    tep = TDB.read(phien, db_id, 'dot/p1/')
     assert tep['dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx']['sha256'] == hashlib.sha256(b'nguoi khac').hexdigest()
     xd = [d for d in tep if 'xung đột' in d]
     assert len(xd) == 1 and tep[xd[0]]['sha256'] == hashlib.sha256(b'ban moi').hexdigest()
     # file ngoài phạm vi kết quả → 422
     may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', json={'dot': 'p2', 'moi': 'dau_vao/excel/TDP Mới.xlsx'}, headers=admin)
-    v = V.nhan(phien, None, ['buoc_1'])
-    with pytest.raises(LoiApi) as e:
-        MT.ap_ket_qua_tep(phien, None, v.id, v.so_lan_nhan, [('dau_vao/excel/x.xlsx', hashlib.sha256(b'moi').hexdigest(), 3, None)], {}, kho)
+    v = V.receive(phien, None, ['buoc_1'])
+    with pytest.raises(ApiError) as e:
+        MT.apply_file_result(phien, None, v.id, v.so_lan_nhan, [('dau_vao/excel/x.xlsx', hashlib.sha256(b'moi').hexdigest(), 3, None)], {}, kho)
     assert e.value.status == 422
 
 
@@ -162,7 +162,7 @@ def test_buoc_1_loi_khong_ra_gi(phien, may_khach, vao, goc, kho, tho_khach, app_
     may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', json={'dot': 'p1', 'moi': 'dau_vao/excel/TDP Mới.xlsx'}, headers=admin)
     kq = _lam(app_thu, kho, lambda *_: (1, '✗ Không suy được tên tổ dân phố từ tên file\n'))
     assert kq == 'loi'
-    v = phien.get(M.Viec, _lam.viec_id)
+    v = phien.get(M.Job, _lam.viec_id)
     phien.refresh(v)
     assert v.trang_thai == 'loi' and v.loi.startswith('Không suy được tên tổ dân phố')
     assert v.ket_qua['dong_loi'] == ['✗ Không suy được tên tổ dân phố từ tên file']                 # dòng lỗi cho khung kết quả của trang
@@ -175,12 +175,12 @@ def test_buoc_1_loi_khong_ra_gi(phien, may_khach, vao, goc, kho, tho_khach, app_
         (out / 'PHAN_LOAI_DAT.xlsx').write_bytes(b'do dang')
         return 1, '✗ Lỗi giữa chừng\n'
     assert _lam(app_thu, kho, chay) == 'xong'
-    v = phien.get(M.Viec, _lam.viec_id)
+    v = phien.get(M.Job, _lam.viec_id)
     phien.refresh(v)
     assert v.ket_qua['canh_bao'] == 'Lỗi giữa chừng'
     assert v.ket_qua['ma_thoat'] == 1 and v.ket_qua['tep'] == ['dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx'] and 'buoc_2' not in v.ket_qua
     assert 'phan_loai' not in v.ket_qua and v.ket_qua['dong_loi'] == ['✗ Lỗi giữa chừng']
-    assert phien.query(M.Viec).filter_by(dia_ban_id=db_id, loai='buoc_2').count() == 0
+    assert phien.query(M.Job).filter_by(dia_ban_id=db_id, loai='buoc_2').count() == 0
 
 
 def _chay_phan_loai(dot, tdp):
@@ -215,7 +215,7 @@ def test_buoc_1_xong_ghi_bang_phan_loai(phien, may_khach, vao, goc, kho, tho_kha
     def bang():
         phien.expire_all()
         out = {}
-        for d in phien.query(M.PhanLoaiThua).filter_by(dia_ban_id=db_id):
+        for d in phien.query(M.ParcelClassification).filter_by(dia_ban_id=db_id):
             k = (d.thu_tu_tdp, d.tdp, d.phien)
             out[k] = out.get(k, 0) + 1
         return out
@@ -224,16 +224,16 @@ def test_buoc_1_xong_ghi_bang_phan_loai(phien, may_khach, vao, goc, kho, tho_kha
     assert kq['dong_thong_ke'] == ['📊 TỔNG HỢP 110 dòng (UBND riêng 10; cần rà soát 0)'] and kq['dong_loi'] == []   # bỏ dòng 📁 / 📄 (đường dẫn vùng tạm)
     # phiên vừa chạy thay phần của TDP "thôn a" (so theo normalize_tdp) và đứng đầu; Thôn B + quy chủ đã đẩy giữ nguyên
     assert bang() == {(0, 'Thôn A', 'p1'): 110, (1, 'Thôn B', 'p_cu'): 1}
-    assert phien.query(M.QuyChuThua).filter_by(dia_ban_id=db_id).one().gia_tri['Tên chủ'] == 'Chủ Giả'
-    d = phien.query(M.PhanLoaiThua).filter_by(dia_ban_id=db_id, ma_to_thua='3_2').one()
+    assert phien.query(M.ParcelOwnerAssignment).filter_by(dia_ban_id=db_id).one().gia_tri['Tên chủ'] == 'Chủ Giả'
+    d = phien.query(M.ParcelClassification).filter_by(dia_ban_id=db_id, ma_to_thua='3_2').one()
     assert (d.gia_tri['Sheet nguồn'], d.gia_tri['Tên chủ'], d.gia_tri['Thông tin chủ']) == ('Đất ở - Chưa có chủ', 'Trần B', 'Trần B')
     # trang Tiến độ + trang Bản đồ của máy chủ đọc bảng này: số Bước 1 đã là của lần chạy trên máy chủ
     td = may_khach.get(f'/api/v1/dia-ban/{db_id}/tien-do', headers=nv).json()
     assert (td['o_so'][0]['nhan'], td['o_so'][0]['gia_tri']) == ('Thửa Bước 1', '111')
     assert {p['ma']: p['don_vi'] for p in td['phien']} == {'p1': 'Thôn A', 'p_cu': 'Thôn B'}
     from trung_tam import ban_do as BDT
-    assert BDT.cac_tdp(phien, db_id) == ['Thôn A', 'Thôn B']
-    sk = [s.du_lieu for s in phien.query(M.SuKien).filter_by(dia_ban_id=db_id, doi_tuong='ban_do') if s.du_lieu.get('hanh_dong') == 'tho_buoc_1']
+    assert BDT.tdp_list(phien, db_id) == ['Thôn A', 'Thôn B']
+    sk = [s.du_lieu for s in phien.query(M.Event).filter_by(dia_ban_id=db_id, doi_tuong='ban_do') if s.du_lieu.get('hanh_dong') == 'tho_buoc_1']
     # sự kiện/nhật ký tho_buoc_1: phan_loai chỉ {so_thua, tdp, phien}, canh_bao_nham_so_thua ở cấp ngoài và chỉ khi so > 0
     # (như PUT ban-do/to, ban-do/phan-loai, tho_ban_do) — ket_qua.phan_loai luôn mang canh_bao kể cả so = 0
     assert [s['phan_loai'] for s in sk] == [{'so_thua': 110, 'tdp': 'Thôn A', 'phien': 'p1'}]   # trang Bản đồ đang mở đọc lại
@@ -264,7 +264,7 @@ def test_ngu_canh_kiem_va_canh_bao_ghi_de(phien, may_khach, vao, goc, kho, tho_k
     url = f'/api/v1/dia-ban/{db_id}/buoc-1'
     assert may_khach.get(f'{url}/ngu-canh', headers=vao('la@gmail.com')).status_code == 403
     nc = may_khach.get(f'{url}/ngu-canh', params={'moi': 'dau_vao/excel/TDP Thôn A_1.xlsx'}, headers=xem).json()
-    ten_xa = phien.get(M.DiaBan, db_id).ten_xa
+    ten_xa = phien.get(M.Locality, db_id).ten_xa
     assert nc['danh_sach'] == [{'phien': 'buoc_1', 'tdp': ten_xa, 'co': False}] and nc['tdp_theo_file'] == ''         # chưa có Bước 1 nào
     assert nc['da_lam'] == {'co': True, 'ten': 'Bieu 1.xlsx', 'sheet': 'BIEU 01', 'so_ma': 2, 'so_thua': 2}       # day_len đã đưa Biểu 1 lên
     assert may_khach.post(f'{url}/kiem', json={'dot': '-x', 'moi': 'dau_vao/excel/TDP Thôn A_1.xlsx', 'tdp': 'A'},
@@ -306,7 +306,7 @@ def test_ngu_canh_kiem_va_canh_bao_ghi_de(phien, may_khach, vao, goc, kho, tho_k
     # trang chưa cho thấy cảnh báo (người khác vừa chạy) → 409 kèm câu, chưa xếp; đã thấy thì xếp; lời gọi cũ không gửi cờ vẫn xếp như trước
     r = may_khach.post(url, json={**than, 'da_thay_ghi_de': ''}, headers=nv)
     assert (r.status_code, r.json()['ma'], r.json()['phien']) == (409, 'ghi_de_buoc1', 'p1') and r.json()['canh_bao'] == k['canh_bao']
-    assert phien.query(M.Viec).filter_by(dia_ban_id=db_id, loai='buoc_1', trang_thai='cho').count() == 0
+    assert phien.query(M.Job).filter_by(dia_ban_id=db_id, loai='buoc_1', trang_thai='cho').count() == 0
     # tên TDP gõ khác hoa / thường → đúng tên đã có
     r = may_khach.post(url, json={**than, 'tdp': '  thôn   a ', 'da_thay_ghi_de': 'p1'}, headers=nv)
     assert r.status_code == 201 and r.json()['tham_so']['tdp'] == 'Thôn A'
@@ -327,15 +327,15 @@ def test_danh_sach_buoc_1_phien_moi_nhat_moi_tdp(phien, may_khach, vao, goc, kho
     db_id = _dua_dia_ban(may_khach, admin, goc, {f'dot/{ma}/phan_loai/PHAN_LOAI_DAT.xlsx': b'x' for ma in ('p_cu', 'p_moi', 'p_b')}
                          | {f'dot/{ma}/phan_loai/phan_loai.json': json.dumps({'tdp': 'Thôn A'}).encode() for ma in ('p_cu', 'p_moi')}
                          | {'dot/p_b/phan_loai/phan_loai.json': log})
-    db = phien.get(M.DiaBan, db_id)
-    BDT.ap_phan_loai(phien, db, [{'tdp': 'Thôn A', 'phien': 'p_moi', 'dong': {'1_1': {}}}], {})
+    db = phien.get(M.Locality, db_id)
+    BDT.apply_classification(phien, db, [{'tdp': 'Thôn A', 'phien': 'p_moi', 'dong': {'1_1': {}}}], {})
     phien.commit()
     xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
     nc = may_khach.get(f'/api/v1/dia-ban/{db_id}/buoc-1/ngu-canh', params={'moi': 'dau_vao/excel/TDP Thôn b_2.xlsx'}, headers=xem).json()
     assert nc['danh_sach'] == [{'phien': 'p_moi', 'tdp': 'Thôn A', 'co': True}, {'phien': 'p_b', 'tdp': 'Thôn B', 'co': True}]
     assert nc['tdp_theo_file'] == 'Thôn B'
     # bảng có, cây tệp không có file: vẫn là phiên đó (không mở phiên mới), trạng thái chưa có kết quả
-    BDT.ap_phan_loai(phien, db, [{'tdp': 'Thôn A', 'phien': 'p_xa', 'dong': {'1_1': {}}}], {})
+    BDT.apply_classification(phien, db, [{'tdp': 'Thôn A', 'phien': 'p_xa', 'dong': {'1_1': {}}}], {})
     phien.commit()
     nc = may_khach.get(f'/api/v1/dia-ban/{db_id}/buoc-1/ngu-canh', headers=xem).json()
     assert nc['danh_sach'][0] == {'phien': 'p_xa', 'tdp': 'Thôn A', 'co': False} and nc['tdp_theo_file'] == ''
@@ -372,7 +372,7 @@ def test_buoc_0_kiem_tra_tren_may_chu(phien, may_khach, vao, goc, kho, tho_khach
     admin, _, _ = tho_khach
     db_id = _dua_dia_ban(may_khach, admin, goc, {'dau_vao/excel/TDP Mới.xlsx': tdp.read_bytes(), 'dau_vao/excel/Hỏng.xlsx': b'khong phai excel',
                                                   'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx': b'x'})
-    so_tep = len(TDB.doc(phien, db_id))
+    so_tep = len(TDB.read(phien, db_id))
     url = f'/api/v1/dia-ban/{db_id}/buoc-0'
     xem = vao('xem@gmail.com', quyen={db_id: 'xem'})
     nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
@@ -403,7 +403,7 @@ def test_buoc_0_kiem_tra_tren_may_chu(phien, may_khach, vao, goc, kho, tho_khach
     assert any('--moi: không mở được' in d['chu'] and d['lop'] == 'err' for d in kq['nhat_ky'])
     assert any('Mã phiên "p1": ĐÃ có kết quả (phan_loai) tại dot' in d for d in chu)
     assert not any('banin_buoc0_' in d for d in chu)
-    assert len(TDB.doc(phien, db_id)) == so_tep
+    assert len(TDB.read(phien, db_id)) == so_tep
 
 
 @pytest.mark.chi_python('thay phần chạy script của Bước 0, thu nhỏ cổng ngay trong tiến trình')
@@ -413,13 +413,13 @@ def test_buoc_0_tra_cho_cua_cong_trong_luc_script_chay(may_khach, vao, goc, kho,
     admin, _, _ = tho_khach
     db_id = _dua_dia_ban(may_khach, admin, goc, {'dau_vao/excel/TDP Mới.xlsx': b'moi'})
     nv = vao('nv@gmail.com', quyen={db_id: 'sua'})
-    app_thu.state.cong.so_cho, app_thu.state.cong.cho_giay = 1, 3
-    that, trong = MT.kiem_buoc_0, []
+    app_thu.state.gate.slot_count, app_thu.state.gate.wait_seconds = 1, 3
+    that, trong = MT.check_step0, []
 
     def chay(*_):
         trong.append(may_khach.get('/api/v1/dia-ban', headers=nv).status_code)
         return 0, ''
-    monkeypatch.setattr(MT, 'kiem_buoc_0', lambda *a, **k: that(*a, chay=chay, **k))
+    monkeypatch.setattr(MT, 'check_step0', lambda *a, **k: that(*a, run=chay, **k))
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-0', json={'dot': 'p2', 'moi': 'dau_vao/excel/TDP Mới.xlsx'}, headers=nv)
     assert r.status_code == 200 and trong == [200], r.text
 
@@ -439,14 +439,14 @@ def test_nhat_ky_truc_tiep_tu_may_tho(phien, may_khach, vao, goc, kho, tho_khach
     assert may_khach.get(url, headers=xem).json() == {'nguon': '', 'tong': 0, 'dau': 1, 'dong': [], 'trang_thai': 'dang_lam', 'tien_do': 0,
                                                      'thong_bao': ''}
     assert may_khach.get(url, headers=nguoi_ngoai).status_code == 403
-    mc = tho.MayChu(kh)
-    giu = tho.GiuViec(mc, v, nghi=3600, nhip_nhat_ky=3600)                   # không chạy luồng nền: gửi tay bằng gia_han_ngay
+    mc = tho.Server(kh)
+    giu = tho.HeldJob(mc, v, paused=3600, interval_log=3600)                   # không chạy luồng nền: gửi tay bằng gia_han_ngay
     for d in ('[1] Công cụ\n', '   ✓ LibreOffice: có\n', '   ⚠ thiếu cột phụ\n', '   ✗ lỗi thử\n'):
-        giu.ghi(d)
-    giu.bao(40, 'Đang chạy')
-    giu.bao(10, 'Nhịp đến muộn')                # tiến độ không đi lùi (Kiểm tổng #744: 90% rồi 88%)
-    giu.gia_han_ngay()
-    assert not giu.co_nhat_ky_cho()
+        giu.write(d)
+    giu.report(40, 'Đang chạy')
+    giu.report(10, 'Nhịp đến muộn')                # tiến độ không đi lùi (Kiểm tổng #744: 90% rồi 88%)
+    giu.extend_lease_now()
+    assert not giu.has_pending_log()
     r = may_khach.get(url, headers=xem).json()
     assert (r['nguon'], r['tong'], r['tien_do'], r['thong_bao']) == ('truc_tiep', 4, 40, 'Đang chạy')
     assert [(d['so'], d['chu'], d['lop']) for d in r['dong']] == [(1, '[1] Công cụ', 'step'), (2, '   ✓ LibreOffice: có', 'ok'),
@@ -462,9 +462,9 @@ def test_nhat_ky_truc_tiep_tu_may_tho(phien, may_khach, vao, goc, kho, tho_khach
     # trần dòng giữ trên máy chủ; lô quá 500 dòng bị từ chối
     for k in range(3):
         kh.post(f'/api/v1/tho/viec/{v["id"]}/nhat-ky', json={'lan_nhan': v['lan_nhan'], 'dau': 11 + 500 * k, 'dong': [f'd{k}'] * 500})
-    nk = phien.get(M.Viec, v['id'])
+    nk = phien.get(M.Job, v['id'])
     phien.refresh(nk)
-    assert nk.nhat_ky_truc_tiep['tong'] == 1510 and len(nk.nhat_ky_truc_tiep['dong']) == MT.TRAN_DONG_NHAT_KY
+    assert nk.nhat_ky_truc_tiep['tong'] == 1510 and len(nk.nhat_ky_truc_tiep['dong']) == MT.CAP_LOG_LINE
     assert may_khach.get(url, headers=xem).json()['dau'] == 511
     assert kh.post(f'/api/v1/tho/viec/{v["id"]}/nhat-ky', json={'lan_nhan': v['lan_nhan'], 'dau': 1511, 'dong': ['x'] * 501}).status_code == 422
     # danh sách việc / sự kiện không mang nhật ký đang chạy
@@ -484,17 +484,17 @@ def test_nhat_ky_truc_tiep_tu_may_tho(phien, may_khach, vao, goc, kho, tho_khach
         def __init__(self):
             self.gia_han_goi = 0
 
-        def nhat_ky(self, *a, **kw):
-            raise tho.LoiMayChu('Not Found', 404)
+        def log(self, *a, **kw):
+            raise tho.ServerError('Not Found', 404)
 
-        def gia_han(self, *a, **kw):
+        def extend_lease(self, *a, **kw):
             self.gia_han_goi += 1
     cu = MayChuCu()
-    g = tho.GiuViec(cu, v, nghi=3600, nhip_nhat_ky=3600)
-    g.ghi('a\n')
-    g.gia_han_ngay()
-    g.ghi('b\n')
-    assert (cu.gia_han_goi, g.gui_nhat_ky, g.co_nhat_ky_cho()) == (1, False, False)
+    g = tho.HeldJob(cu, v, paused=3600, interval_log=3600)
+    g.write('a\n')
+    g.extend_lease_now()
+    g.write('b\n')
+    assert (cu.gia_han_goi, g.send_log, g.has_pending_log()) == (1, False, False)
 
 
 def test_chay_script_dua_tung_dong_vao_nhat_ky_bo_duong_dan_vung_tam(tmp_path):
@@ -504,12 +504,12 @@ def test_chay_script_dua_tung_dong_vao_nhat_ky_bo_duong_dan_vung_tam(tmp_path):
 
     class Giu:
         def __init__(self):
-            self.khi_mat, self.dong = [], []
+            self.on_lost, self.dong = [], []
 
-        def ghi(self, d):
+        def write(self, d):
             self.dong.append(d.rstrip('\r\n'))
     g = Giu()
-    ma, log = tho.chay_script([str(script)], tmp_path, 'tinh_t/xa_p', g)
+    ma, log = tho.run_script([str(script)], tmp_path, 'tinh_t/xa_p', g)
     assert ma == 0 and g.dong == ['một', 'đọc \\x.xlsx', 'ba'] and str(tmp_path) in log
 
 
@@ -532,7 +532,7 @@ def test_luot_day_khong_thay_buoc_1_vua_chay_tren_may_chu(phien, may_khach, vao,
     def bang():
         phien.expire_all()
         out = {}
-        for d in phien.query(M.PhanLoaiThua).filter_by(dia_ban_id=db_id):
+        for d in phien.query(M.ParcelClassification).filter_by(dia_ban_id=db_id):
             out[(d.thu_tu_tdp, d.tdp, d.phien)] = out.get((d.thu_tu_tdp, d.tdp, d.phien), 0) + 1
         return out
     assert day(('Thôn A', 'p_may', '2026-01-01T08:00:00'), ('Thôn B', 'p_b', '')) == []          # chưa có gì của máy thợ: thay như cũ
@@ -546,7 +546,7 @@ def test_luot_day_khong_thay_buoc_1_vua_chay_tren_may_chu(phien, may_khach, vao,
     # không gửi Thôn A / gửi mà không rõ lúc chạy (day_len bản cũ): vẫn giữ; Thôn C máy quản trị đã bỏ → bỏ
     assert day(('Thôn B', 'p_b2', '')) == [('Thôn A', 'p1')] and bang() == {(0, 'Thôn A', 'p1'): 110, (1, 'Thôn B', 'p_b2'): 1}
     assert day(('Thôn A', 'p_may', ''), ('Thôn B', 'p_b2', '')) == [('Thôn A', 'p1')] and (0, 'Thôn A', 'p1') in bang()
-    nk = phien.query(M.NhatKy).filter_by(dia_ban_id=db_id, doi_tuong='ban_do', hanh_dong='day_len').order_by(M.NhatKy.id.desc()).first()
+    nk = phien.query(M.AuditLog).filter_by(dia_ban_id=db_id, doi_tuong='ban_do', hanh_dong='day_len').order_by(M.AuditLog.id.desc()).first()
     assert [(g['tdp'], g['phien']) for g in nk.sau['giu_may_chu']] == [('Thôn A', 'p1')]
     # máy quản trị chạy lại Bước 1 của Thôn A SAU lượt ở máy thợ → bản của máy quản trị thay; từ đó Thôn A không còn là của máy thợ
     assert day(('Thôn A', 'p_may_moi', '2999-01-01T08:00:00'), ('Thôn B', 'p_b2', '')) == []
@@ -566,19 +566,19 @@ def test_lam_viec_chay_buoc_1_that(phien, may_khach, vao, goc, kho, tho_khach, a
     r = may_khach.post(f'/api/v1/dia-ban/{db_id}/buoc-1', headers=nv, json={'dot': 'p1', 'moi': 'dau_vao/excel/TDP Thôn A.xlsx', 'tdp': 'Thôn A'})
     assert r.status_code == 201, r.text
     assert kh.post('/api/v1/viec/nhan', json={'loai': ['buoc_1']}).json()['viec'] is None          # máy thợ không nhận
-    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'xong'
+    assert lam_viec.run_one_job(app_thu.state.session_factory, kho) == 'xong'
     v = may_khach.get(f'/api/v1/viec/{r.json()["id"]}', headers=nv).json()
     kq = v['ket_qua']
     assert v['trang_thai'] == 'xong' and kq['ma_thoat'] == 0, kq.get('nhat_ky')
     assert 'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx' in kq['tep'] and kq['phan_loai'] == {'so_thua': 2, 'tdp': 'Thôn A', 'phien': 'p1', 'canh_bao_nham_so_thua': {'so': 0, 'ds': []}}
     assert 'banin_buoc1_' not in kq['nhat_ky'] and kq['dong_thong_ke']
-    assert phien.query(M.PhanLoaiThua).filter_by(dia_ban_id=db_id).count() == 2
+    assert phien.query(M.ParcelClassification).filter_by(dia_ban_id=db_id).count() == 2
     r = may_khach.get(f'/api/v1/dia-ban/{db_id}/tep/tai', params={'duong': 'dot/p1/phan_loai/PHAN_LOAI_DAT.xlsx'}, headers=nv)
     assert r.status_code == 200 and r.content[:2] == b'PK'
     # Bước 2 (đã tự xếp) cũng chạy trên máy chủ: hai thửa của phiên thêm vào sổ theo dõi đã đẩy lên
-    truoc = phien.query(M.TheoDoiThua).filter_by(dia_ban_id=db_id).count()
-    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'xong'
-    assert phien.query(M.TheoDoiThua).filter_by(dia_ban_id=db_id).count() == truoc + 2
+    truoc = phien.query(M.ParcelTracking).filter_by(dia_ban_id=db_id).count()
+    assert lam_viec.run_one_job(app_thu.state.session_factory, kho) == 'xong'
+    assert phien.query(M.ParcelTracking).filter_by(dia_ban_id=db_id).count() == truoc + 2
 
 
 def test_nhat_ky_buoc_1_tren_may_chu_va_huy(phien, may_khach, vao, goc, kho, tho_khach, app_thu, tmp_path):
@@ -600,16 +600,16 @@ def test_nhat_ky_buoc_1_tren_may_chu_va_huy(phien, may_khach, vao, goc, kho, tho
         (out / 'PHAN_LOAI_DAT.xlsx').write_bytes(b'x')
         gui(['dòng 3\n'], 3)
         return 0, 'xong'
-    with pytest.raises(LoiApi) as e:
+    with pytest.raises(ApiError) as e:
         _lam(app_thu, kho, chay)
-    assert e.value.ma == V.MAT_VIEC
+    assert e.value.code == V.LOST_JOB
     r = thay['dang']
     assert (r['nguon'], r['trang_thai'], r['thong_bao']) == ('truc_tiep', 'dang_lam', buoc_1.RUNNING_MESSAGE)
     assert [(d['so'], d['chu'], d['lop']) for d in r['dong']] == [(1, '[BƯỚC 1] Đọc file', 'step'),
                                                                   (2, '   ✓ dau_vao/excel/TDP Mới.xlsx: 2 dòng', 'ok')]
-    assert phien.get(M.Viec, vid).trang_thai == 'huy' and TDB.doc(phien, db_id, 'dot/') == {}
+    assert phien.get(M.Job, vid).trang_thai == 'huy' and TDB.read(phien, db_id, 'dot/') == {}
     # máy làm việc của máy chủ (lam_viec) coi là mất việc, không làm gì thêm
-    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) is None
+    assert lam_viec.run_one_job(app_thu.state.session_factory, kho) is None
 
 
 def test_chay_buoc_1_gui_dan_va_dung_script(monkeypatch, tmp_path):
@@ -618,11 +618,11 @@ def test_chay_buoc_1_gui_dan_va_dung_script(monkeypatch, tmp_path):
     (tmp_path / 'scripts').mkdir()
     (tmp_path / 'scripts' / 'in_ra.py').write_text(
         'import sys, time\nprint("một", *sys.argv[1:])\nsys.stdout.flush()\ntime.sleep(float(sys.argv[2]))\nprint("hai")\n', encoding='utf-8')
-    monkeypatch.setattr(bo_chay, 'GOC_DU_AN', tmp_path)
+    monkeypatch.setattr(bo_chay, 'PROJECT_ROOT', tmp_path)
     monkeypatch.setattr(buoc_1, 'LOG_FLUSH_INTERVAL_SECONDS', 0.2)
-    tho_ = {'script': 'in_ra.py', 'doi_so': [f'{MT.DAT}/a.xlsx', '0.5'], 'thu_muc_dia_ban': 'data/t/x', 'ma_dia_ban': 't/x'}
+    tho_ = {'script': 'in_ra.py', 'doi_so': [f'{MT.LOCALITY_PLACEHOLDER}/a.xlsx', '0.5'], 'thu_muc_dia_ban': 'data/t/x', 'ma_dia_ban': 't/x'}
     lo = []
-    ma, log = buoc_1.chay_buoc_1(tmp_path / 'goc', tho_, lambda dong, dau: lo.append((dau, [d.rstrip('\r\n') for d in dong])))
+    ma, log = buoc_1.run_step1(tmp_path / 'goc', tho_, lambda dong, dau: lo.append((dau, [d.rstrip('\r\n') for d in dong])))
     assert ma == 0 and log.splitlines()[1] == 'hai'
     goc_db = str(tmp_path / 'goc' / 'data/t/x')
     assert [d for _, ds in lo for d in ds] == [f"một {goc_db}/a.xlsx 0.5", "hai"]
@@ -630,11 +630,11 @@ def test_chay_buoc_1_gui_dan_va_dung_script(monkeypatch, tmp_path):
 
     def gui_huy(dong, dau):
         if dong:
-            raise LoiApi(409, V.MAT_VIEC, 'mất việc')
+            raise ApiError(409, V.LOST_JOB, 'mất việc')
     bat_dau = time.monotonic()
-    with pytest.raises(LoiApi):
-        buoc_1.chay_buoc_1(tmp_path / 'goc', {**tho_, 'doi_so': ['x', '30']}, gui_huy)
+    with pytest.raises(ApiError):
+        buoc_1.run_step1(tmp_path / 'goc', {**tho_, 'doi_so': ['x', '30']}, gui_huy)
     assert time.monotonic() - bat_dau < 15
     monkeypatch.setattr(buoc_1, 'SCRIPT_TIMEOUT_SECONDS', 0.5)
-    ma, log = buoc_1.chay_buoc_1(tmp_path / 'goc', {**tho_, 'doi_so': ['x', '30']}, lambda *_: None)
+    ma, log = buoc_1.run_step1(tmp_path / 'goc', {**tho_, 'doi_so': ['x', '30']}, lambda *_: None)
     assert ma == 124 and log.rstrip().endswith('— đã dừng.') and time.monotonic() - bat_dau < 30

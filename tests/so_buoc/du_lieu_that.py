@@ -113,8 +113,8 @@ def main(argv=None):
         for ca in ds:
             ca.lo = not a.khong_lo
             kq = bo.so(ca, lenh_b=S.lenh_py if a.b == 'python' else S.lenh_rust, noi_loi=a.noi_loi or None)
-            o += kq.so_tep
-            print(f'{"✓" if not kq.lech else "✗"} {ca.ten}: mã thoát A {kq.a.ma} B {kq.b.ma}, {len(kq.a.ra.splitlines())} dòng log, {kq.so_tep} file so, '
+            o += kq.file_count
+            print(f'{"✓" if not kq.lech else "✗"} {ca.ten}: mã thoát A {kq.a.ma} B {kq.b.ma}, {len(kq.a.ra.splitlines())} dòng log, {kq.file_count} file so, '
                   f'{len(ST.cay(kq.a.goc)) - len(bo.truoc)} mục mới; A {kq.a.giay:.0f} s, B {kq.b.giay:.0f} s'
                   + (f', B nhường Python {kq.b.nhuong} lệnh' if kq.b.nhuong else '') + f'; {len(kq.lech)} lệch', flush=True)
             if kq.lech:

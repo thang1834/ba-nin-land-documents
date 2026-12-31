@@ -14,7 +14,7 @@ from trung_tam import lam_viec
 from trung_tam import mo_hinh as M
 from trung_tam import tep_dia_ban as TDB
 from trung_tam import theo_doi as TD
-from trung_tam.kho_tep import KhoTep
+from trung_tam.kho_tep import FileStore
 
 from .test_theo_doi import MA_DB, _doc, dia_ban, goc, so  # noqa: F401 — fixture dùng chung
 
@@ -46,21 +46,21 @@ def _ghi_nguon(duong, theo_sheet):
 
 @pytest.fixture
 def kho(goc_may_chu, app_thu):
-    k = KhoTep(goc_may_chu / 'kho_tep')
-    app_thu.state.kho_tep = k
+    k = FileStore(goc_may_chu / 'kho_tep')
+    app_thu.state.file_store = k
     return k
 
 
 def _dua_nguon(phien, kho, db, tmp_path, dot, theo_sheet):
     """Danh sách phân loại của phiên `dot` vào cây tệp của địa bàn (như việc Bước 1 của máy thợ / day_len --tep ghi)."""
-    sha256, co, _ = kho.nhap(_ghi_nguon(tmp_path / f'{dot}.xlsx', theo_sheet))
-    TDB.ghi(phien, db.id, [(B2.duong_nguon(dot), sha256, co)])
+    sha256, co, _ = kho.import_file(_ghi_nguon(tmp_path / f'{dot}.xlsx', theo_sheet))
+    TDB.write(phien, db.id, [(B2.source_path(dot), sha256, co)])
     phien.commit()
 
 
 def _xep(phien, db, dot):
     """Xếp việc Bước 2 như máy chủ tự xếp sau Bước 1 → id việc mới."""
-    v, moi = B2.xep(phien, None, db.id, dot)
+    v, moi = B2.arrange(phien, None, db.id, dot)
     phien.commit()
     assert moi
     return v.id
@@ -82,7 +82,7 @@ def _su_kien_so(kh, h):
 def test_buoc_2_them_thua_dien_o_trong_khong_dung_cot_vang(phien, may_khach, app_thu, vao, dia_ban, so, kho, tmp_path):
     """Sổ trong CSDL: THEO DÕI 12_34, 47_5, 7_8, 9_9 + HỒ SƠ OCR 99_1 (chưa dòng nào có tờ / thửa 3 cấp). Nguồn: 12_34 và 99_1 kèm tờ /
     thửa 3 cấp, 47_5 đổi diện tích, không còn 7_8, thêm 60_1 và 61_2."""
-    _, T = TD.loi()
+    _, T = TD.error()
     _dua_nguon(phien, kho, dia_ban, tmp_path, 'p1', {
         'Đất ở - Có chủ': [_thua('12_34', 'Nguyễn Văn Giả', to3=3, thua3=40), _thua('47_5', 'Trần Thị Giả', dien_tich=120),
                            _thua('60_1', 'Người Mới', dien_tich=200), _thua('99_1', 'Phạm Thị Ocr', to3=9, thua3=1)],
@@ -91,20 +91,20 @@ def test_buoc_2_them_thua_dien_o_trong_khong_dung_cot_vang(phien, may_khach, app
     id_ = _xep(phien, dia_ban, 'p1')
     v = _viec(may_khach, h, id_)
     assert (v['loai'], v['tham_so'], v['trang_thai'], v['khoa_trung']) == ('buoc_2', {'dot': 'p1'}, 'cho', None)
-    v2, moi = B2.xep(phien, None, dia_ban.id, 'p1')                 # phiên đã có việc đang chờ: dùng việc đó, không xếp thêm
+    v2, moi = B2.arrange(phien, None, dia_ban.id, 'p1')                 # phiên đã có việc đang chờ: dùng việc đó, không xếp thêm
     assert (v2.id, moi) == (id_, False)
     vung_tam = []
 
     def chay(goc_, ma_dia_ban, nguon):
         vung_tam.append(str(goc_))
-        kq = B2.chay_buoc_2(goc_, ma_dia_ban, nguon)                 # script Bước 2 thật
+        kq = B2.run_step2(goc_, ma_dia_ban, nguon)                 # script Bước 2 thật
         # trong lúc Bước 2 chạy: một người gõ Ghi chú của 12_34, và ô "Số tờ bản đồ (3 cấp)" của nó đã được điền ở nơi khác
-        bg = phien.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.ma_to_thua == '12_34')).scalar_one()
-        for k, v in TD.gia_tri_sau(bg, {'Ghi chú': 'đang gọi chủ', 'Số tờ bản đồ (3 cấp)': '77'}).items():
+        bg = phien.execute(select(M.ParcelTracking).where(M.ParcelTracking.ma_to_thua == '12_34')).scalar_one()
+        for k, v in TD.value_after(bg, {'Ghi chú': 'đang gọi chủ', 'Số tờ bản đồ (3 cấp)': '77'}).items():
             setattr(bg, k, v)
         phien.commit()
         return kq
-    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'xong'
+    assert lam_viec.run_one_job(app_thu.state.session_factory, kho, chay) == 'xong'
     v = _viec(may_khach, h, id_)
     kq = v['ket_qua']
     assert v['trang_thai'] == 'xong' and kq['so_theo_doi'] == {'sua': 2, 'them': 2, 'giu_cua_nguoi_khac': 1, 'so_moi': False}
@@ -124,27 +124,27 @@ def test_buoc_2_them_thua_dien_o_trong_khong_dung_cot_vang(phien, may_khach, app
     assert d12['phien_ban'] == 2 and td['dong'][1]['Diện tích'] == '100' and td['dong'][1]['phien_ban'] == 1   # nguồn đổi: không tự ghi đè
     ocr = _doc(may_khach, h, dia_ban.id, tab=T.OCR_SHEET)
     assert ocr['tong'] == 1 and (ocr['dong'][0]['Số tờ bản đồ (3 cấp)'], ocr['dong'][0]['Số thứ tự thửa đất (3 cấp)']) == ('9', '1')
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'theo_doi', M.NhatKy.hanh_dong == 'cap_nhat')).scalar_one()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'theo_doi', M.AuditLog.hanh_dong == 'cap_nhat')).scalar_one()
     assert nk.sau == {'sua': 2, 'them': 2, 'giu_cua_nguoi_khac': 1, 'buoc_2': 'p1', 'so_moi': False, 'xung_dot': 3} and nk.nguon == 'tu_dong'
     # lịch sử từng ô: hai dòng vừa điền, không ghi các thửa thêm hàng loạt
-    ls = phien.execute(select(M.LichSu).where(M.LichSu.bang == 'theo_doi_thua', M.LichSu.nguon == 'tu_dong')).scalars().all()
+    ls = phien.execute(select(M.History).where(M.History.bang == 'theo_doi_thua', M.History.nguon == 'tu_dong')).scalars().all()
     assert sorted((x.viec, x.ma) for x in ls) == [('sua', '12_34'), ('sua', '99_1')]
     sk = _su_kien_so(may_khach, h)
     assert [e for e, _ in sk] == ['nhap', 'sua'] and sk[1][1]['buoc_2'] == 'p1' and sk[1][1]['them'] == 2
     # chạy lại cùng phiên: không thêm lần hai, không ghi gì
     id_ = _xep(phien, dia_ban, 'p1')
-    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'xong'
+    assert lam_viec.run_one_job(app_thu.state.session_factory, kho) == 'xong'
     kq2 = _viec(may_khach, h, id_)['ket_qua']
     assert kq2['so_theo_doi'] == {'sua': 0, 'them': 0, 'giu_cua_nguoi_khac': 0, 'so_moi': False}
     assert _doc(may_khach, h, dia_ban.id)['tong'] == 6 and len(_su_kien_so(may_khach, h)) == 2
 
 
 def test_dia_ban_chua_co_so_thi_buoc_2_tao_so(phien, may_khach, app_thu, vao, dia_ban, kho, tmp_path):
-    _, T = TD.loi()
+    _, T = TD.error()
     _dua_nguon(phien, kho, dia_ban, tmp_path, 'p1', {'Đất ở - Có chủ': [_thua('1_2', 'Người Một')], 'NN - Có chủ': [_thua('3_4', 'Người Hai')]})
     h = vao('a@gmail.com', quyen={dia_ban.id: 'sua'})
     id_ = _xep(phien, dia_ban, 'p1')
-    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'xong'
+    assert lam_viec.run_one_job(app_thu.state.session_factory, kho) == 'xong'
     kq = _viec(may_khach, h, id_)['ket_qua']
     assert kq['so_theo_doi'] == {'sua': 0, 'them': 2, 'giu_cua_nguoi_khac': 0, 'so_moi': True} and kq['xung_dot']['tong'] == 0
     td = _doc(may_khach, h, dia_ban.id)
@@ -161,28 +161,28 @@ def test_buoc_2_xep_nhieu_phien_script_loi_va_thieu_tep(phien, may_khach, app_th
     def chay(goc_, ma_dia_ban, nguon):
         return 1, f'BƯỚC 2\n✗ Nguồn thiếu cột [\'Diện tích\'] ({goc_})'
     # script dừng với câu ✗ → việc lỗi kèm đúng câu đó (bỏ đường dẫn vùng tạm), sổ không đổi
-    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho, chay) == 'loi'
+    assert lam_viec.run_one_job(app_thu.state.session_factory, kho, chay) == 'loi'
     v = _viec(may_khach, xem, id_1)
     assert v['trang_thai'] == 'loi' and v['loi'] == "Nguồn thiếu cột ['Diện tích'] ()" and 'BƯỚC 2' in v['ket_qua']['nhat_ky']
     assert _doc(may_khach, xem, dia_ban.id)['tong'] == 4
     # phiên không có danh sách phân loại trên máy chủ → việc lỗi kèm câu, không treo
-    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'loi'
+    assert lam_viec.run_one_job(app_thu.state.session_factory, kho) == 'loi'
     assert 'không còn danh sách phân loại' in _viec(may_khach, xem, id_2)['loi']
     # tệp nguồn có trong CSDL nhưng không còn trong kho tệp → việc lỗi kèm câu
-    TDB.ghi(phien, dia_ban.id, [(B2.duong_nguon('p1'), 'c' * 64, 1)])
+    TDB.write(phien, dia_ban.id, [(B2.source_path('p1'), 'c' * 64, 1)])
     phien.commit()
     id_3 = _xep(phien, dia_ban, 'p1')
-    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) == 'loi'
+    assert lam_viec.run_one_job(app_thu.state.session_factory, kho) == 'loi'
     assert 'thiếu tệp danh sách phân loại' in _viec(may_khach, xem, id_3)['loi']
-    assert lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho) is None
+    assert lam_viec.run_one_job(app_thu.state.session_factory, kho) is None
 
 
 def test_doc_xung_dot_chi_giu_dong_dau(tmp_path, monkeypatch):
     import pandas as pd
-    _, T = TD.loi()
+    _, T = TD.error()
     monkeypatch.setattr(B2, 'MAX_CONFLICT_ROWS_KEPT', 2)
     xd = [{'Mã tờ-thửa': f'1_{i}', 'Cột': '(dòng)' if i % 2 else 'Diện tích', 'Giá trị đang theo dõi': i, 'Giá trị nguồn mới': '', 'Ghi chú': 'x'}
           for i in range(5)]
-    T.write_tracker(pd.DataFrame([], columns=TD.cot_gia_tri()), xd, tmp_path / 'so.xlsx')
-    kq = B2.doc_xung_dot(tmp_path / 'so.xlsx')
+    T.write_tracker(pd.DataFrame([], columns=TD.value_column()), xd, tmp_path / 'so.xlsx')
+    kq = B2.read_conflict(tmp_path / 'so.xlsx')
     assert (kq['tong'], kq['khong_con_trong_nguon'], len(kq['dong'])) == (5, 2, 2) and kq['dong'][0] == ['1_0', 'Diện tích', '0', '', 'x']

@@ -5,7 +5,7 @@ Mỗi ngày lúc 23:00 giờ Việt Nam, máy chủ làm đúng việc của nú
 `bao_cao_ngay` không người, rồi đưa bản mới lên Google Sheet của địa bàn (nếu máy chủ nối Drive).
 
 - Chạy trong chính tiến trình API (một luồng nền, `python -m trung_tam` bật — trung_tam/__main__.py); app dựng trong test không bật. Nhiều
-  tiến trình cùng bật thì chỉ tiến trình giữ khóa nền (app.state.nen, giữ suốt đời tiến trình) chạy. Từ KT-5 (28/11/2026) chạy được ngoài
+  tiến trình cùng bật thì chỉ tiến trình giữ khóa nền (app.state.background_lock, giữ suốt đời tiến trình) chạy. Từ KT-5 (28/11/2026) chạy được ngoài
   API: timer banin-bao-cao-ngay gọi `python -m trung_tam.lich_nen bao-cao-ngay` (trung_tam/lich_nen.py) — timer đã bật thì luồng này thôi.
 - Mỗi lượt giữ khóa lượt KHOA_LUOT (chay_luot, khoa_chung.thu_giu — thử, không chờ): luồng trong API, timer bản Python và timer bản Rust
   (`banin-may-chu lich-nen bao-cao-ngay`) không chạy chồng nhau; khóa đang có tiến trình khác giữ thì bỏ lượt.
@@ -38,31 +38,31 @@ from trung_tam import so_sach as SS
 from trung_tam.routers import tien_do_bao_cao_ngay as R
 
 LOG = logging.getLogger(__name__)
-GIO_CHAY = 23                                   # giờ Việt Nam
-EMAIL = f'tự động lúc {GIO_CHAY}:00'           # chỗ Gmail người bấm trong tóm tắt: trang hiện "máy chủ trung tâm (tự động lúc 23:00)"
+RUN_HOUR = 23                                   # giờ Việt Nam
+EMAIL = f'tự động lúc {RUN_HOUR}:00'           # chỗ Gmail người bấm trong tóm tắt: trang hiện "máy chủ trung tâm (tự động lúc 23:00)"
 RUST_COMMAND = 'lich-bao-cao-ngay'                # tên trong BANIN_LENH_RUST và lệnh con của banin-may-chu
 RUST_TIMEOUT_SECONDS = 30 * 60                              # giây cho cả lượt của bản Rust (thường vài giây); quá thì dừng nó, bản Python làm phần còn lại
-KHOA_LUOT = 'lich_bao_cao_ngay'                 # khoa_chung: một lượt (bản Rust lich-nen dùng cùng tên)
+KEY_TURN = 'lich_bao_cao_ngay'                 # khoa_chung: một lượt (bản Rust lich-nen dùng cùng tên)
 
 
-def lan_toi(now):
+def next_time(now):
     """Lần chạy kế tiếp (giờ Việt Nam, có múi) sau `now` (datetime có múi)."""
-    vn = now.astimezone(SS.GIO_VN)
-    slot = vn.replace(hour=GIO_CHAY, minute=0, second=0, microsecond=0)
+    vn = now.astimezone(SS.VN_TIME)
+    slot = vn.replace(hour=RUN_HOUR, minute=0, second=0, microsecond=0)
     return slot if slot > vn else slot + timedelta(days=1)
 
 
-def cap_nhat_mot(app, locality_id):
+def update_one(app, locality_id):
     """▶ Cập nhật hôm nay cho một địa bàn, không người bấm. → số thôn có số liệu; không cập nhật được → None (giao dịch bỏ, không tạo
     file)."""
-    with app.state.nha_may_phien() as session:
-        lich_su.dat(session, nguon='tu_dong')
-        db = session.get(M.DiaBan, locality_id)
-        source = R.DatabaseSource(session, db, app.state.kho_tep)
+    with app.state.session_factory() as session:
+        lich_su.set(session, source='tu_dong')
+        db = session.get(M.Locality, locality_id)
+        source = R.DatabaseSource(session, db, app.state.file_store)
         R._lock_report(session, locality_id)
         lines = []
         try:
-            _, result = source.BCN.run(source, date=R.TDR._hom_nay().date(), recalculate=False, email=EMAIL, print_out=lines.append)
+            _, result = source.BCN.run(source, date=R.TDR._now_vietnam().date(), recalculate=False, email=EMAIL, print_out=lines.append)
         except R.READ_ERRORS:
             LOG.warning('Báo cáo ngày tự động: không đọc được file của địa bàn %s', db.ma, exc_info=True)
             session.rollback()
@@ -72,15 +72,15 @@ def cap_nhat_mot(app, locality_id):
                      next((line for line in lines if line.startswith(source.BCN.ERR)), '').removeprefix(source.BCN.ERR).strip())
             session.rollback()
             return None
-        nhat_ky.ghi(session, None, 'sua', 'bao_cao_ngay', locality_id, sau={'cap_nhat': result['ngay'], 'thon': sorted(result['tdp']), 'tu_dong': True},
-                    dia_ban_id=locality_id)
+        nhat_ky.write(session, None, 'sua', 'bao_cao_ngay', locality_id, after={'cap_nhat': result['ngay'], 'thon': sorted(result['tdp']), 'tu_dong': True},
+                    locality_id=locality_id)
         session.commit()
     if R._has_drive(app):
         R.dong_bo_nen(app, locality_id)
     return len(result['tdp'])
 
 
-def chay_rust():
+def run_rust():
     """BANIN_LENH_RUST có lich-bao-cao-ngay và có nhị phân `banin-may-chu` cạnh `banin` (BANIN_LENH_RUST_TEP): chạy
     `banin-may-chu lich-bao-cao-ngay` (cập nhật từng địa bàn như cap_nhat_mot, trừ đưa lên Google Sheet; mỗi địa bàn một dòng JSON ngay khi
     xong — rust/crates/may_chu/src/viec_nen/lich.rs) → {id địa bàn: số thôn | None} các địa bàn bản Rust đã làm (địa bàn nó nhường hay
@@ -121,19 +121,19 @@ def chay_rust():
     return done
 
 
-def chay_mot_luot(app):
+def run_one_pass(app):
     """Cập nhật mọi địa bàn đã khai thôn / TDP (theo id). Lỗi của một địa bàn không chặn địa bàn sau. → {id địa bàn: số thôn | None}.
     Bản Rust bật (chay_rust): địa bàn nó đã làm chỉ còn đưa lên Google Sheet; địa bàn khác làm như khi tắt."""
-    if app.state.kho_tep is None:
+    if app.state.file_store is None:
         LOG.warning('Báo cáo ngày tự động: máy chủ chưa đặt kho tệp — bỏ qua')
         return {}
     try:
-        rust = chay_rust() or {}
+        rust = run_rust() or {}
     except Exception:                           # phần gọi bản Rust hỏng kiểu nào cũng không được làm mất lượt 23:00 của bản Python
         LOG.exception('Báo cáo ngày tự động: không gọi được bản Rust — chạy bản Python')
         rust = {}
-    with app.state.nha_may_phien() as session:
-        locality_ids = session.execute(select(M.Thon.dia_ban_id).distinct().order_by(M.Thon.dia_ban_id)).scalars().all()
+    with app.state.session_factory() as session:
+        locality_ids = session.execute(select(M.Hamlet.dia_ban_id).distinct().order_by(M.Hamlet.dia_ban_id)).scalars().all()
     results = {}
     for locality_id in locality_ids:
         if locality_id in rust:
@@ -141,42 +141,42 @@ def chay_mot_luot(app):
             if results[locality_id] is not None and R._has_drive(app):
                 R.dong_bo_nen(app, locality_id)
             continue
-        results[locality_id] = mot_dia_ban(app, locality_id)
+        results[locality_id] = one_locality(app, locality_id)
     LOG.info('Báo cáo ngày tự động: xong %d/%d địa bàn', sum(v is not None for v in results.values()), len(results))
     return results
 
 
-def mot_dia_ban(app, locality_id):
+def one_locality(app, locality_id):
     """Một địa bàn của lượt (cập nhật + đưa lên Google Sheet trong cap_nhat_mot); lỗi kiểu nào cũng chỉ ghi log → None. Bản Rust lich-nen
     gọi qua `lich_nen bao-cao-ngay --dia-ban <id>` cho địa bàn nó nhường."""
     try:
-        return cap_nhat_mot(app, locality_id)
+        return update_one(app, locality_id)
     except Exception:
         LOG.exception('Báo cáo ngày tự động: lỗi ở địa bàn id %s', locality_id)
         return None
 
 
-def chay_luot(app):
+def run_pass(app):
     """chay_mot_luot dưới khóa lượt KHOA_LUOT (thử, không chờ; giữ tới hết lượt) → kết quả của nó; tiến trình khác đang chạy lượt → None."""
-    with KC.thu_giu(app.state.engine, KHOA_LUOT) as acquired:
+    with KC.try_hold(app.state.engine, KEY_TURN) as acquired:
         if not acquired:
             LOG.warning('Báo cáo ngày tự động: lượt đang chạy ở tiến trình khác — bỏ lượt này')
             return None
-        return chay_mot_luot(app)
+        return run_one_pass(app)
 
 
 def _loop(app):
     while True:
-        wait_seconds = (lan_toi(datetime.now(SS.GIO_VN)) - datetime.now(SS.GIO_VN)).total_seconds()
+        wait_seconds = (next_time(datetime.now(SS.VN_TIME)) - datetime.now(SS.VN_TIME)).total_seconds()
         time.sleep(max(wait_seconds, 1))
         try:
-            if app.state.nen.la_minh() and not lich_nen.da_bat_timer('bao-cao-ngay'):     # timer đã bật: lượt do nó chạy
-                chay_luot(app)
+            if app.state.background_lock.is_alone() and not lich_nen.timer_enabled('bao-cao-ngay'):     # timer đã bật: lượt do nó chạy
+                run_pass(app)
         except Exception:                       # CSDL mất kết nối…: lượt sau thử lại, luồng không chết
             LOG.exception('Báo cáo ngày tự động: lượt hỏng')
         time.sleep(60)                          # qua hẳn phút 23:00 rồi mới tính lần tới
 
 
-def bat_dau(app):
+def start(app):
     """Bật luồng nền của lịch (daemon: tắt theo tiến trình)."""
     threading.Thread(target=_loop, args=(app,), name='bao_cao_ngay_23h', daemon=True).start()

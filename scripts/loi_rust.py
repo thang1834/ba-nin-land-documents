@@ -125,7 +125,7 @@ def choose_write(name, call, m=None, mode=None):
                 with tempfile.TemporaryDirectory(prefix='banin_so_', ignore_cleanup_errors=True) as temp_dir:
                     output = Path(temp_dir) / 'rust.xlsx'
                     rust_result = call(rust_fn, output, *args, **kwargs)
-                    diff_count = len(_xlsx_compare().so(result[0], output)) + (rust_result[1:] != result[1:])
+                    diff_count = len(_xlsx_compare().number_of(result[0], output)) + (rust_result[1:] != result[1:])
             except fallback as e:
                 _log.info('lõi Rust nhường bản Python: %s, %s', name, type(e).__name__)
             except Exception as e:                          # noqa: BLE001 — so hỏng không được làm hỏng việc đã ghi xong
@@ -202,7 +202,7 @@ def choose_edit(name, call=_call_with_output, file_index=0, m=None, mode=None):
                     diff_count = (rust_result != result) + (written != output.is_file())
                     if written and output.is_file():
                         with open(file_path, 'rb') as x, open(output, 'rb') as y:          # đối tượng file: openpyxl không xét đuôi (.xlsx.tmp)
-                            diff_count += len(_xlsx_compare().so(x, y))
+                            diff_count += len(_xlsx_compare().number_of(x, y))
                 except Exception as e:                      # noqa: BLE001 — so hỏng không được làm hỏng việc đã ghi xong
                     _log.warning('không so được bản Rust: %s, %s', name, type(e).__name__)
                 else:

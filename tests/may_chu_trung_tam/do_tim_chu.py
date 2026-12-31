@@ -74,16 +74,16 @@ def _ms(a):
 
 def _do_co(co, lan):
     """Đo một cỡ trong bộ nhớ → dict số đo (ms). Khẳng định kết quả chỉ mục khớp đường gốc BD.search_by_owner/tim_xu_dong."""
-    BD, _, _ = BDT.loi()
+    BD, _, _ = BDT.error()
     dl, cac_to = _du_lieu(co)
-    BDT._NHO_TIM.clear()
-    BDT._NHO_XD.clear()
+    BDT._CACHE_FIND.clear()
+    BDT._CACHE_XD.clear()
     a = time.perf_counter()
-    muc = BDT._chi_muc_tim(9, dl)
+    muc = BDT._index_find(9, dl)
     dung_chi_muc = _ms(a)
-    assert BDT._chi_muc_tim(9, dl) is muc                  # ấm: lượt hai không dựng lại chỉ mục
+    assert BDT._index_find(9, dl) is muc                  # ấm: lượt hai không dựng lại chỉ mục
     a = time.perf_counter()
-    muc_xd = BDT._chi_muc_xu_dong(cac_to)
+    muc_xd = BDT._index_process_row(cac_to)
     dung_xd = _ms(a)
     a = time.perf_counter()
     hashlib.sha256(repr([(to, len(ds)) for to, ds in cac_to]).encode()).hexdigest()
@@ -91,14 +91,14 @@ def _do_co(co, lan):
     dong = {}
     for q in TRUY_VAN:
         def mot_luot(q=q):
-            ds, tong = BDT._tim_trong_chi_muc(muc, q)
-            xd = BDT._tim_xu_dong_chi_muc(muc_xd, q)
+            ds, tong = BDT._find_in_index(muc, q)
+            xd = BDT._find_process_row_index(muc_xd, q)
             than = json.dumps({'tong': tong, 'ds': ds, 'xu_dong': xd}, ensure_ascii=False).encode()
             return ds, tong, xd, len(than)
         a = time.perf_counter()
         ds, tong, xd, so_byte = mot_luot()
         lanh = _ms(a)
-        assert (ds, tong) == BD.search_by_owner(dl['gd1'], dl['cap_nhat'], q, BDT.TIM_CHU_TOI_DA), (co, q)
+        assert (ds, tong) == BD.search_by_owner(dl['gd1'], dl['cap_nhat'], q, BDT.MAX_OWNER_SEARCH), (co, q)
         assert xd == BD.search_field_names(cac_to, q), (co, q)
         am = []
         for _ in range(lan):
@@ -110,12 +110,12 @@ def _do_co(co, lan):
     dl2 = {**dl, 'cap_nhat': {**dl['cap_nhat'], '1_15': {'Chủ sử dụng xác minh': 'Sửa Lần Một'}},
            'moc': ((2, 2), (0, None), (0, None, 0))}
     a = time.perf_counter()
-    muc2 = BDT._chi_muc_tim(9, dl2)
-    BDT._tim_trong_chi_muc(muc2, 'nguyen van')
+    muc2 = BDT._index_find(9, dl2)
+    BDT._find_in_index(muc2, 'nguyen van')
     lanh_sau_sua = _ms(a)
     # gõ phím đồng thời: 20 người × 5 lần gõ trên chỉ mục ấm (trong tiến trình, không HTTP)
     def go(_):
-        return [BDT._tim_trong_chi_muc(muc, q)[1] for q in GO_PHIM]
+        return [BDT._find_in_index(muc, q)[1] for q in GO_PHIM]
     a = time.perf_counter()
     with ThreadPoolExecutor(20) as tp:
         list(tp.map(go, range(20)))
@@ -193,42 +193,42 @@ class _PhienGia:
 def dem_sql_tim_chu():
     """Đếm SQL của một lượt GET tim-chu phía Python bằng _PhienGia chạy qua mã thật (xác thực phiên + _db/kiem_quyen
     + BDT.tim_chu): ấm (nhớ đệm dữ liệu ghép/chỉ mục/xứ đồng đã có) cho admin và người thường, phần thêm khi lạnh
-    dữ liệu ghép, và số lần doc_to khi lạnh xứ đồng (mỗi tờ chưa nhớ = 1 SQL đọc noi_dung, nhớ tờ giữ NHO_TO tờ).
+    dữ liệu ghép, và số lần doc_to khi lạnh xứ đồng (mỗi tờ chưa nhớ = 1 SQL đọc noi_dung, nhớ tờ giữ _CACHE_SHEET tờ).
     Khôi phục mọi nhớ đệm sau khi đếm. → dict số câu lệnh."""
     from trung_tam import mo_hinh as M
     from trung_tam import xac_thuc
     db = SimpleNamespace(id=9, ma='do', cau_hinh={})
     dl, _ = _du_lieu('S')
-    luu = {ten: dict(getattr(BDT, ten)) for ten in ('_NHO_DL', '_NHO_XD', '_NHO_TIM', '_NHO_TO')}
-    doc_to_that, dem_doc = BDT.doc_to, []
+    luu = {ten: dict(getattr(BDT, ten)) for ten in ('_CACHE_DL', '_CACHE_XD', '_CACHE_FIND', '_CACHE_SHEET')}
+    doc_to_that, dem_doc = BDT.read_sheet, []
     try:
-        BDT._NHO_DL.clear(); BDT._NHO_XD.clear(); BDT._NHO_TIM.clear(); BDT._NHO_TO.clear()
-        BDT.doc_to = lambda _p, id_, _sha: dem_doc.append(id_) or {'xu_dong': [{'ten': 'Đồng Cửa', 'tam': [1, 2]}]}
-        moc = BDT._moc(_PhienGia(db), 9)
+        BDT._CACHE_DL.clear(); BDT._CACHE_XD.clear(); BDT._CACHE_FIND.clear(); BDT._CACHE_SHEET.clear()
+        BDT.read_sheet = lambda _p, id_, _sha: dem_doc.append(id_) or {'xu_dong': [{'ten': 'Đồng Cửa', 'tam': [1, 2]}]}
+        moc = BDT._timestamp(_PhienGia(db), 9)
         dl = {**dl, 'dot': {'': 'do'}, 'loi_gd1': '', 'moc': (moc, '')}
-        BDT._NHO_DL[(9, '')] = (moc, dl)
-        BDT.tim_chu(_PhienGia(db), db, 'nguyen van')       # dựng chỉ mục + xứ đồng (lạnh, không đếm ở lượt này)
+        BDT._CACHE_DL[(9, '')] = (moc, dl)
+        BDT.find_owner(_PhienGia(db), db, 'nguyen van')       # dựng chỉ mục + xứ đồng (lạnh, không đếm ở lượt này)
         out = {}
         for ten, vai in (('am_admin', 'admin'), ('am_thuong', 'nhan_vien')):
             phien = _PhienGia(db)
-            xac_thuc.tim_phien(phien, 'chuoi-gia')          # xác thực: 1 SQL join phiên/thiết bị/người
-            ai = SimpleNamespace(nguoi=SimpleNamespace(id=1, vai=vai), la_admin=(vai == 'admin'))
-            phien.get(M.DiaBan, 9)                          # _db: 1 GET địa bàn
-            xac_thuc.kiem_quyen(phien, ai, 9, 'xem')        # admin 0 SQL, người thường 1 SQL quyền địa bàn
-            BDT.tim_chu(phien, db, 'nguyen van')
+            xac_thuc.find_session(phien, 'chuoi-gia')          # xác thực: 1 SQL join phiên/thiết bị/người
+            ai = SimpleNamespace(user=SimpleNamespace(id=1, vai=vai), is_admin=(vai == 'admin'))
+            phien.get(M.Locality, 9)                          # _db: 1 GET địa bàn
+            xac_thuc.check_permission(phien, ai, 9, 'xem')        # admin 0 SQL, người thường 1 SQL quyền địa bàn
+            BDT.find_owner(phien, db, 'nguyen van')
             out[ten] = len(phien.ghi)
             out[ten + '_chi_tiet'] = phien.ghi
         phien = _PhienGia(db)                               # lạnh dữ liệu ghép: mốc khớp nhưng nhớ bị đuổi
-        BDT._NHO_DL.clear()
-        BDT.du_lieu(phien, 9)
+        BDT._CACHE_DL.clear()
+        BDT.data(phien, 9)
         out['lanh_du_lieu'] = len(phien.ghi)                # _moc 1 (gộp ba bảng) + phan_loai/quy_chu_thua/quy_chu_sua 3
-        BDT._NHO_DL[(9, '')] = (moc, dl)
-        BDT._NHO_XD.clear(); dem_doc.clear()                # lạnh xứ đồng: doc_to từng tờ của bộ
-        BDT.tim_chu(_PhienGia(db), db, 'dong cua')
+        BDT._CACHE_DL[(9, '')] = (moc, dl)
+        BDT._CACHE_XD.clear(); dem_doc.clear()                # lạnh xứ đồng: doc_to từng tờ của bộ
+        BDT.find_owner(_PhienGia(db), db, 'dong cua')
         out['lanh_xu_dong_doc_to'] = len(dem_doc)
         return out
     finally:
-        BDT.doc_to = doc_to_that
+        BDT.read_sheet = doc_to_that
         for ten, cu in luu.items():
             getattr(BDT, ten).clear(); getattr(BDT, ten).update(cu)
 
@@ -241,17 +241,17 @@ def test_do_tim_chu_dem_sql():
 
 
 def dem_duoi_nho():
-    """Đuổi nhớ đệm tim-chu (giả thuyết 5 của #1340): _NHO_DL/_NHO_TIM/_NHO_XD đều giữ NHO_DL_TOI_DA=4 mục LRU,
+    """Đuổi nhớ đệm tim-chu (giả thuyết 5 của #1340): _CACHE_DL/_CACHE_FIND/_CACHE_XD đều giữ NHO_DL_TOI_DA=4 mục LRU,
     khóa theo địa bàn (+ mốc dữ liệu ghép / dấu vân tay tờ), không TTL — mốc/dấu đổi là khóa đổi. Chạy mã thật
     BDT.tim_chu qua _PhienGia cho nhiều địa bàn giả (mỗi địa bàn 1 bộ 3 tờ như dem_sql_tim_chu) và đếm mỗi lượt:
     SQL (ấm 3 = _moc 1 + cac_bo 2; lạnh dữ liệu ghép 6), doc_to (lạnh xứ đồng 3 tờ), lạnh chỉ mục tên chủ (khóa
-    (địa bàn, mốc) chưa có trong _NHO_TIM trước lượt). Kịch bản: vòng tròn 4/5/8 địa bàn × 3 vòng; địa bàn nóng 1
+    (địa bàn, mốc) chưa có trong _CACHE_FIND trước lượt). Kịch bản: vòng tròn 4/5/8 địa bàn × 3 vòng; địa bàn nóng 1
     xen kẽ 2–5 (trúng nhớ phải làm mới LRU, không bị đuổi trước địa bàn nguội); một địa bàn sửa quy chủ 4 lần
-    liên tiếp (mốc đổi → 4 bản chỉ mục cùng địa bàn chiếm hết chỗ, địa bàn khác bị đuổi khỏi _NHO_TIM dù dữ liệu
+    liên tiếp (mốc đổi → 4 bản chỉ mục cùng địa bàn chiếm hết chỗ, địa bàn khác bị đuổi khỏi _CACHE_FIND dù dữ liệu
     ghép/xứ đồng còn ấm). Số đếm xác định, không đo thời gian — chi phí dựng lại một chỉ mục cỡ L xem
     docs/benchmark-tim-chu.md. Khôi phục mọi nhớ đệm sau khi đếm. → dict kịch bản → số đếm."""
-    luu = {ten: dict(getattr(BDT, ten)) for ten in ('_NHO_DL', '_NHO_XD', '_NHO_TIM', '_NHO_TO')}
-    doc_to_that, dem_doc = BDT.doc_to, []
+    luu = {ten: dict(getattr(BDT, ten)) for ten in ('_CACHE_DL', '_CACHE_XD', '_CACHE_FIND', '_CACHE_SHEET')}
+    doc_to_that, dem_doc = BDT.read_sheet, []
 
     def xoa():
         for ten in luu:
@@ -261,9 +261,9 @@ def dem_duoi_nho():
         db = SimpleNamespace(id=db_id, ma=f'do{db_id}', cau_hinh={})
         phien = _PhienGia(db, moc)
         khoa_tim = (db_id, (((moc[0], moc[1]), (moc[2], moc[3]), (moc[4], moc[5], moc[6])), ''))
-        lanh_tim = khoa_tim not in BDT._NHO_TIM
+        lanh_tim = khoa_tim not in BDT._CACHE_FIND
         truoc = len(dem_doc)
-        BDT.tim_chu(phien, db, 'nguyen van')
+        BDT.find_owner(phien, db, 'nguyen van')
         sql, doc = len(phien.ghi), len(dem_doc) - truoc
         return {'sql': sql, 'doc_to': doc, 'lanh_dl': sql > 3, 'lanh_tim': lanh_tim, 'lanh_xd': doc > 0,
                 'am': sql == 3 and doc == 0 and not lanh_tim}
@@ -274,7 +274,7 @@ def dem_duoi_nho():
                 'lanh_xd': sum(d['lanh_xd'] for d in ds), 'am': sum(d['am'] for d in ds)}
 
     try:
-        BDT.doc_to = lambda _p, id_, _sha: dem_doc.append(id_) or {'xu_dong': [{'ten': 'Đồng Cửa', 'tam': [1, 2]}]}
+        BDT.read_sheet = lambda _p, id_, _sha: dem_doc.append(id_) or {'xu_dong': [{'ten': 'Đồng Cửa', 'tam': [1, 2]}]}
         out = {}
         for n in (4, 5, 8):
             xoa(); dem_doc.clear()
@@ -286,18 +286,18 @@ def dem_duoi_nho():
         xoa(); dem_doc.clear()
         ds = [goi(db) for db in (1, 2, 3, 4)]
         ds += [goi(1, (0, None, 0, None, 1, 1, i)) for i in range(1, 5)]   # sửa quy chủ 4 lần: mốc đổi mỗi lần
-        tim_sau_sua = sorted(db for db, _ in BDT._NHO_TIM)
+        tim_sau_sua = sorted(db for db, _ in BDT._CACHE_FIND)
         out['sua'] = {**tong(ds + [goi(2)]), 'tim_sau_sua': tim_sau_sua}
         return out
     finally:
-        BDT.doc_to = doc_to_that
+        BDT.read_sheet = doc_to_that
         for ten, cu in luu.items():
             getattr(BDT, ten).clear(); getattr(BDT, ten).update(cu)
 
 
 def test_do_tim_chu_duoi_nho():
     kq = dem_duoi_nho()
-    print(f"\nĐuổi nhớ đệm tim-chu (giữ {BDT.NHO_DL_TOI_DA} mục/nhớ, phiên giả, mã thật):")
+    print(f"\nĐuổi nhớ đệm tim-chu (giữ {BDT.MAX_DATA_CACHE} mục/nhớ, phiên giả, mã thật):")
     for ten, d in kq.items():
         print(f"  {ten}: {d['luot']} lượt, SQL {d['sql']}, doc_to {d['doc_to']}, lạnh dữ liệu ghép {d['lanh_dl']}, "
               f"lạnh chỉ mục {d['lanh_tim']}, lạnh xứ đồng {d['lanh_xd']}, ấm hẳn {d['am']}")

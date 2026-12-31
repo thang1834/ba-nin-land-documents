@@ -20,11 +20,11 @@ from trung_tam import ho_so as HS
 from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky
 from trung_tam import ra_soat as RS
-from trung_tam.csdl import PHIEN
-from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DU_LIEU_SAI, LoiApi
+from trung_tam.csdl import SESSION
+from trung_tam.kho_tep import NoFile
+from trung_tam.loi import INVALID_DATA, ApiError
 from trung_tam.routers.ra_soat import _require_row
-from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+from trung_tam.xac_thuc import SIGN_IN, CurrentUser, check_permission
 
 router = APIRouter(prefix='/api/v1')
 IMAGE_CACHE_SECONDS = 86400
@@ -32,31 +32,31 @@ DEFAULT_SIZE = (1131, 1600)                      # cỡ khung cho trang không d
 
 
 def _store(request):
-    store = request.app.state.kho_tep
+    store = request.app.state.file_store
     if store is None:
-        raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa xem được ảnh hồ sơ — báo quản trị viên.')
+        raise ApiError(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa xem được ảnh hồ sơ — báo quản trị viên.')
     return store
 
 
 def _pages(session, user, id_):
     record, batch = _require_row(session, id_)
-    kiem_quyen(session, user, batch.dia_ban_id, 'xem')
-    return record, HS.trang_dong(session, record, RS.cung_ho_so(session, record))
+    check_permission(session, user, batch.dia_ban_id, 'xem')
+    return record, HS.row_page(session, record, RS.same_dossier(session, record))
 
 
 @router.get('/ra-soat-dong/{id_}/trang-anh')
-def trang_anh(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def trang_anh(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     store = _store(request)
     record, (pages, cell_source, cell_frame) = _pages(session, user, id_)
-    review, _ = RS.loi()
+    review, _ = RS.error()
     _, images = HS._image_core()
-    from core import loc_thong_tin                       # sau RS.loi(): ui/ đã ở sys.path
+    from core import loc_thong_tin                       # sau RS.error(): ui/ đã ở sys.path
     result = []
     for index, page in enumerate(pages):
         error = ''
         try:
             width, height = images.jpeg_size(HS.jpeg(store, page))
-        except KhongCoTep:
+        except NoFile:
             (width, height), error = DEFAULT_SIZE, f'Trang {page["label"]} ({page["file"]}): tệp chưa có trên máy chủ.'
         except Exception:                                   # noqa: BLE001 — PDF hỏng: chỉ trang này báo, trang tốt vẫn hiện
             (width, height), error = DEFAULT_SIZE, f'Không dựng được ảnh trang {page["label"]} ({page["file"]}) — file hỏng.'
@@ -64,23 +64,23 @@ def trang_anh(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, sessio
                        'text_focus': page['text_focus'],
                        'loc': loc_thong_tin.filter_info(page['text'], page['text_focus'], 'gcn' if page['kind'] == 'gcn' else 'gt'),
                        'url': f'/api/v1/ra-soat-dong/{id_}/anh?trang={index}&v={page["sha256"][:12]}-{page["rotation"]}', 'loi': error})
-    positions = review.cell_positions(RS.dong_tu_ban_ghi(record), [(page['k'], page['kind'], page['text']) for page in pages],
+    positions = review.cell_positions(RS.row_from_record(record), [(page['k'], page['kind'], page['text']) for page in pages],
                                 cell_source, cell_frame)
     return {'trang': result, 'vi_tri': positions}
 
 
 @router.get('/ra-soat-dong/{id_}/anh')
-def anh(id_: int, request: Request, trang: int = Query(..., ge=0), user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def anh(id_: int, request: Request, trang: int = Query(..., ge=0), user: CurrentUser = SIGN_IN, session: Session = SESSION):
     store = _store(request)
     record, (pages, _, _) = _pages(session, user, id_)
     if trang >= len(pages):
-        raise LoiApi(422, DU_LIEU_SAI, 'Không có trang này của dòng — đọc lại bảng.', truong='trang')
+        raise ApiError(422, INVALID_DATA, 'Không có trang này của dòng — đọc lại bảng.', truong='trang')
     try:
         data = HS.jpeg(store, pages[trang])
-    except KhongCoTep:
-        raise LoiApi(404, 'chua_co_tep', 'Tệp của trang này chưa có trên máy chủ.') from None
+    except NoFile:
+        raise ApiError(404, 'chua_co_tep', 'Tệp của trang này chưa có trên máy chủ.') from None
     except Exception:                                       # noqa: BLE001
-        raise LoiApi(422, 'loi_anh', 'Không dựng được ảnh trang.') from None
-    nhat_ky.ghi_xem(session, user, 'ra_soat_dong', record.id, f'Ảnh trang {pages[trang]["kind"].upper()}',
-                    session.get(M.PhienOcr, record.phien_ocr_id).dia_ban_id, record.ma_ho_so)
+        raise ApiError(422, 'loi_anh', 'Không dựng được ảnh trang.') from None
+    nhat_ky.write_view(session, user, 'ra_soat_dong', record.id, f'Ảnh trang {pages[trang]["kind"].upper()}',
+                    session.get(M.OcrSession, record.phien_ocr_id).dia_ban_id, record.ma_ho_so)
     return Response(data, media_type='image/jpeg', headers={'Cache-Control': f'private, max-age={IMAGE_CACHE_SECONDS}'})

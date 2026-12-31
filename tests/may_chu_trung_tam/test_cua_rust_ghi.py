@@ -19,7 +19,7 @@ import pytest
 from sqlalchemy import DateTime, func, select, text
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan, _phien
@@ -53,7 +53,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
     m = May()
     m.tm, m.engine, m.ten = tm, engine_thu, http_that.kiem_csdl_thu(url_thu)
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     m.ds_cua = []
@@ -113,22 +113,22 @@ def _gieo(m):
             p.add(x)
             p.flush()
             return x
-        nd = {ten: them(M.NguoiDung(email=f'{ten}@gmail.com', vai=vai, ho_ten=ht, khoa=khoa)) for ten, vai, ht, khoa in (
+        nd = {ten: them(M.User(email=f'{ten}@gmail.com', vai=vai, ho_ten=ht, khoa=khoa)) for ten, vai, ht, khoa in (
             ('admin', 'admin', 'Quản Trị', False), ('admin2', 'admin', '', False), ('nv', 'nhan_vien', 'Nhân viên', False),
             ('nv2', 'nhan_vien', '', False), ('xem', 'nhan_vien', '', False), ('khoa', 'nhan_vien', '', True))}
-        db = [them(M.DiaBan(ma=ma, ten_tinh=t, ten_xa=x, ma_xa=mx, **kw)) for ma, t, x, mx, kw in (
+        db = [them(M.Locality(ma=ma, ten_tinh=t, ten_xa=x, ma_xa=mx, **kw)) for ma, t, x, mx, kw in (
             ('bac_ninh/cam_ly', 'Bắc Ninh', 'Cẩm Lý', '07519', {}), ('bac_ninh/x_a', 'Bắc Ninh', 'Xã A', None, {}),
             ('hue/d', 'Huế', 'D', None, {}), ('hue/e', 'Huế', 'E', None, {}), ('ha_noi/c', 'Hà Nội', 'C', None, {'cat_luc': func.now()}))]
-        p.add_all([M.QuyenDiaBan(nguoi_dung_id=nd[n].id, dia_ban_id=db[i].id, vai=v) for n, i, v in (
+        p.add_all([M.LocalityPermission(nguoi_dung_id=nd[n].id, dia_ban_id=db[i].id, vai=v) for n, i, v in (
             ('nv', 0, 'sua'), ('nv', 1, 'xem'), ('xem', 0, 'xem'))])
-        p.add_all([M.Thon(dia_ban_id=db[0].id, ten='Alpha', thu_tu=0, to_ban_do=['3'], thon_cu={'Zulu': ['9'], 'A': ['1']}),
-                   M.Thon(dia_ban_id=db[0].id, ten='Beta', thu_tu=1)])
-        them(M.Viec(dia_ban_id=db[2].id, loai='ocr', trang_thai='cho'))
-        them(M.Viec(dia_ban_id=db[3].id, loai='ocr', trang_thai='xong'))
+        p.add_all([M.Hamlet(dia_ban_id=db[0].id, ten='Alpha', thu_tu=0, to_ban_do=['3'], thon_cu={'Zulu': ['9'], 'A': ['1']}),
+                   M.Hamlet(dia_ban_id=db[0].id, ten='Beta', thu_tu=1)])
+        them(M.Job(dia_ban_id=db[2].id, loai='ocr', trang_thai='cho'))
+        them(M.Job(dia_ban_id=db[3].id, loai='ocr', trang_thai='xong'))
         # hàng đợi việc: quá hạn thuê đã nhận đủ 3 lần (nhận việc đặt `loi`), quá hạn còn lượt (nhận lại; nhật ký trực tiếp → JSON null)
         qua_han = text("now() - interval '1 hour'")
-        them(M.Viec(dia_ban_id=db[0].id, loai='doc_ban_do', trang_thai='dang_lam', so_lan_nhan=3, han_thue=qua_han))
-        viec_qh = them(M.Viec(dia_ban_id=db[0].id, loai='doc_ban_do', trang_thai='dang_lam', so_lan_nhan=1, han_thue=qua_han, tien_do=40,
+        them(M.Job(dia_ban_id=db[0].id, loai='doc_ban_do', trang_thai='dang_lam', so_lan_nhan=3, han_thue=qua_han))
+        viec_qh = them(M.Job(dia_ban_id=db[0].id, loai='doc_ban_do', trang_thai='dang_lam', so_lan_nhan=1, han_thue=qua_han, tien_do=40,
                               thong_bao='Cũ', ket_qua={'x': 1}, nhat_ky_truc_tiep={'tong': 2, 'dong': ['a', 'b']}))
         phien = {'admin': _phien(p, nd['admin']), 'nv': _phien(p, nd['nv']), 'nv_web': _phien(p, nd['nv'], 'web'),
                  'nv_xuat': _phien(p, nd['nv']), 'nv2': _phien(p, nd['nv2']), 'xem': _phien(p, nd['xem']),
@@ -694,7 +694,7 @@ def test_dat_ngu_canh_lich_su_nhu_python(may):
         assert r.status_code in (200, 404)
         kh.post('/api/v1/ma-ghep', headers=c['h']['nv'], json={})
     with may.engine.connect() as kn:
-        dong = kn.execute(select(M.NhatKy.email, M.NhatKy.nguon, M.NhatKy.luot, M.NhatKy.nguoi_dung_id).order_by(M.NhatKy.id)).all()
+        dong = kn.execute(select(M.AuditLog.email, M.AuditLog.nguon, M.AuditLog.luot, M.AuditLog.nguoi_dung_id).order_by(M.AuditLog.id)).all()
     assert [(e, n) for e, n, _, _ in dong] == [('admin@gmail.com', 'tay'), ('nv@gmail.com', 'tay'), ('nv@gmail.com', 'tay'), ('nv@gmail.com', 'tay')]
     assert len({lu for _, _, lu, _ in dong}) == 4 and all(re.fullmatch(r'[0-9a-f]{32}', lu) for _, _, lu, _ in dong)
 
@@ -944,7 +944,7 @@ def test_cookie_phien_web_chong_csrf_trung_ban_python(may):
     from trung_tam import bao_mat
     c = _gieo(may)
     chuoi = c['h']['nv_web']['Authorization'].split(' ', 1)[1]
-    ck = {'Cookie': f'a=1; {bao_mat.TEN_COOKIE}={chuoi}'}
+    ck = {'Cookie': f'a=1; {bao_mat.NAME_COOKIE}={chuoi}'}
     truoc = _dem(may, 'SELECT count(*) FROM ma_ghep')
     for dau in ({}, {'Sec-Fetch-Site': 'cross-site'}, {'Sec-Fetch-Site': 'same-site', 'Origin': 'http://x'}, {'Origin': 'https://ke-xau.vn'}):
         a, b = (kh.post('/api/v1/ma-ghep', json={}, headers={**ck, **dau}) for kh in (may.py, may.rs))
@@ -961,7 +961,7 @@ def test_cookie_phien_web_chong_csrf_trung_ban_python(may):
     for ma in (200, 401):                                                   # lần hai: phiên đã hết, cookie chết vẫn bị xóa
         r = may.rs.post('/api/v1/dang-xuat', headers=cung)
         assert r.status_code == ma and 'x-banin-cua' not in r.headers
-        assert f'{bao_mat.TEN_COOKIE}=;' in r.headers['set-cookie'] and 'Max-Age=0' in r.headers['set-cookie']
+        assert f'{bao_mat.NAME_COOKIE}=;' in r.headers['set-cookie'] and 'Max-Age=0' in r.headers['set-cookie']
 
 
 def test_cookie_phien_web_chong_csrf_tuyen_tep_va_xoa(may):
@@ -970,7 +970,7 @@ def test_cookie_phien_web_chong_csrf_tuyen_tep_va_xoa(may):
     from trung_tam import bao_mat
     c = _gieo(may)
     chuoi = c['h']['nv_web']['Authorization'].split(' ', 1)[1]
-    ck = {'Cookie': f'{bao_mat.TEN_COOKIE}={chuoi}', 'Sec-Fetch-Site': 'cross-site'}
+    ck = {'Cookie': f'{bao_mat.NAME_COOKIE}={chuoi}', 'Sec-Fetch-Site': 'cross-site'}
     sha = 'ab' * 32
     ca = [('PUT', f'/api/v1/dia-ban/{c["db0"]}/tep/{sha}', b'x'), ('PUT', f'/api/v1/nhap/tep/{sha}', b'x'),
           ('PUT', f'/api/v1/dia-ban/{c["db0"]}/tep-excel?ten=a.xlsx', b'x'), ('DELETE', '/api/v1/tiep-nhan/999999', None),

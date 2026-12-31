@@ -13,14 +13,14 @@ from trung_tam.routers import so_do as SD
 
 
 def test_so_do_dem_theo_mau_tuyen_va_hang_viec(may_khach, vao, phien):
-    db = M.DiaBan(ma='tinh_t/xa_sd', ten_tinh='Tỉnh T', ten_xa='Xã SĐ')
+    db = M.Locality(ma='tinh_t/xa_sd', ten_tinh='Tỉnh T', ten_xa='Xã SĐ')
     phien.add(db)
     phien.flush()
     gio = datetime.now(UTC)
-    phien.add_all([M.Viec(dia_ban_id=db.id, loai='buoc_2', tao_luc=gio - timedelta(minutes=90)),
-                   M.Viec(dia_ban_id=db.id, loai='buoc_2', khong_truoc=gio + timedelta(hours=1)),             # hẹn giờ, chưa tới: không tính
-                   M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', han_thue=gio - timedelta(minutes=5)),
-                   M.Viec(dia_ban_id=db.id, loai='ocr', trang_thai='xong')])
+    phien.add_all([M.Job(dia_ban_id=db.id, loai='buoc_2', tao_luc=gio - timedelta(minutes=90)),
+                   M.Job(dia_ban_id=db.id, loai='buoc_2', khong_truoc=gio + timedelta(hours=1)),             # hẹn giờ, chưa tới: không tính
+                   M.Job(dia_ban_id=db.id, loai='ocr', trang_thai='dang_lam', han_thue=gio - timedelta(minutes=5)),
+                   M.Job(dia_ban_id=db.id, loai='ocr', trang_thai='xong')])
     phien.commit()
     h = vao('admin@gmail.com', 'admin')
     assert may_khach.get('/api/v1/quan-tri/so-do', headers=vao('nv@gmail.com')).status_code == 403

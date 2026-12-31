@@ -22,10 +22,10 @@ from sqlalchemy.orm import Session
 from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky as NK
 from trung_tam import nhat_ky_xem as X
-from trung_tam.csdl import PHIEN
-from trung_tam.dau_tep import dau_ten_file
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
-from trung_tam.xac_thuc import ADMIN, NguoiHienTai
+from trung_tam.csdl import SESSION
+from trung_tam.dau_tep import file_name_prefix
+from trung_tam.loi import INVALID_DATA, NOT_FOUND, ApiError
+from trung_tam.xac_thuc import ADMIN, CurrentUser
 
 router = APIRouter(prefix='/api/v1')
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -39,41 +39,48 @@ def _filters(nguoi_dung_id: int | None = None, thiet_bi_id: int | None = None, d
 
 Filters = Annotated[dict, Depends(_filters)]
 
+_FILTER_KEY = {'nguoi_dung_id': 'user_id', 'thiet_bi_id': 'device_id', 'dia_ban_id': 'locality_id', 'doi_tuong': 'object',
+               'hanh_dong': 'action', 'nguon': 'source', 'luot': 'turn', 'tim': 'find', 'tu_luc': 'from_time', 'den_luc': 'to_time'}
+
+
+def _condition(filters, **extra):
+    return X.condition(**{_FILTER_KEY[k]: v for k, v in filters.items()}, **extra)
+
 
 @router.get('/nhat-ky')
-def nhat_ky(filters: Filters, truoc_id: int | None = None, trang: int | None = Query(None, ge=1, le=X.TRANG_TOI_DA),
-            gioi_han: int = Query(100, ge=1, le=500), user: NguoiHienTai = ADMIN, session: Session = PHIEN):
-    conditions = X.dieu_kien(**filters, truoc_id=truoc_id)
-    query = select(M.NhatKy).where(*conditions).order_by(M.NhatKy.id.desc()).limit(gioi_han)
+def nhat_ky(filters: Filters, truoc_id: int | None = None, trang: int | None = Query(None, ge=1, le=X.PAGE_MAXIMUM),
+            gioi_han: int = Query(100, ge=1, le=500), user: CurrentUser = ADMIN, session: Session = SESSION):
+    conditions = _condition(filters, before_id=truoc_id)
+    query = select(M.AuditLog).where(*conditions).order_by(M.AuditLog.id.desc()).limit(gioi_han)
     if trang is None:
-        return [X.dong(row) for row in session.execute(query).scalars()]
-    total = session.execute(select(func.count()).select_from(M.NhatKy).where(*conditions)).scalar()
-    return {'dong': [X.dong(row) for row in session.execute(query.offset((trang - 1) * gioi_han)).scalars()], 'tong': total}
+        return [X.row(row) for row in session.execute(query).scalars()]
+    total = session.execute(select(func.count()).select_from(M.AuditLog).where(*conditions)).scalar()
+    return {'dong': [X.row(row) for row in session.execute(query.offset((trang - 1) * gioi_han)).scalars()], 'tong': total}
 
 
 @router.get('/nhat-ky/loc')
-def o_loc(user: NguoiHienTai = ADMIN):
-    return {'hanh_dong': X.TEN_HANH_DONG, 'doi_tuong': X.TEN_DOI_TUONG}
+def o_loc(user: CurrentUser = ADMIN):
+    return {'hanh_dong': X.ACTION_NAME, 'doi_tuong': X.OBJECT_NAME}
 
 
 @router.get('/nhat-ky/xuat')
-def xuat(filters: Filters, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def xuat(filters: Filters, user: CurrentUser = ADMIN, session: Session = SESSION):
     try:
-        content, row_count = X.xuat_excel(session, X.dieu_kien(**filters))
-    except X.QuaNhieu:
-        raise LoiApi(422, DU_LIEU_SAI, f'Bộ lọc đang chọn ra hơn {X.TRAN_EXCEL:,} dòng — thu hẹp khoảng ngày rồi xuất lại.'.replace(',', '.')) from None
-    NK.ghi(session, user, 'xuat_excel', 'nhat_ky', sau={'so_dong': row_count, 'loc': {key: X.chu(value) if not isinstance(value, datetime) else value.isoformat()
+        content, row_count = X.export_excel(session, _condition(filters))
+    except X.TooMany:
+        raise ApiError(422, INVALID_DATA, f'Bộ lọc đang chọn ra hơn {X.CAP_EXCEL:,} dòng — thu hẹp khoảng ngày rồi xuất lại.'.replace(',', '.')) from None
+    NK.write(session, user, 'xuat_excel', 'nhat_ky', after={'so_dong': row_count, 'loc': {key: X.text(value) if not isinstance(value, datetime) else value.isoformat()
                                                                          for key, value in filters.items() if value not in (None, '')}},
-           dia_ban_id=filters['dia_ban_id'])
-    filename = f'nhat_ky_{datetime.now(X.GIO_VN):%Y-%m-%d_%H%M}.xlsx'  # ngày ISO cuối tên (docs/quy-uoc-ten-file.md)
+           locality_id=filters['dia_ban_id'])
+    filename = f'nhat_ky_{datetime.now(X.VN_TIME):%Y-%m-%d_%H%M}.xlsx'  # ngày ISO cuối tên (docs/quy-uoc-ten-file.md)
     # #1034: nhật ký quản trị chứa lịch sử sửa hồ sơ — không đệm như báo cáo tải về
-    return Response(content, media_type=XLSX, headers={'Content-Disposition': dau_ten_file(filename),
+    return Response(content, media_type=XLSX, headers={'Content-Disposition': file_name_prefix(filename),
                                                   'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff'})  # #1033
 
 
 @router.get('/nhat-ky/{id_}/chi-tiet')
-def chi_tiet(id_: int, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
-    row = session.get(M.NhatKy, id_)
+def chi_tiet(id_: int, user: CurrentUser = ADMIN, session: Session = SESSION):
+    row = session.get(M.AuditLog, id_)
     if row is None:
-        raise LoiApi(404, KHONG_CO, 'Không có dòng nhật ký này.')
-    return X.chi_tiet(session, row)
+        raise ApiError(404, NOT_FOUND, 'Không có dòng nhật ký này.')
+    return X.detail(session, row)

@@ -29,7 +29,7 @@ def _phien(db, ten, thon, cac_ma, lan_chay):
 
 @pytest.fixture
 def may(goc):  # noqa: F811
-    cfg = SS.loi()[0]
+    cfg = SS.error()[0]
     from core import so_don as SD
     dd = cfg.paths(goc, MA_DB)
     db = goc / 'data' / 'tinh_t' / 'xa_p'
@@ -49,12 +49,12 @@ def test_cot_theo_ngay_chi_co_don_nhap_don(phien, may_khach, vao, goc, kho, may)
     """Phiên đơn ddk_<thôn> (quét / OCR) đã đẩy lên mà cột Theo ngày chỉ có đơn: ngày + số = đơn đã lưu, không mục "Trước 17.11",
     không khóa ho_so; tìm cũng chỉ đơn; tuyến tệp / form hồ sơ phiên đã bỏ (404)."""
     admin = vao('admin@gmail.com', 'admin')
-    hong = day_len.day(_gui(may_khach, admin), goc, MA_DB, cac_phien=['ddk_thon_a', 'ddk_thon_b'], in_ra=lambda _: None, ban_do=False)
+    hong = day_len.push(_gui(may_khach, admin), goc, MA_DB, sessions=['ddk_thon_a', 'ddk_thon_b'], in_ra=lambda _: None, map=False)
     assert hong == []
-    db = phien.execute(select(M.DiaBan)).scalar_one()
-    po = phien.execute(select(M.PhienOcr).where(M.PhienOcr.ma == 'ddk_thon_a')).scalar_one()
+    db = phien.execute(select(M.Locality)).scalar_one()
+    po = phien.execute(select(M.OcrSession).where(M.OcrSession.ma == 'ddk_thon_a')).scalar_one()
     assert po.vao_phien is None                                              # day_len thôi gửi lúc vào phiên
-    assert phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).first() is not None
+    assert phien.execute(select(M.Dossier).where(M.Dossier.phien_ocr_id == po.id)).first() is not None
     url = f'/api/v1/dia-ban/{db.id}/don'
 
     ds = may_khach.get(url, headers=admin).json()
@@ -72,7 +72,7 @@ def test_cot_theo_ngay_chi_co_don_nhap_don(phien, may_khach, vao, goc, kho, may)
 
     tim = may_khach.get(f'{url}/tim', headers=admin, params={'tu': 'giả 333'}).json()
     assert tim == {'ds': []}
-    hs = phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalars().first()
+    hs = phien.execute(select(M.Dossier).where(M.Dossier.phien_ocr_id == po.id)).scalars().first()
     assert may_khach.get(f'/api/v1/ho-so-ddk/{hs.id}/tep/don', headers=admin).status_code == 404
     assert may_khach.get(f'/api/v1/ho-so-ddk/{hs.id}/form', headers=admin).status_code == 404
 
@@ -82,20 +82,20 @@ def test_nhan_gio_dat_san_cap_nhat_khi_day_lai_khong_doi_don(phien, may_khach, v
     so, that, _ = may
     admin = vao('admin@gmail.com', 'admin')
     gui = _gui(may_khach, admin)
-    assert day_len.day(gui, goc, MA_DB, in_ra=lambda _: None, ban_do=False) == []
-    d = phien.execute(select(M.DonDkdd).where(M.DonDkdd.ma == 'CL 000444')).scalar_one()
+    assert day_len.push(gui, goc, MA_DB, in_ra=lambda _: None, map=False) == []
+    d = phien.execute(select(M.RegistrationForm).where(M.RegistrationForm.ma == 'CL 000444')).scalar_one()
     ban = d.phien_ban
     r = json.loads((so.folder(that['id']) / 'don.json').read_text(encoding='utf-8'))
     r['nguon_nhap'] = 'Nhập từ máy khác'                                     # rev giữ nguyên
     (so.folder(that['id']) / 'don.json').write_text(json.dumps(r, ensure_ascii=False), encoding='utf-8')
     da_in = []
-    hong = day_len.day(gui, goc, MA_DB, in_ra=da_in.append, ban_do=False)
+    hong = day_len.push(gui, goc, MA_DB, in_ra=da_in.append, map=False)
     assert [c for m, c in hong if m.startswith('sổ đơn')] == []              # sổ bàn giao / theo dõi đã có: lượt hai từ chối nhập đè, đúng
     assert any('không đổi 2' in x for x in da_in), da_in
     phien.expire_all()
-    d = phien.execute(select(M.DonDkdd).where(M.DonDkdd.ma == 'CL 000444')).scalar_one()
+    d = phien.execute(select(M.RegistrationForm).where(M.RegistrationForm.ma == 'CL 000444')).scalar_one()
     assert d.phien_ban == ban and d.form['may_quan_tri']['gio_ro'] is False
-    db = phien.execute(select(M.DiaBan)).scalar_one()
+    db = phien.execute(select(M.Locality)).scalar_one()
     assert may_khach.get(f'/api/v1/dia-ban/{db.id}/don', headers=admin, params={'ngay': '2026-11-12'}).json()['ds'][0]['gio'] == ''
 
 
@@ -103,9 +103,9 @@ def test_xuat_word_don_da_luu_qua_menu_chuot_phai(phien, may_khach, vao, goc, kh
     """Menu chuột phải → Xuất Word (.docx) của một đơn đã lưu: máy chủ dựng lại từ form.than (18/11/2026 — nút Xuất file trên hàng nút
     đã bỏ). Đơn của người khác cùng địa bàn xuất được (24/11/2026), khác địa bàn → 403; đơn không có form.than (điện thoại gửi) → 422 khong_co_form."""
     admin = vao('admin@gmail.com', 'admin')
-    assert [c for m, c in day_len.day(_gui(may_khach, admin), goc, MA_DB, in_ra=lambda _: None, ban_do=False) if m.startswith('sổ đơn')] == []
-    db = phien.execute(select(M.DiaBan)).scalar_one()
-    d = phien.execute(select(M.DonDkdd).where(M.DonDkdd.ma == 'CL 000444')).scalar_one()
+    assert [c for m, c in day_len.push(_gui(may_khach, admin), goc, MA_DB, in_ra=lambda _: None, map=False) if m.startswith('sổ đơn')] == []
+    db = phien.execute(select(M.Locality)).scalar_one()
+    d = phien.execute(select(M.RegistrationForm).where(M.RegistrationForm.ma == 'CL 000444')).scalar_one()
     url = f'/api/v1/dia-ban/{db.id}/nhap-don/da-luu/{d.id}/word'
     r = may_khach.get(url, headers=admin)
     assert r.status_code == 200, r.text
@@ -113,7 +113,7 @@ def test_xuat_word_don_da_luu_qua_menu_chuot_phai(phien, may_khach, vao, goc, kh
     nv = vao('nv@gmail.com', quyen={db.id: 'sua'})
     assert may_khach.get(url, headers=nv).status_code == 200
     assert may_khach.get(url, headers=vao('la@gmail.com')).status_code == 403
-    nk = phien.execute(select(M.NhatKy.email, M.NhatKy.sau).where(M.NhatKy.hanh_dong == 'tai_ve', M.NhatKy.doi_tuong_id == str(d.id))).all()
+    nk = phien.execute(select(M.AuditLog.email, M.AuditLog.sau).where(M.AuditLog.hanh_dong == 'tai_ve', M.AuditLog.doi_tuong_id == str(d.id))).all()
     assert ('nv@gmail.com', {'ma': 'CL 000444', 'tep': 'Word'}) in [tuple(x) for x in nk]           # đơn của người khác: ghi nhật ký
     d.form = {k: v for k, v in d.form.items() if k != 'than'}
     phien.commit()

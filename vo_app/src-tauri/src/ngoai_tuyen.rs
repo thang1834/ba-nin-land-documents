@@ -7,41 +7,41 @@
 use tauri::AppHandle;
 use tauri_plugin_store::StoreExt;
 
-pub const KHOA: &str = "banDoNgoaiTuyen";
-const TEP_CAI_DAT: &str = "cai_dat.json";
+pub const SETTING_KEY: &str = "banDoNgoaiTuyen";
+const SETTINGS_FILE: &str = "cai_dat.json";
 
 /// Mốc lúc tải hợp lệ: chuỗi ISO 8601 (chữ số, `-`, `:`, `.`, `T`, `Z`, `+`), không dài quá 40 ký tự.
-pub fn moc_hop_le(luc: &str) -> bool {
+pub fn is_valid_timestamp(luc: &str) -> bool {
     !luc.is_empty() && luc.len() <= 40 && luc.chars().all(|c| c.is_ascii_digit() || "-:.TZ+".contains(c))
 }
 
 /// Cho bản web: đã tải sẵn xong bản đồ lúc `luc` (ISO) — ghi vào cài đặt của app.
 #[tauri::command(async)]
 pub fn bao_ban_do_ngoai_tuyen(app: AppHandle, luc: String) -> Result<(), String> {
-    if !moc_hop_le(&luc) {
+    if !is_valid_timestamp(&luc) {
         return Err("Mốc tải bản đồ không hợp lệ.".into());
     }
-    let kho = app.store(TEP_CAI_DAT).map_err(|e| {
+    let store = app.store(SETTINGS_FILE).map_err(|e| {
         eprintln!("[ngoai_tuyen] không mở được cài đặt: {e}");
         "Không ghi được cài đặt của app.".to_string()
     })?;
-    kho.set(KHOA, luc);
-    kho.save().map_err(|e| {
+    store.set(SETTING_KEY, luc);
+    store.save().map_err(|e| {
         eprintln!("[ngoai_tuyen] không lưu được cài đặt: {e}");
         "Không ghi được cài đặt của app.".to_string()
     })
 }
 
 #[cfg(test)]
-mod kiem {
+mod tests {
     use super::*;
 
     #[test]
-    fn chi_nhan_moc_iso() {
-        assert!(moc_hop_le("2026-11-19T08:15:30.123Z"));
-        assert!(moc_hop_le("2026-11-19T15:15:30+07:00"));
-        for xau in ["", "x", "2026-11-19T08:15:30Z<script>", "a".repeat(41).as_str(), "2026-11-19 08:15"] {
-            assert!(!moc_hop_le(xau), "{xau}");
+    fn only_accepts_iso_timestamp() {
+        assert!(is_valid_timestamp("2026-11-19T08:15:30.123Z"));
+        assert!(is_valid_timestamp("2026-11-19T15:15:30+07:00"));
+        for bad in ["", "x", "2026-11-19T08:15:30Z<script>", "a".repeat(41).as_str(), "2026-11-19 08:15"] {
+            assert!(!is_valid_timestamp(bad), "{xau}");
         }
     }
 }

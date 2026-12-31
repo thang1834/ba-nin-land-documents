@@ -60,12 +60,12 @@ from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
 from trung_tam import ve_tai as VT
 from trung_tam import viec as V
-from trung_tam.csdl import PHIEN
-from trung_tam.dau_tep import dau_ten_file
-from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
-from trung_tam.kho_tep import KhongCoTep
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
-from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+from trung_tam.csdl import SESSION
+from trung_tam.dau_tep import file_name_prefix
+from trung_tam.dong_bo import REPLAY_LOCK, ReplayRequest
+from trung_tam.kho_tep import NoFile
+from trung_tam.loi import INVALID_DATA, NOT_FOUND, ApiError
+from trung_tam.xac_thuc import SIGN_IN, CurrentUser, check_permission
 
 router = APIRouter(prefix='/api/v1')
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -111,81 +111,81 @@ class XuatGomVao(_ExportOptions):
 
 
 def _require_ocr_session(session, user, id_, permission):
-    ocr_session = session.get(M.PhienOcr, id_)
+    ocr_session = session.get(M.OcrSession, id_)
     if ocr_session is None:
-        raise LoiApi(404, KHONG_CO, 'Không có phiên OCR này.')
-    kiem_quyen(session, user, ocr_session.dia_ban_id, permission)
+        raise ApiError(404, NOT_FOUND, 'Không có phiên OCR này.')
+    check_permission(session, user, ocr_session.dia_ban_id, permission)
     return ocr_session
 
 
 def _require_report(session, user, id_, permission):
-    report = session.get(M.BaoCao, id_)
+    report = session.get(M.Report, id_)
     if report is None:
-        raise LoiApi(404, KHONG_CO, 'Không có báo cáo này.')
-    kiem_quyen(session, user, report.dia_ban_id, permission)
+        raise ApiError(404, NOT_FOUND, 'Không có báo cáo này.')
+    check_permission(session, user, report.dia_ban_id, permission)
     return report
 
 
 def _file_store(request):
-    store = request.app.state.kho_tep
+    store = request.app.state.file_store
     if store is None:
-        raise LoiApi(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa xuất / tải được báo cáo — báo quản trị viên.')
+        raise ApiError(503, 'chua_co_kho_tep', 'Máy chủ chưa đặt thư mục kho tệp nên chưa xuất / tải được báo cáo — báo quản trị viên.')
     return store
 
 
 @router.post('/phien-ocr/{id_}/bao-cao')
-def xuat_bao_cao(id_: int, payload: XuatVao, request: Request, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP,
-                 session: Session = PHIEN):
+def xuat_bao_cao(id_: int, payload: XuatVao, request: Request, user: CurrentUser = SIGN_IN, replay: ReplayRequest = REPLAY_LOCK,
+                 session: Session = SESSION):
     ocr_session = _require_ocr_session(session, user, id_, 'sua')
     _file_store(request)
-    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
+    if (cu := dong_bo.replay(session, user, replay)) is not None:
         return cu
-    cac_bang = [b['ten'] for b in RS.cac_bang(session, [ocr_session.id]).get(ocr_session.id, [])]
-    bang = payload.bang or bo_chay.BANG_MAC_DINH
+    cac_bang = [b['ten'] for b in RS.tables(session, [ocr_session.id]).get(ocr_session.id, [])]
+    bang = payload.bang or bo_chay.TABLE_DEFAULT
     if bang not in cac_bang:
-        raise LoiApi(422, DU_LIEU_SAI, 'Phiên này không có bảng rà soát đó trên máy chủ.', truong='bang')
-    return dong_bo.tra_loi(session, replay, 201, V.ra_viec(_queue_session_export(session, user, ocr_session, bang, payload)))
+        raise ApiError(422, INVALID_DATA, 'Phiên này không có bảng rà soát đó trên máy chủ.', truong='bang')
+    return dong_bo.reply(session, replay, 201, V.job_out(_queue_session_export(session, user, ocr_session, bang, payload)))
 
 
 def _queue_session_export(session, user, ocr_session, table_name, payload):
-    job = V.tao(session, user.nguoi.id, ocr_session.dia_ban_id, bo_chay.LOAI_VIEC, {'bang': table_name, **payload.tham_so()}, ocr_session.id, f'{bo_chay.LOAI_VIEC}:{ocr_session.id}')
-    nhat_ky.ghi(session, user, 'them', 'viec', job.id, sau={'loai': job.loai, 'phien': ocr_session.ma, 'tham_so': job.tham_so}, dia_ban_id=ocr_session.dia_ban_id)
+    job = V.create(session, user.user.id, ocr_session.dia_ban_id, bo_chay.JOB_KIND, {'bang': table_name, **payload.tham_so()}, ocr_session.id, f'{bo_chay.JOB_KIND}:{ocr_session.id}')
+    nhat_ky.write(session, user, 'them', 'viec', job.id, after={'loai': job.loai, 'phien': ocr_session.ma, 'tham_so': job.tham_so}, locality_id=ocr_session.dia_ban_id)
     return job
 
 
 @router.get('/phien-ocr/{id_}/bao-cao')
-def danh_sach_bao_cao(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def danh_sach_bao_cao(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     ocr_session = _require_ocr_session(session, user, id_, 'xem')
-    _, bg, _ = SS.loi()
-    da_giao = bg.report_summaries([SS.dong_so(b) for b in SS.doc_so(session, ocr_session.dia_ban_id)])
-    ds = session.execute(select(M.BaoCao).where(M.BaoCao.phien_ocr_id == ocr_session.id).order_by(M.BaoCao.id.desc())).scalars()
-    return [bo_chay.ra_bao_cao(report, da_giao.get(report.duong_dan)) for report in ds]
+    _, bg, _ = SS.error()
+    da_giao = bg.report_summaries([SS.ledger_row(b) for b in SS.read_ledger(session, ocr_session.dia_ban_id)])
+    ds = session.execute(select(M.Report).where(M.Report.phien_ocr_id == ocr_session.id).order_by(M.Report.id.desc())).scalars()
+    return [bo_chay.report_out(report, da_giao.get(report.duong_dan)) for report in ds]
 
 
 MAX_EDITED_CODES = 50                      # số mã hồ sơ "sửa sau bàn giao" trả kèm tổng (như thẻ Tiến độ rà soát của Bước 5 trên máy)
 
 
 @router.get('/phien-ocr/{id_}/ban-giao')
-def ban_giao_cua_phien(id_: int, bang: str = '', user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def ban_giao_cua_phien(id_: int, bang: str = '', user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Như thẻ Tiến độ rà soát của Bước 5 trên máy (ui/api/routers/luong_ocr.py tien_do_ra_soat) — cùng quy tắc của scripts/ban_giao.py:
     đã bàn giao = mã có trong sổ; sửa sau bàn giao = dấu nội dung của hồ sơ trong bảng khác dấu ghi trong sổ; chờ bàn giao = có dòng Đã
     kiểm mà chưa có trong sổ — thêm danh sách từng hồ sơ của bảng."""
     ocr_session = _require_ocr_session(session, user, id_, 'xem')
-    _, bg, _ = SS.loi()
-    cac_bang = [b['ten'] for b in RS.cac_bang(session, [ocr_session.id]).get(ocr_session.id, [])]
-    ten = bang or (bo_chay.BANG_MAC_DINH if bo_chay.BANG_MAC_DINH in cac_bang else (cac_bang[0] if cac_bang else ''))
+    _, bg, _ = SS.error()
+    cac_bang = [b['ten'] for b in RS.tables(session, [ocr_session.id]).get(ocr_session.id, [])]
+    ten = bang or (bo_chay.TABLE_DEFAULT if bo_chay.TABLE_DEFAULT in cac_bang else (cac_bang[0] if cac_bang else ''))
     if ten not in cac_bang:
-        raise LoiApi(404, KHONG_CO, 'Phiên này không có bảng rà soát đó trên máy chủ.')
-    so = bg.latest_by_record([SS.dong_so(b) for b in SS.doc_so(session, ocr_session.dia_ban_id)])
+        raise ApiError(404, NOT_FOUND, 'Phiên này không có bảng rà soát đó trên máy chủ.')
+    so = bg.latest_by_record([SS.ledger_row(b) for b in SS.read_ledger(session, ocr_session.dia_ban_id)])
     ho_so = _table_records(session, ocr_session, ten, so)
     return {'bang': ten, 'ho_so': ho_so, 'tong': _handover_totals(ho_so), 'ho_so_kem': _estimate_attached_records(session, ocr_session, ho_so)}
 
 
 def _table_records(session, ocr_session, table_name, ledger):
     """Từng hồ sơ của bảng `ten` đối chiếu với sổ bàn giao `so` (ban_giao.latest_by_record): số dòng theo trạng thái + tình trạng bàn giao."""
-    _, bg, _ = SS.loi()
-    _, review = RS.loi()
-    dong = bo_chay.dong_nhu_buoc_5(session, ocr_session, table_name)
+    _, bg, _ = SS.error()
+    _, review = RS.error()
+    dong = bo_chay.row_like_step5(session, ocr_session, table_name)
     dau = bg.content_fingerprints(dong)
     theo = {}
     for d in dong:
@@ -212,7 +212,7 @@ def _estimate_attached_records(session, ocr_session, records):
     kéo PDF vào vùng tạm (bo_chay.pdf_ho_so); hồ sơ tính theo tình trạng bàn giao đang hiện ở hộp (chờ bàn giao / mọi hồ sơ có dòng Đã
     kiểm / sửa sau bàn giao). Chỉ để báo trước cho người xuất: gói thật do Bước 5 quyết (đạt chuẩn C/D/I/J, danh sách đã làm)."""
     theo = {}
-    for ma, _, _, co in bo_chay.pdf_ho_so(session, ocr_session, [h['ma'] for h in records if h['da_kiem']]):
+    for ma, _, _, co in bo_chay.dossier_pdf(session, ocr_session, [h['ma'] for h in records if h['da_kiem']]):
         x = theo.setdefault(ma, [0, 0])
         x[0], x[1] = x[0] + 1, x[1] + co
 
@@ -232,30 +232,30 @@ def _handover_totals(records):
 
 
 # ------------------------------------------------------------------------------------------------------------ báo cáo gom "(cả xã)"
-COMBINED_JOB_KEY = f'{bo_chay.LOAI_VIEC}:gom'           # một địa bàn một việc gom đang mở
+COMBINED_JOB_KEY = f'{bo_chay.JOB_KIND}:gom'           # một địa bàn một việc gom đang mở
 
 
 def _require_locality(session, user, id_, permission):
-    if session.get(M.DiaBan, id_) is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(session, user, id_, permission)
+    if session.get(M.Locality, id_) is None:
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
+    check_permission(session, user, id_, permission)
 
 
 def _sessions_with_default_table(session, ocr_sessions):
     """id các phiên có bảng ra_soat.xlsx — bảng Bước 5 dùng cho từng phiên của báo cáo gom."""
-    co = RS.cac_bang(session, [p.id for p in ocr_sessions])
-    return {p.id for p in ocr_sessions if bo_chay.BANG_MAC_DINH in [b['ten'] for b in co.get(p.id, [])]}
+    co = RS.tables(session, [p.id for p in ocr_sessions])
+    return {p.id for p in ocr_sessions if bo_chay.TABLE_DEFAULT in [b['ten'] for b in co.get(p.id, [])]}
 
 
 @router.get('/dia-ban/{id_}/bao-cao-gom')
-def bao_cao_gom(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def bao_cao_gom(id_: int, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Như thẻ Bước 5 của trang Chạy bước OCR khi ô Địa bàn ở "(cả xã)" (ui/api/routers/luong_ocr.py: thon5 + tien_do_ra_soat + bao_cao):
     thôn nào đã OCR xong, thôn nào có phiên đơn ĐKĐĐ, số dòng theo trạng thái của bảng ra_soat.xlsx từng phiên, báo cáo gom đã xuất."""
     _require_locality(session, user, id_, 'xem')
-    _, bg, _ = SS.loi()
-    dong_so = [SS.dong_so(b) for b in SS.doc_so(session, id_)]
+    _, bg, _ = SS.error()
+    dong_so = [SS.ledger_row(b) for b in SS.read_ledger(session, id_)]
     so, da_giao = bg.latest_by_record(dong_so), bg.report_summaries(dong_so)
-    cac = bo_chay.phien_cua_thon(session, id_)
+    cac = bo_chay.hamlet_session(session, id_)
     co_bang = _sessions_with_default_table(session, [p for _, a, b in cac for p in (a, b) if p is not None])
 
     def ra(ocr_session):
@@ -263,85 +263,85 @@ def bao_cao_gom(id_: int, user: NguoiHienTai = DANG_NHAP, session: Session = PHI
             return None
         x = {'id': ocr_session.id, 'ma': ocr_session.ma, 'loi': '', 'canh_bao': ''}
         if ocr_session.id not in co_bang:
-            return {**x, 'loi': f'chưa có bảng {bo_chay.BANG_MAC_DINH} trên máy chủ'}
-        if (v := may_tho.ep_chay_lai_dang_mo(session, ocr_session)) is not None:      # không chặn (Bước 5 đọc một bản chụp) — chỉ báo
-            x['canh_bao'] = may_tho.cau_ep_chay_lai(v)
-        ho_so = _table_records(session, ocr_session, bo_chay.BANG_MAC_DINH, so)
+            return {**x, 'loi': f'chưa có bảng {bo_chay.TABLE_DEFAULT} trên máy chủ'}
+        if (v := may_tho.force_rerun_open(session, ocr_session)) is not None:      # không chặn (Bước 5 đọc một bản chụp) — chỉ báo
+            x['canh_bao'] = may_tho.force_rerun_message(v)
+        ho_so = _table_records(session, ocr_session, bo_chay.TABLE_DEFAULT, so)
         dem = {k: sum(h[k] for h in ho_so) for k in ('so_dong', 'da_kiem', 'chua_kiem', 'loai_bo')}
         return {**x, 'tong': dem.pop('so_dong'), **dem, **_handover_totals(ho_so), 'ho_so_kem': _estimate_attached_records(session, ocr_session, ho_so)}
 
-    ds = session.execute(select(M.BaoCao).where(M.BaoCao.dia_ban_id == id_, M.BaoCao.phien_ocr_id.is_(None)).order_by(M.BaoCao.id.desc())).scalars()
+    ds = session.execute(select(M.Report).where(M.Report.dia_ban_id == id_, M.Report.phien_ocr_id.is_(None)).order_by(M.Report.id.desc())).scalars()
     return {'thon': [{'ten': t, 'ocr': ra(a), 'ddk': ra(b)} for t, a, b in cac],
-            'bao_cao': [bo_chay.ra_bao_cao(report, da_giao.get(report.duong_dan)) for report in ds]}
+            'bao_cao': [bo_chay.report_out(report, da_giao.get(report.duong_dan)) for report in ds]}
 
 
 @router.get('/dia-ban/{id_}/ban-giao-drive')
-def ban_giao_drive(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def ban_giao_drive(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     _require_locality(session, user, id_, 'xem')
-    ds = session.execute(select(M.BaoCao.id, M.BaoCao.kiem['drive']).where(M.BaoCao.dia_ban_id == id_, M.BaoCao.kiem.has_key('drive'))).all()
-    return {'bat': getattr(request.app.state, 'drive_kho', None) is not None,
-            'bao_cao': {str(i): x for i, d in ds if (x := BGD.ra(d)) is not None}}
+    ds = session.execute(select(M.Report.id, M.Report.kiem['drive']).where(M.Report.dia_ban_id == id_, M.Report.kiem.has_key('drive'))).all()
+    return {'bat': getattr(request.app.state, 'drive_store', None) is not None,
+            'bao_cao': {str(i): x for i, d in ds if (x := BGD.emit(d)) is not None}}
 
 
 @router.post('/dia-ban/{id_}/bao-cao-gom')
-def xuat_bao_cao_gom(id_: int, payload: XuatGomVao, request: Request, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP,
-                     session: Session = PHIEN):
+def xuat_bao_cao_gom(id_: int, payload: XuatGomVao, request: Request, user: CurrentUser = SIGN_IN, replay: ReplayRequest = REPLAY_LOCK,
+                     session: Session = SESSION):
     """Các phiên đưa cho Bước 5 dựng như giao diện trên máy (ui/api/chay_buoc.py): ocr_<thôn> của từng thôn chọn, rồi — có kem_ddk —
     ddk_<thôn> đã xong của các thôn đó."""
     _require_locality(session, user, id_, 'sua')
     _file_store(request)
-    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
+    if (cu := dong_bo.replay(session, user, replay)) is not None:
         return cu
-    xong = {t: (a, b) for t, a, b in bo_chay.phien_cua_thon(session, id_) if a is not None}
-    t = cap_dia_ban.thon(session.get(M.DiaBan, id_))                  # phường: TDP (28/11/2026)
+    xong = {t: (a, b) for t, a, b in bo_chay.hamlet_session(session, id_) if a is not None}
+    t = cap_dia_ban.hamlet(session.get(M.Locality, id_))                  # phường: TDP (28/11/2026)
     if not xong:
-        raise LoiApi(422, DU_LIEU_SAI, f'Chưa {t} nào OCR xong trên máy chủ — chạy Bước 4 cho ít nhất một {t} trước.')
+        raise ApiError(422, INVALID_DATA, f'Chưa {t} nào OCR xong trên máy chủ — chạy Bước 4 cho ít nhất một {t} trước.')
     chon = list(xong) if payload.thon is None else list(dict.fromkeys(payload.thon))
     if not chon:
-        raise LoiApi(422, DU_LIEU_SAI, f'Bước 5 cần chọn phiên Bước 4 — chọn ít nhất một {t}', truong='thon')
+        raise ApiError(422, INVALID_DATA, f'Bước 5 cần chọn phiên Bước 4 — chọn ít nhất một {t}', truong='thon')
     if la := [x for x in chon if x not in xong]:
-        raise LoiApi(422, DU_LIEU_SAI, f'{", ".join(la)} chưa OCR xong (hoặc không có trong danh sách {t}) — bỏ khỏi báo cáo gom.', truong='thon')
+        raise ApiError(422, INVALID_DATA, f'{", ".join(la)} chưa OCR xong (hoặc không có trong danh sách {t}) — bỏ khỏi báo cáo gom.', truong='thon')
     cac_po = [xong[t][0] for t in chon] + ([xong[t][1] for t in chon if xong[t][1] is not None] if payload.kem_ddk else [])
     co_bang = _sessions_with_default_table(session, cac_po)
     if thieu := [p.ma for p in cac_po if p.id not in co_bang]:
-        raise LoiApi(422, DU_LIEU_SAI, f'Phiên {", ".join(thieu)} chưa có bảng rà soát trên máy chủ — bỏ {t} đó khỏi báo cáo gom.',
+        raise ApiError(422, INVALID_DATA, f'Phiên {", ".join(thieu)} chưa có bảng rà soát trên máy chủ — bỏ {t} đó khỏi báo cáo gom.',
                      truong='thon')
     if len(cac_po) == 1:                        # một thôn, không kèm đơn: báo cáo của riêng phiên đó (như giao diện trên máy)
-        return dong_bo.tra_loi(session, replay, 201, V.ra_viec(_queue_session_export(session, user, cac_po[0], bo_chay.BANG_MAC_DINH, payload)))
+        return dong_bo.reply(session, replay, 201, V.job_out(_queue_session_export(session, user, cac_po[0], bo_chay.TABLE_DEFAULT, payload)))
     tham_so = {**payload.tham_so(), 'cac_phien': [p.ma for p in cac_po], 'kem_ddk': payload.kem_ddk}
-    v = V.tao(session, user.nguoi.id, id_, bo_chay.LOAI_VIEC, tham_so, None, COMBINED_JOB_KEY)
-    nhat_ky.ghi(session, user, 'them', 'viec', v.id, sau={'loai': v.loai, 'phien': ', '.join(tham_so['cac_phien']), 'tham_so': v.tham_so}, dia_ban_id=id_)
-    return dong_bo.tra_loi(session, replay, 201, V.ra_viec(v))
+    v = V.create(session, user.user.id, id_, bo_chay.JOB_KIND, tham_so, None, COMBINED_JOB_KEY)
+    nhat_ky.write(session, user, 'them', 'viec', v.id, after={'loai': v.loai, 'phien': ', '.join(tham_so['cac_phien']), 'tham_so': v.tham_so}, locality_id=id_)
+    return dong_bo.reply(session, replay, 201, V.job_out(v))
 
 
 @router.get('/bao-cao/{id_}/tai')
-def tai_bao_cao(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def tai_bao_cao(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     report = _require_report(session, user, id_, 'xem')
     try:
-        duong = _file_store(request).mo(session.get(M.Tep, report.tep_id).sha256)
-    except KhongCoTep:
-        raise LoiApi(404, 'chua_co_tep', 'File báo cáo này không còn trên máy chủ — xuất lại báo cáo.') from None
-    nhat_ky.ghi(session, user, 'tai_ve', 'bao_cao', report.id, sau={'bao_cao': report.ten}, dia_ban_id=report.dia_ban_id)
+        duong = _file_store(request).open_file(session.get(M.FileRecord, report.tep_id).sha256)
+    except NoFile:
+        raise ApiError(404, 'chua_co_tep', 'File báo cáo này không còn trên máy chủ — xuất lại báo cáo.') from None
+    nhat_ky.write(session, user, 'tai_ve', 'bao_cao', report.id, after={'bao_cao': report.ten}, locality_id=report.dia_ban_id)
     # #1034: file báo cáo chứa dữ liệu hồ sơ — không đệm, như gói ZIP hồ sơ (goi_zip)
     # Tên báo cáo có dấu: header dau_ten_file đủ filename ASCII + filename* UTF-8, không filename= của
     # FileResponse (chỉ filename* khi tên có dấu, thiếu bản ASCII dự phòng — #1041)
-    return FileResponse(duong, media_type=XLSX, headers={'Content-Disposition': dau_ten_file(report.ten),
+    return FileResponse(duong, media_type=XLSX, headers={'Content-Disposition': file_name_prefix(report.ten),
                                                          'Cache-Control': 'private, no-store'})
 
 
 @router.get('/bao-cao/{id_}/thong-bao')
-def tai_thong_bao(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def tai_thong_bao(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     report = _require_report(session, user, id_, 'xem')
     tb = (report.kiem or {}).get('thong_bao') or {}
     if not tb.get('tep_id'):
-        raise LoiApi(404, KHONG_CO, 'Báo cáo này không xuất kèm Thông báo kết quả đăng ký.')
+        raise ApiError(404, NOT_FOUND, 'Báo cáo này không xuất kèm Thông báo kết quả đăng ký.')
     try:
-        duong = _file_store(request).mo(session.get(M.Tep, tb['tep_id']).sha256)
-    except KhongCoTep:
-        raise LoiApi(404, 'chua_co_tep', 'File thông báo này không còn trên máy chủ — xuất lại báo cáo.') from None
+        duong = _file_store(request).open_file(session.get(M.FileRecord, tb['tep_id']).sha256)
+    except NoFile:
+        raise ApiError(404, 'chua_co_tep', 'File thông báo này không còn trên máy chủ — xuất lại báo cáo.') from None
     ten = tb.get('ten') or 'ThongBao_KetQua.docx'
-    nhat_ky.ghi(session, user, 'tai_ve', 'bao_cao', report.id, sau={'bao_cao': report.ten, 'tep': ten}, dia_ban_id=report.dia_ban_id)
-    return FileResponse(duong, media_type=DOCX, headers={'Content-Disposition': dau_ten_file(ten),
+    nhat_ky.write(session, user, 'tai_ve', 'bao_cao', report.id, after={'bao_cao': report.ten, 'tep': ten}, locality_id=report.dia_ban_id)
+    return FileResponse(duong, media_type=DOCX, headers={'Content-Disposition': file_name_prefix(ten),
                                                          'Cache-Control': 'private, no-store'})
 
 
@@ -352,78 +352,78 @@ def _record_package(session, store, report):
     không bỏ giữa chừng được). Giờ của mọi mục = lúc xuất báo cáo: cùng báo cáo ra cùng từng byte."""
     xh = (report.kiem or {}).get('xuat_ho_so') or {}
     if not xh.get('tep_id'):
-        raise LoiApi(404, KHONG_CO, 'Báo cáo này không xuất kèm hồ sơ GCN/GT.')
+        raise ApiError(404, NOT_FOUND, 'Báo cáo này không xuất kèm hồ sơ GCN/GT.')
     try:
-        ds = json.loads(store.mo(session.get(M.Tep, xh['tep_id']).sha256).read_text(encoding='utf-8'))
-    except (KhongCoTep, OSError, ValueError):
-        raise LoiApi(404, 'chua_co_tep', 'Danh sách hồ sơ xuất kèm của báo cáo này không còn trên máy chủ — xuất lại báo cáo.') from None
+        ds = json.loads(store.open_file(session.get(M.FileRecord, xh['tep_id']).sha256).read_text(encoding='utf-8'))
+    except (NoFile, OSError, ValueError):
+        raise ApiError(404, 'chua_co_tep', 'Danh sách hồ sơ xuất kèm của báo cáo này không còn trên máy chủ — xuất lại báo cáo.') from None
     goc = xh.get('ten') or f'{PurePosixPath(report.ten).stem}_ho_so'
-    luc = report.tao_luc.astimezone(SS.GIO_VN).replace(tzinfo=None) if report.tao_luc else None
-    return f'{goc}.zip', GZ.GoiZip([(f'{goc}/{duong}', (sha256, co)) for duong, sha256, co in ds if store.co(sha256)], luc, store)
+    luc = report.tao_luc.astimezone(SS.VN_TIME).replace(tzinfo=None) if report.tao_luc else None
+    return f'{goc}.zip', GZ.ZipPackage([(f'{goc}/{duong}', (sha256, co)) for duong, sha256, co in ds if store.has_file(sha256)], luc, store)
 
 
 def _serve_record_package(request, session, user_id, report, filename, package):
     """Phát gói hồ sơ (cả gói hoặc khoảng byte Range xin) + một dòng nhật ký (ai, IP nào tải gói của báo cáo nào) — lượt bắt đầu từ byte 0,
     hoặc IP chưa có dòng nào cho báo cáo này trong hạn vé (VT.luot_moi); trình duyệt tải tiếp thì không ghi thêm."""
-    khoang, ip = GZ.chon_khoang(request.headers, package), bao_mat.ip_that(request.scope)
-    if khoang is not None and VT.luot_moi(session, khoang[0], ip, TICKET_TTL_SECONDS, report.dia_ban_id, 'bao_cao', str(report.id), user_id):
-        session.add(M.NhatKy(nguoi_dung_id=user_id, hanh_dong='tai_zip', doi_tuong='bao_cao', doi_tuong_id=str(report.id), dia_ban_id=report.dia_ban_id,
-                           sau={'bao_cao': report.ten, 'goi': filename, 'so_tep': package.so_tep, 'byte': package.co, 'tu_byte': khoang[0], 'ip': ip}))
+    khoang, ip = GZ.choose_range(request.headers, package), bao_mat.real_ip(request.scope)
+    if khoang is not None and VT.new_download_pass(session, khoang[0], ip, TICKET_TTL_SECONDS, report.dia_ban_id, 'bao_cao', str(report.id), user_id):
+        session.add(M.AuditLog(nguoi_dung_id=user_id, hanh_dong='tai_zip', doi_tuong='bao_cao', doi_tuong_id=str(report.id), dia_ban_id=report.dia_ban_id,
+                           sau={'bao_cao': report.ten, 'goi': filename, 'so_tep': package.file_count, 'byte': package.size, 'tu_byte': khoang[0], 'ip': ip}))
     # phiên CSDL của yêu cầu đóng (và commit dòng nhật ký) ngay khi hàm này trả về; luồng phát sau đó chỉ đọc kho tệp
-    return GZ.tra_loi(package, khoang, filename)
+    return GZ.reply(package, khoang, filename)
 
 
 @router.get('/bao-cao/{id_}/ho-so')
-def tai_ho_so(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def tai_ho_so(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     report = _require_report(session, user, id_, 'xem')
     store = _file_store(request)
-    return _serve_record_package(request, session, user.nguoi.id, report, *_record_package(session, store, report))
+    return _serve_record_package(request, session, user.user.id, report, *_record_package(session, store, report))
 
 
 @router.post('/bao-cao/{id_}/ho-so/ve-tai')
-def cap_ve_tai_ho_so(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def cap_ve_tai_ho_so(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Gói có thể nhiều GB: tải bằng fetch thì cả gói nằm trong bộ nhớ trang, thẻ <a> thì không gửi được header Authorization — nên cấp
     vé như Tải ZIP của Chia / Gộp (routers/ra_soat_chia_gop.py). Danh sách mục của gói giữ trong vé: mọi lần dùng vé ra đúng từng byte."""
     report = _require_report(session, user, id_, 'xem')
     ten, goi = _record_package(session, _file_store(request), report)
-    ve = VT.cap(session, TICKET_KIND, {'nguoi_id': user.nguoi.id, 'bao_cao_id': report.id, 'ten': ten, 'goi': goi.ra_json()}, TICKET_TTL_SECONDS)
-    return {'duong': f'/api/v1/tai-zip-ho-so/{ve}', 'ten': ten, 'co': goi.co, 'het_han_giay': TICKET_TTL_SECONDS}
+    ve = VT.issue_ticket(session, TICKET_KIND, {'nguoi_id': user.user.id, 'bao_cao_id': report.id, 'ten': ten, 'goi': goi.to_json()}, TICKET_TTL_SECONDS)
+    return {'duong': f'/api/v1/tai-zip-ho-so/{ve}', 'ten': ten, 'co': goi.size, 'het_han_giay': TICKET_TTL_SECONDS}
 
 
 @router.get('/tai-zip-ho-so/{ve}')
-def tai_ho_so_bang_ve(ve: str, request: Request, session: Session = PHIEN):
+def tai_ho_so_bang_ve(ve: str, request: Request, session: Session = SESSION):
     """Không có header đăng nhập (trình duyệt mở liên kết này để tải thẳng xuống đĩa): vé cấp cho đúng người có quyền xem, dùng được nhiều
     lần trong 12 giờ (tải tiếp sau khi đứt mạng gọi lại đúng liên kết này kèm Range), không đoán được (256 bit). Quyền kiểm lại MỖI lần
     dùng vé — vừa bị thu quyền / bị khóa thì vé cũng hết dùng."""
-    v = VT.doc(session, ve, TICKET_KIND)
+    v = VT.read_ticket(session, ve, TICKET_KIND)
     if v is None:
-        raise LoiApi(404, KHONG_CO, TICKET_EXPIRED_MESSAGE)
-    report, nd = session.get(M.BaoCao, v['bao_cao_id']), session.get(M.NguoiDung, v['nguoi_id'])
+        raise ApiError(404, NOT_FOUND, TICKET_EXPIRED_MESSAGE)
+    report, nd = session.get(M.Report, v['bao_cao_id']), session.get(M.User, v['nguoi_id'])
     try:
         if report is None or nd is None or nd.khoa:
-            raise LoiApi(404, KHONG_CO, '')
-        kiem_quyen(session, NguoiHienTai(nd, None, 0), report.dia_ban_id, 'xem')
-    except LoiApi:
-        raise LoiApi(404, KHONG_CO, TICKET_REJECTED_MESSAGE) from None
-    return _serve_record_package(request, session, nd.id, report, v['ten'], GZ.GoiZip.tu_json(v['goi'], _file_store(request)))
+            raise ApiError(404, NOT_FOUND, '')
+        check_permission(session, CurrentUser(nd, None, 0), report.dia_ban_id, 'xem')
+    except ApiError:
+        raise ApiError(404, NOT_FOUND, TICKET_REJECTED_MESSAGE) from None
+    return _serve_record_package(request, session, nd.id, report, v['ten'], GZ.ZipPackage.from_json(v['goi'], _file_store(request)))
 
 
 @router.post('/bao-cao/{id_}/ban-giao')
-def danh_dau_ban_giao(id_: int, payload: BanGiaoVao, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+def danh_dau_ban_giao(id_: int, payload: BanGiaoVao, user: CurrentUser = SIGN_IN, replay: ReplayRequest = REPLAY_LOCK, session: Session = SESSION):
     report = _require_report(session, user, id_, 'sua')
-    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
+    if (cu := dong_bo.replay(session, user, replay)) is not None:
         return cu
     ho_so = (report.kiem or {}).get('ho_so') or {}
     if not ho_so:
-        raise LoiApi(422, DU_LIEU_SAI, 'Báo cáo này không có hồ sơ nào trong BIEU 01 nên không có gì để bàn giao.')
-    ngay = payload.ngay or datetime.now(SS.GIO_VN).date()  # ngày Việt Nam, không theo múi giờ máy chủ (#761)
-    n = SS.danh_dau(session, user, report.dia_ban_id, report.duong_dan, ho_so, ngay, payload.ghi_chu)
-    return dong_bo.tra_loi(session, replay, 200, {'bao_cao': report.duong_dan, 'ngay': ngay.isoformat(), 'so_ho_so': n})
+        raise ApiError(422, INVALID_DATA, 'Báo cáo này không có hồ sơ nào trong BIEU 01 nên không có gì để bàn giao.')
+    ngay = payload.ngay or datetime.now(SS.VN_TIME).date()  # ngày Việt Nam, không theo múi giờ máy chủ (#761)
+    n = SS.mark(session, user, report.dia_ban_id, report.duong_dan, ho_so, ngay, payload.ghi_chu)
+    return dong_bo.reply(session, replay, 200, {'bao_cao': report.duong_dan, 'ngay': ngay.isoformat(), 'so_ho_so': n})
 
 
 @router.delete('/bao-cao/{id_}/ban-giao')
-def bo_danh_dau_ban_giao(id_: int, user: NguoiHienTai = DANG_NHAP, replay: YeuCauLap = KHOA_LAP, session: Session = PHIEN):
+def bo_danh_dau_ban_giao(id_: int, user: CurrentUser = SIGN_IN, replay: ReplayRequest = REPLAY_LOCK, session: Session = SESSION):
     report = _require_report(session, user, id_, 'sua')
-    if (cu := dong_bo.lap_lai(session, user, replay)) is not None:
+    if (cu := dong_bo.replay(session, user, replay)) is not None:
         return cu
-    return dong_bo.tra_loi(session, replay, 200, {'bao_cao': report.duong_dan, 'so_ho_so': SS.bo_danh_dau(session, user, report.dia_ban_id, report.duong_dan)})
+    return dong_bo.reply(session, replay, 200, {'bao_cao': report.duong_dan, 'so_ho_so': SS.unmark(session, user, report.dia_ban_id, report.duong_dan)})

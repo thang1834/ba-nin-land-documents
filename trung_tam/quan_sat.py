@@ -59,7 +59,7 @@ def _route_pattern(scope):
     return getattr(scope.get('route'), 'path', None) or '?'
 
 
-class SoDo:
+class Metrics:
     """Số đo của tiến trình API từ lúc khởi động: mỗi '<phương thức> <mẫu tuyến>' một dòng [số yêu cầu, số 5xx, số chậm, tổng ms, lớn
     nhất ms]. Mẫu tuyến (không id, không truy vấn) nên số dòng có trần = số tuyến; yêu cầu không khớp tuyến nào gom vào mẫu '?'."""
 
@@ -107,12 +107,12 @@ class SoDo:
                     for route, row in rows]
 
 
-class GanMaYeuCau:
+class AssignRequestId:
     """Middleware ASGI ngoài cùng (ung_dung.py): gắn mã yêu cầu, ghi yêu cầu chậm, đếm số đo (SoDo). ASGI thuần — luồng sự kiện vẫn đẩy
     từng khối."""
 
     def __init__(self, app, slow_ms=0, metrics=None):
-        self.app, self.slow_ms, self.metrics = app, slow_ms, metrics if metrics is not None else SoDo()
+        self.app, self.slow_ms, self.metrics = app, slow_ms, metrics if metrics is not None else Metrics()
 
     async def __call__(self, scope, receive, send):
         if scope['type'] != 'http':
@@ -148,7 +148,7 @@ class GanMaYeuCau:
             raise
 
 
-class AnTruyVanTrongNhatKy(logging.Filter):
+class HideQueryInLog(logging.Filter):
     """Bộ lọc cho logger `uvicorn.access` (__main__.py): đối thứ 3 của dòng truy cập là đường dẫn kèm chuỗi truy vấn — bỏ phần từ '?'.
     Giữ đủ 5 đối (AccessFormatter của uvicorn tách đúng 5): phương thức, đường dẫn, mã trả lời vẫn như cũ."""
 
@@ -159,7 +159,7 @@ class AnTruyVanTrongNhatKy(logging.Filter):
         return True
 
 
-def rut_gon(statement):
+def shorten(statement):
     """Câu SQL cho nhật ký: chuỗi trong câu thành '?', số trần từ 5 chữ số thành ? (_SQL_LITERAL), gộp khoảng trắng, tối đa MAX_SQL_LENGTH ký tự."""
     statement = ' '.join(_SQL_LITERAL.sub(lambda match: '?' if match['number'] else "'?'", statement).split())
     return statement if len(statement) <= MAX_SQL_LENGTH else statement[:MAX_SQL_LENGTH] + '…'
@@ -179,10 +179,10 @@ def _after_execute(connection, _cursor, statement, _parameters, _context, _execu
     ms = (time.perf_counter() - started) * 1000
     threshold = _THRESHOLDS.get(connection.engine, 0)
     if 0 < threshold <= ms:
-        logger.warning('truy vấn chậm %d ms · mã %s · %s', ms, REQUEST_ID.get() or '-', rut_gon(statement))
+        logger.warning('truy vấn chậm %d ms · mã %s · %s', ms, REQUEST_ID.get() or '-', shorten(statement))
 
 
-def gan_truy_van_cham(engine, slow_ms):
+def attach_slow_query(engine, slow_ms):
     """Ghi câu SQL chạy quá slow_ms mili-giây (≤ 0: không ghi). Gọi lại với cùng engine chỉ đổi ngưỡng."""
     if engine not in _THRESHOLDS:
         event.listen(engine, 'before_cursor_execute', _before_execute)

@@ -192,7 +192,7 @@ pub fn dang_ky(m: &Bound<'_, PyModule>) -> PyResult<()> {
                 Some(Ok(Ok(v))) => Ok(ra(py, &v)?.unbind()),
                 Some(Ok(Err(e))) => {
                     let x = LoiO::new_err(e.cau);
-                    x.value(py).setattr("truong", e.truong)?;
+                    x.value(py).setattr("field", e.truong)?;
                     Err(x)
                 }
                 Some(Err(e)) => Err(loi(e)),

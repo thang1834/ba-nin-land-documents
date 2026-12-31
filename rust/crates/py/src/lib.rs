@@ -994,5 +994,17 @@ fn banin_loi(m: &Bound<'_, PyModule>) -> PyResult<()> {
     );
     bao_cao::them(m)?;
     so_sach::them(m)?;
+    // Tên tiếng Anh của hàm Python đã đổi tên (#1045): cùng hàm, tên cũ giữ cho choose()/ca.
+    for (cu, moi) in [
+        ("chuan_to", "normalize_sheet"),
+        ("chuan_tdp", "normalize_tdp"),
+        ("tdp_tu_ten_file", "tdp_from_filename"),
+        ("doc_day_to", "read_sheet_range"),
+        ("parse_gt_page", "parse_id_doc_page"),
+        ("dung_da_giac", "build_polygons"),
+        ("tcvn3_sang_unicode", "tcvn3_to_unicode"),
+    ] {
+        m.add(moi, m.getattr(cu)?)?;
+    }
     Ok(())
 }

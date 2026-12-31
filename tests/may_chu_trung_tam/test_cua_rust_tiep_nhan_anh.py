@@ -21,8 +21,8 @@ from sqlalchemy import func
 
 from trung_tam import mo_hinh as M
 from trung_tam import tiep_nhan as TN
-from trung_tam.cau_hinh import CauHinh
-from trung_tam.kho_tep import KhoTep
+from trung_tam.cau_hinh import Config
+from trung_tam.kho_tep import FileStore
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -59,7 +59,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     m = May()
     m.tm, m.engine, m.ten, m.kho = tm, engine_thu, http_that.kiem_csdl_thu(url_thu), tm / 'kho'
     m.kho.mkdir()
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     m.ds_cua = []
@@ -93,25 +93,25 @@ def _gieo_anh(m):
     for p in sorted(m.kho.rglob('*'), reverse=True):
         p.unlink() if p.is_file() else p.rmdir()
     c = _gieo(m)
-    kho = KhoTep(m.kho)
-    hom_nay = TN.hom_nay()
+    kho = FileStore(m.kho)
+    hom_nay = TN.today()
     cu = func.now() - timedelta(hours=1)
     with sessionmaker_(m) as p:
         tep = []
         for du_lieu in ANH:
             sha = hashlib.sha256(du_lieu).hexdigest()
             _ghi_kho(m, sha, du_lieu)
-            t = M.Tep(sha256=sha, co=len(du_lieu))
+            t = M.FileRecord(sha256=sha, co=len(du_lieu))
             p.add(t)
             p.flush()
             tep.append(t)
-        mat = M.Tep(sha256=MAT, co=9)
+        mat = M.FileRecord(sha256=MAT, co=9)
         p.add(mat)
         p.flush()
         nv, ad, db = c['id_nv'], c['id_admin'], c['db0']
 
         def lam_ro(i, goc, du_lieu):
-            d = TN._duong_lam_ro(kho, tep[i].sha256, goc)
+            d = TN._sharpen_path(kho, tep[i].sha256, goc)
             d.parent.mkdir(parents=True, exist_ok=True)
             d.write_bytes(du_lieu)
         lam_ro(3, None, LAM_RO[0])                           # GT ra hình thẻ, không góc
@@ -120,13 +120,13 @@ def _gieo_anh(m):
         lam_ro(7, GOC, LAM_RO[2])
 
         def hs(ten, trang_thai='dang_chup', nguoi=nv, ngay=hom_nay, trang=(), thon='Alpha', **kw):
-            h = M.TnHoSo(dia_ban_id=db, ngay=ngay, thon=thon, trang_thai=trang_thai, nguoi_dung_id=nguoi, ten_thiet_bi='Máy', tao_luc=cu,
+            h = M.IntakeDossier(dia_ban_id=db, ngay=ngay, thon=thon, trang_thai=trang_thai, nguoi_dung_id=nguoi, ten_thiet_bi='Máy', tao_luc=cu,
                          sua_luc=cu, **kw)
             p.add(h)
             p.flush()
             c[ten] = h.id
             for j, (loai, stt, t, kw_t) in enumerate(trang):
-                tr = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=(mat if t is None else tep[t]).id, rong=kw_t.get('rong', 100),
+                tr = M.IntakePage(ho_so_id=h.id, loai=loai, stt=stt, tep_id=(mat if t is None else tep[t]).id, rong=kw_t.get('rong', 100),
                                cao=kw_t.get('cao', 150), xoay=kw_t.get('xoay', 0), goc=kw_t.get('goc'), canh_bao=[], tao_luc=cu)
                 p.add(tr)
                 p.flush()
@@ -152,7 +152,7 @@ def _gieo_anh(m):
         hs('r9', 'cho_chuyen', ma='AB 200009', khoa_ma='AB200009')
 
         def viec(trang_thai, khoa, ts=None):
-            v = M.Viec(dia_ban_id=db, loai='ocr', trang_thai=trang_thai, khoa_trung=khoa, tham_so=ts or {})
+            v = M.Job(dia_ban_id=db, loai='ocr', trang_thai=trang_thai, khoa_trung=khoa, tham_so=ts or {})
             p.add(v)
             p.flush()
             return v.id
@@ -162,9 +162,9 @@ def _gieo_anh(m):
         v4 = viec('cho', 'ocr:ocr_epsilon', {'don_vi': 'Epsilon', 'ho_so': ho_so_viec('r10')})
         for ten, ch in (('r1', chuyen(v1)), ('r2', chuyen(v1)), ('r3', chuyen(v2)), ('r4', chuyen()), ('r5', chuyen()), ('r6', chuyen()),
                         ('r7', chuyen(don_anh='2026-11-21T08:00:00+07:00')), ('r10', chuyen(v4))):
-            p.get(M.TnHoSo, c[ten]).chuyen = ch
-        p.add(M.PhienOcr(dia_ban_id=db, ma='ocr_alpha'))
-        p.add(M.HoSoQuet(dia_ban_id=db, loai='gcn', don_vi='Delta', duong='AB 200005/AB 200005 - GCN.pdf', tep_id=tep[0].id))
+            p.get(M.IntakeDossier, c[ten]).chuyen = ch
+        p.add(M.OcrSession(dia_ban_id=db, ma='ocr_alpha'))
+        p.add(M.ScannedDossier(dia_ban_id=db, loai='gcn', don_vi='Delta', duong='AB 200005/AB 200005 - GCN.pdf', tep_id=tep[0].id))
         # dọn ảnh cũ
         xa, gan = hom_nay - timedelta(days=40), hom_nay - timedelta(days=10)
         hs('d1', 'da_chuyen', ngay=xa, ma='AC 1', chuyen=chuyen(), trang=(('GCN', 1, 6, {}), ('GT', 1, 7, {})))
@@ -332,7 +332,7 @@ def test_chuoi_yeu_cau_trung_ban_python(may):
     assert tra['anh_gt_lam_ro'].content == LAM_RO[0] and tra['anh_gt_goc_lam_ro'].content == LAM_RO[1]
     assert tra['anh_goc'].content == ANH[0] and tra['anh_khung'].content == ANH[2]
     assert tra['anh_goc'].headers['cache-control'] == 'private, max-age=86400'
-    assert tra['don_mac_dinh'].json() == {'truoc_ngay': (TN.hom_nay() - timedelta(days=30)).isoformat(), 'ho_so': 3, 'trang': 5,
+    assert tra['don_mac_dinh'].json() == {'truoc_ngay': (TN.today() - timedelta(days=30)).isoformat(), 'ho_so': 3, 'trang': 5,
                                           'tep_xoa': 3}
     assert tra['don_admin'].json()['ho_so'] == 2
     assert tra['th_bo_khoi_viec'].json()['chuyen']['thu_hoi']['bo_khoi_viec'] is True
@@ -362,9 +362,9 @@ def test_bang_tuyen_khai_du():
 def test_hang_so_khop_ban_python():
     goc = Path(__file__).resolve().parents[2] / 'rust/crates/may_chu/src'
     chu = (goc / 'tuyen_ghi/tiep_nhan_anh.rs').read_text('utf-8') + (goc / 'tep/tiep_nhan.rs').read_text('utf-8')
-    assert f'THU_MUC_LAM_RO: &str = "{TN.THU_MUC_LAM_RO}"' in chu
-    assert f'NGAY_GIU_ANH: i32 = {TN.NGAY_GIU_ANH};' in chu
-    assert f'LECH_THE: f64 = {TN.LECH_THE};' in chu
+    assert f'THU_MUC_LAM_RO: &str = "{TN.FOLDER_SHARPEN}"' in chu
+    assert f'NGAY_GIU_ANH: i32 = {TN.IMAGE_KEEP_DAYS};' in chu
+    assert f'LECH_THE: f64 = {TN.CARD_MISMATCH};' in chu
     nan = TN.mod('nan')
     for cau in (nan.SENTENCE_ORDER, 'Cần đủ 4 góc, mỗi góc hai số', 'Góc nằm ngoài ảnh — chấm lại trong ảnh',
                 'Vùng chọn quá nhỏ — chấm đúng 4 góc tờ giấy'):
@@ -400,7 +400,7 @@ def test_don_anh_xoa_tep_duoi_khoa_theo_sha(may):
     try:
         gd = kn.begin()
         for s in tat_ca:                                   # như nhan_trang đang dở cho mọi nội dung
-            TN.khoa_tep(kn, s)
+            TN.file_lock(kn, s)
         kq = []
         x = threading.Thread(target=lambda: kq.append(may.rs.post(f'/api/v1/dia-ban/{c["db0"]}/tiep-nhan/don-anh', headers=c['h']['nv'],
                                                                    json={})))
@@ -418,7 +418,7 @@ def test_don_anh_xoa_tep_duoi_khoa_theo_sha(may):
                     "SELECT classid::bigint, objid::bigint FROM pg_locks "
                     "WHERE locktype = 'advisory' AND NOT granted AND objsubid = 1 "
                     "AND database = (SELECT oid FROM pg_database WHERE datname = current_database())")).all()}
-                cho = next((s for s in tat_ca if khoa_chung.so('tep', s) & (2**64 - 1) in hang), None)
+                cho = next((s for s in tat_ca if khoa_chung.lock_number('tep', s) & (2**64 - 1) in hang), None)
                 if cho or not x.is_alive():
                     break
                 x.join(0.05)
@@ -440,8 +440,8 @@ def test_don_anh_xoa_tep_duoi_khoa_theo_sha(may):
     r = kq[0]
     assert r.status_code == 200 and r.headers.get('x-banin-cua') == 'rust', r.text
     assert r.json()['tep_xoa'] >= 2
-    kho = KhoTep(may.kho)
-    assert kho.duong(cho).is_file()
+    kho = FileStore(may.kho)
+    assert kho.path_of(cho).is_file()
     # việc xóa tệp chạy sau commit; máy tải nặng có thể chậm hơn trả lời — chờ tối đa 30 giây,
     # đỏ thì in trạng thái từng sha (còn dòng tep / còn tệp) + thân trả lời để biết kẹt ở đâu
     import time
@@ -449,8 +449,8 @@ def test_don_anh_xoa_tep_duoi_khoa_theo_sha(may):
     while True:
         with may.engine.connect() as xem:
             con = set(xem.execute(text('SELECT sha256 FROM tep')).scalars())
-        trang_thai = {s[:8]: (s in con, kho.duong(s).is_file()) for s in tat_ca}
-        if any(s not in con and not kho.duong(s).is_file() for s in tat_ca):          # tệp khác vẫn xóa
+        trang_thai = {s[:8]: (s in con, kho.path_of(s).is_file()) for s in tat_ca}
+        if any(s not in con and not kho.path_of(s).is_file() for s in tat_ca):          # tệp khác vẫn xóa
             break
         assert time.monotonic() < han, (r.json(), cho[:8], trang_thai)
         time.sleep(0.5)

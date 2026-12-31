@@ -41,7 +41,7 @@ pytest.importorskip('psycopg')
 from sqlalchemy import create_engine, text                    # noqa: E402
 from sqlalchemy.orm import sessionmaker                       # noqa: E402
 
-from trung_tam.cau_hinh import CauHinh, lay                   # noqa: E402
+from trung_tam.cau_hinh import Config, get                   # noqa: E402
 
 from . import gia_lap as GL                                   # noqa: E402
 from . import http_that                                       # noqa: E402
@@ -68,7 +68,7 @@ def pytest_collection_modifyitems(items):
 
 @pytest.fixture(scope='session')
 def url_thu():
-    url = lay('TRUNG_TAM_DB_THU')
+    url = get('TRUNG_TAM_DB_THU')
     if not url:
         pytest.skip('chưa có CSDL thử TRUNG_TAM_DB_THU (chạy trung_tam/tao_csdl_dev.ps1 một lần)')
     http_that.kiem_csdl_thu(url)
@@ -186,7 +186,7 @@ def gia_lap(request, tmp_path, monkeypatch):
 
 @pytest.fixture
 def db_url_gia(monkeypatch):
-    """Lệnh quản trị (nhap-…) đọc CauHinh.tu_moi_truong() dù test đã thay tao_engine: đặt TRUNG_TAM_DB_URL giả để không phụ thuộc
+    """Lệnh quản trị (nhap-…) đọc Config.from_env() dù test đã thay tao_engine: đặt TRUNG_TAM_DB_URL giả để không phụ thuộc
     .secrets/trung_tam.env của máy (máy chạy CI không có file đó)."""
     monkeypatch.setenv('TRUNG_TAM_DB_URL', 'postgresql+psycopg://gia:gia@127.0.0.1:1/gia')
 
@@ -226,8 +226,8 @@ def phien(request, engine_thu, url_thu):
 @pytest.fixture
 def engine_that(url_thu):
     """Bể kết nối như máy chủ thật."""
-    from trung_tam.csdl import tao_engine
-    engine = tao_engine(url_thu)
+    from trung_tam.csdl import create_db_engine
+    engine = create_db_engine(url_thu)
     yield engine
     engine.dispose()
 
@@ -239,14 +239,14 @@ def may_hai(request, app_thu, url_thu):
 
     def tao():
         if HTTP:                            # cấu hình khác một số không dùng tới trong test → CumMayChu bật tiến trình khác
-            cfg = app_thu.state.cau_hinh
-            app = http_that.UngDungXa(app_thu.state.cum, dataclasses.replace(cfg, han_phien_ngay=cfg.han_phien_ngay + 1), app_thu.state.nha_may_phien)
+            cfg = app_thu.state.config
+            app = http_that.UngDungXa(app_thu.state.cum, dataclasses.replace(cfg, session_days=cfg.session_days + 1), app_thu.state.session_factory)
         else:
-            from trung_tam.csdl import tao_engine
-            from trung_tam.ung_dung import tao_ung_dung
-            mo.append(tao_engine(url_thu))
-            app = tao_ung_dung(app_thu.state.cau_hinh, engine=mo[-1])
-            app.state.kho_tep, app.state.doc_ma_bia = app_thu.state.kho_tep, False
+            from trung_tam.csdl import create_db_engine
+            from trung_tam.ung_dung import create_app
+            mo.append(create_db_engine(url_thu))
+            app = create_app(app_thu.state.config, engine=mo[-1])
+            app.state.file_store, app.state.read_cover_code = app_thu.state.file_store, False
         return app
     yield tao
     for e in mo:
@@ -283,17 +283,17 @@ def app_thu(request, url_thu, phien):
     if HTTP:
         nha_may = http_that.NhaMay(bind=phien.get_bind(), expire_on_commit=False)
         nha_may.truoc = phien.commit
-        cau_hinh = CauHinh(db_url=url_thu)
+        cau_hinh = Config(db_url=url_thu)
         return http_that.UngDungXa(request.getfixturevalue('cum_may_chu'), cau_hinh, nha_may)
-    from trung_tam.ung_dung import tao_ung_dung
+    from trung_tam.ung_dung import create_app
     if _commit_that(request):
-        app = tao_ung_dung(CauHinh(db_url=url_thu), engine=request.getfixturevalue('engine_that'))
-        app.state.doc_ma_bia = False
+        app = create_app(Config(db_url=url_thu), engine=request.getfixturevalue('engine_that'))
+        app.state.read_cover_code = False
         return app
     ket_noi = request.getfixturevalue('ket_noi')
-    app = tao_ung_dung(CauHinh(db_url=url_thu), engine=ket_noi.engine)
-    app.state.nha_may_phien = sessionmaker(bind=ket_noi, join_transaction_mode='create_savepoint', expire_on_commit=False)
-    app.state.doc_ma_bia = False            # máy chủ đọc mã bìa bằng RapidOCR: chỉ test của nó bật (test_tiep_nhan_sua.py, RapidOCR giả)
+    app = create_app(Config(db_url=url_thu), engine=ket_noi.engine)
+    app.state.session_factory = sessionmaker(bind=ket_noi, join_transaction_mode='create_savepoint', expire_on_commit=False)
+    app.state.read_cover_code = False            # máy chủ đọc mã bìa bằng RapidOCR: chỉ test của nó bật (test_tiep_nhan_sua.py, RapidOCR giả)
     return app
 
 
@@ -348,13 +348,13 @@ def khoi_dong_lai(app_thu):
     """khoi_dong_lai() — máy chủ khởi động lại: mọi thứ chỉ giữ trong bộ nhớ tiến trình mất."""
     def lam():
         if HTTP:
-            app_thu.state.cum.tat(app_thu.state.cau_hinh)
+            app_thu.state.cum.tat(app_thu.state.config)
             return
-        from trung_tam.khoa_chung import MotMinh
+        from trung_tam.khoa_chung import Alone
         from trung_tam.routers.su_kien import Chuong
-        app_thu.state.nen.nha()
-        app_thu.state.nen = MotMinh(app_thu.state.engine, 'nen')
-        app_thu.state.chuong_su_kien = Chuong(lambda: app_thu.state.nha_may_phien())
+        app_thu.state.background_lock.release()
+        app_thu.state.background_lock = Alone(app_thu.state.engine, 'nen')
+        app_thu.state.event_hub = Chuong(lambda: app_thu.state.session_factory())
     return lam
 
 
@@ -368,19 +368,19 @@ def may_khach_that(request, monkeypatch):
     """(máy khách, nhà máy phiên) của một máy chủ mà mỗi yêu cầu một kết nối, commit thật — thử nhiều giao dịch cùng lúc. Trong tiến trình
     dữ liệu KHÔNG tự hoàn lại: test tự xóa thứ nó tạo."""
     if HTTP:
-        yield request.getfixturevalue('may_khach'), request.getfixturevalue('app_thu').state.nha_may_phien
+        yield request.getfixturevalue('may_khach'), request.getfixturevalue('app_thu').state.session_factory
         return
     from fastapi.testclient import TestClient
 
     from trung_tam import xac_thuc
-    from trung_tam.ung_dung import tao_ung_dung
+    from trung_tam.ung_dung import create_app
     engine = request.getfixturevalue('engine_thu')
-    monkeypatch.setattr(xac_thuc, 'kiem_google', GL.kiem_google)
-    with TestClient(tao_ung_dung(CauHinh(db_url=request.getfixturevalue('url_thu')), engine=engine), raise_server_exceptions=False) as kh:
+    monkeypatch.setattr(xac_thuc, 'check_google', GL.check_google)
+    with TestClient(create_app(Config(db_url=request.getfixturevalue('url_thu')), engine=engine), raise_server_exceptions=False) as kh:
         yield kh, sessionmaker(bind=engine, expire_on_commit=False)
     from trung_tam import mo_hinh as M
     with engine.begin() as kn:              # số lần đăng nhập (bao_mat.thu, commit thật) của test này không tính cho test sau
-        kn.execute(M.GioiHanDangNhap.__table__.delete())
+        kn.execute(M.LoginRateLimit.__table__.delete())
 
 
 @pytest.fixture
@@ -390,16 +390,16 @@ def vao(phien, may_khach, monkeypatch):
     from trung_tam import mo_hinh as M
     from trung_tam import xac_thuc
     if not HTTP:
-        monkeypatch.setattr(xac_thuc, 'kiem_google', GL.kiem_google)
+        monkeypatch.setattr(xac_thuc, 'check_google', GL.check_google)
 
     def _vao(email, vai='nhan_vien', quyen=None, thiet_bi=None):
-        nd = phien.query(M.NguoiDung).filter_by(email=email).one_or_none()
+        nd = phien.query(M.User).filter_by(email=email).one_or_none()
         if nd is None:
-            nd = M.NguoiDung(email=email, vai=vai)
+            nd = M.User(email=email, vai=vai)
             phien.add(nd)
             phien.flush()
         for db_id, v in (quyen or {}).items():
-            phien.add(M.QuyenDiaBan(nguoi_dung_id=nd.id, dia_ban_id=db_id, vai=v))
+            phien.add(M.LocalityPermission(nguoi_dung_id=nd.id, dia_ban_id=db_id, vai=v))
         phien.commit()
         r = may_khach.post('/api/v1/dang-nhap/google', json={'id_token': f'gia:{email}',
                                                             'thiet_bi': thiet_bi or {'ten': 'Máy thử', 'loai': 'windows'}})

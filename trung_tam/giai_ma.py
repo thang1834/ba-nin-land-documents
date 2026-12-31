@@ -46,27 +46,27 @@ _KEPT_ENV_VARS = {'PATH', 'SYSTEMROOT', 'WINDIR', 'COMSPEC', 'HOME', 'USERPROFIL
 _SINGLE_THREAD_ENV = {'OPENBLAS_NUM_THREADS': '1', 'OMP_NUM_THREADS': '1'}
 
 
-class QuaHan(ValueError):
+class Overdue(ValueError):
     """Giải mã quá TIMEOUT_SECONDS giây — tiến trình con đã bị giết."""
 
 
-class QuaNang(ValueError):
+class TooHeavy(ValueError):
     """Giải mã cần quá MEMORY_LIMIT_BYTES bộ nhớ."""
 
 
-class Hong(ValueError):
+class Broken(ValueError):
     """Tiến trình con dừng bất thường / trả lời hỏng."""
 
 
 # ------------------------------------------------------------------------------------------------------------ phía máy chủ
-def chay(job, data, timeout=None, memory_limit=None):
+def run(job, data, timeout=None, memory_limit=None):
     """Chạy việc `job` (khóa của JOBS) trên `data` trong tiến trình con → (các khối byte, meta). Lỗi của việc → ValueError cùng câu
     (LoiPhieu của phiếu kê thửa: dựng lại đúng lớp); quá hạn / quá trần / chết giữa chừng → QuaHan / QuaNang / Hong. timeout / memory_limit bỏ
-    trống: TIMEOUT_SECONDS / MEMORY_LIMIT_BYTES. Đã có MAX_CONCURRENT tiến trình con đang chạy mà chờ quá WAIT_SECONDS giây → LoiApi 503 qua_tai (loi.qua_tai,
+    trống: TIMEOUT_SECONDS / MEMORY_LIMIT_BYTES. Đã có MAX_CONCURRENT tiến trình con đang chạy mà chờ quá WAIT_SECONDS giây → ApiError 503 qua_tai (loi.overloaded,
     kèm Retry-After) — nơi gọi không được nuốt lỗi này."""
     if not _SLOTS.acquire(timeout=WAIT_SECONDS):
-        from trung_tam.loi import qua_tai
-        raise qua_tai()
+        from trung_tam.loi import overloaded
+        raise overloaded()
     try:
         return _run_child(job, data, timeout or TIMEOUT_SECONDS, memory_limit or MEMORY_LIMIT_BYTES)
     finally:
@@ -88,7 +88,7 @@ def _run_child(job, data, timeout, memory_limit):
         except subprocess.TimeoutExpired:
             process.kill()
             process.communicate()
-            raise QuaHan(TIMEOUT_MESSAGE.format(seconds=timeout)) from None
+            raise Overdue(TIMEOUT_MESSAGE.format(seconds=timeout)) from None
     finally:
         shutil.rmtree(temp_dir, ignore_errors=True)
     line, _, rest = output.partition(b'\n')
@@ -98,12 +98,12 @@ def _run_child(job, data, timeout, memory_limit):
         header = None
     if process.returncode != 0 or not isinstance(header, dict):
         print(f'[giải mã] {job}: tiến trình con dừng, mã {process.returncode}: {stderr_data[-2000:].decode("utf-8", "replace")}', file=sys.stderr)
-        raise Hong(BROKEN_MESSAGE)
+        raise Broken(BROKEN_MESSAGE)
     if not header.get('ok'):
         if stderr_data:
             print(f'[giải mã] {job}: {stderr_data[-2000:].decode("utf-8", "replace")}', file=sys.stderr)
         if header.get('loai') == 'qua_nang':
-            raise QuaNang(MEMORY_MESSAGE)
+            raise TooHeavy(MEMORY_MESSAGE)
         if header.get('loai') == 'phieu':
             from core import phieu_ke_thua as PK
             raise PK.ParcelSheetError(header['cau'], header['ma'], header['trang_thai'])
@@ -111,7 +111,7 @@ def _run_child(job, data, timeout, memory_limit):
     sizes = header.get('co')
     if not isinstance(sizes, list) or not all(isinstance(n, int) and n >= 0 for n in sizes) or sum(sizes) != len(rest):
         print(f'[giải mã] {job}: trả lời lệch cỡ ({len(rest)} byte)', file=sys.stderr)
-        raise Hong(BROKEN_MESSAGE)
+        raise Broken(BROKEN_MESSAGE)
     blocks, i = [], 0
     for n in sizes:
         blocks.append(rest[i:i + n])
@@ -121,16 +121,16 @@ def _run_child(job, data, timeout, memory_limit):
 
 def first_page_png(pdf):
     """core/the_pdf.first_page_png trong tiến trình con → bytes PNG trang đầu."""
-    return chay('first_page_png', pdf)[0][0]
+    return run('first_page_png', pdf)[0][0]
 
 
 def card_images_from_gt_pdf(pdf):
     """core/the_pdf.card_images_from_gt_pdf trong tiến trình con → [(bytes JPEG, la_the)]."""
-    blocks, meta = chay('card_images_from_gt_pdf', pdf)
+    blocks, meta = run('card_images_from_gt_pdf', pdf)
     return list(zip(blocks, meta))
 
 
-def anh_trang_phieu(data):
+def form_page_image(data):
     """core/phieu_ke_thua.page_images: PDF giải mã trong tiến trình con (quá hạn / quá trần → ParcelSheetError 422 / 413), ảnh giữ trong tiến
     trình (đã có trần điểm ảnh)."""
     from core import phieu_ke_thua as PK
@@ -138,10 +138,10 @@ def anh_trang_phieu(data):
         return PK.page_images(data)
     from PIL import Image
     try:
-        blocks, meta = chay('anh_trang_phieu', data)
-    except QuaHan as e:
+        blocks, meta = run('anh_trang_phieu', data)
+    except Overdue as e:
         raise PK.ParcelSheetError(str(e), TIMEOUT_CODE, 422) from None
-    except QuaNang as e:
+    except TooHeavy as e:
         raise PK.ParcelSheetError(str(e), MEMORY_CODE, 413) from None
     return [Image.frombytes('RGB', tuple(c), b) for b, c in zip(blocks, meta)]
 
@@ -155,7 +155,7 @@ def _first_page_pdf(b):
 def _card_from_gt_pdf(b):
     from core import the_pdf
     result = the_pdf.card_images_from_gt_pdf(b)
-    return [x for x, _ in result], [la for _, la in result]
+    return [x for x, _ in result], [is_ for _, is_ in result]
 
 
 def _form_page_images(b):

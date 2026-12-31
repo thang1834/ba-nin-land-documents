@@ -43,7 +43,7 @@ impl From<cau_hinh::Loi> for LoiBuoc {
 
 fn he_thong(cau: String) -> LoiBuoc {
     LoiBuoc {
-        ten: "LoiThuMucHeThong",
+        ten: "SystemFolderError",
         cau,
     }
 }

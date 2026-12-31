@@ -45,7 +45,7 @@ import pytest
 from sqlalchemy import func, text, update
 
 from trung_tam import mo_hinh as M
-from trung_tam.kho_tep import KhoTep
+from trung_tam.kho_tep import FileStore
 
 from .gia_lap import b64
 
@@ -527,39 +527,39 @@ def _chua_lo(cac_khoa, nguoi):
 def tg(phien, app_thu, goc_may_chu):
     """Địa bàn A (trống, chỉ một hồ sơ tiếp nhận) và địa bàn B đủ đối tượng → {tên: id}. Người `chu-b@thu.vn` (quyền sửa ở B) là người
     lưu / gửi mọi thứ của B."""
-    kho = app_thu.state.kho_tep = KhoTep(goc_may_chu / 'kho_tep')
-    kho.nhan(SHA_DS, [DS_HO_SO])
-    a = M.DiaBan(ma='tinh_thu/xa_a', ten_tinh='Tỉnh Thử', ten_xa='Xã A')
-    b = M.DiaBan(ma='tinh_thu/xa_b', ten_tinh='Tỉnh Thử', ten_xa='Xã ' + DAU_B)
-    chu = M.NguoiDung(email='chu-b@thu.vn', ho_ten='Chủ ' + DAU_B)
-    tep, tep_ds = M.Tep(sha256=SHA, co=3), M.Tep(sha256=SHA_DS, co=len(DS_HO_SO))       # tep_ds: tệp có thật trong kho, B tải lên
+    kho = app_thu.state.file_store = FileStore(goc_may_chu / 'kho_tep')
+    kho.receive_file(SHA_DS, [DS_HO_SO])
+    a = M.Locality(ma='tinh_thu/xa_a', ten_tinh='Tỉnh Thử', ten_xa='Xã A')
+    b = M.Locality(ma='tinh_thu/xa_b', ten_tinh='Tỉnh Thử', ten_xa='Xã ' + DAU_B)
+    chu = M.User(email='chu-b@thu.vn', ho_ten='Chủ ' + DAU_B)
+    tep, tep_ds = M.FileRecord(sha256=SHA, co=3), M.FileRecord(sha256=SHA_DS, co=len(DS_HO_SO))       # tep_ds: tệp có thật trong kho, B tải lên
     phien.add_all([a, b, chu, tep, tep_ds])
     phien.flush()
-    tb = M.ThietBi(nguoi_dung_id=chu.id, ten='Điện thoại ' + DAU_B, loai='android')
-    thon = M.Thon(dia_ban_id=b.id, ten='Thôn ' + DAU_B)
-    po = M.PhienOcr(dia_ban_id=b.id, ma='phien_b')
-    thua = M.TheoDoiThua(dia_ban_id=b.id, tab='ONT', ma_to_thua='1/1', thu_tu=1, gia_tri={'chu': DAU_B}, khoa_tim=DAU_B.lower())
-    viec = M.Viec(dia_ban_id=b.id, loai='thu', tham_so={'ghi': DAU_B}, nguoi_tao_id=chu.id)
-    hs = M.TnHoSo(dia_ban_id=b.id, ngay=datetime.now(timezone(timedelta(hours=7))).date(), thon='Thôn ' + DAU_B, ma='AB 111', khoa_ma='AB111', nguoi_dung_id=chu.id,
+    tb = M.Device(nguoi_dung_id=chu.id, ten='Điện thoại ' + DAU_B, loai='android')
+    thon = M.Hamlet(dia_ban_id=b.id, ten='Thôn ' + DAU_B)
+    po = M.OcrSession(dia_ban_id=b.id, ma='phien_b')
+    thua = M.ParcelTracking(dia_ban_id=b.id, tab='ONT', ma_to_thua='1/1', thu_tu=1, gia_tri={'chu': DAU_B}, khoa_tim=DAU_B.lower())
+    viec = M.Job(dia_ban_id=b.id, loai='thu', tham_so={'ghi': DAU_B}, nguoi_tao_id=chu.id)
+    hs = M.IntakeDossier(dia_ban_id=b.id, ngay=datetime.now(timezone(timedelta(hours=7))).date(), thon='Thôn ' + DAU_B, ma='AB 111', khoa_ma='AB111', nguoi_dung_id=chu.id,
                   ten_thiet_bi=DAU_B)
-    hs_a = M.TnHoSo(dia_ban_id=a.id, ngay=datetime.now(timezone(timedelta(hours=7))).date(), thon='Thôn A', ma='AC 999', khoa_ma='AC999')
-    don = M.DonDkdd(dia_ban_id=b.id, ma_khach='khach-b-0001', ma='AB 222', khoa_ma='AB222', thon='Thôn ' + DAU_B, ho_ten=DAU_B + ' Văn Chủ',
+    hs_a = M.IntakeDossier(dia_ban_id=a.id, ngay=datetime.now(timezone(timedelta(hours=7))).date(), thon='Thôn A', ma='AC 999', khoa_ma='AC999')
+    don = M.RegistrationForm(dia_ban_id=b.id, ma_khach='khach-b-0001', ma='AB 222', khoa_ma='AB222', thon='Thôn ' + DAU_B, ho_ten=DAU_B + ' Văn Chủ',
                     ngay_luu=datetime.now(timezone(timedelta(hours=7))).date(), nguon='may_tinh', nguoi_dung_id=chu.id, form={'than': {'mau': 'x', 'du_lieu': {'ho_ten': DAU_B}}})
-    don_mo = M.DonMo(dia_ban_id=b.id, nguoi_dung_id=chu.id, ket_qua={'cccd': {'ho_ten': DAU_B}})
-    phien.add_all([M.QuyenDiaBan(nguoi_dung_id=chu.id, dia_ban_id=b.id, vai='sua'), tb, thon, po, thua, viec, hs, hs_a, don, don_mo])
+    don_mo = M.OpenForm(dia_ban_id=b.id, nguoi_dung_id=chu.id, ket_qua={'cccd': {'ho_ten': DAU_B}})
+    phien.add_all([M.LocalityPermission(nguoi_dung_id=chu.id, dia_ban_id=b.id, vai='sua'), tb, thon, po, thua, viec, hs, hs_a, don, don_mo])
     phien.flush()
-    dong = M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='AB 111 #1', ma_ho_so='AB 111', gia_tri={'chu': DAU_B})
-    bc = M.BaoCao(dia_ban_id=b.id, phien_ocr_id=po.id, ten=DAU_B + '.xlsx', duong_dan='bao_cao/' + DAU_B + '.xlsx', tep_id=tep.id,
+    dong = M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='AB 111 #1', ma_ho_so='AB 111', gia_tri={'chu': DAU_B})
+    bc = M.Report(dia_ban_id=b.id, phien_ocr_id=po.id, ten=DAU_B + '.xlsx', duong_dan='bao_cao/' + DAU_B + '.xlsx', tep_id=tep.id,
                   kiem={'ho_so': {'AB 111': {'chu': DAU_B}}, 'xuat_ho_so': {'tep_id': tep_ds.id}})
-    trang = M.TnTrang(ho_so_id=hs.id, loai='GCN', stt=1, tep_id=tep.id, rong=100, cao=100)
+    trang = M.IntakePage(ho_so_id=hs.id, loai='GCN', stt=1, tep_id=tep.id, rong=100, cao=100)
     phien.add_all([
-        dong, bc, trang, M.TepTaiLen(dia_ban_id=b.id, tep_id=tep_ds.id, nguoi_dung_id=chu.id),
-        M.BanGiao(dia_ban_id=b.id, bao_cao=bc.duong_dan, ma_ho_so='AB 111', khoa_ma='AB111', thon='Thôn ' + DAU_B, ngay=datetime.now(timezone(timedelta(hours=7))).date()),
+        dong, bc, trang, M.UploadedFile(dia_ban_id=b.id, tep_id=tep_ds.id, nguoi_dung_id=chu.id),
+        M.Handover(dia_ban_id=b.id, bao_cao=bc.duong_dan, ma_ho_so='AB 111', khoa_ma='AB111', thon='Thôn ' + DAU_B, ngay=datetime.now(timezone(timedelta(hours=7))).date()),
         M.Tripod(dia_ban_id=b.id, nguoi_dung_id=chu.id, thiet_bi_id=tb.id, ten=tb.ten, thong_so={}, lan_cuoi=func.now(), lenh_id='lenh-cua-b',
                  lenh_thiet_bi_id=tb.id, lenh={'kieu': 'ho_so', 'dich': {'ho_so_id': hs.id, 'loai': 'GCN', 'thay': None}, 'nhan': DAU_B},
                  lenh_luc=func.now()),
-        M.SuKien(dia_ban_id=b.id, loai='sua', doi_tuong='don_dkdd', doi_tuong_id=str(don.id), du_lieu={'ho_ten': DAU_B}),
-        M.LichSu(bang='don_dkdd', viec='sua', ban_ghi_id=don.id, dia_ban_id=b.id, ma='AB 222', truoc={'ho_ten': 'cũ'}, sau={'ho_ten': DAU_B},
+        M.Event(dia_ban_id=b.id, loai='sua', doi_tuong='don_dkdd', doi_tuong_id=str(don.id), du_lieu={'ho_ten': DAU_B}),
+        M.History(bang='don_dkdd', viec='sua', ban_ghi_id=don.id, dia_ban_id=b.id, ma='AB 222', truoc={'ho_ten': 'cũ'}, sau={'ho_ten': DAU_B},
                  nguoi_dung_id=chu.id, email=chu.email, nguon='tay', luot='luot-b'),
     ])
     phien.commit()
@@ -607,7 +607,7 @@ def _tuyen_cua_app():
     for mod in ROUTERS:
         for r in mod.router.routes:
             pt = phu_thuoc(r.dependant)
-            kieu = 'quan_tri' if 'chi_admin' in pt else 'dang_nhap' if pt & {'nguoi_hien_tai', 'nguoi_moi_ban'} else 'khong'
+            kieu = 'quan_tri' if 'admin_only' in pt else 'dang_nhap' if pt & {'current_user', 'new_version_user'} else 'khong'
             for m in set(r.methods) - {'HEAD'}:
                 ra[f'{m} {r.path}'] = kieu
     return ra
@@ -628,14 +628,14 @@ def test_moi_tuyen_da_khai_vao_ma_tran():
 def test_nhom_khai_khop_cach_xac_thuc_cua_tuyen():
     """Khai nhóm không được lệch mã: tuyến quản trị phải có ADMIN, tuyến công khai không có phụ thuộc đăng nhập (trừ tuyến tự kiểm phiên),
     các nhóm còn lại phải có DANG_NHAP; nhóm THO đúng bằng TUYEN_CUA_THO."""
-    from trung_tam.xac_thuc import TUYEN_CUA_THO
+    from trung_tam.xac_thuc import WORKER_ROUTE
     thuc = _tuyen_cua_app()
     dung = {'quan_tri': ('quan_tri',), 'tho': ('quan_tri',), 'cong_khai': ('khong',), 'dia_ban': ('dang_nhap',), 'cua_toi': ('dang_nhap',),
             'chung': ('dang_nhap',)}
     lech = [f'{k}: khai {v["nhom"]}, mã {thuc[k]}' for k, v in BANG.items()
             if k in thuc and thuc[k] not in (('khong',) if v.get('tu_kiem') else dung[v['nhom']])]
     assert not lech, lech
-    assert CUA_THO == set(TUYEN_CUA_THO), sorted(CUA_THO ^ set(TUYEN_CUA_THO))
+    assert CUA_THO == set(WORKER_ROUTE), sorted(CUA_THO ^ set(WORKER_ROUTE))
     assert all(len(v['ly_do']) > 15 for v in BANG.values() if v['nhom'] in ('cong_khai', 'cua_toi', 'chung'))
     assert all(len(v) > 15 for khai in BANG.values() for v in list(khai.get('lo', {}).values()) + [khai.get('chua_co_mau') or 'x' * 16])
 
@@ -652,7 +652,7 @@ def test_phien_da_thu_hoi_401(may_khach, vao, phien, subtests):
     """Quản trị viên (qua được mọi lớp quyền) mà thiết bị vừa bị thu hồi: tuyến nào cũng 401 ngay."""
     admin = vao('thu-hoi@thu.vn', vai='admin')
     assert may_khach.get('/api/v1/toi', headers=admin).status_code == 200
-    phien.execute(update(M.ThietBi).values(thu_hoi_luc=func.now()))
+    phien.execute(update(M.Device).values(thu_hoi_luc=func.now()))
     phien.commit()
     for khoa in CAN_DANG_NHAP:
         with subtests.test(khoa):
@@ -691,7 +691,7 @@ def test_phien_ma_ghep_chi_goi_duoc_nhom_tuyen_cua_ma(may_khach, vao, phien, tg,
     bị máy khai — mã điện thoại (kể cả máy khai `windows` / `mac` như bộ cài) chỉ TUYEN_CUA_DIEN_THOAI, mã cài máy thợ chỉ
     TUYEN_CUA_CAI_MAY_THO; ngoài nhóm thì 403, CSDL không đổi; tuyến trong nhóm không bị chặn ở lớp đăng nhập / quyền."""
     from trung_tam import xac_thuc as X
-    bang, cau = ((X.TUYEN_CUA_DIEN_THOAI, X.CAU_DIEN_THOAI) if muc_dich == 'dien_thoai' else (X.TUYEN_CUA_CAI_MAY_THO, X.CAU_CAI_MAY_THO))
+    bang, cau = ((X.PHONE_ROUTE, X.PHONE_MESSAGE) if muc_dich == 'dien_thoai' else (X.WORKER_INSTALL_ROUTE, X.WORKER_INSTALL_MESSAGE))
     admin = vao('qt-dt@thu.vn', vai='admin')
     ma = may_khach.post('/api/v1/ma-ghep', headers=admin, json={'muc_dich': muc_dich}).json()['ma']
     r = may_khach.post('/api/v1/dang-nhap/ma-ghep', json={'ma': ma, 'thiet_bi': {'ten': 'Máy thử', 'loai': loai}})
@@ -817,7 +817,7 @@ def test_danh_sach_chi_gom_dia_ban_co_quyen(may_khach, vao, tg, subtests):
 def test_chup_moc_tien_do_chi_cho_dia_ban_co_quyen(may_khach, vao, phien, tg):
     r = may_khach.post('/api/v1/tien-do/moc', headers=vao('ngoai@thu.vn', quyen={tg['a']: 'sua'}))
     assert r.status_code == 200 and 'tinh_thu/xa_b' not in r.text, r.text[:300]
-    assert phien.query(M.TienDoMoc).filter_by(dia_ban_id=tg['b']).count() == 0
+    assert phien.query(M.ProgressMilestone).filter_by(dia_ban_id=tg['b']).count() == 0
 
 
 def test_luong_su_kien_khong_co_su_kien_cua_dia_ban_khac(may_khach, vao, tg):
@@ -842,8 +842,8 @@ def test_ve_tai_het_dung_khi_mat_quyen_hoac_bi_khoa(may_khach, vao, phien, tg):
     assert r.status_code == 200, r.text[:300]
     duong = r.json()['duong']
     assert may_khach.get(duong).status_code == 200
-    nd = phien.query(M.NguoiDung).filter_by(email='xem@thu.vn').one()
-    quyen = phien.query(M.QuyenDiaBan).filter_by(nguoi_dung_id=nd.id).one()
+    nd = phien.query(M.User).filter_by(email='xem@thu.vn').one()
+    quyen = phien.query(M.LocalityPermission).filter_by(nguoi_dung_id=nd.id).one()
     quyen.dia_ban_id = tg['a']                              # còn quyền, nhưng ở địa bàn khác
     phien.commit()
     assert may_khach.get(duong).status_code == 404

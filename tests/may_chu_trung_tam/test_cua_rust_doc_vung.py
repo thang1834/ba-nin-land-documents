@@ -23,7 +23,7 @@ from sqlalchemy import func
 
 from trung_tam import mo_hinh as M
 from trung_tam import tiep_nhan as TN
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -111,7 +111,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     m = May()
     m.tm, m.engine, m.ten, m.kho = tm, engine_thu, http_that.kiem_csdl_thu(url_thu), tm / 'kho'
     m.kho.mkdir()
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     ort, mo_hinh = _ort_mo_hinh()
     ocr = {'BANIN_CUA_OCR': _banin_ocr(), 'BANIN_CUA_OCR_ORT': ort, 'BANIN_CUA_OCR_MO_HINH': mo_hinh}
@@ -159,14 +159,14 @@ def _gieo_doc_vung(m):
             f = m.kho / sha[:2] / sha[2:4] / sha
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(du_lieu)
-            t = M.Tep(sha256=sha, co=len(du_lieu))
+            t = M.FileRecord(sha256=sha, co=len(du_lieu))
             p.add(t)
             p.flush()
             tep.append(t)
-        mat = M.Tep(sha256=MAT, co=9)
+        mat = M.FileRecord(sha256=MAT, co=9)
         p.add(mat)
         p.flush()
-        h = M.TnHoSo(dia_ban_id=c['db0'], ngay=TN.hom_nay(), thon='Alpha', trang_thai='dang_chup', nguoi_dung_id=c['id_nv'],
+        h = M.IntakeDossier(dia_ban_id=c['db0'], ngay=TN.today(), thon='Alpha', trang_thai='dang_chup', nguoi_dung_id=c['id_nv'],
                      ten_thiet_bi='Máy', tao_luc=cu, sua_luc=cu)
         p.add(h)
         p.flush()
@@ -174,22 +174,22 @@ def _gieo_doc_vung(m):
         for j, (loai, stt, t, kw) in enumerate((('GCN', 1, tep[0], {}), ('GCN', 2, tep[1], {'xoay': 90}), ('GCN', 3, tep[2], {}),
                                                 ('GCN', 4, tep[3], {'xoay': 270}), ('GCN', 5, tep[0], {'goc': GOC}),
                                                 ('GT', 1, tep[0], {}), ('GCN', 6, mat, {}))):
-            tr = M.TnTrang(ho_so_id=h.id, loai=loai, stt=stt, tep_id=t.id, rong=1240, cao=1754, xoay=kw.get('xoay', 0), goc=kw.get('goc'),
+            tr = M.IntakePage(ho_so_id=h.id, loai=loai, stt=stt, tep_id=t.id, rong=1240, cao=1754, xoay=kw.get('xoay', 0), goc=kw.get('goc'),
                            canh_bao=[], tao_luc=cu)
             p.add(tr)
             p.flush()
             c[f't{j}'] = tr.id
-        h2 = M.TnHoSo(dia_ban_id=c['db0'], ngay=TN.hom_nay(), thon='Alpha', trang_thai='dang_chup', nguoi_dung_id=c['id_nv'],
+        h2 = M.IntakeDossier(dia_ban_id=c['db0'], ngay=TN.today(), thon='Alpha', trang_thai='dang_chup', nguoi_dung_id=c['id_nv'],
                       ten_thiet_bi='Máy', tao_luc=cu, sua_luc=cu)
         p.add(h2)
         p.flush()
         c['hs2'] = h2.id
-        h3 = M.TnHoSo(dia_ban_id=c['db2'], ngay=TN.hom_nay(), thon='Alpha', trang_thai='dang_chup', nguoi_dung_id=c['id_admin'],
+        h3 = M.IntakeDossier(dia_ban_id=c['db2'], ngay=TN.today(), thon='Alpha', trang_thai='dang_chup', nguoi_dung_id=c['id_admin'],
                       ten_thiet_bi='Máy', tao_luc=cu, sua_luc=cu)
         p.add(h3)
         p.flush()
         c['hs3'] = h3.id
-        p.add(M.TnTrang(ho_so_id=h3.id, loai='GCN', stt=1, tep_id=tep[0].id, rong=1240, cao=1754, xoay=0, canh_bao=[], tao_luc=cu))
+        p.add(M.IntakePage(ho_so_id=h3.id, loai='GCN', stt=1, tep_id=tep[0].id, rong=1240, cao=1754, xoay=0, canh_bao=[], tao_luc=cu))
         p.commit()
     return c
 

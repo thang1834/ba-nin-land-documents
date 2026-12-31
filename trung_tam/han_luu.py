@@ -30,7 +30,7 @@ from trung_tam import mo_hinh as M
 from trung_tam import tiep_nhan as TN
 
 LOG = logging.getLogger(__name__)
-IMAGE_DAYS = TN.NGAY_GIU_ANH             # 30 — cùng hạn với nút Dọn ảnh cũ
+IMAGE_DAYS = TN.IMAGE_KEEP_DAYS             # 30 — cùng hạn với nút Dọn ảnh cũ
 TN_HISTORY_DAYS = 90
 LOG_MONTHS = 24                     # = hạn viết cứng trong trigger nhat_ky_chi_them (migration 2c4f374671d6)
 
@@ -41,73 +41,73 @@ def _expired_images(session, before, store=None):
     lâu mà mới chuyển hôm qua chưa tới hạn. `store` có Drive: chỉ hồ sơ mà MỌI ảnh trang đã có dấu đã lên Drive (store.dau) — tệp chưa lên
     Drive (token chết…) là bản duy nhất, không xóa."""
     cutoff = func.now() - timedelta(days=IMAGE_DAYS)
-    moved_at = M.TnHoSo.chuyen['luc'].astext.cast(DateTime(timezone=True))
-    query = (select(M.TnHoSo.dia_ban_id, M.DiaBan.ma, M.TnHoSo.ma, func.count(M.TnTrang.id), M.TnHoSo.id, func.array_agg(M.Tep.sha256))
-           .join(M.TnTrang, M.TnTrang.ho_so_id == M.TnHoSo.id).join(M.Tep, M.Tep.id == M.TnTrang.tep_id)
-           .join(M.DiaBan, M.DiaBan.id == M.TnHoSo.dia_ban_id)
-           .where(M.TnHoSo.ngay < before, M.TnHoSo.trang_thai.in_(TN.XONG), M.TnHoSo.sua_luc < cutoff,
+    moved_at = M.IntakeDossier.chuyen['luc'].astext.cast(DateTime(timezone=True))
+    query = (select(M.IntakeDossier.dia_ban_id, M.Locality.ma, M.IntakeDossier.ma, func.count(M.IntakePage.id), M.IntakeDossier.id, func.array_agg(M.FileRecord.sha256))
+           .join(M.IntakePage, M.IntakePage.ho_so_id == M.IntakeDossier.id).join(M.FileRecord, M.FileRecord.id == M.IntakePage.tep_id)
+           .join(M.Locality, M.Locality.id == M.IntakeDossier.dia_ban_id)
+           .where(M.IntakeDossier.ngay < before, M.IntakeDossier.trang_thai.in_(TN.DONE), M.IntakeDossier.sua_luc < cutoff,
                   or_(moved_at.is_(None), moved_at < cutoff))
-           .group_by(M.TnHoSo.dia_ban_id, M.DiaBan.ma, M.TnHoSo.id, M.TnHoSo.ma).order_by(M.TnHoSo.dia_ban_id, M.TnHoSo.id))
+           .group_by(M.IntakeDossier.dia_ban_id, M.Locality.ma, M.IntakeDossier.id, M.IntakeDossier.ma).order_by(M.IntakeDossier.dia_ban_id, M.IntakeDossier.id))
     rows = []
     for locality_id, locality_code, record_code, page_count, record_id, hashes in session.execute(query):
-        if store is not None and not all(store.dau(sha).is_file() for sha in hashes):
+        if store is not None and not all(store.stamp_path(sha).is_file() for sha in hashes):
             continue
         rows.append((locality_id, locality_code, record_code, page_count, record_id))
     return rows
 
 
-def co_drive(store):
+def has_drive(store):
     """Luật ảnh chỉ chạy khi Drive giữ bản gốc kho tệp (TRUNG_TAM_KHO_DRIVE_TOKEN): không có Drive thì ảnh trên đĩa là bản duy nhất."""
     return store is not None and store.drive is not None
 
 
 def _old_tn_history():
-    return M.TnLichSu.luc < func.now() - timedelta(days=TN_HISTORY_DAYS)
+    return M.IntakeHistory.luc < func.now() - timedelta(days=TN_HISTORY_DAYS)
 
 
-def che_do(config, thu=False):
+def mode(config, thu=False):
     """'tat' | 'thu' | 'bat'. Giá trị lạ của biến (config đã báo ĐÁNG NGỜ lúc khởi động) tính như 'tat'."""
     if thu:
         return 'thu'
-    return config.han_luu if config.han_luu in ('thu', 'bat') else 'tat'
+    return config.retention if config.retention in ('thu', 'bat') else 'tat'
 
 
-def luot(app, thu=False):
+def run_pass(app, thu=False):
     """Một lượt theo chế độ → tóm tắt (dict). Chế độ 'bat': mỗi luật một giao dịch; tệp ảnh bỏ khỏi đĩa SAU khi giao dịch ghi xong."""
-    mode = che_do(app.state.cau_hinh, thu)
-    summary = {'che_do': mode}
-    if mode == 'tat':
+    mode_value = mode(app.state.config, thu)
+    summary = {'che_do': mode_value}
+    if mode_value == 'tat':
         return summary
-    before = TN.hom_nay() - timedelta(days=IMAGE_DAYS)
-    store = app.state.kho_tep
-    with app.state.nha_may_phien() as session:
-        images = _expired_images(session, before, store) if co_drive(store) else []
+    before = TN.today() - timedelta(days=IMAGE_DAYS)
+    store = app.state.file_store
+    with app.state.session_factory() as session:
+        images = _expired_images(session, before, store) if has_drive(store) else []
         summary['anh_tiep_nhan'] = {'truoc_ngay': before.isoformat(), 'ho_so': len(images), 'trang': sum(row[3] for row in images),
                                 'ma': sorted({f'{row[1]}: {row[2] or "(chưa có mã)"}' for row in images})}
-        if not co_drive(store):
+        if not has_drive(store):
             summary['anh_tiep_nhan']['bo_qua'] = 'máy chủ không có Drive giữ bản gốc kho tệp — ảnh trên đĩa là bản duy nhất, không xóa'
-        summary['tn_lich_su'] = session.execute(select(func.count()).select_from(M.TnLichSu).where(_old_tn_history())).scalar()
+        summary['tn_lich_su'] = session.execute(select(func.count()).select_from(M.IntakeHistory).where(_old_tn_history())).scalar()
         summary['nhat_ky'] = session.execute(text('SELECT nhat_ky_xoa_qua_han(true)')).scalar()
-    if mode == 'thu':
+    if mode_value == 'thu':
         return summary
 
     to_delete, counts = [], {'ho_so': 0, 'trang': 0}
-    with app.state.nha_may_phien() as session:
-        lich_su.dat(session, nguon='tu_dong')
+    with app.state.session_factory() as session:
+        lich_su.set(session, source='tu_dong')
         for locality_id in sorted({row[0] for row in images}):
-            cleaned, removed_hashes = TN.don_anh(session, None, locality_id, before, ids={row[4] for row in images if row[0] == locality_id})
+            cleaned, removed_hashes = TN.clean_image(session, None, locality_id, before, ids={row[4] for row in images if row[0] == locality_id})
             counts, to_delete = {k: counts[k] + cleaned[k] for k in counts}, to_delete + removed_hashes
         session.commit()
     summary['anh_tiep_nhan'].update(counts)
     # chỉ tệp đã có dấu lên Drive (_expired_images) — bản trên Drive còn nguyên; dưới khóa theo sha256: ảnh cùng nội dung vừa gửi lại thì
     # giữ, không đếm vào tep_xoa
-    summary['anh_tiep_nhan']['tep_xoa'] = sum(TN.xoa_tep_neu_bo(app.state.nha_may_phien, store, sha) for sha in to_delete)
-    with app.state.nha_may_phien() as session:
-        lich_su.dat(session, nguon='tu_dong')
-        summary['tn_lich_su'] = session.execute(delete(M.TnLichSu).where(_old_tn_history())).rowcount
+    summary['anh_tiep_nhan']['tep_xoa'] = sum(TN.delete_file_if_removed(app.state.session_factory, store, sha) for sha in to_delete)
+    with app.state.session_factory() as session:
+        lich_su.set(session, source='tu_dong')
+        summary['tn_lich_su'] = session.execute(delete(M.IntakeHistory).where(_old_tn_history())).rowcount
         summary['nhat_ky'] = session.execute(text('SELECT nhat_ky_xoa_qua_han(false)')).scalar()
         if summary['anh_tiep_nhan']['ho_so'] or summary['tn_lich_su'] or summary['nhat_ky']:
-            nhat_ky.ghi(session, None, 'han_luu', 'csdl', sau={'anh_ho_so': summary['anh_tiep_nhan']['ho_so'],
+            nhat_ky.write(session, None, 'han_luu', 'csdl', after={'anh_ho_so': summary['anh_tiep_nhan']['ho_so'],
                                                              'anh_trang': summary['anh_tiep_nhan']['trang'], 'tn_lich_su': summary['tn_lich_su'],
                                                              'nhat_ky': summary['nhat_ky'], 'ma': summary['anh_tiep_nhan']['ma']})
         session.commit()
@@ -121,10 +121,10 @@ def main(argv=None):
     parser.add_argument('--thu', action='store_true', help='chỉ liệt kê những gì quá hạn, không xóa gì (dù TRUNG_TAM_HAN_LUU đặt gì)')
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
-    from trung_tam.ung_dung import tao_ung_dung
-    app = tao_ung_dung()
+    from trung_tam.ung_dung import create_app
+    app = create_app()
     try:
-        summary = luot(app, args.thu)
+        summary = run_pass(app, args.thu)
     finally:
         app.state.engine.dispose()
     if summary['che_do'] == 'tat':

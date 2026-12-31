@@ -19,7 +19,7 @@ import pytest
 from sqlalchemy import text
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -48,7 +48,7 @@ def may_bcn(engine_thu, url_thu, tmp_path_factory):
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
     m = May()
     m.tm, m.engine, m.ten, m.kho = tm, engine_thu, http_that.kiem_csdl_thu(url_thu), tm / 'kho'
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     bo_dem_dau = _bo_dem(engine_thu)
@@ -103,31 +103,31 @@ def _gieo_bcn(m):
         if f.is_file():
             f.unlink()
     with sessionmaker_(m) as p:
-        db = [p.get(M.DiaBan, c[f'db{i}']) for i in range(5)]
-        p.add_all([M.PhanLoaiThua(dia_ban_id=db[0].id, tdp='Alpha', phien='p1', ma_to_thua=ma,
+        db = [p.get(M.Locality, c[f'db{i}']) for i in range(5)]
+        p.add_all([M.ParcelClassification(dia_ban_id=db[0].id, tdp='Alpha', phien='p1', ma_to_thua=ma,
                                   gia_tri={'Sheet nguồn': sh, 'Tên chủ': chu, 'Thông tin chủ': '', 'Xã 3 cấp': '', 'Số tờ bản đồ (3 cấp)': ''})
                    for ma, sh, chu in B1])
-        p.add(M.QuyChuSua(dia_ban_id=db[0].id, ma_to_thua='3_4', gia_tri={'Tên chủ': 'TRAN B', 'luc': {'Tên chủ': '2026-11-17 09:00:00'}}))
-        p.add(M.TheoDoiThua(dia_ban_id=db[0].id, tab='THEO DÕI', ma_to_thua='3_2', thu_tu=0, khoa_tim='', da_nop_gcn=False, da_nop_don=False,
+        p.add(M.OwnerAssignmentEdit(dia_ban_id=db[0].id, ma_to_thua='3_4', gia_tri={'Tên chủ': 'TRAN B', 'luc': {'Tên chủ': '2026-11-17 09:00:00'}}))
+        p.add(M.ParcelTracking(dia_ban_id=db[0].id, tab='THEO DÕI', ma_to_thua='3_2', thu_tu=0, khoa_tim='', da_nop_gcn=False, da_nop_don=False,
                             gia_tri={'Mã tờ-thửa': '3_2', 'Xã 3 cấp': 'Cẩm Lý cũ', 'Số tờ bản đồ (3 cấp)': '7'}))
         for ma, dv, dong in RA_SOAT:
-            po = M.PhienOcr(dia_ban_id=db[0].id, ma=ma, tong_ket={'don_vi': dv} if dv else None)
+            po = M.OcrSession(dia_ban_id=db[0].id, ma=ma, tong_ket={'don_vi': dv} if dv else None)
             p.add(po)
             p.flush()
             for i, (hs, tt, *o) in enumerate(dong):
-                p.add(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{hs}#{i}', ma_ho_so=hs, trang_thai=tt,
+                p.add(M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{hs}#{i}', ma_ho_so=hs, trang_thai=tt,
                                    gia_tri={k: v for k, v in zip('CTUVWZ', o) if v}))
-            p.add(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat_moi_1.xlsx', ma_dong='HSX#1', ma_ho_so='HSX', trang_thai='Đã kiểm',
+            p.add(M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat_moi_1.xlsx', ma_dong='HSX#1', ma_ho_so='HSX', trang_thai='Đã kiểm',
                                gia_tri={'C': 'AB X', 'V': '3', 'W': '50'}))
-        p.add(M.BanGiao(dia_ban_id=db[0].id, bao_cao='dot/ocr_alpha/bao_cao/a.xlsx', ma_ho_so='HS1', khoa_ma='hs1', phien='ocr_alpha',
+        p.add(M.Handover(dia_ban_id=db[0].id, bao_cao='dot/ocr_alpha/bao_cao/a.xlsx', ma_ho_so='HS1', khoa_ma='hs1', phien='ocr_alpha',
                         ngay=date(2026, 11, 14)))
-        p.add(M.Thon(dia_ban_id=db[2].id, ten='Một', thu_tu=0, to_ban_do=['5']))
+        p.add(M.Hamlet(dia_ban_id=db[2].id, ten='Một', thu_tu=0, to_ban_do=['5']))
         for d, duong, nd in ((db[3], FILE, b'khong phai zip'), (db[3], TOM, b'\xff\xfe{'), (db[4], FILE, None)):
             s = _kho(m, nd) if nd is not None else _sha(b'da mat')
-            t = M.Tep(sha256=s, co=len(nd or b''))
+            t = M.FileRecord(sha256=s, co=len(nd or b''))
             p.add(t)
             p.flush()
-            p.add(M.TepDiaBan(dia_ban_id=d.id, duong=duong, tep_id=t.id))
+            p.add(M.LocalityFile(dia_ban_id=d.id, duong=duong, tep_id=t.id))
         p.commit()
     return c
 

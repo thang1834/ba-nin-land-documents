@@ -24,72 +24,72 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-GOC = Path(__file__).resolve().parents[2]
-VO_APP = GOC / 'vo_app'
-NEN = 'windows-x86_64'
-NEN_THU = f'{NEN}-thu'                                # thư mục kênh thử (trung_tam/routers/ban_app.py HAU_TO_THU)
-THU_MUC_BAN_APP = '/var/lib/banin/ban_app'
-TAM = '/tmp/banin-ban-app'
-CONG = 8600
+ROOT = Path(__file__).resolve().parents[2]
+SHELL_APP = ROOT / 'vo_app'
+BACKGROUND = 'windows-x86_64'
+TEST_PLATFORM = f'{BACKGROUND}-thu'                                # thư mục kênh thử (trung_tam/routers/ban_app.py HAU_TO_THU)
+APP_VERSION_FOLDER = '/var/lib/banin/ban_app'
+TEMP = '/tmp/banin-ban-app'
+PORT = 8600
 
 
-def chay(lenh, **kw):
-    return subprocess.run(lenh, check=True, **kw)
+def run(command, **kw):
+    return subprocess.run(command, check=True, **kw)
 
 
-def so_ban():
+def version_number():
     """Số bản của app: dòng version trong [package] của vo_app/src-tauri/Cargo.toml (tauri.conf.json không ghi bản riêng)."""
-    chu = (VO_APP / 'src-tauri' / 'Cargo.toml').read_text(encoding='utf-8')
+    chu = (SHELL_APP / 'src-tauri' / 'Cargo.toml').read_text(encoding='utf-8')
     return re.search(r'^\[package\].*?^version\s*=\s*"([^"]+)"', chu, re.S | re.M).group(1)
 
 
-def khoa_ky_mac_dinh():
+def default_signing_key():
     """.secrets/cap_nhat_app.key của dự án; chạy từ worktree (.claude/worktrees/<tên>) thì lấy của thư mục dự án chính."""
-    tep = GOC / '.secrets' / 'cap_nhat_app.key'
-    if not tep.is_file() and GOC.parent.name == 'worktrees' and GOC.parent.parent.name == '.claude':
-        tep = GOC.parents[2] / '.secrets' / 'cap_nhat_app.key'
-    return tep
+    file = ROOT / '.secrets' / 'cap_nhat_app.key'
+    if not file.is_file() and ROOT.parent.name == 'worktrees' and ROOT.parent.parent.name == '.claude':
+        file = ROOT.parents[2] / '.secrets' / 'cap_nhat_app.key'
+    return file
 
 
-def dung(khoa_ky):
+def build(key_sign):
     """Dựng bộ cài có chữ ký. Khóa riêng đưa vào bằng biến môi trường của riêng lệnh dựng (khóa không đặt mật khẩu)."""
     npm = shutil.which('npm')
     if not npm:
         sys.exit('Dừng: không tìm thấy npm (cài Node.js — docs/app-windows.md mục 2)')
-    moi_truong = {**os.environ, 'TAURI_SIGNING_PRIVATE_KEY': Path(khoa_ky).read_text(encoding='utf-8').strip(),
+    environment = {**os.environ, 'TAURI_SIGNING_PRIVATE_KEY': Path(key_sign).read_text(encoding='utf-8').strip(),
                   'TAURI_SIGNING_PRIVATE_KEY_PASSWORD': ''}
-    chay([npm, 'run', 'tauri', '--', 'build', '--config', 'src-tauri/tauri.phat-hanh.conf.json'], cwd=VO_APP, env=moi_truong)
+    run([npm, 'run', 'tauri', '--', 'build', '--config', 'src-tauri/tauri.phat-hanh.conf.json'], cwd=SHELL_APP, env=environment)
 
 
-def tao_ban_json(ban, bo_cai, ghi_chu, luc=None):
+def create_version_json(ban, remove_install, write_owner, time=None):
     """Nội dung ban.json máy chủ đọc (trung_tam/routers/ban_app.py); chữ ký là NỘI DUNG file .sig cạnh bộ cài."""
-    chu_ky = Path(f'{bo_cai}.sig')
-    if not Path(bo_cai).is_file() or not chu_ky.is_file():
-        sys.exit(f'Dừng: chưa có bộ cài đã ký của bản {ban} ({Path(bo_cai).name} và file .sig) — chạy lại không kèm --khong-dung')
-    luc = luc or datetime.now().astimezone()
-    return {'ban': ban, 'tep': Path(bo_cai).name, 'chu_ky': chu_ky.read_text(encoding='utf-8').strip(), 'ghi_chu': ghi_chu,
-            'luc': luc.isoformat(timespec='seconds')}
+    signature = Path(f'{remove_install}.sig')
+    if not Path(remove_install).is_file() or not signature.is_file():
+        sys.exit(f'Dừng: chưa có bộ cài đã ký của bản {ban} ({Path(remove_install).name} và file .sig) — chạy lại không kèm --khong-dung')
+    time = time or datetime.now().astimezone()
+    return {'ban': ban, 'tep': Path(remove_install).name, 'chu_ky': signature.read_text(encoding='utf-8').strip(), 'ghi_chu': write_owner,
+            'luc': time.isoformat(timespec='seconds')}
 
 
-def chep_len(may, khoa, nen, bo_cai, ban_json, lenh_hoi):
+def copy_up(machine, key, background, remove_install, ban_json, command_ask):
     """Chép bộ cài + ban.json vào /var/lib/banin/ban_app/<nền> của máy chủ rồi chạy lenh_hoi ở đó → chữ lenh_hoi in ra.
     Bộ cài vào trước, ban.json sau cùng (máy chủ chỉ phát bản khi cả hai khớp nhau); rồi mới bỏ bộ cài cũ."""
-    thu_muc = f'{THU_MUC_BAN_APP}/{nen}'
-    ssh = ['-i', khoa, '-o', 'BatchMode=yes']
-    print(f'Bản {ban_json["ban"]}: {Path(bo_cai).name}, {Path(bo_cai).stat().st_size / 1e6:.1f} MB → {may}')
-    with tempfile.TemporaryDirectory() as tam:
-        tep_json = Path(tam) / 'ban.json'
-        tep_json.write_text(json.dumps(ban_json, ensure_ascii=False, indent=1), encoding='utf-8')
-        chay(['ssh', *ssh, may, f'rm -rf {TAM} && mkdir -p {TAM}'])
-        chay(['scp', *ssh, '-q', str(bo_cai), str(tep_json), f'{may}:{TAM}/'])
-    ten = Path(bo_cai).name
-    cai = f'sudo install -o banin -g banin -m 644 {TAM}'
-    lenh = [f'sudo install -d -o banin -g banin -m 755 {thu_muc}', f"{cai}/'{ten}' {thu_muc}/", f'{cai}/ban.json {thu_muc}/',
-            f"sudo find {thu_muc} -type f ! -name '{ten}' ! -name ban.json -delete", f'rm -rf {TAM}', lenh_hoi]
-    return chay(['ssh', *ssh, may, ' && '.join(lenh)], capture_output=True, text=True, encoding='utf-8').stdout
+    folder = f'{APP_VERSION_FOLDER}/{background}'
+    ssh = ['-i', key, '-o', 'BatchMode=yes']
+    print(f'Bản {ban_json["ban"]}: {Path(remove_install).name}, {Path(remove_install).stat().st_size / 1e6:.1f} MB → {machine}')
+    with tempfile.TemporaryDirectory() as temp:
+        file_json = Path(temp) / 'ban.json'
+        file_json.write_text(json.dumps(ban_json, ensure_ascii=False, indent=1), encoding='utf-8')
+        run(['ssh', *ssh, machine, f'rm -rf {TEMP} && mkdir -p {TEMP}'])
+        run(['scp', *ssh, '-q', str(remove_install), str(file_json), f'{machine}:{TEMP}/'])
+    name = Path(remove_install).name
+    install = f'sudo install -o banin -g banin -m 644 {TEMP}'
+    command = [f'sudo install -d -o banin -g banin -m 755 {folder}', f"{install}/'{name}' {folder}/", f'{install}/ban.json {folder}/',
+            f"sudo find {folder} -type f ! -name '{name}' ! -name ban.json -delete", f'rm -rf {TEMP}', command_ask]
+    return run(['ssh', *ssh, machine, ' && '.join(command)], capture_output=True, text=True, encoding='utf-8').stdout
 
 
-def so_phien_ban(ban):
+def version_count(ban):
     """'0.3.0' / 'v0.3.0' → (0, 3, 0) để so (cùng quy tắc routers/ban_app.so_ban); không phải dãy số → ()."""
     try:
         return tuple(int(x) for x in str(ban).strip().removeprefix('v').split('.'))
@@ -97,9 +97,9 @@ def so_phien_ban(ban):
         return ()
 
 
-def doc_ban_may(may, khoa, nen):
+def read_machine_version(machine, key, background):
     """ban.json của một nền trên máy chủ → dict; chưa có / hỏng → None."""
-    tra = subprocess.run(['ssh', '-i', khoa, '-o', 'BatchMode=yes', may, f'sudo cat {THU_MUC_BAN_APP}/{nen}/ban.json'],
+    tra = subprocess.run(['ssh', '-i', key, '-o', 'BatchMode=yes', machine, f'sudo cat {APP_VERSION_FOLDER}/{background}/ban.json'],
                          capture_output=True, text=True, encoding='utf-8')
     try:
         tt = json.loads(tra.stdout)
@@ -108,60 +108,60 @@ def doc_ban_may(may, khoa, nen):
     return tt if isinstance(tt, dict) else None
 
 
-def _bam_khop(a, b):
+def _hash_match(a, b):
     """Lệnh trên máy chủ: sha256 của hai tệp bằng nhau (khác thì dừng cả chuỗi lệnh — chưa xóa gì)."""
     return f"test \"$(sudo sha256sum {a} | cut -d' ' -f1)\" = \"$(sudo sha256sum {b} | cut -d' ' -f1)\""
 
 
-def lenh_len_on_dinh(ten):
+def stable_up_command(name):
     """Các lệnh chạy trên máy chủ: chép bộ cài rồi ban.json của kênh thử sang kênh ổn định (ban.json sau cùng), mỗi tệp chép xong phải
     khớp sha256 với bản gốc mới đi tiếp; chỉ khi cả hai khớp mới bỏ bộ cài cũ của kênh ổn định và xóa kênh thử."""
-    on, thu = f'{THU_MUC_BAN_APP}/{NEN}', f'{THU_MUC_BAN_APP}/{NEN_THU}'
-    cai = 'sudo install -o banin -g banin -m 644'
-    return [f'sudo install -d -o banin -g banin -m 755 {on}', f"{cai} {thu}/'{ten}' {on}/", _bam_khop(f"{thu}/'{ten}'", f"{on}/'{ten}'"),
-            f'{cai} {thu}/ban.json {on}/', _bam_khop(f'{thu}/ban.json', f'{on}/ban.json'),
-            f"sudo find {on} -type f ! -name '{ten}' ! -name ban.json -delete", f'sudo rm -rf {thu}']
+    on, thu = f'{APP_VERSION_FOLDER}/{BACKGROUND}', f'{APP_VERSION_FOLDER}/{TEST_PLATFORM}'
+    install = 'sudo install -o banin -g banin -m 644'
+    return [f'sudo install -d -o banin -g banin -m 755 {on}', f"{install} {thu}/'{name}' {on}/", _hash_match(f"{thu}/'{name}'", f"{on}/'{name}'"),
+            f'{install} {thu}/ban.json {on}/', _hash_match(f'{thu}/ban.json', f'{on}/ban.json'),
+            f"sudo find {on} -type f ! -name '{name}' ! -name ban.json -delete", f'sudo rm -rf {thu}']
 
 
-def len_on_dinh(may, khoa):
+def up_stable(machine, key):
     """Đưa bản đang ở kênh thử lên ổn định; in bản đã đưa. Dừng nếu kênh thử trống, bản thử KHÔNG lớn hơn bản ổn định (không hạ bản:
     máy đã ở bản ổn định cao hơn sẽ không nhận được bản thấp hơn), hay chép sang rồi máy chủ không phát đúng bản đó."""
-    ssh = ['-i', khoa, '-o', 'BatchMode=yes']
-    tt = doc_ban_may(may, khoa, NEN_THU)
+    ssh = ['-i', key, '-o', 'BatchMode=yes']
+    tt = read_machine_version(machine, key, TEST_PLATFORM)
     try:
-        ten, ban = tt['tep'], tt['ban']
-        if not re.fullmatch(r'[A-Za-z0-9._+-]+', ten) or ten in ('.', '..') or not so_phien_ban(ban):
+        name, ban = tt['tep'], tt['ban']
+        if not re.fullmatch(r'[A-Za-z0-9._+-]+', name) or name in ('.', '..') or not version_count(ban):
             raise ValueError
     except (ValueError, KeyError, TypeError):
         sys.exit('Dừng: kênh thử chưa có bản nào (hay ban.json hỏng) — phát bản thử trước bằng --kenh thu')
-    on_dinh = doc_ban_may(may, khoa, NEN)
-    if on_dinh and so_phien_ban(ban) <= so_phien_ban(on_dinh.get('ban', '')):
-        sys.exit(f'Dừng: bản thử {ban} không lớn hơn bản ổn định {on_dinh.get("ban")} — đưa lên sẽ HẠ bản (máy đã ở bản ổn định không nhận '
+    stable = read_machine_version(machine, key, BACKGROUND)
+    if stable and version_count(ban) <= version_count(stable.get('ban', '')):
+        sys.exit(f'Dừng: bản thử {ban} không lớn hơn bản ổn định {stable.get("ban")} — đưa lên sẽ HẠ bản (máy đã ở bản ổn định không nhận '
                  'được). Tăng số bản ở Cargo.toml rồi phát lại bản thử, hay xóa thư mục windows-x86_64-thu trên máy chủ nếu bỏ bản thử')
-    hoi = f"curl -s 'http://127.0.0.1:{CONG}/api/v1/ban-app/{NEN}?ban=0.0.0'"
-    tra = chay(['ssh', *ssh, may, ' && '.join([*lenh_len_on_dinh(ten), hoi])], capture_output=True, text=True, encoding='utf-8').stdout
+    ask = f"curl -s 'http://127.0.0.1:{PORT}/api/v1/ban-app/{BACKGROUND}?ban=0.0.0'"
+    tra = run(['ssh', *ssh, machine, ' && '.join([*stable_up_command(name), ask])], capture_output=True, text=True, encoding='utf-8').stdout
     try:
-        dang_phat = json.loads(tra).get('version')
+        in_progress_emit = json.loads(tra).get('version')
     except ValueError:
-        dang_phat = None
-    if dang_phat != ban:
-        sys.exit(f'Dừng: đã chép bản {ban} sang kênh ổn định nhưng máy chủ chưa phát nó — kiểm tra {THU_MUC_BAN_APP}/{NEN} trên máy chủ')
+        in_progress_emit = None
+    if in_progress_emit != ban:
+        sys.exit(f'Dừng: đã chép bản {ban} sang kênh ổn định nhưng máy chủ chưa phát nó — kiểm tra {APP_VERSION_FOLDER}/{BACKGROUND} trên máy chủ')
     print(f'Bản {ban} đã lên kênh ổn định — mọi máy thấy khi mở lại app hoặc bấm Kiểm tra bản mới; kênh thử đã trống')
 
 
-def chay_rust(ten, argv):
+def run_rust(name, argv):
     """BANIN_LENH_RUST có lệnh `ten` (dua-len, phat-hanh-app, phat-hanh-android) và có nhị phân: chạy bản Rust `banin <ten> <argv>`
     (scripts/lenh_rust.py run_command; rust/README.md mục Đưa bản lên, phát hành app) → mã thoát; None (tắt — mặc định, hay bản Rust nhường
     mã 75) → bản Python này chạy."""
-    if str(GOC / 'scripts') not in sys.path:
-        sys.path.append(str(GOC / 'scripts'))
+    if str(ROOT / 'scripts') not in sys.path:
+        sys.path.append(str(ROOT / 'scripts'))
     import lenh_rust
-    return lenh_rust.run_command(ten, argv, GOC)
+    return lenh_rust.run_command(name, argv, ROOT)
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
-    ma = chay_rust('phat-hanh-app', argv)
+    ma = run_rust('phat-hanh-app', argv)
     if ma is not None:
         sys.exit(ma)
     p = argparse.ArgumentParser(prog='python trung_tam/trien_khai/phat_hanh_app.py',
@@ -178,27 +178,27 @@ def main(argv=None):
     if a.len_on_dinh:
         if a.kenh != 'on_dinh':
             sys.exit('Dừng: --len-on-dinh không đi cùng --kenh')
-        return len_on_dinh(a.may, a.khoa)
-    nen = NEN_THU if a.kenh == 'thu' else NEN
+        return up_stable(a.may, a.khoa)
+    background = TEST_PLATFORM if a.kenh == 'thu' else BACKGROUND
     if a.kenh == 'thu':
-        on_dinh = doc_ban_may(a.may, a.khoa, NEN)
-        if on_dinh and so_phien_ban(so_ban()) <= so_phien_ban(on_dinh.get('ban', '')):
-            print(f'Cảnh báo: bản thử {so_ban()} không lớn hơn bản ổn định {on_dinh.get("ban")} — máy kênh thử sẽ nhận bản ổn định, '
+        stable = read_machine_version(a.may, a.khoa, BACKGROUND)
+        if stable and version_count(version_number()) <= version_count(stable.get('ban', '')):
+            print(f'Cảnh báo: bản thử {version_number()} không lớn hơn bản ổn định {stable.get("ban")} — máy kênh thử sẽ nhận bản ổn định, '
                   'không phải bản này; tăng số bản ở Cargo.toml', file=sys.stderr)
-    khoa_ky = Path(a.khoa_ky) if a.khoa_ky else khoa_ky_mac_dinh()
-    if not a.khong_dung and not khoa_ky.is_file():
-        sys.exit(f'Dừng: không có khóa ký bản cập nhật ({khoa_ky}) — docs/app-windows.md mục 5d')
-    ban = so_ban()
-    bo_cai = VO_APP / 'src-tauri' / 'target' / 'release' / 'bundle' / 'nsis' / f'BaNin_{ban}_x64-setup.exe'
+    key_sign = Path(a.khoa_ky) if a.khoa_ky else default_signing_key()
+    if not a.khong_dung and not key_sign.is_file():
+        sys.exit(f'Dừng: không có khóa ký bản cập nhật ({key_sign}) — docs/app-windows.md mục 5d')
+    ban = version_number()
+    remove_install = SHELL_APP / 'src-tauri' / 'target' / 'release' / 'bundle' / 'nsis' / f'BaNin_{ban}_x64-setup.exe'
     if not a.khong_dung:
-        dung(khoa_ky)
-    ban_json = tao_ban_json(ban, bo_cai, a.ghi_chu.strip())
-    tra = chep_len(a.may, a.khoa, nen, bo_cai, ban_json, f"curl -s 'http://127.0.0.1:{CONG}/api/v1/ban-app/{nen}?ban=0.0.0'")
+        build(key_sign)
+    ban_json = create_version_json(ban, remove_install, a.ghi_chu.strip())
+    tra = copy_up(a.may, a.khoa, background, remove_install, ban_json, f"curl -s 'http://127.0.0.1:{PORT}/api/v1/ban-app/{background}?ban=0.0.0'")
     try:
-        dang_phat = json.loads(tra).get('version')
+        in_progress_emit = json.loads(tra).get('version')
     except ValueError:
-        dang_phat = None
-    if dang_phat != ban:
+        in_progress_emit = None
+    if in_progress_emit != ban:
         sys.exit(f'Dừng: đã chép bản {ban} lên nhưng máy chủ chưa phát nó — máy chủ chưa đặt TRUNG_TAM_BAN_APP '
                  '(chạy dua_len.py kèm --cai-dat <tên miền> một lần) hoặc đang chạy bản mã cũ')
     if a.kenh == 'thu':

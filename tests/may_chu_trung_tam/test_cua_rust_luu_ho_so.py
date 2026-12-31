@@ -50,7 +50,7 @@ SP = {k: hashlib.sha256(v).hexdigest() for k, v in PDF.items()}
 
 
 def _khoa(ma):
-    return TN.loi()[0].dossier_code_key(ma)
+    return TN.error()[0].dossier_code_key(ma)
 
 
 def _gieo_hs(m, sua=None):
@@ -61,16 +61,16 @@ def _gieo_hs(m, sua=None):
         db0, nv = c['db0'], c['id_nv']
         tep = {}
         for k, b in PDF.items():
-            t = M.Tep(sha256=SP[k], co=len(b))
+            t = M.FileRecord(sha256=SP[k], co=len(b))
             p.add(t)
             p.flush()
             tep[k] = t.id
             (f := m.kho / SP[k][:2] / SP[k][2:4] / SP[k]).parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(b)
-        mat = p.query(M.Tep.id).filter(M.Tep.sha256 == S['mat']).scalar()
+        mat = p.query(M.FileRecord.id).filter(M.FileRecord.sha256 == S['mat']).scalar()
 
         def don(k, ma, than, thon='Alpha', pdf='don', gt='gt', **kw):
-            d = M.DonDkdd(**{'dia_ban_id': db0, 'ngay_luu': NGAY, 'nguoi_dung_id': nv, 'thon': thon, 'tao_luc': TAO_LUC, 'nguon': 'may_tinh',
+            d = M.RegistrationForm(**{'dia_ban_id': db0, 'ngay_luu': NGAY, 'nguoi_dung_id': nv, 'thon': thon, 'tao_luc': TAO_LUC, 'nguon': 'may_tinh',
                              'ma_khach': 'h-' + k, 'ma': ma, 'khoa_ma': _khoa(ma), 'mau': str(than.get('mau', '')),
                              'form': {'than': than, 'o_nhap': {'ho_ten': 'x'}, **kw.pop('form', {})},
                              'tep_don_id': tep[pdf] if pdf else None, 'tep_cccd_id': tep[gt] if gt else None, **kw})
@@ -99,7 +99,7 @@ def _gieo_hs(m, sua=None):
         don('chung', 'CHUACOGIAY_07519_8_4', {**DAT_O, 'du_lieu': {**DAT_O['du_lieu'], 'chung_quyen': {'nguoi': []}}})
         # sổ theo dõi: thửa 1-7 khớp chủ (tờ viết '01' — khóa bỏ số 0 đầu), 2-9 lệch chủ (dòng sau cùng khóa không tính), 3-5a chỉ ở
         # sheet HỒ SƠ OCR (không đối chiếu), 1-1 ô chủ là mã lỗi
-        p.add_all([M.TheoDoiThua(dia_ban_id=db0, tab=tab, ma_to_thua=ma, thu_tu=10 + i, gia_tri=gt, khoa_tim='', da_nop_gcn=False,
+        p.add_all([M.ParcelTracking(dia_ban_id=db0, tab=tab, ma_to_thua=ma, thu_tu=10 + i, gia_tri=gt, khoa_tim='', da_nop_gcn=False,
                                  da_nop_don=False) for i, (tab, ma, gt) in enumerate((
                                      ('THEO DÕI', '1_7', {'Số tờ bản đồ': '01', 'Số thứ tự thửa đất': '7', 'Chủ sử dụng xác minh': ' NGUYỄN  VĂN A '}),
                                      ('THEO DÕI', '2_9', {'Số tờ bản đồ': '2', 'Số thứ tự thửa đất': '9', 'Chủ sử dụng xác minh': 'Người Khác'}),
@@ -110,10 +110,10 @@ def _gieo_hs(m, sua=None):
                                                          'Ghi chú': '=1+1'})))])
         # 409 trùng mã: hồ sơ quét đơn ĐKĐĐ cùng mã (khác hoa / thường) ở thôn khác; 409 dang_ocr: máy thợ đang OCR phiên ddk_gamma;
         # 423: phiên ddk_delta có việc Ép chạy lại còn chờ
-        p.add(M.HoSoQuet(dia_ban_id=db0, loai='ddk', don_vi='Beta', duong='chuacogiay_07519_5_5/x.pdf', tep_id=tep['gt']))
-        p.add(M.Viec(dia_ban_id=db0, loai='ocr', khoa_trung='ocr:ddk_gamma', trang_thai='dang_lam', tham_so={}))
-        p.add(M.PhienOcr(dia_ban_id=db0, ma='ddk_delta'))
-        p.add(M.Viec(dia_ban_id=db0, loai='ocr', khoa_trung='ocr:ddk_delta', trang_thai='cho', tham_so={'ghi_de': True}))
+        p.add(M.ScannedDossier(dia_ban_id=db0, loai='ddk', don_vi='Beta', duong='chuacogiay_07519_5_5/x.pdf', tep_id=tep['gt']))
+        p.add(M.Job(dia_ban_id=db0, loai='ocr', khoa_trung='ocr:ddk_gamma', trang_thai='dang_lam', tham_so={}))
+        p.add(M.OcrSession(dia_ban_id=db0, ma='ddk_delta'))
+        p.add(M.Job(dia_ban_id=db0, loai='ocr', khoa_trung='ocr:ddk_delta', trang_thai='cho', tham_so={'ghi_de': True}))
         p.flush()
         if sua:
             sua(p, c)
@@ -134,31 +134,31 @@ def _phien_co_san(p, c):
     tk = {'dot': 'ddk_alpha', 'dong_sau_tach': 3, 'du_CDIJ': 1, 'can_bo_sung': 2, 'dong_co_van_de': 2, 'trang_ok': 4, 'ocr_tong_giay': 30,
           'ocr_bat_dau': '2026-11-01T08:00:00', 'ho_so_loi': {'CHUACOGIAY_07519_1_7': 'lỗi cũ', 'KHAC': 'x'},
           'ho_so_chua_xong': {'Y': 3}, 'ocr_lai': {'X': {'lan': 1}, 'Z': 2}, 'llm': {'goi': 2, 'giay': 1.5}, 'lan_chay': [{'a': 1}]}
-    po = M.PhienOcr(dia_ban_id=db0, ma='ddk_alpha', manifest=mf, tong_ket=tk)
+    po = M.OcrSession(dia_ban_id=db0, ma='ddk_alpha', manifest=mf, tong_ket=tk)
     p.add(po)
     p.flush()
     for bang, ma_dong, ma, tt in (('ra_soat.xlsx', 'CHUACOGIAY_07519_1_7#3', 'CHUACOGIAY_07519_1_7', 'Loại bỏ'),
                                   ('ra_soat.xlsx', 'CHUACOGIAY_07519_9_9#1', 'CHUACOGIAY_07519_9_9', 'Chưa kiểm'),
                                   ('ra_soat_moi_20261120_080000.xlsx', 'chuacogiay_07519_1_7#2', 'chuacogiay_07519_1_7', 'Đã kiểm'),
                                   ('ra_soat_cu_20261101_000000.xlsx', 'CHUACOGIAY_07519_1_7#9', 'CHUACOGIAY_07519_1_7', 'Chưa kiểm')):
-        p.add(M.RaSoatDong(phien_ocr_id=po.id, bang=bang, ma_dong=ma_dong, ma_ho_so=ma, trang_thai=tt, ghi_chu='', gia_tri={'C': ma}, may={}))
+        p.add(M.ReviewRow(phien_ocr_id=po.id, bang=bang, ma_dong=ma_dong, ma_ho_so=ma, trang_thai=tt, ghi_chu='', gia_tri={'C': ma}, may={}))
 
 
 def _hen_dang_cho(p, c):
     """_phien_co_san + việc ghi sổ nền của bảng chính còn chờ: lần lưu này dời giờ chạy (không thêm việc)."""
     _phien_co_san(p, c)
-    po = p.query(M.PhienOcr).filter(M.PhienOcr.ma == 'ddk_alpha').one()
-    p.add(M.Viec(dia_ban_id=c['db0'], loai='cap_nhat_so', khoa_trung=f'so_nen:{po.id}:ra_soat.xlsx', trang_thai='cho', phien_ocr_id=po.id,
+    po = p.query(M.OcrSession).filter(M.OcrSession.ma == 'ddk_alpha').one()
+    p.add(M.Job(dia_ban_id=c['db0'], loai='cap_nhat_so', khoa_trung=f'so_nen:{po.id}:ra_soat.xlsx', trang_thai='cho', phien_ocr_id=po.id,
                  tham_so={'bang': 'ra_soat.xlsx'}))
 
 
 def _khong_so(p, c):
-    p.query(M.TheoDoiThua).delete()
+    p.query(M.ParcelTracking).delete()
 
 
 def _so_kieu_so(p, c):
     """Dòng sổ của thửa 1-7 ghi tờ là số (không phải chữ): lượt ghi / đọc xlsx của bản Python đổi kiểu — bản Rust nhường."""
-    p.add(M.TheoDoiThua(dia_ban_id=c['db0'], tab='THEO DÕI', ma_to_thua='1_7c', thu_tu=1, gia_tri={'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': '7'},
+    p.add(M.ParcelTracking(dia_ban_id=c['db0'], tab='THEO DÕI', ma_to_thua='1_7c', thu_tu=1, gia_tri={'Số tờ bản đồ': 1, 'Số thứ tự thửa đất': '7'},
                         khoa_tim='', da_nop_gcn=False, da_nop_don=False))
 
 
@@ -259,19 +259,19 @@ def test_ghi_dung_phien_ddk(may_nd):  # noqa: F811
     j = r.json()
     assert (j['trang_thai'], j['phien'], j['chuyen']['nguon']) == ('da_chuyen', {'phien': 'ddk_alpha', 'so_dong': 1}, 'nhap_don')
     with sessionmaker_(m) as p:
-        po = p.execute(select(M.PhienOcr).where(M.PhienOcr.ma == 'ddk_alpha')).scalar_one()
-        hs = p.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalar_one()
-        assert sorted(t.ten for t in p.execute(select(M.HoSoTep).where(M.HoSoTep.ho_so_id == hs.id)).scalars()) == [
+        po = p.execute(select(M.OcrSession).where(M.OcrSession.ma == 'ddk_alpha')).scalar_one()
+        hs = p.execute(select(M.Dossier).where(M.Dossier.phien_ocr_id == po.id)).scalar_one()
+        assert sorted(t.ten for t in p.execute(select(M.DossierFile).where(M.DossierFile.ho_so_id == hs.id)).scalars()) == [
             'CHUACOGIAY_07519_1_7 - GCN.pdf', 'CHUACOGIAY_07519_1_7 - GT.pdf']
         assert hs.ket_qua['nguon'] == 'nhap_don' and hs.ket_qua['id_dau'] == 10 and hs.ket_qua['khop_so'] == 1
         assert 'khớp sổ theo dõi' in hs.ket_qua['rows'][0]['_rel']
-        dong = sorted((d.bang, d.ma_dong, d.trang_thai) for d in p.execute(select(M.RaSoatDong).where(
-            M.RaSoatDong.phien_ocr_id == po.id, M.RaSoatDong.trang_thai == 'Đã kiểm')).scalars())
+        dong = sorted((d.bang, d.ma_dong, d.trang_thai) for d in p.execute(select(M.ReviewRow).where(
+            M.ReviewRow.phien_ocr_id == po.id, M.ReviewRow.trang_thai == 'Đã kiểm')).scalars())
         assert dong == [('ra_soat.xlsx', 'CHUACOGIAY_07519_1_7#10', 'Đã kiểm'),
                         ('ra_soat_moi_20261120_080000.xlsx', 'CHUACOGIAY_07519_1_7#10', 'Đã kiểm'),
                         ('ra_soat_moi_20261120_080000.xlsx', 'chuacogiay_07519_1_7#2', 'Đã kiểm')]
         assert po.tong_ket['ocr_lai'] == {'X': {'lan': 1}} and len(po.manifest['files']) == 3
-        assert p.execute(select(M.Viec).where(M.Viec.loai == 'cap_nhat_so', M.Viec.phien_ocr_id == po.id)).scalar_one()
+        assert p.execute(select(M.Job).where(M.Job.loai == 'cap_nhat_so', M.Job.phien_ocr_id == po.id)).scalar_one()
 
 
 @pytest.mark.parametrize('kieu', ['bien', 'tep'])

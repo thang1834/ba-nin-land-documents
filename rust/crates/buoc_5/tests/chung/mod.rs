@@ -285,8 +285,8 @@ impl SoGia {
             let (loai, cau) = (chuoi(&loi[0]), chuoi(&loi[1]));
             return Err(match loai.as_str() {
                 "PermissionError" => LoiSo::Quyen,
-                "SoDaDoi" => LoiSo::DaDoi,
-                "SoCauTrucCu" => LoiSo::CauTrucCu(cau),
+                "RegisterChanged" => LoiSo::DaDoi,
+                "OldRegisterStructure" => LoiSo::CauTrucCu(cau),
                 _ => LoiSo::Khac(loai, cau),
             });
         }

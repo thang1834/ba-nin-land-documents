@@ -43,7 +43,7 @@ def test_dua_ho_so_quet_len_tu_giao_dien(phien, may_khach, vao, goc, kho):
 
     # tệp chưa tải lên ở địa bàn này (kho có từ chỗ khác vẫn tính là thiếu) → 409, không ghi gì
     d = hashlib.sha256(b'cua dia ban khac').hexdigest()
-    kho.nhan(d, [b'cua dia ban khac'])
+    kho.receive_file(d, [b'cua dia ban khac'])
     r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ho-so-quet', json={'don_vi': 'Thôn B', 'tep': [{'duong': 'x.pdf', 'sha256': d}]}, headers=nv)
     assert (r.status_code, r.json()['ma'], r.json()['thieu']) == (409, 'thieu_tep', [d])
     assert [x['don_vi'] for x in may_khach.get(f'/api/v1/dia-ban/{db_id}/ho-so-quet', headers=nv).json()] == ['Thôn A', 'Thôn A']

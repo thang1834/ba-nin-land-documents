@@ -13,14 +13,14 @@ from trung_tam import nhat_ky
 from .test_tiep_nhan import _jpeg, _tao, _trang, dia_ban, kho, nv  # noqa: F401 — fixture dùng chung
 
 NGUOI_GIA = 987_654_321                 # người không có trong bảng (nhat_ky không khóa ngoại)
-AI_GIA = SimpleNamespace(nguoi=SimpleNamespace(id=NGUOI_GIA), thiet_bi=SimpleNamespace(id=1))
+AI_GIA = SimpleNamespace(user=SimpleNamespace(id=NGUOI_GIA), device=SimpleNamespace(id=1))
 
 
 def _xem(phien):
     phien.expire_all()
-    return [tuple(x) for x in phien.execute(select(M.NhatKy.email, M.NhatKy.doi_tuong, M.NhatKy.doi_tuong_id, M.NhatKy.dia_ban_id, M.NhatKy.ma,
-                                                   M.NhatKy.truoc, M.NhatKy.sau)
-                                            .where(M.NhatKy.hanh_dong == 'xem_giay_to').order_by(M.NhatKy.id))]
+    return [tuple(x) for x in phien.execute(select(M.AuditLog.email, M.AuditLog.doi_tuong, M.AuditLog.doi_tuong_id, M.AuditLog.dia_ban_id, M.AuditLog.ma,
+                                                   M.AuditLog.truoc, M.AuditLog.sau)
+                                            .where(M.AuditLog.hanh_dong == 'xem_giay_to').order_by(M.AuditLog.id))]
 
 
 def test_anh_trang_tiep_nhan_gop_theo_ho_so_loai_va_gio(may_khach, vao, nv, dia_ban, phien):  # noqa: F811
@@ -58,13 +58,13 @@ def test_hai_luot_cung_luc_chi_mot_dong(engine_thu):
     try:
         with engine_thu.connect() as a, engine_thu.connect() as b:
             ga = a.begin()
-            nhat_ky.ghi_xem(Session(bind=a), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GCN', 1, 'AB 1')
+            nhat_ky.write_view(Session(bind=a), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GCN', 1, 'AB 1')
             loi = []
 
             def luot_b():
                 try:
                     with b.begin():
-                        nhat_ky.ghi_xem(Session(bind=b), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GCN', 1, 'AB 1')
+                        nhat_ky.write_view(Session(bind=b), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GCN', 1, 'AB 1')
                 except Exception as e:          # noqa: BLE001 — báo ở luồng chính
                     loi.append(e)
             tb = threading.Thread(target=luot_b)
@@ -75,7 +75,7 @@ def test_hai_luot_cung_luc_chi_mot_dong(engine_thu):
             tb.join(20)
             assert not tb.is_alive() and not loi, loi
             with b.begin():
-                nhat_ky.ghi_xem(Session(bind=b), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GT', 1, 'AB 1')
+                nhat_ky.write_view(Session(bind=b), AI_GIA, 'tn_ho_so', 5, 'Ảnh trang GT', 1, 'AB 1')
             assert a.execute(cau, {'n': NGUOI_GIA}).scalars().all() == ['Ảnh trang GCN', 'Ảnh trang GT']
             a.rollback()
     finally:
@@ -92,7 +92,7 @@ def test_dong_truoc_dau_gio_khong_gop(engine_thu):
                        {'n': NGUOI_GIA})
             p = Session(bind=kn)
             for _ in range(2):
-                nhat_ky.ghi_xem(p, AI_GIA, 'don_mo', 7, 'Chữ ký', 3)
+                nhat_ky.write_view(p, AI_GIA, 'don_mo', 7, 'Chữ ký', 3)
             ds = kn.execute(text("SELECT dia_ban_id, thiet_bi_id, sau::text FROM nhat_ky WHERE nguoi_dung_id = :n ORDER BY id"), {'n': NGUOI_GIA}).all()
             assert [tuple(x) for x in ds] == [(None, None, '{"giay": "Chữ ký"}'), (3, 1, '{"giay": "Chữ ký"}')]   # không `ma` khi không có mã
         finally:

@@ -42,14 +42,14 @@ def _gieo(m):
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_bytes(JPEG)
     with sessionmaker_(m) as p:
-        t = M.Tep(sha256=SHA, co=len(JPEG))
-        h = M.TnHoSo(dia_ban_id=c['db0'], ngay=date(2026, 12, 1), thon='Alpha', ma='GT9', nguoi_dung_id=c['id_nv'])
+        t = M.FileRecord(sha256=SHA, co=len(JPEG))
+        h = M.IntakeDossier(dia_ban_id=c['db0'], ngay=date(2026, 12, 1), thon='Alpha', ma='GT9', nguoi_dung_id=c['id_nv'])
         p.add_all([t, h])
         p.flush()
-        tr = M.TnTrang(ho_so_id=h.id, loai='GT', stt=1, tep_id=t.id, rong=100, cao=100)
+        tr = M.IntakePage(ho_so_id=h.id, loai='GT', stt=1, tep_id=t.id, rong=100, cao=100)
         p.add(tr)
         p.flush()
-        v = M.Viec(dia_ban_id=c['db0'], loai='anh_trang', trang_thai='cho', tham_so={'ho_so_id': h.id, 'trang_id': tr.id, 'tep': [SHA]})
+        v = M.Job(dia_ban_id=c['db0'], loai='anh_trang', trang_thai='cho', tham_so={'ho_so_id': h.id, 'trang_id': tr.id, 'tep': [SHA]})
         p.add(v)
         p.commit()
         c.update({'trang': tr.id, 'viec': v.id})
@@ -154,15 +154,15 @@ def test_chay_song_song_do_the_gt_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_p
 
     from trung_tam import anh_so
     from trung_tam import tiep_nhan as TN
-    from trung_tam.kho_tep import KhoTep
+    from trung_tam.kho_tep import FileStore
     m = may_nhap
     c = _gieo_nhap(m)
-    monkeypatch.setenv(TN.BIEN_ANH_SO, 'gt')
+    monkeypatch.setenv(TN.NUMBER_IMAGE_BOUNDARY, 'gt')
     nha_may = sessionmaker(m.engine)
-    kho = KhoTep(m.kho)
+    kho = FileStore(m.kho)
     trang = []
     with nha_may() as p:
-        h = M.TnHoSo(dia_ban_id=c['db0'], ngay=date(2026, 12, 1), thon='Alpha', ma='GTSO', nguoi_dung_id=c['id_nv'])
+        h = M.IntakeDossier(dia_ban_id=c['db0'], ngay=date(2026, 12, 1), thon='Alpha', ma='GTSO', nguoi_dung_id=c['id_nv'])
         p.add(h)
         p.flush()
         for i, (x, qr, quay, mrz) in enumerate(CA_THE):
@@ -171,22 +171,22 @@ def test_chay_song_song_do_the_gt_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_p
             f = m.kho / sha[:2] / sha[2:4] / sha
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(j)
-            t = M.Tep(sha256=sha, co=len(j))
+            t = M.FileRecord(sha256=sha, co=len(j))
             p.add(t)
             p.flush()
-            tr = M.TnTrang(ho_so_id=h.id, loai='GT', stt=i + 1, tep_id=t.id, rong=1600, cao=1200)
+            tr = M.IntakePage(ho_so_id=h.id, loai='GT', stt=i + 1, tep_id=t.id, rong=1600, cao=1200)
             p.add(tr)
             p.flush()
-            TN.hen_so(p, h, 'gt', tr)                       # việc so cho máy thợ (không xếp do_gt: máy chủ làm ngay dưới đây)
+            TN.schedule_ledger(p, h, 'gt', tr)                       # việc so cho máy thợ (không xếp do_gt: máy chủ làm ngay dưới đây)
             trang.append(tr.id)
         p.commit()
         h_id = h.id
     for t in trang:
-        TN.xu_ly_gt_nen(nha_may, kho, h_id, t)
+        TN.process_gt_background(nha_may, kho, h_id, t)
     r = _chay(nhi_phan, m, c, tmp_path, '--loai', 'anh_trang')
     assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
     with nha_may() as p:
-        kq = anh_so.so(p)
+        kq = anh_so.compare_number(p)
         nk = p.execute(text("SELECT count(*) FROM nhat_ky WHERE hanh_dong = 'tu_do_gt'")).scalar()
     assert nk == len(CA_THE), nk                             # máy chủ dò ra mọi thẻ
     # góc mọi ảnh trùng máy chủ (lệch ≤ 0,5 % cạnh); có mã QR (rõ hay hỏng) thì chiều thẻ trùng máy chủ; thẻ không có MRZ / mã QR: bản
@@ -223,19 +223,19 @@ def test_chay_song_song_doc_bia_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_pat
     from ocr import toa_do
     goc_td = importlib.util.module_from_spec(spec := importlib.util.find_spec('ocr.toa_do'))
     spec.loader.exec_module(goc_td)                   # conftest tắt RapidOCR thật cho mọi test — lấy lại bản gốc (như test_phieu_ke_thua)
-    if not goc_td.co_rapidocr():
+    if not goc_td.has_rapidocr():
         pytest.skip('máy chưa cài RapidOCR')
-    for ten in ('co_rapidocr', 'ly_do_rapidocr', '_lay_engine'):
+    for ten in ('has_rapidocr', 'rapidocr_reason', '_get_engine'):
         monkeypatch.setattr(toa_do, ten, getattr(goc_td, ten))
 
     from trung_tam import anh_so
     from trung_tam import tiep_nhan as TN
-    from trung_tam.kho_tep import KhoTep
+    from trung_tam.kho_tep import FileStore
     m = may_nhap
     c = _gieo_nhap(m)
-    monkeypatch.setenv(TN.BIEN_ANH_SO, 'bia')
+    monkeypatch.setenv(TN.NUMBER_IMAGE_BOUNDARY, 'bia')
     nha_may = sessionmaker(m.engine)
-    kho = KhoTep(m.kho)
+    kho = FileStore(m.kho)
     ho_so = []
     with nha_may() as p:
         for i, (ma, quay) in enumerate((('CI 540241', 0), ('AB 123456', 90), ('DE 778899', 0))):
@@ -244,23 +244,23 @@ def test_chay_song_song_doc_bia_may_tho_khop_may_chu(nhi_phan, may_nhap, tmp_pat
             f = m.kho / sha[:2] / sha[2:4] / sha
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(j)
-            t = M.Tep(sha256=sha, co=len(j))
-            h = M.TnHoSo(dia_ban_id=c['db0'], ngay=date(2026, 12, 1), thon='Alpha', nguoi_dung_id=c['id_nv'])
+            t = M.FileRecord(sha256=sha, co=len(j))
+            h = M.IntakeDossier(dia_ban_id=c['db0'], ngay=date(2026, 12, 1), thon='Alpha', nguoi_dung_id=c['id_nv'])
             p.add_all([t, h])
             p.flush()
-            tr = M.TnTrang(ho_so_id=h.id, loai='GCN', stt=1, tep_id=t.id, rong=1240, cao=1754, xoay=quay)
+            tr = M.IntakePage(ho_so_id=h.id, loai='GCN', stt=1, tep_id=t.id, rong=1240, cao=1754, xoay=quay)
             p.add(tr)
             p.flush()
-            TN.hen_so(p, h, 'bia', tr, {'bia_rev': h.bia_rev, 'loai_trang': 'GCN', 'goc': None, 'xoay': quay})
+            TN.schedule_ledger(p, h, 'bia', tr, {'bia_rev': h.bia_rev, 'loai_trang': 'GCN', 'goc': None, 'xoay': quay})
             ho_so.append((h.id, h.bia_rev))
         p.commit()
     for h_id, rev in ho_so:
-        TN.doc_bia_nen(nha_may, kho, h_id, rev)
+        TN.read_cover_background(nha_may, kho, h_id, rev)
     r = _chay(nhi_phan, m, c, tmp_path, '--loai', 'anh_trang')
     assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
     with nha_may() as p:
-        kq = anh_so.so(p)
-        ma = [p.get(M.TnHoSo, h).ma_goi_y for h, _ in ho_so]
+        kq = anh_so.compare_number(p)
+        ma = [p.get(M.IntakeDossier, h).ma_goi_y for h, _ in ho_so]
     assert all(ma), ma                                      # máy chủ đọc ra mã cả ba bìa (chữ I của Arial có khi ra L — không sao: so hai bên)
     assert kq['bia'] == {'dat': 3, 'lech': 0, 'khong_chac': 0, 'cho': 0, 'bia_doi': 0, 'bo_qua': 0}, json.dumps(kq['ca_lech'], ensure_ascii=False)
 

@@ -14,7 +14,7 @@ from trung_tam import xac_thuc
 
 WEB = {'ten': 'Trình duyệt', 'loai': 'web'}
 MOI = 'x-banin-phien-moi'
-XOAY = xac_thuc.TUYEN_XOAY
+XOAY = xac_thuc.ROTATION_ROUTE
 
 
 def _chuoi(h):
@@ -26,7 +26,7 @@ def _h(chuoi):
 
 
 def _id(phien, h):
-    return phien.execute(select(M.PhienDangNhap.id).where(M.PhienDangNhap.bam == xac_thuc.bam(_chuoi(h)))).scalar_one()
+    return phien.execute(select(M.LoginSession.id).where(M.LoginSession.bam == xac_thuc.hash_token(_chuoi(h)))).scalar_one()
 
 
 def _sua(phien, id_, gan):
@@ -65,7 +65,7 @@ def test_phien_web_tao_truoc_khi_co_tran_qua_30_ngay_thi_het(phien, may_khach, v
 
 
 def test_dang_nhap_web_hen_qua_30_ngay_thi_cat_o_tran(app_thu, phien, may_khach, vao):
-    app_thu.state.cau_hinh = dataclasses.replace(app_thu.state.cau_hinh, han_phien_web_gio=2000)
+    app_thu.state.config = dataclasses.replace(app_thu.state.config, web_session_hours=2000)
     h = vao('a@gmail.com', thiet_bi=WEB)
     assert timedelta(days=30) - timedelta(minutes=1) < timedelta(seconds=_dong(phien, _id(phien, h))[0]) <= timedelta(days=30)
 
@@ -79,18 +79,18 @@ def test_phien_web_doi_chuoi_moi_24_gio_chuoi_cu_giu_10_phut(phien, may_khach, v
     _sua(phien, id_, "tao_luc = now() - interval '25 hours'")
     r = may_khach.get(XOAY, headers=h)
     assert r.status_code == 200 and r.headers[MOI] not in ('', cu)
-    assert r.headers['x-banin-phien-cu'] == xac_thuc.bam(cu)[:16] and r.headers['cache-control'] == 'no-store'
+    assert r.headers['x-banin-phien-cu'] == xac_thuc.hash_token(cu)[:16] and r.headers['cache-control'] == 'no-store'
     moi = r.headers[MOI]
-    assert _dong(phien, id_)[1:] == (xac_thuc.bam(moi), xac_thuc.bam(cu))
+    assert _dong(phien, id_)[1:] == (xac_thuc.hash_token(moi), xac_thuc.hash_token(cu))
     for c in (cu, moi):                                                 # chuỗi cũ (yêu cầu đang bay, thẻ khác) vẫn dùng được, không đổi nữa
         for d in ('/api/v1/toi', XOAY):
             r = may_khach.get(d, headers=_h(c))
             assert r.status_code == 200 and MOI not in r.headers, (c == cu, d)
-    assert xac_thuc.con_dung_duoc(phien, {xac_thuc.bam(cu), xac_thuc.bam(moi), 'khac'}) == {xac_thuc.bam(cu), xac_thuc.bam(moi)}
+    assert xac_thuc.still_valid(phien, {xac_thuc.hash_token(cu), xac_thuc.hash_token(moi), 'khac'}) == {xac_thuc.hash_token(cu), xac_thuc.hash_token(moi)}
     assert may_khach.get('/api/v1/su-kien?mot_lan=1', headers=_h(cu)).status_code == 200
     _sua(phien, id_, "xoay_luc = now() - interval '11 minutes'")
     assert may_khach.get('/api/v1/toi', headers=_h(cu)).status_code == 401  # quá 10 phút: chuỗi cũ hết
-    assert xac_thuc.con_dung_duoc(phien, {xac_thuc.bam(cu), xac_thuc.bam(moi)}) == {xac_thuc.bam(moi)}
+    assert xac_thuc.still_valid(phien, {xac_thuc.hash_token(cu), xac_thuc.hash_token(moi)}) == {xac_thuc.hash_token(moi)}
     r = may_khach.get(XOAY, headers=_h(moi))
     assert r.status_code == 200 and MOI not in r.headers                # 24 giờ tính từ lần đổi trước
     _sua(phien, id_, "xoay_luc = now() - interval '25 hours'")
@@ -124,7 +124,7 @@ def test_yeu_cau_bi_huy_truoc_khi_nhan_header_khong_mat_chuoi(phien, may_khach, 
     _sua(phien, id_, "tao_luc = now() - interval '25 hours'")
     for d in ('/api/v1/toi', '/api/v1/su-kien?mot_lan=1', '/api/v1/viec/999999999', '/api/v1/tiep-nhan/999999999/trang/1/anh'):
         assert MOI not in may_khach.get(d, headers=h).headers, d       # trả lời (không ai đọc) không mang chuỗi mới
-    assert _dong(phien, id_)[1:] == (xac_thuc.bam(cu), None)            # chuỗi chưa đổi — chuỗi đang giữ vẫn là chuỗi sống
+    assert _dong(phien, id_)[1:] == (xac_thuc.hash_token(cu), None)            # chuỗi chưa đổi — chuỗi đang giữ vẫn là chuỗi sống
     assert may_khach.get(XOAY, headers=h).headers.get(MOI)              # lần mở trang sau mới đổi
 
 
@@ -145,7 +145,7 @@ def test_thu_hoi_thiet_bi_khoa_nguoi_thi_chuoi_cu_cung_het(phien, may_khach, vao
         ma = 401 if cach == 'thu_hoi' else 403
         for c in (cu, moi):
             assert may_khach.get('/api/v1/toi', headers=_h(c)).status_code == ma, (cach, c == cu)
-        assert xac_thuc.con_dung_duoc(phien, {xac_thuc.bam(cu), xac_thuc.bam(moi)}) == set(), cach
+        assert xac_thuc.still_valid(phien, {xac_thuc.hash_token(cu), xac_thuc.hash_token(moi)}) == set(), cach
 
 
 @pytest.mark.nhieu_ket_noi

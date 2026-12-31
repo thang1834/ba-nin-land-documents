@@ -30,10 +30,10 @@ from trung_tam import giai_ma as GM
 from trung_tam import nhat_ky as NK
 from trung_tam import ra_soat as RS
 from trung_tam import tai_len as TL
-from trung_tam.csdl import PHIEN, nha
-from trung_tam.loi import LoiApi
+from trung_tam.csdl import SESSION, release
+from trung_tam.loi import ApiError
 from trung_tam.routers import nhap_don as ND
-from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai
+from trung_tam.xac_thuc import SIGN_IN, CurrentUser
 
 router = APIRouter(prefix='/api/v1')
 MAX_CONCURRENT_READS = 2                        # lượt đọc phiếu cùng lúc (RapidOCR ~10 giây / trang trên máy 2 OCPU)
@@ -42,7 +42,7 @@ _READ_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_READS)
 
 
 def _form_module():
-    RS.loi()
+    RS.error()
     from core import phieu_ke_thua
     return phieu_ke_thua
 
@@ -58,26 +58,26 @@ def _render_form(payload):
 
 
 def _form_html(document, name):
-    return ND.loi()[0].form_html(document, name.removesuffix('.docx'), font='Times New Roman')
+    return ND.error()[0].form_html(document, name.removesuffix('.docx'), font='Times New Roman')
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua')
-def phieu(id_: int, payload: Phieu, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def phieu(id_: int, payload: Phieu, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     ND._require_locality(session, user, id_, 'xem')
     document, name = _render_form(payload)
     return JSONResponse({'html': _form_html(document, name), 'ten_file': name}, headers=ND.NO_STORE_HEADERS)
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/word')
-def word(id_: int, payload: Phieu, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def word(id_: int, payload: Phieu, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     ND._require_locality(session, user, id_, 'xem')
     document, name = _render_form(payload)
-    core = ND.loi()[0]
+    core = ND.error()[0]
     return ND._download_response(core.docx_bytes(document), core.MIME_DOCX, name, 'Phieu_ke_thua.docx')
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/pdf')
-def pdf(id_: int, payload: Phieu, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def pdf(id_: int, payload: Phieu, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     ND._require_locality(session, user, id_, 'xem')
     document, name = _render_form(payload)
     pdf_name = name.removesuffix('.docx') + '.pdf'
@@ -89,12 +89,12 @@ class _ReadForm(TL.Form):
 
 
 @router.post('/dia-ban/{id_}/nhap-don/phieu-ke-thua/doc')
-async def doc_phieu(id_: int, request: Request, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+async def doc_phieu(id_: int, request: Request, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     """Quyền sửa địa bàn kiểm TRƯỚC khi nhận tệp; PDF giải mã trong tiến trình con có hạn giờ / trần bộ nhớ (BM-11 — trung_tam/tai_len,
     trung_tam/giai_ma)."""
     await run_in_threadpool(ND._require_locality, session, user, id_, 'sua')
-    await run_in_threadpool(nha, session)
-    async with TL.nhan(request, _ReadForm) as form:
+    await run_in_threadpool(release, session)
+    async with TL.receive(request, _ReadForm) as form:
         return await run_in_threadpool(_read_form, session, user, id_, form.tep)
 
 
@@ -102,16 +102,16 @@ def _read_form(session, user, id_, files):
     PK = _form_module()
     file_streams = PK.read_uploads([upload.file for upload in files])
     if not _READ_SEMAPHORE.acquire(timeout=READ_WAIT_SECONDS):
-        raise LoiApi(503, 'ban', 'Máy chủ đang đọc nhiều phiếu cùng lúc — thử lại sau ít phút.')
+        raise ApiError(503, 'ban', 'Máy chủ đang đọc nhiều phiếu cùng lúc — thử lại sau ít phút.')
     try:
-        result = PK.read_sheet(file_streams, decoder=GM.anh_trang_phieu)
+        result = PK.read_sheet(file_streams, decoder=GM.form_page_image)
     except PK.ParcelSheetError as error:
-        raise LoiApi(error.status, error.code, str(error), **({'truong': 'tep'} if error.code == 'du_lieu_sai' else {})) from None
-    except LoiApi:                                      # 503 qua_tai: đủ tiến trình con giải mã PDF đang chạy
+        raise ApiError(error.status, error.code, str(error), **({'truong': 'tep'} if error.code == 'du_lieu_sai' else {})) from None
+    except ApiError:                                      # 503 qua_tai: đủ tiến trình con giải mã PDF đang chạy
         raise
     except Exception as error:  # noqa: BLE001 — lỗi lạ khi đọc: câu tiếng Việt, không 500
-        raise LoiApi(422, 'khong_doc_duoc', f'Không đọc được phiếu: {ND.loi()[2].message_from_error(error)}') from None
+        raise ApiError(422, 'khong_doc_duoc', f'Không đọc được phiếu: {ND.error()[2].message_from_error(error)}') from None
     finally:
         _READ_SEMAPHORE.release()
-    NK.ghi(session, user, 'doc', 'phieu_ke_thua', sau={'so_trang': result.get('so_trang'), 'so_dong': len(result.get('dong') or [])}, dia_ban_id=id_)
+    NK.write(session, user, 'doc', 'phieu_ke_thua', after={'so_trang': result.get('so_trang'), 'so_dong': len(result.get('dong') or [])}, locality_id=id_)
     return JSONResponse(result, headers=ND.NO_STORE_HEADERS)

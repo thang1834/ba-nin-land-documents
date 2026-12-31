@@ -27,12 +27,12 @@ def _gieo_cl(m):
     mà tham_so có số thực), đơn chưa ký / đã ký / đã hủy cho chữ ký chờ, đơn ở địa bàn khác."""
     c = _gieo_nd(m)
     with sessionmaker_(m) as p:
-        tep = {k: p.query(M.Tep.id).filter(M.Tep.sha256 == S[k]).scalar() for k in ('s1', 's2', 's3', 's4', 's5', 's6')}
+        tep = {k: p.query(M.FileRecord.id).filter(M.FileRecord.sha256 == S[k]).scalar() for k in ('s1', 's2', 's3', 's4', 's5', 's6')}
         db0, db1 = c['db0'], c['db1']
-        c['id_nv3'] = p.query(M.NguoiDung.id).filter(M.NguoiDung.email == 'nv3@gmail.com').scalar()
+        c['id_nv3'] = p.query(M.User.id).filter(M.User.email == 'nv3@gmail.com').scalar()
 
         def don(ma_khach, ma, thon, **kw):
-            d = M.DonDkdd(**{'dia_ban_id': db0, 'ngay_luu': NGAY, 'nguoi_dung_id': c['id_nv'], 'nguon': 'may_tinh', 'tao_luc': TAO_LUC,
+            d = M.RegistrationForm(**{'dia_ban_id': db0, 'ngay_luu': NGAY, 'nguoi_dung_id': c['id_nv'], 'nguon': 'may_tinh', 'tao_luc': TAO_LUC,
                              'ma_khach': ma_khach, 'ma': ma, 'khoa_ma': ma.lower(), 'thon': thon, **kw})
             p.add(d)
             p.flush()
@@ -50,7 +50,7 @@ def _gieo_cl(m):
                              ('ocr:ddk_alpha', 'cho', {'nguon': 'don_dkdd', 'loai_ho_so': 'ddk', 'thon': 'Alpha',
                                                        'ho_so': [{'id': 999999, 'ma': 'ZZ 1', 'tep': []}, {'ma': 'không id'}]}),
                              ('ocr:ddk_delta', 'cho', {'loai_ho_so': 'ddk', 'ho_so': [], 'ty_le': 1.5})):
-            p.add(M.Viec(dia_ban_id=db0, loai='ocr', khoa_trung=khoa, trang_thai=tt, tham_so=ts))
+            p.add(M.Job(dia_ban_id=db0, loai='ocr', khoa_trung=khoa, trang_thai=tt, tham_so=ts))
         p.commit()
     return c
 
@@ -159,9 +159,9 @@ def test_chuoi_nhap_don_con_lai_trung_ban_python(may_nd):  # noqa: F811
     assert j['ckc'] == {'ma': 'KY 001', 'thon': 'Alpha', 'ho_ten': 'Chưa Ký', 'ngay_don': '20/11/2026', 'loi_phien': '', 'cho_ghep': True}
     assert (j['tep_tai']['moi'], j['tep_tai_lai']['moi'], j['tep_thieu_sau']['thieu']) == (True, False, [S['s9']])
     with sessionmaker_(may_nd) as p:
-        id_ma = dict(p.query(M.DonDkdd.ma, M.DonDkdd.id).all())
-        v = p.query(M.Viec).filter(M.Viec.khoa_trung == 'ocr:ddk_alpha').one()
+        id_ma = dict(p.query(M.RegistrationForm.ma, M.RegistrationForm.id).all())
+        v = p.query(M.Job).filter(M.Job.khoa_trung == 'ocr:ddk_alpha').one()
         assert [h.get('id') for h in v.tham_so['ho_so']] == [999999, None, id_ma['AL 002'], id_ma['AL 001']]
-        assert p.get(M.DonDkdd, id_ma['AL 001']).chuyen['viec_id'] == v.id
-        d = p.get(M.DonDkdd, id_ma['KY 001'])
-        assert d.chu_ky_cho_tep_id == p.query(M.Tep.id).filter(M.Tep.sha256 == hashlib.sha256(JPEG).hexdigest()).scalar()
+        assert p.get(M.RegistrationForm, id_ma['AL 001']).chuyen['viec_id'] == v.id
+        d = p.get(M.RegistrationForm, id_ma['KY 001'])
+        assert d.chu_ky_cho_tep_id == p.query(M.FileRecord.id).filter(M.FileRecord.sha256 == hashlib.sha256(JPEG).hexdigest()).scalar()

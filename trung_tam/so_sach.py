@@ -14,13 +14,13 @@ from trung_tam import dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 
-GIO_VN = timezone(timedelta(hours=7))   # "Ghi lúc" của sổ là giờ Việt Nam không kèm múi (như file xlsx) — không theo múi giờ máy chủ / CSDL
-KHOA_BAN_GIAO = 731_420_002          # khóa tư vấn (pg_advisory_xact_lock, kèm id địa bàn): ghi sổ bàn giao của một địa bàn đi lần lượt
+VN_TIME = timezone(timedelta(hours=7))   # "Ghi lúc" của sổ là giờ Việt Nam không kèm múi (như file xlsx) — không theo múi giờ máy chủ / CSDL
+KEY_HANDOVER = 731_420_002          # khóa tư vấn (pg_advisory_xact_lock, kèm id địa bàn): ghi sổ bàn giao của một địa bàn đi lần lượt
 
 
-def loi():
+def error():
     """→ (config, ban_giao, da_lam) của scripts/."""
-    RS.loi()
+    RS.error()
     import ban_giao
     import config
     import da_lam
@@ -28,251 +28,251 @@ def loi():
 
 
 # ------------------------------------------------------------------------------------------------------------ danh sách đã làm
-def nhap_da_lam(phien, dia_ban, dl, kho=None, ai=None):
-    """Thay cả danh sách đã làm của địa bàn bằng `dl` (da_lam.DaLam vừa đọc từ file) → số dòng. kho (KhoTep) có thì giữ bản gốc của
+def import_done(session, locality, data, store=None, user=None):
+    """Thay cả danh sách đã làm của địa bàn bằng `dl` (da_lam.DaLam vừa đọc từ file) → số dòng. kho (FileStore) có thì giữ bản gốc của
     file trong kho tệp. Một dòng nhật ký + một sự kiện. `ai`: người lưu NGAY TRÊN MÁY CHỦ (ô Tổng hợp thửa đã xử lý của bản web —
     luu_da_lam_tu_tep); máy quản trị đẩy lên / lệnh nhap-da-lam thì không có (dòng nhật ký không người làm — nguoi_luu_da_lam)."""
-    _, _, da_lam = loi()
-    theo_dong = {}
-    for nhom in (dl.ma, dl.sheet_parcel):
-        for ds in nhom.values():
-            for d in ds:
-                theo_dong[d['dong']] = d
-    cu = phien.execute(select(M.DaLamNguon).where(M.DaLamNguon.dia_ban_id == dia_ban.id)).scalar()
-    truoc = None if cu is None else {'ten': cu.ten, 'sheet': cu.sheet, 'so_dong': cu.row_count}
-    phien.execute(delete(M.DaLamDong).where(M.DaLamDong.dia_ban_id == dia_ban.id))
-    phien.execute(delete(M.DaLamNguon).where(M.DaLamNguon.dia_ban_id == dia_ban.id))
-    if theo_dong:
-        phien.execute(insert(M.DaLamDong), [{'dia_ban_id': dia_ban.id, 'dong': d['dong'], 'ma': d['ma'] or '',
-                                             'khoa_ma': da_lam.key_code(d['ma']) or None, 'to_thua': d['to_thua'] or None,
+    _, _, already_work = error()
+    by_row = {}
+    for group in (data.code, data.sheet_parcel):
+        for items in group.values():
+            for d in items:
+                by_row[d['dong']] = d
+    old = session.execute(select(M.DoneSource).where(M.DoneSource.dia_ban_id == locality.id)).scalar()
+    before = None if old is None else {'ten': old.ten, 'sheet': old.sheet, 'so_dong': old.so_dong}
+    session.execute(delete(M.DoneRow).where(M.DoneRow.dia_ban_id == locality.id))
+    session.execute(delete(M.DoneSource).where(M.DoneSource.dia_ban_id == locality.id))
+    if by_row:
+        session.execute(insert(M.DoneRow), [{'dia_ban_id': locality.id, 'dong': d['dong'], 'ma': d['ma'] or '',
+                                             'khoa_ma': already_work.key_code(d['ma']) or None, 'to_thua': d['to_thua'] or None,
                                              'chu': d.get('chu'), 'dia_chi': d.get('dia_chi')}
-                                            for _, d in sorted(theo_dong.items())])
-    tep_id = None
-    if kho is not None and dl.path.is_file():
-        sha256, co, _ = kho.nhap(dl.path)
-        tep_id = phien.execute(select(M.Tep.id).where(M.Tep.sha256 == sha256)).scalar()
-        if tep_id is None:
-            tep = M.Tep(sha256=sha256, co=co)
-            phien.add(tep)
-            phien.flush()
-            tep_id = tep.id
-    phien.add(M.DaLamNguon(dia_ban_id=dia_ban.id, ten=dl.ten, sheet=dl.sheet, tep_id=tep_id, so_dong=len(theo_dong)))
-    phien.flush()
-    sau = {'ten': dl.ten, 'sheet': dl.sheet, 'so_dong': len(theo_dong), 'so_ma': len(dl.ma), 'so_thua': len(dl.sheet_parcel)}
-    nhat_ky.ghi(phien, ai, 'nhap', 'da_lam', dia_ban.id, truoc=truoc, sau=sau, dia_ban_id=dia_ban.id)
-    dong_bo.phat(phien, 'nhap', 'da_lam', dia_ban.id, dia_ban.id, sau)
-    return len(theo_dong)
+                                            for _, d in sorted(by_row.items())])
+    file_id = None
+    if store is not None and data.path.is_file():
+        sha256, has, _ = store.import_file(data.path)
+        file_id = session.execute(select(M.FileRecord.id).where(M.FileRecord.sha256 == sha256)).scalar()
+        if file_id is None:
+            file = M.FileRecord(sha256=sha256, co=has)
+            session.add(file)
+            session.flush()
+            file_id = file.id
+    session.add(M.DoneSource(dia_ban_id=locality.id, ten=data.name, sheet=data.sheet, tep_id=file_id, so_dong=len(by_row)))
+    session.flush()
+    after = {'ten': data.name, 'sheet': data.sheet, 'so_dong': len(by_row), 'so_ma': len(data.code), 'so_thua': len(data.sheet_parcel)}
+    nhat_ky.write(session, user, 'nhap', 'da_lam', locality.id, before=before, after=after, locality_id=locality.id)
+    dong_bo.emit(session, 'nhap', 'da_lam', locality.id, locality.id, after)
+    return len(by_row)
 
 
 # 17/11/2026: danh sách đã làm của địa bàn lưu được ở HAI nơi — file khai ở dia_ban.json của máy quản trị (day_len đẩy lên mỗi lượt) và ô
 # Tổng hợp thửa đã xử lý của bản web (luu_da_lam_tu_tep). Lượt đẩy không được âm thầm thay bản người ta vừa lưu trên máy chủ: tuyến
 # PUT /api/v1/nhap/dia-ban/{id}/da-lam hỏi hai hàm dưới — như khai báo địa bàn (quan_tri.nguoi_sua_khai_bao / khac_khai_bao).
-def nguoi_luu_da_lam(phien, dia_ban_id):
+def done_saver(session, locality_id):
     """Lần thay danh sách đã làm GẦN NHẤT của địa bàn là do một người lưu trên máy chủ → (email, lúc). Do máy quản trị đẩy lên / lệnh
     nhap-da-lam (dòng nhật ký 'nhap' không người làm) hoặc chưa nhập lần nào → None."""
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.dia_ban_id == dia_ban_id, M.NhatKy.doi_tuong == 'da_lam', M.NhatKy.hanh_dong == 'nhap')
-                       .order_by(M.NhatKy.id.desc()).limit(1)).scalar()
+    nk = session.execute(select(M.AuditLog).where(M.AuditLog.dia_ban_id == locality_id, M.AuditLog.doi_tuong == 'da_lam', M.AuditLog.hanh_dong == 'nhap')
+                       .order_by(M.AuditLog.id.desc()).limit(1)).scalar()
     if nk is None or nk.nguoi_dung_id is None:
         return None
-    nd = phien.get(M.NguoiDung, nk.nguoi_dung_id)
+    nd = session.get(M.User, nk.nguoi_dung_id)
     return (nd.email if nd else ''), nk.luc
 
 
-def da_lam_giong(phien, dia_ban_id, dl):
+def done_same(session, locality_id, data):
     """Danh sách `dl` (vừa đọc / vừa gửi lên) trùng danh sách đang có của địa bàn: cùng tên file, sheet và từng dòng."""
-    hien, _ = doc_da_lam(phien, dia_ban_id)
-    if hien is None:
+    show, _ = read_done(session, locality_id)
+    if show is None:
         return False
 
     def dang(d):
-        j = da_lam_ra_json(d)
+        j = done_to_json(d)
         return j['ten'], j['sheet'], [(x['dong'], x['ma'] or '', x['to_thua'] or '', x.get('chu') or '', x.get('dia_chi') or '') for x in j['dong']]
-    return dang(hien) == dang(dl)
+    return dang(show) == dang(data)
 
 
-def luu_da_lam_tu_tep(phien, kho, ai, dia_ban, duong, sheet=''):
+def save_done_from_file(session, store, user, locality, path, sheet=''):
     """Ô Tổng hợp thửa đã xử lý của bản web (như PUT /api/luong-excel/da-lam của giao diện trên máy — "chọn là lưu"): file Excel `duong`
     (dau_vao/excel/<tên> trong cây tệp của địa bàn) thành danh sách đã làm của địa bàn — đọc bằng da_lam.doc_file, ghi bằng nhap_da_lam
     (thay cả danh sách; dùng chung cho Bước 1, Bước 4, Bước 5, trang Rà soát OCR). → {'ten', 'sheet', 'row_count', 'so_ma', 'so_thua'}.
-    Đường dẫn sai / file không có / không đọc được (thiếu sheet, thiếu cột tờ - thửa BĐĐC, file hỏng) → LoiApi 422, không ghi gì."""
+    Đường dẫn sai / file không có / không đọc được (thiếu sheet, thiếu cột tờ - thửa BĐĐC, file hỏng) → ApiError 422, không ghi gì."""
     import shutil
     import tempfile
     import zipfile
     from pathlib import Path
 
     from trung_tam import tep_dia_ban as TDB
-    from trung_tam.ho_so_quet import chuan_duong
-    from trung_tam.loi import DU_LIEU_SAI, LoiApi
-    cfg, _, da_lam = loi()
+    from trung_tam.ho_so_quet import normalize_path
+    from trung_tam.loi import INVALID_DATA, ApiError
+    cfg, _, already_work = error()
     try:
-        duong = chuan_duong(duong)
+        path = normalize_path(path)
     except ValueError:
-        duong = ''
-    if not duong.startswith('dau_vao/excel/'):
-        raise LoiApi(422, DU_LIEU_SAI, 'Chọn một file Excel trong dau_vao/excel/ của địa bàn.', truong='tep')
-    sheet = ' '.join(cfg.nfc(sheet or '').split()) or da_lam.DEFAULT_SHEET
-    tep = TDB.mot(phien, dia_ban.id, duong)
-    if tep is None:
-        raise LoiApi(422, 'chua_co_tep', f'Máy chủ chưa có file {duong} của địa bàn — tải file lên trước.', truong='tep')
-    with tempfile.TemporaryDirectory(prefix='banin_da_lam_') as tam:
-        ban = Path(tam) / Path(duong).name               # chép ra đúng tên file: danh sách mang tên file, kho tệp không được phép đổi
-        shutil.copyfile(kho.mo(tep[1]), ban)
+        path = ''
+    if not path.startswith('dau_vao/excel/'):
+        raise ApiError(422, INVALID_DATA, 'Chọn một file Excel trong dau_vao/excel/ của địa bàn.', truong='tep')
+    sheet = ' '.join(cfg.nfc(sheet or '').split()) or already_work.DEFAULT_SHEET
+    file = TDB.one_file(session, locality.id, path)
+    if file is None:
+        raise ApiError(422, 'chua_co_tep', f'Máy chủ chưa có file {path} của địa bàn — tải file lên trước.', truong='tep')
+    with tempfile.TemporaryDirectory(prefix='banin_da_lam_') as temp:
+        ban = Path(temp) / Path(path).name               # chép ra đúng tên file: danh sách mang tên file, kho tệp không được phép đổi
+        shutil.copyfile(store.open_file(file[1]), ban)
         try:
-            dl = da_lam.read_file(ban, sheet)
+            data = already_work.read_file(ban, sheet)
         except zipfile.BadZipFile:
-            raise LoiApi(422, DU_LIEU_SAI, 'File Excel hỏng hoặc không phải file Excel (.xlsx) — mở thử bằng Excel; hỏng thì tải lại file.',
+            raise ApiError(422, INVALID_DATA, 'File Excel hỏng hoặc không phải file Excel (.xlsx) — mở thử bằng Excel; hỏng thì tải lại file.',
                          truong='tep') from None
-        except (da_lam.DoneListError, ValueError, KeyError, OSError) as e:
-            raise LoiApi(422, DU_LIEU_SAI, str(e).replace(str(ban), ban.name), truong='tep') from None
-        n = nhap_da_lam(phien, dia_ban, dl, kho, ai)
-    return {'ten': dl.ten, 'sheet': dl.sheet, 'so_dong': n, 'so_ma': len(dl.ma), 'so_thua': len(dl.sheet_parcel)}
+        except (already_work.DoneListError, ValueError, KeyError, OSError) as e:
+            raise ApiError(422, INVALID_DATA, str(e).replace(str(ban), ban.name), truong='tep') from None
+        n = import_done(session, locality, data, store, user)
+    return {'ten': data.name, 'sheet': data.sheet, 'so_dong': n, 'so_ma': len(data.code), 'so_thua': len(data.sheet_parcel)}
 
 
-def da_lam_ra_json(dl):
+def done_to_json(data):
     """DaLam đọc từ file → {'ten', 'sheet', 'dong': [{dong, ma, sheet_parcel, chu, dia_chi}]} gửi được qua JSON (máy quản trị đẩy lên)."""
-    theo_dong = {}
-    for nhom in (dl.ma, dl.sheet_parcel):
-        for ds in nhom.values():
-            for d in ds:
-                theo_dong[d['dong']] = d
-    return {'ten': dl.ten, 'sheet': dl.sheet, 'dong': [theo_dong[k] for k in sorted(theo_dong)]}
+    by_row = {}
+    for group in (data.code, data.sheet_parcel):
+        for items in group.values():
+            for d in items:
+                by_row[d['dong']] = d
+    return {'ten': data.name, 'sheet': data.sheet, 'dong': [by_row[k] for k in sorted(by_row)]}
 
 
-def da_lam_tu_json(ten, sheet, dong):
+def done_from_json(name, sheet, row):
     """Ngược của da_lam_ra_json → da_lam.DaLam (không có file trên máy chủ: nhap_da_lam không giữ bản gốc)."""
-    _, _, da_lam = loi()
-    dl = da_lam.DoneList(ten, sheet)
-    for d in dong:
+    _, _, already_work = error()
+    data = already_work.DoneList(name, sheet)
+    for d in row:
         d = {'dong': int(d['dong']), 'ma': d.get('ma') or '', 'to_thua': d.get('to_thua') or '', 'chu': d.get('chu'), 'dia_chi': d.get('dia_chi')}
-        khoa = da_lam.key_code(d['ma'])
-        if not khoa and not d['to_thua']:
+        key = already_work.key_code(d['ma'])
+        if not key and not d['to_thua']:
             continue
-        dl.row_count += 1
-        if khoa:
-            dl.ma.setdefault(khoa, []).append(d)
+        data.row_count += 1
+        if key:
+            data.code.setdefault(key, []).append(d)
         if d['to_thua']:
-            dl.row_count_has_key += 1
-            dl.sheet_parcel.setdefault(d['to_thua'], []).append(d)
-    return dl
+            data.row_count_has_key += 1
+            data.sheet_parcel.setdefault(d['to_thua'], []).append(d)
+    return data
 
 
-def doc_da_lam(phien, dia_ban_id):
+def read_done(session, locality_id):
     """Danh sách đã làm của địa bàn → (da_lam.DaLam dựng từ CSDL, bản ghi nguồn), hoặc (None, None) khi chưa nhập. Cùng lớp với bản
     đọc từ file nên mọi chỗ tra cứu (row_of_code, by_sheet_parcel…) dùng chung."""
-    _, _, da_lam = loi()
-    ng = phien.execute(select(M.DaLamNguon).where(M.DaLamNguon.dia_ban_id == dia_ban_id)).scalar()
+    _, _, already_work = error()
+    ng = session.execute(select(M.DoneSource).where(M.DoneSource.dia_ban_id == locality_id)).scalar()
     if ng is None:
         return None, None
-    dl = da_lam.DoneList(ng.ten, ng.sheet)
-    cot = (M.DaLamDong.dong, M.DaLamDong.ma, M.DaLamDong.khoa_ma, M.DaLamDong.to_thua, M.DaLamDong.chu, M.DaLamDong.dia_chi)
-    for dong, ma, khoa_ma, to_thua, chu, dia_chi in phien.execute(select(*cot).where(M.DaLamDong.dia_ban_id == dia_ban_id)
-                                                                   .order_by(M.DaLamDong.dong)):
-        d = {'dong': dong, 'ma': ma, 'to_thua': to_thua or '', 'chu': chu, 'dia_chi': dia_chi}
-        dl.row_count += 1
-        if khoa_ma:
-            dl.ma.setdefault(khoa_ma, []).append(d)
-        if to_thua:
-            dl.row_count_has_key += 1
-            dl.sheet_parcel.setdefault(to_thua, []).append(d)
-    return dl, ng
+    data = already_work.DoneList(ng.ten, ng.sheet)
+    column = (M.DoneRow.dong, M.DoneRow.ma, M.DoneRow.khoa_ma, M.DoneRow.to_thua, M.DoneRow.chu, M.DoneRow.dia_chi)
+    for row, ma, code_key, sheet_parcel, chu, land_only in session.execute(select(*column).where(M.DoneRow.dia_ban_id == locality_id)
+                                                                   .order_by(M.DoneRow.dong)):
+        d = {'dong': row, 'ma': ma, 'to_thua': sheet_parcel or '', 'chu': chu, 'dia_chi': land_only}
+        data.row_count += 1
+        if code_key:
+            data.code.setdefault(code_key, []).append(d)
+        if sheet_parcel:
+            data.row_count_has_key += 1
+            data.sheet_parcel.setdefault(sheet_parcel, []).append(d)
+    return data, ng
 
 
 # ------------------------------------------------------------------------------------------------------------ sổ bàn giao
-def dong_so(b):
+def ledger_row(b):
     """Bản ghi → dòng sổ dạng dict của scripts/ban_giao.py."""
     return {'ma': b.ma_ho_so, 'phien': b.phien, 'thon': b.thon, 'bao_cao': b.bao_cao, 'ngay': b.ngay.isoformat(), 'ghi_chu': b.ghi_chu,
-            'dong': '' if b.row_count is None else str(b.row_count), 'dau': b.dau,
-            'luc': b.tao_luc.astimezone(GIO_VN).replace(tzinfo=None).isoformat(timespec='seconds'), 'may': b.may}
+            'dong': '' if b.so_dong is None else str(b.so_dong), 'dau': b.dau,
+            'luc': b.tao_luc.astimezone(VN_TIME).replace(tzinfo=None).isoformat(timespec='seconds'), 'may': b.may}
 
 
-def doc_so(phien, dia_ban_id, bao_cao=None):
+def read_ledger(session, locality_id, report=None):
     """Dòng sổ bàn giao của địa bàn (cũ trước), hoặc chỉ của một báo cáo."""
-    cau = select(M.BanGiao).where(M.BanGiao.dia_ban_id == dia_ban_id).order_by(M.BanGiao.tao_luc, M.BanGiao.id)
-    if bao_cao is not None:
-        cau = cau.where(M.BanGiao.bao_cao == bao_cao)
-    return phien.execute(cau).scalars().all()
+    message = select(M.Handover).where(M.Handover.dia_ban_id == locality_id).order_by(M.Handover.tao_luc, M.Handover.id)
+    if report is not None:
+        message = message.where(M.Handover.bao_cao == report)
+    return session.execute(message).scalars().all()
 
 
-def _khoa_so(phien, dia_ban_id):
-    phien.execute(text('SELECT pg_advisory_xact_lock(:a, :b)'), {'a': KHOA_BAN_GIAO % 2_000_000_000, 'b': int(dia_ban_id) % 2_000_000_000})
+def _ledger_lock(session, locality_id):
+    session.execute(text('SELECT pg_advisory_xact_lock(:a, :b)'), {'a': KEY_HANDOVER % 2_000_000_000, 'b': int(locality_id) % 2_000_000_000})
 
 
-def _bo(phien, dia_ban_id, bao_cao):
-    cu = doc_so(phien, dia_ban_id, bao_cao)
-    if cu:
-        phien.execute(delete(M.BanGiao).where(M.BanGiao.id.in_([b.id for b in cu])))
-    return cu
+def _set(session, locality_id, report):
+    old = read_ledger(session, locality_id, report)
+    if old:
+        session.execute(delete(M.Handover).where(M.Handover.id.in_([b.id for b in old])))
+    return old
 
 
-def danh_dau(phien, ai, dia_ban_id, bao_cao, ho_so, ngay, ghi_chu=''):
+def mark(session, user, locality_id, report, dossier, day, write_owner=''):
     """Đánh dấu báo cáo `bao_cao` đã bàn giao ngày `ngay`: mọi hồ sơ của nó (ho_so {mã: {'phien', 'thon', 'dong', 'dau'}}) vào sổ;
     báo cáo đã đánh dấu thì thay (đổi ngày / ghi chú / danh sách) → số hồ sơ. Hai mã chỉ khác cách viết (cùng khóa) tính là một."""
-    config, _, _ = loi()
-    _khoa_so(phien, dia_ban_id)
-    cu = _bo(phien, dia_ban_id, bao_cao)
-    ghi_chu = ' '.join(str(ghi_chu or '').split())
-    da_co, moi = set(), []
-    for ma, h in sorted(ho_so.items(), key=lambda x: x[0].casefold()):
-        khoa = config.dossier_code_key(ma)
-        if not khoa or khoa in da_co:
+    config, _, _ = error()
+    _ledger_lock(session, locality_id)
+    old = _set(session, locality_id, report)
+    write_owner = ' '.join(str(write_owner or '').split())
+    already_exists, new = set(), []
+    for ma, h in sorted(dossier.items(), key=lambda x: x[0].casefold()):
+        key = config.dossier_code_key(ma)
+        if not key or key in already_exists:
             continue
-        da_co.add(khoa)
-        moi.append(M.BanGiao(dia_ban_id=dia_ban_id, bao_cao=bao_cao, ma_ho_so=ma, khoa_ma=khoa, phien=h.get('phien') or '',
-                             thon=h.get('thon') or '', ngay=ngay, ghi_chu=ghi_chu, so_dong=h.get('dong'), dau=h.get('dau') or '',
-                             may=ai.thiet_bi.ten if ai else '', nguoi_dung_id=ai.nguoi.id if ai else None))
-    phien.add_all(moi)
-    phien.flush()
-    tom_tat = {'bao_cao': bao_cao, 'ngay': ngay.isoformat(), 'ghi_chu': ghi_chu, 'so_ho_so': len(moi)}
-    nhat_ky.ghi(phien, ai, 'danh_dau', 'ban_giao', truoc={'so_ho_so': len(cu)} if cu else None, sau=tom_tat, dia_ban_id=dia_ban_id)
-    dong_bo.phat(phien, 'sua', 'ban_giao', None, dia_ban_id, {**tom_tat, 'da_ban_giao': True})
-    return len(moi)
+        already_exists.add(key)
+        new.append(M.Handover(dia_ban_id=locality_id, bao_cao=report, ma_ho_so=ma, khoa_ma=key, phien=h.get('phien') or '',
+                             thon=h.get('thon') or '', ngay=day, ghi_chu=write_owner, so_dong=h.get('dong'), dau=h.get('dau') or '',
+                             may=user.device.ten if user else '', nguoi_dung_id=user.user.id if user else None))
+    session.add_all(new)
+    session.flush()
+    summary = {'bao_cao': report, 'ngay': day.isoformat(), 'ghi_chu': write_owner, 'so_ho_so': len(new)}
+    nhat_ky.write(session, user, 'danh_dau', 'ban_giao', before={'so_ho_so': len(old)} if old else None, after=summary, locality_id=locality_id)
+    dong_bo.emit(session, 'sua', 'ban_giao', None, locality_id, {**summary, 'da_ban_giao': True})
+    return len(new)
 
 
-def bo_danh_dau(phien, ai, dia_ban_id, bao_cao):
+def unmark(session, user, locality_id, report):
     """Bỏ đánh dấu bàn giao của một báo cáo → số hồ sơ đã bỏ (0: báo cáo chưa từng đánh dấu). Dòng cũ giữ trong nhật ký."""
-    _khoa_so(phien, dia_ban_id)
-    cu = _bo(phien, dia_ban_id, bao_cao)
-    if cu:
-        nhat_ky.ghi(phien, ai, 'bo_danh_dau', 'ban_giao', truoc={'bao_cao': bao_cao, 'dong': [dong_so(b) for b in cu]}, dia_ban_id=dia_ban_id)
-        dong_bo.phat(phien, 'sua', 'ban_giao', None, dia_ban_id, {'bao_cao': bao_cao, 'so_ho_so': len(cu), 'da_ban_giao': False})
-    return len(cu)
+    _ledger_lock(session, locality_id)
+    old = _set(session, locality_id, report)
+    if old:
+        nhat_ky.write(session, user, 'bo_danh_dau', 'ban_giao', before={'bao_cao': report, 'dong': [ledger_row(b) for b in old]}, locality_id=locality_id)
+        dong_bo.emit(session, 'sua', 'ban_giao', None, locality_id, {'bao_cao': report, 'so_ho_so': len(old), 'da_ban_giao': False})
+    return len(old)
 
 
-def nhap_so(phien, dia_ban, dong, ghi_de=False):
+def import_ledger(session, locality, row, overwrite=False):
     """Đưa sổ bàn giao đọc từ file xlsx (ban_giao.read_entries) vào CSDL → số dòng. Sổ trong CSDL đã có dòng: ghi_de=False → SystemExit;
     ghi_de=True → thay cả sổ. Giữ nguyên "Ghi lúc" và tên máy của từng dòng; cùng báo cáo + cùng hồ sơ lặp lại thì lấy dòng ghi sau."""
-    config, _, _ = loi()
-    _khoa_so(phien, dia_ban.id)
-    co = phien.execute(select(func.count()).select_from(M.BanGiao).where(M.BanGiao.dia_ban_id == dia_ban.id)).scalar_one()
-    if co and not ghi_de:
-        raise SystemExit(f'Sổ bàn giao của {dia_ban.ma} trong CSDL đã có {co} dòng — không nhập đè. Muốn bỏ sổ trên máy chủ (kể cả phần '
+    config, _, _ = error()
+    _ledger_lock(session, locality.id)
+    has = session.execute(select(func.count()).select_from(M.Handover).where(M.Handover.dia_ban_id == locality.id)).scalar_one()
+    if has and not overwrite:
+        raise SystemExit(f'Sổ bàn giao của {locality.ma} trong CSDL đã có {has} dòng — không nhập đè. Muốn bỏ sổ trên máy chủ (kể cả phần '
                          'mọi người đã đánh dấu ở đó) và nhập lại từ file: thêm --ghi-de.')
-    if co:
-        phien.execute(delete(M.BanGiao).where(M.BanGiao.dia_ban_id == dia_ban.id))
-    theo = {}
-    for i, d in enumerate(sorted(dong, key=lambda d: d.get('luc') or ''), 1):
-        khoa = config.dossier_code_key(d.get('ma') or '')
-        if not khoa or not d.get('bao_cao'):
+    if has:
+        session.execute(delete(M.Handover).where(M.Handover.dia_ban_id == locality.id))
+    by = {}
+    for i, d in enumerate(sorted(row, key=lambda d: d.get('luc') or ''), 1):
+        key = config.dossier_code_key(d.get('ma') or '')
+        if not key or not d.get('bao_cao'):
             continue
         try:
-            ngay = date.fromisoformat(str(d.get('ngay') or '')[:10])
+            day = date.fromisoformat(str(d.get('ngay') or '')[:10])
         except ValueError:
             raise SystemExit(f'Sổ bàn giao: hồ sơ {d.get("ma")} của báo cáo {d.get("bao_cao")} có "Ngày bàn giao" không đọc được '
                              f'("{d.get("ngay")}") — sửa trong file (yyyy-mm-dd) rồi nhập lại.') from None
         try:
-            luc = datetime.fromisoformat(d['luc'])
-            luc = luc.replace(tzinfo=GIO_VN) if luc.tzinfo is None else luc
+            time = datetime.fromisoformat(d['luc'])
+            time = time.replace(tzinfo=VN_TIME) if time.tzinfo is None else time
         except (KeyError, ValueError):
-            luc = None
-        so_dong = int(d['dong']) if str(d.get('dong') or '').strip().isdigit() else None
-        theo[(d['bao_cao'], khoa)] = {'dia_ban_id': dia_ban.id, 'bao_cao': d['bao_cao'], 'ma_ho_so': d['ma'], 'khoa_ma': khoa,
-                                      'phien': d.get('phien') or '', 'thon': d.get('thon') or '', 'ngay': ngay,
-                                      'ghi_chu': d.get('ghi_chu') or '', 'so_dong': so_dong, 'dau': d.get('dau') or '',
-                                      'may': d.get('may') or '', **({'tao_luc': luc} if luc else {})}
-    for gia_tri in theo.values():
-        phien.add(M.BanGiao(**gia_tri))
-    phien.flush()
-    tom_tat = {'so_dong': len(theo), 'so_bao_cao': len({k[0] for k in theo}), 'ghi_de': bool(co)}
-    nhat_ky.ghi(phien, None, 'nhap', 'ban_giao', truoc={'so_dong': co} if co else None, sau=tom_tat, dia_ban_id=dia_ban.id)
-    dong_bo.phat(phien, 'nhap', 'ban_giao', None, dia_ban.id, tom_tat)
-    return len(theo)
+            time = None
+        row_count = int(d['dong']) if str(d.get('dong') or '').strip().isdigit() else None
+        by[(d['bao_cao'], key)] = {'dia_ban_id': locality.id, 'bao_cao': d['bao_cao'], 'ma_ho_so': d['ma'], 'khoa_ma': key,
+                                      'phien': d.get('phien') or '', 'thon': d.get('thon') or '', 'ngay': day,
+                                      'ghi_chu': d.get('ghi_chu') or '', 'so_dong': row_count, 'dau': d.get('dau') or '',
+                                      'may': d.get('may') or '', **({'tao_luc': time} if time else {})}
+    for value in by.values():
+        session.add(M.Handover(**value))
+    session.flush()
+    summary = {'so_dong': len(by), 'so_bao_cao': len({k[0] for k in by}), 'ghi_de': bool(has)}
+    nhat_ky.write(session, None, 'nhap', 'ban_giao', before={'so_dong': has} if has else None, after=summary, locality_id=locality.id)
+    dong_bo.emit(session, 'nhap', 'ban_giao', None, locality.id, summary)
+    return len(by)

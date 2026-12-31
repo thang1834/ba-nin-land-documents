@@ -33,35 +33,35 @@ def _gieo_cl(m, trang_thai):
     c = _gieo_nhap(m)
     db, po = c['db0'], c['po_cu']
     with sessionmaker_(m) as p:
-        tep = dict(p.execute(select(M.Tep.sha256, M.Tep.id)).all())
+        tep = dict(p.execute(select(M.FileRecord.sha256, M.FileRecord.id)).all())
         if trang_thai in ('co', 'cu'):
-            p.add_all([M.BanGiao(dia_ban_id=db, bao_cao='dot/ocr_cu/bao_cao/a.xlsx', ma_ho_so='HS 1', khoa_ma='hs 1', ngay=date(2026, 11, 1)),
-                       M.BanGiao(dia_ban_id=db, bao_cao='dot/ocr_cu/bao_cao/a.xlsx', ma_ho_so='HS 2', khoa_ma='hs 2', ngay=date(2026, 11, 1),
+            p.add_all([M.Handover(dia_ban_id=db, bao_cao='dot/ocr_cu/bao_cao/a.xlsx', ma_ho_so='HS 1', khoa_ma='hs 1', ngay=date(2026, 11, 1)),
+                       M.Handover(dia_ban_id=db, bao_cao='dot/ocr_cu/bao_cao/a.xlsx', ma_ho_so='HS 2', khoa_ma='hs 2', ngay=date(2026, 11, 1),
                                  so_dong=4, phien='ocr_cu')])
-            p.add_all([M.TheoDoiThua(dia_ban_id=db, tab='THEO DÕI', ma_to_thua=ma, thu_tu=i, gia_tri={'Mã tờ-thửa': ma, **gt}, khoa_tim=ma)
+            p.add_all([M.ParcelTracking(dia_ban_id=db, tab='THEO DÕI', ma_to_thua=ma, thu_tu=i, gia_tri={'Mã tờ-thửa': ma, **gt}, khoa_tim=ma)
                        for i, (ma, gt) in enumerate((('1_1', {'Thông tin chủ': 'Một'}), ('1_2', {'Hồ sơ GCN/GT': 'HS 2'}), ('1_3', {})))])
-            p.add_all([M.RaSoatDong(phien_ocr_id=po, bang='ra_soat.xlsx', ma_dong=ma, ma_ho_so=hs, trang_thai=tt, gia_tri=gt, may=may)
+            p.add_all([M.ReviewRow(phien_ocr_id=po, bang='ra_soat.xlsx', ma_dong=ma, ma_ho_so=hs, trang_thai=tt, gia_tri=gt, may=may)
                        for ma, hs, tt, gt, may in (
                            ('HS0#1', 'HS0', 'Chưa kiểm', {'C': 'AB 1', 'D': {'ngay': '2026-01-02'}, 'AA': 100.5}, {'_yellow': ['C', 'H'], '_so_trang': '2'}),
                            ('HS0#2', 'HS0', 'Đã kiểm', {'H': 'Nguyễn'}, {}),
                            ('HS0#tay1', 'HS0', 'Loại bỏ', {}, {'_rel': 'Dòng người kiểm thêm tay'}))])
-            p.add_all([M.PhanLoaiThua(dia_ban_id=db, tdp=t, thu_tu_tdp=i, phien=ph, ma_to_thua=ma, gia_tri=gt) for t, i, ph, ma, gt in (
+            p.add_all([M.ParcelClassification(dia_ban_id=db, tdp=t, thu_tu_tdp=i, phien=ph, ma_to_thua=ma, gia_tri=gt) for t, i, ph, ma, gt in (
                 ('Alpha', 0, 'p1', '1_1', {'Tên chủ': 'Một', 'dt': 1.10}), ('Alpha', 0, 'p1', '1_2', {}), ('Beta', 1, 'p2', '2_1', {'x': 'y'}))])
-            p.add(M.QuyChuThua(dia_ban_id=db, ma_to_thua='9_9', gia_tri={'Tên chủ': 'Cũ'}))
-            p.add(M.NhatKy(dia_ban_id=db, hanh_dong='tho_buoc_1', doi_tuong='ban_do', doi_tuong_id=str(db),
+            p.add(M.ParcelOwnerAssignment(dia_ban_id=db, ma_to_thua='9_9', gia_tri={'Tên chủ': 'Cũ'}))
+            p.add(M.AuditLog(dia_ban_id=db, hanh_dong='tho_buoc_1', doi_tuong='ban_do', doi_tuong_id=str(db),
                            sau={'phan_loai': {'tdp': 'ALPHA ', 'phien': 'p1'}}))
-            p.add_all([M.BaoCao(dia_ban_id=db, phien_ocr_id=po, ten='may.xlsx', duong_dan='dot/ocr_cu/bao_cao/may.xlsx', tep_id=tep[S['s1']],
+            p.add_all([M.Report(dia_ban_id=db, phien_ocr_id=po, ten='may.xlsx', duong_dan='dot/ocr_cu/bao_cao/may.xlsx', tep_id=tep[S['s1']],
                                 tham_so={'nguon': 'may_quan_tri'}, kiem={'so': 1, 'thong_bao': {'tep_id': 9, 'ten': 'TB'}},
                                 tao_luc=text("'2026-11-17T10:00:00+07:00'")),
-                       M.BaoCao(dia_ban_id=db, phien_ocr_id=po, ten='web.xlsx', duong_dan='dot/ocr_cu/bao_cao/web.xlsx', tep_id=tep[S['s1']],
+                       M.Report(dia_ban_id=db, phien_ocr_id=po, ten='web.xlsx', duong_dan='dot/ocr_cu/bao_cao/web.xlsx', tep_id=tep[S['s1']],
                                 tham_so={'viec': 1}, kiem={})])
         if trang_thai == 'nham':
             # #1115: tờ 5 bộ chính mang đa giác gán 9, so_khac 2 — phân loại gửi lên có 5_2 khớp diện tích → cảnh báo hậu kiểm
-            bo = p.execute(select(M.BoBanDo.id).where(M.BoBanDo.dia_ban_id == db, M.BoBanDo.ma == 'nam')).scalar_one()
-            to = p.execute(select(M.ToBanDo).where(M.ToBanDo.bo_id == bo, M.ToBanDo.so_to == '5')).scalar_one()
+            bo = p.execute(select(M.MapSet.id).where(M.MapSet.dia_ban_id == db, M.MapSet.ma == 'nam')).scalar_one()
+            to = p.execute(select(M.MapSheet).where(M.MapSheet.bo_id == bo, M.MapSheet.so_to == '5')).scalar_one()
             to.sha256, to.noi_dung = TO_NHAM[0], base64.b64decode(TO_NHAM[1])
         if trang_thai == 'cu':
-            p.add(M.RaSoatDong(phien_ocr_id=po, bang='ra_soat_cu.xlsx', ma_dong='HS0#1', ma_ho_so='HS0', gia_tri={'C': 'x'},
+            p.add(M.ReviewRow(phien_ocr_id=po, bang='ra_soat_cu.xlsx', ma_dong='HS0#1', ma_ho_so='HS0', gia_tri={'C': 'x'},
                                may={'_khong_cot': ['AJ', 'AK']}))
         p.commit()
     return c

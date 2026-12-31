@@ -118,7 +118,7 @@ def test_nhu_python(may_nd, ten, ai, pt, duong, than, ma, ben):  # noqa: F811
     assert tm_a == tm_b, [k for k in set(tm_a) | set(tm_b) if tm_a.get(k) != tm_b.get(k)]
 
 
-@pytest.mark.skipif(not ND.loi()[0].find_browser(), reason='máy không có Edge / Chrome để in PDF')
+@pytest.mark.skipif(not ND.error()[0].find_browser(), reason='máy không có Edge / Chrome để in PDF')
 @pytest.mark.parametrize('ten, ai, than, ma, ben', CA_PDF, ids=[x[0] for x in CA_PDF])
 def test_pdf_nhu_python(may_nd, ten, ai, than, ma, ben):  # noqa: F811
     ra = []

@@ -24,7 +24,7 @@ MAU_TUYEN = re.compile(r'/ra-soat-dong/|/dang-lam$|/khoi-phuc')
 def _gieo_ra_soat(m):
     c = _gieo(m)
     from trung_tam import ra_soat as RS
-    RS.loi()
+    RS.error()
     import config
     with sessionmaker_(m) as p:
         def them(x):
@@ -32,7 +32,7 @@ def _gieo_ra_soat(m):
             p.flush()
             return x
         db0, db1 = c['db0'], c['db1']
-        po = {k: them(M.PhienOcr(dia_ban_id=d, ma=ma, manifest=mf, tong_ket=tk)) for k, d, ma, mf, tk in (
+        po = {k: them(M.OcrSession(dia_ban_id=d, ma=ma, manifest=mf, tong_ket=tk)) for k, d, ma, mf, tk in (
             ('a', db0, 'ocr_alpha', {'don_vi': 'Alpha'}, {'ho_so': 3}), ('ep', db0, 'ocr_ep', None, None), ('rong', db0, 'ocr_rong', None, None),
             ('x', db1, 'ocr_x', {}, {}))}
         c.update({f'po_{k}': v.id for k, v in po.items()})
@@ -56,20 +56,20 @@ def _gieo_ra_soat(m):
             ('x', 'ra_soat.xlsx', 'X#1', 'X', 'Chưa kiểm', '', {'H': 'Xã A'}, {}),
         ]
         for k, bang, ma_dong, ma, tt, gc, gt, mv in dong:
-            bg = them(M.RaSoatDong(phien_ocr_id=po[k].id, bang=bang, ma_dong=ma_dong, ma_ho_so=ma, trang_thai=tt, ghi_chu=gc, gia_tri=gt, may=mv))
+            bg = them(M.ReviewRow(phien_ocr_id=po[k].id, bang=bang, ma_dong=ma_dong, ma_ho_so=ma, trang_thai=tt, ghi_chu=gc, gia_tri=gt, may=mv))
             c[re.sub(r'\W', '_', f'{k}_{bang[:12]}_{ma_dong}').lower()] = bg.id
-        p.add(M.TheoDoiThua(dia_ban_id=db0, tab='THEO DÕI', ma_to_thua='5_12', thu_tu=1, gia_tri={}))
+        p.add(M.ParcelTracking(dia_ban_id=db0, tab='THEO DÕI', ma_to_thua='5_12', thu_tu=1, gia_tri={}))
         p.add_all([
-            M.Viec(dia_ban_id=db0, loai='cap_nhat_so', trang_thai='xong', phien_ocr_id=po['a'].id, khoa_trung=f'so_nen:{po["a"].id}:ra_soat.xlsx',
+            M.Job(dia_ban_id=db0, loai='cap_nhat_so', trang_thai='xong', phien_ocr_id=po['a'].id, khoa_trung=f'so_nen:{po["a"].id}:ra_soat.xlsx',
                    ket_qua={'tom_tat': {'thoi_gian': '2026-11-23T08:09:10', 'cap_nhat_so': {'danh_dau': 3, 'them': 1}, 'ho_so_cho': ['HS2']}}),
-            M.Viec(dia_ban_id=db0, loai='cap_nhat_so', trang_thai='dang_lam', phien_ocr_id=po['a'].id, tham_so={'bang': 'ra_soat_moi.xlsx'},
+            M.Job(dia_ban_id=db0, loai='cap_nhat_so', trang_thai='dang_lam', phien_ocr_id=po['a'].id, tham_so={'bang': 'ra_soat_moi.xlsx'},
                    khoa_trung=f'so_nen:{po["a"].id}:ra_soat_moi.xlsx'),
-            M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='cho', khoa_trung='ocr:ocr_ep', tham_so={'ghi_de': True}),
+            M.Job(dia_ban_id=db0, loai='ocr', trang_thai='cho', khoa_trung='ocr:ocr_ep', tham_so={'ghi_de': True}),
         ])
-        ng = them(M.DaLamNguon(dia_ban_id=db0, ten='Biểu 1.xlsx', sheet='Sheet1', so_dong=2))
-        p.add_all([M.DaLamDong(dia_ban_id=db0, dong=5, ma='AB 123456', khoa_ma=config.dossier_code_key('AB 123456'), to_thua='5_12', chu='Nguyễn Văn A',
+        ng = them(M.DoneSource(dia_ban_id=db0, ten='Biểu 1.xlsx', sheet='Sheet1', so_dong=2))
+        p.add_all([M.DoneRow(dia_ban_id=db0, dong=5, ma='AB 123456', khoa_ma=config.dossier_code_key('AB 123456'), to_thua='5_12', chu='Nguyễn Văn A',
                                dia_chi=None),
-                   M.DaLamDong(dia_ban_id=db0, dong=6, ma='EF 9', khoa_ma=config.dossier_code_key('EF 9'), to_thua='1_1', chu=None, dia_chi='Thôn Alpha')])
+                   M.DoneRow(dia_ban_id=db0, dong=6, ma='EF 9', khoa_ma=config.dossier_code_key('EF 9'), to_thua='1_1', chu=None, dia_chi='Thôn Alpha')])
         assert ng.id
         p.commit()
     return c

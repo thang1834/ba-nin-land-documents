@@ -27,7 +27,7 @@ def test_nhan_cap_khong_hard_code():
 
     for p in ('trung_tam/routers/don_dkdd.py', 'trung_tam/routers/nhap_don.py', 'trung_tam/routers/nhap.py'):
         s = _doc(p)
-        assert 'cap_dia_ban.thon' in s, p
+        assert 'cap_dia_ban.hamlet' in s, p
         assert 'không có trong danh sách thôn' not in s, p
 
     for p in ('rust/crates/may_chu/src/tuyen_ghi/don.rs',

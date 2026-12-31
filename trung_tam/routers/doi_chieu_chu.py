@@ -20,10 +20,10 @@ from sqlalchemy.orm import Session
 
 from trung_tam import chu_don, dong_bo
 from trung_tam import mo_hinh as M
-from trung_tam.csdl import PHIEN
-from trung_tam.dong_bo import KHOA_LAP, YeuCauLap
-from trung_tam.loi import KHONG_CO, LoiApi
-from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+from trung_tam.csdl import SESSION
+from trung_tam.dong_bo import REPLAY_LOCK, ReplayRequest
+from trung_tam.loi import NOT_FOUND, ApiError
+from trung_tam.xac_thuc import SIGN_IN, CurrentUser, check_permission
 
 router = APIRouter(prefix='/api/v1/dia-ban/{id_}/nhap-don/doi-chieu-chu')
 NO_STORE_HEADERS = {'Cache-Control': 'private, no-store'}
@@ -35,28 +35,28 @@ class RowIdsRequest(BaseModel):
 
 
 def _require_locality(session, actor, id_):
-    if session.get(M.DiaBan, id_) is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(session, actor, id_, 'sua')
+    if session.get(M.Locality, id_) is None:
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
+    check_permission(session, actor, id_, 'sua')
 
 
 @router.get('')
-def owner_comparison_table(id_: int, actor: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def owner_comparison_table(id_: int, actor: CurrentUser = SIGN_IN, session: Session = SESSION):
     _require_locality(session, actor, id_)
-    return JSONResponse(chu_don.ra_bang(session, id_, actor), headers=NO_STORE_HEADERS)
+    return JSONResponse(chu_don.to_table(session, id_, actor), headers=NO_STORE_HEADERS)
 
 
 @router.post('/dung-ten-don')
-def use_form_owner_name(id_: int, payload: RowIdsRequest, actor: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+def use_form_owner_name(id_: int, payload: RowIdsRequest, actor: CurrentUser = SIGN_IN, session: Session = SESSION, replay: ReplayRequest = REPLAY_LOCK):
     _require_locality(session, actor, id_)
-    if (cached := dong_bo.lap_lai(session, actor, replay)) is not None:
+    if (cached := dong_bo.replay(session, actor, replay)) is not None:
         return cached
-    return dong_bo.tra_loi(session, replay, 200, chu_don.dung_ten_don(session, actor, id_, payload.ids))
+    return dong_bo.reply(session, replay, 200, chu_don.build_form_name(session, actor, id_, payload.ids))
 
 
 @router.post('/giu-nguyen')
-def keep_current_owner_name(id_: int, payload: RowIdsRequest, actor: NguoiHienTai = DANG_NHAP, session: Session = PHIEN, replay: YeuCauLap = KHOA_LAP):
+def keep_current_owner_name(id_: int, payload: RowIdsRequest, actor: CurrentUser = SIGN_IN, session: Session = SESSION, replay: ReplayRequest = REPLAY_LOCK):
     _require_locality(session, actor, id_)
-    if (cached := dong_bo.lap_lai(session, actor, replay)) is not None:
+    if (cached := dong_bo.replay(session, actor, replay)) is not None:
         return cached
-    return dong_bo.tra_loi(session, replay, 200, chu_don.giu_nguyen(session, actor, id_, payload.ids))
+    return dong_bo.reply(session, replay, 200, chu_don.keep_original(session, actor, id_, payload.ids))

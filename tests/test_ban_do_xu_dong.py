@@ -84,10 +84,10 @@ def test_xu_ly_co_xu_dong(monkeypatch):
 def test_to_gon_giu_xu_dong():
     tj = {'to': 81, 'loi': '', 'thua': [{'so_thua': 5, 'wgs84': [[106.05, 21.25]], 'tam': (106.05, 21.25), 'chu': 'X'}],
           'xu_dong': [{'ten': 'Khu Sau Làng', 'tam': (106.05, 21.25), 'ranh': None}]}
-    gon = BDT.to_gon(tj)
+    gon = BDT.compact_sheet(tj)
     assert gon['xu_dong'] == tj['xu_dong']
     assert gon['thua'] == [{'so_thua': 5, 'wgs84': [[106.05, 21.25]], 'tam': (106.05, 21.25), 'chu': 'X'}]
-    assert BDT.to_gon({'to': 81, 'loi': '', 'thua': []})['xu_dong'] == []
+    assert BDT.compact_sheet({'to': 81, 'loi': '', 'thua': []})['xu_dong'] == []
 
 
 # ---------------------------------------------------------------- xứ đồng tính từ thửa (tờ cũ, chưa xuất lại)

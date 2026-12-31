@@ -19,7 +19,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import sessionmaker
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import GOC, NGUON_APP, NGUON_LA, Cua, _du_lieu, _h, _id, _nhi_phan
@@ -89,8 +89,8 @@ def _thu_muc(tm):
         for t, nd in bo.items():
             _ghi(goi / 'ban_tho' / ban_tho / t, nd)
         _ghi(goi / 'ban_tho' / ban_tho / 'SHA256SUMS', _ke_tho(bo))
-    _ghi(goi / 'ban_tho' / 'CURRENT', f'{BAN_THO}\n'.encode())
-    return dict(web_dist=str(dist), web_dist_cu=str(cu), kho_tep=str(kho), ban_app=str(ban), goi_ma=str(goi))
+    _ghi(goi / 'ban_tho' / 'HIEN_TAI', f'{BAN_THO}\n'.encode())
+    return dict(web_dist=str(dist), old_web_dist=str(cu), file_store=str(kho), app_version_dir=str(ban), package_dir=str(goi))
 
 
 class May:
@@ -106,7 +106,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     tm = tmp_path_factory.mktemp('cua_rust_tep')
     m = May()
     m.tm = tm
-    m.cau_hinh = CauHinh(db_url=url_thu, google_web_client_id='thu-web', **_thu_muc(tm))
+    m.cau_hinh = Config(db_url=url_thu, google_web_client_id='thu-web', **_thu_muc(tm))
     m.cum = http_that.CumMayChu(tm)
     m.ds_cua = []
     ten = http_that.kiem_csdl_thu(url_thu)
@@ -124,11 +124,11 @@ def may(engine_thu, url_thu, tmp_path_factory):
     try:
         with m.nha_may.begin() as p:
             m.nguoi = _du_lieu(p)
-            db = p.execute(select(M.DiaBan.id).order_by(M.DiaBan.id)).scalars().all()
-            nv = p.get(M.ThietBi, m.nguoi['nv']['tb']).nguoi_dung_id
+            db = p.execute(select(M.Locality.id).order_by(M.Locality.id)).scalars().all()
+            nv = p.get(M.Device, m.nguoi['nv']['tb']).nguoi_dung_id
             for anh in ({'truoc': {'sha256': SHA[3]}, 'sau': {'sha256': SHA[4], 'luc': 'x'}, 'chu_ky': {'sha256': SHA[9]}},
                         {'truoc': {'sha256': SHA[5]}, 'sau': 'x', 'chu_ky': {'tep_id': 1}}, ['truoc'], 'x', None):
-                p.add(M.DonMo(dia_ban_id=db[4], nguoi_dung_id=nv, anh=anh, ket_qua={}))          # nv được sửa ở db[4]
+                p.add(M.OpenForm(dia_ban_id=db[4], nguoi_dung_id=nv, anh=anh, ket_qua={}))          # nv được sửa ở db[4]
         m.py, m.rs = bat(m.cau_hinh)
         yield m
     finally:
@@ -168,9 +168,9 @@ KHONG_DANG_NHAP = ['/', '/?ghep=abc', '/lam-viec', '/lam-viec/', '/lam-viec/inde
 
 def _dang_nhap(m):
     """Các tuyến cần đăng nhập, theo id trong CSDL thử."""
-    don, don_mo, td = _id(m, M.DonDkdd), _id(m, M.DonMo), _id(m, M.TheoDoiThua)
+    don, don_mo, td = _id(m, M.RegistrationForm), _id(m, M.OpenForm), _id(m, M.ParcelTracking)
     with m.nha_may() as p:
-        tep = p.execute(select(M.HoSoTep.id)).scalars().all()
+        tep = p.execute(select(M.DossierFile.id)).scalars().all()
     ds = ['/api/v1/goi-ma/BaNin', '/api/v1/goi-ma/BaNin_RaSoat', '/api/v1/goi-ma/BaNin_Drive', '/api/v1/goi-ma/Khac', '/api/v1/goi-ma/BaNin/tep/ma-1.zip',
           '/api/v1/goi-ma/BaNin/tep/rs.zip', '/api/v1/goi-ma/BaNin/tep/khong.zip', '/api/v1/goi-ma/BaNin_Drive/tep/m.zip',
           *[f'/api/v1/tho/tep/{s}' for s in (SHA[1], SHA[6], SHA[9], 'A' * 64, 'x')]]
@@ -281,7 +281,7 @@ def test_xem_giay_to_ghi_nhat_ky_nhu_python(may):
     mau = [re.compile('^' + re.sub(r'\\\{(id|chu)\\\}', '[^/]+', re.escape(t)) + '$') for t in XEM]
     duong = [d for d in _dang_nhap(may) if any(r.match(d) for r in mau)]
     ds = [(d, _h(may.nguoi[ten]) if ten else {}) for _ in range(2) for ten in ('nv', 'admin', 'nv2', 'khoa', None) for d in duong]
-    ds += [(f'/api/v1/don/{_id(may, M.DonDkdd)[0]}/tep/don', {'Range': 'bytes=0-1', **_h(may.nguoi['nv'])})]
+    ds += [(f'/api/v1/don/{_id(may, M.RegistrationForm)[0]}/tep/don', {'Range': 'bytes=0-1', **_h(may.nguoi['nv'])})]
     with httpx.Client(base_url=cua.goc, headers=so_cua.CUNG_HOST, timeout=60, limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)) as rs:
         # Nhật ký gộp theo giờ: qua ranh giới giờ giữa lượt py và rs thì số dòng/giờ ghi
         # lệch nhau thật (Kiểm #731 đỏ test này) — chạy lại cả cặp một lần trong cùng giờ.
@@ -343,11 +343,11 @@ def test_dau_dieu_kien_khong_doi_tra_loi(may):
 
 def test_nhieu_nguoi_tai_cung_luc(may):
     """Nhiều kết nối song song cùng tải một tệp lớn và tệp của đơn: mỗi người nhận đủ, đúng byte."""
-    p = Path(may.cau_hinh.kho_tep) / SHA[8][:2] / SHA[8][2:4] / SHA[8]
+    p = Path(may.cau_hinh.file_store) / SHA[8][:2] / SHA[8][2:4] / SHA[8]
     nd = os.urandom(4 << 20)
     _ghi(p, nd)
     h = {**_h(may.nguoi['admin']), **so_cua.CUNG_HOST}
-    don = _id(may, M.DonDkdd)
+    don = _id(may, M.RegistrationForm)
 
     def tai(i):
         if i % 2:
@@ -383,7 +383,7 @@ def test_lien_ket_ra_ngoai_ban_dung(may):
 
 def test_ten_mien_web_goc(may):
     """TRUNG_TAM_WEB_GOC: mở / hay /lam-viec bằng tên khác → 307 sang tên gốc cùng đường dẫn + truy vấn."""
-    py, rs = may.bat(dataclasses.replace(may.cau_hinh, web_goc='https://so-cua.test'))
+    py, rs = may.bat(dataclasses.replace(may.cau_hinh, web_origin='https://so-cua.test'))
     lech = []
     for dau in ({}, {'X-Forwarded-Proto': 'https'}, {'X-Forwarded-Proto': 'https', 'Host': 'app.test'}, {'Host': 'App.Test:0443'},
                 {'Host': 'a_b.test'}, {'X-Forwarded-Proto': 'https', 'Host': 'so-cua.test:443'}):
@@ -398,7 +398,7 @@ def test_ten_mien_web_goc(may):
 
 
 def test_ban_dung_doi_va_trang_dau_khong_ban_web(may):
-    py, rs = may.bat(dataclasses.replace(may.cau_hinh, google_web_client_id='', ban_app=''))
+    py, rs = may.bat(dataclasses.replace(may.cau_hinh, google_web_client_id='', app_version_dir=''))
     for d in ('/', '/lam-viec/', '/api/v1/ban-app/windows-x86_64'):
         b, kq = _so(may, d, {}, py, rs)
         assert kq == [] and b.headers['x-banin-cua'] == 'rust', d
@@ -414,8 +414,8 @@ def test_ban_dung_doi_va_trang_dau_khong_ban_web(may):
 
 
 def test_kho_cham_lai_gio_sua_nhu_python(may):
-    """KhoTep.mo đặt lại giờ sửa của tệp cũ hơn một giờ (thứ tự dọn bộ đệm) — cửa cũng làm; ETag / Last-Modified theo giờ mới."""
-    p = Path(may.cau_hinh.kho_tep) / SHA[2][:2] / SHA[2][2:4] / SHA[2]
+    """FileStore.open_file đặt lại giờ sửa của tệp cũ hơn một giờ (thứ tự dọn bộ đệm) — cửa cũng làm; ETag / Last-Modified theo giờ mới."""
+    p = Path(may.cau_hinh.file_store) / SHA[2][:2] / SHA[2][2:4] / SHA[2]
     cu = time.time() - 7200
     os.utime(p, (cu, cu))
     b = may.rs.get(f'/api/v1/tho/tep/{SHA[2]}', headers=_h(may.nguoi['admin']))
@@ -428,17 +428,17 @@ def test_kho_cham_lai_gio_sua_nhu_python(may):
 def test_tep_da_roi_dia_drive_hong_cung_cau_hai_ban(may):
     """KT-7: tệp đã rời bộ đệm (chỉ còn dấu .drive/) mà Drive không tải được (token hỏng) → 503 `kho_chua_tai_duoc` "Tệp đang ở kho,
     chưa tải được — thử lại sau." kèm Retry-After, không phải 404; cửa nhường Python nên trả trùng từng byte. Tệp không có ở đâu: vẫn 404."""
-    from trung_tam.kho_tep import CAU_CHUA_TAI_DUOC
-    kho = Path(may.cau_hinh.kho_tep)
+    from trung_tam.kho_tep import MESSAGE_NOT_DOWNLOADABLE
+    kho = Path(may.cau_hinh.file_store)
     sha = 'e' * 64
     dau = kho / '.drive' / sha[:2] / sha[2:4] / sha
     _ghi(dau, b'id_drive_x')
     try:
-        py, rs = may.bat(dataclasses.replace(may.cau_hinh, kho_drive_token=str(may.tm / 'token_hong.json')))
+        py, rs = may.bat(dataclasses.replace(may.cau_hinh, drive_token=str(may.tm / 'token_hong.json')))
         b, kq = _so(may, f'/api/v1/tho/tep/{sha}', _h(may.nguoi['admin']), py, rs)
         assert kq == [] and 'x-banin-cua' not in b.headers, kq
         assert b.status_code == 503 and b.headers['retry-after'] == '3', b.text
-        assert b.json() == {'loi': CAU_CHUA_TAI_DUOC, 'ma': 'kho_chua_tai_duoc', 'thu_lai_sau': 3}
+        assert b.json() == {'loi': MESSAGE_NOT_DOWNLOADABLE, 'ma': 'kho_chua_tai_duoc', 'thu_lai_sau': 3}
         b, kq = _so(may, f'/api/v1/tho/tep/{"d" * 64}', _h(may.nguoi['admin']), py, rs)
         assert kq == [] and b.status_code == 404 and b.json()['ma'] == 'chua_co_tep'
     finally:
@@ -463,7 +463,7 @@ def _con_mo(pid, p):
 
 def test_nguoi_tai_ngat_thi_dong_tep(may):
     """Tệp lớn phát dạng luồng; người tải ngắt giữa chừng thì cửa đóng tệp ngay."""
-    p = Path(may.cau_hinh.kho_tep) / SHA[7][:2] / SHA[7][2:4] / SHA[7]
+    p = Path(may.cau_hinh.file_store) / SHA[7][:2] / SHA[7][2:4] / SHA[7]
     _ghi(p, os.urandom(1024 * 1024) * 64)
     pid = may.ds_cua[0].tt.pid
     try:
@@ -486,12 +486,12 @@ def test_khoa_tho_chi_tai_tep_cua_viec_dang_giu_trung_ban_python(may):
     xong → cùng 403 như Python, bản Rust tự trả lời (không nhường)."""
     x = may.nguoi['tho']
     with may.nha_may.begin() as p:
-        v = M.Viec(dia_ban_id=_id(may, M.DiaBan)[0], loai='doc_ban_do', trang_thai='dang_lam', thiet_bi_nhan_id=x['tb'], so_lan_nhan=1,
+        v = M.Job(dia_ban_id=_id(may, M.Locality)[0], loai='doc_ban_do', trang_thai='dang_lam', thiet_bi_nhan_id=x['tb'], so_lan_nhan=1,
                    han_thue=func.now() + timedelta(minutes=5))
         p.add(v)
         p.flush()
         vid = v.id
-        p.add_all([M.ViecTep(viec_id=vid, sha256=s) for s in (SHA[1], SHA[9])])
+        p.add_all([M.JobFile(viec_id=vid, sha256=s) for s in (SHA[1], SHA[9])])
     try:
         def ca(sha, ma):
             b, kq = _so(may, f'/api/v1/tho/tep/{sha}', _h(x))

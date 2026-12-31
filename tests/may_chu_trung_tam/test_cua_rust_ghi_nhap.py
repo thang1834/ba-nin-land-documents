@@ -21,7 +21,7 @@ import pytest
 from sqlalchemy import func, text
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -50,7 +50,7 @@ def may_nhap(engine_thu, url_thu, tmp_path_factory):
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
     m = May()
     m.tm, m.engine, m.ten, m.kho = tm, engine_thu, http_that.kiem_csdl_thu(url_thu), tm / 'kho'
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     bo_dem_dau = _bo_dem(engine_thu)
@@ -118,11 +118,11 @@ def _gieo_nhap(m):
             f.unlink()
     with sessionmaker_(m) as p:
         db0, admin, nv = c['db0'], c['id_admin'], c['id_nv']
-        p.execute(M.DiaBan.__table__.update().where(M.DiaBan.id == db0).values(
+        p.execute(M.Locality.__table__.update().where(M.Locality.id == db0).values(
             cau_hinh={'quy_doi_to': {'cu': {'12': '5'}}, 'so': [1.5, 2, 1e5, 0.1], 'ten': ['Tỉnh', 'Xã "P"']}))
         tep = {}
         for k, nd in TEP.items():
-            t = M.Tep(sha256=S[k], co=len(nd))
+            t = M.FileRecord(sha256=S[k], co=len(nd))
             p.add(t)
             p.flush()
             tep[k] = t.id
@@ -130,40 +130,40 @@ def _gieo_nhap(m):
                 f = m.kho / S[k][:2] / S[k][2:4] / S[k]
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_bytes(nd)
-        po = M.PhienOcr(dia_ban_id=db0, ma='ocr_cu', manifest={'don_vi': 'Alpha', 'n': 1}, tong_ket={'ho_so': 1})
+        po = M.OcrSession(dia_ban_id=db0, ma='ocr_cu', manifest={'don_vi': 'Alpha', 'n': 1}, tong_ket={'ho_so': 1})
         p.add(po)
         p.flush()
-        hs = M.HoSo(phien_ocr_id=po.id, ma='HS0', ket_qua={'ma_ho_so': 'HS0', 'so': 1})
+        hs = M.Dossier(phien_ocr_id=po.id, ma='HS0', ket_qua={'ma_ho_so': 'HS0', 'so': 1})
         p.add(hs)
         p.flush()
-        p.add_all([M.HoSoTep(ho_so_id=hs.id, ten='HS0-GCN.pdf', tep_id=tep['s1'], so_trang=2),
-                   M.HoSoTep(ho_so_id=hs.id, ten='HS0-GT.pdf', tep_id=tep['s2'], so_trang=1)])
-        bo = M.BoBanDo(dia_ban_id=db0, ma='nam', ten='Nam', mau='#e53935', chinh=True)
-        bo_cu = M.BoBanDo(dia_ban_id=db0, ma='bo_cu', ten='Cũ', mau='#000', bo_luc=func.now())
-        xoa_di = M.BoBanDo(dia_ban_id=db0, ma='xoa_di', ten='Xóa', mau='#333', thu_tu=3)
+        p.add_all([M.DossierFile(ho_so_id=hs.id, ten='HS0-GCN.pdf', tep_id=tep['s1'], so_trang=2),
+                   M.DossierFile(ho_so_id=hs.id, ten='HS0-GT.pdf', tep_id=tep['s2'], so_trang=1)])
+        bo = M.MapSet(dia_ban_id=db0, ma='nam', ten='Nam', mau='#e53935', chinh=True)
+        bo_cu = M.MapSet(dia_ban_id=db0, ma='bo_cu', ten='Cũ', mau='#000', bo_luc=func.now())
+        xoa_di = M.MapSet(dia_ban_id=db0, ma='xoa_di', ten='Xóa', mau='#333', thu_tu=3)
         p.add_all([bo, bo_cu, xoa_di,
-                   M.BoBanDo(dia_ban_id=db0, ma='web_sua', ten='Web Sửa', mau='#222', thu_tu=1, sua_web_luc=func.now()),
-                   M.BoBanDo(dia_ban_id=db0, ma='web_them', ten='Web Thêm', mau='#444', thu_tu=2, sua_web_luc=func.now()),
-                   M.BoBanDo(dia_ban_id=db0, ma='bo_web', ten='Bỏ Web', mau='#555', bo_luc=func.now(), sua_web_luc=func.now())])
+                   M.MapSet(dia_ban_id=db0, ma='web_sua', ten='Web Sửa', mau='#222', thu_tu=1, sua_web_luc=func.now()),
+                   M.MapSet(dia_ban_id=db0, ma='web_them', ten='Web Thêm', mau='#444', thu_tu=2, sua_web_luc=func.now()),
+                   M.MapSet(dia_ban_id=db0, ma='bo_web', ten='Bỏ Web', mau='#555', bo_luc=func.now(), sua_web_luc=func.now())])
         p.flush()
-        p.add(M.ToBanDo(bo_id=xoa_di.id, so_to='1', sha256=TO6[0], noi_dung=b'y', so_thua=0))
-        p.add_all([M.ToBanDo(bo_id=bo.id, so_to='5', sha256=TO5[0], noi_dung=base64.b64decode(TO5[1]), so_thua=1,
+        p.add(M.MapSheet(bo_id=xoa_di.id, so_to='1', sha256=TO6[0], noi_dung=b'y', so_thua=0))
+        p.add_all([M.MapSheet(bo_id=bo.id, so_to='5', sha256=TO5[0], noi_dung=base64.b64decode(TO5[1]), so_thua=1,
                              goc={'nguon': 'DC5.dgn', 'xuat_luc': '', 'sha_nguon': '', 'loi': ''}),
-                   M.ToBanDo(bo_id=bo_cu.id, so_to='1', sha256=TO6[0], noi_dung=b'x', so_thua=0)])
-        p.add_all([M.HoSoQuet(dia_ban_id=db0, loai='gcn', don_vi='Alpha', duong=d, tep_id=tep[k], nguoi_tao_id=nv)
+                   M.MapSheet(bo_id=bo_cu.id, so_to='1', sha256=TO6[0], noi_dung=b'x', so_thua=0)])
+        p.add_all([M.ScannedDossier(dia_ban_id=db0, loai='gcn', don_vi='Alpha', duong=d, tep_id=tep[k], nguoi_tao_id=nv)
                    for d, k in (('HS9/a.pdf', 's1'), ('cu.pdf', 's2'))])
-        p.add(M.TepDiaBan(dia_ban_id=db0, duong='dau_vao/excel/a.xlsx', tep_id=tep['s1'], nguoi_sua_id=nv))
-        p.add(M.TienDoMoc(dia_ban_id=db0, ngay=date(2026, 11, 1), du_lieu={'tong': {'a': 0}}))
-        p.add(M.PhanLoaiThua(dia_ban_id=db0, tdp='', thu_tu_tdp=0, phien='p0', ma_to_thua='5_2', gia_tri={'Diện tích': '100'}))
-        p.add_all([M.QuyChuSua(dia_ban_id=db0, ma_to_thua=ma, gia_tri=g, nguoi_dung_id=n) for ma, g, n in (
+        p.add(M.LocalityFile(dia_ban_id=db0, duong='dau_vao/excel/a.xlsx', tep_id=tep['s1'], nguoi_sua_id=nv))
+        p.add(M.ProgressMilestone(dia_ban_id=db0, ngay=date(2026, 11, 1), du_lieu={'tong': {'a': 0}}))
+        p.add(M.ParcelClassification(dia_ban_id=db0, tdp='', thu_tu_tdp=0, phien='p0', ma_to_thua='5_2', gia_tri={'Diện tích': '100'}))
+        p.add_all([M.OwnerAssignmentEdit(dia_ban_id=db0, ma_to_thua=ma, gia_tri=g, nguoi_dung_id=n) for ma, g, n in (
             ('5_2', {'Tên chủ': 'Hai', 'luc': {'Tên chủ': '2026-11-02 08:00:00'}, 'TDP': 'Alpha', 'so': 1.0}, admin),
             ('5_10', {'Ghi chú': 'g'}, None), ('5_1', {'Tên chủ': 'Một'}, nv))])
         # danh sách đã làm của db1: một người vừa lưu trên máy chủ (dòng nhật ký 'nhap' có người) — lượt đẩy khác thì giữ bản máy chủ
         db1 = c['db1']
-        p.add(M.DaLamNguon(dia_ban_id=db1, ten='web.xlsx', sheet='S1', so_dong=2))
-        p.add_all([M.DaLamDong(dia_ban_id=db1, dong=2, ma='AA 1', khoa_ma='aa 1', to_thua='1_1', chu='Một'),
-                   M.DaLamDong(dia_ban_id=db1, dong=3, ma='', to_thua='1_2', dia_chi='Xóm')])
-        p.add(M.NhatKy(nguoi_dung_id=nv, dia_ban_id=db1, hanh_dong='nhap', doi_tuong='da_lam', doi_tuong_id=str(db1), sau={'so_dong': 2}))
+        p.add(M.DoneSource(dia_ban_id=db1, ten='web.xlsx', sheet='S1', so_dong=2))
+        p.add_all([M.DoneRow(dia_ban_id=db1, dong=2, ma='AA 1', khoa_ma='aa 1', to_thua='1_1', chu='Một'),
+                   M.DoneRow(dia_ban_id=db1, dong=3, ma='', to_thua='1_2', dia_chi='Xóm')])
+        p.add(M.AuditLog(nguoi_dung_id=nv, dia_ban_id=db1, hanh_dong='nhap', doi_tuong='da_lam', doi_tuong_id=str(db1), sau={'so_dong': 2}))
         p.commit()
         c['po_cu'] = po.id
     return c
@@ -428,7 +428,7 @@ def test_bo_bi_xoa_theo_id_khong_theo_vi_tri_dong(may_nhap):
         with sessionmaker_(m) as p:
             xa, xb = (p.execute(text("SELECT nextval('bo_ban_do_id_seq')")).scalar() for _ in range(2))
             for i, ma in ((xb, 'xb'), (xa, 'xa')):
-                p.add(M.BoBanDo(id=i, dia_ban_id=c['db0'], ma=ma, ten=ma, mau='#111'))
+                p.add(M.MapSet(id=i, dia_ban_id=c['db0'], ma=ma, ten=ma, mau='#111'))
                 p.flush()
             p.commit()
             assert list(p.execute(text("SELECT ma FROM bo_ban_do WHERE ma IN ('xa', 'xb') ORDER BY ctid")).scalars()) == ['xb', 'xa']

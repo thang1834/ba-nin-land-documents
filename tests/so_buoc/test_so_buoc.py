@@ -97,7 +97,7 @@ def test_xlsx_bat_tung_loai_lech(tmp_path, monkeypatch, loai):
     assert loai in {x.loai for x in ds}, ds
     assert ST.so_xlsx(b, b) == [] and ST.so_xlsx(a, a) == []
     co_them = loai in ('xlsx: đầu / chân trang', 'xlsx: ảnh')               # phần so_xlsx chưa so
-    assert bool(SX.so(a, b)) != co_them
+    assert bool(SX.number_of(a, b)) != co_them
 
 
 def test_xlsx_giong_nhau_sau_khi_ghi_lai(tmp_path):
@@ -231,7 +231,7 @@ def test_python_so_python_va_loi_chen_vao(bo):
     """Bước 2, hai lượt Python khác hạt giống băm: 0 lệch; sửa lượt B (một ô, một kiểu, mất / thêm file, một dòng log, mã thoát) thì từng
     loại bị bắt."""
     kq = bo.so(_ca('b2_cap_nhat'), lenh_b=S.lenh_py)
-    assert kq.lech == [] and kq.so_tep > 5 and kq.a.ma == [0], kq.lech[:5]
+    assert kq.lech == [] and kq.file_count > 5 and kq.a.ma == [0], kq.lech[:5]
     b = kq.b
     so = b.goc / 'data/tinh_gia/xa_thu/theo_doi/THEO_DOI_GCN.xlsx'
     wb = openpyxl.load_workbook(so)

@@ -24,10 +24,10 @@ NAMING = {
     'pk': 'pk_%(table_name)s',
 }
 
-VAI_NGUOI = ('admin', 'nhan_vien')          # admin: quản người, địa bàn, thiết bị; nhân viên: làm việc theo quyền địa bàn
-VAI_DIA_BAN = ('sua', 'xem')                # quyền của một người trên một địa bàn
-LOAI_THIET_BI = ('windows', 'mac', 'android', 'ios', 'khac', 'tho', 'web')     # tho: máy thợ nhận việc nặng (khóa thợ — trung_tam/may_tho.py);
-# web: trình duyệt của bản web (/lam-viec/ — hạn phiên CauHinh.han_phien_web_gio, tính từ lần dùng cuối, trần xac_thuc.TRAN_PHIEN_WEB)
+USER_ROLE = ('admin', 'nhan_vien')          # admin: quản người, địa bàn, thiết bị; nhân viên: làm việc theo quyền địa bàn
+LOCALITY_ROLE = ('sua', 'xem')                # quyền của một người trên một địa bàn
+DEVICE_KIND = ('windows', 'mac', 'android', 'ios', 'khac', 'tho', 'web')     # tho: máy thợ nhận việc nặng (khóa thợ — trung_tam/may_tho.py);
+# web: trình duyệt của bản web (/lam-viec/ — hạn phiên Config.web_session_hours, tính từ lần dùng cuối, trần xac_thuc.WEB_SESSION_CAP)
 
 
 class Base(DeclarativeBase):
@@ -43,13 +43,13 @@ def _in_constraint(column, values):
     return CheckConstraint(f'{column} IN ({listed})', name=f'{column}_hop_le')
 
 
-def giong_ca_thu_tu(a, b):
+def same_old_hamlet_order(a, b):
     """Hai dict giống nhau KỂ CẢ thứ tự khóa (dict == dict bỏ qua thứ tự) — thứ tự thôn cũ của một thôn là dữ liệu."""
     a, b = a or {}, b or {}
     return a == b and list(a) == list(b)
 
 
-class ThonCuGiuThuTu(TypeDecorator):
+class OldHamletOrderType(TypeDecorator):
     """Cột `thon.old_village`: trong Python vẫn là dict {thôn cũ: [tờ]} theo đúng thứ tự khai ở thon.json; dưới CSDL là JSONB dạng DANH SÁCH
     [{"ten": thôn cũ, "to": [tờ]}] — JSONB dạng object tự xếp lại khóa (theo độ dài rồi theo byte) nên không giữ được thứ tự (17/11/2026).
     Gán dict khác thứ tự cũng là đổi (compare_values) để ORM ghi lại."""
@@ -65,19 +65,19 @@ class ThonCuGiuThuTu(TypeDecorator):
         return {entry['ten']: entry['to'] for entry in value or []}
 
     def compare_values(self, x, y):
-        return giong_ca_thu_tu(x, y)
+        return same_old_hamlet_order(x, y)
 
 
-class CoPhienBan:
+class Versioned:
     phien_ban: Mapped[int] = mapped_column(Integer, nullable=False, server_default='1')
     tao_luc: Mapped[datetime] = _timestamp_column()
     sua_luc: Mapped[datetime] = _timestamp_column()
 
 
-class NguoiDung(CoPhienBan, Base):
+class User(Versioned, Base):
     """Người được dùng hệ thống — chỉ admin thêm (không tự đăng ký); đăng nhập bằng Gmail đúng `email` (PR 2)."""
     __tablename__ = 'nguoi_dung'
-    __table_args__ = (_in_constraint('vai', VAI_NGUOI), CheckConstraint('email = lower(email)', name='email_chu_thuong'))
+    __table_args__ = (_in_constraint('vai', USER_ROLE), CheckConstraint('email = lower(email)', name='email_chu_thuong'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     email: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
     ho_ten: Mapped[str] = mapped_column(String(200), nullable=False, server_default='')
@@ -85,7 +85,7 @@ class NguoiDung(CoPhienBan, Base):
     khoa: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')     # khóa thì mọi phiên bị từ chối
 
 
-class DiaBan(CoPhienBan, Base):
+class Locality(Versioned, Base):
     """Một xã / phường — `ma` như đường dẫn data/ (`bac_ninh/cam_ly`). `cat_luc` (18/11/2026): lúc quản trị viên bấm Cất ở mục Xã / phường
     của trang Quản trị trên bản web — như dời thư mục sang data/_cu_/ trên máy: địa bàn không còn trong các danh sách / ô Địa bàn, dữ
     liệu giữ nguyên; tạo lại xã cùng mã thì đưa lại (routers/quan_tri_dia_ban.py)."""
@@ -100,10 +100,10 @@ class DiaBan(CoPhienBan, Base):
     cat_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class Tinh(Base):
+class Province(Base):
     """Bản ghi riêng của một tỉnh / thành phố (như data/<mã>/tinh.json trên máy — ui/core/quan_tri_dia_ban.py): tên có dấu + chữ cấp
     (Tỉnh / Thành phố). Cần cho tỉnh thêm trước khi có xã nào và cho cấp của tỉnh khi chưa xã nào khai Địa chỉ 2 cấp; tên tỉnh của từng
-    xã vẫn ở DiaBan.ten_tinh. `ma` = phần trước dấu / của DiaBan.ma. Mục Tỉnh / thành phố của trang Quản trị trên bản web."""
+    xã vẫn ở Locality.ten_tinh. `ma` = phần trước dấu / của Locality.ma. Mục Tỉnh / thành phố của trang Quản trị trên bản web."""
     __tablename__ = 'tinh'
     ma: Mapped[str] = mapped_column(String(60), primary_key=True)
     ten: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -111,7 +111,7 @@ class Tinh(Base):
     sua_luc: Mapped[datetime] = _timestamp_column()
 
 
-class Thon(CoPhienBan, Base):
+class Hamlet(Versioned, Base):
     """Thôn / TDP của một địa bàn (thon.json): tờ bản đồ của thôn, thôn cũ gộp vào và tờ của nó."""
     __tablename__ = 'thon'
     __table_args__ = (UniqueConstraint('dia_ban_id', 'ten'),)
@@ -120,13 +120,13 @@ class Thon(CoPhienBan, Base):
     ten: Mapped[str] = mapped_column(String(200), nullable=False)
     thu_tu: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')
     to_ban_do: Mapped[list] = mapped_column(JSONB, nullable=False, server_default='[]')    # ["12", "13", …]
-    thon_cu: Mapped[dict] = mapped_column(ThonCuGiuThuTu, nullable=False, server_default='[]')    # {thôn cũ: [tờ]}, giữ thứ tự khai
+    thon_cu: Mapped[dict] = mapped_column(OldHamletOrderType, nullable=False, server_default='[]')    # {thôn cũ: [tờ]}, giữ thứ tự khai
 
 
-class QuyenDiaBan(Base):
+class LocalityPermission(Base):
     """Người A làm được gì ở địa bàn B. Admin không cần dòng ở đây (được mọi địa bàn)."""
     __tablename__ = 'quyen_dia_ban'
-    __table_args__ = (UniqueConstraint('nguoi_dung_id', 'dia_ban_id'), _in_constraint('vai', VAI_DIA_BAN))
+    __table_args__ = (UniqueConstraint('nguoi_dung_id', 'dia_ban_id'), _in_constraint('vai', LOCALITY_ROLE))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False, index=True)
@@ -134,10 +134,10 @@ class QuyenDiaBan(Base):
     tao_luc: Mapped[datetime] = _timestamp_column()
 
 
-class ThietBi(Base):
+class Device(Base):
     """Một máy tính / điện thoại đã đăng nhập. Thu hồi (thu_hoi_luc) → mọi phiên của nó hết hiệu lực ngay."""
     __tablename__ = 'thiet_bi'
-    __table_args__ = (_in_constraint('loai', LOAI_THIET_BI),)
+    __table_args__ = (_in_constraint('loai', DEVICE_KIND),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     nguoi_dung_id: Mapped[int] = mapped_column(ForeignKey('nguoi_dung.id', ondelete='CASCADE'), nullable=False, index=True)
     ten: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -149,7 +149,7 @@ class ThietBi(Base):
     thong_tin: Mapped[dict | None] = mapped_column(JSONB)                   # máy thợ tự báo: loại việc nhận, thư mục đổi tên… (may_tho.py)
 
 
-class PhienDangNhap(Base):
+class LoginSession(Base):
     """Phiên của app: chỉ lưu sha256 của chuỗi phiên (app giữ chuỗi gốc) — lộ CSDL không lộ phiên dùng được."""
     __tablename__ = 'phien_dang_nhap'
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
@@ -167,7 +167,7 @@ class PhienDangNhap(Base):
     chi_cai_may_tho: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default='false')
 
 
-class NhatKy(Base):
+class AuditLog(Base):
     """Nhật ký kiểm toán: mỗi lần ghi một dòng, cùng giao dịch với thay đổi — ai, thiết bị nào, lúc nào, trước / sau. Chỉ thêm: trigger
     chặn sửa / xóa; không khóa ngoại để xóa người / thiết bị / địa bàn không mất tên. `email`, `nguon`, `luot`, `ma` trigger tự điền."""
     __tablename__ = 'nhat_ky'
@@ -189,7 +189,7 @@ class NhatKy(Base):
     ma: Mapped[str | None] = mapped_column(String(300))                              # mã hồ sơ / đơn / dòng / tờ-thửa để tra
 
 
-class LichSu(Base):
+class History(Base):
     """Lịch sử từng ô: mỗi lần một dòng của ra_soat_dong / theo_doi_thua / quy_chu_sua / don_dkdd được thêm, sửa, xóa — TRIGGER của CSDL
     ghi (migration c4f8a1e6d2b7, d7b3e9f2a5c8), mã không thêm tay. Chỉ thêm như nhat_ky. `truoc` / `sau`: {ô: giá trị} phẳng (ô của gia_tri, may, form và
     các cột đơn); sửa: chỉ ô đổi, ô trống thì vắng khóa; thêm: chỉ `sau`; xóa: chỉ `truoc`.
@@ -216,7 +216,7 @@ class LichSu(Base):
     luot: Mapped[str] = mapped_column(String(60), nullable=False)
 
 
-class KhoaLap(Base):
+class ReplayLock(Base):
     """Khóa chống gửi trùng (header Idempotency-Key): gửi lại cùng khóa → trả lại đúng phản hồi lần đầu, không làm lại. Giữ 48 giờ."""
     __tablename__ = 'khoa_lap'
     __table_args__ = (UniqueConstraint('nguoi_dung_id', 'khoa'),)
@@ -229,7 +229,7 @@ class KhoaLap(Base):
     tao_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False, index=True)
 
 
-class SuKien(Base):
+class Event(Base):
     """Sự kiện thay đổi cho app (SSE /api/v1/su-kien, PR 3): `id` tăng dần làm con trỏ — app kết nối lại gửi id cuối đã nhận."""
     __tablename__ = 'su_kien'
     __table_args__ = (Index(None, 'dia_ban_id', 'id'),)
@@ -243,10 +243,10 @@ class SuKien(Base):
 
 
 # ------------------------------------------------------------------------------------------------------------ GĐ3: rà soát OCR
-TRANG_THAI_RA_SOAT = ('Chưa kiểm', 'Đã kiểm', 'Loại bỏ')        # đúng chữ scripts/ocr/review.STATUSES (test giữ hai nơi khớp nhau)
+REVIEW_STATUS = ('Chưa kiểm', 'Đã kiểm', 'Loại bỏ')        # đúng chữ scripts/ocr/review.STATUSES (test giữ hai nơi khớp nhau)
 
 
-class PhienOcr(Base):
+class OcrSession(Base):
     """Một phiên Bước 4 của một địa bàn — `ma` là tên thư mục dot/<mã phiên>/ trên máy chạy OCR."""
     __tablename__ = 'phien_ocr'
     __table_args__ = (UniqueConstraint('dia_ban_id', 'ma'),)
@@ -261,7 +261,7 @@ class PhienOcr(Base):
     tao_luc: Mapped[datetime] = _timestamp_column()
 
 
-class RaSoatDong(CoPhienBan, Base):
+class ReviewRow(Versioned, Base):
     """Một dòng người–thửa của bảng rà soát (thay một hàng của ra_soat.xlsx / Google Sheet). Khóa lạc quan THEO DÒNG: hai người sửa
     hai dòng khác nhau không chạm nhau; cùng một dòng thì người sau nhận 409.
     - `bang`: tên bảng trong phiên (ra_soat.xlsx, ra_soat_moi_….xlsx); `ma_dong`: ID dòng (<mã hồ sơ>#<n> máy đọc, #tay<n> thêm tay).
@@ -269,20 +269,20 @@ class RaSoatDong(CoPhienBan, Base):
     - `may`: phần máy đọc ghi, người kiểm không sửa — _phan_loai, _rel, _issues, _file_gcn, _file_gt, _so_trang, _yellow (ô tô vàng)."""
     __tablename__ = 'ra_soat_dong'
     __table_args__ = (UniqueConstraint('phien_ocr_id', 'bang', 'ma_dong'), Index(None, 'phien_ocr_id', 'bang', 'ma_ho_so'),
-                      _in_constraint('trang_thai', TRANG_THAI_RA_SOAT))
+                      _in_constraint('trang_thai', REVIEW_STATUS))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     phien_ocr_id: Mapped[int] = mapped_column(ForeignKey('phien_ocr.id', ondelete='CASCADE'), nullable=False)
     bang: Mapped[str] = mapped_column(String(200), nullable=False)
     ma_dong: Mapped[str] = mapped_column(String(300), nullable=False)
     ma_ho_so: Mapped[str] = mapped_column(String(250), nullable=False)
-    trang_thai: Mapped[str] = mapped_column(String(20), nullable=False, server_default=TRANG_THAI_RA_SOAT[0])
+    trang_thai: Mapped[str] = mapped_column(String(20), nullable=False, server_default=REVIEW_STATUS[0])
     ghi_chu: Mapped[str] = mapped_column(Text, nullable=False, server_default='')
     gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
     may: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
 
 
 # ------------------------------------------------------------------------------------------------------------ GĐ3: hồ sơ và tệp
-class Tep(Base):
+class FileRecord(Base):
     """Một tệp gốc (PDF quét, ảnh) trong kho tệp của máy chủ — nhận diện bằng sha256 nội dung (trung_tam/kho_tep.py): hai hồ sơ cùng
     một file thì chỉ giữ một bản; bảng nghiệp vụ trỏ tới đây thay vì giữ đường dẫn."""
     __tablename__ = 'tep'
@@ -292,7 +292,7 @@ class Tep(Base):
     tao_luc: Mapped[datetime] = _timestamp_column()
 
 
-class HoSo(CoPhienBan, Base):
+class Dossier(Versioned, Base):
     """Một hồ sơ của phiên OCR (thay thư mục dot/<phiên>/ho_so/<Mã>/): `ket_qua` là nguyên nội dung <Mã>.json Bước 4 ghi — văn bản
     và góc xoay từng trang, dòng máy đọc, trang / hộp đã đọc ra từng ô. Máy chạy OCR ghi, người rà soát chỉ đọc."""
     __tablename__ = 'ho_so'
@@ -303,7 +303,7 @@ class HoSo(CoPhienBan, Base):
     ket_qua: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
 
 
-class HoSoTep(Base):
+class DossierFile(Base):
     """File của một hồ sơ: tên như trong thư mục hồ sơ (ô File GCN / File GT của dòng rà soát ghi tên này) → tệp trong kho."""
     __tablename__ = 'ho_so_tep'
     __table_args__ = (UniqueConstraint('ho_so_id', 'ten'),)
@@ -314,7 +314,7 @@ class HoSoTep(Base):
     so_trang: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')     # số trang PDF (0: không mở được)
 
 
-class GopNapBang(Base):
+class MergeImportTable(Base):
     """Một bảng rà soát TRẢ VỀ đã nạp để gộp vào bảng chung (màn hình Gộp — trung_tam/routers/ra_soat_chia_gop.py). Các bảng của một
     lần nạp cùng `token`; `dong`: dòng đã đọc từ file .xlsx (RS.dong_ra_json); `thong_tin`: {nguoi (tên phần), chia (mã lần chia |
     null), ma ([mã hồ sơ được giao] | null), da_gop}. Giữ trong CSDL để lần nạp sống qua lần khởi động lại máy chủ; xóa khi ghi xong,
@@ -334,19 +334,19 @@ class GopNapBang(Base):
 
 
 # ------------------------------------------------------------------------------------------------------------ hàng đợi việc
-TRANG_THAI_VIEC = ('cho', 'dang_lam', 'xong', 'loi', 'huy')
-VIEC_DANG_MO = "trang_thai IN ('cho', 'dang_lam')"
+JOB_STATUS = ('cho', 'dang_lam', 'xong', 'loi', 'huy')
+OPEN_JOB = "trang_thai IN ('cho', 'dang_lam')"
 
 
-class Viec(Base):
+class Job(Base):
     """Một việc chạy lâu (OCR một phiên, đọc DGN, xuất báo cáo…) trong hàng đợi — trung_tam/viec.py. Máy làm việc NHẬN việc với hạn
     thuê (`han_thue`) và gia hạn định kỳ; máy chết giữa chừng thì hết hạn, máy khác nhận lại. `so_lan_nhan` là số thứ tự lần nhận:
     máy đang giữ phải gửi kèm số này khi gia hạn / báo xong, nên máy cũ đã mất việc không ghi đè được kết quả của máy nhận sau.
     `khoa_trung`: hai việc cùng khóa không cùng mở (chờ / đang làm) trong một địa bàn — ví dụ không xếp hai lần OCR cùng một phiên.
     `khong_truoc`: việc hẹn giờ — đang chờ mà chưa tới giờ này thì chưa giao (ghi sổ nền gom các lần lưu: trung_tam/so_nen.py)."""
     __tablename__ = 'viec'
-    __table_args__ = (_in_constraint('trang_thai', TRANG_THAI_VIEC),
-                      Index('uq_viec_khoa_trung_dang_mo', 'dia_ban_id', 'khoa_trung', unique=True, postgresql_where=text(VIEC_DANG_MO)),
+    __table_args__ = (_in_constraint('trang_thai', JOB_STATUS),
+                      Index('uq_viec_khoa_trung_dang_mo', 'dia_ban_id', 'khoa_trung', unique=True, postgresql_where=text(OPEN_JOB)),
                       Index(None, 'trang_thai', 'id'), Index(None, 'dia_ban_id', 'id'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
@@ -373,7 +373,7 @@ class Viec(Base):
     nhat_ky_truc_tiep: Mapped[dict | None] = mapped_column(JSONB)
 
 
-class ViecTep(Base):
+class JobFile(Base):
     """Tệp (sha256) của gói vùng tạm máy chủ phát cho một việc máy thợ (BM-6, 29/11/2026 — may_tho.ghi_tep_goi): khóa máy thợ chỉ tải
     được tệp của việc nó đang giữ (GET /tho/tep/{sha256}). Ghi lại mỗi lần phát gói; dòng của việc đã thôi `dang_lam` dọn ở lần phát kế."""
     __tablename__ = 'viec_tep'
@@ -382,7 +382,7 @@ class ViecTep(Base):
 
 
 # ------------------------------------------------------------------------------------------------------------ hai sổ của địa bàn
-class DaLamNguon(Base):
+class DoneSource(Base):
     """Danh sách hồ sơ ĐÃ LÀM của địa bàn (Biểu 1 — scripts/da_lam.py): file nguồn đã nhập. Mỗi địa bàn một danh sách; nhập lại thì
     thay cả danh sách. `tep_id`: bản gốc của file trong kho tệp (để Bước 5 trên máy chủ đọc lại đúng file) — trống khi chưa đặt kho tệp."""
     __tablename__ = 'da_lam_nguon'
@@ -395,7 +395,7 @@ class DaLamNguon(Base):
     tao_luc: Mapped[datetime] = _timestamp_column()
 
 
-class DaLamDong(Base):
+class DoneRow(Base):
     """Một dòng của danh sách đã làm: `khoa_ma` (mã GCN đã chuẩn hóa như config.dossier_code_key; trống với dòng chỉ có tờ / thửa),
     `sheet_parcel` ('<tờ>_<thửa>' bản đồ địa chính), `dong` = số dòng trong sheet để dò lại file."""
     __tablename__ = 'da_lam_dong'
@@ -410,7 +410,7 @@ class DaLamDong(Base):
     dia_chi: Mapped[str | None] = mapped_column(Text)
 
 
-class BanGiao(Base):
+class Handover(Base):
     """Sổ bàn giao báo cáo Bước 5 (scripts/ban_giao.py): mỗi dòng một HỒ SƠ đã bàn giao trong một báo cáo. Đánh dấu một báo cáo đã bàn
     giao = thêm dòng cho mọi hồ sơ của nó; bỏ đánh dấu = xóa các dòng đó (bản cũ còn trong nhật ký). Lần bàn giao hiện hành của một
     hồ sơ là dòng mới nhất theo `tao_luc`. `dau`: dấu nội dung của hồ sơ lúc xuất báo cáo — khác dấu hiện tại là "sửa sau bàn giao"."""
@@ -433,7 +433,7 @@ class BanGiao(Base):
 
 
 # ------------------------------------------------------------------------------------------------------------ báo cáo Bước 5
-class BaoCao(Base):
+class Report(Base):
     """Một báo cáo Bước 5 đã xuất trên máy chủ (trung_tam/bo_chay.py): file xlsx nằm trong kho tệp; `kiem` là nội dung
     <tên báo cáo>_kiem.json của Bước 5 (số dòng, kết quả kiểm, "ho_so" {mã: phiên, thôn, số dòng, dấu nội dung} — nguồn của lần đánh
     dấu bàn giao); `paths` là tên báo cáo trong sổ bàn giao (dot/<phiên>/bao_cao/<tên file>, như giao diện trên máy).
@@ -455,7 +455,7 @@ class BaoCao(Base):
     tao_luc: Mapped[datetime] = _timestamp_column()
 
 
-class TienDoMoc(Base):
+class ProgressMilestone(Base):
     """Mốc chụp hàng ngày của trang Tiến độ (tab Theo thời gian — như data/<địa bàn>/tien_do/moc_<ngày>.json trên máy): trạng thái rà
     soát và các cột của sổ theo dõi không có mốc giờ nên trang chụp số của địa bàn mỗi ngày một lần khi có người mở. `ngay` theo giờ Việt
     Nam; `du_lieu` = core/tien_do.snapshot_content ({'luc', 'tong' {…}, 'thon' {tên: {…}}}); cùng ngày ghi đè (giữ bản mới nhất trong ngày)."""
@@ -469,7 +469,7 @@ class TienDoMoc(Base):
 
 
 # ------------------------------------------------------------------------------------------------------------ sổ theo dõi
-class TheoDoiThua(CoPhienBan, Base):
+class ParcelTracking(Versioned, Base):
     """Một dòng thửa của sổ theo dõi (thay một hàng của THEO_DOI_GCN.xlsx — scripts/2_gcn_tracker.py). `tab`: sheet của sổ
     ("THEO DÕI" — thửa của bảng phân loại; "HỒ SƠ OCR" — thửa Bước 5 thêm từ hồ sơ GCN/GT). `gia_tri`: {tên cột: chữ} của mọi cột trừ
     STT và Kiểm tra (STT = thu_tu + 1, Kiểm tra tính lại khi đọc), chỉ ô có giá trị. `khoa_tim`, `da_nop_gcn`, `da_nop_don`: tính lại
@@ -488,15 +488,15 @@ class TheoDoiThua(CoPhienBan, Base):
 
 
 # ------------------------------------------------------------------------------------------------------------ GĐ5: hồ sơ quét chờ OCR
-LOAI_HO_SO_QUET = ('gcn', 'ddk')            # gcn: dau_vao/ho_so_quet/<đơn vị>/; ddk: dau_vao/bieu_mau_da_ky/<thôn>/ (Bước 4 --loai ddk)
+SCANNED_DOSSIER_KIND = ('gcn', 'ddk')            # gcn: dau_vao/ho_so_quet/<đơn vị>/; ddk: dau_vao/bieu_mau_da_ky/<thôn>/ (Bước 4 --loai ddk)
 
 
-class HoSoQuet(Base):
+class ScannedDossier(Base):
     """Một file quét chờ OCR của một đơn vị (thay thư mục dau_vao/ho_so_quet/<đơn vị>/ hay dau_vao/bieu_mau_da_ky/<thôn>/ trên máy):
     `duong` là đường dẫn trong thư mục đơn vị, như trên máy (`<Mã>/<Mã> - GCN.pdf`; đơn ĐKĐĐ: `<thư mục tùy ý>/<file>`); nội dung trong kho
     tệp. Máy thợ dựng lại đúng thư mục này cho Bước 4, chạy xong thì đưa thay đổi của Bước 4 (sắp xếp, ghép ảnh, đặt mã đơn) về đây."""
     __tablename__ = 'ho_so_quet'
-    __table_args__ = (UniqueConstraint('dia_ban_id', 'loai', 'don_vi', 'duong'), _in_constraint('loai', LOAI_HO_SO_QUET))
+    __table_args__ = (UniqueConstraint('dia_ban_id', 'loai', 'don_vi', 'duong'), _in_constraint('loai', SCANNED_DOSSIER_KIND))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
     loai: Mapped[str] = mapped_column(String(10), nullable=False, server_default='gcn')
@@ -507,7 +507,7 @@ class HoSoQuet(Base):
     tao_luc: Mapped[datetime] = _timestamp_column()
 
 
-class TepDiaBan(Base):
+class LocalityFile(Base):
     """Một file trong "cây tệp" của địa bàn trên máy chủ (GĐ5) — thay file nằm dưới data/<tỉnh>/<xã>/ trên máy quản trị cho các bước
     chạy ở máy thợ: đầu vào (dau_vao/excel/<file TDP>.xlsx…) và kết quả (dot/<phiên>/phan_loai/PHAN_LOAI_DAT.xlsx…). `duong` là đường dẫn
     trong thư mục địa bàn như trên máy; nội dung trong kho tệp. `phien_ban` tăng mỗi lần thay nội dung (máy thợ ghi kết quả kiểm bản lúc
@@ -525,7 +525,7 @@ class TepDiaBan(Base):
 
 
 # ------------------------------------------------------------------------------------------------------------ bản đồ (GĐ4)
-class BoBanDo(Base):
+class MapSet(Base):
     """Một bộ bản đồ của địa bàn (thay một mục của ban_do/bo_ban_do.json — mỗi xã cũ một bộ). `xa_cu`: tên xã cũ bộ thuộc về như
     bo_ban_do.json — None = chưa ghi (nhận theo tên bộ), '' = không thuộc xã cũ nào. `chinh`: bộ gắn Bước 1 (một bộ mỗi địa bàn).
     Máy quản trị đọc .dgn rồi đẩy lên (trung_tam/day_len.py) — thay cả danh sách bộ đang dùng mỗi lần đẩy. `bo_luc` (18/11/2026): lúc
@@ -547,7 +547,7 @@ class BoBanDo(Base):
     sua_web_luc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class ToBanDo(Base):
+class MapSheet(Base):
     """Một tờ đã đọc từ .dgn của một bộ (thay ban_do/<bộ>/<tờ>.json): `noi_dung` = JSON tờ dạng gọn (trung_tam/ban_do.to_gon — chỉ
     các khóa trang Bản đồ dùng) nén gzip; `sha256` của JSON gọn trước khi nén — máy quản trị chỉ tải tờ có sha256 khác. `goc`
     (18/11/2026): {'nguon' (.dgn đọc ra tờ), 'xuat_luc', 'sha_nguon', 'loi'} của JSON đủ (ban_do.goc_to) — bảng file .dgn của trang Quản trị
@@ -564,7 +564,7 @@ class ToBanDo(Base):
     goc: Mapped[dict | None] = mapped_column(JSONB)
 
 
-class PhanLoaiThua(Base):
+class ParcelClassification(Base):
     """Một thửa của kết quả Bước 1 (PHAN_LOAI_DAT.xlsx phiên Bước 1 mới nhất của một TDP — trang Bản đồ ghép với tờ theo Mã tờ-thửa):
     `gia_tri` = dòng như core/ban_do.nap_gd1 đọc (cột GD1_COT + Sheet nguồn + Lý do rà soát, chữ). `tdp` '' = phiên chưa gắn TDP;
     `thu_tu_tdp` giữ thứ tự TDP như máy quản trị (thửa có ở hai TDP: bản của TDP gặp trước). Nguồn là file: mỗi lần đẩy thay cả bảng;
@@ -580,7 +580,7 @@ class PhanLoaiThua(Base):
     gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
 
 
-class QuyChuThua(Base):
+class ParcelOwnerAssignment(Base):
     """Quy chủ trên bản đồ của một thửa: giá trị mới nhất trong nhật ký quy chủ của máy quản trị (scripts/quy_chu.moi_nhat — Tên chủ /
     Ghi chú sửa trên bản đồ, Thông tin chủ do trang Nhập đơn tự điền, TDP, Thời điểm). Trang Bản đồ phủ lên Bước 1 như chế độ máy."""
     __tablename__ = 'quy_chu_thua'
@@ -591,7 +591,7 @@ class QuyChuThua(Base):
     gia_tri: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default='{}')
 
 
-class QuyChuSua(CoPhienBan, Base):
+class OwnerAssignmentEdit(Versioned, Base):
     """Quy chủ sửa NGAY TRÊN MÁY CHỦ TRUNG TÂM (thẻ thửa trang Bản đồ, Nơi làm = Máy chủ trung tâm) — một dòng mỗi thửa (khóa theo thửa),
     tách khỏi quy_chu_thua để lệnh day_len (thay cả quy_chu_thua bằng nhật ký của máy quản trị) không xóa mất. `gia_tri` = {cột: giá
     trị mới nhất} (cột 'Tên chủ' / 'Ghi chú' của thẻ thửa, 'Thông tin chủ' của trang Nhập đơn — lưu đơn tự điền, Đối chiếu chủ, 17/11/2026
@@ -608,17 +608,17 @@ class QuyChuSua(CoPhienBan, Base):
 
 
 # ------------------------------------------------------------------------------------------------------------ GĐ6: tiếp nhận hồ sơ quét
-TRANG_THAI_TIEP_NHAN = ('dang_chup', 'cho_chuyen', 'trung', 'loi_chuyen', 'da_chuyen', 'huy')   # cùng chữ scripts/may_chu/kho_tam.py
-LOAI_TRANG = ('GCN', 'GT')
+INTAKE_STATUS = ('dang_chup', 'cho_chuyen', 'trung', 'loi_chuyen', 'da_chuyen', 'huy')   # cùng chữ scripts/may_chu/kho_tam.py
+PAGE_KIND = ('GCN', 'GT')
 
 
-class TnHoSo(CoPhienBan, Base):
+class IntakeDossier(Versioned, Base):
     """Một hồ sơ chụp từ điện thoại / app (thay tiep_nhan/<ngày>/<id>/ho_so.json của máy chủ tiếp nhận 8510 — trung_tam/tiep_nhan.py).
     `ngay`: ngày nhận theo giờ Việt Nam (cột Theo ngày); `ma`: mã hồ sơ (số phát hành GCN) điện thoại đọc / người gõ — trống khi chưa có;
     `khoa_ma`: config.dossier_code_key(ma) để so trùng. `chuyen`: lần chuyển gần nhất {luc, ly_do, tep: [{ten, sha256}], viec_id}.
     `phien_ban` là `rev` của giao thức điện thoại."""
     __tablename__ = 'tn_ho_so'
-    __table_args__ = (_in_constraint('trang_thai', TRANG_THAI_TIEP_NHAN), Index(None, 'dia_ban_id', 'ngay'), Index(None, 'dia_ban_id', 'khoa_ma'))
+    __table_args__ = (_in_constraint('trang_thai', INTAKE_STATUS), Index(None, 'dia_ban_id', 'ngay'), Index(None, 'dia_ban_id', 'khoa_ma'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
     ngay: Mapped[date] = mapped_column(Date, nullable=False)
@@ -641,11 +641,11 @@ class TnHoSo(CoPhienBan, Base):
     bia_rev: Mapped[int] = mapped_column(Integer, nullable=False, server_default='0')   # tăng khi trang GCN 1 đổi hình — kết quả đọc bìa cũ bị bỏ
 
 
-class TnTrang(Base):
+class IntakePage(Base):
     """Một trang ảnh của hồ sơ tiếp nhận: JPEG đã chuẩn hóa trong kho tệp (anh.normalize_image), `xoay` người kiểm đặt (0/90/180/270 — ảnh
     gốc không đổi), `canh_bao` = anh.score_image lúc nhận. `op`: khóa chống trùng của điện thoại — gửi lại cùng op không thêm trang thứ hai."""
     __tablename__ = 'tn_trang'
-    __table_args__ = (_in_constraint('loai', LOAI_TRANG), UniqueConstraint('ho_so_id', 'op'), Index(None, 'ho_so_id', 'loai', 'stt'))
+    __table_args__ = (_in_constraint('loai', PAGE_KIND), UniqueConstraint('ho_so_id', 'op'), Index(None, 'ho_so_id', 'loai', 'stt'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     ho_so_id: Mapped[int] = mapped_column(ForeignKey('tn_ho_so.id', ondelete='CASCADE'), nullable=False)
     loai: Mapped[str] = mapped_column(String(4), nullable=False)
@@ -660,7 +660,7 @@ class TnTrang(Base):
     tao_luc: Mapped[datetime] = _timestamp_column()
 
 
-class TnLichSu(Base):
+class IntakeHistory(Base):
     """Hàng trước / sau của mỗi lần một trang tiếp nhận được thêm / sửa / xóa, hồ sơ tiếp nhận được sửa — TRIGGER của CSDL ghi (migration
     c5e1a9d3f7b2; d2f6b8a4c1e9 bỏ phien_ban / sua_luc / bia_rev / ma_goi_y khỏi hàng chép), mã không thêm tay; `luot` như nhat_ky.luot của thao tác. Hoàn tác ở trang Tiếp nhận đọc bảng này
     (trung_tam/tiep_nhan_hoan_tac.py). Không khóa ngoại: dòng còn khi trang đã xóa."""
@@ -678,17 +678,17 @@ class TnLichSu(Base):
 
 
 # ------------------------------------------------------------------------------------------------------------ GĐ7: đơn ĐKĐĐ đã ký
-TRANG_THAI_DON = ('da_luu', 'da_chuyen', 'huy')
-NGUON_DON = ('may_tinh', 'dien_thoai')
+FORM_STATUS = ('da_luu', 'da_chuyen', 'huy')
+FORM_SOURCE = ('may_tinh', 'dien_thoai')
 
 
-class DonDkdd(CoPhienBan, Base):
+class RegistrationForm(Versioned, Base):
     """Một đơn đăng ký đất đai đã lưu (thay sổ đơn core/so_don + dau_vao/bieu_mau_da_ky/<thôn>/<Mã>/ của trang Nhập đơn). PDF do app dựng
     (giao diện trên máy dựng bằng Edge, điện thoại dựng từ mẫu Word) rồi tải vào kho tệp: `tep_don` = "<Mã> - GCN.pdf" (đơn đã ký),
     `tep_cccd` = "<Mã> - GT.pdf" (hai mặt thẻ); ảnh gốc chữ ký / hai mặt thẻ giữ để ký bù / dựng lại. `ma_khach`: id đơn ở app gửi lên
     (gửi lại sau mất mạng không tạo đơn thứ hai). `ngay_luu` giữ nguyên khi ký bù (ngày Theo ngày của đơn)."""
     __tablename__ = 'don_dkdd'
-    __table_args__ = (_in_constraint('trang_thai', TRANG_THAI_DON), _in_constraint('nguon', NGUON_DON), UniqueConstraint('dia_ban_id', 'ma_khach'),
+    __table_args__ = (_in_constraint('trang_thai', FORM_STATUS), _in_constraint('nguon', FORM_SOURCE), UniqueConstraint('dia_ban_id', 'ma_khach'),
                       Index(None, 'dia_ban_id', 'ngay_luu'), Index(None, 'dia_ban_id', 'khoa_ma'))
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), nullable=False)
@@ -721,7 +721,7 @@ class DonDkdd(CoPhienBan, Base):
     dien_chu: Mapped[dict | None] = mapped_column(JSONB)
 
 
-class DoiChieuGiu(Base):
+class ReconcileHold(Base):
     """Dòng bảng Đối chiếu chủ (trang Nhập đơn) đã bấm Giữ nguyên — thay nhap_don/doi_chieu_chu.json của máy (core/doi_chieu_chu): `bam` =
     sha256 của khóa "<mã tờ-thửa>|<tên trên đơn đã chuẩn hóa>|<Thông tin chủ đã chuẩn hóa>" (doi_chieu_chu.keep_key); dòng không hiện lại
     tới khi một trong hai tên đổi (khóa khác)."""
@@ -735,7 +735,7 @@ class DoiChieuGiu(Base):
     luc: Mapped[datetime] = _timestamp_column()
 
 
-class DonMo(CoPhienBan, Base):
+class OpenForm(Versioned, Base):
     """Đơn đang mở trên trang Nhập đơn của app máy tính (Nơi làm = Máy chủ trung tâm) — thay phiên đơn của máy chủ 8510 (may_chu/don.py):
     điện thoại (phiên của CÙNG người dùng, ghép bằng mã) gửi ảnh mặt trước / mặt sau CCCD và chữ ký vào đây, app máy tính tải ảnh gốc về
     xử lý (cắt thẻ, đọc QR — may_chu/don.py trên máy) rồi ghi lại kết quả để điện thoại hiện. `anh`: {loại: {tep_id, sha256, luc}} (ảnh
@@ -754,7 +754,7 @@ class DonMo(CoPhienBan, Base):
 
 
 # ------------------------------------------------------------------------------------------------------------ ghép điện thoại bằng mã
-class MaGhep(Base):
+class PairingCode(Base):
     """Mã ghép một lần (mã QR trên trang Tiếp nhận / Nhập đơn của app đã đăng nhập): điện thoại đổi mã lấy phiên CỦA CHÍNH người tạo mã,
     không cần đăng nhập Google trên điện thoại. Chỉ giữ sha256 của mã; hạn ngắn, dùng một lần."""
     __tablename__ = 'ma_ghep'
@@ -771,7 +771,7 @@ class MaGhep(Base):
     muc_dich: Mapped[str] = mapped_column(String(20), nullable=False, server_default='dien_thoai')
 
 
-class TepTaiLen(Base):
+class UploadedFile(Base):
     """Tệp mà người của địa bàn đã TẢI LÊN qua PUT /api/v1/dia-ban/{id}/tep/{sha256} (gửi đủ nội dung — chứng minh có tệp). Lưu đơn / ký bù
     chỉ nhận sha256 đã tải lên ở đúng địa bàn đó: biết sha256 của một tệp địa bàn khác (ảnh CCCD…) cũng không gắn được vào đơn của mình rồi
     tải về; `tep/thieu` báo thiếu mọi tệp chưa tải lên ở địa bàn này, kể cả khi kho đã có (không lộ kho có tệp gì). Khác bảng tep_dia_ban
@@ -789,7 +789,7 @@ class TepTaiLen(Base):
 # Thứ trước 23/11/2026 giữ trong bộ nhớ tiến trình API (docs/may-chu-trung-tam.md mục 11). Bảng UNLOGGED: PostgreSQL chết đột ngột thì
 # trống, như máy chủ khởi động lại trước kia. Không khóa ngoại: dòng tự hết hạn, không giữ khóa dòng của bảng nghiệp vụ. Giờ ghi bằng
 # clock_timestamp() (now() đứng yên suốt một giao dịch).
-class DangLam(Base):
+class Presence(Base):
     """Ai đang mở hồ sơ nào ở trang Rà soát OCR (trung_tam/dang_lam.py): mỗi tab trình duyệt một dòng."""
     __tablename__ = 'dang_lam'
     __table_args__ = {'prefixes': ['UNLOGGED']}
@@ -826,7 +826,7 @@ class Tripod(Base):
     lenh_loi: Mapped[str] = mapped_column(Text, nullable=False, server_default='')
 
 
-class VeTai(Base):
+class DownloadTicket(Base):
     """Vé tải (trung_tam/ve_tai.py) — dùng được nhiều lần tới hết hạn; chỉ giữ sha256 của vé."""
     __tablename__ = 've_tai'
     __table_args__ = {'prefixes': ['UNLOGGED']}
@@ -836,7 +836,7 @@ class VeTai(Base):
     het_han_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-class GopKetQuaSo(Base):
+class MergeLedgerResult(Base):
     """Kết quả so sánh của một lần nạp gộp (gop_nap_bang.token) chờ người dùng bấm Ghi — routers/ra_soat_chia_gop.py."""
     __tablename__ = 'gop_ket_qua_so'
     __table_args__ = {'prefixes': ['UNLOGGED']}
@@ -845,7 +845,7 @@ class GopKetQuaSo(Base):
     tao_luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-class SheetNho(Base):
+class SheetCache(Base):
     """Google Sheet cố định đã biết (trung_tam/bao_cao_drive.py): khoa = thuộc tính nhận ra loại Sheet, dau = dấu bản đã đưa lên."""
     __tablename__ = 'sheet_nho'
     __table_args__ = {'prefixes': ['UNLOGGED']}
@@ -856,7 +856,7 @@ class SheetNho(Base):
     luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-class PhanLoaiDaMo(Base):
+class OpenedClassification(Base):
     """Phiên Bước 1 đã có người bấm Mở danh sách phân loại — luồng nền giữ Google Sheet của nó theo kịp quy chủ (phan_loai_sheet.py)."""
     __tablename__ = 'phan_loai_da_mo'
     __table_args__ = {'prefixes': ['UNLOGGED']}
@@ -865,7 +865,7 @@ class PhanLoaiDaMo(Base):
     luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-class GioiHanDangNhap(Base):
+class LoginRateLimit(Base):
     """Các lần gọi một tuyến đăng nhập từ một IP còn trong cửa sổ giới hạn tần suất (trung_tam/bao_mat.thu; trước 28/11/2026 ở bộ nhớ
     tiến trình); luc = lần ghi gần nhất (dọn dòng đã ra khỏi cửa sổ — chỉ mục: lượt dọn không quét cả bảng)."""
     __tablename__ = 'gioi_han_dang_nhap'
@@ -876,7 +876,7 @@ class GioiHanDangNhap(Base):
     luc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
 
 
-class SoDoTuyen(Base):
+class RouteMetrics(Base):
     """Số đo tuyệt đối của tiến trình cửa đang chạy, mỗi `<phương thức> <mẫu tuyến>` một dòng (PC-1, revision 25a9fd3e1aa9, 07/12/2026 — số đo của cửa xuống PostgreSQL, thay tệp TRUNG_TAM_SO_DO_TEP). Cửa xóa hết hàng cũ khi khởi động rồi ghi lại mỗi 60 giây."""
     __tablename__ = 'so_do_tuyen'
     tuyen: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -889,7 +889,7 @@ class SoDoTuyen(Base):
     cap_nhat: Mapped[datetime] = _timestamp_column()
 
 
-class SoDoMeta(Base):
+class RouteMetricsMeta(Base):
     """Hàng duy nhất (khóa `chinh`) nhận ra tiến trình cửa đang chạy: pid + giờ khởi động + số lần hết chỗ (PC-1, revision 25a9fd3e1aa9, 07/12/2026)."""
     __tablename__ = 'so_do_meta'
     khoa: Mapped[str] = mapped_column(Text, primary_key=True)
@@ -899,7 +899,7 @@ class SoDoMeta(Base):
     cap_nhat: Mapped[datetime] = _timestamp_column()
 
 
-class Kt1SoNgay(Base):
+class Kt1DailyCount(Base):
     """Bộ đếm lượt so của cửa Rust theo ngày (KT-1, #1073, migration sqlx 0010): mỗi (tuyến, ngày giờ Việt Nam, nguồn) một hàng,
     cửa cộng dồn sau mỗi lần so có kết luận; không xóa khi cửa khởi động lại (khác so_do_tuyen). nguon 'kiem_soat' = lượt tạo có
     kiểm soát mang header X-Banin-KT1, còn lại 'that' (riêng suc-khoe gồm cả health-check của Caddy)."""
@@ -914,16 +914,16 @@ class Kt1SoNgay(Base):
     cap_nhat: Mapped[datetime] = _timestamp_column()
 
 
-TRANG_THAI_VBDLIS_TIEN_DO = ('chua', 'tn', 'xong', 'hoan')     # ○ / ◐ / ✓ / ⏸ của extension (panel.js STAGE_TEXT)
+STATUS_VBDLIS_PROGRESS = ('chua', 'tn', 'xong', 'hoan')     # ○ / ◐ / ✓ / ⏸ của extension (panel.js STAGE_TEXT)
 
 
-class VbdlisTienDo(Base):
+class VbdlisProgress(Base):
     """Tiến độ VBDLIS theo TB đồng bộ lên máy chủ (Giai đoạn 4 phần server, 20/12/2026 — docs/ke-hoach-tich-hop-vbdlis.md):
     mỗi (địa bàn, đợt, số TB) một hàng, chỉ số TB / số biên nhận / trạng thái / giờ từng bước — KHÔNG cột tên, CCCD,
     địa chỉ hay chữ tự do (lý do tạm hoãn / cần xem của extension không lên máy chủ ở lát cắt này). Ghi đè chỉ khi
     `cap_nhat_luc` của bản gửi mới hơn bản đang giữ (routers/dia_ban.py), đẩy lại file cũ không kéo lùi tiến độ."""
     __tablename__ = 'vbdlis_tien_do'
-    __table_args__ = (_in_constraint('trang_thai', TRANG_THAI_VBDLIS_TIEN_DO), _in_constraint('nguon', ('extension',)),
+    __table_args__ = (_in_constraint('trang_thai', STATUS_VBDLIS_PROGRESS), _in_constraint('nguon', ('extension',)),
                       Index(None, 'dia_ban_id', 'dot', 'trang_thai'))
     dia_ban_id: Mapped[int] = mapped_column(ForeignKey('dia_ban.id', ondelete='CASCADE'), primary_key=True)
     dot: Mapped[str] = mapped_column(String(64), primary_key=True)

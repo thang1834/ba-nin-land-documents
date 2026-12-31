@@ -52,8 +52,8 @@ with open(os.environ['BANIN_THO_GHI_LENH'], 'a', encoding='utf-8') as f:
     f.write(json.dumps([a.replace(goc, '<goc>') if goc else a for a in lenh], ensure_ascii=False) + '\n')
 if kb == 'ocr':
     from trung_tam import so_sach as SS, ra_soat as RS
-    cfg, _, _ = SS.loi()
-    _, review = RS.loi()
+    cfg, _, _ = SS.error()
+    _, review = RS.error()
     goc = Path(goc)
     tho_ = json.loads((goc / '_tho.json').read_text(encoding='utf-8'))
     nguon = goc / tho_['thu_muc_nguon']
@@ -233,11 +233,11 @@ def chay_python(moi, argv):
     with pytest.MonkeyPatch.context() as mp:
         for k, v in moi.bien.items():
             mp.setenv(k, v)
-        mp.setattr(tho, 'THU_MUC_DOI_TEN', {})
-        mp.setattr(tho, 'CHU', {})
-        mp.setattr(tho, '_DEM_9ROUTER', {'luc': None, 'kq': None})
-        goc_chay = tho.chay_script
-        mp.setattr(tho, 'chay_script', lambda lenh, *a, **kw: goc_chay([str(moi.script), *lenh], *a, **kw))
+        mp.setattr(tho, 'RENAME_FOLDER', {})
+        mp.setattr(tho, 'OWNER_INFO', {})
+        mp.setattr(tho, '_COUNT_9_ROUTER', {'luc': None, 'kq': None})
+        goc_chay = tho.run_script
+        mp.setattr(tho, 'run_script', lambda lenh, *a, **kw: goc_chay([str(moi.script), *lenh], *a, **kw))
         return tho.main(['chay', *argv])
 
 
@@ -253,8 +253,8 @@ def _don(phien, engine_thu, url_thu, kho):
     phien.rollback()
     phien.expunge_all()
     http_that.don_bang(engine_thu, http_that.kiem_csdl_thu(url_thu))
-    shutil.rmtree(kho.goc, ignore_errors=True)
-    kho.goc.mkdir(parents=True)
+    shutil.rmtree(kho.root, ignore_errors=True)
+    kho.root.mkdir(parents=True)
 
 
 def _admin(vao):
@@ -270,13 +270,13 @@ def _khoa_tho(may_khach, admin):
 def _day_nguon(may_khach, admin, goc, tep):
     """Như test_may_tho._day_nguon, nhưng PDF đã có thì giữ (lượt sau cùng sha256 với lượt trước)."""
     gui = _gui(may_khach, admin)
-    assert day_len.day(gui, goc, MA_DB, [PHIEN_MAY], in_ra=lambda *_: None) == []
+    assert day_len.push(gui, goc, MA_DB, [PHIEN_MAY], in_ra=lambda *_: None) == []
     nguon = goc / 'data' / 'tinh_t' / 'xa_p' / 'dau_vao' / 'ho_so_quet' / 'Thôn A'
     for d, (n, mau) in tep.items():
         if not (nguon / d).is_file():
             _pdf(nguon / d, n, mau=mau)
     db_id = next(d['id'] for d in may_khach.get('/api/v1/dia-ban', headers=admin).json() if d['ma'] == MA_DB)
-    assert day_len.day_ho_so_quet(gui, db_id, goc, MA_DB, ['Thôn A'], in_ra=lambda *_: None) == []
+    assert day_len.push_scanned_dossier(gui, db_id, goc, MA_DB, ['Thôn A'], in_ra=lambda *_: None) == []
     return db_id
 
 
@@ -321,7 +321,7 @@ def _hai_ban(nhi_phan, tmp_path, phien, engine_thu, url_thu, kho, may_chu, chuan
 
 def test_ocr_python_rust_cung_yeu_cau_cung_ket_qua(nhi_phan, tmp_path, phien, may_khach, vao, engine_thu, url_thu, goc, kho,
                                                    may_chu_that):
-    _, review = RS.loi()
+    _, review = RS.error()
     tep = {'HS1/HS1-GCN.pdf': (2, 'white'), 'HS2-GCN.pdf': (1, 'red')}
     st = {}
 
@@ -337,9 +337,9 @@ def test_ocr_python_rust_cung_yeu_cau_cung_ket_qua(nhi_phan, tmp_path, phien, ma
         assert v['ket_qua']['ho_so'] == {'them': 1, 'sua': 0, 'khong_doi': 0, 'tai': 0, 'byte': 0}
         assert v['ket_qua']['nguon'] == {'bo': 1, 'them': 1, 'giu_cua_nguoi_khac': 0} and str(tmp_path) not in v['ket_qua']['nhat_ky']
         phien.expire_all()
-        dong = {b.ma_dong: b for b in RS.doc_bang(phien, viec['phien_ocr_id'], 'ra_soat.xlsx')}
+        dong = {b.ma_dong: b for b in RS.read_table(phien, viec['phien_ocr_id'], 'ra_soat.xlsx')}
         assert list(dong) == ['HS1#1', 'HS1#2', 'HS2#1'] and dong['HS1#2'].trang_thai == review.STATUS_REJECTED
-        assert list(HQ.doc(phien, st['db_id'], 'gcn', 'Thôn A')) == ['HS1/HS1-GCN.pdf', 'HS2/HS2-GCN.pdf']
+        assert list(HQ.read(phien, st['db_id'], 'gcn', 'Thôn A')) == ['HS1/HS1-GCN.pdf', 'HS2/HS2-GCN.pdf']
 
     (py, vet_py, lenh_py), (rs, vet_rs, lenh_rs) = _hai_ban(
         nhi_phan, tmp_path, phien, engine_thu, url_thu, kho, may_chu_that, chuan_bi, 'ocr', ['--loai', 'ocr', '--workers', '2',
@@ -397,7 +397,7 @@ def test_mat_viec_dung_ca_cay_tien_trinh(nhi_phan, tmp_path, phien, may_khach, v
         http_that.goi('POST', f'{may_chu_that}/api/v1/viec/{st["viec"]["id"]}/huy', headers=st['admin'], timeout=60)
 
     def kiem(viec):
-        assert phien.get(M.Viec, viec['id']).trang_thai == 'huy'
+        assert phien.get(M.Job, viec['id']).trang_thai == 'huy'
 
     vet, con = {}, {}
     for ban in ('python', 'rust'):
@@ -458,8 +458,8 @@ def test_doc_ban_do_python_rust(kich_ban, nhi_phan, tmp_path, phien, may_khach, 
         assert v['trang_thai'] == 'xong', v
         assert v['ket_qua']['tep'] == ['ban_do/bo_a/81.json'] and v['ket_qua']['to'] == {'them': 1, 'sua': 0, 'khong_doi': 0, 'loi': [], 'canh_bao_nham_so_thua': {'so': 0, 'ds': []}}
         phien.expire_all()
-        to = phien.execute(select(M.ToBanDo).join(M.BoBanDo, M.BoBanDo.id == M.ToBanDo.bo_id)
-                           .where(M.BoBanDo.dia_ban_id == st['db_id'])).scalar_one()
+        to = phien.execute(select(M.MapSheet).join(M.MapSet, M.MapSet.id == M.MapSheet.bo_id)
+                           .where(M.MapSet.dia_ban_id == st['db_id'])).scalar_one()
         assert (to.so_to, to.so_thua) == ('81', 2)
 
     (_, vet_py, lenh_py), (_, vet_rs, lenh_rs) = _hai_ban(nhi_phan, tmp_path, phien, engine_thu, url_thu, kho, may_chu_that,
@@ -487,7 +487,7 @@ def test_doi_ten_python_rust(nhi_phan, tmp_path, phien, may_khach, vao, engine_t
         if ban == 'rust':
             _don(phien, engine_thu, url_thu, kho)
         admin = _admin(vao)
-        db = M.DiaBan(ma='t/x', ten_tinh='T', ten_xa='X')
+        db = M.Locality(ma='t/x', ten_tinh='T', ten_xa='X')
         phien.add(db)
         phien.commit()
         khoa, tb_id = _khoa_tho(may_khach, admin)
@@ -545,7 +545,7 @@ def test_rust_dang_ky_cai_go_tu_chay_ten_thu(nhi_phan, phien, may_khach, vao, ma
     try:
         r = chay('dang-ky', '--may-chu', may_chu_that + '/', '--ten', 'Máy thợ thử Rust')
         assert r.returncode == 0 and f'mục "{dich}"' in r.stdout, r.stderr
-        khoa = day_len.doc_cred(dich)
+        khoa = day_len.read_cred(dich)
         assert khoa and may_khach.get('/api/v1/toi', headers={'Authorization': f'Bearer {khoa}'}).json()['thiet_bi']['ten'] == 'Máy thợ thử Rust'
         r = chay('cai-tu-chay', '--may-chu', may_chu_that, '--nghi', '7')
         assert r.returncode == 0, r.stderr
@@ -563,7 +563,7 @@ def test_rust_dang_ky_cai_go_tu_chay_ten_thu(nhi_phan, phien, may_khach, vao, ma
     finally:
         subprocess.run(['schtasks', '/Delete', '/TN', ten, '/F'], capture_output=True)
         _xoa_cred(dich)
-    assert day_len.doc_cred(dich) is None
+    assert day_len.read_cred(dich) is None
 
 
 def test_dang_ky_in_khoa_python_rust_cung_cau(nhi_phan, phien, may_khach, vao, may_chu_that):
@@ -585,7 +585,7 @@ def test_dang_ky_in_khoa_python_rust_cung_cau(nhi_phan, phien, may_khach, vao, m
         ra[ban] = [d.replace(khoa, '<khóa>').replace(f'in khóa {ban}', 'in khóa').replace(f'số {toi["thiet_bi"]["id"]})', 'số N)')
                    for d in dong]
     assert ra['py'] == ra['rs'] and len(ra['py']) == 3 and 'TRUNG_TAM_KHOA_THO' in ra['py'][2]
-    assert day_len.doc_cred(dich) is None
+    assert day_len.read_cred(dich) is None
 
 
 def test_rust_khoa_mot_ban_chung_voi_python_va_thieu_khoa(nhi_phan, monkeypatch, tmp_path, phien, may_khach, vao, may_chu_that):
@@ -593,7 +593,7 @@ def test_rust_khoa_mot_ban_chung_voi_python_va_thieu_khoa(nhi_phan, monkeypatch,
     khoa, _ = _khoa_tho(may_khach, admin)
     moi = Moi(tmp_path, 'mot_ban', 'ocr', khoa)
     monkeypatch.setenv('LOCALAPPDATA', moi.bien['LOCALAPPDATA'])
-    giu = tho.giu_mot_ban(may_chu_that)
+    giu = tho.keep_one_copy(may_chu_that)
     assert giu is not None
     r = chay_rust(nhi_phan, moi, ['--may-chu', may_chu_that, '--mot-lan', '--loai', 'doc_ban_do'])
     assert (r.returncode, r.stderr.strip()) == (1, 'Máy này đang chạy một máy thợ khác cho máy chủ này — không chạy bản thứ hai.')

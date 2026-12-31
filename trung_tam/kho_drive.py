@@ -40,8 +40,8 @@ thì dừng, báo.
      được CSDL thì bỏ bước này lượt đó. Có thư mục .ban_sao (máy quản trị kéo bản sao thứ hai — trien_khai/keo_ban_sao.py) thì tệp
      máy quản trị chưa nhận cũng giữ;
   3. bộ đệm vẫn quá trần (TRUNG_TAM_KHO_TEP_TRAN_GB, mặc định 20 GB): xóa tiếp tệp đã có dấu, kể cả việc còn dở, lâu không dùng nhất
-     trước (giờ sửa — KhoTep.mo đặt lại mỗi lần đọc), tới khi còn 90 % trần; tệp vừa dùng trong KEEP_RECENT_SECONDS không xóa.
-Tệp chưa có dấu không bao giờ bị xóa. Đọc lại tệp đã xóa → KhoTep.mo tải về từ Drive.
+     trước (giờ sửa — FileStore.open_file đặt lại mỗi lần đọc), tới khi còn 90 % trần; tệp vừa dùng trong KEEP_RECENT_SECONDS không xóa.
+Tệp chưa có dấu không bao giờ bị xóa. Đọc lại tệp đã xóa → FileStore.open_file tải về từ Drive.
 In một dòng JSON tóm tắt; tệp nào lỗi (hay Drive không trả lời) thì để lượt sau, vẫn thoát 0 — lỗi kéo dài thì `banin-van-hanh kiem-tra`
 báo (tệp chưa lên Drive quá CHAM_GIO giờ).
 
@@ -60,21 +60,21 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from trung_tam.kho_tep import THU_MUC_DAU, KhoTep
+from trung_tam.kho_tep import STAMP_FOLDER, FileStore
 
-TEN_GOC = 'Bá Nin — hệ thống (không sửa)'       # = van_hanh.TEN_GOC (test_kho_drive kiểm); trước 22/11/2026 'Bá Nin — sao lưu máy chủ'
+ROOT_NAME = 'Bá Nin — hệ thống (không sửa)'       # = van_hanh.TEN_GOC (test_kho_drive kiểm); trước 22/11/2026 'Bá Nin — sao lưu máy chủ'
 VAULT_FOLDER_NAME = 'kho_tep'
-CON_HE_THONG = ('csdl', VAULT_FOLDER_NAME)                # hai thư mục con của thư mục hệ thống
+SYSTEM_CHILD = ('csdl', VAULT_FOLDER_NAME)                # hai thư mục con của thư mục hệ thống
 INSTALLED_OPS_SCRIPT = Path('/opt/banin/van_hanh/van_hanh.py')       # bản cài riêng của trien_khai/van_hanh.py (cai_van_hanh.sh)
 DRIVE_SCOPES = ('https://www.googleapis.com/auth/drive.file',)
-SO_LUONG = 6
+COUNT = 6
 KEEP_RECENT_SECONDS = 24 * 3600
 DEFAULT_CAP_GB = 20.0
 KEEP_RATIO = 0.9                                    # dọn tới khi bộ đệm còn 90 % trần (không dọn lắt nhắt mỗi lượt)
-CHAM_GIO = 1                                     # van_hanh.kiem báo khi có tệp nằm trên đĩa quá chừng này giờ mà chưa lên Drive
+HOURLY_TOUCH = 1                                     # van_hanh.kiem báo khi có tệp nằm trên đĩa quá chừng này giờ mà chưa lên Drive
 
 
-def tao_drive(tep_token):
+def create_drive(token_file):
     """Hàm → DriveRest trên token tài khoản kho (mỗi lần gọi một phiên HTTP riêng — dùng mỗi luồng một cái). Đọc token lúc gọi, không
     lúc dựng app: token đọc không được chỉ làm hỏng việc tải tệp đã bị dọn, không làm API không chạy được. (Lúc máy chủ API khởi động,
     cau_hinh.py thử đọc tệp token và ghi một khối mức ERROR vào nhật ký khi không đọc được — vẫn không dừng.)"""
@@ -85,19 +85,19 @@ def tao_drive(tep_token):
         from google.auth.transport.requests import AuthorizedSession
         from google.oauth2.credentials import Credentials
         from kho.drive_rest import DriveRest
-        token_info = json.loads(Path(tep_token).read_text(encoding='utf-8'))
+        token_info = json.loads(Path(token_file).read_text(encoding='utf-8'))
         return DriveRest(AuthorizedSession(Credentials.from_authorized_user_info(token_info, DRIVE_SCOPES)))
     return create
 
 
-def tao_kho(cau_hinh):
-    """KhoTep theo cấu hình (None khi chưa đặt TRUNG_TAM_KHO_TEP); có token Drive thì kho tải được bản gốc từ Drive."""
-    if not cau_hinh.kho_tep:
+def create_store(config):
+    """FileStore theo cấu hình (None khi chưa đặt TRUNG_TAM_KHO_TEP); có token Drive thì kho tải được bản gốc từ Drive."""
+    if not config.file_store:
         return None
-    return KhoTep(cau_hinh.kho_tep, tao_drive(cau_hinh.kho_drive_token) if cau_hinh.kho_drive_token else None)
+    return FileStore(config.file_store, create_drive(config.drive_token) if config.drive_token else None)
 
 
-class LoiThuMucHeThong(Exception):
+class SystemFolderError(Exception):
     """Thư mục hệ thống trên Drive không như mong đợi (hai thư mục khớp, thư mục con bị đổi tên) — dừng, không đoán, không tạo thêm."""
 
 
@@ -108,54 +108,54 @@ def _create_folder(drive, name, parent_id=None):
     return drive.create(metadata, fields='id')['id']
 
 
-def goc_he_thong(drive):
+def system_root(drive):
     """(thư mục hệ thống {id, name} | None, các thư mục con của nó) — cùng cách tìm với van_hanh.goc_he_thong: thư mục mang thuộc tính
     banin_sao_luu không nằm trong thư mục banin_sao_luu nào khác, tên gì cũng được (tên cũ, tên mới, người dùng tự đổi). Có hai →
-    LoiThuMucHeThong: không chọn bừa, không tạo thêm."""
+    SystemFolderError: không chọn bừa, không tạo thêm."""
     folders = drive.files_list("mimeType = 'application/vnd.google-apps.folder' and trashed = false"
                        " and properties has { key='banin_sao_luu' and value='1' }", fields='id,name,parents', order_by='createdTime')
     folder_ids = {entry['id'] for entry in folders}
     root = [entry for entry in folders if not folder_ids.intersection(entry.get('parents') or ())]
     if len(root) > 1:
-        raise LoiThuMucHeThong('Drive có %d thư mục hệ thống (banin_sao_luu): %s — dừng, không chọn bừa; giữ lại thư mục đang có kho_tep, '
+        raise SystemFolderError('Drive có %d thư mục hệ thống (banin_sao_luu): %s — dừng, không chọn bừa; giữ lại thư mục đang có kho_tep, '
                                'bỏ thư mục kia rồi chạy lại' % (len(root), '; '.join(f'"{entry["name"]}" ({entry["id"]})' for entry in root)))
     if not root:
         return None, []
     return root[0], [entry for entry in folders if root[0]['id'] in (entry.get('parents') or ())]
 
 
-def thu_muc_kho(drive):
+def store_folder(drive):
     """id thư mục kho_tep trên Drive; chưa có thì tạo. Thư mục con lạ mà không thấy kho_tep (người dùng đổi tên?) → dừng, không tạo."""
-    root, children = goc_he_thong(drive)
+    root, children = system_root(drive)
     vault_folders = [entry for entry in children if entry['name'] == VAULT_FOLDER_NAME]
     if vault_folders:
         return vault_folders[0]['id']
-    unknown = [entry['name'] for entry in children if entry['name'] not in CON_HE_THONG]
+    unknown = [entry['name'] for entry in children if entry['name'] not in SYSTEM_CHILD]
     if unknown:
-        raise LoiThuMucHeThong(f'Không thấy thư mục {VAULT_FOLDER_NAME} trong "{root["name"]}" mà có thư mục lạ {unknown} — đổi lại tên cũ trên Drive; '
+        raise SystemFolderError(f'Không thấy thư mục {VAULT_FOLDER_NAME} trong "{root["name"]}" mà có thư mục lạ {unknown} — đổi lại tên cũ trên Drive; '
                                'không tạo thư mục thứ hai')
-    return _create_folder(drive, VAULT_FOLDER_NAME, root['id'] if root else _create_folder(drive, TEN_GOC))
+    return _create_folder(drive, VAULT_FOLDER_NAME, root['id'] if root else _create_folder(drive, ROOT_NAME))
 
 
-def doi_ten_he_thong(drive, thu=False):
+def rename_system(drive, thu=False):
     """Đổi tên tại chỗ thư mục hệ thống thành TEN_GOC → {id, ten_cu, ten_moi, da_doi}. Không có, có hai, hay không chứa kho_tep → dừng."""
-    root, children = goc_he_thong(drive)
+    root, children = system_root(drive)
     if root is None:
-        raise LoiThuMucHeThong('Drive chưa có thư mục hệ thống nào.')
+        raise SystemFolderError('Drive chưa có thư mục hệ thống nào.')
     if not any(entry['name'] == VAULT_FOLDER_NAME for entry in children):
-        raise LoiThuMucHeThong(f'Thư mục "{root["name"]}" ({root["id"]}) không có thư mục con {VAULT_FOLDER_NAME} — không đổi tên.')
-    should_rename = root['name'] != TEN_GOC and not thu
+        raise SystemFolderError(f'Thư mục "{root["name"]}" ({root["id"]}) không có thư mục con {VAULT_FOLDER_NAME} — không đổi tên.')
+    should_rename = root['name'] != ROOT_NAME and not thu
     if should_rename:
-        drive.update(root['id'], {'name': TEN_GOC}, fields='id')
-    return {'id': root['id'], 'ten_cu': root['name'], 'ten_moi': TEN_GOC, 'da_doi': should_rename}
+        drive.update(root['id'], {'name': ROOT_NAME}, fields='id')
+    return {'id': root['id'], 'ten_cu': root['name'], 'ten_moi': ROOT_NAME, 'da_doi': should_rename}
 
 
-def tep_tren_dia(kho):
+def file_on_disk(store):
     """{sha256: os.stat_result} của mọi tệp trong kho trên đĩa (<2>/<2>/<sha256>; bỏ thư mục dấu, tên tạm, thư mục tải dở)."""
     files = {}
-    if not kho.goc.is_dir():
+    if not store.root.is_dir():
         return files
-    for level1 in os.scandir(kho.goc):
+    for level1 in os.scandir(store.root):
         if not level1.is_dir() or level1.name.startswith('.') or len(level1.name) != 2:
             continue
         for level2 in os.scandir(level1.path):
@@ -167,16 +167,16 @@ def tep_tren_dia(kho):
     return files
 
 
-def chua_len(kho, tren_dia):
-    return sorted(sha for sha in tren_dia if not kho.dau(sha).is_file())
+def not_uploaded(store, on_land):
+    return sorted(sha for sha in on_land if not store.stamp_path(sha).is_file())
 
 
-def dua_len(kho, tao_dr, pending, in_ra=print, so_luong=SO_LUONG):
+def deploy(store, create_dr, pending, in_ra=print, count=COUNT):
     """Đưa các tệp `pending` (sha256, chưa có dấu) lên Drive và ghi dấu → (đã có sẵn trên Drive, vừa tải lên, số byte, [lỗi])."""
     if not pending:
         return 0, 0, 0, []
-    drive = tao_dr()
-    vault_folder_id = thu_muc_kho(drive)
+    drive = create_dr()
+    vault_folder_id = store_folder(drive)
     on_drive = {}
     for entry in drive.files_list(f"'{vault_folder_id}' in parents and trashed = false", fields='id,name,sha256Checksum'):
         if entry.get('sha256Checksum') == entry['name']:
@@ -184,7 +184,7 @@ def dua_len(kho, tao_dr, pending, in_ra=print, so_luong=SO_LUONG):
     already_there, to_upload = 0, []
     for sha in pending:
         if sha in on_drive:
-            kho.ghi_dau(sha, on_drive[sha])
+            store.write_stamp(sha, on_drive[sha])
             already_there += 1
         else:
             to_upload.append(sha)
@@ -192,8 +192,8 @@ def dua_len(kho, tao_dr, pending, in_ra=print, so_luong=SO_LUONG):
 
     def upload_one(sha):
         if not hasattr(thread_local, 'dr'):
-            thread_local.dr = tao_dr()
-        file_path = kho.duong(sha)
+            thread_local.dr = create_dr()
+        file_path = store.path_of(sha)
         try:
             entry = thread_local.dr.upload(file_path, {'name': sha, 'parents': [vault_folder_id], 'properties': {'loai': 'kho_tep'}},
                                  mime='application/octet-stream', fields='id,sha256Checksum')
@@ -203,11 +203,11 @@ def dua_len(kho, tao_dr, pending, in_ra=print, so_luong=SO_LUONG):
             return 0, f'{sha[:12]}…: {error}'
         if entry.get('sha256Checksum') != sha:
             return 0, f'{sha[:12]}…: Drive nhận lệch nội dung (tệp trên đĩa hỏng?)'
-        kho.ghi_dau(sha, entry['id'])
+        store.write_stamp(sha, entry['id'])
         return file_path.stat().st_size, None
 
     total, errors, uploaded = 0, [], 0
-    with ThreadPoolExecutor(so_luong) as executor:
+    with ThreadPoolExecutor(count) as executor:
         for size, error_message in executor.map(upload_one, to_upload):
             total += size
             if error_message:
@@ -219,21 +219,21 @@ def dua_len(kho, tao_dr, pending, in_ra=print, so_luong=SO_LUONG):
     return already_there, uploaded, total, errors
 
 
-def don_bo_dem(kho, tren_dia, tran_byte, giu_gan_giay=KEEP_RECENT_SECONDS, bay_gio=None):
+def clean_cache(store, on_land, cap_byte, keep_attach_seconds=KEEP_RECENT_SECONDS, now=None):
     """Bộ đệm quá trần → xóa tệp đã có dấu, lâu không dùng nhất trước, tới khi còn KEEP_RATIO × trần → (số tệp xóa, số byte xóa, tổng còn)."""
-    total = sum(st.st_size for st in tren_dia.values())
-    if tran_byte <= 0 or total <= tran_byte:
+    total = sum(st.st_size for st in on_land.values())
+    if cap_byte <= 0 or total <= cap_byte:
         return 0, 0, total
-    bay_gio = time.time() if bay_gio is None else bay_gio
-    target = tran_byte * KEEP_RATIO
+    now = time.time() if now is None else now
+    target = cap_byte * KEEP_RATIO
     count, deleted_bytes = 0, 0
-    for sha, st in sorted(tren_dia.items(), key=lambda x: x[1].st_mtime):
+    for sha, st in sorted(on_land.items(), key=lambda x: x[1].st_mtime):
         if total <= target:
             break
-        if bay_gio - st.st_mtime < giu_gan_giay or not kho.dau(sha).is_file():
+        if now - st.st_mtime < keep_attach_seconds or not store.stamp_path(sha).is_file():
             continue
         try:
-            kho.duong(sha).unlink()
+            store.path_of(sha).unlink()
         except FileNotFoundError:
             continue
         total -= st.st_size
@@ -242,7 +242,7 @@ def don_bo_dem(kho, tren_dia, tran_byte, giu_gan_giay=KEEP_RECENT_SECONDS, bay_g
     return count, deleted_bytes, total
 
 
-def tep_can_giu(ket_noi):
+def file_to_keep(connection):
     """{sha256} tệp của việc còn dở — luôn giữ trên đĩa máy chủ để mở nhanh (người dùng chốt 18/11/2026):
     - bản quét GCN chưa OCR: thư mục đầu của đường dẫn (<Mã>/…) chưa thành hồ sơ của phiên OCR nào cùng địa bàn; bản quét đơn (ddk) giữ
       hết — tên thư mục đơn không phải mã hồ sơ, không biết đơn nào đã OCR;
@@ -250,7 +250,7 @@ def tep_can_giu(ket_noi):
     - ảnh hồ sơ tiếp nhận chưa chuyển (mọi trạng thái trừ da_chuyen, huy); tệp của đơn đã lưu chưa chuyển; ảnh của đơn đang mở.
     Tệp còn ở một chỗ cần giữ thì giữ (một nội dung có thể vừa là bản quét vừa là PDF hồ sơ)."""
     from sqlalchemy import text
-    return {row[0] for row in ket_noi.execute(text(_KEEP_SQL))}
+    return {row[0] for row in connection.execute(text(_KEEP_SQL))}
 
 
 _KEEP_SQL = """
@@ -275,20 +275,20 @@ select t.sha256 from tep t where t.id in (
 """
 
 
-def don_da_xong(kho, tren_dia, giu, giu_gan_giay=KEEP_RECENT_SECONDS, bay_gio=None):
+def clean_done(store, on_land, keep, keep_attach_seconds=KEEP_RECENT_SECONDS, now=None):
     """Xóa khỏi đĩa tệp đã lên Drive mà không thuộc việc còn dở (`giu` — tep_can_giu) và không ai mở trong `giu_gan_giay` →
     (số tệp xóa, số byte xóa, {sha256: stat} còn lại). Không phụ thuộc trần: hồ sơ đã kiểm xong rời đĩa ngay khi hết hạn giữ gần.
     Máy quản trị đã kéo bản sao thứ hai (thư mục .ban_sao — KT-7): tệp máy quản trị chưa nhận cũng giữ, tới lượt kéo đêm sau."""
-    bay_gio = time.time() if bay_gio is None else bay_gio
-    awaiting_pull = kho.giu_cho_ban_sao()
+    now = time.time() if now is None else now
+    awaiting_pull = store.hold_backup_slot()
     remaining, count, deleted_bytes = {}, 0, 0
-    for sha, st in tren_dia.items():
-        if (sha in giu or bay_gio - st.st_mtime < giu_gan_giay or not kho.dau(sha).is_file()
-                or (awaiting_pull and not kho.da_keo(sha))):
+    for sha, st in on_land.items():
+        if (sha in keep or now - st.st_mtime < keep_attach_seconds or not store.stamp_path(sha).is_file()
+                or (awaiting_pull and not store.pulled(sha))):
             remaining[sha] = st
             continue
         try:
-            kho.duong(sha).unlink()
+            store.path_of(sha).unlink()
         except FileNotFoundError:
             continue
         count += 1
@@ -296,20 +296,20 @@ def don_da_xong(kho, tren_dia, giu, giu_gan_giay=KEEP_RECENT_SECONDS, bay_gio=No
     return count, deleted_bytes, remaining
 
 
-def dong_bo(kho, tao_dr, tran_byte, giu=None, in_ra=print):
+def sync(store, create_dr, cap_byte, keep=None, in_ra=print):
     """giu: {sha256} của việc còn dở (tep_can_giu) — có thì dọn mọi tệp đã xong trước, rồi mới xét trần; None (không đọc được CSDL) thì
     chỉ dọn theo trần như trước."""
     started_at = time.monotonic()
-    tren_dia = tep_tren_dia(kho)
-    pending = chua_len(kho, tren_dia)
-    already_there, uploaded_count, uploaded_bytes, errors = dua_len(kho, tao_dr, pending, in_ra)
-    tren_dia = tep_tren_dia(kho)
+    on_land = file_on_disk(store)
+    pending = not_uploaded(store, on_land)
+    already_there, uploaded_count, uploaded_bytes, errors = deploy(store, create_dr, pending, in_ra)
+    on_land = file_on_disk(store)
     deleted_done, deleted_done_bytes = 0, 0
-    if giu is not None:
-        deleted_done, deleted_done_bytes, tren_dia = don_da_xong(kho, tren_dia, giu)
-    deleted_over_cap, deleted_over_cap_bytes, remaining = don_bo_dem(kho, tren_dia, tran_byte)
-    result = {'tren_dia': len(tren_dia) - deleted_over_cap, 'byte_tren_dia': remaining, 'chua_len': len(pending), 'co_san_tren_drive': already_there, 'tai_len': uploaded_count,
-          'byte_tai_len': uploaded_bytes, 'can_giu': None if giu is None else len(giu.intersection(tren_dia)),
+    if keep is not None:
+        deleted_done, deleted_done_bytes, on_land = clean_done(store, on_land, keep)
+    deleted_over_cap, deleted_over_cap_bytes, remaining = clean_cache(store, on_land, cap_byte)
+    result = {'tren_dia': len(on_land) - deleted_over_cap, 'byte_tren_dia': remaining, 'chua_len': len(pending), 'co_san_tren_drive': already_there, 'tai_len': uploaded_count,
+          'byte_tai_len': uploaded_bytes, 'can_giu': None if keep is None else len(keep.intersection(on_land)),
           'xoa_da_xong': deleted_done, 'byte_xoa_da_xong': deleted_done_bytes, 'xoa_khoi_dia': deleted_over_cap, 'byte_xoa': deleted_over_cap_bytes, 'loi': errors,
           'giay': round(time.monotonic() - started_at, 1)}
     return result
@@ -318,10 +318,10 @@ def dong_bo(kho, tao_dr, tran_byte, giu=None, in_ra=print):
 _SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
 
 
-def dau_tren_dia(kho):
+def stamp_on_disk(store):
     """({sha256: id Drive ghi trong dấu}, [đường dẫn dấu không hợp lệ]) — quét .drive/<2>/<2>/<sha256>. Dấu không hợp lệ: tên không
     phải sha256 đúng tiền tố thư mục, hay nội dung (id) rỗng / không đọc được; chỉ báo, không bao giờ tự xóa."""
-    root = kho.goc / THU_MUC_DAU
+    root = store.root / STAMP_FOLDER
     markers, invalid = {}, []
     if not root.is_dir():
         return markers, invalid
@@ -351,31 +351,31 @@ def dau_tren_dia(kho):
 def _vault_folder_read_only(drive):
     """id thư mục kho_tep trên Drive, CHỈ ĐỌC: chưa có thư mục hệ thống / kho_tep thì dừng báo — không tạo (khác thu_muc_kho).
     don-dau-chet dựa vào liệt kê này để kết luận dấu chết; tạo thư mục trống rồi kết luận mọi dấu đều chết là xóa nhầm."""
-    root, children = goc_he_thong(drive)
+    root, children = system_root(drive)
     if root is None:
-        raise LoiThuMucHeThong('Drive chưa có thư mục hệ thống nào — không kết luận được dấu chết; dừng, không xóa gì.')
+        raise SystemFolderError('Drive chưa có thư mục hệ thống nào — không kết luận được dấu chết; dừng, không xóa gì.')
     vault_folders = [entry for entry in children if entry['name'] == VAULT_FOLDER_NAME]
     if not vault_folders:
-        raise LoiThuMucHeThong(f'Thư mục hệ thống "{root["name"]}" không có thư mục con {VAULT_FOLDER_NAME} — không kết luận được dấu chết; '
+        raise SystemFolderError(f'Thư mục hệ thống "{root["name"]}" không có thư mục con {VAULT_FOLDER_NAME} — không kết luận được dấu chết; '
                                'dừng, không xóa gì, không tạo thư mục.')
     return vault_folders[0]['id']
 
 
-def _backup_markers(kho, target, marker_count):
+def _backup_markers(store, target, marker_count):
     """Nén toàn bộ .drive/ thành .tar.gz ở `target` (chưa tồn tại) rồi mở lại đếm tệp dấu trong bản sao; lệch → xóa bản sao dở, dừng.
     Ghi qua tệp tạm cùng thư mục rồi đổi tên, để bản sao dở không trông như bản sao xong."""
     target = Path(target)
     if target.exists():
-        raise LoiThuMucHeThong(f'Đường dẫn sao lưu {target} đã tồn tại — không ghi đè; chọn đường dẫn khác.')
+        raise SystemFolderError(f'Đường dẫn sao lưu {target} đã tồn tại — không ghi đè; chọn đường dẫn khác.')
     target.parent.mkdir(parents=True, exist_ok=True)
     temp_path = target.with_name(target.name + '.tam')
     try:
         with tarfile.open(temp_path, 'w:gz') as archive:
-            archive.add(kho.goc / THU_MUC_DAU, arcname=THU_MUC_DAU)
+            archive.add(store.root / STAMP_FOLDER, arcname=STAMP_FOLDER)
         with tarfile.open(temp_path, 'r:gz') as archive:
             in_backup = sum(1 for member in archive.getmembers() if member.isfile())
         if in_backup < marker_count:
-            raise LoiThuMucHeThong(f'Bản sao .drive/ chỉ có {in_backup} tệp, ít hơn {marker_count} dấu hợp lệ — dừng, không xóa gì.')
+            raise SystemFolderError(f'Bản sao .drive/ chỉ có {in_backup} tệp, ít hơn {marker_count} dấu hợp lệ — dừng, không xóa gì.')
         os.replace(temp_path, target)
     except BaseException:
         temp_path.unlink(missing_ok=True)
@@ -383,7 +383,7 @@ def _backup_markers(kho, target, marker_count):
     return target
 
 
-def don_dau_chet(kho, tao_dr, xoa=False, xac_nhan='', sao_luu=None, bay_gio=None):
+def clean_dead_stamp(store, create_dr, delete=False, confirm='', backup=None, now=None):
     """Liệt kê (mặc định) hay xóa dấu .drive/ chết: sha không còn trong kho_tep trên Drive (tên = sha256 = sha256Checksum), hay id
     trong dấu lệch id của tệp đang có trên Drive (mở tệp theo id cũ sẽ hỏng; xóa dấu để dong-bo ghi lại / tải lại).
 
@@ -391,45 +391,45 @@ def don_dau_chet(kho, tao_dr, xoa=False, xac_nhan='', sao_luu=None, bay_gio=None
     .drive/ (sao_luu, mặc định <gốc kho>/.drive-sao-luu-<ngày giờ>.tar.gz) và kiểm bản sao. Liệt kê Drive rỗng mà vẫn có dấu →
     dừng (nghi sai tài khoản / thư mục / phạm vi token) thay vì kết luận mọi dấu đều chết. Không đụng tệp dữ liệu, không ghi Drive.
     Trả dict tóm tắt kèm danh_sach_dau_chet (sha, xếp thứ tự) và cau_xac_nhan cần gõ nếu muốn xóa."""
-    drive = tao_dr()
+    drive = create_dr()
     vault_folder_id = _vault_folder_read_only(drive)
     on_drive = {}
     for entry in drive.files_list(f"'{vault_folder_id}' in parents and trashed = false", fields='id,name,sha256Checksum'):
         if entry.get('sha256Checksum') == entry['name'] and _SHA256_RE.match(entry['name'] or ''):
             on_drive.setdefault(entry['name'], entry['id'])
-    markers, invalid = dau_tren_dia(kho)
+    markers, invalid = stamp_on_disk(store)
     if markers and not on_drive:
-        raise LoiThuMucHeThong(f'Thư mục {VAULT_FOLDER_NAME} trên Drive liệt kê được 0 tệp mà đĩa có {len(markers)} dấu — nghi sai tài khoản / '
+        raise SystemFolderError(f'Thư mục {VAULT_FOLDER_NAME} trên Drive liệt kê được 0 tệp mà đĩa có {len(markers)} dấu — nghi sai tài khoản / '
                                'thư mục / phạm vi token; dừng, không xóa gì.')
     dead = sorted(sha for sha, marker_id in markers.items() if on_drive.get(sha) != marker_id)
     mismatched_ids = [sha for sha in dead if sha in on_drive]
-    tren_dia = tep_tren_dia(kho)
-    result = {'che_do': 'xoa' if xoa else 'thu', 'tong_dau': len(markers), 'dau_khong_hop_le': len(invalid),
+    on_land = file_on_disk(store)
+    result = {'che_do': 'xoa' if delete else 'thu', 'tong_dau': len(markers), 'dau_khong_hop_le': len(invalid),
           'tep_tren_drive': len(on_drive), 'dau_song': len(markers) - len(dead), 'dau_chet': len(dead),
           'dau_chet_lech_id': len(mismatched_ids),
-          'dau_chet_con_tep_tren_dia': sum(1 for sha in dead if sha in tren_dia),
-          'dau_chet_chi_con_dau': sum(1 for sha in dead if sha not in tren_dia),
+          'dau_chet_con_tep_tren_dia': sum(1 for sha in dead if sha in on_land),
+          'dau_chet_chi_con_dau': sum(1 for sha in dead if sha not in on_land),
           'danh_sach_dau_chet': dead, 'cau_xac_nhan': f'XOA {len(dead)} DAU CHET',
           'sao_luu': None, 'da_xoa': 0}
-    if not xoa:
-        if sao_luu:                                     # chạy thử vẫn sao lưu được khi chỉ rõ đường dẫn; mặc định không ghi gì
-            result['sao_luu'] = str(_backup_markers(kho, sao_luu, len(markers)))
+    if not delete:
+        if backup:                                     # chạy thử vẫn sao lưu được khi chỉ rõ đường dẫn; mặc định không ghi gì
+            result['sao_luu'] = str(_backup_markers(store, backup, len(markers)))
         return result
-    if xac_nhan != result['cau_xac_nhan']:
-        raise LoiThuMucHeThong(f'Chưa xóa gì: --xac-nhan phải đúng "{result["cau_xac_nhan"]}" (số dấu chết của lượt này); '
+    if confirm != result['cau_xac_nhan']:
+        raise SystemFolderError(f'Chưa xóa gì: --xac-nhan phải đúng "{result["cau_xac_nhan"]}" (số dấu chết của lượt này); '
                                'chạy không --xoa trước để liệt kê rồi mới quyết.')
     if not dead:
         return result
-    if sao_luu is None:
-        timestamp = time.strftime('%Y%m%d-%H%M%S', time.localtime(bay_gio))
-        sao_luu = kho.goc / f'{THU_MUC_DAU}-sao-luu-{timestamp}.tar.gz'
-    result['sao_luu'] = str(_backup_markers(kho, sao_luu, len(markers)))
+    if backup is None:
+        timestamp = time.strftime('%Y%m%d-%H%M%S', time.localtime(now))
+        backup = store.root / f'{STAMP_FOLDER}-sao-luu-{timestamp}.tar.gz'
+    result['sao_luu'] = str(_backup_markers(store, backup, len(markers)))
     for sha in dead:
         # quét lại từng dấu ngay trước khi xóa: dấu vừa được ghi lại (id đổi) từ lúc liệt kê thì để yên, lượt sau xét lại
-        if kho.id_drive(sha) != markers[sha]:
+        if store.drive_id(sha) != markers[sha]:
             continue
         try:
-            kho.dau(sha).unlink()
+            store.stamp_path(sha).unlink()
             result['da_xoa'] += 1
         except FileNotFoundError:
             pass
@@ -437,22 +437,22 @@ def don_dau_chet(kho, tao_dr, xoa=False, xac_nhan='', sao_luu=None, bay_gio=None
 
 
 
-def danh_dau_lai(kho, tao_dr):
+def remark(store, create_dr):
     """Ghi dấu cho mọi tệp kho có trên Drive (tên = sha256 = sha256Checksum) → (số tệp trên Drive, số dấu mới ghi)."""
-    drive = tao_dr()
-    vault_folder_id = thu_muc_kho(drive)
+    drive = create_dr()
+    vault_folder_id = store_folder(drive)
     total, new_markers = 0, 0
     for entry in drive.files_list(f"'{vault_folder_id}' in parents and trashed = false", fields='id,name,sha256Checksum'):
         if entry.get('sha256Checksum') != entry['name']:
             continue
         total += 1
-        if kho.id_drive(entry['name']) is None:
-            kho.ghi_dau(entry['name'], entry['id'])
+        if store.drive_id(entry['name']) is None:
+            store.write_stamp(entry['name'], entry['id'])
             new_markers += 1
     return total, new_markers
 
 
-def chay_rust(argv, lenh='kho-drive'):
+def run_rust(argv, command='kho-drive'):
     """BANIN_LENH_RUST có `lenh` (kho-drive; drive-sheet — lượt nền Sheet sổ theo dõi / phân loại) và có nhị phân: chạy
     `banin-may-chu kho-drive <argv>` → mã thoát; None khi tắt, thiếu nhị phân, không chạy được hay bản Rust nhường (lenh_rust.CODE_YIELD)
     — bản Python chạy cả lượt."""
@@ -463,12 +463,12 @@ def chay_rust(argv, lenh='kho-drive'):
     import subprocess
 
     import lenh_rust
-    binary_path = lenh_rust.second_part(lenh)
+    binary_path = lenh_rust.second_part(command)
     if not binary_path:
         return None
     server_binary = Path(binary_path).with_name('banin-may-chu' + ('.exe' if os.name == 'nt' else ''))
     if not server_binary.is_file():
-        logging.getLogger('lenh_rust').warning('BANIN_LENH_RUST bật %s nhưng không có %s — chạy bản Python', lenh, server_binary)
+        logging.getLogger('lenh_rust').warning('BANIN_LENH_RUST bật %s nhưng không có %s — chạy bản Python', command, server_binary)
         return None
     try:
         exit_code = subprocess.run([str(server_binary), 'kho-drive', *argv]).returncode
@@ -480,7 +480,7 @@ def chay_rust(argv, lenh='kho-drive'):
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
-    if argv[:1] in (['dong-bo'], ['muc-luc']) and (exit_code := chay_rust(argv)) is not None:
+    if argv[:1] in (['dong-bo'], ['muc-luc']) and (exit_code := run_rust(argv)) is not None:
         return exit_code
     parser = argparse.ArgumentParser(prog='python -m trung_tam.kho_drive', description='Kho tệp: bản gốc trên Drive, đĩa là bộ đệm')
     subparsers = parser.add_subparsers(dest='lenh', required=True)
@@ -490,7 +490,7 @@ def main(argv=None):
     index_cmd = subparsers.add_parser('muc-luc', help='dựng / cập nhật thư mục "Bá Nin — Dữ liệu" (lối tắt tên thật) trên Drive')
     index_cmd.add_argument('--thu', action='store_true', help='chỉ in số mục sẽ thêm / dời / bỏ, không ghi gì lên Drive')
     subparsers.add_parser('ban-giao', help='chép báo cáo Bước 5 vừa xuất vào thư mục "Bàn giao tự động — <xã>" trên Drive')
-    rename_cmd = subparsers.add_parser('doi-ten-he-thong', help=f'đổi tên thư mục hệ thống trên Drive thành "{TEN_GOC}" (chạy tay, một lần)')
+    rename_cmd = subparsers.add_parser('doi-ten-he-thong', help=f'đổi tên thư mục hệ thống trên Drive thành "{ROOT_NAME}" (chạy tay, một lần)')
     rename_cmd.add_argument('--thu', action='store_true', help='chỉ in thư mục hệ thống tìm thấy, không đổi tên')
     dead_cmd = subparsers.add_parser('don-dau-chet', help='liệt kê dấu .drive/ chết (mặc định chỉ liệt kê); xóa chỉ khi --xoa kèm --xac-nhan đúng số')
     dead_cmd.add_argument('--liet-ke', action='store_true', help='in kèm danh sách đầy đủ sha của dấu chết (mặc định chỉ in 20 sha đầu)')
@@ -500,78 +500,78 @@ def main(argv=None):
     dead_cmd.add_argument('--xac-nhan', default='', metavar='"XOA <số> DAU CHET"',
                    help='câu xác nhận đúng số dấu chết của lượt liệt kê, vd "XOA 19499 DAU CHET"')
     args = parser.parse_args(argv)
-    from trung_tam.cau_hinh import CauHinh
-    config = CauHinh.tu_moi_truong()
-    if not config.kho_tep:
+    from trung_tam.cau_hinh import Config
+    config = Config.from_env()
+    if not config.file_store:
         raise SystemExit('Chưa đặt TRUNG_TAM_KHO_TEP.')
-    if not config.kho_drive_token:
+    if not config.drive_token:
         raise SystemExit('Chưa đặt TRUNG_TAM_KHO_DRIVE_TOKEN (token Drive của tài khoản kho) — kho tệp chỉ ở trên đĩa.')
-    kho = KhoTep(config.kho_tep)
-    tao_dr = tao_drive(config.kho_drive_token)
+    store = FileStore(config.file_store)
+    create_dr = create_drive(config.drive_token)
     if args.lenh == 'don-dau-chet':
         try:
-            result = don_dau_chet(kho, tao_dr, xoa=args.xoa, xac_nhan=args.xac_nhan, sao_luu=args.sao_luu)
-        except LoiThuMucHeThong as error:
+            result = clean_dead_stamp(store, create_dr, delete=args.xoa, confirm=args.xac_nhan, backup=args.sao_luu)
+        except SystemFolderError as error:
             raise SystemExit(str(error)) from None
         if not args.liet_ke:
             result['danh_sach_dau_chet'] = result['danh_sach_dau_chet'][:20]
         print(json.dumps(result, ensure_ascii=False), flush=True)
         return 0
     if args.lenh == 'danh-dau-lai':
-        total, new_markers = danh_dau_lai(kho, tao_dr)
+        total, new_markers = remark(store, create_dr)
         print(json.dumps({'tren_drive': total, 'dau_moi': new_markers}, ensure_ascii=False), flush=True)
         return 0
     if args.lenh == 'doi-ten-he-thong':
-        if not args.thu and INSTALLED_OPS_SCRIPT.is_file() and TEN_GOC not in INSTALLED_OPS_SCRIPT.read_text(encoding='utf-8'):
+        if not args.thu and INSTALLED_OPS_SCRIPT.is_file() and ROOT_NAME not in INSTALLED_OPS_SCRIPT.read_text(encoding='utf-8'):
             raise SystemExit(f'{INSTALLED_OPS_SCRIPT} là bản cũ: chỉ tìm thư mục theo tên cũ, đổi tên bây giờ thì lượt sao lưu kế tiếp tạo thư mục '
                              'thứ hai. Chạy cai_van_hanh.sh của bản đang chạy rồi đổi tên.')
         try:
-            result = doi_ten_he_thong(tao_dr(), args.thu)
-        except LoiThuMucHeThong as error:
+            result = rename_system(create_dr(), args.thu)
+        except SystemFolderError as error:
             raise SystemExit(str(error)) from None
         print(json.dumps(result, ensure_ascii=False), flush=True)
         return 0
     if args.lenh == 'muc-luc':
         from trung_tam import muc_luc_drive as INDEX
-        from trung_tam.csdl import tao_engine
-        engine = tao_engine(config.db_url)
+        from trung_tam.csdl import create_db_engine
+        engine = create_db_engine(config.db_url)
         try:
             with engine.connect() as connection:
-                tree, sheet_tree = INDEX.cay_mong_muon(connection), INDEX.sheet_mong_muon(connection)
+                tree, sheet_tree = INDEX.desired_tree(connection), INDEX.desired_sheet(connection)
         finally:
             engine.dispose()
         try:
-            result = INDEX.dong_bo_muc_luc(tao_dr, kho, tree, sheet_tree, thu=args.thu)
+            result = INDEX.sync_index(create_dr, store, tree, sheet_tree, thu=args.thu)
         except Exception as error:                   # Drive không trả lời: lượt sau làm lại
             result = {'loi': [f'{type(error).__name__}: {error}']}
         print(json.dumps(result, ensure_ascii=False), flush=True)
         return 0
     if args.lenh == 'ban-giao':
         from trung_tam import ban_giao_drive as HANDOVER
-        from trung_tam.csdl import tao_engine, tao_nha_may
-        engine = tao_engine(config.db_url)
+        from trung_tam.csdl import create_db_engine, create_factory
+        engine = create_db_engine(config.db_url)
         try:
-            result = HANDOVER.dong_bo(tao_nha_may(engine), tao_dr, KhoTep(config.kho_tep, tao_dr), in_ra=lambda s: print(s, flush=True))
+            result = HANDOVER.sync(create_factory(engine), create_dr, FileStore(config.file_store, create_dr), in_ra=lambda s: print(s, flush=True))
         except Exception as error:                   # CSDL không trả lời…: lượt sau làm lại
             result = {'loi': [f'{type(error).__name__}: {error}']}
         finally:
             engine.dispose()
         print(json.dumps(result, ensure_ascii=False), flush=True)
         return 0
-    cap_bytes = (args.tran_gb if args.tran_gb is not None else config.kho_tep_tran_gb) * 1e9
-    giu, db_errors = None, []
+    cap_bytes = (args.tran_gb if args.tran_gb is not None else config.file_store_cap_gb) * 1e9
+    keep, db_errors = None, []
     try:
-        from trung_tam.csdl import tao_engine
-        engine = tao_engine(config.db_url)
+        from trung_tam.csdl import create_db_engine
+        engine = create_db_engine(config.db_url)
         try:
             with engine.connect() as connection:
-                giu = tep_can_giu(connection)
+                keep = file_to_keep(connection)
         finally:
             engine.dispose()
     except Exception as error:                       # CSDL không trả lời: lượt này chỉ dọn theo trần (không bao giờ xóa nhầm việc còn dở)
         db_errors = [f'CSDL: {type(error).__name__}: {error}']
     try:
-        result = dong_bo(kho, tao_dr, cap_bytes, giu, in_ra=lambda s: print(s, flush=True))
+        result = sync(store, create_dr, cap_bytes, keep, in_ra=lambda s: print(s, flush=True))
         result['loi'] = db_errors + result['loi']
     except Exception as error:                       # Drive không trả lời…: lượt sau thử lại, kiem-tra báo nếu kéo dài
         result = {'loi': db_errors + [f'{type(error).__name__}: {error}']}

@@ -14,11 +14,11 @@ import pytest
 from sqlalchemy import select
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _ban_do, _nhi_phan, _phien
-from .test_cua_rust_ghi import GIO, B, _anh, _bo_dem, _dien, _gieo, _so_anh, _so_tra_loi, _tra_bo_dem, sessionmaker_
+from .test_cua_rust_ghi import GIO, GIO_PHUT, B, _anh, _bo_dem, _dien, _gieo, _so_anh, _so_tra_loi, _tra_bo_dem, sessionmaker_
 
 
 class May:
@@ -39,7 +39,7 @@ def may_nd(engine_thu, url_thu, tmp_path_factory):
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
     m = May()
     m.tm, m.engine, m.ten, m.kho = tm, engine_thu, http_that.kiem_csdl_thu(url_thu), tm / 'kho'
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     bo_dem_dau = _bo_dem(engine_thu)
@@ -84,41 +84,41 @@ def _gieo_nd(m):
         if f.is_file():
             f.unlink()
     with sessionmaker_(m) as p:
-        nd = {k: p.get(M.NguoiDung, c[f'id_{k}']) for k in ('admin', 'nv')}
-        db = [p.get(M.DiaBan, c[f'db{i}']) for i in range(5)]
+        nd = {k: p.get(M.User, c[f'id_{k}']) for k in ('admin', 'nv')}
+        db = [p.get(M.Locality, c[f'db{i}']) for i in range(5)]
         _ban_do(p, db, nd['admin'], nd['nv'])
-        nv3 = M.NguoiDung(email='nv3@gmail.com', ho_ten='Ba')
+        nv3 = M.User(email='nv3@gmail.com', ho_ten='Ba')
         p.add(nv3)
         p.flush()
-        p.add(M.QuyenDiaBan(nguoi_dung_id=nv3.id, dia_ban_id=db[0].id, vai='sua'))
+        p.add(M.LocalityPermission(nguoi_dung_id=nv3.id, dia_ban_id=db[0].id, vai='sua'))
         c['h']['nv3'] = {'Authorization': f'Bearer {_phien(p, nv3)["chuoi"]}'}
         # kho tệp: s1..s6 trên đĩa và đã tải lên ở db0; 'mat' đã tải lên nhưng không còn trong kho; 'khac' tải lên ở địa bàn khác
         for k, noi_dung in TEP.items():
-            t = M.Tep(sha256=S[k], co=len(noi_dung))
+            t = M.FileRecord(sha256=S[k], co=len(noi_dung))
             p.add(t)
             p.flush()
-            p.add(M.TepTaiLen(dia_ban_id=db[1 if k == 'khac' else 0].id, tep_id=t.id, nguoi_dung_id=nd['nv'].id))
+            p.add(M.UploadedFile(dia_ban_id=db[1 if k == 'khac' else 0].id, tep_id=t.id, nguoi_dung_id=nd['nv'].id))
             if k != 'mat':
                 f = m.kho / S[k][:2] / S[k][2:4] / S[k]
                 f.parent.mkdir(parents=True, exist_ok=True)
                 f.write_bytes(noi_dung)
-        td = [M.TheoDoiThua(dia_ban_id=db[0].id, tab='THEO DÕI', ma_to_thua=ma, thu_tu=i, gia_tri=gt, khoa_tim='', da_nop_gcn=False,
+        td = [M.ParcelTracking(dia_ban_id=db[0].id, tab='THEO DÕI', ma_to_thua=ma, thu_tu=i, gia_tri=gt, khoa_tim='', da_nop_gcn=False,
                             da_nop_don=False) for i, (ma, gt) in enumerate((
                                 ('1_1', {'Mã tờ-thửa': '1_1', 'Thông tin chủ': 'Nguyễn Văn Một', 'Ghi chú': 'cũ', 'Cột lạ': 'x'}),
                                 ('1_2', {'Mã tờ-thửa': '1_2', 'Tình trạng cấp GCN': 'Chưa cấp', 'Hồ sơ GCN/GT': 'AA 1'})))]
         p.add_all(td)
-        po = M.PhienOcr(dia_ban_id=db[0].id, ma='ocr_cu')
+        po = M.OcrSession(dia_ban_id=db[0].id, ma='ocr_cu')
         p.add(po)
         p.flush()
-        p.add(M.HoSo(phien_ocr_id=po.id, ma='BB 009'))
-        don = {k: M.DonDkdd(**{'dia_ban_id': db[0].id, 'ngay_luu': NGAY, 'nguoi_dung_id': nd['nv'].id, 'thon': 'Alpha', 'tao_luc': TAO_LUC, **kw}) for k, kw in (
+        p.add(M.Dossier(phien_ocr_id=po.id, ma='BB 009'))
+        don = {k: M.RegistrationForm(**{'dia_ban_id': db[0].id, 'ngay_luu': NGAY, 'nguoi_dung_id': nd['nv'].id, 'thon': 'Alpha', 'tao_luc': TAO_LUC, **kw}) for k, kw in (
             ('dt', dict(ma_khach='dt-1', ma='DT 001', khoa_ma='dt 001', nguon='dien_thoai', ho_ten='Điện Thoại',
                         form={'o_nhap': {}, 'dien_thoai': {'x': 1, 'y': [1, 2]}})),
             ('ch', dict(ma_khach='ch-1', ma='CH 001', khoa_ma='ch 001', nguon='may_tinh', trang_thai='da_chuyen', ho_ten='Đã Chuyển')),
             ('may', dict(ma_khach='may_quan_tri:7', ma='MQ 001', khoa_ma='mq 001', nguon='may_tinh', nguoi_dung_id=None,
                          form={'may_quan_tri': {'gio_ro': False}})))}
         p.add_all(don.values())
-        mo = M.DonMo(dia_ban_id=db[0].id, nguoi_dung_id=nd['nv'].id,
+        mo = M.OpenForm(dia_ban_id=db[0].id, nguoi_dung_id=nd['nv'].id,
                      ket_qua={'cccd': {'so': '001090000001', 'ngay_sinh': '01/02/1990', 'ho_ten': 'Thẻ Đọc', 'gioi_tinh': None}})
         p.add(mo)
         p.flush()
@@ -287,8 +287,10 @@ def test_chuoi_nhap_don_trung_ban_python(may_nd):
     for b, a, r in zip(BUOC, ra_py, ra_rs):
         if kq := _so_tra_loi(a, r, b['bo']):
             lech.append(f'{b["ten"]}: {", ".join(kq[:6])}')
-        # trùng từng byte (giờ thay dấu); lần gửi lại trả phản hồi đã lưu dạng chữ của JSONB ở cả hai bản — chỉ so nội dung
-        if not kq and 'idempotent-replayed' not in r.headers and GIO.sub('GIỜ', a.text) != GIO.sub('GIỜ', r.text):
+        # trùng từng byte (giờ thay dấu, gồm `gio` HH:MM của đơn tạo trong chuỗi — hai lượt py/rs qua ranh giới phút
+        # thì lệch đúng một phút, như test_cua_rust_ghi_nhap_don_kiem); lần gửi lại trả phản hồi đã lưu dạng chữ của
+        # JSONB ở cả hai bản — chỉ so nội dung
+        if not kq and 'idempotent-replayed' not in r.headers and GIO_PHUT.sub('GIỜ', GIO.sub('GIỜ', a.text)) != GIO_PHUT.sub('GIỜ', GIO.sub('GIỜ', r.text)):
             lech.append(f'{b["ten"]}: thân khác byte')
         ai = r.headers.get('x-banin-cua', 'python')
         if ai != b['mong']:
@@ -312,4 +314,4 @@ def test_chuoi_nhap_don_trung_ban_python(may_nd):
     assert j['dcc_bang_sau_giu']['da_giu'] == 1 and j['dcc_bang']['dem']['nhieu_don'] == 2
     assert j['don_da_chuyen_nguoi_khac']['ma'] == 'khong_du_quyen'
     with sessionmaker_(may_nd) as p:
-        assert p.execute(select(M.DonDkdd.form).where(M.DonDkdd.ma == 'AA 002')).scalar()['cccd']['ho_ten'] == 'Thẻ Đọc'
+        assert p.execute(select(M.RegistrationForm.form).where(M.RegistrationForm.ma == 'AA 002')).scalar()['cccd']['ho_ten'] == 'Thẻ Đọc'

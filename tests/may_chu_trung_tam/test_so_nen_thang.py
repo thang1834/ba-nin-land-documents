@@ -16,7 +16,7 @@ from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
 from trung_tam import theo_doi as TD
-from trung_tam.kho_tep import KhoTep
+from trung_tam.kho_tep import FileStore
 
 from .http_that import don_bang, kiem_csdl_thu
 from .test_quan_tri_rust import GOC, _nhi_phan
@@ -30,7 +30,7 @@ DU = {'C': 'AB 400400', 'D': date(2003, 10, 6), 'H': 'NGUYỄN VĂN GIẢ', 'I':
 
 
 def _dong(_id, trang_thai='Đã kiểm', **kw):
-    _, review = RS.loi()
+    _, review = RS.error()
     ma = _id.split('#')[0]
     r = {c: '' for c, _ in review.DATA_COLUMNS}
     r.update({'_id': _id, '_ma_ho_so': ma, '_trang_thai': trang_thai, '_ghi_chu_kiem': '', '_file_gcn': f'{ma}-GCN.pdf', '_file_gt': '',
@@ -47,7 +47,7 @@ def _json(dong, gt=True, bo=()):
 
 
 def _dong_so(khoa, chu='', xa='Xã Cẩm Giả', **kw):
-    _, T = TD.loi()
+    _, T = TD.error()
     to, thua = khoa.split('_')
     return {'Mã tờ-thửa': khoa, 'Xã 2 cấp': 'Xã P', 'Xã 3 cấp': xa, 'Số tờ bản đồ': to, 'Số thứ tự thửa đất': thua, 'Loại đất': 'Đất ở',
             'Mã loại đất': 'ONT', 'Diện tích': '86.3', 'Thông tin chủ': chu, 'Sheet nguồn': 'Đất ở - Có chủ', **T.DEFAULTS, **kw}
@@ -59,14 +59,14 @@ def du_lieu(phien):
 
 
 def _dung_du_lieu(phien):
-    _, T = TD.loi()
-    _, _, da_lam = SS.loi()
-    db = M.DiaBan(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234', cau_hinh={'ma_xa': '01234', 'quy_doi_to': QUY_DOI})
+    _, T = TD.error()
+    _, _, da_lam = SS.error()
+    db = M.Locality(ma='tinh_t/xa_p', ten_tinh='Tỉnh T', ten_xa='Xã P', ma_xa='01234', cau_hinh={'ma_xa': '01234', 'quy_doi_to': QUY_DOI})
     phien.add(db)
     phien.flush()
-    phien.add(M.Thon(dia_ban_id=db.id, ten='Thôn A', thu_tu=0, thon_cu={'Cũ B': ['1']}))
+    phien.add(M.Hamlet(dia_ban_id=db.id, ten='Thôn A', thu_tu=0, thon_cu={'Cũ B': ['1']}))
     ocr = {'Sheet nguồn': T.SHEET_OCR, 'Tình trạng cấp GCN': 'Đã cấp', T.COLLECTED_GCN: T.COLLECTED_GCN}
-    TD.nhap_so(phien, db, {
+    TD.import_ledger(phien, db, {
         T.TRACKER_SHEET: [
             _dong_so('12_34', 'Nguyễn Văn Giả'), _dong_so('47_5', 'Trần Thị Giả', **{'Diện tích': '1182'}),
             _dong_so('12_35', 'Nguyễn Văn Giả', **{T.DOSSIER_GCN: 'KHÁC 1', T.SESSION_GCN: 'ocr_b'}),
@@ -79,13 +79,13 @@ def _dung_du_lieu(phien):
         T.OCR_SHEET: [
             _dong_so('250_1', **ocr, **{T.DOSSIER_GCN: 'HS12', T.SESSION_GCN: 'ocr_cu', 'Ghi chú': 'Thêm từ hồ sơ'}),
             _dong_so('250_2', **ocr, **{T.DOSSIER_GCN: 'HS99', T.SESSION_GCN: 'ocr_cu'})]})
-    dl = da_lam.DaLam('Bieu 1.xlsx', 'BIEU 01')
+    dl = da_lam.DoneList('Bieu 1.xlsx', 'BIEU 01')
     for d in ({'dong': 5, 'ma': 'HS 09', 'to_thua': '12_43', 'chu': 'A', 'dia_chi': 'Thôn A'},
               {'dong': 6, 'ma': '', 'to_thua': '12_44', 'chu': None, 'dia_chi': None}):
         if d['ma']:
-            dl.ma.setdefault(da_lam.khoa_ma(d['ma']), []).append(d)
+            dl.code.setdefault(da_lam.key_code(d['ma']), []).append(d)
         dl.sheet_parcel.setdefault(d['to_thua'], []).append(d)
-    SS.nhap_da_lam(phien, db, dl)
+    SS.import_done(phien, db, dl)
 
     thua = {'T': '12', 'V': '12', 'AA': 86.3, 'Z': 'ONT', 'X': 'Thôn A, xã Cẩm Giả, huyện H'}
     gcn = [
@@ -116,17 +116,17 @@ def _dung_du_lieu(phien):
     for d in gcn[8:9]:                                                                             # bảng cũ: không có cột AJ…AZ
         for c in ('AJ', 'AK', 'AL', 'AZ'):
             d.pop(c)
-    RS.nhap_bang(phien, db, GCN, BANG, gcn)
+    RS.import_table(phien, db, GCN, BANG, gcn)
     don = {'I': '012345678901', 'J': date(1974, 11, 2), 'H': 'VŨ THỊ GIẢ', 'AY': 'Loại 5', 'X': 'Thôn A, xã Cẩm Giả'}
-    RS.nhap_bang(phien, db, GCN, BANG_2, [
+    RS.import_table(phien, db, GCN, BANG_2, [
         _dong('HS21#1', **DU, V='47', W='5', T='47', U='5', AA=90.0), _dong('HS06#1', 'Chưa kiểm'),
         _dong('HS23#1', **DU, **{**thua, 'V': '302', 'T': '302', 'U': '3', 'W': '3'}),
         _dong('CHUACOGIAY_01234_302_3#1', **don, C='CHUACOGIAY_01234_302_3', T='302', U='3')])           # đơn của thửa vừa thêm trong cùng lượt
     ddk = [_dong(f'CHUACOGIAY_01234_{ma}#{n}', **{**don, **them}, C=f'CHUACOGIAY_01234_{to}_{thua_}', T=to, U=thua_) for ma, n, to, thua_, them in (
         ('12_40', 1, '12', '40', {}), ('12_42', 1, '12', '42', {}), ('12_42', 2, '999', '1', {}),       # đơn hai thửa, một thửa không có trong sổ
         ('12_41', 1, '12', '41', {}), ('250_2', 1, '250', '2', {}), ('12_34', 1, '12', '34', {'J': ''}))]
-    RS.nhap_bang(phien, db, DDK, BANG, ddk)
-    po = {p.ma: p for p in phien.execute(select(M.PhienOcr)).scalars()}
+    RS.import_table(phien, db, DDK, BANG, ddk)
+    po = {p.ma: p for p in phien.execute(select(M.OcrSession)).scalars()}
     for p in po.values():
         p.manifest, p.tong_ket = {'don_vi': 'Thôn A', 'batch_id': p.ma, 'files': []}, {'ho_so': 1}
     po[DDK].manifest = {**po[DDK].manifest, 'loai': 'DDK'}
@@ -136,59 +136,59 @@ def _dung_du_lieu(phien):
             if not d['_ma_ho_so'].startswith('HS11'):
                 theo_ma.setdefault(d['_ma_ho_so'], []).append(_json(d, gt=d['_ma_ho_so'] not in ('HS05', 'HS16'), bo=('V', 'H') if d['_id'] == 'HS02#1' else ()))
         for ma, rows in theo_ma.items():
-            phien.add(M.HoSo(phien_ocr_id=p.id, ma=ma, ket_qua={'ma_ho_so': ma, 'id_dau': None, 'trang': ['chữ OCR ' * 50], 'rows': rows}))
+            phien.add(M.Dossier(phien_ocr_id=p.id, ma=ma, ket_qua={'ma_ho_so': ma, 'id_dau': None, 'trang': ['chữ OCR ' * 50], 'rows': rows}))
     phien.commit()
     return db, po
 
 
 @pytest.fixture
 def kho(tmp_path):
-    return KhoTep(tmp_path / 'kho_tep')
+    return FileStore(tmp_path / 'kho_tep')
 
 
 def _chay(phien, nha_may, kho, po, bang):
     """Hẹn rồi làm một việc ghi sổ → kết quả việc so được giữa hai đường."""
-    assert so_nen.hen(phien, None, po, bang) is True
-    phien.execute(update(M.Viec).where(M.Viec.trang_thai == 'cho').values(khong_truoc=datetime(2000, 1, 1, tzinfo=timezone.utc)))
+    assert so_nen.schedule_update(phien, None, po, bang) is True
+    phien.execute(update(M.Job).where(M.Job.trang_thai == 'cho').values(khong_truoc=datetime(2000, 1, 1, tzinfo=timezone.utc)))
     phien.commit()
-    lam_viec.lam_mot_viec(nha_may, kho)
+    lam_viec.run_one_job(nha_may, kho)
     return _ket_qua(phien)
 
 
 def _ket_qua(phien):
     phien.expire_all()
-    v = phien.execute(select(M.Viec).order_by(M.Viec.khong_truoc.is_distinct_from(datetime(2000, 1, 1, tzinfo=timezone.utc)), M.Viec.id.desc())
+    v = phien.execute(select(M.Job).order_by(M.Job.khong_truoc.is_distinct_from(datetime(2000, 1, 1, tzinfo=timezone.utc)), M.Job.id.desc())
                       .limit(1)).scalar_one()
     kq = dict(v.ket_qua or {})
     tom_tat = dict(kq.get('tom_tat') or {})
     tom_tat.pop('thoi_gian', None)
     # nhật ký của lượt: bỏ tiêu đề bước, dòng chỉ chỗ ghi file tóm tắt và dòng đọc file Biểu 1 dựng lại (đường mới không có hai file đó)
     nk = [d for d in kq.get('nhat_ky', '').splitlines() if d.startswith('   ') and not d.startswith('   · Bieu 1.xlsx')]
-    cau = so_nen.cau(phien, phien.get(M.PhienOcr, v.phien_ocr_id), v.tham_so['bang'])
+    cau = so_nen.message_of(phien, phien.get(M.OcrSession, v.phien_ocr_id), v.tham_so['bang'])
     return {'trang_thai': v.trang_thai, 'loi': v.loi, 'tham_so': v.tham_so, 'tom_tat': tom_tat, 'so': kq.get('so_theo_doi'), 'nk': nk,
             'cau': cau and cau.split(': ', 1)[1]}
 
 
 def _so(phien, db):
-    return [tuple(x) for x in phien.execute(select(M.TheoDoiThua.tab, M.TheoDoiThua.thu_tu, M.TheoDoiThua.ma_to_thua, M.TheoDoiThua.phien_ban, M.TheoDoiThua.gia_tri,
-                                                   M.TheoDoiThua.khoa_tim, M.TheoDoiThua.da_nop_gcn, M.TheoDoiThua.da_nop_don)
-                                            .where(M.TheoDoiThua.dia_ban_id == db.id).order_by(M.TheoDoiThua.tab, M.TheoDoiThua.thu_tu, M.TheoDoiThua.ma_to_thua))]
+    return [tuple(x) for x in phien.execute(select(M.ParcelTracking.tab, M.ParcelTracking.thu_tu, M.ParcelTracking.ma_to_thua, M.ParcelTracking.phien_ban, M.ParcelTracking.gia_tri,
+                                                   M.ParcelTracking.khoa_tim, M.ParcelTracking.da_nop_gcn, M.ParcelTracking.da_nop_don)
+                                            .where(M.ParcelTracking.dia_ban_id == db.id).order_by(M.ParcelTracking.tab, M.ParcelTracking.thu_tu, M.ParcelTracking.ma_to_thua))]
 
 
 def _vet(phien, sau_nk, sau_sk):
-    nk = [(x.hanh_dong, x.doi_tuong, x.truoc, x.sau) for x in phien.execute(select(M.NhatKy).where(M.NhatKy.id > sau_nk, M.NhatKy.doi_tuong == 'theo_doi')
-                                                                            .order_by(M.NhatKy.id)).scalars()]
-    sk = [(x.loai, x.doi_tuong, x.du_lieu) for x in phien.execute(select(M.SuKien).where(M.SuKien.id > sau_sk, M.SuKien.doi_tuong == 'theo_doi')
-                                                                  .order_by(M.SuKien.id)).scalars()]
+    nk = [(x.hanh_dong, x.doi_tuong, x.truoc, x.sau) for x in phien.execute(select(M.AuditLog).where(M.AuditLog.id > sau_nk, M.AuditLog.doi_tuong == 'theo_doi')
+                                                                            .order_by(M.AuditLog.id)).scalars()]
+    sk = [(x.loai, x.doi_tuong, x.du_lieu) for x in phien.execute(select(M.Event).where(M.Event.id > sau_sk, M.Event.doi_tuong == 'theo_doi')
+                                                                  .order_by(M.Event.id)).scalars()]
     return nk, sk
 
 
 def _hai_duong(phien, ket_noi, app_thu, kho, monkeypatch, db, kich_ban):
     """Chạy kich_ban(chay) bằng đường cũ rồi đường mới, mỗi lần trên đúng dữ liệu ban đầu (savepoint rồi rollback) → hai kết quả."""
-    nha_may = app_thu.state.nha_may_phien
+    nha_may = app_thu.state.session_factory
     ra = []
     for cu in ('1', ''):
-        monkeypatch.setenv(so_nen.DUONG_CU, cu)
+        monkeypatch.setenv(so_nen.PATH_OLD, cu)
         phien.commit()
         sp = ket_noi.begin_nested()
         nk, sk = (ket_noi.execute(text(f'SELECT coalesce(max(id), 0) FROM {b}')).scalar() for b in ('nhat_ky', 'su_kien'))
@@ -202,7 +202,7 @@ def _hai_duong(phien, ket_noi, app_thu, kho, monkeypatch, db, kich_ban):
 
 def test_hai_duong_cho_ra_cung_mot_so(phien, ket_noi, app_thu, kho, monkeypatch, du_lieu):
     db, po = du_lieu
-    _, T = TD.loi()
+    _, T = TD.error()
     goc = _so(phien, db)
     cu, moi = _hai_duong(phien, ket_noi, app_thu, kho, monkeypatch, db, lambda chay: [
         chay(po[GCN]), chay(po[GCN]), chay(po[DDK]), chay(po[GCN], BANG_2), chay(po[DDK])])
@@ -231,16 +231,16 @@ def test_hai_duong_cho_ra_cung_mot_so(phien, ket_noi, app_thu, kho, monkeypatch,
 def test_hai_duong_giu_o_nguoi_khac_vua_sua_va_ghi_them_luot(phien, ket_noi, app_thu, kho, monkeypatch, du_lieu):
     """Trong lúc lượt ghi đang tính: người khác sửa đúng ô sắp ghi, lượt khác vừa thêm thửa, có lần lưu mới (cờ lai)."""
     db, po = du_lieu
-    _, T = TD.loi()
+    _, T = TD.error()
     db_id, po_id = db.id, po[GCN].id
 
     def giua_chung():
-        with app_thu.state.nha_may_phien.begin() as p:
-            bg = p.execute(select(M.TheoDoiThua).where(M.TheoDoiThua.ma_to_thua == '12_34')).scalar_one()
-            for k, v in TD.gia_tri_sau(bg, {T.DOSSIER_GCN: 'NGƯỜI KHÁC', 'Ghi chú': 'vừa gõ'}).items():
+        with app_thu.state.session_factory.begin() as p:
+            bg = p.execute(select(M.ParcelTracking).where(M.ParcelTracking.ma_to_thua == '12_34')).scalar_one()
+            for k, v in TD.value_after(bg, {T.DOSSIER_GCN: 'NGƯỜI KHÁC', 'Ghi chú': 'vừa gõ'}).items():
                 setattr(bg, k, v)
-            p.add(M.TheoDoiThua(dia_ban_id=db_id, tab=T.OCR_SHEET, ma_to_thua='300_1', thu_tu=2, **TD._row_values(_dong_so('300_1'))))
-            assert so_nen.hen(p, None, p.get(M.PhienOcr, po_id), BANG) is True
+            p.add(M.ParcelTracking(dia_ban_id=db_id, tab=T.OCR_SHEET, ma_to_thua='300_1', thu_tu=2, **TD._row_values(_dong_so('300_1'))))
+            assert so_nen.schedule_update(p, None, p.get(M.OcrSession, po_id), BANG) is True
 
     for ten in ('_direct_round', '_file_round'):
         def boc(*a, _goc=getattr(so_nen, ten), **kw):
@@ -255,7 +255,7 @@ def test_hai_duong_giu_o_nguoi_khac_vua_sua_va_ghi_them_luot(phien, ket_noi, app
 
     def kich_ban(chay):
         kq = chay(po[GCN])
-        return kq, [(v.trang_thai, v.tham_so, v.khoa_trung) for v in phien.execute(select(M.Viec).order_by(M.Viec.id)).scalars()]
+        return kq, [(v.trang_thai, v.tham_so, v.khoa_trung) for v in phien.execute(select(M.Job).order_by(M.Job.id)).scalars()]
     cu, moi = _hai_duong(phien, ket_noi, app_thu, kho, monkeypatch, db, kich_ban)
     assert moi == cu
     kq, cac_viec = moi['viec']
@@ -270,18 +270,18 @@ def test_hai_duong_bao_cung_mot_loi(phien, ket_noi, app_thu, kho, monkeypatch, d
     db, po = du_lieu
 
     def kich_ban(chay):
-        assert so_nen.hen(phien, None, po[GCN], BANG) is True
+        assert so_nen.schedule_update(phien, None, po[GCN], BANG) is True
         if hong == 'go_so':
-            phien.execute(delete(M.TheoDoiThua))
+            phien.execute(delete(M.ParcelTracking))
         elif hong == 'mat_tong_ket':
-            phien.execute(update(M.PhienOcr).values(tong_ket=None))
+            phien.execute(update(M.OcrSession).values(tong_ket=None))
         elif hong == 'mat_bang':
-            phien.execute(delete(M.RaSoatDong).where(M.RaSoatDong.bang == BANG))
+            phien.execute(delete(M.ReviewRow).where(M.ReviewRow.bang == BANG))
         else:
-            phien.execute(update(M.HoSo).where(M.HoSo.ma == 'HS01').values(ket_qua={'ma_ho_so': 'HS01'}))
-        phien.execute(update(M.Viec).values(khong_truoc=datetime(2000, 1, 1, tzinfo=timezone.utc)))
+            phien.execute(update(M.Dossier).where(M.Dossier.ma == 'HS01').values(ket_qua={'ma_ho_so': 'HS01'}))
+        phien.execute(update(M.Job).values(khong_truoc=datetime(2000, 1, 1, tzinfo=timezone.utc)))
         phien.commit()
-        lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho)
+        lam_viec.run_one_job(app_thu.state.session_factory, kho)
         kq = _ket_qua(phien)
         kq.pop('nk')                                    # vết lỗi khác nhau (một bên là tiến trình con)
         return kq
@@ -294,13 +294,13 @@ def test_hai_duong_bao_cung_mot_loi(phien, ket_noi, app_thu, kho, monkeypatch, d
 def test_duong_moi_loi_thi_viec_loi_kem_vet(phien, app_thu, kho, monkeypatch, du_lieu):
     """Lỗi chương trình ở đường mới: việc báo lỗi, vết lỗi nằm trong nhật ký của việc, config trả về như cũ, sổ không đổi."""
     db, po = du_lieu
-    _, T = TD.loi()
-    cfg, _, _ = SS.loi()
+    _, T = TD.error()
+    cfg, _, _ = SS.error()
     truoc, so = (cfg.LOCALITY, cfg.DATA_ROOT, cfg.LOCALITY_PATH), _so(phien, db)
     monkeypatch.setattr(T, '_cell_file', lambda *a: 1 / 0)
-    kq = _chay(phien, app_thu.state.nha_may_phien, kho, po[GCN], BANG)
-    assert kq['trang_thai'] == 'loi' and 'báo quản trị viên' in kq['loi'] and kq['cau'] == so_nen.CAU_LOI.split(': ', 1)[1]
-    v = phien.execute(select(M.Viec)).scalar_one()
+    kq = _chay(phien, app_thu.state.session_factory, kho, po[GCN], BANG)
+    assert kq['trang_thai'] == 'loi' and 'báo quản trị viên' in kq['loi'] and kq['cau'] == so_nen.ERROR_MESSAGE.split(': ', 1)[1]
+    v = phien.execute(select(M.Job)).scalar_one()
     assert 'ZeroDivisionError' in v.ket_qua['nhat_ky']
     assert (cfg.LOCALITY, cfg.DATA_ROOT, cfg.LOCALITY_PATH) == truoc and _so(phien, db) == so
 
@@ -308,13 +308,13 @@ def test_duong_moi_loi_thi_viec_loi_kem_vet(phien, app_thu, kho, monkeypatch, du
 def test_duong_moi_chi_ghi_dong_that_su_doi(phien, app_thu, kho, monkeypatch, du_lieu):
     """Ô chữ mà vòng qua file xlsx làm đổi cách viết ("12.0", chữ mở đầu bằng "=") không bị đường mới đụng tới; không tiến trình con."""
     db, po = du_lieu
-    phien.execute(update(M.TheoDoiThua).where(M.TheoDoiThua.ma_to_thua == '12_42').values(gia_tri={'Mã tờ-thửa': '12_42', 'Ghi chú': '=abc',
+    phien.execute(update(M.ParcelTracking).where(M.ParcelTracking.ma_to_thua == '12_42').values(gia_tri={'Mã tờ-thửa': '12_42', 'Ghi chú': '=abc',
                                                                                                'Lý do chưa thu': '12.0', 'Diện tích': '86.30'}))
     phien.commit()
     truoc = {(x[0], x[2]): x for x in _so(phien, db)}
-    monkeypatch.setattr(so_nen, 'chay_cap_nhat_so', None)
-    monkeypatch.setattr(TD, 'dung_file', None)
-    kq = _chay(phien, app_thu.state.nha_may_phien, kho, po[GCN], BANG)
+    monkeypatch.setattr(so_nen, 'run_ledger_update', None)
+    monkeypatch.setattr(TD, 'build_file', None)
+    kq = _chay(phien, app_thu.state.session_factory, kho, po[GCN], BANG)
     sau = {(x[0], x[2]): x for x in _so(phien, db)}
     doi = [k for k in truoc if sau[k] != truoc[k]]
     assert kq['trang_thai'] == 'xong' and kq['so']['sua'] == len(doi) and all(sau[k][3] == 2 for k in doi)
@@ -329,7 +329,7 @@ def test_rust_cap_nhat_so_trung_python(phien, engine_thu, url_thu, app_thu, kho,
     exe = _nhi_phan()
     if not exe:
         pytest.skip('chưa dựng banin-may-chu (cargo build -p may_chu --release, hoặc BANIN_MAY_CHU_RUST)')
-    monkeypatch.delenv(so_nen.DUONG_CU, raising=False)
+    monkeypatch.delenv(so_nen.PATH_OLD, raising=False)
     kich_ban = [(GCN, BANG), (GCN, BANG), (DDK, BANG), (GCN, BANG_2), (DDK, BANG)]
     ra = []
     for lenh in ('py', exe):
@@ -339,15 +339,15 @@ def test_rust_cap_nhat_so_trung_python(phien, engine_thu, url_thu, app_thu, kho,
         phien.commit()
         ket_qua = []
         for ma_po, bang in kich_ban:
-            assert so_nen.hen(phien, None, po[ma_po], bang) is True
-            phien.execute(update(M.Viec).where(M.Viec.trang_thai == 'cho')
+            assert so_nen.schedule_update(phien, None, po[ma_po], bang) is True
+            phien.execute(update(M.Job).where(M.Job.trang_thai == 'cho')
                           .values(khong_truoc=datetime(2000, 1, 1, tzinfo=timezone.utc)))
             phien.commit()
             if lenh == 'py':
-                lam_viec.lam_mot_viec(app_thu.state.nha_may_phien, kho)
+                lam_viec.run_one_job(app_thu.state.session_factory, kho)
             else:
                 env = {k: v for k, v in os.environ.items() if not k.startswith(('TRUNG_TAM_', 'BANIN_'))}
-                env.update(TRUNG_TAM_DB_URL=url_thu, TRUNG_TAM_KHO_TEP=str(kho.goc), PYTHONUTF8='1',
+                env.update(TRUNG_TAM_DB_URL=url_thu, TRUNG_TAM_KHO_TEP=str(kho.root), PYTHONUTF8='1',
                            BANIN_VIEC_PYTHON=sys.executable)
                 r = subprocess.run([exe, 'lam-viec', '--mot-lan'], cwd=GOC, env=env, capture_output=True, timeout=600)
                 assert r.returncode == 0, r.stderr.decode('utf-8', 'replace')[-3000:]

@@ -151,8 +151,8 @@ def _bo_moi(nhi_phan, chay_duoc=True, khoa=KHOA_KY):
     bo = {'banin-tho.exe': tho, 'banin-tho-nen.exe': b'MZ nen moi', 'banin.exe': b'MZ banin moi', 'NGUON': b'commit=c\ncay_rust=r\n'}
     if khoa is None:
         return bo
-    kieu = phat_hanh_tho.kieu_may(nhi_phan.read_bytes())
-    return {**bo, **phat_hanh_tho.ky_ke({t: hashlib.sha256(b).hexdigest() for t, b in bo.items()}, khoa, kieu, int(time.time()), 'c' * 40)}
+    kieu = phat_hanh_tho.machine_type(nhi_phan.read_bytes())
+    return {**bo, **phat_hanh_tho.sign_manifest({t: hashlib.sha256(b).hexdigest() for t, b in bo.items()}, khoa, kieu, int(time.time()), 'c' * 40)}
 
 
 def _chay(tmp, cai, ms, vo=True, mot_lan=False, cho=None):
@@ -161,7 +161,7 @@ def _chay(tmp, cai, ms, vo=True, mot_lan=False, cho=None):
     script.write_text(SCRIPT_GIA, encoding='utf-8')
     env = {**os.environ, 'LOCALAPPDATA': str(tmp / 'may'), 'TRUNG_TAM_KHOA_THO': 'khoa-thu', 'BANIN_GOC': str(ROOT),
            'BANIN_PYTHON': sys.executable, 'BANIN_THO_GIAY_CAP_NHAT': '0', 'PYTHONIOENCODING': 'utf-8',
-           'BANIN_THO_KHOA_KY_THU': phat_hanh_tho.cong_khai(KHOA_KY).hex()}
+           'BANIN_THO_KHOA_KY_THU': phat_hanh_tho.public(KHOA_KY).hex()}
     env.pop('BANIN_THO_VO', None)
     env.pop('BANIN_THO_TU_CAP_NHAT', None)
     if vo:
@@ -196,7 +196,7 @@ def test_co_ban_moi_thi_tai_kiem_thay_roi_thoat_3(tmp_path, nhi_phan):
     tai = [x for x in ms.vet if x.startswith('/api/v1/tho/ban-rust')]
     assert tai[:4] == ['/api/v1/tho/ban-rust', f'/api/v1/tho/ban-rust/{ms.ban}/tep/SHA256SUMS', f'/api/v1/tho/ban-rust/{ms.ban}/tep/KE_KHAI',
                        f'/api/v1/tho/ban-rust/{ms.ban}/tep/KE_KHAI.sig'], 'kiểm chữ ký trước khi tải nhị phân'
-    assert 'chữ ký hợp lệ (khóa ' + phat_hanh_tho.van_tay(phat_hanh_tho.cong_khai(KHOA_KY)) in nk
+    assert 'chữ ký hợp lệ (khóa ' + phat_hanh_tho.fingerprint(phat_hanh_tho.public(KHOA_KY)) in nk
     assert sorted(tai[2:]) == sorted(f'/api/v1/tho/ban-rust/{ms.ban}/tep/{t}' for t in bo)
     # bản cũ đang chạy lúc thay nằm lại _cap_nhat/cu; chạy lại bản mới (đã cùng bản) thì dọn và không tải gì
     ms = MayChuGia(bo)

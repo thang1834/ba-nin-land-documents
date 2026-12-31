@@ -40,10 +40,10 @@ def test_doc_ban_do_tren_may_tho_vao_bang_ban_do(phien, may_khach, vao, goc, kho
         (out / 'microstation_1.pid').write_text('1', encoding='utf-8')
         (out / '81.json').write_text(json.dumps({'to': 81, 'loi': '', 'thua': [_thua(1, 0), _thua(2, 20)]}), encoding='utf-8')
         return 0, 'xong'
-    assert tho.lam_mot_viec(tho.MayChu(kh), v, tho.KhoDem(tmp_path / 'dem'), lam=lambda *a, **kw: tho.lam_buoc(*a, **kw, chay=chay),
-                            nghi_gia_han=3600) == 'xong'
+    assert tho.run_one_job(tho.Server(kh), v, tho.CountStore(tmp_path / 'dem'), work=lambda *a, **kw: tho.run_step(*a, **kw, run=chay),
+                            pause_extend_lease=3600) == 'xong'
     assert da == [['--bo', 'bo_a', '--dgn', '{dia_ban}/dau_vao/ban_do/bo_a/DC81.dgn']]
     v = may_khach.get(f'/api/v1/viec/{v["id"]}', headers=nv).json()
     assert v['ket_qua']['tep'] == ['ban_do/bo_a/81.json'] and v['ket_qua']['to'] == {'them': 1, 'sua': 0, 'khong_doi': 0, 'loi': [], 'canh_bao_nham_so_thua': {'so': 0, 'ds': []}}
-    to = phien.execute(select(M.ToBanDo).join(M.BoBanDo, M.BoBanDo.id == M.ToBanDo.bo_id).where(M.BoBanDo.dia_ban_id == db_id)).scalar_one()
+    to = phien.execute(select(M.MapSheet).join(M.MapSet, M.MapSet.id == M.MapSheet.bo_id).where(M.MapSet.dia_ban_id == db_id)).scalar_one()
     assert (to.so_to, to.so_thua) == ('81', 2)

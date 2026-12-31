@@ -424,9 +424,9 @@ def test_may_chu_dang_nhap_drive_so_gmail_voi_token_kho(monkeypatch):
     monkeypatch.setattr(dn, '_email', {'t-kho': 'kho@gmail.com'}.__getitem__)
     kho = type('C', (), {'token': 't-kho', 'refresh': lambda self, req: None})()
     monkeypatch.setattr(xac_thuc, 'read_token', lambda: kho)
-    assert dn.gmail_kho() == 'kho@gmail.com'
+    assert dn.store_gmail() == 'kho@gmail.com'
     monkeypatch.setattr(xac_thuc, 'read_token', lambda: None)
-    assert dn.gmail_kho() is None
+    assert dn.store_gmail() is None
 
 
 def test_cau_hinh_gmail_kho_mac_dinh_va_bien_moi_truong_de(monkeypatch):

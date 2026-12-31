@@ -23,7 +23,7 @@ from .test_cua_rust_nhap_don_word_phien import ANH
 
 TUYEN = {('POST', '/api/v1/dia-ban/{id}/nhap-don/pdf'), ('POST', '/api/v1/dia-ban/{id}/nhap-don/phieu-ke-thua/pdf')}
 
-pytestmark = pytest.mark.skipif(not ND.loi()[0].find_browser(), reason='máy không có Edge / Chrome để in PDF')
+pytestmark = pytest.mark.skipif(not ND.error()[0].find_browser(), reason='máy không có Edge / Chrome để in PDF')
 
 
 def _gieo_pdf(m):

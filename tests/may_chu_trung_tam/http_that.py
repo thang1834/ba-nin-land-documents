@@ -1,8 +1,8 @@
 """Chế độ HTTP thật của bộ test máy chủ trung tâm (conftest.py chọn chế độ): bật máy chủ thử ở tiến trình riêng, trỏ vào CSDL thử, và
 máy khách gọi nó với đúng giao diện của TestClient.
 
-Mỗi cấu hình máy chủ (CauHinh) một tiến trình, bật khi test đầu tiên cần, giữ tới hết lượt: test đổi cấu hình
-(app_thu.state.cau_hinh = …) là chuyển sang tiến trình khác. Thư mục của máy chủ (kho tệp, bản app…) cố định suốt lượt, dọn sau mỗi test.
+Mỗi cấu hình máy chủ (Config) một tiến trình, bật khi test đầu tiên cần, giữ tới hết lượt: test đổi cấu hình
+(app_thu.state.config = …) là chuyển sang tiến trình khác. Thư mục của máy chủ (kho tệp, bản app…) cố định suốt lượt, dọn sau mỗi test.
 
 Lệnh bật máy chủ: BANIN_THU_LENH, {cong} thay bằng cổng phải nghe; mặc định bản Python (may_chu_thu.py). Máy chủ đọc cấu hình ở biến môi
 trường TRUNG_TAM_* như máy chủ thật, phần giả ở BANIN_THU_GIA_LAP (hợp đồng: gia_lap.py), sẵn sàng khi GET /api/v1/suc-khoe trả 200, và
@@ -181,16 +181,16 @@ def bien_may_chu(cau_hinh, thu_muc):
     """Biến môi trường của một máy chủ thử có cấu hình này (cửa Rust — test_cua_rust.py — dùng cùng bộ biến)."""
     bien = {k: v for k, v in os.environ.items() if not k.startswith(('TRUNG_TAM_', 'GTDD_'))}
     bien.update({
-        'TRUNG_TAM_DB_URL': cau_hinh.db_url, 'TRUNG_TAM_BAN_TOI_THIEU': str(cau_hinh.ban_toi_thieu),
-        'TRUNG_TAM_HAN_PHIEN_NGAY': str(cau_hinh.han_phien_ngay), 'TRUNG_TAM_HAN_PHIEN_WEB_GIO': str(cau_hinh.han_phien_web_gio),
-        'TRUNG_TAM_KHO_TEP': cau_hinh.kho_tep, 'TRUNG_TAM_BAN_APP': cau_hinh.ban_app, 'TRUNG_TAM_GOI_MA': cau_hinh.goi_ma,
+        'TRUNG_TAM_DB_URL': cau_hinh.db_url, 'TRUNG_TAM_BAN_TOI_THIEU': str(cau_hinh.min_app_version),
+        'TRUNG_TAM_HAN_PHIEN_NGAY': str(cau_hinh.session_days), 'TRUNG_TAM_HAN_PHIEN_WEB_GIO': str(cau_hinh.web_session_hours),
+        'TRUNG_TAM_KHO_TEP': cau_hinh.file_store, 'TRUNG_TAM_BAN_APP': cau_hinh.app_version_dir, 'TRUNG_TAM_GOI_MA': cau_hinh.package_dir,
         'TRUNG_TAM_GOOGLE_CLIENT_IDS': 'thu', 'TRUNG_TAM_GOOGLE_WEB_CLIENT_ID': cau_hinh.google_web_client_id,
-        'TRUNG_TAM_WEB_DIST': cau_hinh.web_dist, 'TRUNG_TAM_WEB_DIST_CU': cau_hinh.web_dist_cu, 'TRUNG_TAM_WEB_GOC': cau_hinh.web_goc,
-        'TRUNG_TAM_CHAM_MS': str(cau_hinh.cham_ms),
+        'TRUNG_TAM_WEB_DIST': cau_hinh.web_dist, 'TRUNG_TAM_WEB_DIST_CU': cau_hinh.old_web_dist, 'TRUNG_TAM_WEB_GOC': cau_hinh.web_origin,
+        'TRUNG_TAM_CHAM_MS': str(cau_hinh.slow_ms),
         'BANIN_THU_GIA_LAP': str(thu_muc / 'gia_lap'), 'GTDD_DATA_ROOT': str(thu_muc / 'du_lieu'), 'PYTHONUTF8': '1',
         'BANIN_CUA_MUI_GIO': MUI_GIO_THU})       # cửa Rust ghim cùng múi với CSDL thử (MUI_GIO_THU), không đọc log_timezone của máy
-    if cau_hinh.kho_drive_token:            # Drive tài khoản kho: test có máy chủ Google giả (GOOGLE_GIA — may_chu_thu.py), test_cua_rust_tep (Drive hỏng)
-        bien['TRUNG_TAM_KHO_DRIVE_TOKEN'] = cau_hinh.kho_drive_token
+    if cau_hinh.drive_token:            # Drive tài khoản kho: test có máy chủ Google giả (GOOGLE_GIA — may_chu_thu.py), test_cua_rust_tep (Drive hỏng)
+        bien['TRUNG_TAM_KHO_DRIVE_TOKEN'] = cau_hinh.drive_token
     return bien
 
 
@@ -275,20 +275,20 @@ class TrangThaiXa:
     """app_thu.state khi app ở tiến trình khác: chỉ có phần nói chuyện được bằng cấu hình và CSDL."""
 
     def __init__(self, cum, cau_hinh, nha_may):
-        self.__dict__.update(cum=cum, cau_hinh=cau_hinh, nha_may_phien=nha_may)
+        self.__dict__.update(cum=cum, config=cau_hinh, nha_may_phien=nha_may)
 
     def __setattr__(self, ten, gia_tri):
-        if ten == 'cau_hinh':
-            self.__dict__['cau_hinh'] = gia_tri
-        elif ten == 'kho_tep':
-            self.cau_hinh = dataclasses.replace(self.cau_hinh, kho_tep=str(gia_tri.goc) if gia_tri is not None else '')
+        if ten == 'config':
+            self.__dict__['config'] = gia_tri
+        elif ten == 'file_store':
+            self.config = dataclasses.replace(self.config, file_store=str(gia_tri.root) if gia_tri is not None else '')
         else:
             getattr(self, ten)
 
     def __getattr__(self, ten):
-        if ten == 'kho_tep':
-            from trung_tam.kho_tep import KhoTep
-            return KhoTep(self.cau_hinh.kho_tep) if self.cau_hinh.kho_tep else None
+        if ten == 'file_store':
+            from trung_tam.kho_tep import FileStore
+            return FileStore(self.config.file_store) if self.config.file_store else None
         raise AttributeError(f'app.state.{ten} ở trong tiến trình máy chủ, chế độ HTTP thật không với tới — test cần nó thì '
                              'đánh dấu chi_python')
 
@@ -301,7 +301,7 @@ class UngDungXa:
 
     @property
     def cong(self):
-        return self.state.cum.cong(self.state.cau_hinh)
+        return self.state.cum.cong(self.state.config)
 
 
 class _Duong(httpx.BaseTransport):

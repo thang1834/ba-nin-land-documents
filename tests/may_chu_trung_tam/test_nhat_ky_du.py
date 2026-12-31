@@ -1,4 +1,4 @@
-"""Chặn tuyến ghi quên nhật ký: mọi tuyến POST / PUT / PATCH / DELETE của máy chủ trung tâm hoặc dẫn tới `nhat_ky.ghi` / `M.NhatKy(`
+"""Chặn tuyến ghi quên nhật ký: mọi tuyến POST / PUT / PATCH / DELETE của máy chủ trung tâm hoặc dẫn tới `nhat_ky.write` / `M.NhatKy(`
 (bắc cầu qua các hàm của trung_tam/ — phân tích AST theo tên module, không chạy máy chủ), hoặc nằm trong MIEN kèm lý do. Danh sách MIEN
 thừa (tuyến không còn, hoặc tuyến đã có nhật ký) cũng hỏng."""
 
@@ -54,7 +54,7 @@ MIEN = {
     'POST /api/v1/viec/{id_}/doi-ten/ke-hoach': _KIEM,
 }
 
-HUONG_DAN = ('Tuyến ghi chưa có nhật ký: {}.\nGọi nhat_ky.ghi(phien, ai, <hành động>, <đối tượng>, <id>, truoc=…, sau=…, dia_ban_id=…) trong cùng '
+HUONG_DAN = ('Tuyến ghi chưa có nhật ký: {}.\nGọi nhat_ky.write(session, actor, <hành động>, <đối tượng>, <id>, before=…, after=…, locality_id=…) trong cùng '
              'giao dịch với thay đổi (trung_tam/nhat_ky.py); tuyến thật sự không cần (xem trước, gia hạn, việc tạm…) thì thêm vào MIEN của '
              'tests/may_chu_trung_tam/test_nhat_ky_du.py kèm lý do.')
 
@@ -116,7 +116,7 @@ class _Soat:
 
     def co(self, mod, ham):
         """Hàm (mod, ham) có dẫn tới chỗ ghi nhật ký không."""
-        if (mod, ham) in (('trung_tam.nhat_ky', 'ghi'), ('trung_tam.mo_hinh', 'NhatKy')):
+        if (mod, ham) in (('trung_tam.nhat_ky', 'write'), ('trung_tam.mo_hinh', 'NhatKy')):
             return True
         da_xem, cho = set(), [(mod, ham)]
         while cho:
@@ -134,7 +134,7 @@ class _Soat:
                             ghi = True
                     for x in _tham_chieu(dong):
                         d = m.dich(x)
-                        if d == ('trung_tam.nhat_ky', 'ghi'):
+                        if d == ('trung_tam.nhat_ky', 'write'):
                             ghi = True
                         elif d:
                             dich.add(d)

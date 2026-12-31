@@ -19,7 +19,7 @@ import pytest
 from trung_tam import mo_hinh as M
 from trung_tam import nhat_ky
 from trung_tam import tiep_nhan as TN
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -66,8 +66,8 @@ def may_x(engine_thu, url_thu, tmp_path_factory):
     m.cum, m.ds_cua, m.kh = http_that.CumMayChu(tm), [], []
     bo_dem_dau = _bo_dem(engine_thu)
     try:
-        ch = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho), kho_drive_token=str(token))
-        m.cap = {'drive': _cum(m, ch), 'kd': _cum(m, CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist), kho_tep=str(m.kho)))}
+        ch = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho), drive_token=str(token))
+        m.cap = {'drive': _cum(m, ch), 'kd': _cum(m, Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist), file_store=str(m.kho)))}
         m.rs_nen = _cum(m, ch, {'TRUNG_TAM_NEN_HANG_VIEC': '1'})[1]
         yield m
     finally:
@@ -81,7 +81,7 @@ def may_x(engine_thu, url_thu, tmp_path_factory):
 
 
 def _khoa(ma):
-    return TN.loi()[0].dossier_code_key(ma)
+    return TN.error()[0].dossier_code_key(ma)
 
 
 def _gieo_xoa(m, sua=None):
@@ -99,12 +99,12 @@ def _gieo_xoa(m, sua=None):
             p.add(x)
             p.flush()
             return x
-        po = them(M.PhienOcr(dia_ban_id=db0, ma='ocr_alpha'))
+        po = them(M.OcrSession(dia_ban_id=db0, ma='ocr_alpha'))
 
         def tep(ma, nd, dau=True, cu=True):
             b = f'{ma} {nd}'.encode()
             s = hashlib.sha256(b).hexdigest()
-            t = them(M.Tep(sha256=s, co=len(b), **({'tao_luc': CU} if cu else {})))
+            t = them(M.FileRecord(sha256=s, co=len(b), **({'tao_luc': CU} if cu else {})))
             (f := m.kho / s[:2] / s[2:4] / s).parent.mkdir(parents=True, exist_ok=True)
             f.write_bytes(b)
             if dau:
@@ -115,41 +115,41 @@ def _gieo_xoa(m, sua=None):
         for i, (ma, ten, ngay_bg) in enumerate((('AB 10000001', 'Nguyễn Văn Một', 400), ('AB 10000002', 'Trần Thị Hai', 400),
                                                  ('AB 10000003', 'Lê Văn Ba', 30), ('AB 10000004', 'Phạm Thị Bốn', 400)), 1):
             k = _khoa(ma)
-            h = them(M.TnHoSo(dia_ban_id=db0, ngay=date(2025, 1, i), thon='Alpha', ma=ma, khoa_ma=k, trang_thai='da_chuyen',
+            h = them(M.IntakeDossier(dia_ban_id=db0, ngay=date(2025, 1, i), thon='Alpha', ma=ma, khoa_ma=k, trang_thai='da_chuyen',
                               chuyen={'luc': '2025-01-0%dT08:00:00+07:00' % i, 'tep': [{'ten': f'{ma} - GCN.pdf', 'sha256': 'x' * 64}]}))
-            p.add(M.TnTrang(ho_so_id=h.id, loai='GCN', stt=1, tep_id=tep(ma, 'trang', dau=i != 2), rong=10, cao=10))
-            hs = them(M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua={'trang': []}))
-            p.add(M.HoSoTep(ho_so_id=hs.id, ten=f'{ma} - GCN.pdf', tep_id=tep(ma, 'pdf')))
-            dong = them(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{ma}#1', ma_ho_so=ma, trang_thai='Chưa kiểm',
+            p.add(M.IntakePage(ho_so_id=h.id, loai='GCN', stt=1, tep_id=tep(ma, 'trang', dau=i != 2), rong=10, cao=10))
+            hs = them(M.Dossier(phien_ocr_id=po.id, ma=ma, ket_qua={'trang': []}))
+            p.add(M.DossierFile(ho_so_id=hs.id, ten=f'{ma} - GCN.pdf', tep_id=tep(ma, 'pdf')))
+            dong = them(M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{ma}#1', ma_ho_so=ma, trang_thai='Chưa kiểm',
                                      ghi_chu='', gia_tri={'C': ma, 'H': ten, 'V': '12', 'W': str(30 + i)}, may={}))
-            nhat_ky.ghi(p, None, 'sua', 'ra_soat_dong', dong.id, truoc={'H': 'cũ'}, sau={'H': ten}, dia_ban_id=db0)
-            p.add(M.HoSoQuet(dia_ban_id=db0, loai='gcn', don_vi='Alpha', duong=f'{ma}/{ma} - GCN.pdf', tep_id=tep(ma, 'quet')))
-            p.add(M.TepDiaBan(dia_ban_id=db0, duong=f'dau_vao/ho_so_quet/Alpha/{ma}/{ma} - GT.pdf', tep_id=tep(ma, 'cay')))
+            nhat_ky.write(p, None, 'sua', 'ra_soat_dong', dong.id, before={'H': 'cũ'}, after={'H': ten}, locality_id=db0)
+            p.add(M.ScannedDossier(dia_ban_id=db0, loai='gcn', don_vi='Alpha', duong=f'{ma}/{ma} - GCN.pdf', tep_id=tep(ma, 'quet')))
+            p.add(M.LocalityFile(dia_ban_id=db0, duong=f'dau_vao/ho_so_quet/Alpha/{ma}/{ma} - GT.pdf', tep_id=tep(ma, 'cay')))
             cccd = tep(ma, 'cccd')
-            p.add(M.TepTaiLen(dia_ban_id=db0, tep_id=cccd))
+            p.add(M.UploadedFile(dia_ban_id=db0, tep_id=cccd))
             goc = tep(ma, 'anh goc')
-            dm = them(M.DonMo(dia_ban_id=db0, nguoi_dung_id=nv, anh={'truoc': {'tep_id': goc, 'sha256': 'y' * 64, 'luc': 'x'}},
+            dm = them(M.OpenForm(dia_ban_id=db0, nguoi_dung_id=nv, anh={'truoc': {'tep_id': goc, 'sha256': 'y' * 64, 'luc': 'x'}},
                               ket_qua={'cccd': {'so': '0010990000%02d' % i, 'ho_ten': ten}}))
-            p.add(M.DonDkdd(dia_ban_id=db0, ma_khach=f'k-{ma}', ma=ma, khoa_ma=k, thon='Alpha', ho_ten=ten, ngay_luu=date(2025, 1, i),
+            p.add(M.RegistrationForm(dia_ban_id=db0, ma_khach=f'k-{ma}', ma=ma, khoa_ma=k, thon='Alpha', ho_ten=ten, ngay_luu=date(2025, 1, i),
                             nguon='may_tinh', form={'than': {'mau': '', 'don_id': str(dm.id), 'du_lieu': {'ho_ten': ten, 'to': '12',
                                                                                                          'thua': str(30 + i)}}},
                             tep_cccd_id=cccd, dien_chu={'ten': ten, 'thua': {f'12_{30 + i}': ''}}))
-            p.add(M.QuyChuSua(dia_ban_id=db0, ma_to_thua=f'12_{30 + i}', gia_tri={'Thông tin chủ': ten}, nguoi_dung_id=nv))
-            p.add(M.TheoDoiThua(dia_ban_id=db0, tab='THEO DÕI', ma_to_thua=f'12_{30 + i}', thu_tu=i,
+            p.add(M.OwnerAssignmentEdit(dia_ban_id=db0, ma_to_thua=f'12_{30 + i}', gia_tri={'Thông tin chủ': ten}, nguoi_dung_id=nv))
+            p.add(M.ParcelTracking(dia_ban_id=db0, tab='THEO DÕI', ma_to_thua=f'12_{30 + i}', thu_tu=i,
                                 gia_tri={'Hồ sơ GCN/GT': ma, 'Chủ sử dụng xác minh': ten}, khoa_tim=f'12_{30 + i} {ma} {ten}'.lower(),
                                 da_nop_gcn=True, da_nop_don=False))
-            p.add(M.DaLamDong(dia_ban_id=db0, dong=i, ma=ma, khoa_ma=k, to_thua=f'12_{30 + i}', chu=ten, dia_chi='Alpha'))
-            p.add(M.BanGiao(dia_ban_id=db0, bao_cao='dot/x/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=k, ngay=datetime.now(timezone(timedelta(hours=7))).date(),
+            p.add(M.DoneRow(dia_ban_id=db0, dong=i, ma=ma, khoa_ma=k, to_thua=f'12_{30 + i}', chu=ten, dia_chi='Alpha'))
+            p.add(M.Handover(dia_ban_id=db0, bao_cao='dot/x/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=k, ngay=datetime.now(timezone(timedelta(hours=7))).date(),
                             tao_luc=datetime.now(timezone.utc) - timedelta(days=ngay_bg)))
             c[f'cccd{i}'] = cccd
             if i == 1:
-                p.add(M.HoSoTep(ho_so_id=hs.id, ten=f'{ma} - GCN bổ sung.pdf', tep_id=tep(ma, 'bo sung', cu=False)))
-                p.add(M.TepTaiLen(dia_ban_id=db1, tep_id=cccd))           # địa bàn khác cũng tải lên tệp CCCD này: giữ
-                p.add(M.TheoDoiThua(dia_ban_id=db0, tab='THEO DÕI', ma_to_thua='12_99', thu_tu=9,
+                p.add(M.DossierFile(ho_so_id=hs.id, ten=f'{ma} - GCN bổ sung.pdf', tep_id=tep(ma, 'bo sung', cu=False)))
+                p.add(M.UploadedFile(dia_ban_id=db1, tep_id=cccd))           # địa bàn khác cũng tải lên tệp CCCD này: giữ
+                p.add(M.ParcelTracking(dia_ban_id=db0, tab='THEO DÕI', ma_to_thua='12_99', thu_tu=9,
                                     gia_tri={'Hồ sơ GCN/GT': f'{ma}; XY 9', 'Chủ sử dụng xác minh': 'Khác'},
                                     khoa_tim=f'12_99 {ma} xy 9'.lower(), da_nop_gcn=True, da_nop_don=False))
-        p.add(M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='cho', tham_so={'ho_so': [{'id': 1, 'ma': 'ab 10000004', 'tep': []}]}))
-        p.add(M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='xong', tham_so={'don_vi': 'Alpha'}))
+        p.add(M.Job(dia_ban_id=db0, loai='ocr', trang_thai='cho', tham_so={'ho_so': [{'id': 1, 'ma': 'ab 10000004', 'tep': []}]}))
+        p.add(M.Job(dia_ban_id=db0, loai='ocr', trang_thai='xong', tham_so={'don_vi': 'Alpha'}))
         p.flush()
         if sua:
             sua(p, c)
@@ -159,7 +159,7 @@ def _gieo_xoa(m, sua=None):
 
 def _ocr_ca_don_vi(p, c):
     """Việc OCR cả đơn vị đang chạy: chặn mọi mã (409 ở xem trước; xóa ảnh bàn giao bỏ qua mọi hồ sơ có tệp)."""
-    p.add(M.Viec(dia_ban_id=c['db0'], loai='ocr', trang_thai='dang_lam', tham_so={'don_vi': 'Alpha'}))
+    p.add(M.Job(dia_ban_id=c['db0'], loai='ocr', trang_thai='dang_lam', tham_so={'don_vi': 'Alpha'}))
 
 
 # (tên, người gọi, cấu hình, đường dẫn, thân, đổi thêm khi gieo, mã mong, bên trả lời)
@@ -242,11 +242,11 @@ def test_xoa_anh_ban_giao_qua_cua_dung_nghiep_vu(may_x):
     j = r.json()
     assert (j['ho_so'], j['bo_qua']) == (1, {'chua_len_drive': 1, 'dang_ocr': 1}) and j['tep_xoa'] == 5, j
     with sessionmaker_(m) as p:
-        assert p.get(M.Tep, c['cccd1']) is not None                                     # địa bàn khác còn dùng
-        assert p.execute(select(M.HoSoTep.ten).join(M.HoSo).where(M.HoSo.ma == 'AB 10000001')).scalars().all() == [
+        assert p.get(M.FileRecord, c['cccd1']) is not None                                     # địa bàn khác còn dùng
+        assert p.execute(select(M.DossierFile.ten).join(M.Dossier).where(M.Dossier.ma == 'AB 10000001')).scalars().all() == [
             'AB 10000001 - GCN bổ sung.pdf']
-        assert p.execute(select(M.RaSoatDong.gia_tri).where(M.RaSoatDong.ma_ho_so == 'AB 10000001')).scalar_one()['H'] == 'Nguyễn Văn Một'
-        nk = p.execute(select(M.NhatKy.sau).where(M.NhatKy.hanh_dong == 'xoa_anh_ban_giao')).scalar_one()
+        assert p.execute(select(M.ReviewRow.gia_tri).where(M.ReviewRow.ma_ho_so == 'AB 10000001')).scalar_one()['H'] == 'Nguyễn Văn Một'
+        nk = p.execute(select(M.AuditLog.sau).where(M.AuditLog.hanh_dong == 'xoa_anh_ban_giao')).scalar_one()
         assert (nk['ma'], nk['thang']) == (['AB 10000001'], 12)
 
 

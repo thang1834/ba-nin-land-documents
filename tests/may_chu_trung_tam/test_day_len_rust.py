@@ -546,13 +546,13 @@ def test_may_chu_trung_tam_thu_csdl_trung(mau, tmp_path, phien, app_thu, vao, di
         phien.rollback()
         don_bang(engine_thu, kiem_csdl_thu(url_thu))
         phien.expire_all()
-        shutil.rmtree(kho.goc, ignore_errors=True)
+        shutil.rmtree(kho.root, ignore_errors=True)
         admin = vao('admin@gmail.com', 'admin')
         noi = _dung(mau, tmp_path / 'chay')
         ma, ra, loi = _chay(lenh, [MA_DB, '--may-chu', url, '--goc', str(noi), '--phien', PHIEN_MAY, '--don-ddk', 'Thôn A', '--tep',
                                    'bao_cao_ngay'],
                             {'TRUNG_TAM_PHIEN': admin['Authorization'].split(' ', 1)[1], 'GTDD_DATA_ROOT': str(noi)})
-        kq.append((ma, ra, loi, _anh_csdl(phien), sorted(p.name for p in kho.goc.rglob('*') if p.is_file())))
+        kq.append((ma, ra, loi, _anh_csdl(phien), sorted(p.name for p in kho.root.rglob('*') if p.is_file())))
     (ma, ra, loi, csdl, tep), rs = kq
     assert ma == 0 and 'Xong: đã đẩy hết.' in ra, (ra, loi)
     assert rs[:2] == (ma, ra) and rs[4] == tep

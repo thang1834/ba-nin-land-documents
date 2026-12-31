@@ -25,7 +25,7 @@ def test_sao_luu_khong_bo_ban_nao_tren_drive():
     nguon = (TK / 'van_hanh.py').read_text(encoding='utf-8')
     assert 'vao_thung_rac' not in nguon and 'SAO_LUU_GIU' not in nguon and not hasattr(vh, 'chon_bo')
     assert 'SAO_LUU_GIU' not in (TK / 'cai_van_hanh.sh').read_text(encoding='utf-8')
-    assert vh.TUOI_SAO_LUU_GIO <= 3
+    assert vh.BACKUP_AGE_HOURS <= 3
 
 
 def test_tep_thieu_theo_sha_va_bo_tep_drive_lech_noi_dung(tmp_path):
@@ -36,98 +36,98 @@ def test_tep_thieu_theo_sha_va_bo_tep_drive_lech_noi_dung(tmp_path):
         p.parent.mkdir(parents=True)
         p.write_bytes(b'x')
     (tmp_path / 'aa' / 'aa' / f'{a}.tam123').write_bytes(b'dang chep')     # tên tạm của kho tệp — không tính
-    tren_dia = vh.tep_kho(tmp_path)
+    tren_dia = vh.store_file(tmp_path)
     assert set(tren_dia) == {a, b, c}
     # ảnh tạm của việc đọc phiếu <kho>/.viec_tam/<2>/<2>/<sha> (sâu bốn tầng, 02/12/2026): sao lưu / bản sao chỉ lấy <2>/<2>/<sha> ở gốc
     # kho nên không lấy — giữ nguyên bố cục thư mục tạm như vậy (trung_tam/viec_tam.py)
     import trung_tam.viec_tam as VT
     d = 'd' * 64
-    VT.duong(tmp_path, d).parent.mkdir(parents=True)
-    VT.duong(tmp_path, d).write_bytes(b'anh phieu')
-    assert set(vh.tep_kho(tmp_path)) == {a, b, c}
+    VT.path(tmp_path, d).parent.mkdir(parents=True)
+    VT.path(tmp_path, d).write_bytes(b'anh phieu')
+    assert set(vh.store_file(tmp_path)) == {a, b, c}
     drive = [{'name': a, 'sha256Checksum': a}, {'name': b, 'sha256Checksum': 'f' * 64}, {'name': 'khac'}]
-    assert vh.tep_thieu(tren_dia, drive) == [b, c]     # b trên Drive lệch nội dung → tải lại
+    assert vh.missing_file(tren_dia, drive) == [b, c]     # b trên Drive lệch nội dung → tải lại
 
 
 def test_xet_bao_moi_nhac_lai_va_da_on():
     vh = _vh()
     t0 = datetime(2026, 11, 15, 2, 0, tzinfo=timezone.utc)
-    tt, tin = vh.xet_bao({}, {'dia': 'đĩa 90%'}, t0)
+    tt, tin = vh.evaluate_report({}, {'dia': 'đĩa 90%'}, t0)
     assert tin == [('moi', 'dia', 'đĩa 90%')]
-    tt, tin = vh.xet_bao(tt, {'dia': 'đĩa 91%'}, t0 + timedelta(minutes=5))
+    tt, tin = vh.evaluate_report(tt, {'dia': 'đĩa 91%'}, t0 + timedelta(minutes=5))
     assert tin == []                                                    # chưa tới giờ nhắc
-    tt, tin = vh.xet_bao(tt, {'dia': 'đĩa 92%'}, t0 + timedelta(hours=vh.NHAC_LAI_GIO))
+    tt, tin = vh.evaluate_report(tt, {'dia': 'đĩa 92%'}, t0 + timedelta(hours=vh.REMIND_AGAIN_HOURS))
     assert tin == [('con', 'dia', 'đĩa 92%')]
-    tt, tin = vh.xet_bao(tt, {}, t0 + timedelta(hours=7))
+    tt, tin = vh.evaluate_report(tt, {}, t0 + timedelta(hours=7))
     assert tin == [('het', 'dia', 'đĩa 92%')] and tt == {}
 
 
 def test_viec_ton_dem_viec_cho_va_het_thue(monkeypatch):
-    """PC-1: kiem-tra đếm việc chờ quá VIEC_CHO_PHUT phút và việc đang làm quá hạn thuê bằng một câu psql; psql hỏng / trả lạ → None
+    """PC-1: kiem-tra đếm việc chờ quá JOB_WAIT_MINUTES phút và việc đang làm quá hạn thuê bằng một câu psql; psql hỏng / trả lạ → None
     (không báo, không làm hỏng cả lượt kiem-tra)."""
     import subprocess
     vh = _vh()
     sql = []
 
-    def psql(cau, csdl=vh.CSDL):
+    def psql(cau, csdl=vh.DB):
         sql.append(cau)
         return ra
     monkeypatch.setattr(vh, '_psql', psql)
     for ra, mong in (([['3', '2', '1', 'Máy A']], (3, 2, 1, 'Máy A')), ([['0', '0', '0', '']], (0, 0, 0, '')), ([['x', '1', '0', '']], None),
                      ([], None), ([['1', '2', '0', ''], ['3', '4', '0', '']], None), ([['1', '2']], None), ([['²', '1', '0', '']], None),
                      ([['1', '2', '3', 'a', 'b']], None)):
-        assert vh.viec_ton() == mong, ra
-    assert f"interval '{vh.VIEC_CHO_PHUT} minutes'" in sql[0] and "trang_thai = 'dang_lam' and han_thue < now()" in sql[0]
+        assert vh.backlog() == mong, ra
+    assert f"interval '{vh.JOB_WAIT_MINUTES} minutes'" in sql[0] and "trang_thai = 'dang_lam' and han_thue < now()" in sql[0]
     assert "coalesce(v.khong_truoc, v.tao_luc)" in sql[0]                # việc hẹn giờ (ghi sổ nền) tính từ giờ hẹn
 
-    def hong(cau, csdl=vh.CSDL):
+    def hong(cau, csdl=vh.DB):
         raise subprocess.CalledProcessError(2, 'psql')
     monkeypatch.setattr(vh, '_psql', hong)
-    assert vh.viec_ton() is None
+    assert vh.backlog() is None
 
 
 def test_viec_anh_cho_dem_viec_anh_qua_4_gio(monkeypatch):
-    """GĐ A đẩy ảnh sang máy thợ: viec_anh_cho đếm việc ảnh (viec.LOAI_ANH) chờ quá ANH_CHO_GIO giờ; trả lạ / psql hỏng → None."""
+    """GĐ A đẩy ảnh sang máy thợ: waiting_image_job đếm việc ảnh (viec.LOAI_ANH) chờ quá IMAGE_WAIT_HOURS giờ; trả lạ / psql hỏng → None."""
     import subprocess
     from trung_tam import viec as V
     vh = _vh()
-    assert all(f"'{x}'" in vh.SQL_VIEC_ANH_CHO for x in V.LOAI_ANH_MAY_THO) and "'doc_bia'" not in vh.SQL_VIEC_ANH_CHO
-    assert f"interval '{vh.ANH_CHO_GIO} hours'" in vh.SQL_VIEC_ANH_CHO
+    assert all(f"'{x}'" in vh.SQL_WAITING_IMAGE_JOB for x in V.WORKER_IMAGE_KIND) and "'doc_bia'" not in vh.SQL_WAITING_IMAGE_JOB
+    assert f"interval '{vh.IMAGE_WAIT_HOURS} hours'" in vh.SQL_WAITING_IMAGE_JOB
     for ra, mong in (([['3', 'anh']], 3), ([['0', 'anh']], 0), ([['3', 'x']], None), ([['3']], None), ([], None), ([['²', 'anh']], None)):
-        monkeypatch.setattr(vh, '_psql', lambda cau, csdl=vh.CSDL, ra=ra: ra)
-        assert vh.viec_anh_cho() == mong, ra
+        monkeypatch.setattr(vh, '_psql', lambda cau, csdl=vh.DB, ra=ra: ra)
+        assert vh.waiting_image_job() == mong, ra
 
-    def hong(cau, csdl=vh.CSDL):
+    def hong(cau, csdl=vh.DB):
         raise subprocess.CalledProcessError(2, 'psql')
     monkeypatch.setattr(vh, '_psql', hong)
-    assert vh.viec_anh_cho() is None
+    assert vh.waiting_image_job() is None
 
 
 def test_sql_viec_ton_tren_csdl_thu(phien):
-    """SQL_VIEC_TON chạy trên CSDL thử: việc chờ quá 60 phút chỉ tính khi không máy nhận được nào đang làm (việc `dang_lam` còn hạn thuê)
+    """SQL_BACKLOG chạy trên CSDL thử: việc chờ quá 60 phút chỉ tính khi không máy nhận được nào đang làm (việc `dang_lam` còn hạn thuê)
     — (a) máy thợ còn sống mà hàng dài: không báo; (b) việc nhắm máy: tính theo đúng máy đó (hay máy của người được nhắm)."""
     from sqlalchemy import text
 
     from trung_tam import mo_hinh as M
     vh = _vh()
     nay = datetime.now(timezone.utc)
-    db = M.DiaBan(ma='tinh_t/xa_viec_ton', ten_tinh='T', ten_xa='X')
-    a, b = M.NguoiDung(email='ton-a@gmail.com', vai='admin'), M.NguoiDung(email='ton-b@gmail.com', vai='admin')
+    db = M.Locality(ma='tinh_t/xa_viec_ton', ten_tinh='T', ten_xa='X')
+    a, b = M.User(email='ton-a@gmail.com', vai='admin'), M.User(email='ton-b@gmail.com', vai='admin')
     phien.add_all([db, a, b])
     phien.flush()
-    x, y = M.ThietBi(nguoi_dung_id=a.id, ten='Máy thợ X|1', loai='tho'), M.ThietBi(nguoi_dung_id=a.id, ten='Máy thợ Y', loai='tho')
-    z = M.ThietBi(nguoi_dung_id=b.id, ten='Máy thợ Z', loai='tho')
+    x, y = M.Device(nguoi_dung_id=a.id, ten='Máy thợ X|1', loai='tho'), M.Device(nguoi_dung_id=a.id, ten='Máy thợ Y', loai='tho')
+    z = M.Device(nguoi_dung_id=b.id, ten='Máy thợ Z', loai='tho')
     phien.add_all([x, y, z])
     phien.flush()
     cu = nay - timedelta(hours=2)
-    viec = lambda **kw: M.Viec(**{'dia_ban_id': db.id, 'loai': 'ocr', 'tao_luc': cu, **kw})          # noqa: E731
+    viec = lambda **kw: M.Job(**{'dia_ban_id': db.id, 'loai': 'ocr', 'tao_luc': cu, **kw})          # noqa: E731
     phien.add_all([viec(), viec(tham_so={'may_tho': x.id}), viec(tham_so={'may_tho_cua': b.id}),
                    viec(tao_luc=nay - timedelta(minutes=10)), viec(khong_truoc=nay - timedelta(minutes=10)),        # còn mới / hẹn giờ
                    viec(trang_thai='dang_lam', thiet_bi_nhan_id=y.id, han_thue=nay - timedelta(minutes=1))])       # hết hạn thuê
     phien.flush()
 
     def dem():
-        return tuple(phien.execute(text(vh.SQL_VIEC_TON)).one())
+        return tuple(phien.execute(text(vh.SQL_BACKLOG)).one())
     assert dem() == (1, 2, 1, f'Máy thợ X 1, thợ của người dùng id {b.id}')
     phien.add(viec(trang_thai='dang_lam', thiet_bi_nhan_id=y.id, han_thue=nay + timedelta(minutes=5)))   # (a) Y đang làm
     phien.flush()
@@ -141,28 +141,28 @@ def test_sql_viec_ton_tren_csdl_thu(phien):
 
 
 def test_sql_viec_anh_cho_tren_csdl_thu(phien):
-    """SQL_VIEC_ANH_CHO trên CSDL thử: đếm việc ảnh cho máy thợ chờ quá 4 giờ (việc mới / hẹn giờ chưa tới, doc_bia — việc nền máy chủ —,
+    """SQL_WAITING_IMAGE_JOB trên CSDL thử: đếm việc ảnh cho máy thợ chờ quá 4 giờ (việc mới / hẹn giờ chưa tới, doc_bia — việc nền máy chủ —,
     việc khác loại không tính); có máy đang làm một việc ảnh còn hạn thuê thì không báo (hàng dài mà máy thợ vẫn làm)."""
     from sqlalchemy import text
 
     from trung_tam import mo_hinh as M
     vh = _vh()
     nay = datetime.now(timezone.utc)
-    db = M.DiaBan(ma='tinh_t/xa_viec_anh', ten_tinh='T', ten_xa='X')
-    a = M.NguoiDung(email='anh-a@gmail.com', vai='admin')
+    db = M.Locality(ma='tinh_t/xa_viec_anh', ten_tinh='T', ten_xa='X')
+    a = M.User(email='anh-a@gmail.com', vai='admin')
     phien.add_all([db, a])
     phien.flush()
-    x = M.ThietBi(nguoi_dung_id=a.id, ten='Máy thợ X', loai='tho')
+    x = M.Device(nguoi_dung_id=a.id, ten='Máy thợ X', loai='tho')
     phien.add(x)
     phien.flush()
     cu = nay - timedelta(hours=5)
-    viec = lambda **kw: M.Viec(**{'dia_ban_id': db.id, 'loai': 'anh_trang', 'tao_luc': cu, **kw})          # noqa: E731
+    viec = lambda **kw: M.Job(**{'dia_ban_id': db.id, 'loai': 'anh_trang', 'tao_luc': cu, **kw})          # noqa: E731
     phien.add_all([viec(), viec(loai='doc_phieu'), viec(loai='doc_bia'), viec(loai='ocr'), viec(tao_luc=nay - timedelta(hours=1)),
                    viec(khong_truoc=nay - timedelta(hours=1)), viec(trang_thai='dang_lam', thiet_bi_nhan_id=x.id, han_thue=nay - timedelta(minutes=1))])
     phien.flush()
 
     def dem():
-        return tuple(phien.execute(text(vh.SQL_VIEC_ANH_CHO)).one())
+        return tuple(phien.execute(text(vh.SQL_WAITING_IMAGE_JOB)).one())
     assert dem() == (2, 'anh')
     phien.add(viec(trang_thai='dang_lam', thiet_bi_nhan_id=x.id, han_thue=nay + timedelta(minutes=5)))
     phien.flush()
@@ -172,24 +172,24 @@ def test_sql_viec_anh_cho_tren_csdl_thu(phien):
 def test_danh_gia_sao_luu_theo_tuoi_ban_moi_nhat():
     vh = _vh()
     luc = datetime(2026, 11, 16, 9, 0, tzinfo=timezone.utc)
-    assert 'chưa có' in vh.danh_gia_sao_luu({}, luc)
-    assert vh.danh_gia_sao_luu({'xong': True, 'luc': (luc - timedelta(hours=2)).isoformat()}, luc) is None
-    assert '5 giờ' in vh.danh_gia_sao_luu({'xong': True, 'luc': (luc - timedelta(hours=5)).isoformat()}, luc)
+    assert 'chưa có' in vh.evaluate_backup({}, luc)
+    assert vh.evaluate_backup({'xong': True, 'luc': (luc - timedelta(hours=2)).isoformat()}, luc) is None
+    assert '5 giờ' in vh.evaluate_backup({'xong': True, 'luc': (luc - timedelta(hours=5)).isoformat()}, luc)
 
 
 def test_goi_he_thong_khong_mang_token_hay_cau_hinh_bao(tmp_path):
     vh = _vh()
-    assert not [d for d in vh.GOI_HE_THONG if d in (str(vh.TEP_TOKEN), str(vh.TEP_ENV))]
+    assert not [d for d in vh.SYSTEM_PACKAGE if d in (str(vh.TOKEN_FILE), str(vh.ENV_FILE))]
     (tmp_path / 'a.env').write_text('X=1', encoding='utf-8')
     goi = tmp_path / 'g.tar.gz'
-    vh.goi_he_thong(goi, [str(tmp_path / 'a.env'), str(tmp_path / 'khong_co')])
+    vh.system_package(goi, [str(tmp_path / 'a.env'), str(tmp_path / 'khong_co')])
     with tarfile.open(goi) as t:
         assert [m.name.endswith('a.env') for m in t.getmembers()] == [True]
 
 
 def test_nhan_gio_theo_gio_viet_nam_va_xep_duoc():
     vh = _vh()
-    assert vh.nhan_gio(datetime(2026, 11, 15, 19, 5, tzinfo=timezone.utc)) == '2026-11-16_0205'
+    assert vh.hour_label(datetime(2026, 11, 15, 19, 5, tzinfo=timezone.utc)) == '2026-11-16_0205'
 
 
 def test_cai_van_hanh_dat_lich_va_khong_de_cau_hinh():
@@ -222,11 +222,11 @@ def test_tai_len_song_song_moi_luong_mot_phien_va_dung_khi_lech_sha(tmp_path):
             return {'id': 'x', 'sha256Checksum': meta['name'] if meta['name'] != f'{7:064x}' or not lech else 'khac'}
 
     lech = False
-    assert vh.tai_len_song_song('tm', tep, so_luong=4, tao_drive=DrGia, in_ra=lambda *_: None) == sum(range(1, 13))
+    assert vh.upload_parallel('tm', tep, count=4, create_drive=DrGia, in_ra=lambda *_: None) == sum(range(1, 13))
     assert 1 <= len(phien) <= 4
     lech = True
     with pytest.raises(RuntimeError, match='lệch'):
-        vh.tai_len_song_song('tm', tep, so_luong=4, tao_drive=DrGia, in_ra=lambda *_: None)
+        vh.upload_parallel('tm', tep, count=4, create_drive=DrGia, in_ra=lambda *_: None)
 
 
 def _bash():
@@ -294,9 +294,9 @@ def test_nhieu_ten_mien_ten_dau_la_ten_chinh(tmp_path):
 
 def _vh_token(tmp_path, monkeypatch):
     vh = _vh()
-    monkeypatch.setattr(vh, 'TEP_TOKEN', tmp_path / 'sao_luu_drive.json')
-    monkeypatch.setattr(vh, 'THU_MUC_TT', tmp_path / 'tt')
-    vh.TEP_TOKEN.write_text('{"refresh_token": "r", "client_id": "c", "client_secret": "s"}', encoding='utf-8')
+    monkeypatch.setattr(vh, 'TOKEN_FILE', tmp_path / 'sao_luu_drive.json')
+    monkeypatch.setattr(vh, 'TT_FOLDER', tmp_path / 'tt')
+    vh.TOKEN_FILE.write_text('{"refresh_token": "r", "client_id": "c", "client_secret": "s"}', encoding='utf-8')
     return vh
 
 
@@ -326,20 +326,20 @@ def test_thu_drive_phan_biet_token_bi_tu_choi_va_loi_tam(tmp_path, monkeypatch):
                      (RefreshError('internal_failure', retryable=True), 'tam'), (TransportError('x'), 'tam'),
                      (requests.ConnectionError('x'), 'tam'), (requests.Timeout('x'), 'tam')):
         tra[:] = [kq]
-        assert vh.thu_drive()[0] == loai, kq
-    vh.TEP_TOKEN.write_text('{hỏng', encoding='utf-8')
-    assert vh.thu_drive()[0] == 'token'
+        assert vh.try_drive()[0] == loai, kq
+    vh.TOKEN_FILE.write_text('{hỏng', encoding='utf-8')
+    assert vh.try_drive()[0] == 'token'
 
 
 def test_kiem_token_drive_nhip_bao_ngay_va_loi_tam_phai_lap(tmp_path, monkeypatch):
     import os
     vh = _vh_token(tmp_path, monkeypatch)
     kq, goi = [('on', '')], []
-    monkeypatch.setattr(vh, 'thu_drive', lambda: (goi.append(1), kq[0])[1])
+    monkeypatch.setattr(vh, 'try_drive', lambda: (goi.append(1), kq[0])[1])
     t0 = datetime(2026, 11, 22, 8, 0, tzinfo=timezone.utc)
 
     def luc(phut):
-        return vh.kiem_token_drive(t0 + timedelta(minutes=phut))
+        return vh.check_drive_token(t0 + timedelta(minutes=phut))
 
     assert luc(0) is None and luc(5) is None and luc(10) is None and len(goi) == 1      # 5 phút / lần mà chỉ gọi Drive mỗi 15 phút
     kq[0] = ('token', 'invalid_grant')
@@ -349,7 +349,7 @@ def test_kiem_token_drive_nhip_bao_ngay_va_loi_tam_phai_lap(tmp_path, monkeypatc
     kq[0] = ('tam', 'ConnectionError')
     assert luc(30) == cau                                                                # mất mạng không xóa câu đang báo
     kq[0] = ('on', '')
-    os.utime(vh.TEP_TOKEN, (t0.timestamp(), t0.timestamp()))                             # cấp lại token (file mới) → thử ngay
+    os.utime(vh.TOKEN_FILE, (t0.timestamp(), t0.timestamp()))                             # cấp lại token (file mới) → thử ngay
     assert luc(31) is None and len(goi) == 4
     kq[0] = ('tam', 'ConnectionError')
     assert luc(46) is None and luc(51) is None                                           # lỗi tạm lượt đầu: chưa báo
@@ -358,7 +358,7 @@ def test_kiem_token_drive_nhip_bao_ngay_va_loi_tam_phai_lap(tmp_path, monkeypatc
     assert luc(76) is None
     kq[0] = ('tam', 'x')
     assert luc(91) is None                                                               # đếm lại từ đầu
-    vh.TEP_TOKEN.unlink()
+    vh.TOKEN_FILE.unlink()
     assert luc(200) is None and len(goi) == 8                                            # máy chưa có token: không gọi gì
 
 
@@ -366,16 +366,16 @@ def test_nhac_token_tu_5_ngay_moi_ngay_mot_lan_va_tat_duoc(tmp_path, monkeypatch
     import os
     vh = _vh_token(tmp_path, monkeypatch)
     tin, hc, vd = [], [], {}
-    monkeypatch.setattr(vh, 'gui_ntfy', lambda env, td, nd, **kw: tin.append(td + ' ' + nd))
-    monkeypatch.setattr(vh, 'goi_healthchecks', lambda env, loi=None: hc.append(loi))
-    monkeypatch.setattr(vh, 'kiem', lambda env: dict(vd))
+    monkeypatch.setattr(vh, 'send_ntfy', lambda env, td, nd, **kw: tin.append(td + ' ' + nd))
+    monkeypatch.setattr(vh, 'call_healthchecks', lambda env, loi=None: hc.append(loi))
+    monkeypatch.setattr(vh, 'check_all', lambda env: dict(vd))
     cap = datetime(2026, 11, 15, 2, 0, tzinfo=timezone.utc)
-    os.utime(vh.TEP_TOKEN, (cap.timestamp(), cap.timestamp()))
+    os.utime(vh.TOKEN_FILE, (cap.timestamp(), cap.timestamp()))
 
     def chay(ngay, gio=0, **env):
-        monkeypatch.setattr(vh, 'bay_gio', lambda: cap + timedelta(days=ngay, hours=gio))
+        monkeypatch.setattr(vh, 'now', lambda: cap + timedelta(days=ngay, hours=gio))
         n = len(tin)
-        vh.kiem_tra(env)
+        vh.validate_all(env)
         return tin[n:]
 
     assert chay(4, 23) == []
@@ -430,25 +430,25 @@ def test_dem_dong_tu_choi_ten_bang_la(monkeypatch):
     vh = _vh()
     cau = []
 
-    def psql(sql, csdl=vh.CSDL):
+    def psql(sql, csdl=vh.DB):
         cau.append(sql)
         if 'from pg_tables' in sql:
             return [t.split('|') for t in bang]
         return [f'{t}|{i}'.split('|') for i, t in enumerate(bang)]
     monkeypatch.setattr(vh, '_psql', psql)
     bang = ['alembic_version', 'HoSo', '_x1']
-    assert vh.dem_dong('banin') == {t: i for i, t in enumerate(bang)}
+    assert vh.count_rows('banin') == {t: i for i, t in enumerate(bang)}
     assert cau[1] == ("select 'alembic_version', count(*) from public.\"alembic_version\" union all select 'HoSo', count(*) from "
                       "public.\"HoSo\" union all select '_x1', count(*) from public.\"_x1\"")
     for la in ["a'b", 'x"y', r"a\'; drop table ho_so; --", 'c|d', 'có dấu', '1a', 'a b']:
         cau.clear()
         bang = ['ho_so', la]
         with pytest.raises(SystemExit, match=r"^Bảng tên lạ .* — không ghép vào câu SQL \(chỉ nhận chữ ASCII, số, _\)$"):
-            vh.dem_dong('banin')
+            vh.count_rows('banin')
         assert len(cau) == 1                                      # chỉ câu hỏi pg_tables, không câu đếm nào
     cau.clear()
     with pytest.raises(SystemExit, match='^CSDL tên lạ'):
-        vh.co_csdl(r"x\' or 1=1 --")
+        vh.has_db(r"x\' or 1=1 --")
     assert cau == []
 
 
@@ -466,13 +466,13 @@ def test_ten_sql_neo_ca_chuoi_chi_ascii_va_moi_bang_that_deu_qua():
     for ten in ['ho_so\n', '\nho_so', 'ho_so\r\n', 'ho_so ', ' ho_so', 'ho_so\x00', 'ho\x0bso', *la, '', '9', 'a-b', 'a.b', 'a;b', 'a$b', 'public.ho_so',
                 '"ho_so"', 'a/*b*/']:
         with pytest.raises(SystemExit) as e:
-            vh._ten_sql(ten, 'Bảng')
+            vh._sql_name(ten, 'Bảng')
         assert str(e.value) == f'Bảng tên lạ {ascii(ten)} — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)'
         assert str(e.value)[len('Bảng tên lạ '):-len(' — không ghép vào câu SQL (chỉ nhận chữ ASCII, số, _)')].isascii()
     bang = sorted(M.Base.metadata.tables) + ['alembic_version']
     assert len(bang) > 40 and 'ho_so' in bang
-    for ten in [*bang, vh.CSDL, vh.CSDL_THU, 'A', '_', '_9', 'Zz_09']:
-        assert vh._ten_sql(ten, 'Bảng') == ten
+    for ten in [*bang, vh.DB, vh.TEST_DB, 'A', '_', '_9', 'Zz_09']:
+        assert vh._sql_name(ten, 'Bảng') == ten
 
 
 def test_tai_kho_tep_ten_sha_khop_ca_chuoi(monkeypatch, tmp_path):
@@ -485,11 +485,11 @@ def test_tai_kho_tep_ten_sha_khop_ca_chuoi(monkeypatch, tmp_path):
     class Dr:
         def download(self, id_, destination, expected_sha256=None):
             tai.append((id_, Path(destination).name, expected_sha256))
-    monkeypatch.setattr(vh, 'cac_thu_muc', lambda dr, tao=True: (None, None, 'kho'))
-    monkeypatch.setattr(vh, 'ban_trong', lambda dr, tm: [{'id': 'a', 'name': sha}, {'id': 'b', 'name': sha[:-2] + 'cd' + chr(10)},
+    monkeypatch.setattr(vh, 'folders', lambda dr, create=True: (None, None, 'kho'))
+    monkeypatch.setattr(vh, 'empty_copy', lambda dr, tm: [{'id': 'a', 'name': sha}, {'id': 'b', 'name': sha[:-2] + 'cd' + chr(10)},
                                                         {'id': 'c', 'name': 'AB' * 32}, {'id': 'd', 'name': sha + '0'}])
     monkeypatch.setattr(vh, 'drive', Dr)
-    assert vh.tai_kho_tep(Dr(), tmp_path) == (1, 4) and tai == [('a', sha, sha)]
+    assert vh.download_file_store(Dr(), tmp_path) == (1, 4) and tai == [('a', sha, sha)]
 
 
 
@@ -509,7 +509,7 @@ def test_doc_so_do_tu_postgresql(monkeypatch):
     _psql_so_do(monkeypatch, vh, {'meta': ['123', '1765123456.5', '2'],
                                   'dong': [['GET /api/v1/toi', '10', '1', '0', '250.5', '80.0'],
                                            ['GET /api/v1/quan-tri/so-do', '3', '0', '1', '30.0', '12.5']]})
-    assert vh.doc_so_do() == {'pid': 123, 'tu_luc': 1765123456.5, 'tu_choi': 2,
+    assert vh.read_metrics() == {'pid': 123, 'tu_luc': 1765123456.5, 'tu_choi': 2,
                               'tuyen': {'GET /api/v1/toi': [10, 1, 0, 250.5, 80.0],
                                         'GET /api/v1/quan-tri/so-do': [3, 0, 1, 30.0, 12.5]}}
 
@@ -519,8 +519,8 @@ def test_doc_so_do_ve_tep_khi_postgresql_hong(monkeypatch, tmp_path):
     monkeypatch.setattr(vh, '_psql', lambda sql, csdl=None: (_ for _ in ()).throw(RuntimeError('CSDL chưa lên')))
     tep = tmp_path / 'so_do.json'
     tep.write_text('{"pid": 7, "tu_luc": 100.0, "tu_choi": 0, "tuyen": {"GET /a": [1, 0, 0, 5.0, 5.0]}}', encoding='utf-8')
-    monkeypatch.setattr(vh, 'TEP_SO_DO', tep)
-    assert vh.doc_so_do() == {'pid': 7, 'tu_luc': 100.0, 'tu_choi': 0, 'tuyen': {'GET /a': [1, 0, 0, 5.0, 5.0]}}
+    monkeypatch.setattr(vh, 'METRICS_FILE', tep)
+    assert vh.read_metrics() == {'pid': 7, 'tu_luc': 100.0, 'tu_choi': 0, 'tuyen': {'GET /a': [1, 0, 0, 5.0, 5.0]}}
 
 
 def test_doc_so_do_hang_sai_dang_ve_tep(monkeypatch, tmp_path):
@@ -528,29 +528,29 @@ def test_doc_so_do_hang_sai_dang_ve_tep(monkeypatch, tmp_path):
     _psql_so_do(monkeypatch, vh, {'meta': ['123', '1765123456.5', '2'], 'dong': [['GET /a', 'khong-phai-so', '0', '0', '1.0', '1.0']]})
     tep = tmp_path / 'so_do.json'
     tep.write_text('{"pid": 7, "tu_luc": 100.0, "tu_choi": 0, "tuyen": {}}', encoding='utf-8')
-    monkeypatch.setattr(vh, 'TEP_SO_DO', tep)
-    assert vh.doc_so_do() == {'pid': 7, 'tu_luc': 100.0, 'tu_choi': 0, 'tuyen': {}}
+    monkeypatch.setattr(vh, 'METRICS_FILE', tep)
+    assert vh.read_metrics() == {'pid': 7, 'tu_luc': 100.0, 'tu_choi': 0, 'tuyen': {}}
 
 
 def test_so_do_kiem_tu_postgresql(monkeypatch, tmp_path):
     vh = _vh()
-    monkeypatch.setattr(vh, 'THU_MUC_TT', tmp_path)
+    monkeypatch.setattr(vh, 'TT_FOLDER', tmp_path)
     hang = {'meta': ['123', '1765123456.5', '0'],
             'dong': [['GET /api/v1/toi', '10', '0', '0', '250.0', '80.0']]}
     _psql_so_do(monkeypatch, vh, hang)
     luc = datetime(2026, 12, 7, 10, 0, tzinfo=timezone.utc)
-    assert vh.so_do_kiem({'SO_DO_5XX': '1', 'SO_DO_TU_CHOI': '1'}, luc) == {}     # lần đầu: chỉ ghi mốc
+    assert vh.metrics_check({'SO_DO_5XX': '1', 'SO_DO_TU_CHOI': '1'}, luc) == {}     # lần đầu: chỉ ghi mốc
     hang['dong'] = [['GET /api/v1/toi', '12', '2', '0', '300.0', '90.0']]
-    vd = vh.so_do_kiem({'SO_DO_5XX': '1', 'SO_DO_TU_CHOI': '1'}, luc)
+    vd = vh.metrics_check({'SO_DO_5XX': '1', 'SO_DO_TU_CHOI': '1'}, luc)
     assert 'so_do_5xx' in vd and '2 yêu cầu lỗi 5xx' in vd['so_do_5xx']
-    tt = vh.doc_tt_so_do()
+    tt = vh.read_metrics_status()
     assert tt['cong']['GET /api/v1/toi'] == [2, 2, 0, 50.0, 90.0]
 
 
 def test_lay_dau_kia_tra_dong_khong_phai_http():
     """#1023: cổng bị tiến trình khác chiếm, đầu kia nhận kết nối rồi trả dòng không phải HTTP
-    (BadStatusLine — kế thừa HTTPException, không phải OSError) → _lay coi như không trả lời
-    (None, {}) như bản Rust, để cho_suc_khoe hỏi lại rồi bat_cua tắt lại banin-cua thay vì sập."""
+    (BadStatusLine — kế thừa HTTPException, không phải OSError) → _get coi như không trả lời
+    (None, {}) như bản Rust, để wait_health hỏi lại rồi open_gate tắt lại banin-cua thay vì sập."""
     import socket
     import threading
 
@@ -568,5 +568,5 @@ def test_lay_dau_kia_tra_dong_khong_phai_http():
 
         t = threading.Thread(target=tra_rac, daemon=True)
         t.start()
-        assert vh._lay(f'http://127.0.0.1:{cong}/api/v1/suc-khoe') == (None, {})
+        assert vh._get(f'http://127.0.0.1:{cong}/api/v1/suc-khoe') == (None, {})
         t.join(timeout=5)

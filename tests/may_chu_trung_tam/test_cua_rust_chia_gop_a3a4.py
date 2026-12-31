@@ -30,7 +30,7 @@ from trung_tam import chia_gop as CG
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import tep_dia_ban as TDB
-from trung_tam.kho_tep import KhoTep
+from trung_tam.kho_tep import FileStore
 
 from .test_cua_rust_ghi import _so_tra_loi, sessionmaker_  # noqa: F401 — _so_tra_loi dùng ở các ca lỗi
 from .test_cua_rust_ghi_nhap import S, TEP, _gieo_nhap, may_nhap  # noqa: F401 — may_nhap: fixture
@@ -44,7 +44,7 @@ TUYEN = {('POST', '/api/v1/phien-ocr/{id}/chia-gop/{ten}/ve-tai')}      # test_c
 
 
 def _dong(_id, ma, **kw):
-    _, review = RS.loi()
+    _, review = RS.error()
     r = {c: '' for c, _ in review.DATA_COLUMNS}
     r.update({'_id': _id, '_ma_ho_so': ma, '_trang_thai': 'Chưa kiểm', '_ghi_chu_kiem': '', '_file_gcn': f'{ma}-GCN.pdf', '_file_gt': '',
               '_rel': 'Chủ trên GCN', '_issues': '', '_yellow': set()})
@@ -55,24 +55,24 @@ def _dong(_id, ma, **kw):
 def _gieo_chia(m):
     """_gieo_nhap + phiên ocr_chia đã chia 2 phần (Phần 1: HS1; Phần 2: HS2 + HS3 chưa có hồ sơ)."""
     c = _gieo_nhap(m)
-    kho = KhoTep(m.kho)
+    kho = FileStore(m.kho)
     with sessionmaker_(m) as p:
-        db = p.get(M.DiaBan, c['db0'])
-        RS.nhap_bang(p, db, PHIEN_MAY, BANG, [
+        db = p.get(M.Locality, c['db0'])
+        RS.import_table(p, db, PHIEN_MAY, BANG, [
             _dong('HS1#1', 'HS1', C='AB 400400', D=date(2003, 10, 6), H='NGUYỄN VĂN A', I='012345678901', J=date(1974, 11, 2), AA=86.3),
             _dong('HS1#2', 'HS1', H='TRẦN THỊ B', J='1980'),
             _dong('HS2#1', 'HS2', C='AB 500500', H='LÊ VĂN C', AA=120.0),
             _dong('HS3#1', 'HS3', C='AB 600600', H='PHẠM THỊ D', _trang_thai='Đã kiểm')])
-        po = p.execute(select(M.PhienOcr).where(M.PhienOcr.ma == PHIEN_MAY)).scalar_one()
+        po = p.execute(select(M.OcrSession).where(M.OcrSession.ma == PHIEN_MAY)).scalar_one()
         po.manifest, po.tong_ket = {'don_vi': 'Thôn A', 'batch_id': PHIEN_MAY, 'files': []}, {'ho_so': 3}
         for ma, k in (('HS1', 's1'), ('HS2', 's2')):
-            hs = M.HoSo(phien_ocr_id=po.id, ma=ma, ket_qua={'ma_ho_so': ma, 'rows': [{'_id': f'{ma}#1', '_ma_ho_so': ma}]})
+            hs = M.Dossier(phien_ocr_id=po.id, ma=ma, ket_qua={'ma_ho_so': ma, 'rows': [{'_id': f'{ma}#1', '_ma_ho_so': ma}]})
             p.add(hs)
             p.flush()
-            tep = p.execute(select(M.Tep).where(M.Tep.sha256 == S[k])).scalar_one()
-            p.add(M.HoSoTep(ho_so_id=hs.id, ten=f'{ma}-GCN.pdf', tep_id=tep.id, so_trang=1))
+            tep = p.execute(select(M.FileRecord).where(M.FileRecord.sha256 == S[k])).scalar_one()
+            p.add(M.DossierFile(ho_so_id=hs.id, ten=f'{ma}-GCN.pdf', tep_id=tep.id, so_trang=1))
         p.commit()
-        lan = CG.chia(p, kho, SimpleNamespace(nguoi=SimpleNamespace(id=c['id_nv'])), po, BANG,
+        lan = CG.split(p, kho, SimpleNamespace(user=SimpleNamespace(id=c['id_nv'])), po, BANG,
                       [('Phần 1', ['HS1']), ('Phần 2', ['HS2', 'HS3'])])
         p.commit()
     c.update({'po_chia': po.id, 'lan': lan})
@@ -106,8 +106,8 @@ def _la_rust(r, ben):
 
 def _bang_xlsx(b):
     """Bảng lọc trong ZIP → (dòng (id, mã, H), diện tích AA theo id (trống → ''), đầu tab _CHIA)."""
-    _, review = RS.loi()
-    cg, _, _ = CG.loi()
+    _, review = RS.error()
+    cg, _, _ = CG.error()
     with tempfile.NamedTemporaryFile(suffix='.xlsx', delete=False) as f:
         f.write(b)
         ten = f.name
@@ -148,7 +148,7 @@ def _so_zip(a, b):
 def _nhat_ky_tai(m):
     """Các dòng nhật ký tai_zip theo id → [sau bỏ ip (ip chỉ khẳng định có)] — so được giữa hai lượt gieo."""
     with sessionmaker_(m) as p:
-        ds = p.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tai_zip').order_by(M.NhatKy.id)).scalars().all()
+        ds = p.execute(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'tai_zip').order_by(M.AuditLog.id)).scalars().all()
     ra = []
     for r in ds:
         assert r.sau.get('ip')
@@ -158,20 +158,20 @@ def _nhat_ky_tai(m):
 
 def _bo_ten_zip(m, c):
     """Bỏ khóa 'zip' khỏi mục Phần 1 của chia.json trong kho (tên file tải về phải về mặc định `<mã phiên>.zip`)."""
-    kho = KhoTep(m.kho)
+    kho = FileStore(m.kho)
     with sessionmaker_(m) as p:
-        tep = TDB.doc(p, c['db0'], f'dot/{PHIEN_MAY}/chia/')
+        tep = TDB.read(p, c['db0'], f'dot/{PHIEN_MAY}/chia/')
         duong = next(d for d in tep if d.endswith('/chia.json') and f"/{c['lan']['id']}/" in d)
-        noi = json.loads(kho.mo(tep[duong]['sha256']).read_text(encoding='utf-8'))
+        noi = json.loads(kho.open_file(tep[duong]['sha256']).read_text(encoding='utf-8'))
         next(n for n in noi['nguoi'] if n['ten'] == 'Phần 1').pop('zip', None)
         with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
             json.dump(noi, f, ensure_ascii=False, indent=1)
             ten = f.name
         try:
-            sha, co, _ = kho.nhap(Path(ten))
+            sha, co, _ = kho.import_file(Path(ten))
         finally:
             os.unlink(ten)
-        TDB.ghi(p, c['db0'], [(duong, sha, co)], None)
+        TDB.write(p, c['db0'], [(duong, sha, co)], None)
         p.commit()
 
 
@@ -325,7 +325,7 @@ def test_a4_cap_ve_200(may_nhap):
         assert dong == [('HS2#1', 'HS2', 'LÊ VĂN C'), ('HS3#1', 'HS3', 'PHẠM THỊ D')] and aa == {'HS2#1': 120.0, 'HS3#1': ''} \
             and dau[3] == ['HS2', 'HS3']
         with sessionmaker_(may_nhap) as p:
-            vt = p.execute(select(M.VeTai).where(M.VeTai.loai == 'zip_chia')).scalar_one()
+            vt = p.execute(select(M.DownloadTicket).where(M.DownloadTicket.loai == 'zip_chia')).scalar_one()
             assert (vt.du_lieu['ma_chia'], vt.du_lieu['phan']) == (c['lan']['id'], 'Phần 2')
             assert sorted(m[0] for m in vt.du_lieu['goi']['muc']) == sorted(z.namelist())
         return t.content
@@ -387,7 +387,7 @@ def test_a4_ve_het_han_404(may_nhap):
         _la_rust(r, ben)
         ve = r.json()
         with sessionmaker_(may_nhap) as p:
-            p.execute(M.VeTai.__table__.update().values(het_han_luc=datetime(2026, 11, 1, tzinfo=timezone.utc)))
+            p.execute(M.DownloadTicket.__table__.update().values(het_han_luc=datetime(2026, 11, 1, tzinfo=timezone.utc)))
             p.commit()
         t = kh.get(ve['duong'])
         assert t.status_code == 404 and 'hết hạn' in t.json()['loi'], t.text
@@ -405,7 +405,7 @@ def test_a4_ve_cua_nguoi_bi_thu_quyen_hoac_bi_khoa(may_nhap):
         _la_rust(r, ben)
         ve = r.json()
         with sessionmaker_(may_nhap) as p:
-            p.execute(M.QuyenDiaBan.__table__.update().where(M.QuyenDiaBan.dia_ban_id == c['db0']).values(vai='xem'))
+            p.execute(M.LocalityPermission.__table__.update().where(M.LocalityPermission.dia_ban_id == c['db0']).values(vai='xem'))
             p.commit()
         t = kh.get(ve['duong'])
         assert t.status_code == 404 and 'Tải ZIP' in t.json()['loi'], t.text
@@ -418,7 +418,7 @@ def test_a4_ve_cua_nguoi_bi_thu_quyen_hoac_bi_khoa(may_nhap):
         _la_rust(r, ben)
         ve = r.json()
         with sessionmaker_(may_nhap) as p:
-            p.execute(M.NguoiDung.__table__.update().where(M.NguoiDung.id == c['id_nv']).values(khoa=True))
+            p.execute(M.User.__table__.update().where(M.User.id == c['id_nv']).values(khoa=True))
             p.commit()
         t = kh.get(ve['duong'])
         assert t.status_code == 404 and 'Tải ZIP' in t.json()['loi'], t.text

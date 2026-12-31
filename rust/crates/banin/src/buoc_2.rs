@@ -63,7 +63,7 @@ fn loi_b2(e: buoc_2::Loi) -> Ngung {
     match e {
         buoc_2::Loi::Thoat(c) => Ngung::Loi(Loi::Dung(c)),
         buoc_2::Loi::KeyError(c) => Ngung::Loi(Loi::Khac("KeyError", c)),
-        buoc_2::Loi::CauTrucCu(c) => Ngung::Loi(Loi::Khac("SoCauTrucCu", c)),
+        buoc_2::Loi::CauTrucCu(c) => Ngung::Loi(Loi::Khac("OldRegisterStructure", c)),
         buoc_2::Loi::KhongChac(l) => Ngung::Nhuong(l.into()),
     }
 }

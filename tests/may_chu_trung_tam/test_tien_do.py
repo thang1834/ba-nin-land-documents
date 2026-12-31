@@ -42,41 +42,41 @@ def tren_may_chu(gia, phien):
     """Cùng địa bàn giả trong CSDL: thôn, hồ sơ quét, phiên OCR (tong_ket / manifest của chính các file giả), hồ sơ, dòng rà soát, báo
     cáo, sổ theo dõi; Bước 1 + nhật ký quy chủ đưa lên bằng chính hàm của lệnh đẩy (BD.load_step1 → BDT.ap_phan_loai). → DiaBan."""
     cfg = TD.config
-    db = M.DiaBan(ma='t/p', ten_tinh='t', ten_xa='p')
-    tep = M.Tep(sha256='0' * 64, co=1)
+    db = M.Locality(ma='t/p', ten_tinh='t', ten_xa='p')
+    tep = M.FileRecord(sha256='0' * 64, co=1)
     phien.add_all([db, tep])
     phien.flush()
     thon = json.loads(gia['VILLAGE_PATH'].read_text(encoding='utf-8'))
     for i, ten in enumerate(thon['thon']):
-        phien.add(M.Thon(dia_ban_id=db.id, ten=ten, thu_tu=i, to_ban_do=thon['to_ban_do'].get(ten, []), thon_cu=thon['thon_cu'].get(ten, {})))
+        phien.add(M.Hamlet(dia_ban_id=db.id, ten=ten, thu_tu=i, to_ban_do=thon['to_ban_do'].get(ten, []), thon_cu=thon['thon_cu'].get(ten, {})))
     for don_vi, n in (('An Đức', 4), ('Chợ Sa', 2), ('_cu_bo', 3)):
         for i in range(n):
-            phien.add(M.HoSoQuet(dia_ban_id=db.id, don_vi=don_vi, duong=f'HS{i}/HS{i} - GCN.pdf', tep_id=tep.id))
-    phien.add(M.HoSoQuet(dia_ban_id=db.id, don_vi='An Đức', duong='roi.pdf', tep_id=tep.id))                  # PDF rời: không tính
-    phien.add(M.HoSoQuet(dia_ban_id=db.id, don_vi='An Đức', duong='_anh_da_ghep/a.jpg', tep_id=tep.id))       # thư mục _…: không tính
-    phien.add(M.HoSoQuet(dia_ban_id=db.id, loai='ddk', don_vi='An Đức', duong='don_1/a.pdf', tep_id=tep.id))  # đơn ĐKĐĐ chờ: không tính
+            phien.add(M.ScannedDossier(dia_ban_id=db.id, don_vi=don_vi, duong=f'HS{i}/HS{i} - GCN.pdf', tep_id=tep.id))
+    phien.add(M.ScannedDossier(dia_ban_id=db.id, don_vi='An Đức', duong='roi.pdf', tep_id=tep.id))                  # PDF rời: không tính
+    phien.add(M.ScannedDossier(dia_ban_id=db.id, don_vi='An Đức', duong='_anh_da_ghep/a.jpg', tep_id=tep.id))       # thư mục _…: không tính
+    phien.add(M.ScannedDossier(dia_ban_id=db.id, loai='ddk', don_vi='An Đức', duong='don_1/a.pdf', tep_id=tep.id))  # đơn ĐKĐĐ chờ: không tính
     po = {}
     for ma, n in SO_HO_SO.items():
         td = cfg.batch_folder(ma, gia['BATCH_DIR'])
-        po[ma] = M.PhienOcr(dia_ban_id=db.id, ma=ma, tong_ket=_json(td['SUMMARY']), manifest=_json(td['MANIFEST']))
+        po[ma] = M.OcrSession(dia_ban_id=db.id, ma=ma, tong_ket=_json(td['SUMMARY']), manifest=_json(td['MANIFEST']))
         phien.add(po[ma])
         phien.flush()
         for i in range(n):
-            phien.add(M.HoSo(phien_ocr_id=po[ma].id, ma=f'HS{i}'))
+            phien.add(M.Dossier(phien_ocr_id=po[ma].id, ma=f'HS{i}'))
         for i, tt in enumerate(TRANG_THAI.get(ma, ())):
-            phien.add(M.RaSoatDong(phien_ocr_id=po[ma].id, bang='ra_soat.xlsx', ma_dong=f'HS{i}#1', ma_ho_so=f'HS{i}', trang_thai=tt))
+            phien.add(M.ReviewRow(phien_ocr_id=po[ma].id, bang='ra_soat.xlsx', ma_dong=f'HS{i}#1', ma_ho_so=f'HS{i}', trang_thai=tt))
     # bảng rà soát khác tên của cùng phiên: không tính (máy chỉ đếm ra_soat.xlsx)
-    phien.add(M.RaSoatDong(phien_ocr_id=po['ocr_an_duc'].id, bang='ra_soat_moi_1.xlsx', ma_dong='HS9#1', ma_ho_so='HS9', trang_thai=TD.CHECKED))
+    phien.add(M.ReviewRow(phien_ocr_id=po['ocr_an_duc'].id, bang='ra_soat_moi_1.xlsx', ma_dong='HS9#1', ma_ho_so='HS9', trang_thai=TD.CHECKED))
     for ma, ten, luc, kiem in BAO_CAO:
-        phien.add(M.BaoCao(dia_ban_id=db.id, phien_ocr_id=po[ma].id, ten=ten, duong_dan=f'dot/{ma}/bao_cao/{ten}', tep_id=tep.id, kiem=kiem,
+        phien.add(M.Report(dia_ban_id=db.id, phien_ocr_id=po[ma].id, ten=ten, duong_dan=f'dot/{ma}/bao_cao/{ten}', tep_id=tep.id, kiem=kiem,
                            tao_luc=luc))
     so = [('THEO DÕI', '1_0', 'Đã thu GCN', '', 'HS0'), ('THEO DÕI', '1_1', 'Chưa', 'CHUACOGIAY_1', ''), ('THEO DÕI', '1_2', 'Chưa', '', ''),
           ('HỒ SƠ OCR', '1_0', 'Đã thu GCN', '', 'HS1')]
     for i, (tab, ma, thu, don, hs) in enumerate(so):
         gt = {'Mã tờ-thửa': ma, 'Đã thu GCN': thu, 'Đơn ĐKĐĐ': don, 'Hồ sơ GCN/GT': hs, 'Xã 3 cấp': 'Xã Cũ B', 'Số tờ bản đồ (3 cấp)': '99'}
-        phien.add(M.TheoDoiThua(dia_ban_id=db.id, tab=tab, ma_to_thua=ma, thu_tu=i, gia_tri={k: v for k, v in gt.items() if v}))
+        phien.add(M.ParcelTracking(dia_ban_id=db.id, tab=tab, ma_to_thua=ma, thu_tu=i, gia_tri={k: v for k, v in gt.items() if v}))
     f1 = cfg.batch_folder('phien_1', gia['BATCH_DIR'])['CLASSIFICATION'] / cfg.CLASSIFICATION_FILE
-    assert BDT.ap_phan_loai(phien, db, [{'tdp': 'Cả xã', 'phien': 'phien_1', 'dong': BD.load_step1(f1)}],
+    assert BDT.apply_classification(phien, db, [{'tdp': 'Cả xã', 'phien': 'phien_1', 'dong': BD.load_step1(f1)}],
                             QC.latest(QC.read_journal(gia['MAP_JOURNAL'])))['so_thua'] == 110
     phien.commit()
     return db
@@ -125,7 +125,7 @@ def test_ho_so_quet_hop_voi_ho_so_da_ocr(tren_may_chu, phien, may_khach, vao):
     hồ sơ GCN của đơn vị đó, không còn 0; có cả hai nguồn thì hợp theo mã (không phân biệt hoa / thường), không nhỏ hơn số Đã OCR;
     phiên đơn ĐKĐĐ không tính."""
     h = vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})
-    phien.execute(M.HoSoQuet.__table__.delete())
+    phien.execute(M.ScannedDossier.__table__.delete())
     phien.commit()
     d = _doc(may_khach, h, tren_may_chu.id)
     o = {x['nhan']: x for x in d['o_so']}
@@ -133,12 +133,12 @@ def test_ho_so_quet_hop_voi_ho_so_da_ocr(tren_may_chu, phien, may_khach, vao):
     assert d['thanh'][2]['chu'] == 'OCR hồ sơ: 6/6 (100 %)' and [r['ho_so'] for r in d['thon']['bang']] == [3, 2, 1]   # ddk_an_duc không cộng
     assert d['thon']['bieu_do_ocr']['thu_tu'] == ['An Đức', 'Chợ Sa', 'Tứ Sơn'] and d['thon']['chua_ho_so'] == []
     # đẩy thêm hồ sơ quét: mã trùng hồ sơ đã OCR (khác hoa / thường) không đếm hai lần, mã mới là hồ sơ chưa OCR
-    tep = phien.execute(M.Tep.__table__.select()).first().id
+    tep = phien.execute(M.FileRecord.__table__.select()).first().id
     for ma in ('hs0', 'HS1', 'HS7'):
-        phien.add(M.HoSoQuet(dia_ban_id=tren_may_chu.id, don_vi='An Đức', duong=f'{ma}/{ma} - GCN.pdf', tep_id=tep))
+        phien.add(M.ScannedDossier(dia_ban_id=tren_may_chu.id, don_vi='An Đức', duong=f'{ma}/{ma} - GCN.pdf', tep_id=tep))
     # phiên có tổng kết ghi 2 hồ sơ mà chưa có dòng ho_so nào trên máy chủ: Hồ sơ quét vẫn không nhỏ hơn Đã OCR
-    cho_sa = phien.execute(M.PhienOcr.__table__.select().where(M.PhienOcr.ma == 'ocr_cho_sa')).first().id
-    phien.execute(M.HoSo.__table__.delete().where(M.HoSo.phien_ocr_id == cho_sa))
+    cho_sa = phien.execute(M.OcrSession.__table__.select().where(M.OcrSession.ma == 'ocr_cho_sa')).first().id
+    phien.execute(M.Dossier.__table__.delete().where(M.Dossier.phien_ocr_id == cho_sa))
     phien.commit()
     d = _doc(may_khach, h, tren_may_chu.id)
     assert [(r['ho_so'], r['da_ocr']) for r in d['thon']['bang']] == [(4, 3), (2, 2), (1, 1)]
@@ -160,7 +160,7 @@ def test_phien_buoc_1_co_xong_luc_tu_nhat_ky(tren_may_chu, phien, may_khach, vao
     assert r.status_code == 200, r.text
     assert xong_luc() == {'phien_1': '20/10/2026 15:00', 'phien_b': ''}
     for ma, luc in (('phien_b', datetime(2026, 11, 1, 9, tzinfo=VN)), ('phien_1', datetime(2026, 10, 1, 8, tzinfo=VN))):
-        phien.add(M.NhatKy(dia_ban_id=tren_may_chu.id, hanh_dong='tho_buoc_1', doi_tuong='ban_do', luc=luc,
+        phien.add(M.AuditLog(dia_ban_id=tren_may_chu.id, hanh_dong='tho_buoc_1', doi_tuong='ban_do', luc=luc,
                            sau={'phan_loai': {'so_thua': 1, 'tdp': 'x', 'phien': ma}}))
     phien.commit()
     assert xong_luc() == {'phien_1': '20/10/2026 15:00', 'phien_b': '01/11/2026 09:00'}
@@ -171,8 +171,8 @@ def test_quy_chu_sua_tren_may_chu_va_so_ban_giao(tren_may_chu, phien, may_khach,
     h = vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})
     d = _doc(may_khach, h, tren_may_chu.id)
     assert 'da_ban_giao' not in d['thon']['bang'][0] and len(d['thanh']) == 4
-    phien.add(M.QuyChuSua(dia_ban_id=tren_may_chu.id, ma_to_thua='4_2', gia_tri={'Tên chủ': 'Chủ Giả Mới', 'luc': {'Tên chủ': '2026-11-17 09:00:00'}}))
-    phien.add(M.BanGiao(dia_ban_id=tren_may_chu.id, bao_cao='dot/ocr_an_duc/bao_cao/a.xlsx', ma_ho_so='HS0', khoa_ma=TD.config.dossier_code_key('HS0'),
+    phien.add(M.OwnerAssignmentEdit(dia_ban_id=tren_may_chu.id, ma_to_thua='4_2', gia_tri={'Tên chủ': 'Chủ Giả Mới', 'luc': {'Tên chủ': '2026-11-17 09:00:00'}}))
+    phien.add(M.Handover(dia_ban_id=tren_may_chu.id, bao_cao='dot/ocr_an_duc/bao_cao/a.xlsx', ma_ho_so='HS0', khoa_ma=TD.config.dossier_code_key('HS0'),
                         phien='ocr_an_duc', thon='An Đức', ngay=date(2026, 11, 14)))
     phien.commit()
     d = _doc(may_khach, h, tren_may_chu.id)
@@ -190,8 +190,8 @@ def test_bao_cao_gom_ca_xa(gia, tren_may_chu, phien, may_khach, vao):
     (gia['OCR_REPORT_DIR'] / 'log').mkdir(parents=True)
     (gia['OCR_REPORT_DIR'] / ten).write_bytes(b'x')
     (gia['OCR_REPORT_DIR'] / 'log' / f'{ten[:-5]}_kiem.json').write_text(json.dumps({'thoi_gian': '2026-11-06T10:00:00', 'dong': 4}), encoding='utf-8')
-    phien.add(M.BaoCao(dia_ban_id=tren_may_chu.id, phien_ocr_id=None, cac_phien=['ocr_an_duc', 'ocr_cho_sa'], ten=ten,
-                       duong_dan=f'bao_cao_ocr/{ten}', tep_id=phien.execute(M.Tep.__table__.select()).first().id,
+    phien.add(M.Report(dia_ban_id=tren_may_chu.id, phien_ocr_id=None, cac_phien=['ocr_an_duc', 'ocr_cho_sa'], ten=ten,
+                       duong_dan=f'bao_cao_ocr/{ten}', tep_id=phien.execute(M.FileRecord.__table__.select()).first().id,
                        kiem={'dong': 4, 'phien': ['ocr_an_duc', 'ocr_cho_sa']}, tao_luc=datetime(2026, 11, 6, 10, tzinfo=VN)))
     phien.commit()
     h = vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})
@@ -221,23 +221,23 @@ def test_theo_thoi_gian_va_moc_chup(gia, tren_may_chu, phien, may_khach, vao):
     assert a['ky'] == 'tuan' and a['so_moc'] == 0 and a['duong'] is None
     assert [(s['nhan'], s['cong_don_cuoi'], s['don_vi']) for s in a['su_kien']] == [('Hồ sơ OCR mới', 7, 'hồ sơ'), ('Lần xuất báo cáo Bước 5', 2, 'lần')]
     assert a['su_kien'][0]['cot']['loai'] == ['An Đức', 'An Đức (đơn)', 'Chợ Sa', 'Tứ Sơn']
-    assert phien.execute(M.TienDoMoc.__table__.select()).first() is None                            # GET không chụp mốc
+    assert phien.execute(M.ProgressMilestone.__table__.select()).first() is None                            # GET không chụp mốc
     assert may_khach.post('/api/v1/tien-do/moc', headers=h).json() == {'da_chup': ['t/p']}
-    moc = phien.execute(M.TienDoMoc.__table__.select()).all()
+    moc = phien.execute(M.ProgressMilestone.__table__.select()).all()
     assert len(moc) == 1 and moc[0].dia_ban_id == tren_may_chu.id and moc[0].ngay == datetime.now(VN).date()
     assert moc[0].du_lieu['tong']['da_kiem'] == 4 and moc[0].du_lieu['tong']['b1_da_quy_chu'] == 13
     a = may_khach.get(url, headers=h, params={'ky': 'thang'}).json()
     assert a['so_moc'] == 1 and a['cau_mot_moc'].startswith('Mới có một mốc (') and 'dòng đã kiểm 4' in a['cau_mot_moc']
     # chụp lại trong ngày: ghi đè, vẫn một dòng — số mới nhất trong ngày
-    phien.execute(M.RaSoatDong.__table__.update().where(M.RaSoatDong.ma_dong == 'HS2#1', M.RaSoatDong.bang == 'ra_soat.xlsx')
+    phien.execute(M.ReviewRow.__table__.update().where(M.ReviewRow.ma_dong == 'HS2#1', M.ReviewRow.bang == 'ra_soat.xlsx')
                   .values(trang_thai=TD.CHECKED))
     phien.commit()
     assert may_khach.post('/api/v1/tien-do/moc', headers=h).json() == {'da_chup': ['t/p']}
     phien.expire_all()
-    moc = phien.execute(M.TienDoMoc.__table__.select()).all()
+    moc = phien.execute(M.ProgressMilestone.__table__.select()).all()
     assert len(moc) == 1 and moc[0].du_lieu['tong']['da_kiem'] == 5
     # hai mốc → đường theo ngày + bảng tăng theo kỳ
-    phien.add(M.TienDoMoc(dia_ban_id=tren_may_chu.id, ngay=datetime.now(VN).date() - timedelta(days=40),
+    phien.add(M.ProgressMilestone(dia_ban_id=tren_may_chu.id, ngay=datetime.now(VN).date() - timedelta(days=40),
                           du_lieu={'luc': 'x', 'tong': {'da_kiem': 1, 'da_ocr': 2}}))
     phien.commit()
     d = may_khach.get(url, headers=h, params={'ky': 'thang'}).json()
@@ -247,7 +247,7 @@ def test_theo_thoi_gian_va_moc_chup(gia, tren_may_chu, phien, may_khach, vao):
 
 
 def test_theo_thoi_gian_va_moc_theo_quyen(tren_may_chu, phien, may_khach, vao):
-    trong = M.DiaBan(ma='t/q', ten_tinh='t', ten_xa='q')
+    trong = M.Locality(ma='t/q', ten_tinh='t', ten_xa='q')
     phien.add(trong)
     phien.commit()
     url = f'/api/v1/dia-ban/{tren_may_chu.id}/tien-do/theo-thoi-gian'
@@ -259,16 +259,16 @@ def test_theo_thoi_gian_va_moc_theo_quyen(tren_may_chu, phien, may_khach, vao):
     assert may_khach.get('/api/v1/dia-ban/999999/tien-do/theo-thoi-gian', headers=h).status_code == 404
     # người chưa được cấp địa bàn nào: không chụp gì; quản trị viên: mọi địa bàn có dữ liệu — địa bàn trống không có dòng
     assert may_khach.post('/api/v1/tien-do/moc', headers=vao('la@gmail.com')).json() == {'da_chup': []}
-    assert phien.execute(M.TienDoMoc.__table__.select()).first() is None
+    assert phien.execute(M.ProgressMilestone.__table__.select()).first() is None
     assert may_khach.post('/api/v1/tien-do/moc', headers=vao('admin@gmail.com', 'admin')).json() == {'da_chup': ['t/p']}
-    assert [m.dia_ban_id for m in phien.execute(M.TienDoMoc.__table__.select())] == [tren_may_chu.id]
+    assert [m.dia_ban_id for m in phien.execute(M.ProgressMilestone.__table__.select())] == [tren_may_chu.id]
     # địa bàn trống: tab vẫn trả khuôn rỗng
     d = may_khach.get(f'/api/v1/dia-ban/{trong.id}/tien-do/theo-thoi-gian', headers=vao('admin@gmail.com', 'admin')).json()
     assert d['su_kien'] == [] and d['so_moc'] == 0
 
 
 def test_moi_dia_ban_chi_dia_ban_duoc_cap(tren_may_chu, phien, may_khach, vao):
-    trong = M.DiaBan(ma='t/q', ten_tinh='t', ten_xa='q')
+    trong = M.Locality(ma='t/q', ten_tinh='t', ten_xa='q')
     phien.add(trong)
     phien.commit()
     d = may_khach.get('/api/v1/tien-do/tong-quan', headers=vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})).json()
@@ -285,7 +285,7 @@ def test_moi_dia_ban_chi_dia_ban_duoc_cap(tren_may_chu, phien, may_khach, vao):
 
 
 def test_dia_ban_trong_va_quyen(tren_may_chu, phien, may_khach, vao):
-    trong = M.DiaBan(ma='t/q', ten_tinh='t', ten_xa='q')
+    trong = M.Locality(ma='t/q', ten_tinh='t', ten_xa='q')
     phien.add(trong)
     phien.commit()
     assert may_khach.get(f'/api/v1/dia-ban/{tren_may_chu.id}/tien-do').status_code == 401
@@ -302,11 +302,11 @@ def test_su_kien_id_de_trang_nghe_tiep(tren_may_chu, phien, may_khach, vao):
     """su_kien_id = sự kiện mới nhất lúc đọc: trang web nghe /su-kien từ đó, thay đổi sau lần đọc (vd quy chủ trên Bản đồ) tới đủ."""
     from trung_tam import dong_bo
     h = vao('xem@gmail.com', quyen={tren_may_chu.id: 'xem'})
-    dong_bo.phat(phien, 'sua', 'quy_chu', '4_2', tren_may_chu.id, {'ma': '4_2', 'cot': ['Tên chủ']})
+    dong_bo.emit(phien, 'sua', 'quy_chu', '4_2', tren_may_chu.id, {'ma': '4_2', 'cot': ['Tên chủ']})
     phien.commit()
     d = _doc(may_khach, h, tren_may_chu.id)
-    assert d['su_kien_id'] == dong_bo.id_su_kien_moi_nhat(phien) > 0
-    dong_bo.phat(phien, 'sua', 'ban_giao', None, tren_may_chu.id, {'da_ban_giao': True})
+    assert d['su_kien_id'] == dong_bo.latest_event_id(phien) > 0
+    dong_bo.emit(phien, 'sua', 'ban_giao', None, tren_may_chu.id, {'da_ban_giao': True})
     phien.commit()
     r = may_khach.get('/api/v1/su-kien', headers=h, params={'tu': d['su_kien_id'], 'mot_lan': 1})
     assert r.status_code == 200 and r.text.count('event: ') == 1 and '"doi_tuong": "ban_giao"' in r.text

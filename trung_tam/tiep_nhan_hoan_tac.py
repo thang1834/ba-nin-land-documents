@@ -23,7 +23,7 @@ from trung_tam import nhat_ky as AUDIT_LOG
 from trung_tam import mo_hinh as MODELS
 from trung_tam import nhat_ky_xem as AUDIT_VIEW
 from trung_tam import tiep_nhan as INTAKE
-from trung_tam.loi import LoiApi
+from trung_tam.loi import ApiError
 
 UNDOABLE = ('them_trang', 'xoa_trang', 'xoay_trang', 'sua_trang', 'doi_nhom', 'nan_trang', 'sua_ma', 'doi_thon', 'chep_gt', 'mo_lai',
                  'hoan_tat', 'huy')
@@ -34,26 +34,26 @@ RECORD_COLUMNS = ('thon', 'ma', 'khoa_ma', 'ma_nguon', 'can_kiem', 'ly_do_kiem',
 PAGE_COLUMNS = ('loai', 'stt', 'tep_id', 'rong', 'cao', 'xoay', 'goc', 'canh_bao', 'op')
 TIME_COLUMNS = ('hoan_tat_luc', 'tao_luc')
 OWN_NAMES = {'them': 'Tạo hồ sơ'}
-KHONG_DUOC = {
+NOT_ALLOWED = {
     'them': 'Tạo hồ sơ không hoàn tác được — bấm Hủy hồ sơ nếu không cần.',
     'chuyen': 'Lần Chuyển vào OCR không hoàn tác được.',
     'thu_hoi': 'Thu hồi không hoàn tác được — bấm Chuyển vào OCR để chuyển lại.',
 }
-CAU_DA_CHUYEN = 'Hồ sơ đã chuyển vào OCR — không hoàn tác được (Thu hồi nếu cần sửa).'
+MOVED_MESSAGE = 'Hồ sơ đã chuyển vào OCR — không hoàn tác được (Thu hồi nếu cần sửa).'
 CLEANED_MESSAGE = 'Ảnh của hồ sơ đã được dọn — không hoàn tác được.'
 OLD_MESSAGE = 'Thao tác này làm trước khi có Hoàn tác — không hoàn tác được.'
 NONE_MESSAGE = 'Chưa có thao tác nào để hoàn tác.'
 PAGE_ACTIONS = {'doi_loai': 'đổi GCN ↔ GT', 'len': 'lên một chỗ', 'xuong': 'xuống một chỗ'}
 
 
-def ten(action):
-    return OWN_NAMES.get(action) or AUDIT_VIEW.TEN_HANH_DONG.get(action, action)
+def name(action):
+    return OWN_NAMES.get(action) or AUDIT_VIEW.ACTION_NAME.get(action, action)
 
 
 def _groups(session, record):
     """Các lượt của hồ sơ, mới nhất trước: [{luot, dong: [NhatKy cũ → mới]}]."""
-    Log = MODELS.NhatKy
-    rows = session.execute(select(Log).where(Log.doi_tuong == INTAKE.DOI_TUONG, Log.doi_tuong_id == str(record.id), Log.hanh_dong.not_in(SKIPPED))
+    Log = MODELS.AuditLog
+    rows = session.execute(select(Log).where(Log.doi_tuong == INTAKE.OBJECT, Log.doi_tuong_id == str(record.id), Log.hanh_dong.not_in(SKIPPED))
                        .order_by(Log.id.desc()).limit(ROW_LIMIT)).scalars().all()
     groups, by_turn = [], {}
     for row in rows:
@@ -86,15 +86,15 @@ def _reason(session, actor, record, group):
     if group is None:
         return NONE_MESSAGE
     if record.trang_thai == 'da_chuyen':
-        return CAU_DA_CHUYEN
+        return MOVED_MESSAGE
     if (record.chuyen or {}).get('don_anh'):
         return CLEANED_MESSAGE
     for row in group['dong']:
         if row.hanh_dong not in UNDOABLE and row.hanh_dong not in AUTOMATIC:
-            return KHONG_DUOC.get(row.hanh_dong) or f'{ten(row.hanh_dong)} không hoàn tác được.'
-    if any(row.hanh_dong == 'huy' for row in group['dong']) and not INTAKE.xoa_duoc(actor, record):
+            return NOT_ALLOWED.get(row.hanh_dong) or f'{name(row.hanh_dong)} không hoàn tác được.'
+    if any(row.hanh_dong == 'huy' for row in group['dong']) and not INTAKE.deletable(actor, record):
         return 'Chỉ người gửi hồ sơ này hoặc quản trị viên mới hoàn tác lần hủy được.'
-    History = MODELS.TnLichSu
+    History = MODELS.IntakeHistory
     if not session.execute(select(func.count()).where(History.ho_so_id == record.id, History.luot == group['luot'])).scalar():
         return OLD_MESSAGE
     return ''
@@ -125,54 +125,54 @@ def _detail(row, page_labels):
     if action == 'chep_gt':
         return f"{after.get('so_trang', 0)} trang GT"
     if action == 'chuyen':
-        return after.get('ly_do') or INTAKE.TEN_TRANG_THAI.get(after.get('trang_thai'), '')
+        return after.get('ly_do') or INTAKE.STATUS_NAME.get(after.get('trang_thai'), '')
     if action == 'goi_y_ma':
         return after.get('ma') or ''
     if action == 'hoan_tac':
-        return ', '.join(ten(item) for item in after.get('viec') or ())
+        return ', '.join(name(item) for item in after.get('viec') or ())
     return ''
 
 
-def lich_su_ho_so(session, actor, record):
+def dossier_history(session, actor, record):
     """GET /tiep-nhan/{id}/lich-su → {thao_tac: [{luot, luc (giờ VN), ai, tu_dong, viec: [{hanh_dong, ten, chi_tiet}], da_hoan_tac,
     hoan_tac_duoc}], hoan_tac: {luot, ten} | null, ly_do}: `hoan_tac` là thao tác nút Hoàn tác sẽ trả; null thì `ly_do` nói vì sao."""
     groups = _groups(session, record)
     group = _latest(groups)
     reason = _reason(session, actor, record, group)
     undone = _undone(groups)
-    page_labels = {before.id: f'{before.loai} {before.stt}' for before in INTAKE.cac_trang(session, [record.id])[record.id]}
+    page_labels = {before.id: f'{before.loai} {before.stt}' for before in INTAKE.pages(session, [record.id])[record.id]}
     user_ids = {row.nguoi_dung_id for item in groups for row in item['dong']} - {None}
     user_names = {user.id: user.ho_ten.strip() or user.email.split('@')[0]
-              for user in session.execute(select(MODELS.NguoiDung).where(MODELS.NguoiDung.id.in_(user_ids))).scalars()} if user_ids else {}
+              for user in session.execute(select(MODELS.User).where(MODELS.User.id.in_(user_ids))).scalars()} if user_ids else {}
     allowed = group is not None and not reason
     out = []
     for item in groups:
         last = item['dong'][-1]
         actor_id = next((row.nguoi_dung_id for row in item['dong'] if row.nguoi_dung_id is not None), None)
-        out.append({'luot': item['luot'], 'luc': last.luc.astimezone(INTAKE.GIO_VN).isoformat(timespec='seconds'),
+        out.append({'luot': item['luot'], 'luc': last.luc.astimezone(INTAKE.VN_TIME).isoformat(timespec='seconds'),
                    'ai': user_names.get(actor_id, '') if actor_id is not None else '', 'tu_dong': actor_id is None,
-                   'viec': [{'hanh_dong': row.hanh_dong, 'ten': ten(row.hanh_dong), 'chi_tiet': _detail(row, page_labels)} for row in item['dong']],
+                   'viec': [{'hanh_dong': row.hanh_dong, 'ten': name(row.hanh_dong), 'chi_tiet': _detail(row, page_labels)} for row in item['dong']],
                    'da_hoan_tac': item['luot'] in undone, 'hoan_tac_duoc': allowed and item is group})
-    return {'thao_tac': out, 'hoan_tac': {'luot': group['luot'], 'ten': ', '.join(ten(row.hanh_dong) for row in group['dong'])} if allowed else None,
+    return {'thao_tac': out, 'hoan_tac': {'luot': group['luot'], 'ten': ', '.join(name(row.hanh_dong) for row in group['dong'])} if allowed else None,
             'ly_do': '' if allowed else reason}
 
 
 # ------------------------------------------------------------------------------------------------------------ hoàn tác
-def trang_da_bo(session, record_id, op):
+def removed_page(session, record_id, op):
     """Trang mang khóa `op` của hồ sơ đã bị bỏ (Xóa trang, chụp lại / Thay bằng file, Hoàn tác lần thêm, Dọn ảnh cũ — mọi đường xóa, cả
     cửa Rust, vì trigger ghi tn_lich_su) → bản dựng lại từ dòng xóa mới nhất (không thêm vào phiên CSDL) để nhan_trang trả như trang
     đã có; không thì None. Trang xóa trước khi có tn_lich_su (29/11/2026) không có dấu."""
-    History = MODELS.TnLichSu
+    History = MODELS.IntakeHistory
     old = session.execute(select(History.truoc).where(History.ho_so_id == record_id, History.bang == 'tn_trang', History.viec == 'xoa', History.truoc['op'].astext == op)
                        .order_by(History.id.desc()).limit(1)).scalar()
     if old is None:
         return None
-    return MODELS.TnTrang(id=old['id'], ho_so_id=record_id, op=op, tao_luc=_value('tao_luc', old.get('tao_luc')),
+    return MODELS.IntakePage(id=old['id'], ho_so_id=record_id, op=op, tao_luc=_value('tao_luc', old.get('tao_luc')),
                      **{col: old.get(col) for col in PAGE_COLUMNS if col != 'op'})
 
 
 def _changed():
-    return LoiApi(409, 'da_doi_sau', 'Hồ sơ đã đổi sau thao tác này — không hoàn tác được.')
+    return ApiError(409, 'da_doi_sau', 'Hồ sơ đã đổi sau thao tác này — không hoàn tác được.')
 
 
 _CURRENT_SQL = {
@@ -213,45 +213,45 @@ def _restore(session, store, record, item):
     if item.viec == 'them':                                   # trang lượt đó thêm → bỏ
         if current is None or current.get('ho_so_id') != record.id:
             raise _changed()
-        session.delete(session.get(MODELS.TnTrang, item.ban_ghi_id))
+        session.delete(session.get(MODELS.IntakePage, item.ban_ghi_id))
     elif item.viec == 'xoa':                                  # trang lượt đó xóa / thay → thêm lại đúng như cũ (cùng id, ảnh, xoay, góc)
         old = item.truoc or {}
         if current is not None or old.get('ho_so_id') != record.id:
             raise _changed()
-        file_row = session.get(MODELS.Tep, old.get('tep_id'))
-        if file_row is None or store is None or not store.co(file_row.sha256):
-            raise LoiApi(409, 'mat_anh', 'Ảnh của trang đã xóa không còn trong kho tệp — không hoàn tác được.')
+        file_row = session.get(MODELS.FileRecord, old.get('tep_id'))
+        if file_row is None or store is None or not store.has_file(file_row.sha256):
+            raise ApiError(409, 'mat_anh', 'Ảnh của trang đã xóa không còn trong kho tệp — không hoàn tác được.')
         op = old.get('op')
-        if op and session.execute(select(MODELS.TnTrang.id).where(MODELS.TnTrang.ho_so_id == record.id, MODELS.TnTrang.op == op)).first():
+        if op and session.execute(select(MODELS.IntakePage.id).where(MODELS.IntakePage.ho_so_id == record.id, MODELS.IntakePage.op == op)).first():
             op = None
-        session.add(MODELS.TnTrang(id=old['id'], ho_so_id=record.id, op=op, tao_luc=_value('tao_luc', old.get('tao_luc')),
+        session.add(MODELS.IntakePage(id=old['id'], ho_so_id=record.id, op=op, tao_luc=_value('tao_luc', old.get('tao_luc')),
                             **{col: old.get(col) for col in PAGE_COLUMNS if col != 'op'}))
     else:
         if current is None or current.get('ho_so_id') != record.id:
             raise _changed()
-        _restore_columns(session.get(MODELS.TnTrang, item.ban_ghi_id), PAGE_COLUMNS, item, current)
+        _restore_columns(session.get(MODELS.IntakePage, item.ban_ghi_id), PAGE_COLUMNS, item, current)
 
 
-def hoan_tac(session, actor, store, record, turn):
+def undo(session, actor, store, record, turn):
     """POST /tiep-nhan/{id}/hoan-tac {luot} (h đã khóa hàng): luot phải đúng thao tác nút Hoàn tác đang chỉ — có thao tác mới hơn thì 409
     da_co_thao_tac_moi. → True khi bìa đổi (tuyến hẹn đọc lại mã bìa)."""
     groups = _groups(session, record)
     group = _latest(groups)
     if group is None or group['luot'] != turn:
-        raise LoiApi(409, 'da_co_thao_tac_moi', 'Hồ sơ vừa có thao tác mới hơn — xem lại lịch sử rồi hoàn tác.')
+        raise ApiError(409, 'da_co_thao_tac_moi', 'Hồ sơ vừa có thao tác mới hơn — xem lại lịch sử rồi hoàn tác.')
     actions = [row.hanh_dong for row in group['dong']]
     if 'huy' in actions:
-        INTAKE.kiem_xoa(actor, record, 'hoàn tác lần hủy')
+        INTAKE.check_delete(actor, record, 'hoàn tác lần hủy')
     if reason := _reason(session, actor, record, group):
-        raise LoiApi(409, 'khong_hoan_tac_duoc', reason)
-    HISTORY.dat(session, nguon='khoi_phuc')
-    cover_before = INTAKE._hinh_bia(session, record.id)
-    History = MODELS.TnLichSu
+        raise ApiError(409, 'khong_hoan_tac_duoc', reason)
+    HISTORY.set(session, source='khoi_phuc')
+    cover_before = INTAKE._cover_image(session, record.id)
+    History = MODELS.IntakeHistory
     for item in session.execute(select(History).where(History.ho_so_id == record.id, History.luot == turn).order_by(History.id.desc())).scalars().all():
         _restore(session, store, record, item)
-    cover_changed = INTAKE._sau_doi_bia(session, record, cover_before)
-    INTAKE._sua(record)
-    AUDIT_LOG.ghi(session, actor, 'hoan_tac', INTAKE.DOI_TUONG, record.id, sau={'luot': turn, 'viec': [item for item in actions if item not in AUTOMATIC]},
-                dia_ban_id=record.dia_ban_id)
-    INTAKE.phat(session, 'sua', record)
+    cover_changed = INTAKE._after_cover_change(session, record, cover_before)
+    INTAKE._edit(record)
+    AUDIT_LOG.write(session, actor, 'hoan_tac', INTAKE.OBJECT, record.id, after={'luot': turn, 'viec': [item for item in actions if item not in AUTOMATIC]},
+                locality_id=record.dia_ban_id)
+    INTAKE.emit(session, 'sua', record)
     return cover_changed

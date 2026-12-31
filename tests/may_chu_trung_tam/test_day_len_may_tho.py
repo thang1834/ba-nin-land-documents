@@ -15,7 +15,7 @@ MAY_CHU = 'https://may-chu.thu'
 
 
 def _db_id(may_khach, admin, goc):
-    assert day_len.day(_gui(may_khach, admin), goc, MA_DB, [], in_ra=lambda *_: None) == []
+    assert day_len.push(_gui(may_khach, admin), goc, MA_DB, [], in_ra=lambda *_: None) == []
     return next(d['id'] for d in may_khach.get('/api/v1/dia-ban', headers=admin).json() if d['ma'] == MA_DB)
 
 
@@ -29,7 +29,7 @@ def test_xep_day_len_chi_quan_tri_va_may_tho_nhan_loai_nay(phien, may_khach, vao
     assert kh.put('/api/v1/tho/thong-tin', json={'loai': ['ocr'], 'thu_muc_doi_ten': []}).status_code == 200
     r = may_khach.post(url, json={}, headers=admin)
     assert (r.status_code, r.json()['ma']) == (409, 'chua_co_may_tho') and 'cai-tu-chay' in r.json()['loi']
-    assert phien.query(M.Viec).filter_by(dia_ban_id=db_id, loai='day_len').count() == 0
+    assert phien.query(M.Job).filter_by(dia_ban_id=db_id, loai='day_len').count() == 0
     # nhận day_len mà không báo có dữ liệu của địa bàn này (không báo dia_ban / chỉ địa bàn khác) → 409, không giao bừa
     for dia_ban in (None, ['tinh_t/xa_khac']):
         than = {'loai': ['ocr', 'day_len'], 'thu_muc_doi_ten': [], **({'dia_ban': dia_ban} if dia_ban else {})}
@@ -39,7 +39,7 @@ def test_xep_day_len_chi_quan_tri_va_may_tho_nhan_loai_nay(phien, may_khach, vao
     assert kh.put('/api/v1/tho/thong-tin', json={'loai': ['ocr'], 'dia_ban': ['x' * 101]}).status_code == 422
     assert kh.put('/api/v1/tho/thong-tin', json={'loai': ['ocr', 'day_len'], 'thu_muc_doi_ten': [],
                                                  'dia_ban': ['tinh_t/xa_khac', MA_DB]}).status_code == 200
-    assert phien.query(M.Viec).filter_by(dia_ban_id=db_id, loai='day_len').count() == 0
+    assert phien.query(M.Job).filter_by(dia_ban_id=db_id, loai='day_len').count() == 0
     r = may_khach.post(url, json={'ten_may': 'may-khac'}, headers=admin)
     assert r.status_code == 201, r.text
     v = r.json()
@@ -56,10 +56,10 @@ def _lam_day(kh, v, monkeypatch, goc, tmp_path, ma, log):
     def chay(lenh, goc_, ma_, giu, moi_dong=None):
         da.append((lenh, goc_))
         return ma, log
-    monkeypatch.setattr(tho, 'GOC_DU_AN', goc)
-    monkeypatch.setitem(tho.CHU, 'may_chu', MAY_CHU)
-    kq = tho.lam_mot_viec(tho.MayChu(kh), v, tho.KhoDem(tmp_path / 'dem'), lam=lambda *a, **kw: tho.lam_day_len(*a, **kw, chay=chay),
-                          nghi_gia_han=3600)
+    monkeypatch.setattr(tho, 'PROJECT_ROOT', goc)
+    monkeypatch.setitem(tho.OWNER_INFO, 'may_chu', MAY_CHU)
+    kq = tho.run_one_job(tho.Server(kh), v, tho.CountStore(tmp_path / 'dem'), work=lambda *a, **kw: tho.run_push_up(*a, **kw, run=chay),
+                          pause_extend_lease=3600)
     return kq, da
 
 
@@ -117,13 +117,13 @@ def test_may_tho_chi_day_ma_co_thon_json_va_viec_tu_dong_bo_qua_ban_do(phien, ma
 
 
 def test_mac_dinh_nhan_day_len_chi_khi_may_co_data(tmp_path):
-    assert not tho.co_du_lieu_may(tmp_path)
+    assert not tho.has_machine_data(tmp_path)
     (tmp_path / 'data' / 'templates' / 'excel').mkdir(parents=True)
-    assert not tho.co_du_lieu_may(tmp_path)
+    assert not tho.has_machine_data(tmp_path)
     (tmp_path / 'data' / 'tinh_t' / 'xa_p').mkdir(parents=True)
     (tmp_path / 'data' / 'tinh_t' / 'xa_p' / 'thon.json').write_text('{}', encoding='utf-8')
-    assert tho.co_du_lieu_may(tmp_path)
-    assert tho.LOAI_DAY_LEN == MT.LOAI_DAY_LEN and tho.LOAI_DAY_LEN in tho.LAM
+    assert tho.has_machine_data(tmp_path)
+    assert tho.KIND_PUSH_UP == MT.KIND_PUSH_UP and tho.KIND_PUSH_UP in tho.HANDLERS
 
 
 def test_bao_thong_tin_kem_dia_ban_khi_nhan_day_len(tmp_path, monkeypatch):
@@ -133,16 +133,16 @@ def test_bao_thong_tin_kem_dia_ban_khi_nhan_day_len(tmp_path, monkeypatch):
         (tmp_path / 'data' / ma).mkdir(parents=True)
         (tmp_path / 'data' / ma / 'thon.json').write_text('{}', encoding='utf-8')
     (tmp_path / 'data' / 'templates' / 'excel').mkdir(parents=True)
-    assert tho.cac_dia_ban_may(tmp_path) == ['tinh_a/xa_b', 'tinh_t/xa_p']          # mã lạ (chữ hoa) không phải địa bàn
-    monkeypatch.setattr(tho, 'GOC_DU_AN', tmp_path)
-    monkeypatch.setattr(tho, 'THU_MUC_DOI_TEN', {})
+    assert tho.machine_localities(tmp_path) == ['tinh_a/xa_b', 'tinh_t/xa_p']          # mã lạ (chữ hoa) không phải địa bàn
+    monkeypatch.setattr(tho, 'PROJECT_ROOT', tmp_path)
+    monkeypatch.setattr(tho, 'RENAME_FOLDER', {})
     gui = []
 
     class Mc:
-        def goi(self, pt, duong, json=None):
+        def call(self, pt, duong, json=None):
             gui.append((pt, duong, json))
-    tho.bao_thong_tin(Mc(), ['ocr', 'day_len'])
-    tho.bao_thong_tin(Mc(), ['ocr'])
+    tho.report_info(Mc(), ['ocr', 'day_len'])
+    tho.report_info(Mc(), ['ocr'])
     assert [x[:2] for x in gui] == [('PUT', '/api/v1/tho/thong-tin')] * 2
     assert gui[0][2]['dia_ban'] == ['tinh_a/xa_b', 'tinh_t/xa_p'] and gui[0][2]['loai'] == ['ocr', 'day_len']
     assert 'dia_ban' not in gui[1][2]
@@ -171,11 +171,11 @@ def test_buoc_1_phan_loai_xong_tu_xep_day_len(phien, may_khach, vao, goc, kho, t
     assert 'day_len' not in buoc_1('p1b')
     kh.put('/api/v1/tho/thong-tin', json={'loai': ['ocr', 'day_len'], 'thu_muc_doi_ten': [], 'dia_ban': [MA_DB]})
     kq = buoc_1('p2')
-    d = phien.get(M.Viec, kq['day_len']['viec_id'])
+    d = phien.get(M.Job, kq['day_len']['viec_id'])
     # việc tự xếp không đẩy bản đồ (bo_qua_ban_do → máy thợ thêm --bo-qua-ban-do): không xóa / thay tờ vừa đọc DGN trên web
     assert kq['day_len']['moi'] is True and (d.loai, d.tham_so, d.trang_thai) == (
         'day_len', {'ma': MA_DB, 'may_tho': tb_id, 'tu_dong': True, 'bo_qua_ban_do': True}, 'cho')
-    assert d.nguoi_tao_id == phien.get(M.Viec, _lam.viec_id).nguoi_tao_id                 # người xếp = người đã xếp Bước 1
+    assert d.nguoi_tao_id == phien.get(M.Job, _lam.viec_id).nguoi_tao_id                 # người xếp = người đã xếp Bước 1
     # việc đẩy còn đang chờ → dùng việc đó, không xếp thêm
     assert buoc_1('p3')['day_len'] == {'viec_id': d.id, 'moi': False}
-    assert phien.query(M.Viec).filter_by(dia_ban_id=db_id, loai='day_len').count() == 1
+    assert phien.query(M.Job).filter_by(dia_ban_id=db_id, loai='day_len').count() == 1

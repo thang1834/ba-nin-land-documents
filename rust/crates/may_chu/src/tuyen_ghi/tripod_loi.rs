@@ -34,7 +34,7 @@ pub async fn bao_loi(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     .fetch_optional(&mut *g.kn)
     .await?;
     let Some((dia_ban_id, nhan)) = co else {
-        let cau = TRIPOD_CAU.iter().find(|(k, _)| *k == "CAU_HET_HAN").map_or("", |(_, v)| v);
+        let cau = TRIPOD_CAU.iter().find(|(k, _)| *k == "SENTENCE_EXPIRED").map_or("", |(_, v)| v);
         return Err(api(StatusCode::CONFLICT, "het_han", cau, None));
     };
     let ly_do: String = strip_py(&loi).chars().take(200).collect();

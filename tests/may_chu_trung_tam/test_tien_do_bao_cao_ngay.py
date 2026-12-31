@@ -15,7 +15,7 @@ from test_bao_cao_ngay import DON, THUA, _khung_cu, _phan_loai_gia, _ra_soat_gia
 from trung_tam import ban_do as BDT
 from trung_tam import mo_hinh as M
 from trung_tam import tep_dia_ban as TDB
-from trung_tam.kho_tep import KhoTep
+from trung_tam.kho_tep import FileStore
 from trung_tam.routers.tien_do_bao_cao_ngay import NOT_CREATED_MESSAGE, DatabaseSource
 
 VN = timezone(timedelta(hours=7))
@@ -54,30 +54,30 @@ def tren_may(dia_ban_tam):
 def db(tren_may, phien, app_thu, goc_may_chu):
     """Cùng địa bàn giả trong CSDL: thôn, Bước 1 + nhật ký quy chủ đưa lên bằng chính hàm của lệnh đẩy, phiên OCR + dòng rà soát. Máy chủ
     thử có kho tệp tạm. → DiaBan."""
-    app_thu.state.kho_tep = KhoTep(goc_may_chu / 'kho_tep')
-    d = M.DiaBan(ma='t/p', ten_tinh='t', ten_xa='p')
+    app_thu.state.file_store = FileStore(goc_may_chu / 'kho_tep')
+    d = M.Locality(ma='t/p', ten_tinh='t', ten_xa='p')
     phien.add(d)
     phien.flush()
     for i, (ten, to) in enumerate(THON.items()):
-        phien.add(M.Thon(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to, thon_cu=THON_CU.get(ten, {})))
-    BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()],
-                     tren_may.doc_nhat_ky())
+        phien.add(M.Hamlet(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to, thon_cu=THON_CU.get(ten, {})))
+    BDT.apply_classification(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.session_step1()],
+                     tren_may.read_journal())
     for ma, don_vi, dong in RA_SOAT:
-        po = M.PhienOcr(dia_ban_id=d.id, ma=ma, tong_ket={'don_vi': don_vi} if don_vi else None)
+        po = M.OcrSession(dia_ban_id=d.id, ma=ma, tong_ket={'don_vi': don_vi} if don_vi else None)
         phien.add(po)
         phien.flush()
         for i, (hs, tt, *o) in enumerate(dong):
-            phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{hs}#{i}', ma_ho_so=hs, trang_thai=tt or 'Chưa kiểm',
+            phien.add(M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{hs}#{i}', ma_ho_so=hs, trang_thai=tt or 'Chưa kiểm',
                                    gia_tri={c: v for c, v in zip('CTUVWZ', o) if v}))
         # bảng khác tên của cùng phiên: không tính (máy chỉ đọc ra_soat.xlsx)
-        phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat_moi_1.xlsx', ma_dong='HSX#1', ma_ho_so='HSX', trang_thai='Đã kiểm',
+        phien.add(M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat_moi_1.xlsx', ma_dong='HSX#1', ma_ho_so='HSX', trang_thai='Đã kiểm',
                                gia_tri={'C': 'AB X', 'V': '1', 'W': '50'}))
     phien.commit()
     return d
 
 
 def _ban_giao(phien, d, ma, ma_phien):
-    phien.add(M.BanGiao(dia_ban_id=d.id, bao_cao=f'dot/{ma_phien}/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=BCN.config.dossier_code_key(ma),
+    phien.add(M.Handover(dia_ban_id=d.id, bao_cao=f'dot/{ma_phien}/bao_cao/a.xlsx', ma_ho_so=ma, khoa_ma=BCN.config.dossier_code_key(ma),
                         phien=ma_phien, ngay=date(2026, 11, 14)))
 
 
@@ -85,12 +85,12 @@ def test_nguon_csdl_cho_dung_so_cua_nguon_may(tren_may, db, phien):
     """Cùng địa bàn giả: thửa Bước 1, thửa trên hồ sơ, số theo thôn + loại đất và cảnh báo từ CSDL bằng đúng từ file — cả khi có sổ bàn giao."""
     import ban_giao
     ng = DatabaseSource(phien, db)
-    assert ng.danh_sach_thon() == tren_may.danh_sach_thon() == list(THON) and ng.to_thon() == tren_may.to_thon()
-    assert ng.thon_cu() == tren_may.thon_cu() == THON_CU and ng.quy_doi_to() is tren_may.quy_doi_to() is None
-    assert ng.doc_nhat_ky()['1_5']['Tên chủ'] == 'TRAN B'
-    assert ng.thua_buoc1(ng.doc_nhat_ky()) == tren_may.thua_buoc1(tren_may.doc_nhat_ky())
-    assert ng.ho_so_ra_soat() == tren_may.ho_so_ra_soat() and len(ng.ho_so_ra_soat()) == 10
-    assert ng.so_ban_giao() is None and tren_may.so_ban_giao() is None
+    assert ng.list_village() == tren_may.list_village() == list(THON) and ng.sheet_village() == tren_may.sheet_village()
+    assert ng.old_village() == tren_may.old_village() == THON_CU and ng.convert_sheet() is tren_may.convert_sheet() is None
+    assert ng.read_journal()['1_5']['Tên chủ'] == 'TRAN B'
+    assert ng.parcel_step1(ng.read_journal()) == tren_may.parcel_step1(tren_may.read_journal())
+    assert ng.dossier_review() == tren_may.dossier_review() and len(ng.dossier_review()) == 10
+    assert ng.handover_count() is None and tren_may.handover_count() is None
     a, b = BCN.village_figures(ng, list(THON)), BCN.village_figures(tren_may, list(THON))
     assert a == b and a[0]['an đức']['thua'] == 5 and a[0]['chợ sa']['ho_so'] == 8 and len(a[1]) == 2
     # 18/11/2026: thửa trên hồ sơ tính cho thôn của phiên OCR (ocr_cho_sa) — sáu thửa chưa khớp đều về Chợ Sa, An Đức không có phiên OCR
@@ -98,10 +98,10 @@ def test_nguon_csdl_cho_dung_so_cua_nguon_may(tren_may, db, phien):
     assert a[0]['an đức']['loai']['khac_co']['tong'] == 2                                         # 1_5 UBND có tên trong nhật ký quy chủ
     assert 'giao_gcn' not in a[0]['chợ sa']['loai']['o_co']
     # quy chủ sửa ngay trên máy chủ (bảng quy_chu_sua) tính như nhật ký: 9_1 Đất khác chưa gán thôn không đổi; 1_2 đất ở giữ sheet
-    phien.add(M.QuyChuSua(dia_ban_id=db.id, ma_to_thua='1_4', gia_tri={'Tên chủ': '', 'luc': {'Tên chủ': '2026-11-17 09:00:00'}}))
+    phien.add(M.OwnerAssignmentEdit(dia_ban_id=db.id, ma_to_thua='1_4', gia_tri={'Tên chủ': '', 'luc': {'Tên chủ': '2026-11-17 09:00:00'}}))
     phien.commit()
     assert BCN.village_figures(DatabaseSource(phien, db), ['An Đức'])[0]['an đức']['loai']['khac_co']['tong'] == 1     # 1_4 bị xóa tên → không chủ
-    phien.execute(M.QuyChuSua.__table__.delete())
+    phien.execute(M.OwnerAssignmentEdit.__table__.delete())
     # sổ bàn giao: H, I tự đếm như máy
     so = ban_giao.ledger_path(tren_may.d)
     for ma, ma_phien in (('hs2', 'ocr_cho_sa'), (DON.format(1, 2), 'ddk_x')):
@@ -129,7 +129,7 @@ def test_tuyen_cua_ban_web(tren_may, db, phien, may_khach, vao):
     assert a['chua_cap_nhat'] and a['ghi_chu'] == '' and len(a['bang_phu']) == 2       # hai sheet tờ thôn cũ / quy đổi tờ
     assert [d['c2'] for d in a['bang_phu'][0]['dong']] == ['Triệu', 'Bưởi', '(chưa khai)', '(chưa khai)']
     assert a['bang_phu'][1]['dong'] == [{'c0': '(chưa khai)', 'c1': '', 'c2': '', 'c3': '', 'c4': ''}]
-    assert TDB.mot(phien, db.id, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx') is not None               # file nằm trong cây tệp của địa bàn
+    assert TDB.one_file(phien, db.id, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx') is not None               # file nằm trong cây tệp của địa bàn
     # ▶ Cập nhật hôm nay: máy chủ làm ngay trong yêu cầu
     r = may_khach.post(f'{u}/cap-nhat', headers=h)
     assert r.status_code == 200 and r.json()['cau'] == 'Đã cập nhật báo cáo: 2 thôn / TDP có số liệu.' and r.json()['bo_qua'] == ['Tứ Sơn']
@@ -177,7 +177,7 @@ def test_tuyen_cua_ban_web(tren_may, db, phien, may_khach, vao):
     assert wb[BCN.SHEET_TOTAL]['C6'].value == 40 and wb[BCN.SHEET_TOTAL]['E6'].value == "='An Đức'!C14" and wb['An Đức']['H7'].value == 1
     assert [c.value for c in wb[BCN.SHEET_OLD_VILLAGE][5]][:6] == [1, 'An Đức', '1', 'Triệu', None, '26-27']
     assert wb[BCN.SHEET_TOTAL]['A2'].value == 'Kỳ theo dõi: 05/11–30/11/2026' and wb['An Đức']['I8'].value == 1
-    nk = [(n.hanh_dong, n.doi_tuong) for n in phien.query(M.NhatKy).filter_by(doi_tuong='bao_cao_ngay').order_by(M.NhatKy.id)]
+    nk = [(n.hanh_dong, n.doi_tuong) for n in phien.query(M.AuditLog).filter_by(doi_tuong='bao_cao_ngay').order_by(M.AuditLog.id)]
     assert nk == [('them', 'bao_cao_ngay')] + [('sua', 'bao_cao_ngay')] * 4 + [('tai_ve', 'bao_cao_ngay')]     # mọi lần ghi, lượt tải có nhật ký
 
 
@@ -194,7 +194,7 @@ def test_quyen_va_cac_truong_hop_khong_lam_duoc(db, phien, may_khach, vao, app_t
     assert r.status_code == 403 and r.json() == {'loi': NOT_CREATED_MESSAGE, 'ma': 'khong_du_quyen'}
     for pt, d, than in ghi[1:]:
         assert getattr(may_khach, pt)(f'{u}/{d}', headers=xem, **({'json': than} if than else {})).status_code == 403, d
-    assert TDB.doc(phien, db.id, 'bao_cao_ngay/') == {}
+    assert TDB.read(phien, db.id, 'bao_cao_ngay/') == {}
     la = vao('la@gmail.com')
     assert may_khach.get(f'{u}/trang-thai', headers=la).status_code == 403
     assert may_khach.get('/api/v1/dia-ban/999999/bao-cao-ngay/trang-thai', headers=xem).status_code == 404
@@ -205,7 +205,7 @@ def test_quyen_va_cac_truong_hop_khong_lam_duoc(db, phien, may_khach, vao, app_t
     assert may_khach.get(f'{u}/bao-cao', headers=xem).json()['tong_hop'][1]['ngoai']['thu_gcn'] == 6     # người xem đọc được
     assert may_khach.get(f'{u}/tai-file', headers=xem).status_code == 200
     # địa bàn chưa có thôn: không tạo, không cập nhật — câu không nhắc file / lệnh
-    trong = M.DiaBan(ma='t/q', ten_tinh='t', ten_xa='q')
+    trong = M.Locality(ma='t/q', ten_tinh='t', ten_xa='q')
     phien.add(trong)
     phien.commit()
     ad = vao('admin@gmail.com', 'admin')
@@ -225,12 +225,12 @@ def test_quyen_va_cac_truong_hop_khong_lam_duoc(db, phien, may_khach, vao, app_t
     assert r.status_code == 422 and r.json()['ma'] == 'khong_cap_nhat_duoc'
     assert r.json()['loi'] == 'Chưa có thôn / TDP nào của địa bàn — khai danh sách thôn ở trang Quản trị.'
     # có thôn mà chưa thôn nào có thửa Bước 1 hay hồ sơ: file được tạo nhưng không có gì để ghi — câu của script
-    phien.add(M.Thon(dia_ban_id=trong.id, ten='Thôn Một', thu_tu=0))
+    phien.add(M.Hamlet(dia_ban_id=trong.id, ten='Thôn Một', thu_tu=0))
     phien.commit()
     r = may_khach.post(f'{v}/cap-nhat', headers=ad)
     assert r.status_code == 422 and r.json()['loi'].startswith('Chưa thôn nào có thửa Bước 1 hay hồ sơ đã thu')
     # máy chủ chưa đặt kho tệp: lệnh ghi 503, không 500
-    app_thu.state.kho_tep = None
+    app_thu.state.file_store = None
     for pt, d, than in ghi:
         r = getattr(may_khach, pt)(f'{u}/{d}', headers=sua, **({'json': than} if than else {}))
         assert r.status_code == 503 and r.json()['ma'] == 'chua_co_kho_tep', d
@@ -240,12 +240,12 @@ def test_file_dua_len_tu_may_quan_tri(tren_may, db, phien, may_khach, vao, app_t
     """File báo cáo đang dùng ở máy quản trị đưa vào cây tệp của địa bàn (như `day_len --tep bao_cao_ngay`) → bản web đọc đúng số nhập tay
     đã có và ghi tiếp lên chính file đó; file hỏng → câu báo, không 500."""
     import hashlib
-    tren_may.tao_bao_cao(list(THON))
-    tren_may.sua(lambda wb: BCN.write_manual_entry(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10)))
-    nd = tren_may.doc_bao_cao()
+    tren_may.create_report(list(THON))
+    tren_may.edit(lambda wb: BCN.write_manual_entry(wb, 'Chợ Sa', (12, 8), {'nn_co': (3, None)}, date(2026, 11, 10)))
+    nd = tren_may.read_report()
     sha = hashlib.sha256(nd).hexdigest()
-    app_thu.state.kho_tep.nhan(sha, [nd])
-    TDB.ghi(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', sha, len(nd))])
+    app_thu.state.file_store.receive_file(sha, [nd])
+    TDB.write(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', sha, len(nd))])
     phien.commit()
     u, h = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay', vao('sua@gmail.com', quyen={db.id: 'sua'})
     tt = may_khach.get(f'{u}/trang-thai', headers=h).json()
@@ -257,10 +257,10 @@ def test_file_dua_len_tu_may_quan_tri(tren_may, db, phien, may_khach, vao, app_t
     a = may_khach.get(f'{u}/bao-cao', headers=h).json()
     assert (a['tong_hop'][1]['phan_khai_2026'], a['tong_hop'][1]['phan_khai_2027'], a['tong_hop'][1]['tong_phan_khai']) == (12, 8, 3)
     assert a['thon'][1]['dong'][2]['giao_gcn'] == 3 and a['tong_hop'][1]['thu_gcn'] + a['tong_hop'][1]['ngoai']['thu_gcn'] == 7
-    assert TDB.doc(phien, db.id, 'bao_cao_ngay/')['bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx']['phien_ban'] == 2
+    assert TDB.read(phien, db.id, 'bao_cao_ngay/')['bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx']['phien_ban'] == 2
     # file không phải Excel
-    app_thu.state.kho_tep.nhan(hashlib.sha256(b'hong').hexdigest(), [b'hong'])
-    TDB.ghi(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', hashlib.sha256(b'hong').hexdigest(), 4)])
+    app_thu.state.file_store.receive_file(hashlib.sha256(b'hong').hexdigest(), [b'hong'])
+    TDB.write(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', hashlib.sha256(b'hong').hexdigest(), 4)])
     phien.commit()
     r = may_khach.get(f'{u}/bao-cao', headers=h)
     assert r.status_code == 422 and r.json()['ma'] == 'file_hong' and 'BadZipFile' not in r.json()['loi']
@@ -278,18 +278,18 @@ def test_luot_day_gui_kem_luc_chay_buoc_1_va_khong_de_bao_cao_sua_tren_web(tren_
     thợ; (2) file Báo cáo ngày vừa tạo / sửa bằng CHÍNH các tuyến của bản web không bị `day_len --tep bao_cao_ngay` đè — trả giu_may_chu;
     ghi_de_bao_cao_ngay thì thay và ghi mốc, lượt đẩy sau đó lại thay được."""
     import hashlib
-    assert {(d['tdp'], d['phien']): d['luc'] for d in BDT.doc_may(tmp_path, 't/p')['phan_loai']} == \
+    assert {(d['tdp'], d['phien']): d['luc'] for d in BDT.read_machine(tmp_path, 't/p')['phan_loai']} == \
         {('Cẩm Lý', 'p1'): '2026-10-27T09:00:00', ('TDP Chợ Sa', 'p2'): '2026-10-27T10:00:00'}
     u, h, admin = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay', vao('sua@gmail.com', quyen={db.id: 'sua'}), vao('admin@gmail.com', 'admin')
-    kho, duong = may_khach.app.state.kho_tep, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx'
+    kho, duong = may_khach.app.state.file_store, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx'
 
     def day(nd, **kw):
         sha = hashlib.sha256(nd).hexdigest()
-        kho.nhan(sha, [nd])
+        kho.receive_file(sha, [nd])
         r = may_khach.put(f'/api/v1/nhap/dia-ban/{db.id}/tep', headers=admin, json={'tep': [{'duong': duong, 'sha256': sha}], **kw})
         assert r.status_code == 200, r.text
         phien.expire_all()
-        return r.json(), TDB.mot(phien, db.id, duong)[1] == sha
+        return r.json(), TDB.one_file(phien, db.id, duong)[1] == sha
     assert may_khach.post(f'{u}/tao-file', headers=h).status_code == 200                    # bản web tạo file: nhật ký 'them' của người đó
     kq, da_thay = day(b'ban may quan tri')
     assert not da_thay and kq['them'] == kq['thay'] == 0
@@ -297,7 +297,7 @@ def test_luot_day_gui_kem_luc_chay_buoc_1_va_khong_de_bao_cao_sua_tren_web(tren_
     assert may_khach.get(f'{u}/bao-cao', headers=h).status_code == 200                      # file của bản web còn nguyên, đọc được
     kq, da_thay = day(b'ban may quan tri', ghi_de_bao_cao_ngay=True)
     assert da_thay and kq['thay'] == 1 and 'giu_may_chu' not in kq
-    nk = phien.query(M.NhatKy).filter_by(dia_ban_id=db.id, doi_tuong='bao_cao_ngay').order_by(M.NhatKy.id.desc()).first()
+    nk = phien.query(M.AuditLog).filter_by(dia_ban_id=db.id, doi_tuong='bao_cao_ngay').order_by(M.AuditLog.id.desc()).first()
     assert nk.hanh_dong == 'day_len' and nk.sau == {'tep': [duong]}
     assert day(b'ban may quan tri 2')[1]                                                     # mốc gần nhất là lượt đẩy → thay được
 
@@ -315,17 +315,17 @@ def test_thon_cu_tach_va_to_chung_cho_dung_so_cua_may(dia_ban_tam, phien):
     _phan_loai_gia(cfg.batch_folder('p1')['CLASSIFICATION'], 'Xã', thua)
     _ra_soat_gia(cfg, 'ocr_b', [('HS1', 'Đã kiểm', 'AB 1', '', '', '2', '1'), ('HS2', '', 'AB 2', '', '', '3', '77')], don_vi='B')
     tren_may = BCN.MachineSource('t/p')
-    d = M.DiaBan(ma='t/p', ten_tinh='t', ten_xa='p')
+    d = M.Locality(ma='t/p', ten_tinh='t', ten_xa='p')
     phien.add(d)
     phien.flush()
     for i, ten in enumerate(to):
-        phien.add(M.Thon(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to[ten], thon_cu=cu.get(ten, {})))
-    BDT.ap_phan_loai(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.phien_buoc1()], {})
-    po = M.PhienOcr(dia_ban_id=d.id, ma='ocr_b', tong_ket={'don_vi': 'B'})
+        phien.add(M.Hamlet(dia_ban_id=d.id, ten=ten, thu_tu=i, to_ban_do=to[ten], thon_cu=cu.get(ten, {})))
+    BDT.apply_classification(phien, d, [{'tdp': tdp, 'phien': ma, 'dong': BD.load_step1(f)} for tdp, ma, _, f in tren_may.session_step1()], {})
+    po = M.OcrSession(dia_ban_id=d.id, ma='ocr_b', tong_ket={'don_vi': 'B'})
     phien.add(po)
     phien.flush()
     for i, (hs, tt, v, w) in enumerate((('HS1', 'Đã kiểm', '2', '1'), ('HS2', 'Chưa kiểm', '3', '77'))):
-        phien.add(M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{hs}#{i}', ma_ho_so=hs, trang_thai=tt,
+        phien.add(M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong=f'{hs}#{i}', ma_ho_so=hs, trang_thai=tt,
                                gia_tri={'C': f'AB {i + 1}', 'V': v, 'W': w}))
     phien.commit()
     may = BCN.village_figures(tren_may, list(to))
@@ -335,7 +335,7 @@ def test_thon_cu_tach_va_to_chung_cho_dung_so_cua_may(dia_ban_tam, phien):
     assert [web[0][k]['thua'] for k in 'abc'] == [3, 4, 0] and web[0]['a'] == may[0]['a'] and web[0]['b'] == may[0]['b']
     # có sổ theo dõi (dựng từ chính file Bước 1, giữ cột tờ 3 cấp): hai nguồn cho cùng số, cùng cảnh báo, cùng thống kê
     for i, (ma, _, _, to3) in enumerate(thua):
-        phien.add(M.TheoDoiThua(dia_ban_id=d.id, tab='THEO DÕI', ma_to_thua=ma, thu_tu=i, gia_tri={'Mã tờ-thửa': ma, 'Số tờ bản đồ (3 cấp)': to3}))
+        phien.add(M.ParcelTracking(dia_ban_id=d.id, tab='THEO DÕI', ma_to_thua=ma, thu_tu=i, gia_tri={'Mã tờ-thửa': ma, 'Số tờ bản đồ (3 cấp)': to3}))
     phien.commit()
     tk_web, tk_may = {}, {}
     assert BCN.village_figures(DatabaseSource(phien, d), list(to), tk_web) == BCN.village_figures(tren_may, list(to), tk_may)
@@ -355,8 +355,8 @@ def test_file_khung_cu_tren_may_chu_len_khung_moi_khi_cap_nhat(tren_may, db, phi
     buf = io.BytesIO()
     wb.save(buf)
     sha = hashlib.sha256(buf.getvalue()).hexdigest()
-    app_thu.state.kho_tep.nhan(sha, [buf.getvalue()])
-    TDB.ghi(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', sha, len(buf.getvalue()))])
+    app_thu.state.file_store.receive_file(sha, [buf.getvalue()])
+    TDB.write(phien, db.id, [('bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx', sha, len(buf.getvalue()))])
     phien.commit()
     u, h = f'/api/v1/dia-ban/{db.id}/bao-cao-ngay', vao('sua@gmail.com', quyen={db.id: 'sua'})
     a = may_khach.get(f'{u}/bao-cao', headers=h).json()                                          # đọc được file khung cũ trước khi cập nhật
@@ -379,21 +379,21 @@ def test_lich_tu_cap_nhat_luc_23_gio(db, phien, app_thu, may_khach, vao):
     lượt làm như nút ▶ Cập nhật hôm nay cho mọi địa bàn đã khai thôn, tóm tắt ghi "tự động lúc 23:00", nhật ký không người; địa bàn có
     thôn mà chưa có số liệu bỏ qua, không tạo file; địa bàn chưa khai thôn không đụng tới."""
     from trung_tam import lich_bao_cao_ngay as LBC
-    assert LBC.lan_toi(datetime(2026, 11, 20, 22, 59, tzinfo=VN)) == datetime(2026, 11, 20, 23, 0, tzinfo=VN)
-    assert LBC.lan_toi(datetime(2026, 11, 20, 23, 0, tzinfo=VN)) == datetime(2026, 11, 21, 23, 0, tzinfo=VN)
-    assert LBC.lan_toi(datetime(2026, 11, 20, 16, 30, tzinfo=timezone.utc)) == datetime(2026, 11, 21, 23, 0, tzinfo=VN)   # 23:30 giờ VN
-    chua_so = M.DiaBan(ma='t/r', ten_tinh='t', ten_xa='r')
-    phien.add_all([chua_so, M.DiaBan(ma='t/q', ten_tinh='t', ten_xa='q')])
+    assert LBC.next_time(datetime(2026, 11, 20, 22, 59, tzinfo=VN)) == datetime(2026, 11, 20, 23, 0, tzinfo=VN)
+    assert LBC.next_time(datetime(2026, 11, 20, 23, 0, tzinfo=VN)) == datetime(2026, 11, 21, 23, 0, tzinfo=VN)
+    assert LBC.next_time(datetime(2026, 11, 20, 16, 30, tzinfo=timezone.utc)) == datetime(2026, 11, 21, 23, 0, tzinfo=VN)   # 23:30 giờ VN
+    chua_so = M.Locality(ma='t/r', ten_tinh='t', ten_xa='r')
+    phien.add_all([chua_so, M.Locality(ma='t/q', ten_tinh='t', ten_xa='q')])
     phien.flush()
-    phien.add(M.Thon(dia_ban_id=chua_so.id, ten='Thôn Một', thu_tu=0, to_ban_do=['1'], thon_cu={}))
+    phien.add(M.Hamlet(dia_ban_id=chua_so.id, ten='Thôn Một', thu_tu=0, to_ban_do=['1'], thon_cu={}))
     phien.commit()
-    assert LBC.chay_mot_luot(app_thu) == {db.id: 2, chua_so.id: None}
-    assert TDB.mot(phien, chua_so.id, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx') is None
+    assert LBC.run_one_pass(app_thu) == {db.id: 2, chua_so.id: None}
+    assert TDB.one_file(phien, chua_so.id, 'bao_cao_ngay/BAO_CAO_CONG_VIEC.xlsx') is None
     h = vao('xem@gmail.com', quyen={db.id: 'xem'})
     tt = may_khach.get(f'/api/v1/dia-ban/{db.id}/bao-cao-ngay/trang-thai', headers=h).json()['tom_tat']
     assert (tt['may'], tt['email']) == ('chủ trung tâm', 'tự động lúc 23:00') and tt['bo_qua'] == ['Tứ Sơn']
     assert not may_khach.get(f'/api/v1/dia-ban/{db.id}/bao-cao-ngay/bao-cao', headers=h).json()['chua_cap_nhat']
-    nk = phien.query(M.NhatKy).filter_by(doi_tuong='bao_cao_ngay').all()
+    nk = phien.query(M.AuditLog).filter_by(doi_tuong='bao_cao_ngay').all()
     assert len(nk) == 1 and nk[0].nguoi_dung_id is None and nk[0].sau['tu_dong'] is True and nk[0].dia_ban_id == db.id
-    app_thu.state.kho_tep = None                                       # máy chủ chưa đặt kho tệp: không làm gì
-    assert LBC.chay_mot_luot(app_thu) == {}
+    app_thu.state.file_store = None                                       # máy chủ chưa đặt kho tệp: không làm gì
+    assert LBC.run_one_pass(app_thu) == {}

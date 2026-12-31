@@ -259,7 +259,7 @@ def so_cay(a, b):
             elif json.dumps(ja, ensure_ascii=False) != json.dumps(jb, ensure_ascii=False):
                 lech.append(f'{k}: thứ tự khóa khác')
         elif k.endswith('.xlsx'):
-            lech += [f'{k}: {x}' for x in so_xlsx.so(fa, fb) if not chi_khac_gio(fa, fb, x)]
+            lech += [f'{k}: {x}' for x in so_xlsx.number_of(fa, fb) if not chi_khac_gio(fa, fb, x)]
         elif k.endswith('.txt'):
             if GIO.sub('<giờ>', fa.read_text(encoding='utf-8-sig')) != GIO.sub('<giờ>', fb.read_text(encoding='utf-8-sig')):
                 lech.append(f'{k}: chữ khác')

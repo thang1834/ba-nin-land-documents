@@ -20,7 +20,7 @@ OWNER_TYPES = ('ho_gia_dinh_chu_ho', 'ca_nhan')
 RESIDENTIAL_LAND_USE_MODES = ('giu_ont', 'doi_odt')                      # giu_ont: giữ nguyên ONT; doi_odt: ONT / ONT+CLN → ODT
 
 
-class NguonGoc(BaseModel):
+class Origin(BaseModel):
     """Nguồn gốc đất theo loại: đất nông nghiệp / đất ở (mã VBDLIS hoặc chữ đầy đủ, tùy xã)."""
 
     model_config = {'extra': 'forbid'}
@@ -28,7 +28,7 @@ class NguonGoc(BaseModel):
     dat_o: str | None = None
 
 
-class ThoiHan(BaseModel):
+class Term(BaseModel):
     """Thời hạn sử dụng đất theo loại: đất nông nghiệp / đất ở."""
 
     model_config = {'extra': 'forbid'}
@@ -36,7 +36,7 @@ class ThoiHan(BaseModel):
     dat_o: str | None = None
 
 
-class SoBienNhan(BaseModel):
+class ReceiptNumber(BaseModel):
     """Mẫu số biên nhận: `{ma_dvhc}`, `{to}`, `{thua}` được thay bằng giá trị thật; `che_do` nói lấy thửa đầu hay nối mọi thửa."""
 
     model_config = {'extra': 'forbid'}
@@ -44,7 +44,7 @@ class SoBienNhan(BaseModel):
     che_do: str | None = Field(default=None, pattern='^(thua_dau|noi_moi_thua)$')
 
 
-class CauHinhVbdlis(BaseModel):
+class VbdlisConfig(BaseModel):
     """Một cấu hình VBDLIS của một địa bàn. Mọi trường đều cho phép trống (None) để xã chưa kiểm lại hết vẫn lưu được mẫu
     chờ kiểm — riêng `ten` nên có để trang quản trị nhận ra xã."""
 
@@ -54,9 +54,9 @@ class CauHinhVbdlis(BaseModel):
     ten: str | None = None
     quy_trinh: str | None = None
     dieu_kien: str | None = None                 # điều kiện cấp giấy
-    nguon_goc: NguonGoc = NguonGoc()
-    thoi_han: ThoiHan = ThoiHan()
-    so_bien_nhan: SoBienNhan = SoBienNhan()
+    nguon_goc: Origin = Origin()
+    thoi_han: Term = Term()
+    so_bien_nhan: ReceiptNumber = ReceiptNumber()
     kieu_chu: str | None = Field(default=None, pattern='^(ho_gia_dinh_chu_ho|ca_nhan)$')
     mdsd_dat_o: str | None = Field(default=None, pattern='^(giu_ont|doi_odt)$')
     ghi_chu_kiem_lai: list[str] = []
@@ -74,7 +74,7 @@ class CauHinhVbdlis(BaseModel):
 # --------------------------------------------------------------------------- mẫu gieo sẵn (theo ma_xa)
 # Cẩm Lý: đúng giá trị hard-code của panel.js XA_DEF.np + SKILL.md §0 + README của bộ tool (chính các giá trị đó ghi rõ là lấy
 # theo flow Nghĩa Phương, chưa kiểm lại trên trang VBDLIS thật của Cẩm Lý — xem ghi_chu_kiem_lai).
-MAU_CAM_LY = {
+CAM_LY_TEMPLATE = {
     'ma_dvhc': '07519',
     'ma_vbdlis': '7519',
     'ten': 'Xã Cẩm Lý',
@@ -92,7 +92,7 @@ MAU_CAM_LY = {
 
 # Việt Yên: đúng XA_DEF.vy của panel.js (thoi_han '50 năm', nguồn gốc chữ đầy đủ, ONT → ODT) + mã ĐVHC 07777 theo QĐ 19/2025/QĐ-TTg.
 # Số biên nhận nối mọi thửa chỉ có trong ghi chú panel.js (npData) và ví dụ tên file — chưa có code mẫu nối nhiều thửa.
-MAU_VIET_YEN = {
+VIET_YEN_TEMPLATE = {
     'ma_dvhc': '07777',
     'ma_vbdlis': 'Phường Việt Yên (Phường Bích Động - Thị xã Việt Yên cũ)',
     'ten': 'Phường Việt Yên',
@@ -113,7 +113,7 @@ MAU_VIET_YEN = {
 # Nghĩa Phương: flow gốc của bản Cẩm Lý, nhưng trong repo KHÔNG có một giá trị nào của riêng Nghĩa Phương (không mã ĐVHC, không ô
 # Phường/Xã, không quy trình, không nguồn gốc / thời hạn) — chỉ có tên flow. Mẫu này KHÔNG gieo vào CSDL (không biết mã ĐVHC để
 # gắn vào dòng dia_ban nào); quản trị viên điền sau khi kiểm lại trên VBDLIS thật rồi lưu bằng PUT.
-MAU_NGHIA_PHUONG = {
+NGHIA_PHUONG_TEMPLATE = {
     'ma_dvhc': None,
     'ma_vbdlis': None,
     'ten': 'Nghĩa Phương',
@@ -131,9 +131,9 @@ MAU_NGHIA_PHUONG = {
 }
 
 # Mẫu gieo được vào CSDL (khóa theo ma_xa — migration gieo đúng hai dòng này).
-MAU_THEO_MA_XA = {'07519': MAU_CAM_LY, '07777': MAU_VIET_YEN}
+TEMPLATE_BY_COMMUNE_CODE = {'07519': CAM_LY_TEMPLATE, '07777': VIET_YEN_TEMPLATE}
 
 
-def ra_cau_hinh(locality):
+def config_out(locality):
     """Trả lời của GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh: cấu hình đang lưu trong CSDL (không qua mặc định hard-code)."""
     return {'dia_ban_id': locality.id, 'ma': locality.ma, 'ma_xa': locality.ma_xa, 'cau_hinh': locality.cau_hinh_vbdlis or {}}

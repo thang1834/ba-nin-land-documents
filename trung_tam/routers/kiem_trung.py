@@ -19,9 +19,9 @@ from starlette.requests import Request
 
 from trung_tam import kiem_trung as KT
 from trung_tam import mo_hinh as M
-from trung_tam.csdl import PHIEN
-from trung_tam.loi import DU_LIEU_SAI, KHONG_CO, LoiApi
-from trung_tam.xac_thuc import DANG_NHAP, NguoiHienTai, kiem_quyen
+from trung_tam.csdl import SESSION
+from trung_tam.loi import INVALID_DATA, NOT_FOUND, ApiError
+from trung_tam.xac_thuc import SIGN_IN, CurrentUser, check_permission
 
 router = APIRouter(prefix='/api/v1')
 
@@ -35,25 +35,25 @@ class HoiKiemTrung(BaseModel):
 
 
 def _check(session, user, locality_id, code, map_parcel, id_number, skip_form, skip_intake):
-    if session.get(M.DiaBan, locality_id) is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
-    kiem_quyen(session, user, locality_id, 'xem')
+    if session.get(M.Locality, locality_id) is None:
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
+    check_permission(session, user, locality_id, 'xem')
     try:
-        keys = KT.chuan_khoa(code, map_parcel, id_number)
-    except KT.KhoaSai as error:
-        raise LoiApi(422, DU_LIEU_SAI, error.thong_bao, truong=error.truong) from None
-    return KT.kiem_trung(session, user, locality_id, keys, {'don': skip_form, 'tn': skip_intake})
+        keys = KT.normalize_key(code, map_parcel, id_number)
+    except KT.WrongKey as error:
+        raise ApiError(422, INVALID_DATA, error.message, truong=error.field) from None
+    return KT.duplicate_check(session, user, locality_id, keys, {'don': skip_form, 'tn': skip_intake})
 
 
 @router.post('/dia-ban/{id_}/kiem-trung')
-def kiem_trung_than(id_: int, body: HoiKiemTrung, user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+def kiem_trung_than(id_: int, body: HoiKiemTrung, user: CurrentUser = SIGN_IN, session: Session = SESSION):
     return _check(session, user, id_, body.ma, body.to_thua, body.cccd, body.bo_qua_don, body.bo_qua_tn)
 
 
 @router.get('/dia-ban/{id_}/kiem-trung')
 def kiem_trung(id_: int, request: Request, ma: str = Query('', max_length=100), to_thua: str = Query('', max_length=40),
                bo_qua_don: int | None = Query(None, ge=1), bo_qua_tn: int | None = Query(None, ge=1),
-               user: NguoiHienTai = DANG_NHAP, session: Session = PHIEN):
+               user: CurrentUser = SIGN_IN, session: Session = SESSION):
     if 'cccd' in request.query_params:
-        raise LoiApi(422, DU_LIEU_SAI, 'Số CCCD gửi trong thân yêu cầu POST, không để trong địa chỉ.', truong='cccd')
+        raise ApiError(422, INVALID_DATA, 'Số CCCD gửi trong thân yêu cầu POST, không để trong địa chỉ.', truong='cccd')
     return _check(session, user, id_, ma, to_thua, '', bo_qua_don, bo_qua_tn)

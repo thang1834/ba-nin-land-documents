@@ -27,7 +27,7 @@ from sqlalchemy import insert
 
 from trung_tam import ban_do as BDT
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -73,7 +73,7 @@ def may(engine_thu, url_thu, tmp_path_factory):
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
     m = May()
     m.tm, m.engine, m.ten = tm, engine_thu, http_that.kiem_csdl_thu(url_thu)
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     m.ds_cua = []
@@ -116,13 +116,13 @@ def _gieo_trang_thai_don(m):
     c = _gieo(m)
     with sessionmaker_(m) as p:
         db0 = c['db0']
-        bo = M.BoBanDo(dia_ban_id=db0, ma='cam_ly', ten='Cẩm Lý', mau='#e53935', thu_tu=0, chinh=True)
+        bo = M.MapSet(dia_ban_id=db0, ma='cam_ly', ten='Cẩm Lý', mau='#e53935', thu_tu=0, chinh=True)
         p.add(bo)
         p.flush()
 
         def them_to(so, thua):
-            sha, nd = BDT.dong_goi_to({'to': int(so), 'loi': '', 'thua': thua})
-            p.add(M.ToBanDo(bo_id=bo.id, so_to=so, sha256=sha, noi_dung=nd, so_thua=len(thua)))
+            sha, nd = BDT.pack_sheet({'to': int(so), 'loi': '', 'thua': thua})
+            p.add(M.MapSheet(bo_id=bo.id, so_to=so, sha256=sha, noi_dung=nd, so_thua=len(thua)))
 
         them_to('1', [_thua_gia(1, 0), _thua_gia(2, 20), _thua_gia(3, 40), _thua_gia(8, 120)])
         them_to('3', [_thua_gia(i, (i - 1) * 20) for i in range(1, 206)])
@@ -135,16 +135,16 @@ def _gieo_trang_thai_don(m):
         dong = [('TDP Một', 0, 'p1', b1('1_1', 'Nguyễn Văn Một')), ('TDP Một', 0, 'p1', b1('1_2', 'Nguyễn Văn Hai')),
                 ('TDP Một', 0, 'p1', b1('1_3', 'Trần Thị Ba')), ('TDP Hai', 1, 'p2', b1('2_1', 'Lê Chín'))]
         dong += [('TDP Một', 0, 'p1', b1(f'3_{i}')) for i in range(1, 206)]
-        p.execute(insert(M.PhanLoaiThua), [{'dia_ban_id': db0, 'tdp': t, 'thu_tu_tdp': i, 'phien': ph, 'ma_to_thua': g['Mã tờ-thửa'],
+        p.execute(insert(M.ParcelClassification), [{'dia_ban_id': db0, 'tdp': t, 'thu_tu_tdp': i, 'phien': ph, 'ma_to_thua': g['Mã tờ-thửa'],
                                             'gia_tri': g} for t, i, ph, g in dong])
         luc = {'Trạng thái đơn': '2026-11-22 07:00:00'}
-        p.add_all([M.QuyChuSua(dia_ban_id=db0, ma_to_thua='1_2', nguoi_dung_id=c['id_admin'],
+        p.add_all([M.OwnerAssignmentEdit(dia_ban_id=db0, ma_to_thua='1_2', nguoi_dung_id=c['id_admin'],
                                gia_tri={'TDP': 'TDP Một', 'Phiên': 'p1', 'Sheet': 'Đất ở - Có chủ',
                                         'Trạng thái đơn': 'đã kiểm, chưa ký', 'luc': luc}),
-                   M.QuyChuSua(dia_ban_id=db0, ma_to_thua='1_3', nguoi_dung_id=c['id_admin'],
-                               gia_tri={'TDP': '', 'Phiên': '', 'Sheet': BDT.NGOAI_DS, 'Tên chủ': 'Ngoài Ba',
+                   M.OwnerAssignmentEdit(dia_ban_id=db0, ma_to_thua='1_3', nguoi_dung_id=c['id_admin'],
+                               gia_tri={'TDP': '', 'Phiên': '', 'Sheet': BDT.OUTSIDE_LIST, 'Tên chủ': 'Ngoài Ba',
                                         'Trạng thái đơn': 'đã kiểm, chưa ký', 'luc': luc})])
-        p.execute(insert(M.QuyChuSua), [{'dia_ban_id': db0, 'ma_to_thua': f'3_{i}', 'nguoi_dung_id': c['id_admin'],
+        p.execute(insert(M.OwnerAssignmentEdit), [{'dia_ban_id': db0, 'ma_to_thua': f'3_{i}', 'nguoi_dung_id': c['id_admin'],
                                          'gia_tri': {'TDP': 'TDP Một', 'Phiên': 'p1', 'Sheet': 'Đất ở - Có chủ',
                                                      'Trạng thái đơn': 'đã kiểm, chưa ký', 'luc': luc}} for i in range(1, 206)])
         p.commit()

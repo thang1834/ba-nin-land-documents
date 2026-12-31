@@ -24,8 +24,8 @@ import pytest
 from sqlalchemy import select
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
-from trung_tam.vbdlis_cau_hinh import MAU_CAM_LY
+from trung_tam.cau_hinh import Config
+from trung_tam.vbdlis_cau_hinh import CAM_LY_TEMPLATE
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -46,8 +46,8 @@ GET1 = '/api/v1/dia-ban/{db1}/vbdlis/cau-hinh'
 GET4 = '/api/v1/dia-ban/{db4}/vbdlis/cau-hinh'
 PUT = '/api/v1/quan-tri-dia-ban/vbdlis/cau-hinh'
 
-CH_MOI = {**MAU_CAM_LY, 'thoi_han': {'dat_nn': 'năm 2080', 'dat_o': 'Lâu dài'}, 'phien_ban_cau_hinh': 99}
-CH_XA_KHAC = {**MAU_CAM_LY, 'ma_dvhc': '07777'}
+CH_MOI = {**CAM_LY_TEMPLATE, 'thoi_han': {'dat_nn': 'năm 2080', 'dat_o': 'Lâu dài'}, 'phien_ban_cau_hinh': 99}
+CH_XA_KHAC = {**CAM_LY_TEMPLATE, 'ma_dvhc': '07777'}
 
 
 class May:
@@ -67,8 +67,8 @@ def may(engine_thu, url_thu, tmp_path_factory):
     (dist / 'index.html').write_text('<html></html>', encoding='utf-8')
     m = May()
     m.tm, m.engine, m.ten = tm, engine_thu, http_that.kiem_csdl_thu(url_thu)
-    m.cau_hinh = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist),
-                         kho_tep=str(tm / 'kho'))
+    m.cau_hinh = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist),
+                         file_store=str(tm / 'kho'))
     m.bien = http_that.bien_may_chu(m.cau_hinh, tm)
     cum = http_that.CumMayChu(tm)
     m.cum = cum
@@ -101,8 +101,8 @@ def _gieo_vbdlis(m):
     """`_gieo` + db0 gieo sẵn cấu hình Cẩm Lý với `phien_ban_cau_hinh` = 5 (phân biệt với mặc định 1)."""
     c = _gieo(m)
     with sessionmaker_(m) as p:
-        db0 = p.get(M.DiaBan, c['db0'])
-        db0.cau_hinh_vbdlis = {**MAU_CAM_LY, 'phien_ban_cau_hinh': 5}
+        db0 = p.get(M.Locality, c['db0'])
+        db0.cau_hinh_vbdlis = {**CAM_LY_TEMPLATE, 'phien_ban_cau_hinh': 5}
         p.commit()
     return c
 
@@ -159,18 +159,18 @@ BUOC = [
       json={'dia_ban': '  bac_ninh/cam_ly  ', 'cau_hinh': CH_MOI}),
     # PUT — 422 khuôn sai (mã ĐVHC 4 số, mã khác xã, khóa lạ, ngày sai, nhiều lỗi, lỗi lồng)
     B('put_422_ma_sai', 'admin', 'PUT', PUT,
-      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**MAU_CAM_LY, 'ma_dvhc': '7519'}}),
+      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**CAM_LY_TEMPLATE, 'ma_dvhc': '7519'}}),
     B('put_422_ma_khac_xa', 'admin', 'PUT', PUT,
-      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**MAU_CAM_LY, 'ma_dvhc': '07777'}}),
+      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**CAM_LY_TEMPLATE, 'ma_dvhc': '07777'}}),
     B('put_422_khoa_la', 'admin', 'PUT', PUT,
-      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**MAU_CAM_LY, 'khoa_la': 1}}),
+      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**CAM_LY_TEMPLATE, 'khoa_la': 1}}),
     B('put_422_ngay_sai', 'admin', 'PUT', PUT,
-      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**MAU_CAM_LY, 'ngay_kiem_lai': '2026-13-40'}}),
+      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**CAM_LY_TEMPLATE, 'ngay_kiem_lai': '2026-13-40'}}),
     B('put_422_nhieu_loi', 'admin', 'PUT', PUT,
       json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {'ma_dvhc': '1234', 'kieu_chu': 'x', 'zz': 1}}),
     B('put_422_long_nhau', 'admin', 'PUT', PUT,
       json={'dia_ban': 'bac_ninh/cam_ly',
-            'cau_hinh': {**MAU_CAM_LY, 'nguon_goc': {'dat_nn': 5, 'zz': 1},
+            'cau_hinh': {**CAM_LY_TEMPLATE, 'nguon_goc': {'dat_nn': 5, 'zz': 1},
                          'so_bien_nhan': {'che_do': 'x'}}}),
     # PUT — 422 thân sai kiểu (dia_ban không phải chữ, cau_hinh không phải dict)
     B('put_422_dia_ban_sai_kieu', 'admin', 'PUT', PUT, json={'dia_ban': 5, 'cau_hinh': CH_MOI}),
@@ -179,14 +179,14 @@ BUOC = [
     # PUT — 404 trước 422 (khóa + tìm địa bàn trước khi kiểm khuôn), 403, 401
     B('put_404', 'admin', 'PUT', PUT, json={'dia_ban': 'x/khong_co', 'cau_hinh': CH_MOI}),
     B('put_404_truoc_422', 'admin', 'PUT', PUT,
-      json={'dia_ban': 'x/khong_co', 'cau_hinh': {**MAU_CAM_LY, 'ma_dvhc': '7519'}}),
+      json={'dia_ban': 'x/khong_co', 'cau_hinh': {**CAM_LY_TEMPLATE, 'ma_dvhc': '7519'}}),
     B('put_403', 'nv', 'PUT', PUT, json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': CH_MOI}),
     B('put_401', None, 'PUT', PUT, json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': CH_MOI}),
     # PUT — nhường Python: số pydantic tự đổi kiểu ("5" → 5, 1.5 → 422), thân không phải đối tượng, thiếu Content-Type
     B('put_nhuong_chuoi_so', 'admin', 'PUT', PUT, mong='python',
-      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**MAU_CAM_LY, 'phien_ban_cau_hinh': '5'}}),
+      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**CAM_LY_TEMPLATE, 'phien_ban_cau_hinh': '5'}}),
     B('put_nhuong_so_thuc', 'admin', 'PUT', PUT, mong='python',
-      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**MAU_CAM_LY, 'phien_ban_cau_hinh': 1.5}}),
+      json={'dia_ban': 'bac_ninh/cam_ly', 'cau_hinh': {**CAM_LY_TEMPLATE, 'phien_ban_cau_hinh': 1.5}}),
     B('put_than_mang', 'admin', 'PUT', PUT, mong='python',
       content=b'[1,2]', headers={'Content-Type': 'application/json'}),
     B('put_khong_content_type', 'admin', 'PUT', PUT, mong='python',
@@ -208,10 +208,10 @@ def _chay_sua_thanh_cong(m, kh):
     g = kh.get(f'/api/v1/dia-ban/{c["db0"]}/vbdlis/cau-hinh', headers=h)
     assert g.status_code == 200, (g.status_code, g.text[:300])
     with sessionmaker_(m) as p:
-        db = p.get(M.DiaBan, c['db0'])
-        nk = p.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'sua', M.NhatKy.doi_tuong == 'dia_ban',
-                                              M.NhatKy.dia_ban_id == c['db0'])
-                       .order_by(M.NhatKy.id)).scalars().all()
+        db = p.get(M.Locality, c['db0'])
+        nk = p.execute(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'sua', M.AuditLog.doi_tuong == 'dia_ban',
+                                              M.AuditLog.dia_ban_id == c['db0'])
+                       .order_by(M.AuditLog.id)).scalars().all()
         assert len(nk) == 1, 'mỗi lần sửa ghi đúng 1 dòng nhật ký sua'
         n = nk[0]
         ra = {
@@ -233,7 +233,7 @@ def test_sua_cau_hinh_nhat_ky_va_phien_ban(may):
     assert a['db']['phien_ban'] == 2
     assert a['db']['cau_hinh_vbdlis'] == {**CH_MOI, 'phien_ban_cau_hinh': 6}
     # nhật ký: trước là cấu hình gieo sẵn (phiên 5), sau là cấu hình mới (phiên 6)
-    assert a['nk']['truoc'] == {'cau_hinh_vbdlis': {**MAU_CAM_LY, 'phien_ban_cau_hinh': 5}}
+    assert a['nk']['truoc'] == {'cau_hinh_vbdlis': {**CAM_LY_TEMPLATE, 'phien_ban_cau_hinh': 5}}
     assert a['nk']['sau'] == {'cau_hinh_vbdlis': {**CH_MOI, 'phien_ban_cau_hinh': 6}}
     assert a['nk']['nguoi_dung_id'] is not None
     # GET sau PUT thấy đúng cấu hình vừa lưu

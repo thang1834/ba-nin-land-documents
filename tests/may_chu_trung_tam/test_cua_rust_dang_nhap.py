@@ -27,7 +27,7 @@ from cryptography.x509.oid import NameOID
 from sqlalchemy import text
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _nhi_phan
@@ -117,7 +117,7 @@ def may_dn(engine_thu, url_thu, tmp_path_factory):
     cum, cua, kh = http_that.CumMayChu(tm), None, []
     bo_dem_dau = _bo_dem(engine_thu)
     try:
-        ch = CauHinh(db_url=url_thu, web_dist=str(dist), web_dist_cu=str(dist))
+        ch = Config(db_url=url_thu, web_dist=str(dist), old_web_dist=str(dist))
         with pytest.MonkeyPatch.context() as mp:
             mp.setenv('GOOGLE_GIA', dia)
             mp.setenv('BANIN_THU_ID_TOKEN_THAT', '1')
@@ -145,7 +145,7 @@ def _gieo_dn(m):
     with sessionmaker_(m) as p:
         for ma, nd, kw in (('dt', 'nv', {'dia_ban_id': c['db0']}), ('cu', 'nv', {'het_han_luc': qua}), ('da_dung', 'nv', {'dung_luc': qua}),
                            ('cai', 'admin', {'muc_dich': 'cai_may_tho'}), ('khoa', 'khoa', {}), ('web', 'nv2', {}), ('dong', 'xem', {})):
-            p.add(M.MaGhep(bam=hashlib.sha256(MA[ma].encode()).hexdigest(), nguoi_dung_id=c[f'id_{nd}'], **{'het_han_luc': han, **kw}))
+            p.add(M.PairingCode(bam=hashlib.sha256(MA[ma].encode()).hexdigest(), nguoi_dung_id=c[f'id_{nd}'], **{'het_han_luc': han, **kw}))
         p.commit()
     return c
 

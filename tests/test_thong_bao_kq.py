@@ -161,8 +161,8 @@ def test_buoc5_thong_bao_so_so_va_don_da_luu(dia_ban_tam, monkeypatch, capsys):
     class PhienGia:
         def execute(self, _):
             return [({'thong_bao': {'cap': [{'nam': 2026, 'so': 7, 'ma': MA}]}},), ({'thong_bao': kiem2},), ({},)]
-    assert bo_chay.so_thong_bao(PhienGia(), 1) == [{'nam': 2026, 'so': 7, 'ma': MA}]
-    assert bo_chay.so_thong_bao(type('P', (), {'execute': lambda s, _: [({'thong_bao': kiem2},)]})(), 1) == kiem2['giu_so']
+    assert bo_chay.notice_number(PhienGia(), 1) == [{'nam': 2026, 'so': 7, 'ma': MA}]
+    assert bo_chay.notice_number(type('P', (), {'execute': lambda s, _: [({'thong_bao': kiem2},)]})(), 1) == kiem2['giu_so']
 
     out, bc = chay('bc3')                                                                          # không cờ: không có thông báo
     assert '[7] Thông báo' not in out and not list(bc.glob('ThongBao_*'))

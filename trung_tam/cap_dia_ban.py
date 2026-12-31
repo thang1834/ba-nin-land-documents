@@ -16,8 +16,8 @@ def _config():
     return config
 
 
-def cap_xa(locality):
-    """locality: bản ghi M.DiaBan (hoặc None) → 'Xã' / 'Phường' / 'Đặc khu' / ''."""
+def commune_level(locality):
+    """locality: bản ghi M.Locality (hoặc None) → 'Xã' / 'Phường' / 'Đặc khu' / ''."""
     if locality is None:
         return ''
     config = _config()
@@ -26,16 +26,16 @@ def cap_xa(locality):
     return config._first_level(address.get('xa_moi'), config.COMMUNE_LEVEL)
 
 
-def cap_xa_id(session, dia_ban_id):
+def commune_level_id(session, locality_id):
     from trung_tam import mo_hinh as M
-    return cap_xa(session.get(M.DiaBan, dia_ban_id)) if dia_ban_id is not None else ''
+    return commune_level(session.get(M.Locality, locality_id)) if locality_id is not None else ''
 
 
-def thon(locality):
+def hamlet(locality):
     """'thôn' / 'TDP' / 'thôn / TDP' — giữa câu."""
-    return _config().village_owner(cap_xa(locality))
+    return _config().village_owner(commune_level(locality))
 
 
-def thon_dau(locality):
+def first_hamlet(locality):
     """'Thôn' / 'TDP' / 'Thôn / TDP' — đầu câu."""
-    return _config().first_village_owner(cap_xa(locality))
+    return _config().first_village_owner(commune_level(locality))

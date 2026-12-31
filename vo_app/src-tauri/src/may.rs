@@ -7,36 +7,36 @@
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::vao::NHAN_VO;
+use crate::vao::SHELL_LABEL;
 
 /// Tên máy: COMPUTERNAME (Windows), không có thì HOSTNAME; '' khi không đọc được.
 #[tauri::command]
 pub fn ten_may() -> String {
-    ten_tu(std::env::var("COMPUTERNAME").ok(), std::env::var("HOSTNAME").ok())
+    pick_name(std::env::var("COMPUTERNAME").ok(), std::env::var("HOSTNAME").ok())
 }
 
-fn ten_tu(computername: Option<String>, hostname: Option<String>) -> String {
+fn pick_name(computername: Option<String>, hostname: Option<String>) -> String {
     [computername, hostname].into_iter().flatten().map(|x| x.trim().to_string()).find(|x| !x.is_empty()).unwrap_or_default()
 }
 
 /// Hộp chọn thư mục (gắn vào cửa sổ app) → đường dẫn đầy đủ, hoặc None khi bấm Hủy.
 #[tauri::command(async)]
 pub fn chon_thu_muc(app: AppHandle) -> Option<String> {
-    let mut hop = app.dialog().file().set_title("Chọn thư mục PDF cần đổi tên");
-    if let Some(cua_so) = app.get_webview_window(NHAN_VO) {
-        hop = hop.set_parent(&cua_so);
+    let mut dialog = app.dialog().file().set_title("Chọn thư mục PDF cần đổi tên");
+    if let Some(window) = app.get_webview_window(SHELL_LABEL) {
+        dialog = dialog.set_parent(&window);
     }
-    hop.blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned())
+    dialog.blocking_pick_folder().and_then(|p| p.into_path().ok()).map(|p| p.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
-mod kiem {
+mod tests {
     use super::*;
 
     #[test]
-    fn ten_may_lay_computername_truoc_bo_trong() {
-        assert_eq!(ten_tu(Some(" MAY-A ".into()), Some("may-a.lan".into())), "MAY-A");
-        assert_eq!(ten_tu(Some("".into()), Some("may-a.lan".into())), "may-a.lan");
-        assert_eq!(ten_tu(None, None), "");
+    fn machine_name_prefers_computername_and_skips_blank() {
+        assert_eq!(pick_name(Some(" MAY-A ".into()), Some("may-a.lan".into())), "MAY-A");
+        assert_eq!(pick_name(Some("".into()), Some("may-a.lan".into())), "may-a.lan");
+        assert_eq!(pick_name(None, None), "");
     }
 }

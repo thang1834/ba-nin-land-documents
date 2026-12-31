@@ -15,8 +15,8 @@ from sqlalchemy import create_engine, text
 
 from trung_tam import bao_mat
 from trung_tam import mo_hinh as M
-from trung_tam.bao_mat import CSP_WEB, LopBaoMat, ip_that
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.bao_mat import CSP_WEB, SecurityLayer, real_ip
+from trung_tam.cau_hinh import Config
 
 from .conftest import HTTP
 
@@ -27,8 +27,8 @@ URL_GIA = 'postgresql+psycopg://khong_co@127.0.0.1:1/khong_co'
 def app_that(request):
     if HTTP:
         return request.getfixturevalue('khach_moi')
-    from trung_tam.ung_dung import tao_ung_dung
-    return tao_ung_dung(CauHinh(db_url=URL_GIA), engine=create_engine(URL_GIA))
+    from trung_tam.ung_dung import create_app
+    return create_app(Config(db_url=URL_GIA), engine=create_engine(URL_GIA))
 
 
 @pytest.fixture
@@ -51,14 +51,14 @@ def _khach(app, ip='127.0.0.1'):
 ])
 def test_ip_that(client, xff, ip):
     headers = [(b'x-forwarded-for', xff.encode())] if xff else []
-    assert ip_that({'type': 'http', 'client': (client, 1), 'headers': headers}) == ip
+    assert real_ip({'type': 'http', 'client': (client, 1), 'headers': headers}) == ip
 
 
 # ------------------------------------------------------------------------------------------------------------ giới hạn tần suất
 def test_gioi_han_cua_so_truot(phien):
     """Cửa sổ trượt trên giờ của CSDL: lùi các lần đã ghi thay cho chờ đồng hồ chạy."""
     def thu(ip='1.1.1.1'):
-        return bao_mat.thu(phien, '/a', ip, so_lan=3, cua_so=60)
+        return bao_mat.collect(phien, '/a', ip, number_time=3, of_number=60)
 
     def lui(giay):
         phien.execute(text("UPDATE gioi_han_dang_nhap SET lan = ARRAY(SELECT x - make_interval(secs => :g) FROM unnest(lan) x), "
@@ -67,26 +67,26 @@ def test_gioi_han_cua_so_truot(phien):
     assert [thu() for _ in range(3)] == [0, 0, 0]
     assert thu() == pytest.approx(60, abs=2)                    # lần thứ 4 trong cửa sổ: chờ tới khi lần đầu ra khỏi cửa sổ
     assert thu('2.2.2.2') == 0                                  # IP khác đếm riêng
-    assert bao_mat.thu(phien, '/b', '1.1.1.1', so_lan=3, cua_so=60) == 0       # tuyến khác đếm riêng
+    assert bao_mat.collect(phien, '/b', '1.1.1.1', number_time=3, of_number=60) == 0       # tuyến khác đếm riêng
     lui(30)
     assert thu() == pytest.approx(30, abs=2)
     lui(31)
     assert thu() == 0                                           # các lần trước đã ra khỏi cửa sổ
     lui(61)
     thu('3.3.3.3')
-    bao_mat.don(phien, cua_so=60)                               # dọn dòng có lần cuối đã ra khỏi cửa sổ, giữ dòng vừa ghi
-    assert {(g.tuyen, g.ip) for g in phien.query(M.GioiHanDangNhap)} == {('/a', '3.3.3.3')}
+    bao_mat.clean(phien, of_number=60)                               # dọn dòng có lần cuối đã ra khỏi cửa sổ, giữ dòng vừa ghi
+    assert {(g.tuyen, g.ip) for g in phien.query(M.LoginRateLimit)} == {('/a', '3.3.3.3')}
 
 
 def test_dang_nhap_qua_10_lan_mot_phut_thi_429(app_csdl):
     kh = _khach(app_csdl)
     a = {'X-Forwarded-For': '203.0.113.7'}
-    for _ in range(bao_mat.SO_LAN):
+    for _ in range(bao_mat.NUMBER_TIME):
         assert kh.post('/api/v1/dang-nhap/google', json={}, headers=a).status_code == 422
     r = kh.post('/api/v1/dang-nhap/google', json={}, headers=a)
     assert r.status_code == 429
     assert r.json()['ma'] == 'qua_nhieu_lan' and 'đợi' in r.json()['loi']
-    assert 1 <= int(r.headers['retry-after']) <= bao_mat.CUA_SO_GIAY
+    assert 1 <= int(r.headers['retry-after']) <= bao_mat.OF_NUMBER_SECONDS
     # IP khác, tuyến đăng nhập khác: đếm riêng
     assert kh.post('/api/v1/dang-nhap/google', json={}, headers={'X-Forwarded-For': '203.0.113.8'}).status_code == 422
     assert kh.post('/api/v1/dang-nhap/ma-ghep', json={}, headers=a).status_code == 422
@@ -102,15 +102,15 @@ def test_hai_tien_trinh_dem_chung(khach_moi, may_hai):
     def goi(kh):
         return kh.post('/api/v1/dang-nhap/google', json={}).status_code
     with ThreadPoolExecutor(8) as ex:
-        kq = list(ex.map(goi, [k1, k2] * bao_mat.SO_LAN))
-    assert sorted(kq) == [422] * bao_mat.SO_LAN + [429] * bao_mat.SO_LAN
+        kq = list(ex.map(goi, [k1, k2] * bao_mat.NUMBER_TIME))
+    assert sorted(kq) == [422] * bao_mat.NUMBER_TIME + [429] * bao_mat.NUMBER_TIME
     assert goi(k1) == goi(k2) == 429
 
 
 def test_429_co_header_cors_cho_trang_trong_app(app_csdl):
     kh = _khach(app_csdl)
     h = {'X-Forwarded-For': '203.0.113.9', 'Origin': 'http://127.0.0.1:8501'}
-    for _ in range(bao_mat.SO_LAN):
+    for _ in range(bao_mat.NUMBER_TIME):
         kh.post('/api/v1/dang-nhap/ma-ghep', json={}, headers=h)
     r = kh.post('/api/v1/dang-nhap/ma-ghep', json={}, headers=h)
     assert r.status_code == 429
@@ -133,7 +133,7 @@ def test_da_bi_chan_thi_429_ngay_khong_hoi_csdl(khach_moi, engine_thu):
     """Dồn đăng nhập từ một IP đã bị chặn: tiến trình nhớ lúc hết chặn, trả 429 không mở giao dịch CSDL — dòng của IP bị một kết nối khác
     khóa suốt lúc dồn mà không lần nào phải chờ khóa (chờ thì lock_timeout → 503); Retry-After đếm lùi từ số CSDL trả; tuyến khác vẫn chạy."""
     kh, ip = khach_moi(), '203.0.113.30'
-    for _ in range(bao_mat.SO_LAN):
+    for _ in range(bao_mat.NUMBER_TIME):
         assert _dang_nhap(kh, ip).status_code == 422
     r = _dang_nhap(kh, ip)
     assert r.status_code == 429
@@ -152,16 +152,16 @@ def test_da_bi_chan_thi_429_ngay_khong_hoi_csdl(khach_moi, engine_thu):
 @pytest.mark.chi_python('đếm câu SQL và lượt vào cổng phiên CSDL trong tiến trình')
 @pytest.mark.nhieu_ket_noi
 def test_dem_khong_vao_cong_chung_bi_chan_khong_chay_cau_sql(app_thu, khach_moi, monkeypatch):
-    """Lần đếm đi cổng riêng (không giữ chỗ của app.state.cong — dồn đăng nhập không làm 503 tuyến khác); IP đã bị chặn thì không câu
+    """Lần đếm đi cổng riêng (không giữ chỗ của app.state.gate — dồn đăng nhập không làm 503 tuyến khác); IP đã bị chặn thì không câu
     SQL nào chạm bảng đếm."""
     from sqlalchemy import event
     cong, cau = [], []
-    goc = app_thu.state.cong.vao
+    goc = app_thu.state.gate.enter
 
     async def vao(tuyen='?'):
         cong.append(tuyen)
         return await goc(tuyen)
-    monkeypatch.setattr(app_thu.state.cong, 'vao', vao)
+    monkeypatch.setattr(app_thu.state.gate, 'enter', vao)
 
     def nghe(_kn, _con_tro, cau_sql, *_):
         if 'gioi_han_dang_nhap' in cau_sql:
@@ -169,7 +169,7 @@ def test_dem_khong_vao_cong_chung_bi_chan_khong_chay_cau_sql(app_thu, khach_moi,
     event.listen(app_thu.state.engine, 'before_cursor_execute', nghe)
     try:
         kh, ip = khach_moi(), '203.0.113.32'
-        for _ in range(bao_mat.SO_LAN):
+        for _ in range(bao_mat.NUMBER_TIME):
             assert _dang_nhap(kh, ip).status_code == 422
         cong.clear()
         cau.clear()
@@ -194,7 +194,7 @@ def test_cho_khoa_dong_qua_han_thi_503_co_cors(khach_moi, engine_thu):
         kn.rollback()
     assert r.status_code == 503 and r.json()['ma'] == 'qua_tai' and r.headers['retry-after'] == '3'
     assert r.headers['access-control-allow-origin'] == 'http://127.0.0.1:8501'
-    for _ in range(bao_mat.SO_LAN - 1):                         # 1 lần đã ghi + 9 = 10: lần 503 không tính
+    for _ in range(bao_mat.NUMBER_TIME - 1):                         # 1 lần đã ghi + 9 = 10: lần 503 không tính
         assert _dang_nhap(kh, ip).status_code == 422
     assert _dang_nhap(kh, ip).status_code == 429
 
@@ -209,28 +209,28 @@ def test_khong_toi_duoc_csdl_luc_dem_thi_503_co_cors(app_that):
 
 def test_nho_chan_co_tran(monkeypatch):
     """Bộ nhớ (tuyến, IP) đang bị chặn có trần: đầy thì bỏ khóa đã hết hạn trước, chưa đủ thì bỏ khóa nhớ lâu nhất."""
-    monkeypatch.setattr(bao_mat, 'TRAN_NHO_CHAN', 3)
-    lop = LopBaoMat(None)
-    lop._nho_chan(('/a', '1'), -1)                              # đã hết hạn
-    lop._nho_chan(('/a', '2'), 60)
-    lop._nho_chan(('/a', '3'), 60)
-    lop._nho_chan(('/a', '4'), 60)
+    monkeypatch.setattr(bao_mat, 'CAP_CACHE_BLOCK', 3)
+    lop = SecurityLayer(None)
+    lop._remember_block(('/a', '1'), -1)                              # đã hết hạn
+    lop._remember_block(('/a', '2'), 60)
+    lop._remember_block(('/a', '3'), 60)
+    lop._remember_block(('/a', '4'), 60)
     assert list(lop._blocked) == [('/a', '2'), ('/a', '3'), ('/a', '4')]
-    lop._nho_chan(('/a', '5'), 60)
+    lop._remember_block(('/a', '5'), 60)
     assert list(lop._blocked) == [('/a', '3'), ('/a', '4'), ('/a', '5')]
-    assert lop._con_chan(('/a', '2')) == 0 and 59 < lop._con_chan(('/a', '5')) <= 60
+    assert lop._still_blocked(('/a', '2')) == 0 and 59 < lop._still_blocked(('/a', '5')) <= 60
 
 
 def test_tuyen_khac_khong_bi_gioi_han(app_that):
     kh = _khach(app_that)
-    for _ in range(bao_mat.SO_LAN + 3):
+    for _ in range(bao_mat.NUMBER_TIME + 3):
         assert kh.get('/').status_code == 200
 
 
 # ------------------------------------------------------------------------------------------------------------ cỡ thân
 def test_khong_dang_nhap_than_qua_1_mb_thi_413(app_csdl):
     kh = _khach(app_csdl)
-    r = kh.post('/api/v1/dang-nhap/google', content=b'x' * (bao_mat.TRAN_KHONG_DANG_NHAP + 1),
+    r = kh.post('/api/v1/dang-nhap/google', content=b'x' * (bao_mat.CAP_NO_SIGN_IN + 1),
                 headers={'Content-Type': 'application/json'})
     assert r.status_code == 413
     assert r.json() == {'loi': 'Yêu cầu quá lớn (tối đa 1 MB).', 'ma': 'qua_lon'}
@@ -264,7 +264,7 @@ async def _goi(scope_them, cac_khuc):
         await send({'type': 'http.response.start', 'status': 200, 'headers': []})
         await send({'type': 'http.response.body', 'body': str(len(than)).encode()})
 
-    await LopBaoMat(app_trong)(scope, receive, send)
+    await SecurityLayer(app_trong)(scope, receive, send)
     dau = [m for m in ra if m['type'] == 'http.response.start']
     assert len(dau) == 1
     than = b''.join(m.get('body', b'') for m in ra if m['type'] == 'http.response.body')
@@ -272,7 +272,7 @@ async def _goi(scope_them, cac_khuc):
 
 
 def test_content_length_qua_300_mb_thi_413_truoc_khi_doc():
-    dai = str(bao_mat.TRAN_THAN + 1).encode()
+    dai = str(bao_mat.CAP_BODY + 1).encode()
     status, than, da_chay = asyncio.run(_goi({'headers': [(b'authorization', b'Bearer x'), (b'content-length', dai)]}, [b'']))
     assert status == 413 and not da_chay
     assert json.loads(than)['ma'] == 'qua_lon'
@@ -322,7 +322,7 @@ def test_html_chua_co_csp_thi_gan_csp_web():
     def web(duong: str):
         return HTMLResponse('<p>web</p>')
 
-    app.add_middleware(LopBaoMat)
+    app.add_middleware(SecurityLayer)
     kh = TestClient(app)
     r = kh.get('/ra_soat_ocr', headers={'Host': 'banin.id.vn'})
     assert r.headers['content-security-policy'] == CSP_WEB
@@ -349,7 +349,7 @@ def test_csp_web_cho_script_chong_nhay_sang_va_meta_trang_dau():
     noi_tuyen = re.findall(r'<script>(.*?)</script>', index, re.S)
     assert len(noi_tuyen) == 1 and 'gtdd_che_do' in noi_tuyen[0]
     bam = "'sha256-" + base64.b64encode(hashlib.sha256(noi_tuyen[0].encode()).digest()).decode() + "'"
-    assert bam == bao_mat.SCRIPT_SANG_TOI and bam in CSP_WEB
+    assert bam == bao_mat.SCRIPT_THEME and bam in CSP_WEB
     assert "'unsafe-inline'" not in CSP_WEB.split('script-src', 1)[1].split(';')[0]
     assert '<meta name="color-scheme" content="light dark" />' in index
     trang_dau = (goc / 'trung_tam/trang_dau.html').read_text(encoding='utf-8')
@@ -367,10 +367,10 @@ def test_tra_loi_mang_chuoi_phien_moi_thi_no_store():
     @app.get('/anh/{doi}')
     def anh(doi: int, request: Request):
         if doi:
-            request.scope[bao_mat.KHOA_PHIEN_MOI].append([(bao_mat.HEADER_PHIEN_MOI, 'chuoi-moi'), (bao_mat.HEADER_PHIEN_CU, 'abcdef0123456789')])
+            request.scope[bao_mat.NEW_SESSION_KEY].append([(bao_mat.NEW_SESSION_HEADER, 'chuoi-moi'), (bao_mat.OLD_SESSION_HEADER, 'abcdef0123456789')])
         return Response(b'x', media_type='image/jpeg', headers={'Cache-Control': 'private, max-age=86400'})
 
-    app.add_middleware(LopBaoMat)
+    app.add_middleware(SecurityLayer)
     kh = TestClient(app)
     r = kh.get('/anh/1')
     assert (r.headers['cache-control'], r.headers['x-banin-phien-moi'], r.headers['x-banin-phien-cu']) == \

@@ -19,10 +19,10 @@ from sqlalchemy.orm import Session
 
 from trung_tam import mo_hinh as M
 from trung_tam import xoa_ho_so as XH
-from trung_tam.csdl import PHIEN
+from trung_tam.csdl import SESSION
 from trung_tam import viec as V
-from trung_tam.loi import DA_CO, DU_LIEU_SAI, KHONG_CO, LoiApi
-from trung_tam.xac_thuc import ADMIN, NguoiHienTai
+from trung_tam.loi import ALREADY_EXISTS, INVALID_DATA, NOT_FOUND, ApiError
+from trung_tam.xac_thuc import ADMIN, CurrentUser
 
 router = APIRouter(prefix='/api/v1/quan-tri')
 
@@ -38,42 +38,42 @@ class DeleteDeliveredImagesRequest(BaseModel):
 
 
 def _require_locality(session, locality_id):
-    if session.get(M.DiaBan, locality_id) is None:
-        raise LoiApi(404, KHONG_CO, 'Không có địa bàn này.')
+    if session.get(M.Locality, locality_id) is None:
+        raise ApiError(404, NOT_FOUND, 'Không có địa bàn này.')
 
 
 def _after_delete(session, request, background, locality_id, deleted):
-    XH.xoa_dia(session, background, request.app, locality_id, deleted)
+    XH.delete_disk(session, background, request.app, locality_id, deleted)
 
 
 @router.post('/dia-ban/{id_}/xoa-ho-so')
-def xoa_ho_so(id_: int, payload: DeleteRecordRequest, request: Request, background: BackgroundTasks, user: NguoiHienTai = ADMIN, session: Session = PHIEN):
+def xoa_ho_so(id_: int, payload: DeleteRecordRequest, request: Request, background: BackgroundTasks, user: CurrentUser = ADMIN, session: Session = SESSION):
     _require_locality(session, id_)
     code = payload.ma.strip()
-    if not XH.ma_hop_le(code):
-        raise LoiApi(422, DU_LIEU_SAI, f'Mã hồ sơ "{code}" không có chữ / số nào — gõ đúng mã.', truong='ma')
+    if not XH.valid_code(code):
+        raise ApiError(422, INVALID_DATA, f'Mã hồ sơ "{code}" không có chữ / số nào — gõ đúng mã.', truong='ma')
     if not payload.thu:
-        XH.khoa_ocr(session, id_)                           # không ai xếp OCR mới vào giữa lúc kiểm và lúc xóa
-    if open_job := XH.viec_ocr_mo(session, id_, XH._khoa()(code)):
-        raise LoiApi(409, DA_CO, f'Địa bàn đang có việc OCR chờ / đang chạy có thể ghi lại hồ sơ "{code}" — chờ xong (hoặc hủy) rồi xóa.',
-                     hien_tai=V.ra_viec(open_job[0]))
+        XH.ocr_lock(session, id_)                           # không ai xếp OCR mới vào giữa lúc kiểm và lúc xóa
+    if open_job := XH.open_ocr_job(session, id_, XH._key()(code)):
+        raise ApiError(409, ALREADY_EXISTS, f'Địa bàn đang có việc OCR chờ / đang chạy có thể ghi lại hồ sơ "{code}" — chờ xong (hoặc hủy) rồi xóa.',
+                     hien_tai=V.job_out(open_job[0]))
     if payload.thu:
-        return {'ma': code, 'dem': XH.dem(session, XH.tim(session, id_, code))}
-    counts, deleted = XH.xoa_theo_yeu_cau(session, user, id_, code, payload.ly_do.strip())
+        return {'ma': code, 'dem': XH.count(session, XH.find(session, id_, code))}
+    counts, deleted = XH.delete_on_request(session, user, id_, code, payload.ly_do.strip())
     if not any(value for value in counts.values()):
-        raise LoiApi(404, KHONG_CO, f'Không thấy gì của hồ sơ "{code}" ở địa bàn này.')
+        raise ApiError(404, NOT_FOUND, f'Không thấy gì của hồ sơ "{code}" ở địa bàn này.')
     _after_delete(session, request, background, id_, deleted)
     kept_note = f' {counts["tep_giu"]} tệp còn hồ sơ / địa bàn khác dùng nên giữ.' if counts['tep_giu'] else ''
-    return {'ma': code, 'dem': counts, 'cau': f'Đã xóa dữ liệu cá nhân của hồ sơ "{code}" trên máy chủ ({counts["tep_xoa"]} tệp).{kept_note} {XH.CAU_DRIVE}'}
+    return {'ma': code, 'dem': counts, 'cau': f'Đã xóa dữ liệu cá nhân của hồ sơ "{code}" trên máy chủ ({counts["tep_xoa"]} tệp).{kept_note} {XH.DRIVE_MESSAGE}'}
 
 
 @router.post('/dia-ban/{id_}/xoa-anh-ban-giao')
-def xoa_anh_ban_giao(id_: int, payload: DeleteDeliveredImagesRequest, request: Request, background: BackgroundTasks, user: NguoiHienTai = ADMIN,
-                     session: Session = PHIEN):
+def xoa_anh_ban_giao(id_: int, payload: DeleteDeliveredImagesRequest, request: Request, background: BackgroundTasks, user: CurrentUser = ADMIN,
+                     session: Session = SESSION):
     _require_locality(session, id_)
-    store = request.app.state.kho_tep
+    store = request.app.state.file_store
     if payload.thu:
-        return {'thang': XH.THANG_BAN_GIAO, **XH.xem_anh_ban_giao(session, store, id_)}
-    summary, deleted = XH.xoa_anh_ban_giao(session, user, store, id_)
+        return {'thang': XH.HANDOVER_MONTH, **XH.view_handover_image(session, store, id_)}
+    summary, deleted = XH.delete_handover_image(session, user, store, id_)
     _after_delete(session, request, background, id_, deleted)
-    return {**summary, 'cau': f'Đã xóa {summary["tep_xoa"]} tệp của {summary["ho_so"]} hồ sơ trên máy chủ. {XH.CAU_DRIVE}'}
+    return {**summary, 'cau': f'Đã xóa {summary["tep_xoa"]} tệp của {summary["ho_so"]} hồ sơ trên máy chủ. {XH.DRIVE_MESSAGE}'}

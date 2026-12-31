@@ -46,34 +46,34 @@ def _gieo(m):
     c = _gieo_nhap(m)
     db0, po = c['db0'], c['po_cu']
     with sessionmaker_(m) as p:
-        tho = p.execute(select(M.ThietBi.id).where(M.ThietBi.loai == 'tho')).scalar_one()
+        tho = p.execute(select(M.Device.id).where(M.Device.loai == 'tho')).scalar_one()
         p.add_all([
-            M.RaSoatDong(phien_ocr_id=po, bang='ra_soat.xlsx', ma_dong='HS0#1', ma_ho_so='HS0', trang_thai='Chưa kiểm', ghi_chu='',
+            M.ReviewRow(phien_ocr_id=po, bang='ra_soat.xlsx', ma_dong='HS0#1', ma_ho_so='HS0', trang_thai='Chưa kiểm', ghi_chu='',
                          gia_tri={'C': 'AB 123', 'D': {'ngay': '2020-01-02'}, 'E': 5.0}, may={'_rel': 'Chủ', '_yellow': ['C']}),
-            M.RaSoatDong(phien_ocr_id=po, bang='ra_soat.xlsx', ma_dong='HS0#2', ma_ho_so='HS0', trang_thai='Đã kiểm', ghi_chu='người sửa',
+            M.ReviewRow(phien_ocr_id=po, bang='ra_soat.xlsx', ma_dong='HS0#2', ma_ho_so='HS0', trang_thai='Đã kiểm', ghi_chu='người sửa',
                          gia_tri={'C': 'Người khác sửa'}, may={}),
-            M.RaSoatDong(phien_ocr_id=po, bang='ra_soat.xlsx', ma_dong='HS0#3', ma_ho_so='HS0', trang_thai='Chưa kiểm', ghi_chu='',
+            M.ReviewRow(phien_ocr_id=po, bang='ra_soat.xlsx', ma_dong='HS0#3', ma_ho_so='HS0', trang_thai='Chưa kiểm', ghi_chu='',
                          gia_tri={'C': 'X'}, may={}),
-            M.RaSoatDong(phien_ocr_id=po, bang='ra_soat_b.xlsx', ma_dong='HS0#1', ma_ho_so='HS0', gia_tri={}, may={}),
-            M.RaSoatDong(phien_ocr_id=po, bang='ra_soat_cu_20260101_000000.xlsx', ma_dong='HS0#1', ma_ho_so='HS0', gia_tri={}, may={})])
+            M.ReviewRow(phien_ocr_id=po, bang='ra_soat_b.xlsx', ma_dong='HS0#1', ma_ho_so='HS0', gia_tri={}, may={}),
+            M.ReviewRow(phien_ocr_id=po, bang='ra_soat_cu_20260101_000000.xlsx', ma_dong='HS0#1', ma_ho_so='HS0', gia_tri={}, may={})])
         han = text("now() + interval '1 hour'")
-        v = [M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, phien_ocr_id=po,
+        v = [M.Job(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, phien_ocr_id=po,
                     tham_so=TS, nhat_ky_truc_tiep={'tong': 1, 'dong': ['a']}),
-             M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=2, han_thue=han,
+             M.Job(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=2, han_thue=han,
                     tham_so={'ma_phien': 'ocr_moi_x', 'don_vi': 'Alpha'}),
-             M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, phien_ocr_id=po,
+             M.Job(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, phien_ocr_id=po,
                     tham_so={**TS, 'nhom': ['HS0'], 'goc_lo': {'lan_nhan': 1, 'sha256': S['s1']}}),
-             M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, tham_so={'don_vi': 'A'}),
-             M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='cho', tham_so=TS),
-             M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, phien_ocr_id=po,
+             M.Job(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, tham_so={'don_vi': 'A'}),
+             M.Job(dia_ban_id=db0, loai='ocr', trang_thai='cho', tham_so=TS),
+             M.Job(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, phien_ocr_id=po,
                     tham_so={**TS, 'nhom': ['HS0'], 'goc_lo': {'lan_nhan': 1.0, 'sha256': SHA_GOC}}),
-             M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, phien_ocr_id=po,
+             M.Job(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=tho, so_lan_nhan=1, han_thue=han, phien_ocr_id=po,
                     tham_so={**TS, 'nhom': ['HS0'], 'goc_lo': {'lan_nhan': 2, 'sha256': SHA_GOC}}),
              # quản trị viên phiên thường (không phải khóa thợ) đang giữ việc: lịch sử vẫn mang nguồn 'ocr'
-             M.Viec(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=p.execute(select(M.ThietBi.id).where(
-                 M.ThietBi.nguoi_dung_id == c['id_admin'], M.ThietBi.loai != 'tho').order_by(M.ThietBi.id).limit(1)).scalar_one(),
+             M.Job(dia_ban_id=db0, loai='ocr', trang_thai='dang_lam', thiet_bi_nhan_id=p.execute(select(M.Device.id).where(
+                 M.Device.nguoi_dung_id == c['id_admin'], M.Device.loai != 'tho').order_by(M.Device.id).limit(1)).scalar_one(),
                     so_lan_nhan=1, han_thue=han, phien_ocr_id=po, tham_so=TS)]
-        po_cu = p.get(M.PhienOcr, po)
+        po_cu = p.get(M.OcrSession, po)
         po_cu.manifest, po_cu.tong_ket = HIEN_LO['manifest'], HIEN_LO['tong_ket']
         p.add_all(v)
         p.commit()

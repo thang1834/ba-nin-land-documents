@@ -20,7 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.pool import NullPool
 
 
-def so(*parts):
+def lock_number(*parts):
     return int.from_bytes(hashlib.sha256(('banin:' + ':'.join(map(str, parts))).encode('utf-8')).digest()[:8], 'big', signed=True)
 
 
@@ -29,45 +29,45 @@ def _own_engine(url):
     return create_engine(url, poolclass=NullPool, isolation_level='AUTOCOMMIT')
 
 
-def ket_noi_rieng(engine):
+def private_connection(engine):
     """Kết nối mới tới cùng CSDL, ngoài bể, tự commit từng câu; người gọi đóng."""
     return _own_engine(engine.url).connect()
 
 
-def khoa_tren(connection, *parts):
+def lock_on(connection, *parts):
     """Lấy khóa trên kết nối đang giữ khóa khác (nhả khi đóng kết nối)."""
-    connection.execute(text('SELECT pg_advisory_lock(:k)'), {'k': so(*parts)})
+    connection.execute(text('SELECT pg_advisory_lock(:k)'), {'k': lock_number(*parts)})
 
 
 @contextmanager
-def giu(engine, *parts):
+def keep(engine, *parts):
     """Giữ khóa trong khối with (chờ tới lượt) → kết nối đang giữ khóa."""
-    connection = ket_noi_rieng(engine)
+    connection = private_connection(engine)
     try:
-        khoa_tren(connection, *parts)
+        lock_on(connection, *parts)
         yield connection
     finally:
         connection.close()
 
 
 @contextmanager
-def thu_giu(engine, *parts):
+def try_hold(engine, *parts):
     """Thử lấy khóa, không chờ: → True (giữ tới hết khối with) | False (tiến trình khác đang giữ)."""
-    connection = ket_noi_rieng(engine)
+    connection = private_connection(engine)
     try:
-        yield bool(connection.execute(text('SELECT pg_try_advisory_lock(:k)'), {'k': so(*parts)}).scalar())
+        yield bool(connection.execute(text('SELECT pg_try_advisory_lock(:k)'), {'k': lock_number(*parts)}).scalar())
     finally:
         connection.close()
 
 
-class MotMinh:
+class Alone:
     """Một việc chỉ một tiến trình được làm: tiến trình nào lấy được khóa thì giữ tới khi nó tắt hay mất kết nối; tiến trình khác hỏi lại ở
     mỗi lượt và thay khi khóa nhả."""
 
     def __init__(self, engine, name):
-        self._engine, self._number, self._mutex, self._connection = engine, so(name), threading.Lock(), None
+        self._engine, self._number, self._mutex, self._connection = engine, lock_number(name), threading.Lock(), None
 
-    def la_minh(self):
+    def is_alone(self):
         """Tiến trình này đang giữ (hoặc vừa lấy được) việc không. Không tới được CSDL → lỗi của SQLAlchemy."""
         with self._mutex:
             if self._connection is not None:
@@ -75,8 +75,8 @@ class MotMinh:
                     self._connection.execute(text('SELECT 1'))
                     return True
                 except SQLAlchemyError:             # PostgreSQL khởi động lại: khóa đã nhả theo kết nối cũ
-                    self.nha()
-            connection = ket_noi_rieng(self._engine)
+                    self.release()
+            connection = private_connection(self._engine)
             try:
                 if connection.execute(text('SELECT pg_try_advisory_lock(:k)'), {'k': self._number}).scalar():
                     self._connection, connection = connection, None
@@ -85,7 +85,7 @@ class MotMinh:
                     connection.close()
             return self._connection is not None
 
-    def nha(self):
+    def release(self):
         connection, self._connection = self._connection, None
         if connection is not None:
             try:

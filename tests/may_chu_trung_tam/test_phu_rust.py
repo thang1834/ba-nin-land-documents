@@ -56,11 +56,11 @@ def rust(tmp_path):
 
 def _trung(rust, b, qc):
     """Chạy hai bản trên cùng đầu vào, phải cùng JSON và trùng mọi ô → bytes của bản Rust."""
-    py, kq = PLP.phu(b, qc['can'], qc['ngoai'], qc['ho_so'])
+    py, kq = PLP.overlay(b, qc['can'], qc['ngoai'], qc['ho_so'])
     ma, rs, ra, loi = rust(b, qc)
     assert ma == 0, loi
     assert ra == json.dumps(kq)
-    assert so_xlsx.so(io.BytesIO(py), io.BytesIO(rs)) == []
+    assert so_xlsx.number_of(io.BytesIO(py), io.BytesIO(rs)) == []
     return rs
 
 
@@ -149,7 +149,7 @@ def test_rust_trung_python_moi_nhanh(rust):
     assert [ws.cell(3, c).fill.fgColor.rgb for c in (3, 4, 9, 11, 12)] == ['00FFF2CC'] * 4 + ['00000000']
     assert ws['G3'].value == '=A1+1' and ws['G3'].data_type == 's' and ws['G4'].data_type == 'f'
     assert ws['H15'].font.color.rgb == '00C00000' and ws['H15'].border.bottom.style == 'double' and not ws['H15'].protection.locked
-    assert wb.sheetnames[-1] == PLP.TAB_QUY_CHU
+    assert wb.sheetnames[-1] == PLP.TAB_OWNER_ASSIGNMENT
     # đưa bản đã phủ vào lại (tab quy chủ cũ bị thay), không quy chủ nào
     _trung(rust, rs, _quy_chu())
     _trung(rust, rs, {'can': {}, 'ngoai': {}, 'ho_so': {}})
@@ -168,7 +168,7 @@ def test_rust_trung_python_chu_dau_cong_thuc(rust):
     truoc = {(ws.title, o.coordinate) for ws in openpyxl.load_workbook(io.BytesIO(b)).worksheets for hang in ws.iter_rows() for o in hang if o.data_type == 'f'}
     wb = openpyxl.load_workbook(io.BytesIO(rs))
     thay = {ws.title: {o.value for hang in ws.iter_rows() for o in hang if o.value in dau and o.data_type == 's'} for ws in wb.worksheets}
-    assert thay[wb.sheetnames[0]] == set(dau) and thay[PLP.TAB_QUY_CHU] == set(dau)
+    assert thay[wb.sheetnames[0]] == set(dau) and thay[PLP.TAB_OWNER_ASSIGNMENT] == set(dau)
     # không sinh ô công thức mới: chỉ còn công thức sẵn có của file
     assert {(ws.title, o.coordinate) for ws in wb.worksheets for hang in ws.iter_rows() for o in hang if o.data_type == 'f'} <= truoc
 
@@ -176,7 +176,7 @@ def test_rust_trung_python_chu_dau_cong_thuc(rust):
 def test_rust_trung_python_tab_cu_o_giua(rust):
     """Tab quy chủ cũ nằm giữa: tên vùng theo sheet và sheet đang mở vẫn như openpyxl."""
     wb = openpyxl.load_workbook(io.BytesIO(_file_day_du()))
-    wb.create_sheet(PLP.TAB_QUY_CHU, 1).append(['cũ'])
+    wb.create_sheet(PLP.TAB_OWNER_ASSIGNMENT, 1).append(['cũ'])
     for i in (0, 1, 3):
         wb.worksheets[i].auto_filter.ref = 'A1:C5'
         wb.worksheets[i].print_title_rows = '1:2'
@@ -206,7 +206,7 @@ def test_rust_trung_python_ngau_nhien(rust):
                             o.font, o.number_format = Font(bold=True, name='Arial'), rd.choice(['0.00', '@', '#,##0 "m2"', 'dd/mm/yyyy'])
                 ws.cell(i, c_ma, rd.choice(['1_1', '1_2', ' 1_3', 4, 5.5, None]))
         ma = ['1_1', '1_2', '1_3', '4', '5.5', '8_8']
-        can = {m: {c: rd.choice(['', 'Chủ', 'mới', '=A1', 'a\nb', '#N/A', '12', '0.5', '123456.789', 'True']) for c in PLP.COT_SUA if rd.random() < .7}
+        can = {m: {c: rd.choice(['', 'Chủ', 'mới', '=A1', 'a\nb', '#N/A', '12', '0.5', '123456.789', 'True']) for c in PLP.COLUMN_EDIT if rd.random() < .7}
                for m in rd.sample(ma, 3)}
         qc = {'can': can, 'ngoai': {'6_6': {'Tên chủ': 'ngoài'}}, 'ho_so': {m: rd.choice(['', 'HS 1']) for m in rd.sample(ma, 3)}}
         ma_thoat, _, _, loi = rust(_bytes(wb), qc)
@@ -240,28 +240,28 @@ def test_bo_so_file_co_bang_khong_calcpr():
     wb.active.append(['a', 'b'])
     wb.active.add_table(Table(displayName='Bang1', ref='A1:B2'))
     goc = _bytes(wb)
-    assert so_xlsx.so(io.BytesIO(goc), io.BytesIO(goc)) == []
+    assert so_xlsx.number_of(io.BytesIO(goc), io.BytesIO(goc)) == []
     wb.calculation = None
-    assert so_xlsx.so(io.BytesIO(goc), io.BytesIO(_bytes(wb))) == ['tính lại khi mở']
+    assert so_xlsx.number_of(io.BytesIO(goc), io.BytesIO(_bytes(wb))) == ['tính lại khi mở']
 
 
 def test_bo_so_bat_duoc_lech():
     goc = _file_day_du()
-    assert so_xlsx.so(io.BytesIO(goc), io.BytesIO(goc)) == []
+    assert so_xlsx.number_of(io.BytesIO(goc), io.BytesIO(goc)) == []
 
     def lech(sua):
         wb = openpyxl.load_workbook(io.BytesIO(goc))
         sua(wb, wb.worksheets[0])
-        return so_xlsx.so(io.BytesIO(goc), io.BytesIO(_bytes(wb)))
+        return so_xlsx.number_of(io.BytesIO(goc), io.BytesIO(_bytes(wb)))
 
     def o(ten, thuoc_tinh, v):
         return lambda wb, ws: setattr(ws[ten], thuoc_tinh, v)
     t = 'TỔNG HỢP & <1>'
     assert lech(o('A3', 'value', '1')) == [f'{t}!A3: giá trị']
     assert lech(o('G4', 'data_type', 's')) == [f'{t}!G4: giá trị']
-    assert lech(o('C3', 'fill', PLP.TO_VANG)) == [f'{t}!C3: fill']
+    assert lech(o('C3', 'fill', PLP.ABSENT_SHEET)) == [f'{t}!C3: fill']
     assert lech(o('E4', 'number_format', '0')) == [f'{t}!E4: number_format']
-    assert lech(o('A3', 'font', PLP.CHU_QUY_CHU)) == [f'{t}!A3: font']
+    assert lech(o('A3', 'font', PLP.OWNER_ASSIGNMENT_FONT)) == [f'{t}!A3: font']
     assert lech(lambda wb, ws: setattr(ws.column_dimensions['F'], 'width', 10)) == [f'{t}: cột']
     assert lech(lambda wb, ws: setattr(ws, 'freeze_panes', 'A2'))
     assert lech(lambda wb, ws: ws.unmerge_cells('A1:E1')) and lech(lambda wb, ws: setattr(ws.auto_filter, 'ref', 'A2:B3'))
@@ -274,7 +274,7 @@ class _Kho:
     def __init__(self, f):
         self.f = f
 
-    def mo(self, sha256):
+    def open_file(self, sha256):
         return self.f
 
 
@@ -289,7 +289,7 @@ def chay_phu(tmp_path, monkeypatch):
         goi.append(lenh[0] if '-m' not in lenh else 'python')
         return that(lenh, **kw)
     monkeypatch.setattr(PLS.subprocess, 'run', ghi)
-    monkeypatch.setattr(PLS, 'PHU_RUST', str(tmp_path / 'khong_co'))
+    monkeypatch.setattr(PLS, 'OVERLAY_RUST', str(tmp_path / 'khong_co'))
 
     def chay(bien):
         if bien is None:
@@ -298,12 +298,12 @@ def chay_phu(tmp_path, monkeypatch):
             monkeypatch.setenv('TRUNG_TAM_PHU_RUST', str(bien))
         goi.clear()
         qc = _quy_chu()
-        return PLS._phu(_Kho(f), 'x', qc['can'], qc['ngoai'], qc['ho_so']), list(goi)
+        return PLS._overlay(_Kho(f), 'x', qc['can'], qc['ngoai'], qc['ho_so']), list(goi)
     return chay
 
 
 def _co_tab(b):
-    return openpyxl.load_workbook(io.BytesIO(b)).sheetnames[-1] == PLP.TAB_QUY_CHU
+    return openpyxl.load_workbook(io.BytesIO(b)).sheetnames[-1] == PLP.TAB_OWNER_ASSIGNMENT
 
 
 def test_phu_lui_ve_python(chay_phu, tmp_path, monkeypatch, caplog):
@@ -350,10 +350,10 @@ def test_phu_dung_rust_khi_co(chay_phu, monkeypatch):
         pytest.skip('chưa dựng nhị phân banin-phu-phan-loai (cargo build --release trong rust/)')
     b, goi = chay_phu(f)
     assert goi == [f]
-    monkeypatch.setattr(PLS, 'PHU_RUST', f)                  # chỗ dua_len.py --rust đặt
+    monkeypatch.setattr(PLS, 'OVERLAY_RUST', f)                  # chỗ dua_len.py --rust đặt
     assert chay_phu(None)[1] == [f]
     b_py, goi = chay_phu('0')
-    assert goi == ['python'] and so_xlsx.so(io.BytesIO(b), io.BytesIO(b_py)) == []
+    assert goi == ['python'] and so_xlsx.number_of(io.BytesIO(b), io.BytesIO(b_py)) == []
 
 
 # ------------------------------------------------------------------------------------------------------------ đưa lên máy chủ
@@ -375,7 +375,7 @@ def test_dua_len_kem_nhi_phan_rust(tmp_path, monkeypatch, capsys):
         if ds[0] == 'git' and 'archive' in ds:
             Path(ds[ds.index('-o') + 1]).write_bytes(b'x')
         return subprocess.CompletedProcess(ds, 0, 'abc1234\n', '')
-    monkeypatch.setattr(dl, 'chay', chay)
+    monkeypatch.setattr(dl, 'run', chay)
     f = tmp_path / 'np'
     f.write_bytes(b'nhi phan')
     chung = ['ubuntu@may', '--khoa', 'k', '--cai-dat', 'a.vn']

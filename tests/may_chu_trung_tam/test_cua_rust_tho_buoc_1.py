@@ -30,7 +30,7 @@ def _tep(p, m, nd):
     f = m.kho / sha[:2] / sha[2:4] / sha
     f.parent.mkdir(parents=True, exist_ok=True)
     f.write_bytes(nd)
-    t = M.Tep(sha256=sha, co=len(nd))
+    t = M.FileRecord(sha256=sha, co=len(nd))
     p.add(t)
     p.flush()
     return t.id
@@ -55,14 +55,14 @@ def _gieo_b1(m, trang_thai):
                           ('dot/p3/phan_loai/phan_loai.json', j3, None),
                           *((('dot/p4/phan_loai/PHAN_LOAI_DAT.xlsx', xlsx, None), ('dot/p4/phan_loai/phan_loai.json', j4, None))
                             if trang_thai == 'lap' else ())):
-            p.add(M.TepDiaBan(dia_ban_id=db0, duong=d, tep_id=t, **({'sua_luc': text(f"'{luc}'")} if luc else {})))
-        p.add(M.TepDiaBan(dia_ban_id=db1, duong='dau_vao/excel/b.xlsx', tep_id=xlsx))
-        p.add_all([M.PhanLoaiThua(dia_ban_id=db0, tdp=t, thu_tu_tdp=i, phien=ph, ma_to_thua=ma, gia_tri={}) for t, i, ph, ma in (
+            p.add(M.LocalityFile(dia_ban_id=db0, duong=d, tep_id=t, **({'sua_luc': text(f"'{luc}'")} if luc else {})))
+        p.add(M.LocalityFile(dia_ban_id=db1, duong='dau_vao/excel/b.xlsx', tep_id=xlsx))
+        p.add_all([M.ParcelClassification(dia_ban_id=db0, tdp=t, thu_tu_tdp=i, phien=ph, ma_to_thua=ma, gia_tri={}) for t, i, ph, ma in (
             ('Alpha', 0, 'p1', '1_1'), ('Beta', 1, 'p_bang', '2_1'), ('Beta', 1, 'p_bang', '2_2'))])
-        dt = _phien(p, p.get(M.NguoiDung, c['id_nv']), 'android', chi_dien_thoai=True)
+        dt = _phien(p, p.get(M.User, c['id_nv']), 'android', chi_dien_thoai=True)
         c['h']['dt'] = {'Authorization': f'Bearer {dt["chuoi"]}'}
         if trang_thai == 'mo':
-            p.add(M.Viec(dia_ban_id=db0, loai='buoc_1', trang_thai='cho', khoa_trung='excel:moi', tham_so={}))
+            p.add(M.Job(dia_ban_id=db0, loai='buoc_1', trang_thai='cho', khoa_trung='excel:moi', tham_so={}))
         p.commit()
     if trang_thai == 'mat':
         sha = hashlib.sha256(json.dumps({'tdp': '  alpha  ', 'x': 1}).encode()).hexdigest()

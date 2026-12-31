@@ -283,9 +283,9 @@ class Crate:
                     self.macro.setdefault(m.ten, []).append(m)
                 else:
                     i += 1
-        self._dung, self._bi_danh = {}, {}
+        self._stopped, self._bi_danh = {}, {}
         for p, tk in self.tep.items():
-            self._dung[p], self._bi_danh[p] = self._dung_tu(tk)
+            self._stopped[p], self._bi_danh[p] = self._dung_tu(tk)
 
     @staticmethod
     def _dung_tu(tk):
@@ -320,7 +320,7 @@ class Crate:
             return None
         if len(ds) == 1:
             return ds[0]
-        mod = self._dung[tep].get(ten)
+        mod = self._stopped[tep].get(ten)
         hop = [m for m in ds if mod and (m.tep.stem == mod or (m.tep.stem == 'mod' and m.tep.parent.name == mod))]
         if len(hop) == 1:
             return hop[0]

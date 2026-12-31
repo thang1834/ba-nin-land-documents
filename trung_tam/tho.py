@@ -53,57 +53,57 @@ import zipfile
 import zlib
 from pathlib import Path
 
-GOC_DU_AN = Path(__file__).resolve().parent.parent
-BIEN_KHOA = 'TRUNG_TAM_KHOA_THO'
-NGHI_GIA_HAN = 60                       # giây giữa hai lần gia hạn (hạn thuê 5 phút: lỡ 4 lần mới mất việc)
-GIAY_THUE = 300
-MA_THOAT_DOI_MA = 3                     # mã nguồn đã đổi lúc rảnh: vỏ chạy lại tiến trình
-GIU_NHAT_KY = 6000
-NHIP_NHAT_KY = 5                        # giây giữa hai lô nhật ký gửi trong lúc chạy (chỉ khi có dòng mới)
-TRAN_LO_NHAT_KY = 500                   # dòng một lô (= may_tho.TRAN_DONG_MOT_LO); in nhanh hơn thì bỏ dòng cũ nhất, máy chủ ghi "…"
-TRAN_KY_TU_DONG = 2000                  # ký tự một dòng gửi đi
-nhat_ky = logging.getLogger('trung_tam.tho')
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+BOUNDARY_KEY = 'TRUNG_TAM_KHOA_THO'
+PAUSE_EXTEND_LEASE = 60                       # giây giữa hai lần gia hạn (hạn thuê 5 phút: lỡ 4 lần mới mất việc)
+LEASE_SECONDS = 300
+CODE_EXIT_CHANGE_CODE = 3                     # mã nguồn đã đổi lúc rảnh: vỏ chạy lại tiến trình
+KEEP_LOG = 6000
+INTERVAL_LOG = 5                        # giây giữa hai lô nhật ký gửi trong lúc chạy (chỉ khi có dòng mới)
+CAP_BATCH_LOG = 500                   # dòng một lô (= may_tho.TRAN_DONG_MOT_LO); in nhanh hơn thì bỏ dòng cũ nhất, máy chủ ghi "…"
+CAP_SIGN_AUTOMATIC = 2000                  # ký tự một dòng gửi đi
+log = logging.getLogger('trung_tam.tho')
 
 
-class MatViec(Exception):
+class LostJob(Exception):
     """Máy chủ báo máy này không còn giữ việc (409 mat_viec)."""
 
 
-class LoiMayChu(Exception):
+class ServerError(Exception):
     """Gọi máy chủ không được — câu cho người đọc nhật ký máy thợ. `ma_http`: mã HTTP máy chủ trả (None: không tới được)."""
 
-    def __init__(self, cau, ma_http=None):
-        super().__init__(cau)
+    def __init__(self, message, ma_http=None):
+        super().__init__(message)
         self.ma_http = ma_http
 
 
-class GoiLa(Exception):
+class StrangePackage(Exception):
     """Gói vùng tạm máy chủ gửi có thứ máy thợ không nhận (đường dẫn ra ngoài vùng tạm, chương trình / tham số ngoài danh sách cho
     phép) — việc báo lỗi kèm lý do, không chạy gì, không thử lại."""
 
 
 # ------------------------------------------------------------------------------------------------------------ gọi máy chủ
-class MayChu:
+class Server:
     """Lớp gọi API của máy chủ trung tâm bằng một httpx.Client đã gắn base_url + Authorization (test truyền TestClient). Lỗi mạng / 502–504
     thử lại 3 lần, lệnh ghi gửi lại đúng Idempotency-Key (máy chủ trả lại phản hồi cũ, không làm hai lần)."""
 
     def __init__(self, http):
         self.http = http
 
-    def goi(self, method, duong, json=None, content=None, khoa_lap=None, thu=3):
+    def call(self, method, path, json=None, content=None, replay_lock=None, thu=3):
         import httpx
-        headers = {'Idempotency-Key': khoa_lap} if khoa_lap else {}
+        headers = {'Idempotency-Key': replay_lock} if replay_lock else {}
         r = None
-        for lan in range(thu):
+        for attempt in range(thu):
             try:
-                r = self.http.request(method, duong, json=json, content=content, headers=headers)
+                r = self.http.request(method, path, json=json, content=content, headers=headers)
             except httpx.TransportError as e:
-                if lan == thu - 1:
-                    raise LoiMayChu(f'không tới được máy chủ ({type(e).__name__})') from None
-                time.sleep(2 * (lan + 1))
+                if attempt == thu - 1:
+                    raise ServerError(f'không tới được máy chủ ({type(e).__name__})') from None
+                time.sleep(2 * (attempt + 1))
                 continue
-            if r.status_code in (502, 503, 504) and lan < thu - 1:
-                time.sleep(2 * (lan + 1))
+            if r.status_code in (502, 503, 504) and attempt < thu - 1:
+                time.sleep(2 * (attempt + 1))
                 continue
             break
         try:
@@ -111,24 +111,24 @@ class MayChu:
         except ValueError:
             than = {}
         if r.status_code == 409 and isinstance(than, dict) and than.get('ma') == 'mat_viec':
-            raise MatViec(than.get('loi') or 'mất việc')
+            raise LostJob(than.get('loi') or 'mất việc')
         if r.status_code >= 400:
-            raise LoiMayChu((than.get('loi') if isinstance(than, dict) else None) or f'máy chủ trả mã {r.status_code}', r.status_code)
+            raise ServerError((than.get('loi') if isinstance(than, dict) else None) or f'máy chủ trả mã {r.status_code}', r.status_code)
         return than
 
-    def gui(self, method, duong, json=None, content=None):
+    def send(self, method, path, json=None, content=None):
         """Dạng `gui` của trung_tam/day_len (lỗi → KhongDayDuoc) để dùng lại các hàm đẩy hồ sơ / tệp."""
-        from trung_tam.day_len import KhongDayDuoc
+        from trung_tam.day_len import CannotPush
         try:
-            return self.goi(method, duong, json=json, content=content)
-        except LoiMayChu as e:
-            raise KhongDayDuoc(str(e)) from None
+            return self.call(method, path, json=json, content=content)
+        except ServerError as e:
+            raise CannotPush(str(e)) from None
 
-    def tai_ve(self, duong, dich):
+    def download(self, path, target):
         """GET tải thân về file `dich` theo khúc."""
         import httpx
         try:
-            with self.http.stream('GET', duong) as r:
+            with self.http.stream('GET', path) as r:
                 if r.status_code >= 400:
                     r.read()
                     try:
@@ -136,184 +136,184 @@ class MayChu:
                     except ValueError:
                         than = {}
                     if r.status_code == 409 and than.get('ma') == 'mat_viec':
-                        raise MatViec(than.get('loi') or 'mất việc')
-                    raise LoiMayChu(than.get('loi') or f'máy chủ trả mã {r.status_code}')
-                with open(dich, 'wb') as f:
-                    for khuc in r.iter_bytes(1024 * 1024):
-                        f.write(khuc)
+                        raise LostJob(than.get('loi') or 'mất việc')
+                    raise ServerError(than.get('loi') or f'máy chủ trả mã {r.status_code}')
+                with open(target, 'wb') as f:
+                    for chunk in r.iter_bytes(1024 * 1024):
+                        f.write(chunk)
         except httpx.TransportError as e:
-            raise LoiMayChu(f'không tới được máy chủ ({type(e).__name__})') from None
+            raise ServerError(f'không tới được máy chủ ({type(e).__name__})') from None
 
-    def nhan(self, cac_loai, giay_thue=GIAY_THUE, may=None):
+    def receive(self, all_kind, lease_seconds=LEASE_SECONDS, machine=None):
         """Hỏi một việc; `may`: tên máy + tình trạng 9router của máy này (trang_thai_may) — máy chủ lưu để nhắm việc OCR của quản trị
         viên vào đúng máy và cho trang hiện "9router trên máy này" (máy chủ bản cũ bỏ qua khóa lạ)."""
-        than = {'loai': list(cac_loai), 'giay_thue': giay_thue, **({'may': may} if may else {})}
-        return self.goi('POST', '/api/v1/viec/nhan', json=than, khoa_lap=str(uuid.uuid4()))['viec']
+        than = {'loai': list(all_kind), 'giay_thue': lease_seconds, **({'may': machine} if machine else {})}
+        return self.call('POST', '/api/v1/viec/nhan', json=than, replay_lock=str(uuid.uuid4()))['viec']
 
-    def gia_han(self, v, tien_do=None, thong_bao=None):
-        return self.goi('POST', f'/api/v1/viec/{v["id"]}/gia-han', json={'lan_nhan': v['lan_nhan'], 'giay_thue': GIAY_THUE,
-                                                                         'tien_do': tien_do, 'thong_bao': thong_bao})
+    def extend_lease(self, job, progress=None, notice=None):
+        return self.call('POST', f'/api/v1/viec/{job["id"]}/gia-han', json={'lan_nhan': job['lan_nhan'], 'giay_thue': LEASE_SECONDS,
+                                                                         'tien_do': progress, 'thong_bao': notice})
 
-    def nhat_ky(self, v, dau, dong, tien_do=None, thong_bao=None):
+    def log(self, job, first, row, progress=None, notice=None):
         """Một lô nhật ký kèm gia hạn (POST …/tho/viec/{id}/nhat-ky)."""
-        return self.goi('POST', f'/api/v1/tho/viec/{v["id"]}/nhat-ky', json={'lan_nhan': v['lan_nhan'], 'giay_thue': GIAY_THUE, 'dau': dau,
-                                                                             'dong': dong, 'tien_do': tien_do, 'thong_bao': thong_bao})
+        return self.call('POST', f'/api/v1/tho/viec/{job["id"]}/nhat-ky', json={'lan_nhan': job['lan_nhan'], 'giay_thue': LEASE_SECONDS, 'dau': first,
+                                                                             'dong': row, 'tien_do': progress, 'thong_bao': notice})
 
-    def xong(self, v, ket_qua):
-        return self.goi('POST', f'/api/v1/viec/{v["id"]}/xong', json={'lan_nhan': v['lan_nhan'], 'ket_qua': ket_qua},
-                        khoa_lap=str(uuid.uuid4()))
+    def done(self, job, result):
+        return self.call('POST', f'/api/v1/viec/{job["id"]}/xong', json={'lan_nhan': job['lan_nhan'], 'ket_qua': result},
+                        replay_lock=str(uuid.uuid4()))
 
-    def bao_loi(self, v, cau, ket_qua=None, thu_lai=False):
-        return self.goi('POST', f'/api/v1/viec/{v["id"]}/loi', json={'lan_nhan': v['lan_nhan'], 'loi': cau[:1000], 'thu_lai': thu_lai,
-                                                                    'ket_qua': ket_qua}, khoa_lap=str(uuid.uuid4()))
+    def report_error(self, job, message, result=None, retry=False):
+        return self.call('POST', f'/api/v1/viec/{job["id"]}/loi', json={'lan_nhan': job['lan_nhan'], 'loi': message[:1000], 'thu_lai': retry,
+                                                                    'ket_qua': result}, replay_lock=str(uuid.uuid4()))
 
 
-class GiuViec:
+class HeldJob:
     """Luồng nền gia hạn việc đang làm mỗi NGHI_GIA_HAN giây kèm tiến độ mới nhất. Máy chủ báo mất việc → đặt `mat`, gọi các hàm
     `khi_mat` (dừng script). Lỗi mạng chỉ ghi nhật ký: hạn thuê 5 phút đủ cho vài lần lỡ.
     Nhật ký chạy trực tiếp: chay_script đưa từng dòng của script vào `ghi`; có dòng chưa gửi thì cứ `nhip_nhat_ky` giây luồng này gửi một
     lô (≤ TRAN_LO_NHAT_KY dòng cuối, đánh số từ 1) bằng POST …/nhat-ky — lời gọi đó cũng gia hạn, nên không thêm yêu cầu nào. Máy chủ bản
     cũ (404 / 405) → thôi gửi nhật ký, chỉ gia hạn như trước."""
 
-    def __init__(self, mc, v, nghi=NGHI_GIA_HAN, nhip_nhat_ky=NHIP_NHAT_KY):
-        self.mc, self.v, self.nghi = mc, v, nghi
-        self.nhip = max(0.01, min(nghi, nhip_nhat_ky))
-        self.tien_do, self.thong_bao = 0, ''
-        self.mat, self._dung = threading.Event(), threading.Event()
-        self.khi_mat = []
+    def __init__(self, server, job, paused=PAUSE_EXTEND_LEASE, interval_log=INTERVAL_LOG):
+        self.server, self.job, self.paused = server, job, paused
+        self.interval = max(0.01, min(paused, interval_log))
+        self.progress, self.notice = 0, ''
+        self.lost, self._build = threading.Event(), threading.Event()
+        self.on_lost = []
         self._da_gui = None
-        self._khoa_nk = threading.Lock()
-        self._khoa_gui = threading.Lock()   # một lượt gửi gia hạn một lúc: luồng nền chụp 88% gửi chậm không được tới sau mốc 90% (Kiểm tổng #744)
-        self._cho = collections.deque(maxlen=TRAN_LO_NHAT_KY)      # (số dòng, chữ) chưa gửi
-        self._so_dong = 0
-        self.gui_nhat_ky = True
-        self._luong = threading.Thread(target=self._chay, name=f'gia_han_{v["id"]}', daemon=True)
+        self._key_nk = threading.Lock()
+        self._key_gui = threading.Lock()   # một lượt gửi gia hạn một lúc: luồng nền chụp 88% gửi chậm không được tới sau mốc 90% (Kiểm tổng #744)
+        self._wait = collections.deque(maxlen=CAP_BATCH_LOG)      # (số dòng, chữ) chưa gửi
+        self._row_count = 0
+        self.send_log = True
+        self._count = threading.Thread(target=self._run, name=f'gia_han_{job["id"]}', daemon=True)
 
-    def bao(self, tien_do, thong_bao):
-        td = max(0, min(99, int(tien_do)))
-        if td >= self.tien_do:                  # tiến độ một việc không đi lùi (dòng [i/N] đến muộn sau mốc đẩy kết quả)
-            self.tien_do, self.thong_bao = td, thong_bao[:500]
+    def report(self, progress, notice):
+        td = max(0, min(99, int(progress)))
+        if td >= self.progress:                  # tiến độ một việc không đi lùi (dòng [i/N] đến muộn sau mốc đẩy kết quả)
+            self.progress, self.notice = td, notice[:500]
 
-    def ghi(self, dong):
+    def write(self, row):
         """Một dòng nhật ký của script đang chạy (gọi từ luồng đọc stdout)."""
-        if not self.gui_nhat_ky:
+        if not self.send_log:
             return
-        with self._khoa_nk:
-            self._so_dong += 1
-            self._cho.append((self._so_dong, dong.rstrip('\r\n')[:TRAN_KY_TU_DONG]))
+        with self._key_nk:
+            self._row_count += 1
+            self._wait.append((self._row_count, row.rstrip('\r\n')[:CAP_SIGN_AUTOMATIC]))
 
-    def co_nhat_ky_cho(self):
-        return self.gui_nhat_ky and bool(self._cho)
+    def has_pending_log(self):
+        return self.send_log and bool(self._wait)
 
-    def gia_han_ngay(self):
+    def extend_lease_now(self):
         """Gia hạn ngay (dùng ở đầu và ở các mốc lớn) — kèm lô nhật ký chưa gửi nếu có. Mất việc → MatViec. Cả lượt gửi giữ
         _khoa_gui và chụp tiến độ trong khóa: hai luồng (nền + mốc lớn) không gửi chồng nhau nên nhịp tới máy chủ không giảm."""
-        with self._khoa_gui:
-            return self._gia_han_ngay()
+        with self._key_gui:
+            return self._extend_lease_now()
 
-    def _gia_han_ngay(self):
-        with self._khoa_nk:
-            lo = list(self._cho) if self.gui_nhat_ky else []
-        tien_do, thong_bao = self.tien_do, self.thong_bao
+    def _extend_lease_now(self):
+        with self._key_nk:
+            batch = list(self._wait) if self.send_log else []
+        progress, notice = self.progress, self.notice
         try:
-            if lo:
+            if batch:
                 try:
-                    self.mc.nhat_ky(self.v, lo[0][0], [d for _, d in lo], tien_do, thong_bao)
-                except LoiMayChu as e:
+                    self.server.log(self.job, batch[0][0], [d for _, d in batch], progress, notice)
+                except ServerError as e:
                     if e.ma_http not in (404, 405):
                         raise
-                    nhat_ky.info('việc %s: máy chủ chưa nhận nhật ký trực tiếp — chỉ gia hạn', self.v['id'])
-                    with self._khoa_nk:
-                        self.gui_nhat_ky = False
-                        self._cho.clear()
-                    self.mc.gia_han(self.v, tien_do, thong_bao)
+                    log.info('việc %s: máy chủ chưa nhận nhật ký trực tiếp — chỉ gia hạn', self.job['id'])
+                    with self._key_nk:
+                        self.send_log = False
+                        self._wait.clear()
+                    self.server.extend_lease(self.job, progress, notice)
                 else:
-                    with self._khoa_nk:                 # bỏ các dòng vừa gửi (dòng mới đến trong lúc gửi còn lại)
-                        while self._cho and self._cho[0][0] <= lo[-1][0]:
-                            self._cho.popleft()
+                    with self._key_nk:                 # bỏ các dòng vừa gửi (dòng mới đến trong lúc gửi còn lại)
+                        while self._wait and self._wait[0][0] <= batch[-1][0]:
+                            self._wait.popleft()
             else:
-                self.mc.gia_han(self.v, tien_do, thong_bao)
-            self._da_gui = (tien_do, thong_bao)
-        except MatViec:
+                self.server.extend_lease(self.job, progress, notice)
+            self._da_gui = (progress, notice)
+        except LostJob:
             self._mat()
             raise
-        except LoiMayChu as e:
-            nhat_ky.warning('việc %s: gia hạn không được (%s) — thử lại sau', self.v['id'], e)
+        except ServerError as e:
+            log.warning('việc %s: gia hạn không được (%s) — thử lại sau', self.job['id'], e)
 
     def _mat(self):
-        if not self.mat.is_set():
-            self.mat.set()
-            for f in self.khi_mat:
+        if not self.lost.is_set():
+            self.lost.set()
+            for f in self.on_lost:
                 try:
                     f()
                 except Exception:                       # noqa: BLE001 — dừng script không được thì thôi, đã đặt cờ mất việc
-                    nhat_ky.exception('dừng việc %s', self.v['id'])
+                    log.exception('dừng việc %s', self.job['id'])
 
-    def _chay(self):
-        lan_cuoi = time.monotonic()
-        while not self._dung.wait(self.nhip):
-            if not self.co_nhat_ky_cho() and time.monotonic() - lan_cuoi < self.nghi:
+    def _run(self):
+        time_last = time.monotonic()
+        while not self._build.wait(self.interval):
+            if not self.has_pending_log() and time.monotonic() - time_last < self.paused:
                 continue
-            lan_cuoi = time.monotonic()
+            time_last = time.monotonic()
             try:
-                self.gia_han_ngay()
-            except MatViec:
+                self.extend_lease_now()
+            except LostJob:
                 return
 
     def __enter__(self):
-        self._luong.start()
+        self._count.start()
         return self
 
     def __exit__(self, *_):
-        self._dung.set()
-        self._luong.join(timeout=30)
+        self._build.set()
+        self._count.join(timeout=30)
 
 
 # ------------------------------------------------------------------------------------------------------------ bộ đệm tệp
-def bam(duong):
+def hash_file(path):
     h = hashlib.sha256()
-    with open(duong, 'rb') as f:
-        while khuc := f.read(1024 * 1024):
-            h.update(khuc)
+    with open(path, 'rb') as f:
+        while chunk := f.read(1024 * 1024):
+            h.update(chunk)
     return h.hexdigest()
 
 
-class KhoDem:
+class CountStore:
     """Tệp đã kéo từ kho tệp của máy chủ, giữ trên đĩa máy thợ theo sha256 — lần OCR sau của cùng đơn vị không tải lại. Tệp không dùng
     quá `ngay_giu` ngày bị xóa khi máy thợ khởi động."""
 
-    def __init__(self, goc, ngay_giu=14):
-        self.goc = Path(goc)
-        self.goc.mkdir(parents=True, exist_ok=True)
-        han = time.time() - ngay_giu * 86400
-        for f in self.goc.glob('*/*'):
+    def __init__(self, root, day_keep=14):
+        self.root = Path(root)
+        self.root.mkdir(parents=True, exist_ok=True)
+        deadline = time.time() - day_keep * 86400
+        for f in self.root.glob('*/*'):
             try:
-                if f.stat().st_mtime < han:
+                if f.stat().st_mtime < deadline:
                     f.unlink()
             except OSError:
                 pass
 
-    def lay(self, mc, sha256, co):
+    def get(self, server, sha256, has):
         if not SHA256_RE.fullmatch(str(sha256)):        # tên tệp trong bộ đệm: chỉ nhận đúng dạng sha256 hex
-            raise GoiLa('gói vùng tạm có sha256 lạ')
-        dich = self.goc / sha256[:2] / sha256
-        if dich.is_file() and dich.stat().st_size == co:
-            os.utime(dich)
-            return dich
-        dich.parent.mkdir(parents=True, exist_ok=True)
-        tam = dich.with_suffix(f'.{os.getpid()}.tam')
+            raise StrangePackage('gói vùng tạm có sha256 lạ')
+        target = self.root / sha256[:2] / sha256
+        if target.is_file() and target.stat().st_size == has:
+            os.utime(target)
+            return target
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_suffix(f'.{os.getpid()}.tam')
         try:
-            mc.tai_ve(f'/api/v1/tho/tep/{sha256}', tam)
-            if bam(tam) != sha256:
-                raise LoiMayChu('tệp tải về không khớp sha256')
-            os.replace(tam, dich)
+            server.download(f'/api/v1/tho/tep/{sha256}', temp)
+            if hash_file(temp) != sha256:
+                raise ServerError('tệp tải về không khớp sha256')
+            os.replace(temp, target)
         finally:
-            tam.unlink(missing_ok=True)
-        return dich
+            temp.unlink(missing_ok=True)
+        return target
 
 
 # ------------------------------------------------------------------------------------------------------------ chạy script
-def dung_cay(proc):
+def build_tree(proc):
     """Dừng script và mọi tiến trình con của nó (Bước 4 --workers mở tiến trình con)."""
     if proc.poll() is not None:
         return
@@ -323,482 +323,482 @@ def dung_cay(proc):
         proc.kill()
 
 
-def chay_script(lenh, goc, ma_dia_ban, giu, moi_dong=None):
+def run_script(command, root, locality_code, keep, new_row=None):
     """Chạy một script (đường dẫn .py, hoặc ['-m', mô-đun, …]) trên vùng tạm `goc` (GTDD_DATA_ROOT; None = dữ liệu của máy thợ) → (mã
     thoát, nhật ký). Mất việc giữa chừng → dừng cả cây."""
     from trung_tam import so_sach as SS
-    cfg, _, _ = SS.loi()
+    cfg, _, _ = SS.error()
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8', cfg.STORE_BACKEND_ENV: 'local', 'PYTHONUNBUFFERED': '1'}
-    if goc is not None:                                 # vùng tạm (Bước 1, 4); goc None: dữ liệu của chính máy thợ (đổi tên — bộ nhớ đọc mã)
-        env.update({cfg.DATA_ROOT_ENV: str(goc), 'GTDD_DIA_BAN': ma_dia_ban})
-    co = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == 'win32' else 0
-    proc = subprocess.Popen([sys.executable, '-X', 'utf8', *lenh], cwd=str(GOC_DU_AN), env=env, stdout=subprocess.PIPE,
-                            stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=co)
-    giu.khi_mat.append(lambda: dung_cay(proc))
-    ghi = getattr(giu, 'ghi', None)                    # nhật ký chạy trực tiếp (GiuViec gửi dần lên máy chủ), bỏ đường dẫn vùng tạm như log_gon
-    bo = [x for x in dict.fromkeys((str(goc), str(goc).replace('\\', '/')))] if goc is not None else []
-    dong = []
+    if root is not None:                                 # vùng tạm (Bước 1, 4); goc None: dữ liệu của chính máy thợ (đổi tên — bộ nhớ đọc mã)
+        env.update({cfg.DATA_ROOT_ENV: str(root), 'GTDD_DIA_BAN': locality_code})
+    has = subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == 'win32' else 0
+    proc = subprocess.Popen([sys.executable, '-X', 'utf8', *command], cwd=str(PROJECT_ROOT), env=env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace', creationflags=has)
+    keep.on_lost.append(lambda: build_tree(proc))
+    write = getattr(keep, 'write', None)                    # nhật ký chạy trực tiếp (GiuViec gửi dần lên máy chủ), bỏ đường dẫn vùng tạm như log_gon
+    bo = [x for x in dict.fromkeys((str(root), str(root).replace('\\', '/')))] if root is not None else []
+    row = []
     for d in proc.stdout:
-        dong.append(d)
-        if ghi:
+        row.append(d)
+        if write:
             for x in bo:
                 d = d.replace(x, '')
-            ghi(d)
-        if moi_dong:
-            moi_dong(d)
+            write(d)
+        if new_row:
+            new_row(d)
     proc.wait()
-    return proc.returncode, ''.join(dong)
+    return proc.returncode, ''.join(row)
 
 
-TIEN_DO_RE = re.compile(r'\[(\d+)/(\d+)\]')
+PROGRESS_RE = re.compile(r'\[(\d+)/(\d+)\]')
 
 
-TRAN_WORKERS = 16                       # = may_tho.TRAN_WORKERS: "Hồ sơ xử lý song song" trang gửi kèm việc không vượt
+CAP_WORKERS = 16                       # = may_tho.TRAN_WORKERS: "Hồ sơ xử lý song song" trang gửi kèm việc không vượt
 
 
-def so_workers(ts, workers):
+def worker_count(ts, workers):
     """Số hồ sơ Bước 4 song song của một việc: trang gửi kèm (tham_so.workers — ô "Hồ sơ xử lý song song", 18/11/2026) thì theo đó, kẹp
     1…TRAN_WORKERS; không có thì --workers của máy thợ."""
     try:
         w = int(ts.get('workers') or 0)
     except (TypeError, ValueError):
         w = 0
-    return max(1, min(w, TRAN_WORKERS)) if w > 0 else workers
+    return max(1, min(w, CAP_WORKERS)) if w > 0 else workers
 
 
-def lenh_buoc_4(ts, workers):
+def step4_command(ts, workers):
     if ts.get('chi_tao_ra_soat'):                 # Chỉ tạo lại bảng rà soát: dựng bảng mới từ JSON hồ sơ của phiên, không OCR
-        return [str(GOC_DU_AN / 'scripts' / '4_ocr_processor.py'), '--dot', ts['ma_phien'], '--chi-tao-ra-soat']
-    lenh = [str(GOC_DU_AN / 'scripts' / '4_ocr_processor.py'), '--don-vi', ts['don_vi'], '--workers', str(so_workers(ts, workers))]
+        return [str(PROJECT_ROOT / 'scripts' / '4_ocr_processor.py'), '--dot', ts['ma_phien'], '--chi-tao-ra-soat']
+    command = [str(PROJECT_ROOT / 'scripts' / '4_ocr_processor.py'), '--don-vi', ts['don_vi'], '--workers', str(worker_count(ts, workers))]
     if ts.get('loai') == 'ddk':
-        lenh += ['--loai', 'ddk']
+        command += ['--loai', 'ddk']
     if ts.get('ghi_de'):
-        lenh.append('--ghi-de')
+        command.append('--ghi-de')
     if ts.get('ocr_lai'):
-        lenh += ['--ocr-lai', *ts['ocr_lai']]
+        command += ['--ocr-lai', *ts['ocr_lai']]
     if ts.get('ke_ca_da_lam'):
-        lenh.append('--ke-ca-da-lam')
+        command.append('--ke-ca-da-lam')
     if ts.get('sap_xep') is False:              # bỏ tích "Tự xếp hồ sơ vào thư mục riêng"
-        lenh.append('--khong-sap-xep')
-    return lenh
+        command.append('--khong-sap-xep')
+    return command
 
 
-def chay_buoc_4(goc, tho, ts, giu, workers):
+def run_step4(root, worker, ts, keep, workers):
     """Chạy Bước 4 không đổi trên vùng tạm; dòng "[i/N]" của nó thành tiến độ 10–88 % của việc."""
     def moi_dong(d):
-        m = TIEN_DO_RE.search(d)
+        m = PROGRESS_RE.search(d)
         if m and int(m[2]):
-            giu.bao(10 + 78 * int(m[1]) / int(m[2]), f'OCR hồ sơ {m[1]}/{m[2]}')
-    return chay_script(lenh_buoc_4(ts, workers), goc, tho['ma_dia_ban'], giu, moi_dong)
+            keep.report(10 + 78 * int(m[1]) / int(m[2]), f'OCR hồ sơ {m[1]}/{m[2]}')
+    return run_script(step4_command(ts, workers), root, worker['ma_dia_ban'], keep, moi_dong)
 
 
 # ------------------------------------------------------------------------------------------------------------ kiểm thứ máy chủ gửi
 # Máy thợ là máy giữ dữ liệu thật: máy chủ bị chiếm không được mượn máy thợ chạy lệnh lạ hay đọc / ghi tệp ngoài vùng tạm (28/11/2026).
 # Mọi thứ trong _tho.json qua kiem_goi TRƯỚC khi kéo tệp / chạy gì; bản Rust: rust/crates/tho/src/viec.rs (cùng thứ tự kiểm, cùng câu).
-SCRIPT_CHO_PHEP = {'xuat_ban_do.py': ('--bo', '--dgn', '--ghi-de', '--to')}     # script của kế hoạch (may_tho.plan) máy thợ chạy → cờ nhận
+SCRIPT_ALLOW = {'xuat_ban_do.py': ('--bo', '--dgn', '--ghi-de', '--to')}     # script của kế hoạch (may_tho.plan) máy thợ chạy → cờ nhận
 SHA256_RE = re.compile(r'[0-9a-f]{64}')
-TEN_WINDOWS_CAM = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}   # = config._WINDOWS_FORBIDDEN_NAMES
+NAME_WINDOWS_HOLD = {'CON', 'PRN', 'AUX', 'NUL', *(f'COM{i}' for i in range(1, 10)), *(f'LPT{i}' for i in range(1, 10))}   # = config._WINDOWS_FORBIDDEN_NAMES
 
 
-def thanh_phan_la(x):
+def strange_component(x):
     """Một thành phần đường dẫn (tên thư mục / tệp) máy thợ Windows không nhận: có ':' (ổ đĩa, luồng NTFS) hay ký tự điều khiển; chỉ
     gồm dấu chấm / khoảng trắng ('..', '.. ', '...', ' '); kết thúc bằng khoảng trắng (Win32 tự bỏ — tên ghi ra khác tên máy chủ
     gửi); tên thiết bị Windows kể cả có đuôi (CON, NUL.txt, COM1…). Tên có chữ mà kết thúc bằng dấu chấm hay bắt đầu bằng dấu cách vẫn
     nhận: thư mục hồ sơ quét đưa lên từ máy Mac / ZIP có thể mang tên như vậy, và Win32 chỉ đổi tên trong cùng thư mục."""
     return (any(c == ':' or ord(c) < 32 for c in x) or all(c == '.' or c.isspace() for c in x) or x[-1:].isspace()
-            or x.split('.')[0].rstrip().upper() in TEN_WINDOWS_CAM)
+            or x.split('.')[0].rstrip().upper() in NAME_WINDOWS_HOLD)
 
 
-def trong_vung(goc, duong):
+def in_area(root, path):
     """`goc / duong` của một đường dẫn máy chủ gửi; tuyệt đối, rỗng, có thành phần lạ (thanh_phan_la) → GoiLa."""
-    from trung_tam.ho_so_quet import chuan_duong
-    s = str(duong)
+    from trung_tam.ho_so_quet import normalize_path
+    s = str(path)
     try:
-        if s.startswith(('/', '\\')) or any(thanh_phan_la(x) for x in re.split(r'[/\\]', s) if x not in ('', '.')):
+        if s.startswith(('/', '\\')) or any(strange_component(x) for x in re.split(r'[/\\]', s) if x not in ('', '.')):
             raise ValueError(s)
-        chuan_duong(s)
+        normalize_path(s)
     except ValueError:
-        raise GoiLa(f'gói vùng tạm có đường dẫn lạ: {s}') from None
-    return goc / s
+        raise StrangePackage(f'gói vùng tạm có đường dẫn lạ: {s}') from None
+    return root / s
 
 
-def kiem_goi(goc, tho, ts=None):
+def check_package(root, worker, ts=None):
     """Kiểm _tho.json của gói vùng tạm → GoiLa ở thứ đầu tiên không nhận. `ts`: tham số của việc OCR (None: việc chạy script của kế
     hoạch — script phải có trong SCRIPT_CHO_PHEP, đối số chỉ gồm cờ của script đó, đường dẫn dưới thư mục địa bàn và giá trị trần)."""
     from trung_tam import may_tho as MT
 
-    def mang(x, ten):
+    def mang(x, name):
         if not isinstance(x, list):
-            raise GoiLa(f'gói vùng tạm có tham số lạ: {ten}')
+            raise StrangePackage(f'gói vùng tạm có tham số lạ: {name}')
         return x
-    trong_vung(goc, tho['ma_dia_ban'])
-    for t in mang(tho['tep'], 'tep'):
-        trong_vung(goc, t['duong'])
+    in_area(root, worker['ma_dia_ban'])
+    for t in mang(worker['tep'], 'tep'):
+        in_area(root, t['duong'])
         if not SHA256_RE.fullmatch(str(t['sha256'])):
-            raise GoiLa('gói vùng tạm có sha256 lạ')
+            raise StrangePackage('gói vùng tạm có sha256 lạ')
     if ts is not None:
         if not isinstance(ts, dict):
-            raise GoiLa('gói vùng tạm có tham số lạ: tham_so')
-        gia_tri = [ts[k] for k in ('don_vi', 'ma_phien') if ts.get(k)]
-        for x in (tho['thu_muc_nguon'], tho['ma_phien'], *gia_tri):
-            trong_vung(goc, x)
-        for x in (*gia_tri, *mang(ts.get('ocr_lai') or [], 'ocr_lai')):    # giá trị đứng sau cờ của Bước 4 không được thành cờ khác
+            raise StrangePackage('gói vùng tạm có tham số lạ: tham_so')
+        value = [ts[k] for k in ('don_vi', 'ma_phien') if ts.get(k)]
+        for x in (worker['thu_muc_nguon'], worker['ma_phien'], *value):
+            in_area(root, x)
+        for x in (*value, *mang(ts.get('ocr_lai') or [], 'ocr_lai')):    # giá trị đứng sau cờ của Bước 4 không được thành cờ khác
             if str(x).startswith('-'):
-                raise GoiLa(f'gói vùng tạm có tham số lạ: {x}')
+                raise StrangePackage(f'gói vùng tạm có tham số lạ: {x}')
         return
-    trong_vung(goc, tho['thu_muc_dia_ban'])
-    for x in mang(tho['day'], 'day'):
-        trong_vung(goc, x)
-    co = SCRIPT_CHO_PHEP.get(str(tho['script']))
-    if co is None:
-        raise GoiLa(f'gói vùng tạm gọi chương trình lạ: {tho["script"]}')
-    for a in map(str, mang(tho['doi_so'], 'doi_so')):
+    in_area(root, worker['thu_muc_dia_ban'])
+    for x in mang(worker['day'], 'day'):
+        in_area(root, x)
+    has = SCRIPT_ALLOW.get(str(worker['script']))
+    if has is None:
+        raise StrangePackage(f'gói vùng tạm gọi chương trình lạ: {worker["script"]}')
+    for a in map(str, mang(worker['doi_so'], 'doi_so')):
         if a.startswith('-'):
-            la = a not in co
-        elif MT.DAT in a:
-            la = not a.startswith(MT.DAT + '/') or MT.DAT in a[len(MT.DAT):]
-            if not la:
-                trong_vung(goc, a[len(MT.DAT) + 1:])
+            is_ = a not in has
+        elif MT.LOCALITY_PLACEHOLDER in a:
+            is_ = not a.startswith(MT.LOCALITY_PLACEHOLDER + '/') or MT.LOCALITY_PLACEHOLDER in a[len(MT.LOCALITY_PLACEHOLDER):]
+            if not is_:
+                in_area(root, a[len(MT.LOCALITY_PLACEHOLDER) + 1:])
         else:
-            la = '/' in a or '\\' in a or thanh_phan_la(a)
-        if la:
-            raise GoiLa(f'gói vùng tạm có tham số lạ: {a}')
+            is_ = '/' in a or '\\' in a or strange_component(a)
+        if is_:
+            raise StrangePackage(f'gói vùng tạm có tham số lạ: {a}')
 
 
 # ------------------------------------------------------------------------------------------------------------ việc OCR
-TRAN_GOI_MUC = 50000
-TRAN_GOI_GIAI_NEN = 2 * 1024 ** 3
-TRAN_GOI_TY_LE = 20   # #1029 hạ 30/12/2026: gói thật ~256 MB nén, giải nén vài trăm MB (tỉ lệ thật <3x)
-TRAN_GOI_TY_LE_SAN = 50 * 1024 * 1024   # chỉ xét tỷ lệ khi tổng giải nén vượt sàn này (gói nhỏ nén tốt là thường)
+PACKAGE_ITEM_CAP = 50000
+PACKAGE_EXTRACT_CAP = 2 * 1024 ** 3
+PACKAGE_RATIO_CAP = 20   # #1029 hạ 30/12/2026: gói thật ~256 MB nén, giải nén vài trăm MB (tỉ lệ thật <3x)
+PACKAGE_RATIO_FLOOR = 50 * 1024 * 1024   # chỉ xét tỷ lệ khi tổng giải nén vượt sàn này (gói nhỏ nén tốt là thường)
 
 
-def giai_nen(zip_path, dich):
+def extract(zip_path, target):
     # Gói hỏng / header khai cỡ sai (BadZipFile, EOF, zlib) là GoiLa — báo lỗi không thử lại,
     # thay vì lỗi chung thu_lai=True làm việc bomb/hỏng bị xếp lại mãi (#1029).
     try:
-        _giai_nen(zip_path, dich)
+        _extract(zip_path, target)
     except (zipfile.BadZipFile, EOFError, RuntimeError, zlib.error) as e:
-        raise GoiLa(f'gói vùng tạm hỏng hoặc khai cỡ sai: {e}') from None
+        raise StrangePackage(f'gói vùng tạm hỏng hoặc khai cỡ sai: {e}') from None
 
 
-def _giai_nen(zip_path, dich):
-    dich = Path(dich).resolve()
+def _extract(zip_path, target):
+    target = Path(target).resolve()
     with zipfile.ZipFile(zip_path) as z:
-        muc = z.infolist()
-        tong = sum(i.file_size for i in muc)
-        nen = sum(i.compress_size for i in muc) or 1
-        if len(muc) > TRAN_GOI_MUC or tong > TRAN_GOI_GIAI_NEN or (tong / nen > TRAN_GOI_TY_LE and tong > TRAN_GOI_TY_LE_SAN):
-            raise GoiLa('gói vùng tạm quá lớn hoặc nghi zip bomb')
-        da_thay = set()
-        for info in muc:
-            ten = info.filename
-            p = trong_vung(dich, ten).resolve()
-            if dich not in p.parents and p != dich:
-                raise GoiLa(f'gói vùng tạm có đường dẫn lạ: {ten}')
+        item = z.infolist()
+        total = sum(i.file_size for i in item)
+        background = sum(i.compress_size for i in item) or 1
+        if len(item) > PACKAGE_ITEM_CAP or total > PACKAGE_EXTRACT_CAP or (total / background > PACKAGE_RATIO_CAP and total > PACKAGE_RATIO_FLOOR):
+            raise StrangePackage('gói vùng tạm quá lớn hoặc nghi zip bomb')
+        already_replace = set()
+        for info in item:
+            name = info.filename
+            p = in_area(target, name).resolve()
+            if target not in p.parents and p != target:
+                raise StrangePackage(f'gói vùng tạm có đường dẫn lạ: {name}')
             # #1029: như ingest.check_zip — mục symlink không được thành tệp thường
             # mang nội dung đích, tên trùng không phân biệt hoa/thường không ghi đè
             # nhau trên Windows; xét trước khi ghi bất kỳ tệp nào.
             if (info.external_attr >> 16) & 0o170000 == 0o120000:
-                raise GoiLa(f'gói vùng tạm có symlink: {ten}')
+                raise StrangePackage(f'gói vùng tạm có symlink: {name}')
             if not info.is_dir():
-                khoa = ten.replace('\\', '/').strip('/').lower()
-                if khoa in da_thay:
-                    raise GoiLa(f'gói vùng tạm có tên trùng (không phân biệt hoa thường): {ten}')
-                da_thay.add(khoa)
-        da_ghi = 0
-        for info in muc:
-            p = trong_vung(dich, info.filename).resolve()
+                key = name.replace('\\', '/').strip('/').lower()
+                if key in already_replace:
+                    raise StrangePackage(f'gói vùng tạm có tên trùng (không phân biệt hoa thường): {name}')
+                already_replace.add(key)
+        already_write = 0
+        for info in item:
+            p = in_area(target, info.filename).resolve()
             if info.is_dir():
                 p.mkdir(parents=True, exist_ok=True)
                 continue
             p.parent.mkdir(parents=True, exist_ok=True)
-            with z.open(info) as nguon, open(p, 'wb') as ra:
+            with z.open(info) as source, open(p, 'wb') as out:
                 while True:
-                    khuc = nguon.read(1024 * 1024)
-                    if not khuc:
+                    chunk = source.read(1024 * 1024)
+                    if not chunk:
                         break
-                    da_ghi += len(khuc)
-                    if da_ghi > TRAN_GOI_GIAI_NEN:
-                        raise GoiLa('gói vùng tạm giải nén vượt trần')
-                    ra.write(khuc)
+                    already_write += len(chunk)
+                    if already_write > PACKAGE_EXTRACT_CAP:
+                        raise StrangePackage('gói vùng tạm giải nén vượt trần')
+                    out.write(chunk)
 
 
-def doc_cac_bang(dot):
+def read_tables(batch):
     """{tên bảng: {ID dòng: dòng}} mọi bảng rà soát ngay trong thư mục phiên (tên theo máy chủ: bảng chính là ra_soat.xlsx)."""
     from trung_tam import ra_soat as RS
-    _, review = RS.loi()
+    _, review = RS.error()
     import config
     out = {}
-    for f in config.review_tables(dot):
+    for f in config.review_tables(batch):
         out[config.table_key(f.name)] = {str(d.get('_id') or ''): d for d in review.read_review(f, full=True)}
     return out
 
 
-def doi_bang(truoc, sau, thay):
+def change_table(before, after, replace):
     """Phần khác nhau của các bảng sau Bước 4 → {tên: {them: [dòng json], sua: [{truoc, sau}]}}. thay: Ép chạy lại — mọi dòng là dòng mới."""
     from trung_tam import may_tho as MT
     from trung_tam import ra_soat as RS
     out = {}
-    for ten, dong in sau.items():
-        cu = {} if thay else truoc.get(ten, {})
-        them = [RS.dong_ra_json(d) for i, d in dong.items() if i and i not in cu]
-        sua = [{'truoc': RS.dong_ra_json(cu[i]), 'sau': RS.dong_ra_json(d)} for i, d in dong.items()
-               if i in cu and MT._phang_dong(cu[i]) != MT._phang_dong(d)]
-        if them or sua:
-            out[ten] = {'them': them, 'sua': sua}
+    for name, row in after.items():
+        old = {} if replace else before.get(name, {})
+        add = [RS.row_to_json(d) for i, d in row.items() if i and i not in old]
+        edit = [{'truoc': RS.row_to_json(old[i]), 'sau': RS.row_to_json(d)} for i, d in row.items()
+               if i in old and MT._flatten_row(old[i]) != MT._flatten_row(d)]
+        if add or edit:
+            out[name] = {'them': add, 'sua': edit}
     return out
 
 
-def anh_thu_muc(thu_muc):
+def folder_image(folder):
     """{đường dẫn tương đối: (cỡ, giờ sửa)} mọi file trong thư mục (bỏ file ẩn)."""
-    from trung_tam.day_len import liet_ke_nguon
-    return {d: (f.stat().st_size, f.stat().st_mtime_ns) for d, f in liet_ke_nguon(thu_muc).items()}
+    from trung_tam.day_len import list_source
+    return {d: (f.stat().st_size, f.stat().st_mtime_ns) for d, f in list_source(folder).items()}
 
 
-def cau_loi(log, goc):
+def error_message(log, root):
     from trung_tam import bo_chay
-    return bo_chay.cau_loi(log, goc).replace('Bước 5', 'Bước 4')
+    return bo_chay.error_message(log, root).replace('Bước 5', 'Bước 4')
 
 
-def lam_ocr(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_buoc_4):
+def run_ocr(server, job, keep, count_store, workers=4, folder_temp=None, run=run_step4):
     """Làm một việc `ocr` đã nhận → 'xong' | 'loi'. MatViec / LoiMayChu nổi lên cho vòng ngoài."""
     from trung_tam import day_len
     from trung_tam import so_sach as SS
-    cfg, _, _ = SS.loi()
-    ts = v['tham_so']
-    bat_dau = time.time()
-    with tempfile.TemporaryDirectory(prefix='banin_tho_', dir=thu_muc_tam) as tam:
-        goc = Path(tam) / 'goc'
-        giu.bao(1, 'Đang tải vùng tạm từ máy chủ')
-        giu.gia_han_ngay()
-        goi = Path(tam) / 'goi.zip'
-        mc.tai_ve(f'/api/v1/tho/viec/{v["id"]}/goi?lan_nhan={v["lan_nhan"]}', goi)
-        giai_nen(goi, goc)
-        goi.unlink()
-        tho = json.loads((goc / '_tho.json').read_text(encoding='utf-8'))
-        ts = tho.get('tham_so') or ts                   # tham số máy chủ đã chuẩn hóa (việc do Tiếp nhận / Nhập đơn xếp)
-        kiem_goi(goc, tho, ts)
-        for i, t in enumerate(tho['tep'], 1):
-            if giu.mat.is_set():
-                raise MatViec('mất việc lúc kéo tệp')
-            dich = trong_vung(goc, t['duong'])
-            dich.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(kho_dem.lay(mc, t['sha256'], t['co']), dich)
+    cfg, _, _ = SS.error()
+    ts = job['tham_so']
+    start = time.time()
+    with tempfile.TemporaryDirectory(prefix='banin_tho_', dir=folder_temp) as temp:
+        root = Path(temp) / 'goc'
+        keep.report(1, 'Đang tải vùng tạm từ máy chủ')
+        keep.extend_lease_now()
+        call = Path(temp) / 'goi.zip'
+        server.download(f'/api/v1/tho/viec/{job["id"]}/goi?lan_nhan={job["lan_nhan"]}', call)
+        extract(call, root)
+        call.unlink()
+        worker = json.loads((root / '_tho.json').read_text(encoding='utf-8'))
+        ts = worker.get('tham_so') or ts                   # tham số máy chủ đã chuẩn hóa (việc do Tiếp nhận / Nhập đơn xếp)
+        check_package(root, worker, ts)
+        for i, t in enumerate(worker['tep'], 1):
+            if keep.lost.is_set():
+                raise LostJob('mất việc lúc kéo tệp')
+            target = in_area(root, t['duong'])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(count_store.get(server, t['sha256'], t['co']), target)
             if i % 20 == 0:
-                giu.bao(1 + 8 * i / len(tho['tep']), f'Đang kéo hồ sơ quét {i}/{len(tho["tep"])}')
-        nguon = trong_vung(goc, tho['thu_muc_nguon'])
-        anh_nguon = anh_thu_muc(nguon)
-        dd = cfg.paths(goc, tho['ma_dia_ban'])
-        dot = cfg.batch_folder(tho['ma_phien'], batch_dir=dd['BATCH_DIR'])['BATCH']
-        bang_truoc = doc_cac_bang(dot)
-        json_truoc = {p.relative_to(dot).as_posix(): bam(p) for p in dot.glob('ho_so/*/*.json')} if dot.is_dir() else {}
-        tk = dot / 'tong_ket.json'
-        tk_truoc = tk.read_bytes() if tk.is_file() else None
-        giu.bao(10, 'Đang chạy Bước 4')
-        giu.gia_han_ngay()
-        ma_thoat, log = chay(goc, tho, ts, giu, workers)
-        if giu.mat.is_set():
-            raise MatViec('mất việc lúc chạy Bước 4')
-        log_gon = (log or '').replace(str(goc), '').replace(str(goc).replace('\\', '/'), '')[-GIU_NHAT_KY:]
-        json_sau = {p.relative_to(dot).as_posix(): bam(p) for p in dot.glob('ho_so/*/*.json')} if dot.is_dir() else {}
-        doi_json = [k for k, h in json_sau.items() if json_truoc.get(k) != h]
-        tk_sau = tk.read_bytes() if tk.is_file() else None
-        if ma_thoat != 0 and tk_sau == tk_truoc and not doi_json:
-            mc.bao_loi(v, cau_loi(log, goc), {'nhat_ky': log_gon, 'ma_thoat': ma_thoat})
+                keep.report(1 + 8 * i / len(worker['tep']), f'Đang kéo hồ sơ quét {i}/{len(worker["tep"])}')
+        source = in_area(root, worker['thu_muc_nguon'])
+        image_source = folder_image(source)
+        dd = cfg.paths(root, worker['ma_dia_ban'])
+        batch = cfg.batch_folder(worker['ma_phien'], batch_dir=dd['BATCH_DIR'])['BATCH']
+        table_before = read_tables(batch)
+        json_before = {p.relative_to(batch).as_posix(): hash_file(p) for p in batch.glob('ho_so/*/*.json')} if batch.is_dir() else {}
+        tk = batch / 'tong_ket.json'
+        tk_before = tk.read_bytes() if tk.is_file() else None
+        keep.report(10, 'Đang chạy Bước 4')
+        keep.extend_lease_now()
+        code_exit, log_value = run(root, worker, ts, keep, workers)
+        if keep.lost.is_set():
+            raise LostJob('mất việc lúc chạy Bước 4')
+        log_compact = (log_value or '').replace(str(root), '').replace(str(root).replace('\\', '/'), '')[-KEEP_LOG:]
+        json_after = {p.relative_to(batch).as_posix(): hash_file(p) for p in batch.glob('ho_so/*/*.json')} if batch.is_dir() else {}
+        change_json = [k for k, h in json_after.items() if json_before.get(k) != h]
+        tk_after = tk.read_bytes() if tk.is_file() else None
+        if code_exit != 0 and tk_after == tk_before and not change_json:
+            server.report_error(job, error_message(log_value, root), {'nhat_ky': log_compact, 'ma_thoat': code_exit})
             return 'loi'
-        if not dot.is_dir():                            # không có hồ sơ mới và phiên chưa có gì: Bước 4 không tạo phiên
-            mc.xong(v, {'ma_thoat': ma_thoat, 'nhat_ky': log_gon, 'khong_co_ho_so_moi': True, 'may': socket.gethostname(),
-                        'giay': round(time.time() - bat_dau)})
+        if not batch.is_dir():                            # không có hồ sơ mới và phiên chưa có gì: Bước 4 không tạo phiên
+            server.done(job, {'ma_thoat': code_exit, 'nhat_ky': log_compact, 'khong_co_ho_so_moi': True, 'may': socket.gethostname(),
+                        'giay': round(time.time() - start)})
             return 'xong'
         # --- đẩy kết quả: tổng kết + hồ sơ đổi, rồi bảng + nguồn + báo xong trong một lệnh
-        giu.bao(90, 'Đang đẩy kết quả lên máy chủ')
-        giu.gia_han_ngay()
-        loi_day = []
+        keep.report(90, 'Đang đẩy kết quả lên máy chủ')
+        keep.extend_lease_now()
+        error_day = []
 
-        def thu(muc, ham):
+        def thu(item, function):
             try:
-                return ham()
-            except day_len.KhongDayDuoc as e:
-                loi_day.append(f'{muc}: {e}')
-                raise LoiMayChu(f'{muc}: {e}') from None
-        doc = lambda ten: json.loads((dot / ten).read_text(encoding='utf-8')) if (dot / ten).is_file() else None   # noqa: E731
-        po = thu('phiên', lambda: mc.gui('PUT', f'/api/v1/nhap/dia-ban/{tho["dia_ban_id"]}/phien-ocr/{tho["ma_phien"]}', json={}))
-        ho_so = None
-        if doi_json:
-            chi_ma = {str(json.loads((dot / k).read_text(encoding='utf-8')).get('ma_ho_so') or '').strip() for k in doi_json}
-            ho_so = day_len.day_ho_so(mc.gui, po['id'], dot, f'phiên {tho["ma_phien"]}', thu, chi_ma=chi_ma, in_ra=nhat_ky.info)
-        bang = doi_bang(bang_truoc, doc_cac_bang(dot), bool(ts.get('ghi_de')) and bool(bang_truoc))
+                return function()
+            except day_len.CannotPush as e:
+                error_day.append(f'{item}: {e}')
+                raise ServerError(f'{item}: {e}') from None
+        read = lambda name: json.loads((batch / name).read_text(encoding='utf-8')) if (batch / name).is_file() else None   # noqa: E731
+        ocr_session = thu('phiên', lambda: server.send('PUT', f'/api/v1/nhap/dia-ban/{worker["dia_ban_id"]}/phien-ocr/{worker["ma_phien"]}', json={}))
+        dossier = None
+        if change_json:
+            only_code = {str(json.loads((batch / k).read_text(encoding='utf-8')).get('ma_ho_so') or '').strip() for k in change_json}
+            dossier = day_len.push_dossier(server.send, ocr_session['id'], batch, f'phiên {worker["ma_phien"]}', thu, only_code=only_code, in_ra=log.info)
+        table = change_table(table_before, read_tables(batch), bool(ts.get('ghi_de')) and bool(table_before))
         # --- thư mục nguồn: Bước 4 sắp xếp / ghép ảnh / đặt mã đơn → máy chủ áp phần khác
-        anh_sau = anh_thu_muc(nguon)
-        sha_nguon = {}
-        for d, m in anh_sau.items():
-            sha_nguon[d] = tho['nguon'][d] if anh_nguon.get(d) == m and d in tho['nguon'] else bam(nguon / d)
-        bo = [{'duong': d, 'sha256': s} for d, s in tho['nguon'].items() if sha_nguon.get(d) != s]
-        them = [{'duong': d, 'sha256': s, 'co': anh_sau[d][0]} for d, s in sha_nguon.items() if tho['nguon'].get(d) != s]
-        if them:
-            day_len.tai_tep_thieu(mc.gui, {t['sha256']: nguon / t['duong'] for t in them}, 'hồ sơ quét', thu)
-        ket_qua = {'ma_thoat': ma_thoat, 'canh_bao': cau_loi(log, goc) if ma_thoat else '', 'nhat_ky': log_gon,
-                   'ho_so': ho_so, 'may': socket.gethostname(), 'giay': round(time.time() - bat_dau)}
-        mc.goi('POST', f'/api/v1/tho/viec/{v["id"]}/ocr-xong', khoa_lap=str(uuid.uuid4()), json={
-            'lan_nhan': v['lan_nhan'], 'manifest': doc('manifest.json'), 'tong_ket': doc('tong_ket.json'),
-            'thay_bang': bool(ts.get('ghi_de')) and bool(bang_truoc), 'bang': bang, 'nguon': {'bo': bo, 'them': them}, 'ket_qua': ket_qua})
+        image_after = folder_image(source)
+        sha_source = {}
+        for d, m in image_after.items():
+            sha_source[d] = worker['nguon'][d] if image_source.get(d) == m and d in worker['nguon'] else hash_file(source / d)
+        bo = [{'duong': d, 'sha256': s} for d, s in worker['nguon'].items() if sha_source.get(d) != s]
+        add = [{'duong': d, 'sha256': s, 'co': image_after[d][0]} for d, s in sha_source.items() if worker['nguon'].get(d) != s]
+        if add:
+            day_len.download_missing_file(server.send, {t['sha256']: source / t['duong'] for t in add}, 'hồ sơ quét', thu)
+        result = {'ma_thoat': code_exit, 'canh_bao': error_message(log_value, root) if code_exit else '', 'nhat_ky': log_compact,
+                   'ho_so': dossier, 'may': socket.gethostname(), 'giay': round(time.time() - start)}
+        server.call('POST', f'/api/v1/tho/viec/{job["id"]}/ocr-xong', replay_lock=str(uuid.uuid4()), json={
+            'lan_nhan': job['lan_nhan'], 'manifest': read('manifest.json'), 'tong_ket': read('tong_ket.json'),
+            'thay_bang': bool(ts.get('ghi_de')) and bool(table_before), 'bang': table, 'nguon': {'bo': bo, 'them': add}, 'ket_qua': result})
         return 'xong'
 
 
-def chay_doi_so(goc, tho, ts, giu, workers):
+def run_change_number(root, worker, ts, keep, workers):
     """Chạy script của kế hoạch (scripts/<script> + đối số, DAT thay bằng thư mục địa bàn trong vùng tạm)."""
     from trung_tam import may_tho as MT
-    if tho['script'] not in SCRIPT_CHO_PHEP:            # lam_buoc đã kiểm cả gói (kiem_goi); chặn lại ngay chỗ chạy
-        raise GoiLa(f'gói vùng tạm gọi chương trình lạ: {tho["script"]}')
-    thu_muc = str(trong_vung(goc, tho['thu_muc_dia_ban']))
-    doi_so = [a.replace(MT.DAT, thu_muc) for a in tho['doi_so']]
-    giu.bao(15, f'Đang chạy {tho["script"]}')
-    return chay_script([str(GOC_DU_AN / 'scripts' / tho['script']), *doi_so], goc, tho['ma_dia_ban'], giu)
+    if worker['script'] not in SCRIPT_ALLOW:            # lam_buoc đã kiểm cả gói (kiem_goi); chặn lại ngay chỗ chạy
+        raise StrangePackage(f'gói vùng tạm gọi chương trình lạ: {worker["script"]}')
+    folder = str(in_area(root, worker['thu_muc_dia_ban']))
+    change_number = [a.replace(MT.LOCALITY_PLACEHOLDER, folder) for a in worker['doi_so']]
+    keep.report(15, f'Đang chạy {worker["script"]}')
+    return run_script([str(PROJECT_ROOT / 'scripts' / worker['script']), *change_number], root, worker['ma_dia_ban'], keep)
 
 
-def lam_buoc(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=chay_doi_so):
+def run_step(server, job, keep, count_store, workers=4, folder_temp=None, run=run_change_number):
     """Làm một việc chạy script trên cây tệp của địa bàn (Bước 1…) → 'xong' | 'loi': kéo gói + file theo kế hoạch, chạy script không đổi,
     đẩy file mới / đổi trong phạm vi kết quả (máy chủ ghi, xung đột thì sang tên khác)."""
     from trung_tam import day_len
-    bat_dau = time.time()
-    with tempfile.TemporaryDirectory(prefix='banin_tho_', dir=thu_muc_tam) as tam:
-        goc = Path(tam) / 'goc'
-        giu.bao(1, 'Đang tải vùng tạm từ máy chủ')
-        giu.gia_han_ngay()
-        goi = Path(tam) / 'goi.zip'
-        mc.tai_ve(f'/api/v1/tho/viec/{v["id"]}/goi?lan_nhan={v["lan_nhan"]}', goi)
-        giai_nen(goi, goc)
-        goi.unlink()
-        tho = json.loads((goc / '_tho.json').read_text(encoding='utf-8'))
-        kiem_goi(goc, tho)
-        for t in tho['tep']:
-            dich = trong_vung(goc, t['duong'])
-            dich.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(kho_dem.lay(mc, t['sha256'], t['co']), dich)
-        thu_muc = trong_vung(goc, tho['thu_muc_dia_ban'])
-        ma_thoat, log = chay(goc, tho, tho['tham_so'], giu, workers)
-        if giu.mat.is_set():
-            raise MatViec('mất việc lúc chạy script')
-        log_gon = (log or '').replace(str(goc), '').replace(str(goc).replace('\\', '/'), '')[-GIU_NHAT_KY:]
-        ket_qua = []
-        for tien_to in tho['day']:
-            goc_day = trong_vung(thu_muc, tien_to)
-            for f in sorted(goc_day.rglob('*')) if goc_day.is_dir() else ():
+    start = time.time()
+    with tempfile.TemporaryDirectory(prefix='banin_tho_', dir=folder_temp) as temp:
+        root = Path(temp) / 'goc'
+        keep.report(1, 'Đang tải vùng tạm từ máy chủ')
+        keep.extend_lease_now()
+        call = Path(temp) / 'goi.zip'
+        server.download(f'/api/v1/tho/viec/{job["id"]}/goi?lan_nhan={job["lan_nhan"]}', call)
+        extract(call, root)
+        call.unlink()
+        worker = json.loads((root / '_tho.json').read_text(encoding='utf-8'))
+        check_package(root, worker)
+        for t in worker['tep']:
+            target = in_area(root, t['duong'])
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(count_store.get(server, t['sha256'], t['co']), target)
+        folder = in_area(root, worker['thu_muc_dia_ban'])
+        code_exit, log_value = run(root, worker, worker['tham_so'], keep, workers)
+        if keep.lost.is_set():
+            raise LostJob('mất việc lúc chạy script')
+        log_compact = (log_value or '').replace(str(root), '').replace(str(root).replace('\\', '/'), '')[-KEEP_LOG:]
+        result = []
+        for progress_sheet in worker['day']:
+            root_day = in_area(folder, progress_sheet)
+            for f in sorted(root_day.rglob('*')) if root_day.is_dir() else ():
                 if not f.is_file() or f.suffix.lower() in ('.tmp', '.tam') or f.name.startswith(('~$', '.')):
                     continue
-                duong = f.relative_to(thu_muc).as_posix()
-                if any(fnmatch.fnmatch(duong, m) for m in tho.get('bo_qua') or ()):
+                path = f.relative_to(folder).as_posix()
+                if any(fnmatch.fnmatch(path, m) for m in worker.get('bo_qua') or ()):
                     continue
-                sha = bam(f)
-                if tho['truoc'].get(duong) != sha:
-                    ket_qua.append((duong, sha, f))
-        if ma_thoat != 0 and not ket_qua:
+                sha = hash_file(f)
+                if worker['truoc'].get(path) != sha:
+                    result.append((path, sha, f))
+        if code_exit != 0 and not result:
             from trung_tam import may_tho as MT
-            mc.bao_loi(v, cau_loi(log, goc).replace('Bước 4', 'Bước'),       # dong_loi: ≤ 3 dòng ✗ cuối cho khung kết quả của trang
-                       {'nhat_ky': log_gon, 'ma_thoat': ma_thoat, 'dong_loi': MT.tom_tat_nhat_ky(log_gon)['dong_loi']})
+            server.report_error(job, error_message(log_value, root).replace('Bước 4', 'Bước'),       # dong_loi: ≤ 3 dòng ✗ cuối cho khung kết quả của trang
+                       {'nhat_ky': log_compact, 'ma_thoat': code_exit, 'dong_loi': MT.log_summary(log_compact)['dong_loi']})
             return 'loi'
-        giu.bao(90, 'Đang đẩy kết quả lên máy chủ')
-        giu.gia_han_ngay()
+        keep.report(90, 'Đang đẩy kết quả lên máy chủ')
+        keep.extend_lease_now()
 
-        def thu(muc, ham):
+        def thu(item, function):
             try:
-                return ham()
-            except day_len.KhongDayDuoc as e:
-                raise LoiMayChu(f'{muc}: {e}') from None
-        day_len.tai_tep_thieu(mc.gui, {sha: f for _, sha, f in ket_qua}, 'kết quả', thu)
-        mc.goi('POST', f'/api/v1/tho/viec/{v["id"]}/tep-xong', khoa_lap=str(uuid.uuid4()), json={
-            'lan_nhan': v['lan_nhan'], 'tep': [{'duong': d, 'sha256': sha, 'truoc': tho['truoc'].get(d)} for d, sha, _ in ket_qua],
-            'ket_qua': {'ma_thoat': ma_thoat, 'canh_bao': cau_loi(log, goc).replace('Bước 4', 'Bước') if ma_thoat else '',
-                        'nhat_ky': log_gon, 'may': socket.gethostname(), 'giay': round(time.time() - bat_dau)}})
+                return function()
+            except day_len.CannotPush as e:
+                raise ServerError(f'{item}: {e}') from None
+        day_len.download_missing_file(server.send, {sha: f for _, sha, f in result}, 'kết quả', thu)
+        server.call('POST', f'/api/v1/tho/viec/{job["id"]}/tep-xong', replay_lock=str(uuid.uuid4()), json={
+            'lan_nhan': job['lan_nhan'], 'tep': [{'duong': d, 'sha256': sha, 'truoc': worker['truoc'].get(d)} for d, sha, _ in result],
+            'ket_qua': {'ma_thoat': code_exit, 'canh_bao': error_message(log_value, root).replace('Bước 4', 'Bước') if code_exit else '',
+                        'nhat_ky': log_compact, 'may': socket.gethostname(), 'giay': round(time.time() - start)}})
         return 'xong'
 
 
 # ------------------------------------------------------------------------------------------------------------ tên máy + 9router
-GIAY_DEM_9ROUTER = 60                   # kiem_ket_noi gọi tối đa mỗi phút một lần (hỏi việc 10 giây một lần)
-_DEM_9ROUTER = {'luc': None, 'kq': None}
+SECONDS_COUNT_9_ROUTER = 60                   # kiem_ket_noi gọi tối đa mỗi phút một lần (hỏi việc 10 giây một lần)
+_COUNT_9_ROUTER = {'luc': None, 'kq': None}
 
 
-def kiem_9router():
+def check_9router():
     """9router (model OCR) của máy này trả lời không — llm_ocr.check_connection (GET /models, không gửi ảnh), đệm GIAY_DEM_9ROUTER giây →
     {'ok', 'ly_do'} (lý do ngắn)."""
-    bay_gio = time.monotonic()
-    if _DEM_9ROUTER['luc'] is not None and bay_gio - _DEM_9ROUTER['luc'] < GIAY_DEM_9ROUTER:
-        return _DEM_9ROUTER['kq']
+    now = time.monotonic()
+    if _COUNT_9_ROUTER['luc'] is not None and now - _COUNT_9_ROUTER['luc'] < SECONDS_COUNT_9_ROUTER:
+        return _COUNT_9_ROUTER['kq']
     try:
         from trung_tam import so_sach as SS
-        SS.loi()
+        SS.error()
         from ocr import llm_ocr
-        ok, cau = llm_ocr.check_connection()
+        ok, message = llm_ocr.check_connection()
     except Exception as e:                          # noqa: BLE001 — kiểm không được thì báo chưa sẵn sàng, không làm hỏng vòng nhận việc
-        ok, cau = False, f'không kiểm được ({type(e).__name__})'
-    _DEM_9ROUTER.update(luc=bay_gio, kq={'ok': bool(ok), 'ly_do': '' if ok else str(cau)[:300]})
-    return _DEM_9ROUTER['kq']
+        ok, message = False, f'không kiểm được ({type(e).__name__})'
+    _COUNT_9_ROUTER.update(luc=now, kq={'ok': bool(ok), 'ly_do': '' if ok else str(message)[:300]})
+    return _COUNT_9_ROUTER['kq']
 
 
-def ten_may():
+def machine_name():
     """Tên máy này như app Bá Nin đọc (lệnh `ten_may` của vỏ app — COMPUTERNAME trên Windows) và tên DNS → {'ten_may', 'ten_may_nb'}."""
     return {'ten_may': socket.gethostname()[:100], 'ten_may_nb': (os.environ.get('COMPUTERNAME') or '')[:100]}
 
 
-def trang_thai_may(cac_loai):
+def machine_status(all_kind):
     """Thứ máy thợ báo kèm mỗi lần hỏi việc: tên máy + 9router (chỉ khi máy này nhận việc OCR / đọc mã)."""
-    return {**ten_may(), **({'llm': kiem_9router()} if {'ocr', 'doi_ten_doc'} & set(cac_loai) else {})}
+    return {**machine_name(), **({'llm': check_9router()} if {'ocr', 'doi_ten_doc'} & set(all_kind) else {})}
 
 
 # ------------------------------------------------------------------------------------------------------------ đổi tên theo mã GCN
-THU_MUC_DOI_TEN = {}                    # tên thư mục gốc → đường dẫn trên máy thợ (--thu-muc-doi-ten); vong() đặt
-CHU = {}                                # máy thợ này: {'thiet_bi_id', 'nguoi_id'} (GET /toi lúc chạy) — kiểm việc thư mục bất kỳ
+RENAME_FOLDER = {}                    # tên thư mục gốc → đường dẫn trên máy thợ (--thu-muc-doi-ten); vong() đặt
+OWNER_INFO = {}                                # máy thợ này: {'thiet_bi_id', 'nguoi_id'} (GET /toi lúc chạy) — kiểm việc thư mục bất kỳ
 
 
-def cac_goc_doi_ten(duong_dan):
+def rename_roots(path):
     """[đường dẫn] → {tên hiện trên app: Path}: tên là tên thư mục, trùng thì thêm " (2)"…"""
     out = {}
-    for d in duong_dan:
+    for d in path:
         p = Path(d).resolve()
-        ten, n = p.name or str(p), 1
-        while ten in out:
+        name, n = p.name or str(p), 1
+        while name in out:
             n += 1
-            ten = f'{p.name} ({n})'
-        out[ten] = p
+            name = f'{p.name} ({n})'
+        out[name] = p
     return out
 
 
-def _so_pdf(thu_muc):
+def _pdf_count(folder):
     try:
-        return sum(1 for f in thu_muc.iterdir() if f.is_file() and f.suffix.lower() == '.pdf')
+        return sum(1 for f in folder.iterdir() if f.is_file() and f.suffix.lower() == '.pdf')
     except OSError:
         return 0
 
 
-def liet_ke_doi_ten(cac_goc):
+def list_rename(all_root):
     """Thư mục gốc + thư mục con một cấp (bỏ thư mục ẩn / _trung / _goc) kèm số PDF — báo lên máy chủ cho app chọn."""
     out = []
-    for ten, p in cac_goc.items():
+    for name, p in all_root.items():
         try:
-            con = sorted(x for x in p.iterdir() if x.is_dir() and not x.name.startswith(('.', '_')))
+            remaining = sorted(x for x in p.iterdir() if x.is_dir() and not x.name.startswith(('.', '_')))
         except OSError:
-            con = []
-        out.append({'goc': ten, 'so_pdf': _so_pdf(p), 'con': [{'ten': x.name, 'so_pdf': _so_pdf(x)} for x in con[:2000]]})
+            remaining = []
+        out.append({'goc': name, 'so_pdf': _pdf_count(p), 'con': [{'ten': x.name, 'so_pdf': _pdf_count(x)} for x in remaining[:2000]]})
     return out
 
 
-def bao_thong_tin(mc, cac_loai):
+def report_info(server, all_kind):
     # 28/11/2026: máy nhận day_len báo thêm các địa bàn nó có data/ — máy chủ chỉ giao việc đẩy cho máy có địa bàn đó (may_tho_day_len)
-    them = {'dia_ban': cac_dia_ban_may()[:200]} if LOAI_DAY_LEN in cac_loai else {}
+    add = {'dia_ban': machine_localities()[:200]} if KIND_PUSH_UP in all_kind else {}
     try:
-        mc.goi('PUT', '/api/v1/tho/thong-tin', json={'loai': list(cac_loai), 'thu_muc_doi_ten': liet_ke_doi_ten(THU_MUC_DOI_TEN), **ten_may(),
-                                                    **them})
-    except LoiMayChu as e:
-        nhat_ky.warning('báo thông tin máy thợ không được: %s', e)
+        server.call('PUT', '/api/v1/tho/thong-tin', json={'loai': list(all_kind), 'thu_muc_doi_ten': list_rename(RENAME_FOLDER), **machine_name(),
+                                                    **add})
+    except ServerError as e:
+        log.warning('báo thông tin máy thợ không được: %s', e)
 
 
-def thu_muc_viec(ts, v=None):
+def job_folder(ts, job=None):
     """Thư mục của việc đổi tên trên máy này; ngoài thư mục gốc đã khai / không có → ValueError (câu cho người dùng).
     Việc mang `paths` (thư mục BẤT KỲ trên máy — 18/11/2026, chỉ quản trị viên xếp): máy thợ tự kiểm, không tin máy chủ — chỉ nhận khi
     việc nhắm đúng máy này và do CHÍNH chủ máy thợ xếp (v.nguoi_tao_id = người sở hữu khóa thợ, GET /toi lúc chạy), đường dẫn tuyệt đối,
     là thư mục có thật."""
     if ts.get('duong_dan'):
-        if not CHU or v is None or v.get('nguoi_tao_id') != CHU.get('nguoi_id') or ts.get('may_tho') != CHU.get('thiet_bi_id'):
+        if not OWNER_INFO or job is None or job.get('nguoi_tao_id') != OWNER_INFO.get('nguoi_id') or ts.get('may_tho') != OWNER_INFO.get('thiet_bi_id'):
             raise ValueError('Máy thợ này chỉ nhận thư mục ngoài thư mục đã khai khi chính chủ máy thợ xếp việc')
         p = Path(str(ts['duong_dan']))
         if not p.is_absolute():
@@ -807,209 +807,209 @@ def thu_muc_viec(ts, v=None):
         if not p.is_dir():
             raise ValueError(f'Không thấy thư mục "{ts["duong_dan"]}" trên máy này')
         return p
-    goc = THU_MUC_DOI_TEN.get(ts.get('goc'))
-    if goc is None:
+    root = RENAME_FOLDER.get(ts.get('goc'))
+    if root is None:
         raise ValueError(f'Máy thợ này không còn khai thư mục "{ts.get("goc")}"')
-    p = (goc / ts['thu_muc']).resolve() if ts.get('thu_muc') else goc
-    if p != goc and goc not in p.parents:
+    p = (root / ts['thu_muc']).resolve() if ts.get('thu_muc') else root
+    if p != root and root not in p.parents:
         raise ValueError('Thư mục nằm ngoài thư mục gốc đã khai')
     if not p.is_dir():
         raise ValueError(f'Không thấy thư mục "{ts.get("thu_muc") or ts.get("goc")}" trên máy thợ')
     return p
 
 
-def lam_doi_ten(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
+def run_rename(server, job, keep, count_store, workers=4, folder_temp=None, run=None):
     """Việc `doi_ten_doc` (đọc mã → kế hoạch + ảnh cắt dòng mã lên kho tệp) hoặc `doi_ten_doi` (đổi tên theo kế hoạch người dùng đã duyệt)
     trên thư mục nằm ở máy thợ → 'xong' | 'loi'."""
     from trung_tam import day_len
-    ts, bat_dau = v['tham_so'], time.time()
+    ts, start = job['tham_so'], time.time()
     try:
-        p = thu_muc_viec(ts, v)
+        p = job_folder(ts, job)
     except ValueError as e:
-        mc.bao_loi(v, f'{e}.')
+        server.report_error(job, f'{e}.')
         return 'loi'
-    with tempfile.TemporaryDirectory(prefix='banin_tho_', dir=thu_muc_tam) as tam:
-        tam = Path(tam)
-        ra = tam / 'ra.json'
-        lenh = ['-m', 'trung_tam.tho_doi_ten', 'doc' if v['loai'] == 'doi_ten_doc' else 'doi', '--thu-muc', str(p), '--ra', str(ra)]
-        lenh += ['--gcn'] if ts.get('gcn') else []
-        if v['loai'] == 'doi_ten_doc':
-            lenh += ['--song-song', str(ts.get('song_song') or 1)] + (['--llm'] if ts.get('llm') else []) + (['--doc-lai'] if ts.get('doc_lai') else [])
-            giu.bao(2, 'Đang đọc mã')
+    with tempfile.TemporaryDirectory(prefix='banin_tho_', dir=folder_temp) as temp:
+        temp = Path(temp)
+        out = temp / 'ra.json'
+        command = ['-m', 'trung_tam.tho_doi_ten', 'doc' if job['loai'] == 'doi_ten_doc' else 'doi', '--thu-muc', str(p), '--ra', str(out)]
+        command += ['--gcn'] if ts.get('gcn') else []
+        if job['loai'] == 'doi_ten_doc':
+            command += ['--song-song', str(ts.get('song_song') or 1)] + (['--llm'] if ts.get('llm') else []) + (['--doc-lai'] if ts.get('doc_lai') else [])
+            keep.report(2, 'Đang đọc mã')
         else:
-            (tam / 'sua.json').write_text(json.dumps(ts.get('sua') or {}, ensure_ascii=False), encoding='utf-8')
-            lenh += ['--sua', str(tam / 'sua.json')]
-            giu.bao(5, 'Đang đổi tên')
-        giu.gia_han_ngay()
+            (temp / 'sua.json').write_text(json.dumps(ts.get('sua') or {}, ensure_ascii=False), encoding='utf-8')
+            command += ['--sua', str(temp / 'sua.json')]
+            keep.report(5, 'Đang đổi tên')
+        keep.extend_lease_now()
 
-        def moi_dong(d):
-            m = TIEN_DO_RE.search(d)
+        def new_row(d):
+            m = PROGRESS_RE.search(d)
             if m and int(m[2]):
-                giu.bao(2 + 88 * int(m[1]) / int(m[2]), f'Đọc mã {m[1]}/{m[2]} file')
-        ma_thoat, log = (chay or chay_script)(lenh, None, '', giu, moi_dong)
-        if giu.mat.is_set():
-            raise MatViec('mất việc lúc chạy đổi tên')
-        log_gon = (log or '').replace(str(p), '<thư mục>')[-GIU_NHAT_KY:]
-        if ma_thoat != 0 or not ra.is_file():
-            mc.bao_loi(v, cau_loi(log, tam).replace('Bước 4', 'Đổi tên'), {'nhat_ky': log_gon, 'ma_thoat': ma_thoat})
+                keep.report(2 + 88 * int(m[1]) / int(m[2]), f'Đọc mã {m[1]}/{m[2]} file')
+        code_exit, log_value = (run or run_script)(command, None, '', keep, new_row)
+        if keep.lost.is_set():
+            raise LostJob('mất việc lúc chạy đổi tên')
+        log_compact = (log_value or '').replace(str(p), '<thư mục>')[-KEEP_LOG:]
+        if code_exit != 0 or not out.is_file():
+            server.report_error(job, error_message(log_value, temp).replace('Bước 4', 'Đổi tên'), {'nhat_ky': log_compact, 'ma_thoat': code_exit})
             return 'loi'
-        kq = json.loads(ra.read_text(encoding='utf-8'))
-        if kq.get('ke_hoach'):                          # ảnh cắt dòng mã → kho tệp; dòng kế hoạch giữ sha256 thay base64 (việc đổi tên trả kế hoạch SAU khi đổi)
+        result = json.loads(out.read_text(encoding='utf-8'))
+        if result.get('ke_hoach'):                          # ảnh cắt dòng mã → kho tệp; dòng kế hoạch giữ sha256 thay base64 (việc đổi tên trả kế hoạch SAU khi đổi)
             import base64
-            anh = {}
-            for d in kq['ke_hoach']:
+            image = {}
+            for d in result['ke_hoach']:
                 if d.get('anh'):
                     b = base64.b64decode(d['anh'])
                     sha = hashlib.sha256(b).hexdigest()
-                    f = tam / f'{sha}.jpg'
+                    f = temp / f'{sha}.jpg'
                     f.write_bytes(b)
-                    anh[sha], d['anh'] = f, sha
-            giu.bao(92, 'Đang gửi kế hoạch lên máy chủ')
+                    image[sha], d['anh'] = f, sha
+            keep.report(92, 'Đang gửi kế hoạch lên máy chủ')
 
-            def thu(muc, ham):
+            def thu(item, function):
                 try:
-                    return ham()
-                except day_len.KhongDayDuoc as e:
-                    raise LoiMayChu(f'{muc}: {e}') from None
-            day_len.tai_tep_thieu(mc.gui, anh, 'ảnh mã', thu)
-        mc.xong(v, {**kq, 'thu_muc': ts.get('duong_dan') or '/'.join(x for x in (ts.get('goc'), ts.get('thu_muc')) if x), 'nhat_ky_chay': log_gon,
-                    'may': socket.gethostname(), 'giay': round(time.time() - bat_dau)})
+                    return function()
+                except day_len.CannotPush as e:
+                    raise ServerError(f'{item}: {e}') from None
+            day_len.download_missing_file(server.send, image, 'ảnh mã', thu)
+        server.done(job, {**result, 'thu_muc': ts.get('duong_dan') or '/'.join(x for x in (ts.get('goc'), ts.get('thu_muc')) if x), 'nhat_ky_chay': log_compact,
+                    'may': socket.gethostname(), 'giay': round(time.time() - start)})
         return 'xong'
 
 
 # ------------------------------------------------------------------------------------------------------------ đẩy dữ liệu (day_len)
-LOAI_DAY_LEN = 'day_len'                # = may_tho.LOAI_DAY_LEN
-MA_DIA_BAN_RE = re.compile(r'[a-z0-9_]+/[a-z0-9_]+')      # = quan_tri.doc_dia_ban_may
+KIND_PUSH_UP = 'day_len'                # = may_tho.LOAI_DAY_LEN
+LOCALITY_CODE_RE = re.compile(r'[a-z0-9_]+/[a-z0-9_]+')      # = quan_tri.doc_dia_ban_may
 
 
-def cac_dia_ban_may(goc=None):
+def machine_localities(root=None):
     """Mã các địa bàn máy này có dữ liệu (data/<tỉnh>/<xã>/thon.json) → ['tỉnh/xã', …] đã xếp."""
-    return sorted(ma for f in (goc or GOC_DU_AN).glob('data/*/*/thon.json')
-                  if f.is_file() and MA_DIA_BAN_RE.fullmatch(ma := f'{f.parent.parent.name}/{f.parent.name}'))
+    return sorted(ma for f in (root or PROJECT_ROOT).glob('data/*/*/thon.json')
+                  if f.is_file() and LOCALITY_CODE_RE.fullmatch(ma := f'{f.parent.parent.name}/{f.parent.name}'))
 
 
-def co_du_lieu_may(goc=None):
+def has_machine_data(root=None):
     """Máy này có thư mục data/ với ít nhất một địa bàn (data/<tỉnh>/<xã>/thon.json) — máy quản trị: chỉ khi đó máy thợ mặc định nhận
     việc `day_len` (máy thợ khác không có gì để đẩy)."""
-    return bool(cac_dia_ban_may(goc))
+    return bool(machine_localities(root))
 
 
-def lam_day_len(mc, v, giu, kho_dem, workers=4, thu_muc_tam=None, chay=None):
+def run_push_up(server, job, keep, count_store, workers=4, folder_temp=None, run=None):
     """Việc `day_len` (28/11/2026 — nút Đẩy dữ liệu từ máy quản trị ở trang Tiến độ, hoặc máy chủ tự xếp sau Bước 1): chạy
     `python -m trung_tam.day_len <mã> --may-chu <máy chủ này> --keo-khai-bao` trên data/ của CHÍNH máy này, bằng phiên app Bá Nin đã đăng
     nhập ở máy (trung_tam/day_len.py tự đọc) — máy thợ tự dựng lệnh, máy chủ chỉ gửi mã địa bàn. → 'xong' | 'loi'. Lượt đẩy có mục không
     đẩy được (mã thoát 1 sau dòng "Xong: N mục không đẩy được.") vẫn là xong kèm canh_bao. Chỉ nhận mã có data/<mã>/thon.json (thư mục
     như data/templates/excel trong git không phải địa bàn — lệnh đẩy sẽ ghi dia_ban.json / thon.json vào đó). tham_so.bo_qua_ban_do (việc
     máy chủ tự xếp sau Bước 1): thêm --bo-qua-ban-do — không đẩy bản đồ của máy, tránh thay tờ vừa đọc DGN trên web."""
-    ts, bat_dau = v['tham_so'] or {}, time.time()
+    ts, start = job['tham_so'] or {}, time.time()
     ma = str(ts.get('ma') or '')
-    if not MA_DIA_BAN_RE.fullmatch(ma):
-        raise GoiLa(f'mã địa bàn lạ: {ma}')
-    if not (GOC_DU_AN / 'data' / ma / 'thon.json').is_file():
-        mc.bao_loi(v, f'Máy thợ này ({socket.gethostname()}) không có dữ liệu của địa bàn {ma} (data/{ma}/) — chạy lệnh đẩy ở máy quản trị '
+    if not LOCALITY_CODE_RE.fullmatch(ma):
+        raise StrangePackage(f'mã địa bàn lạ: {ma}')
+    if not (PROJECT_ROOT / 'data' / ma / 'thon.json').is_file():
+        server.report_error(job, f'Máy thợ này ({socket.gethostname()}) không có dữ liệu của địa bàn {ma} (data/{ma}/) — chạy lệnh đẩy ở máy quản trị '
                       'có dữ liệu đó.')
         return 'loi'
-    may_chu = CHU.get('may_chu') or str(mc.http.base_url).rstrip('/')
-    giu.bao(5, 'Đang đẩy dữ liệu lên máy chủ')
-    giu.gia_han_ngay()
-    lenh = ['-m', 'trung_tam.day_len', ma, '--may-chu', may_chu, '--keo-khai-bao', *(['--bo-qua-ban-do'] if ts.get('bo_qua_ban_do') else [])]
-    ma_thoat, log = (chay or chay_script)(lenh, None, ma, giu)
-    if giu.mat.is_set():
-        raise MatViec('mất việc lúc đẩy dữ liệu')
-    log_gon = (log or '')[-GIU_NHAT_KY:]
-    dong = [d.strip() for d in (log or '').splitlines() if d.strip()]
-    loi = [d.lstrip('✗ ').strip() for d in dong if d.startswith('✗')]
-    xong = next((d for d in reversed(dong) if d.startswith('Xong:')), '')
-    if ma_thoat != 0 and not xong:
-        cau = (loi or dong or ['Lệnh đẩy dừng giữa chừng mà không báo lý do — xem nhật ký máy thợ.'])[-1]
-        mc.bao_loi(v, f'Đẩy dữ liệu không được: {cau}'[:1000], {'nhat_ky': log_gon, 'ma_thoat': ma_thoat})
+    server_url = OWNER_INFO.get('may_chu') or str(server.http.base_url).rstrip('/')
+    keep.report(5, 'Đang đẩy dữ liệu lên máy chủ')
+    keep.extend_lease_now()
+    command = ['-m', 'trung_tam.day_len', ma, '--may-chu', server_url, '--keo-khai-bao', *(['--bo-qua-ban-do'] if ts.get('bo_qua_ban_do') else [])]
+    code_exit, log_value = (run or run_script)(command, None, ma, keep)
+    if keep.lost.is_set():
+        raise LostJob('mất việc lúc đẩy dữ liệu')
+    log_compact = (log_value or '')[-KEEP_LOG:]
+    row = [d.strip() for d in (log_value or '').splitlines() if d.strip()]
+    error = [d.lstrip('✗ ').strip() for d in row if d.startswith('✗')]
+    done = next((d for d in reversed(row) if d.startswith('Xong:')), '')
+    if code_exit != 0 and not done:
+        message = (error or row or ['Lệnh đẩy dừng giữa chừng mà không báo lý do — xem nhật ký máy thợ.'])[-1]
+        server.report_error(job, f'Đẩy dữ liệu không được: {message}'[:1000], {'nhat_ky': log_compact, 'ma_thoat': code_exit})
         return 'loi'
-    mc.xong(v, {'ma_thoat': ma_thoat, 'canh_bao': f'{xong} {"; ".join(loi[-3:])}'.strip() if ma_thoat else '', 'nhat_ky': log_gon,
-                'may': socket.gethostname(), 'giay': round(time.time() - bat_dau)})
+    server.done(job, {'ma_thoat': code_exit, 'canh_bao': f'{done} {"; ".join(error[-3:])}'.strip() if code_exit else '', 'nhat_ky': log_compact,
+                'may': socket.gethostname(), 'giay': round(time.time() - start)})
     return 'xong'
 
 
-LAM = {'ocr': lam_ocr, 'doc_ban_do': lam_buoc, 'doi_ten_doc': lam_doi_ten, 'doi_ten_doi': lam_doi_ten, LOAI_DAY_LEN: lam_day_len}
-BO_LOAI_CU = ('buoc_1',)                # loại máy thợ từng làm, nay máy chủ làm: --loai của tác vụ cũ còn ghi thì bỏ qua
+HANDLERS = {'ocr': run_ocr, 'doc_ban_do': run_step, 'doi_ten_doc': run_rename, 'doi_ten_doi': run_rename, KIND_PUSH_UP: run_push_up}
+OLD_KIND_SET = ('buoc_1',)                # loại máy thợ từng làm, nay máy chủ làm: --loai của tác vụ cũ còn ghi thì bỏ qua
 
 
-def lam_mot_viec(mc, v, kho_dem, workers=4, thu_muc_tam=None, lam=None, nghi_gia_han=NGHI_GIA_HAN):
+def run_one_job(server, job, count_store, workers=4, folder_temp=None, work=None, pause_extend_lease=PAUSE_EXTEND_LEASE):
     """Làm việc `v` vừa nhận → 'xong' | 'loi' | 'mat_viec'. Lỗi không lường trước → báo lỗi (thử lại được) để việc không treo."""
-    lam = lam or LAM[v['loai']]
-    nhat_ky.info('nhận việc %s (%s, lần %s): %s', v['id'], v['loai'], v['lan_nhan'], v.get('tham_so'))
-    with GiuViec(mc, v, nghi_gia_han) as giu:
+    work = work or HANDLERS[job['loai']]
+    log.info('nhận việc %s (%s, lần %s): %s', job['id'], job['loai'], job['lan_nhan'], job.get('tham_so'))
+    with HeldJob(server, job, pause_extend_lease) as keep:
         try:
-            kq = lam(mc, v, giu, kho_dem, workers=workers, thu_muc_tam=thu_muc_tam)
-        except MatViec as e:
-            nhat_ky.warning('việc %s: mất việc (%s) — bỏ kết quả', v['id'], e)
+            result = work(server, job, keep, count_store, workers=workers, folder_temp=folder_temp)
+        except LostJob as e:
+            log.warning('việc %s: mất việc (%s) — bỏ kết quả', job['id'], e)
             return 'mat_viec'
-        except GoiLa as e:
-            nhat_ky.warning('việc %s: từ chối (%s)', v['id'], e)
+        except StrangePackage as e:
+            log.warning('việc %s: từ chối (%s)', job['id'], e)
             try:
-                mc.bao_loi(v, f'Máy thợ từ chối việc này ({e}) — cập nhật máy thợ cho khớp máy chủ; vẫn lỗi thì báo quản trị viên.')
-            except (MatViec, LoiMayChu):
+                server.report_error(job, f'Máy thợ từ chối việc này ({e}) — cập nhật máy thợ cho khớp máy chủ; vẫn lỗi thì báo quản trị viên.')
+            except (LostJob, ServerError):
                 pass
             return 'loi'
         except Exception as e:                          # noqa: BLE001 — việc không được treo ở "đang làm"
-            nhat_ky.exception('việc %s lỗi', v['id'])
-            cau = (f'Máy thợ không đẩy được kết quả lên máy chủ ({e}) — việc sẽ được làm lại.' if isinstance(e, LoiMayChu)
+            log.exception('việc %s lỗi', job['id'])
+            message = (f'Máy thợ không đẩy được kết quả lên máy chủ ({e}) — việc sẽ được làm lại.' if isinstance(e, ServerError)
                    else 'Máy thợ gặp lỗi khi làm việc này — báo quản trị viên xem nhật ký máy thợ.')
             try:
-                mc.bao_loi(v, cau, thu_lai=True)
-            except (MatViec, LoiMayChu):
+                server.report_error(job, message, retry=True)
+            except (LostJob, ServerError):
                 pass
             return 'loi'
-    nhat_ky.info('việc %s: %s', v['id'], kq)
-    return kq
+    log.info('việc %s: %s', job['id'], result)
+    return result
 
 
 # ------------------------------------------------------------------------------------------------------------ vòng nhận việc
-def dau_ma_nguon():
+def source_code_stamp():
     """Dấu của mã nguồn đang chạy (giờ sửa các file .py của trung_tam/ và scripts/) — đổi sau git pull."""
     h = hashlib.sha256()
-    for thu_muc in ('trung_tam', 'trung_tam/routers', 'scripts', 'scripts/ocr', 'scripts/ban_do'):
-        for f in sorted((GOC_DU_AN / thu_muc).glob('*.py')):
+    for folder in ('trung_tam', 'trung_tam/routers', 'scripts', 'scripts/ocr', 'scripts/ban_do'):
+        for f in sorted((PROJECT_ROOT / folder).glob('*.py')):
             h.update(f'{f.name}{f.stat().st_mtime_ns}'.encode())
     return h.hexdigest()
 
 
-def vong(mc, cac_loai, kho_dem, workers=4, mot_lan=False, nghi=10, thu_muc_tam=None, dung=None):
+def loop(server, all_kind, count_store, workers=4, one_time=False, paused=10, folder_temp=None, build=None):
     """Vòng nhận việc → mã thoát (0: hết việc với --mot-lan / dừng; 3: mã nguồn đã đổi)."""
-    dau = dau_ma_nguon()
-    dung = dung or threading.Event()
-    bao_thong_tin(mc, cac_loai)
-    lan_bao = time.monotonic()
-    while not dung.is_set():
-        if time.monotonic() - lan_bao > 300:            # thư mục đổi tên thêm / bớt: app thấy sau tối đa 5 phút
-            bao_thong_tin(mc, cac_loai)
-            lan_bao = time.monotonic()
+    first = source_code_stamp()
+    build = build or threading.Event()
+    report_info(server, all_kind)
+    time_report = time.monotonic()
+    while not build.is_set():
+        if time.monotonic() - time_report > 300:            # thư mục đổi tên thêm / bớt: app thấy sau tối đa 5 phút
+            report_info(server, all_kind)
+            time_report = time.monotonic()
         try:
-            v = mc.nhan(cac_loai, may=trang_thai_may(cac_loai))
-        except LoiMayChu as e:
-            nhat_ky.warning('hỏi việc không được: %s', e)
-            if mot_lan:
+            job = server.receive(all_kind, machine=machine_status(all_kind))
+        except ServerError as e:
+            log.warning('hỏi việc không được: %s', e)
+            if one_time:
                 return 1
-            dung.wait(nghi * 3)
+            build.wait(paused * 3)
             continue
-        if v is None:
-            if mot_lan:
+        if job is None:
+            if one_time:
                 return 0
-            if dau_ma_nguon() != dau:
-                nhat_ky.info('mã nguồn đã đổi — thoát để nạp bản mới')
-                return MA_THOAT_DOI_MA
-            dung.wait(nghi)
+            if source_code_stamp() != first:
+                log.info('mã nguồn đã đổi — thoát để nạp bản mới')
+                return CODE_EXIT_CHANGE_CODE
+            build.wait(paused)
             continue
-        lam_mot_viec(mc, v, kho_dem, workers, thu_muc_tam)
+        run_one_job(server, job, count_store, workers, folder_temp)
     return 0
 
 
-def _thu_muc_may():
+def _machine_folder():
     return Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'BaNin' / 'tho'
 
 
-def giu_mot_ban(may_chu):
+def keep_one_copy(server):
     """Khóa file để một máy chỉ chạy một bản máy thợ cho một máy chủ → đối tượng file (giữ tới hết tiến trình) hoặc None khi đã có bản khác."""
-    p = _thu_muc_may() / f'{hashlib.sha256(may_chu.encode()).hexdigest()[:12]}.khoa'
+    p = _machine_folder() / f'{hashlib.sha256(server.encode()).hexdigest()[:12]}.khoa'
     p.parent.mkdir(parents=True, exist_ok=True)
     f = open(p, 'a+b')                                  # noqa: SIM115 — giữ mở suốt tiến trình
     try:
@@ -1025,38 +1025,38 @@ def giu_mot_ban(may_chu):
     return f
 
 
-def tao_may_chu(may_chu, chuoi):
+def create_server(server, string):
     import httpx
-    return MayChu(httpx.Client(base_url=may_chu, headers={'Authorization': f'Bearer {chuoi}'},
+    return Server(httpx.Client(base_url=server, headers={'Authorization': f'Bearer {string}'},
                                timeout=httpx.Timeout(60, read=900), limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=1.0)))
 
 
-def dich_khoa(may_chu):
-    return f'khoa tho {may_chu}.BaNin'
+def lock_target(server):
+    return f'khoa tho {server}.BaNin'
 
 
-def thu_ghi_cred(may_chu):
+def try_write_cred(server):
     """Windows Credential Manager của tài khoản này ghi được không: ghi rồi xóa một mục thử (không đụng mục khóa thợ đang có) — dang-ky
     hỏi TRƯỚC khi xin máy chủ cấp khóa, để không tạo thiết bị máy thợ rồi mất khóa."""
     from trung_tam import day_len
-    dich = f'thu ghi {may_chu}.BaNin'
-    if not day_len.ghi_cred(dich, 'thu', 'tho'):
+    target = f'thu ghi {server}.BaNin'
+    if not day_len.write_cred(target, 'thu', 'tho'):
         return False
-    day_len._credential()[1].CredDeleteW(dich, 1, 0)
+    day_len._credential()[1].CredDeleteW(target, 1, 0)
     return True
 
 
 # ------------------------------------------------------------------------------------------------------------ chạy nền (Task Scheduler)
-TEN_TAC_VU = r'\BaNin\May tho'
-NHAT_KY_TOI_DA = 10 * 1024 * 1024
-NGHI_KHI_LOI = 60
+TASK_NAME = r'\BaNin\May tho'
+MAX_LOG = 10 * 1024 * 1024
+PAUSE_ON_ERROR = 60
 
 
-def file_nhat_ky():
-    return _thu_muc_may() / 'nhat_ky.txt'
+def log_file():
+    return _machine_folder() / 'nhat_ky.txt'
 
 
-def _job_giet_khi_dong():
+def _job_kill_on_close():
     """Windows: Job Object có JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE — tiến trình gắn vào (và con cháu của nó) bị dừng khi vỏ chết / bị
     Task Scheduler dừng, không để máy thợ mồ côi giữ việc. → hàm gắn(pid) (không làm gì ngoài Windows / khi không tạo được job)."""
     if sys.platform != 'win32':
@@ -1088,32 +1088,32 @@ def _job_giet_khi_dong():
     return gan
 
 
-def giu_chay(argv_chay, nghi_khi_loi=NGHI_KHI_LOI, dung=None):
+def keep_running(argv_run, pause_on_error=PAUSE_ON_ERROR, build=None):
     """Vỏ chạy nền (Task Scheduler gọi bằng pythonw — không cửa sổ): chạy `python -m trung_tam.tho chay …` không cửa sổ, nhật ký ghi nối
     vào %LOCALAPPDATA%\\BaNin\\tho\\nhat_ky.txt (quá 10 MB thì đổi sang nhat_ky.1.txt); tiến trình thoát mã 3 (mã nguồn đổi) thì chạy
     lại ngay, mã khác (mất mạng lúc khởi động, khóa bị thu hồi…) thì chạy lại sau 60 giây."""
-    dung = dung or threading.Event()
+    build = build or threading.Event()
     python = Path(sys.executable)
     if python.name.lower() == 'pythonw.exe' and (python.parent / 'python.exe').is_file():
         python = python.parent / 'python.exe'
-    co = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
-    nk = file_nhat_ky()
+    has = subprocess.CREATE_NO_WINDOW if sys.platform == 'win32' else 0
+    nk = log_file()
     nk.parent.mkdir(parents=True, exist_ok=True)
-    gan = _job_giet_khi_dong()
-    while not dung.is_set():
-        if nk.is_file() and nk.stat().st_size > NHAT_KY_TOI_DA:
+    attach = _job_kill_on_close()
+    while not build.is_set():
+        if nk.is_file() and nk.stat().st_size > MAX_LOG:
             os.replace(nk, nk.with_suffix('.1.txt'))
         with open(nk, 'ab') as f:
-            con = subprocess.Popen([str(python), '-X', 'utf8', '-m', 'trung_tam.tho', 'chay', *argv_chay], cwd=str(GOC_DU_AN),
-                                   stdout=f, stderr=subprocess.STDOUT, creationflags=co, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
-            gan(con.pid)
-            ma = con.wait()
-        if ma != MA_THOAT_DOI_MA:
-            dung.wait(nghi_khi_loi)
+            remaining = subprocess.Popen([str(python), '-X', 'utf8', '-m', 'trung_tam.tho', 'chay', *argv_run], cwd=str(PROJECT_ROOT),
+                                   stdout=f, stderr=subprocess.STDOUT, creationflags=has, env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+            attach(remaining.pid)
+            ma = remaining.wait()
+        if ma != CODE_EXIT_CHANGE_CODE:
+            build.wait(pause_on_error)
     return 0
 
 
-def xml_tac_vu(lenh, tham_so, thu_muc):
+def task_xml(command, participate_number, folder):
     """Định nghĩa tác vụ Task Scheduler: chạy khi người dùng này đăng nhập, không giới hạn thời gian (mặc định của schtasks là 72 giờ),
     vẫn chạy khi máy xách tay dùng pin, tự chạy lại nếu lỗi."""
     from xml.sax.saxutils import escape
@@ -1131,35 +1131,35 @@ def xml_tac_vu(lenh, tham_so, thu_muc):
     <StartWhenAvailable>true</StartWhenAvailable>
     <Enabled>true</Enabled>
   </Settings>
-  <Actions Context="Author"><Exec><Command>{escape(lenh)}</Command><Arguments>{escape(tham_so)}</Arguments><WorkingDirectory>{escape(thu_muc)}</WorkingDirectory></Exec></Actions>
+  <Actions Context="Author"><Exec><Command>{escape(command)}</Command><Arguments>{escape(participate_number)}</Arguments><WorkingDirectory>{escape(folder)}</WorkingDirectory></Exec></Actions>
 </Task>
 """
 
 
-def cai_tu_chay(argv_chay):
+def install_autostart(argv_run):
     """Đăng ký tác vụ Task Scheduler "BaNin\\May tho" chạy vỏ giu-chay bằng pythonw khi đăng nhập Windows, rồi chạy nó ngay."""
     if sys.platform != 'win32':
         raise SystemExit('Tự chạy bằng Task Scheduler chỉ có trên Windows.')
     py = Path(sys.executable)
     pyw = py.with_name('pythonw.exe') if py.with_name('pythonw.exe').is_file() else py
-    tham_so = subprocess.list2cmdline(['-X', 'utf8', '-m', 'trung_tam.tho', 'giu-chay', *argv_chay])
-    with tempfile.TemporaryDirectory() as tam:
-        f = Path(tam) / 'tac_vu.xml'
-        f.write_text(xml_tac_vu(str(pyw), tham_so, str(GOC_DU_AN)), encoding='utf-16')
-        r = subprocess.run(['schtasks', '/Create', '/TN', TEN_TAC_VU, '/XML', str(f), '/F'], capture_output=True, text=True, errors='replace')
+    participate_number = subprocess.list2cmdline(['-X', 'utf8', '-m', 'trung_tam.tho', 'giu-chay', *argv_run])
+    with tempfile.TemporaryDirectory() as temp:
+        f = Path(temp) / 'tac_vu.xml'
+        f.write_text(task_xml(str(pyw), participate_number, str(PROJECT_ROOT)), encoding='utf-16')
+        r = subprocess.run(['schtasks', '/Create', '/TN', TASK_NAME, '/XML', str(f), '/F'], capture_output=True, text=True, errors='replace')
     if r.returncode != 0:
         raise SystemExit(f'✗ Không đăng ký được tác vụ Task Scheduler: {(r.stderr or r.stdout).strip()}')
-    subprocess.run(['schtasks', '/End', '/TN', TEN_TAC_VU], capture_output=True)
-    subprocess.run(['schtasks', '/Run', '/TN', TEN_TAC_VU], capture_output=True)
-    print(f'✓ Đã đăng ký tác vụ "{TEN_TAC_VU.strip(chr(92))}" (chạy khi đăng nhập Windows) và chạy ngay. Nhật ký: {file_nhat_ky()}')
+    subprocess.run(['schtasks', '/End', '/TN', TASK_NAME], capture_output=True)
+    subprocess.run(['schtasks', '/Run', '/TN', TASK_NAME], capture_output=True)
+    print(f'✓ Đã đăng ký tác vụ "{TASK_NAME.strip(chr(92))}" (chạy khi đăng nhập Windows) và chạy ngay. Nhật ký: {log_file()}')
     return 0
 
 
-def go_tu_chay():
+def remove_autostart():
     if sys.platform != 'win32':
         raise SystemExit('Tự chạy bằng Task Scheduler chỉ có trên Windows.')
-    subprocess.run(['schtasks', '/End', '/TN', TEN_TAC_VU], capture_output=True)
-    r = subprocess.run(['schtasks', '/Delete', '/TN', TEN_TAC_VU, '/F'], capture_output=True, text=True, errors='replace')
+    subprocess.run(['schtasks', '/End', '/TN', TASK_NAME], capture_output=True)
+    r = subprocess.run(['schtasks', '/Delete', '/TN', TASK_NAME, '/F'], capture_output=True, text=True, errors='replace')
     if r.returncode != 0:
         raise SystemExit(f'✗ Không gỡ được tác vụ: {(r.stderr or r.stdout).strip()}')
     print('✓ Đã gỡ tác vụ tự chạy máy thợ. Máy thợ đang làm dở việc nào thì việc đó về hàng đợi sau tối đa 5 phút.')
@@ -1176,7 +1176,7 @@ def main(argv=None):
     p.add_argument('--in-khoa', action='store_true',
                    help='dang-ky: không lưu khóa vào Windows Credential Manager mà in ra màn hình một lần (máy không ghi được Credential '
                         'Manager) — tự đặt vào biến TRUNG_TAM_KHOA_THO')
-    p.add_argument('--loai', nargs='+', default=None, choices=[*LAM, *BO_LOAI_CU],
+    p.add_argument('--loai', nargs='+', default=None, choices=[*HANDLERS, *OLD_KIND_SET],
                    help='loại việc máy này nhận (mặc định: mọi loại làm được; day_len chỉ khi máy có thư mục data/ với địa bàn)')
     p.add_argument('--workers', type=int, default=4, help='số hồ sơ Bước 4 OCR song song (mặc định 4)')
     p.add_argument('--mot-lan', action='store_true', help='làm hết việc đang chờ rồi thoát')
@@ -1185,65 +1185,65 @@ def main(argv=None):
                    help='thư mục PDF quét trên máy này cho Đổi tên theo mã GCN từ app (app chọn thư mục này hoặc thư mục con một cấp)')
     a = p.parse_args(argv)
     if a.loai is None:
-        a.loai = [x for x in LAM if x != LOAI_DAY_LEN or co_du_lieu_may()]
-    a.loai = [x for x in a.loai if x in LAM]
+        a.loai = [x for x in HANDLERS if x != KIND_PUSH_UP or has_machine_data()]
+    a.loai = [x for x in a.loai if x in HANDLERS]
     if not a.loai:
         raise SystemExit('--loai không còn loại nào máy thợ làm — Bước 1 nay chạy trên máy chủ; bỏ --loai để nhận mọi loại máy thợ làm được.')
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
     logging.getLogger('httpx').setLevel(logging.WARNING)       # mỗi lần hỏi hàng đợi (10 giây) một dòng → nhật ký phình ~1 MB/ngày
-    may_chu = a.may_chu.rstrip('/')
+    server = a.may_chu.rstrip('/')
     from trung_tam import day_len
     if a.lenh == 'dang-ky':
-        chuoi = os.environ.get(day_len.BIEN_PHIEN) or day_len.phien_cua_app(may_chu)
-        if not chuoi:
-            raise SystemExit(f'Chưa có phiên đăng nhập cho {may_chu} — mở app Bá Nin, nhập đúng địa chỉ máy chủ này và đăng nhập bằng Gmail '
-                             f'quản trị; hoặc đặt biến môi trường {day_len.BIEN_PHIEN}.')
-        ten = a.ten or f'Máy thợ {socket.gethostname()}'
-        if not a.in_khoa and not thu_ghi_cred(may_chu):
+        string = os.environ.get(day_len.SESSION_BOUNDARY) or day_len.app_session(server)
+        if not string:
+            raise SystemExit(f'Chưa có phiên đăng nhập cho {server} — mở app Bá Nin, nhập đúng địa chỉ máy chủ này và đăng nhập bằng Gmail '
+                             f'quản trị; hoặc đặt biến môi trường {day_len.SESSION_BOUNDARY}.')
+        name = a.ten or f'Máy thợ {socket.gethostname()}'
+        if not a.in_khoa and not try_write_cred(server):
             raise SystemExit(f'✗ Tài khoản Windows này không ghi được Windows Credential Manager — chưa cấp khóa nào. Sửa Credential '
                              f'Manager rồi chạy lại dang-ky; hoặc chạy lại dang-ky kèm --in-khoa để in khóa ra màn hình một lần rồi tự '
-                             f'đặt vào biến môi trường {BIEN_KHOA}.')
+                             f'đặt vào biến môi trường {BOUNDARY_KEY}.')
         try:
-            kq = tao_may_chu(may_chu, chuoi).goi('POST', '/api/v1/quan-tri/may-tho', json={'ten': ten})
-        except LoiMayChu as e:
+            result = create_server(server, string).call('POST', '/api/v1/quan-tri/may-tho', json={'ten': name})
+        except ServerError as e:
             raise SystemExit(f'✗ Không cấp được khóa thợ: {e}') from None
         if a.in_khoa:
-            print(f'✓ Đã cấp khóa cho "{ten}" (thiết bị số {kq["thiet_bi"]["id"]}) — không lưu vào Credential Manager. Khóa chỉ hiện lần này:')
-            print(f'  {kq["khoa"]}')
-            print(f'  Đặt khóa vào biến môi trường {BIEN_KHOA} của tài khoản chạy máy thợ, rồi xóa lịch sử màn hình này.')
+            print(f'✓ Đã cấp khóa cho "{name}" (thiết bị số {result["thiet_bi"]["id"]}) — không lưu vào Credential Manager. Khóa chỉ hiện lần này:')
+            print(f'  {result["khoa"]}')
+            print(f'  Đặt khóa vào biến môi trường {BOUNDARY_KEY} của tài khoản chạy máy thợ, rồi xóa lịch sử màn hình này.')
             return 0
-        if not day_len.ghi_cred(dich_khoa(may_chu), kq['khoa'], 'tho'):
-            raise SystemExit(f'✗ Không lưu được khóa vào Windows Credential Manager — khóa vừa cấp cho "{ten}" không in ra màn hình và '
+        if not day_len.write_cred(lock_target(server), result['khoa'], 'tho'):
+            raise SystemExit(f'✗ Không lưu được khóa vào Windows Credential Manager — khóa vừa cấp cho "{name}" không in ra màn hình và '
                              f'không dùng được: thu hồi thiết bị đó ở trang quản trị, rồi chạy lại dang-ky (kèm --in-khoa nếu '
                              f'Credential Manager vẫn không ghi được).')
-        print(f'✓ Đã cấp khóa cho "{ten}" (thiết bị số {kq["thiet_bi"]["id"]}), lưu ở Credential Manager mục "{dich_khoa(may_chu)}".')
-        print(f'  Chạy máy thợ: python -X utf8 -m trung_tam.tho chay --may-chu {may_chu}')
+        print(f'✓ Đã cấp khóa cho "{name}" (thiết bị số {result["thiet_bi"]["id"]}), lưu ở Credential Manager mục "{lock_target(server)}".')
+        print(f'  Chạy máy thợ: python -X utf8 -m trung_tam.tho chay --may-chu {server}')
         return 0
-    argv_chay = ['--may-chu', may_chu, '--workers', str(a.workers), '--nghi', str(a.nghi), '--loai', *a.loai]
+    argv_run = ['--may-chu', server, '--workers', str(a.workers), '--nghi', str(a.nghi), '--loai', *a.loai]
     if a.thu_muc_doi_ten:
-        argv_chay += ['--thu-muc-doi-ten', *(str(Path(x).resolve()) for x in a.thu_muc_doi_ten)]
-    THU_MUC_DOI_TEN.update(cac_goc_doi_ten(a.thu_muc_doi_ten))
+        argv_run += ['--thu-muc-doi-ten', *(str(Path(x).resolve()) for x in a.thu_muc_doi_ten)]
+    RENAME_FOLDER.update(rename_roots(a.thu_muc_doi_ten))
     if a.lenh == 'go-tu-chay':
-        return go_tu_chay()
+        return remove_autostart()
     if a.lenh == 'giu-chay':
-        return giu_chay(argv_chay)
-    chuoi = os.environ.get(BIEN_KHOA) or day_len.doc_cred(dich_khoa(may_chu))
-    if not chuoi:
-        raise SystemExit(f'Máy này chưa có khóa thợ cho {may_chu} — chạy một lần: python -X utf8 -m trung_tam.tho dang-ky --may-chu {may_chu}')
+        return keep_running(argv_run)
+    string = os.environ.get(BOUNDARY_KEY) or day_len.read_cred(lock_target(server))
+    if not string:
+        raise SystemExit(f'Máy này chưa có khóa thợ cho {server} — chạy một lần: python -X utf8 -m trung_tam.tho dang-ky --may-chu {server}')
     if a.lenh == 'cai-tu-chay':
-        return cai_tu_chay(argv_chay)
-    khoa = giu_mot_ban(may_chu)
-    if khoa is None:
+        return install_autostart(argv_run)
+    key = keep_one_copy(server)
+    if key is None:
         raise SystemExit('Máy này đang chạy một máy thợ khác cho máy chủ này — không chạy bản thứ hai.')
-    mc = tao_may_chu(may_chu, chuoi)
+    server = create_server(server, string)
     try:
-        toi = mc.goi('GET', '/api/v1/toi')
-    except LoiMayChu as e:
+        dark = server.call('GET', '/api/v1/toi')
+    except ServerError as e:
         raise SystemExit(f'✗ Máy chủ không nhận khóa thợ: {e} (khóa bị thu hồi thì chạy lại dang-ky)') from None
-    CHU.update(thiet_bi_id=toi['thiet_bi']['id'], nguoi_id=toi['nguoi']['id'], may_chu=may_chu)
-    nhat_ky.info('máy thợ "%s" nối %s, nhận việc: %s', toi['thiet_bi']['ten'], may_chu, ', '.join(a.loai))
+    OWNER_INFO.update(thiet_bi_id=dark['thiet_bi']['id'], nguoi_id=dark['nguoi']['id'], may_chu=server)
+    log.info('máy thợ "%s" nối %s, nhận việc: %s', dark['thiet_bi']['ten'], server, ', '.join(a.loai))
     try:
-        return vong(mc, a.loai, KhoDem(_thu_muc_may() / 'tep'), a.workers, a.mot_lan, a.nghi)
+        return loop(server, a.loai, CountStore(_machine_folder() / 'tep'), a.workers, a.mot_lan, a.nghi)
     except KeyboardInterrupt:
         return 0
 

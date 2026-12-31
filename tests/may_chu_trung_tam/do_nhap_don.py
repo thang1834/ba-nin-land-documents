@@ -18,7 +18,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import sessionmaker
 
 from trung_tam import mo_hinh as M
-from trung_tam.cau_hinh import CauHinh
+from trung_tam.cau_hinh import Config
 
 from . import http_that, so_cua
 from .test_cua_rust import Cua, _h, _nhi_phan, _phien
@@ -27,13 +27,13 @@ THUA, DON = 28000, 2000
 
 
 def _gieo(p):
-    admin = M.NguoiDung(email='do.nd@gmail.com', vai='admin', ho_ten='Đo')
-    db = M.DiaBan(ma='bac_ninh/do_nd', ten_tinh='Bắc Ninh', ten_xa='Xã Đo')
+    admin = M.User(email='do.nd@gmail.com', vai='admin', ho_ten='Đo')
+    db = M.Locality(ma='bac_ninh/do_nd', ten_tinh='Bắc Ninh', ten_xa='Xã Đo')
     p.add_all([admin, db])
     p.flush()
     http_that.cho_xoa_nhat_ky(p)
     a = {'db': db.id, 'nd': admin.id}
-    p.add(M.Thon(dia_ban_id=db.id, ten='Thôn 1', thu_tu=0))
+    p.add(M.Hamlet(dia_ban_id=db.id, ten='Thôn 1', thu_tu=0))
     p.execute(text("""INSERT INTO phan_loai_thua (dia_ban_id, tdp, thu_tu_tdp, phien, ma_to_thua, gia_tri)
         SELECT :db, 'Thôn ' || (i % 9 + 1), i % 9, 'p_' || (i % 9 + 1), (i / 700 + 1) || '_' || i,
                jsonb_build_object('Mã tờ-thửa', (i / 700 + 1) || '_' || i, 'Sheet nguồn',
@@ -62,7 +62,7 @@ def hai(engine_thu, url_thu, tmp_path_factory):
     (tm / 'dist').mkdir()
     (tm / 'dist' / 'index.html').write_text('<html></html>', encoding='utf-8')
     (tm / 'kho').mkdir()
-    ch = CauHinh(db_url=url_thu, web_dist=str(tm / 'dist'), web_dist_cu=str(tm / 'dist'), kho_tep=str(tm / 'kho'))
+    ch = Config(db_url=url_thu, web_dist=str(tm / 'dist'), old_web_dist=str(tm / 'dist'), file_store=str(tm / 'kho'))
     ten = http_that.kiem_csdl_thu(url_thu)
     http_that.don_bang(engine_thu, ten)
     cum = http_that.CumMayChu(tm)

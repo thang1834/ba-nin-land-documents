@@ -30,19 +30,19 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from trung_tam.trien_khai.phat_hanh_app import CONG as SERVER_PORT, chay as run, chay_rust as run_rust, chep_len as upload_release  # noqa: E402
+from trung_tam.trien_khai.phat_hanh_app import PORT as SERVER_PORT, run as run, run_rust as run_rust, copy_up as upload_release  # noqa: E402
 ANDROID = PROJECT_ROOT / 'ba-nin-quet' / 'App' / 'Android'
 BUILT_APK = ANDROID / 'app' / 'build' / 'outputs' / 'apk' / 'release' / 'app-release.apk'
 PLATFORM = 'android-apk'
 
 
-def so_ban():
+def version_number():
     """versionName trong defaultConfig của app Android."""
     gradle_text = (ANDROID / 'app' / 'build.gradle.kts').read_text(encoding='utf-8')
     return re.search(r'versionName\s*=\s*"([^"]+)"', gradle_text).group(1)
 
 
-def dung():
+def build():
     """assembleRelease; AGP chỉ ra app-release.apk khi có khóa ký (không có thì ra app-release-unsigned.apk)."""
     gradlew = ANDROID / ('gradlew.bat' if sys.platform == 'win32' else 'gradlew')
     started_at = time.time()
@@ -52,7 +52,7 @@ def dung():
                  '(ba-nin-quet/App/Android/README.md)')
 
 
-def tao_ban_json(version, apk, notes, released_at=None):
+def create_version_json(version, apk, notes, released_at=None):
     """ban.json máy chủ đọc (trung_tam/routers/ban_app.py) cho APK `apk` (đã mang tên phát hành): APK không có chu_ky — máy Android tự
     kiểm chữ ký APK; có sha256 + co để app so sau khi tải và hiện cỡ trước khi tải."""
     apk = Path(apk)
@@ -65,7 +65,7 @@ def tao_ban_json(version, apk, notes, released_at=None):
             'luc': released_at.isoformat(timespec='seconds')}
 
 
-def dang_phat_dung(response_text, release_manifest):
+def release_building(response_text, release_manifest):
     """Máy chủ (tuyến hỏi bản mới, `?ban=0.0.0`) trả đúng bản, băm và cỡ vừa chép lên?"""
     try:
         payload = json.loads(response_text)
@@ -90,12 +90,12 @@ def main(argv=None):
     source_group.add_argument('--khong-dung', dest='skip_build', action='store_true', help='không dựng lại, dùng app-release.apk đã dựng')
     source_group.add_argument('--apk', help='dùng APK đã ký này thay vì dựng')
     args = parser.parse_args(argv)
-    version = so_ban()
+    version = version_number()
     if args.apk:
         apk = Path(args.apk)
     else:
         if not args.skip_build:
-            dung()
+            build()
         apk = BUILT_APK
     if not apk.is_file():
         sys.exit(f'Dừng: không có APK {apk} — chạy lại không kèm --khong-dung')
@@ -103,10 +103,10 @@ def main(argv=None):
     with tempfile.TemporaryDirectory() as temp_dir:
         staged_apk = Path(temp_dir) / release_name
         shutil.copyfile(apk, staged_apk)
-        release_manifest = tao_ban_json(version, staged_apk, args.notes.strip())
+        release_manifest = create_version_json(version, staged_apk, args.notes.strip())
         response_text = upload_release(args.host, args.key, PLATFORM, staged_apk, release_manifest,
                                        f"curl -s 'http://127.0.0.1:{SERVER_PORT}/api/v1/ban-app/{PLATFORM}?ban=0.0.0'")
-    if not dang_phat_dung(response_text, release_manifest):
+    if not release_building(response_text, release_manifest):
         sys.exit(f'Dừng: đã chép {release_name} lên nhưng máy chủ chưa phát nó — máy chủ chưa đặt TRUNG_TAM_BAN_APP '
                  '(chạy dua_len.py kèm --cai-dat <tên miền> một lần) hoặc đang chạy bản mã cũ')
     print(f'Máy chủ đang phát {release_name} — nút "Tải Bá Nin Quét (Android)" ở trang đầu tải bản này')

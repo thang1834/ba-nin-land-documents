@@ -22,7 +22,7 @@ from trung_tam import khoa_chung as KC
 from trung_tam import mo_hinh as M
 from trung_tam import tripod as KT
 from trung_tam import ve_tai as VT
-from trung_tam.kho_tep import KhoTep
+from trung_tam.kho_tep import FileStore
 
 from .conftest import HTTP
 
@@ -31,17 +31,17 @@ pytestmark = pytest.mark.nhieu_ket_noi
 
 @pytest.fixture
 def kho(goc_may_chu, app_thu):
-    k = KhoTep(goc_may_chu / 'kho_tep')
-    app_thu.state.kho_tep = k
+    k = FileStore(goc_may_chu / 'kho_tep')
+    app_thu.state.file_store = k
     return k
 
 
 @pytest.fixture
 def dia_ban(phien):
-    db = M.DiaBan(ma='t/x', ten_tinh='T', ten_xa='Xã X')
+    db = M.Locality(ma='t/x', ten_tinh='T', ten_xa='Xã X')
     phien.add(db)
     phien.flush()
-    phien.add(M.Thon(dia_ban_id=db.id, ten='Thôn Một'))
+    phien.add(M.Hamlet(dia_ban_id=db.id, ten='Thôn Một'))
     phien.commit()
     return db
 
@@ -66,7 +66,7 @@ def _song_song(*viec):
 
 # ------------------------------------------------------------------------------------------------------------ trạng thái chung
 def test_dang_lam_thay_nhau_qua_hai_tien_trinh(may_khach, kh2, vao, phien, dia_ban):
-    po = M.PhienOcr(dia_ban_id=dia_ban.id, ma='ocr_a')
+    po = M.OcrSession(dia_ban_id=dia_ban.id, ma='ocr_a')
     phien.add(po)
     phien.commit()
     a, b = vao('an@gmail.com', quyen={dia_ban.id: 'sua'}), vao('binh@gmail.com', quyen={dia_ban.id: 'sua'})
@@ -90,18 +90,18 @@ def test_dang_lam_hai_tab_het_han_cung_quay_lai_khong_khoa_cheo(phien, engine_th
     P = sessionmaker(bind=engine_thu)
 
     def muc(t):
-        return DL.Muc('An', 3, 'p', 'b', t, t)
+        return DL.Entry('An', 3, 'p', 'b', t, t)
     with P.begin() as p:
         for t in 'abcd':
-            DL.dat(p, 1, 7, t, muc(t))
+            DL.set_entry(p, 1, 7, t, muc(t))
         p.execute(text("UPDATE dang_lam SET luc = luc - interval '1 hour'"))
     p1, p2 = P(), P()
     try:
         for p in (p1, p2):
             p.execute(text("SET LOCAL lock_timeout = '5s'"))
-        DL.dat(p1, 1, 7, 'a', muc('a'))                     # dọn luôn b, c, d (chưa ai giữ)
+        DL.set_entry(p1, 1, 7, 'a', muc('a'))                     # dọn luôn b, c, d (chưa ai giữ)
         xong = threading.Event()
-        t = threading.Thread(target=lambda: (DL.dat(p2, 1, 7, 'b', muc('b')), xong.set()))
+        t = threading.Thread(target=lambda: (DL.set_entry(p2, 1, 7, 'b', muc('b')), xong.set()))
         t.start()
         assert not xong.wait(0.5)                           # b đang bị p1 xóa: chờ p1
         p1.commit()
@@ -110,15 +110,15 @@ def test_dang_lam_hai_tab_het_han_cung_quay_lai_khong_khoa_cheo(phien, engine_th
         t.join(5)
         with P.begin() as p:
             p.execute(text("UPDATE dang_lam SET luc = luc - interval '1 hour'"))
-        DL.dat(p1, 1, 7, 'c', muc('c'))                     # p1 giữ c (mới), dọn a, b
-        DL.dat(p2, 1, 7, 'd', muc('d'))                     # a, b đang bị p1 giữ: bỏ qua, không chờ
+        DL.set_entry(p1, 1, 7, 'c', muc('c'))                     # p1 giữ c (mới), dọn a, b
+        DL.set_entry(p2, 1, 7, 'd', muc('d'))                     # a, b đang bị p1 giữ: bỏ qua, không chờ
         p2.commit()
         p1.commit()
     finally:
         p1.close()
         p2.close()
     with P() as p:
-        assert [m.tab for m in DL.cua_dia_ban(p, 1)] == ['c', 'd']
+        assert [m.tab for m in DL.of_locality(p, 1)] == ['c', 'd']
 
 
 def test_ve_tai_cap_o_tien_trinh_nay_dung_o_tien_trinh_kia_nhieu_lan(may_khach, kh2, vao, du_lieu, kho):  # noqa: F811
@@ -139,18 +139,18 @@ def test_ve_tai_cap_o_tien_trinh_nay_dung_o_tien_trinh_kia_nhieu_lan(may_khach, 
 def test_ve_tai_nhieu_ket_noi_cung_doc_duoc_den_het_han(phien, engine_thu):
     P = sessionmaker(bind=engine_thu)
     with P.begin() as p:
-        ve = VT.cap(p, 'thu', {'a': 1}, 60)
-        cu = VT.cap(p, 'thu', {'a': 2}, -1)
+        ve = VT.issue_ticket(p, 'thu', {'a': 1}, 60)
+        cu = VT.issue_ticket(p, 'thu', {'a': 2}, -1)
 
     def lay():
         with P() as p:
-            return VT.doc(p, ve, 'thu')
+            return VT.read_ticket(p, ve, 'thu')
     assert _song_song(*[lay] * 4) == [{'a': 1}] * 4
     with P() as p:
-        assert VT.doc(p, cu, 'thu') is None and VT.doc(p, ve, 'khac') is None and VT.doc(p, 've-la', 'thu') is None
-        VT.cap(p, 'thu', {}, 60)                # cấp vé mới dọn vé quá hạn của mọi người
+        assert VT.read_ticket(p, cu, 'thu') is None and VT.read_ticket(p, ve, 'khac') is None and VT.read_ticket(p, 've-la', 'thu') is None
+        VT.issue_ticket(p, 'thu', {}, 60)                # cấp vé mới dọn vé quá hạn của mọi người
         p.commit()
-        assert len(p.execute(select(M.VeTai)).scalars().all()) == 2
+        assert len(p.execute(select(M.DownloadTicket)).scalars().all()) == 2
 
 
 def test_gop_so_sanh_o_tien_trinh_nay_ghi_o_tien_trinh_kia(phien, may_khach, kh2, vao, du_lieu, kho, tmp_path):  # noqa: F811
@@ -163,7 +163,7 @@ def test_gop_so_sanh_o_tien_trinh_nay_ghi_o_tien_trinh_kia(phien, may_khach, kh2
     assert tk['tu_gop'] == 1
     k2, duong = kh2(), f'/api/v1/phien-ocr/{po.id}/chia-gop/ghi'
     # lỗi thì kết quả so còn nguyên: phiên đang OCR Ép chạy lại (423) rồi ghi lại được; hai lệnh ghi cùng lúc chỉ một lệnh ghi
-    v = M.Viec(dia_ban_id=db.id, loai='ocr', khoa_trung='ocr:x', trang_thai='dang_lam', tham_so={'phien': po.ma, 'nhom': [], 'force': True, 'bang': BANG})
+    v = M.Job(dia_ban_id=db.id, loai='ocr', khoa_trung='ocr:x', trang_thai='dang_lam', tham_so={'phien': po.ma, 'nhom': [], 'force': True, 'bang': BANG})
     phien.add(v)
     phien.commit()
     ma1 = k2.post(duong, headers=sua, json={'token': token, 'chon': {}}).status_code
@@ -172,7 +172,7 @@ def test_gop_so_sanh_o_tien_trinh_nay_ghi_o_tien_trinh_kia(phien, may_khach, kh2
     ma = _song_song(*[lambda kh=kh: kh.post(duong, headers=sua, json={'token': token, 'chon': {}}).status_code for kh in (may_khach, k2)])
     assert (sorted(ma) if ma1 != 200 else [ma1]) in ([200, 409], [200])
     assert _dong_db(phien, 'HS1#1').gia_tri['H'] == 'TÊN MỚI' and _dong_db(phien, 'HS1#2') is None
-    assert phien.execute(select(M.GopKetQuaSo)).scalars().all() == []
+    assert phien.execute(select(M.MergeLedgerResult)).scalars().all() == []
 
 
 def test_tripod_dien_thoai_o_tien_trinh_nay_may_tinh_o_tien_trinh_kia(may_khach, kh2, vao, dia_ban, kho):
@@ -212,30 +212,30 @@ def test_tripod_lenh_va_dien_thoai_cua_tien_trinh_da_chet_tu_het(phien, engine_t
     P = sessionmaker(bind=engine_thu)
     TP, tb = KT.TP, {'id': 5, 'ten': 'ĐT'}
     with P.begin() as p:
-        KT.bat(p, 1, 7, tb)
-        cu = KT.ra_lenh(p, 1, 7, 'ho_so', {'ho_so_id': 1}, 'x')
+        KT.enable(p, 1, 7, tb)
+        cu = KT.command_out(p, 1, 7, 'ho_so', {'ho_so_id': 1}, 'x')
 
     def hoi():
         with P.begin() as p:
-            return KT.hoi(p, 1, 7, 5)
+            return KT.ask(p, 1, 7, 5)
     assert sorted(l is not None for _, l in _song_song(hoi, hoi, hoi)) == [False, False, True]
     with P() as p, pytest.raises(TP.Capturing):
-        KT.ra_lenh(p, 1, 7, 'ho_so', {}, 'y')
+        KT.command_out(p, 1, 7, 'ho_so', {}, 'y')
     with P.begin() as p:
         p.execute(text("UPDATE tripod SET lenh_luc = lenh_luc - interval '1 minute'"))
-        with pytest.raises(TP.HetHan):
-            KT.lenh_cua(p, cu, 5)
-        moi = KT.ra_lenh(p, 1, 7, 'ho_so', {}, 'y')
-    KT.xong(P, cu, {'muon': 1})                               # kết quả muộn của lệnh cũ không vào lệnh mới
+        with pytest.raises(TP.Expired):
+            KT.command_of(p, cu, 5)
+        moi = KT.command_out(p, 1, 7, 'ho_so', {}, 'y')
+    KT.done(P, cu, {'muon': 1})                               # kết quả muộn của lệnh cũ không vào lệnh mới
     with P.begin() as p:
-        assert KT.ket_qua(p, 1, 7, moi) == (False, None, '', 'ĐT') and KT.ket_qua(p, 1, 7, cu)[0] is False
-        KT.bo(p, moi)
+        assert KT.result(p, 1, 7, moi) == (False, None, '', 'ĐT') and KT.result(p, 1, 7, cu)[0] is False
+        KT.remove_command(p, moi)
         p.execute(text("UPDATE tripod SET lan_cuoi = lan_cuoi - interval '10 seconds'"))
-        assert KT.tom_tat(p, 1, 7)['san_sang'] is False
+        assert KT.summary(p, 1, 7)['san_sang'] is False
         with pytest.raises(TP.NotReady):
-            KT.ra_lenh(p, 1, 7, 'ho_so', {}, 'z')
-        KT.tat(p, 1, 7, 5)
-        assert KT.hoi(p, 1, 7, 5) == (False, None) and KT.tom_tat(p, 1, 7)['thiet_bi'] is None
+            KT.command_out(p, 1, 7, 'ho_so', {}, 'z')
+        KT.disable(p, 1, 7, 5)
+        assert KT.ask(p, 1, 7, 5) == (False, None) and KT.summary(p, 1, 7)['thiet_bi'] is None
 
 
 # ------------------------------------------------------------------------------------------------------------ khóa Google Sheet
@@ -276,16 +276,16 @@ def test_hai_tien_trinh_cung_tao_chi_mot_sheet(phien, engine_thu, nhu_hai_tien_t
         def ban():
             dem.append(dau)
             return dau, lambda: dau.encode()
-        return lambda: BCD.dong_bo_chung(engine_thu, dr, 'banin_thu', 71, 'Xã X', 'Sheet thử', ban)
+        return lambda: BCD.sync_shared(engine_thu, dr, 'banin_thu', 71, 'Xã X', 'Sheet thử', ban)
     ids = _song_song(dua('a'), dua('a'), dua('a'), dua('a'))
     (id_s, f), = dr.sheet()
     assert set(ids) == {id_s} and dr.so_tai_len == 1 and f['du_lieu'] == b'a' and len(dem) == 4
     _song_song(dua('b'), dua('b'))
     (_, f), = dr.sheet()
     assert f['du_lieu'] == b'b' and dr.so_tai_len == 2
-    assert BCD.co_sheet(engine_thu, dr, 'banin_thu', 71) and not BCD.co_sheet(engine_thu, dr, 'banin_thu', 72)
+    assert BCD.has_sheet(engine_thu, dr, 'banin_thu', 71) and not BCD.has_sheet(engine_thu, dr, 'banin_thu', 72)
     # hai loại Sheet của một xã tạo cùng lúc: một thư mục "0. Bảng theo dõi"
-    _song_song(*[lambda k=k: BCD.dong_bo_chung(engine_thu, dr, k, 73, 'Xã Y', k, lambda: ('d', lambda: b'd')) for k in ('banin_l1', 'banin_l2')])
+    _song_song(*[lambda k=k: BCD.sync_shared(engine_thu, dr, k, 73, 'Xã Y', k, lambda: ('d', lambda: b'd')) for k in ('banin_l1', 'banin_l2')])
     assert len([1 for t in dr.tep.values() if t['name'] == 'Xã Y']) == 1
 
 
@@ -293,7 +293,7 @@ def test_ban_nho_sheet_qua_han_thi_tim_lai_tren_drive(phien, engine_thu):
     dr = GiaDrive()
 
     def dua():
-        return BCD.dong_bo_chung(engine_thu, dr, 'banin_thu', 74, 'Xã X', 'S', lambda: ('a', lambda: b'a'))
+        return BCD.sync_shared(engine_thu, dr, 'banin_thu', 74, 'Xã X', 'S', lambda: ('a', lambda: b'a'))
     id_s = dua()
     dr.tep[id_s]['trashed'] = True                          # người dùng bỏ Sheet vào thùng rác
     assert dua() == id_s                                    # bản nhớ còn hạn
@@ -305,9 +305,9 @@ def test_ban_nho_sheet_qua_han_thi_tim_lai_tren_drive(phien, engine_thu):
 def test_hai_tien_trinh_cung_chia_se_mot_thu(phien, engine_thu):
     dr = DriveCham()
     id_s = dr.create({'name': 's', 'mimeType': BCD.MIME_SHEET})['id']
-    kq = _song_song(*[lambda: BCD.them_nguoi_xem(engine_thu, dr, id_s, 'x@gmail.com', True)] * 3)
+    kq = _song_song(*[lambda: BCD.add_viewer(engine_thu, dr, id_s, 'x@gmail.com', True)] * 3)
     assert sorted(kq) == [False, False, True] and dr.thu == [(id_s, 'x@gmail.com')]
-    assert sorted(_song_song(*[lambda: BCD.bo_nguoi_xem(engine_thu, dr, id_s, 'x@gmail.com')] * 2)) == [False, True]
+    assert sorted(_song_song(*[lambda: BCD.remove_viewer(engine_thu, dr, id_s, 'x@gmail.com')] * 2)) == [False, True]
     assert [p['emailAddress'] for p in dr.tep[id_s]['quyen']] == [CHU]
 
 
@@ -321,15 +321,15 @@ def _giet(engine, kn):
 
 def test_khoa_nha_khi_loi_va_khi_tien_trinh_giu_chet(engine_thu):
     with pytest.raises(ZeroDivisionError):
-        with KC.giu(engine_thu, 'thu', 1):
+        with KC.keep(engine_thu, 'thu', 1):
             1 / 0  # noqa: B018 — cố ý ném lỗi trong khối giữ khóa
     vao_duoc = threading.Event()
 
     def ke_tiep():
-        with KC.giu(engine_thu, 'thu', 1):
+        with KC.keep(engine_thu, 'thu', 1):
             vao_duoc.set()
     with pytest.raises(Exception):                          # noqa: B017 — kết nối bị cắt: câu kế tiếp của bên giữ báo lỗi
-        with KC.giu(engine_thu, 'thu', 1) as kn:
+        with KC.keep(engine_thu, 'thu', 1) as kn:
             t = threading.Thread(target=ke_tiep)
             t.start()
             assert not vao_duoc.wait(0.3)
@@ -337,20 +337,20 @@ def test_khoa_nha_khi_loi_va_khi_tien_trinh_giu_chet(engine_thu):
             assert vao_duoc.wait(5)                         # khóa nhả theo kết nối, không chờ bên giữ
             kn.execute(text('SELECT 1'))
     t.join(5)
-    assert KC.so('a', 1) != KC.so('a', 2) and KC.so('nen') == int.from_bytes(hashlib.sha256(b'banin:nen').digest()[:8], 'big', signed=True)
+    assert KC.lock_number('a', 1) != KC.lock_number('a', 2) and KC.lock_number('nen') == int.from_bytes(hashlib.sha256(b'banin:nen').digest()[:8], 'big', signed=True)
 
 
 def test_luong_nen_chi_mot_tien_trinh_va_thay_khi_tien_trinh_giu_chet(engine_thu, app_thu, monkeypatch, request):
-    a, b = KC.MotMinh(engine_thu, 'thu_nen'), KC.MotMinh(engine_thu, 'thu_nen')
+    a, b = KC.Alone(engine_thu, 'thu_nen'), KC.Alone(engine_thu, 'thu_nen')
     try:
-        assert [a.la_minh(), b.la_minh(), a.la_minh(), b.la_minh()] == [True, False, True, False]
+        assert [a.is_alone(), b.is_alone(), a.is_alone(), b.is_alone()] == [True, False, True, False]
         _giet(engine_thu, a._connection)                            # a mất kết nối: b thay, a thôi
-        assert [b.la_minh(), a.la_minh(), b.la_minh()] == [True, False, True]
-        b.nha()
-        assert sum(_song_song(a.la_minh, b.la_minh)) == 1
+        assert [b.is_alone(), a.is_alone(), b.is_alone()] == [True, False, True]
+        b.release()
+        assert sum(_song_song(a.is_alone, b.is_alone)) == 1
     finally:
-        a.nha()
-        b.nha()
+        a.release()
+        b.release()
 
 
 @pytest.mark.chi_python('chạy thẳng vòng của luồng nền')
@@ -360,13 +360,13 @@ def test_vong_nen_chi_chay_khi_giu_khoa(app_thu, monkeypatch):
     class Dung(BaseException):
         pass
     cac = (lich_bao_cao_ngay, phan_loai_sheet, so_theo_doi_sheet)
-    khac = KC.MotMinh(app_thu.state.engine, 'nen')
+    khac = KC.Alone(app_thu.state.engine, 'nen')
     for giu, mong in ((khac, 0), (None, 1)):
         if giu is not None:
-            assert giu.la_minh()
+            assert giu.is_alone()
         for mod in cac:
             lan, ngu = [], []
-            monkeypatch.setattr(mod, 'chay_mot_luot', lan.append)
+            monkeypatch.setattr(mod, 'run_one_pass', lan.append)
 
             def nghi(_, ngu=ngu):
                 ngu.append(1)
@@ -374,11 +374,11 @@ def test_vong_nen_chi_chay_khi_giu_khoa(app_thu, monkeypatch):
                     raise Dung
             monkeypatch.setattr(mod.time, 'sleep', nghi)
             with pytest.raises(Dung):
-                (mod._vong if mod is so_theo_doi_sheet else mod._loop)(app_thu)
+                (mod._loop if mod is so_theo_doi_sheet else mod._loop)(app_thu)
             monkeypatch.undo()
             assert len(lan) == mong, mod.__name__
-        khac.nha()
-    app_thu.state.nen.nha()
+        khac.release()
+    app_thu.state.background_lock.release()
 
 
 # ------------------------------------------------------------------------------------------------------------ luồng sự kiện, tuyến nhận tệp
@@ -425,7 +425,7 @@ def test_nhieu_luong_su_kien_mo_cung_luc_tuyen_khac_van_tra_loi(phien, app_thu, 
         _cho(lambda: _dang_trong_giao_dich(engine_thu) == 0)                    # đang mở mà không giữ giao dịch nào
         for i in range(3):
             with sessionmaker(bind=engine_thu).begin() as p:
-                dong_bo.phat(p, 'them', 'thu', i, dia_ban.id)
+                dong_bo.emit(p, 'them', 'thu', i, dia_ban.id)
         for s in ds:
             nd = _doc_toi(s, b'"doi_tuong_id": "2"')
             thu_tu = [json.loads(d[6:])['doi_tuong_id'] for d in nd.decode().splitlines() if d.startswith('data: ')]
@@ -489,6 +489,6 @@ def test_tuyen_nhan_tep_khong_giu_ket_noi_va_ngat_giua_chung_khong_500(phien, ap
     r = may_khach.put(duong[0], headers=h, content=b'x' * 1000)
     assert r.status_code == 200 and r.json()['moi'] is True, r.text
     assert may_khach.put(duong[2], headers=h, content=b'PK-gia').status_code == 200
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.doi_tuong == 'tep_dia_ban')).scalar_one()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.doi_tuong == 'tep_dia_ban')).scalar_one()
     assert nk.nguoi_dung_id is not None and nk.email == 'a@gmail.com'           # ngữ cảnh lịch sử còn sau khi trả kết nối
-    assert phien.execute(select(M.TepTaiLen)).scalars().all()
+    assert phien.execute(select(M.UploadedFile)).scalars().all()

@@ -21,9 +21,9 @@ from .conftest import HTTP
 def goi_y(gia_lap, app_thu):
     """RapidOCR giả: read_code trả mã đặt sẵn, đếm số lần gọi; bật máy chủ đọc mã bìa (conftest tắt sẵn)."""
     if not HTTP:
-        app_thu.state.doc_ma_bia = True
-    gia_lap.dat('doc_ma', ma='AB 12345678', can_kiem=False, ung_vien=['AB 12345678'], ly_do='')
-    return gia_lap.cac_lan('doc_ma'), gia_lap
+        app_thu.state.read_cover_code = True
+    gia_lap.dat('read_code', ma='AB 12345678', can_kiem=False, ung_vien=['AB 12345678'], ly_do='')
+    return gia_lap.cac_lan('read_code'), gia_lap
 
 
 def _hs(kh, h, id_):
@@ -116,16 +116,16 @@ def test_trang_gt_xoay_dung_chieu_va_lam_ro(may_khach, nv, dia_ban, goi_y, kho, 
     t = _trang_hs(may_khach, nv, hs['id'], tra['trang']['id'])
     assert t['xoay'] == 180 and t['goc'] is None
     assert _hs(may_khach, nv, hs['id'])['rev'] > tra['rev']                      # việc nền ghi xoay → tăng rev, báo trang đang mở
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'tu_do_gt').order_by(M.NhatKy.id.desc())).scalars().first()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'tu_do_gt').order_by(M.AuditLog.id.desc())).scalars().first()
     assert nk.sau == {'trang': t['id'], 'xoay_tu_do': 180} and nk.nguoi_dung_id is None
-    assert len(list((kho.goc / TN.THU_MUC_LAM_RO).rglob('*.jpg'))) == 1
+    assert len(list((kho.root / TN.FOLDER_SHARPEN).rglob('*.jpg'))) == 1
     duong = f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}'
     hien = may_khach.get(f'{duong}/anh', headers=nv).content
     goc = may_khach.get(f'{duong}/anh?nan=false', headers=nv).content
     assert Image.open(io.BytesIO(hien)).size == Image.open(io.BytesIO(goc)).size == (1012, 638) and hien != goc
     t2 = _trang(may_khach, nv, hs['id'], 'GT', op='op-t-0002').json()['trang']          # ảnh 1600 × 1200 một màu: không phải thẻ
     t2 = _trang_hs(may_khach, nv, hs['id'], t2['id'])
-    assert t2['xoay'] == 0 and t2['goc'] is None and len(list((kho.goc / TN.THU_MUC_LAM_RO).rglob('*.jpg'))) == 1
+    assert t2['xoay'] == 0 and t2['goc'] is None and len(list((kho.root / TN.FOLDER_SHARPEN).rglob('*.jpg'))) == 1
 
 
 def test_trang_gt_nguyen_khung_tu_do_the_chay_nen(may_khach, nv, dia_ban, goi_y, kho):
@@ -138,11 +138,11 @@ def test_trang_gt_nguyen_khung_tu_do_the_chay_nen(may_khach, nv, dia_ban, goi_y,
     tra = _trang(may_khach, nv, hs['id'], 'GT', op='op-n-0001', anh=jpg).json()['trang']
     assert tra['goc'] is None
     t = _trang_hs(may_khach, nv, hs['id'], tra['id'])
-    assert t['goc'] and len(list((kho.goc / TN.THU_MUC_LAM_RO).rglob('*.jpg'))) == 1
+    assert t['goc'] and len(list((kho.root / TN.FOLDER_SHARPEN).rglob('*.jpg'))) == 1
     from PIL import Image
     import io
     hien = may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}/anh', headers=nv).content
-    assert TN._la_the(*Image.open(io.BytesIO(hien)).size)                      # trang hiện ra là tấm thẻ đã nắn + làm rõ
+    assert TN._is_card(*Image.open(io.BytesIO(hien)).size)                      # trang hiện ra là tấm thẻ đã nắn + làm rõ
 
 
 @pytest.mark.parametrize('doc', [False, True])
@@ -161,7 +161,7 @@ def test_trang_gt_pdf_camscanner_giu_ca_the(may_khach, nv, dia_ban, kho, doc):
     assert t['goc'] and min(g[truc] for g in t['goc']) < 0.02 and max(g[truc] for g in t['goc']) > 0.98
     assert (t['xoay'] in (90, 270)) if doc else t['xoay'] == 0
     hien = Image.open(io.BytesIO(may_khach.get(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}/anh', headers=nv).content))
-    assert TN._la_the(*hien.size) and hien.size[0] > hien.size[1]
+    assert TN._is_card(*hien.size) and hien.size[0] > hien.size[1]
 
 
 @pytest.mark.chi_python('giữ lại việc nền (monkeypatch xu_ly_gt_nen) rồi tự chạy sau')
@@ -171,7 +171,7 @@ def test_trang_gt_nen_bo_ket_qua_khi_da_chinh(may_khach, nv, dia_ban, kho, app_t
     from tests.test_cccd_don import _chup, _the_ve
     jpg, _ = _chup(_the_ve('sau'), nghieng=(10, -8, 7))
     hen = []
-    monkeypatch.setattr(TN, 'xu_ly_gt_nen', lambda *a: hen.append(a))           # giữ việc nền lại, tự chạy sau
+    monkeypatch.setattr(TN, 'process_gt_background', lambda *a: hen.append(a))           # giữ việc nền lại, tự chạy sau
     hs = _tao(may_khach, nv, dia_ban.id)
     t = _trang(may_khach, nv, hs['id'], 'GT', op='op-b-0001', anh=jpg).json()['trang']
     monkeypatch.undo()
@@ -179,11 +179,11 @@ def test_trang_gt_nen_bo_ket_qua_khi_da_chinh(may_khach, nv, dia_ban, kho, app_t
     goc = [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]
     assert may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}/nan', headers=nv, json={'goc': goc}).status_code == 200
     rev = _hs(may_khach, nv, hs['id'])['rev']
-    TN.xu_ly_gt_nen(*hen[0])
+    TN.process_gt_background(*hen[0])
     sau = _hs(may_khach, nv, hs['id'])
     assert sau['rev'] == rev and sau['trang'][0]['goc'] == goc
     may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}', headers=nv)
-    TN.xu_ly_gt_nen(*hen[0])                                                     # trang đã xóa: không lỗi, không ghi
+    TN.process_gt_background(*hen[0])                                                     # trang đã xóa: không lỗi, không ghi
     assert _hs(may_khach, nv, hs['id'])['rev'] == rev + 1
 
 
@@ -196,7 +196,7 @@ def test_may_chu_tu_do_goc_khi_nhan_trang(may_khach, nv, dia_ban, goi_y, phien):
     t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001', anh=_anh([NGHIENG])).json()['trang']
     assert t['goc'] and t['goc_hien'] == t['goc']
     assert all(abs(g[0] - x / 1874) < 0.03 and abs(g[1] - y / 2499) < 0.03 for g, (x, y) in zip(t['goc'], NGHIENG))
-    nk = phien.execute(select(M.NhatKy).where(M.NhatKy.hanh_dong == 'them_trang').order_by(M.NhatKy.id.desc())).scalars().first()
+    nk = phien.execute(select(M.AuditLog).where(M.AuditLog.hanh_dong == 'them_trang').order_by(M.AuditLog.id.desc())).scalars().first()
     assert nk.sau['goc_tu_do'] == t['goc']
     duong = f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}'
     from PIL import Image
@@ -220,13 +220,13 @@ def test_may_chu_doc_ma_bia(may_khach, nv, dia_ban, goi_y, app_thu, kho):
     _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0002')
     assert len(goi) == 1                               # trang GCN 2: bìa không đổi
     # đọc không chắc → cần kiểm; kết quả của bìa cũ (bia_rev lệch) bị bỏ
-    gia.dat('doc_ma', ma='CD 22222222', can_kiem=True, ly_do='mot_phieu', ung_vien=['CD 22222222', 'CD 22222223'])
+    gia.dat('read_code', ma='CD 22222222', can_kiem=True, ly_do='mot_phieu', ung_vien=['CD 22222222', 'CD 22222223'])
     t1 = x['trang'][0]
     may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/trang', headers=nv, data={'loai': 'GCN', 'thay': str(t1['id']), 'op': 'op-g-0003'},
                    files={'anh': ('b.jpg', _jpeg((90, 90, 90)), 'image/jpeg')})
     x = _hs(may_khach, nv, hs['id'])
     assert x['ma'] == 'CD 22222222' and x['can_kiem'] and x['ly_do_kiem'] == 'mot_phieu' and x['ma_ung_vien'][1] == 'CD 22222223'
-    TN.doc_bia_nen(app_thu.state.nha_may_phien, kho, hs['id'], x['bia_rev'] - 1)
+    TN.read_cover_background(app_thu.state.session_factory, kho, hs['id'], x['bia_rev'] - 1)
     assert len(goi) == 2
     # người gõ mã → bìa đổi sau đó không đè mã
     may_khach.put(f'/api/v1/tiep-nhan/{hs["id"]}/ma', headers=nv, json={'ma': 'EF 33333333', 'boi': 'tay'})
@@ -237,7 +237,7 @@ def test_may_chu_doc_ma_bia(may_khach, nv, dia_ban, goi_y, app_thu, kho):
 
 def _viec_bia(phien, hs_id):
     phien.expire_all()
-    return phien.execute(select(M.Viec).where(M.Viec.loai == TN.LOAI_VIEC_BIA, M.Viec.khoa_trung == TN.khoa_doc_bia(hs_id))).scalars().all()
+    return phien.execute(select(M.Job).where(M.Job.loai == TN.JOB_KIND_COVER, M.Job.khoa_trung == TN.read_cover_lock(hs_id))).scalars().all()
 
 
 @pytest.mark.chi_python('tự điều khiển máy làm việc của máy chủ (trung_tam/lam_viec.py) trong tiến trình test')
@@ -247,8 +247,8 @@ def test_doc_ma_bia_la_viec_trong_hang_khoi_dong_lai_van_doc(may_khach, nv, dia_
     from trung_tam import lam_viec
     from trung_tam import viec as V
     goi, _ = goi_y
-    app_thu.state.tu_lam_doc_bia = False
-    nm = app_thu.state.nha_may_phien
+    app_thu.state.auto_cover_read = False
+    nm = app_thu.state.session_factory
     hs = _tao(may_khach, nv, dia_ban.id)
     t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001').json()['trang']
     vs = _viec_bia(phien, hs['id'])
@@ -260,14 +260,14 @@ def test_doc_ma_bia_la_viec_trong_hang_khoi_dong_lai_van_doc(may_khach, nv, dia_
     assert len(_viec_bia(phien, hs['id'])) == 1
     # máy làm việc nhận việc rồi chết giữa lúc đọc; API khởi động lại
     with nm.begin() as p:
-        assert V.nhan(p, None, lam_viec.LAN_NGAN).loai == TN.LOAI_VIEC_BIA
+        assert V.receive(p, None, lam_viec.SHORT_LANE).loai == TN.JOB_KIND_COVER
     khoi_dong_lai()
     with nm.begin() as p:
-        p.execute(update(M.Viec).where(M.Viec.loai == TN.LOAI_VIEC_BIA).values(han_thue=func.now() - timedelta(seconds=1)))
-    assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+        p.execute(update(M.Job).where(M.Job.loai == TN.JOB_KIND_COVER).values(han_thue=func.now() - timedelta(seconds=1)))
+    assert lam_viec.run_one_job(nm, kho, all_kind=lam_viec.SHORT_LANE) == 'xong'
     x = _hs(may_khach, nv, hs['id'])
     assert len(goi) == 1 and x['ma'] == 'AB 12345678' and x['ma_nguon'] == 'rapidocr' and _viec_bia(phien, hs['id']) == []
-    assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) is None
+    assert lam_viec.run_one_job(nm, kho, all_kind=lam_viec.SHORT_LANE) is None
 
 
 @pytest.mark.chi_python('tự điều khiển máy làm việc của máy chủ (trung_tam/lam_viec.py) trong tiến trình test')
@@ -276,8 +276,8 @@ def test_bia_doi_trong_luc_doc_thi_xep_them_luot(may_khach, nv, dia_ban, goi_y, 
     việc tự xếp thêm một lượt — lượt đó đọc bìa mới."""
     from trung_tam import lam_viec
     goi, gia = goi_y
-    app_thu.state.tu_lam_doc_bia = False
-    nm = app_thu.state.nha_may_phien
+    app_thu.state.auto_cover_read = False
+    nm = app_thu.state.session_factory
     hs = _tao(may_khach, nv, dia_ban.id)
     t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001').json()['trang']
     gy = TN.mod('goi_y_ma')
@@ -291,17 +291,17 @@ def test_bia_doi_trong_luc_doc_thi_xep_them_luot(may_khach, nv, dia_ban, goi_y, 
             assert [v.trang_thai for v in _viec_bia(phien, hs['id'])] == ['dang_lam']
         return doc_cu(anh, *a, **k)
     monkeypatch.setattr(gy, 'read_code', doc_va_doi_bia)
-    assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    assert lam_viec.run_one_job(nm, kho, all_kind=lam_viec.SHORT_LANE) == 'xong'
     assert len(goi) == 1 and _hs(may_khach, nv, hs['id'])['ma'] is None        # kết quả của bìa cũ bị bỏ
     assert [v.trang_thai for v in _viec_bia(phien, hs['id'])] == ['cho']
-    gia.dat('doc_ma', ma='CD 22222222', can_kiem=False, ung_vien=['CD 22222222'], ly_do='')
-    assert lam_viec.lam_mot_viec(nm, kho, cac_loai=lam_viec.LAN_NGAN) == 'xong'
+    gia.dat('read_code', ma='CD 22222222', can_kiem=False, ung_vien=['CD 22222222'], ly_do='')
+    assert lam_viec.run_one_job(nm, kho, all_kind=lam_viec.SHORT_LANE) == 'xong'
     assert len(goi) == 2 and _hs(may_khach, nv, hs['id'])['ma'] == 'CD 22222222' and _viec_bia(phien, hs['id']) == []
 
 
 def test_khoanh_vung_doc_ma(may_khach, nv, dia_ban, goi_y, gia_lap):
-    gia_lap.dat('doc_ma_vung', ma='GH 44444444', ung_vien=['GH 44444444'])
-    vung = gia_lap.cac_lan('doc_ma_vung', json.loads)
+    gia_lap.dat('read_code_region', ma='GH 44444444', ung_vien=['GH 44444444'])
+    vung = gia_lap.cac_lan('read_code_region', json.loads)
     hs = _tao(may_khach, nv, dia_ban.id)
     t = _trang(may_khach, nv, hs['id'], 'GCN', op='op-g-0001').json()['trang']
     duong = f'/api/v1/tiep-nhan/{hs["id"]}/trang/{t["id"]}/doc-vung'
@@ -327,10 +327,10 @@ def _dang_chup_du(kh, h, db_id, ma):
     return hs
 
 
-def _lui_gio(phien, id_, giay=TN.YEN_GIAY + 5):
+def _lui_gio(phien, id_, giay=TN.QUIET_SECONDS + 5):
     """Như thể trang cuối nhận từ `giay` giây trước."""
-    phien.execute(update(M.TnTrang).where(M.TnTrang.ho_so_id == id_).values(tao_luc=M.TnTrang.tao_luc - timedelta(seconds=giay)))
-    phien.execute(update(M.TnHoSo).where(M.TnHoSo.id == id_).values(tao_luc=M.TnHoSo.tao_luc - timedelta(seconds=giay)))
+    phien.execute(update(M.IntakePage).where(M.IntakePage.ho_so_id == id_).values(tao_luc=M.IntakePage.tao_luc - timedelta(seconds=giay)))
+    phien.execute(update(M.IntakeDossier).where(M.IntakeDossier.id == id_).values(tao_luc=M.IntakeDossier.tao_luc - timedelta(seconds=giay)))
     phien.commit()
 
 
@@ -345,7 +345,7 @@ def test_chuyen_ho_so_dang_chup_khong_can_hoan_tat(may_khach, nv, dia_ban, phien
     assert theo[moi['id']]['dang_nhan'] and ds['chuyen_ngay'] == 1 and ds['tong']['dang_chup'] == 1
     kq = _chuyen(may_khach, nv, dia_ban.id, ds['ngay'])
     assert [(r['id'], r['ket_qua']) for r in kq['ket_qua']] == [(cu['id'], 'da_chuyen')]
-    h = phien.get(M.TnHoSo, cu['id'])
+    h = phien.get(M.IntakeDossier, cu['id'])
     phien.refresh(h)
     assert h.hoan_tat_luc is not None
     assert _hs(may_khach, nv, moi['id'])['trang_thai'] == 'dang_chup'
@@ -357,17 +357,17 @@ def test_chuyen_ho_so_dang_chup_khong_can_hoan_tat(may_khach, nv, dia_ban, phien
 def test_dien_thoai_gui_them_vao_ho_so_da_chuyen_tu_thu_hoi(may_khach, nv, dia_ban, phien, goi_y):
     hs = _dang_chup_du(may_khach, nv, dia_ban.id, 'AB 40000001')
     _lui_gio(phien, hs['id'])
-    kq = _chuyen(may_khach, nv, dia_ban.id, TN.hom_nay().isoformat())
+    kq = _chuyen(may_khach, nv, dia_ban.id, TN.today().isoformat())
     vid = kq['viec'][0]['id']
     assert _trang(may_khach, nv, hs['id'], 'GT', op='op-them-000001').status_code == 200
     x = _hs(may_khach, nv, hs['id'])
     assert x['trang_thai'] == 'dang_chup' and x['dang_nhan'] and x['so_trang']['GT'] == 3 and x['chuyen']['thu_hoi']['bo_khoi_viec']
-    v = phien.get(M.Viec, vid)
+    v = phien.get(M.Job, vid)
     phien.refresh(v)
     assert v.trang_thai == 'huy'                         # hồ sơ duy nhất của việc OCR đã bỏ ra
     # điện thoại xóa trang của hồ sơ đã chuyển: cũng tự thu hồi
     _lui_gio(phien, hs['id'])
-    _chuyen(may_khach, nv, dia_ban.id, TN.hom_nay().isoformat())
+    _chuyen(may_khach, nv, dia_ban.id, TN.today().isoformat())
     gt = [t['id'] for t in _hs(may_khach, nv, hs['id'])['trang'] if t['loai'] == 'GT'][-1]
     assert may_khach.delete(f'/api/v1/tiep-nhan/{hs["id"]}/trang/{gt}', headers=nv).status_code == 200
     assert _hs(may_khach, nv, hs['id'])['trang_thai'] == 'dang_chup'
@@ -382,7 +382,7 @@ def test_thu_hoi_chi_nguoi_gui_hoac_quan_tri_vien(may_khach, vao, nv, dia_ban, p
     b = vao('b@gmail.com', quyen={dia_ban.id: 'sua'}, thiet_bi={'ten': 'Điện thoại B', 'loai': 'android'})
     hs = _dang_chup_du(may_khach, nv, dia_ban.id, 'AB 40000009')
     _lui_gio(phien, hs['id'])
-    _chuyen(may_khach, b, dia_ban.id, TN.hom_nay().isoformat())             # b chuyển hồ sơ của nv được
+    _chuyen(may_khach, b, dia_ban.id, TN.today().isoformat())             # b chuyển hồ sơ của nv được
     r = may_khach.post(f'/api/v1/tiep-nhan/{hs["id"]}/thu-hoi', headers=b, json={})
     assert r.status_code == 403 and r.json()['ma'] == 'khong_du_quyen'
     r = _trang(may_khach, b, hs['id'], 'GT', op='op-b-thu-000001')
@@ -402,7 +402,7 @@ def test_thu_hoi_khi_viec_ocr_con_cho(may_khach, nv, dia_ban, phien, goi_y):
     r = may_khach.post(f'/api/v1/tiep-nhan/{a["id"]}/thu-hoi', headers=nv, json={})
     assert r.status_code == 200, r.text
     assert r.json()['trang_thai'] == 'cho_chuyen' and r.json()['chuyen']['thu_hoi']['bo_khoi_viec']
-    v = phien.get(M.Viec, vid)
+    v = phien.get(M.Job, vid)
     phien.refresh(v)
     assert [h['id'] for h in v.tham_so['ho_so']] == [b['id']] and v.trang_thai == 'cho'
     may_khach.post(f'/api/v1/tiep-nhan/{b["id"]}/thu-hoi', headers=nv, json={})
@@ -415,46 +415,46 @@ def test_thu_hoi_khi_viec_ocr_con_cho(may_khach, nv, dia_ban, phien, goi_y):
 
 def test_thu_hoi_ho_so_da_ocr_go_ket_qua(may_khach, nv, dia_ban, phien, goi_y):
     from trung_tam import may_tho
-    config = TN.loi()[0]
+    config = TN.error()[0]
     a = _tao(may_khach, nv, dia_ban.id)
     x = _du(may_khach, nv, a['id'], ma='AB 10000001')
     vid = _chuyen(may_khach, nv, dia_ban.id, x['ngay'])['viec'][0]['id']
-    v = phien.get(M.Viec, vid)
-    assert may_tho.chuan_hoa_viec_ocr(phien, v)              # máy thợ nhận: PDF vào hồ sơ quét của thôn
+    v = phien.get(M.Job, vid)
+    assert may_tho.normalize_ocr_job(phien, v)              # máy thợ nhận: PDF vào hồ sơ quét của thôn
     v.trang_thai = 'dang_lam'
     phien.commit()
     r = may_khach.post(f'/api/v1/tiep-nhan/{a["id"]}/thu-hoi', headers=nv, json={})
     assert r.status_code == 409 and r.json()['ma'] == 'dang_ocr'
     v.trang_thai = 'xong'
-    po = M.PhienOcr(dia_ban_id=dia_ban.id, ma=config.ocr_session_of('Thôn Một'), manifest={
+    po = M.OcrSession(dia_ban_id=dia_ban.id, ma=config.ocr_session_of('Thôn Một'), manifest={
         'don_vi': 'Thôn Một', 'files': [{'duong_dan': 'AB 10000001/AB 10000001 - GCN.pdf', 'ten_file': 'AB 10000001 - GCN.pdf',
                                          'ma_ho_so': 'AB 10000001'},
                                         {'duong_dan': 'XY 9/XY 9 - GCN.pdf', 'ten_file': 'XY 9 - GCN.pdf', 'ma_ho_so': 'XY 9'}]})
     phien.add(po)
     phien.flush()
-    phien.add_all([M.HoSo(phien_ocr_id=po.id, ma='AB 10000001', ket_qua={'ma': 'AB 10000001'}),
-                   M.HoSo(phien_ocr_id=po.id, ma='XY 9', ket_qua={}),
-                   M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='AB 10000001#1', ma_ho_so='AB 10000001'),
-                   M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='AB 10000001#2', ma_ho_so='AB 10000001',
+    phien.add_all([M.Dossier(phien_ocr_id=po.id, ma='AB 10000001', ket_qua={'ma': 'AB 10000001'}),
+                   M.Dossier(phien_ocr_id=po.id, ma='XY 9', ket_qua={}),
+                   M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='AB 10000001#1', ma_ho_so='AB 10000001'),
+                   M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='AB 10000001#2', ma_ho_so='AB 10000001',
                                 trang_thai='Đã kiểm', ghi_chu='người kiểm ghi'),
-                   M.RaSoatDong(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='XY 9#1', ma_ho_so='XY 9')])
+                   M.ReviewRow(phien_ocr_id=po.id, bang='ra_soat.xlsx', ma_dong='XY 9#1', ma_ho_so='XY 9')])
     phien.commit()
     from trung_tam import ho_so_quet as HQ
-    assert any(d.startswith('AB 10000001/') for d in HQ.doc(phien, dia_ban.id, 'gcn', 'Thôn Một'))
+    assert any(d.startswith('AB 10000001/') for d in HQ.read(phien, dia_ban.id, 'gcn', 'Thôn Một'))
     r = may_khach.post(f'/api/v1/tiep-nhan/{a["id"]}/thu-hoi', headers=nv, json={})
     assert r.status_code == 200, r.text
     th = r.json()['chuyen']['thu_hoi']
     assert r.json()['trang_thai'] == 'cho_chuyen' and th['phien'] == [{'phien': po.ma, 'so_dong': 2}] and th['ho_so_quet']['bo'] == 2
     phien.expire_all()
-    dong = {d.ma_dong: d for d in phien.execute(select(M.RaSoatDong).where(M.RaSoatDong.phien_ocr_id == po.id)).scalars()}
+    dong = {d.ma_dong: d for d in phien.execute(select(M.ReviewRow).where(M.ReviewRow.phien_ocr_id == po.id)).scalars()}
     assert dong['AB 10000001#1'].trang_thai == 'Loại bỏ' and dong['AB 10000001#1'].ghi_chu.startswith('Thu hồi ở trang Tiếp nhận')
     assert dong['AB 10000001#2'].trang_thai == 'Loại bỏ' and dong['AB 10000001#2'].ghi_chu == 'người kiểm ghi'
     assert dong['XY 9#1'].trang_thai == 'Chưa kiểm'
-    ls = phien.execute(select(M.LichSu).where(M.LichSu.phien_ocr_id == po.id, M.LichSu.viec == 'sua')).scalars().all()
+    ls = phien.execute(select(M.History).where(M.History.phien_ocr_id == po.id, M.History.viec == 'sua')).scalars().all()
     assert sorted(x.ma for x in ls) == ['AB 10000001#1', 'AB 10000001#2'] and {x.nguon for x in ls} == {'thu_hoi'}
-    assert [h.ma for h in phien.execute(select(M.HoSo).where(M.HoSo.phien_ocr_id == po.id)).scalars()] == ['XY 9']
-    assert [f['ma_ho_so'] for f in phien.get(M.PhienOcr, po.id).manifest['files']] == ['XY 9']
-    assert not any(d.startswith('AB 10000001/') for d in HQ.doc(phien, dia_ban.id, 'gcn', 'Thôn Một'))
+    assert [h.ma for h in phien.execute(select(M.Dossier).where(M.Dossier.phien_ocr_id == po.id)).scalars()] == ['XY 9']
+    assert [f['ma_ho_so'] for f in phien.get(M.OcrSession, po.id).manifest['files']] == ['XY 9']
+    assert not any(d.startswith('AB 10000001/') for d in HQ.read(phien, dia_ban.id, 'gcn', 'Thôn Một'))
     kq = _chuyen(may_khach, nv, dia_ban.id, x['ngay'])                 # chuyển lại cùng mã: không trùng
     assert kq['ket_qua'][0]['ket_qua'] == 'da_chuyen'
 
@@ -471,21 +471,21 @@ def test_don_anh_cu(may_khach, nv, dia_ban, phien, kho, goi_y):
     _chuyen(may_khach, nv, dia_ban.id, x['ngay'])
     _trang(may_khach, nv, c['id'], 'GCN', op='op-c-0001', anh=_jpeg((1, 2, 3)))
     may_khach.delete(f'/api/v1/tiep-nhan/{c["id"]}', headers=nv)
-    cu = TN.hom_nay() - timedelta(days=40)
-    phien.execute(update(M.TnHoSo).where(M.TnHoSo.id.in_([a['id'], c['id']])).values(ngay=cu))
+    cu = TN.today() - timedelta(days=40)
+    phien.execute(update(M.IntakeDossier).where(M.IntakeDossier.id.in_([a['id'], c['id']])).values(ngay=cu))
     phien.commit()
-    sha_a = {t.tep_id: phien.get(M.Tep, t.tep_id).sha256 for t in phien.execute(select(M.TnTrang).where(M.TnTrang.ho_so_id == a['id'])).scalars()}
+    sha_a = {t.tep_id: phien.get(M.FileRecord, t.tep_id).sha256 for t in phien.execute(select(M.IntakePage).where(M.IntakePage.ho_so_id == a['id'])).scalars()}
     r = may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/don-anh', headers=nv, json={})
     assert r.status_code == 200, r.text
     assert r.json()['ho_so'] == 2 and r.json()['trang'] == 5               # a: 2 GCN + 2 GT, c: 1 GCN; b (hôm nay) giữ
     assert r.json()['tep_xoa'] == 3                                          # 2 GT của a còn được b dùng → giữ
-    giu = {s for s in sha_a.values() if kho.co(s)}
+    giu = {s for s in sha_a.values() if kho.has_file(s)}
     assert len(giu) == 2
     ha = _hs(may_khach, nv, a['id'])
     assert ha['trang'] == [] and ha['chuyen']['don_anh'] and ha['chuyen']['tep']                        # PDF đã ghép vẫn ghi
     assert _hs(may_khach, nv, b['id'])['so_trang'] == {'GCN': 2, 'GT': 2}
     assert may_khach.post(f'/api/v1/tiep-nhan/{a["id"]}/thu-hoi', headers=nv, json={}).json()['ma'] == 'da_don_anh'
-    tuong_lai = (TN.hom_nay() + timedelta(days=1)).isoformat()
+    tuong_lai = (TN.today() + timedelta(days=1)).isoformat()
     assert may_khach.post(f'/api/v1/dia-ban/{dia_ban.id}/tiep-nhan/don-anh', headers=nv, json={'truoc_ngay': tuong_lai}).status_code == 422
 
 
@@ -554,7 +554,7 @@ def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, ap
     if not HTTP:                                       # thứ tự trong máy chủ: chỉ xem được trong tiến trình
         gy = TN.mod('goi_y_ma')
         doc_cu = gy.read_code
-        nha_may = app_thu.state.nha_may_phien
+        nha_may = app_thu.state.session_factory
 
         def con_cho():                                 # lệnh còn mà chưa báo xong
             with nha_may() as p:
@@ -607,8 +607,8 @@ def test_tripod_may_tinh_ra_lenh_dien_thoai_chup(may_khach, vao, nv, dia_ban, ap
     assert may_khach.post(f'{duong}/tat', headers=dt2).json() == {'ok': True}
     # nhật ký (27/11/2026): Bật / Ra lệnh chụp / Báo lỗi / Tắt; lệnh bị từ chối không ghi
     phien.expire_all()
-    nk = phien.execute(select(M.NhatKy.hanh_dong, M.NhatKy.sau).where(M.NhatKy.doi_tuong == 'tripod', M.NhatKy.dia_ban_id == dia_ban.id)
-                       .order_by(M.NhatKy.id)).all()
+    nk = phien.execute(select(M.AuditLog.hanh_dong, M.AuditLog.sau).where(M.AuditLog.doi_tuong == 'tripod', M.AuditLog.dia_ban_id == dia_ban.id)
+                       .order_by(M.AuditLog.id)).all()
     assert [x[0] for x in nk] == ['bat', 'ra_lenh_chup', 'ra_lenh_chup', 'ra_lenh_chup', 'loi', 'ra_lenh_chup', 'bat', 'tat']
     assert nk[0][1] == {'dien_thoai': 'Điện thoại giá'} and nk[1][1]['chup'].endswith('GCN trang 1')
     assert nk[4][1] == {'chup': nk[3][1]['chup'], 'loi': 'camera bận'} and nk[5][1] == {'chup': 'CCCD mặt sau'}

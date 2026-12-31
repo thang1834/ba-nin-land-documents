@@ -92,7 +92,7 @@ def _cong_ghi_sau_khi_ca_hai_da_doc(monkeypatch, ten_file):
     monkeypatch.setattr(pathlib.Path, 'write_text', ghi)
 
 
-class TestC6CauHinh:
+class TestC6Config:
     """Rà soát C6 — data/cau_hinh.json đọc-sửa-ghi không khóa (T3-308, T4-101; chép từ hunter T3c / T4a). Hai tab trình duyệt = hai luồng
     trong CÙNG tiến trình máy chủ Streamlit → hai luồng gọi thẳng config.save_tdp / save_locality / save_locality_name; lịch chạy ép bằng
     threading.Barrier. Mọi file trong tmp_path.

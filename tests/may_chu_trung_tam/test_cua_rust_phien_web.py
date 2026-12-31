@@ -21,11 +21,11 @@ def test_hang_so_chep_tay_khop_ban_python():
     """Câu SQL / header của cửa viết thẳng số của Python: trần 30 ngày, đổi chuỗi 24 giờ, giữ chuỗi cũ 10 phút, COOP / CORP."""
     src = GOC / 'rust/crates/may_chu/src'
     xt, sk, tl = ((src / t).read_text('utf-8') for t in ('xac_thuc.rs', 'su_kien.rs', 'tra_loi.rs'))
-    assert (xac_thuc.TRAN_PHIEN_WEB, xac_thuc.CHU_KY_XOAY, xac_thuc.GIU_CHUOI_CU) == (timedelta(days=30), timedelta(hours=24), timedelta(minutes=10))
+    assert (xac_thuc.WEB_SESSION_CAP, xac_thuc.ROTATION_INTERVAL, xac_thuc.KEEP_OLD_STRING) == (timedelta(days=30), timedelta(hours=24), timedelta(minutes=10))
     assert xt.count("interval '30 days'") == 4 and "interval '24 hours'" in xt and "interval '10 minutes'" in xt
     assert sk.count("interval '30 days'") == 2 and sk.count("interval '10 minutes'") == 2
     assert f'from_static("{bao_mat.COOP}")' in tl and f'from_static("{bao_mat.CORP}")' in tl
-    assert f'const TUYEN_XOAY: &str = "{xac_thuc.TUYEN_XOAY}";' in xt
+    assert f'const TUYEN_XOAY: &str = "{xac_thuc.ROTATION_ROUTE}";' in xt
 
 
 def _sua(m, x, gan):
@@ -34,7 +34,7 @@ def _sua(m, x, gan):
 
 
 def _tra_lai(m, x):
-    _sua(m, x, f"bam = '{xac_thuc.bam(x['chuoi'])}', bam_cu = NULL, xoay_luc = NULL, tao_luc = now(), het_han_luc = now() + interval '3 days'")
+    _sua(m, x, f"bam = '{xac_thuc.hash_token(x['chuoi'])}', bam_cu = NULL, xoay_luc = NULL, tao_luc = now(), het_han_luc = now() + interval '3 days'")
 
 
 def test_tran_30_ngay_trung_ban_python(may):
@@ -67,7 +67,7 @@ def test_doi_chuoi_nhuong_python_chuoi_cu_trung_ban_python(may):
         assert r.status_code == 200 and 'x-banin-cua' not in r.headers              # tuyến đổi: Python trả lời, đổi chuỗi
         moi = r.headers['x-banin-phien-moi']
         assert moi != cu and r.headers['cross-origin-opener-policy'] == 'same-origin-allow-popups'
-        assert r.headers['x-banin-phien-cu'] == xac_thuc.bam(cu)[:16] and r.headers['cache-control'] == 'no-store'
+        assert r.headers['x-banin-phien-cu'] == xac_thuc.hash_token(cu)[:16] and r.headers['cache-control'] == 'no-store'
         for c in (cu, moi):                                                         # chuỗi cũ trong 10 phút, chuỗi mới: Rust trả lời
             for d in ('/api/v1/toi', '/api/v1/dia-ban', '/api/v1/su-kien?mot_lan=1'):
                 b, kq = _hai(may, d, {'Authorization': f'Bearer {c}'})
@@ -85,7 +85,7 @@ def test_cookie_phien_web_doc_va_doi_chuoi_trung_ban_python(may):
     """Cookie phiên của bản web (BM-8 bước hai): cửa đọc cookie như Python (cả luồng sự kiện), tới lượt đổi chuỗi thì nhường Python — chuỗi
     mới về bằng Set-Cookie, không header; cookie mới dùng được ngay ở cửa."""
     x = may.nguoi['web']
-    ck = {'Cookie': f'a=1; {bao_mat.TEN_COOKIE}={x["chuoi"]}'}
+    ck = {'Cookie': f'a=1; {bao_mat.NAME_COOKIE}={x["chuoi"]}'}
     try:
         for d in ('/api/v1/toi', '/api/v1/dia-ban', '/api/v1/su-kien?mot_lan=1'):
             b, kq = _hai(may, d, ck)
@@ -96,7 +96,7 @@ def test_cookie_phien_web_doc_va_doi_chuoi_trung_ban_python(may):
         sc = r.headers['set-cookie']
         moi = sc.split(';', 1)[0].split('=', 1)[1]
         assert moi != x['chuoi'] and 'HttpOnly' in sc and 'SameSite=Strict' in sc and r.headers['cache-control'] == 'no-store'
-        b, kq = _hai(may, '/api/v1/toi', {'Cookie': f'{bao_mat.TEN_COOKIE}={moi}'})
+        b, kq = _hai(may, '/api/v1/toi', {'Cookie': f'{bao_mat.NAME_COOKIE}={moi}'})
         assert kq == [] and b.status_code == 200 and b.headers['x-banin-cua'] == 'rust'
     finally:
         _tra_lai(may, x)
@@ -104,14 +104,14 @@ def test_cookie_phien_web_doc_va_doi_chuoi_trung_ban_python(may):
 
 def _bam_cu(m, x):
     with m.nha_may.begin() as p:
-        return p.execute(select(M.PhienDangNhap.bam_cu).where(M.PhienDangNhap.id == x['pdn'])).scalar_one()
+        return p.execute(select(M.LoginSession.bam_cu).where(M.LoginSession.id == x['pdn'])).scalar_one()
 
 
 def _cookie(r):
     """{thuộc tính (chữ thường): giá trị} của Set-Cookie phiên; '' = chuỗi."""
     sc = r.headers['set-cookie']
     ten, _, gt = sc.split(';', 1)[0].partition('=')
-    assert ten.strip() == bao_mat.TEN_COOKIE
+    assert ten.strip() == bao_mat.NAME_COOKIE
     tt = {'': gt}
     for p in sc.split(';')[1:]:
         k, _, v = p.strip().partition('=')
@@ -136,10 +136,10 @@ def test_phien_header_cu_doi_sang_cookie_trung_ban_python(may):
             assert {k: c.get(k) for k in ('path', 'secure', 'httponly', 'samesite', 'max-age')} == \
                 {'path': '/', 'secure': '', 'httponly': '', 'samesite': 'Strict', 'max-age': str(30 * 86400)}
             assert r.headers['cache-control'] == 'no-store'
-            assert _bam_cu(may, x) == xac_thuc.bam(cu)
+            assert _bam_cu(may, x) == xac_thuc.hash_token(cu)
             r2 = kh.post('/api/v1/phien-web/cookie', headers=_h(x))          # thẻ thứ hai gửi cùng chuỗi cũ: đã đổi rồi
             assert (r2.status_code, r2.json()['ma']) == (409, 'da_chuyen_cookie') and 'set-cookie' not in r2.headers
-            assert _bam_cu(may, x) == xac_thuc.bam(cu)
+            assert _bam_cu(may, x) == xac_thuc.hash_token(cu)
             ra.append(r.json())
         assert ra[0] == ra[1] and ra[0]['ok'] is True and ra[0]['nguoi']['email'] == 'nv@gmail.com'
         for kh in (may.py, may.rs):                                            # phiên app (không phải web): 422, không đổi gì
