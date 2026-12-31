@@ -731,3 +731,20 @@ def test_muc_luc_docs_neu_du_file():
         elif rel not in muc_luc:
             thieu.append(rel)
     assert not thieu, f'mục lục docs thiếu: {thieu} (thêm dòng vào docs/README.md hoặc docs/nghiep-vu/README.md)'
+
+
+def test_lien_ket_tai_lieu_tro_file_co_that():
+    """Mọi liên kết markdown tương đối trong README/ACCESSIBILITY/docs/** trỏ tới file/thư mục có thật.
+    Đỏ 31/12/2026 (#1674): changelog/lưu trữ còn link CHANGELOG.md + nhat-ky-thay-doi.md đã bỏ
+    30/12/2026 và hai link ke-hoach-* sai cấp thư mục. Ví dụ cú pháp trong `code` không tính."""
+    chet = []
+    tep = [ROOT / 'README.md', ROOT / 'ACCESSIBILITY.md'] + sorted((ROOT / 'docs').rglob('*.md'))
+    for p in tep:
+        text = re.sub(r'`[^`]*`', '', _doc(p))
+        for m in re.finditer(r'\[[^\]]*\]\(([^)]+)\)', text):
+            url = m.group(1).strip().split('#')[0].split(' ')[0].strip('<>')
+            if not url or url.startswith(('http://', 'https://', 'mailto:')):
+                continue
+            if not (p.parent / url).exists():
+                chet.append(f'{_rel(p)} -> {url}')
+    assert not chet, 'liên kết tài liệu chết:\n  ' + '\n  '.join(chet)
