@@ -1,6 +1,6 @@
 # Mốc quyết định 22/10 – 20/11/2026 (lưu trữ)
 
-Các dòng mốc trước 21/11/2026 của bảng mốc quyết định ([bao-tri.md](../bao-tri.md) mục 7), chuyển sang đây ngày 28/11/2026 cho bảng ở `bao-tri.md` gọn (PC-11, [ke-hoach-cai-thien.md](../ke-hoach-cai-thien.md)). Giữ nguyên văn và thứ tự; chỉ đổi liên kết tương đối thêm `../` vì file nằm trong `docs/luu-tru/`. File này đóng: mốc mới ghi ở `bao-tri.md`. Tóm tắt theo đợt ở [nhat-ky-thay-doi.md](../nhat-ky-thay-doi.md).
+Các dòng mốc trước 21/11/2026 của bảng mốc quyết định ([bao-tri.md](../bao-tri.md) mục 7), chuyển sang đây ngày 28/11/2026 cho bảng ở `bao-tri.md` gọn (PC-11, [ke-hoach-cai-thien.md](../ke-hoach-cai-thien.md)). Giữ nguyên văn và thứ tự; chỉ đổi liên kết tương đối thêm `../` vì file nằm trong `docs/luu-tru/`. File này đóng: mốc mới ghi ở `bao-tri.md`. Tóm tắt theo đợt ở `nhat-ky-thay-doi.md` (đã bỏ 30/12/2026, #1674).
 
 Chế độ kho Drive đã gỡ 22/11/2026: các mốc trỏ tới `kho-drive.md` mục 2–9 là tài liệu cũ, đọc ở commit 2eea9126. Giao diện Streamlit (gỡ 11/2026) và giao diện cục bộ 8501 (gỡ 24/11/2026) nhắc ở đây là lịch sử.
 
