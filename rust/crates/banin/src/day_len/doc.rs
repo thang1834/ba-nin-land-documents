@@ -26,7 +26,7 @@ use super::{Dung, Kq, nhuong};
 /// dict {khóa: giá trị} giữ thứ tự chèn; gán khóa đã có thì giữ chỗ cũ, thay giá trị (như dict của Python).
 #[derive(Debug, Clone, Default)]
 pub struct ThuTu<T> {
-    pub cac: Vec<(String, T)>,
+    cac: Vec<(String, T)>,
     cho: HashMap<String, usize>,
 }
 
@@ -47,6 +47,22 @@ impl<T> ThuTu<T> {
 
     pub fn lay(&self, k: &str) -> Option<&T> {
         self.cho.get(k).and_then(|&i| self.cac.get(i)).map(|x| &x.1)
+    }
+
+    /// Giá trị sửa tại chỗ theo khóa (giữ thứ tự chèn như `dat`).
+    pub fn lay_mut(&mut self, k: &str) -> Option<&mut T> {
+        let i = *self.cho.get(k)?;
+        self.cac.get_mut(i).map(|x| &mut x.1)
+    }
+
+    /// Duyệt các cặp (khóa, giá trị) theo thứ tự chèn, chỉ đọc.
+    pub fn iter(&self) -> impl Iterator<Item = &(String, T)> {
+        self.cac.iter()
+    }
+
+    /// Lấy hết các cặp theo thứ tự chèn (tiêu thụ dict).
+    pub fn vao_cac(self) -> Vec<(String, T)> {
+        self.cac
     }
 
     pub fn dai(&self) -> usize {
