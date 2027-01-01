@@ -49,7 +49,7 @@ def _describe_item(item):
     if kind == 'ngoai_danh_muc':
         return f"{item['so']} thửa có cột {item['cot']} ngoài danh mục"
     if kind == 'dien_tich_hong':
-        return f"{item['so']} thửa có diện tích không phải số dương"
+        return f"{item['so']} thửa có diện tích không phải số dương hữu hạn"
     if kind == 'thieu_ma_loai_dat':
         return f"{item['so']} thửa thiếu mã loại đất"
     if kind == 'danh_muc_thieu':

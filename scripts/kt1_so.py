@@ -222,9 +222,16 @@ def read_kt1_csv(content: str) -> dict:
         if source not in ("that", "kiem_soat"):
             raise ValueError(f"Cột nguon không phải that/kiem_soat: {source!r}")
         try:
-            date.fromisoformat(day)
+            parsed_day = date.fromisoformat(day)
         except ValueError:
             raise ValueError(f"Cột ngay không phải ngày ISO (YYYY-MM-DD): {day!r}") from None
+        # fromisoformat còn nhận dạng rút gọn/tuần ISO (20261217, 2026-W51-4):
+        # cùng một ngày thật viết ba dạng thành ba khóa khác nhau, né kiểm
+        # trùng khóa dưới đây và đếm một ngày thành ba ngày sạch (7+7+6 lượt
+        # một ngày là gate ĐẠT giả). Postgres xuất cột date đúng YYYY-MM-DD
+        # nên chỉ nhận dạng chuẩn đó, như ô đếm chỉ nhận chữ số thuần.
+        if parsed_day.isoformat() != day:
+            raise ValueError(f"Cột ngay không phải ngày ISO (YYYY-MM-DD): {day!r}")
         # Khóa chính của kt1_so_ngay là (tuyen, ngay, nguon) (migration 0010):
         # một CSV xuất đúng không thể có hai hàng cùng khóa. Hàng trùng là
         # xuất/gộp hai lượt chồng nhau — cộng dồn sẽ thổi phồng so_khop

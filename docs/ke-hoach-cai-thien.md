@@ -66,9 +66,11 @@
 - **VH-9** — sổ tay sự cố đã có (gồm diễn tập kho tệp từ bản sao thứ hai,
   không đụng Drive thật); còn diễn tập khôi phục lên máy mới mỗi quý
   (cổng khô nhắc khi quá một quý, #1076).
-- **Bảo mật #1029** — còn tồn duy nhất: hạ trần ZIP ingest 4 GB/5.000
-  mục/200× + trần thân theo tuyến sau khi đo gói/payload thật. #1033/#1034
-  phần mã đã xong, chờ deploy + in thử PDF + kiểm CORS trên production.
+- **Bảo mật #1029** — trần ZIP ingest đã hạ 1 GiB/20× và trần thân theo
+  tuyến 64 MB (hai tuyến thân thô giữ 300 MB) ngày 30/12/2026 (#1836);
+  còn tồn duy nhất: trần gói máy thợ/phát hành 50.000 mục/2 GiB chờ đo
+  gói `python/` thật trên máy Windows rồi mới hạ. #1033/#1034 phần mã
+  đã xong, chờ deploy + in thử PDF + kiểm CORS trên production.
 - **Trạng thái đơn trên bản đồ** — mã đã gộp; còn deploy + nghiệm thu.
 - **VH-1** — chuyển app OAuth Google sang In production: Walter chốt để lại
   28/11/2026 (token Drive hết hạn 7 ngày, tự kiểm nhắc từ ngày thứ 5).
