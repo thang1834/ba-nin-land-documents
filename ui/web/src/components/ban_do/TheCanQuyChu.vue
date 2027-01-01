@@ -20,6 +20,7 @@ const props = defineProps<{ dl: CanQuyChu; toDangXem: string }>()
 const emit = defineEmits<{ moThua: [to: string, ma: string] }>()
 
 const KHONG = '__chon__'
+const CHUA_CO_TO = '__chua_co_to__'   // thửa cần quy chủ thiếu số tờ (to rỗng): mục ô Tờ mang sentinel, value rỗng làm Reka SelectItem ném lỗi như #1369
 const TAT_CA_TO = '__tat_ca_to__'   // ô chọn không nhận giá trị rỗng (Reka SelectItem ném lỗi — toast "Có lỗi ngoài dự kiến" 24/12/2026)
 const tab = ref<'can_quy_chu' | 'khong_so_thua'>('can_quy_chu')
 const kst = computed(() => props.dl.khong_so_thua ?? [])
@@ -51,10 +52,14 @@ const theoTo = computed(() => {
   }
   return m
 })
-const dsTo = computed(() => [...theoTo.value.keys()].sort((a, b) => (/^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a.localeCompare(b))))
-const lcTo = computed(() => dsTo.value.map(t => ({ value: t, label: chu('qc.to_n_thua', { to: t, n: theoTo.value.get(t)!.length }) + (props.dl.to_co_ban_do.includes(t) ? '' : chu('qc.chua_co_ban_do')) })))
+const dsTo = computed(() => [...theoTo.value.keys()].map(t => t || CHUA_CO_TO)
+  .sort((a, b) => (a === CHUA_CO_TO ? 1 : b === CHUA_CO_TO ? -1 : /^\d+$/.test(a) && /^\d+$/.test(b) ? Number(a) - Number(b) : a.localeCompare(b))))
+const nhomTo = (t: string) => theoTo.value.get(t === CHUA_CO_TO ? '' : t) ?? []
+const lcTo = computed(() => dsTo.value.map(t => ({ value: t, label: t === CHUA_CO_TO
+  ? chu('qc.chua_co_so_to', { n: nhomTo(t).length })
+  : chu('qc.to_n_thua', { to: t, n: nhomTo(t).length }) + (props.dl.to_co_ban_do.includes(t) ? '' : chu('qc.chua_co_ban_do')) })))
 function m2(v: string) { return v ? `${v} m²` : '' }
-const lcThua = computed(() => [{ value: KHONG, label: chu('qc.chon_thua') }, ...(theoTo.value.get(toQc.value) ?? []).map(r => ({
+const lcThua = computed(() => [{ value: KHONG, label: chu('qc.chon_thua') }, ...nhomTo(toQc.value).map(r => ({
   value: r.ma, label: `${r.thua} · ${r.loai_dat} · ${m2(r.dien_tich)} · ${nhanSheetNguon(r.sheet)}` + (r.da_quy_chu ? chu('qc.da_quy_chu', { chu: r.chu }) : ''),
 }))])
 
@@ -67,6 +72,10 @@ watch(lcThua, l => { if (!l.some(x => x.value === thuaQc.value)) thuaQc.value = 
 function chonThua(ma: string) {
   canhBao.value = ''
   if (!ma || ma === KHONG) return
+  if (toQc.value === CHUA_CO_TO) {
+    canhBao.value = chu('qc.thua_chua_co_so_to')
+    return
+  }
   if (!props.dl.to_bo_chinh.includes(toQc.value)) {
     canhBao.value = chu('qc.to_chua_doc', { to: toQc.value, ten: props.dl.ten_bo_chinh })
     return
