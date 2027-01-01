@@ -34,7 +34,9 @@ là lỗi chặn `ma_3_cap_hong` (cả hai trống = chưa có số 3 cấp, b�
 nguồn, cột tĩnh khớp nguồn từng thửa, cột lookup (Tờ thửa / Trạng thái / Ghi chú / In lại) là công thức lookup
 thật chứ không gõ trực tiếp, không trống hẳn (`lookup_trong` — xoá trắng ô lookup làm Trạng thái/In lại mất
 lặng lẽ) và không phải công thức chỉ gồm hằng số (`lookup_hang_so`, vd `="đã thu đơn"`, `=""`,
-`="328"&"_"&"1"` — gõ trực tiếp trá hình, nguồn đổi là Chi tiết lệch lặng lẽ),
+`="328"&"_"&"1"`, kể cả bọc hàm không chứa tham chiếu ô/sheet nào ngoài chuỗi ký tự như
+`=IF(TRUE,"đã thu đơn","")` — gõ trực tiếp trá hình, nguồn đổi là Chi tiết lệch lặng lẽ; định danh
+trần như named range có thể trỏ nguồn thì không chặn, chỉ cảnh báo không trỏ nguồn ở dưới),
 và công thức Trạng thái / Ghi chú / In lại dạng tham chiếu trực tiếp một ô tới sheet
 nguồn phải trỏ đúng sheet chứa thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — công thức
 phức tạp như INDEX/MATCH không bị kết luận theo kiểm này); Trạng thái /
