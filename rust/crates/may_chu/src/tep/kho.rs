@@ -61,6 +61,23 @@ pub(crate) fn mo(goc: &std::path::Path, sha: &str) -> Kq<File> {
     File::open(&p).map_err(|_| LA)
 }
 
+/// Trần đọc JSON danh sách trong kho vào RAM (#1029): `chia.json` (mã hồ sơ theo người, thụt 1) và danh sách gói hồ sơ
+/// (`[đường dẫn, sha256, số byte]` mỗi tệp, JSON gọn). Mỗi mục danh sách ~100 byte nên gói thật đã ghi nhận 6.063 tệp cỡ 0,6 MB JSON; phiên vài nghìn
+/// hồ sơ cho `chia.json` cỡ trăm KB. 16 MiB rộng hơn nhu cầu thật hơn chục lần (tới ~100 nghìn tệp / vài trăm nghìn mã)
+/// mà tệp hỏng phình bất thường không nạp trọn vào RAM mỗi lượt gọi. Vượt trần → nhường Python như tệp thiếu/hỏng.
+pub(crate) const TRAN_JSON_KHO: u64 = 16 * 1024 * 1024;
+
+/// Đọc trọn một tệp JSON nhỏ trong kho nhưng có trần: đọc tối đa `tran + 1` byte, quá `tran` thì nhường Python
+/// (`loi_tran`), lỗi đọc cũng nhường (`loi_doc`) — không đổi câu lỗi người dùng thấy.
+pub(crate) fn doc_co_tran(f: &mut File, tran: u64, loi_doc: &'static str, loi_tran: &'static str) -> Kq<Vec<u8>> {
+    let mut b = Vec::new();
+    f.by_ref().take(tran + 1).read_to_end(&mut b).map_err(|_| Loi::Nhuong(loi_doc))?;
+    if b.len() as u64 > tran {
+        return Err(Loi::Nhuong(loi_tran));
+    }
+    Ok(b)
+}
+
 /// Vài byte đầu của tệp (để đoán kiểu như bản Python), rồi về đầu tệp.
 fn dau_tep<const N: usize>(f: &mut File) -> Kq<Vec<u8>> {
     let mut b = Vec::with_capacity(N);
@@ -353,5 +370,19 @@ mod test {
         assert_eq!(ca, b"\x89PNGx");
         assert!(mo(&goc, &"cd".repeat(32)).is_err() && mo(&goc, "AB").is_err());
         let _ = std::fs::remove_dir_all(&goc);
+    }
+
+    #[test]
+    fn doc_co_tran_1029() {
+        // #1029: đúng trần thì đọc trọn như cũ, hơn trần một byte thì nhường Python (không đọc phần còn lại).
+        let p = std::env::temp_dir().join(format!("banin_kho_tran_{}", std::process::id()));
+        std::fs::write(&p, b"[1,2,3,4]").unwrap(); // 9 byte
+        let doc = |tran| doc_co_tran(&mut File::open(&p).unwrap(), tran, "lỗi đọc", "vượt trần");
+        assert_eq!(doc(9).unwrap(), b"[1,2,3,4]");
+        assert_eq!(doc(TRAN_JSON_KHO).unwrap(), b"[1,2,3,4]");
+        assert!(matches!(doc(8), Err(Loi::Nhuong("vượt trần"))));
+        std::fs::write(&p, b"").unwrap();
+        assert_eq!(doc(0).unwrap(), b"");
+        let _ = std::fs::remove_file(&p);
     }
 }
