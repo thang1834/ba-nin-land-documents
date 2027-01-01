@@ -26,6 +26,8 @@ def _describe_item(item):
         return f"thiếu sheet {', '.join(item['sheet'])}"
     if kind == 'thieu_cot':
         return f"sheet {item['sheet']} thiếu cột {', '.join(item['cot'])}"
+    if kind == 'cot_trung':
+        return f"sheet {item['sheet']} có cột tiêu đề trùng: {', '.join(item['cot'])}"
     if kind == 'ma_trung':
         return f"sheet {item['sheet']} có {item['so']} mã trùng"
     if kind == 'dong_ma_hong':
