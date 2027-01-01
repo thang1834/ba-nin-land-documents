@@ -424,3 +424,31 @@ def test_duplicate_column_headers_block(tmp_path, capsys):
     out = capsys.readouterr().out
     assert '[cot_trung] sheet Đất NN có cột tiêu đề trùng: Thông tin chủ' in out
     assert '[cot_trung] sheet Chi tiết có cột tiêu đề trùng: Số tờ bản đồ, Số thứ tự thửa đất' in out
+
+
+def test_constant_formula_lookup_cells_block_per_column(tmp_path, capsys):
+    """Công thức hằng số ở cột lookup Chi tiết chặn từng cột (lookup_hang_so): gõ trực tiếp trá hình.
+
+    Trước đây ="đã thu đơn" chỉ bị cảnh báo không trỏ nguồn (vẫn đạt), còn Tờ thửa ="328_1" đạt hẳn —
+    nguồn đổi là Chi tiết lệch lặng lẽ. Công thức lookup thật và INDEX/MATCH không bị chặn (test trên).
+    """
+    from scripts.kiem_tra_sheet_tdp import main
+    p = _make_file(tmp_path, [_row(328, 1), _row(328, 2), _row(328, 3), _row(328, 4)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['B4'] = '="328"&"_"&"1"'          # Tờ thửa hằng số nối chuỗi
+    wb['Chi tiết']['C5'] = '="đã thu đơn"'           # Trạng thái hằng số
+    wb['Chi tiết']['P6'] = '="Không biết"'           # Ghi chú hằng số
+    wb['Chi tiết']['Q7'] = '=""'                     # In lại hằng số rỗng
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    hang_so = {x['cot']: x for x in report['loi'] if x['loai'] == 'lookup_hang_so'}
+    assert hang_so['Tờ thửa']['ma'] == ['328_1']
+    assert hang_so['Trạng thái']['ma'] == ['328_2']
+    assert hang_so['Ghi chú']['ma'] == ['328_3']
+    assert hang_so['In lại']['ma'] == ['328_4']
+    assert all(x['so'] == 1 and x['giai_thich'] and x['goi_y'] for x in hang_so.values())
+    assert report['tom_tat']['nhom_loi_chan'] == {'lookup_hang_so': 4}   # ngoài hằng số, file đạt mọi kiểm khác
+    assert not [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
+    assert main([str(p)]) == 1
+    assert '[lookup_hang_so] 1 ô lookup cột Trạng thái ở Chi tiết là công thức hằng số' in capsys.readouterr().out
