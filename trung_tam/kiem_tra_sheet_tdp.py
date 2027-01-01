@@ -16,6 +16,7 @@ chốt riêng từng TDP như Mỏ Thổ 20/12/2026 — TDP đó không chạy k
 """
 
 import hashlib
+import math
 import re
 import unicodedata
 from collections import Counter
@@ -73,8 +74,8 @@ EXPLANATION = {
                      'Đặt lại công thức lookup cho ô trống, trỏ đúng ô của thửa ở sheet nguồn.'),
     'ngoai_danh_muc': ('Giá trị Trạng thái / In lại ngoài danh mục cho phép.',
                        'Sửa giá trị về đúng danh mục.'),
-    'dien_tich_hong': ('Diện tích không phải số dương.',
-                       'Sửa diện tích thành số dương (m²).'),
+    'dien_tich_hong': ('Diện tích không phải số dương hữu hạn (kể cả chữ inf/nan hay số tràn thành vô cực).',
+                       'Sửa diện tích thành số dương hữu hạn (m²).'),
     'thieu_ma_loai_dat': ('Thiếu mã loại đất.',
                           'Bổ sung mã loại đất cho các thửa liệt kê.'),
     'danh_muc_thieu': ('Danh mục thiếu giá trị bắt buộc.',
@@ -110,15 +111,19 @@ def _enrich(item):
 
 
 def _number(value):
-    """Ô số → float; chữ số có dấu phẩy thập phân cũng nhận; không phải số → None."""
+    """Ô số → float hữu hạn; chữ số có dấu phẩy thập phân cũng nhận; không phải số hữu hạn → None.
+
+    Chữ 'inf'/'nan' (hay '1e999' tràn thành vô cực) float() vẫn nhận: diện tích inf/nan lọt qua
+    kiểm số dương làm tổng diện tích + JSON báo cáo hỏng, còn Tổng hợp inf làm int() nổ
+    OverflowError — cả hai phải thành lỗi/cảnh báo thường, không traceback.
+    """
     if isinstance(value, bool) or value is None:
         return None
-    if isinstance(value, (int, float)):
-        return float(value)
     try:
-        return float(str(value).strip().replace(',', '.'))
+        number = float(value) if isinstance(value, (int, float)) else float(str(value).strip().replace(',', '.'))
     except ValueError:
         return None
+    return number if math.isfinite(number) else None
 
 
 def _parcel_code(sheet_no, parcel_no):
@@ -200,7 +205,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, mã trùng, dòng mã tờ-thửa hỏng một nửa/không dương,
     cặp tờ-thửa 3 cấp hỏng một nửa, Chi tiết ↔ nguồn lệch tập thửa hay lệch giá trị cột tĩnh, ô lookup Chi tiết
     trống hẳn, gõ trực tiếp hoặc tham chiếu trực tiếp sai sheet/cột/dòng nguồn, trạng thái/in lại ngoài danh mục, Danh mục
-    thiếu giá trị, diện tích không phải số dương, tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
+    thiếu giá trị, diện tích không phải số dương hữu hạn (inf/nan chặn), tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
     Cảnh báo (không chặn): TDP chưa ánh xạ Drive, chủ trống, Mã GCN trống, autoFilter kéo quá dòng dữ liệu,
     Tổng hợp lệch, công thức lookup Chi tiết không nhắc sheet nguồn nào.
     """
@@ -311,7 +316,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
         warnings.append({'loai': 'lookup_khong_tro_nguon', 'cot': COLUMN_NAMES.get(key, key),
                          'so': len(codes), 'ma': _listed(codes)})
 
-    # Giá trị nguồn: trạng thái/in lại trong danh mục, diện tích số dương, mã loại đất không trống.
+    # Giá trị nguồn: trạng thái/in lại trong danh mục, diện tích số dương hữu hạn, mã loại đất không trống.
     off_catalog, bad_area, missing_land_type = {}, [], []
     total_area = 0.0
     for code, (_, row_cells) in source.items():
