@@ -347,6 +347,8 @@ struct DocTruoc {
     ban_do: Option<ban_do::BanDo>,
     phien: Vec<PhienDoc>,
     bao_cao_gom: Vec<(PathBuf, Tu)>,
+    /// nhãn mục báo cáo gom theo cấp địa bàn (#1677): "báo cáo gom cả xã / cả phường / cả đặc khu"
+    nhan_bao_cao_gom: String,
     moc: Vec<(String, J)>,
     /// file đệm danh sách đã làm chưa ghi: bản Python đọc (ghi đệm) danh sách đã làm sau khi đẩy được địa bàn
     dem: Option<cau_hinh::da_lam::DemCho>,
@@ -381,6 +383,8 @@ fn doc_truoc(c: &CauHinh, goc: &Path, ts: &ThamSo, dd: &CuaDiaBan, cac_phien: &[
         ban_do: if ts.bo_qua_ban_do { None } else { Some(ban_do::doc_may(dd)?) },
         phien,
         bao_cao_gom: doc::bao_cao(&dd.bao_cao_ocr, &dd.bao_cao_ocr.join("log"), "")?,
+        // cấp từ dia_ban.json của đúng cây đang đẩy (--goc) rồi bảng có sẵn — như day_len.combined_report_label
+        nhan_bao_cao_gom: format!("báo cáo gom {}", loi::thon::chu_ca_xa(c.cap_xa_tu_tep(&ts.ma, &dd.dia_ban))),
         moc: doc::moc(dd)?,
         dem,
     })
@@ -562,7 +566,7 @@ fn day(l: &mut Luot<'_>, ts: &ThamSo, dd: &CuaDiaBan, mut dt: DocTruoc) -> Kq<()
         l.day_bao_cao(&db_id, &pc.bao_cao, &format!("{nhan} — báo cáo Bước 5"))?;
     }
 
-    l.day_bao_cao(&db_id, &dt.bao_cao_gom, "báo cáo gom cả xã")?;
+    l.day_bao_cao(&db_id, &dt.bao_cao_gom, &dt.nhan_bao_cao_gom)?;
     if !dt.moc.is_empty() {
         let n = dt.moc.len();
         let mut moc: ThuTu<J> = ThuTu::default();
