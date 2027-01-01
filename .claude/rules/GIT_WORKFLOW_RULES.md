@@ -124,7 +124,7 @@ Mẫu Excel / Word trong `data/templates/` chỉ commit khi **cố ý thay mẫu
    git merge origin/main
    ```
    Nhánh đã đẩy, nhiều phiên làm song song (~10 PR / ngày) — rebase rồi force push dễ đè việc người khác. Xung đột → mục 7.
-2. **Tài liệu đi cùng code** theo [CLAUDE.md](../../CLAUDE.md): README (số test), `docs/*`, `docs/HUONG_DAN_SU_DUNG.md` + `ui/core/huong_dan.py`, `--help`.
+2. **Tài liệu đi cùng code** theo [CLAUDE.md](../../CLAUDE.md): README (số test), `docs/*`, `docs/HUONG_DAN_SU_DUNG.md`, `--help`.
 3. **Test:** `python -X utf8 -m pytest tests/ -q` (cả bộ ~13–18 phút — chạy ít nhất các file liên quan; để CI chạy cả bộ thì ghi rõ trong PR). Sửa `ui/web/`: `cd ui/web && npm ci && npm run check`.
 4. `graphify update .`
 5. Thư viện Python: `requirements.txt` (sàn) và `constraints.txt` (bản ghim) cùng lần.

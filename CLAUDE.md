@@ -6,8 +6,7 @@ Mỗi khi sửa code làm thay đổi hành vi, giao diện, tham số, cấu tr
 - `docs/` — tài liệu kỹ thuật chi tiết, sửa đúng file tương ứng: `README.md` (mục lục mọi file của `docs/`, mỗi file một dòng — thêm / bỏ file thì sửa), `nghiep-vu/` (tài liệu nghiệp vụ: thuật ngữ, vai trò, quy trình, quy tắc nghiệp vụ), `kien-truc.md` (luồng xử lý, cây thư mục, cấu hình `config.py`, bảng thành phần), `cac-buoc.md` (tham số và quy tắc từng bước, báo cáo ngày, chấm điểm OCR, đọc bản đồ DGN), `giao-dien.md` (từng trang, thanh bên, chế độ kho trên giao diện), `kho-drive.md` (kho Google Drive + Sheets), `loi-thuong-gap.md` (bảng lỗi và thông báo), `bao-mat-luu-tru.md`, `bao-tri.md` (quy ước sửa code, mốc quyết định), `may-chu-trung-tam.md` (máy chủ trung tâm), `quan-tri-may-chu.md` (vận hành máy chủ thật: người dùng, sao lưu, theo dõi).
 - Thay đổi từng PR ghi ở issue/PR/comment (Project #8); không còn `changelog.d/`, `CHANGELOG.md`, `docs/bang-viec.md`, `docs/trang-thai.md`, `docs/nhat-ky-thay-doi.md` (Walter chốt bỏ docs trùng 29–30/12/2026, #1674 — lịch sử cũ ở git); `docs/ke-hoach-*.md` chỉ giữ phần chưa xong. Thêm/bỏ test thì sửa dòng số test `README.md` trong cùng PR.
 `docs/luu-tru/` — tài liệu đã đóng (bảng mốc 22/10 – 20/11/2026), không sửa; mốc mới luôn ghi cuối bảng ở `bao-tri.md` mục 7.
-- `docs/HUONG_DAN_SU_DUNG.md` — hướng dẫn cho người vận hành (mô tả trang, nút, phím tắt, lỗi và cách xử lý).
-- `ui/core/huong_dan.py` — nội dung trang Hướng dẫn trong giao diện (phải khớp với docs/HUONG_DAN_SU_DUNG.md).
+- `docs/HUONG_DAN_SU_DUNG.md` — hướng dẫn cho người vận hành (mô tả trang, nút, phím tắt, lỗi và cách xử lý; trang Hướng dẫn/Hỏi đáp trong giao diện + `ui/core/huong_dan.py` đã xoá 29/12/2026).
 - `--help` của script và docstring đầu file khi thêm/bỏ tham số.
 Bỏ nút, phím tắt hay tham số thì xóa luôn chỗ nhắc đến nó trong tài liệu; đừng để tài liệu tả thứ không còn.
 
