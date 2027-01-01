@@ -7,6 +7,7 @@ Mẫu nhật ký lấy đúng định dạng thật của banin-may-chu (journal
 import importlib.util
 import os
 import sys
+from datetime import date
 
 import pytest
 
@@ -220,6 +221,31 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
             + "GET /api/v1/suc-khoe,2026-12-17,that,17280,0,0\n"
             + "GET /api/v1/suc-khoe,2026-12-17,that,17280,0,0\n"
         )
+    # Ngày tương lai không phải lượt so đã xảy ra: 7+7+6 lượt khớp ở
+    # 2099-01-01/02/03 thành ba ngày sạch và gate ĐẠT giả. Mốc so tiêm
+    # qua `today` (mặc định hôm nay giờ Việt Nam) để test không phụ
+    # thuộc ngày chạy; ngày đúng hôm nay vẫn nhận.
+    today = date(2026, 12, 17)
+    future_rows = (
+        "GET /api/v1/suc-khoe,2099-01-01,kiem_soat,7,0,0\n"
+        "GET /api/v1/suc-khoe,2099-01-02,kiem_soat,7,0,0\n"
+        "GET /api/v1/suc-khoe,2099-01-03,kiem_soat,6,0,0\n"
+    )
+    with pytest.raises(ValueError, match="tương lai"):
+        kt1.read_kt1_csv(header + future_rows, today=today)
+    # Mặc định (không tiêm today) cũng từ chối ngày xa tương lai.
+    with pytest.raises(ValueError, match="tương lai"):
+        kt1.read_kt1_csv(header + future_rows)
+    # Chỉ một ngày sau hôm nay đã là tương lai; đúng hôm nay thì qua.
+    with pytest.raises(ValueError, match="tương lai"):
+        kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,2026-12-18,kiem_soat,7,0,0\n", today=today)
+    assert kt1.read_kt1_csv(
+        header + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,0,0\n", today=today
+    ) == {"GET /api/v1/suc-khoe": {"2026-12-17": (7, 0, 0)}}
+    # Hàng tương lai ở nguồn `that` của suc-khoe (hàng bị bỏ khỏi gate)
+    # cũng từ chối cả CSV, như hàng trùng khóa ở trên.
+    with pytest.raises(ValueError, match="tương lai"):
+        kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,2026-12-18,that,17280,0,0\n", today=today)
 
 
 def test_report_kt1_csv_no_contradictory_verdict_and_lists_missing_route():
