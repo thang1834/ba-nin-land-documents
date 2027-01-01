@@ -1019,7 +1019,7 @@ describe('khoảng gap theo token (#1049 đợt 18)', () => {
     // 64 khai báo (5 khai báo hai giá trị hàng/cột) = 69 lượt dùng token;
     // đợt 19 margin + đợt 20 padding tái dùng cùng token nên tổng lượt dùng tăng tương ứng
     const choDung: Record<string, number> = {
-      '1': 90, '2': 40, // +2 outline mục đang chọn forced-colors, +2 viền popup bản đồ cuộn (#1047) '4': 49, '6': 45, '8': 64, '10': 35, '12': 36, '16': 20,
+      '1': 90, '2': 41, // +2 outline mục đang chọn forced-colors, +2 viền popup bản đồ cuộn, +1 viền hộp kéo phóng Shift+kéo (#1047) '4': 49, '6': 45, '8': 64, '10': 35, '12': 36, '16': 20,
       '0-5-rem': 1, '0-75-rem': 3, '1-rem': 5, // +1 @theme đợt 41
     }
     for (const [phan, so] of Object.entries(choDung)) {
