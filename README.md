@@ -111,8 +111,8 @@ Cây đầy đủ kèm mô tả từng file: [docs/kien-truc.md](docs/kien-truc.
 | Đồng bộ hai chiều CSDL ↔ sheet TDP (D2, DB thắng; Mỏ Thổ gỡ ánh xạ 26/12, chờ file riêng hệ thống) | Thí điểm · 28/12/2026 |
 | Cửa Rust KT-1: 81/85 tuyến đọc + lệnh bước 1/2 chạy Rust thật, 4 tuyến giữ so | Ổn định · 24/12/2026 |
 | VBDLIS: tiến độ máy chủ + xuất CSV + bản Rust tien-do đã gộp, chưa bật đích danh, để sau theo chốt 28/12 | Thí điểm · 28/12/2026 |
-| i18n đợt 145 đã gộp (#1815 tại `main` `3e6e8d1`; đợt 133–143 đã gộp, đợt 144 chưa có trên `main`), tên tiếng Anh đợt 204 đã gộp (#1813; đợt 201–203 đã gộp, đợt 200 chưa có trên `main`), token đóng sau đợt 79 | Mới · 29/12/2026 |
-| Chỉ in CCCD + một nút Chụp CCCD (đã gộp #1767/#1768, chưa deploy production — VPS vẫn `be39821` deploy 08:34 28/12/2026, `main` `80285e5` chưa deploy đợt sau) | Mới · 29/12/2026 |
+| i18n rà cuối đã gộp (#1835), tên tiếng Anh Python gom nguyên thư mục đã gộp xong (#1857 tại `main` `6200d57a`), token đóng sau đợt 79 | Mới · 01/01/2027 |
+| Chỉ in CCCD + một nút Chụp CCCD (đã deploy production `6200d57a` 01/01/2027, kèm cam desktop #1845 + mobile #1848; 3 tuyến Chỉ in CCCD vẫn Python phục vụ, bản Rust parity chưa bật đích danh) | Mới · 01/01/2027 |
 | Kiểm tổng 3 shard pytest song song trên máy GitHub | Mới · 28/12/2026 |
 | Bản đồ TV | Đã gỡ · 22/12/2026 |
 | Máy chủ tiếp nhận LAN cổng 8510 | Đã gỡ · 16/11/2026 |
@@ -134,7 +134,7 @@ cd ui/web && npm ci && npm run check
 - `tests/test_tai_lieu_khop_ma.py` kiểm tài liệu ↔ mã ↔ giao diện (cờ dòng lệnh, nhãn nút, số test này, Hướng dẫn chi tiết, phím tắt Bản đồ).
 - `npm run check` = dựng + `vue-tsc` + ESLint + Vitest (không đếm vào số trên).
 - CI chạy trên máy GitHub (hosted từ #1185, 26/12/2026): Kiểm nhanh mỗi PR là kiểm bắt buộc, Kiểm tổng (`kiem.yml`) chạy tay trên đúng head/`main` với 3 shard pytest song song; máy chính của Walter chỉ còn chạy Excel COM thật. CodeQL chạy theo tuần và chạy tay (#1407), không chạy mỗi PR.
-- `ui/web/dist` do workflow `dung-dist.yml` tự dựng và commit sau khi gộp ([docs/bao-tri.md](docs/bao-tri.md) mục 3b).
+- `ui/web/dist` không commit trong kho: workflow `dung-dist.yml` dựng sau khi gộp vào `main` có đổi `ui/web/`, giữ artifact `banin-dist-<mã cây ui/web/>` 90 ngày cho deploy tải đúng bản (#1676, [docs/bao-tri.md](docs/bao-tri.md) mục 3b).
 
 ## Tài liệu
 
