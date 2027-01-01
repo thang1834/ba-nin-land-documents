@@ -1328,11 +1328,12 @@ def _first_level(owner, items_level):
     return next((c for c in items_level if t.startswith(c.lower() + ' ')), '')
 
 
-def commune_level_name(locality):
-    """'Xã' / 'Phường' / 'Đặc khu' của địa bàn 'bac_ninh/cam_ly': chữ đầu của ADDRESS_2_LEVEL[địa bàn]['xa_moi'] ('Xã Cẩm Lý' → 'Xã' — cùng
-    nguồn với dòng Kính gửi của đơn, don_word.longitude_send_default). Địa bàn không có cấu hình → '' (thanh bên ghi chung
-    "Phường / xã", dòng thôn ghi "Thôn / TDP")."""
-    return _first_level((two_level_address(locality) or {}).get('xa_moi'), COMMUNE_LEVEL) if locality else ''
+def commune_level_name(locality, locality_path=None):
+    """'Xã' / 'Phường' / 'Đặc khu' của địa bàn 'bac_ninh/cam_ly': chữ đầu của 'xa_moi' trong Địa chỉ 2 cấp của địa bàn
+    (dia_ban.json — locality_path khi cây dữ liệu không phải DATA_ROOT đang chọn, vd day_len --goc — rồi ADDRESS_2_LEVEL[địa bàn];
+    'Xã Cẩm Lý' → 'Xã' — cùng nguồn với dòng Kính gửi của đơn, don_word.longitude_send_default). Địa bàn không có cấu hình → ''
+    (thanh bên ghi chung "Phường / xã", dòng thôn ghi "Thôn / TDP")."""
+    return _first_level((two_level_address(locality, locality_path) or {}).get('xa_moi'), COMMUNE_LEVEL) if locality else ''
 
 
 def village_owner(commune_level_name=''):
