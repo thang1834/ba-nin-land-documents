@@ -91,6 +91,11 @@
 .gtdd-ban-do .bdk-dang-nap { position: absolute; left: var(--gtdd-khoang-50-phan-tram); top: var(--gtdd-khoang-50-phan-tram); transform: translate(var(--gtdd-khoang-am-50-phan-tram), var(--gtdd-khoang-am-50-phan-tram)); z-index: var(--gtdd-tang-dang-nap); padding: var(--gtdd-khoang-8) var(--gtdd-khoang-16);
   font: var(--gtdd-co-chu-13) var(--gtdd-phong-segoe); color: var(--gtdd-chu-ban-do); white-space: nowrap; pointer-events: none; }
 .gtdd-ban-do .bdk-dang-nap[hidden] { display: none; }
+/* Nhãn divIcon (#1047): Leaflet gắn .leaflet-div-icon (nền trắng, viền xám mặc định) cho mọi divIcon
+   cùng lớp tùy biến, mà nhãn thửa/xứ đồng/tờ là chữ có quầng text-shadow, không thiết kế hộp trắng —
+   ở tối hộp trắng càng chói trên nền vệ tinh giảm sáng. Bỏ hẳn hộp mặc định ở cả bản đồ lẫn bản in tờ;
+   chữ nhãn, quầng và chip "Tờ N" giữ nguyên. */
+.gtdd-ban-do .leaflet-div-icon, #in-ban-do .leaflet-div-icon { background: transparent; border: none; }
 .gtdd-ban-do .nhan-thua { font: var(--gtdd-dam-700) var(--gtdd-co-chu-11) var(--gtdd-phong-sans); text-align: center; white-space: nowrap; }
 .gtdd-ban-do .nhan-xu-dong { font: italic var(--gtdd-dam-600) var(--gtdd-co-chu-12) var(--gtdd-phong-sans); text-align: center; white-space: nowrap; }
 .gtdd-ban-do .nhan-to { display: flex; align-items: center; justify-content: center; }      /* "Tờ N" của tờ đang mở khi bật tất cả tờ */
