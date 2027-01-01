@@ -1,6 +1,6 @@
 # Lỗi thường gặp
 
-Thông báo lỗi của script và giao diện, nguyên nhân và cách xử lý, gom theo phần. Người vận hành xem thêm [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 6 và trang Hỏi đáp. Sự cố của máy chủ trung tâm (máy chết, CSDL hỏng, token Drive, đĩa đầy, lộ phiên, khóa ký, đưa bản lên hỏng, máy thợ treo): [so-tay-su-co.md](so-tay-su-co.md).
+Thông báo lỗi của script và giao diện, nguyên nhân và cách xử lý, gom theo phần. Người vận hành xem thêm [HUONG_DAN_SU_DUNG.md](HUONG_DAN_SU_DUNG.md) mục 6 và mục 8 *Hỏi đáp*. Sự cố của máy chủ trung tâm (máy chết, CSDL hỏng, token Drive, đĩa đầy, lộ phiên, khóa ký, đưa bản lên hỏng, máy thợ treo): [so-tay-su-co.md](so-tay-su-co.md).
 
 Mục lục
 
@@ -44,7 +44,7 @@ Mục lục
 | Bước 2: `✗ Sổ THEO_DOI_GCN.xlsx không có sheet "THEO DÕI" …` | Sheet bị đổi tên / xóa trong Excel: đặt lại tên `THEO DÕI`, hoặc lấy bản trong `theo_doi/sao_luu/` (11/11/2026 — trước đó là `ValueError` của pandas) |
 | Bước 1: `✗ Bước 1 đã xong nhưng Bước 2 (sổ theo dõi) lỗi (mã …) — xem log phía trên; chạy lại Bước 1 để cập nhật sổ` | Bước 1 *Phân loại* tự chạy Bước 2 (`--roi-buoc-2`, 16/11/2026): danh sách phân loại đã ghi xong, chỉ phần thêm thửa vào sổ lỗi — đọc dòng ✗ của Bước 2 ngay phía trên (thường là sổ đang mở trong Excel, sổ mất sheet `THEO DÕI`, sổ vừa bị ghi ở nơi khác), sửa rồi chạy lại Bước 1 |
 | Bước 0: mã phiên bị báo *ĐÃ có kết quả* dù `phan_loai/` chỉ có file `.tmp` sót hay `bieu_mau/_cu_…/` | Từ 11/11/2026 Bước 0 bỏ qua file `.tmp` và thư mục `_…` khi đếm; bản cũ: xóa file `.tmp` rồi chạy lại |
-| `thiếu cột bắt buộc` (Bước 0/1) | Tên cột khác chuẩn. Bộ đọc tự tìm dòng tên cột trong 30 dòng đầu (có dòng tiêu đề phía trên cũng được) và bỏ qua xuống dòng, khoảng trắng thừa, cách gõ dấu; Bước 0 in `cột đọc được: […]` và `tên cột ở dòng N` để so với danh sách cột ở câu *Excel của tổ cần những gì?* (HUONG_DAN_SU_DUNG.md mục 8, trang Hỏi đáp — `dau_vao/excel/` không có README) |
+| `thiếu cột bắt buộc` (Bước 0/1) | Tên cột khác chuẩn. Bộ đọc tự tìm dòng tên cột trong 30 dòng đầu (có dòng tiêu đề phía trên cũng được) và bỏ qua xuống dòng, khoảng trắng thừa, cách gõ dấu; Bước 0 in `cột đọc được: […]` và `tên cột ở dòng N` để so với danh sách cột ở câu *Excel của tổ cần những gì?* (HUONG_DAN_SU_DUNG.md mục 8 — `dau_vao/excel/` không có README) |
 | `KHÔNG tìm thấy cột "Đã thu hồi"` | Không có ở sheet nào → chưa lọc thu hồi, xử lý tay |
 | `Không suy được tên tổ dân phố` (Bước 1) | Thêm `--tdp "<tên>"` |
 | `Địa bàn chưa có kết quả Bước 1 — chạy chế độ Phân loại trước` (máy chủ trung tâm: `Địa bàn chưa có danh sách phân loại trên máy chủ — chạy Bước 1 chế độ Phân loại trước.`) (Bước 1, chế độ Tách theo thôn / Tách theo thôn cũ; dòng lệnh: `✗ Phiên chưa có kết quả Bước 1 (PHAN_LOAI_DAT.xlsx) …`) | Tách theo thôn chỉ đọc danh sách phân loại đã có: chạy Bước 1 chế độ *Phân loại* cho địa bàn trước |

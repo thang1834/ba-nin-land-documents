@@ -126,7 +126,7 @@ def chay(nc: NC = Depends(nc_ghi()), dv: DichVu = Depends(dich_vu)):
 Quy tắc:
 
 1. **Handler `def` thường**, không `async def` gọi lõi (lõi chặn, chạy trong nhóm luồng).
-2. **Ngữ cảnh:** tuyến đọc `Depends(nc_doc())`, tuyến ghi / chạy việc / xóa / tải lên `Depends(nc_ghi())`. Trang miễn cổng: `nc_doc(can_dia_ban=False)` (Đổi tên), `nc_doc(can_dia_ban=False, can_kho=False)` (Hỏi đáp). `nc.dd` là bộ đường dẫn của địa bàn chụp lúc so (dict như `config.require_locality()`) — dùng nó, không đọc lại `config.*` giữa chừng. Phụ thuộc giữ khóa ĐỌC tới hết yêu cầu nên đổi địa bàn không chen giữa lúc "so" và "làm".
+2. **Ngữ cảnh:** tuyến đọc `Depends(nc_doc())`, tuyến ghi / chạy việc / xóa / tải lên `Depends(nc_ghi())`. Trang miễn cổng: `nc_doc(can_dia_ban=False)` (Đổi tên). `nc.dd` là bộ đường dẫn của địa bàn chụp lúc so (dict như `config.require_locality()`) — dùng nó, không đọc lại `config.*` giữa chừng. Phụ thuộc giữ khóa ĐỌC tới hết yêu cầu nên đổi địa bàn không chen giữa lúc "so" và "làm".
 3. **Cổng riêng của trang** (chỉ chế độ máy, chỉ quản trị…): phụ thuộc ở cấp router `APIRouter(..., dependencies=[Depends(_cong)])` — chạy TRƯỚC cổng của vỏ, nên trang chỉ chế độ máy không chạm Drive. Mẫu: `_chi_che_do_may` ở trang mẫu (409 `chi_che_do_may`).
 4. **Bận:** `dv.viec.can_ranh()` cho mọi lệnh ghi cấu hình / dữ liệu mà việc đang chạy có thể đụng; khóa theo tên `dv.khoa.giu(tên)` cho thao tác không lũy đẳng (Lưu, Chuyển, Đổi tên, Xóa); `cho=giây` nếu muốn xếp hàng ngắn thay vì từ chối ngay.
 5. **Định danh:** `dinh_danh.dia_ban`, `ma_phien`, `thon`, `ten_an_toan`, `trong_danh_sach` — sai → 422 kèm `truong`. Định danh dòng / file để trong thân POST, không để đường dẫn thô trên URL.

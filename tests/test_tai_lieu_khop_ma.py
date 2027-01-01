@@ -5,8 +5,8 @@ Năm lớp:
   (1) cờ argparse của từng script ↔ tài liệu (README, HUONG_DAN_SU_DUNG.md, docs/*.md), hai chiều;
   (2) nhãn nút / ô / khối mà HUONG_DAN mục 2b và docs/giao-dien.md nêu ↔ nhãn thật của giao diện (Vue ui/web/src, chuỗi trong ui/);
   (3) số test README ↔ `pytest --collect-only`; số test của từng file nêu trong docs; số test cũ ghi rõ là lúc đó;
-  (4) Hướng dẫn chi tiết (ui/core/huong_dan.py MUC) ↔ HUONG_DAN: tiêu đề mục tương ứng, tham chiếu "Hướng dẫn chi tiết mục N",
-      đánh số bước theo giao diện (không có "Bước 6" — người dùng chốt 29/10/2026), số liệu (thời gian OCR, số ô form), câu V/W;
+  (4) HUONG_DAN: đánh số bước theo giao diện (không có "Bước 6" — người dùng chốt 29/10/2026), số liệu (thời gian OCR,
+      số ô form) (trang Hướng dẫn/Hỏi đáp + ui/core/huong_dan.py đã xoá 29/12/2026);
   (5) phím tắt + màu trạng thái trang Bản đồ ↔ HUONG_DAN và docs/giao-dien.md; --help / docstring của script không hứa
       "Tesseract dự phòng" (Tesseract tắt 22/10/2026).
 Thêm vài chỗ đã lệch một lần (cây mã docs/kien-truc.md, chữ "đọc" bản đồ, chú thích .gitignore, nút Xóa tờ không rõ nguồn và ô
@@ -310,7 +310,7 @@ def _cau_nhan(text):
 
 
 def test_nhan_tai_lieu_neu_co_trong_giao_dien():
-    """Nút / ô / khối mà HUONG_DAN_SU_DUNG.md, Hướng dẫn chi tiết + Hỏi đáp (ui/core/huong_dan.py) và docs/giao-dien.md nêu phải có
+    """Nút / ô / khối mà HUONG_DAN_SU_DUNG.md và docs/giao-dien.md nêu phải có
     nhãn đó trong ui/. Đổi nhãn nút thì sửa luôn tài liệu (docs/bao-tri.md mục 4 — nhãn một họ). Đỏ trước C4 / C3: '**Đọc**' (thật:
     'Đọc N file cần đọc'), khối 'Bản đồ DGN của địa bàn', khối 'Số liệu hiện tại' (thật: 'Số liệu hiện tại theo tổ dân phố …'), ô
     *Họ và tên* của Thêm dòng tay (thật: 'H · Họ và tên'), khối *File bản đồ (.dgn)* (thật: '… của địa bàn').
@@ -423,12 +423,12 @@ def test_so_tuyen_cua_rust_trong_tai_lieu_khop_ma():
 
 
 # ===========================================================================================================================
-# (4) Hướng dẫn chi tiết (ui/core/huong_dan.py MUC) ↔ HUONG_DAN_SU_DUNG.md
+# (4) HUONG_DAN_SU_DUNG.md: đánh số bước + số liệu (trang Hướng dẫn/Hỏi đáp đã xoá 29/12/2026)
 # ===========================================================================================================================
 
 def test_danh_so_buoc_theo_giao_dien():
     """Người dùng chốt 29/10/2026 (T10-102): đánh số theo thanh bước giao diện (commands.STAGES 0–5, tên script) — không có 'Bước 6';
-    rà soát kết quả OCR là mục không số giữa Bước 4 và Bước 5. Áp cho HUONG_DAN và Hướng dẫn chi tiết."""
+    rà soát kết quả OCR là mục không số giữa Bước 4 và Bước 5. Áp cho HUONG_DAN."""
     sys.path.insert(0, str(ROOT / 'ui'))
     from core import commands
     la = []
@@ -443,11 +443,11 @@ def test_danh_so_buoc_theo_giao_dien():
 
 
 def test_huong_dan_chi_tiet_khop_huong_dan_su_dung_va_form():
-    """Hai số liệu Hướng dẫn chi tiết nêu phải khớp HUONG_DAN / code. Đỏ trước C3 (T10-107 / T10-108 / T10-203):
-    - bảng quy trình: Bước 4 'Máy (15–60 phút/phiên)' — HUONG_DAN và Hỏi đáp: 'cả phiên khoảng 3 800 trang mất 2–3 giờ';
+    """Hai số liệu HUONG_DAN nêu phải khớp code. Đỏ trước C3 (T10-107 / T10-108 / T10-203):
+    - bảng quy trình: Bước 4 'Máy (15–60 phút/phiên)' — HUONG_DAN: 'cả phiên khoảng 3 800 trang mất 2–3 giờ';
     - '27 ô dữ liệu' — form vẽ DATA_COLUMNS trừ cột ẩn '_…' = 26 ô (ui/views/3_ra_soat_ocr.py).
     Thời gian: dòng Bước 4 của bảng quy trình phải ghi đúng 'N–M giờ' HUONG_DAN nói ('mất (khoảng) N–M giờ', mọi chỗ cùng một số) và
-    không ghi thời gian nào khác; Hướng dẫn chi tiết không còn mẫu '… phút/phiên' / '… giờ/phiên' (trước chỉ bắt đúng mẫu cũ
+    không ghi thời gian nào khác; HUONG_DAN không còn mẫu '… phút/phiên' / '… giờ/phiên' (trước chỉ bắt đúng mẫu cũ
     '(N–M phút/phiên)' — rà soát C3)."""
     sys.path.insert(0, str(ROOT / 'scripts'))
     from ocr import review
@@ -455,10 +455,10 @@ def test_huong_dan_chi_tiet_khop_huong_dan_su_dung_va_form():
     la = []
     so_o = sum(1 for c, _ in review.DATA_COLUMNS if not c.startswith('_'))
     if not re.search(r'(\d+) ô dữ liệu', md):
-        la.append('Hướng dẫn chi tiết mục 5 không còn nói số ô dữ liệu của form')
+        la.append('HUONG_DAN mục 5 không còn nói số ô dữ liệu của form')
     for m in re.finditer(r'(\d+) ô dữ liệu', md):
         if int(m.group(1)) != so_o:
-            la.append(f'Hướng dẫn chi tiết ghi "{m.group(0)}", form rà soát vẽ {so_o} ô')
+            la.append(f'HUONG_DAN ghi "{m.group(0)}", form rà soát vẽ {so_o} ô')
     tg_hd = set(re.findall(r'mất (?:khoảng )?(\d+–\d+ giờ)', _doc(HD)))
     if len(tg_hd) != 1:
         la.append(f'HUONG_DAN phải nói thời gian OCR cả phiên một cách "mất (khoảng) N–M giờ", đang thấy: {sorted(tg_hd)}')
@@ -466,12 +466,12 @@ def test_huong_dan_chi_tiet_khop_huong_dan_su_dung_va_form():
         tg = tg_hd.pop()
         dong_b4 = [ln for ln in md.splitlines() if '**Bước 4** OCR' in ln]
         if not dong_b4:
-            la.append('Hướng dẫn chi tiết mục 1: không còn dòng "**Bước 4** OCR" trong bảng quy trình')
+            la.append('HUONG_DAN mục 1: không còn dòng "**Bước 4** OCR" trong bảng quy trình')
         for ln in dong_b4:
             khac = [x for x in re.findall(r'\d+(?:\s*[–-]\s*\d+)?\s*(?:phút|giờ)', ln) if x != tg]
             if tg not in ln or khac:
-                la.append(f'Hướng dẫn chi tiết, bảng quy trình Bước 4 ghi {khac or "không có thời gian"} — HUONG_DAN: cả phiên mất khoảng {tg}')
-        la += [f'Hướng dẫn chi tiết ghi "{m.group(0)}" — HUONG_DAN: cả phiên mất khoảng {tg}'
+                la.append(f'HUONG_DAN, bảng quy trình Bước 4 ghi {khac or "không có thời gian"} — HUONG_DAN: cả phiên mất khoảng {tg}')
+        la += [f'HUONG_DAN ghi "{m.group(0)}" — HUONG_DAN: cả phiên mất khoảng {tg}'
                for m in re.finditer(r'\d+(?:\s*[–-]\s*\d+)?\s*(?:phút|giờ)/phiên', md)]
     assert not la, '\n'.join(la)
 

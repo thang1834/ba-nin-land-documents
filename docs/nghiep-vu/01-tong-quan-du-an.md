@@ -36,7 +36,7 @@
 | Luồng hồ sơ quét | **Tiếp nhận hồ sơ**, **Chạy bước OCR** (Bước 4), **Rà soát OCR** (rà soát, Chia / Gộp, Bước 5, bàn giao), **Đổi tên theo mã GCN** (thí điểm) |
 | Đơn đăng ký | **Nhập đơn đăng ký** (đơn theo mẫu PL01, Mẫu số 15a, Thông báo kết quả, phiếu kê thửa) |
 | Bản đồ | **Bản đồ** (xem tờ, Cần quy chủ, quy chủ); đọc file `.dgn` ở **Quản trị** → *Bộ bản đồ* |
-| Theo dõi | **Tiến độ** (kể cả tab *Báo cáo ngày*), **Hỏi đáp** |
+| Theo dõi | **Tiến độ** (kể cả tab *Báo cáo ngày*) |
 | Quản trị | **Quản trị**: tỉnh, xã / phường, thôn / TDP, tờ bản đồ, bộ bản đồ, người dùng, thiết bị, nhật ký |
 | Kênh vào | Bản web `https://banin.id.vn`, app Windows **Bá Nin** (mở bản web), app điện thoại **Bá Nin Quét** |
 

@@ -48,7 +48,7 @@ Cột *Quản trị viên* luôn được mọi việc (trừ khi ghi khác). Ng
 
 | Nhóm | Chức năng (trên giao diện) | Nhân viên — xem | Nhân viên — sửa | Quản trị viên | Máy thợ |
 |---|---|---|---|---|---|
-| Chung | Đăng nhập Google, đăng xuất, Hỏi đáp | X | X | X | — |
+| Chung | Đăng nhập Google, đăng xuất | X | X | X | — |
 | Chung | Danh sách địa bàn ở **Địa bàn làm việc** | chỉ địa bàn được cấp | chỉ địa bàn được cấp | mọi địa bàn | — |
 | Tiến độ | Xem **Tiến độ**, tab *Báo cáo ngày*, **⬇ Tải file báo cáo**, **Mở trên Google Sheets** | X | X | X | — |
 | Tiến độ | **▶ Cập nhật hôm nay**, **💾 Lưu số nhập tay**, **Lưu kỳ**, **Chia sẻ** báo cáo ngày | — | S | S | — |
