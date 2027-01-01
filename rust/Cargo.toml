@@ -39,7 +39,7 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png"]
 imageproc = { version = "0.27", default-features = false }
 hyper = { version = "1", features = ["client", "http1", "server"] }
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "server", "server-graceful", "service", "tokio"] }
-lopdf = { version = "0.47", default-features = false }
+lopdf = { version = "0.48", default-features = false }
 # ETag kiểu FileResponse của Starlette (md5 của "mtime-cỡ") — cửa máy chủ phát tệp
 md-5 = "0.11"
 # Bước 4 bản Rust: pdfium nạp động (thư viện của gói pypdfium2_raw), không dựng mã C; bindings của pdfium 7881 (pypdfium2 cài bản 8076)
