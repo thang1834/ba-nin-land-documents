@@ -481,6 +481,11 @@ impl DoThi {
             }
         }
     }
+
+    /// Phía của từng đỉnh sau cắt (0: phía nguồn/tiền cảnh, 1: phía đích/hậu cảnh), theo thứ tự đỉnh đã thêm.
+    fn phia_cac_dinh(&self) -> impl Iterator<Item = u8> + '_ {
+        self.v.iter().map(|dinh| dinh.phia)
+    }
 }
 
 /// `setRNGSeed(hat)` rồi `grabCut(anh, m, …, lan, GC_INIT_WITH_MASK)`; false khi thiếu hẳn một phía (OpenCV báo lỗi).
@@ -567,9 +572,9 @@ pub fn grab_cut(a: &M8, m: &mut [u8], lan: usize, hat: u64) -> bool {
             }
         }
         g.luong_lon_nhat();
-        for (v, o) in g.v.iter().zip(m.iter_mut()) {
+        for (phia, o) in g.phia_cac_dinh().zip(m.iter_mut()) {
             if *o == PR_BGD || *o == PR_FGD {
-                *o = if v.phia == 0 { PR_FGD } else { PR_BGD };
+                *o = if phia == 0 { PR_FGD } else { PR_BGD };
             }
         }
     }

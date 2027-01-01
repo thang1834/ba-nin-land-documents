@@ -553,6 +553,9 @@ def test_content_length_dang_la_dem_byte_thuc_khong_500():
     assert BM.declared_length({}) is None
     assert BM.declared_length({'content-length': ' 123 '}) == 123
     assert BM.declared_length({'content-length': '0007'}) == 7
+    # toàn số 0 là 0 thật (không phải dạng lạ): lstrip('0') rỗng từng làm int('') ValueError — Kiểm tổng #834
+    for khong in ('0', '000', ' 0 ', '0' * 5000):
+        assert BM.declared_length({'content-length': khong}) == 0, khong
     for la in ('', 'abc', '-5', '+5', '1.5', '12a', '²', '٣'):
         assert BM.declared_length({'content-length': la}) is None, la
     assert BM.declared_length({'content-length': '9' * 5000}) == 10 ** 18
@@ -593,3 +596,5 @@ def test_content_length_dang_la_dem_byte_thuc_khong_500():
     assert asyncio.run(goi('9' * 5000, b'x')) == 413   # khai khổng lồ: 413, không ValueError
     assert asyncio.run(goi('abc', b'x')) == 200   # dạng lạ mà thân nhỏ: qua như chunked
     assert asyncio.run(goi('1', b'x')) == 200
+    assert asyncio.run(goi('0', b'')) == 200      # Content-Length 0: qua, không ValueError (Kiểm tổng #834)
+    assert asyncio.run(goi('000', b'')) == 200
