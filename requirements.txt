@@ -13,8 +13,8 @@ openpyxl>=3.1
 python-docx>=1.1
 
 # Đọc PDF, render trang, OCR cục bộ
-pypdf>=7.4.1
-pypdfium2>=5.15.2          # 28/11/2026: bản Rust (pdfium_7881) dựa pdfium của gói 5.x
+pypdf>=7.4.2
+pypdfium2>=5.16.0          # 28/11/2026: bản Rust (pdfium_7881) dựa pdfium của gói 5.x
 Pillow>=10.0
 pytesseract>=0.3.10
 
@@ -46,9 +46,9 @@ google-auth-oauthlib>=1.6.0
 # mã ghép điện thoại của máy chủ trung tâm, scripts/may_chu/mang.py). cryptography (chứng chỉ HTTPS tự ký của máy chủ tiếp nhận 8510) bỏ
 # cùng máy chủ đó 16/11/2026; từ 29/11/2026 cần lại: trung_tam/requirements.txt (mã hóa bản sao lưu) và ký Ed25519 bộ nhị phân máy thợ
 # (trung_tam/trien_khai/phat_hanh_tho.py, máy quản trị — VH-8); bản ghim ở constraints.txt.
-fastapi>=0.168.3
+fastapi>=0.168.5
 uvicorn>=0.58.0
-python-multipart>=0.0.36
+python-multipart>=0.0.37
 segno>=1.6
 cryptography>=51.0.1
 
