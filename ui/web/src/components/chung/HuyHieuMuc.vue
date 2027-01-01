@@ -9,8 +9,8 @@ import type { NhacMuc } from '../../api/viec-ton'
 
 const props = defineProps<{ nhac?: NhacMuc | null; roi?: boolean }>()
 const co = computed(() => !!(props.nhac?.so || props.nhac?.cham))
-// chấm máy thợ tắt màu xám (màu `neutral` của UChip là đen)
-const ui = computed(() => ({ base: props.nhac?.so ? 'px-1' : props.nhac?.cham === 'tat' ? 'bg-neutral-400' : '' }))
+// chấm máy thợ tắt màu xám theo token chữ mờ (sáng #767676 / tối #a3a3a3, #1047; màu `neutral` của UChip là đen)
+const ui = computed(() => ({ base: props.nhac?.so ? 'px-1' : props.nhac?.cham === 'tat' ? 'bg-[var(--gtdd-chu-mo)]' : '' }))
 const mau = computed(() => (props.nhac?.cham === 'song' ? 'success' : 'neutral'))
 </script>
 
