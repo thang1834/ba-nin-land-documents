@@ -188,11 +188,11 @@ fn ngay_gio(l: Luc) -> Option<NaiveDateTime> {
 
 impl So for SoXlsx {
     fn ten_sheet(&self) -> Vec<String> {
-        self.0.cac_sheet().iter().map(|s| s.ten.clone()).collect()
+        self.0.cac_sheet().map(|s| s.ten().to_string()).collect()
     }
 
     fn dau(&self) -> Option<String> {
-        self.0.cac_sheet().iter().find(|s| s.la_sheet).map(|s| s.ten.clone())
+        self.0.cac_sheet().find(|s| s.la_sheet()).map(|s| s.ten().to_string())
     }
 
     fn sheet(&mut self, ten: &str) -> Kq<Sheet> {
@@ -213,8 +213,8 @@ impl So for SoXlsx {
 
     fn cong_thuc_chua_tinh(&mut self) -> Kq<usize> {
         let mt = self.0.moi_truong();
-        let trang = self.0.cac_sheet().iter().filter(|s| s.la_sheet);
-        let cac: Vec<String> = trang.map(|s| s.phan.clone()).collect();
+        let trang = self.0.cac_sheet().filter(|s| s.la_sheet());
+        let cac: Vec<String> = trang.map(|s| s.phan().to_string()).collect();
         let mut n = 0;
         for p in cac {
             let x = self.0.goi.doc(&p).map_err(loi_xlsx)?;

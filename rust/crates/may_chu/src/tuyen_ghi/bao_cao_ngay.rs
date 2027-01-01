@@ -562,7 +562,7 @@ pub(crate) fn chay(
         }
     };
     let cac_sheet: Vec<String> = match mo_so(file.clone())? {
-        Ok(so) => so.cac_sheet().iter().map(|m| m.ten.clone()).collect(),
+        Ok(so) => so.cac_sheet().map(|m| m.ten().to_string()).collect(),
         Err(c) => return hong(c),
     };
     ng.sheet_file = Some(cac_sheet.clone());

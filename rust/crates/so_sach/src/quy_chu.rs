@@ -41,7 +41,7 @@ fn mo(path: &Path) -> Kq<(So<'static>, usize)> {
     match so.vi_tri(SHEET) {
         Some(i) => Ok((so, i)),
         None => {
-            let co: Vec<&str> = so.cac_sheet().iter().map(|s| s.ten.as_str()).collect();
+            let co: Vec<&str> = so.cac_sheet().map(|s| s.ten()).collect();
             gia_tri_loi(format!(
                 "{} không có sheet \"{SHEET}\" (có: {}) — mở file trong Excel, đổi tên sheet về đúng \"{SHEET}\", lưu, đóng Excel rồi tải lại trang",
                 ten(path),
@@ -332,7 +332,7 @@ pub fn ap_file(path: &Path, ra: Option<&Path>, can: &[(String, Tu)], dau: (i128,
     let mut so = tep::mo(tep::doc(path)?)?;
     let tra: HashMap<&str, &Tu> = can.iter().map(|(m, t)| (m.as_str(), t)).collect();
     let (mut co, mut doi, mut so_o) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new(), 0);
-    let trang: Vec<usize> = (0..so.cac_sheet().len()).filter(|&i| so.cac_sheet()[i].la_sheet).collect();
+    let trang: Vec<usize> = so.cac_sheet().enumerate().filter(|(_, m)| m.la_sheet()).map(|(i, _)| i).collect();
     for i in trang {
         let ws = so.sheet(i)?;
         let Some((hang_dau, cot)) = dau_cot(ws)? else { continue };

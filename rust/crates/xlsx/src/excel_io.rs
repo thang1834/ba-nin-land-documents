@@ -25,7 +25,7 @@ const CU: Duration = Duration::from_secs(86_400);
 pub fn cong_thuc_chua_tinh(b: &[u8]) -> Kq<usize> {
     let mut so = So::mo(b)?;
     let mt = so.moi_truong();
-    let cac: Vec<String> = so.cac_sheet().iter().filter(|s| s.la_sheet).map(|s| s.phan.clone()).collect();
+    let cac: Vec<String> = so.cac_sheet().filter(|s| s.la_sheet()).map(|s| s.phan().to_string()).collect();
     cac.iter()
         .map(|p| {
             let x = so.goi.doc(p)?;

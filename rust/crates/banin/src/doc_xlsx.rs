@@ -109,9 +109,10 @@ pub fn o_b2(v: GiaTri) -> Kq<O2> {
 
 /// Các worksheet (bỏ chartsheet) của sổ như `load_workbook(data_only=True)`: `ws.cell(r, c).value` từ dòng 1; ô bị gộp là None.
 pub fn sheet_b1(so: &mut So<'_>) -> Kq<Vec<SheetVao>> {
-    let muc: Vec<(usize, String, bool)> = (so.cac_sheet().iter().enumerate())
-        .filter(|(_, m)| m.la_sheet)
-        .map(|(i, m)| (i, m.ten.clone(), m.trang_thai != "visible"))
+    let muc: Vec<(usize, String, bool)> = so.cac_sheet()
+        .enumerate()
+        .filter(|(_, m)| m.la_sheet())
+        .map(|(i, m)| (i, m.ten().to_string(), m.trang_thai() != "visible"))
         .collect();
     let mut ra = Vec::with_capacity(muc.len());
     for (i, ten, an) in muc {
@@ -146,9 +147,10 @@ pub fn sheet_b1(so: &mut So<'_>) -> Kq<Vec<SheetVao>> {
 
 /// Các worksheet như `load_workbook(read_only=True, data_only=True)` + `iter_rows(values_only=True)` (tách theo thôn).
 pub fn sheet_b1_ro(so: &mut So<'_>) -> Kq<Vec<SheetVao>> {
-    let muc: Vec<(usize, String, bool)> = (so.cac_sheet().iter().enumerate())
-        .filter(|(_, m)| m.la_sheet)
-        .map(|(i, m)| (i, m.ten.clone(), m.trang_thai != "visible"))
+    let muc: Vec<(usize, String, bool)> = so.cac_sheet()
+        .enumerate()
+        .filter(|(_, m)| m.la_sheet())
+        .map(|(i, m)| (i, m.ten().to_string(), m.trang_thai() != "visible"))
         .collect();
     let mut ra = Vec::with_capacity(muc.len());
     for (i, ten, an) in muc {
@@ -163,12 +165,12 @@ pub fn sheet_b1_ro(so: &mut So<'_>) -> Kq<Vec<SheetVao>> {
 
 /// Mọi sheet như pandas đọc (read_only, data_only, `reset_dimensions`). Chartsheet → nhường.
 pub fn bang_b2(so: &mut So<'_>) -> Kq<BangSo> {
-    if so.cac_sheet().iter().any(|m| !m.la_sheet) {
+    if so.cac_sheet().any(|m| !m.la_sheet()) {
         return nhuong("sổ có chartsheet");
     }
+    let ten: Vec<String> = so.cac_sheet().map(|m| m.ten().to_string()).collect();
     let mut sheet = Vec::new();
-    for i in 0..so.cac_sheet().len() {
-        let ten = so.cac_sheet()[i].ten.clone();
+    for (i, ten) in ten.into_iter().enumerate() {
         let dong = xl(so.dong_ro_het(i, true))?
             .into_iter()
             .map(|h| h.into_iter().map(o_b2).collect::<Kq<Vec<O2>>>())

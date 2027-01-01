@@ -497,7 +497,7 @@ impl Nguon for NguonMay<'_> {
             return Ok(thon);
         }
         let so = self.mo_bao_cao()?;
-        let ten: Vec<String> = so.cac_sheet().iter().map(|m| m.ten.clone()).collect();
+        let ten: Vec<String> = so.cac_sheet().map(|m| m.ten().to_string()).collect();
         Ok(khop_sheet_tdp(&ten)?.0.into_iter().map(|(_, t)| t).collect())
     }
 }
@@ -589,7 +589,7 @@ fn chay_mot(c: &CauHinh, ng: &NguonMay, tinh: bool, in_ra: &mut dyn FnMut(&str),
             thon.join(", ")
         ));
     }
-    let cac_sheet: Vec<String> = ng.mo_bao_cao()?.cac_sheet().iter().map(|m| m.ten.clone()).collect();
+    let cac_sheet: Vec<String> = ng.mo_bao_cao()?.cac_sheet().map(|m| m.ten().to_string()).collect();
     let sl = so_lieu_hien_tai(ng, &cac_sheet, &cau)?;
     if sl.tdp.is_empty() {
         let dau: Vec<&str> = sl.bo_qua.iter().take(5).map(String::as_str).collect();

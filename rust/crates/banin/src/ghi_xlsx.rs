@@ -23,7 +23,7 @@ fn so_moi(ten: &[&str]) -> Kq<So<'static>> {
     for t in ten.iter().skip(1) {
         xl(so.them_sheet(t, None))?;
     }
-    if so.cac_sheet().iter().map(|m| m.ten.as_str()).ne(ten.iter().copied()) {
+    if so.cac_sheet().map(|m| m.ten()).ne(ten.iter().copied()) {
         return nhuong("tên sheet bị đổi khi thêm");
     }
     Ok(so)

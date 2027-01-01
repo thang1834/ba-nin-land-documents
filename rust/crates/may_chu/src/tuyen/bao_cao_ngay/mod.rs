@@ -194,7 +194,7 @@ pub async fn trang_thai(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
         } else if let Some((sha, _)) = &tep {
             match mo_so(doc_kho(yc.app, sha)?)? {
                 Ok(so) => {
-                    let ten: Vec<String> = so.cac_sheet().iter().map(|m| m.ten.clone()).collect();
+                    let ten: Vec<String> = so.cac_sheet().map(|m| m.ten().to_string()).collect();
                     match loi_doc(bao_cao_ngay::khop_sheet_tdp(&ten))? {
                         Ok(k) => ds = k.0.into_iter().map(|(_, t)| t).collect(),
                         Err(c) => loi_thon = cau_file_hong(&c),
