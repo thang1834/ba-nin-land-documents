@@ -60,8 +60,30 @@ fn rong(c: &str) -> f64 {
     }
 }
 
-pub fn ten(ten_xa: &str) -> String {
-    format!("Sổ theo dõi theo thôn — {ten_xa}")
+/// `so_theo_doi_sheet.ten_sheet`: tên Sheet lúc tạo mới theo cấp (#1677) — phường "Sổ theo dõi theo TDP — …",
+/// đặc khu "… theo thôn / TDP — …", xã / chưa biết cấp "… theo thôn — …". Sheet đã có giữ tên.
+pub fn ten(ten_xa: &str, cap_xa: &str) -> String {
+    format!("Sổ theo dõi theo {} — {ten_xa}", loi::thon::chu_thon(cap_xa))
+}
+
+/// Nhãn của Sheet theo cấp (#1677): (tiêu đề tab Tổng hợp, dòng ghi chú, dòng cả xã / cả phường / cả đặc khu,
+/// nhóm chưa gán) — như `so_theo_doi_sheet.dung_xlsx` + `theo_doi_thon.chua_gan` của bản Python.
+fn nhan(cap_xa: &str, ten_xa: &str, bay_gio: &str) -> (String, String, String, String) {
+    let t = loi::thon::chu_thon(cap_xa);
+    let ca = loi::thon::chu_ca_xa(cap_xa);
+    let ca_dau = format!(
+        "{}{}",
+        ca.chars().next().unwrap().to_uppercase(),
+        &ca[ca.chars().next().unwrap().len_utf8()..]
+    );
+    (
+        format!("SỔ THEO DÕI THEO {} — {}", t.to_uppercase(), ten_xa.to_uppercase()),
+        format!(
+            "Cập nhật lúc {bay_gio}. Còn thiếu = chưa thu hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ. Thửa ở tờ chung của nhiều {t} được tính cho mọi {t} có tờ đó."
+        ),
+        format!("{ca_dau} (mỗi thửa một lần)"),
+        format!("Chưa gán {t}"),
+    )
 }
 
 fn nhuong(ly_do: &str) -> LoiSheet {
@@ -147,6 +169,7 @@ fn dat<V>(ds: &mut Vec<(String, V)>, k: String, v: V) {
 
 /// `theo_doi_thon.PhanThon`
 struct PhanThon {
+    chua_gan: String,
     to_thon: Nhom,
     thon_cu: ThonCu,
     cua: Nhom,
@@ -155,7 +178,7 @@ struct PhanThon {
 }
 
 impl PhanThon {
-    fn moi(ds: &[DongThon]) -> Result<Self, LoiSheet> {
+    fn moi(ds: &[DongThon], cap_xa: &str) -> Result<Self, LoiSheet> {
         let mut to: Nhom = Vec::new();
         for t in ds {
             let mut v: Vec<String> = Vec::new();
@@ -179,6 +202,7 @@ impl PhanThon {
         let ten_thon: Vec<String> = to_thon.iter().map(|(t, _)| t.clone()).collect();
         let noi = thon_cu_theo_thon_moi(&ten_thon, &thon_cu);
         Ok(PhanThon {
+            chua_gan: format!("Chưa gán {}", loi::thon::chu_thon(cap_xa)),
             to_thon,
             thon_cu,
             cua,
@@ -221,7 +245,7 @@ impl PhanThon {
             .unwrap_or_default();
         let mut n = thon_cua_thua(&cac, &chuan_to(to3), &self.thon_cu, &self.noi, theo_cu).map_err(|_| nhuong("chia thôn dạng lạ"))?;
         if n.is_empty() {
-            n = vec![(chua_gan(theo_cu).to_string(), cac)];
+            n = vec![(self.chua_gan_cua(theo_cu).to_string(), cac)];
         }
         self.nho.insert(k, n.clone());
         Ok(n)
@@ -246,18 +270,18 @@ impl PhanThon {
                 x[3] += i64::from(!gcn && !don);
             }
         }
-        let cg = chua_gan(theo_cu);
+        let cg = self.chua_gan_cua(theo_cu);
         let (mut thuong, cuoi): (Vec<_>, Vec<_>) = dem.into_iter().partition(|(t, _)| t != cg);
         thuong.extend(cuoi);
         Ok(thuong)
     }
 }
 
-fn chua_gan(theo_cu: bool) -> &'static str {
-    if theo_cu {
-        buoc_1::tach::CHUA_GAN_THON_CU
-    } else {
-        buoc_1::tach::CHUA_GAN_THON
+impl PhanThon {
+    /// `theo_doi_thon.chua_gan`: thôn cũ giữ "Chưa gán thôn cũ"; còn lại theo cấp — "Chưa gán thôn" / "Chưa gán TDP" /
+    /// "Chưa gán thôn / TDP" (#1677).
+    fn chua_gan_cua(&self, theo_cu: bool) -> &str {
+        if theo_cu { buoc_1::tach::CHUA_GAN_THON_CU } else { &self.chua_gan }
     }
 }
 
@@ -398,7 +422,7 @@ impl Ghi<'_> {
 /// `dung_xlsx`; `bay_gio` = "HH:MM dd/mm/YYYY" giờ Việt Nam.
 async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, cap_xa: &str, bay_gio: &str) -> Result<Vec<u8>, LoiSheet> {
     let thon = doc_thon(kn, db).await?;
-    let mut pt = PhanThon::moi(&thon)?;
+    let mut pt = PhanThon::moi(&thon, cap_xa)?;
     let mut hang: Vec<(String, String, bool, bool)> = Vec::new();
     for r in
         sqlx::query("SELECT gia_tri ->> $3, gia_tri ->> $4, da_nop_gcn, da_nop_don FROM theo_doi_thua WHERE dia_ban_id = $1 AND tab = $2")
@@ -442,12 +466,8 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, cap_xa: &str, b
         so: xl(So::moi(TAB_TONG))?,
     };
     let mut h: u32 = 1;
-    g.dat(
-        0,
-        1,
-        1,
-        Some(xl(GiaTri::tu_chu(&format!("SỔ THEO DÕI THEO THÔN — {}", ten_xa.to_uppercase())))?),
-    )?;
+    let (tieu_de, ghi_chu, ca_xa_ten, chua_gan_ten) = nhan(cap_xa, ten_xa, bay_gio);
+    g.dat(0, 1, 1, Some(xl(GiaTri::tu_chu(&tieu_de))?))?;
     g.kieu(
         0,
         1,
@@ -459,15 +479,7 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, cap_xa: &str, b
         }),
     )?;
     h += 1;
-    g.dat(
-        0,
-        h,
-        1,
-        Some(xl(GiaTri::tu_chu(&format!(
-            "Cập nhật lúc {bay_gio}. Còn thiếu = chưa thu hồ sơ GCN/GT và chưa nộp đơn ĐKĐĐ. Thửa ở tờ chung của nhiều thôn được tính cho \
-             mọi thôn có tờ đó."
-        )))?),
-    )?;
+    g.dat(0, h, 1, Some(xl(GiaTri::tu_chu(&ghi_chu))?))?;
     let bang =
         |g: &mut Ghi, h: &mut u32, tieu_de: &str, nhom: &[(String, [i64; 4])], ca_xa: Option<(String, [i64; 4])>| -> Result<(), LoiSheet> {
             *h += 2; // dòng trống, rồi dòng tiêu đề
@@ -500,7 +512,7 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, cap_xa: &str, b
     let gcn = hang.iter().filter(|x| x.2).count() as i64;
     let don = hang.iter().filter(|x| x.3).count() as i64;
     let thieu = hang.iter().filter(|x| !x.2 && !x.3).count() as i64;
-    let ca_xa = ("Cả xã (mỗi thửa một lần)".to_string(), [tong, gcn, don, thieu]);
+    let ca_xa = (ca_xa_ten, [tong, gcn, don, thieu]);
     let theo_thon = if pt.co(false) { pt.dem(&hang, false)? } else { Vec::new() };
     let cot_thon = match cap_xa {
         "Xã" => "Thôn",
@@ -532,7 +544,7 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, cap_xa: &str, b
                 false,
             )?
         } else {
-            vec![(chua_gan(false).to_string(), Vec::new())]
+            vec![(chua_gan_ten.clone(), Vec::new())]
         };
         for (t, kem) in &nhom {
             let mut dong = d.clone();
@@ -553,7 +565,7 @@ async fn dung_xlsx(kn: &mut PgConnection, db: i64, ten_xa: &str, cap_xa: &str, b
     let mut da_dung = vec![loi::py::casefold(TAB_TONG)];
     let cuoi_cot = chu_cot(1 + COT_THUA.len() as u32);
     for (t, dong) in phan {
-        if dong.is_empty() && t == chua_gan(false) {
+        if dong.is_empty() && t == chua_gan_ten {
             continue;
         }
         let tab = xl(g.so.them_sheet(&ten_tab(&t, &mut da_dung), None))?;
@@ -659,10 +671,6 @@ async fn mot<T: NguonToken>(
         Some((t, c)) => (Some(t), c),
         None => (None, cau_hinh::khai_bao::cap_dau("", &cau_hinh::khai_bao::CAP_XA)),
     };
-    // phường / đặc khu: chữ TDP… — bản Python dựng (28/11/2026)
-    if loi::thon::chu_thon(cap_xa) != "thôn" {
-        return Err(nhuong("địa bàn phường / đặc khu"));
-    }
     let co_so = co_so(kn, db).await?;
     let Some(ten_xa) = ten_xa.filter(|_| co_so) else {
         return Ok(None);
@@ -707,7 +715,7 @@ pub async fn co_so(kn: &mut PgConnection, db: i64) -> Result<bool, LoiSheet> {
 }
 
 /// `so_theo_doi_sheet.dong_bo` (cũng là nút Mở trên Google Sheets): Sheet của địa bàn mang đúng sổ hiện có — dựng + tải lên khi dấu đổi,
-/// chưa có thì tạo → id Sheet. Phường / đặc khu (chữ TDP — bản Python dựng): nhường.
+/// chưa có thì tạo → id Sheet. Nhãn theo cấp như bản Python (#1677): phường TDP / Cả phường, đặc khu thôn / TDP / Cả đặc khu.
 pub async fn dong_bo<T: NguonToken>(
     db_url: &str,
     kn: &mut PgConnection,
@@ -717,10 +725,7 @@ pub async fn dong_bo<T: NguonToken>(
     cap_xa: &'static str,
     bay_gio: &str,
 ) -> Result<String, LoiSheet> {
-    if loi::thon::chu_thon(cap_xa) != "thôn" {
-        return Err(nhuong("địa bàn phường / đặc khu"));
-    }
-    let ten_sheet = ten(ten_xa);
+    let ten_sheet = ten(ten_xa, cap_xa);
     let mut ban = BanSo {
         kn,
         db,
@@ -743,6 +748,54 @@ mod tests {
         assert_eq!(ten_tab("  ", &mut d), "Thôn");
         assert_eq!(ten_tab(&"x".repeat(40), &mut d).chars().count(), 31);
         assert_eq!(ten_tab(&"x".repeat(40), &mut d), format!("{} (2)", "x".repeat(27)));
+    }
+
+    /// #1677: nhãn Sheet theo cấp như bản Python — xã / chưa biết giữ chữ cũ, phường TDP / Cả phường,
+    /// đặc khu thôn / TDP / Cả đặc khu (không còn nhường Python).
+    #[test]
+    fn nhan_theo_cap_nhu_python() {
+        for (cap, ten_sheet, tieu_de, ca, chua_gan) in [
+            (
+                "Xã",
+                "Sổ theo dõi theo thôn — Q",
+                "SỔ THEO DÕI THEO THÔN — Q",
+                "Cả xã (mỗi thửa một lần)",
+                "Chưa gán thôn",
+            ),
+            (
+                "",
+                "Sổ theo dõi theo thôn — Q",
+                "SỔ THEO DÕI THEO THÔN — Q",
+                "Cả xã (mỗi thửa một lần)",
+                "Chưa gán thôn",
+            ),
+            (
+                "Phường",
+                "Sổ theo dõi theo TDP — Q",
+                "SỔ THEO DÕI THEO TDP — Q",
+                "Cả phường (mỗi thửa một lần)",
+                "Chưa gán TDP",
+            ),
+            (
+                "Đặc khu",
+                "Sổ theo dõi theo thôn / TDP — Q",
+                "SỔ THEO DÕI THEO THÔN / TDP — Q",
+                "Cả đặc khu (mỗi thửa một lần)",
+                "Chưa gán thôn / TDP",
+            ),
+        ] {
+            assert_eq!(ten("Q", cap), ten_sheet, "{cap}");
+            let (td, ghi_chu, ca_xa, cg) = nhan(cap, "Q", "09:00 01/01/2027");
+            assert_eq!((td.as_str(), ca_xa.as_str(), cg.as_str()), (tieu_de, ca, chua_gan), "{cap}");
+            assert!(
+                ghi_chu.contains(&format!(
+                    "nhiều {} được tính cho mọi {}",
+                    loi::thon::chu_thon(cap),
+                    loi::thon::chu_thon(cap)
+                )),
+                "{ghi_chu}"
+            );
+        }
     }
 
     #[test]

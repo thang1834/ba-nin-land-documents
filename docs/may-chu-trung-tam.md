@@ -284,7 +284,7 @@ Tuyến báo lỗi chủ động bằng `ApiError(status, code, 'câu…', **det
 **Chữ thôn theo cấp** (28/11/2026, người dùng: "đổi những chỗ như vậy sang tdp, cả phường đối với phường, đối với xã thì để là thôn, cả
 xã"): câu máy chủ trả nói đến thôn của một địa bàn gọi theo cấp xã của địa bàn (`trung_tam/cap_dia_ban.py` — Địa chỉ 2 cấp ở cột `cau_hinh`
 → bảng có sẵn `config.ADDRESS_2_LEVEL` → ''; chữ `config.village_owner` / `chu_thon_dau` / `chu_ca_xa`): **Phường → TDP, "cả phường"**; Đặc
-khu → "thôn / TDP"; Xã và chưa biết cấp → "thôn", "cả xã" (câu cũ nguyên từng chữ). Áp ở: câu lỗi thôn lạ / đang OCR / đổi thôn của
+khu → "thôn / TDP", "cả đặc khu" (#1677); Xã và chưa biết cấp → "thôn", "cả xã" (câu cũ nguyên từng chữ). Áp ở: câu lỗi thôn lạ / đang OCR / đổi thôn của
 Tiếp nhận (`tiep_nhan.cau_thon_la`…), đơn vào phiên `ddk_` (`don_phien.kiem_truoc`), báo cáo gom (`routers/bao_cao.py`), Sổ theo dõi
 xem theo thôn (câu lỗi, nhóm **Chưa gán TDP** — `theo_doi_thon.chua_gan(theo, cap_xa)`), Google Sheet *Sổ theo dõi theo TDP — <xã>* (tên
 khi tạo mới, tiêu đề, ghi chú, cột *TDP* / *Thôn* của tab Tổng hợp — Xã ghi *Thôn*, chưa biết cấp *Thôn / TDP*; dòng *Cả phường (mỗi thửa
@@ -292,8 +292,9 @@ một lần)*, tab *Chưa gán TDP*; `PHIEN_BAN` 2 dựng lại mọi Sheet mộ
 `ghi_chu_to` / `to_thon_tu_bang` / `kiem_thon` nhận `thon_chu`), Chạy bước Excel (Bước 1 tách: lọc theo chủ, cảnh báo), Tiến độ
 (`routers/tien_do.theo_cap`: "(cả phường)" của sự kiện báo cáo gom, "(chưa gán TDP)", trục *TDP* của biểu đồ, gợi ý ô số — tên thôn / TDP
 là dữ liệu, không đổi), Báo cáo ngày (câu tạo / cập nhật file: xã → thôn, phường → TDP, chưa biết → thôn / TDP — như cột *Tên thôn* của
-file). Cửa Rust: cùng câu (`loi::thon::chu_thon`, `tuyen::bao_cao_ngay::cap_xa`); GET sổ theo dõi xem theo thôn, Tiến độ và lượt Sheet
-Sổ theo dõi nhường Python khi địa bàn là phường / đặc khu. Câu của script dòng lệnh / máy thợ (Bước 1, 4, 5, báo cáo ngày trên máy) chưa
+file). Cửa Rust: cùng câu (`loi::thon::chu_thon` / `chu_ca_xa`, `tuyen::bao_cao_ngay::cap_xa`); lượt Sheet Sổ theo dõi (nền + nút Mở)
+nhãn theo cấp như Python, không còn nhường phường / đặc khu (#1677); GET sổ theo dõi xem theo thôn và Tiến độ còn nhường Python
+khi địa bàn là phường / đặc khu. Câu của script dòng lệnh / máy thợ (Bước 1, 4, 5, báo cáo ngày trên máy) chưa
 theo cấp.
 
 ## 5b. Đăng nhập, thiết bị, quyền
