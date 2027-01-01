@@ -37,9 +37,11 @@ lặng lẽ) và không phải công thức chỉ gồm hằng số (`lookup_han
 `="328"&"_"&"1"`, kể cả bọc hàm không chứa tham chiếu ô/sheet nào ngoài chuỗi ký tự như
 `=IF(TRUE,"đã thu đơn","")` — gõ trực tiếp trá hình, nguồn đổi là Chi tiết lệch lặng lẽ; định danh
 trần như named range có thể trỏ nguồn thì không chặn, chỉ cảnh báo không trỏ nguồn ở dưới),
-và công thức Trạng thái / Ghi chú / In lại dạng tham chiếu trực tiếp một ô tới sheet
-nguồn phải trỏ đúng sheet chứa thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — công thức
-phức tạp như INDEX/MATCH không bị kết luận theo kiểm này); Trạng thái /
+và mọi tham chiếu một ô tới sheet nguồn trong công thức Trạng thái / Ghi chú / In lại
+(kể cả bọc hàm/nối chuỗi như `=IF(TRUE,'Đất NN'!C5,"")`, `='Đất NN'!C5&""`) phải trỏ đúng sheet chứa
+thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — dải ô/cột/dòng của INDEX/MATCH/VLOOKUP
+không bị kết luận theo kiểm này, tham chiếu phụ cùng sheet + cùng dòng của thửa đi kèm ô đúng như guard
+mã `=IF('Đất NN'!A4=A4,'Đất NN'!C4,"")` được phép); Trạng thái /
 In lại ở nguồn nằm trong danh mục; Danh mục đủ 6 trạng thái (gồm `đất đấu thầu`) + `đã in` / `chưa in`;
 diện tích là số dương hữu hạn (chữ `inf`/`nan` hay số tràn thành vô cực là lỗi chặn
 `dien_tich_hong`, không làm tổng diện tích/JSON báo cáo hỏng hay nổ traceback ở Tổng hợp);
