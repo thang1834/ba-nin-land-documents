@@ -2819,6 +2819,8 @@ describe('bản đồ + biểu đồ tối (#1047)', () => {
     expect(banDoCss).toContain('filter: var(--gtdd-loc-nen-ban-do-toi)')
     expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-tooltip')
     expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-control-attribution')
+    expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-control-scale-line')
+    expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-popup-close-button')
     expect(banDoCss.split('/* In tờ')[1]).toContain('background: var(--gtdd-nen-giay)')
   })
 
