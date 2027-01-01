@@ -530,7 +530,7 @@ fn tu_dem_cu(nd: Option<&[u8]>) -> Kq<Option<bao_cao_ngay::TuDem>> {
 /// như bản Python), lỗi đọc → câu của `_cau_file_hong`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn chay(
-    ng: &mut NguonCsdl,
+    ng: &NguonCsdl,
     file: Option<Vec<u8>>,
     tom: Option<&[u8]>,
     ten_xa: &str,
@@ -565,8 +565,8 @@ pub(crate) fn chay(
         Ok(so) => so.cac_sheet().map(|m| m.ten().to_string()).collect(),
         Err(c) => return hong(c),
     };
-    ng.sheet_file = Some(cac_sheet.clone());
-    let sl = match loi_doc(so_lieu_hien_tai(&*ng, &cac_sheet, &CAU))? {
+    let ng_file = ng.theo_file(&cac_sheet);
+    let sl = match loi_doc(so_lieu_hien_tai(&ng_file, &cac_sheet, &CAU))? {
         Ok(sl) => sl,
         Err(c) => return hong(c),
     };
@@ -589,7 +589,7 @@ pub(crate) fn chay(
         let kq = dien_bao_cao(&mut m, ngay, &sl.tdp, tu_dem.as_ref(), Some(&sl.phan_khai))?;
         dung_sheet_dia_ban(
             &mut m,
-            &ng.danh_sach_thon()?,
+            &ng_file.danh_sach_thon()?,
             &ng.to_thon()?,
             &ng.thon_cu()?,
             ng.quy_doi_to()?.as_ref(),
@@ -647,8 +647,8 @@ pub async fn cap_nhat(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let kq = tokio::task::block_in_place(|| {
         let file = sha.as_deref().map(|s| doc_kho(app, s)).transpose()?;
         let tom = sha_tt.as_deref().map(|s| doc_kho(app, s)).transpose()?;
-        let mut ng = NguonCsdl::dung(&tho)?;
-        chay(&mut ng, file, tom.as_deref(), &ten_xa, cap, ngay, &luc, &email)
+        let ng = NguonCsdl::dung(&tho)?;
+        chay(&ng, file, tom.as_deref(), &ten_xa, cap, ngay, &luc, &email)
     })?;
     let kq = match kq {
         Ok(kq) => kq,
