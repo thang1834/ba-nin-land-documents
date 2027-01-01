@@ -14,7 +14,7 @@ Nhập đơn (nhap_don/ — mọi đơn đã lưu, giữ ngày lưu; PDF đơn +
 đọc từ .dgn — chỉ tải tờ máy chủ chưa có / đã đổi, theo sha256 —, kết quả Bước 1 mới nhất của từng TDP + nhật ký quy chủ để ghép; trước
 đó KÉO quy chủ sửa trên máy chủ về nhật ký + file phân loại của máy này) → từng
 phiên: tổng kết Bước 4 (manifest.json, tong_ket.json), hồ sơ (JSON máy đọc + PDF — chỉ tải PDF máy chủ chưa có, theo sha256), các bảng
-rà soát, các báo cáo Bước 5 ĐÃ XUẤT của phiên (bao_cao/*.xlsx + file kiểm) → báo cáo gom cả xã đã xuất (bao_cao_ocr/*.xlsx) → mốc chụp
+rà soát, các báo cáo Bước 5 ĐÃ XUẤT của phiên (bao_cao/*.xlsx + file kiểm) → báo cáo gom đã xuất (bao_cao_ocr/*.xlsx; nhãn in theo cấp địa bàn: cả xã / cả phường / cả đặc khu, #1677) → mốc chụp
 hàng ngày của trang Tiến độ (tien_do/moc_<ngày>.json).
 Tệp gốc vào cây tệp của địa bàn trên máy chủ (21/11/2026 — người dùng: "đồng bộ sang drive 1 cách hoàn chỉnh cho mọi thứ tài nguyên chúng
 ta có"; kho tệp máy chủ đưa mọi tệp lên Drive tài khoản kho, thư mục "Bá Nin — Dữ liệu" hiện tên thật), mỗi lượt,
@@ -30,7 +30,7 @@ báo cáo đã xóa ở máy này không bị xóa trên máy chủ); báo cáo 
 THÊM ngày máy chủ chưa có (ngày đã có mốc trên máy chủ giữ bản máy chủ).
 
   --phien A B      chỉ đẩy các phiên này, kèm báo cáo Bước 5 đã xuất của từng phiên (mặc định: không đẩy phiên nào, chỉ địa bàn + các
-                   sổ + báo cáo gom cả xã + mốc chụp trang Tiến độ)
+                   sổ + báo cáo gom + mốc chụp trang Tiến độ)
   --moi-phien      đẩy mọi phiên có bảng rà soát trong dot/
   --ghi-de         sổ bàn giao / sổ theo dõi / bảng rà soát đã có trên máy chủ: thay bằng bản của máy này
   --bo-qua-tep     không tải PDF (chỉ JSON hồ sơ; ảnh trang của hồ sơ đó chưa xem được trên máy chủ)
@@ -298,6 +298,14 @@ def report_machine(folder, log, session_code=''):
         out.append((f, {'phien': session_code, 'ten': f.name, 'sha256': hash_file(f)[0], 'luc': b['luc'].isoformat(timespec='seconds'),
                         'kiem': check, 'cac_phien': [str(p) for p in all]}))
     return out
+
+
+def combined_report_label(cfg, ma, locality_path):
+    """Nhãn mục báo cáo gom trong dòng in / danh sách không đẩy được, theo cấp của địa bàn đang đẩy (#1677): 'báo cáo gom cả xã' /
+    'báo cáo gom cả phường' / 'báo cáo gom cả đặc khu' — xã và chưa biết cấp giữ câu cũ. Cấp đọc từ dia_ban.json của đúng cây
+    đang đẩy (locality_path, --goc) rồi bảng có sẵn trong chương trình (config.commune_level_name); bản Rust:
+    day_len::doc_truoc qua loi::thon::chu_ca_xa."""
+    return f'báo cáo gom {cfg.whole_commune_owner(cfg.commune_level_name(ma, locality_path))}'
 
 
 def push_report(gui, db_id, item, receive, thu, in_ra=print):
@@ -966,7 +974,8 @@ def push(gui, root, ma, sessions=(), overwrite=False, remove_through_file=False,
         td = cfg.batch_folder(session_code, batch_dir=dd['BATCH_DIR'])
         push_report(gui, db_id, report_machine(td['REPORT'], td['LOG'], session_code), f'{receive} — báo cáo Bước 5', thu, in_ra)
 
-    push_report(gui, db_id, report_machine(dd['OCR_REPORT_DIR'], Path(dd['OCR_REPORT_DIR']) / 'log'), 'báo cáo gom cả xã', thu, in_ra)
+    push_report(gui, db_id, report_machine(dd['OCR_REPORT_DIR'], Path(dd['OCR_REPORT_DIR']) / 'log'),
+                combined_report_label(cfg, ma, dd['LOCALITY_PATH']), thu, in_ra)
     from core import tien_do                          # ui/ đã trong sys.path (RS.loi ở trên)
     timestamp = tien_do.read_snapshots(dd)
     if timestamp:
@@ -1012,7 +1021,7 @@ def main(argv=None):
     p.add_argument('--may-chu', help='địa chỉ máy chủ trung tâm, vd https://may-chu.example hoặc http://127.0.0.1:8600 '
                                      '(bắt buộc trừ --kiem-nham-so-thua dry-run chỉ đọc máy này)')
     p.add_argument('--phien', nargs='+', default=[],
-                   help='mã các phiên Bước 4 cần đẩy (tên thư mục trong dot/) — kèm báo cáo Bước 5 đã xuất của phiên; báo cáo gom cả xã và '
+                   help='mã các phiên Bước 4 cần đẩy (tên thư mục trong dot/) — kèm báo cáo Bước 5 đã xuất của phiên; báo cáo gom và '
                         'mốc chụp trang Tiến độ đẩy ở mọi lượt')
     p.add_argument('--moi-phien', action='store_true', help='đẩy mọi phiên có bảng rà soát')
     p.add_argument('--ghi-de', action='store_true', help='sổ / bảng đã có trên máy chủ: thay bằng bản của máy này')
