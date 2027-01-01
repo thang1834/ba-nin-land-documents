@@ -2822,9 +2822,10 @@ describe('bản đồ + biểu đồ tối (#1047)', () => {
     expect(banDoCss.split('/* In tờ')[1]).toContain('background: var(--gtdd-nen-giay)')
   })
 
-  it('tooltip biểu đồ có biến thể dark, chú giải dùng viền token', () => {
-    expect(bieuDoVue).toContain('dark:bg-neutral-800')
-    expect(bieuDoVue).toContain('dark:text-neutral-100')
+  it('tooltip biểu đồ theo token sáng/tối (không thang neutral + dark: riêng), chú giải dùng viền token', () => {
+    expect(bieuDoVue).toContain('bg-[var(--gtdd-nen)] text-[var(--gtdd-chu)] ring ring-[var(--gtdd-vien)]')
+    expect(bieuDoVue).not.toContain('dark:bg-neutral-800')
+    expect(bieuDoVue).not.toContain('text-neutral-')
     expect(bieuDoVue).toContain('border: var(--gtdd-khoang-1) solid var(--gtdd-vien)')
   })
 })

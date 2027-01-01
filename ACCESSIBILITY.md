@@ -1,7 +1,7 @@
 # Accessibility
 
-Bá Nin Land Documents is used by land-administration staff on desktop, mobile,
-and a view-only TV map. We want every screen to be usable with a keyboard,
+Bá Nin Land Documents is used by land-administration staff on desktop and
+mobile. We want every screen to be usable with a keyboard,
 with a screen reader, and at large text sizes.
 
 ## Our target
@@ -24,13 +24,15 @@ We aim for **WCAG 2.2 level AA** on the web interface (`ui/web`):
   canvas keep their real colors because status color there is data.
 - Native controls (checkbox/radio/range/progress) and the text caret follow
   the active light/dark theme token (`accent-color`/`caret-color`), not the
-  browser's default blue.
+  browser's default blue. Chart tooltips and the worker-off dot likewise use
+  the semantic surface/text/border/muted tokens instead of a fixed gray scale,
+  so they match whichever theme is active.
 
 ## Known limitations
 
 - The parcel map is inherently visual. Parcel lists, search, and owner lookup
-  provide the same data in table form; the TV slideshow is view-only and is
-  not a substitute for the interactive map.
+  provide the same data in table form for anyone who cannot use the
+  interactive map.
 - Scanned document images (OCR input) have no text alternative until OCR has
   run; the extracted text is then shown next to the image for review.
 - Some legacy screens predate the design-token system and are being migrated

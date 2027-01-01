@@ -66,7 +66,7 @@ def test_goi_tho_zip_bomb_so_muc_ty_le_va_header_noi_doi(tmp_path, monkeypatch):
     tep = tmp_path / 'dich_noi_doi' / 'a.txt'
     assert not tep.exists() or tep.stat().st_size == 0
     # bản Rust máy thợ: cùng trần, lỗi gói là GoiLa (không thử lại) như bản Python;
-    # phần nhị phân thay_bin cũng có trần 50.000 / 2 GiB / 200× + đọc có trần
+    # phần nhị phân thay_bin cũng có trần 50.000 / 2 GiB / 20× + đọc có trần
     viec_rs = (GOC / 'rust/crates/tho/src/viec.rs').read_text(encoding='utf-8')
     assert 'Loi::GoiLa("gói vùng tạm quá lớn hoặc nghi zip bomb"' in viec_rs
     assert 'saturating_add(muc.size())' in viec_rs
@@ -452,6 +452,41 @@ def test_tran_giai_nen_to_va_goi_phat_hanh(tmp_path, monkeypatch):
     phan_rs = tach.split('fn phan(')[1].split('/// `goi_ma.tach_goi')[0]
     assert 'vec![0u8; 1 << 20]' in phan_rs and 'h.update(' in phan_rs
     assert 'fs::read' not in phan_rs and 'read_to_end' not in phan_rs
+
+
+def test_goi_phat_hanh_muc_ke_doc_co_tran_va_tran_hai_ban_khop(tmp_path, monkeypatch):
+    # #1029: PHIEN_BAN.txt / bin/SHA256.txt là hai mục duy nhất tách gói đọc trọn vào RAM —
+    # phải đọc có trần PACKAGE_META_CAP (header khai nhỏ, byte thật lớn không phình RAM),
+    # từ chối trước khi ghi tệp tách; trần gói 50.000 mục / 2 GiB / 20× khóa khớp mọi điểm đặt
+    # (goi_ma, tho.py, viec.rs, thay_bin.rs, tach.rs) để hạ trần sau đo gói python/ thật trên
+    # Windows không sót điểm nào.
+    from trung_tam import goi_ma, tho
+    assert (goi_ma.PACKAGE_ITEM_CAP, goi_ma.PACKAGE_EXTRACT_CAP, goi_ma.PACKAGE_RATIO_CAP) == \
+        (tho.PACKAGE_ITEM_CAP, tho.PACKAGE_EXTRACT_CAP, tho.PACKAGE_RATIO_CAP) == (50000, 2 * 1024 ** 3, 20)
+    assert goi_ma.PACKAGE_META_CAP == 1024 * 1024
+    viec_rs = (GOC / 'rust/crates/tho/src/viec.rs').read_text(encoding='utf-8')
+    assert 'z.len() > 50000' in viec_rs and 'tong > 2 * 1024 * 1024 * 1024' in viec_rs
+    assert '> 20.0 && tong > 50 * 1024 * 1024' in viec_rs
+    tach = (GOC / 'rust/crates/banin/src/phat_hanh_goi/tach.rs').read_text(encoding='utf-8')
+    assert 'const TRAN_MUC_KE: u64 = 1024 * 1024;' in tach
+    assert 'Read::take(&mut f, TRAN_MUC_KE + 1)' in tach
+    monkeypatch.setattr(goi_ma, 'PACKAGE_META_CAP', 1024)
+    goi = tmp_path / 'BaNin.zip'
+    with zipfile.ZipFile(goi, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('BaNin/PHIEN_BAN.txt', 'Mã nguồn: abc\n' + 'x' * 2000)
+        z.writestr('BaNin/python/python.exe', 'x')
+    with pytest.raises(goi_ma.PackageError, match=r'PHIEN_BAN\.txt quá lớn \(>1024 byte\)'):
+        goi_ma.split_package(goi, tmp_path / 'ra1')
+    assert not list((tmp_path / 'ra1').glob('*.zip')) if (tmp_path / 'ra1').exists() else True
+    goi2 = tmp_path / 'BaNin2.zip'
+    with zipfile.ZipFile(goi2, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('BaNin/PHIEN_BAN.txt', 'Mã nguồn: abc\n')
+        z.writestr('BaNin/python/python.exe', 'x')
+        z.writestr('BaNin/bin/SHA256.txt', 'a' * 64 + '  banin.exe\n' + 'x' * 2000)
+        z.writestr('BaNin/bin/banin.exe', 'x')
+    with pytest.raises(goi_ma.PackageError, match=r'bin/SHA256\.txt quá lớn \(>1024 byte\)'):
+        goi_ma.split_package(goi2, tmp_path / 'ra2')
+    assert not list((tmp_path / 'ra2').glob('*.zip')) if (tmp_path / 'ra2').exists() else True
 
 
 def test_filename_quote_va_nosniff_csp_tep_inline_1033():
