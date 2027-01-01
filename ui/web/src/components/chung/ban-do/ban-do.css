@@ -186,10 +186,7 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: va
 /* Hộp kéo phóng Shift+kéo (#1047): boxZoom của Leaflet bật mặc định (taoBanDo không tắt), hộp mặc định
    viền chấm xanh + nền trắng mờ — ở tối nền trắng chói trên ảnh nền giảm sáng, không theo token nào.
    Viền/nền theo token chữ bản đồ + nền bật (cả hai token tự đổi sáng/tối) như nút nổi đang bật. */
-.gtdd-ban-do .leaflet-zoom-box {
-  border: var(--gtdd-khoang-2) dotted var(--gtdd-chu-ban-do);
-  background: var(--gtdd-nen-bat);
-}
+.gtdd-ban-do .leaflet-zoom-box { border: var(--gtdd-khoang-2) dotted var(--gtdd-chu-ban-do); background: var(--gtdd-nen-bat); }
 
 /* In tờ (in-to.ts): trang in dựng ngoài màn hình; lúc in ẩn mọi thứ khác của trang, chỉ còn nó */
 #in-ban-do { position: fixed; left: var(--gtdd-khoang-am-3000-mm); top: var(--gtdd-khoang-0); box-sizing: border-box; overflow: hidden; background: var(--gtdd-nen-giay); color: var(--gtdd-den);

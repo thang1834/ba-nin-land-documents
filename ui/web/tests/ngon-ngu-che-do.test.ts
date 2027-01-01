@@ -2832,7 +2832,7 @@ describe('bản đồ + biểu đồ tối (#1047)', () => {
     expect(banDoCss).toContain('.gtdd-ban-do .leaflet-div-icon, #in-ban-do .leaflet-div-icon { background: transparent; border: none; }')
     // Hộp kéo phóng Shift+kéo (boxZoom mặc định bật) theo token chữ bản đồ/nền bật, không giữ
     // viền chấm xanh + nền trắng mờ mặc định của Leaflet ở chế độ tối.
-    expect(banDoCss).toContain('.gtdd-ban-do .leaflet-zoom-box {\n  border: var(--gtdd-khoang-2) dotted var(--gtdd-chu-ban-do);\n  background: var(--gtdd-nen-bat);\n}')
+    expect(banDoCss).toContain('.gtdd-ban-do .leaflet-zoom-box { border: var(--gtdd-khoang-2) dotted var(--gtdd-chu-ban-do); background: var(--gtdd-nen-bat); }')
     expect(banDoCss.split('/* In tờ')[1]).toContain('background: var(--gtdd-nen-giay)')
   })
 
