@@ -13,7 +13,8 @@ cột dò theo tiêu đề dòng 2 chứ không ghim chữ cái — riêng 'Số
 hai lần: cặp đầu là 2 cấp (mã tờ-thửa), cặp sau là 3 cấp; tiêu đề trùng quá số lần đó (cột thường lần 2,
 cặp tờ/thửa lần 3) là lỗi chặn `cot_trung` vì cột thừa bị bỏ lặng lẽ khi dò cột. Chi tiết là lookup từ sheet tách: cột
 Trạng thái / Ghi chú / In lại (và Tờ thửa) phải là công thức lookup thật, ô gõ trực tiếp hay công thức
-chỉ gồm hằng số (`="đã thu đơn"`, `=""` — gõ trực tiếp trá hình, lỗi chặn `lookup_hang_so`) là lỗi (trừ ngoại lệ đã
+chỉ gồm hằng số (`="đã thu đơn"`, `=""`, kể cả bọc hàm không trỏ ô/sheet nào như `=IF(TRUE,"đã thu đơn","")`
+— gõ trực tiếp trá hình, lỗi chặn `lookup_hang_so`) là lỗi (trừ ngoại lệ đã
 chốt riêng từng TDP như Mỏ Thổ 20/12/2026 — TDP đó không chạy kiểm này cho các cột đã thành giá trị tĩnh).
 """
 
@@ -80,7 +81,8 @@ EXPLANATION = {
     'lookup_trong': ('Ô lookup ở Chi tiết trống hẳn (không công thức, không giá trị) — '
                      'Tờ thửa/Trạng thái/Ghi chú/In lại của thửa mất lặng lẽ.',
                      'Đặt lại công thức lookup cho ô trống, trỏ đúng ô của thửa ở sheet nguồn.'),
-    'lookup_hang_so': ('Công thức lookup ở Chi tiết chỉ là hằng số (vd ="đã thu đơn", ="", ="328"&"_"&"1") — '
+    'lookup_hang_so': ('Công thức lookup ở Chi tiết chỉ là hằng số, không chứa tham chiếu ô/sheet nào ngoài '
+                       'chuỗi ký tự (vd ="đã thu đơn", ="", ="328"&"_"&"1", =IF(TRUE,"đã thu đơn","")) — '
                        'gõ trực tiếp trá hình, không theo sheet nguồn khi nguồn đổi.',
                        'Đặt lại công thức lookup trỏ đúng ô của thửa ở sheet nguồn, không để hằng số.'),
     'ngoai_danh_muc': ('Giá trị Trạng thái / In lại ngoài danh mục cho phép.',
@@ -145,14 +147,35 @@ def _parcel_code(sheet_no, parcel_no):
     return f'{int(sheet_no)}_{int(parcel_no)}'
 
 
-# Công thức chỉ gồm hằng số (chuỗi/số/TRUE/FALSE, nối bằng & cũng vậy): ="đã thu đơn", ="", ="328"&"_"&"1".
-# Trông như công thức nên qua được kiểm gõ trực tiếp, nhưng không trỏ ô nào — nguồn đổi là Chi tiết lệch lặng lẽ.
-_CONSTANT = r'(?:"(?:[^"]|"")*"|[+-]?\d+(?:[.,]\d+)?|TRUE|FALSE)'
-_CONSTANT_FORMULA = re.compile(rf'^=\s*\(?\s*{_CONSTANT}(?:\s*&\s*{_CONSTANT})*\s*\)?\s*$', re.IGNORECASE)
+# Công thức hằng số trá hình: không chứa tham chiếu nào ngoài chuỗi ký tự — ="đã thu đơn", ="",
+# ="328"&"_"&"1", kể cả bọc hàm =IF(TRUE,"đã thu đơn",""), =CHOOSE(1,"đã thu đơn"), =TEXT("đã in","@").
+# Trông như công thức nên qua được kiểm gõ trực tiếp, nhưng không trỏ ô/sheet nào — nguồn đổi là Chi
+# tiết lệch lặng lẽ. Nhận diện theo "có tham chiếu thật không" thay vì liệt kê dạng hằng số: bỏ chuỗi
+# ký tự (tham chiếu nhắc trong chuỗi, vd ="'Đất NN'!C4" hay INDIRECT("Đất NN!C4"), không tính — khuôn
+# TDP là tham chiếu trực tiếp) và hằng lỗi (#REF!/#N/A… dấu ! của lỗi không phải tham chiếu sheet),
+# rồi tìm tham chiếu sheet (!), dải dòng nguyên (4:4) hoặc định danh trần. Định danh trần không phải
+# tên hàm/TRUE/FALSE coi là tham chiếu (ô A1/$A$1, cột C:C, bảng, named range có thể trỏ nguồn) nên
+# không chặn — cột Trạng thái/Ghi chú/In lại vẫn bị cảnh báo lookup_khong_tro_nguon như công thức trỏ
+# sheet phụ; tên hàm (định danh ngay trước dấu mở ngoặc, kể cả DEC2BIN/LOG10) không phải tham chiếu.
+_STRING_LITERAL = re.compile(r'"(?:[^"]|"")*"')
+_ERROR_LITERAL = re.compile(r'#[A-Za-z0-9_./?]+[!?]?')
+_ROW_RANGE = re.compile(r'(?<![\w$.])\$?\d+\s*:\s*\$?\d+(?![\w$.])')
+_IDENTIFIER = re.compile(r'(?<![\w$.])\$?[^\W\d][\w$.]*')
 
 
 def _is_constant_formula(value):
-    return isinstance(value, str) and bool(_CONSTANT_FORMULA.match(value))
+    if not isinstance(value, str) or not value.startswith('='):
+        return False
+    formula = _ERROR_LITERAL.sub('', _STRING_LITERAL.sub('""', value))
+    if '!' in formula or _ROW_RANGE.search(formula):
+        return False
+    for match in _IDENTIFIER.finditer(formula):
+        if match.group().upper() in ('TRUE', 'FALSE'):
+            continue
+        if formula[match.end():].lstrip().startswith('('):     # tên hàm, không phải tham chiếu
+            continue
+        return False                                            # định danh trần: ô/cột/bảng/named range
+    return True
 
 
 # Công thức lookup dạng tham chiếu trực tiếp một ô: ='Đất NN'!C4 / ='Đất NN'!$C$4.
@@ -237,7 +260,8 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, tiêu đề cột trùng quá số lần cho phép
     (`cot_trung`), mã trùng, dòng mã tờ-thửa hỏng một nửa/không dương,
     cặp tờ-thửa 3 cấp hỏng một nửa, Chi tiết ↔ nguồn lệch tập thửa hay lệch giá trị cột tĩnh, ô lookup Chi tiết
-    trống hẳn, gõ trực tiếp, công thức hằng số trá hình (`lookup_hang_so`) hoặc tham chiếu trực tiếp sai sheet/cột/dòng nguồn, trạng thái/in lại ngoài danh mục, Danh mục
+    trống hẳn, gõ trực tiếp, công thức hằng số trá hình kể cả bọc hàm không trỏ ô/sheet nào (`lookup_hang_so`)
+    hoặc tham chiếu trực tiếp sai sheet/cột/dòng nguồn, trạng thái/in lại ngoài danh mục, Danh mục
     thiếu giá trị, diện tích không phải số dương hữu hạn (inf/nan chặn), tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
     Cảnh báo (không chặn): TDP chưa ánh xạ Drive, chủ trống, Mã GCN trống, autoFilter kéo quá dòng dữ liệu,
     Tổng hợp lệch, công thức lookup Chi tiết không nhắc sheet nguồn nào.
