@@ -154,6 +154,13 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: va
   background: var(--gtdd-nen-kinh); color: var(--gtdd-chu-phu);
 }
 .dark .gtdd-ban-do .leaflet-control-attribution a { color: var(--gtdd-chu-ban-do); }
+/* Thước tỉ lệ + nút đóng popup (#1047): mặc định Leaflet nền trắng/chữ xám, tối theo token kính như tooltip. */
+.dark .gtdd-ban-do .leaflet-control-scale-line {
+  background: var(--gtdd-nen-kinh); color: var(--gtdd-chu-ban-do);
+  border-color: var(--gtdd-vien-kinh);
+}
+.dark .gtdd-ban-do .leaflet-popup-close-button { color: var(--gtdd-chu-phu); }
+.dark .gtdd-ban-do .leaflet-popup-close-button:hover { color: var(--gtdd-chu-ban-do); }
 /* Chữ phụ trong popup bản đồ theo token (#1047): trước đây inline #555 cứng, chìm trên kính tối. */
 .gtdd-ban-do .chu-phu-ban-do { color: var(--gtdd-chu-phu); }
 
