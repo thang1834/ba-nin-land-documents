@@ -28,7 +28,6 @@ field-leak buoc_1::trang::Trang::to_mau
 field-leak buoc_5::chung::SoGia::goi
 field-leak cau_hinh::cau_hinh::CauHinh::goc_du_lieu
 field-leak cau_hinh::tep::TuDien::ds
-field-leak loi::mau::Van::s
 field-leak may_chu::su_kien::Chuong::cho
 field-leak may_chu::tuyen::ban_do::du_lieu::Bang::ds
 field-leak may_chu::tuyen::bao_cao_ngay::nguon::NguonCsdl::sheet_file

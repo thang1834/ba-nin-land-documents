@@ -244,7 +244,7 @@ impl Mau {
         if a > b {
             return Ok(None);
         }
-        let s = v.s.get(..b).unwrap_or("");
+        let s = v.str().get(..b).unwrap_or("");
         Ok(self.khop_byte(s, a)?.map(|nhom| Khop {
             v,
             nhom: nhom.into_iter().map(|g| g.map(|(x, y)| (v.ky(x), v.ky(y)))).collect(),
