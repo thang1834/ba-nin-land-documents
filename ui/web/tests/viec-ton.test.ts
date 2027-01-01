@@ -106,7 +106,7 @@ describe('huy hiệu và câu của từng mục', () => {
     expect(w.find('[data-slot="base"]').text()).toBe('')
     expect(w.find('[data-slot="base"]').classes()).toContain('bg-success')
     w = chip(nhacMuc('luong_ocr', vt({ song: false })))
-    expect(w.find('[data-slot="base"]').classes()).toContain('bg-neutral-400')
+    expect(w.find('[data-slot="base"]').classes()).toContain('bg-[var(--gtdd-chu-mo)]')
     expect(w.find('[data-slot="base"]').classes()).not.toContain('bg-success')
     expect(w.find('[data-slot="base"]').classes()).not.toContain('bg-inverted')
   })

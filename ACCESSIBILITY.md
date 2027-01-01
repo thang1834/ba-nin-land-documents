@@ -24,7 +24,9 @@ We aim for **WCAG 2.2 level AA** on the web interface (`ui/web`):
   canvas keep their real colors because status color there is data.
 - Native controls (checkbox/radio/range/progress) and the text caret follow
   the active light/dark theme token (`accent-color`/`caret-color`), not the
-  browser's default blue.
+  browser's default blue. Chart tooltips and the worker-off dot likewise use
+  the semantic surface/text/border/muted tokens instead of a fixed gray scale,
+  so they match whichever theme is active.
 
 ## Known limitations
 
