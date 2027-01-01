@@ -31,13 +31,18 @@ pub fn phu(du_lieu: &[u8], qc: &QuyChu) -> Kq<(Vec<u8>, KetQua)> {
     let mut dem = Dem::default();
     // số xf của file, trước khi thêm kiểu mới
     let so_xf = so.kieu().so_xf();
-    let cac = so.cac_sheet().filter(|s| s.la_sheet() && s.ten() != tab::TEN);
-    for phan in cac.map(|s| s.phan().to_string()).collect::<Vec<_>>() {
-        let x = so.goi.doc(&phan)?;
+    let cac: Vec<(usize, String)> = so
+        .cac_sheet()
+        .enumerate()
+        .filter(|(_, s)| s.la_sheet() && s.ten() != tab::TEN)
+        .map(|(i, s)| (i, s.phan().to_string()))
+        .collect();
+    for (i, phan) in cac {
+        let x = so.doc_xml_sheet(i)?;
         sheet::kiem_kieu(&x, &phan, so_xf)?;
         sheet::kiem_cot(&x, &phan)?;
         if let Some(moi) = sheet::phu(&x, &phan, qc, &ngay, &mut so, &mut dem)? {
-            so.goi.thay(&phan, moi);
+            so.thay_xml_sheet(i, moi)?;
         }
     }
     let t = tab::dung(qc, &dem.co, so.kieu_mut())?;

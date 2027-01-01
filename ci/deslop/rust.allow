@@ -31,7 +31,6 @@ field-leak cau_hinh::tep::TuDien::ds
 field-leak may_chu::su_kien::Chuong::cho
 field-leak may_chu::tuyen::ban_do::du_lieu::Bang::ds
 field-leak may_chu::tuyen::bao_cao_ngay::nguon::NguonCsdl::sheet_file
-field-leak xlsx::so::So::goi
 field-leak xlsx::so::So::kieu
 long-file crates/may_chu/src/tuyen/ban_do.rs
 long-file crates/may_chu/src/tuyen_ghi/chia_gop.rs
