@@ -1350,8 +1350,9 @@ def first_village_owner(commune_level_name=''):
 
 
 def whole_commune_owner(commune_level_name=''):
-    """'cả phường' khi địa bàn là phường, còn lại 'cả xã' (như "(cả xã)" của ô Thôn / TDP)."""
-    return 'cả phường' if commune_level_name == 'Phường' else 'cả xã'
+    """'cả phường' khi địa bàn là phường, 'cả đặc khu' khi là đặc khu (#1677 — đặc khu không gọi là xã), còn lại 'cả xã'
+    (như "(cả xã)" của ô Thôn / TDP). Giao diện: cap-don-vi.ts chuCaXa; Rust: loi::thon::chu_ca_xa."""
+    return {'Phường': 'cả phường', 'Đặc khu': 'cả đặc khu'}.get(commune_level_name or '', 'cả xã')
 
 
 def province_level_name(locality):

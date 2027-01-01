@@ -1,4 +1,4 @@
-"""Kiểm chéo #773 (chữ thôn theo cấp địa bàn: phường → "TDP", "(cả phường)"; xã / chưa biết giữ "thôn", "cả xã"; đặc khu "thôn / TDP")
+"""Kiểm chéo #773 (chữ thôn theo cấp địa bàn: phường → "TDP", "(cả phường)"; xã / chưa biết giữ "thôn", "cả xã"; đặc khu "thôn / TDP", "(cả đặc khu)")
 qua cửa Rust: mọi tuyến Rust bị đổi — Tiếp nhận (thôn lạ, đổi thôn khi đã chuyển), báo cáo Bước 5 gom, Quản trị (bảng thôn mọi xã, kiểm
 bảng thôn, bảng tờ), Báo cáo ngày (tạo file khi chưa có thôn), Sổ theo dõi xem theo thôn, Tiến độ — với địa bàn Cẩm Lý đặt lần lượt là
 PHƯỜNG, ĐẶC KHU, XÃ (Địa chỉ 2 cấp khai trong CSDL, viết lạ NFD / hoa / khoảng trắng), xã theo bảng có sẵn và CHƯA BIẾT cấp (xa_moi không
@@ -129,7 +129,7 @@ def test_chu_thon_theo_cap_trung_python(may, cap):
     # thứ tự từng byte py/rs đã được _so_tra_loi ở trên kiểm riêng.
     assert sorted(nhom) == sorted(['Alpha', f'Chưa gán {t}']), nhom     # Beta chưa khai tờ: không thành nhóm
     assert theo['so_theo_thon_cu'].json()['nhom_thon'][-1]['ten'] == 'Chưa gán thôn cũ'
-    if cap == 'phuong':
+    if cap in ('phuong', 'dac_khu'):   # "(cả phường)" / "(cả đặc khu)" (#1677), không còn "(cả xã)"
         td = theo['tien_do'].text
         assert '(cả xã)' not in td and '(chưa gán thôn)' not in td
 

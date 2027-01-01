@@ -72,7 +72,7 @@ WEB_HINTS = {'Hồ sơ quét': 'Hồ sơ đã đưa lên chờ OCR và hồ sơ 
 
 def theo_cap(than, cap_xa):
     """Chữ thôn / "(cả xã)" của thân trang Tiến độ theo cấp của địa bàn (28/11/2026, người dùng: phường có tổ dân phố, "cả phường"):
-    xã / chưa biết cấp giữ nguyên; phường → TDP, "(cả phường)"; đặc khu → thôn / TDP. Chỉ đổi các chữ máy chủ đặt (tên nhóm chưa gán,
+    xã / chưa biết cấp giữ nguyên; phường → TDP, "(cả phường)"; đặc khu → thôn / TDP, "(cả đặc khu)" (#1677). Chỉ đổi các chữ máy chủ đặt (tên nhóm chưa gán,
     trục Thôn của biểu đồ, thôn "(cả xã)" của sự kiện, gợi ý của ô số) — tên thôn / TDP là dữ liệu, không đụng. Bản Rust nhường Python
     khi địa bàn không phải xã (tuyen/tien_do.rs)."""
     cfg = _core_modules()[0]

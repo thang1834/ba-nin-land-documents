@@ -47,8 +47,8 @@ function nhat(hex: string, ty = TY_NHAT_BAN_DON) {
   return `#${kenh.map(c => c.toString(16).padStart(2, '0')).join('')}`
 }
 
-/** Loại "(cả xã)" — "(cả phường)" khi địa bàn là phường (máy chủ đặt theo cấp, 28/11/2026). */
-const laCaXa = (l: string) => l.includes('(cả xã)') || l.includes('(cả phường)')
+/** Loại "(cả xã)" — "(cả phường)" / "(cả đặc khu)" theo cấp địa bàn (máy chủ đặt theo cấp, 28/11/2026; đặc khu #1677). */
+const laCaXa = (l: string) => l.includes('(cả xã)') || l.includes('(cả phường)') || l.includes('(cả đặc khu)')
 
 /** Màu hiển thị của từng loại (cùng thứ tự `dl.loai`) — dùng cho cả biểu đồ lẫn chú giải. Chế độ tối (#1047
  * đợt 2): chuỗi đen #0d0d0d của máy chủ (một loại) và xám đậm "(cả xã)" chìm trên nền #212121 nên đổi sang
