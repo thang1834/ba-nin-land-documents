@@ -99,6 +99,10 @@ def test_read_request_counts_csv():
     assert kt1.read_request_counts_csv("tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,980,1\n") == {
         "GET /api/v1/suc-khoe": 980
     }
+    # Hàng trống thật cuối tệp (dòng trống, hàng toàn ô trống) vẫn bỏ qua.
+    assert kt1.read_request_counts_csv(
+        "tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,980,1\n\n,,\n"
+    ) == {"GET /api/v1/suc-khoe": 980}
 
 
 def test_read_kt1_csv_health_drops_real_health_check_rows():
@@ -283,6 +287,28 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
         kt1.read_request_counts_csv("tuyen,so_yeu_cau,so_yeu_cau\nGET /api/v1/suc-khoe,1,980\n")
     with pytest.raises(ValueError, match="thừa cột"):
         kt1.read_request_counts_csv("tuyen,so_yeu_cau\nGET /api/v1/suc-khoe,980,1\n")
+    # Hàng trùng tuyến trong CSV so_do_tuyen: so_do_tuyen khóa theo tuyến
+    # nên trùng là xuất/gộp chồng nhau — hàng sau ghi đè lặng lẽ số yêu
+    # cầu của hàng trước dù số sau nhỏ hơn (980 -> 1) hay lớn hơn
+    # (1 -> 980), số đối chiếu sai mà không ai biết. Từ chối cả CSV như
+    # trùng khóa của CSV gate.
+    for first, second in ((980, 1), (1, 980)):
+        with pytest.raises(ValueError, match="trùng tuyến"):
+            kt1.read_request_counts_csv(
+                "tuyen,so_yeu_cau,loi_5xx\n"
+                f"GET /api/v1/suc-khoe,{first},0\n"
+                f"GET /api/v1/suc-khoe,{second},0\n"
+            )
+    # Hàng có số đếm mà trống tuyen bị bỏ lặng lẽ trước đây: số yêu cầu
+    # không thuộc tuyến nào thì không đối chiếu được, CSV đã hỏng.
+    for broken in (",980,1\n", " ,980,1\n", ",,1\n"):
+        with pytest.raises(ValueError, match="trống tuyen"):
+            kt1.read_request_counts_csv("tuyen,so_yeu_cau,loi_5xx\n" + broken)
+    # Tiêu đề thiếu cột bắt buộc tuyen/so_yeu_cau (kể cả tệp rỗng) trước
+    # đây trả dict rỗng trông như chưa có yêu cầu nào — từ chối cả CSV.
+    for broken in ("so_yeu_cau,loi_5xx\n980,1\n", "tuyen,loi_5xx\nGET /api/v1/suc-khoe,1\n", ""):
+        with pytest.raises(ValueError, match="thiếu cột bắt buộc"):
+            kt1.read_request_counts_csv(broken)
 
 
 def test_report_kt1_csv_no_contradictory_verdict_and_lists_missing_route():
