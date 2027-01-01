@@ -121,7 +121,8 @@ def test_cors_sao_canh_bao_va_gitignore_bi_mat():
     for dong in ('*.env', '*.env.*', '.env.*', '!*.env.example', '!/.env.example', '*.pem', '*.key',
                  '*.p12', '*.pfx', '*.keystore', '*.jks', '*.ppk',
                  'id_rsa*', 'id_ed25519*', 'id_ecdsa*', '.netrc',
-                 'google_client.json', 'credentials.json', '*.dpapi'):
+                 'google_client.json', 'credentials.json', '*service-account*.json',
+                 'client_secret*.json', '*.key.json', 'token.json', '.aws/', '.ssh/', '*.dpapi'):
         assert dong in mau
 
 

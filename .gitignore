@@ -90,5 +90,11 @@ id_ecdsa*
 .netrc
 google_client.json
 credentials.json
+*service-account*.json
+client_secret*.json
+*.key.json
+token.json
+.aws/
+.ssh/
 *google_token*.dpapi
 *.dpapi
