@@ -26,6 +26,13 @@ def test_nhan_cap_khong_hard_code():
     assert '"Cả xã (mỗi thửa một lần)".to_string()' not in sheet_rs and 'địa bàn phường / đặc khu' not in sheet_rs
     assert 'phường / đặc khu: Sheet chữ TDP' not in _doc('rust/crates/may_chu/src/tuyen_ghi/google_sheet.rs')
 
+    # thư mục báo cáo không phiên trong cây kho Drive theo cấp ở cả hai bản, không hard-code "Cả xã" (#1677)
+    muc_luc_py = _doc('trung_tam/muc_luc_drive.py')
+    assert 'cap_dia_ban.commune_level' in muc_luc_py and 'whole_commune_owner' in muc_luc_py
+    assert "('Cả xã',)" not in muc_luc_py
+    muc_luc_rs = _doc('rust/crates/kho_drive/src/muc_luc.rs')
+    assert 'loi::thon::chu_ca_xa(cap_xa)' in muc_luc_rs and '"Cả xã".into()' not in muc_luc_rs
+
     ngon = _doc('ui/web/src/ngon-ngu.ts')
     assert "'bdo.ca_xa'" not in ngon and "'td.bd_thon'" not in ngon
     assert "'bdo.thon_khong_to': '{thon} này" in ngon
