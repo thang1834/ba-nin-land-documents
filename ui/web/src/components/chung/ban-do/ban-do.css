@@ -149,7 +149,13 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: va
   background: var(--gtdd-nen-kinh); color: var(--gtdd-chu-ban-do);
   border: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh); box-shadow: var(--gtdd-bong-noi);
 }
-.dark .gtdd-ban-do .leaflet-tooltip::before { border-top-color: var(--gtdd-nen-kinh); border-bottom-color: var(--gtdd-nen-kinh); }
+/* Mũi tên tooltip theo hướng (#1047): Leaflet tô trắng cạnh hướng mũi tên (tooltip dính chuột hướng
+   auto nên trái/phải là thường gặp); khai riêng từng hướng — gộp top/bottom cho mọi tooltip thì mũi
+   tên trái/phải còn cạnh trắng và bị tô thừa hai cạnh trên/dưới. */
+.dark .gtdd-ban-do .leaflet-tooltip-top::before { border-top-color: var(--gtdd-nen-kinh); }
+.dark .gtdd-ban-do .leaflet-tooltip-bottom::before { border-bottom-color: var(--gtdd-nen-kinh); }
+.dark .gtdd-ban-do .leaflet-tooltip-left::before { border-left-color: var(--gtdd-nen-kinh); }
+.dark .gtdd-ban-do .leaflet-tooltip-right::before { border-right-color: var(--gtdd-nen-kinh); }
 .dark .gtdd-ban-do .leaflet-control-attribution {
   background: var(--gtdd-nen-kinh); color: var(--gtdd-chu-phu);
 }

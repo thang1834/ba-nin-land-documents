@@ -31,8 +31,10 @@ giữa các sheet nguồn; dòng chỉ có một nửa mã tờ-thửa (tờ có
 ngược lại, hoặc tờ/thửa không phải số nguyên dương) là lỗi chặn `dong_ma_hong` kèm số dòng — import sẽ bỏ
 lặng lẽ thửa đó (dòng ngăn mục cả hai trống vẫn bỏ qua); cặp tờ-thửa 3 cấp hỏng một nửa/không nguyên dương
 là lỗi chặn `ma_3_cap_hong` (cả hai trống = chưa có số 3 cấp, bỏ qua); Chi tiết đủ đúng tập thửa của sheet
-nguồn, cột tĩnh khớp nguồn từng thửa, cột lookup (Tờ thửa / Trạng thái / Ghi chú / In lại) là công thức chứ
-không gõ trực tiếp và không trống hẳn (`lookup_trong` — xoá trắng ô lookup làm Trạng thái/In lại mất lặng lẽ),
+nguồn, cột tĩnh khớp nguồn từng thửa, cột lookup (Tờ thửa / Trạng thái / Ghi chú / In lại) là công thức lookup
+thật chứ không gõ trực tiếp, không trống hẳn (`lookup_trong` — xoá trắng ô lookup làm Trạng thái/In lại mất
+lặng lẽ) và không phải công thức chỉ gồm hằng số (`lookup_hang_so`, vd `="đã thu đơn"`, `=""`,
+`="328"&"_"&"1"` — gõ trực tiếp trá hình, nguồn đổi là Chi tiết lệch lặng lẽ),
 và công thức Trạng thái / Ghi chú / In lại dạng tham chiếu trực tiếp một ô tới sheet
 nguồn phải trỏ đúng sheet chứa thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — công thức
 phức tạp như INDEX/MATCH không bị kết luận theo kiểm này); Trạng thái /

@@ -186,10 +186,47 @@ def _non_negative_int(value, column: str) -> int:
     return int(text)
 
 
+def _csv_dict_reader(content: str) -> csv.DictReader:
+    """DictReader đã kiểm hình dạng hàng tiêu đề.
+
+    Cột trùng tên (kể cả khác nhau chỉ ở khoảng trắng quanh tên) bị từ
+    chối: DictReader giữ giá trị cột sau cùng, nên tiêu đề
+    `...,so_lech,so_5xx,so_lech` với hàng `...,7,5,0,0` sẽ giấu 5 lượt
+    lệch thành 0 và gate ĐẠT giả; cột `so_khop` trùng cũng thổi số lượt
+    khớp theo cách đó. Cột không tên (dấu phẩy thừa ở tiêu đề) cũng vậy:
+    giá trị dưới nó bị bỏ lặng lẽ. Một lần xuất đúng từ Postgres không
+    bao giờ có hai cột cùng tên hay cột không tên.
+    """
+    reader = csv.DictReader(io.StringIO(content))
+    names = [name.strip() for name in reader.fieldnames or []]
+    if "" in names:
+        raise ValueError(
+            "Hàng tiêu đề CSV có cột không tên — CSV đếm hỏng/thừa dấu phẩy, không kết luận gate."
+        )
+    duplicates = sorted({name for name in names if names.count(name) > 1})
+    if duplicates:
+        raise ValueError(
+            f"Hàng tiêu đề CSV trùng cột: {duplicates!r} — cột sau ghi đè cột trước, "
+            "CSV đếm hỏng, không kết luận gate."
+        )
+    return reader
+
+
+def _reject_extra_fields(row: dict) -> None:
+    # Hàng dài hơn tiêu đề: DictReader gom phần thừa vào khóa None và phần
+    # đó bị bỏ lặng lẽ nếu không kiểm — hàng xuất lệch cột là CSV hỏng,
+    # không kết luận gate từ phần còn lại.
+    if row.get(None):
+        raise ValueError(
+            f"Hàng CSV thừa cột so với tiêu đề: {row[None]!r} — CSV đếm hỏng/lệch cột, không kết luận gate."
+        )
+
+
 def read_request_counts_csv(content: str) -> dict:
     """CSV xuất từ so_do_tuyen: cột tuyen,so_yeu_cau[,loi_5xx]."""
     request_counts = {}
-    for row in csv.DictReader(io.StringIO(content)):
+    for row in _csv_dict_reader(content):
+        _reject_extra_fields(row)
         route = (row.get("tuyen") or "").strip()
         if route:
             request_counts[route] = _non_negative_int(row.get("so_yeu_cau"), "so_yeu_cau")
@@ -207,13 +244,15 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
     Trả {tuyen: {ngay: (so_khop, so_lech, so_5xx)}} đã gộp nguồn tính vào gate
     (suc-khoe bỏ hàng `that` — health-check; tuyến khác gộp cả hai nguồn).
     `today` tiêm được cho test; mặc định là hôm nay theo giờ Việt Nam.
-    Ngày ở tương lai bị từ chối như CSV hỏng khác (ValueError).
+    Ngày ở tương lai, tiêu đề trùng cột và hàng thừa cột bị từ chối như
+    CSV hỏng khác (ValueError).
     """
     if today is None:
         today = datetime.now(timezone(timedelta(hours=7))).date()
     by_route: dict = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
     seen_keys = set()
-    for row in csv.DictReader(io.StringIO(content)):
+    for row in _csv_dict_reader(content):
+        _reject_extra_fields(row)
         route = (row.get("tuyen") or "").strip()
         day = (row.get("ngay") or "").strip()
         source = (row.get("nguon") or "").strip()
