@@ -13,7 +13,7 @@
 //! tải về từ Drive); tệp thiếu thật (không dấu `.drive/`) → BỎ khỏi gói và ghi vào `thieu_tep` của nhật ký / vé, như bản Python
 //! (`ke_hoach_zip` trả `thieu`).
 //!
-//! Nhường Python: chưa đặt kho tệp, chia.json không có trên đĩa (Drive) hay JSON / vé dạng lạ, tệp của gói không có trên đĩa,
+//! Nhường Python: chưa đặt kho tệp, chia.json không có trên đĩa (Drive), vượt trần đọc JSON kho (#1029) hay JSON / vé dạng lạ, tệp của gói không có trên đĩa,
 //! `ke_hoach_zip` lỗi, tệp chỉ còn trên Drive.
 //!
 //! Phụ thuộc (người gộp thêm — xem `parts/a3a4/GHI-CHU.md`): `so_sach::chia::{doc_json, thu_muc_phien}` (cầu nối vì mod `cau_hinh`
@@ -31,7 +31,7 @@ use sqlx::{PgConnection, Row};
 use super::bao_cao::{commit, giao_dich};
 use super::goi_zip::{GoiZip, Nguon};
 use super::ho_so::{NhatKyTai, ip_that, tra_goi};
-use super::kho::{goc, mo};
+use super::kho::{TRAN_JSON_KHO, doc_co_tran, goc, mo};
 use super::{Than, TraTep, YeuCau, dau_ten_file, gt};
 use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, khong_co};
@@ -76,8 +76,8 @@ async fn tim_lan_chia(
             continue;
         };
         let mut f = mo(kho, sha)?; // không có trên đĩa: Python tải về từ Drive → nhường
-        let mut b = Vec::new();
-        std::io::Read::read_to_end(&mut f, &mut b).map_err(|_| Loi::Nhuong("không đọc được chia.json"))?;
+        // #1029: đọc có trần — chia.json hỏng/phình quá TRAN_JSON_KHO thì nhường Python, không nạp trọn vào RAM.
+        let b = doc_co_tran(&mut f, TRAN_JSON_KHO, "không đọc được chia.json", "chia.json vượt trần đọc")?;
         let Ok(chu) = String::from_utf8(b) else { continue }; // bản Python bỏ lần chia đọc không được
         let c = J::doc(&chu)?;
         if !c.la_dict() {

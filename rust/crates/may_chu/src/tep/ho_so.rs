@@ -3,7 +3,7 @@
 //! trong kho, bỏ tệp kho không còn), phát như `goi_zip.tra_loi` (200 / 206 / 416, ETag, If-Range). Mỗi lượt tải một dòng nhật ký
 //! `tai_zip` (ai, IP nào) khi bắt đầu từ byte 0 hay IP chưa có dòng nào trong hạn vé (`ve_tai.luot_moi`) — commit xong mới phát.
 //!
-//! Nhường Python: chưa đặt kho tệp (503), danh sách / tệp của gói không có trên đĩa (Python tải về từ Drive), dấu `.drive/` của tệp đã
+//! Nhường Python: chưa đặt kho tệp (503), danh sách / tệp của gói không có trên đĩa (Python tải về từ Drive), danh sách vượt trần đọc JSON kho (#1029), dấu `.drive/` của tệp đã
 //! rời bộ đệm, JSON danh sách / vé dạng lạ, header Range / If-Range / X-Forwarded-For không phải ASCII hay lặp.
 
 use std::path::Path;
@@ -16,7 +16,7 @@ use sqlx::{PgConnection, Row};
 
 use super::bao_cao::{commit, giao_dich};
 use super::goi_zip::{GoiZip, Nguon, chon_khoang};
-use super::kho::goc;
+use super::kho::{TRAN_JSON_KHO, doc_co_tran, goc};
 use super::{Than, TraTep, YeuCau, dau_ten_file, gt};
 use crate::json_py::J;
 use crate::loi_api::{Kq, Loi, api, khong_co};
@@ -109,10 +109,14 @@ pub(crate) async fn goi_ho_so(kn: &mut PgConnection, kho: &Path, co_drive: bool,
             None,
         )
     };
+    // #1029: đọc có trần — danh sách gói hỏng/phình quá TRAN_JSON_KHO thì nhường Python, không nạp trọn vào RAM.
     let byte = super::kho::mo(kho, &sha).and_then(|mut f| {
-        let mut b = Vec::new();
-        std::io::Read::read_to_end(&mut f, &mut b).map_err(|_| Loi::Nhuong("không đọc được danh sách của gói"))?;
-        Ok(b)
+        doc_co_tran(
+            &mut f,
+            TRAN_JSON_KHO,
+            "không đọc được danh sách của gói",
+            "danh sách của gói vượt trần đọc",
+        )
     })?;
     let Ok(chu) = String::from_utf8(byte) else {
         return Err(khong_con());
