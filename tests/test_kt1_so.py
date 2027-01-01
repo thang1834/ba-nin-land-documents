@@ -246,6 +246,43 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
     # cũng từ chối cả CSV, như hàng trùng khóa ở trên.
     with pytest.raises(ValueError, match="tương lai"):
         kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,2026-12-18,that,17280,0,0\n", today=today)
+    # Tiêu đề trùng cột: DictReader giữ giá trị cột sau cùng, nên cột
+    # so_lech thứ hai bằng 0 giấu 5 lượt lệch của cột đầu — 7+7+6 lượt
+    # khớp thành ba ngày sạch và gate ĐẠT giả; cột so_khop trùng cũng
+    # thổi 1 lượt thật thành 7. Khác nhau chỉ ở khoảng trắng quanh tên
+    # cột vẫn là trùng; cột không tên (phẩy thừa ở tiêu đề) cũng từ chối.
+    dup_lech = "tuyen,ngay,nguon,so_khop,so_lech,so_5xx,so_lech\n" + "".join(
+        f"GET /api/v1/suc-khoe,2026-12-{day},kiem_soat,{khop},5,0,0\n"
+        for day, khop in ((15, 7), (16, 7), (17, 6))
+    )
+    with pytest.raises(ValueError, match="trùng cột"):
+        kt1.read_kt1_csv(dup_lech)
+    dup_khop = "tuyen,ngay,nguon,so_khop,so_lech,so_5xx,so_khop\n" + "".join(
+        f"GET /api/v1/suc-khoe,2026-12-{day},kiem_soat,1,0,0,{khop}\n"
+        for day, khop in ((15, 7), (16, 7), (17, 6))
+    )
+    with pytest.raises(ValueError, match="trùng cột"):
+        kt1.read_kt1_csv(dup_khop)
+    with pytest.raises(ValueError, match="trùng cột"):
+        kt1.read_kt1_csv(
+            "tuyen,ngay,nguon,so_khop,so_lech ,so_5xx,so_lech\n"
+            "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,5,0,0\n"
+        )
+    with pytest.raises(ValueError, match="không tên"):
+        kt1.read_kt1_csv(header.rstrip("\n") + ",\nGET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,0,0,5\n")
+    # Hàng thừa cột so với tiêu đề bị bỏ lặng lẽ ở khóa None của
+    # DictReader: hàng lệch cột là CSV hỏng, kể cả ở nguồn `that` của
+    # suc-khoe (hàng bị bỏ khỏi gate) như các trường hợp trên.
+    with pytest.raises(ValueError, match="thừa cột"):
+        kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,0,0,999\n")
+    with pytest.raises(ValueError, match="thừa cột"):
+        kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,2026-12-17,that,17280,0,0,1\n")
+    # CSV so_do_tuyen đối chiếu cũng cùng kiểm hình dạng: cột so_yeu_cau
+    # trùng ghi đè số yêu cầu, hàng thừa cột bị bỏ lặng lẽ.
+    with pytest.raises(ValueError, match="trùng cột"):
+        kt1.read_request_counts_csv("tuyen,so_yeu_cau,so_yeu_cau\nGET /api/v1/suc-khoe,1,980\n")
+    with pytest.raises(ValueError, match="thừa cột"):
+        kt1.read_request_counts_csv("tuyen,so_yeu_cau\nGET /api/v1/suc-khoe,980,1\n")
 
 
 def test_report_kt1_csv_no_contradictory_verdict_and_lists_missing_route():
