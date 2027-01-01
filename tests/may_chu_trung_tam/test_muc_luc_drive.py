@@ -483,3 +483,65 @@ def test_cay_mong_muon_tu_csdl(phien):
     assert ten_sheet() == {'p_moi': f'Danh sách phân loại — {xa} — TDP A', 'p_cu': f'Danh sách phân loại — {xa} — TDP B'}
     assert ML.desired_sheet(phien.connection())['ten'][PLS.lock_key('p_moi'), db.id][1] >= {
         f'Danh sách phân loại — {xa}', f'Danh sách phân loại — {xa} — p_moi', f'Danh sách phân loại — {xa} — TDP A'}
+
+
+def test_cay_mong_muon_bao_cao_khong_phien_theo_cap(phien):
+    """#1677: báo cáo không phiên vào thư mục Cả xã / Cả phường / Cả đặc khu theo cấp địa bàn (cả hai bản parity);
+    chưa biết cấp, Địa chỉ 2 cấp dạng lạ và bảng có sẵn Cẩm Lý giữ 'Cả xã'."""
+    cases = [
+        ('tinh_t/xa_x', 'Xã X', {'dia_chi_2_cap': {'xa_moi': 'Xã X'}}, 'Cả xã'),
+        ('tinh_t/phuong_q', 'Phường Q', {'dia_chi_2_cap': {'xa_moi': 'Phường Q'}}, 'Cả phường'),
+        ('tinh_t/dac_khu_k', 'Đặc khu K', {'dia_chi_2_cap': {'xa_moi': 'Đặc khu K'}}, 'Cả đặc khu'),
+        ('tinh_t/chua_biet', 'Chưa Biết', {}, 'Cả xã'),
+        ('tinh_t/dang_la', 'Dạng Lạ', {'dia_chi_2_cap': 'Phường Q'}, 'Cả xã'),
+        ('bac_ninh/cam_ly', 'Cẩm Lý', {}, 'Cả xã'),
+    ]
+    for code, name, locality_config, _folder in cases:
+        locality = M.Locality(ma=code, ten_tinh='T', ten_xa=name, cau_hinh=locality_config)
+        phien.add(locality)
+        phien.flush()
+        file_record = M.FileRecord(sha256=_sha(code), co=1)
+        phien.add(file_record)
+        phien.flush()
+        phien.add(M.Report(dia_ban_id=locality.id, phien_ocr_id=None, ten='Gom.xlsx', duong_dan='gom', tep_id=file_record.id))
+    phien.flush()
+    tree = ML.desired_tree(phien.connection())
+    assert {(name, ML.REPORT, folder, 'Gom.xlsx'): _sha(code) for code, name, _cfg, folder in cases}.items() <= tree.items()
+    assert [ML.whole_commune_folder(code, cfg) for code, _name, cfg, _folder in cases] == [folder for *_rest, folder in cases]
+
+
+def test_doi_ten_thu_muc_ca_xa_thanh_ca_phuong_tai_cho(tmp_path):
+    """#1677 cổng sync: cây mong muốn đổi 'Cả xã' → 'Cả phường' thì thư mục cũ đổi tên tại chỗ (một lệnh ghi, giữ ID
+    thư mục + lối tắt bên trong, không gì vào thùng rác), lượt sau không ghi gì."""
+    a, b = _sha('gom-a'), _sha('gom-b')
+    dr, kho = GiaDrive(), _kho(tmp_path, [a, b])
+    old = {(X, ML.REPORT, 'Cả xã', 'A.xlsx'): a, (X, ML.REPORT, 'Cả xã', 'B.xlsx'): b}
+    assert _chay(dr, kho, old, sheet=None)['loi'] == []
+    folder_id = dr.mot(X, ML.REPORT, 'Cả xã')
+    shortcut_ids = {dr.mot(X, ML.REPORT, 'Cả xã', name) for name in ('A.xlsx', 'B.xlsx')}
+
+    new = {(X, ML.REPORT, 'Cả phường', 'A.xlsx'): a, (X, ML.REPORT, 'Cả phường', 'B.xlsx'): b}
+    result = _chay(dr, kho, new, sheet=None)
+    assert (result['loi'], result['lenh_ghi'], result['thu_muc_doi'], result['thu_muc_moi'],
+            result['loi_tat_moi'], result['loi_tat_doi'], result['bo_vao_thung_rac']) == ([], 1, 1, 0, 0, 0, 0)
+    assert dr.mot(X, ML.REPORT, 'Cả phường') == folder_id
+    assert dr.tep[folder_id]['properties']['khuc'] == ML.segment_hash('Cả phường')
+    assert {dr.mot(X, ML.REPORT, 'Cả phường', name) for name in ('A.xlsx', 'B.xlsx')} == shortcut_ids
+    assert not any(dr._bo(i) for i in (folder_id, *shortcut_ids))
+    assert _chay(dr, kho, new, sheet=None)['lenh_ghi'] == 0
+
+
+def test_doi_ten_thu_muc_ca_xa_khi_thieu_so_van_khong_mat_loi_tat_can(tmp_path):
+    """#1677 cổng sync, ca thiểu số: thư mục 'Cả xã' chứa đa số lối tắt không còn cần thì không ghép đổi tên —
+    tạo 'Cả phường' mới, dời lối tắt còn cần sang trước, thư mục cũ + lối tắt thừa mới vào thùng rác."""
+    keep, extra1, extra2 = _sha('giu'), _sha('thua-1'), _sha('thua-2')
+    dr, kho = GiaDrive(), _kho(tmp_path, [keep, extra1, extra2])
+    old = {(X, ML.REPORT, 'Cả xã', 'Giu.xlsx'): keep, (X, ML.REPORT, 'Cả xã', 'Thua1.xlsx'): extra1,
+           (X, ML.REPORT, 'Cả xã', 'Thua2.xlsx'): extra2}
+    assert _chay(dr, kho, old, sheet=None)['loi'] == []
+    keep_id = dr.mot(X, ML.REPORT, 'Cả xã', 'Giu.xlsx')
+
+    result = _chay(dr, kho, {(X, ML.REPORT, 'Cả phường', 'Giu.xlsx'): keep}, sheet=None)
+    assert result['loi'] == [] and dr.loi_tat() == {(X, ML.REPORT, 'Cả phường', 'Giu.xlsx'): f'drive_{keep[:6]}'}
+    assert dr.mot(X, ML.REPORT, 'Cả phường', 'Giu.xlsx') == keep_id and not dr._bo(keep_id)
+    assert (X, ML.REPORT, 'Cả xã') not in dr.thu_muc()

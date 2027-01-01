@@ -13,7 +13,7 @@ Sheet cố định:
                                                           (tầng <TDP> chỉ khi xã có từ hai TDP)
   <xã>/3. Hồ sơ đã xử lý/GCN-GT/<thôn>/<mã>/…             ho_so_tep của phiên ocr_*
                         /Đơn ĐKĐĐ/<thôn>/<mã>/…           ho_so_tep của phiên ddk_* gộp don_dkdd chưa hủy (cùng tệp chỉ hiện một lần)
-  <xã>/4. Báo cáo/Bước 5/<thôn>/… , Cả xã/… , Báo cáo ngày/…   bao_cao, tep_dia_ban bao_cao_ngay/
+  <xã>/4. Báo cáo/Bước 5/<thôn>/… , Cả xã / Cả phường / Cả đặc khu/… (theo cấp địa bàn, #1677), Báo cáo ngày/…   bao_cao, tep_dia_ban bao_cao_ngay/
   <xã>/9. Lưu trữ/<đường dẫn>                             tep_dia_ban khác (kể cả _luu_tru_may/)
 
 `python -m trung_tam.kho_drive muc-luc` (timer banin-muc-luc, 15 phút / lần) đưa cây trên Drive về đúng CSDL với ít lệnh ghi nhất: mục
@@ -58,7 +58,7 @@ _SQL = {
         select d.ten_xa, n.thon, n.ma, a.sha256, b.sha256 from don_dkdd n join dia_ban d on d.id = n.dia_ban_id
           left join tep a on a.id = n.tep_don_id left join tep b on b.id = n.tep_cccd_id where n.trang_thai <> 'huy' order by n.id""",
     'bao_cao': """
-        select d.ten_xa, d.id, p.ma, p.manifest ->> 'don_vi', p.tong_ket ->> 'don_vi', b.ten, t.sha256 from bao_cao b
+        select d.ten_xa, d.id, p.ma, p.manifest ->> 'don_vi', p.tong_ket ->> 'don_vi', b.ten, t.sha256, d.ma, d.cau_hinh from bao_cao b
           join dia_ban d on d.id = b.dia_ban_id left join phien_ocr p on p.id = b.phien_ocr_id join tep t on t.id = b.tep_id order by b.id""",
     'dia_ban': """
         select d.ten_xa, d.id, f.duong, t.sha256 from tep_dia_ban f join dia_ban d on d.id = f.dia_ban_id join tep t on t.id = f.tep_id
@@ -75,6 +75,18 @@ def _segment_name(value):
     """Một khúc đường dẫn trên Drive: bỏ khoảng trắng thừa; '/' '\\' trong tên không tách khúc."""
     value = ' '.join(unicodedata.normalize('NFC', str(value or '')).replace('/', '-').replace('\\', '-').split())
     return value or '_'
+
+
+def whole_commune_folder(code, locality_config):
+    """Tên thư mục báo cáo không phiên theo cấp địa bàn (#1677): 'Cả xã' / 'Cả phường' / 'Cả đặc khu' — xã và chưa biết cấp giữ
+    'Cả xã'. Cấp qua cap_dia_ban.commune_level (Địa chỉ 2 cấp của địa bàn → bảng có sẵn → ''), chữ qua config.whole_commune_owner.
+    Bản Rust: muc_luc::ten_ca_xa (loi::thon::chu_ca_xa)."""
+    from types import SimpleNamespace
+
+    from trung_tam import cap_dia_ban
+    locality = SimpleNamespace(ma=code, cau_hinh=locality_config if isinstance(locality_config, dict) else {})
+    word = cap_dia_ban._config().whole_commune_owner(cap_dia_ban.commune_level(locality))
+    return word[:1].upper() + word[1:]
 
 
 def _add(tree, path, sha):
@@ -160,8 +172,11 @@ def desired_tree(connection):
                 _add(tree, (locality, PROCESS, FORM, village, code_names.setdefault((key, config.unit_name(village)), code), f'{code} - {suffix}.pdf'), sha)
     for locality, kind, units, path, sha in connection.execute(text(_SQL['quet'])):
         _add(tree, (locality, FIRST_IN, 'Scan GCN-GT' if kind == 'gcn' else 'Scan đơn ĐKĐĐ', units, *path.split('/')), sha)
-    for locality, db_id, session, unit, unit2, name, sha in connection.execute(text(_SQL['bao_cao'])):
-        _add(tree, (locality, REPORT, *(('Bước 5', village_of(db_id, session, unit, unit2)) if session else ('Cả xã',)), name), sha)
+    whole_folder = {}
+    for locality, db_id, session, unit, unit2, name, sha, code, locality_config in connection.execute(text(_SQL['bao_cao'])):
+        if db_id not in whole_folder:
+            whole_folder[db_id] = whole_commune_folder(code, locality_config)
+        _add(tree, (locality, REPORT, *(('Bước 5', village_of(db_id, session, unit, unit2)) if session else (whole_folder[db_id],)), name), sha)
     step1_sessions = _classification_sessions(connection)
     for locality, db_id, path, sha in connection.execute(text(_SQL['dia_ban'])):
         _add(tree, (locality, *_locality_file_place(path.split('/'), step1_sessions.get(db_id, {}), config)), sha)

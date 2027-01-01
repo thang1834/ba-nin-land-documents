@@ -239,6 +239,24 @@ fn tach(duong: &str) -> Duong {
     duong.split('/').map(str::to_string).collect()
 }
 
+/// Cấp xã của địa bàn từ các cột của câu `bao_cao` — như `sheet::so_theo_doi::xa_cua` / `cap_dia_ban.commune_level`:
+/// Địa chỉ 2 cấp của địa bàn (object) → bảng có sẵn (config.ADDRESS_2_LEVEL: chỉ Xã Cẩm Lý) → ''.
+fn cap_cua(ma: &str, co_dia_chi_2_cap: bool, xa_moi: Option<&str>) -> &'static str {
+    let xa_moi = match (co_dia_chi_2_cap, xa_moi) {
+        (true, x) => x.unwrap_or_default(),
+        (false, _) if ma == "bac_ninh/cam_ly" => "Xã Cẩm Lý",
+        _ => "",
+    };
+    cau_hinh::khai_bao::cap_dau(xa_moi, &cau_hinh::khai_bao::CAP_XA)
+}
+
+/// Tên thư mục báo cáo không phiên theo cấp địa bàn (#1677): "Cả xã" / "Cả phường" / "Cả đặc khu" — xã và chưa biết
+/// cấp giữ "Cả xã". Bản Python: `muc_luc_drive.whole_commune_folder`.
+fn ten_ca_xa(cap_xa: &str) -> String {
+    let w = loi::thon::chu_ca_xa(cap_xa);
+    format!("C{}", &w[1..])
+}
+
 /// `cay_mong_muon` + `sheet_mong_muon` (cùng câu SQL, mã số đọc qua `::bigint`). Dữ liệu dạng lạ → lý do nhường.
 pub async fn doc_csdl(kn: &mut PgConnection) -> Result<DuLieu, String> {
     let mut cay = Cay::default();
@@ -367,7 +385,9 @@ pub async fn doc_csdl(kn: &mut PgConnection) -> Result<DuLieu, String> {
     }
     for r in hang(
         kn,
-        "select d.ten_xa, d.id::bigint, p.ma, p.manifest ->> 'don_vi', p.tong_ket ->> 'don_vi', b.ten, t.sha256 from bao_cao b
+        "select d.ten_xa, d.id::bigint, p.ma, p.manifest ->> 'don_vi', p.tong_ket ->> 'don_vi', b.ten, t.sha256, d.ma,
+                coalesce(jsonb_typeof(d.cau_hinh -> 'dia_chi_2_cap') = 'object', false),
+                d.cau_hinh -> 'dia_chi_2_cap' ->> 'xa_moi' from bao_cao b
           join dia_ban d on d.id = b.dia_ban_id left join phien_ocr p on p.id = b.phien_ocr_id join tep t on t.id = b.tep_id order by b.id",
     )
     .await?
@@ -379,7 +399,10 @@ pub async fn doc_csdl(kn: &mut PgConnection) -> Result<DuLieu, String> {
                 d.push("Bước 5".into());
                 d.push(thon_cua(db_id, &p, [o(&r, 3)?, o(&r, 4)?])?);
             }
-            None => d.push("Cả xã".into()),
+            None => {
+                let co_dia_chi: bool = r.try_get(8).map_err(khong_doc)?;
+                d.push(ten_ca_xa(cap_cua(&s(&r, 7)?, co_dia_chi, o(&r, 9)?.as_deref())));
+            }
         }
         d.push(ten_tep);
         them(&mut cay, &d, &sha);
@@ -1189,5 +1212,46 @@ mod tests {
         );
         assert_eq!(c("dot/p_moi/phan_loai/theo_thon/a.xlsx"), "2. Phân loại (Bước 1)/theo_thon/a.xlsx");
         assert_eq!(c("bao_cao_ngay/BAO_CAO.XLSX"), "4. Báo cáo/Báo cáo ngày/BAO_CAO.XLSX");
+    }
+
+    /// #1677: thư mục báo cáo không phiên theo cấp như bản Python — xã / chưa biết giữ "Cả xã".
+    #[test]
+    fn ten_ca_xa_theo_cap_nhu_python() {
+        let ds = ["Xã", "Phường", "Đặc khu", ""];
+        assert_eq!(ds.map(ten_ca_xa), ["Cả xã", "Cả phường", "Cả đặc khu", "Cả xã"]);
+        // cấp từ Địa chỉ 2 cấp của địa bàn; không có object thì bảng có sẵn (chỉ Cẩm Lý), còn lại chưa biết
+        assert_eq!(cap_cua("tinh_t/phuong_q", true, Some("Phường Q")), "Phường");
+        assert_eq!(cap_cua("tinh_t/dac_khu_k", true, Some("Đặc khu K")), "Đặc khu");
+        assert_eq!(cap_cua("tinh_t/xa_x", true, Some("Xã X")), "Xã");
+        assert_eq!(cap_cua("tinh_t/xa_x", true, None), "");
+        assert_eq!(cap_cua("bac_ninh/cam_ly", false, None), "Xã");
+        assert_eq!(cap_cua("tinh_t/phuong_q", false, None), "");
+    }
+
+    /// #1677 cổng đổi tên: thư mục "Cả xã" đang chứa đúng các lối tắt cần có ở "Cả phường" thì được ghép cho đường
+    /// dẫn mới (đổi tên tại chỗ ở `dong_bo_muc_luc`, giữ ID + lối tắt bên trong) thay vì tạo thư mục mới.
+    #[test]
+    fn ghep_thu_muc_doi_ten_ca_xa_thanh_ca_phuong() {
+        let tm_json = |id: &str, ten_tm: &str, cha_id: &str| {
+            json!({"id": id, "name": ten_tm, "mimeType": MIME_THU_MUC, "parents": [cha_id],
+                   "properties": {THUOC_TINH: "1", "khuc": khuc(ten_tm)}})
+        };
+        let mut tm = DsFile::default();
+        tm.them(tm_json("xa", "Phường Q", "goc"));
+        tm.them(tm_json("bc", BAO_CAO, "xa"));
+        tm.them(tm_json("ca", "Cả xã", "bc"));
+        let can = vec![
+            d("Phường Q"),
+            d(&format!("Phường Q/{BAO_CAO}")),
+            d(&format!("Phường Q/{BAO_CAO}/Cả phường")),
+        ];
+        let gan = ghep_thu_muc(
+            Some("goc"),
+            &tm,
+            &[(Some("ca".into()), "Gom.xlsx".into(), Some("drive_gom".into()))],
+            &[(can[2].clone(), "Gom.xlsx".into(), "drive_gom".into())],
+            &can,
+        );
+        assert_eq!(gan.get(&can[2]).cloned().flatten().as_deref(), Some("ca"));
     }
 }
