@@ -291,7 +291,7 @@ async def nap(id_: int, request: Request, bang: str = '', ten: str = '', token: 
     _file_store(request)
     ten_tep = _nfc(ten).replace('\\', '/').rsplit('/', 1)[-1][:200] or 'bang.xlsx'
     qua_lon = ApiError(413, 'tep_qua_lon', f'Bảng lớn hơn {MAX_TABLE_BYTES // (1024 * 1024)} MB.')
-    if int(request.headers.get('content-length') or 0) > MAX_TABLE_BYTES:
+    if (bao_mat.declared_length(request.headers) or 0) > MAX_TABLE_BYTES:  # Content-Length dạng lạ → đếm byte thực ở than_tam (#1029)
         raise qua_lon
     await run_in_threadpool(release, session)                     # bảng gửi chậm thì không giữ kết nối CSDL trong lúc nhận
     async with TL.temp_body(request, MAX_TABLE_BYTES, qua_lon, suffix='.xlsx') as (tam, _co, _sha):   # #1029: tệp tạm, _upload_table đọc từ đĩa

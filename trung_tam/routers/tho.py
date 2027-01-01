@@ -102,7 +102,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import FileResponse, Response
 
-from trung_tam import dong_bo
+from trung_tam import bao_mat, dong_bo
 from trung_tam import ho_so_quet as HQ
 from trung_tam import mo_hinh as M
 from trung_tam import may_tho as MT
@@ -362,7 +362,7 @@ async def tai_len_zip_ho_so_quet(id_: int, don_vi: str, request: Request, loai: 
         raise ApiError(422, INVALID_DATA, cau, truong='don_vi')
     store = _file_store(request)
     qua_lon = ApiError(413, 'tep_qua_lon', f'File ZIP lớn hơn {HQ.MAX_ZIP_SIZE // (1024 * 1024)} MB — chia nhỏ hoặc đưa cả thư mục lên.')
-    if int(request.headers.get('content-length') or 0) > HQ.MAX_ZIP_SIZE:
+    if (bao_mat.declared_length(request.headers) or 0) > HQ.MAX_ZIP_SIZE:  # Content-Length dạng lạ → đếm byte thực ở than_tam (#1029)
         raise qua_lon
     await run_in_threadpool(release, session)                     # ZIP lớn: không giữ kết nối CSDL trong lúc nhận
     fd = tempfile.NamedTemporaryFile(prefix='banin_zip_', suffix='.zip', delete=False)
@@ -615,7 +615,7 @@ async def tai_len_excel(id_: int, ten: str, request: Request, user: CurrentUser 
     if not EXCEL_NAME_RE.fullmatch(ten) or ten.startswith('.'):
         raise ApiError(422, INVALID_DATA, 'Chỉ nhận file Excel (.xlsx, .xlsm, .xls); tên file không chứa / \\ : * ? " < > |.', truong='ten')
     qua_lon = ApiError(413, 'tep_qua_lon', f'File lớn hơn {MAX_EXCEL_BYTES // (1024 * 1024)} MB.')
-    if int(request.headers.get('content-length') or 0) > MAX_EXCEL_BYTES:
+    if (bao_mat.declared_length(request.headers) or 0) > MAX_EXCEL_BYTES:  # Content-Length dạng lạ → đếm byte thực ở than_tam (#1029)
         raise qua_lon
     await run_in_threadpool(release, session)
     async with TL.temp_body(request, MAX_EXCEL_BYTES, qua_lon) as (tam, co_than, sha):   # #1029: theo khúc, băm trong lúc nhận

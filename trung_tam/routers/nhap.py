@@ -66,7 +66,7 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 
-from trung_tam import bo_chay, cap_dia_ban, dong_bo
+from trung_tam import bao_mat, bo_chay, cap_dia_ban, dong_bo
 from trung_tam import ban_do as BDT
 from trung_tam import ho_so as HS
 from trung_tam import mo_hinh as M
@@ -469,7 +469,7 @@ async def tai_tep(sha256: str, request: Request, user: CurrentUser = ADMIN, sess
     if not re.fullmatch(r'[0-9a-f]{64}', sha256):
         raise ApiError(422, INVALID_DATA, 'sha256 sai dạng.', truong='sha256')
     qua_lon = ApiError(413, 'tep_qua_lon', f'Tệp lớn hơn {MAX_FILE_BYTES // (1024 * 1024)} MB.')
-    if int(request.headers.get('content-length') or 0) > MAX_FILE_BYTES:
+    if (bao_mat.declared_length(request.headers) or 0) > MAX_FILE_BYTES:  # Content-Length dạng lạ → đếm byte thực ở than_tam (#1029)
         raise qua_lon
     await run_in_threadpool(release, session)                     # tệp tới 300 MB: không giữ kết nối CSDL trong lúc nhận
     async with TL.temp_body(request, MAX_FILE_BYTES, qua_lon) as (tam, _co, _sha):   # #1029: ghi theo khúc ra tệp tạm, không gom 300 MB vào RAM
