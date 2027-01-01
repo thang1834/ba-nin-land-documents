@@ -37,7 +37,7 @@ Mã có dạng `FR-<PHÂN HỆ>-nn`. `nn` đánh từ 01 trong từng phân hệ
 | `QT` | Quản trị | 15 |
 | `MT` | Máy thợ và hàng việc | 16 |
 | `APP` | App Bá Nin, trang đầu, cập nhật | 17 |
-| `HD` | Hỏi đáp, hướng dẫn | 18 |
+| `HD` | Hỏi đáp, hướng dẫn (đã xoá 29/12/2026) | 18 |
 
 ### 0.2 Thuộc tính của một yêu cầu
 
@@ -1252,25 +1252,25 @@ Việc nặng (Bước 4 OCR, đọc mã đổi tên, đọc bản đồ DGN) ch
 
 ---
 
-## 18. Hỏi đáp, hướng dẫn (`HD`)
+## 18. Hỏi đáp, hướng dẫn (`HD`) — đã xoá
 
-Trang `/lam-viec/huong_dan`.
+Trang `/lam-viec/huong_dan` đã xoá 29/12/2026 (Walter chốt bỏ trang Hướng dẫn/Hỏi đáp trên giao diện; hướng dẫn vận hành còn ở [HUONG_DAN_SU_DUNG.md](../HUONG_DAN_SU_DUNG.md) trong repo). Ba FR dưới giữ để tra mã, trạng thái *Đã gỡ*, không tính vào tổng mục 19.
 
 ### FR-HD-01 · Hướng dẫn chi tiết theo mục
 *Là người vận hành mới, tôi muốn đọc quy trình theo từng mục ngay trong giao diện, để tự làm được.*
-- Ưu tiên: **Bắt buộc** · Trạng thái: **Đã có**
+- Ưu tiên: **Bắt buộc** · Trạng thái: **Đã gỡ** (29/12/2026)
 - Tiêu chí:
   - Tab **📖 Hướng dẫn chi tiết** (mở sẵn): mục lục bên trái (màn hẹp: hàng nút cuộn ngang), nút mục trước / mục sau, nhớ mục đang xem.
 
 ### FR-HD-02 · Hỏi đáp tìm được
 *Là nhân viên, tôi muốn tìm câu hỏi thường gặp bằng chữ không dấu và gửi link câu cho người khác, để tự xử lý lỗi.*
-- Ưu tiên: **Nên có** · Trạng thái: **Đã có**
+- Ưu tiên: **Nên có** · Trạng thái: **Đã gỡ** (29/12/2026)
 - Tiêu chí:
   - Tab **❓ Hỏi đáp**: nhóm kèm số câu; ô tìm (phím `/`) lọc câu hỏi và trả lời không dấu, tô chữ khớp; **Mở hết** / **Thu hết**; **Chép liên kết** tới đúng câu.
 
 ### FR-HD-03 · Hướng dẫn khớp tài liệu và giao diện
 *Là người bảo trì, tôi muốn hướng dẫn trong giao diện luôn khớp HUONG_DAN_SU_DUNG.md và nhãn thật, để người dùng không đọc hướng dẫn sai.*
-- Ưu tiên: **Bắt buộc** · Trạng thái: **Đã có**
+- Ưu tiên: **Bắt buộc** · Trạng thái: **Đã gỡ** (29/12/2026)
 - Tiêu chí:
   - Test tự động kiểm: mục Hướng dẫn chi tiết có chỗ tương ứng trong HUONG_DAN; nhãn nút tài liệu nêu có trong giao diện; cờ script tài liệu nêu có trong mã.
 
@@ -1297,8 +1297,8 @@ Trang `/lam-viec/huong_dan`.
 | QT | 12 | 12 | 0 | 0 |
 | MT | 6 | 5 | 0 | 1 |
 | APP | 3 | 2 | 1 | 0 |
-| HD | 3 | 3 | 0 | 0 |
-| **Tổng** | **148** | **124** | **17** | **7** |
+| HD (đã gỡ) | 0 | 0 | 0 | 0 |
+| **Tổng** | **145** | **121** | **17** | **7** |
 
 FR-QT-12 tính *Đã có* (phần dòng lệnh); phần nút trên giao diện là việc chưa làm, ghi trong chính yêu cầu.
 

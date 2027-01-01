@@ -279,9 +279,9 @@ Không có trang riêng; trạng thái máy thợ hiện ở thanh bên, trang C
 | FR-APP-02 | `/lam-viec/cai_dat` | `GET /api/v1/ban-app/{nen}`, `GET /api/v1/ban-app/{nen}/tep/{ten}` | `trung_tam/routers/ban_app.py`, `ui/web/src/pages/cai_dat.vue`, `ui/web/src/components/cai_dat/KhoiApp.vue`, `ui/web/src/api/app-ba-nin.ts` | `tests/may_chu_trung_tam/test_ban_app.py`, `tests/may_chu_trung_tam/test_danh_tinh.py`, `ui/web/tests/app-ba-nin.test.ts` |
 | FR-APP-03 | `/lam-viec/ban_do` (trong app) | `GET /api/v1/dia-ban/{id}/ban-do/to`, `…/nhieu-to` | `ui/web/src/api/ngoai-tuyen.ts`, `ui/web/src/api/tai-san-ban-do.ts` | `ui/web/tests/ngoai-tuyen.test.ts` |
 
-## 18. Hỏi đáp, hướng dẫn (`HD`)
+## 18. Hỏi đáp, hướng dẫn (`HD`) — đã xoá
 
-Trang `/lam-viec/huong_dan` — `ui/web/src/pages/huong_dan.vue`, `ui/web/src/components/huong_dan/hoi-dap.ts`. Nội dung: `ui/core/huong_dan.py`. Máy chủ: `trung_tam/routers/hoi_dap.py`.
+Trang `/lam-viec/huong_dan`, tuyến `/api/v1/hoi-dap/*`, `ui/web/src/pages/huong_dan.vue`, `ui/core/huong_dan.py`, `trung_tam/routers/hoi_dap.py` và test của chúng đã gỡ 29/12/2026. Bảng dưới giữ để tra mã FR cũ, không còn là truy vết hiện hành.
 
 | FR | API chính | Mã chính (thêm) | Test |
 |---|---|---|---|
