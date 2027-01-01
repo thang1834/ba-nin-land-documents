@@ -12,7 +12,7 @@ ASGI bọc MỌI yêu cầu, gắn ở trung_tam/ung_dung.py:
    429 ngay, không hỏi CSDL, không giữ chỗ cổng nào — đúng vì lần bị chặn không được ghi, các tiến trình khác chỉ thêm lần mới hơn: CSDL
    chắc chắn còn chặn tới T. Giao dịch đếm có lock_timeout (COUNT_LOCK_TIMEOUT); quá hạn / bể hết chỗ / không tới được CSDL → 503 (có CORS như
    429) — không cho qua mà không đếm. Dòng đã ra khỏi cửa sổ dọn thỉnh thoảng (mỗi CLEANUP_INTERVAL_SECONDS giây một lần mỗi tiến trình — don).
-3. Cỡ thân: Content-Length vượt trần → 413 `qua_lon` trước khi đọc thân; thân không có Content-Length (chunked) thì đếm khi đọc, vượt
+3. Cỡ thân: Content-Length vượt trần → 413 `qua_lon` trước khi đọc thân; thân không có Content-Length (chunked) hay Content-Length dạng lạ (declared_length → None, #1029) thì đếm byte thực khi đọc, vượt
    trần cũng trả 413. Trần theo tuyến (body_limit): có header Authorization/cookie thì BODY_LIMIT 64 MB, riêng hai tuyến thân thô 300 MB giữ TRAN_THAN; không có thì TRAN_KHONG_DANG_NHAP — tuyến
    không đăng nhập chỉ nhận JSON nhỏ (đăng nhập), mà FastAPI đọc hết thân TRƯỚC khi kiểm phiên. Mỗi tuyến tải lên vẫn giữ trần riêng.
    Caddy chặn thêm một lớp (request_body trong cai_dat.sh). Header Authorization/cookie giả vẫn nâng được trần (chưa xác thực ở lớp này —
@@ -71,6 +71,18 @@ def body_limit(method, path, has_session):
                             or path.startswith('/api/v1/dia-ban/') and path.endswith('/ho-so-quet/zip')):
         return CAP_BODY
     return BODY_LIMIT
+
+
+def declared_length(headers):
+    """Content-Length khai báo → int; không có / dạng lạ (chữ, âm, rỗng) → None: đếm byte thực như thân chunked,
+    khớp cửa Rust (`parse::<u64>().ok()` ở than_lon.rs / tep_excel.rs — dạng lạ không nâng trần, không 500).
+    Chuỗi toàn chữ số dài bất thường (> 18 chữ số có nghĩa) trả mốc 10**18, quá mọi trần thân: không int() trực
+    tiếp chuỗi hàng nghìn chữ số (Python chặn int() quá 4300 chữ số bằng ValueError — #1029)."""
+    value = (headers.get('content-length') or '').strip()
+    if not value or not value.isascii() or not value.isdigit():
+        return None
+    significant = value.lstrip('0')
+    return int(significant) if len(significant) <= 18 else 10 ** 18
 
 
 NUMBER_BODY_BIG = 6                              # thân > TRAN_KHONG_DANG_NHAP đồng thời tối đa (#1029); quá → 503 qua_tai
@@ -288,8 +300,8 @@ class SecurityLayer:
         has_cookie = cookie_of(headers) is not None
         limit = body_limit(scope['method'], path, 'authorization' in headers or has_cookie)
         clear_cookie = (scope['method'], path) == LOGOUT_ROUTE and has_cookie and same_origin(headers)
-        length = headers.get('content-length')
-        if length is not None and length.strip().isdigit() and int(length) > limit:
+        length = declared_length(headers)   # dạng lạ → None: đếm byte thực như chunked, không lọt trần (#1029)
+        if length is not None and length > limit:
             return await _send_json(send, 413, _too_large(limit))
 
         held = False                     # thân lớn đã giữ một chỗ SO_THAN_LON chưa (nhả ở finally)
@@ -304,7 +316,7 @@ class SecurityLayer:
             held = True
             return True
 
-        if length is not None and length.strip().isdigit() and int(length) > CAP_NO_SIGN_IN and not claim_slot():
+        if length is not None and length > CAP_NO_SIGN_IN and not claim_slot():
             return await _send_json(send, 503, overloaded().body(), [(b'retry-after', str(RETRY_AFTER_SECONDS).encode())])
 
         read_bytes, too_big, sent, no_slot = 0, False, False, False
