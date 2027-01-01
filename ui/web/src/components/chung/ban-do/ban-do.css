@@ -167,6 +167,15 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: va
 }
 .dark .gtdd-ban-do .leaflet-popup-close-button { color: var(--gtdd-chu-phu); }
 .dark .gtdd-ban-do .leaflet-popup-close-button:hover { color: var(--gtdd-chu-ban-do); }
+/* Popup dài cuộn + liên kết trong popup (#1047): Leaflet 1.9.4 vùng cuộn (.leaflet-popup-scrolled)
+   chỉ overflow:auto, không viền phân cách nội dung bị cắt; liên kết mặc định xanh #0078a8 chìm trên
+   kính tối. Tối: viền trên/dưới vùng cuộn theo token viền kính, liên kết theo token chữ bản đồ như
+   ghi nguồn. */
+.dark .gtdd-ban-do .leaflet-popup-scrolled {
+  border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh);
+  border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh);
+}
+.dark .gtdd-ban-do .leaflet-popup-content a { color: var(--gtdd-chu-ban-do); }
 /* Chữ phụ trong popup bản đồ theo token (#1047): trước đây inline #555 cứng, chìm trên kính tối. */
 .gtdd-ban-do .chu-phu-ban-do { color: var(--gtdd-chu-phu); }
 
