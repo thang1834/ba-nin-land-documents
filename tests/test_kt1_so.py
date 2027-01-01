@@ -168,6 +168,19 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
     header = "tuyen,ngay,nguon,so_khop,so_lech,so_5xx\n"
     with pytest.raises(ValueError):
         kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,17/12/2026,kiem_soat,7,0,0\n")
+    # Cùng một ngày 2026-12-17 viết dạng rút gọn/tuần ISO mà fromisoformat
+    # vẫn nhận: ba dạng thành ba khóa/ngày sạch khác nhau, 7+7+6 lượt của
+    # một ngày là gate ĐẠT giả. Chỉ nhận YYYY-MM-DD đúng dạng Postgres xuất.
+    for odd_day in ("20261217", "2026-W51-4"):
+        with pytest.raises(ValueError, match="YYYY-MM-DD"):
+            kt1.read_kt1_csv(header + f"GET /api/v1/suc-khoe,{odd_day},kiem_soat,7,0,0\n")
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        kt1.read_kt1_csv(
+            header
+            + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,0,0\n"
+            + "GET /api/v1/suc-khoe,20261217,kiem_soat,7,0,0\n"
+            + "GET /api/v1/suc-khoe,2026-W51-4,kiem_soat,6,0,0\n"
+        )
     with pytest.raises(ValueError):
         kt1.read_kt1_csv(header + "GET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,-1,0\n")
     with pytest.raises(ValueError):
