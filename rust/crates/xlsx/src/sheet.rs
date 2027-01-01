@@ -125,7 +125,7 @@ pub struct Sheet {
     /// Ghi chú có sẵn trong file (phần comments).
     pub(crate) ghi_chu_cu: Vec<(u32, u32)>,
     /// (hàng, cột, chữ, tác giả) thêm mới.
-    pub(crate) ghi_chu: Vec<(u32, u32, String, String)>,
+    ghi_chu: Vec<(u32, u32, String, String)>,
     /// `ws._current_row` của openpyxl: `append` ghi vào dòng sau dòng này.
     dong_them: u32,
 }
@@ -823,6 +823,16 @@ impl Sheet {
         Ok(())
     }
 
+    /// Lấy phần comments (XML) + hình ghi chú (VML) của các ghi chú thêm mới, dựng sẵn để sổ
+    /// ghi vào gói; `None` khi không có ghi chú mới. Lấy một lần: sheet không còn ghi chú chờ ghi.
+    pub(crate) fn lay_phan_ghi_chu(&mut self) -> Option<(String, String)> {
+        if self.ghi_chu.is_empty() {
+            return None;
+        }
+        let ds = std::mem::take(&mut self.ghi_chu);
+        Some((ghi_chu_xml(&ds), ghi_chu_vml(&ds)))
+    }
+
     /// Thuộc tính <pageSetup> (orientation, fitToWidth…).
     pub fn trang_in(&mut self, tt: &[(&str, &str)]) {
         let t = self.khoi_mut("pageSetup");
@@ -933,6 +943,61 @@ impl Sheet {
         let n = self.dong_cuoi().saturating_sub(tu).saturating_add(1);
         if self.dong_cuoi() >= tu { self.xoa_dong(tu, n) } else { Ok(()) }
     }
+}
+
+fn ghi_chu_xml(ds: &[(u32, u32, String, String)]) -> String {
+    let mut tac_gia: Vec<&str> = Vec::new();
+    for g in ds {
+        if !tac_gia.contains(&g.3.as_str()) {
+            tac_gia.push(&g.3);
+        }
+    }
+    let mut a = The::moi("authors");
+    for t in &tac_gia {
+        a.them(The::chu_trong("author", t));
+    }
+    let mut l = The::moi("commentList");
+    for (h, c, chu, ai) in ds {
+        let i = tac_gia.iter().position(|t| t == ai).unwrap_or(0).to_string();
+        let o = ten_o(*h, *c);
+        let mut t = The::voi("comment", &[("ref", &o), ("authorId", &i), ("shapeId", "0")]);
+        let mut x = The::chu_trong("t", chu);
+        x.dat("xml:space", "preserve");
+        let mut text = The::moi("text");
+        text.them(x);
+        t.them(text);
+        l.them(t);
+    }
+    let mut g = The::voi("comments", &[("xmlns", NS)]);
+    g.them(a);
+    g.them(l);
+    g.file()
+}
+
+/// Hình ghi chú (VML) như openpyxl: khung 144 × 79 px, ẩn.
+fn ghi_chu_vml(ds: &[(u32, u32, String, String)]) -> String {
+    let mut s = String::from(concat!(
+        r#"<xml xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">"#,
+        r#"<o:shapelayout v:ext="edit"><o:idmap v:ext="edit" data="1"/></o:shapelayout>"#,
+        r#"<v:shapetype id="_x0000_t202" coordsize="21600,21600" o:spt="202" path="m,l,21600r21600,l21600,xe"><v:stroke joinstyle="miter"/>"#,
+        r#"<v:path gradientshapeok="t" o:connecttype="rect"/></v:shapetype>"#
+    ));
+    for (i, (h, c, ..)) in ds.iter().enumerate() {
+        s.push_str(&format!(
+            concat!(
+                r##"<v:shape type="#_x0000_t202" style="position:absolute; margin-left:59.25pt;margin-top:1.5pt;width:144px;height:79px;"##,
+                r##"z-index:1;visibility:hidden" fillcolor="#ffffe1" o:insetmode="auto" id="_x0000_s{:04}"><v:fill color2="#ffffe1"/>"##,
+                r##"<v:shadow color="black" obscured="t"/><v:path o:connecttype="none"/><v:textbox style="mso-direction-alt:auto">"##,
+                r##"<div style="text-align:left"/></v:textbox><x:ClientData ObjectType="Note"><x:MoveWithCells/><x:SizeWithCells/>"##,
+                r##"<x:AutoFill>False</x:AutoFill><x:Row>{}</x:Row><x:Column>{}</x:Column></x:ClientData></v:shape>"##
+            ),
+            1026 + i,
+            h - 1,
+            c - 1
+        ));
+    }
+    s.push_str("</xml>");
+    s
 }
 
 impl Hang {
