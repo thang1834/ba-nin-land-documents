@@ -309,6 +309,43 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
     for broken in ("so_yeu_cau,loi_5xx\n980,1\n", "tuyen,loi_5xx\nGET /api/v1/suc-khoe,1\n", ""):
         with pytest.raises(ValueError, match="thiếu cột bắt buộc"):
             kt1.read_request_counts_csv(broken)
+    # CSV gate chính cũng vậy: thiếu từng cột khóa riêng lẻ, thiếu cả
+    # ba cột khóa (hàng số lệch 5 dưới tiêu đề chỉ có cột đếm), thiếu
+    # cột đếm, tệp rỗng và tiêu đề sai hẳn trước đây trả dict rỗng
+    # trông như "chưa có lượt nào" thay vì CSV hỏng.
+    for broken in (
+        "ngay,nguon,so_khop,so_lech,so_5xx\n2026-12-17,kiem_soat,7,0,0\n",
+        "tuyen,nguon,so_khop,so_lech,so_5xx\nGET /api/v1/suc-khoe,kiem_soat,7,0,0\n",
+        "tuyen,ngay,so_khop,so_lech,so_5xx\nGET /api/v1/suc-khoe,2026-12-17,7,0,0\n",
+        "so_khop,so_lech,so_5xx\n20,5,0\n",
+        "so_khop,so_lech,so_5xx\n",
+        "tuyen,ngay,nguon,so_khop,so_5xx\nGET /api/v1/suc-khoe,2026-12-17,kiem_soat,7,0\n",
+        "",
+        "a,b,c\n1,2,3\n",
+    ):
+        with pytest.raises(ValueError, match="thiếu cột bắt buộc"):
+            kt1.read_kt1_csv(broken)
+    # Hàng trống cả ba khóa mà ô đếm có số bị bỏ lặng lẽ trước đây:
+    # `,,,20,5,0` nuốt mất 5 lượt lệch, các hàng sạch còn lại đủ
+    # 20 lượt / 3 ngày là gate ĐẠT giả. Kể cả khi chỉ một ô đếm có số
+    # hoặc khóa chỉ toàn khoảng trắng.
+    clean_rows = "".join(
+        f"GET /api/v1/suc-khoe,2026-12-{day},kiem_soat,{khop},0,0\n"
+        for day, khop in ((15, 7), (16, 7), (17, 6))
+    )
+    for keyless in (",,,20,5,0\n", " , , ,20,5,0\n", ",,,,5,\n", ",,,,,1\n"):
+        with pytest.raises(ValueError, match="trống tuyen/ngay/nguon"):
+            kt1.read_kt1_csv(header + clean_rows + keyless)
+    # Ca hợp lệ cũ giữ nguyên: tiêu đề đủ cột mà chưa có hàng nào là
+    # dict rỗng thật, dòng trống/hàng toàn ô trống cuối tệp vẫn bỏ qua.
+    assert kt1.read_kt1_csv(header) == {}
+    assert kt1.read_kt1_csv(header + clean_rows + "\n,,,,,\n,,, , , \n") == {
+        "GET /api/v1/suc-khoe": {
+            "2026-12-15": (7, 0, 0),
+            "2026-12-16": (7, 0, 0),
+            "2026-12-17": (6, 0, 0),
+        }
+    }
 
 
 def test_report_kt1_csv_no_contradictory_verdict_and_lists_missing_route():
