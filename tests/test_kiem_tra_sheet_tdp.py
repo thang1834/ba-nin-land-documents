@@ -452,3 +452,37 @@ def test_constant_formula_lookup_cells_block_per_column(tmp_path, capsys):
     assert not [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
     assert main([str(p)]) == 1
     assert '[lookup_hang_so] 1 ô lookup cột Trạng thái ở Chi tiết là công thức hằng số' in capsys.readouterr().out
+
+
+def test_function_wrapped_constant_lookup_cells_block(tmp_path, capsys):
+    """Hằng số bọc hàm không trỏ ô/sheet nào cũng chặn lookup_hang_so: IF/CHOOSE/TEXT trá hình.
+
+    Trước đây =IF(TRUE,"đã thu đơn","") chỉ bị cảnh báo không trỏ nguồn (vẫn đạt), Tờ thửa bọc hàm đạt
+    hẳn. Tham chiếu nhắc trong chuỗi ký tự không tính là trỏ nguồn. Ngược lại IF có trỏ sheet nguồn
+    không bị chặn nhầm, và định danh trần (named range có thể trỏ nguồn) không chặn — chỉ cảnh báo
+    lookup_khong_tro_nguon như công thức trỏ sheet phụ.
+    """
+    from scripts.kiem_tra_sheet_tdp import main
+    p = _make_file(tmp_path, [_row(328, i) for i in range(1, 8)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['C4'] = '=IF(TRUE,"đã thu đơn","")'        # Trạng thái hằng số bọc IF
+    wb['Chi tiết']['P5'] = '=CHOOSE(1,"Không biết")'          # Ghi chú hằng số bọc CHOOSE
+    wb['Chi tiết']['Q6'] = '=TEXT("đã in","@")'               # In lại hằng số bọc TEXT
+    wb['Chi tiết']['B7'] = '=IF(TRUE,"328_4","")'             # Tờ thửa hằng số bọc IF (trước đạt hẳn)
+    wb['Chi tiết']['C8'] = '=IF(\'Đất NN\'!C8="","",\'Đất NN\'!C8)'   # IF trỏ nguồn thật: không chặn
+    wb['Chi tiết']['C9'] = '=TrangThaiNguon'                  # named range: không chặn, chỉ cảnh báo
+    wb['Chi tiết']['P10'] = '=IF(TRUE,"\'Đất NN\'!P10","")'   # tham chiếu chỉ nằm trong chuỗi: vẫn hằng số
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    hang_so = {x['cot']: x for x in report['loi'] if x['loai'] == 'lookup_hang_so'}
+    assert hang_so['Trạng thái']['ma'] == ['328_1']
+    assert hang_so['Ghi chú']['ma'] == ['328_2', '328_7']
+    assert hang_so['In lại']['ma'] == ['328_3']
+    assert hang_so['Tờ thửa']['ma'] == ['328_4']
+    assert all(x['giai_thich'] and x['goi_y'] for x in hang_so.values())
+    assert report['tom_tat']['nhom_loi_chan'] == {'lookup_hang_so': 4}   # ngoài hằng số bọc hàm, file đạt mọi kiểm khác
+    canh_bao = [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
+    assert [(x['cot'], x['ma']) for x in canh_bao] == [('Trạng thái', ['328_6'])]   # chỉ named range bị cảnh báo
+    assert main([str(p)]) == 1
+    assert '[lookup_hang_so] 1 ô lookup cột Trạng thái ở Chi tiết là công thức hằng số' in capsys.readouterr().out
