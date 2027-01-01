@@ -336,6 +336,24 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
     for keyless in (",,,20,5,0\n", " , , ,20,5,0\n", ",,,,5,\n", ",,,,,1\n"):
         with pytest.raises(ValueError, match="trống tuyen/ngay/nguon"):
             kt1.read_kt1_csv(header + clean_rows + keyless)
+    # Ô đếm hỏng ở hàng `that` của suc-khoe (hàng bị bỏ khỏi gate) trước
+    # đây bị nuốt lặng lẽ vì kiểm ô đếm nằm sau nhánh bỏ hàng: CSV đã
+    # hỏng mà các hàng kiem_soat sạch còn lại đủ 20 lượt / 3 ngày là
+    # gate ĐẠT giả. Kiểm ô đếm trước khi bỏ, như trùng khóa/ngày tương
+    # lai/thừa cột ở trên; hàng `that` hợp lệ vẫn bị bỏ như cũ.
+    for broken in (
+        "GET /api/v1/suc-khoe,2026-12-17,that,bay,0,0\n",
+        "GET /api/v1/suc-khoe,2026-12-17,that,17280,-1,0\n",
+        "GET /api/v1/suc-khoe,2026-12-17,that,17280,,0\n",
+        "GET /api/v1/suc-khoe,2026-12-17,that,17280\n",
+        "GET /api/v1/suc-khoe,2026-12-17,that,1_0,0,0\n",
+        "GET /api/v1/suc-khoe,2026-12-17,that,+7,0,0\n",
+    ):
+        with pytest.raises(ValueError, match="không phải số nguyên không âm"):
+            kt1.read_kt1_csv(header + clean_rows + broken)
+    assert kt1.read_kt1_csv(
+        header + clean_rows + "GET /api/v1/suc-khoe,2026-12-17,that,17280,0,0\n"
+    ) == kt1.read_kt1_csv(header + clean_rows)
     # Ca hợp lệ cũ giữ nguyên: tiêu đề đủ cột mà chưa có hàng nào là
     # dict rỗng thật, dòng trống/hàng toàn ô trống cuối tệp vẫn bỏ qua.
     assert kt1.read_kt1_csv(header) == {}
