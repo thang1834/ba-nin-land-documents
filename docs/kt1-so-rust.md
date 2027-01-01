@@ -1,6 +1,6 @@
 # KT-1 — chuẩn bị lượt so Rust có kiểm soát (#1073)
 
-Trạng thái cập nhật 24/12/2026: bộ đếm bền `kt1_so_ngay` (migration sqlx `0010`) đã có trong mã; phần lớn tuyến đọc đã mở Rust, còn bốn tuyến đọc giữ `so` là `GET /api/v1/quan-tri/so-do`, `GET /api/v1/quan-tri/truy-van-cham`, `GET /api/v1/suc-khoe` và `GET /api/v1/su-kien` (SSE). Lát này xây cách so nội dung cho cả bốn ở chế độ `so` trong repo để sẵn sàng tích bằng chứng khớp — **không bật tuyến nào trên máy chủ thật, không đổi `cua_tuyen.txt` trên VPS**. Tài liệu này là kế hoạch khô (dry-run) để khi Walter chốt traffic so có kiểm soát thì chạy ngay.
+Trạng thái cập nhật 01/01/2027: bộ đếm bền `kt1_so_ngay` (migration sqlx `0010`) và cách so nội dung cho bốn tuyến đọc còn giữ `so` — `GET /api/v1/quan-tri/so-do`, `GET /api/v1/quan-tri/truy-van-cham`, `GET /api/v1/suc-khoe` và `GET /api/v1/su-kien` (SSE) — đã có trong mã và đã deploy production ở bản `2271d178` (13:39 01/01/2027). Bốn tuyến này vẫn giữ `so` trên máy chủ thật: **chưa tuyến nào trong bốn tuyến được bật `rust`, và lát tài liệu này không đổi `cua_tuyen.txt` trên VPS**. Các lát siết kiểm hình dạng CSV đọc gate ở `scripts/kt1_so.py` (31/12/2026–01/01/2027, #1073) chạy ở máy vận hành khi đọc kết quả nên không cần deploy máy chủ. Tài liệu này vẫn là kế hoạch khô (dry-run): traffic so có kiểm soát chưa chạy, chờ Walter chốt ở mục cuối để tích bằng chứng khớp.
 
 Điều kiện một tuyến đọc được chuyển sang `rust` (từng tuyến, Walter chốt): chuỗi ngày sạch sau ngày lệch/5xx gần nhất có **≥ 20 lượt so khớp, trải ≥ 3 ngày, 0 lệch, 0 lỗi 5xx** (5xx tính cả phía Python lẫn phía Rust). Tuyến ứng viên trong kế hoạch lượt kiểm soát: bốn tuyến trên (riêng `suc-khoe` chỉ tính nguồn `kiem_soat` — hàng `that` là health-check của Caddy) và `GET /api/v1/dia-ban/{id}/vbdlis/cau-hinh`. Tuyến "A1" chưa xác định đường dẫn đích danh nên chưa đưa vào danh sách cho phép của `scripts/kt1_so.py`.
 
@@ -19,7 +19,7 @@ Kiểm chứng trong repo: test đơn vị `so.rs`/`su_kien.rs` (chuẩn hoá + 
 
 ## Trước khi chạy (cổng bắt buộc)
 
-1. Bản chứa cách so nội dung bốn tuyến đã deploy theo cổng thường (Kiểm tổng + Walter chốt deploy); cửa vẫn giữ bốn tuyến ở `so`, không thêm dòng `rust` nào trong lúc so.
+1. Bản chứa cách so nội dung bốn tuyến đã deploy production (`2271d178`, 13:39 01/01/2027) — cổng này đã thỏa; cửa vẫn giữ bốn tuyến ở `so`, không thêm dòng `rust` nào trong lúc so.
 2. Walter chốt traffic so có kiểm soát (#1073). Chưa chốt thì chỉ chạy dry-run in kế hoạch, không `--chay`.
 3. Phiên đăng nhập quản trị viên (so-do/truy-van-cham chỉ quản trị viên; cau-hinh cần quyền xem địa bàn đích): cookie đặt vào biến môi trường `BANIN_KT1_COOKIE` của phiên chạy, không ghi vào tệp, không in ra báo cáo.
 
@@ -62,7 +62,6 @@ Báo cáo phải nêu: mỗi tuyến ứng viên đang ở bao nhiêu lượt/ng
 
 ## Việc còn chờ Walter
 
-- Chốt deploy bản chứa cách so nội dung bốn tuyến (sau Kiểm tổng) — chưa deploy thì bộ đếm trên máy chủ thật chưa có số của cách so mới.
-- Chốt traffic so có kiểm soát, phiên quản trị viên dùng cho lượt so và địa bàn đích cho tuyến `cau-hinh`.
+- Chốt traffic so có kiểm soát (#1073) — bản chứa cách so nội dung bốn tuyến đã deploy production `2271d178` (13:39 01/01/2027) nên không còn chờ deploy; chưa chốt traffic thì bộ đếm trên máy chủ thật chưa tích số của cách so mới. Kèm theo: phiên quản trị viên dùng cho lượt so và địa bàn đích cho tuyến `cau-hinh`.
 - Xác định tuyến "A1" là đường dẫn nào nếu muốn đưa vào đợt so này.
 - Sau khi một tuyến đạt gate: chốt bật `rust` từng tuyến (riêng `suc-khoe` và `su-kien` là quyết định riêng: suc-khoe là đường tự kiểm của `cap_nhat.sh`/Caddy, su-kien là luồng SSE đang mở của mọi app).
