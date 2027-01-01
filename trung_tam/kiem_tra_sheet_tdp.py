@@ -10,7 +10,8 @@ hay dữ liệu cá nhân nào khác, nên dán vào issue/PR được.
 Khuôn kỳ vọng (như 5 TDP đã import): sheet Tổng hợp / Chi tiết / Đất ở / Đất NN / Danh mục (Đất khác
 tùy chọn), tiêu đề ở dòng 2, dữ liệu từ dòng 3 (dòng ngăn mục "TDP CŨ: …" không có tờ/thửa thì bỏ qua),
 cột dò theo tiêu đề dòng 2 chứ không ghim chữ cái — riêng 'Số tờ bản đồ'/'Số thứ tự thửa đất' xuất hiện
-hai lần: cặp đầu là 2 cấp (mã tờ-thửa), cặp sau là 3 cấp. Chi tiết là lookup từ sheet tách: cột
+hai lần: cặp đầu là 2 cấp (mã tờ-thửa), cặp sau là 3 cấp; tiêu đề trùng quá số lần đó (cột thường lần 2,
+cặp tờ/thửa lần 3) là lỗi chặn `cot_trung` vì cột thừa bị bỏ lặng lẽ khi dò cột. Chi tiết là lookup từ sheet tách: cột
 Trạng thái / Ghi chú / In lại (và Tờ thửa) phải là công thức, ô gõ trực tiếp là lỗi (trừ ngoại lệ đã
 chốt riêng từng TDP như Mỏ Thổ 20/12/2026 — TDP đó không chạy kiểm này cho các cột đã thành giá trị tĩnh).
 """
@@ -47,6 +48,12 @@ EXPLANATION = {
                     'Bổ sung đủ các sheet Tổng hợp / Chi tiết / Đất ở / Đất NN / Danh mục (Đất khác tùy chọn).'),
     'thieu_cot': ('Thiếu cột bắt buộc trong sheet.',
                   'Bổ sung cột theo tiêu đề dòng 2 đúng khuôn TDP.'),
+    'cot_trung': ('Tiêu đề cột ở dòng 2 trùng quá số lần cho phép (cột thường chỉ một lần, '
+                  'cặp Số tờ bản đồ / Số thứ tự thửa đất đúng hai lần cho 2 cấp + 3 cấp) — '
+                  'cột trùng thừa bị bỏ lặng lẽ khi dò cột, validator có thể đạt trên cột '
+                  'khác cột import đọc.',
+                  'Xóa hoặc đổi tên cột trùng thừa, giữ đúng một cột cho mỗi tiêu đề '
+                  '(riêng Số tờ bản đồ / Số thứ tự thửa đất giữ đúng hai cột 2 cấp + 3 cấp).'),
     'ma_trung': ('Mã tờ-thửa trùng nhau trong cùng một sheet.',
                  'Xóa hoặc sửa mã trùng, mỗi thửa chỉ xuất hiện một lần trong sheet.'),
     'dong_ma_hong': ('Dòng có một nửa mã tờ-thửa nhưng nửa còn lại trống/không phải số nguyên dương — '
@@ -165,6 +172,17 @@ def _column_index(ws):
     return columns
 
 
+def _duplicate_headers(ws):
+    """[tiêu đề dòng 2 trùng quá số lần cho phép] — cột thường 1 lần, cặp tờ/thửa 2 lần (2 cấp + 3 cấp).
+
+    Lần xuất hiện thừa bị `_column_index` bỏ lặng lẽ (`setdefault` lấy cột đầu, cặp tờ/thửa lần 3
+    không còn khóa), nên phải chặn riêng: validator đạt trên cột đầu trong khi import có thể đọc cột sau.
+    """
+    seen = Counter(normalize(cell.value) for cell in ws[2])
+    return [name for name in (*HEADER_KEYS, *PAIRED_HEADERS)
+            if seen[name] > (len(PAIRED_HEADERS[name]) if name in PAIRED_HEADERS else 1)]
+
+
 def _read_sheet(ws):
     """(cot, {mã: {khóa: ô}}, [mã trùng], [dòng mã hỏng]) — dòng dữ liệu đủ tờ + thửa 2 cấp số nguyên.
 
@@ -202,7 +220,8 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     + `goi_y` (tiếng Việt) và `con_lai` (số mã chưa liệt kê khi vượt giới hạn 100 mã mỗi mục).
 
     `expected_total`: tổng thửa kỳ vọng ở sheet nguồn; `expected_per_sheet`: {tờ 2 cấp: số thửa kỳ vọng}.
-    Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, mã trùng, dòng mã tờ-thửa hỏng một nửa/không dương,
+    Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, tiêu đề cột trùng quá số lần cho phép
+    (`cot_trung`), mã trùng, dòng mã tờ-thửa hỏng một nửa/không dương,
     cặp tờ-thửa 3 cấp hỏng một nửa, Chi tiết ↔ nguồn lệch tập thửa hay lệch giá trị cột tĩnh, ô lookup Chi tiết
     trống hẳn, gõ trực tiếp hoặc tham chiếu trực tiếp sai sheet/cột/dòng nguồn, trạng thái/in lại ngoài danh mục, Danh mục
     thiếu giá trị, diện tích không phải số dương hữu hạn (inf/nan chặn), tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
@@ -228,6 +247,10 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
                      if key not in columns and not (key == 'tdp_cu' and name in SOURCE_SHEETS)]
         if missing_columns:
             errors.append({'loai': 'thieu_cot', 'sheet': name, 'cot': missing_columns})
+        duplicate_headers = _duplicate_headers(wb[name])
+        if duplicate_headers:
+            errors.append({'loai': 'cot_trung', 'sheet': name, 'so': len(duplicate_headers),
+                           'cot': duplicate_headers})
         if duplicates:
             errors.append({'loai': 'ma_trung', 'sheet': name, 'so': len(duplicates), 'ma': _listed(duplicates)})
         if bad_rows:

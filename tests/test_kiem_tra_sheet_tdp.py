@@ -400,3 +400,27 @@ def test_non_finite_area_blocks_and_total_inf_does_not_crash(tmp_path):
     assert hong['giai_thich'] and hong['goi_y']
     assert report['thong_ke']['tong_dien_tich_nguon'] == 100.0   # chỉ thửa hợp lệ, không inf/nan
     json.dumps(report, allow_nan=False)               # JSON báo cáo strict được, không Infinity/NaN
+
+
+def test_duplicate_column_headers_block(tmp_path, capsys):
+    """Tiêu đề cột trùng chặn import (cot_trung): cột thường lần 2 và cặp tờ/thửa lần 3 đều bị bỏ lặng lẽ khi dò cột."""
+    from scripts.kiem_tra_sheet_tdp import main
+    p = _make_file(tmp_path, [_row(328, 1), _row(328, 2)])
+    wb = openpyxl.load_workbook(p)
+    wb['Đất NN']['R2'] = ' Thông tin chủ '          # trùng cột chủ (chuẩn hoá khoảng trắng vẫn tính là trùng)
+    wb['Đất NN']['R4'] = 'Chủ Khác'
+    wb['Chi tiết']['R2'] = 'Số tờ bản đồ'           # cặp tờ/thửa lần 3, ngoài 2 cấp + 3 cấp cho phép
+    wb['Chi tiết']['S2'] = 'Số thứ tự thửa đất'
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    trung = [x for x in report['loi'] if x['loai'] == 'cot_trung']
+    assert [(x['sheet'], x['so'], x['cot']) for x in trung] == [
+        ('Đất NN', 1, ['Thông tin chủ']),
+        ('Chi tiết', 2, ['Số tờ bản đồ', 'Số thứ tự thửa đất'])]
+    assert all(x['giai_thich'] and x['goi_y'] for x in trung)
+    assert report['tom_tat']['nhom_loi_chan'] == {'cot_trung': 2}   # ngoài trùng cột, file vẫn đạt mọi kiểm khác
+    assert main([str(p)]) == 1
+    out = capsys.readouterr().out
+    assert '[cot_trung] sheet Đất NN có cột tiêu đề trùng: Thông tin chủ' in out
+    assert '[cot_trung] sheet Chi tiết có cột tiêu đề trùng: Số tờ bản đồ, Số thứ tự thửa đất' in out
