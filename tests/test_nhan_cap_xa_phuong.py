@@ -33,6 +33,27 @@ def test_nhan_cap_khong_hard_code():
     muc_luc_rs = _doc('rust/crates/kho_drive/src/muc_luc.rs')
     assert 'loi::thon::chu_ca_xa(cap_xa)' in muc_luc_rs and '"Cả xã".into()' not in muc_luc_rs
 
+    # nhãn mục báo cáo gom của day_len theo cấp địa bàn đang đẩy ở cả hai bản, không hard-code "báo cáo gom cả xã" (#1677)
+    day_len_py = _doc('trung_tam/day_len.py')
+    assert "combined_report_label(cfg, ma, dd['LOCALITY_PATH'])" in day_len_py
+    assert 'whole_commune_owner(cfg.commune_level_name(ma, locality_path))' in day_len_py
+    assert "'báo cáo gom cả xã', thu" not in day_len_py
+    day_len_rs = _doc('rust/crates/banin/src/day_len/mod.rs')
+    assert 'loi::thon::chu_ca_xa(c.cap_xa_tu_tep(&ts.ma, &dd.dia_ban))' in day_len_rs
+    assert '"báo cáo gom cả xã"' not in day_len_rs
+    # cấp đọc từ dia_ban.json của đúng cây đang đẩy (--goc): phường / đặc khu đổi nhãn, xã / chưa biết cấp giữ câu cũ
+    import json
+    import tempfile
+    from trung_tam import day_len
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / 'dia_ban.json'
+        nhan = []
+        for xa_moi in ('Xã P', 'Phường P', 'Đặc khu P', 'P'):
+            f.write_text(json.dumps({'dia_chi_2_cap': {'xa_moi': xa_moi}}, ensure_ascii=False), encoding='utf-8')
+            nhan.append(day_len.combined_report_label(config, 'tinh_t/xa_p', f))
+        assert nhan == ['báo cáo gom cả xã', 'báo cáo gom cả phường', 'báo cáo gom cả đặc khu', 'báo cáo gom cả xã']
+        assert day_len.combined_report_label(config, 'tinh_t/xa_p', Path(d) / 'khong-co.json') == 'báo cáo gom cả xã'
+
     ngon = _doc('ui/web/src/ngon-ngu.ts')
     assert "'bdo.ca_xa'" not in ngon and "'td.bd_thon'" not in ngon
     assert "'bdo.thon_khong_to': '{thon} này" in ngon
