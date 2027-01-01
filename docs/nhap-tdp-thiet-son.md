@@ -33,7 +33,10 @@ lặng lẽ thửa đó (dòng ngăn mục cả hai trống vẫn bỏ qua); c�
 là lỗi chặn `ma_3_cap_hong` (cả hai trống = chưa có số 3 cấp, bỏ qua); Chi tiết đủ đúng tập thửa của sheet
 nguồn, cột tĩnh khớp nguồn từng thửa, cột lookup (Tờ thửa / Trạng thái / Ghi chú / In lại) là công thức lookup
 thật chứ không gõ trực tiếp, không trống hẳn (`lookup_trong` — xoá trắng ô lookup làm Trạng thái/In lại mất
-lặng lẽ) và không phải công thức chỉ gồm hằng số (`lookup_hang_so`, vd `="đã thu đơn"`, `=""`,
+lặng lẽ), không chứa tham chiếu hỏng `#REF!` ngoài chuỗi ký tự (`lookup_ref_hong`, vd `='Đất NN'!#REF!`
+hay ô đúng kèm `&#REF!` — ô/dòng/cột đích đã bị xoá, giá trị lookup thành lỗi `#REF!` dù công thức vẫn
+nhắc tên sheet nguồn; chữ `#REF!` nằm trong chuỗi ký tự của công thức thì không tính) và không phải công
+thức chỉ gồm hằng số (`lookup_hang_so`, vd `="đã thu đơn"`, `=""`,
 `="328"&"_"&"1"`, kể cả bọc hàm không chứa tham chiếu ô/sheet nào ngoài chuỗi ký tự như
 `=IF(TRUE,"đã thu đơn","")` — gõ trực tiếp trá hình, nguồn đổi là Chi tiết lệch lặng lẽ; định danh
 trần như named range có thể trỏ nguồn thì không chặn, chỉ cảnh báo không trỏ nguồn ở dưới),

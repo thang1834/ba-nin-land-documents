@@ -541,3 +541,34 @@ def test_function_wrapped_constant_lookup_cells_block(tmp_path, capsys):
     assert [(x['cot'], x['ma']) for x in canh_bao] == [('Trạng thái', ['328_6'])]   # chỉ named range bị cảnh báo
     assert main([str(p)]) == 1
     assert '[lookup_hang_so] 1 ô lookup cột Trạng thái ở Chi tiết là công thức hằng số' in capsys.readouterr().out
+
+
+def test_broken_ref_lookup_cells_block_per_column(tmp_path, capsys):
+    """Tham chiếu hỏng #REF! ở cột lookup Chi tiết chặn từng cột (lookup_ref_hong).
+
+    Trước đây dạng đi kèm tên sheet nguồn lọt hẳn: ='Đất NN'!#REF! không phải hằng số, không trích
+    được tham chiếu một ô để kết luận sai ô, lại nhắc tên sheet nguồn nên cũng không bị cảnh báo
+    không trỏ nguồn; ô đúng kèm &#REF! hay #REF! trong nhánh IF cũng đạt lặng lẽ. Chữ #REF! nằm
+    trong chuỗi ký tự của công thức hợp lệ thì không bị chặn nhầm.
+    """
+    from scripts.kiem_tra_sheet_tdp import main
+    p = _make_file(tmp_path, [_row(328, i) for i in range(1, 6)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['B4'] = '=#REF!&"_"&G4'                              # Tờ thửa: cột tờ đích đã bị xoá
+    wb['Chi tiết']['C5'] = "='Đất NN'!#REF!"                            # Trạng thái: ô nguồn đã bị xoá
+    wb['Chi tiết']['P6'] = "='Đất NN'!P6&#REF!"                         # Ghi chú: ô đúng kèm #REF!
+    wb['Chi tiết']['Q7'] = "=IF('Đất NN'!Q7=\"\",#REF!,'Đất NN'!Q7)"    # In lại: #REF! trong nhánh IF
+    wb['Chi tiết']['C8'] = "=IF('Đất NN'!C8=\"#REF!\",\"\",'Đất NN'!C8)"  # #REF! chỉ trong chuỗi: hợp lệ
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    ref_hong = {x['cot']: x for x in report['loi'] if x['loai'] == 'lookup_ref_hong'}
+    assert ref_hong['Tờ thửa']['ma'] == ['328_1']
+    assert ref_hong['Trạng thái']['ma'] == ['328_2']
+    assert ref_hong['Ghi chú']['ma'] == ['328_3']
+    assert ref_hong['In lại']['ma'] == ['328_4']
+    assert all(x['so'] == 1 and x['giai_thich'] and x['goi_y'] for x in ref_hong.values())
+    assert report['tom_tat']['nhom_loi_chan'] == {'lookup_ref_hong': 4}  # ngoài #REF!, file đạt mọi kiểm khác
+    assert not [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
+    assert main([str(p)]) == 1
+    assert '[lookup_ref_hong] 1 ô lookup cột Trạng thái ở Chi tiết chứa tham chiếu hỏng #REF!' in capsys.readouterr().out
