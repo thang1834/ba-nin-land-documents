@@ -2824,6 +2824,10 @@ describe('bản đồ + biểu đồ tối (#1047)', () => {
     expect(banDoCss).not.toContain('.dark .gtdd-ban-do .leaflet-tooltip::before')
     expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-control-scale-line')
     expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-popup-close-button')
+    expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-popup-scrolled')
+    expect(banDoCss).toContain('border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh);')
+    expect(banDoCss).toContain('border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh);')
+    expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-popup-content a { color: var(--gtdd-chu-ban-do); }')
     expect(banDoCss.split('/* In tờ')[1]).toContain('background: var(--gtdd-nen-giay)')
   })
 
