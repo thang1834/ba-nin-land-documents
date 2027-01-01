@@ -20,7 +20,7 @@ mod token;
 mod token_dich_vu;
 
 pub use drive::{Drive, LoiDrive};
-pub use https::{BIEN_GOOGLE_THU, CauHinh, Goc, Https, Method, PhanHoi, YeuCau, cau_hinh_tls, la_may_gia};
+pub use https::{BIEN_GOOGLE_THU, CauHinh, Goc, Https, Method, PhanHoi, TRAN_THAN, YeuCau, cau_hinh_tls, la_may_gia};
 pub use id_token::{KiemIdToken, NOI_CAP};
 pub use loi::{KieuMang, Loi, LoiIdToken, LoiToken};
 pub use thu_lai::{Ngu, ThuLai, loi_http, ly_do, nen_thu_lai, ngu_that};

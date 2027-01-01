@@ -144,6 +144,8 @@ pub struct May {
 
 /// `timeout=600` của httpx.
 const CHO: Duration = Duration::from_secs(600);
+/// Trần thân trả lời đọc vào RAM (#1029, như google::TRAN_THAN): máy chủ chỉ trả JSON trạng thái đẩy lên, vài KB.
+const TRAN_THAN: usize = 16 * 1024 * 1024;
 /// Tốc độ gửi thấp nhất tính vào hạn chờ của một yêu cầu (byte / giây) — xem [`May::han`].
 const TOC_SAN: f64 = 16.0 * 1024.0;
 
@@ -220,9 +222,28 @@ impl Gui for May {
                 .body(s.into_bytes()),
             Than::Byte(b) => yc.timeout(self.han(b.len())).body(b),
         };
-        let r = yc.send().map_err(|e| mang(&e))?;
+        let mut r = yc.send().map_err(|e| mang(&e))?;
         let ma = r.status().as_u16();
-        let b = r.bytes().map_err(|e| mang(&e))?;
+        // #1029: thân trả lời chỉ là JSON trạng thái (vài KB); đọc tối đa trần + 1 byte thực qua Read::take, không xét
+        // Content-Length (khai nhỏ / chunked không khai vẫn bị chặn), không nạp trọn thân phình vào RAM.
+        let mut b = Vec::new();
+        use std::io::Read as _;
+        r.by_ref().take(TRAN_THAN as u64 + 1).read_to_end(&mut b).map_err(|e| {
+            KhongDayDuoc(format!(
+                "không tới được máy chủ ({})",
+                if e.kind() == std::io::ErrorKind::UnexpectedEof {
+                    "RemoteProtocolError"
+                } else {
+                    "ReadError"
+                }
+            ))
+        })?;
+        if b.len() > TRAN_THAN {
+            return Err(KhongDayDuoc(format!(
+                "máy chủ trả thân vượt trần {} MiB (#1029)",
+                TRAN_THAN / 1024 / 1024
+            )));
+        }
         tra_loi(ma, &b)
     }
 }
@@ -286,6 +307,43 @@ mod tests {
         let kq = may.map(|mut m| m.gui("PUT", "/api/v1/nhap/tep/x", Than::Byte(vec![7u8; CO])));
         assert_eq!(kq.and_then(Result::ok).and_then(|v| v.lay("co").cloned()), Some(J::Nguyen(1)));
         assert_eq!(chu.join().ok().and_then(Result::ok), Some(CO));
+    }
+
+    #[test]
+    fn than_chunked_vuot_tran_16mib_bi_chan_1029() {
+        // #1029: không Content-Length (chunked) vẫn chặn theo byte thực; đúng trần thì đọc như cũ (thân không JSON → {}).
+        use std::io::{Read, Write};
+        let chay = |khuc: usize| {
+            let nghe = std::net::TcpListener::bind("127.0.0.1:0").ok()?;
+            let cong = nghe.local_addr().ok()?.port();
+            let chu = std::thread::spawn(move || {
+                let (mut s, _) = nghe.accept().ok()?;
+                let (mut dau, mut b) = (Vec::new(), [0u8; 1]);
+                while !dau.ends_with(b"\r\n\r\n") {
+                    s.read_exact(&mut b).ok()?;
+                    dau.extend_from_slice(&b);
+                }
+                s.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n")
+                    .ok()?;
+                let mot = vec![b'x'; 1024 * 1024];
+                for _ in 0..khuc {
+                    s.write_all(format!("{:x}\r\n", mot.len()).as_bytes()).ok()?;
+                    s.write_all(&mot).ok()?;
+                    s.write_all(b"\r\n").ok()?;
+                }
+                s.write_all(b"0\r\n\r\n").ok()?;
+                Some(())
+            });
+            let mut may = May::moi(&format!("http://127.0.0.1:{cong}"), "p")?;
+            let kq = may.gui("GET", "/api/v1/dia-ban", Than::Rong);
+            let _ = chu.join();
+            Some(kq)
+        };
+        assert_eq!(chay(16).and_then(Result::ok), Some(J::Tu(Tu::default())));
+        match chay(17) {
+            Some(Err(KhongDayDuoc(c))) => assert!(c.contains("16 MiB"), "{c}"),
+            khac => panic!("{khac:?}"),
+        }
     }
 
     #[test]

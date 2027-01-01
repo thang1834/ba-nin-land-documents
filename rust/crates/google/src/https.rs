@@ -13,6 +13,12 @@ use crate::token::NguonToken;
 
 pub use reqwest::Method;
 
+/// Trần thân trả về đọc trọn vào RAM qua [`Https::gui`] (#1029): mọi lượt qua đây là JSON token / siêu dữ liệu Drive /
+/// danh sách tệp / sheet TDP tải về (vài MB) — tệp lớn thật đi [`Https::gui_tep`] ghi thẳng ra đĩa. 16 MiB rộng hơn nhu
+/// cầu thật nhiều lần mà máy chủ / đường truyền hỏng phình thân không nạp trọn vào RAM; vượt trần → lỗi mạng đã nhận
+/// header, nơi gọi nhường bản Python / báo lỗi như đứt giữa thân, không đổi câu lỗi người dùng thấy ở tuyến thường.
+pub const TRAN_THAN: usize = 16 * 1024 * 1024;
+
 /// URL gốc của từng máy Google (không có `/` cuối). Test trỏ cả bốn về máy chủ giả `http://127.0.0.1:<cổng>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Goc {
@@ -258,7 +264,8 @@ impl Https {
         &self.goc
     }
 
-    /// Gửi một lượt, đọc hết thân. Mã lỗi HTTP không phải `Err` (người gọi tự xét, như `requests`).
+    /// Gửi một lượt, đọc hết thân vào RAM nhưng có trần [`TRAN_THAN`] (#1029). Mã lỗi HTTP không phải `Err` (người gọi tự xét, như `requests`).
+    /// Tệp lớn đi [`Https::gui_tep`] (ghi thẳng ra đĩa), không qua đây.
     pub async fn gui(&self, y: YeuCau) -> Result<PhanHoi, Loi> {
         kiem_url(&y.url)?;
         let _luot = self
@@ -276,10 +283,23 @@ impl Https {
         if !y.than.is_empty() {
             rb = rb.body(y.than);
         }
-        let r = rb.send().await.map_err(|e| loi_mang(&e, false))?;
+        let mut r = rb.send().await.map_err(|e| loi_mang(&e, false))?;
         let ma = r.status().as_u16();
         let header = r.headers().clone();
-        let than = r.bytes().await.map_err(|e| loi_mang(&e, true))?.to_vec();
+        // #1029: đếm byte thực theo khúc, không xét Content-Length (khai nhỏ / chunked không khai vẫn bị chặn);
+        // vượt trần dừng đọc ngay, không nạp trọn thân phình vào RAM. Đã nhận header nên lỗi mang da_nhan_header
+        // như đứt giữa thân — nơi gọi không thử lại lượt đã tới máy chủ.
+        let mut than = Vec::new();
+        while let Some(khuc) = r.chunk().await.map_err(|e| loi_mang(&e, true))? {
+            if than.len() + khuc.len() > TRAN_THAN {
+                return Err(Loi::Mang {
+                    kieu: KieuMang::ConnectionError,
+                    chi_tiet: format!("thân trả về vượt trần {} MiB (#1029)", TRAN_THAN / 1024 / 1024),
+                    da_nhan_header: true,
+                });
+            }
+            than.extend_from_slice(&khuc);
+        }
         Ok(PhanHoi { ma, header, than })
     }
 

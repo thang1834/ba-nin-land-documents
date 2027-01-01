@@ -422,3 +422,73 @@ async fn tu_choi_cleartext_ngoai_may_gia() {
     ));
     assert!(!dich.exists());
 }
+
+#[tokio::test]
+async fn than_vuot_tran_16mib_bi_chan_1029() {
+    // #1029: đúng trần đọc trọn như cũ, hơn trần một byte (Content-Length khai đúng) thì lỗi đã nhận header.
+    let may = chay(|y, _| {
+        let n = if y.duong_dan == "/dung-tran" {
+            google::TRAN_THAN
+        } else {
+            google::TRAN_THAN + 1
+        };
+        TraLoi {
+            ma: 200,
+            header: Vec::new(),
+            than: vec![b'x'; n],
+            cho: Duration::ZERO,
+        }
+    })
+    .await;
+    let p = may.https().gui(YeuCau::get(format!("{}/dung-tran", may.goc))).await.unwrap();
+    assert_eq!(p.than.len(), google::TRAN_THAN);
+    match may.https().gui(YeuCau::get(format!("{}/vuot-tran", may.goc))).await {
+        Err(Loi::Mang {
+            da_nhan_header: true,
+            chi_tiet,
+            ..
+        }) => assert!(chi_tiet.contains("16 MiB"), "{chi_tiet}"),
+        khac => panic!("{khac:?}"),
+    }
+}
+
+#[tokio::test]
+async fn than_chunked_khong_content_length_van_bi_chan_1029() {
+    // #1029: không dựa Content-Length — thân chunked không khai độ dài, đếm byte thực vẫn chặn ở trần.
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let nghe = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let dc = nghe.local_addr().unwrap();
+    tokio::spawn(async move {
+        if let Ok((mut s, _)) = nghe.accept().await {
+            let mut buf = [0u8; 4096];
+            let _ = s.read(&mut buf).await;
+            let _ = s
+                .write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n")
+                .await;
+            let khuc = vec![b'x'; 1024 * 1024];
+            for _ in 0..17 {
+                if s.write_all(format!("{:x}\r\n", khuc.len()).as_bytes()).await.is_err()
+                    || s.write_all(&khuc).await.is_err()
+                    || s.write_all(b"\r\n").await.is_err()
+                {
+                    return;
+                }
+            }
+            let _ = s.write_all(b"0\r\n\r\n").await;
+        }
+    });
+    let goc = format!("http://{dc}");
+    let h = Https::moi(CauHinh {
+        goc: Goc::mot_cho(&goc),
+        ..CauHinh::default()
+    })
+    .unwrap();
+    match h.gui(YeuCau::get(format!("{goc}/a"))).await {
+        Err(Loi::Mang {
+            da_nhan_header: true,
+            chi_tiet,
+            ..
+        }) => assert!(chi_tiet.contains("16 MiB"), "{chi_tiet}"),
+        khac => panic!("{khac:?}"),
+    }
+}
