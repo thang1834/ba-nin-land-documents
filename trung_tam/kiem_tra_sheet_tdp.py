@@ -12,7 +12,8 @@ tùy chọn), tiêu đề ở dòng 2, dữ liệu từ dòng 3 (dòng ngăn m�
 cột dò theo tiêu đề dòng 2 chứ không ghim chữ cái — riêng 'Số tờ bản đồ'/'Số thứ tự thửa đất' xuất hiện
 hai lần: cặp đầu là 2 cấp (mã tờ-thửa), cặp sau là 3 cấp; tiêu đề trùng quá số lần đó (cột thường lần 2,
 cặp tờ/thửa lần 3) là lỗi chặn `cot_trung` vì cột thừa bị bỏ lặng lẽ khi dò cột. Chi tiết là lookup từ sheet tách: cột
-Trạng thái / Ghi chú / In lại (và Tờ thửa) phải là công thức, ô gõ trực tiếp là lỗi (trừ ngoại lệ đã
+Trạng thái / Ghi chú / In lại (và Tờ thửa) phải là công thức lookup thật, ô gõ trực tiếp hay công thức
+chỉ gồm hằng số (`="đã thu đơn"`, `=""` — gõ trực tiếp trá hình, lỗi chặn `lookup_hang_so`) là lỗi (trừ ngoại lệ đã
 chốt riêng từng TDP như Mỏ Thổ 20/12/2026 — TDP đó không chạy kiểm này cho các cột đã thành giá trị tĩnh).
 """
 
@@ -36,7 +37,7 @@ HEADER_KEYS = {'Tờ thửa': 'ma', 'Trạng thái': 'trang_thai', 'Xã 2 cấp'
            'Mã loại đất': 'ma_loai_dat', 'Mã GCN': 'ma_gcn', 'TDP cũ': 'tdp_cu', 'Ghi chú': 'ghi_chu',
            'In lại': 'in_lai'}
 PAIRED_HEADERS = {'Số tờ bản đồ': ('to_2', 'to_3'), 'Số thứ tự thửa đất': ('thua_2', 'thua_3')}
-DETAIL_LOOKUP_KEYS = ('ma', 'trang_thai', 'ghi_chu', 'in_lai')     # phải là công thức ở Chi tiết
+DETAIL_LOOKUP_KEYS = ('ma', 'trang_thai', 'ghi_chu', 'in_lai')     # phải là công thức lookup thật ở Chi tiết, không hằng số trá hình
 DETAIL_COMPARE_KEYS = ('xa_2', 'xa_3', 'to_3', 'thua_3', 'chu', 'dia_chi', 'dien_tich', 'ma_loai_dat', 'ma_gcn')
 COLUMN_NAMES = {value: key for key, value in HEADER_KEYS.items()} | {'to_3': 'Số tờ bản đồ (3 cấp)', 'thua_3': 'Số thứ tự thửa đất (3 cấp)'}
 LIST_LIMIT = 100          # mã liệt kê tối đa mỗi mục lỗi; phần còn chỉ đếm
@@ -79,6 +80,9 @@ EXPLANATION = {
     'lookup_trong': ('Ô lookup ở Chi tiết trống hẳn (không công thức, không giá trị) — '
                      'Tờ thửa/Trạng thái/Ghi chú/In lại của thửa mất lặng lẽ.',
                      'Đặt lại công thức lookup cho ô trống, trỏ đúng ô của thửa ở sheet nguồn.'),
+    'lookup_hang_so': ('Công thức lookup ở Chi tiết chỉ là hằng số (vd ="đã thu đơn", ="", ="328"&"_"&"1") — '
+                       'gõ trực tiếp trá hình, không theo sheet nguồn khi nguồn đổi.',
+                       'Đặt lại công thức lookup trỏ đúng ô của thửa ở sheet nguồn, không để hằng số.'),
     'ngoai_danh_muc': ('Giá trị Trạng thái / In lại ngoài danh mục cho phép.',
                        'Sửa giá trị về đúng danh mục.'),
     'dien_tich_hong': ('Diện tích không phải số dương hữu hạn (kể cả chữ inf/nan hay số tràn thành vô cực).',
@@ -139,6 +143,16 @@ def _parcel_code(sheet_no, parcel_no):
             or sheet_no <= 0 or parcel_no <= 0):
         return ''
     return f'{int(sheet_no)}_{int(parcel_no)}'
+
+
+# Công thức chỉ gồm hằng số (chuỗi/số/TRUE/FALSE, nối bằng & cũng vậy): ="đã thu đơn", ="", ="328"&"_"&"1".
+# Trông như công thức nên qua được kiểm gõ trực tiếp, nhưng không trỏ ô nào — nguồn đổi là Chi tiết lệch lặng lẽ.
+_CONSTANT = r'(?:"(?:[^"]|"")*"|[+-]?\d+(?:[.,]\d+)?|TRUE|FALSE)'
+_CONSTANT_FORMULA = re.compile(rf'^=\s*\(?\s*{_CONSTANT}(?:\s*&\s*{_CONSTANT})*\s*\)?\s*$', re.IGNORECASE)
+
+
+def _is_constant_formula(value):
+    return isinstance(value, str) and bool(_CONSTANT_FORMULA.match(value))
 
 
 # Công thức lookup dạng tham chiếu trực tiếp một ô: ='Đất NN'!C4 / ='Đất NN'!$C$4.
@@ -223,7 +237,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     Lỗi (ok=False, chặn import/ánh xạ): thiếu sheet/cột, tiêu đề cột trùng quá số lần cho phép
     (`cot_trung`), mã trùng, dòng mã tờ-thửa hỏng một nửa/không dương,
     cặp tờ-thửa 3 cấp hỏng một nửa, Chi tiết ↔ nguồn lệch tập thửa hay lệch giá trị cột tĩnh, ô lookup Chi tiết
-    trống hẳn, gõ trực tiếp hoặc tham chiếu trực tiếp sai sheet/cột/dòng nguồn, trạng thái/in lại ngoài danh mục, Danh mục
+    trống hẳn, gõ trực tiếp, công thức hằng số trá hình (`lookup_hang_so`) hoặc tham chiếu trực tiếp sai sheet/cột/dòng nguồn, trạng thái/in lại ngoài danh mục, Danh mục
     thiếu giá trị, diện tích không phải số dương hữu hạn (inf/nan chặn), tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
     Cảnh báo (không chặn): TDP chưa ánh xạ Drive, chủ trống, Mã GCN trống, autoFilter kéo quá dòng dữ liệu,
     Tổng hợp lệch, công thức lookup Chi tiết không nhắc sheet nguồn nào.
@@ -284,7 +298,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     # Công thức lookup (trừ Tờ thửa, vốn ghép ngay trong Chi tiết) không nhắc sheet nguồn nào thì cảnh báo:
     # dấu hiệu trỏ nhầm sheet/dòng khiến Trạng thái/Ghi chú/In lại lặng lẽ sai — chỉ cảnh báo vì công thức
     # hợp lệ vẫn có thể trỏ sheet phụ khác (vd Quy chủ).
-    mismatched, typed_directly, lookup_empty, lookup_off_source, lookup_wrong_cell = {}, {}, {}, {}, {}
+    mismatched, typed_directly, lookup_empty, lookup_constant, lookup_off_source, lookup_wrong_cell = {}, {}, {}, {}, {}, {}
     source_sheet_names = [name for name in SOURCE_SHEETS if name in wb.sheetnames]
     for code in set(detail) & set(source):
         _, source_row = source[code]
@@ -299,6 +313,10 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
                 lookup_empty.setdefault(key, []).append(code)
             elif value is not None and not (isinstance(value, str) and value.startswith('=')):
                 typed_directly.setdefault(key, []).append(code)
+            elif _is_constant_formula(value):
+                # Hằng số trá hình công thức (kể cả Tờ thửa ="328_1" vốn không bị cảnh báo trỏ nguồn):
+                # chặn như gõ trực tiếp, không hạ xuống cảnh báo lookup_khong_tro_nguon.
+                lookup_constant.setdefault(key, []).append(code)
             elif key != 'ma' and isinstance(value, str) and value.startswith('='):
                 # Tham chiếu trực tiếp một ô tới sheet nguồn thì kiểm đúng sheet chứa thửa + cột + dòng;
                 # trỏ đúng sheet mà sai dòng/cột vẫn lặng lẽ lấy Trạng thái/Ghi chú/In lại của thửa khác.
@@ -317,6 +335,8 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
         errors.append({'loai': 'chi_tiet_go_truc_tiep', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(lookup_empty.items()):
         errors.append({'loai': 'lookup_trong', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
+    for key, codes in sorted(lookup_constant.items()):
+        errors.append({'loai': 'lookup_hang_so', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(lookup_wrong_cell.items()):
         errors.append({'loai': 'lookup_sai_dong_cot', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
 
