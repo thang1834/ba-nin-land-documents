@@ -209,6 +209,9 @@ def _csv_dict_reader(content: str) -> csv.DictReader:
             f"Hàng tiêu đề CSV trùng cột: {duplicates!r} — cột sau ghi đè cột trước, "
             "CSV đếm hỏng, không kết luận gate."
         )
+    # Chuẩn hóa tên cột đã cắt khoảng trắng để tra cứu hàng khớp với kiểm
+    # trùng ở trên (tiêu đề " tuyen " là cột tuyen, không phải cột lạ).
+    reader.fieldnames = names
     return reader
 
 
@@ -223,13 +226,41 @@ def _reject_extra_fields(row: dict) -> None:
 
 
 def read_request_counts_csv(content: str) -> dict:
-    """CSV xuất từ so_do_tuyen: cột tuyen,so_yeu_cau[,loi_5xx]."""
+    """CSV xuất từ so_do_tuyen: cột tuyen,so_yeu_cau[,loi_5xx].
+
+    Hàng trùng tuyến, hàng có số đếm mà trống `tuyen` và tiêu đề thiếu
+    cột bắt buộc đều bị từ chối như CSV gate hỏng (ValueError, mã thoát
+    2 ở main): `so_do_tuyen` khóa theo tuyến nên một lần xuất đúng không
+    thể có hai hàng cùng tuyến — hàng sau ghi đè lặng lẽ số yêu cầu của
+    hàng trước (dù nhỏ hơn hay lớn hơn) làm số đối chiếu sai mà không
+    ai biết; hàng có số không tuyến bị bỏ lặng lẽ cũng vậy, còn thiếu
+    hẳn cột bắt buộc mà trả dict rỗng thì trông như "chưa có yêu cầu
+    nào". Hàng trống thật cuối tệp vẫn bỏ qua.
+    """
+    reader = _csv_dict_reader(content)
+    missing = [name for name in ("tuyen", "so_yeu_cau") if name not in (reader.fieldnames or [])]
+    if missing:
+        raise ValueError(
+            f"Hàng tiêu đề CSV so_do_tuyen thiếu cột bắt buộc: {missing!r} — "
+            "CSV đếm hỏng, không đối chiếu từ dict rỗng."
+        )
     request_counts = {}
-    for row in _csv_dict_reader(content):
+    for row in reader:
         _reject_extra_fields(row)
         route = (row.get("tuyen") or "").strip()
-        if route:
-            request_counts[route] = _non_negative_int(row.get("so_yeu_cau"), "so_yeu_cau")
+        if not route:
+            if any(str(value).strip() for value in row.values() if value is not None):
+                raise ValueError(
+                    f"Hàng CSV so_do_tuyen có số đếm mà trống tuyen: {row!r} — "
+                    "CSV đếm hỏng, không bỏ lặng lẽ để đối chiếu."
+                )
+            continue  # dòng trống cuối tệp xuất, không phải hàng đếm
+        if route in request_counts:
+            raise ValueError(
+                f"Hàng CSV so_do_tuyen trùng tuyến: {route!r} — "
+                "CSV xuất/gộp chồng nhau, không ghi đè số yêu cầu để đối chiếu."
+            )
+        request_counts[route] = _non_negative_int(row.get("so_yeu_cau"), "so_yeu_cau")
     return request_counts
 
 
