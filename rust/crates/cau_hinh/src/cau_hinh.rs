@@ -450,7 +450,11 @@ impl CauHinh {
     }
 
     fn cap_trong(&self, dia_ban: &str, khoa: &str, cac_cap: &[&'static str]) -> &'static str {
-        let d = self.dia_chi_2_cap(Some(dia_ban), None);
+        self.cap_trong_tep(dia_ban, khoa, cac_cap, None)
+    }
+
+    fn cap_trong_tep(&self, dia_ban: &str, khoa: &str, cac_cap: &[&'static str], tep: Option<&Path>) -> &'static str {
+        let d = self.dia_chi_2_cap(Some(dia_ban), tep);
         kb::cap_dau(&J::str_hoac(d.as_ref().and_then(|d| d.lay(khoa))), cac_cap)
     }
 
@@ -460,6 +464,15 @@ impl CauHinh {
             return "";
         }
         self.cap_trong(dia_ban, "xa_moi", &kb::CAP_XA)
+    }
+
+    /// `cap_xa` đọc dia_ban.json ở đường dẫn cho sẵn (cây dữ liệu không phải gốc đang chọn, vd day-len --goc) —
+    /// `config.commune_level_name(dia_ban, locality_path)`.
+    pub fn cap_xa_tu_tep(&self, dia_ban: &str, tep: &Path) -> &'static str {
+        if dia_ban.is_empty() {
+            return "";
+        }
+        self.cap_trong_tep(dia_ban, "xa_moi", &kb::CAP_XA, Some(tep))
     }
 
     /// `cap_tinh`: 'Thành phố' / 'Tỉnh' / ''
