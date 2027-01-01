@@ -34,7 +34,9 @@ và công thức Trạng thái / Ghi chú / In lại dạng tham chiếu trực 
 nguồn phải trỏ đúng sheet chứa thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — công thức
 phức tạp như INDEX/MATCH không bị kết luận theo kiểm này); Trạng thái /
 In lại ở nguồn nằm trong danh mục; Danh mục đủ 6 trạng thái (gồm `đất đấu thầu`) + `đã in` / `chưa in`;
-diện tích là số dương; tổng và từng tờ khớp kỳ vọng; tờ có ở nguồn nhưng ngoài danh sách
+diện tích là số dương hữu hạn (chữ `inf`/`nan` hay số tràn thành vô cực là lỗi chặn
+`dien_tich_hong`, không làm tổng diện tích/JSON báo cáo hỏng hay nổ traceback ở Tổng hợp);
+tổng và từng tờ khớp kỳ vọng; tờ có ở nguồn nhưng ngoài danh sách
 `--ky-vong-to` cũng chặn (vd lẫn thửa tờ 326–327 phần đã thuộc Ngân Xuân khi kiểm Thiết Sơn 328–331,
 tổng có thể vẫn khớp do bù trừ). Cảnh báo không chặn: chủ trống (giữ trống, không
 suy chủ), autoFilter kéo quá dòng dữ liệu cuối, Tổng hợp lệch, TDP chưa ánh xạ Drive, công thức lookup
