@@ -275,8 +275,9 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
     Trả {tuyen: {ngay: (so_khop, so_lech, so_5xx)}} đã gộp nguồn tính vào gate
     (suc-khoe bỏ hàng `that` — health-check; tuyến khác gộp cả hai nguồn).
     `today` tiêm được cho test; mặc định là hôm nay theo giờ Việt Nam.
-    Ngày ở tương lai, tiêu đề trùng cột/thiếu cột bắt buộc, hàng thừa cột
-    và hàng có số đếm mà trống cả ba khóa bị từ chối như CSV hỏng khác
+    Ngày ở tương lai, tiêu đề trùng cột/thiếu cột bắt buộc, hàng thừa cột,
+    hàng có số đếm mà trống cả ba khóa và ô đếm hỏng (kể cả ở hàng `that`
+    của suc-khoe bị bỏ khỏi gate) bị từ chối như CSV hỏng khác
     (ValueError); chỉ hàng trống thật (mọi ô trống) mới bỏ qua.
     """
     if today is None:
@@ -358,12 +359,21 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
                 "CSV xuất/gộp chồng nhau, không cộng dồn để kết luận gate."
             )
         seen_keys.add(key)
+        # Kiểm ô đếm trước khi bỏ hàng `that` của suc-khoe khỏi gate, như
+        # kiểm trùng khóa/ngày tương lai/thừa cột ở trên: hàng health-check
+        # có ô đếm hỏng (`bay`, `-1`, trống/cụt cột, `1_0`) mà bị nuốt
+        # lặng lẽ thì CSV đã hỏng vẫn kết luận gate từ phần còn lại —
+        # các hàng kiem_soat sạch đủ 20 lượt / 3 ngày là ĐẠT giả.
+        counts = tuple(
+            _non_negative_int(row.get(name), name)
+            for name in ("so_khop", "so_lech", "so_5xx")
+        )
         if route in CONTROLLED_ONLY_ROUTES and source != "kiem_soat":
             continue
         cell = by_route[route][day]
-        cell[0] += _non_negative_int(row.get("so_khop"), "so_khop")
-        cell[1] += _non_negative_int(row.get("so_lech"), "so_lech")
-        cell[2] += _non_negative_int(row.get("so_5xx"), "so_5xx")
+        cell[0] += counts[0]
+        cell[1] += counts[1]
+        cell[2] += counts[2]
     return {t: {n: tuple(v) for n, v in sorted(day.items())} for t, day in by_route.items()}
 
 
