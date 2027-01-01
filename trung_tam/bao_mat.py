@@ -77,12 +77,13 @@ def declared_length(headers):
     """Content-Length khai báo → int; không có / dạng lạ (chữ, âm, rỗng) → None: đếm byte thực như thân chunked,
     khớp cửa Rust (`parse::<u64>().ok()` ở than_lon.rs / tep_excel.rs — dạng lạ không nâng trần, không 500).
     Chuỗi toàn chữ số dài bất thường (> 18 chữ số có nghĩa) trả mốc 10**18, quá mọi trần thân: không int() trực
-    tiếp chuỗi hàng nghìn chữ số (Python chặn int() quá 4300 chữ số bằng ValueError — #1029)."""
+    tiếp chuỗi hàng nghìn chữ số (Python chặn int() quá 4300 chữ số bằng ValueError — #1029). Chuỗi toàn số 0
+    ('0', '000') là 0 thật, không phải dạng lạ: lstrip('0') rỗng thì int('0') — int('') là ValueError (Kiểm tổng #834)."""
     value = (headers.get('content-length') or '').strip()
     if not value or not value.isascii() or not value.isdigit():
         return None
     significant = value.lstrip('0')
-    return int(significant) if len(significant) <= 18 else 10 ** 18
+    return int(significant or '0') if len(significant) <= 18 else 10 ** 18
 
 
 NUMBER_BODY_BIG = 6                              # thân > TRAN_KHONG_DANG_NHAP đồng thời tối đa (#1029); quá → 503 qua_tai
