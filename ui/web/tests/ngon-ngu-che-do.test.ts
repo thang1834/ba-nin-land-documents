@@ -2828,6 +2828,8 @@ describe('bản đồ + biểu đồ tối (#1047)', () => {
     expect(banDoCss).toContain('border-top: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh);')
     expect(banDoCss).toContain('border-bottom: var(--gtdd-khoang-1) solid var(--gtdd-vien-kinh);')
     expect(banDoCss).toContain('.dark .gtdd-ban-do .leaflet-popup-content a { color: var(--gtdd-chu-ban-do); }')
+    // Nhãn divIcon không mang hộp trắng/viền xám mặc định của Leaflet, ở cả bản đồ lẫn bản in tờ.
+    expect(banDoCss).toContain('.gtdd-ban-do .leaflet-div-icon, #in-ban-do .leaflet-div-icon { background: transparent; border: none; }')
     expect(banDoCss.split('/* In tờ')[1]).toContain('background: var(--gtdd-nen-giay)')
   })
 

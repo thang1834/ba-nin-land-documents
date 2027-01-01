@@ -367,6 +367,61 @@ def test_lookup_complex_formula_and_absolute_ref_not_flagged(tmp_path):
     assert report['ok'] and report['loi'] == []
 
 
+def test_lookup_wrapped_wrong_ref_blocks(tmp_path):
+    """Bọc nhẹ tham chiếu sai ô vẫn chặn lookup_sai_dong_cot: nối chuỗi sai dòng, IF sai cột, TEXT sai sheet.
+
+    Trước đây chỉ dạng trần ='Đất NN'!C5 bị kết luận sai ô; bọc &""/IF(TRUE,…)/TEXT(…) không khớp dạng
+    trần và có nhắc tên sheet nguồn nên cũng không bị cảnh báo không trỏ nguồn — đạt lặng lẽ với giá trị
+    thửa khác. Ô đúng đi kèm tham chiếu sai dòng cũng chặn.
+    """
+    p = _make_file(tmp_path, [_row(328, 1), _row(328, 2)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['C4'] = "='Đất NN'!C5&\"\""                  # Trạng thái 328_1 nối chuỗi ô dòng 328_2
+    wb['Chi tiết']['P5'] = "=IF(TRUE,'Đất NN'!Q5,\"\")"        # Ghi chú 328_2 bọc IF trỏ cột In lại
+    wb['Chi tiết']['Q4'] = "=TEXT('Đất ở'!Q4,\"@\")"           # In lại 328_1 bọc TEXT trỏ sai sheet chứa thửa
+    wb['Chi tiết']['Q5'] = "='Đất NN'!Q5&'Đất NN'!Q4"          # ô đúng kèm tham chiếu sai dòng
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    sai = {x['cot']: x for x in report['loi'] if x['loai'] == 'lookup_sai_dong_cot'}
+    assert sai['Trạng thái']['ma'] == ['328_1']
+    assert sai['Ghi chú']['ma'] == ['328_2']
+    assert sai['In lại']['ma'] == ['328_1', '328_2']
+    assert all(x['giai_thich'] and x['goi_y'] for x in sai.values())
+    assert report['tom_tat']['nhom_loi_chan'] == {'lookup_sai_dong_cot': 3}
+    assert not [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
+
+
+def test_lookup_guard_range_and_wrapped_correct_ref_not_flagged(tmp_path):
+    """Guard cùng dòng + dải INDEX/MATCH + bọc hàm quanh ô đúng không bị chặn nhầm.
+
+    Guard mã =IF('Đất NN'!A4=A4,'Đất NN'!C4,"") có tham chiếu phụ cùng sheet + cùng dòng đi kèm ô đúng;
+    dải cột/dải ô của INDEX/MATCH không phải tham chiếu một ô nên không kết luận sai dòng/cột.
+    """
+    p = _make_file(tmp_path, [_row(328, 1), _row(328, 2)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['C4'] = "=IF('Đất NN'!A4=A4,'Đất NN'!C4,\"\")"                 # guard mã + ô đúng
+    wb['Chi tiết']['P4'] = "=INDEX('Đất NN'!P:P,MATCH($B4,'Đất NN'!$B$4:$B$5,0))"  # dải cột + dải ô
+    wb['Chi tiết']['Q4'] = "=TEXT('Đất NN'!$Q$4,\"@\")"                           # bọc TEXT quanh ô đúng tuyệt đối
+    wb['Chi tiết']['C5'] = "=INDEX('Đất NN'!C:C,ROW())"                           # dải cột như test phức tạp cũ
+    wb['Chi tiết']['P5'] = "='Đất NN'!P5&\"\""                                    # nối chuỗi quanh ô đúng
+    wb.save(p)
+    report = validate_sheet(p)
+    assert report['ok'] and report['loi'] == [] and report['canh_bao'] == []
+
+
+def test_lookup_source_name_only_in_string_still_warns(tmp_path):
+    """Tên sheet nguồn chỉ nằm trong chuỗi ký tự không tính là trỏ nguồn: vẫn cảnh báo không trỏ nguồn."""
+    p = _make_file(tmp_path, [_row(328, 1)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['C4'] = "='Sheet La'!C4&\"Đất NN\""         # nhắc Đất NN trong chuỗi để né cảnh báo
+    wb.save(p)
+    report = validate_sheet(p)
+    assert report['ok']
+    canh_bao = [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
+    assert [(x['cot'], x['ma']) for x in canh_bao] == [('Trạng thái', ['328_1'])]
+
+
 def test_blank_lookup_cells_block_per_column(tmp_path):
     """Ô lookup Chi tiết trống hẳn chặn từng cột (lookup_trong): xoá trắng không lọt như trước."""
     p = _make_file(tmp_path, [_row(328, 1), _row(328, 2), _row(328, 3), _row(328, 4)])

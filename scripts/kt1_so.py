@@ -275,19 +275,48 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
     Trả {tuyen: {ngay: (so_khop, so_lech, so_5xx)}} đã gộp nguồn tính vào gate
     (suc-khoe bỏ hàng `that` — health-check; tuyến khác gộp cả hai nguồn).
     `today` tiêm được cho test; mặc định là hôm nay theo giờ Việt Nam.
-    Ngày ở tương lai, tiêu đề trùng cột và hàng thừa cột bị từ chối như
-    CSV hỏng khác (ValueError).
+    Ngày ở tương lai, tiêu đề trùng cột/thiếu cột bắt buộc, hàng thừa cột
+    và hàng có số đếm mà trống cả ba khóa bị từ chối như CSV hỏng khác
+    (ValueError); chỉ hàng trống thật (mọi ô trống) mới bỏ qua.
     """
     if today is None:
         today = datetime.now(timezone(timedelta(hours=7))).date()
+    reader = _csv_dict_reader(content)
+    # Thiếu cột bắt buộc (kể cả tệp rỗng/tiêu đề sai hẳn) mà trả dict rỗng
+    # thì trông như "chưa có lượt nào" thay vì CSV hỏng. Thiếu cả ba cột
+    # khóa còn lọt qua khe hàng trống khóa dưới đây: hàng `20,5,0` dưới
+    # tiêu đề chỉ có ba cột đếm bị nuốt mất 5 lượt lệch, gate ĐẠT giả từ
+    # các hàng còn lại — đúng kiểu #1914 vừa chặn ở CSV đối chiếu.
+    missing = [
+        name
+        for name in ("tuyen", "ngay", "nguon", "so_khop", "so_lech", "so_5xx")
+        if name not in (reader.fieldnames or [])
+    ]
+    if missing:
+        raise ValueError(
+            f"Hàng tiêu đề CSV kt1_so_ngay thiếu cột bắt buộc: {missing!r} — "
+            "CSV đếm hỏng, không kết luận gate từ dict rỗng."
+        )
     by_route: dict = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
     seen_keys = set()
-    for row in _csv_dict_reader(content):
+    for row in reader:
         _reject_extra_fields(row)
         route = (row.get("tuyen") or "").strip()
         day = (row.get("ngay") or "").strip()
         source = (row.get("nguon") or "").strip()
         if not route and not day and not source:
+            # Chỉ hàng trống thật mới là dòng trống cuối tệp xuất. Hàng
+            # trống cả ba khóa mà ô đếm có số (`,,,20,5,0`) là hàng đếm
+            # mất khóa: bỏ lặng lẽ sẽ nuốt 5 lượt lệch và gate có thể
+            # ĐẠT giả từ các hàng còn lại.
+            if any(
+                str(row.get(name) or "").strip()
+                for name in ("so_khop", "so_lech", "so_5xx")
+            ):
+                raise ValueError(
+                    f"Hàng kt1_so_ngay có số đếm mà trống tuyen/ngay/nguon: {row!r} — "
+                    "CSV đếm hỏng, không bỏ lặng lẽ để kết luận gate."
+                )
             continue  # dòng trống cuối tệp xuất, không phải hàng đếm
         # Hàng hỏng/thiếu cột hoặc nguồn lạ phải từ chối cả CSV: bỏ lặng lẽ
         # một hàng lệch/5xx sẽ làm gate trông sạch hơn thực tế (#1073).
