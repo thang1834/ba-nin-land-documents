@@ -539,3 +539,57 @@ def test_tran_than_theo_tuyen_ha_300_xuong_64_hai_ban():
     # moc_qua_lon thân khác byte: json.dumps mặc định thêm dấu cách)
     bao_mat_py = (GOC / 'trung_tam/bao_mat.py').read_text(encoding='utf-8')
     assert "separators=(',', ':')" in bao_mat_py
+
+
+def test_content_length_dang_la_dem_byte_thuc_khong_500():
+    # #1029: Content-Length dạng lạ trước đây lọt cả hai lớp Python — bao_mat thấy
+    # header có mặt nên không đếm byte thực (chỉ đếm khi length is None), 5 tuyến
+    # tải lên int(...) thẳng nên ValueError 500; chuỗi >4300 chữ số cũng ValueError
+    # ở int(). Nay declared_length: dạng lạ → None (đếm thực như chunked, khớp cửa
+    # Rust parse::<u64>().ok()), chữ số dài bất thường → mốc quá mọi trần.
+    import asyncio
+
+    from trung_tam import bao_mat as BM
+    assert BM.declared_length({}) is None
+    assert BM.declared_length({'content-length': ' 123 '}) == 123
+    assert BM.declared_length({'content-length': '0007'}) == 7
+    for la in ('', 'abc', '-5', '+5', '1.5', '12a', '²', '٣'):
+        assert BM.declared_length({'content-length': la}) is None, la
+    assert BM.declared_length({'content-length': '9' * 5000}) == 10 ** 18
+    assert BM.declared_length({'content-length': '0' * 5000 + '7'}) == 7
+    # không còn int(content-length) thô ở routers; cả 5 chỗ qua declared_length
+    tong = 0
+    for tep in (GOC / 'trung_tam' / 'routers').glob('*.py'):
+        ma = tep.read_text('utf-8')
+        assert "int(request.headers.get('content-length')" not in ma, tep.name
+        tong += ma.count('bao_mat.declared_length(request.headers)')
+    assert tong == 5
+
+    async def goi(content_length, than):
+        async def app(scope, receive, send):
+            while True:
+                tin = await receive()
+                if tin['type'] == 'http.disconnect' or not tin.get('more_body'):
+                    break
+            await send({'type': 'http.response.start', 'status': 200,
+                        'headers': [(b'content-type', b'application/json')]})
+            await send({'type': 'http.response.body', 'body': b'{"ok":true}'})
+        scope = {'type': 'http', 'method': 'POST', 'path': '/api/v1/don', 'headers': [
+            (b'content-length', content_length.encode())] if content_length is not None else [],
+            'client': ('203.0.113.9', 1234)}
+        da_gui = []
+
+        async def receive():
+            return {'type': 'http.request', 'body': than, 'more_body': False}
+
+        async def send(tin):
+            da_gui.append(tin)
+        await BM.SecurityLayer(app)(scope, receive, send)
+        return next(t['status'] for t in da_gui if t['type'] == 'http.response.start')
+
+    lon = b'x' * (BM.CAP_NO_SIGN_IN + 1)          # không phiên: trần 1 MB
+    assert asyncio.run(goi('abc', lon)) == 413    # dạng lạ: đếm byte thực, không lọt
+    assert asyncio.run(goi('-5', lon)) == 413
+    assert asyncio.run(goi('9' * 5000, b'x')) == 413   # khai khổng lồ: 413, không ValueError
+    assert asyncio.run(goi('abc', b'x')) == 200   # dạng lạ mà thân nhỏ: qua như chunked
+    assert asyncio.run(goi('1', b'x')) == 200
