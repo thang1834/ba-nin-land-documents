@@ -50,7 +50,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from collections import defaultdict
 from dataclasses import dataclass, field
 
@@ -201,12 +201,16 @@ def read_request_counts_csv(content: str) -> dict:
 CONTROLLED_ONLY_ROUTES = frozenset({"GET /api/v1/suc-khoe"})
 
 
-def read_kt1_csv(content: str) -> dict:
+def read_kt1_csv(content: str, today: date | None = None) -> dict:
     """CSV xuất từ kt1_so_ngay: tuyen,ngay,nguon,so_khop,so_lech,so_5xx.
 
     Trả {tuyen: {ngay: (so_khop, so_lech, so_5xx)}} đã gộp nguồn tính vào gate
     (suc-khoe bỏ hàng `that` — health-check; tuyến khác gộp cả hai nguồn).
+    `today` tiêm được cho test; mặc định là hôm nay theo giờ Việt Nam.
+    Ngày ở tương lai bị từ chối như CSV hỏng khác (ValueError).
     """
+    if today is None:
+        today = datetime.now(timezone(timedelta(hours=7))).date()
     by_route: dict = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
     seen_keys = set()
     for row in csv.DictReader(io.StringIO(content)):
@@ -232,6 +236,17 @@ def read_kt1_csv(content: str) -> dict:
         # nên chỉ nhận dạng chuẩn đó, như ô đếm chỉ nhận chữ số thuần.
         if parsed_day.isoformat() != day:
             raise ValueError(f"Cột ngay không phải ngày ISO (YYYY-MM-DD): {day!r}")
+        # Ngày tương lai không thể là lượt so đã xảy ra: ba hàng
+        # 2099-01-01/02/03 với 7+7+6 lượt khớp sẽ thành ba ngày sạch và
+        # gate ĐẠT giả mà chưa có lượt thật nào. Bộ đếm ghi ngày giờ Việt
+        # Nam nên mốc so là hôm nay giờ Việt Nam, không theo múi giờ máy
+        # chạy kịch bản. Kiểm trước cả hàng `that` của suc-khoe bị bỏ
+        # khỏi gate: CSV đã hỏng thì không kết luận từ phần còn lại.
+        if parsed_day > today:
+            raise ValueError(
+                f"Cột ngay ở tương lai: {day!r} > hôm nay {today.isoformat()} (giờ Việt Nam) — "
+                "CSV đếm hỏng, không kết luận gate."
+            )
         # Khóa chính của kt1_so_ngay là (tuyen, ngay, nguon) (migration 0010):
         # một CSV xuất đúng không thể có hai hàng cùng khóa. Hàng trùng là
         # xuất/gộp hai lượt chồng nhau — cộng dồn sẽ thổi phồng so_khop

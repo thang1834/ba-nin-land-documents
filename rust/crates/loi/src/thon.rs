@@ -30,9 +30,13 @@ pub fn chu_thon_dau(cap_xa: &str) -> &'static str {
     }
 }
 
-/// `config.chu_ca_xa`
+/// `config.whole_commune_owner`: "Phường" → "cả phường", "Đặc khu" → "cả đặc khu" (#1677), còn lại "cả xã".
 pub fn chu_ca_xa(cap_xa: &str) -> &'static str {
-    if cap_xa == "Phường" { "cả phường" } else { "cả xã" }
+    match cap_xa {
+        "Phường" => "cả phường",
+        "Đặc khu" => "cả đặc khu",
+        _ => "cả xã",
+    }
 }
 
 pub(crate) fn lay<'a, V>(ds: &'a [(String, V)], khoa: &str) -> Option<&'a V> {
@@ -135,6 +139,6 @@ mod tests_chu {
         let ds = ["Xã", "Phường", "Đặc khu", ""];
         assert_eq!(ds.map(chu_thon), ["thôn", "TDP", "thôn / TDP", "thôn"]);
         assert_eq!(ds.map(chu_thon_dau), ["Thôn", "TDP", "Thôn / TDP", "Thôn"]);
-        assert_eq!(ds.map(chu_ca_xa), ["cả xã", "cả phường", "cả xã", "cả xã"]);
+        assert_eq!(ds.map(chu_ca_xa), ["cả xã", "cả phường", "cả đặc khu", "cả xã"]);
     }
 }

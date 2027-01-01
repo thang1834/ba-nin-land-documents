@@ -23,7 +23,10 @@ python -X utf8 scripts/kiem_tra_sheet_tdp.py TDP_Thiet_Son.xlsx --tdp "Thiết S
 ```
 
 Kiểm: đủ sheet Tổng hợp / Chi tiết / Đất ở / Đất NN / Danh mục (Đất khác tùy chọn); cột dò theo tiêu
-đề dòng 2 (cặp Số tờ/Số thửa đầu là 2 cấp, cặp sau 3 cấp); mã tờ-thửa duy nhất trong từng sheet và
+đề dòng 2 (cặp Số tờ/Số thửa đầu là 2 cấp, cặp sau 3 cấp); tiêu đề cột trùng quá số lần cho phép
+(cột thường xuất hiện lần 2, hoặc cặp Số tờ/Số thửa xuất hiện lần 3) là lỗi chặn `cot_trung` — cột
+trùng thừa bị bỏ lặng lẽ khi dò cột nên validator có thể đạt trên cột khác cột import đọc, phải xóa/đổi
+tên cột thừa trước khi import/ánh xạ; mã tờ-thửa duy nhất trong từng sheet và
 giữa các sheet nguồn; dòng chỉ có một nửa mã tờ-thửa (tờ có, thửa trống/không phải số nguyên hoặc
 ngược lại, hoặc tờ/thửa không phải số nguyên dương) là lỗi chặn `dong_ma_hong` kèm số dòng — import sẽ bỏ
 lặng lẽ thửa đó (dòng ngăn mục cả hai trống vẫn bỏ qua); cặp tờ-thửa 3 cấp hỏng một nửa/không nguyên dương

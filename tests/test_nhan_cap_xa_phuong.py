@@ -1,6 +1,6 @@
 """Khoá #1677: nhãn xã/phường + thôn/TDP không hard-code ở các chỗ đã rà (28/12/2026).
 
-Xã → cả xã/thôn, phường → cả phường/TDP, đặc khu/chưa biết → thôn / TDP. Giao diện qua
+Xã → cả xã/thôn, phường → cả phường/TDP, đặc khu → cả đặc khu + thôn / TDP, chưa biết → cả xã + thôn / TDP. Giao diện qua
 chuCaXa/chuThon (cap-don-vi), câu lỗi máy chủ qua cap_dia_ban (Python) và loi::thon (Rust).
 """
 from pathlib import Path
@@ -13,6 +13,13 @@ def _doc(p):
 
 
 def test_nhan_cap_khong_hard_code():
+    import config
+
+    # máy chủ đặt nhãn "(cả …)" của biểu đồ/Tiến độ theo cấp — khớp chuCaXa (cap-don-vi) và loi::thon::chu_ca_xa
+    assert [config.whole_commune_owner(c) for c in ('Xã', 'Phường', 'Đặc khu', '')] == \
+        ['cả xã', 'cả phường', 'cả đặc khu', 'cả xã']
+    assert "(cả đặc khu)" in _doc('ui/web/src/components/chung/bieu-do.ts')   # laCaXa nhận chuỗi tổng đặc khu
+
     ngon = _doc('ui/web/src/ngon-ngu.ts')
     assert "'bdo.ca_xa'" not in ngon and "'td.bd_thon'" not in ngon
     assert "'bdo.thon_khong_to': '{thon} này" in ngon

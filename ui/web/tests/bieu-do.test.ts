@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { caoBieuDo, dinhDangNgay, dinhNghia, type DuLieuBieuDo } from '../src/components/chung/bieu-do'
+import { caoBieuDo, dinhDangNgay, dinhNghia, mauHienThi, type DuLieuBieuDo } from '../src/components/chung/bieu-do'
+import { MAU_CA_XA_SANG, MAU_CA_XA_TOI } from '../src/mau-du-lieu'
 import { _datLai, boDanhDau, canChupMoc } from '../src/components/tien_do/moc'
 
 const dl: DuLieuBieuDo = {
@@ -21,6 +22,14 @@ describe('Chart (bieu-do.ts)', () => {
     const t = dinhNghia('duong', { loai: ['A'], mau: ['#000'], dong: [{ nhom: '2026-11-02', loai: 'A', so: 1 }] }, true)
     expect(t).toBeTruthy()
     expect(dinhDangNgay(new Date('2026-11-02T00:00:00Z'))).toBe('02/11')
+  })
+
+  it('chuỗi tổng "(cả đặc khu)" xám tổng như "(cả xã)"/"(cả phường)" (#1677)', () => {
+    for (const tong of ['(cả xã)', '(cả phường)', '(cả đặc khu)']) {
+      const mau = mauHienThi({ loai: ['An Đức', tong], mau: ['#000000', '#000000'], dong: [] })
+      expect([MAU_CA_XA_SANG, MAU_CA_XA_TOI]).toContain(mau[1])   // xám tổng theo sáng/tối đang chạy
+      expect([MAU_CA_XA_SANG, MAU_CA_XA_TOI]).not.toContain(mau[0])
+    }
   })
 })
 
