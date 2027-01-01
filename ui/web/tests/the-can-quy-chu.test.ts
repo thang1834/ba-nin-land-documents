@@ -67,4 +67,45 @@ describe('TheCanQuyChu — tab không có số thửa trong tờ bản đồ', (
     expect(loi).toEqual([])
     w.unmount()
   })
+
+  // Cùng cơ chế #1369 ở tab Cần quy chủ: thửa thiếu số tờ (to rỗng, máy chủ trả từ cột Số tờ bản đồ trống)
+  // từng thành mục value rỗng trong ô Tờ — mở ô Tờ là Reka ném lỗi thành toast chung.
+  it('tab Cần quy chủ: thửa thiếu số tờ gom mục "Chưa có số tờ", mở ô Tờ/Thửa không ném lỗi, chọn thửa báo vàng', async () => {
+    const loi: unknown[] = []
+    const qc = (ma: string, to: string) => ({
+      ma, to, thua: ma.split('_')[1] ?? '', loai_dat: 'ONT', dien_tich: '100', sheet: 'Đất ở', da_quy_chu: false, chu: '',
+    })
+    const w = mount(bocGoiY(TheCanQuyChu), {
+      props: {
+        dl: { ...DL, con: 2, tong: 2, ds: [qc('81_1', '81'), qc('_4', '')], khong_so_thua: [] },
+        toDangXem: '81',
+      },
+      global: { plugins: [router, ui], config: { errorHandler: e => { loi.push(e) } } },
+      attachTo: document.body,
+    })
+    await nextTick()
+    const moO = async (nhan: string) => {
+      const o = w.get(`button[aria-label="${nhan}"]`)
+      await o.trigger('pointerdown', { button: 0 })
+      await o.trigger('click')
+      await nextTick()
+      await nextTick()
+      return [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
+    }
+    const chon = async (m: HTMLElement) => { m.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 })); await nextTick(); await nextTick() }
+
+    const mucTo = await moO('Tờ')
+    expect(loi).toEqual([])
+    expect(mucTo.map(m => m.textContent?.trim())).toEqual(['Tờ 81 · 1 thửa', 'Chưa có số tờ · 1 thửa'])
+    await chon(mucTo.find(m => m.textContent?.includes('Chưa có số tờ'))!)
+
+    const mucThua = await moO('Thửa')
+    expect(loi).toEqual([])
+    await chon(mucThua.find(m => m.textContent?.includes('4 · ONT'))!)
+    await nextTick()
+    expect(w.text()).toContain('Thửa này chưa có số tờ nên chưa mở được trên bản đồ.')
+    expect(w.emitted('moThua')).toBeUndefined()
+    expect(loi).toEqual([])
+    w.unmount()
+  })
 })
