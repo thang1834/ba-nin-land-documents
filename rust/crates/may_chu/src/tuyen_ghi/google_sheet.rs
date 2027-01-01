@@ -15,7 +15,7 @@
 //! Hai phần, như thứ tự của bản Python:
 //! - **Trước commit** (giao dịch của yêu cầu, hạn [`crate::HAN_TUYEN`]): xác thực, thân / tham số (422), địa bàn (404 trước 403), email
 //!   sai dạng (422), chưa nối Drive / chưa có kho tệp (503), chưa có sổ / file (404) — lỗi thì rollback như bản Python; dạng lạ (email
-//!   có sigma hoa, phường / đặc khu, file không còn trên đĩa, token đọc hỏng) thì nhường.
+//!   có sigma hoa, file không còn trên đĩa, token đọc hỏng) thì nhường. Sheet Sổ theo dõi nhãn theo cấp (#1677).
 //! - **Sau commit** (ngoài hạn 15 giây — Drive có thể chậm; chạy ở tác vụ riêng nên khách ngắt cũng làm cho xong, như luồng của FastAPI):
 //!   đồng bộ Sheet (`kho_drive::sheet` — khóa chung `sheet:…`, `sheet_nho`, dấu), rồi người xem dưới khóa chung `chia_se:<id Sheet>`, rồi
 //!   nhật ký (+ `phan_loai_da_mo` của Danh sách phân loại) trong một giao dịch mới. Gặp dạng lạ lúc dựng / phủ Sheet hay lúc đọc danh sách
@@ -458,9 +458,6 @@ async fn so(g: &mut Ghi<'_>, kieu: Kieu) -> Kq<TraLoi> {
     let Some((ten_xa, cap_xa)) = so_theo_doi::xa_cua(g.kn, id).await.map_err(|_| Loi::Nhuong("CSDL"))? else {
         return Err(Loi::Nhuong("địa bàn vừa mất"));
     };
-    if loi::thon::chu_thon(cap_xa) != "thôn" {
-        return Err(Loi::Nhuong("phường / đặc khu: Sheet chữ TDP do bản Python dựng"));
-    }
     let lam = lam_moi(g, dr, id, Loai::So { ten_xa, cap_xa }, viec);
     tra_sau(lam)
 }

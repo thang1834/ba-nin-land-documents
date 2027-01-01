@@ -6,7 +6,7 @@ bản Python qua GOOGLE_GIA (may_chu_thu.py vá requests), cửa qua BANIN_GOOGL
 Cách so như test_cua_rust_ghi.py: chạy lần lượt Python rồi cửa (`rust ghi *`) trên cùng CSDL thử, gieo lại và dựng lại Drive giả mỗi lần,
 cùng chuỗi yêu cầu; so mã, header, thân (trùng từng byte sau khi đổi id file Drive ra tên), ảnh mọi bảng (nhật ký, sheet_nho,
 phan_loai_da_mo…), trạng thái Drive cuối, quyền chia sẻ cuối, túi yêu cầu Drive (bỏ /token), nội dung từng Sheet ô từng ô. Ca phải nhường
-nằm trong chuỗi với mong = 'python': phường (Sheet chữ TDP), file không còn trên đĩa kho tệp, email có sigma hoa. Dữ liệu giả, không PII."""
+nằm trong chuỗi với mong = 'python': file không còn trên đĩa kho tệp, email có sigma hoa. Phường (Sheet chữ TDP, #1677) bản Rust làm. Dữ liệu giả, không PII."""
 
 import functools
 import io
@@ -212,7 +212,7 @@ BUOC = [
     B('so_bo', 'nv', 'DELETE', S0 + '/chia-se?email=khong@x.vn&email=+NGUOI.XEM%40gmail.com'),
     B('so_db1', 'nv', 'POST', S % 'db1' + '/google-sheet'),
     B('so_db1_sua', 'nv', 'GET', S % 'db1' + '/chia-se'),
-    B('so_phuong', 'admin', 'POST', S % 'db2' + '/google-sheet', 'python'),
+    B('so_phuong', 'admin', 'POST', S % 'db2' + '/google-sheet'),   # #1677: Sheet chữ TDP bản Rust dựng, không nhường
     B('so_chua_biet_cap', 'admin', 'POST', S % 'db3' + '/google-sheet'),
     B('so_loi_403', 'nv', 'GET', S0 + '/chia-se', dat=_dat_loi(TEN_SO, LOI_403)),
     B('so_loi_401', 'nv', 'POST', S0 + '/chia-se', dat=_dat_loi(TEN_SO, LOI_401), json={'email': 'c@d.vn'}),

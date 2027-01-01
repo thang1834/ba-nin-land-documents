@@ -20,6 +20,12 @@ def test_nhan_cap_khong_hard_code():
         ['cả xã', 'cả phường', 'cả đặc khu', 'cả xã']
     assert "(cả đặc khu)" in _doc('ui/web/src/components/chung/bieu-do.ts')   # laCaXa nhận chuỗi tổng đặc khu
 
+    # Sheet Sổ theo dõi phía Rust nhãn theo cấp như Python, không còn nhường phường / đặc khu (#1677)
+    sheet_rs = _doc('rust/crates/kho_drive/src/sheet/so_theo_doi.rs')
+    assert 'loi::thon::chu_ca_xa(cap_xa)' in sheet_rs and 'loi::thon::chu_thon(cap_xa)' in sheet_rs
+    assert '"Cả xã (mỗi thửa một lần)".to_string()' not in sheet_rs and 'địa bàn phường / đặc khu' not in sheet_rs
+    assert 'phường / đặc khu: Sheet chữ TDP' not in _doc('rust/crates/may_chu/src/tuyen_ghi/google_sheet.rs')
+
     ngon = _doc('ui/web/src/ngon-ngu.ts')
     assert "'bdo.ca_xa'" not in ngon and "'td.bd_thon'" not in ngon
     assert "'bdo.thon_khong_to': '{thon} này" in ngon

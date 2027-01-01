@@ -5,8 +5,8 @@ banin_sha256), nội dung Sheet ô từng ô, sheet_nho.
 
 - Chưa biết cấp → Xã, Xã → chưa biết: cột tab Tổng hợp đổi ("Thôn / TDP" ↔ "Thôn") nên Sheet PHẢI dựng lại (cùng Sheet, không tạo trùng);
   xã không đổi cấp không tải lại; lượt sau không ghi gì.
-- Phường / đặc khu: bản Rust nhường cả lượt (mã 75, có thể sau khi đã làm xong xã đứng trước) rồi bản Python làm như máy chủ (`_vong`:
-  chay_rust() != 0 → chay_mot_luot) — kết quả cuối trùng lượt chỉ Python; Sheet phường mang chữ TDP / Cả phường / Chưa gán TDP."""
+- Phường / đặc khu (#1677): bản Rust làm cả lượt như Python — Sheet phường mang chữ TDP / Cả phường / Chưa gán TDP, đặc khu
+  thôn / TDP / Cả đặc khu / Chưa gán thôn / TDP."""
 
 import json
 import os
@@ -138,19 +138,16 @@ def test_doi_cap_thi_dung_lai_sheet(cua, tmp_path, phien, url_thu):  # noqa: F81
     assert [_cot(r['sheet'], t)[0] for t in ('Xã Mờ', 'Xã Rõ', 'Xã Giữ')] == ['Thôn', 'Thôn / TDP', 'Thôn']
 
 
-def test_phuong_dac_khu_rust_nhuong_python_lam(cua, tmp_path, phien, url_thu):  # noqa: F811
+def test_phuong_dac_khu_rust_lam_nhu_python(cua, tmp_path, phien, url_thu):  # noqa: F811
     x, p, d = _gieo(phien, [('Xã Trước', 'tinh_t/kc_truoc', 'Xã Trước'), ('Phường Q', 'tinh_t/kc_phuong', 'Phường Q'),
                             ('Đặc khu K', 'tinh_t/kc_dac_khu', 'Đặc khu K')])
     seed = _seed([('Xã Trước', x), ('Phường Q', p), ('Đặc khu K', d)])
     kq = {ban: None for ban in ('py', 'rs')}
     for ban in kq:
         kq[ban] = _chuoi(ban, cua, tmp_path, url_thu, phien, seed, [None, None])
-    # bản Rust nhường cả lượt; lượt Python sau đó cho kết quả cuối như chỉ Python (xã đứng trước đã do Rust làm — Python thấy dấu đúng)
-    for k in ('drive', 'sheet', 'nho'):
-        assert kq['py'][k] == kq['rs'][k], k
-    assert [lt['ra'] for lt in kq['py']['luot']] == [lt['ra'] for lt in kq['rs']['luot']]
-    assert [lt['nhuong'] for lt in kq['rs']['luot']] == [True, True] and 'phường / đặc khu' in kq['rs']['ly_do']
-    assert sorted(kq['rs']['luot'][0]['ghi']) == sorted(kq['py']['luot'][0]['ghi'])
+    # #1677: Rust không còn nhường phường / đặc khu — cả chuỗi lượt trùng lượt chỉ Python từng yêu cầu ghi
+    _so_hai(kq)
+    assert [lt['nhuong'] for lt in kq['rs']['luot']] == [False, False] and not kq['rs']['ly_do']
     assert kq['rs']['luot'][1]['ghi'] == []
     s = kq['rs']['sheet']
     tong = s['Sổ theo dõi theo thôn — Phường Q']['Tổng hợp']['o']
@@ -160,6 +157,6 @@ def test_phuong_dac_khu_rust_nhuong_python_lam(cua, tmp_path, phien, url_thu):  
     assert 'Chưa gán TDP' in s['Sổ theo dõi theo thôn — Phường Q']['tab']
     dk = s['Sổ theo dõi theo thôn — Đặc khu K']
     assert dk['Tổng hợp']['o'][0][0] == 'SỔ THEO DÕI THEO THÔN / TDP — ĐẶC KHU K' and 'Chưa gán thôn _ TDP' in dk['tab']      # '/' cấm trong tên tab (_ten_tab)
-    assert any(r and r[0] == 'Cả xã (mỗi thửa một lần)' for r in dk['Tổng hợp']['o'])
+    assert any(r and r[0] == 'Cả đặc khu (mỗi thửa một lần)' for r in dk['Tổng hợp']['o'])
     assert _cot(s, 'Xã Trước')[0] == 'Thôn' and 'Chưa gán thôn' in s['Sổ theo dõi theo thôn — Xã Trước']['tab']
     assert sum(1 for t in kq['rs']['drive'] if t[1] == GG.SHEET) == 3
