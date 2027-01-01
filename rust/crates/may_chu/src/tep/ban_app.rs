@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use hyper::StatusCode;
 use hyper::header::{self, HeaderValue};
 
+use super::kho::{TRAN_JSON_KHO, doc_co_tran};
 use super::{TraTep, YeuCau, file_response, xong};
 use crate::UngDung;
 use crate::json_py::J;
@@ -21,9 +22,22 @@ const TEN_GOI_JSON: &str = "goi.json";
 const CHUA_PHAT: &str = "Máy chủ chưa phát hành gói mã cho loại bản này — báo quản trị.";
 const LA: Loi = Loi::Nhuong("ban.json / goi.json dạng lạ");
 
-/// Nội dung tệp JSON: không đọc được / không phải UTF-8 → None (Python bắt OSError, ValueError); JSON không chuẩn → nhường.
+/// Nội dung tệp JSON: không mở được / không phải UTF-8 → None (Python bắt OSError, ValueError); JSON không chuẩn → nhường.
+/// #1029: đọc có trần như JSON trong kho (kho::doc_co_tran, TRAN_JSON_KHO 16 MiB) — ban.json/goi.json thật chỉ vài trường,
+/// cỡ KB, nên trần rộng hơn nhu cầu thật nhiều lần; tệp hỏng/phình bất thường vượt trần hay lỗi đọc giữa chừng thì
+/// nhường Python thay vì nạp trọn vào RAM mỗi lượt gọi (tuyến ban-app không đăng nhập). Không đổi câu lỗi người dùng thấy.
 fn doc_json(p: &Path) -> Kq<Option<J>> {
-    let Ok(b) = std::fs::read(p) else { return Ok(None) };
+    doc_json_co_tran(p, TRAN_JSON_KHO)
+}
+
+fn doc_json_co_tran(p: &Path, tran: u64) -> Kq<Option<J>> {
+    let Ok(mut f) = std::fs::File::open(p) else { return Ok(None) };
+    let b = doc_co_tran(
+        &mut f,
+        tran,
+        "không đọc được ban.json / goi.json",
+        "ban.json / goi.json vượt trần đọc",
+    )?;
     let Ok(chu) = String::from_utf8(b) else { return Ok(None) };
     if serde_json::from_str::<serde::de::IgnoredAny>(&chu).is_err() {
         return Err(LA);
@@ -390,6 +404,27 @@ mod test {
         assert_eq!(so_sanh_ban(&v("1.0"), &v("1.0.0")), Ordering::Less);
         assert_eq!(so_sanh_ban(&v("1.0"), &v("")), Ordering::Greater);
         assert_eq!(so_sanh_ban(&v("2"), &v("002")), Ordering::Equal);
+    }
+
+    #[test]
+    fn doc_json_co_tran_1029() {
+        // #1029: JSON thường đọc nguyên kết quả, đúng trần vẫn đọc, vượt trần nhường Python, tệp thiếu vẫn None.
+        let goc = std::env::temp_dir().join(format!("banin_ban_app_tran_{}", std::process::id()));
+        std::fs::create_dir_all(&goc).unwrap();
+        let p = goc.join("ban.json");
+        std::fs::write(&p, r#"{"ban":"0.2.0"}"#).unwrap(); // 15 byte
+        let v = doc_json(&p).unwrap().unwrap();
+        assert_eq!(v.lay("ban").chu(), Some("0.2.0"));
+        assert!(doc_json_co_tran(&p, 15).unwrap().is_some());
+        assert!(matches!(
+            doc_json_co_tran(&p, 14),
+            Err(Loi::Nhuong("ban.json / goi.json vượt trần đọc"))
+        ));
+        assert!(doc_json(&goc.join("khong-co.json")).unwrap().is_none());
+        // Không phải UTF-8 vẫn None như cũ (Python bắt ValueError).
+        std::fs::write(&p, b"\xff\xfe{}").unwrap();
+        assert!(doc_json(&p).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&goc);
     }
 
     #[test]
