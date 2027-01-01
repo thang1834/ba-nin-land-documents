@@ -83,9 +83,17 @@ impl llm_ocr::Gui for GuiKiem {
             if let Some(b) = &yc.bearer {
                 rb = rb.header(reqwest::header::AUTHORIZATION, b);
             }
-            let r = rb.send().await.map_err(mang)?;
+            let mut r = rb.send().await.map_err(mang)?;
             let ma = r.status().as_u16();
-            r.bytes().await.map_err(mang)?;
+            // #1029: chỉ cần mã trả lời nhưng vẫn đọc hết thân như requests — đếm byte thực, quá 16 MiB thì lỗi mạng,
+            // không xét Content-Length và không nạp trọn thân phình vào RAM chỉ để bỏ đi.
+            let mut da = 0usize;
+            while let Some(khuc) = r.chunk().await.map_err(mang)? {
+                da += khuc.len();
+                if da > 16 * 1024 * 1024 {
+                    return Err(mang(()));
+                }
+            }
             Ok(llm_ocr::PhanHoi {
                 ma,
                 loai_noi_dung: None,

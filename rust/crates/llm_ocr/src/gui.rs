@@ -38,6 +38,9 @@ pub enum LoiGui {
     KhongChac(KhongChac),
 }
 
+/// Trần thân trả lời đọc vào RAM (#1029, như google::TRAN_THAN): nhà cung cấp chỉ trả JSON kết quả OCR, vài chục KB.
+const TRAN_THAN: usize = 16 * 1024 * 1024;
+
 pub trait Gui {
     fn gui(&self, yc: &YeuCau) -> Result<PhanHoi, LoiGui>;
 }
@@ -100,7 +103,7 @@ impl Gui for GuiHttp {
             if let Some(t) = than {
                 rb = rb.header(CONTENT_TYPE, "application/json").body(t);
             }
-            let r = rb.send().await.map_err(|e| loi_gui(&e))?;
+            let mut r = rb.send().await.map_err(|e| loi_gui(&e))?;
             let ma = r.status().as_u16();
             // thân nén (gzip, deflate…) requests tự giải, reqwest (không bật tính năng nén) thì không — máy chủ tự nén dù không xin
             if r.headers()
@@ -117,19 +120,79 @@ impl Gui for GuiHttp {
                 .iter()
                 .map(|v| v.as_bytes().iter().map(|b| char::from(*b)).collect())
                 .collect();
-            // đọc thân hỏng: requests báo ConnectionError (hết giờ giữa chừng) hay ChunkedEncodingError (đứt)
-            let than = r.bytes().await.map_err(|e| {
-                LoiGui::Mang(if e.is_timeout() {
-                    "ConnectionError"
-                } else {
-                    "ChunkedEncodingError"
-                })
-            })?;
+            // đọc thân hỏng: requests báo ConnectionError (hết giờ giữa chừng) hay ChunkedEncodingError (đứt).
+            // #1029: đếm byte thực theo khúc, không xét Content-Length; vượt TRAN_THAN dừng đọc, báo như thân đứt
+            // (ChunkedEncodingError) để chuyển nhà cung cấp khác thay vì nạp trọn thân phình vào RAM.
+            let mut than = Vec::new();
+            loop {
+                match r.chunk().await {
+                    Ok(Some(khuc)) => {
+                        if than.len() + khuc.len() > TRAN_THAN {
+                            return Err(LoiGui::Mang("ChunkedEncodingError"));
+                        }
+                        than.extend_from_slice(&khuc);
+                    }
+                    Ok(None) => break,
+                    Err(e) => {
+                        return Err(LoiGui::Mang(if e.is_timeout() {
+                            "ConnectionError"
+                        } else {
+                            "ChunkedEncodingError"
+                        }));
+                    }
+                }
+            }
             Ok(PhanHoi {
                 ma,
                 loai_noi_dung: if loai.is_empty() { None } else { Some(loai.join(", ")) },
-                than: than.to_vec(),
+                than,
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn than_chunked_vuot_tran_16mib_bi_chan_1029() {
+        // #1029: thân chunked không Content-Length phình quá trần → lỗi mạng như thân đứt, không nạp trọn vào RAM.
+        use std::io::{Read, Write};
+        let Ok(nghe) = std::net::TcpListener::bind("127.0.0.1:0") else {
+            return;
+        };
+        let cong = nghe.local_addr().map(|a| a.port()).unwrap_or_default();
+        let chu = std::thread::spawn(move || {
+            let Ok((mut s, _)) = nghe.accept() else { return };
+            let (mut dau, mut b) = (Vec::new(), [0u8; 1]);
+            while !dau.ends_with(b"\r\n\r\n") {
+                if s.read_exact(&mut b).is_err() {
+                    return;
+                }
+                dau.extend_from_slice(&b);
+            }
+            let _ = s
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
+            let mot = vec![b'x'; 1024 * 1024];
+            for _ in 0..17 {
+                if s.write_all(format!("{:x}\r\n", mot.len()).as_bytes()).is_err()
+                    || s.write_all(&mot).is_err()
+                    || s.write_all(b"\r\n").is_err()
+                {
+                    return;
+                }
+            }
+            let _ = s.write_all(b"0\r\n\r\n");
+        });
+        let yc = YeuCau {
+            phuong_thuc: PhuongThuc::Get,
+            url: format!("http://127.0.0.1:{cong}/v1/models"),
+            bearer: None,
+            than: None,
+            cho: 30.0,
+        };
+        assert_eq!(GuiHttp.gui(&yc).err(), Some(LoiGui::Mang("ChunkedEncodingError")));
+        let _ = chu.join();
     }
 }

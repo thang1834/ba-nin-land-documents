@@ -13,6 +13,10 @@ use crate::py;
 
 pub const GIAY_THUE: i64 = 300;
 
+/// Trần thân trả lời JSON đọc vào RAM (#1029, như google::TRAN_THAN): API máy chủ chỉ trả JSON việc / trạng thái,
+/// tệp lớn đi `tai_ve` ghi thẳng ra đĩa. Đếm byte thực theo khúc, không xét Content-Length.
+const TRAN_THAN: usize = 16 * 1024 * 1024;
+
 /// Lỗi của một việc (MatViec / LoiMayChu / lỗi khác của bản Python).
 #[derive(Debug, Clone)]
 pub enum Loi {
@@ -211,15 +215,28 @@ impl MayChu {
             } else if let Some(b) = &content {
                 rb = rb.body(b.clone());
             }
+            // Err(None): thân vượt TRAN_THAN (#1029) — không thử lại, máy chủ trả lại cũng phình như cũ.
             let r = self.rt.block_on(async {
-                let r = rb.send().await?;
+                let mut r = rb.send().await.map_err(|e| (Some(e), false))?;
                 let ma = r.status().as_u16();
                 let cua = r.headers().contains_key("x-banin-cua");
-                let b = r.bytes().await?;
-                Ok::<_, reqwest::Error>((ma, b, cua))
+                let mut b = Vec::new();
+                while let Some(khuc) = r.chunk().await.map_err(|e| (Some(e), cua))? {
+                    if b.len() + khuc.len() > TRAN_THAN {
+                        return Err((None, cua));
+                    }
+                    b.extend_from_slice(&khuc);
+                }
+                Ok::<_, (Option<reqwest::Error>, bool)>((ma, b, cua))
             });
             match r {
-                Err(e) => {
+                Err((None, cua)) => {
+                    return Err((
+                        Loi::may_chu(format!("máy chủ trả thân vượt trần {} MiB (#1029)", TRAN_THAN / 1024 / 1024)),
+                        cua,
+                    ));
+                }
+                Err((Some(e), _)) => {
                     if lan == thu - 1 {
                         return Err((Loi::may_chu(format!("không tới được máy chủ ({})", ten_loi_mang(&e))), false));
                     }
@@ -260,7 +277,14 @@ impl MayChu {
             let mut r = rb.send().await.map_err(mang)?;
             let ma = r.status().as_u16();
             if ma >= 400 {
-                let b = r.bytes().await.map_err(mang)?;
+                // #1029: thân lỗi chỉ để lấy câu lỗi — đọc tối đa TRAN_THAN byte thực, phình hơn thì bỏ phần còn lại.
+                let mut b = Vec::new();
+                while b.len() <= TRAN_THAN {
+                    match r.chunk().await.map_err(mang)? {
+                        Some(khuc) => b.extend_from_slice(&khuc[..khuc.len().min(TRAN_THAN + 1 - b.len())]),
+                        None => break,
+                    }
+                }
                 let than = doc_than(&b);
                 let than = if than.tu().is_some() { than } else { J::Tu(Tu::default()) };
                 return Err(loi_tu_than(ma, &than, false));
@@ -490,6 +514,48 @@ mod tests {
         ] {
             assert!(!kenh_an_toan(d), "{d}");
         }
+    }
+
+    #[test]
+    fn than_chunked_vuot_tran_16mib_bi_chan_1029() {
+        // #1029: thân JSON chunked không Content-Length phình quá trần thì lỗi ngay, không thử lại 3 lần.
+        use std::io::{BufRead, BufReader, Write};
+        let Ok(l) = std::net::TcpListener::bind("127.0.0.1:0") else {
+            return;
+        };
+        let url = l.local_addr().map(|a| format!("http://{a}")).unwrap_or_default();
+        let dem = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let dem2 = std::sync::Arc::clone(&dem);
+        std::thread::spawn(move || {
+            for s in l.incoming().flatten() {
+                dem2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let Ok(s2) = s.try_clone() else { return };
+                let mut r = BufReader::new(s2);
+                loop {
+                    let mut h = String::new();
+                    if r.read_line(&mut h).is_err() || h.trim().is_empty() {
+                        break;
+                    }
+                }
+                let mut s = s;
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n");
+                let mot = vec![b'x'; 1024 * 1024];
+                for _ in 0..17 {
+                    if write!(s, "{:x}\r\n", mot.len()).is_err() || s.write_all(&mot).is_err() || s.write_all(b"\r\n").is_err() {
+                        break;
+                    }
+                }
+                let _ = s.write_all(b"0\r\n\r\n");
+            }
+        });
+        let Ok(mc) = MayChu::moi(&url, "khoa").map(MayChu::khong_nghi) else {
+            return;
+        };
+        match mc.goi(Method::GET, "/api/v1/viec/nhan", None, None, false) {
+            Err(Loi::MayChu { cau, .. }) => assert!(cau.contains("16 MiB"), "{cau}"),
+            khac => panic!("{khac:?}"),
+        }
+        assert_eq!(dem.load(std::sync::atomic::Ordering::SeqCst), 1, "vượt trần không thử lại");
     }
 
     /// Máy chủ trả 302 sang máy khác: máy khách không theo (khóa thợ không đi theo, thân không lấy ở máy kia) — như httpx của bản Python.
