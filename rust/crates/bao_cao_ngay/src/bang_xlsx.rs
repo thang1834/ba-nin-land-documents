@@ -135,7 +135,7 @@ pub fn mo_hinh(so: &mut So<'_>, nho: bool) -> Kq<b::So> {
             bao_ve: [Some(true), Some(false)],
         }
     };
-    let cac: Vec<(String, bool)> = so.cac_sheet().iter().map(|m| (m.ten.clone(), m.la_sheet)).collect();
+    let cac: Vec<(String, bool)> = so.cac_sheet().map(|m| (m.ten().to_string(), m.la_sheet())).collect();
     let mut sheet = Vec::new();
     let mut nho_kieu: HashMap<usize, Option<K>> = HashMap::new();
     for (i, (ten, la_sheet)) in cac.into_iter().enumerate() {
@@ -290,7 +290,7 @@ fn cot_rieng_nhu_openpyxl(ws: &mut Sheet, n: u32) {
 /// tính lại. Sheet có ô công thức còn giá trị tính sẵn thì ghi lại mọi ô công thức của nó (công thức, không giá trị) như openpyxl; sheet
 /// không có ô nào như vậy thì không đụng.
 pub fn bo_gia_tri_nho(so: &mut So<'_>) -> xlsx::Kq<()> {
-    let la_sheet: Vec<bool> = so.cac_sheet().iter().map(|m| m.la_sheet).collect();
+    let la_sheet: Vec<bool> = so.cac_sheet().map(|m| m.la_sheet()).collect();
     for (i, la) in la_sheet.into_iter().enumerate() {
         if !la {
             continue;

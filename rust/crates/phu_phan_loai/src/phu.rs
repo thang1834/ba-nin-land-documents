@@ -31,8 +31,8 @@ pub fn phu(du_lieu: &[u8], qc: &QuyChu) -> Kq<(Vec<u8>, KetQua)> {
     let mut dem = Dem::default();
     // số xf của file, trước khi thêm kiểu mới
     let so_xf = so.kieu().so_xf();
-    let cac = so.cac_sheet().iter().filter(|s| s.la_sheet && s.ten != tab::TEN);
-    for phan in cac.map(|s| s.phan.clone()).collect::<Vec<_>>() {
+    let cac = so.cac_sheet().filter(|s| s.la_sheet() && s.ten() != tab::TEN);
+    for phan in cac.map(|s| s.phan().to_string()).collect::<Vec<_>>() {
         let x = so.goi.doc(&phan)?;
         sheet::kiem_kieu(&x, &phan, so_xf)?;
         sheet::kiem_cot(&x, &phan)?;
@@ -53,15 +53,16 @@ pub fn phu(du_lieu: &[u8], qc: &QuyChu) -> Kq<(Vec<u8>, KetQua)> {
 
 /// Bỏ tab quy chủ cũ nếu có, thêm tab mới ở cuối; như openpyxl: mở file là tính lại mọi công thức.
 fn thay_tab(so: &mut So<'_>, noi_dung: String) -> Kq<()> {
-    let ten = |s: &xlsx::MucSheet| s.ten == tab::TEN;
-    if so.cac_sheet().iter().filter(|s| ten(s)).count() > 1 {
+    let ten = |s: xlsx::ThongTinSheet<'_>| s.ten() == tab::TEN;
+    if so.cac_sheet().filter(|s| ten(*s)).count() > 1 {
         return loi("hai tab quy chủ cũ");
     }
-    if let Some(i) = so.cac_sheet().iter().position(ten) {
+    let vi_tri = so.cac_sheet().position(ten);
+    if let Some(i) = vi_tri {
         so.xoa_sheet(i)?;
     }
     // openpyxl thêm số vào tên khi trùng không phân biệt hoa thường
-    if so.cac_sheet().iter().any(|s| s.ten.to_lowercase() == tab::TEN.to_lowercase()) {
+    if so.cac_sheet().any(|s| s.ten().to_lowercase() == tab::TEN.to_lowercase()) {
         return loi("đã có tab trùng tên tab quy chủ khác hoa thường");
     }
     so.them_sheet_xml(tab::TEN, noi_dung)?;

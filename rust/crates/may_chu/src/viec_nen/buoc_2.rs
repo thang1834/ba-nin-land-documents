@@ -455,7 +455,7 @@ pub(super) fn so_buoc_2(sheets: &[SheetRa]) -> KqB<Vec<u8>> {
     for t in ten.iter().skip(1) {
         so.them_sheet(t, None).map_err(|_| Hong::Giao("không dựng được sổ".into()))?;
     }
-    if so.cac_sheet().iter().map(|m| m.ten.as_str()).ne(ten.iter().copied()) {
+    if so.cac_sheet().map(|m| m.ten()).ne(ten.iter().copied()) {
         return giao("tên sheet bị đổi khi thêm");
     }
     for (i, s) in sheets.iter().enumerate() {

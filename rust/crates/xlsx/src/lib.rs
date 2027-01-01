@@ -24,5 +24,5 @@ pub use self::loi::{Kq, Loi, loi};
 pub use self::ngay::Luc;
 pub use self::o::{GiaTri, sach};
 pub use self::sheet::{KiemDuLieu, Sheet};
-pub use self::so::{MucSheet, So};
+pub use self::so::{So, ThongTinSheet};
 pub use self::toa_do::{CacVung, Vung, chu_cot, so_cot, ten_o, toa_do};

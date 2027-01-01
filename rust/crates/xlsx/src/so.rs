@@ -77,18 +77,50 @@ const TRANG: [(&str, &str); 5] = [
 /// Bảng màu / phông Office (theme1.xml của openpyxl).
 const THEME: &str = include_str!("../mau/theme1.xml");
 
-pub struct MucSheet {
-    pub ten: String,
+struct MucSheet {
+    ten: String,
     /// Đường dẫn trong gói.
-    pub phan: String,
+    phan: String,
     /// visible / hidden / veryHidden
-    pub trang_thai: String,
+    trang_thai: String,
     /// worksheet (không phải chartsheet)
-    pub la_sheet: bool,
+    la_sheet: bool,
     the: The,          // <sheet> của workbook.xml
     cu: Option<usize>, // thứ tự trong file gốc
     sheet: Option<Sheet>,
     doi: bool,
+}
+
+/// Thông tin một sheet trong sổ, chỉ để đọc: tên, đường dẫn phần trong gói,
+/// trạng thái hiện/ẩn và có phải worksheet không. Mục nội bộ của sổ
+/// (`MucSheet`, kèm sheet đã nạp và dấu đã đổi) không lộ ra ngoài.
+#[derive(Clone, Copy)]
+pub struct ThongTinSheet<'a> {
+    ten: &'a str,
+    phan: &'a str,
+    trang_thai: &'a str,
+    la_sheet: bool,
+}
+
+impl<'a> ThongTinSheet<'a> {
+    pub fn ten(&self) -> &'a str {
+        self.ten
+    }
+
+    /// Đường dẫn trong gói.
+    pub fn phan(&self) -> &'a str {
+        self.phan
+    }
+
+    /// visible / hidden / veryHidden
+    pub fn trang_thai(&self) -> &'a str {
+        self.trang_thai
+    }
+
+    /// worksheet (không phải chartsheet)
+    pub fn la_sheet(&self) -> bool {
+        self.la_sheet
+    }
 }
 
 pub struct So<'a> {
@@ -262,8 +294,14 @@ impl<'a> So<'a> {
     }
 
     // ------------------------------------------------------------ danh sách sheet
-    pub fn cac_sheet(&self) -> &[MucSheet] {
-        &self.ds
+    /// Thông tin các sheet theo thứ tự trong sổ.
+    pub fn cac_sheet(&self) -> impl Iterator<Item = ThongTinSheet<'_>> {
+        self.ds.iter().map(|m| ThongTinSheet {
+            ten: &m.ten,
+            phan: &m.phan,
+            trang_thai: &m.trang_thai,
+            la_sheet: m.la_sheet,
+        })
     }
 
     /// `wb.sheetnames.index(ten)`
@@ -904,8 +942,8 @@ mod tests {
         let b = s.xong().unwrap();
 
         let mut s = So::mo(&b).unwrap();
-        assert_eq!(s.cac_sheet().iter().map(|m| m.ten.as_str()).collect::<Vec<_>>(), ["Hai", "Một"]);
-        assert_eq!(s.cac_sheet()[0].trang_thai, "hidden");
+        assert_eq!(s.cac_sheet().map(|m| m.ten()).collect::<Vec<_>>(), ["Hai", "Một"]);
+        assert_eq!(s.cac_sheet().next().unwrap().trang_thai(), "hidden");
         assert!(s.wb.chuoi().contains("activeTab=\"1\"") && s.wb.chuoi().contains("localSheetId=\"1\""));
         let ws = s.sheet_ten("Một").unwrap();
         assert_eq!(ws.gia_tri(1, 1).unwrap(), chu("a"));
@@ -919,11 +957,11 @@ mod tests {
         let (ws, _) = s.sua(1).unwrap();
         assert!(ws.xoa_dong(1, 1).is_err());
         let c = s.sao_sheet(1, "Một").unwrap();
-        assert_eq!(s.cac_sheet()[c].ten, "Một1");
+        assert_eq!(s.cac_sheet().nth(c).unwrap().ten(), "Một1");
         s.xoa_sheet(0).unwrap();
         let b = s.xong().unwrap();
         let mut s = So::mo(&b).unwrap();
-        assert_eq!(s.cac_sheet().len(), 2);
+        assert_eq!(s.cac_sheet().count(), 2);
         assert_eq!(s.sheet(1).unwrap().gia_tri(1, 2).unwrap(), GiaTri::Nguyen(2));
         assert_eq!(s.sheet(1).unwrap().ghi_chu_cu, [(1, 2)]);
     }
