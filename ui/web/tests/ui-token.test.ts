@@ -537,10 +537,11 @@ describe('thang Tailwind theo token @theme (#1049 đợt 8)', () => {
     expect(doc('src', 'components', 'chup', 'MucHoSo.vue')).toContain('rounded-sm object-cover')
     expect(doc('src', 'components', 'quan_tri_trung_tam', 'MucThietBi.vue')).toContain('class="rounded-sm bg-[var(--gtdd-nen-phu)]')
     expect(doc('src', 'components', 'tiep_nhan', 'TiepNhanTrungTam.vue')).toContain('rounded-sm bg-[var(--ui-bg-muted)]')
-    // Tooltip biểu đồ + chấm máy thợ tắt là nơi dùng thang neutral/trắng/bóng đã ánh xạ
+    // Tooltip biểu đồ + chấm máy thợ tắt từng dùng thang neutral/trắng đã ánh xạ; #1047 chuyển
+    // sang token ngữ nghĩa sáng/tối (--gtdd-nen/-chu/-vien/-chu-mo), bóng vẫn shadow-md qua @theme
     const bieuDo = doc('src', 'components', 'chung', 'BieuDo.vue')
-    expect(bieuDo).toContain('bg-white text-neutral-900 ring ring-neutral-200 shadow-md dark:bg-neutral-800')
-    expect(doc('src', 'components', 'chung', 'HuyHieuMuc.vue')).toContain("'bg-neutral-400'")
+    expect(bieuDo).toContain('bg-[var(--gtdd-nen)] text-[var(--gtdd-chu)] ring ring-[var(--gtdd-vien)] shadow-md')
+    expect(doc('src', 'components', 'chung', 'HuyHieuMuc.vue')).toContain("'bg-[var(--gtdd-chu-mo)]'")
   })
 })
 
@@ -2768,11 +2769,9 @@ describe('neutral còn lại + bóng chữ + mặc định trần qua token (#10
     // 'blur' ở đây là .blur()/@blur của JS, không phải lớp trần;
     // template nhà chưa dùng text-shadow-*/max-w-prose/lớp trần,
     // bậc neutral giữa là lớp nội bộ Nuxt UI.
-    expect([...dung].sort()).toEqual([
-      'bg-neutral-400', 'bg-neutral-800', 'blur', 'ring-neutral-200',
-      'ring-neutral-700', 'text-neutral-100', 'text-neutral-200',
-      'text-neutral-800', 'text-neutral-900', 'text-neutral-950',
-    ])
+    // #1047: tooltip biểu đồ + chấm máy thợ tắt đã sang token ngữ nghĩa nên src không còn
+    // lớp neutral nào; chỉ còn 'blur' của JS như ghi chú trên
+    expect([...dung].sort()).toEqual(['blur'])
   })
 })
 

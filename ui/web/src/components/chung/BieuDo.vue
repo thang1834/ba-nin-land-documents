@@ -13,12 +13,13 @@ const dn = computed(() => dinhNghia(props.kieu, props.duLieu, props.thoiGian))
 const cao = computed(() => caoBieuDo(props.kieu, props.duLieu))
 const mau = computed(() => mauHienThi(props.duLieu))
 // 18/11/2026: hộp số khi trỏ chuột nền trắng chữ đậm — trước đó nền tối, dòng loại màu xám mờ, không đọc được số.
-// Chế độ tối (#1047) đảo sang nền xám đậm/chữ sáng bằng biến thể dark: theo lớp .dark của sang-toi.ts.
+// Sáng/tối (#1047) theo token ngữ nghĩa --gtdd-nen/-chu/-vien (khai bản tối ở khối .dark của main.css):
+// không còn thang neutral cứng + biến thể dark: riêng, hộp số luôn khớp nền/chữ/viền của chế độ đang dùng.
 const UI_TOOLTIP = {
-  tooltip: 'bg-white text-neutral-900 ring ring-neutral-200 shadow-md dark:bg-neutral-800 dark:text-neutral-100 dark:ring-neutral-700',
-  tooltipTitle: 'text-neutral-900 font-semibold dark:text-neutral-100',
-  tooltipRow: 'text-neutral-800 data-[active=true]:text-neutral-950 data-[active=true]:font-semibold dark:text-neutral-200 dark:data-[active=true]:text-white',
-  tooltipValue: 'text-neutral-950 dark:text-white',
+  tooltip: 'bg-[var(--gtdd-nen)] text-[var(--gtdd-chu)] ring ring-[var(--gtdd-vien)] shadow-md',
+  tooltipTitle: 'text-[var(--gtdd-chu)] font-semibold',
+  tooltipRow: 'text-[var(--gtdd-chu)] data-[active=true]:font-semibold',
+  tooltipValue: 'text-[var(--gtdd-chu)]',
 }
 </script>
 

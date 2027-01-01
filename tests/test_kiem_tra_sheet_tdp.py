@@ -385,3 +385,18 @@ def test_blank_lookup_cells_block_per_column(tmp_path):
     assert trong['In lại']['ma'] == ['328_4']
     assert all(x['so'] == 1 and x['giai_thich'] and x['goi_y'] for x in trong.values())
     assert not [x for x in report['loi'] if x['loai'] == 'chi_tiet_go_truc_tiep']
+
+
+def test_non_finite_area_blocks_and_total_inf_does_not_crash(tmp_path):
+    """Diện tích chữ inf/nan (float() nhận) chặn dien_tich_hong; Tổng hợp inf không nổ OverflowError."""
+    p = _make_file(tmp_path, [_row(328, 1, area='inf'), _row(328, 2, area='nan'), _row(328, 3)])
+    wb = openpyxl.load_workbook(p)
+    wb['Tổng hợp']['C5'] = 'inf'                      # dòng Cộng: trước đây int(inf) nổ traceback
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    hong = next(x for x in report['loi'] if x['loai'] == 'dien_tich_hong')
+    assert (hong['so'], hong['ma']) == (2, ['328_1', '328_2'])
+    assert hong['giai_thich'] and hong['goi_y']
+    assert report['thong_ke']['tong_dien_tich_nguon'] == 100.0   # chỉ thửa hợp lệ, không inf/nan
+    json.dumps(report, allow_nan=False)               # JSON báo cáo strict được, không Infinity/NaN
