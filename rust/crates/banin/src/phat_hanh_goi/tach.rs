@@ -27,6 +27,7 @@ pub const TEN_KE_RUST: &str = "bin/SHA256.txt";
 const TRAN_GOI_MUC: usize = 50000;
 const TRAN_GOI_GIAI_NEN: u64 = 2 * 1024 * 1024 * 1024;
 const TRAN_GOI_TY_LE: u64 = 20; // #1029 hạ 30/12/2026 như goi_ma.TRAN_GOI_TY_LE
+const TRAN_MUC_KE: u64 = 1024 * 1024; // #1029: như goi_ma.PACKAGE_META_CAP — PHIEN_BAN.txt / bin/SHA256.txt đọc có trần
 const DAU_CHI_RA_SOAT: &str = "Bản: chỉ Rà soát OCR";
 const DAU_CHI_DOI_TEN: &str = "Bản: chỉ Đổi tên theo mã GCN";
 const DAU_KHONG_OCR: &str = "Bản: không chạy OCR";
@@ -150,10 +151,19 @@ fn phan_ten(ten: &str) -> Option<Vec<&str>> {
     p.iter().all(|x| !x.is_empty() && *x != ".").then_some(p)
 }
 
-fn doc_muc(z: &mut ZipArchive<File>, i: usize) -> Kq<Vec<u8>> {
+fn doc_muc(z: &mut ZipArchive<File>, i: usize, ten: &str) -> Kq<Vec<u8>> {
+    // #1029: như goi_ma._read_meta — chỉ PHIEN_BAN.txt / bin/SHA256.txt đọc trọn vào RAM,
+    // nên đọc có trần TRAN_MUC_KE: header khai nhỏ mà byte thật lớn không phình RAM.
     let mut f = z.by_index(i).or_else(|_| nhuong("mục ZIP không mở được"))?;
     let mut b = Vec::new();
-    f.read_to_end(&mut b).or_else(|_| nhuong("mục ZIP đọc lỗi"))?;
+    Read::take(&mut f, TRAN_MUC_KE + 1)
+        .read_to_end(&mut b)
+        .or_else(|_| nhuong("mục ZIP đọc lỗi"))?;
+    if b.len() as u64 > TRAN_MUC_KE {
+        return loi_goi(format!(
+            "{ten} quá lớn (>{TRAN_MUC_KE} byte) — dựng lại gói bằng dong_goi.py"
+        ));
+    }
     Ok(b)
 }
 
@@ -254,7 +264,7 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
     if !theo_goc.contains_key(format!("{goc}/python/python.exe").as_str()) {
         return loi_goi("ZIP không có python/python.exe — chỉ phát gói Windows (gói Mac không tự cập nhật)");
     }
-    let phien_ban_byte = doc_muc(&mut z, m_pb)?;
+    let phien_ban_byte = doc_muc(&mut z, m_pb, TEN_PHIEN_BAN)?;
     let Ok(phien_ban) = String::from_utf8(phien_ban_byte.clone()) else {
         return nhuong("PHIEN_BAN.txt không phải UTF-8");
     };
@@ -277,7 +287,7 @@ pub fn tach_goi(zip_goc: &str, ra: &Path) -> Kq<MoTa> {
                 "Gói có {THU_MUC_RUST}/ mà không có {TEN_KE_RUST} — dựng lại gói bằng dong_goi.py"
             ));
         };
-        let ke_byte = doc_muc(&mut z, m_ke)?;
+        let ke_byte = doc_muc(&mut z, m_ke, TEN_KE_RUST)?;
         let Ok(chu) = std::str::from_utf8(&ke_byte) else {
             return loi_goi(format!("{TEN_KE_RUST} không phải UTF-8"));
         };

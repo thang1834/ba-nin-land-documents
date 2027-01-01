@@ -41,12 +41,23 @@ PART = ('ma', 'python')                 # phần luôn có; 'rust' thêm khi gó
 PACKAGE_ITEM_CAP = 50000
 PACKAGE_EXTRACT_CAP = 2 * 1024 ** 3
 PACKAGE_RATIO_CAP = 20   # #1029 hạ 30/12/2026 như tho.TRAN_GOI_TY_LE (tỉ lệ thật của gói <3x)
+PACKAGE_META_CAP = 1024 * 1024   # #1029: PHIEN_BAN.txt / bin/SHA256.txt thật vài trăm byte; đọc có trần, header khai nhỏ mà byte thật lớn không phình RAM
 KIND = re.compile(r'BaNin(_RaSoat|_DoiTen|_KhongOCR)?(_Drive)?')
 FILE = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*\.zip')
 
 
 class PackageError(Exception):
     """Tệp ZIP không phải gói Bá Nin cho Windows dùng được."""
+
+
+def _read_meta(archive, entry_name, label):
+    """Đọc PHIEN_BAN.txt / bin/SHA256.txt có trần PACKAGE_META_CAP (#1029): xét mục lục chỉ thấy cỡ header khai,
+    archive.read trọn mục thì header khai nhỏ mà byte thật lớn vẫn phình RAM trước khi trần thực kịp chặn."""
+    with archive.open(entry_name) as stream:
+        data = stream.read(PACKAGE_META_CAP + 1)
+    if len(data) > PACKAGE_META_CAP:
+        raise PackageError(f'{label} quá lớn (>{PACKAGE_META_CAP} byte) — dựng lại gói bằng dong_goi.py')
+    return data
 
 
 def package_kind(version_text):
@@ -125,7 +136,7 @@ def rust_manifest(archive, root, bin_names):
         return {}, b''
     if NAME_RUST_MANIFEST not in bin_names:
         raise PackageError(f'Gói có {FOLDER_RUST}/ mà không có {NAME_RUST_MANIFEST} — dựng lại gói bằng dong_goi.py')
-    listing_bytes = archive.read(f'{root}/{NAME_RUST_MANIFEST}')
+    listing_bytes = _read_meta(archive, f'{root}/{NAME_RUST_MANIFEST}', NAME_RUST_MANIFEST)
     try:
         listing = read_rust_manifest(listing_bytes.decode('utf-8'))
     except UnicodeDecodeError:
@@ -168,7 +179,7 @@ def split_package(source_zip, output_dir):
             raise PackageError(f'ZIP không có {VERSION_NAME} — không phải gói phát hành của dong_goi.py')
         if f'{root}/python/python.exe' not in name:
             raise PackageError('ZIP không có python/python.exe — chỉ phát gói Windows (gói Mac không tự cập nhật)')
-        version_bytes = archive.read(f'{root}/{VERSION_NAME}')
+        version_bytes = _read_meta(archive, f'{root}/{VERSION_NAME}', VERSION_NAME)
         version_text = version_bytes.decode('utf-8')
         if not source_code(version_text):
             raise PackageError(f'{VERSION_NAME} không có dòng "Mã nguồn:"')
