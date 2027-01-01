@@ -25,10 +25,10 @@ const CU: Duration = Duration::from_secs(86_400);
 pub fn cong_thuc_chua_tinh(b: &[u8]) -> Kq<usize> {
     let mut so = So::mo(b)?;
     let mt = so.moi_truong();
-    let cac: Vec<String> = so.cac_sheet().filter(|s| s.la_sheet()).map(|s| s.phan().to_string()).collect();
+    let cac: Vec<usize> = so.cac_sheet().enumerate().filter(|(_, s)| s.la_sheet()).map(|(i, _)| i).collect();
     cac.iter()
-        .map(|p| {
-            let x = so.goi.doc(p)?;
+        .map(|&i| {
+            let x = so.doc_xml_sheet(i)?;
             if x.contains("<f") {
                 doc_nhanh::cong_thuc_chua_tinh(&x, &mt)
             } else {

@@ -213,11 +213,16 @@ impl So for SoXlsx {
 
     fn cong_thuc_chua_tinh(&mut self) -> Kq<usize> {
         let mt = self.0.moi_truong();
-        let trang = self.0.cac_sheet().filter(|s| s.la_sheet());
-        let cac: Vec<String> = trang.map(|s| s.phan().to_string()).collect();
+        let cac: Vec<usize> = self
+            .0
+            .cac_sheet()
+            .enumerate()
+            .filter(|(_, s)| s.la_sheet())
+            .map(|(i, _)| i)
+            .collect();
         let mut n = 0;
-        for p in cac {
-            let x = self.0.goi.doc(&p).map_err(loi_xlsx)?;
+        for i in cac {
+            let x = self.0.doc_xml_sheet(i).map_err(loi_xlsx)?;
             if x.contains("<f") {
                 n += doc_nhanh::cong_thuc_chua_tinh(&x, &mt).map_err(loi_xlsx)?;
             }

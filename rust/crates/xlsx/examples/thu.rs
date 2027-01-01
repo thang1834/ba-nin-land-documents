@@ -40,12 +40,9 @@ fn doc(tep: &str) -> Kq<Value> {
     let mut so = So::mo(&b)?;
     let mt = so.moi_truong();
     let mut ra = Vec::new();
-    let cac: Vec<(String, String, String)> = so
-        .cac_sheet()
-        .map(|m| (m.ten().to_string(), m.trang_thai().to_string(), m.phan().to_string()))
-        .collect();
-    for (i, (ten, trang_thai, phan)) in cac.into_iter().enumerate() {
-        let x = so.goi.doc(&phan)?;
+    let cac: Vec<(String, String)> = so.cac_sheet().map(|m| (m.ten().to_string(), m.trang_thai().to_string())).collect();
+    for (i, (ten, trang_thai)) in cac.into_iter().enumerate() {
+        let x = so.doc_xml_sheet(i)?;
         let nhanh = so.dong_nhanh(i)?.map(|d| dong_json(&d));
         let (ro, ro3) = (dong_json(&so.dong_ro(i, 1, true)?), dong_json(&so.dong_ro(i, 3, true)?));
         let s: &Sheet = so.sheet(i)?;

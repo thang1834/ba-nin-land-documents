@@ -124,7 +124,7 @@ impl<'a> ThongTinSheet<'a> {
 }
 
 pub struct So<'a> {
-    pub goi: Goi<'a>,
+    goi: Goi<'a>,
     wb_phan: String,
     wb: The,
     rels_ten: String,
@@ -361,6 +361,24 @@ impl<'a> So<'a> {
     pub fn dong_nhanh(&mut self, i: usize) -> Kq<Option<Vec<Vec<GiaTri>>>> {
         let phan = self.muc(i)?.phan.clone();
         doc_nhanh::dong_nhanh(&self.goi.doc(&phan)?, &self.mt)
+    }
+
+    /// XML thô của sheet thứ `i` như đang nằm trong gói, cho nơi quét theo luồng
+    /// sheet rất lớn. Không gồm sửa qua [`Sheet`] chưa ghi bằng [`So::xong`].
+    pub fn doc_xml_sheet(&mut self, i: usize) -> Kq<String> {
+        let phan = self.muc(i)?.phan.clone();
+        self.goi.doc(&phan)
+    }
+
+    /// Thay XML thô của sheet thứ `i` (bản dựng sẵn ngoài [`Sheet`], như
+    /// `them_sheet_xml` cho sheet mới). Bản sheet đã nạp bị bỏ để `xong` không
+    /// ghi đè XML này bằng bản cũ.
+    pub fn thay_xml_sheet(&mut self, i: usize, x: String) -> Kq<()> {
+        let m = self.muc(i)?;
+        (m.sheet, m.doi) = (None, false);
+        let phan = m.phan.clone();
+        self.goi.thay(&phan, x);
+        Ok(())
     }
 
     /// Sheet theo tên để đọc.
