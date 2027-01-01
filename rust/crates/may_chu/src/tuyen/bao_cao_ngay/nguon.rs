@@ -75,8 +75,6 @@ pub struct NguonCsdl {
     so_ban_giao: Option<HashSet<String>>,
     thua_b1: Vec<PhienB1>,
     ho_so: Vec<HoSo>,
-    /// Tên sheet của file báo cáo đang có (danh_sach_thon khi chưa khai thôn); None = chưa có file.
-    pub sheet_file: Option<Vec<String>>,
 }
 
 /// Danh sách tờ (chữ) của cột JSON; dạng khác → nhường.
@@ -162,9 +160,19 @@ impl NguonCsdl {
             so_ban_giao,
             thua_b1: thua_buoc1(t)?,
             ho_so: ho_so_ra_soat(tho)?,
-            sheet_file: None,
         })
     }
+
+    /// Nguồn nhìn theo file báo cáo đang có: `danh_sach_thon` chưa khai thôn thì lấy tên các sheet của file.
+    pub(crate) fn theo_file<'a>(&'a self, cac_sheet: &'a [String]) -> NguonTheoFile<'a> {
+        NguonTheoFile { ng: self, cac_sheet }
+    }
+}
+
+/// [`NguonCsdl`] kèm tên sheet của file báo cáo đang có, cho một lượt tính theo file đó.
+pub struct NguonTheoFile<'a> {
+    ng: &'a NguonCsdl,
+    cac_sheet: &'a [String],
 }
 
 /// (TDP, mã phiên Bước 1)
@@ -292,11 +300,49 @@ impl Nguon for NguonCsdl {
         Ok(self.ho_so.clone())
     }
 
+    /// Thôn / TDP đã khai của địa bàn.
+    fn danh_sach_thon(&self) -> loi::Kq<Vec<String>> {
+        Ok(self.thon.clone())
+    }
+}
+
+impl Nguon for NguonTheoFile<'_> {
+    type NhatKy = ();
+
+    fn to_thon(&self) -> loi::Kq<Nhom> {
+        self.ng.to_thon()
+    }
+
+    fn thon_cu(&self) -> loi::Kq<ThonCu> {
+        self.ng.thon_cu()
+    }
+
+    fn quy_doi_to(&self) -> loi::Kq<Option<V>> {
+        self.ng.quy_doi_to()
+    }
+
+    fn so_ban_giao(&self) -> loi::Kq<Option<HashSet<String>>> {
+        self.ng.so_ban_giao()
+    }
+
+    fn doc_nhat_ky(&self) -> loi::Kq<()> {
+        self.ng.doc_nhat_ky()
+    }
+
+    fn thua_buoc1(&self, nhat_ky: &()) -> loi::Kq<Vec<PhienB1>> {
+        self.ng.thua_buoc1(nhat_ky)
+    }
+
+    fn ho_so_ra_soat(&self) -> loi::Kq<Vec<HoSo>> {
+        self.ng.ho_so_ra_soat()
+    }
+
     /// Thôn / TDP của địa bàn; chưa khai thì tên các sheet của file báo cáo đã có.
     fn danh_sach_thon(&self) -> loi::Kq<Vec<String>> {
-        match &self.sheet_file {
-            Some(s) if self.thon.is_empty() => Ok(khop_sheet_tdp(s)?.0.into_iter().map(|(_, t)| t).collect()),
-            _ => Ok(self.thon.clone()),
+        if self.ng.thon.is_empty() {
+            Ok(khop_sheet_tdp(self.cac_sheet)?.0.into_iter().map(|(_, t)| t).collect())
+        } else {
+            Ok(self.ng.thon.clone())
         }
     }
 }

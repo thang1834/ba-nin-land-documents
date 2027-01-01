@@ -168,8 +168,8 @@ async fn lam(kn: &mut PgConnection, goc: &Path, id: i64) -> crate::loi_api::Kq<O
     let kq = tokio::task::block_in_place(|| {
         let file = sha.as_deref().map(|s| doc_kho_goc(goc, s)).transpose()?;
         let tom = sha_tt.as_deref().map(|s| doc_kho_goc(goc, s)).transpose()?;
-        let mut ng = NguonCsdl::dung(&tho)?;
-        bcn::chay(&mut ng, file, tom.as_deref(), &ten_xa, cap, ngay, &luc, EMAIL)
+        let ng = NguonCsdl::dung(&tho)?;
+        bcn::chay(&ng, file, tom.as_deref(), &ten_xa, cap, ngay, &luc, EMAIL)
     })?;
     let kq = match kq {
         Ok(kq) => kq,
