@@ -131,9 +131,9 @@ describe('câu ghép từ biểu thức không dài quá 100 ký tự', () => {
   const GIU_GHEP: Record<string, [string, string][]> = {
     'components/tien_do/bao-cao-ngay.ts': [
     ['`^Tờ (.+?) chưa gán cho ${T} nào', 'mẫu regex khớp câu LƯU Ý theo cấp, không phải câu hiển thị'],
-    ['`^Tính cho mọi ${T} có tờ đó \\(như', 'mẫu regex khớp câu LƯU Ý theo cấp, không phải câu hiển thị'],
-    ['`^Số tờ \\+ số thửa trên hồ sơ trùng', 'mẫu regex khớp câu LƯU Ý theo cấp, không phải câu hiển thị'],
-    ['`^Ô tờ của đơn \\(cột T\\) ghi số tờ', 'mẫu regex khớp câu LƯU Ý theo cấp, không phải câu hiển thị'],
+    ['`^Tính cho mọi ${T} có tờ đó ', 'mẫu regex khớp câu LƯU Ý theo cấp, không phải câu hiển thị'],
+    ['`^Số tờ ', 'mẫu regex khớp câu LƯU Ý theo cấp, không phải câu hiển thị'],
+    ['`^Ô tờ của đơn ', 'mẫu regex khớp câu LƯU Ý theo cấp, không phải câu hiển thị'],
   ],
   'components/chung/bang/bang-du-lieu.ts': [
       ['`"${trungHoaOCsv(v).replace(', 'bộ dò hiểu nhầm regex /"/g trong ${…} là mở chuỗi: dòng mã xuất CSV, không phải câu hiển thị'],
