@@ -598,3 +598,85 @@ def test_content_length_dang_la_dem_byte_thuc_khong_500():
     assert asyncio.run(goi('1', b'x')) == 200
     assert asyncio.run(goi('0', b'')) == 200      # Content-Length 0: qua, không ValueError (Kiểm tổng #834)
     assert asyncio.run(goi('000', b'')) == 200
+
+
+def test_than_json_may_tho_python_vuot_tran_16mib_bi_chan_1029(tmp_path):
+    # #1029: bản Python của máy thợ (tho.Server.call) khớp TRAN_THAN bản Rust (#1930) — đúng trần đọc trọn,
+    # thân chunked không Content-Length vượt trần thì lỗi ngay, không thử lại (kể cả mã 502), không nạp trọn vào RAM.
+    import httpx
+
+    from trung_tam import tho
+    assert tho.RESPONSE_BODY_CAP == 16 * 1024 * 1024
+    for tep in ('rust/crates/tho/src/may_chu.rs', 'rust/crates/banin/src/day_len/gui.rs'):
+        assert 'TRAN_THAN: usize = 16 * 1024 * 1024' in (GOC / tep).read_text('utf-8'), tep
+    assert 'self.http.stream(' in (GOC / 'trung_tam/tho.py').read_text('utf-8')   # không http.request nạp trọn thân
+    count = {'vuot': 0}
+
+    def handle(request):
+        if request.url.path == '/dung-tran':
+            return httpx.Response(200, content=b'{"x":"' + b'a' * (tho.RESPONSE_BODY_CAP - 8) + b'"}',
+                                  headers={'content-type': 'application/json'})
+        if request.url.path == '/vuot-tran':
+            count['vuot'] += 1
+            return httpx.Response(502, content=(b'x' * 1024 * 1024 for _ in range(17)))
+        if request.url.path == '/loi-lon':
+            return httpx.Response(500, content=(b'x' * 1024 * 1024 for _ in range(17)))
+        return httpx.Response(200, json={'ok': True})
+
+    server = tho.Server(httpx.Client(transport=httpx.MockTransport(handle), base_url='http://may-chu-thu'))
+    assert server.call('GET', '/nho') == {'ok': True}
+    assert len(server.call('GET', '/dung-tran')['x']) == tho.RESPONSE_BODY_CAP - 8
+    with pytest.raises(tho.ServerError, match='16 MiB') as error:
+        server.call('GET', '/vuot-tran')
+    assert error.value.ma_http is None and count['vuot'] == 1   # vượt trần: không thử lại 3 lần như lỗi mạng / 502 thường
+    # thân lỗi của download (tệp lớn ghi thẳng ra đĩa) cũng chỉ đọc có trần để lấy câu lỗi
+    with pytest.raises(tho.ServerError, match='máy chủ trả mã 500'):
+        server.download('/loi-lon', tmp_path / 'goi.zip')
+    assert not (tmp_path / 'goi.zip').exists()
+
+
+def test_than_json_day_len_python_vuot_tran_16mib_bi_chan_1029(monkeypatch):
+    # #1029: đẩy lên bằng bản Python (day_len.create_send) khớp TRAN_THAN bản Rust (#1930) — đúng trần đọc trọn,
+    # thân chunked không Content-Length vượt trần thì CannotPush, dừng đọc theo byte thực.
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from trung_tam import day_len
+    for name in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'):
+        monkeypatch.delenv(name, raising=False)   # máy chủ giả ở 127.0.0.1: không đi qua proxy của môi trường chạy test
+    monkeypatch.setenv('NO_PROXY', '127.0.0.1,localhost')
+    monkeypatch.setenv('no_proxy', '127.0.0.1,localhost')
+    assert day_len.RESPONSE_BODY_CAP == 16 * 1024 * 1024
+    assert 'kh.stream(' in (GOC / 'trung_tam/day_len.py').read_text('utf-8')   # không kh.request nạp trọn thân
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if self.path == '/dung-tran':
+                body = b'{"x":"' + b'a' * (day_len.RESPONSE_BODY_CAP - 8) + b'"}'
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_response(200)
+                self.send_header('Transfer-Encoding', 'chunked')
+                self.send_header('Connection', 'close')
+                self.end_headers()
+                chunk = b'x' * 1024 * 1024
+                for _ in range(17):
+                    self.wfile.write(b'%x\r\n' % len(chunk) + chunk + b'\r\n')
+                self.wfile.write(b'0\r\n\r\n')
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        send = day_len.create_send(f'http://127.0.0.1:{server.server_address[1]}', 'phien-thu')
+        assert len(send('GET', '/dung-tran')['x']) == day_len.RESPONSE_BODY_CAP - 8
+        with pytest.raises(day_len.CannotPush, match='16 MiB'):
+            send('GET', '/vuot-tran')
+    finally:
+        server.shutdown()

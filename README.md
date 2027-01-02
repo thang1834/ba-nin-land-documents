@@ -127,7 +127,7 @@ python -X utf8 -m pytest tests/ -q
 cd ui/web && npm ci && npm run check
 ```
 
-5444 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
+5447 test, chỉ dữ liệu giả, không cần MicroStation hay token Google thật.
 
 - Máy chủ trung tâm (`tests/may_chu_trung_tam/`) cần PostgreSQL thử `TRUNG_TAM_DB_THU`; không có thì tự bỏ qua ([docs/may-chu-trung-tam.md](docs/may-chu-trung-tam.md) mục 7).
 - Lớp `ui/core/` test thuần Python; thêm / bỏ test thì sửa số ở trên trong cùng PR.
@@ -155,7 +155,7 @@ App **Bá Nin Quét** là app riêng (Swift, Kotlin, C#; không dùng chung mã,
 - Nhánh, commit, PR, gộp: [.claude/rules/GIT_WORKFLOW_RULES.md](.claude/rules/GIT_WORKFLOW_RULES.md).
 - Tài liệu đi cùng code, kiểm tra, giao diện đang chạy: [CLAUDE.md](CLAUDE.md).
 - Sửa mã chỉ có hiệu lực với người dùng sau khi đưa lên máy chủ trung tâm.
-- Không commit `ui/web/dist` trong PR; cách thêm một trang: [quy-uoc.md](docs/chuyen-giao-dien/quy-uoc.md) mục 3.
+- Không commit `ui/web/dist` trong PR; cách thêm một trang: trang Vue theo [quy-uoc.md](docs/chuyen-giao-dien/quy-uoc.md) mục 3.2 + tuyến ở `trung_tam/routers/`.
 - Sau khi sửa: `graphify update .` (đồ thị `graphify-out/`, không sửa tay, không commit; `.graphifyignore` bỏ `ba-nin-quet/`).
 - Tiếng Việt có dấu trong tài liệu và thông báo; tên file, thư mục, định danh không dấu.
   Thuật ngữ hiển thị là "phiên" (thư mục `dot/` và `--dot` giữ tên cũ).
