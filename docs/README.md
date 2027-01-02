@@ -78,7 +78,7 @@ Tài liệu đã đóng, giữ nguyên văn để tra; không sửa, mốc mới
 
 | File | Nội dung | Người đọc |
 |---|---|---|
-| [chuyen-giao-dien/quy-uoc.md](chuyen-giao-dien/quy-uoc.md) | **Quy ước của giao diện**: chạy thử ở cổng 8502 trên bản sao dữ liệu, thêm một trang, quy ước API, dựng `dist` | Kỹ thuật |
+| [chuyen-giao-dien/quy-uoc.md](chuyen-giao-dien/quy-uoc.md) | **Quy ước của giao diện**: cài/dựng/ESLint, trang Vue + thuật ngữ nút, dựng `dist` (mục 2.1, 3.2, 8 còn hiện hành; phần máy chủ cục bộ 8501/8502, `ui/api`, đóng gói là ghi chép đợt chuyển đã gỡ 24/11/2026) | Kỹ thuật |
 
 ## Ngoài `docs/`
 
