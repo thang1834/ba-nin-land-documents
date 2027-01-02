@@ -52,6 +52,8 @@ def _describe_item(item):
         return f"{item['so']} ô lookup cột {item['cot']} ở Chi tiết là công thức hằng số, không trỏ sheet nguồn"
     if kind == 'lookup_ref_hong':
         return f"{item['so']} ô lookup cột {item['cot']} ở Chi tiết chứa tham chiếu hỏng #REF!"
+    if kind == 'lookup_loi_cong_thuc':
+        return f"{item['so']} ô lookup cột {item['cot']} ở Chi tiết chứa hằng lỗi công thức (#VALUE!/#DIV/0!/…)"
     if kind == 'ngoai_danh_muc':
         return f"{item['so']} thửa có cột {item['cot']} ngoài danh mục"
     if kind == 'dien_tich_hong':
