@@ -1271,7 +1271,7 @@ async fn lam_trong_giao_dich(lam: &Lam, kn: &mut PgConnection, thu_muc: &Path, c
             // tu_dong: kéo trước, đẩy sau (DB thắng khi cả hai cùng sửa)
             let dl = bdg::du_lieu_ghi(&mut *kn, db, "").await?;
             let mut day_du: BTreeMap<String, [String; 2]> = BTreeMap::new();
-            for (ma, rec) in &dl.gd1.ds {
+            for (ma, rec) in dl.gd1.cac() {
                 if py::cat(&str_j(rec.lay("TDP"))?) == tdp {
                     day_du.insert(ma.to_string(), [str_j(rec.lay("Trạng thái đơn"))?, str_j(rec.lay("In lại"))?]);
                 }

@@ -59,7 +59,7 @@ impl Moc {
 /// dict `{khóa: giá trị}` giữ thứ tự, tra theo khóa.
 #[derive(Default)]
 pub struct Bang {
-    pub ds: Vec<(Box<str>, J)>,
+    ds: Vec<(Box<str>, J)>,
     chi_so: HashMap<Box<str>, usize>,
 }
 
@@ -84,6 +84,11 @@ impl Bang {
 
     pub fn co(&self, k: &str) -> bool {
         self.chi_so.contains_key(k)
+    }
+
+    /// Các cặp (khóa, giá trị) theo thứ tự chèn, như duyệt dict Python.
+    pub fn cac(&self) -> impl Iterator<Item = (&str, &J)> {
+        self.ds.iter().map(|(k, v)| (k.as_ref(), v))
     }
 
     fn tu_v(v: &V) -> Kq<Bang> {

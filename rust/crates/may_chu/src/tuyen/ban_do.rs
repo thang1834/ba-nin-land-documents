@@ -1285,10 +1285,9 @@ pub async fn can_quy_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
     let than = tinh(|| -> Kq<Vec<u8>> {
         let tu_ban_do: HashSet<&str> = dl
             .moi_nk
-            .ds
-            .iter()
+            .cac()
             .filter(|(_, d)| d.lay("Tên chủ").is_some())
-            .map(|(m, _)| m.as_ref())
+            .map(|(m, _)| m)
             .collect();
         let ds = nhuong(bd::danh_sach_quy_chu(
             &dl.gd1.tat_ca(),
@@ -1320,11 +1319,11 @@ pub async fn can_quy_chu(yc: &YeuCau<'_>) -> Kq<Vec<u8>> {
             _ => V::from(""),
         };
         let mut kst: Vec<(&str, &J)> = Vec::new();
-        for (khoa, r) in &dl.gd1.ds {
-            if ma_bd.contains(khoa.as_ref()) || nhuong(bd::ngoai_pham_vi(&r.v(), &V::Chu(dl.tdp.clone())))? {
+        for (khoa, r) in dl.gd1.cac() {
+            if ma_bd.contains(khoa) || nhuong(bd::ngoai_pham_vi(&r.v(), &V::Chu(dl.tdp.clone())))? {
                 continue;
             }
-            kst.push((khoa.as_ref(), r));
+            kst.push((khoa, r));
         }
         kst.sort_by(|a, b| khoa_sap(a.0).cmp(&khoa_sap(b.0)));
         let khong_so_thua: Vec<V> = kst
@@ -1470,13 +1469,8 @@ fn ten_j<'a>(d: Option<&'a J>, k: &str) -> loi::Kq<&'a str> {
 
 /// bd::thua_tim trên dữ liệu ghép đã nhớ (không đổi cả Bước 1 sang V): thửa Bước 1 rồi thửa ngoài danh sách có trong bảng cập nhật.
 fn thua_tim(dl: &DuLieu) -> impl Iterator<Item = loi::Kq<bd::ThuaTim<'_, Option<&J>>>> {
-    let ngoai = dl
-        .cap_nhat
-        .ds
-        .iter()
-        .filter(|(k, _)| !dl.gd1.co(k))
-        .map(|(k, _)| (k.as_ref(), None));
-    let cac = dl.gd1.ds.iter().map(|(k, r)| (k.as_ref(), Some(r)));
+    let ngoai = dl.cap_nhat.cac().filter(|(k, _)| !dl.gd1.co(k)).map(|(k, _)| (k, None));
+    let cac = dl.gd1.cac().map(|(k, r)| (k, Some(r)));
     cac.chain(ngoai).map(move |(ma, r)| {
         if let Some(r) = r
             && !matches!(r, J::Tu(_))
