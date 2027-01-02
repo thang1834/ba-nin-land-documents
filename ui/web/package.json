@@ -28,7 +28,7 @@
     "@iconify/vue": "5.0.6",
     "@nuxt/ui": "4.13.3",
     "@tanstack/charts": "1.6.1",
-    "@tanstack/vue-table": "8.21.3",
+    "@tanstack/vue-table": "9.3.8",
     "leaflet": "1.9.4",
     "markdown-it": "15.2.1",
     "sortablejs": "1.15.7",
