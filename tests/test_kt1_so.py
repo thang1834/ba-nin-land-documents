@@ -559,6 +559,44 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
     assert kt1.read_kt1_csv(
         header + "GET /api/v1/quan-tri/so-do,2026-12-17,kiem_soat,1,0,0\n"
     ) == {"GET /api/v1/quan-tri/so-do": {"2026-12-17": (1, 0, 0)}}
+    # Ô đếm vượt trần bigint bị nhận lặng lẽ trước đây: mọi cột đếm của
+    # kt1_so_ngay (migration 0010) và so_do_tuyen (migration 0007) đều
+    # là bigint Postgres nên bản xuất thật không thể chứa số lớn hơn
+    # 9223372036854775807 — một ô so_khop như vậy đủ thổi gate ĐẠT từ
+    # CSV gộp sai nguồn, còn chuỗi chữ số rất dài làm int() ném
+    # ValueError trần của Python. Kể cả ở hàng `that` của suc-khoe và
+    # ở CSV đối chiếu; đúng trần bigint vẫn là số hợp lệ về hình dạng.
+    over_bigint = "9223372036854775808"
+    for broken in (
+        f"GET /api/v1/suc-khoe,2026-12-14,kiem_soat,{over_bigint},0,0\n",
+        f"GET /api/v1/suc-khoe,2026-12-17,that,{over_bigint},0,0\n",
+        "GET /api/v1/suc-khoe,2026-12-14,kiem_soat," + "9" * 5000 + ",0,0\n",
+        f"GET /api/v1/suc-khoe,2026-12-14,kiem_soat,7,{over_bigint},0\n",
+    ):
+        with pytest.raises(ValueError, match="vượt trần bigint"):
+            kt1.read_kt1_csv(header + clean_rows + broken)
+    for broken in (
+        f"tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,{over_bigint},0\n",
+        f"tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,980,{over_bigint}\n",
+    ):
+        with pytest.raises(ValueError, match="vượt trần bigint"):
+            kt1.read_request_counts_csv(broken)
+    assert kt1.read_request_counts_csv(
+        "tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,9223372036854775807,0\n"
+    ) == {"GET /api/v1/suc-khoe": 9223372036854775807}
+    # Lỗi cấu trúc CSV của thư viện (trường dài quá giới hạn 128 KiB ở
+    # hàng đếm hay hàng tiêu đề) trước đây thoát ra thành csv.Error —
+    # traceback và mã thoát khác 2 thay vì từ chối CSV hỏng như mọi
+    # trường hợp trên, ở cả hai khuôn.
+    huge_field = "9" * 200_000
+    with pytest.raises(ValueError, match="hỏng cấu trúc"):
+        kt1.read_kt1_csv(
+            header + f"GET /api/v1/suc-khoe,2026-12-17,kiem_soat,{huge_field},0,0\n"
+        )
+    with pytest.raises(ValueError, match="hỏng cấu trúc"):
+        kt1.read_request_counts_csv(f"tuyen,so_yeu_cau\nGET /api/v1/suc-khoe,{huge_field}\n")
+    with pytest.raises(ValueError, match="hỏng cấu trúc"):
+        kt1.read_kt1_csv(huge_field + ",ngay,nguon,so_khop,so_lech,so_5xx\n")
     # Ca hợp lệ cũ giữ nguyên: tiêu đề đủ cột mà chưa có hàng nào là
     # dict rỗng thật, dòng trống/hàng toàn ô trống cuối tệp vẫn bỏ qua.
     assert kt1.read_kt1_csv(header) == {}
