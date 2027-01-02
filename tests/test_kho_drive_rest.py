@@ -18,15 +18,20 @@ class Resp:
     def __init__(self, status=200, body=None, headers=None, content=b'', dut_sau=None):
         self.status_code, self._body, self._content, self._dut_sau = status, body, content, dut_sau
         self.headers = CaseInsensitiveDict(headers or {})
+        self.da_dong = False
 
     @property
     def text(self):
-        return json.dumps(self._body) if self._body is not None else ''
+        if self._body is not None:
+            return json.dumps(self._body)
+        return self._content.decode('utf-8', 'replace') if self._content else ''
 
     def json(self):
-        if self._body is None:
-            raise ValueError('không có JSON')
-        return self._body
+        if self._body is not None:
+            return self._body
+        if self._content:
+            return json.loads(self._content)
+        raise ValueError('không có JSON')
 
     def iter_content(self, n):
         if self._dut_sau is not None:
@@ -36,7 +41,7 @@ class Resp:
             yield self._content[i:i + n]
 
     def close(self):
-        pass
+        self.da_dong = True
 
 
 class Phien:
@@ -174,6 +179,50 @@ def test_files_list_lat_trang():
     assert [f['id'] for f in dr.files_list("'goc' in parents")] == ['1', '2']
 
 
+def test_than_json_dung_tran_16mib_doc_tron_du_content_length_khai_nho():
+    # #1029: thân JSON đúng trần đọc trọn như cũ; đếm byte thực, Content-Length khai nhỏ không nới / không chặn
+    assert drive_rest.RESPONSE_BODY_CAP == 16 * 1024 * 1024
+    than = b'{"x":"' + b'a' * (drive_rest.RESPONSE_BODY_CAP - 8) + b'"}'
+    resp = Resp(200, content=than, headers={'Content-Length': '1'})
+    dr, _ = drive(lambda m, u, kw: resp)
+    assert len(dr.files_get('x')['x']) == drive_rest.RESPONSE_BODY_CAP - 8
+    assert dr.session.goi[0][2]['stream'] is True and resp.da_dong
+
+
+@pytest.mark.parametrize('status', [200, 503])
+def test_than_json_vuot_tran_16mib_bi_chan_khong_thu_lai(status):
+    # #1029: vượt trần (kể cả thân lỗi 503 vốn thử lại) → ResponseBodyTooLarge ngay, một lời gọi, không ngủ thử lại
+    resp = Resp(status, content=b'x' * (drive_rest.RESPONSE_BODY_CAP + 1), headers={'Content-Length': '1'})
+    dr, ngu = drive(lambda m, u, kw: resp)
+    with pytest.raises(drive_rest.ResponseBodyTooLarge, match='16 MiB'):
+        dr.files_get('x')
+    assert len(dr.session.goi) == 1 and ngu == [] and resp.da_dong
+
+
+def test_dut_giua_than_json_thu_lai_nhu_loi_mang():
+    # Đọc thân theo khúc có trần: đứt giữa thân (ChunkedEncodingError) vẫn thử lại như lỗi mạng lúc gửi yêu cầu
+    tra = iter([Resp(200, content=b'{"id":"F1"}', dut_sau=2), Resp(200, content=b'{"id":"F1"}')])
+    dr, ngu = drive(lambda m, u, kw: next(tra))
+    assert dr.files_get('F1') == {'id': 'F1'}
+    assert len(dr.session.goi) == 2 and len(ngu) == 1
+
+
+def test_tai_noi_dung_file_stream_khong_qua_tran_json(tmp_path, monkeypatch):
+    # Trần chỉ cho thân JSON / lỗi đọc vào RAM: nội dung file tải về (stream, ghi thẳng ra đĩa) lớn hơn trần vẫn tải trọn;
+    # thân lỗi của lượt tải đó vẫn bị chặn bởi trần
+    monkeypatch.setattr(drive_rest, 'RESPONSE_BODY_CAP', 1024)
+    du_lieu = os.urandom(5000)
+    dr, _ = drive(lambda m, u, kw: Resp(200, {'version': '1', 'md5Checksum': 'x'}) if 'fields' in (kw.get('params') or {}) else Resp(200, content=du_lieu))
+    dich = tmp_path / 'lon.bin'
+    dr.download('F1', dich)
+    assert dich.read_bytes() == du_lieu
+    dr, ngu = drive(lambda m, u, kw: Resp(200, {'version': '1', 'md5Checksum': 'x'}) if 'fields' in (kw.get('params') or {})
+                    else Resp(503, content=b'x' * 1025))
+    with pytest.raises(drive_rest.ResponseBodyTooLarge, match='trần'):
+        dr.download('F1', tmp_path / 'loi.bin')
+    assert ngu == [] and not (tmp_path / 'loi.bin').exists()
+
+
 # ---------- tải lên ----------
 
 def test_tai_len_mot_lan_multipart(tmp_path):
@@ -261,6 +310,25 @@ def test_tai_len_noi_tiep_phien_cu_het_han_lam_lai(tmp_path, khoi_nho):
     assert dr.upload(f, {'name': f.name}, file_id='FX', resume_uri='https://upload.test/cu')['id'] == 'FX'
     assert bytes(may.nhan['https://upload.test/phien1']) == du_lieu
     assert any(g[0] == 'PATCH' and g[1].endswith('/upload/drive/v3/files/FX') for g in dr.session.goi)
+
+
+def test_than_json_tai_len_noi_tiep_vuot_tran_bi_chan(tmp_path, khoi_nho, monkeypatch):
+    # #1029: đường tải lên nối tiếp không qua _call (hỏi vị trí, gửi khối) cũng đọc thân JSON / lỗi có trần
+    monkeypatch.setattr(drive_rest, 'RESPONSE_BODY_CAP', 1024)
+    dr, ngu = drive(lambda m, u, kw: Resp(200, content=b'x' * 1025))
+    with pytest.raises(drive_rest.ResponseBodyTooLarge, match='trần'):
+        dr._query_position('https://upload.test/phien', 10)
+    assert ngu == []
+
+    def xu_ly(m, u, kw):
+        if kw.get('params', {}).get('uploadType') == 'resumable':
+            return Resp(200, {}, {'Location': 'https://upload.test/phien1'})
+        return Resp(200, content=b'x' * 1025)
+    f = tmp_path / 'lon.png'
+    f.write_bytes(os.urandom(200 * 1024))
+    dr, _ = drive(xu_ly)
+    with pytest.raises(drive_rest.ResponseBodyTooLarge, match='trần'):
+        dr.upload(f, {'name': f.name})
 
 
 # ---------- tải về ----------
