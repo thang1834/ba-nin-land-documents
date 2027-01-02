@@ -211,16 +211,16 @@ pub fn so_buoc_1(trang: &[Trang]) -> Kq<Vec<u8>> {
         for (&(r, c), (chu_gc, tac_gia)) in &t.ghi_chu {
             xl(ws.them_ghi_chu(so_u32(r)?, so_u32(c)?, chu_gc, tac_gia))?;
         }
-        for m in &t.to_mau {
+        for (o, cong_thuc, mau_nen, mau_chu) in t.dinh_dang_dieu_kien() {
             let phong = Phong {
-                mau: Some(mau(&m.chu)?),
+                mau: Some(mau(mau_chu)?),
                 ..Phong::default()
             };
             let nen = Nen {
-                mau: mau(&m.nen)?,
+                mau: mau(mau_nen)?,
                 mau_sau: None,
             };
-            xl(ws.them_dieu_kien(k, &m.o, "equal", &m.cong_thuc, (Some(&phong), Some(&nen))))?;
+            xl(ws.them_dieu_kien(k, o, "equal", cong_thuc, (Some(&phong), Some(&nen))))?;
         }
         if let Some(trang_thai) = t.trang_thai() {
             xl(so.dat_trang_thai(i, trang_thai))?;
