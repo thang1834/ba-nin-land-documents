@@ -196,14 +196,20 @@ def test_cap_nhat_drive_gop_header_content_type_va_authorization():
     class PhanHoi:
         status_code = 200
 
-        def json(self):
-            return {'modifiedTime': '2026-12-22T02:35:00Z', 'md5Checksum': 'abc'}
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def iter_bytes(self, _co):
+            yield b'{"modifiedTime": "2026-12-22T02:35:00Z", "md5Checksum": "abc"}'
 
     class HttpGia:
         def __init__(self):
             self.loi_goi = None
 
-        def request(self, method, url, **kw):
+        def stream(self, method, url, **kw):
             self.loi_goi = (method, url, kw)
             return PhanHoi()
 
@@ -217,3 +223,94 @@ def test_cap_nhat_drive_gop_header_content_type_va_authorization():
     assert kw['headers'] == {'Content-Type': DB.MIME_XLSX, 'Authorization': 'Bearer token-gia'}
     assert kw['content'] == b'noi-dung-xlsx'
     assert kw['params']['uploadType'] == 'media'
+
+
+class _PhanHoiStream:
+    """Phản hồi stream giả: đếm khúc đã bị đọc để chứng minh dừng sớm khi vượt trần (#1029)."""
+
+    def __init__(self, khuc, status_code=200):
+        self.khuc, self.status_code, self.da_doc = khuc, status_code, 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def iter_bytes(self, _co):
+        for k in self.khuc:
+            self.da_doc += 1
+            yield k
+
+
+class _HttpStream:
+    def __init__(self, phan_hoi):
+        self.phan_hoi = phan_hoi
+
+    def stream(self, method, url, **kw):
+        return self.phan_hoi
+
+
+def _drive_stream(phan_hoi):
+    import time
+    drive = DB.DriveServiceAccount(http=_HttpStream(phan_hoi))
+    drive._token, drive._expired = 'token-gia', time.time() + 3600
+    return drive
+
+
+def test_drive_sheet_vuot_tran_bi_chan_va_dung_doc_som_1029(monkeypatch):
+    # #1029: sheet tải về đếm byte thực theo khúc (không xét Content-Length) — vượt trần là SyncError 502
+    # và không đọc nốt phần còn lại; đúng trần thì tải trọn như cũ.
+    monkeypatch.setattr(DB, 'DRIVE_SHEET_BODY_CAP', 2 * 1024 * 1024)
+    phinh = _PhanHoiStream([b'x' * 1024 * 1024] * 10)
+    with pytest.raises(DB.SyncError) as e:
+        _drive_stream(phinh).download('file-gia')
+    assert e.value.status == 502 and 'vượt trần 2 MiB' in e.value.message and '#1029' in e.value.message
+    assert phinh.da_doc == 3                       # dừng ngay khúc vượt trần, 7 khúc sau không đọc
+    vua = _PhanHoiStream([b'x' * 1024 * 1024] * 2)
+    assert _drive_stream(vua).download('file-gia') == b'x' * 2 * 1024 * 1024
+
+
+def test_drive_json_vuot_tran_bi_chan_1029(monkeypatch):
+    # #1029: JSON siêu dữ liệu Drive (info/update) trần 16 MiB như TRAN_THAN bản Rust; đúng trần đọc trọn.
+    monkeypatch.setattr(DB, 'DRIVE_JSON_BODY_CAP', 2 * 1024 * 1024)
+    than_vua = b'{"a": "' + b'x' * (2 * 1024 * 1024 - 9) + b'"}'
+    assert len(than_vua) == 2 * 1024 * 1024
+    assert _drive_stream(_PhanHoiStream([than_vua])).info('file-gia')['a'] == 'x' * (2 * 1024 * 1024 - 9)
+    phinh = _PhanHoiStream([than_vua, b'x'])
+    with pytest.raises(DB.SyncError) as e:
+        _drive_stream(phinh).info('file-gia')
+    assert e.value.status == 502 and 'vượt trần 2 MiB' in e.value.message
+
+
+def test_drive_loi_http_khong_doc_than_1029():
+    # #1029: mã lỗi xét trước khi đọc thân — thân lỗi phình không vào RAM, câu lỗi giữ nguyên như cũ.
+    loi = _PhanHoiStream([b'x' * 1024 * 1024] * 10, status_code=500)
+    with pytest.raises(DB.SyncError) as e:
+        _drive_stream(loi).download('file-gia')
+    assert e.value.status == 502 and 'Drive trả lỗi 500' in e.value.message and loi.da_doc == 0
+    cam = _PhanHoiStream([b'x'], status_code=403)
+    with pytest.raises(DB.SyncError) as e:
+        _drive_stream(cam).info('file-gia')
+    assert e.value.status == 403 and 'Editor' in e.value.message and cam.da_doc == 0
+
+
+def test_drive_token_vuot_tran_bi_chan_1029(monkeypatch, tmp_path):
+    # #1029: thân token OAuth cũng đọc có trần JSON — token thật chỉ vài trăm byte.
+    pytest.importorskip('cryptography')
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    khoa = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    pem = khoa.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                             serialization.NoEncryption()).decode()
+    tep_khoa = tmp_path / 'khoa.json'
+    tep_khoa.write_text(json.dumps({'client_email': 'sa@example.invalid', 'private_key': pem}), encoding='utf-8')
+    monkeypatch.setattr(DB, 'DRIVE_JSON_BODY_CAP', 1024 * 1024)
+    phinh = _PhanHoiStream([b'{"access_token": "' + b'x' * 1024 * 1024 + b'"}'])
+    drive = DB.DriveServiceAccount(path_key=str(tep_khoa), http=_HttpStream(phinh))
+    with pytest.raises(DB.SyncError) as e:
+        drive._get_token()
+    assert e.value.status == 502 and 'thân token vượt trần 1 MiB' in e.value.message
+    vua = _PhanHoiStream([b'{"access_token": "tok-gia", "expires_in": 3600}'])
+    drive = DB.DriveServiceAccount(path_key=str(tep_khoa), http=_HttpStream(vua))
+    assert drive._get_token() == 'tok-gia'
