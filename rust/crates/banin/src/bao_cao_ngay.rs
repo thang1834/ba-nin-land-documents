@@ -606,7 +606,14 @@ fn chay_mot(c: &CauHinh, ng: &NguonMay, tinh: bool, in_ra: &mut dyn FnMut(&str),
     let tu_dem_cu = ng.tu_dem_cu()?;
     let mut m: Mh = bang_xlsx::mo_hinh(&mut ng.mo_bao_cao()?, false)?;
     sheet_tong(&m)?;
-    let kq = dien_bao_cao(&mut m, ngay, &sl.tdp, tu_dem_cu.as_ref(), Some(&sl.phan_khai))?;
+    let kq = dien_bao_cao(
+        &mut m,
+        ngay,
+        &sl.tdp,
+        tu_dem_cu.as_ref(),
+        Some(&sl.phan_khai),
+        c.cap_xa(&ng.dia_ban),
+    )?;
     let mut canh_bao = sl.canh_bao.clone();
     canh_bao.extend(kq.canh_bao.iter().cloned());
     dung_sheet_dia_ban(
