@@ -48,7 +48,11 @@ và mọi tham chiếu một ô tới sheet nguồn trong công thức Trạng t
 thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — dải ô/cột/dòng của INDEX/MATCH/VLOOKUP ở đúng sheet chứa thửa
 không bị kết luận dòng/cột theo kiểm này, nhưng dải trỏ sheet nguồn khác (vd thửa ở Đất NN mà
 `=INDEX('Đất ở'!C:C,ROW())`, kể cả dải guard MATCH hay đi kèm ô đúng, và Tờ thửa INDEX dải sai
-sheet) cũng chặn vì giá trị theo sheet không chứa thửa, tham chiếu phụ cùng sheet + cùng dòng của thửa đi kèm ô đúng như guard
+sheet) cũng chặn vì giá trị theo sheet không chứa thửa; tham chiếu sheet nguồn của tệp ngoài giả danh
+(vd `='[TDP_khac.xlsx]Đất NN'!C4`, kể cả dải INDEX hay đi kèm ô đúng, và Tờ thửa cặp đúng kèm tham
+chiếu tệp ngoài) cũng chặn `lookup_sai_dong_cot` vì giá trị theo tệp khác — cảnh báo không trỏ nguồn
+xét đúng tên sheet được tham chiếu nên sheet giống tên nguồn (`'Đất NN cũ'!C4`) hay sheet phụ tệp
+ngoài cũng bị cảnh báo như sheet phụ trong tệp, tham chiếu phụ cùng sheet + cùng dòng của thửa đi kèm ô đúng như guard
 mã `=IF('Đất NN'!A4=A4,'Đất NN'!C4,"")` được phép), và tham chiếu một ô ngay trong Chi tiết ở các
 cột đó sai dòng của thửa (vd ô đúng kèm `&C5`, `='Chi tiết'!C5`) hay tự tham chiếu chính ô lookup
 cũng chặn `lookup_sai_dong_cot` (guard cùng dòng ở cột khác của Chi tiết, trỏ sheet phụ như Quy chủ
