@@ -2833,6 +2833,8 @@ describe('bản đồ + biểu đồ tối (#1047)', () => {
     // Hộp kéo phóng Shift+kéo (boxZoom mặc định bật) theo token chữ bản đồ/nền bật, không giữ
     // viền chấm xanh + nền trắng mờ mặc định của Leaflet ở chế độ tối.
     expect(banDoCss).toContain('.gtdd-ban-do .leaflet-zoom-box { border: var(--gtdd-khoang-2) dotted var(--gtdd-chu-ban-do); background: var(--gtdd-nen-bat); }')
+    // Vệt chạm link bản đồ theo token nền bật, không giữ vệt xanh rgba(51,181,229,.4) của Leaflet.
+    expect(banDoCss).toContain('.gtdd-ban-do a { -webkit-tap-highlight-color: var(--gtdd-nen-bat); }')
     expect(banDoCss.split('/* In tờ')[1]).toContain('background: var(--gtdd-nen-giay)')
   })
 

@@ -187,6 +187,10 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: va
    viền chấm xanh + nền trắng mờ — ở tối nền trắng chói trên ảnh nền giảm sáng, không theo token nào.
    Viền/nền theo token chữ bản đồ + nền bật (cả hai token tự đổi sáng/tối) như nút nổi đang bật. */
 .gtdd-ban-do .leaflet-zoom-box { border: var(--gtdd-khoang-2) dotted var(--gtdd-chu-ban-do); background: var(--gtdd-nen-bat); }
+/* Vệt chạm link bản đồ (#1047): Leaflet đặt -webkit-tap-highlight-color xanh rgba(51,181,229,.4)
+   thẳng lên .leaflet-container a (nút nổi + link ghi nguồn) nên vệt token ở html,body (main.css)
+   không kế thừa tới; khai lại cùng token nền bật, ban-do.css nạp sau leaflet.css nên thắng. */
+.gtdd-ban-do a { -webkit-tap-highlight-color: var(--gtdd-nen-bat); }
 
 /* In tờ (in-to.ts): trang in dựng ngoài màn hình; lúc in ẩn mọi thứ khác của trang, chỉ còn nó */
 #in-ban-do { position: fixed; left: var(--gtdd-khoang-am-3000-mm); top: var(--gtdd-khoang-0); box-sizing: border-box; overflow: hidden; background: var(--gtdd-nen-giay); color: var(--gtdd-den);

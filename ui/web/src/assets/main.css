@@ -1813,6 +1813,11 @@ html, body {
      hệ thống, không theo sáng/tối chọn tay của trang. */
   accent-color: var(--gtdd-chinh);
   caret-color: var(--gtdd-chinh);
+  /* Vệt chạm trên màn cảm ứng (#1047): mặc định trình duyệt lóe xanh/xám hệ thống khi chạm nút/link,
+     không theo sáng/tối chọn tay; dùng token nền bật (đen mờ ở sáng, trắng mờ ở tối) như nút nổi
+     bản đồ đang bật. Thuộc tính này kế thừa xuống mọi phần tử; link trong bản đồ khai riêng ở
+     ban-do.css vì Leaflet đặt vệt xanh rgba(51,181,229,.4) thẳng lên thẻ a. */
+  -webkit-tap-highlight-color: var(--gtdd-nen-bat);
 }
 
 /* Bôi đen chọn chữ (#1047): nền vùng chọn của lưới (--gtdd-nen-vung-chon, có bản tối ở khối .dark)
