@@ -14,10 +14,13 @@ qua Pull Request). Kho này áp dụng như sau:
    (`rust`, `python`, `ui`, `documentation`, `ci`, `map`, `vbdlis`;
    chạy `pull_request` chỉ PR cùng repo vì repo public bị GitHub chặn
    `pull_request_target` mặc định — `startup_failure`).
-3. **Kiểm nhanh**: job chọn test chạy hosted (`ubuntu-latest`); có test
-   phải chạy thì job trên máy chạy riêng chạy phần đã chọn, selector rỗng
-   (PR docs/changelog) thì cổng xanh hosted, không chờ máy chạy riêng
-   (#1347 lát 3). *Tự động hoá sau CI* (job `bao`) comment kết quả vào PR.
+3. **Kiểm nhanh**: cả ba job chạy GitHub-hosted — chọn test
+   (`ubuntu-latest`), chạy phần đã chọn (`windows-latest`), cổng
+   *Kiểm nhanh phần thay đổi* (`ubuntu-latest`, check bắt buộc của
+   Protect main); selector rỗng (PR chỉ docs) thì cổng xanh hosted,
+   không chờ máy chạy riêng `may-chinh` (máy đó chỉ còn job Excel COM
+   thật của Kiểm tổng). *Tự động hoá sau CI* (job `bao`) comment kết
+   quả vào PR.
 4. **Kiểm nhanh xanh + branch chứa `main` mới nhất** → *Tự động hoá sau CI*
    (job `gop`) gộp
    (merge commit, không xoá branch). Branch bị `main` bỏ lại thì
@@ -57,7 +60,8 @@ Quy tắc đồng bộ:
   tái diễn thì comment vào issue cũ (job `flake` của *Tự động hoá sau CI* hỗ trợ mẫu đã biết).
 - Nâng bản phụ thuộc: Dependabot mở PR hằng tháng (chờ bản đủ 7 ngày tuổi),
   người duyệt gộp — không tự gộp. Quét bảo mật hằng tuần: workflow *Quét bảo mật*
-  (gitleaks, cargo/pip/npm audit, Semgrep; CodeQL cần GitHub Advanced Security
-  cho repo private nên không dùng).
+  (gitleaks, cargo/pip/npm audit, Semgrep) và *CodeQL tuần* (`codeql.yml`,
+  5 ngôn ngữ, lịch tuần + bấm tay, chạy thêm trước deploy — không chạy mỗi PR;
+  kho public từ 20/12/2026 nên CodeQL dùng được, #1347).
 - Không đẩy thẳng `main` trừ file workflow/cấu hình CI khi cần hiệu lực ngay
   (workflow chỉ chạy khi nằm trên branch mặc định) — và ghi rõ trong commit.
