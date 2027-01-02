@@ -38,7 +38,12 @@ hay ô đúng kèm `&#REF!` — ô/dòng/cột đích đã bị xoá, giá trị
 nhắc tên sheet nguồn; chữ `#REF!` nằm trong chuỗi ký tự của công thức thì không tính), không chứa hằng
 lỗi khác ngoài chuỗi ký tự (`lookup_loi_cong_thuc`: `#VALUE!`/`#DIV/0!`/`#NAME?`/`#N/A`…, kể cả đi kèm
 ô nguồn đúng như `='Đất NN'!P6&#VALUE!` hay nằm trong nhánh IF — giá trị lookup thành lỗi đó chứ không
-theo sheet nguồn; chữ lỗi nằm trong chuỗi ký tự thì không tính) và không phải công
+theo sheet nguồn; chữ lỗi nằm trong chuỗi ký tự thì không tính), không dùng tham chiếu động
+`OFFSET`/`INDIRECT` (`lookup_tham_chieu_dong`, vd `=OFFSET('Đất NN'!C4,1,0)` neo đúng ô của thửa nhưng
+giá trị là thửa dòng dưới, ô đúng kèm `&INDIRECT("P6")`, hay `=INDIRECT("'Đất NN'!Q6")` đích hiện đúng
+— đích không kiểm chứng được theo khuôn tham chiếu trực tiếp, `INDIRECT` chuỗi còn không theo chèn
+dòng/đổi tên sheet; INDEX/MATCH theo mã ở đúng sheet chứa thửa và chữ `OFFSET(`/`INDIRECT(` trong
+chuỗi ký tự vẫn như cũ) và không phải công
 thức chỉ gồm hằng số (`lookup_hang_so`, vd `="đã thu đơn"`, `=""`,
 `="328"&"_"&"1"`, kể cả bọc hàm không chứa tham chiếu ô/sheet nào ngoài chuỗi ký tự như
 `=IF(TRUE,"đã thu đơn","")` — gõ trực tiếp trá hình, nguồn đổi là Chi tiết lệch lặng lẽ; định danh

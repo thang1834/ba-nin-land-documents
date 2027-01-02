@@ -43,6 +43,12 @@ chuỗi ký tự (`#VALUE!`, `#DIV/0!`, `#NAME?`, `#N/A`, `#NUM!`, `#NULL!`, `#E
 chặn `lookup_loi_cong_thuc` kể cả khi đi kèm ô nguồn đúng (`='Đất NN'!P6&#VALUE!`) hay nằm trong
 nhánh IF: giá trị lookup thành lỗi đó chứ không theo sheet nguồn; chữ lỗi nằm trong chuỗi ký tự
 (vd so sánh `="...#VALUE!..."`) thì không tính.
+Tham chiếu động `OFFSET`/`INDIRECT` trong công thức lookup cũng là lỗi chặn
+`lookup_tham_chieu_dong`, kể cả đích hiện đúng hay đi kèm ô nguồn đúng: `=OFFSET('Đất NN'!C4,1,0)`
+neo đúng ô của thửa nhưng giá trị lặng lẽ là thửa dòng dưới (kiểm sai ô chỉ thấy ô neo), còn
+`INDIRECT` theo chuỗi ký tự không theo chèn dòng/đổi tên sheet và đích không kiểm chứng được theo
+khuôn tham chiếu trực tiếp — sửa thành tham chiếu trực tiếp đúng ô của thửa (INDEX/MATCH theo mã
+ở đúng sheet chứa thửa vẫn như cũ, chữ `OFFSET(`/`INDIRECT(` trong chuỗi ký tự không tính).
 """
 
 import hashlib
@@ -131,6 +137,14 @@ EXPLANATION = {
                              '#NUM!, #NULL!, #ERROR!…) ngoài chuỗi ký tự, kể cả đi kèm ô nguồn đúng hay '
                              'nằm trong nhánh IF — giá trị lookup thành lỗi đó chứ không theo sheet nguồn.',
                              'Đặt lại công thức lookup trỏ đúng ô của thửa ở sheet nguồn, xóa hằng lỗi.'),
+    'lookup_tham_chieu_dong': ('Công thức lookup ở Chi tiết dùng tham chiếu động OFFSET/INDIRECT '
+                               '(vd =OFFSET(\'Đất NN\'!C4,1,0) neo đúng ô của thửa nhưng giá trị là thửa '
+                               'dòng dưới, =INDIRECT("\'Đất NN\'!Q6") đích theo chuỗi ký tự, kể cả đi kèm '
+                               'ô nguồn đúng) — đích không kiểm chứng được theo khuôn tham chiếu trực tiếp, '
+                               'INDIRECT chuỗi còn không theo chèn dòng/đổi tên sheet nên Trạng thái/Ghi chú/'
+                               'In lại/Tờ thửa lặng lẽ theo thửa khác.',
+                               'Đặt lại công thức lookup tham chiếu trực tiếp đúng ô của thửa ở sheet nguồn '
+                               '(Tờ thửa ghép cặp tờ/thửa 2 cấp cùng dòng), không dùng OFFSET/INDIRECT.'),
     'ngoai_danh_muc': ('Giá trị Trạng thái / In lại ngoài danh mục cho phép.',
                        'Sửa giá trị về đúng danh mục.'),
     'dien_tich_hong': ('Diện tích không phải số dương hữu hạn (kể cả chữ inf/nan hay số tràn thành vô cực).',
@@ -261,6 +275,23 @@ def _has_error_literal(value):
         return False
     formula = _QUOTED_SHEET.sub("''", _STRING_LITERAL.sub('""', value))
     return bool(_ERROR_LITERAL_KNOWN.search(formula))
+
+
+# Tham chiếu động OFFSET/INDIRECT trong công thức lookup: =OFFSET('Đất NN'!C4,1,0) neo đúng ô của
+# thửa nên kiểm sai ô không kết luận, nhưng giá trị là thửa dòng dưới; ô đúng kèm &INDIRECT("P6")
+# cũng lọt, còn =INDIRECT("'Đất NN'!Q6") đích đúng lại bị xếp nhầm hằng số. Đích của hai hàm này
+# không kiểm chứng được theo khuôn tham chiếu trực tiếp của TDP (INDIRECT chuỗi không theo chèn
+# dòng/đổi tên sheet) nên chặn cả khi đích hiện đúng — INDEX/MATCH theo mã ở đúng sheet chứa thửa
+# tự khớp mã nên giữ như cũ. Chỉ tính tên hàm ngoài chuỗi ký tự và ngoài tên sheet trong ngoặc đơn
+# (so sánh với chữ "OFFSET(" trong chuỗi, hay sheet tên chứa OFFSET(, là hợp lệ).
+_DYNAMIC_REF = re.compile(r'(?<![\w$.])(?:OFFSET|INDIRECT)\s*\(', re.IGNORECASE)
+
+
+def _has_dynamic_ref(value):
+    if not isinstance(value, str) or not value.startswith('='):
+        return False
+    formula = _QUOTED_SHEET.sub("''", _STRING_LITERAL.sub('""', value))
+    return bool(_DYNAMIC_REF.search(formula))
 
 
 # Tham chiếu một ô tới sheet nguồn trong công thức lookup, không chỉ dạng trần ='Đất NN'!C4:
@@ -410,7 +441,8 @@ def _ma_lookup_wrong(formula, detail_columns, detail_row, source_name, source_co
     Tham chiếu một ô ở Chi tiết/sheet nguồn sai dòng của thửa luôn sai, kể cả đi kèm cặp đúng
     (như guard sai dòng ở các cột lookup khác). Đủ một bộ đúng (cặp 2 cấp Chi tiết, cặp 2 cấp
     nguồn, hoặc ô Tờ thửa nguồn) thì tham chiếu phụ cùng dòng được phép (guard). Chưa đủ bộ đúng
-    mà công thức còn dải ô/named range/INDIRECT/OFFSET có thể cấp nửa còn lại thì không kết luận
+    mà công thức còn dải ô/named range có thể cấp nửa còn lại thì không kết luận
+    (OFFSET/INDIRECT đã chặn riêng lookup_tham_chieu_dong trước khi tới kiểm này)
     (như dải INDEX/MATCH ở các cột khác); còn lại là ghép thiếu nửa — nửa hằng số, trùng cột,
     cặp 3 cấp hay trỏ sheet khác — đều chặn.
     """
@@ -419,7 +451,7 @@ def _ma_lookup_wrong(formula, detail_columns, detail_row, source_name, source_co
     refs = {('Chi tiết' if sheet is None else sheet, column, row)
             for sheet, column, row in _cell_refs(formula)}
     if not refs:
-        return False                                            # dải ô/named range/INDIRECT: không kết luận
+        return False                                            # dải ô/named range: không kết luận
     if any((sheet == 'Chi tiết' and row != detail_row) or (sheet == source_name and row != source_row)
            for sheet, _column, row in refs):
         return True
@@ -435,8 +467,8 @@ def _ma_lookup_wrong(formula, detail_columns, detail_row, source_name, source_co
     if any(option <= refs for option in complete_options):
         return False
     stripped = _formula_without_strings(formula)
-    if ':' in stripped or re.search(r'\b(?:INDIRECT|OFFSET)\s*\(', stripped, re.IGNORECASE):
-        return False                                            # dải/INDIRECT/OFFSET có thể cấp nửa còn lại
+    if ':' in stripped:
+        return False                                            # dải ô có thể cấp nửa còn lại
     unquoted = _QUOTED_SHEET.sub("''", stripped)
     for match in _IDENTIFIER.finditer(unquoted):
         name = match.group()
@@ -517,7 +549,10 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     cặp tờ-thửa 3 cấp hỏng một nửa, Chi tiết ↔ nguồn lệch tập thửa hay lệch giá trị cột tĩnh, ô lookup Chi tiết
     trống hẳn, gõ trực tiếp, chứa tham chiếu hỏng `#REF!` ngoài chuỗi ký tự (`lookup_ref_hong`, xét trước
     hằng số/sai ô để mỗi ô chỉ một mục lỗi), chứa hằng lỗi khác ngoài chuỗi ký tự (`lookup_loi_cong_thuc`:
-    `#VALUE!`/`#DIV/0!`/`#NAME?`/`#N/A`…, kể cả đi kèm ô nguồn đúng hay nằm trong nhánh IF), công thức hằng số trá hình kể cả bọc hàm không trỏ ô/sheet nào
+    `#VALUE!`/`#DIV/0!`/`#NAME?`/`#N/A`…, kể cả đi kèm ô nguồn đúng hay nằm trong nhánh IF), dùng tham chiếu
+    động `OFFSET`/`INDIRECT` (`lookup_tham_chieu_dong`: neo đúng ô nhưng dịch sang thửa khác, đích theo chuỗi
+    không kiểm chứng được, kể cả đích hiện đúng hay đi kèm ô nguồn đúng; INDEX/MATCH theo mã ở đúng sheet
+    chứa thửa vẫn như cũ), công thức hằng số trá hình kể cả bọc hàm không trỏ ô/sheet nào
     (`lookup_hang_so`) hoặc chứa tham chiếu một ô sai sheet/cột/dòng của thửa kể cả bọc hàm/nối chuỗi
     (`lookup_sai_dong_cot` — Trạng thái/Ghi chú/In lại trỏ sai ô nguồn, tham chiếu sheet nguồn của
     tệp ngoài giả danh (`'[TDP_khac.xlsx]Đất NN'!C4`) kể cả dải/đi kèm ô đúng, hoặc tham chiếu ngay trong
@@ -586,7 +621,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     # Công thức lookup (trừ Tờ thửa, vốn ghép ngay trong Chi tiết) không nhắc sheet nguồn nào thì cảnh báo:
     # dấu hiệu trỏ nhầm sheet/dòng khiến Trạng thái/Ghi chú/In lại lặng lẽ sai — chỉ cảnh báo vì công thức
     # hợp lệ vẫn có thể trỏ sheet phụ khác (vd Quy chủ).
-    mismatched, typed_directly, lookup_empty, lookup_broken_ref, lookup_error_literal, lookup_constant, lookup_off_source, lookup_wrong_cell = {}, {}, {}, {}, {}, {}, {}, {}
+    mismatched, typed_directly, lookup_empty, lookup_broken_ref, lookup_error_literal, lookup_dynamic, lookup_constant, lookup_off_source, lookup_wrong_cell = {}, {}, {}, {}, {}, {}, {}, {}, {}
     for code in set(detail) & set(source):
         _, source_row = source[code]
         for key in DETAIL_COMPARE_KEYS:
@@ -608,6 +643,11 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
                 # Hằng lỗi khác xét như #REF!: ô đúng kèm &#VALUE! hay #DIV/0! trong nhánh IF vẫn
                 # thành lỗi, còn =#NAME? không phải hằng số trá hình — mỗi ô chỉ một mục lỗi chặn.
                 lookup_error_literal.setdefault(key, []).append(code)
+            elif _has_dynamic_ref(value):
+                # OFFSET/INDIRECT xét trước hằng số/sai ô: neo đúng ô nhưng dịch sang thửa khác thì
+                # kiểm sai ô không thấy, INDIRECT chuỗi đích đúng không phải hằng số trá hình mà là
+                # đích động không kiểm chứng được — mỗi ô chỉ một mục lỗi chặn.
+                lookup_dynamic.setdefault(key, []).append(code)
             elif _is_constant_formula(value):
                 # Hằng số trá hình công thức (kể cả Tờ thửa ="328_1" vốn không bị cảnh báo trỏ nguồn):
                 # chặn như gõ trực tiếp, không hạ xuống cảnh báo lookup_khong_tro_nguon.
@@ -660,6 +700,8 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
         errors.append({'loai': 'lookup_ref_hong', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(lookup_error_literal.items()):
         errors.append({'loai': 'lookup_loi_cong_thuc', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
+    for key, codes in sorted(lookup_dynamic.items()):
+        errors.append({'loai': 'lookup_tham_chieu_dong', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(lookup_constant.items()):
         errors.append({'loai': 'lookup_hang_so', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(lookup_wrong_cell.items()):
