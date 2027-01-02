@@ -220,6 +220,7 @@ fn chay_tach_ca(ca: &J, dm: &DanhMuc) -> Kq<J> {
         theo_cu,
         loc,
         ban_phat_hanh: matches!(ca.lay("ban_phat_hanh"), Some(J::Bool(true))),
+        cap_xa: chu(ca.lay("cap_xa")).unwrap_or_default(),
         thu_muc_ra: if theo_cu { "ra/theo_thon_cu" } else { "ra/theo_thon" }.into(),
     };
     let mut r = Ra::default();

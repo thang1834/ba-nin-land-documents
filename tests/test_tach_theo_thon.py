@@ -79,6 +79,13 @@ def test_tach_theo_thon_to_chung_chua_gan_va_thon_cu(dia_ban_tam, tmp_path, monk
     assert [d['Mã tờ-thửa'] for d in _sheet(thu_muc / 'Tây phân loại đất.xlsx', 'TỔNG HỢP')[1]] == ['2_5', '3_9']
     assert [d['Mã tờ-thửa'] for d in _sheet(dong, 'TỔNG HỢP')[1]] == ['1_1', '1_2']
 
+    for xa_moi, ca in (('Phường P', 'cả phường'), ('Đặc khu P', 'cả đặc khu')):   # dòng Lưu ý cuối theo cấp địa bàn (#1677)
+        cfg.LOCALITY_PATH.write_text(json.dumps({'dia_chi_2_cap': {'xa_moi': xa_moi, 'tinh_moi': 'Tỉnh T'}}, ensure_ascii=False), encoding='utf-8')
+        capsys.readouterr()
+        _chay(monkeypatch, '--tach-theo-thon', '--dot', 'p1')
+        out = capsys.readouterr().out
+        assert f'không cộng các thôn để ra tổng {ca}.' in out and 'tổng cả xã' not in out
+
 
 def test_thon_cu_tach_vao_moi_thon_moi_co_khai(dia_ban_tam, tmp_path, monkeypatch, capsys):
     """Thôn cũ tách (13/11/2026 — Hoàng Lạt cũ: một phần về Vũ Xá, một phần về Hoàng Lạt): thôn cũ khai cùng tên ở hai thôn mới → thửa ở

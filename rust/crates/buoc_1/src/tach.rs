@@ -1,7 +1,7 @@
 //! Tách PHAN_LOAI_DAT.xlsx đã có theo thôn / thôn cũ (tach_theo_thon, chay_tach_theo_thon, ten_file_thon, co_ten_chu).
 
 use loi::Kq;
-use loi::thon::{Nhom, ThonCu, thon_cu_theo_thon_moi, thon_cua_thua, thon_theo_to};
+use loi::thon::{Nhom, ThonCu, chu_ca_xa, thon_cu_theo_thon_moi, thon_cua_thua, thon_theo_to};
 
 use crate::doc::SheetVao;
 use crate::gia::O;
@@ -249,6 +249,8 @@ pub struct VaoTach {
     pub loc: Option<LocChu>,
     /// config.RELEASE (câu cau_khai_dia_ban)
     pub ban_phat_hanh: bool,
+    /// Cấp địa bàn ('Xã' / 'Phường' / 'Đặc khu' / '') — dòng Lưu ý cuối ghi tổng cả xã / cả phường / cả đặc khu (#1677)
+    pub cap_xa: String,
     /// str(thư mục ra): phan_loai/theo_thon hoặc phan_loai/theo_thon_cu
     pub thu_muc_ra: String,
 }
@@ -368,7 +370,8 @@ pub fn chay_tach(v: &VaoTach, dm: &DanhMuc, ra: &mut Ra) -> Kq<(Vec<TepThon>, Op
     ra.in_(&format!("✅ HOÀN THÀNH TÁCH THEO {ten}: {} file", kq.len()));
     ra.in_(&format!("📁 Kết quả: {}", v.thu_muc_ra));
     ra.in_(&format!(
-        "   Lưu ý: thửa ở tờ chung nằm trong file của mọi {thuong} có tờ đó — không cộng các {thuong} để ra tổng cả xã."
+        "   Lưu ý: thửa ở tờ chung nằm trong file của mọi {thuong} có tờ đó — không cộng các {thuong} để ra tổng {}.",
+        chu_ca_xa(&v.cap_xa)
     ));
     ra.in_(&"=".repeat(80));
     Ok((kq, None))
