@@ -179,7 +179,7 @@ impl Pdf {
             match (l.operator.as_str(), l.operands.as_slice()) {
                 ("q" | "Q", []) => {}
                 ("cm", [a, b, c, d, e, f]) if cm.is_none() && ten.is_none() => {
-                    let s = [a, b, c, d, e, f].map(|o| o.as_float().ok().map(|x| x as f32));
+                    let s = [a, b, c, d, e, f].map(|o| o.as_float().ok());
                     cm = Some(s.map(|x| x.unwrap_or(f32::NAN)));
                 }
                 ("Do", [Object::Name(n)]) if cm.is_some() && ten.is_none() => ten = Some(n.as_slice()),

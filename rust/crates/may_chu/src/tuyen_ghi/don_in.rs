@@ -35,8 +35,7 @@ fn hop(doc: &Document, trang: &Dictionary) -> Option<[f32; 4]> {
         o => o,
     };
     let ds = mb.as_array().ok()?;
-    // lopdf 0.48: as_float trả f64; MediaBox vẫn giữ f32 như cũ
-    let so = |o: &Object| o.as_float().ok().map(|x| x as f32).or_else(|| o.as_i64().ok().map(|x| x as f32));
+    let so = |o: &Object| o.as_float().ok().or_else(|| o.as_i64().ok().map(|x| x as f32));
     Some([so(ds.first()?)?, so(ds.get(1)?)?, so(ds.get(2)?)?, so(ds.get(3)?)?])
 }
 

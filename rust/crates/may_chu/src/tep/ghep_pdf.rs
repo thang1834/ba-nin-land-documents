@@ -112,7 +112,7 @@ mod test {
             let Object::Array(mb) = d.get(b"MediaBox").unwrap() else {
                 panic!("MediaBox không phải mảng")
             };
-            assert_eq!((mb[2].as_float().unwrap(), mb[3].as_float().unwrap()), (f64::from(w), f64::from(h)));
+            assert_eq!((mb[2].as_float().unwrap(), mb[3].as_float().unwrap()), (w, h));
             let anh = doc.get_page_images(*id).unwrap();
             assert_eq!(anh.len(), 1);
             assert_eq!((anh[0].width, anh[0].height), (i64::from(*rong), i64::from(*cao)));
