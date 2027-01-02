@@ -334,6 +334,36 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
         kt1.read_request_counts_csv(
             "tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,10,999\n"
         )
+    # Cột lạ có tên ngoài khuôn xuất bị bỏ lặng lẽ trước đây như cột
+    # không tên: CSV gate thêm cột so_lech_that chứa 5 lượt lệch/ngày
+    # mà so_lech bằng 0 vẫn ĐẠT gate 20 lượt / 3 ngày từ phần còn lại;
+    # CSV đối chiếu thêm loi_4xx=999 cũng biến mất không dấu vết. Khuôn
+    # gate đúng sáu cột, khuôn đối chiếu tuyen,so_yeu_cau[,loi_5xx] —
+    # kể cả tiêu đề chưa có hàng nào cũng là hình dạng sai.
+    with pytest.raises(ValueError, match="cột lạ"):
+        kt1.read_kt1_csv(
+            header.rstrip("\n") + ",so_lech_that\n"
+            + "".join(
+                f"GET /api/v1/suc-khoe,2026-12-{day},kiem_soat,{khop},0,0,5\n"
+                for day, khop in ((15, 7), (16, 7), (17, 6))
+            )
+        )
+    with pytest.raises(ValueError, match="cột lạ"):
+        kt1.read_kt1_csv(header.rstrip("\n") + ",ghi_chu\n")
+    for broken in (
+        "tuyen,so_yeu_cau,loi_5xx,loi_4xx\nGET /api/v1/suc-khoe,980,1,999\n",
+        "tuyen,so_yeu_cau,loi_4xx\nGET /api/v1/suc-khoe,980,999\n",
+    ):
+        with pytest.raises(ValueError, match="cột lạ"):
+            kt1.read_request_counts_csv(broken)
+    # Thứ tự cột khác khuôn xuất vẫn đọc theo tên cột như cũ.
+    assert kt1.read_kt1_csv(
+        "so_5xx,so_lech,so_khop,nguon,ngay,tuyen\n"
+        "0,0,7,kiem_soat,2026-12-17,GET /api/v1/suc-khoe\n"
+    ) == {"GET /api/v1/suc-khoe": {"2026-12-17": (7, 0, 0)}}
+    assert kt1.read_request_counts_csv(
+        "loi_5xx,so_yeu_cau,tuyen\n1,980,GET /api/v1/suc-khoe\n"
+    ) == {"GET /api/v1/suc-khoe": 980}
     # CSV gate chính cũng vậy: thiếu từng cột khóa riêng lẻ, thiếu cả
     # ba cột khóa (hàng số lệch 5 dưới tiêu đề chỉ có cột đếm), thiếu
     # cột đếm, tệp rỗng và tiêu đề sai hẳn trước đây trả dict rỗng
