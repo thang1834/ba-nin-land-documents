@@ -76,7 +76,10 @@
   Python của máy thợ (`tho.Server.call`, thân lỗi của `download`) và đẩy lên
   (`day_len.create_send`) đọc thân trả lời JSON theo khúc có trần 16 MiB như
   bản Rust (#1930), đếm byte thực không xét Content-Length, vượt trần lỗi
-  ngay không thử lại. #1033/#1034 phần mã
+  ngay không thử lại; bản Python của `llm_ocr` (kiểm kết nối / thử model /
+  gọi OCR Gemini+OpenAI) cũng trần thân trả lời 16 MiB như Rust, vượt trần
+  báo ChunkedEncodingError như thân đứt để chuyển nhà cung cấp.
+  #1033/#1034 phần mã
   đã xong, chờ deploy + in thử PDF + kiểm CORS trên production.
 - **Trạng thái đơn trên bản đồ** — mã đã gộp; còn deploy + nghiệm thu.
 - **VH-1** — chuyển app OAuth Google sang In production: Walter chốt để lại

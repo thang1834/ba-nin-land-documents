@@ -36,6 +36,12 @@ class _R:
     def __init__(self, code, text):
         self.status_code, self.text, self.headers = code, text, {'content-type': 'application/json'}
 
+    def iter_content(self, chunk_size=1):       # llm_ocr._capped_request đọc thân theo khúc có trần (#1029)
+        yield self.text.encode('utf-8')
+
+    def close(self):
+        pass
+
     def json(self):
         return json.loads(self.text)
 
