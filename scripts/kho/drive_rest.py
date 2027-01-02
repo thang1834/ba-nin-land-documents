@@ -8,6 +8,8 @@ Gọi Google Drive API v3 bằng REST trên một phiên HTTP đã xác thực (
   (https://developers.google.com/workspace/drive/api/guides/manage-uploads). File mới mang ID dựng sẵn thì thử lại mà Drive đã có file
   sẽ trả 409, không sinh bản trùng.
 - Tải về: ghi <đích>.part, đứt mạng thì xin tiếp bằng Range, xong kiểm sha256 (nếu biết) rồi mới đổi tên thành file đích.
+- Thân JSON / lỗi đọc vào RAM tối đa RESPONSE_BODY_CAP byte thực (#1029, đếm byte nhận được, không xét Content-Length);
+  nội dung file tải về đi thẳng ra đĩa theo khúc, không qua trần này.
 - KHÔNG có lệnh xóa vĩnh viễn: _goi chỉ cho DELETE với quyền chia sẻ (/permissions/); bỏ file chỉ bằng vao_thung_rac
   (Drive tự dọn thùng rác sau 30 ngày).
 - Quyền: liệt kê / cấp / bỏ quyền.
@@ -38,6 +40,7 @@ MAX_WAIT = 64                          # giây
 RESUMABLE_THRESHOLD = 5 * 1024 * 1024        # file lớn hơn → tải lên nối tiếp
 CHUNK = 8 * 1024 * 1024                   # khối tải lên nối tiếp (bội số 256 KiB); PDF quét vài MB đi trọn một khối
 DOWNLOAD_CHUNK = 1024 * 1024
+RESPONSE_BODY_CAP = 16 * 1024 * 1024   # #1029: trần thân JSON / lỗi đọc vào RAM, như các trần 16 MiB khác — Drive chỉ trả siêu dữ liệu / lỗi, vài KB tới vài MB khi liệt kê
 TIMEOUT = (10, 120)                # (kết nối, đọc) giây
 _RETRY_REASONS = {'rateLimitExceeded', 'userRateLimitExceeded', 'backendError', 'internalError'}
 _TIMEOUT_REASONS = {'storageQuotaExceeded', 'quotaExceeded'}
@@ -49,6 +52,26 @@ try:   # token hết hiệu lực / mất mạng lúc làm mới token (google-a
 except ImportError:   # pragma: no cover
     _TOKEN_ERRORS, _NETWORK_ERRORS = (), (requests.ConnectionError, requests.Timeout)
 _DOWNLOAD_NETWORK_ERRORS = _NETWORK_ERRORS + (requests.exceptions.ChunkedEncodingError,)   # đứt giữa lúc đang nhận nội dung
+
+
+class ResponseBodyTooLarge(StoreError):
+    """Thân JSON / lỗi của Drive vượt RESPONSE_BODY_CAP (#1029) — dừng đọc ngay, không thử lại (Drive trả lại cũng phình như cũ)."""
+
+
+def _read_capped_body(resp):
+    """Đọc thân trả lời theo khúc, tối đa RESPONSE_BODY_CAP byte thực (#1029): đếm byte nhận được (đã giải nén), không xét
+    Content-Length — khai nhỏ / chunked không khai vẫn bị chặn, dừng đọc ngay khi vượt trần. Vượt trần → ResponseBodyTooLarge.
+    Đọc xong thân nằm ở resp._content nên resp.text / resp.json() dùng như cũ; kết nối đóng trong mọi trường hợp."""
+    try:
+        chunks, total = [], 0
+        for chunk in resp.iter_content(DOWNLOAD_CHUNK):
+            total += len(chunk)
+            if total > RESPONSE_BODY_CAP:
+                raise ResponseBodyTooLarge(f'Drive trả thân vượt trần {RESPONSE_BODY_CAP // 1024 // 1024} MiB (#1029)')
+            chunks.append(chunk)
+        resp._content = b''.join(chunks)
+    finally:
+        resp.close()
 
 
 def file_sha256(path):
@@ -114,11 +137,15 @@ class DriveRest:
         last_error, rate_limited = None, False
         for attempt in range(MAX_ATTEMPTS):
             try:
-                resp = self.session.request(method, url, stream=stream, **kw)
+                # stream=True luôn (#1029): thân JSON / lỗi đọc theo khúc có trần ở dưới, không nạp trọn thân phình vào RAM;
+                # stream=True của nơi gọi (tải nội dung file) mà mã đạt thì trả nguyên để ghi thẳng ra đĩa, không qua trần
+                resp = self.session.request(method, url, stream=True, **kw)
+                if not (stream and resp.status_code in ok):
+                    _read_capped_body(resp)
             except _TOKEN_ERRORS as e:
                 raise StoreNotSignedIn('Token Google hết hiệu lực (đã đổi mật khẩu hoặc thu hồi quyền app) — đăng nhập lại: '
                                       'python -X utf8 scripts/kho_dang_nhap.py --kho') from e
-            except _NETWORK_ERRORS as e:
+            except _DOWNLOAD_NETWORK_ERRORS as e:   # đứt cả giữa lúc đang đọc thân, như đứt lúc gửi yêu cầu
                 last_error, rate_limited = e, False
                 self._wait(attempt)
                 continue
@@ -240,8 +267,9 @@ class DriveRest:
         """Hỏi Drive đã nhận tới đâu → (byte kế tiếp, None) hoặc (tong, tài nguyên file) nếu đã đủ."""
         for attempt in range(MAX_ATTEMPTS):
             try:
-                r = self.session.request('PUT', uri, data=b'', headers={'Content-Range': f'bytes */{total}'}, timeout=TIMEOUT)
-            except _NETWORK_ERRORS:
+                r = self.session.request('PUT', uri, data=b'', headers={'Content-Range': f'bytes */{total}'}, timeout=TIMEOUT, stream=True)
+                _read_capped_body(r)   # #1029: thân JSON / lỗi có trần như _call, không nạp trọn vào RAM
+            except _DOWNLOAD_NETWORK_ERRORS:
                 self._wait(attempt)
                 continue
             if r.status_code in (200, 201):
@@ -279,9 +307,10 @@ class DriveRest:
                 chunk = f.read(CHUNK)
                 last = position + len(chunk) - 1
                 try:
-                    r = self.session.request('PUT', uri, data=chunk, timeout=TIMEOUT,
+                    r = self.session.request('PUT', uri, data=chunk, timeout=TIMEOUT, stream=True,
                                            headers={'Content-Range': f'bytes {position}-{last}/{total}' if chunk else f'bytes */{total}'})
-                except _NETWORK_ERRORS:
+                    _read_capped_body(r)   # #1029: thân JSON / lỗi có trần như _call, không nạp trọn vào RAM
+                except _DOWNLOAD_NETWORK_ERRORS:
                     r = None
                 if r is not None and r.status_code in (200, 201):
                     if progress:
