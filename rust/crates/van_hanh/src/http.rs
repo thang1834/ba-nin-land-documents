@@ -6,13 +6,17 @@
 //! `ReadTimeout`, `SSLError`, `ChunkedEncodingError`) vì tên vào câu báo của bản Python.
 
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::moi;
+
+/// Trần thân phản hồi giữ trong bộ nhớ (#1029, như google::TRAN_THAN): ntfy / Healthchecks / JSON kiểm tra chỉ trả vài KB;
+/// thân phình hơn thì curl dừng tải (`--max-filesize`) thay vì ghi đầy đĩa tạm rồi nạp trọn vào RAM. Tải về lớn đi `ra_tep`.
+const TRAN_THAN: usize = 16 * 1024 * 1024;
 
 /// Thân yêu cầu
 pub enum Than<'a> {
@@ -167,7 +171,8 @@ fn doc_header(s: &str) -> (Option<u16>, Vec<(String, String)>) {
     (ma, hd)
 }
 
-/// Gửi một yêu cầu. Thân phản hồi: `ra_tep` có thì ghi vào đó (tải về lớn), không thì giữ trong bộ nhớ.
+/// Gửi một yêu cầu. Thân phản hồi: `ra_tep` có thì ghi vào đó (tải về lớn), không thì giữ trong bộ nhớ, tối đa [`TRAN_THAN`]
+/// byte thực (#1029) — vượt trần là lỗi mạng nhưng vẫn mang `phan_hoi` (mã + header) như đứt giữa thân.
 pub fn gui(yc: &YeuCau, ra_tep: Option<&Path>) -> Result<PhanHoi, LoiMang> {
     let loi_io = |e: std::io::Error| loi_mang("ConnectionError", format!("không ghi được file tạm: {e}"));
     let cfg = tep_rieng("curl.cfg").map_err(loi_io)?;
@@ -208,6 +213,10 @@ pub fn gui(yc: &YeuCau, ra_tep: Option<&Path>) -> Result<PhanHoi, LoiMang> {
         .arg(&than_ra);
     c.args(["-w", "%{http_code} %{time_connect}", "--connect-timeout"])
         .arg(format!("{}", yc.ket_noi));
+    if ra_tep.is_none() {
+        // #1029: chặn ngay lúc tải, đếm byte thực nhận được — Content-Length khai nhỏ / chunked không khai vẫn bị dừng
+        c.args(["--max-filesize", &TRAN_THAN.to_string()]);
+    }
     c.args(["--speed-limit", "1", "--speed-time"])
         .arg(format!("{}", yc.doc.ceil().max(1.0) as u64));
     if yc.theo {
@@ -237,15 +246,30 @@ pub fn gui(yc: &YeuCau, ra_tep: Option<&Path>) -> Result<PhanHoi, LoiMang> {
         .is_some_and(|t| t > 0.0);
     let (ma_hd, header) = doc_header(&fs::read_to_string(&hd).unwrap_or_default());
     let _ = fs::remove_file(&hd);
-    let than = if ra_tep.is_some() {
-        Vec::new()
+    let (than, vuot_tran) = if ra_tep.is_some() {
+        (Vec::new(), false)
     } else {
-        let b = fs::read(&than_ra).unwrap_or_default();
+        // Đọc lại có trần phòng curl cũ bỏ qua --max-filesize với thân chunked: chỉ nạp TRAN_THAN + 1 byte để biết đã vượt
+        let mut b = Vec::new();
+        if let Ok(f) = fs::File::open(&than_ra) {
+            let _ = f.take(TRAN_THAN as u64 + 1).read_to_end(&mut b);
+        }
         let _ = fs::remove_file(&than_ra);
-        b
+        let vuot = b.len() > TRAN_THAN;
+        b.truncate(TRAN_THAN);
+        (b, vuot)
     };
     let ma_curl = ra.status.code().unwrap_or(-1);
     let phan_hoi = ma_hd.map(|ma| PhanHoi { ma, header, than });
+    if vuot_tran || ma_curl == 63 {
+        // curl thoát 63 (CURLE_FILESIZE_EXCEEDED) khi thân vượt --max-filesize; như google::Https::gui: ConnectionError,
+        // đã nhận header nên phan_hoi vẫn mang mã + header cho nơi chỉ xét mã (kiểm sức khỏe)
+        return Err(LoiMang {
+            kieu: "ConnectionError".into(),
+            chi_tiet: format!("thân trả về vượt trần {} MiB (#1029)", TRAN_THAN / 1024 / 1024),
+            phan_hoi,
+        });
+    }
     if ma_curl != 0 {
         let chi_tiet = moi_dong(&String::from_utf8_lossy(&ra.stderr));
         // đứt sau khi đã nhận header: lỗi khi đang đọc thân (requests: ChunkedEncodingError / ConnectionError)
@@ -281,5 +305,37 @@ mod tests {
         assert_eq!(ma, Some(200));
         assert_eq!(hd, vec![("X-Banin-Cua".to_string(), "rust".to_string())]);
         assert_eq!(nhay("a\"b\\c"), "\"a\\\"b\\\\c\"");
+    }
+
+    #[test]
+    fn than_vuot_tran_bi_chan_1029() {
+        use std::io::{Read as _, Write as _};
+        use std::net::TcpListener;
+        // Máy chủ giả trả thân chunked không khai Content-Length, dài hơn trần: --max-filesize phải dừng theo byte thực
+        let nghe = TcpListener::bind("127.0.0.1:0").unwrap();
+        let cong = nghe.local_addr().unwrap().port();
+        let may = std::thread::spawn(move || {
+            let (mut dong, _) = nghe.accept().unwrap();
+            let mut yeu_cau = [0u8; 4096];
+            let _ = dong.read(&mut yeu_cau);
+            let _ = dong.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nX-Banin-Cua: rust\r\n\r\n");
+            let khuc = vec![b'a'; 1024 * 1024];
+            for _ in 0..(TRAN_THAN / khuc.len() + 2) {
+                if dong.write_all(format!("{:x}\r\n", khuc.len()).as_bytes()).is_err()
+                    || dong.write_all(&khuc).is_err()
+                    || dong.write_all(b"\r\n").is_err()
+                {
+                    return;
+                }
+            }
+            let _ = dong.write_all(b"0\r\n\r\n");
+        });
+        let loi = gui(&YeuCau::new("GET", format!("http://127.0.0.1:{cong}/"), (5.0, 5.0)), None).unwrap_err();
+        assert_eq!(loi.kieu, "ConnectionError");
+        assert!(loi.chi_tiet.contains("vượt trần 16 MiB"), "{}", loi.chi_tiet);
+        let phan_hoi = loi.phan_hoi.expect("vượt trần vẫn mang mã + header");
+        assert_eq!(phan_hoi.ma, 200);
+        assert!(phan_hoi.than.len() <= TRAN_THAN);
+        may.join().unwrap();
     }
 }
