@@ -367,6 +367,8 @@ import time
 KEY_DEFAULT = '/etc/banin/tdp_drive.json'
 DEFAULT_FOLDER = '/var/lib/banin/dong-bo-tdp'
 MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+DRIVE_JSON_BODY_CAP = 16 * 1024 * 1024   # #1029: trần thân JSON Drive/token đọc vào RAM, như TRAN_THAN bản Rust (google/https.rs) — token + siêu dữ liệu chỉ vài KB
+DRIVE_SHEET_BODY_CAP = 64 * 1024 * 1024  # #1029: trần sheet TDP xlsx tải về RAM — sheet thật vài MB, rộng hơn trần bảng nạp 30 MB / Excel máy thợ 60 MB
 _TDP_LOCK = {}
 _TDP_LOCK_GUARD = threading.Lock()
 
@@ -376,6 +378,18 @@ class SyncError(Exception):
     def __init__(self, status, message):
         super().__init__(message)
         self.status, self.message = status, message
+
+
+def _read_capped_body(response, cap, what):
+    """Đọc thân trả lời Drive theo khúc, tối đa cap byte thực (#1029): đếm byte nhận được (đã giải nén), không xét
+    Content-Length — khai nhỏ / chunked không khai vẫn bị chặn, phần còn lại không đọc. Vượt trần → SyncError 502."""
+    chunks, total = [], 0
+    for chunk in response.iter_bytes(1024 * 1024):
+        total += len(chunk)
+        if total > cap:
+            raise SyncError(502, f'Drive trả {what} vượt trần {cap // 1024 // 1024} MiB (#1029) — chưa ghi gì, thử lại sau.')
+        chunks.append(chunk)
+    return b''.join(chunks)
 
 
 def _slug(tdp):
@@ -430,37 +444,41 @@ class DriveServiceAccount:
                                'aud': 'https://oauth2.googleapis.com/token', 'iat': now, 'exp': now + 3600}).encode())
         sign = serialization.load_pem_private_key(key['private_key'].encode(), None).sign(
             f'{first}.{than}'.encode(), padding.PKCS1v15(), hashes.SHA256())
-        r = self._client().post('https://oauth2.googleapis.com/token',
-                                data={'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-                                      'assertion': f'{first}.{than}.{b64(sign)}'})
-        if r.status_code != 200:
-            raise SyncError(502, 'Google từ chối khóa service account Drive — kiểm tra khóa trên máy chủ.')
-        d = r.json()
+        # stream (#1029): thân token đọc theo khúc có trần, không nạp trọn thân phình vào RAM như client.post
+        with self._client().stream('POST', 'https://oauth2.googleapis.com/token',
+                                   data={'grant_type': 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+                                         'assertion': f'{first}.{than}.{b64(sign)}'}) as r:
+            if r.status_code != 200:
+                raise SyncError(502, 'Google từ chối khóa service account Drive — kiểm tra khóa trên máy chủ.')
+            d = json.loads(_read_capped_body(r, DRIVE_JSON_BODY_CAP, 'thân token'))
         self._token, self._expired = d['access_token'], time.time() + int(d.get('expires_in', 3600))
         return self._token
 
-    def _call(self, method, url, **kw):
-        # gộp header của chỗ gọi (cap_nhat gửi Content-Type) với Authorization — truyền cả hai thành hai kwarg
+    def _call(self, method, url, cap=None, what='thân trả lời', **kw):
+        """Gọi Drive, trả thân (bytes) đọc theo khúc có trần cap (#1029; None → DRIVE_JSON_BODY_CAP).
+        Mã lỗi xét trước khi đọc thân: thân lỗi phình không vào RAM."""
+        # gộp header của chỗ gọi (update gửi Content-Type) với Authorization — truyền cả hai thành hai kwarg
         # `headers` là TypeError của httpx (lỗi 2ZYJX2, 22/12/2026: đẩy sheet lên Drive luôn 500)
         headers = {**kw.pop('headers', {}), 'Authorization': f'Bearer {self._get_token()}'}
-        r = self._client().request(method, url, headers=headers, **kw)
-        if r.status_code in (401, 403):
-            raise SyncError(403, 'Service account không có quyền với file sheet này — chia sẻ file quyền Editor cho service account rồi thử lại.')
-        if r.status_code >= 400:
-            raise SyncError(502, f'Drive trả lỗi {r.status_code} — chưa ghi gì, thử lại sau.')
-        return r
+        with self._client().stream(method, url, headers=headers, **kw) as r:
+            if r.status_code in (401, 403):
+                raise SyncError(403, 'Service account không có quyền với file sheet này — chia sẻ file quyền Editor cho service account rồi thử lại.')
+            if r.status_code >= 400:
+                raise SyncError(502, f'Drive trả lỗi {r.status_code} — chưa ghi gì, thử lại sau.')
+            return _read_capped_body(r, DRIVE_JSON_BODY_CAP if cap is None else cap, what)
 
     def info(self, drive_id):
-        return self._call('GET', f'https://www.googleapis.com/drive/v3/files/{drive_id}',
-                         params={'fields': 'id,name,modifiedTime,md5Checksum,capabilities(canEdit)'}).json()
+        return json.loads(self._call('GET', f'https://www.googleapis.com/drive/v3/files/{drive_id}',
+                                     params={'fields': 'id,name,modifiedTime,md5Checksum,capabilities(canEdit)'}))
 
     def download(self, drive_id):
-        return self._call('GET', f'https://www.googleapis.com/drive/v3/files/{drive_id}', params={'alt': 'media'}).content
+        return self._call('GET', f'https://www.googleapis.com/drive/v3/files/{drive_id}', params={'alt': 'media'},
+                          cap=DRIVE_SHEET_BODY_CAP, what='sheet')
 
     def update(self, drive_id, place_build):
-        return self._call('PATCH', f'https://www.googleapis.com/upload/drive/v3/files/{drive_id}',
-                         params={'uploadType': 'media', 'fields': 'id,modifiedTime,md5Checksum'},
-                         content=place_build, headers={'Content-Type': MIME_XLSX}).json()
+        return json.loads(self._call('PATCH', f'https://www.googleapis.com/upload/drive/v3/files/{drive_id}',
+                                     params={'uploadType': 'media', 'fields': 'id,modifiedTime,md5Checksum'},
+                                     content=place_build, headers={'Content-Type': MIME_XLSX}))
 
 
 def _summary(report, limit=50):

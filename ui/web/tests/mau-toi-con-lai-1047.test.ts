@@ -89,6 +89,15 @@ describe('token màu còn lại (#1047 đợt 2)', () => {
     expect(dangNhap).not.toContain("theme: 'outline',")
   })
 
+  it('thước tỉ lệ Leaflet ở tối gỡ bóng chữ trắng mặc định, sáng không khai lại', () => {
+    const banDoCss = doc('src', 'components', 'chung', 'ban-do', 'ban-do.css')
+    const khoiToi = /\.dark \.gtdd-ban-do \.leaflet-control-scale-line \{([^}]*)\}/.exec(banDoCss)![1]!
+    expect(khoiToi).toContain('text-shadow: none;')
+    expect(khoiToi).toContain('background: var(--gtdd-nen-kinh);')
+    // Chỉ một chỗ gỡ bóng chữ trong file (khối tối của thước): sáng vẫn dùng bóng trắng của Leaflet.
+    expect(banDoCss.match(/text-shadow: none;/g)).toHaveLength(1)
+  })
+
   it('biểu đồ: chuỗi đen một loại và xám "(cả xã)" đổi bậc sáng khi tối, sáng giữ nguyên', () => {
     const mot: DuLieuBieuDo = { loai: ['Cộng dồn'], mau: ['#0d0d0d'], dong: [] }
     const nhieu: DuLieuBieuDo = { loai: ['Trung Tâm', 'Trung Tâm (cả xã)'], mau: [], dong: [] }

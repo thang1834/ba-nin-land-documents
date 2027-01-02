@@ -165,10 +165,12 @@ html.bdk-full.bdk-full-cot .bdk-cot-phai { position: fixed !important; inset: va
   background: var(--gtdd-nen-kinh); color: var(--gtdd-chu-phu);
 }
 .dark .gtdd-ban-do .leaflet-control-attribution a { color: var(--gtdd-chu-ban-do); }
-/* Thước tỉ lệ + nút đóng popup (#1047): mặc định Leaflet nền trắng/chữ xám, tối theo token kính như tooltip. */
+/* Thước tỉ lệ + nút đóng popup (#1047): mặc định Leaflet nền trắng/chữ xám, tối theo token kính như tooltip.
+   Bóng chữ trắng mặc định của thước cũng gỡ ở tối: chữ sáng trên kính tối mà còn quầng trắng
+   thì nhoè; sáng giữ nguyên bóng đó cho chữ xám đọc được trên ảnh nền. */
 .dark .gtdd-ban-do .leaflet-control-scale-line {
   background: var(--gtdd-nen-kinh); color: var(--gtdd-chu-ban-do);
-  border-color: var(--gtdd-vien-kinh);
+  border-color: var(--gtdd-vien-kinh); text-shadow: none;
 }
 .dark .gtdd-ban-do .leaflet-popup-close-button { color: var(--gtdd-chu-phu); }
 .dark .gtdd-ban-do .leaflet-popup-close-button:hover { color: var(--gtdd-chu-ban-do); }
