@@ -1,5 +1,7 @@
 # Quy ước của giao diện mới (nền móng đợt 1)
 
+> 02/01/2027 (#1674): giao diện cục bộ cổng 8501/8502 (`scripts/may_chu_giao_dien.py`, `ui/api/**`, `tests/api/**`, `tests/co_dinh_api.py`), `dong_goi/` + `dong_goi.py` đã gỡ hẳn 24/11/2026 (Streamlit gỡ từ đợt 3, 11/11/2026); trang `huong_dan` + `ui/core/huong_dan.py` đã xoá 29/12/2026. Các mục tả những phần đó — mục 1 (phần máy chủ cục bộ), 2.2–2.4, 3.1, phần `tests/api` của 3.3, 4–5, 7.2, 7.4, 9–12 và các dòng máy chủ trong bảng mục 6 — là ghi chép của đợt chuyển giao diện 11/2026, **không làm theo nữa**. Còn hiện hành trong file này: 2.1 (cài/dựng/ESLint), 3.2–3.2a (trang Vue, thuật ngữ nút), 3.4 (tài liệu), phần thành phần Vue của mục 6, 7.1, 7.3, mục 8. Thêm một trang nay là: trang Vue ở `ui/web/src/pages/` + tuyến máy chủ trung tâm ở `trung_tam/routers/` (kèm cửa Rust nếu tuyến có bản Rust) + test; chạy thử bằng `python -m trung_tam` (cổng 8600) rồi `cd ui/web && npm run dev` ([bao-tri.md](../bao-tri.md) mục 4). Quy ước hiện hành đầy đủ ở `CLAUDE.md`, [giao-dien.md](../giao-dien.md) và [bao-tri.md](../bao-tri.md).
+
 > 22/11/2026: chế độ kho Drive đã gỡ ([kho-drive.md](../kho-drive.md)). Mọi chỗ trong thư mục này nhắc chế độ kho (`KHO_BACKEND=drive`, `dv.kho`, `KhoFacade`, `/api/kho/*`, `kho_ui`, `can_kho`, cổng 401 / 403 của kho, trang Quản trị kho) là ghi chép của đợt chuyển, không còn trong mã.
 
 > 16/11/2026: máy chủ tiếp nhận 8510 (và cầu `ui/api/cau_tiep_nhan.py`, trang Tiếp nhận chế độ trên máy) đã bỏ — tiếp nhận điện thoại qua máy chủ trung tâm ([docs/may-chu-trung-tam.md](../may-chu-trung-tam.md)). Các đoạn dưới về 8510 là ghi chép lúc đó.
@@ -179,7 +181,7 @@ Một việc một nhãn; Vitest `ui/web/tests/nhan-nut.test.ts` quét `src/` v�
 
 ### 3.4 Tài liệu (CLAUDE.md)
 
-`docs/giao-dien.md`, `docs/HUONG_DAN_SU_DUNG.md`, `ui/core/huong_dan.py` theo trang; `docs/kien-truc.md` mục 5 phải nêu tên mọi file `.py` mới dưới `ui/` (test canh); README số test. Trong đợt 2 Streamlit vẫn là giao diện người vận hành dùng: tài liệu người vận hành chỉ đổi khi đợt 3 chuyển hẳn — PR trang ghi phần mô tả mới vào `docs/giao-dien.md` dưới mục "Giao diện mới (đang chuyển)" của trang đó.
+`docs/giao-dien.md` và `docs/HUONG_DAN_SU_DUNG.md` theo trang (trang Hướng dẫn/Hỏi đáp trong giao diện + `ui/core/huong_dan.py` đã xoá 29/12/2026 — hướng dẫn vận hành chỉ còn ở `HUONG_DAN_SU_DUNG.md`); `docs/kien-truc.md` mục 5 phải nêu tên mọi file `.py` mới dưới `ui/` (test canh); README số test.
 
 ---
 
@@ -299,7 +301,7 @@ Phiên điều phối soát từng mục; PR trang tự đánh dấu trong mô t
 | `JobService.trang_thai` / `log` thêm (`ui/api/viec.py`) | `buoc: {luong, so, don_vi}` đọc từ argv (`commands.viec_thuoc` / `don_vi_cua_viec`, cả việc bọc bộ chạy kho, cả việc do trang khác khởi chạy); `tien_do.thanh_pha`; mỗi dòng log thêm `an` (nhiễu), `ma` + `nhom` (+ `err_tail`, `tong`) cho gom theo hồ sơ |
 | `HopGhepDienThoai` — `src/components/chung/HopGhepDienThoai.vue` (29/11/2026, UX-5) | Hộp mã QR ghép điện thoại một lần (`POST /api/v1/ma-ghep`): prop `dia-ban`, `trang` (`chup` của Nhập đơn / `ho_so` của Tiếp nhận), `tieu-de`, `cau`, `dem-nguoc` (đếm giờ, Chép liên kết, Tạo mã mới); mở bằng `mo()` qua ref; lỗi phát `loi`. Dùng ở `nhap_don/DonTrungTam.vue` và `tiep_nhan/TiepNhanTrungTam.vue` |
 
-Nhóm nào dựng thành phần dùng chung thì đặt ở `src/components/chung/` (Vue) hoặc `ui/api/<tên>.py` (máy chủ, kèm tên trong `docs/kien-truc.md` mục 5) và ghi thêm một dòng vào bảng này trong PR.
+Thành phần dùng chung mới đặt ở `src/components/chung/` (Vue) và ghi thêm một dòng vào bảng này trong PR; mã máy chủ dùng chung nay ở `trung_tam/` / `ui/core/` (kèm tên trong `docs/kien-truc.md` mục 5), không còn `ui/api/` (gỡ 24/11/2026).
 
 ---
 
@@ -331,7 +333,7 @@ Tuyến thử trong một test: `app.router.routes.insert(0, APIRoute(path, ham,
 
 ### 7.3 Nhãn
 
-`tests/test_tai_lieu_khop_ma.py` lấy nhãn từ `ui/**/*.py` (Streamlit) và từ `ui/web/src` qua `tests/quet_nhan_vue.py`: chữ giữa thẻ, thuộc tính chữ (`label`, `title`, `placeholder`, `aria-label`, `description`, `text` và prop chữ của thành phần chung: `nhan-nut`, `xac-nhan`, `canh-bao…`, `cau…`, `tieu-de…`, `mo-ta`, `o-tich`, `trong`), chuỗi ngắn trong `<script>` / `.ts`. Nhãn ghép bằng biểu thức không quét được — đặt nhãn đầy đủ thành hằng chuỗi.
+`tests/test_tai_lieu_khop_ma.py` lấy nhãn từ `ui/**/*.py` và từ `ui/web/src` qua `tests/quet_nhan_vue.py`: chữ giữa thẻ, thuộc tính chữ (`label`, `title`, `placeholder`, `aria-label`, `description`, `text` và prop chữ của thành phần chung: `nhan-nut`, `xac-nhan`, `canh-bao…`, `cau…`, `tieu-de…`, `mo-ta`, `o-tich`, `trong`), chuỗi ngắn trong `<script>` / `.ts`. Nhãn ghép bằng biểu thức không quét được — đặt nhãn đầy đủ thành hằng chuỗi.
 
 ### 7.4 Bẫy
 
@@ -347,10 +349,10 @@ Tuyến thử trong một test: `app.router.routes.insert(0, APIRoute(path, ham,
 ## 8. Dựng, `dist`, phụ thuộc
 
 - `ui/web/dist/` nằm trong `.gitignore` và **không còn trong kho** (#1676, 28/12/2026): workflow `.github/workflows/dung-dist.yml` dựng từ `main` sau mỗi lần gộp có đổi `ui/web/` và giữ artifact `banin-dist-<mã cây ui/web/>` 90 ngày; `dua_len.py` tải đúng bản đó khi đưa lên máy chủ ([bao-tri.md](../bao-tri.md) mục 3b).
-- `npm run build` ghi `dist/dau_nguon.txt` (dấu nguồn — `ui/web/dau-nguon.mjs`, plugin `gtdd-dau-nguon` của `vite.config.ts`); `dong_goi.py` từ chối đóng gói khi `dist` không khớp nguồn hiện tại (`dong_goi.kiem_dist`, `tests/test_dong_goi.py::test_kiem_dist_dau_nguon`, Python và Node cùng một dấu: `test_dau_nguon_python_khop_node`). `dau_nguon.txt` nằm trong `dist` nên đi cùng artifact.
+- `npm run build` ghi `dist/dau_nguon.txt` (dấu nguồn — `ui/web/dau-nguon.mjs`, plugin `gtdd-dau-nguon` của `vite.config.ts`); máy chủ trung tâm dùng 12 ký tự đầu làm mã bản dựng để báo tab đang mở có bản mới ([may-chu-trung-tam.md](../may-chu-trung-tam.md) mục 5p). `dau_nguon.txt` nằm trong `dist` nên đi cùng artifact. (`dong_goi.py`/`tests/test_dong_goi.py` từng kiểm dấu này lúc đóng gói đã gỡ 24/11/2026.)
 - Phụ thuộc ghim chính xác (`.npmrc` `save-exact=true`, `engine-strict=true`); script cài đã duyệt (`allowScripts`: esbuild, vue-demi) — thêm gói có script cài thì duyệt lại (`npm approve-scripts <gói>`) trong cùng PR. Chỉ PR có mục đích đổi phụ thuộc mới sửa `package.json` / `package-lock.json`; xung đột lockfile: sửa `package.json` tay rồi `npm install --package-lock-only`.
 - Không thêm thư viện JS mà không ghi lý do trong PR. Biểu đồ: `UChart` / Chart.js (C5); bản đồ: Leaflet 1.9.4 (C4) — ghim chính xác.
-- Python: máy chủ dùng `fastapi`, `starlette`, `uvicorn`, `python-multipart`, `httpx` (test) đang có trên máy; `requirements.txt` khai tường minh `uvicorn` + `python-multipart` ở đợt 3 (khi bỏ Streamlit — 02 mục 6.4).
+- Python: máy chủ trung tâm dùng `fastapi`, `starlette`, `uvicorn`, `python-multipart` (khai ở `requirements.txt` gốc, thư viện riêng của trung tâm ở `trung_tam/requirements.txt`), `httpx` cho test.
 
 ---
 
@@ -372,7 +374,7 @@ Kết quả thử ở mục 12 (gói `api` và `core` biên dịch và chạy đ
 - **C2:** `UploadService` + Uploader, `index.vue` (Chạy bước Excel ở `/`), gom log theo hồ sơ.
 - **C3:** `EditableGrid`, `ImageService`, ghi sổ nền (`so_nen` — phiên A đang sửa lõi), khóa theo phiên.
 - **C4:** Leaflet, móc dừng Đọc bản đồ (`dang_ky_dung('doc_ban_do', …)`), đọc ngầm ngoài runner.
-- **C5:** xong (Chart, SafeMarkdown, PrintFrame, OChon, LocalTaskService, TiepNhanBridge — mục 6). Còn lại cho đợt 3: gói chỉ Đổi tên (`--chi-doi-ten`) vẫn Streamlit (Q7); nội dung `ui/core/huong_dan.py` mô tả giao diện Streamlit cần rà lại khi chuyển hẳn.
+- **C5:** xong (Chart, SafeMarkdown, PrintFrame, OChon, LocalTaskService, TiepNhanBridge — mục 6). Phần từng để lại cho đợt 3 (gói chỉ Đổi tên `--chi-doi-ten` trên Streamlit, rà nội dung `ui/core/huong_dan.py`) đã hết: Streamlit gỡ 11/11/2026, `dong_goi/` gỡ 24/11/2026, `ui/core/huong_dan.py` xoá 29/12/2026.
 - **Đợt 3:** xong 11/11/2026 — nạp lại F5 (`ui/api/vo_nap_lai.py`, PR #152), `.bat` / khay / `.command` chạy máy chủ ở 8501 (PR #153), gỡ Streamlit + `requirements.txt` + `dong_goi.py` ba bản (máy chủ của gói được chạy thật ở bước [7]) + tài liệu (PR D3). Từ đây giao diện mới là giao diện duy nhất: phần "đang chuyển", cổng 8502, `GTDD_DATA_ROOT` trong tài liệu này vẫn đúng cho việc thử khi sửa code.
 
 ---
