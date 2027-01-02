@@ -10,7 +10,7 @@ runner đọc khóa này; selector rỗng thì cổng Kiểm nhanh xanh hosted,
 không xếp hàng chờ may-chinh). Không chắc thì can_kiem_tong
 thay vì đoán thiếu. Kiểm tổng kiem.yml vẫn chạy tay trước deploy/gộp đợt.
 """
-import argparse, json, subprocess, sys
+import argparse, json, re, subprocess, sys
 
 # trung_tam/(routers/)<ten>.py -> từ khóa tìm test trong tests/may_chu_trung_tam/
 # (ve_tai: glob test_*ve_tai*.py không khớp file nào — vé tải kiểm qua gói ZIP/
@@ -137,7 +137,41 @@ CONFIG_GITHUB = {
 # cũng không khớp file nào.
 SPECIAL_CRATES = {"py": ("banin_loi_py", ["tests/test_loi_rust.py"])}
 
-def choose(files):
+# 02/01/2027 (#1934/#1935/#1936 Dependabot nâng actions/setup-node,
+# actions/cache, actions/setup-python): diff kiem.yml/rust.yml chỉ đổi dòng
+# ghim `uses: <action>@<SHA 40>` của CÙNG action thì không bắt Kiểm tổng —
+# bắt Kiểm tổng cho chính workflow Kiểm tổng là vòng tròn, còn phần kiểm
+# được (YAML, ghim SHA đầy đủ + chú thích bản, permissions) đã có
+# test_cau_hinh_github + test_luot_nhanh + test_chay_subset_ci ở Kiểm nhanh,
+# và Kiểm tổng chạy tay trên main trước deploy vẫn chạy bản action mới.
+# Đổi bất kỳ dòng nào khác (run/with/trigger/job...), đổi sang action khác,
+# hay workflow lạ: vẫn can_kiem_tong như cũ. Chỉ xét khi có diff thật
+# (--tu-git); choose() nhận danh sách file trần thì giữ nguyên hành vi cũ.
+PIN_ONLY_WORKFLOWS = {".github/workflows/kiem.yml", ".github/workflows/rust.yml"}
+_PIN_LINE = re.compile(r"^\s*-?\s*uses:\s*([\w./-]+)@[0-9a-f]{40}\s*(#.*)?$")
+
+def action_pin_only_files(diff_text):
+    """File trong PIN_ONLY_WORKFLOWS mà mọi dòng +/- của diff đều là dòng
+    ghim uses: của cùng một tập action (bỏ/thêm khớp nhau)."""
+    removed, added, bad = {}, {}, set()
+    current = None
+    for line in diff_text.splitlines():
+        if line.startswith("+++ b/"):
+            current = line[6:].strip()
+            continue
+        if current not in PIN_ONLY_WORKFLOWS or line.startswith(("---", "+++")):
+            continue
+        if line[:1] not in ("+", "-"):
+            continue
+        m = _PIN_LINE.match(line[1:])
+        if not m:
+            bad.add(current); continue
+        (removed if line[0] == "-" else added).setdefault(current, []).append(m.group(1))
+    return {f for f in PIN_ONLY_WORKFLOWS
+            if f not in bad and removed.get(f)
+            and sorted(removed[f]) == sorted(added.get(f, []))}
+
+def choose(files, pin_only_workflows=()):
     pytest, cargo, reason = set(), set(), []
     vitest = vitest_shell = dependencies = needs_full = node_test = False
     for f in files:
@@ -168,7 +202,9 @@ def choose(files):
         if f.startswith(".github/workflows/"):
             pytest.update({"tests/test_cau_hinh_github.py", "tests/test_luot_nhanh.py",
                            "tests/test_chay_subset_ci.py"})
-            needs_full = True; reason.append(f"đổi workflow khác: {f}"); continue
+            if f not in pin_only_workflows:
+                needs_full = True; reason.append(f"đổi workflow khác: {f}")
+            continue
         if f in (".gitignore", ".editorconfig") or f.endswith(("/.gitignore", "/.editorconfig")):
             # chỉ quy tắc bỏ qua file của git / định dạng editor, không mã chạy: như docs, không chạy test
             # (PR #1062 thêm mẫu bí mật vào .gitignore bị chặn CẦN KIỂM TỔNG; PR #1126 thêm .editorconfig
@@ -426,12 +462,16 @@ def main():
     parser.add_argument("files", nargs="*")
     a = parser.parse_args()
     files = a.files
+    pin_only = ()
     if a.tu_git:
         files = subprocess.check_output(
             ["git", "diff", "--name-only", a.tu_git], text=True).splitlines()
+        pin_only = action_pin_only_files(subprocess.check_output(
+            ["git", "diff", "--unified=0", a.tu_git, "--",
+             *sorted(PIN_ONLY_WORKFLOWS)], text=True))
     if not files:
         files = sys.stdin.read().splitlines()
-    print(json.dumps(choose(files), ensure_ascii=False, indent=1))
+    print(json.dumps(choose(files, pin_only), ensure_ascii=False, indent=1))
 
 if __name__ == "__main__":
     main()
