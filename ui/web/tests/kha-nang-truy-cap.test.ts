@@ -10,6 +10,7 @@ import { batPhuVungAnToan } from '../src/components/chup/chup'
 // Đọc thẳng từ đĩa (Vitest chạy ở ui/web): Vitest thay nội dung file .css bằng chuỗi rỗng, kể cả khi nhập kèm ?raw
 const doc = (duongDan: string) => readFileSync(join(process.cwd(), duongDan), 'utf8')
 const mainCss = doc('src/assets/main.css')
+const banDoCss = doc('src/components/chung/ban-do/ban-do.css')
 const indexHtml = doc('index.html')
 
 // Tỉ lệ tương phản WCAG 2 giữa hai màu #rrggbb
@@ -121,5 +122,11 @@ describe('khả năng truy cập: forced-colors (Windows High Contrast)', () => 
     const khoi = /html, body \{([\s\S]*?)\n\}/.exec(mainCss)?.[1] ?? ''
     expect(khoi).toContain('accent-color: var(--gtdd-chinh)')
     expect(khoi).toContain('caret-color: var(--gtdd-chinh)')
+  })
+
+  it('vệt chạm màn cảm ứng theo token nền bật sáng/tối, link bản đồ không giữ vệt xanh Leaflet (#1047)', () => {
+    const khoi = /html, body \{([\s\S]*?)\n\}/.exec(mainCss)?.[1] ?? ''
+    expect(khoi).toContain('-webkit-tap-highlight-color: var(--gtdd-nen-bat);')
+    expect(banDoCss).toContain('.gtdd-ban-do a { -webkit-tap-highlight-color: var(--gtdd-nen-bat); }')
   })
 })
