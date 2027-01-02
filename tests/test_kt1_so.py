@@ -113,7 +113,11 @@ def test_read_request_counts_csv():
     ) == {"GET /api/v1/suc-khoe": 980}
     # Tên thật của cửa cho phương thức lạ / yêu cầu không khớp tuyến
     # (quan_sat: KHAC, mẫu `?`; cửa Rust không lấy được tên: `?`) và
-    # mẫu có {tham_số:path} vẫn nhận như cũ.
+    # mẫu có {tham_số:path} vẫn nhận như cũ. Tên thật khác của cửa cũng
+    # vậy: khúc wildcard cuối `{*}` của tuyến tệp web (tep/mod.rs:
+    # `GET /lam-viec/{*}` — cửa đếm mọi yêu cầu vào so_do_tuyen nên một
+    # lần xuất đúng có hàng này), mẫu Python chuyển tiếp `{duong:path}`,
+    # tham số `{id_}`/`{sha256}` của quan_sat.
     assert kt1.read_request_counts_csv(
         "tuyen,so_yeu_cau,loi_5xx\n"
         "KHAC /api/v1/suc-khoe,3,0\n"
@@ -121,12 +125,20 @@ def test_read_request_counts_csv():
         "?,2,0\n"
         "GET /api/v1/dia-ban/{id}/quyen/{duong:path},4,0\n"
         "GET /,9,0\n"
+        "GET /lam-viec/{*},11,0\n"
+        "GET /lam-viec/{duong:path},12,0\n"
+        "PUT /api/v1/quan-tri/nguoi-dung/{id_}/quyen/{dia_ban:path},13,0\n"
+        "GET /api/v1/dia-ban/{id_}/tep/{sha256},14,0\n"
     ) == {
         "KHAC /api/v1/suc-khoe": 3,
         "GET ?": 5,
         "?": 2,
         "GET /api/v1/dia-ban/{id}/quyen/{duong:path}": 4,
         "GET /": 9,
+        "GET /lam-viec/{*}": 11,
+        "GET /lam-viec/{duong:path}": 12,
+        "PUT /api/v1/quan-tri/nguoi-dung/{id_}/quyen/{dia_ban:path}": 13,
+        "GET /api/v1/dia-ban/{id_}/tep/{sha256}": 14,
     }
 
 
@@ -477,6 +489,42 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
             "GET /api/v1/suc-khoe,980,1\n"
             "get /api/v1/suc-khoe,5,0\n"
         )
+    # Biến thể gần-chuẩn lọt qua kiểm ký tự trước đây: khúc tĩnh của cửa
+    # chỉ là chữ thường/số nối bằng gạch nối (`suc-khoe`, `buoc-1`) và
+    # tham số chiếm trọn một khúc (`{id}`, `{id_}`, `{sha256}`,
+    # `{duong:path}`, `{*}` ở cuối) — nên `so-do.`/`so-do-`/`so_do`
+    # tách hàng lệch khỏi chuỗi sạch của `so-do` như thừa dấu cách ở
+    # trên, còn `}{`/`{}`/`{ID}`/`{id}x` không phải mẫu tuyến nào của
+    # cửa. Ngữ pháp khúc từ chối cả CSV ở cả hai khuôn.
+    with pytest.raises(ValueError, match="tên tuyến chuẩn"):
+        kt1.read_kt1_csv(
+            header + clean_rows.replace("suc-khoe", "quan-tri/so-do")
+            + "GET /api/v1/quan-tri/so-do.,2026-12-17,kiem_soat,0,5,0\n"
+        )
+    for broken_route in (
+        "GET /api/v1/quan-tri/so-do.",
+        "GET /api/v1/quan-tri/so-do-",
+        "GET /api/v1/quan-tri/so_do",
+        "GET /api/v1/quan-tri/-so-do",
+        "GET /api/v1/quan-tri/so--do",
+        "GET /api/v1/dia-ban/{}/viec",
+        "GET /api/v1/dia-ban/{ID}/viec",
+        "GET /api/v1/dia-ban/{123}/viec",
+        "GET /api/v1/dia-ban/{id:int}/viec",
+        "GET /api/v1/dia-ban/{id}x/viec",
+        "GET /api/v1/dia-ban/x{id}/viec",
+        "GET /api/}{",
+        "GET /api/{*}/viec",
+        "GET /api/v1/{**}",
+    ):
+        with pytest.raises(ValueError, match="tên tuyến chuẩn"):
+            kt1.read_kt1_csv(
+                header + f"{broken_route},2026-12-17,kiem_soat,7,0,0\n"
+            )
+        with pytest.raises(ValueError, match="tên tuyến chuẩn"):
+            kt1.read_request_counts_csv(
+                f"tuyen,so_yeu_cau,loi_5xx\n{broken_route},980,1\n"
+            )
     # Hàng đếm bất khả bị nhận lặng lẽ trước đây: mỗi lượt so có kết
     # luận cộng đúng 1 vào so_khop hoặc so_lech và tối đa 1 vào so_5xx
     # (tinh_dem ở cửa Rust), hàng chỉ sinh ra từ lượt kết luận đầu
