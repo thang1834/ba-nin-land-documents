@@ -4,7 +4,7 @@
 use loi::chu::chuan_tdp;
 use loi::gia::V;
 use loi::ngay::Ngay;
-use loi::thon::{Nhom, ThonCu, xa_cu_cua_thon_cu};
+use loi::thon::{Nhom, ThonCu, chu_thon, xa_cu_cua_thon_cu};
 use loi::to::chuoi_day_to;
 use loi::ui_core::tien_do::muc_xa_cu;
 use loi::{Kq, Loi, py};
@@ -34,16 +34,18 @@ pub fn so_viet(n: impl Into<i128>) -> String {
     if n < 0 { format!("-{ra}") } else { ra }
 }
 
-/// `cau_phan_khai(tk)`: câu ghi chú cách tính của bảng TỔNG HỢP
-pub fn cau_phan_khai(tk: &ThongKe) -> String {
+/// `cau_phan_khai(tk, cap_xa)`: câu ghi chú cách tính của bảng TỔNG HỢP; chữ thôn theo cấp địa bàn (#1677):
+/// phường → TDP, đặc khu → thôn / TDP, xã / chưa biết cấp → thôn như cũ
+pub fn cau_phan_khai(tk: &ThongKe, cap_xa: &str) -> String {
+    let t = chu_thon(cap_xa);
     let mut cau = vec![format!(
-        "Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo thôn dựa trên tờ bản đồ của thôn (Phân khai \
+        "Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo {t} dựa trên tờ bản đồ của {t} (Phân khai \
          2026 / 2027 nhập tay nếu chia theo năm, không cộng vào tổng). Danh sách có {} thửa",
         so_viet(tk.thua)
     )];
     if tk.chung != 0 {
         cau.push(format!(
-            "{} thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra {} — dòng TỔNG CỘNG ghi số thửa không \
+            "{} thửa ở tờ chung của nhiều {t} tính cho mọi {t} có tờ đó nên cộng các {t} ra {} — dòng TỔNG CỘNG ghi số thửa không \
              trùng: {}",
             so_viet(tk.chung),
             so_viet(tk.tinh),
@@ -51,7 +53,7 @@ pub fn cau_phan_khai(tk: &ThongKe) -> String {
         ));
     }
     if tk.chua_gan != 0 {
-        cau.push(format!("{} thửa ở tờ chưa gán thôn chưa tính cho thôn nào", so_viet(tk.chua_gan)));
+        cau.push(format!("{} thửa ở tờ chưa gán {t} chưa tính cho {t} nào", so_viet(tk.chua_gan)));
     }
     let mut cau = format!("{}.", cau.join("; "));
     if tk.ngoai != 0 {
@@ -59,7 +61,16 @@ pub fn cau_phan_khai(tk: &ThongKe) -> String {
             .iter()
             .zip(tk.ly_do_chua_khop)
             .filter(|(_, n)| *n != 0)
-            .map(|((_, chu), n)| format!("{} thửa {chu}", so_viet(n)))
+            .map(|((ma, chu), n)| {
+                if *ma == "thon_khac" {
+                    format!(
+                        "{} thửa trùng thửa của danh sách nhưng ở tờ của {t} khác (có thể là số tờ xã cũ)",
+                        so_viet(n)
+                    )
+                } else {
+                    format!("{} thửa {chu}", so_viet(n))
+                }
+            })
             .collect();
         let chi_tiet = chi_tiet.join(", ");
         let them = if chi_tiet.is_empty() {

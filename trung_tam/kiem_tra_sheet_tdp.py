@@ -20,6 +20,10 @@ Tham chiếu một ô tới sheet nguồn trong công thức lookup Trạng thá
 (`='Đất NN'!C5&""`, `=IF(TRUE,'Đất NN'!C5,"")`, `=TEXT('Đất NN'!P5,"@")`), phải trỏ đúng sheet chứa
 thửa + cột + dòng của thửa (`lookup_sai_dong_cot`); dải ô/cột/dòng (INDEX/MATCH/VLOOKUP) không kết luận
 theo kiểm này, tham chiếu phụ cùng sheet + cùng dòng của thửa (guard mã) đi kèm ô đúng thì được phép.
+Tham chiếu một ô ngay trong Chi tiết (trần như `=C5` hay ghi rõ `='Chi tiết'!C5`) ở các cột đó mà sai
+dòng của thửa, hoặc tự tham chiếu chính ô lookup, cũng là `lookup_sai_dong_cot` kể cả đi kèm ô nguồn
+đúng — trước đây dạng này lọt hẳn (ô đúng kèm `&C5` không cảnh báo, dạng trần chỉ cảnh báo không trỏ
+nguồn); guard cùng dòng ở cột khác của Chi tiết và trỏ sheet phụ (vd Quy chủ) vẫn như cũ.
 Cột Tờ thửa cũng theo kiểm đó: công thức phải ghép cặp Số tờ/Số thửa 2 cấp cùng dòng ở Chi tiết
 (`=F4&"_"&G4`), hoặc trỏ ô Tờ thửa / cặp tờ-thửa đúng dòng ở sheet nguồn — ghép cặp dòng thửa khác,
 cặp 3 cấp, trùng một cột, hay một nửa hằng số (`=F4&"_1"`, `="328_"&G4`) đều là `lookup_sai_dong_cot`
@@ -83,11 +87,14 @@ EXPLANATION = {
     'lookup_sai_dong_cot': ('Công thức lookup ở Chi tiết chứa tham chiếu một ô nhưng sai sheet chứa thửa, sai '
                              'cột hoặc sai dòng của thửa (kể cả bọc hàm/nối chuỗi như '
                              '=IF(TRUE,\'Đất NN\'!C5,"") hay =\'Đất NN\'!C5&"") — Trạng thái/Ghi chú/In lại sẽ '
-                             'lặng lẽ lấy giá trị thửa khác; riêng Tờ thửa ghép cặp tờ/thửa sai dòng, cặp 3 cấp, '
-                             'trùng một cột hay một nửa hằng số (vd =F4&"_1") thì mã không theo chính dòng đó.',
-                             'Sửa công thức trỏ đúng ô cùng cột, đúng dòng của thửa ở sheet nguồn chứa thửa đó; '
-                             'Tờ thửa ghép cặp Số tờ bản đồ / Số thứ tự thửa đất 2 cấp cùng dòng ở Chi tiết '
-                             '(hoặc ô Tờ thửa / cặp tờ-thửa đúng dòng ở sheet nguồn).'),
+                             'lặng lẽ lấy giá trị thửa khác; tham chiếu ngay trong Chi tiết sai dòng (vd ô đúng '
+                             'kèm &C5, =\'Chi tiết\'!C5) hay tự tham chiếu chính ô lookup cũng vậy; riêng Tờ thửa '
+                             'ghép cặp tờ/thửa sai dòng, cặp 3 cấp, trùng một cột hay một nửa hằng số '
+                             '(vd =F4&"_1") thì mã không theo chính dòng đó.',
+                             'Sửa công thức trỏ đúng ô cùng cột, đúng dòng của thửa ở sheet nguồn chứa thửa đó, '
+                             'bỏ tham chiếu Chi tiết sai dòng/tự tham chiếu; Tờ thửa ghép cặp Số tờ bản đồ / '
+                             'Số thứ tự thửa đất 2 cấp cùng dòng ở Chi tiết (hoặc ô Tờ thửa / cặp tờ-thửa '
+                             'đúng dòng ở sheet nguồn).'),
     'ma_trung_giua_sheet_nguon': ('Mã tờ-thửa xuất hiện ở nhiều sheet nguồn khác nhau.',
                                   'Giữ mã thửa ở đúng một sheet nguồn, xóa khỏi các sheet còn lại.'),
     'thieu_o_chi_tiet': ('Có thửa ở sheet nguồn nhưng thiếu ở Chi tiết.',
@@ -308,6 +315,20 @@ def _lookup_refs_wrong(refs, source_name, expected_column, expected_row):
     return any(sheet != source_name or row != expected_row for sheet, _column, row in refs)
 
 
+# Tham chiếu một ô ngay trong Chi tiết ở cột Trạng thái/Ghi chú/In lại trước đây không qua kiểm sai ô
+# (chỉ tham chiếu sheet nguồn mới xét): ='Đất NN'!C4&C5 (ô đúng kèm Trạng thái thửa dòng dưới ở Chi
+# tiết) đạt hẳn không cảnh báo, còn =C5 / ='Chi tiết'!C5 / tự tham chiếu =C4 chỉ bị cảnh báo không trỏ
+# nguồn — giá trị lặng lẽ theo thửa khác hoặc vòng lặp. Guard cùng dòng ở cột khác (vd =IF(B4="",…))
+# là khuôn hợp lệ nên giữ; trỏ sheet phụ khác (Quy chủ) cũng giữ cảnh báo như cũ, không chặn ở đây.
+def _detail_refs_wrong(formula, detail_column, detail_row):
+    """Tham chiếu Chi tiết trong công thức lookup có sai dòng của thửa / tự tham chiếu không."""
+    if detail_row is None:
+        return False
+    return any(sheet in (None, 'Chi tiết')
+               and (row != detail_row or column == detail_column)
+               for sheet, column, row in _cell_refs(formula))
+
+
 # Cột Tờ thửa ở Chi tiết trước đây không qua kiểm sai ô (chỉ Trạng thái/Ghi chú/In lại): =F5&"_"&G5
 # (mã của thửa dòng dưới), =F4&"_"&F4 (trùng cột tờ), =H4&"_"&I4 (cặp 3 cấp), ='Đất NN'!B5 (ô mã dòng
 # khác) và một nửa hằng số =F4&"_1" / ="328_"&G4 (hiện đúng mã nhưng tờ/thửa đổi là mã lệch lặng lẽ,
@@ -426,8 +447,9 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     hằng số/sai ô để mỗi ô chỉ một mục lỗi), chứa hằng lỗi khác ngoài chuỗi ký tự (`lookup_loi_cong_thuc`:
     `#VALUE!`/`#DIV/0!`/`#NAME?`/`#N/A`…, kể cả đi kèm ô nguồn đúng hay nằm trong nhánh IF), công thức hằng số trá hình kể cả bọc hàm không trỏ ô/sheet nào
     (`lookup_hang_so`) hoặc chứa tham chiếu một ô sai sheet/cột/dòng của thửa kể cả bọc hàm/nối chuỗi
-    (`lookup_sai_dong_cot` — Trạng thái/Ghi chú/In lại trỏ sai ô nguồn; Tờ thửa ghép cặp tờ/thửa sai
-    dòng, cặp 3 cấp, trùng một cột hay một nửa hằng số thay vì cặp 2 cấp cùng dòng ở Chi tiết hoặc ô
+    (`lookup_sai_dong_cot` — Trạng thái/Ghi chú/In lại trỏ sai ô nguồn, hoặc tham chiếu ngay trong
+    Chi tiết sai dòng của thửa/tự tham chiếu chính ô lookup kể cả đi kèm ô nguồn đúng; Tờ thửa ghép
+    cặp tờ/thửa sai dòng, cặp 3 cấp, trùng một cột hay một nửa hằng số thay vì cặp 2 cấp cùng dòng ở Chi tiết hoặc ô
     Tờ thửa/cặp tờ-thửa đúng dòng ở nguồn; dải INDEX/MATCH/VLOOKUP không kết luận, guard cùng sheet +
     cùng dòng kèm ô đúng được phép), trạng thái/in lại ngoài danh mục, Danh mục
     thiếu giá trị, diện tích không phải số dương hữu hạn (inf/nan chặn), tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
@@ -533,7 +555,13 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
                 # chứa thửa + cột + dòng; sai là lặng lẽ lấy Trạng thái/Ghi chú/In lại của thửa khác.
                 # Tên sheet nguồn chỉ nhắc trong chuỗi ký tự không tính là trỏ nguồn.
                 refs = _source_cell_refs(value)
-                if refs and code in source:
+                if code in source and _detail_refs_wrong(
+                        value, sheet_columns.get('Chi tiết', {}).get(key),
+                        row_cells[key].row if key in row_cells else None):
+                    # Tham chiếu Chi tiết sai dòng/tự tham chiếu chặn như sai ô nguồn, kể cả đi kèm
+                    # ô nguồn đúng; thửa thừa ở Chi tiết đã bị thua_o_chi_tiet chặn, không nhân đôi.
+                    lookup_wrong_cell.setdefault(key, []).append(code)
+                elif refs and code in source:
                     source_name, source_row = source[code]
                     expected_column = sheet_columns.get(source_name, {}).get(key)
                     expected_row = source_row[key].row if key in source_row else None

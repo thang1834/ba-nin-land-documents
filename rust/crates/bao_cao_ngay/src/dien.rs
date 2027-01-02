@@ -140,7 +140,7 @@ pub fn dien_sheet_thon(so: &mut So, ws: &str, ngay: Ngay, so_lieu: &[SoLieuO; 7]
 
 /// `cap_nhat_khung(wb, thong_ke)`: đưa workbook về khung hiện hành (khối O–T, dòng Chưa khớp danh sách, công thức TỔNG HỢP ↔ sheet
 /// thôn); có thong_ke thì ghi Tổng phân khai không trùng của dòng TỔNG CỘNG và dòng "Ghi chú: …"
-pub fn cap_nhat_khung(so: &mut So, thong_ke: Option<&ThongKe>) -> Kq<()> {
+pub fn cap_nhat_khung(so: &mut So, thong_ke: Option<&ThongKe>, cap_xa: &str) -> Kq<()> {
     let wt = sheet_tong(so)?;
     let (dong, dong_tong) = {
         let sh = so.sh(&wt)?;
@@ -227,7 +227,7 @@ pub fn cap_nhat_khung(so: &mut So, thong_ke: Option<&ThongKe>) -> Kq<()> {
     if !so.sh(&wt)?.gop.contains(&vung) {
         so.gop(&wt, vung)?;
     }
-    let chu = format!("{TIEN_TO_GHI_CHU} {}", cau_phan_khai(tk));
+    let chu = format!("{TIEN_TO_GHI_CHU} {}", cau_phan_khai(tk, cap_xa));
     o(
         so,
         &wt,
@@ -276,13 +276,14 @@ pub struct KqDien {
     pub canh_bao: Vec<String>,
 }
 
-/// `dien_bao_cao(wb, ngay, so_lieu, tu_dem_cu, thong_ke)`
+/// `dien_bao_cao(wb, ngay, so_lieu, tu_dem_cu, thong_ke, cap_xa)`
 pub fn dien_bao_cao(
     so: &mut So,
     ngay: Ngay,
     so_lieu: &[(String, SoLieuThon)],
     tu_dem_cu: Option<&TuDem>,
     thong_ke: Option<&ThongKe>,
+    cap_xa: &str,
 ) -> Kq<KqDien> {
     let mut kq = KqDien {
         ngay,
@@ -296,7 +297,7 @@ pub fn dien_bao_cao(
         kq.tu_dem.push((ten.clone(), td));
         kq.tdp.push((ten.clone(), s.clone(), doi));
     }
-    cap_nhat_khung(so, thong_ke)?;
+    cap_nhat_khung(so, thong_ke, cap_xa)?;
     dien_ky_tu_dong(so, ngay)?;
     so.ap(Sua::TinhLaiKhiMo)?;
     Ok(kq)
