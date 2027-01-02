@@ -258,7 +258,7 @@ fn da_lam(v: &Value) -> Option<DaLam> {
 /// Hàm đánh dấu giả: việc của từng mã tờ-thửa lấy từ `so_gia` (mặc định khong_co); ghi lại tham số mỗi lần gọi.
 pub struct SoGia {
     viec: Value,
-    pub goi: Vec<Value>,
+    goi: Vec<Value>,
 }
 
 fn ra_cap_nhat(c: &TuDien<(String, String)>) -> Value {
@@ -271,6 +271,16 @@ impl SoGia {
             viec: v.clone(),
             goi: Vec::new(),
         }
+    }
+
+    /// Lần gọi vừa ghi gần nhất (`danh_dau` luôn ghi một lần gọi trước khi trả).
+    fn goi_cuoi(&mut self) -> Value {
+        self.goi.pop().unwrap()
+    }
+
+    /// Toàn bộ lần gọi đã ghi, theo thứ tự gọi; sổ giả rỗng sau khi lấy.
+    fn lay_het_goi(&mut self) -> Vec<Value> {
+        std::mem::take(&mut self.goi)
     }
 
     fn danh_dau(&mut self, vao: &DanhDauVao) -> Result<KqSo, LoiSo> {
@@ -513,7 +523,7 @@ impl Nguon for Gia {
     }
     fn danh_dau(&mut self, vao: &DanhDauVao) -> Result<KqSo, LoiSo> {
         let kq = self.so.danh_dau(vao);
-        let goi = self.so.goi.pop().unwrap();
+        let goi = self.so.goi_cuoi();
         self.ghi(json!(["danh_dau", goi]));
         kq
     }
@@ -768,7 +778,7 @@ fn goi_kq(ham: &str, v: &[Value]) -> buoc_5::Kq<Value> {
             let (kq, thieu) = so::cap_nhat_so::<Loi>(&rows, &mut |x| Ok(sg.danh_dau(x).unwrap()))?;
             let mut nk = NhatKy::moi();
             let tt = so::bao_cap_nhat_so(&rows, &kq, &thieu, &mut nk)?;
-            json!([ra_kq_so(&kq), thieu, sg.goi, nk.chu(), ra_tom_tat(&tt)])
+            json!([ra_kq_so(&kq), thieu, sg.lay_het_goi(), nk.chu(), ra_tom_tat(&tt)])
         }
         "cap_nhat_so_thang" => {
             let c = cfg(&v[7]);
@@ -794,9 +804,9 @@ fn goi_kq(ham: &str, v: &[Value]) -> buoc_5::Kq<Value> {
                 &mut nk,
             );
             match kq {
-                Ok(t) => json!([ra_tu(&t.tu()), nk.chu(), sg.goi]),
+                Ok(t) => json!([ra_tu(&t.tu()), nk.chu(), sg.lay_het_goi()]),
                 Err(LoiSo::Loi(e)) => return Err(e),
-                Err(_) => json!([{"$d": [["$loi", lay(&v[6], "__loi__")]]}, nk.chu(), sg.goi]),
+                Err(_) => json!([{"$d": [["$loi", lay(&v[6], "__loi__")]]}, nk.chu(), sg.lay_het_goi()]),
             }
         }
         "kiem_tham_so" => match tham_so::kiem_tham_so(&tham_so_tu(&v[0])) {
