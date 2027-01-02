@@ -26,7 +26,7 @@ use serde_json::value::RawValue;
 use sqlx::Row;
 use sqlx::postgres::PgPool;
 use sqlx::types::Json;
-use tokio::sync::{Notify, Semaphore, mpsc, watch};
+use tokio::sync::{Notify, Semaphore, SemaphorePermit, mpsc, watch};
 use tokio::time::Instant;
 
 use crate::ban_web::bam_hex;
@@ -111,6 +111,12 @@ impl Chuong {
     /// Số luồng đang mở (đo, test).
     pub fn so_luong(&self) -> usize {
         self.khoa().nghe.len()
+    }
+
+    /// Chờ một trong [`SO_LUONG`] chỗ chạm CSDL của tuyến sự kiện; giữ giấy phép suốt lần chạm.
+    /// None khi semaphore đã đóng (cửa đang tắt).
+    async fn cho_cham_csdl(&self) -> Option<SemaphorePermit<'_>> {
+        self.cho.acquire().await.ok()
     }
 }
 
@@ -270,7 +276,7 @@ pub async fn xu_ly(app: Arc<UngDung>, yeu_cau: Request<Body>) -> Response<Body> 
 async fn mo(app: &Arc<UngDung>, dau: &Parts, chi_doc: bool) -> Kq<Response<Body>> {
     let (tu, mot_lan) = tham_so(dau)?;
     let tu = {
-        let _cho = app.su_kien.cho.acquire().await.map_err(|_| Loi::Nhuong("cửa đang tắt"))?;
+        let _cho = app.su_kien.cho_cham_csdl().await.ok_or(Loi::Nhuong("cửa đang tắt"))?;
         let (mut kn, _ai) = tokio::time::timeout(crate::HAN_TUYEN, xac_thuc::vao(app, dau, false, chi_doc))
             .await
             .map_err(|_| Loi::Nhuong("quá giờ"))??;
@@ -405,7 +411,7 @@ async fn luong(app: Arc<UngDung>, chuoi: String, tu: i64, mot_lan: bool, tx: mps
 
 /// routers/su_kien._mot_vong: None khi phiên hết hiệu lực / người bị khóa, không thì các sự kiện mới (id, khúc SSE).
 async fn mot_vong(app: &UngDung, chuoi: &str, con_tro: i64) -> Result<Option<Vec<(i64, String)>>, sqlx::Error> {
-    let _cho = app.su_kien.cho.acquire().await.map_err(|_| sqlx::Error::PoolClosed)?;
+    let _cho = app.su_kien.cho_cham_csdl().await.ok_or(sqlx::Error::PoolClosed)?;
     let mut kn = app.be.acquire().await?;
     let nguoi = if chuoi.is_empty() {
         None
