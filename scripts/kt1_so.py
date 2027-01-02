@@ -235,7 +235,12 @@ def read_request_counts_csv(content: str) -> dict:
     hàng trước (dù nhỏ hơn hay lớn hơn) làm số đối chiếu sai mà không
     ai biết; hàng có số không tuyến bị bỏ lặng lẽ cũng vậy, còn thiếu
     hẳn cột bắt buộc mà trả dict rỗng thì trông như "chưa có yêu cầu
-    nào". Hàng trống thật cuối tệp vẫn bỏ qua.
+    nào". Cột `loi_5xx` tùy chọn nhưng đã có trong tiêu đề thì ô của nó
+    cũng phải là số nguyên không âm không vượt `so_yeu_cau` (lỗi 5xx là
+    tập con của yêu cầu cửa đếm): báo cáo chỉ in số yêu cầu nên ô
+    `loi_5xx` hỏng (`bay`, `-1`, trống/cụt cột) hay lớn hơn tổng yêu cầu
+    mà bị nuốt lặng lẽ thì CSV đã hỏng vẫn đối chiếu như lành. Hàng
+    trống thật cuối tệp vẫn bỏ qua.
     """
     reader = _csv_dict_reader(content)
     missing = [name for name in ("tuyen", "so_yeu_cau") if name not in (reader.fieldnames or [])]
@@ -260,7 +265,15 @@ def read_request_counts_csv(content: str) -> dict:
                 f"Hàng CSV so_do_tuyen trùng tuyến: {route!r} — "
                 "CSV xuất/gộp chồng nhau, không ghi đè số yêu cầu để đối chiếu."
             )
-        request_counts[route] = _non_negative_int(row.get("so_yeu_cau"), "so_yeu_cau")
+        requests = _non_negative_int(row.get("so_yeu_cau"), "so_yeu_cau")
+        if "loi_5xx" in (reader.fieldnames or []):
+            errors_5xx = _non_negative_int(row.get("loi_5xx"), "loi_5xx")
+            if errors_5xx > requests:
+                raise ValueError(
+                    f"Cột loi_5xx ({errors_5xx}) lớn hơn so_yeu_cau ({requests}) ở tuyến {route!r} — "
+                    "CSV đếm hỏng, không đối chiếu từ phần còn lại."
+                )
+        request_counts[route] = requests
     return request_counts
 
 

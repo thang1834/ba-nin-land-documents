@@ -103,6 +103,14 @@ def test_read_request_counts_csv():
     assert kt1.read_request_counts_csv(
         "tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,980,1\n\n,,\n"
     ) == {"GET /api/v1/suc-khoe": 980}
+    # loi_5xx bằng đúng so_yeu_cau (mọi yêu cầu đều 5xx) vẫn hợp lệ;
+    # không có cột loi_5xx thì vẫn đọc như cũ (cột tùy chọn).
+    assert kt1.read_request_counts_csv(
+        "tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,10,10\n"
+    ) == {"GET /api/v1/suc-khoe": 10}
+    assert kt1.read_request_counts_csv(
+        "tuyen,so_yeu_cau\nGET /api/v1/suc-khoe,980\n"
+    ) == {"GET /api/v1/suc-khoe": 980}
 
 
 def test_read_kt1_csv_health_drops_real_health_check_rows():
@@ -309,6 +317,23 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
     for broken in ("so_yeu_cau,loi_5xx\n980,1\n", "tuyen,loi_5xx\nGET /api/v1/suc-khoe,1\n", ""):
         with pytest.raises(ValueError, match="thiếu cột bắt buộc"):
             kt1.read_request_counts_csv(broken)
+    # Cột loi_5xx có trong tiêu đề mà ô hỏng thì bị nuốt lặng lẽ trước
+    # đây (báo cáo chỉ in so_yeu_cau, không ai đọc loi_5xx): CSV đã hỏng
+    # vẫn đối chiếu như lành. Kể cả loi_5xx lớn hơn so_yeu_cau — lỗi 5xx
+    # là tập con của yêu cầu cửa đếm nên không thể vượt tổng.
+    for broken in ("bay", "-1", "", "1_0", "+7"):
+        with pytest.raises(ValueError, match="không phải số nguyên không âm"):
+            kt1.read_request_counts_csv(
+                f"tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,980,{broken}\n"
+            )
+    with pytest.raises(ValueError, match="không phải số nguyên không âm"):
+        kt1.read_request_counts_csv(
+            "tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,980\n"  # cụt cột loi_5xx
+        )
+    with pytest.raises(ValueError, match="lớn hơn so_yeu_cau"):
+        kt1.read_request_counts_csv(
+            "tuyen,so_yeu_cau,loi_5xx\nGET /api/v1/suc-khoe,10,999\n"
+        )
     # CSV gate chính cũng vậy: thiếu từng cột khóa riêng lẻ, thiếu cả
     # ba cột khóa (hàng số lệch 5 dưới tiêu đề chỉ có cột đếm), thiếu
     # cột đếm, tệp rỗng và tiêu đề sai hẳn trước đây trả dict rỗng
