@@ -749,3 +749,22 @@ def test_lien_ket_tai_lieu_tro_file_co_that():
             if not (p.parent / url).exists():
                 chet.append(f'{_rel(p)} -> {url}')
     assert not chet, 'liên kết tài liệu chết:\n  ' + '\n  '.join(chet)
+
+
+def test_lenh_pip_install_trong_tai_lieu_du_file_thu_vien():
+    """Mọi lệnh cài thư viện hiện hành (có `-c constraints.txt`) trong README/docs/*.md
+    phải kèm `-r trung_tam/requirements.txt` như lệnh chuẩn ở README + docs/cai-dat.md
+    mục 1 (máy thợ chạy bản mã máy chủ trung tâm). Đỏ 02/01/2027 (#1674): HUONG_DAN
+    mục 2 và hai dòng docs/loi-thuong-gap.md còn lệnh cũ thiếu cả
+    `requirements-cpu.txt` lẫn `trung_tam/requirements.txt` từ trước khi tách
+    onnxruntime CPU 28/11/2026. Nhắc lịch sử không kèm `-c constraints.txt` không tính;
+    biến thể máy GPU được bỏ `requirements-cpu.txt` nhưng vẫn phải có file trung_tam."""
+    lech = []
+    dem = 0
+    for p in TAI_LIEU:
+        for m in re.finditer(r'pip install [^`\n]*-r requirements\.txt[^`\n]*-c constraints\.txt', _doc(p)):
+            dem += 1
+            if '-r trung_tam/requirements.txt' not in m.group(0):
+                lech.append(f'{_rel(p)}: {m.group(0)}')
+    assert dem >= 5, f'chỉ thấy {dem} lệnh pip install hiện hành — regex đã lệch tài liệu'
+    assert not lech, 'lệnh pip install thiếu -r trung_tam/requirements.txt:\\n  ' + '\\n  '.join(lech)
