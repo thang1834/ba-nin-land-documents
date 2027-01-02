@@ -81,7 +81,7 @@
   báo ChunkedEncodingError như thân đứt để chuyển nhà cung cấp.
   Cùng ngày: bản Rust vận hành (`van_hanh::http::gui`, ntfy / Healthchecks /
   JSON kiểm tra / kiểm sức khỏe qua curl) trần thân giữ trong bộ nhớ 16 MiB
-  (`--max-filesize` đếm byte thực + đọc lại có trần), vượt trần lỗi
+  (`max-filesize của curl` đếm byte thực + đọc lại có trần), vượt trần lỗi
   ConnectionError vẫn mang mã + header; tải về lớn qua `ra_tep` không qua
   trần này. Bản Python vận hành tương ứng chưa có trần.
   #1033/#1034 phần mã
