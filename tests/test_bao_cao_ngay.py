@@ -359,6 +359,15 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     assert ' 5 thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài phân khai. Các thửa này' in (
         BCN.declaration_sentence({'thua': 4, 'tinh': 4, 'chung': 0, 'chua_gan': 0, 'ngoai': 5}))
     assert BCN.declaration_sentence({'thua': 4, 'tinh': 4, 'chung': 0, 'chua_gan': 0}).endswith('không cộng vào tổng). Danh sách có 4 thửa.')
+    # #1677: chữ thôn của câu ghi chú theo cấp địa bàn — phường TDP, đặc khu thôn / TDP, xã / chưa biết cấp giữ nguyên câu cũ
+    tk1677 = {'thua': 10, 'tinh': 12, 'chung': 2, 'chua_gan': 1, 'ngoai': 1, 'ly_do_chua_khop': {'thon_khac': 1}}
+    cau_phuong = BCN.declaration_sentence(tk1677, 'Phường')
+    assert 'chia theo TDP dựa trên tờ bản đồ của TDP' in cau_phuong and 'tờ chung của nhiều TDP tính cho mọi TDP' in cau_phuong
+    assert 'cộng các TDP ra 12' in cau_phuong and 'chưa gán TDP chưa tính cho TDP nào' in cau_phuong and 'tờ của TDP khác' in cau_phuong
+    assert 'thôn' not in cau_phuong
+    cau_dac_khu = BCN.declaration_sentence(tk1677, 'Đặc khu')
+    assert 'chia theo thôn / TDP dựa trên tờ bản đồ của thôn / TDP' in cau_dac_khu and 'tờ của thôn / TDP khác' in cau_dac_khu
+    assert BCN.declaration_sentence(tk1677, 'Xã') == BCN.declaration_sentence(tk1677) == BCN.declaration_sentence(tk1677, '')
     # file tạo theo khung trước 17/11/2026 (_khung_cu); người dùng đã nhập phân khai tay và số bàn giao tay
     wb = _khung_cu(['A', 'B', 'C'])
     ws = wb[BCN.SHEET_TOTAL]
