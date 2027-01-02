@@ -16,6 +16,8 @@ import { CACH_TU_DONG_BO_DRIVE_MS } from '../../thoi-gian'
 import { nhanCanhBaoThua, nhanInLai, nhanLyDoRaSoat, nhanSheetNguon, nhanTrangThaiDon, nhanTrangThaiThua } from './nhan-trang-thai'
 import { nhanCauDayDrive, nhanCauHangLoat, nhanCauTheThua, nhanCotDiff, nhanGiaTriDiff, nhanLyDoDiff, nhanLyDoHangLoat } from './nhan-the-thua'
 import { nhanLoaiDat } from '../nhap_don/nhan-mac-dinh'
+import { capXaDangChon } from '../../api/web'
+import { chuThon, chuThonNho } from './cap-don-vi'
 
 // cach: cách xem của trang ('hai_cap' = số tờ trên thẻ là tờ 2 cấp; '' = tờ của bộ chính) — đi kèm lời gọi nạp / lưu thẻ
 // chiXem: không có tab Quy chủ (máy chủ trung tâm, người chỉ có quyền xem địa bàn)
@@ -69,7 +71,7 @@ const buoc1 = computed(() => {
   if (!p || !p.sheet_nguon) return null
   return [[chuNN('tt.ma_to_thua'), p.ma_to_thua], [chuNN('tt.chu'), p.chu_gd1], [chuNN('tt.loai_dat'), [p.loai_dat_gd1, p.ten_loai_dat_gd1 ? nhanLoaiDat(String(p.loai_dat_gd1 || ''), String(p.ten_loai_dat_gd1)) : ''].filter(Boolean).join(' | ')],
     [chuNN('tt.dien_tich'), p.dien_tich_gd1 ? `${p.dien_tich_gd1} m²` : ''], [chuNN('tt.dia_chi'), p.dia_chi], [chuNN('tt.sheet'), nhanSheetNguon(p.sheet_nguon)],
-    ...(p.tdp ? [[chuNN('tt.to_dan_pho'), p.tdp + (p.trung_tdp ? chuNN('tt.co_ca_o', { tdp: p.trung_tdp }) : '')]] : [])] as [string, unknown][]
+    ...(p.tdp ? [[chuThon(capXaDangChon()), p.tdp + (p.trung_tdp ? chuNN('tt.co_ca_o', { tdp: p.trung_tdp }) : '')]] : [])] as [string, unknown][]
 })
 const banVe = computed(() => {
   const p = props.p
@@ -339,7 +341,7 @@ async function chuyenHangLoat() {
         <UAlert v-if="!p.ma_to_thua" color="neutral" variant="subtle" :icon="bieuTuong('info')"
                 :description="chuNN('tt.khong_so_khoa')" />
         <UAlert v-else-if="p.trang_thai === 'TDP khác'" color="neutral" variant="subtle" :icon="bieuTuong('info')"
-                :description="chuNN('tt.tdp_khac', { tdp: p.tdp })" />
+                :description="chuNN('tt.tdp_khac', { cap: chuThonNho(capXaDangChon()), tdp: p.tdp })" />
         <UAlert v-else-if="loiThe" color="error" variant="subtle" :description="loiThe" />
         <template v-else-if="the">
           <UAlert v-if="the.ngoai_ds" color="neutral" variant="subtle" :icon="bieuTuong('info')"
@@ -374,7 +376,7 @@ async function chuyenHangLoat() {
         <UAlert v-if="!p.ma_to_thua" color="neutral" variant="subtle" :icon="bieuTuong('info')"
                 :description="chuNN('tt.khong_so_khoa')" />
         <UAlert v-else-if="p.trang_thai === 'TDP khác'" color="neutral" variant="subtle" :icon="bieuTuong('info')"
-                :description="chuNN('tt.tdp_khac', { tdp: p.tdp })" />
+                :description="chuNN('tt.tdp_khac', { cap: chuThonNho(capXaDangChon()), tdp: p.tdp })" />
         <UAlert v-else-if="loiThe" color="error" variant="subtle" :description="loiThe" />
         <template v-else-if="the">
           <UAlert v-for="(c, i) in canhBao" :key="i" color="warning" variant="subtle" :description="c" />

@@ -32,7 +32,7 @@ import { bieuTuong } from '../../bieu-tuong'
 import { chu, dinhDangSo } from '../../ngon-ngu'
 import type { Cot } from '../chung/bang'
 import BangDuLieu from '../chung/bang/BangDuLieu.vue'
-import { chuThonNho } from '../chung/cap-don-vi'
+import { chuThon, chuThonNho } from '../chung/cap-don-vi'
 import ConfirmPopover from '../chung/ConfirmPopover.vue'
 import LogView from '../chung/LogView.vue'
 import NhanTrangThai from '../chung/NhanTrangThai.vue'
@@ -333,7 +333,7 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', khiQuayLa
     <!-- ô Tổ dân phố: chỉ khi địa bàn có danh sách phân loại của nhiều tổ (như trang trên máy); Thêm tổ dân phố (chế độ Phân loại) mở
          hai ô của danh sách mới -->
     <div v-if="nhieuTdp || (phanLoai && nc)" class="flex flex-wrap items-end gap-3">
-      <OTruong v-if="nhieuTdp && !tdpMoi" :nhan="chu('b1tt.to_dan_pho')" :goi-y="chu('b1tt.giup_tdp')" class="w-72">
+      <OTruong v-if="nhieuTdp && !tdpMoi" :nhan="chuThon(capXaDangChon())" :goi-y="chu('b1tt.giup_tdp')" class="w-72">
         <USelect v-model="tdpChon" :items="(nc?.danh_sach ?? []).map(d => d.tdp)" :placeholder="chu('b1tt.chua_chon')" class="w-full" />
       </OTruong>
       <template v-if="tdpMoi">

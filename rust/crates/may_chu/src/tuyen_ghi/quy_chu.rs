@@ -36,6 +36,15 @@ const CHU_TDP: Chu = Chu {
     mau: None,
 };
 
+/// ban_do.other_hamlet_message: câu 422 thửa thuộc thôn / TDP khác ô đang chọn — chữ thôn theo cấp địa bàn (#1677).
+pub(super) async fn cau_tdp_khac(g: &mut Ghi<'_>, db: i64, ten: &str) -> Kq<String> {
+    let cap = crate::tuyen::bao_cao_ngay::cap_xa(&mut *g.kn, db).await?.2;
+    let (t, dau) = (loi::thon::chu_thon(cap), loi::thon::chu_thon_dau(cap));
+    Ok(format!(
+        "Thửa thuộc {t} {ten} — ngoài {dau} đang chọn. Đổi {t} ở ô Địa bàn làm việc đầu trang để cập nhật."
+    ))
+}
+
 /// ban_do.khoa_thua: khóa tư vấn theo thửa, giữ tới hết giao dịch.
 pub(super) async fn khoa_thua(g: &mut Ghi<'_>, db: i64, ma: &str) -> Kq<()> {
     khoa_thua_kn(&mut *g.kn, db, ma).await
@@ -274,10 +283,7 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let the = bdg::the_cua(&mut *g.kn, db, &thua, &dl).await?;
     let the_o = |k: &str| -> Kq<String> { str_j(the.lay("o").and_then(|x| x.lay(k))) };
     if the.lay("ly_do").and_then(J::chu) == Some("tdp_khac") {
-        let cau = format!(
-            "Thửa thuộc TDP {} — ngoài Thôn / TDP đang chọn. Đổi thôn ở ô Địa bàn làm việc đầu trang để cập nhật.",
-            str_j(the.lay("tdp"))?
-        );
+        let cau = cau_tdp_khac(g, db, &str_j(the.lay("tdp"))?).await?;
         return tra_v::loi(StatusCode::UNPROCESSABLE_ENTITY, "khong_sua_duoc", &cau, Vec::new());
     }
     let moi: Vec<(String, String)> = gia_tri

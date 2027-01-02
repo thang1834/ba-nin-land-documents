@@ -34,7 +34,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import delete, func, insert, select, text
 
-from trung_tam import dong_bo, nhat_ky
+from trung_tam import cap_dia_ban, dong_bo, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam.loi import DATA_CHANGED, INVALID_DATA, ApiError
@@ -238,7 +238,7 @@ def choose_tdp(session, db, tdp):
     for t in tdp_list(session, db.id):
         if config.normalize_tdp(t) == config.normalize_tdp(tdp):
             return t
-    raise wrong('tdp', 'Thôn / TDP này không có kết quả Bước 1 riêng trên máy chủ trung tâm — tải lại trang.')
+    raise wrong('tdp', f'{cap_dia_ban.first_hamlet(db)} này không có kết quả Bước 1 riêng trên máy chủ trung tâm — tải lại trang.')
 
 
 def data(session, db_id, tdp='', cache=True):
@@ -865,6 +865,13 @@ def write_owner_assignment_edit(session, user, db_id, ma, place, before, after):
     dong_bo.emit(session, 'sua', 'quy_chu', ma, db_id, {'ma': ma, 'cot': list(after)})
 
 
+def other_hamlet_message(db, name):
+    """Câu 422 khi thửa thuộc thôn / TDP khác ô đang chọn — chữ thôn theo cấp địa bàn (#1677): xã / chưa biết cấp "thôn",
+    phường "TDP", đặc khu "thôn / TDP" (cap_dia_ban). Bản Rust: tuyen_ghi/quy_chu.rs cau_tdp_khac."""
+    t, first = cap_dia_ban.hamlet(db), cap_dia_ban.first_hamlet(db)
+    return f'Thửa thuộc {t} {name} — ngoài {first} đang chọn. Đổi {t} ở ô Địa bàn làm việc đầu trang để cập nhật.'
+
+
 def save_owner_assignment(session, user, db, sheet_count, ma, value, root, way='', tdp=''):
     """Như PUT /api/ban-do/quy-chu của máy (chế độ máy): chỉ ô đổi so với lúc mở thẻ (so bằng T.normalize_register); ô đổi mà giá trị hiện có khác
     lúc mở thẻ (người khác vừa sửa) → 409 du_lieu_doi kèm `xung_dot` + `the` mới, không ghi. Khóa tư vấn theo thửa (pg_advisory_xact_lock,
@@ -884,8 +891,7 @@ def save_owner_assignment(session, user, db, sheet_count, ma, value, root, way='
     data_value = data(session, db.id, tdp, cache=False)
     card = _card(session, db, data_value, tj, t)
     if card['ly_do'] == 'tdp_khac':
-        raise ApiError(422, 'khong_sua_duoc', f'Thửa thuộc TDP {card["tdp"]} — ngoài Thôn / TDP đang chọn. Đổi thôn ở ô Địa bàn làm việc đầu '
-                     'trang để cập nhật.')
+        raise ApiError(422, 'khong_sua_duoc', other_hamlet_message(db, card['tdp']))
     new = {k: BD.T.normalize_register(v) for k, v in value.items()}
     root = {k: BD.T.normalize_register(root.get(k, '')) for k in CELL_OWNER_ASSIGNMENT}
     change = [k for k in CELL_OWNER_ASSIGNMENT if k in new and new[k] != root[k]]
@@ -922,8 +928,7 @@ def save_form_status(session, user, db, sheet_count, ma, value, root, way='', td
     data_value = data(session, db.id, tdp, cache=False)
     card = _card(session, db, data_value, tj, t)
     if card['ly_do'] == 'tdp_khac':
-        raise ApiError(422, 'khong_sua_duoc', f'Thửa thuộc TDP {card["tdp"]} — ngoài Thôn / TDP đang chọn. Đổi thôn ở ô Địa bàn làm việc đầu '
-                     'trang để cập nhật.')
+        raise ApiError(422, 'khong_sua_duoc', other_hamlet_message(db, card['tdp']))
     new = {k: BD.T.normalize_register(v) for k, v in value.items()}
     root = {k: BD.T.normalize_register(root.get(k, '')) for k in CELL_FORM_STATUS}
     if new.get('trang_thai', '') not in FORM_STATUS:

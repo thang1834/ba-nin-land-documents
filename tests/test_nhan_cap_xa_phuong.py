@@ -95,3 +95,22 @@ def test_nhan_cap_khong_hard_code():
         s = _doc(p)
         assert 'loi::thon::chu_thon' in s, p
         assert 'không có trong danh sách thôn' not in s, p
+
+    # bản đồ: thôn/TDP lạ + thửa thuộc thôn/TDP khác theo cấp ở cả hai bản, thẻ thửa + ô Bước 1 máy thợ không ghi cứng
+    # "TDP"/"Tổ dân phố" (#1677 refill0102d)
+    bd_py = _doc('trung_tam/ban_do.py')
+    assert 'cap_dia_ban.first_hamlet(db)' in bd_py and 'other_hamlet_message(db' in bd_py
+    assert 'Thửa thuộc TDP' not in bd_py and 'Thôn / TDP này không có' not in bd_py
+    for p in ('rust/crates/may_chu/src/tuyen/ban_do.rs',
+              'rust/crates/may_chu/src/tuyen_ghi/quy_chu.rs',
+              'rust/crates/may_chu/src/tuyen_ghi/trang_thai_don.rs'):
+        s = _doc(p)
+        assert 'Thửa thuộc TDP' not in s and 'Thôn / TDP này không có' not in s, p
+    assert 'cau_tdp_khac' in _doc('rust/crates/may_chu/src/tuyen_ghi/quy_chu.rs')
+    assert 'chu_thon_dau(cap)' in _doc('rust/crates/may_chu/src/tuyen/ban_do.rs')
+    the_thua = _doc('ui/web/src/components/chung/TheThua.vue')
+    assert 'chuThonNho(capXaDangChon())' in the_thua and 'chuThon(capXaDangChon())' in the_thua
+    assert 'tt.to_dan_pho' not in the_thua and 'tt.to_dan_pho' not in ngon
+    assert "'tt.tdp_khac': 'Thửa thuộc {cap} {tdp}" in ngon
+    assert 'chuThon(capXaDangChon())' in _doc('ui/web/src/components/may_tho/Buoc1TrungTam.vue')
+    assert 'b1tt.to_dan_pho' not in ngon
