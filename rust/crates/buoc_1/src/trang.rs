@@ -77,8 +77,8 @@ pub struct ToMau {
 #[derive(Debug, Clone, Default)]
 pub struct Trang {
     pub ten: String,
-    /// sheet_state = 'hidden'
-    pub an: bool,
+    /// sheet_state = 'hidden' (chỉ đặt lúc tạo qua [`Trang::moi_an`])
+    an: bool,
     /// (dòng, cột) từ 1 → ô có tồn tại (như `ws._cells`)
     pub o: BTreeMap<(usize, usize), OTrang>,
     /// (dòng đầu, cột đầu, dòng cuối, cột cuối), thứ tự gộp
@@ -126,6 +126,19 @@ impl Trang {
             ten: ten.to_string(),
             ..Trang::default()
         }
+    }
+
+    /// Sheet ẩn ngay từ lúc tạo (`sheet_state = 'hidden'`, vd sheet danh mục `_DANH_MUC`).
+    pub fn moi_an(ten: &str) -> Trang {
+        Trang {
+            an: true,
+            ..Trang::moi(ten)
+        }
+    }
+
+    /// Trạng thái sheet khi ghi sổ: `Some("hidden")` nếu sheet ẩn, sheet thường thì `None`.
+    pub fn trang_thai(&self) -> Option<&'static str> {
+        self.an.then_some("hidden")
     }
 
     /// `ws.max_row` (sheet không ô nào → 1)

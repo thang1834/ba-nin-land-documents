@@ -242,14 +242,13 @@ pub fn add_sheet_dropdowns(so: &mut Vec<Trang>, du_lieu: &[usize], dm: &DanhMuc)
             }
         }
     }
-    let mut lookup = Trang::moi(TEN_DANH_MUC);
+    let mut lookup = Trang::moi_an(TEN_DANH_MUC);
     for (c, (t, ds)) in CHON_TEN.iter().zip(&choices).enumerate() {
         lookup.gan(1, c + 1, O::Chu((*t).into()))?;
         for (r, v) in ds.iter().enumerate() {
             lookup.gan(r + 2, c + 1, v.clone())?;
         }
     }
-    lookup.an = true;
     so.push(lookup);
 
     for &i in du_lieu {
