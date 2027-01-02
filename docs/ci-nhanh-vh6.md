@@ -17,6 +17,7 @@ không chạy lại cho từng PR.
 | `rust/crates/<crate>/**` | `cargo test -p <crate>` + parity `test_cua_rust*` |
 | migration/SQL | test nền + trạng thái đơn |
 | requirements/package | job kiểm phụ thuộc |
+| `kiem.yml`/`rust.yml` chỉ đổi dòng ghim `uses: <action>@<SHA>` của cùng action (Dependabot nâng action, 02/01/2027) | test cấu hình `.github` + lượt nhanh; không bắt Kiểm tổng cho chính workflow Kiểm tổng — Kiểm tổng chạy tay trên main trước deploy vẫn chạy bản action mới. Đổi dòng khác/action khác vẫn `can_kiem_tong` |
 | không ánh xạ được / nền Rust / hạ tầng test | gắn cờ `can_kiem_tong`, báo trong PR |
 
 ## Workflow kiểm nhanh

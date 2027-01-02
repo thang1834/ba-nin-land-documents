@@ -392,6 +392,25 @@ def test_dependabot_khong_tu_chan():
     assert r["cargo"] == ["may_chu"] and r["phu_thuoc"] and not r["can_kiem_tong"]
     r = chon.choose(["requirements.txt", "requirements-e2e.txt", "constraints.txt"])
     assert r["phu_thuoc"] and not r["can_kiem_tong"]
+    # 02/01/2027 #1934/#1935/#1936: Dependabot nâng action trong kiem.yml/
+    # rust.yml đỏ chỉ vì can_kiem_tong. Diff chỉ đổi dòng ghim uses: của cùng
+    # action thì qua test cấu hình .github, không bắt Kiểm tổng cho chính
+    # workflow Kiểm tổng; không có diff (danh sách file trần) vẫn chặn như cũ
+    sha_a, sha_b = "a" * 40, "b" * 40
+    diff = (
+        "diff --git a/.github/workflows/kiem.yml b/.github/workflows/kiem.yml\n"
+        "--- a/.github/workflows/kiem.yml\n+++ b/.github/workflows/kiem.yml\n"
+        f"-      - uses: actions/setup-node@{sha_a} # v6.5.0\n"
+        f"+      - uses: actions/setup-node@{sha_b} # v7.2.0\n")
+    pin = chon.action_pin_only_files(diff)
+    assert pin == {".github/workflows/kiem.yml"}, pin
+    r = chon.choose([".github/workflows/kiem.yml"], pin)
+    assert not r["can_kiem_tong"] and "tests/test_cau_hinh_github.py" in r["pytest"], r
+    assert chon.choose([".github/workflows/kiem.yml"])["can_kiem_tong"]
+    # đổi dòng khác ngoài ghim, hoặc đổi sang action khác: vẫn bắt Kiểm tổng
+    assert not chon.action_pin_only_files(diff + "+        run: echo hi\n")
+    assert not chon.action_pin_only_files(
+        diff.replace("actions/setup-node@" + sha_b, "actions/checkout@" + sha_b))
 
 
 def test_thu_nghiem_rust_khong_tu_chan():
