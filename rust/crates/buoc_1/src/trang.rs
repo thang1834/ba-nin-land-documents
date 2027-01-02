@@ -64,13 +64,13 @@ pub struct Chon {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct ToMau {
-    pub o: String,
-    pub cong_thuc: String,
-    pub uu_tien: i64,
+struct ToMau {
+    o: String,
+    cong_thuc: String,
+    uu_tien: i64,
     /// ARGB như openpyxl lưu ('00C6EFCE')
-    pub nen: String,
-    pub chu: String,
+    nen: String,
+    chu: String,
 }
 
 /// Một sheet ra.
@@ -90,7 +90,8 @@ pub struct Trang {
     pub chon: Vec<Chon>,
     /// (dòng, cột) → (chữ, tác giả)
     pub ghi_chu: BTreeMap<(usize, usize), (String, String)>,
-    pub to_mau: Vec<ToMau>,
+    /// Định dạng có điều kiện, thứ tự thêm; ưu tiên do [`Trang::them_to_mau`] cấp
+    to_mau: Vec<ToMau>,
     dong_append: usize,
 }
 
@@ -239,6 +240,27 @@ impl Trang {
     /// `ws.column_dimensions[chữ]` (chưa có → độ rộng mặc định 13)
     pub fn rong_cot(&mut self, c: usize) -> &mut f64 {
         self.rong.entry(c).or_insert(13.0)
+    }
+
+    /// Thêm định dạng có điều kiện (`CellIsRule` equal): ưu tiên là lớn nhất hiện có + 1 (chưa có → 1),
+    /// như openpyxl cấp khi `ws.conditional_formatting.add` nối tiếp.
+    pub fn them_to_mau(&mut self, o: String, cong_thuc: String, nen: &str, chu: &str) {
+        let uu_tien = self.to_mau.iter().map(|t| t.uu_tien).max().unwrap_or(0) + 1;
+        self.to_mau.push(ToMau {
+            o,
+            cong_thuc,
+            uu_tien,
+            nen: nen.into(),
+            chu: chu.into(),
+        });
+    }
+
+    /// Các định dạng có điều kiện theo thứ tự thêm, dạng (vùng, công thức, màu nền, màu chữ)
+    /// để bên ghi sổ dựng file; ưu tiên không lộ ra vì thứ tự thêm đã là thứ tự ưu tiên.
+    pub fn dinh_dang_dieu_kien(&self) -> impl Iterator<Item = (&str, &str, &str, &str)> {
+        self.to_mau
+            .iter()
+            .map(|t| (t.o.as_str(), t.cong_thuc.as_str(), t.nen.as_str(), t.chu.as_str()))
     }
 
     /// Mô tả JSON như `py_b1.mo_ta_sheet`.

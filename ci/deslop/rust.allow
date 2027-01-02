@@ -22,7 +22,6 @@ field-leak buoc_1::trang::Trang::chon
 field-leak buoc_1::trang::Trang::ghi_chu
 field-leak buoc_1::trang::Trang::o
 field-leak buoc_1::trang::Trang::rong
-field-leak buoc_1::trang::Trang::to_mau
 field-leak cau_hinh::cau_hinh::CauHinh::goc_du_lieu
 field-leak cau_hinh::tep::TuDien::ds
 field-leak xlsx::so::So::kieu
