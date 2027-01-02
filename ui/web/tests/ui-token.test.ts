@@ -53,6 +53,8 @@ describe('token giao diện đợt 2 (#1049)', () => {
       '--gtdd-nen-re-kinh': 'rgba(255,255,255,.10)',
       '--gtdd-do-loi': '#fca5a5',
       '--gtdd-nen-re-bang': '#2a2a2a',
+      '--gtdd-bong-noi': '0 4px 16px rgba(0,0,0,.55)',
+      '--gtdd-bong-cot': '-4px 0 16px rgba(0,0,0,.5)',
     }
     for (const [ten, giaTri] of Object.entries(TOKEN)) {
       const khai = mainCss.match(new RegExp(`${ten}:\\s*([^;]+);`, 'g')) ?? []
