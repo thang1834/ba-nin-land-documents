@@ -356,6 +356,10 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(['Tờ bản đồ thôn cũ', 'Quy đổi tờ bản đồ', 'Lưu ý'].map(nhanBangPhu))
       .toEqual(['Tờ bản đồ thôn cũ', 'Quy đổi tờ bản đồ', 'Lưu ý'])
     expect(nhanGhiChuPhanKhai(ghiChu)).toBe(ghiChu)
+    const ghiChuTdp = ghiChu.replaceAll('thôn', 'TDP')
+    expect(nhanGhiChuPhanKhai(ghiChuTdp)).toBe(ghiChuTdp)
+    const ghiChuDacKhu = ghiChu.replaceAll('thôn', 'thôn / TDP')
+    expect(nhanGhiChuPhanKhai(ghiChuDacKhu)).toBe(ghiChuDacKhu)
     datNgonNgu('en')
     expect(dong.map(nhanDongLoaiDat)).toEqual(['Residential land with an owner', 'Residential land without an owner',
       'Agricultural land with an owner', 'Agricultural land without an owner', 'Other land with an owner',
@@ -369,6 +373,10 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(en).toContain('67 parcels in collected records do not match')
     expect(en).toContain('10 parcels with no cadastral map sheet / parcel number yet')
     expect(en).toContain('57 parcels on a sheet that is not in the list')
+    const enTdp = nhanGhiChuPhanKhai(ghiChuTdp)
+    expect(enTdp).toContain('split by residential group')
+    expect(enTdp).toContain('shared by several residential groups')
+    expect(enTdp).toContain('not assigned to any residential group')
     expect(nhanDongLoaiDat('Đất mới')).toBe('Đất mới')
     expect(nhanBangPhu('Sheet mới')).toBe('Sheet mới')
     expect(nhanGhiChuPhanKhai('ghi chú mới')).toBe('ghi chú mới')

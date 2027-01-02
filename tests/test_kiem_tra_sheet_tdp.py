@@ -656,3 +656,38 @@ def test_ma_lookup_wrong_row_column_or_half_constant_blocks(tmp_path, capsys):
         detail_rows.append(detail)
     reordered = _make_file(tmp_path, source_rows, detail_rows=detail_rows)
     assert validate_sheet(reordered)['ok']
+
+
+def test_lookup_detail_ref_wrong_row_or_self_blocks(tmp_path, capsys):
+    """Tham chiếu ngay trong Chi tiết sai dòng/tự tham chiếu ở cột lookup chặn lookup_sai_dong_cot.
+
+    Trước đây kiểm sai ô chỉ xét tham chiếu sheet nguồn: ô đúng kèm &C5 (Trạng thái thửa dòng dưới ở
+    Chi tiết) đạt hẳn không cảnh báo, còn =C5 / ='Chi tiết'!C5 / tự tham chiếu =C4 chỉ bị cảnh báo
+    không trỏ nguồn. Guard cùng dòng ở cột khác của Chi tiết vẫn hợp lệ; trỏ sheet phụ (Quy chủ) và
+    tham chiếu cùng dòng cột khác chỉ cảnh báo như cũ, không chặn nhầm.
+    """
+    from scripts.kiem_tra_sheet_tdp import main
+    p = _make_file(tmp_path, [_row(328, i) for i in range(1, 10)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['C4'] = "='Đất NN'!C4&C5"                  # 328_1 ô đúng kèm Chi tiết dòng dưới
+    wb['Chi tiết']['C5'] = "='Chi tiết'!C6"                   # 328_2 chỉ trỏ Chi tiết dòng dưới
+    wb['Chi tiết']['P6'] = '=P7'                              # 328_3 Ghi chú trỏ trần dòng dưới
+    wb['Chi tiết']['Q7'] = '=Q7'                              # 328_4 In lại tự tham chiếu
+    wb['Chi tiết']['P8'] = "='Đất NN'!P8&'Chi tiết'!P9"       # 328_5 ô đúng kèm Chi tiết dòng dưới
+    wb['Chi tiết']['C9'] = "=IF(B9=\"\",\"\",'Đất NN'!C9)"    # 328_6 guard cùng dòng cột khác: hợp lệ
+    wb['Chi tiết']['C10'] = "='Quy chủ'!C10"                  # 328_7 sheet phụ: chỉ cảnh báo như cũ
+    wb['Chi tiết']['P11'] = "='Đất NN'!P11&'Quy chủ'!P12"     # 328_8 ô đúng kèm sheet phụ: không chặn
+    wb['Chi tiết']['Q12'] = '=B12'                            # 328_9 cùng dòng cột khác: chỉ cảnh báo
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    sai = {x['cot']: x for x in report['loi'] if x['loai'] == 'lookup_sai_dong_cot'}
+    assert sai['Trạng thái']['ma'] == ['328_1', '328_2']
+    assert sai['Ghi chú']['ma'] == ['328_3', '328_5']
+    assert sai['In lại']['ma'] == ['328_4']
+    assert all(x['giai_thich'] and x['goi_y'] for x in sai.values())
+    assert report['tom_tat']['nhom_loi_chan'] == {'lookup_sai_dong_cot': 3}   # ngoài các ô trên, file đạt mọi kiểm khác
+    canh_bao = [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
+    assert [(x['cot'], x['ma']) for x in canh_bao] == [('In lại', ['328_9']), ('Trạng thái', ['328_7'])]
+    assert main([str(p)]) == 1
+    assert '[lookup_sai_dong_cot] 2 công thức cột Trạng thái ở Chi tiết trỏ/ghép sai sheet/cột/dòng của thửa' in capsys.readouterr().out

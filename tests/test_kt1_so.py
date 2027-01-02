@@ -111,6 +111,23 @@ def test_read_request_counts_csv():
     assert kt1.read_request_counts_csv(
         "tuyen,so_yeu_cau\nGET /api/v1/suc-khoe,980\n"
     ) == {"GET /api/v1/suc-khoe": 980}
+    # Tên thật của cửa cho phương thức lạ / yêu cầu không khớp tuyến
+    # (quan_sat: KHAC, mẫu `?`; cửa Rust không lấy được tên: `?`) và
+    # mẫu có {tham_số:path} vẫn nhận như cũ.
+    assert kt1.read_request_counts_csv(
+        "tuyen,so_yeu_cau,loi_5xx\n"
+        "KHAC /api/v1/suc-khoe,3,0\n"
+        "GET ?,5,1\n"
+        "?,2,0\n"
+        "GET /api/v1/dia-ban/{id}/quyen/{duong:path},4,0\n"
+        "GET /,9,0\n"
+    ) == {
+        "KHAC /api/v1/suc-khoe": 3,
+        "GET ?": 5,
+        "?": 2,
+        "GET /api/v1/dia-ban/{id}/quyen/{duong:path}": 4,
+        "GET /": 9,
+    }
 
 
 def test_read_kt1_csv_health_drops_real_health_check_rows():
@@ -409,6 +426,57 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
     assert kt1.read_kt1_csv(
         header + clean_rows + "GET /api/v1/suc-khoe,2026-12-17,that,17280,0,0\n"
     ) == kt1.read_kt1_csv(header + clean_rows)
+    # Tên tuyến viết khác dạng chuẩn của cửa thành tuyến riêng lặng lẽ
+    # trước đây: hàng `that` của `get /api/v1/suc-khoe` không khớp
+    # CONTROLLED_ONLY_ROUTES nên health-check Caddy tính vào gate
+    # (7+7+6 lượt/3 ngày là ĐẠT giả), hàng lệch dưới tên thừa dấu cách
+    # tách khỏi chuỗi sạch của tên chuẩn nên gate vẫn ĐẠT, và CSV đối
+    # chiếu né kiểm trùng tuyến bằng cách viết khác. Tên lạ bị từ chối
+    # cả CSV, không tự chuẩn hóa để đoán ý người xuất.
+    with pytest.raises(ValueError, match="tên tuyến chuẩn"):
+        kt1.read_kt1_csv(
+            header
+            + "".join(
+                f"get /api/v1/suc-khoe,2026-12-{day},that,{khop},0,0\n"
+                for day, khop in ((15, 7), (16, 7), (17, 6))
+            )
+        )
+    with pytest.raises(ValueError, match="tên tuyến chuẩn"):
+        kt1.read_kt1_csv(
+            header + clean_rows.replace("suc-khoe", "quan-tri/so-do")
+            + "GET  /api/v1/quan-tri/so-do,2026-12-17,kiem_soat,0,5,0\n"
+        )
+    for broken_route in (
+        "GET /API/V1/SUC-KHOE",
+        "GET /api/v1/suc-khoe?x=1",
+        "GET /api//v1/suc-khoe",
+        "GET /api/v1/suc-khoe/",
+        "GET suc-khoe",
+        "/api/v1/suc-khoe",
+    ):
+        with pytest.raises(ValueError, match="tên tuyến chuẩn"):
+            kt1.read_kt1_csv(
+                header + f"{broken_route},2026-12-17,kiem_soat,7,0,0\n"
+            )
+        with pytest.raises(ValueError, match="tên tuyến chuẩn"):
+            kt1.read_request_counts_csv(
+                f"tuyen,so_yeu_cau,loi_5xx\n{broken_route},980,1\n"
+            )
+    # `KHAC …`/`?` là tên thật ở so_do_tuyen nhưng kt1_so_ngay chỉ có
+    # tuyến so của cửa nên ở CSV gate vẫn là tên lạ.
+    for broken_route in ("KHAC /api/v1/suc-khoe", "?", "GET ?"):
+        with pytest.raises(ValueError, match="tên tuyến chuẩn"):
+            kt1.read_kt1_csv(
+                header + f"{broken_route},2026-12-17,kiem_soat,7,0,0\n"
+            )
+    # CSV đối chiếu: hai cách viết của cùng một tuyến không còn thành
+    # hai hàng riêng né kiểm trùng tuyến.
+    with pytest.raises(ValueError, match="tên tuyến chuẩn"):
+        kt1.read_request_counts_csv(
+            "tuyen,so_yeu_cau,loi_5xx\n"
+            "GET /api/v1/suc-khoe,980,1\n"
+            "get /api/v1/suc-khoe,5,0\n"
+        )
     # Ca hợp lệ cũ giữ nguyên: tiêu đề đủ cột mà chưa có hàng nào là
     # dict rỗng thật, dòng trống/hàng toàn ô trống cuối tệp vẫn bỏ qua.
     assert kt1.read_kt1_csv(header) == {}

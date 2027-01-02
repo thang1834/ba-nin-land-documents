@@ -5,12 +5,13 @@
 // Gmail chưa được cấp quyền → câu của máy chủ (403). Máy chủ chưa bật đăng nhập web (chưa cấu hình client) → báo, không hiện nút.
 // Trong app Bá Nin 0.7.0 (app chưa có phiên / phiên vừa hết): KHÔNG nạp Google Identity Services (Google chặn đăng nhập trong webview
 // nhúng) — một nút xin trang của app đăng nhập (veVo: trình duyệt hệ thống + PKCE, rồi app tự mở lại bản web).
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { nhanLoiApp, trongApp as laTrongApp, veVo } from '../../api/app-ba-nin'
 import { LoiApi } from '../../api/client'
 import { clientGoogle, dangNhapGoogle } from '../../api/web'
 import { bieuTuong } from '../../bieu-tuong'
 import { chu, ngonNgu } from '../../ngon-ngu'
+import { dangToi } from '../../sang-toi'
 import { CO_LOGO_DANG_NHAP } from '../../kich-thuoc'
 
 interface Gsi {
@@ -30,6 +31,7 @@ const loi = ref('')
 const dang = ref(true)
 const dangVao = ref(false)
 const trongApp = laTrongApp()
+let thuVienGoogle: Gsi | null = null
 
 async function xinAppDangNhap() {
   dangVao.value = true
@@ -72,6 +74,17 @@ async function nhanToken(r: { credential?: string }) {
   }
 }
 
+// Nút do Google vẽ trong iframe của họ nên không đọc token --gtdd-* được: sáng/tối chọn theme của chính
+// Google Identity Services (#1047) — 'outline' nền trắng chói trên nền tối #212121, 'filled_black' là bản
+// tối của Google. Đổi sáng/tối (hệ thống đổi, tab khác đổi lựa chọn) hoặc ngôn ngữ khi đang ở màn đăng
+// nhập thì vẽ lại nút; xoá nút cũ trước để không chồng hai iframe.
+function veNutGoogle(): void {
+  if (!thuVienGoogle || !oNut.value) return
+  oNut.value.replaceChildren()
+  thuVienGoogle.accounts.id.renderButton(oNut.value, { theme: dangToi.value ? 'filled_black' : 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: ngonNgu.value, width: RONG_NUT_GOOGLE })
+}
+watch([dangToi, ngonNgu], veNutGoogle)
+
 onMounted(async () => {
   if (trongApp) {
     dang.value = false
@@ -83,9 +96,9 @@ onMounted(async () => {
       loi.value = chu('dn.chua_bat')
       return
     }
-    const g = await napThuVien()
-    g.accounts.id.initialize({ client_id: client, callback: r => void nhanToken(r), ux_mode: 'popup', auto_select: false })
-    if (oNut.value) g.accounts.id.renderButton(oNut.value, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', locale: ngonNgu.value, width: RONG_NUT_GOOGLE })
+    thuVienGoogle = await napThuVien()
+    thuVienGoogle.accounts.id.initialize({ client_id: client, callback: r => void nhanToken(r), ux_mode: 'popup', auto_select: false })
+    veNutGoogle()
   } catch (e) {
     loi.value = e instanceof LoiApi ? e.loi : chu('dn.khong_tai_nut')
   } finally {

@@ -47,7 +47,10 @@ và mọi tham chiếu một ô tới sheet nguồn trong công thức Trạng t
 (kể cả bọc hàm/nối chuỗi như `=IF(TRUE,'Đất NN'!C5,"")`, `='Đất NN'!C5&""`) phải trỏ đúng sheet chứa
 thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — dải ô/cột/dòng của INDEX/MATCH/VLOOKUP
 không bị kết luận theo kiểm này, tham chiếu phụ cùng sheet + cùng dòng của thửa đi kèm ô đúng như guard
-mã `=IF('Đất NN'!A4=A4,'Đất NN'!C4,"")` được phép); cột Tờ thửa cũng theo `lookup_sai_dong_cot`:
+mã `=IF('Đất NN'!A4=A4,'Đất NN'!C4,"")` được phép), và tham chiếu một ô ngay trong Chi tiết ở các
+cột đó sai dòng của thửa (vd ô đúng kèm `&C5`, `='Chi tiết'!C5`) hay tự tham chiếu chính ô lookup
+cũng chặn `lookup_sai_dong_cot` (guard cùng dòng ở cột khác của Chi tiết, trỏ sheet phụ như Quy chủ
+vẫn như cũ); cột Tờ thửa cũng theo `lookup_sai_dong_cot`:
 phải ghép cặp Số tờ/Số thửa 2 cấp cùng dòng ở Chi tiết (`=F4&"_"&G4`) hoặc trỏ ô Tờ thửa / cặp
 tờ-thửa đúng dòng ở sheet nguồn — ghép cặp dòng thửa khác, cặp 3 cấp, trùng một cột hay một nửa
 hằng số (`=F4&"_1"`, `="328_"&G4`) đều chặn vì mã không còn theo tờ/thửa của chính dòng đó (dải

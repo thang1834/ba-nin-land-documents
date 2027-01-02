@@ -4,7 +4,7 @@
 |---|---|
 | Mục đích | Một sổ chung cho các rủi ro đang mở, các giả định mà yêu cầu dựa vào, các phụ thuộc bên ngoài, và các quyết định còn chờ người dùng. Dùng khi lập kế hoạch đợt và khi có sự cố. |
 | Người đọc | Người dùng (chủ dự án), người quản trị máy chủ, người phát triển. |
-| Ngày | 28/11/2026 |
+| Ngày | 28/11/2026 (R-24, R-25, A-11, D-05 cập nhật 02/01/2027 theo #1674: kho public, Protect main, Kiểm nhanh mỗi PR) |
 | Trạng thái | **Bản nháp — chờ người dùng duyệt** |
 | Nguồn | [ke-hoach-cai-thien.md](../ke-hoach-cai-thien.md) (mã KT / PC / BM / VH / UX / CN), [ke-hoach-rust.md](../ke-hoach-rust.md), [bao-mat-luu-tru.md](../bao-mat-luu-tru.md), [quan-tri-may-chu.md](../quan-tri-may-chu.md), [so-tay-su-co.md](../so-tay-su-co.md), [bao-tri.md](../bao-tri.md) |
 | Đi cùng | [README của bộ tài liệu nghiệp vụ](README.md) · [07 — Yêu cầu phi chức năng](07-yeu-cau-phi-chuc-nang.md) · [08 — Từ điển dữ liệu](08-tu-dien-du-lieu.md) |
@@ -69,8 +69,8 @@ Mục lục
 | R-21 | **Hai bản Python và Rust cùng tồn tại** mà cửa Rust chưa bật: mỗi sửa phải làm hai lần, bản Rust dễ lệch dần. | Cao | Vừa | Đóng băng tính năng ở phần đang chuyển; 54 file kiểm so hai bản. Đề xuất bật cửa theo ba nấc (KT-1). | Phát triển |
 | R-22 | **Hàng việc chưa chắc**: không có lượt quét việc quá hạn; dừng dịch vụ thì việc treo tới hết thuê (tới 30 phút); việc nền đọc mã bìa và ba luồng nền sống trong tiến trình API. Người dùng đã gặp "Máy thợ mất liên lạc" 24/11/2026. | Cao | Vừa | Hạn thuê + nhận lại; đề xuất quét việc quá hạn, hai làn ngắn / dài (KT-4), đưa việc nền ra khỏi API (KT-5). | Phát triển |
 | R-23 | **Quá tải một tiến trình API** khi nhiều tab tải lại cùng lúc. | Thấp (sau 28/11/2026) | Vừa | Cổng phiên CSDL 28/11/2026: 400 yêu cầu cùng lúc không còn lỗi 500 (máy dev). Chưa đo lại trên Oracle. | Phát triển |
-| R-24 | **Lỗi lọt vào `main`** vì CI chạy theo đợt và các ca dùng CSDL bị bỏ qua trên máy CI. Đã xảy ra 24/11/2026 (#711 → sửa #716). | Cao | Vừa | Chạy test liên quan và `tests/test_tai_lieu_khop_ma.py` trước khi gộp; một lượt CI đủ trên `main` trước khi đưa bản. Đề xuất CSDL thử trên máy CI (PC-4), lượt nhanh mỗi PR (VH-6). | Phát triển |
-| R-25 | **Kho GitHub gói Free không có bảo vệ nhánh**: đẩy thẳng `main`, gộp khi đỏ, bấm nhầm *Squash* đều không bị chặn. | Vừa | Vừa | Kỷ luật tự giữ theo `.claude/rules/GIT_WORKFLOW_RULES.md`. | Phát triển |
+| R-24 | **Lỗi lọt vào `main`** vì Kiểm nhanh mỗi PR chỉ chạy test selector chọn theo khu vực đổi, phần ngoài selector chỉ được Kiểm tổng theo đợt bắt. Đã xảy ra thời CI chạy theo đợt 24/11/2026 (#711 → sửa #716). | Vừa | Vừa | Kiểm nhanh là cổng bắt buộc của Protect main (xanh đúng head mới gộp); đổi hạ tầng test/workflow/Rust nền thì cổng CẦN KIỂM TỔNG bắt chạy Kiểm tổng đúng head; Kiểm tổng đầy đủ xanh trên exact `main` trước deploy ([bao-tri.md](../bao-tri.md) mục 3b). | Phát triển |
+| R-25 | **Bypass Protect main / gộp qua CI đỏ**: kho public từ 20/12/2026, `main` bắt qua PR + Kiểm nhanh xanh đúng head + hết xung đột, cấm xoá/force-push; còn lại là bypass của quản trị kho và bấm nhầm *Squash*/*Rebase* khi gộp tay. | Thấp | Vừa | Gộp tự động chỉ merge commit khi cổng xanh (`tu-gop-pr.yml`); gộp tay qua đỏ/bypass là quyết định của người dùng, ghi comment đầy đủ ở PR; kỷ luật ở `.claude/rules/GIT_WORKFLOW_RULES.md`. | Phát triển |
 | R-26 | **Bộ cài Windows không ký số** → SmartScreen cảnh báo, người dùng mới có thể không dám cài. | Cao | Thấp | Người dùng chốt giữ như cũ 28/11/2026; hướng dẫn cách bấm qua cảnh báo; app tự cập nhật có chữ ký riêng. | Người dùng |
 | R-27 | **Thiếu số đo khi có sự cố hiệu năng**: không mã yêu cầu, không ghi truy vấn chậm, không số đo theo tuyến. | Cao | Thấp | Đề xuất quan sát tối thiểu (PC-1). | Phát triển |
 | R-28 | **Phụ thuộc một người** cho quản trị máy chủ và phát triển (khóa SSH, khóa ký, Gmail kho, máy quản trị). | *Cần xác nhận* | Cao | Sổ tay sự cố, quản trị máy chủ, tài liệu đi cùng mã. Chưa có người dự phòng ghi trong tài liệu. | Người dùng |
@@ -91,7 +91,7 @@ Mục lục
 | A-08 | Một máy thợ (máy chính, có GPU NVIDIA, MicroStation V8i, 9router) đủ cho OCR, đọc mã, đọc bản đồ. | [cac-buoc.md](../cac-buoc.md) mục 5, 10 | Cần máy thợ thứ hai, gói cài máy thợ (VH-8). |
 | A-09 | Đơn vị cho phép đưa ảnh giấy tờ ra LLM và Drive — hiện mới có duyệt của người dùng, chưa có văn bản. | [bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 7 | Phải tắt OCR bằng LLM (về Tesseract, chất lượng thấp hơn nhiều) hoặc chỉ gửi vùng cắt. |
 | A-10 | Hạn lưu bản cũ 90 ngày là mặc định của dự án tới khi đơn vị có quy định. | [bao-mat-luu-tru.md](../bao-mat-luu-tru.md) mục 5 | Đổi `--cu-hon` của `scripts/don_cu.py` và chính sách BM-13. |
-| A-11 | CI chạy theo đợt chỉ là tạm, tới khi hạn mức GitHub Actions sang kỳ mới. | [bao-tri.md](../bao-tri.md) mục 3b | R-24 kéo dài; cần VH-6. |
+| A-11 | Kiểm nhanh mỗi PR (hosted) + Kiểm tổng chạy tay gom theo đợt là cách chạy CI lâu dài, không phải tạm chờ hạn mức. | [bao-tri.md](../bao-tri.md) mục 3b | Phải đổi cổng Protect main và quy ước gộp/deploy; R-24 đổi dạng. |
 | A-12 | Mẫu BIEU 01 hiện hành (mẫu trắng trong `data/templates/excel/`) không đổi cột. | `scripts/ocr/excel_report.py` kiểm tiêu đề đúng vị trí | Cổng kiểm mẫu dừng Bước 5; phải sửa ánh xạ cột ở cả hai bản. |
 
 ---
@@ -104,7 +104,7 @@ Mục lục
 | D-02 | **Google** — OAuth (đăng nhập Gmail), Drive, Sheets | Đăng nhập; bản gốc kho tệp; sao lưu; Sheet báo cáo, sổ theo thôn, danh sách phân loại | Token Drive 7 ngày khi app ở Testing (R-01); phạm vi `drive.file` | Không mở được tệp đã rời đĩa, sao lưu dừng; [so-tay-su-co.md](../so-tay-su-co.md) mục 3 |
 | D-03 | **9router + nhà cung cấp mô hình** (combo `combo-9router`) | OCR bằng LLM ở Bước 4, Phiếu kê thửa, đối chiếu mã | Hết hạn mức, tài khoản phía sau mất đăng nhập, 429 / 5xx; chi phí **chưa đo** (số token mới ghi từ 28/11/2026) | Bước 4 ghi trang "chưa OCR", chạy lại sau; không có dự phòng (Tesseract tắt) |
 | D-04 | **MicroStation V8i** qua COM (chỉ Windows) | Đọc bản đồ địa chính .dgn | Phần mềm có bản quyền, chỉ chạy trên máy Windows có cài | Không đọc được tờ mới; tờ đã đọc vẫn dùng (`--tu-raw`) |
-| D-05 | **GitHub** — kho riêng tư gói Free, Actions | Mã nguồn, PR, CI, dựng `ui/web/dist` | Hạn mức 2.000 phút / tháng; không bảo vệ nhánh; máy chạy riêng là máy chính | CI nằm chờ; dựng `dist` tay ([bao-tri.md](../bao-tri.md) mục 3b) |
+| D-05 | **GitHub** — kho public từ 20/12/2026, Actions hosted + Protect main | Mã nguồn, PR, CI, dựng `ui/web/dist` (artifact) | Job Excel COM thật của Kiểm tổng vẫn chờ runner `may-chinh` trên máy chính; artifact `dist` hết hạn sau 90 ngày | Chạy lại workflow trên `main` để dựng lại artifact, hoặc dựng `dist` tay rồi `dua_len.py --dist` ([bao-tri.md](../bao-tri.md) mục 3b) |
 | D-06 | **Tên miền `banin.id.vn`**, Caddy + Let's Encrypt, `sslip.io` | HTTPS cho app và bản web | Tên miền phải gia hạn; chứng thư tự gia hạn khi còn 30 ngày | App và web không vào được; tự kiểm báo khi chứng thư còn < 14 ngày |
 | D-07 | **ntfy.sh**, **Healthchecks.io** | Báo sự cố về điện thoại | Dịch vụ miễn phí bên ngoài; ai biết tên chủ đề ntfy thì đọc được tin (tin không có dữ liệu hồ sơ) | Không nhận được báo; sự cố chỉ lộ ra khi người dùng gặp |
 | D-08 | **LibreOffice**, **Chromium / Edge** không giao diện | Tính lại công thức Bước 5, đọc `.xls`; in PDF đơn | Tốn bộ nhớ; chạm trần bộ nhớ dịch vụ thì bị giết | Lượt đó báo lỗi, chạy lại |

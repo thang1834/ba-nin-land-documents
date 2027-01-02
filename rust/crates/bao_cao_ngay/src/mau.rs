@@ -280,7 +280,7 @@ pub fn tao_mau<S: AsRef<str>>(ten_dia_ban: &str, thon: &[S], cap_xa: &str, ky: &
         let ten = so.them_sheet(&ten_sheet(t))?;
         sheet_thon(&mut so, &ten, t, goi)?;
     }
-    crate::cap_nhat_khung(&mut so, None)?;
+    crate::cap_nhat_khung(&mut so, None, cap_xa)?;
     Ok(so)
 }
 

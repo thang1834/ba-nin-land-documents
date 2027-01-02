@@ -65,7 +65,7 @@ def _luot(rd, n_luot):
             continue
         a = {'so': wb, 'ngay': D.ngay_ngau_nhien(rd), 'so_lieu': sl['tdp'], 'tu_dem_cu': tu_dem_cu, 'thong_ke': tk,
              'bo_qua': sl['bo_qua'], 'thon': thon, 'to_thon': ng['to_thon'], 'thon_cu': ng['thon_cu'], 'quy_doi': qd,
-             'ban_phat_hanh': rd.random() < .2}
+             'ban_phat_hanh': rd.random() < .2, 'cap_xa': rd.choice(['', 'Xã', 'Phường', 'Đặc khu'])}
         out.append(('luot', a))
         # lượt sau: chạy bản Python trên bản sao để lấy file và tu_dem như lượt thật
         wb2 = luu_mo(wb)
@@ -102,7 +102,7 @@ def sinh(rd, n, n_so=None):
         them('so_viet', {'n': x})
     for _ in range(12 * n):
         tk = D.thong_ke_ngau_nhien(rd)
-        them('cau_phan_khai', {'tk': tk})
+        them('cau_phan_khai', {'tk': tk, 'cap_xa': rd.choice(['', 'Xã', 'Phường', 'Đặc khu'])})
         them('nhom_luu_y', {'tk': tk, 'bo_qua': rd.choice([[], ['An'], ['An', 'TDP Bích Động']]),
                             'ban_phat_hanh': rd.random() < .3})
     for m in ['12_5', '012_5', '12', '', '_5', 'a_b_c', '12.0_3', 'B_1', '²_1', ' 7 _2']:
@@ -161,14 +161,14 @@ def sinh(rd, n, n_so=None):
             them('dien_sheet_thon', {'so': wb, 'sheet': rd.choice(ten), 'ngay': D.ngay_ngau_nhien(rd), 'so_lieu': _so_lieu(rd),
                                      'tu_dem_cu': (_tu_dem_cu(rd, ['x']) or {}).get('x')})
         wb, thon, to_thon, thon_cu, qd = _so(rd)
-        them('cap_nhat_khung', {'so': wb, 'thong_ke': rd.choice([None, {}, D.thong_ke_ngau_nhien(rd)])})
+        them('cap_nhat_khung', {'so': wb, 'thong_ke': rd.choice([None, {}, D.thong_ke_ngau_nhien(rd)]), 'cap_xa': rd.choice(['', 'Xã', 'Phường', 'Đặc khu'])})
         wb, *_ = _so(rd)
         them('dien_ky_tu_dong', {'so': wb, 'ngay': D.ngay_ngau_nhien(rd)})
         wb, *_ = _so(rd)
         ten = _ten_thon(wb)
         them('dien_bao_cao', {'so': wb, 'ngay': D.ngay_ngau_nhien(rd), 'so_lieu': {t: {'tdp': t, 'thua': 1, 'ho_so': 2,
                                                                                          'loai': _so_lieu(rd)} for t in ten},
-                              'tu_dem_cu': _tu_dem_cu(rd, ten), 'thong_ke': rd.choice([None, D.thong_ke_ngau_nhien(rd)])})
+                              'tu_dem_cu': _tu_dem_cu(rd, ten), 'thong_ke': rd.choice([None, D.thong_ke_ngau_nhien(rd)]), 'cap_xa': rd.choice(['', 'Xã', 'Phường', 'Đặc khu'])})
         wb, thon, to_thon, thon_cu, qd = _so(rd)
         them('dung_sheet_dia_ban', {'so': wb, 'thon': thon, 'to_thon': to_thon, 'thon_cu': thon_cu, 'quy_doi': qd})
         wb, *_ = _so(rd)

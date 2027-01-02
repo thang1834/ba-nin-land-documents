@@ -63,6 +63,15 @@ def test_nhan_cap_khong_hard_code():
     nhan_viec = _doc('ui/web/src/components/may_tho/nhan-viec.ts')
     assert '(cả xã|cả phường|cả đặc khu)' in nhan_viec and "'cap.ca_dac_khu'" in nhan_viec
 
+    # câu ghi chú phân khai của báo cáo ngày ghi chữ thôn theo cấp ở cả hai bản + giao diện dịch cả ba dạng (#1677)
+    bcn_py = _doc('scripts/bao_cao_ngay.py')
+    assert 't = config.village_owner(commune_level_name)' in bcn_py and 'chia theo thôn dựa trên tờ bản đồ của thôn' not in bcn_py
+    assert 'person.commune_level_name()' in bcn_py
+    bcn_rs = _doc('rust/crates/bao_cao_ngay/src/phu.rs')
+    assert 'let t = chu_thon(cap_xa);' in bcn_rs and 'chia theo thôn dựa trên tờ bản đồ của thôn' not in bcn_rs
+    assert 'c.cap_xa(&ng.dia_ban)' in _doc('rust/crates/banin/src/bao_cao_ngay.rs')
+    assert '(thôn \\/ TDP|TDP|thôn)' in _doc('ui/web/src/components/tien_do/bao-cao-ngay.ts')
+
     ngon = _doc('ui/web/src/ngon-ngu.ts')
     assert "'bdo.ca_xa'" not in ngon and "'td.bd_thon'" not in ngon
     assert "'bdo.thon_khong_to': '{thon} này" in ngon
