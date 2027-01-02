@@ -45,8 +45,10 @@ thức chỉ gồm hằng số (`lookup_hang_so`, vd `="đã thu đơn"`, `=""`,
 trần như named range có thể trỏ nguồn thì không chặn, chỉ cảnh báo không trỏ nguồn ở dưới),
 và mọi tham chiếu một ô tới sheet nguồn trong công thức Trạng thái / Ghi chú / In lại
 (kể cả bọc hàm/nối chuỗi như `=IF(TRUE,'Đất NN'!C5,"")`, `='Đất NN'!C5&""`) phải trỏ đúng sheet chứa
-thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — dải ô/cột/dòng của INDEX/MATCH/VLOOKUP
-không bị kết luận theo kiểm này, tham chiếu phụ cùng sheet + cùng dòng của thửa đi kèm ô đúng như guard
+thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — dải ô/cột/dòng của INDEX/MATCH/VLOOKUP ở đúng sheet chứa thửa
+không bị kết luận dòng/cột theo kiểm này, nhưng dải trỏ sheet nguồn khác (vd thửa ở Đất NN mà
+`=INDEX('Đất ở'!C:C,ROW())`, kể cả dải guard MATCH hay đi kèm ô đúng, và Tờ thửa INDEX dải sai
+sheet) cũng chặn vì giá trị theo sheet không chứa thửa, tham chiếu phụ cùng sheet + cùng dòng của thửa đi kèm ô đúng như guard
 mã `=IF('Đất NN'!A4=A4,'Đất NN'!C4,"")` được phép), và tham chiếu một ô ngay trong Chi tiết ở các
 cột đó sai dòng của thửa (vd ô đúng kèm `&C5`, `='Chi tiết'!C5`) hay tự tham chiếu chính ô lookup
 cũng chặn `lookup_sai_dong_cot` (guard cùng dòng ở cột khác của Chi tiết, trỏ sheet phụ như Quy chủ
