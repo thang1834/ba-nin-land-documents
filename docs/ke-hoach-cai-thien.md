@@ -72,7 +72,11 @@
   gói `python/` thật trên máy Windows rồi mới hạ. 01/01/2027: cửa Rust
   đọc `chia.json` + danh sách gói hồ sơ trong kho có trần 16 MiB
   (`tep/kho.rs::TRAN_JSON_KHO`), vượt trần nhường Python như tệp hỏng;
-  `goc.xlsx` chưa đặt trần (bảng thật, chờ đo cỡ trước). #1033/#1034 phần mã
+  `goc.xlsx` chưa đặt trần (bảng thật, chờ đo cỡ trước). 02/01/2027: bản
+  Python của máy thợ (`tho.Server.call`, thân lỗi của `download`) và đẩy lên
+  (`day_len.create_send`) đọc thân trả lời JSON theo khúc có trần 16 MiB như
+  bản Rust (#1930), đếm byte thực không xét Content-Length, vượt trần lỗi
+  ngay không thử lại. #1033/#1034 phần mã
   đã xong, chờ deploy + in thử PDF + kiểm CORS trên production.
 - **Trạng thái đơn trên bản đồ** — mã đã gộp; còn deploy + nghiệm thu.
 - **VH-1** — chuyển app OAuth Google sang In production: Walter chốt để lại
