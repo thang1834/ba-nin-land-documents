@@ -240,6 +240,45 @@ def _reject_unknown_columns(reader: csv.DictReader, allowed: tuple, source_table
         )
 
 
+# Tên tuyến chuẩn của cửa: `<PHƯƠNG THỨC> <mẫu đường dẫn>` đúng một dấu
+# cách, mẫu bắt đầu bằng `/`, chữ thường/chữ số/`-`/`_`/`.`/`{tham_số}`
+# (kể cả `{duong:path}`), không truy vấn/fragment, không `//`, không `/`
+# ở cuối (trừ gốc `/`). Cửa chỉ ghi tên dạng này (`tuyen::BANG` ở Rust,
+# `quan_sat` ở Python: phương thức lạ gom thành `KHAC`, yêu cầu không
+# khớp tuyến nào gom mẫu `?`, cửa Rust không lấy được tên thì ghi `?`).
+_RE_ROUTE = re.compile(
+    r"^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) "
+    r"(?:/|/[a-z0-9._\-{}/:]*[a-z0-9._\-{}:])$"
+)
+_RE_ROUTE_SO_DO = re.compile(
+    r"^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|KHAC) "
+    r"(?:\?|/|/[a-z0-9._\-{}/:]*[a-z0-9._\-{}:])$"
+)
+
+
+def _reject_noncanonical_route(route: str, source_table: str, tail: str) -> None:
+    # Tên tuyến viết khác dạng chuẩn thành tuyến riêng lặng lẽ: hàng
+    # `that` của `get /api/v1/suc-khoe` không khớp CONTROLLED_ONLY_ROUTES
+    # nên health-check Caddy tính vào gate (7+7+6 lượt/3 ngày là ĐẠT
+    # giả), hàng lệch dưới `GET  /api/v1/quan-tri/so-do` (hai dấu cách)
+    # tách khỏi chuỗi sạch của tên chuẩn nên gate vẫn ĐẠT, và CSV đối
+    # chiếu né kiểm trùng tuyến bằng cách viết khác. Một lần xuất đúng
+    # chỉ có tên chuẩn nên tên lạ là CSV hỏng/gộp sai nguồn — từ chối
+    # cả CSV như cột lạ, không tự chuẩn hóa để đoán ý người xuất.
+    pattern = _RE_ROUTE_SO_DO if source_table == "so_do_tuyen" else _RE_ROUTE
+    if source_table == "so_do_tuyen" and route == "?":
+        return  # cửa Rust không lấy được tên tuyến thì ghi `?` (so_do.rs)
+    if (
+        not pattern.match(route)
+        or "//" in route
+        or route.count("{") != route.count("}")
+    ):
+        raise ValueError(
+            f"Cột tuyen không phải tên tuyến chuẩn của cửa: {route!r} — "
+            f"CSV {source_table} đếm hỏng, {tail}."
+        )
+
+
 def read_request_counts_csv(content: str) -> dict:
     """CSV xuất từ so_do_tuyen: cột tuyen,so_yeu_cau[,loi_5xx].
 
@@ -257,7 +296,11 @@ def read_request_counts_csv(content: str) -> dict:
     mà bị nuốt lặng lẽ thì CSV đã hỏng vẫn đối chiếu như lành. Cột lạ có
     tên ngoài khuôn `tuyen,so_yeu_cau[,loi_5xx]` cũng bị từ chối: giá
     trị dưới nó bị bỏ lặng lẽ như cột không tên (thứ tự cột vẫn tự do).
-    Hàng trống thật cuối tệp vẫn bỏ qua.
+    Tên tuyến không phải dạng chuẩn của cửa (`get …`, thừa dấu cách,
+    kèm truy vấn) cũng bị từ chối: nó thành tuyến riêng và né kiểm
+    trùng tuyến ở trên; `KHAC <mẫu>`, `<PHƯƠNG THỨC> ?` và `?` là tên
+    thật của cửa cho phương thức lạ/yêu cầu không khớp tuyến nên vẫn
+    nhận. Hàng trống thật cuối tệp vẫn bỏ qua.
     """
     reader = _csv_dict_reader(content)
     missing = [name for name in ("tuyen", "so_yeu_cau") if name not in (reader.fieldnames or [])]
@@ -281,6 +324,9 @@ def read_request_counts_csv(content: str) -> dict:
                     "CSV đếm hỏng, không bỏ lặng lẽ để đối chiếu."
                 )
             continue  # dòng trống cuối tệp xuất, không phải hàng đếm
+        _reject_noncanonical_route(
+            route, "so_do_tuyen", "không đối chiếu từ phần còn lại"
+        )
         if route in request_counts:
             raise ValueError(
                 f"Hàng CSV so_do_tuyen trùng tuyến: {route!r} — "
@@ -311,9 +357,11 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
     `today` tiêm được cho test; mặc định là hôm nay theo giờ Việt Nam.
     Ngày ở tương lai, tiêu đề trùng cột/thiếu cột bắt buộc/có cột lạ
     ngoài sáu cột khuôn xuất, hàng thừa cột, hàng có số đếm mà trống cả
-    ba khóa và ô đếm hỏng (kể cả ở hàng `that`
-    của suc-khoe bị bỏ khỏi gate) bị từ chối như CSV hỏng khác
-    (ValueError); chỉ hàng trống thật (mọi ô trống) mới bỏ qua.
+    ba khóa, tên tuyến không phải dạng chuẩn của cửa (`get …` làm hàng
+    `that` của suc-khoe né được nhánh bỏ health-check, `GET  …` tách
+    hàng lệch khỏi chuỗi sạch của tên chuẩn) và ô đếm hỏng (kể cả ở
+    hàng `that` của suc-khoe bị bỏ khỏi gate) bị từ chối như CSV hỏng
+    khác (ValueError); chỉ hàng trống thật (mọi ô trống) mới bỏ qua.
     """
     if today is None:
         today = datetime.now(timezone(timedelta(hours=7))).date()
@@ -364,6 +412,9 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
         # một hàng lệch/5xx sẽ làm gate trông sạch hơn thực tế (#1073).
         if not route or not day:
             raise ValueError(f"Hàng kt1_so_ngay thiếu tuyen/ngay: {row!r}")
+        _reject_noncanonical_route(
+            route, "kt1_so_ngay", "không kết luận gate từ phần còn lại"
+        )
         if source not in ("that", "kiem_soat"):
             raise ValueError(f"Cột nguon không phải that/kiem_soat: {source!r}")
         try:

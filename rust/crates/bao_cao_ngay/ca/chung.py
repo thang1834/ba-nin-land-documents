@@ -181,7 +181,7 @@ HAM_THUAN = {
     'ten_sheet': lambda a: B.sheet_name(a['ten']),
     'chu_thon': lambda a: B.village_owner(a['cap_xa']),
     'so_viet': lambda a: B._written_number(a['n']),
-    'cau_phan_khai': lambda a: B.declaration_sentence(a['tk']),
+    'cau_phan_khai': lambda a: B.declaration_sentence(a['tk'], a.get('cap_xa', '')),
     'to_cua': lambda a: B._sheet_of(a['ma']),
     'loai_cua': lambda a: B.kind_of(a['b']),
     'khoang_quy_doi': lambda a: B.conversion_range(a['bang']),
@@ -216,7 +216,7 @@ def _dien_sheet_thon(wb, a):
 
 def _luot(wb, a):
     """Phần ghi của một lượt chay(): điền, dựng lại hai sheet tờ bản đồ, sheet LƯU Ý (cùng thứ tự, cùng workbook)."""
-    kq = B.fill_report(wb, a['ngay'], a['so_lieu'], a['tu_dem_cu'], a['thong_ke'])
+    kq = B.fill_report(wb, a['ngay'], a['so_lieu'], a['tu_dem_cu'], a['thong_ke'], a.get('cap_xa', ''))
     B.use_locality_sheet(wb, a['thon'], a['to_thon'], a['thon_cu'], a['quy_doi'])
     B.use_note_sheet(wb, a['ngay'], a['thong_ke'], a['bo_qua'])
     return kq
@@ -224,9 +224,9 @@ def _luot(wb, a):
 
 HAM_SO = {                                            # nhận workbook a['so'] (sửa tại chỗ)
     'dien_sheet_thon': _dien_sheet_thon,
-    'cap_nhat_khung': lambda wb, a: B.update_frame(wb, a['thong_ke']),
+    'cap_nhat_khung': lambda wb, a: B.update_frame(wb, a['thong_ke'], a.get('cap_xa', '')),
     'dien_ky_tu_dong': lambda wb, a: B.fill_auto_sign(wb, a['ngay']),
-    'dien_bao_cao': lambda wb, a: B.fill_report(wb, a['ngay'], a['so_lieu'], a['tu_dem_cu'], a['thong_ke']),
+    'dien_bao_cao': lambda wb, a: B.fill_report(wb, a['ngay'], a['so_lieu'], a['tu_dem_cu'], a['thong_ke'], a.get('cap_xa', '')),
     'dung_sheet_dia_ban': lambda wb, a: B.use_locality_sheet(wb, a['thon'], a['to_thon'], a['thon_cu'], a['quy_doi']),
     'dung_sheet_luu_y': lambda wb, a: B.use_note_sheet(wb, a['ngay'], a['thong_ke'], a['bo_qua']),
     'ghi_nhap_tay': lambda wb, a: B.write_manual_entry(wb, a['thon'], a['phan_khai'], a['ban_giao'], a['ngay']),
