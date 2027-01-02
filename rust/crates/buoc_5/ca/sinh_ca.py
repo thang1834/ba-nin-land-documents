@@ -125,7 +125,7 @@ def make_dl(v):
     for x in v['dong']:
         r = {'dong': x['dong'], 'ma': x['ma'], 'to_thua': x['to_thua'], 'chu': None, 'dia_chi': None}
         if k := da_lam.key_code(x['ma']):
-            d.ma.setdefault(k, []).append(r)
+            d.code.setdefault(k, []).append(r)
         if x['to_thua']:
             d.sheet_parcel.setdefault(x['to_thua'], []).append(r)
     return d
@@ -142,9 +142,9 @@ class SoGia:
         self.viec, self.goi, self.da_nem = viec or {}, [], False
 
     def danh_dau(self, cap_nhat, **kw):
-        self.goi.append({'cap_nhat': [[k, list(v)] for k, v in cap_nhat.items()], 'loai': kw.get('loai'),
-                         'thua': [[k, t] for k, t in kw['thua'].items()] if 'thua' in kw else None,
-                         'tep': [[k, list(x)] for k, x in kw['tep'].items()]})
+        self.goi.append({'cap_nhat': [[k, list(v)] for k, v in cap_nhat.items()], 'loai': kw.get('kind'),
+                         'thua': [[k, t] for k, t in kw['parcel'].items()] if 'parcel' in kw else None,
+                         'tep': [[k, list(x)] for k, x in kw['file'].items()]})
         if '__loi__' in self.viec:
             loai, cau = self.viec['__loi__']
             self.da_nem = True
@@ -254,7 +254,7 @@ def bat_tham_so(argv, sau_parse=None):
         raise RuntimeError(f'argparse: {msg}')
 
     def ap(args):
-        cap['ket_qua'] = {'ngay': sys._getframe(1).f_locals['ngay_tb']}
+        cap['ket_qua'] = {'ngay': sys._getframe(1).f_locals['date_notice']}
         raise _Dung()
     argparse.ArgumentParser.parse_args, argparse.ArgumentParser.error, config.apply_locality = parse_args, error, ap
     cu_argv = sys.argv
@@ -293,9 +293,9 @@ def _fromiso(s):
 
 
 HAM = {
-    'same': B5._same, 'fmt': B5._fmt, 'restore_dates': B5._restore_dates, 'ngay_vn': B5._ngay_vn,
+    'same': B5._same, 'fmt': B5._fmt, 'restore_dates': B5._restore_dates, 'ngay_vn': B5._date_vn,
     'fromiso': lambda s: _fromiso(s),
-    'bang_tao_sau': B5.bang_tao_sau, 'khoa_to_thua': B5.key_sheet_parcel, 'khoa_dong': B5.khoa_dong,
+    'bang_tao_sau': B5.tables_created_after, 'khoa_to_thua': B5.key_sheet_parcel, 'khoa_dong': B5.key_row,
     'sap_to_thua': lambda ds: sorted(ds, key=B5._order_sheet_parcel), 'ten_an_toan': B5._name_safety_safety,
     'tep_ho_so': p_tep_ho_so, 'tep_theo_c': p_tep_theo_c, 'merge_review': p_merge_review, 'ghep_bang': p_ghep_bang,
     'ghep_don_vi': p_ghep_don_vi, 'loc_da_lam': p_loc_da_lam, 'loc_ban_giao': p_loc_ban_giao, 'dau_ho_so': ban_giao.content_fingerprints,
@@ -581,7 +581,7 @@ def ca_don_le(rd):
         return ham, [rows, len(rows) + 1, len(reviewed), rd.randint(0, 3), un, chon(rd, ['', '"x" ở AA 1#1'])]
     viec = {}
     for r in rows:
-        k = B5.khoa_dong(r)
+        k = B5.key_row(r)
         if k and rd.random() < 0.8:
             viec[k] = chon(rd, ['danh_dau', 'da_co', 'khong_co', 'xung_dot', 'khong_ap_dung', 'them', 'ghi_chu'])
     if rd.random() < 0.08:
@@ -799,11 +799,11 @@ def chay_ca(kb):
         return copy.deepcopy(kb['so_ban_giao'])
 
     thay = [
-        (config, 'ap_dung_dia_ban', lambda args: None), (config, 'doc_thon', lambda: list(kb['thon'])),
+        (config, 'apply_locality', lambda args: None), (config, 'read_villages', lambda: list(kb['thon'])),
         (config, 'batch_folder', lambda ma: {k: GOC / 'dot' / ma / v for k, v in (('BATCH', ''), ('DOSSIER', 'ho_so'), ('LOG', 'log'),
                                                                                     ('REPORT', 'bao_cao'), ('SUMMARY', 'tong_ket.json'))}),
-        (config, 'thu_muc_ngay', lambda goc, luc=None: Path(goc) / FakeDT.now().strftime(config.DATE_FOLDER_PATTERN)),
-        (config, 'ghi_json', lambda p, obj, *a, **k: ghi('ghi_tom_tat', str(p), obj)),
+        (config, 'date_folder', lambda goc, luc=None: Path(goc) / FakeDT.now().strftime(config.DATE_FOLDER_PATTERN)),
+        (config, 'write_json', lambda p, obj, *a, **k: ghi('ghi_tom_tat', str(p), obj)),
         (config, 'LOCALITY', kb['dia_ban']), (config, 'OCR_REPORT_DIR', GOC / 'bao_cao_ocr'), (config, 'TRACKING_PATH', so_td),
         (config, 'TRACKING_BACKUP', GOC / 'theo_doi' / 'sao_luu'), (config, 'EXCEL_OCR_TEMPLATE', GOC / 'mau.xlsx'),
         (excel_report, 'check_template', lambda p: ({'formulas': kb['mau']['cong_thuc'], 'old_rows': kb['mau']['dong_cu']},
@@ -812,7 +812,7 @@ def chay_ca(kb):
         (da_lam, 'hay_none', lambda *a, **k: (make_dl(kb['da_lam']), kb['canh_dl'])),
         (ban_giao, 'read_entries', ban_giao_doc), (ban_giao, 'ledger_path', lambda *a: GOC / 'ban_giao.xlsx'),
         (review, 'read_review', lambda p, full=False: copy.deepcopy(bang_dong[str(p)])),
-        (T, 'mark_collected', mark_collected), (shutil, 'copy2', copy2), (thong_bao_kq, 'xuat', xuat_tb),
+        (T, 'mark_collected', mark_collected), (shutil, 'copy2', copy2), (thong_bao_kq, 'export', xuat_tb),
         (B5, 'json', types.SimpleNamespace(dump=dump, load=json.load, loads=json.loads, dumps=json.dumps)),
     ]
     cu = [(m, k, getattr(m, k)) for m, k, _ in thay]
