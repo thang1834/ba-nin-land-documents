@@ -50,7 +50,7 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "
 # VN-2000 → WGS84 (bản Rust của proj4js, thuần Rust) cho crate `ban_do`
 proj4rs = { version = "0.3", default-features = false }
 pyo3 = { version = "0.30", features = ["abi3-py312"] }
-quick-xml = "0.42"
+quick-xml = "0.43"
 regex = "1"
 # không bật tính năng TLS ở đây: crate `google` tự bật rustls-no-provider + http2 (rustls + graviola, không ring / aws-lc dựng mã C);
 # `llm_ocr` chỉ HTTP thường (9router nghe http://127.0.0.1; base_url https:// thì bên Python làm)
