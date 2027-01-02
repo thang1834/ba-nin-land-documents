@@ -359,9 +359,11 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
     ngoài sáu cột khuôn xuất, hàng thừa cột, hàng có số đếm mà trống cả
     ba khóa, tên tuyến không phải dạng chuẩn của cửa (`get …` làm hàng
     `that` của suc-khoe né được nhánh bỏ health-check, `GET  …` tách
-    hàng lệch khỏi chuỗi sạch của tên chuẩn) và ô đếm hỏng (kể cả ở
-    hàng `that` của suc-khoe bị bỏ khỏi gate) bị từ chối như CSV hỏng
-    khác (ValueError); chỉ hàng trống thật (mọi ô trống) mới bỏ qua.
+    hàng lệch khỏi chuỗi sạch của tên chuẩn), ô đếm hỏng và hàng đếm
+    bất khả (`so_5xx` vượt `so_khop + so_lech`, hay cả ba ô bằng 0 —
+    bộ đếm chỉ tạo hàng khi có lượt so kết luận) kể cả ở hàng `that`
+    của suc-khoe bị bỏ khỏi gate, đều bị từ chối như CSV hỏng khác
+    (ValueError); chỉ hàng trống thật (mọi ô trống) mới bỏ qua.
     """
     if today is None:
         today = datetime.now(timezone(timedelta(hours=7))).date()
@@ -460,6 +462,27 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
             _non_negative_int(row.get(name), name)
             for name in ("so_khop", "so_lech", "so_5xx")
         )
+        # Hàng đếm bất khả cũng là CSV hỏng, như loi_5xx vượt so_yeu_cau ở
+        # CSV đối chiếu: mỗi lượt so có kết luận cộng đúng 1 vào so_khop
+        # hoặc so_lech và tối đa 1 vào so_5xx (tinh_dem ở cửa Rust), hàng
+        # chỉ được tạo bởi lượt kết luận đầu tiên — nên so_5xx không thể
+        # vượt so_khop + so_lech và không hàng thật nào cả ba ô bằng 0.
+        # Nhận lặng lẽ hàng `0,0,5` thì một ngày 5xx không thuộc lượt so
+        # nào reset chuỗi sạch, hàng toàn 0 thì biến mất không dấu vết:
+        # cả hai đều là dấu hiệu xuất/gộp sai nguồn mà gate vẫn kết luận
+        # từ phần còn lại. Kiểm trước nhánh bỏ hàng `that` của suc-khoe
+        # như ô đếm hỏng ở trên.
+        if counts[2] > counts[0] + counts[1]:
+            raise ValueError(
+                f"Cột so_5xx ({counts[2]}) lớn hơn so_khop + so_lech "
+                f"({counts[0]} + {counts[1]}) ở tuyến {route!r} ngày {day!r} — "
+                "CSV đếm hỏng, không kết luận gate."
+            )
+        if counts[0] + counts[1] == 0:
+            raise ValueError(
+                f"Hàng kt1_so_ngay không có lượt so kết luận nào (so_khop = so_lech = 0) "
+                f"ở tuyến {route!r} ngày {day!r} — CSV đếm hỏng, không kết luận gate."
+            )
         if route in CONTROLLED_ONLY_ROUTES and source != "kiem_soat":
             continue
         cell = by_route[route][day]

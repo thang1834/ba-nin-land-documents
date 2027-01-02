@@ -477,6 +477,40 @@ def test_broken_csv_rejected_instead_of_wrong_verdict():
             "GET /api/v1/suc-khoe,980,1\n"
             "get /api/v1/suc-khoe,5,0\n"
         )
+    # Hàng đếm bất khả bị nhận lặng lẽ trước đây: mỗi lượt so có kết
+    # luận cộng đúng 1 vào so_khop hoặc so_lech và tối đa 1 vào so_5xx
+    # (tinh_dem ở cửa Rust), hàng chỉ sinh ra từ lượt kết luận đầu
+    # tiên — nên so_5xx vượt so_khop + so_lech (kể cả 0,0,5: ngày 5xx
+    # không thuộc lượt so nào reset chuỗi sạch) và hàng cả ba ô bằng 0
+    # (biến mất không dấu vết) đều không thể từ một lần xuất đúng, như
+    # loi_5xx vượt so_yeu_cau ở CSV đối chiếu. Kể cả ở hàng `that` của
+    # suc-khoe bị bỏ khỏi gate.
+    for broken in (
+        "GET /api/v1/quan-tri/so-do,2026-12-17,kiem_soat,0,0,5\n",
+        "GET /api/v1/quan-tri/so-do,2026-12-17,kiem_soat,7,0,8\n",
+        "GET /api/v1/quan-tri/so-do,2026-12-17,kiem_soat,0,5,6\n",
+        "GET /api/v1/suc-khoe,2026-12-17,that,0,0,1\n",
+    ):
+        with pytest.raises(ValueError, match=r"lớn hơn so_khop \+ so_lech"):
+            kt1.read_kt1_csv(header + clean_rows + broken)
+    for broken in (
+        "GET /api/v1/quan-tri/so-do,2026-12-17,kiem_soat,0,0,0\n",
+        "GET /api/v1/suc-khoe,2026-12-17,that,0,0,0\n",
+    ):
+        with pytest.raises(ValueError, match="không có lượt so kết luận"):
+            kt1.read_kt1_csv(header + clean_rows + broken)
+    # Biên hợp lệ giữ nguyên: mọi lượt đều 5xx (so_5xx bằng đúng
+    # so_khop + so_lech, khớp cả hai phía cùng 502 vẫn là khớp + 5xx)
+    # và một lượt khớp duy nhất vẫn đọc như cũ.
+    assert kt1.read_kt1_csv(
+        header + "GET /api/v1/quan-tri/so-do,2026-12-17,kiem_soat,7,0,7\n"
+    ) == {"GET /api/v1/quan-tri/so-do": {"2026-12-17": (7, 0, 7)}}
+    assert kt1.read_kt1_csv(
+        header + "GET /api/v1/quan-tri/so-do,2026-12-17,kiem_soat,0,5,5\n"
+    ) == {"GET /api/v1/quan-tri/so-do": {"2026-12-17": (0, 5, 5)}}
+    assert kt1.read_kt1_csv(
+        header + "GET /api/v1/quan-tri/so-do,2026-12-17,kiem_soat,1,0,0\n"
+    ) == {"GET /api/v1/quan-tri/so-do": {"2026-12-17": (1, 0, 0)}}
     # Ca hợp lệ cũ giữ nguyên: tiêu đề đủ cột mà chưa có hàng nào là
     # dict rỗng thật, dòng trống/hàng toàn ô trống cuối tệp vẫn bỏ qua.
     assert kt1.read_kt1_csv(header) == {}
