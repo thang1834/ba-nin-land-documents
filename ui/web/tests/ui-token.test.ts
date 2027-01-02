@@ -503,7 +503,7 @@ describe('bo góc cỡ còn lại + màu trắng/đen/mờ theo token (#1049 đ�
 // họ nên chỗ ghi đè nội bộ Nuxt UI có thể thua và đổi hình). rounded trần (0.25rem cứng) đổi
 // sang rounded-sm; rounded-full/rounded-none không qua thang theme, giữ nguyên.
 describe('thang Tailwind theo token @theme (#1049 đợt 8)', () => {
-  it('token đợt 8 khai đúng giá trị cũ, một lần (không bản tối riêng)', () => {
+  it('token đợt 8 khai đúng giá trị cũ, một lần (riêng --gtdd-bong-md thêm bản tối #1047)', () => {
     const token: Record<string, string> = {
       '--gtdd-bo-goc-24': '24px', '--gtdd-bo-goc-32': '32px',
       '--gtdd-trang': '#fff', '--gtdd-den': '#000',
@@ -515,7 +515,8 @@ describe('thang Tailwind theo token @theme (#1049 đợt 8)', () => {
     }
     for (const [ten, giaTri] of Object.entries(token)) {
       expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
-      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      // --gtdd-bong-md có thêm bản tối đậm alpha (#1047, tests/bong-toi-1047.test.ts)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(ten === '--gtdd-bong-md' ? 2 : 1)
     }
   })
 
@@ -2469,7 +2470,8 @@ describe('thang bóng + animate-pulse + blur Tailwind qua token (#1049 đợt 51
     for (const [co, giaTri] of Object.entries(thang)) {
       const ten = `--gtdd-bong-${co}`
       expect(mainCss, ten).toContain(`${ten}: ${giaTri};`)
-      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(1)
+      // Mỗi bậc thêm bản tối đậm alpha (#1047, tests/bong-toi-1047.test.ts)
+      expect(mainCss.split(`${ten}:`).length - 1, ten).toBe(2)
       expect(mainCss).toContain(`--shadow-${co}: var(${ten});`)
     }
     expect(mainCss).toContain(
