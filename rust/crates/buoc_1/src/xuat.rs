@@ -3,7 +3,7 @@
 use crate::bang::{Bang, Cot, Kieu, suy};
 use crate::doc::{chu_cot, make_key};
 use crate::gia::{O, P};
-use crate::trang::{Chon, DANG_PANDAS, KieuO, ToMau, Trang, vung};
+use crate::trang::{Chon, DANG_PANDAS, KieuO, Trang, vung};
 use crate::{COL_CHU, COL_DIA_CHI, COL_DIEN_TICH, COL_MA, COL_NGUON, COL_TDP, COL_THU_HOI, COL_THUA, COL_TO, DanhMuc, Thoat};
 
 /// `get_land_name`
@@ -279,14 +279,7 @@ pub fn add_sheet_dropdowns(so: &mut Vec<Trang>, du_lieu: &[usize], dm: &DanhMuc)
                     ("Đã có: xanh; Chưa có: đỏ. Chọn trạng thái trong dropdown.".into(), huong_dan),
                 );
                 for (gt, nen, mau) in [("Đã có", "00C6EFCE", "00006100"), ("Chưa có", "00FFC7CE", "009C0006")] {
-                    let uu_tien = ws.to_mau.iter().map(|t| t.uu_tien).max().unwrap_or(0) + 1;
-                    ws.to_mau.push(ToMau {
-                        o: target.clone(),
-                        cong_thuc: format!("\"{gt}\""),
-                        uu_tien,
-                        nen: nen.into(),
-                        chu: mau.into(),
-                    });
+                    ws.them_to_mau(target.clone(), format!("\"{gt}\""), nen, mau);
                 }
             }
         }

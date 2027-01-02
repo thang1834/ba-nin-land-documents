@@ -176,6 +176,12 @@ def render_report(counts: LogCounts, request_counts: dict | None = None, kt1: di
     return out.getvalue()
 
 
+# Mọi cột đếm của hai bảng nguồn đều là bigint Postgres (kt1_so_ngay
+# migration 0010, so_do_tuyen migration 0007): bản xuất thật không thể
+# chứa số lớn hơn trần này.
+_MAX_BIGINT = 9223372036854775807
+
+
 def _non_negative_int(value, column: str) -> int:
     # Ô trống/thiếu cột KHÔNG phải 0: hàng xuất cụt cột so_lech/so_5xx mà tính
     # 0 thì gate trông sạch giả (#1073). Chỉ nhận chữ số thập phân thuần —
@@ -183,11 +189,23 @@ def _non_negative_int(value, column: str) -> int:
     text = "" if value is None else str(value).strip()
     if not text.isascii() or not text.isdigit():
         raise ValueError(f"Cột {column} không phải số nguyên không âm: {value!r} — CSV đếm hỏng/thiếu cột, không kết luận gate.")
-    return int(text)
+    # Số vượt trần bigint cũng là hàng bất khả như so_5xx vượt
+    # so_khop + so_lech: nhận lặng lẽ thì một ô so_khop 999… (gộp sai
+    # nguồn/dán nhầm) đủ một mình thổi gate ĐẠT, còn chuỗi chữ số rất
+    # dài làm int() ném ValueError trần của Python (giới hạn 4300 chữ
+    # số) thay vì thông báo CSV hỏng. So theo độ dài sau khi bỏ số 0
+    # đầu trước khi đổi số để không chạm giới hạn đó.
+    significant = text.lstrip("0") or "0"
+    if len(significant) > len(str(_MAX_BIGINT)) or int(significant) > _MAX_BIGINT:
+        raise ValueError(
+            f"Cột {column} vượt trần bigint của Postgres ({_MAX_BIGINT}): {value!r} — "
+            "CSV đếm hỏng/gộp sai nguồn, không kết luận gate."
+        )
+    return int(significant)
 
 
-def _csv_dict_reader(content: str) -> csv.DictReader:
-    """DictReader đã kiểm hình dạng hàng tiêu đề.
+def _csv_dict_reader(content: str) -> tuple[list, list]:
+    """(tên cột, các hàng) đã kiểm hình dạng hàng tiêu đề.
 
     Cột trùng tên (kể cả khác nhau chỉ ở khoảng trắng quanh tên) bị từ
     chối: DictReader giữ giá trị cột sau cùng, nên tiêu đề
@@ -196,9 +214,25 @@ def _csv_dict_reader(content: str) -> csv.DictReader:
     khớp theo cách đó. Cột không tên (dấu phẩy thừa ở tiêu đề) cũng vậy:
     giá trị dưới nó bị bỏ lặng lẽ. Một lần xuất đúng từ Postgres không
     bao giờ có hai cột cùng tên hay cột không tên.
+
+    Hàng được đọc hết ngay tại đây: lỗi cấu trúc CSV của thư viện
+    (`csv.Error` — trường dài quá giới hạn 128 KiB ở tiêu đề hay hàng
+    đếm) phải thành ValueError như mọi CSV hỏng khác để main trả mã
+    thoát 2, không thoát ra thành traceback giữa chừng khi đang kết
+    luận gate.
     """
     reader = csv.DictReader(io.StringIO(content))
-    names = [name.strip() for name in reader.fieldnames or []]
+    try:
+        names = [name.strip() for name in reader.fieldnames or []]
+        # Chuẩn hóa tên cột đã cắt khoảng trắng để tra cứu hàng khớp với
+        # kiểm trùng ở dưới (tiêu đề " tuyen " là cột tuyen, không phải
+        # cột lạ) trước khi đọc hàng.
+        reader.fieldnames = names
+        rows = list(reader)
+    except csv.Error as error:
+        raise ValueError(
+            f"CSV đếm hỏng cấu trúc ({error}) — không kết luận gate."
+        ) from None
     if "" in names:
         raise ValueError(
             "Hàng tiêu đề CSV có cột không tên — CSV đếm hỏng/thừa dấu phẩy, không kết luận gate."
@@ -209,10 +243,7 @@ def _csv_dict_reader(content: str) -> csv.DictReader:
             f"Hàng tiêu đề CSV trùng cột: {duplicates!r} — cột sau ghi đè cột trước, "
             "CSV đếm hỏng, không kết luận gate."
         )
-    # Chuẩn hóa tên cột đã cắt khoảng trắng để tra cứu hàng khớp với kiểm
-    # trùng ở trên (tiêu đề " tuyen " là cột tuyen, không phải cột lạ).
-    reader.fieldnames = names
-    return reader
+    return names, rows
 
 
 def _reject_extra_fields(row: dict) -> None:
@@ -225,14 +256,14 @@ def _reject_extra_fields(row: dict) -> None:
         )
 
 
-def _reject_unknown_columns(reader: csv.DictReader, allowed: tuple, source_table: str, tail: str) -> None:
+def _reject_unknown_columns(fieldnames: list, allowed: tuple, source_table: str, tail: str) -> None:
     # Cột lạ có tên ngoài khuôn xuất cũng bị bỏ lặng lẽ như cột không tên
     # ở _csv_dict_reader: CSV gate thêm cột `so_lech_that` chứa 5 lượt
     # lệch/ngày mà `so_lech` bằng 0 thì gate ĐẠT giả từ phần còn lại,
     # CSV đối chiếu thêm `loi_4xx` cũng biến mất không dấu vết. Một lần
     # xuất đúng chỉ có đúng các cột của khuôn (thứ tự tự do, cột tùy
     # chọn có thể vắng) nên cột lạ là CSV hỏng/gộp sai nguồn.
-    unknown = [name for name in reader.fieldnames or [] if name not in allowed]
+    unknown = [name for name in fieldnames if name not in allowed]
     if unknown:
         raise ValueError(
             f"Hàng tiêu đề CSV {source_table} có cột lạ ngoài khuôn xuất: {unknown!r} — "
@@ -305,22 +336,24 @@ def read_request_counts_csv(content: str) -> dict:
     kèm truy vấn, biến thể gần-chuẩn `so-do.`/`so_do`) cũng bị từ chối:
     nó thành tuyến riêng và né kiểm trùng tuyến ở trên; `KHAC <mẫu>`,
     `<PHƯƠNG THỨC> ?`, `?` và khúc wildcard cuối `{*}` của tuyến tệp
-    web là tên thật của cửa nên vẫn nhận. Hàng trống thật cuối tệp vẫn
-    bỏ qua.
+    web là tên thật của cửa nên vẫn nhận. Ô đếm vượt trần bigint của
+    cột `so_yeu_cau`/`loi_5xx` và lỗi cấu trúc CSV (trường quá giới
+    hạn của bộ đọc) cũng bị từ chối: bản xuất thật không thể chứa
+    chúng. Hàng trống thật cuối tệp vẫn bỏ qua.
     """
-    reader = _csv_dict_reader(content)
-    missing = [name for name in ("tuyen", "so_yeu_cau") if name not in (reader.fieldnames or [])]
+    fieldnames, rows = _csv_dict_reader(content)
+    missing = [name for name in ("tuyen", "so_yeu_cau") if name not in fieldnames]
     if missing:
         raise ValueError(
             f"Hàng tiêu đề CSV so_do_tuyen thiếu cột bắt buộc: {missing!r} — "
             "CSV đếm hỏng, không đối chiếu từ dict rỗng."
         )
     _reject_unknown_columns(
-        reader, ("tuyen", "so_yeu_cau", "loi_5xx"), "so_do_tuyen",
+        fieldnames, ("tuyen", "so_yeu_cau", "loi_5xx"), "so_do_tuyen",
         "không đối chiếu từ phần còn lại",
     )
     request_counts = {}
-    for row in reader:
+    for row in rows:
         _reject_extra_fields(row)
         route = (row.get("tuyen") or "").strip()
         if not route:
@@ -339,7 +372,7 @@ def read_request_counts_csv(content: str) -> dict:
                 "CSV xuất/gộp chồng nhau, không ghi đè số yêu cầu để đối chiếu."
             )
         requests = _non_negative_int(row.get("so_yeu_cau"), "so_yeu_cau")
-        if "loi_5xx" in (reader.fieldnames or []):
+        if "loi_5xx" in fieldnames:
             errors_5xx = _non_negative_int(row.get("loi_5xx"), "loi_5xx")
             if errors_5xx > requests:
                 raise ValueError(
@@ -368,13 +401,15 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
     thể gần-chuẩn `so-do.` tách hàng lệch khỏi chuỗi sạch của tên
     chuẩn), ô đếm hỏng và hàng đếm
     bất khả (`so_5xx` vượt `so_khop + so_lech`, hay cả ba ô bằng 0 —
-    bộ đếm chỉ tạo hàng khi có lượt so kết luận) kể cả ở hàng `that`
-    của suc-khoe bị bỏ khỏi gate, đều bị từ chối như CSV hỏng khác
-    (ValueError); chỉ hàng trống thật (mọi ô trống) mới bỏ qua.
+    bộ đếm chỉ tạo hàng khi có lượt so kết luận, ô đếm vượt trần
+    bigint của cột đếm) và lỗi cấu trúc CSV (trường quá giới hạn của
+    bộ đọc) kể cả ở hàng `that` của suc-khoe bị bỏ khỏi gate, đều bị
+    từ chối như CSV hỏng khác (ValueError); chỉ hàng trống thật (mọi
+    ô trống) mới bỏ qua.
     """
     if today is None:
         today = datetime.now(timezone(timedelta(hours=7))).date()
-    reader = _csv_dict_reader(content)
+    fieldnames, rows = _csv_dict_reader(content)
     # Thiếu cột bắt buộc (kể cả tệp rỗng/tiêu đề sai hẳn) mà trả dict rỗng
     # thì trông như "chưa có lượt nào" thay vì CSV hỏng. Thiếu cả ba cột
     # khóa còn lọt qua khe hàng trống khóa dưới đây: hàng `20,5,0` dưới
@@ -383,7 +418,7 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
     missing = [
         name
         for name in ("tuyen", "ngay", "nguon", "so_khop", "so_lech", "so_5xx")
-        if name not in (reader.fieldnames or [])
+        if name not in fieldnames
     ]
     if missing:
         raise ValueError(
@@ -391,14 +426,14 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
             "CSV đếm hỏng, không kết luận gate từ dict rỗng."
         )
     _reject_unknown_columns(
-        reader,
+        fieldnames,
         ("tuyen", "ngay", "nguon", "so_khop", "so_lech", "so_5xx"),
         "kt1_so_ngay",
         "không kết luận gate từ phần còn lại",
     )
     by_route: dict = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
     seen_keys = set()
-    for row in reader:
+    for row in rows:
         _reject_extra_fields(row)
         route = (row.get("tuyen") or "").strip()
         day = (row.get("ngay") or "").strip()
