@@ -133,6 +133,7 @@ TREE_BATCH = 2000                 # số mục cây tệp mỗi lần ghi
 STORAGE = '_luu_tru_may/'     # tiền tố cây tệp của lượt --luu-tru
 ORIGINAL_SET = ('sao_luu', 'raw')   # thư mục con không đẩy ở phần tệp gốc (bản sao lưu, tờ thô của lần đọc .dgn) — --luu-tru mới đẩy
 SHEET_BYTE_BATCH = 16 * 1024 * 1024  # tờ bản đồ: gửi theo lô tới khoảng ngần này byte nén (và tối đa BDT.NHIEU_TO_TOI_DA tờ)
+RESPONSE_BODY_CAP = 16 * 1024 * 1024  # #1029: trần thân trả lời JSON đọc vào RAM, như TRAN_THAN bản Rust (day_len/gui.rs) — máy chủ chỉ trả JSON trạng thái vài KB
 SESSION_BOUNDARY = 'TRUNG_TAM_PHIEN'
 
 
@@ -195,16 +196,37 @@ def create_send(server, session_string):
 
     def gui(method, path, json=None, content=None):
         try:
-            r = kh.request(method, path, json=json, content=content)
+            # stream (#1029): thân trả lời đọc theo khúc có trần ở reply, không nạp trọn thân phình vào RAM như kh.request
+            with kh.stream(method, path, json=json, content=content) as r:
+                return reply(r.status_code, r)
         except httpx.HTTPError as e:
             raise CannotPush(f'không tới được máy chủ ({type(e).__name__})') from None
-        return reply(r.status_code, r)
     return gui
+
+
+class ResponseBodyTooLarge(Exception):
+    """Thân trả lời vượt RESPONSE_BODY_CAP (#1029) — dừng đọc ngay, không nạp trọn thân phình vào RAM."""
+
+
+def read_capped_body(response):
+    """Đọc thân trả lời theo khúc, tối đa RESPONSE_BODY_CAP byte thực (#1029): đếm byte nhận được (đã giải nén), không xét
+    Content-Length — khai nhỏ / chunked không khai vẫn bị chặn; vượt trần → ResponseBodyTooLarge, phần còn lại không đọc."""
+    chunks, total = [], 0
+    for chunk in response.iter_bytes(1024 * 1024):
+        total += len(chunk)
+        if total > RESPONSE_BODY_CAP:
+            raise ResponseBodyTooLarge(f'máy chủ trả thân vượt trần {RESPONSE_BODY_CAP // 1024 // 1024} MiB (#1029)')
+        chunks.append(chunk)
+    return b''.join(chunks)
 
 
 def reply(ma, r):
     try:
-        than = r.json()
+        body = read_capped_body(r)
+    except ResponseBodyTooLarge as e:
+        raise CannotPush(str(e)) from None
+    try:
+        than = json.loads(body)
     except ValueError:
         than = {}
     if ma >= 400:

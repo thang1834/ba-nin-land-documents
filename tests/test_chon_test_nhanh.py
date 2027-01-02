@@ -223,6 +223,14 @@ def test_rust_crate_va_file_la():
     r = chon.choose(["trung_tam/tai_len.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*bao_mat*.py",
                            "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
+    # tho/day_len: trần thân trả lời JSON (#1029) kiểm ở gốc tests/, glob generic sót
+    r = chon.choose(["trung_tam/tho.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*cua_rust*.py",
+                           "tests/may_chu_trung_tam/test_*tho*.py",
+                           "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
+    r = chon.choose(["trung_tam/day_len.py"])
+    assert r["pytest"] == ["tests/may_chu_trung_tam/test_*day_len*.py",
+                           "tests/test_bao_mat_1029_1033_1034.py"] and not r["can_kiem_tong"], r
     # goi_ma router: tuyến bộ Rust máy thợ kiểm ở test ban_tho (đợt 95 #1045)
     r = chon.choose(["trung_tam/routers/goi_ma.py"])
     assert r["pytest"] == ["tests/may_chu_trung_tam/test_*ban_tho*.py",
