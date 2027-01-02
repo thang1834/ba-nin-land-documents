@@ -368,6 +368,22 @@ def test_tong_phan_khai_theo_thon_nhu_tach_theo_thon(dia_ban_tam, capsys, monkey
     cau_dac_khu = BCN.declaration_sentence(tk1677, 'Đặc khu')
     assert 'chia theo thôn / TDP dựa trên tờ bản đồ của thôn / TDP' in cau_dac_khu and 'tờ của thôn / TDP khác' in cau_dac_khu
     assert BCN.declaration_sentence(tk1677, 'Xã') == BCN.declaration_sentence(tk1677) == BCN.declaration_sentence(tk1677, '')
+    # #1677: sheet LƯU Ý (note_group) ghi chữ thôn theo cấp — nhãn + giải thích + câu khai tờ; xã / chưa biết giữ nguyên
+    tk_luu_y = {'thua': 9, 'tinh': 10, 'chung': 1, 'chua_gan': 2, 'to_chua_gan': {'9': 2}, 'ngoai': 1, 'don_quy_doi': 1,
+                'khong_thon': 1, 'ly_do_chua_khop': {'thon_khac': 1}}
+    nhom_phuong = BCN.note_group(tk_luu_y, ['Tự'], 'Phường')
+    chu_phuong = ' '.join(str(o) for nhom in nhom_phuong for dong in nhom for o in dong)
+    assert [nhom[0][0] for nhom in nhom_phuong] == ['Thửa ở tờ chưa gán TDP', 'Thửa ở tờ chung của nhiều TDP',
+                                                     'Thửa trên hồ sơ chưa khớp danh sách phân khai',
+                                                     'Thửa trên đơn ghi số tờ theo xã cũ — đã quy đổi',
+                                                     'Thửa trên hồ sơ không xác định được TDP', 'TDP chưa có số liệu']
+    assert 'chưa gán cho TDP nào' in chu_phuong and 'gán tờ bản đồ cho từng TDP ở trang Quản trị' in chu_phuong
+    assert 'ở tờ của TDP khác' in chu_phuong and 'thuộc TDP khác với TDP đã thu hồ sơ' in chu_phuong
+    assert 'thuộc TDP đã thu đơn' in chu_phuong and 'Tờ chưa gán TDP và phiên OCR không mang tên TDP' in chu_phuong
+    assert 'sheet của TDP giữ nguyên' in chu_phuong and 'thôn' not in chu_phuong.replace('Tách theo thôn', '')
+    nhom_dac_khu = BCN.note_group(tk_luu_y, ['Tự'], 'Đặc khu')
+    assert nhom_dac_khu[0][0][0] == 'Thửa ở tờ chưa gán thôn / TDP' and nhom_dac_khu[-1][0][0] == 'Thôn / TDP chưa có số liệu'
+    assert BCN.note_group(tk_luu_y, ['Tự'], 'Xã') == BCN.note_group(tk_luu_y, ['Tự']) == BCN.note_group(tk_luu_y, ['Tự'], '')
     # file tạo theo khung trước 17/11/2026 (_khung_cu); người dùng đã nhập phân khai tay và số bàn giao tay
     wb = _khung_cu(['A', 'B', 'C'])
     ws = wb[BCN.SHEET_TOTAL]

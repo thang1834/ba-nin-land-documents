@@ -435,6 +435,26 @@ it('nhãn dòng loại đất + bảng phụ + ghi chú phân khai Báo cáo ng�
     expect(en[5]!.c3).toContain('Mỏ Thổ, Đức Liễn — no parcels in the classification list')
     expect(en[6]).toEqual({ c1: 'No notes', c2: '', c3: 'lưu ý mới' })
     expect(nhanDongBangPhu(khac).map(d => d.c1)).toEqual(['(whole locality)', '(not declared)', 'Bích Động'])
+    // #1677: sheet LƯU Ý của phường / đặc khu ghi TDP / thôn / TDP — nhãn + giải thích dịch đúng, vi giữ nguyên
+    const luuYCap = { ten: 'LƯU Ý', chu_thich: '', cot: [], dong: [
+      { c1: 'Thửa ở tờ chưa gán TDP', c2: '2', c3: 'Tờ 9 chưa gán cho TDP nào nên thửa ở các tờ này không tính vào Tổng phân khai của TDP nào và không nằm trong dòng TỔNG CỘNG. Cách xử lý: gán tờ bản đồ cho từng TDP ở trang Quản trị rồi cập nhật lại báo cáo.' },
+      { c1: 'Thửa ở tờ chung của nhiều TDP', c2: '3', c3: 'Tính cho mọi TDP có tờ đó (như Bước 1 chế độ Tách theo thôn): cộng Tổng phân khai các TDP ra 8, dòng TỔNG CỘNG ghi số thửa không trùng 5.' },
+      { c1: 'Trùng thửa của danh sách nhưng ở tờ của TDP khác', c2: '1', c3: 'Số tờ + số thửa trên hồ sơ trùng một thửa của danh sách, nhưng tờ đó thuộc TDP khác với TDP đã thu hồ sơ (không phải tờ chung với TDP ấy) — thường do giấy ghi số tờ theo xã cũ, trùng số với tờ hiện hành của TDP khác; chưa coi là khớp, cần đối chiếu từng hồ sơ.' },
+      { c1: 'Thửa trên hồ sơ không xác định được thôn / TDP', c2: '1', c3: 'Tờ chưa gán thôn / TDP và phiên OCR không mang tên thôn / TDP: không tính vào báo cáo.' },
+      { c1: 'TDP chưa có số liệu', c2: '', c3: 'Tự — chưa có thửa của danh sách phân loại lẫn hồ sơ đã thu: sheet của TDP giữ nguyên.' },
+    ] }
+    const enCap = nhanDongBangPhu(luuYCap)
+    expect(enCap[0]!.c1).toBe('Parcels on sheets not assigned to a residential group')
+    expect(enCap[0]!.c3).toContain('not assigned to any residential group')
+    expect(enCap[1]!.c1).toBe('Parcels on sheets shared by several residential groups')
+    expect(enCap[1]!.c3).toContain('Counted for every residential group with that sheet')
+    expect(enCap[2]!.c1).toBe('Matches a parcel in the list but on a sheet of another residential group')
+    expect(enCap[2]!.c3).toContain('belongs to a different residential group')
+    expect(enCap[3]!.c1).toBe('Parcels in records with no identifiable village / residential group')
+    expect(enCap[4]!.c1).toBe('Residential groups with no data yet')
+    expect(enCap[4]!.c3).toContain('the residential group sheet is kept unchanged')
+    datNgonNgu('vi')
+    expect(nhanDongBangPhu(luuYCap)).toEqual(luuYCap.dong)
   })
 
 

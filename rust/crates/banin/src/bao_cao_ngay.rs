@@ -135,6 +135,9 @@ impl CauKhai for CauMay<'_> {
     fn cau_khai_dia_ban(&self, muc: &str) -> String {
         self.0.cau_khai_dia_ban(muc)
     }
+    fn cau_khai_dia_ban_cap(&self, muc: &str, cap_xa: &str) -> String {
+        self.0.cau_khai_dia_ban_cap(muc, cap_xa)
+    }
 }
 
 struct NguonMay<'a> {
@@ -623,7 +626,7 @@ fn chay_mot(c: &CauHinh, ng: &NguonMay, tinh: bool, in_ra: &mut dyn FnMut(&str),
         &ng.thon_cu()?,
         ng.quy_doi_to()?.as_ref(),
     )?;
-    dung_sheet_luu_y(&mut m, ngay, &sl.phan_khai, &sl.bo_qua, &cau)?;
+    dung_sheet_luu_y(&mut m, ngay, &sl.phan_khai, &sl.bo_qua, &cau, c.cap_xa(&ng.dia_ban))?;
     let mut so = ng.mo_bao_cao()?;
     bang_xlsx::ap(&mut so, &m.lay_sua())?;
     let nd = ng.luu(so, ghi)?;

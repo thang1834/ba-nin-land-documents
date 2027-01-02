@@ -71,6 +71,13 @@ def test_nhan_cap_khong_hard_code():
     assert 'let t = chu_thon(cap_xa);' in bcn_rs and 'chia theo thôn dựa trên tờ bản đồ của thôn' not in bcn_rs
     assert 'c.cap_xa(&ng.dia_ban)' in _doc('rust/crates/banin/src/bao_cao_ngay.rs')
     assert '(thôn \\/ TDP|TDP|thôn)' in _doc('ui/web/src/components/tien_do/bao-cao-ngay.ts')
+    # sheet LƯU Ý của báo cáo ngày ghi chữ thôn theo cấp ở cả hai bản + giao diện dịch cả ba dạng (#1677 refill0102f)
+    assert 'note_group(notice_list, set_result, commune_level_name)' in bcn_py
+    assert 'declared_locality_sentence("to", commune_level_name)' in bcn_py and 'Thửa ở tờ chưa gán thôn' not in bcn_py
+    assert 'nhom_luu_y(tk, bo_qua, cau, cap_xa)' in bcn_rs and 'cau_khai_dia_ban_cap("to", cap_xa)' in bcn_rs
+    assert 'Thửa ở tờ chưa gán thôn' not in bcn_rs and 'chu_thon_dau(cap_xa)' in bcn_rs
+    assert 'dung_sheet_luu_y(&mut m, ngay, &sl.phan_khai, &sl.bo_qua, &cau, c.cap_xa(&ng.dia_ban))' in _doc('rust/crates/banin/src/bao_cao_ngay.rs')
+    assert 'dung_sheet_luu_y(&mut m, ngay, &sl.phan_khai, &sl.bo_qua, &CAU, cap)' in _doc('rust/crates/may_chu/src/tuyen_ghi/bao_cao_ngay.rs')
 
     ngon = _doc('ui/web/src/ngon-ngu.ts')
     assert "'bdo.ca_xa'" not in ngon and "'td.bd_thon'" not in ngon
