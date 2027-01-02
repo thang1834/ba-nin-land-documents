@@ -225,6 +225,21 @@ def _reject_extra_fields(row: dict) -> None:
         )
 
 
+def _reject_unknown_columns(reader: csv.DictReader, allowed: tuple, source_table: str, tail: str) -> None:
+    # Cột lạ có tên ngoài khuôn xuất cũng bị bỏ lặng lẽ như cột không tên
+    # ở _csv_dict_reader: CSV gate thêm cột `so_lech_that` chứa 5 lượt
+    # lệch/ngày mà `so_lech` bằng 0 thì gate ĐẠT giả từ phần còn lại,
+    # CSV đối chiếu thêm `loi_4xx` cũng biến mất không dấu vết. Một lần
+    # xuất đúng chỉ có đúng các cột của khuôn (thứ tự tự do, cột tùy
+    # chọn có thể vắng) nên cột lạ là CSV hỏng/gộp sai nguồn.
+    unknown = [name for name in reader.fieldnames or [] if name not in allowed]
+    if unknown:
+        raise ValueError(
+            f"Hàng tiêu đề CSV {source_table} có cột lạ ngoài khuôn xuất: {unknown!r} — "
+            f"CSV đếm hỏng, {tail}."
+        )
+
+
 def read_request_counts_csv(content: str) -> dict:
     """CSV xuất từ so_do_tuyen: cột tuyen,so_yeu_cau[,loi_5xx].
 
@@ -239,8 +254,10 @@ def read_request_counts_csv(content: str) -> dict:
     cũng phải là số nguyên không âm không vượt `so_yeu_cau` (lỗi 5xx là
     tập con của yêu cầu cửa đếm): báo cáo chỉ in số yêu cầu nên ô
     `loi_5xx` hỏng (`bay`, `-1`, trống/cụt cột) hay lớn hơn tổng yêu cầu
-    mà bị nuốt lặng lẽ thì CSV đã hỏng vẫn đối chiếu như lành. Hàng
-    trống thật cuối tệp vẫn bỏ qua.
+    mà bị nuốt lặng lẽ thì CSV đã hỏng vẫn đối chiếu như lành. Cột lạ có
+    tên ngoài khuôn `tuyen,so_yeu_cau[,loi_5xx]` cũng bị từ chối: giá
+    trị dưới nó bị bỏ lặng lẽ như cột không tên (thứ tự cột vẫn tự do).
+    Hàng trống thật cuối tệp vẫn bỏ qua.
     """
     reader = _csv_dict_reader(content)
     missing = [name for name in ("tuyen", "so_yeu_cau") if name not in (reader.fieldnames or [])]
@@ -249,6 +266,10 @@ def read_request_counts_csv(content: str) -> dict:
             f"Hàng tiêu đề CSV so_do_tuyen thiếu cột bắt buộc: {missing!r} — "
             "CSV đếm hỏng, không đối chiếu từ dict rỗng."
         )
+    _reject_unknown_columns(
+        reader, ("tuyen", "so_yeu_cau", "loi_5xx"), "so_do_tuyen",
+        "không đối chiếu từ phần còn lại",
+    )
     request_counts = {}
     for row in reader:
         _reject_extra_fields(row)
@@ -288,8 +309,9 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
     Trả {tuyen: {ngay: (so_khop, so_lech, so_5xx)}} đã gộp nguồn tính vào gate
     (suc-khoe bỏ hàng `that` — health-check; tuyến khác gộp cả hai nguồn).
     `today` tiêm được cho test; mặc định là hôm nay theo giờ Việt Nam.
-    Ngày ở tương lai, tiêu đề trùng cột/thiếu cột bắt buộc, hàng thừa cột,
-    hàng có số đếm mà trống cả ba khóa và ô đếm hỏng (kể cả ở hàng `that`
+    Ngày ở tương lai, tiêu đề trùng cột/thiếu cột bắt buộc/có cột lạ
+    ngoài sáu cột khuôn xuất, hàng thừa cột, hàng có số đếm mà trống cả
+    ba khóa và ô đếm hỏng (kể cả ở hàng `that`
     của suc-khoe bị bỏ khỏi gate) bị từ chối như CSV hỏng khác
     (ValueError); chỉ hàng trống thật (mọi ô trống) mới bỏ qua.
     """
@@ -311,6 +333,12 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
             f"Hàng tiêu đề CSV kt1_so_ngay thiếu cột bắt buộc: {missing!r} — "
             "CSV đếm hỏng, không kết luận gate từ dict rỗng."
         )
+    _reject_unknown_columns(
+        reader,
+        ("tuyen", "ngay", "nguon", "so_khop", "so_lech", "so_5xx"),
+        "kt1_so_ngay",
+        "không kết luận gate từ phần còn lại",
+    )
     by_route: dict = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
     seen_keys = set()
     for row in reader:
