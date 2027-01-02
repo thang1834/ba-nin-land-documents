@@ -22,7 +22,11 @@ thửa + cột + dòng của thửa (`lookup_sai_dong_cot`); dải ô/cột/dòn
 theo kiểm này, tham chiếu phụ cùng sheet + cùng dòng của thửa (guard mã) đi kèm ô đúng thì được phép.
 Tham chiếu hỏng `#REF!` ngoài chuỗi ký tự trong công thức lookup (ô/dòng/cột đích đã bị xoá, vd
 `='Đất NN'!#REF!` hay ô đúng kèm `&#REF!`) là lỗi chặn `lookup_ref_hong`: giá trị lookup thành lỗi
-`#REF!` chứ không theo sheet nguồn, dù công thức vẫn nhắc tên sheet nguồn.
+`#REF!` chứ không theo sheet nguồn, dù công thức vẫn nhắc tên sheet nguồn. Hằng lỗi khác ngoài
+chuỗi ký tự (`#VALUE!`, `#DIV/0!`, `#NAME?`, `#N/A`, `#NUM!`, `#NULL!`, `#ERROR!`…) cũng là lỗi
+chặn `lookup_loi_cong_thuc` kể cả khi đi kèm ô nguồn đúng (`='Đất NN'!P6&#VALUE!`) hay nằm trong
+nhánh IF: giá trị lookup thành lỗi đó chứ không theo sheet nguồn; chữ lỗi nằm trong chuỗi ký tự
+(vd so sánh `="...#VALUE!..."`) thì không tính.
 """
 
 import hashlib
@@ -98,6 +102,10 @@ EXPLANATION = {
                         'vd =\'Đất NN\'!#REF! hay ô đúng kèm &#REF!) — giá trị lookup thành lỗi #REF! chứ '
                         'không theo sheet nguồn, dù công thức vẫn nhắc tên sheet nguồn.',
                         'Đặt lại công thức lookup trỏ đúng ô của thửa ở sheet nguồn, xóa phần #REF!.'),
+    'lookup_loi_cong_thuc': ('Công thức lookup ở Chi tiết chứa hằng lỗi (#VALUE!, #DIV/0!, #NAME?, #N/A, '
+                             '#NUM!, #NULL!, #ERROR!…) ngoài chuỗi ký tự, kể cả đi kèm ô nguồn đúng hay '
+                             'nằm trong nhánh IF — giá trị lookup thành lỗi đó chứ không theo sheet nguồn.',
+                             'Đặt lại công thức lookup trỏ đúng ô của thửa ở sheet nguồn, xóa hằng lỗi.'),
     'ngoai_danh_muc': ('Giá trị Trạng thái / In lại ngoài danh mục cho phép.',
                        'Sửa giá trị về đúng danh mục.'),
     'dien_tich_hong': ('Diện tích không phải số dương hữu hạn (kể cả chữ inf/nan hay số tràn thành vô cực).',
@@ -212,6 +220,24 @@ def _has_broken_ref(value):
     return '#REF!' in formula.upper()
 
 
+# Hằng lỗi khác #REF! trong công thức lookup: ='Đất NN'!P6&#VALUE!, =IF('Đất NN'!Q7="",#DIV/0!,'Đất NN'!Q7),
+# =#NAME?&"_"&G4. Trước đây dạng đi kèm ô đúng lọt hẳn như #REF! từng lọt: không phải hằng số (còn tham chiếu
+# thật), tham chiếu một ô trích được lại đúng ô của thửa, có nhắc tên sheet nguồn nên cũng không bị cảnh báo
+# không trỏ nguồn — Chi tiết hiện lỗi #VALUE!/#DIV/0! thay vì Trạng thái/Ghi chú/In lại của thửa. Chỉ nhận
+# danh sách hằng lỗi đã biết của Excel/Sheets (không bắt mọi chữ bắt đầu bằng #), ngoài chuỗi ký tự và ngoài
+# tên sheet đặt trong ngoặc đơn như _has_broken_ref; #REF! giữ loại riêng lookup_ref_hong ở trên.
+_ERROR_LITERAL_KNOWN = re.compile(
+    r'#(?:VALUE!|DIV/0!|NAME\?|N/A|NUM!|NULL!|ERROR!|GETTING_DATA|SPILL!|CALC!|FIELD!|BLOCKED!|UNKNOWN!|CONNECT!|BUSY!)',
+    re.IGNORECASE)
+
+
+def _has_error_literal(value):
+    if not isinstance(value, str) or not value.startswith('='):
+        return False
+    formula = _QUOTED_SHEET.sub("''", _STRING_LITERAL.sub('""', value))
+    return bool(_ERROR_LITERAL_KNOWN.search(formula))
+
+
 # Tham chiếu một ô tới sheet nguồn trong công thức lookup, không chỉ dạng trần ='Đất NN'!C4:
 # bọc nhẹ ='Đất NN'!C5&"", =IF(TRUE,'Đất NN'!C5,""), =TEXT('Đất NN'!P5,"@") trước đây lách kiểm
 # sai ô (không khớp dạng trần, lại có nhắc tên sheet nguồn nên cũng không bị cảnh báo không trỏ nguồn).
@@ -324,7 +350,8 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     (`cot_trung`), mã trùng, dòng mã tờ-thửa hỏng một nửa/không dương,
     cặp tờ-thửa 3 cấp hỏng một nửa, Chi tiết ↔ nguồn lệch tập thửa hay lệch giá trị cột tĩnh, ô lookup Chi tiết
     trống hẳn, gõ trực tiếp, chứa tham chiếu hỏng `#REF!` ngoài chuỗi ký tự (`lookup_ref_hong`, xét trước
-    hằng số/sai ô để mỗi ô chỉ một mục lỗi), công thức hằng số trá hình kể cả bọc hàm không trỏ ô/sheet nào
+    hằng số/sai ô để mỗi ô chỉ một mục lỗi), chứa hằng lỗi khác ngoài chuỗi ký tự (`lookup_loi_cong_thuc`:
+    `#VALUE!`/`#DIV/0!`/`#NAME?`/`#N/A`…, kể cả đi kèm ô nguồn đúng hay nằm trong nhánh IF), công thức hằng số trá hình kể cả bọc hàm không trỏ ô/sheet nào
     (`lookup_hang_so`) hoặc chứa tham chiếu một ô tới sheet nguồn sai sheet/cột/dòng của thửa kể cả bọc hàm/nối chuỗi
     (`lookup_sai_dong_cot`; dải INDEX/MATCH/VLOOKUP không kết luận, guard cùng sheet + cùng dòng kèm ô đúng
     được phép), trạng thái/in lại ngoài danh mục, Danh mục
@@ -388,7 +415,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     # Công thức lookup (trừ Tờ thửa, vốn ghép ngay trong Chi tiết) không nhắc sheet nguồn nào thì cảnh báo:
     # dấu hiệu trỏ nhầm sheet/dòng khiến Trạng thái/Ghi chú/In lại lặng lẽ sai — chỉ cảnh báo vì công thức
     # hợp lệ vẫn có thể trỏ sheet phụ khác (vd Quy chủ).
-    mismatched, typed_directly, lookup_empty, lookup_broken_ref, lookup_constant, lookup_off_source, lookup_wrong_cell = {}, {}, {}, {}, {}, {}, {}
+    mismatched, typed_directly, lookup_empty, lookup_broken_ref, lookup_error_literal, lookup_constant, lookup_off_source, lookup_wrong_cell = {}, {}, {}, {}, {}, {}, {}, {}
     source_sheet_names = [name for name in SOURCE_SHEETS if name in wb.sheetnames]
     for code in set(detail) & set(source):
         _, source_row = source[code]
@@ -407,6 +434,10 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
                 # #REF! xét trước hằng số/sai ô: =#REF! không phải hằng số trá hình mà là tham chiếu
                 # đích đã bị xoá, còn ô đúng kèm &#REF! vẫn thành lỗi — mỗi ô chỉ một mục lỗi chặn.
                 lookup_broken_ref.setdefault(key, []).append(code)
+            elif _has_error_literal(value):
+                # Hằng lỗi khác xét như #REF!: ô đúng kèm &#VALUE! hay #DIV/0! trong nhánh IF vẫn
+                # thành lỗi, còn =#NAME? không phải hằng số trá hình — mỗi ô chỉ một mục lỗi chặn.
+                lookup_error_literal.setdefault(key, []).append(code)
             elif _is_constant_formula(value):
                 # Hằng số trá hình công thức (kể cả Tờ thửa ="328_1" vốn không bị cảnh báo trỏ nguồn):
                 # chặn như gõ trực tiếp, không hạ xuống cảnh báo lookup_khong_tro_nguon.
@@ -432,6 +463,8 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
         errors.append({'loai': 'lookup_trong', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(lookup_broken_ref.items()):
         errors.append({'loai': 'lookup_ref_hong', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
+    for key, codes in sorted(lookup_error_literal.items()):
+        errors.append({'loai': 'lookup_loi_cong_thuc', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(lookup_constant.items()):
         errors.append({'loai': 'lookup_hang_so', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
     for key, codes in sorted(lookup_wrong_cell.items()):

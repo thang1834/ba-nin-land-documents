@@ -572,3 +572,35 @@ def test_broken_ref_lookup_cells_block_per_column(tmp_path, capsys):
     assert not [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
     assert main([str(p)]) == 1
     assert '[lookup_ref_hong] 1 ô lookup cột Trạng thái ở Chi tiết chứa tham chiếu hỏng #REF!' in capsys.readouterr().out
+
+
+def test_error_literal_lookup_cells_block_per_column(tmp_path, capsys):
+    """Hằng lỗi khác #REF! ở cột lookup Chi tiết chặn từng cột (lookup_loi_cong_thuc).
+
+    Trước đây dạng đi kèm ô nguồn đúng lọt hẳn như #REF! từng lọt: ='Đất NN'!P6&#VALUE! không phải
+    hằng số, tham chiếu một ô trích được lại đúng ô của thửa, có nhắc tên sheet nguồn nên cũng không
+    bị cảnh báo không trỏ nguồn; #DIV/0! trong nhánh IF hay =#NAME?&"_"&G4 cũng đạt lặng lẽ. Chữ lỗi
+    nằm trong chuỗi ký tự của công thức hợp lệ thì không bị chặn nhầm.
+    """
+    from scripts.kiem_tra_sheet_tdp import main
+    p = _make_file(tmp_path, [_row(328, i) for i in range(1, 7)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['B4'] = '=#NAME?&"_"&G4'                              # Tờ thửa: tên hàm/hằng lỗi
+    wb['Chi tiết']['C5'] = "='Đất NN'!C5&#N/A"                           # Trạng thái: ô đúng kèm #N/A
+    wb['Chi tiết']['P6'] = "='Đất NN'!P6&#VALUE!"                        # Ghi chú: ô đúng kèm #VALUE!
+    wb['Chi tiết']['Q7'] = "=IF('Đất NN'!Q7=\"\",#DIV/0!,'Đất NN'!Q7)"   # In lại: #DIV/0! trong nhánh IF
+    wb['Chi tiết']['C8'] = "=IF('Đất NN'!C8=\"#VALUE!\",\"\",'Đất NN'!C8)"  # #VALUE! chỉ trong chuỗi: hợp lệ
+    wb['Chi tiết']['P9'] = "='Đất NN'!P9"                                # lookup đúng nguyên vẹn: hợp lệ
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    hang_loi = {x['cot']: x for x in report['loi'] if x['loai'] == 'lookup_loi_cong_thuc'}
+    assert hang_loi['Tờ thửa']['ma'] == ['328_1']
+    assert hang_loi['Trạng thái']['ma'] == ['328_2']
+    assert hang_loi['Ghi chú']['ma'] == ['328_3']
+    assert hang_loi['In lại']['ma'] == ['328_4']
+    assert all(x['so'] == 1 and x['giai_thich'] and x['goi_y'] for x in hang_loi.values())
+    assert report['tom_tat']['nhom_loi_chan'] == {'lookup_loi_cong_thuc': 4}  # ngoài hằng lỗi, file đạt mọi kiểm khác
+    assert not [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
+    assert main([str(p)]) == 1
+    assert '[lookup_loi_cong_thuc] 1 ô lookup cột Trạng thái ở Chi tiết chứa hằng lỗi công thức' in capsys.readouterr().out

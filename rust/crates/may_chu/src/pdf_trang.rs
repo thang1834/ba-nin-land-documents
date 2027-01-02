@@ -102,7 +102,8 @@ impl Pdf {
         for (x, o) in s.iter_mut().zip(a) {
             *x = match self.doc.dereference(o).ok()?.1 {
                 Object::Integer(i) => *i as f32,
-                Object::Real(r) => *r,
+                // lopdf 0.48: Object::Real giữ f64; hộp trang vẫn f32 như pdfium (CPDF_Page::GetBox)
+                Object::Real(r) => *r as f32,
                 _ => return None,
             };
         }

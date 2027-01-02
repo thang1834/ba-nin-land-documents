@@ -118,7 +118,7 @@ fn ghep_in_hai_mat(cac: &[Vec<u8>]) -> Kq<Vec<u8>> {
             trang_trang.set("Type", Object::Name(b"Page".to_vec()));
             trang_trang.set("Resources", Object::Dictionary(Dictionary::new()));
             let (rong, cao) = (x1 - x0, y1 - y0);
-            trang_trang.set("MediaBox", vec![0.into(), 0.into(), Object::Real(rong), Object::Real(cao)]);
+            trang_trang.set("MediaBox", vec![0.into(), 0.into(), Object::Real(f64::from(rong)), Object::Real(f64::from(cao))]);
             let id = (so_id, 0);
             so_id += 1;
             doi_tuong.insert(id, Object::Dictionary(trang_trang));
