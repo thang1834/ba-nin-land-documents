@@ -241,18 +241,26 @@ def _reject_unknown_columns(reader: csv.DictReader, allowed: tuple, source_table
 
 
 # Tên tuyến chuẩn của cửa: `<PHƯƠNG THỨC> <mẫu đường dẫn>` đúng một dấu
-# cách, mẫu bắt đầu bằng `/`, chữ thường/chữ số/`-`/`_`/`.`/`{tham_số}`
-# (kể cả `{duong:path}`), không truy vấn/fragment, không `//`, không `/`
-# ở cuối (trừ gốc `/`). Cửa chỉ ghi tên dạng này (`tuyen::BANG` ở Rust,
+# cách, mẫu là `/` hoặc các khúc ngăn bằng `/` (không `//`, không `/` ở
+# cuối, không truy vấn/fragment). Mỗi khúc hoặc tĩnh — chữ thường/số nối
+# bằng gạch nối đơn (`suc-khoe`, `buoc-1`, `v1`) — hoặc một tham số
+# chiếm trọn khúc (`{id}` của Rust, `{id_}`/`{sha256}` của quan_sat,
+# `{duong:path}`), riêng khúc cuối còn có thể là `{*}` của tuyến tệp
+# web (`GET /lam-viec/{*}`, tep/mod.rs). Kiểm theo khúc chứ không theo
+# tập ký tự: biến thể gần-chuẩn `so-do.`/`so-do-`/`so_do`/`}{`/`{ID}`
+# lọt qua kiểm ký tự và tách hàng lệch khỏi tên chuẩn như thừa dấu
+# cách, còn `{*}` thật lại bị kiểm ký tự từ chối làm cả CSV đối chiếu
+# không dùng được. Cửa chỉ ghi tên dạng này (`tuyen::BANG` ở Rust,
 # `quan_sat` ở Python: phương thức lạ gom thành `KHAC`, yêu cầu không
 # khớp tuyến nào gom mẫu `?`, cửa Rust không lấy được tên thì ghi `?`).
+_ROUTE_SEGMENT = r"(?:[a-z0-9]+(?:-[a-z0-9]+)*|\{[a-z][a-z0-9_]*(?::path)?\})"
+_ROUTE_PATH = rf"(?:/|(?:/{_ROUTE_SEGMENT})+(?:/\{{\*\}})?|/\{{\*\}})"
 _RE_ROUTE = re.compile(
-    r"^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) "
-    r"(?:/|/[a-z0-9._\-{}/:]*[a-z0-9._\-{}:])$"
+    rf"^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS) {_ROUTE_PATH}$"
 )
 _RE_ROUTE_SO_DO = re.compile(
-    r"^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|KHAC) "
-    r"(?:\?|/|/[a-z0-9._\-{}/:]*[a-z0-9._\-{}:])$"
+    rf"^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|KHAC) "
+    rf"(?:\?|{_ROUTE_PATH})$"
 )
 
 
@@ -261,18 +269,15 @@ def _reject_noncanonical_route(route: str, source_table: str, tail: str) -> None
     # `that` của `get /api/v1/suc-khoe` không khớp CONTROLLED_ONLY_ROUTES
     # nên health-check Caddy tính vào gate (7+7+6 lượt/3 ngày là ĐẠT
     # giả), hàng lệch dưới `GET  /api/v1/quan-tri/so-do` (hai dấu cách)
-    # tách khỏi chuỗi sạch của tên chuẩn nên gate vẫn ĐẠT, và CSV đối
-    # chiếu né kiểm trùng tuyến bằng cách viết khác. Một lần xuất đúng
-    # chỉ có tên chuẩn nên tên lạ là CSV hỏng/gộp sai nguồn — từ chối
-    # cả CSV như cột lạ, không tự chuẩn hóa để đoán ý người xuất.
+    # hay biến thể gần-chuẩn `GET /api/v1/quan-tri/so-do.` tách khỏi
+    # chuỗi sạch của tên chuẩn nên gate vẫn ĐẠT, và CSV đối chiếu né
+    # kiểm trùng tuyến bằng cách viết khác. Một lần xuất đúng chỉ có
+    # tên chuẩn nên tên lạ là CSV hỏng/gộp sai nguồn — từ chối cả CSV
+    # như cột lạ, không tự chuẩn hóa để đoán ý người xuất.
     pattern = _RE_ROUTE_SO_DO if source_table == "so_do_tuyen" else _RE_ROUTE
     if source_table == "so_do_tuyen" and route == "?":
         return  # cửa Rust không lấy được tên tuyến thì ghi `?` (so_do.rs)
-    if (
-        not pattern.match(route)
-        or "//" in route
-        or route.count("{") != route.count("}")
-    ):
+    if not pattern.match(route):
         raise ValueError(
             f"Cột tuyen không phải tên tuyến chuẩn của cửa: {route!r} — "
             f"CSV {source_table} đếm hỏng, {tail}."
@@ -297,10 +302,11 @@ def read_request_counts_csv(content: str) -> dict:
     tên ngoài khuôn `tuyen,so_yeu_cau[,loi_5xx]` cũng bị từ chối: giá
     trị dưới nó bị bỏ lặng lẽ như cột không tên (thứ tự cột vẫn tự do).
     Tên tuyến không phải dạng chuẩn của cửa (`get …`, thừa dấu cách,
-    kèm truy vấn) cũng bị từ chối: nó thành tuyến riêng và né kiểm
-    trùng tuyến ở trên; `KHAC <mẫu>`, `<PHƯƠNG THỨC> ?` và `?` là tên
-    thật của cửa cho phương thức lạ/yêu cầu không khớp tuyến nên vẫn
-    nhận. Hàng trống thật cuối tệp vẫn bỏ qua.
+    kèm truy vấn, biến thể gần-chuẩn `so-do.`/`so_do`) cũng bị từ chối:
+    nó thành tuyến riêng và né kiểm trùng tuyến ở trên; `KHAC <mẫu>`,
+    `<PHƯƠNG THỨC> ?`, `?` và khúc wildcard cuối `{*}` của tuyến tệp
+    web là tên thật của cửa nên vẫn nhận. Hàng trống thật cuối tệp vẫn
+    bỏ qua.
     """
     reader = _csv_dict_reader(content)
     missing = [name for name in ("tuyen", "so_yeu_cau") if name not in (reader.fieldnames or [])]
@@ -358,8 +364,9 @@ def read_kt1_csv(content: str, today: date | None = None) -> dict:
     Ngày ở tương lai, tiêu đề trùng cột/thiếu cột bắt buộc/có cột lạ
     ngoài sáu cột khuôn xuất, hàng thừa cột, hàng có số đếm mà trống cả
     ba khóa, tên tuyến không phải dạng chuẩn của cửa (`get …` làm hàng
-    `that` của suc-khoe né được nhánh bỏ health-check, `GET  …` tách
-    hàng lệch khỏi chuỗi sạch của tên chuẩn), ô đếm hỏng và hàng đếm
+    `that` của suc-khoe né được nhánh bỏ health-check, `GET  …` và biến
+    thể gần-chuẩn `so-do.` tách hàng lệch khỏi chuỗi sạch của tên
+    chuẩn), ô đếm hỏng và hàng đếm
     bất khả (`so_5xx` vượt `so_khop + so_lech`, hay cả ba ô bằng 0 —
     bộ đếm chỉ tạo hàng khi có lượt so kết luận) kể cả ở hàng `that`
     của suc-khoe bị bỏ khỏi gate, đều bị từ chối như CSV hỏng khác
