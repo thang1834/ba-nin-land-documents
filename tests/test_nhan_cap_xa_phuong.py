@@ -54,6 +54,15 @@ def test_nhan_cap_khong_hard_code():
         assert nhan == ['báo cáo gom cả xã', 'báo cáo gom cả phường', 'báo cáo gom cả đặc khu', 'báo cáo gom cả xã']
         assert day_len.combined_report_label(config, 'tinh_t/xa_p', Path(d) / 'khong-co.json') == 'báo cáo gom cả xã'
 
+    # dòng Lưu ý cuối tách theo thôn / thôn cũ ghi tổng theo cấp địa bàn ở cả hai bản + giao diện dịch dòng (#1677)
+    tach_py = _doc('scripts/1_process_land_data.py')
+    assert 'whole_commune_owner(config.commune_level_name(config.LOCALITY))' in tach_py and 'để ra tổng cả xã' not in tach_py
+    tach_rs = _doc('rust/crates/buoc_1/src/tach.rs')
+    assert 'chu_ca_xa(&v.cap_xa)' in tach_rs and 'để ra tổng cả xã' not in tach_rs
+    assert 'cap_xa: c.cap_xa(c.dia_ban.as_deref().unwrap_or("")).to_string()' in _doc('rust/crates/banin/src/buoc_1.rs')
+    nhan_viec = _doc('ui/web/src/components/may_tho/nhan-viec.ts')
+    assert '(cả xã|cả phường|cả đặc khu)' in nhan_viec and "'cap.ca_dac_khu'" in nhan_viec
+
     ngon = _doc('ui/web/src/ngon-ngu.ts')
     assert "'bdo.ca_xa'" not in ngon and "'td.bd_thon'" not in ngon
     assert "'bdo.thon_khong_to': '{thon} này" in ngon

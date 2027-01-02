@@ -547,6 +547,7 @@ fn chay_tach_thon(c: &CauHinh, ts: &GiaTri, out_dir: &Path, dm: &DanhMuc) -> Kq<
         theo_cu,
         loc,
         ban_phat_hanh: c.ban.phat_hanh,
+        cap_xa: c.cap_xa(c.dia_ban.as_deref().unwrap_or("")).to_string(),
         thu_muc_ra: tep::chu(&thu_muc),
     };
     let mut ra = Ra::default();
