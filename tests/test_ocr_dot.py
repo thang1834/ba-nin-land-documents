@@ -133,7 +133,7 @@ def test_kiem_ket_noi_model_ocr(monkeypatch):
         goi.append((url, kw.get('headers')))
         if dap == 'mat_mang':
             raise requests.ConnectionError('refused')
-        return type('R', (), {'status_code': dap})()
+        return type('R', (), {'status_code': dap, 'iter_content': lambda self, n=1: iter([b'{}']), 'close': lambda self: None})()
     monkeypatch.setattr(llm_ocr.requests, 'get', get)
     dap = 'mat_mang'
     assert llm_ocr.check_connection() == (False, 'không kết nối được http://localhost:20128/v1')

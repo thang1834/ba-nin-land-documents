@@ -66,6 +66,28 @@ HANDWRITING_PROMPT = ('Ảnh là một trang Giấy chứng nhận quyền sử 
                    'Ký tự nào không chắc ghi [không đọc được]. Mỗi dòng một dòng kết quả, không có gì khác.')
 
 RETRY_WAIT = (5, 15)            # giây, thử lại khi 429/5xx trước khi chuyển nhà cung cấp
+RESPONSE_BODY_CAP = 16 * 1024 * 1024   # #1029: trần thân trả lời đọc vào RAM, như TRAN_THAN bản Rust (llm_ocr/gui.rs) — nhà cung cấp chỉ trả JSON kết quả OCR / danh sách model, vài chục KB
+
+
+def _capped_request(send, url, **kwargs):
+    """Gửi một yêu cầu (send: requests.get / requests.post) và đọc thân trả lời theo khúc, tối đa RESPONSE_BODY_CAP byte thực
+    (#1029): đếm byte nhận được (đã giải nén), không xét Content-Length — khai nhỏ / chunked không khai vẫn bị chặn, dừng đọc
+    ngay khi vượt trần. Vượt trần → ChunkedEncodingError như thân đứt giữa chừng (bản Rust LoiGui::Mang cùng tên): nơi gọi thử
+    lại ảnh nhỏ một lần rồi chuyển nhà cung cấp, không nạp trọn thân phình vào RAM. Đọc xong thân nằm ở resp._content nên
+    resp.text / resp.json() dùng như cũ."""
+    resp = send(url, stream=True, **kwargs)
+    try:
+        chunks, total = [], 0
+        for chunk in resp.iter_content(1024 * 1024):
+            total += len(chunk)
+            if total > RESPONSE_BODY_CAP:
+                raise requests.exceptions.ChunkedEncodingError(
+                    f'nhà cung cấp trả thân vượt trần {RESPONSE_BODY_CAP // 1024 // 1024} MiB (#1029)')
+            chunks.append(chunk)
+        resp._content = b''.join(chunks)
+        return resp
+    finally:
+        resp.close()
 
 
 def _timeout():
@@ -103,9 +125,9 @@ def check_connection(providers=None, timeout=3):
         url = f"{p['base_url'].rstrip('/')}/models"
         try:
             if p.get('kind') == 'gemini':
-                r = requests.get(url, params={'key': api_key(p)}, timeout=timeout)
+                r = _capped_request(requests.get, url, params={'key': api_key(p)}, timeout=timeout)
             else:
-                r = requests.get(url, headers={'Authorization': f'Bearer {api_key(p)}'}, timeout=timeout)
+                r = _capped_request(requests.get, url, headers={'Authorization': f'Bearer {api_key(p)}'}, timeout=timeout)
         except requests.RequestException:
             reason.append(f'không kết nối được {p["base_url"]}')
             continue
@@ -178,11 +200,11 @@ def test_model(providers=None, timeout=30):
         t0 = _dong_ho()
         try:
             if p.get('kind') == 'gemini':
-                r = requests.post(f"{p['base_url'].rstrip('/')}/models/{p['model']}:generateContent", params={'key': api_key(p)},
+                r = _capped_request(requests.post, f"{p['base_url'].rstrip('/')}/models/{p['model']}:generateContent", params={'key': api_key(p)},
                                   json={'contents': [{'parts': [{'text': TEST_PROMPT}]}], 'generationConfig': {'maxOutputTokens': 16}},
                                   timeout=timeout)
             else:
-                r = requests.post(f"{p['base_url'].rstrip('/')}/chat/completions", headers={'Authorization': f'Bearer {api_key(p)}'},
+                r = _capped_request(requests.post, f"{p['base_url'].rstrip('/')}/chat/completions", headers={'Authorization': f'Bearer {api_key(p)}'},
                                   json={'model': p['model'], 'max_tokens': 16, 'stream': False,
                                         'messages': [{'role': 'user', 'content': TEST_PROMPT}]}, timeout=timeout)
             _classify_http(p['name'], r)
@@ -402,7 +424,7 @@ def _call_gemini(prov, b64, key, prompt=None):
     else:
         body = {'contents': [{'parts': [{'text': prompt or PROMPT}, image]}]}
     body['generationConfig'] = {'temperature': 0, 'maxOutputTokens': 4096}
-    resp = requests.post(url, params={'key': key}, json=body, timeout=_timeout())
+    resp = _capped_request(requests.post, url, params={'key': key}, json=body, timeout=_timeout())
     _classify_http(prov['name'], resp)
     try:
         data = resp.json()
@@ -443,7 +465,7 @@ def _call_openai(prov, b64, key, prompt=None):
     else:
         tin = [{'role': 'user', 'content': [{'type': 'text', 'text': prompt or PROMPT}, image]}]
     body = {'model': prov['model'], 'temperature': 0, 'max_tokens': 4096, 'stream': False, 'messages': tin}
-    resp = requests.post(url, headers={'Authorization': f'Bearer {key}'}, json=body, timeout=_timeout())
+    resp = _capped_request(requests.post, url, headers={'Authorization': f'Bearer {key}'}, json=body, timeout=_timeout())
     _classify_http(prov['name'], resp)
     raw = resp.text
     if raw.lstrip().startswith('data:') or 'text/event-stream' in resp.headers.get('content-type', ''):

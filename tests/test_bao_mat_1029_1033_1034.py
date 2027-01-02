@@ -680,3 +680,69 @@ def test_than_json_day_len_python_vuot_tran_16mib_bi_chan_1029(monkeypatch):
             send('GET', '/vuot-tran')
     finally:
         server.shutdown()
+
+
+@pytest.mark.thu_model_that
+def test_than_llm_python_vuot_tran_16mib_bi_chan_1029(monkeypatch):
+    # #1029: bản Python của llm_ocr (kiểm kết nối / thử model / gọi OCR) khớp TRAN_THAN bản Rust (#1930) — đúng trần
+    # đọc trọn, thân chunked không Content-Length vượt trần thì ChunkedEncodingError như thân đứt (chuyển nhà cung cấp),
+    # không nạp trọn thân phình vào RAM.
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from ocr import llm_ocr
+    for name in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'):
+        monkeypatch.delenv(name, raising=False)   # máy chủ giả ở 127.0.0.1: không đi qua proxy của môi trường chạy test
+    monkeypatch.setenv('NO_PROXY', '127.0.0.1,localhost')
+    monkeypatch.setenv('no_proxy', '127.0.0.1,localhost')
+    monkeypatch.setenv('BANIN_LLM_TRAN_KHOA', 'k')
+    assert llm_ocr.RESPONSE_BODY_CAP == 16 * 1024 * 1024
+    assert 'TRAN_THAN: usize = 16 * 1024 * 1024' in (GOC / 'rust/crates/llm_ocr/src/gui.rs').read_text('utf-8')
+    source = (GOC / 'scripts/ocr/llm_ocr.py').read_text('utf-8')
+    assert source.count('_capped_request(requests.') == 6   # kiểm kết nối + thử model + Gemini/OpenAI, không lượt nào đọc thân không trần
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def _reply(self):
+            self.rfile.read(int(self.headers.get('Content-Length') or 0))
+            try:
+                if self.path.startswith('/dung-tran/'):
+                    body = b'{"x":"' + b'a' * (llm_ocr.RESPONSE_BODY_CAP - 8) + b'"}'
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/json')
+                    self.send_header('Content-Length', str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                else:
+                    self.send_response(200)
+                    self.send_header('Transfer-Encoding', 'chunked')
+                    self.send_header('Connection', 'close')
+                    self.end_headers()
+                    chunk = b'x' * 1024 * 1024
+                    for _ in range(17):
+                        self.wfile.write(b'%x\r\n' % len(chunk) + chunk + b'\r\n')
+                    self.wfile.write(b'0\r\n\r\n')
+            except (BrokenPipeError, ConnectionResetError):
+                pass   # phía đọc dừng ngay khi vượt trần, không nhận phần còn lại
+
+        do_GET = do_POST = _reply
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        root = f'http://127.0.0.1:{server.server_address[1]}'
+        exact = {'name': 'gia', 'kind': 'openai', 'base_url': f'{root}/dung-tran/v1',
+                 'key_env': ['BANIN_LLM_TRAN_KHOA'], 'model': 'm'}
+        over = {**exact, 'base_url': f'{root}/vuot-tran/v1'}
+        assert llm_ocr.check_connection([exact])[0] is True
+        assert llm_ocr.test_model([exact]) == (True, '', 'gia')          # đúng trần: đọc trọn như cũ
+        ok, reason = llm_ocr.check_connection([over])
+        assert ok is False and 'không kết nối được' in reason            # vượt trần: như lỗi mạng, không đạt
+        ok, kind, why = llm_ocr.test_model([over])
+        assert (ok, kind) == (False, 'mang') and 'ChunkedEncodingError' in why
+        with pytest.raises(llm_ocr.requests.exceptions.ChunkedEncodingError, match='16 MiB'):
+            llm_ocr._call_openai(over, '', 'k')                          # lượt OCR thật: cùng lỗi mạng như bản Rust
+    finally:
+        server.shutdown()

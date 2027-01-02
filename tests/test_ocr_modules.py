@@ -753,6 +753,8 @@ def test_llm_transcribe_switches_provider_on_quota(monkeypatch, tmp_path):
         def __init__(self, code, payload): self.status_code, self._p = code, payload
         @property
         def text(self): return str(self._p)
+        def iter_content(self, chunk_size=1): yield self.text.encode('utf-8')   # _capped_request đọc theo khúc (#1029)
+        def close(self): pass
         def json(self): return self._p
 
     def fake_post(url, **kw):
