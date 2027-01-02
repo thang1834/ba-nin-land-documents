@@ -18,8 +18,11 @@ chỉ gồm hằng số (`="đã thu đơn"`, `=""`, kể cả bọc hàm không
 chốt riêng từng TDP như Mỏ Thổ 20/12/2026 — TDP đó không chạy kiểm này cho các cột đã thành giá trị tĩnh).
 Tham chiếu một ô tới sheet nguồn trong công thức lookup Trạng thái/Ghi chú/In lại, kể cả bọc nhẹ
 (`='Đất NN'!C5&""`, `=IF(TRUE,'Đất NN'!C5,"")`, `=TEXT('Đất NN'!P5,"@")`), phải trỏ đúng sheet chứa
-thửa + cột + dòng của thửa (`lookup_sai_dong_cot`); dải ô/cột/dòng (INDEX/MATCH/VLOOKUP) không kết luận
-theo kiểm này, tham chiếu phụ cùng sheet + cùng dòng của thửa (guard mã) đi kèm ô đúng thì được phép.
+thửa + cột + dòng của thửa (`lookup_sai_dong_cot`); dải ô/cột/dòng (INDEX/MATCH/VLOOKUP) ở đúng sheet
+chứa thửa không kết luận theo kiểm này, nhưng dải trỏ sheet nguồn khác (vd thửa ở Đất NN mà
+`=INDEX('Đất ở'!C:C,ROW())`, kể cả dải guard MATCH hay đi kèm ô đúng) cũng là `lookup_sai_dong_cot` —
+giá trị lặng lẽ theo sheet không chứa thửa, trước đây lọt vì có nhắc tên sheet nguồn; tham chiếu phụ
+cùng sheet + cùng dòng của thửa (guard mã) đi kèm ô đúng thì được phép.
 Tham chiếu một ô ngay trong Chi tiết (trần như `=C5` hay ghi rõ `='Chi tiết'!C5`) ở các cột đó mà sai
 dòng của thửa, hoặc tự tham chiếu chính ô lookup, cũng là `lookup_sai_dong_cot` kể cả đi kèm ô nguồn
 đúng — trước đây dạng này lọt hẳn (ô đúng kèm `&C5` không cảnh báo, dạng trần chỉ cảnh báo không trỏ
@@ -85,7 +88,8 @@ EXPLANATION = {
                        'Điền đủ cả Số tờ bản đồ (3 cấp) + Số thứ tự thửa đất (3 cấp) dạng số nguyên dương, '
                        'hoặc để trống cả hai nếu chưa có số 3 cấp.'),
     'lookup_sai_dong_cot': ('Công thức lookup ở Chi tiết chứa tham chiếu một ô nhưng sai sheet chứa thửa, sai '
-                             'cột hoặc sai dòng của thửa (kể cả bọc hàm/nối chuỗi như '
+                             'cột hoặc sai dòng của thửa, hoặc dải ô/cột/dòng INDEX/MATCH trỏ sheet nguồn khác sheet chứa thửa '
+                             '(kể cả bọc hàm/nối chuỗi như '
                              '=IF(TRUE,\'Đất NN\'!C5,"") hay =\'Đất NN\'!C5&"") — Trạng thái/Ghi chú/In lại sẽ '
                              'lặng lẽ lấy giá trị thửa khác; tham chiếu ngay trong Chi tiết sai dòng (vd ô đúng '
                              'kèm &C5, =\'Chi tiết\'!C5) hay tự tham chiếu chính ô lookup cũng vậy; riêng Tờ thửa '
@@ -299,6 +303,34 @@ def _source_cell_refs(formula):
     return [ref for ref in _cell_refs(formula) if ref[0] in SOURCE_SHEETS]
 
 
+# Dải ô/cột/dòng tới sheet nguồn khác sheet chứa thửa: =INDEX('Đất ở'!C:C,ROW()) cho thửa ở Đất NN,
+# MATCH guard trên dải 'Đất ở'!$B$4:$B$5, hay ô đúng kèm dải Đất khác. _cell_refs loại đầu/cuối dải nên
+# kiểm sai ô không thấy, mà công thức có nhắc tên sheet nguồn nên cũng không bị cảnh báo không trỏ
+# nguồn — đạt lặng lẽ với giá trị sheet không chứa thửa. Dải ở đúng sheet chứa thửa vẫn không kết luận
+# dòng/cột như cũ; dải sheet phụ (Quy chủ) giữ cảnh báo như cũ. Tham chiếu 3D qua nhiều sheet
+# ('Đất ở:Đất NN'!C4) gộp giá trị nhiều sheet, không phải lookup của thửa, cũng chặn khi chạm sheet nguồn.
+_SHEET_RANGE_REF = re.compile(
+    r"(?:'((?:[^']|'')+)'|([^\s!(),:;+\-*/&^=<>'\"]+))!"
+    r"(?:\$?[A-Za-z]+\$?\d*\s*:\s*\$?[A-Za-z]+\$?\d*|\$?\d+\s*:\s*\$?\d+)")
+_SHEET_3D_REF = re.compile(r"(?:'((?:[^']|'')+)'|([^\s!(),;+\-*/&^=<>'\"]+))!")
+
+
+def _wrong_source_range(formula, source_name):
+    """Công thức có dải/tham chiếu 3D chạm sheet nguồn khác sheet chứa thửa không."""
+    if not isinstance(formula, str) or not formula.startswith('='):
+        return False
+    stripped = _formula_without_strings(formula)
+    for match in _SHEET_RANGE_REF.finditer(stripped):
+        sheet = match.group(1).replace("''", "'") if match.group(1) else match.group(2)
+        if sheet in SOURCE_SHEETS and sheet != source_name:
+            return True
+    for match in _SHEET_3D_REF.finditer(stripped):
+        sheet = match.group(1).replace("''", "'") if match.group(1) else match.group(2)
+        if ':' in sheet and any(part in SOURCE_SHEETS for part in sheet.split(':')):
+            return True
+    return False
+
+
 def _lookup_refs_wrong(refs, source_name, expected_column, expected_row):
     """Tham chiếu một ô nguồn có sai ô của thửa không.
 
@@ -344,6 +376,8 @@ def _ma_lookup_wrong(formula, detail_columns, detail_row, source_name, source_co
     (như dải INDEX/MATCH ở các cột khác); còn lại là ghép thiếu nửa — nửa hằng số, trùng cột,
     cặp 3 cấp hay trỏ sheet khác — đều chặn.
     """
+    if _wrong_source_range(formula, source_name):
+        return True                                             # dải sheet nguồn khác không cấp mã của thửa
     refs = {('Chi tiết' if sheet is None else sheet, column, row)
             for sheet, column, row in _cell_refs(formula)}
     if not refs:
@@ -450,7 +484,8 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     (`lookup_sai_dong_cot` — Trạng thái/Ghi chú/In lại trỏ sai ô nguồn, hoặc tham chiếu ngay trong
     Chi tiết sai dòng của thửa/tự tham chiếu chính ô lookup kể cả đi kèm ô nguồn đúng; Tờ thửa ghép
     cặp tờ/thửa sai dòng, cặp 3 cấp, trùng một cột hay một nửa hằng số thay vì cặp 2 cấp cùng dòng ở Chi tiết hoặc ô
-    Tờ thửa/cặp tờ-thửa đúng dòng ở nguồn; dải INDEX/MATCH/VLOOKUP không kết luận, guard cùng sheet +
+    Tờ thửa/cặp tờ-thửa đúng dòng ở nguồn; dải INDEX/MATCH/VLOOKUP ở đúng sheet chứa thửa không kết
+    luận dòng/cột nhưng dải trỏ sheet nguồn khác chặn như sai ô, guard cùng sheet +
     cùng dòng kèm ô đúng được phép), trạng thái/in lại ngoài danh mục, Danh mục
     thiếu giá trị, diện tích không phải số dương hữu hạn (inf/nan chặn), tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
     Cảnh báo (không chặn): TDP chưa ánh xạ Drive, chủ trống, Mã GCN trống, autoFilter kéo quá dòng dữ liệu,
@@ -560,6 +595,10 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
                         row_cells[key].row if key in row_cells else None):
                     # Tham chiếu Chi tiết sai dòng/tự tham chiếu chặn như sai ô nguồn, kể cả đi kèm
                     # ô nguồn đúng; thửa thừa ở Chi tiết đã bị thua_o_chi_tiet chặn, không nhân đôi.
+                    lookup_wrong_cell.setdefault(key, []).append(code)
+                elif code in source and _wrong_source_range(value, source[code][0]):
+                    # Dải INDEX/MATCH trỏ sheet nguồn khác chặn như sai ô, kể cả đi kèm ô đúng;
+                    # dải đúng sheet chứa thửa vẫn không kết luận dòng/cột như cũ.
                     lookup_wrong_cell.setdefault(key, []).append(code)
                 elif refs and code in source:
                     source_name, source_row = source[code]
