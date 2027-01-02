@@ -758,3 +758,43 @@ def test_lookup_external_workbook_source_sheet_blocks(tmp_path, capsys):
     assert [(x['cot'], x['ma']) for x in canh_bao] == [('Ghi chú', ['328_6']), ('Trạng thái', ['328_5'])]
     assert main([str(p)]) == 1
     assert '[lookup_sai_dong_cot] 1 công thức cột Trạng thái ở Chi tiết trỏ/ghép sai sheet/cột/dòng của thửa' in capsys.readouterr().out
+
+
+def test_lookup_dynamic_offset_indirect_blocks(tmp_path, capsys):
+    """Tham chiếu động OFFSET/INDIRECT ở cột lookup Chi tiết chặn lookup_tham_chieu_dong.
+
+    Trước đây =OFFSET('Đất NN'!C4,1,0) đạt hẳn: tham chiếu một ô trích được là ô neo đúng của thửa
+    nhưng giá trị lặng lẽ là Trạng thái thửa dòng dưới; ô đúng kèm &INDIRECT("P6") cũng đạt, còn
+    INDIRECT chuỗi đích đúng bị xếp nhầm hằng số. Đích của OFFSET/INDIRECT không kiểm chứng được
+    theo khuôn tham chiếu trực tiếp (INDIRECT chuỗi còn không theo chèn dòng/đổi tên sheet) nên
+    chặn cả khi đích hiện đúng. INDEX/MATCH theo mã ở đúng sheet nguồn, chữ OFFSET( trong chuỗi
+    ký tự và named range trỏ ô đúng giữ như cũ, không chặn nhầm.
+    """
+    from openpyxl.workbook.defined_name import DefinedName
+
+    from scripts.kiem_tra_sheet_tdp import main
+    p = _make_file(tmp_path, [_row(328, i) for i in range(1, 9)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['C4'] = "=OFFSET('Đất NN'!C4,1,0)"                       # 328_1 neo đúng, dịch xuống thửa khác
+    wb['Chi tiết']['P5'] = "='Đất NN'!P5&INDIRECT(\"P6\")"                  # 328_2 ô đúng kèm INDIRECT dòng dưới
+    wb['Chi tiết']['Q6'] = "=INDIRECT(\"'Đất NN'!Q6\")"                     # 328_3 đích đúng nhưng động theo chuỗi
+    wb['Chi tiết']['B7'] = "=OFFSET(F7,0,0)&\"_\"&G7"                       # 328_4 Tờ thửa một nửa qua OFFSET
+    wb['Chi tiết']['C8'] = "=OFFSET('Đất NN'!C8,0,0)"                       # 328_5 đích đúng nhưng vẫn động
+    wb['Chi tiết']['P9'] = "=INDEX('Đất NN'!P:P,MATCH($B9,'Đất NN'!$B$4:$B$11,0))"  # 328_6 INDEX/MATCH theo mã: hợp lệ
+    wb['Chi tiết']['Q10'] = "=IF('Đất NN'!Q10=\"OFFSET(\",\"\",'Đất NN'!Q10)"        # 328_7 chữ trong chuỗi: hợp lệ
+    wb.defined_names['TrangThaiNguon'] = DefinedName(name='TrangThaiNguon', attr_text="'Đất NN'!$C$11")
+    wb['Chi tiết']['C11'] = '=TrangThaiNguon'                               # 328_8 named range: chỉ cảnh báo như cũ
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    dong = {x['cot']: x for x in report['loi'] if x['loai'] == 'lookup_tham_chieu_dong'}
+    assert dong['Trạng thái']['ma'] == ['328_1', '328_5']
+    assert dong['Ghi chú']['ma'] == ['328_2']
+    assert dong['In lại']['ma'] == ['328_3']
+    assert dong['Tờ thửa']['ma'] == ['328_4']
+    assert all(x['giai_thich'] and x['goi_y'] for x in dong.values())
+    assert report['tom_tat']['nhom_loi_chan'] == {'lookup_tham_chieu_dong': 4}
+    canh_bao = [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
+    assert [(x['cot'], x['ma']) for x in canh_bao] == [('Trạng thái', ['328_8'])]
+    assert main([str(p)]) == 1
+    assert '[lookup_tham_chieu_dong] 2 ô lookup cột Trạng thái ở Chi tiết dùng tham chiếu động OFFSET/INDIRECT' in capsys.readouterr().out
