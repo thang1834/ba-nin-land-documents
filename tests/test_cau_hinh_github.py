@@ -211,10 +211,15 @@ def test_pip_audit_bo_qua_pillow_cve_chua_co_ban_va_khop_hai_workflow():
         assert "gỡ ignore" in noi, rel
     assert "pillow==13.0.0" in (ROOT / "constraints.txt").read_text(encoding="utf-8")
     # CVE-2026-150312 (23/12/2026, Kiểm tổng #748): pypdf 6.21.4 có bản vá
-    # 7.2.0 nên nâng thật, không ignore; sàn + ghim phải khớp nhau
-    # (đã nâng tiếp 7.4.1, Kiểm tổng #765).
-    assert "pypdf==7.4.1" in (ROOT / "constraints.txt").read_text(encoding="utf-8")
-    assert "pypdf>=7.4.1" in (ROOT / "requirements.txt").read_text(encoding="utf-8")
+    # 7.2.0 nên nâng thật, không ignore; sàn + ghim phải khớp nhau và không
+    # dưới bản vá. Không ghim cứng số patch ở đây: Dependabot nâng patch
+    # (7.4.1 -> 7.4.2 ở #1944, 02/01/2027) không chạy test này trong Kiểm
+    # nhanh của PR pip nên số cứng làm main đỏ ở PR sau (#1934).
+    import re
+    ghim = re.search(r"^pypdf==([\d.]+)$", (ROOT / "constraints.txt").read_text(encoding="utf-8"), re.M)
+    san = re.search(r"^pypdf>=([\d.]+)", (ROOT / "requirements.txt").read_text(encoding="utf-8"), re.M)
+    assert ghim and san and ghim.group(1) == san.group(1), (ghim, san)
+    assert tuple(map(int, ghim.group(1).split("."))) >= (7, 2, 0), ghim.group(1)
 
 
 def test_dong_bo_project_khoa_trigger_permissions_va_status_cu():
