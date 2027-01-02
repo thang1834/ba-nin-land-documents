@@ -1802,6 +1802,14 @@
   --gtdd-anh-vien-dong-van-ban: #333333;
   --gtdd-anh-vien-o-van-ban: #454545;
   --gtdd-anh-nen-o-van-ban: #2a2a2a;
+  /* Bóng nổi bản tối (#1047): alpha đen 0,08–0,18 của bản sáng gần như mất trên nền #212121/#171717,
+     hộp kính bản đồ / danh sách xổ ô chọn lưới / thẻ thông báo / cột phải bản đồ mất lớp tách khỏi nền.
+     Giữ nguyên hình học (hướng + mờ), chỉ đậm alpha lên 0,5–0,55 như bóng kéo bản đồ đã dùng (.5). */
+  --gtdd-bong-noi: 0 4px 16px rgba(0,0,0,.55);
+  --gtdd-bong-noi-nhat: 0 6px 20px rgba(0,0,0,.5);
+  --gtdd-bong-toast: 0 4px 12px rgba(0,0,0,.5);
+  --gtdd-bong-cot: -4px 0 16px rgba(0,0,0,.5);
+  --gtdd-bong-cot-duoi: 0 -4px 16px rgba(0,0,0,.5);
 }
 
 html, body {
