@@ -81,6 +81,14 @@ describe('token màu còn lại (#1047 đợt 2)', () => {
     }
   })
 
+  it('nút đăng nhập Google theo sáng/tối: tối dùng theme filled_black của Google, đổi chế độ vẽ lại', () => {
+    const dangNhap = doc('src', 'components', 'chung', 'DangNhapWeb.vue')
+    expect(dangNhap).toContain("theme: dangToi.value ? 'filled_black' : 'outline'")
+    expect(dangNhap).toContain('watch([dangToi, ngonNgu], veNutGoogle)')
+    expect(dangNhap).toContain('oNut.value.replaceChildren()')
+    expect(dangNhap).not.toContain("theme: 'outline',")
+  })
+
   it('biểu đồ: chuỗi đen một loại và xám "(cả xã)" đổi bậc sáng khi tối, sáng giữ nguyên', () => {
     const mot: DuLieuBieuDo = { loai: ['Cộng dồn'], mau: ['#0d0d0d'], dong: [] }
     const nhieu: DuLieuBieuDo = { loai: ['Trung Tâm', 'Trung Tâm (cả xã)'], mau: [], dong: [] }
