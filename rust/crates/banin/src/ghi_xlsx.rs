@@ -222,8 +222,8 @@ pub fn so_buoc_1(trang: &[Trang]) -> Kq<Vec<u8>> {
             };
             xl(ws.them_dieu_kien(k, &m.o, "equal", &m.cong_thuc, (Some(&phong), Some(&nen))))?;
         }
-        if t.an {
-            xl(so.dat_trang_thai(i, "hidden"))?;
+        if let Some(trang_thai) = t.trang_thai() {
+            xl(so.dat_trang_thai(i, trang_thai))?;
         }
     }
     xong(so)
