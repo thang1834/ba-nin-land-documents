@@ -72,7 +72,7 @@ def _luot(rd, n_luot):
         try:
             kq = B.fill_report(wb2, a['ngay'], a['so_lieu'], tu_dem_cu, tk)
             B.use_locality_sheet(wb2, thon, ng['to_thon'], ng['thon_cu'], qd)
-            B.use_note_sheet(wb2, a['ngay'], tk, a['bo_qua'])
+            B.use_note_sheet(wb2, a['ngay'], tk, a['bo_qua'], a['cap_xa'])
         except Exception:  # noqa: BLE001 — lượt này lỗi (ô bị gộp…): không có lượt sau
             break
         wb, tu_dem_cu = luu_mo(wb2), kq['tu_dem']
@@ -104,7 +104,7 @@ def sinh(rd, n, n_so=None):
         tk = D.thong_ke_ngau_nhien(rd)
         them('cau_phan_khai', {'tk': tk, 'cap_xa': rd.choice(['', 'Xã', 'Phường', 'Đặc khu'])})
         them('nhom_luu_y', {'tk': tk, 'bo_qua': rd.choice([[], ['An'], ['An', 'TDP Bích Động']]),
-                            'ban_phat_hanh': rd.random() < .3})
+                            'ban_phat_hanh': rd.random() < .3, 'cap_xa': rd.choice(['', 'Xã', 'Phường', 'Đặc khu'])})
     for m in ['12_5', '012_5', '12', '', '_5', 'a_b_c', '12.0_3', 'B_1', '²_1', ' 7 _2']:
         them('to_cua', {'ma': m})
     for nhom in D.NHOM + ['', 'đất ở']:
@@ -173,7 +173,8 @@ def sinh(rd, n, n_so=None):
         them('dung_sheet_dia_ban', {'so': wb, 'thon': thon, 'to_thon': to_thon, 'thon_cu': thon_cu, 'quy_doi': qd})
         wb, *_ = _so(rd)
         them('dung_sheet_luu_y', {'so': wb, 'ngay': D.ngay_ngau_nhien(rd), 'thong_ke': D.thong_ke_ngau_nhien(rd),
-                                  'bo_qua': rd.choice([(), ['An']]), 'ban_phat_hanh': rd.random() < .3})
+                                  'bo_qua': rd.choice([(), ['An']]), 'ban_phat_hanh': rd.random() < .3,
+                                  'cap_xa': rd.choice(['', 'Xã', 'Phường', 'Đặc khu'])})
         wb, thon, *_ = _so(rd)
         ten = _ten_thon(wb)
         them('ghi_nhap_tay', {'so': wb, 'thon': rd.choice(ten + thon + ['Không có']) if ten else 'An',

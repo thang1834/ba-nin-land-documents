@@ -129,7 +129,13 @@ describe('câu ghép từ biểu thức không dài quá 100 ký tự', () => {
   const GIOI_HAN = 100
   /** Câu ghép dài được giữ: khóa = tệp, giá trị = [mở đầu câu, lý do]. Thêm chỗ mới phải kèm lý do. */
   const GIU_GHEP: Record<string, [string, string][]> = {
-    'components/chung/bang/bang-du-lieu.ts': [
+    'components/tien_do/bao-cao-ngay.ts': [
+    ['`^Tờ (.+?) chưa gán cho ${T} nào', 'mẫu regex khớp câu LƯU Ý theo cấp, không phải câu hiển thị'],
+    ['`^Tính cho mọi ${T} có tờ đó ', 'mẫu regex khớp câu LƯU Ý theo cấp, không phải câu hiển thị'],
+    ['`^Số tờ ', 'mẫu regex khớp câu LƯU Ý theo cấp, không phải câu hiển thị'],
+    ['`^Ô tờ của đơn ', 'mẫu regex khớp câu LƯU Ý theo cấp, không phải câu hiển thị'],
+  ],
+  'components/chung/bang/bang-du-lieu.ts': [
       ['`"${trungHoaOCsv(v).replace(', 'bộ dò hiểu nhầm regex /"/g trong ${…} là mở chuỗi: dòng mã xuất CSV, không phải câu hiển thị'],
     ],
   }

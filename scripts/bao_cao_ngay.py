@@ -118,9 +118,9 @@ MISMATCH_REASON = {
                   'ghi trên GCN cũ không trùng số thửa của bản đồ hiện hành; cần đối chiếu từng hồ sơ.'),
     'lech_to': ('Tờ không có trong danh sách', 'Cả tờ bản đồ đó không có trong danh sách phân loại — có thể nằm ngoài phân khai, hoặc số tờ '
                 'chưa quy đổi về tờ hiện hành.'),
-    'thon_khac': ('Trùng thửa của danh sách nhưng ở tờ của thôn khác', 'Số tờ + số thửa trên hồ sơ trùng một thửa của danh sách, nhưng tờ đó '
-                  'thuộc thôn khác với thôn đã thu hồ sơ (không phải tờ chung với thôn ấy) — thường do giấy ghi số tờ theo xã cũ, trùng số '
-                  'với tờ hiện hành của thôn khác; chưa coi là khớp, cần đối chiếu từng hồ sơ.'),
+    'thon_khac': ('Trùng thửa của danh sách nhưng ở tờ của {thon} khác', 'Số tờ + số thửa trên hồ sơ trùng một thửa của danh sách, nhưng tờ đó '
+                  'thuộc {thon} khác với {thon} đã thu hồ sơ (không phải tờ chung với {thon} ấy) — thường do giấy ghi số tờ theo xã cũ, trùng số '
+                  'với tờ hiện hành của {thon} khác; chưa coi là khớp, cần đối chiếu từng hồ sơ.'),   # {thon}: chữ thôn theo cấp (#1677), note_group điền
 }
 MISMATCH_REASON_SENTENCE = {'thieu': 'chưa có tờ / thửa bản đồ địa chính', 'lech_thua': 'có số thửa không có trên tờ đó của danh sách',
                        'lech_to': 'ở tờ không có trong danh sách',
@@ -617,46 +617,49 @@ def use_locality_sheet(wb, village, sheet_village, old_village, conversion):
     wb.active = 0
 
 
-def note_group(account, set_result=()):
+def note_group(account, set_result=(), commune_level_name=''):
     """Dòng của sheet LƯU Ý từ thống kê của village_figures (thong_ke) và các thôn bị bỏ qua: mỗi lưu ý một NHÓM [lưu ý, số thửa, giải
     thích]; lưu ý tờ chưa gán thôn kèm mỗi tờ một dòng ["Tờ N", số thửa, '']; lưu ý thửa chưa khớp danh sách kèm mỗi lý do có thửa một
-    dòng (MISMATCH_REASON). Không có gì → một dòng "Không có lưu ý"."""
+    dòng (MISMATCH_REASON). Chữ thôn theo cấp địa bàn (#1677): phường → TDP, đặc khu → thôn / TDP, xã / chưa biết cấp → thôn như cũ
+    (tên chế độ "Tách theo thôn" giữ nguyên). Không có gì → một dòng "Không có lưu ý"."""
+    t = config.village_owner(commune_level_name)
     out = []
     if account.get('chua_gan'):
         to = account.get('to_chua_gan') or {}
-        out.append([['Thửa ở tờ chưa gán thôn', account['chua_gan'],
-                     f'Tờ {config.sheet_range_string(list(to))} chưa gán cho thôn nào nên thửa ở các tờ này không tính vào Tổng phân khai của thôn '
-                     f'nào và không nằm trong dòng TỔNG CỘNG. Cách xử lý: {config.declared_locality_sentence("to")} rồi cập nhật lại báo cáo.'],
-                    *[[f'Tờ {t}', n, ''] for t, n in to.items()]])
+        out.append([[f'Thửa ở tờ chưa gán {t}', account['chua_gan'],
+                     f'Tờ {config.sheet_range_string(list(to))} chưa gán cho {t} nào nên thửa ở các tờ này không tính vào Tổng phân khai của {t} '
+                     f'nào và không nằm trong dòng TỔNG CỘNG. Cách xử lý: {config.declared_locality_sentence("to", commune_level_name)} rồi cập nhật lại báo cáo.'],
+                    *[[f'Tờ {to_so}', n, ''] for to_so, n in to.items()]])
     if account.get('chung'):
-        out.append([['Thửa ở tờ chung của nhiều thôn', account['chung'],
-                     f'Tính cho mọi thôn có tờ đó (như Bước 1 chế độ Tách theo thôn): cộng Tổng phân khai các thôn ra '
+        out.append([[f'Thửa ở tờ chung của nhiều {t}', account['chung'],
+                     f'Tính cho mọi {t} có tờ đó (như Bước 1 chế độ Tách theo thôn): cộng Tổng phân khai các {t} ra '
                      f'{_written_number(account["tinh"])}, dòng TỔNG CỘNG ghi số thửa không trùng {_written_number(account["thua"] - account["chua_gan"])}.']])
     if account.get('ngoai'):
         reason = account.get('ly_do_chua_khop') or {}
         out.append([['Thửa trên hồ sơ chưa khớp danh sách phân khai', account['ngoai'],
                      f'Hồ sơ đã thu nhưng thửa chưa khớp được với danh sách phân loại Bước 1 — chưa chắc nằm ngoài phân khai, xem ba lý do '
                      f'bên dưới. Tính riêng ở dòng / khối {OUTER_TITLE}, không tính vào Còn phải làm.'],
-                    *[[receive, reason[code], explain_note] for code, (receive, explain_note) in MISMATCH_REASON.items() if reason.get(code)]])
+                    *[[receive.format(thon=t), reason[code], explain_note.format(thon=t)]
+                      for code, (receive, explain_note) in MISMATCH_REASON.items() if reason.get(code)]])
     if account.get('don_quy_doi'):
         out.append([['Thửa trên đơn ghi số tờ theo xã cũ — đã quy đổi', account['don_quy_doi'],
-                     'Ô tờ của đơn (cột T) ghi số tờ theo bản đồ xã cũ; quy đổi theo bảng quy đổi tờ của địa bàn ra đúng một thửa của '
-                     'danh sách phân loại thuộc thôn đã thu đơn nên đã tính là khớp. Nên sửa ô T, U ở trang Rà soát OCR về số tờ / thửa '
-                     'hiện hành.']])
+                     f'Ô tờ của đơn (cột T) ghi số tờ theo bản đồ xã cũ; quy đổi theo bảng quy đổi tờ của địa bàn ra đúng một thửa của '
+                     f'danh sách phân loại thuộc {t} đã thu đơn nên đã tính là khớp. Nên sửa ô T, U ở trang Rà soát OCR về số tờ / thửa '
+                     f'hiện hành.']])
     if account.get('khong_thon'):
-        out.append([['Thửa trên hồ sơ không xác định được thôn', account['khong_thon'],
-                     'Tờ chưa gán thôn và phiên OCR không mang tên thôn: không tính vào báo cáo.']])
+        out.append([[f'Thửa trên hồ sơ không xác định được {t}', account['khong_thon'],
+                     f'Tờ chưa gán {t} và phiên OCR không mang tên {t}: không tính vào báo cáo.']])
     if set_result:
-        out.append([['Thôn chưa có số liệu', '', ', '.join(set_result) + ' — chưa có thửa của danh sách phân loại lẫn hồ sơ đã thu: sheet '
-                                                                    'của thôn giữ nguyên.']])
+        out.append([[f'{config.first_village_owner(commune_level_name)} chưa có số liệu', '',
+                     ', '.join(set_result) + f' — chưa có thửa của danh sách phân loại lẫn hồ sơ đã thu: sheet của {t} giữ nguyên.']])
     return out or [[['Không có lưu ý', '', '']]]
 
 
-def use_note_sheet(wb, date, notice_list, set_result=()):
+def use_note_sheet(wb, date, notice_list, set_result=(), commune_level_name=''):
     """Dựng lại sheet LƯU Ý (cuối file) của lượt chạy ngày `ngay` — note_group; các sheet khác không đụng."""
     _sheet_aux(wb, NOTE_SHEET, 'LƯU Ý KHI ĐỌC BÁO CÁO',
                f'Ghi lại mỗi lượt cập nhật — lượt gần nhất: {date:%d/%m/%Y}. Dòng "Tờ …" dưới một lưu ý là số thửa của từng tờ.',
-               [('Lưu ý', 40), ('Số thửa', 12), ('Giải thích', 110)], note_group(notice_list, set_result))
+               [('Lưu ý', 40), ('Số thửa', 12), ('Giải thích', 110)], note_group(notice_list, set_result, commune_level_name))
     wb.active = 0
 
 
@@ -1179,7 +1182,7 @@ def run(person, date=None, recalculate=True, email='', print_out=print):
     result = fill_report(wb, date, sl['tdp'], from_count_old, sl['phan_khai'], person.commune_level_name())
     result['bo_qua'], result['canh_bao'], result['phan_khai'] = sl['bo_qua'], sl['canh_bao'] + result['canh_bao'], sl['phan_khai']
     use_locality_sheet(wb, person.list_village(), person.sheet_village(), person.old_village(), person.convert_sheet())
-    use_note_sheet(wb, date, sl['phan_khai'], sl['bo_qua'])
+    use_note_sheet(wb, date, sl['phan_khai'], sl['bo_qua'], person.commune_level_name())
     nd = person.save(wb)
     check = None
     if recalculate:

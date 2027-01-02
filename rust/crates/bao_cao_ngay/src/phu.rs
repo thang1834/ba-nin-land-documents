@@ -4,7 +4,7 @@
 use loi::chu::chuan_tdp;
 use loi::gia::V;
 use loi::ngay::Ngay;
-use loi::thon::{Nhom, ThonCu, chu_thon, xa_cu_cua_thon_cu};
+use loi::thon::{Nhom, ThonCu, chu_thon, chu_thon_dau, xa_cu_cua_thon_cu};
 use loi::to::chuoi_day_to;
 use loi::ui_core::tien_do::muc_xa_cu;
 use loi::{Kq, Loi, py};
@@ -195,19 +195,21 @@ pub fn nhom_quy_doi(quy_doi: Option<&V>) -> Kq<NhomDong> {
     Ok(ra)
 }
 
-/// `nhom_luu_y(tk, bo_qua)`: dòng của sheet LƯU Ý
-pub fn nhom_luu_y<S: AsRef<str>>(tk: &ThongKe, bo_qua: &[S], cau: &dyn CauKhai) -> Kq<NhomDong> {
+/// `nhom_luu_y(tk, bo_qua, cap_xa)`: dòng của sheet LƯU Ý; chữ thôn theo cấp địa bàn (#1677):
+/// phường → TDP, đặc khu → thôn / TDP, xã / chưa biết cấp → thôn như cũ (tên chế độ "Tách theo thôn" giữ nguyên)
+pub fn nhom_luu_y<S: AsRef<str>>(tk: &ThongKe, bo_qua: &[S], cau: &dyn CauKhai, cap_xa: &str) -> Kq<NhomDong> {
+    let t = chu_thon(cap_xa);
     let mut ra = NhomDong::new();
     if tk.chua_gan != 0 {
         let to: Vec<&str> = tk.to_chua_gan.iter().map(|(t, _)| t.as_str()).collect();
         let mut nhom = vec![vec![
-            "Thửa ở tờ chưa gán thôn".into(),
+            format!("Thửa ở tờ chưa gán {t}").into(),
             GiaTri::Nguyen(tk.chua_gan),
             format!(
-                "Tờ {} chưa gán cho thôn nào nên thửa ở các tờ này không tính vào Tổng phân khai của thôn nào và không nằm trong dòng \
+                "Tờ {} chưa gán cho {t} nào nên thửa ở các tờ này không tính vào Tổng phân khai của {t} nào và không nằm trong dòng \
                  TỔNG CỘNG. Cách xử lý: {} rồi cập nhật lại báo cáo.",
                 chuoi_day_to(&to)?,
-                cau.cau_khai_dia_ban("to")
+                cau.cau_khai_dia_ban_cap("to", cap_xa)
             )
             .into(),
         ]];
@@ -218,10 +220,10 @@ pub fn nhom_luu_y<S: AsRef<str>>(tk: &ThongKe, bo_qua: &[S], cau: &dyn CauKhai) 
     }
     if tk.chung != 0 {
         ra.push(vec![vec![
-            "Thửa ở tờ chung của nhiều thôn".into(),
+            format!("Thửa ở tờ chung của nhiều {t}").into(),
             GiaTri::Nguyen(tk.chung),
             format!(
-                "Tính cho mọi thôn có tờ đó (như Bước 1 chế độ Tách theo thôn): cộng Tổng phân khai các thôn ra {}, dòng TỔNG CỘNG ghi \
+                "Tính cho mọi {t} có tờ đó (như Bước 1 chế độ Tách theo thôn): cộng Tổng phân khai các {t} ra {}, dòng TỔNG CỘNG ghi \
                  số thửa không trùng {}.",
                 so_viet(tk.tinh),
                 so_viet(i128::from(tk.thua) - i128::from(tk.chua_gan))
@@ -241,7 +243,11 @@ pub fn nhom_luu_y<S: AsRef<str>>(tk: &ThongKe, bo_qua: &[S], cau: &dyn CauKhai) 
         ]];
         for ((_, nhan, giai_thich), n) in LY_DO_CHUA_KHOP.iter().zip(tk.ly_do_chua_khop) {
             if n != 0 {
-                nhom.push(vec![(*nhan).into(), GiaTri::Nguyen(n), (*giai_thich).into()]);
+                nhom.push(vec![
+                    nhan.replace("{thon}", t).into(),
+                    GiaTri::Nguyen(n),
+                    giai_thich.replace("{thon}", t).into(),
+                ]);
             }
         }
         ra.push(nhom);
@@ -250,25 +256,27 @@ pub fn nhom_luu_y<S: AsRef<str>>(tk: &ThongKe, bo_qua: &[S], cau: &dyn CauKhai) 
         ra.push(vec![vec![
             "Thửa trên đơn ghi số tờ theo xã cũ — đã quy đổi".into(),
             GiaTri::Nguyen(tk.don_quy_doi),
-            "Ô tờ của đơn (cột T) ghi số tờ theo bản đồ xã cũ; quy đổi theo bảng quy đổi tờ của địa bàn ra đúng một thửa của danh sách \
-             phân loại thuộc thôn đã thu đơn nên đã tính là khớp. Nên sửa ô T, U ở trang Rà soát OCR về số tờ / thửa hiện hành."
-                .into(),
+            format!(
+                "Ô tờ của đơn (cột T) ghi số tờ theo bản đồ xã cũ; quy đổi theo bảng quy đổi tờ của địa bàn ra đúng một thửa của danh sách \
+                 phân loại thuộc {t} đã thu đơn nên đã tính là khớp. Nên sửa ô T, U ở trang Rà soát OCR về số tờ / thửa hiện hành."
+            )
+            .into(),
         ]]);
     }
     if tk.khong_thon != 0 {
         ra.push(vec![vec![
-            "Thửa trên hồ sơ không xác định được thôn".into(),
+            format!("Thửa trên hồ sơ không xác định được {t}").into(),
             GiaTri::Nguyen(tk.khong_thon),
-            "Tờ chưa gán thôn và phiên OCR không mang tên thôn: không tính vào báo cáo.".into(),
+            format!("Tờ chưa gán {t} và phiên OCR không mang tên {t}: không tính vào báo cáo.").into(),
         ]]);
     }
     if !bo_qua.is_empty() {
         let ds: Vec<&str> = bo_qua.iter().map(AsRef::as_ref).collect();
         ra.push(vec![vec![
-            "Thôn chưa có số liệu".into(),
+            format!("{} chưa có số liệu", chu_thon_dau(cap_xa)).into(),
             "".into(),
             format!(
-                "{} — chưa có thửa của danh sách phân loại lẫn hồ sơ đã thu: sheet của thôn giữ nguyên.",
+                "{} — chưa có thửa của danh sách phân loại lẫn hồ sơ đã thu: sheet của {t} giữ nguyên.",
                 ds.join(", ")
             )
             .into(),
@@ -418,15 +426,15 @@ pub fn dung_sheet_dia_ban<S: AsRef<str>>(so: &mut So, thon: &[S], to_thon: &Nhom
     so.ap(Sua::SheetMo { vi_tri: 0 })
 }
 
-/// `dung_sheet_luu_y(wb, ngay, thong_ke, bo_qua)`: dựng lại sheet LƯU Ý (cuối file)
-pub fn dung_sheet_luu_y<S: AsRef<str>>(so: &mut So, ngay: Ngay, tk: &ThongKe, bo_qua: &[S], cau: &dyn CauKhai) -> Kq<()> {
+/// `dung_sheet_luu_y(wb, ngay, thong_ke, bo_qua, cap_xa)`: dựng lại sheet LƯU Ý (cuối file)
+pub fn dung_sheet_luu_y<S: AsRef<str>>(so: &mut So, ngay: Ngay, tk: &ThongKe, bo_qua: &[S], cau: &dyn CauKhai, cap_xa: &str) -> Kq<()> {
     sheet_phu(
         so,
         SHEET_LUU_Y,
         "LƯU Ý KHI ĐỌC BÁO CÁO",
         &format!("Ghi lại mỗi lượt cập nhật — lượt gần nhất: {ngay}. Dòng \"Tờ …\" dưới một lưu ý là số thửa của từng tờ."),
         &[("Lưu ý", 40.0), ("Số thửa", 12.0), ("Giải thích", 110.0)],
-        &nhom_luu_y(tk, bo_qua, cau)?,
+        &nhom_luu_y(tk, bo_qua, cau, cap_xa)?,
         0,
     )?;
     so.ap(Sua::SheetMo { vi_tri: 0 })

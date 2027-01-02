@@ -189,7 +189,7 @@ HAM_THUAN = {
     'gop_ho_so': lambda a: B.merge_dossiers(a['cac_dong']),
     'nhom_thon_cu': lambda a: B.old_village_group(a['thon'], a['to_thon'], a['thon_cu'], a['quy_doi']),
     'nhom_quy_doi': lambda a: B.conversion_group(a['quy_doi']),
-    'nhom_luu_y': lambda a: B.note_group(a['tk'], a['bo_qua']),
+    'nhom_luu_y': lambda a: B.note_group(a['tk'], a['bo_qua'], a.get('cap_xa', '')),
     'so': lambda a: B._number(a['v']),
     'so_tay': lambda a: B._manual_number(a['v']),
     'ngay': lambda a: B._date(a['v']),
@@ -218,7 +218,7 @@ def _luot(wb, a):
     """Phần ghi của một lượt chay(): điền, dựng lại hai sheet tờ bản đồ, sheet LƯU Ý (cùng thứ tự, cùng workbook)."""
     kq = B.fill_report(wb, a['ngay'], a['so_lieu'], a['tu_dem_cu'], a['thong_ke'], a.get('cap_xa', ''))
     B.use_locality_sheet(wb, a['thon'], a['to_thon'], a['thon_cu'], a['quy_doi'])
-    B.use_note_sheet(wb, a['ngay'], a['thong_ke'], a['bo_qua'])
+    B.use_note_sheet(wb, a['ngay'], a['thong_ke'], a['bo_qua'], a.get('cap_xa', ''))
     return kq
 
 
@@ -228,7 +228,7 @@ HAM_SO = {                                            # nhận workbook a['so'] 
     'dien_ky_tu_dong': lambda wb, a: B.fill_auto_sign(wb, a['ngay']),
     'dien_bao_cao': lambda wb, a: B.fill_report(wb, a['ngay'], a['so_lieu'], a['tu_dem_cu'], a['thong_ke'], a.get('cap_xa', '')),
     'dung_sheet_dia_ban': lambda wb, a: B.use_locality_sheet(wb, a['thon'], a['to_thon'], a['thon_cu'], a['quy_doi']),
-    'dung_sheet_luu_y': lambda wb, a: B.use_note_sheet(wb, a['ngay'], a['thong_ke'], a['bo_qua']),
+    'dung_sheet_luu_y': lambda wb, a: B.use_note_sheet(wb, a['ngay'], a['thong_ke'], a['bo_qua'], a.get('cap_xa', '')),
     'ghi_nhap_tay': lambda wb, a: B.write_manual_entry(wb, a['thon'], a['phan_khai'], a['ban_giao'], a['ngay']),
     'ghi_ky': lambda wb, a: B.write_sign(wb, a['ky']),
     'dong_tong_hop': lambda wb, a: B.row_total_box(B._sheet_total(wb)),

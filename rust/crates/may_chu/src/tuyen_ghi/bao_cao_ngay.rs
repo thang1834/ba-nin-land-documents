@@ -594,7 +594,7 @@ pub(crate) fn chay(
             &ng.thon_cu()?,
             ng.quy_doi_to()?.as_ref(),
         )?;
-        dung_sheet_luu_y(&mut m, ngay, &sl.phan_khai, &sl.bo_qua, &CAU)?;
+        dung_sheet_luu_y(&mut m, ngay, &sl.phan_khai, &sl.bo_qua, &CAU, cap)?;
         Ok(kq)
     })();
     let kq = match loi_doc(buoc)? {

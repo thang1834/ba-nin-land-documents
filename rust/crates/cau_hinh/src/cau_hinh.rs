@@ -595,12 +595,18 @@ impl CauHinh {
 
     /// `cau_khai_dia_ban`: mệnh đề chỉ cách khai một mục cấu hình địa bàn
     pub fn cau_khai_dia_ban(&self, muc: &str) -> String {
+        self.cau_khai_dia_ban_cap(muc, "")
+    }
+
+    /// Như `cau_khai_dia_ban`, chữ thôn theo cấp địa bàn (#1677 — `config.declared_locality_sentence(muc, cap)`)
+    pub fn cau_khai_dia_ban_cap(&self, muc: &str, cap_xa: &str) -> String {
+        let t = loi::thon::chu_thon(cap_xa);
         let viec = match muc {
-            "thon" => "khai danh sách thôn",
-            "to" => "gán tờ bản đồ cho từng thôn",
-            "thon_cu" => "khai thôn cũ cho từng thôn",
-            "ma_xa" => "khai mã xã",
-            _ => "tạo địa bàn",
+            "thon" => format!("khai danh sách {t}"),
+            "to" => format!("gán tờ bản đồ cho từng {t}"),
+            "thon_cu" => format!("khai thôn cũ cho từng {t}"),
+            "ma_xa" => "khai mã xã".to_string(),
+            _ => "tạo địa bàn".to_string(),
         };
         match (self.ban.phat_hanh, muc) {
             (false, _) => format!("{viec} ở trang Quản trị"),

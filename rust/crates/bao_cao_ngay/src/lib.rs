@@ -32,6 +32,11 @@ pub use ten::{Khop, khoa_tdp, khop_sheet_tdp, ten_sheet};
 /// `config.cau_khai_dia_ban(muc)`: mệnh đề chỉ cách khai một mục cấu hình địa bàn ('thon', 'to'…) — bản đủ ở `cau_hinh::CauHinh`.
 pub trait CauKhai {
     fn cau_khai_dia_ban(&self, muc: &str) -> String;
+    /// Như `cau_khai_dia_ban`, chữ thôn theo cấp địa bàn (#1677 — `config.declared_locality_sentence(muc, cap)`);
+    /// mặc định giữ câu cũ cho nơi chưa biết cấp.
+    fn cau_khai_dia_ban_cap(&self, muc: &str, _cap_xa: &str) -> String {
+        self.cau_khai_dia_ban(muc)
+    }
 }
 
 // ---------------------------------------------------------------- hằng của bản Python (cùng tên)
@@ -101,9 +106,9 @@ pub const LY_DO_CHUA_KHOP: [(&str, &str, &str); 4] = [
     ),
     (
         "thon_khac",
-        "Trùng thửa của danh sách nhưng ở tờ của thôn khác",
-        "Số tờ + số thửa trên hồ sơ trùng một thửa của danh sách, nhưng tờ đó thuộc thôn khác với thôn đã thu hồ sơ (không phải tờ \
-         chung với thôn ấy) — thường do giấy ghi số tờ theo xã cũ, trùng số với tờ hiện hành của thôn khác; chưa coi là khớp, cần đối \
+        "Trùng thửa của danh sách nhưng ở tờ của {thon} khác",
+        "Số tờ + số thửa trên hồ sơ trùng một thửa của danh sách, nhưng tờ đó thuộc {thon} khác với {thon} đã thu hồ sơ (không phải tờ \
+         chung với {thon} ấy) — thường do giấy ghi số tờ theo xã cũ, trùng số với tờ hiện hành của {thon} khác; chưa coi là khớp, cần đối \
          chiếu từng hồ sơ.",
     ),
 ];

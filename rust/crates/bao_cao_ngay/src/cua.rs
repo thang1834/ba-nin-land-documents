@@ -299,12 +299,16 @@ pub struct CauKhaiCa {
 
 impl CauKhai for CauKhaiCa {
     fn cau_khai_dia_ban(&self, muc: &str) -> String {
+        self.cau_khai_dia_ban_cap(muc, "")
+    }
+    fn cau_khai_dia_ban_cap(&self, muc: &str, cap_xa: &str) -> String {
+        let t = loi::thon::chu_thon(cap_xa);
         let viec = match muc {
-            "thon" => "khai danh sách thôn",
-            "to" => "gán tờ bản đồ cho từng thôn",
-            "thon_cu" => "khai thôn cũ cho từng thôn",
-            "ma_xa" => "khai mã xã",
-            _ => "tạo địa bàn",
+            "thon" => format!("khai danh sách {t}"),
+            "to" => format!("gán tờ bản đồ cho từng {t}"),
+            "thon_cu" => format!("khai thôn cũ cho từng {t}"),
+            "ma_xa" => "khai mã xã".to_string(),
+            _ => "tạo địa bàn".to_string(),
         };
         if !self.ban_phat_hanh {
             format!("{viec} ở trang Quản trị")
@@ -837,7 +841,7 @@ pub fn chay(ham: &str, vao: &Value) -> Kq<KetQua> {
         "nhom_quy_doi" => thuan(crate::nhom_quy_doi(quy_doi(a("quy_doi")?)?.as_ref()).map(|x| nhom_json(&x))),
         "nhom_luu_y" => {
             let tk = thong_ke(a("tk")?)?.unwrap_or_default();
-            thuan(crate::nhom_luu_y(&tk, &ds_chu(a("bo_qua")?)?, &cau).map(|x| nhom_json(&x)))
+            thuan(crate::nhom_luu_y(&tk, &ds_chu(a("bo_qua")?)?, &cau, &cap_xa_ca(vao)?).map(|x| nhom_json(&x)))
         }
         "so" => thuan(crate::so(&gia_tri(a("v")?)?).map(|x| json!(x))),
         "so_tay" => thuan(crate::so_tay(&gia_tri(a("v")?)?).map(|x| json!(x))),
@@ -1016,7 +1020,7 @@ fn chay_so(ham: &str, vao: &Value, cau: &CauKhaiCa) -> Kq<KetQua> {
             }
             "dung_sheet_luu_y" => {
                 let tk = thong_ke(a("thong_ke")?)?.unwrap_or_default();
-                crate::dung_sheet_luu_y(&mut so, ngay(a("ngay")?)?, &tk, &ds_chu(a("bo_qua")?)?, cau)?;
+                crate::dung_sheet_luu_y(&mut so, ngay(a("ngay")?)?, &tk, &ds_chu(a("bo_qua")?)?, cau, &cap_xa_ca(vao)?)?;
                 Value::Null
             }
             "ghi_nhap_tay" => {
@@ -1061,7 +1065,14 @@ fn chay_so(ham: &str, vao: &Value, cau: &CauKhaiCa) -> Kq<KetQua> {
                     &thon_cu(a("thon_cu")?)?,
                     quy_doi(a("quy_doi")?)?.as_ref(),
                 )?;
-                crate::dung_sheet_luu_y(&mut so, ngay(a("ngay")?)?, &tk.unwrap_or_default(), &ds_chu(a("bo_qua")?)?, cau)?;
+                crate::dung_sheet_luu_y(
+                    &mut so,
+                    ngay(a("ngay")?)?,
+                    &tk.unwrap_or_default(),
+                    &ds_chu(a("bo_qua")?)?,
+                    cau,
+                    &cap_xa_ca(vao)?,
+                )?;
                 kq_dien_json(&kq)
             }
             _ => return sai("không có hàm này"),
