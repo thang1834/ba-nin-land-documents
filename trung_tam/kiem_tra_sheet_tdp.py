@@ -31,6 +31,11 @@ Cột Tờ thửa cũng theo kiểm đó: công thức phải ghép cặp Số t
 (`=F4&"_"&G4`), hoặc trỏ ô Tờ thửa / cặp tờ-thửa đúng dòng ở sheet nguồn — ghép cặp dòng thửa khác,
 cặp 3 cấp, trùng một cột, hay một nửa hằng số (`=F4&"_1"`, `="328_"&G4`) đều là `lookup_sai_dong_cot`
 vì mã hiện ở Chi tiết không còn theo tờ/thửa của chính dòng đó.
+Tham chiếu tới sheet nguồn của tệp ngoài (`='[TDP_khac.xlsx]Đất NN'!C4`, kể cả dải INDEX hay đi kèm
+ô đúng) cũng là `lookup_sai_dong_cot`: tên sheet trùng sheet nguồn nhưng giá trị theo tệp khác, trước
+đây lọt hẳn vì kiểm sai ô chỉ nhận sheet nguồn trong tệp và cảnh báo không trỏ nguồn chỉ dò chuỗi con
+tên sheet; cảnh báo đó nay xét đúng tên sheet được tham chiếu, nên sheet giống tên nguồn
+(`'Đất NN cũ'!C4`) hay sheet phụ tệp ngoài cũng bị cảnh báo như sheet phụ trong tệp.
 Tham chiếu hỏng `#REF!` ngoài chuỗi ký tự trong công thức lookup (ô/dòng/cột đích đã bị xoá, vd
 `='Đất NN'!#REF!` hay ô đúng kèm `&#REF!`) là lỗi chặn `lookup_ref_hong`: giá trị lookup thành lỗi
 `#REF!` chứ không theo sheet nguồn, dù công thức vẫn nhắc tên sheet nguồn. Hằng lỗi khác ngoài
@@ -92,7 +97,9 @@ EXPLANATION = {
                              '(kể cả bọc hàm/nối chuỗi như '
                              '=IF(TRUE,\'Đất NN\'!C5,"") hay =\'Đất NN\'!C5&"") — Trạng thái/Ghi chú/In lại sẽ '
                              'lặng lẽ lấy giá trị thửa khác; tham chiếu ngay trong Chi tiết sai dòng (vd ô đúng '
-                             'kèm &C5, =\'Chi tiết\'!C5) hay tự tham chiếu chính ô lookup cũng vậy; riêng Tờ thửa '
+                             'kèm &C5, =\'Chi tiết\'!C5) hay tự tham chiếu chính ô lookup cũng vậy; tham chiếu '
+                             'sheet nguồn của tệp ngoài (vd =\'[TDP_khac.xlsx]Đất NN\'!C4, kể cả dải INDEX hay '
+                             'đi kèm ô đúng) cũng vậy vì giá trị theo tệp khác; riêng Tờ thửa '
                              'ghép cặp tờ/thửa sai dòng, cặp 3 cấp, trùng một cột hay một nửa hằng số '
                              '(vd =F4&"_1") thì mã không theo chính dòng đó.',
                              'Sửa công thức trỏ đúng ô cùng cột, đúng dòng của thửa ở sheet nguồn chứa thửa đó, '
@@ -312,7 +319,7 @@ def _source_cell_refs(formula):
 _SHEET_RANGE_REF = re.compile(
     r"(?:'((?:[^']|'')+)'|([^\s!(),:;+\-*/&^=<>'\"]+))!"
     r"(?:\$?[A-Za-z]+\$?\d*\s*:\s*\$?[A-Za-z]+\$?\d*|\$?\d+\s*:\s*\$?\d+)")
-_SHEET_3D_REF = re.compile(r"(?:'((?:[^']|'')+)'|([^\s!(),;+\-*/&^=<>'\"]+))!")
+_SHEET_TOKEN_REF = re.compile(r"(?:'((?:[^']|'')+)'|([^\s!(),;+\-*/&^=<>'\"]+))!")
 
 
 def _wrong_source_range(formula, source_name):
@@ -324,11 +331,42 @@ def _wrong_source_range(formula, source_name):
         sheet = match.group(1).replace("''", "'") if match.group(1) else match.group(2)
         if sheet in SOURCE_SHEETS and sheet != source_name:
             return True
-    for match in _SHEET_3D_REF.finditer(stripped):
+    for match in _SHEET_TOKEN_REF.finditer(stripped):
         sheet = match.group(1).replace("''", "'") if match.group(1) else match.group(2)
         if ':' in sheet and any(part in SOURCE_SHEETS for part in sheet.split(':')):
             return True
     return False
+
+
+def _sheet_tokens(formula):
+    """Tên sheet đứng trước dấu ! ngoài chuỗi ký tự (ô đơn, dải, 3D, tệp ngoài đều tính)."""
+    if not isinstance(formula, str) or not formula.startswith('='):
+        return []
+    return [match.group(1).replace("''", "'") if match.group(1) else match.group(2)
+            for match in _SHEET_TOKEN_REF.finditer(_formula_without_strings(formula))]
+
+
+# Tham chiếu sheet nguồn của tệp ngoài: ='[TDP_khac.xlsx]Đất NN'!C4 (kể cả đường dẫn đầy đủ
+# 'C:\…\[TDP_khac.xlsx]Đất NN'!C4), dải =INDEX('[TDP_khac.xlsx]Đất NN'!C:C,ROW()) hay ô đúng kèm
+# &'[TDP_khac.xlsx]Đất NN'!C4. Trước đây lọt hẳn: tên sheet trích được là '[TDP_khac.xlsx]Đất NN'
+# không thuộc SOURCE_SHEETS nên kiểm sai ô/dải sai sheet không kết luận, mà cảnh báo không trỏ nguồn
+# dò chuỗi con 'Đất NN' trong công thức nên cũng không cảnh báo — Chi tiết lặng lẽ theo tệp khác.
+# Tên sheet trong tệp không chứa được dấu [ ] nên dạng [tệp] + tên sheet nguồn là chắc chắn tệp ngoài.
+_EXTERNAL_SOURCE = re.compile(r'\](?:' + '|'.join(map(re.escape, SOURCE_SHEETS)) + r')$')
+
+
+def _external_source_ref(formula):
+    """Công thức có tham chiếu sheet nguồn của tệp ngoài (giả danh sheet nguồn trong tệp) không."""
+    return any(_EXTERNAL_SOURCE.search(token) for token in _sheet_tokens(formula))
+
+
+def _mentions_source_sheet(formula):
+    """Công thức có tham chiếu đúng tên sheet nguồn trong tệp không (không tính chuỗi con giống tên).
+
+    Sheet 'Đất NN cũ' hay '[TDP_khac.xlsx]Đất NN' chứa chuỗi 'Đất NN' nhưng không phải sheet nguồn
+    của tệp này; dò chuỗi con như trước làm các dạng đó né được cảnh báo không trỏ nguồn.
+    """
+    return any(token in SOURCE_SHEETS for token in _sheet_tokens(formula))
 
 
 def _lookup_refs_wrong(refs, source_name, expected_column, expected_row):
@@ -376,8 +414,8 @@ def _ma_lookup_wrong(formula, detail_columns, detail_row, source_name, source_co
     (như dải INDEX/MATCH ở các cột khác); còn lại là ghép thiếu nửa — nửa hằng số, trùng cột,
     cặp 3 cấp hay trỏ sheet khác — đều chặn.
     """
-    if _wrong_source_range(formula, source_name):
-        return True                                             # dải sheet nguồn khác không cấp mã của thửa
+    if _external_source_ref(formula) or _wrong_source_range(formula, source_name):
+        return True                                             # tệp ngoài/dải sheet nguồn khác không cấp mã của thửa
     refs = {('Chi tiết' if sheet is None else sheet, column, row)
             for sheet, column, row in _cell_refs(formula)}
     if not refs:
@@ -481,7 +519,8 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     hằng số/sai ô để mỗi ô chỉ một mục lỗi), chứa hằng lỗi khác ngoài chuỗi ký tự (`lookup_loi_cong_thuc`:
     `#VALUE!`/`#DIV/0!`/`#NAME?`/`#N/A`…, kể cả đi kèm ô nguồn đúng hay nằm trong nhánh IF), công thức hằng số trá hình kể cả bọc hàm không trỏ ô/sheet nào
     (`lookup_hang_so`) hoặc chứa tham chiếu một ô sai sheet/cột/dòng của thửa kể cả bọc hàm/nối chuỗi
-    (`lookup_sai_dong_cot` — Trạng thái/Ghi chú/In lại trỏ sai ô nguồn, hoặc tham chiếu ngay trong
+    (`lookup_sai_dong_cot` — Trạng thái/Ghi chú/In lại trỏ sai ô nguồn, tham chiếu sheet nguồn của
+    tệp ngoài giả danh (`'[TDP_khac.xlsx]Đất NN'!C4`) kể cả dải/đi kèm ô đúng, hoặc tham chiếu ngay trong
     Chi tiết sai dòng của thửa/tự tham chiếu chính ô lookup kể cả đi kèm ô nguồn đúng; Tờ thửa ghép
     cặp tờ/thửa sai dòng, cặp 3 cấp, trùng một cột hay một nửa hằng số thay vì cặp 2 cấp cùng dòng ở Chi tiết hoặc ô
     Tờ thửa/cặp tờ-thửa đúng dòng ở nguồn; dải INDEX/MATCH/VLOOKUP ở đúng sheet chứa thửa không kết
@@ -548,7 +587,6 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     # dấu hiệu trỏ nhầm sheet/dòng khiến Trạng thái/Ghi chú/In lại lặng lẽ sai — chỉ cảnh báo vì công thức
     # hợp lệ vẫn có thể trỏ sheet phụ khác (vd Quy chủ).
     mismatched, typed_directly, lookup_empty, lookup_broken_ref, lookup_error_literal, lookup_constant, lookup_off_source, lookup_wrong_cell = {}, {}, {}, {}, {}, {}, {}, {}
-    source_sheet_names = [name for name in SOURCE_SHEETS if name in wb.sheetnames]
     for code in set(detail) & set(source):
         _, source_row = source[code]
         for key in DETAIL_COMPARE_KEYS:
@@ -590,7 +628,11 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
                 # chứa thửa + cột + dòng; sai là lặng lẽ lấy Trạng thái/Ghi chú/In lại của thửa khác.
                 # Tên sheet nguồn chỉ nhắc trong chuỗi ký tự không tính là trỏ nguồn.
                 refs = _source_cell_refs(value)
-                if code in source and _detail_refs_wrong(
+                if code in source and _external_source_ref(value):
+                    # Sheet nguồn của tệp ngoài giả danh sheet nguồn trong tệp: chặn như sai ô, kể cả
+                    # đi kèm ô đúng; thửa thừa ở Chi tiết đã bị thua_o_chi_tiet chặn, không nhân đôi.
+                    lookup_wrong_cell.setdefault(key, []).append(code)
+                elif code in source and _detail_refs_wrong(
                         value, sheet_columns.get('Chi tiết', {}).get(key),
                         row_cells[key].row if key in row_cells else None):
                     # Tham chiếu Chi tiết sai dòng/tự tham chiếu chặn như sai ô nguồn, kể cả đi kèm
@@ -606,7 +648,7 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
                     expected_row = source_row[key].row if key in source_row else None
                     if _lookup_refs_wrong(refs, source_name, expected_column, expected_row):
                         lookup_wrong_cell.setdefault(key, []).append(code)
-                elif not any(name in _formula_without_strings(value) for name in source_sheet_names):
+                elif not _mentions_source_sheet(value):
                     lookup_off_source.setdefault(key, []).append(code)
     for key, codes in sorted(mismatched.items()):
         errors.append({'loai': 'lech_chi_tiet_nguon', 'cot': COLUMN_NAMES.get(key, key), 'so': len(codes), 'ma': _listed(codes)})
