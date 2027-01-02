@@ -8,7 +8,7 @@ pub(crate) mod buoc_1;
 pub(crate) mod cau_hinh_app;
 mod chia_gop;
 mod chung;
-mod dia_ban;
+pub(crate) mod dia_ban;
 mod doi_chieu_chu;
 pub(crate) mod don;
 pub(crate) mod kiem_trung;
