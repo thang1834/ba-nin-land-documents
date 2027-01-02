@@ -62,6 +62,7 @@ KEEP_LOG = 6000
 INTERVAL_LOG = 5                        # giây giữa hai lô nhật ký gửi trong lúc chạy (chỉ khi có dòng mới)
 CAP_BATCH_LOG = 500                   # dòng một lô (= may_tho.TRAN_DONG_MOT_LO); in nhanh hơn thì bỏ dòng cũ nhất, máy chủ ghi "…"
 CAP_SIGN_AUTOMATIC = 2000                  # ký tự một dòng gửi đi
+RESPONSE_BODY_CAP = 16 * 1024 * 1024       # #1029: trần thân trả lời JSON đọc vào RAM, như TRAN_THAN bản Rust (tho/may_chu.rs) — API chỉ trả JSON việc / trạng thái, tệp lớn đi download ghi thẳng ra đĩa
 log = logging.getLogger('trung_tam.tho')
 
 
@@ -83,6 +84,33 @@ class StrangePackage(Exception):
 
 
 # ------------------------------------------------------------------------------------------------------------ gọi máy chủ
+class ResponseBodyTooLarge(Exception):
+    """Thân trả lời vượt RESPONSE_BODY_CAP (#1029) — dừng đọc ngay, không thử lại (máy chủ trả lại cũng phình như cũ)."""
+
+
+def _read_capped_body(response, truncate=False):
+    """Đọc thân trả lời theo khúc, tối đa RESPONSE_BODY_CAP byte thực (#1029): đếm byte nhận được (đã giải nén), không xét
+    Content-Length — khai nhỏ / chunked không khai vẫn bị chặn. Vượt trần → ResponseBodyTooLarge; truncate=True (thân lỗi của
+    download, chỉ để lấy câu lỗi) thì giữ tối đa trần + 1 byte rồi bỏ phần còn lại, như tai_ve bản Rust."""
+    chunks, total = [], 0
+    for chunk in response.iter_bytes(1024 * 1024):
+        if total + len(chunk) > RESPONSE_BODY_CAP:
+            if not truncate:
+                raise ResponseBodyTooLarge(f'máy chủ trả thân vượt trần {RESPONSE_BODY_CAP // 1024 // 1024} MiB (#1029)')
+            chunks.append(chunk[:RESPONSE_BODY_CAP + 1 - total])
+            break
+        total += len(chunk)
+        chunks.append(chunk)
+    return b''.join(chunks)
+
+
+def _parse_body(body):
+    try:
+        return json.loads(body)
+    except ValueError:
+        return {}
+
+
 class Server:
     """Lớp gọi API của máy chủ trung tâm bằng một httpx.Client đã gắn base_url + Authorization (test truyền TestClient). Lỗi mạng / 502–504
     thử lại 3 lần, lệnh ghi gửi lại đúng Idempotency-Key (máy chủ trả lại phản hồi cũ, không làm hai lần)."""
@@ -93,27 +121,28 @@ class Server:
     def call(self, method, path, json=None, content=None, replay_lock=None, thu=3):
         import httpx
         headers = {'Idempotency-Key': replay_lock} if replay_lock else {}
-        r = None
+        status, body = None, b''
         for attempt in range(thu):
             try:
-                r = self.http.request(method, path, json=json, content=content, headers=headers)
+                # stream (#1029): thân trả lời đọc theo khúc có trần, không nạp trọn thân phình vào RAM như http.request
+                with self.http.stream(method, path, json=json, content=content, headers=headers) as r:
+                    status, body = r.status_code, _read_capped_body(r)
+            except ResponseBodyTooLarge as e:
+                raise ServerError(str(e)) from None
             except httpx.TransportError as e:
                 if attempt == thu - 1:
                     raise ServerError(f'không tới được máy chủ ({type(e).__name__})') from None
                 time.sleep(2 * (attempt + 1))
                 continue
-            if r.status_code in (502, 503, 504) and attempt < thu - 1:
+            if status in (502, 503, 504) and attempt < thu - 1:
                 time.sleep(2 * (attempt + 1))
                 continue
             break
-        try:
-            than = r.json()
-        except ValueError:
-            than = {}
-        if r.status_code == 409 and isinstance(than, dict) and than.get('ma') == 'mat_viec':
+        than = _parse_body(body)
+        if status == 409 and isinstance(than, dict) and than.get('ma') == 'mat_viec':
             raise LostJob(than.get('loi') or 'mất việc')
-        if r.status_code >= 400:
-            raise ServerError((than.get('loi') if isinstance(than, dict) else None) or f'máy chủ trả mã {r.status_code}', r.status_code)
+        if status >= 400:
+            raise ServerError((than.get('loi') if isinstance(than, dict) else None) or f'máy chủ trả mã {status}', status)
         return than
 
     def send(self, method, path, json=None, content=None):
@@ -130,10 +159,9 @@ class Server:
         try:
             with self.http.stream('GET', path) as r:
                 if r.status_code >= 400:
-                    r.read()
-                    try:
-                        than = r.json()
-                    except ValueError:
+                    # #1029: thân lỗi chỉ để lấy câu lỗi — đọc tối đa RESPONSE_BODY_CAP + 1 byte thực, phình hơn thì bỏ phần còn lại
+                    than = _parse_body(_read_capped_body(r, truncate=True))
+                    if not isinstance(than, dict):
                         than = {}
                     if r.status_code == 409 and than.get('ma') == 'mat_viec':
                         raise LostJob(than.get('loi') or 'mất việc')

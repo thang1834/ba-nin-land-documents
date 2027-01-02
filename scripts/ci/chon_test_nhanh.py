@@ -396,6 +396,14 @@ def choose(files, pin_only_workflows=()):
             # _is_internal ở gốc tests/ (đợt 80)
             pytest.add("tests/may_chu_trung_tam/test_*suc_khoe*.py")
             pytest.add("tests/test_bao_mat_1029_1033_1034.py"); continue
+        if f in ("trung_tam/tho.py", "trung_tam/day_len.py"):
+            # trần thân trả lời JSON máy thợ / đẩy lên (#1029): test ở gốc
+            # tests/, glob generic chỉ tìm may_chu_trung_tam nên sót
+            pytest.add("tests/test_bao_mat_1029_1033_1034.py")
+            stem = f.split("/")[-1].removesuffix(".py")
+            for kw in KEYWORD.get(stem, [stem]):
+                pytest.add(f"tests/may_chu_trung_tam/test_*{kw}*.py")
+            continue
         if f.startswith("trung_tam/"):
             stem = f.split("/")[-1].removesuffix(".py")
             for kw in KEYWORD.get(stem, [stem]):

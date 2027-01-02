@@ -35,7 +35,7 @@ def _describe_item(item):
     if kind == 'ma_3_cap_hong':
         return f"sheet {item['sheet']} có {item['so']} thửa hỏng cặp tờ-thửa 3 cấp"
     if kind == 'lookup_sai_dong_cot':
-        return f"{item['so']} công thức cột {item['cot']} ở Chi tiết trỏ sai sheet/cột/dòng nguồn"
+        return f"{item['so']} công thức cột {item['cot']} ở Chi tiết trỏ/ghép sai sheet/cột/dòng của thửa"
     if kind == 'ma_trung_giua_sheet_nguon':
         return f"mã {', '.join(item['ma'])} trùng giữa các sheet nguồn (thấy ở sheet {item['sheet']})"
     if kind == 'thieu_o_chi_tiet':

@@ -604,3 +604,55 @@ def test_error_literal_lookup_cells_block_per_column(tmp_path, capsys):
     assert not [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
     assert main([str(p)]) == 1
     assert '[lookup_loi_cong_thuc] 1 ô lookup cột Trạng thái ở Chi tiết chứa hằng lỗi công thức' in capsys.readouterr().out
+
+
+def test_ma_lookup_wrong_row_column_or_half_constant_blocks(tmp_path, capsys):
+    """Tờ thửa ghép/trỏ sai tờ-thửa của chính thửa chặn lookup_sai_dong_cot, không đạt lặng lẽ như trước.
+
+    Trước đây kiểm sai ô chỉ áp Trạng thái/Ghi chú/In lại: =F5&"_"&G5 (mã thửa dòng dưới), =F6&"_"&F6
+    (trùng cột tờ), cặp 3 cấp, ='Đất NN'!B10 (ô mã dòng khác) và một nửa hằng số =F7&"_4" / ="328_"&G8
+    (hiện đúng mã nhưng tờ/thửa đổi là lệch, không phải hằng số thuần) đều đạt hẳn. Khuôn đúng — cặp
+    2 cấp cùng dòng Chi tiết, ô Tờ thửa/cặp tờ-thửa đúng dòng ở nguồn, guard cùng dòng, dải INDEX,
+    named range, tham chiếu tuyệt đối — không bị chặn nhầm.
+    """
+    from scripts.kiem_tra_sheet_tdp import main
+    p = _make_file(tmp_path, [_row(328, i) for i in range(1, 17)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['B4'] = '=F5&"_"&G5'                       # 328_1 ghép cặp dòng của 328_2
+    wb['Chi tiết']['B5'] = '=F5&"_"&G6'                       # 328_2 ghép thửa của dòng dưới
+    wb['Chi tiết']['B6'] = '=F6&"_"&F6'                       # 328_3 trùng cột tờ, thiếu cột thửa
+    wb['Chi tiết']['B7'] = '=F7&"_4"'                         # 328_4 một nửa hằng số (thửa gõ cứng)
+    wb['Chi tiết']['B8'] = '="328_"&G8'                       # 328_5 một nửa hằng số (tờ gõ cứng)
+    wb['Chi tiết']['B9'] = "='Đất NN'!B10"                    # 328_6 trỏ ô mã dòng của 328_7
+    wb['Chi tiết']['B10'] = '=H10&"_"&I10'                    # 328_7 ghép cặp 3 cấp thay vì 2 cấp
+    wb['Chi tiết']['B11'] = "=F11&\"_\"&G11&'Đất NN'!F12"     # 328_8 cặp đúng kèm tham chiếu sai dòng
+    wb['Chi tiết']['B13'] = "='Đất NN'!B13"                   # 328_10 ô Tờ thửa đúng dòng ở nguồn: hợp lệ
+    wb['Chi tiết']['B14'] = "='Đất NN'!F14&\"_\"&'Đất NN'!G14"  # 328_11 cặp tờ-thửa nguồn: hợp lệ
+    wb['Chi tiết']['B15'] = '=IF(F15="","",F15&"_"&G15)'      # 328_12 guard cùng dòng + cặp đúng: hợp lệ
+    wb['Chi tiết']['B16'] = '=INDEX(F:F,ROW())&"_"&INDEX(G:G,ROW())'  # 328_13 dải cột: không kết luận
+    wb['Chi tiết']['B17'] = '=MaThua'                         # 328_14 named range: không chặn
+    wb['Chi tiết']['B18'] = "='Chi tiết'!F18&\"_\"&'Chi tiết'!G18"    # 328_15 cặp đúng ghi rõ sheet
+    wb['Chi tiết']['B19'] = '=$F$19&"_"&$G$19'                # 328_16 cặp đúng tuyệt đối
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    sai = [x for x in report['loi'] if x['loai'] == 'lookup_sai_dong_cot']
+    assert len(sai) == 1 and sai[0]['cot'] == 'Tờ thửa' and sai[0]['so'] == 8
+    assert sai[0]['ma'] == [f'328_{i}' for i in range(1, 9)]
+    assert sai[0]['giai_thich'] and sai[0]['goi_y']
+    assert report['tom_tat']['nhom_loi_chan'] == {'lookup_sai_dong_cot': 1}   # ngoài Tờ thửa, file đạt mọi kiểm khác
+    assert report['canh_bao'] == []
+    assert main([str(p)]) == 1
+    assert '[lookup_sai_dong_cot] 8 công thức cột Tờ thửa ở Chi tiết trỏ/ghép sai sheet/cột/dòng của thửa' in capsys.readouterr().out
+    # Chi tiết xếp khác thứ tự nguồn vẫn đạt: cặp Chi tiết theo dòng Chi tiết, ô mã nguồn theo dòng nguồn.
+    source_rows = [_row(328, 1), _row(328, 2)]
+    detail_rows = []
+    for detail_row, source_row, row in ((4, 5, source_rows[1]), (5, 4, source_rows[0])):
+        detail = list(row)
+        detail[1] = f'=F{detail_row}&"_"&G{detail_row}' if detail_row == 4 else f"='Đất NN'!B{source_row}"
+        detail[2] = f"='Đất NN'!C{source_row}"
+        detail[15] = f"='Đất NN'!P{source_row}"
+        detail[16] = f"='Đất NN'!Q{source_row}"
+        detail_rows.append(detail)
+    reordered = _make_file(tmp_path, source_rows, detail_rows=detail_rows)
+    assert validate_sheet(reordered)['ok']
