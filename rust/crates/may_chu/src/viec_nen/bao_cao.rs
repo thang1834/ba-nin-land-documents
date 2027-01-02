@@ -38,6 +38,7 @@ use super::buoc_2::{
 };
 use super::lam_viec::{KqThan, Nen as NenViec};
 use super::{Kq, Thoat};
+use crate::tuyen::dia_ban::cac_cap;
 use crate::tuyen::ra_soat_dong::{self as rd, BanGhi};
 use crate::viec_chung::{self, DaNhan};
 
@@ -223,7 +224,16 @@ async fn doc_chuan_bi(kn: &mut PgConnection, v: &DaNhan) -> KqB<Option<ChuanBi>>
             return giao("mã phiên dạng lạ");
         }
     }
-    // bo_chay.bang_cac_phien
+    // bo_chay.sessions_table: chữ thôn/TDP theo cấp địa bàn (#1677 — phường TDP, đặc khu thôn / TDP, xã/chưa biết thôn);
+    // địa chỉ 2 cấp dạng lạ thì giao bản Python như các dạng lạ khác của việc này
+    let t = if gom {
+        match cac_cap(&ma, cau_hinh.get("dia_chi_2_cap")) {
+            Ok((_, cap)) => loi::thon::chu_thon(cap),
+            Err(_) => return giao("địa chỉ 2 cấp dạng lạ"),
+        }
+    } else {
+        "thôn"
+    };
     let mut cac_po = Vec::with_capacity(tho.len());
     for (id, ma_po, manifest, tong_ket) in tho {
         let ten = if gom {
@@ -243,7 +253,7 @@ async fn doc_chuan_bi(kn: &mut PgConnection, v: &DaNhan) -> KqB<Option<ChuanBi>>
         if bang_rows.is_empty() {
             return Err(Hong::KhongChay(
                 if gom {
-                    format!("{ten} chưa có bảng rà soát {bang} trên máy chủ — bỏ thôn đó khỏi báo cáo gom.")
+                    format!("{ten} chưa có bảng rà soát {bang} trên máy chủ — bỏ {t} đó khỏi báo cáo gom.")
                 } else {
                     "Phiên này chưa có bảng rà soát đó trên máy chủ.".to_string()
                 },

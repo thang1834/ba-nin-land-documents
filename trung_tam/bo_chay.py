@@ -65,7 +65,7 @@ from types import SimpleNamespace
 import openpyxl
 from sqlalchemy import func, select
 
-from trung_tam import dong_bo, lich_su, nhat_ky
+from trung_tam import cap_dia_ban, dong_bo, lich_su, nhat_ky
 from trung_tam import mo_hinh as M
 from trung_tam import ra_soat as RS
 from trung_tam import so_sach as SS
@@ -362,9 +362,11 @@ def pull_pdf(store, root, can, report=None):
                      total // (1024 * 1024), load // (1024 * 1024), missing)
 
 
-def sessions_table(session, all_ocr_session, table):
-    """{id phiên: bản ghi của bảng `bang`}; phiên chưa có tổng kết Bước 4 / chưa có bảng đó → KhongChayDuoc (câu cho người dùng)."""
+def sessions_table(session, all_ocr_session, table, locality=None):
+    """{id phiên: bản ghi của bảng `bang`}; phiên chưa có tổng kết Bước 4 / chưa có bảng đó → KhongChayDuoc (câu cho người dùng;
+    chữ thôn/TDP theo cấp của `locality` — #1677, như routers/bao_cao.py). Bản Rust: viec_nen/bao_cao.rs."""
     group = len(all_ocr_session) > 1
+    t = cap_dia_ban.hamlet(locality)
     table_of = {}
     for p in all_ocr_session:
         name = f'Phiên {p.ma}' if group else 'Phiên này'
@@ -372,7 +374,7 @@ def sessions_table(session, all_ocr_session, table):
             raise CannotRun(f'{name} chưa có tổng kết Bước 4 trên máy chủ — quản trị viên đưa hồ sơ của phiên lên lại (lệnh nhap-ho-so).')
         table_of[p.id] = RS.read_table(session, p.id, table)
         if not table_of[p.id]:
-            raise CannotRun(f'{name} chưa có bảng rà soát {table} trên máy chủ — bỏ thôn đó khỏi báo cáo gom.' if group else
+            raise CannotRun(f'{name} chưa có bảng rà soát {table} trên máy chủ — bỏ {t} đó khỏi báo cáo gom.' if group else
                                 'Phiên này chưa có bảng rà soát đó trên máy chủ.')
     return table_of
 
@@ -386,7 +388,7 @@ def build_temp_area(session, root, ocr_session, locality, table=TABLE_DEFAULT, s
     cfg, handover, _ = SS.error()
     all_ocr_session = list(ocr_session) if isinstance(ocr_session, (list, tuple)) else [ocr_session]
     group = len(all_ocr_session) > 1
-    table_of = sessions_table(session, all_ocr_session, table)
+    table_of = sessions_table(session, all_ocr_session, table, locality)
     # --- cấu hình địa bàn + hai sổ
     dd = build_locality(session, root, locality)
     number_before = TD.build_file(session, locality.id, Path(dd['TRACKING_PATH']))      # None: địa bàn chưa có sổ theo dõi trong CSDL

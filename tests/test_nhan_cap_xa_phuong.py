@@ -114,3 +114,29 @@ def test_nhan_cap_khong_hard_code():
     assert "'tt.tdp_khac': 'Thửa thuộc {cap} {tdp}" in ngon
     assert 'chuThon(capXaDangChon())' in _doc('ui/web/src/components/may_tho/Buoc1TrungTam.vue')
     assert 'b1tt.to_dan_pho' not in ngon
+
+    # thân việc báo cáo gom thiếu bảng rà soát: "bỏ {thôn/TDP} đó" theo cấp ở cả hai bản + giao diện dịch cả ba dạng
+    # (#1677 refill0102e — tuyến bao-cao-gom đã theo cấp từ trước, thân việc nền còn ghi cứng "thôn")
+    bo_chay_py = _doc('trung_tam/bo_chay.py')
+    assert 'cap_dia_ban.hamlet(locality)' in bo_chay_py and 'bỏ thôn đó khỏi báo cáo gom' not in bo_chay_py
+    bo_chay_rs = _doc('rust/crates/may_chu/src/viec_nen/bao_cao.rs')
+    assert 'loi::thon::chu_thon(cap)' in bo_chay_rs and 'bỏ thôn đó khỏi báo cáo gom' not in bo_chay_rs
+    assert '(thôn \\/ TDP|TDP|thôn)' in _doc('ui/web/src/components/may_tho/nhan-viec.ts')
+    assert "'vmt.loi_phien_chua_bang': '{ten} chưa có bảng rà soát {bang} trên máy chủ — bỏ {thon} đó" in ngon
+    from types import SimpleNamespace
+    from trung_tam import bo_chay
+    phien = [SimpleNamespace(id=1, ma='ocr_a', manifest={'x': 1}, tong_ket={'x': 1}),
+             SimpleNamespace(id=2, ma='ocr_b', manifest={'x': 1}, tong_ket={'x': 1})]
+    doc_bang_cu, bo_chay.RS.read_table = bo_chay.RS.read_table, lambda *a: []
+    try:
+        cau = []
+        for xa_moi in ('Xã P', 'Phường P', 'Đặc khu P', 'P'):
+            dia_ban = SimpleNamespace(ma='tinh_t/xa_p', cau_hinh={'dia_chi_2_cap': {'xa_moi': xa_moi}})
+            try:
+                bo_chay.sessions_table(None, phien, 'ra_soat.xlsx', dia_ban)
+            except bo_chay.CannotRun as e:
+                cau.append(str(e))
+        assert cau == [f'Phiên ocr_a chưa có bảng rà soát ra_soat.xlsx trên máy chủ — bỏ {t} đó khỏi báo cáo gom.'
+                       for t in ('thôn', 'TDP', 'thôn / TDP', 'thôn')]
+    finally:
+        bo_chay.RS.read_table = doc_bang_cu
