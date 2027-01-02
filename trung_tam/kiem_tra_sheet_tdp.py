@@ -20,6 +20,10 @@ Tham chiếu một ô tới sheet nguồn trong công thức lookup Trạng thá
 (`='Đất NN'!C5&""`, `=IF(TRUE,'Đất NN'!C5,"")`, `=TEXT('Đất NN'!P5,"@")`), phải trỏ đúng sheet chứa
 thửa + cột + dòng của thửa (`lookup_sai_dong_cot`); dải ô/cột/dòng (INDEX/MATCH/VLOOKUP) không kết luận
 theo kiểm này, tham chiếu phụ cùng sheet + cùng dòng của thửa (guard mã) đi kèm ô đúng thì được phép.
+Cột Tờ thửa cũng theo kiểm đó: công thức phải ghép cặp Số tờ/Số thửa 2 cấp cùng dòng ở Chi tiết
+(`=F4&"_"&G4`), hoặc trỏ ô Tờ thửa / cặp tờ-thửa đúng dòng ở sheet nguồn — ghép cặp dòng thửa khác,
+cặp 3 cấp, trùng một cột, hay một nửa hằng số (`=F4&"_1"`, `="328_"&G4`) đều là `lookup_sai_dong_cot`
+vì mã hiện ở Chi tiết không còn theo tờ/thửa của chính dòng đó.
 Tham chiếu hỏng `#REF!` ngoài chuỗi ký tự trong công thức lookup (ô/dòng/cột đích đã bị xoá, vd
 `='Đất NN'!#REF!` hay ô đúng kèm `&#REF!`) là lỗi chặn `lookup_ref_hong`: giá trị lookup thành lỗi
 `#REF!` chứ không theo sheet nguồn, dù công thức vẫn nhắc tên sheet nguồn. Hằng lỗi khác ngoài
@@ -76,11 +80,14 @@ EXPLANATION = {
                        'thửa không khớp được tờ xã cũ/bản đồ 3 cấp.',
                        'Điền đủ cả Số tờ bản đồ (3 cấp) + Số thứ tự thửa đất (3 cấp) dạng số nguyên dương, '
                        'hoặc để trống cả hai nếu chưa có số 3 cấp.'),
-    'lookup_sai_dong_cot': ('Công thức lookup ở Chi tiết chứa tham chiếu một ô tới sheet nguồn nhưng sai sheet '
-                             'chứa thửa, sai cột hoặc sai dòng của thửa (kể cả bọc hàm/nối chuỗi như '
+    'lookup_sai_dong_cot': ('Công thức lookup ở Chi tiết chứa tham chiếu một ô nhưng sai sheet chứa thửa, sai '
+                             'cột hoặc sai dòng của thửa (kể cả bọc hàm/nối chuỗi như '
                              '=IF(TRUE,\'Đất NN\'!C5,"") hay =\'Đất NN\'!C5&"") — Trạng thái/Ghi chú/In lại sẽ '
-                             'lặng lẽ lấy giá trị thửa khác.',
-                             'Sửa công thức trỏ đúng ô cùng cột, đúng dòng của thửa ở sheet nguồn chứa thửa đó.'),
+                             'lặng lẽ lấy giá trị thửa khác; riêng Tờ thửa ghép cặp tờ/thửa sai dòng, cặp 3 cấp, '
+                             'trùng một cột hay một nửa hằng số (vd =F4&"_1") thì mã không theo chính dòng đó.',
+                             'Sửa công thức trỏ đúng ô cùng cột, đúng dòng của thửa ở sheet nguồn chứa thửa đó; '
+                             'Tờ thửa ghép cặp Số tờ bản đồ / Số thứ tự thửa đất 2 cấp cùng dòng ở Chi tiết '
+                             '(hoặc ô Tờ thửa / cặp tờ-thửa đúng dòng ở sheet nguồn).'),
     'ma_trung_giua_sheet_nguon': ('Mã tờ-thửa xuất hiện ở nhiều sheet nguồn khác nhau.',
                                   'Giữ mã thửa ở đúng một sheet nguồn, xóa khỏi các sheet còn lại.'),
     'thieu_o_chi_tiet': ('Có thửa ở sheet nguồn nhưng thiếu ở Chi tiết.',
@@ -244,27 +251,45 @@ def _has_error_literal(value):
 # Chỉ trích tham chiếu một ô ngoài chuỗi ký tự; dải ô/cột/dòng có dấu ':' (INDEX/MATCH/VLOOKUP,
 # 'Đất NN'!C:C, $B$4:$B$5, 4:4) loại trừ — công thức phức tạp theo dải không bị kết luận sai dòng/cột.
 _CELL_REF = re.compile(r"(?:'((?:[^']|'')+)'|([^\s!(),:;+\-*/&^=<>'\"]+))!\$?([A-Za-z]+)\$?(\d+)(?![\w(])")
+_LOCAL_CELL_REF = re.compile(r"(?<![\w$.!'])\$?([A-Za-z]{1,3})\$?(\d+)(?![\w(])")
 
 
-def _source_cell_refs(formula):
-    """[(tên sheet nguồn, chỉ số cột 0-based, số dòng)] của mọi tham chiếu một ô tới sheet nguồn."""
+def _column_number(letters):
+    column = 0
+    for letter in letters.upper():
+        column = column * 26 + (ord(letter) - ord('A') + 1)
+    return column - 1
+
+
+def _cell_refs(formula):
+    """[(tên sheet hoặc None nếu tham chiếu ngay trong Chi tiết, chỉ số cột 0-based, số dòng)].
+
+    Mọi tham chiếu một ô ngoài chuỗi ký tự; đầu/cuối một dải ô (có dấu ':') không phải ô đơn nên
+    loại trừ như trước. Tham chiếu trần không tên sheet là ô của chính sheet Chi tiết chứa công thức.
+    """
     if not isinstance(formula, str) or not formula.startswith('='):
         return []
     stripped = _formula_without_strings(formula)
     refs = []
-    for match in _CELL_REF.finditer(stripped):
-        sheet = match.group(1).replace("''", "'") if match.group(1) else match.group(2)
-        if sheet not in SOURCE_SHEETS:
-            continue
-        before = stripped[:match.start()].rstrip()
-        after = stripped[match.end():].lstrip()
-        if before.endswith(':') or after.startswith(':'):       # đầu/cuối một dải ô, không phải ô đơn
-            continue
-        column = 0
-        for letter in match.group(3).upper():
-            column = column * 26 + (ord(letter) - ord('A') + 1)
-        refs.append((sheet, column - 1, int(match.group(4))))
+    for pattern, sheet_group, column_group, row_group in ((_CELL_REF, 1, 3, 4), (_LOCAL_CELL_REF, None, 1, 2)):
+        for match in pattern.finditer(stripped):
+            before = stripped[:match.start()].rstrip()
+            after = stripped[match.end():].lstrip()
+            if before.endswith(':') or after.startswith(':'):   # đầu/cuối một dải ô, không phải ô đơn
+                continue
+            if sheet_group is None:
+                sheet = None
+            elif match.group(sheet_group):
+                sheet = match.group(sheet_group).replace("''", "'")
+            else:
+                sheet = match.group(2)
+            refs.append((sheet, _column_number(match.group(column_group)), int(match.group(row_group))))
     return refs
+
+
+def _source_cell_refs(formula):
+    """[(tên sheet nguồn, chỉ số cột 0-based, số dòng)] của mọi tham chiếu một ô tới sheet nguồn."""
+    return [ref for ref in _cell_refs(formula) if ref[0] in SOURCE_SHEETS]
 
 
 def _lookup_refs_wrong(refs, source_name, expected_column, expected_row):
@@ -281,6 +306,54 @@ def _lookup_refs_wrong(refs, source_name, expected_column, expected_row):
     if (source_name, expected_column, expected_row) not in refs:
         return True
     return any(sheet != source_name or row != expected_row for sheet, _column, row in refs)
+
+
+# Cột Tờ thửa ở Chi tiết trước đây không qua kiểm sai ô (chỉ Trạng thái/Ghi chú/In lại): =F5&"_"&G5
+# (mã của thửa dòng dưới), =F4&"_"&F4 (trùng cột tờ), =H4&"_"&I4 (cặp 3 cấp), ='Đất NN'!B5 (ô mã dòng
+# khác) và một nửa hằng số =F4&"_1" / ="328_"&G4 (hiện đúng mã nhưng tờ/thửa đổi là mã lệch lặng lẽ,
+# không phải hằng số thuần nên lookup_hang_so không bắt) đều đạt hẳn. Khuôn đúng: ghép cặp tờ/thửa
+# 2 cấp cùng dòng ở Chi tiết, hoặc ô Tờ thửa / cặp tờ-thửa đúng dòng ở sheet nguồn chứa thửa.
+def _ma_lookup_wrong(formula, detail_columns, detail_row, source_name, source_columns, source_row):
+    """Công thức Tờ thửa có ghép/trỏ sai tờ-thửa của chính thửa không.
+
+    Tham chiếu một ô ở Chi tiết/sheet nguồn sai dòng của thửa luôn sai, kể cả đi kèm cặp đúng
+    (như guard sai dòng ở các cột lookup khác). Đủ một bộ đúng (cặp 2 cấp Chi tiết, cặp 2 cấp
+    nguồn, hoặc ô Tờ thửa nguồn) thì tham chiếu phụ cùng dòng được phép (guard). Chưa đủ bộ đúng
+    mà công thức còn dải ô/named range/INDIRECT/OFFSET có thể cấp nửa còn lại thì không kết luận
+    (như dải INDEX/MATCH ở các cột khác); còn lại là ghép thiếu nửa — nửa hằng số, trùng cột,
+    cặp 3 cấp hay trỏ sheet khác — đều chặn.
+    """
+    refs = {('Chi tiết' if sheet is None else sheet, column, row)
+            for sheet, column, row in _cell_refs(formula)}
+    if not refs:
+        return False                                            # dải ô/named range/INDIRECT: không kết luận
+    if any((sheet == 'Chi tiết' and row != detail_row) or (sheet == source_name and row != source_row)
+           for sheet, _column, row in refs):
+        return True
+    complete_options = []
+    if detail_columns.get('to_2') is not None and detail_columns.get('thua_2') is not None:
+        complete_options.append({('Chi tiết', detail_columns['to_2'], detail_row),
+                                 ('Chi tiết', detail_columns['thua_2'], detail_row)})
+    if source_columns.get('to_2') is not None and source_columns.get('thua_2') is not None:
+        complete_options.append({(source_name, source_columns['to_2'], source_row),
+                                 (source_name, source_columns['thua_2'], source_row)})
+    if source_columns.get('ma') is not None:
+        complete_options.append({(source_name, source_columns['ma'], source_row)})
+    if any(option <= refs for option in complete_options):
+        return False
+    stripped = _formula_without_strings(formula)
+    if ':' in stripped or re.search(r'\b(?:INDIRECT|OFFSET)\s*\(', stripped, re.IGNORECASE):
+        return False                                            # dải/INDIRECT/OFFSET có thể cấp nửa còn lại
+    unquoted = _QUOTED_SHEET.sub("''", stripped)
+    for match in _IDENTIFIER.finditer(unquoted):
+        name = match.group()
+        rest = unquoted[match.end():].lstrip()
+        if name.upper() in ('TRUE', 'FALSE') or rest.startswith(('(', '!')):
+            continue                                            # hằng logic / tên hàm / tên sheet
+        if re.fullmatch(r'\$?[A-Za-z]{1,3}\$?\d+', name):
+            continue                                            # tham chiếu một ô đã xét ở trên
+        return False                                            # named range/bảng có thể cấp nửa còn lại
+    return True
 
 
 def _column_index(ws):
@@ -352,9 +425,11 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
     trống hẳn, gõ trực tiếp, chứa tham chiếu hỏng `#REF!` ngoài chuỗi ký tự (`lookup_ref_hong`, xét trước
     hằng số/sai ô để mỗi ô chỉ một mục lỗi), chứa hằng lỗi khác ngoài chuỗi ký tự (`lookup_loi_cong_thuc`:
     `#VALUE!`/`#DIV/0!`/`#NAME?`/`#N/A`…, kể cả đi kèm ô nguồn đúng hay nằm trong nhánh IF), công thức hằng số trá hình kể cả bọc hàm không trỏ ô/sheet nào
-    (`lookup_hang_so`) hoặc chứa tham chiếu một ô tới sheet nguồn sai sheet/cột/dòng của thửa kể cả bọc hàm/nối chuỗi
-    (`lookup_sai_dong_cot`; dải INDEX/MATCH/VLOOKUP không kết luận, guard cùng sheet + cùng dòng kèm ô đúng
-    được phép), trạng thái/in lại ngoài danh mục, Danh mục
+    (`lookup_hang_so`) hoặc chứa tham chiếu một ô sai sheet/cột/dòng của thửa kể cả bọc hàm/nối chuỗi
+    (`lookup_sai_dong_cot` — Trạng thái/Ghi chú/In lại trỏ sai ô nguồn; Tờ thửa ghép cặp tờ/thửa sai
+    dòng, cặp 3 cấp, trùng một cột hay một nửa hằng số thay vì cặp 2 cấp cùng dòng ở Chi tiết hoặc ô
+    Tờ thửa/cặp tờ-thửa đúng dòng ở nguồn; dải INDEX/MATCH/VLOOKUP không kết luận, guard cùng sheet +
+    cùng dòng kèm ô đúng được phép), trạng thái/in lại ngoài danh mục, Danh mục
     thiếu giá trị, diện tích không phải số dương hữu hạn (inf/nan chặn), tổng/từng tờ lệch kỳ vọng, tờ ngoài danh sách kỳ vọng.
     Cảnh báo (không chặn): TDP chưa ánh xạ Drive, chủ trống, Mã GCN trống, autoFilter kéo quá dòng dữ liệu,
     Tổng hợp lệch, công thức lookup Chi tiết không nhắc sheet nguồn nào.
@@ -442,7 +517,18 @@ def validate_sheet(path, tdp='', expected_total=None, expected_per_sheet=None):
                 # Hằng số trá hình công thức (kể cả Tờ thửa ="328_1" vốn không bị cảnh báo trỏ nguồn):
                 # chặn như gõ trực tiếp, không hạ xuống cảnh báo lookup_khong_tro_nguon.
                 lookup_constant.setdefault(key, []).append(code)
-            elif key != 'ma' and isinstance(value, str) and value.startswith('='):
+            elif key == 'ma' and isinstance(value, str) and value.startswith('='):
+                # Tờ thửa phải ghép cặp tờ/thửa 2 cấp cùng dòng ở Chi tiết (hoặc trỏ ô Tờ thửa/cặp
+                # tờ-thửa đúng dòng ở nguồn): ghép dòng khác/cặp 3 cấp/một nửa hằng số là mã lệch
+                # lặng lẽ. Thửa thừa ở Chi tiết đã bị thua_o_chi_tiet chặn, không nhân đôi mục lỗi.
+                if code in source:
+                    source_name, source_row = source[code]
+                    detail_row = row_cells['to_2'].row if 'to_2' in row_cells else row_cells[key].row
+                    if _ma_lookup_wrong(value, sheet_columns.get('Chi tiết', {}), detail_row,
+                                        source_name, sheet_columns.get(source_name, {}),
+                                        source_row['to_2'].row if 'to_2' in source_row else None):
+                        lookup_wrong_cell.setdefault(key, []).append(code)
+            elif isinstance(value, str) and value.startswith('='):
                 # Mọi tham chiếu một ô tới sheet nguồn (kể cả bọc hàm/nối chuỗi) phải trỏ đúng sheet
                 # chứa thửa + cột + dòng; sai là lặng lẽ lấy Trạng thái/Ghi chú/In lại của thửa khác.
                 # Tên sheet nguồn chỉ nhắc trong chuỗi ký tự không tính là trỏ nguồn.

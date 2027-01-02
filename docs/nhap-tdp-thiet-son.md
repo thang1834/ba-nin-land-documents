@@ -47,7 +47,11 @@ và mọi tham chiếu một ô tới sheet nguồn trong công thức Trạng t
 (kể cả bọc hàm/nối chuỗi như `=IF(TRUE,'Đất NN'!C5,"")`, `='Đất NN'!C5&""`) phải trỏ đúng sheet chứa
 thửa + đúng cột + đúng dòng của thửa (`lookup_sai_dong_cot` — dải ô/cột/dòng của INDEX/MATCH/VLOOKUP
 không bị kết luận theo kiểm này, tham chiếu phụ cùng sheet + cùng dòng của thửa đi kèm ô đúng như guard
-mã `=IF('Đất NN'!A4=A4,'Đất NN'!C4,"")` được phép); Trạng thái /
+mã `=IF('Đất NN'!A4=A4,'Đất NN'!C4,"")` được phép); cột Tờ thửa cũng theo `lookup_sai_dong_cot`:
+phải ghép cặp Số tờ/Số thửa 2 cấp cùng dòng ở Chi tiết (`=F4&"_"&G4`) hoặc trỏ ô Tờ thửa / cặp
+tờ-thửa đúng dòng ở sheet nguồn — ghép cặp dòng thửa khác, cặp 3 cấp, trùng một cột hay một nửa
+hằng số (`=F4&"_1"`, `="328_"&G4`) đều chặn vì mã không còn theo tờ/thửa của chính dòng đó (dải
+ô/named range cấp nửa còn lại thì không kết luận); Trạng thái /
 In lại ở nguồn nằm trong danh mục; Danh mục đủ 6 trạng thái (gồm `đất đấu thầu`) + `đã in` / `chưa in`;
 diện tích là số dương hữu hạn (chữ `inf`/`nan` hay số tràn thành vô cực là lỗi chặn
 `dien_tich_hong`, không làm tổng diện tích/JSON báo cáo hỏng hay nổ traceback ở Tổng hợp);
