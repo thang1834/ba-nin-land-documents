@@ -1810,6 +1810,17 @@
   --gtdd-bong-toast: 0 4px 12px rgba(0,0,0,.5);
   --gtdd-bong-cot: -4px 0 16px rgba(0,0,0,.5);
   --gtdd-bong-cot-duoi: 0 -4px 16px rgba(0,0,0,.5);
+  /* Thang bóng Tailwind/Nuxt UI bản tối (#1047): shadow-2xs…2xl (lớp nội bộ Nuxt UI cho
+     nút/ô nhập/hộp nổi, shadow-md tooltip biểu đồ) trước đây chỉ có alpha đen 0,05–0,25 của
+     bản sáng nên trên nền #212121 gần như mất như bóng nổi riêng ở trên. Giữ nguyên hình học
+     từng bậc, chỉ đậm alpha (bậc nhỏ 0,3, bậc nổi 0,45, 2xl 0,6); bản sáng giữ nguyên. */
+  --gtdd-bong-2xs: 0 1px rgb(0 0 0 / 0.3);
+  --gtdd-bong-xs: 0 1px 2px 0 rgb(0 0 0 / 0.3);
+  --gtdd-bong-sm: 0 1px 3px 0 rgb(0 0 0 / 0.45), 0 1px 2px -1px rgb(0 0 0 / 0.45);
+  --gtdd-bong-md: 0 4px 6px -1px rgb(0 0 0 / 0.45), 0 2px 4px -2px rgb(0 0 0 / 0.45);
+  --gtdd-bong-lg: 0 10px 15px -3px rgb(0 0 0 / 0.45), 0 4px 6px -4px rgb(0 0 0 / 0.45);
+  --gtdd-bong-xl: 0 20px 25px -5px rgb(0 0 0 / 0.45), 0 8px 10px -6px rgb(0 0 0 / 0.45);
+  --gtdd-bong-2xl: 0 25px 50px -12px rgb(0 0 0 / 0.6);
 }
 
 html, body {
