@@ -292,7 +292,7 @@ một lần)*, tab *Chưa gán TDP*; `PHIEN_BAN` 2 dựng lại mọi Sheet mộ
 `ghi_chu_to` / `to_thon_tu_bang` / `kiem_thon` nhận `thon_chu`), Chạy bước Excel (Bước 1 tách: lọc theo chủ, cảnh báo), Tiến độ
 (`routers/tien_do.theo_cap`: "(cả phường)" của sự kiện báo cáo gom, "(chưa gán TDP)", trục *TDP* của biểu đồ, gợi ý ô số — tên thôn / TDP
 là dữ liệu, không đổi), Báo cáo ngày (câu tạo / cập nhật file: xã → thôn, phường → TDP, chưa biết → thôn / TDP — như cột *Tên thôn* của
-file). Cửa Rust: cùng câu (`loi::thon::chu_thon` / `chu_ca_xa`, `tuyen::bao_cao_ngay::cap_xa`); lượt Sheet Sổ theo dõi (nền + nút Mở)
+file), Bản đồ (thôn/TDP lạ ở ô chọn, thửa thuộc thôn/TDP khác khi sửa quy chủ / trạng thái đơn — `ban_do.choose_tdp` / `other_hamlet_message`, #1677). Cửa Rust: cùng câu (`loi::thon::chu_thon` / `chu_ca_xa`, `tuyen::bao_cao_ngay::cap_xa`); lượt Sheet Sổ theo dõi (nền + nút Mở)
 nhãn theo cấp như Python, không còn nhường phường / đặc khu (#1677); GET sổ theo dõi xem theo thôn và Tiến độ còn nhường Python
 khi địa bàn là phường / đặc khu. Câu của script dòng lệnh / máy thợ (Bước 1, 4, 5, báo cáo ngày trên máy) chưa
 theo cấp.

@@ -118,10 +118,7 @@ pub async fn luu(g: &mut Ghi<'_>) -> Kq<TraLoi> {
     let the = bdg::the_cua(&mut *g.kn, db, &thua, &dl).await?;
     let the_o = |k: &str| -> Kq<String> { str_j(the.lay("don").and_then(|x| x.lay(k))) };
     if the.lay("ly_do").and_then(J::chu) == Some("tdp_khac") {
-        let cau = format!(
-            "Thửa thuộc TDP {} — ngoài Thôn / TDP đang chọn. Đổi thôn ở ô Địa bàn làm việc đầu trang để cập nhật.",
-            str_j(the.lay("tdp"))?
-        );
+        let cau = qc::cau_tdp_khac(g, db, &str_j(the.lay("tdp"))?).await?;
         return tra_v::loi(StatusCode::UNPROCESSABLE_ENTITY, "khong_sua_duoc", &cau, Vec::new());
     }
     let moi: Vec<(String, String)> = gia_tri

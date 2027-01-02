@@ -788,6 +788,21 @@ def ban_do_tdp(ban_do_gia):
     return cfg
 
 
+def test_cau_thua_thuoc_thon_khac_theo_cap():
+    """#1677: câu thửa thuộc thôn/TDP khác theo cấp địa bàn — phường TDP, đặc khu thôn / TDP, xã / chưa biết thôn."""
+    from types import SimpleNamespace
+
+    def db(xa_moi):
+        return SimpleNamespace(ma='t/p', cau_hinh={'dia_chi_2_cap': {'xa_moi': xa_moi}} if xa_moi else {})
+
+    assert BDT.other_hamlet_message(db('Phường Giả'), 'Minh Đức') == \
+        'Thửa thuộc TDP Minh Đức — ngoài TDP đang chọn. Đổi TDP ở ô Địa bàn làm việc đầu trang để cập nhật.'
+    assert BDT.other_hamlet_message(db('Đặc khu Giả'), 'A') == \
+        'Thửa thuộc thôn / TDP A — ngoài Thôn / TDP đang chọn. Đổi thôn / TDP ở ô Địa bàn làm việc đầu trang để cập nhật.'
+    assert BDT.other_hamlet_message(db('Xã Giả'), 'A').startswith('Thửa thuộc thôn A — ngoài Thôn đang chọn.')
+    assert BDT.other_hamlet_message(db(''), 'A').startswith('Thửa thuộc thôn A — ngoài Thôn đang chọn.')
+
+
 def test_loc_tdp(ban_do_tdp, tmp_path, phien, may_khach, vao):
     admin = vao('admin@gmail.com', 'admin')
     _day(may_khach, admin, tmp_path)
@@ -811,12 +826,15 @@ def test_loc_tdp(ban_do_tdp, tmp_path, phien, may_khach, vao):
     assert p['1_2']['tdp'] == 'Thôn A'                                   # tên TDP so không phân biệt hoa / thường
     r = may_khach.get(f'/api/v1/dia-ban/{db_id}/ban-do/to', params={'so_to': '11', 'cach': 'hai_cap', 'tdp': 'Thôn Lạ'}, headers=admin)
     assert r.status_code == 422 and r.json()['ma'] == 'du_lieu_sai'
+    # chữ thôn theo cấp địa bàn (#1677): địa bàn giả chưa khai cấp → "thôn" như câu cũ, không ghi cứng Thôn / TDP
+    assert r.json()['loi'] == 'Thôn này không có kết quả Bước 1 riêng trên máy chủ trung tâm — tải lại trang.'
     # thửa TDP khác không quy chủ được khi đang chọn một TDP
     the = get('thua', so_to='11', ma='11_1', cach='hai_cap', tdp='Thôn A')
     assert the['ly_do'] == 'tdp_khac'
     r = may_khach.put(f'/api/v1/dia-ban/{db_id}/ban-do/quy-chu', headers=admin,
                       json={'so_to': '11', 'ma': '11_1', 'cach': 'hai_cap', 'tdp': 'Thôn A', 'gia_tri': {'chu': 'x'}, 'goc': the['o']})
     assert r.status_code == 422 and r.json()['ma'] == 'khong_sua_duoc'
+    assert r.json()['loi'] == 'Thửa thuộc thôn Thôn B — ngoài Thôn đang chọn. Đổi thôn ở ô Địa bàn làm việc đầu trang để cập nhật.'
 
 
 # ------------------------------------------------------------------------------------------------ app Bá Nin Quét (16/11/2026)

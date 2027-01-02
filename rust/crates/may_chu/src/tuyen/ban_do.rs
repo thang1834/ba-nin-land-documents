@@ -338,12 +338,18 @@ async fn chon_tdp(kn: &mut PgConnection, db: i64, tdp: &str) -> Kq<String> {
         return Ok(String::new());
     }
     let k = chuan_tdp(tdp);
-    cac_tdp(kn, db).await?.into_iter().find(|t| chuan_tdp(t) == k).ok_or_else(|| {
-        sai(
-            "tdp",
-            "Thôn / TDP này không có kết quả Bước 1 riêng trên máy chủ trung tâm — tải lại trang.",
-        )
-    })
+    if let Some(t) = cac_tdp(kn, db).await?.into_iter().find(|t| chuan_tdp(t) == k) {
+        return Ok(t);
+    }
+    // chữ thôn theo cấp địa bàn (#1677) như ban_do.choose_tdp: xã / chưa biết "Thôn", phường "TDP", đặc khu "Thôn / TDP"
+    let cap = super::bao_cao_ngay::cap_xa(kn, db).await?.2;
+    Err(sai(
+        "tdp",
+        &format!(
+            "{} này không có kết quả Bước 1 riêng trên máy chủ trung tâm — tải lại trang.",
+            loi::thon::chu_thon_dau(cap)
+        ),
+    ))
 }
 
 async fn moc(kn: &mut PgConnection, db: i64) -> Kq<Moc> {
