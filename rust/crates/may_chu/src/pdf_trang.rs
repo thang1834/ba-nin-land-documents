@@ -102,7 +102,8 @@ impl Pdf {
         for (x, o) in s.iter_mut().zip(a) {
             *x = match self.doc.dereference(o).ok()?.1 {
                 Object::Integer(i) => *i as f32,
-                Object::Real(r) => *r,
+                // lopdf 0.48: Object::Real giữ f64; hộp trang vẫn f32 như pdfium (CPDF_Page::GetBox)
+                Object::Real(r) => *r as f32,
                 _ => return None,
             };
         }
@@ -178,7 +179,7 @@ impl Pdf {
             match (l.operator.as_str(), l.operands.as_slice()) {
                 ("q" | "Q", []) => {}
                 ("cm", [a, b, c, d, e, f]) if cm.is_none() && ten.is_none() => {
-                    let s = [a, b, c, d, e, f].map(|o| o.as_float().ok());
+                    let s = [a, b, c, d, e, f].map(|o| o.as_float().ok().map(|x| x as f32));
                     cm = Some(s.map(|x| x.unwrap_or(f32::NAN)));
                 }
                 ("Do", [Object::Name(n)]) if cm.is_some() && ten.is_none() => ten = Some(n.as_slice()),

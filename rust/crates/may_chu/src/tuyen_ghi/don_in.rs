@@ -35,7 +35,8 @@ fn hop(doc: &Document, trang: &Dictionary) -> Option<[f32; 4]> {
         o => o,
     };
     let ds = mb.as_array().ok()?;
-    let so = |o: &Object| o.as_float().ok().or_else(|| o.as_i64().ok().map(|x| x as f32));
+    // lopdf 0.48: as_float trả f64; MediaBox vẫn giữ f32 như cũ
+    let so = |o: &Object| o.as_float().ok().map(|x| x as f32).or_else(|| o.as_i64().ok().map(|x| x as f32));
     Some([so(ds.first()?)?, so(ds.get(1)?)?, so(ds.get(2)?)?, so(ds.get(3)?)?])
 }
 
@@ -118,7 +119,7 @@ fn ghep_in_hai_mat(cac: &[Vec<u8>]) -> Kq<Vec<u8>> {
             trang_trang.set("Type", Object::Name(b"Page".to_vec()));
             trang_trang.set("Resources", Object::Dictionary(Dictionary::new()));
             let (rong, cao) = (x1 - x0, y1 - y0);
-            trang_trang.set("MediaBox", vec![0.into(), 0.into(), Object::Real(rong), Object::Real(cao)]);
+            trang_trang.set("MediaBox", vec![0.into(), 0.into(), Object::Real(f64::from(rong)), Object::Real(f64::from(cao))]);
             let id = (so_id, 0);
             so_id += 1;
             doi_tuong.insert(id, Object::Dictionary(trang_trang));

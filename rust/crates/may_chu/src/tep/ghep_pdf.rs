@@ -47,7 +47,8 @@ pub(crate) fn ghep(tieu_de: &str, trang: &[(Vec<u8>, u32, u32)]) -> Kq<Vec<u8>> 
         let mut trang_pdf = Dictionary::new();
         trang_pdf.set("Type", Object::Name(b"Page".to_vec()));
         trang_pdf.set("Parent", Object::Reference(pages_id));
-        trang_pdf.set("MediaBox", vec![0.into(), 0.into(), Object::Real(rong_pt), Object::Real(cao_pt)]);
+        // lopdf 0.48: Object::Real giữ f64; khổ trang vẫn tính f32 như cũ rồi mở rộng nguyên giá trị
+        trang_pdf.set("MediaBox", vec![0.into(), 0.into(), Object::Real(f64::from(rong_pt)), Object::Real(f64::from(cao_pt))]);
         trang_pdf.set("Resources", Object::Dictionary(tai_nguyen));
         trang_pdf.set("Contents", Object::Reference(noi_dung_id));
         kids.push(Object::Reference(doc.add_object(trang_pdf)));
@@ -111,7 +112,7 @@ mod test {
             let Object::Array(mb) = d.get(b"MediaBox").unwrap() else {
                 panic!("MediaBox không phải mảng")
             };
-            assert_eq!((mb[2].as_float().unwrap(), mb[3].as_float().unwrap()), (w, h));
+            assert_eq!((mb[2].as_float().unwrap(), mb[3].as_float().unwrap()), (f64::from(w), f64::from(h)));
             let anh = doc.get_page_images(*id).unwrap();
             assert_eq!(anh.len(), 1);
             assert_eq!((anh[0].width, anh[0].height), (i64::from(*rong), i64::from(*cao)));
