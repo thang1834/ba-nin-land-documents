@@ -75,6 +75,14 @@ fn lay<'a>(v: &'a Value, k: &str) -> Kq<&'a Value> {
     v.get(k).map_or_else(|| sai("thiếu tham số"), Ok)
 }
 
+/// Khóa `cap_xa` tùy chọn của ca so hai bản (thiếu → '' → chữ thôn như cũ, #1677)
+fn cap_xa_ca(v: &Value) -> Kq<String> {
+    match v.get("cap_xa") {
+        Some(x) => chu(x),
+        None => Ok(String::new()),
+    }
+}
+
 fn lay_d<'a>(v: &'a Value, k: &str) -> Kq<Option<&'a Value>> {
     Ok(cap(v)?.into_iter().find(|(x, _)| x.as_str() == Some(k)).map(|(_, y)| y))
 }
@@ -779,7 +787,10 @@ pub fn chay(ham: &str, vao: &Value) -> Kq<KetQua> {
         ),
         "chu_thon" => thuan(Ok(json!(crate::chu_thon(&chu(a("cap_xa")?)?)))),
         "so_viet" => thuan(Ok(json!(crate::so_viet(nguyen(a("n")?)?)))),
-        "cau_phan_khai" => thuan(Ok(json!(crate::cau_phan_khai(&thong_ke(a("tk")?)?.unwrap_or_default())))),
+        "cau_phan_khai" => thuan(Ok(json!(crate::cau_phan_khai(
+            &thong_ke(a("tk")?)?.unwrap_or_default(),
+            &cap_xa_ca(vao)?
+        )))),
         "to_cua" => thuan(Ok(json!(so_lieu::to_cua(&chu(a("ma")?)?)))),
         "loai_cua" => thuan(Ok(json!(so_lieu::loai_cua(&thua_b1(a("b")?)?)))),
         "khoang_quy_doi" => thuan(so_lieu::khoang_quy_doi(quy_doi(a("bang")?)?.as_ref()).map(|k| {
@@ -975,7 +986,7 @@ fn chay_so(ham: &str, vao: &Value, cau: &CauKhaiCa) -> Kq<KetQua> {
                 t(vec![json!(doi), tu_dem_thon_json(&td)])
             }
             "cap_nhat_khung" => {
-                crate::cap_nhat_khung(&mut so, thong_ke(a("thong_ke")?)?.as_ref())?;
+                crate::cap_nhat_khung(&mut so, thong_ke(a("thong_ke")?)?.as_ref(), &cap_xa_ca(vao)?)?;
                 Value::Null
             }
             "dien_ky_tu_dong" => {
@@ -989,6 +1000,7 @@ fn chay_so(ham: &str, vao: &Value, cau: &CauKhaiCa) -> Kq<KetQua> {
                     &so_lieu_ds(a("so_lieu")?)?,
                     tu_dem(a("tu_dem_cu")?)?.as_ref(),
                     thong_ke(a("thong_ke")?)?.as_ref(),
+                    &cap_xa_ca(vao)?,
                 )?;
                 kq_dien_json(&kq)
             }
@@ -1040,6 +1052,7 @@ fn chay_so(ham: &str, vao: &Value, cau: &CauKhaiCa) -> Kq<KetQua> {
                     &so_lieu_ds(a("so_lieu")?)?,
                     tu_dem(a("tu_dem_cu")?)?.as_ref(),
                     tk.as_ref(),
+                    &cap_xa_ca(vao)?,
                 )?;
                 crate::dung_sheet_dia_ban(
                     &mut so,

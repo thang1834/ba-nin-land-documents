@@ -148,29 +148,42 @@ const KHOA_LY_DO: Record<string, KhoaChu> = {
   'có số thửa không có trên tờ đó của danh sách': 'bcn.ly_do_lech_thua',
   'ở tờ không có trong danh sách': 'bcn.ly_do_lech_to',
   'trùng thửa của danh sách nhưng ở tờ của thôn khác (có thể là số tờ xã cũ)': 'bcn.ly_do_thon_khac',
+  'trùng thửa của danh sách nhưng ở tờ của TDP khác (có thể là số tờ xã cũ)': 'bcn.ly_do_thon_khac',
+  'trùng thửa của danh sách nhưng ở tờ của thôn / TDP khác (có thể là số tờ xã cũ)': 'bcn.ly_do_thon_khac',
+}
+
+/** Chữ thôn của câu ghi chú theo cấp địa bàn (#1677: thôn / TDP / thôn / TDP) → dạng số ít + số nhiều theo ngôn ngữ đang chọn. */
+function chuThonGhiChu(tu: string): { thon: string; thons: string } {
+  const thon = tu === 'TDP' ? (ngonNgu.value === 'vi' ? 'TDP' : chuNN('cap.tdp').toLowerCase())
+    : tu === 'thôn / TDP' ? (ngonNgu.value === 'vi' ? tu : chuNN('cap.thon_tdp').toLowerCase())
+    : chuNN('cap.thon').toLowerCase()
+  const thons = chuNN(tu === 'TDP' ? 'bcn.chu_tdp' : tu === 'thôn / TDP' ? 'bcn.chu_thon_tdp' : 'bcn.chu_thon')
+  return { thon, thons }
 }
 
 /** Câu ghi chú phân khai máy chủ ghép: câu đầu cố định kèm số, hai vế tùy chọn ngăn '; ', câu chưa khớp tùy chọn
  *  kèm chi tiết lý do. Khớp hết mẫu mới dịch, lệch một chỗ giữ nguyên cả câu. */
 export function nhanGhiChuPhanKhai(v: string): string {
-  const m = v.match(/^Tổng phân khai 2026-2027 là số thửa của danh sách phân loại \(Bước 1\) chia theo thôn dựa trên tờ bản đồ của thôn \(Phân khai 2026 \/ 2027 nhập tay nếu chia theo năm, không cộng vào tổng\)\. Danh sách có (.+?) thửa(?:; (.+?) thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra (.+?) — dòng TỔNG CỘNG ghi số thửa không trùng: (.+?))?(?:; (.+?) thửa ở tờ chưa gán thôn chưa tính cho thôn nào)?\.(?: (.+?) thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài phân khai(?:: (.+?))?\. Các thửa này tính riêng ở khối Chưa khớp danh sách phân khai, không tính vào Còn phải làm \(chi tiết ở sheet LƯU Ý\)\.)?$/)
+  const m = v.match(/^Tổng phân khai 2026-2027 là số thửa của danh sách phân loại \(Bước 1\) chia theo (thôn \/ TDP|TDP|thôn) dựa trên tờ bản đồ của \1 \(Phân khai 2026 \/ 2027 nhập tay nếu chia theo năm, không cộng vào tổng\)\. Danh sách có (.+?) thửa(?:; (.+?) thửa ở tờ chung của nhiều \1 tính cho mọi \1 có tờ đó nên cộng các \1 ra (.+?) — dòng TỔNG CỘNG ghi số thửa không trùng: (.+?))?(?:; (.+?) thửa ở tờ chưa gán \1 chưa tính cho \1 nào)?\.(?: (.+?) thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài phân khai(?:: (.+?))?\. Các thửa này tính riêng ở khối Chưa khớp danh sách phân khai, không tính vào Còn phải làm \(chi tiết ở sheet LƯU Ý\)\.)?$/)
   if (!m) return v
-  let ra = chuNN('bcn.ghi_chu_dau', { n: m[1]! })
-  if (m[2]) ra += `; ${chuNN('bcn.ghi_chu_chung', { a: m[2], b: m[3]!, c: m[4]! })}`
-  if (m[5]) ra += `; ${chuNN('bcn.ghi_chu_chua_gan', { n: m[5] })}`
+  const { thon, thons } = chuThonGhiChu(m[1]!)
+  let ra = chuNN('bcn.ghi_chu_dau', { n: m[2]!, thon })
+  if (m[3]) ra += `; ${chuNN('bcn.ghi_chu_chung', { a: m[3], b: m[4]!, c: m[5]!, thon, thons })}`
+  if (m[6]) ra += `; ${chuNN('bcn.ghi_chu_chua_gan', { n: m[6], thon })}`
   ra += '.'
-  if (m[6]) {
+  if (m[7]) {
     let them = ''
-    if (m[7]) {
+    if (m[8]) {
       const phan: string[] = []
-      for (const muc of m[7].split(', ')) {
+      for (const muc of m[8].split(', ')) {
         const mm = muc.match(/^(.+?) thửa (.+)$/)
         if (!mm || !KHOA_LY_DO[mm[2]!]) return v
-        phan.push(chuNN('bcn.ghi_chu_ly_do_so', { n: mm[1]!, ly_do: chuNN(KHOA_LY_DO[mm[2]!]!) }))
+        const tu = mm[2]!.match(/tờ của (thôn \/ TDP|TDP|thôn) khác/)?.[1] ?? 'thôn'
+        phan.push(chuNN('bcn.ghi_chu_ly_do_so', { n: mm[1]!, ly_do: chuNN(KHOA_LY_DO[mm[2]!]!, { thon: chuThonGhiChu(tu).thon }) }))
       }
       them = `: ${phan.join(', ')}`
     }
-    ra += ` ${chuNN('bcn.ghi_chu_ngoai', { n: m[6], them })}`
+    ra += ` ${chuNN('bcn.ghi_chu_ngoai', { n: m[7], them })}`
   }
   return ra
 }

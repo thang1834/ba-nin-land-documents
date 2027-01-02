@@ -586,7 +586,7 @@ pub(crate) fn chay(
     };
     let buoc = (|| -> loi::Kq<bao_cao_ngay::KqDien> {
         sheet_tong(&m)?;
-        let kq = dien_bao_cao(&mut m, ngay, &sl.tdp, tu_dem.as_ref(), Some(&sl.phan_khai))?;
+        let kq = dien_bao_cao(&mut m, ngay, &sl.tdp, tu_dem.as_ref(), Some(&sl.phan_khai), cap)?;
         dung_sheet_dia_ban(
             &mut m,
             &ng_file.danh_sach_thon()?,

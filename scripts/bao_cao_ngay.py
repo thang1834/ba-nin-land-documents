@@ -419,21 +419,23 @@ def _written_number(n):
     return f'{n:,}'.replace(',', '.')
 
 
-def declaration_sentence(account):
+def declaration_sentence(account, commune_level_name=''):
     """Câu ghi chú cách tính của bảng TỔNG HỢP từ thống kê của village_figures (thong_ke): {'thua' (thửa của danh sách phân loại), 'tinh'
     (cộng các thôn), 'chung' (thửa tính cho từ hai thôn), 'chua_gan' (thửa ở tờ chưa gán thôn), 'ngoai' (thửa trên hồ sơ đã thu chưa
-    khớp danh sách), 'ly_do_chua_khop' ({mã lý do: số thửa} — câu nêu số của từng lý do có thửa)}."""
-    sentence = [f'Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo thôn dựa trên tờ bản đồ của thôn (Phân khai '
+    khớp danh sách), 'ly_do_chua_khop' ({mã lý do: số thửa} — câu nêu số của từng lý do có thửa)}. Chữ thôn theo cấp địa bàn
+    (commune_level_name, #1677): phường → TDP, đặc khu → thôn / TDP, xã / chưa biết cấp → thôn như cũ."""
+    t = config.village_owner(commune_level_name)
+    sentence = [f'Tổng phân khai 2026-2027 là số thửa của danh sách phân loại (Bước 1) chia theo {t} dựa trên tờ bản đồ của {t} (Phân khai '
            f'2026 / 2027 nhập tay nếu chia theo năm, không cộng vào tổng). Danh sách có {_written_number(account["thua"])} thửa']
     if account['chung']:
-        sentence.append(f'{_written_number(account["chung"])} thửa ở tờ chung của nhiều thôn tính cho mọi thôn có tờ đó nên cộng các thôn ra '
+        sentence.append(f'{_written_number(account["chung"])} thửa ở tờ chung của nhiều {t} tính cho mọi {t} có tờ đó nên cộng các {t} ra '
                    f'{_written_number(account["tinh"])} — dòng TỔNG CỘNG ghi số thửa không trùng: {_written_number(account["thua"] - account["chua_gan"])}')
     if account['chua_gan']:
-        sentence.append(f'{_written_number(account["chua_gan"])} thửa ở tờ chưa gán thôn chưa tính cho thôn nào')
+        sentence.append(f'{_written_number(account["chua_gan"])} thửa ở tờ chưa gán {t} chưa tính cho {t} nào')
     sentence = '; '.join(sentence) + '.'
     if account.get('ngoai'):                          # người dùng 18/11/2026: "Ghi chú vào excel luôn" — số thật của từng lý do, mỗi lượt ghi lại
         reason = account.get('ly_do_chua_khop') or {}
-        only_detail = ', '.join(f'{_written_number(reason[code])} thửa {owner}' for code, owner in MISMATCH_REASON_SENTENCE.items() if reason.get(code))
+        only_detail = ', '.join(f"{_written_number(reason[code])} thửa {f'trùng thửa của danh sách nhưng ở tờ của {t} khác (có thể là số tờ xã cũ)' if code == 'thon_khac' else owner}" for code, owner in MISMATCH_REASON_SENTENCE.items() if reason.get(code))
         sentence += (f' {_written_number(account["ngoai"])} thửa trên hồ sơ đã thu chưa khớp được với danh sách phân khai — không có nghĩa là nằm ngoài '
                 f'phân khai{": " + only_detail if only_detail else ""}. Các thửa này tính riêng ở khối {OUTER_TITLE}, không tính vào Còn '
                 f'phải làm (chi tiết ở sheet {NOTE_SHEET}).')
@@ -454,7 +456,7 @@ def _note_cell(ws):
     return o if o is not None and (o.value in (None, '') or str(o.value).startswith(NOTE_PREFIX)) else None
 
 
-def update_frame(wb, notice_list=None):
+def update_frame(wb, notice_list=None, commune_level_name=''):
     """Đưa workbook về khung hiện hành — create_template gọi cho file mới, mỗi lượt chạy gọi cho file đang có (file tạo theo khung cũ được đổi
     tại đây; số nhập tay C, D của TỔNG HỢP và H, I của sheet thôn giữ nguyên; gọi lại nhiều lần không đổi gì thêm):
     - sheet thôn: dòng 13 thành dòng "Chưa khớp danh sách phân khai" (file cũ: dòng trống), dòng TỔNG CỘNG theo _village_total_formula
@@ -506,7 +508,7 @@ def update_frame(wb, notice_list=None):
         region = f'A{o.row}:{get_column_letter(SOURCE_COLUMN_COUNT)}{o.row}'
         if region not in {str(v) for v in ws_total.merged_cells.ranges}:
             ws_total.merge_cells(region)
-        _cell(ws_total, (o.row, 1), f'{NOTE_PREFIX} {declaration_sentence(notice_list)}', align='left', valign='top', wrap=True, border=False)
+        _cell(ws_total, (o.row, 1), f'{NOTE_PREFIX} {declaration_sentence(notice_list, commune_level_name)}', align='left', valign='top', wrap=True, border=False)
         ws_total.row_dimensions[o.row].height = 90
 
 
@@ -518,7 +520,7 @@ def fill_auto_sign(wb, date):
         write_sign(wb, f'đến {date:%d/%m/%Y}')
 
 
-def fill_report(wb, date, figures, from_count_old=None, notice_list=None):
+def fill_report(wb, date, figures, from_count_old=None, notice_list=None, commune_level_name=''):
     """Điền số hôm nay cho các sheet trong so_lieu (kết quả current_figures()['tdp']); số nhập tay không đụng (H, I tự đếm theo
     fill_village_sheet; tu_dem_cu = "tu_dem" của bao_cao_ngay.json lượt trước {tên sheet: {mã loại: [H, I]}}); sheet TỔNG HỢP: khung và
     dòng ghi chú theo update_frame (thong_ke = current_figures()['phan_khai']), kỳ theo dõi chưa nhập tay thì fill_auto_sign.
@@ -527,7 +529,7 @@ def fill_report(wb, date, figures, from_count_old=None, notice_list=None):
     for name, s in figures.items():
         result['tu_dem'][name] = {}
         result['tdp'][name] = {**s, 'doi': fill_village_sheet(wb[name], date, s['loai'], (from_count_old or {}).get(name), result['tu_dem'][name])}
-    update_frame(wb, notice_list)
+    update_frame(wb, notice_list, commune_level_name)
     fill_auto_sign(wb, date)
     wb.calculation.fullCalcOnLoad = True        # openpyxl không tính công thức: Excel tính lại khi mở
     return result
@@ -761,6 +763,11 @@ class MachineSource:
     def name(self):
         return config.accented_name(self.locality)[1]
 
+    def commune_level_name(self):
+        """'Xã' / 'Phường' / 'Đặc khu' / '' của địa bàn (config.commune_level_name) — chữ thôn/TDP của mẫu + câu ghi chú (#1677);
+        nguồn CSDL trên máy chủ có hàm cùng tên."""
+        return config.commune_level_name(self.locality)
+
     def list_village(self):
         """Thôn / TDP của thon.json; chưa khai thì tên các sheet của file báo cáo đã có."""
         village = config.read_villages(self.d['VILLAGE_PATH'])
@@ -880,7 +887,7 @@ class MachineSource:
 
     def create_report(self, village):
         """Dựng file báo cáo trắng theo mẫu (create_template) cho `thon`, kèm hai sheet tờ bản đồ thôn cũ / quy đổi tờ. → danh sách thôn."""
-        wb = create_template(self.name(), village, config.commune_level_name(self.locality))
+        wb = create_template(self.name(), village, self.commune_level_name())
         use_locality_sheet(wb, village, self.sheet_village(), self.old_village(), self.convert_sheet())
         self.file.parent.mkdir(parents=True, exist_ok=True)
         self.save(wb)
@@ -1169,7 +1176,7 @@ def run(person, date=None, recalculate=True, email='', print_out=print):
         from_count_old = None
     wb = _open_report(io.BytesIO(person.read_report()))
     _sheet_total(wb)
-    result = fill_report(wb, date, sl['tdp'], from_count_old, sl['phan_khai'])
+    result = fill_report(wb, date, sl['tdp'], from_count_old, sl['phan_khai'], person.commune_level_name())
     result['bo_qua'], result['canh_bao'], result['phan_khai'] = sl['bo_qua'], sl['canh_bao'] + result['canh_bao'], sl['phan_khai']
     use_locality_sheet(wb, person.list_village(), person.sheet_village(), person.old_village(), person.convert_sheet())
     use_note_sheet(wb, date, sl['phan_khai'], sl['bo_qua'])
