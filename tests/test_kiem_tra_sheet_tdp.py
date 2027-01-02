@@ -724,3 +724,37 @@ def test_lookup_range_to_wrong_source_sheet_blocks(tmp_path, capsys):
     assert [(x['cot'], x['ma']) for x in canh_bao] == [('Ghi chú', ['328_6'])]
     assert main([str(p)]) == 1
     assert '[lookup_sai_dong_cot] 1 công thức cột Tờ thửa ở Chi tiết trỏ/ghép sai sheet/cột/dòng của thửa' in capsys.readouterr().out
+
+
+def test_lookup_external_workbook_source_sheet_blocks(tmp_path, capsys):
+    """Tham chiếu sheet nguồn của tệp ngoài giả danh chặn lookup_sai_dong_cot, không đạt lặng lẽ.
+
+    Trước đây ='[TDP_khac.xlsx]Đất NN'!C4 lọt hẳn: tên sheet trích được không thuộc sheet nguồn
+    trong tệp nên kiểm sai ô/dải sai sheet không kết luận, mà cảnh báo không trỏ nguồn dò chuỗi
+    con 'Đất NN' nên cũng không cảnh báo; dải INDEX tệp ngoài, ô đúng kèm tham chiếu tệp ngoài và
+    Tờ thửa cặp đúng kèm tham chiếu tệp ngoài đều đạt. Sheet giống tên nguồn ('Đất NN cũ') và sheet
+    phụ tệp ngoài ('[TDP_khac.xlsx]Quy chủ') chỉ cảnh báo không trỏ nguồn như sheet phụ trong tệp.
+    """
+    from scripts.kiem_tra_sheet_tdp import main
+    p = _make_file(tmp_path, [_row(328, i) for i in range(1, 7)])
+    wb = openpyxl.load_workbook(p)
+    wb['Chi tiết']['C4'] = "='[TDP_khac.xlsx]Đất NN'!C4"                       # 328_1 ô đơn tệp ngoài
+    wb['Chi tiết']['P5'] = "=INDEX('[TDP_khac.xlsx]Đất NN'!P:P,ROW())"        # 328_2 dải tệp ngoài
+    wb['Chi tiết']['Q6'] = "='Đất NN'!Q6&'[TDP_khac.xlsx]Đất NN'!Q6"          # 328_3 ô đúng kèm tệp ngoài
+    wb['Chi tiết']['B7'] = "=F7&\"_\"&G7&'[TDP_khac.xlsx]Đất NN'!B7"          # 328_4 Tờ thửa cặp đúng kèm tệp ngoài
+    wb['Chi tiết']['C8'] = "='Đất NN cũ'!C8"                                  # 328_5 sheet giống tên nguồn: cảnh báo
+    wb['Chi tiết']['P9'] = "='[TDP_khac.xlsx]Quy chủ'!P9"                     # 328_6 sheet phụ tệp ngoài: cảnh báo
+    wb.save(p)
+    report = validate_sheet(p)
+    assert not report['ok']
+    sai = {x['cot']: x for x in report['loi'] if x['loai'] == 'lookup_sai_dong_cot'}
+    assert sai['Trạng thái']['ma'] == ['328_1']
+    assert sai['Ghi chú']['ma'] == ['328_2']
+    assert sai['In lại']['ma'] == ['328_3']
+    assert sai['Tờ thửa']['ma'] == ['328_4']
+    assert all(x['giai_thich'] and x['goi_y'] for x in sai.values())
+    assert report['tom_tat']['nhom_loi_chan'] == {'lookup_sai_dong_cot': 4}
+    canh_bao = [x for x in report['canh_bao'] if x['loai'] == 'lookup_khong_tro_nguon']
+    assert [(x['cot'], x['ma']) for x in canh_bao] == [('Ghi chú', ['328_6']), ('Trạng thái', ['328_5'])]
+    assert main([str(p)]) == 1
+    assert '[lookup_sai_dong_cot] 1 công thức cột Trạng thái ở Chi tiết trỏ/ghép sai sheet/cột/dòng của thửa' in capsys.readouterr().out
